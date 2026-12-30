@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
-# PowerVR: the kick-USC and coefficient PDS programs once per frame and program, the vertex-fetch program once per layout
+# PowerVR: the kick-USC and coefficient PDS programs once per frame and program, the vertex-fetch and common-store DMA programs once per layout
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `41e951696`, `5f2a40938`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
@@ -100,6 +100,28 @@ into the data segment at each bind (`stream_patch_offsets` in
 * The bring-up dump and `pvr_backend_set_pds_once(false)` generate at every
   draw.
 
+## The common-store DMA programs: kept by shape, addresses patched
+
+A draw runs up to two common-store DMA programs
+(`pvr_pds_render_dma_program`): the fragment stage's (texture descriptors,
+uniforms, control words) and the vertex stage's (descriptors, uniforms).
+Their addresses are new at every draw, since the uniforms are snapshotted
+per draw; the rest is the same for every draw of a program. They are kept
+as the vertex-fetch program is:
+
+* `Backend::dma_shapes` (16 entries for both stages, the oldest replaced)
+  keeps a program by its shape: the kick count and each kick's dwords and
+  destination, all of them compared (`DmaShape::holds`).
+* The generator says where each kick's address word sits
+  (`pvr_pds_render_dma_info.addr_dw[k]`). Mesa gives no patch list for this
+  program, so `dma_address_places` (driver/src/pvr_pds_render_gen.c) checks
+  each place against the address it was given; if one does not hold it,
+  `addr_count` is 0 and every draw generates its own.
+* A draw patches its addresses into the kept data words
+  (`DmaShape::data_for`) and puts them with `pds_put`; the code goes into a
+  frame's PDS arena once and is forgotten as the vertex-fetch code is
+  (`put_dma_program`, `pds_once_forget`).
+
 ## Tests
 
 * `tests/pvr_pds_once.rs`: glDrawElements through the GL core into the
@@ -119,6 +141,12 @@ into the data segment at each bind (`stream_patch_offsets` in
   streams, divisors, id registers, base instance and both SLC
   settings, that a patched data segment equals a fresh one and that the
   code and info do not depend on the addresses.
+* The common-store DMA programs, in the same two files: draws with a
+  uniform value each read their own; a shape is generated once across
+  frames and its code put once a frame, and again after a failed draw gave
+  it back. `a_patched_dma_program_equals_a_fresh_one` builds the real
+  generator (tests/pvr_dma_pds_patch.c) and checks 1..8 kicks with every
+  dword count of the 12-bit size field at every kick.
 * `src/pvr/backend_tests.rs`: one fragment program at both sample rates in
   one 4x frame (one generation per rate, each draw at its rate's words), and
   a draw that fails after its kick program was put (the next program lands
@@ -168,7 +196,5 @@ to stay where they are.
 
 ## What this does not cover
 
-* The common-store DMA program, whose data segment carries per-draw
-  addresses.
 * More than 16 (program, variant, rate) combinations in one frame: the
   oldest is generated again, which is correct and only slower.

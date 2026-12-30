@@ -585,7 +585,14 @@ fn vertex_program_patchable(info: &PvrPdsRenderVertexInfo, nstreams: usize) -> b
 fn patch_vertex_addresses(data: &mut [u32], info: &PvrPdsRenderVertexInfo, from: &[u64], to: &[u64]) {
     #[cfg(test)]
     VTX_PATCHES.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-    for ((&dw, &a), &b) in info.stream_addr_dw.iter().zip(from).zip(to) {
+    patch_address_words(data, &info.stream_addr_dw, from.iter().copied(), to.iter().copied());
+}
+
+/// [`patch_vertex_addresses`]' words: the address whose low half is at
+/// dword `at[k]` goes from the k-th of `from` to the k-th of `to`.
+#[inline]
+fn patch_address_words(data: &mut [u32], at: &[u16], from: impl Iterator<Item = u64>, to: impl Iterator<Item = u64>) {
+    for ((&dw, a), b) in at.iter().zip(from).zip(to) {
         let delta = a ^ b;
         if let Some(w) = data.get_mut(usize::from(dw)..usize::from(dw) + 2) {
             w[0] ^= delta as u32;
@@ -598,6 +605,126 @@ fn patch_vertex_addresses(data: &mut [u32], info: &PvrPdsRenderVertexInfo, from:
 /// tests.
 #[cfg(test)]
 static VTX_PATCHES: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+const DMA_KICKS: usize = PVR_PDS_DMA_MAX_KICKS as usize;
+/// The words `pvr_pds_render_dma_program` documents for its most kicks.
+const DMA_DATA_DWORDS: usize = 3 * DMA_KICKS;
+const DMA_CODE_DWORDS: usize = DMA_KICKS + 1;
+
+/// A common-store DMA program (descriptors, uniforms) kept by its shape
+/// (docs/notes/pvr-draw-pds.md): the kick count and each kick's dwords and
+/// destination, everything `pvr_pds_render_dma_program` reads but the
+/// addresses. As a [`VtxLayout`], it is generated once, a later draw patches
+/// its own addresses into the data words, it holds across frames, and its
+/// code goes into each frame's PDS arena once.
+#[derive(Clone, Copy)]
+struct DmaShape {
+    /// The kicks `data` was generated with (their addresses are what a
+    /// patch starts from); `nkicks` 0: an empty slot.
+    nkicks: usize,
+    kicks: [PvrPdsDmaKick; DMA_KICKS],
+    /// As in [`VtxLayout`].
+    code_off: u32,
+    code_end: u32,
+    info: PvrPdsRenderDmaInfo,
+    data: [u32; DMA_DATA_DWORDS],
+    code: [u32; DMA_CODE_DWORDS],
+}
+
+/// The slots of [`Backend::dma_shapes`], shared by the two stages and kept
+/// across frames; when full, the oldest is replaced.
+const DMA_SHAPE_SLOTS: usize = 16;
+
+impl DmaShape {
+    const ZERO: DmaShape = DmaShape {
+        nkicks: 0,
+        kicks: [PvrPdsDmaKick::ZERO; DMA_KICKS],
+        code_off: 0,
+        code_end: 0,
+        info: PvrPdsRenderDmaInfo {
+            data_size_dw: 0,
+            code_size_dw: 0,
+            temps_used: 0,
+            addr_count: 0,
+            addr_dw: [0; DMA_KICKS],
+        },
+        data: [0; DMA_DATA_DWORDS],
+        code: [0; DMA_CODE_DWORDS],
+    };
+
+    /// The program of `kicks`, from the generator; `None` when it refuses.
+    fn generate(kicks: &[PvrPdsDmaKick]) -> Option<DmaShape> {
+        if kicks.is_empty() {
+            return None;
+        }
+        let mut p = DmaShape { nkicks: kicks.len(), ..DmaShape::ZERO };
+        p.kicks.get_mut(..kicks.len())?.copy_from_slice(kicks);
+        // SAFETY: data/code have the sizes the generator documents for up to
+        // PVR_PDS_DMA_MAX_KICKS kicks; kicks.len() is within that (above).
+        let rc = unsafe {
+            pvr_pds_render_dma_program(
+                kicks.as_ptr(),
+                kicks.len() as u32,
+                0,
+                p.data.as_mut_ptr(),
+                p.code.as_mut_ptr(),
+                &mut p.info,
+            )
+        };
+        (rc == 0).then_some(p)
+    }
+
+    /// Whether this entry is the program of `kicks` but for the addresses.
+    fn holds(&self, kicks: &[PvrPdsDmaKick]) -> bool {
+        self.nkicks != 0
+            && self.nkicks == kicks.len()
+            && self.kicks[..self.nkicks]
+                .iter()
+                .zip(kicks)
+                .all(|(a, b)| a.dwords == b.dwords && a.dest_offset == b.dest_offset)
+    }
+
+    /// Whether the program can be kept and patched: the generator named each
+    /// kick's address word inside the data segment.
+    fn patchable(&self) -> bool {
+        let data = self.info.data_size_dw as usize;
+        self.info.addr_count as usize == self.nkicks
+            && data <= DMA_DATA_DWORDS
+            && self.info.code_size_dw as usize <= DMA_CODE_DWORDS
+            && self.info.addr_dw[..self.nkicks].iter().all(|&dw| usize::from(dw) + 1 < data)
+    }
+
+    /// The data words with the addresses of `kicks`, which this entry
+    /// [`holds`](DmaShape::holds).
+    fn data_for(&self, kicks: &[PvrPdsDmaKick]) -> [u32; DMA_DATA_DWORDS] {
+        let mut data = self.data;
+        let addr = |k: &PvrPdsDmaKick| k.address;
+        patch_address_words(
+            &mut data,
+            &self.info.addr_dw,
+            self.kicks[..self.nkicks].iter().map(addr),
+            kicks.iter().map(addr),
+        );
+        data
+    }
+}
+
+/// A draw's common-store DMA program in the open frame's PDS arena
+/// ([`put_dma_program`]).
+struct DmaPut {
+    data_off: u32,
+    code_off: u32,
+    temps: u32,
+    data_dw: usize,
+    data: [u32; DMA_DATA_DWORDS],
+}
+
+enum DmaFail {
+    /// The generator refused the kicks.
+    Refused,
+    /// The arena's answer ([`pds_put`]).
+    Put(i32),
+}
 
 /* worst case one draw records: vertex/kick/coeff/DMA/VS-uniform PDS programs
  * (each PDS_ALIGN-padded), PPP block + terminate + descriptors + index copy,
@@ -1944,6 +2071,10 @@ struct Backend {
     /// frames; the slot replaced next.
     vtx_layouts: [VtxLayout; VTX_LAYOUT_SLOTS],
     vtx_layout_next: u8,
+    /// The common-store DMA programs by shape ([`DmaShape`]), kept across
+    /// frames; the slot replaced next.
+    dma_shapes: [DmaShape; DMA_SHAPE_SLOTS],
+    dma_shape_next: u8,
     gen: Arena,
     vdm: OsalGpuMem,
     /// u16 0..N-1.
@@ -4248,15 +4379,19 @@ fn pds_put(b: &mut Backend, words: &[u32], heap_off: &mut u32) -> i32 {
 }
 
 /// Forget the kick-USC and coefficient programs ([`Backend::kick_once`],
-/// [`Backend::coeff_once`]) and the vertex-fetch code put in the frame
-/// ([`VtxLayout::code_end`]) whose words reach past arena offset `bump`: all
+/// [`Backend::coeff_once`]) and the vertex-fetch and common-store DMA code
+/// put in the frame ([`VtxLayout::code_end`], [`DmaShape::code_end`]) whose words reach past arena offset `bump`: all
 /// of them when a frame resets its PDS arena (`bump` 0), those a failed
 /// draw put when its transaction gives the bytes back. Bytes below the bump
 /// are not written again in the frame, so an entry below it stays true.
-/// A [`VtxLayout`]'s own words stay: they do not depend on the arena.
+/// A [`VtxLayout`]'s and a [`DmaShape`]'s own words stay: they do not depend
+/// on the arena.
 fn pds_once_forget(b: &mut Backend, bump: u32) {
     for v in b.vtx_layouts.iter_mut().filter(|v| v.code_end > bump) {
         v.code_end = 0;
+    }
+    for s in b.dma_shapes.iter_mut().filter(|s| s.code_end > bump) {
+        s.code_end = 0;
     }
     if bump == 0 {
         b.kick_once = [KickOnce::ZERO; PDS_ONCE_SLOTS];
@@ -4277,10 +4412,57 @@ fn pds_end_of(b: &Backend, off: u32, dwords: usize) -> u32 {
     off.wrapping_sub(heap_off_of(b.pds.mem.gpu)).wrapping_add(dwords as u32 * 4)
 }
 
-/// Draws generate their kick-USC, coefficient and vertex-fetch PDS programs
-/// once per frame and inputs (`true`, the default) or at every draw
-/// (`false`): the switch the host tests compare the two with
-/// (tests/pvr_pds_once.rs).
+/// Put the common-store DMA program of `kicks` into the open frame: a kept
+/// program of their shape ([`DmaShape`]) with their addresses patched in and
+/// its code put once a frame, or, with `once` off or a program that cannot
+/// be patched, one generated for this draw.
+fn put_dma_program(b: &mut Backend, kicks: &[PvrPdsDmaKick], once: bool) -> Result<DmaPut, DmaFail> {
+    let held = if once { b.dma_shapes.iter().position(|s| s.holds(kicks)) } else { None };
+    let mut fresh = None;
+    let slot = match held {
+        Some(i) => Some(i),
+        None => {
+            let p = DmaShape::generate(kicks).ok_or(DmaFail::Refused)?;
+            if once && p.patchable() {
+                let i = usize::from(b.dma_shape_next) % DMA_SHAPE_SLOTS;
+                b.dma_shapes[i] = p;
+                b.dma_shape_next = ((i + 1) % DMA_SHAPE_SLOTS) as u8;
+                Some(i)
+            } else {
+                fresh = Some(p);
+                None
+            }
+        }
+    };
+    let p = match (&fresh, slot) {
+        (Some(p), _) => p,
+        (None, i) => &b.dma_shapes[i.unwrap_or(0)],
+    };
+    let data_dw = (p.info.data_size_dw as usize).min(DMA_DATA_DWORDS);
+    let mut put =
+        DmaPut { data_off: 0, code_off: p.code_off, temps: p.info.temps_used, data_dw, data: p.data_for(kicks) };
+    /* the code, unless the frame has it already */
+    let code = (p.code_end == 0).then(|| (p.code, (p.info.code_size_dw as usize).min(DMA_CODE_DWORDS)));
+
+    let mut rc = pds_put(b, &put.data[..data_dw], &mut put.data_off);
+    if let (0, Some((words, n))) = (rc, &code) {
+        rc = pds_put(b, &words[..*n], &mut put.code_off);
+        if let (0, Some(i)) = (rc, slot) {
+            let end = pds_end_of(b, put.code_off, *n);
+            let s = &mut b.dma_shapes[i];
+            (s.code_off, s.code_end) = (put.code_off, end);
+        }
+    }
+    if rc != 0 {
+        return Err(DmaFail::Put(rc));
+    }
+    Ok(put)
+}
+
+/// Draws generate their kick-USC and coefficient PDS programs once per frame
+/// and inputs, and their vertex-fetch and common-store DMA programs once per
+/// layout (`true`, the default), or all of them at every draw (`false`): the
+/// switch the host tests compare the two with (tests/pvr_pds_once.rs).
 pub fn pvr_backend_set_pds_once(on: bool) {
     PDS_ONCE_OFF.store(!on, core::sync::atomic::Ordering::Relaxed);
 }
@@ -11309,10 +11491,10 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
      * instance the GL core draws on its own, or the first of a chunk), which
      * the PDS adds to IR1 (docs/notes/instanceid-per-draw.md, fix P1). */
     /* The kick-USC and coefficient programs are generated once per frame
-     * and inputs, and later draws point at them; the vertex-fetch program
-     * once per layout, and a later draw patches its stream addresses in
-     * (docs/notes/pvr-draw-pds.md). The bring-up dump generates every
-     * draw's, to print its words. */
+     * and inputs, and later draws point at them; the vertex-fetch and the
+     * common-store DMA programs once per layout, and a later draw patches
+     * its addresses in (docs/notes/pvr-draw-pds.md). The bring-up dump
+     * generates every draw's, to print its words. */
     let once = !(PDS_ONCE_OFF.load(core::sync::atomic::Ordering::Relaxed)
         || (b.opt(PVR_BACKEND_OPT_DEBUG) != 0 && b.dbg_draws_left != 0));
     let vhead = vtx_layout_head(
@@ -11719,7 +11901,6 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
     /* ---- common-store DMA PDS: texture+sampler state and/or FS uniforms ---- */
     let mut nkicks = 0usize;
     let mut shared_dw = 0u32;
-    let (mut t_pds_data, mut t_pds_code, mut t_data_bytes, mut t_temps) = (0u32, 0u32, 0u32, 0u32);
     let textures = &d.textures[..(d.num_textures as usize).min(d.textures.len())];
 
     {
@@ -11921,41 +12102,24 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
             None => n as u32,
         };
     }
-    if nkicks != 0 {
-        let mut ui = PvrPdsRenderColorUploadInfo::default();
-        let mut ud = [0u32; 3 * PVR_PDS_DMA_MAX_KICKS as usize];
-        let mut uc = [0u32; PVR_PDS_DMA_MAX_KICKS as usize + 1];
-
-        // SAFETY: ud/uc have the sizes the generator documents for up to
-        // PVR_PDS_DMA_MAX_KICKS kicks; nkicks is within that.
-        if unsafe {
-            pvr_pds_render_dma_program(s.kicks.as_ptr(), nkicks as u32, 0, ud.as_mut_ptr(), uc.as_mut_ptr(), &mut ui)
-        } != 0
-        {
-            glog_once!(
-                "yakogl/pvr: draw refused: the fragment common-store DMA program was refused ({} kicks)",
-                nkicks
-            );
-            return -EINVAL;
+    let (t_pds_data, t_pds_code, t_data_bytes, t_temps) = if nkicks != 0 {
+        match put_dma_program(b, &s.kicks[..nkicks], once) {
+            Ok(p) => (p.data_off, p.code_off, p.data_dw as u32 * 4, p.temps),
+            Err(DmaFail::Refused) => {
+                glog_once!(
+                    "yakogl/pvr: draw refused: the fragment common-store DMA program was refused ({} kicks)",
+                    nkicks
+                );
+                return -EINVAL;
+            }
+            Err(DmaFail::Put(rc)) => return rc,
         }
-        let ud = &ud[..(ui.data_size_dw as usize).min(ud.len())];
-        let uc = &uc[..(ui.code_size_dw as usize).min(uc.len())];
-        rc = pds_put(b, ud, &mut t_pds_data);
-        if rc == 0 {
-            rc = pds_put(b, uc, &mut t_pds_code);
-        }
-        if rc != 0 {
-            return rc;
-        }
-        t_data_bytes = ui.data_size_dw * 4;
-        t_temps = ui.temps_used;
     } else {
         /* No common-store DMA: still bind a valid PDS program (the background
          * colour DMA) with pds_texturestatesize = 0, exactly as the proven rig
          * does; a 0 pointer would name the VDM_SYNC program at PDS offset 0. */
-        t_pds_data = b.bg_dma_data_off;
-        t_pds_code = b.bg_dma_code_off;
-    }
+        (b.bg_dma_data_off, b.bg_dma_code_off, 0, 0)
+    };
     clock.lap(Step::BackUniforms);
 
     /* ---- PPP state block ---- */
@@ -12437,30 +12601,18 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
                 return rc;
             }
         }
-        let mut ui = PvrPdsRenderColorUploadInfo::default();
-        let mut ud = [0u32; 3 * PVR_PDS_DMA_MAX_KICKS as usize];
-        let mut uc = [0u32; PVR_PDS_DMA_MAX_KICKS as usize + 1];
-
-        // SAFETY: nvk kicks in `vk`; ud/uc have the sizes the generator documents.
-        if nvk == 0
-            || unsafe {
-                pvr_pds_render_dma_program(vk.as_ptr(), nvk as u32, 0, ud.as_mut_ptr(), uc.as_mut_ptr(), &mut ui)
-            } != 0
-        {
-            glog_once!("yakogl/pvr: draw refused: the vertex common-store DMA program was refused ({} kicks)", nvk);
-            return -EINVAL;
-        }
-        let ud = &ud[..(ui.data_size_dw as usize).min(ud.len())];
-        let uc = &uc[..(ui.code_size_dw as usize).min(uc.len())];
-        rc = pds_put(b, ud, &mut ps.pds_data_offset);
-        if rc == 0 {
-            rc = pds_put(b, uc, &mut ps.pds_code_offset);
-        }
-        if rc != 0 {
-            return rc;
-        }
-        ps.pds_data_size_bytes = ui.data_size_dw * 4;
-        ps.pds_temps = ui.temps_used;
+        let p = match put_dma_program(b, &vk[..nvk], once) {
+            Ok(p) => p,
+            Err(DmaFail::Refused) => {
+                glog_once!("yakogl/pvr: draw refused: the vertex common-store DMA program was refused ({} kicks)", nvk);
+                return -EINVAL;
+            }
+            Err(DmaFail::Put(rc)) => return rc,
+        };
+        ps.pds_data_offset = p.data_off;
+        ps.pds_code_offset = p.code_off;
+        ps.pds_data_size_bytes = p.data_dw as u32 * 4;
+        ps.pds_temps = p.temps;
         ps.usc_common_size_bytes = vs_shared_dw * 4;
         has_ps = true;
         if b.opt(PVR_BACKEND_OPT_DEBUG) != 0 && b.dbg_draws_left != 0 {
@@ -12471,7 +12623,7 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
                 ps.pds_data_offset,
                 ps.pds_code_offset
             );
-            dump_words("vs_uni_prog", ud);
+            dump_words("vs_uni_prog", &p.data[..p.data_dw]);
             /* ...and the block itself, which is what a shader that computes
              * a constant (the skybox's eye direction) is reading. */
             if !d.vs_uniform_cpu.is_null() {

@@ -353,9 +353,34 @@ int pvr_pds_render_kick_usc_program(uint64_t fs_usc_exec_offset,
  * upload is the one-kick case), each kick's control word from
  * pvr_pds_encode_dma_burst().
  * ========================================================================= */
+
+/* info->addr_*: Mesa's generator allocates the kicks' 64-bit addresses first,
+ * in order. It gives no patch list for this program, so each place is
+ * checked against the address it was given; one that does not hold it
+ * leaves the program unpatchable (count 0). */
+static void dma_address_places(struct pvr_pds_render_dma_info *info,
+                               const struct pvr_pds_pixel_shader_sa_program *program,
+                               const uint32_t *data)
+{
+   const uint32_t n = program->num_texture_dma_kicks;
+
+   info->addr_count = 0;
+   for (uint32_t k = 0; k < PVR_PDS_DMA_MAX_KICKS; k++)
+      info->addr_dw[k] = UINT16_MAX;
+   for (uint32_t k = 0; k < n; k++) {
+      const uint32_t dw = 2u * k;
+
+      if (dw + 1u >= program->data_size ||
+          (((uint64_t)data[dw + 1u] << 32) | data[dw]) != program->texture_dma_address[k])
+         return;
+      info->addr_dw[k] = (uint16_t)dw;
+   }
+   info->addr_count = n;
+}
+
 static int dma_program(const struct pvr_pds_dma_kick *kicks, uint32_t num_kicks,
                        int has_slc_mcu_cache_controls, uint32_t *data_out, uint32_t *code_out,
-                       struct pvr_pds_render_color_upload_info *info)
+                       struct pvr_pds_render_dma_info *info)
 {
    const struct pvr_device_info *dev_info = pvr_mesa_dev_info(has_slc_mcu_cache_controls);
    _Alignas(16) uint32_t data[3 * PVR_PDS_DMA_MAX_KICKS + 4];
@@ -386,6 +411,7 @@ static int dma_program(const struct pvr_pds_dma_kick *kicks, uint32_t num_kicks,
       info->data_size_dw = program.data_size;
       info->code_size_dw = program.code_size;
       info->temps_used = program.temps_used;
+      dma_address_places(info, &program, data);
    }
    return 0;
 }
@@ -404,7 +430,15 @@ int pvr_pds_render_color_upload_program(uint64_t color_buf_addr,
       .dest_offset = dest_offset,
    };
 
-   return dma_program(&kick, 1, has_slc_mcu_cache_controls, data_out, code_out, info);
+   struct pvr_pds_render_dma_info dma;
+   const int rc = dma_program(&kick, 1, has_slc_mcu_cache_controls, data_out, code_out, &dma);
+
+   if (rc == 0 && info) {
+      info->data_size_dw = dma.data_size_dw;
+      info->code_size_dw = dma.code_size_dw;
+      info->temps_used = dma.temps_used;
+   }
+   return rc;
 }
 
 int pvr_pds_render_dma_program(const struct pvr_pds_dma_kick *kicks,
@@ -412,7 +446,7 @@ int pvr_pds_render_dma_program(const struct pvr_pds_dma_kick *kicks,
                                int has_slc_mcu_cache_controls,
                                uint32_t *data_out,
                                uint32_t *code_out,
-                               struct pvr_pds_render_color_upload_info *info)
+                               struct pvr_pds_render_dma_info *info)
 {
    return dma_program(kicks, num_kicks, has_slc_mcu_cache_controls, data_out, code_out, info);
 }

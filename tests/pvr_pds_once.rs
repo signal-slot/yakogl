@@ -22,6 +22,12 @@
 //! either way, and with it on the generators must run once per key and frame,
 //! not once per draw.
 //!
+//! The common-store DMA programs (the uniforms, the texture descriptors) are
+//! kept the same way, by shape and across frames: a draw's data words are
+//! the kept ones with its own addresses patched in. The stand-ins follow
+//! each draw's program to the memory its kicks read, so a draw that kept
+//! another's address shows as another draw's uniforms.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr --test pvr_pds_once
 //! ```
@@ -75,6 +81,38 @@ struct DrawRec {
     kick: Vec<u32>,
     coeff: Vec<u32>,
     varyingsize: (u32, u32),
+    /// The fragment and the vertex common-store DMA programs, followed
+    /// (`None`: the stage has none).
+    fs_dma: Option<DmaRec>,
+    vs_dma: Option<DmaRec>,
+}
+
+/// A common-store DMA program as the hardware would run it: its code words,
+/// and each kick's (destination, the dwords at its address). Not the
+/// addresses: two runs of a sequence record into different arenas.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct DmaRec {
+    code: Vec<u32>,
+    kicks: Vec<(u32, Vec<u32>)>,
+}
+
+impl DmaRec {
+    /// The program at PDS offsets `data` (`bytes` long) and `code`, in the
+    /// DMA stand-in's words.
+    fn read(p: &Platform, data: u32, bytes: u32, code: u32) -> DmaRec {
+        let n = bytes as usize / 12;
+        let w = pds_words(p, data, 3 * n);
+        let kicks = w.chunks(3).map(|k| {
+            let gpu = u64::from(k[1]) << 32 | u64::from(k[0]);
+            (k[2] & 0xffff, gpu_words(p, gpu, (k[2] >> 16) as usize))
+        });
+        DmaRec { kicks: kicks.collect(), code: pds_words(p, code, n + 1) }
+    }
+
+    /// Its shape: each kick's dwords and destination.
+    fn shape(&self) -> Vec<(usize, u32)> {
+        self.kicks.iter().map(|(dest, w)| (w.len(), *dest)).collect()
+    }
 }
 
 #[derive(Default)]
@@ -82,9 +120,10 @@ struct Platform {
     bump: [u64; 3],
     allocs: BTreeMap<u64, Alloc>,
     fence: i64,
-    /// Generator calls: kick-USC, coefficient.
+    /// Generator calls: kick-USC, coefficient, common-store DMA.
     kick_gens: u32,
     coeff_gens: u32,
+    dma_gens: u32,
     draws: Vec<DrawRec>,
     log: Vec<String>,
 }
@@ -219,10 +258,14 @@ fn osal() -> &'static OsalOps {
 
 /// `n` words at PDS heap offset `off`, as the arena holds them now.
 fn pds_words(p: &Platform, off: u32, n: usize) -> Vec<u32> {
-    let gpu = HEAP_PDS_BASE + off as u64;
-    let (&base, a) = p.allocs.range(..=gpu).next_back().expect("a PDS offset outside every allocation");
+    gpu_words(p, HEAP_PDS_BASE + off as u64, n)
+}
+
+/// `n` words at GPU address `gpu`, as they are now.
+fn gpu_words(p: &Platform, gpu: u64, n: usize) -> Vec<u32> {
+    let (&base, a) = p.allocs.range(..=gpu).next_back().expect("an address outside every allocation");
     let at = (gpu - base) as usize;
-    assert!(at + 4 * n <= a.size, "PDS program at 0x{off:x} runs past its allocation");
+    assert!(at + 4 * n <= a.size, "{n} words at 0x{gpu:x} run past their allocation");
     // SAFETY: inside the allocation (checked above); u64 backing, 4-aligned offset.
     unsafe { core::slice::from_raw_parts((a.mem.as_ptr() as *const u8).add(at) as *const u32, n) }.to_vec()
 }
@@ -257,7 +300,12 @@ unsafe extern "C" fn pvr_ppp_build_block(
             assert_eq!(head & 0xFFFF_0000, COEFF_TAG, "the PPP block points at no coefficient program");
             pds_words(p, fi.varying_program_code_offset, (head & 0xFFFF) as usize)
         };
-        p.draws.push(DrawRec { kick, coeff, varyingsize: (st.pds_varyingsize, st.usc_varyingsize) });
+        /* no fragment DMA: the background's program, with no data size */
+        let bytes = fi.texture_program_data_size_bytes;
+        let fs_dma = (bytes != 0)
+            .then(|| DmaRec::read(p, fi.texture_program_data_offset, bytes, fi.texture_program_code_offset));
+        let varyingsize = (st.pds_varyingsize, st.usc_varyingsize);
+        p.draws.push(DrawRec { kick, coeff, varyingsize, fs_dma, vs_dma: None });
     });
     // SAFETY: the backend's buffer holds a PPP block (12 words here).
     unsafe {
@@ -310,6 +358,11 @@ unsafe extern "C" fn pvr_vdm_emit_pds_state(
 ) -> i32 {
     // SAFETY: the backend's state.
     let ps = unsafe { *ps };
+    /* after the draw's PPP block: its record is the last one */
+    with_platform(|p| {
+        let rec = DmaRec::read(p, ps.pds_data_offset, ps.pds_data_size_bytes, ps.pds_code_offset);
+        p.draws.last_mut().expect("a PDS state block before its draw's PPP block").vs_dma = Some(rec);
+    });
     // SAFETY: room for the words.
     unsafe { core::ptr::copy_nonoverlapping([0xB000_0000, ps.pds_data_offset, ps.pds_code_offset].as_ptr(), dw, 3) };
     3
@@ -487,6 +540,8 @@ unsafe extern "C" fn pvr_pds_render_coeff_program(
     0
 }
 
+/// Common-store DMA stand-in: each kick's address, then its dwords and
+/// destination, and it names the address words, as the real one does.
 #[no_mangle]
 unsafe extern "C" fn pvr_pds_render_dma_program(
     kicks: *const PvrPdsDmaKick,
@@ -494,21 +549,30 @@ unsafe extern "C" fn pvr_pds_render_dma_program(
     _has_slc_mcu_cache_controls: i32,
     data_out: *mut u32,
     code_out: *mut u32,
-    info: *mut PvrPdsRenderColorUploadInfo,
+    info: *mut PvrPdsRenderDmaInfo,
 ) -> i32 {
+    with_platform(|p| p.dma_gens += 1);
+    let mut i_out = PvrPdsRenderDmaInfo {
+        data_size_dw: 3 * num_kicks,
+        code_size_dw: num_kicks + 1,
+        temps_used: 1,
+        addr_count: num_kicks,
+        ..Default::default()
+    };
     // SAFETY: the backend's kicks, buffers and record.
     unsafe {
         for i in 0..num_kicks as usize {
             let k = *kicks.add(i);
             core::ptr::copy_nonoverlapping(
-                [k.address as u32, k.dwords, k.dest_offset].as_ptr(),
+                [k.address as u32, (k.address >> 32) as u32, k.dwords << 16 | k.dest_offset].as_ptr(),
                 data_out.add(3 * i),
                 3,
             );
+            i_out.addr_dw[i] = 3 * i as u16;
             *code_out.add(i) = 0xD0A0_0000 | i as u32;
         }
         *code_out.add(num_kicks as usize) = 0;
-        *info = PvrPdsRenderColorUploadInfo { data_size_dw: 3 * num_kicks, code_size_dw: num_kicks + 1, temps_used: 1 };
+        *info = i_out;
     }
     0
 }
@@ -672,25 +736,28 @@ fn end_frame() {
 }
 
 /// What a run left: every draw's record, and the generator calls of each
-/// frame (kick-USC, coefficient).
+/// frame (kick-USC, coefficient; common-store DMA).
 #[derive(Debug)]
 struct Run {
     draws: Vec<Vec<DrawRec>>,
     gens: Vec<(u32, u32)>,
+    dma_gens: Vec<u32>,
 }
 
 /// Run `frames` (each a list of steps, one draw each) with the cache `once`.
 fn run(once: bool, frames: &[&dyn Fn()]) -> Run {
     pvr_backend_set_pds_once(once);
-    let mut r = Run { draws: Vec::new(), gens: Vec::new() };
+    let mut r = Run { draws: Vec::new(), gens: Vec::new(), dma_gens: Vec::new() };
     for f in frames {
         with_platform(|p| p.draws.clear());
-        let before = with_platform(|p| (p.kick_gens, p.coeff_gens));
+        let before = with_platform(|p| (p.kick_gens, p.coeff_gens, p.dma_gens));
         f();
         end_frame();
-        let (draws, after) = with_platform(|p| (core::mem::take(&mut p.draws), (p.kick_gens, p.coeff_gens)));
+        let (draws, after) =
+            with_platform(|p| (core::mem::take(&mut p.draws), (p.kick_gens, p.coeff_gens, p.dma_gens)));
         r.draws.push(draws);
         r.gens.push((after.0 - before.0, after.1 - before.1));
+        r.dma_gens.push(after.2 - before.2);
     }
     pvr_backend_set_pds_once(true);
     r
@@ -703,6 +770,11 @@ fn distinct(draws: &[DrawRec]) -> (u32, u32) {
     (k.len() as u32, c.len() as u32)
 }
 
+/// The common-store DMA programs a frame's draws run.
+fn dma_programs(draws: &[DrawRec]) -> Vec<&DmaRec> {
+    draws.iter().flat_map(|d| d.fs_dma.iter().chain(&d.vs_dma)).collect()
+}
+
 /// Same draws, same words, generated once per key: the cache's contract.
 fn check(on: &Run, off: &Run) {
     assert_eq!(on.draws, off.draws, "a draw points at other kick-USC / coefficient words with the cache");
@@ -710,6 +782,15 @@ fn check(on: &Run, off: &Run) {
         let n = draws.len() as u32;
         assert_eq!(*gen_off, (n, n), "frame {i}: without the cache every draw generates both programs");
         assert_eq!(*gen_on, distinct(draws), "frame {i}: with it, one generation per program and frame ({n} draws)");
+    }
+    /* the DMA programs are kept across frames (and across the tests, which
+     * share the backend): a shape is generated in the first frame at most */
+    for (i, draws) in off.draws.iter().enumerate() {
+        let programs = dma_programs(draws);
+        let shapes: BTreeSet<_> = programs.iter().map(|p| p.shape()).collect();
+        assert_eq!(off.dma_gens[i] as usize, programs.len(), "frame {i}: without the cache, one per program run");
+        let most = if i == 0 { shapes.len() } else { 0 };
+        assert!(on.dma_gens[i] as usize <= most, "frame {i}: {} generated, {most} new shapes", on.dma_gens[i]);
     }
 }
 
@@ -792,4 +873,49 @@ fn a_sample_rate_change_within_a_frame_keeps_each_rates_kick_program() {
     assert_eq!(rates.len(), 2, "per-pixel and per-sample kicks in one frame: {rates:?}");
     let (kicks, _) = distinct(&on.draws[0]);
     assert!(kicks >= 4 && on.gens[0].0 < 24, "{on:?}");
+}
+
+/// 64 draws of one program, each with a colour of its own: every draw's
+/// common-store DMA program reads that draw's colour (its own address
+/// patched into the kept words), with the texture's program, another shape,
+/// between them. Two frames: the second generates no DMA program at all.
+#[test]
+fn each_draws_dma_program_reads_its_own_uniforms() {
+    let _g = rig();
+    let (a, b) = use_ctx(0);
+    // SAFETY: plain GL calls on a linked program.
+    let loc = unsafe { glGetUniformLocation(a, c"u_color".as_ptr()) };
+    assert!(loc >= 0, "uniform_color.frag's colour");
+    let colour = |i: usize| [i as f32, 0.25, 0.5, 1.0];
+    let frame = || {
+        clear();
+        for i in 0..64 {
+            let c = colour(i);
+            // SAFETY: plain GL calls on a linked program.
+            unsafe {
+                glUseProgram(a);
+                glUniform4f(loc, c[0], c[1], c[2], c[3]);
+            }
+            draw(a);
+            if i % 8 == 0 {
+                draw(b);
+            }
+        }
+    };
+    let frames: [&dyn Fn(); 2] = [&frame, &frame];
+    let (on, off) = (run(true, &frames), run(false, &frames));
+    check(&on, &off);
+    for f in &on.draws {
+        let has = |c: [f32; 4]| {
+            let want = c.map(f32::to_bits);
+            f.iter()
+                .filter(|d| dma_programs(&[(*d).clone()]).iter().any(|p| p.kicks.iter().any(|k| k.1 == want)))
+                .count()
+        };
+        for i in 0..64 {
+            assert_eq!(has(colour(i)), 1, "colour {i} is one draw's");
+        }
+    }
+    assert!(off.dma_gens.iter().all(|&n| n >= 64), "{:?}", off.dma_gens);
+    assert_eq!(on.dma_gens[1], 0, "kept across frames");
 }

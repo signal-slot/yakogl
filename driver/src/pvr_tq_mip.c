@@ -295,7 +295,7 @@ static bool tq_background(uint32_t slot, uint64_t src_gpu, const struct pvr_tq_m
 		.dwords = TQ_SH_COUNT,
 		.dest_offset = 0,
 	};
-	struct pvr_pds_render_color_upload_info tex_info;
+	struct pvr_pds_render_dma_info tex_info;
 	uint32_t tex_data[4], tex_code[4];
 	uint32_t *sh = (uint32_t *)(void *)(tq_gen.cpu + slot * TQ_GEN_SLOT_BYTES);
 	uint64_t bgnd[3];

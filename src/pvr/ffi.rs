@@ -464,6 +464,21 @@ impl PvrPdsDmaKick {
     pub const ZERO: PvrPdsDmaKick = PvrPdsDmaKick { address: 0, dwords: 0, dest_offset: 0 };
 }
 
+/// `struct pvr_pds_render_dma_info`: [`PvrPdsRenderColorUploadInfo`]'s
+/// fields, then where each kick's address sits in the data segment.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct PvrPdsRenderDmaInfo {
+    pub data_size_dw: u32,
+    pub code_size_dw: u32,
+    pub temps_used: u32,
+    /// The kick count, or 0: the program's addresses cannot be patched.
+    pub addr_count: u32,
+    /// The dword of the low half of each kick's address; the high half
+    /// follows it.
+    pub addr_dw: [u16; PVR_PDS_DMA_MAX_KICKS as usize],
+}
+
 extern "C" {
     /* pvr_vdm_ppp_gen.h. Each emitter writes at `dw` and returns the number
      * of dwords written. */
@@ -599,7 +614,7 @@ extern "C" {
         has_slc_mcu_cache_controls: i32,
         data_out: *mut u32,
         code_out: *mut u32,
-        info: *mut PvrPdsRenderColorUploadInfo,
+        info: *mut PvrPdsRenderDmaInfo,
     ) -> i32;
 
     /* pvr_pds_pixel_event_gen.h */
@@ -748,3 +763,10 @@ const _: () = assert!(size_of::<PvrPdsDmaKick>() == 16);
 const _: () = assert!(offset_of!(PvrPdsDmaKick, address) == 0);
 const _: () = assert!(offset_of!(PvrPdsDmaKick, dwords) == 8);
 const _: () = assert!(offset_of!(PvrPdsDmaKick, dest_offset) == 12);
+
+const _: () = assert!(size_of::<PvrPdsRenderDmaInfo>() == 32);
+const _: () = assert!(offset_of!(PvrPdsRenderDmaInfo, data_size_dw) == 0);
+const _: () = assert!(offset_of!(PvrPdsRenderDmaInfo, code_size_dw) == 4);
+const _: () = assert!(offset_of!(PvrPdsRenderDmaInfo, temps_used) == 8);
+const _: () = assert!(offset_of!(PvrPdsRenderDmaInfo, addr_count) == 12);
+const _: () = assert!(offset_of!(PvrPdsRenderDmaInfo, addr_dw) == 16);
