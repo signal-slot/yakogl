@@ -1729,6 +1729,7 @@ pub(crate) fn widen_for_render(c: &mut GlContext, ti: usize) -> bool {
         unsafe { osal::cache_flush(next.cpu, next.size) };
     }
     context::release_storage(&mut t.mem, &mut t.external);
+    t.last_use = 0; /* the CPU made the copy: no kick uses the new storage */
     t.mem = next;
     t.texfmt = GLES_TEXFMT_RGBA8;
     t.bpp = RGBA8_BPP as u8;
