@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-29-reterminal-gltest-f521b3ae-mrt4flip: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the reTerminal (CM4)
+board=reterminal
+set=gltest
+commit=f521b3ae963c37312a16561a3e1b209ea62800c8
+date=2026-12-29
+result=cases
+listed=all
+scope=gl_test case 245 mrt4 alone (CONFIG_V3D_GL_TEST_CASE=245) from the ordinary image: no four-target knob set (CONFIG_V3D_GL_TEST_MRT4 is not set, no test-knobs), the V3D build's own draw-target count; image g245-mrt4flip, measured on the reTerminal (CM4), not the Pi 4

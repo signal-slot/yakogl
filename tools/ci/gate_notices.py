@@ -23,14 +23,17 @@ read without a token, from the job's check-run annotations
                           failure, tools/gate/step.sh over_class)
 
   ::notice title=gate-running-rows::<row>=<seconds running>, ...   (only when a
-                          row had started and not ended: a run cancelled at the
+                          row had started and was not done: a run cancelled at the
                           job limit; longest first)
 
 The running rows come from the files tools/check.sh keeps per row while it
 runs: build/check/tests-<pid>/rows/<n>.label and <n>.started (epoch seconds),
-and <n>.ended once the row has ended. The elapsed time is read when the notice
-is written. $GATE_NOTICES_ROWS names another glob of such rows directories
-(the self-test points it at a fixture).
+and <n>.done once the entry is complete (a row answered by a recorded pass has
+no <n>.ended, only <n>.done). The elapsed time is read when the notice is
+written. A check.sh started by a row (a self-test) keeps a tests-<pid> of its
+own in the same tree; only the gate's own run is listed, the one whose first
+row started earliest. $GATE_NOTICES_ROWS names another glob of such rows
+directories (the self-test points it at a fixture).
 
 `none` stands for a run without a scope line (a full run), without a failed
 row, or without row times. The slow rows are the ten longest, longest first.
@@ -126,24 +129,35 @@ def over_class(text):
     return list(dict.fromkeys(out))
 
 
+def started(rows):
+    """{<rows>/<n>: epoch seconds} of the rows that directory says started."""
+    out = {}
+    for st in glob.glob(os.path.join(rows, "*.started")):
+        try:
+            with open(st) as f:
+                out[st[: -len(".started")]] = float(f.read().strip())
+        except (OSError, ValueError):
+            continue
+    return out
+
+
 def running(now=None, pattern=None):
-    """(label, seconds) of each row started and not ended, longest first."""
+    """(label, seconds) of each row of the gate's run started and not done, longest first."""
     pattern = pattern or os.environ.get("GATE_NOTICES_ROWS") or "build/check/tests-*/rows"
     now = time.time() if now is None else now
+    # A nested check.sh is started by a row of the outer run, so the outer
+    # run's first row started before any row of a nested one.
+    runs = [r for r in map(started, glob.glob(pattern)) if r]
     out = []
-    for d in glob.glob(pattern):
-        for st in glob.glob(os.path.join(d, "*.started")):
-            base = st[: -len(".started")]
-            if os.path.exists(base + ".ended"):
-                continue
-            try:
-                with open(st) as f:
-                    t0 = float(f.read().strip())
-                with open(base + ".label", encoding="utf-8", errors="replace") as f:
-                    label = f.read().strip()
-            except (OSError, ValueError):
-                continue
-            out.append((label, max(0, int(now - t0))))
+    for base, t0 in min(runs, key=lambda r: min(r.values()), default={}).items():
+        if os.path.exists(base + ".done"):
+            continue
+        try:
+            with open(base + ".label", encoding="utf-8", errors="replace") as f:
+                label = f.read().strip()
+        except OSError:
+            continue
+        out.append((label, max(0, int(now - t0))))
     return sorted(out, key=lambda kv: (-kv[1], kv[0]))[:20]
 
 

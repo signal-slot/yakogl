@@ -141,7 +141,7 @@ void mp2_bootstate_powered(mm_reg_t regs, const struct yd_mp2_gpu_up *up)
 	s_bs.level_set = up->level;
 	printk("bootstate: power-on level found %u set %u (asked %u, 0 = the level found)\n",
 	       (unsigned int)up->level_before, (unsigned int)up->level,
-	       (unsigned int)CONFIG_YAKOGL_STM32MP2_GPU_LEVEL_KHZ);
+	       (unsigned int)yd_mp2_gpu_level_of_khz(CONFIG_YAKOGL_STM32MP2_GPU_LEVEL_KHZ));
 }
 
 static uint32_t fnv1a(uint32_t h, uint32_t word)

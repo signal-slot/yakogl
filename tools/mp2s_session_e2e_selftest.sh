@@ -16,6 +16,14 @@
 # mp2s_redact_check.py is clean on the record. Case 2: the same console
 # without its 'boots left 0' line must end in `FAIL record`, a failing
 # verdict, with the report exiting 3 (missing).
+# Cases 3 and 4 use BOARD_CONSOLE_LOG with the real console watch on a console
+# file (only --linger shortened): 3, `--count 1 --image-line` of a glmark2
+# image, whose console (the image's lines from the tree's record
+# tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7) a feeder appends during the
+# run, must PASS; 4, a stale file holding an old complete session with nothing
+# appended, must FAIL console. The glmark2 case's image, which has the board
+# layer's watchdog marker, also passes the real runner's `--dry-run default`
+# without MP2_NO_WATCHDOG (an image without it does not).
 # KEEP=1 keeps the scratch directory.
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -138,7 +146,7 @@ chmod 755 "$T/runner" "$T/ssh" "$T/watch"
 
 export STATE=$T/state REPO_TOOLS=$HERE MP2S_RUNNER=$T/runner MP2S_WATCH=$T/watch
 export BOARD_HOST=stubhost BOARD_UART=stubuart MP2S_TIMEOUT=30 MP2S_BACK=120 MP2S_WATCH_SETTLE=1
-unset MP2_NO_WATCHDOG MP2_SUDO BOARD_PERSON_PRESENT
+unset MP2_NO_WATCHDOG MP2_SUDO BOARD_PERSON_PRESENT BOARD_CONSOLE_LOG
 BASE_PATH=$PATH
 
 scenario() { # LOG WATCH: a fresh fake board, then the driver; output in $T/out
@@ -191,6 +199,117 @@ check "no 'boots left 0': the record verdict says FAIL" "$(grep -qi 'fail' "$REC
 python3 -I "$HERE/mp2s_report.py" "$REC" > "$T/report.md" 2> "$T/out"
 rc=$?
 check "no 'boots left 0': mp2s_report exits 3 (missing)" "$([ "$rc" = 3 ]; echo $?)"
+
+# cases 3 and 4: BOARD_CONSOLE_LOG and the real watch
+{ cat "$T/image"; printf 'gc_wdog_arm: armed OP-TEE arm,smc-wdt\0'; } > "$T/image-marked"
+for img in image-marked image; do
+    env MP2_NO_WATCHDOG=0 "$HERE/board-stm32mp2-standalone.sh" --dry-run default "$T/$img" 1 > "$T/$img.dry" 2>&1
+    echo $? > "$T/$img.rc"
+done
+cp "$T/image-marked.dry" "$T/out"; OUT_SHOWN=
+check "the real runner takes the marked image without MP2_NO_WATCHDOG" "$(t test "$(cat "$T/image-marked.rc")" = 0)"
+check "the real runner refuses the unmarked one" \
+    "$([ "$(cat "$T/image.rc")" != 0 ] && grep -q 'no watchdog marker' "$T/image.dry"; echo $?)"
+
+END_LINE='mp2: board: run over: PSCI SYSTEM_RESET at [0-9]+ ms'
+python3 -I "$HERE/mp2s_script_sim.py" run "$SCRIPT" --left 1 --until-restored > "$T/sim1.txt" 2>&1
+check "script_sim: default 1 reaches Linux at boot 2" "$(grep -q '^sim: result: Linux at boot 2' "$T/sim1.txt"; echo $?)"
+python3 -I - "$T" "$HERE/cts/log/2026-12-28-mp2-glmark2-b5b51ed7/console.txt" <<'PY'
+import re, sys
+t, record = sys.argv[1], sys.argv[2]
+want = re.compile(r"PSCI SYSTEM_RESET at |\*\*\* Booting Zephyr|gc_wdog_arm: armed")
+image = "".join(l + "\n" for l in open(record, "rb").read().decode("latin-1").splitlines() if want.search(l))
+bl2 = ("NOTICE:  Reset reason: System reset (SYSRST) (0x2074). Warm boot.\n"
+       "NOTICE:  BL2: v2.10-stm32mp2-r2.0(debug):x\n")
+out = ""
+for line in open(t + "/sim1.txt").read().splitlines():
+    if re.match(r"sim: boot \d+: env copy", line):
+        out += bl2
+    elif line.startswith("mp2s: ") or line.startswith("SCRIPT FAILED"):
+        out += line + "\n"
+        if line.startswith("mp2s: go "):
+            out += image
+    elif "booting Linux (OpenSTLinux)" in line:
+        out += "Starting kernel ...\n\nstm32mp2 login: "
+open(t + "/glmark2.log", "wb").write(out.replace("\n", "\r\n").encode("latin-1"))
+PY
+
+# the real watch, which only ends sooner after Linux
+cat > "$T/watch-real" <<'SH'
+#!/bin/bash
+exec python3 -I "$REPO_TOOLS/mp2s_console_watch.py" "$@" --linger 1
+SH
+# the console's other reader: once the watch follows the file and the fake has
+# rebooted, what the last boot of the count does, then the console appended
+# (FEED empty: nothing) in pieces, Linux and its login in one write
+cat > "$T/feeder" <<'SH'
+#!/bin/bash
+end=$((SECONDS + 600))
+until [ -e "$STATE/rebooted" ] && grep -qs 'following the console file' "$1"/*/console-verdict.txt; do
+    [ "$SECONDS" -lt "$end" ] && [ ! -e "$STATE/session-over" ] || exit 1
+    sleep 0.1
+done
+pfx=$(cat "$STATE/pfx")
+printf 'boot_prefixes=%s\nmp2s_ver=\nmp2s_left=\nmp2s_prefixes=\n' "$pfx" | "$FB/bin/ssh" stub "sudo -n fw_setenv -s -"
+echo 00000000-0000-4000-8000-0000000000b2 > "$FB/proc/sys/kernel/random/boot_id"
+[ -n "$FEED" ] || exit 0
+python3 -I -c '
+import sys, time
+data = open(sys.argv[1], "rb").read()
+cut = data.index(b"Starting kernel")
+with open(sys.argv[2], "ab", buffering=0) as f:
+    for i in range(0, cut, 61):
+        f.write(data[i:min(i + 61, cut)])
+        time.sleep(0.01)
+    f.write(data[cut:])
+' "$FEED" "$BOARD_CONSOLE_LOG"
+SH
+chmod 755 "$T/watch-real" "$T/feeder"
+
+# file_scenario FEED TIMEOUT: the console file holds an old complete session
+# (good.log, with the old count of 2); output in $T/out
+file_scenario() {
+    rm -rf "$T/fb" "$T/rec" "$STATE"
+    mkdir -p "$STATE"
+    : > "$STATE/calls"
+    cp "$T/good.log" "$T/dk.console"
+    "$HERE/mp2s_fakeboard.sh" init "$T/fb" > /dev/null || { echo "fakeboard init failed"; return 99; }
+    echo 00000000-0000-4000-8000-0000000000b1 > "$T/fb/proc/sys/kernel/random/boot_id"
+    OUT_SHOWN=
+    env FB="$T/fb" FEED="$1" BOARD_CONSOLE_LOG="$T/dk.console" "$T/feeder" "$T/rec" > "$T/feeder.out" 2>&1 &
+    local feeder=$!
+    env -u BOARD_UART FB="$T/fb" PATH="$T/fb/bin:$BASE_PATH" MP2S_FAKE_ROOT="$T/fb" MP2S_SSH="$T/ssh" \
+        BOARD_CONSOLE_LOG="$T/dk.console" MP2S_WATCH="$T/watch-real" MP2S_RECORDS="$T/rec" MP2S_TIMEOUT="$2" \
+        "$SESSION" --count 1 --image-line "$END_LINE" "$T/image-marked" > "$T/out" 2>&1
+    local rc=$?
+    : > "$STATE/session-over"
+    wait "$feeder" || { echo "feeder failed:"; cat "$T/feeder.out"; }
+    return "$rc"
+}
+
+file_scenario "$T/glmark2.log" 600
+rc=$?
+check "console file: session exit 0, PASS" "$([ "$rc" = 0 ] && last_is 'mp2s-session: PASS'; echo $?)"
+RECS=("$T"/rec/*)
+REC=${RECS[0]}
+check "console file: the record is the appended console alone" "$(t cmp -s "$REC/raw.log" "$T/glmark2.log")"
+check "console file: the old bytes are still first in the file" \
+    "$(t cmp -s <(cat "$T/good.log" "$T/glmark2.log") "$T/dk.console")"
+check "console file: one boot then Linux" \
+    "$(grep -q '^verdict: ok (2 cycle(s))' "$REC/console-verdict.txt" &&
+        grep -q '^VERDICT: PASS 1 image boot(s) then Linux' "$REC/record-verdict.txt"; echo $?)"
+check "console file: default IMAGE 1, no MP2_NO_WATCHDOG" "$(grep -q "^runner default $T/image-marked 1 .*nowd=0" "$STATE/calls"; echo $?)"
+python3 -I "$HERE/mp2s_record_check.py" "$REC/console.log" --count 1 > "$T/out" 2>&1
+check "console file: the default (mp2_hello) image line does not match it" \
+    "$([ $? = 1 ] && grep -q 'image line not seen' "$T/out"; echo $?)"
+
+file_scenario "" 5
+rc=$?
+check "stale console file: exit 3, FAIL console" "$([ "$rc" = 3 ] && last_is 'mp2s-session: FAIL console'; echo $?)"
+RECS=("$T"/rec/*)
+REC=${RECS[0]}
+check "stale console file: no verdict ok, no boot seen" \
+    "$(grep -q '^verdict: bad_boots (0 cycle(s))' "$REC/console-verdict.txt" && ! grep -q 'verdict: ok' "$REC/console-verdict.txt"; echo $?)"
 
 bash -n "$HERE/mp2s_session_e2e_selftest.sh"
 check "bash -n" $?

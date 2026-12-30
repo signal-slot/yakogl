@@ -228,15 +228,16 @@ pub const RISAF4_REGION10: (u64, u64) = (0xfa80_0000, 0xfe80_0000);
 /// Our image, `zephyr,sram`, 256 MiB at its link address (board `.dts:22-24`,
 /// `:44-47`): cacheable and the image's own.
 pub const IMAGE: (u64, u64) = (0xa000_0000, 0xb000_0000);
-/// Base alignment the note proposes (4 KiB, "Stride and alignment"; the
-/// LTDC's own rule is RM0457's, unread).
-pub const FB_ALIGN: u64 = 0x1000;
+/// The LTDC's bus on the MP25, in bytes (`GC2R` BW: 64 bits): the one
+/// alignment a base needs, the same rule as `ip::stm32_ltdc`'s `set_fb`. A
+/// 64-byte aligned GPU buffer (EGL's ring) meets it.
+pub const FB_ALIGN: u64 = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FbError {
     /// Size 0, or the end overflows.
     Empty,
-    /// Base not [`FB_ALIGN`] aligned.
+    /// Base not [`FB_ALIGN`] aligned: not an address the LTDC takes.
     Unaligned,
     /// Ends above 4 GiB: `LxCFBAR` is 32 bits.
     Above4G,
@@ -251,7 +252,9 @@ pub enum FbError {
 
 /// May the LTDC scan out `[base, base + size)`? `Ok(region)`: the RISAF4
 /// region (9 or 10) the base lies in. A range may span both (the same
-/// access).
+/// access). Every bound below is a multiple of 4 KiB, so the bytes of the
+/// range and the 4 KiB pages that hold them get the same answer: a base
+/// inside a page needs no rule of its own.
 pub fn fb_check(base: u64, size: u64) -> Result<u32, FbError> {
     let end = base.checked_add(size).filter(|_| size != 0).ok_or(FbError::Empty)?;
     let overlaps = |r: (u64, u64)| base < r.1 && r.0 < end;
@@ -1389,7 +1392,6 @@ mod tests {
         assert_eq!(fb_check(0xfa00_0000, 16 << 20), Ok(9));
         assert_eq!(fb_check(0xb000_0000, 0), Err(FbError::Empty));
         assert_eq!(fb_check(u64::MAX - 0xfff, 0x2000), Err(FbError::Empty));
-        assert_eq!(fb_check(0xb000_0040, 0x1000), Err(FbError::Unaligned));
         assert_eq!(fb_check(0x1_0000_0000, 0x1000), Err(FbError::Above4G));
         assert_eq!(fb_check(0xaf00_0000, 32 << 20), Err(FbError::Image));
         assert_eq!(fb_check(0xfe80_0000, 0x1000), Err(FbError::SecureLayer));
@@ -1397,6 +1399,35 @@ mod tests {
         // OP-TEE's and the M33's regions below 0x84000000.
         assert_eq!(fb_check(0x8200_0000, 0x1000), Err(FbError::NotAllowed));
         assert_eq!(fb_check(0x83ff_f000, 0x2000), Err(FbError::NotAllowed));
+    }
+
+    #[test]
+    fn display_fb_check_takes_any_base_on_the_ltdc_bus() {
+        // EGL's two ring buffers of an 800x600 window (64-byte aligned, slice
+        // 2026-12-28-mp2-glmark2-b5b51ed7), inside region 9.
+        assert_eq!(fb_check(0xb0c9_3640, 3200 * 600), Ok(9));
+        assert_eq!(fb_check(0xb0e6_8240, 3200 * 600), Ok(9));
+        assert_eq!(fb_check(0xb000_0008, 0x1000), Ok(9));
+        // Not on the 8-byte bus.
+        for off in [1, 4, 7, 0x44] {
+            assert_eq!(fb_check(0xb000_0000 + off, 0x1000), Err(FbError::Unaligned));
+        }
+    }
+
+    #[test]
+    fn display_fb_check_an_unpaged_range_may_not_leave_the_regions() {
+        // The last 64-byte aligned range that fits, and one 64 bytes on.
+        assert_eq!(fb_check(0xfe7f_f040, 0xfc0), Ok(10));
+        assert_eq!(fb_check(0xfe7f_f040, 0x1000), Err(FbError::SecureLayer));
+        assert_eq!(fb_check(0x83ff_ffc0, 0x1000), Err(FbError::NotAllowed));
+        assert_eq!(fb_check(0x9fff_f040, 0xfc0), Ok(9));
+        assert_eq!(fb_check(0x9fff_f040, 0x1000), Err(FbError::Image));
+        assert_eq!(fb_check(0xafff_ffc0, 0x1000), Err(FbError::Image));
+        // Bytes and pages agree: no bound splits a 4 KiB page.
+        for b in [RISAF4_REGION9, RISAF4_REGION10, IMAGE] {
+            assert!(b.0.is_multiple_of(0x1000) && b.1.is_multiple_of(0x1000));
+        }
+        assert!(LTDC_SEC_LAYER_BASE.is_multiple_of(0x1000));
     }
 
     #[test]

@@ -2,22 +2,15 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The Mali shader NIR path (feature `mali-shader-nir`, issue #11251,
 //! docs/notes/mali-shader-nir.md) takes a `return` before the end of
-//! `main`: the front end keeps it in its branch (lower.rs, with the origin
-//! table), the translation makes glsl_to_nir's `nir_jump_return` of it
-//! (from_ir/cf.rs) and runs `nir_lower_returns` last, as
-//! `gl_nir_inline_functions` does (src/shaderc/online/mali/snir/
-//! lower_returns.rs). Each program here is a dEQP-GLES2
+//! `main`: the front end keeps it where it stands (lower.rs, with the
+//! origin table), and the translation lowers it as `nir_lower_returns`
+//! does (from_ir/cf.rs `lower_returns`). Each program here is a dEQP-GLES2
 //! `shaders.return.output_write_*` program, and the path's words and
 //! facts are Mesa 26.2.1's (the FAU words are the product's record's, made
 //! after the path) (`tools/mali/testdata/<name>.expect.json`,
 //! drawn by tools/mali/deqp_ref.sh). The old path compiles these programs
 //! too, so the product keeps its own words for them; the path is reached
 //! here through `snir::product::compile_program`.
-//!
-//! The returns the front end rewrites with its own flag (in a loop, in a
-//! branch that returns on some paths only) stay refused by name, and so
-//! does an `if` whose returning branch holds a nested return, which Mesa
-//! predicates and the front end restructures another way.
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -105,29 +98,25 @@ fn fs(body: &str) -> String {
     format!("varying mediump vec4 v_coords;\nvoid main() {{\n    gl_FragColor = v_coords;\n{body}\n}}\n")
 }
 
-/// A return in a loop of `main`, and one in a branch that returns on
-/// some paths only: the front end's own flag, refused by the classifier.
+/// A return in a loop of `main`, in a branch that returns on some paths
+/// only, and in both branches of a nested `if`, are in the class (their
+/// words against Mesa's, on arch 7 and arch 10: tools/mali/testdata/v7/returns).
 #[test]
-fn a_return_the_front_end_flags_is_refused_by_name() {
+fn a_return_anywhere_in_main_is_taken() {
     let _one = serial();
-    const FLAG: &str =
-        "scope::owns: control flow: a return before the end of main in a loop or in a branch that returns on some \
-         paths only";
-    let in_loop = fs("    for (int i = 0; i < 2; i++) { if (v_coords.x > 0.0) return; gl_FragColor *= 0.5; }");
-    assert_eq!(program(VS, &in_loop).err().as_deref(), Some(FLAG));
-    let sometimes = fs("    if (v_coords.x > 0.0) { if (v_coords.y > 0.0) return; gl_FragColor *= 0.5; }\n    \
-                        gl_FragColor *= 0.25;");
-    assert_eq!(program(VS, &sometimes).err().as_deref(), Some(FLAG));
+    for body in [
+        "    for (int i = 0; i < 2; i++) { if (v_coords.x > 0.0) return; gl_FragColor *= 0.5; }",
+        "    if (v_coords.x > 0.0) { if (v_coords.y > 0.0) return; gl_FragColor *= 0.5; }\n    gl_FragColor *= 0.25;",
+        "    if (v_coords.x > 0.0) { if (v_coords.y > 0.0) return; else return; }\n    gl_FragColor *= 0.25;",
+    ] {
+        assert_eq!(program(VS, &fs(body)).err(), None, "{body}");
+    }
 }
 
-/// An `if` whose branch returns on every path through a nested `if`:
-/// Mesa predicates what follows it on the `return` variable, the front end
-/// moved it into the other branch; refused by name.
+/// tools/mali/testdata/v7/returns, whose words for the G310 are in
+/// tools/mali/testdata/g310/returns: returns of `main` and of functions, in
+/// loops, in nested branches and beside each other.
 #[test]
-fn a_nested_return_mesa_predicates_is_refused_by_name() {
-    let _one = serial();
-    let nested = fs("    if (v_coords.x > 0.0) { if (v_coords.y > 0.0) return; else return; }\n    \
-                     gl_FragColor *= 0.25;");
-    let got = program(VS, &nested).err().unwrap_or_default();
-    assert!(got.starts_with("nir_lower_returns: an if whose branch returns after a nested return"), "{got}");
+fn returns_before_the_end_are_mesa_s() {
+    crate::compare_order::programs_are_mesa_s("returns");
 }

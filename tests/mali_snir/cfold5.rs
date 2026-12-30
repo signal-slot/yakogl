@@ -18,9 +18,9 @@
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product (the GL core's compile and link, `mali_ref::outcome`) is
 //!   byte-equal to the reference in every region, the FAU words included.
-//! - [`REFUSED`]: the path refused the program at a later site of its own
-//!   (the reason, printed only); the path and the product give Mesa's words
-//!   or a gap (`mali_ref::unlowered_change`), the product other words too.
+//! - every other `deqp_cfold5_*` reference: Mesa's words or a refusal as a
+//!   gap, on the path and in the product (`mali_ref::unlisted_changes`,
+//!   which prints it).
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -53,25 +53,7 @@ const LOWERED: &[&str] = &[
     "deqp_cfold5_idx_vecsub_vec2_sloop_sloop",
     "deqp_cfold5_idx_vecsub_vec3_sloop_dyn",
     "deqp_cfold5_idx_vecsub_vec4_sloop_static",
-];
-
-/// A program the path still refuses past this site: its name and the
-/// path's refusal when the test was written (a site of its own). The
-/// product compiles each of them (the old walk), to other words than
-/// Mesa's when the test was written.
-struct Refused {
-    name: &'static str,
-    path: &'static str,
-}
-
-/// The programs the path still refuses, each at a later site of its own.
-const REFUSED: &[Refused] = &[
-    /* the fragment shader reads `var[ui_zero]`, an array varying at a
-     * run-time index: an input load at a run-time offset, which
-     * nir_lower_io_indirect_loads is not built for (the program's
-     * refusal since the vertex shader passes the fragment shader's on,
-     * tests/mali_snir_prroute2.rs) */
-    Refused { name: "deqp_cfold5_idx_varying_vec4_dloop_dyn", path: "an IO access at a run-time offset" },
+    "deqp_cfold5_idx_varying_vec4_dloop_dyn",
 ];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
@@ -110,11 +92,6 @@ fn serial() -> yakogl::shaderc::online::store::Serial {
     yakogl::shaderc::online::store::test_lock()
 }
 
-/// Every reference of the file, the lowered and the refused.
-fn every_name() -> impl Iterator<Item = &'static str> {
-    LOWERED.iter().copied().chain(REFUSED.iter().map(|r| r.name))
-}
-
 #[test]
 fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     let _one = serial();
@@ -134,25 +111,14 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-#[test]
-fn each_refused_pair_is_mesa_s_words_or_a_gap() {
-    let _one = serial();
-    let mut bad = Vec::new();
-    for r in REFUSED {
-        bad.extend(mali_ref::unlowered_change(r.name, &mali_ref::outcome(r.name), mali_ref::Product::Differs, r.path));
-        bad.extend(mali_ref::unlowered_change(r.name, &path_differences(r.name), mali_ref::Product::Equal, r.path));
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
 /// The site stays lowered: no stage of any reference is refused as a
 /// select (`?:`), the form a vector's lane at a run-time index took.
 #[test]
 fn no_reference_is_refused_as_a_select() {
     let _one = serial();
     let mut bad = Vec::new();
-    for name in every_name() {
-        let r = mali_ref::Reference::load(name);
+    for name in mali_ref::on_disk("deqp_cfold5_") {
+        let r = mali_ref::Reference::load(&name);
         if let Err(e) = program(&r.vs, &r.fs) {
             if e.contains(SITE) {
                 bad.push(format!("{name}: {e}"));
@@ -162,18 +128,11 @@ fn no_reference_is_refused_as_a_select() {
     assert!(bad.is_empty(), "refused at the int_bool select site:\n{}", bad.join("\n"));
 }
 
-/// The tables name every `deqp_cfold5_*` reference on disk, once.
+/// A `deqp_cfold5_*` reference that [`LOWERED`] does not name is Mesa's words
+/// or refused as a gap, on the path and in the product.
 #[test]
-fn the_tables_name_every_reference_once() {
-    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(&dir)
-        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|f| f.strip_suffix(".expect.json").map(str::to_string))
-        .filter(|n| n.starts_with("deqp_cfold5_"))
-        .collect();
-    on_disk.sort();
-    let mut named: Vec<String> = every_name().map(str::to_string).collect();
-    named.sort();
-    assert_eq!(named, on_disk, "LOWERED and REFUSED name each deqp_cfold5_* reference once");
+fn each_unlisted_reference_is_mesa_s_words_or_a_gap() {
+    let _one = serial();
+    let bad = mali_ref::unlisted_changes("deqp_cfold5_", LOWERED, &[], path_differences, mali_ref::outcome);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

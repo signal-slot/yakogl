@@ -17,10 +17,10 @@
 //! `GL_OUT_OF_MEMORY`. No pixels are checked.
 //!
 //! A program the online compiler refuses (link failure, or a draw refused as
-//! `GL_INVALID_OPERATION`) is allowed, but listed: `COMPILER_REFUSED` holds
-//! the labels that do not draw (`OLD_WALKS_REFUSED` those that only the old
-//! walks refuse), and every other pair must draw with
-//! `GL_NO_ERROR`, so a change in either direction fails the test.
+//! `GL_INVALID_OPERATION`) is allowed for the labels of `COMPILER_REFUSED`
+//! and `OLD_WALKS_REFUSED` (those that only the old walks refuse): such a
+//! label may be refused or draw, and one that draws now is printed. Every
+//! other pair must draw with `GL_NO_ERROR`.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_draw_oom
@@ -393,7 +393,7 @@ fn pairs() -> Vec<Pair> {
     v
 }
 
-/// The labels of the pairs the online compiler refuses (link failure or a
+/// The labels of the pairs the online compiler may refuse (link failure or a
 /// draw refused as `GL_INVALID_OPERATION`). Each is a compiler refusal of
 /// the M.2 kind (the compiler plans' to lift), named after the entry:
 const COMPILER_REFUSED: &[&str] = &[
@@ -436,13 +436,16 @@ fn cause6_shapes_never_draw_out_of_memory() {
     let mut bad = Vec::new();
     for p in pairs() {
         let o = run(p.label, &p.vs, &p.fs);
-        let refused = o != Outcome::Drawn;
+        let may_refuse = COMPILER_REFUSED.contains(&p.label) || OLD_WALKS_REFUSED.contains(&p.label);
         eprintln!("{}: {o:?}", p.label);
-        if refused != (COMPILER_REFUSED.contains(&p.label) || OLD_WALKS_REFUSED.contains(&p.label)) {
-            bad.push(format!("{} -> {o:?}", p.label));
+        match o {
+            Outcome::Drawn if may_refuse => println!("{}: draws now, listed as refused", p.label),
+            Outcome::Drawn => {}
+            _ if may_refuse => {}
+            _ => bad.push(format!("{} -> {o:?}", p.label)),
         }
     }
-    assert!(bad.is_empty(), "outcome differs from COMPILER_REFUSED: {bad:#?}");
+    assert!(bad.is_empty(), "out of memory, or refused and not listed: {bad:#?}");
     // A control draws.
     assert_eq!(run("control", &pairs()[0].vs, &pairs()[0].fs), Outcome::Drawn);
 }

@@ -19,10 +19,9 @@
 //! Each of [`LOWERED`] is Mesa's words through the path
 //! (`snir::product::compile_program`; the FAU words are the product's
 //! record's, made after the path, so they are left out there) and through
-//! the product's route (`mali_ref::outcome`, the FAU words included). Each
-//! of [`STAYS_REFUSED`] is refused as a gap or gives Mesa's words, on the
-//! path and on the product's route (`mali_ref::unlowered_change`; the
-//! refusal text is printed, never compared).
+//! the product's route (`mali_ref::outcome`, the FAU words included). Every
+//! other reference of the prefix is refused as a gap or gives Mesa's words,
+//! on both (`mali_ref::unlisted_changes`).
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -65,10 +64,6 @@ const LOWERED: &[&str] = &[
     "tan_sin",
 ];
 
-/// The references the path still refuses, without [`PREFIX`], and the
-/// start of the path's refusal when written (printed only).
-const STAYS_REFUSED: &[(&str, &str)] = &[];
-
 /// The compiler's scratch and record cache are process-wide; the harness
 /// runs tests on threads.
 fn serial() -> yakogl::shaderc::online::store::Serial {
@@ -98,22 +93,23 @@ fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
     Ok(mali_ref::Pair { vs: stage(&p.vs), fs: stage(&p.fs) })
 }
 
+/// The path's differences from Mesa's words, the FAU words left out.
+fn path_differences(name: &str) -> mali_ref::Outcome {
+    let r = mali_ref::Reference::load(name);
+    let pair = program(&r.vs, &r.fs)?;
+    Ok(mali_ref::differences(&r, &pair).into_iter().filter(|d| !d.contains(": FAU words ours")).collect())
+}
+
 #[test]
 fn each_lowered_reference_is_mesa_s_words_on_the_path() {
     let _one = serial();
     let mut bad = Vec::new();
     for name in LOWERED {
         let name = format!("{PREFIX}{name}");
-        let r = mali_ref::Reference::load(&name);
-        match program(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let d: Vec<String> =
-                    mali_ref::differences(&r, &pair).into_iter().filter(|d| !d.contains(": FAU words ours")).collect();
-                if !d.is_empty() {
-                    bad.push(format!("{name}:\n  {}", d.join("\n  ")));
-                }
-            }
-            Err(e) => bad.push(format!("{name}: refused: {e}")),
+        match path_differences(&name) {
+            Ok(d) if d.is_empty() => {}
+            Ok(d) => bad.push(format!("{name}: the path differs:\n  {}", d.join("\n  "))),
+            Err(e) => bad.push(format!("{name}: the path refuses: {e}")),
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
@@ -134,34 +130,11 @@ fn each_lowered_reference_is_mesa_s_words_on_the_product_s_route() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// A `deqp_fstransc_*` reference that [`LOWERED`] does not name is Mesa's words
+/// or refused as a gap, on the path and in the product.
 #[test]
-fn each_refused_reference_is_mesa_s_words_or_a_gap() {
+fn each_unlisted_reference_is_mesa_s_words_or_a_gap() {
     let _one = serial();
-    let mut bad = Vec::new();
-    for (name, text) in STAYS_REFUSED {
-        let name = format!("{PREFIX}{name}");
-        let r = mali_ref::Reference::load(&name);
-        let path = program(&r.vs, &r.fs).map(|pair| {
-            mali_ref::differences(&r, &pair).into_iter().filter(|d| !d.contains(": FAU words ours")).collect()
-        });
-        bad.extend(mali_ref::unlowered_change(&name, &path, mali_ref::Product::Equal, text));
-        bad.extend(mali_ref::unlowered_change(&name, &mali_ref::outcome(&name), mali_ref::Product::Equal, text));
-    }
+    let bad = mali_ref::unlisted_changes(PREFIX, LOWERED, &[], path_differences, mali_ref::outcome);
     assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
-/// [`LOWERED`] and [`STAYS_REFUSED`] name every reference on disk once.
-#[test]
-fn lists_cover_the_references() {
-    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(&dir)
-        .expect("testdata")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|f| f.strip_prefix(PREFIX)?.strip_suffix(".expect.json").map(str::to_string))
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<String> =
-        LOWERED.iter().copied().chain(STAYS_REFUSED.iter().map(|&(n, _)| n)).map(str::to_string).collect();
-    listed.sort();
-    assert_eq!(on_disk, listed);
 }

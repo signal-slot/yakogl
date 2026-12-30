@@ -2533,6 +2533,7 @@ fn the_classifier_counts_the_committed_pairs() {
                         | Origin::AssignValue
                         | Origin::Select { .. }
                         | Origin::LoopStep
+                        | Origin::Return
                         | Origin::Index
                         | Origin::IndexStore
                         | Origin::LaneStore

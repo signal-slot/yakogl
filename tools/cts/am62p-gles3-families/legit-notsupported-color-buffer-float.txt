@@ -6,7 +6,7 @@
 # (1) src/core/backend.rs:692 (FLOAT_RT_FORMATS): the R32F, RG32F, RGBA32F and R11F_G11F_B10F colour
 # targets are renderable only with GL_EXT_color_buffer_float, which the
 # PowerVR does not claim (FLOAT_RT_FORMATS is 0 off the V3D); the fbo.*,
-# fragment_out.* and pbo.renderbuffer.* lines below are these. Issue #313;
+# fragment_out.* and pbo.renderbuffer.* lines below are these;
 # claiming it: docs/notes/pvr-color-buffer-float.md.
 # (2) fbo.msaa.2_samples.rgba16f is not that extension: the PowerVR keeps
 # 4 samples only (max_samples 4 in src/pvr/backend.rs, with the msaa-fbo

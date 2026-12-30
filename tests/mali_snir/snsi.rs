@@ -27,13 +27,9 @@
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product (the GL core's compile and link, `mali_ref::outcome`) is
 //!   byte-equal to the reference in every region, the FAU words included.
-//! - [`REFUSED`]: the path compiles the program to Mesa's words, but the
-//!   product does not ask it: the stage's compile, which the old path
-//!   refuses, leaves the stage to the link only when the classifier
-//!   (`nir::scope::owns`, through `snir::product::owns_alone`) keeps the
-//!   stage alone, and the classifier refuses it (the reason). The product
-//!   refuses it as a gap or gives Mesa's words (`mali_ref::unlowered_change`;
-//!   the old path's gap when written is printed, never compared).
+//! - every other `deqp_snsi_*` reference: Mesa's words or a refusal as a
+//!   gap, on the path and in the product (`mali_ref::unlisted_changes`,
+//!   which prints it).
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -58,36 +54,7 @@ const LOWERED: &[&str] = &[
     "deqp_snsi_expv0",
     "deqp_snsi_sconv10",
     "deqp_snsi_trigv51",
-];
-
-/// The old path's gaps of the programs the product still refuses.
-const PRECISION_UNKNOWN: &str = "a value whose precision class the front end does not know";
-
-/// A program the path compiles to Mesa's words and the product does not
-/// ask it for: its name, the stage the classifier refuses alone, the
-/// classifier's refusal when the test was written (the reason), and the
-/// product's gap (the old path's).
-struct Refused {
-    name: &'static str,
-    stage: u32,
-    reason: &'static str,
-    product: &'static str,
-}
-
-/// The fragment shader stage (`SHC_STAGE_FRAGMENT`).
-const FRAGMENT: u32 = 1;
-
-/// The programs the product still refuses, each with its reason.
-const REFUSED: &[Refused] = &[
-    /* the fragment shader alone: the classifier finds a value the front
-     * end left of unknown precision (the old path refuses the same value,
-     * PrecisionUnknown); in the program the path takes it (Mesa's words) */
-    Refused {
-        name: "deqp_snsi_trigf51",
-        stage: FRAGMENT,
-        reason: "a value of unknown precision (Prec::Unknown)",
-        product: PRECISION_UNKNOWN,
-    },
+    "deqp_snsi_trigf51",
 ];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
@@ -120,27 +87,10 @@ fn path_differences(name: &str) -> Result<Vec<String>, String> {
     Ok(mali_ref::differences(&r, &pair).into_iter().filter(|d| !d.contains(": FAU words ours")).collect())
 }
 
-/// The classifier's verdict on stage `stage` of `glsl` alone: its
-/// refusal's text, or None when it keeps the stage.
-fn classifier_refusal(stage: u32, glsl: &str) -> Option<String> {
-    let mut buf = vec![0u8; 64 << 20];
-    let a = yakogl::shaderc::online::arena::Arena::new(&mut buf);
-    let l = match yakogl::shaderc::online::codegen::lower_source_nir(stage, glsl.as_bytes(), &[], &a) {
-        Ok(l) => l,
-        Err(_) => return Some("the front end refuses the stage".to_string()),
-    };
-    yakogl::shaderc::online::nir::scope::owns(&l.module, &|_: &str| false).err().map(|e| format!("{e:?}"))
-}
-
 /// The compiler's scratch and record cache are process-wide; the harness
 /// runs tests on threads.
 fn serial() -> yakogl::shaderc::online::store::Serial {
     yakogl::shaderc::online::store::test_lock()
-}
-
-/// Every reference of the file, the lowered and the refused.
-fn every_name() -> impl Iterator<Item = &'static str> {
-    LOWERED.iter().copied().chain(REFUSED.iter().map(|r| r.name))
 }
 
 #[test]
@@ -162,41 +112,14 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-#[test]
-fn each_refused_pair_is_mesa_s_words_on_the_path_and_stays_at_its_gap_in_the_product() {
-    let _one = serial();
-    let mut bad = Vec::new();
-    for r in REFUSED {
-        let name = r.name;
-        match path_differences(name) {
-            Ok(d) if d.is_empty() => {}
-            Ok(d) => bad.push(format!("{name}: the path differs:\n  {}", d.join("\n  "))),
-            Err(e) => bad.push(format!("{name}: the path refuses: {e}")),
-        }
-        bad.extend(mali_ref::unlowered_change(name, &mali_ref::outcome(name), mali_ref::Product::Equal, r.product));
-        let src = mali_ref::Reference::load(name);
-        let glsl = if r.stage == FRAGMENT { &src.fs } else { &src.vs };
-        match classifier_refusal(r.stage, glsl) {
-            Some(e) if e.contains(r.reason) => println!("{name}: the classifier refuses the stage alone: {e}"),
-            Some(e) => {
-                println!("{name}: the classifier refuses the stage alone at another site than {:?}: {e}", r.reason)
-            }
-            None => {
-                println!("{name}: the classifier keeps the stage alone now; move it to LOWERED if the product matches")
-            }
-        }
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
 /// The site stays lowered: no stage of any reference is refused as a
 /// grafted right-hand side with a shared value or a matrix product.
 #[test]
 fn no_reference_is_refused_as_a_grafted_right_hand_side_with_a_shared_value() {
     let _one = serial();
     let mut bad = Vec::new();
-    for name in every_name() {
-        let r = mali_ref::Reference::load(name);
+    for name in mali_ref::on_disk("deqp_snsi_") {
+        let r = mali_ref::Reference::load(&name);
         if let Err(e) = program(&r.vs, &r.fs) {
             if e.contains(SITE) {
                 bad.push(format!("{name}: {e}"));
@@ -206,18 +129,11 @@ fn no_reference_is_refused_as_a_grafted_right_hand_side_with_a_shared_value() {
     assert!(bad.is_empty(), "refused at the glsl_ir.rs grafts site:\n{}", bad.join("\n"));
 }
 
-/// The tables name every `deqp_snsi_*` reference on disk, once.
+/// A `deqp_snsi_*` reference that [`LOWERED`] does not name is Mesa's words
+/// or refused as a gap, on the path and in the product.
 #[test]
-fn the_tables_name_every_reference_once() {
-    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(&dir)
-        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|f| f.strip_suffix(".expect.json").map(str::to_string))
-        .filter(|n| n.starts_with("deqp_snsi_"))
-        .collect();
-    on_disk.sort();
-    let mut named: Vec<String> = every_name().map(str::to_string).collect();
-    named.sort();
-    assert_eq!(named, on_disk, "LOWERED and REFUSED name each deqp_snsi_* reference once");
+fn each_unlisted_reference_is_mesa_s_words_or_a_gap() {
+    let _one = serial();
+    let bad = mali_ref::unlisted_changes("deqp_snsi_", LOWERED, &[], path_differences, mali_ref::outcome);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

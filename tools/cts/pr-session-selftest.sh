@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# pr-session-selftest.sh -- pr-session.sh's --dry-run output and refusals.
+# pr-session-selftest.sh -- pr-session.sh's --dry-run output, refusals and
+# the slice directory it writes.
 # Host only: no board, no toolchain, no environment.
 # gate-row: row: tools   pr-session-selftest.sh (pr-session.sh --dry-run output and refusals)
 # gate-row: run: selftest_row tools/cts/pr-session-selftest.sh
@@ -112,7 +113,7 @@ for lp in control:217-on:0 bgnd0-on:217-bgnd0-on:0 bgndA-on:217-bgndA-on:1 bgndB
     has "$l" "-DEXTRA_CONF_FILE=$HERE/pr-configs/gl_test-$frag.conf" "217-$n: fragment"
     has "$l" 'pr-verdict.py --expect pr .*<label>[.]log 217' "217-$n: verdict command"
     has "$l" "pr-session.sh t --leg 217-$n" "217-$n: command line"
-    has "$l" 'results: tools/cts/log/[0-9-]+-pr-t/' "217-$n: log directory"
+    has "$l" 'results: tools/cts/log/[0-9-]+-am62p-gltest-[0-9a-f]{8}-pr-t/' "217-$n: log directory"
     [ -f "$HERE/pr-configs/gl_test-$frag.conf" ] || fail "217-$n: fragment file absent"
     has "$l" 'cap 512,' "217-$n: cap 512 (the fragment's)"
     effective "$l" "$HERE/pr-configs/gl_test-$frag.conf" "217-$n"
@@ -159,6 +160,23 @@ mkdir -p "$FD/flat" && echo x > "$FD/flat/console.txt"
 [ "$("$S" --find-console "$FD/flat")" = "$FD/flat/console.txt" ] || fail "find-console: flat dir"
 mkdir -p "$FD/empty"
 "$S" --find-console "$FD/empty" > /dev/null && fail "find-console: empty dir accepted"
+
+# the session's directory is a slice slices.py accepts: made by the script's
+# own code (--make-slice), its name the one --dry-run prints
+sha=$(git -C "$HERE" rev-parse HEAD)
+for n in t regress bgndA-on A_b.2- deadbeef; do
+    res=$(run "$n" --knob on | sed -n 's/^results: //p')
+    res=${res%/}
+    day=${res##*/}
+    day=${day:0:10}
+    d=$("$S" --make-slice "$FD/log" "$n" "$sha" "$day") || { fail "slice $n: not made"; continue; }
+    [ "${d##*/}" = "${res##*/}" ] || fail "slice $n: made '${d##*/}', --dry-run prints '$res'"
+    [[ ${d##*/} == *-pr-"$n" ]] || fail "slice $n: the name does not end in -pr-$n"
+    out=$(python3 -I "$HERE/slices.py" check "$d" 2>&1) || fail "slice $n: $out"
+    grep -qx "commit=$sha" "$d/slice.txt" || fail "slice $n: not the full commit"
+done
+"$S" --make-slice "$FD/log" 'a/b' "$sha" 2026-12-29 > /dev/null 2>&1 && fail "slice: a name with a slash was accepted"
+run 'a b' --knob on > /dev/null && fail "a name with a space was accepted"
 
 if [ "$fails" = 0 ]; then
     echo "pr-session-selftest: ok"

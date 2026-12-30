@@ -14,7 +14,9 @@
 # does to the environment and the boot id, writes a canned console log and
 # answers with the real `mp2s_console_watch.py scan` exit. The guard, image,
 # bootfs, FWU, comeback, record, env and manifest checks are the real
-# tools. Covers: PASS; FAIL record (no 'boots left 0'); FAIL env (not
+# tools. Also: --count and --image-line (to the runner, the watch and the
+# record check), MP2_NO_WATCHDOG, and BOARD_CONSOLE_LOG against BOARD_UART
+# (a real console file: tools/mp2s_session_e2e_selftest.sh). Covers: PASS; FAIL record (no 'boots left 0'); FAIL env (not
 # restored); FAIL console (the watch timed out: no Linux; exit 3, NEEDS PERSON, no further runner or ssh call); FAIL comeback (same); FAIL console before
 # the runner (busy console); FAIL precheck; --dry-run touches nothing; the
 # skip line of every missing helper; no BOARD_HOST. shellcheck when installed.
@@ -143,7 +145,7 @@ export STATE=$T/state REPO_TOOLS=$HERE MP2S_RUNNER=$T/runner MP2S_WATCH=$T/watch
 # scenarios has a board that stays away
 export BOARD_HOST=stubhost BOARD_UART=stubuart MP2S_TIMEOUT=30 MP2S_BACK=120 MP2S_WATCH_SETTLE=1
 export BOARD_PERSON_PRESENT=1   # the driver must drop it
-unset MP2_NO_WATCHDOG MP2_SUDO
+unset MP2_NO_WATCHDOG MP2_SUDO BOARD_CONSOLE_LOG
 BASE_PATH=$PATH
 
 # scenario TOOLS LOG WATCH: a fresh fake board, then the driver; output in $T/out
@@ -291,6 +293,60 @@ check "dry-run: prints the guard, the watch, default IMAGE 2, the reboot and the
     "$(in_out 'mp2s_guard.py --for standalone' && in_out "watch \\\$BOARD_UART" && in_out "runner default $T/nonexistent 2" &&
         in_out 'systemctl reboot' && in_out 'runner nodefault' && in_out 'mp2s_env_diff.py'; echo $?)"
 check "dry-run: no PASS line" "$(! in_out 'mp2s-session: PASS'; echo $?)"
+
+# --count, --image-line and the console variables, on --dry-run and refusals
+dry() { # env assignments and driver arguments, after --; output in $T/out
+    local e=()
+    while [ "$1" != -- ]; do e+=("$1"); shift; done
+    shift
+    (cd "$T" && env -u BOARD_UART -u BOARD_CONSOLE_LOG ${e[@]+"${e[@]}"} \
+        "$T/dry/tools/mp2s_session.sh" --dry-run "$@") > "$T/out" 2>&1
+}
+MARKED=$T/image-marked
+{ cat "$T/image"; printf 'gc_wdog_arm: armed OP-TEE arm,smc-wdt\0'; } > "$MARKED"
+dry -- --count 1 --image-line 'run over: at [0-9]+ ms' "$MARKED"
+rc=$?
+OUT_SHOWN=
+check "count 1: default IMAGE 1, --boots 1, --expect-default 1, record --count 1" \
+    "$([ "$rc" = 0 ] && in_out "runner default $MARKED 1 >" && in_out ' --boots 1 ' && in_out '\--expect-default 1' &&
+        in_out 'mp2s_record_check.py .* --count 1 --image-line=run over: at '; echo $?)"
+check "an image line: the watch waits N x 960 + 300 s" "$(MP2S_TIMEOUT='' dry -- --count 2 --image-line x "$MARKED" &&
+    in_out ' --timeout 2220 '; echo $?)"
+check "mp2_hello: the watch waits 900 s" "$(MP2S_TIMEOUT='' dry -- "$T/image" && in_out ' --timeout 900 '; echo $?)"
+nowd() { dry "$@" && grep -o 'MP2_NO_WATCHDOG=[01]' "$T/out"; }
+check "MP2_NO_WATCHDOG=1: mp2_hello without the marker" "$(t test "$(nowd -- "$T/image")" = MP2_NO_WATCHDOG=1)"
+check "MP2_NO_WATCHDOG=0: an image with the marker" "$(t test "$(nowd -- "$MARKED")" = MP2_NO_WATCHDOG=0)"
+check "MP2_NO_WATCHDOG=0: another image line, no marker" \
+    "$(t test "$(nowd -- --image-line x "$T/image")" = MP2_NO_WATCHDOG=0)"
+check "MP2_NO_WATCHDOG: the caller's value is passed on" \
+    "$(t test "$(nowd MP2_NO_WATCHDOG=1 -- "$MARKED")" = MP2_NO_WATCHDOG=1)"
+check "BOARD_CONSOLE_LOG: the watch follows the file, its path not printed" \
+    "$(dry BOARD_CONSOLE_LOG=/x/secret.console -- "$T/image" && in_out 'watch file:\$BOARD_CONSOLE_LOG ' &&
+        ! in_out /x/secret; echo $?)"
+refused() { # the message, then env assignments, --, arguments
+    local want=$1 rc
+    shift
+    local e=()
+    while [ "$1" != -- ]; do e+=("$1"); shift; done
+    shift
+    rm -rf "$T/rec" "$STATE" && mkdir -p "$STATE"
+    env -u BOARD_UART -u BOARD_CONSOLE_LOG ${e[@]+"${e[@]}"} MP2S_RECORDS="$T/rec" "$SESSION" "$@" > "$T/out" 2>&1
+    rc=$?
+    OUT_SHOWN=
+    [ "$rc" = 2 ] && in_out "$want" && absent "$T/rec" "$STATE/calls" "$STATE/ssh-calls" "$STATE/watch-calls"
+}
+check "no console: exit 2, nothing run" "$(t refused 'set BOARD_UART or BOARD_CONSOLE_LOG' -- "$T/image")"
+check "both console variables: exit 2" \
+    "$(t refused 'not both' BOARD_UART=stubuart BOARD_CONSOLE_LOG="$T/c" -- "$T/image")"
+check "an empty BOARD_CONSOLE_LOG is unset" \
+    "$(t refused 'set BOARD_UART or BOARD_CONSOLE_LOG' BOARD_CONSOLE_LOG= -- "$T/image")"
+for n in 0 10 forever ''; do
+    check "--count '$n': exit 2" "$(t refused '\--count is 1 to 9' BOARD_UART=stubuart -- --count "$n" "$T/image")"
+done
+check "--image-line not a regex: exit 2" \
+    "$(t refused 'not a Python regex' BOARD_UART=stubuart -- --image-line '(' "$T/image")"
+check "--image-line empty: exit 2" "$(t refused 'usage:' BOARD_UART=stubuart -- --image-line '' "$T/image")"
+check "--count without a value: exit 2" "$(t refused 'usage:' BOARD_UART=stubuart -- "$T/image" --count)"
 
 # the board host and the console come from the environment only
 env -u BOARD_HOST "$SESSION" "$T/image" > "$T/out" 2>&1
