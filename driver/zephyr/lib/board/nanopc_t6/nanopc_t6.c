@@ -402,12 +402,23 @@ static int t6_wdt_report(void)
 }
 SYS_INIT(t6_wdt_report, PRE_KERNEL_1, 99);
 
-/* Each word a pins call wrote: its address, as found -> as left. */
-static void pins_words(const struct yd_t6_pins *p)
+/* The words a pins call wrote (address, as found -> as left), four to a line:
+ * the result region loses a line longer than its limit (RR_LINE_MAX). */
+#define T6_PINS_PER_LINE 4u
+
+static void pins_words(const char *what, const struct yd_t6_pins *p)
 {
-	for (uint32_t i = 0; i < MIN(p->count, (uint32_t)YD_T6_PINS_WORDS); i++) {
+	const uint32_t n = MIN(p->count, (uint32_t)YD_T6_PINS_WORDS);
+
+	for (uint32_t i = 0; i < n; i++) {
+		if (i % T6_PINS_PER_LINE == 0) {
+			printk("t6: %s words:", what);
+		}
 		printk(" 0x%08x 0x%08x -> 0x%08x%s", p->phys[i], p->found[i], p->now[i],
 		       (p->differ & BIT(i)) ? " (differs)" : "");
+		if (i % T6_PINS_PER_LINE == T6_PINS_PER_LINE - 1u || i == n - 1u) {
+			printk("\n");
+		}
 	}
 }
 
@@ -423,11 +434,10 @@ static int t6_board_pins(void)
 	device_map(&gpio4, GPIO4_PHYS, GPIO4_MAP, K_MEM_CACHE_NONE);
 	vrc = yd_t6_usb_vbus_on(ioc, gpio4, &vbus);
 	hrc = yd_t6_hdmi0_pins(ioc, &hdmi);
-	printk("t6: vbus5v0_usb rc %d, GPIO4_B0 level %u:", vrc, vbus.level);
-	pins_words(&vbus);
-	printk("; HDMI0 pins rc %d:", hrc);
-	pins_words(&hdmi);
-	printk("\n");
+	printk("t6: vbus5v0_usb rc %d, GPIO4_B0 level %u\n", vrc, vbus.level);
+	pins_words("vbus5v0_usb", &vbus);
+	printk("t6: HDMI0 pins rc %d\n", hrc);
+	pins_words("HDMI0 pins", &hdmi);
 	return 0;
 }
 SYS_INIT(t6_board_pins, PRE_KERNEL_2, 0);
