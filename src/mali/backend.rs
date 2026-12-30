@@ -1007,9 +1007,23 @@ struct MaliState {
     /// open).
     next: usize,
     open: Option<OpenFrame>,
+    /// The frames ended into a slot's stream and not submitted yet
+    /// ([`Held`]); only while [`MaliState::hold`] is on, or was until the
+    /// submit that follows it.
+    held: Option<Held>,
+    /// A frame that ends is held, not submitted: the next frame goes on in
+    /// its stream, one kick for all of them ([`mipmap`]: the frame that
+    /// rendered level 0 and the chain's levels).
+    hold: bool,
     zsbufs: [ZsBuf; ds_retention::DS_SLOTS],
     planes: [PlaneEntry; PLANES],
     clear_program: ClearProgram,
+    /// The mipmap quad's program ([`mipmap::MIP_VS`], [`mipmap::MIP_FS`]),
+    /// compiled at init on arch 10: glGenerateMipmap draws each level with it.
+    mip_program: ClearProgram,
+    /// The kick that holds the newest GPU mipmap chain's last level (0: none
+    /// yet), which [`mipmap::mali_return_mipmap_chain`] waits for.
+    mip_kick: u32,
     /// The clear programs of a frame of 2, 3 and 4 render-target slots
     /// ([`CLEAR_FS_MRT`], index: slots - 2), compiled at init in a build
     /// that is not `report-es2`: a masked or scissored clear, or one after
@@ -1068,6 +1082,24 @@ struct MaliState {
     jm: Option<jm_path::JmState>,
 }
 
+/// Frames ended into slot `slot`'s stream, one after the other as a 4x
+/// frame's resolve follows it ([`frame::resolve_frame`]), and not submitted:
+/// each one's batch end cleaned the caches its writes went through and
+/// invalidated the texture caches the next one's reads go through, so a
+/// frame samples what the one before it rendered. The next frame opens at
+/// `tops` and `words` ([`open_frame`]); the submit is one kick
+/// ([`submit_held`]).
+#[derive(Clone, Copy)]
+struct Held {
+    slot: usize,
+    tops: Tops,
+    words: usize,
+    /// The stream's first frame, whose sample stores and depth/stencil
+    /// planes are noted when the kick is submitted. The frames after it are
+    /// a mipmap chain's levels ([`mipmap`]), which have neither.
+    first: OpenFrame,
+}
+
 const NO_SLOT: Slot = Slot {
     mem: [OsalGpuMem::ZERO; 5],
     data_chunks: [OsalGpuMem::ZERO; POOL_CHUNKS - 1],
@@ -1089,9 +1121,13 @@ static STATE: Global<MaliState> = Global::new(MaliState {
     slots: [NO_SLOT; SLOTS],
     next: 0,
     open: None,
+    held: None,
+    hold: false,
     zsbufs: [NO_ZSBUF; ds_retention::DS_SLOTS],
     planes: [NO_PLANE; PLANES],
     clear_program: NO_CLEAR_PROGRAM,
+    mip_program: NO_CLEAR_PROGRAM,
+    mip_kick: 0,
     clear_programs_mrt: [NO_CLEAR_PROGRAM; DRAW_TARGETS - 1],
     preload: NO_PRELOAD_PROGRAM,
     zs_preload: [NO_PRELOAD_PROGRAM; 3],
@@ -1537,6 +1573,7 @@ fn bring_up(g: &mut MaliState) -> Result<(), i32> {
     let kick = g.kicks;
     wait(g, kick, fence).map_err(|(rc, _)| rc)?;
     g.clear_program = build_clear_program(CLEAR_FS);
+    g.mip_program = mipmap::build_program();
     /* GLSL ES 3.00, which a report-es2 build refuses; such a build never
      * has several draw buffers */
     #[cfg(not(feature = "report-es2"))]
@@ -1596,7 +1633,9 @@ fn release(g: &mut MaliState) {
     glog!("mali: draws that sampled a copy of an imported image's rows: {}", g.row_copies);
     (g.row_copies, g.row_copies_noted) = (0, 0);
     g.planes = [NO_PLANE; PLANES];
-    for p in core::iter::once(&mut g.clear_program).chain(&mut g.clear_programs_mrt) {
+    (g.held, g.hold, g.mip_kick) = (None, false, 0);
+    mipmap::reset();
+    for p in [&mut g.clear_program, &mut g.mip_program].into_iter().chain(&mut g.clear_programs_mrt) {
         if p.built {
             crate::shaderc::release_shader(&p.vs);
             crate::shaderc::release_shader(&p.fs);
@@ -1657,7 +1696,20 @@ fn log_text(log: &[core::ffi::c_char]) -> &str {
 /// what happened.
 fn build_clear_program(fs: &[u8]) -> ClearProgram {
     let mut log = [0 as core::ffi::c_char; 256];
-    match compile_clear_program(fs, &mut log) {
+    /* the quad hands the colour as the fragment stage's four uniform
+     * dwords, so the program must read `u_color` from dwords 0..3 */
+    let colour_at_zero = |fs: &ShcShader| {
+        let at_zero =
+            fs.uniform_table().iter().enumerate().any(|(k, u)| {
+                crate::shaderc::uniform_row_name(fs, k) == b"u_color" && u.dword_off == 0 && u.dwords == 4
+            });
+        if at_zero {
+            Ok(())
+        } else {
+            Err("u_color is not the fragment stage's dwords 0..3")
+        }
+    };
+    match compile_quad_program(CLEAR_VS, fs, colour_at_zero, &mut log) {
         Ok(p) => {
             glog!("mali: clear program built: {} + {} bytes of code", 4 * p.vs.usc_dw, 4 * p.fs.usc_dw);
             p
@@ -1669,7 +1721,16 @@ fn build_clear_program(fs: &[u8]) -> ClearProgram {
     }
 }
 
-fn compile_clear_program(fs_source: &[u8], log: &mut [core::ffi::c_char; 256]) -> Result<ClearProgram, &'static str> {
+/// Compile and link the program of an internal quad: `vs_source`, whose one
+/// attribute is the quad's position, and `fs_source`; `fs_check` says
+/// whether the linked fragment record is what the quad's draw hands it
+/// (its uniforms).
+fn compile_quad_program(
+    vs_source: &[u8],
+    fs_source: &[u8],
+    fs_check: impl Fn(&ShcShader) -> Result<(), &'static str>,
+    log: &mut [core::ffi::c_char; 256],
+) -> Result<ClearProgram, &'static str> {
     use core::ffi::c_char;
     let be = crate::shaderc::backend().ok_or("no shader back end")?;
     let (compile, link) = match (be.compile, be.link) {
@@ -1680,7 +1741,7 @@ fn compile_clear_program(fs_source: &[u8], log: &mut [core::ffi::c_char; 256]) -
     // SAFETY: NUL-terminated sources, live out-parameters, a log of the size
     // given.
     let rc =
-        unsafe { compile(SHC_STAGE_VERTEX, CLEAR_VS.as_ptr() as *const c_char, &mut vs, log.as_mut_ptr(), log.len()) };
+        unsafe { compile(SHC_STAGE_VERTEX, vs_source.as_ptr() as *const c_char, &mut vs, log.as_mut_ptr(), log.len()) };
     if rc != 0 {
         return Err("the vertex shader did not compile");
     }
@@ -1718,7 +1779,7 @@ fn compile_clear_program(fs_source: &[u8], log: &mut [core::ffi::c_char; 256]) -
         // SAFETY: the NUL-terminated source; `map`, `fs` and `out` live
         // across the call; a log of the size given.
         let rc =
-            unsafe { relink(CLEAR_VS.as_ptr() as *const c_char, &map, &fs, &mut out, log.as_mut_ptr(), log.len()) };
+            unsafe { relink(vs_source.as_ptr() as *const c_char, &map, &fs, &mut out, log.as_mut_ptr(), log.len()) };
         crate::shaderc::release_shader(&vs);
         if rc != 0 {
             crate::shaderc::release_shader(&fs);
@@ -1739,16 +1800,9 @@ fn compile_clear_program(fs_source: &[u8], log: &mut [core::ffi::c_char; 256]) -
         give_back(&vs, &fs);
         return Err("the program did not link");
     }
-    /* the quad hands the colour as the fragment stage's four uniform
-     * dwords, so the program must read `u_color` from dwords 0..3 */
-    let at_zero = fs
-        .uniform_table()
-        .iter()
-        .enumerate()
-        .any(|(k, u)| crate::shaderc::uniform_row_name(&fs, k) == b"u_color" && u.dword_off == 0 && u.dwords == 4);
-    if !at_zero {
+    if let Err(why) = fs_check(&fs) {
         give_back(&vs, &fs);
-        return Err("u_color is not the fragment stage's dwords 0..3");
+        return Err(why);
     }
     /* an arch-7 program's attribute records are its own */
     let arch7 = MaliShader::of(&fs).and_then(|r| r.arch7).map(|p| (p.attribute_count(), p.attribute_location(0)));
@@ -3815,13 +3869,23 @@ fn open_frame(g: &mut MaliState, key: TargetKey, target: frame::Target, clear: O
     if clear.is_none() && !rows_ok {
         return Err(FrameError::NotBuilt(frame::NOT_BUILT_PRELOAD_STRIDE).into());
     }
-    let i = g.next;
-    if let Err((rc, why)) = wait_slot(g, i) {
-        backend::note_work_lost(why, rc);
-        return Err(Fail::Errno(rc));
-    }
-    // SAFETY: the slot is free of the GPU since the wait above.
-    let (mut a, mut cs) = unsafe { slot_arenas(&g.slots[i], g.user_regs, Tops::ZERO, 0) }?;
+    /* after the frames held in a slot's stream ([`Held`]), which the GPU
+     * does not read before their submit; else in the next slot, from its
+     * start */
+    let (i, tops, cs_len) = match g.held {
+        Some(h) => (h.slot, h.tops, h.words),
+        None => {
+            let i = g.next;
+            if let Err((rc, why)) = wait_slot(g, i) {
+                backend::note_work_lost(why, rc);
+                return Err(Fail::Errno(rc));
+            }
+            (i, Tops::ZERO, 0)
+        }
+    };
+    // SAFETY: the slot is free of the GPU since the wait above, or since
+    // the wait before the first frame it holds.
+    let (mut a, mut cs) = unsafe { slot_arenas(&g.slots[i], g.user_regs, tops, cs_len) }?;
     let mut f = if depth_only {
         V10::begin_frame_depth_only(&mut a.desc, &mut cs, &target)?
     } else {
@@ -3940,15 +4004,26 @@ fn end_open(g: &mut MaliState) -> i32 {
         return jm_path::end_open(g);
     }
     if g.open.is_none() {
-        return 0;
+        /* the frames held ([`Held`]) go out once nothing holds them */
+        let Some(h) = g.held.filter(|_| !g.hold) else {
+            return 0;
+        };
+        g.held = None;
+        let rc = submit_held(g, h);
+        frame_open_to_osal(false);
+        return rc;
     }
     let rc = submit_open(g);
-    // submitted or lost: no kick being recorded reads what is freed from now
-    frame_open_to_osal(false);
+    // submitted or lost: no kick being recorded reads what is freed from
+    // now; held, its kick is still being recorded
+    frame_open_to_osal(g.held.is_some());
     rc
 }
 
-/// [`end_open`]'s work on the open frame.
+/// [`end_open`]'s work on the open frame: its end is built into its slot's
+/// stream, which is then submitted ([`submit_held`]) or, while
+/// [`MaliState::hold`] is on, held for the next frame to go on in
+/// ([`Held`]).
 fn submit_open(g: &mut MaliState) -> i32 {
     let Some(mut o) = g.open.take() else {
         return 0;
@@ -4015,6 +4090,26 @@ fn submit_open(g: &mut MaliState) -> i32 {
         Ok(t) => t,
         Err(e) => return lost(frame_error(e)),
     };
+    /* the stream's first frame is the one held before this one, if any */
+    let first = g.held.take().map_or(o, |h| h.first);
+    let held = Held { slot: o.slot, tops, words, first };
+    if g.hold {
+        g.held = Some(held);
+        return 0;
+    }
+    submit_held(g, held)
+}
+
+/// Submit the stream of the frames ended into a slot ([`Held`]; one frame,
+/// unless [`MaliState::hold`] kept some): one kick. A stream that cannot be
+/// submitted loses its draws (counted, [`FRAME_LOST`]).
+fn submit_held(g: &mut MaliState, h: Held) -> i32 {
+    let lost = |rc: i32| {
+        backend::note_work_lost(FRAME_LOST, rc);
+        rc
+    };
+    let (o, tops, words) = (h.first, h.tops, h.words);
+    let slot = g.slots[h.slot];
     let used = [tops.desc, tops.data.tops[0], tops.code, tops.spds, 8 * words];
     if g.row_copies.is_power_of_two() && g.row_copies != g.row_copies_noted {
         g.row_copies_noted = g.row_copies;
@@ -4042,8 +4137,8 @@ fn submit_open(g: &mut MaliState) -> i32 {
         Err(rc) => return lost(rc),
     };
     g.kicks += 1;
-    g.slots[o.slot].in_flight = Some(InFlight { kick: g.kicks, fence, wait_failed: false });
-    g.next = (o.slot + 1) % SLOTS;
+    g.slots[h.slot].in_flight = Some(InFlight { kick: g.kicks, fence, wait_failed: false });
+    g.next = (h.slot + 1) % SLOTS;
     if o.frame.sample_store.is_some() {
         if let Some(s) = g.samples.get(sample_id(&o.key).0).filter(|s| s.handle.key == SampleKey::of(&o.key)) {
             s.mark_stored();
@@ -5259,13 +5354,21 @@ pub static yakogl_backend_mali: YakoglBackend = V10_TABLE;
 /// refuses at the draw, so that the GL core reports it as absent:
 ///
 /// - no multisampled renderbuffer (`jm::frame::NOT_BUILT_TARGET`), in an
-///   `msaa-fbo` build too.
+///   `msaa-fbo` build too;
+/// - no GPU mipmap chain ([`mipmap`] draws arch 10's): glGenerateMipmap is
+///   the GL core's CPU filter, as before the entry.
 ///
 /// What is no entry of a table goes with it: one colour target a draw and no
 /// integer one (`gpu::mali::set_job_manager`), no 4x window config
 /// (hooks.rs `window_msaa`).
 fn jm_table(base: YakoglBackend) -> YakoglBackend {
-    YakoglBackend { name: c"Arm Mali Bifrost (arch 7)".as_ptr(), max_samples: 0, ..base }
+    YakoglBackend {
+        name: c"Arm Mali Bifrost (arch 7)".as_ptr(),
+        max_samples: 0,
+        generate_mipmap: None,
+        return_mipmap_chain: None,
+        ..base
+    }
 }
 
 /// [`jm_table`] of the table the bring-up found installed.
@@ -5349,8 +5452,11 @@ const V10_TABLE: YakoglBackend = YakoglBackend {
      * (0dce654a8:tools/mali/board-ref/2026-10-20-query) */
     query_end: None,
     query_result: Some(mali_query_result),
-    generate_mipmap: None,
-    return_mipmap_chain: None,
+    /* each level a frame of one quad that samples the level above, in the
+     * kick of the frame that rendered level 0 ([`mipmap`]); arch 7's table
+     * has no entry ([`jm_table`]) */
+    generate_mipmap: Some(mipmap::mali_generate_mipmap),
+    return_mipmap_chain: Some(mipmap::mali_return_mipmap_chain),
     /* the texture unit samples a linear image only at a row stride that is a
      * multiple of 64 bytes (0dce654a8:tools/mali/board-ref/2026-10-19-texture), as
      * Mesa lays them out */
@@ -5382,6 +5488,10 @@ const V10_TABLE: YakoglBackend = YakoglBackend {
 /// The back end on an arch-7 GPU.
 #[path = "backend_jm.rs"]
 mod jm_path;
+
+/// glGenerateMipmap drawn by the GPU on arch 10.
+#[path = "mipmap.rs"]
+pub mod mipmap;
 
 #[cfg(test)]
 #[path = "backend_tests.rs"]
