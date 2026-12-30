@@ -161,6 +161,13 @@ fn constructed_and_returned_matrices_in_a_product_are_mesa_s() {
     programs_are_mesa_s("matoperand");
 }
 
+/// A `const` or a global vector or float initialized from a matrix
+/// constructor, which GLSL folds whole.
+#[test]
+fn folded_initializers_of_matrix_constructors_are_mesa_s() {
+    programs_are_mesa_s("constmat");
+}
+
 /// A matrix product inside a built-in's argument that the body reads twice or
 /// in an `if`, written there or through a local (`t = m * v; length(max(t, 0.0))`,
 /// `dot(faceforward(m * v, e, i), e)`): each copy reads the product where the
