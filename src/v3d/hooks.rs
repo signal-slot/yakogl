@@ -16,7 +16,7 @@ pub use yakogl_gl::backend::*;
 #[no_mangle]
 pub static yakogl_gl_backend_hooks: BackendHooks = BackendHooks {
     narrow_la_texels: hook_narrow_la_texels,
-    samples_rendered_depth: crate::v3d::backend::v3d_depth_sampled,
+    samples_rendered_depth: hook_samples_rendered_depth,
     defers_depth_storage: crate::v3d::backend::v3d_defers_depth_storage,
     storage_current: crate::v3d::backend::v3d_storage_current,
     window_msaa: crate::v3d::backend::msaa_on,
@@ -34,6 +34,16 @@ pub static yakogl_gl_backend_hooks: BackendHooks = BackendHooks {
 /// and RG8 with a swizzle.
 fn hook_narrow_la_texels() -> bool {
     true
+}
+
+/// `samples_rendered_depth`: the table of the build answers, the 7.1 one or
+/// the 4.2 one, each no while it is not initialised.
+fn hook_samples_rendered_depth(id: u32, w: u32, h: u32) -> bool {
+    #[cfg(feature = "gpu-v3d71")]
+    if crate::v3d::table71::inited() {
+        return crate::v3d::table71::depth_sampled(id, w, h);
+    }
+    crate::v3d::backend::v3d_depth_sampled(id, w, h)
 }
 
 /// `rig_reset`: the V3D has no switch a rig puts back.

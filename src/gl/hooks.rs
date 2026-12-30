@@ -194,7 +194,8 @@ pub fn narrow_la_texels() -> bool {
 /// submit or a wait of its own.
 ///
 /// The V3D's answer (`v3d_depth_sampled`): yes when the buffer owned by
-/// `id` holds stored depth of that size, single-sampled. The PowerVR's
+/// `id` holds stored depth of that size, single-sampled; on a V3D 7.1 build
+/// the same of its table's kept image (`table71::depth_sampled`). The PowerVR's
 /// (`pvr_depth_sampled`): yes when the buffer owned by `id` holds depth a
 /// submitted kick stored, single-sampled, at that size; the TPU reads the
 /// ISP's packed D24S8 as X8U24 (docs/notes/pvr-depth-sample.md). The
@@ -226,7 +227,8 @@ pub fn samples_rendered_depth(id: u32, w: u32, h: u32) -> bool {
 /// (`gl::texture::ensure_storage`, docs/notes/v3d-depth-storage.md)? Only
 /// where a draw samples rendered depth from the backend's own buffer
 /// ([`samples_rendered_depth`]): the V3D and the PowerVR, while
-/// initialised (`v3d_defers_depth_storage`, `pvr_defers_depth_storage`).
+/// initialised (`v3d_defers_depth_storage`, `pvr_defers_depth_storage`; not
+/// the V3D 7.1, whose table does not defer it yet).
 /// Everywhere else a draw samples the texels, resolved into them on the
 /// CPU, and the storage is allocated at once as before.
 pub fn defers_depth_storage() -> bool {

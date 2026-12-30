@@ -128,7 +128,9 @@ The two other fixes of the same item are in the same call: a depth texture
 reads (d, d, d, 1) through `view_swizzle71` (`format71.rs:517`) and a packed
 `GL_DEPTH24_STENCIL8` is laid out as its storage row but sampled as
 `X8Z24_UNORM` (`sample_row71`, `format71.rs:535`; `texture71.rs:476-482`).
-A depth texture sampled from a rendered depth buffer is refused (section 8).
+A depth texture whose depth a job stored is sampled from that D24S8 image in
+place: type DEPTH24_X8, level 0 strictly UIF, no XOR, the swizzle of the R32F
+binding (`table71tex::bind_depth`, `tests/v3d71_depth_sample.rs`).
 
 ## 4. TMU configuration parameter 2
 
@@ -307,7 +309,7 @@ commit's.
 
 | Where | Names |
 | --- | --- |
-| `src/v3d/table71tex.rs:98-106` (`TABLE71TEX_REFUSALS`, `:98`) | a sampled texture with no CPU view; out of GPU memory for the tiled copy; copy not 4 KiB aligned inside 32 bits; storage texel size not the TMU format's; a depth texture sampled from a rendered depth buffer; storage rows not at the copy's pitch |
+| `src/v3d/table71tex.rs:98-106` (`TABLE71TEX_REFUSALS`, `:98`) | a sampled texture with no CPU view; out of GPU memory for the tiled copy; copy not 4 KiB aligned inside 32 bits; storage texel size not the TMU format's; a binding of rendered depth whose stored image is not there; storage rows not at the copy's pitch |
 | `src/v3d/texglue71.rs:334-372` (`Refusal`) | 2D array (`:334`), 3D (`:337`), a cube without its six faces, `bgra` on a class other than RGBA8 (`:354`), unknown texel class (`:351`), swizzle code, the program's return size against the format's (`:372`, `check_return_size`) |
 | `src/v3d/texture71.rs:219-220` | compressed formats (`Compressed`, e.g. ETC2), separate stencil, texel size, zero size, levels beyond the chain, base level missing or above max, layout size, address overflow, texstate71's |
 | `src/v3d/texstate71.rs:107` and the enum at `:30-90` | not a V3D 7.1 hub, revision below 7.1.5, zero size, dimension over 4096, layers over 2048, cube not square, cube faces, level out of range, transfer function other than none and sRGB, array stride missing, not 64-byte aligned or too large |

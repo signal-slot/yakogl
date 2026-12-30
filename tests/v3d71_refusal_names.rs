@@ -40,7 +40,7 @@
 //! | `table71tex::REF_NO_CPU` | an EGLImage texture without a mapping, no EGL here |
 //! | `table71tex::REF_MEMORY`, `REF_ADDRESS` | an OSAL allocation failure or a misaligned block |
 //! | `table71tex::REF_CPP`, `REF_STORAGE` | disagreements between the GL core's storage and format71: defects |
-//! | `table71tex::REF_DEPTH_ID` | `depth_id` is set only when the back end answers `samples_rendered_depth`; the 7.1 table never does |
+//! | `table71tex::REF_DEPTH_ID` | `depth_id` is set only when the table answered `samples_rendered_depth` for a stored image of the texture's size, and nothing frees or clears that image before the draw (tests/v3d71_depth_sample.rs) |
 //! | `backend71tex::REF_ARENA_FULL`, `REF_BINDINGS`, `REF_UNIT_TWICE`, `REF_LISTS`, `REF_UNREAD`, `REF_RECORD_OUTSIDE` | defects of the table if they fire; the records arena is sized by the dry run |
 //!
 //! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
