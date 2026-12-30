@@ -56,10 +56,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         }
         /* a built-in made at a later statement: the statements of its
          * arguments and its body's first stay here, where the call is */
-        if matches!(self.chain[i], Chain::Defer(_) | Chain::DeferVec(_) | Chain::Graft(_)) {
-            if self.is_call(v) {
-                self.arguments_ahead(v)?;
-            }
+        if matches!(self.chain[i], Chain::Defer(_) | Chain::DeferVec(_) | Chain::Graft(_)) && self.is_call(v) {
+            self.arguments_ahead(v)?;
         }
         let mark = self.mark(self.b.cursor);
         match self.chain[i] {
