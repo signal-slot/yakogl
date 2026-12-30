@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-am62p-gltest-7b443bde-pr-final217: AM62P partial-render session (tools/cts/pr-session.sh)
+board=am62p
+set=gltest
+commit=7b443bde2e44f4c7e3444208958f2ac55f8dea8c
+date=2026-12-30
+result=none

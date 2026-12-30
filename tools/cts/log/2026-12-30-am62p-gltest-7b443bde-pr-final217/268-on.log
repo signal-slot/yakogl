@@ -1,0 +1,170 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Case 268 prordinary alone, partial-render knob ON, no cap, default placement D: serial console excerpt: from the staging reboot to the U-Boot SPL banner after the image's own reset (the Linux boot that follows is dropped), main 7b443bde, 2026-12-30 (README.md)
+16:15:26 [ 1179.583257] IOCTL failed: 000000007cab3377 id=0x10000, sub_id=0x10003 action=1, status_code=0x80000007
+16:15:27 [ 1180.859075] watchdog: watchdog0: watchdog did not stop!
+16:15:28 [ 1181.195732] systemd-shutdown[1]: Failed to disable hardware watchdog, ignoring: Device or resource busy
+16:15:28 [ 1181.205344] watchdog: watchdog0: watchdog did not stop!
+16:15:28 [ 1181.490834] failed to disconnect on suspend
+16:15:28 [ 1181.497100] reboot: Restarting system
+16:15:28 �
+16:15:28 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+16:15:28 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+16:15:28 Changed A53 CPU frequency to 1250000000Hz (U grade) in DT
+16:15:28 SPL initial stack usage: 17088 bytes
+16:15:28 Trying to boot from MMC1
+16:15:28 Authentication passed
+16:15:28 Authentication passed
+16:15:28 Authentication passed
+16:15:28 Loading Environment from nowhere... OK
+16:15:28 init_env from device 9 not supported!
+16:15:28 Authentication passed
+16:15:28 Authentication passed
+16:15:28 Starting ATF on ARM64 core...
+16:15:28 
+16:15:28 NOTICE:  BL31: v2.13.0(release):v2.13.0-259-ge0c4d3903b-dirty
+16:15:28 NOTICE:  BL31: Built : 00:00:00, Jan  1 1970
+16:15:29 
+16:15:29 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+16:15:29 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+16:15:29 SPL initial stack usage: 1920 bytes
+16:15:29 HW CFG: 0x00
+16:15:29 Trying to boot from MMC1
+16:15:29 Authentication passed
+16:15:29 Authentication passed
+16:15:30 
+16:15:30 
+16:15:30 U-Boot 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+16:15:30 
+16:15:30 SoC:   AM62PX SR1.0 HS-FS
+16:15:30 DRAM:  2 GiB
+16:15:31 optee optee: OP-TEE: revision 4.7 (a9690ae39995af36)
+16:15:31 Core:  161 devices, 34 uclasses, devicetree: separate
+16:15:31 MMC:   mmc@fa10000: 0, mmc@fa00000: 1
+16:15:31 Loading Environment from MMC... OK
+16:15:31 In:    serial@2800000
+16:15:31 Out:   serial@2800000
+16:15:31 Err:   serial@2800000
+16:15:31 Model: Toradex 0099 Verdin AM62P Quad 2GB WB IT V1.0B
+16:15:31 Serial#: <serial>
+16:15:31 Carrier: Toradex Dahlia V1.1C, Serial# <serial>
+16:15:31 am65_cpsw_nuss ethernet@8000000: K3 CPSW: nuss_ver: 0x6BA01903 cpsw_ver: 0x6BA81903 ale_ver: 0x00290105 Ports:2
+16:15:31 Net:   eth0: ethernet@8000000port@1 [PRIME]Could not get PHY for mdio@f00: addr 7
+16:15:31 am65_cpsw_nuss_port ethernet@8000000port@2: phy_connect() failed
+16:15:31 
+16:15:31 Hit any key to stop autoboot:  0 
+16:15:31 yakogl-netboot: once=pr-268-on-gltest-15556f956d4c98d3-1798647293
+16:15:31 Saving Environment to MMC... Writing to MMC(0)... OK
+16:15:31 yakogl-netboot: cleared
+16:15:31 3882720 bytes read in 43 ms (86.1 MiB/s)
+16:15:31 yakogl-netboot: go 0x82000000
+16:15:31 ## Starting application at 0x82000000 ...
+16:15:31 H0sample: build tree=v0.1.0-9924-g7b443bde2 table=6c5b8a70
+16:15:31 I: rti_arm: armed preload 0xef rate 32768 Hz: expiry 60000 ms, fed for 150 s
+16:15:31 board: watchdog armed
+16:15:31 I: Cadence DSI id 0xcadd5131, IP_CONF 0x948490d0
+16:15:31 I: D-PHY: WIZ at +0xf00 (MOD_VER 0x69924881)
+16:15:31 I: VP clock source 51200000 Hz (pixel clock 51200000 Hz)
+16:15:31 I: DSS rev 0x64040901
+16:15:31 I: DSS ready: VP2 1024x600 @ 51200000 Hz, safety layer ARGB8888 at 0x8448e600
+16:15:31 I: TISCI: power domain 237 on
+16:15:31 I: TISCI: power domain 242 on
+16:15:31 I: TISCI: GPU clock 237/3 = 800000000 Hz
+16:15:31 I: TISCI: GPU clock 237/3 runs at 800000000 Hz
+16:15:31 I: GPU regs 0xfd80000 (512 KiB) mapped at 0xfd80000
+16:15:31 I: CORE_ID = 0x002400350068031c -> BVNC 192.0.2.0
+16:15:31 I: PowerVR BXS-4-64 MC1 alive (BVNC 192.0.2.0)
+16:15:31 I: GPU bring-up milestone 1 complete (power + BVNC readback)
+16:15:31 I: GPU core clock measured: 800 MHz (CR_TIMER 31252 ticks in 10 ms)
+16:15:31 I: GPU carveout phys 0x97800000 (64 MiB) mapped at 0x8e000000
+16:15:31 I: DDK FW: code@0x0 (196608 B), data@0x80000 (135168 B), objs from 0xc0000
+16:15:31 I: DDK FW: 229376-byte image for DDK 25.2 loaded (code 0x0, data 0x80000, rodata 0xa0000)
+16:15:31 I: runtime cfg: ActivePMLatency 5 ms
+16:15:31 I: FWIF structs built (KCCB/FWCCB/sysinit/osinit); heap used to 0xd8d28
+16:15:31 I: MMU: FW heap mapped (4096 KiB main + 192 KiB config of the 32 MiB window), PC root phys=0x97c30000
+16:15:31 I: M3 complete (MMU + FW load + FWIF structs). Booting FW core...
+16:15:31 I: FW boot: firmware_started=0x1 after ~1 ms
+16:15:31 I: GPU bring-up milestone 4 complete (firmware booted)
+16:15:31 I: DDK FW: skipping open-FW healthcheck; render KICK drives the FW
+16:15:31 I: render: scaffolding built; awaiting final cmd_transfer regs (pvr_render_regs.h) before first GPU draw
+16:15:31 I: DSI host reset: TISCI devices 231 and 238 off and on
+16:15:31 I: Cadence DSI id 0xcadd5131, IP_CONF 0x948490d0
+16:15:31 I: D-PHY: WIZ at +0xf00 (MOD_VER 0x69924881)
+16:15:31 I: D-PHY: 307812500 bit/s per lane, band 5
+16:15:31 I: DSI link up: 4 lanes, sync events, line 4047 B, 307812500 bit/s per lane
+16:15:31 I: sn65dsi8x: ID "58ISD" rev 0x01 (attempt 1)
+16:15:31 I: sn65dsi8x: up, DSI 153600 kHz (range 0x1e), LVDS 51200 kHz = /3 (range 1), fmt 0x68
+16:15:31 I: sn65dsi8x: link clean (IRQ_STAT 0x00)
+16:15:31 W: display link: attempt 1, bridge 0a=0x83 e0=0x00 e1=0x00 e5=0x00, DSI MCTL_MAIN_STS=0x0000003f VID_MODE_STS=0x00000001 reset=yes
+16:15:31 W: bridge up, video on, IRQ_STAT 0x00, at 302 ms
+16:15:31 W: backlight on at 306 ms
+16:15:31 I: SN65DSI8x up: lvds range 1, dsi range 30, div 2, fmt 0x68, IRQ_STAT 0x00
+16:15:31 *** Booting Zephyr OS build af17c0c8aa2a ***
+16:15:31 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+16:15:31 Secondary CPU core 1 (MPID:0x1) is up
+16:15:31 Secondary CPU core 2 (MPID:0x2) is up
+16:15:31 Secondary CPU core 3 (MPID:0x3) is up
+16:15:31 gl_test: PVR_BACKEND_OPT_FS_TEMPS_MIN=0
+16:15:31 gl_test: PVR_BACKEND_OPT_PARTIAL_RENDER=1
+16:15:31 gl_test: the list 268 (1 cases) on one context
+16:15:31 gl_test: start (case=-1 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+16:15:31 I: render: parameter buffer: carveout 64 MiB -> 448 pages listed, 4096 max, grow 256, pool 0 pages
+16:15:31 I: freelist id=1 np=512 max=4096 backing=1536 fpm=0 ebase=3584 arr.gpu=0xfa00000000 pages_phys=0x98058000 cur_dev=0xfa00003800 pfn[3584]=0x00098058 pfn[4095]=0x00098257
+16:15:31 I: freelist id=2 np=512 max=4096 backing=1536 fpm=0 ebase=3584 arr.gpu=0xfa00004000 pages_phys=0x9865c000 cur_dev=0xfa00007800 pfn[3584]=0x0009865c pfn[4095]=0x0009885b
+16:15:31 I: freelist id=3 np=26 max=32 backing=26 fpm=0 ebase=4 arr.gpu=0xfa00008000 pages_phys=0x98c60000 cur_dev=0xfa00008010 pfn[4]=0x00098c60 pfn[31]=0x00000000
+16:15:31 I: render: pds0: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 f4000002 | @0x80: f00a0101 f00b0201  usc0: 0580a044 ff000000 00000000 00000000
+16:15:31 I: render: init ok (PB@0x8000000000 border@0x8000200000 eot_usc_off=0x1000 gen_b=0xe34000 pds_b=0x1000 usc_b=0xb000)
+16:15:32 I: render: end-of-tile PDS program moves 4 PBE states (pvr_render_eot_four_rt), info 0x00000204
+16:15:32 I: osal(zephyr): ready (regs=0xfd80000)
+16:15:32 I: pvr_backend: init ok (pds arena off 0x1000, gen arena 0x8043f00000, vdm 0x8000e34000, clear_fs off 0xd000)
+16:15:32 I: render: hc dwords: 00000000 03ff03ff 00000088 00000000 00000088 00000000 00000000 00002000 0003f03f 00000100 00000000 00400000 00400000 00000000 00000000 00000000
+16:15:32 I: render: hrt[0]: 0000c000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+16:15:32 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+16:15:32 I: render: hrt[16]: 00000000 400e9d00 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+16:15:32 I: render: hrt[24]: 00000000 00000000 00e90000 00000080 00000000 00000000 00000000 00000000
+16:15:32 I: render: hrt[32]: 400e9e80 400e9f00 00000003 00000000 00e8c000 00000080 00ea2000 00000080
+16:15:32 I: render: hrt[40]: 00e92000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+16:15:32 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+16:15:32 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+16:15:32 I: render: HWRT 1024x1024 x1 te_screen=0x0003f03f mtile1=0x00400000 mtile2=0x00400000 isp_mtile=0x00100010 stride=256 rgn=1024 tpc=8192 teaa=0
+16:15:32 I: render: frag_pr filled (placement 4)
+16:15:32 gl_test: prordinary: frame 1 (clear only): 0 of 1048576 pixels differ
+16:15:32 gl_test: prordinary: frame 1 uncovered pixels that differ: in touched tiles 0 of 0, in untouched tiles 0 of 1048576
+16:15:32 I: render: hc dwords: 00000000 03ff03ff 00000088 00000000 00000088 00000000 00000000 00002000 0003f03f 00000100 00000000 00400000 00400000 00000000 00000000 00000000
+16:15:32 I: render: hrt[0]: 00010000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+16:15:32 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+16:15:32 I: render: hrt[16]: 00000000 400e9f80 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+16:15:32 I: render: hrt[24]: 00000000 00000000 00eab000 00000080 00000000 00000000 00000000 00000000
+16:15:32 I: render: hrt[32]: 400ea100 400ea180 00000003 00000000 00ea7000 00000080 00ebd000 00000080
+16:15:32 I: render: hrt[40]: 00ead000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+16:15:32 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+16:15:32 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+16:15:32 I: render: HWRT 1024x1024 x1 te_screen=0x0003f03f mtile1=0x00400000 mtile2=0x00400000 isp_mtile=0x00100010 stride=256 rgn=1024 tpc=8192 teaa=0
+16:15:33 gl_test: prordinary: frame 2 (clear and one quad): 0 of 1048576 pixels differ
+16:15:33 gl_test: prordinary: frame 2 uncovered pixels that differ: in touched tiles 0 of 3840, in untouched tiles 0 of 1032192
+16:15:34 gl_test: prordinary: frame 3 (clear and every tile): 0 of 1048576 pixels differ
+16:15:34 gl_test: prordinary: frame 3 uncovered pixels that differ: in touched tiles 0 of 786432, in untouched tiles 0 of 0
+16:15:34 gl_test: prordinary: frame 4 (no clear): 0 of 1048576 pixels differ
+16:15:34 gl_test: prordinary: frame 4 uncovered pixels that differ: in touched tiles 0 of 3840, in untouched tiles 0 of 1032192
+16:15:36 gl_test: prordinary: scratch: 1048576 dwords: zero 1048576, clear 0xff804020 0, other 0, first other [0] = 0x00000000
+16:15:36 gl_test: prordinary: PASS: 4 of 4 frames read, 0 differ, stop 0, partial renders 0, GPU recoveries 0
+16:15:36 gl_test: case 268 prordinary: PASS
+16:15:36 gl_test: all: 0 of 1 cases failed (1 passed; 0 timed out; first failure case -1 at index -1; second failure case -1; 0 skipped, first skip case -1); precompiled hits 0, compiler runs 5
+16:15:36 gl_test: done
+16:15:36 osal(zephyr): pending frees: high-water 1/128, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+16:15:36 osal(zephyr): at close: pending frees now 0 (0 KiB), oldest fence none, last submitted 4; reclaim on: 0 refusals, 0 served without a wait, 0 after a wait, 0 refused
+16:15:36 I: render pool summary: 59200 KiB, bump 18504 KiB now, 18504 KiB high-water; top 17752 KiB now, 17752 KiB high-water
+16:15:36 I: render pool general: free 9576 KiB in 2 ranges, largest 9560 KiB; 0 reused, 30 bumped, 0 refused; 3 frees (9576 KiB)
+16:15:36 I: render pool pds: free 0 KiB in 0 ranges, largest none; 0 reused, 9 bumped, 0 refused; 0 frees (0 KiB)
+16:15:36 I: render pool usc: free 0 KiB in 0 ranges, largest none; 0 reused, 44 bumped, 0 refused; 0 frees (0 KiB)
+16:15:36 I: render pool losses: dropped 0 KiB, 0 double frees, 0 bad chain headers, rolled back 0 KiB
+16:15:36 I: render freelists: 0 grow requests, 0 served, 0 unserved, 0 KiB taken on demand; GPU recoveries 0 (HWR counter 0)
+16:15:36 I: render freelists: reserve refills refused 0 (0 KiB); firmware UPDATE_STATS: partial renders 0, out of memory 0, TA stores 0, 3D stores 0, CDM stores 0, TDM stores 0, other 0
+16:15:36 osal(zephyr): ds slots peak 1/32, ds bytes peak 4194304, ds given up 0, ds refused 0 (slots full 0, no buffer 0), depth sampled from the buffer 0 (refused 0)
+16:15:36 osal(zephyr): log: 0 causes logged once, 0 repeats not printed
+16:15:36 gl_test: OK (rc=0)
+16:15:36 I: dss stats before hold t=4859 ms: vsyncs 269 app_frames 0 underflows 0 sync_lost 0 go_timeouts 0 go_waits 0 safety_flips 0 app 0
+16:15:56 I: dss stats after hold t=24870 ms: vsyncs 1447 app_frames 0 underflows 0 sync_lost 0 go_timeouts 0 go_waits 0 safety_flips 0 app 0
+16:15:56 I: sample done (0): resetting the SoC
+16:15:56 �
+16:15:56 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
