@@ -284,3 +284,58 @@ images) and counts the DSS's vertical periods since boot. SKIP by name when the
 pool has no buffer for the window. It is not in the default list: run it by
 number (`CONFIG_GL_TEST_CASES="248"`, or `tools/cts/common-images.sh --cases
 248 am62p tools/cts/common-tree.txt <img-dir> GT`).
+
+## Case 268 (`prordinary`): ordinary frames keep their clear
+
+The check for frames with no partial render (issue #3). PowerVR only. With
+`CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER` on, the kick's partial-render block
+(`frag_pr`) is filled for eligible frames and points at the SPM scratch. An
+ordinary frame must still show its clear wherever no draw covers a pixel, not
+what the scratch holds. Case 217 cannot see that: every frame it judges had a
+partial render.
+
+The target is case 217's: a 1024x1024 RGBA8 texture with a 16-bit depth buffer,
+so the two use the same scratch. There are four frames, one kick and one
+`glFinish` each, and each is read back whole and compared exactly:
+
+| frame | what it does | shows a lost clear |
+|---|---|---|
+| 1 | a clear only | yes |
+| 2 | another clear and one quad: most tiles untouched, some partly covered | yes |
+| 3 | a third clear and a 4-pixel bar across every tile row: every tile touched, each with uncovered pixels | yes |
+| 4 | no clear, one quad in front: the rest of frame 3 must be kept | no |
+
+Frame 4 inherits frame 3's pixels. Its expected image is the ideal one, not
+frame 3 as read back, so it repeats what frame 3 got wrong. For each frame the
+log also counts the uncovered pixels that differ, apart for tiles a draw of the
+frame touched and tiles none did.
+
+PASS needs all four frames read and equal, and no stop, fence timeout, GPU
+recovery or GL error. The partial-render count (expected 0) and the scratch are
+printed and do not enter the verdict; a count other than 0 means the frames were
+not ordinary. A knob-off build runs the same frames. It is not in the default
+list: run it by number (`CONFIG_GL_TEST_CASES="268"`, or `gl_test_set_list`).
+
+**The scratch line** says what the SPM scratch of the last kick given a filled
+`frag_pr` holds: the dwords that are zero, that equal frame 1's clear, and the
+others.
+
+```
+gl_test: prordinary: scratch: not read (R), partial-render option on|off
+gl_test: prordinary: scratch: N dwords: zero Z, clear 0xff804020 C, other O, first other [I] = 0x...
+```
+
+`not read (-2)` means no kick was given a filled `frag_pr`. That is expected
+with `CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER` off.
+
+The scratch is kept for the whole boot and never cleared, so a case 217 run
+earlier in the same boot shows in it. That is the stronger test when case 217
+really had a partial render: case 268's kicks then point at a scratch that holds
+another picture, not the zeros of a new one. That needs the 512-page cap:
+
+```
+tools/cts/pr-session.sh <name> --knob on --cap-pages 512 --cases 217,268
+```
+
+A recorded run of both forms, with and without the cap, is in
+`tools/cts/log/2026-12-30-am62p-gltest-7b443bde-pr-final217/`.
