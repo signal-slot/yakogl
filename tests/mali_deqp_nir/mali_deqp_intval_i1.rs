@@ -58,11 +58,9 @@
 //!
 //! Both paths (the cfg `mali_snir` of build.rs): with the shader NIR path
 //! `deqp_intval_uniapi_mixvec`, `_texmixed`, `rand29`, `rand82`, `rand94`,
-//! `rand37`, `rand72`, `rand6`, `rand21`, `rand24` and `rand25`
-//! ([`SNIR_LOWERED`]) are byte-equal and pinned so;
-//! `rand3` and `rand79` are refused at the
-//! scratch arena (read as a gap by `mali_ref::is_gap`) or compile, and
-//! `refusals_pinned` holds them to that. The old walks keep every refusal
+//! `rand37`, `rand72`, `rand6`, `rand21`, `rand24`, `rand25`, `rand3` and
+//! `rand79` ([`SNIR_LOWERED`]) are byte-equal and pinned so (the last two
+//! since their translation fits the scratch). The old walks keep every refusal
 //! of [`REFUSED`] under `not(mali_snir)`.
 //!
 //! ```text
@@ -92,7 +90,7 @@ const DIFFERS: &[&str] = &["deqp_ivtex_rand6"];
 const DIFFERS: &[&str] = &[];
 
 /// With the shader NIR path (`cfg(mali_snir)`) these compile byte-equal to
-/// Mesa's words (`rand37` and `rand72` with their struct members set, as
+/// Mesa's words (those of [`MEMBERS_SET`] with their struct members set, as
 /// `mali_ref::differences_members(.., true)` compares them): tests
 /// [`snir_byte_equal`] and [`snir_byte_equal_members`] pin them.
 #[cfg(mali_snir)]
@@ -103,20 +101,26 @@ const SNIR_LOWERED: &[&str] = &[
     "deqp_ivtex_rand24",
     "deqp_ivtex_rand25",
     "deqp_ivtex_rand29",
+    "deqp_ivtex_rand3",
     "deqp_ivtex_rand37",
     "deqp_ivtex_rand6",
     "deqp_ivtex_rand72",
+    "deqp_ivtex_rand79",
     "deqp_ivtex_rand82",
     "deqp_ivtex_rand94",
 ];
 #[cfg(not(mali_snir))]
 const SNIR_LOWERED: &[&str] = &[];
 
+/// Those of [`SNIR_LOWERED`] whose reference was drawn with its struct
+/// members set.
+#[cfg(mali_snir)]
+const MEMBERS_SET: &[&str] = &["deqp_ivtex_rand3", "deqp_ivtex_rand37", "deqp_ivtex_rand72"];
+
 /// Every ignored reference with its whole `MaliError` message: the vertex
 /// shader's (`TOO_LARGE`), or the fragment shader's once the vertex shader
 /// compiles. With the shader NIR path the programs of [`SNIR_LOWERED`] are
-/// out of it, and what is left is read as a gap (`mali_ref::is_gap`: the
-/// scratch arena running out is one) or compiles.
+/// out of it, and none is left.
 #[cfg(not(mali_snir))]
 const REFUSED: &[(&str, &str)] = &[
     ("deqp_intval_uniapi_mixvec", FRAG_LANE),
@@ -133,8 +137,7 @@ const REFUSED: &[(&str, &str)] = &[
     ("deqp_ivtex_rand94", FRAG_LANE),
 ];
 #[cfg(mali_snir)]
-const REFUSED: &[(&str, &str)] =
-    &[("deqp_ivtex_rand3", mali_ref::SCRATCH_MESSAGE), ("deqp_ivtex_rand79", mali_ref::SCRATCH_MESSAGE)];
+const REFUSED: &[(&str, &str)] = &[];
 
 /// A fragment shader that reads the cases' varying and nothing else.
 const PLAIN_FS: &str = "varying mediump float v_vtxOut;\n\
@@ -259,12 +262,12 @@ fn es2_compared(r: &mali_ref::Reference, d: Vec<String>) -> Vec<String> {
     d.into_iter().filter(|d| !layered || d.starts_with("fs")).collect()
 }
 
-/// With the shader NIR path each of [`SNIR_LOWERED`] but `rand37` and
-/// `rand72` is byte-equal to Mesa's words, whole pair.
+/// With the shader NIR path each of [`SNIR_LOWERED`] but those of
+/// [`MEMBERS_SET`] is byte-equal to Mesa's words, whole pair.
 #[cfg(mali_snir)]
 #[test]
 fn snir_byte_equal() {
-    for name in SNIR_LOWERED.iter().filter(|n| !matches!(**n, "deqp_ivtex_rand37" | "deqp_ivtex_rand72")) {
+    for name in SNIR_LOWERED.iter().filter(|n| !MEMBERS_SET.contains(n)) {
         let r = mali_ref::Reference::load(name);
         let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
         let d = es2_compared(&r, mali_ref::differences_but_cap(&r, &pair));
@@ -272,12 +275,12 @@ fn snir_byte_equal() {
     }
 }
 
-/// `rand37` and `rand72` are byte-equal with their struct members set
+/// Those of [`MEMBERS_SET`] are byte-equal with their struct members set
 /// (`differences_members(.., true)`), whole pair.
 #[cfg(mali_snir)]
 #[test]
 fn snir_byte_equal_members() {
-    for name in ["deqp_ivtex_rand37", "deqp_ivtex_rand72"] {
+    for name in MEMBERS_SET {
         let r = mali_ref::Reference::load(name);
         let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
         let d = es2_compared(&r, mali_ref::differences_members(&r, &pair, true));

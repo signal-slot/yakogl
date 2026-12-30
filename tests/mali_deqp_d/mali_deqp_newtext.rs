@@ -156,9 +156,14 @@ fn load(name: &str) -> mali_ref::Reference {
 }
 
 /// Every difference of the compiled pair against the reference; gl_ref.py
-/// set the struct members of every `--uniform-values` draw here.
+/// set the struct members of every `--uniform-values` draw here. In a build
+/// that reports ES 2.0 the fragment stage's alone for a program whose vertex
+/// shader looks up a cube (read as six array layers there,
+/// docs/notes/mali-cube-noseam.md).
 fn differences(r: &mali_ref::Reference, pair: &mali_ref::Pair) -> Vec<String> {
-    mali_ref::differences_members(r, pair, true)
+    let layered = cfg!(feature = "report-es2") && r.vs.contains("textureCube");
+    let d = mali_ref::differences_members(r, pair, true);
+    d.into_iter().filter(|d| !layered || d.starts_with("fs")).collect()
 }
 
 fn assert_matches(name: &str) {
