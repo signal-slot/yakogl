@@ -1,0 +1,8 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: 2026 Signal Slot, Inc. */
+/* 8 MiB from the load address; the framebuffers are the firmware's memory. */
+#include "../../../../../driver/samples/zephyr/common/rpi_4b_sram.dtsi"
+
+&sram0 {
+	reg = <0x200000 0x800000>;
+};

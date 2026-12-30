@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+mainmenu "fb_pan"
+
+config FB_PAN_WIDTH
+	int "Width of the first screen size measured"
+	default 1280
+
+config FB_PAN_HEIGHT
+	int "Height of the first screen size measured"
+	default 720
+
+config FB_PAN_HOLD_S
+	int "Seconds each colour is held for a capture"
+	default 6
+	range 1 15
+
+source "Kconfig.zephyr"

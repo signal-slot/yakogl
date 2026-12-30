@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The Raspberry Pi 4 family's probe images (the Pi 4 and the reTerminal run
+# the same rpi_4b image), built with -DYAKOGL_WERROR=ON, not run.
+row: zephyr  rpi_4b fb_pan image (a framebuffer four screens tall, and when a pan is taken), built not run
+run: zephyr_werror_image rpi_4b tools/probes/rpi_4b/fb_pan rpi_4b-fb_pan
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
