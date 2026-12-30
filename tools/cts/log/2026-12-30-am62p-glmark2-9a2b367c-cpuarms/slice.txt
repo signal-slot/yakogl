@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-am62p-glmark2-9a2b367c-cpuarms: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=glmark2
+commit=9a2b367cdd9ecd099ed8880053e9dd89ecdff5d5
+date=2026-12-30
+result=cases
+value=ms
+variant=cpuarms
+scope=six glmark2 scenes at 800x600, arms base and uasp (CONFIG_YAKOGL_RUST_UNALIGNED=y + CONFIG_SPEED_OPTIMIZATIONS=y), two boots each in the order base uasp uasp base; arms sp and ua are not run: their .config is identical to that of base and of uasp; standalone boot from the board's eMMC (BOARD_BOOT=uboot-mmc)

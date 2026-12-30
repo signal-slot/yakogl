@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-am62p-gltest-9a2b367c-cpuarms: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=gltest
+commit=9a2b367cdd9ecd099ed8880053e9dd89ecdff5d5
+date=2026-12-30
+result=cases
+variant=cpuarms
+scope=gl_test's default case list, arms base and uasp (CONFIG_YAKOGL_RUST_UNALIGNED=y + CONFIG_SPEED_OPTIMIZATIONS=y), one boot each; standalone boot from the board's eMMC (BOARD_BOOT=uboot-mmc)
