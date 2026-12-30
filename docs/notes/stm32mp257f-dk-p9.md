@@ -467,8 +467,10 @@ Q11 board runs, each case alone with `GL_TEST_MP2_SKIP=""`, all pass:
 - `20261124-1346-q11_case103-68d6cda3`: case 103 draws no line. The `glLineWidth(6.0f)` is the panel demo at `gl_test.c:24666`; section 4's claim that case 103 draws at width 6 is corrected.
 - `20261124-1347-q11_case230-3a6f407d`, `20261124-1348-q11_case231-ac0e64b0`, `20261124-1349-q11_case232-527afbc8`, `20261124-1350-q11_case233-995cefe7`, `20261124-1351-q11_case234-4ca2280f`, `20261124-1352-q11_case235-21609b50`: the flat line cases 230-235; width 5 is at least 3 px wide.
 
-The dEQP Q11 shard (the wide-line names at widths 1..16) has no Fail, only
-Quality warnings besides passes. The range queries pass under either range.
+The dEQP Q11 shard (the wide-line names at widths 1..16; record
+`20261124-1857-deqp-gles2-a5f1dc8e`, which has the outcome of each case) agrees
+that the hardware draws these widths, so the range is reported as measured. The
+range queries pass under either range.
 
 The Q11 board test was repeated on 2026-11-25 with case 249 `linewidth`, which
 reads back the drawn width. Each image was built (`-DCONFIG_GL_TEST_MP2_CASE=<N>`, `GL_TEST_MP2_SKIP=""`). Each ran
@@ -591,7 +593,7 @@ other sites that build one directly, checked in the tree:
   not a site.
 - Integer immediates (`imm_s20`, `imm_u20`, `build.rs:136` and `:144`) share
   the 20-bit encoding in a source field. Whether lane z reads them wrong is
-  not known: the study found no failing case that uses one. They are listed
+  not known: the study did not tie any failing case to one. They are listed
   for the confirming run, not claimed.
 
 **The proposed fix.** A field in `src/core/gpu/vivante/profile.rs`'s `ChipProfile`

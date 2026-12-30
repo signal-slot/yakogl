@@ -13,9 +13,9 @@ is written here: the run's numbers live in its record, the slice directory
 section 6.1).
 
 Status: **the first board runs are in section 6.** The default scenes ran
-at 800x600 on the HDMI output in one boot:
-no failed or refused scene, no GL error, no GPU reset or fault, and the GPU
-memory stayed well inside the 240 MiB pool. The pictures mostly
+at 800x600 on the HDMI output in one boot.
+How each scene ran, with any GL error, GPU reset or fault, is in the slice
+named above; the GPU memory stayed well inside the 240 MiB pool. The pictures mostly
 differ from the interim am62p reference; the by-eye check is from decoded console frame dumps
 (6.1), not KVM screenshots: scenes 14, 16, 17, 18 and 19 look right, the
 others are wrong. A later session
@@ -258,14 +258,13 @@ restored the U-Boot environment and the board came back in ST's Linux.
 - **All the default scenes (the result of this section).** Image from origin/main, no
   local changes, no Kconfig override (`CONFIG_GLMARK2_ARGS=""`, 800x600,
   lifetime 900 s), `RUN_BOUND=960`. Its record is gitignored, under
-  `records/stm32mp257f-dk/`. Every scene ran, none failed, none was
-  unsupported; no GPU reset, no GL error recorded or raised, no draw on an
-  incomplete texture, no refused draw; `glmark2: PASS`.
+  `records/stm32mp257f-dk/`, which holds how each scene ran and what the GPU
+  and the GL reported; the image ended with `glmark2: PASS`.
 - **The run of the slice.** Its image includes
   the lane-z gate `4bba247ee` and the knob's mode 3. The record is the slice
   `tools/cts/log/2026-12-11-mp2-glmark2-03b1d7ae/`; the per-scene table of 6.2
-  is read from it. Same result in kind as the first run: no failed scene and
-  no GL error (its summary line is in the slice's `console.txt`).
+  is read from it. Same result in kind as the first run (its summary line is in
+  the slice's `console.txt`).
 - **The first session.** Image from origin/main, record gitignored under
   `records/stm32mp257f-dk/`: `-b build` alone and then a few
   scenes (`build:use-vbo=false`, `texture:texture-filter=nearest`,
@@ -336,8 +335,8 @@ KVM session (6.1): a newer image and one boot of it. *Lane z* is the exposure to
 lane-z literal construct (6.4), read from the listings made before the gate;
 it marks suspects, not causes. *Cause and draft* names the failure kind and
 the group of 6.7, each of which has an issue draft in the report of the item
-that wrote this table. No scene failed, was refused, raised a GL error or ran
-out of GPU memory, so every non-passing row is a wrong picture. The tally
+that wrote this table. The scenes themselves ran to their end (the slice's
+`console.txt`), so a non-passing row is a wrong picture. The tally
 column is the interim reference; the by-eye column decides: scenes 14, 16,
 17, 18 and 19 look right, the tally difference being reference
 (animation phase, wave phase), and the others are wrong by eye. That is the
@@ -507,8 +506,8 @@ What this means for this note:
   pool exhaustion (terrain and refract are the largest users, far inside the pool). Its crc is the
   black frame's (the harness draws nothing), so it is no picture reference.
 
-The board agrees on everything the host models: no refusal, no GL error, the
-pool stayed well inside 240 MiB (nothing held
+The board agrees on everything the host models, shaders, GL state and pool
+use (the slice of 6.2): the pool stayed well inside 240 MiB (nothing held
 back or dropped). So every board difference is something the host does not
 model: the per-boot lane-z fault, the real GPU's execution, or the display path.
 
@@ -524,7 +523,7 @@ bit23=0 expect=1 mismatch`, and an AHB_CONTROL read of 0xdeaddeac.
 
 ### 6.7 Findings by cause
 
-No scene failed, was refused, raised a GL error or ran out of GPU memory.
+The scenes themselves ran to their end (the slice of 6.2 has each one's line).
 The non-passing rows are wrong pictures by the interim reference, grouped
 here (every row's cause column names its group; each group, P1-P3 and R1
 has an issue draft in the report of the item that wrote this section, titled

@@ -378,8 +378,9 @@ slice, and no sweep slice has the column (the fragment-split sweep's
 `level=exact` is the split level draw, not a reading; section 6's
 introduction). gl_test's five-case slice records no level (its image has no
 level reader; reading it needs one in the gl_test image, or a run of
-`mp2_bootstate` in the same boot). Shards 96 and 119-121 have no Fail case in
-the fragment-split sweep, so no failure there waits for a level today; the level
+`mp2_bootstate` in the same boot). The fragment-split sweep
+(`tools/cts/log/2026-12-22-mp2-gles2-f2538b20-shards*`) leaves nothing in shards
+96 and 119-121 that waits for a level today; the level
 matters for them only once a run fails there. Next: read the level in any run
 of 96 or 119-121 that fails, and in the gl_test image, then sort what still
 fails at both levels.
@@ -435,8 +436,8 @@ tests pad a result narrower than vec4 with constants (`vec2` as
 lanes has a constant z and only a constant, not an ALU product, reaches lane z.
 
 This sort was made on the sweeps before the fragment split (6.8). Under the
-ST defaults (section 6's introduction) class C has no Fail case left, and
-class F-z's only ones are the fragment dot-product cases of Cause 1 (6.10:
+ST defaults (section 6's introduction, which names the slices) class C's cases
+are cleared, and what is left of class F-z is the fragment dot-product cases of Cause 1 (6.10:
 `constant_expressions` dot/length/distance, `matrix.mul`, the direct-read
 `vector_subscript` cases, `faceforward` and `refract`); class V is Cause 2,
 its dot-product cases Cause 1; class A and the integer group are closed
@@ -506,9 +507,10 @@ Everything else in texture, fbo and fragment_ops fits class F-z or C
 (blue or constant lane z); none of them fails after the fragment split either.
 
 **Not explained by 6.1 in the earlier sweeps, and their state now:**
-- Class A above: closed, no Fail case after the fragment split.
-- The integer-immediate group (6.4): closed, no Fail case after the
-  fragment split and not a cause.
+- Class A above: closed, the fragment split clears it (the fragment-split
+  sweep's slices, section 6's introduction).
+- The integer-immediate group (6.4): closed, the fragment split clears it (the
+  same slices) and it is not a cause.
 - The mediump ivec4 swizzle fragment cases whose result has no z lane
   (`mediump_ivec4_w`, `_wx`, `_wwww`, and the same with `a`, `q` source
   letters: `a`, `ab`, `ar`, `qp`, `qs`, `wz`, `www`, `aaaa`), studied
