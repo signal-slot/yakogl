@@ -219,21 +219,38 @@ config YAKOGL_PVR_INSTANCE_DIVISOR
 config YAKOGL_RUST_UNALIGNED
 	bool "Rust code loads and stores unaligned words"
 	depends on ARM64
-	default y if YAKOGL_ORANGEPI_ZERO2W
+	# The exceptions, each with its reason in
+	# docs/notes/zephyr-memory-access.md, section 1, "Verdict". A board
+	# leaves the line when a board session clears it; a new board is not
+	# added.
+	default n if BOARD_VERDIN_AM62P || BOARD_NANOPC_T6 || \
+		BOARD_OK3572_C || BOARD_STM32MP257F_DK || BOARD_IMX8M_NANO_EVK || \
+		BOARD_VERDIN_IMX8MP || BOARD_VERDIN_IMX95 || \
+		BOARD_RPI_4B
+	default y
 	help
-	  Build the YakoGL archive
-	  with `-Z llvm-target-feature=-strict-align` (a nightly toolchain, core
-	  and alloc built from source: -Z build-std). The target aarch64-unknown-none
-	  has +strict-align: every word the compiler cannot prove aligned (a
-	  descriptor's bytes, a slice of [u8; 4]) is then read and written a byte
-	  at a time. Zephyr runs C code with SCTLR_EL1.A clear, so on Normal
-	  memory, cacheable or not, an unaligned access is one instruction.
+	  Build the YakoGL archive, and the Rust code of examples/slint and
+	  examples/femtovg, with `-Z llvm-target-feature=-strict-align`. The
+	  target aarch64-unknown-none has +strict-align: without this option
+	  every word the compiler cannot prove aligned (a descriptor's bytes, a
+	  slice of [u8; 4]) is read and written a byte at a time.
 
-	  On Device memory it faults. Turn this on only where no OSAL or board
-	  hands the library a CPU pointer mapped as Device memory (K_MEM_CACHE_NONE
-	  on arm64). The drivers archive, which does access registers, is not
-	  affected. docs/notes/orange-pi-zero-2w-gl.md, "How the Rust code is
-	  built".
+	  It needs a nightly toolchain with rust-src (core and alloc are built
+	  from source: -Z build-std). With another toolchain the YakoGL archive
+	  is built without it, and the configure warns. The configure prints
+	  "YakoGL: Rust target features '-strict-align'" when the archive is
+	  built this way.
+
+	  On Normal memory, cacheable or not, an unaligned access is one
+	  instruction as long as SCTLR_EL1.A is clear. Zephyr clears that bit
+	  only when it is entered at EL1; the board layer's hook clears it on
+	  every route and every core (driver/zephyr/lib/board/common/el1_align.h).
+
+	  On Device memory an unaligned access faults: no OSAL or board may
+	  hand the library a CPU pointer mapped as Device memory
+	  (K_MEM_CACHE_NONE on arm64). The drivers archive, which does access
+	  registers, keeps +strict-align.
+	  docs/notes/zephyr-memory-access.md, sections 1 and 3.6.
 
 config YAKOGL_MALI_BIFROST
 	bool

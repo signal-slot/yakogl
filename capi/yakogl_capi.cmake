@@ -19,8 +19,11 @@
 #                           build, derived from the C toolchain for a cross build.
 #   YAKOGL_RUST_TARGET_CPU  -C target-cpu (empty: the target's default).
 #   YAKOGL_RUST_LLVM_FEATURE  -Z llvm-target-feature, e.g. -strict-align (empty:
-#                           the target's default). Nightly, and with
-#                           -Z build-std=core,alloc, as rustc asks for it.
+#                           the target's default). Built with
+#                           -Z build-std=core,alloc, as rustc asks for it,
+#                           whatever YAKOGL_CARGO_BUILD_STD says. A toolchain
+#                           that is not a nightly or has no rust-src builds
+#                           without it, with a warning.
 #   YAKOGL_MAX_CONTEXTS     GL contexts that can exist at once (default 2).
 #   YAKOGL_MAX_SHARE_GROUPS Share groups that can exist at once (empty, the
 #                           default: YAKOGL_MAX_CONTEXTS). Contexts made with
@@ -512,14 +515,28 @@ function(yakogl_add_rust_archive)
     set(_rustflags_key "build.rustflags")
   endif()
   # the feature changes every function: core's generics and its own code are
-  # built with it, not taken from the toolchain
+  # built with it, not taken from the toolchain. A toolchain that cannot do
+  # that gets a working archive without the feature, and is told so.
   if(A_LLVM_FEATURE)
+    set(_missing "")
     if(NOT _nightly)
-      message(FATAL_ERROR "YakoGL: ${_rustc_v} is not a nightly, which -Z llvm-target-feature=${A_LLVM_FEATURE} "
-        "(building ${A_CRATE}) needs; on Zephyr, CONFIG_YAKOGL_RUST_UNALIGNED=n builds without it")
+      set(_missing "it is not a nightly")
+    elseif(NOT EXISTS "${_sysroot}/lib/rustlib/src/rust/library/core")
+      set(_missing "it has no rust-src (`rustup component add rust-src`)")
     endif()
-    set(_build_std ON)
-    set(_build_std_crates core,alloc)
+    if(_missing)
+      message(WARNING
+        "YakoGL: ${A_CRATE} is built without -Z llvm-target-feature=${A_LLVM_FEATURE}, which needs a "
+        "nightly toolchain with rust-src, and this is ${_rustc_v}: ${_missing}. "
+        "The archive works, but without '-strict-align' its code reads and writes words that may be "
+        "unaligned a byte at a time, which costs CPU time in every frame. "
+        "On Zephyr, CONFIG_YAKOGL_RUST_UNALIGNED=n asks for this build without the warning.")
+      set(A_LLVM_FEATURE "")
+    else()
+      set(_build_std ON)
+      set(_build_std_crates core,alloc)
+      message(STATUS "YakoGL: Rust target features '${A_LLVM_FEATURE}'")
+    endif()
   endif()
   if(_build_std)
     list(APPEND _args -Z build-std=${_build_std_crates})

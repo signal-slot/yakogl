@@ -175,10 +175,9 @@ unaligned words and the C library's memory functions.
   section 2). They do not depend on `CONFIG_SPEED_OPTIMIZATIONS`, which this
   board's `app.conf` sets for the C code and the rest of the C library.
 
-The other boards' images are not built this way. Their Mali, GC7000 and V3D
-code has the same byte loads (`docs/notes/gc-slow-shadow-refract.md`), so the
-option is worth a session on each, after a look at what their OSALs map as
-Device memory.
+Both are the rule for every board, not this one's own settings; which boards
+the unaligned build leaves out, and why, is in
+`docs/notes/zephyr-memory-access.md`, section 1.
 
 ## The GPU's supply and its rate
 

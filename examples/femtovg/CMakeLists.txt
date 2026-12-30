@@ -93,10 +93,18 @@ file(GLOB_RECURSE femtovg_rust_srcs CONFIGURE_DEPENDS
      "${NOSTD_PATCH_DIR}/femtovg/src/*.glsl"
      "${NOSTD_PATCH_DIR}/glow/src/*.rs")
 
+# As the YakoGL archive: this code has no pointer to Device memory either, it
+# draws through GL.
+set(femtovg_env "")
+if(CONFIG_YAKOGL_RUST_UNALIGNED)
+  set(femtovg_env "RUSTFLAGS=-Zllvm-target-feature=-strict-align")
+endif()
+
 add_custom_command(
   OUTPUT "${femtovg_staticlib}"
   COMMAND ${CMAKE_COMMAND} -E env
           "CARGO_TARGET_DIR=${cargo_target_dir}"
+          ${femtovg_env}
           ${CARGO} build --release ${femtovg_cargo_flags}
           -Z build-std=core,alloc
           --target ${RUST_TARGET}
