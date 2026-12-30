@@ -4,8 +4,10 @@
 //!
 //! Each GL buffer is backed by one GPU-resident allocation (the OSAL's
 //! gpu_alloc). glBufferData (re)sizes it and copies the initial data in;
-//! glBufferSubData updates a sub-range. No client-memory shadow: the GPU
-//! allocation is the store.
+//! glBufferSubData updates a sub-range. The GPU allocation is the store; a
+//! buffer that is written while a kick still reads it also has a cached copy
+//! of its bytes on the C heap, so that no write reads the store back
+//! ("Cached copies" below).
 #![allow(non_snake_case)]
 
 use core::ffi::c_void;
@@ -18,7 +20,7 @@ use super::names::{self, Kind};
 use super::types::*;
 use crate::backend;
 use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA};
-use crate::util::{FmtBuf, Global};
+use crate::util::{self, FmtBuf, Global};
 
 /// One recorded binding event. op: 1 bind elem, 2 delete, 3 bind vao, 4 bind array.
 #[derive(Clone, Copy)]
@@ -143,20 +145,42 @@ fn clear_storage(mem: &mut OsalGpuMem) -> i32 {
     0
 }
 
-/// As glUnmapBuffer for a buffer whose store is about to be replaced or
-/// released (ES 3.0 2.10.2: glBufferData unmaps a mapped buffer).
-fn unmap_buffer(b: &mut GlBuffer) {
+/// End buffer `i`'s mapping, if it has one: what glUnmapBuffer does, and
+/// glBufferData to a mapped buffer (ES 3.0 2.10.2) and glDeleteBuffers.
+fn unmap_buffer(c: &mut GlContext, i: usize) {
+    let b = rec(c, i);
     if b.mapped.is_null() {
         return;
     }
     if b.map_access & GL_MAP_WRITE_BIT != 0 && b.map_access & GL_MAP_FLUSH_EXPLICIT_BIT == 0 {
-        // SAFETY: the mapped range lies inside the buffer's live CPU mapping.
-        unsafe { osal::cache_flush(b.mapped, b.map_len as usize) };
+        publish_mapped(c, i, 0, b.map_len as usize);
     }
+    let b = rec(c, i);
     b.mapped = core::ptr::null_mut();
     b.map_off = 0;
     b.map_len = 0;
     b.map_access = 0;
+}
+
+/// Bytes `[lo, hi)` of buffer `i`'s write mapping (offsets from the start of
+/// the mapping) reach the GPU: a flush when the mapping is the storage
+/// itself, a copy into the storage when it is the buffer's cached copy.
+fn publish_mapped(c: &mut GlContext, i: usize, lo: usize, hi: usize) {
+    let (group, h) = (c.group, i as GLuint);
+    let Some(copy) = cached_copy(group, h) else {
+        // SAFETY: the range lies inside the buffer's live CPU mapping.
+        unsafe { osal::cache_flush((rec(c, i).mapped as *mut u8).add(lo) as *mut c_void, hi - lo) };
+        return;
+    };
+    /* An ES 2.0 report draws from a mapped buffer (`draw_reads_a_mapped_buffer`),
+     * so a kick may read the storage again. When the move fails (no memory)
+     * the bytes land in place, as a write through a mapped storage does. */
+    let _ = detach_from_pending_kick(c, i);
+    let off = rec(c, i).map_off as usize;
+    note_write(group, h, off + lo, off + hi);
+    // SAFETY: the copy and the CPU-mapped storage both hold the whole
+    // buffer, which the mapping lies inside.
+    unsafe { carry(Source::copy(copy), &rec(c, i).mem, off + lo, off + hi) };
 }
 
 /// Move buffer `i` to other pages holding its bytes when a kick that has
@@ -166,7 +190,8 @@ fn unmap_buffer(b: &mut GlBuffer) {
 /// kicks are done, which needs only the ranges written since it was retired
 /// (`take_retired`), else fresh pages holding a copy of every byte. The old
 /// storage is retired for a later write (or, without a CPU view, released
-/// once its kicks are done: deferred free). False when the copy could not be
+/// once its kicks are done: deferred free). The bytes come from the buffer's
+/// cached copy (`carry_source`), not from the old storage. False when the copy could not be
 /// made (no memory, or no way to carry the contents over); the buffer then
 /// keeps its storage.
 fn detach_from_pending_kick(c: &mut GlContext, i: usize) -> bool {
@@ -179,10 +204,11 @@ fn detach_from_pending_kick(c: &mut GlContext, i: usize) -> bool {
 
     if !rec(c, i).mem.cpu.is_null() {
         if let Some((next, dirty)) = take_retired(group, h, bytes) {
+            let from = carry_source(c, i);
             let b = rec(c, i);
-            // SAFETY: both allocations are live, distinct, CPU mapped and
+            // SAFETY: the source and `next` are live, distinct, CPU mapped and
             // hold at least `bytes`; the dirty ranges lie inside the buffer.
-            unsafe { carry_dirty(&b.mem, &next, &dirty, 0, 0) };
+            unsafe { carry_dirty(from, &next, &dirty, 0, 0) };
             retire(group, h, kick, &mut b.mem);
             b.mem = next;
             b.last_use = 0;
@@ -193,18 +219,16 @@ fn detach_from_pending_kick(c: &mut GlContext, i: usize) -> bool {
     if osal::gpu_alloc(heap_data(), bytes, OSAL_MEM_DATA, &mut fresh) != 0 {
         return false;
     }
+    let from = (!rec(c, i).mem.cpu.is_null() && !fresh.cpu.is_null()).then(|| carry_source(c, i));
     let b = rec(c, i);
     let bounce = osal::ops().and_then(|o| o.gpu_read.zip(o.gpu_write));
     let mut rc = 0;
-    if !b.mem.cpu.is_null() && !fresh.cpu.is_null() {
-        // SAFETY: both allocations are live, distinct and hold at least `bytes`.
-        unsafe {
-            osal::cache_invd(b.mem.cpu, bytes);
-            core::ptr::copy_nonoverlapping(b.mem.cpu as *const u8, fresh.cpu as *mut u8, bytes);
-            /* the carried bytes reach the GPU only with a flush: the write
-             * that follows publishes its own range, this one the rest */
-            osal::cache_flush(fresh.cpu, bytes);
-        }
+    if let Some(from) = from {
+        /* the carried bytes reach the GPU only with carry's flush: the write
+         * that follows publishes its own range, this one the rest */
+        // SAFETY: the source and `fresh` are live, distinct, CPU mapped and
+        // hold at least `bytes`.
+        unsafe { carry(from, &fresh, 0, bytes) };
     } else if let Some((gpu_read, gpu_write)) = bounce {
         /* platforms without a CPU view: bounce through the stack in chunks */
         let mut tmp = [0u8; 512];
@@ -230,7 +254,7 @@ fn detach_from_pending_kick(c: &mut GlContext, i: usize) -> bool {
         osal::gpu_free(&mut fresh);
         return false;
     }
-    if !b.mem.cpu.is_null() && !fresh.cpu.is_null() {
+    if from.is_some() {
         retire(group, h, kick, &mut b.mem); /* for the next write while busy */
     } else {
         osal::gpu_free(&mut b.mem); /* deferred until the kicks are done */
@@ -430,8 +454,8 @@ pub unsafe extern "C" fn glBufferData(target: GLenum, size: GLsizeiptr, data: *c
     };
     let b = rec(c, i);
     b.usage = usage; /* the usage is a hint; kept for the query */
-    unmap_buffer(b); /* ES 3.0 2.10.2: the store goes, so does the mapping */
-    release_retired(c.group, Some(i as GLuint)); /* and the old stores kept for maps */
+    unmap_buffer(c, i); /* ES 3.0 2.10.2: the store goes, so does the mapping */
+    release_retired(c.group, Some(i as GLuint)); /* and the old stores and the copy kept for writes */
     let b = rec(c, i);
 
     /* (Re)allocate GPU storage if the existing allocation can't hold `size`,
@@ -501,11 +525,26 @@ pub unsafe extern "C" fn glBufferSubData(target: GLenum, offset: GLintptr, size:
     if !writable(c, i, "glBufferSubData") {
         return;
     }
-    note_write(c.group, i as GLuint, offset as usize, (offset + size) as usize);
     // SAFETY: the application passes `size` bytes at `data`; offset + size <= the buffer's size (checked above).
-    if upload(&mut rec(c, i).mem, offset as usize, data, size as usize) != 0 {
+    if store_at(c, i, offset as usize, data, size as usize) != 0 {
         c.set_error(GL_OUT_OF_MEMORY, "glBufferSubData");
     }
+}
+
+/// Write `n` bytes at `src` into buffer slot `i` at byte `off`: its storage,
+/// flushed for the GPU, its cached copy when it has one, and the lists that
+/// follow every write (`note_write`). Non-zero when the OSAL could not write.
+///
+/// # Safety
+/// `src` must be valid for `n` bytes and `off + n` lie inside the buffer; the
+/// storage must be [`writable`].
+unsafe fn store_at(c: &mut GlContext, i: usize, off: usize, src: *const c_void, n: usize) -> i32 {
+    let (group, h) = (c.group, i as GLuint);
+    note_write(group, h, off, off + n);
+    if let Some(copy) = cached_copy(group, h) {
+        core::ptr::copy_nonoverlapping(src as *const u8, copy.add(off), n);
+    }
+    upload(&mut rec(c, i).mem, off, src, n)
 }
 
 /// Make buffer slot `i`'s storage safe for the CPU to write: when a kick
@@ -527,9 +566,8 @@ pub(super) fn writable(c: &mut GlContext, i: usize, func: &str) -> bool {
 /// storage [`writable`]. False when the OSAL could not write.
 #[cfg(all(feature = "shaderc-online", any(test, feature = "host-test", not(feature = "report-es2"))))]
 pub(super) fn write_at(c: &mut GlContext, i: usize, off: usize, src: &[u8]) -> bool {
-    note_write(c.group, i as GLuint, off, off + src.len());
     // SAFETY: `src` is a live slice; the caller keeps off + len inside the buffer.
-    unsafe { upload(&mut rec(c, i).mem, off, src.as_ptr() as *const c_void, src.len()) == 0 }
+    unsafe { store_at(c, i, off, src.as_ptr() as *const c_void, src.len()) == 0 }
 }
 
 #[no_mangle]
@@ -589,6 +627,9 @@ pub unsafe extern "C" fn glDeleteBuffers(n: GLsizei, buffers: *const GLuint) {
          * storage lives on until the object lets go (`tf::release_slot` ->
          * `free_orphan`). */
         if super::tf::on_buffer_delete(c, h) {
+            /* no name is left to unmap it by: what was written through the
+             * mapping belongs to the storage the holder keeps */
+            unmap_buffer(c, h as usize);
             rec(c, h as usize).target = 0; /* glIsBuffer: false */
             continue;
         }
@@ -743,8 +784,10 @@ pub fn pixel_buffer_resolve(
     }
     let cpu = b.mem.cpu;
     if pack {
-        /* glReadPixels writes the range through the pointer */
+        /* glReadPixels writes the range through the pointer, past the
+         * cached copy: the copy goes, the next busy write makes a new one */
         note_write(c.group, name, off, off + bytes);
+        drop_copies(c.group, Some(name));
     }
     // SAFETY: `off` lies inside the allocation (checked just above).
     Some(unsafe { (cpu as *const u8).add(off) } as *const c_void)
@@ -851,17 +894,30 @@ pub unsafe extern "C" fn glCopyBufferSubData(
     note_write(c.group, wi as GLuint, writeOffset as usize, (writeOffset + size) as usize);
     let (src, dst) = (rec(c, ri).mem.cpu, rec(c, wi).mem.cpu);
     if !src.is_null() && !dst.is_null() {
-        // SAFETY: both ranges lie inside their allocation (checked above);
-        // they are in different buffers unless they do not overlap.
+        /* read from the source's cached copy when it has one, and write the
+         * destination's too */
+        let src = cached_copy(c.group, ri as GLuint).unwrap_or(src as *mut u8);
+        let copy = cached_copy(c.group, wi as GLuint);
+        // SAFETY: both ranges lie inside their allocation, and inside the
+        // copies, which hold the whole buffer (checked above); they are in
+        // different buffers unless they do not overlap.
         unsafe {
             let dst = (dst as *mut u8).offset(writeOffset);
-            core::ptr::copy((src as *const u8).offset(readOffset), dst, size as usize);
+            let mut src = (src as *const u8).offset(readOffset);
+            if let Some(copy) = copy {
+                let at = copy.offset(writeOffset);
+                core::ptr::copy(src, at, size as usize);
+                src = at;
+            }
+            core::ptr::copy(src, dst, size as usize);
             osal::cache_flush(dst as *mut c_void, size as usize);
         }
         return;
     }
     /* No CPU view of one of them: through the OSAL in chunks. It copied
-     * nothing and said nothing until 2026-10-10. */
+     * nothing and said nothing until 2026-10-10. The chunks pass a cached
+     * copy of the destination by, so it goes. */
+    drop_copies(c.group, Some(wi as GLuint));
     let Some((gpu_read, gpu_write)) = osal::ops().and_then(|o| o.gpu_read.zip(o.gpu_write)) else {
         c.set_error(GL_OUT_OF_MEMORY, "glCopyBufferSubData");
         return;
@@ -1051,7 +1107,7 @@ fn retire(group: u8, h: GLuint, kick: u32, mem: &mut OsalGpuMem) {
 }
 
 /// Buffer `from` of `group` moved to slot `to` (`move_orphan`): its retired
-/// storages and their dirty ranges go with it.
+/// storages, their dirty ranges and its cached copy go with it.
 fn retired_moved(group: u8, from: GLuint, to: GLuint) {
     /* the index bounds kept by name are not carried (`index_bounds`) */
     super::index_bounds::forget(group, Some(from));
@@ -1061,14 +1117,20 @@ fn retired_moved(group: u8, from: GLuint, to: GLuint) {
     for r in slots.iter_mut().filter(|r| r.buffer == from && r.group == group && from != 0) {
         r.buffer = to;
     }
+    // SAFETY: as above.
+    let copies = unsafe { COPIES.get() };
+    for k in copies.slots.iter_mut().filter(|k| k.buffer == from && k.group == group && from != 0) {
+        k.buffer = to;
+    }
 }
 
-/// Free the retired storages of buffer `h` of `group`, or of every buffer of
-/// the group when `h` is `None` (the group's end).
+/// Free the retired storages and the cached copy of buffer `h` of `group`, or
+/// of every buffer of the group when `h` is `None` (the group's end).
 pub(super) fn release_retired(group: u8, h: Option<GLuint>) {
     /* the buffer's storage is respecified or gone: so are the bounds of
      * its indices (`index_bounds`) */
     super::index_bounds::forget(group, h);
+    drop_copies(group, h);
     // SAFETY: single-threaded by contract.
     let slots = unsafe { RETIRED.get() };
     for r in slots.iter_mut().filter(|r| r.buffer != 0 && r.group == group && h.is_none_or(|h| r.buffer == h)) {
@@ -1078,29 +1140,171 @@ pub(super) fn release_retired(group: u8, h: Option<GLuint>) {
     }
 }
 
+/* ---- Cached copies ----------------------------------------------------------
+ * GPU memory is mapped Normal non-cacheable on several boards (both Vivante
+ * ones: driver/src/vivante/gc_render.c, map_carveout), where every load goes
+ * to DRAM. Carrying a buffer's bytes from its old storage into the next one
+ * was such a read, every frame. So a buffer written while a kick reads it
+ * gets a copy of its bytes on the C heap, and the carry reads the copy.
+ *
+ * The rule: while a buffer has a copy, the copy holds the buffer's current
+ * bytes, all `size` of them. Every write goes to both (`store_at`,
+ * glCopyBufferSubData), or to the copy first and from there to the storage
+ * (a mapping: `publish_mapped`), or drops the copy (glReadPixels into a pack
+ * buffer, a copy through the OSAL).
+ *
+ * - Made at the first busy write that keeps any byte (`carry_source`): the
+ *   one time the storage is read. No copy is made for a map that gives up
+ *   every byte, nor while the buffer is mapped.
+ * - While it exists every map hands it out, a read map and a map of an idle
+ *   buffer too: writes through the storage would leave it stale. The pointer
+ *   stays valid until the unmap, since nothing takes a mapped buffer's copy
+ *   but the end of the mapping itself (glBufferData, glDeleteBuffers).
+ * - Freed with the buffer's store: glBufferData, glDeleteBuffers, the share
+ *   group's end (`release_retired`).
+ * - The memory is one copy of the buffer's size a buffer, for at most
+ *   COPY_SLOTS buffers. A buffer past those takes the slot of the copy
+ *   used longest ago once COPY_IDLE busy writes went by without it; until
+ *   then, and when the heap has no room, the bytes are read from the storage
+ *   as before. That is slower, never an error.
+ *
+ * The OSAL does not say whether its GPU memory is cached for the CPU, so the
+ * copy is kept on every platform, also where it gains nothing. */
+
+/// Buffers that may have a cached copy at one time.
+const COPY_SLOTS: usize = 16;
+/// Busy writes (of all buffers) a copy may sit out before another buffer may
+/// take its slot. Well above COPY_SLOTS, so that buffers written in turn do
+/// not take each other's copies, each at the price of a whole read.
+const COPY_IDLE: u32 = 256;
+
+#[derive(Clone, Copy)]
+struct CachedCopy {
+    group: u8,
+    /// The buffer's name; 0 (never a buffer) marks a free slot.
+    buffer: GLuint,
+    /// `Copies::clock` at the last busy write that read it.
+    used: u32,
+    /// `GlBuffer::size` bytes of `util::malloc`.
+    bytes: *mut u8,
+}
+
+struct Copies {
+    slots: [CachedCopy; COPY_SLOTS],
+    clock: u32,
+}
+
+static COPIES: Global<Copies> = Global::zeroed();
+
+/// The cached copy of buffer `h` of `group`, if it has one.
+fn cached_copy(group: u8, h: GLuint) -> Option<*mut u8> {
+    // SAFETY: single-threaded by contract.
+    let copies = unsafe { COPIES.get() };
+    copies.slots.iter().find(|k| k.buffer == h && k.group == group && h != 0).map(|k| k.bytes)
+}
+
+/// Free the cached copy of buffer `h` of `group`, or of every buffer of the
+/// group when `h` is `None`.
+fn drop_copies(group: u8, h: Option<GLuint>) {
+    // SAFETY: single-threaded by contract.
+    let copies = unsafe { COPIES.get() };
+    for k in copies.slots.iter_mut().filter(|k| k.buffer != 0 && k.group == group && h.is_none_or(|h| k.buffer == h)) {
+        free_copy(k);
+    }
+}
+
+fn free_copy(k: &mut CachedCopy) {
+    // SAFETY: a block of util::malloc (or null), freed once: the slot is
+    // cleared with it.
+    unsafe { util::free(k.bytes as *mut c_void) };
+    k.bytes = core::ptr::null_mut();
+    k.buffer = 0;
+}
+
+/// Where a busy write to buffer `i`, whose storage has a CPU view, reads the
+/// bytes it carries: the buffer's cached copy, made here when it has none,
+/// or the storage when there can be none.
+fn carry_source(c: &mut GlContext, i: usize) -> Source {
+    let (group, h) = (c.group, i as GLuint);
+    let b = rec(c, i);
+    let storage = Source { cpu: b.mem.cpu as *const u8, storage: true };
+    // SAFETY: single-threaded by contract.
+    let copies = unsafe { COPIES.get() };
+    copies.clock = copies.clock.wrapping_add(1);
+    let now = copies.clock;
+    if let Some(k) = copies.slots.iter_mut().find(|k| k.buffer == h && k.group == group) {
+        k.used = now;
+        return Source::copy(k.bytes);
+    }
+    if !b.mapped.is_null() {
+        return storage; /* the application writes the storage itself */
+    }
+    let mapped = |k: &CachedCopy| buffer_table::record(k.group, k.buffer).is_some_and(|b| !b.mapped.is_null());
+    let slot = match copies.slots.iter().position(|k| k.buffer == 0) {
+        Some(s) => s,
+        None => {
+            let idle = |k: &CachedCopy| now.wrapping_sub(k.used);
+            let oldest = (0..COPY_SLOTS)
+                .filter(|&s| idle(&copies.slots[s]) > COPY_IDLE && !mapped(&copies.slots[s]))
+                .max_by_key(|&s| idle(&copies.slots[s]));
+            let Some(s) = oldest else { return storage };
+            free_copy(&mut copies.slots[s]);
+            s
+        }
+    };
+    let n = b.size as usize;
+    // SAFETY: the new block and the storage's CPU view both hold `n` bytes.
+    unsafe {
+        let bytes = util::malloc(n) as *mut u8;
+        if bytes.is_null() {
+            return storage;
+        }
+        osal::cache_invd(b.mem.cpu, n);
+        core::ptr::copy_nonoverlapping(b.mem.cpu as *const u8, bytes, n);
+        copies.slots[slot] = CachedCopy { group, buffer: h, used: now, bytes };
+        Source::copy(bytes)
+    }
+}
+
+/// The bytes of a whole buffer, for [`carry`].
+#[derive(Clone, Copy)]
+struct Source {
+    cpu: *const u8,
+    /// GPU storage, whose cache lines may be stale, not a cached copy.
+    storage: bool,
+}
+
+impl Source {
+    fn copy(bytes: *mut u8) -> Self {
+        Source { cpu: bytes, storage: false }
+    }
+}
+
 /// Copy bytes `[lo, hi)` of `from` into `to` at the same offsets and flush
 /// them for the GPU; nothing when `lo >= hi`.
 ///
 /// # Safety
-/// Both allocations must be live, distinct, CPU mapped and hold at least
-/// `hi` bytes.
-unsafe fn carry(from: &OsalGpuMem, to: &OsalGpuMem, lo: usize, hi: usize) {
+/// Both must be live, distinct, CPU mapped and hold at least `hi` bytes.
+unsafe fn carry(from: Source, to: &OsalGpuMem, lo: usize, hi: usize) {
     if lo >= hi {
         return;
     }
-    let src = (from.cpu as *mut u8).add(lo);
+    let src = from.cpu.add(lo);
     let dst = (to.cpu as *mut u8).add(lo);
-    osal::cache_invd(src as *mut c_void, hi - lo);
-    core::ptr::copy_nonoverlapping(src as *const u8, dst, hi - lo);
+    if from.storage {
+        osal::cache_invd(src as *mut c_void, hi - lo);
+    }
+    core::ptr::copy_nonoverlapping(src, dst, hi - lo);
     osal::cache_flush(dst as *mut c_void, hi - lo);
 }
 
 /// [`carry`] the `dirty` ranges of `from` into `to`, leaving out
-/// `[skip_lo, skip_hi)` (a range the caller gives up; empty when equal).
+/// `[skip_lo, skip_hi)` (a range the caller gives up or writes itself later;
+/// empty when equal).
 ///
 /// # Safety
-/// As [`carry`], with every dirty range inside both allocations.
-unsafe fn carry_dirty(from: &OsalGpuMem, to: &OsalGpuMem, dirty: &Dirty, skip_lo: usize, skip_hi: usize) {
+/// As [`carry`], with every dirty range inside both.
+unsafe fn carry_dirty(from: Source, to: &OsalGpuMem, dirty: &Dirty, skip_lo: usize, skip_hi: usize) {
     for &(a, b) in dirty.ranges() {
         if skip_lo >= skip_hi {
             carry(from, to, a, b);
@@ -1114,7 +1318,8 @@ unsafe fn carry_dirty(from: &OsalGpuMem, to: &OsalGpuMem, dirty: &Dirty, skip_lo
 /* --------------------------------------------------------------------------- */
 /* OpenGL ES 3.0 buffer mapping. The GPU allocation is the store, so a map
  * hands out its CPU view: a buffer no pending kick reads is mapped in place,
- * with no allocation and no copy. A write into storage a pending kick still
+ * with no allocation and no copy. (A buffer with a cached copy is mapped
+ * there instead, busy or not; the last paragraph.) A write into storage a pending kick still
  * reads gets other pages first (copy on write, as glBufferSubData): a retired
  * storage of the same buffer whose kicks are done (above), else a new
  * allocation. Only the bytes the caller keeps are copied there: none with
@@ -1129,7 +1334,17 @@ unsafe fn carry_dirty(from: &OsalGpuMem, to: &OsalGpuMem, dirty: &Dirty, skip_lo
  * pages, the dirty ranges into a retired storage). The other way, waiting for the kick and
  * mapping in place, would stall glmark2 on every frame: its map comes after
  * the draw of the same frame (MainLoop::draw: scene draw, then scene
- * update), so the kick it waits for is the one still being recorded. */
+ * update), so the kick it waits for is the one still being recorded.
+ *
+ * With a cached copy ("Cached copies" above) the carried bytes come from it
+ * and the caller gets a pointer into it. The mapped range reaches the new
+ * storage at the unmap, all of it, so the map leaves it out of the carry;
+ * with FLUSH_EXPLICIT only the flushed ranges are written, each at its
+ * glFlushMappedBufferRange, so there the map carries the mapped range too.
+ * The copy keeps every byte, so the INVALIDATE bits change nothing then, and
+ * UNSYNCHRONIZED is taken as a synchronized map on every path. Until the
+ * unmap the storage may hold older bytes of this buffer in the mapped range,
+ * never another user's: fresh pages get every byte at the map. */
 #[no_mangle]
 pub unsafe extern "C" fn glMapBufferRange(
     target: GLenum,
@@ -1214,8 +1429,28 @@ unsafe fn map_range(
             }
         };
         let from_pool = dirty.is_none();
+        let whole = length == rec(c, i).size;
+        let keeps_bytes =
+            access & GL_MAP_INVALIDATE_BUFFER_BIT == 0 && !(whole && access & GL_MAP_INVALIDATE_RANGE_BIT != 0);
+        let from = if keeps_bytes || cached_copy(group, h).is_some() {
+            carry_source(c, i)
+        } else {
+            Source { cpu: rec(c, i).mem.cpu as *const u8, storage: true }
+        };
         let b = rec(c, i);
-        if access & GL_MAP_INVALIDATE_BUFFER_BIT != 0 {
+        if !from.storage {
+            let (lo, hi) = if access & GL_MAP_FLUSH_EXPLICIT_BIT != 0 {
+                (0, 0)
+            } else {
+                (offset as usize, (offset + length) as usize)
+            };
+            // SAFETY: the copy and `next` are live, distinct, CPU mapped and
+            // hold at least `bytes`; the dirty ranges lie inside the buffer.
+            match &dirty {
+                Some(d) => carry_dirty(from, &next, d, lo, hi),
+                None => carry(from, &next, 0, bytes),
+            }
+        } else if access & GL_MAP_INVALIDATE_BUFFER_BIT != 0 {
             /* the contents are undefined after INVALIDATE_BUFFER */
             if from_pool {
                 let _ = clear_storage(&mut next);
@@ -1233,10 +1468,10 @@ unsafe fn map_range(
             // the dirty ranges lie inside the buffer.
             match &dirty {
                 /* a retired storage lacks only the ranges written since */
-                Some(d) => carry_dirty(&b.mem, &next, d, lo, hi),
+                Some(d) => carry_dirty(from, &next, d, lo, hi),
                 None => {
-                    carry(&b.mem, &next, 0, lo);
-                    carry(&b.mem, &next, hi, bytes);
+                    carry(from, &next, 0, lo);
+                    carry(from, &next, hi, bytes);
                 }
             }
             if hi > lo && from_pool {
@@ -1250,9 +1485,11 @@ unsafe fn map_range(
         b.mem = next;
         b.last_use = 0;
     }
-    if access & GL_MAP_WRITE_BIT != 0 {
+    let copy = cached_copy(c.group, i as GLuint);
+    if access & GL_MAP_WRITE_BIT != 0 && copy.is_none() {
         /* the caller may write anywhere in the mapping; INVALIDATE_BUFFER
-         * leaves the rest of the store undefined too */
+         * leaves the rest of the store undefined too. A write through the
+         * copy is noted when it reaches the storage (`publish_mapped`) */
         let (lo, hi) = if access & GL_MAP_INVALIDATE_BUFFER_BIT != 0 {
             (0, rec(c, i).size as usize)
         } else {
@@ -1261,9 +1498,10 @@ unsafe fn map_range(
         note_write(c.group, i as GLuint, lo, hi);
     }
     let b = rec(c, i);
-    // SAFETY: offset + length <= the buffer's size (checked above), inside the CPU mapping.
-    let mapped = (b.mem.cpu as *mut u8).add(offset as usize) as *mut c_void;
-    if access & GL_MAP_READ_BIT != 0 {
+    // SAFETY: offset + length <= the buffer's size (checked above), inside the
+    // copy or the CPU mapping.
+    let mapped = copy.unwrap_or(b.mem.cpu as *mut u8).add(offset as usize) as *mut c_void;
+    if access & GL_MAP_READ_BIT != 0 && copy.is_none() {
         osal::cache_invd(mapped, length as usize);
     }
     b.mapped = mapped;
@@ -1364,8 +1602,7 @@ pub unsafe extern "C" fn glFlushMappedBufferRange(target: GLenum, offset: GLintp
         return;
     }
     if length != 0 {
-        // SAFETY: offset + length <= the mapped length (checked above), inside the CPU mapping.
-        osal::cache_flush((rec(c, i).mapped as *mut u8).add(offset as usize) as *mut c_void, length as usize);
+        publish_mapped(c, i, offset as usize, (offset + length) as usize);
     }
 }
 
@@ -1386,7 +1623,7 @@ fn unmap_target(c: &mut GlContext, target: GLenum, func: &'static str) -> GLbool
         c.set_error(GL_INVALID_OPERATION, func);
         return GL_FALSE_B;
     };
-    unmap_buffer(rec(c, i));
+    unmap_buffer(c, i);
     GL_TRUE_B
 }
 
@@ -1394,13 +1631,14 @@ fn unmap_target(c: &mut GlContext, target: GLenum, func: &'static str) -> GLbool
 /// retired storages (process-global; testutil::TestGl calls this when it is
 /// created and dropped). The retired storages are dropped, not freed: the
 /// share groups they belong to are reset without freeing either, and the
-/// mock's memory goes with the test.
+/// mock's memory goes with the test. The cached copies are freed.
 #[cfg(any(test, feature = "testutil"))]
 pub(crate) fn reset_for_tests() {
     // SAFETY: tests holding a TestGl are serialised; every field is valid when all-zero.
     unsafe {
         core::ptr::write_bytes(STATE.as_ptr(), 0, 1);
         core::ptr::write_bytes(RETIRED.as_ptr(), 0, 1);
+        COPIES.get().slots.iter_mut().for_each(free_copy);
     }
     super::index_bounds::reset_for_tests();
 }
@@ -1807,6 +2045,35 @@ mod tests {
         }
         assert_eq!(gl.live_allocs(), allocs - 1, "the last holder let go");
         assert!(gl.ctx().buffer(moved).is_none());
+        assert_eq!(gl.error(), GL_NO_ERROR);
+    }
+
+    /// Deleted while mapped through its cached copy, with a vertex array still
+    /// holding it: no name is left to unmap, so the deletion writes what the
+    /// mapping holds to the storage the array keeps.
+    #[test]
+    fn deleting_a_mapped_buffer_keeps_its_bytes_for_the_vertex_array() {
+        use crate::gl::vao::{glBindVertexArray, glDeleteVertexArrays, glGenVertexArrays};
+        use crate::gl::vertex::glVertexAttribPointer;
+        let gl = TestGl::new(8, 8);
+        let mut v = 0;
+        let h = buffer_with(GL_ARRAY_BUFFER, &[3; 16]);
+        // SAFETY: plain GL calls; the mapping holds 16 bytes.
+        unsafe {
+            glGenVertexArrays(1, &mut v);
+            glBindVertexArray(v);
+            glVertexAttribPointer(0, 4, GL_FLOAT, 0, 0, core::ptr::null());
+            glBindVertexArray(0);
+            make_busy(&gl, h, 3);
+            map(0, 16, GL_MAP_WRITE_BIT)[4..8].fill(9);
+            glDeleteBuffers(1, &h);
+        }
+        assert!(cached_copy(gl.ctx().group, h).is_some(), "kept with the orphan");
+        assert!(gl.ctx().buffer_record(h).unwrap().mapped.is_null());
+        assert_eq!(contents(&gl, h), [3, 3, 3, 3, 9, 9, 9, 9, 3, 3, 3, 3, 3, 3, 3, 3]);
+        // SAFETY: plain GL calls.
+        unsafe { glDeleteVertexArrays(1, &v) };
+        assert!(cached_copy(gl.ctx().group, h).is_none(), "freed with the storage");
         assert_eq!(gl.error(), GL_NO_ERROR);
     }
 
@@ -3367,6 +3634,57 @@ mod tests {
 
     /// A dirty list merges what overlaps or touches, keeps the rest apart in
     /// order, and past its capacity closes the smallest gap: it only grows.
+    /// The transform-feedback capture's writer (`writable` + `write_at`), once
+    /// busy and once idle: the cached copy holds what it wrote.
+    #[cfg(feature = "shaderc-online")]
+    #[test]
+    fn a_capture_write_reaches_the_cached_copy() {
+        let gl = TestGl::new(8, 8);
+        let mut want: Vec<u8> = (0..600).map(|i| (i % 251) as u8).collect();
+        let h = buffer_with(GL_ARRAY_BUFFER, &want);
+        make_busy(&gl, h, 3);
+        assert!(writable(gl.ctx(), h as usize, "test"));
+        assert!(write_at(gl.ctx(), h as usize, 40, &[0xAB; 20]));
+        assert!(write_at(gl.ctx(), h as usize, 300, &[0xCD; 20]));
+        want[40..60].fill(0xAB);
+        want[300..320].fill(0xCD);
+        let copy = cached_copy(gl.ctx().group, h).expect("a busy write makes the copy");
+        // SAFETY: the copy holds the buffer's 600 bytes.
+        assert_eq!(unsafe { core::slice::from_raw_parts(copy, 600) }, want);
+        assert_eq!(contents(&gl, h), want);
+    }
+
+    /// The copy's slots: a buffer past COPY_SLOTS gets one only from a buffer
+    /// that sat out COPY_IDLE busy writes and is not mapped.
+    #[test]
+    fn a_copy_gives_its_slot_up_only_when_idle_and_unmapped() {
+        let gl = TestGl::new(8, 8);
+        let names: Vec<GLuint> = (0..COPY_SLOTS + 1).map(|_| buffer_with(GL_ARRAY_BUFFER, &[7; 64])).collect();
+        let group = gl.ctx().group;
+        for &h in &names {
+            carry_source(gl.ctx(), h as usize);
+        }
+        let (first, second, last) = (names[0], names[1], names[COPY_SLOTS]);
+        assert!(cached_copy(group, first).is_some());
+        assert!(cached_copy(group, last).is_none(), "no slot: the storage is read");
+
+        // SAFETY: plain GL calls; the mapping is written inside its range.
+        unsafe {
+            glBindBuffer(GL_ARRAY_BUFFER, first);
+            let p = map(0, 64, GL_MAP_WRITE_BIT);
+            for _ in 0..COPY_IDLE {
+                carry_source(gl.ctx(), names[2] as usize);
+            }
+            carry_source(gl.ctx(), last as usize);
+            assert!(cached_copy(group, first).is_some(), "mapped: its pointer stays valid");
+            assert!(cached_copy(group, second).is_none(), "the oldest unmapped one goes");
+            assert!(cached_copy(group, last).is_some());
+            p[3] = 9;
+            unmap();
+        }
+        assert_eq!(contents(&gl, first)[3], 9);
+    }
+
     #[test]
     fn a_dirty_list_merges_and_never_loses_a_byte() {
         let mut d = Dirty { n: 0, r: [(0, 0); DIRTY_RANGES] };

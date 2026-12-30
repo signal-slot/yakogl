@@ -5,9 +5,9 @@
 //! map, write a range, unmap, draw, end the frame.
 //!
 //! The stand-in OSAL counts the allocations, the buffer storages still alive and
-//! the bytes the GL core copies from one storage to another (the source of
-//! every copy is invalidated first, so the bytes of `cache_invd` are the
-//! bytes copied; a write-only map invalidates nothing else). The stand-in
+//! the bytes the GL core reads from GPU storage (every such read is
+//! invalidated first, so the bytes of `cache_invd` are the bytes read; a
+//! write-only map invalidates nothing else). The stand-in
 //! back end models the kicks itself: the kick being recorded is pending
 //! from its first draw, a flush submits it, and the last `lag` submitted
 //! kicks stay pending (in flight) until later flushes. lag 1 is a
@@ -29,9 +29,13 @@
 //!   for glMapBufferOES), and the draw recorded before it still draws the
 //!   old bytes. The pages are a storage the buffer moved off earlier, once
 //!   its kick is done: after the first `lag + 1` maps, none allocates.
-//! * With `GL_MAP_INVALIDATE_RANGE_BIT` only the bytes outside the mapped
-//!   range are copied; with `GL_MAP_INVALIDATE_BUFFER_BIT` none.
-//! * glBufferData and glDeleteBuffers hand the kept storages back.
+//! * The kept bytes come from the buffer's cached copy, which the first such
+//!   map makes with one read of the whole storage: no later map reads GPU
+//!   storage, and the pointer it returns is the copy's.
+//! * A map that gives up every byte (`GL_MAP_INVALIDATE_BUFFER_BIT`) reads
+//!   nothing and makes no copy.
+//! * glBufferData and glDeleteBuffers hand the kept storages and the copy
+//!   back.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test gl_map_buffer_reuse
@@ -65,7 +69,7 @@ struct Model {
     allocs: u32,
     /// Storages of the buffer's size allocated and not handed back.
     buffer_storages: u32,
-    /// Bytes `cache_invd` was asked for: the bytes copied between storages.
+    /// Bytes `cache_invd` was asked for: the bytes read from GPU storage.
     invd_bytes: usize,
     /// Submitted kicks that stay pending after a flush.
     lag: u32,
@@ -314,7 +318,7 @@ struct Scene {
     contents: Vec<u8>,
 }
 
-/// What one map cost: the allocations and the bytes copied.
+/// What one map cost: the allocations and the bytes read from GPU storage.
 type Cost = (u32, usize);
 
 impl Scene {
@@ -443,6 +447,16 @@ fn allocs_with_lag(lag: u32) -> Vec<u32> {
     (0..FRAMES as u32).map(|f| u32::from(f <= lag)).collect()
 }
 
+fn reads(costs: &[Cost]) -> Vec<usize> {
+    costs.iter().map(|c| c.1).collect()
+}
+
+/// The first busy map reads the whole storage into the cached copy, no later
+/// one reads any of it.
+fn first_reads_all() -> Vec<usize> {
+    (0..FRAMES).map(|f| if f == 0 { BYTES } else { 0 }).collect()
+}
+
 /// Map, write, unmap, draw, swap, with every kick done at the swap: the
 /// buffer the map writes is read by no pending kick, so it is mapped in place
 /// every frame.
@@ -467,10 +481,11 @@ fn an_idle_buffer_is_mapped_in_place_at_every_frame() {
 
 /// glmark2's order with glMapBufferOES, the GL's own and the window's one
 /// frame in flight. Every map comes while the kick being recorded reads the
-/// buffer, so it copies the whole buffer (OES_mapbuffer keeps what is not
-/// written), and the recorded draw still draws the old bytes. Only the first
-/// maps allocate; after that the buffer cycles through the storages it moved
-/// off.
+/// buffer, so it carries the bytes the application does not write
+/// (OES_mapbuffer keeps them), and the recorded draw still draws the old
+/// bytes. Only the first maps allocate; after that the buffer cycles through
+/// the storages it moved off. Only the first map reads GPU storage, all of
+/// it, for the cached copy.
 #[test]
 fn glmark2_order_reuses_the_storages_the_buffer_moved_off() {
     for lag in [0, 1] {
@@ -484,7 +499,7 @@ fn glmark2_order_reuses_the_storages_the_buffer_moved_off() {
         });
         let allocs: Vec<u32> = costs.iter().map(|c| c.0).collect();
         assert_eq!(allocs, allocs_with_lag(lag), "lag {lag}: the allocation of each map");
-        assert!(costs.iter().all(|c| c.1 == BYTES), "lag {lag}: every map copies the whole buffer: {costs:?}");
+        assert_eq!(reads(&costs), first_reads_all(), "lag {lag}: the bytes each map reads from GPU storage");
         assert_eq!(live() - live_before, lag + 1, "lag {lag}: the storages the buffer keeps");
         s.delete_buffer();
         assert_eq!(live_before - live(), 1, "lag {lag}: glDeleteBuffers hands every storage back");
@@ -492,12 +507,10 @@ fn glmark2_order_reuses_the_storages_the_buffer_moved_off() {
 }
 
 /// glMapBufferRange with GL_MAP_INVALIDATE_RANGE_BIT on a busy buffer: the
-/// mapped range is given up, so only the bytes outside it are copied, and
-/// those keep their contents. Into fresh pages that is every byte outside
-/// the range; into a retired storage only the ranges mapped since it was
-/// retired, outside this one (tests/gl_buffer_retired_reuse.rs).
+/// bytes outside the mapped range keep their contents, and only the first
+/// map reads GPU storage for them.
 #[test]
-fn invalidate_range_copies_only_the_bytes_kept() {
+fn invalidate_range_keeps_the_bytes_outside_without_reading_them_back() {
     let _g = context(1);
     let mut s = Scene::new();
     s.swap();
@@ -507,16 +520,95 @@ fn invalidate_range_copies_only_the_bytes_kept() {
     });
     let allocs: Vec<u32> = costs.iter().map(|c| c.0).collect();
     assert_eq!(allocs, allocs_with_lag(1));
-    for (f, c) in costs.iter().enumerate() {
-        if c.0 == 1 {
-            assert_eq!(c.1, BYTES / 2, "frame {f}: fresh pages get every byte outside the mapped half");
-        } else {
-            assert!(c.1 < BYTES / 2, "frame {f}: a retired storage gets the dirty ranges only: {c:?}");
-        }
+    assert_eq!(reads(&costs), first_reads_all());
+}
+
+/// The storage the pending draw reads is overwritten during each busy update
+/// and put back after it: a byte carried from there, by whatever way it was
+/// read, would show in a draw. After the first map nothing is.
+#[test]
+fn a_busy_oes_map_takes_no_byte_from_gpu_storage_after_the_first() {
+    for lag in [0, 1] {
+        let _g = context(lag);
+        let mut s = Scene::new();
+        s.swap();
+        s.glmark2_frames(|s, f| {
+            let (lo, hi) = frame_range(f);
+            if f == 0 {
+                return s.update_oes(lo, hi, 0x90);
+            }
+            let old = with(|m| *m.open.last().unwrap()) as *mut u8;
+            // SAFETY: the storage of the draw just recorded: BYTES bytes,
+            // never handed back (m_gpu_alloc), read when its kick completes.
+            let kept = unsafe { core::slice::from_raw_parts(old, BYTES) }.to_vec();
+            unsafe { core::ptr::write_bytes(old, 0xEE, BYTES) };
+            let cost = s.update_oes(lo, hi, 0x90 + f as u8);
+            // SAFETY: as above.
+            unsafe { core::ptr::copy_nonoverlapping(kept.as_ptr(), old, BYTES) };
+            cost
+        });
     }
 }
 
-/// GL_MAP_INVALIDATE_BUFFER_BIT on a busy buffer: nothing is copied. The
+/// With FLUSH_EXPLICIT only the flushed ranges reach the store; the rest of
+/// the mapping keeps its contents in every storage the buffer cycles through.
+#[test]
+fn explicit_flushes_of_a_busy_map_reach_the_store_and_the_rest_is_kept() {
+    let _g = context(1);
+    let mut s = Scene::new();
+    s.swap();
+    s.glmark2_frames(|s, f| {
+        let at = 32 * f;
+        let access = GL_MAP_WRITE_BIT | GL_MAP_FLUSH_EXPLICIT_BIT;
+        // SAFETY: the mapping holds 512 bytes from byte 64 until the unmap.
+        unsafe {
+            let p = glMapBufferRange(GL_ARRAY_BUFFER, 64, 512, access) as *mut u8;
+            assert!(!p.is_null());
+            core::ptr::write_bytes(p.add(at), 0xB0 + f as u8, 16);
+            glFlushMappedBufferRange(GL_ARRAY_BUFFER, at as GLintptr, 16);
+            assert_eq!(glUnmapBuffer(GL_ARRAY_BUFFER), GL_TRUE_B);
+        }
+        s.contents[64 + at..64 + at + 16].fill(0xB0 + f as u8);
+        (0, 0)
+    });
+}
+
+/// The pointer of a map stays where it is until the unmap, glGetBufferPointervOES
+/// names it, and a read map of the idle buffer afterwards sees what was
+/// written without reading GPU storage.
+#[test]
+fn a_mapping_through_the_copy_is_stable_and_reads_back() {
+    let _g = context(1);
+    let mut s = Scene::new();
+    s.swap();
+    s.draw();
+    s.update_oes(0, 100, 0x33);
+    // SAFETY: plain GL calls; each mapping holds BYTES bytes until its unmap.
+    unsafe {
+        let p = glMapBufferOES(GL_ARRAY_BUFFER, GL_WRITE_ONLY_OES) as *mut u8;
+        core::ptr::write_bytes(p.add(200), 0x44, 50);
+        glFlush();
+        let mut q = core::ptr::null_mut();
+        glGetBufferPointervOES(GL_ARRAY_BUFFER, GL_BUFFER_MAP_POINTER_OES, &mut q);
+        assert_eq!(q as *mut u8, p);
+        core::ptr::write_bytes(p.add(250), 0x55, 50);
+        assert_eq!(glUnmapBufferOES(GL_ARRAY_BUFFER), GL_TRUE_B);
+        s.contents[200..250].fill(0x44);
+        s.contents[250..300].fill(0x55);
+        glFinish();
+        let before = with(|m| m.invd_bytes);
+        let r = glMapBufferRange(GL_ARRAY_BUFFER, 0, BYTES as GLsizeiptr, GL_MAP_READ_BIT) as *const u8;
+        assert_eq!(core::slice::from_raw_parts(r, BYTES), &s.contents[..]);
+        assert_eq!(glUnmapBuffer(GL_ARRAY_BUFFER), GL_TRUE_B);
+        assert_eq!(with(|m| m.invd_bytes), before);
+        with(|m| m.drawn.clear());
+        s.draw();
+        glFinish();
+    }
+    assert_eq!(with(|m| core::mem::take(&mut m.drawn)), [s.contents.clone()]);
+}
+
+/// GL_MAP_INVALIDATE_BUFFER_BIT on a busy buffer: nothing is read. The
 /// whole store is written, so what the draw after it sees is defined.
 #[test]
 fn invalidate_buffer_copies_nothing() {
@@ -528,8 +620,9 @@ fn invalidate_buffer_copies_nothing() {
     assert_eq!(costs, want);
 }
 
-/// glBufferData gives the store a new life: the storages kept for maps of the
-/// old one are handed back, and the next busy map allocates again.
+/// glBufferData gives the store a new life: the storages and the copy kept
+/// for maps of the old one are handed back, and the next busy map allocates
+/// and reads the new store again.
 #[test]
 fn buffer_data_hands_the_kept_storages_back() {
     let _g = context(1);
@@ -541,13 +634,15 @@ fn buffer_data_hands_the_kept_storages_back() {
         s.update_oes(lo, hi, 0x60 + f as u8)
     });
     assert_eq!(live() - live_before, 2, "the storages the buffer keeps");
+    let heap = yakogl::util::heap_thread_net();
     // SAFETY: plain GL calls; `contents` outlives glBufferData.
     unsafe {
         glBufferData(GL_ARRAY_BUFFER, BYTES as GLsizeiptr, s.contents.as_ptr() as *const c_void, GL_DYNAMIC_DRAW);
         assert_eq!(glGetError(), GL_NO_ERROR);
     }
     assert_eq!(live(), live_before, "only the buffer's own storage is left");
+    assert_eq!(heap.wrapping_sub(yakogl::util::heap_thread_net()), BYTES, "the cached copy is freed");
     s.draw();
     let (lo, hi) = frame_range(0);
-    assert_eq!(s.update_oes(lo, hi, 0x70).0, 1, "nothing kept: the busy map allocates");
+    assert_eq!(s.update_oes(lo, hi, 0x70), (1, BYTES), "nothing kept: the busy map allocates and reads");
 }

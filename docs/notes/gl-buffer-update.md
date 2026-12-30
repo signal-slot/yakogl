@@ -110,8 +110,10 @@ the boards the host-only memset is absent, the allocation is the pool's, and
 `cache_invd`/`cache_flush` of 288 KB are real: the Pi 4 and AM62P read GPU
 memory through non-cacheable mappings (README, "What the numbers are"), so
 the **read** of the old buffer in `carry` and `detach_from_pending_kick` is
-the board's cost, and the host cannot show it. This is a hypothesis for the
-board session; no board was run for this note (non-goal).
+the board's cost, and the host cannot show it. (The same holds for both
+Vivante boards, `driver/src/vivante/gc_render.c`, `map_carveout`. The read is
+gone: "The cached copy" below. The table above describes the code before the
+fixes under "Done".)
 
 ## What Mesa does
 
@@ -216,6 +218,76 @@ ends; the V3D's 5 to 10 times (fix 6) is not explained by this change, but
 the subdata path no longer reaches the V3D's allocator at all after the
 warm-up. Fix 3 would need the application's written ranges, which neither
 glMapBufferOES nor a write map without FLUSH_EXPLICIT reports.
+
+## The cached copy
+
+Every carry read the old storage, and on a board whose GPU memory is mapped
+Normal non-cacheable each of those loads goes to DRAM. The dirty ranges make
+the carry smaller for subdata, but not for glMapBufferOES, whose mapping is
+always the whole store (issue #35149). So a buffer that is written while a
+kick reads it keeps a copy of its bytes on the C heap, which is cached, and
+the carry reads that (`src/gl/buffer.rs`, "Cached copies").
+
+**The rule.** While a buffer has a copy, the copy holds the buffer's current
+bytes, all of them. Each writer of the storage keeps that true:
+
+| writer | what it does with the copy |
+|---|---|
+| glBufferSubData, the transform-feedback capture | writes the bytes to the copy and to the storage (`store_at`) |
+| glCopyBufferSubData | the same; it reads its source from the source's copy when there is one. Where a buffer has no CPU view the bytes go through the OSAL in chunks and the destination's copy is dropped |
+| a write map | the application writes the copy; the unmap writes the mapped range to the storage (`publish_mapped`) |
+| glReadPixels into a pack buffer | drops it: the rows are written through a pointer into the storage. The next busy write makes a new one |
+| glBufferData | drops it with the store |
+
+**Made and freed.** The first busy write that keeps any byte makes the copy,
+with one read of the whole storage (`carry_source`); that write needed the
+whole buffer for its fresh pages anyway. A map that gives up every byte
+(INVALIDATE_BUFFER, or INVALIDATE_RANGE over the whole buffer) carries nothing
+and makes none, and a buffer never written while busy never has one. It is
+freed with the store: glBufferData, glDeleteBuffers (or the last object that
+holds the deleted buffer), the end of the share group.
+
+**Memory.** One copy of the buffer's size a buffer, on the C heap, for at most
+`COPY_SLOTS` buffers of the process. When every slot is taken, a buffer takes
+the slot of the copy used longest ago, but only if `COPY_IDLE` busy writes of
+all buffers went by without it and it is not mapped. Without that wait, more
+buffers than slots written in turn would each pay a whole read a frame. A
+buffer without a slot, or whose allocation fails, is carried from the storage
+as before: slower, not an error.
+
+**Maps.** While the copy exists every map hands it out:
+
+* The pointer is stable until the unmap: nothing frees or moves the copy of a
+  mapped buffer but glBufferData and glDeleteBuffers, which end the mapping.
+* A busy write map takes the next storage at the map, so that running out of
+  GPU memory is reported there and not at the unmap. The map carries the dirty
+  ranges outside the mapping, and the unmap writes the whole mapped range,
+  since the GL cannot know which bytes of it the application wrote. Fresh
+  pages get every byte at the map, so they never show another user's.
+* FLUSH_EXPLICIT: glFlushMappedBufferRange writes the flushed range, the unmap
+  nothing. The rest of the mapping must keep its contents, so here the map
+  carries the dirty ranges inside the mapping too.
+* INVALIDATE_RANGE and INVALIDATE_BUFFER change nothing: the copy keeps the
+  bytes at no cost. UNSYNCHRONIZED is treated as a synchronized map, as it is
+  without a copy.
+* A map of an idle buffer goes through the copy too, or the copy would go
+  stale. Its unmap writes the whole mapped range, also where the application
+  wrote a few bytes of it.
+* A read map reads the copy and no GPU memory.
+* An ES 2.0 report draws from a mapped buffer (OES_mapbuffer states no error).
+  Such a draw reads the storage, which gets the mapped range only at the
+  unmap. The unmap moves the buffer again when that draw is still pending.
+* A mapped buffer that is deleted while a vertex array or transform feedback
+  object holds it is unmapped there, so the storage gets the bytes.
+
+**Boards whose GPU memory is cached** gain nothing from the copy and pay its
+memory and one more cached write. The OSAL has no call that tells the GL core
+how its memory is mapped, so the copy is kept there too.
+
+`tests/gl_map_buffer_reuse.rs` and `tests/gl_buffer_retired_reuse.rs` pin that
+no busy write after the first reads GPU storage, and that each writer above
+keeps the copy current (the capture and the slot rule: the unit tests in
+`src/gl/buffer.rs`).
 
 ## The command to measure a fix
 

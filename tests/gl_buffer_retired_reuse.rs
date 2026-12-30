@@ -6,9 +6,10 @@
 //! the buffer it reads, then the swap.
 //!
 //! The stand-in OSAL and back end are tests/gl_map_buffer_reuse.rs's: the
-//! OSAL counts the allocations and the bytes the GL core copies from one
-//! storage to another (the source of every copy is invalidated first, so
-//! the bytes of `cache_invd` are the bytes copied); the back end keeps the
+//! OSAL counts the allocations, the bytes the GL core reads from GPU storage
+//! (every such read is invalidated first, so the bytes of `cache_invd` are
+//! the bytes read) and the bytes it writes there (each write is flushed, so
+//! they are the bytes of `cache_flush`); the back end keeps the
 //! last `lag` submitted kicks in flight, and a kick reads the vertex bytes of
 //! its draws only when it completes, so a write that reached a storage a
 //! kick still reads shows as wrong bytes. This OSAL also hands a freed
@@ -22,7 +23,12 @@
 //!   off before, whose kick is done: no allocation, at glBufferSubData as at
 //!   a map.
 //! * That storage lacks only the ranges written since it was retired, and
-//!   only those are copied, not the whole buffer.
+//!   only those are written, not the whole buffer.
+//! * They come from the buffer's cached copy: after the first busy write,
+//!   which reads the whole storage to make it, nothing reads GPU storage.
+//! * Each way to write a buffer (subdata, the maps, glCopyBufferSubData,
+//!   glReadPixels into a pack buffer) keeps the copy current or drops it; the
+//!   transform-feedback capture's is in src/gl/buffer.rs.
 //! * Every draw draws the bytes of its own frame, equal to a reference copy
 //!   the test keeps, with subdata, maps, copies and a mix of them.
 //!
@@ -62,8 +68,10 @@ struct Model {
     /// Freed storages, `(size, address, kick)`: reusable once kick `kick`
     /// (the one being recorded at the free) has completed.
     freed: Vec<(usize, u64, u32)>,
-    /// Bytes `cache_invd` was asked for: the bytes copied between storages.
+    /// Bytes `cache_invd` was asked for: the bytes read from GPU storage.
     invd_bytes: usize,
+    /// Bytes `cache_flush` was asked for: the bytes written to GPU storage.
+    flush_bytes: usize,
     lag: u32,
     submitted: u32,
     completed: u32,
@@ -131,7 +139,9 @@ unsafe extern "C" fn m_gpu_free(mem: *mut OsalGpuMem) -> i32 {
     }
     0
 }
-unsafe extern "C" fn m_flush(_cpu: *mut c_void, _n: usize) {}
+unsafe extern "C" fn m_flush(_cpu: *mut c_void, n: usize) {
+    with(|m| m.flush_bytes += n);
+}
 unsafe extern "C" fn m_invd(_cpu: *mut c_void, n: usize) {
     with(|m| m.invd_bytes += n);
 }
@@ -292,9 +302,9 @@ fn program() -> GLuint {
     }
 }
 
-/// What one frame's update cost: the allocations and the bytes copied
-/// between storages.
-type Cost = (u32, usize);
+/// What one frame's update cost: the allocations, the bytes read from GPU
+/// storage and the bytes written to it.
+type Cost = (u32, usize, usize);
 
 /// The scene: a program and a GL_DYNAMIC_DRAW vertex buffer, bound and set
 /// up as attribute 0, with the reference copy of what it holds.
@@ -400,9 +410,9 @@ impl Scene {
         for f in 0..frames {
             self.draw();
             want.push(self.contents.clone());
-            let before = with(|m| (m.allocs, m.invd_bytes));
+            let before = with(|m| (m.allocs, m.invd_bytes, m.flush_bytes));
             update(self, f);
-            costs.push(with(|m| (m.allocs - before.0, m.invd_bytes - before.1)));
+            costs.push(with(|m| (m.allocs - before.0, m.invd_bytes - before.1, m.flush_bytes - before.2)));
             self.swap();
         }
         self.draw();
@@ -470,9 +480,9 @@ impl Lcg {
 }
 
 /// glmark2's subdata frames: after the warm-up no glBufferSubData
-/// allocates, and the first write of a frame copies only the ranges written
+/// allocates, and the first write of a frame carries only the ranges written
 /// since the storage it takes back was retired (the same ten ranges), not
-/// the whole buffer.
+/// the whole buffer. Only the first frame reads GPU storage.
 #[test]
 fn sub_data_to_a_busy_buffer_reuses_retired_storage_and_copies_the_dirty_ranges() {
     for lag in [0, 1] {
@@ -488,8 +498,9 @@ fn sub_data_to_a_busy_buffer_reuses_retired_storage_and_copies_the_dirty_ranges(
         let allocs: Vec<u32> = costs.iter().map(|c| c.0).collect();
         assert_eq!(allocs, allocs_with_lag(frames, lag), "lag {lag}: gpu_alloc calls a frame");
         for (f, c) in costs.iter().enumerate() {
-            let want = if c.0 == 1 { BYTES } else { RANGE_BYTES };
-            assert_eq!(c.1, want, "lag {lag} frame {f}: bytes copied between storages");
+            assert_eq!(c.1, if f == 0 { BYTES } else { 0 }, "lag {lag} frame {f}: bytes read from GPU storage");
+            let carried = if c.0 == 1 { BYTES } else { RANGE_BYTES };
+            assert_eq!(c.2, carried + RANGE_BYTES, "lag {lag} frame {f}: bytes carried, then written by the calls");
         }
     }
 }
@@ -540,14 +551,14 @@ fn a_partial_update_after_a_full_one() {
     assert_eq!(allocs, allocs_with_lag(8, 1));
     /* frame 3 takes back frame 1's storage, which lacks frame 2's full
      * write; frame 4 the storage frame 2 moved off, which lacks frames 2 and 3 */
-    assert_eq!(costs[3].1, BYTES, "{costs:?}");
-    assert_eq!(costs[4].1, BYTES, "{costs:?}");
-    assert_eq!(costs[5].1, 128, "frames 3 and 4 wrote the same 128 bytes: {costs:?}");
-    assert_eq!(costs[7].1, 128, "{costs:?}");
+    assert_eq!(costs[3].2, BYTES + 128, "{costs:?}");
+    assert_eq!(costs[4].2, BYTES + 128, "{costs:?}");
+    assert_eq!(costs[5].2, 128 + 128, "frames 3 and 4 wrote the same 128 bytes: {costs:?}");
+    assert_eq!(costs[7].2, 128 + 128, "{costs:?}");
 }
 
 /// More ranges a frame than a dirty list keeps apart (40 single bytes):
-/// the list merges its closest ranges, copies more than was written, and
+/// the list merges its closest ranges, carries more than was written, and
 /// every draw still sees the reference bytes.
 #[test]
 fn more_ranges_than_the_dirty_list_keeps_still_draw_the_reference_bytes() {
@@ -562,7 +573,7 @@ fn more_ranges_than_the_dirty_list_keeps_still_draw_the_reference_bytes() {
     });
     let allocs: Vec<u32> = costs.iter().map(|c| c.0).collect();
     assert_eq!(allocs, allocs_with_lag(8, 1));
-    assert!(costs[4..].iter().all(|c| c.1 < BYTES), "the merged list still leaves gaps out: {costs:?}");
+    assert!(costs[4..].iter().all(|c| c.2 < BYTES), "the merged list still leaves gaps out: {costs:?}");
 }
 
 /// Random writes of every kind, a random number a frame (none some frames,
@@ -610,6 +621,158 @@ fn an_idle_write_between_busy_ones_is_carried() {
         unsafe { glFinish() };
         s.sub_data(1000 + f * 100, 1050 + f * 100, 0xA0 + f as u8);
     });
+}
+
+/// Fill the storage the draw just recorded reads with other bytes while `f`
+/// runs, then put them back: a byte `f` carries from GPU storage, by whatever
+/// way it reads it, shows in a later draw.
+fn with_the_old_storage_poisoned(f: impl FnOnce()) {
+    let old = with(|m| *m.open.last().unwrap()) as *mut u8;
+    // SAFETY: a storage of BYTES bytes, never released (m_gpu_alloc) and not
+    // reused before its kick completes, which reads it.
+    unsafe {
+        let kept = core::slice::from_raw_parts(old, BYTES).to_vec();
+        core::ptr::write_bytes(old, 0xEE, BYTES);
+        f();
+        core::ptr::copy_nonoverlapping(kept.as_ptr(), old, BYTES);
+    }
+}
+
+/// After the first busy glBufferSubData, none takes a byte from GPU storage.
+#[test]
+fn a_busy_sub_data_takes_no_byte_from_gpu_storage_after_the_first() {
+    for lag in [0, 1] {
+        let _g = context(lag);
+        let mut s = Scene::new();
+        s.swap();
+        s.glmark2_frames(8, |s, f| {
+            if f == 0 {
+                return s.sub_data(0, 144, 1);
+            }
+            with_the_old_storage_poisoned(|| {
+                let at = f * 200;
+                s.sub_data(at, at + 144, f as u8);
+            });
+        });
+    }
+}
+
+/// Each other writer of the storage, once the buffer has its cached copy: the
+/// busy writes after it carry what it wrote, from the copy.
+fn the_copy_follows(lag: u32, reads_again: bool, mut writer: impl FnMut(&mut Scene, usize)) {
+    let _g = context(lag);
+    let mut s = Scene::new();
+    s.swap();
+    let costs = s.glmark2_frames(12, |s, f| match f % 3 {
+        1 => writer(s, f),
+        _ => s.sub_data(f * 16, f * 16 + 8, f as u8),
+    });
+    let reread: usize = costs[1..].iter().map(|c| c.1).sum();
+    assert_eq!(reread != 0, reads_again, "lag {lag}: bytes read from GPU storage after the first frame: {costs:?}");
+}
+
+/// glCopyBufferSubData, busy, writes the copy too.
+#[test]
+fn a_copy_buffer_sub_data_does_not_leave_the_copy_stale() {
+    if yakogl::REPORT_ES2 {
+        return; /* no copy targets */
+    }
+    for lag in [0, 1] {
+        the_copy_follows(lag, false, |s, f| s.copy_within(f * 10, 2000 + f * 20, 100));
+    }
+}
+
+/// So does one whose source is another buffer, with and without a copy of
+/// its own.
+#[test]
+fn a_copy_from_another_buffer_does_not_leave_the_copy_stale() {
+    if yakogl::REPORT_ES2 {
+        return;
+    }
+    the_copy_follows(1, false, |s, f| {
+        let bytes = [0xC0 + f as u8; 300];
+        let mut from = 0;
+        // SAFETY: plain GL calls; `bytes` outlives glBufferData.
+        unsafe {
+            glGenBuffers(1, &mut from);
+            glBindBuffer(GL_COPY_READ_BUFFER, from);
+            glBufferData(GL_COPY_READ_BUFFER, 300, bytes.as_ptr() as *const c_void, GL_STATIC_DRAW);
+            glCopyBufferSubData(GL_COPY_READ_BUFFER, GL_ARRAY_BUFFER, 0, 1500, 300);
+            glDeleteBuffers(1, &from);
+            assert_eq!(glGetError(), GL_NO_ERROR);
+        }
+        s.contents[1500..1800].fill(0xC0 + f as u8);
+    });
+}
+
+/// Every kind of map, idle and busy: what goes through the mapping reaches
+/// the copy and the storage.
+#[test]
+fn a_map_does_not_leave_the_copy_stale() {
+    for access in [0, GL_MAP_INVALIDATE_RANGE_BIT, GL_MAP_UNSYNCHRONIZED_BIT] {
+        for idle in [false, true] {
+            the_copy_follows(1, false, |s, f| {
+                if idle {
+                    // SAFETY: plain GL call.
+                    unsafe { glFinish() };
+                }
+                s.map_range(700, 1900, access, 0x70 + f as u8);
+            });
+        }
+    }
+    /* the whole buffer given up and written */
+    the_copy_follows(1, false, |s, f| s.map_range(0, BYTES, GL_MAP_INVALIDATE_BUFFER_BIT, 0x30 + f as u8));
+}
+
+/// glReadPixels into the buffer writes the storage by its pointer: the copy
+/// is dropped, and the next busy write reads the storage again.
+#[test]
+fn a_read_into_a_pack_buffer_does_not_leave_the_copy_stale() {
+    if yakogl::REPORT_ES2 {
+        return; /* no pack buffer */
+    }
+    the_copy_follows(0, true, |s, _| {
+        // SAFETY: plain GL calls; the pack range lies inside the buffer.
+        unsafe {
+            glFinish();
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, s.vbo);
+            let at = 1200usize as *mut c_void;
+            yakogl::gl::framebuffer::glReadPixels(0, 0, 4, 4, GL_RGBA, GL_UNSIGNED_BYTE, at);
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+            assert_eq!(glGetError(), GL_NO_ERROR);
+            /* the reference: what the read put there */
+            let p = glMapBufferRange(GL_ARRAY_BUFFER, 1200, 64, GL_MAP_READ_BIT) as *const u8;
+            s.contents[1200..1264].copy_from_slice(core::slice::from_raw_parts(p, 64));
+            assert_eq!(glUnmapBuffer(GL_ARRAY_BUFFER), GL_TRUE_B);
+        }
+    });
+}
+
+/// More buffers written while busy than copies are kept for: the ones without
+/// read their storage, and every draw still sees its bytes.
+#[test]
+fn more_busy_buffers_than_copies_still_draw_their_bytes() {
+    let _g = context(1);
+    let mut scenes: Vec<Scene> = (0..20).map(|_| Scene::new()).collect();
+    let heap = yakogl::util::heap_thread_net();
+    let mut want = Vec::new();
+    for f in 0..6 {
+        for (k, s) in scenes.iter_mut().enumerate() {
+            // SAFETY: plain GL calls.
+            unsafe {
+                glBindBuffer(GL_ARRAY_BUFFER, s.vbo);
+                glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE_B, 12, core::ptr::null());
+            }
+            s.draw();
+            want.push(s.contents.clone());
+            s.sub_data(f * 100, f * 100 + 50, (f * 20 + k) as u8);
+        }
+        scenes[0].swap();
+    }
+    // SAFETY: plain GL call.
+    unsafe { glFinish() };
+    assert!(with(|m| core::mem::take(&mut m.drawn)) == want, "a draw saw other bytes than its frame's");
+    assert!(yakogl::util::heap_thread_net().wrapping_sub(heap) < 20 * BYTES, "the copies are bounded");
 }
 
 /* ---- a timing, not a check ------------------------------------------------- */
