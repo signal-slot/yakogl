@@ -67,8 +67,11 @@ if(CONFIG_YAKOGL)
     if(NOT CONFIG_FPU)
       message(FATAL_ERROR "CONFIG_YAKOGL needs CONFIG_FPU=y (the Rust archive is built for hard float)")
     endif()
+    # Every thread and every interrupt handler may use them: the Rust code does,
+    # and so do the memset and memcmp linked below. Without the option Zephyr
+    # saves no FP/SIMD register (docs/notes/zephyr-memory-access.md, 3.3).
     if(NOT CONFIG_FPU_SHARING)
-      message(WARNING "CONFIG_YAKOGL without CONFIG_FPU_SHARING: only one thread may use the FPU (GL calls use it)")
+      message(FATAL_ERROR "CONFIG_YAKOGL needs CONFIG_FPU_SHARING=y (the Rust archive, memset and memcmp use the FP/SIMD registers in any thread and in interrupt handlers)")
     endif()
   else()
     set(_yakogl_default_target "")
@@ -279,6 +282,47 @@ if(CONFIG_YAKOGL)
   # and the layout pins compile without a warning (off by default).
   if(YAKOGL_WERROR)
     zephyr_library_compile_options(-Werror)
+  endif()
+
+  # ---- memcpy, memmove, memset and memcmp, for the whole image --------------------
+  # The toolchain's picolibc has a size build, whose four are byte loops, and a
+  # speed build; the image's optimisation level picks between them. The four
+  # come from the speed build in every image: taken out of its archive by
+  # symbol and linked as part of this library, which is linked whole, they win
+  # over the C library's and over the weak ones of any Rust archive
+  # (docs/notes/zephyr-memory-access.md, 3.2).
+  if(CONFIG_ARM64 AND CONFIG_PICOLIBC_USE_TOOLCHAIN)
+    set(_yakogl_mem_syms memcmp memcpy memmove memset)   # sorted, as compared below
+    set(_yakogl_mem_o "${CMAKE_CURRENT_BINARY_DIR}/yakogl_mem.o")
+    execute_process(COMMAND "${CMAKE_C_COMPILER}" -O2 -print-file-name=libc.a
+      OUTPUT_VARIABLE _yakogl_libc OUTPUT_STRIP_TRAILING_WHITESPACE
+      COMMAND_ERROR_IS_FATAL ANY)
+    # A compiler that does not find the file prints the bare name.
+    if(NOT IS_ABSOLUTE "${_yakogl_libc}" OR NOT EXISTS "${_yakogl_libc}")
+      message(FATAL_ERROR "YakoGL: ${CMAKE_C_COMPILER} -O2 names no libc.a (got '${_yakogl_libc}')")
+    endif()
+    list(TRANSFORM _yakogl_mem_syms PREPEND "-u;" OUTPUT_VARIABLE _yakogl_mem_undef)
+    execute_process(COMMAND "${CMAKE_LINKER}" -r ${_yakogl_mem_undef} -o "${_yakogl_mem_o}" "${_yakogl_libc}"
+      COMMAND_ERROR_IS_FATAL ANY)
+    # Exactly the four, and nothing they would need from elsewhere: another
+    # toolchain may split its files differently.
+    execute_process(COMMAND "${CMAKE_NM}" -g -P "${_yakogl_mem_o}"
+      OUTPUT_VARIABLE _yakogl_mem_nm COMMAND_ERROR_IS_FATAL ANY)
+    string(REGEX MATCHALL "[^\n]+" _yakogl_mem_nm "${_yakogl_mem_nm}")
+    # "<name> <type> ...": T is a strong definition in a text section
+    list(TRANSFORM _yakogl_mem_nm REPLACE "^([^ ]+) ([^ ]).*$" "\\1 \\2")
+    list(SORT _yakogl_mem_nm)
+    list(TRANSFORM _yakogl_mem_syms APPEND " T" OUTPUT_VARIABLE _yakogl_mem_want)
+    if(NOT _yakogl_mem_nm STREQUAL _yakogl_mem_want)
+      message(FATAL_ERROR "YakoGL: the memory functions of ${_yakogl_libc} do not stand alone: "
+        "expected '${_yakogl_mem_want}', got '${_yakogl_mem_nm}'")
+    endif()
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_yakogl_libc}")
+    set_source_files_properties("${_yakogl_mem_o}" PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+    target_sources(yakogl PRIVATE "${_yakogl_mem_o}")
+    message(STATUS "YakoGL: memcpy, memmove, memset and memcmp from ${_yakogl_libc}")
+  elseif(CONFIG_ARM64)
+    message(STATUS "YakoGL: memcpy, memmove, memset and memcmp are the C library's own (not the toolchain's picolibc)")
   endif()
 
   # Public Khronos headers for apps; private OSAL/driver includes.

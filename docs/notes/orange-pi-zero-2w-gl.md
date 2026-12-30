@@ -150,7 +150,7 @@ beside it.
 
 ### How the Rust code is built
 
-Two settings of the image decide more of the CPU's time than any code in it:
+Two things in the build decide more of the CPU's time than any code in it:
 unaligned words and the C library's memory functions.
 
 - **Unaligned words** (`YAKOGL_RUST_UNALIGNED`, on for this board).
@@ -169,11 +169,11 @@ unaligned words and the C library's memory functions.
   on arm64; the drivers archive, which has them, keeps `+strict-align`.
   Zephyr's reset code clears the A bit of the level it is entered at, EL2 on
   this board, so `z_arm64_el1_plat_init` (`noua.c`) clears EL1's.
-- **The C library's memory functions** (`CONFIG_SPEED_OPTIMIZATIONS`). A Rust
-  archive brings `memcpy`, `memset` and `memcmp` of its own, and the first on
-  the link line gives them to the whole image. `capi/assemble.cmake` makes them
-  local. The image then has picolibc's, which for
-  an image built for size are byte loops.
+- **The memory functions.** `memcpy`, `memmove`, `memset` and `memcmp` are those
+  of picolibc's speed build, which `zephyr/CMakeLists.txt` links into every
+  arm64 image with the library (`docs/notes/zephyr-memory-access.md`,
+  section 2). They do not depend on `CONFIG_SPEED_OPTIMIZATIONS`, which this
+  board's `app.conf` sets for the C code and the rest of the C library.
 
 The other boards' images are not built this way. Their Mali, GC7000 and V3D
 code has the same byte loads (`docs/notes/gc-slow-shadow-refract.md`), so the
