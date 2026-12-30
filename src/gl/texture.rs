@@ -2803,6 +2803,7 @@ fn texture_alloc_laid_out_ex(
     t.pot_chain = pot_stack && lvl_align == 0 && levels > 1 && layers == 1 && !(is_pot(w) && is_pot(h));
     if matches!(storage, NewStorage::Given(_)) || storage_made_anew(t, bytes, texfmt) {
         context::release_storage(&mut t.mem, &mut t.external); /* an image's texture gets its own storage again */
+        t.last_use = 0; /* no kick uses what comes next */
         t.bgra = false;
         t.pe_order = false;
         t.chain_in_backend = false; /* the backend dropped its image with the storage */
@@ -2974,6 +2975,18 @@ fn note_target_use(c: &mut GlContext, ti: usize) {
     let tu = framebuffer::texture_target_use(c, ti);
     if backend::kick_pending(tu) {
         c.objs().textures[ti].last_use = tu;
+    }
+}
+
+/// After an image of texture `ti` was specified ([`note_target_use`] came
+/// first): when that gave the texture new storage, a pending render was into
+/// the old one, and the texture's render-into mark goes with it. Storage that
+/// was kept still has the use `note_target_use` folded in; new storage has
+/// none (`last_use` 0, [`texture_alloc_laid_out_ex`]).
+fn end_target_use(c: &mut GlContext, ti: usize) {
+    let replaced = c.objs_ref().textures[ti].last_use == 0;
+    if replaced && backend::kick_pending(framebuffer::texture_target_use(c, ti)) {
+        framebuffer::clear_target_mark(c, ti);
     }
 }
 
@@ -3962,6 +3975,7 @@ unsafe fn tex_image_2d(
         }
     }
 
+    end_target_use(c, ti);
     let t = &c.objs_ref().textures[ti]; /* the level's branch may have laid it out again */
     if pixels.is_null() || width == 0 || height == 0 || !t.has_image() {
         return true; /* storage allocated, cleared, kept or deferred */
@@ -4998,6 +5012,7 @@ unsafe fn compressed_tex_image(
             let before = t.mem;
             if t.mem.size < bytes || t.mem.impl_.is_null() || t.external || backend::kick_pending(t.last_use) {
                 context::release_storage(&mut t.mem, &mut t.external);
+                t.last_use = 0; /* no kick uses what comes next */
                 t.storage_deferred = false;
                 /* `bytes > 0` for the same reason texture_alloc_storage_ex
                  * has it: a 0x0 level is legal and has no texels, and the
@@ -5096,7 +5111,8 @@ unsafe fn compressed_tex_image(
         note_level_written(t, level);
     }
 
-    if data.is_null() || width == 0 || height == 0 || t.mem.impl_.is_null() {
+    end_target_use(c, ti);
+    if data.is_null() || width == 0 || height == 0 || c.objs_ref().textures[ti].mem.impl_.is_null() {
         return;
     }
     /* blocks written in place: storage kept from before may still be in use */
@@ -7113,6 +7129,7 @@ unsafe fn tex_image_3d(
         }
         t.level_defined |= 1u16 << (level as u32).min(15);
     }
+    end_target_use(c, ti);
     if pixels.is_null() || width == 0 || height == 0 || depth == 0 || c.objs_ref().textures[ti].mem.impl_.is_null() {
         return true;
     }
@@ -7971,6 +7988,7 @@ pub unsafe extern "C" fn glTexStorage2D(
     t.level_defined = ((1u32 << (levels as u32).min(15)) - 1) as u16;
     t.level_bad = 0;
     t.level_faces = [0x3f; CAP_MIP_LEVELS];
+    end_target_use(c, ti);
 }
 
 #[no_mangle]
@@ -8044,6 +8062,7 @@ pub unsafe extern "C" fn glTexStorage3D(
         t.immutable_levels = levels as u8;
         t.level_defined = ((1u32 << (levels as u32).min(15)) - 1) as u16;
         t.level_bad = 0;
+        end_target_use(c, ti);
         return;
     }
     t.format = format; /* the layout asks whether it is depth (owned_or) */
@@ -8065,6 +8084,7 @@ pub unsafe extern "C" fn glTexStorage3D(
     t.level_defined = ((1u32 << (levels as u32).min(15)) - 1) as u16;
     t.level_bad = 0;
     t.level_faces = [0x3f; CAP_MIP_LEVELS];
+    end_target_use(c, ti);
 }
 
 /// Unit tests: forget the faces and layers [`DEPTH_LAYER`] recorded, as

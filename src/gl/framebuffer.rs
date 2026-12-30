@@ -2516,8 +2516,9 @@ pub fn texture_deleted(c: &mut GlContext, texture: GLuint) -> bool {
 
 /// Forget the render-into marks of texture slot `ti` of `c`'s share group ([`TARGET_USE`],
 /// [`DEPTH_TARGET`]): its texture is freed, and the next one handed the slot
-/// (glGenTextures takes the lowest free) must not look like a render target.
-fn clear_target_mark(c: &GlContext, ti: usize) {
+/// (glGenTextures takes the lowest free) must not look like a render target;
+/// or its storage was replaced, and no kick renders into the new one.
+pub(super) fn clear_target_mark(c: &GlContext, ti: usize) {
     let g = marks_row(c);
     // SAFETY: single-threaded by contract; no other reference is live.
     if let Some(e) = unsafe { TARGET_USE.get() }[g].get_mut(ti) {
