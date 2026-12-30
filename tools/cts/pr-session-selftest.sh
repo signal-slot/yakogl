@@ -100,7 +100,8 @@ effective "$(leg t --leg 217-on)" "$FD/gl_test-217-on.conf" "stand-in cap 0"
 has "$(leg t --leg 217-on)" 'cap 0,' "stand-in cap 0: the session line"
 echo CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES=512 > "$FD/gl_test-217-on.conf"
 real() { env -i PATH="$PATH" BOARD_HOST=secret-user@10.9.8.7 "$S" "$@" --allow-local --dry-run 2>&1; }
-for lp in control:217-on:0 bgnd0-on:217-bgnd0-on:0 bgndA-on:217-bgndA-on:1 bgndB-on:217-bgndB-on:2; do
+for lp in control:217-on:0 bgnd0-on:217-bgnd0-on:0 bgndA-on:217-bgndA-on:1 bgndB-on:217-bgndB-on:2 \
+    bgndC-on:217-bgndC-on:3 bgndD-on:217-bgndD-on:4; do
     IFS=: read -r n frag pl <<< "$lp"
     l=$(real t --leg 217-$n) || { fail "leg 217-$n failed"; continue; }
     lacks "$l" 'warning|is missing' "217-$n: fragment found"

@@ -92,10 +92,16 @@ COMPARE_FORM	dEQP-GLES2.*	a comparison other than
 CONVERT_WIDEN	dEQP-GLES2.*	an integer-to-float conversion of a constant
 MOVED_TOO_LARGE	dEQP-GLES2.*	that Mesa.s link moves into the vertex shader
 BIR_LACKS_OP	dEQP-GLES2.*	V2U8_TO_V2U16
-RECORD_OVERFLOW	dEQP-GLES2.*	more than 65535 uniform rows|the scratch arena ran out
+RECORD_OVERFLOW	dEQP-GLES2.*	more than 65535 uniform rows
+# MaliError::OutOfScratch in a link's refusal text: the compile's memory, no table's row limit.
+# The shader NIR path gives it on uniform_api.random.3, .23 and .79 at 9e69ac77.
+SCRATCH_RAN_OUT	dEQP-GLES2.*	the scratch arena ran out
 DEFECT	dEQP-GLES2.*	Valhall back end defect
 MALI_REFUSAL_OTHER	dEQP-GLES2.*	Valhall: .* is not lowered yet
-# The scratch-arena refusal goes to the runner's stdout only (refusals/<label>.txt: 'this vertex
+# A stage's own compile words MaliError::OutOfScratch another way (backend.rs report). This rule
+# is vertex.62's, whose memory went to the old walk's discarded node tables
+# (tests/mali_vs62_scratch.rs), a different cause from SCRATCH_RAN_OUT's above.
+# That scratch-arena refusal goes to the runner's stdout only (refusals/<label>.txt: 'this vertex
 # shader does not fit the scratch arena ... raise shaderc::online::store::SCRATCH_BYTES'), not to
 # an info log, so refusals.tsv lacks it: the case is named, with dEQP's words of a compile failure.
 SCRATCH_ARENA	dEQP-GLES2.functional.shaders.random.all_features.vertex.62	does not fit the scratch arena|^Failed to compile shader$

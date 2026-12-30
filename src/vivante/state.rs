@@ -103,7 +103,8 @@ pub struct GcDraw<'a> {
     /// A colour clear with a 128-bit attachment is two passes, as Mesa
     /// clears its planes apart (etnaviv_rs.c:399-419): 0 is every target,
     /// 1 every target but the B,A planes, 2 the B,A planes alone
-    /// (`backend::emit_clear`).
+    /// (`backend::emit_clear`). 3 is the last pass of a clear whose targets
+    /// differ in having alpha: the alpha of those without it, alone.
     pub clear_planes: u8,
 }
 

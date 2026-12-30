@@ -288,6 +288,8 @@ mod vec_mat;
 
 pub(super) use call::ONE_OPCODE;
 use call::{calls, origins, Call};
+#[cfg(any(test, feature = "host-test"))]
+pub use cf::HELD as CONTROL_FLOW_HELD;
 use glsl_ir::{ctors, defer_rhs, grafts, named_locals, operators, saturates};
 pub use int_bool::int_or_bool;
 pub(super) use int_bool::{const_op, constant_value, is_konst};
@@ -296,8 +298,9 @@ pub use invariant::any as has_invariant_output;
 pub use locals::is_matrix_local;
 
 /// Whether local `l` is a slot of an array or structure of the source, or
-/// of an array output the front end holds in locals (aggregates.rs): the
-/// classifier's test for a local of several slots ([`scope::owns`]).
+/// of an array or matrix output the front end holds in locals
+/// (aggregates.rs): the classifier's test for a local of several slots
+/// ([`scope::owns`]).
 pub(super) fn is_aggregate_slot(m: &Module<'_>, l: usize) -> bool {
     aggregates::local_slot(m, l).is_some()
 }

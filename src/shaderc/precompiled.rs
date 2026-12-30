@@ -193,6 +193,111 @@ pub fn applies() -> bool {
         && switches_at_boot()
 }
 
+#[cfg(all(feature = "host-test", feature = "shaderc-online", not(target_os = "none")))]
+#[doc(hidden)]
+pub mod probe {
+    //! The host tests' record of what a process asks of the table, in a
+    //! build with one and in a build without one
+    //! (docs/notes/tier-probe.md).
+    //!
+    //! With `YAKOGL_TIER_PROBE_DIR` set (and not empty) when a process first
+    //! comes here, each distinct question is one line of
+    //! `<dir>/<executable's file name>/<pid>`:
+    //!
+    //! ```text
+    //! find <record key, 64 hex digits> <stage> <blend key>
+    //! link <vertex record key> <fragment record key> <blend key>
+    //! identity
+    //! ```
+    //!
+    //! (`<stage>` and `<blend key>` in decimal). `find` and `link` are
+    //! [`super::find`]'s and [`super::linked`]'s arguments, whenever a table
+    //! would be consulted ([`super::applies`] but for the table itself), so
+    //! a build without a table writes what a build with one is asked first.
+    //! `identity` is a program binary's build identity seen by the
+    //! application or compared with one it gave (`gl::program_binary`).
+    //!
+    //! The file is made at the first question: a process that asks nothing
+    //! leaves none. A record that cannot be written ends the process with
+    //! the reason, as one with a line missing would pass for a whole one.
+    use std::collections::BTreeSet;
+    use std::fs::File;
+    use std::io::Write as _;
+    use std::path::PathBuf;
+    use std::string::String;
+    use std::sync::{Mutex, OnceLock};
+
+    struct Record {
+        file: Option<File>,
+        seen: BTreeSet<String>,
+    }
+
+    static RECORD: Mutex<Record> = Mutex::new(Record { file: None, seen: BTreeSet::new() });
+
+    /// This process's file, or `None` when nothing is recorded: the
+    /// variable is read once.
+    pub fn path() -> Option<&'static PathBuf> {
+        static PATH: OnceLock<Option<PathBuf>> = OnceLock::new();
+        PATH.get_or_init(|| {
+            let dir = std::env::var_os("YAKOGL_TIER_PROBE_DIR").filter(|d| !d.is_empty())?;
+            let exe = std::env::current_exe().expect("YAKOGL_TIER_PROBE_DIR: this executable's path");
+            let name = exe.file_name().expect("YAKOGL_TIER_PROBE_DIR: this executable's name");
+            Some(PathBuf::from(dir).join(name).join(std::process::id().to_string()))
+        })
+        .as_ref()
+    }
+
+    /// `line`, unless this process wrote it before.
+    fn write(line: String) {
+        let Some(path) = path() else { return };
+        let mut r = RECORD.lock().unwrap_or_else(|e| e.into_inner());
+        if r.seen.contains(&line) {
+            return;
+        }
+        let mut put = || -> std::io::Result<()> {
+            if r.file.is_none() {
+                std::fs::create_dir_all(path.parent().expect("the executable's directory"))?;
+                /* appended: a pid used twice leaves both processes' lines */
+                r.file = Some(File::options().create(true).append(true).open(path)?);
+            }
+            /* one write, so a process that is killed leaves whole lines */
+            r.file.as_mut().expect("opened above").write_all(std::format!("{line}\n").as_bytes())
+        };
+        if let Err(e) = put() {
+            std::eprintln!("YAKOGL_TIER_PROBE_DIR: {}: {e}", path.display());
+            std::process::abort();
+        }
+        r.seen.insert(line);
+    }
+
+    fn hex(key: &[u8; 32]) -> String {
+        key.iter().map(|b| std::format!("{b:02x}")).collect()
+    }
+
+    /// Would a table be consulted now, if this build had one?
+    fn asked() -> bool {
+        path().is_some() && super::ENABLED.load(core::sync::atomic::Ordering::Relaxed) && super::switches_at_boot()
+    }
+
+    pub(super) fn find(key: &[u8; 32], stage: u32, blend_key: u32) {
+        if asked() {
+            write(std::format!("find {} {stage} {blend_key}", hex(key)));
+        }
+    }
+
+    pub(super) fn linked(vs: &[u8; 32], fs: &[u8; 32], fs_blend_key: u32) {
+        if asked() {
+            write(std::format!("link {} {} {fs_blend_key}", hex(vs), hex(fs)));
+        }
+    }
+
+    /// The build identity of a program binary reached the application, or
+    /// decided about a binary the application gave.
+    pub fn identity() {
+        write(String::from("identity"));
+    }
+}
+
 /// Log the table's toolchain mark, once per process. A test that asserts
 /// the exact log lines calls it first, so the mark is never in its lines
 /// whichever test of the process used the table first.
@@ -281,6 +386,8 @@ pub fn materialize(row: &ShcPrecompiledRow) -> ShcShader {
 /// `priv` the row), counted as a hit; `None` when the table has none or
 /// is not consulted ([`applies`]).
 pub fn find(key: &[u8; 32], stage: u32, blend_key: u32) -> Option<ShcShader> {
+    #[cfg(all(feature = "host-test", feature = "shaderc-online", not(target_os = "none")))]
+    probe::find(key, stage, blend_key);
     #[cfg(feature = "precompiled-shaders")]
     if applies() {
         mark_once();
@@ -379,6 +486,8 @@ fn row_view(_: usize) -> Option<RowView> {
 /// `fs_blend_key`) left in the program: `fs` itself when it substituted
 /// nothing. `None` when the table recorded no such link or is not consulted.
 pub fn linked(vs: &[u8; 32], fs: &[u8; 32], fs_blend_key: u32) -> Option<[u8; 32]> {
+    #[cfg(all(feature = "host-test", feature = "shaderc-online", not(target_os = "none")))]
+    probe::linked(vs, fs, fs_blend_key);
     #[cfg(feature = "precompiled-shaders")]
     if applies() {
         return table::SHC_PRECOMPILED_LINKS

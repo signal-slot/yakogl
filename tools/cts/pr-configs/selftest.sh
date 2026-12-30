@@ -19,16 +19,16 @@
 #      gain a setting the other lacks -- except case 217's own settings
 #      (GL_TEST_FORCEDPR_LAYERS=1220 in every gl_test-217-* fragment,
 #      FL_PROBE_NO_RESERVE=y in the gl_test-217-runC-* pair and the
-#      gl_test-217-bgnd{0,A,B}-on probes, PR_BGND_PLACEMENT in those probes), which
+#      gl_test-217-bgnd{0,A,B,C,D}-on probes, PR_BGND_PLACEMENT in those probes), which
 #      pr-session.sh has no -D option for and which only these fragments may
 #      carry. The dry run reads no board or toolchain environment
 #      (GLMARK2_SRC only names a path in the printed line); --allow-local lets
 #      it print on a topic branch. A --leg line builds with a fragment file:
 #      the check keeps that it names exactly the pair's committed file.
 # The knob differs only between each -off/-on pair (every other setting equal).
-# Each gl_test-217-bgnd{0,A,B}-on.conf is gl_test-217-on.conf plus
+# Each gl_test-217-bgnd{0,A,B,C,D}-on.conf is gl_test-217-on.conf plus
 # FL_PROBE_NO_RESERVE=y and one CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT
-# line (A = 1, B = 2), compared against its --leg dry run (a leg's cap comes
+# line (A = 1, B = 2, C = 3, D = 4), compared against its --leg dry run (a leg's cap comes
 # from the fragment: pr-session.sh passes no -D for it).
 # Also: README.md here has its SPDX header and names every fragment.
 #
@@ -39,6 +39,7 @@ REPO=$(cd "$HERE/../../.." && pwd)
 SESSION=$REPO/tools/cts/pr-session.sh
 KCONFIGS=(driver/zephyr/Kconfig driver/samples/zephyr/glmark2/Kconfig driver/samples/zephyr/gl_test/Kconfig)
 EXPECTED=(gl_test-175-off.conf gl_test-175-on.conf gl_test-217-bgnd0-on.conf gl_test-217-bgndA-on.conf gl_test-217-bgndB-on.conf
+    gl_test-217-bgndC-on.conf gl_test-217-bgndD-on.conf
     gl_test-217-off.conf gl_test-217-on.conf
     gl_test-217-runC-off.conf gl_test-217-runC-on.conf glmark2-d320c8a5-off.conf glmark2-d320c8a5-on.conf)
 KNOB=YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER
@@ -119,6 +120,8 @@ for f in "${EXPECTED[@]}"; do
     gl_test-217-bgnd0-on.conf) image=gltest opts=(--leg 217-bgnd0-on) leg=217-bgnd0-on ;;
     gl_test-217-bgndA-on.conf) image=gltest opts=(--leg 217-bgndA-on) leg=217-bgndA-on ;;
     gl_test-217-bgndB-on.conf) image=gltest opts=(--leg 217-bgndB-on) leg=217-bgndB-on ;;
+    gl_test-217-bgndC-on.conf) image=gltest opts=(--leg 217-bgndC-on) leg=217-bgndC-on ;;
+    gl_test-217-bgndD-on.conf) image=gltest opts=(--leg 217-bgndD-on) leg=217-bgndD-on ;;
     glmark2-d320c8a5-off.conf) image=glmark2 opts=(--knob off --glmark2 --one-in-flight) ;;
     glmark2-d320c8a5-on.conf) image=glmark2 opts=(--knob on --glmark2 --one-in-flight) ;;
     esac
@@ -140,8 +143,8 @@ for f in "${EXPECTED[@]}"; do
     board_arg() { case "$1" in YAKOGL_AM62P_RTI_SELF_ARM | SOC_AM62PX_A53_FEED_INHERITED_WDT) return 0 ;; esac; return 1; }
     # case 217's own settings, which pr-session.sh has no option for
     # (a leg's cap is its fragment's own: pr-session.sh passes no -D for it)
-    extra_ok() { case "$f:$1" in gl_test-217-*:GL_TEST_FORCEDPR_LAYERS | gl_test-217-off.conf:YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES | gl_test-217-on.conf:YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES | gl_test-217-bgnd[0AB]-on.conf:YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES | gl_test-217-runC-*:YAKOGL_DRV_GPU_PVR_FL_PROBE_NO_RESERVE) return 0 ;;
-        gl_test-217-bgnd[0AB]-on.conf:YAKOGL_DRV_GPU_PVR_FL_PROBE_NO_RESERVE | gl_test-217-bgnd[0AB]-on.conf:$PLACEMENT) return 0 ;; esac; return 1; }
+    extra_ok() { case "$f:$1" in gl_test-217-*:GL_TEST_FORCEDPR_LAYERS | gl_test-217-off.conf:YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES | gl_test-217-on.conf:YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES | gl_test-217-bgnd[0ABCD]-on.conf:YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES | gl_test-217-runC-*:YAKOGL_DRV_GPU_PVR_FL_PROBE_NO_RESERVE) return 0 ;;
+        gl_test-217-bgnd[0ABCD]-on.conf:YAKOGL_DRV_GPU_PVR_FL_PROBE_NO_RESERVE | gl_test-217-bgnd[0ABCD]-on.conf:$PLACEMENT) return 0 ;; esac; return 1; }
     for sym in "${!frag[@]}"; do
         if [ -z "${want[$sym]+x}" ] && extra_ok "$sym"; then
             ok "$f: CONFIG_$sym=${frag[$sym]} (case 217's own setting)"
@@ -165,11 +168,13 @@ for f in "${EXPECTED[@]}"; do
             ok "$f: pr-session.sh --leg $leg builds with this file" ||
             bad "$f: pr-session.sh --leg $leg's west line does not name this file in -DEXTRA_CONF_FILE"
     fi
-    case "$f" in gl_test-217-runC-* | gl_test-217-bgnd[0AB]-on.conf) [ "${frag[YAKOGL_DRV_GPU_PVR_FL_PROBE_NO_RESERVE]:-}" = y ] || bad "$f: run C needs FL_PROBE_NO_RESERVE=y" ;; esac
+    case "$f" in gl_test-217-runC-* | gl_test-217-bgnd[0ABCD]-on.conf) [ "${frag[YAKOGL_DRV_GPU_PVR_FL_PROBE_NO_RESERVE]:-}" = y ] || bad "$f: run C needs FL_PROBE_NO_RESERVE=y" ;; esac
     case "$f" in
     gl_test-217-bgnd0-on.conf) [ "${frag[$PLACEMENT]:-}" = 0 ] && ok "$f: placement 0 (control)" || bad "$f: CONFIG_$PLACEMENT is not 0 (placement 0)" ;;
     gl_test-217-bgndA-on.conf) [ "${frag[$PLACEMENT]:-}" = 1 ] && ok "$f: placement A (1)" || bad "$f: CONFIG_$PLACEMENT is not 1 (placement A)" ;;
     gl_test-217-bgndB-on.conf) [ "${frag[$PLACEMENT]:-}" = 2 ] && ok "$f: placement B (2)" || bad "$f: CONFIG_$PLACEMENT is not 2 (placement B)" ;;
+    gl_test-217-bgndC-on.conf) [ "${frag[$PLACEMENT]:-}" = 3 ] && ok "$f: placement C (3)" || bad "$f: CONFIG_$PLACEMENT is not 3 (placement C)" ;;
+    gl_test-217-bgndD-on.conf) [ "${frag[$PLACEMENT]:-}" = 4 ] && ok "$f: placement D (4)" || bad "$f: CONFIG_$PLACEMENT is not 4 (placement D)" ;;
     *) [ -z "${frag[$PLACEMENT]+x}" ] || bad "$f: sets CONFIG_$PLACEMENT (only the bgnd probes may)" ;;
     esac
     case "$f" in gl_test-217-*) [ "${frag[GL_TEST_FORCEDPR_LAYERS]:-}" = 1220 ] || bad "$f: layers are not 1220" ;; esac
@@ -193,7 +198,7 @@ for pair in gl_test-175 gl_test-217 gl_test-217-runC glmark2-d320c8a5; do
 done
 
 # the placement probes: the 217-on leg's fragment plus the no-reserve line and the one placement line
-for p in 0 A B; do
+for p in 0 A B C D; do
     a=$HERE/gl_test-217-on.conf
     b=$HERE/gl_test-217-bgnd$p-on.conf
     [ -f "$a" ] && [ -f "$b" ] || continue
