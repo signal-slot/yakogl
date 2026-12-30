@@ -1691,6 +1691,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             Holder::Local { first, ty } => {
                 let first = first as usize;
                 if let Some(&v) = self.locals.get(first).filter(|v| !v.is_none()) {
+                    /* it gave its place away (user_calls.rs `close_piece`) */
+                    if v == super::GAVE {
+                        self.b.sh.reopen();
+                        return Err(super::REOPENED);
+                    }
                     return Ok(v);
                 }
                 let id = LocalId(first as u32);

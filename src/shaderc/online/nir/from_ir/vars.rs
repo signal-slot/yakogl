@@ -698,6 +698,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 self.locals[l] = var;
             }
         }
+        /* its variable gave its place away (user_calls.rs `close_piece`) */
+        if self.locals.get(l) == Some(&super::GAVE) {
+            self.b.sh.reopen();
+            return Err(super::REOPENED);
+        }
         self.locals.get(l).copied().ok_or(shape("a local with no declaration"))
     }
 

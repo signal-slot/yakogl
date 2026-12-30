@@ -1368,12 +1368,15 @@ struct Numbers<'a> {
     next: u32,
     /// By [`VarId`], as long as `Shader::vars`; empty unless `open`.
     of: ChunkVec<'a, u32, VAR_CHUNK_SHIFT>,
+    /// The first place of the table that has no variable
+    /// ([`lower_vars_to_ssa::give_slots`]), as an entry of `of`.
+    free: u32,
 }
 
 impl Numbers<'_> {
     /// No translation is open.
     fn closed() -> Self {
-        Numbers { open: false, next: 0, of: ChunkVec::new() }
+        Numbers { open: false, next: 0, of: ChunkVec::new(), free: lower_vars_to_ssa::NO_SLOT }
     }
 }
 
