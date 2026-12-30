@@ -37,7 +37,10 @@
 //! The renderbuffer or texture (owned storage, `vivante::owned`) is
 //! an owned SUPER_TILED D24S8 resource moved through the texel hooks, and is
 //! filled and read in that storage (`clear_owned_rb`, `rb_depth`,
-//! `rb_stencil`); the window's plane stays the back end's.
+//! `rb_stencil`). The window is a surface the caller lends without EGL
+//! (`gl_context_bind_surface`), whose plane is the back end's; an EGL
+//! surface's and `gl_context_create`'s own are owned storage
+//! (tests/gc_owned_window_depth.rs, tests/gc_owned_ctx_depth.rs).
 //!
 //! HOST-ONLY: API verdicts on the host back end, never pictures and not a
 //! board result (tools/cts/README.md 2b).
@@ -174,7 +177,7 @@ static OSAL: OsalOps = OsalOps {
 };
 
 /// Run `case` with the Vivante back end up on the stand-in OSAL and a
-/// fresh 64x64 context; the lock serialises the tests.
+/// fresh context on a lent 64x64 surface; the lock serialises the tests.
 fn on_gc7000(case: impl FnOnce()) {
     let _g = STORE.lock().unwrap_or_else(|e| e.into_inner());
     // SAFETY: the guard serialises the tests; the tables are statics.
@@ -185,6 +188,10 @@ fn on_gc7000(case: impl FnOnce()) {
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
+        let mut lent = OsalGpuMem::ZERO;
+        let heap = yakogl::backend::heap_base(yakogl::backend::GLES_HEAP_DATA);
+        assert_eq!(p_gpu_alloc(heap, 64 * 64 * 4, 0, &mut lent), 0);
+        assert_eq!(context::gl_context_bind_surface(&mut lent, 64, 64, yakogl::backend::GLES_SURF_RGBA8888, 1), 0);
         c
     };
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case));
@@ -206,7 +213,7 @@ fn on_gc7000(case: impl FnOnce()) {
 
 /* ---- the window and the sides ---------------------------------------------- */
 
-/// The window's side: `gl_context_create(64, 64)` in `on_gc7000`.
+/// The window's side: the lent surface's in `on_gc7000`.
 const WIN: i32 = 64;
 const DEPTH: GLbitfield = GL_DEPTH_BUFFER_BIT;
 const STENCIL: GLbitfield = GL_STENCIL_BUFFER_BIT;

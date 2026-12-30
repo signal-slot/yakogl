@@ -9,7 +9,8 @@
 //! at different bytes (measured on the Armadillo-X2 for owned images,
 //! tests/gc_owned_depth_pictures.rs, which draws with both stages). The cache
 //! keeps the depth of a target whose depth is no GL object's own storage: a
-//! window made without an EGL surface here. A 4x renderbuffer's depth and
+//! surface the caller lends without EGL here (`gl_context_bind_surface`; the
+//! one `gl_context_create` makes has its own, tests/gc_owned_ctx_depth.rs). A 4x renderbuffer's depth and
 //! stencil are its own storage, not a cached surface
 //! (tests/gc_owned_ms_depth.rs).
 //!
@@ -288,6 +289,18 @@ fn on_gc7000(case: impl FnOnce()) {
     }
 }
 
+/// Bind a 64x64 surface the caller lends in place of the context's own, whose
+/// depth and stencil are the context's storage: a lent one's are the cache's.
+fn lend_surface() {
+    let mut lent = OsalGpuMem::ZERO;
+    let heap = yakogl::backend::heap_base(yakogl::backend::GLES_HEAP_DATA);
+    // SAFETY: the stand-in's own entry; the memory outlives the context.
+    unsafe {
+        assert_eq!(p_gpu_alloc(heap, (W * H * 4) as usize, 12 << 8, &mut lent), 0);
+        assert_eq!(context::gl_context_bind_surface(&mut lent, W, H, yakogl::backend::GLES_SURF_RGBA8888, 1), 0);
+    }
+}
+
 fn err() -> GLenum {
     // SAFETY: a plain GL call.
     unsafe { glGetError() }
@@ -443,10 +456,11 @@ fn a_4x_depth_surface_is_its_storage_on_a_page() {
     });
 }
 
-/// The window's surface (linear), and one allocated again because it grew.
+/// A lent window's surface (linear), and one allocated again because it grew.
 #[test]
 fn a_linear_and_a_grown_surface_are_on_a_page() {
     on_gc7000(|| {
+        lend_surface();
         let (w, e) = draw(program(), false);
         assert_eq!(e, GL_NO_ERROR);
         let window = last_key(1);
@@ -467,6 +481,7 @@ fn a_linear_and_a_grown_surface_are_on_a_page() {
 #[test]
 fn a_surface_off_the_alignment_is_refused() {
     on_gc7000(|| {
+        lend_surface();
         let prog = program();
         let refused = gc_refused_draws();
         with_platform(|p| p.deaf = true);

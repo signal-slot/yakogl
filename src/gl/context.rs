@@ -1176,6 +1176,9 @@ pub extern "C" fn yakogl_pool_owners() -> u64 {
     for (c, _) in pool.iter().zip(used.iter()).filter(|(_, u)| **u) {
         if c.default_surface_valid && c.default_surface_owned {
             surfs.add(&c.default_surface);
+            if let Some(depth) = super::framebuffer::window_depth_mem(c) {
+                surfs.add(&depth);
+            }
         }
     }
     let (progs, staging) = super::draw::pool_owners();
@@ -2090,7 +2093,10 @@ fn alloc_context(w: u32, h: u32, group: u8) -> Option<&'static mut GlContext> {
  * Used by EGL, the on-silicon test suite and the samples' glue. */
 
 /// Create a context that owns a `w` x `h` RGBA8888 default surface and make
-/// it current. Null when the pool is exhausted.
+/// it current. Null when the pool is exhausted. Where the back end owns the
+/// layout of a window's depth and stencil, the context owns that storage too,
+/// as an EGL surface does; with no memory for either of the two the context
+/// has no default surface.
 #[no_mangle]
 pub unsafe extern "C" fn gl_context_create(w: u32, h: u32) -> *mut GlContext {
     let Some(c) = alloc_context(w, h, GROUP_NONE) else {
@@ -2112,6 +2118,11 @@ pub unsafe extern "C" fn gl_context_create(w: u32, h: u32) -> *mut GlContext {
         /* pool memory is not cleared by the platform: a glReadPixels before
          * the first glClear must not hand out an earlier user's pixels */
         clear_storage(&mut c.default_surface);
+        if !super::framebuffer::alloc_window_depth(c) {
+            glog!("gl_context_create: {}x{} has no memory for its depth, so no default surface", w, h);
+            osal::gpu_free(&mut c.default_surface);
+            return c;
+        }
         c.default_surface_valid = true;
         c.default_surface_owned = true;
         let pitch = linear_pitch(w, RGBA8_BPP);
@@ -2316,6 +2327,7 @@ pub unsafe extern "C" fn gl_context_bind_surface(
     }
     if c.default_surface_valid && c.default_surface_owned {
         osal::gpu_free(&mut c.default_surface);
+        super::framebuffer::free_window_depth(c);
     }
     c.default_surface = *s;
     c.default_surface_valid = true;
@@ -2410,6 +2422,7 @@ pub unsafe fn destroy_with(c: *mut GlContext, release_external: &mut dyn FnMut(&
 
     if ctx.default_surface_valid && ctx.default_surface_owned {
         osal::gpu_free(&mut ctx.default_surface);
+        super::framebuffer::free_window_depth(ctx);
     }
     ctx.default_surface_valid = false;
     ctx.default_surface_owned = false;
