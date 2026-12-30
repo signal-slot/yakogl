@@ -31,8 +31,9 @@
 //! * re-specified (glTexImage2D again, glCopyTexImage2D) or given a level
 //!   above 0: the gates that ask whether the texture has an image keep
 //!   working, and the chain grows around the rendered level 0;
-//! * the carve-out of a shadow-like and a refract-like sequence, as numbers:
-//!   the R32F storage is the bytes the deferral does not take.
+//! * the carve-out of a shadow-like and a refract-like sequence, shader code
+//!   aside, as numbers: the R32F storage is the bytes the deferral does not
+//!   take.
 //!
 //! Run: `cargo test --no-default-features --features
 //! host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d_depth_storage`.
@@ -326,7 +327,14 @@ struct Alloc {
     /// u64 backing: every u32 view of it is aligned.
     mem: Box<[u64]>,
     size: usize,
+    /// What it adds to `Platform::live`: its size, or 0 for shader code.
+    counted: usize,
 }
+
+/// The largest allocation of the shader heap that is taken for a program's
+/// code, which the high-water leaves out. The programs here are far smaller;
+/// anything larger counts, whatever heap it is in.
+const CODE_MAX: usize = 16 * 1024;
 
 #[derive(Default)]
 struct Platform {
@@ -334,8 +342,9 @@ struct Platform {
     allocs: BTreeMap<u64, Alloc>,
     kicks: Vec<V3dKick>,
     log: Vec<String>,
-    /// Bytes of the live allocations and their high-water since the last
-    /// `mark_peak`: the carve-out use as the GL core and the back end make it.
+    /// Bytes of the live allocations, shader code aside, and their high-water
+    /// since the last `mark_peak`: the carve-out use as the GL core and the
+    /// back end make it for everything but the programs.
     live: usize,
     peak: usize,
 }
@@ -383,7 +392,7 @@ fn zs_layout(w: u32, h: u32) -> V3dTexLayout {
     l
 }
 
-unsafe extern "C" fn p_gpu_alloc(_heap: u64, size: usize, _flags: u32, out: *mut OsalGpuMem) -> i32 {
+unsafe extern "C" fn p_gpu_alloc(heap: u64, size: usize, _flags: u32, out: *mut OsalGpuMem) -> i32 {
     with_platform(|p| {
         if size == 0 || size > 256 << 20 {
             return -12;
@@ -394,8 +403,9 @@ unsafe extern "C" fn p_gpu_alloc(_heap: u64, size: usize, _flags: u32, out: *mut
         let cpu = mem.as_mut_ptr() as *mut c_void;
         // SAFETY: the caller passes a writable descriptor.
         unsafe { *out = OsalGpuMem { cpu, gpu, phys: gpu, size, impl_: cpu } };
-        p.allocs.insert(gpu, Alloc { mem, size });
-        p.live += size;
+        let counted = if heap == V3D_HEAP_SHADER && size <= CODE_MAX { 0 } else { size };
+        p.allocs.insert(gpu, Alloc { mem, size, counted });
+        p.live += counted;
         p.peak = p.peak.max(p.live);
         0
     })
@@ -407,7 +417,7 @@ unsafe extern "C" fn p_gpu_free(mem: *mut OsalGpuMem) -> i32 {
     if !m.impl_.is_null() {
         with_platform(|p| {
             if let Some(a) = p.allocs.remove(&m.gpu) {
-                p.live -= a.size;
+                p.live -= a.counted;
             }
         });
     }
@@ -1210,19 +1220,21 @@ fn warm_up() {
 /// The carve-out use of the depth texture's R32F storage, as numbers.
 /// `STORAGE` is what the deferral does not allocate for a sampled-only depth
 /// texture (1600 x 1200 x 4; the board's 7,684,096 is the D24S8 buffer's
-/// padded UIF size). The deferral lowered each high-water below by exactly
-/// `STORAGE` (15,390,016 and 23,518,364 before it): a change that moves
-/// them by anything else has made a reader allocate, or missed one.
-/// 2026-11-27: both 24 bytes lower, three 64-bit words of shader code (the
-/// V3D compiler's programs here pack three words shorter, chain.rs
-/// `PAIRING`); the storage is as it was.
+/// padded UIF size). Each high-water below is what the sequence allocates
+/// with the storage deferred: a change that moves it has made a reader
+/// allocate, or missed one, or changed what a buffer takes.
+///
+/// Compared are the bytes of every allocation but shader code, which the back
+/// end and the GL core take from a heap of its own (`V3D_HEAP_SHADER`, up to
+/// `CODE_MAX` each): its length is the compiler's business, not the
+/// storage's, so a shorter or longer program does not move these numbers.
 const STORAGE: usize = 7_680_000;
-const SHADOW_PEAK: usize = 15_390_016 - 24 - STORAGE;
-const REFRACT_PEAK: usize = 23_518_364 - 24 - STORAGE;
+const SHADOW_PEAK: usize = 7_708_704;
+const REFRACT_PEAK: usize = 15_837_052;
 
 /// glmark2 shadow's sequence (depth pass into a 1600x1200 depth texture, the
-/// ground samples it, three frames): the bytes allocated since the start, at
-/// their high-water.
+/// ground samples it, three frames): the bytes allocated since the start,
+/// shader code aside, at their high-water.
 #[test]
 fn shadow_like_carve_out_high_water() {
     let _g = rig();
