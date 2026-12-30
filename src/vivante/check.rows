@@ -21,13 +21,6 @@ run: cargo clippy --no-default-features --features host-test,gpu-vivante,shaderc
 row: clippy  host-test,gpu-vivante,shaderc-online,test-knobs
 run: cargo clippy --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --all-targets
 
-# glmark2's terrain, shadow and refract with `gc_tiled_rt` off and on
-# (tests/gc_scene_kicks_tiled_rt.rs): the scene harness needs report-es2, so
-# no other clippy row lints the file (its test row is in its header).
-row: clippy  host-test,gpu-vivante,shaderc-online,test-knobs,report-es2 (tests/gc_scene_kicks_tiled_rt.rs)
-run: cargo clippy --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs,report-es2
-  --test gc_scene_kicks_tiled_rt
-
 # The STM32MP257F's GPU (`vivante-st`, Cargo.toml): the same back end built
 # with ST's GCNANOULTRA31_VIP2 row as `vivante::profile::ACTIVE`. The other
 # rows test the i.MX8MP's build; these lint this one (the library and

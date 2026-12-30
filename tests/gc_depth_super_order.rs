@@ -3,8 +3,8 @@
 //! GC7000 (i.MX8MP): the CPU paths of `ds_cache` read and write a
 //! SUPER_TILED depth/stencil surface in the order the pixel engine writes it.
 //!
-//! Under SINGLE_BUFFER(2) with `PE_DEPTH_CONFIG` SUPER_TILED (the pair
-//! gc_tiled_rt's depth-only arm emits), the PE lays a D24S8 surface out in
+//! Under SINGLE_BUFFER(2) with `PE_DEPTH_CONFIG` SUPER_TILED (the pair a
+//! draw into a tiled target emits), the PE lays a D24S8 surface out in
 //! 4x4 tiles whose super-tile order is `Interleaved`: gl_test case 247 mode 1
 //! read `SUPER_INTERLEAVED`, measured on the Armadillo-X2 (item
 //! x2-ts-probe-d; docs/notes/gc-ts-probe.md, "Result (item x2-ts-probe-d)";

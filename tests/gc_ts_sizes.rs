@@ -158,6 +158,10 @@ fn known_sizes() {
     // 8448).
     assert_eq!(ts::ts_size(800, 600, 4, false), 7680);
     assert_eq!(ts::ts_size(800, 600, 4, true), 8448);
+    // 64x64x4 = 16_384, / 256 = 64, aligned to 0x100. 1600x1200x4 =
+    // 7_680_000 (glmark2 refract's distance pass), / 256 = 30_000 -> 30_208.
+    assert_eq!(ts::ts_size(64, 64, 4, false), 0x100);
+    assert_eq!(ts::ts_size(1600, 1200, 4, false), 30208);
     // 1024x1024x4 = 4 MiB, / 256 = 16384 (already aligned).
     assert_eq!(ts::ts_size(1024, 1024, 4, false), 16384);
     assert_eq!(ts::ts_size(1024, 1024, 4, true), 16384);
