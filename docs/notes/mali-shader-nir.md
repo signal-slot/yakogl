@@ -1575,7 +1575,9 @@ section records designs, not results.
   returned constant are therefore constants of their own, in the lanes
   the call reads (`lower.rs` `own_constant`), only where the IR keeps its
   origins, and `set_splat` records their readers' forms: the read is of a
-  variable, not of a literal.
+  variable, not of a literal. A division by a constant parameter is a
+  division by the variable's read (`user_calls.rs`; the front end had
+  folded its reciprocal).
 - **A sampler array's unread tail.** A structure array passed whole may
   have trailing elements no look-up reads. Mesa's `update_array_sizes`
   shrinks the array to its last read element; the split variable here keeps

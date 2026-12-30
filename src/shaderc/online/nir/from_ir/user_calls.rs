@@ -2292,10 +2292,26 @@ impl<'a> Emit<'_, 'a> {
                 _ => None,
             }
         });
-        let new = self.operands(&srcs[..ns], out)?;
+        /* a division by a constant multiplies by its reciprocal, and the
+         * origin table names the divisor ([`Origin::Div`]). A parameter's
+         * is its variable's read, taken here with the operation's own,
+         * and the division is then one by a value: a reciprocal of the
+         * read, which Mesa divides by */
+        let divisor = match m.origin_of(v) {
+            Some(Origin::Div { literal: Some(l) }) => {
+                m.origin_args.get(l as usize).filter(|d| ns < srcs.len() && self.param_of(d.val.0).is_some()).copied()
+            }
+            _ => None,
+        };
+        let mut read = ns;
+        if let Some(d) = divisor {
+            srcs[ns] = d;
+            read += 1;
+        }
+        let new = self.operands(&srcs[..read], out)?;
         self.product = None;
         if let Op::Alu(..) = op {
-            self.scalar_reads(&srcs[..ns], &new[..ns]);
+            self.scalar_reads(&srcs[..read], &new[..read]);
         }
         if let (true, Op::Alu(AluOp::Ieq, [a, ..])) = (compare, m.instrs[i as usize]) {
             if self.shared.is_none() {
@@ -2309,14 +2325,19 @@ impl<'a> Emit<'_, 'a> {
             }
             k += 1;
         });
-        let x = self.next();
-        self.instrs.push(self.arena, op).map_err(oom)?;
-        self.comps.push(self.arena, m.comps_of(v)).map_err(oom)?;
-        self.lanes.push(self.arena, m.lanes.get(i as usize).copied().unwrap_or(0)).map_err(oom)?;
-        self.prec.push(self.arena, m.prec_of(v)).map_err(oom)?;
-        self.origin.push(self.arena, m.origin_of(v).unwrap_or(Origin::Plain)).map_err(oom)?;
-        self.splat.push(self.arena, m.splat_of(v).unwrap_or(Splat::None)).map_err(oom)?;
-        out.push(self.arena, Node::Instr(crate::shaderc::online::ir::InstrId(x))).map_err(oom)?;
+        let mut origin = m.origin_of(v).unwrap_or(Origin::Plain);
+        let lanes = m.lanes.get(i as usize).copied().unwrap_or(0);
+        if let (Some(_), Op::Alu(_, s)) = (divisor, &mut op) {
+            let frcp = Op::Alu(AluOp::Frcp, [new[ns]; 3]);
+            let r = Src::id(ValueId(self.push(frcp, m.comps_of(v), lanes, m.prec_of(v), Splat::None, out)?));
+            (s[1], s[2]) = (r, r);
+            origin = Origin::Div { literal: None };
+        }
+        let splat = m.splat_of(v).unwrap_or(Splat::None);
+        let x = self.push(op, m.comps_of(v), lanes, m.prec_of(v), splat, out)?;
+        if let Some(o) = self.origin.as_mut_slice().get_mut(x as usize) {
+            *o = origin;
+        }
         self.map[i as usize] = x;
         Ok(())
     }

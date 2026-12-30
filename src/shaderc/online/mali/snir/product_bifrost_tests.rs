@@ -489,7 +489,8 @@ fn a_matrix_product_of_a_parameter_is_mesa_s() {
 /// `v * m`, of an integer, of a function that returns the constant, one that passes it on and
 /// one called twice. Then every kind of reader of a constant argument: a `?:` (`select*`), a
 /// comparison, `any`, one lane into several (`lane*`, `scalar*`), a constructor, `mix`, a further
-/// call; and a function that returns a literal, equal to its argument or not (`return*`) (on arch
+/// call; a function that returns a literal, equal to its argument or not (`return*`); and a
+/// constant parameter as a divisor (`divide*`, `param*`) (on arch
 /// 10, tests/mali_snir/plain_programs.rs).
 ///
 /// Revert check: give the argument or the result the literal's value again (lower.rs
