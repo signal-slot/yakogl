@@ -47,12 +47,14 @@ What it does:
    times; each failed read is a warning. A `from fallback` line has a warning
    before it: 1920x1080 is then not a mode the sink offered, and the 800x800
    panel, which shows only its own mode, stays dark.
-3. Draws the frame at the mode's size (`src/pattern.c`): a (40, 40, 40)
-   background with the 800x800 reference picture centred, at (560, 140) in
-   1920x1080, the origin `tools/cts/kvm-region-compare.py` takes by
-   default. When the mode is 800x800 the picture fills the screen. The picture
-   is the one `tools/cts/kvm-region-compare-selftest.sh` builds, so the
-   reference for a comparison is that picture (`pattern_pixel`).
+3. Draws the frame at the mode's size (`src/frame.c`): a (40, 40, 40)
+   background with the 800x800 test picture of `../imx8mn_pattern/pattern.c`
+   centred, at (560, 140) in 1920x1080, the origin
+   `tools/cts/kvm-region-compare.py` takes by default. When the mode is
+   800x800 the picture fills the screen. The reference for a comparison is
+   `driver/samples/imx8mn_pattern/reference.ppm`;
+   `driver/samples/imx8mn_pattern/selftest.sh` checks on the host that the
+   frame holds its pixels.
 4. `yd_imx8mn_display_start`: the pixel clock, the eLCDIF, the DSIM, the
    ADV7535; then `imx8mn_display800: up, WxH on N lanes at <Hz> a lane`.
    N is 4 for every mode. An eLCDIF that Linux left running (a warm reboot) is

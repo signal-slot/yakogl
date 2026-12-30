@@ -23,8 +23,9 @@ if(NOT CONFIG_BOARD_IMX8M_NANO_EVK)
   message(FATAL_ERROR "imx8mn_display800: for imx8m_nano_evk/mimx8mn6/a53 only, not ${BOARD}")
 endif()
 
-target_sources(app PRIVATE src/main.c src/pattern.c)
-target_include_directories(app PRIVATE "${PVR_REPO}/rust/include")
+# The picture and its reference.ppm are samples/imx8mn_pattern's.
+target_sources(app PRIVATE src/main.c src/frame.c ../imx8mn_pattern/pattern.c)
+target_include_directories(app PRIVATE "${PVR_REPO}/rust/include" ../imx8mn_pattern)
 
 if(NOT YAKOGL_DIR)
   set(YAKOGL_DIR "${PVR_REPO}/..")

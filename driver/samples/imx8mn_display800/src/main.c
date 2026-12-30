@@ -3,7 +3,7 @@
 /*
  * imx8mn_display800: the i.MX 8M Nano EVK's HDMI output (LCDIF -> MIPI DSI ->
  * ADV7535) brought up by driver/rust/src/soc/imx8mn/display.rs, showing the
- * 800x800 reference picture (pattern.h) in a 1920x1080 frame, or full screen
+ * 800x800 test picture (frame.h) in a 1920x1080 frame, or full screen
  * when the sink's preferred mode is 800x800 itself. With
  * CONFIG_IMX8MN_DISPLAY800_FORCE_1080P the frame is always 1920x1080.
  * README.md.
@@ -26,8 +26,8 @@
 #include <errno.h>
 #include <stdint.h>
 
+#include "frame.h"
 #include "imx8mn_display.h"
-#include "pattern.h"
 
 /* The largest mode the image draws: 1920x1080, the fallback and the forced one. */
 #define FB_W 1920u
@@ -162,7 +162,7 @@ int main(void)
 		return 0;
 	}
 
-	pattern_draw(fb, mode.hactive, mode.vactive, &ox, &oy);
+	frame_draw(fb, mode.hactive, mode.vactive, &ox, &oy);
 	sys_cache_data_flush_range(fb, (size_t)mode.hactive * mode.vactive * sizeof(fb[0]));
 	phys = k_mem_phys_addr(fb);
 	printk("imx8mn_display800: picture at %u,%u in %ux%u, fb 0x%llx\n", ox, oy, mode.hactive,
