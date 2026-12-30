@@ -1425,7 +1425,10 @@ mod programs {
         };
         const OUTSIDE: FrameError = FrameError::Invalid(INVALID_MOVED);
         let n = end.max(vs.len());
-        buf.get_mut(..vs.len()).ok_or(OUTSIDE)?.copy_from_slice(vs);
+        let (own, after) = buf.get_mut(..n).ok_or(OUTSIDE)?.split_at_mut(vs.len());
+        own.copy_from_slice(vs);
+        /* the words between them that no row gives */
+        after.fill(0);
         for r in moved {
             let (to, from, len) = (usize::from(r.vs_dword), usize::from(r.fs_dword), usize::from(r.dwords));
             let src = fs.get(from..from + len).ok_or(OUTSIDE)?;
