@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-reterminal-glmark2-a0d82e11-cpuarms: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the reTerminal (CM4)
+board=reterminal
+set=glmark2
+commit=a0d82e1192f77d28c5ee82a3d4fca2b3ad048dd6
+date=2026-12-30
+result=cases
+value=ms
+variant=cpuarms
+scope=six glmark2 scenes, 800x600, arms base and uasp (CONFIG_YAKOGL_RUST_UNALIGNED=y + CONFIG_SPEED_OPTIMIZATIONS=y), two boots each in the order base uasp uasp base; arms sp (CONFIG_SPEED_OPTIMIZATIONS=y) and ua (CONFIG_YAKOGL_RUST_UNALIGNED=y) were not run: the SDK defaults a C++ exceptions image to CONFIG_SPEED_OPTIMIZATIONS=y, so sp's .config is byte-identical to base's and ua's to uasp's (sha256 compared after configuring all four); on the reTerminal (CM4), not the Pi 4
