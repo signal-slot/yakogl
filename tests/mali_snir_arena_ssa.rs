@@ -14,6 +14,13 @@
 //! `Tx::close_piece`, lower_vars_to_ssa.rs `lower_closed`), and what is
 //! made next takes the entries of their loads and stores.
 //!
+//! A call `main` makes is one piece from its parameters' stores to the
+//! store of its `<name>_retval` (plan #630 item arena-outer): its
+//! parameters and its `return_tmp` go with it, and `<name>_retval`, which
+//! the call's reader reads later, waits for the whole pass. [`CALLS`] are
+//! calls of each kind, looked at where the translation ends and compiled
+//! both ways.
+//!
 //! [`PEAK`] bounds the arena's peak when a stage's translation ends
 //! (`product::TRANSLATION_PEAK`: of the run so far, so the vertex shader's
 //! is its own and the fragment shader's the larger of the two) on the three
@@ -45,9 +52,9 @@ use yakogl::shaderc::online::mali::snir::{from_ir, product};
 /// translation ends, in bytes: the vertex shader's, the fragment shader's;
 /// none for a figure that is printed alone.
 const PEAK: [(&str, [Option<usize>; 2]); 5] = [
-    ("tools/mali/testdata/deqp_snir_scratch_r3", [Some(6_500_000), None]),
+    ("tools/mali/testdata/deqp_snir_scratch_r3", [Some(6_220_000), None]),
     ("tools/mali/testdata/deqp_snir_scratch_r23", [None, Some(6_730_000)]),
-    ("tools/mali/testdata/deqp_snir_scratch_r79", [Some(3_620_000), Some(4_130_000)]),
+    ("tools/mali/testdata/deqp_snir_scratch_r79", [Some(3_720_000), Some(4_130_000)]),
     ("tools/mali/testdata/deqp_snir_scratch_r24", [None, None]),
     ("tools/mali/testdata/deqp_glsv_phong", [None, None]),
 ];
@@ -75,8 +82,160 @@ fn read(name: &str, ext: &str) -> String {
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
 }
 
+/// One test at a time: each reads the product's counters or switches
+/// `from_ir::REOPEN_ALL`, which are the process's.
+static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn alone() -> std::sync::MutexGuard<'static, ()> {
+    ONE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The vertex shader of the made-up cases below.
+const VS: &str = "attribute vec4 a_pos; varying mediump vec4 v; void main() { v = a_pos; gl_Position = a_pos; }";
+
+/// Calls `main` makes, of every kind of variable a call has of its own
+/// (user_calls.rs: a `param` for each parameter, `return_tmp`,
+/// `<name>_retval`). The cases are made up.
+const CALLS: [(&str, &str); 12] = [
+    (
+        "a value read once",
+        "precision highp float; varying mediump vec4 v; uniform float u;
+         float f(float a, vec3 b) { return a * b.x + b.z; }
+         void main() { gl_FragColor = vec4(f(u, v.xyz)); }",
+    ),
+    (
+        "a mediump value",
+        "precision mediump float; varying mediump vec4 v; uniform float u;
+         vec2 f(vec2 a, float k) { vec2 t = a * k; return t.yx; }
+         void main() { gl_FragColor = vec4(f(v.xy, u), f(v.zw, 2.0)); }",
+    ),
+    (
+        "two reads of two calls in one expression",
+        "precision highp float; varying mediump vec4 v; uniform float u;
+         float f(float a) { return a * a; }
+         void main() { float s = f(u) + f(v.x); gl_FragColor = vec4(s, f(s), s, 1.0); }",
+    ),
+    (
+        "a call as a call's argument",
+        "precision highp float; varying mediump vec4 v; uniform float u;
+         float f(float a) { return a + 1.0; }
+         float g(float a, float b) { return a * b; }
+         void main() { gl_FragColor = vec4(g(f(u), f(f(v.y)))); }",
+    ),
+    (
+        "a call in a call's body",
+        "precision highp float; varying mediump vec4 v; uniform float u;
+         float f(float a) { return a + 1.0; }
+         float g(float a, float b) { float t = f(a); return t * f(b); }
+         void main() { gl_FragColor = vec4(g(u, v.y)); }",
+    ),
+    (
+        "a return before the end",
+        "precision highp float; varying mediump vec4 v; uniform float u;
+         float f(float a) { if (a > 0.5) return a; return 1.0 - a; }
+         void main() { gl_FragColor = vec4(f(u), f(v.x), 0.0, 1.0); }",
+    ),
+    (
+        "out and inout parameters",
+        "precision highp float; varying mediump vec4 v; uniform float u;
+         void f(in float a, out float b, inout float c) { b = a * 2.0; c += a; }
+         void main() { float x; float y = v.x; f(u, x, y); gl_FragColor = vec4(x, y, 0.0, 1.0); }",
+    ),
+    (
+        "a value and an out parameter",
+        "precision highp float; varying mediump vec4 v; uniform float u;
+         float f(float a, out vec2 b) { b = vec2(a, 1.0 - a); return a * 3.0; }
+         void main() { vec2 p; float r = f(u, p); gl_FragColor = vec4(p, r, v.x); }",
+    ),
+    (
+        "a parameter the body assigns",
+        "precision highp float; varying mediump vec4 v; uniform float u;
+         float f(float a) { a = a * 2.0; a += 1.0; return a; }
+         void main() { gl_FragColor = vec4(f(u) * f(v.x)); }",
+    ),
+    (
+        "calls in a loop and in a branch",
+        "precision highp float; varying mediump vec4 v; uniform float u;
+         float f(float a, float b) { return a * b + 0.25; }
+         void main() {
+             float s = 0.0;
+             for (int i = 0; i < 3; i++) { s += f(s, u); }
+             if (v.x > 0.5) { s = f(s, v.y); } else { s = f(v.z, s); }
+             gl_FragColor = vec4(s);
+         }",
+    ),
+    (
+        "a call as a condition, and one whose value nothing reads",
+        "precision highp float; varying mediump vec4 v; uniform float u;
+         float g; float f(float a) { g = a; return a * 0.5; }
+         bool h(float a) { return a > 0.5; }
+         void main() { f(u); float s = g; if (h(v.x)) { s += f(v.y); } gl_FragColor = vec4(s, g, 0.0, 1.0); }",
+    ),
+    (
+        "no parameter and no value",
+        "precision highp float; varying mediump vec4 v; uniform float u;
+         float g; void f() { g = u * v.x; }
+         void main() { f(); gl_FragColor = vec4(g); }",
+    ),
+];
+
+/// The fragment shader `fs` at the translation's end, printed.
+fn translated(fs: &str) -> String {
+    use yakogl::shaderc::online::codegen;
+    use yakogl::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
+    let mut buf = vec![0u8; 16 << 20];
+    let a = Arena::new(&mut buf);
+    let vm = codegen::lower_source_nir(SHC_STAGE_VERTEX, VS.as_bytes(), &[], &a).expect("the vertex stage").module;
+    let fm = codegen::lower_source_nir(SHC_STAGE_FRAGMENT, fs.as_bytes(), &[], &a).expect("the fragment stage").module;
+    let mut sh = from_ir::shader_of(&fm, Some(&vm), &|_| false, &a).unwrap_or_else(|e| panic!("translation: {e:?}"));
+    yakogl::shaderc::online::mali::snir::parse::printed(&mut sh)
+}
+
+/// The outermost call's own variables go to SSA with its piece: where the
+/// translation ends, no `param` and no `return_tmp` of a call `main`
+/// makes is named any more (their loads are `mov`s), while the call's
+/// `<name>_retval`, which its reader reads after the call, still is.
+#[test]
+fn a_call_s_parameters_and_return_tmp_go_with_its_piece() {
+    let _one = alone();
+    for (what, fs) in [CALLS[0], CALLS[2], CALLS[3], CALLS[4]] {
+        let text = translated(fs);
+        for gone in ["deref_var &param ", "deref_var &return_tmp "] {
+            assert!(!text.contains(gone), "{what}: {gone}is still named:\n{text}");
+        }
+        assert!(text.contains("deref_var &retval"), "{what}: <name>_retval waits for the whole pass:\n{text}");
+        /* every variable left to the whole pass: they are all there */
+        from_ir::REOPEN_ALL.store(true, Ordering::Relaxed);
+        let whole = translated(fs);
+        from_ir::REOPEN_ALL.store(false, Ordering::Relaxed);
+        for left in ["deref_var &param ", "deref_var &return_tmp "] {
+            assert!(whole.contains(left), "{what}: {left}is the call's:\n{whole}");
+        }
+    }
+}
+
+/// A call's variables lowered with its piece and by the whole pass alone
+/// give the same words, whatever the call has: `return_tmp` is read by
+/// the store of `<name>_retval` before it goes (a piece that lowered it
+/// at the body's end, while that read was to come, made other shaders),
+/// and a variable that waits (`<name>_retval`, a `return_tmp` two returns
+/// store, an argument of `out`) is the whole pass's.
+#[test]
+fn calls_compile_to_the_words_of_the_whole_pass_alone() {
+    let _one = alone();
+    for (what, fs) in CALLS {
+        let (words, _) = compiled(VS, fs, ARENA).unwrap_or_else(|e| panic!("{what}: refused ({e})"));
+        from_ir::REOPEN_ALL.store(true, Ordering::Relaxed);
+        let whole = compiled(VS, fs, ARENA);
+        from_ir::REOPEN_ALL.store(false, Ordering::Relaxed);
+        let (whole_words, _) = whole.unwrap_or_else(|e| panic!("{what}, no pieces: refused ({e})"));
+        assert!(words == whole_words, "{what}: the words differ from those of the whole pass alone");
+    }
+}
+
 #[test]
 fn a_translation_ends_on_no_more_than_its_bound() {
+    let _one = alone();
     let mut over = Vec::new();
     for (name, bounds) in PEAK {
         let (vs, fs) = (read(name, "vert"), read(name, "frag"));

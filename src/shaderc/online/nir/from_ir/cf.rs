@@ -2372,12 +2372,14 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     for i in l.values() {
                         /* an assignment starts after the one before it
                          * ([`Tx::statement_start`]) */
+                        self.piece_before(i);
                         let (before, block) = (self.last_store, self.block);
                         self.instr(ValueId(i))?;
                         if self.last_store != before && self.block == block {
                             let at = self.made_since(before);
                             self.stmts.push(self.arena, (i, block, at)).map_err(oom)?;
                         }
+                        self.piece_after(i)?;
                     }
                 }
                 /* visit(ir_if) (glsl_to_nir.cpp:801-808) */
