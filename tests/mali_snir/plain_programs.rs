@@ -189,3 +189,11 @@ fn a_product_an_argument_copies_is_read_where_the_copy_is() {
 fn a_matrix_product_of_a_parameter_is_mesa_s() {
     programs_are_mesa_s("helperproduct");
 }
+
+/// A constant argument swizzled from past x beside an equal literal of the body or of the
+/// caller (`f(vec4(a, b, c, d).zyx) + vec4(a, b, c, d)`): the parameter's read has the
+/// argument's lanes and the literal its own.
+#[test]
+fn a_literal_equal_to_an_argument_is_mesa_s() {
+    programs_are_mesa_s("constargument");
+}
