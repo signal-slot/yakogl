@@ -52,8 +52,9 @@ fn pairs_are_mesa_s(dir: &str) {
                 continue;
             }
         };
-        let (off, _, _) = p.vs.secondary.expect("a varying program");
-        let (position, varying) = p.vs.stage.code.split_at(off as usize);
+        /* none where the fragment shader reads no varying */
+        let position = p.vs.secondary.map_or(p.vs.stage.code.len(), |s| s.0 as usize);
+        let (position, varying) = p.vs.stage.code.split_at(position);
         for (code, what) in [(&p.fs.stage.code[..], "fs"), (position, "vs.position"), (varying, "vs.varying")] {
             if !same(code, &read(n, &format!("{what}.code"))) {
                 bad += &format!("{n}: {what} is not Mesa's\n");
@@ -84,6 +85,18 @@ fn a_statement_goes_on_after_the_if_of_its_built_in() {
     pairs_are_mesa_s("builtin_if");
 }
 
+/// A matrix product as the first argument of `faceforward`, whose body has an
+/// `if`: both branches return it. GLSL makes it in each branch; we make it
+/// once ahead of them, which gives these programs the same words.
+///
+/// Revert check: make the product where it is first read (without
+/// `held_products`, nir/from_ir/matrix.rs); one branch then reads what the
+/// other has made.
+#[test]
+fn a_matrix_product_is_made_ahead_of_the_if_of_its_built_in() {
+    pairs_are_mesa_s("product_if");
+}
+
 /// A loop inside one whose iterations are copied out, with an empty block
 /// before it: after a `discard`, or first in a branch.
 ///
@@ -100,6 +113,18 @@ fn a_loop_copied_with_its_outer_loop_keeps_its_phis() {
 #[test]
 fn a_comparison_of_a_built_in_preserves_infinities() {
     pairs_are_mesa_s("builtin_cmp");
+}
+
+/// A function whose body starts with a loop, called first in the block of an
+/// `if` or of an outer loop: what follows the call stays after the loop, also
+/// where it reads what the loop wrote.
+///
+/// Revert check: compare with the place the body started at before its loop
+/// moved it (nir/from_ir/user_calls.rs `call_body`); the statements after the
+/// call are then in front of the loop.
+#[test]
+fn what_follows_a_call_that_starts_with_a_loop_stays_after_it() {
+    pairs_are_mesa_s("call_first");
 }
 
 /// A function whose body starts with a loop, called where the block has no

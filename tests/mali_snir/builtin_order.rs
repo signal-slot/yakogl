@@ -80,6 +80,12 @@ fn a_statement_goes_on_after_the_if_of_its_built_in() {
     programs_are_mesa_s("builtin_if");
 }
 
+/// `faceforward(m * v, i, nref)`: the product is made ahead of the `if`.
+#[test]
+fn a_matrix_product_is_made_ahead_of_the_if_of_its_built_in() {
+    programs_are_mesa_s("product_if");
+}
+
 /// One, two and three iterations of a loop with an inner loop, which has an
 /// empty block before it: after a `discard`, or first in a branch.
 #[test]
@@ -92,6 +98,14 @@ fn a_loop_copied_with_its_outer_loop_keeps_its_phis() {
 #[test]
 fn a_comparison_of_a_built_in_preserves_infinities() {
     programs_are_mesa_s("builtin_cmp");
+}
+
+/// A function whose body starts with a loop, called first in the block of an
+/// `if` or of an outer loop: what follows the call stays after the loop, also
+/// where it reads what the loop wrote.
+#[test]
+fn what_follows_a_call_that_starts_with_a_loop_stays_after_it() {
+    programs_are_mesa_s("call_first");
 }
 
 /// A function whose body starts with a loop, called where the block has no
