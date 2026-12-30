@@ -2483,8 +2483,9 @@ pub fn fb_flip_y(c: &GlContext) -> bool {
     c.bound_framebuffer == 0 && !c.default_y_up
 }
 
-/* Deleting an attached object breaks the attachment in the framebuffer that
- * is bound and in no other (ES 2.0 4.4.3 for a renderbuffer, 3.7.13 for a
+/* Deleting an attached object breaks the attachment in the framebuffers that
+ * are bound and in no other (ES 3.0 4.4.2: GL_DRAW_FRAMEBUFFER's and
+ * GL_READ_FRAMEBUFFER's, which are one in ES 2.0; ES 2.0 4.4.3 for a renderbuffer, 3.7.13 for a
  * texture: "as if FramebufferRenderbuffer had been called ... for each
  * attachment point to which this image was attached in the currently bound
  * framebuffer"). A framebuffer that is not bound keeps the attachment, name
@@ -2493,11 +2494,14 @@ pub fn fb_flip_y(c: &GlContext) -> bool {
  * after re-creating an object under the same name. Detaching everywhere is
  * how this read until 2026-09-22 and it cost both. */
 fn detach_from_bound(c: &mut GlContext, type_: GLenum, name: GLuint) {
-    let bound = c.bound_framebuffer;
-    let Some(fb) = c.framebuffer(bound) else { return };
-    for slot in [&mut fb.color, &mut fb.depth, &mut fb.stencil].into_iter().chain(fb.color_n.iter_mut()) {
-        if slot.type_ == type_ && slot.name == name {
-            *slot = NO_ATTACHMENT;
+    let (draw, read) = (c.bound_framebuffer, read_framebuffer(c));
+    /* one framebuffer bound to both targets is visited once */
+    for bound in [Some(draw), (read != draw).then_some(read)].into_iter().flatten() {
+        let Some(fb) = c.framebuffer(bound) else { continue };
+        for slot in [&mut fb.color, &mut fb.depth, &mut fb.stencil].into_iter().chain(fb.color_n.iter_mut()) {
+            if slot.type_ == type_ && slot.name == name {
+                *slot = NO_ATTACHMENT;
+            }
         }
     }
 }
@@ -2545,8 +2549,8 @@ pub(super) fn share_attachment(c: &GlContext, a: GLuint, b: GLuint) -> bool {
         .any(|x| attachment_points(fb).any(|y| y.type_ == x.type_ && y.name == x.name))
 }
 
-/* The orphan rule. Deleting an object detaches it from the framebuffer that
- * is bound and from no other (ES 2.0 3.7.13 / 4.4.3; `detach_from_bound`),
+/* The orphan rule. Deleting an object detaches it from the framebuffers that
+ * are bound and from no other (ES 2.0 3.7.13 / 4.4.3; `detach_from_bound`),
  * so a framebuffer that is not bound keeps reading the deleted object's
  * IMAGE. Objects live in fixed pools indexed by name, and until 2026-09-24
  * the delete freed the slot at once: the next glGen* handed the same name
@@ -2616,7 +2620,7 @@ pub fn texture_orphan_moved(c: &mut GlContext, from: GLuint, to: GLuint) {
 }
 
 /// The deleted texture `texture` (glDeleteTextures): detached from the bound
-/// framebuffer; true when it is still held elsewhere and must stay an orphan
+/// framebuffers; true when it is still held elsewhere and must stay an orphan
 /// rather than be freed (ES 2.0 3.7.13; the orphan rule above).
 pub fn texture_deleted(c: &mut GlContext, texture: GLuint) -> bool {
     detach_from_bound(c, GL_TEXTURE, texture);
@@ -2644,7 +2648,7 @@ pub(super) fn clear_target_mark(c: &GlContext, ti: usize) {
     }
 }
 
-/// Detach a deleted renderbuffer from the bound framebuffer (ES 2.0 4.4.3);
+/// Detach a deleted renderbuffer from the bound framebuffers (ES 3.0 4.4.2);
 /// true when another framebuffer still holds it (the orphan rule above).
 fn renderbuffer_deleted(c: &mut GlContext, renderbuffer: GLuint) -> bool {
     super::draw::flush_parked_clear(c); /* it may be one of its images */
