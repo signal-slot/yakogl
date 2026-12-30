@@ -41,7 +41,9 @@
 //!   (one `load_deref` per operand, as glsl_to_nir has one per
 //!   `ir_dereference_variable`); a built-in's call reads it once for each
 //!   of its arguments ([`Origin::Builtin`]'s arguments, which its
-//!   expansion's steps read too);
+//!   expansion's steps read too); the terms of a matrix product of it
+//!   share one read, which the product's translation makes one per column
+//!   ([`product_before`]);
 //! - the body's `return e` stores `e` in `return_tmp`; after the copies
 //!   back, `<name>_retval` is stored from it, and the caller's read of the
 //!   call's value is a read of `<name>_retval`. A built-in's call returned
@@ -748,6 +750,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         ctors,
         lowps,
         shared: None,
+        product: None,
     };
     let body = e.list(m.body, 0)?;
     if e.map.contains(&u32::MAX) {
@@ -1308,6 +1311,10 @@ struct Emit<'m, 'a> {
     /// the values of one dereference's selects are made, until the next
     /// read of the parameter (the next select's).
     shared: Option<(u32, u8, u32, u32)>,
+    /// The parameter's read the instruction being made shares with the
+    /// term before it of one matrix product ([`product_before`]): (old
+    /// value, new read).
+    product: Option<(u32, u32)>,
 }
 
 /// `a && b` or `a || b` whose right operand has a side effect, as the
@@ -1905,10 +1912,14 @@ impl<'a> Emit<'_, 'a> {
         None
     }
 
-    /// The read of a parameter the run-time index's compares share for the
-    /// old value `v` ([`Emit::shared`]), when no read of it is ready: its
-    /// call, parameter and new read.
+    /// The read of a parameter the terms of a matrix product share for the
+    /// old value `v` ([`Emit::product`]), or a run-time index's compares
+    /// ([`Emit::shared`]) when no read of it is ready: its call, parameter
+    /// and new read.
     fn shared_read(&self, v: u32) -> Option<(u32, u8, u32)> {
+        if let Some((_, x)) = self.product.filter(|p| p.0 == v) {
+            return self.param_of(v).map(|(k, j)| (k, j, x));
+        }
         let (k, j, old, x) = self.shared?;
         (old == v && self.ready_reads(k, j) == 0 && self.param_of(v) == Some((k, j))).then_some((k, j, x))
     }
@@ -2228,7 +2239,15 @@ impl<'a> Emit<'_, 'a> {
         if !compare && !select_value(m, i) {
             self.shared = None;
         }
+        self.product = product_before(m, i).and_then(|(vec, before, slot)| {
+            let x = *self.map.get(before as usize)?;
+            match self.instrs.as_slice().get(x as usize) {
+                Some(Op::Alu(_, new)) => Some((vec, new[slot].val.0)),
+                _ => None,
+            }
+        });
         let new = self.operands(&srcs[..ns], out)?;
+        self.product = None;
         if let Op::Alu(..) = op {
             self.scalar_reads(&srcs[..ns], &new[..ns]);
         }
@@ -2254,6 +2273,34 @@ impl<'a> Emit<'_, 'a> {
         out.push(self.arena, Node::Instr(crate::shaderc::online::ir::InstrId(x))).map_err(oom)?;
         self.map[i as usize] = x;
         Ok(())
+    }
+}
+
+/// The term of a matrix product ahead of the term `i`, of the same vector:
+/// the vector's value, that term and the vector's place in its operands.
+/// The front end reads the vector once for all the terms: `m * v` is a
+/// multiplication and an `Ffma` for each other column, each adding to the
+/// one before ([`Origin::MatVec`]), `v * m` one dot product for each
+/// column, one right after the other (lower.rs `columns_times_vec`,
+/// `vec_times_mat`). GLSL reads it once for each column
+/// (lower_mat_op_to_vec.cpp:157-208), which the translation of a product
+/// makes from the one read (matrix.rs, vec_mat.rs), of a parameter's
+/// variable as of any other. A `dot` the source wrote is a built-in's call.
+fn product_before(m: &Module<'_>, i: u32) -> Option<(u32, u32, usize)> {
+    let &Op::Alu(op, srcs) = m.def(ValueId(i))? else { return None };
+    match (op, m.origin_of(ValueId(i))?) {
+        (AluOp::Ffma, Origin::MatVec) => {
+            let before = srcs[2].val;
+            let &Op::Alu(_, [_, vec, _]) = m.def(before)? else { return None };
+            (m.origin_of(before) == Some(Origin::MatVec) && vec.val == srcs[1].val).then_some((vec.val.0, before.0, 1))
+        }
+        (AluOp::Fdot2 | AluOp::Fdot3 | AluOp::Fdot4, Origin::Plain) => {
+            let before = i.checked_sub(1)?;
+            let &Op::Alu(dot, [vec, ..]) = m.def(ValueId(before))? else { return None };
+            (dot == op && vec == srcs[0] && m.origin_of(ValueId(before)) == Some(Origin::Plain))
+                .then_some((vec.val.0, before, 0))
+        }
+        _ => None,
     }
 }
 

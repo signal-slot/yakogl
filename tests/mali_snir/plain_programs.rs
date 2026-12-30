@@ -180,3 +180,12 @@ fn constant_matrix_expressions_are_mesa_s() {
 fn a_product_an_argument_copies_is_read_where_the_copy_is() {
     programs_are_mesa_s("productread");
 }
+
+/// A function whose parameter is the vector of a matrix product (`vec2 rot(vec2 p, float
+/// a) { return mat2(cos(a), sin(a), -sin(a), cos(a)) * p; }`), the matrix written there,
+/// a constant, a uniform, a parameter or another function's; called once and twice, in
+/// its own argument and in a loop.
+#[test]
+fn a_matrix_product_of_a_parameter_is_mesa_s() {
+    programs_are_mesa_s("helperproduct");
+}
