@@ -2661,10 +2661,25 @@ pub fn compile_program_stage<'s>(
     if shader_nir_held_off() {
         return Err(snir::PassError::Refused { pass: "the tests", shape: "the old path alone (OldPathAlone)" });
     }
-    let p = snir::product::compile_program(src, scratch)?;
-    let vs_moved = p.vs_moved;
-    let mut sc = if stage == SHC_STAGE_VERTEX { p.vs } else { p.fs };
+    let mut p = snir::product::compile_program(src, scratch)?;
+    let sc = if stage == SHC_STAGE_VERTEX { &mut p.vs } else { &mut p.fs };
     sc.info.program = program;
+    program_stage_record(stage, src, sc, &p.vs_moved, scratch, keep)
+}
+
+/// [`compile_program_stage`]'s record of `sc`, the code of `stage`. A frame
+/// of its own: what the record is made in is large, and in the caller's
+/// frame it would lie under the whole compile of the program.
+#[cfg(any(feature = "host-test", mali_snir))]
+#[inline(never)]
+fn program_stage_record<'s>(
+    stage: u32,
+    src: snir::product::Sources<'_>,
+    sc: &StageCode<'_>,
+    vs_moved: &snir::select::Moved,
+    scratch: &'s Arena<'s>,
+    keep: &'static Arena<'static>,
+) -> Result<(ShcShader, Blocks<'s>), snir::PassError> {
     let glsl = if stage == SHC_STAGE_VERTEX { src.vs } else { src.fs };
     let front = |_| snir::PassError::Refused { pass: "the product's record", shape: "the front end refuses the stage" };
     let l = lower_source(stage, glsl, &[], scratch).map_err(front)?;
@@ -2694,12 +2709,12 @@ pub fn compile_program_stage<'s>(
      * `with_moved_rows`) */
     let l = if stage == SHC_STAGE_VERTEX && vs_moved.any() {
         let fl = lower_source(SHC_STAGE_FRAGMENT, src.fs, &[], scratch).map_err(front)?;
-        snir::product::with_moved_rows(l, &fl, &vs_moved, scratch)?
+        snir::product::with_moved_rows(l, &fl, vs_moved, scratch)?
     } else {
         l
     };
     let rec = |_| snir::PassError::Refused { pass: "the product's record", shape: "the record does not fit" };
-    let (sh, names) = record(stage, &l, at_front_end, &sc, scratch, keep).map_err(rec)?;
+    let (sh, names) = record(stage, &l, at_front_end, sc, scratch, keep).map_err(rec)?;
     let blocks = Blocks::of(&l.reflection).named(names).declared_as(declared);
     Ok((sh, blocks))
 }
