@@ -263,7 +263,7 @@ with FINDINGS-gc.md's.
 
 ## After: buffer map reuse (item 4, map half, 2026-10-18)
 
-`5ed9e1c2`: a write map of a buffer that a pending kick reads no longer allocates at every map. The buffer keeps the storages it moves off (two per buffer, 16 in all, `src/gl/buffer.rs` "Retired storages") and takes one back once its kicks are done; with the window's one frame in flight it cycles through three storages, so after the first two maps no map allocates. A busy `glMapBufferRange` with `GL_MAP_INVALIDATE_RANGE_BIT` copies only the bytes outside the mapped range. A busy `glMapBufferOES` still copies the whole buffer (OES_mapbuffer keeps every byte the caller does not write). `tests/gl_map_buffer_reuse.rs` pins both cases.
+`5ed9e1c2`: a write map of a buffer that a pending kick reads no longer allocates at every map. The buffer keeps the storages it moves off (two per buffer, 16 in all, `src/gl/buffer.rs` "Retired storages") and takes one back once its kicks are done; with the window's one frame in flight it cycles through three storages, so after the first two maps no map allocates. A busy `glMapBufferRange` with `GL_MAP_INVALIDATE_RANGE_BIT` copies only the bytes outside the mapped range. A busy `glMapBufferOES` still writes the whole buffer to the new storage (OES_mapbuffer keeps every byte the caller does not write), but since `d0c8f827a` the source is a cached copy in the C heap instead of uncached GPU memory; the storage is read only to make that copy, or when the buffer can have none (`carry_source` in `src/gl/buffer.rs`; `gl-buffer-update.md`, "The cached copy"). `tests/gl_map_buffer_reuse.rs` pins both cases.
 
 Host harness, GC7000 build (`GM2_PROFILE=1 GM2_FRAMES=200 GM2_ENTRIES='^buffer'`, two runs each, ms a frame, wall):
 
