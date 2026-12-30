@@ -448,6 +448,16 @@ impl Bo<'_> {
         Ok((0..len).map(|i| unsafe { core::ptr::read_volatile(p.add(i)) }).collect())
     }
 
+    /// The 32-bit little-endian words `at` of the 32 bytes at `offset`.
+    pub fn words<const N: usize>(&self, offset: u64, at: [usize; N]) -> Result<[u32; N]> {
+        let p = self.range(offset, 32)?.cast::<u32>();
+        if !p.is_aligned() || at.iter().any(|&i| i >= 8) {
+            return Err(Error::Refused(format!("{}: no words at {offset:#x}", self.label)));
+        }
+        // SAFETY: aligned and inside the live mapping (checked).
+        Ok(at.map(|i| u32::from_le(unsafe { p.add(i).read_volatile() })))
+    }
+
     /// GET_BO_OFFSET: the address the kernel reports for this handle now,
     /// which is the CREATE_BO address for the life of the handle
     /// (panfrost_drm.h:253-257).

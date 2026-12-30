@@ -461,10 +461,11 @@ fn job_faults(s: &mut State, id: i64, heads: &[u64]) {
             else {
                 break;
             };
-            let Ok(h) = b.read(at - b.gpu().get(), 32) else { break };
-            let word = |o: usize| u32::from_le_bytes([h[o], h[o + 1], h[o + 2], h[o + 3]]);
-            jobs.push((at, word(0), u64::from(word(8)) | u64::from(word(12)) << 32));
-            let next = u64::from(word(24)) | u64::from(word(28)) << 32;
+            /* a word a load, and the five that are read: the memory is
+             * uncached, and a frame has a job a draw */
+            let Ok(h) = b.words(at - b.gpu().get(), [0, 2, 3, 6, 7]) else { break };
+            jobs.push((at, h[0], u64::from(h[1]) | u64::from(h[2]) << 32));
+            let next = u64::from(h[3]) | u64::from(h[4]) << 32;
             if next == 0 {
                 break;
             }
