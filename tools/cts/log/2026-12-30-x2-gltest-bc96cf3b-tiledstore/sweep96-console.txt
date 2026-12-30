@@ -1,0 +1,354 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gl_test sweep image (first case 96, SEL=256) on the X2 at bc96cf3b (uboot-mmc, owned tiled storage): UART2 console from the U-Boot hook line to the image reset; yk-record: progress lines left out
+yakogl-netboot: once=gltest-sweep96-f1e3385bf0dc2a70-1798672427
+Saving Environment to MMC... Writing to redundant MMC(2)... OK
+yakogl-netboot: cleared
+3346056 bytes read in 81 ms (39.4 MiB/s)
+yakogl-netboot: go 0x60000000
+## Starting application at 0x60000000 ...
+x2 display: cold (HDMIMIX off), 1920x1080 at 148500000 Hz
+I: hdmi: health 0x0 at init
+I: GPC: gpu-share-logic on
+I: GPC: gpu-3d on
+I: identity 0x14010000: GC7000 rev 0x6204 product 0x70003 customer 0x11 eco 0 (built 20181228 13363800)
+I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+I: GC7000 bring-up milestone 1 complete (Rust; core clock 800000000 Hz, carveout 0x80000000+128M)
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+Secondary CPU core 1 (MPID:0x1) is up
+Secondary CPU core 2 (MPID:0x2) is up
+Secondary CPU core 3 (MPID:0x3) is up
+I: hdmi: on = -22 (stage 0, cold), PLL P 0 M 0 S 0 -> 0 Hz (0 ppm), 0.000 Hz
+I: gc_gl_test: case 7 on the GC7000UL, skipping 25,26,39
+I: carveout: 0x80000000 (128 MiB) at 0x68000000
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: MTLB at 0x80000000, carveout 0x80000000+131072K identity-mapped in 32 slave tables
+I: irq 35 connected
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+I: render service up: 30 events, pool 130688 KiB free
+gl_test: start (case=-1 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+I: osal(gc): ready
+gl_test: no case 96
+gl_test:   varyings15: all fifteen arrive ( 4, 4) = 0xff00ff00  want 0xff00ff00  ok  [check 1]
+gl_test:   varyings15: all fifteen arrive (59, 4) = 0xff00ff00  want 0xff00ff00  ok  [check 2]
+gl_test:   varyings15: all fifteen arrive (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 3]
+gl_test:   varyings15: all fifteen arrive ( 4,59) = 0xff00ff00  want 0xff00ff00  ok  [check 4]
+gl_test: case 97 varyings15: PASS
+gl_test:   uniloop: count 0             (16,48) = 0xff000000  want 0xff000000  ok  [check 1]
+gl_test:   uniloop: count 1             (48,48) = 0xff000010  want 0xff000010  ok  [check 2]
+gl_test:   uniloop: count 7             (16,16) = 0xff000070  want 0xff000070  ok  [check 3]
+gl_test:   uniloop: count 4097          (48,16) = 0xfff00000  want 0xfff00000  ok  [check 4]
+gl_test: case 98 uniloop: PASS
+gl_test: no case 99
+gl_test:   idxtex: vidx 1 fidx 2        (32,32) = 0x4cb233cc  want 0x4db333cc  ok  [check 1]
+gl_test:   idxtex: vidx 3 fidx 0        (32,32) = 0xb24d9966  want 0xb34d9966  ok  [check 2]
+gl_test: case 100 idxtex: PASS
+gl_test:   cubebias: bias 0 reads level 0 (0xff0000ff)
+gl_test:   cubebias: bias 0 -> level 0  (32,32) = 0xff0000ff  want 0xff0000ff  ok  [check 1]
+gl_test:   cubebias: bias 1 reads level 1 (0xff00ff00)
+gl_test:   cubebias: bias 1 -> level 1  (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 2]
+gl_test:   cubebias: bias 2 reads level 2 (0xffff0000)
+gl_test:   cubebias: bias 2 -> level 2  (32,32) = 0xffff0000  want 0xffff0000  ok  [check 3]
+gl_test:   cubebias: textureCubeLod 0 reads level 0 (0xff0000ff)
+gl_test:   cubebias: lod 0 -> level 0   (32,32) = 0xff0000ff  want 0xff0000ff  ok  [check 4]
+gl_test:   cubebias: textureCubeLod 1 reads level 1 (0xff00ff00)
+gl_test:   cubebias: lod 1 -> level 1   (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 5]
+gl_test:   cubebias: textureCubeLod 2 reads level 2 (0xffff0000)
+gl_test:   cubebias: lod 2 -> level 2   (32,32) = 0xffff0000  want 0xffff0000  ok  [check 6]
+gl_test:   cubebias: textureCubeLod 3 reads level 3 (0xff00ffff)
+gl_test:   cubebias: lod 3 -> level 3   (32,32) = 0xff00ffff  want 0xff00ffff  ok  [check 7]
+gl_test: case 101 cubebias: PASS
+gl_test:   R+A: (1,0,0,0.5)             0 of 4096 pixels wrong  ok
+gl_test:   G, scissored                 0 of 4096 pixels wrong  ok
+gl_test:   B, fused; quad yellow        0 of 4096 pixels wrong  ok
+gl_test: case 102 maskclear: PASS
+gl_test:   maskdepth: under B, R from A and G from B (32,32) = 0xff00ffff  want 0xff00ffff  ok  [check 1]
+gl_test:   maskdepth: A only            ( 8, 8) = 0xff0000ff  want 0xff0000ff  ok  [check 2]
+gl_test: case 103 maskdepth: PASS
+gl_test:   divloop: band 0 loops 0      ( 4,16) = 0xff000000  want 0xff000000  ok  [check 1]
+gl_test:   divloop nested: band 0 n 0 outer 0 ( 4,48) = 0x00000000  want 0x00000000  ok  [check 2]
+gl_test:   divloop: band 1 loops 1      (12,16) = 0xff000010  want 0xff000010  ok  [check 3]
+gl_test:   divloop nested: band 1 n 0 outer 1 (12,48) = 0x20000000  want 0x20000000  ok  [check 4]
+gl_test:   divloop: band 2 loops 2      (20,16) = 0xff000020  want 0xff000020  ok  [check 5]
+gl_test:   divloop nested: band 2 n 0 outer 2 (20,48) = 0x40000000  want 0x40000000  ok  [check 6]
+gl_test:   divloop: band 3 loops 3      (28,16) = 0xff000030  want 0xff000030  ok  [check 7]
+gl_test:   divloop nested: band 3 n 2 outer 3 (28,48) = 0x60000020  want 0x60000020  ok  [check 8]
+gl_test:   divloop: band 4 loops 4      (36,16) = 0xff000040  want 0xff000040  ok  [check 9]
+gl_test:   divloop nested: band 4 n 3 outer 4 (36,48) = 0x80000030  want 0x80000030  ok  [check 10]
+gl_test:   divloop: band 5 loops 5      (44,16) = 0xff000050  want 0xff000050  ok  [check 11]
+gl_test:   divloop nested: band 5 n 6 outer 4 (44,48) = 0x80000060  want 0x80000060  ok  [check 12]
+gl_test:   divloop: band 6 loops 6      (52,16) = 0xff000060  want 0xff000060  ok  [check 13]
+gl_test:   divloop nested: band 6 n 6 outer 2 (52,48) = 0x40000060  want 0x40000060  ok  [check 14]
+gl_test:   divloop: band 7 loops 4096   (60,16) = 0xfff00000  want 0xfff00000  ok  [check 15]
+gl_test:   divloop nested: band 7 n 8 outer 2 (60,48) = 0x40000080  want 0x40000080  ok  [check 16]
+gl_test: case 104 divloop: PASS
+gl_test:   sprite GL (24,39) s,t,b      = 0xff800808  want 0xff800808  ok  [check 1]
+gl_test:   sprite GL (39,39) s,t,b      = 0xff8008f7  want 0xff8008f7  ok  [check 2]
+gl_test:   sprite GL (24,24) s,t,b      = 0xff80f708  want 0xff80f708  ok  [check 3]
+gl_test:   sprite GL (39,24) s,t,b      = 0xff80f7f7  want 0xff80f7f7  ok  [check 4]
+gl_test:   outside the sprite GL (23,32) = 0xff000000  want 0xff000000  ok  [check 5]
+gl_test: case 105 pointcoordvary: PASS
+gl_test:   mrt3 clear   attachment 0 = 0xff808080  want 0xff808080
+gl_test:   mrt3 clear   attachment 1 = 0xff808080  want 0xff808080
+gl_test:   mrt3 clear   attachment 2 = 0xff808080  want 0xff808080
+gl_test:   mrt3 draw    attachment 0 = 0xff0000ff  want 0xff0000ff
+gl_test:   mrt3 draw    attachment 1 = 0xff00ff00  want 0xff00ff00
+gl_test:   mrt3 draw    attachment 2 = 0xffff0000  want 0xffff0000
+gl_test:   mrt3 hole clear attachment 0 = 0xff000000  want 0xff000000
+gl_test:   mrt3 hole clear attachment 1 = 0xff00ff00  want 0xff00ff00
+gl_test:   mrt3 hole clear attachment 2 = 0xff000000  want 0xff000000
+gl_test:   mrt3 hole draw  attachment 0 = 0xff0000ff  want 0xff0000ff
+gl_test:   mrt3 hole draw  attachment 1 = 0xff00ff00  want 0xff00ff00
+gl_test:   mrt3 hole draw  attachment 2 = 0xffff0000  want 0xffff0000
+gl_test:   mrt3 fail mask (0-2 clear, 3-5 draw, 6-8 NONE draw, 9-11 NONE clear) = 0  want 0  ok  [check 1]
+gl_test: case 106 mrt3: PASS
+gl_test:   missed box, then full clear  0 of 4096 pixels wrong  ok
+gl_test:   masked clear, then colour    0 of 4096 pixels wrong  ok
+gl_test: case 107 clearload: PASS
+I: yakogl: program 4 has no uniform 'fidx'
+I: yakogl: program 4 has no uniform 'fcols'
+gl_test:   uniidx A: four reads, each right after its movar (sum 0.75) = 0xff0000bf  want 0xff0000bf  ok
+I: yakogl: program 6 has no uniform 'ui_zero'
+I: yakogl: program 6 has no uniform 'ui_one'
+I: yakogl: program 6 has no uniform 'ui_three'
+I: yakogl: program 6 has no uniform 'fidx'
+I: yakogl: program 6 has no uniform 'fcols'
+gl_test:   uniidx B: u_arr[2], read right after its movar (0.2) = 0xff000033  want 0xff000033  ok
+I: yakogl: program 8 has no uniform 'ui_zero'
+I: yakogl: program 8 has no uniform 'ui_one'
+I: yakogl: program 8 has no uniform 'ui_three'
+I: yakogl: program 8 has no uniform 'fidx'
+I: yakogl: program 8 has no uniform 'fcols'
+gl_test:   uniidx C: u_arr[2], read five instructions after its movar (0.2) = 0xff000033  want 0xff000033  ok
+I: yakogl: program 10 has no uniform 'ui_zero'
+I: yakogl: program 10 has no uniform 'ui_one'
+I: yakogl: program 10 has no uniform 'ui_two'
+I: yakogl: program 10 has no uniform 'ui_three'
+I: yakogl: program 10 has no uniform 'u_arr'
+gl_test:   uniidx D: vec4 fcols[fidx], read right after its movar = 0xff996633  want 0xff996633  ok
+gl_test:   uniidx fail mask (bit 0 A .. 3 D) = 0  want 0  ok  [check 1]
+gl_test: case 108 uniidx: PASS
+gl_test: no case 109
+gl_test: no case 110
+gl_test: no case 111
+gl_test:   u_false false: green (funcB did not run) (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 1]
+gl_test:   u_false true: red            (32,32) = 0xff0000ff  want 0xff0000ff  ok  [check 2]
+gl_test: case 112 affectand: PASS
+gl_test:   cubemap: face 0 level 0 texel (12, 4) read face 0 level 0 (12, 4) 0xff40c000 ok
+gl_test:   cubemap: face 0 level 1 texel ( 6, 2) read face 0 level 1 ( 6, 2) 0xff206001 ok
+gl_test:   cubemap: face 0 level 2 texel ( 3, 1) read face 0 level 2 ( 3, 1) 0xff103002 ok
+gl_test:   cubemap: face 0 level 3 texel ( 1, 0) read face 0 level 3 ( 1, 0) 0xff001003 ok
+gl_test:   cubemap: face 0 level 4 texel ( 0, 0) read face 0 level 4 ( 0, 0) 0xff000004 ok
+gl_test:   cubemap: face 1 level 0 texel (12, 4) read face 1 level 0 (12, 4) 0xff40c010 ok
+gl_test:   cubemap: face 1 level 1 texel ( 6, 2) read face 1 level 1 ( 6, 2) 0xff206011 ok
+gl_test:   cubemap: face 1 level 2 texel ( 3, 1) read face 1 level 2 ( 3, 1) 0xff103012 ok
+gl_test:   cubemap: face 1 level 3 texel ( 1, 0) read face 1 level 3 ( 1, 0) 0xff001013 ok
+gl_test:   cubemap: face 1 level 4 texel ( 0, 0) read face 1 level 4 ( 0, 0) 0xff000014 ok
+gl_test:   cubemap: face 2 level 0 texel (12, 4) read face 2 level 0 (12, 4) 0xff40c020 ok
+gl_test:   cubemap: face 2 level 1 texel ( 6, 2) read face 2 level 1 ( 6, 2) 0xff206021 ok
+gl_test:   cubemap: face 2 level 2 texel ( 3, 1) read face 2 level 2 ( 3, 1) 0xff103022 ok
+gl_test:   cubemap: face 2 level 3 texel ( 1, 0) read face 2 level 3 ( 1, 0) 0xff001023 ok
+gl_test:   cubemap: face 2 level 4 texel ( 0, 0) read face 2 level 4 ( 0, 0) 0xff000024 ok
+gl_test:   cubemap: face 3 level 0 texel (12, 4) read face 3 level 0 (12, 4) 0xff40c030 ok
+gl_test:   cubemap: face 3 level 1 texel ( 6, 2) read face 3 level 1 ( 6, 2) 0xff206031 ok
+gl_test:   cubemap: face 3 level 2 texel ( 3, 1) read face 3 level 2 ( 3, 1) 0xff103032 ok
+gl_test:   cubemap: face 3 level 3 texel ( 1, 0) read face 3 level 3 ( 1, 0) 0xff001033 ok
+gl_test:   cubemap: face 3 level 4 texel ( 0, 0) read face 3 level 4 ( 0, 0) 0xff000034 ok
+gl_test:   cubemap: face 4 level 0 texel (12, 4) read face 4 level 0 (12, 4) 0xff40c040 ok
+gl_test:   cubemap: face 4 level 1 texel ( 6, 2) read face 4 level 1 ( 6, 2) 0xff206041 ok
+gl_test:   cubemap: face 4 level 2 texel ( 3, 1) read face 4 level 2 ( 3, 1) 0xff103042 ok
+gl_test:   cubemap: face 4 level 3 texel ( 1, 0) read face 4 level 3 ( 1, 0) 0xff001043 ok
+gl_test:   cubemap: face 4 level 4 texel ( 0, 0) read face 4 level 4 ( 0, 0) 0xff000044 ok
+gl_test:   cubemap: face 5 level 0 texel (12, 4) read face 5 level 0 (12, 4) 0xff40c050 ok
+gl_test:   cubemap: face 5 level 1 texel ( 6, 2) read face 5 level 1 ( 6, 2) 0xff206051 ok
+gl_test:   cubemap: face 5 level 2 texel ( 3, 1) read face 5 level 2 ( 3, 1) 0xff103052 ok
+gl_test:   cubemap: face 5 level 3 texel ( 1, 0) read face 5 level 3 ( 1, 0) 0xff001053 ok
+gl_test:   cubemap: face 5 level 4 texel ( 0, 0) read face 5 level 4 ( 0, 0) 0xff000054 ok
+gl_test:   cubemap: candidate 0 fits every fetch
+gl_test:   cubemap: candidate 1 does not fit every fetch
+gl_test:   cubemap: candidate 2 does not fit every fetch
+gl_test:   cubemap: candidate 3 does not fit every fetch
+gl_test:   cubemap: candidate 4 does not fit every fetch
+gl_test:   cubemap: candidate 5 does not fit every fetch
+gl_test:   cubemap wrong fetches (bit face*5+level) = 0  want 0  ok  [check 1]
+gl_test:   cubemap layouts that fit every fetch (bit 0 ours .. 5) = 1  want 1  ok  [check 2]
+gl_test: case 113 cubemap: PASS
+gl_test:   cubelod: LINEAR vertex lod 3: 4096 of 4096 pixels off level 3's +X colour (seamless ES 3.0: not judged)
+gl_test:   cubelod: LINEAR vertex lod 4: 4096 of 4096 pixels off level 4's +X colour (seamless ES 3.0: not judged)
+gl_test:   cubelod: LINEAR vertex lod 6: 4096 of 4096 pixels off level 4's +X colour (seamless ES 3.0: not judged)
+gl_test:   cubelod: LINEAR fragment lod 3: 2940 of 4096 pixels off level 3's +X colour (seamless ES 3.0: not judged)
+gl_test:   cubelod: LINEAR fragment lod 4: 4095 of 4096 pixels off level 4's +X colour (seamless ES 3.0: not judged)
+gl_test:   cubelod: LINEAR fragment lod 6: 4095 of 4096 pixels off level 4's +X colour (seamless ES 3.0: not judged)
+gl_test:   cubelod: NEAREST vertex lod 3: 0 of 4096 pixels off level 3's +X colour
+gl_test:   cubelod: nearest vertex lod 3 (32,32) = 0xffc89600  want 0xffc89600  ok  [check 1]
+gl_test:   cubelod: NEAREST vertex lod 4: 0 of 4096 pixels off level 4's +X colour
+gl_test:   cubelod: nearest vertex lod 4 (32,32) = 0xffc8c800  want 0xffc8c800  ok  [check 2]
+gl_test:   cubelod: NEAREST vertex lod 6: 0 of 4096 pixels off level 4's +X colour
+gl_test:   cubelod: nearest vertex lod 6 (32,32) = 0xffc8c800  want 0xffc8c800  ok  [check 3]
+gl_test:   cubelod: NEAREST fragment lod 3: 0 of 4096 pixels off level 3's +X colour
+gl_test:   cubelod: nearest fragment lod 3 (32,32) = 0xffc89600  want 0xffc89600  ok  [check 4]
+gl_test:   cubelod: NEAREST fragment lod 4: 0 of 4096 pixels off level 4's +X colour
+gl_test:   cubelod: nearest fragment lod 4 (32,32) = 0xffc8c800  want 0xffc8c800  ok  [check 5]
+gl_test:   cubelod: NEAREST fragment lod 6: 0 of 4096 pixels off level 4's +X colour
+gl_test:   cubelod: nearest fragment lod 6 (32,32) = 0xffc8c800  want 0xffc8c800  ok  [check 6]
+gl_test: case 114 cubelod: PASS
+gl_test: no case 115
+I: yakogl: program 6 has no uniform 'u_k'
+gl_test:   uniidxe: D's fcols[fidx], VS indexes too (32,32) = 0xff996633  want 0xff996633  ok  [check 1]
+gl_test: case 116 uniidxe: PASS
+I: yakogl: program 8 has no uniform 'vcols'
+I: yakogl: program 8 has no uniform 'vidx'
+gl_test:   uniidxf: D's fcols[fidx], VS has a uniform (32,32) = 0xff996633  want 0xff996633  ok  [check 1]
+gl_test: case 117 uniidxf: PASS
+gl_test: no case 118
+gl_test:   pbuffer GL (0,0)             = 0xff600000  want 0xff600000  ok  [check 1]
+gl_test:   pbuffer GL (63,0)            = 0xff6000fc  want 0xff6000fc  ok  [check 2]
+gl_test:   pbuffer GL (0,63)            = 0xff60fc00  want 0xff60fc00  ok  [check 3]
+gl_test:   pbuffer GL (40,20)           = 0xff6050a0  want 0xff6050a0  ok  [check 4]
+gl_test: case 119 pbufup: PASS
+gl_test:   uniidxg: fcols[fidx], texld between the movar and the read (32,32) = 0xff4c3319  want 0xff4d331a  ok  [check 1]
+gl_test: case 120 uniidxg: PASS
+gl_test:   uniidxh: fcols[fidx], texld after the read (32,32) = 0xff4c3319  want 0xff4d331a  ok  [check 1]
+gl_test: case 121 uniidxh: PASS
+gl_test:   uniidxi: fcols[fidx], texld before the movar (32,32) = 0xff4c3319  want 0xff4d331a  ok  [check 1]
+gl_test: case 122 uniidxi: PASS
+gl_test: no case 123
+gl_test: no case 124
+gl_test: no case 125
+gl_test: case 126 etcmip: PASS
+gl_test:   lines 0 x 10 row 43: r 254 g   1 t 0.004  M0 0.003 M1 0.000 M2 -0.029
+gl_test:   lines 0 x 11 row 43: r 238 g  17 t 0.067  M0 0.067 M1 0.067 M2 0.035
+gl_test:   lines 0 x 12 row 43: r 222 g  33 t 0.129  M0 0.130 M1 0.133 M2 0.098
+gl_test:   lines 0 x 13 row 43: r 205 g  50 t 0.196  M0 0.194 M1 0.200 M2 0.162
+gl_test:   lines 0 x 14 row 43: r 189 g  66 t 0.259  M0 0.257 M1 0.267 M2 0.225
+gl_test:   lines 0 x 15 row 43: r 173 g  82 t 0.322  M0 0.321 M1 0.333 M2 0.289
+gl_test:   lines 0 x 16 row 43: r 157 g  98 t 0.384  M0 0.384 M1 0.400 M2 0.352
+gl_test:   lines 0 x 17 row 43: r 141 g 114 t 0.447  M0 0.448 M1 0.467 M2 0.416
+gl_test:   lines 0 x 18 row 43: r 124 g 130 t 0.512  M0 0.511 M1 0.533 M2 0.479
+gl_test:   lines 0 x 19 row 43: r 108 g 147 t 0.576  M0 0.575 M1 0.600 M2 0.543
+gl_test:   lines 0 x 20 row 43: r  92 g 163 t 0.639  M0 0.638 M1 0.667 M2 0.606
+gl_test:   lines 0 x 21 row 43: r  76 g 179 t 0.702  M0 0.702 M1 0.733 M2 0.670
+gl_test:   lines 0 x 22 row 43: r  60 g 195 t 0.765  M0 0.765 M1 0.800 M2 0.733
+gl_test:   lines 0 x 23 row 43: r  43 g 211 t 0.831  M0 0.829 M1 0.867 M2 0.797
+gl_test:   lines 0 x 24 row 43: r  27 g 228 t 0.894  M0 0.892 M1 0.933 M2 0.860
+gl_test:   lines 0 x 25 row 43: r  11 g 244 t 0.957  M0 0.956 M1 1.000 M2 0.924
+gl_test:   lines 0: covered 10..25, worst LSB M0 0.6 M1 11.0 M2 8.7 -> fit 0x1
+gl_test:   lines 1 x 10 row 23: r 254 g   1 t 0.004  M0 0.003 M1 0.000 M2 -0.029
+gl_test:   lines 1 x 11 row 23: r 238 g  17 t 0.067  M0 0.067 M1 0.067 M2 0.035
+gl_test:   lines 1 x 12 row 22: r 222 g  33 t 0.129  M0 0.130 M1 0.133 M2 0.098
+gl_test:   lines 1 x 13 row 22: r 205 g  50 t 0.196  M0 0.194 M1 0.200 M2 0.162
+gl_test:   lines 1 x 14 row 21: r 189 g  66 t 0.259  M0 0.257 M1 0.267 M2 0.225
+gl_test:   lines 1 x 15 row 21: r 173 g  82 t 0.322  M0 0.321 M1 0.333 M2 0.289
+gl_test:   lines 1 x 16 row 20: r 157 g  98 t 0.384  M0 0.384 M1 0.400 M2 0.352
+gl_test:   lines 1 x 17 row 20: r 141 g 114 t 0.447  M0 0.448 M1 0.467 M2 0.416
+gl_test:   lines 1 x 18 row 19: r 124 g 130 t 0.512  M0 0.511 M1 0.533 M2 0.479
+gl_test:   lines 1 x 19 row 19: r 108 g 147 t 0.576  M0 0.575 M1 0.600 M2 0.543
+gl_test:   lines 1 x 20 row 18: r  92 g 163 t 0.639  M0 0.638 M1 0.667 M2 0.606
+gl_test:   lines 1 x 21 row 18: r  76 g 179 t 0.702  M0 0.702 M1 0.733 M2 0.670
+gl_test:   lines 1 x 22 row 17: r  60 g 195 t 0.765  M0 0.765 M1 0.800 M2 0.733
+gl_test:   lines 1 x 23 row 17: r  43 g 211 t 0.831  M0 0.829 M1 0.867 M2 0.797
+gl_test:   lines 1 x 24 row 16: r  27 g 228 t 0.894  M0 0.892 M1 0.933 M2 0.860
+gl_test:   lines 1 x 25 row 16: r  11 g 244 t 0.957  M0 0.956 M1 1.000 M2 0.924
+gl_test:   lines 1: covered 10..25, worst LSB M0 0.6 M1 11.0 M2 8.7 -> fit 0x1
+gl_test:   lines fit (0-2 M0/M1/M2 horizontal, 3-5 diagonal) = 9  want 9  ok  [check 1]
+gl_test: case 127 lines: PASS
+gl_test:   uniidxj: fcols[fidx].ba beside a varying's rg (32,32) = 0xff99ffff  want 0xff99ffff  ok  [check 1]
+gl_test: case 128 uniidxj: PASS
+gl_test: vstexlod pass 0, constant coordinate and lod (one level, VS): 64 of 64 points right, 0 pixels between them not black
+gl_test: vstexlod pass 1, the control (one level, VS): 64 of 64 points right, 0 pixels between them not black
+gl_test: vstexlod pass 2, lod 0.00 NEAREST (level 0) (VS, unit 0): 64 of 64 points right, 0 pixels between them not black
+gl_test: vstexlod pass 3, lod 1.00 NEAREST (level 0) (VS, unit 0): 64 of 64 points right, 0 pixels between them not black
+gl_test: vstexlod pass 4, lod 2.00 NEAREST (level 0) (VS, unit 0): 64 of 64 points right, 0 pixels between them not black
+gl_test: vstexlod pass 5, lod 0.00 mipmap (VS, unit 0): 64 of 64 points right, 0 pixels between them not black
+gl_test: vstexlod pass 6, lod 1.00 mipmap (VS, unit 0): 64 of 64 points right, 0 pixels between them not black
+gl_test: vstexlod pass 7, lod 2.00 mipmap (VS, unit 0): 64 of 64 points right, 0 pixels between them not black
+gl_test: vstexlod pass 8, lod -1.74 mipmap (VS, unit 0): 64 of 64 points right, 0 pixels between them not black
+gl_test: vstexlod pass 9, lod -1.74 NEAREST (level 0) (VS, unit 0): 64 of 64 points right, 0 pixels between them not black
+gl_test: vstexlod pass 10, unit 1 (FS, the other texture): 64 of 64 points right, 0 pixels between them not black
+gl_test: vstexlod pass 11: dEQP's grid
+gl_test: vstexlod grid (dEQP's 127x127, 1225804 bytes of client arrays, one draw): 0 of 4096 pixels wrong
+gl_test: case 129 vstexlod: PASS
+gl_test: no case 130
+gl_test: no case 131
+gl_test: narrowla arm 0 (expanded into RGBA8)
+gl_test:   narrowla L8     0 of 4096 pixels wrong
+gl_test:   narrowla A8     0 of 4096 pixels wrong
+gl_test:   narrowla LA8    0 of 4096 pixels wrong
+gl_test:   narrowla mip    0 of 16 pixels not level 1 (0xffc8c8c8 at the corner)
+gl_test: narrowla arm 1 (narrow, TEXTURE_FORMAT L8/A8/A8L8)
+gl_test:   narrowla L8     0 of 4096 pixels wrong
+gl_test:   narrowla A8     0 of 4096 pixels wrong
+gl_test:   narrowla LA8    0 of 4096 pixels wrong
+gl_test:   narrowla mip    0 of 16 pixels not level 1 (0xffc8c8c8 at the corner)
+gl_test:   narrowla fail mask           = 0  want 0  ok  [check 1]
+gl_test: case 132 narrowla: PASS
+gl_test: no case 133
+gl_test: no case 134
+gl_test: no case 135
+gl_test: no case 136
+gl_test: no case 137
+gl_test:   deriv: default framebuffer (8,8) ( 8, 8) = 0xffbfbfbf  want 0xffbfbfbf  ok  [check 1]
+gl_test:   deriv: default framebuffer (40,20) (40,20) = 0xffbfbfbf  want 0xffbfbfbf  ok  [check 2]
+gl_test:   deriv: default framebuffer (55,57) (55,57) = 0xffbfbfbf  want 0xffbfbfbf  ok  [check 3]
+gl_test:   deriv: fbo (8,8)             ( 8, 8) = 0xffbfbfbf  want 0xffbfbfbf  ok  [check 4]
+gl_test:   deriv: fbo (40,20)           (40,20) = 0xffbfbfbf  want 0xffbfbfbf  ok  [check 5]
+gl_test:   deriv: fbo (55,57)           (55,57) = 0xffbfbfbf  want 0xffbfbfbf  ok  [check 6]
+gl_test: case 138 deriv: PASS
+gl_test: no case 139
+gl_test: no case 140
+gl_test:   arrays: instances 0-1 red    (16,48) = 0xff0000ff  want 0xff0000ff  ok  [check 1]
+gl_test:   arrays: instance 3 half green (48,48) = 0x80008000  want 0x80008000  ok  [check 2]
+gl_test:   arrays: top left = clear     (16,16) = 0xff000000  want 0xff000000  ok  [check 3]
+gl_test:   arrays: top right = clear    (48,16) = 0xff000000  want 0xff000000  ok  [check 4]
+gl_test:   elements: instances 0-1 red  (16,48) = 0xff0000ff  want 0xff0000ff  ok  [check 5]
+gl_test:   elements: instance 3 half green (48,48) = 0x80008000  want 0x80008000  ok  [check 6]
+gl_test:   elements: top left = clear   (16,16) = 0xff000000  want 0xff000000  ok  [check 7]
+gl_test:   elements: top right = clear  (48,16) = 0xff000000  want 0xff000000  ok  [check 8]
+gl_test: case 141 es3instdiv: PASS
+gl_test:   unibranch: then arm          ( 8, 8) = 0xff5a347d  want 0xff5a347d  ok  [check 1]
+gl_test:   unibranch: then arm          (40,20) = 0xff5a347d  want 0xff5a347d  ok  [check 2]
+gl_test:   unibranch: then arm          (55,57) = 0xff5a347d  want 0xff5a347d  ok  [check 3]
+gl_test:   unibranch: else arm          ( 8, 8) = 0xff996082  want 0xff996082  ok  [check 4]
+gl_test:   unibranch: else arm          (40,20) = 0xff996082  want 0xff996082  ok  [check 5]
+gl_test:   unibranch: else arm          (55,57) = 0xff996082  want 0xff996082  ok  [check 6]
+gl_test: case 142 unibranch: PASS
+gl_test: no case 143
+gl_test: all: 20 of 48 cases failed (28 passed; 0 timed out; first failure case 96 at index 0; second failure case 99; 0 skipped, first skip case -1); precompiled hits 0, compiler runs 141
+gl_test: done
+I: gc_gl_test: the suite took 2 s
+osal(gc): pending frees: high-water 0/128, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept), held peak 0 KiB
+osal(gc): ds surfaces peak 1/32, ds bytes peak 16384, ds given up 0, ds refused 0 (all live 0, no surface 0)
+osal(gc): log: 0 causes logged once, 0 repeats not printed
+I: gc_gl_test: 28 of 48 cases passed; failures: first case 96, second case 99; 0 skipped, the first case -1
+E: gc_gl_test: FAIL at least one case failed
+E: === GC7000 stall dump: gc_gl_test failed ===
+E: fences: next 116, completed 115; irq errors 0
+E: hi: CLOCK_CONTROL 0x00040100 IDLE_STATE 0x7ffffffe AXI_STATUS 0x000000fd INTR_ENBL 0xffffffff
+E: idle: BUSY -> FE (0x7ffffffe; a set bit means idle)
+E: pm: POWER_CONTROLS 0x00140021 MODULE_STATUS 0x002000fc PULSE_EATER 0x015d0880
+E: fe: DMA_ADDRESS 0x80046b20 DMA_DEBUG_STATE 0x00000800 (cmd state 0, dma state 0)
+E: fe: DMA_LOW 0x40000002 DMA_HIGH 0x80046b20 COMMAND_ADDRESS 0x00000000 IDLE_STATE 0x7ffffffe
+E: ring: 0x80044000, pos 2764 dwords, idle-loop WAIT at 2760
+E: ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop
+E:   ring[2756] 0x48000000
+E:   ring[2757] 0x00000701
+E:   ring[2758] 0x08010e01
+E:   ring[2759] 0x00000040
+E:   ring[2760] 0x38005f5e  <- FE
+E:   ring[2761] 0x00000000
+E:   ring[2762] 0x40000002
+E:   ring[2763] 0x80046b20
+E: mmu: SEC_STATUS 0x00000000 SEC_CONTROL 0x00000001 fault addr 0x00000000
+E: sec: SEC_COMMAND_CONTROL 0x00000000
+E: irq: INTR_ACKNOWLEDGE 0x00000000
+E: irq: line 35 GIC pend 0 enable 1, isr entered 115 times
+E: === 0 events in flight ===
+I: resetting the SoC
