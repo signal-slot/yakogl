@@ -849,7 +849,7 @@ static int z_query(uint32_t what, void *out, size_t out_sz)
 	}
 	/* OSAL_QUERY_V3D_TFU_MIN_BYTES/_RUN/_QUEUE: not answered, they carry the
 	 * 4.2 job (no IOC); the 7.1 entry is osal_v3d71_tfu (the file comment) */
-	if (what == OSAL_QUERY_CLOCK_NS || what == OSAL_QUERY_DRAW_STATS)
+	if (what == OSAL_QUERY_CLOCK_NS || what == OSAL_QUERY_CYCLES || what == OSAL_QUERY_DRAW_STATS)
 		return osal_zephyr_timing_query(what, out, out_sz);
 	return -ENOTSUP;
 }

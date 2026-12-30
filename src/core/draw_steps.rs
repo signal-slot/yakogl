@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 
-//! Where a draw's CPU time goes, step by step, on the OSAL's clock
-//! (`osal::clock_ns`, OSAL_QUERY_CLOCK_NS), reported to the OSAL.
+//! Where a draw's CPU time goes, step by step, on the OSAL's clock, reported
+//! to the OSAL in nanoseconds.
+//!
+//! A lap reads the OSAL's raw counter where it has one (OSAL_QUERY_CYCLES)
+//! and sums counter ticks; the scope's sums are converted to nanoseconds
+//! once, when it is reported, so a lap costs no division. An OSAL without a
+//! raw counter is asked once and then timed with `osal::clock_ns`
+//! (OSAL_QUERY_CLOCK_NS), in nanoseconds throughout.
 //!
 //! The question it answers: the i.MX8MP cluster's frame 2 spent about
 //! 2.75 s inside glDraw* with the online compiler, none of it compiling and
@@ -138,6 +144,28 @@ pub struct OsalDrawStats {
 /* zephyr_timing.c pins the C side to the same size: 8 * OSAL_DRAW_STEPS + 8 */
 const _: () = assert!(STEPS == 15 && core::mem::size_of::<OsalDrawStats>() == 8 * STEPS + 8);
 
+/// `struct osal_cycles` (osal_internal.h): the raw counter at one moment.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OsalCycles {
+    pub cycles: u64,
+    /// The counter's rate, ticks a second: the same at every read.
+    pub hz: u64,
+}
+/* zephyr_timing.c pins the C side to the same size */
+const _: () = assert!(core::mem::size_of::<OsalCycles>() == 16);
+
+/// `ticks` of a `hz` counter in nanoseconds, rounded down, as zephyr_timing.c
+/// converts its clock: whole seconds and the remainder apart, as the ticks
+/// times 1e9 overflow 64 bits after minutes.
+fn ticks_to_ns(ticks: u64, hz: u64) -> u64 {
+    match ticks.checked_mul(1_000_000_000) {
+        /* one division: a scope's sums are far below the overflow */
+        Some(t) => t / hz,
+        None => (ticks / hz).wrapping_mul(1_000_000_000).wrapping_add(ticks % hz * 1_000_000_000 / hz),
+    }
+}
+
 /// The PMU counters a lap reads: [0] the cycle counter, [1..] the event
 /// counters (`OSAL_PMU_COUNTERS`, osal_internal.h).
 pub const PMU_COUNTERS: usize = 7;
@@ -187,10 +215,13 @@ pub fn pmu_delta(c: usize, from: u64, to: u64) -> u64 {
 
 /// The scope being timed: its steps so far, the running sum the exclusive
 /// laps subtract from, and how many timers are live in it; the same for the
-/// PMU counts, and whether any lap read the PMU.
+/// PMU counts, and whether any lap read the PMU. Until the report, `stats.ns`
+/// and `sum` are in the clock's ticks: of a `hz` counter, or nanoseconds
+/// where `hz` is 0.
 struct Scope {
     stats: OsalDrawStats,
     sum: u64,
+    hz: u64,
     depth: u32,
     pmu: OsalDrawPmu,
     pmu_sum: [u64; PMU_COUNTERS],
@@ -200,6 +231,7 @@ struct Scope {
 static SCOPE: Global<Scope> = Global::new(Scope {
     stats: OsalDrawStats { ns: [0; STEPS], untimed: 0, upload: 0 },
     sum: 0,
+    hz: 0,
     depth: 0,
     pmu: OsalDrawPmu { count: [[0; PMU_COUNTERS]; STEPS], event: [0; PMU_COUNTERS], unread: 0 },
     pmu_sum: [0; PMU_COUNTERS],
@@ -218,6 +250,9 @@ fn scope() -> &'static mut Scope {
 /// installed later, one that may keep totals) is a new answer, so it is
 /// asked again.
 static OFF_FOR: AtomicUsize = AtomicUsize::new(0);
+
+/// As [`OFF_FOR`], for the raw counter (OSAL_QUERY_CYCLES).
+static CYCLES_OFF_FOR: AtomicUsize = AtomicUsize::new(0);
 
 /// As [`OFF_FOR`], for the PMU reads (OSAL_QUERY_PMU_READ).
 static PMU_OFF_FOR: AtomicUsize = AtomicUsize::new(0);
@@ -244,6 +279,19 @@ fn off_for(which: &AtomicUsize) -> bool {
     false
 }
 
+/// The clock now, as (ticks, rate): the raw counter and its rate, or, where
+/// the OSAL has none, nanoseconds and 0. Its first refusal of the counter
+/// stops the asking, as [`OFF_FOR`] the timing. `None`: no clock.
+fn now() -> Option<(u64, u64)> {
+    if !off_for(&CYCLES_OFF_FOR) {
+        match osal::cycles() {
+            Ok(c) if c.hz != 0 => return Some((c.cycles, c.hz)),
+            _ => CYCLES_OFF_FOR.store(ops_id(), Ordering::Relaxed),
+        }
+    }
+    osal::clock_ns().map(|ns| (ns, 0))
+}
+
 /// The PMU counters now, or `None` where the OSAL reads none: its first
 /// refusal (-ENOTSUP, or any error) stops the reads, as [`OFF_FOR`] the
 /// timing.
@@ -262,6 +310,7 @@ fn pmu_now() -> Option<OsalPmuRead> {
 /// previous lap (or [`Timer::start`]) under a step, less what nested timers
 /// counted meanwhile. The outermost timer reports the scope when it ends.
 pub struct Timer {
+    /// The clock's ticks at the last lap.
     at: Option<u64>,
     counted: u64,
     pmu_at: Option<OsalPmuRead>,
@@ -272,7 +321,11 @@ impl Timer {
     pub fn start() -> Timer {
         let s = scope();
         s.depth += 1;
-        let (at, pmu_at) = if off() { (None, None) } else { (osal::clock_ns(), pmu_now()) };
+        let (at, pmu_at) = if off() { (None, None) } else { (now(), pmu_now()) };
+        let at = at.map(|(ticks, hz)| {
+            s.hz = hz;
+            ticks
+        });
         Timer { at, counted: s.sum, pmu_at, pmu_counted: s.pmu_sum }
     }
 
@@ -281,9 +334,12 @@ impl Timer {
         if off() {
             return;
         }
-        let now = osal::clock_ns();
-        let pmu = pmu_now();
+        let read = now();
         let s = scope();
+        let now = read.map(|(ticks, hz)| {
+            s.hz = hz;
+            ticks
+        });
         match (self.at, now) {
             (Some(a), Some(b)) => {
                 let nested = s.sum.wrapping_sub(self.counted);
@@ -295,6 +351,18 @@ impl Timer {
         }
         self.at = now;
         self.counted = s.sum;
+        /* without a PMU the counts are not touched */
+        if self.pmu_at.is_some() || !off_for(&PMU_OFF_FOR) {
+            self.lap_pmu(step);
+        }
+    }
+
+    /// [`Timer::lap`]'s PMU counts. Apart from the lap, which without a PMU
+    /// then keeps no room for the counters.
+    #[inline(never)]
+    fn lap_pmu(&mut self, step: Step) {
+        let pmu = pmu_now();
+        let s = scope();
         match (self.pmu_at, pmu) {
             (None, None) => {}
             (Some(a), Some(b)) if a.cpu == b.cpu => {
@@ -350,27 +418,46 @@ impl Drop for Timer {
         if s.depth != 0 {
             return;
         }
-        let mut stats = core::mem::take(&mut s.stats);
         s.sum = 0;
-        let mut pmu = core::mem::take(&mut s.pmu);
+        let hz = core::mem::take(&mut s.hz);
         let pmu_any = core::mem::take(&mut s.pmu_any);
-        s.pmu_sum = [0; PMU_COUNTERS];
-        if off() {
-            return;
+        /* reported where they are summed, then cleared for the next scope */
+        if !off() {
+            if hz != 0 {
+                for ns in s.stats.ns.iter_mut().filter(|ns| **ns != 0) {
+                    *ns = ticks_to_ns(*ns, hz);
+                }
+            }
+            /* an OSAL that keeps no totals answers -ENOTSUP: stop timing */
+            if osal::report_draw_stats(&mut s.stats) == -crate::util::ENOTSUP {
+                OFF_FOR.store(ops_id(), Ordering::Relaxed);
+            }
+            if pmu_any && osal::report_draw_pmu(&mut s.pmu) == -crate::util::ENOTSUP {
+                PMU_OFF_FOR.store(ops_id(), Ordering::Relaxed);
+            }
         }
-        /* an OSAL that keeps no totals answers -ENOTSUP: stop timing */
-        if osal::report_draw_stats(&mut stats) == -crate::util::ENOTSUP {
-            OFF_FOR.store(ops_id(), Ordering::Relaxed);
-        }
-        if pmu_any && osal::report_draw_pmu(&mut pmu) == -crate::util::ENOTSUP {
-            PMU_OFF_FOR.store(ops_id(), Ordering::Relaxed);
+        s.stats = OsalDrawStats::default();
+        /* the PMU counts are large: cleared only when a lap wrote them */
+        if pmu_any {
+            s.pmu = OsalDrawPmu::default();
+            s.pmu_sum = [0; PMU_COUNTERS];
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::pmu_delta;
+    use super::{pmu_delta, ticks_to_ns};
+
+    /// Ticks to nanoseconds, rounded down, at a rate that does not divide a
+    /// second (54 MHz), past the point where ticks times 1e9 overflow.
+    #[test]
+    fn ticks_convert_to_nanoseconds_rounded_down() {
+        assert_eq!(ticks_to_ns(1, 54_000_000), 18);
+        assert_eq!(ticks_to_ns(27, 54_000_000), 500);
+        let hour = 3600 * 54_000_000u64;
+        assert_eq!(ticks_to_ns(hour + 1, 54_000_000), 3_600_000_000_018);
+    }
 
     /// The cycle counter wraps at 2^64, an event counter at 2^32: a read
     /// past the wrap is the count since, not a huge number.

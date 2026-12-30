@@ -101,6 +101,10 @@ pub const OSAL_QUERY_GC_FRAME_OPEN: u32 = 9;
 /// backend times its CPU texture tiling with it (`v3d_tiling_time`), the GL
 /// core and the GC7000 backend the steps of a draw (`draw_steps`).
 pub const OSAL_QUERY_CLOCK_NS: u32 = 10;
+/// out = [`crate::draw_steps::OsalCycles`]: the raw counter behind
+/// [`OSAL_QUERY_CLOCK_NS`] and its rate, which a draw step's lap reads so
+/// that it converts nothing (`draw_steps`); -ENOTSUP where the OSAL has none.
+pub const OSAL_QUERY_CYCLES: u32 = 27;
 /// out = `u32`: the smallest tiled image the V3D backend hands to the TFU
 /// (0 or no answer: none; the CPU tiles everything).
 pub const OSAL_QUERY_V3D_TFU_MIN_BYTES: u32 = 11;
@@ -613,6 +617,26 @@ pub fn clock_ns() -> Option<u64> {
     (rc == 0).then_some(ns)
 }
 
+/// The OSAL's raw counter ([`OSAL_QUERY_CYCLES`]), or the query's error:
+/// -ENOTSUP where the OSAL has none, -ENODEV without a query op.
+pub fn cycles() -> Result<crate::draw_steps::OsalCycles, i32> {
+    let Some(query) = ops().and_then(|o| o.query) else { return Err(-crate::util::ENODEV) };
+    let mut c = crate::draw_steps::OsalCycles::default();
+    // SAFETY: the struct's C layout and size (draw_steps.rs pins it).
+    let rc = unsafe {
+        query(
+            OSAL_QUERY_CYCLES,
+            &mut c as *mut crate::draw_steps::OsalCycles as *mut c_void,
+            core::mem::size_of::<crate::draw_steps::OsalCycles>(),
+        )
+    };
+    if rc == 0 {
+        Ok(c)
+    } else {
+        Err(rc)
+    }
+}
+
 /// Hand one timed scope's draw steps to the OSAL (OSAL_QUERY_DRAW_STATS),
 /// which adds them to its totals. The query's return: -ENOTSUP where the
 /// OSAL keeps none, -ENODEV without a query op.
@@ -933,6 +957,7 @@ mod tests {
         let header = include_str!("../../osal/osal_internal.h");
         for line in [
             format!("#define OSAL_QUERY_CLOCK_NS {}u\n", super::OSAL_QUERY_CLOCK_NS),
+            format!("#define OSAL_QUERY_CYCLES {}u\n", super::OSAL_QUERY_CYCLES),
             format!("#define OSAL_QUERY_DRAW_STATS {}u\n", super::OSAL_QUERY_DRAW_STATS),
             format!("#define OSAL_DRAW_STEPS {}u\n", crate::draw_steps::STEPS),
             format!("#define OSAL_QUERY_PMU_READ {}u\n", super::OSAL_QUERY_PMU_READ),
@@ -948,10 +973,28 @@ mod tests {
         ] {
             let body = &src[src.find("static int z_query(").expect("a query op")..];
             let body = &body[..body.find("\n}\n").expect("the function's end")];
-            for id in ["OSAL_QUERY_CLOCK_NS", "OSAL_QUERY_DRAW_STATS", "OSAL_QUERY_PMU_READ", "OSAL_QUERY_DRAW_PMU"] {
+            for id in [
+                "OSAL_QUERY_CLOCK_NS",
+                "OSAL_QUERY_CYCLES",
+                "OSAL_QUERY_DRAW_STATS",
+                "OSAL_QUERY_PMU_READ",
+                "OSAL_QUERY_DRAW_PMU",
+            ] {
                 assert!(body.contains(id), "{name}'s z_query names {id}");
             }
             assert_eq!(body.matches("osal_zephyr_timing_query(what, out, out_sz)").count(), 1, "{name}");
+        }
+        /* the OSALs that read no PMU route the clock and its counter */
+        for (name, src) in [
+            ("zephyr_v3d71.c", include_str!("../../osal/zephyr_v3d71.c")),
+            ("zephyr_mali.c", include_str!("../../osal/zephyr_mali.c")),
+            ("zephyr_mali_jm.c", include_str!("../../osal/zephyr_mali_jm.c")),
+        ] {
+            let body = &src[src.find("static int z_query(").expect("a query op")..];
+            let body = &body[..body.find("\n}\n").expect("the function's end")];
+            for id in ["OSAL_QUERY_CLOCK_NS", "OSAL_QUERY_CYCLES", "OSAL_QUERY_DRAW_STATS"] {
+                assert!(body.contains(id), "{name}'s z_query names {id}");
+            }
         }
     }
 }

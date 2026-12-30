@@ -5,13 +5,15 @@
  * zephyr_gc.c, zephyr_v3d.c), in one place so the three cannot drift apart:
  *
  *   OSAL_QUERY_CLOCK_NS    the 64-bit cycle counter in nanoseconds;
+ *   OSAL_QUERY_CYCLES      the same counter as it is, with its rate (a draw
+ *                          step's lap: no division);
  *   OSAL_QUERY_DRAW_STATS  one timed scope's draw steps (src/core/draw_steps.rs),
  *                          added to the totals osal_draw_stats returns;
  *   OSAL_QUERY_PMU_READ    the CPU's PMU counters (CONFIG_YAKOGL_DRAW_STEP_PMU);
  *   OSAL_QUERY_DRAW_PMU    one timed scope's PMU counts per step, added to the
  *                          totals osal_draw_pmu returns.
  *
- * Each OSAL's query op hands these four ids to osal_zephyr_timing_query.
+ * Each OSAL's query op hands these five ids to osal_zephyr_timing_query.
  * Single-threaded by the GL contract, like the library that reports.
  */
 
@@ -28,7 +30,8 @@
 /* src/core/draw_steps.rs OsalDrawStats has the same layout (its size is pinned
  * there to the same number) */
 BUILD_ASSERT(sizeof(struct osal_draw_stats) == 8u * OSAL_DRAW_STEPS + 8u, "struct osal_draw_stats layout");
-/* and OsalPmuRead, OsalDrawPmu */
+/* and OsalCycles, OsalPmuRead, OsalDrawPmu */
+BUILD_ASSERT(sizeof(struct osal_cycles) == 16u, "struct osal_cycles layout");
 BUILD_ASSERT(sizeof(struct osal_pmu_read) == 8u * OSAL_PMU_COUNTERS + 8u, "struct osal_pmu_read layout");
 BUILD_ASSERT(sizeof(struct osal_draw_pmu) == 8u * OSAL_DRAW_STEPS * OSAL_PMU_COUNTERS + 4u * OSAL_PMU_COUNTERS + 4u,
 	     "struct osal_draw_pmu layout");
@@ -53,6 +56,27 @@ static int clock_ns(void *out, size_t out_sz)
 		return -ENOTSUP;
 	}
 	*(uint64_t *)out = cyc / hz * 1000000000ull + cyc % hz * 1000000000ull / hz;
+	return 0;
+#else
+	(void)out;
+	(void)out_sz;
+	return -ENOTSUP;
+#endif
+}
+
+static int clock_cycles(void *out, size_t out_sz)
+{
+#ifdef CONFIG_TIMER_HAS_64BIT_CYCLE_COUNTER
+	if (out == NULL || out_sz != sizeof(struct osal_cycles)) {
+		return -EINVAL;
+	}
+	struct osal_cycles *c = out;
+
+	c->hz = (uint64_t)sys_clock_hw_cycles_per_sec();
+	if (c->hz == 0u) {
+		return -ENOTSUP;
+	}
+	c->cycles = k_cycle_get_64();
 	return 0;
 #else
 	(void)out;
@@ -265,6 +289,8 @@ int osal_zephyr_timing_query(uint32_t what, void *out, size_t out_sz)
 	switch (what) {
 	case OSAL_QUERY_CLOCK_NS:
 		return clock_ns(out, out_sz);
+	case OSAL_QUERY_CYCLES:
+		return clock_cycles(out, out_sz);
 	case OSAL_QUERY_DRAW_STATS:
 #ifdef CONFIG_YAKOGL_DRAW_STEP_STATS
 		return draw_stats_add(out, out_sz);

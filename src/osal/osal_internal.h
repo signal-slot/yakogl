@@ -101,6 +101,11 @@ struct osal_v3d_cpu_of {
  * backend the steps of a draw (src/core/draw_steps.rs); without an answer each
  * counts its time as not measured, never as zero. */
 #define OSAL_QUERY_CLOCK_NS 10u
+/* out = struct osal_cycles: the 64-bit cycle counter behind
+ * OSAL_QUERY_CLOCK_NS, unconverted, and its rate, which a draw step's lap
+ * reads (src/core/draw_steps.rs). -ENOTSUP where the OSAL has none (Linux):
+ * the library then times its laps with OSAL_QUERY_CLOCK_NS. */
+#define OSAL_QUERY_CYCLES 27u
 /* out = uint32_t: the smallest tiled image, in bytes, the V3D backend hands
  * to the texture formatting unit instead of tiling it on the CPU
  * (CONFIG_YAKOGL_V3D_TFU_MIN_BYTES on Zephyr), read at init. Answered only
@@ -215,6 +220,10 @@ struct osal_draw_stats {
 	uint64_t ns[OSAL_DRAW_STEPS];
 	uint32_t untimed; /* laps the clock could not time: not measured, not zero */
 	uint32_t upload;  /* a report: 1, the scope is a buffer upload call, not a draw */
+};
+struct osal_cycles {
+	uint64_t cycles;
+	uint64_t hz; /* ticks a second */
 };
 /* The PMU counters of a draw step (src/core/draw_steps.rs PMU_COUNTERS):
  * [0] the cycle counter (PMCCNTR_EL0, 64 bits), [1..6] the event counters
@@ -395,8 +404,8 @@ bool osal_draw_stats(uint64_t ns[OSAL_DRAW_STEPS], uint32_t *untimed);
  * no PMU, or no draw yet): not measured, never zero. */
 bool osal_draw_pmu(struct osal_draw_pmu *out);
 /* The answers zephyr_timing.c gives for each Zephyr OSAL's query op:
- * OSAL_QUERY_CLOCK_NS, OSAL_QUERY_DRAW_STATS, OSAL_QUERY_PMU_READ and
- * OSAL_QUERY_DRAW_PMU; -ENOTSUP for any other. */
+ * OSAL_QUERY_CLOCK_NS, OSAL_QUERY_CYCLES, OSAL_QUERY_DRAW_STATS,
+ * OSAL_QUERY_PMU_READ and OSAL_QUERY_DRAW_PMU; -ENOTSUP for any other. */
 int osal_zephyr_timing_query(uint32_t what, void *out, size_t out_sz);
 /* One line naming this OSAL's GPU memory now, NUL-terminated into
  * buf[n]: what is allocated, the frees it holds, and how large an
