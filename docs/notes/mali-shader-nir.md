@@ -1612,8 +1612,8 @@ section records designs, not results.
   arena's size was not the defect: a run held dead table entries, every
   rewrite of the module, the control-flow lists' slack, a phi builder slot
   per value per block, and the other stage's unoptimised shader. 7.5
-  ("What a run holds") describes the five and the passes that give them
-  back, which `snir/product.rs` drives (`at_ssa`, `keep_prog`,
+  gives the rules that keep these and later holdings out of a run, among
+  them what `snir/product.rs` drives (`at_ssa_owned`, `keep_prog`,
   `ahead_of_link`).
 - **What decides the fit.** The runs' peak (`Program::scratch_peak`) is the
   largest phase of the link and the three runs of 7.4. The size of `store::SCRATCH_BYTES`
@@ -1922,162 +1922,208 @@ pan_shader.c:105).
 
 ### 7.5 The scratch arena
 
-A program's link and its three runs (7.4) share the product's scratch
-(`store::SCRATCH_BYTES`) less the two code buffers and the room kept for
-the record (`snir/product.rs` `RECORD_ROOM`). The arena is a bump
-allocator: nothing allocated is freed on its own. Three things filled it
-on glmark2's terrain fs `1637` (plan #508 snir-1637-scratch), and its
-size was not changed to fit them:
+A program's link and its three runs (7.4) work in the product's scratch
+(`store::SCRATCH_BYTES`). `snir/product.rs` `compile_program` takes all
+that is left of it as one arena. Each run parks its words at that arena's
+far end (`Arena::park`), and they are moved to the front of the buffer
+afterwards (`Codes`). The caller's record is made after the runs, in the
+room that then goes back. Nothing is set aside for it beforehand.
 
-- **What a step leaves behind.** The translation (`from_ir::shader_of`)
-  rewrites the module several times and keeps tables per IR value. Every
-  pass allocates its own worklists and maps. All of that stayed below or
-  between the shader's tables after the step had ended. The shader is the
-  only thing that lives from one step to the next, so
-  `Shader::compact(mark)` (nir/shader/compact.rs) now runs after the
-  translation, after `nir_lower_vars_to_ssa` at the `ssa` point
-  (`product.rs` `at_ssa`), and after every pass the pipeline runs
-  (`pipeline/mod.rs` `kept`, under `pass`, `passes`, `silent` and
-  `guard`). It moves the shader's tables and the names allocated above the
-  mark down to it (`Arena::pack_above`) and gives everything else above
-  the mark back. This is safe only where the shader is all that is alive
-  above the mark. A pass's closure therefore returns its progress alone:
-  it captures values or data allocated before the pass, and touches no
-  other shader. `io_link::lower_uniforms`, which ran outside any pass,
-  now runs in `silent` for the same reason.
-- **A table that grows leaves its old buffer.** A table of the shader
-  that grows past its capacity moves, and its old buffer becomes a hole.
-  When the shader is still at the top of the arena where the last compact
-  packed it (`Shader::packed`: nothing allocated after it, and no table
-  moved since), the next compact packs from the start of that region, so
-  the holes go back too.
-  A packed table keeps room for its length plus a quarter, and never more
-  than it had (`AVec::block`). A pass that adds a few instructions then
-  grows the table in place, and the slack a doubling left goes back.
-- **A table sized from the rules, not from the shader.** The algebraic
-  passes (`nir/search.rs`) kept, per def, a bit set over every item of the
-  rule table: 24 words (192 bytes) for the 1511 items of
-  `nir_opt_algebraic`, for every def of a shader that
-  `nir_lower_alu_width` has just scalarised. Mesa keeps a state number per def, and its states are distinct item
-  sets. So a def now keeps the number of its set among the distinct sets
-  the run met, interned by a hash (`Search::intern`). The worklist reads
-  "the state changed" exactly as before, because two equal sets have one
-  number.
+The arena (`arena.rs`) is a bump allocator, and nothing goes back by
+itself. `Arena::give_back` returns a slice (to the bump pointer when it is
+the latest allocation, otherwise as a free block that a later allocation
+may take), `Arena::reset_to` returns everything above a mark, and
+`Arena::pack_above` moves what is still alive down to a mark. What fits is
+decided by the largest moment of the whole compile, not by the sum of its
+steps. So the rules below all say the same thing for one place each: a
+table that is read no more goes before the next large step, and nothing is
+held once per use, per branch or per inlined call if it can be held once.
 
-Still open: the translation's walk and its control-flow trees, which
-live together until the shader is made (the module's rewrites no longer
-do, see "What a run holds" below).
-
-#### The back end after the selection
-
-With the three causes above fixed, terrain fs `1637` still ran out of the
-product's arena (plan #508 arena-study, redesign R1; arena-fix-a). The
-cause was in the back end. A run (`product.rs` `run`) translates both
-shaders, runs the pipeline, then selects the BIR program, and its back
-end's passes (`finish_passes_nir`: scheduling, register allocation,
-packing) then ran on top of everything the run had made: both shaders,
-the two front ends' modules, the old front end's module for the uniform
-layout, the selection's tables. After the selection the back end reads
-and writes only the program's instruction table (`Prog::ins`, the
-`MAX_INSTRS` table `prog` allocates) and values on the stack (the stage
-record, the sampler bindings, the uniform layout, `scratch_size`). So
-`keep_prog` (`product.rs`) moves the instruction table down to where the
-run started, and gives back everything else above that point
-(`Arena::forget_free_from`, then `reset_to` the table's end) before the
-back end starts. Both the vertex and the fragment arms do this, so the
-code stays the same. The vertex runs already fitted.
-
-Arena-study's version allocated `prog` first in the run, with a mark just
-after it. That does not fit: the vertex runs also translate fs `1637`, and
-the translation's peak, 190,464 bytes higher, then ran out first. The
-table therefore stays where the selection wants it, and only moves after
-the selection.
-
-Measured on terrain vs `8b69` + fs `1637` in `store::SCRATCH_BYTES`. The
-runs get 3,071,136 bytes. Before the fix, the back end of the fragment run
-started on the selection's 3,011,192 bytes and needed about 2.73 MB more,
-about 5.7 MB in all. Now it starts at 190,464 bytes (the moved table) and
-peaks at 2,924,792. The runs' peak (`Program::scratch_peak`) is now the
-translation of fs `1637` in the vertex runs, 3,052,936 bytes: about 18 KB
-of margin. `scratch_peak` keeps a peak across `reset_to`, so it is the
-largest phase of the three runs, not the back end's. The program compiles
-and links (`tests/mali_gm2_terrain_arena.rs`). The next margin is
-arena-study's R2 (the register allocator's square interference table) or
-R3 (packing both shaders while the pipeline runs on the pair). No arena
-size or other limit was changed.
+The paths below are under `src/shaderc/online/`: `snir/` and
+`product.rs` are in `mali/snir/`, `pipeline/` is `mali/snir/pipeline/`,
+and `from_ir/` and `glsl_const.rs` are in `nir/`.
 
 #### What a run holds
 
-dEQP-GLES2 `uniform_api.random.3`, `.21`, `.23`, `.24`, `.25` and `.79`
-ran out of the product's arena on the OK3572-C (plan #494 item
-snir-scratch, issue #27010). Their shaders call small compare functions
-hundreds of times, and each call is inlined. The arena's size was not
-changed. Measured per step with the arena's own counters, a run held five
-things it did not need. The peaks before and after are in the commit
-message.
+- **A pass of the pipeline gives back all it allocated.** The shader is
+  the only thing that lives from one pass to the next, so `pipeline/mod.rs`
+  `kept` (under `pass`, `passes`, `silent` and `guard`) ends each pass with
+  `Shader::compact(mark)` (`nir/shader/compact.rs`), or with
+  `Shader::compact_unchanged` when the pass changed nothing. Rule: a pass's
+  closure returns its progress alone. It keeps nothing that the pass
+  allocated, captures only what was made before it, and changes no other
+  shader. Work on the shader goes through one of those four, not beside
+  them.
+- **A table that grows leaves its old buffer.** While the shader is at the
+  top of the arena where the last compact packed it
+  (`Shader::compact_mark`), the next compact packs from the start of that
+  region and takes the holes back. A packed table keeps a little room
+  (`AVec::block`), so a pass that adds a few instructions grows it in
+  place. In the translation and in the vertex shader's common passes the
+  instruction table is at the arena's far end, where it grows in place
+  (`Shader::instrs_to_far_end`, `instrs_from_far_end`).
+- **Dead entries.** `nir_instr_remove` leaves an instruction's entry and
+  those of its def and sources in the tables, and every later pass sizes
+  its work from the tables' lengths. `Shader::sweep` drops them at the end
+  of a pass when at least half the instructions are dead,
+  `Shader::sweep_entries` drops them however few they are, and
+  `Shader::sweep_dead` drops the dead variables too (the `ssa` point,
+  `product.rs` `at_ssa_owned`). A sweep renumbers, so it runs only where no
+  id is held outside the shader: not while `nir_opt_varyings` holds ids
+  around its clean-up loop (`Run::ids_held`), and `sweep_dead` not after
+  the link has numbered the samplers (`lower_samplers::Bindings` names
+  variables from then on). Rule: code that keeps an `InstrId`, `DefId`,
+  `SrcId` or `VarId` across passes must say so to the sweep.
+- **Entries reused inside one pass.** A pass that removes many
+  instructions and makes as many can hand the entries on
+  (`Shader::instr_discard`), so the tables do not double. The new
+  instructions are then not in creation order in the table. Rule: the pass
+  that discards ends the reuse (`Shader::forget_discarded`) before another
+  pass reads the shader.
+- **The pass's own tables are sized from the shader, not from the worst
+  case.** The algebraic passes (`nir/search.rs`) keep per def the number of
+  its state among the distinct item sets the run met (`Search::intern`),
+  as Mesa keeps a state number, not a bit set over every item of the rule
+  table. The phi builder of `nir_lower_vars_to_ssa` (`nir/regs.rs`
+  `PhiBuilder`) keeps a hash table of the blocks a value was asked for, as
+  Mesa's does, and one block list for all values, not a slot per value per
+  block.
+- **`nir_opt_copy_prop_vars` has one array of entries.** Mesa clones the
+  entries for every branch and loop body. `nir/opt_copy_prop_vars.rs` works
+  on one array and records how to undo each change while a branch is open
+  (`Copies::begin_branch`, `Copies::end_branch`). Rule: the entries are
+  changed only through `Copies::create`, `Copies::remove` and
+  `Copies::set_value`. A change made past them survives the branch and is
+  read as true outside it. The order of the entries is part of what a
+  branch restores, since a lookup takes the first one that fits.
 
-- **Dead table entries.** `nir_instr_remove` unlinks an instruction and
-  leaves its entry, its def's and its sources' in the tables. A pass that
-  replaces an instruction adds entries. The tables only grew: after the
-  first optimisation loop a few entries in a hundred were alive, every
-  pass sized its work from the tables' lengths, and two such shaders were
-  alive at once. `Shader::sweep` (nir/shader/compact.rs) drops the
-  entries nothing reaches and numbers the rest again in their order. It
-  keeps an instruction in a block's list, its def and its sources, and a
-  source in a def's use list. It changes nothing when fewer than half the
-  instructions are dead, or when a kept entry names a dropped one. The
-  entries keep their order, and `nir_def::index` is not touched, so a
-  pass reads what it read before. It runs at the `ssa` point
-  (`product.rs` `at_ssa`) and at the end of every pass (`pipeline/mod.rs`
-  `kept`), before the tables are packed. It does not run while a pass
-  above holds ids: `nir_opt_varyings` around its clean-up loop
-  (`Run::ids_held`, set in link.rs `link_stages`). An id held outside the
-  shader across a pass of the pipeline would be stale; none is.
-- **The module's rewrites.** Before its walk the translation rewrites the
-  module several times (`from_ir::shader_of_bound`: the calls' variables,
-  the constant folds, the reassociations, the GLSL passes). Each rewrite
-  left a copy of the instruction tables and its own work beside the last.
-  Only the last module and the calls' tables are read on, so after each
-  step `keep_module` moves those down and gives the rest back
-  (`lower::relocate_with`, the front end's own compaction of a module,
-  which now also carries tables of plain values for its caller).
-- **The control-flow lists.** The lists of `from_ir/cf.rs` are built by
-  doubling and copied by each pass on them. They now give their unused
-  capacity back (`AVec::into_fit`), and an item holds its select behind a
-  reference, which makes an item about half as large.
-- **The phi builder's table.** `nir_lower_vars_to_ssa` kept a slot for
-  every value in every block, and two block lists per value. Most
-  variables of these shaders are a call's parameters, stored and read in
-  one block. The builder now keeps a hash table of the blocks a value was
-  asked for, as Mesa's does (nir_phi_builder.c:62-64), and one block list
-  for all values (nir/regs.rs `PhiBuilder`).
-- **The front end's modules.** The runs read the uniform rows of them
-  alone. After the link the modules, the translation's and the link's
-  tables go, and the two linked shaders move down with a copy of those
-  rows (nir/shader/compact.rs `compact_linked`).
-- **The other stage, linked.** The fragment shader's run comes first, on
-  the linked shader itself, and holds the linked vertex shader under it.
-  Then the fragment shader goes: the position run holds the linked vertex
-  shader and works on a copy, and the varying run takes the shader itself.
-  Each run's words go to the arena's end (`Arena::park`), which no later
-  step gives back.
-- **The other stage, unoptimised.** The second translation, the link's
-  deepest step, would work above the first stage's whole translated
-  shader. The link's first `gl_nir_opts` reads one shader alone, so it is
-  made on the first stage, the vertex shader, right after its translation
-  (`product.rs` `ahead_of_link`, `pipeline::link_opts_ahead`), while that
-  shader is the arena's top and each pass packs it; the link's head then
-  starts after the loop (`Shader::link_opts_run`). A refusal of that loop
-  comes before any of the fragment shader's translation.
-  The lists of varying precisions are allocated before the shaders, so a
-  shader stays the arena's top, and the mediump uniforms' names are kept
-  without the parse they were read from (`Fp16`).
+#### The front end and the translation
 
-`tests/mali_snir_routegap.rs` compiles the six programs in the product's
-scratch. Three of them stop later at a step of their own (samplers in
-arrays of arrays of structures); for those the test asks only that the
-scratch is not the stop. The largest step left in a run is the
-translation's walk with its control-flow trees.
+The translation of a large shader is the deepest step of a compile, so what
+lies under it counts as much as what it makes.
+
+- **No front-end module lies under a translation** (`snir/linked.rs`
+  `link`). The link and the other stage's translation read only a stage's
+  interface, so `product::interface` runs the front end and keeps that
+  alone, and `product::at_ssa_owned` runs the front end again right before
+  the stage's translation, which owns that module
+  (`from_ir::shader_of_owned`). Running a front end twice is the price of
+  not holding a module. Only a caller with a `read` (the arch-7 program) sees both
+  modules whole, and they go before the translations. Rule: something the
+  link needs from a stage is added to the interface (`product::Interface`),
+  not kept as a reference into the module. The uniform rows are copied from
+  the interfaces before the shaders are made.
+- **The vertex shader is small before the fragment shader is translated.**
+  `product.rs` `ahead_of_link` runs the link's first `gl_nir_opts` on the
+  vertex shader as soon as it is translated (`pipeline::link_opts_ahead`;
+  the link's head then starts after it, `Shader::link_opts_run`). Room for
+  the lists of varying precisions is allocated before the shaders, so that
+  a shader stays the arena's top.
+- **Each rewrite of the module replaces the last.** Ahead of its walk
+  `from_ir/mod.rs` rewrites the module step by step, and after each step
+  `keep_module` keeps the module and the calls' tables and gives the rest
+  back (`lower::relocate_with`). Rule: what a new step makes and a later one
+  reads is part of the module or is carried there (`Carried`). Anything
+  else is gone after the step.
+- **Analyses go back before the walk.** `glsl_const.rs` `evaluate` makes
+  its result first and gives its work back above it (`Locals`, the base
+  table of a grafted evaluation), and `from_ir/glsl_ir.rs` and
+  `from_ir/statements.rs` do the same with theirs. `translate` gives back
+  the constant values, the blocks' steps and the selects once the walk's
+  state is made. It also gives back the module's nodes when the walk reads
+  none (`walk_reads_nodes`). Rule: code that starts reading the nodes, or
+  one of these tables, during the walk changes that condition with it.
+- **A table per value holds only what most values have.** What a few values
+  have (a saturate, a holder of a matrix product, a nested graft, a
+  temporary) is a list sorted by value id (`from_ir/by_value.rs`
+  `ByValue`), which takes nothing for the others. A new fact of that kind
+  goes into such a list, not into another table of one entry per value.
+  `Chain`, which every value has, stays 8 bytes (an assertion holds it);
+  it names values in three bytes (`Id24`).
+- **The control-flow tree is made above and kept once** (`from_ir/cf.rs`).
+  `structure` builds the tree in what is left of the arena, from the end
+  downwards, and `pack` copies the finished one down, each list at its own
+  length, then the room goes back. `pack` also writes a run of consecutive
+  instructions as one item (`L::Run`). Only `pack` makes it, and code that
+  reads the finished tree takes instructions through `L::values`. Rule:
+  whatever the tree refers to is copied by `pack`; a reference left into the
+  work room is dangling. A branch of an item is a thin reference (`Arm`),
+  which keeps every item small. Lists built by doubling give their slack
+  back (`AVec::into_fit`), and a pass over the tree allocates only the lists
+  it changes (`Rw`).
+- **The walk reuses its tables.** The table of a function's `const_temp`s is
+  one for all calls (`Tx::init_slots`, `Tx::init_order`).
+- **A call's variables go to SSA when the call is built.** Every call is
+  inlined, and its parameters' copies, locals and temporaries would stay
+  derefs, loads and stores until the translation ends. So
+  `from_ir/user_calls.rs` `Tx::close_piece` has
+  `nir/lower_vars_to_ssa.rs` `lower_closed` lower those of each call `main`
+  makes, and what the walk makes next takes their entries. It takes only a
+  variable for which the whole pass makes no phi and no undef; every other
+  one is left to the whole `nir_lower_vars_to_ssa`, which still runs once
+  and leaves the same shader, numbering included. It is never a refusal.
+  Rules: a local that code outside the call's body names must be left
+  (`Pieces::owner` finds them from `LoadLocal` and `StoreLocal`; another
+  way to name a local has to be added there), and an instruction the walk
+  still holds must be protected. If the walk does name a lowered variable
+  again, the stage is translated once more without pieces
+  (`from_ir::reopened`).
+
+#### Between the link and the runs
+
+`compact_linked` (`nir/shader/compact.rs`) keeps the two linked shaders and
+the stages' uniform rows and drops every other table of the translation and
+the link. It runs at the end of `linked::link`, after the fragment shader's
+run (`Linked::fragment_done`) and after the vertex shader's common passes
+(`Linked::lower_vertex`). The fragment shader's run comes first, on the
+linked shader itself, with the linked vertex shader under it; then the
+position run works on a copy of the vertex shader and the varying run takes
+the shader itself. Rule: what has to live past one of these points is
+listed for `compact_linked` or is a plain value outside the arena.
+
+#### The back end after the selection
+
+A run (`product.rs` `run`) runs the pipeline on its shader and selects the
+BIR program. After the selection the back end reads and writes only the
+program's instruction table (`Prog::ins`) and values on the stack. So
+`keep_prog` cuts the table to the program and some room, moves it down to
+where the run started and gives everything else back before the back end
+starts (the shader's far-end table first, `Shader::drop_instrs`). Rule: a
+back-end pass reads neither the shader nor anything the selection made in
+the arena.
+
+In the back end (`mali/mod.rs` `finish_passes_nir`, `finish_tail`) a pass
+that allocates, or may outgrow the program's table, runs under
+`giving_back`, which returns what it allocated and keeps a table that
+`Prog::grow` had to move. Rule: a new such pass goes under it, returns
+values only, and grows no table of the caller's (`out`, the code, grows
+after these passes). The table is cut again after the early passes, which
+remove many instructions (`cut_table`). Host-test builds fill what goes
+back with `0xa5`, so a late reader fails.
+
+The register allocator (`mali/ra.rs`) does not build Mesa's `n * n` table
+of interference. Each node has a row (`Interference`), and each marked
+pair has an entry in the rows of both its nodes. The pairs are walked twice: the first walk counts the
+rows (`count_interference`), so they are made at their exact length, and
+the second fills them. Rules: both walks mark through `mark_pairs`, so
+that they see the same pairs, and the pairs must not depend on the
+register file, since the full file's try reads the rows the split file's
+try made.
+
+#### What holds these rules, and what does not fit
+
+`tests/mali_snir_arena_*.rs` bound what single steps hold.
+`tests/mali_snir_scratch_arena.rs`, `tests/mali_snir_aoa_arena.rs`,
+`tests/mali_snir/routegap.rs` and `tests/mali_gm2_terrain_arena.rs` compile
+programs in the product's scratch. A change that holds more can push a
+program that fits with little to spare out of it.
+
+dEQP-GLES2 `uniform_api.random.3` and `.23` do not fit yet. The step that
+stops them is the translation (`from_ir`'s walk and what it leaves): of the
+vertex shader for `.3`, of the fragment shader for `.23`. The shader's def
+and source tables still grow by doubling there and leave their old buffers
+behind. `uniform_api.random.79` fits. The size of the scratch was not
+changed to fit any of these programs.
 
 ## 8. The cut into steps
 
