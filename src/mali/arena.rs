@@ -191,10 +191,14 @@ impl<'m> Arena<'m> {
                 s.start = if len <= s.buf.len() { start } else { end };
             }
         }
-        /* the padding goes out with the blocks around it */
-        if let Some(s) = self.stage.as_mut().filter(|s| self.top >= s.start) {
+        /* the padding goes out with the blocks around it; a stage that
+         * started again at the block holds only the block */
+        if let Some(s) = self.stage.as_mut() {
+            let from = self.top.max(s.start);
             let to = if zero && start >= s.start { end } else { start };
-            s.buf[self.top - s.start..to - s.start].fill(0);
+            if from < to {
+                s.buf[from - s.start..to - s.start].fill(0);
+            }
         }
         self.top = end;
         self.high_water = self.high_water.max(end);
@@ -674,6 +678,23 @@ mod tests {
         let want = run(&mut [0; 1024], None);
         for n in [0, 1, 16, 63, 64, 80, 100, 256, 1024] {
             assert_eq!(run(&mut [0; 1024], Some(&mut vec![0xa5; n])), want, "a stage of {n} bytes");
+        }
+    }
+
+    /// A block the stage starts again at, after padding, is zero whatever
+    /// the stage held at that place: the block before it is non-zero there.
+    #[test]
+    fn a_block_after_the_stage_restarts_is_zero() {
+        for words in [false, true] {
+            let (mut mem, mut stage) = ([0xa5u8; 1024], [0u8; 64]);
+            let mut a = Arena::new("t", 0x1000, &mut mem).expect("an arena").with_stage(&mut stage);
+            a.upload(&[0xaa; 40], 16).expect("fits");
+            let b = if words { a.alloc_words(8, 64, |_| {}) } else { a.alloc(32, 64) }.expect("fits");
+            assert_eq!(b.offset, 64);
+            assert_eq!(a.bytes(b).expect("own"), [0; 32], "words: {words}");
+            a.commit();
+            assert_eq!(a.bytes(b).expect("own"), [0; 32], "words: {words}");
+            assert_eq!(mem[64..96], [0; 32], "words: {words}");
         }
     }
 
