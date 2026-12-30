@@ -86,8 +86,9 @@ impl<'a> Linked<'a> {
         let vs = self.vs.as_mut().ok_or(GONE)?;
         vs.instrs_to_far_end()?;
         let idvs = pipeline::vertex_common(vs, &self.pair)?;
-        /* the position variant's compile holds it, and copies it */
-        vs.sweep_dead();
+        /* the position variant's compile holds it, and copies it. The
+         * variables stay: `pair`'s sampler bindings name them */
+        vs.sweep_entries();
         vs.instrs_from_far_end()?;
         // SAFETY: the caller's contract; the vertex shader and the rows are
         // all that is read of the program from here on.
@@ -191,9 +192,10 @@ pub fn link<'a>(
     let pair = unsafe { pipeline::link_pair(&mut vs, &mut fs, arch, &link, shaders) }?;
     facts(Facts { vm: &vm, fm: &fm, placement: &placement, places, pair: &pair })?;
     /* the compiles hold the vertex shader, or copy it: without the entries
-     * the link's passes left dead */
-    vs.sweep_dead();
-    fs.sweep_dead();
+     * the link's passes left dead (not the variables: `pair`'s sampler
+     * bindings name them) */
+    vs.sweep_entries();
+    fs.sweep_entries();
     // SAFETY: what this function allocated above `mark` is not read again
     // but for the two shaders, the rows and the rows' names: `pair` holds
     // no reference, and nothing else is returned.

@@ -15,8 +15,15 @@ use super::super::*;
 use crate::shaderc::online::arena::Kept;
 use crate::shaderc::online::ir::UniformDecl;
 
-/// The shader's tables, ids 0 to 10 of the blocks; the names follow.
+/// The shader's tables, ids 0 to 10 of the blocks; its names are the next.
 const TABLES: u32 = 11;
+
+/// The ids a shader's blocks take: its tables' and the one of its names.
+const IDS: u32 = TABLES + 1;
+
+/// The most dead bytes between two names that move as one block: a block of
+/// its own costs a [`Kept`] in the list, and up to 15 bytes of alignment.
+const NAME_GAP: usize = 15;
 
 impl<'r, 'a> Shader<'r, 'a> {
     /// Keep only the shader above `mark` (an earlier `arena.used()` or
@@ -36,7 +43,11 @@ impl<'r, 'a> Shader<'r, 'a> {
             return Ok(());
         }
         a.forget_free_from(mark);
-        let list = a.alloc_filled(self.kept_len(), Kept::default()).map_err(|_| MaliError::OutOfScratch)?;
+        /* counted first: most names lie below the mark or share a block, and
+         * the list is made where the arena is at its fullest */
+        let mut len = 0usize;
+        self.list_kept(mark, 0, &mut |_| len += 1);
+        let list = a.alloc_filled(len, Kept::default()).map_err(|_| MaliError::OutOfScratch)?;
         let mut n = 0usize;
         self.list_kept(mark, 0, &mut |k| {
             list[n] = k;
@@ -59,14 +70,11 @@ impl<'r, 'a> Shader<'r, 'a> {
         Ok(())
     }
 
-    /// The most blocks [`Shader::list_kept`] lists.
-    pub(super) fn kept_len(&self) -> usize {
-        TABLES as usize + self.vars.len() + self.structs.len()
-    }
-
     /// The shader's tables and its names above `mark` as
-    /// [`Arena::pack_above`] takes them, with ids from `base`: the tables,
-    /// then the variables' names, then the structure types'.
+    /// [`Arena::pack_above`] takes them, with ids from `base` ([`IDS`]): the
+    /// tables, then the blocks the names of the variables and the structure
+    /// types lie in ([`NameRuns`]), which have one id. The same blocks each
+    /// time while the shader does not change.
     ///
     /// [`Arena::pack_above`]: crate::shaderc::online::arena::Arena::pack_above
     pub(super) fn list_kept(&self, mark: usize, base: u32, put: &mut dyn FnMut(Kept)) {
@@ -85,31 +93,28 @@ impl<'r, 'a> Shader<'r, 'a> {
             self.ixs.block(a, base + 10),
         ];
         tables.into_iter().flatten().for_each(&mut *put);
-        let vars = self.vars.as_slice().iter().map(|v| v.name);
-        let structs = self.structs.as_slice().iter().map(|e| {
-            let (StructEntry::Struct { name, .. } | StructEntry::Field { name, .. }) = e;
-            *name
-        });
-        for (i, name) in vars.chain(structs).enumerate() {
-            if let Some(k) = kept_name(a, mark, name, base + TABLES + i as u32) {
-                put(k);
-            }
+        let mut names = NameRuns::new(a, mark, base + TABLES);
+        for v in self.vars.as_slice() {
+            names.add(v.name, put);
         }
+        for e in self.structs.as_slice() {
+            let (StructEntry::Struct { name, .. } | StructEntry::Field { name, .. }) = e;
+            names.add(name, put);
+        }
+        names.end(put);
     }
 
     /// The shader after [`Arena::pack_above`] moved the blocks
     /// [`Shader::list_kept`] listed from `base`, among those of `list`.
     ///
     /// # Safety
-    /// `list` was moved by `pack_above` with the mark `mark`, and nothing
-    /// has been allocated since.
+    /// `list` is all that `pack_above` moved with the mark `mark`, in the
+    /// order it left them, and nothing has been allocated since.
     ///
     /// [`Arena::pack_above`]: crate::shaderc::online::arena::Arena::pack_above
     pub(super) unsafe fn take_moved(&mut self, mark: usize, base: u32, list: &[Kept]) {
         let a = self.arena;
-        let end = base + self.kept_len() as u32;
-        let own = || list.iter().filter(|k| (base..end).contains(&k.id));
-        for k in own() {
+        for k in list.iter().filter(|k| (base..base + TABLES).contains(&k.id)) {
             // SAFETY: each block is the table's that `list_kept` listed, the
             // caller's contract.
             unsafe {
@@ -130,18 +135,14 @@ impl<'r, 'a> Shader<'r, 'a> {
             }
         }
         /* the names, now that the tables are at their places */
-        let vars = self.vars.len();
-        for k in own().filter(|k| k.id - base >= TABLES) {
-            let id = (k.id - base - TABLES) as usize;
-            // SAFETY: the block is a name's that `list_kept` listed.
-            let name = unsafe { moved_name(a, k) };
-            if id < vars {
-                self.vars[id].name = name;
-            } else {
-                match &mut self.structs[id - vars] {
-                    StructEntry::Struct { name: n, .. } | StructEntry::Field { name: n, .. } => *n = name,
-                }
-            }
+        for v in self.vars.as_mut_slice() {
+            // SAFETY: `list_kept` listed the block of each name above `mark`.
+            v.name = unsafe { moved_name(a, mark, list, v.name) };
+        }
+        for e in self.structs.as_mut_slice() {
+            let (StructEntry::Struct { name, .. } | StructEntry::Field { name, .. }) = e;
+            // SAFETY: as above.
+            *name = unsafe { moved_name(a, mark, list, name) };
         }
     }
 
@@ -200,7 +201,7 @@ impl<'r, 'a> Shader<'r, 'a> {
     /// their order, so whatever a pass reads in table order it reads as
     /// before; `nir_def::index` and `nir_instr::index` are not touched.
     /// Nothing is changed, and the answer is `false`, when fewer than half
-    /// of the instructions are dead ([`Shader::sweep_dead`] has no such
+    /// of the instructions are dead ([`Shader::sweep_entries`] has no such
     /// floor), when an entry that stays names one that goes (no pass
     /// leaves the tables so; the sweep does not guess), or when the arena
     /// has no room for the sweep's three maps (the compile goes on with
@@ -211,11 +212,67 @@ impl<'r, 'a> Shader<'r, 'a> {
     /// [`Shader::compact`] then gives the tables' room back.
     pub fn sweep(&mut self) -> bool {
         let live = self.instrs.as_slice().iter().filter(|i| i.linked).count();
-        live * 2 <= self.instrs.len() && self.sweep_dead()
+        live * 2 <= self.instrs.len() && self.sweep_entries()
     }
 
-    /// [`Shader::sweep`] however few entries are dead.
+    /// [`Shader::sweep_entries`], and the variables a pass took out of
+    /// their lists ([`Shader::var_remove`]) go too; the rest keep their
+    /// order and are numbered again. Every `VarId` held outside the shader is
+    /// stale after it: for a shader the link has not numbered the samplers
+    /// of yet ([`lower_samplers::Bindings`] names variables from then on, to
+    /// the end of the compiles). The answer is `sweep_entries`'.
     pub fn sweep_dead(&mut self) -> bool {
+        let swept = self.sweep_entries();
+        if swept {
+            self.sweep_vars();
+        }
+        swept
+    }
+
+    /// Drop the variables of mode 0, on a shader just swept (every entry of
+    /// the instruction table is in a block). Two kinds stay: one an
+    /// instruction still names (a deref, or an intrinsic for the printer),
+    /// and a split sampler variable, whose indices
+    /// [`lower_samplers::opaque_indices`] still counts when it is removed.
+    /// Nothing changes when the arena has no room for the map.
+    fn sweep_vars(&mut self) {
+        const DEAD: u32 = u32::MAX;
+        let a = self.arena;
+        let Ok(map) = a.alloc_filled(self.vars.len(), DEAD) else { return };
+        for ins in self.instrs.as_slice() {
+            if let Kind::Deref(Deref { var: v, .. }) | Kind::Intrinsic { name: v, .. } = ins.kind {
+                if let Some(m) = map.get_mut(v.ix()) {
+                    *m = 0;
+                }
+            }
+        }
+        let mut n = 0usize;
+        for (v, m) in map.iter_mut().enumerate() {
+            let var = self.vars[v];
+            if *m == DEAD && var.mode == 0 && !var.name.starts_with(lower_samplers::SPLIT_PREFIX) {
+                continue;
+            }
+            *m = n as u32;
+            self.vars[n] = var;
+            n += 1;
+        }
+        if n < map.len() {
+            self.vars.truncate(n);
+            for ins in self.instrs.as_mut_slice() {
+                if let Kind::Deref(Deref { var: v, .. }) | Kind::Intrinsic { name: v, .. } = &mut ins.kind {
+                    if let Some(&m) = map.get(v.ix()) {
+                        *v = VarId(m);
+                    }
+                }
+            }
+        }
+        // SAFETY: the latest allocation, which nothing refers to.
+        unsafe { a.give_back(map) };
+    }
+
+    /// [`Shader::sweep`] however few entries are dead. The variables stay
+    /// as they are.
+    pub fn sweep_entries(&mut self) -> bool {
         const DEAD: u32 = u32::MAX;
         /* the free lists name entries by the numbers the sweep changes */
         self.forget_discarded();
@@ -489,20 +546,71 @@ fn table_copy<'a, T: Copy>(a: &Arena<'a>, v: &AVec<'a, T>) -> Result<AVec<'a, T>
     Ok(t)
 }
 
-/// The name `s` as a block of `id` when it lies above `mark`.
-fn kept_name(a: &Arena<'_>, mark: usize, s: &str, id: u32) -> Option<Kept> {
-    let at = a.offset_above(mark, s.as_ptr()).filter(|_| !s.is_empty())?;
-    Some(Kept { at, bytes: s.len(), reserved: s.len(), room: s.len(), to: at, id })
+/// How many blocks of names [`NameRuns`] keeps open: the translation of
+/// nested inlined calls goes back and forth between as many places.
+const OPEN_RUNS: usize = 8;
+
+/// The blocks the names above `mark` lie in, as [`Arena::pack_above`] takes
+/// them: a name that lies in an open block, or at most [`NAME_GAP`] bytes
+/// from an end of it, is part of that block. A translation allocates most
+/// of its names one after the other, and several variables share one, so a
+/// block holds many. Two blocks may overlap; they then move as one.
+struct NameRuns<'n, 'a> {
+    a: &'n Arena<'a>,
+    mark: usize,
+    /// The id of every block.
+    id: u32,
+    /// The open blocks, the one a name joined last first.
+    open: [Option<Kept>; OPEN_RUNS],
 }
 
-/// The name [`kept_name`] listed as `k`, where it is now.
+impl<'n, 'a> NameRuns<'n, 'a> {
+    fn new(a: &'n Arena<'a>, mark: usize, id: u32) -> Self {
+        NameRuns { a, mark, id, open: [None; OPEN_RUNS] }
+    }
+
+    /// The next name; `put` takes the block that closes for it, if one does.
+    fn add(&mut self, s: &str, put: &mut dyn FnMut(Kept)) {
+        let Some(at) = self.a.offset_above(self.mark, s.as_ptr()).filter(|_| !s.is_empty()) else { return };
+        let end = at + s.len();
+        let near = |k: &Kept| at <= k.at + k.bytes + NAME_GAP && k.at <= end + NAME_GAP;
+        let (n, from, to) = match self.open.iter().position(|k| k.as_ref().is_some_and(near)) {
+            Some(n) => {
+                let k = self.open[n].unwrap_or_default();
+                (n, at.min(k.at), end.max(k.at + k.bytes))
+            }
+            None => {
+                self.open[OPEN_RUNS - 1].take().into_iter().for_each(put);
+                (OPEN_RUNS - 1, at, end)
+            }
+        };
+        self.open[..=n].rotate_right(1);
+        let bytes = to - from;
+        self.open[0] = Some(Kept { at: from, bytes, reserved: bytes, room: bytes, to: from, id: self.id });
+    }
+
+    /// No name follows.
+    fn end(self, put: &mut dyn FnMut(Kept)) {
+        self.open.into_iter().flatten().for_each(put);
+    }
+}
+
+/// The name `s` where it is now, of which only the place and the length are
+/// read: the old place may hold other bytes already.
 ///
 /// # Safety
-/// `Arena::pack_above` moved `k`, and nothing has been allocated since.
-unsafe fn moved_name<'a>(a: &Arena<'a>, k: &Kept) -> &'a str {
-    // SAFETY: the name's bytes were moved to `to` unchanged (UTF-8 still),
-    // inside the bytes the arena keeps for the name's owner.
-    unsafe { core::str::from_utf8_unchecked(core::slice::from_raw_parts(a.at(k.to) as *const u8, k.bytes)) }
+/// `list` is what `Arena::pack_above` moved with the mark `mark`, sorted by
+/// [`Kept::at`] as it left it; `s` lies in a block of it unless it is empty
+/// or not above `mark`; nothing has been allocated since.
+unsafe fn moved_name<'a>(a: &Arena<'a>, mark: usize, list: &[Kept], s: &'a str) -> &'a str {
+    let Some(at) = a.offset_above(mark, s.as_ptr()).filter(|_| !s.is_empty()) else { return s };
+    /* the last block that starts at or before the name: it holds the name,
+     * or overlaps one that does, and overlapping blocks move by the same
+     * distance */
+    let Some(k) = list[..list.partition_point(|k| k.at <= at)].last() else { return s };
+    // SAFETY: the name's bytes were moved with the block's unchanged (UTF-8
+    // still), inside the bytes the arena keeps for the name's owner.
+    unsafe { core::str::from_utf8_unchecked(core::slice::from_raw_parts(a.at(k.to + (at - k.at)), s.len())) }
 }
 
 /// A module's uniform rows, kept past the module ([`compact_linked`]).
@@ -524,54 +632,53 @@ pub unsafe fn compact_linked<'a>(
     mark: usize,
 ) -> Result<Option<usize>, MaliError> {
     a.forget_free_from(mark);
-    let shaders_len = shaders.iter().map(|sh| sh.kept_len()).sum::<usize>();
-    let total = shaders_len + rows.iter().map(|r| 1 + r.len()).sum::<usize>();
-    let list = a.alloc_filled(total, Kept::default()).map_err(oos)?;
+    /* the shaders' ids first, then two for each of the rows: the table's
+     * and its names' */
+    let rows_base = shaders.len() as u32 * IDS;
+    let list_all = |put: &mut dyn FnMut(Kept)| {
+        for (sh, base) in shaders.iter().zip((0u32..).step_by(IDS as usize)) {
+            sh.list_kept(mark, base, put);
+        }
+        for (r, base) in rows.iter().zip((rows_base..).step_by(2)) {
+            r.block(a, base).into_iter().for_each(&mut *put);
+            let mut names = NameRuns::new(a, mark, base + 1);
+            for u in r.as_slice() {
+                names.add(u.name, put);
+            }
+            names.end(put);
+        }
+    };
+    let mut len = 0usize;
+    list_all(&mut |_| len += 1);
+    let list = a.alloc_filled(len, Kept::default()).map_err(oos)?;
     let mut n = 0usize;
-    let mut put = |k: Kept| {
+    list_all(&mut |k| {
         list[n] = k;
         n += 1;
-    };
-    let mut base = 0u32;
-    for sh in shaders.iter() {
-        sh.list_kept(mark, base, &mut put);
-        base += sh.kept_len() as u32;
-    }
-    for r in rows.iter() {
-        r.block(a, base).into_iter().for_each(&mut put);
-        for (i, u) in r.as_slice().iter().enumerate() {
-            kept_name(a, mark, u.name, base + 1 + i as u32).into_iter().for_each(&mut put);
-        }
-        base += 1 + r.len() as u32;
-    }
+    });
     // SAFETY: the caller's contract, as in `Shader::compact`.
     let end = unsafe { a.pack_above(mark, &mut list[..n]) };
-    let mut base = 0u32;
-    for sh in shaders.iter_mut() {
+    for (sh, base) in shaders.iter_mut().zip((0u32..).step_by(IDS as usize)) {
         // SAFETY: the blocks were listed from `base` and just moved.
         unsafe { sh.take_moved(mark, base, &list[..n]) };
         sh.packed = (0, 0, 0);
-        base += sh.kept_len() as u32;
     }
-    for r in rows.iter_mut() {
-        let len = r.len() as u32;
-        let own = || list[..n].iter().filter(|k| (base..=base + len).contains(&k.id));
-        for k in own().filter(|k| k.id == base) {
+    for (r, base) in rows.iter_mut().zip((rows_base..).step_by(2)) {
+        for k in list[..n].iter().filter(|k| k.id == base) {
             // SAFETY: the rows' block, just moved.
             unsafe { r.relocated(a, mark, k) };
         }
-        for k in own().filter(|k| k.id > base) {
-            // SAFETY: a row's name, just moved.
-            r[(k.id - base - 1) as usize].name = unsafe { moved_name(a, k) };
+        for u in r.as_mut_slice() {
+            // SAFETY: the block of each name above `mark` was listed.
+            u.name = unsafe { moved_name(a, mark, &list[..n], u.name) };
         }
-        base += 1 + len;
     }
     let mut top = None;
     if let Some((last, below)) = shaders.split_last_mut() {
-        let id = below.iter().map(|sh| sh.kept_len() as u32).sum::<u32>();
+        let id = below.len() as u32 * IDS;
         let tables = list[..n].iter().filter(|k| (id..id + TABLES).contains(&k.id) && k.at >= mark);
         let from = tables.map(|k| k.to).min().unwrap_or(end);
-        let own = id..id + last.kept_len() as u32;
+        let own = id..id + IDS;
         if !list[..n].iter().any(|k| !own.contains(&k.id) && k.to + k.room > from) {
             last.packed = (from, end, last.tables_sig());
             top = Some(from);
