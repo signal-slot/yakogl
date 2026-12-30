@@ -276,10 +276,15 @@ tree is recorded (`python3 -I tools/cts/slices.py state --board imx8mn --set
 gles2` prints its result), and the family rules in
 `tools/cts/imx8mn-gles2-families/` name its not-pass cases. The whole
 glmark2-es2 scene list at 800x600, read from the board's own eMMC and started
-at U-Boot's prompt, is recorded too (the same command with `--set glmark2`).
-What is open: the
-glmark2 pictures, which have not been looked at yet (stage 2's criterion asks
-that every scene's picture has been checked), and the
+at U-Boot's prompt, is recorded too (the same command with `--set glmark2`;
+`tools/cts/log/2026-12-30-imx8mn-glmark2-59b844ac/`). Every scene's picture
+has been looked at by eye, in a separate run that sends the frames over the
+console, also started at U-Boot's prompt
+(`tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures/`), and the
+`imx8mn` column of `tools/cts/glmark2-pictures.txt` holds those judged right.
+What is open: the `[shadow]` scene's picture, judged wrong (the cast shadow is
+missing and dark blocks cover the floor; it has no row in that column); a
+glmark2 run from the eMMC with no command typed, which has no slice; and the
 NanoKVM region compare of the 800x800 picture inside 1920x1080, which has no
 result yet: the board's HDMI output was last recorded on the Waveshare panel,
 not on the NanoKVM, and no run forced to 1920x1080 has a slice
