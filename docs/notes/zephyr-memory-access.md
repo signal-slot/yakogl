@@ -125,7 +125,7 @@ stage.
 "Cleared" holds with the MMU on. The memory functions have one more condition
 than the unaligned Rust code: they use SIMD registers, so an image that calls
 them in an interrupt handler needs `CONFIG_FPU_SHARING=y` (section 3.3). The
-images of seven boards have it. The STM32MP257F-DK's do not.
+images of all eight boards have it.
 
 | Board | Unaligned Rust | Fast memory functions | Still open |
 | --- | --- | --- | --- |
@@ -135,7 +135,7 @@ images of seven boards have it. The STM32MP257F-DK's do not.
 | Pi 4 (and the reTerminal) | cleared on pointers; SCTLR_EL1.A rests on a reset value | the same | A cleared in our code (section 3.4), board session |
 | Pi 5 | cleared | cleared | board session |
 | OK3572-C | cleared | cleared | board check, handed over |
-| STM32MP257F-DK | cleared | **not cleared** while its `app.conf` sets `CONFIG_FPU_SHARING=n`; cleared with `=y` | `=y` (section 3.8, change 1), board check, handed over |
+| STM32MP257F-DK | cleared | cleared | board check, handed over |
 | i.MX 8M Nano | cleared | cleared | board check, handed over |
 
 ## 2. Where the four functions come from today
