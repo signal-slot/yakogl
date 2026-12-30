@@ -759,7 +759,12 @@ while True:
         c.sendall(b"\r\n%s: %08x                             ...." % (cmd.split()[1][2:].encode(), snvs[cmd.split()[1]]) + PROMPT)
     elif cmd.startswith("crc32 "):
         n = int(cmd.split()[2], 16)
-        c.sendall(b"\r\ncrc32 for 60000000 ... %08x ==> %08x" % (0x60000000 + n - 1, zlib.crc32(ram[:n]) & 0xffffffff) + PROMPT)
+        out = b"\r\ncrc32 for 60000000 ... %08x ==> " % (0x60000000 + n - 1)
+        if scen == "crcsplit":
+            c.sendall(out)
+            pause(0.3)    # ends only once the driver has read up to here
+            out = b""
+        c.sendall(out + b"%08x" % (zlib.crc32(ram[:n]) & 0xffffffff) + PROMPT)
     elif cmd.startswith("go "):
         open(os.path.join(outdir, "snvs-at-go"), "w").write("%08x/%08x\n" % tuple(snvs.values()))
         if JT:
@@ -875,6 +880,14 @@ rc=$?
 fake_end
 check "fake run, the board's CRC-32 not the host's: rc 4, verdict=crc_mismatch, no go, boot typed instead" \
     eval '[ "$rc" = 4 ] && hs "$out" | grep -q " verdict=crc_mismatch " && ! grep -q "^uboot go" "$FB/typed.log" && grep -qx "uboot boot" "$FB/typed.log"'
+
+# a read that ends at crc32's "==> " has not reached the prompt
+fake crcsplit
+out=$(real run "$S/img/imx8mn.bin" "$S/runs" crcsplit 2>&1)
+rc=$?
+fake_end
+check "fake run with crc32's answer split after '==> ': rc 0, verdict=done, the value read and go typed" \
+    eval '[ "$rc" = 0 ] && hs "$out" | grep -q " verdict=done " && grep -qx "uboot go 0x60000000" "$FB/typed.log" || { echo "$out" > "$S/why"; false; }'
 
 fake uboot
 out=$(real probe "$S/runs-u" 2>&1)
