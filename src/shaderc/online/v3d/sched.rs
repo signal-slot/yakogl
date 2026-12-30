@@ -148,7 +148,7 @@ pub struct Scheduled<'a> {
     pub hoists: u32,
     /// Operations [`hoist`] would have moved further back without its
     /// [`HOIST_WINDOW`]: moves the cap cut (a measurement, step (o); counted
-    /// in host-test builds only, 0 elsewhere).
+    /// only where a test turned `COUNT_WINDOW_CUTS` on, 0 elsewhere).
     pub window_cuts: u32,
 }
 
@@ -608,6 +608,26 @@ std::thread_local! {
     /// Tests only: [`hoist`] off on this thread, for an A/B in one process
     /// (per thread, so tests running in parallel do not see each other's).
     pub(crate) static HOIST_OFF: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+
+#[cfg(any(test, all(feature = "host-test", not(target_os = "none"))))]
+std::thread_local! {
+    /// Tests only: count [`Scheduled::window_cuts`] on this thread. Off by
+    /// default: the second, unlimited [`hoist`] search it takes was most of
+    /// the compile time of the large host-test corpora.
+    pub static COUNT_WINDOW_CUTS: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+
+/// Whether schedule() counts the window's cuts: only in a test that asked.
+fn count_window_cuts() -> bool {
+    #[cfg(any(test, all(feature = "host-test", not(target_os = "none"))))]
+    {
+        COUNT_WINDOW_CUTS.with(|c| c.get())
+    }
+    #[cfg(not(any(test, all(feature = "host-test", not(target_os = "none")))))]
+    {
+        false
+    }
 }
 
 /// Whether [`hoist`] runs: always, except in a test that switched it off.
@@ -1212,10 +1232,9 @@ pub fn schedule<'a>(sel: &Selected<'_>, al: &Allocation<'_>, a: &Arena<'a>) -> R
         hoists += u32::from(hoisted.is_some());
         /* The window's cost, measured (step (o)): where the window, not the
          * barrier nor an operand, bounds the search, the same search without
-         * it finding an earlier word is a move the cap cut. Host builds only
-         * (the tests read it): the second search costs compile time, which
-         * a board spends at glLinkProgram. */
-        if cfg!(feature = "host-test") && hoist_on() && at.saturating_sub(HOIST_WINDOW) > barrier.max(ready_at) {
+         * it finding an earlier word is a move the cap cut. Only where a test
+         * turned COUNT_WINDOW_CUTS on: the second search costs compile time. */
+        if count_window_cuts() && hoist_on() && at.saturating_sub(HOIST_WINDOW) > barrier.max(ready_at) {
             let free = hoist(words.as_slice(), al, op, at, barrier, ready_at, usize::MAX);
             if free.is_some_and(|(pf, _)| hoisted.is_none_or(|(ph, _)| pf < ph)) {
                 window_cuts += 1;
@@ -1660,6 +1679,7 @@ mod tests {
         ops.push(VOp::Mul { op: MulOp::Fmul, dst: Dst::V(V(42)), a: Operand::V(V(41)), b: Operand::V(V(40)) });
         let mut regs = std::vec![Reg::Rf(RF_FIRST); 43];
         (regs[41], regs[42]) = (Reg::Acc(1), Reg::Acc(2));
+        COUNT_WINDOW_CUTS.with(|c| c.set(true));
         let (words, hoists, cuts) = store::with_scratch(|a| {
             let sel = Selected {
                 ops: &ops,
@@ -1688,6 +1708,7 @@ mod tests {
             (text, s.hoists, s.window_cuts)
         })
         .expect("scratch");
+        COUNT_WINDOW_CUTS.with(|c| c.set(false));
         let load = words.iter().position(|w| w.contains("ldunifrf.r1")).expect("the late load");
         assert_eq!(load, 40 - HOIST_WINDOW, "hoisted as far as the window allows: {words:#?}");
         assert_eq!((hoists, cuts), (1, 1), "one move, cut by the window: {words:#?}");

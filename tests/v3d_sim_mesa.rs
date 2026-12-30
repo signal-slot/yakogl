@@ -3743,6 +3743,8 @@ const WINDOW_CUTS_MEASURED: u32 = 292;
 fn the_hoist_windows_cuts_stay_within_the_measured_cost() {
     let (mut hoists, mut cuts) = ([0u32; 3], [0u32; 3]);
     let mut cut_programs: Vec<String> = Vec::new();
+    /* window_cuts is counted only when asked for (per thread) */
+    yakogl::shaderc::online::v3d::sched::COUNT_WINDOW_CUTS.with(|c| c.set(true));
     for (vs, fs) in real_pairs() {
         let mut mem = vec![0u8; 16 << 20];
         let a = Arena::new(&mut mem);
