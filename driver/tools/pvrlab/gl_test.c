@@ -374,11 +374,15 @@
  *               DEPTH_COMPONENT/UNSIGNED_INT texture at twice the window):
  *               the status, a depth ramp drawn into it with no colour
  *               buffer, then the texture sampled over the window: the depth
- *               the draw wrote. Complete where the backend draws without a
- *               colour target, which all three GPUs do now: the GC7000; the
- *               V3D, a job with no render target loaded or stored, PASS on
- *               the Pi 4 2026-10-04; the PowerVR, a z-only render as in
- *               Mesa's pvr, PASS on the AM62P 2026-10-04.
+ *               the draw wrote. Then, with no glFinish after that sampling,
+ *               a second ramp into the same texture, sampled into a second
+ *               target; both read at the end (a stale texture cache reads
+ *               the first ramp in pass 2). Complete where the backend draws
+ *               without a colour target, which all three GPUs do now: the
+ *               GC7000; the V3D, a job with no render target loaded or
+ *               stored, PASS on the Pi 4 2026-10-04; the PowerVR, a z-only
+ *               render as in Mesa's pvr, PASS on the AM62P 2026-10-04 (both
+ *               records from before the second pass).
  *               GL_FRAMEBUFFER_UNSUPPORTED is a SKIP by name, as is an ES 2.0
  *               library without GL_OES_depth_texture
  * 178 heldfree  the previous scene's teardown, then shadow's 1600x1200 depth
@@ -19172,6 +19176,16 @@ out:
  * 3 the status, 4 no GL error after the draw, 5 none after the sampling,
  * 6..9 the four depth points.
  *
+ * Case 177 alone (not 178) goes on to a second pass, for a texture cache
+ * that keeps the first ramp after the depth is drawn again: a second ramp,
+ * (0.375 - (xn + yn) / 8), is drawn into the same texture with depth test
+ * ALWAYS and sampled into a second 64x64 colour target, with no glFinish,
+ * glFlush or readback after the first pass's sampling; both targets are read
+ * back only when both passes are issued, and check 5 follows both. At the
+ * four points the two ramps are at least 48 levels apart. 10 the second
+ * target's status, 11..14 its four points. A wrong point says which pass it
+ * was and whether it read the other ramp (in pass 2: stale) or neither.
+ *
  * The shaders are the offline table's (passthrough + uniform colour for the
  * ramp, uv + texture for the sampling), so the case runs in the default
  * gc_gl_test image. Case 169's dsk_* pair is not in the GC7000's offline
@@ -19197,15 +19211,60 @@ static void zonly_ramp(GLuint prog)
 
 static bool expect_u32(const char *what, uint32_t got, uint32_t want); /* below, case 85 */
 
+/* Case 177's second ramp, window depth 0.375 - (xn + yn) / 8 (0.125..0.625). */
+static void zonly_ramp2(GLuint prog)
+{
+	const float v[18] = { -1,   -1,    0.25f,  1,  -1,   -0.25f, -1,   1, -0.25f,
+			      -1,    1,   -0.25f,  1,  -1,   -0.25f,  1,   1, -0.75f };
+
+	glUseProgram(prog);
+	glUniform4f(glGetUniformLocation(prog, "u_color"), 0.0f, 0.0f, 1.0f, 1.0f);
+	glBindBuffer(GL_ARRAY_BUFFER, 0);
+	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 12, v);
+	glEnableVertexAttribArray(0);
+	glDisableVertexAttribArray(1);
+	glDrawArrays(GL_TRIANGLES, 0, 6);
+	glDisableVertexAttribArray(0);
+}
+
+static uint8_t zonly_ramp2_byte(uint32_t x, uint32_t y)
+{
+	const float xn = 2.0f * ((float)x + 0.5f) / (float)TW - 1.0f;
+	const float yn = 2.0f * ((float)(TH - 1 - y) + 0.5f) / (float)TH - 1.0f;
+
+	return (uint8_t)((0.375f - (xn + yn) * 0.125f) * 255.0f + 0.5f);
+}
+
+/* One of case 177's points, in the last read_topdown(): pass 1 wants the
+ * first ramp, pass 2 the second; a miss says whether it is the other one. */
+static bool zonly_point(const char *name, int pass, const char *where, uint32_t x, uint32_t y, bool es2)
+{
+	const uint8_t v1 = dst_ramp_byte(x, y), v2 = zonly_ramp2_byte(x, y);
+	const uint32_t c1 = es2 ? rgba_u32(v1, v1, v1, 255) : rgba_u32(v1, 0, 0, 255);
+	const uint32_t c2 = es2 ? rgba_u32(v2, v2, v2, 255) : rgba_u32(v2, 0, 0, 255);
+	char what[48];
+
+	snprintf(what, sizeof(what), "%s: pass %d %s", name, pass, where);
+	if (expect_px(what, x, y, pass == 1 ? c1 : c2, 2))
+		return true;
+	pr_info("gl_test:   %s: pass %d wrong at %s: %s\n", name, pass, where,
+		chan_diff(s_px[y * TW + x], pass == 1 ? c2 : c1) > 2 ? "matches neither ramp" :
+		pass == 1 ? "the second ramp (the redraw reached pass 1)" :
+			    "the first ramp (stale)");
+	return false;
+}
+
 /* Case 177's steps 1-3 at a depth texture of tw x th, with the two programs
  * already linked (check 1 is the caller's). `name` labels the lines. Sets
- * *status to what glCheckFramebufferStatus answered. */
+ * *status to what glCheckFramebufferStatus answered. `resample` adds case
+ * 177's second pass (checks 10..14). */
 static bool zonly_steps(const char *name, GLuint tprog, GLuint dprog, GLsizei tw, GLsizei th, bool es2,
-			GLenum *status)
+			bool resample, GLenum *status)
 {
 	static const uint32_t px[4][2] = { { 32, 4 }, { 4, 32 }, { 32, TH - 5 }, { TW - 5, 32 } };
 	static const char *const where[4] = { "top", "left", "bottom", "right" };
-	GLuint d = 0, fbo = 0;
+	GLuint d = 0, fbo = 0, col = 0, cfbo = 0;
+	GLenum cstatus = 0;
 	bool ok = true;
 	char what[48];
 
@@ -19244,6 +19303,21 @@ static bool zonly_steps(const char *name, GLuint tprog, GLuint dprog, GLsizei tw
 		ok = false;
 		goto out;
 	}
+	if (resample) {
+		/* pass 2's target, made before pass 1 so that nothing but GL
+		 * draws and binds comes between the passes */
+		glGenTextures(1, &col);
+		glBindTexture(GL_TEXTURE_2D, col);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, TW, TH, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+		glBindTexture(GL_TEXTURE_2D, 0);
+		glGenFramebuffers(1, &cfbo);
+		glBindFramebuffer(GL_FRAMEBUFFER, cfbo);
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, col, 0);
+		cstatus = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+		glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+	}
 
 	/* 2. the blue quad's depth ramp, depth only */
 	glViewport(0, 0, tw, th);
@@ -19264,6 +19338,21 @@ static bool zonly_steps(const char *name, GLuint tprog, GLuint dprog, GLsizei tw
 	glClearColor(0, 0, 0, 1);
 	glClear(GL_COLOR_BUFFER_BIT);
 	dst_sample(tprog, d);
+	if (resample) {
+		/* 4. the same texture drawn again and sampled again, the first
+		 * pass still unfinished */
+		glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+		glViewport(0, 0, tw, th);
+		glEnable(GL_DEPTH_TEST);
+		glDepthFunc(GL_ALWAYS);
+		zonly_ramp2(dprog);
+		glDisable(GL_DEPTH_TEST);
+		glBindFramebuffer(GL_FRAMEBUFFER, cfbo);
+		glViewport(0, 0, TW, TH);
+		glClear(GL_COLOR_BUFFER_BIT);
+		dst_sample(tprog, d);
+		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	}
 	glFinish();
 	snprintf(what, sizeof(what), "%s: error after sampling", name);
 	ok &= expect_u32(what, glGetError(), GL_NO_ERROR); /* check 5 */
@@ -19271,8 +19360,21 @@ static bool zonly_steps(const char *name, GLuint tprog, GLuint dprog, GLsizei tw
 	for (int i = 0; i < 4; i++) {
 		const uint8_t v = dst_ramp_byte(px[i][0], px[i][1]);
 
+		if (resample) {
+			ok &= zonly_point(name, 1, where[i], px[i][0], px[i][1], es2);
+			continue;
+		}
 		snprintf(what, sizeof(what), "%s: depth %s", name, where[i]);
 		ok &= expect_px(what, px[i][0], px[i][1], es2 ? rgba_u32(v, v, v, 255) : rgba_u32(v, 0, 0, 255), 2);
+	}
+	if (resample) {
+		glBindFramebuffer(GL_FRAMEBUFFER, cfbo);
+		/* check 10: got = pass 2's target's status */
+		snprintf(what, sizeof(what), "%s: pass 2 target", name);
+		ok &= expect_u32(what, cstatus, GL_FRAMEBUFFER_COMPLETE);
+		read_topdown();
+		for (int i = 0; i < 4; i++)
+			ok &= zonly_point(name, 2, where[i], px[i][0], px[i][1], es2);
 	}
 out:
 	glDepthFunc(GL_LESS);
@@ -19280,7 +19382,9 @@ out:
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
 	glBindTexture(GL_TEXTURE_2D, 0);
 	glDeleteFramebuffers(1, &fbo);
+	glDeleteFramebuffers(1, &cfbo);
 	glDeleteTextures(1, &d);
+	glDeleteTextures(1, &col);
 	return ok;
 }
 
@@ -19315,7 +19419,7 @@ static int case_zonly(void)
 	if (!expect_u32("zonly: programs linked", (tprog ? 1u : 0u) | (dprog ? 2u : 0u), 3u))
 		return -1;
 	/* twice the window, as shadow's texture is twice its canvas */
-	ok = zonly_steps("zonly", tprog, dprog, 2 * TW, 2 * TH, es2, &status);
+	ok = zonly_steps("zonly", tprog, dprog, 2 * TW, 2 * TH, es2, true, &status);
 	glUseProgram(0);
 	glDeleteProgram(tprog);
 	glDeleteProgram(dprog);
@@ -19385,7 +19489,7 @@ static int case_heldfree(void)
 
 	/* 2. shadow's set-up and depth pass at its own size */
 	if (ok)
-		ok = zonly_steps("heldfree", tprog, dprog, 1600, 1200, es2, &status);
+		ok = zonly_steps("heldfree", tprog, dprog, 1600, 1200, es2, false, &status);
 	glUseProgram(0);
 	glDeleteProgram(tprog);
 	glDeleteProgram(dprog);
