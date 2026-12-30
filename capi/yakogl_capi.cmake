@@ -39,8 +39,20 @@
 # Cargo is run through a DEPFILE (cargo's own dep-info), so it runs only when
 # a crate source, a manifest or the command line changed, and libyakogl.a is
 # re-assembled only when cargo produced a new staticlib or a C object changed.
-# Not tracked: RUSTFLAGS / cargo config / toolchain updates - touch Cargo.toml
-# (or delete the build's cargo/ directory) after changing those.
+# Not tracked: cargo config / CARGO_TARGET_<TRIPLE>_RUSTFLAGS / toolchain
+# updates - touch Cargo.toml (or delete the build's cargo/ directory) after
+# changing those.
+#
+# The caller's RUSTFLAGS and CARGO_ENCODED_RUSTFLAGS are NOT passed to an
+# archive's cargo build, whether set at configure or at build time: both are
+# removed from its environment. cargo would take either one (even an empty
+# CARGO_ENCODED_RUSTFLAGS) instead of the archive's own flags (-C target-cpu,
+# -Z llvm-target-feature, given as target.<triple>.rustflags), silently; and
+# joined with them, flags meant for one crate would reach every archive, the
+# drivers one included, which must keep +strict-align. To add flags to an
+# archive on purpose, use CARGO_TARGET_<TRIPLE>_RUSTFLAGS or
+# target.<triple>.rustflags in a cargo config: cargo joins those with the
+# archive's, the archive's last.
 
 include_guard(GLOBAL)
 
@@ -421,6 +433,13 @@ function(yakogl_add_rust_archive)
   if(A_RUSTUP_TOOLCHAIN)
     list(APPEND _env "RUSTUP_TOOLCHAIN=${A_RUSTUP_TOOLCHAIN}")
   endif()
+  # See "The caller's RUSTFLAGS" at the head of this file. After ${A_ENV}, so
+  # nothing above puts one back.
+  list(APPEND _env "--unset=RUSTFLAGS" "--unset=CARGO_ENCODED_RUSTFLAGS")
+  if(NOT "$ENV{RUSTFLAGS}$ENV{CARGO_ENCODED_RUSTFLAGS}" STREQUAL "")
+    message(STATUS "YakoGL: ${A_CRATE}: RUSTFLAGS / CARGO_ENCODED_RUSTFLAGS are not passed to cargo "
+      "(to add flags: CARGO_TARGET_<TRIPLE>_RUSTFLAGS)")
+  endif()
   # The C a crate compiles itself (yakogl-shaderc's build script: Mesa's QPU
   # packer for gpu-v3d; yakogl's: the PowerVR backend's csbgen packer
   # wrappers for a PowerVR build) is compiled by this build's C compiler: the `cc`
@@ -507,12 +526,19 @@ function(yakogl_add_rust_archive)
     list(APPEND _args --profile dev-lto)
     set(_pdir dev-lto)
   endif()
+  # target.<triple>.rustflags in a native build too (with rustc's host):
+  # build.rustflags gives way to any target.<host>.rustflags of the caller's.
   if(_triple)
     list(APPEND _args --target "${_triple}")
     set(_pdir "${_triple}/${_pdir}")
-    set(_rustflags_key "target.${_triple}.rustflags")
+    set(_flags_triple "${_triple}")
   else()
-    set(_rustflags_key "build.rustflags")
+    execute_process(COMMAND ${CMAKE_COMMAND} -E env ${_env} "${_rustc}" -vV
+      WORKING_DIRECTORY "${_root}" OUTPUT_VARIABLE _rustc_vv)
+    if(NOT _rustc_vv MATCHES "host: ([^ \r\n]+)")
+      message(FATAL_ERROR "YakoGL: '${_rustc} -vV' names no host triple")
+    endif()
+    set(_flags_triple "${CMAKE_MATCH_1}")
   endif()
   # the feature changes every function: core's generics and its own code are
   # built with it, not taken from the toolchain. A toolchain that cannot do
@@ -550,7 +576,7 @@ function(yakogl_add_rust_archive)
   endif()
   if(_rustflags)
     list(JOIN _rustflags "," _rustflags)
-    list(APPEND _args --config "${_rustflags_key}=[${_rustflags}]")
+    list(APPEND _args --config "target.${_flags_triple}.rustflags=[${_rustflags}]")
   endif()
   set(_rust_lib "${_target_dir}/${_pdir}/lib${A_LIB_NAME}.a")
 

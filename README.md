@@ -184,8 +184,9 @@ so `libyakogl.a` is the single archive; the Zephyr module links the Rust archive
 its `zephyr_library` of the C OSAL (the generators come from the driver module).
 Cargo runs through its own dep-info, so a build with nothing changed does nothing and
 the archive (and the application) is only re-linked when an input changed. Changes
-to `RUSTFLAGS`, cargo configuration or the toolchain are not tracked: touch
-`Cargo.toml` after them.
+to cargo configuration or the toolchain are not tracked: touch `Cargo.toml` after
+them. `RUSTFLAGS` and `CARGO_ENCODED_RUSTFLAGS` are not passed to the archive's
+cargo build (the head of `capi/yakogl_capi.cmake` says why and how to add flags).
 
 ```sh
 # host library (no GPU)
