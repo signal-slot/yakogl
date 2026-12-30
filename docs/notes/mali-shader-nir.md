@@ -1569,12 +1569,13 @@ section records designs, not results.
   element 0 with no compare, and `glsl_to_nir`'s `load_deref` of the index
   stays unread (`Emit::dropped_index`). A sampler parameter is bound to
   the uniform by name in the front end, and nothing is made for it.
-- **A constant argument.** The front end makes one constant of equal
-  literals, and the record of a call knows a read of a parameter by its
-  value. A constant argument is therefore a constant of its own, in the
-  parameter's lanes (`lower.rs` `own_argument`), only where the IR keeps
-  its origins. A constant result is still the caller's equal literal; a
-  read of lanes the result does not have is refused by name.
+- **A constant argument or result.** The front end makes one constant of
+  equal literals, and the record of a call knows a read of a parameter,
+  or of the call's result, by its value. A constant argument and a
+  returned constant are therefore constants of their own, in the lanes
+  the call reads (`lower.rs` `own_constant`), only where the IR keeps its
+  origins, and `set_splat` records their readers' forms: the read is of a
+  variable, not of a literal.
 - **A sampler array's unread tail.** A structure array passed whole may
   have trailing elements no look-up reads. Mesa's `update_array_sizes`
   shrinks the array to its last read element; the split variable here keeps

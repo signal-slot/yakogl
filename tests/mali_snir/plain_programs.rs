@@ -192,7 +192,8 @@ fn a_matrix_product_of_a_parameter_is_mesa_s() {
 
 /// A constant argument swizzled from past x beside an equal literal of the body or of the
 /// caller (`f(vec4(a, b, c, d).zyx) + vec4(a, b, c, d)`): the parameter's read has the
-/// argument's lanes and the literal its own.
+/// argument's lanes and the literal its own. Then every kind of reader of a constant argument
+/// (a `?:`, a comparison, one lane into several, a further call) and a returned literal.
 #[test]
 fn a_literal_equal_to_an_argument_is_mesa_s() {
     programs_are_mesa_s("constargument");
