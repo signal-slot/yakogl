@@ -618,7 +618,11 @@ def after_reset():
     mode = "uboot"
 cycles, act = 0, "c"
 def kill_session():
+    """SIGKILL to the session once it has recorded all that the board sent: the
+    clock moves only when the driver waits with every byte read (Board.wait),
+    and it writes what it read to console.raw before it waits again."""
     global mode
+    pause(0.1)
     os.killpg(int(open(os.environ["FAKE_OUT"] + ".pid").read()), 9)
     mode = "jog"
     while c.wait(c.now + 1000, False) is not None:
