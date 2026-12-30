@@ -247,7 +247,7 @@ pub use opcodes::{alu_type, fp, NirOp, NirOpInfo, REACHABLE};
 pub use shader::{compact_linked, Rows};
 
 use super::MaliError;
-use crate::shaderc::online::arena::{AVec, Arena, ArenaError};
+use crate::shaderc::online::arena::{AVec, Arena, ArenaError, ChunkVec};
 
 macro_rules! id {
     ($(#[$m:meta])* $name:ident) => {
@@ -399,6 +399,12 @@ pub enum Stage {
     Vertex,
     Fragment,
 }
+
+/// The def table's chunks hold `1 << DEF_CHUNK_SHIFT` entries
+/// ([`ChunkVec`]): 10,240 bytes. A shader of fewer defs has the table in
+/// one buffer that doubles, as before the table had chunks; a larger one
+/// grows by a chunk, and holds at most one chunk's room it does not use.
+const DEF_CHUNK_SHIFT: u32 = 9;
 
 /// A `nir_def`. `index` is given when its instruction is inserted, from
 /// [`Shader::ssa_alloc`], and kept when it is removed (nir.c:1241-1256).
@@ -1271,7 +1277,7 @@ pub struct Shader<'r, 'a> {
     /// that uses a sysval. The driver fills UBO 1 by it (one vec4 per
     /// entry, pan_cmdstream.c `panfrost_upload_sysvals`).
     pub sysvals: Option<io_vs::Sysvals>,
-    defs: AVec<'a, Def>,
+    defs: ChunkVec<'a, Def, DEF_CHUNK_SHIFT>,
     instrs: AVec<'a, Instr>,
     srcs: AVec<'a, SrcCell>,
     blocks: AVec<'a, Block>,
