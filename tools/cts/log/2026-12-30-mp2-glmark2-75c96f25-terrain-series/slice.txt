@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-mp2-glmark2-75c96f25-terrain-series: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=glmark2
+commit=75c96f25e6b7eba2d1c982443ff420fc776f7c09
+date=2026-12-30
+result=cases
+value=ms
+variant=terrain-series
+scope=terrain alone in four variants (default options, bloom=false, tilt-shift=false, both false), each at lane-z mode 0 (arm=off, the ST profile: fragment and vertex mul/mad splits on, dot-product lowering and vertex output split off, float literals in the constant file), then at mode 2 (arm=on, no lowering, float literals in the constant file), in one boot on the STM32MP257F-DK (HDMI connected, 800x600 window scanned in place); five boots of one image, with the cost of every frame in the glmark2-series lines of console-boot<n>.txt; README.md has the build and the runner's verdict lines
