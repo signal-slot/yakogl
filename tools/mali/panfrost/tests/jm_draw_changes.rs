@@ -37,9 +37,8 @@ use yakogl::gl::vertex::{
 };
 use yakogl::mali::genxml::v7::{
     Attribute, AttributeBuffer, AttributeBufferContinuationNpot, AttributeType, Blend, ComputeJob, Draw, Format,
-    FragmentJob, FragmentJobPayload, IndexType, IndexedVertexJob, Invocation, JobHeader, JobType, Primitive,
-    PrimitiveSize, RendererState, RgbRenderTarget, Sampler, SurfaceWithStride, Texture, TilerJob, UniformBuffer,
-    Viewport,
+    IndexType, IndexedVertexJob, Invocation, JobHeader, JobType, Primitive, PrimitiveSize, RendererState, Sampler,
+    SurfaceWithStride, Texture, TilerJob, UniformBuffer, Viewport,
 };
 use yakogl_mali_panfrost::jm_walk::{unpack_renderer_state, Memory, Stage};
 use yakogl_mali_panfrost::mock_g31;
@@ -672,6 +671,131 @@ fn an_input_s_type_is_its_program_s() {
     }
 }
 
+/// What GL ES 3.0 adds to a texture's and a sampler's state, changed between
+/// two draws of a program: the texture's own, a sampler object's in its place,
+/// and the kinds of texture ES 2.0 has not.
+#[cfg(not(feature = "report-es2"))]
+#[test]
+fn a_texture_s_es_3_state_is_the_draw_s_own() {
+    use yakogl::gl::es3::{glBindSampler, glGenSamplers, glSamplerParameterf, glSamplerParameteri};
+    use yakogl::gl::texture::{glTexImage3D, glTexParameterf};
+    const VS3: &str = "#version 300 es\nin vec4 p;\nin vec4 a;\nout vec4 v;\n\
+                       void main() { gl_Position = p; v = a; }\n";
+    let fs = |kind: &str, look_up: &str| {
+        format!(
+            "#version 300 es\nprecision highp float;\nin vec4 v;\nuniform highp {kind} t;\nout vec4 c;\n\
+             void main() {{ c = vec4({look_up}); }}\n"
+        )
+    };
+    let (image, sampler, texel) = ("fs texture 0", "fs sampler 0", "fs texture 0 texel");
+    let _turn = Turn::take();
+    context(3);
+    // SAFETY: GL ES 3.0's calls on the current context, with live pointers.
+    unsafe {
+        floats(1.0, 64);
+        for l in 0..2 {
+            glEnableVertexAttribArray(l);
+            glVertexAttribPointer(l, 4, GL_FLOAT, 0, 32, (16 * l as usize) as *const c_void);
+        }
+        let param = |target: u32, name: u32, v: u32| glTexParameteri(target, name, v as i32);
+
+        /* four levels, each of its own byte */
+        program(VS3, &fs("sampler2D", "texture(t, v.xy)"));
+        let level = |l: i32, size: i32, v: u8| {
+            let texels = vec![v; (4 * size * size) as usize];
+            let bytes = texels.as_ptr().cast();
+            glTexImage2D(GL_TEXTURE_2D, l, GL_RGBA8 as i32, size, size, 0, GL_RGBA, GL_UNSIGNED_BYTE, bytes);
+        };
+        texture(8, 8, 0x10);
+        for (l, size) in [(0, 8), (1, 4), (2, 2), (3, 1)] {
+            level(l, size, 0x10 * (l as u8 + 1));
+        }
+        param(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        let lod = |name: u32, v: f32| glTexParameterf(GL_TEXTURE_2D, name, v);
+        let s = check("the minimum LOD", &[sampler], |k| lod(GL_TEXTURE_MIN_LOD, [0.0, 1.5][k]), triangle);
+        assert!(s[sampler].contains("minimum_lod: 1.5"), "{}", s[sampler]);
+        let s = check("the maximum LOD", &[sampler], |k| lod(GL_TEXTURE_MAX_LOD, [1000.0, 2.5][k]), triangle);
+        assert!(s[sampler].contains("maximum_lod: 2.5"), "{}", s[sampler]);
+        lod(GL_TEXTURE_MAX_LOD, 1000.0);
+        let base = |k: usize| param(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, k as u32);
+        let s = check("the base level", &[image, texel], base, triangle);
+        assert_eq!(s[texel], "20202020");
+        assert!(s[image].contains("width: 4, height: 4"), "{}", s[image]);
+        base(0);
+        let s = check("the last level", &[image], |k| param(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, [3, 1][k]), triangle);
+        assert!(s[image].contains("levels: 2"), "{}", s[image]);
+        param(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 3);
+        for name in [GL_TEXTURE_SWIZZLE_R, GL_TEXTURE_SWIZZLE_G, GL_TEXTURE_SWIZZLE_B, GL_TEXTURE_SWIZZLE_A] {
+            check("a swizzle", &[image], |k| param(GL_TEXTURE_2D, name, [GL_ZERO, GL_ONE][k]), triangle);
+        }
+
+        /* a sampler object: bound or not, another one, its own state changed */
+        let mut objects = [0; 2];
+        glGenSamplers(2, objects.as_mut_ptr());
+        for (o, wrap) in objects.into_iter().zip([GL_CLAMP_TO_EDGE, GL_MIRRORED_REPEAT]) {
+            glSamplerParameteri(o, GL_TEXTURE_WRAP_S, wrap as i32);
+        }
+        check("a sampler object", &[sampler], |k| glBindSampler(0, [0, objects[0]][k]), triangle);
+        check("another sampler object", &[sampler], |k| glBindSampler(0, objects[k]), triangle);
+        glBindSampler(0, objects[1]);
+        let own = |k: usize| glSamplerParameterf(objects[1], GL_TEXTURE_MIN_LOD, [0.0, 0.5][k]);
+        let s = check("a sampler object's LOD", &[sampler], own, triangle);
+        assert!(s[sampler].contains("minimum_lod: 0.5"), "{}", s[sampler]);
+        let hidden = |k: usize| param(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, [GL_REPEAT, GL_CLAMP_TO_EDGE][k]);
+        check("the texture's state under a sampler object", &[], hidden, triangle);
+        glBindSampler(0, 0);
+
+        /* the size a shader asks for */
+        program(VS3, &fs("sampler2D", "vec2(textureSize(t, 0)), v.xy"));
+        let t = [texture(4, 4, 0x11), texture(8, 2, 0x11)];
+        let words = ["fs block 1", image, "fs words"];
+        let s = check("textureSize", &words, |k| glBindTexture(GL_TEXTURE_2D, t[k]), triangle);
+        assert!(s["fs words"].contains("00000008 00000002"), "{}", s["fs words"]);
+
+        /* a depth texture's comparison */
+        program(VS3, &fs("sampler2DShadow", "texture(t, v.xyz)"));
+        let mut t = 0;
+        glGenTextures(1, &mut t);
+        glBindTexture(GL_TEXTURE_2D, t);
+        let (format, depth) = (GL_DEPTH_COMPONENT24 as i32, [0x8000_0000u32; 16]);
+        let depth = depth.as_ptr().cast();
+        glTexImage2D(GL_TEXTURE_2D, 0, format, 4, 4, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, depth);
+        for name in [GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER] {
+            param(GL_TEXTURE_2D, name, GL_NEAREST);
+        }
+        let mode = |k: usize| {
+            param(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, [GL_COMPARE_REF_TO_TEXTURE, GL_NONE][k]);
+        };
+        check("the comparison's mode", &[sampler], mode, triangle);
+        mode(0);
+        for other in [GL_GREATER, GL_ALWAYS, GL_EQUAL] {
+            let function = |k: usize| param(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, [GL_LEQUAL, other][k]);
+            check("the comparison's function", &[sampler], function, triangle);
+        }
+
+        /* layers and slices */
+        for (target, kind, extent) in
+            [(GL_TEXTURE_2D_ARRAY, "sampler2DArray", "array_size: 5"), (GL_TEXTURE_3D, "sampler3D", "depth: 5")]
+        {
+            program(VS3, &fs(kind, "texture(t, v.xyz)"));
+            let t = [3, 5].map(|layers| {
+                let mut t = 0;
+                glGenTextures(1, &mut t);
+                glBindTexture(target, t);
+                let texels = vec![0x44u8; 4 * 4 * 4 * layers as usize];
+                let bytes = texels.as_ptr().cast();
+                glTexImage3D(target, 0, GL_RGBA8 as i32, 4, 4, layers, 0, GL_RGBA, GL_UNSIGNED_BYTE, bytes);
+                param(target, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                t
+            });
+            let s = check(kind, &[image], |k| glBindTexture(target, t[k]), triangle);
+            assert!(s[image].contains(extent), "{}", s[image]);
+            let wrap = |k: usize| param(target, GL_TEXTURE_WRAP_R, [GL_REPEAT, GL_CLAMP_TO_EDGE][k]);
+            check("the third wrap mode", &[sampler], wrap, triangle);
+        }
+    }
+}
+
 /// An occlusion query that begins, ends or is another one between two draws
 /// of a program: each draw names its own query's counter, or none, and the
 /// rest of it is as without. A shader that discards updates the depth late
@@ -823,6 +947,7 @@ fn an_srgb_target_has_its_own_blend_and_clear() {
 /// colour's word.
 #[cfg(not(feature = "report-es2"))]
 fn render_target() -> String {
+    use yakogl::mali::genxml::v7::{FragmentJob, FragmentJobPayload, RgbRenderTarget};
     mock_g31::with(|m| {
         let mut mem = Memory::new();
         for (gpu, bytes, _) in &m.bufs {
