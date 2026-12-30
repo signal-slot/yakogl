@@ -1444,9 +1444,9 @@ struct Lower<'x, 'a> {
     /// What such a `return` does with its value: the function, what its
     /// caller wants, and the slot ([`Lower::return_value`]).
     returns_to: (&'a str, Want<'a>, Option<Local<'a>>),
-    /// The initializer of a `const` matrix is being lowered: GLSL folds it
-    /// whole, so its operands are no temporaries
-    /// ([`Lower::matrix_of_computed`]).
+    /// The initializer of a `const` or of a global is being lowered: GLSL
+    /// folds it whole, so a matrix constructor in it has no temporaries
+    /// ([`Lower::matrix_of_computed`], [`Lower::constructed_operand`]).
     const_init: bool,
     /// A built-in constant was read ([`ir::Module::reads_builtin_constant`]).
     reads_builtin_constant: bool,
@@ -9395,6 +9395,15 @@ impl<'a> Lower<'_, 'a> {
     /// scope, initialised where its declaration stands. With one body after
     /// inlining, that is a slot written at the top of `main`.
     fn declare_var(&mut self, id: DeclId, global: bool, out: &mut AVec<'a, Node>) -> R<'a, ()> {
+        let folds = global || matches!(*self.ast.decl(id), Decl::Var { storage: StorageQualifier::Const, .. });
+        let outer = core::mem::replace(&mut self.const_init, folds);
+        let r = self.declare_var_folded(id, global, out);
+        self.const_init = outer;
+        r
+    }
+
+    /// [`Lower::declare_var`] with [`Lower::const_init`] set.
+    fn declare_var_folded(&mut self, id: DeclId, global: bool, out: &mut AVec<'a, Node>) -> R<'a, ()> {
         let Decl::Var { storage, ty, name, init, line, .. } = *self.ast.decl(id) else {
             /* A structure declared inside a body (legal in both languages,
              * section 4.1.8): a type, so nothing to emit. Its members are
@@ -9538,10 +9547,7 @@ impl<'a> Lower<'_, 'a> {
                 return Ok(());
             }
             if let Some(n) = run.columns() {
-                let outer = core::mem::replace(&mut self.const_init, storage == StorageQualifier::Const);
-                let cols = self.matrix_value(e, n, out);
-                self.const_init = outer;
-                let cols = cols?;
+                let cols = self.matrix_value(e, n, out)?;
                 self.bind(l, global)?;
                 self.store_columns(l, &cols, out)?;
                 self.mark_columns(n, Some(e));

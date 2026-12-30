@@ -427,6 +427,15 @@ fn a_scalar_of_another_operation_ends_the_walk_of_constants() {
     programs_are_mesa_s("scalarop");
 }
 
+/// tools/mali/testdata/v7/constmat:
+/// a `const` or a global vector or float initialized from a matrix
+/// constructor, which GLSL folds whole
+/// (on arch 10, tests/mali_snir/plain_programs.rs).
+#[test]
+fn folded_initializers_of_matrix_constructors_are_mesa_s() {
+    programs_are_mesa_s("constmat");
+}
+
 /// tools/mali/testdata/v7/matoperand:
 /// a matrix a constructor makes of computed values, or a function returns,
 /// times a vector in the same expression
