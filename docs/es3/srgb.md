@@ -166,12 +166,14 @@ in the tree, so section numbers are from memory.)
 ### 3.3 The CPU codec (`src/gl/srgb.rs`)
 
 `decode(u8) -> f32` and `encode(f32) -> u8`, the ES 3.0 formulas (appendix),
-from two tables made at compile time in f64 (`core` has no `powf`; a Newton
-fifth root gives x^2.4 = x^2 (x^2)^(1/5)): the 256 decoded values, and the
-255 linear values where the encoded value crosses k + 1/2, which make the
-encode an exact nearest-byte search. Host tests: all 256 decodes against the
-formula, `encode(decode(i)) == i`, a sweep of 2^20 + 1 values against the
-formula in f64, NaN and the ends. glGenerateMipmap of an sRGB texture
+from two tables made at compile time in f64 (`core` has no `powf`): the 256
+decoded values (a Newton fifth root gives x^2.4 = x^2 (x^2)^(1/5)), and the
+255 linear values where the encoded value crosses k + 1/2 (the curve solved
+for l with a series `ln` and `exp`), which make the encode a nearest-byte
+search. Host tests: all 256 decodes against the formula,
+`encode(decode(i)) == i`, the f32 values around each of the 255 thresholds
+and a sweep of 2^20 + 1 values against the formula in f64, NaN and the
+ends. glGenerateMipmap of an sRGB texture
 averages red, green and blue through it (decode, average, encode; alpha
 linear), so a 2x2 of black and white is 188, not RGBA8's 128.
 
@@ -672,12 +674,14 @@ colour write is a plain F16 vfpack (5.3).
 
 ## Appendix: the ES 3.0 formulas
 
-* Decode (8-bit to linear), ES 3.0.6 3.8.16 (eq. 3.24) / EXT_sRGB:
+* Decode (8-bit to linear), ES 3.0.6 3.8.16 (eq. 3.26) / EXT_sRGB:
   `c = i/255; lin = c <= 0.04045 ? c/12.92 : ((c+0.055)/1.055)^2.4`.
-* Encode (linear to 8-bit), ES 3.0.6 4.1.8: clamp to [0, 1] (NaN to 0);
-  `s = lin <= 0.0031308 ? 12.92*lin : 1.055*lin^(1/2.4) - 0.055`; result
-  `round(s*255)`.
+* Encode (linear to 8-bit), ES 3.0.6 4.1.8 (eq. 4.1): clamp to [0, 1]
+  (NaN to 0); `s = lin < 0.0031308 ? 12.92*lin : 1.055*lin^0.41666 - 0.055`;
+  result `round(s*255)`. The exponent is the specification's 0.41666, not
+  1/2.4.
 * Alpha is never converted. An sRGB-to-sRGB copy copies bits.
-* `src/gl/srgb.rs` is exact against the f64 formula for every byte and
-  monotone (3.3). The GPUs need not match it bit for bit (dEQP compares
-  with a threshold); it is the CPU's codec and the host tests' oracle.
+* `src/gl/srgb.rs` is held to the f64 formulas (every decoded byte, both
+  sides of every encode threshold) and monotone (3.3). The GPUs need not
+  match it bit for bit (dEQP compares with a threshold); it is the CPU's
+  codec and the host tests' oracle.

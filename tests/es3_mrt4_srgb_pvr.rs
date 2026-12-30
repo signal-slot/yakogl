@@ -81,11 +81,11 @@ struct Seen {
 
 static SEEN: Mutex<Vec<Seen>> = Mutex::new(Vec::new());
 
-/// The sRGB encode of a linear value, the PBE `gamma` stand-in (ES 3.0
-/// eq. 4.4, nearest byte).
+/// The sRGB encode of a linear value, the PBE `gamma` stand-in (ES 3.0.6
+/// eq. 4.1, nearest byte).
 fn srgb_byte(l: f32) -> u8 {
     let l = l.clamp(0.0, 1.0);
-    let s = if l <= 0.003_130_8 { 12.92 * l } else { 1.055 * l.powf(1.0 / 2.4) - 0.055 };
+    let s = if l < 0.003_130_8 { 12.92 * l } else { 1.055 * l.powf(0.416_66) - 0.055 };
     (s * 255.0 + 0.5) as u8
 }
 

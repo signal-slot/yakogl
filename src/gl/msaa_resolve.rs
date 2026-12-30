@@ -393,7 +393,7 @@ mod tests {
     #[test]
     fn srgb_averages_colour_in_linear_and_alpha_as_is() {
         /* the midpoint: linear 0 and 1 average to 0.5, which encodes to
-         * 1.055 * 0.5^(1/2.4) - 0.055 = 0.7354 -> 187.5 -> 188, not 128;
+         * 1.055 * 0.5^0.41666 - 0.055 = 0.7354 -> 187.5 -> 188, not 128;
          * alpha 0 and 255 -> 127.5 -> 128 */
         assert_eq!(res(GL_SRGB8_ALPHA8, &[vec![0, 0, 0, 0], vec![255, 255, 255, 255]]), [188, 188, 188, 128]);
         /* four samples, two of each: the same linear mean */
