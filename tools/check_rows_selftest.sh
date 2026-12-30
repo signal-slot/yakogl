@@ -108,6 +108,30 @@ else
   bad "an argument is refused without the usage"
 fi
 
+# --help and -h alone: the usage on stdout, nothing on stderr, exit 0, before
+# YAKOGL_CHECK_ROWS_AT is checked and before git is asked anything (the empty
+# PATH holds no git). With another argument they are refused like any other.
+python=$(command -v python3) || exit 1
+for help in --help -h; do
+  if (cd "$tmp" && PATH= YAKOGL_CHECK_ROWS_AT=no-such-rev "$python" -I "$tool" "$help" > "$tmp/out" 2> "$tmp/err") &&
+    grep -q '^usage: ' "$tmp/out" && [ ! -s "$tmp/err" ]; then
+    ok "$help prints the usage on stdout and exits 0"
+  else
+    bad "$help does not print the usage on stdout with exit 0"
+    cat "$tmp/err"
+  fi
+  for args in "$help extra" "$help --blocks" "--blocks $help" "--test-blocks $help" "$help $help"; do
+    # shellcheck disable=SC2086 # the words of $args are the arguments
+    (cd "$tree" && python3 -I "$tool" $args > "$tmp/out" 2> "$tmp/err")
+    rc=$?
+    if [ "$rc" -eq 1 ] && grep -q '^usage: ' "$tmp/err" && [ ! -s "$tmp/out" ]; then
+      ok "'$args' is refused with the usage"
+    else
+      bad "'$args' is not refused with the usage: rc $rc"
+    fi
+  done
+done
+
 # refused <what> <file> <line> <reason>: the stand-in tree with <line> added
 # to <file> is refused, nothing is printed on stdout, and stderr says <reason>.
 refused() {
