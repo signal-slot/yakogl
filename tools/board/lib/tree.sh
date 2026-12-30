@@ -336,11 +336,12 @@ consoles_with_deqp() {
 }
 
 # es2_stage1 DIR: x2's and imx8mn's whole dEQP-GLES2 tree (every tree.txt filter a
-# dEQP-GLES2 one; imx8mn is read by the plain call, same agreed set): stage 1's fields from tools/cts/es2-tree-gate.py, with
-# NotSupported against BOARD_ACCEPTED; returns the gate's exit status. Any
+# dEQP-GLES2 one): stage 1's fields from tools/cts/es2-tree-gate.py, with
+# NotSupported against the gate's lists for $BOARD (--accepted-for), or against
+# BOARD_ACCEPTED alone when set; returns the gate's exit status. Any
 # other board or tree: nothing printed, 0.
 es2_stage1() {
-    local dir=$1 table=()
+    local dir=$1 table=() accepted=()
     if pi4_path; then
         # the Pi 4's rows are images (tree.txt's filter column is the table line, or there is no
         # tree.txt): the gate reads the consoles, the table says how many rows there must be
@@ -350,8 +351,9 @@ es2_stage1() {
     fi
     pi4_path || awk -F'\t' '/^[[:space:]]*(#|$)/ { next } { n++ } $4 !~ /^dEQP-GLES2\./ { bad = 1 } END { exit bad || !n }' \
         "$dir/tree.txt" || return 0
-    echo "== stage 1 (tools/cts/es2-tree-gate.py; NotSupported against ${BOARD_ACCEPTED:-tools/cts/es2-accepted.txt})"
-    python3 "$HERE/cts/es2-tree-gate.py" --accepted "${BOARD_ACCEPTED:-$HERE/cts/es2-accepted.txt}" \
+    [ -z "${BOARD_ACCEPTED:-}" ] || accepted=(--accepted "$BOARD_ACCEPTED")
+    echo "== stage 1 (tools/cts/es2-tree-gate.py; NotSupported against ${BOARD_ACCEPTED:-the accepted lists of $BOARD})"
+    python3 "$HERE/cts/es2-tree-gate.py" --accepted-for "$BOARD" "${accepted[@]}" \
         --mustpass "${BOARD_MUSTPASS:-$HERE/cts/gles2-mustpass.txt}" "${table[@]}" "$dir"
 }
 

@@ -3,7 +3,8 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 """Stage 1's five fields of a whole dEQP-GLES2 tree record, as one verdict.
 
-    tools/cts/es2-tree-gate.py [--accepted FILE] [--mustpass FILE] [--table FILE] [--board x2] RECORD_DIR
+    tools/cts/es2-tree-gate.py [--accepted FILE] [--accepted-for BOARD] [--mustpass FILE]
+                              [--table FILE] [--board x2] RECORD_DIR
 
 RECORD_DIR is a tree record as tools/cts/board-stage.sh <board> deqp writes it
 (records/<board>/deqp-<sha8>/): tree.txt (one row per image or table entry:
@@ -31,8 +32,18 @@ It prints
 and last "stage1: PASS" or "stage1: FAIL (<reasons>)". Stage 1 holds when Fail,
 NoResult and crashes are 0, every row finished (a summary line, not a session
 dEQP ended early, no lost lines, no fatal), every NotSupported case is in the accepted list, and every entry of
-that list is NotSupported (exactly the agreed set: 34 on 2026-11-12). Names of
+that list is NotSupported (exactly the agreed set). Names of
 NotSupported cases come from consoles only; a record without them cannot pass.
+
+The accepted list is tools/cts/es2-accepted.txt. --accepted-for BOARD takes the
+lists BOARD_LISTS gives that board: for the Vivante boards (imx8mp, x2, imx8mn,
+stm32mp257f-dk) es2-accepted-vivante.txt is added, the cases only that GPU
+answers NotSupported; any other board, and a call that names none, gets the
+common list alone. --accepted FILE replaces the lists, additions included.
+The gate judges new trees: a Vivante record made before 52bd0815b passed the
+cases of the addition, so it now fails the exact-set rule with a Vivante board
+named. There is no commit switch.
+
 Exit status: 0 PASS, 1 FAIL, 2 the record is unreadable.
 
 --board x2 judges the Armadillo-X2's own whole tree, the support gate's
@@ -50,11 +61,13 @@ run, not a row. After the stage 1 line it prints the line the RESULTS row cites,
 
     x2-own: PASS records/x2/<dir>/ boot=uboot-mmc commit=<sha8> entries 29/29 Fail 0 NotSupported N
 
-or "x2-own: FAIL (<reasons>)". The i.MX 8M Nano EVK (imx8mn, GC7000UL rev 0x6203) needs no board form: its
-tree record is read by the plain call above, against the same es2-accepted.txt
-(the agreed set is the expected one for this GPU too, issue gles2-carryover).
-Without --board x2 nothing of this applies (the
-tally of tools/board.sh x2, kexec-dev trees included, is unchanged).
+or "x2-own: FAIL (<reasons>)". --board x2 also takes the x2's accepted lists.
+The i.MX 8M Nano EVK (imx8mn, GC7000UL rev 0x6203) needs no board form: its
+tree record is read with --accepted-for imx8mn (the common list and the Vivante
+addition; the plain call does not accept the latter).
+Without --board x2 none of the x2-own conditions apply (the
+tally of tools/board.sh x2, kexec-dev trees included, is judged by stage 1
+alone).
 """
 import argparse
 import fnmatch
@@ -69,6 +82,10 @@ RUN_DIR = re.compile(r"^[0-9]{8}-[0-9]{4}-(.+)-([0-9a-f]{8}|probe)$")
 X2_BOOT = "uboot-mmc"  # the only boot form an X2 row comes from; kexec-dev is development (common-row.py the same)
 X2_REC = re.compile(r"^[0-9]{8}-[0-9]{4}-deqp-gles2-([0-9a-f]{8})$")
 X2_TABLE = os.path.join(HERE, "imx8mp-full-tree.txt")
+# the one place that maps a board (tools/board.sh's name) to its accepted lists
+COMMON_LISTS = ("es2-accepted.txt",)
+VIVANTE_LISTS = COMMON_LISTS + ("es2-accepted-vivante.txt",)
+BOARD_LISTS = {b: VIVANTE_LISTS for b in ("imx8mp", "x2", "imx8mn", "stm32mp257f-dk")}
 
 
 class Unreadable(Exception):
@@ -164,7 +181,7 @@ def pick_run(tally, dirs):
     return best
 
 
-def gate(rec, accepted, mustpass, table_rows, tally):
+def gate(rec, accepted, listed, mustpass, table_rows, tally):
     rows = tree_rows(rec)
     tsv = tsv_rows(rec)
     got, fatal_rows = {}, 0
@@ -243,11 +260,11 @@ def gate(rec, accepted, mustpass, table_rows, tally):
     out += ["  %s: %s" % (got[c], c) for c in crashes[:20]]
     out.append("NotSupported %d" % n_ns)
     if unacc:
-        out.append("NotSupported names: not in es2-accepted.txt: " + ", ".join(unacc))
+        out.append("NotSupported names: not in %s: %s" % (listed, ", ".join(unacc)))
     elif ns_blind:
         out.append("NotSupported names: not checkable (results.tsv numbers without a console)")
     else:
-        out.append("NotSupported names: all in es2-accepted.txt")
+        out.append("NotSupported names: all in %s" % listed)
     if n_fail:
         reasons.append("Fail %d" % n_fail)
     if n_nr:
@@ -343,7 +360,9 @@ def x2_own(rec, rows, tally):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("record")
-    ap.add_argument("--accepted", default=os.path.join(HERE, "es2-accepted.txt"))
+    ap.add_argument("--accepted", metavar="FILE", help="this list and no other, instead of the board's lists")
+    ap.add_argument("--accepted-for", metavar="BOARD", help="the board the tree is from: its accepted lists "
+                    "(a Vivante board adds es2-accepted-vivante.txt; --board x2 implies x2)")
     ap.add_argument("--mustpass", default=os.path.join(HERE, "gles2-mustpass.txt"))
     ap.add_argument("--table", help="the board's full-tree table (imx8mp-full-tree.txt, pi4-full-tree.txt): "
                     "the record must have one row per non-comment line (--board x2: imx8mp-full-tree.txt)")
@@ -355,7 +374,12 @@ def main():
     try:
         if not os.path.isdir(a.record):
             raise Unreadable("%s is not a directory" % a.record)
-        accepted = names_of(a.accepted, "--accepted")
+        if a.accepted:
+            accepted, listed = names_of(a.accepted, "--accepted"), "es2-accepted.txt"
+        else:
+            lists = BOARD_LISTS.get(a.board or a.accepted_for, COMMON_LISTS)
+            accepted = [n for f in lists for n in names_of(os.path.join(HERE, f), "accepted list")]
+            listed = " + ".join(lists)
         mustpass = names_of(a.mustpass, "--mustpass")
         table_rows = len(names_of(a.table, "--table")) if a.table else None
         tally = load_tally()
@@ -365,7 +389,7 @@ def main():
             if not rows:
                 raise Unreadable("%s: an X2 own tree needs its tree.txt" % a.record)
             x2 = x2_own(a.record, rows, tally)
-        out, ok = gate(a.record, accepted, mustpass, table_rows, tally)
+        out, ok = gate(a.record, accepted, listed, mustpass, table_rows, tally)
         if x2 is not None:
             reasons, cite, sha8 = x2
             if not ok:
