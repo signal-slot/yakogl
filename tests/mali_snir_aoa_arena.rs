@@ -5,14 +5,12 @@
 //! arrays of structures) in the product's scratch (`store::SCRATCH_BYTES`),
 //! plan #543 item snir-arena-pin2.
 //!
-//! `.79` must fit: the translation takes each call's variables to SSA as it
-//! builds the call (plan #630 item arena-ssa), and its run fits with little
-//! to spare. `.3` and `.23` do not fit yet and are not pinned: each runs
-//! out of the scratch. In a larger arena the path gives Mesa's words for
-//! them (tests/mali_snir/struct_uniform.rs, tests/mali_snir_ubo_loads.rs).
-//! What holds their runs' peaks is the translation, of the vertex shader
-//! for `.3` and of the fragment shader for `.23`
-//! (tests/mali_snir_arena_ssa.rs).
+//! `.3` and `.79` must fit: the translation takes each call's variables to
+//! SSA as it builds the call (plan #630 item arena-ssa). `.23` does not fit
+//! yet and is not pinned: it runs out of the scratch. In a larger arena the
+//! path gives Mesa's words for it (tests/mali_snir/struct_uniform.rs,
+//! tests/mali_snir_ubo_loads.rs). What holds its runs' peak is the
+//! translation of the fragment shader (tests/mali_snir_arena_ssa.rs).
 //!
 //! What this test holds: the scratch is the one stop a program not yet
 //! pinned may meet, a pinned one fits, and a program the path compiles in
@@ -46,7 +44,7 @@ use yakogl::shaderc::online::store;
 /// The programs' references (`uniform_api.random.<n>`), and whether each
 /// must fit the product's scratch.
 const PROGRAMS: &[(&str, bool)] =
-    &[("deqp_snir_suni_rnd3", false), ("deqp_snir_suni_rnd23", false), ("deqp_snir_suni_rnd79", true)];
+    &[("deqp_snir_suni_rnd3", true), ("deqp_snir_suni_rnd23", false), ("deqp_snir_suni_rnd79", true)];
 
 /// `product::compile_program` in the product's scratch: the runs' peak in
 /// bytes, None when the scratch ran out, or any other refusal.
@@ -70,7 +68,7 @@ fn in_the_product_s_scratch(vs: &str, fs: &str) -> Result<Option<usize>, String>
 }
 
 #[test]
-fn a_program_that_fits_the_product_s_scratch_is_mesa_s_words_and_79_fits() {
+fn a_program_that_fits_the_product_s_scratch_is_mesa_s_words_and_3_and_79_fit() {
     let _one = store::test_lock();
     let mut broken = Vec::new();
     for &(name, must_fit) in PROGRAMS {
