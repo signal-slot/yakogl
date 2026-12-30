@@ -3,7 +3,7 @@
 //! GC7000 (i.MX8MP): the CPU depth resolve adds the bytes it reads to the
 //! CPU-pass counter of glmark2's PERF page 4 v3
 //! (`yakogl_gc_fallback_stats().carveout_cpu_bytes`, mipmap.rs), the one the
-//! CPU mipmap filter and the CPU tiled copy add to.
+//! CPU mipmap filter adds to.
 //!
 //! The unit is the bytes READ from the carve-out surface: one D24S8 word, 4
 //! bytes, a resolved texel (`w * h * 4` a plane), added once a resolve. The
@@ -12,17 +12,15 @@
 //! 1. one `ds_cache::resolve_depth` of a W x H plane adds exactly
 //!    `W * H * 4` (linear and super-tiled surface; a resolve that finds no
 //!    surface, or a clear value, adds nothing);
-//! 2. a shadow-shaped frame with no sampling draw (no resolve) adds nothing
-//!    from the resolve;
-//! 3. with dtpu mode 1 (`gc_debug_set_depth_tpu`), where the depth view
-//!    replaces the resolve, the sampling frame does not grow the counter,
-//!    while mode 0's frame does by `FRAMES * W * H * 4`.
+//! 2. a shadow-shaped frame (a depth pass into a depth texture) adds
+//!    nothing, whether or not a draw samples the texture afterwards: the
+//!    texture is owned D24S8 storage, drawn and sampled in place, and no CPU
+//!    resolve runs.
 //!
-//! Test 3's mode 1 needs `test-knobs`:
+//! gate: test host-test,gpu-vivante,shaderc-online
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_resolve_bytes_counter
-//! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --test gc_resolve_bytes_counter
 //! ```
 
 #![cfg(all(feature = "host-test", feature = "gpu-vivante", feature = "shaderc-online"))]
@@ -34,7 +32,6 @@ use core::ffi::c_void;
 use gc_scenes::*;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
-use yakogl::backend::YakoglBackend;
 use yakogl::gl::consts::*;
 use yakogl::gl::framebuffer::{glBindFramebuffer, glFramebufferTexture2D};
 use yakogl::gl::state::{glClear, glColorMask, glViewport};
@@ -171,7 +168,7 @@ fn a_resolve_that_reads_no_surface_adds_nothing() {
     });
 }
 
-/* ---- 2, 3: the shadow-shaped frame --------------------------------------------------- */
+/* ---- 2: the shadow-shaped frame ------------------------------------------------------ */
 
 const W: u32 = 96;
 const H: u32 = 80;
@@ -210,64 +207,20 @@ fn shadow_frame(sample: bool) -> Box<dyn FnMut()> {
     })
 }
 
-/// One run of the frame with dtpu mode `m` (None: the build's default);
-/// returns the counter's growth and the CPU resolves the warm frames ran.
-fn run_frames(m: Option<i32>, sample: bool) -> (u64, u32) {
+/// One run of the frame; returns the counter's growth and the CPU resolves
+/// the counted frames ran.
+fn run_frames(sample: bool) -> (u64, u32) {
     let _one = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    #[cfg(feature = "test-knobs")]
-    let prev = std::sync::Arc::new(Mutex::new(None));
-    let hooks = Hooks {
-        after_init: Some(Box::new({
-            #[cfg(feature = "test-knobs")]
-            let prev = prev.clone();
-            move || {
-                #[cfg(feature = "test-knobs")]
-                if let Some(m) = m {
-                    *prev.lock().unwrap() = Some(yakogl::vivante::depth_sample::gc_debug_set_depth_tpu(m));
-                }
-                // SAFETY: SERIAL is held by the harness; the tables are leaked.
-                unsafe {
-                    let t: YakoglBackend = core::ptr::read(counted_table());
-                    yakogl::backend::g_backend = Box::leak(Box::new(t));
-                    let o: OsalOps = core::ptr::read(&OSAL);
-                    osal_set_ops(Box::leak(Box::new(o)));
-                }
-                /* the dtpu modes read ds_cache's depth plane of a linear
-                 * depth texture: linear storage before any texture, on the
-                 * table installed above */
-                linear_storage();
-                let _ = m;
-            }
-        })),
-        ..Hooks::default()
-    };
     let before = bytes();
-    let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        run_with(Gpu::Done, move || shadow_frame(sample), hooks)
-    }));
-    #[cfg(feature = "test-knobs")]
-    if let Some(p) = prev.lock().unwrap().take() {
-        yakogl::vivante::depth_sample::gc_debug_set_depth_tpu(p);
-    }
-    let (counts, _) = run.unwrap_or_else(|e| std::panic::resume_unwind(e));
+    let (counts, _) = run(Gpu::Done, move || shadow_frame(sample));
     (bytes() - before, counts.iter().map(|c| c.resolves).sum())
 }
 
 #[test]
-fn a_frame_with_no_resolve_adds_nothing_from_it() {
-    let (grown, resolves) = run_frames(None, false);
-    assert_eq!(resolves, 0, "no sampling draw, no CPU resolve");
-    assert_eq!(grown, 0, "nothing else of this frame adds either");
-}
-
-#[cfg(feature = "test-knobs")]
-#[test]
-fn dtpu_mode_1_does_not_grow_the_counter_and_mode_0_does() {
-    let (g0, r0) = run_frames(Some(0), true);
-    assert!(r0 > 0, "mode 0 resolves on the CPU");
-    /* the harness counts the warm frames' resolves only; every frame resolves once */
-    assert_eq!(g0, FRAMES as u64 * u64::from(W * H) * 4, "mode 0: every frame's resolve adds W * H * 4");
-    let (g1, r1) = run_frames(Some(1), true);
-    assert_eq!(r1, 0, "mode 1: the depth view replaces the resolve");
-    assert_eq!(g1, 0, "mode 1: the counter does not grow");
+fn a_shadow_frame_resolves_nothing_and_adds_nothing() {
+    for sample in [false, true] {
+        let (grown, resolves) = run_frames(sample);
+        assert_eq!(resolves, 0, "sampling draw {sample}: no CPU resolve of an owned depth texture");
+        assert_eq!(grown, 0, "sampling draw {sample}: the counter does not grow");
+    }
 }
