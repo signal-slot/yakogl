@@ -496,51 +496,124 @@ fn squeeze(p: &mut Prog<'_>, scratch: &Arena<'_>) -> Result<u16, MaliError> {
     Ok(alloc)
 }
 
+/// One neighbour of a node: what the cell `linear[node * n + other]` of
+/// Mesa's table holds, or a part of it.
+#[derive(Clone, Copy)]
+struct Edge {
+    other: u16,
+    /// Bit `solution[node] - solution[other] + 7` set: forbidden.
+    forbidden: u16,
+}
+
+/// Mesa's `lcra_state::linear` (bi_ra.c:36-68), an `n * n` table, with only
+/// the pairs that interfere: a program's nodes interfere with the few
+/// that are live beside them, so nearly every cell of a long program's
+/// table is 0. Node `i`'s neighbours are `edges[start[i]..start[i + 1]]`.
+/// A pair marked twice has two entries, which forbid together what Mesa's
+/// one cell does.
+///
+/// The pairs are walked twice. The first walk counts each row
+/// ([`Interference::count`]), so the rows are made at exactly their length:
+/// nothing grows, and rows the arena does not hold are
+/// [`MaliError::OutOfScratch`]. The second fills them
+/// ([`Interference::pair`]).
+struct Interference<'s> {
+    /// Until row `i` is filled `start[i]` is its first filled entry, which
+    /// moves down from the row's end to its start.
+    start: &'s mut [u32],
+    edges: &'s mut [Edge],
+}
+
+impl<'s> Interference<'s> {
+    /// The empty rows of `n` nodes: `walk` calls [`Interference::count`] on
+    /// its argument for every pair [`Interference::pair`] is then given.
+    fn new(n: usize, scratch: &Arena<'s>, walk: impl FnOnce(&mut [u32])) -> Result<Interference<'s>, MaliError> {
+        let oom = |_| MaliError::OutOfScratch;
+        let start = scratch.alloc_filled(n + 1, 0u32).map_err(oom)?;
+        walk(start);
+        let mut total = 0u32;
+        for s in start.iter_mut() {
+            total = total.checked_add(*s).ok_or(MaliError::OutOfScratch)?;
+            *s = total;
+        }
+        let edges = scratch.alloc_filled(total as usize, Edge { other: 0, forbidden: 0 }).map_err(oom)?;
+        #[cfg(any(test, feature = "host-test"))]
+        INTERFERENCE_HELD.fetch_max(
+            core::mem::size_of_val(start) + core::mem::size_of_val(edges),
+            core::sync::atomic::Ordering::Relaxed,
+        );
+        Ok(Interference { start, edges })
+    }
+
+    /// One entry more in the rows of `i` and `j`.
+    #[inline]
+    fn count(rows: &mut [u32], i: usize, j: usize) {
+        rows[i] = rows[i].saturating_add(1);
+        rows[j] = rows[j].saturating_add(1);
+    }
+
+    /// `lcra_add_node_interference` (bi_ra.c:70-99): `i` writes the words
+    /// `cmask_i` while the words `cmask_j` of `j`, another node, are live.
+    #[inline]
+    fn pair(&mut self, i: usize, cmask_i: u32, j: usize, cmask_j: u32) {
+        let (fw, bw) = forbidden(cmask_i, cmask_j);
+        for (node, other, forbidden) in [(j, i, fw), (i, j, bw)] {
+            self.start[node] -= 1;
+            self.edges[self.start[node] as usize] = Edge { other: other as u16, forbidden };
+        }
+    }
+
+    /// Node `i`'s neighbours, once every pair is in.
+    #[inline]
+    fn row(&self, i: usize) -> &[Edge] {
+        &self.edges[self.start[i] as usize..self.start[i + 1] as usize]
+    }
+}
+
+/// The most bytes one program's [`Interference`] took since a test last
+/// set this to 0 (tests/mali_snir_arena_ra.rs).
+#[cfg(any(test, feature = "host-test"))]
+pub static INTERFERENCE_HELD: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+/// As [`INTERFERENCE_HELD`], the most bytes one allocation added to the
+/// scratch arena, all its tables together.
+#[cfg(any(test, feature = "host-test"))]
+pub static ALLOCATOR_ADDED: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+/// What `i` writing the words `cmask_i` while the words `cmask_j` of `j`
+/// are live forbids (bi_ra.c:70-99), as
+/// (`linear[j * n + i]`, `linear[i * n + j]`): for each word `a` of `i` and
+/// `b` of `j`, the distances `a - b` and `b - a`, at bit 7 + distance.
+/// Mesa tests the 15 distances one by one; the tests compare the two.
+#[inline]
+fn forbidden(cmask_i: u32, cmask_j: u32) -> (u16, u16) {
+    let distances = |from: u32, mut to: u32| {
+        let mut m = 0u32;
+        while to != 0 {
+            m |= (from << 7) >> to.trailing_zeros();
+            to &= to - 1;
+        }
+        (m & 0x7fff) as u16
+    };
+    (distances(cmask_i, cmask_j), distances(cmask_j, cmask_i))
+}
+
 struct Lcra<'s> {
     n: usize,
     affinity: &'s mut [u64],
-    /// `linear[i * n + j]`: the forbidden `solution[i] - solution[j] + 7`.
-    linear: &'s mut [u16],
+    linear: Interference<'s>,
     solutions: &'s mut [u32],
 }
 
 impl Lcra<'_> {
-    /// `lcra_add_node_interference` (bi_ra.c:70-99).
-    fn interfere(&mut self, i: usize, cmask_i: u32, j: usize, cmask_j: u32) {
-        if i == j {
-            return;
-        }
-        let (mut fw, mut bw) = (0u16, 0u16);
-        for d in 0..8 {
-            if cmask_i & (cmask_j << d) != 0 {
-                fw |= 1 << (7 + d);
-                bw |= 1 << (7 - d);
-            }
-            if cmask_i & (cmask_j >> d) != 0 {
-                bw |= 1 << (7 + d);
-                fw |= 1 << (7 - d);
-            }
-        }
-        self.linear[j * self.n + i] |= fw;
-        self.linear[i * self.n + j] |= bw;
-    }
-
     /// `lcra_test_linear` (bi_ra.c:101-142).
     fn test(&self, i: usize) -> bool {
         let c = self.solutions[i] as i64;
-        for j in 0..self.n {
-            if self.solutions[j] == NO {
-                continue;
-            }
-            let lhs = c - self.solutions[j] as i64;
-            if !(-7..=7).contains(&lhs) {
-                continue;
-            }
-            if self.linear[i * self.n + j] & (1 << (lhs + 7)) != 0 {
-                return false;
-            }
-        }
-        true
+        self.linear.row(i).iter().all(|e| {
+            let s = self.solutions[e.other as usize];
+            let lhs = c - s as i64;
+            s == NO || !(-7..=7).contains(&lhs) || e.forbidden & (1 << (lhs + 7)) == 0
+        })
     }
 
     /// `lcra_solve` (bi_ra.c:144-172).
@@ -619,18 +692,23 @@ pub fn allocate_blend(p: &mut Prog<'_>, scratch: &Arena<'_>) -> Result<u8, MaliE
 }
 
 fn allocate_in(p: &mut Prog<'_>, scratch: &Arena<'_>, blend: bool) -> Result<u8, MaliError> {
+    #[cfg(any(test, feature = "host-test"))]
+    let before = scratch.used();
     lower_split_64bit(p, scratch)?;
     let first_reg = out_of_ssa(p, scratch)?;
     let mut lr = LiveRa::new(p, scratch)?;
     lower_vector(p, first_reg, &mut lr, scratch)?;
     let n = squeeze(p, scratch)? as usize;
     let oom = |_| MaliError::OutOfScratch;
+    liveness_ra(p, &mut lr);
     let mut l = Lcra {
         n,
         affinity: scratch.alloc_filled(n, 0u64).map_err(oom)?,
-        linear: scratch.alloc_filled(n * n, 0u16).map_err(oom)?,
+        linear: Interference::new(n, scratch, |rows| count_interference(p, &mut lr, rows))?,
         solutions: scratch.alloc_filled(n, NO).map_err(oom)?,
     };
+    #[cfg(any(test, feature = "host-test"))]
+    ALLOCATOR_ADDED.fetch_max(scratch.used().saturating_sub(before), core::sync::atomic::Ordering::Relaxed);
     /* a BLEND's dual-source colour (blend_src1_c0, bi_ra.c:448-451) is
      * not lowered */
     for i in p.as_slice() {
@@ -684,15 +762,77 @@ fn allocate_in(p: &mut Prog<'_>, scratch: &Arena<'_>, blend: bool) -> Result<u8,
     Ok(work_reg_count)
 }
 
+/// Each value of `live` with a live word, and its words. Few are live at
+/// once, so the set is read eight values at a time.
+#[inline]
+fn each_live(live: &[u8], mut f: impl FnMut(usize, u32)) {
+    let (eights, rest) = live.as_chunks::<8>();
+    for (c, eight) in eights.iter().enumerate() {
+        let mut w = u64::from_le_bytes(*eight);
+        while w != 0 {
+            let k = w.trailing_zeros() / 8;
+            f(c * 8 + k as usize, (w >> (8 * k)) as u32 & 0xff);
+            w &= !(0xff << (8 * k));
+        }
+    }
+    for (k, &words) in rest.iter().enumerate().filter(|(_, &words)| words != 0) {
+        f(eights.len() * 8 + k, words as u32);
+    }
+}
+
+/// The interference `bi_mark_interference` (bi_ra.c:322-408) marks at `i`,
+/// `live` being live after it: each pair is given to `pair` as (node, its
+/// words, another node, its words). It does not depend on the register file.
+#[inline]
+fn mark_pairs(i: &Ins, live: &[u8], mut pair: impl FnMut(usize, u32, usize, u32)) {
+    for (d, x) in i.dests().iter().enumerate() {
+        let Idx::Ssa(node, _) = x.idx else { continue };
+        let (node, mask) = (node as usize, i.writemask(d));
+        let moved = match (i.op, i.src[0].idx) {
+            (Op::MovI32, Idx::Ssa(v, off)) => Some((v as usize, 1u32 << off)),
+            _ => None,
+        };
+        each_live(live, |j, mut r| {
+            if let Some((v, word)) = moved {
+                if v == j {
+                    r &= !word;
+                }
+            }
+            if r != 0 && j != node {
+                pair(node, mask, j, r);
+            }
+        });
+        if d == 1 {
+            if let Idx::Ssa(first, _) = i.dest[0].idx {
+                if first as usize != node {
+                    pair(node, mask, first as usize, i.writemask(0));
+                }
+            }
+        }
+    }
+}
+
+/// Count the pairs [`allocate_registers`] marks, in the same walk: each
+/// block in reverse, from the live-out set [`liveness_ra`] left in `lr`.
+fn count_interference(p: &Prog<'_>, lr: &mut LiveRa<'_>, rows: &mut [u32]) {
+    for b in (0..p.nblocks).rev().filter(|&b| !p.blocks[b as usize].dead) {
+        let live = lr.walk_out(b);
+        for i in p.as_slice()[p.block_start(b)..p.block_end(b)].iter().rev() {
+            mark_pairs(i, live, |a, _, b, _| Interference::count(rows, a, b));
+            live_update(live, i);
+        }
+    }
+}
+
 /// `bi_allocate_registers` (bi_ra.c:427-547) on fresh equations
 /// (`lcra_alloc_equations`): every destination's default affinity, the
 /// precoloured nodes, the interference (`bi_compute_interference`, its
 /// `split_file` being `!full_regs`), the coalesced preload moves, then
-/// `lcra_solve`. Whether it found a solution.
+/// `lcra_solve`. Whether it found a solution. The pairs that interfere are
+/// the same in both files: the split file's try, always the first, puts
+/// them into `l.linear`, and the full file's reads them there.
 fn allocate_registers(p: &Prog<'_>, l: &mut Lcra<'_>, lr: &mut LiveRa<'_>, blend: bool, full_regs: bool) -> bool {
-    let n = l.n;
     l.affinity.fill(0);
-    l.linear.fill(0);
     l.solutions.fill(NO);
     /* Blend shaders are restricted to r0-r15; other shaders at full
      * occupancy (the split file) also reach r48-r63, at half occupancy the
@@ -732,7 +872,6 @@ fn allocate_registers(p: &Prog<'_>, l: &mut Lcra<'_>, lr: &mut LiveRa<'_>, blend
     /* bi_compute_interference (bi_ra.c:410-424): each block in reverse,
      * from its live-out set (bi_mark_interference, :322-408) */
     let split_file = !full_regs;
-    liveness_ra(p, lr);
     let (_, reg_out) = postra_liveness(p);
     for b in (0..p.nblocks).rev().filter(|&b| !p.blocks[b as usize].dead) {
         let live = lr.walk_out(b);
@@ -746,24 +885,9 @@ fn allocate_registers(p: &Prog<'_>, l: &mut Lcra<'_>, lr: &mut LiveRa<'_>, blend
                     aff &= EVEN_BITS_MASK;
                 }
                 l.affinity[node as usize] &= aff;
-                for j in 0..n {
-                    let mut r = live[j] as u32;
-                    if i.op == Op::MovI32 {
-                        if let Idx::Ssa(sv, soff) = i.src[0].idx {
-                            if sv as usize == j {
-                                r &= !(1 << soff);
-                            }
-                        }
-                    }
-                    if r != 0 {
-                        l.interfere(node as usize, i.writemask(d), j, r);
-                    }
-                }
-                if d == 1 {
-                    if let Idx::Ssa(first, _) = i.dest[0].idx {
-                        l.interfere(node as usize, i.writemask(1), first as usize, i.writemask(0));
-                    }
-                }
+            }
+            if split_file {
+                mark_pairs(i, live, |a, ca, b, cb| l.linear.pair(a, ca, b, cb));
             }
             for (s, x) in i.srcs().iter().enumerate() {
                 let Idx::Ssa(v, _) = x.idx else { continue };
@@ -773,9 +897,9 @@ fn allocate_registers(p: &Prog<'_>, l: &mut Lcra<'_>, lr: &mut LiveRa<'_>, blend
             }
             if let (Op::Blend { .. }, false) = (i.op, blend) {
                 let clobber = 0xffffu64 | (1u64 << BLEND_LINK);
-                for j in 0..n {
-                    if live[j] != 0 {
-                        l.affinity[j] &= !clobber;
+                for (a, &words) in l.affinity.iter_mut().zip(live.iter()) {
+                    if words != 0 {
+                        *a &= !clobber;
                     }
                 }
             }
@@ -783,6 +907,7 @@ fn allocate_registers(p: &Prog<'_>, l: &mut Lcra<'_>, lr: &mut LiveRa<'_>, blend
             live_update(live, i);
         }
     }
+    debug_assert!(l.linear.start[0] == 0, "the rows are full");
     /* coalesce the moves from preloaded registers (bi_ra.c:490-522) */
     for k in 0..p.n {
         let i = p.ins[k];
@@ -803,4 +928,185 @@ fn allocate_registers(p: &Prog<'_>, l: &mut Lcra<'_>, lr: &mut LiveRa<'_>, blend
         }
     }
     l.solve()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::vec;
+    use std::vec::Vec;
+
+    /// xorshift32.
+    struct Rng(u32);
+
+    impl Rng {
+        fn below(&mut self, n: u32) -> u32 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 17;
+            self.0 ^= self.0 << 5;
+            self.0 % n
+        }
+    }
+
+    type Pair = (usize, u32, usize, u32);
+
+    /// `count` pairs of different nodes below `n`, some marked again with
+    /// other words, either way round.
+    fn pairs(rng: &mut Rng, n: usize, count: usize) -> Vec<Pair> {
+        let mut v: Vec<Pair> = Vec::new();
+        while n > 1 && v.len() < count {
+            let (mut i, mut j) = (rng.below(n as u32) as usize, rng.below(n as u32) as usize);
+            if !v.is_empty() && rng.below(4) == 0 {
+                let again = v[rng.below(v.len() as u32) as usize];
+                (i, j) = if rng.below(2) == 0 { (again.0, again.2) } else { (again.2, again.0) };
+            }
+            if i != j {
+                v.push((i, 1 + rng.below(15), j, 1 + rng.below(15)));
+            }
+        }
+        v
+    }
+
+    /// The rows of `pairs`, counted, then filled.
+    fn rows_of<'s>(n: usize, pairs: &[Pair], scratch: &Arena<'s>) -> Result<Interference<'s>, MaliError> {
+        let mut rows = Interference::new(n, scratch, |rows| {
+            pairs.iter().for_each(|&(i, _, j, _)| Interference::count(rows, i, j));
+        })?;
+        pairs.iter().for_each(|&(i, ci, j, cj)| rows.pair(i, ci, j, cj));
+        assert_eq!(rows.start[0], 0);
+        Ok(rows)
+    }
+
+    /// `lcra_add_node_interference`'s loop (bi_ra.c:70-99), as Mesa has it.
+    fn mesa_forbidden(cmask_i: u32, cmask_j: u32) -> (u16, u16) {
+        let (mut fw, mut bw) = (0u16, 0u16);
+        for d in 0..8 {
+            if cmask_i & (cmask_j << d) != 0 {
+                fw |= 1 << (7 + d);
+                bw |= 1 << (7 - d);
+            }
+            if cmask_i & (cmask_j >> d) != 0 {
+                bw |= 1 << (7 + d);
+                fw |= 1 << (7 - d);
+            }
+        }
+        (fw, bw)
+    }
+
+    #[test]
+    fn forbidden_is_mesas_loop_on_every_mask() {
+        for i in 0..256 {
+            for j in 0..256 {
+                assert_eq!(forbidden(i, j), mesa_forbidden(i, j), "{i:#x} {j:#x}");
+            }
+        }
+    }
+
+    /// Mesa's table (`lcra_add_node_interference` on `n * n` cells).
+    fn dense(n: usize, pairs: &[Pair]) -> Vec<u16> {
+        let mut linear = vec![0u16; n * n];
+        for &(i, ci, j, cj) in pairs {
+            let (fw, bw) = mesa_forbidden(ci, cj);
+            linear[j * n + i] |= fw;
+            linear[i * n + j] |= bw;
+        }
+        linear
+    }
+
+    /// `lcra_solve` with `lcra_test_linear` over the dense table.
+    fn dense_solve(linear: &[u16], affinity: &[u64], solutions: &mut [u32]) -> bool {
+        let n = affinity.len();
+        for step in 0..n {
+            if solutions[step] != NO || affinity[step] == 0 {
+                continue;
+            }
+            let free = (0..64u32).filter(|r| affinity[step] >> r & 1 != 0).find(|&r| {
+                (0..n).filter(|&j| j != step && solutions[j] != NO).all(|j| {
+                    let lhs = r as i64 - solutions[j] as i64;
+                    !(-7..=7).contains(&lhs) || linear[step * n + j] & (1 << (lhs + 7)) == 0
+                })
+            });
+            solutions[step] = free.unwrap_or(63 - affinity[step].leading_zeros());
+            if free.is_none() {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// The rows hold the dense table's cells and no others, and the solver
+    /// finds the same registers, or none, on both.
+    #[test]
+    fn the_sparse_interference_is_the_dense_table() {
+        let mut rng = Rng(0x2545_f491);
+        let mut mem = vec![0u8; 1 << 20];
+        let (mut solved, mut failed) = (0, 0);
+        for round in 0..300 {
+            let n = rng.below(80) as usize;
+            let count = n * rng.below(24) as usize;
+            let marked = pairs(&mut rng, n, count);
+            let linear = dense(n, &marked);
+            let scratch = Arena::new(&mut mem);
+            let sparse = rows_of(n, &marked, &scratch).unwrap();
+            let mut cells = vec![0u16; n * n];
+            for i in 0..n {
+                for e in sparse.row(i) {
+                    cells[i * n + e.other as usize] |= e.forbidden;
+                }
+            }
+            assert!(cells == linear, "round {round}: the cells of {n} nodes");
+            assert_eq!(sparse.edges.len(), 2 * marked.len(), "round {round}: rows of exactly the marked pairs");
+
+            /* a file of 16 or 64 registers, some nodes with none, some
+             * precoloured */
+            let file = if rng.below(2) == 0 { 0xffff } else { u64::MAX };
+            let mut affinity: Vec<u64> = (0..n).map(|_| if rng.below(16) == 0 { 0 } else { file }).collect();
+            let mut solutions: Vec<u32> = (0..n).map(|_| if rng.below(10) == 0 { rng.below(64) } else { NO }).collect();
+            let mut want = solutions.clone();
+            let ok = dense_solve(&linear, &affinity, &mut want);
+            let mut l = Lcra { n, affinity: &mut affinity, linear: sparse, solutions: &mut solutions };
+            assert_eq!(l.solve(), ok, "round {round}: the verdict");
+            assert_eq!(solutions, want, "round {round}: the registers");
+            if ok {
+                solved += 1;
+            } else {
+                failed += 1;
+            }
+        }
+        assert!(solved > 0 && failed > 0, "{solved} solved, {failed} failed: both outcomes are compared");
+    }
+
+    /// [`each_live`] gives the bytes that are not 0, in order, at every
+    /// length of the last chunk.
+    #[test]
+    fn each_live_reads_every_live_value() {
+        let mut rng = Rng(99);
+        for n in 0..40 {
+            let live: Vec<u8> = (0..n).map(|_| if rng.below(3) == 0 { rng.below(256) as u8 } else { 0 }).collect();
+            let mut got = Vec::new();
+            each_live(&live, |j, words| got.push((j, words)));
+            let want: Vec<_> = live.iter().enumerate().filter(|(_, &w)| w != 0).map(|(j, &w)| (j, w as u32)).collect();
+            assert_eq!(got, want, "{n} values");
+        }
+    }
+
+    /// Rows the arena does not hold are refused, whatever is missing; no
+    /// pair is dropped.
+    #[test]
+    fn rows_past_the_arena_are_out_of_scratch() {
+        let marked = pairs(&mut Rng(7), 20, 50);
+        let need = 21 * 4 + 100 * 4;
+        let mut mem = vec![0u32; need / 4];
+        // SAFETY: the bytes of the vector's own words, borrowed from it.
+        let mem = unsafe { core::slice::from_raw_parts_mut(mem.as_mut_ptr() as *mut u8, need) };
+        let mut rows = |bytes: usize| {
+            let scratch = Arena::new(&mut mem[..bytes]);
+            let r = rows_of(20, &marked, &scratch);
+            r.map(|r| r.edges.len())
+        };
+        assert_eq!(rows(need).ok(), Some(100));
+        for bytes in [0, 21 * 4 - 1, 21 * 4, need - 1] {
+            assert!(matches!(rows(bytes), Err(MaliError::OutOfScratch)), "{bytes} bytes");
+        }
+    }
 }
