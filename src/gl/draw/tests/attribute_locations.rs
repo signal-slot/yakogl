@@ -11,6 +11,7 @@ fn a_pos_at_location(gl: &Gl, location: u8) -> RecordedDraw {
         let p = &mut gl.ctx().objs().programs[obj_index(prog)];
         let i = (0..p.rvs.num_attribs as usize).find(|&i| p.rvs.attribs[i].location == 0).unwrap();
         p.rvs.attribs[i].location = location;
+        keep_vertex_inputs(p);
         if location < 16 {
             p.attrib_app_index[location as usize] = 0;
         }

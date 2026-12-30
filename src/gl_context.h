@@ -181,6 +181,10 @@ struct gl_program {
 	 * aliasing binds two names to one location */
 	struct { char name[32]; uint8_t index; } attrib_binds[32];
 	uint8_t num_attrib_binds;
+	/* the vertex inputs a draw fetches (a matrix is one per column), built by
+	 * a link that succeeds; none before it and after a failed one */
+	struct { uint8_t location, components, vi_reg; } vertex_inputs[16];
+	uint8_t num_vertex_inputs;
 };
 
 /* Renderbuffer: a colour renderbuffer owns linear RGBA8888 storage like a

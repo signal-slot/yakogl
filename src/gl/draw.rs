@@ -29,9 +29,9 @@ use super::buffer_table;
 use super::compile_note;
 use super::consts::*;
 use super::context::{
-    self, gl_trace, obj_index, tex_pitch, GlContext, GlProgram, GlTexture, GlVertexAttrib, CAP_COLOR_ATTACHMENTS,
-    CAP_SAMPLERS, MAX_CONTEXTS, MAX_PROGRAMS, MAX_SHARE_GROUPS, MAX_TEXTURES, MAX_UNIFORM_DWORDS, MAX_VERTEX_ATTRIBS,
-    TEXTURE_SLOTS,
+    self, gl_trace, obj_index, tex_pitch, GlContext, GlProgram, GlTexture, GlVertexAttrib, GlVertexInput,
+    CAP_COLOR_ATTACHMENTS, CAP_SAMPLERS, MAX_CONTEXTS, MAX_PROGRAMS, MAX_SHARE_GROUPS, MAX_TEXTURES,
+    MAX_UNIFORM_DWORDS, MAX_VERTEX_ATTRIBS, TEXTURE_SLOTS,
 };
 use super::framebuffer;
 use super::tf;
@@ -550,7 +550,7 @@ pub(crate) fn pool_owners() -> (crate::osal::OwnerTally, crate::osal::OwnerTally
 }
 
 /// The attribute slots of one GlesDraw.
-const MAX_DRAW_ATTRIBS: usize = 16;
+const MAX_DRAW_ATTRIBS: usize = context::MAX_VERTEX_INPUTS;
 
 /// Whether the GPU's fetch of `pa` stays inside the `avail` bytes behind it:
 /// a vertex element of one to four components whose last fetch -- `count`
@@ -587,6 +587,9 @@ fn refuse_fetch(app: usize, pa: &GlesAttrib, count: u32, extent: u64, avail: u64
 }
 
 /// The vertex inputs a draw fetches, one per attribute location.
+/// They depend on the linked vertex shader alone: the link works them out
+/// and keeps them with the program (`GlProgram::vertex_inputs`), and a draw
+/// reads them there.
 ///
 /// **A matrix attribute is one input per column** (ES 2.0 2.7: a matN takes
 /// N consecutive locations, column k at location + k), and on the GC7000
@@ -609,8 +612,8 @@ fn refuse_fetch(app: usize, pa: &GlesAttrib, count: u32, extent: u64, avail: u64
 /// (`chain::attribute_locations`). Vivante and V3D only:
 /// the PowerVR's `vi_reg` counts dwords rather than registers, and its table
 /// carries no matrix attribute to measure a convention against.
-fn vertex_inputs(sh: &ShcShader) -> ([ShcAttrib; MAX_DRAW_ATTRIBS], usize) {
-    let mut out = [ShcAttrib::ZERO; MAX_DRAW_ATTRIBS];
+fn vertex_inputs(sh: &ShcShader) -> ([GlVertexInput; MAX_DRAW_ATTRIBS], usize) {
+    let mut out = [GlVertexInput::ZERO; MAX_DRAW_ATTRIBS];
     let mut n = 0usize;
     let rows = &sh.attribs[..(sh.num_attribs as usize).min(sh.attribs.len())];
     for whole in rows {
@@ -634,7 +637,8 @@ fn vertex_inputs(sh: &ShcShader) -> ([ShcAttrib; MAX_DRAW_ATTRIBS], usize) {
             if n == MAX_DRAW_ATTRIBS {
                 return (out, n);
             }
-            let mut col = *whole;
+            let mut col =
+                GlVertexInput { location: whole.location, components: whole.components, vi_reg: whole.vi_reg };
             if columns > 1 {
                 col.location = whole.location.saturating_add(k);
                 col.vi_reg = whole.vi_reg.saturating_add(k);
@@ -645,6 +649,14 @@ fn vertex_inputs(sh: &ShcShader) -> ([ShcAttrib; MAX_DRAW_ATTRIBS], usize) {
         }
     }
     (out, n)
+}
+
+/// Keep the vertex inputs of `p`'s vertex shader with the program, where
+/// every draw reads them: the last step of a link that succeeds.
+pub(super) fn keep_vertex_inputs(p: &mut GlProgram) {
+    let (inputs, n) = vertex_inputs(&p.rvs);
+    p.vertex_inputs = inputs;
+    p.num_vertex_inputs = n as u8;
 }
 
 /// The staging of one draw's attributes (split out of [`DrawState`] so that
@@ -5566,8 +5578,7 @@ fn build_common(
     /* attributes: each VS input, resolved through the VS attrib map */
     let mut na = 0usize;
     let mut staged_apps = 0u32; /* attribute indices staged into `scratch` by this draw */
-    let (inputs, num_inputs) = vertex_inputs(&p.rvs);
-    for sa in &inputs[..num_inputs] {
+    for sa in p.vertex_inputs() {
         if na >= MAX_DRAW_ATTRIBS {
             break;
         }
