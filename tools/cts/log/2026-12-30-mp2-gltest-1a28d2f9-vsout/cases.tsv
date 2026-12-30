@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-mp2-gltest-1a28d2f9-vsout: one line per case, image, boot and arm, read from the console files
+case	status	value	detail
+gl_test.262.vsfscost image=default boot=1 arm=1-mesa	Pass	-	
+gl_test.262.vsfscost image=default boot=1 arm=2-quarter	Pass	-	
+gl_test.262.vsfscost image=default boot=1 arm=3-mesa	Pass	-	
+gl_test.262.vsfscost image=default boot=2 arm=1-mesa	Pass	-	
+gl_test.262.vsfscost image=default boot=2 arm=2-quarter	Pass	-	
+gl_test.262.vsfscost image=default boot=2 arm=3-mesa	Pass	-	
+gl_test.262.vsfscost image=mode1 boot=1 arm=1-mesa	Pass	-	
+gl_test.262.vsfscost image=mode1 boot=1 arm=2-quarter	Pass	-	
+gl_test.262.vsfscost image=mode1 boot=1 arm=3-mesa	Pass	-	
+gl_test.97.varyings15 image=default boot=1 arm=1-mesa	Pass	-	
+gl_test.97.varyings15 image=default boot=1 arm=2-quarter	Pass	-	
+gl_test.97.varyings15 image=default boot=1 arm=3-mesa	Pass	-	
+gl_test.97.varyings15 image=default boot=2 arm=1-mesa	Pass	-	
+gl_test.97.varyings15 image=default boot=2 arm=2-quarter	Pass	-	
+gl_test.97.varyings15 image=default boot=2 arm=3-mesa	Pass	-	
+gl_test.97.varyings15 image=mode1 boot=1 arm=1-mesa	Pass	-	
+gl_test.97.varyings15 image=mode1 boot=1 arm=2-quarter	Pass	-	
+gl_test.97.varyings15 image=mode1 boot=1 arm=3-mesa	Pass	-	
