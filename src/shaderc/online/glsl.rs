@@ -1577,14 +1577,17 @@ impl Tree<'_, '_, '_> {
 
     /// The nodes of the chain at `v` as the refusal before this pass
     /// counted them: the tree's single-use links of one operation and
-    /// width.
-    fn chain(&self, v: ValueId) -> usize {
+    /// width, at most [`MAX_TREE`] deep.
+    fn chain(&self, v: ValueId, depth: usize) -> usize {
+        if depth > MAX_TREE {
+            return 0;
+        }
         let Some(op) = self.tree_op(v) else { return 0 };
         let Some(IrOp::Alu(_, s)) = self.op(v) else { return 0 };
         1 + s[..2]
             .iter()
             .filter(|c| self.inline(c.val) && self.tree_op(c.val) == Some(op) && self.width(c.val) == self.width(v))
-            .map(|c| self.chain(c.val))
+            .map(|c| self.chain(c.val, depth + 1))
             .sum::<usize>()
     }
 
@@ -1743,77 +1746,84 @@ impl Tree<'_, '_, '_> {
     /// dereference that ends the reduction (`None` in `Err(Not)`: an array
     /// or record dereference, or a read Mesa converts, [`Tree::read_at`]),
     /// or a value whose GLSL form is not known (`Err(Unknown)`).
-    fn leaf(&self, s: Src, class: Prec) -> Result<bool, Reduction> {
+    fn leaf(&self, mut s: Src, class: Prec) -> Result<bool, Reduction> {
         let m = self.m;
-        match self.op(s.val).ok_or(Reduction::Unknown)? {
-            IrOp::ConstF32(_) => Ok(true),
-            IrOp::LoadUniform { dword_off, .. } => {
-                let u = m
-                    .uniforms
-                    .iter()
-                    .find(|u| {
-                        u.dword_off != crate::shaderc::SHC_UNIFORM_NO_BLOCK
-                            && dword_off >= u.dword_off
-                            && dword_off < u.dword_off + u.dwords.max(1)
-                    })
-                    .ok_or(Reduction::Unknown)?;
-                /* an array element, a matrix column or a struct member is
-                 * an `ir_dereference_array`/`_record` (:219-226) */
-                if u.array_len > 1 || u.inner > 1 || is_matrix(u.gl_type) || u.name.contains(['.', '[']) {
-                    return Err(Reduction::Not);
+        /* a loop over the grafts, not a call for each: a chain of copies
+         * is as long as the shader makes it */
+        loop {
+            return match self.op(s.val).ok_or(Reduction::Unknown)? {
+                IrOp::ConstF32(_) => Ok(true),
+                IrOp::LoadUniform { dword_off, .. } => {
+                    let u = m
+                        .uniforms
+                        .iter()
+                        .find(|u| {
+                            u.dword_off != crate::shaderc::SHC_UNIFORM_NO_BLOCK
+                                && dword_off >= u.dword_off
+                                && dword_off < u.dword_off + u.dwords.max(1)
+                        })
+                        .ok_or(Reduction::Unknown)?;
+                    /* an array element, a matrix column or a struct member is
+                     * an `ir_dereference_array`/`_record` (:219-226) */
+                    if u.array_len > 1 || u.inner > 1 || is_matrix(u.gl_type) || u.name.contains(['.', '[']) {
+                        return Err(Reduction::Not);
+                    }
+                    /* a mediump or lowp float uniform is fp16 storage
+                     * (`fp16_const_buffers`, lower_precision.cpp:1026-1031) */
+                    Self::read_at(if (self.fp16)(u.name) { Prec::Medium } else { Prec::High }, class)
                 }
-                /* a mediump or lowp float uniform is fp16 storage
-                 * (`fp16_const_buffers`, lower_precision.cpp:1026-1031) */
-                Self::read_at(if (self.fp16)(u.name) { Prec::Medium } else { Prec::High }, class)
-            }
-            IrOp::LoadInput { slot: IoSlot::Attrib(loc) | IoSlot::Varying(loc), .. } => {
-                let col = |d: &&crate::shaderc::online::ir::IoDecl<'_>| {
-                    let n = if d.name.contains('[') { 1 } else { columns(d.gl_type) };
-                    matches!(d.kind, IoKind::Attribute | IoKind::Varying)
-                        && loc >= d.location
-                        && loc < d.location.saturating_add(n)
-                        && is_matrix(d.gl_type)
-                };
-                if m.inputs.iter().any(|d| col(&d)) {
-                    return Err(Reduction::Not);
+                IrOp::LoadInput { slot: IoSlot::Attrib(loc) | IoSlot::Varying(loc), .. } => {
+                    let col = |d: &&crate::shaderc::online::ir::IoDecl<'_>| {
+                        let n = if d.name.contains('[') { 1 } else { columns(d.gl_type) };
+                        matches!(d.kind, IoKind::Attribute | IoKind::Varying)
+                            && loc >= d.location
+                            && loc < d.location.saturating_add(n)
+                            && is_matrix(d.gl_type)
+                    };
+                    if m.inputs.iter().any(|d| col(&d)) {
+                        return Err(Reduction::Not);
+                    }
+                    Self::read_at(Prec::High, class)
                 }
-                Self::read_at(Prec::High, class)
-            }
-            IrOp::LoadInput { .. } => Self::read_at(Prec::High, class),
-            IrOp::LoadLocal { index: Some(_), .. } | IrOp::LoadUniformIdx { .. } => Err(Reduction::Not),
-            /* a parameter copied whole from a variable, read more than
-             * once: a dereference of the parameter */
-            IrOp::LoadLocal { index: None, .. } if self.uses(s.val) == Use::Many => Self::read_at(PARAMETER, class),
-            IrOp::LoadLocal { local, index: None, .. } => {
-                let l = local.0 as usize;
-                /* a matrix local's column, an array element or a struct
-                 * member is an `ir_dereference_array`/`_record` (:219-226),
-                 * as a matrix attribute's column is (case 80's
-                 * `s[1][1] + d[1][0] + ..`) */
-                if m.locals.get(l).is_some_and(|d| d.array_len > 1) || self.run_slot(l) {
-                    return Err(Reduction::Not);
-                }
-                /* a graft keeps the read's conversion (on the grafted
-                 * value), so a converted read ends it either way */
-                Self::read_at(m.local_prec_of(local), class)?;
-                match self.graft(s) {
-                    /* not grafted: a dereference of the local */
-                    None => Ok(false),
-                    Some((g, store)) => {
-                        /* a `const` local's right-hand side is its folded
-                         * constant (ast_to_hir.cpp:4841-4873) */
-                        if let Some(Origin::Init { konst: true }) = m.origin_of(ValueId(store)) {
-                            return Ok(true);
-                        }
-                        match self.op(g.val) {
-                            /* an expression is the caller's ([`Tree::reduction`]) */
-                            Some(IrOp::Alu(..)) | None => Err(Reduction::Unknown),
-                            Some(_) => self.leaf(g, class),
+                IrOp::LoadInput { .. } => Self::read_at(Prec::High, class),
+                IrOp::LoadLocal { index: Some(_), .. } | IrOp::LoadUniformIdx { .. } => Err(Reduction::Not),
+                /* a parameter copied whole from a variable, read more than
+                 * once: a dereference of the parameter */
+                IrOp::LoadLocal { index: None, .. } if self.uses(s.val) == Use::Many => Self::read_at(PARAMETER, class),
+                IrOp::LoadLocal { local, index: None, .. } => {
+                    let l = local.0 as usize;
+                    /* a matrix local's column, an array element or a struct
+                     * member is an `ir_dereference_array`/`_record` (:219-226),
+                     * as a matrix attribute's column is (case 80's
+                     * `s[1][1] + d[1][0] + ..`) */
+                    if m.locals.get(l).is_some_and(|d| d.array_len > 1) || self.run_slot(l) {
+                        return Err(Reduction::Not);
+                    }
+                    /* a graft keeps the read's conversion (on the grafted
+                     * value), so a converted read ends it either way */
+                    Self::read_at(m.local_prec_of(local), class)?;
+                    match self.graft(s) {
+                        /* not grafted: a dereference of the local */
+                        None => Ok(false),
+                        Some((g, store)) => {
+                            /* a `const` local's right-hand side is its folded
+                             * constant (ast_to_hir.cpp:4841-4873) */
+                            if let Some(Origin::Init { konst: true }) = m.origin_of(ValueId(store)) {
+                                return Ok(true);
+                            }
+                            match self.op(g.val) {
+                                /* an expression is the caller's ([`Tree::reduction`]) */
+                                Some(IrOp::Alu(..)) | None => Err(Reduction::Unknown),
+                                Some(_) => {
+                                    s = g;
+                                    continue;
+                                }
+                            }
                         }
                     }
                 }
-            }
-            _ => Err(Reduction::Unknown),
+                _ => Err(Reduction::Unknown),
+            };
         }
     }
 
@@ -2185,7 +2195,7 @@ impl Tree<'_, '_, '_> {
         if handled && self.tree_op(v).is_some() {
             match self.reduction(v) {
                 Reduction::Yes(k) if k > 2 => self.dsw(v)?,
-                Reduction::Unknown if self.chain(v) >= 3 => return Err(MaliError::Rebalance),
+                Reduction::Unknown if self.chain(v, 0) >= 3 => return Err(MaliError::Rebalance),
                 _ => {}
             }
         } else if handled && !self.fold && self.int_tree_op(v) {
