@@ -992,6 +992,11 @@ pub const GC_TEX_FORMAT_A8B8G8R8: u32 = 0x09;
 pub const GC_TEX_FORMAT_X8B8G8R8: u32 = 0x0a;
 /// Mesa X:54, F:114
 pub const GC_TEX_FORMAT_R5G6B5: u32 = 0x0b;
+/// `TEXTURE_FORMAT_D24X8` (etnaviv_format.c:179-180 for X8Z24_UNORM and
+/// S8_UINT_Z24_UNORM): a CONFIG0 format, the one an owned depth texture's
+/// D24S8 words are sampled as (owned_desc.rs).
+/// Mesa X:60, F:179
+pub const GC_TEX_FORMAT_D24X8: u32 = 0x11;
 /// R9G9B9E5_FLOAT (Mesa etnaviv_format.c:186): a CONFIG0 format, not an
 /// extended one.
 /// Mesa X:64, F:186

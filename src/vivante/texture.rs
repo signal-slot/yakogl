@@ -191,12 +191,6 @@ pub fn gc_texfmt(format: u8) -> GcTexfmt {
         GLES_TEXFMT_RGBA16F => f.format_ext = GC_TEX_FORMAT_EXT_A16B16G16R16F,
         GLES_TEXFMT_R16F => f.format_ext = GC_TEX_FORMAT_EXT_R16F,
         GLES_TEXFMT_R32F => f.format_ext = GC_TEX_FORMAT_EXT_R32F,
-        /* a depth surface read in place (depth_sample.rs, test knob only): no
-         * INT_FILTER for a Z/S format (etnaviv_format.c:320) */
-        super::depth_sample::GC_TEXFMT_DEPTH_VIEW | super::depth_sample::GC_TEXFMT_DEPTH_COPY => {
-            f.format = super::depth_sample::GC_TEX_FORMAT_D24X8;
-            f.no_alpha = true;
-        }
         _ => f = unorm_format(format),
     }
     f
@@ -311,7 +305,7 @@ pub fn descriptor_swizzle(fmt: &GcTexfmt, t: &GlesTextureBind) -> [u32; 4] {
     /* D24X8 has one channel, the depth: GL's (d, 0, 0, 1) reads 0 in G and B
      * (Mesa's state tracker hands etnaviv the view swizzle (X, 0, 0, 1) for
      * a depth texture); the luminance one (d, d, d, 1) reads R there */
-    let depth = fmt.format == super::depth_sample::GC_TEX_FORMAT_D24X8 && fmt.format_ext == 0;
+    let depth = fmt.format == GC_TEX_FORMAT_D24X8 && fmt.format_ext == 0;
     let gb = |c| {
         if lum {
             GC_SWIZZLE_R
@@ -364,7 +358,17 @@ pub fn format_words(t: &GlesTextureBind, tiled: bool) -> [u32; 3] {
 /// (`GLES_TEXBIND_OWNED_DEPTH`, owned_desc.rs).
 pub(super) fn format_words_as(t: &GlesTextureBind, tiled: bool, depth24: bool) -> [u32; 3] {
     let mut fmt = if depth24 {
-        gc_texfmt(super::depth_sample::GC_TEXFMT_DEPTH_VIEW)
+        /* no extended format, no alpha, and no INT_FILTER for a Z/S format
+         * (etnaviv_format.c:180, :320) */
+        GcTexfmt {
+            format: GC_TEX_FORMAT_D24X8,
+            format_ext: 0,
+            compressed: false,
+            no_alpha: true,
+            config2: 0,
+            int_filter: false,
+            decoded: true,
+        }
     } else {
         wide128_plane_format(t.format).unwrap_or_else(|| gc_texfmt(t.format))
     };
@@ -564,15 +568,9 @@ fn fill_descriptor(desc: &mut DescWords, t: &GlesTextureBind, plane: u32) {
         return;
     }
 
-    /* a SUPER_TILED depth surface sampled in place (depth_sample.rs
-     * `tiled_view_binding`): TILED addressing with HALIGN SUPER_TILED, the
-     * words of `depth_sample::copy_sampler_words` */
-    let super_tiled_depth = t.format == super::depth_sample::GC_TEXFMT_DEPTH_COPY;
-    let tiled = fmt.compressed || super_tiled_depth;
-    let [config0, config1, config2] = format_words(t, tiled);
+    let [config0, config1, config2] = format_words(t, fmt.compressed);
     desc[GC_TEXDESC_CONFIG0 as usize / 4] = config0;
-    let halign = if super_tiled_depth { GC_TEXTURE_HALIGN_SUPER_TILED } else { 0 };
-    desc[GC_TEXDESC_CONFIG1 as usize / 4] = config1 | texdesc_halign(halign);
+    desc[GC_TEXDESC_CONFIG1 as usize / 4] = config1;
     desc[GC_TEXDESC_CONFIG2 as usize / 4] = config2;
     /* A block format's rows are rows of blocks, not of texels: the GL core
      * lays ceil(w/4) of them side by side
@@ -594,12 +592,8 @@ fn fill_descriptor(desc: &mut DescWords, t: &GlesTextureBind, plane: u32) {
      * format's rows are block rows: a 16x8 ETC1 texture is four blocks by two,
      * not by eight. Mesa writes SLICE 0x40 for that texture where height gave
      * 0x100, four times too far. */
-    desc[GC_TEXDESC_SLICE as usize / 4] = if super_tiled_depth {
-        /* a 64x64-padded level's layer (etnaviv_resource.c:331) */
-        desc[GC_TEXDESC_LINEAR_STRIDE as usize / 4] * super::layout::align_up(t.height, super::layout::SUPER_TILE)
-    } else {
-        desc[GC_TEXDESC_LINEAR_STRIDE as usize / 4] * if fmt.compressed { t.height.div_ceil(4) } else { t.height }
-    };
+    desc[GC_TEXDESC_SLICE as usize / 4] =
+        desc[GC_TEXDESC_LINEAR_STRIDE as usize / 4] * if fmt.compressed { t.height.div_ceil(4) } else { t.height };
     desc[GC_TEXDESC_3D_CONFIG as usize / 4] = texdesc_3d_depth(base_depth);
 
     /* The mip chain, level 0 first.
@@ -767,26 +761,6 @@ fn emit_slot(f: &mut GcFrame, out: &mut DrawSlots, slot: u32, t: &GlesTextureBin
     } else {
         t
     };
-    /* the depth-sampling experiment's surface instead of the stale texels
-     * (depth_sample.rs; a binding carries a depth id only after its answer) */
-    let view;
-    let t = if t.depth_id != 0 && t.incomplete == 0 {
-        match super::depth_sample::binding(t, super::backend::gc_kick_id()) {
-            Ok(mut v) => {
-                /* a view of another surface (the PE's, or its RS copy) is
-                 * not the texture's owned storage the binding's `owned`
-                 * names (an owned depth texture, GLES_TEXBIND_OWNED_DEPTH) */
-                if v.base_gpu != t.base_gpu {
-                    v.owned = crate::backend::GLES_TEXBIND_LINEAR;
-                }
-                view = v;
-                &view
-            }
-            Err(e) => return e,
-        }
-    } else {
-        t
-    };
     let desc_gpu = build_descriptor(f, slot, t, 0);
     /* The companion: plane 1's descriptor where there are planes; the black
      * texel's where a reserved companion has none, so the slot never keeps
@@ -909,14 +883,9 @@ fn samp_ctrl0_word(t: &GlesTextureBind, uwrap: u32, vwrap: u32, wwrap: u32) -> u
 /// (`compare_op` bit 4 clear) on a depth binding? A depth texture is the R32F
 /// class here (src/gl/texture.rs stores every DEPTH_COMPONENT* and
 /// DEPTH*_STENCIL8 texture as `GLES_TEXFMT_R32F`), sampled from its owned
-/// D24S8 storage as D24X8 (owned_desc.rs, `GLES_TEXBIND_OWNED_DEPTH`), or
-/// depth_sample.rs's D24X8 view or copy of the depth surface.
+/// D24S8 storage as D24X8 (owned_desc.rs, `GLES_TEXBIND_OWNED_DEPTH`).
 fn compares_depth(t: &GlesTextureBind) -> bool {
-    t.compare_op & 16 == 0
-        && matches!(
-            t.format,
-            GLES_TEXFMT_R32F | super::depth_sample::GC_TEXFMT_DEPTH_VIEW | super::depth_sample::GC_TEXFMT_DEPTH_COPY
-        )
+    t.compare_op & 16 == 0 && t.format == GLES_TEXFMT_R32F
 }
 
 /// Does the shader, not the texture engine, compare the shadow look-ups of
@@ -1107,7 +1076,7 @@ fn choose_slots(f: &mut GcFrame, d: &GcDraw, slots: &mut DrawSlots) -> Result<u3
             } else {
                 None
             };
-            /* -ENOMEM, or the depth experiment's -ENOTSUP (depth_sample.rs) */
+            /* -ENOMEM */
             let rc = emit_slot(f, slots, base + t.unit as u32, t, companion);
             if rc != 0 {
                 return Err(rc);
@@ -1335,7 +1304,6 @@ mod tests {
 mod shadow_compare_tests {
     use super::*;
     use crate::backend::{GLES_TEXFMT_RGBA8, GLES_TEXTYPE_2D, GLES_WRAP_REPEAT};
-    use crate::vivante::depth_sample::{self, DepthView, GC_TEXFMT_DEPTH_COPY, GC_TEXFMT_DEPTH_VIEW};
 
     const COMMON_3D: &str = include_str!("../../driver/src/vivante/hw/common_3d.xml.h");
     const STATE_3D: &str = include_str!("../../driver/src/vivante/hw/state_3d.xml.h");
@@ -1491,33 +1459,29 @@ mod shadow_compare_tests {
 
     /// Case 3: with the compare on, the wraps, MIN, MAG, UNK21 and
     /// INT_FILTER are the compare-off word's; MIP LINEAR becomes NEAREST
-    /// (etnaviv_texture_desc.c:324-328), NEAREST and NONE stay. The D24X8
-    /// view and copy classes compare as R32F does.
+    /// (etnaviv_texture_desc.c:324-328), NEAREST and NONE stay.
     #[test]
     fn shadow_compare_on_touches_only_compare_and_a_linear_mip() {
-        for format in [GLES_TEXFMT_R32F, GC_TEXFMT_DEPTH_VIEW, GC_TEXFMT_DEPTH_COPY] {
-            for type_ in [GLES_TEXTYPE_2D, GLES_TEXTYPE_CUBE, GLES_TEXTYPE_2D_ARRAY] {
-                for op in 0..8u8 {
-                    for (mip, want) in [(0, GC_TEX_FILTER_NONE), (1, GC_TEX_FILTER_NEAREST), (2, GC_TEX_FILTER_NEAREST)]
-                    {
-                        let on = GlesTextureBind { format, ..depth(type_, op | 8, mip) };
-                        let off = GlesTextureBind { compare_op: 16 | 8, ..on };
-                        let (w, w0) = (word(&on), word(&off));
-                        let at = format!("format {format}, type {type_}, op {op}, mip {mip}");
-                        assert_eq!(w & !(COMPARE_BITS | MIP_BITS), w0 & !MIP_BITS, "{at}: the other fields");
-                        assert_eq!(w & MIP_BITS, samp_mip(want), "{at}: MIP");
-                        assert_eq!(w0 & MIP_BITS, samp_mip(if mip == 2 { GC_TEX_FILTER_LINEAR } else { want }));
-                        assert_eq!(
-                            w & COMPARE_BITS,
-                            GC_SAMP_COMPARE_ENABLE | samp_compare_func(GC_COMPARE_FUNC[op as usize])
-                        );
-                        let lin = GC_TEX_FILTER_LINEAR;
-                        assert_eq!(
-                            w & (samp_min(3) | samp_mag(3)),
-                            samp_min(lin) | samp_mag(lin),
-                            "{at}: PCF keeps LINEAR"
-                        );
-                    }
+        for type_ in [GLES_TEXTYPE_2D, GLES_TEXTYPE_CUBE, GLES_TEXTYPE_2D_ARRAY] {
+            for op in 0..8u8 {
+                for (mip, want) in [(0, GC_TEX_FILTER_NONE), (1, GC_TEX_FILTER_NEAREST), (2, GC_TEX_FILTER_NEAREST)] {
+                    let on = depth(type_, op | 8, mip);
+                    let off = GlesTextureBind { compare_op: 16 | 8, ..on };
+                    let (w, w0) = (word(&on), word(&off));
+                    let at = format!("type {type_}, op {op}, mip {mip}");
+                    assert_eq!(w & !(COMPARE_BITS | MIP_BITS), w0 & !MIP_BITS, "{at}: the other fields");
+                    assert_eq!(w & MIP_BITS, samp_mip(want), "{at}: MIP");
+                    assert_eq!(w0 & MIP_BITS, samp_mip(if mip == 2 { GC_TEX_FILTER_LINEAR } else { want }));
+                    assert_eq!(
+                        w & COMPARE_BITS,
+                        GC_SAMP_COMPARE_ENABLE | samp_compare_func(GC_COMPARE_FUNC[op as usize])
+                    );
+                    let lin = GC_TEX_FILTER_LINEAR;
+                    assert_eq!(
+                        w & (samp_min(3) | samp_mag(3)),
+                        samp_min(lin) | samp_mag(lin),
+                        "{at}: PCF keeps LINEAR"
+                    );
                 }
             }
         }
@@ -1533,38 +1497,6 @@ mod shadow_compare_tests {
                     assert_eq!(word(&depth(type_, op, mip)), word(&depth(type_, op | 8, mip)), "op {op}, mip {mip}");
                 }
             }
-        }
-    }
-
-    /// The reconciliation with depth_sample.rs (7c35f9fb0): through the
-    /// D24X8 view a compare that reads the depth (LESS .. NOTEQUAL) is still
-    /// refused (the view may hold 16 of 24 bits, exact_depth_reader); NEVER
-    /// and ALWAYS take the view and keep their compare in the view's word,
-    /// and no compare takes it with no compare bits.
-    #[test]
-    fn shadow_compare_through_the_depth_view() {
-        let surface = DepthView { gpu: 0x0010_0000, stride: 64 * 4, rows: 64 };
-        let tex = |op| GlesTextureBind {
-            width: 64,
-            height: 64,
-            mip_levels: 1,
-            depth_id: (1 << 30) | 1,
-            ..depth(GLES_TEXTYPE_2D, op, 0)
-        };
-        for mode in [depth_sample::DEPTH_TPU_D24X8, depth_sample::DEPTH_TPU_D24X8_FLUSH] {
-            for op in 1..=6u8 {
-                assert!(depth_sample::view_binding(&tex(op | 8), mode, Some(surface)).is_err(), "mode {mode}, op {op}");
-            }
-            for op in [0u8, 7] {
-                let v = depth_sample::view_binding(&tex(op | 8), mode, Some(surface)).expect("a constant compare");
-                assert_eq!(v.format, GC_TEXFMT_DEPTH_VIEW);
-                assert_eq!(
-                    word(&v) & COMPARE_BITS,
-                    GC_SAMP_COMPARE_ENABLE | samp_compare_func(GC_COMPARE_FUNC[op as usize])
-                );
-            }
-            let v = depth_sample::view_binding(&tex(16 | 8), mode, Some(surface)).expect("no compare");
-            assert_eq!(word(&v) & COMPARE_BITS, 0, "mode {mode}: glmark2's binding has no compare bits");
         }
     }
 }

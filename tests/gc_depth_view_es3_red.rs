@@ -55,7 +55,6 @@ use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::backend::gc_refused_draws;
-use yakogl::vivante::depth_sample::GC_TEX_FORMAT_D24X8;
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::regs::*;
 

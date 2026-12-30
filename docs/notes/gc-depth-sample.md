@@ -5,13 +5,68 @@
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `c8ce6c8bdfbb`, `dead0002`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
 GC7000: can the texture unit sample the D24S8 depth surface instead of the
-CPU resolve? The board case `dtpu` (gl_test 222, knob
-`gc_debug_set_depth_tpu`, checks 3 to 7), its readout page at `SEL=0x10b0`;
-the X2 11-11 result (check 4 failed) and the X2 sessions of 2026-11-27 in
-place of the Verdin iMX8MP: the first stopped at the kexec loader, the
-second, and a rerun on 2026-11-28 (full image sha256, same words), gave
-verdict code 3 (check 3 passed, check 7 failing), outcome (a) plus the
-texture-cache flush; the after measurement is in the slow-scenes note.
+CPU resolve? The study, the board case `dtpu` (gl_test 222, checks 3 to 7)
+and its X2 sessions, kept as history: the code they led to, a D24X8 view of
+the row-linear depth surface behind the knob `gc_debug_set_depth_tpu`, is
+deleted (issue #24). A depth texture is now owned SUPER_TILED D24S8 storage
+that the pixel engine writes and the texture unit samples in place, as
+Mesa's etnaviv does.
+
+**What the code does now (2026-12-30).** Everything below this block is the
+study and the record of the deleted design; this block is the present.
+
+- A depth texture's storage is its own D24S8 resource, SUPER_TILED
+  (`src/vivante/owned.rs`, `depth_layout`; `gc-tiled-storage.md` section 6).
+  A draw with it as the depth attachment writes that storage in place, and a
+  draw that samples it gets the descriptor of `src/vivante/owned_desc.rs`:
+  `TEXTURE_FORMAT_D24X8` (`GC_TEX_FORMAT_D24X8`, `src/vivante/regs.rs`),
+  TILED addressing, HALIGN SUPER_TILED, the storage's own level addresses.
+  No view of another surface, no copy and no CPU resolve on the draw path.
+- `src/vivante/depth_sample.rs` is deleted with its knob
+  (`gc_debug_depth_tpu`, `gc_debug_set_depth_tpu`), its modes 0 to 4, the
+  private texel classes `GC_TEXFMT_DEPTH_VIEW` and `GC_TEXFMT_DEPTH_COPY`,
+  the mode 4 flush (`emit_view_flush`, `view_drawn`) and
+  `ds_cache::depth_view`, `depth_view_gen` and `depth_view_layout`.
+- The GC answers `backend::samples_rendered_depth` with no, always
+  (`gc_depth_sampled`, `src/vivante/hooks.rs`). The GL core does not ask
+  for an owned depth texture (`gl::texture::depth_for_draw` returns first);
+  a depth texture that is not owned has its depth resolved into its texels
+  (`ds_cache::resolve_depth`), as with the old knob at 0.
+- Between a depth write and a draw that samples the same storage there is
+  the flush every draw starts with (`emit_flushes`, `backend.rs`:
+  `FLUSH_CACHE` COLOR, DEPTH, TEXTURE and SHADER_L1, then TEXTUREVS, and
+  the RA-PE stall), unconditional and outside the state groups `dedup.rs`
+  skips. Mode 4's extra words were never written for owned depth (its
+  bindings carry no depth id), and a comparison of the streams with Mesa's
+  found that this flush covers a depth write followed by sampling. The
+  board case for a depth
+  texture drawn, sampled, drawn again and sampled again in one frame is
+  gl_test 177.
+- Tests: `tests/gc_tiled_storage_depth_sample.rs` (the descriptor against
+  Mesa's golden, a texture deleted under its sampling kick),
+  `tests/gc_tiled_storage_depth_rt.rs`, `tests/gc_depth_exact_readers.rs`,
+  `tests/es3_shadow_state_gc.rs`, `tests/es3_shadow32f_gc.rs`, and the unit
+  test `rendered_depth_is_never_sampled_from_a_cached_surface`
+  (`src/vivante/backend_tests.rs`).
+- gl_test case 222 `dtpu` is retired (SKIP by name), and its page code, its
+  record self-test and its decoder are deleted with it
+  (`gl_test_dtpu.inc`, `dtpu_record_test.c`, `tools/cts/imx8mp-dtpu-page.py`).
+  The sessions below cannot be run again from main.
+
+**What check 7 does and does not show.** Check 7 of case `dtpu` failed on
+the X2: the sampling draw read old depth at index 32 when nothing waited
+between the depth pass and the sample. It was measured in knob mode 1
+only, on a D24X8 view with LINEAR addressing of a row-linear surface that
+`ds_cache` owned. Places in this note and in `gc-depth-sample-wire.md` that
+read it as "the texture cache is stale for depth" say more than was
+measured: it shows nothing about owned SUPER_TILED depth sampled with TILED
+addressing, which is the only depth sampling the code has now.
+
+**The history, in short.** The X2 11-11 result (check 4 failed) and the X2
+sessions of 2026-11-27 in place of the Verdin iMX8MP: the first stopped at
+the kexec loader, the second, and a rerun on 2026-11-28 (full image sha256,
+same words), gave verdict code 3 (check 3 passed, check 7 failing), read
+then as outcome (a) plus the texture-cache flush.
 
 A read-only study. `ds_cache::resolve_depth` (`src/vivante/ds_cache.rs:906`)
 turns the depth surface into R32F texels on the CPU, behind a `finish()`, once
@@ -22,12 +77,14 @@ samples its depth buffer itself and says so through
 `GlesTextureBind::depth_id`. This note asks whether the GC back end can do the
 same. Nothing here was run on a board.
 
-**State at `45cc999e7` (2026-12-03), plan #355.** The verdict below is
-the design as revised on 2026-11-07; the X2 session answered case `dtpu` and
-the back end took outcome (a) plus a texture-cache flush. What is
-implemented, checked with `git grep` at that tip:
+**State at `45cc999e7` (2026-12-03), plan #355: history.** None of the
+code and none of the tests this list names is on main any more, except
+`depth_format.rs`, its two tests and `ds_cache::resolve_depth`. The verdict
+below is the design as revised on 2026-11-07; the X2 session answered case
+`dtpu` and the back end took outcome (a) plus a texture-cache flush. What
+was implemented, checked with `git grep` at that tip:
 
-- **The depth view (outcome (a)), the product default.** Knob
+- **The depth view (outcome (a)), the product default then.** Knob
   `gc_debug_depth_tpu` / `gc_debug_set_depth_tpu(mode)` in
   `src/vivante/depth_sample.rs`; `DEPTH_TPU_DEFAULT` is mode 4
   (`DEPTH_TPU_D24X8_FLUSH`, the D24X8 view with a flush in front of the
@@ -437,7 +494,7 @@ console reads the result:
 | check 4 fails, 5 passes | D24X8 works on the surface but with less than 24 bits | route 2 for glmark2; keep the CPU resolve where exact depth is read (dEQP) |
 | checks 4 and 5 fail, 6 passes | D24X8 does not read a linear surface; the bytes are addressable | route 1, or render depth SUPER_TILED to match Mesa (`gc-msaa-addresses.md` row (E): not tried under SINGLE_BUFFER 1) |
 | check 6 fails too | the LINEAR descriptor does not address the surface | verdict no; the CPU resolve stays |
-| check 7 fails while 4 passes | stale texture cache | flush the texture cache after a depth pass before sampling (risk below) |
+| check 7 fails while 4 passes | stale texels through this view (a LINEAR view of a row-linear surface; nothing wider, see "What check 7 does and does not show") | flush the texture cache after a depth pass before sampling (risk below) |
 
 ### The X2 session of 2026-11-11: check 4 fails, D24X8 is not exact (plan #328, item x2-depth-tpu-run)
 
@@ -495,12 +552,11 @@ depth-sample-gc stays blocked until a run shows checks 5 and 6.
 The 2026-11-11 record held only check 4, the first failing check. Case 222
 now also keeps the outcome of **every** check (3 to 8, each decided on its
 own: a failing check does not stop the others) and the run can end with them
-as one PERF page, so the reader needs no console. Code:
-`driver/tools/pvrlab/gl_test_dtpu.inc` (encoding, the scan over the four
-arms' pixels, the page), `main_imx8mp.c` (`dtpu_page_sel`), host selftest
-`driver/tools/pvrlab/dtpu_record_test.c`
-(`gcc -std=c99 -Wall -Werror -O2 -Idriver/tools/pvrlab driver/tools/pvrlab/dtpu_record_test.c -o <out> && <out>`,
-"20 ok, 0 failed"). The case's own CASE record and pass/fail are unchanged.
+as one PERF page, so the reader needs no console. The code that did this
+is deleted with the case (issue #24): the page's encoding and scan
+(`gl_test_dtpu.inc`), the selector's arm in `main_imx8mp.c` and the host
+self-test of the record (`dtpu_record_test.c`). What follows describes the
+page of the records that exist; no image built from main writes it.
 
 **Selector.** `GC_RESULT_PERF_SEL | 0xb0`, that is **`SEL=4272`** (`0x10b0`)
 to `tools/board.sh x2 run`, on the image built as in the 11-11 session
@@ -538,9 +594,8 @@ code, GL error) and w2 (the check-4 and check-5 indices) from the record.
 The check-6 and check-7 indices live in w3 and exist only on the console
 line, and the console is captured only when `BOARD_UART` is set. A record of
 a run without it cannot show them, and the note must say so rather than guess.
-The full `tools/cts/imx8mp-dtpu-page.py` decode needs that console log, or
-the decoder's two-word mode (item dtpu-two-word, not yet landed), which
-reads w1 and w2 alone.
+The decoder that read the console log (`tools/cts/imx8mp-dtpu-page.py`) is
+deleted with the case; the table above is what decodes a record's words.
 
 The verdict table maps one to one: w1 bit 5 clear with bit 4 set is row 2
 (fewer bits), bits 4 and 5 set with bit 6 clear is row 3 (raw view), bit 6
@@ -549,7 +604,10 @@ unblocks on codes 1 to 4 and stays blocked on 0 and 5. Not in the page: how
 far P1 is from P0 at the first index (the console's `first at` line has it);
 a run that wants the distances needs a second page.
 
-### The Armadillo-X2 session of case 222 [2026-11-27]: how to run and read it (measured on the Armadillo-X2 in place of the Verdin iMX8MP)
+### The Armadillo-X2 session of case 222 [2026-11-27]: how it was run and read (measured on the Armadillo-X2 in place of the Verdin iMX8MP)
+
+How the sessions below were set up, kept so their records can be read.
+Case 222 is retired and skips by name, so these commands no longer run it.
 
 **Why the X2, not the Verdin.** The Verdin iMX8MP is away (off the farm
 since 2026-11-16, no return date). By the owner's rule of 2026-11-27 its
@@ -623,9 +681,7 @@ sha256).
 the record, then the table of "Reading the dtpu page" above. An X2 record
 holds w0..w2 only: read w1 and w2 from it. The check-6 and check-7 indices
 (w3) come from the console line, which exists only if `BOARD_UART` was set
-for the run; otherwise write "not in the record" for them. Decode with
-`tools/cts/imx8mp-dtpu-page.py` on that log, or in its two-word mode once
-dtpu-two-word has landed. A session that
+for the run; otherwise write "not in the record" for them. A session that
 ends with a verdict writes it down, with the values from the record only,
 in a table headed "measured on the Armadillo-X2 in place of the Verdin
 iMX8MP", naming: the origin/main commit the image was built from, the
@@ -707,9 +763,9 @@ verdict, not a rerun case. The page words came from the console's
 | check 6 | passes (the raw A8R8G8B8 view is the PE's word); first-failure index: not in the record, as there is none |
 | check 3 passed | yes |
 | check 4 | fails, first at index 1 (GL x 1, y 63): P1 `0xfffeff81` against P0 `0xff000082`, inside the code-3 precision bound |
-| check 7 (stale cache) | fails: with mode 1 and no wait, the first stale texel is at index 32 |
+| check 7 (stale texels through the mode 1 view) | fails: with mode 1 (LINEAR view of the row-linear surface) and no wait, the first stale texel is at index 32 |
 | verdict code | **3** |
-| outcome it selects | **(a) plus the texture-cache flush** (knob mode 4), not plain (a); see `gc-depth-sample-wire.md`, "The X2 verdict" |
+| outcome it selected | **(a) plus the texture-cache flush** (knob mode 4), not plain (a); see `gc-depth-sample-wire.md`, "The X2 verdict". That code is deleted since |
 
 The verdict is read as the Verdin's (see the previous section on why it
 carries over). Board state afterwards: no container was stopped; the
@@ -735,8 +791,8 @@ the console's `yk-record` line, `yk-record: 594b0cb0 00003091 10000001
 | check 3 passed | yes |
 | check 4 | fails, first at index 1 |
 | check 6 | passes (no index) |
-| check 7 (stale cache) | fails, first at index 32 (GL x 32, y 63) |
-| verdict code / outcome | **3** / **(a) plus the texture-cache flush**, knob mode 4; this matches the first run, which can now be read as reproduced |
+| check 7 (stale texels through the mode 1 view) | fails, first at index 32 (GL x 32, y 63) |
+| verdict code / outcome | **3** / **(a) plus the texture-cache flush**, knob mode 4 (deleted since); this matches the first run, which can now be read as reproduced |
 
 **Caveat.** `gc_wdog_arm: armed` can never appear on the X2 console: it is
 printed before UART2 starts. A check that wants it there has to accept the
@@ -747,7 +803,9 @@ to `driver/zephyr/**`, named here, not made).
 **After measurement.** The default that this verdict selected (dtpu mode 4)
 was then measured on glmark2: page 4 v3 = 0 KiB for shadow, refract and
 terrain; refract got faster. The figures and commits are in the X2 slices
-under `tools/cts/log/`.
+under `tools/cts/log/`. Mode 4 was the default until owned depth storage
+replaced the view; it and the other modes are deleted (the block at the top
+of this note).
 
 The earlier section "The X2 session of 2026-11-27 ... the loader refused the
 jump, no verdict" is accurate for that first run only; the two runs after it
@@ -794,6 +852,10 @@ above).
    from the buffer of step 3.
 
 ## (b) What would change in the GC back end
+
+A design from before the view was built, kept as history: the view it led
+to is deleted, and `sampleable`, the `gpu-vivante` arm and the descriptor
+branch it names are not in the code.
 
 Mirror of the V3D: `v3d_depth_sampled`, `depth_buffer_state`/`depth_sample`
 in `src/v3d/backend.rs`, `GlesTextureBind::depth_id`. **[2026-11-07]** With
@@ -872,7 +934,10 @@ keeps its first-version line numbers where they are not marked.
   `COLOR|DEPTH|TEXTURE|SHADER_L1` before each draw (`VIVANTE_NOTES.md:1200`),
   which covers a depth pass followed by a sampling draw in one submit; a
   descriptor INVALIDATE follows the address writes.
-  Not measured for depth specifically: check 7 of the board case measures it.
+  Check 7 of the board case measured it for one shape only, the LINEAR
+  D24X8 view of a row-linear surface (it failed there). It was never
+  measured through that case for owned SUPER_TILED depth, which is what the
+  code samples now.
 - **Precision.** **[2026-11-07]** Route 2: the precision of the D24X8 X
   channel is not found in Mesa. Check 4 compares it bit for bit with the CPU
   value, and check 5 grades a near miss. Route 1 (first version): exact in
@@ -914,6 +979,9 @@ keeps its first-version line numbers where they are not marked.
   regression.
 
 ## (d) Draft host test (for the fix item)
+
+A draft for the deleted view; the test it became (`tests/gc_depth_sample.rs`)
+is deleted too. The tests of today's depth sampling are listed at the top.
 
 `tests/gc_depth_sample.rs`, with the stand-in OSAL and the submit model of
 `tests/gc_mipmap_gpu.rs` (host memory per allocation, `submit` decoding each

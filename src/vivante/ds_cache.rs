@@ -291,8 +291,8 @@ pub fn pe_private(gl: &GlesDraw, scale: u32) -> bool {
 /// Unlike [`pe_private`] (which stays as it is), a depth texture (bit 30) and depth texels the CPU
 /// wrote are allowed: every CPU path reads and writes a `SuperTiled` surface
 /// through `layout::depth_offset` ([`seed_depth`], [`resolve_depth`],
-/// [`copy_plane`]), and the texture unit samples it super-tiled
-/// (depth_sample.rs, [`depth_view_layout`]). The backend asks this only with
+/// [`copy_plane`]); a draw that samples the texture has its depth resolved
+/// into the texels first. The backend asks this only with
 /// `gc_tiled_rt` on (`backend::depth_only_tiled`).
 pub fn depth_only_tiled_ok(gl: &GlesDraw, scale: u32) -> bool {
     gl.target_gpu == 0 && depth_texture_tiled_ok(gl, scale)
@@ -1382,57 +1382,6 @@ fn resolve_row_x2<T>(src: &[u8], out: &mut [T], f: impl Fn(u32) -> T) {
         o[1] = f(u32::from_ne_bytes([b[0], b[1], b[2], b[3]]));
     }
     narrow(out_tail, &words[hw + mid.len() * 4..]);
-}
-
-/// The surface of GL object `id`'s depth plane, for the depth-sampling
-/// experiment (depth_sample.rs): its GPU address past `guard`, its row
-/// stride in bytes and its rows. `None` unless the plane is Live here (not a
-/// clear value, parked or undefined) and single-sampled (`resolve_depth`'s
-/// `mine`). `kick` != 0 is a draw that samples it: the surface is not given
-/// away until that kick completed. No wait and no CPU access. A surface
-/// that is not `Linear` (super-tiled with `gc_tiled_rt`) is refused: the
-/// view is described linear.
-pub fn depth_view(id: u32, guard: usize, kick: u32) -> Option<(u64, u32, u32)> {
-    depth_view_gen(id, guard, kick).map(|(gpu, stride, rows, _)| (gpu, stride, rows))
-}
-
-/// [`depth_view`] with the depth plane's generation (`DsKey::depth_gen`)
-/// fourth, so a caller can tell a respecified texture's new contents from
-/// its old ones.
-pub fn depth_view_gen(id: u32, guard: usize, kick: u32) -> Option<(u64, u32, u32, u32)> {
-    let mine = |k: Option<PlaneKey>| k.is_some_and(|k| k.id == id && k.scale == 1 && k.plane == DEPTH as u8);
-    let e = cache()
-        .entries
-        .iter_mut()
-        .flatten()
-        .find(|e| id != 0 && mine(e.key.plane(DEPTH)) && e.planes[DEPTH].is_live())?;
-    if e.layout != Layout::Linear {
-        return None;
-    }
-    if kick != 0 {
-        e.used_by = kick;
-    }
-    Some((e.mem.gpu + guard as u64, e.stride, e.rows, e.key.depth_gen))
-}
-
-/// [`depth_view`] in either layout the texture unit can sample, with the
-/// layout last: `Linear` (what [`depth_view`] answers) or `SuperTiled` (a
-/// depth-only pass's surface with `gc_tiled_rt` on, [`depth_only_tiled_ok`]).
-/// `None` for no live single-sampled depth plane of `id`, or another layout.
-pub fn depth_view_layout(id: u32, guard: usize, kick: u32) -> Option<(u64, u32, u32, Layout)> {
-    let mine = |k: Option<PlaneKey>| k.is_some_and(|k| k.id == id && k.scale == 1 && k.plane == DEPTH as u8);
-    let e = cache()
-        .entries
-        .iter_mut()
-        .flatten()
-        .find(|e| id != 0 && mine(e.key.plane(DEPTH)) && e.planes[DEPTH].is_live())?;
-    if !matches!(e.layout, Layout::Linear | Layout::SuperTiled) {
-        return None;
-    }
-    if kick != 0 {
-        e.used_by = kick;
-    }
-    Some((e.mem.gpu + guard as u64, e.stride, e.rows, e.layout))
 }
 
 /// Keep the clear values of a surface that is let go.

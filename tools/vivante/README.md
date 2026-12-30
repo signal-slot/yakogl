@@ -962,15 +962,14 @@ What to read in it:
 | slot 0's sampler | `NTE_DESCRIPTOR_TX_CTRL[0]`, `SAMP_CTRL0[0]` .. `SAMP_ANISOTROPY[0]` | 0x23 (`TS_MODE`, `TS_ENABLE`, `COMPRESSION`), 0x00202212 (U and V clamp, W repeat, NEAREST, MIP NONE, `UNK21`, no `INT_FILTER`, no compare), 0x2, 0xfff, 0, 0 |
 | slot 0's descriptor | `--tex-desc`, slot 0 | `LOD_ADDR[0]` the depth surface itself (no copy), `CONFIG0` 0x00022002 (2D, D24X8, TILED), `CONFIG1` 0x08500000 (swizzle R, R, R, 1; `HALIGN` super-tiled), `SIZE` 64x64, `LINEAR_STRIDE` 0x100, `SLICE` 0x4000, `LOG_SIZE_EXT` 0x06000600, `CONFIG2` 0x30000, `ASTC0` 0x0c0c0c00, `3D_CONFIG` 1 |
 
-`tests/gc_depth_view_golden.rs` is its twin: `depth_sample::view_binding`'s
-words for the same texture (knob `gc_debug_set_depth_tpu(1)`) against these.
-They are equal but for six named fields: the address; `ADDRESSING` and
-`HALIGN`, because Mesa's depth is super-tiled and the view is LINEAR by
-design; `TX_CTRL`'s tile status, which this backend does not have; and two
-fields that differ for every texture this backend samples, not just the view
-(`SAMP_CTRL0`'s W wrap, and `ASTC0`'s constant bytes). **There is no
-`cs_ours` mode 31.** The view is only reachable with the test knob, and the
-test builds its words without a context.
+`tests/gc_tiled_storage_depth_sample.rs` reads slot 0's descriptor from
+it: an owned depth texture of the same shape, drawn through the back end,
+has Mesa's descriptor words but for the address and `ASTC0`'s constant
+bytes, which this backend never writes. The linear depth view this
+golden was first made for (`src/vivante/depth_sample.rs`, behind a test
+knob) is deleted (issue #24): a depth texture is owned SUPER_TILED D24S8
+storage, sampled in place with these words. **There is no `cs_ours` mode
+31.**
 
 ### What the patch does, and why each piece is needed
 
