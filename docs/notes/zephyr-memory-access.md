@@ -146,14 +146,14 @@ boards marked "off", which are the exceptions in `zephyr/Kconfig`:
 | Orange Pi Zero 2W | on | brought up with it (`orange-pi-zero-2w-gl.md`) |
 | Pi 4 (and the reTerminal) | off | no gain: the board session, on the reTerminal, ran without a fault, and the CPU time per frame did not change |
 | NanoPC-T6 | on | board session passed: the CPU takes less time in some glmark2 scenes, no fault, and no picture changed |
-| AM62P | off | no board session yet |
+| AM62P | on | board session passed: the CPU takes a little less time in some glmark2 scenes and a little more in one, no fault, and no picture changed |
 | OK3572-C | off | cleared on the host only; board check open |
 | STM32MP257F-DK | off | cleared on the host only; board check open |
 | i.MX 8M Nano | off | cleared on the host only; board check open |
 | Verdin iMX8MP | off | board not available, so no session. It has the Armadillo-X2's SoC, but a display chain and boot routes of its own (the second table above). |
 | Verdin iMX95 | off | board not available, so no session; its pointers were not checked for this note |
 
-The sessions are the slices `tools/cts/log/2026-12-30-{x2,pi5,reterminal,t6}-*-cpuarms`.
+The sessions are the slices `tools/cts/log/2026-12-30-{x2,pi5,reterminal,t6,am62p}-*-cpuarms`.
 
 ## 2. Where the four functions come from
 

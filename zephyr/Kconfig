@@ -223,9 +223,9 @@ config YAKOGL_RUST_UNALIGNED
 	# docs/notes/zephyr-memory-access.md, section 1, "Verdict". A board
 	# leaves the line when a board session clears it; a new board is not
 	# added.
-	default n if BOARD_VERDIN_AM62P || BOARD_OK3572_C || \
-		BOARD_STM32MP257F_DK || BOARD_IMX8M_NANO_EVK || \
-		BOARD_VERDIN_IMX8MP || BOARD_VERDIN_IMX95 || BOARD_RPI_4B
+	default n if BOARD_OK3572_C || BOARD_STM32MP257F_DK || \
+		BOARD_IMX8M_NANO_EVK || BOARD_VERDIN_IMX8MP || \
+		BOARD_VERDIN_IMX95 || BOARD_RPI_4B
 	default y
 	help
 	  Build the YakoGL archive, and the Rust code of examples/slint and
