@@ -177,6 +177,19 @@ fn returns_before_the_end_are_mesa_s() {
     programs_are_mesa_s("returns");
 }
 
+/// tools/mali/testdata/v7/structure_copy: a structure made from constants
+/// and copied whole: to a declaration, an assignment, a parameter, a member
+/// or a function's result, in a branch, in a loop, and with a member
+/// written before or after; beside structures some or all of whose members
+/// are computed.
+///
+/// Revert check: without `constant_ctor` in `whole_store` (nir/from_ir/
+/// aggregates.rs) the copy reads a `record_ctor` nothing has written.
+#[test]
+fn copies_of_a_constant_structure_are_mesa_s() {
+    programs_are_mesa_s("structure_copy");
+}
+
 /// A callee's `return` is its call's wherever it stands: under a constant
 /// condition, first or last in the body with no value beside it, all that is
 /// left of the body, or in a callee of a callee; and a caller's `return`
