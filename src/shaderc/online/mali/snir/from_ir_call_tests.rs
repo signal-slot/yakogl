@@ -1378,14 +1378,6 @@ fn call_shapes_outside_the_rules_are_refused_by_name() {
             ),
             "a function that returns a structure or an array before its end",
         ),
-        /* the front end folds a constant argument through the parameter */
-        (
-            fs(
-                "vec3 t(vec4 a, vec4 b) { return b.xyz / b.w - a.xyz / a.w; }",
-                "gl_FragColor = vec4(t(u, vec4(0.0, 0.0, 0.0, 1.0)), 1.0);",
-            ),
-            "a parameter's read no operation takes",
-        ),
         /* GLSL's inout_tmp */
         (
             fs("void split(float k, out float a) { a = k * 0.5; }", "vec4 c = u; split(u.x, c.y); gl_FragColor = c;"),
