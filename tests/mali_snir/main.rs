@@ -46,6 +46,7 @@ mod cs16;
 mod cubeharn;
 mod degrad;
 mod discard;
+mod es2;
 mod explog;
 mod faceforward;
 mod fcflow_r0;

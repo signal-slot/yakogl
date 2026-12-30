@@ -49,7 +49,7 @@
 //!     --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_snir_struct_sampler
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", mali_snir))]
-use crate::mali_ref;
+use crate::{es2, mali_ref};
 
 use core::ffi::c_char;
 use yakogl::shaderc::online::backend::release;
@@ -120,7 +120,7 @@ fn serial() -> yakogl::shaderc::online::store::Serial {
 /// The path's differences from the reference `r` (its FAU words are the
 /// product's, compared there).
 fn path_differences(r: &mali_ref::Reference, pair: &mali_ref::Pair) -> Vec<String> {
-    mali_ref::differences(r, pair).into_iter().filter(|d| !d.contains(": FAU words ours")).collect()
+    es2::compared(r, mali_ref::differences(r, pair)).into_iter().filter(|d| !d.contains(": FAU words ours")).collect()
 }
 
 fn text(log: &[c_char]) -> String {
@@ -181,7 +181,8 @@ fn unread_samplers_in_a_structure_are_mesa_s_words_on_the_path() {
 fn unread_samplers_in_a_structure_are_mesa_s_words_in_the_product() {
     let _one = serial();
     for name in UNUSED {
-        match mali_ref::outcome(name) {
+        let r = mali_ref::Reference::load(name);
+        match mali_ref::outcome(name).map(|d| es2::compared(&r, d)) {
             Ok(d) => assert!(d.is_empty(), "{name}: the product differs:\n  {}", d.join("\n  ")),
             Err(e) => panic!("{name}: the product refuses: {e}"),
         }

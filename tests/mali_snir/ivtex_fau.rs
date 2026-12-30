@@ -33,7 +33,7 @@
 //!     --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_snir
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", mali_snir))]
-use crate::mali_ref;
+use crate::{es2, mali_ref};
 
 const NAMES: [&str; 2] = ["deqp_ivtex_rand37", "deqp_ivtex_rand72"];
 
@@ -47,7 +47,7 @@ fn differences(name: &str, members_set: bool) -> Vec<String> {
 }
 
 fn assert_byte_equal(name: &str) {
-    let d = differences(name, true);
+    let d = es2::compared(&mali_ref::Reference::load(name), differences(name, true));
     assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
 }
 
@@ -71,6 +71,10 @@ fn rand72_is_byte_equal() {
 /// differs, and only in FAU words: the reference is a members-set draw,
 /// not a different program.
 #[test]
+#[cfg_attr(
+    feature = "report-es2",
+    ignore = "a build that reports ES 2.0 reads the cube look-ups of both vertex shaders as six array layers (docs/notes/mali-cube-noseam.md), other words than Mesa's, whose reference this test pins; the ES 3.0 rows pin it"
+)]
 fn zero_reading_differs_in_uniform_words_only() {
     for name in NAMES {
         let d = differences(name, false);

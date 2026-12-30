@@ -69,7 +69,7 @@
 //!     --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_snir_struct_uniform
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", mali_snir))]
-use crate::mali_ref;
+use crate::{es2, mali_ref};
 
 use yakogl::shaderc::online::mali::snir::product;
 use yakogl::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
@@ -160,7 +160,8 @@ fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
 fn path_differences(name: &str) -> Result<Vec<String>, String> {
     let r = mali_ref::Reference::load(name);
     let pair = program(&r.vs, &r.fs)?;
-    Ok(mali_ref::differences_members(&r, &pair, true).into_iter().filter(|d| !d.contains(": FAU words ours")).collect())
+    let d = es2::compared(&r, mali_ref::differences_members(&r, &pair, true));
+    Ok(d.into_iter().filter(|d| !d.contains(": FAU words ours")).collect())
 }
 
 /// The program of reference `name` through the shader NIR path's product,
@@ -195,7 +196,7 @@ fn the_product_of_the_path_is_mesa_s_words() {
         let r = mali_ref::Reference::load(name);
         match product_pair(name) {
             Ok(pair) => {
-                let d = mali_ref::differences_members(&r, &pair, true);
+                let d = es2::compared(&r, mali_ref::differences_members(&r, &pair, true));
                 if !d.is_empty() {
                     bad.push(format!("{name}: the product differs:\n  {}", d.join("\n  ")));
                 }

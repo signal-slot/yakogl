@@ -69,13 +69,24 @@ fn path_verdict(vs: &str, fs: &str) -> String {
     }
 }
 
+/// Of the differences `d` from reference `r`, those this build has to
+/// answer for: in a build that reports ES 2.0 the fragment stage's alone for
+/// a program whose vertex shader looks up a cube (read as six array layers
+/// there, docs/notes/mali-cube-noseam.md); else every one.
+fn es2_compared(r: &mali_ref::Reference, mut d: Vec<String>) -> Vec<String> {
+    let layered = cfg!(feature = "report-es2") && r.vs.contains("textureCube");
+    d.retain(|d| !layered || d.starts_with("fs"));
+    d
+}
+
 /// The shader NIR path takes the program, and through the back end's entry
-/// points it is Mesa's words in every region.
+/// points it is Mesa's words in every region
+/// ([`es2_compared`]).
 fn gives_mesas_words(name: &str) {
     let r = load(name);
     assert_eq!(path_verdict(&r.vs, &r.fs), "ok", "the shader NIR path takes the program");
     let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("the pair is refused: {e}"));
-    let d = mali_ref::differences(&r, &pair);
+    let d = es2_compared(&r, mali_ref::differences(&r, &pair));
     assert!(d.is_empty(), "differs from its reference:\n{}", d.join("\n"));
 }
 
