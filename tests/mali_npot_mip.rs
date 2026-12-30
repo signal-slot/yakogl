@@ -16,7 +16,11 @@
 //!   level 0's pitch on a 64-byte boundary, each level `max(w >> l, 1)` wide;
 //! - a power-of-two chain describes the same way (the control);
 //! - the NPOT chain of a 2D array and of a cube map is laid out the same way,
-//!   each level's layers stacked.
+//!   each level's layers stacked;
+//! - a one-level external image whose chain GL has but the store does not
+//!   (glGenerateMipmap, or a glTexImage2D of level 1) is described from the
+//!   level it holds at any GL_TEXTURE_BASE_LEVEL: nothing past its
+//!   allocation is named or read.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_npot_mip
@@ -383,5 +387,88 @@ fn an_npot_array_s_and_cube_s_chain_is_laid_out() {
         }
         // SAFETY: a name this test made.
         unsafe { glDeleteTextures(1, &tex) };
+    }
+}
+
+/// A one-level external image of `w` x `h` RGBA8888 on unit 0, given the
+/// levels above 0 by `more`, then drawn NEAREST at GL_TEXTURE_BASE_LEVEL
+/// `base`: the draw describes level 0 alone, inside the image's allocation.
+/// The store holds no level above 0, so naming one reads past the image (in
+/// place) or copies from past it (rows that are not 64 bytes).
+fn one_level_external_at_base(w: u32, h: u32, base: i32, more: fn(u32, u32)) {
+    let pitch = (w + 1) & !1;
+    let size = (pitch * h * 4) as usize;
+    let cpu = Box::leak(vec![0u8; size].into_boxed_slice()).as_mut_ptr();
+    let mem =
+        OsalGpuMem { cpu: cpu as *mut c_void, gpu: cpu as u64, phys: cpu as u64, size, impl_: cpu as *mut c_void };
+    let mut tex = 0;
+    // SAFETY: room for one name; `mem` is a leaked allocation of `size`.
+    unsafe {
+        glGenTextures(1, &mut tex);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, tex);
+        assert_eq!(gl_texture_attach_external(&mem, w, h, backend::GLES_SURF_RGBA8888, core::ptr::null_mut()), 0);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST as GLint);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST as GLint);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE as GLint);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE as GLint);
+    }
+    more(w, h);
+    assert_eq!(err(), GL_NO_ERROR, "the levels above 0");
+    // SAFETY: plain GL call.
+    unsafe { glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, base) };
+    let s = draw();
+    assert_eq!((s.bind.base_level, s.bind.incomplete), (0, 0), "{w}x{h} base {base}");
+    let t = describe(&s).expect("the Mali describes the texture");
+    assert_eq!((t.width, t.height, t.levels), (w, h, 1), "{w}x{h} base {base}");
+    let level = t.level[0];
+    if (pitch * 4) % 64 == 0 {
+        /* in place */
+        assert!(level.gpu >= mem.gpu);
+        assert!(level.gpu + u64::from(level.row_stride) * u64::from(h) <= mem.gpu + size as u64);
+    } else {
+        /* copied into the frame's arena (`describe`'s pool) */
+        assert!(level.gpu >= 0x4000_0000);
+        assert!(level.gpu + u64::from(level.row_stride) * u64::from(h) <= 0x4000_0000 + (1 << 20));
+    }
+    // SAFETY: a name this test made.
+    unsafe { glDeleteTextures(1, &tex) };
+}
+
+#[test]
+fn a_one_level_image_with_a_generated_chain_is_read_from_the_level_it_holds() {
+    let _g = context();
+    program();
+    for (w, h) in [(20, 12), (48, 40), (64, 64)] {
+        for base in [1, 4] {
+            // SAFETY: plain GL call.
+            one_level_external_at_base(w, h, base, |_, _| unsafe { glGenerateMipmap(GL_TEXTURE_2D) });
+        }
+    }
+}
+
+#[test]
+fn a_one_level_image_given_level_1_is_read_from_the_level_it_holds() {
+    let _g = context();
+    program();
+    for (w, h) in [(20, 12), (48, 40)] {
+        one_level_external_at_base(w, h, 1, |w, h| {
+            let (w, h) = ((w / 2) as i32, (h / 2) as i32);
+            let texels = vec![0x40u8; (w * h * 4) as usize];
+            // SAFETY: the texels cover the level.
+            unsafe {
+                glTexImage2D(
+                    GL_TEXTURE_2D,
+                    1,
+                    GL_RGBA as GLint,
+                    w,
+                    h,
+                    0,
+                    GL_RGBA,
+                    GL_UNSIGNED_BYTE,
+                    texels.as_ptr().cast(),
+                )
+            };
+        });
     }
 }
