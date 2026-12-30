@@ -24,10 +24,16 @@ config YAKOGL
 	  crate into their own Rust static library).
 
 	  FPU: the Rust code is built for aarch64-unknown-none, a hard-float
-	  target that uses the FP/SIMD registers anywhere, so CONFIG_FPU=y is
-	  required (the build stops without it), and CONFIG_FPU_SHARING=y is
-	  needed as soon as more than one thread uses the FPU (any thread that
-	  calls GL/EGL does).
+	  target that uses the FP/SIMD registers anywhere, and the image's memset
+	  and memcmp (below) use them too, in any thread and in interrupt
+	  handlers. So CONFIG_FPU=y and CONFIG_FPU_SHARING=y are both required on
+	  arm64 (the build stops without either).
+
+	  Memory functions: on arm64 with the toolchain's picolibc, memcpy,
+	  memmove, memset and memcmp of the whole image are those of picolibc's
+	  speed build, whatever the image's optimisation level
+	  (docs/notes/zephyr-memory-access.md). With another C library they are
+	  that library's.
 
 	  C library: YakoGL calls malloc, free, abort, memcpy, memmove, memset,
 	  memcmp, strlen and snprintf: any Zephyr libc with a heap, e.g.

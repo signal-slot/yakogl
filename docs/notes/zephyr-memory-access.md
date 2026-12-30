@@ -7,8 +7,9 @@ memory on each board, where `memcpy`, `memmove`, `memset` and `memcmp` come
 from, and the design that gives every image with `CONFIG_YAKOGL` the same fast
 four and makes the unaligned Rust build the rule (issue #34069).
 
-Sections 1 and 2 describe the tree as it is. Section 3 is a design: nothing in
-it is built yet, and each part says which file it changes. The checks behind
+Sections 1 and 2 describe the tree as it is. Section 3 is the design. Its
+memory functions (3.2) and the `CONFIG_FPU_SHARING` check (3.3) are built; for
+the other parts, section 3.8 says which files each one changes. The checks behind
 section 1 read the source, Zephyr af17c0c8 and built images; no board printed
 its SCTLR_EL1 or ran the design. Zephyr paths below start with `zephyr:`.
 
@@ -138,40 +139,49 @@ images of all eight boards have it.
 | STM32MP257F-DK | cleared | cleared | board check, handed over |
 | i.MX 8M Nano | cleared | cleared | board check, handed over |
 
-## 2. Where the four functions come from today
+## 2. Where the four functions come from
 
-The SDK's GCC has two builds of picolibc and picks one by the optimisation
-flag of the link: `lib/space/libc.a` with `-Os`, `lib/libc.a` with any other.
+In every arm64 image with `CONFIG_YAKOGL` and the toolchain's picolibc, from one
+object: `yakogl_mem.o`, a member of `libyakogl.a`. `zephyr/CMakeLists.txt` takes
+it out of the C library's speed build at configure time (section 3.2). It moves
+8 and 16 bytes at a time, and `memcpy` is `memmove` too.
 
-| Image | `.config` | Supplier | Loops |
+Neither the board nor the optimisation level nor another Rust archive changes
+that. What would supply the four without the object:
+
+| Image | `.config` | Supplier without `yakogl_mem.o` | Its loops |
 | --- | --- | --- | --- |
 | `gl_test` and any image that sets nothing | `SIZE_OPTIMIZATIONS`, Zephyr's default | `lib/space/libc.a`, `mem*-stub.c.o` | one byte at a time, all four |
-| `glmark2`, `deqp` | `SPEED_OPTIMIZATIONS` | `lib/libc.a`, `memcpy.S.o` (which is `memmove` too), `memset.S.o`, `memcmp.S.o` | 8 and 16 bytes at a time |
-| Orange Pi Zero 2W images, `boot_stage2` | `SPEED_OPTIMIZATIONS`, set in `app.conf` and `prj.conf` | the same as `glmark2` | the same |
+| `glmark2`, `deqp` | `SPEED_OPTIMIZATIONS` | `lib/libc.a`, `memcpy.S.o` (which is `memmove` too), `memset.S.o`, `memcmp.S.o` | the same code as `yakogl_mem.o` |
+| Orange Pi Zero 2W images | `SPEED_OPTIMIZATIONS`, set in `app.conf` | the same as `glmark2` | the same code |
 | `examples/slint`, `examples/femtovg` | `SIZE_OPTIMIZATIONS` | the application's own Rust archive, for the functions it contains | whole words when source and destination agree in alignment, else a word put together from byte loads |
 
-This holds on all eight boards: nothing in it depends on the board. The first
-two rows were read in link maps (`gl_test` of all eight; `glmark2` of the
-Armadillo-X2, AM62P, NanoPC-T6, Pi 4 and Pi 5), the last two follow from the
-configuration and the link order.
+So `glmark2`, `deqp` and the Orange Pi Zero 2W images gain nothing from the
+object, and a `glmark2` run cannot show what the byte loops cost.
 
-Why it is so:
+Why the suppliers differ:
 
+- **The SDK's GCC has two builds of picolibc** and picks one by the optimisation
+  flag of the link: `lib/space/libc.a` with `-Os`, `lib/libc.a` with any other.
 - **The size build is byte loops by design.** picolibc's C stubs are the
   smallest code, and the SDK builds that variant for size.
-- **`glmark2` escapes by accident.** The SDK's `cmake/zephyr/Kconfig` makes
-  `SPEED_OPTIMIZATIONS` the default when `CPP_EXCEPTIONS` is set, because its
-  `-Os` libstdc++ has no exceptions. An image without C++ exceptions, which is
-  what a product is likely to be, gets the byte loops. So `glmark2` cannot show
-  what the byte loops cost.
+- **`glmark2` is built for speed by accident.** The SDK's
+  `cmake/zephyr/Kconfig` makes `SPEED_OPTIMIZATIONS` the default when
+  `CPP_EXCEPTIONS` is set, because its `-Os` libstdc++ has no exceptions. An
+  image without C++ exceptions, which is what a product is likely to be, is
+  built for size.
 - **A Rust archive can win over the C library.** `compiler_builtins` defines
   the four as weak symbols, and the first archive on the link line that
   defines a symbol supplies it to the whole image. `capi/assemble.cmake` makes
   them local in the YakoGL and the drivers archive. The Slint and FemtoVG
-  examples run cargo themselves and link its archive as it is.
+  examples run cargo themselves and link its archive as it is; its weak copies
+  lose to the strong ones of `yakogl_mem.o`.
 - **Strict alignment multiplies the calls.** With `+strict-align` the compiler
   turns many small fixed-size copies into calls of `memcpy`. The two causes
   add up, and the unaligned build removes most of those calls.
+
+Outside the rule: an image without `CONFIG_YAKOGL` (`boot_stage2` sets
+`SPEED_OPTIMIZATIONS` itself) and an image with another C library.
 
 Not affected: Zephyr clears the BSS with `arch_early_memset`, a function of its
 own (`zephyr:arch/arm64/core/early_mem_funcs.S`).
