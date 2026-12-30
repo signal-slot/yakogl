@@ -20,7 +20,7 @@
 #   tools/board.sh [--dry-run] imx8mn linux
 #   tools/board.sh imx8mn tally <rundir> | facts <NAME>...
 #   tools/board.sh [--dry-run] imx8mn stage [--table] <zephyr.bin> [N] | arm [N] | disarm
-#   TREE_IMAGE=<zephyr.bin> tools/board.sh [--dry-run] imx8mn tree <table> <outdir>
+#   TREE_IMAGE=<zephyr.bin> tools/board.sh [--dry-run] imx8mn tree [--jog] <table> <outdir>
 #
 # Its one backend is uboot-loady: the image is sent into RAM over the console
 # with U-Boot's own `loady` (YMODEM), the one route of the note's section 5
@@ -118,7 +118,22 @@
 # and the verdict line are the run's; meta.txt has image_from (the eMMC) and
 # selector.
 #
-# Both forms: the image must arm a watchdog ("board: watchdog armed", the board layer's
+# tree <table> <outdir> is for the old chain (boot.scr counts the entries, each
+# image's reset starts the next). tree --jog <table> <outdir> is for the jog
+# chain, where a reset starts the jog image: the image is staged once, boot.scr
+# is never written, and every entry is one `run --staged --selector N` after a
+# power cycle. This runner cannot switch the power: when its console is open and
+# it waits for U-Boot SPL it prints, at the start of a line of its stdout,
+#   imx8mn-power-cycle: entry=e03 cycle=1/5 within=300s
+# and the session that holds the lease calls power_cycle once for each such line
+# and for nothing else (entry=stage and entry=disarm: the way to NXP's Linux
+# before the first entry and after the last). A cycle that does not start the
+# image (the jog image came up, no SPL within IMX8MN_WAIT, ...) is followed by
+# the next line, at most 5 (IMX8MN_CYCLES) an entry; an entry whose image
+# started is never run again, a hang included. The same command with the same
+# <outdir>, image and table continues a session that stopped (imx8mn_tree_jog).
+#
+# run, both forms: the image must arm a watchdog ("board: watchdog armed", the board layer's
 # literal; NETBOOT_NO_WATCHDOG=1 overrides, deliberately): without one a hang
 # holds the board until the power is cycled. The window YAKO_ADDR..LOAD_END
 # (0x60000000..0x70000000, 256 MiB) lies in DRAM bank 1, clear of OP-TEE
@@ -154,6 +169,13 @@
 #                 override), RESET_GRACE
 #                 (120) from the end line to U-Boot SPL, and from the boot or
 #                 SPL to the login prompt or the jog image (300)
+#   IMX8MN_CONSOLE_WAIT  seconds a console bridge that answers "busy" is tried
+#                 again (0; tree --jog sets 30: it opens the console anew for
+#                 every entry, and the bridge was seen busy 0.4 s after our own
+#                 last connection closed,
+#                 tools/cts/log/2026-12-27-imx8mn-gles2-6a32cc26)
+#   IMX8MN_ASK    set by tree --jog for its steps: the entry and the cycle of the
+#                 imx8mn-power-cycle line
 #   BOARD_LOCK    the host lock (default /run/user/<uid>/yakogl-locks/
 #                 board-imx8mn.lock); LOCK_WAIT, HOLD_MAX as board_lock.sh
 #   NETBOOT_NO_WATCHDOG  1: run an image without the watchdog marker
@@ -185,7 +207,7 @@ hook_imx8mn_verbs() {
     case "$VERB" in
     status | probe | run | linux | tally | stage | arm | disarm | tree) ;;
     *)
-        echo "board.sh imx8mn: '$VERB' is refused: the i.MX 8M Nano EVK's route is the console one-shot (status, probe <logdir>, run [--staged [--selector N]] <image> <logdir> [name], linux, tally <rundir>, stage [--table] <zephyr.bin> [N], arm [N], disarm, TREE_IMAGE=<zephyr.bin> tree <table> <outdir>); it writes no boot command, no default and no U-Boot environment (tools/board/imx8mn.sh)" >&2
+        echo "board.sh imx8mn: '$VERB' is refused: the i.MX 8M Nano EVK's route is the console one-shot (status, probe <logdir>, run [--staged [--selector N]] <image> <logdir> [name], linux, tally <rundir>, stage [--table] <zephyr.bin> [N], arm [N], disarm, TREE_IMAGE=<zephyr.bin> tree [--jog] <table> <outdir>); it writes no boot command, no default and no U-Boot environment (tools/board/imx8mn.sh)" >&2
         exit 2
         ;;
     esac
@@ -379,6 +401,7 @@ imx8mn_reach_plan() {
     local up="a login gets 'root', a root shell 'reboot'"
     [ "$VERB" != linux ] || up="a login or a root shell is NXP's Linux, up already: nothing more is typed"
     if [ "${IMX8MN_FROM:-linux}" = power ]; then
+        [ -z "${IMX8MN_ASK:-}" ] || echo "    prints 'imx8mn-power-cycle: $IMX8MN_ASK within=$1s' once the console is open"
         echo "    sends nothing until U-Boot SPL (<= $1 s): start this, then power_cycle through the lease's power tool"
         echo "    from U-Boot SPL on: a space and Ctrl-C every 0.1 s, never a CR, until the prompt; the jog image instead ends it at once (rc 5, power_cycle again)"
     else
@@ -605,6 +628,328 @@ imx8mn_tree_undo() {
     return 1
 }
 
+# imx8mn_tree_open BOOT BOUNDS: the tree's record begun: tree.txt and the
+# capture directory's meta.txt (this and the next work on imx8mn_tree's locals)
+imx8mn_tree_open() {
+    mkdir -p "$rd" || die "cannot create $rd"
+    printf '%s\n' "$rows" > "$out/tree.txt"
+    RD=$rd
+    meta board "$BOARD"
+    meta boot "$1"
+    meta name tree
+    meta measured_on "the i.MX 8M Nano EVK (8MNANOD4-EVK)"
+    meta table "$table"
+    meta entries "$n"
+    meta image "$(basename "$IMG")"
+    meta image_sha256 "$IMG_SHA"
+    meta image_size "$IMG_SIZE"
+    meta footprint "${fp:-none}"
+    meta image_build "$IMG_BUILD"
+    meta image_zephyr "$IMG_ZEPHYR"
+    meta image_kind "$KIND"
+    meta run_bound "$2"
+    meta started "$(date '+%F %T')"
+    note "tree: $n entries of $table, image sha256 ${IMG_SHA:0:16} footprint ${fp:-none}, build ${BOARD_BUILD_ID:=$(build_describe)}"
+}
+
+# imx8mn_tree_files [copies]: OUTDIR's eNN.console.txt and slice.txt from the
+# capture's console.raw; copies: a run directory per entry too, for the gate
+# (tree --jog has them: each entry's run made its own). src=1 when the split
+# reported an entry.
+imx8mn_tree_files() {
+    python3 -I "$HERE/cts/imx8mn-console-split.py" --count "$n" "$rd/console.raw" "$out" || src=1
+    for f in "$out"/e[0-9][0-9].console.txt; do
+        [ -f "$f" ] || continue
+        e=${f##*/}; e=${e%.console.txt}
+        { printf '# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: %s Signal Slot, Inc.\n' "$(date +%Y)"
+          printf '# i.MX 8M Nano EVK console (UART2) of entry %s of %s: from "sample: build tree=" to "sample done", split by tools/cts/imx8mn-console-split.py\n' "$e" "$(basename "$table")"
+          cat "$f"; } > "$f.tmp" && mv "$f.tmp" "$f"
+        [ "${1:-}" = copies ] || continue
+        mkdir -p "$out/$stamp-$e-$sha8" && cp "$f" "$out/$stamp-$e-$sha8/console.txt"
+    done
+    # slice.txt: the commit is the one the image's build line names
+    id=$(sed -n 's/.*sample: build tree=\([0-9a-f]\{7,40\}\)\b.*/\1/p' "$out/e00.console.txt" 2>/dev/null | head -1)
+    full=
+    [ -z "$id" ] || full=$(git -C "$REPO" rev-parse -q --verify "$id^{commit}" 2>/dev/null)
+    rel=${table#"$REPO"/}
+    if [ -n "$full" ]; then
+        {
+            printf '# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: %s Signal Slot, Inc.\n' "$(date +%Y)"
+            printf '# %s-imx8mn-gles2-%s: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")\n' "$day" "${full:0:8}"
+            printf 'board=imx8mn\nset=gles2\ncommit=%s\ndate=%s\nresult=cases\nlisted=all\n' "$full" "$day"
+            printf 'scope=entries 0-%d of %s, measured on the i.MX 8M Nano EVK\n' $((n - 1)) "$rel"
+        } > "$out/slice.txt"
+        note "tree: the slice is tools/cts/log/$day-imx8mn-gles2-${full:0:8}/: $out/slice.txt and $out/e*.console.txt (redacted), then tools/cts/slices.py cases and check"
+    else
+        note "tree: no slice.txt: the commit of e00's 'sample: build tree=' line (${id:-absent}) is not in this clone" >&2
+    fi
+}
+
+# ---- tree --jog: one power cycle per entry -------------------------------------
+# IMX8MN_CYCLES: the power cycles asked for one entry (or one way to Linux). 7 of
+# 8 recorded cold starts were caught (tools/cts/log/2026-12-28-imx8mn-display-b5b51ed7).
+IMX8MN_CYCLES=5
+
+# imx8mn_tree_ev WORD [DETAIL...]: an event of the tree itself, in the capture's
+# events.log, the form of the driver's
+imx8mn_tree_ev() { printf 'imx8mn: %s %s\n' "$(date +%s.%3N)" "$*" >> "$rd/events.log"; }
+
+# imx8mn_tree_rec NAME: the run directory of entry NAME, or 1
+imx8mn_tree_rec() {
+    local d
+    for d in "$out"/*/; do
+        if is_run_of "$1" "$d" "$sha8"; then echo "${d%/}"; return 0; fi
+    done
+    return 1
+}
+
+# imx8mn_tree_started NAME: entry NAME's image was started: the go was typed, so
+# the entry has its record, whatever came of it
+imx8mn_tree_started() {
+    local d
+    d=$(imx8mn_tree_rec "$1") && grep -Eq '^imx8mn: [0-9.]+ (typed )?go 0x' "$d/events.log" 2>/dev/null
+}
+
+# imx8mn_tree_free PREFIX [SUFFIX]: the first PREFIX-<i>SUFFIX that does not exist
+imx8mn_tree_free() {
+    local i=1
+    while [ -e "$1-$i${2:-}" ]; do i=$((i + 1)); done
+    echo "$1-$i${2:-}"
+}
+
+# imx8mn_tree_missed NAME CYCLE WHY: NAME's run directory holds no started image:
+# out of the gate's way into the capture's missed/, and an event
+imx8mn_tree_missed() {
+    local to
+    mkdir -p "$rd/missed"
+    to=$(imx8mn_tree_free "$rd/missed/$1")
+    mv "$(imx8mn_tree_rec "$1")" "$to" || die "cannot move $1's record to $to" 3
+    imx8mn_tree_ev cycle_missed "$1 $2 $3 ${to#"$rd"/}"
+}
+
+# imx8mn_tree_linux WHY: NXP's Linux at its login: there already, or by power
+# cycles (entry=WHY in the lines). 0; 3 no console; 7 the limit.
+imx8mn_tree_linux() {
+    local c log rc how
+    for ((c = 0; c <= IMX8MN_CYCLES; c++)); do
+        log=$(imx8mn_tree_free "$rd/linux-$1" .log)
+        rc=0
+        # stdout (the power-cycle line) stays the tree's own
+        if [ "$c" = 0 ]; then
+            IMX8MN_FROM=linux imx8mn_step linux 2> "$log" || rc=$?
+        else
+            IMX8MN_ASK="entry=$1 cycle=$c/$IMX8MN_CYCLES" IMX8MN_FROM=power imx8mn_step linux 2> "$log" || rc=$?
+        fi
+        sed 's/^/    /' "$log"
+        if [ "$rc" = 0 ]; then imx8mn_tree_ev linux_up "$1 cycle $c/$IMX8MN_CYCLES"; return 0; fi
+        how=$(sed -n 's/^imx8mn: [0-9.]* //p' "$log" | tail -1)
+        if grep -q '^imx8mn: [0-9.]* console_failed ' "$log"; then imx8mn_tree_ev no_console "$1 $how"; return 3; fi
+        [ "$c" = 0 ] || imx8mn_tree_ev cycle_missed "$1 $c/$IMX8MN_CYCLES $how"
+    done
+    imx8mn_tree_ev cycle_limit "$1"
+    note "tree: NXP's Linux not reached in $IMX8MN_CYCLES power cycles ($1)" >&2
+    return 7
+}
+
+# imx8mn_tree_leave: from NXP's Linux back to the board's jog image
+imx8mn_tree_leave() {
+    imx8mn_py leave "$BOARD_UART" --return-bound "$RETURN_BOUND" 2>> "$rd/events.log" && { meta back_to jog; return 0; }
+    note "tree: the jog image did not come up after the reboot ($(tail -1 "$rd/events.log")): a power_cycle starts it" >&2
+    return 7
+}
+
+# imx8mn_tree_stage: the image on the eMMC, once; no boot.scr
+imx8mn_tree_stage() {
+    local rc=0
+    imx8mn_tree_linux stage || return $?
+    imx8mn_step stage --table "$IMG" "$n" || rc=$?
+    case $rc in
+    0)
+        meta staged "$IMG_SHA"; meta disarmed no; meta back_to none
+        imx8mn_tree_ev staged "$IMG_SHA"
+        return 0
+        ;;
+    2 | 3)
+        note "tree: stage refused (rc $rc): nothing was written. Files of an earlier session there: tools/board.sh imx8mn disarm removes them, then this command again" >&2
+        return 3
+        ;;
+    esac
+    note "tree: stage failed (rc $rc): disarming" >&2
+    if imx8mn_step disarm; then imx8mn_tree_leave; else note "tree: the disarm did not finish: at NXP's Linux (tools/board.sh imx8mn linux) run tools/board.sh imx8mn disarm" >&2; fi
+    return 6
+}
+
+# imx8mn_tree_entry K: entry K once: 0 its image started (its record stands,
+# a hang, a crash or a Fail included); 3 no console or a refusal; 6 what is
+# staged is not the image, or the image does not take the selector; 7 the limit
+# of power cycles. 3, 6 (not staged) and 7: the entry has not run.
+imx8mn_tree_entry() {
+    local k=$1 name c d rc v got
+    name=$(printf 'e%02d' "$k")
+    for ((c = 1; c <= IMX8MN_CYCLES; c++)); do
+        rc=0
+        IMX8MN_ASK="entry=$name cycle=$c/$IMX8MN_CYCLES" IMX8MN_FROM=power \
+            imx8mn_step run --staged --selector "$k" "$IMG" "$out" "$name" || rc=$?
+        d=$(imx8mn_tree_rec "$name") || { imx8mn_tree_ev entry_refused "$name rc=$rc"; return 3; }
+        if imx8mn_tree_started "$name"; then
+            imx8mn_tree_ev entry_started "$name cycle $c/$IMX8MN_CYCLES rc=$rc ${d##*/}"
+            got=$(sed -n 's/.*deqp: selector \([0-9][0-9]*\).*/\1/p' "$d/console.txt" | head -1)
+            [ -n "$got" ] && [ "$got" != "$k" ] || return 0
+            imx8mn_tree_ev selector_wrong "$name ran entry $got"
+            note "tree: $name's image ran entry $got: it does not read the selector (CONFIG_GC_COMMON_RESULT_SNVS_KEEP_LPGPR0)" >&2
+            return 6
+        fi
+        v=$(imx8mn_py scan "$d/events.log" | sed -n 's/^imx8mn-scan: verdict=\([a-z_]*\).*/\1/p')
+        # a CRC line that could not be read is no difference
+        if [ "$v" = crc_mismatch ] && grep -q ' crc_mismatch board=none ' "$d/events.log"; then v=crc_unread; fi
+        imx8mn_tree_missed "$name" "$c/$IMX8MN_CYCLES" "${v:-unknown}"
+        case $v in
+        no_console) return 3 ;;
+        staged_missing | size_mismatch | crc_mismatch)
+            # no power cycle changes this; the next session stages again
+            meta staged no
+            note "tree: /yakogl/zephyr.bin on the eMMC is not the staged image ($v)" >&2
+            return 6
+            ;;
+        esac
+    done
+    imx8mn_tree_ev cycle_limit "$name"
+    note "tree: $name's image did not start in $IMX8MN_CYCLES power cycles" >&2
+    return 7
+}
+
+# imx8mn_tree_session: a new session, or the one <outdir> holds continued: only
+# with the image (sha256) and the table (its filters in order) it was started with
+imx8mn_tree_session() {
+    local d old=
+    if [ ! -e "$out/tree.txt" ]; then
+        [ "$DRY" = 1 ] || imx8mn_tree_open "U-Boot's prompt (run --staged, a power cycle per entry: tree --jog)" \
+            "$wait_s s to U-Boot SPL of each power cycle, $RUN_BOUND + $RESET_GRACE s from the go to the reset, $RETURN_BOUND s to the jog image or the login"
+        meta form jog
+        return 0
+    fi
+    for d in "$out"/*/; do
+        if [ "$(mget form "$d")" = jog ]; then old=${d%/}; fi
+    done
+    { [ -n "$old" ] && [ "$(mget done "$old")" != yes ]; } ||
+        die "$out/tree.txt exists and is no unfinished tree --jog session: a tree record is never overwritten (name another OUTDIR)" 2
+    [ "$(mget image_sha256 "$old")" = "$IMG_SHA" ] ||
+        die "REFUSED: $out was started with another image (sha256 $(mget image_sha256 "$old" | cut -c1-16), now ${IMG_SHA:0:16}): a tree is one image's (name another OUTDIR)" 3
+    [ "$(cut -f3- "$out/tree.txt")" = "$(cut -f3- <<<"$rows")" ] ||
+        die "REFUSED: $out was started with another table than $table (name another OUTDIR)" 3
+    rd=$old; RD=$rd
+    stamp=${rd##*/}; stamp=${stamp%-tree-*}; day=${stamp:0:4}-${stamp:4:2}-${stamp:6:2}
+    note "tree: continuing the session of $stamp"
+}
+
+# imx8mn_tree_jog: the tree on the jog boot chain (the header's "tree --jog"),
+# from imx8mn_tree, with its checks made and its locals set. Never returns.
+#   1. NXP's Linux, and stage --table once (no arm: boot.scr is never written);
+#   2. per entry of the table without a record: imx8mn_tree_entry;
+#   3. NXP's Linux, disarm (/yakogl removed), `reboot` to the jog image;
+#   4. the entries' consoles joined in table order into the capture's, then
+#      OUTDIR's files and stage 1 as the old form.
+# OUTDIR is the old form's, but <YYYYMMDD-HHMM>-eNN-<sha8>/ is the entry's whole
+# run record, and the capture directory's events.log has the tree's own events
+# (staged, entry_started, cycle_missed <entry> <c>/5 <why>, cycle_limit, ...),
+# with missed/ (the runs that started no image) and linux-*.log beside it.
+# A session that stops before the end leaves /yakogl staged: the board does not
+# boot it, and the same command goes on at the first entry without a record.
+# Exit: 0, 1 as the old form; 2, 3 refused, or no console; 6 the staging or the
+# disarm failed, or the image is not the one staged or takes no selector; 7 the
+# power cycles ran out, or the jog image is not back.
+imx8mn_tree_jog() {
+    local k name have=0 left=() d
+    export IMX8MN_CONSOLE_WAIT=${IMX8MN_CONSOLE_WAIT:-30}
+    imx8mn_lock
+    imx8mn_tree_session
+    for ((k = 0; k < n; k++)); do
+        if imx8mn_tree_started "$(printf 'e%02d' "$k")"; then have=$((have + 1)); else left+=("$k"); fi
+    done
+    if [ "$DRY" = 1 ]; then imx8mn_tree_jog_plan; exit 0; fi
+    for d in "$out"/*/; do
+        # a session was cut off here: a started image's run stands and gets its
+        # verdict, any other is out of the way before the entry's next run
+        name=${d%/}; name=${name##*/}
+        [[ $name =~ ^[0-9]{8}-[0-9]{4}-(e[0-9][0-9])-$sha8$ ]] || continue
+        name=${BASH_REMATCH[1]}
+        if imx8mn_tree_started "$name"; then
+            [ ! -f "$d/INDEX.txt" ] || continue
+            imx8mn_tree_ev entry_interrupted "$name"
+            # (BOARD_HOST: no Linux host to redact, as in imx8mn_run)
+            (RD=${d%/}; BOARD_HOST=; meta interrupted yes; console_from_ts; finish)
+        else
+            imx8mn_tree_missed "$name" - interrupted
+        fi
+    done
+    if [ ${#left[@]} -gt 0 ]; then
+        if [ "$(mget staged)" != "$IMG_SHA" ]; then imx8mn_tree_stage || exit $?; fi
+        for k in "${left[@]}"; do
+            imx8mn_tree_entry "$k" || {
+                rc=$?
+                note "tree: stopped (rc $rc) with $have of $n entries recorded. The same command continues; to give up, bring NXP's Linux up (tools/board.sh imx8mn linux) and run tools/board.sh imx8mn disarm" >&2
+                exit "$rc"
+            }
+            have=$((have + 1))
+        done
+    fi
+    if [ "$(mget disarmed)" != yes ]; then
+        if imx8mn_tree_linux disarm && imx8mn_step disarm; then
+            meta disarmed yes; meta staged no
+            imx8mn_tree_ev disarmed
+        else
+            drc=6
+            note "tree: /yakogl is still on the eMMC: the same command tries the disarm again" >&2
+        fi
+    fi
+    [ "$drc" != 0 ] || [ "$(mget back_to)" = jog ] || imx8mn_tree_leave || drc=7
+    : > "$rd/console.raw"; : > "$rd/console.ts"
+    for ((k = 0; k < n; k++)); do
+        d=$(imx8mn_tree_rec "$(printf 'e%02d' "$k")")
+        # (a newline between: a console cut off may end inside a line)
+        { cat "$d/console.raw"; echo; } >> "$rd/console.raw"
+        cat "$d/console.ts" >> "$rd/console.ts"
+    done
+    console_from_ts
+    meta ended "$(date '+%F %T')"
+    imx8mn_tree_files
+    es2_stage1 "$out" || s1=1
+    [ "$drc" = 0 ] || exit "$drc"
+    meta done yes
+    [ "$src" = 0 ] && [ "$s1" = 0 ] || exit 1
+    echo TREE-EXIT
+    exit 0
+}
+
+# imx8mn_tree_jog_plan: the dry run's steps
+imx8mn_tree_jog_plan() {
+    local k first=1
+    echo "DRY host\$ python3 -I tools/imx8mn-image-preflight.py ${pre[*]} $elf $IMG   # footprint=$fp, passed"
+    echo "DRY host\$ mkdir -p $rd; $out/tree.txt ($n rows), ${#left[@]} entries without a record; the lock's hold $HOLD_MAX s"
+    if [ ${#left[@]} -gt 0 ] && [ "$(mget staged "$rd")" != "$IMG_SHA" ]; then
+        echo "    NXP's Linux: up already, or by a power cycle (at most $IMX8MN_CYCLES):"
+        IMX8MN_ASK="entry=stage cycle=1/$IMX8MN_CYCLES" IMX8MN_FROM=power imx8mn_step linux 2>&1 | sed 's/^/    /'
+        imx8mn_step stage --table "$IMG" "$n" 2>&1 | sed 's/^/    /'
+        echo "    no arm: /boot.scr is not written"
+    fi
+    for k in "${left[@]+"${left[@]}"}"; do
+        if [ "$first" = 1 ]; then
+            IMX8MN_ASK="entry=$(printf 'e%02d' "$k") cycle=1/$IMX8MN_CYCLES" IMX8MN_FROM=power \
+                imx8mn_step run --staged --selector "$k" "$IMG" "$out" "$(printf 'e%02d' "$k")" 2>&1 | sed 's/^/    /'
+            echo "    no image started (the jog image, no U-Boot SPL, ...): the same again, at most $IMX8MN_CYCLES power cycles; an image that started is never run again"
+            first=0
+        else
+            printf '=== imx8mn tree: run --staged --selector %d %s %s e%02d   # power cycle asked: entry=e%02d; as above\n' "$k" "$IMG" "$out" "$k" "$k"
+        fi
+    done
+    echo "    NXP's Linux: up already, or by a power cycle (at most $IMX8MN_CYCLES):"
+    IMX8MN_ASK="entry=disarm cycle=1/$IMX8MN_CYCLES" IMX8MN_FROM=power imx8mn_step linux 2>&1 | sed 's/^/    /'
+    imx8mn_step disarm 2>&1 | sed 's/^/    /'
+    echo "DRY host\$ python3 -I -c \"\$IMX8MN_PY\" leave $IMX8MN_UART_SHOWN --return-bound $RETURN_BOUND   # 'reboot' at NXP's root shell: the board's jog image"
+    echo "DRY host\$ python3 -I tools/cts/imx8mn-console-split.py --count $n <rundir>/console.raw $out   # the entries' consoles joined; $out/eNN.console.txt, slice.txt"
+    echo "DRY host\$ es2_stage1 $out   # tools/cts/es2-tree-gate.py on tree.txt and the <stamp>-eNN-$sha8/console.txt records"
+}
+
 # imx8mn_tree TABLE OUTDIR: one whole table of the dEQP image TREE_IMAGE (its
 # zephyr.elf beside it, or TREE_ELF), each entry one boot from the eMMC:
 #   1. the footprint preflight (tools/imx8mn-image-preflight.py; refused: rc 3)
@@ -639,7 +984,11 @@ imx8mn_tree_undo() {
 # Exit: 0 every entry ran and stage 1 passed; 1 stage 1 failed or the split
 # reported an entry; 3 refused or nothing booted; 6 a boot went wrong or the
 # disarm did not finish; 7 a bound ran out or Linux is not back.
+#
+# --jog: the jog chain's form, one power cycle per entry (imx8mn_tree_jog).
 imx8mn_tree() {
+    local jog=0
+    if [ "${1:-}" = --jog ]; then jog=1; shift; fi
     [ $# = 2 ] || usage
     local table=$1 out=$2 rows n elf pf prc fp pre=() wait_s boot_s cap hold stamp sha8 rd rc=0 drc=0 src=0 s1=0 f e id full day rel
     [ -f "$table" ] || die "no table $table" 2
@@ -663,6 +1012,7 @@ imx8mn_tree() {
     RUN_BOUND=${RUN_BOUND:-$KIND_BOUND}; RESET_GRACE=${RESET_GRACE:-120}; RETURN_BOUND=${RETURN_BOUND:-300}
     wait_s=${IMX8MN_WAIT:-300}; boot_s=${IMX8MN_BOOT_S:-120}
     cap=$((wait_s + n * (boot_s + RUN_BOUND + RESET_GRACE) + boot_s + RETURN_BOUND))
+    [ "$jog" = 0 ] || cap=$(((n + 2) * IMX8MN_CYCLES * (wait_s + 60 + RETURN_BOUND) + n * (60 + RUN_BOUND + RESET_GRACE + RETURN_BOUND)))
     hold=$(imx8mn_py bound stage "$IMG") || die "cannot read $IMG" 2
     # the lock's hold: the stage's bound, the arm, the capture, the disarm
     HOLD_MAX=${HOLD_MAX:-$((${hold% *} + 600 + cap + 600 + 300))}
@@ -670,6 +1020,7 @@ imx8mn_tree() {
     imx8mn_record_check
     stamp=$(date +%Y%m%d-%H%M); day=$(date +%F); sha8=${IMG_SHA:0:8}
     rd=$out/$stamp-tree-$sha8
+    [ "$jog" = 0 ] || imx8mn_tree_jog
     if [ "$DRY" = 1 ]; then
         echo "DRY host\$ mkdir -p $out; write $out/tree.txt ($n rows); mkdir $rd"
         echo "DRY host\$ python3 -I tools/imx8mn-image-preflight.py ${pre[*]} $elf $IMG   # footprint=$fp, passed"
@@ -685,25 +1036,8 @@ imx8mn_tree() {
         exit 0
     fi
     [ -e "$out/tree.txt" ] && die "$out/tree.txt exists: a tree record is never overwritten (name another OUTDIR)" 2
-    mkdir -p "$rd" || die "cannot create $rd"
-    printf '%s\n' "$rows" > "$out/tree.txt"
-    RD=$rd
-    meta board "$BOARD"
-    meta boot "boot.scr (standalone, the counted table form)"
-    meta name tree
-    meta measured_on "the i.MX 8M Nano EVK (8MNANOD4-EVK)"
-    meta table "$table"
-    meta entries "$n"
-    meta image "$(basename "$IMG")"
-    meta image_sha256 "$IMG_SHA"
-    meta image_size "$IMG_SIZE"
-    meta footprint "${fp:-none}"
-    meta image_build "$IMG_BUILD"
-    meta image_zephyr "$IMG_ZEPHYR"
-    meta image_kind "$KIND"
-    meta run_bound "$wait_s s for Linux's shutdown, per entry $boot_s s to the go and $RUN_BOUND + $RESET_GRACE s to U-Boot SPL, $RETURN_BOUND s to the login"
-    meta started "$(date '+%F %T')"
-    note "tree: $n entries of $table, image sha256 ${IMG_SHA:0:16} footprint ${fp:-none}, build ${BOARD_BUILD_ID:=$(build_describe)}"
+    imx8mn_tree_open "boot.scr (standalone, the counted table form)" \
+        "$wait_s s for Linux's shutdown, per entry $boot_s s to the go and $RUN_BOUND + $RESET_GRACE s to U-Boot SPL, $RETURN_BOUND s to the login"
     imx8mn_lock
     imx8mn_step stage --table "$IMG" "$n" || {
         rc=$?
@@ -727,31 +1061,7 @@ imx8mn_tree() {
     3 | 4 | 5) note "tree: the board was not rebooted (rc $rc: $(tail -1 "$rd/events.log"))" >&2; exit 3 ;;
     *) note "tree: the console of the boots stopped (rc $rc): $(grep -E ' (fell_through|entry_wrong|extra_entry|boot_bound|run_bound|return_bound|console_lost) ' "$rd/events.log" | head -1)" >&2 ;;
     esac
-    python3 -I "$HERE/cts/imx8mn-console-split.py" --count "$n" "$rd/console.raw" "$out" || src=1
-    for f in "$out"/e[0-9][0-9].console.txt; do
-        [ -f "$f" ] || continue
-        e=${f##*/}; e=${e%.console.txt}
-        { printf '# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: %s Signal Slot, Inc.\n' "$(date +%Y)"
-          printf '# i.MX 8M Nano EVK console (UART2) of entry %s of %s: from "sample: build tree=" to "sample done", split by tools/cts/imx8mn-console-split.py\n' "$e" "$(basename "$table")"
-          cat "$f"; } > "$f.tmp" && mv "$f.tmp" "$f"
-        mkdir -p "$out/$stamp-$e-$sha8" && cp "$f" "$out/$stamp-$e-$sha8/console.txt"
-    done
-    # slice.txt: the commit is the one the image's build line names
-    id=$(sed -n 's/.*sample: build tree=\([0-9a-f]\{7,40\}\)\b.*/\1/p' "$out/e00.console.txt" 2>/dev/null | head -1)
-    full=
-    [ -z "$id" ] || full=$(git -C "$REPO" rev-parse -q --verify "$id^{commit}" 2>/dev/null)
-    rel=${table#"$REPO"/}
-    if [ -n "$full" ]; then
-        {
-            printf '# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: %s Signal Slot, Inc.\n' "$(date +%Y)"
-            printf '# %s-imx8mn-gles2-%s: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")\n' "$day" "${full:0:8}"
-            printf 'board=imx8mn\nset=gles2\ncommit=%s\ndate=%s\nresult=cases\nlisted=all\n' "$full" "$day"
-            printf 'scope=entries 0-%d of %s, measured on the i.MX 8M Nano EVK\n' $((n - 1)) "$rel"
-        } > "$out/slice.txt"
-        note "tree: the slice is tools/cts/log/$day-imx8mn-gles2-${full:0:8}/: $out/slice.txt and $out/e*.console.txt (redacted), then tools/cts/slices.py cases and check"
-    else
-        note "tree: no slice.txt: the commit of e00's 'sample: build tree=' line (${id:-absent}) is not in this clone" >&2
-    fi
+    imx8mn_tree_files copies
     es2_stage1 "$out" || s1=1
     [ "$rc" = 0 ] || exit "$rc"
     [ "$drc" = 0 ] || exit "$drc"
@@ -802,6 +1112,9 @@ imx8mn_py() { IMX8MN_TOOLS_DIR=$HERE python3 -I -c "$IMX8MN_PY" "$@"; }
 #        [--reset-grace S] [--return-bound S]
 #       at NXP's Linux with boot.scr armed for a table of N: `reboot`, then the
 #       one console of the N boots and NXP's login, nothing typed (tree()).
+#   leave ADDR [--return-bound S]
+#       from NXP's Linux to the jog image by `reboot` (nothing typed when it
+#       runs already). Exit as session.
 read -r -d '' IMX8MN_PY <<'PY' || true
 import argparse, binascii, importlib.util, os, re, select, socket, sys, time, zlib
 
@@ -1010,6 +1323,20 @@ class Console:
             self.poll(end - time.time())
 
 
+def open_console(addr, raw, ts):
+    """Console(); a bridge that is busy is tried again for IMX8MN_CONSOLE_WAIT s."""
+    end = None
+    while True:
+        try:
+            return Console(addr, raw, ts)
+        except Gone as e:
+            end = end or time.time() + int(os.environ.get("IMX8MN_CONSOLE_WAIT") or 0)
+            if str(e) != "busy" or time.time() >= end:
+                raise
+            ev("console_busy")
+            time.sleep(2)
+
+
 def typed(con, line, uboot=True):
     """Types LINE (checked again right before), its echo compared, then CR.
     Returns the console offset after the CR, or None."""
@@ -1024,8 +1351,10 @@ def typed(con, line, uboot=True):
             time.sleep(0.01)
         name, _ = con.wait([("echo", re.compile(re.escape(b)), False)], 3, mark)
         if name:
-            con.send(b"\r")
+            # the event first: a session killed in between must not leave a go
+            # that was sent and not recorded (tree --jog would run it again)
             ev("typed", line)
+            con.send(b"\r")
             return len(con.buf)
         ev("echo_wrong", line)
         con.send(b"\x03")
@@ -1093,7 +1422,13 @@ def reach_prompt(con, a, st=None):
     """0 at the prompt; or the session's exit code. ST: the state, when read."""
     if a.frm == "power":
         ev("waiting", "for U-Boot SPL of a power cycle, nothing sent before it")
-        name, at = con.wait([("spl", SPL, False)], a.wait, len(con.buf))
+        ask, at = os.environ.get("IMX8MN_ASK"), len(con.buf)
+        if ask:
+            # the session switches the power on this line (tree --jog)
+            ev("power_cycle_asked", ask)
+            print("imx8mn-power-cycle: %s within=%ds" % (ask, a.wait))
+            sys.stdout.flush()
+        name, at = con.wait([("spl", SPL, False)], a.wait, at)
         if not name:
             ev("no_autoboot", "no U-Boot SPL within %d s" % a.wait)
             return 7
@@ -1298,7 +1633,7 @@ def session(a):
             ev("stopped", "the image does not fit the window")
             return 3
     try:
-        con = Console(a.uart, a.raw, a.ts)
+        con = open_console(a.uart, a.raw, a.ts)
     except Gone as e:
         ev("console_failed", str(e))
         return 4
@@ -1382,6 +1717,23 @@ T_FALL = re.compile(rb"yakogl: [^\r\n]*booting Linux")
 T_NOBOOTS = re.compile(rb"yakogl: no boots left")
 
 
+def reboot_linux(con, st):
+    """`reboot` at NXP's login or root shell (state ST): 0 typed, 3 nothing changed."""
+    if st == "login":
+        mark = typed(con, "root", uboot=False)
+        if con.wait([("shell", SHELL, True)], 30, mark or len(con.buf))[0] != "shell":
+            ev("stopped", "no root shell after the login: nothing changed")
+            return 3
+    elif st != "shell":
+        ev("stopped", "the console is at %s, not at NXP's Linux: nothing changed" % st)
+        return 3
+    if typed(con, "reboot", uboot=False) is None:
+        ev("stopped", "the shell did not echo 'reboot'")
+        return 3
+    ev("reboot_typed")
+    return 0
+
+
 def tree(a):
     """At NXP's Linux (boot.scr armed for a table of a.entries): `reboot`, then
     nothing typed; each boot's go within its boot bound, its reset (U-Boot SPL)
@@ -1391,7 +1743,7 @@ def tree(a):
     to Linux, an entry out of order, one boot too many), Linux back; 7 a bound
     ran out or Linux is not back."""
     try:
-        con = Console(a.uart, a.raw, a.ts)
+        con = open_console(a.uart, a.raw, a.ts)
     except Gone as e:
         ev("console_failed", str(e))
         return 4
@@ -1402,18 +1754,9 @@ def tree(a):
         ev("state", st)
         if st == "silent":
             return 5
-        if st == "login":
-            mark = typed(con, "root", uboot=False)
-            if con.wait([("shell", SHELL, True)], 30, mark or len(con.buf))[0] != "shell":
-                ev("stopped", "no root shell after the login: nothing changed")
-                return 3
-        elif st != "shell":
-            ev("stopped", "the console is at %s, not at NXP's Linux: nothing changed" % st)
-            return 3
-        if typed(con, "reboot", uboot=False) is None:
-            ev("stopped", "the shell did not echo 'reboot'")
-            return 3
-        ev("reboot_typed")
+        rc = reboot_linux(con, st)
+        if rc:
+            return rc
         at = len(con.buf)
         for k in range(a.entries):
             # the first boot also waits for Linux to shut down (a.wait)
@@ -1465,7 +1808,7 @@ def tree(a):
 
 def status(a):
     try:
-        con = Console(a.uart, None, None)
+        con = open_console(a.uart, None, None)
     except Gone as e:
         print("imx8mn-status: console %s" % ("busy" if str(e) == "busy" else "unreachable"))
         return 4
@@ -1481,7 +1824,7 @@ def linux(a):
     """NXP's Linux at its login: there already (nothing typed), or started from
     U-Boot's prompt. Exit as session()."""
     try:
-        con = Console(a.uart, None, None)
+        con = open_console(a.uart, None, None)
     except Gone as e:
         ev("console_failed", str(e))
         return 4
@@ -1500,6 +1843,30 @@ def linux(a):
             st = "login"
         print("imx8mn-linux: state=%s" % st)
         return 0
+    except Gone as e:
+        ev("console_lost", str(e))
+        return 7
+    finally:
+        con.close()
+
+
+def leave(a):
+    """From NXP's Linux to the jog image: a warm reboot starts it."""
+    try:
+        con = open_console(a.uart, None, None)
+    except Gone as e:
+        ev("console_failed", str(e))
+        return 4
+    try:
+        st = state(con)
+        ev("state", st)
+        if st == "silent":
+            return 5
+        if st == "jog":
+            ev("jog_back")
+            return 0
+        rc = reboot_linux(con, st)
+        return rc or (0 if came_back(con, a, len(con.buf)) == "jog" else 7)
     except Gone as e:
         ev("console_lost", str(e))
         return 7
@@ -1739,7 +2106,7 @@ def files(a):
                 print("UNDO: %s\nrun: %s" % (s[2], s[1]))
         return 0
     try:
-        con = Console(a.uart, None, None)
+        con = open_console(a.uart, None, None)
     except Gone as e:
         ev("console_failed", str(e))
         return 4
@@ -1821,6 +2188,9 @@ def main(argv):
     s.add_argument("uart")
     s.add_argument("--from", dest="frm", choices=("linux", "power"), default="linux")
     s.add_argument("--wait", type=int, default=300)
+    s.add_argument("--return-bound", type=int, default=300)
+    s = sub.add_parser("leave")
+    s.add_argument("uart")
     s.add_argument("--return-bound", type=int, default=300)
     s = sub.add_parser("lines")
     s.add_argument("mode", choices=("probe", "run", "linux"))
@@ -1914,6 +2284,8 @@ def main(argv):
         return status(a)
     if a.cmd == "linux":
         return linux(a)
+    if a.cmd == "leave":
+        return leave(a)
     if a.cmd == "files":
         if not 1 <= a.left <= 99 or not 0 <= a.expect <= 99 or (a.op == "stage" and not a.zephyr) or (a.op == "arm" and not a.scr):
             print("files: stage needs --zephyr, arm --scr, --left and --expect 1..99", file=sys.stderr)
