@@ -33,7 +33,7 @@ slice given, and slices of several commits are then refused as mixed (PARTIAL, e
 
 --names (opt-in; without it the output is unchanged) adds, after everything else, a block "names": per slice
 directory and per entry the record's verdict counts (Pass, Fail, NotSupported, other) and the cases that are not
-Pass, one per line with their status, for the #2 status comments and the not-pass list (see names_block). The
+Pass, one per line with their status, for the #24 status comments and the not-pass list (see names_block). The
 exit status does not change with it.
 
 The board: when every slice is an Armadillo-X2 slice (merge's board_of), each of the four drafts says "measured on
