@@ -76,28 +76,47 @@ rows_changed_by_script() {
 # with the work tree's (new rows included) in <out file>; 1 and the reason
 # (`every row: ...`) when it cannot tell or the machinery differs. With
 # `rows`, a machinery difference is no reason: only the rows' definitions
-# are compared.
+# are compared, and a difference in TEST_TREE_PATHS alone is none for a row
+# that has the list only for the test cache's key (the record's list is
+# given to this script's listing, YAKOGL_CHECK_ROW_KEY_VALUE in
+# tools/gate/defs.sh). Without `rows` (rows_changed_by_script) it is one: a
+# change that itself edits the list runs every test row.
+#
+# KEY_LIST names that list for the functions of the gate that compare it. It
+# is not spelled in them: a constant whose name a function of the machinery
+# holds is the machinery's (setup_data_keys, tools/gate/defs.sh), and a
+# change that edits the list would run every row, not the rows that have it.
+KEY_LIST=TEST_TREE_PATHS
 script_rows_changed() {
   local d base_sh=$1 out=$2 rows_at=${3-} only_rows=${4-} base_defs head_defs quick=() why part
   d=$(mktemp -d "$PWD/build/check/rowdefs.XXXXXX") || return 1
   # the merge base's script is its file and the parts the file loads
-  if ! { cat "$base_sh"
+  { cat "$base_sh"
     sed -nE "s,$GATE_PART_LINE,\\1,p" "$base_sh" | while IFS= read -r part; do
       YAKOGL_CHECK_ROWS_AT=$rows_at gate_text "$part"
-    done; } 2>/dev/null | grep -q 'YAKOGL_CHECK_ROW_DEFS'; then
+    done; } > "$d/base-text" 2>/dev/null
+  if ! grep -q 'YAKOGL_CHECK_ROW_DEFS' "$d/base-text"; then
     rm -rf "$d"
     echo "      every row: tools/check.sh (the merge base's script cannot list its row definitions)"
     return 1
   fi
   [ "$QUICK" -eq 0 ] || quick=(--quick)
-  # row_defs_of <script> <commit of the check.rows files, or empty>
+  # the base's list (KEY_LIST) as bash prints it; empty when its text has
+  # no such list, and the list then counts in every row as any value does
+  : > "$d/key-value"
+  [ "$only_rows" != rows ] || (
+    unset "$KEY_LIST"
+    eval "$(sed -n "/^$KEY_LIST=(\$/,/^)\$/p" "$d/base-text")" && declare -p "$KEY_LIST"
+  ) > "$d/key-value" 2>/dev/null
+  # row_defs_of <script> <commit of the check.rows files, or empty> [<key value file>]
   row_defs_of() {
     env -u MAKEFLAGS -u CARGO_MAKEFLAGS YAKOGL_CHECK_ROWS_AT="$2" YAKOGL_CHECK_ROW_DEFS=1 YAKOGL_CHECK_ROOT="$PWD" \
+      ${3:+YAKOGL_CHECK_ROW_KEY_VALUE="$3"} \
       bash "$1" ${quick[@]+"${quick[@]}"} 2>/dev/null | grep -E $'^(rowdef|machinery)\t'
   }
   # the two at once: each takes about 7 s
   row_defs_of "$base_sh" "$rows_at" > "$d/base" &
-  row_defs_of "$PWD/tools/check.sh" "" > "$d/head" || { wait; rm -rf "$d"; echo "      every row: tools/check.sh (this script did not list its row definitions)"; return 1; }
+  row_defs_of "$PWD/tools/check.sh" "" "$d/key-value" > "$d/head" || { wait; rm -rf "$d"; echo "      every row: tools/check.sh (this script did not list its row definitions)"; return 1; }
   wait $! || { rm -rf "$d"; echo "      every row: tools/check.sh (the merge base's script did not list its row definitions)"; return 1; }
   base_defs=$(cat "$d/base") head_defs=$(cat "$d/head")
   rm -rf "$d"

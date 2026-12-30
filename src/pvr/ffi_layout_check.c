@@ -48,6 +48,9 @@ _Static_assert(offsetof(struct pvr_render_frag_pr, isp_zlsctl) == 112, "pvr_rend
 _Static_assert(offsetof(struct pvr_render_kick, frag_pr) == 232, "pvr_render_kick.frag_pr");
 _Static_assert(sizeof(struct pvr_render_kick) == 352, "struct pvr_render_kick");
 
+/* backend.rs PvrBackendPrScratch (it asserts the same size). */
+_Static_assert(sizeof(struct pvr_backend_pr_scratch) == 24, "struct pvr_backend_pr_scratch");
+
 /* ffi.rs mirrors C `int` as i32 and the pvr_ppp_passtype / pvr_pds_coeff_interp
  * enumerators as u32 values. */
 _Static_assert(sizeof(int) == 4, "ffi.rs mirrors int as i32");

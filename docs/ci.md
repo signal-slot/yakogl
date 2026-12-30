@@ -282,7 +282,12 @@ command's functions names. The words named too much: `cargo_test`'s text
 one line of `report_row` (e1b4b3593324, which no row runs) left the record
 of 2026-12-20 answering for 258 of its 1924 rows. With the functions it
 ran, a row runs the same commands when they, its command, its environment
-and the values they name are the same. A function only some runs call (as
+and the values they name are the same. One value is taken as the record's:
+a difference in `TEST_TREE_PATHS` alone leaves the test rows' records
+valid, because the list only makes the test cache's key (section 3.2) and
+changes nothing a test row runs or reads; the tree key row, whose program
+gets the list, still runs, and so does every test row in a pull request
+that itself edits the list. A function only some runs call (as
 `order_runs`, for a changed test) is not in the set; main's change of it
 reaches no row by itself, as for a file. A record without `fns` (made
 before) defines a row by its words. Every row runs when there is no record, when the

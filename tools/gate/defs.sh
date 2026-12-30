@@ -88,6 +88,25 @@ if [ -n "${YAKOGL_CHECK_ROW_DEFS-}" ] && [ -n "${YAKOGL_CHECK_ROW_FNS-}" ]; then
   done < "$YAKOGL_CHECK_ROW_FNS"
   unset row_fns_label row_fns_names
 fi
+# YAKOGL_CHECK_ROW_KEY_VALUE=<file> (script_rows_changed in its `rows` mode,
+# tools/gate/change.sh; given to this script only, never to the record's):
+# TEST_TREE_PATHS as the reads record's commit has it, one `declare -p`
+# text. A row that has the list only through the test cache's key
+# (closure_key_only) is defined with that value in place of this script's, so
+# a difference in the list alone is none in the row's definition. Why that
+# is safe: test_tree_key hashes the listing of those paths, and cargo_test
+# puts the hash in a binary's cache key, which decides whether a binary that
+# passed on main runs again, never what the row builds, runs or reads (a
+# recording run skips no binary and makes the key outside the trace). The
+# value goes into the text that is compared, it is not left out of it: the
+# record's own script, one from before this rule too, prints the list in its
+# rows, and the two texts are the same only when the rest is.
+ROW_DEF_KEY_VALUE=
+if [ -n "${YAKOGL_CHECK_ROW_DEFS-}" ] && [ -n "${YAKOGL_CHECK_ROW_KEY_VALUE-}" ]; then
+  ROW_DEF_KEY_VALUE=$(cat "$YAKOGL_CHECK_ROW_KEY_VALUE")
+fi
+# not in a row's environment: the record's script is listed without it
+unset YAKOGL_CHECK_ROW_KEY_VALUE
 # fn_tokens <function>: the words of its body, and the names it declares
 # local (kept: a body does not change). Of the words, FN_CALLS keeps those
 # that name a function of this script (or one defined when the first body
@@ -166,7 +185,8 @@ row_def_ran() {
 # space first: an empty closure is a key too) holds those that name no
 # function of the script, CLOSURE_FN_VARS[...] the others (a value only
 # while no such function is defined).
-declare -A CLOSURE_VARS=() CLOSURE_FN_VARS=()
+# CLOSURE_KEY_ONLY[...] is 1 when closure_key_only holds.
+declare -A CLOSURE_VARS=() CLOSURE_FN_VARS=() CLOSURE_KEY_ONLY=()
 closure_vars() {
   local -A seen=()
   local f v vars=() fn_vars=()
@@ -177,10 +197,24 @@ closure_vars() {
       if [ -n "${SCRIPT_FNS[$v]-}" ]; then fn_vars+=("$v"); else vars+=("$v"); fi
     done
   done
+  CLOSURE_KEY_ONLY[" ${ROW_DEF_CLOSURE[*]}"]=
+  ! closure_key_only || CLOSURE_KEY_ONLY[" ${ROW_DEF_CLOSURE[*]}"]=1
   CLOSURE_VARS[" ${ROW_DEF_CLOSURE[*]}"]=
   CLOSURE_FN_VARS[" ${ROW_DEF_CLOSURE[*]}"]=
   [ "${#vars[@]}" -eq 0 ] || CLOSURE_VARS[" ${ROW_DEF_CLOSURE[*]}"]=$(printf '%s\n' "${vars[@]}" | LC_ALL=C sort | tr '\n' ' ')
   [ "${#fn_vars[@]}" -eq 0 ] || CLOSURE_FN_VARS[" ${ROW_DEF_CLOSURE[*]}"]=$(printf '%s\n' "${fn_vars[@]}" | LC_ALL=C sort | tr '\n' ' ')
+}
+# closure_key_only: 0 when the closure's functions have TEST_TREE_PATHS
+# (KEY_LIST, tools/gate/change.sh) only for the test cache's key: none but
+# test_tree_key names the list, and none but cargo_test names
+# test_tree_key. Any other reader (tree_key_scan, which passes the list to
+# its program) keeps the list in the row's definition.
+closure_key_only() {
+  local f
+  for f in "${ROW_DEF_CLOSURE[@]}"; do
+    case "$f" in test_tree_key) ;; *) case "${FN_VARS[$f]} " in *" $KEY_LIST "*) return 1 ;; esac ;; esac
+    case "$f" in test_tree_key | cargo_test) ;; *) case "${FN_CALLS[$f]} " in *" test_tree_key "*) return 1 ;; esac ;; esac
+  done
 }
 # The variables the gate changes as it plans, its start time (gate_t0, a
 # second more or less as the host is busy), those of the host's free memory
@@ -188,7 +222,7 @@ closure_vars() {
 # which order_runs reads), the set-up's loop over old jobserver
 # directories, and bash's own: never part of a definition, and neither is a
 # name the function declares local.
-ROW_DEF_VOLATILE=" ROW_FNS_RAN SELF SLOTS budget avail YAKOGL_CHECK_MEM_BUDGET_MB per d d_pid gate_t0 ROW_DEFS_FD ROW_DEFS_PID entries shown oks fails gaps skips rows_cached clippy_left_n only_left_n until_left_n stop_left_n FAILED_ROWS rc ROW_SCOPES ROW_TESTS ROW_USES ROW_KEY ROW_NEEDS ROW_NEEDS_HOW ROW_WEIGHT POOL_W LANE_W LANE_R LANE_SKIPPED LANE_SEEN LANE_SKIPPED_ONLY LANE_PULL FOR_READERS ONLY_PULLER_LEFT ROW_DEF_FNS ROW_DEF_CLOSURE FN_TOKENS ROW_DEPS BASH BASHOPTS BASHPID BASH_ARGC BASH_ARGV BASH_COMMAND BASH_LINENO BASH_SOURCE BASH_SUBSHELL EPOCHREALTIME EPOCHSECONDS FUNCNAME LINENO PIPESTATUS RANDOM SRANDOM SECONDS _ "
+ROW_DEF_VOLATILE=" ROW_FNS_RAN ROW_DEF_KEY_VALUE YAKOGL_CHECK_ROW_KEY_VALUE SELF SLOTS budget avail YAKOGL_CHECK_MEM_BUDGET_MB per d d_pid gate_t0 ROW_DEFS_FD ROW_DEFS_PID entries shown oks fails gaps skips rows_cached clippy_left_n only_left_n until_left_n stop_left_n FAILED_ROWS rc ROW_SCOPES ROW_TESTS ROW_USES ROW_KEY ROW_NEEDS ROW_NEEDS_HOW ROW_WEIGHT POOL_W LANE_W LANE_R LANE_SKIPPED LANE_SEEN LANE_SKIPPED_ONLY LANE_PULL FOR_READERS ONLY_PULLER_LEFT ROW_DEF_FNS ROW_DEF_CLOSURE FN_TOKENS ROW_DEPS BASH BASHOPTS BASHPID BASH_ARGC BASH_ARGV BASH_COMMAND BASH_LINENO BASH_SOURCE BASH_SUBSHELL EPOCHREALTIME EPOCHSECONDS FUNCNAME LINENO PIPESTATUS RANDOM SRANDOM SECONDS _ "
 # row_def <label> <uses> <key spec> <needs> <command...>: the text, with
 # ROW_DEF_CLOSURE made for this row, to row_defs_hash.
 row_def() {
@@ -210,6 +244,12 @@ row_def() {
       declare -f -- "$f"
     done
     [ -n "${CLOSURE_VARS[" ${ROW_DEF_CLOSURE[*]}"]+x}" ] || closure_vars
+    # the record's list, as a local of this function (`declare` in a
+    # function), which the `declare -p` below prints; a command or a key
+    # spec that names the key's function itself keeps this script's
+    if [ -n "$ROW_DEF_KEY_VALUE" ] && [ -n "${CLOSURE_KEY_ONLY[" ${ROW_DEF_CLOSURE[*]}"]}" ]; then
+      case " $* $key " in *" test_tree_key "*) ;; *) eval "$ROW_DEF_KEY_VALUE" ;; esac
+    fi
     printf '\036vars\n'
     # one call for the words (a word that is no variable prints nothing; no
     # word, no call: `declare -p` alone prints every variable)

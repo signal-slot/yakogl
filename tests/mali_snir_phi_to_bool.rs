@@ -23,7 +23,7 @@
     feature = "mali-shader-nir"
 ))]
 
-#[allow(dead_code)] /* each test target uses part of the module */ mod mali_ref;
+mod mali_ref;
 
 /// The shader NIR path's own verdict on the program, without the old path
 /// behind it: `ok` or its refusal.

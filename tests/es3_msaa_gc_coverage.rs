@@ -8,10 +8,10 @@
 //! The harness (stand-in OSAL, GPU model, recorders) is that of
 //! `tests/es3_msaa_gc_region.rs`. What is asserted is what the back end was
 //! given per draw (`GlesDraw::samples`, `sample_mask`, `alpha_to_coverage`) and
-//! the state it emits: the MSAA sample configuration, the PS_MSAA_CONFIG word,
-//! and the fragment shader (alpha to coverage and a partial mask are applied by
-//! a sample-kill shader variant, not by PS_MSAA_CONFIG, which the back end
-//! writes per draw only under gc_debug_msaa bit 2).
+//! the state it emits: the 4x draw's sample mask in the MSAA_ENABLES field of
+//! GL_MULTI_SAMPLE_CONFIG, and alpha to coverage as its bit of PS_MSAA_CONFIG
+//! with the dither table beside it. The GPU model does not apply coverage, so
+//! these are register words, not pixels.
 //!
 //! Every test needs `msaa-fbo`; without it the file has no tests.
 //!
@@ -822,47 +822,179 @@ fn a_4x_draw_hands_the_back_end_the_sample_mask_and_alpha_to_coverage() {
     });
 }
 
+/// PS_MSAA_CONFIG without alpha to coverage, and with it: Mesa's words
+/// (etnaviv_blend.c `etna_blend_state_create`). Only alpha to coverage's
+/// write mask is clear, so no other field is written.
+const PS_PLAIN: u32 = 0xffff_6fff;
+const PS_A2C: u32 = 0xffff_7fff;
+
+/// The dither table's registers and Mesa's words (etnaviv_emit.c
+/// `etna_emit_state`; the addresses are state_3d.xml.h's).
+const DITHER: [(u32, u32); 8] = [
+    (0x1060, 0x6e80_e680),
+    (0x1064, 0x2ac4_2a4c),
+    (0x1068, 0x15fb_5d3b),
+    (0x106c, 0x9d73_91f7),
+    (0x1070, 0x08e6_91f7),
+    (0x1074, 0x4ca2_5d3b),
+    (0x1078, 0xbf51_2a4c),
+    (0x107c, 0x37d9_e680),
+];
+
+/// What `c` puts into GL_MULTI_SAMPLE_CONFIG (4x is 2, the enabled samples
+/// are bits 7:4) and PS_MSAA_CONFIG.
+fn want(c: Cov) -> (u32, u32) {
+    match c {
+        Cov::Off => (0xf2, PS_PLAIN),
+        Cov::AlphaToCoverage => (0xf2, PS_A2C),
+        Cov::Half => (0x32, PS_PLAIN),
+        Cov::HalfInverted => (0xc2, PS_PLAIN),
+    }
+}
+
+/// The coverage registers each DRAW_INSTANCED of the streams kicked since
+/// `mark` runs with: (GL_MULTI_SAMPLE_CONFIG, PS_MSAA_CONFIG).
+fn draws_since(mark: usize) -> Vec<(u32, u32)> {
+    // SAFETY: a plain GL call.
+    unsafe { glFinish() };
+    let regs = std::cell::RefCell::new((0u32, 0u32));
+    let mut out = Vec::new();
+    with_platform(|p| {
+        for k in &p.kicks[mark..] {
+            walk(
+                k,
+                |r, v| match r {
+                    MS_CONFIG => regs.borrow_mut().0 = v,
+                    GC_PS_MSAA_CONFIG => regs.borrow_mut().1 = v,
+                    _ => {}
+                },
+                || out.push(*regs.borrow()),
+            );
+        }
+    });
+    out
+}
+
+/// A whole-target draw under `c`, left in the open stream.
+fn queue_draw(c: Cov) {
+    static QUAD: [f32; 16] = [-1.0, -1.0, 0.5, 1.0, 1.0, -1.0, 0.5, 1.0, -1.0, 1.0, 0.5, 1.0, 1.0, 1.0, 0.5, 1.0];
+    set_cov(c);
+    // SAFETY: plain GL calls; `QUAD` is a static.
+    unsafe {
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, 4, GL_FLOAT, 0, 0, QUAD.as_ptr() as *const c_void);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    }
+    assert_eq!(err(), GL_NO_ERROR);
+}
+
 #[test]
-fn a_4x_draw_keeps_the_4x_sample_configuration_and_the_context_ps_msaa_word_in_every_mode() {
+fn a_4x_draw_writes_its_sample_mask_and_alpha_to_coverage() {
     on_gc7000(|| {
         let _a = framebuffer(4, None).unwrap();
-        for c in [Cov::Off, Cov::AlphaToCoverage, Cov::Half, Cov::HalfInverted] {
-            let (_, w) = draw4(c);
-            let cfg = last(&w, MS_CONFIG).expect("the sample configuration is written");
-            assert_eq!(cfg & 3, GC_MSAA_SAMPLES_4X, "{c:?}: 4x");
-            /* PS_MSAA_CONFIG is the context word (alpha to coverage bits
-             * clear, everything else at the default) unless gc_debug_msaa
-             * bit 2 asks for the written one: no per-draw coverage register */
-            if let Some(ps) = last(&w, GC_PS_MSAA_CONFIG) {
-                assert_eq!(ps & (GC_PS_MSAA_ALPHA_TO_COVERAGE | GC_PS_MSAA_ALPHA_TO_COVERAGE_MASK), 0, "{c:?}");
-                assert_eq!(
-                    ps,
-                    !(GC_PS_MSAA_ALPHA_TO_COVERAGE | GC_PS_MSAA_ALPHA_TO_COVERAGE_MASK),
-                    "{c:?}: the context word"
-                );
+        for c in [Cov::Off, Cov::Half, Cov::HalfInverted, Cov::AlphaToCoverage] {
+            /* and a plain draw after each */
+            for c in [c, Cov::Off] {
+                let (_, w) = draw4(c);
+                let got = (last(&w, MS_CONFIG), last(&w, GC_PS_MSAA_CONFIG));
+                let (ms, ps) = want(c);
+                assert_eq!(got, (Some(ms), Some(ps)), "{c:?}: {got:x?}");
+                let dither: Vec<_> = w.iter().copied().filter(|(r, _)| (0x1060..0x1080).contains(r)).collect();
+                let table: &[(u32, u32)] = if matches!(c, Cov::AlphaToCoverage) { &DITHER } else { &[] };
+                assert_eq!(dither, table, "{c:?}: the dither table");
             }
         }
     });
 }
 
+/// In one stream, where the registers keep their values from draw to draw: a
+/// plain draw after each coverage state is plain again, and an equal state is
+/// written once (dedup.rs keeps the group, dither table included).
 #[test]
-fn a_4x_draw_with_coverage_state_runs_a_different_fragment_shader_from_one_without() {
+fn coverage_state_does_not_leak_into_the_next_draw_of_the_stream() {
     on_gc7000(|| {
         let _a = framebuffer(4, None).unwrap();
-        let (_, off) = draw4(Cov::Off);
-        let (_, a2c) = draw4(Cov::AlphaToCoverage);
-        let (_, half) = draw4(Cov::Half);
-        /* alpha to coverage and a partial mask are applied by the sample-kill
-         * variant: the streams differ from the plain draw's */
-        let diff = |a: &[(u32, u32)], b: &[(u32, u32)]| {
-            a.iter().zip(b).filter(|(x, y)| x != y).map(|(x, _)| x.0).collect::<Vec<_>>()
-        };
-        /* the kill variant is a longer fragment shader: its start/length
-         * registers (0x086c, 0x1028) differ from the plain draw's */
-        for (name, w) in [("alpha to coverage", &a2c), ("partial mask", &half)] {
-            let d = diff(&off, w);
-            assert!(d.contains(&0x86c) && d.contains(&0x1028), "{name}: {d:x?}");
+        let order = [
+            Cov::Off,
+            Cov::Half,
+            Cov::Off,
+            Cov::HalfInverted,
+            Cov::Off,
+            Cov::AlphaToCoverage,
+            Cov::AlphaToCoverage,
+            Cov::Off,
+        ];
+        expect_layers(std::iter::repeat_with(|| all(RED8)).take(order.len() + 2));
+        set_cov(Cov::Off);
+        draw(RED); /* links the program; the target's reload comes before it */
+        let mark = kicked();
+        order.iter().for_each(|c| queue_draw(*c));
+        let got = draws_since(mark);
+        with_platform(|p| assert_eq!(p.kicks.len(), mark + 1, "one stream"));
+        assert_eq!(got, order.map(want), "{got:x?}");
+        let w = kicks_since(mark);
+        let writes = w.iter().filter(|(r, _)| *r == MS_CONFIG).count();
+        assert_eq!(writes, order.len() - 1, "the second of two equal draws writes no sample state");
+        ms_draws_since(0);
+    });
+}
+
+/// glClear writes every sample whatever the coverage state, also when it is
+/// fused with a draw that has some.
+#[test]
+fn a_clear_under_coverage_state_writes_every_sample() {
+    on_gc7000(|| {
+        let _a = framebuffer(4, None).unwrap();
+        for c in [Cov::Half, Cov::HalfInverted, Cov::AlphaToCoverage] {
+            set_cov(c);
+            expect_layers([all(BLACK8), all(RED8)]);
+            let mark = kicked();
+            clear(BLACK);
+            draw(RED);
+            let got = draws_since(mark);
+            assert_eq!(got, [want(Cov::Off), want(c)], "{c:?}: the clear, then the draw: {got:x?}");
+            ms_draws_since(0);
         }
+    });
+}
+
+/// The back end's own draw that loads a 4x target's samples from its storage
+/// writes every sample, whatever the coverage state of the draw it precedes.
+#[test]
+fn the_reload_before_a_draw_with_coverage_state_writes_every_sample() {
+    on_gc7000(|| {
+        for c in [Cov::Half, Cov::HalfInverted, Cov::AlphaToCoverage] {
+            let _a = framebuffer(4, None).unwrap();
+            set_cov(c);
+            expect_layers([all(BLACK8), all(RED8)]);
+            let mark = kicked();
+            draw(RED);
+            let got = draws_since(mark);
+            assert_eq!(got, [want(Cov::Off), want(c)], "{c:?}: the reload, then the draw: {got:x?}");
+            ms_draws_since(0);
+        }
+    });
+}
+
+/// A 1x draw right after a 4x one with alpha to coverage runs without it.
+#[test]
+fn a_1x_draw_after_alpha_to_coverage_runs_without_it() {
+    on_gc7000(|| {
+        let ms = framebuffer(4, None).unwrap();
+        let single = framebuffer(0, None).unwrap();
+        bind(ms.fb);
+        expect_layers([all(BLACK8), all(RED8), all(RED8)]);
+        draw(RED); /* after the target's reload */
+        bind(single.fb);
+        draw(RED);
+        bind(ms.fb);
+        let mark = kicked();
+        queue_draw(Cov::AlphaToCoverage);
+        bind(single.fb);
+        queue_draw(Cov::AlphaToCoverage);
+        let got = draws_since(mark);
+        assert_eq!(got, [(0xf2, PS_A2C), (0xf0, PS_PLAIN)], "{got:x?}");
+        ms_draws_since(0);
     });
 }
 
@@ -875,16 +1007,26 @@ fn a_1x_draw_ignores_the_coverage_state_and_emits_the_same_stream() {
         set_cov(Cov::Off);
         one_draw(); /* the first draw also writes the one-time state */
         let (s0, base) = one_draw();
-        assert_eq!(s0.samples <= 1, true);
+        assert!(s0.samples <= 1);
+        /* the registers that differ between plain draws: upload addresses */
+        let mut moving = std::collections::BTreeSet::new();
+        for _ in 0..4 {
+            let (_, w) = one_draw();
+            assert_eq!(w.len(), base.len());
+            moving.extend(w.iter().zip(&base).filter(|(a, b)| a != b).map(|(a, _)| a.0));
+        }
+        for reg in [MS_CONFIG, GC_PS_MSAA_CONFIG, GC_PE_COLOR_FORMAT, GC_RS_CONFIG] {
+            assert!(!moving.contains(&reg), "register {reg:#x} is no upload address");
+        }
+        let fixed = |w: &[(u32, u32)]| -> Vec<(u32, Option<u32>)> {
+            w.iter().map(|&(r, v)| (r, (!moving.contains(&r)).then_some(v))).collect()
+        };
         for c in [Cov::AlphaToCoverage, Cov::Half, Cov::HalfInverted] {
             set_cov(c);
             let (s, w) = one_draw();
             assert!(s.samples <= 1, "{c:?}");
             assert_eq!((s.mask, s.a2c), (0xf, false), "{c:?}: coverage is ignored on a 1x target");
-            for reg in [MS_CONFIG, GC_PS_MSAA_CONFIG, GC_PE_COLOR_FORMAT, GC_RS_CONFIG] {
-                assert_eq!(last(&w, reg), last(&base, reg), "{c:?}: register {reg:#x} does not depend on coverage");
-            }
-            assert_eq!(w.len(), base.len(), "{c:?}: the same number of state writes");
+            assert_eq!(fixed(&w), fixed(&base), "{c:?}: the same writes in the same order");
             assert_eq!(ms_draws(), ms0, "{c:?}: no draw into a 4x scratch");
             let cfg = last(&w, MS_CONFIG).expect("the sample configuration is written");
             assert_eq!(cfg & 3, GC_MSAA_SAMPLES_NONE, "{c:?}");

@@ -6,7 +6,7 @@
 # generates the corpus and runs every root test target that reads it
 # (issue #33913). The corpus is GPL-3.0 text and never committed:
 # tools/hostharness/glmark2/run.sh generates it from GLMARK2_SRC (glmark2 at
-# the pinned commit) into build/glmark2-host/shaders. Without GLMARK2_SRC
+# the pinned commit) into build/glmark2-corpus/shaders. Without GLMARK2_SRC
 # the row is a gap (--probe). The same run's logs must hold no depth texture
 # sampled stale (shadow and refract on the PowerVR, pvr-depth-resolve: "the
 # backend did not resolve its depth"), and no GL error: the GC7000's run has
@@ -17,14 +17,14 @@
 # build/glmark2-host/shaders) or glmark2's own files (GLMARK2_SRC) prints a
 # SKIP line and passes where there is none, so that a checkout without
 # glmark2 can run it. The ordinary test rows run it that way: the corpus is
-# outside git, and they have one only when an earlier row of the same run
-# directory left it. Two such tests stayed red on main for days, each
-# skipping in every row that ran it. So this row, which knows the corpus is
-# there, is the one that checks their glmark2 half: it runs each target
-# (CORPUS_TESTS below, the feature sets of the tests' headers) with
-# GLMARK2_CORPUS and GLMARK2_SRC set, and a SKIP line in their output fails
-# it. A new test that reads the corpus is added to CORPUS_TESTS and to the
-# `tests:` line; the row fails when the two differ.
+# outside git and no row writes the default directory, so they have one only
+# when a run.sh started by hand left it in the checkout. Two such tests
+# stayed red on main for days, each skipping in every row that ran it. So
+# this row, which knows the corpus is there, is the one that checks their
+# glmark2 half: it runs each target (CORPUS_TESTS below, the feature sets of
+# the tests' headers) with GLMARK2_CORPUS and GLMARK2_SRC set, and a SKIP
+# line in their output fails it. A new test that reads the corpus is added to
+# CORPUS_TESTS and to the `tests:` line; the row fails when the two differ.
 #
 # What it covers: the PowerVR, GC7000 and V3D 4.2 targets, and the Mali's
 # (mali_glmark2_*, mali_gm2_*, in the old walks' build and the shader NIR
@@ -38,22 +38,32 @@
 # targets, so the reads record names the compilers' sources and the tests
 # (docs/ci.md, section 3.1), and a change of either runs it.
 #
-# The row regenerates build/glmark2-host/shaders, which the corpus tests of
-# every test row read, so it runs alone (w:tree). It runs
-# tools/hostharness/glmark2/run.sh: a change there reaches it. The test
+# The row writes a directory of its own, build/glmark2-corpus (and
+# build/glmark2-corpus.log, build/check/glmark2-corpus.*.log), and names it
+# to its tests with GLMARK2_CORPUS, so it runs beside the other rows: the
+# test rows that read the default build/glmark2-host/shaders never see it.
+# run.sh writes in the directory it is given only (its CMake and cargo
+# builds too; GM2_WRITE=0 leaves the findings files alone). The one other
+# reader is the V3D 7.1 corpus row, through the lane glmark2-corpus. The row
+# runs tools/hostharness/glmark2/run.sh: a change there reaches it. The test
 # targets are built where their feature sets' own rows build them (cargo.sh,
-# one target directory per build), so this row builds only what no row of
-# the run built before it.
+# one target directory per build, cargo's lock on each), so this row builds
+# only what no row of the run built before it.
 #
 # When the corpus is generated the row leaves a mark in the run's row
 # directory: the V3D 7.1 corpus row (tools/gate/rows/v3d71-corpus.sh), which
-# is planned after this one and so runs after it, reads this corpus then
-# and generates its own otherwise.
+# reads the lane and so starts after this row has ended, reads this corpus
+# then and generates its own otherwise.
+#
+# weight 2: run.sh builds the two GPUs' libraries at once, each ending on one
+# core for minutes. From nothing on 4 cores the generation took 382 s and
+# 962 CPU seconds (2.5 cores); the rest of the row is cargo's.
 # gate-row: row: test    glmark2 corpus generated from GLMARK2_SRC, and every test target that reads it
 # gate-row: run: tools/gate/rows/tools-glmark2-corpus.sh
 # gate-row: gap-unless: tools/gate/rows/tools-glmark2-corpus.sh --probe
 # gate-row: quick: no
-# gate-row: uses: w:tree
+# gate-row: uses: w:glmark2-corpus
+# gate-row: weight: 2
 # gate-row: tests: glmark2_corpus gc_noise_folds gc_sr_shader_count gc_terrain_shader_count gc_terrain_values
 # gate-row:   v3d_glmark2_words v3d_terrain_sched_words v3d_terrain_noise_sim
 # gate-row:   mali_glmark2_bump_draw mali_glmark2_corpus mali_glmark2_ideas_draw mali_glmark2_refract_draw
@@ -68,15 +78,15 @@ fi
 . tools/gate/cargo.sh
 cargo_state row
 mkdir -p build || exit 1
-GM2_WRITE=0 tools/hostharness/glmark2/run.sh "$GLMARK2_SRC" build/glmark2-host powervr vivante \
-  >build/glmark2-host.log 2>&1 || { tail -20 build/glmark2-host.log; exit 1; }
+GM2_WRITE=0 tools/hostharness/glmark2/run.sh "$GLMARK2_SRC" build/glmark2-corpus powervr vivante \
+  >build/glmark2-corpus.log 2>&1 || { tail -20 build/glmark2-corpus.log; exit 1; }
 [ -z "${ROWS_ABS-}" ] || : > "$ROWS_ABS/glmark2-corpus.made"
-stale=$(grep -l 'did not resolve its depth' build/glmark2-host/logs/*/*.log || true)
+stale=$(grep -l 'did not resolve its depth' build/glmark2-corpus/logs/*/*.log || true)
 [ -z "$stale" ] || { echo "a depth texture sampled stale in: $stale"; exit 1; }
-glerr=$(grep -l -E 'GL error 0x[0-9a-f]+ in ' build/glmark2-host/logs/*/*.log || true)
+glerr=$(grep -l -E 'GL error 0x[0-9a-f]+ in ' build/glmark2-corpus/logs/*/*.log || true)
 [ -z "$glerr" ] || {
   echo "GL errors in: $glerr"
-  grep -h -E 'GL error 0x|GC carve-out' build/glmark2-host/logs/*/*.log | sort | uniq -c | head -20
+  grep -h -E 'GL error 0x|GC carve-out' build/glmark2-corpus/logs/*/*.log | sort | uniq -c | head -20
   exit 1
 }
 # and headroom: each entry's GC memory peak (the sum of its heaps' "at
@@ -84,9 +94,9 @@ glerr=$(grep -l -E 'GL error 0x[0-9a-f]+ in ' build/glmark2-host/logs/*/*.log ||
 # returns a free at once and runs one entry per process; the board holds a
 # free until its kick completes and runs every entry in one fragmenting
 # pool, so a peak near the carve-out here is GL errors there.
-budget=$(sed -n 's/^YAKOGL_GC_CARVEOUT_BYTES=\([0-9]*\).*/\1/p' build/glmark2-host/gc-settings.txt)
-[ -n "$budget" ] || { echo "no YAKOGL_GC_CARVEOUT_BYTES in build/glmark2-host/gc-settings.txt"; exit 1; }
-tight=$(for f in build/glmark2-host/logs/vivante/*.log; do
+budget=$(sed -n 's/^YAKOGL_GC_CARVEOUT_BYTES=\([0-9]*\).*/\1/p' build/glmark2-corpus/gc-settings.txt)
+[ -n "$budget" ] || { echo "no YAKOGL_GC_CARVEOUT_BYTES in build/glmark2-corpus/gc-settings.txt"; exit 1; }
+tight=$(for f in build/glmark2-corpus/logs/vivante/*.log; do
   awk -v b="$budget" -v f="${f##*/}" '/osal\(linux\): heap 0x/ {
       for (i = 2; i < NF; i++) if ($i == "at" && $(i + 1) == "most,") s += $(i - 1)
     } END { if (s * 4 > b * 3) printf "entry %s: %d of %d bytes\n", f, s, b }' "$f"
@@ -118,7 +128,7 @@ listed=$(for c in "${CORPUS_TESTS[@]}"; do printf '%s\n' ${c#* }; done | sort -u
 # set's summary goes to the row's log and its whole output to
 # build/check/glmark2-corpus.<features>.log.
 mkdir -p build/check || exit 1
-export GLMARK2_SRC GLMARK2_CORPUS="$PWD/build/glmark2-host/shaders"
+export GLMARK2_SRC GLMARK2_CORPUS="$PWD/build/glmark2-corpus/shaders"
 failed=0
 for c in "${CORPUS_TESTS[@]}"; do
   feats=${c%% *}
