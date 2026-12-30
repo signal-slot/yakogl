@@ -201,12 +201,13 @@ fn gen(a: &Arg, width: u8) -> bool {
     a.width == width || a.width == 1
 }
 
-/// The scalar type of a call's first argument: which overload it is.
+/// The scalar type of an argument: which overload the call is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Of {
     Float,
     Int,
     Uint,
+    Bool,
 }
 
 /// What [`plan`] reads of one argument.
@@ -214,7 +215,7 @@ pub(super) enum Of {
 pub(super) struct Arg {
     /// Its GLSL width: 1 for a float.
     pub width: u8,
-    /// The call's overload.
+    /// Its scalar type.
     pub of: Of,
     /// Its value, lane by lane over `width`, when it is a constant.
     pub konst: Option<[f32; 4]>,

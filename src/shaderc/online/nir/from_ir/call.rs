@@ -195,12 +195,15 @@ pub(super) fn calls<'a>(
          * into every lane, a scalar operand in the splat table (a constant:
          * by its swizzle) */
         let gw = if builtins::DOT_WIDE.contains(&name) { dot } else { width };
-        let of = match (int_bool::base_of(m, srcs[0].val), ra) {
+        let of = |v: ValueId| match (int_bool::base_of(m, v), ra) {
             (BaseType::Float, _) => builtins::Of::Float,
+            (BaseType::Bool, _) => builtins::Of::Bool,
             (_, AluOp::Umin | AluOp::Umax) => builtins::Of::Uint,
             _ => builtins::Of::Int,
         };
-        let mut plan_args = [builtins::Arg { width: 0, of, konst: None, bits: None, product: false, minmax: false }; 4];
+        let none = builtins::Of::Float;
+        let mut plan_args =
+            [builtins::Arg { width: 0, of: none, konst: None, bits: None, product: false, minmax: false }; 4];
         let mut widths = [0u8; 4];
         for (k, a) in srcs.iter().enumerate() {
             let lanes = &a.swizzle[..usize::from(gw.clamp(1, 4))];
@@ -227,7 +230,7 @@ pub(super) fn calls<'a>(
                 Some(&Op::Alu(a, _)) if int_bool::int_minmax(a) => (false, true),
                 _ => (false, false),
             };
-            plan_args[k] = builtins::Arg { width: w, of, konst, bits, product, minmax };
+            plan_args[k] = builtins::Arg { width: w, of: of(a.val), konst, bits, product, minmax };
             widths[k] = w;
         }
         /* read by a GLSL product of a constant (`c * normalize(x)`) */

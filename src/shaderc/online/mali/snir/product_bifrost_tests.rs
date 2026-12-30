@@ -407,6 +407,19 @@ fn a_bool_argument_of_mediump_code_is_not_converted() {
     programs_are_mesa_s("boolargument");
 }
 
+/// tools/mali/testdata/v7/mixbool:
+/// GLSL ES 3.00's `mix(x, y, b)` of a bool or a bool vector, a select and
+/// not an interpolation: `b` a comparison, a uniform, a constant, a local or
+/// `not(..)` of a cast, `x` and `y` products, calls and constants, and one
+/// `mix` inside another; `constant`, where all three are constants, is
+/// evaluated by the front half (nir/glsl_const.rs)
+/// (on arch 10, tests/mali_snir/plain_programs.rs).
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn mix_of_a_bool_is_a_select() {
+    programs_are_mesa_s("mixbool");
+}
+
 /// tools/mali/testdata/v7/matvec:
 /// the vector of a matrix product: a swizzled variable, a constant, a
 /// variable of the other precision, another product
