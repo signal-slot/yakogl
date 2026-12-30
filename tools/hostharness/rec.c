@@ -38,6 +38,7 @@
  *   HH_CALLS=path   write per-entry-point call counts there at exit
  */
 #define _GNU_SOURCE
+#include <errno.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -1053,6 +1054,10 @@ unsigned long pvr_regs(void) { return 0; }
 int pvr_render_ta3d(unsigned long r) { (void)r; return 0; }
 void pvr_render_perf_read(uint32_t out[7]) { memset(out, 0, 7 * sizeof(out[0])); }
 void pvr_render_fl_counters(uint32_t out[9]) { memset(out, 0, 9 * sizeof(out[0])); }
+/* no firmware to serve (case 217's poll ends on it: the shim's clock stands
+ * still); the partial-render knob is off */
+int pvr_render_service(void) { return -ENODEV; }
+bool pvr_render_partial_render;
 /* the render service's completed fence: the harness's own, one a kick */
 uint32_t pvr_render_completed(void) { return (uint32_t)done_fence; }
 /* no firmware here, so no hardware recovery ever runs */

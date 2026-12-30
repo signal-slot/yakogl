@@ -867,6 +867,15 @@ void pvr_render_fl_counters(uint32_t out[YD_PVR_FL_COUNTERS])
 	yd_pvr_render_fl_counters(pvr_km(), &RR, out);
 }
 
+int pvr_render_service(void)
+{
+	if (!R.inited) {
+		return -EINVAL;
+	}
+	rr_sync_cfg();   /* a grow is answered under the knobs a wait would use */
+	return yd_pvr_render_service(pvr_km(), &RR);
+}
+
 /* The application waiting for its own frame: the OSAL's wait, and the
  * chardev's WAIT ioctl and close-time drain. The submit path waits inside
  * gpu::pvr::render with its own labels. */

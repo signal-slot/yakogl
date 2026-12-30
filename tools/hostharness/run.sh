@@ -246,7 +246,8 @@ j = s.index("return ok;", i)
 # this copy takes gl_test.c's Zephyr branch (the build defines neither
 # GL_TEST_HOST nor GL_TEST_USER), which has no <errno.h>; case 219 uses
 # ENOTSUP outside that branch, so add it to the generated file
-head = "#include <errno.h>\n"
+# and case 217's poll sleeps there, which the shim's kernel.h does not have
+head = "#include <errno.h>\nstatic inline void k_msleep(int ms) { (void)ms; }\n"
 # the two render-service hooks cases 216 and 219 call: driver/src/pvr_render.c
 # is the board build's and the host library does not export them; case 219
 # takes -ENOTSUP as "kick times: not built", and no wait re-posts here

@@ -2806,6 +2806,9 @@ void yd_pvr_render_scene_begin(struct yd_pvr_render *r);
  * (gpu::pvr::render::fl_counters). */
 #define YD_PVR_FL_COUNTERS 9
 void yd_pvr_render_fl_counters(const struct yd_pvr_km *km, const struct yd_pvr_render *r, uint32_t *out);
+/* One pass of the wait's FWCCB service outside a wait: the commands taken,
+ * -EINVAL before init, -ESHUTDOWN once stopped (gpu::pvr::render::service). */
+int yd_pvr_render_service(struct yd_pvr_km *km, struct yd_pvr_render *r);
 /* The host check's MH tag table (rgxmhdefs_km.h encoding names, in order). */
 bool yd_pvr_mh_tag(uint32_t i, const uint8_t **name, size_t *len);
 
