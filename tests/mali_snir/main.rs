@@ -28,6 +28,7 @@ mod aggsel;
 mod argument_index;
 mod atanmp;
 mod barecall;
+mod body_start;
 mod boolvec;
 mod builtin_order;
 mod builtinconst;
