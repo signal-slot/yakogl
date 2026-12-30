@@ -905,18 +905,21 @@ config YAKOGL_TEST_KNOBS
 	default n
 	help
 	  The crate's `test-knobs` feature: the switches and probes an
-	  on-silicon suite sets to run an experiment's arms -- today the
-	  GC7000's gc_debug_set_msaa and its scratch probes,
-	  gc_debug_set_flip_experiment, gc_debug_set_narrow_la and
-	  gc_debug_set_lane_z_literals (the STM32MP257F's lane-z A/B),
-	  gc_debug_set_colorout_t1 (its colour-output A/B), and the
-	  PowerVR's pvr_debug_set_split_zs, pvr_debug_set_narrow_la and its
-	  bring-up backend options (pvr_backend.h's TEST KNOB ones). Without
-	  it none of the entry points is in the library, a test-knob option
-	  changes nothing, and the backend behaves as each knob's default.
-	  The gl_test (i.MX8MP, AM62P) and deqp samples select it; a product
-	  image leaves it off (tools/check.sh, "no test knob in the artefact":
-	  no gc_debug_* or pvr_debug_* symbol). C that calls a knob tests
+	  on-silicon suite sets to run an experiment's arms -- on the
+	  Vivante, PowerVR and V3D back ends, the gc_debug_*,
+	  pvr_debug_* and v3d_debug_* entry points (a few more GC7000
+	  probes are gc_kick_diff_*) and the PowerVR's bring-up backend
+	  options (pvr_backend.h's TEST KNOB ones). libyakogl's entry
+	  points are listed by name in tools/gate/artefact.sh
+	  (KNOB_VIVANTE_SYMBOLS, KNOB_POWERVR_SYMBOLS, KNOB_V3D_SYMBOLS),
+	  which the gate holds equal to what the library exports. Without
+	  this option none of those is in the library (v3d_debug_msaa and
+	  v3d_debug_set_msaa are product code and always are), a
+	  test-knob option changes nothing, and the backend behaves as
+	  each knob's default. The gl_test (Vivante, PowerVR) and deqp
+	  samples select it, as do the glmark2 sample's knob options; a
+	  product image leaves it off (tools/check.sh, "no test knob in
+	  the artefact"). C that calls a knob tests
 	  CONFIG_YAKOGL_TEST_KNOBS.
 
 config YAKOGL_MSAA_FBO
