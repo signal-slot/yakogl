@@ -136,8 +136,8 @@ unsafe extern "C" fn p_gpu_free(mem: *mut OsalGpuMem) -> i32 {
 unsafe extern "C" fn p_cache(_cpu: *mut c_void, _n: usize) {}
 
 /// Byte offset of pixel (x, y) in a 4x4-tiled surface `tw` pixels wide at 8
-/// bytes a pixel: written here from the hardware's layout, not taken from
-/// `wide_target.rs`, so that a wrong copy there shows.
+/// bytes a pixel: written here from the hardware's layout, not taken from the
+/// driver's layout code, so that a wrong layout there shows.
 fn tiled_byte(x: u32, y: u32, tw: u32) -> usize {
     (((y / 4) * (tw / 4) + x / 4) * 16 + (y % 4) * 4 + x % 4) as usize * 8
 }
@@ -747,16 +747,7 @@ fn a_texture_renders_and_samples() {
 
 /// glGenerateMipmap makes level 1 from the words (the GL core's box filter:
 /// a constant level stays the word).
-///
-/// Ignored: a real wrong value on the owned path. `owned_generate_mipmap`
-/// (src/gl/texture.rs) takes no GL_RGB10_A2 texture (`known` lists RGBA8,
-/// sRGB8_A8, RGBA16F, R16F, R32F and the narrow formats), so the GL core's
-/// linear box filter then runs on the TILED storage and level 1 reads back
-/// with its last two rows 0. Remove the ignore with the fix (an RGB10_A2
-/// arm of `owned_generate_mipmap` through `read_texels` / `write_texels`,
-/// averaging field by field as `box_average_rgb10a2` does).
 #[test]
-#[ignore = "owned RGB10_A2 glGenerateMipmap runs the linear box filter on tiled storage (level 1 rows 2-3 read 0)"]
 fn a_texture_mipmaps_the_packed_word() {
     on_gc7000(|| {
         let (w, h) = (8u32, 8u32);
