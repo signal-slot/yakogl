@@ -17,7 +17,8 @@
 //!   `link`), as `tests/mali_glmark2_corpus.rs` does.
 //! * [`assert_matches`] compares per region: the words (a differing word is
 //!   listed with both disassemblies), the facts, the FAU words (computed
-//!   for gl_ref.py's draw, a 64x64 target, and its `--uniform-values`),
+//!   for gl_ref.py's draw, a 64x64 target or the size [`DRAWN_AT`] declares,
+//!   and its `--uniform-values`),
 //!   the secondary offset and the zero padding. Every `deqp_*` reference
 //!   is compared this way. [`assert_matches_unset`] is for a reference of
 //!   another family drawn without that option (`gm2_*`, `varymerge_*`),
@@ -84,10 +85,27 @@ use yakogl::shaderc::{ShcShader, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
 const LOG: usize = 4096;
 
-/// gl_ref.py's default draw: a 64x64 target, the viewport all of it, depth
-/// range 0,1: scale and offset both (32, 32, 0.5).
-const VIEWPORT_SCALE: [u32; 3] = [0x4200_0000, 0x4200_0000, 0x3f00_0000];
-const VIEWPORT_OFFSET: [u32; 3] = [0x4200_0000, 0x4200_0000, 0x3f00_0000];
+/// The width and height of gl_ref.py's default draw.
+const DEFAULT_DRAW_SIZE: u32 = 64;
+
+/// The references drawn at another size than [`DEFAULT_DRAW_SIZE`]: the
+/// program each expect.json names in `trace`, and the width and height of its
+/// target. These are vs_cube_edge_draw.py's (a 256x256 framebuffer object
+/// and `glViewport(0, 0, 256, 256)`).
+const DRAWN_AT: &[(&str, u32)] = &[("cube_lod_fs", 256), ("cube_lod_vs", 256), ("vs_cube_edge", 256)];
+
+/// The size the reference `json` was drawn at ([`DRAWN_AT`]).
+fn draw_size(json: &str) -> u32 {
+    let trace = after(json, "trace").and_then(|t| t.strip_prefix('"')?.split_once(".trace\""));
+    DRAWN_AT.iter().find(|d| trace.is_some_and(|t| t.0 == d.0)).map_or(DEFAULT_DRAW_SIZE, |d| d.1)
+}
+
+/// Component `c` of the viewport's scale, and of its offset too, in a draw
+/// of `size` by `size` with the viewport all of it and depth range 0,1:
+/// (size / 2, size / 2, 0.5).
+fn viewport(size: u32, c: u8) -> f32 {
+    [size as f32 / 2.0, size as f32 / 2.0, 0.5][usize::from(c)]
+}
 
 /// A reference on disk.
 pub struct Reference {
@@ -827,12 +845,11 @@ pub fn uniform_value(names: &[String], blocks: &[String], rows: &[(String, u16, 
     }
 }
 
-fn fau_values(f: &[FauWord], uv: &dyn Fn(u16) -> u32) -> Vec<u32> {
+fn fau_values(f: &[FauWord], size: u32, uv: &dyn Fn(u16) -> u32) -> Vec<u32> {
     let mut v: Vec<u32> = f
         .iter()
         .map(|w| match *w {
-            FauWord::Sysval(Sysval::ViewportScale, c) => VIEWPORT_SCALE[c as usize],
-            FauWord::Sysval(Sysval::ViewportOffset, c) => VIEWPORT_OFFSET[c as usize],
+            FauWord::Sysval(Sysval::ViewportScale | Sysval::ViewportOffset, c) => viewport(size, c).to_bits(),
             FauWord::BlendConstant(_) => 0,
             FauWord::Constant(c) => c,
             FauWord::Uniform { dword } => uv(dword),
@@ -840,11 +857,9 @@ fn fau_values(f: &[FauWord], uv: &dyn Fn(u16) -> u32) -> Vec<u32> {
                 let h = |d: Option<u16>| d.map_or(0, |d| f32_to_f16(uv(d)) as u32);
                 h(Some(lo)) | h(hi) << 16
             }
-            /* gl_ref.py draws into a pbuffer, which Mesa does not flip */
-            FauWord::FbWposYTransform(c) => {
-                let height = (2.0 * f32::from_bits(VIEWPORT_OFFSET[1])) as u32;
-                fb_wpos_y_transform(false, height, usize::from(c)).to_bits()
-            }
+            /* gl_ref.py draws into a pbuffer and vs_cube_edge_draw.py into a
+             * framebuffer object, neither of which Mesa flips */
+            FauWord::FbWposYTransform(c) => fb_wpos_y_transform(false, size, usize::from(c)).to_bits(),
         })
         .collect();
     if v.len() % 2 == 1 {
@@ -853,26 +868,17 @@ fn fau_values(f: &[FauWord], uv: &dyn Fn(u16) -> u32) -> Vec<u32> {
     v
 }
 
-fn facts(
-    out: &mut Vec<String>,
-    name: &str,
-    r: &Region,
-    wrc: u8,
-    preload: u64,
-    fau: &[FauWord],
-    uv: &dyn Fn(u16) -> u32,
-) {
+fn facts(out: &mut Vec<String>, name: &str, r: &Region, wrc: u8, preload: u64, ours: &[u32]) {
     if wrc != r.work_reg_count {
         out.push(format!("{name}: work_reg_count ours {wrc}, reference {}", r.work_reg_count));
     }
     if preload != r.preload {
         out.push(format!("{name}: preload ours {preload:#x}, reference {:#x}", r.preload));
     }
-    let ours = fau_values(fau, uv);
     let same = r.fau.as_ref().is_some_and(|t| {
         /* pan_shc lists the words as they are (an odd count); ours is padded to an even one */
         let pad = ours.len() == t.len() + 1 && t.len() % 2 == 1 && ours[t.len()] == 0;
-        (t.len() == ours.len() || pad) && t.iter().zip(&ours).all(|(t, o)| t.is_none_or(|t| t == *o))
+        (t.len() == ours.len() || pad) && t.iter().zip(ours).all(|(t, o)| t.is_none_or(|t| t == *o))
     });
     if !same {
         /* the reference as before ([w0, w1, ...], `null` for an unspecified word) */
@@ -908,6 +914,7 @@ pub fn differences_members(r: &Reference, pair: &Pair, members_set: bool) -> Vec
      * deqp_unitype_vsstruct_*); so is one loaded with
      * [`Reference::load_unset`] (`uniform_values` false) */
     let blocks = block_names(&r.vs, &r.fs);
+    let size = draw_size(&r.json);
     let member = |r: &(String, u16, u16, u16)| r.0.contains('.') && !r.0.starts_with("gl_") && !in_block(&blocks, &r.0);
     let values =
         r.uniform_values && (members_set || !pair.vs.uniforms.iter().chain(pair.fs.uniforms.iter()).any(member));
@@ -926,13 +933,13 @@ pub fn differences_members(r: &Reference, pair: &Pair, members_set: bool) -> Vec
     let var = trim(&pair.vs.code[end..]);
     let rp = region(&r.json, "vs.position").expect("the reference has vs.position");
     d.extend(word_diff("vs.position", &pos, &rp.words));
-    facts(&mut d, "vs.position", &rp, pair.vs.work_reg_count, pair.vs.preload, &pair.vs.fau, &uv_v);
+    facts(&mut d, "vs.position", &rp, pair.vs.work_reg_count, pair.vs.preload, &fau_values(&pair.vs.fau, size, &uv_v));
     match region(&r.json, "vs.varying") {
         Some(rv) => {
             d.extend(word_diff("vs.varying", &var, &rv.words));
             match pair.vs.secondary {
                 Some((off, preload, wrc)) => {
-                    facts(&mut d, "vs.varying", &rv, wrc, preload, &pair.vs.fau, &uv_v);
+                    facts(&mut d, "vs.varying", &rv, wrc, preload, &fau_values(&pair.vs.fau, size, &uv_v));
                     let off = off - (8 * start) as u32;
                     if Some(off) != secondary_offset(&r.json) {
                         d.push(format!("secondary_offset ours {off}, reference {:?}", secondary_offset(&r.json)));
@@ -961,7 +968,7 @@ pub fn differences_members(r: &Reference, pair: &Pair, members_set: bool) -> Vec
     let rf = region(&r.json, "fs.fragment").expect("the reference has fs.fragment");
     let fw = trim(&pair.fs.code);
     d.extend(word_diff("fs.fragment", &fw, &rf.words));
-    facts(&mut d, "fs.fragment", &rf, pair.fs.work_reg_count, pair.fs.preload, &pair.fs.fau, &uv_f);
+    facts(&mut d, "fs.fragment", &rf, pair.fs.work_reg_count, pair.fs.preload, &fau_values(&pair.fs.fau, size, &uv_f));
     if pair.fs.code.len() != padded(rf.words.len()) && rf.words == fw {
         d.push(format!("fs: {} words with padding, expected {}", pair.fs.code.len(), padded(rf.words.len())));
     }
