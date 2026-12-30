@@ -29,7 +29,7 @@
 //!   register of its own.
 //!
 //! What it cannot see: the GPU (the stand-in writes no pixel). Whether the
-//! derivatives come out right is the X2 rerun's.
+//! derivatives come out right is the board's (the cases pass on the X2).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_derivate_float_highp

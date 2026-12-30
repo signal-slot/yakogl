@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! GC7000 (i.MX8MP, measured on the Armadillo-X2): glBlitFramebuffer from the
 //! default framebuffer into a fixed-point texture that was cleared just
-//! before keeps the window's channel order (family `gc-blit-default-fb`,
-//! tools/cts/x2-gles3-families/; issue #24).
+//! before keeps the window's channel order (cause `gc-blit-default-fb`;
+//! issue #24).
 //!
 //! dEQP-GLES3 fbo.blit.default_framebuffer.<format>_{nearest,linear}_scale_
 //! blit_from_default and <format>_linear_out_of_bounds_blit_from_default
@@ -38,7 +38,7 @@
 //! test, one uniform colour (dEQP draws a grid; a uniform source makes
 //! NEAREST and LINEAR give the same exact values while the geometry,
 //! scaling and the out-of-bounds cut still decide which pixels change).
-//! The X2 rerun of the dEQP rows is the board's answer.
+//! The board's answer is the X2's run of the dEQP rows.
 //!
 //! HOST-ONLY: not a board result (tools/cts/README.md 2b).
 //!

@@ -14,9 +14,10 @@
 //!   (an sRGB target is B,G,R,A on this part like RGBA8, and glReadPixels,
 //!   glBlitFramebuffer and `take_pe_order` treat it as R,G,B,A) is outside
 //!   src/vivante.
-//! - `gc-rg-int-attachment` (116 cases). The GL core keeps an R or RG 8/16-bit
-//!   integer texture incomplete on the GC7000UL (`integer_texture_surface` has
-//!   no row for the classes 32-39 it is stored in since 102310ff). The back
+//! - `gc-rg-int-attachment` (116 cases). The GL core kept an R or RG 8/16-bit
+//!   integer texture incomplete on the GC7000UL (`integer_texture_surface` had
+//!   no row for the classes 32-39 it is stored in since 102310ff; cbc44b2d1
+//!   added them). The back
 //!   end's side, the draw into such a surface, is pinned here: each format's
 //!   own PE format, stride and output mode, at RT0 and in the 8-RT bank.
 //! - `gc-narrow-target` (27 cases) is the GL core's read-back of R8, RG8,

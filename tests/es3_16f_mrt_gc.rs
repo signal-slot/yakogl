@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! GC7000UL (i.MX8MP, measured on the Armadillo-X2): two RGBA16F colour
 //! targets, as renderbuffers and as texture levels, drawn in one draw and
-//! read back each (item fix-gc-attachment-view, family `gc-16f-target`,
-//! `tools/cts/x2-gles3-families/gc-16f-target.txt`, issue #24).
+//! read back each (item fix-gc-attachment-view, cause `gc-16f-target`,
+//! issue #24).
 //!
 //! A draw of several targets with a 64-bit one among them renders every
 //! target into a 4x4-tiled shadow of its own and untiles each into its

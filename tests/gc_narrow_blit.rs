@@ -2,8 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! GC7000 (i.MX8MP, measured on the Armadillo-X2): an R8 or RG8 texture
 //! cleared by the resolve engine and then copied with glBlitFramebuffer
-//! keeps its red (and green) (family `gc-narrow-target`,
-//! tools/cts/x2-gles3-families/; issue #24).
+//! keeps its red (and green) (cause `gc-narrow-target`; issue #24).
 //!
 //! dEQP-GLES3 fbo.color.repeated_clear.blit.tex2d.{r8,rg8} clears a 16x16
 //! texture framebuffer sixteen times, each time to another colour, and blits
@@ -30,7 +29,7 @@
 //! stand-in OSAL that keeps host memory and carries out the resolve
 //! engine's linear fills of each submitted stream (the only GPU work the
 //! sequence needs: every clear here is a whole clear). No GPU runs; the
-//! X2 rerun is the board's answer.
+//! board's answer is the X2's run of the cases.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_narrow_blit

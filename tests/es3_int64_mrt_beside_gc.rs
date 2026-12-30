@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! GC7000UL (i.MX8MP, Armadillo-X2): the dEQP-GLES3 `builtin_functions`
-//! cases of family `gc-builtin-int64-mrt-beside` (`tools/cts/
-//! x2-gles3-families/gc-builtin-int64-mrt-beside.txt`, issue #24), replayed
+//! cases of cause `gc-builtin-int64-mrt-beside` (fixed by 1471e6034 and
+//! f75e2ce3c; issue #24), replayed
 //! through the GL core as dEQP's shader executor issues them
 //! (glsShaderExecUtil.cpp `FragmentOutExecutor::execute`).
 //!

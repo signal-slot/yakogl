@@ -45,10 +45,10 @@ Host numbers are HOST-ONLY: the Linux OSAL runs no command stream, so only API e
 |---|---|---|
 | Transform feedback | GL core on the CPU for the three GPUs: the vertex shader runs for every captured vertex, with its texture look-ups on 2D, cube, 3D and 2D-array samplers (`src/shaderc/online/eval.rs` `TexelSource`, `src/gl/tf_capture.rs` `GlTexels`). Host `transform_feedback` 882 / 882; board: AM62P rows pass, gl_test 203 on the AM62P and the Pi 4 | `docs/es3/transform-feedback.md` |
 | Uniform blocks | host `tests/es3_ubo.rs` (dEQP `functional.ubo`, 2,032 cases); the GC7000 reads user blocks from memory with `load` (the four former link refusals pass on the host; the i.MX8MP constant-offset `load` run is open) | `docs/notes/gc-ubo-const-limit.md` |
-| Sized internal formats | the 35 colour formats of ES 3.0 table 3.2, converted at upload; the PowerVR samples every class but `RGB10A2` (its 10/10/10/2 render-target class, PBE pack A2R10B10G10 over F16 halves, is built in the back end, `6ccf7fdc`, `tests/es3_pvr_rgb10a2_rt.rs`; the GL core does not hand the surface over yet: `PVR_SAMPLED_TEXFMTS` lacks the class, so nothing is advertised), and the V3D samples every class (`cc1c6ede`; `RGB10A2` in its own class since `03f4bbd9`, its 10/10/10/2 render surface `735e24e8` and `089cf587`, `docs/notes/v3d-rgb10a2.md`; its GL-core read-back and CPU blit are done on the host: glReadPixels decode `8428875e`, implementation read pair `654b0620`, blit `18d83492` `4082f91a` `019aa841`; host only, the Pi 4 run is pending); the GC7000UL samples eight more classes (`dc83be67`, `541975a2`: R11G11B10F, RGB9E5, RGB10A2UI, RGBA8_SNORM, RGBA8UI/I, RGBA16UI/I) and samples RGBA32F/UI/I as two planes (`8f019dae`, `681b728b`, host-done, i.MX8MP run pending; R32I/UI and RG32I/UI are their own classes `GLES_TEXFMT_R32UI`/`R32I`/`RG32UI`/`RG32I` in the GL core since `d7d7357a`, sampled as `EXT_R32I` and `EXT_G32R32I` since `b5e04b14` (`GC_SAMPLED_TEXFMTS`), with texture attachment rows since `6c5b004f`; `docs/es3/gc-formats.md`) (ETC2 RGB now samples as `EXT_NONE`); host only, no board has run the V3D or GC7000UL classes | `docs/es3/sized-formats.md`, `docs/es3/pvr-formats.md`, `docs/es3/gc-formats.md` |
+| Sized internal formats | the 35 colour formats of ES 3.0 table 3.2, converted at upload; the PowerVR samples every class but `RGB10A2` (its 10/10/10/2 render-target class, PBE pack A2R10B10G10 over F16 halves, is built in the back end, `6ccf7fdc`, `tests/es3_pvr_rgb10a2_rt.rs`; the GL core does not hand the surface over yet: `PVR_SAMPLED_TEXFMTS` lacks the class, so nothing is advertised), and the V3D samples every class (`cc1c6ede`; `RGB10A2` in its own class since `03f4bbd9`, its 10/10/10/2 render surface `735e24e8` and `089cf587`, `docs/notes/v3d-rgb10a2.md`; its GL-core read-back and CPU blit are done on the host: glReadPixels decode `8428875e`, implementation read pair `654b0620`, blit `18d83492` `4082f91a` `019aa841`; host only, the Pi 4 run is pending); the GC7000UL samples eight more classes (`dc83be67`, `541975a2`: R11G11B10F, RGB9E5, RGB10A2UI, RGBA8_SNORM, RGBA8UI/I, RGBA16UI/I) and samples RGBA32F/UI/I as two planes (`8f019dae`, `681b728b`, their cases pass on the Armadillo-X2; R32I/UI and RG32I/UI are their own classes `GLES_TEXFMT_R32UI`/`R32I`/`RG32UI`/`RG32I` in the GL core since `d7d7357a`, sampled as `EXT_R32I` and `EXT_G32R32I` since `b5e04b14` (`GC_SAMPLED_TEXFMTS`), with texture attachment rows since `6c5b004f`; `docs/es3/gc-formats.md`) (ETC2 RGB now samples as `EXT_NONE`); no board has run the V3D classes | `docs/es3/sized-formats.md`, `docs/es3/pvr-formats.md`, `docs/es3/gc-formats.md` |
 | ETC2/EAC compressed formats | all ten ES 3.0 formats are accepted on the PowerVR, GC7000UL and V3D: four as blocks (the V3D mask holds their classes since #354), six decoded at upload (`src/gl/etc2.rs`, decoded against Mesa's outputs); the PowerVR samples its four block classes in a 2D array by layer on the native array copy (`81bfac76`, `tests/es3_pvr_etc_array.rs`); host only, no board has sampled a decoded class; native sampling of the six is a later item; host dEQP before/after at plan #354 (`docs/notes/etc2-eac.md` §7): the ETC2/EAC names that reach the GL calls go 2→10 on the V3D and 4→10 on the PowerVR and GC7000UL library, no case moves Pass→Fail, every picture verdict there is the host reading black | `docs/notes/etc2-eac.md`, `docs/es3/sized-formats.md` |
 | Occlusion queries | counted on the three back ends; board: AM62P passes, Pi 4 read 0 (gl_test 196) until `9b1ce2ff`, board rerun left | `docs/es3/occlusion-query.md` |
-| Integer colour render targets | PowerVR: all nineteen as a draw's one colour attachment (board: gl_test 200); host since: the int/uint outputs and the narrow colour output arrays pinned in the byte model (`4e59fb2a`, `tests/es3_pvr_int_output.rs`, `tests/es3_pvr_fragout_array.rs`), a partial colour mask keeps an integer target's masked channels through a frame load and `olchk` (`fea19063`, `tests/es3_pvr_int_mask.rs`), the compiler writes up to four outputs each in its target's `mrt_layout` place, an integer output beside another layout included (`e660d5d9`, `tests/es3_pvr_mrt4.rs`), the back end draws four colour targets (`e329c01a`), and an integer attachment beside an attachment of another class or layout is drawn through the draw's mixed key, a continued frame reloading every colour target (`90452224`, `802c2b35`, `int_targets_drawn` in `src/pvr/backend.rs`, `tests/es3_pvr_int_mixed_gl.rs`, `tests/es3_pvr_mrt_load.rs`); still refused by name in such a mix (`src/core/gpu/pvr/target_keys.rs`, pinned list by list in `tests/es3_pvr_int_beside.rs`): blending, a colour mask that keeps some channels, a `GL_NONE` draw buffer between the targets, `SRGB8_ALPHA8` beside an integer target, `RGB10_A2` beside any other target (`REFUSE_RGB10A2_MRT`, `src/pvr/backend.rs`), more than the three draw buffers a mixed key carries (`SHC_MIXED_MAX_TARGETS`), and a mix of integer and other layouts past the pixel's four output registers; integer attachments of one layout past the four output registers (up to four attachments) are drawn with the attachments that do not fit stored to tile buffers and loaded back by the end-of-tile program of the layout (`eot2_tb1`, `eot3_tb`, `eot3_tb12`, `eot4_tb2`, `eot4_tb3`; `src/core/gpu/pvr/mrt_layout.rs`, `tests/pvr_int_spill.rs`; host only, not yet run on a board); the pixels are board work; V3D: all nineteen, the float ones and the ES 2.0 formats on any attachment, host only (`src/v3d/state.rs` `rt_format`, `tests/es3_int_rt_v3d.rs`); GC7000UL: 17 of the 19 (`0087345f`, `docs/es3/int-rt-gc.md`: RGBA16I/UI and RG32I/UI drawn through the 64-bit tiled shadow, RGBA32I/UI refused by name, no hardware format), host only | `docs/es3/pvr-formats.md` section 10, `docs/es3/int-rt-gc.md`, `docs/online-shaderc/v3d-backend.md` |
+| Integer colour render targets | PowerVR: all nineteen as a draw's one colour attachment (board: gl_test 200); host since: the int/uint outputs and the narrow colour output arrays pinned in the byte model (`4e59fb2a`, `tests/es3_pvr_int_output.rs`, `tests/es3_pvr_fragout_array.rs`), a partial colour mask keeps an integer target's masked channels through a frame load and `olchk` (`fea19063`, `tests/es3_pvr_int_mask.rs`), the compiler writes up to four outputs each in its target's `mrt_layout` place, an integer output beside another layout included (`e660d5d9`, `tests/es3_pvr_mrt4.rs`), the back end draws four colour targets (`e329c01a`), and an integer attachment beside an attachment of another class or layout is drawn through the draw's mixed key, a continued frame reloading every colour target (`90452224`, `802c2b35`, `int_targets_drawn` in `src/pvr/backend.rs`, `tests/es3_pvr_int_mixed_gl.rs`, `tests/es3_pvr_mrt_load.rs`); still refused by name in such a mix (`src/core/gpu/pvr/target_keys.rs`, pinned list by list in `tests/es3_pvr_int_beside.rs`): blending, a colour mask that keeps some channels, a `GL_NONE` draw buffer between the targets, `SRGB8_ALPHA8` beside an integer target, `RGB10_A2` beside any other target (`REFUSE_RGB10A2_MRT`, `src/pvr/backend.rs`), more than the three draw buffers a mixed key carries (`SHC_MIXED_MAX_TARGETS`), and a mix of integer and other layouts past the pixel's four output registers; integer attachments of one layout past the four output registers (up to four attachments) are drawn with the attachments that do not fit stored to tile buffers and loaded back by the end-of-tile program of the layout (`eot2_tb1`, `eot3_tb`, `eot3_tb12`, `eot4_tb2`, `eot4_tb3`; `src/core/gpu/pvr/mrt_layout.rs`, `tests/pvr_int_spill.rs`; host only, not yet run on a board); the pixels are board work; V3D: all nineteen, the float ones and the ES 2.0 formats on any attachment, host only (`src/v3d/state.rs` `rt_format`, `tests/es3_int_rt_v3d.rs`); GC7000UL: all nineteen (`docs/es3/int-rt-gc.md`: 17 since `0087345f`, RGBA16I/UI and RG32I/UI drawn through the 64-bit tiled shadow; RGBA32I/UI, which has no hardware format, as two `G32R32F` planes since `9e2e67805`, `tests/es3_rgba32_int_rt_gc.rs`) | `docs/es3/pvr-formats.md` section 10, `docs/es3/int-rt-gc.md`, `docs/online-shaderc/v3d-backend.md` |
 | `glBlitFramebuffer` | colour on the CPU, shared by the three back ends; depth on the CPU into a depth texture from a depth texture or renderbuffer (host only, `tests/es3_blit_ds.rs`); depth into a renderbuffer or the window, depth from the window, and all stencil refused by name | `src/gl/blit.rs`, RC8 |
 | sRGB | PowerVR renders and samples (board: gl_test 204); the GC7000UL renders and samples, host only (RC7); the V3D renders and clears it and samples it, host only (the `rt_format` row and the job words through the GL API, `1739830f`; B3, the first triangle, is a board check) | `docs/es3/srgb.md` |
 | Buffer mapping and pixel buffers | host; board: gl_test 205 on the AM62P and the Pi 4 | |
@@ -224,14 +224,14 @@ pages of a row, so an entry with more fails than that is named by counts only.
 
 | dEQP group | Families (cause) and whether the host predicted them |
 |---|---|
-| `default_vertex_attrib`, `clipping`, `color_clear` | `gc-select-nonsquare-attrib` (the compiler gives a non-square matrix attribute read past column 0 no attribute row), board-only (host-traced afterwards) |
-| `draw`, `draw_buffers_indexed` | `gc-draw-int-byte-short-attrib` (integer byte/short vertex arrays fetched in place), board-only; `gc-draw-buffers-indexed-ext-absent` (the GL does not report `GL_EXT_draw_buffers_indexed` or `GL_KHR_blend_equation_advanced`, the cases end NotSupported), host-predicted |
-| `fbo` (blit, color, completeness, invalidate, render, msaa, multiview) | integer colour render targets refused by name (RC1, fixed since), partly host-predicted; `gc-rg-int-attachment` (R and RG integer texture attachments), board-only; `gc-narrow-target` (R8/RG8/RGB8/RGB565 targets after a clear, a blend or sharing), board-only; `gc-srgb-target` (RC7: sRGB8_ALPHA8 targets and their blit conversion), board-only; `gc-blit-default-fb` (RC8: blits from the default framebuffer; the sRGB8_ALPHA8 blits to it are `gc-srgb-target`), partly; `rc8-blit-msaa` (RC8: `GL_MAX_SAMPLES` 1, multisample renderbuffers), partly; `rc17-fbo-completeness` (RC17: completeness answers), board-only; `gc-multiview-ext-absent` (multiview not reported, NotSupported), host-predicted; `gc-derivate-msaa4` (see shaders); `gc-color-buffer-float-absent` (the GL does not report `GL_EXT_color_buffer_float`, so R32F, RG32F, RGBA32F and R11F_G11F_B10F are no render target and `fbo.color`, `blit.conversion`, `blit.default_framebuffer`, `invalidate.format` and `render` cases on them end NotSupported, correctly; the GC7000UL lacks the 32-bit float surface), host-predicted; `gc-msaa-fbo-off` (the image is built without `msaa-fbo`: `GL_MAX_SAMPLES` 1, so `completeness.samples` and `rbo_multisample_4` end NotSupported; the cause of `rc8-blit-msaa`, a gap that `MSAA_FBO=1` closes for measurement), host-predicted; 16F targets read back (fixed since), partly; `gl-fbo-float-unsized-renderable` (an unsized `GL_RED` / `GL_RG` float texture taken as colour-renderable without `GL_EXT_color_buffer_float`: 'Framebuffer checked as complete, expected incomplete', in `fbo.completeness.renderable.texture.color0`; fixed by `b5e6e7d8d`, the family stays until a board slice built at or after that commit shows these cases passing) |
+| `default_vertex_attrib`, `clipping`, `color_clear` | `gc-select-nonsquare-attrib` (the compiler gave a non-square matrix attribute read past column 0 no attribute row; fixed by `7ed8b6e66`, `tests/es3_nonsquare_attrib_gc.rs`), board-only (host-traced afterwards) |
+| `draw`, `draw_buffers_indexed` | `gc-draw-int-byte-short-attrib` (integer byte/short vertex arrays fetched in place as floats; fixed by `972105823`, `tests/es3_int_attrib_gc.rs`), board-only; `gc-draw-buffers-indexed-ext-absent` (the GL does not report `GL_EXT_draw_buffers_indexed` or `GL_KHR_blend_equation_advanced`, the cases end NotSupported), host-predicted |
+| `fbo` (blit, color, completeness, invalidate, render, msaa, multiview) | integer colour render targets refused by name (RC1, fixed since), partly host-predicted; `gc-rg-int-attachment` (R and RG integer texture attachments; fixed by `cbc44b2d1`), board-only; `gc-narrow-target` (R8/RG8/RGB8/RGB565 targets after a clear, a blend or sharing; fixed by `4ebad75c0`, `1c86ffb04`, `93215abe2` and `e52410070`), board-only; `gc-srgb-target` (RC7: sRGB8_ALPHA8 targets and their blit conversion; fixed by the `PE_LOGIC_OP` sRGB bit, `src/vivante/backend_tests_colour_formats.rs`, and by `1a3d6a91` and `69fdd88c5`), board-only; `gc-blit-default-fb` (RC8: blits from the default framebuffer, fixed by `93215abe2`, `tests/es3_blit_default_fb_gc.rs`; the sRGB8_ALPHA8 blits to it are `gc-srgb-target`), partly; `rc8-blit-msaa` (RC8: `GL_MAX_SAMPLES` 1, multisample renderbuffers), partly; `rc17-fbo-completeness` (RC17: completeness answers; fixed by `b5e04b14`, `6c5b004f`, `8f019daec`, `c558647bf` and, for RGBA32I/UI, `9e2e67805`), board-only; `gc-multiview-ext-absent` (multiview not reported, NotSupported), host-predicted; `gc-derivate-msaa4` (see shaders); `gc-color-buffer-float-absent` (the GL does not report `GL_EXT_color_buffer_float`, so R32F, RG32F, RGBA32F and R11F_G11F_B10F are no render target and `fbo.color`, `blit.conversion`, `blit.default_framebuffer`, `invalidate.format` and `render` cases on them end NotSupported, correctly; the GC7000UL lacks the 32-bit float surface), host-predicted; `gc-msaa-fbo-off` (the image is built without `msaa-fbo`: `GL_MAX_SAMPLES` 1, so `completeness.samples` and `rbo_multisample_4` end NotSupported; the cause of `rc8-blit-msaa`, a gap that `MSAA_FBO=1` closes for measurement), host-predicted; 16F targets read back (fixed since), partly; `gl-fbo-float-unsized-renderable` (an unsized `GL_RED` / `GL_RG` float texture taken as colour-renderable without `GL_EXT_color_buffer_float`: 'Framebuffer checked as complete, expected incomplete', in `fbo.completeness.renderable.texture.color0`; fixed by `b5e6e7d8d`) |
 | `fragment_out` | the RGBA32I/UI outputs (RC1, fixed since), host-predicted; a 64-bit integer target beside another draw buffer (that build refused the draw; fixed since, `docs/notes/gc-int64-mixed-targets.md`), host-predicted; `rc14-mrt-draw-buffers` (RC14: `random` cases that need a fourth draw buffer, which the campaign's build did not have; the GC7000UL answers 4 since `a00c5fb9f`), partly; `gc-color-buffer-float-absent` (`Unsupported attachment format`: a float output of a format that needs `GL_EXT_color_buffer_float`) |
 | `rasterization` | `gc-line-interpolation` (major-axis weights of lines; the GC7000UL dEQP-GLES2 run lists the same names as hardware reference), board-only; `gc-msaa-fbo-off` (`Test requires 4x msaa rbo`) |
 | `multisample`, `negative_api` | `rc8-blit-msaa` (RC8) for `multisample`; for `negative_api`, `buffer.blit_framebuffer` got `GL_INVALID_FRAMEBUFFER_OPERATION` where dEQP expects `GL_INVALID_OPERATION`, because its RGBA32UI/RGBA32I framebuffers were incomplete on the GC7000UL; fixed by the two-plane RGBA32I/UI targets `9e2e67805`, host test `tests/es3_rgba32_int_rt_gc.rs` |
 | `implementation_limits` | `rc14-mrt-draw-buffers` (RC14: the `GL_MAX_DRAW_BUFFERS` of the campaign's build, before `a00c5fb9f` raised it to 4) |
-| `shaders.builtin_functions` | dEQP's shader executor (`glsShaderExecUtil.cpp`) draws every output of a `common` or `precision` case into a 32-bit integer renderbuffer of its own (a float as its bits), one per output and per matrix column, so the families follow the output type: `gc-builtin-rgba32-int-target` (an output of three or four components needs RGBA32I/UI, which the GC7000UL has no PE format for: the GL core refuses the draw by name, RC1), partly host-predicted. Not a GPU or compiler result: the unsplit `precision` entry outruns the image's watchdog window, so its last cases never begin and have no result; run it split (`docs/es3/board-recipe-imx8mp.md` step 16), as the X2 slices `tools/cts/log/2026-12-28-x2-gles3-622b54b4-rows27a/` and `tools/cts/log/2026-12-28-x2-gles3-622b54b4-rows27b/` did |
+| `shaders.builtin_functions` | dEQP's shader executor (`glsShaderExecUtil.cpp`) draws every output of a `common` or `precision` case into a 32-bit integer renderbuffer of its own (a float as its bits), one per output and per matrix column, so the families follow the output type: `gc-builtin-rgba32-int-target` (an output of three or four components needs RGBA32I/UI, which the GC7000UL has no PE format for: the GL core of that build refused the draw by name, RC1; drawn as two planes since `9e2e67805`, `tests/es3_rgba32_int_rt_gc.rs`), partly host-predicted. Not a GPU or compiler result: the unsplit `precision` entry outruns the image's watchdog window, so its last cases never begin and have no result; run it split (`docs/es3/board-recipe-imx8mp.md` step 16), as the X2 slices `tools/cts/log/2026-12-28-x2-gles3-622b54b4-rows27a/` and `tools/cts/log/2026-12-28-x2-gles3-622b54b4-rows27b/` did |
 | `shaders.derivate` | the RGBA32UI `float` surface was refused (RC1), fixed by `9e2e67805` and `d9ac4ea29`, host test `tests/gc_derivate_float_surface.rs`; `gc-derivate-msaa4` (`texture.msaa4`, RC8, not confirmed: no message), board-only |
 | `texture.compressed.astc` | `gc-astc-ext-absent` (the cases end NotSupported 'ASTC not supported': the board's GL advertises neither `GL_KHR_texture_compression_astc_ldr` nor `_hdr`, and the GC7000UL has no ASTC decoder — an absent optional extension, the same kind as `gc-multiview-ext-absent`, not a defect), nothing to fix; no board rerun changes it |
 | `texture.filtering.cube` | The group's `srgb_r8` / `srgb_rg8` format cases belong to `gc-srgb-r8-rg8-ext-absent` (the `texture.format.sized` row) |
@@ -241,16 +241,14 @@ pages of a row, so an entry with more fails than that is named by counts only.
 | `state_query` | `gc-draw-buffers-indexed-ext-absent` (`indexed.*`: the indexed-blend queries need `GL_EXT_draw_buffers_indexed` and `GL_KHR_blend_equation_advanced`, NotSupported), host-predicted; `rc14-mrt-draw-buffers` (`max_color_attachments` and `max_draw_buffers` of the campaign's build, before `a00c5fb9f`) and `rc8-blit-msaa` (`max_samples` 1), board-only in the host list's current form (their `getfloat` and `getinteger64` forms) |
 | `shaders.texture_functions` (the compile refusals the images carried, fixed on main after the image) | an older X2 image's `Op::Tex` arm refused every ES 3.00 offset, integer-result, 3D and projective look-up with one catch-all `Unsupported` (none of these cases is refused on current main), fixed by the selection work: the offset forms and `texelFetchOffset` by `1ce459159`, `textureProj` and `textureProjLod` by `b74ed8d10`; the shadow look-up with a texel offset, the projective shadow look-up and the projective look-up with a gradient or an offset (`gc-texfunc-shadow-offset`, `gc-texfunc-proj-shadow` and `gc-texfunc-proj-grad-offset`, retired: the generator's refusals are fixed by `2440d69cc` and the projective-gradient-offset work, host tests `tests/es3_shadow_offset_proj_gc.rs` and `tests/es3_proj_offset_gc.rs`, and no case of them is a not-pass case in the newest X2 slices); the shadow samplers of this group's `texture`, `texturelod` and `texturegrad` were refused by the compiler too (fixed with the `texture.shadow` row's compiler half; no case of the X2 slice `tools/cts/log/2026-12-26-x2-gles3-98fedc94-rows52p86-91/` still carries it) |
 | `shaders.texture_functions` | the `textureSize` cases (`gc-texfunc-texturesize-level`, retired: the refusal of a non-literal level and the wrong size at a base level are fixed, and the X2 rerun `tools/cts/log/2026-12-24-x2-gles3-05352bac-rows52-52/` passes every `texturesize` case); the offset, projective-lod and gradient variants on the 3D and integer samplers that failed at compile had the catch-all `Unsupported` of the row above (none is refused on main) |
-| `shaders.precision` | `gc-idiv-float-quotient` (`precision.int.highp_div_fragment`: signed integer division through f32, exact only below 2^24; fixed on the host, awaits an X2 rerun), board-only |
-| `uniform_api` | `gc-default-uniform-overflow` (`uniform_api.random` default-block uniforms plus literals past the 320 constant registers; host fix landed, awaits an X2 rerun) |
+| `shaders.precision` | `gc-idiv-float-quotient` (`precision.int.highp_div_fragment`: signed integer division through f32, exact only below 2^24; fixed by `b6bbee768`, `tests/gc_idiv_exact.rs`), board-only |
+| `uniform_api` | `gc-default-uniform-overflow` (`uniform_api.random` default-block uniforms plus literals past the 320 constant registers; fixed by `8348fcbfe`, `tests/gc_default_uniform_overflow.rs`) |
 
 The rows after `shaders.derivate` are the dEQP groups the
 `families` command still lists beyond these: the campaign's ASTC cases, and
 the groups of the older X2 slices (no longer in the tree; measured on the
-Armadillo-X2) whose rule files under `tools/cts/x2-gles3-families/` name
-their cause. Each of those rows gives the cause from the rule file's header,
-the commit that fixes it where one has landed, and whether a board rerun
-still has to confirm it; an open family (no fix commit) is a plan item, and
+Armadillo-X2). Each of those rows gives the cause and, where one has landed,
+the commit that fixes it; an open family (no fix commit) is a plan item, and
 an `unclassified-*` family keeps its 'cause not yet known' until a classify
 item names it.
 
@@ -272,10 +270,9 @@ Verdin i.MX8MP):
   behind it in the same table entry have no result (NoResult); issue to be
   filed.
 
-Rule files of the older X2 images and of the
-traced groups, each named here with its cause (the rule file's `#` lines
-hold the detail and the fix commit; a retired family has no file and its fix
-is named here):
+Families of the older X2 images and of the
+traced groups, each named here with its cause and its fix (a retired family
+has no rule file):
 
 - `shaders.builtin_functions`: mat4, mat4x2 and mat4x3 results have four
   columns, which dEQP's shader executor declares as fragment outputs at
@@ -283,34 +280,42 @@ is named here):
   `a00c5fb9f`, host test `tests/es3_draw_buffers4_gc.rs`);
   `gc-builtin-int64-mrt-beside`
   (each output or matrix column is drawn into a 32-bit integer renderbuffer
-  of its own; a 64-bit integer target beside another draw buffer is refused).
+  of its own; a 64-bit integer target beside another draw buffer was refused,
+  fixed by `1471e6034` and `f75e2ce3c`, `tests/es3_int64_mrt_beside_gc.rs`).
 - `shaders.derivate`: `gc-derivate-basic-highp` (`texture.basic` highp cases
   sample a `GL_RGBA32F` texture that the core held as RGBA16F halves, so the
-  derivative steps were fp16-quantised).
+  derivative steps were fp16-quantised; fixed by `681b728b8`,
+  `tests/gc_derivate_highp.rs`).
 - `texture.filtering.cube`, `texture.vertex` cube: the cube descriptor lacked
   `SEAMLESS_CUBE_MAP`, so a linear filter took its face-edge footprint from one
   face, in fragment and vertex-stage cube look-ups alike (fixed by `b7f131b85`
   and `00968d2e1`).
 - `texture.vertex` 3D: `gc-vertex-tex-3d-wrap` (the 3D descriptor's W wrap
-  carried the S mode instead of `wrap_r`; fixed on main).
-- `texture.mipmap`: `gc-mipmap-base-level` (the descriptor always names base
-  level 0); `gc-mipmap-lod-range` (the sampler never carried
-  `GL_TEXTURE_MIN_LOD` / `GL_TEXTURE_MAX_LOD`).
+  carried the S mode instead of `wrap_r`; fixed by `840ea7ec0`,
+  `tests/gc_vertex_tex_3d_wrap.rs`).
+- `texture.mipmap`: `gc-mipmap-base-level` (the descriptor always named base
+  level 0; fixed by `ec8449b17`, `tests/gc_tex_base_level.rs`);
+  `gc-mipmap-lod-range` (the sampler never carried `GL_TEXTURE_MIN_LOD` /
+  `GL_TEXTURE_MAX_LOD`; fixed by `53ad29a1e`, `tests/es3_lod_range_gc.rs`).
 - `texture.format.sized`, 32-bit formats: `gc-sized32-pre-r32-flip`
-  (`R32I/UI`, `RG32I/UI` refused at upload, 2D); `gc-sized-r32-3d-cube` (the
-  same cause for 3D and cube); `gc-sized32-pre-planes-halves` (`RG32F`,
-  `RGB32F`, `RGBA32F` stored as RGBA16F halves); `gc-sized32-pre-planes-refused`
-  (`RGB32I/UI`, `RGBA32I/UI` had no storage class and were refused).
+  (`R32I/UI`, `RG32I/UI` refused at upload, 2D; fixed by `b5e04b14`);
+  `gc-sized-r32-3d-cube` (the same cause and fix for 3D and cube);
+  `gc-sized32-pre-planes-halves` (`RG32F`, `RGB32F`, `RGBA32F` stored as
+  RGBA16F halves; fixed by `8f019daec` and `681b728b8`);
+  `gc-sized32-pre-planes-refused` (`RGB32I/UI`, `RGBA32I/UI` had no storage
+  class and were refused; fixed by `8f019daec`).
 - `texture.specification`: `gc-spec-pre-r32-flip`, `gc-spec-pre-planes-halves`
   and `gc-spec-pre-planes-refused` (the three `gc-sized32-*` causes above seen
   through teximage, texsubimage and texstorage); the random case
   `random_teximage2d.cube_7` is `GL_RGBA32I`, the refused-format cause (fixed
-  since, host test `tests/es3_spec_cube7_gc.rs`); `gc-spec-base-level-mip` (texstorage2d base-level cases of odd
-  non-power-of-two sizes at a high base level; not traced, the host does not
-  reproduce it).
+  since, host test `tests/es3_spec_cube7_gc.rs`); `gc-spec-base-level-mip`
+  (texstorage2d base-level cases of odd non-power-of-two sizes at a high base
+  level; the cause was not found, and the three cases pass in
+  `tools/cts/log/2026-12-18-imx8mp-gles3-x2-5b091df8-rows89-102/`).
 - `texture.swizzle`: `gc-swizzle-pre-descriptor` (images before 840ea7ec0 built
   the swizzle fields from the format alone and ignored
-  `GL_TEXTURE_SWIZZLE_*`).
+  `GL_TEXTURE_SWIZZLE_*`; fixed by `840ea7ec0`,
+  `tests/es3_tex_swizzle_gc.rs`).
 - `texture.units`, retired (every case the three families named passes in the
   X2 slice `tools/cts/log/2026-12-29-x2-gles3-622b54b4-rows92-106/`):
   `gc-units-3d` (level addresses of a mipmapped 3D texture from level 2 up
@@ -320,7 +325,8 @@ is named here):
   cause of `gc-units-cube-mixed`; fixed by `438359246`).
 - `shaders.texture_functions`: `texturelod` on a fixed-point `samplerCube`
   filtered linearly had the seamless-cube cause (fixed); `gc-texfunc-grad`
-  (the code generator refused `textureGrad`; fixed on main); a negative case
+  (the code generator refused `textureGrad`; fixed by `dddba8a04` and
+  `18192c5fc`, `tests/es3_texgrad_gc.rs`); a negative case
   was recorded Fail at an old image, and the current compiler refuses it
   correctly.
 - `state_query`: `GL_COMPRESSED_TEXTURE_FORMATS` listed 3 formats, the ES 3.0
@@ -329,11 +335,13 @@ is named here):
   (GL core, not GPU-specific; fixed by `6f7d77723`, host test
   `tests/es3_program_binary_hint.rs`);
   `gc-state-rgba32-texstorage` (`glTexStorage2D` of `GL_RGBA32I/UI` refused
-  at the old image).
+  at the old image; fixed by `8f019daec`).
 - `transform_feedback`: `gc-vs-outputs-14` (vertex shaders with 14 or more
-  outputs, wrong results in the GPU draw); `gc-xfb-varying-packing` (the
-  vertex shader refused at compile for 14-15 outputs by load balancing; fixed
-  on main).
+  outputs, wrong results in the GPU draw; fixed by `0a0b4c98e`, `ff50d511a`,
+  `fc7291d6a` and `2eea2c2d7`, `tests/gc_vs_outputs_14.rs`);
+  `gc-xfb-varying-packing` (the vertex shader refused at compile for 14-15
+  outputs by load balancing; fixed by `965d678b9`,
+  `tests/gc_xfb_varying_packing.rs`).
 
 Two things the table shows. First, the families the host predicted are the
 ones that go through GL API answers or the compiler's refusals: the integer
@@ -342,8 +350,9 @@ and 16F render targets, RC8, RC14, the missing extensions and the
 GPU's state to be seen: the narrow, sRGB and integer-attachment targets after
 a clear or blend, line interpolation, the vertex-fetch of byte and short
 arrays, the derivate surfaces, and the `unclassified-*` families, whose cause
-the host list does not show. Each `unclassified-*` family and each board-only
-family is a candidate issue for the stage-4 plans; issue #24 holds the
+the host list does not show. "Board-only" says how a cause was seen, not that
+it is still open. Each `unclassified-*` family, and each family with a rule file
+and no fix, is a candidate issue for the stage-4 plans; issue #24 holds the
 campaign.
 
 
@@ -354,7 +363,7 @@ campaign.
 | | |
 |---|---|
 | Layer | GL core, then each back end (integer fragment outputs through the PBE and their read-back) |
-| Done | GL core accepts the formats; the PowerVR writes all nineteen integer formats as a draw's one colour attachment; the V3D writes them, the float ones and the ES 2.0 formats among any attachments (host only); the GC7000UL draws 17 of the 19 (`0087345f`, `docs/es3/int-rt-gc.md`: RGBA16I/UI and RG32I/UI through the 64-bit tiled shadow, RGBA32I/UI refused by name), host only. Host tests: `tests/es3_int_rt.rs`, `tests/es3_int_rt_v3d.rs` |
+| Done | GL core accepts the formats; the PowerVR writes all nineteen integer formats as a draw's one colour attachment; the V3D writes them, the float ones and the ES 2.0 formats among any attachments (host only); the GC7000UL draws all nineteen (`docs/es3/int-rt-gc.md`: RGBA16I/UI and RG32I/UI through the 64-bit tiled shadow since `0087345f`, RGBA32I/UI as two `G32R32F` planes since `9e2e67805`). Host tests: `tests/es3_int_rt.rs`, `tests/es3_int_rt_v3d.rs` |
 | Left on the PowerVR | the over-budget `fragment_out.random` cases (`.0`, `.1`, `.8`, `.17`: four draw buffers that need the srgb mix, the four-target mixed key or the framebuffer budget) belong to plan #368 (pvr-srgb-mix, the four-target mixed key, pvr-budget-fb); their best result is NotSupported through `GL_FRAMEBUFFER_UNSUPPORTED`. The integer-beside-another draws, the partial colour masks of an integer target and the continued-frame reload are merged (`mrt-frameload`, `rc1-int-mixed`); the by-name refusals listed below (blending, a mask in a mix, a `GL_NONE` gap) are not cases of the dEQP lists and stay as the code has them. Host-done (`90452224`, `55561152`, `docs/notes/pvr-int-mixed-targets.md`): an integer colour attachment beside attachments of another class — each draw buffer keyed for its own target (`shc_blend_key_mixed`, `src/core/target_key.rs`), the variant of that key packing each colour output for its target's class into the pixel's four output registers (`chain::compile_fragment_for`, `chain::mixed_key_targets`), the draw accepted by `int_targets_drawn` (`src/pvr/backend.rs`): the 19 integer layouts beside the `RGBA8` class, `RGBA16F`, `R16F` and `R32F` attachments, two or three draw buffers; the end-of-tile emit and its PBE words are unchanged (each attachment already reads its own `source_pos`), and draws of one integer layout keep their key and their programs inside `int_targets_drawn` (dEQP's `modf` executor, drawn since `40a649ee`, `tests/es3_pvr_modf.rs`). Refused by name, each with its own log line: a colour mask that keeps some channels in the mix, blending, a `GL_NONE` draw buffer between targets, `SRGB8_ALPHA8` in a mix, and more than the three draw buffers a mixed key carries. A mix past the four output registers — any `RGBA32I` / `RGBA32UI` beside a target of another layout, `fragment_out.random` 9, 11, 18, 31, 50, 53, 62, 85, 89, 92 and 97 — has its mixed key and is drawn through tile buffers like one layout (`shc_mixed_layout` in `src/core/target_key.rs`; `tests/es3_pvr_int_mixed_gl.rs` F, G, H, `tests/es3_pvr_int_beside.rs`; host only). Attachments of ONE integer layout past the four registers — `modf`'s `vec3` / `vec4` (two `RGBA32UI`), `fragment_out.array.{int,uint}` of `rg32`, `rgba16` and `rgba32`, the matrix executors' four `RG32UI` / `RGBA32UI` — are drawn since the tile-buffer spill: the first attachment that does not fit and every one after it are stored to tile buffers and emitted by the end-of-tile program of the layout (`eot2_tb1`, `eot3_tb`, `eot3_tb12`, `eot4_tb2`, `eot4_tb3`; `src/core/gpu/pvr/mrt_layout.rs`, `tests/pvr_int_spill.rs`; host only, a spilled attachment is not loaded at the start of a continued frame). Host tests: `tests/es3_int_mixed_out_pvr.rs`, `tests/es3_int_mrt_alu_pvr.rs` (the RC1 `#[ignore]` gone: the integer output beside a float one lands), the PBE and end-of-tile words tests (`tests/pvr_pbe_mixed_words.rs`, `tests/pvr_eot_words_pin.rs`) and the mix and refusal tests in `src/pvr/backend_tests.rs` (`integer_targets_refuse_partial_masks_and_company` updated to draw the RGBA8 + R32UI mix), the `current_blend_key` tests in `src/gl/draw.rs` |
 | Left on the V3D | a board run (gl_test 200 on the Pi 4). Clears: the single-attachment integer quad is done (`e883be8f`, `CLEAR_FS_INT`, `docs/notes/v3d-int-clear.md`); a scissored or masked clear of several colour attachments is one quad from `src/v3d/clear_mrt.rs` since `7fa02269` (the fragment source `3c3e5470`, `docs/notes/v3d-mrt-clear.md` section 0; host tests `src/v3d/backend_tests.rs`, `tests/es3_mrt_clear_v3d.rs`, `tests/es3_mrt_ds_clear_v3d.rs`, `tests/es3_fragops_scissor_v3d.rs`, `tests/es3_four_rt_v3d.rs`, the GL core's hand-off `tests/es3_mrt_gl.rs` `f83041f6`). Left: the board pixel check that an attachment the quad leaves out keeps its bytes (`docs/notes/v3d-mrt-clear.md` section 5a), which is the Pi 4 rerun of FO6 and M1 |
 | Float targets | Not the `shaders.derivate` fails: those 15 rows are `texture.msaa4` (a 4-sample RGBA8 renderbuffer) and belong to RC8 and #339; the `fbo_float` cases render into RGBA32UI (`docs/notes/es3-float-targets.md`, plan #343, `fda14025`). `GL_EXT_color_buffer_float` is the work of plan #360. Today the ES 3.0 build claims `GL_EXT_color_buffer_half_float` (`src/gl/state.rs:112`, `:276`) and no 32-bit float extension, and R32F is wrongly complete (`src/gl/framebuffer.rs:697`; plan #325 board-mrt). Per-GPU decision (plan #360, `docs/notes/es3-float-targets.md` section 7, `docs/es3/sized-formats.md`, `docs/es3/backend-caps.md`): `GL_EXT_color_buffer_half_float` stays claimed on every GPU. `GL_EXT_color_buffer_float` is claimed only by the V3D 4.2 build, under the Cargo feature `color-buffer-float` (off by default), once the V3D arm draws and reads back R16F, RG16F, RGBA16F, R32F, RG32F, RGBA32F and R11F_G11F_B10F. PowerVR BXS-4-64 does not claim it (Mesa pco's R32F is not 32-bit precise; the arm is an issue draft, `docs/es3/pvr-formats.md`); GC7000UL does not claim it (the capability is false: RGBA32F needs two `G32R32` planes). Without the extension R32F stops being colour-renderable, as ES 3.0 requires, like RG32F, RGBA32F and R11F_G11F_B10F |
@@ -366,7 +375,7 @@ campaign.
 | Layer | GL core (upload, storage, conversion), then each back end (sampling the format; isampler / usampler) |
 | Done | the 35 colour formats of ES 3.0 table 3.2 are converted at upload (`docs/es3/sized-formats.md`); the PowerVR samples every class but `RGB10A2` (`docs/es3/pvr-formats.md`); host test `tests/es3_sized_formats.rs` |
 | Done since | ETC2/EAC (plan #354): the V3D mask holds the four ETC2 block classes, and the six formats with no block class are decoded on the CPU at upload into R16F, RGBA16F, RGBA8 and SRGB8_ALPHA8 on all three back ends (`docs/notes/etc2-eac.md`, `docs/es3/sized-formats.md`; host only). V3D: every class (`cc1c6ede`; `RGB10A2` as its own class since `03f4bbd9` — its 10/10/10/2 render surface and TLB words `735e24e8`, the GL-core surface, bits and CPU mipmap chain `089cf587`, the job words and clamped-clear tests `6770479e`, field-wise CPU mipmaps, the CPU colour blit `18d83492` `4082f91a` `019aa841`, glReadPixels decode `8428875e` and the implementation read pair `654b0620`, `docs/notes/v3d-rgb10a2.md`, `docs/es3/backend-caps.md`). GC7000UL: eight classes (`dc83be67`, `541975a2`), the R32/RG32 integer classes, the 128-bit classes as two planes, the compressed sRGB ETC2 pair and the ten narrow classes (R8/RG8 snorm, R8/RG8 and R16/RG16 integer; `gc-narrow-flip`); integer look-ups select as the float look-up (`docs/es3/gc-formats.md`). Both host only |
-| Left | PowerVR: the AM62P run of the integer cube, 3D and 2D-array samplers (they select since the stacked arms take the return type; host-tested only), and `RGB10A2` in its own class (it needs a 10/10/10/2 unorm render-target class first, then the framebuffer guard and `glGenerateMipmap` in the GL core). GC7000UL: every ES 3.0 sampling class is in `GC_SAMPLED_TEXFMTS` on the host (RGBA32F/UI/I as two planes, host-done: `8f019dae` mask, descriptor pair and companion slot, `681b728b` GL_RGBA32F stored in the 128-bit class; the i.MX8MP board run is pending, `docs/es3/board-recipe-imx8mp.md`; R32I/UI and RG32I/UI as own classes `d7d7357a` `b5e04b14`, the narrow R8/RG8/snorm/integer classes `gc-narrow-flip`; texture attachment rows `6c5b004f`, drawn through the pixel engine: `tests/es3_int32_rt_gc.rs`); no ES 3.0 format is refused at upload; the host dEQP count of that run and the GC7000UL board run are pending. V3D: the GL-core 10/10/10/2 decode for read-back and the CPU colour blit of the RGB10_A2 surface are done on the host (`src/gl/framebuffer.rs` `read_pixels` decodes the word for GL_RGBA/GL_UNSIGNED_BYTE and returns it unchanged for GL_RGBA/GL_UNSIGNED_INT_2_10_10_10_REV, `8428875e`; `GL_IMPLEMENTATION_COLOR_READ_FORMAT`/`_TYPE` answer that pair for an RGB10_A2 read buffer where the class is stored, `654b0620`; `src/gl/blit.rs` copies the word for renderbuffer and texture attachments, `18d83492` `4082f91a` `019aa841`; host tests `tests/es3_rgb10a2_readback_v3d.rs`, `tests/es3_rgb10a2_blit_v3d.rs`, `tests/es3_rgb10a2_blit_rb_v3d.rs`, `tests/es3_rgb10a2_pack_v3d.rs`; builds where the class falls back to RGBA8 are unchanged; `docs/notes/v3d-rgb10a2.md`; the Pi 4 run is pending); the compiler's refusals of `texelFetch`, offsets, 2D-array/3D look-ups, `textureGrad`, vertex-stage look-ups of the 32-bit classes and shadow look-ups are all gone (host only: `tests/es3_grad_v3d.rs`, `tests/es3_vs_ret32_v3d.rs`, `tests/es3_shadow_v3d.rs`, the Mesa pins of `tests/fixtures/v3d_mesa_pins.txt`); the V3D draw-time sampler compare is done on the host (`455c3bb5`, pinned by `84d8c388`): `sampler_for` packs with the binding's compare op through `v3d_tex_pack_sampler_compare` (`v3d::texture::pack_sampler`) and its sampler cache key holds the compare function, pinned in `src/v3d/backend_tests.rs` (`a_depth_sampler_record_holds_mesa_s_compare_words`, `equal_compare_bindings_share_a_sampler_record`); not done: the reference clamp to [0, 1] for a fixed-point depth texture (`compare_op` bit 3 is set by `src/gl/draw.rs`, nothing in the compiler reads it; `docs/notes/v3d-shadow.md` (d)); the Pi 4 run is pending: the shadow rows of `tools/cts/pi4-gles3-tree.txt` rerun later; host dEQP `texture.shadow` is Fail before and after on all three, HOST-ONLY (black read-back; on the GC7000UL the compile refusal that failed every case is gone — the shadow-compiler work, host test `tests/es3_shadow_gc.rs` — and the host dEQP run of `texture.shadow` with those fixes, `GPU=vivante`, shows no compile refusals; the board rerun is pending) |
+| Left | PowerVR: the AM62P run of the integer cube, 3D and 2D-array samplers (they select since the stacked arms take the return type; host-tested only), and `RGB10A2` in its own class (it needs a 10/10/10/2 unorm render-target class first, then the framebuffer guard and `glGenerateMipmap` in the GL core). GC7000UL: every ES 3.0 sampling class is in `GC_SAMPLED_TEXFMTS` on the host (RGBA32F/UI/I as two planes, host-done: `8f019dae` mask, descriptor pair and companion slot, `681b728b` GL_RGBA32F stored in the 128-bit class; the 32-bit classes' cases pass on the Armadillo-X2; R32I/UI and RG32I/UI as own classes `d7d7357a` `b5e04b14`, the narrow R8/RG8/snorm/integer classes `gc-narrow-flip`; texture attachment rows `6c5b004f`, drawn through the pixel engine: `tests/es3_int32_rt_gc.rs`); no ES 3.0 format is refused at upload. V3D: the GL-core 10/10/10/2 decode for read-back and the CPU colour blit of the RGB10_A2 surface are done on the host (`src/gl/framebuffer.rs` `read_pixels` decodes the word for GL_RGBA/GL_UNSIGNED_BYTE and returns it unchanged for GL_RGBA/GL_UNSIGNED_INT_2_10_10_10_REV, `8428875e`; `GL_IMPLEMENTATION_COLOR_READ_FORMAT`/`_TYPE` answer that pair for an RGB10_A2 read buffer where the class is stored, `654b0620`; `src/gl/blit.rs` copies the word for renderbuffer and texture attachments, `18d83492` `4082f91a` `019aa841`; host tests `tests/es3_rgb10a2_readback_v3d.rs`, `tests/es3_rgb10a2_blit_v3d.rs`, `tests/es3_rgb10a2_blit_rb_v3d.rs`, `tests/es3_rgb10a2_pack_v3d.rs`; builds where the class falls back to RGBA8 are unchanged; `docs/notes/v3d-rgb10a2.md`; the Pi 4 run is pending); the compiler's refusals of `texelFetch`, offsets, 2D-array/3D look-ups, `textureGrad`, vertex-stage look-ups of the 32-bit classes and shadow look-ups are all gone (host only: `tests/es3_grad_v3d.rs`, `tests/es3_vs_ret32_v3d.rs`, `tests/es3_shadow_v3d.rs`, the Mesa pins of `tests/fixtures/v3d_mesa_pins.txt`); the V3D draw-time sampler compare is done on the host (`455c3bb5`, pinned by `84d8c388`): `sampler_for` packs with the binding's compare op through `v3d_tex_pack_sampler_compare` (`v3d::texture::pack_sampler`) and its sampler cache key holds the compare function, pinned in `src/v3d/backend_tests.rs` (`a_depth_sampler_record_holds_mesa_s_compare_words`, `equal_compare_bindings_share_a_sampler_record`); not done: the reference clamp to [0, 1] for a fixed-point depth texture (`compare_op` bit 3 is set by `src/gl/draw.rs`, nothing in the compiler reads it; `docs/notes/v3d-shadow.md` (d)); the Pi 4 run is pending: the shadow rows of `tools/cts/pi4-gles3-tree.txt` rerun later; host dEQP `texture.shadow` is Fail before and after on all three, HOST-ONLY (black read-back; on the GC7000UL the compile refusal that failed every case is gone — the shadow-compiler work, host test `tests/es3_shadow_gc.rs` — and on the Armadillo-X2 no `texture.shadow` case fails) |
 
 ### RC3. Transform feedback
 
@@ -390,7 +399,7 @@ The online compiler takes the shadow, projective and 3D bias forms; the 2D
 and cube shadow cases pass or warn (180 QualityWarning). Since the AM62P run (`ad2b5ed`): every shadow look-up form compiles and a
 LINEAR sampler over one level compares per texel (`d7b2cf8b`, host). Left: the
 108 `texture.shadow.2d_array` failures (RC6) are host-done: mipmap PCF and mirrored-repeat weights (`919db72b`), cube PCF (`43af85d7`). The PowerVR host has no shadow gap left; the `texture.shadow.{2d,2d_array,cube}` rows are board pending (AM62P rerun).
-V3D: the draw-time sampler compare is done on the host (`455c3bb5`, pinned by `84d8c388`: `sampler_for` packs with the binding's compare op through `v3d_tex_pack_sampler_compare` and keys its cache on the compare function, `src/v3d/backend_tests.rs`); not done: the reference clamp for a fixed-point depth texture (`docs/notes/v3d-shadow.md` (d)); the shadow rows have run on the Pi 4 at `87881c78` (images T08, T09): every `texture.shadow` case Fails (`RC5-shadow` of the Pi 4 family table; host fix in review, board rerun pending). GC7000UL: the refusal is fixed — the sampler half by `7f58523dd`, the compiler half by `8b2fa331d` and `755555c65` (host test `tests/es3_shadow_gc.rs`; `docs/notes/gc-shadow-compare.md`) — and the host dEQP run of `texture.shadow` with those fixes (`GPU=vivante`, HOST-ONLY: compile outcomes are real) shows no compile refusals; the X2 board rerun is pending.
+V3D: the draw-time sampler compare is done on the host (`455c3bb5`, pinned by `84d8c388`: `sampler_for` packs with the binding's compare op through `v3d_tex_pack_sampler_compare` and keys its cache on the compare function, `src/v3d/backend_tests.rs`); not done: the reference clamp for a fixed-point depth texture (`docs/notes/v3d-shadow.md` (d)); the shadow rows have run on the Pi 4 at `87881c78` (images T08, T09): every `texture.shadow` case Fails (`RC5-shadow` of the Pi 4 family table; host fix in review, board rerun pending). GC7000UL: the refusal is fixed — the sampler half by `7f58523dd`, the compiler half by `8b2fa331d` and `755555c65` (host test `tests/es3_shadow_gc.rs`; `docs/notes/gc-shadow-compare.md`) — and the host dEQP run of `texture.shadow` with those fixes (`GPU=vivante`, HOST-ONLY: compile outcomes are real) shows no compile refusals; on the Armadillo-X2 no `texture.shadow` case fails (the `texture.shadow` row under "GC7000UL (i.MX8MP) failures by group").
 
 ### RC6. 2D-array textures sampled as one tall image (PowerVR)
 
@@ -502,10 +511,10 @@ dEQP at `e6c58ad0` against `e55bcfd5` (HOST-ONLY): on the PowerVR
 and no `functional.ubo` case changes verdict or is refused at compile or link
 (`ubo-limits.md` section 4). The AM62P board run (`functional.ubo`,
 `implementation_limits`, a 16384-byte block read at its first and last dword)
-is pending. Left: the uniform-block size and the
-combined uniform components on the GC7000UL (6144 / 1536, `gl/context.rs:116,140`:
-the compiler path is done, the i.MX8MP board proof and the cfg arm are left,
-`docs/notes/ubo-limits.md` section 5),
+is pending. The uniform-block size and the
+combined uniform components on the GC7000UL are closed too (16384 and 50688
+since `a6854269`, the blocks read with `load`, `tests/gc_ubo_memory_load.rs`).
+Left:
 `MAX_VERTEX_OUTPUT_COMPONENTS` 60 on the PowerVR and the GC7000UL (`gl/context.rs:262`; 64 is
 reachable on paper, issue open; host dEQP: 4 `implementation_limits` and 8
 `state_query` rows on each), the V3D's run-time index into a uniform array
@@ -696,8 +705,8 @@ Upload refusals in `fbo.completeness` (a case that ends in
 `es3_storage_or_refuse`): the PowerVR and the V3D refuse no format of ES 3.0
 table 3.2, and neither does the GC7000UL since the 32-bit integer formats got
 classes (R32I/UI, RG32I/UI, the 128-bit planes; `docs/es3/gc-formats.md`
-section 3): its 32-bit integer *render targets* RGBA32I/UI stay refused by
-name (`docs/es3/int-rt-gc.md`).
+section 3): its 32-bit integer *render targets* RGBA32I/UI are drawn as two
+planes since `9e2e67805` (`docs/es3/int-rt-gc.md`).
 `tests/es3_sized_formats.rs`,
 `the_formats_a_back_end_refuses_to_upload_are_listed`, pins the list per back
 end. Every other `fbo.completeness` failure is a framebuffer verdict, not an
@@ -715,9 +724,9 @@ the ES 3.0 build claims no `GL_OES_depth_texture`, so glmark2's shadow and
 refract scenes, which need it, were already skipped there and lose nothing)
 (`tests/es3_fbo_fragops.rs`), and
 the four-channel integer texture attachments, on attachment 0 and beyond
-(`tests/es3_int_rt.rs`; the cases on the board are open). The R and RG integer
-textures stay incomplete: they are held as a widened four-channel store, so
-they wait for the back end to write the narrow surface into it (RC1).
+(`tests/es3_int_rt.rs`), and so are the R and RG integer textures (on the
+GC7000UL as surfaces of their own, `cbc44b2d1`,
+`tests/gc_rg_int_attachment.rs`).
 Left, each in the GL core unless named: separate depth and stencil images
 with a colour attachment 0 (12 `attachment_combinations` cases),
 `GL_R32F` as a render target (a decision: it wants
@@ -860,8 +869,9 @@ refuses `GL_HALF_FLOAT` and the packed types, and the getters refuse
   takes a divisor above 1 is not measured: gl_test case 221 `instmix`
   (`bc2f3c34`), the mixed-divisor draw with each instance's colour read back
   and the case 141 control, is built and not run
-  (`docs/notes/instanceid-per-draw.md` section 5). T6 stays open with both
-  halves: the PowerVR half and the GC7000UL board check.
+  (`docs/notes/instanceid-per-draw.md` section 5). The GC7000UL's dEQP
+  cases pass on the Armadillo-X2 since `6c4759ea`; T6 stays open with the
+  PowerVR half.
   **PowerVR half, current state.** P1 (Mesa's PDS `instance_id_modifier` set
   to the draw's instance, `db633936`) is wired, so an instance drawn on its
   own is no longer refused. P3, hardware divisors, landed as `4f4310a6`
@@ -906,9 +916,9 @@ refuses `GL_HALF_FLOAT` and the packed types, and the getters refuse
   The i.MX8MP's results are the slice directories under
   `tools/cts/log/` (causes: "GC7000UL (i.MX8MP) failures by group"):
   `attribute_location` passes in full (T4 closed on
-  the board), `default_vertex_attrib` fails its non-square matrix cases,
-  `instanced.*.mixed.*` fails (the image predates V1, `6c4759ea`; not a measurement of the divisor), `vertex_arrays`
-  has no fail.
+  the board), the `default_vertex_attrib` non-square matrix fails are fixed by
+  `7ed8b6e66`, those of `instanced.*.mixed.*` (an image older than V1) by
+  `6c4759ea`, and `vertex_arrays` has no fail.
 
 These verdicts are API-level for `attribute_location` and reproduce on the
 host (`tools/cts/host-deqp-run.sh`, `tools/cts/README.md` section 2b);

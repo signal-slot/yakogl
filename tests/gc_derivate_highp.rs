@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! gate: test host-test,gpu-vivante,shaderc-online
 //! GC7000UL (i.MX8MP, measured on the Armadillo-X2): the cause of the
-//! gc-derivate-basic-highp family, dEQP-GLES3
+//! gc-derivate-basic-highp cause, dEQP-GLES3
 //! `shaders.derivate.{dfdx,dfdy,fwidth}.texture.basic.*_highp`
-//! (tools/cts/x2-gles3-families/gc-derivate-basic-highp.txt).
+//! (fixed by 681b728b8).
 //!
 //! dEQP's highp texture cases sample a GL_RGBA32F texture (its lowp and
 //! mediump ones a GL_RGBA16F one) holding a gradient across the viewport,
@@ -26,8 +26,8 @@
 //! bit-exact, so the step between neighbouring texels (what dFdx and dFdy of
 //! `tex.x`, `tex.xy`, ... read) is the f32 step dEQP's reference uses, and
 //! the same gradient stored as halves would not be (the test checks it would
-//! tell the two apart). Not pinned: the sampling on the board, which is the
-//! X2 rerun's.
+//! tell the two apart). Not pinned: the sampling on the board (the cases pass
+//! on the X2).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_derivate_highp

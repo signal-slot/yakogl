@@ -332,5 +332,5 @@ the GL core held the format as RGBA8: a GL_RGB10_A2 renderbuffer answered
 
 `tests/gc_rgb10a2_rt.rs` holds the size queries, completeness, the
 `PE_COLOR_FORMAT` word of a draw into the surface and the descriptor word of
-a texture of the class. Board status: not yet run on the GC7000UL (the X2
-reruns of the state_query, fbo and texture-format images).
+a texture of the class. Board status: the cases of this cause pass on the
+GC7000UL (measured on the Armadillo-X2).

@@ -626,8 +626,8 @@ the slice records under `tools/cts/log/` say what happened):
 - **Entries 94-106:** entry 95 (`texture.specification.basic_teximage3d`) has no expected
   hang. Run them unchanged with `RUN_BOUND=800`. If it hangs anyway, that points to native 3D mip addressing; the
   console scan's last case (a mip level >= 1 of a `_3d` case) goes into the issue.
-- **Entries 117-121 (`transform_feedback`):** only the 2 `gc-xfb-varying-packing` cases are
-  expected not to pass. Any other `transform_feedback` Fail or no-result case is new: triage it as a new cause.
+- **Entries 117-121 (`transform_feedback`):** every case is
+  expected to pass (`gc-xfb-varying-packing` is fixed by `965d678b9`). Any `transform_feedback` Fail or no-result case is new: triage it as a new cause.
 - **Entries 122-127 (`ubo`):** run as normal entries; no hang
   is expected. Expected: Pass for nearly all cases if the constant-offset `load` of `block_read` works on the silicon, which no board run has shown.
   Wrong pictures in every entry at once point to that `load` or its 16-byte alignment (`packed`/`shared` scalars

@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! GC7000UL (i.MX8MP, measured on the Armadillo-X2): the texture
 //! descriptor's base-level words are Mesa etnaviv's for base levels 0, 1 and
-//! 3 of a 2D, a cube and a 3D texture (family gc-mipmap-base-level,
-//! tools/cts/x2-gles3-families/gc-mipmap-base-level.txt; issue #24).
+//! 3 of a 2D, a cube and a 3D texture (cause gc-mipmap-base-level, fixed by
+//! ec8449b17; issue #24).
 //!
 //! Mesa 26.2.1's `etna_texture_desc_fill` (etnaviv_texture_desc.c:155-205)
 //! writes, for a view whose first level is `base`:

@@ -26,7 +26,7 @@
 //! GC7000 instructions) and must produce the sum those values give.
 //!
 //! The host does not run silicon: that the GC7000UL reads the spilled
-//! registers the same is a board measurement (issue #24).
+//! registers the same was measured on the Armadillo-X2 (issue #24).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_default_uniform_overflow

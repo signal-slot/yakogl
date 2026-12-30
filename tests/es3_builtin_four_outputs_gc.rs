@@ -27,7 +27,8 @@
 //! register or companion shows as a wrong word read back. dEQP feeds the
 //! inputs through flat varyings and draws points; here they are uniforms
 //! and the draw is one quad, which the interpreter cannot tell apart for
-//! the fragment stage. What the board's PE stores is the X2 rerun's to show.
+//! the fragment stage. What the board's PE stores is the board's to show (the
+//! dEQP cases pass on the X2).
 //!
 //! The inputs are floats whose products are exact, so the expected bits
 //! are computed on the host; every column and row differs, so a swapped
