@@ -690,6 +690,7 @@ static int z_query(uint32_t what, void *out, size_t out_sz)
 		pvr_render_wait_site(*(const uint32_t *)out);
 		return 0;
 	case OSAL_QUERY_CLOCK_NS:
+	case OSAL_QUERY_CYCLES:
 	case OSAL_QUERY_DRAW_STATS:
 	case OSAL_QUERY_PMU_READ:
 	case OSAL_QUERY_DRAW_PMU:

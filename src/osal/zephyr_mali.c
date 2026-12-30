@@ -527,6 +527,7 @@ static int z_query(uint32_t what, void *out, size_t out_sz)
 		yd_t6_osal_frame_open(*(const uint32_t *)out != 0);
 		return 0;
 	case OSAL_QUERY_CLOCK_NS:
+	case OSAL_QUERY_CYCLES:
 	case OSAL_QUERY_DRAW_STATS:
 		return osal_zephyr_timing_query(what, out, out_sz);
 	default:
