@@ -8,6 +8,10 @@
 //! GL_OUT_OF_MEMORY. How much is left depends on the sizes of the draws
 //! before, so the frames here are filled from different places.
 //!
+//! The draw that does not fit goes into the next frame and leaves nothing in
+//! this one: each kick's vertex/tiler chain is walked and holds the jobs of
+//! the draws the frame took, and ends.
+//!
 //! `cargo test -p yakogl-mali-panfrost --test jm_frame_room`, with and
 //! without `--features report-es2`
 
@@ -22,7 +26,43 @@ use yakogl::gl::framebuffer::*;
 use yakogl::gl::program::*;
 use yakogl::gl::shader::{glCompileShader, glCreateShader, glDeleteShader, glShaderSource};
 use yakogl::gl::state::*;
+use yakogl::mali::genxml::v7::JobType;
 use yakogl_mali_panfrost::mock_g31;
+
+/// The bytes of the job header at the GPU address `at`.
+fn job_header(at: u64) -> [u8; 32] {
+    mock_g31::with(|m| {
+        let (gpu, mem, _) = m
+            .bufs
+            .iter()
+            .find(|(gpu, mem, _)| at >= *gpu && at - gpu + 32 <= mem.len() as u64)
+            .unwrap_or_else(|| panic!("no buffer holds the job at {at:#x}"));
+        mem[(at - gpu) as usize..][..32].try_into().unwrap()
+    })
+}
+
+/// Walks the last kick's vertex/tiler chain, which the frame's `draws` draws
+/// made: the jobs are numbered 1, 2, 3..., each is a vertex, tiler or IDVS
+/// job, one tiling job a draw, and the last one's `Next` is 0. A job of a
+/// refused draw, or one the frame's end wrote over, breaks one of these.
+fn walk_chain(draws: usize, what: &str) {
+    let mut at = mock_g31::with(|m| m.kicks.last().expect("a kick").vertex_tiler);
+    let (mut index, mut tiling) = (0, 0);
+    while at != 0 {
+        let h = job_header(at);
+        index += 1;
+        assert_eq!(u16::from_le_bytes([h[18], h[19]]), index, "{what}: the job at {at:#x}");
+        let kind = JobType(u32::from(h[16] >> 1));
+        assert!(
+            [JobType::VERTEX, JobType::TILER, JobType::INDEXED_VERTEX].contains(&kind),
+            "{what}: job {index} of type {}",
+            kind.0
+        );
+        tiling += usize::from(kind != JobType::VERTEX);
+        at = u64::from_le_bytes(h[24..].try_into().unwrap());
+    }
+    assert_eq!(tiling, draws, "{what}: tiling jobs, draws the frame took");
+}
 
 /// A program that draws points at `at`, in the colour the text `colour`
 /// makes of the uniform `u` and the varying `v`; in use.
@@ -96,10 +136,19 @@ fn a_full_frame_can_be_ended() {
         for shift in 0..16 {
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
             let start = kicks();
+            /* the draws of the open frame */
+            let (mut seen, mut draws) = (start, 0);
             for k in 0.. {
                 glUseProgram(programs[usize::from(k % 200 >= shift)]);
                 glDrawArrays(GL_POINTS, 0, 1);
-                if kicks() == start + 3 {
+                if kicks() != seen {
+                    /* this draw did not fit and opened the next frame */
+                    seen = kicks();
+                    walk_chain(draws, &format!("{shift} small draws first, frame {}", seen - start));
+                    draws = 0;
+                }
+                draws += 1;
+                if seen == start + 3 {
                     break;
                 }
                 assert!(k < 20000, "no frame was split");
@@ -107,17 +156,25 @@ fn a_full_frame_can_be_ended() {
             nothing_lost(&format!("{shift} small draws first"));
             glFlush();
             nothing_lost(&format!("{shift} small draws first, the last frame"));
+            walk_chain(draws, &format!("{shift} small draws first, the last frame"));
         }
 
         /* the code: programs of their own, drawn once each */
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
         let start = kicks();
+        let (mut seen, mut draws) = (start, 0);
         for k in 0.. {
             let p = program(&format!("sin(u * {k}.5) + cos(u.yzwx * {k}.25) * exp2(u.zwxy + {k}.0)"));
             glDrawArrays(GL_POINTS, 0, 1);
             glUseProgram(0);
             glDeleteProgram(p);
-            if kicks() == start + 2 {
+            if kicks() != seen {
+                seen = kicks();
+                walk_chain(draws, "a frame full of programs");
+                draws = 0;
+            }
+            draws += 1;
+            if seen == start + 2 {
                 break;
             }
             assert!(k < 2000, "no frame was split");
@@ -125,5 +182,6 @@ fn a_full_frame_can_be_ended() {
         nothing_lost("a frame full of programs");
         glFlush();
         nothing_lost("a frame full of programs, the last frame");
+        walk_chain(draws, "a frame full of programs, the last frame");
     }
 }
