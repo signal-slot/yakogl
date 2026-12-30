@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-x2-gles3-4821b037-msaa: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=x2
+set=gles3
+commit=4821b0377199c67a4ccc541de13890a8d6780f11
+date=2026-12-30
+result=cases
+listed=all
+variant=msaa-fbo
+scope=all four entries (0-3) of tools/cts/x2-msaa-tree.txt (the multisample framebuffer-object cases and a single-sample control group), image built with MSAA_FBO=1 (CONFIG_YAKOGL_MSAA_FBO=y), measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL), standing in for the Verdin i.MX8MP
