@@ -24,7 +24,9 @@
 //! refused as a gap, never a back-end defect or a panic. The lowering step
 //! that lifts one moves it to [`LOWERED`] or [`DIFFERS`], drops its
 //! `#[ignore]` and updates the note. `references_parse` checks every file
-//! and the fragment word count the note quotes ([`FS_WORDS`]).
+//! and the fragment word count the note quotes ([`FS_WORDS`]). A reference
+//! only the shader NIR path compiles (`cfg(mali_snir)`) has its `#[ignore]`
+//! and its [`LOWERED`] entry under that cfg: `mali-old-walks` refuses it.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_d mali_deqp_newtext::
@@ -94,6 +96,10 @@ const LOWERED: &[&str] = &[
      * `fabs` of its narrowing, and the lane beside it keeps the pair's one
      * `fadd`, where its vector's other checks stand (`pair_members16`) */
     "ftl_struct_in_array_both",
+    /* plan #630 arena-ssa: the translation takes a call's variables to SSA
+     * when the call is built, and the program fits the scratch */
+    #[cfg(mali_snir)]
+    "values_random79",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -347,8 +353,9 @@ fn ubo_light_16dir() {
 
 /// `uniform_api.random.79`: a vertex shader of 3272 IR values and 391
 /// locals (past the old 2048 and 256; tests/mali_deqp_c/mali_deqp_irvalues.rs).
+/// The old walks refuse it (more than 2048 IR values).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn values_random79() {
     assert_matches("values_random79");
 }

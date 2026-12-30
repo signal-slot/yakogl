@@ -419,7 +419,7 @@ from `tools/mali/nir_refs.sh 'deqp_newtext_*'` (30 written, 0 no draw). Each
 | `ubo_light_10omni`, `_12omni`, `_14omni`, `_16dir` | light_amount.{10omni,12omni,14omni,16dir} | UboFallback | 8 each |
 | `texlanes_tex44`, `texlanes_tex55` | shaders.random.texture.fragment.{44,55} | TexLanes | 11, 11 |
 | `texlanes_struct_sampler_nested` | shaders.struct.uniform.sampler_nested_fragment | TexLanes (byte-equal since plan #377 lower-texlanes-nested) | 20 |
-| `values_random79` | uniform_api.random.79 | TooManyValues | 825 |
+| `values_random79` | uniform_api.random.79 | TooManyValues (byte-equal on the shader NIR path since plan #630 arena-ssa) | 825 |
 | `precision_trig51` | shaders.random.trigonometric.fragment.51 | PrecisionUnknown | 52 |
 | `texhighp_sampler_value` | state_query.shader.uniform_value_sampler | TexHighp | 11 |
 | `fp16_sub_highp_mat3` | shaders.matrix.sub.const_highp_mat3_mat3_vertex | Fp16Inexact | 7 |
