@@ -332,14 +332,15 @@
  *               on the CPU with the same formula (the two differ in every
  *               channel). On the V3D a branch round the untaken arm. Written
  *               for the V3D; other GPUs give what their paths give
- * 162 dskeep    framebuffers with a depth renderbuffer each, depth test on,
- *               until a draw is GL_OUT_OF_MEMORY (by the 33rd on the V3D,
- *               which keeps 32 depth/stencil buffers, by the ninth on the
- *               PowerVR and the GC7000, which keep eight; the window's
- *               among them); framebuffer 0's depth is read back intact
- *               through a depth-tested quad (blue below the diagonal, its
- *               green above), and once its renderbuffer is deleted the
- *               refused framebuffer draws. All three GPUs
+ * 162 dskeep    33 framebuffers with a depth renderbuffer each, depth test
+ *               on: every one that drew with no GL error still has its
+ *               depth when drawn again, through a depth-tested quad (blue
+ *               below the diagonal, its green above). All 33 is a pass. The
+ *               PowerVR, the V3D and the Mali, which keep a fixed number of
+ *               depth/stencil buffers, may instead refuse one with
+ *               GL_OUT_OF_MEMORY (never the first); it draws once
+ *               framebuffer 0's renderbuffer is deleted. The GC7000 may not.
+ *               All four GPUs
  * 167 stcycle   femtovg's layer pattern: 13 framebuffers (7 on the PowerVR
  *               and the GC7000, which keep eight depth/stencil buffers),
  *               each a colour texture and a STENCIL_INDEX8 renderbuffer
@@ -15577,32 +15578,39 @@ static int case_fragcoord(void)
 
 /* ---- case 162: depth kept across framebuffers (dskeep) ---------------------
  *
- * A backend keeps DSK_SLOTS depth/stencil buffers (src/core/ds_retention.rs
- * DS_SLOTS, the same on every GPU). They
- * hold GL-visible contents: a renderbuffer's image persists across
- * framebuffer switches (ES 2.0 4.4.3). One more used to give up the oldest
- * with no error, and the first framebuffer's depth was gone. Now the draw
- * that needs one more is GL_OUT_OF_MEMORY, and a buffer is free again only
- * when its renderbuffer is deleted (or its contents are one clear value).
+ * A renderbuffer's image persists across framebuffer switches (ES 2.0
+ * 4.4.3). So every framebuffer that drew with no GL error must still have
+ * its depth when it is drawn again, however many came after it.
  *
- * Framebuffers 0, 1, ... each get a colour texture and a DEPTH_COMPONENT16
- * renderbuffer, are cleared (black, depth 1) and take a green quad at z 0
- * (depth 0.5) with the depth test LESS, until a draw is GL_OUT_OF_MEMORY.
- * The window's own buffer, if an earlier case drew with depth, is one of
- * the DSK_SLOTS, so the refusal comes at framebuffer DSK_SLOTS or before;
- * one that never comes within DSK_MAX is a failure (the old eviction). Then
- * framebuffer 0
- * takes a blue quad from z -1 at the bottom left to +1 at the top right:
- * with its depth kept it passes below the diagonal only (the green stays
- * above); with the depth lost (1.0) it would be blue everywhere. Last,
- * framebuffer 0's depth renderbuffer is deleted while it is bound (so no
- * framebuffer holds it and it is freed), and the refused framebuffer's
- * clear and quad draw, read back green.
+ * Framebuffers 0, 1, ..., DSK_MAX - 1 each get a colour texture and a
+ * DEPTH_COMPONENT16 renderbuffer, are cleared (black, depth 1) and take a
+ * green quad at z 0 (depth 0.5) with the depth test LESS. Then each of them,
+ * with no clear, takes a blue quad from z -1 at the bottom left to +1 at the
+ * top right: with its depth kept it passes below the diagonal only (the
+ * green stays above); with the depth lost (1.0) it would be blue everywhere.
+ * A GL error at that second draw is a failure too: the depth was not there
+ * to draw with. All DSK_MAX keeping their depth is a pass on every GPU.
+ *
+ * The PowerVR, the V3D and the Mali keep depth in a fixed table of DSK_SLOTS
+ * buffers (src/core/ds_retention.rs DS_SLOTS; src/pvr/backend.rs
+ * ds_make_room, src/v3d/backend.rs zs_buf, src/mali/backend.rs, the window's
+ * buffer among them). There, and only there (DSK_MAY_REFUSE), the draw that
+ * needs one more may be GL_OUT_OF_MEMORY: the framebuffers before it are the
+ * ones checked, and once framebuffer 0's depth renderbuffer is deleted
+ * (with no framebuffer bound, so none holds it and it is freed) the refused
+ * framebuffer's clear and quad draw, read back green. The GC7000 gives each
+ * renderbuffer its own storage, so no framebuffer may be refused. (The V3D
+ * 7.1 table, src/v3d/table71.rs, keeps 16 buffers and refuses nothing at
+ * the first draw: by its code, the second draw of a later framebuffer is
+ * refused, which fails here.)
  * ------------------------------------------------------------------------- */
 #define DSK_SLOTS 32 /* src/core/ds_retention.rs DS_SLOTS */
 #define DSK_MAX (DSK_SLOTS + 1)
-
-
+#ifdef GL_TEST_VIVANTE
+#define DSK_MAY_REFUSE 0
+#else
+#define DSK_MAY_REFUSE 1
+#endif
 
 #define DSK_GREEN 0xff00ff00u
 #define DSK_BLUE  0xffff0000u
@@ -15628,8 +15636,7 @@ static void dsk_quad(GLuint prog, uint32_t rgba, float z00, float z11)
 static int case_dskeep(void)
 {
 	GLuint prog, col[DSK_MAX], depth[DSK_MAX], fbo[DSK_MAX];
-	int made = 0, refused = -1;
-	uint32_t right = 0, judged = 0;
+	int made = 0, refused = -1, kept = 0, intact = 0;
 	bool ok = true;
 
 	free_all_objects();
@@ -15663,26 +15670,30 @@ static int case_dskeep(void)
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 		dsk_quad(prog, DSK_GREEN, 0.0f, 0.0f);
 		e = glGetError();
-		if (e == GL_OUT_OF_MEMORY)
+		if (e == GL_OUT_OF_MEMORY && DSK_MAY_REFUSE && i > 0)
 			refused = i;
 		else if (e != GL_NO_ERROR) {
 			pr_err("gl_test: dskeep: GL error 0x%x at framebuffer %d\n", (unsigned)e, i);
 			ok = false;
 			break;
+		} else {
+			kept++;
 		}
 		glFinish();
 	}
-	pr_info("gl_test: dskeep: %d framebuffer(s) kept their depth, framebuffer %d refused (GL_OUT_OF_MEMORY)\n",
-		refused < 0 ? made : refused, refused);
-	/* refused by index DSK_SLOTS at the latest, and not before one
-	 * framebuffer kept its depth */
-	ok &= gl_test_check(refused >= 1 && refused < DSK_MAX, (uint32_t)refused, DSK_MAX - 1);
-	if (ok) {
-		/* framebuffer 0's depth, through a depth-tested quad */
-		glBindFramebuffer(GL_FRAMEBUFFER, fbo[0]);
+	pr_info("gl_test: dskeep: %d framebuffer(s) drew with no error, framebuffer %d refused (GL_OUT_OF_MEMORY)\n",
+		kept, refused);
+	ok &= gl_test_check(kept == (refused < 0 ? DSK_MAX : refused), (uint32_t)kept,
+			    (uint32_t)(refused < 0 ? DSK_MAX : refused));
+	/* every framebuffer that drew, through a depth-tested quad */
+	for (int i = 0; i < kept; i++) {
+		uint32_t right = 0, judged = 0;
+		GLenum e;
+
+		glBindFramebuffer(GL_FRAMEBUFFER, fbo[i]);
 		dsk_quad(prog, DSK_BLUE, -1.0f, 1.0f);
 		glFinish();
-		ok &= check_gl_error("dskeep: framebuffer 0 again");
+		e = glGetError();
 		read_topdown();
 		for (uint32_t ty = 0; ty < TH; ty++)
 			for (uint32_t x = 0; x < TW; x++) {
@@ -15693,13 +15704,21 @@ static int case_dskeep(void)
 				judged++;
 				right += chan_diff(s_px[ty * TW + x], d < 0 ? DSK_BLUE : DSK_GREEN) <= 1;
 			}
-		pr_info("gl_test: dskeep: framebuffer 0: %u of %u pixels as its kept depth draws them\n", right,
-			judged);
-		ok &= gl_test_check(judged > 0 && right == judged, right, judged);
-		ok &= expect_px("dskeep: fb 0 below the diagonal", 8, TH - 9, DSK_BLUE, 1);
-		ok &= expect_px("dskeep: fb 0 above the diagonal", TW - 9, 8, DSK_GREEN, 1);
-
+		if (e == GL_NO_ERROR && right == judged)
+			intact++;
+		else
+			pr_err("gl_test: dskeep: framebuffer %d again: GL error 0x%x, %u of %u pixels as its kept depth draws them\n",
+			       i, (unsigned)e, right, judged);
+		if (i == 0) {
+			ok &= expect_px("dskeep: fb 0 below the diagonal", 8, TH - 9, DSK_BLUE, 1);
+			ok &= expect_px("dskeep: fb 0 above the diagonal", TW - 9, 8, DSK_GREEN, 1);
+		}
+	}
+	pr_info("gl_test: dskeep: %d of %d framebuffer(s) still have their depth\n", intact, kept);
+	ok &= gl_test_check(kept > 0 && intact == kept, (uint32_t)intact, (uint32_t)kept);
+	if (refused >= 0) {
 		/* the refused framebuffer draws once framebuffer 0's depth goes */
+		glBindFramebuffer(GL_FRAMEBUFFER, 0);
 		glDeleteRenderbuffers(1, &depth[0]);
 		depth[0] = 0;
 		glBindFramebuffer(GL_FRAMEBUFFER, fbo[refused]);
