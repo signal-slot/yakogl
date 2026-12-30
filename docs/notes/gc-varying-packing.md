@@ -19,7 +19,7 @@ took 14 rows, where 7 hold them.
 Board facts from issue #30237: making the lines 20 times thinner did not
 make the pass faster; with every vertex off screen the pass was as slow as
 the real run; with the vertex shader writing constants to every varying it
-was as slow too; a fragment shader with no varyings was two to four times
+was as slow too; a fragment shader with no varyings was clearly
 faster. So the cost goes with the vertices and primitives, and with the
 varying rows each of them carries, not with the pixels or the fragment
 shader's temporaries. The gain to expect from this change is **fewer

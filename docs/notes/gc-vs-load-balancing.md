@@ -99,9 +99,9 @@ ladder arms, the record slice
   of the band 2|3 rungs, with 13 vec4 varyings (num_out 13): its temps are
   k + 1. A second shape writes the 13 varyings first and holds them to the
   end (temps k + 15).
-- Every arm drew, and each fragment shader saw all 13 varyings right:
-  temps 18, 20, 22, 23, 24, 26 and 27 with the first shape (23, 26 and 27
-  three times each), 23 and 27 with the second (twice each). None wedged.
+- Every arm drew, and each fragment shader saw all 13 varyings right, with
+  both shapes and up to temps 27. None wedged. The slice lists the arms and
+  their repeats.
 - Arms above 27 were not run. WDOG1 expiring on a hung image has never been
   seen on the X2, and the board has no remote power control.
 
@@ -130,9 +130,9 @@ the record slice `tools/cts/log/2026-12-20-x2-gltest-87d6ab1d-vslb8/`.
 - The arm is `tests/ladder_rederive.rs` `gen(k, N, false)` with N vec4
   varyings: N = 8 for band 8, 7 for 6|7, 5 for 4|5 and 9 for band 9. Its
   temps are k + 1 in every one of these bands.
-- Every arm drew, and each fragment shader saw all N varyings right: temps
-  17, 19, 20, 21, 22, 24 and 26 in each band, 26 three times in each. None
-  wedged.
+- Every arm drew, and each fragment shader saw all N varyings right, up to
+  temps 26 in each band. None wedged. The slice lists the arms and their
+  repeats.
 - Arms above 26 were not run: 27 is the lowest count ever seen to wedge
   (band 2|3), WDOG1 expiring on a hung image has never been seen on the X2,
   and the board has no remote power control.

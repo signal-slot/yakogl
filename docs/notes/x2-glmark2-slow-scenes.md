@@ -281,8 +281,8 @@ This decides nothing for W6 by itself.
 
 The second knob A/B, at a commit carrying W7 and W8 (`gc_tiled_rt` off then on,
 one boot): `tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/`. Both arms are
-console-green and the run ended `verdict=done`; board.sh printed, verbatim:
-`board.sh x2 gm-ab-ts rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:GLMARK2 resets=unread record=594b120e,fc3f0013,610c003f back_after=318s unsupported=0 (kexec-dev: a development run, never a row)`
+console-green and the run ended `verdict=done`; board.sh printed (the return time and the count left out):
+`board.sh x2 gm-ab-ts rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:GLMARK2 resets=unread record=594b120e,fc3f0013,610c003f ... (kexec-dev: a development run, never a row)`
 The figures are only in the slice.
 
 ## The before slice and the repeat
@@ -299,8 +299,8 @@ Measured on the Armadillo-X2, not the Verdin.
   console-green and `verdict=done`.
 - Repeat of the session A image (`36e658e4`, `gc_tiled_rt` off then on) for
   run-to-run spread: `tools/cts/log/2026-12-13-x2-glmark2-36e658e4-repeat/`, also `verdict=done`
-  (`yk-record: 594b120e fc3f0012 610c003f`); board.sh printed, verbatim:
-  `board.sh x2 gm-ab-36e658e4-repeat rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:GLMARK2 resets=absent record=594b120e,fc3f0012,610c003f back_after=110s unsupported=0 (kexec-dev: a development run, never a row)`
+  (`yk-record: 594b120e fc3f0012 610c003f`); board.sh printed (the return time and the count left out):
+  `board.sh x2 gm-ab-36e658e4-repeat rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:GLMARK2 resets=absent record=594b120e,fc3f0012,610c003f ... (kexec-dev: a development run, never a row)`
   It agrees with the session A slice `tools/cts/log/2026-12-11-x2-glmark2-36e658e4-ab/` to well
   within the knob's effect, so the spread of one arm is small.
 - Session A, `gc_tiled_rt` off against on: `tools/cts/log/2026-12-11-x2-glmark2-36e658e4-ab/`; the
@@ -329,15 +329,15 @@ Per scene, before (`72972ba4`) against the tip (`36e658e4`, knob off), from the
   `tools/cts/log/2026-12-11-x2-glmark2-36e658e4-ab/`. With W7 and W8 landed
   (`tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/`) they found no gain
   either: terrain waits on GPU kicks, and shadow and refract wait on the display.
-- W12a (`gc_tiled_rt` off against on, with W9 and W12a landed), commit `ed0102cf`:
+- W12a (`gc_tiled_rt` off against on, with W9 and W12a landed):
   `tools/cts/log/2026-12-23-x2-glmark2-ed0102cf-abw12a/`. This session used 3 screen
   buffers (the earlier A/B slices used 1), so its frame times are not comparable with
   theirs. Both arms are console-green; board.sh printed, verbatim, from the slice README:
   `board.sh x2 gm-abw12a rc=5 verdict=not_back boot=kexec-dev DEV boot_verdict=not_back result=none resets=unread record=absent back_after=?s (kexec-dev: a development run, never a row)`
   (the ssh key was gone after the watchdog reset; the console shows the board back at its
   login). Per scene, with the knob on:
-  - **refract: faster, and its picture matches** knob off (the per-channel means agree
-    within one count). Its shadow pass now takes the tiled shadow arm: the depth texture
+  - **refract: faster, and its picture matches** knob off (the per-channel means
+    agree). Its shadow pass now takes the tiled shadow arm: the depth texture
     is sampled in place from the super-tiled depth surface, so the per-frame depth
     resolve is gone.
   - **shadow: slightly faster**, and its picture matches. It takes the same in-place
@@ -346,9 +346,9 @@ Per scene, before (`72972ba4`) against the tip (`36e658e4`, knob off), from the
     the knob does not remove. **Its knob-on picture is wrong** (brighter and bluer than
     knob off, which still matches earlier slices), so its time is the time of a wrong
     picture. The cause is open (a new defect, in the knob-on terrain path since
-    `722a5b08`).
+    the W7 and W8 slice).
 - `chain_open_kick` off against on (gc-kick-continue.md C5: the mipmap chain stays in
-  the open kick), measured on the Armadillo-X2, commit `d540dd94`, `gc_tiled_rt` left
+  the open kick), measured on the Armadillo-X2, `gc_tiled_rt` left
   off in both arms, 3 screen buffers:
   `tools/cts/log/2026-12-24-x2-glmark2-d540dd94-abchain/`. Both arms are console-green;
   board.sh printed, verbatim, from the slice README:

@@ -297,8 +297,8 @@ are `cfg pll-ref apb-root`). The LCDIF's `lcdif_crtc_mode_valid`
 video PLL's rounding, and gives `MODE_BAD`, which the log never shows.
 
 The host model in the record, a line-for-line copy of that search, gives
-the board's result for all 16 distinct progressive modes above (12 accepted, 4
-refused). For pixel clocks from 43.75 to 87.5 MHz (the `s = 2` band, where
+the board's result for every distinct progressive mode above, accepted or
+refused. For pixel clocks from 43.75 to 87.5 MHz (the `s = 2` band, where
 800x800 modes fall) it reduces to: **accepted if and only if the pixel clock
 in kHz is a multiple of 100 or of 125** (checked over the band in 5 kHz
 steps).
@@ -546,7 +546,7 @@ this cause is an inference, not a measurement.
 
 **Why the earlier runs passed.** Each recorded run of 2026-12-27 started from NXP's
 U-Boot of 2026-06-02, which had printed `Video Link 0 (1920 x 1080)` through
-`lcdif@32e00000`, `dsi@32e10000` and `adv7535@3d` some 20 s before our image
+`lcdif@32e00000`, `dsi@32e10000` and `adv7535@3d` before our image
 started (`2026-12-27-imx8mn-display-9310851d/console.txt`,
 `2026-12-27-imx8mn-panelmode-a1dc8b63/console.txt`). DISPMIX was up and its bus
 clock on. The LCDIF that ran at our image's entry (`elcdif: running at entry,
@@ -572,8 +572,8 @@ sets are set already. The host tests' register model now gives the acknowledge
 only with the request and both bus bits, and the old order fails against it
 (`a_cold_dispmix_is_acknowledged_only_with_both_bus_bits`).
 
-**On the board [observe].** On 2026-12-29 `imx8mn_display800` at commit
-`06f8cfba`, which has this order, was started twice, each time from a cold
+**On the board [observe].** On 2026-12-29 an `imx8mn_display800` image
+with this order was started twice, each time from a cold
 start (record `tools/cts/log/2026-12-29-imx8mn-display-06f8cfba/`): no `Video
 Link 0` from U-Boot, no `elcdif: running at entry`, and at the prompt
 `GPC_PU_PWRHSK` read 0x00F7FFFF, DISPMIX's request set and its acknowledge
@@ -583,8 +583,8 @@ of the two waits had expired in the failed runs of 2026-12-28.
 
 The farm's camera saw the panel lit with our picture (the sample's
 `src/pattern.c`; looked at, not a pixel compare). The panel can light late: in
-one run it was still dark 8.9 s after the `up` line and lit by 31.4 s. The
-cause was not measured.
+one run it was still dark some seconds after the `up` line and lit in a later
+picture (the times are in the record's README). The cause was not measured.
 
 ## 5. Our signal against NXP's Linux's for the same mode [sources]
 

@@ -28,12 +28,12 @@ only. No compiler code changed, nothing ran on a board. Code is cited at
   `tests/gc_terrain_shader_count.rs` (`NOISE`). The model prices the noise
   pass's 404 instructions fewer (840 to 436) (15.8 ms a frame at 0.039 ms an instruction); no board time
   of the noise pass alone is measured (terrain's frame on the Armadillo-X2 standing in for the
-  Verdin i.MX8MP was measured at `85afd0cf`, `7183f671` and `a11abb6f`; the gain was
+  Verdin i.MX8MP was measured at `85afd0cf`, at `7183f671` and with the later commits; the gain was
   well under the model's, see `gc-slow-terrain.md`, "Plan #421" and "Plan
   #370"; this note holds no run figure).
 - Update at `76e6d7b54`: 8 instructions are left (422 against 414); the
   update at `951c68635` was 10 (424); the
-  X2 frame before (`85afd0cf`) and after (`a11abb6f`) is in
+  X2 frame before and after the compiler changes is in
   `gc-slow-terrain.md`, "Rows the X2 sessions fill". What follows is the
   state at 436.
 - What is left of the 22 instructions (436 against 414; 32 at 446), from the

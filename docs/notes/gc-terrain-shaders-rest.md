@@ -33,8 +33,8 @@ the differences with that model.
   etnaviv's 59.6), at 0.6 ns, cover x
   overdraw 1.0. Not measured per shader; terrain's frame before and after
   the ranks was measured on the Armadillo-X2 (standing in for the Verdin
-  i.MX8MP) at `85afd0cf`, `7183f671` and `a11abb6f` (every commit below but
-  `f56aadc8a`); the figures are not written here.
+  i.MX8MP) at `85afd0cf`, at `7183f671` and with every commit below but
+  `f56aadc8a`; the figures are not written here.
 - All five ranks below landed (state column of the ranked table). The text
   from here on, up to "Landed", is the state at `723a75c8`. What was open at
   `ec44588d6` has closed since: luminance 6 to 3 (`3687a82a5`), quad.vert's
@@ -490,8 +490,8 @@ checked on the X2. terrain.frag is now 9 instructions from etnaviv's 72.
 
 - The after row of the compiler changes is measured: terrain on the
   Armadillo-X2 (standing in for the Verdin i.MX8MP) was measured at
-  `85afd0cf`, before ranks 3, 2 (rest) and 5', at `7183f671` and at
-  `a11abb6f` (every commit above but `f56aadc8a`); the gain
+  `85afd0cf`, before ranks 3, 2 (rest) and 5', at `7183f671` and
+  with every commit above but `f56aadc8a`; the gain
   was well under the model's (`gc-slow-terrain.md`, "Plan #370"; no figure is
   written here; `gc-slow-terrain.md`, "Plan #421"). The GC7000's
   `mad` rounding is read from the frames, not from the host. The per-pass GPU

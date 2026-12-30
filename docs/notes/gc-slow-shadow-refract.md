@@ -652,7 +652,7 @@ side did not run (`tools/cts/log/2026-12-11-x2-gltest-36e658e4-ab/`).
 ### W7+W8 on the X2: shadow and refract on against off (slice path)
 
 Slice `tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/` (one boot, both
-arms, commit 722a5b08 carrying W7, the colour tile status, and W8, the fast
+arms, an image carrying W7, the colour tile status, and W8, the fast
 clear and the TS-sourced copy back; measured on the Armadillo-X2, console-green,
 `verdict=done`). With `gc_tiled_rt` on against off, shadow and refract were each
 neither faster nor slower: no gain and no loss, within noise, and the pictures
@@ -677,7 +677,7 @@ measurement with W12a is in the next section.
 ### W12a on the X2: shadow and refract on against off, 3 screen buffers (slice path)
 
 Slice `tools/cts/log/2026-12-23-x2-glmark2-ed0102cf-abw12a/` (one boot, both
-arms, commit ed0102cf carrying W7, W8, W9 and W12a; measured on the
+arms, an image carrying W7, W8, W9 and W12a; measured on the
 Armadillo-X2, console-green for both arms). The image ran with three screen
 buffers, so a show returns once the copy is done and the display no longer
 rounds the frame to whole periods. The earlier A/B slices, at one buffer, hid
@@ -685,7 +685,7 @@ the GPU's share; this one shows it. The figures are in the slice's `cases.tsv`
 and are not repeated here.
 
 - With `gc_tiled_rt` on, **refract is faster** and its picture matches the
-  knob-off picture (per-channel means within one count; the CRCs differ because
+  knob-off picture (the per-channel means agree; the CRCs differ because
   each arm's last frame falls at a different point of the animation).
 - With `gc_tiled_rt` on, **shadow is slightly faster**. Mode 4 samples the
   super-tiled depth in place (`sampled from its super-tiled depth surface`), and
@@ -701,7 +701,7 @@ watchdog reset (the board was not hung); board.sh printed, verbatim:
 ### chain_open_kick on the X2: shadow and refract off against on (slice path)
 
 Slice `tools/cts/log/2026-12-24-x2-glmark2-d540dd94-abchain/` (one boot, both
-arms, commit d540dd94; measured on the Armadillo-X2, console-green for both
+arms; measured on the Armadillo-X2, console-green for both
 arms, 3 screen buffers). `chain_open_kick` keeps the mipmap chain in the open
 kick. **It moved neither shadow nor refract** beyond noise, and the pictures
 match in both. That is expected: both scenes are held by the display and by GPU
