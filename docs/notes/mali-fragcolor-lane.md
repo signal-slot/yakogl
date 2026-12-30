@@ -424,8 +424,8 @@ lane read twice.
   `Defect(IrIndex)`, `Defect(IrIndex)` and `Defect(LaneCycle)`. With them
   all three are byte-equal (`tests/mali_gm2_ideas_specular.rs`).
 - **What else moved.** Over every committed reference pair
-  (`tests/mali_corpus_diff.rs`, with and without the rules) four moved,
-  none backwards. gm2_ideasmates_1..3 compile, each with Mesa's word count:
+  (`tests/mali_corpus_diff.rs`, with and without the rules) some
+  moved, none backwards. gm2_ideasmates_1..3 compile, each with Mesa's word count:
   _1 and _2 load `v_dir`, `reflect`'s operand, before the first lamp's
   direction where Mesa loads it after, and the registers follow. _3's last
   lamp reads lamp 2's z sum as the low half of the x and y word (the rest
@@ -435,9 +435,9 @@ lane read twice.
   gm2_ideaslane_6 and _7 stay byte-equal. No glmark2 verdict moves:
   1aca still stops at the 255 pair nodes.
 - **1aca past the cap.** On a scratch merge with pair-graph-u16's result
-  (not on main), gm2_ideas_3 compiles in 288 pair nodes. glmark2's corpus
-  verdict for fs 1aca is `ok`. Rows 0 to 188 equal Mesa's, then 18 rows
-  differ (208 words against 209): the order of lamp 2's x and y `ffma`
+  (not on main), gm2_ideas_3 compiles, in more pair nodes than the old
+  cap of 255. glmark2's corpus verdict for fs 1aca is `ok`. The rows equal
+  Mesa's up to the colour's tail, which differs: the order of lamp 2's x and y `ffma`
   against its z and w, the product the colour's last `ffma` fuses (Mesa
   `fmul((1.0, 0.2), ..)` then `ffma((0.5, 1.0), .., ..)`; next-ideas-1aca's
   cause 3), and the final `MOV` before `BLEND`.
@@ -454,9 +454,9 @@ lane read twice.
   corpus is there. The host draw of the lit lamp
   (`tests/mali_glmark2_ideas_draw.rs`, `real_lamp_lit`) passes when run
   with `--include-ignored`; its `#[ignore]` is now stale.
-- **Words, not a refusal.** gm2_ideas_3 is 208 words against Mesa's 209.
-  Rows 0 to 188 are Mesa's. After them the colour's tail is in another
-  order, the values the same:
+- **Words, not a refusal.** gm2_ideas_3 is not byte-equal
+  (`tests/mali_gm2_ideas_finish.rs`). Its rows are Mesa's up to the
+  colour's tail, which is in another order, the values the same:
   - one specular `FMA` (`FMA.v2f16 r3, r5^.h00, u6.w0, r3^.h00`) is
     emitted before the last lamp's two `FMA` and their `MKVEC`; Mesa
     emits those first, then both specular `FMA`;

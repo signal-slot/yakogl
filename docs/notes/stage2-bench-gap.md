@@ -338,7 +338,7 @@ Items 1, 2, 3, 5 and 10 are done at main `445c5653`. Item 7 is done by value.
     not; terrain's knob-on picture is wrong
     (`ls -d tools/cts/log/*-x2-glmark2-*-abw12a`, currently
     `tools/cts/log/2026-12-23-x2-glmark2-ed0102cf-abw12a/`).
-  - Before commit `72972ba4`:
+  - The state before:
     `tools/cts/log/2026-12-13-x2-glmark2-72972ba4/`.
 
   Landed on main behind knobs, all default off: `gc_tiled_rt` (W1 to W5, W7 to

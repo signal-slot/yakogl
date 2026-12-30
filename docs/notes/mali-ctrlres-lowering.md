@@ -238,7 +238,7 @@ Two causes outside control flow came with it: `bool(x)` of an fp16 uniform
 is `f162b`, a 16-bit `fneu` (lower_precision.cpp:804), and an attribute
 load read by one compare alone follows the compare when `nir_move_comparisons`
 moves it, as `nir_opt_move`'s backward walk over `move_all` does
-(`nir/walk.rs`). The second also makes three `deqp_vs16ref_*` references
+(`nir/walk.rs`). The second also makes some `deqp_vs16ref_*` references
 and `deqp_audit_a1_op_greater_or_equal_highp_float_vs` byte-equal.
 `vs_nested_int_bool` (`vertex.79`) collapses too and is then refused as
 `VaryingDuplicate`: its lanes 1 and 3 are one select, which Mesa stores
