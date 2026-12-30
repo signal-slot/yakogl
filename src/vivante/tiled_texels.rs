@@ -22,8 +22,7 @@
 //! ([`tile_rect_planes`], [`untile_rect_planes`]).
 //!
 //! The layout formulas of a whole chain ([`tiled_layout`],
-//! [`volume_tiled_layout`]) live here too and [`super::tiled_copy`] calls
-//! them, so there is one copy of them. A caller that owns the storage of a
+//! [`volume_tiled_layout`]) live here too, so there is one copy of them. A caller that owns the storage of a
 //! level addresses a layer with [`stack_layer_offset`] or
 //! [`volume_slice_offset`] and then a rectangle in it with these functions.
 //!
@@ -49,7 +48,7 @@ pub const fn level_dims(w: u32, h: u32, l: u32) -> (u32, u32) {
     (if lw == 0 { 1 } else { lw }, if lh == 0 { 1 } else { lh })
 }
 
-/// The tiled copy's layout: level `l` starts at `off[l]`, each of its layers
+/// A 4x4-tiled chain's layout: level `l` starts at `off[l]`, each of its layers
 /// `align4(w_l) * align4(h_l) * bpp` bytes back to back. Returns the offsets
 /// and the total.
 pub fn tiled_layout(w: u32, h: u32, layers: u32, levels: u32, bpp: u32) -> ([usize; 16], usize) {
@@ -314,7 +313,7 @@ mod tests {
 
     #[test]
     fn a_full_rectangle_is_the_whole_texture_tile() {
-        /* tiled_copy's whole-layer tile writes this layout: compare its
+        /* a whole-layer tile writes this layout: compare its
          * address map texel by texel for a level cut by the edges */
         for (lw, lh) in [(1u32, 1u32), (3, 5), (17, 13), (64, 64)] {
             for bpp in [1u32, 2, 4, 8] {

@@ -70,7 +70,7 @@ fn clear_ps() -> &'static ShcShader {
 /// Buffers, textures, render targets.
 pub(super) const GC_HEAP_DATA: u64 = 0x4000_0000;
 
-/// The data heap's base (the tiled copies live there too).
+/// The data heap's base.
 pub(super) const fn heap_data() -> u64 {
     GC_HEAP_DATA
 }
@@ -4684,7 +4684,6 @@ pub extern "C" fn gc_shutdown() {
             osal::gpu_free(&mut f.extra);
         }
     }
-    super::tiled_copy::release_all();
     super::wide_target::release_all();
     tiled_rt::release_all();
     super::ds_cache::release_all();
@@ -5360,16 +5359,7 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         canary::gc_depth_canary_fill();
     }
 
-    /* A mipmapped layered texture, and one with 64-bit texels, is sampled
-     * from a tiled copy (tiled_copy.rs), made or refreshed now, before this
-     * draw records anything: a render into the texture still in flight is
-     * finished first, unless the resolve engine can tile it in the stream
-     * (`record_all` below). Without its copy the draw would read the wrong
-     * faces (or texels), so it is refused. */
     clock.lap(Step::BackRest);
-    if super::tiled_copy::prepare(gl, kick_pending_retired, finish) != 0 {
-        return -1;
-    }
     /* A 64-bit colour target is rendered into its tiled shadow
      * (wide_target.rs), made current now: the PE writes 64-bit pixels into a
      * LINEAR surface at the wrong places (#6), so without the shadow the
@@ -5552,11 +5542,6 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         /* the tiled shadow first: a draw that samples or draws into the
          * storage finds it current (`tiled_rt_enter`) */
         tiled_rt_enter(gl, shadow_want);
-        /* the tiled copies `prepare` left to the resolve engine first: after
-         * the render that wrote their textures (an earlier kick, or earlier
-         * in this one), before this draw samples them */
-        let g = g();
-        super::tiled_copy::emit_pending(gl, &mut g.frames[g.cur].w, gc_kick_id());
         // SAFETY: the caller's contract, passed on; `restore` is a copy of
         // the draw with only its clear fields changed.
         let rc = restore.as_ref().map_or(0, |r| unsafe { record(r, clock) });
@@ -5612,8 +5597,6 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         }
     }
     if rc == 0 {
-        /* the RS copies are in a stream that will be submitted */
-        super::tiled_copy::recorded(gl);
         /* what the draw left in the planes: a surface with a live one is
          * never given to another pair (ds_cache.rs) */
         super::ds_cache::drawn(
@@ -5935,7 +5918,7 @@ pub(super) fn finish() -> i32 {
 }
 
 /// [`finish`] calls since init, from glFinish and from the back end's own
-/// paths (a tiled copy, a 64-bit target, a depth surface): a host test reads
+/// paths (a 64-bit target, a depth surface): a host test reads
 /// whether a draw waited for the GPU.
 pub extern "C" fn gc_finishes() -> u32 {
     g().finishes

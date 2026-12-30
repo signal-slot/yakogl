@@ -4,7 +4,7 @@
 //! glTexStorage3D) of the owned classes live in one 4x4-tiled owned resource
 //! and keep every texel (issue #24, docs/notes/gc-tiled-storage.md).
 //!
-//! With `vivante::owned::set_enabled(true)` the textures made here are a
+//! On the GC7000 the textures made here are a
 //! cube with full mips, an RGBA32F 2D texture of 3 levels, an NPOT 13x9
 //! RGBA16F one, a 2D array of 5 layers with mips and an 8x5x6 3D texture with
 //! mips. Each is filled only by glTexSubImage2D/3D, level by level, in
@@ -229,7 +229,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
         /* before any texture has storage, and for every test of this file */
-        owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -240,7 +239,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
-    owned::set_enabled(false);
     let faults = with_platform(|p| {
         /* leaked, not freed, as in gc_npot_repeat.rs: addresses keep counting up */
         for (_, a) in core::mem::take(&mut p.allocs) {

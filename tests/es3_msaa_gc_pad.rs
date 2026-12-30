@@ -16,9 +16,9 @@
 //!   (the pixels next to the RS window's padding) included;
 //! * the destination's whole allocation, filled with a guard pattern first:
 //!   not one byte outside the blitted rectangle changes (the odd width's
-//!   pitch column and the bytes past the last row included). Every case runs
-//!   with owned tiled storage (`vivante::owned`) off and on, the allocation
-//!   read as linear rows or as one TILED level, as the draw into it says;
+//!   pitch column and the bytes past the last row included). The allocation
+//!   is owned tiled storage (`vivante::owned`), read as one TILED level,
+//!   as the draw into it says;
 //! * a sub-rectangle with an unaligned origin, and one that runs to the
 //!   target's far corner.
 //!
@@ -427,24 +427,22 @@ fn table() -> &'static YakoglBackend {
     unsafe { &*(p as *const YakoglBackend) }
 }
 
-/// Run `case` with the Vivante back end up on the stand-in OSAL, owned
-/// storage `owned_on` (`vivante::owned::set_enabled`, put back after), and a
+/// Run `case` with the Vivante back end up on the stand-in OSAL and a
 /// fresh 64x64 context; the lock serialises the tests.
-fn on_gc7000(owned_on: bool, case: impl FnOnce()) {
+fn on_gc7000(case: impl FnOnce()) {
     let _g = STORE.lock().unwrap_or_else(|e| e.into_inner());
     SEEN.lock().unwrap().clear();
     GONE.lock().unwrap().clear();
     // SAFETY: the guard serialises the tests; the tables are statics.
-    let (ctx, was) = unsafe {
+    let ctx = unsafe {
         osal_set_ops(&OSAL);
         yakogl::backend::g_backend = table();
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
         /* before any object has storage */
-        let was = owned::set_enabled(owned_on);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
-        (c, was)
+        c
     };
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case));
     let model_errors = with_platform(|p| core::mem::take(&mut p.model_errors));
@@ -453,7 +451,6 @@ fn on_gc7000(owned_on: bool, case: impl FnOnce()) {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
-    owned::set_enabled(was);
     HOST_DRAW_TARGETS.store(0, Ordering::Relaxed);
     with_platform(|p| {
         /* leaked, not freed, as tests/es3_mrt4_gc.rs */
@@ -630,16 +627,11 @@ fn pattern(w: u32, h: u32) -> Layer {
 /// Where a single-sampled `w` x `h` RGBA8 colour renderbuffer's pixels lie in
 /// its storage, as the draw `t` into it was told (`GlesDraw::target_tiled`,
 /// `target_pitch`): the layout, its row in bytes and the storage's bytes.
-/// With owned storage on it is one TILED level of `vivante::owned`, with it
-/// off the GL core's linear rows of whole pixel pairs; anything else fails.
+/// It is one TILED level of `vivante::owned`; anything else fails.
 fn storage_of(t: &Seen, (w, h): (u32, u32)) -> (Layout, u32, u32) {
     let packed = (w + 1) & !1;
-    let (layout, stride, bytes) = if owned::enabled() {
-        let l = owned::layout_of(GLES_TEXTYPE_2D, GLES_TEXFMT_RGBA8, w, h, 1, 1).expect("an owned layout");
-        (Layout::Tiled, l.level[0].pitch, l.bytes)
-    } else {
-        (Layout::Linear, packed * 4, packed * 4 * h)
-    };
+    let l = owned::layout_of(GLES_TEXTYPE_2D, GLES_TEXFMT_RGBA8, w, h, 1, 1).expect("an owned layout");
+    let (layout, stride, bytes) = (Layout::Tiled, l.level[0].pitch, l.bytes);
     let row = if t.pitch == 0 { packed } else { t.pitch };
     assert_eq!((t.tiled, row * 4), (layout == Layout::Tiled, stride), "{w}x{h}: the draw's layout and row");
     (layout, stride, bytes)
@@ -672,23 +664,15 @@ fn wrong_bytes(
     bytes.filter(|(_, (b, m))| b.abs_diff(m.1) > 1).map(|(i, (b, m))| (i, m.0, *b, m.1)).take(8).collect()
 }
 
-/// [`pad_case_in`] with owned storage off and on: the same pixels and the
-/// same untouched bytes, wherever the layout puts them.
-fn pad_case(w: u32, h: u32, rect: (u32, u32, u32, u32)) {
-    for owned_on in [false, true] {
-        pad_case_in(owned_on, w, h, rect);
-    }
-}
-
 /// A `w` x `h` 4x FBO, drawn (a black clear, then [`pattern`] over it) and
 /// resolved with `glBlitFramebuffer(rect)` into a single-sample FBO of the
 /// same size whose allocation was filled with [`SENTINEL`]: the pixels read
 /// back and every byte of the allocation are checked. `rect` is
 /// `(x0, y0, x1, y1)`, the same on both sides.
-fn pad_case_in(owned_on: bool, w: u32, h: u32, rect: (u32, u32, u32, u32)) {
+fn pad_case(w: u32, h: u32, rect: (u32, u32, u32, u32)) {
     use yakogl::msaa_hw::gc::rs_resolvable;
     assert_eq!(rs_resolvable(w, h), w % 16 == 0 && h % 4 == 0);
-    on_gc7000(owned_on, || {
+    on_gc7000(|| {
         with_platform(|p| {
             p.extent = Some((w, h));
             p.pad_garbage = Some(GARBAGE8);
@@ -759,10 +743,7 @@ fn pad_case_in(owned_on: bool, w: u32, h: u32, rect: (u32, u32, u32, u32)) {
                 let i = ((y * w + x) * 4) as usize;
                 let got: [u8; 4] = px[i..i + 4].try_into().unwrap();
                 let want = if inside(x, y) { expected(w, h, x, y) } else { [SENTINEL; 4] };
-                assert!(
-                    near(got, want),
-                    "owned {owned_on}, {w}x{h} blit {rect:?} pixel ({x}, {y}): {got:?}, want {want:?}"
-                );
+                assert!(near(got, want), "{w}x{h} blit {rect:?} pixel ({x}, {y}): {got:?}, want {want:?}");
             }
         }
 
@@ -772,7 +753,7 @@ fn pad_case_in(owned_on: bool, w: u32, h: u32, rect: (u32, u32, u32, u32)) {
             let [r, g, b, a] = expected(w, h, x, y);
             inside(x, y).then_some([b, g, r, a])
         });
-        assert!(wrong.is_empty(), "owned {owned_on}, {w}x{h} blit {rect:?}: (offset, pixel, got, want) {wrong:?}");
+        assert!(wrong.is_empty(), "{w}x{h} blit {rect:?}: (offset, pixel, got, want) {wrong:?}");
     });
 }
 

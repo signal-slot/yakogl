@@ -5,7 +5,7 @@
 //! twin (issue #24, docs/notes/gc-tiled-storage.md section 5 row 2;
 //! docs/notes/gc-128bit-texture-sampling.md).
 //!
-//! With `vivante::owned::set_enabled(true)` an RGBA32F, RGBA32UI or RGBA16F
+//! On the GC7000 an RGBA32F, RGBA32UI or RGBA16F
 //! 2D texture of 13x6 texels and 3 levels (13x6, 6x3, 3x1: not a multiple of
 //! 4 on either axis, so the tiles are padded) is laid out as
 //! `vivante::owned::owned_layout` says: 16x4 padding, levels on 64 bytes,
@@ -238,7 +238,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
         /* before any texture has storage, and for every test of this file */
-        owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -249,7 +248,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
-    owned::set_enabled(false);
     let faults = with_platform(|p| {
         /* leaked, not freed, as in gc_npot_repeat.rs: addresses keep counting up */
         for (_, a) in core::mem::take(&mut p.allocs) {

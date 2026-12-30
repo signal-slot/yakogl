@@ -6,7 +6,7 @@
 //! tests/es3_depth_image_switch.rs over the real GL core and the real
 //! Vivante table).
 //!
-//! Owned storage is on (`owned::set_enabled(true)`): a depth texture level
+//! The storage is the back end's own (vivante/owned.rs): a depth texture level
 //! is one SUPER_TILED D24S8 resource the draw attaches in place
 //! (`GlesDraw::depth_owned_gpu`, Vivante `owned_depth`). There is no depth
 //! plane to switch, seed or resolve (`ds_cache` serves depth renderbuffers
@@ -164,7 +164,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
         /* owned tiled storage, before any texture has storage */
-        owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -174,7 +173,6 @@ fn on_gc7000(case: impl FnOnce()) {
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
-        owned::set_enabled(false);
     }
     with_platform(|p| {
         /* leaked, not freed, as tests/es3_mrt4_gc.rs */

@@ -654,8 +654,7 @@ fn span_of(t: &GlesTextureBind) -> u64 {
 /// first? Yes unless at least one of its fragment-stage bindings (`fs`)
 /// samples the shadow straight ([`sampler_words_of`] has words for it), and
 /// no other binding's storage reaches `spec`'s: a mip chain, a layer or
-/// another format of it, and every vertex-stage binding (`vs`), whose tiled
-/// copy the resolve engine makes from the storage (`tiled_copy.rs`).
+/// another format of it, and every vertex-stage binding (`vs`).
 /// `writes` is whether the draw writes the storage itself (one of its colour
 /// targets is `spec.gpu`): then the copy back goes first too.
 pub fn needs_copy_back(fs: &[GlesTextureBind], vs: &[GlesTextureBind], spec: &Spec, writes: bool) -> bool {
@@ -665,7 +664,7 @@ pub fn needs_copy_back(fs: &[GlesTextureBind], vs: &[GlesTextureBind], spec: &Sp
     }
     let mut straight = false;
     for t in fs {
-        if samples_whole(t, spec) && !super::tiled_copy::wanted(t) {
+        if samples_whole(t, spec) {
             straight = true;
         } else if reaches(t) {
             return true;
@@ -756,7 +755,7 @@ mod tests {
     }
 
     #[test]
-    fn the_words_are_the_tiled_copys_but_for_lod0() {
+    fn the_words_are_a_tiled_levels_but_for_lod0() {
         let spec = Spec { gpu: 0x1000, w: 64, h: 32, pitch: 256 };
         let a = sampler_words(&spec, 0x20000).unwrap();
         let b = sampler_words(&spec, 0x90000).unwrap();
@@ -767,7 +766,7 @@ mod tests {
         let [c0, c1, _] = super::super::texture::format_words(&t, true);
         assert_eq!(a.config0, c0);
         assert_eq!(a.config1, c1 | texdesc_halign(GC_TEXTURE_HALIGN_SIXTEEN));
-        /* tiled_copy's descriptor: align4(w) * bpp, and align4(w) * align4(h) * bpp */
+        /* a tiled level's descriptor: align4(w) * bpp, and align4(w) * align4(h) * bpp */
         assert_eq!(a.linear_stride, 64 * 4);
         assert_eq!(a.slice, 64 * 32 * 4);
     }

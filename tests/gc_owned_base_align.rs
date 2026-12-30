@@ -38,7 +38,7 @@ use yakogl::gl::texture::*;
 use yakogl::gl::types::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
-use yakogl::vivante::owned::{self, WIDE_BASE_ALIGN};
+use yakogl::vivante::owned::WIDE_BASE_ALIGN;
 
 /* ---- the stand-in OSAL: a pool that gives 64 bytes unless asked for more -- */
 
@@ -173,7 +173,6 @@ fn on_gc7000(case: impl FnOnce()) {
         assert!(!c.is_null(), "context pool exhausted");
         c
     };
-    assert!(owned::enabled(), "owned storage is the default");
     most_asked(); /* what the bring-up and the test before asked for */
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case));
     // SAFETY: the context made above.

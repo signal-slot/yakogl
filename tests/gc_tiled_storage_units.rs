@@ -5,12 +5,11 @@
 //! docs/notes/gc-tiled-storage.md).
 //!
 //! With the old tiled twin (since deleted) every mipmapped cube a
-//! draw samples takes one of its 16 entries and part of its 16 MiB budget:
-//! sixteen cubes in the fragment stage and one more in the vertex stage want
-//! seventeen, and the draw is refused (GL_OUT_OF_MEMORY with the owned
-//! path off); texture.units.all_units.only_cube.4
-//! filled the X2's 128 MiB GPU pool (`gc-pool-oom-cube4`). With
-//! `vivante::owned::set_enabled(true)` each such cube is one TILED resource
+//! draw samples took one of its 16 entries and part of its 16 MiB budget:
+//! sixteen cubes in the fragment stage and one more in the vertex stage
+//! wanted seventeen, and the draw was refused (GL_OUT_OF_MEMORY);
+//! texture.units.all_units.only_cube.4 filled the X2's 128 MiB GPU pool
+//! (`gc-pool-oom-cube4`). Now each such cube is one TILED resource
 //! the back end owns, laid out by `vivante::owned::layout_of`, and sampled
 //! where it is. This file checks, on the stand-in OSAL of
 //! tests/es3_gc_units_cube.rs:
@@ -289,7 +288,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
         /* before any texture has storage */
-        owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -300,7 +298,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
-    owned::set_enabled(false);
     let faults = with_platform(|p| core::mem::take(&mut p.faults));
     if let Err(e) = r {
         std::panic::resume_unwind(e);

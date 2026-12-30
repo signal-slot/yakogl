@@ -5,7 +5,7 @@
 //! D24S8 resource (issue #24, plan #583 item owned-rb-depth;
 //! docs/notes/gc-tiled-storage.md).
 //!
-//! With `vivante::owned::set_enabled(true)` glRenderbufferStorage asks the
+//! On the GC7000 glRenderbufferStorage asks the
 //! back end for a D24S8 level (`hooks::owned_layout`), as Mesa's
 //! `etna_renderbuffer_alloc_storage` makes one `etna_resource` (S8 is a
 //! D24S8 one too, etnaviv_state.c:430), and the pixel engine tests and
@@ -23,8 +23,7 @@
 //!   plane of two) and to and from a depth-stencil texture moves the values
 //!   of the storage and keeps the other plane;
 //! - none of it makes a `ds_cache` surface for a renderbuffer
-//!   (`ds_cache::memory_of`) or copies one in the stream; with owned storage
-//!   off a renderbuffer has no storage and `ds_cache` holds its surface.
+//!   (`ds_cache::memory_of`) or copies one in the stream.
 //!
 //! The stand-in GPU executes nothing: the tests put the words in the storage
 //! themselves, and what the pixel engine writes there is the X2 run's to
@@ -211,9 +210,9 @@ fn all(w: &[(u32, u32)], reg: u32) -> Vec<u32> {
     w.iter().filter(|(r, _)| *r == reg).map(|(_, v)| *v).collect()
 }
 
-/// Run `case` with the Vivante back end up on the stand-in OSAL, owned
-/// storage on or off, and a fresh 64x64 context.
-fn on_gc7000<R>(owned_on: bool, case: impl FnOnce() -> R) -> R {
+/// Run `case` with the Vivante back end up on the stand-in OSAL and a fresh
+/// 64x64 context.
+fn on_gc7000<R>(case: impl FnOnce() -> R) -> R {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     // SAFETY: the guard serialises the tests; the tables are statics.
     let ctx = unsafe {
@@ -221,8 +220,6 @@ fn on_gc7000<R>(owned_on: bool, case: impl FnOnce() -> R) -> R {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
-        /* before any object has storage */
-        owned::set_enabled(owned_on);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -232,7 +229,6 @@ fn on_gc7000<R>(owned_on: bool, case: impl FnOnce() -> R) -> R {
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
-        owned::set_enabled(false);
     }
     with_platform(|p| {
         /* leaked, not freed: an address a static still names stays memory */
@@ -503,7 +499,7 @@ const WHOLE: [GLint; 4] = [0, 0, W as GLint, H as GLint];
 #[test]
 fn an_owned_depth_renderbuffer_is_the_depth_surface_in_place() {
     for f in FORMATS {
-        on_gc7000(true, || {
+        on_gc7000(|| {
             let what = format!("0x{:x}", f.internal);
             let rb = new_rb(f.internal, W, H);
             let l = layout(W, H);
@@ -543,7 +539,7 @@ fn an_owned_depth_renderbuffer_is_the_depth_surface_in_place() {
 #[test]
 fn contents_persist_over_framebuffer_switches_and_sharing() {
     for f in FORMATS {
-        on_gc7000(true, || {
+        on_gc7000(|| {
             let (a, b) = (new_rb(f.internal, W, H), new_rb(f.internal, W, H));
             let fbs = [(fbo(f, a, W, H), a), (fbo(f, b, W, H), b), (fbo(f, a, W, H), a)];
             let (ma, mb) = (renderbuffer(a).mem, renderbuffer(b).mem);
@@ -572,7 +568,7 @@ fn contents_persist_over_framebuffer_switches_and_sharing() {
 /// its contents in its own storage, so no draw is refused.
 #[test]
 fn more_depth_renderbuffers_than_ds_cache_has_surfaces_are_drawn() {
-    on_gc7000(true, || {
+    on_gc7000(|| {
         let first = new_rb(D24S8.internal, 16, 16);
         fbo(D24S8, first, 16, 16);
         let prog = program(FS);
@@ -594,7 +590,7 @@ fn more_depth_renderbuffers_than_ds_cache_has_surfaces_are_drawn() {
 fn blits_between_owned_renderbuffers_move_the_storage_s_values() {
     let part = [8, 4, 40, 36];
     for f in FORMATS {
-        on_gc7000(true, || {
+        on_gc7000(|| {
             let (a, b) = (new_rb(f.internal, W, H), new_rb(f.internal, W, H));
             let (fa, fb) = (fbo(f, a, W, H), fbo(f, b, W, H));
             let (ma, mb) = (renderbuffer(a).mem, renderbuffer(b).mem);
@@ -626,7 +622,7 @@ fn blits_between_a_renderbuffer_and_a_depth_texture_move_both_planes() {
     {
         let f = Format { internal, ..D24S8 };
         for mask in [f.mask(), GL_DEPTH_BUFFER_BIT, GL_STENCIL_BUFFER_BIT] {
-            on_gc7000(true, || {
+            on_gc7000(|| {
                 let what = format!("0x{internal:x} type 0x{type_:x}, mask 0x{mask:x}");
                 let (a, b) = (new_rb(internal, W, H), new_rb(internal, W, H));
                 let (fa, fb) = (fbo(f, a, W, H), fbo(f, b, W, H));
@@ -660,7 +656,7 @@ fn blits_between_a_renderbuffer_and_a_depth_texture_move_both_planes() {
 /// deleted renderbuffer's.
 #[test]
 fn respecified_and_deleted_storage_is_freed() {
-    on_gc7000(true, || {
+    on_gc7000(|| {
         let live = |gpu: u64| with_platform(|p| p.allocs.contains_key(&gpu));
         let rb = new_rb(D24S8.internal, W, H);
         let old = renderbuffer(rb).mem.gpu;
@@ -673,19 +669,4 @@ fn respecified_and_deleted_storage_is_freed() {
         unsafe { glDeleteRenderbuffers(1, &rb) };
         assert!(!live(m.gpu) && err() == GL_NO_ERROR);
     });
-}
-
-/// With owned storage off a depth renderbuffer has no storage of its own:
-/// `ds_cache` keeps its surface, as before.
-#[test]
-fn with_owned_storage_off_ds_cache_holds_the_surface() {
-    for f in FORMATS {
-        on_gc7000(false, || {
-            let rb = new_rb(f.internal, W, H);
-            fbo(f, rb, W, H);
-            assert!(renderbuffer(rb).mem.cpu.is_null(), "0x{:x}: no storage", f.internal);
-            draw(f, program(FS), W, H);
-            assert!(cached(f, rb), "0x{:x}: ds_cache's surface", f.internal);
-        });
-    }
 }

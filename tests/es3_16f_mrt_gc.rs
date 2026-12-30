@@ -20,8 +20,8 @@
 //! at the same offset as their GPU addresses (`gl/framebuffer.rs`
 //! `fb_target_cpu_n`).
 //!
-//! The rig runs with the back end's owned storage on
-//! (`vivante::owned::set_enabled(true)`, issue #24): the RGBA16F texture
+//! The rig runs on the back end's owned storage
+//! (vivante/owned.rs, issue #24): the RGBA16F texture
 //! level and array layer are then levels of owned TILED layouts, and they
 //! render in place at their own addresses with the 16-padded stride, not
 //! into shadows (`backend::owned_mrt`). The renderbuffers are owned too (one
@@ -56,7 +56,6 @@ use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
-use yakogl::vivante::owned;
 use yakogl::vivante::regs::*;
 
 /// The online compiler's store is one static for the process: every test
@@ -314,7 +313,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
         /* before any texture has storage */
-        owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -325,7 +323,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
-    owned::set_enabled(false);
     with_platform(|p| {
         /* leaked, not freed, as tests/es3_half_float_rt_gc.rs: an address a
          * static still names must stay memory */

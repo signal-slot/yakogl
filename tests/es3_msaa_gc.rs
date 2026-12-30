@@ -1252,16 +1252,46 @@ fn a_scaled_or_shifted_resolve_is_invalid_operation() {
 /// is legal and the resolved framebuffer stays complete and drawable.
 ///
 /// The GPU model runs neither the depth test nor a 1x draw, so the colour
+/// The D24S8 words (depth in bits 31..8, stencil in 7..0) of the
+/// single-sampled `SIZE` x `SIZE` depth renderbuffer `rb`, row-major: a 1x
+/// depth or stencil renderbuffer is one owned SUPER_TILED D24S8 resource
+/// (`vivante::owned`), so its planes are its storage's words, untiled
+/// (`owned::read_rect`); `ds_cache` holds no surface for it.
+#[cfg(feature = "msaa-fbo")]
+fn owned_storage<'a>(rb: GLuint) -> (yakogl::vivante::owned::Layout, &'a mut [u8]) {
+    use yakogl::gl::context;
+    use yakogl::gl::names::{self, Kind};
+    use yakogl::vivante::owned;
+    let n = SIZE;
+    let l = owned::depth_layout(owned::Kind::Tex2D, n, n, 1, 1).expect("an owned depth layout");
+    let c = context::current().expect("a current context");
+    let slot = names::slot_of(c, Kind::Renderbuffer, rb).expect("a renderbuffer name");
+    let m = c.renderbuffer_object(slot).expect("a renderbuffer").mem;
+    assert!(!m.cpu.is_null() && m.size >= l.bytes as usize, "the 1x renderbuffer has owned storage");
+    // SAFETY: the stand-in's allocation of `size` bytes, live for the case.
+    (l, unsafe { core::slice::from_raw_parts_mut(m.cpu as *mut u8, m.size) })
+}
+
+#[cfg(feature = "msaa-fbo")]
+fn owned_words(rb: GLuint) -> Vec<u32> {
+    let (l, st) = owned_storage(rb);
+    let n = SIZE;
+    let mut out = vec![0u8; (n * n * 4) as usize];
+    yakogl::vivante::owned::read_rect(&l, st, 0, 0, 0, 0, n, n, &mut out, n as usize * 4);
+    out.as_chunks::<4>().0.iter().map(|b| u32::from_le_bytes(*b)).collect()
+}
+
 /// checks are the colour resolve's, and the depth and stencil are checked in
 /// the back end's planes: the 4x surface's D24S8 words are seeded with a
-/// different value in each sample, and the destination's planes, written
-/// through `ds_write` (`gc_ds_write`) into its 1x surface, read back each
+/// different value in each sample, and the destination's words hold each
 /// pixel's sample 0 (the top-left word of its 2x2 block, ds_cache.rs
-/// `resolve_plane`; which sample the PE keeps is board-unverified).
+/// `resolve_plane`; which sample the PE keeps is board-unverified). The 1x
+/// destination is one owned SUPER_TILED D24S8 resource (`vivante::owned`):
+/// the GL core writes the planes through the texel hooks into its storage,
+/// which the test untiles ([`owned_words`]).
 #[cfg(feature = "msaa-fbo")]
 #[test]
 fn depth_resolve_keeps_one_sample() {
-    use yakogl::vivante::backend::{gc_depth_resolve, gc_stencil_resolve};
     use yakogl::vivante::ds_cache::{self, DsKey};
     on_gc7000(|| {
         let fbo = framebuffer(4, Some(GL_DEPTH24_STENCIL8)).expect("4 samples are legal storage");
@@ -1297,26 +1327,14 @@ fn depth_resolve_keeps_one_sample() {
         assert_eq!(e, GL_NO_ERROR);
         assert_eq!(pixel(3), RED8, "the colour interior");
         /* the destination's planes: sample 0 of each pixel */
-        let dst_id = {
-            use yakogl::gl::context;
-            use yakogl::gl::names::{self, Kind};
-            let c = context::current().expect("a current context");
-            let slot = names::slot_of(c, Kind::Renderbuffer, dst.depth.unwrap()).expect("a renderbuffer name");
-            context::ds_object_id(c.renderbuffer_object(slot).expect("a renderbuffer").serial, false)
-        };
         let n = SIZE as usize;
-        let (mut depth, mut stencil) = (vec![-1.0f32; n * n], vec![0xeeu8; n * n]);
-        // SAFETY: `n` rows of `n` elements each.
-        unsafe {
-            assert_eq!(gc_depth_resolve(dst_id, depth.as_mut_ptr(), n as u32, n as u32, n as u32), 0);
-            assert_eq!(gc_stencil_resolve(dst_id, stencil.as_mut_ptr(), n as u32, n as u32, n as u32), 0);
-        }
+        let got = owned_words(dst.depth.unwrap());
         for y in 0..n {
             for x in 0..n {
-                let w = word(2 * y, 2 * x);
-                let want = ((w >> 8) as f64 / 16_777_215.0) as f32;
-                assert!((depth[y * n + x] - want).abs() <= 1.0 / 16_777_215.0, "depth at ({x}, {y})");
-                assert_eq!(stencil[y * n + x], (w & 0xff) as u8, "stencil at ({x}, {y}): sample 0's");
+                let (w, g) = (word(2 * y, 2 * x), got[y * n + x]);
+                /* the depth went through a float: within one step of 24 bits */
+                assert!((g >> 8).abs_diff(w >> 8) <= 1, "depth at ({x}, {y}): {:#x} for {:#x}", g >> 8, w >> 8);
+                assert_eq!(g & 0xff, w & 0xff, "stencil at ({x}, {y}): sample 0's");
             }
         }
         /* and the resolved framebuffer is drawable at one sample */

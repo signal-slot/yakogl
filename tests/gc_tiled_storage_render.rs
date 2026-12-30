@@ -6,7 +6,7 @@
 //! docs/notes/gc-tiled-storage.md section 2 rows 6, 9 and 10, section 5 row
 //! 3).
 //!
-//! With `vivante::owned::set_enabled(true)` a cube, a 2D array and a 3D
+//! On the GC7000 a cube, a 2D array and a 3D
 //! texture are one TILED resource (16x4 padding, Mesa's `setup_miptree`).
 //! For a framebuffer whose colour attachment is face 3 of level 1 of a
 //! mipmapped cube, layer 2 of a 2D array and slice 1 of a 3D texture, this
@@ -239,7 +239,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
         /* before any texture has storage, and for every test of this file */
-        owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -250,7 +249,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
-    owned::set_enabled(false);
     let faults = with_platform(|p| {
         /* leaked, not freed, as in gc_npot_repeat.rs: addresses keep counting up */
         for (_, a) in core::mem::take(&mut p.allocs) {

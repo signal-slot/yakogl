@@ -246,16 +246,14 @@ fn writes(words: &[u32]) -> Vec<(u32, u32)> {
 /// 64x64 context.
 fn on_gc7000(case: impl FnOnce()) {
     // SAFETY: the guard serialises the tests; the tables are statics.
-    let (ctx, was) = unsafe {
+    let ctx = unsafe {
         osal_set_ops(&OSAL);
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
-        /* before any texture has storage: a depth texture is owned D24S8 */
-        let was = owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
-        (c, was)
+        c
     };
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case));
     // SAFETY: the context made above.
@@ -263,7 +261,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
-    owned::set_enabled(was);
     let faults = with_platform(|p| {
         /* leaked, not freed, as in gc_npot_repeat.rs: addresses keep counting up */
         for (_, a) in core::mem::take(&mut p.allocs) {

@@ -8,7 +8,7 @@
 //! texture is one 4x4-tiled resource, not the GL core's linear rows, so the
 //! capture reads each level it needs through `hooks::read_texels` into a
 //! scratch of its own. This file uploads a 2D texture, a cube and a 2D array
-//! (RGBA8, two levels, owned: `owned::set_enabled(true)`), captures
+//! (RGBA8, two levels, owned), captures
 //! `textureLod` at known coordinates and compares the captured values with
 //! the texels uploaded: the face, the layer, the level and the texel each
 //! name themselves in their bytes.
@@ -224,7 +224,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
         /* before any texture has storage, and for every test of this file */
-        owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -235,7 +234,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
-    owned::set_enabled(false);
     let faults = with_platform(|p| {
         /* leaked, not freed, as in gc_npot_repeat.rs: addresses keep counting up */
         for (_, a) in core::mem::take(&mut p.allocs) {

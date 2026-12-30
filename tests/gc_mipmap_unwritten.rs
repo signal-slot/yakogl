@@ -55,24 +55,20 @@ unsafe extern "C" fn dirty_alloc(heap: u64, size: usize, flags: u32, out: *mut O
 
 static DIRTY: OsalOps = OsalOps { gpu_alloc: Some(dirty_alloc), ..OSAL };
 
-/// `body` with the back end up, on the board's default storage and on owned
-/// storage.
-fn on_both_storages(body: fn()) {
-    for owned in [false, true] {
-        let after_init = Box::new(move || {
-            // SAFETY: the run holds the harness's lock; the table is a static.
-            unsafe { osal_set_ops(&DIRTY) };
-            yakogl::vivante::owned::set_enabled(owned);
-        });
-        run_with(
-            Gpu::Done,
-            || {
-                body();
-                Box::new(|| {})
-            },
-            Hooks { after_init: Some(after_init), ..Hooks::default() },
-        );
-    }
+/// `body` with the back end up, on its owned storage.
+fn on_gc7000(body: fn()) {
+    let after_init = Box::new(|| {
+        // SAFETY: the run holds the harness's lock; the table is a static.
+        unsafe { osal_set_ops(&DIRTY) };
+    });
+    run_with(
+        Gpu::Done,
+        || {
+            body();
+            Box::new(|| {})
+        },
+        Hooks { after_init: Some(after_init), ..Hooks::default() },
+    );
 }
 
 fn record(name: GLuint) -> &'static GlTexture {
@@ -121,7 +117,7 @@ fn uploaded(w: u32, h: u32) -> GLuint {
 /// into. No pass over its texels, and the chain reads the cleared value.
 #[test]
 fn an_empty_texture_with_a_chain_is_not_converted() {
-    on_both_storages(|| {
+    on_gc7000(|| {
         let t = empty(800, 600);
         generate_mipmap(t);
         no_error("glGenerateMipmap");
@@ -145,7 +141,7 @@ fn an_empty_texture_with_a_chain_is_not_converted() {
 
 #[test]
 fn an_uploaded_texture_with_a_chain_is_still_converted() {
-    on_both_storages(|| {
+    on_gc7000(|| {
         let t = uploaded(800, 600);
         generate_mipmap(t);
         no_error("glGenerateMipmap");
@@ -162,7 +158,7 @@ fn an_uploaded_texture_with_a_chain_is_still_converted() {
 /// uploaded ones.
 #[test]
 fn the_cpu_filter_runs_for_written_texels_only() {
-    on_both_storages(|| {
+    on_gc7000(|| {
         for written in [false, true] {
             let t = if written { uploaded(100, 60) } else { empty(100, 60) };
             generate_mipmap(t);
@@ -195,7 +191,7 @@ fn the_cpu_filter_runs_for_written_texels_only() {
 #[cfg(not(feature = "report-es2"))]
 #[test]
 fn an_empty_3d_texture_stays_unwritten() {
-    on_both_storages(|| {
+    on_gc7000(|| {
         let mut t: GLuint = 0;
         // SAFETY: plain GL calls; no pixels only allocates.
         unsafe {
@@ -216,7 +212,7 @@ fn an_empty_3d_texture_stays_unwritten() {
 /// Texels a job wrote are defined: the chain is made as it always was.
 #[test]
 fn a_rendered_or_cleared_texture_is_not_taken_for_unwritten() {
-    on_both_storages(|| {
+    on_gc7000(|| {
         let rendered = empty(64, 64);
         render_into(rendered, 0);
         generate_mipmap(rendered);

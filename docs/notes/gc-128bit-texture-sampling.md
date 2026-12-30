@@ -83,18 +83,19 @@ gathers of one plane, joined with `(hi << 16) | lo` (`:115-151`).
   the flip (`8f019dae`). Everything below happens only when it is true.
   Otherwise the binding samples the black texel with the log line
   "has no texture descriptor format", as before. No slot moves.
-- **The planes: a tiled copy at a page.** The GL core keeps the texels
-  linear and interleaved, 16 bytes each. `tiled_copy::wide_texels` takes a
-  128-bit binding that is sampled as planes, as it takes RGBA16F: a 4x4-tiled
-  copy whose base is on a page. Mesa only hands this GPU page-aligned GEM
-  buffers, and a linear 64-bit layout misread on the board
-  (`src/vivante/VIVANTE_NOTES.md`, "RGBA16F targets"). `tile` calls
-  `tile_planes` for 16-byte texels. It de-interleaves each layer: bytes 0-7
-  of a texel go into plane 0 and bytes 8-15 into plane 1, both tiled at
-  8 bytes a texel. A level's chain layout is the one `tiled_layout` gives for
-  16-byte texels, which is twice the 8-byte level, as Mesa sizes it.
-  `tiled_copy::second_plane_offset(t, l)` is `layers * align4(w_l) *
-  align4(h_l) * 8`, Mesa's half-way point.
+- **The planes: owned tiled storage at a page.** A 128-bit texture's
+  storage is the two planes themselves: one TILED resource the back end
+  owns (`vivante::owned`, docs/notes/gc-tiled-storage.md), its base on a
+  page. Mesa only hands this GPU page-aligned GEM buffers, and a linear
+  64-bit layout misread on the board (`src/vivante/VIVANTE_NOTES.md`,
+  "RGBA16F targets"). An upload de-interleaves each layer
+  (`tiled_texels::tile_rect_planes`): bytes 0-7 of a texel go into plane 0
+  and bytes 8-15 into plane 1, both tiled at 8 bytes a texel. A level is
+  twice its 8-byte plane, as Mesa sizes it, and
+  `owned::Layout::second_plane_offset(l)` is the level's layers times the
+  plane's layer stride, Mesa's half-way point. (This was first a derived
+  4x4-tiled copy of linear storage, which is deleted; the
+  rest of this section reads "copy" where the storage is now meant.)
 - **The descriptor pair.** `build_descriptor(f, t, plane)` takes
   `wide128_plane_format`: CONFIG0 format 0 and CONFIG1 `EXT_G32R32F` /
   `EXT_G32R32I`. There is no CONFIG2 sign bit, because
@@ -124,7 +125,7 @@ gathers of one plane, joined with `(hi << 16) | lo` (`:115-151`).
   nothing comes back from them. The copy is derived and rebuilt from the
   linear storage whenever the key changes (`content_gen` for a CPU write,
   `target_kick` for a render). A render into the texture still in flight is
-  finished first (`tiled_copy::refresh`). The copy itself is rebuilt from
+  finished first. The copy itself is rebuilt from
   the storage, not untiled. Untiling on retire is what a 128-bit render
   target will need: two planes written by the PE, untiled and re-interleaved
   into the linear storage when the kick retires, the way

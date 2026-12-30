@@ -2002,7 +2002,7 @@ int run()
     /* One boot, both arms (docs/notes/gc-tiled-wire.md, session A): the list
      * with the knob off (lane-z: mode 0), then again with it on. Each scene
      * sets its targets and shaders up anew; with gc_tiled_rt the on arm draws
-     * as the CONFIG_GLMARK2_GC_TILED_RT image does (tests/gc_tiled_rt_runtime_switch.rs). The end block, the
+     * as the CONFIG_GLMARK2_GC_TILED_RT image does. The end block, the
      * records and a GM or PERF page are the on arm's; the pass needs both. */
     constexpr int ARMS = 2;
 #else

@@ -27,8 +27,8 @@
 //!   the B,A pass with (B,A,B,A) into the B,A plane only;
 //! - the planes round-trip bit for bit (words with the sign bit, above 2^24):
 //!   an RGBA32UI texture drawn into is read back as it was (the stand-in GPU
-//!   writes nothing). The rig turns owned storage on
-//!   (`vivante::owned::set_enabled`), so the texture is the back end's
+//!   writes nothing). The rig installs the GC7000's table, so the
+//!   texture's storage is owned (vivante/owned.rs): the back end's
 //!   two-plane tiled layout, rendered in place with no shadow; the
 //!   renderbuffer still renders through the shadow's split and join.
 //!
@@ -227,7 +227,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
         /* owned tiled storage, before any texture has storage */
-        yakogl::vivante::owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -237,7 +236,6 @@ fn on_gc7000(case: impl FnOnce()) {
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
-        yakogl::vivante::owned::set_enabled(false);
     }
     with_platform(|p| {
         /* leaked, not freed, as tests/es3_int_rt_gc.rs: an address a static

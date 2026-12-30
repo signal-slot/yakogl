@@ -397,11 +397,13 @@ gl_test and glmark2 terrain, from one origin/main commit with items 1 to 7.
 three hook arms, `texture.rs` `fill_descriptor` takes `owned_desc`'s words
 for a binding with `GlesTextureBind::owned` (offset 7 of the C struct; set
 by the GL core in `draw.rs` and `texture::owned_bind`), and `tiled_copy`
-makes no twin for such a binding. Three things differ from the rows above:
+makes no twin for such a binding. Three things differed from the rows above
+when this item landed (the first is history: retire-twin deleted the switch
+and `tiled_copy.rs`, and owned storage is the only path):
 
-- **The answer is behind `owned::enabled`, off by default**
-  (`owned::set_enabled`). Only the upload is routed through the hooks so
-  far: the CPU mipmap filter, the re-layout that keeps levels, the
+- **The answer was behind `owned::enabled`, off by default**
+  (`owned::set_enabled`). Only the upload was routed through the hooks at
+  that point: the CPU mipmap filter, the re-layout that keeps levels, the
   attachment address, the readback, the blits and transform-feedback
   capture still read an owned texture's storage as a linear chain (rows 6,
   8, 9, 11, 12, 14 and 15). Turning the answer on before items 3 to 5 reach
@@ -458,10 +460,10 @@ makes no twin for such a binding. Three things differ from the rows above:
 
 The state of the code when this section was written. Rows are those of
 section 2; the line numbers there are of the design's day, so look a
-function up by name. Everything below is behind `vivante::owned::enabled`,
-off by default (`owned::set_enabled`): until `retire-twin` turns it on and
-deletes the switch, the twin is what an ordinary run uses and the owned path
-is what the `gc_tiled_storage_*` host tests force on.
+function up by name. Everything below was written behind a switch
+(`vivante::owned::enabled`, off by default); `retire-twin` deleted the
+switch and the twin (`tiled_copy.rs`), so the owned path is what every run
+uses.
 
 ### The interfaces
 
@@ -483,7 +485,7 @@ is what the `gc_tiled_storage_*` host tests force on.
   reader (`return_mipmap_chain` is the wait).
 - **`yakogl::vivante::owned`** (`src/vivante/owned.rs`): `Kind`
   (`Tex2D`, `Cube`, `Array2D`, `Tex3D`), `Level`, `Layout`, `PAD_X` (16),
-  `enabled`/`set_enabled`, `layout_of(type_, texfmt, w, h, layers, levels)`
+  `layout_of(type_, texfmt, w, h, layers, levels)`
   (the class predicate), `bind_layout(b, levels)` (the layout of a binding),
   `touched(layout, level, x, y, w, h)` (the byte range a rectangle covers,
   for the cache flush and invalidate), `write_rect` and `read_rect` (tile and

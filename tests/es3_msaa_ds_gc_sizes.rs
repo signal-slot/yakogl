@@ -19,8 +19,10 @@
 //! the last row and column included, and the pitch's padding untouched), the
 //! plane read after a clear, and `glBlitFramebuffer` of depth and stencil
 //! into a 1x D24S8 FBO: the GL core reads sample 0 of each source pixel and
-//! writes it into the destination through the table's `ds_write`
-//! (`gc_ds_write`, `ds_cache::write_plane`, since gc-ds-write).
+//! writes it into the destination. The 1x renderbuffer is one owned
+//! SUPER_TILED D24S8 resource (`vivante::owned`), so the write goes through
+//! the texel hooks into its storage, where the test reads the words back
+//! (`owned::read_rect`); `ds_cache` holds no surface for it.
 //!
 //! HOST-ONLY: API verdicts on the host back end, not a board result. The 4x
 //! renderbuffers need `msaa-fbo`:
@@ -58,6 +60,7 @@ use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::backend::{gc_draw, yakogl_backend_vivante};
 use yakogl::vivante::ds_cache::{self, DsKey};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
+use yakogl::vivante::owned::{self, Kind as OwnedKind};
 
 /// The online compiler's store is one static for the process: every test
 /// takes this lock.
@@ -367,6 +370,22 @@ fn read_stencil(rb: GLuint, w: u32, h: u32, pitch: u32) -> (i32, Vec<u8>) {
     (r, v)
 }
 
+/// The D24S8 words (depth in bits 31..8, stencil in 7..0) of the
+/// single-sampled `w` x `h` renderbuffer `rb`, untiled from its owned
+/// storage, row-major.
+fn owned_words(rb: GLuint, w: u32, h: u32) -> Vec<u32> {
+    let l = owned::depth_layout(OwnedKind::Tex2D, w, h, 1, 1).expect("an owned depth layout");
+    let c = context::current().expect("a current context");
+    let slot = names::slot_of(c, Kind::Renderbuffer, rb).expect("a renderbuffer name");
+    let m = c.renderbuffer_object(slot).expect("a renderbuffer").mem;
+    assert!(!m.cpu.is_null() && m.size >= l.bytes as usize, "{w}x{h}: the 1x renderbuffer has owned storage");
+    // SAFETY: the stand-in's allocation of `size` bytes, live for the case.
+    let st = unsafe { core::slice::from_raw_parts(m.cpu as *const u8, m.size) };
+    let mut out = vec![0u8; (w * h * 4) as usize];
+    owned::read_rect(&l, st, 0, 0, 0, 0, w, h, &mut out, w as usize * 4);
+    out.as_chunks::<4>().0.iter().map(|b| u32::from_le_bytes(*b)).collect()
+}
+
 fn depth_of(word: u32) -> f32 {
     ((word >> 8) as f64 / 16_777_215.0) as f32
 }
@@ -500,16 +519,16 @@ fn check_blit_resolves(w: u32, h: u32) {
         let (_src, dst, words, stride) = blit_setup(w, h);
         blit_ds(w, h);
         assert_eq!(err(), GL_NO_ERROR, "{w}x{h}: the blit works");
-        let (r, d) = read_depth(dst.ds, w, h, w);
-        assert_eq!(r, 0);
-        let (r, s) = read_stencil(dst.ds, w, h, w);
-        assert_eq!(r, 0);
+        /* the destination is owned storage: the back end keeps no plane
+         * of it, and its words are the source's sample 0 */
+        assert_ne!(read_depth(dst.ds, w, h, w).0, 0, "{w}x{h}: ds_cache holds no depth of the 1x renderbuffer");
+        let got = owned_words(dst.ds, w, h);
         for y in 0..h as usize {
             for x in 0..w as usize {
                 let word = words[2 * y * stride + 2 * x];
-                let i = y * w as usize + x;
-                assert!((d[i] - depth_of(word)).abs() <= 0.5 / 16_777_215.0, "{w}x{h}: depth ({x}, {y})");
-                assert_eq!(s[i], (word & 0xff) as u8, "{w}x{h}: stencil ({x}, {y})");
+                let g = got[y * w as usize + x];
+                assert!((depth_of(g) - depth_of(word)).abs() <= 0.5 / 16_777_215.0, "{w}x{h}: depth ({x}, {y})");
+                assert_eq!(g & 0xff, word & 0xff, "{w}x{h}: stencil ({x}, {y})");
             }
         }
     });

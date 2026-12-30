@@ -10,7 +10,7 @@
 //!    (`generate_mipmap` absent): the GL core box-filters it on the CPU, at
 //!    the layout it keeps for this back end (every level at level 0's
 //!    pitch, on a 64-byte boundary). Those levels are the reference.
-//!    (Owned storage is on (`owned::set_enabled`, issue #24): the Vivante
+//!    (The storage is owned (vivante/owned.rs, issue #24): the Vivante
 //!    back end's texture is one TILED resource laid out by
 //!    `owned::layout_of`, drawn in place by `mipmap::gc_owned_chain`; the
 //!    model below untiles the source level and tiles its result with
@@ -357,7 +357,6 @@ fn with_backend<R>(backend: &'static YakoglBackend, case: impl FnOnce() -> R) ->
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         if vivante {
             assert_eq!(gc_init(), 0, "gc_init");
-            yakogl::vivante::owned::set_enabled(true);
         }
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
@@ -368,7 +367,6 @@ fn with_backend<R>(backend: &'static YakoglBackend, case: impl FnOnce() -> R) ->
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
         if vivante {
-            owned::set_enabled(false);
             gc_shutdown();
         }
     }

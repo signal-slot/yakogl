@@ -78,9 +78,7 @@
 //!
 //! The knob-off column is `gc_scene_kicks.rs`'s scene on the feature set
 //! below (no `report-es2`: the harness's depth textures are sized there, see
-//! `depth_internalformat`), with owned storage off (below): terrain's two
-//! vertex-stage maps are then RS-copied into tiled twins (the 2 tile-ins),
-//! which owned storage does not need.
+//! `depth_internalformat`), on linear storage (below).
 //!
 //! Bounds, not exact counts: a change that merges kicks, drops a wait or a
 //! fill passes; one that adds any fails. Exact are the draws, and which of
@@ -93,11 +91,12 @@
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --test gc_scene_kicks_tiled -- --nocapture
 //! ```
 //!
-//! Every scene runs on linear storage (`gc_scenes::twin_storage`, owned
-//! tiled storage off, the back end's default): the knobs measured here act
-//! on the GL core's linear textures only, and with owned storage every 2D
-//! colour texture these scenes render into is TILED and rendered in place
-//! (issue #24, f27479ed9), which leaves them nothing to act on.
+//! Every scene runs on linear storage (`gc_scenes::linear_storage`: the
+//! rig's table under a stand-in name, not a state the product has): the
+//! knobs measured here act on the GL core's linear textures only, and with
+//! owned storage every 2D colour texture these scenes render into is TILED
+//! and rendered in place (issue #24, f27479ed9), which leaves them nothing
+//! to act on.
 //!
 //! gate: test host-test,gpu-vivante,shaderc-online,test-knobs every-declared
 
@@ -153,7 +152,7 @@ fn frame_chain(
     gc_debug_set_tiled_rt(i32::from(on));
     gc_debug_set_tiled_sample(i32::from(sample));
     gc_debug_set_chain_open_kick(i32::from(chain));
-    let r = std::panic::catch_unwind(|| run_full(gpu, scene, twin_hooks()));
+    let r = std::panic::catch_unwind(|| run_full(gpu, scene, linear_hooks()));
     gc_debug_set_tiled_rt(0);
     gc_debug_set_tiled_sample(0);
     gc_debug_set_chain_open_kick(0);
@@ -366,7 +365,7 @@ fn ts_frame(on: bool, scene: fn() -> Box<dyn FnMut()>) -> TsTally {
     let tallies = RefCell::new(Vec::new());
     let hooks = Hooks {
         after_init: Some(Box::new(|| {
-            twin_storage();
+            linear_storage();
             gc_debug_set_tiled_rt(i32::from(on));
         })),
         each_frame: Some(Box::new(|_| tallies.borrow_mut().push(ts_tally()))),

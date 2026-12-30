@@ -26,7 +26,7 @@ pub fn gc_storage_current(b: &GlesTextureBind) {
 /// Has a kick that writes owned texture `b` not completed yet: the render
 /// that last drew into it (`b.target_kick`, the GL core's stamp) or a GPU
 /// mip chain drawn into its storage (`mipmap.rs`, which no stamp names)?
-/// The question tiled_copy's `refresh` asks before its CPU pass.
+/// The question [`gc_read_texels`] asks before its CPU pass.
 pub fn owned_write_pending(b: &GlesTextureBind, kick_pending: impl Fn(u32) -> bool) -> bool {
     (b.target_kick != 0 && kick_pending(b.target_kick)) || super::mipmap::chain_kick_pending(b.base_gpu, &kick_pending)
 }

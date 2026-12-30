@@ -5,7 +5,7 @@
 //! item owned-rt128; docs/notes/gc-tiled-storage.md,
 //! docs/notes/gc-128bit-texture-sampling.md).
 //!
-//! With `vivante::owned::set_enabled(true)` a texture of 8-byte or 16-byte
+//! On the GC7000 a texture of 8-byte or 16-byte
 //! texels is one TILED resource the back end lays out
 //! (`vivante::owned::owned_layout`): 16x4-padded levels, and a 128-bit level
 //! laid out as two 8-byte planes, R,G in plane 0 and B,A in plane 1, which
@@ -229,7 +229,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
         /* owned tiled storage, before any texture has storage */
-        owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -239,7 +238,6 @@ fn on_gc7000(case: impl FnOnce()) {
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
-        owned::set_enabled(false);
     }
     with_platform(|p| {
         /* leaked, not freed, as tests/es3_int_rt_gc.rs: an address a static

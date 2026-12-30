@@ -6,7 +6,7 @@
 //! section 6 row 16; Mesa etnaviv's image of a resource is that resource
 //! with its layout).
 //!
-//! With `vivante::owned::set_enabled(true)`:
+//! On the GC7000:
 //!
 //! - `eglCreateImageKHR` of an owned RGBA8 2D texture gives an image; no
 //!   allocation is made and the source's tiles are left as they were. A
@@ -23,9 +23,7 @@
 //!   GL_INVALID_OPERATION. A face of an owned cube is still refused
 //!   (EGL_BAD_PARAMETER), its storage untouched.
 //!
-//! Sources that are not owned behave as before: a linear RGBA8 2D texture
-//! and a linear cube face give an image, a depth texture and a compressed
-//! one are refused as they always were.
+//! A depth texture and a compressed one are refused as they always were.
 //!
 //! The host OSAL runs no GPU: what the pixel engine and the sampler do with
 //! those words is the board's to show.
@@ -244,10 +242,9 @@ fn find(stream: &[(u32, u32)], from: usize, reg: u32, pred: impl Fn(u32) -> bool
     stream.iter().enumerate().skip(from).find(|(_, (r, v))| *r == reg && pred(*v)).map(|(i, _)| i)
 }
 
-/// Run `case` with the Vivante back end up on the stand-in OSAL, a current
-/// EGL context (ES 3) on a pbuffer and `owned` as the owned-storage switch
-/// while it runs.
-fn on_gc7000(owned_on: bool, case: impl FnOnce(EGLDisplay)) {
+/// Run `case` with the Vivante back end up on the stand-in OSAL and a
+/// current EGL context (ES 3) on a pbuffer.
+fn on_gc7000(case: impl FnOnce(EGLDisplay)) {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     // SAFETY: the guard serialises the tests; the tables are statics.
     unsafe {
@@ -255,7 +252,6 @@ fn on_gc7000(owned_on: bool, case: impl FnOnce(EGLDisplay)) {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
-        owned::set_enabled(owned_on);
     }
     // SAFETY: plain EGL calls with live handles; the lists are EGL_NONE-terminated.
     let (dpy, s, c) = unsafe {
@@ -284,7 +280,6 @@ fn on_gc7000(owned_on: bool, case: impl FnOnce(EGLDisplay)) {
         eglTerminate(dpy);
         yakogl::vivante::backend::gc_shutdown();
     }
-    owned::set_enabled(false);
     let faults = with_platform(|p| {
         /* leaked, not freed: addresses keep counting up */
         for (_, a) in core::mem::take(&mut p.allocs) {
@@ -571,7 +566,7 @@ fn quad(p: GLuint) {
 /// it after the source and the image are gone, and is freed once.
 #[test]
 fn an_owned_2d_texture_is_an_image_source_shared_in_place() {
-    on_gc7000(true, |dpy| {
+    on_gc7000(|dpy| {
         let before = live();
         let t = make_2d();
         let at = new_alloc(&before);
@@ -622,7 +617,7 @@ fn an_owned_2d_texture_is_an_image_source_shared_in_place() {
 /// copies it.
 #[test]
 fn a_render_into_the_source_is_sampled_through_the_image() {
-    on_gc7000(true, |dpy| {
+    on_gc7000(|dpy| {
         let before = live();
         let t = make_2d();
         let at = new_alloc(&before);
@@ -723,7 +718,7 @@ fn a_render_into_the_source_is_sampled_through_the_image() {
 /// without storage.
 #[test]
 fn an_owned_image_is_no_renderbuffer() {
-    on_gc7000(true, |dpy| {
+    on_gc7000(|dpy| {
         let t = make_2d();
         let (img, err) = create(dpy, EGL_GL_TEXTURE_2D as u32, t);
         assert!(!img.is_null(), "an EGLImage of an owned 2D texture: 0x{err:x}");
@@ -745,7 +740,7 @@ fn an_owned_image_is_no_renderbuffer() {
 /// A face of an owned cube is still refused, its storage untouched.
 #[test]
 fn an_owned_cube_face_is_refused() {
-    on_gc7000(true, |dpy| {
+    on_gc7000(|dpy| {
         let before = live();
         let t = make_cube();
         let at = new_alloc(&before);
@@ -759,38 +754,15 @@ fn an_owned_cube_face_is_refused() {
     });
 }
 
-/// Sources that are not owned (the depth and compressed textures here) are
-/// refused with the error they always gave.
+/// A depth texture and a compressed one are refused with the error they
+/// always gave.
 #[test]
 fn a_depth_or_compressed_source_is_refused_as_before() {
-    for owned_on in [true, false] {
-        on_gc7000(owned_on, |dpy| {
-            for t in [make_depth(), make_compressed()] {
-                let (img, err) = create(dpy, EGL_GL_TEXTURE_2D as u32, t);
-                assert!(img.is_null(), "owned {owned_on}: an EGLImage of a depth or compressed texture");
-                assert_eq!(err, EGL_BAD_PARAMETER);
-            }
-        });
-    }
-}
-
-/// With the storage not owned, the 2D texture and the cube face still give
-/// an image whose rows are the texture's linear texels.
-#[test]
-fn a_linear_source_gives_an_image_as_before() {
-    on_gc7000(false, |dpy| {
-        let t = make_2d();
-        let (img, err) = create(dpy, EGL_GL_TEXTURE_2D as u32, t);
-        assert!(!img.is_null(), "an EGLImage of a linear 2D texture: 0x{err:x}");
-        // SAFETY: the image made above.
-        assert_eq!(unsafe { eglDestroyImageKHR(dpy, img) }, 1);
-
-        let cube = make_cube();
-        for f in 0..6u32 {
-            let (img, err) = create(dpy, EGL_GL_TEXTURE_CUBE_MAP_POSITIVE_X as u32 + f, cube);
-            assert!(!img.is_null(), "an EGLImage of linear cube face {f}: 0x{err:x}");
-            // SAFETY: the image made above.
-            assert_eq!(unsafe { eglDestroyImageKHR(dpy, img) }, 1);
+    on_gc7000(|dpy| {
+        for t in [make_depth(), make_compressed()] {
+            let (img, err) = create(dpy, EGL_GL_TEXTURE_2D as u32, t);
+            assert!(img.is_null(), "an EGLImage of a depth or compressed texture");
+            assert_eq!(err, EGL_BAD_PARAMETER);
         }
     });
 }

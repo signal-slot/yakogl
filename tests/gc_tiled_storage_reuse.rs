@@ -5,7 +5,7 @@
 //! docs/notes/gc-tiled-storage.md). The owned model's replacement of the
 //! frame-reuse checks of the derived tiled twin.
 //!
-//! With `vivante::owned::set_enabled(true)` a mipmapped cube, a 2D array, a
+//! On the GC7000 a mipmapped cube, a 2D array, a
 //! 3D texture and a 64-bit and a 128-bit texture are each one TILED resource.
 //! For each of them this file samples the texture in four frames, with a
 //! glTexSubImage between the second and the third, and holds for every
@@ -239,7 +239,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
         /* before any texture has storage, and for every test of this file */
-        owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -250,7 +249,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
-    owned::set_enabled(false);
     let faults = with_platform(|p| {
         /* leaked, not freed, as in gc_npot_repeat.rs: addresses keep counting up */
         for (_, a) in core::mem::take(&mut p.allocs) {
@@ -853,10 +851,10 @@ fn in_storage(allocs: &[(u64, usize)], v: u32) -> bool {
     allocs.iter().any(|(g, s)| (*g..*g + *s as u64).contains(&u64::from(v)))
 }
 
-/* ---- the owned counterparts of gc_tiled_copy_reuse's four cases ------------
+/* ---- the owned counterparts of the tiled twin's four reuse cases -----------
  *
- * gc_tiled_copy_reuse samples a 16x16 RGBA8 texture in the vertex stage and
- * asks of the twin: kept across draws, new after a TexSubImage, new after a
+ * The twin's test (deleted with it) sampled a 16x16 RGBA8 texture in the
+ * vertex stage and asked of the twin: kept across draws, new after a TexSubImage, new after a
  * render, made by the RS with no finish. With owned storage the same texture
  * has no twin: each case holds that the descriptor's base stays the one
  * storage, and the texels and the render land in it.

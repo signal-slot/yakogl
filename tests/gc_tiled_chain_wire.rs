@@ -17,7 +17,7 @@
 //!
 //! ```text
 //!                          knobs off   rt+sample+C5   rt+sample+C5+chain   rt+sample+chain
-//! RS tile-in               2           2              2                    2
+//! RS tile-in               0           0              0                    0
 //! RS copy back             0           2              0                    0
 //! RS other                 9           9              9                    9
 //! ```
@@ -29,11 +29,12 @@
 //! shadow arm), and the chain drops its one copy back. The knob-off and
 //! chain-alone runs of both are pinned equal.
 //!
-//! Every scene runs on linear storage (`gc_scenes::twin_storage`, owned
-//! tiled storage off, the back end's default): the knobs measured here act
-//! on the GL core's linear textures only, and with owned storage every 2D
-//! colour texture these scenes render into is TILED and rendered in place
-//! (issue #24, f27479ed9), which leaves them nothing to act on.
+//! Every scene runs on linear storage (`gc_scenes::linear_storage`: the
+//! rig's table under a stand-in name, not a state the product has): the
+//! knobs measured here act on the GL core's linear textures only, and with
+//! owned storage every 2D colour texture these scenes render into is TILED
+//! and rendered in place (issue #24, f27479ed9), which leaves them nothing
+//! to act on.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --test gc_tiled_chain_wire -- --nocapture
@@ -77,7 +78,7 @@ fn set(k: Knobs) {
 fn frame(k: Knobs, gpu: Gpu, scene: fn() -> Box<dyn FnMut()>) -> (Counts, StreamCounts) {
     let _k = KNOB.lock().unwrap_or_else(|e| e.into_inner());
     set(k);
-    let r = std::panic::catch_unwind(|| run_full(gpu, scene, twin_hooks()));
+    let r = std::panic::catch_unwind(|| run_full(gpu, scene, linear_hooks()));
     set(OFF);
     let (frames, _, streams) = r.unwrap_or_else(|e| std::panic::resume_unwind(e));
     assert!(frames.windows(2).all(|w| w[0] == w[1]), "{k:?}: the counted frames differ: {frames:?}");
@@ -92,15 +93,15 @@ fn rs(s: &StreamCounts) -> (u32, u32, u32) {
     (s.rs_tile_in, s.rs_copy_back, s.rs_other)
 }
 
-/// Knob off: terrain's stream as `gc_scene_kicks_tiled.rs` pins it (2
-/// tile-ins of the vertex-stage maps, no copy back, 9 fills, 51 draws), and
+/// Knob off: terrain's stream as `gc_scene_kicks_tiled.rs` pins it (no
+/// tile-in, no copy back, 9 fills, 51 draws), and
 /// `gc_tiled_chain` alone changes nothing (it needs `gc_tiled_rt` and
 /// `gc_tiled_sample`).
 #[test]
 fn terrain_knob_off_is_unchanged() {
     for gpu in [Gpu::Lag, Gpu::Done] {
         let (off_c, off_s) = frame(OFF, gpu, terrain);
-        assert_eq!(rs(&off_s), (2, 0, 9), "{gpu:?}: knob-off RS kicks");
+        assert_eq!(rs(&off_s), (0, 0, 9), "{gpu:?}: knob-off RS kicks");
         assert_eq!((off_s.draws, off_s.draws_tiled_shadow, off_s.draws_early_z), (51, 0, 0));
         let alone = frame(Knobs { chain: true, ..OFF }, gpu, terrain);
         assert_eq!(alone, (off_c, off_s), "{gpu:?}: gc_tiled_chain alone moved terrain");
@@ -119,10 +120,10 @@ fn terrain_tiled_chain_drops_the_copy_backs() {
         let (on_c, on) = frame(Knobs { chain: true, ..base }, gpu, terrain);
         /* nothing makes the storage current on the CPU in a warm frame */
         assert_eq!((on_c.finishes_other, on_c.waits_other, on_c.tiled_copies), (0, 0, 0), "{gpu:?}: {on_c:?}");
-        assert_eq!(rs(&on), (2, 0, 9), "{gpu:?}: all four knobs: RS tile-in, copy back, other");
+        assert_eq!(rs(&on), (0, 0, 9), "{gpu:?}: all four knobs: RS tile-in, copy back, other");
         assert_eq!((on.draws, on.draws_tiled_shadow, on.draws_early_z), (51, 2, 2), "{gpu:?}: draws");
         let (_, no_c5) = frame(Knobs { c5: false, ..Knobs { chain: true, ..base } }, gpu, terrain);
-        assert_eq!(rs(&no_c5), (2, 0, 9), "{gpu:?}: rt+sample+chain, C5 off");
+        assert_eq!(rs(&no_c5), (0, 0, 9), "{gpu:?}: rt+sample+chain, C5 off");
     }
 }
 

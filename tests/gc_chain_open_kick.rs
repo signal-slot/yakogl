@@ -486,7 +486,6 @@ fn chain_run(on: bool) -> ChainRun {
         yakogl::backend::g_backend = &yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(gc_init(), 0, "gc_init");
-        yakogl::vivante::owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(W, W);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -545,7 +544,6 @@ fn chain_run(on: bool) -> ChainRun {
     // SAFETY: the context made above.
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
-        owned::set_enabled(false);
         gc_shutdown();
     }
     let faults = with_platform(|p| {

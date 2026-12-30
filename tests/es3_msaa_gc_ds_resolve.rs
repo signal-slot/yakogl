@@ -17,8 +17,12 @@
 //! depth test nor a 1x draw, so, as `depth_resolve_keeps_one_sample` there,
 //! the 4x surface's D24S8 words are seeded with a different value in each
 //! sample after a real 4x draw has made the surface (depth ramp across x,
-//! stencil reference per column), and the destination's planes are read back
-//! through `gc_depth_resolve` / `gc_stencil_resolve`. A 1x draw with the
+//! stencil reference per column). The 1x destination is one owned
+//! SUPER_TILED D24S8 resource (`vivante::owned`): the GL core writes the
+//! resolved planes through the texel hooks into its storage, and the test
+//! untiles its words (`owned::read_rect`). The model runs no resolve-engine
+//! fill either, so a plane a blit must keep is put into that storage
+//! (`owned::write_rect`) where the old surface held a clear value. A 1x draw with the
 //! depth or stencil test on is checked by what the back end is given (the
 //! destination's depth/stencil identity, one sample) and by the planes staying
 //! the resolved values, which are what the test reads; which pixels pass is
@@ -747,11 +751,12 @@ fn ms_draws() -> usize {
 
 /* ---- the 4x depth/stencil resolve ------------------------------------------- */
 
-use yakogl::vivante::backend::{gc_depth_resolve, gc_stencil_resolve};
 use yakogl::vivante::ds_cache::{self, DsKey};
 
 const N: usize = SIZE as usize;
 const DEPTH_BITS: f32 = 16_777_215.0;
+/// A depth of about 0.25 in 24 bits.
+const QUARTER: u32 = 0x40_0000;
 
 /// The seeded word of sample (`i`, `j`) of pixel (`x`, `y`): a depth ramp
 /// across x (`(x + 1) * 0xf0000` in sample 0; the other samples differ) and a
@@ -832,25 +837,45 @@ fn blit(src: &Fbo, dst: &Fbo, mask: GLbitfield) -> GLenum {
     e
 }
 
-fn dst_ds_id(dst: &Fbo) -> u32 {
+/// The D24S8 words (depth in bits 31..8, stencil in 7..0) of the
+/// single-sampled `SIZE` x `SIZE` depth renderbuffer `rb`, row-major: a 1x
+/// depth or stencil renderbuffer is one owned SUPER_TILED D24S8 resource
+/// (`vivante::owned`), so its planes are its storage's words, untiled
+/// (`owned::read_rect`); `ds_cache` holds no surface for it.
+fn owned_storage<'a>(rb: GLuint) -> (yakogl::vivante::owned::Layout, &'a mut [u8]) {
     use yakogl::gl::context;
     use yakogl::gl::names::{self, Kind};
+    use yakogl::vivante::owned;
+    let n = SIZE;
+    let l = owned::depth_layout(owned::Kind::Tex2D, n, n, 1, 1).expect("an owned depth layout");
     let c = context::current().expect("a current context");
-    let slot = names::slot_of(c, Kind::Renderbuffer, dst.depth.unwrap()).expect("a renderbuffer name");
-    context::ds_object_id(c.renderbuffer_object(slot).expect("a renderbuffer").serial, false)
+    let slot = names::slot_of(c, Kind::Renderbuffer, rb).expect("a renderbuffer name");
+    let m = c.renderbuffer_object(slot).expect("a renderbuffer").mem;
+    assert!(!m.cpu.is_null() && m.size >= l.bytes as usize, "the 1x renderbuffer has owned storage");
+    // SAFETY: the stand-in's allocation of `size` bytes, live for the case.
+    (l, unsafe { core::slice::from_raw_parts_mut(m.cpu as *mut u8, m.size) })
 }
 
-/// The destination's depth plane, and its stencil plane, row-major `N` x `N`,
-/// with the codes the back end answered.
-fn planes(dst: &Fbo) -> ((i32, Vec<f32>), (i32, Vec<u8>)) {
-    let id = dst_ds_id(dst);
-    let (mut d, mut s) = (vec![-1.0f32; N * N], vec![0xeeu8; N * N]);
-    // SAFETY: `N` rows of `N` elements each.
-    unsafe {
-        let rd = gc_depth_resolve(id, d.as_mut_ptr(), N as u32, N as u32, N as u32);
-        let rs = gc_stencil_resolve(id, s.as_mut_ptr(), N as u32, N as u32, N as u32);
-        ((rd, d), (rs, s))
-    }
+fn owned_words(rb: GLuint) -> Vec<u32> {
+    let (l, st) = owned_storage(rb);
+    let n = SIZE;
+    let mut out = vec![0u8; (n * n * 4) as usize];
+    yakogl::vivante::owned::read_rect(&l, st, 0, 0, 0, 0, n, n, &mut out, n as usize * 4);
+    out.as_chunks::<4>().0.iter().map(|b| u32::from_le_bytes(*b)).collect()
+}
+
+/// The destination's depth plane, and its stencil plane, row-major `N` x `N`.
+fn planes(dst: &Fbo) -> (Vec<f32>, Vec<u8>) {
+    let w = owned_words(dst.depth.unwrap());
+    (w.iter().map(|&v| ((v >> 8) as f64 / DEPTH_BITS as f64) as f32).collect(), w.iter().map(|&v| v as u8).collect())
+}
+
+/// Put `depth` (24 bits) and `stencil` at every pixel of the destination, as
+/// a clear the pixel pipeline ran would have left them.
+fn fill_planes(dst: &Fbo, depth: u32, stencil: u8) {
+    let (l, st) = owned_storage(dst.depth.unwrap());
+    let src: Vec<u8> = (0..N * N).flat_map(|_| (depth << 8 | u32::from(stencil)).to_le_bytes()).collect();
+    yakogl::vivante::owned::write_rect(&l, st, 0, 0, 0, 0, N as u32, N as u32, &src, N * 4);
 }
 
 fn depth_is_sample_0(d: &[f32]) {
@@ -886,8 +911,7 @@ fn draw_1x_depth_tested(dst: &Fbo) -> Seen {
         glStencilMask(0xff);
     }
     assert_eq!(s.samples, 1, "a draw into the 1x target is single-sampled");
-    let id = dst_ds_id(dst);
-    let _ = id;
+    let _ = dst;
     s
 }
 
@@ -906,14 +930,13 @@ fn depth_and_stencil_resolve_keep_sample_0_and_a_1x_draw_accepts_them() {
         let dst = target_1x(BLUE);
         let e = blit(&src, &dst, GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
         assert_eq!(e, GL_NO_ERROR, "a same-format NEAREST depth/stencil resolve is legal");
-        let ((rd, d), (rs, s)) = planes(&dst);
-        assert_eq!((rd, rs), (0, 0));
+        let (d, s) = planes(&dst);
         depth_is_sample_0(&d);
         stencil_is_sample_0(&s);
         /* the depth/stencil-tested 1x draw is accepted and leaves the values */
         let seen = draw_1x_depth_tested(&dst);
-        assert_eq!(seen.ds.0 != 0, true, "the draw names the destination's depth surface");
-        let ((_, d2), (_, s2)) = planes(&dst);
+        assert!(seen.ds.0 != 0, "the draw names the destination's depth surface");
+        let (d2, s2) = planes(&dst);
         depth_is_sample_0(&d2);
         stencil_is_sample_0(&s2);
         assert_eq!(err(), GL_NO_ERROR);
@@ -927,20 +950,15 @@ fn depth_only_resolve_leaves_the_stencil_plane_and_the_colour() {
         let src = drawn_4x();
         let dst = target_1x(BLUE);
         /* a stencil value in the destination, which a depth-only blit keeps */
-        // SAFETY: plain GL calls.
-        unsafe {
-            glClearStencil(0x33);
-            glClear(GL_STENCIL_BUFFER_BIT);
-        }
+        fill_planes(&dst, 0, 0x33);
         /* the destination's colour is the 4x colour, resolved first */
         assert_eq!(blit(&src, &dst, GL_COLOR_BUFFER_BIT), GL_NO_ERROR);
         assert_eq!(pixel_of(&dst, 3), RED8);
         let e = blit(&src, &dst, GL_DEPTH_BUFFER_BIT);
         assert_eq!(e, GL_NO_ERROR);
-        let ((rd, d), (rs, s)) = planes(&dst);
-        assert_eq!((rd, rs), (0, 0));
+        let (d, s) = planes(&dst);
         depth_is_sample_0(&d);
-        assert!(s.iter().all(|&v| v == 0x33), "the stencil plane keeps its clear: {:?}", &s[..N]);
+        assert!(s.iter().all(|&v| v == 0x33), "the stencil plane keeps its value: {:?}", &s[..N]);
         assert_eq!(pixel_of(&dst, 3), RED8, "colour untouched by a depth-only blit");
         assert_eq!(pixel_of(&dst, 12), RED8);
         let seen = draw_1x_depth_tested(&dst);
@@ -954,24 +972,16 @@ fn stencil_only_resolve_leaves_the_depth_plane_and_the_colour() {
     on_gc7000(|| {
         let src = drawn_4x();
         let dst = target_1x(BLUE);
-        // SAFETY: plain GL calls.
-        unsafe {
-            glClearDepthf(0.25);
-            glClear(GL_DEPTH_BUFFER_BIT);
-        }
+        /* a depth in the destination, which a stencil-only blit keeps */
+        fill_planes(&dst, QUARTER, 0);
         assert_eq!(blit(&src, &dst, GL_COLOR_BUFFER_BIT), GL_NO_ERROR);
         assert_eq!(pixel_of(&dst, 3), RED8);
         let e = blit(&src, &dst, GL_STENCIL_BUFFER_BIT);
         assert_eq!(e, GL_NO_ERROR);
-        let ((rd, d), (rs, s)) = planes(&dst);
-        assert_eq!((rd, rs), (0, 0));
+        let (d, s) = planes(&dst);
         stencil_is_sample_0(&s);
-        let want = (0.25f64 * DEPTH_BITS as f64).round() as f32 / DEPTH_BITS;
-        assert!(
-            d.iter().all(|&v| (v - want).abs() <= 2.0 / DEPTH_BITS),
-            "the depth plane keeps its clear: {:?}",
-            &d[..4]
-        );
+        let want = QUARTER as f32 / DEPTH_BITS;
+        assert!(d.iter().all(|&v| v.to_bits() == want.to_bits()), "the depth plane keeps its value: {:?}", &d[..4]);
         assert_eq!(pixel_of(&dst, 3), RED8, "colour untouched by a stencil-only blit");
         off();
     });
@@ -982,17 +992,12 @@ fn colour_blit_leaves_the_destination_planes_alone() {
     on_gc7000(|| {
         let src = drawn_4x();
         let dst = target_1x(BLACK);
-        // SAFETY: plain GL calls.
-        unsafe {
-            glClearDepthf(0.25);
-            glClearStencil(0x33);
-            glClear(GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
-        }
+        fill_planes(&dst, QUARTER, 0x33);
         let e = blit(&src, &dst, GL_COLOR_BUFFER_BIT);
         assert_eq!(e, GL_NO_ERROR);
-        let ((_, d), (_, s)) = planes(&dst);
+        let (d, s) = planes(&dst);
         assert!(s.iter().all(|&v| v == 0x33));
-        assert!(d.iter().all(|&v| (v - 0.25).abs() <= 2.0 / DEPTH_BITS));
+        assert!(d.iter().all(|&v| v.to_bits() == (QUARTER as f32 / DEPTH_BITS).to_bits()));
         off();
     });
 }
