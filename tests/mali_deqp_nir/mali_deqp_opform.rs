@@ -1,6 +1,3 @@
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! Byte-compare of the Mali online compiler against the Mesa 26.2.1
@@ -25,7 +22,7 @@
 //! the fragment word count the note quotes ([`FS_WORDS`]).
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_opform
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_nir mali_deqp_opform::
 //! ```
 //!
 //! With the shader NIR path in the product (feature `mali-shader-nir`, the
@@ -36,7 +33,7 @@
 //! with an operand form, whose programs the shader NIR path compiles to
 //! Mesa's words in both stages).
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
-mod mali_ref;
+use crate::mali_ref;
 
 /// The references a lowering step made byte-equal, without the
 /// `deqp_opform_` prefix.

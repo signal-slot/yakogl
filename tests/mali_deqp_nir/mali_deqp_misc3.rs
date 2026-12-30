@@ -28,19 +28,14 @@
 //! gap, never a back-end defect or a panic.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_misc3
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_deqp_misc3
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks --test mali_deqp_misc3
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_nir mali_deqp_misc3::
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_deqp_nir mali_deqp_misc3::
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks --test mali_deqp_nir mali_deqp_misc3::
 //! ```
-//!
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
-mod mali_ref;
+use crate::mali_ref;
 
 use core::ffi::c_char;
-use std::sync::Mutex;
 use yakogl::shaderc::online::mali::MaliShader;
 use yakogl::shaderc::online::SHC_ONLINE;
 use yakogl::shaderc::{
@@ -220,12 +215,11 @@ const MATCHED: &[&str] = &[
     "deqp_misc3_bind_hp_max_cond_mat4",
 ];
 
-/// The compiler's process-wide state takes one pair at a time
-/// (`mali_ref::compile_pair` holds its own lock; this one covers
-/// [`compile_bound`]).
-fn one_at_a_time() -> std::sync::MutexGuard<'static, ()> {
-    static COMPILING: Mutex<()> = Mutex::new(());
-    COMPILING.lock().unwrap_or_else(|p| p.into_inner())
+/// The compiler's process-wide state takes one pair at a time: the
+/// library's lock, which every module's compile takes, held by
+/// [`compile_bound`] from its forget to its last read of a record.
+fn one_at_a_time() -> yakogl::shaderc::online::store::Serial {
+    yakogl::shaderc::online::store::test_lock()
 }
 
 fn log_text(log: &[c_char]) -> String {

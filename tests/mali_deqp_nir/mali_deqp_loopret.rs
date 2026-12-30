@@ -17,20 +17,16 @@
 //! of the function after the loop keeps its refusal.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_loopret
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_deqp_loopret
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_nir mali_deqp_loopret::
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_deqp_nir mali_deqp_loopret::
 //! ```
 //!
 //! A return side that is not the rest of the function after the loop
 //! (`coords.yxzw`) is refused by the old walks; the shader NIR path
 //! compiles it (no committed Mesa reference of that program, so with the
 //! feature the test pins that it compiles).
-//!
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
-mod mali_ref;
+use crate::mali_ref;
 
 /// `if (true) return coords;` in the loop: the body runs once
 /// (`wrapper_unroll`), no loop in the words.

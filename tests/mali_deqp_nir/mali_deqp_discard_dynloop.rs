@@ -27,23 +27,19 @@
 //! the walk adds (the loop cap: `IADD_IMM #0x1000`, its decrement and its
 //! compare with 0 joined to the head test), so the fragment words are not
 //! byte-compared here (the `CapEdit` compare of tests.rs, as
-//! tests/mali_deqp_loops2.rs says); instead [`CAP_EQUAL`] pins whether the
+//! tests/mali_deqp_nir/mali_deqp_loops2.rs says); instead [`CAP_EQUAL`] pins whether the
 //! fragment's instructions are Mesa's once the cap's are left out, by their
 //! opcode names. The vertex regions are byte-compared.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_discard_dynloop
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_nir mali_deqp_discard_dynloop::
 //! ```
 //!
 //! With the shader NIR path (feature `mali-shader-nir`) `never` has no loop
 //! left, as in Mesa's reference (`deqp_discard_dynloop_never`, byte-equal),
 //! and `dynamic`'s opcodes are Mesa's once the cap's are left out.
-//!
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
-mod mali_ref;
+use crate::mali_ref;
 
 use yakogl::shaderc::online::mali::isa;
 
@@ -73,7 +69,7 @@ fn reference(name: &str) -> mali_ref::Reference {
 /// `FADD.v2f16` and `FCMP_OR.v2f16.lt.m1 0x0, sum`, Mesa's one
 /// `FCMP_OR.v2f16.lt.m1 -x, y` (the same mask in fp16). `texture` is not:
 /// its look-up's branch is kept (it compiled so before this change, as
-/// tests/mali_deqp_loops2.rs's `fs_disc_texture`).
+/// tests/mali_deqp_nir/mali_deqp_loops2.rs's `fs_disc_texture`).
 const CAP_EQUAL: &[(&str, bool)] = &[("always", true), ("dynamic", false), ("texture", false), ("uniform", true)];
 
 fn fixture(name: &str, ext: &str) -> String {

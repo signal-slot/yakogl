@@ -40,14 +40,10 @@
 //! `tools/mali/testdata/deqp_hpcounter_*`, drawn the same way.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_loops2
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_nir mali_deqp_loops2::
 //! ```
-//!
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
-mod mali_ref;
+use crate::mali_ref;
 
 /// The references whose pair compiles since plan #377's mediump kept loop
 /// (docs/notes/mali-deqp-loops.md section 10), each with whether its
@@ -99,7 +95,7 @@ mod mali_ref;
 /// `do_while` ones and the `tricky_dataflow` ones stay refused.
 const COMPILED: &[(&str, bool)] = &[
     /* a discard in the mediump kept loop, one `demote_if` in its block
-     * (nir_fs/walk_if.rs `kept_nested_discard`; tests/mali_deqp_discard_dynloop.rs
+     * (nir_fs/walk_if.rs `kept_nested_discard`; tests/mali_deqp_nir/mali_deqp_discard_dynloop.rs
      * pins the instructions against Mesa's: `dyn`'s `0 < x + y` is an
      * `FADD` and a compare, Mesa's `-x < y`) */
     ("fs_disc_always", true),
@@ -416,7 +412,7 @@ fn fs_wh_con_101_iterations_is_its_uniform_twin() {
 /// with `lower-vsloop-seq`, `vs_for_dyn_nested_sequence` with
 /// `lower-vsloop-old`, the LP2 do-while `conditional_continue`,
 /// `double_continue` and `mixed_break_continue` ones for the `CapEdit`
-/// compares of tests/mali_deqp_loops_guard.rs with plan #494
+/// compares of tests/mali_deqp_nir/mali_deqp_loops_guard.rs with plan #494
 /// `fix-loop-guard-dowhile`.
 const OPEN_STEPS: &[(&str, &str)] = &[
     ("fs_do_dyn_infinite_with_conditional_break", "LP2"),

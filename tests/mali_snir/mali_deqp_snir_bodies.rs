@@ -30,12 +30,10 @@
 //!
 //! ```text
 //! cargo test --no-default-features \
-//!     --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_deqp_snir_bodies
+//!     --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_snir mali_deqp_snir_bodies::
 //! ```
-//!
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", mali_snir))]
-mod mali_ref;
+use crate::mali_ref;
 
 use yakogl::shaderc::online::mali::snir::product;
 
@@ -69,7 +67,7 @@ const REFUSED: &[(&str, &str)] = &[];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
-    let _keep = yakogl::shaderc::online::store::begin_keep().expect("no compile holds the keep arena");
+    let _keep = yakogl::shaderc::online::store::test_keep();
     let mut buf = vec![0u8; 64 << 20];
     let a = yakogl::shaderc::online::arena::Arena::new(&mut buf);
     let src = product::Sources { vs: vs.as_bytes(), fs: fs.as_bytes(), map: None };
@@ -97,16 +95,9 @@ fn path_differences(name: &str) -> Result<Vec<String>, String> {
     Ok(mali_ref::differences(&r, &pair).into_iter().filter(|d| !d.contains(": FAU words ours")).collect())
 }
 
-/// The compiler's scratch and record cache are process-wide; the harness
-/// runs tests on threads.
-fn serial() -> std::sync::MutexGuard<'static, ()> {
-    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    ONE.lock().unwrap_or_else(|p| p.into_inner())
-}
-
 #[test]
 fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
-    let _one = serial();
+    let _one = yakogl::shaderc::online::store::test_lock();
     let mut bad = Vec::new();
     for &name in LOWERED {
         match path_differences(name) {
@@ -125,7 +116,7 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
 
 #[test]
 fn each_path_only_pair_is_mesa_s_words_on_the_path_and_stays_at_its_product_gap() {
-    let _one = serial();
+    let _one = yakogl::shaderc::online::store::test_lock();
     let mut bad = Vec::new();
     for &(name, gap) in PATH_ONLY {
         match path_differences(name) {
@@ -142,7 +133,7 @@ fn each_path_only_pair_is_mesa_s_words_on_the_path_and_stays_at_its_product_gap(
 
 #[test]
 fn each_refused_pair_is_mesa_s_words_or_a_gap() {
-    let _one = serial();
+    let _one = yakogl::shaderc::online::store::test_lock();
     let mut bad = Vec::new();
     for &(name, why) in REFUSED {
         bad.extend(mali_ref::unlowered_change(name, &path_differences(name), mali_ref::Product::Equal, why));

@@ -5,7 +5,7 @@
 //! `docs/notes/mali-deqp-vsloop2.md`) against the Mali online compiler: the
 //! vertex-shader loops of the refusal "Valhall: a loop in a vertex shader is
 //! not lowered yet" that Mesa KEEPS as loops (step 2 of the VS loop lowering;
-//! step 1, unrolling, is `tests/mali_deqp_vsloop.rs`). The ones plan #402
+//! step 1, unrolling, is `tests/mali_deqp_nir/mali_deqp_vsloop.rs`). The ones plan #402
 //! `lower-vsloop2` lowers run ([`MATCHED`]); the rest are `#[ignore]`d.
 //! `contract` checks every `deqp_vsloop2_*` reference on disk
 //! (`mali_ref::assert_contract`): each of [`MATCHED`] keeps compiling and every
@@ -60,18 +60,15 @@
 //! sibling names its program).
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_vsloop2
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_nir mali_deqp_vsloop2::
 //! ```
 //!
 //! With the shader NIR path in the product (feature `mali-shader-nir`, the
 //! second gate row) every one of [`MATCHED`] is compiled by that path with
 //! the same pass counter (`snir/loop_cap.rs`, the DELIBERATE deviation
 //! above), so `matched` pins the same word counts there.
-//!
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
-mod mali_ref;
+use crate::mali_ref;
 
 /// The references the vertex walk lowers (plan #402 `lower-vsloop2`, nir.rs
 /// `Kj`): each with the words of its `vs.varying`, ours and Mesa's. Ours

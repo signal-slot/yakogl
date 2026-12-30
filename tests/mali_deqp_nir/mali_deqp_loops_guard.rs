@@ -35,15 +35,12 @@
 //! (fix-loop-guard-whtrue).
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_loops_guard
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_nir mali_deqp_loops_guard::
 //! ```
-//!
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
-mod mali_ref;
+use crate::mali_ref;
 
-use mali_ref::Reference;
+use crate::mali_ref::Reference;
 
 /// One change the kept-loop cap makes to a Mesa fragment program, at a
 /// position of the result, the edits applied in order.

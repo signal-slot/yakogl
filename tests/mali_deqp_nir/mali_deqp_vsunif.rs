@@ -86,19 +86,15 @@
 //! reference on disk loads and has its regions' words.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_vsunif
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_nir mali_deqp_vsunif::
 //! ```
 //!
 //! With the shader NIR path in the product (feature `mali-shader-nir`, the
 //! second gate row) the references of [`SNIR_EQUAL`] compile
 //! byte-equal to Mesa's words: [`contract`] keeps them byte-equal and
 //! their tests run.
-//!
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
-mod mali_ref;
+use crate::mali_ref;
 
 /// The references the compiler makes byte-equal, without the
 /// `deqp_vsunif_` prefix: the plan #387 `vsuniftype-design` ones

@@ -32,7 +32,7 @@
 //! uniform ones). Since `lower-vsunif` they reach the loop walk: HOST-ONLY
 //! at `c28470db`, each of the 12 programs gives the VS loop refusal (the
 //! six `function_call_return` twins compile). Six of the 12 already have
-//! references in `tests/mali_deqp_loops2.rs` (LP6 and LP7 of
+//! references in `tests/mali_deqp_nir/mali_deqp_loops2.rs` (LP6 and LP7 of
 //! `docs/notes/mali-loops2-lowering.md`); the six here are the other loop
 //! type and bound combinations, so the 12 cases are all drawn.
 //!
@@ -47,18 +47,15 @@
 //! sibling names its case).
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_vsloop3
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_nir mali_deqp_vsloop3::
 //! ```
 //!
 //! With the shader NIR path in the product (feature `mali-shader-nir`, the
 //! second gate row) every one of [`MATCHED`] is compiled by that path with
 //! the same pass counter (`snir/loop_cap.rs`, the DELIBERATE deviation
 //! above), so `matched` pins the same word counts there.
-//!
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
-mod mali_ref;
+use crate::mali_ref;
 
 /// The references the vertex walk lowers (plan #402 `lower-vsloop3`, nir.rs
 /// `vs_kept_end`'s `inout` copy-back and `vs_split_alu_of_phi`;
