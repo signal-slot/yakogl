@@ -103,9 +103,11 @@ config YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT
 	  and pds_pr_bgnd at 70..75, the order of Mesa's stream description
 	  (kmd_stream.xml, CMD_FRAG). Measured on the AM62P with gl_test
 	  case 217: the right picture, twice
-	  (tools/cts/log/2026-12-30-am62p-gltest-08ae0984-pr-217/). Still
-	  open: an ordinary frame (no partial render) at D has not been
-	  measured; its clear could load old scratch contents instead.
+	  (tools/cts/log/2026-12-30-am62p-gltest-08ae0984-pr-217/). An
+	  ordinary frame (no partial render) at D is right too: gl_test
+	  case 268, every pixel equal, also after case 217 had filled the
+	  same scratch; measured at one size, RGBA8, one sample, with depth
+	  (tools/cts/log/2026-12-30-am62p-gltest-7b443bde-pr-final217/).
 	  0: in neither command, the words as without this option. Measured
 	  wrong with case 217.
 	  1 (A): dwords 64..69 of both commands. 2 (B): dwords 62..67 of

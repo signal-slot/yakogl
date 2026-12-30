@@ -248,8 +248,11 @@ pub const PR_BGND_PLACEMENT_C: u32 = 3;
 /// description (csbgen/rogue/kmd_stream.xml, CMD_FRAG: pds_bgnd, then
 /// pds_pr_bgnd). Kconfig's default under the partial-render knob: gl_test
 /// case 217 gave the right picture
-/// (tools/cts/log/2026-12-30-am62p-gltest-08ae0984-pr-217/). Still open: an
-/// ordinary frame (no partial render) at D has not been measured.
+/// (tools/cts/log/2026-12-30-am62p-gltest-08ae0984-pr-217/). An ordinary
+/// frame (no partial render) at D is right too: gl_test case 268, every pixel
+/// equal, also after case 217 had filled the same scratch; measured at one
+/// size, RGBA8, one sample, with depth
+/// (tools/cts/log/2026-12-30-am62p-gltest-7b443bde-pr-final217/).
 pub const PR_BGND_PLACEMENT_D: u32 = 4;
 
 /// The background slot of the 3D command: `pds_bgnd`'s first dword without a
@@ -287,8 +290,10 @@ pub struct PrBgndDw {
 /// picture as at none, so the firmware does not read either as a background
 /// program. C and D gave the right picture there (2026-12-30,
 /// tools/cts/log/2026-12-30-am62p-gltest-08ae0984-pr-217/); D is the default,
-/// C a diagnostic. An ordinary frame at D is not measured yet. Dwords 62..=69
-/// are zero at [`PR_BGND_PLACEMENT_NONE`] (past the four PBE slots,
+/// C a diagnostic. An ordinary frame at D is right too (case 268; one size,
+/// RGBA8, one sample, with depth:
+/// tools/cts/log/2026-12-30-am62p-gltest-7b443bde-pr-final217/). Dwords
+/// 62..=69 are zero at [`PR_BGND_PLACEMENT_NONE`] (past the four PBE slots,
 /// 30..=45, and before 70).
 pub const fn pr_bgnd_dw(p: u32) -> PrBgndDw {
     const fn at(clear: Option<usize>, load: Option<usize>) -> BgndDw {

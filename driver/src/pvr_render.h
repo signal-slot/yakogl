@@ -328,7 +328,8 @@ extern bool pvr_render_partial_render;
 /* CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT: under the partial-render
  * knob, where the 3D and the 3D_PR carry frag_pr.pds_pr_bgnd (0 none; 1 to 4
  * placements A to D, pvr_render.c). With the knob the default is 4 (D); an
- * ordinary frame at D is not measured yet. */
+ * ordinary frame at D is measured right (gl_test case 268; one size, RGBA8,
+ * one sample, with depth). */
 extern uint32_t pvr_render_pr_bgnd_placement;
 /* Build the static end-of-tile PDS program for four PBE states
  * (PVR_RENDER_MAX_RT pairs) rather than PVR_RENDER_EOT_PDS_PAIRS (three).

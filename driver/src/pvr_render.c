@@ -476,12 +476,13 @@ bool pvr_render_partial_render = PVR_PARTIAL_RENDER_DEFAULT;
  * dwords 64..69; 2, B: 62..67; 3, C: 70..75 of the 3D only, in place of
  * pds_bgnd; 4, D: 70..75, pds_bgnd at 64..69; gpu::pvr::render::pr_bgnd_dw).
  * Kconfig's default with the knob is D, measured right with gl_test case 217
- * (tools/cts/log/2026-12-30-am62p-gltest-08ae0984-pr-217/); an ordinary frame
- * (no partial render) at D has not been measured yet. C is a diagnostic,
- * never a default: a kick without a partial render would load stale scratch
- * contents (CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT). The 0 here is for a
- * build that defines nothing: without the knob (which the option depends on),
- * or with the option set to 0. */
+ * (tools/cts/log/2026-12-30-am62p-gltest-08ae0984-pr-217/), and with case 268
+ * for an ordinary frame (no partial render; one size, RGBA8, one sample, with
+ * depth; tools/cts/log/2026-12-30-am62p-gltest-7b443bde-pr-final217/). C is a
+ * diagnostic, never a default: a kick without a partial render would load
+ * stale scratch contents (CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT). The 0
+ * here is for a build that defines nothing: without the knob (which the option
+ * depends on), or with the option set to 0. */
 #ifndef PVR_PR_BGND_PLACEMENT_DEFAULT
 #define PVR_PR_BGND_PLACEMENT_DEFAULT 0
 #endif
