@@ -92,6 +92,10 @@
 # --check also reports MESA_ETNA_TREE (the ST Vivante gate rows' Mesa 26.2.1
 # etna tree, issues #7, #1281): ok only when tools/vivante/mesa-etna-build.sh
 # --check accepts it, else a `warn` gap line with the build hint, never ok.
+# --check also reports DEQP_STAGE1 (the imx8m_nano_evk deqp image row's dEQP
+# stage 1), looked for where check.sh looks: a `warn` gap line with the build
+# command when it is not built. Not counted as missing: it is a board's entry
+# of deps.toml, which the gate job does not build and does not refuse.
 # --check also reports the rustup target aarch64-unknown-linux-gnu (check.sh's
 # "clippy yakogl-mali-panthor (aarch64-unknown-linux-gnu)" row gaps without it
 # on the toolchain the gate runs under; the same per-toolchain rule as
@@ -556,6 +560,21 @@ check_mali_csffw() {
   fi
 }
 
+# The dEQP stage 1 the "imx8m_nano_evk deqp image" row (driver/boards/
+# check.rows) links: $DEQP_STAGE1, else deps-env.sh's place for it, as
+# check.sh's ROW_PATHS has it. The row is a gap without its gles2 package.
+# A `warn` line, like MESA_ETNA_TREE: the gate job runs --check before the
+# rows, and a `missing` would stop every job on a runner without it.
+check_deqp_stage1() {
+  local d=${DEQP_STAGE1-}
+  [ -n "$d" ] || d=$("$(dirname "$0")/cts/deps-env.sh" --layout 2>/dev/null)/deqp-stage1-imx8mp
+  if [ -f "$d/build/modules/gles2/libdeqp-gles2-package.a" ]; then
+    line ok DEQP_STAGE1 "$d"
+  else
+    line warn DEQP_STAGE1 "missing: $d has no build/modules/gles2/libdeqp-gles2-package.a (the imx8m_nano_evk deqp image row would gap): tools/cts/deps-env.sh --build --board imx8mp DEQP_STAGE1, or set DEQP_STAGE1 to a gles2 stage 1 of tools/cts/imx8mp-deqp-stage1.sh"
+  fi
+}
+
 # The glmark2 sources the "glmark2 corpus generated from GLMARK2_SRC" row
 # reads (check.sh). Accepted exactly as tools/hostharness/glmark2/run.sh
 # accepts the tree it is handed: it holds src/default-benchmarks.h, and it is
@@ -910,6 +929,7 @@ run_checks() {
   check_mesa_etna_tree
   check_pkgconfig
   check_mali_csffw
+  check_deqp_stage1
   check_glmark2_src
   check_deqp_gles3_dir
   check_pvr_fw_blob

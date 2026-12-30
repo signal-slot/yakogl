@@ -88,6 +88,16 @@ e1=$(run "$t/hide" MESA_ETNA_TREE="$t/etna/mesa-26.2.1")
 want "etna incomplete is a gap" '^warn +MESA_ETNA_TREE +missing: .*not a complete tree.*gap: MESA_ETNA_TREE' "$e1"
 checks=$((checks + 1))
 if grep -Eq '^ok +MESA_ETNA_TREE' <<<"$e1"; then echo "FAIL etna incomplete reported ok"; fails=$((fails + 1)); fi
+# DEQP_STAGE1: check.sh's place for it (the variable, else the layout's), a
+# gap line with the build command without the gles2 package, ok with it.
+ds0=$(run "$t/hide" DEQP_STAGE1= CONNECTED_DEPS_DIR="$t/deps")
+want "stage 1 unset and not in the layout is a gap" "^warn +DEQP_STAGE1 +missing: $t/deps/deqp-stage1-imx8mp has no .*gap.*--build --board imx8mp DEQP_STAGE1" "$ds0"
+mkdir -p "$t/deps/deqp-stage1-imx8mp/build/modules/gles2"
+: >"$t/deps/deqp-stage1-imx8mp/build/modules/gles2/libdeqp-gles2-package.a"
+ds1=$(run "$t/hide" DEQP_STAGE1= CONNECTED_DEPS_DIR="$t/deps")
+want "stage 1 in the layout" "^ok +DEQP_STAGE1 +$t/deps/deqp-stage1-imx8mp\$" "$ds1"
+ds2=$(run "$t/hide" DEQP_STAGE1="$t/none" CONNECTED_DEPS_DIR="$t/deps")
+want "a stage 1 named wrongly is a gap, not the layout's" "^warn +DEQP_STAGE1 +missing: $t/none has no " "$ds2"
 # an uninstalled locale in LC_ALL, else LC_CTYPE, else LANG is a missing
 # line naming the variable and the fix; C, C.* and an installed name are
 # silent. A fake locale command on the PATH makes the installed list the
