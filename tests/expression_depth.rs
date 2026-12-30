@@ -36,9 +36,12 @@ static COMPILING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 const TOO_DEEP: &str = "nested too deeply";
 
-/// `f` on a thread of [`STACK`]: an overflow ends the test process.
-fn on_a_small_stack<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> R {
-    std::thread::Builder::new().stack_size(STACK).spawn(f).expect("a thread").join().expect("no panic")
+/// The stack of [`a_long_sum_of_samples_takes_no_stack`].
+const TIGHT: usize = 192 << 10;
+
+/// `f` on a thread of `stack` bytes: an overflow ends the test process.
+fn on_a_small_stack<R: Send + 'static>(stack: usize, f: impl FnOnce() -> R + Send + 'static) -> R {
+    std::thread::Builder::new().stack_size(stack).spawn(f).expect("a thread").join().expect("no panic")
 }
 
 /// A fragment shader whose colour is the float expression `e`.
@@ -53,7 +56,7 @@ fn shader(e: &str) -> String {
 
 /// The front end's verdict of `e`, in an arena no expression here fills.
 fn front(e: String) -> Result<(), String> {
-    on_a_small_stack(move || {
+    on_a_small_stack(STACK, move || {
         let src = shader(&e);
         let mut buf = vec![0u8; 256 << 20];
         let a = Arena::new(&mut buf);
@@ -61,9 +64,9 @@ fn front(e: String) -> Result<(), String> {
     })
 }
 
-/// This build's verdict of `e`.
-fn whole(e: String) -> Result<(), String> {
-    on_a_small_stack(move || {
+/// This build's verdict of `e`, on a thread of `stack` bytes.
+fn whole(stack: usize, e: String) -> Result<(), String> {
+    on_a_small_stack(stack, move || {
         let src = shader(&e) + "\0";
         let _one = COMPILING.lock().unwrap_or_else(|e| e.into_inner());
         backend::forget_compiled();
@@ -102,11 +105,13 @@ fn chains(n: usize) -> Vec<String> {
         format!("({})[0].x", chain("m", " + m * a", n)),
         format!("({})[0].x", chain("m", " * a", n)),
         format!("({} > 0.0 ? a : b)", chain("1.0", " + 1.0", n)),
-        /* samples, whose sum or product the back end asks about its
-         * reassociation */
-        chain("texture2D(s, t)", " + texture2D(s, t)", n),
-        chain("texture2D(s, t)", " * texture2D(s, t)", n),
     ]
+}
+
+/// Sum and product of `n + 1` samples, whose reassociation the Mali back
+/// end asks about.
+fn samples(n: usize) -> [String; 2] {
+    ["+", "*"].map(|op| chain("texture2D(s, t)", &format!(" {op} texture2D(s, t)"), n))
 }
 
 /// What nests otherwise, `n` deep.
@@ -175,8 +180,24 @@ fn a_long_expression_does_not_end_the_process() {
     for n in [20, 40, 60, 100, 1023] {
         for e in chains(n).into_iter().chain(nests(n)) {
             let what = e[..e.len().min(40)].to_string();
-            let r = whole(e);
+            let r = whole(STACK, e);
             println!("{n} {what}: {r:?}");
+        }
+    }
+}
+
+/// A walk that calls itself once a link of the chain must show here whatever
+/// size the compiler gives its frame, so the chain is near the longest the
+/// back end takes that far (1,800 links; from 1,900 it is refused earlier)
+/// and the stack is under [`STACK`]: `glsl::Tree::chain` without its bound
+/// takes 460 KiB with rustc 1.99.1, and about 250 KiB at the 96 bytes a link
+/// of 1.101.0.
+#[test]
+fn a_long_sum_of_samples_takes_no_stack() {
+    for n in [1023, 1800] {
+        for e in samples(n) {
+            let r = whole(TIGHT, e);
+            println!("{n} samples: {r:?}");
         }
     }
 }
