@@ -167,11 +167,16 @@ static FLOP_RESET: AtomicBool = AtomicBool::new(false);
 /// until [`yd_gc_sh_eu_cg_off`] sets it.
 static SH_EU_CG_OFF: AtomicBool = AtomicBool::new(false);
 
+/// [`hw::HwOptions::hi_reorder`] for every later [`yd_gc_hw_init`]; off
+/// until [`yd_gc_hi_reorder`] sets it.
+static HI_REORDER: AtomicBool = AtomicBool::new(false);
+
 fn hw_options() -> hw::HwOptions {
     hw::HwOptions {
         ahb_reset_release: AHB_RESET_RELEASE.load(Ordering::Relaxed),
         flop_reset: FLOP_RESET.load(Ordering::Relaxed),
         sh_eu_cg_off: SH_EU_CG_OFF.load(Ordering::Relaxed),
+        hi_reorder: HI_REORDER.load(Ordering::Relaxed),
         clock_gate_part: None,
     }
 }
@@ -203,6 +208,15 @@ pub extern "C" fn yd_gc_flop_reset(on: bool) {
 #[unsafe(no_mangle)]
 pub extern "C" fn yd_gc_sh_eu_cg_off(on: bool) {
     SH_EU_CG_OFF.store(on, Ordering::Relaxed);
+}
+
+/// Switch HI register 0x90 bit 6 on for the STM32MP257F's part
+/// ([`hw::HwOptions::hi_reorder`]: every init sets it by read-modify-write).
+/// Off by default. A board that wants it calls this before the device's
+/// init, in its `gc_board_power_on` (`gc_power_mp2.c`).
+#[unsafe(no_mangle)]
+pub extern "C" fn yd_gc_hi_reorder(on: bool) {
+    HI_REORDER.store(on, Ordering::Relaxed);
 }
 
 /// Reset the GPU at `regs` to idle (`gc_bringup_reset`), with the opt-ins

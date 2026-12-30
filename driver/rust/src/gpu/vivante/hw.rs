@@ -408,6 +408,23 @@ pub struct HwOptions {
     /// layer's `gc_board_power_on` (gc_power_mp2.c, Kconfig
     /// `YAKOGL_STM32MP2_GC_SH_EU_CG_OFF`, default n).
     pub sh_eu_cg_off: bool,
+    /// galcore 6.4.21 sets bit 6 of the host interface's register 0x90 on a
+    /// part with an NN engine whose feature row has
+    /// HI_DEFAULT_ENABLE_REORDER_FIX, when no external SRAM is configured
+    /// (gc_hal_kernel_hardware.c :2905-2920): the ST row is such a part,
+    /// NXP's GC7000UL rows have no NN engine. What it does to speed is not
+    /// measured (issue #35143).
+    ///
+    /// On, and only on the ST identity ([`st_part`]): [`init_with`] reads
+    /// the register, writes it back with bit 6 set and logs both values,
+    /// after the pulse eater and before INTR_ENBL, where galcore does it.
+    /// Every init runs it, so it is repeated after every reset that repeats
+    /// the init. Off: the register is neither read nor written.
+    ///
+    /// From C: `yd_gc_hi_reorder(true)` (ffi/vivante.rs) in the board
+    /// layer's `gc_board_power_on` (gc_power_mp2.c, Kconfig
+    /// `YAKOGL_STM32MP2_GC_HI_REORDER`, default n).
+    pub hi_reorder: bool,
     /// The part's (model, revision) as read from CHIP_MODEL and CHIP_REV, for
     /// the clock-gating workaround of [`init_with`] (etnaviv's, on model
     /// 0x7000 revisions 0x6202 and 0x6203). `None`: no workaround and no
@@ -651,6 +668,13 @@ pub fn init_with(m: &impl Mmio, regs: usize, env: &impl Env, opts: HwOptions) {
     // Pulse eater: read-modify-write of the internal-DFS bit.
     let pe = rd(m, regs, VIVS_PM_PULSE_EATER) | VIVS_PM_PULSE_EATER_INTERNAL_DFS;
     wr_sync(m, regs, VIVS_PM_PULSE_EATER, pe);
+
+    if opts.hi_reorder && st_part(m, regs) {
+        let before = rd(m, regs, VIVS_HI_COMPRESSION_FLAGS);
+        wr(m, regs, VIVS_HI_COMPRESSION_FLAGS, before | VIVS_HI_COMPRESSION_FLAGS_DEC300);
+        let after = rd(m, regs, VIVS_HI_COMPRESSION_FLAGS);
+        ylog!(env, Inf, "hw init: HI 0x090 0x{:08x} -> 0x{:08x} (hi-reorder opt-in)", before, after);
+    }
 
     // Every event bit and both error bits; there is no per-event enable.
     wr(m, regs, VIVS_HI_INTR_ENBL, 0xffff_ffff);

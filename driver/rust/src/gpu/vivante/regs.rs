@@ -61,6 +61,11 @@ pub const VIVS_HI_CHIP_TIME: u32 = 0x0000_002c;
 pub const VIVS_HI_CHIP_CUSTOMER_ID: u32 = 0x0000_0030;
 pub const VIVS_HI_CHIP_MINOR_FEATURE_0: u32 = 0x0000_0034;
 pub const VIVS_HI_CHIP_MINOR_FEATURE_1: u32 = 0x0000_0074;
+/// Host interface register 0x90 (state_hi.xml.h's name, which calls bit 6
+/// DEC300). galcore also sets bit 6 on the STM32MP257F's part, for the HI
+/// reorder ([`super::hw::HwOptions::hi_reorder`]).
+pub const VIVS_HI_COMPRESSION_FLAGS: u32 = 0x0000_0090;
+pub const VIVS_HI_COMPRESSION_FLAGS_DEC300: u32 = 0x0000_0040;
 pub const VIVS_HI_CHIP_MINOR_FEATURE_2: u32 = 0x0000_0084;
 pub const VIVS_HI_CHIP_MINOR_FEATURE_3: u32 = 0x0000_0088;
 pub const VIVS_HI_CHIP_MINOR_FEATURE_4: u32 = 0x0000_0094;
