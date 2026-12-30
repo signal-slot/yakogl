@@ -437,7 +437,8 @@ pub(super) fn grafts(
         }
         /* the vector of a matrix product, read again for each term
          * (mat_vec_chains), of a right-hand side that is a variable's
-         * read: GLSL grafts the dereference, which get_element reads
+         * read, whole or its lanes 0 up (not a wider swizzle of it, `v.xyx`
+         * of a `vec2`, whose lanes are the local's own): GLSL grafts the dereference, which get_element reads
          * again (lower_mat_op_to_vec.cpp:104-122); the product reads that
          * variable (locals.rs `grafted_vector`) */
         let vector = (0..chain.len()).find(|&k| {
@@ -447,8 +448,7 @@ pub(super) fn grafts(
         if vector.is_some()
             && chain[r] == Chain::Inner
             && n == 1
-            && (super::locals::is_variable_read(m, uses, chain, src)
-                || super::matrix::is_stored_lanes_read(m, uses, chain, &m.instrs[s]))
+            && super::matrix::is_stored_lanes_read(m, uses, chain, &m.instrs[s])
         {
             chain[src.val.0 as usize] = Chain::Inner;
             chain[s] = Chain::GraftStore;

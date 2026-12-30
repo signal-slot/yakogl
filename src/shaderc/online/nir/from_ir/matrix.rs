@@ -141,12 +141,15 @@ pub(super) fn mat_vec_chains(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) 
 }
 
 /// Whether the store `store` of a matrix product's grafted vector stores
-/// lanes 0 up of a variable's read whole, in order, the local's every
-/// lane (`highp vec2 c = a_coords.xy`, then `u_arr[i] * c`): tree
-/// grafting moves the swizzle into the product, which then reads
-/// `a_coords.xy` as the product of the swizzle written there does (Mesa's
-/// words are the same), so the product reads the variable again for each
-/// term ([`Tx::mat_vec`], locals.rs `grafted_vector`).
+/// lanes 0 up of a variable's read, in order, the local's every lane: the
+/// whole variable (`highp vec3 c = a_color;`) or its first lanes
+/// (`highp vec2 c = a_coords.xy`, then `u_arr[i] * c`). Tree grafting moves
+/// the right-hand side into the product, which then reads the variable as
+/// the product written with it does (Mesa's words are the same), so the
+/// product reads the variable again for each term ([`Tx::mat_vec`],
+/// locals.rs `grafted_vector`, which drops the store's swizzle). A swizzle
+/// wider than the variable (`vec3 w = v.xyx;` of a `vec2 v`) is not one:
+/// its value is stored in the product's `mat_op_to_vec`.
 pub(super) fn is_stored_lanes_read(m: &Module<'_>, uses: &[u16], chain: &[Chain], store: &Op) -> bool {
     let &Op::StoreLocal { local, index: None, src, write_mask } = store else { return false };
     let Some(n) = m.locals.get(local.0 as usize).map(|d| d.ty.comps) else { return false };
