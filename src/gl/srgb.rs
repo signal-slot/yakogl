@@ -6,7 +6,7 @@
 //! averages in linear space -- and the oracle the host tests hold the GPU
 //! paths' expectations to (docs/es3/srgb.md, appendix).
 //!
-//! The formulas are ES 3.0.6's: decode (3.8.16, eq. 3.24)
+//! The formulas are ES 3.0.6's: decode (3.8.16, eq. 3.26)
 //!
 //! ```text
 //!   c = i / 255;  linear = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055)^2.4
@@ -16,15 +16,19 @@
 //! (NaN to 0) and the result rounded to the nearest byte:
 //!
 //! ```text
-//!   s = l <= 0.0031308 ? 12.92 * l : 1.055 * l^(1/2.4) - 0.055;  i = round(255 * s)
+//!   s = l < 0.0031308 ? 12.92 * l : 1.055 * l^0.41666 - 0.055;  i = round(255 * s)
 //! ```
 //!
+//! The encode exponent is the specification's printed 0.41666 (Mesa's
+//! `util_format_linear_to_srgb_float` uses it too), not 1 / 2.4, so it is not
+//! the exact inverse of the decode's 2.4; encode(decode(i)) is still i.
+//!
 //! Only red, green and blue are converted; alpha is linear. `core` has no
-//! `powf`, so both tables are made at compile time from the curve evaluated
-//! in f64 with a Newton fifth root (x^2.4 = x^2 * (x^2)^(1/5)): 256 decoded
-//! values, and the 255 linear values where the encoded value crosses k + 1/2,
-//! which make the encode an exact nearest-byte search with no `powf` and no
-//! rounding of its own.
+//! `powf`, so both tables are made at compile time in f64: the 256 decoded
+//! values with a Newton fifth root (x^2.4 = x^2 * (x^2)^(1/5)), and the 255
+//! linear values where the encoded value crosses k + 1/2 with a series `ln`
+//! and `exp` (l = t^(1 / 0.41666)). Those make the encode a nearest-byte
+//! search with no `powf` and no rounding of its own.
 
 /// x^(1/5) for x in [0, 1], in f64: Newton's iteration from 1, which comes
 /// down monotonically onto the root of the convex x^5 - y and stops when a
@@ -47,7 +51,7 @@ const fn fifth_root(y: f64) -> f64 {
     x
 }
 
-/// The decode curve at any sRGB value `c` in [0, 1] (not only k / 255).
+/// The decode curve at any sRGB value `c` in [0, 1].
 const fn decode_f64(c: f64) -> f64 {
     if c <= 0.04045 {
         c / 12.92
@@ -55,6 +59,64 @@ const fn decode_f64(c: f64) -> f64 {
         let t = (c + 0.055) / 1.055;
         let t2 = t * t;
         t2 * fifth_root(t2)
+    }
+}
+
+/// The exponent of the encode, as ES 3.0.6 eq. 4.1 prints it.
+const ENCODE_EXPONENT: f64 = 0.41666;
+
+/// ln(x) for x in (0, 1]: x = m / 2^n with m in [0.75, 1.5), and
+/// ln(m) = 2 atanh((m - 1) / (m + 1)) by its series (|z| <= 0.2, so 16 odd
+/// terms are past f64's precision).
+const fn ln(x: f64) -> f64 {
+    let mut m = x;
+    let mut n = 0;
+    while m < 0.75 {
+        m *= 2.0;
+        n += 1;
+    }
+    let z = (m - 1.0) / (m + 1.0);
+    let (mut term, mut sum) = (z, 0.0f64);
+    let mut k = 0;
+    while k < 16 {
+        sum += term / (2 * k + 1) as f64;
+        term *= z * z;
+        k += 1;
+    }
+    2.0 * sum - n as f64 * core::f64::consts::LN_2
+}
+
+/// e^x for x <= 0: x = r - n ln 2 with r in (-ln 2, 0], e^r by its Taylor
+/// series (24 terms), halved n times.
+const fn exp(x: f64) -> f64 {
+    let mut r = x;
+    let mut n = 0;
+    while r <= -core::f64::consts::LN_2 {
+        r += core::f64::consts::LN_2;
+        n += 1;
+    }
+    let (mut term, mut sum) = (1.0f64, 1.0f64);
+    let mut k = 1;
+    while k < 24 {
+        term *= r / k as f64;
+        sum += term;
+        k += 1;
+    }
+    while n > 0 {
+        sum *= 0.5;
+        n -= 1;
+    }
+    sum
+}
+
+/// The linear value whose encoded value is `s`, for `s` in (0, 1): the encode
+/// curve solved for l, on the linear segment where that l is below the knee.
+const fn encode_inverse(s: f64) -> f64 {
+    let low = s / 12.92;
+    if low < 0.0031308 {
+        low
+    } else {
+        exp(ln((s + 0.055) / 1.055) / ENCODE_EXPONENT)
     }
 }
 
@@ -76,7 +138,7 @@ static STEP: [f64; 255] = {
     let mut t = [0.0f64; 255];
     let mut k = 0;
     while k < 255 {
-        t[k] = decode_f64((k as f64 + 0.5) / 255.0);
+        t[k] = encode_inverse((k as f64 + 0.5) / 255.0);
         k += 1;
     }
     t
@@ -124,7 +186,7 @@ mod tests {
 
     fn encode_ref(l: f64) -> u8 {
         let l = if l.is_nan() { 0.0 } else { l.clamp(0.0, 1.0) };
-        let s = if l <= 0.0031308 { 12.92 * l } else { 1.055 * l.powf(1.0 / 2.4) - 0.055 };
+        let s = if l < 0.0031308 { 12.92 * l } else { 1.055 * l.powf(0.41666) - 0.055 };
         (s * 255.0 + 0.5).floor() as u8
     }
 
@@ -149,6 +211,22 @@ mod tests {
         }
         for i in 0..=255u8 {
             assert_eq!(encode(decode(i)), i, "encode(decode({i}))");
+        }
+    }
+
+    #[test]
+    fn encoding_steps_where_the_es3_formula_crosses_each_half() {
+        /* the f32 values on both sides of every threshold, which a sweep of
+         * even spacing does not come near */
+        for k in 0..255u8 {
+            let s = (k as f64 + 0.5) / 255.0;
+            let l = if s / 12.92 < 0.0031308 { s / 12.92 } else { ((s + 0.055) / 1.055).powf(1.0 / 0.41666) };
+            assert!((STEP[k as usize] - l).abs() <= l * 1e-13, "step {k}: {} vs {l}", STEP[k as usize]);
+            let at = (l as f32).to_bits();
+            for bits in at - 2..=at + 2 {
+                let v = f32::from_bits(bits);
+                assert_eq!(encode(v), encode_ref(v as f64), "encode({v})");
+            }
         }
     }
 
