@@ -7,10 +7,11 @@
 
 The pairing of single shaders and their generated partners, the dEQP and
 glmark2 inputs, the verdicts and the summary on synthetic rows, then the
-whole tool as a command on four committed programs of tools/mali/testdata
-with their committed references as the cache (--no-mesa): one equal, one
-refused, one against another program's reference (differ), one with no
-reference. The last test builds and runs tests/mali_corpus_diff.rs (cargo).
+whole tool as a command on four programs with committed references of
+tools/mali/testdata as the cache (--no-mesa): one equal, one refused (its
+fragment shader is written here), one against another program's reference
+(differ), one with no reference. The last test builds and runs
+tests/mali_corpus_diff.rs (cargo).
 """
 import os
 import shutil
@@ -25,6 +26,9 @@ import corpus_diff as cd  # noqa: E402
 
 TOOL = os.path.join(HERE, "corpus_diff.py")
 TESTDATA = os.path.join(HERE, "testdata")
+# GLSL requires a compile to fail at #error, so no compiler work lifts this
+# refusal (a missing feature would not do: it gets added)
+REFUSED_FS = "#error refused_by_design\nvoid main() {}\n"
 
 
 def write(path, text):
@@ -165,19 +169,22 @@ class Table(unittest.TestCase):
 
 
 class Command(unittest.TestCase):
-    """The tool end to end on committed programs (builds the Rust test)."""
+    """The tool end to end (builds the Rust test)."""
 
     def test_four_committed_programs(self):
         with tempfile.TemporaryDirectory() as td:
             pairs, cache, out = (os.path.join(td, x) for x in ("in", "cache", "out"))
             os.makedirs(pairs)
             os.makedirs(cache)
-            progs = {"eq": ("tri_varying", "tri_varying"), "rf": ("fstex_cubeno_texcoord_rawtenth",) * 2,
+            progs = {"eq": ("tri_varying", "tri_varying"), "rf": ("tri", "tri"),
                      "df": ("tri_varying", "tri"), "nr": ("tri_varying", None)}
             for name, (src, ref) in progs.items():
                 vs = cd.read(os.path.join(TESTDATA, src + ".vert"))
                 fs = cd.read(os.path.join(TESTDATA, src + ".frag"))
-                if name == "nr":
+                if name == "rf":
+                    # a reference beside it: "refused", not "invalid"
+                    fs = REFUSED_FS
+                elif name == "nr":
                     fs += "// no reference for this text\n"
                 elif name == "df":
                     fs += "// tri's reference for this text\n"
@@ -194,7 +201,7 @@ class Command(unittest.TestCase):
             with open(os.path.join(out, "table.tsv")) as f:
                 rows = {l.split("\t")[5]: l.rstrip("\n").split("\t") for l in f.readlines()[1:]}
             self.assertEqual({n: rows[n][4] for n in rows}, {"eq": "equal", "rf": "refused", "df": "differ", "nr": "noref"})
-            self.assertIn("a texture coordinate other than", rows["rf"][6])
+            self.assertIn("refused_by_design", rows["rf"][6])
             self.assertTrue(rows["df"][6].startswith("vs.varying: "), rows["df"][6])
 
 
