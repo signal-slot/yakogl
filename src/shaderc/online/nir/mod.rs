@@ -419,6 +419,31 @@ const SRC_CHUNK_SHIFT: u32 = 9;
 /// smaller ones.
 const VAR_CHUNK_SHIFT: u32 = 7;
 
+/// The block table's chunks hold `1 << BLOCK_CHUNK_SHIFT` entries: 3,328
+/// bytes, and what [`DEF_CHUNK_SHIFT`] says of the def table holds for it.
+/// Most shaders have a few blocks only, in a first chunk that is a buffer
+/// of their size.
+const BLOCK_CHUNK_SHIFT: u32 = 6;
+
+/// The control-flow node table's chunks hold `1 << CF_CHUNK_SHIFT` entries:
+/// 2,304 bytes, as the block table's ([`BLOCK_CHUNK_SHIFT`]).
+const CF_CHUNK_SHIFT: u32 = 6;
+
+/// The pool of the load_consts' values has chunks of
+/// `1 << CONST_CHUNK_SHIFT` entries: 1,024 bytes. A load_const's values (16
+/// at most) are read as a slice (`Shader::const_values`), so they lie in
+/// one chunk: a run that the rest of the last chunk does not hold starts
+/// the next one (`ChunkVec::push_run`), and the entries it skips stay
+/// unused.
+const CONST_CHUNK_SHIFT: u32 = 7;
+
+/// The pool of the intrinsics' `const_index` slots has chunks of
+/// `1 << IX_CHUNK_SHIFT` entries: 4,096 bytes. An intrinsic's slots
+/// ([`MAX_CONST_INDEX`] at most) are read as a slice
+/// (`Shader::const_indices`) and lie in one chunk, as a load_const's values
+/// do ([`CONST_CHUNK_SHIFT`]); the sweep keeps them so when it moves them.
+const IX_CHUNK_SHIFT: u32 = 10;
+
 /// A `nir_def`. `index` is given when its instruction is inserted, from
 /// [`Shader::ssa_alloc`], and kept when it is removed (nir.c:1241-1256).
 #[derive(Clone, Copy, Debug)]
@@ -1293,12 +1318,15 @@ pub struct Shader<'r, 'a> {
     defs: ChunkVec<'a, Def, DEF_CHUNK_SHIFT>,
     instrs: AVec<'a, Instr>,
     srcs: ChunkVec<'a, SrcCell, SRC_CHUNK_SHIFT>,
-    blocks: AVec<'a, Block>,
-    cfs: AVec<'a, Cf>,
+    blocks: ChunkVec<'a, Block, BLOCK_CHUNK_SHIFT>,
+    cfs: ChunkVec<'a, Cf, CF_CHUNK_SHIFT>,
+    /// The blocks' predecessors, each block's a range (`Block::preds_at`)
+    /// that is read as a slice and has no bound a chunk could hold: a
+    /// vector that doubles, the smallest of the tables that grow.
     preds: AVec<'a, BlockId>,
-    consts: AVec<'a, u64>,
+    consts: ChunkVec<'a, u64, CONST_CHUNK_SHIFT>,
     /// The intrinsics' `const_index` slots ([`ConstIx`]).
-    ixs: AVec<'a, i32>,
+    ixs: ChunkVec<'a, i32, IX_CHUNK_SHIFT>,
     texs: AVec<'a, Tex>,
     /// Shader variables and the impl's function-temp locals, in the order
     /// they were added (Mesa keeps two lists; each is in this order).

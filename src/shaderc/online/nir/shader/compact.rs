@@ -110,10 +110,12 @@ impl<'r, 'a> Shader<'r, 'a> {
     /// The shader's tables and its names above `mark` as
     /// [`Arena::pack_above`] takes them, with ids from `base` ([`IDS`]): the
     /// tables, then the blocks the names of the variables and the structure
-    /// types lie in ([`NameRuns`]), which have one id. The chunks of the
-    /// def, the source and the variable table and their directories are a
-    /// block each, all with their table's id ([`ChunkVec::blocks`]). The same blocks
-    /// each time while the shader does not change.
+    /// types lie in ([`NameRuns`]), which have one id. The chunks of a
+    /// table that grows in chunks (all but the instructions, the
+    /// predecessors, the textures and the structure types) and its
+    /// directory are a block each, all with their table's id
+    /// ([`ChunkVec::blocks`]). The same blocks each time while the shader
+    /// does not change.
     ///
     /// [`ChunkVec::blocks`]: crate::shaderc::online::arena::ChunkVec::blocks
     ///
@@ -123,15 +125,15 @@ impl<'r, 'a> Shader<'r, 'a> {
         self.defs.blocks(a, base, put);
         self.srcs.blocks(a, base + 2, put);
         self.vars.blocks(a, base + 8, put);
+        self.blocks.blocks(a, base + 3, put);
+        self.cfs.blocks(a, base + 4, put);
+        self.consts.blocks(a, base + 6, put);
+        self.ixs.blocks(a, base + 10, put);
         let tables = [
             self.instrs.block(a, base + 1),
-            self.blocks.block(a, base + 3),
-            self.cfs.block(a, base + 4),
             self.preds.block(a, base + 5),
-            self.consts.block(a, base + 6),
             self.texs.block(a, base + 7),
             self.structs.block(a, base + 9),
-            self.ixs.block(a, base + 10),
         ];
         tables.into_iter().flatten().for_each(&mut *put);
         let mut names = NameRuns::new(a, mark, base + TABLES);
@@ -156,19 +158,23 @@ impl<'r, 'a> Shader<'r, 'a> {
         unsafe { self.srcs.relocated(a, mark, list, base + 2) };
         // SAFETY: the variable table's, with the id `base + 8`, likewise.
         unsafe { self.vars.relocated(a, mark, list, base + 8) };
+        // SAFETY: the block, the control-flow node, the constant and the
+        // index-slot tables', with their ids, likewise.
+        unsafe {
+            self.blocks.relocated(a, mark, list, base + 3);
+            self.cfs.relocated(a, mark, list, base + 4);
+            self.consts.relocated(a, mark, list, base + 6);
+            self.ixs.relocated(a, mark, list, base + 10);
+        }
         for k in list.iter().filter(|k| (base + 1..base + TABLES).contains(&k.id)) {
             // SAFETY: each block is the table's that `list_kept` listed, the
             // caller's contract.
             unsafe {
                 match k.id - base {
                     1 => self.instrs.relocated(a, mark, k),
-                    3 => self.blocks.relocated(a, mark, k),
-                    4 => self.cfs.relocated(a, mark, k),
                     5 => self.preds.relocated(a, mark, k),
-                    6 => self.consts.relocated(a, mark, k),
                     7 => self.texs.relocated(a, mark, k),
                     9 => self.structs.relocated(a, mark, k),
-                    10 => self.ixs.relocated(a, mark, k),
                     _ => {}
                 }
             }
@@ -208,11 +214,11 @@ impl<'r, 'a> Shader<'r, 'a> {
             defs: self.defs.copy_in(a).map_err(oos)?,
             instrs,
             srcs: self.srcs.copy_in(a).map_err(oos)?,
-            blocks: table_copy(a, &self.blocks)?,
-            cfs: table_copy(a, &self.cfs)?,
+            blocks: self.blocks.copy_in(a).map_err(oos)?,
+            cfs: self.cfs.copy_in(a).map_err(oos)?,
             preds: table_copy(a, &self.preds)?,
-            consts: table_copy(a, &self.consts)?,
-            ixs: table_copy(a, &self.ixs)?,
+            consts: self.consts.copy_in(a).map_err(oos)?,
+            ixs: self.ixs.copy_in(a).map_err(oos)?,
             texs: table_copy(a, &self.texs)?,
             vars: self.vars.copy_in(a).map_err(oos)?,
             structs: table_copy(a, &self.structs)?,
@@ -406,7 +412,7 @@ impl<'r, 'a> Shader<'r, 'a> {
                 return false;
             }
         }
-        if !self.blocks.as_slice().iter().all(|b| ok_i(b.first) && ok_i(b.last)) {
+        if !self.blocks.iter().all(|b| ok_i(b.first) && ok_i(b.last)) {
             return false;
         }
         /* the intrinsics' const-index slots move down with their
@@ -419,17 +425,27 @@ impl<'r, 'a> Shader<'r, 'a> {
         let mut end = 0usize;
         let mut pack_ixs = true;
         let mut in_pool = true;
+        let mut packed = 0usize;
         for (i, ins) in self.instrs.as_slice().iter().enumerate() {
             if let (true, Kind::Intrinsic { op, const_index, .. }) = (imap[i] != DEAD, ins.kind) {
-                let at = const_index.0 as usize;
+                let (at, n) = (const_index.0 as usize, op.info().num_index_slots as usize);
                 pack_ixs &= at >= end;
-                end = at + op.info().num_index_slots as usize;
+                end = at + n;
                 in_pool &= end <= self.ixs.len();
+                packed = Ixs::run_place(packed, n) + n;
             }
         }
         pack_ixs &= end <= self.ixs.len();
-        let pool: Option<&[i32]> = match (pack_ixs, in_pool) {
-            (false, true) => self.arena.alloc_copy(self.ixs.as_slice()).ok().map(|p| &*p),
+        /* an intrinsic's slots lie in one chunk of the pool and stay so:
+         * slots that the rest of a chunk does not hold go to the next
+         * chunk's start (`ChunkVec::run_place`). In the pool's order that
+         * is never above where they are. In another order the packed slots
+         * may end past the pool's (the chunks' unused ends fall elsewhere):
+         * the pool then stays as it is */
+        let fits = packed <= self.ixs.len();
+        pack_ixs &= fits;
+        let pool: Option<&[i32]> = match (pack_ixs, in_pool && fits) {
+            (false, true) => self.ixs_copy(),
             _ => None,
         };
         pack_ixs |= pool.is_some();
@@ -465,12 +481,15 @@ impl<'r, 'a> Shader<'r, 'a> {
             ins.def = to_d(ins.def);
             if let (true, Kind::Intrinsic { op, const_index, .. }) = (pack_ixs, &mut ins.kind) {
                 let (at, n) = (const_index.0 as usize, op.info().num_index_slots as usize);
+                let to = Ixs::run_place(ixs_kept, n);
                 match pool {
-                    Some(pool) => self.ixs.as_mut_slice()[ixs_kept..ixs_kept + n].copy_from_slice(&pool[at..at + n]),
-                    None => self.ixs.as_mut_slice().copy_within(at..at + n, ixs_kept),
+                    Some(pool) => self.ixs.run_mut(to, n).copy_from_slice(&pool[at..at + n]),
+                    /* down or not at all, and the two runs may share
+                     * slots: from the first slot on */
+                    None => (0..n).for_each(|k| self.ixs[to + k] = self.ixs[at + k]),
                 }
-                *const_index = ConstIx(ixs_kept as u32);
-                ixs_kept += n;
+                *const_index = ConstIx(to as u32);
+                ixs_kept = to + n;
             }
             self.instrs[imap[i] as usize] = ins;
         }
@@ -500,11 +519,11 @@ impl<'r, 'a> Shader<'r, 'a> {
             }
             self.srcs[smap[s] as usize] = src;
         }
-        for b in self.blocks.as_mut_slice() {
+        for b in self.blocks.iter_mut() {
             b.first = to_i(b.first);
             b.last = to_i(b.last);
         }
-        for c in self.cfs.as_mut_slice() {
+        for c in self.cfs.iter_mut() {
             if let CfKind::If { cond, .. } = &mut c.kind {
                 *cond = to_s(*cond);
             }
@@ -520,6 +539,19 @@ impl<'r, 'a> Shader<'r, 'a> {
             unsafe { self.arena.give_back(pool) };
         }
         true
+    }
+
+    /// A copy of the pool of the intrinsics' slots in one piece, for the
+    /// sweep to read slots it has written over; `None` when the arena has
+    /// no room for it.
+    fn ixs_copy(&self) -> Option<&'a [i32]> {
+        let pool = self.arena.alloc_filled(self.ixs.len(), 0i32).ok()?;
+        let mut at = 0usize;
+        for chunk in self.ixs.chunks() {
+            pool[at..at + chunk.len()].copy_from_slice(chunk);
+            at += chunk.len();
+        }
+        Some(pool)
     }
 
     /// The mark to take before a pass whose end [`Shader::compact`]s: where
@@ -594,6 +626,9 @@ impl<'r, 'a> Shader<'r, 'a> {
         })
     }
 }
+
+/// The pool of the intrinsics' `const_index` slots.
+type Ixs<'a> = ChunkVec<'a, i32, IX_CHUNK_SHIFT>;
 
 /// A copy of a shader's table, its length and a quarter as [`AVec::block`]
 /// packs it.
