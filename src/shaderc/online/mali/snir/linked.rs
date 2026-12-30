@@ -14,11 +14,19 @@
 //! The front end's modules and the tables of the translation and the link
 //! go before the compiles, which hold the two linked shaders and their own
 //! copy: less than the link held.
+//!
+//! A stage's module is the largest thing the link holds beside the
+//! shaders, and its translation rewrites it into tables of its own. So the
+//! link holds no module: it takes each stage's interface first
+//! (`product::interface`), which is all the link and the other stage's
+//! translation read of a stage, and each stage goes through the front end
+//! again right before its translation, which owns that module and packs
+//! its rewrites over it (`product::at_ssa_owned`).
 
 use super::io_link::VaryingLink;
 use super::link_varyings::{Place, Placement};
 use super::pipeline::{self, LinkedPair, Variant};
-use super::product::{ahead_of_link, at_ssa, at_ssa_keyed, front, precisions, Fp16, Sources};
+use super::product::{ahead_of_link, at_ssa_owned, front, interface, interface_of, precisions, Interface, Sources};
 use super::{compact_linked, mode, PassError, Rows, Shader};
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::ir::Module;
@@ -136,44 +144,80 @@ const NOT_LOWERED: PassError =
 /// A compile asked for a shader after its last one.
 const GONE: PassError = PassError::Refused { pass: "a linked program", shape: "a shader its last compile took" };
 
-/// What [`link`] shows its caller before the front end's modules go.
+/// What [`link`] shows its caller of the stages before their interfaces
+/// go.
 pub struct Facts<'l, 'a> {
+    /// The stages' interfaces (`product::Interface::m`): no instruction.
     pub vm: &'l Module<'a>,
     pub fm: &'l Module<'a>,
+    /// The sampler bindings whose look-ups a sampler-state variant would
+    /// remap, of both stages (`product::Interface::mag_sensitivity`).
+    pub mag_sensitivity: u32,
     pub placement: &'l Placement<'a>,
     pub places: &'l [Place],
     pub pair: &'l LinkedPair,
 }
 
+/// The two stages' interfaces, each packed down to where its stage
+/// started, the vertex shader's first; `read` is shown the two stages as
+/// the front end reads them ([`link`]).
+///
+/// With a `read`, both modules are whole at once, for it alone. The vertex
+/// shader's interface is then taken of the module `read` saw; the fragment
+/// shader's module lies above it and cannot be packed below it
+/// (`lower::relocate_with` moves one module), so it goes, and the stage
+/// goes through the front end once more for its interface.
+fn interfaces<'a>(
+    a: &'a Arena<'a>,
+    src: Sources<'_>,
+    read: Option<&mut dyn FnMut(&Arena<'a>, &Lowered<'a>, &Lowered<'a>) -> R<()>>,
+) -> R<(Interface<'a>, Interface<'a>)> {
+    let Some(read) = read else {
+        let vi = interface(SHC_STAGE_VERTEX, src.vs, src.map, a)?;
+        return Ok((vi, interface(SHC_STAGE_FRAGMENT, src.fs, None, a)?));
+    };
+    let mark = a.used();
+    let (vl, bound) = front(SHC_STAGE_VERTEX, src.vs, src.map, a)?;
+    let vertex = a.used();
+    let (fl, _) = front(SHC_STAGE_FRAGMENT, src.fs, None, a)?;
+    read(a, &vl, &fl)?;
+    // SAFETY: `read` keeps nothing of the arena, and `fl` is not read
+    // again.
+    unsafe { a.reset_to(vertex) };
+    // SAFETY: `vl` and `bound` were made from `mark` on, and nothing else
+    // made since is read again.
+    let vi = unsafe { interface_of(vl, bound, mark, a) }?;
+    Ok((vi, interface(SHC_STAGE_FRAGMENT, src.fs, None, a)?))
+}
+
 /// Program `src` through the front end, the translation and the link in the
 /// arena `a`, for `arch`: of what it allocates, the [`Linked`] alone stays,
 /// at the arena's top. `mag_switch` is the vertex shader's
-/// ([`at_ssa_keyed`]).
+/// (`product::at_ssa_owned`).
 ///
 /// `read` is shown the two stages as the front end reads them, first: what
-/// else a caller needs of the sources, it takes there.
+/// else a caller needs of the sources, it takes there. A caller that needs
+/// nothing gives none, and the link then never holds a whole module beside
+/// the other stage's ([`interfaces`]).
 ///
 /// The vertex shader comes first and runs its passes ahead of the link
 /// ([`ahead_of_link`]), so that the fragment shader's translation, the
-/// deepest step, works above a small shader. `facts` reads what the record
-/// takes of the modules, and holds no reference to it after.
+/// deepest step, works above a small shader. Under a stage's translation
+/// lie the two interfaces, the link's small tables, the source's copy and,
+/// for the fragment shader, that vertex shader; no module. `facts` reads
+/// what the record takes of the interfaces, and holds no reference to them
+/// after.
 pub fn link<'a>(
     a: &'a Arena<'a>,
     src: Sources<'_>,
     arch: u32,
     mag_switch: u32,
-    read: &mut dyn FnMut(&Arena<'a>, &Lowered<'a>, &Lowered<'a>) -> R<()>,
+    read: Option<&mut dyn FnMut(&Arena<'a>, &Lowered<'a>, &Lowered<'a>) -> R<()>>,
     facts: &mut dyn FnMut(Facts<'_, 'a>) -> R<()>,
 ) -> R<Linked<'a>> {
     let mark = a.used();
-    let (vl, bound) = front(SHC_STAGE_VERTEX, src.vs, src.map, a)?;
-    let (fl, _) = front(SHC_STAGE_FRAGMENT, src.fs, None, a)?;
-    let both = a.used();
-    read(a, &vl, &fl)?;
-    // SAFETY: `read` keeps nothing of the arena.
-    unsafe { a.reset_to(both) };
-    let (fp16v, fp16f) = (Fp16::of(&vl.reflection), Fp16::of(&fl.reflection));
-    let (vm, fm) = (&vl.module, &fl.module);
+    let (vi, fi) = interfaces(a, src, read)?;
+    let (vm, fm) = (&vi.m, &fi.m);
     let placement = Placement::of(vm, fm, a)?;
     let places: &[Place] = placement.places(fm, a)?;
     /* the uniform rows and the room of the precision lists come before the
@@ -186,20 +230,22 @@ pub fn link<'a>(
     let fs_room = a.alloc_filled(fm.inputs.len(), (0u8, 0u8, 0u8)).map_err(oom)?;
     let fs_prec = a.alloc_filled(fm.inputs.len(), (0u8, 0u8)).map_err(oom)?;
     let shaders = a.used();
-    let mut vs = at_ssa_keyed(vm, fm, &fp16v, bound, mag_switch, a)?;
+    let mut vs = at_ssa_owned(SHC_STAGE_VERTEX, src.vs, placement, &vi.fp16, vi.bound, mag_switch, a)?;
     let vs_prec = precisions(&vs, mode::SHADER_OUT, vs_room, a)?;
     ahead_of_link(&mut vs, arch)?;
-    let mut fs = at_ssa(fm, vm, &fp16f, None, a)?;
+    let mut fs = at_ssa_owned(SHC_STAGE_FRAGMENT, src.fs, placement, &fi.fp16, None, 0, a)?;
     let fs_prec3 = precisions(&fs, mode::SHADER_IN, fs_room, a)?;
     let fs_prec = &mut fs_prec[..fs_prec3.len()];
     for (o, x) in fs_prec.iter_mut().zip(fs_prec3) {
         *o = (x.0, x.2);
     }
     let link = VaryingLink { fs_precision: Some(fs_prec), vs_precision: Some(vs_prec), places: Some(places) };
-    // SAFETY: the modules, the places and the precisions lie below
-    // `shaders`; above it only the two shaders are read again.
+    // SAFETY: the interfaces, the places and the precisions lie below
+    // `shaders`; above it only the two shaders are read again, and their
+    // names in the sources' copies through them.
     let pair = unsafe { pipeline::link_pair(&mut vs, &mut fs, arch, &link, shaders) }?;
-    facts(Facts { vm, fm, placement: &placement, places, pair: &pair })?;
+    let mag_sensitivity = vi.mag_sensitivity | fi.mag_sensitivity;
+    facts(Facts { vm, fm, mag_sensitivity, placement: &placement, places, pair: &pair })?;
     /* the compiles hold the vertex shader, or copy it: without the entries
      * the link's passes left dead (not the variables: `pair`'s sampler
      * bindings name them) */

@@ -667,7 +667,7 @@ fn compile_in(
      * ES 2.0 at or below 0.5 with mag LINEAR and min NEAREST_MIPMAP_*
      * (lodkey.rs) */
     let switch = crate::shaderc::compile_lod_key().mag_switch;
-    let r = link(&a, src, 7, switch, read, &mut |_| Ok(()))
+    let r = link(&a, src, 7, switch, Some(read), &mut |_| Ok(()))
         .map_err(ran_out(RAN_OUT_LINK))
         .and_then(|p| compile_linked(p, gpu_id));
     *peak = a.peak();
