@@ -351,6 +351,13 @@ ANS = {
     "dcache off": b"", "icache off": b"",
 }
 import os
+# FAKE_REC: the records both images print on the jog chain, the words of
+# tools/cts/log/2026-12-30-imx8mn-glmark2-59b844ac/console.txt: the jog image's
+# breadcrumbs, and the image's own, "done" (to its verdict record and end line)
+# or "die" (a breadcrumb, then the reset with no end line)
+REC = os.environ.get("FAKE_REC")
+if REC:
+    JOGIMG += b"".join(b"yk-record: %s\r\n" % w for w in (b"594b0502 000000a1 00000001 00000002", b"594b0503 00000101 00000001 00000003", b"594b0505 00000102 00000001 00000005"))
 def listen():
     k = socket.socket()
     k.bind(("127.0.0.1", 0))
@@ -771,6 +778,13 @@ while True:
             pause(0.3)
             after_reset()
             continue
+        if REC:
+            c.sendall(b"\r\n## Starting application at 0x60000000 ...\r\nboard: watchdog armed\r\nyk-record: 594b0506 00000103 00000088 00000006\r\n")
+            if REC == "done":
+                c.sendall(b"yk-record: 594b120e fc3f0086 6184003f 00258320\r\nglmark2: PASS\r\n")
+            pause(0.3)
+            after_reset()
+            continue
         c.sendall(b"\r\n## Starting application at 0x60000000 ...\r\n*** Booting Zephyr OS build selftest ***\r\n"
                   b"board: watchdog armed\r\ngl_test: all: 0 of 50 cases failed (50 passed; 0 timed out)\r\n")
         if scen == "hang":
@@ -938,6 +952,31 @@ check "fake jog chain, a cold start caught: nothing sent before U-Boot SPL, the 
 check "fake jog chain, the return to the jog image after the run's reset: rc 0, verdict=done, the event jog_back (no linux_back), back_to=jog" \
     eval '[ "$rc" = 0 ] && hs "$out" | grep -q " verdict=done " && grep -q " jog_back" "$jd/events.log" && ! grep -q " linux_back" "$jd/events.log" &&
           grep -qx "back=1" "$jd/meta.txt" && grep -qx "back_to=jog" "$jd/meta.txt" && ! hs "$out" | grep -q "back_after=?s" || { echo "$out" > "$S/why"; false; }'
+# the jog image's own yk-record: lines, after the image's reset
+FAKE_REC=done; export FAKE_REC
+fake jogcold
+out=$(IMX8MN_FROM=power real run "$S/img/imx8mn.bin" "$S/runs-j" recdone 2>&1)
+rc=$?
+fake_end
+jd=$(ls -d "$S"/runs-j/*-recdone-* 2> /dev/null | sed -n 1p)
+check "fake jog chain, a good run then a jog image that prints yk-record lines: rc 0, verdict=done, the result the image's own record" \
+    eval '[ "$rc" = 0 ] && hs "$out" | grep -q "^board.sh imx8mn recdone rc=0 verdict=done .*boot_verdict=done result=record:GLMARK2 .*record=594b120e," || { echo "$out" > "$S/why"; false; }'
+check "fake jog chain, the good run's INDEX.txt and summary hold the image's records only; console.txt stays whole with the jog image's" \
+    eval 'i=$(sed -n "/^records:/,/^files/p" "$jd/INDEX.txt"); hs "$i" | grep -q GLMARK2 && ! hs "$i" | grep -q 594b0505 && ! hs "$out" | grep -q 594b0505 &&
+          grep -q "yk-record: 594b0505" "$jd/console.txt" && grep -q "^jog:\| jog: " "$jd/console.txt" && ! grep -q "yk-record: 594b0505\|U-Boot SPL" "$jd/console.image.txt" ||
+          { echo "$i"; echo "$out"; } > "$S/why"; [ ! -s "$S/why" ]'
+out2=$("$B" imx8mn tally "$jd" 2>&1)
+check "fake jog chain, the good run: tally re-reads the same verdict line" \
+    eval '[ "$(hs "$out" | grep "^board.sh imx8mn recdone rc=")" = "$(hs "$out2" | grep "^board.sh imx8mn recdone rc=")" ]'
+FAKE_REC=die
+fake jogcold
+out=$(IMX8MN_FROM=power real run "$S/img/imx8mn.bin" "$S/runs-j" recdie 2>&1)
+rc=$?
+fake_end
+unset FAKE_REC
+check "fake jog chain, an image that dies after a phase, then the same jog image: rc 4, died_after with the image's own phase (0x0103), not the jog image's" \
+    eval '[ "$rc" = 4 ] && hs "$out" | grep -q "^board.sh imx8mn recdie rc=4 verdict=died_after=[a-z_]* .*boot_verdict=done result=record:PROGRESS .*record=594b0506,00000103," || { echo "$out" > "$S/why"; false; }'
+
 fake jogmiss
 out=$(IMX8MN_FROM=power real run "$S/img/imx8mn.bin" "$S/runs-j" miss 2>&1)
 rc=$?
