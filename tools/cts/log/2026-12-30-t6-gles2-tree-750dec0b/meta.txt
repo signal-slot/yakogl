@@ -1,0 +1,10 @@
+commit=750dec0b911192732f52abc25f6d1a71c4591251
+session=adhoc
+rows=1-76
+tree=tools/cts/mali-gles2-tree.txt
+boot_id_before=c09922c8-4043-4c4b-bfd9-3c3042e22ff3
+boot_id_after=c09922c8-4043-4c4b-bfd9-3c3042e22ff3
+kernel=6.18.65-current-rockchip64
+lib=libGLESv2.so.2:6ebbc2de3ef1,libEGL.so.1:b7cb2d36423e
+started=2026-12-30T09:46:26Z
+ended=2026-12-30T10:06:45Z
