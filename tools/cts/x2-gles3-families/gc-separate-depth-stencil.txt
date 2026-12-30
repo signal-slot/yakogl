@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-separate-depth-stencil: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the X2 slices (Armadillo-X2).
+# Cause: The cases end NotSupported with 'Separate depth and stencil buffers not supported' (es3fFramebufferBlitTests.cpp:506): BlitDepthStencilCase::preCheck skips a depth format with a separate stencil format when the GL does not report GL_EXT_separate_depth_stencil, and yakogl does not (src/core/gl_extensions.rs, ALL_EXTENSION_NAMES). The GL core answers GL_FRAMEBUFFER_UNSUPPORTED for different depth and stencil images in ES 3.0 on every GPU (src/gl/framebuffer.rs check_status; the GC7000 also says SEPARATE_DEPTH_STENCIL = false, src/core/gpu/vivante.rs, which only matters to ES 2.0). OpenGL ES 3.0.6 section 4.4.4 requires that: 'implementations must not support framebuffer objects where depth and stencil attachments refer to separate images'. So NotSupported is correct; not a defect.
+# No @commit line: the message itself proves the cause, so the rule holds at every commit.
+# issue: none (the specification's own limit); run: #24
+dEQP-GLES3.functional.fbo.blit.depth_stencil.*	Separate depth and stencil buffers not supported
