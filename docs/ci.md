@@ -420,18 +420,20 @@ and `v3d71-corpus.sh`).
 
 **A test that reads a corpus outside git** (glmark2's shader texts,
 `GLMARK2_CORPUS` or `build/glmark2-host/shaders`, and glmark2's own files,
-`GLMARK2_SRC`: GPL-3.0 text, never committed) prints a SKIP line and passes
-where there is none, so that a checkout without glmark2 can run it. The
-ordinary test rows run it that way: they have a corpus only when an earlier
-row of the same run directory left one, so a pass there says nothing about
-the test's glmark2 half. The row that generates the corpus is the one that
-checks it (`tools/gate/rows/tools-glmark2-corpus.sh`, issue #33913): it runs
+`GLMARK2_SRC`: GPL-3.0 text, never committed) is `#[ignore = "needs the
+glmark2 corpus: ..."]` and fails when it runs without one
+(`tests/v3d_glmark2_words.rs`): the ordinary test rows report it as ignored,
+not as passed. The other corpus tests do not have that form yet (issue
+#33909): they print a SKIP line and pass where there is no corpus, so their
+pass in an ordinary row says nothing about their glmark2 half. The row that
+generates the corpus is the one that checks both kinds
+(`tools/gate/rows/tools-glmark2-corpus.sh`, issue #33913): it runs
 every root test target that reads the corpus or glmark2's files, each in
-the feature sets of its header, with `GLMARK2_CORPUS` and `GLMARK2_SRC`
-set, and it fails on a failed test, on a SKIP line in their output and on
-a target that ran no test. Its `tests:` line names the targets, and the
-row fails when that line and the list it runs differ; a new test that
-reads the corpus is added to both. The V3D 7.1 corpus row does the same
+the feature sets of its header, with `--include-ignored` and with
+`GLMARK2_CORPUS` and `GLMARK2_SRC` set, and it fails on a failed test, on a
+SKIP line in their output and on a target that ran no test. Its `tests:`
+line names the targets, and the row fails when that line and the list it
+runs differ; a new test that reads the corpus is added to both. The V3D 7.1 corpus row does the same
 for `tests/shaderc71_glmark2_corpus.rs`. No declaration says what reaches
 the row: it builds each back end's library and those test targets, so the
 reads record names the compilers' sources and the tests' files, and a

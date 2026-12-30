@@ -14,17 +14,20 @@
 # where a smaller carve-out raised GL errors in terrain, shadow and refract.
 #
 # The tests. A test that reads the corpus (GLMARK2_CORPUS, by default
-# build/glmark2-host/shaders) or glmark2's own files (GLMARK2_SRC) prints a
-# SKIP line and passes where there is none, so that a checkout without
-# glmark2 can run it. The ordinary test rows run it that way: the corpus is
-# outside git and no row writes the default directory, so they have one only
-# when a run.sh started by hand left it in the checkout. Two such tests
-# stayed red on main for days, each skipping in every row that ran it. So
-# this row, which knows the corpus is there, is the one that checks their
-# glmark2 half: it runs each target (CORPUS_TESTS below, the feature sets of
-# the tests' headers) with GLMARK2_CORPUS and GLMARK2_SRC set, and a SKIP
-# line in their output fails it. A new test that reads the corpus is added to
-# CORPUS_TESTS and to the `tests:` line; the row fails when the two differ.
+# build/glmark2-host/shaders) or glmark2's own files (GLMARK2_SRC) is
+# #[ignore = "needs the glmark2 corpus: ..."] and fails when it runs where
+# there is none (tests/v3d_glmark2_words.rs): the ordinary test rows, which
+# have no corpus (it is outside git), report it as ignored, not as passed.
+# This row, which knows the corpus is there, is the one that runs it: each
+# target (CORPUS_TESTS below, the feature sets of the tests' headers) with
+# --include-ignored and with GLMARK2_CORPUS and GLMARK2_SRC set. A new test
+# that reads the corpus is added to CORPUS_TESTS and to the `tests:` line;
+# the row fails when the two differ.
+#
+# Not every listed test has that form yet (issue #33909): the others print a
+# SKIP line and pass where there is no corpus, so two of them stayed red on
+# main for days, each skipping in every row that ran it. The search for a
+# SKIP line below is for them, and goes when the last one is #[ignore]d.
 #
 # What it covers: the PowerVR, GC7000 and V3D 4.2 targets, and the Mali's
 # (mali_glmark2_*, mali_gm2_*, in the old walks' build and the shader NIR
@@ -136,7 +139,7 @@ for c in "${CORPUS_TESTS[@]}"; do
   # shellcheck disable=SC2086  # the targets are words
   for t in ${c#* }; do targets+=(--test "$t"); done
   log="build/check/glmark2-corpus.$feats.log"
-  cargo test --no-fail-fast --no-default-features --features "$feats" "${targets[@]}" -- --nocapture >"$log" 2>&1
+  cargo test --no-fail-fast --no-default-features --features "$feats" "${targets[@]}" -- --include-ignored --nocapture >"$log" 2>&1
   status=$?
   echo "== $feats"
   grep -E '^(test result|(powervr|gc7000|v3d):)|^ +Running |panicked|FAILED' "$log" | sed -E 's/^ +(Running [^ ]+) .*/\1/' | head -80
@@ -146,7 +149,8 @@ for c in "${CORPUS_TESTS[@]}"; do
     echo "a target ran no test in $feats: nothing of it was checked (the whole output: $log)"
     failed=1
   fi
-  # the row made the corpus: a test that skipped it did not check it
+  # the row made the corpus: a test that skipped it did not check it (the
+  # tests not #[ignore]d yet, above)
   if grep -E '(^|[^A-Za-z0-9_])SKIP([^A-Za-z0-9_]|$)' "$log"; then
     echo "a test skipped although GLMARK2_CORPUS and GLMARK2_SRC were set: its glmark2 half was NOT checked (the whole output: $log)"
     failed=1

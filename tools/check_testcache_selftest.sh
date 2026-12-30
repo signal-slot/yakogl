@@ -320,6 +320,18 @@ if nv=$(cargo nextest --version 2>/dev/null | head -1) && [ -n "$nv" ]; then
   out=$(nextest_row tools/check.sh --cargo-test -p "$pkg")
   expect "nextest: cached, nothing ran" "test binaries: 0 run, ${n:-x} skipped" "$out"
   expect "nextest: the skip line" "^skip   $bin \(.*\) \(passed on main cafe\)\$" "$out"
+  # A target whose only test is #[ignore]d (it needs a corpus): green, as
+  # under libtest, though nextest has nothing to run; nextest reports no pass for it.
+  # A name filter that selects nothing is still red.
+  mkdir -p examples/triangle/check/tests
+  printf '#[test]\n#[ignore = "needs a corpus"]\nfn needs_a_corpus() {\n    panic!("no corpus");\n}\n' \
+    > examples/triangle/check/tests/ignored_only.rs
+  out=$(nextest_row tools/check.sh --cargo-test -p "$pkg" --test ignored_only)
+  expect "nextest: only an ignored test: the row is green" '^check.sh: 1 ok, 0 failed' "$out"
+  expect "nextest: only an ignored test: the binary was run" 'test binaries: 1 run, 0 skipped' "$out"
+  out=$(nextest_row tools/check.sh --cargo-test -p "$pkg" --test ignored_only no_such_test)
+  expect "nextest: a filter that selects nothing: the row is red" '^check.sh: 0 ok, 1 failed' "$out"
+  rm -r examples/triangle/check/tests
 else
   echo "check_testcache_selftest: no cargo-nextest on this host; its arm was not checked"
 fi
