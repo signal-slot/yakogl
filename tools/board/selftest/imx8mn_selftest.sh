@@ -11,6 +11,8 @@
 # tools/cts/log/2026-12-28-imx8mn-display-b5b51ed7/console.txt);
 # run --staged, the image read from the eMMC, with and without the table's
 # selector (section 3c);
+# stage's segments (tools/board/console_xfer.py) received by a real shell, one of
+# them damaged on the way (section 4);
 # and the tree verb on a fake 29-entry console (section 8): the table staged
 # once, boot.scr's boots played from the partition, the console split per entry.
 # No input key: what it reads is not traced (it runs board.sh), so it runs
@@ -205,7 +207,7 @@ echo "== 3. runs against the fake console (the recorded transcript, YMODEM recei
 # the bytes loady received (received.bin).
 #
 # The fake board owns the time. The driver runs as shipped with time.time,
-# time.sleep and select.select replaced (fakeclock.py) by ones that ask the
+# time.monotonic, time.sleep and select.select replaced (fakeclock.py) by ones that ask the
 # board: a wait is posted on a second connection as "deadline, bytes read,
 # bytes written" (-1 read for a sleep, which reads nothing), and the clock
 # moves, at once, to the earlier of the two sides' deadlines only when both
@@ -255,6 +257,7 @@ class _Con:
         return True
 
 
+_reads = 0
 _real, _sel, _conn = _time.time, _select.select, _socket.create_connection
 
 
@@ -266,6 +269,14 @@ def _connect(addr, timeout=None):
 
 def _now():
     return _Con.cur.now if _Con.cur else _real()
+
+
+def _mono():
+    """The same clock, a microsecond on at each reading: a real one never stands
+    still, and console_xfer.py's pacing reads it until its bytes are out."""
+    global _reads
+    _reads += 1
+    return _now() + _reads * 1e-6
 
 
 def _wait(r, w, x, t):
@@ -291,7 +302,7 @@ def _wait(r, w, x, t):
             return [], [], []
 
 
-_socket.create_connection, _time.time, _select.select = _connect, _now, _wait
+_socket.create_connection, _time.time, _time.monotonic, _select.select = _connect, _now, _mono, _wait
 _time.sleep = lambda t: _wait([], [], [], t) and None
 EOF
 cat > "$S/fakeboard.py" <<'EOF'
@@ -473,7 +484,33 @@ def ymodem():
     if scen == "badcrc":
         data = bytes([data[0] ^ 0xff]) + data[1:]
     return data
-mode = {"silent": "silent", "uboot": "uboot", "shell": "shell", "jogprompt": "uboot", "jogsnvsro": "uboot", "jogimage": "jog"}.get(scen, "login")
+damaged = False
+def receive(sh):
+    """A line that reads the console: run by a real shell, the lines typed after
+    it given to its input until the "." line, or killed by a Ctrl-C (None). Logs
+    the base64 characters and the first of them. The scenario damage loses one
+    byte of the first segment, once."""
+    global damaged
+    p = subprocess.Popen(["sh", "-c", sh], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    c.sendall(b"\r\n" + p.stdout.readline().replace(b"\n", b"\r\n"))
+    got, text = bytearray(), bytearray()
+    while text != b".\n":
+        if text.endswith(b"\n"):
+            got += text
+            text.clear()
+        b = get(120)
+        if b is None or b == 3:
+            p.kill()
+            p.communicate()
+            return None
+        if scen == "damage" and not damaged and len(got) + len(text) == 5000:
+            damaged = True
+            continue
+        text.append(b)
+    log.write("shell< %d %s\n" % (len(got) - got.count(b"\n"), got[:40].decode("latin-1").split("\n")[0]))
+    log.flush()
+    return p.communicate(bytes(got + text))[0]
+mode = {"silent": "silent", "uboot": "uboot", "shell": "shell", "damage": "shell", "jogprompt": "uboot", "jogsnvsro": "uboot", "jogimage": "jog"}.get(scen, "login")
 JOGCHAIN = scen.startswith("jog")
 line = bytearray()
 ram = b""
@@ -606,10 +643,16 @@ while True:
             sh = "false; " + sh.split("; ", 1)[1]
         log.write("shell> %s\n" % cmd[:70])
         log.flush()
-        r = subprocess.run(["sh", "-c", sh], capture_output=True)
+        if "read -r l" in sh:
+            out = receive(sh)
+            if out is None:
+                c.sendall(b"^C" + SHELL)
+                continue
+        else:
+            out = subprocess.run(["sh", "-c", sh], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT).stdout
         if scen == "corrupt" and cmd.startswith("mv ") and cmd.split(";")[0].endswith("zephyr.bin"):
             open(mnt + "/yakogl/zephyr.bin", "ab").write(b"x")
-        c.sendall(b"\r\n" + (r.stdout + r.stderr).replace(mnt.encode(), b"/run/media/boot-mmcblk2p1").replace(b"\n", b"\r\n") + SHELL)
+        c.sendall(b"\r\n" + out.replace(mnt.encode(), b"/run/media/boot-mmcblk2p1").replace(b"\n", b"\r\n") + SHELL)
     elif mode == "shell":
         if cmd == "reboot" and MULTI:
             c.sendall(b"\r\n[  OK  ] Stopped target Graphical Interface.\r\nreboot: Restarting system\r\n")
@@ -987,7 +1030,11 @@ check "fake stage: the sha256 of each file read back and printed, an UNDO: befor
           [ "$(hs "$out" | grep "^UNDO: \|^imx8mn-files: /" | sed "s/ .*//" | tr "\n" "|")" = "UNDO:|UNDO:|imx8mn-files:|UNDO:|imx8mn-files:|" ] || { echo "$out" > "$S/why"; false; }'
 check "fake stage and arm: the order on the console is zephyr.bin.part, left.part, boot.scr.part; nothing but the allowed lines, no saveenv" \
     eval 'o=$(grep -o "\(zephyr.bin\|left\|boot.scr\)\.part" "$S/seq.log" | awk "!s[\$0]++" | tr "\n" "|"); [ "$o" = "zephyr.bin.part|left.part|boot.scr.part|" ] &&
-          ! grep -qE "saveenv|fw_setenv| dd | mmc |fatwrite" "$S/seq.log"'
+          ! grep -qE "saveenv|fw_setenv| mmc |fatwrite" "$S/seq.log" &&
+          ! grep -o " of=[^ ]*" "$S/seq.log" | grep -qvE "^ of=(/run/media/boot-mmcblk2p1/[a-z/.]*\.(part|gz))\$"'
+check "fake stage and arm: before each file's first segment one harmless exchange and the time expected" \
+    eval '[ "$(printf "%s\n%s\n" "$out" "$out2" | grep -c "^imx8mn-files: sending [0-9]* bytes to /run/media/boot-mmcblk2p1/.*: about [0-9]* s (round trip [0-9.]* s)\$")" = 3 ] &&
+          [ "$(sed -n "s/^shell echo yk-sync=0;.*/sync/p; s/^shell dd if=.*/dd/p" "$S/seq.log" | uniq | tr "\n" "|")" = "sync|dd|sync|dd|sync|dd|" ]'
 fake shell
 out=$(real stage "$S/img/imx8mn.bin" 3 2>&1)
 rc=$?
@@ -1035,9 +1082,11 @@ check "the staging runs: no ssh, scp or other stub ran" untouched
 # file; one that does not compress, or a small one, goes as before
 cp "$S/img/imx8mn.bin" "$S/img/gz.bin"; head -c 131072 /dev/zero >> "$S/img/gz.bin"
 cp "$S/img/imx8mn.bin" "$S/img/rnd.bin"; head -c 65536 /dev/urandom >> "$S/img/rnd.bin"
-for k in gz rnd; do
+# (dmg: the incompressible one, one byte of its first segment lost on the way)
+cp "$S/img/rnd.bin" "$S/img/dmg.bin"
+for k in gz rnd dmg; do
     M=$S/mnt-$k; mkdir -p "$M"; echo tee > "$M/tee.bin"; export FAKE_MNT=$M
-    fake shell
+    case $k in dmg) fake damage ;; *) fake shell ;; esac
     out=$(real stage "$S/img/$k.bin" 1 2>&1)
     eval "rc_$k=\$?"
     eval "out_$k=\$out"
@@ -1049,23 +1098,33 @@ check "fake stage of a compressible image: sent as .gz, unpacked by gunzip on th
     eval '[ "$rc_gz" = 0 ] && cmp -s "$S/img/gz.bin" "$S/mnt-gz/yakogl/zephyr.bin" && grep -q "base64 -d >> .*zephyr.bin.gz" "$S/typed-gz.log" &&
           grep -q "gunzip -c .*zephyr.bin.gz > .*zephyr.bin.part" "$S/typed-gz.log" && ! grep -q "base64 -d >> .*zephyr.bin.part" "$S/typed-gz.log" &&
           [ -z "$(ls "$S"/mnt-gz/yakogl | grep -E "\.(gz|part)\$")" ]'
-check "fake stage of a compressible image: the sha256 read back is of the unpacked file, and fewer bytes were typed than the raw framing needs" \
+check "fake stage of a compressible image: the sha256 read back is of the unpacked file, and fewer bytes were sent than the raw image has" \
     eval 'sha=$(sha256sum "$S/img/gz.bin" | cut -d" " -f1); sz=$(wc -c < "$S/img/gz.bin");
           hs "$out_gz" | grep -q "imx8mn-files: /run/media/boot-mmcblk2p1/yakogl/zephyr.bin $sz bytes sha256 $sha read back" &&
           grep -q "sha256sum .*zephyr.bin; echo" "$S/typed-gz.log" &&
-          [ "$(wc -c < "$S/typed-gz.log")" -lt $((sz / 600 * 800 / 4)) ]'
+          t=$(awk "/^shell< /{ t += \$2 } END { print t + 0 }" "$S/typed-gz.log"); [ "$t" -gt 0 ] && [ "$t" -lt $((sz / 4)) ]'
 check "fake stage of an incompressible image: no gzip, no gunzip typed, the file equal" \
     eval '[ "$rc_rnd" = 0 ] && cmp -s "$S/img/rnd.bin" "$S/mnt-rnd/yakogl/zephyr.bin" && ! grep -qE "gunzip|\.gz" "$S/typed-rnd.log" &&
           grep -q "base64 -d >> .*zephyr.bin.part" "$S/typed-rnd.log"'
+# segs K: the segments of zephyr.bin the shell was told to receive, in order
+segs() { sed -n 's/^shell dd if=.*zephyr\.bin\.part bs=65536 seek=\([0-9]*\) .*/\1/p' "$S/typed-$1.log" | tr '\n' ' '; }
+check "fake stage: one line typed a 64 KiB segment, none a chunk, nothing sent again" \
+    eval '[ "$(segs rnd)" = "0 1 " ] && ! hs "$out_rnd" | grep -q " resend "'
+check "fake stage with a byte of the first segment lost: that segment alone sent again and named, rc 0, the file equal" \
+    eval '[ "$rc_dmg" = 0 ] && [ "$(segs dmg)" = "0 0 1 " ] && cmp -s "$S/img/dmg.bin" "$S/mnt-dmg/yakogl/zephyr.bin" &&
+          [ "$(hs "$out_dmg" | grep -c " resend segment 0 of .*zephyr.bin.part, sending 1 of ")" = 1 ] && hs "$out_dmg" | grep -q " sent .*zephyr.bin.part .* segments sent again: 1\$" ||
+          { echo "$out_dmg" > "$S/why"; false; }'
 out=$(dry imx8mn stage "$S/img/gz.bin" 1 2>&1)
 check "imx8mn stage --dry-run of a compressible image names the gzip bytes" eval 'hs "$out" | grep -q "sent as [0-9]* gzip bytes"'
 
-echo "== 5. the console-transfer bounds: the measured rates, with a margin, on the bytes sent"
-# The measured runs (the rates' sources, named in the driver): loady carried
-# 3202 blocks (3278848 bytes) in 539 s, stage 3290928 bytes in 1340 s. Each
-# bound must hold that run with its margin; a dEQP image of 11.2 MB must fit
-# at those rates; the old fixed formulas did not (size/9000+120,
-# 600+size/4000).
+echo "== 5. the console-transfer bounds, with a margin, on the bytes sent"
+# loady: the measured run (named in the driver) carried 3202 blocks (3278848
+# bytes) in 539 s. The bound must hold that run with its margin, and a dEQP
+# image of 11.2 MB at that rate; the old fixed formula did not (size/9000+120).
+# stage: console_xfer.py's own calculation; xs BYTES RTT is its answer.
+xs() { python3 -I -B -c 'import importlib.util, sys
+s = importlib.util.spec_from_file_location("x", sys.argv[1]); x = importlib.util.module_from_spec(s); s.loader.exec_module(x)
+print(int(x.expected_seconds(int(sys.argv[2]), float(sys.argv[3]))))' "$HERE/board/console_xfer.py" "$1" "$2"; }
 bl() { drv bound loady "$1" | cut -d" " -f1; }
 check "driver bound loady: the measured 539 s transfer fits with half again of margin, an 11.2 MB image's 1836 s fits, and the old bound would not have" \
     eval '[ "$(bl 3278848)" -ge $((539 * 3 / 2)) ] && [ "$(bl 11200000)" -ge $((11200000 / 6100 * 3 / 2)) ] &&
@@ -1073,10 +1132,9 @@ check "driver bound loady: the measured 539 s transfer fits with half again of m
 head -c 3290928 /dev/urandom > "$S/img/rnd-3m.bin"
 cp "$S/img/imx8mn.bin" "$S/img/rnd-11m.bin"; head -c 11200000 /dev/urandom >> "$S/img/rnd-11m.bin"
 cp "$S/img/imx8mn.bin" "$S/img/zero-11m.bin"; head -c 11200000 /dev/zero >> "$S/img/zero-11m.bin"
-check "driver bound stage: the measured 1340 s staging fits with half again of margin, an incompressible 11.2 MB image's 4571 s fits, and the old hold would not have" \
-    eval 'set -- $(drv bound stage "$S/img/rnd-3m.bin"); [ "$2" = 3290928 ] && [ "$1" -ge $((1340 * 3 / 2)) ] &&
-          set -- $(drv bound stage "$S/img/rnd-11m.bin"); [ "$2" = "$(wc -c < "$S/img/rnd-11m.bin")" ] && [ "$1" -ge $((11200000 / 2450 * 3 / 2)) ] &&
-          [ $((600 + 11200000 / 4000)) -lt $((11200000 / 2450)) ]'
+check "driver bound stage: console_xfer.py's time for the bytes sent fits with half again of margin at 0.5 s a round trip, and no wait a 600-byte line is left in it" \
+    eval 'set -- $(drv bound stage "$S/img/rnd-3m.bin"); [ "$2" = 3290928 ] && [ "$1" -ge $(($(xs "$2" 0.5) * 3 / 2)) ] && [ "$1" -lt $((1340 * 3 / 2)) ] &&
+          set -- $(drv bound stage "$S/img/rnd-11m.bin"); [ "$2" = "$(wc -c < "$S/img/rnd-11m.bin")" ] && [ "$1" -ge $(($(xs "$2" 0.5) * 3 / 2)) ] && [ "$1" -lt $((11200000 / 2450)) ]'
 check "driver bound stage: a compressible image's hold is set from its gzip bytes, not the raw size" \
     eval 'set -- $(drv bound stage "$S/img/zero-11m.bin"); [ "$2" -lt 1000000 ] && [ "$1" -lt "$(drv bound stage "$S/img/rnd-11m.bin" | cut -d" " -f1)" ]'
 out=$(dry imx8mn stage "$S/img/rnd-11m.bin" 2>&1)
@@ -1378,7 +1436,7 @@ check "fake tree: rc 0, stage 1 PASS, TREE-EXIT; the board left with none of our
     eval '[ "$TRC" = 0 ] && hs "$TOUT" | grep -qx "stage1: PASS" && hs "$TOUT" | grep -qx TREE-EXIT &&
           [ ! -e "$TM/boot.scr" ] && [ ! -e "$TM/yakogl" ] && [ -s "$TM/tee.bin" ] || { echo "$TOUT" > "$S/why"; false; }'
 check "fake tree: the image staged once as the table form (left 29/29), armed once with the count checked, reboot typed once, nothing typed at U-Boot" \
-    eval '[ "$(grep -c "^shell> mv .*/yakogl/zephyr.bin.part " "$TO.typed")" = 1 ] && grep -q "echo MjkvMjkK | base64 -d >> .*/yakogl/left.part" "$TO.typed" &&
+    eval '[ "$(grep -c "^shell> mv .*/yakogl/zephyr.bin.part " "$TO.typed")" = 1 ] && grep -A 2 "^shell dd if=.*base64 -d >> .*/yakogl/left.part" "$TO.typed" | grep -qx "shell< 8 MjkvMjkK" &&
           [ "$(grep -c "^shell> mv .*/boot.scr.part " "$TO.typed")" = 1 ] && grep -q "grep -qx -e 29 -e 29/29 " "$TO.typed" &&
           [ "$(grep -c "^shell reboot\$" "$TO.typed")" = 1 ] && ! grep -q "^uboot " "$TO.typed" || { cp "$TO.typed" "$S/why"; false; }'
 # entry_file I: e<I>.console.txt of the fake tree is entry I's part only

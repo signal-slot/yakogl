@@ -298,9 +298,12 @@ imx8mn_boot_scr() {
 #                                   LPGPR1..2 (tools/board/imx8mn-boot.cmd)
 #   arm [N]                         boot.scr; with N, only when the staged
 #                                   count is N and untouched
-# The lock's hold for stage is bound("stage") of the console driver: the
-# measured rate of the root shell's base64 lines applied to the bytes sent
-# (the gzip's when it pays), with a margin.
+# The bytes of each .part (or .gz) go over the console in checked segments of
+# tools/board/console_xfer.py; a segment that arrives damaged is sent again.
+# Before the first one the round trip is measured and the time expected printed.
+# The lock's hold for stage is bound("stage") of the console driver:
+# console_xfer.py's expected_seconds() for the bytes sent (the gzip's when it
+# pays), with a margin.
 imx8mn_files() {
     local zbin="" n=1 scr="" tmp="" rc=0 src=$HERE/board/imx8mn-boot.cmd table=0 expect=0 hold
     case $VERB in
@@ -332,7 +335,7 @@ imx8mn_files() {
     [ -z "$zbin" ] || opt+=(--hold "$HOLD_MAX")
     if [ "$DRY" = 1 ]; then
         [ "$VERB" != arm ] || opt=(--scr /dev/null ${opt[@]+"${opt[@]}"})
-        [ -z "$zbin" ] || echo "DRY host\$ HOLD_MAX=$HOLD_MAX   # the lock's hold: ${hold#* } bytes sent at the measured stage rate, with the margin"
+        [ -z "$zbin" ] || echo "DRY host\$ HOLD_MAX=$HOLD_MAX   # the lock's hold: ${hold#* } bytes sent, console_xfer.py's expected time with the margin"
         echo "DRY host\$ python3 -I -c \"\$IMX8MN_PY\" files $VERB $IMX8MN_UART_SHOWN ${opt[*]}   # Ctrl-C, then the root shell of NXP's Linux (never U-Boot)"
         if [ "$VERB" != disarm ]; then
             echo "DRY host\$ python3 -I tools/board/uimage.py -A arm64 -O linux -T script -C none -n yakogl -d tools/board/imx8mn-boot.cmd <boot.scr>"
@@ -757,11 +760,12 @@ imx8mn_tree() {
     exit 0
 }
 
-# (IMX8MN_TOOLS_DIR: where the driver finds tools/uart_rfc2217.py)
+# (IMX8MN_TOOLS_DIR: where the driver finds uart_rfc2217.py and board/console_xfer.py)
 imx8mn_py() { IMX8MN_TOOLS_DIR=$HERE python3 -I -c "$IMX8MN_PY" "$@"; }
 
 # ---- the console driver -----------------------------------------------------------
-# Standard library only (tools/uart_rfc2217.py is loaded for rfc2217://).
+# Standard library only, and two files of tools/: board/console_xfer.py (the
+# files' bytes) and, for rfc2217://, uart_rfc2217.py.
 #   status ADDR
 #       state=login|shell|uboot|autoboot|jog|silent on stdout. Exit 0 for an
 #       answer, 5 for silence, 4 busy or unreachable.
@@ -789,7 +793,8 @@ imx8mn_py() { IMX8MN_TOOLS_DIR=$HERE python3 -I -c "$IMX8MN_PY" "$@"; }
 #   bound loady SIZE | bound stage FILE
 #       "<seconds> <bytes sent>": the transfer's bound for SIZE bytes over
 #       loady, or the lock's hold for staging FILE (its gzip when that pays),
-#       from the measured rates (LOADY_BPS, STAGE_BPS) and MARGIN. Opens nothing.
+#       from LOADY_BPS or console_xfer.py's expected_seconds(), and MARGIN.
+#       Opens nothing.
 #   files stage|arm|disarm ADDR [--zephyr F --left N [--table]] [--scr F]
 #         [--expect N] [--hold S] [--plan]
 #       the standalone files (below); --plan prints the steps and opens nothing.
@@ -830,6 +835,17 @@ ALLOW = [re.compile("^" + p + "$") for p in (
 BAD = re.compile(r"[;&|$'\"\\<>`(){}\t]")
 # the two Linux lines (at the console's login and its root shell)
 LINUX_LINES = ("root", "reboot")
+
+
+def tool(name):
+    """The module NAME.py of tools/, loaded by path (python3 -I has no path to it)."""
+    spec = importlib.util.spec_from_file_location(os.path.basename(name), os.path.join(TOOLS, name + ".py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+XFER = tool("board/console_xfer")
 
 
 def ev(word, detail=""):
@@ -889,10 +905,7 @@ class Console:
             a[4] = a[5] = termios.B115200
             termios.tcsetattr(self.fd, termios.TCSANOW, a)
         elif addr.startswith("rfc2217://"):
-            spec = importlib.util.spec_from_file_location("uart_rfc2217", os.path.join(TOOLS, "uart_rfc2217.py"))
-            mod = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(mod)
-            link, got = mod.open_link("imx8mn", argparse.Namespace(addr=addr, baud=115200), 5, 4)
+            link, got = tool("uart_rfc2217").open_link("imx8mn", argparse.Namespace(addr=addr, baud=115200), 5, 4)
             if link is None:
                 raise Gone("busy" if got == 4 else "rfc2217 rc %s" % got)
             self.link, self.sock, early = link, link.sock, got
@@ -1551,10 +1564,11 @@ LALLOW = [re.compile("^(?:" + p + ")" + re.escape(RC) + "$") for p in (
     "stty -?echo|stty echo|sync", "echo 3 > /proc/sys/vm/drop_caches",
     "test -s " + re.escape(MNT + "/tee.bin"), "test -[sd] " + _F, "test ! -e " + _F,
     "test -d " + re.escape(DIR), "mkdir -p " + re.escape(DIR), "rmdir " + re.escape(DIR),
-    ": > " + _FP, "echo [A-Za-z0-9+/=]{1,1400} \\| base64 -d >> " + _FP,
     "grep -qx -e [0-9]{2} -e [0-9]{2}/[0-9]{2} " + re.escape(F_LEFT),
     "command -v gunzip", "gunzip -c " + _F + "\\.gz > " + _F + "\\.part",
-    "mv " + _F + "\\.part " + _F, "sha256sum " + _F, "rm -f " + _FP)]
+    "mv " + _F + "\\.part " + _F, "sha256sum " + _F, "rm -f " + _FP,
+    # the transfer's lines, for the file on its way only, never the final name
+    *XFER.line_forms(_F + "(?:\\.part|\\.gz)"))]
 
 
 def lcheck(line):
@@ -1610,15 +1624,17 @@ def plan(op, zeph=b"", left=b"", scr=b""):
 
 GZ_MIN, GZ_GAIN = 4096, 0.9   # compress when the gzip is under 90 % of the image
 
-# The console's measured rates, the one place the bounds come from (bound()):
+# What the bounds come from (bound()):
 #   LOADY_BPS: image bytes a second over loady (YMODEM-1K, stop-and-wait over
 #     the bridge): 3202 blocks in 539 s, tools/cts/log/2026-12-25-imx8mn-gltest-9c390ea8
-#   STAGE_BPS: bytes sent a second by stage's base64 lines at the root shell
-#     (600 bytes a line): 3290928 bytes in 1340 s,
-#     tools/cts/log/2026-12-26-imx8mn-standalone-bf40577f
-# Each bound is the measured time of the bytes actually sent (the gzip's, when
-# stage compresses) times MARGIN, plus a fixed part for what is not the transfer.
-LOADY_BPS, STAGE_BPS, MARGIN = 6100, 2450, 1.5
+#   stage: console_xfer.py's expected_seconds(), with STAGE_RTT seconds a round
+#     trip. The hold is set before the console is open, so STAGE_RTT is an upper
+#     estimate, not a measurement: a 600-byte line and its answer took 0.24 s
+#     (3290928 bytes in 1340 s, tools/cts/log/2026-12-26-imx8mn-standalone-bf40577f).
+# Each bound is the time of the bytes actually sent (the gzip's, when stage
+# compresses) times MARGIN (for stage, the segments sent again), plus a fixed
+# part for what is not the transfer.
+LOADY_BPS, STAGE_RTT, MARGIN = 6100, 1.0, 1.5
 LOADY_FIXED, STAGE_FIXED = 120, 600
 
 
@@ -1631,7 +1647,7 @@ def bound(kind, n):
     """Seconds for N bytes sent: loady (the transfer) or stage (the lock's hold)."""
     if kind == "loady":
         return int(n * MARGIN / LOADY_BPS) + LOADY_FIXED
-    return int(n * MARGIN / STAGE_BPS) + STAGE_FIXED
+    return int(XFER.expected_seconds(n, STAGE_RTT) * MARGIN) + STAGE_FIXED
 
 
 def gz_pays(data):
@@ -1648,8 +1664,26 @@ def gzinfo(data):
     return "" if gz is None else ", sent as %d gzip bytes unpacked by gunzip on the board" % len(gz)
 
 
+def send(con, dest, wire):
+    """The bytes to dest by console_xfer.py, the time they should take told first."""
+    start = time.monotonic()
+    lrun(con, "echo yk-sync=0")
+    rtt = time.monotonic() - start
+    print("imx8mn-files: sending %d bytes to %s: about %d s (round trip %.2f s)" % (
+        len(wire), dest, round(XFER.expected_seconds(len(wire), rtt)), rtt))
+    sys.stdout.flush()
+    start = time.monotonic()
+    try:
+        again = XFER.send_file(con, dest, wire, allow=lcheck, note=lambda text: ev("resend", text))
+    except XFER.XferError as e:
+        raise Stop(str(e))
+    except OSError as e:
+        raise Gone("the console closed (%s)" % type(e).__name__)
+    ev("sent", "%s %d bytes in %d s, segments sent again: %d" % (dest, len(wire), time.monotonic() - start, again))
+
+
 def put(con, path, data):
-    import base64, hashlib
+    import hashlib
     wire, dest = data, path + ".part"
     gz = gz_pays(data)
     if gz is not None:
@@ -1661,14 +1695,7 @@ def put(con, path, data):
             # sha256 read back below is of the unpacked file
             wire, dest = gz, path + ".gz"
             ev("gz", "%s %d bytes sent as %d gzip bytes" % (path, len(data), len(gz)))
-    for line in (": > " + dest,):
-        rc, _ = lrun(con, line)
-        if rc:
-            raise Stop("cannot create %s" % dest)
-    for i in range(0, len(wire), 600):
-        rc, _ = lrun(con, "echo %s | base64 -d >> %s" % (base64.b64encode(wire[i:i + 600]).decode(), dest), 30)
-        if rc:
-            raise Stop("a chunk at %d of %s failed" % (i, dest))
+    send(con, dest, wire)
     if wire is not data:
         rc, _ = lrun(con, "gunzip -c %s.gz > %s.part" % (path, path), 120)
         if rc:
