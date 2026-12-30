@@ -199,6 +199,11 @@ Kconfig (`Kconfig`, the STM32MP257F-DK menu):
   `gl_test: panel: FAIL (...)` and fails the run even when the suite passed.
   The runner's own `panel` argument is not used on the DK. With the defaults
   none of this code runs and the console is as before.
+- `GL_TEST_MP2_VS_OUT_QUARTER_AB` (off by default): the selected cases
+  (`GL_TEST_MP2_CASES="262,97"`) run once per arm in one boot, under Mesa's
+  `VS_HALTI5_UNK008A0` word, the quarter word and Mesa's again (test knob
+  `gc_debug_set_vs_out_quarter`; lines `gl_test: vs-out arm N <name>`,
+  docs/notes/gc-vs-output-unk008a0.md). Not with `GL_TEST_MP2_LANE_Z_AB`.
 - `GL_TEST_MP2_LANE_Z_AB` (off by default): the lane-z A/B of plan #426.
   The selected cases (`GL_TEST_MP2_CASES`, for example `"189"`) run once
   per arm on one context under the library's test knob

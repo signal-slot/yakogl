@@ -3474,6 +3474,9 @@ fn shader_key(k: &mut dedup::Key, d: &GcDraw) -> bool {
     }
     k.u32(u32::from(msaa_extras(d.gl)));
     k.u32(u32::from(g().component_use_marked));
+    /* GC_VS_HALTI5_UNK008A0 follows the test knob (false without
+     * `test-knobs`): a switch inside one stream writes the group again */
+    k.u32(u32::from(super::knob_vs_out_quarter::on()));
     true
 }
 

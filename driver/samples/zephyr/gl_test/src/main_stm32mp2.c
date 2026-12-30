@@ -51,6 +51,10 @@
  * case alone, more are walked on one context; it overrides the SET_HEAD.
  * A one-case run prints the "gl_test: all: N of 1" tally itself.
  *
+ * CONFIG_GL_TEST_MP2_VS_OUT_QUARTER_AB (off by default) runs what is selected
+ * three times, under Mesa's VS_HALTI5_UNK008A0 word, the quarter word and
+ * Mesa's again (gl_test.c, "VS-OUT A/B").
+ *
  * CONFIG_GL_TEST_MP2_LANE_Z_AB (off by default) runs what is selected ten
  * times, under the modes 0, 5, 6, 0, 8, 0, 9, 0, 7, 0 of the test knob
  * gc_debug_set_lane_z_literals (the profile's, dual16-sh-config,
@@ -95,6 +99,7 @@ void gl_test_shc_stats(unsigned *hits, unsigned *runs);
 
 extern const char *gl_test_skip;
 extern unsigned int gl_test_lane_z_ab;
+extern unsigned int gl_test_vs_out_quarter_ab;
 extern unsigned int gl_test_passed, gl_test_total, gl_test_skipped;
 extern int gl_test_first_fail, gl_test_second_fail, gl_test_first_skip;
 extern volatile int gl_test_check_no, gl_test_first_bad_check;
@@ -297,6 +302,12 @@ static int run(void)
 	/* the lane-z A/B: every case under arms 0, 5 (dual16-sh-config), 6
 	 * (ps-msaa-config-init), 0, 8 (vs-8b8-init), 0, 9 (usc-control-init), 0, 7 (flop-reset) and 0 (the table is in gl_test.c) */
 	gl_test_lane_z_ab = 1;
+#endif
+#ifdef CONFIG_GL_TEST_MP2_VS_OUT_QUARTER_AB
+	BUILD_ASSERT(!IS_ENABLED(CONFIG_GL_TEST_MP2_LANE_Z_AB), "one A/B an image");
+	/* the vertex-output A/B: every case under Mesa's word, the quarter and
+	 * Mesa's again (gl_test.c) */
+	gl_test_vs_out_quarter_ab = 1;
 #endif
 
 #ifdef CONFIG_GL_TEST_MP2_SET_HEAD
