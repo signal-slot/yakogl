@@ -43,7 +43,7 @@ impl Frame<'_> {
     }
 
     fn read<const N: usize>(&self, gpu: u64) -> Result<[u8; N], String> {
-        let (at, b, _) = self.buffer(gpu, N).ok_or(format!("{gpu:#x} is in no buffer"))?;
+        let (at, b, _) = self.buffer(gpu, N).ok_or_else(|| format!("{gpu:#x} is in no buffer"))?;
         let from = (gpu - at) as usize;
         Ok(b[from..from + N].try_into().expect("N bytes"))
     }
