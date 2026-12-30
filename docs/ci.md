@@ -858,6 +858,20 @@ runners that does not allow public repositories. `gate.yml` uses no
 `ubuntu-latest` on pushes to main and by dispatch only, so no fork reaches
 it.
 
+**The runner's version (2026-12-30).** GitHub stops giving jobs to an old
+runner, and a generation captured from a job keeps the runner of the machine
+it came from: a version pinned in the image recipe reaches no machine until
+someone rebuilds the image. So no version is pinned.
+`tools/env/runner-update.sh` puts the newest release on the machine. The image
+build runs it, and so does every job whose machine can be captured: `image`
+and `check` of `gate.yml` on main, and the job of `main-watch.yml`, the runs
+with nothing to check included (`tools/env/runner_update_selftest.sh` refuses
+a self-hosted job of a main run without it). It unpacks a release beside the
+running one and makes `~/actions-runner/run.sh` start it. A merge that changes
+the script runs job `image` at once. A job that was running before the change
+landed can still leave an older runner behind; the next job on that generation
+replaces it.
+
 ### 3.6 The build cache keeps only the units the last runs used (2026-11-23)
 
 A job's machine starts from the image of the last green run on main, with
@@ -1602,8 +1616,8 @@ check.
   green while the row is still broken. The open `nightly-red` issue says that
   main is red, not the colour of the newest push run.
 - **The image.** The job `push-range` (GitHub-hosted, seconds) says whether
-  `tools/cts/deps.toml` changed in the same range; the job `image` runs only
-  then. It waits for the push run before it, as the rows do.
+  `tools/cts/deps.toml` or `tools/env/runner-update.sh` changed in the same
+  range; the job `image` runs only then. It waits for the push run before it, as the rows do.
 - **Readers of the run list.** Most push runs end as cancelled, many a day.
   A script that looks for the nightly among the newest runs of `gate.yml`
   asks by event (`fetch_reads_record.py`, `red_main_issue.py`), or the

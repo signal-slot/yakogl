@@ -241,6 +241,18 @@ jobs:
             build/gate-ci.log
             build/check-fail/
           if-no-files-found: ignore
+      # The newest runner release, as this job's last step: a green job on main
+      # leaves the machine that is captured as the image's next generation
+      # (gate.yml, job `image`). The script is fetched, since a run with
+      # nothing to check has no checkout and its machine is captured too.
+      - name: the newest GitHub Actions runner (tools/env/runner-update.sh)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          curl -fsS --retry 3 -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github.raw" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/tools/env/runner-update.sh?ref=$GITHUB_SHA" \
+            -o "$RUNNER_TEMP/runner-update.sh"
+          bash "$RUNNER_TEMP/runner-update.sh" --install-deps
   # A red run is a fix task, as the nightly's (gate.yml, job red-main): the
   # same script, on a GitHub-hosted runner, with the issue token this job alone has.
   red-main:
