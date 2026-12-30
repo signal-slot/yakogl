@@ -4,21 +4,21 @@
 
 The STM32MP257F-DK's glmark2-es2 at 800x600 on HDMI: the memory map above
 0xa0000000, the image and its build, the run length, and the first board runs
-(all 33 scenes, from origin/main 77956ef0d, and again from the image of the
-slice 03b1d7ae): the per-scene verdict table against the interim am62p
+of the default scenes: the per-scene verdict table against the interim am62p
 reference, lane-z exposure marks, the display ceiling and the findings by
 cause; the by-eye column is from console frame dumps and, after `KVM:`, from
 NanoKVM screenshots of the HDMI output (6.1). No score, frame time or count of a run
 is written here: the run's numbers live in its record, the slice directory
-`tools/cts/log/2026-12-11-mp2-glmark2-03b1d7ae/` (and, for the first run,
-`20261204-0808-glmark2-all33-77956ef0`, section 6.1).
+`tools/cts/log/2026-12-11-mp2-glmark2-03b1d7ae/` (the runs are listed in
+section 6.1).
 
-Status: **the first board runs are in section 6.** All 33 default scenes ran
-at 800x600 on the HDMI output in one boot, from origin/main image 77956ef0d:
+Status: **the first board runs are in section 6.** The default scenes ran
+at 800x600 on the HDMI output in one boot:
 no failed or refused scene, no GL error, no GPU reset or fault, and the GPU
-memory stayed well inside the 240 MiB pool. All but one of the pictures
+memory stayed well inside the 240 MiB pool. The pictures mostly
 differ from the interim am62p reference; the by-eye check is from decoded console frame dumps
-(6.1), not KVM screenshots: 5 scenes look right, 28 are wrong. A later session
+(6.1), not KVM screenshots: scenes 14, 16, 17, 18 and 19 look right, the
+others are wrong. A later session
 looked at the HDMI output of a newer image through the NanoKVM (6.1, the `KVM:`
 part of each by-eye cell). Sections 1 to 5 were checked on the host at
 5b557b96d (main) before the run. The overlay, the board DTS, the board
@@ -249,28 +249,25 @@ console read through the leased serial console and judged afterwards with
 `tools/board-stm32mp2.sh judge`). Both runs ended on their own; the runner
 restored the U-Boot environment and the board came back in ST's Linux.
 
-- **All 33 scenes (the result of this section).** Image from origin/main
-  `77956ef0d460799c2e351fe0de275e77a3506b66`, no local changes, no Kconfig
-  override (`CONFIG_GLMARK2_ARGS=""`, 800x600, lifetime 900 s), `RUN_BOUND=960`.
-  Record `20261204-0808-glmark2-all33-77956ef0` (gitignored, under
-  `records/stm32mp257f-dk/`). All 33 scenes ran, none failed, none was
+- **All the default scenes (the result of this section).** Image from origin/main, no
+  local changes, no Kconfig override (`CONFIG_GLMARK2_ARGS=""`, 800x600,
+  lifetime 900 s), `RUN_BOUND=960`. Its record is gitignored, under
+  `records/stm32mp257f-dk/`. Every scene ran, none failed, none was
   unsupported; no GPU reset, no GL error recorded or raised, no draw on an
   incomplete texture, no refused draw; `glmark2: PASS`.
-- **The run of the slice.** Image from origin/main-reachable commit
-  `03b1d7ae2ef9e600478fd2cacdb45503653389e2` (it includes the lane-z gate
-  `4bba247ee` and the knob's mode 3). The record is the slice
+- **The run of the slice.** Its image includes
+  the lane-z gate `4bba247ee` and the knob's mode 3. The record is the slice
   `tools/cts/log/2026-12-11-mp2-glmark2-03b1d7ae/`; the per-scene table of 6.2
   is read from it. Same result in kind as the first run: no failed scene and
   no GL error (its summary line is in the slice's `console.txt`).
-- **The first session.** Image from origin/main
-  `e7d92d56c33bec777cc64cbed74ce2026c759e9a`, record
-  `20261204-0735-glmark2-first-e7d92d56`: `-b build` alone and then five
+- **The first session.** Image from origin/main, record gitignored under
+  `records/stm32mp257f-dk/`: `-b build` alone and then a few
   scenes (`build:use-vbo=false`, `texture:texture-filter=nearest`,
   `shading:shading=phong`, `terrain`, `jellyfish`). Its results agree with
-  the 33-scene run in kind.
+  the run of all the scenes in kind.
 
 **Source of the results.** The score, the frame times and the probe values
-of the runs are in the records named above (`scenes.tsv`, `console.txt`,
+of the runs are in the records of the runs above (`scenes.tsv`, `console.txt`,
 `gm-pictures-vs-am62p.txt`), not in this note. The record directories are not
 on the machine this section was written on; the verdicts below are taken from
 the sessions' reports and nothing was re-judged here.
@@ -298,12 +295,10 @@ screenshot. `tools/board-stm32mp2.sh run` started it (`MP2_NO_CONSOLE=1`,
 the leased NanoKVM (target `stm32mp257f-dk-display`) gave one or two
 1920x1080 JPEG screenshots of the HDMI output per scene. The 800x600 window
 is the top left of the 1920x1080 mode; black reads as dark grey and white as
-light grey in the capture. Record
-`20261223-0432-glmark2-eye33-kvm-d20-1694a260` (gitignored, under
-`records/stm32mp257f-dk/`; the screenshots and the image's commit are in its
+light grey in the capture. The session's record is gitignored, under
+`records/stm32mp257f-dk/` (the screenshots and the image's commit are in its
 `kvm/`). The verdicts are of that one boot. The boot before it in the same
-session, the same tree with 10 s scenes (record
-`20261223-0414-glmark2-eye33-kvm-38952010`), was not timed to the scenes, but
+session, the same tree with 10 s scenes, was not timed to the scenes, but
 its few screenshots show other pictures: the horse of the build scenes
 shattered into light and dark triangles, a crate face split along its
 diagonal and the shading cat broken up. So a picture that is right in one
@@ -313,9 +308,8 @@ says what that boot showed, not that the scene is right in every boot.
 ### 6.2 Per-scene table
 
 Run: the slice `tools/cts/log/2026-12-11-mp2-glmark2-03b1d7ae/` is the
-record (image commit `03b1d7ae2ef9e600478fd2cacdb45503653389e2`, reachable
-from origin/main `75ef55721428`; it contains the lane-z gate `4bba247ee` and
-the lane-z knob's mode 3). The run's own score is its `glmark2 Score` line in
+record (its image contains the lane-z gate `4bba247ee` and the lane-z knob's
+mode 3; the slice names the image's commit). The run's own score is its `glmark2 Score` line in
 the slice's `console.txt`; the frame time of each scene is its row in the
 slice's `cases.tsv`; the crc of each picture is its `glmark2-picture:` line in
 `console.txt`. None of these values is copied here.
@@ -337,9 +331,9 @@ it marks suspects, not causes. *Cause and draft* names the failure kind and
 the group of 6.7, each of which has an issue draft in the report of the item
 that wrote this table. No scene failed, was refused, raised a GL error or ran
 out of GPU memory, so every non-passing row is a wrong picture. The tally
-column is the interim reference; the by-eye column decides: 5 scenes (14, 16,
-17, 18, 19) look right, the tally difference being reference
-(animation phase, wave phase), and the other 28 are wrong by eye. That is the
+column is the interim reference; the by-eye column decides: scenes 14, 16,
+17, 18 and 19 look right, the tally difference being reference
+(animation phase, wave phase), and the others are wrong by eye. That is the
 verdict of the dumps; the KVM verdicts are summed up below the table.
 
 | # | scene | tally vs am62p (interim) | by eye | lane z | cause (symptom) and draft |
@@ -378,9 +372,9 @@ verdict of the dumps; the KVM verdicts are summed up below the table.
 | 31 | loop fragment-uniform=false | mismatch | wrong: fragment values exact, half the triangles missing in alternate rows (dump-c); KVM: right as far as the screenshot shows: same as row 30 | probe (vertex only) | G2, G5 |
 | 32 | loop fragment-uniform=true | mismatch | wrong: grid geometry thrown apart, triangles stretched into streaks from the centre (dump-c); KVM: right as far as the screenshot shows: same as row 30, the grid in one piece | probe (vertex only) | G2, G5; fragment values partly exact, G1 |
 
-No row passes the tally against am62p and none is black; by eye 5 rows are
-right (14, 16, 17, 18, 19). Scene 18 (buffer
-subdata) passed it in the first run and now differs only by its mean.
+Each row mismatches the am62p tally and none is black; by eye rows 14, 16,
+17, 18 and 19 are right. Scene 18 (buffer
+subdata) passed the tally in the first run and now differs only by its mean.
 After the lane-z gate, cel (8), bump normals (10), refract (24) and
 conditionals fs5 (26) moved towards the reference; 3x3 edge (12) and 5x5 blur
 (13) did not change, so the gate is not their cause. Terrain (22) got slower
@@ -394,7 +388,7 @@ ideas (20, highlights), jellyfish (21) and terrain (22) (torn geometry),
 shadow (23, facets), refract (24, speckle) and conditionals with vertex
 steps (27, slivers). Rows 28-32 are judged from JPEG screenshots in which
 moire fills every cell: a sliver defect like row 27's would not show.
-The 33 picture lines are in the slice; they go into
+The picture lines are in the slice; they go into
 `tools/cts/glmark2-pictures.txt` only after the eye check.
 
 ### 6.3 The display ceiling and the slow scenes
@@ -402,10 +396,10 @@ The 33 picture lines are in the slice; they go into
 A show is one vertical-blanking reload: `board_show()` flips the LTDC's
 layer to the ring buffer just rendered (section 4), so the display allows one
 frame a period. The recorded runs did not reach that. In the first ones
-(slice `2026-12-11-mp2-glmark2-03b1d7ae`) `board_show()` copied every frame
-into `ltdc_fb` and then waited for a frame event after the reload. In the
-slice `2026-12-28-mp2-glmark2-b5b51ed7` it flipped the native window in place
-but still copied EGL's own two ring buffers, because the LTDC check refused
+(slice `tools/cts/log/2026-12-11-mp2-glmark2-03b1d7ae/`) `board_show()`
+copied every frame into `ltdc_fb` and then waited for a frame event after the
+reload. In the slice `tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7/` it
+flipped the native window in place but still copied EGL's own two ring buffers, because the LTDC check refused
 their addresses as `Unaligned` (P1, section 6.7). The copy is longer than a
 period, so nearly every scene of these runs sits at one ceiling set by the
 present: the `swap` column of the `glmark2-frame:` lines, where
@@ -416,11 +410,11 @@ are read from the first runs.
 - At the ceiling a scene's frame rate says nothing about the GPU: most
   scenes land on the same value whatever they draw, and the score is mostly
   the display.
-- Scenes 17 and 19 (buffer map) land one period above the ceiling: the map
+- Scenes 17 and 19 (buffer map) land above the ceiling: the map
   path pushes the CPU's part over one more period.
 - Terrain (22) is the only scene limited by the GPU side: its `gc frame`
   step dominates the frame (P2).
-- Refract (24) has little GL time but stalls in `swap`, several times the
+- Refract (24) has little GL time but stalls in `swap`, well beyond the
   ceiling. Something in the present path waits much longer for this scene
   (P3).
 
@@ -447,8 +441,8 @@ profile, but it does not fix the DK's failures.
 
 What this means for this note:
 
-- The first run's image (77956ef0d) predates the gate; the slice run
-  (03b1d7ae) has it. The slice's pictures moved for cel, bump normals,
+- The first run's image predates the gate; the slice run's image
+  has it. The slice's pictures moved for cel, bump normals,
   refract and conditionals fs5 and did not move for 3x3 edge and 5x5 blur, so
   the gate is a partial help at most. A rerun waits for the per-boot cause.
 - The *lane z* column classifies each scene by its exposure to the
@@ -457,17 +451,17 @@ What this means for this note:
   prediction, and with the cause refuted it is a record of where the
   construct occurs, not of where the DK fails:
   - **likely** (8 scenes: 8, 10, 12, 20, 22, 24, 26, 29): a lane-z f20
-    literal in the fragment shader on the colour or coordinate path. All 8
-    mismatch. Effect2d edge (12) has a blue cast where black is expected and
+    literal in the fragment shader on the colour or coordinate path. All of
+    them mismatch. Effect2d edge (12) has a blue cast where black is expected and
     cel (8) clamps blue to full in the highlight.
   - **probe (vertex only)** (25, 30, 31, 32): the grid scenes, whose fragment
     shaders have no lane-z literal; the vertex stage's `mul tN, u3.xyzw,
-    1.0:f20` is the only exposure. All four read darker than am62p, which
+    1.0:f20` is the only exposure. All of them read darker than am62p, which
     fits missing triangles; the eye check decides.
   - **possibly (vertex)** (the other 18 scenes): a lane-z literal only in the
     vertex shader. Phong (7), jellyfish (21) and shadow (23) are the
     sensitive ones.
-  - **not** (13, 15, 16): no lane-z literal. All three still mismatch. Scene
+  - **not** (13, 15, 16): no lane-z literal. Each still mismatches. Scene
     13's cause is G6 (the fault hits texld results, not literals); 15 and 16
     have another cause (G4) or the same per-boot one.
 
@@ -510,10 +504,10 @@ none contains a gate for texld results, so the lane-z fault is as plan #426
 left it on main; its texld gate is not on any of them. Plan #426's texld gate
 being absent, the scenes marked "may be lane-z affected" in the table are the
 ones to rerun when it lands (2, 3, 4, 8, 10, 12, 13, 15, 20, 22, 23, 24).
-The image of the 33-scene run is origin/main
-`77956ef0d`, which is **before** lane-z-gate (`4bba247ee`, on main now:
+The image of the first run of all the scenes
+is **before** lane-z-gate (`4bba247ee`, on main now:
 the ST profile reads every float literal, vertex stage included, from the
-constant file). At that commit the `vivante-st` and the GC7000UL listings of
+constant file). At that image's commit the `vivante-st` and the GC7000UL listings of
 the glmark2 shaders are byte-identical, so every DK-only difference is the
 hardware's behaviour, not the compiler's output. The i.MX8MP, with the same
 compiler and default profile, draws the am62p picture on every G1-G3 scene,
@@ -590,8 +584,8 @@ so the difference is the ST profile or the ST part.
 - **G6. Scenes 12 and 13 (effect2d 3x3 edge, 5x5 blur), and by the frames
   2, 3, 4, 15 and 23: the lane-z fault hits the blue channel of texld
   (texture read) results.** The dump frames show it as blue raised on a
-  period-4 column pattern (2-pixel vertical stripes) in six scenes (2, 3, 4,
-  12, 13, 15); 23's floor shows it too. Refract's speckle (24) is kept in G1;
+  period-4 column pattern (2-pixel vertical stripes) in scenes 2, 3, 4,
+  12, 13 and 15; 23's floor shows it too. Refract's speckle (24) is kept in G1;
   it may be the same fault, which a rerun after the texld gate decides. Cause, found by the
   blur13 investigation: the DK's lane-z fault is not limited to literals; it
   also corrupts lane z of a texld result, which is the blue channel. Evidence:
@@ -616,7 +610,7 @@ so the difference is the ST profile or the ST part.
   `board_show` (`board_stm32mp2.c`), so each frame was copied into `ltdc_fb`,
   and a frame wait followed the reload. Design since `ee582101b`: the layer
   window and the flipped ring of section 4, one reload a show. Second cause,
-  seen in the slice `2026-12-28-mp2-glmark2-b5b51ed7`
+  seen in the slice `tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7/`
   (`display_power: fb ... refused: Unaligned`, and shows still counted as
   copied): `fb_check` (`driver/rust/src/soc/stm32mp2/display.rs`) wanted a
   4 KiB aligned base, a proposal of the bring-up note and no rule of the
@@ -628,7 +622,7 @@ so the difference is the ST profile or the ST part.
   buffers. A board run with this rule is **open**. In the runs before it,
   scenes at the ceiling say nothing about their GL speed.
 - **P2. Terrain's `gc frame` step is GPU-limited** (22). Cause: a GPU-bound
-  scene (11 kicks against 4 frame slots), as on the X2; the present then
+  scene (more kicks a frame than there are frame slots), as on the X2; the present then
   runs in series with an idle GPU tail. Fix: `gc_chain_open_kick` as the
   product default, plus P1's non-blocking present. Separate from P1 though
   they interact.
