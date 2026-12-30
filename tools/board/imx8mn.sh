@@ -16,6 +16,7 @@
 #   tools/board.sh [--dry-run] imx8mn status
 #   tools/board.sh [--dry-run] imx8mn probe <logdir>
 #   tools/board.sh [--dry-run] imx8mn run <image> <logdir> [name]
+#   tools/board.sh [--dry-run] imx8mn run --staged [--selector N] <image> <logdir> [name]
 #   tools/board.sh [--dry-run] imx8mn linux
 #   tools/board.sh imx8mn tally <rundir> | facts <NAME>...
 #   tools/board.sh [--dry-run] imx8mn stage [--table] <zephyr.bin> [N] | arm [N] | disarm
@@ -99,7 +100,25 @@
 # neither the boot chain nor U-Boot's environment, so any reset, the farm's
 # power cycle included, starts what the board starts by itself: there is
 # nothing to undo.
-# The image must arm a watchdog ("board: watchdog armed", the board layer's
+#
+# run --staged [--selector N] <image> <logdir> [name]: the same run of the image
+# `stage` left on the eMMC, without boot.scr: instead of the YMODEM transfer
+# "fatload mmc 2:1 YAKO_ADDR /yakogl/zephyr.bin", whose "N bytes read" must be
+# the size of <image> on the host, then the same crc32, caches and go. A file
+# that is missing (verdict=staged_missing) or differs (size_mismatch,
+# crc_mismatch) goes to Linux instead of the go. It only reads the eMMC:
+# /yakogl/left is neither read nor counted. With --selector N (0..98) the dEQP
+# table's entry N is given to the image as imx8mn-boot.cmd gives it: SNVS LPGPR1
+# (0x30370094) = 0 and LPGPR2 (0x30370098) = 0x53450000 | N, by mw.l after the
+# CRC, each read back by md.l; words that do not read back are
+# verdict=selector_mismatch, no go. The image must be built with
+# CONFIG_GC_COMMON_RESULT_SNVS_KEEP_LPGPR0 to see it. Without --selector the
+# registers are not touched. So one staged table image runs one entry per power
+# cycle. The watchdog check, the end line, the bounds after the go, the record
+# and the verdict line are the run's; meta.txt has image_from (the eMMC) and
+# selector.
+#
+# Both forms: the image must arm a watchdog ("board: watchdog armed", the board layer's
 # literal; NETBOOT_NO_WATCHDOG=1 overrides, deliberately): without one a hang
 # holds the board until the power is cycled. The window YAKO_ADDR..LOAD_END
 # (0x60000000..0x70000000, 256 MiB) lies in DRAM bank 1, clear of OP-TEE
@@ -166,7 +185,7 @@ hook_imx8mn_verbs() {
     case "$VERB" in
     status | probe | run | linux | tally | stage | arm | disarm | tree) ;;
     *)
-        echo "board.sh imx8mn: '$VERB' is refused: the i.MX 8M Nano EVK's route is the console one-shot (status, probe <logdir>, run <image> <logdir> [name], linux, tally <rundir>, stage [--table] <zephyr.bin> [N], arm [N], disarm, TREE_IMAGE=<zephyr.bin> tree <table> <outdir>); it writes no boot command, no default and no U-Boot environment (tools/board/imx8mn.sh)" >&2
+        echo "board.sh imx8mn: '$VERB' is refused: the i.MX 8M Nano EVK's route is the console one-shot (status, probe <logdir>, run [--staged [--selector N]] <image> <logdir> [name], linux, tally <rundir>, stage [--table] <zephyr.bin> [N], arm [N], disarm, TREE_IMAGE=<zephyr.bin> tree <table> <outdir>); it writes no boot command, no default and no U-Boot environment (tools/board/imx8mn.sh)" >&2
         exit 2
         ;;
     esac
@@ -429,10 +448,19 @@ imx8mn_kind() {
     fi
 }
 
-# imx8mn_run [probe <logdir> | run <image> <logdir> [name]]
+# imx8mn_run [probe <logdir> | run [--staged [--selector N]] <image> <logdir> [name]]
 imx8mn_run() {
-    local sha8 mode crc="" rc st lines t wait_s xfer
+    local sha8 mode crc="" rc st lines t wait_s xfer staged=0 sel="" how=()
     PROBE=0
+    if [ "$VERB" = run ] && [ "${1:-}" = --staged ]; then
+        staged=1; how=(--staged); shift
+        if [ "${1:-}" = --selector ]; then
+            sel=${2:-}
+            { [[ $sel =~ ^(0|[1-9][0-9]?)$ ]] && [ "$sel" -le 98 ]; } || die "--selector '$sel': 0 to 98, a table's entry" 2
+            how+=(--selector "$sel"); shift 2
+        fi
+    fi
+    case ${1:-} in --*) die "$VERB: '$1' is not taken here: run [--staged [--selector N]] <image> <logdir> [name]" 2 ;; esac
     if [ "$VERB" = probe ]; then
         [ $# = 1 ] || usage
         PROBE=1; IMG=; LOGDIR=$1; NAME=probe; mode=probe
@@ -463,9 +491,12 @@ imx8mn_run() {
     # bytes, with a margin (bound() of the console driver)
     xfer=$(imx8mn_py bound loady "$IMG_SIZE") || die "the console driver gives no transfer bound" 2
     xfer=${xfer% *}
+    # the staged image is read from the eMMC in well under a second (3290928
+    # bytes in 16 ms, tools/cts/log/2026-12-26-imx8mn-standalone-bf40577f)
+    [ "$staged" = 0 ] || xfer=60
     HOLD_MAX=${HOLD_MAX:-$((60 + wait_s + xfer + RUN_BOUND + RESET_GRACE + RETURN_BOUND + 300))}
     lines=$(imx8mn_py lines "$mode" --addr "$YAKO_ADDR" --window "$(printf '0x%x' $((LOAD_END - YAKO_ADDR)))" \
-        --size "$IMG_SIZE" --crc "${crc:-00000000}" --mmc-dev "$IMX8MN_MMC_DEV" 2>&1) ||
+        --size "$IMG_SIZE" --crc "${crc:-00000000}" --mmc-dev "$IMX8MN_MMC_DEV" "${how[@]+"${how[@]}"}" 2>&1) ||
         die "the console driver refuses the lines: $lines" 2
     RD="$LOGDIR/$(date +%Y%m%d-%H%M)-$NAME-$sha8"
     if [ "$DRY" = 1 ]; then
@@ -483,6 +514,10 @@ imx8mn_run() {
     meta image_sha256 "$IMG_SHA"
     meta image_size "$IMG_SIZE"
     meta image_crc32 "${crc:-none}"
+    if [ "$staged" = 1 ]; then
+        meta image_from "the eMMC (mmc 2:1 /yakogl/zephyr.bin, fatload), not the console"
+        meta selector "${sel:-none}"
+    fi
     meta footprint "${footprint:-none}"
     meta image_build "$IMG_BUILD"
     meta image_zephyr "$IMG_ZEPHYR"
@@ -495,14 +530,18 @@ imx8mn_run() {
     note "$NAME: image build: $IMG_BUILD; zephyr: $IMG_ZEPHYR"
     imx8mn_lock
     if [ "$DRY" = 1 ]; then
-        echo "DRY host\$ python3 -I -c \"\$IMX8MN_PY\" session $mode $IMX8MN_UART_SHOWN <rundir>/console.raw <rundir>/console.ts${IMG:+ --image $IMG} --from ${IMX8MN_FROM:-linux} 2> <rundir>/events.log"
+        echo "DRY host\$ python3 -I -c \"\$IMX8MN_PY\" session $mode $IMX8MN_UART_SHOWN <rundir>/console.raw <rundir>/console.ts${IMG:+ --image $IMG}${how[*]:+ ${how[*]}} --from ${IMX8MN_FROM:-linux} 2> <rundir>/events.log"
         imx8mn_reach_plan "$wait_s"
         echo "    at the prompt, each line checked against the allow-list again before its bytes are sent:"
         while IFS= read -r st; do echo "    typed: $st"; done <<<"$lines"
         if [ "$PROBE" = 1 ]; then
             echo "    each answer into <rundir>/uboot-read-<n>-<command>.txt and <rundir>/uboot-reads.txt; then the login of NXP's Linux (<= $RETURN_BOUND s)"
         else
-            echo "    the image by YMODEM-1K after 'loady' (<= $xfer s); a size or CRC-32 that is not the host's goes to Linux instead of the go"
+            if [ "$staged" = 1 ]; then
+                echo "    the image from the eMMC by 'fatload' (<= $xfer s); a missing file, a size or CRC-32 that is not the host's${sel:+, or a selector that does not read back} goes to Linux instead of the go"
+            else
+                echo "    the image by YMODEM-1K after 'loady' (<= $xfer s); a size or CRC-32 that is not the host's goes to Linux instead of the go"
+            fi
             echo "    after the go: the image's end line (${KIND_END_RE:-none for kind $KIND}), <= $RUN_BOUND s ($KIND), then U-Boot SPL again (the image's reset, <= $RESET_GRACE s after it), then the login of NXP's Linux or the jog image (<= $RETURN_BOUND s), nothing typed"
         fi
         echo "    nothing else is typed: no saveenv, no setenv, nothing written to the eMMC; U-Boot's environment stays as it is"
@@ -510,7 +549,7 @@ imx8mn_run() {
         exit 0
     fi
     rc=0
-    imx8mn_py session "$mode" "$BOARD_UART" "$RD/console.raw" "$RD/console.ts" ${IMG:+--image "$IMG"} \
+    imx8mn_py session "$mode" "$BOARD_UART" "$RD/console.raw" "$RD/console.ts" ${IMG:+--image "$IMG"} "${how[@]+"${how[@]}"}" \
         --addr "$YAKO_ADDR" --window "$(printf '0x%x' $((LOAD_END - YAKO_ADDR)))" --mmc-dev "$IMX8MN_MMC_DEV" \
         --from "${IMX8MN_FROM:-linux}" --wait "$wait_s" --xfer-bound "$xfer" --run-bound "$RUN_BOUND" \
         --return-bound "$RETURN_BOUND" --end-re "$KIND_END_RE" --reset-grace "$RESET_GRACE" --reads-dir "$RD" 2> "$RD/events.log" || rc=$?
@@ -729,11 +768,13 @@ imx8mn_py() { IMX8MN_TOOLS_DIR=$HERE python3 -I -c "$IMX8MN_PY" "$@"; }
 #   linux ADDR [--from linux|power] [--wait S] [--return-bound S]
 #       NXP's Linux at its login (linux()); events on stderr. Exit as session.
 #   lines linux | lines probe|run --addr A --window W --size N --crc C --mmc-dev D
+#         [--staged [--selector N]]
 #       the U-Boot lines the session would type, one per line; exit 2 if one
 #       is refused. Opens nothing.
 #   session probe|run ADDR RAW TS [--image F] --addr A --window W --mmc-dev D
 #           --from linux|power --wait S --xfer-bound S --run-bound S
 #           --return-bound S --reads-dir DIR [--end-re RE] [--reset-grace S]
+#           [--staged [--selector N]]
 #       (run: ends on RE, the image's own end line, then waits --reset-grace
 #       for SPL; --run-bound is the bound for the end line or SPL, a hang)
 #       the session (the header of tools/board/imx8mn.sh); events on stderr.
@@ -774,11 +815,18 @@ JOG = re.compile(rb"^jog:(?! full U-Boot)[^\r\n]*[\r\n]", re.M)
 READY = re.compile(rb"Ready for binary \(ymodem\) download[^\n]*\n")
 TOTAL = re.compile(rb"## Total Size\s*= 0x[0-9a-fA-F]+ = (\d+) Bytes")
 CRC = re.compile(rb"==> ([0-9a-fA-F]{8})")
+READ = re.compile(r"^(\d+) bytes read in ", re.M)
+STAGED = "/yakogl/zephyr.bin"   # stage's file, on U-Boot's mmc 2:1
+# the table selector's registers, SNVS LPGPR1 and LPGPR2 (imx8mn-boot.cmd)
+SEL_W0, SEL_W1 = 0x30370094, 0x30370098
 HEX = r"0x[0-9a-fA-F]{1,8}"
 ALLOW = [re.compile("^" + p + "$") for p in (
     "version", "bdinfo", "printenv", "mmc list", "mmc dev [0-9]", "mmc part",
     "loady " + HEX, "crc32 " + HEX + " " + HEX, "dcache off", "icache off", "go " + HEX, "boot",
-    "printenv linux_bootcmd", "run linux_bootcmd")]
+    "printenv linux_bootcmd", "run linux_bootcmd",
+    # run --staged: the one file, and the selector's two words (entries 0..98)
+    "fatload mmc 2:1 " + HEX + " " + re.escape(STAGED), r"mw\.l 0x30370094 0",
+    r"mw\.l 0x30370098 0x534500(?:[0-5][0-9a-f]|6[0-2])", r"md\.l 0x3037009[48] 1")]
 BAD = re.compile(r"[;&|$'\"\\<>`(){}\t]")
 # the two Linux lines (at the console's login and its root shell)
 LINUX_LINES = ("root", "reboot")
@@ -799,8 +847,18 @@ def reads(dev):
     return ["version", "bdinfo", "printenv", "mmc list", "mmc dev %d" % dev, "mmc part"]
 
 
-def run_lines(addr, size, crc):
-    return ["loady " + addr, "crc32 %s 0x%x" % (addr, size), "dcache off", "icache off", "go " + addr]
+def sel_words(sel):
+    """[(register, word)] that give the image the table's entry SEL."""
+    return [] if sel is None else [(SEL_W0, 0), (SEL_W1, 0x53450000 | sel)]
+
+
+def run_lines(addr, size, staged=False, sel=None):
+    """The load, the CRC, the selector's writes and reads (none without SEL),
+    the two caches, the go."""
+    words = sel_words(sel)
+    return (["fatload mmc 2:1 %s %s" % (addr, STAGED) if staged else "loady " + addr, "crc32 %s 0x%x" % (addr, size)] +
+            ["mw.l 0x%x %s" % (r, "0x%x" % w if w else "0") for r, w in words] +
+            ["md.l 0x%x 1" % r for r, _ in words] + ["dcache off", "icache off", "go " + addr])
 
 
 def linux_lines():
@@ -1158,6 +1216,67 @@ def linux_back(con, a, at):
     return came_back(con, a, at) == "linux"
 
 
+def load_loady(con, a, line, data):
+    """The image over the console: True when U-Boot has all its bytes."""
+    at = typed(con, line)
+    if at is None:
+        return False
+    name, pos = con.wait([("ready", READY, False)], 10, at)
+    if not name:
+        ev("loady_failed", "no 'Ready for binary' line")
+        return False
+    ev("loady_ready")
+    pend = bytearray(con.buf[pos:])
+    sent = ymodem(con, pend, os.path.basename(a.image), data, a.xfer_bound)
+    if not sent:
+        con.send(bytes((CAN,)) * 5)
+        con.quiet(2)
+        con.send(b"\x03")
+    name, _ = con.wait([("prompt", PROMPT, True)], 15, len(con.buf) - len(pend))
+    m = TOTAL.search(bytes(con.buf[pos:]))
+    if not sent or not name or not m:
+        ev("load_failed", "sent=%s prompt=%s total=%s" % (sent, bool(name), m.group(1).decode() if m else "none"))
+        return False
+    return size_is(int(m.group(1)), data)
+
+
+def load_staged(con, a, line, data):
+    """The image `stage` left on the eMMC: True when U-Boot read as many bytes."""
+    good, text = command(con, line, a.xfer_bound)
+    if not good:
+        ev("load_failed", "no prompt after the fatload within %d s" % a.xfer_bound)
+        return False
+    m = READ.search(text)
+    if not m:
+        ev("staged_missing", "U-Boot read no %s from mmc 2:1: %s" % (STAGED, " ".join(text.split())[:200] or "no answer"))
+        return False
+    return size_is(int(m.group(1)), data)
+
+
+def size_is(got, data):
+    if got != len(data):
+        ev("size_mismatch", "board=%d host=%d" % (got, len(data)))
+    return got == len(data)
+
+
+def selector(con, lines, words):
+    """Types the selector's writes and reads (run_lines): True when every word
+    reads back, or there is none to write."""
+    for line in lines[:len(words)]:
+        if not command(con, line)[0]:
+            ev("step_failed", line)
+            return False
+    for line, (reg, word) in zip(lines[len(words):], words):
+        good, text = command(con, line)
+        m = re.search(r"^%08x: ([0-9a-f]{8})\b" % reg, text, re.M)
+        if not good or not m or int(m.group(1), 16) != word:
+            ev("selector_mismatch", "0x%x board=%s host=%08x" % (reg, m.group(1) if m else "none", word))
+            return False
+    if words:
+        ev("selector_ok", "%08x/%08x" % tuple(w for _, w in words))
+    return True
+
+
 def session(a):
     data = b""
     if a.mode == "run":
@@ -1192,29 +1311,9 @@ def session(a):
             if not back:
                 return 7
             return 0 if ok else 6
-        # run: loady, the size, the CRC, the go
-        lines = run_lines(a.addr, len(data), 0)
-        at = typed(con, lines[0])
-        if at is None:
-            return 6 if boot_linux(con, a) else 7
-        name, pos = con.wait([("ready", READY, False)], 10, at)
-        if not name:
-            ev("loady_failed", "no 'Ready for binary' line")
-            return 6 if boot_linux(con, a) else 7
-        ev("loady_ready")
-        pend = bytearray(con.buf[pos:])
-        sent = ymodem(con, pend, os.path.basename(a.image), data, a.xfer_bound)
-        if not sent:
-            con.send(bytes((CAN,)) * 5)
-            con.quiet(2)
-            con.send(b"\x03")
-        name, _ = con.wait([("prompt", PROMPT, True)], 15, len(con.buf) - len(pend))
-        m = TOTAL.search(bytes(con.buf[pos:]))
-        if not sent or not name or not m:
-            ev("load_failed", "sent=%s prompt=%s total=%s" % (sent, bool(name), m.group(1).decode() if m else "none"))
-            return 6 if boot_linux(con, a) else 7
-        if int(m.group(1)) != len(data):
-            ev("size_mismatch", "board=%s host=%d" % (m.group(1).decode(), len(data)))
+        # run: the load and its size, the CRC, the selector, the go
+        lines = run_lines(a.addr, len(data), a.staged, a.selector)
+        if not (load_staged if a.staged else load_loady)(con, a, lines[0], data):
             return 6 if boot_linux(con, a) else 7
         ev("size_ok", "bytes=%d" % len(data))
         good, text = command(con, lines[1])
@@ -1224,14 +1323,16 @@ def session(a):
             ev("crc_mismatch", "board=%s host=%s" % (m.group(1).decode() if m else "none", host))
             return 6 if boot_linux(con, a) else 7
         ev("crc_ok", host)
-        for line in lines[2:4]:
+        if not selector(con, lines[2:-3], sel_words(a.selector)):
+            return 6 if boot_linux(con, a) else 7
+        for line in lines[-3:-1]:
             good, _ = command(con, line)
             if not good:
                 ev("step_failed", line)
                 return 6 if boot_linux(con, a) else 7
-        at = typed(con, lines[4])
+        at = typed(con, lines[-1])
         if at is None:
-            ev("step_failed", lines[4])
+            ev("step_failed", lines[-1])
             return 6 if boot_linux(con, a) else 7
         ev("go", a.addr)
         # the run is over when the image prints its own end line (a.end_re);
@@ -1425,7 +1526,7 @@ def scan(a):
         ok = "read" in seen and not unanswered and "boot_typed" in seen and "linux_back" in seen
         v = "probe_ok" if ok else "probe_failed"
     elif "go" not in seen:
-        v = next((w for w in ("crc_mismatch", "size_mismatch", "load_failed", "loady_failed", "step_failed") if w in seen), "no_go")
+        v = next((w for w in ("selector_mismatch", "crc_mismatch", "size_mismatch", "staged_missing", "load_failed", "loady_failed", "step_failed") if w in seen), "no_go")
     elif "reset_seen" not in seen:
         v = "no_reset"
     elif "linux_back" not in seen and "jog_back" not in seen:
@@ -1701,6 +1802,8 @@ def main(argv):
     s.add_argument("--size", type=int, default=0)
     s.add_argument("--crc", default="00000000")
     s.add_argument("--mmc-dev", type=int, default=2)
+    s.add_argument("--staged", action="store_true")
+    s.add_argument("--selector", type=int, choices=range(99), metavar="0..98")
     s = sub.add_parser("session")
     s.add_argument("mode", choices=("probe", "run"))
     s.add_argument("uart")
@@ -1710,6 +1813,8 @@ def main(argv):
     s.add_argument("--addr", required=True)
     s.add_argument("--window", required=True)
     s.add_argument("--mmc-dev", type=int, default=2)
+    s.add_argument("--staged", action="store_true")
+    s.add_argument("--selector", type=int, choices=range(99), metavar="0..98")
     s.add_argument("--from", dest="frm", choices=("linux", "power"), default="linux")
     s.add_argument("--wait", type=int, default=300)
     s.add_argument("--xfer-bound", type=int, default=600)
@@ -1759,7 +1864,7 @@ def main(argv):
         if a.mode == "run" and not 0 < a.size <= int(a.window, 16):
             print("refused: the image's %d bytes do not fit the window %s" % (a.size, a.window), file=sys.stderr)
             return 2
-        lines = {"probe": reads(a.mmc_dev), "run": run_lines(a.addr, a.size, a.crc), "linux": []}[a.mode]
+        lines = {"probe": reads(a.mmc_dev), "run": run_lines(a.addr, a.size, a.staged, a.selector), "linux": []}[a.mode]
         for l in lines + linux_lines():
             if not check(l):
                 print("refused: %r" % l, file=sys.stderr)
@@ -1767,9 +1872,14 @@ def main(argv):
         for l in lines:
             if l.startswith("crc32 "):
                 l += "   (must answer ==> %s)" % a.crc
+            elif l.startswith("fatload "):
+                l += "   (must answer %d bytes read)" % a.size
+            elif l.startswith("md.l "):
+                l += "   (must answer %08x)" % dict(sel_words(a.selector))[int(l.split()[1], 16)]
             print(l)
         ask, run, boot = linux_lines()
-        print(ask + ("   (instead of the go, when the size or the CRC-32 is not the host's)" if a.mode == "run" else ""))
+        print(ask + ("   (instead of the go, when %sthe size or the CRC-32 is not the host's%s)" % (
+            "the file is missing, " if a.staged else "", ", or the selector does not read back" if a.selector is not None else "") if a.mode == "run" else ""))
         print(run + "   (when it shows the variable)")
         print(boot + "   (when it does not)")
         return 0
@@ -1793,6 +1903,9 @@ def main(argv):
             print("tree: --entries 1..99", file=sys.stderr)
             return 2
         return tree(a)
+    if a.selector is not None and not a.staged:
+        print("session: --selector needs --staged", file=sys.stderr)
+        return 2
     if a.mode == "run" and not a.image:
         print("session run needs --image", file=sys.stderr)
         return 2

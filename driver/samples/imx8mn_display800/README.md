@@ -10,6 +10,24 @@ CPU-drawn 800x800 picture. No GPU.
     west build -p always -b imx8m_nano_evk/mimx8mn6/a53 -d build/imx8mn_display800 \
       yakogl/driver/samples/imx8mn_display800
 
+## Forcing 1920x1080
+
+`CONFIG_IMX8MN_DISPLAY800_FORCE_1080P` (off by default, `Kconfig`) sends
+1920x1080@60 (CEA VIC 16) even when the sink's EDID prefers another mode, for
+a look at the 800x800 picture inside a 1920x1080 output through a sink whose
+EDID prefers 800x800:
+
+    west build -p always -b imx8m_nano_evk/mimx8mn6/a53 -d build/imx8mn_display800_1080p \
+      yakogl/driver/samples/imx8mn_display800 -- -DCONFIG_IMX8MN_DISPLAY800_FORCE_1080P=y
+
+The EDID is still read (it decides HDMI or DVI), and the line of step 2 is
+
+    display: mode 1920x1080@148500000 forced, fit <verdict>
+
+with `<verdict>` still about the EDID's preferred mode. The picture is at
+(560, 140). The 800x800 panel stays dark with this option: it shows only its
+own mode.
+
 What it does:
 
 1. Applies the I2C2 pads (`boards/imx8m_nano_evk_mimx8mn6_a53.overlay`) and

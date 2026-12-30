@@ -10,7 +10,7 @@
 # no board-less entry and no deps.toml (exit 2); with --base-toml, an entry
 # the change adds or moves told from the image's fault; gate.yml reading
 # the marks from the tree, never a list of its own; and a merge to main that
-# changes deps.toml starting the image job alone; and a cold machine.
+# changes deps.toml starting the image job; and a cold machine.
 #
 # gate-row: row: tools   gate-warm-check.sh (warm, cold, a base's own entries; fixtures)
 # gate-row: run: bash tools/env/gate_warm_check_selftest.sh
@@ -170,35 +170,30 @@ calls=$(grep -E '^[^#]*tools/env/gate-warm-check\.sh' "$gy")
 run "$tmp/warm" "$here/../cts/deps.toml"
 [ "$rc" != 2 ] && ok "the real deps.toml's job_built marks load" || bad "the real deps.toml: exit 2" "$out"
 
-# 11. a merge to main that changes deps.toml makes the image's next
-# generation at once (job `image` alone, never the rows), so that a job-built
-# entry it adds is missing only until that generation, not until the nightly
-# (plan #374). The workflow is read as YAML-ish text: python3 has no YAML
+# 11. a push to main whose landings change deps.toml makes the image's next
+# generation (job `image`), so that a job-built entry it adds is missing only
+# until that generation, not until the nightly (plan #374), and another push
+# makes none. The workflow is read as YAML-ish text: python3 has no YAML
 # parser in its standard library.
 wf=$here/../../.github/workflows/gate.yml
-python3 -I - "$wf" <<'PY' && ok "gate.yml: a deps.toml merge to main starts job image alone" ||
+out=$(python3 -I - "$wf" 2>&1 <<'PY'
 import re, sys
 s = open(sys.argv[1]).read()
-on = re.search(r"^on:\n((?:  .*\n|\s*#.*\n|\n)+)", s, re.M).group(1)
-push = re.search(r"^  push:\n((?:    .*\n)+)", on, re.M)
-assert push, "no push trigger"
-assert re.search(r"branches: \[main\]", push.group(1)), "push is not limited to main"
-assert re.search(r"paths: \[tools/cts/deps\.toml\]", push.group(1)), "push is not limited to deps.toml"
-def job_if(name):
-    m = re.search(rf"^  {name}:\n(?:    #.*\n)*    if: (.*)$", s, re.M)
-    assert m, f"job {name} has no if"
+def job(name):
+    m = re.search(rf"^  {name}:\n((?:    .*\n|\n)+)", s, re.M)
+    assert m, f"no job {name}"
     return m.group(1)
-assert "github.event_name != 'push'" in job_if("check"), "job check runs on a push"
-assert "github.event_name != 'pull_request'" in job_if("image") and "refs/heads/main" in job_if("image"), \
-    "job image does not run on main's push"
-assert "format('image-{0}', github.sha)" in s, "a push's run shares the nightly's concurrency group"
+image = job("image")
+cond = re.search(r"^    if: (.*)$", image, re.M).group(1)
+assert re.search(r"^    needs: push-range$", image, re.M), "job image does not wait for push-range"
+for part in ("github.event_name != 'pull_request'", "github.ref == 'refs/heads/main'", "!cancelled()",
+             "(github.event_name != 'push' || needs.push-range.outputs.deps != 'false')"):
+    assert part in cond, f"job image's condition lacks {part}: {cond}"
+rng = job("push-range")
+assert "deps: ${{ steps.range.outputs.deps }}" in rng and "tools/ci/push_range.py" in rng, "push-range gives no deps"
 PY
-  bad "gate.yml: a deps.toml merge to main must start job image alone" "$(python3 -I - "$wf" 2>&1 <<'PY'
-import re, sys
-s = open(sys.argv[1]).read()
-print(re.search(r"^on:\n(?:.*\n){0,12}", s, re.M).group(0))
-PY
-)"
+) && ok "gate.yml: a push to main makes an image when its landings change deps.toml, and only then" ||
+  bad "gate.yml: job image on a push to main" "$out"
 
 # 10. cold machine: the job-built entries (ALPHA BETA GAMMA named) all missing
 # are refused at once, each named with the generation; one missing is allowed

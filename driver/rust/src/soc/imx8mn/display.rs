@@ -33,6 +33,9 @@
 //!    `display: mode WxH@<pixel clock Hz> from edid|fallback, fit <verdict>`,
 //!    and before it, for a fallback, a warning that the sink did not offer
 //!    the mode ([`log_line`]).
+//!    [`prepare_forced`] reads the EDID the same way and then takes
+//!    1920x1080@60 whatever it prefers ([`choose_forced`]); its line says
+//!    `forced` for `from edid|fallback`.
 //!
 //! [`start`]:
 //! 5. The eLCDIF's reset, which stops one that already scans out at entry
@@ -281,6 +284,8 @@ pub fn dsim_release(
 pub enum Source {
     Edid,
     Fallback,
+    /// [`choose_forced`]: 1920x1080@60 whatever the EDID prefers.
+    Forced,
 }
 
 /// What was said of the EDID's preferred mode.
@@ -351,12 +356,25 @@ pub fn choose(edid: Result<&[u8], i32>, fb_bytes: usize) -> Result<Choice, i32> 
             }
         },
     };
+    let fit = fallback_fit(fb_bytes)?;
+    Ok(Choice { mode: FALLBACK, source: Source::Fallback, verdict, lanes: DT_LANES, fit, caps })
+}
+
+/// [`FALLBACK`] carried: `-EINVAL` when it does not fit `fb_bytes`.
+fn fallback_fit(fb_bytes: usize) -> Result<Fit, i32> {
     let m = FALLBACK;
     if m.hactive as usize * m.vactive as usize * FB_BPP as usize > fb_bytes {
         return Err(-EINVAL);
     }
-    let fit = mode_fit::fit(&m, DT_LANES, IMX8MN_DSIM_REF_HZ).map_err(|_| -EINVAL)?;
-    Ok(Choice { mode: m, source: Source::Fallback, verdict, lanes: DT_LANES, fit, caps })
+    mode_fit::fit(&m, DT_LANES, IMX8MN_DSIM_REF_HZ).map_err(|_| -EINVAL)
+}
+
+/// [`FALLBACK`] (1920x1080@60) whatever `edid` prefers. The verdict and the
+/// sink's caps (HDMI or DVI) are still what [`choose`] reads from `edid`.
+pub fn choose_forced(edid: Result<&[u8], i32>, fb_bytes: usize) -> Result<Choice, i32> {
+    let c = choose(edid, fb_bytes)?;
+    let fit = fallback_fit(fb_bytes)?;
+    Ok(Choice { mode: FALLBACK, source: Source::Forced, fit, ..c })
 }
 
 /// The console line of [`prepare`].
@@ -369,13 +387,14 @@ pub fn log_line(env: &impl Env, c: &Choice) {
         );
     }
     let from = match c.source {
-        Source::Edid => "edid",
-        Source::Fallback => "fallback",
+        Source::Edid => "from edid",
+        Source::Fallback => "from fallback",
+        Source::Forced => "forced",
     };
     ylog!(
         env,
         Inf,
-        "display: mode {}x{}@{} from {}, fit {}",
+        "display: mode {}x{}@{} {}, fit {}",
         c.mode.hactive,
         c.mode.vactive,
         c.mode.pixel_clock_hz,
@@ -477,6 +496,33 @@ pub fn prepare<M: Mmio, E: Env, B: Env>(
     i2c_init: impl FnOnce(u32) -> Result<(), i32>,
     fb_bytes: usize,
 ) -> Result<Choice, Failed> {
+    prepare_with(m, os, bus, b, i2c_init, fb_bytes, choose)
+}
+
+/// [`prepare`] with [`choose_forced`] for the mode: 1920x1080@60.
+pub fn prepare_forced<M: Mmio, E: Env, B: Env>(
+    m: &M,
+    os: &E,
+    bus: &B,
+    b: &Bases,
+    i2c_init: impl FnOnce(u32) -> Result<(), i32>,
+    fb_bytes: usize,
+) -> Result<Choice, Failed> {
+    prepare_with(m, os, bus, b, i2c_init, fb_bytes, choose_forced)
+}
+
+/// [`choose`] or [`choose_forced`].
+type Chooser = fn(Result<&[u8], i32>, usize) -> Result<Choice, i32>;
+
+fn prepare_with<M: Mmio, E: Env, B: Env>(
+    m: &M,
+    os: &E,
+    bus: &B,
+    b: &Bases,
+    i2c_init: impl FnOnce(u32) -> Result<(), i32>,
+    fb_bytes: usize,
+    pick: Chooser,
+) -> Result<Choice, Failed> {
     disp_clk::enable_display_roots(m, b.ccm, b.anatop, os, FALLBACK.pixel_clock_hz).map_err(at(stage::CLOCKS))?;
     gpc::power_up(m, b.gpc, os, &gpc::DISPMIX, || disp_clk::bus_release(m, b.blk, os)).map_err(at(stage::DISPMIX))?;
     disp_clk::lcdif_release(
@@ -499,7 +545,7 @@ pub fn prepare<M: Mmio, E: Env, B: Env>(
     bridge.init(&Config::as_wired(DT_LANES as u8)).map_err(at(stage::BRIDGE_PROBE))?;
     let mut edid = [0u8; 2 * EDID_BLOCK];
     let read = read_edid(os, &bridge, &mut edid);
-    let c = choose(read.map(|n| &edid[..n]), fb_bytes).map_err(at(stage::MODE))?;
+    let c = pick(read.map(|n| &edid[..n]), fb_bytes).map_err(at(stage::MODE))?;
     log_line(os, &c);
     Ok(c)
 }
@@ -616,7 +662,7 @@ pub mod ffi {
         pub flags: u32,
         pub lanes: u32,
         pub lane_rate_hz: u32,
-        /// 1 from the EDID, 0 the fallback.
+        /// 1 from the EDID, 0 the fallback or forced.
         pub from_edid: u32,
         /// The failed stage ([`stage`]), 0 on success.
         pub stage: u32,
@@ -695,6 +741,35 @@ pub mod ffi {
             fb_bytes: usize,
             out: *mut YdImx8mnMode,
         ) -> i32 {
+            // SAFETY: the caller's contract.
+            unsafe { prepare_c(env, bases, fb_bytes, out, choose) }
+        }
+
+        /// [`yd_imx8mn_display_prepare`] with the mode forced to 1920x1080@60
+        /// ([`choose_forced`]).
+        ///
+        /// # Safety
+        /// As [`yd_imx8mn_display_prepare`].
+        #[no_mangle]
+        pub unsafe extern "C" fn yd_imx8mn_display_prepare_1080p(
+            env: *const YdEnv,
+            bases: *const Bases,
+            fb_bytes: usize,
+            out: *mut YdImx8mnMode,
+        ) -> i32 {
+            // SAFETY: the caller's contract.
+            unsafe { prepare_c(env, bases, fb_bytes, out, choose_forced) }
+        }
+
+        /// # Safety
+        /// As [`yd_imx8mn_display_prepare`].
+        unsafe fn prepare_c(
+            env: *const YdEnv,
+            bases: *const Bases,
+            fb_bytes: usize,
+            out: *mut YdImx8mnMode,
+            pick: Chooser,
+        ) -> i32 {
             if env.is_null() || bases.is_null() || out.is_null() {
                 return -EINVAL;
             }
@@ -703,7 +778,8 @@ pub mod ffi {
             // SAFETY: every address used is one of `b`'s mapped ranges.
             let hw = unsafe { Hw::new() };
             let bus = Adv7535Bus { i2c: ImxI2c::new(&hw, b.i2c2), os: env };
-            match prepare(&hw, env, &bus, b, |rate| bus.i2c.init(rate, I2C_HZ).map(|_| ()), fb_bytes) {
+            let i2c_init = |rate| bus.i2c.init(rate, I2C_HZ).map(|_| ());
+            match prepare_with(&hw, env, &bus, b, i2c_init, fb_bytes, pick) {
                 Ok(c) => {
                     *out = to_c(&c);
                     0
@@ -1093,6 +1169,23 @@ mod tests {
         assert_eq!((c.mode, c.verdict), (FHD1080_60, Verdict::TooBig { width: 2040, height: 1040 }));
         // a buffer too small for the fallback is an error
         assert_eq!(choose(Err(-ENODEV), 800 * 800 * 4), Err(-EINVAL));
+    }
+
+    #[test]
+    fn prepare_forced_reads_the_edid_and_starts_1080p() {
+        let log = Log::default();
+        let (hw, adv, os) = (Hw::new(&log), Adv::new(&log, &wsd034::EDID), TestEnv::default());
+        let c = prepare_forced(&hw, &os, &adv, &B, |_| Ok(()), FB_1080).unwrap();
+        assert_eq!((c.mode, c.source, c.verdict), (FHD1080_60, Source::Forced, Verdict::Ok));
+        // HDMI from the panel's extension block, so the EDID was read
+        assert!(c.caps.is_hdmi);
+        let lines = os.lines.borrow();
+        assert!(lines.iter().any(|(_, t)| t == "display: mode 1920x1080@148500000 forced, fit ok"), "{lines:?}");
+        assert!(lines.iter().all(|(l, _)| *l != Level::Wrn), "{lines:?}");
+        drop(lines);
+        let c = ffi::from_c(&ffi::to_c(&c)).unwrap();
+        assert_eq!((c.mode, c.fit.lane_rate_hz), (FHD1080_60, 891_000_000));
+        start(&hw, &os, &adv, &B, &c, 0x4000_0000).unwrap();
     }
 
     fn pos(log: &[Ev], f: impl Fn(&Ev) -> bool) -> usize {

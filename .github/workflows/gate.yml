@@ -1,13 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# The gate: tools/check.sh on every pull request to main, nightly and by
-# hand. main is not run on every merge: a full run takes over an hour and
-# main moves faster, so a run for each
-# merge was cancelled by the next one before it ended and only held a
-# runner the pull requests needed (the owner, 2026-10-25: main once a day).
-# A merge that changes tools/cts/deps.toml runs job `image` alone (no row):
-# the machine image's next generation (see that job).
+# The gate: tools/check.sh on every pull request to main, on every push to
+# main, nightly and by hand.
+#
+# A push to main runs the rows that the landings since the last finished push
+# run reach (the owner, 2026-12-29; docs/ci.md, section 10). main moves faster
+# than a run ends, so the push runs are one group: a running run is never
+# cancelled, of the waiting ones only the newest is kept, and it covers the
+# landings of those it replaced (tools/ci/push_range.py finds the base).
+# Clippy is left to the nightly, as on a pull request, but no
+# --stop-at-failure: a row not started would count as checked, and the next
+# run would start after it. A push range that changes tools/cts/deps.toml
+# also runs job `image`: the machine image's next generation (see that job).
 #
 # A pull request runs the rows its diff reaches: `check.sh --no-clippy
 # --changed <merge base>`, where the merge base is that of the base branch
@@ -71,27 +76,23 @@ name: gate
 on:
   pull_request:
     branches: [main]
-  # A merge to main that changes tools/cts/deps.toml starts only the `image`
-  # job below (job `check` skips a push): the machine image's next
-  # generation, so that the pull requests after it start warm (see `image`).
   push:
     branches: [main]
-    paths: [tools/cts/deps.toml]
   schedule:
     - cron: "0 17 * * *" # 02:00 JST
   workflow_dispatch:
 
 permissions:
   contents: read
-  actions: read # the first step reads this workflow's earlier runs
+  actions: read # this workflow's earlier runs (steps `seen` and `range`)
   pull-requests: read # and whether a pull request is still open
 
 # A pull request's run is replaced by the next push to it. The nightly and a
-# dispatched run are one per commit and never cancelled. A push's run (the
-# image job alone) has a group of its own, so it never holds back or replaces
-# the nightly of the same commit.
+# dispatched run are one per commit and never cancelled. The push runs on main
+# are one group of their own: one runs at a time, to its end, and GitHub keeps
+# only the newest waiting one, cancelling the older before they start.
 concurrency:
-  group: gate-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.event_name == 'push' && format('image-{0}', github.sha) || github.sha }}
+  group: gate-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.event_name == 'push' && 'push-main' || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -120,12 +121,11 @@ jobs:
           echo "This check stays red on purpose: nothing checked this pull request."
           exit 1
   check:
-    # Only the schedule, a dispatch and a pull request from a branch of this
-    # repository (header, "Pull requests from a fork"). A fork's pull request
-    # gets `outside` above; its head.repo is null when the fork is gone, and
-    # null is not this repository either. A push to main (a deps.toml
-    # change) runs the image job alone, never the rows.
-    if: github.event_name != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    # A push to main, the schedule, a dispatch and a pull request from a
+    # branch of this repository (header, "Pull requests from a fork"). A
+    # fork's pull request gets `outside` above; its head.repo is null when the
+    # fork is gone, and null is not this repository either.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     # A yakogl-gate runner that connected made for this run: the run-bound
     # label keeps GitHub from handing the runner to another queued job, so
     # connected's order (red-main fix, runs on main, then the oldest approved
@@ -179,8 +179,8 @@ jobs:
       # run again (it may have been the runner's fault). A pull request's run
       # waits in the queue for hours, and GitHub does not drop it when the pull
       # request is closed (on 2026-10-25 34 of the 106 queued runs were of
-      # closed pull requests): such a run checks nothing anyone will read. A pull request still open and a run by hand
-      # always run.
+      # closed pull requests): such a run checks nothing anyone will read. A
+      # pull request still open, a push and a run by hand always run.
       - id: seen
         env:
           GH_TOKEN: ${{ github.token }}
@@ -218,8 +218,8 @@ jobs:
         run: |
           : > "$RUNNER_TEMP/gitconfig"
           echo "GIT_CONFIG_GLOBAL=$RUNNER_TEMP/gitconfig" >> "$GITHUB_ENV"
-      # The whole history, so that the base branch and the merge base are
-      # here for `--changed`.
+      # The whole history, so that the base branch and the merge base, or the
+      # commit of the last finished push run, are here for `--changed`.
       - uses: actions/checkout@v4
         if: steps.seen.outputs.run == 'true'
         with:
@@ -362,6 +362,40 @@ jobs:
           echo "merge base with origin/$BASE_REF: $base"
           "$RUNNER_TEMP/gate-run.sh" "$RUNNER_TEMP/gate.pgid" tools/check.sh --no-clippy --stop-at-failure --changed "$base" 2>&1 | tee build/gate-ci.log
           test "${PIPESTATUS[0]}" -eq 0
+      # A push to main: the landings since the last push run that finished,
+      # not this push's own diff (tools/ci/push_range.py: the runs of the
+      # pushes between were cancelled while they waited). No such run, or its
+      # commit is no ancestor: every row.
+      - id: range
+        name: the landings this push run covers
+        if: steps.seen.outputs.run == 'true' && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I tools/ci/push_range.py >> "$GITHUB_OUTPUT"
+      # The rows are chosen by the nightly's reads record, as for a pull
+      # request; without one, every row. ARGS is words: options and a commit.
+      - name: tools/check.sh --no-clippy --changed <last finished push run> (a push to main, the rows its landings reach, clippy left to the nightly)
+        if: steps.seen.outputs.run == 'true' && github.event_name == 'push'
+        env:
+          ARGS: ${{ steps.range.outputs.args }}
+          GH_TOKEN: ${{ github.token }}
+          YAKOGL_CHECK_RECORD: ${{ github.sha }}
+        run: |
+          mkdir -p build/reads-main
+          if python3 -I tools/ci/fetch_reads_record.py build/reads-main/record.json; then
+            export YAKOGL_CHECK_READS=$PWD/build/reads-main/record.json
+          fi
+          # shellcheck disable=SC2086
+          "$RUNNER_TEMP/gate-run.sh" "$RUNNER_TEMP/gate.pgid" tools/check.sh $ARGS 2>&1 | tee build/gate-ci.log
+          test "${PIPESTATUS[0]}" -eq 0
+      # What makes this run the base of the next one: check.sh's summary is at
+      # the end of its log, whatever the rows' verdicts. A run cut before it
+      # leaves its landings to the next run. push_range.py finds this step by
+      # its name (RAN_STEP).
+      - name: every picked row has a verdict (the next push run starts from here)
+        if: always() && steps.seen.outputs.run == 'true' && github.event_name == 'push'
+        run: |
+          tail -n 2 build/gate-ci.log | grep -E '^check\.sh: [0-9]+ ok, [0-9]+ failed, '
       # A test row uses cargo-nextest when the runner has it (~/.cargo/bin,
       # on PATH above) and runs the binaries itself otherwise.
       # A run on main records the test binaries that passed
@@ -370,7 +404,7 @@ jobs:
       # skips a binary whose key is recorded. A pull request's run only
       # reads the record, so it reuses only passes of what is on main.
       - name: tools/check.sh (every row, main, nightly or by hand)
-        if: steps.seen.outputs.run == 'true' && github.event_name != 'pull_request'
+        if: steps.seen.outputs.run == 'true' && github.event_name != 'pull_request' && github.event_name != 'push'
         # A pull request's whole-suite test rows build only the test targets
         # that hold code in the row's feature set (tools/check.sh,
         # live_test_targets). This run builds and runs every target and
@@ -478,17 +512,26 @@ jobs:
       - name: the gate host as a notice (end, with pressure deltas and wall time)
         if: always() && steps.seen.outputs.run == 'true'
         run: bash tools/ci/host_notice.sh end || true
-  # A red run on main is a fix task (docs/ci.md, "The nightly: a red one is a
-  # fix task"): tools/ci/red_main_issue.py reads the failed rows from the
-  # log check.sh left in the artifact, the commits since the last green run
-  # on main, and opens an issue labelled nightly-red and bug, titled
-  # "main red: <rows>", or comments on the one already open (one notice per
-  # red episode: the new issue). Only on main: a pull request's ref is
-  # refs/pull/N/merge, so its runs never reach this job, and the event is
-  # checked as well. A job of its own, not a step of `check`: the token's
-  # `issues: write` is given to this job alone, which runs no code of the
-  # tree but the script, on a GitHub-hosted runner, so no self-hosted runner
-  # waits for it and no pull request's run ever holds that token.
+  # Whether the landings a push run covers change tools/cts/deps.toml: the
+  # range of job `check`, from the same script, for the job `image` below. On
+  # a GitHub-hosted runner, so that no machine of the pool starts for it. The
+  # whole history without its files' contents, and the script's directory.
+  push-range:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      deps: ${{ steps.range.outputs.deps }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: tools/ci
+      - id: range
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I tools/ci/push_range.py >> "$GITHUB_OUTPUT"
   # The machine image's next generation. connected captures a CI machine as
   # the image's next generation when its job on main ends green
   # ([environment.ci] refresh = "main"). The only job on main used to be
@@ -502,8 +545,8 @@ jobs:
   # prepared, whatever the rows of `check` do. It runs beside `check` on
   # the nightly and on a dispatch, never on a pull request.
   #
-  # It also runs alone on a merge to main that changes tools/cts/deps.toml
-  # (the push trigger above). A job-built entry a merge adds is missing on
+  # It also runs on a push to main whose range (job `push-range`) changes
+  # tools/cts/deps.toml. A job-built entry a merge adds is missing on
   # every machine until the next generation; with the nightly as the only
   # generation, every pull request's job built it in its environment step
   # until 17:00 UTC (16-34 minutes each in runs 51437306667, 51207546603,
@@ -513,7 +556,11 @@ jobs:
   # (gate-warm-check.sh: a warning, not a failure, since the image's age is
   # not the change's fault).
   image:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: push-range
+    # `push-range` is skipped on the nightly and a dispatch, hence
+    # !cancelled(); when it failed, whether deps.toml changed is not known and
+    # the image is made.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && !cancelled() && (github.event_name != 'push' || needs.push-range.outputs.deps != 'false')
     runs-on: [self-hosted, Linux, X64, yakogl-gate, "connected-run-${{ github.run_id }}"]
     timeout-minutes: 90
     env:
@@ -537,6 +584,17 @@ jobs:
           export-env: 'false'
           warm-check: after
 
+  # A red run on main is a fix task (docs/ci.md, "The nightly: a red one is a
+  # fix task"): tools/ci/red_main_issue.py reads the failed rows from the
+  # log check.sh left in the artifact, the commits since the last green run
+  # on main, and opens an issue labelled nightly-red and bug, titled
+  # "main red: <rows>", or comments on the one already open (one notice per
+  # red episode: the new issue). Only on main: a pull request's ref is
+  # refs/pull/N/merge, so its runs never reach this job, and the event is
+  # checked as well. A job of its own, not a step of `check`: the token's
+  # `issues: write` is given to this job alone, which runs no code of the
+  # tree but the script, on a GitHub-hosted runner, so no self-hosted runner
+  # waits for it and no pull request's run ever holds that token.
   red-main:
     needs: check
     # the job's result, not failure()/cancelled(): a job cut at its own
