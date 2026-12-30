@@ -1849,13 +1849,18 @@ static int case_uniform(void)
 		la = glGetAttribLocation(prog3, "a_pos");
 		lc = glGetAttribLocation(prog3, "a_color");
 		pr_info("gl_test:   bound a_pos -> %d, a_color -> %d (link %d)\n", la, lc, ok3);
-		if (!ok3 || la != 3 || lc != 1)
-			ok = false;
+		/* an attribute without a binding gets a free location of the
+		 * library's choice (ES 2.0.25 section 2.10.4) */
+		if (!ok3 || la != 3 || lc < 0 || lc == la)
+			return -1;
 		glUseProgram(prog3);
 		glUniform4f(glGetUniformLocation(prog3, "u_color"), 1.0f, 0.0f, 1.0f, 1.0f);
 		glDisableVertexAttribArray(0);
+		glDisableVertexAttribArray(1);
 		glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, sizeof(struct pc_vertex), (const void *)0);
 		glEnableVertexAttribArray(3);
+		glVertexAttribPointer(lc, 4, GL_FLOAT, GL_FALSE, sizeof(struct pc_vertex), (const void *)16);
+		glEnableVertexAttribArray(lc);
 		glClear(GL_COLOR_BUFFER_BIT);
 		glDrawArrays(GL_TRIANGLES, 0, 3);
 		glFinish();
@@ -1864,9 +1869,12 @@ static int case_uniform(void)
 		read_topdown();
 		ok &= expect_px("magenta via attribute 3", 32, 40, 0xffff00ff, 0);
 		glDisableVertexAttribArray(3);
+		glDisableVertexAttribArray(lc);
 		glUseProgram(prog);
 		glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(struct pc_vertex), (const void *)0);
+		glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, sizeof(struct pc_vertex), (const void *)16);
 		glEnableVertexAttribArray(0);
+		glEnableVertexAttribArray(1);
 	}
 
 	/* frames 3/4: a vertex-shader uniform (mvp.vert: gl_Position = u_mvp *
