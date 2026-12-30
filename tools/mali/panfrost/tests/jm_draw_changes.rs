@@ -31,7 +31,7 @@ use yakogl::gl::framebuffer::{
 use yakogl::gl::program::*;
 use yakogl::gl::shader::{glCompileShader, glCreateShader, glShaderSource};
 use yakogl::gl::state::*;
-use yakogl::gl::texture::{glBindTexture, glGenTextures, glTexImage2D, glTexParameteri};
+use yakogl::gl::texture::{glActiveTexture, glBindTexture, glGenTextures, glTexImage2D, glTexParameteri};
 use yakogl::gl::vertex::{
     glDisableVertexAttribArray, glEnableVertexAttribArray, glVertexAttrib4f, glVertexAttribPointer,
 };
@@ -962,4 +962,56 @@ fn render_target() -> String {
         let t = RgbRenderTarget::unpack(r.array(at)).unwrap();
         format!("{:?} {:?} {} {:08x}", t.internal_format, t.writeback_format, t.srgb, t.clear.color_0)
     })
+}
+
+/// A draw whose descriptors and uniforms are more than the back end composes
+/// at once (`STAGE_BYTES`, src/mali/backend.rs): both stages' uniform arrays
+/// indexed by an input, so that they stay in uniform buffers, and a texture
+/// a unit. The fragment stage's array grows by 64 bytes from one program to
+/// the next, so that the room ends at one block of the draw after another.
+/// Other values change the uniform blocks and no other byte; a descriptor's
+/// unused bits, which the reader refuses when set, are zero.
+#[test]
+fn a_draw_larger_than_the_stage_is_whole() {
+    const UNITS: usize = 8;
+    let _turn = Turn::take();
+    context(2);
+    // SAFETY: as above.
+    unsafe {
+        scene();
+        for i in 0..UNITS as u32 {
+            glActiveTexture(GL_TEXTURE0 + i);
+            texture(4, 4, 0x11 * (i as u8 + 1));
+        }
+        for vec4s in (4..200).step_by(4) {
+            let vs = "attribute vec4 p;\nattribute vec4 a;\nuniform vec4 far[380];\nvarying vec4 v;\n\
+                      void main() { gl_Position = p + far[int(a.x)]; v = a; }\n";
+            let fs = format!(
+                "precision highp float;\nvarying vec4 v;\nuniform vec4 near[{vec4s}];\nuniform sampler2D t[{UNITS}];\n\
+                 void main() {{ gl_FragColor = near[int(v.x)]{}; }}\n",
+                (0..UNITS).map(|i| format!(" + texture2D(t[{i}], v.xy)")).collect::<String>()
+            );
+            let p = program(vs, &fs);
+            for i in 0..UNITS {
+                glUniform1i(at(p, &format!("t[{i}]")), i as i32);
+            }
+            let places = [(at(p, "far[0]"), 380), (at(p, "near[0]"), vec4s)];
+            let s = check(
+                &format!("a fragment array of {vec4s}"),
+                &["fs block 0", "vs block 0"],
+                |k| {
+                    for (l, n) in places {
+                        let v: Vec<f32> = (0..4 * n).map(|i| [-1.5, -2.5][k] - i as f32).collect();
+                        glUniform4fv(l, n, v.as_ptr());
+                    }
+                },
+                triangle,
+            );
+            for (block, n) in [("vs block 0", 380), ("fs block 0", vec4s)] {
+                let want: Vec<String> = (0..4 * n).map(|i| hex(-2.5 - i as f32)).collect();
+                assert!(s[block].starts_with(&want.join(" ")), "{block} of {vec4s}");
+            }
+            glDeleteProgram(p);
+        }
+    }
 }
