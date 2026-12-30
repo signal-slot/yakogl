@@ -267,15 +267,18 @@ ADV7535 HDMI output. The criterion above stays as it is for this board; the
 access is complete from the farm; the GPU back end is selected by one Cargo
 feature; a standalone boot from the board's own eMMC has run (its slice);
 our image powers the GPU and the 800x800 offscreen read-back in `gl_test`
-passes against its reference; the display image comes up at 800x800 inside
-the HDMI frame, and the board sends the Waveshare panel's mode (their
-slices); one whole dEQP-GLES2 tree has run with no Fail
+passes against its reference; from a cold start the board sends the mode of
+the Waveshare panel's own EDID, 800x800, and the panel shows our picture,
+seen by the farm's camera and not compared pixel by pixel
+(`tools/cts/log/2026-12-29-imx8mn-display-06f8cfba/`); one whole dEQP-GLES2
+tree has run with no Fail
 (`tools/cts/log/2026-12-27-imx8mn-gles2-6a32cc26/`), and the family rules in
 `tools/cts/imx8mn-gles2-families/` name its not-pass cases. What is open: the
 three benchmarks (a glmark2 board run waits for a session), and the
-NanoKVM region compare of the 800x800 picture, since the NanoKVM loses
-capture on our signal while it keeps Linux's; the suspect is a difference
-in the signal, which `docs/notes/imx8mn-display-800x800.md` follows. Its
+NanoKVM region compare of the 800x800 picture inside 1920x1080, which has no
+result yet: the board's HDMI output was last recorded on the Waveshare panel,
+not on the NanoKVM, and no run forced to 1920x1080 has a slice
+(`docs/notes/imx8mn-display-800x800.md`). Its
 findings so far (the panel's timing, the path's mode limits, what the HDMI
 path accepted on the board) are there, the GPU facts in
 `docs/notes/pre-study-imx8mn-evk.md` and `docs/notes/imx8mn-gc-differences.md`.
