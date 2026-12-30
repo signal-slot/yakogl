@@ -844,7 +844,7 @@ pub fn ts_resolve(c: &TsResolve) -> Words {
 //
 // Where gc-tiled-window.md differs from Mesa: the note refuses a window whose
 // width is not a multiple of 16 or height not of 4 (its 1366x768 example,
-// after `tiled_rt::spec_of`); Mesa resolves such a window when the
+// after the shadow rule, `spec_of`); Mesa resolves such a window when the
 // destination is padded for the widened rectangle, and so does
 // [`swap_resolve`] given [`WindowResolve::dst_pitch`] and
 // [`WindowResolve::dst_rows`]. The note names no size floor of the LCDIF:
@@ -858,7 +858,7 @@ pub const RS_STRIDE_MAX: u32 = 0x0003_ffff;
 /// `VIVS_RS_WINDOW_SIZE_WIDTH__MASK` / `_HEIGHT__MASK`: the window fields.
 pub const RS_WINDOW_MAX: u32 = 0xffff;
 /// Bytes a pixel of a window this resolve takes: 32-bit only (the note's
-/// window shadow is `tiled_rt::BPP`'s 4 bytes; RGB565 is not in the design).
+/// window shadow is 4 bytes a pixel; RGB565 is not in the design).
 pub const WINDOW_BPP: u32 = 4;
 
 /// The swap resolve of one window buffer: the tiled shadow into the linear

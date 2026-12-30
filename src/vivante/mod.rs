@@ -43,7 +43,6 @@
 //! | [`pe_target`] | the pure helpers of a tiled colour target (padded size, stride, the 128-bit planes, `Target`, `Bound`) |
 //! | [`wide_target`] | the tiled shadow a 64-bit colour target is rendered into |
 //! | [`tiled_rt`] | the tiled shadow of a 32-bit colour target, resolved back by the resolve engine in the same stream (`gc_tiled_rt`, off by default) |
-//! | `gc_tiled_sample` | knob (`gc_debug_set_tiled_sample`, `test-knobs`, off by default; needs `gc_tiled_rt`): W10, a single-level RGBA8 texture sampled straight from its [`tiled_rt`] shadow in the open stream, its copy back moved to the end of the stream or before the next draw that reads the storage |
 //! | [`knobs_lane_z`] | the lane-z literal knob (`gc_debug_set_lane_z_literals`, `test-knobs`; the profile's placement by default): float literals forced into f20 immediates or the constant file, for the STM32MP257F's A/B run |
 //! | [`knob_colorout_t1`] | the colour-output knob (`gc_debug_set_colorout_t1`, `test-knobs`, off by default): a fragment shader's colour output tries `t1` first, for the STM32MP257F's A/B run |
 //! | [`knob_vs_out_quarter`] | the vertex-output quarter knob (`gc_debug_set_vs_out_quarter`, `test-knobs`, off by default): `VS_HALTI5_UNK008A0`'s quarter word on the STM32MP257F, for its A/B run |

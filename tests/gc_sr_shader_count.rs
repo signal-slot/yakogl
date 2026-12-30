@@ -14,11 +14,6 @@
 //! shader longer fails, one that makes it shorter passes and may lower the
 //! ceiling. No total is kept: the run prints it.
 //!
-//! The four fragment programs are also held against W6's fallback rule,
-//! `yakogl::vivante::tiled_rt::long_program` at `LONG_PROGRAM_INSTRS` (64):
-//! the verdicts below come from the entries of `GLMARK2` (always) and from
-//! the compiled `usc_dw` (with the corpus). None of the four is long.
-//!
 //! The glmark2 texts are GPL-3.0 and never committed: they are read from the
 //! host harness's corpus (`GLMARK2_CORPUS`, by default
 //! `build/glmark2-host/shaders`, which `tools/hostharness/glmark2/run.sh
@@ -42,19 +37,12 @@ use core::ffi::c_char;
 use std::path::Path;
 use std::sync::Mutex;
 use yakogl::shaderc::{ShcShader, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
-use yakogl::vivante::tiled_rt::{long_program, LONG_PROGRAM_INSTRS};
 
 /// The compiler keeps its output in one arena that every compile resets.
 static COMPILING: Mutex<()> = Mutex::new(());
 
-/// Instructions and temporaries of one compile.
+/// Instructions (`usc_dw`, the shader code's dwords, four an instruction) and temporaries of one compile.
 fn count(stage: u32, src: &str) -> (u32, u32) {
-    let (usc_dw, t) = compile(stage, src);
-    (usc_dw / 4, t)
-}
-
-/// The shader code's dwords (`usc_dw`, four an instruction) and temporaries of one compile.
-fn compile(stage: u32, src: &str) -> (u32, u32) {
     let _g = COMPILING.lock().unwrap_or_else(|e| e.into_inner());
     yakogl::shaderc::online::backend::forget_compiled();
     let (mut sh, mut log) = (ShcShader::ZERO, [0 as c_char; 1024]);
@@ -64,7 +52,7 @@ fn compile(stage: u32, src: &str) -> (u32, u32) {
     let rc = unsafe { f(stage, text.as_ptr() as *const c_char, &mut sh, log.as_mut_ptr(), log.len()) };
     let msg: String = log.iter().take_while(|c| **c != 0).map(|c| *c as u8 as char).collect();
     assert_eq!(rc, 0, "compile failed: {msg}");
-    (sh.usc_dw, sh.temps.into())
+    (sh.usc_dw / 4, sh.temps.into())
 }
 
 /// (text hash, stage, ceilings of ours: instructions and temps, etna_shc's in the comment)
@@ -78,30 +66,6 @@ const GLMARK2: [(&str, &str, u32, u32); 8] = [
     ("7215f4f5052a383c", "vert", 19, 5),  // refract vertex; etna 19, 5
     ("3fae89c9ab969ea3", "frag", 51, 10), // refract fragment; etna 48, 6
 ];
-
-/// (fragment text hash, the program, `long_program`'s verdict at
-/// `LONG_PROGRAM_INSTRS`): the four fragment programs of `GLMARK2` and W6's
-/// fallback rule over them.
-const FRAGMENT_LONG: [(&str, &str, bool); 4] = [
-    ("3fae89c9ab969ea3", "refract", false),
-    ("cf4bf899d84af04d", "ground", false),
-    ("928e172a68b7f175", "depth", false),
-    ("474800a67afed087", "horse", false),
-];
-
-/// `FRAGMENT_LONG` agrees with `long_program` at `LONG_PROGRAM_INSTRS` on the
-/// instructions `GLMARK2` gives each; needs no corpus.
-fn pinned_fragments_against_long_program(wrong: &mut Vec<String>) {
-    assert_eq!(LONG_PROGRAM_INSTRS, 64, "the threshold this file's verdicts were written for");
-    for (hash, name, long) in FRAGMENT_LONG {
-        let instrs = GLMARK2.iter().find(|p| p.0 == hash && p.1 == "frag").map(|p| p.2).expect("a GLMARK2 entry");
-        let got = long_program(instrs * 4, LONG_PROGRAM_INSTRS);
-        println!("gc7000 {name} fragment: {instrs} instructions, long_program at {LONG_PROGRAM_INSTRS}: {got}");
-        if got != long {
-            wrong.push(format!("{name} fragment: long_program({instrs} instructions) is {got}, pinned {long}"));
-        }
-    }
-}
 
 const HEAD: &str = "precision mediump float;\nvarying vec4 a;\nvarying vec4 b;\n";
 
@@ -143,7 +107,6 @@ fn micro() -> Vec<(&'static str, u32, String, u32)> {
 #[test]
 fn shadow_and_refract_shaders_count() {
     let mut wrong = Vec::new();
-    pinned_fragments_against_long_program(&mut wrong);
     for (name, stage, src, want) in micro() {
         let (n, t) = count(stage, &src);
         println!("gc7000 micro {name}: {n} instructions, {t} temps (ceiling {want})");
@@ -152,7 +115,7 @@ fn shadow_and_refract_shaders_count() {
         }
     }
 
-    assert!(wrong.is_empty(), "a shader grew past its ceiling, or a long-program verdict moved:\n{}", wrong.join("\n"));
+    assert!(wrong.is_empty(), "a shader grew past its ceiling:\n{}", wrong.join("\n"));
 }
 
 #[test]
@@ -178,21 +141,13 @@ fn glmark2_shadow_and_refract_shaders_count() {
             files.iter().find(|f| f.ends_with(&suffix)).unwrap_or_else(|| panic!("{} has no *{suffix}", dir.display()));
         let src = std::fs::read_to_string(dir.join(f)).expect("a shader file");
         let stage = if ext == "vert" { SHC_STAGE_VERTEX } else { SHC_STAGE_FRAGMENT };
-        let (usc_dw, t) = compile(stage, &src);
-        let n = usc_dw / 4;
+        let (n, t) = count(stage, &src);
         println!("gc7000 {f}: {n} instructions, {t} temps (ceilings {want_n}, {want_t})");
         if n > want_n || t > want_t {
             wrong.push(format!("{f}: {n} instructions {t} temps, ceilings {want_n} {want_t}"));
         }
-        if let Some((_, name, long)) = FRAGMENT_LONG.iter().find(|l| l.0 == hash) {
-            let got = long_program(usc_dw, LONG_PROGRAM_INSTRS);
-            println!("gc7000 {name} fragment: usc_dw {usc_dw}, long_program at {LONG_PROGRAM_INSTRS}: {got}");
-            if got != *long {
-                wrong.push(format!("{f}: long_program(usc_dw {usc_dw}) is {got}, pinned {long}"));
-            }
-        }
         total += n;
     }
     println!("gc7000 shadow and refract: {total} instructions in the eight (etna_shc 105)");
-    assert!(wrong.is_empty(), "a shader grew past its ceiling, or a long-program verdict moved:\n{}", wrong.join("\n"));
+    assert!(wrong.is_empty(), "a shader grew past its ceiling:\n{}", wrong.join("\n"));
 }

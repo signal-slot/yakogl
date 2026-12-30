@@ -504,37 +504,6 @@ fn tiled_rt_on() -> bool {
     }
 }
 
-/// W10 (docs/notes/gc-tiled-wire.md): a single-level RGBA8 texture whose
-/// storage has a TILED shadow in the open stream is sampled straight from the
-/// shadow, and a draw that samples it so needs no RS copy back before it
-/// (`tiled_rt.rs`, [`Phase::Sampled`]). Off unless this is set, and it needs
-/// [`gc_debug_tiled_rt`] on too. A test knob, as that one.
-#[cfg(feature = "test-knobs")]
-#[no_mangle]
-pub static mut gc_debug_tiled_sample: i32 = 0;
-
-/// Set [`gc_debug_tiled_sample`].
-#[cfg(feature = "test-knobs")]
-#[no_mangle]
-pub extern "C" fn gc_debug_set_tiled_sample(on: i32) {
-    // SAFETY: single-threaded by contract; a plain store of an int.
-    unsafe { core::ptr::addr_of_mut!(gc_debug_tiled_sample).write(on) }
-}
-
-/// `gc_debug_tiled_sample` and `gc_debug_tiled_rt` are both set; false in a
-/// build without `test-knobs`.
-fn tiled_sample_on() -> bool {
-    #[cfg(feature = "test-knobs")]
-    {
-        // SAFETY: as in `tiled_rt_on`.
-        tiled_rt_on() && unsafe { core::ptr::addr_of!(gc_debug_tiled_sample).read() != 0 }
-    }
-    #[cfg(not(feature = "test-knobs"))]
-    {
-        false
-    }
-}
-
 /// Does a draw into `target` render tiled, and where: the open stream's
 /// `Active` shadow ([`Track::takes`]), or a level of an owned mip chain while
 /// the chain is recorded (`mipmap::owned_level_target`).
@@ -634,22 +603,6 @@ fn owned_target_refusal(gl: &GlesDraw) -> Option<&'static str> {
 fn trt_ts_clear(trt: Option<u64>) -> Option<u32> {
     let t = g().trt;
     trt.filter(|&s| t.takes(t.spec.gpu) == Some(s) && tiled_rt::ts_of(s).is_some()).and(t.ts_clear)
-}
-
-/// The sampler words that read `t` straight from the open stream's shadow
-/// (W10), or `None` for today's descriptor: the knob is on, the stream
-/// tracks a shadow of `t`'s storage that holds its newest pixels and is not
-/// being drawn into ([`Phase::InStep`] or [`Phase::Sampled`]), and `t` is
-/// that whole storage as one level ([`tiled_rt::sampler_words_of`]).
-pub(super) fn tiled_rt_sample(t: &GlesTextureBind) -> Option<tiled_rt::SamplerWords> {
-    let trt = g().trt;
-    /* W8: a valid TS leaves cleared tiles unwritten in the shadow, and the
-     * sampler reads no TS (TX_CTRL 0): the storage, which the TS-sourced
-     * copy back made current, is read instead */
-    if !tiled_sample_on() || !matches!(trt.phase, Phase::InStep | Phase::Sampled) || trt.ts_clear.is_some() {
-        return None;
-    }
-    tiled_rt::sampler_words_of(t, &trt.spec, trt.shadow)
 }
 
 /// GL_LUMINANCE, GL_ALPHA and GL_LUMINANCE_ALPHA textures are stored narrow
@@ -3000,7 +2953,7 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
     } else if trt.is_some() && owned_target(gl) {
         owned_stride(gl)
     } else if trt.is_some() {
-        tiled_rt::stride(gl.target_w)
+        super::layout::stride(Layout::Tiled, gl.target_w, 4, true)
     } else {
         /* tex_pitch(w), or a view's wider pitch (draw_pitch) */
         crate::backend::draw_pitch(gl) * gles_surf_bytes_per_pixel(gl.target_format)
@@ -4010,12 +3963,7 @@ fn tiled_rt_untile(w: &mut GcCmd, t: &Track) {
 ///   sample the storage, or draw into it) finds it current. A draw into the
 ///   storage itself leaves nothing in step.
 ///
-/// - Into none, with `gc_tiled_sample` on (W10): a draw that samples the
-///   shadow straight and reads and writes nothing else of its storage
-///   (`tiled_rt::needs_copy_back`) leaves the copy back owed
-///   ([`Phase::Sampled`]) instead.
-///
-/// While a shadow is `Active` or `Sampled` the stream keeps
+/// While a shadow is `Active` the stream keeps
 /// [`tiled_rt::RESERVE_WORDS`] free for its write-back.
 fn tiled_rt_enter(gl: &GlesDraw, want: Option<(Spec, u64)>) {
     let g = g();
@@ -4027,8 +3975,6 @@ fn tiled_rt_enter(gl: &GlesDraw, want: Option<(Spec, u64)>) {
                 if cur.phase == Phase::InStep {
                     w.cap = w.cap.saturating_sub(tiled_rt::RESERVE_WORDS);
                 }
-                /* a `Sampled` shadow holds the newest pixels: drawn into
-                 * again with no tile-in, its reserve already kept */
                 g.trt.phase = Phase::Active;
                 return;
             }
@@ -4045,11 +3991,6 @@ fn tiled_rt_enter(gl: &GlesDraw, want: Option<(Spec, u64)>) {
         }
         None => {
             if cur.phase.owes_copy_back() {
-                /* W8: not with a valid TS, which the sampler would not read */
-                if tiled_sample_on() && cur.ts_clear.is_none() && !tiled_rt_needs_copy_back(gl, &cur.spec) {
-                    g.trt.phase = Phase::Sampled;
-                    return;
-                }
                 tiled_rt_untile(w, &cur);
                 g.trt.phase = Phase::InStep;
             }
@@ -4058,16 +3999,6 @@ fn tiled_rt_enter(gl: &GlesDraw, want: Option<(Spec, u64)>) {
             }
         }
     }
-}
-
-/// [`tiled_rt::needs_copy_back`] of draw `gl`: its bindings of both stages,
-/// and whether one of its colour targets is the shadow's storage.
-fn tiled_rt_needs_copy_back(gl: &GlesDraw, spec: &Spec) -> bool {
-    let fs = &gl.textures[..(gl.num_textures as usize).min(gl.textures.len())];
-    let vs = &gl.vs_textures[..(gl.num_vs_textures as usize).min(gl.vs_textures.len())];
-    let n = (gl.num_targets as usize).min(gl.targets.len());
-    let writes = gl.target_gpu == spec.gpu || gl.targets[..n].iter().any(|t| t.gpu == spec.gpu);
-    tiled_rt::needs_copy_back(fs, vs, spec, writes)
 }
 
 /// The GL core drops the storage `[base, base + bytes)`: a shadow of it in
@@ -4257,7 +4188,7 @@ fn rs_clear_of(gl: &GlesDraw, ds: (u32, u32, u32)) -> Option<rs_clear::Clear> {
         /* into a tiled shadow, the fill covers the shadow's whole (exact)
          * size: a constant fill is the same in every layout */
         let (addr, pitch) = match trt_takes(gl.target_gpu) {
-            Some(shadow) => (shadow as u32, tiled_rt::stride(w)),
+            Some(shadow) => (shadow as u32, super::layout::stride(Layout::Tiled, w, 4, true)),
             None => (gl.target_gpu as u32, crate::backend::draw_pitch(gl) * 4),
         };
         Some(rs_clear::ColourClear {

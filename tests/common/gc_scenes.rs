@@ -623,10 +623,9 @@ pub fn run_with(gpu: Gpu, scene: impl FnOnce() -> Box<dyn FnMut()>, hooks: Hooks
 /// core's linear chain, as on any stand-in table. A product build has no
 /// such state: there a colour 2D texture is TILED storage of its own,
 /// rendered into and sampled in place (docs/notes/gc-tiled-storage.md), with
-/// no tiled shadow, so no tile-in and no copy back for `gc_tiled_rt` and
-/// `gc_tiled_sample` to add or drop, and no shadow for
-/// W8 and W9 to clear. The tests that pin what those knobs and the
-/// depth-view modes do to a linear texture call this; they go with the code
+/// no tiled shadow, so no tile-in and no copy back for `gc_tiled_rt` to
+/// add, and no shadow for W8 and W9 to clear. The tests that pin what that
+/// knob and the depth-view modes do to a linear texture call this; they go with the code
 /// they pin (tiled_rt.rs, ds_cache.rs, depth_sample.rs).
 pub fn linear_storage() {
     // SAFETY: the rig's lock is held and a table is installed; the table is
