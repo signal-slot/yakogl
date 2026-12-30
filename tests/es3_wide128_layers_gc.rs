@@ -18,7 +18,7 @@
 //! the size, stride and slice words, and the sampler's LOD clamps.
 //!
 //! - The tests that always run read the layout out of the public API
-//!   (`tiled_layout`, `second_plane_offset`, `copy_bpp`) for a cube of six
+//!   (`owned::layout_of`, `Layout::second_plane_offset`) for a cube of six
 //!   faces, a 2D array of three layers and a 3D texture of four slices, each
 //!   with three levels.
 //! - The draw tests go through the GL API on the stand-in OSAL
@@ -57,7 +57,6 @@ use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::regs::*;
-use yakogl::vivante::tex_geom::copy_bpp;
 use yakogl::vivante::texture::wide128_sampled;
 
 const COMMON_3D: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/driver/src/vivante/hw/common_3d.xml.h"));
@@ -394,7 +393,7 @@ fn bind_of(class: u8, s: &Shape) -> GlesTextureBind {
 
 /* ---- the layout, from the API ------------------------------------------- */
 
-/// The copy of a layered 128-bit texture: a level starts on 64 bytes, holds
+/// The storage of a layered 128-bit texture: a level starts on 64 bytes, holds
 /// every layer's plane 0 and then every layer's plane 1, and the next level
 /// starts after both. Plane 1 is the level's layer-planes into the level: a
 /// volume's level holds its own depth (Mesa's setup_miptree).
@@ -402,8 +401,6 @@ fn bind_of(class: u8, s: &Shape) -> GlesTextureBind {
 fn the_second_plane_follows_every_layer_of_the_first() {
     for s in SHAPES {
         for class in WIDE {
-            let t = bind_of(class.1, s);
-            assert_eq!(copy_bpp(&t), 8, "{}: a plane's texel", s.name);
             assert_eq!(layout_for(class.1, s).plane_bpp(), 8, "{}: owned plane's texel", s.name);
             let lay = layout_for(class.1, s);
             let off: Vec<usize> = (0..s.levels as usize).map(|l| lay.level[l].off as usize).collect();

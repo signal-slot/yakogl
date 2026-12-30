@@ -589,11 +589,17 @@ fn a_companion_follows_its_stages_own_slots_and_never_leaves_the_array() {
     assert_eq!(companion_slot(16, 16, 0), None, "past slot 31");
 }
 
+/// Bytes a texel takes in one plane of the owned storage of class `format`.
+fn plane_bpp(format: u8) -> u32 {
+    use yakogl::vivante::owned::layout_of;
+    layout_of(GLES_TEXTYPE_2D, format, 8, 4, 1, 1).expect("an owned layout").plane_bpp()
+}
+
 /// Plane 1 of a level starts half-way into it, after plane 0's layers of
 /// `align4(w) * align4(h) * 8` bytes (Mesa etnaviv_resource.h:91-94).
 #[test]
 fn the_second_plane_starts_half_way_into_each_level() {
-    use yakogl::vivante::tex_geom::{copy_bpp, second_plane_offset, tiled_layout};
+    use yakogl::vivante::tex_geom::{second_plane_offset, tiled_layout};
     let t = GlesTextureBind { width: 13, height: 6, layers: 4, mip_levels: 4, ..bind(GLES_TEXFMT_RGBA32UI) };
     let (off, total) = tiled_layout(13, 6, 4, 4, 16);
     let planes = [16 * 8 * 8 * 4, 8 * 4 * 8 * 4, 4 * 4 * 8 * 4, 4 * 4 * 8 * 4];
@@ -602,9 +608,9 @@ fn the_second_plane_starts_half_way_into_each_level() {
         let end = if l < 3 { off[l + 1] } else { total };
         assert_eq!(end - off[l], 2 * p, "level {l}: the two planes");
     }
-    assert_eq!(copy_bpp(&t), 8);
-    assert_eq!(copy_bpp(&bind(GLES_TEXFMT_RGBA16F)), 8);
-    assert_eq!(copy_bpp(&bind(GLES_TEXFMT_RGBA8)), 4);
+    assert_eq!(plane_bpp(GLES_TEXFMT_RGBA32UI), 8);
+    assert_eq!(plane_bpp(GLES_TEXFMT_RGBA16F), 8);
+    assert_eq!(plane_bpp(GLES_TEXFMT_RGBA8), 4);
 }
 
 /* ---- the compiler's half: integer look-ups ---------------------------------- */

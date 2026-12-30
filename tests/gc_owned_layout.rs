@@ -7,9 +7,9 @@
 //! The level offsets, pitches and layer strides are checked against numbers
 //! worked out by hand from Mesa 26.2.1's `setup_miptree`
 //! (etnaviv_resource.c:311-345) for NPOT cubes, arrays and volumes; the 4x4
-//! padding against the 4x4 geometry helpers (`tex_geom::copy_layout`,
-//! `tex_geom::second_plane_offset`), which is the same formula with
-//! `paddingX` 4; and the 128-bit planes against the old twin's `tile_planes`
+//! padding against the 4x4 geometry helpers (`tex_geom::tiled_layout`,
+//! `volume_tiled_layout`, `second_plane_offset`), which are the same formula
+//! with `paddingX` 4; and the 128-bit planes against the old twin's `tile_planes`
 //! (a private function, since deleted: its loop is restated below).
 //!
 //! gate: test host-test,gpu-vivante,shaderc-online
@@ -166,7 +166,7 @@ fn bind(kind: Kind, w: u32, h: u32, layers: u32, levels: u8) -> GlesTextureBind 
 }
 
 #[test]
-fn four_by_four_padding_is_the_twins_layout() {
+fn four_by_four_padding_is_the_4x4_geometry() {
     for bpp in BPPS {
         for (kind, w, h, n, levels) in [
             (Kind::Tex2D, 13, 7, 1, 4),
@@ -179,10 +179,13 @@ fn four_by_four_padding_is_the_twins_layout() {
             let ctx = format!("{kind:?} {w}x{h}x{n} bpp {bpp}");
             let l = layout(kind, bpp, w, h, n, levels, 4);
             let t = bind(kind, w, h, n, levels);
-            let (off, total) = tex_geom::copy_layout(&t, bpp);
+            let layout_4x4 = if kind == Kind::Tex3D { tex_geom::volume_tiled_layout } else { tex_geom::tiled_layout };
+            /* `bind` gives a cube the case's six layers */
+            let (off, total) = layout_4x4(w, h, n, u32::from(levels), bpp);
             for i in 0..levels {
                 assert_eq!(l.level[i as usize].off as usize, off[i as usize], "{ctx}: level {i}");
-                assert_eq!(l.level[i as usize].layers, tex_geom::copy_layers(&t, i as u32), "{ctx}: level {i}");
+                let layers = if kind == Kind::Tex3D { (n >> i).max(1) } else { n };
+                assert_eq!(l.level[i as usize].layers, layers, "{ctx}: level {i}");
                 if bpp == 16 {
                     assert_eq!(
                         l.second_plane_offset(i).unwrap() as usize,
@@ -191,7 +194,7 @@ fn four_by_four_padding_is_the_twins_layout() {
                     );
                 }
             }
-            /* the twin's stack ends where its last level's bytes end; Mesa
+            /* the 4x4 stack ends where its last level's bytes end; Mesa
              * pads that level to 64 too (size += align(size, 64) * depth) */
             assert_eq!(l.bytes as usize, total.div_ceil(64) * 64, "{ctx}: total");
         }
