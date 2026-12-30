@@ -111,8 +111,6 @@ KNOWN_UNRESOLVED = {
                   "(the offarm files; rule 3 cannot pair them either)",
     "case_varyorder": "the VS is GLSL the case writes at run time",
     "isd_link": "the VS is GLSL the case writes at run time",
-    "case_dtpu": "two programs' FS (decode_fs, raw_fs) is GLSL written inline "
-                 "in the case, not a tools/shaders file",
     "case_shadowcmp": "both halves are GLSL written inline in the case",
 }
 

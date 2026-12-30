@@ -581,14 +581,9 @@
  *               back end takes both divisors (V3D; GC7000UL after V1); a
  *               back end that splits per instance reads gl_InstanceID 0
  *               (refused on the GC, V0). Opt-in, by number
- * 222 dtpu      the GC7000's texture unit samples the D24S8 depth surface
- *               (docs/notes/gc-depth-sample.md, plan #328, #1204): case 177's
- *               ramp in a 64x64 depth texture sampled with the test knob
- *               gc_debug_set_depth_tpu at 0 (the CPU resolve, the
- *               reference), 1 (D24X8 on the surface), 2 (raw A8R8G8B8), and
- *               1 again 0.25 deeper with no glFinish; checks 3-7 are the
- *               note's, and a verdict line names its row. GC7000 with the
- *               knobs only, SKIP by name elsewhere. Opt-in, by number
+ * 222 dtpu      retired: SKIP by name on every GPU. It measured the GC7000's
+ *               depth-view sampling modes (docs/notes/gc-depth-sample.md); the
+ *               product samples depth from owned storage
  * 223 msaarbo   a 4x RGBA8 + 4x DEPTH24_STENCIL8 renderbuffer FBO
  *               (glRenderbufferStorageMultisample) drawn with an oblique
  *               edge and resolved by glBlitFramebuffer into a texture FBO:
@@ -21694,8 +21689,6 @@ static int case_tearbars(void)
 #include "gl_test_offscreen800.inc"
 #include "gl_test_es3_rt128probe.inc"
 
-#include "gl_test_dtpu.inc"
-
 /* ---- case 252: one TQ blit timed against one render kick (tqprobe) --------
  *
  * Candidate 8 / path A of issue #1199 (docs/notes/pvr-tq-mipmap.md, "The
@@ -22107,243 +22100,6 @@ out:
 	glUseProgram(0);
 	glDeleteProgram(prog);
 	return ok ? 0 : -1;
-#endif
-}
-
-/* ---- case 222: the texture unit samples the D24S8 depth surface (dtpu) -----
- *
- * The board experiment of docs/notes/gc-depth-sample.md (plan #328, #1204;
- * the code each answer leads to is gc-depth-sample-wire.md): can the GC7000's
- * texture unit read the row-linear D24S8 surface the PE wrote, so glmark2's
- * shadow and refract drop the CPU depth resolve? The test knob
- * gc_debug_set_depth_tpu (src/vivante/depth_sample.rs) points the sampling
- * draw's descriptor at the depth surface: mode 1 as TEXTURE_FORMAT_D24X8
- * (0x11, Mesa's route), mode 2 as raw A8R8G8B8 with the identity swizzle;
- * mode 0 is today's CPU resolve. A 64x64 GL_DEPTH_COMPONENT / GL_UNSIGNED_INT
- * texture alone in an FBO (case 177's), NEAREST, CLAMP_TO_EDGE; each arm
- * clears it to 1, draws case 177's ramp (depth (x + y + 1) / 128 at GL pixel
- * (x, y)) and samples it over the window:
- *   P0  knob 0, glFinish, the decoding shader: today's path, the reference;
- *   P1  knob 1, the same;
- *   P2  knob 2, glFinish, a plain texture2D (the word's bytes: R = depth
- *       bits 15..8, G = 7..0, B = the stencil byte, A = 23..16);
- *   P3  knob 1, the ramp 0.25 deeper (vertex z + 0.5; clipped past the far
- *       plane, which keeps the clear), sampled with NO glFinish between the
- *       depth pass and the sample (glmark2's frame): cache coherence.
- * Each arm draws the ramp again: after a resolve the GL core holds the
- * texels current and would not ask the back end. The decoding shader writes
- * the 24-bit depth k = round(d * 16777215) as (k >> 16, k >> 8 & 255,
- * k & 255, 255); kd below is that k read back.
- * Checks (CASE record: check, got, want; got is the first failing pixel,
- * top-down index y * 64 + x, 4096 when none): 1 the three programs linked
- * (got: a bit each), 2 no GL error and the FBO complete, 3 P0's kd within 3
- * of n * 2^17 (n = x + y + 1), 4 P1 == P0 at every pixel (the verdict for
- * D24X8), 5 P1's kd within 255 of P0's (D24X8 with fewer bits), 6 P2's
- * word A * 65536 + R * 256 + G is n * 2^17 or n * 2^17 - 1 and within 2 of
- * P0's kd (the raw view addresses the surface), 7 P3 against n + 32 (and
- * 0xffffff where n + 32 >= 128), 8 no GL error in the arms (got: the first).
- * The verdict line names the row of the note's table. The outcome of every
- * check (3..8), not only the first failing one, is also kept as a PERF page:
- * selector GC_RESULT_PERF_SEL | 0xb0 (gl_test_dtpu.inc, gc-depth-sample.md
- * "Reading the dtpu page"). GC7000 with the test
- * knobs only, SKIP by name elsewhere; the in-process compiler (the sweep
- * image, prj_sweep.conf). Not in the set: a board experiment, run by number.
- * ------------------------------------------------------------------------- */
-#if defined(GL_TEST_VIVANTE) && defined(GL_TEST_KNOBS)
-extern int gc_debug_set_depth_tpu(int mode);
-
-/* Case 177's ramp, `dz` deeper in clip z, into the depth texture of `fbo`
- * cleared to 1 */
-static void dtpu_depth(GLuint fbo, GLuint dprog, float dz)
-{
-	const float v[18] = { -1, -1, -1 + dz, 1, -1, dz, -1, 1, dz, -1, 1, dz, 1, -1, dz, 1, 1, 1 + dz };
-
-	glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-	glViewport(0, 0, TW, TH);
-	glClearDepthf(1.0f);
-	glDepthMask(GL_TRUE);
-	glClear(GL_DEPTH_BUFFER_BIT);
-	glEnable(GL_DEPTH_TEST);
-	glDepthFunc(GL_LESS);
-	glUseProgram(dprog);
-	glUniform4f(glGetUniformLocation(dprog, "u_color"), 0.0f, 0.0f, 1.0f, 1.0f);
-	glBindBuffer(GL_ARRAY_BUFFER, 0);
-	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 12, v);
-	glEnableVertexAttribArray(0);
-	glDisableVertexAttribArray(1);
-	glDrawArrays(GL_TRIANGLES, 0, 6);
-	glDisableVertexAttribArray(0);
-	glDisable(GL_DEPTH_TEST);
-}
-
-/* One arm: the knob at `mode`, the ramp, `d` sampled over the window through
- * `prog`, read back top-down into `out`. Returns the first GL error. */
-static GLenum dtpu_arm(int mode, float dz, bool finish, GLuint fbo, GLuint dprog, GLuint prog, GLuint d, uint32_t *out)
-{
-	GLenum err;
-
-	gc_debug_set_depth_tpu(mode);
-	dtpu_depth(fbo, dprog, dz);
-	if (finish)
-		glFinish();
-	glBindFramebuffer(GL_FRAMEBUFFER, 0);
-	glViewport(0, 0, TW, TH);
-	glClearColor(0, 0, 0, 1);
-	glClear(GL_COLOR_BUFFER_BIT);
-	dst_sample(prog, d);
-	glFinish();
-	err = glGetError();
-	memcpy(out, read_topdown(), sizeof(s_px));
-	if (err != GL_NO_ERROR)
-		pr_info("gl_test: dtpu: knob %d%s: GL error 0x%04x\n", mode, finish ? "" : " (no glFinish)", err);
-	return err;
-}
-
-static void dtpu_log_px(const char *what, uint32_t i, const uint32_t *p0, const uint32_t *p)
-{
-	if (i == DTPU_NONE)
-		return;
-	pr_info("gl_test: dtpu: %s: first at GL (%u, %u), n %u: P0 0x%08x kd 0x%06x, got 0x%08x\n", what,
-		(unsigned)(i % TW), (unsigned)(TH - 1 - i / TW), (unsigned)dtpu_n(i), (unsigned)p0[i],
-		(unsigned)dtpu_kd(p0[i]), (unsigned)p[i]);
-}
-#endif
-
-static int case_dtpu(void)
-{
-#if defined(GL_TEST_VIVANTE) && defined(GL_TEST_KNOBS)
-	static const char *const decode_fs =
-		"#version 100\n"
-		"precision highp float;\n"
-		"uniform sampler2D u_tex;\n"
-		"varying vec2 v_uv;\n"
-		"void main() {\n"
-		"    float k = floor(texture2D(u_tex, v_uv).r * 16777215.0 + 0.5);\n"
-		"    float hi = floor(k / 65536.0);\n"
-		"    float mid = floor((k - hi * 65536.0) / 256.0);\n"
-		"    float lo = k - hi * 65536.0 - mid * 256.0;\n"
-		"    gl_FragColor = vec4(hi, mid, lo, 255.0) / 255.0;\n"
-		"}\n";
-	static const char *const raw_fs =
-		"#version 100\n"
-		"precision highp float;\n"
-		"uniform sampler2D u_tex;\n"
-		"varying vec2 v_uv;\n"
-		"void main() {\n"
-		"    gl_FragColor = texture2D(u_tex, v_uv);\n"
-		"}\n";
-	static uint32_t p0[TW * TH], p1[TW * TH], p2[TW * TH], p3[TW * TH];
-	static const uint32_t at[3][2] = { { 0, 0 }, { 31, 32 }, { 63, 63 } };
-	uint32_t bad3 = DTPU_NONE, bad4 = DTPU_NONE, bad5 = DTPU_NONE, bad6 = DTPU_NONE, bad7 = DTPU_NONE;
-	GLuint dprog, kprog, rprog, d = 0, fbo = 0;
-	GLenum status, err, first_err = GL_NO_ERROR;
-	bool es2, ok = true;
-	uint32_t pw[3], bad[5];
-	int was;
-
-	if (!zonly_supported(222, "dtpu", &es2))
-		return -3;
-	dtpu_forget();
-	free_all_objects();
-	while (glGetError() != GL_NO_ERROR)
-		;
-	dprog = link_program(gl_test_passthrough_vs_src, gl_test_uniform_fs_src);
-	kprog = link_program(gl_test_uv_vs_src, decode_fs);
-	rprog = link_program(gl_test_uv_vs_src, raw_fs);
-	/* check 1 */
-	if (!expect_u32("dtpu: programs linked", (dprog ? 1u : 0u) | (kprog ? 2u : 0u) | (rprog ? 4u : 0u), 7u))
-		return -1;
-	glDisable(GL_STENCIL_TEST);
-	glDisable(GL_CULL_FACE);
-	glDisable(GL_BLEND);
-
-	glGenTextures(1, &d);
-	glBindTexture(GL_TEXTURE_2D, d);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-	glTexImage2D(GL_TEXTURE_2D, 0, depth_target_format(GL_DEPTH_COMPONENT, GL_UNSIGNED_INT), TW, TH, 0,
-		     GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, NULL);
-	glBindTexture(GL_TEXTURE_2D, 0);
-	glGenFramebuffers(1, &fbo);
-	glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, d, 0);
-	status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-	err = glGetError();
-	/* check 2: got = the GL error, else the status */
-	if (!expect_u32("dtpu: depth FBO complete", err != GL_NO_ERROR ? err : status, GL_FRAMEBUFFER_COMPLETE)) {
-		ok = false;
-		goto out;
-	}
-
-	was = gc_debug_set_depth_tpu(0);
-	err = dtpu_arm(0, 0.0f, true, fbo, dprog, kprog, d, p0);
-	first_err = first_err != GL_NO_ERROR ? first_err : err;
-	err = dtpu_arm(1, 0.0f, true, fbo, dprog, kprog, d, p1);
-	first_err = first_err != GL_NO_ERROR ? first_err : err;
-	err = dtpu_arm(2, 0.0f, true, fbo, dprog, rprog, d, p2);
-	first_err = first_err != GL_NO_ERROR ? first_err : err;
-	err = dtpu_arm(1, 0.5f, false, fbo, dprog, kprog, d, p3);
-	first_err = first_err != GL_NO_ERROR ? first_err : err;
-	gc_debug_set_depth_tpu(was);
-
-	dtpu_scan(p0, p1, p2, p3, bad);
-	bad3 = bad[0];
-	bad4 = bad[1];
-	bad5 = bad[2];
-	bad6 = bad[3];
-	bad7 = bad[4];
-	/* the words the PE wrote, by the raw view (depth bits, stencil byte), at
-	 * the note's three points */
-	for (int j = 0; j < 3; j++) {
-		const uint32_t i = (TH - 1 - at[j][1]) * TW + at[j][0];
-
-		pr_info("gl_test: dtpu: GL (%u, %u) n %u: P0 0x%08x P1 0x%08x P2 0x%08x (depth 0x%06x stencil 0x%02x) "
-			"P3 0x%08x\n", (unsigned)at[j][0], (unsigned)at[j][1], (unsigned)dtpu_n(i), (unsigned)p0[i],
-			(unsigned)p1[i], (unsigned)p2[i], (unsigned)dtpu_word(p2[i]), (unsigned)((p2[i] >> 16) & 0xffu),
-			(unsigned)p3[i]);
-	}
-	dtpu_log_px("P0 off the ramp", bad3, p0, p0);
-	dtpu_log_px("P1 != P0", bad4, p0, p1);
-	dtpu_log_px("P1 beyond 255 of P0", bad5, p0, p1);
-	dtpu_log_px("P2 not the word", bad6, p0, p2);
-	dtpu_log_px("P3 off the deeper ramp", bad7, p0, p3);
-	ok &= expect_u32("dtpu: P0 is the ramp", bad3, DTPU_NONE);		 /* check 3 */
-	ok &= expect_u32("dtpu: P1 (D24X8) == P0", bad4, DTPU_NONE);		 /* check 4 */
-	ok &= expect_u32("dtpu: P1 within 255 of P0", bad5, DTPU_NONE);	 /* check 5 */
-	ok &= expect_u32("dtpu: P2 (8888) is the word", bad6, DTPU_NONE);	 /* check 6 */
-	ok &= expect_u32("dtpu: P3 no wait, coherent", bad7, DTPU_NONE);	 /* check 7 */
-	ok &= expect_u32("dtpu: no GL error in the arms", first_err, GL_NO_ERROR); /* check 8 */
-	dtpu_encode(bad3, bad4, bad5, bad6, bad7, (uint32_t)first_err, pw);
-	dtpu_keep(pw);
-	pr_info("gl_test: dtpu: page 0x%02x %08x %08x %08x\n", DTPU_PAGE_TAG, (unsigned)pw[0], (unsigned)pw[1],
-		(unsigned)pw[2]);
-	pr_info("gl_test: dtpu: verdict: %s\n",
-		bad3 != DTPU_NONE ? "no verdict: the reference (check 3) failed" :
-		bad4 == DTPU_NONE && bad7 == DTPU_NONE ? "D24X8 samples the linear surface exactly (check 4)" :
-		bad4 == DTPU_NONE ? "D24X8 exact, but a stale texture cache without a wait (check 7)" :
-		bad5 == DTPU_NONE ? "D24X8 reads the surface with fewer than 24 bits (check 5)" :
-		bad6 == DTPU_NONE ? "D24X8 does not read a linear surface; the raw view does (check 6)" :
-		"the LINEAR descriptor does not address the surface (check 6 failed)");
-out:
-	glDepthFunc(GL_LESS);
-	glViewport(0, 0, TW, TH);
-	glBindFramebuffer(GL_FRAMEBUFFER, 0);
-	glBindTexture(GL_TEXTURE_2D, 0);
-	glDeleteFramebuffers(1, &fbo);
-	glDeleteTextures(1, &d);
-	glUseProgram(0);
-	glDeleteProgram(dprog);
-	glDeleteProgram(kprog);
-	glDeleteProgram(rprog);
-	return ok ? 0 : -1;
-#elif defined(GL_TEST_VIVANTE)
-	pr_info("gl_test: case 222 dtpu: SKIP (the depth-sampling knob needs CONFIG_YAKOGL_TEST_KNOBS)\n");
-	return -3;
-#else
-	pr_info("gl_test: case 222 dtpu: SKIP (the GC7000's depth surface and texture unit)\n");
-	return -3;
 #endif
 }
 
@@ -26450,10 +26206,8 @@ static int run_case(int c, int pretransform, int debug, int *ended)
 			return -3; /* skipped by name: as 246, or a mode no draw reaches */
 		break;
 	case 222:
-		rc = case_dtpu();
-		if (rc == -3)
-			return -3; /* skipped by name: not the GC7000 with the test knobs, or no extension */
-		break;
+		pr_info("gl_test: case 222 dtpu: SKIP (retired: depth is sampled from owned storage)\n");
+		return -3; /* skipped by name, on every GPU */
 	case 223:
 		rc = case_msaarbo();
 		if (rc == -3)
