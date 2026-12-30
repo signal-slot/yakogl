@@ -2,10 +2,13 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: terrain's streams against Mesa etnaviv's, pass by pass and state by state
 
-> Removed code: `src/vivante/tiled_copy.rs`, the derived tiled twin, is deleted
-> (issue #24). What this note says of it, `tiled_copy::` names included, is
-> history: the streams are of the tree that had it (`gc-tiled-storage.md`
-> section 6 is what the tree does).
+> Removed code: the derived tiled twin (`src/vivante/tiled_copy.rs`) and the
+> knobs `gc_tiled_sample` (W10) and `gc_tiled_chain` (W11) are deleted
+> (issue #24). Each uncompressed texture and single-sampled renderbuffer is
+> one owned TILED resource, depth ones SUPER_TILED, with no linear copy
+> ([`gc-tiled-storage.md`](gc-tiled-storage.md) section 6).
+> What this note says of the deleted parts and their tests is history: the
+> streams are of the tree that had them.
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`, `c47e81bd`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
@@ -330,9 +333,9 @@ The first passes and prints the knob-off and knob-on tallies below (the
 harness is `tests/common/gc_scenes.rs`, 800x600 terrain, a warm frame, every
 counted frame equal). The second was re-pinned later (9 RS "other" jobs, as the
 first file's off column) and now passes too; its header table is the current
-record, and also holds the `gc_tiled_sample` and `gc_chain_open_kick` columns.
-`gc-tiled-wire.md`'s status table (landed W10 to W12a, C5, `gc_tiled_chain`)
-says which knobs exist: this section is `gc_tiled_rt` alone, as of `4d6bfcec`.
+record of `gc_tiled_rt` off and on. It no longer holds W10's columns, whose
+knob is deleted. `gc-tiled-wire.md`'s status table says what landed of W10 to
+W12a and C5: this section is `gc_tiled_rt` alone, as of `4d6bfcec`.
 
 | a terrain frame | knob off | knob on | change |
 |---|---:|---:|---:|
@@ -386,13 +389,13 @@ Against Mesa's stream, by the rank numbers above:
   +3 ms a frame at an unmeasured 2 to 8 GB/s (`gc-slow-host-counts.md`; the
   CPU copy of the same 1.92 MB is far slower). Mesa renders the
   target tiled with TS and has no copy; W7-W9 would remove them and need
-  the TS-with-MMU-off probe. With `gc_tiled_sample` and `gc_tiled_chain` on
-  as well (landed, default off) the copy backs go to 0 on the host
-  (`gc-tiled-wire.md` status table; `tests/gc_tiled_chain_wire.rs`).
+  the TS-with-MMU-off probe. With W10 and W11 on as well (two default-off
+  knobs, since deleted) the copy backs went to 0 on the host
+  (`gc-tiled-wire.md` status table; their test is deleted too).
 - Unchanged and still open: rank 1 (shader length), rank 2 (11 kicks; the
   knob adds none), rank 4 (clears as RS fills against TS fills), rank 5 (the
-  vertex-stage maps still take RS copies), ranks 6 to 9 (depth16 stored as
-  D24S8, linear textures, window OVERWRITE, clear quads under the PE depth
+  vertex-stage maps took RS copies then; owned maps take none), ranks 6 to 9 (depth16 stored as
+  D24S8, linear textures, which are owned and TILED since, window OVERWRITE, clear quads under the PE depth
   stage).
 - Net on the host: the knob closes one difference and adds a cost of the same
   order as its gain. Whether terrain gets faster is for the X2 (session A).

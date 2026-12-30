@@ -12,6 +12,12 @@ code is `src/vivante/texture.rs` (`gc_texfmt`, `format_words`) and
 which reads section 2's table out of this file and compares every row with the
 descriptor words the back end builds and with the rnndb header's values.
 
+> Removed code: the tiled texture twin (`src/vivante/tiled_copy.rs`) and the
+> knobs `gc_tiled_chain` and `gc_tiled_sample` are deleted (issue #24). Each
+> uncompressed texture and single-sampled renderbuffer is one owned TILED
+> resource, depth and depth-stencil ones SUPER_TILED, with no linear copy
+> ([`gc-tiled-storage.md`](../notes/gc-tiled-storage.md) section 6).
+
 ## 1. Sources and the core
 
 * **Mesa 26.2.1**, tag `mesa-26.2.1`, commit
@@ -162,20 +168,23 @@ alike, so the same program needs both shapes: the compiler's plane join
 (`src/shaderc/online/vivante/wide128.rs`) is chosen per draw
 (`src/gl/draw.rs`, `wide128_variant`, from `vivante::texture::wide128_sampled`).
 `gc_texfmt` still reports the classes as not decoded (no single descriptor
-reads one); a binding without a companion slot or a plane copy samples the
+reads one); a binding without a companion slot or owned planes samples the
 back end's black texel, with a log line naming the class (`emit_slot`), not
 texels read as another format.
 
 Mesa's design is in and offered (`8f019dae`: RGBA32F/UI/I are in
 `GC_SAMPLED_TEXFMTS`, and `681b728b` stores GL_RGBA32F in the class, so the
-GL core stores them here): the tiled copy
-de-interleaves 16-byte texels into two page-aligned G32R32 planes, and
+GL core stores them here): the owned layout holds
+16-byte texels as two page-aligned G32R32 planes, which the CPU tile
+de-interleaves at upload, and
 `emit_slot` emits the descriptor pair (`EXT_G32R32F` / `EXT_G32R32I`, the
 row's TE format) at the unit's slot and at a companion packed after the
 stage's own slots (`tests/es3_wide128_gc.rs`, `es3_wide128_planes_gc.rs`,
-`es3_wide128_slots_gc.rs`); the compiler joins the two look-ups. Host only:
-the board has not sampled them (the i.MX8MP run is pending, issue #24;
-`docs/es3/board-recipe-imx8mp.md`). A GL texture swizzle the planes cannot
+`es3_wide128_slots_gc.rs`); the compiler joins the two look-ups. The board has
+sampled them: `tools/cts/log/2026-12-29-x2-gles3-622b54b4-rows68-83/` holds
+their `texture.format` cases, measured on the Armadillo-X2 in place of the
+i.MX8MP, in a run from before owned storage, so from the planes the removed
+twin made. A GL texture swizzle the planes cannot
 express (a channel moved across the planes, or ZERO/ONE on a lane; ONE on
 alpha of a GL_RGB32* texture is fine, its stored alpha is 1) is refused by
 name (`its texture swizzle is not joined by the 128-bit planes`,
@@ -189,7 +198,7 @@ classes (refused by name unless identity, until the join learns it) in `docs/not
 
 ## 4. Status and what is left
 
-Built (host only; nothing here has run on the GPU):
+Built (host tested; for what has run on the GPU, see the record under "Left"):
 
 1. The descriptor decodes R11G11B10F, RGB9E5, RGB10A2, RGB10A2UI,
    RGBA8_SNORM, RGBA8UI/I, RGBA16UI/I and R32I/UI, RG32I/UI (section 2), in dEQP case-count
@@ -218,9 +227,10 @@ linear twin's block format with `SAMP_CTRL1.SRGB` (section 2).
 Left (nothing in the sampling classes; what stays is the board's):
 
 4. RGBA32F/I/UI as two planes (section 3), R32I/UI and RG32I/UI, and the
-   narrow classes 30-39 are all in the mask on the host; the board's dEQP
-   `texture.format` rows are not yet rerun (gl_test #28 and dEQP-GLES3 #24,
-   i.MX8MP). GL_RGBA32F is stored in the 128-bit class (`sized_format`'s
+   narrow classes 30-39 are all in the mask; their dEQP `texture.format`
+   cases have run on the board
+   (`tools/cts/log/2026-12-29-x2-gles3-622b54b4-rows68-83/`, measured on the
+   Armadillo-X2; a run from before owned storage). GL_RGBA32F is stored in the 128-bit class (`sized_format`'s
    `rgba32f_own_class`). The 32-bit integer texture colour attachments have
    `integer_texture_surface` rows (`6c5b004f`, `src/gl/framebuffer.rs`) and a
    host test (`tests/es3_int32_rt_gc.rs`; `docs/es3/int-rt-gc.md`).

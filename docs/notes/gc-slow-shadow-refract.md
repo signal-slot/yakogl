@@ -2,10 +2,13 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: where glmark2 shadow's and refract's frames go (host breakdown)
 
-> Removed code: `src/vivante/tiled_copy.rs`, the derived tiled twin, is deleted
-> (issue #24). What this note says of it, `tiled_copy::` names included, is
-> history: the breakdown is of the tree that had it (`gc-tiled-storage.md`
-> section 6 is what the tree does).
+> Removed code: the derived tiled twin (`src/vivante/tiled_copy.rs`) and the
+> knobs `gc_tiled_sample` (W10) and `gc_tiled_chain` (W11) are deleted
+> (issue #24). Each uncompressed texture and single-sampled renderbuffer is
+> one owned TILED resource, depth ones SUPER_TILED, with no linear copy
+> ([`gc-tiled-storage.md`](gc-tiled-storage.md) section 6).
+> What this note says of the deleted parts and their tests is history: the
+> breakdown is of the tree that had them.
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `a917d123`, `22c527cb0556f3a1ac4445aaa52cc532760928d5`, `0d21ab47`, `b6a25bc9`, `f1eb2730`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
@@ -424,13 +427,14 @@ and #15's scene rows are filled by X2 sessions only.
 - `9cdeff6d` (W1-W5: `src/vivante/tiled_rt.rs`, `early_z.rs`) behind the knob
   `gc_tiled_rt`, default off (`gc_debug_tiled_rt`, `src/vivante/backend.rs:483`);
   `342c286a` and `ad0e070e` after it (see `gc-slow-terrain.md`, same
-  section). Since then: W12a's no-colour arm (`backend::depth_only_tiled`,
-  `44d81e41f`; test `36d69654f`), and the knobs `gc_tiled_sample` (W10),
-  `gc_chain_open_kick` (C5) and `gc_tiled_chain` (W11), all default off.
-  Their host counts are in the section "gc_tiled_chain on the host" below
-  and in `gc-slow-host-counts.md`, "Knob combinations".
+  section; `ad0e070e`'s sampler words are deleted). Since then: W12a's no-colour arm (`backend::depth_only_tiled`,
+  `44d81e41f`; test `36d69654f`), and the default-off knob
+  `gc_chain_open_kick` (C5). W10 and W11 had default-off knobs too, since
+  deleted. The host counts are in the section "The W11 tiled chain on the
+  host" below and in `gc-slow-host-counts.md`, "Knob combinations".
 - `tests/gc_scene_kicks_tiled.rs` counts knob off and on per scene (header
-  table); `tests/gc_scene_kicks_chain.rs` adds the chain columns.
+  table); `tests/gc_scene_kicks_chain.rs` (deleted with W11's knob) added the
+  chain columns.
 - Plan #328's wide depth-resolve loads are in `src/vivante/ds_cache.rs:1230-1260`
   (`resolve_row`, `as_chunks::<4>` with `from_ne_bytes`). The host-model
   estimate of cause 1 above was made for the byte loads before them; the host
@@ -476,9 +480,9 @@ and #15's scene rows are filled by X2 sessions only.
   (1 wait and 1 CPU depth resolve in each scene) are mode 0's; under the
   depth-sample product default (dtpu mode 4) the pins are 0 CPU depth
   resolves (shadow: 0 waits outside the swap, 1 in it; refract: 2 outside, 1
-  in it), the same knob off and on. The chain, C5 and `gc_tiled_sample` change
-  neither scene's shadow counts and only C5 moves refract (3 kicks to 2);
-  see "gc_tiled_chain on the host" below, not repeated here.
+  in it), the same knob off and on. The chain, C5 and W10 changed
+  neither scene's shadow counts and only C5 moved refract (3 kicks to 2);
+  see "The W11 tiled chain on the host" below, not repeated here.
 - **What dominates stays:** the CPU depth resolve of a 1600x1200 depth
   texture where the dtpu default is off (cause 1, above; 1.92 M texels), and
   the GPU work of 10 to 25 ms (shadow) and 15 to 40 ms (refract), which
@@ -715,13 +719,14 @@ reset; board.sh printed, verbatim:
 
 `board.sh x2 gm-abchain rc=5 verdict=not_back boot=kexec-dev DEV boot_verdict=not_back result=none resets=unread record=absent back_after=?s (kexec-dev: a development run, never a row)`
 
-## gc_tiled_chain on the host (W11, `8ba73f258`)
+## The W11 tiled chain on the host (`8ba73f258`, since deleted)
 
-`gc_tiled_chain` (W11, a tiled mip chain for sampled textures, default off)
-landed in `8ba73f258`. Its host counts are pinned in
+This section is history: the knobs of W10 and W11 and the test file it reads
+are deleted (issue #24). W11, a tiled mip chain for sampled textures, default
+off, landed in `8ba73f258`. Its host counts were pinned in
 `tests/gc_scene_kicks_chain.rs`. Both of that file's columns, "chain off" and
-"chain on", already have `gc_tiled_rt` and `gc_tiled_sample` on
-(`tests/gc_scene_kicks_chain.rs:5-8`, `:30-35`), so its "chain off" column is
+"chain on", already had `gc_tiled_rt` and W10 on
+(`tests/gc_scene_kicks_chain.rs:5-8`, `:30-35`), so its "chain off" column was
 not `gc_tiled_rt`'s off column. `Lag` counts, `Done` in brackets (kicks,
 waits outside the swap, waits in the swap):
 
@@ -734,25 +739,25 @@ Lines: shadow `tests/gc_scene_kicks_chain.rs:102-104` (counts) and `:109-112` (t
 four columns); refract `:120-122` (counts) and `:127-130` (the four
 columns), C5 off at `:127` and `:129`, C5 on at `:128` and `:130`.
 
-Beside them, `tests/gc_scene_kicks_tiled.rs` pins `gc_tiled_rt` off and on:
+Beside them, `tests/gc_scene_kicks_tiled.rs` then pinned `gc_tiled_rt` off and on:
 shadow off 2 kicks, 0 waits, 1 swap wait, stream 0 / 0 / 3, 3 draws, 0 tiled,
 0 early depth (`:273`); on the same with 1 tiled-shadow draw and 1 early-depth
-draw (`:274`); with `gc_tiled_sample` on the same as on (`:275`). Refract off,
+draw (`:274`); with W10 on the same as on (`:275`). Refract off,
 on and on with sample: 3 kicks, 2 waits outside the swap, 1 in it, stream
 0 / 0 / 4, 12 draws, 0 tiled, 0 early depth (`:297-299`). So the chain
-columns equal the `gc_tiled_rt`-on pins (shadow `:274`, refract `:298`)
-count for count; only C5 moves refract (to 2 kicks and no wait outside the
+columns equalled the `gc_tiled_rt`-on pins (shadow `:274`, refract `:298`)
+count for count; only C5 moved refract (to 2 kicks and no wait outside the
 swap, `tests/gc_scene_kicks_tiled.rs:300`).
 
-What the knob changes, in the test headers' words:
+What the knob changed, in the test headers' words of that day:
 
 - **shadow:** "the chain changes nothing (no chain of a shadowed texture); the
   depth-only pass is tiled with early depth in every column"
   (`tests/gc_scene_kicks_chain.rs:98-99`).
 - **refract:** "the chain changes nothing; only C5 does (3 kicks to 2)"
-  (`tests/gc_scene_kicks_chain.rs:117`); the file header says the same for
+  (`tests/gc_scene_kicks_chain.rs:117`); the file header said the same for
   both scenes, "Shadow and refract do not move" (`:15`).
 
-The only scene the chain moves is terrain (its 2 RS copy backs go,
+The only scene the chain moved is terrain (its 2 RS copy backs went,
 `tests/gc_scene_kicks_chain.rs:12-15`, `:92-93`); see `gc-slow-terrain.md`.
-These are host counts; no X2 millisecond exists for the chain.
+These are host counts; no X2 millisecond was taken for the chain.

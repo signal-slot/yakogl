@@ -2,6 +2,14 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: terrain's vertex maps, from a per-frame tiled copy to tiled storage
 
+> Removed code: the derived tiled twin (`src/vivante/tiled_copy.rs`) and the
+> knobs `gc_tiled_sample` (W10) and `gc_tiled_chain` (W11) are deleted
+> (issue #24). Each uncompressed texture and single-sampled renderbuffer is
+> one owned TILED resource, depth ones SUPER_TILED, with no linear copy
+> ([`gc-tiled-storage.md`](gc-tiled-storage.md) section 6).
+> What this note says of the deleted parts and their tests is history: see
+> "Before owned storage" below.
+
 glmark2's terrain samples two 2D textures in its vertex shader, and the
 GC7000 vertex stage reads no linear texture. Each map is one owned TILED
 resource (`docs/notes/gc-tiled-storage.md`, section 1 step B) that both
