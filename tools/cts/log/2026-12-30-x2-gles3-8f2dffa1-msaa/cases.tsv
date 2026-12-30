@@ -1,0 +1,371 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-x2-gles3-8f2dffa1-msaa: one line per case, from each entry's console (deqp: <Status> <case>) checked against its record, NoResult for a mustpass case without a result line; measured on the Armadillo-X2
+case	status	value	detail
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r11f_g11f_b10f_linear_out_of_bounds_blit_from_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r11f_g11f_b10f_linear_out_of_bounds_blit_to_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r11f_g11f_b10f_linear_scale_blit_from_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r11f_g11f_b10f_linear_scale_blit_to_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r11f_g11f_b10f_nearest_scale_blit_from_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r11f_g11f_b10f_nearest_scale_blit_to_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r16f	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r16f_linear_out_of_bounds_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r16f_linear_out_of_bounds_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r16f_linear_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r16f_linear_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r16f_nearest_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r16f_nearest_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r32f_nearest_out_of_bounds_blit_from_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r32f_nearest_out_of_bounds_blit_to_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r32f_nearest_scale_blit_from_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r32f_nearest_scale_blit_to_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r8_linear_out_of_bounds_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r8_linear_out_of_bounds_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r8_linear_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r8_linear_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r8_nearest_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r8_nearest_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg16f	Fail	-	Got GL_OUT_OF_MEMORY at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg16f_linear_out_of_bounds_blit_from_default	Fail	-	Got GL_OUT_OF_MEMORY at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg16f_linear_out_of_bounds_blit_to_default	Fail	-	Got GL_OUT_OF_MEMORY at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg16f_linear_scale_blit_from_default	Fail	-	Got GL_OUT_OF_MEMORY at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg16f_linear_scale_blit_to_default	Fail	-	Got GL_OUT_OF_MEMORY at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg16f_nearest_scale_blit_from_default	Fail	-	Got GL_OUT_OF_MEMORY at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg16f_nearest_scale_blit_to_default	Fail	-	Got GL_OUT_OF_MEMORY at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg32f_nearest_out_of_bounds_blit_from_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg32f_nearest_out_of_bounds_blit_to_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg32f_nearest_scale_blit_from_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg32f_nearest_scale_blit_to_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg8_linear_out_of_bounds_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg8_linear_out_of_bounds_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg8_linear_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg8_linear_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg8_nearest_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg8_nearest_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb10_a2	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb10_a2_linear_out_of_bounds_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb10_a2_linear_out_of_bounds_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb10_a2_linear_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb10_a2_linear_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb10_a2_nearest_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb10_a2_nearest_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb565	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb565_linear_out_of_bounds_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb565_linear_out_of_bounds_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb565_linear_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb565_linear_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb565_nearest_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb565_nearest_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb5_a1	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb5_a1_linear_out_of_bounds_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb5_a1_linear_out_of_bounds_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb5_a1_linear_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb5_a1_linear_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb5_a1_nearest_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb5_a1_nearest_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb8_linear_out_of_bounds_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb8_linear_out_of_bounds_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb8_linear_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb8_linear_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb8_nearest_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb8_nearest_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba16f	Fail	-	Got GL_OUT_OF_MEMORY at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba16f_linear_out_of_bounds_blit_from_default	Fail	-	Got GL_OUT_OF_MEMORY at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba16f_linear_out_of_bounds_blit_to_default	Fail	-	Got GL_OUT_OF_MEMORY at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba16f_linear_scale_blit_from_default	Fail	-	Got GL_OUT_OF_MEMORY at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba16f_linear_scale_blit_to_default	Fail	-	Got GL_OUT_OF_MEMORY at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba16f_nearest_scale_blit_from_default	Fail	-	Got GL_OUT_OF_MEMORY at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba16f_nearest_scale_blit_to_default	Fail	-	Got GL_OUT_OF_MEMORY at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba32f_nearest_out_of_bounds_blit_from_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba32f_nearest_out_of_bounds_blit_to_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba32f_nearest_scale_blit_from_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba32f_nearest_scale_blit_to_default	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba4	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba4_linear_out_of_bounds_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba4_linear_out_of_bounds_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba4_linear_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba4_linear_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba4_nearest_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba4_nearest_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba8_linear_out_of_bounds_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba8_linear_out_of_bounds_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba8_linear_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba8_linear_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba8_nearest_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba8_nearest_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.srgb8_alpha8	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.srgb8_alpha8_linear_out_of_bounds_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.srgb8_alpha8_linear_out_of_bounds_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.srgb8_alpha8_linear_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.srgb8_alpha8_linear_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.srgb8_alpha8_nearest_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.srgb8_alpha8_nearest_scale_blit_to_default	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.tex2d.r16f	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.r16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.r16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.tex2d.r32i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.r32ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.r8	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.r8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.r8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rg16f	Fail	-	Got GL_OUT_OF_MEMORY at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.color.tex2d.rg16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rg16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.tex2d.rg32i	Fail	-	Got GL_OUT_OF_MEMORY at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.color.tex2d.rg32ui	Fail	-	Got GL_OUT_OF_MEMORY at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.color.tex2d.rg8	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rg8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rg8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rgb10_a2	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rgb10_a2ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rgb16f	Fail	-	Got GL_OUT_OF_MEMORY at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.color.tex2d.rgb565	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rgb5_a1	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rgb8	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rgba16f	Fail	-	Got GL_OUT_OF_MEMORY at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.color.tex2d.rgba16i	Fail	-	Got GL_OUT_OF_MEMORY at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.color.tex2d.rgba16ui	Fail	-	Got GL_OUT_OF_MEMORY at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.color.tex2d.rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.tex2d.rgba32i	Fail	-	Got GL_OUT_OF_MEMORY at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.color.tex2d.rgba32ui	Fail	-	Got GL_OUT_OF_MEMORY at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.color.tex2d.rgba4	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rgba8	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rgba8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rgba8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.srgb8_alpha8	Pass	-	
+dEQP-GLES3.functional.fbo.completeness.samples.rbo0_none_none	Pass	-	
+dEQP-GLES3.functional.fbo.completeness.samples.rbo0_rbo0_tex	Pass	-	
+dEQP-GLES3.functional.fbo.completeness.samples.rbo0_tex_none	Pass	-	
+dEQP-GLES3.functional.fbo.completeness.samples.rbo1_none_none	Pass	-	
+dEQP-GLES3.functional.fbo.completeness.samples.rbo1_rbo1_rbo1	Pass	-	
+dEQP-GLES3.functional.fbo.completeness.samples.rbo1_rbo2_rbo0	Pass	-	
+dEQP-GLES3.functional.fbo.completeness.samples.rbo1_rbo2_rbo4	Pass	-	
+dEQP-GLES3.functional.fbo.completeness.samples.rbo1_tex_none	Pass	-	
+dEQP-GLES3.functional.fbo.completeness.samples.rbo2_none_none	Pass	-	
+dEQP-GLES3.functional.fbo.completeness.samples.rbo2_rbo1_none	Pass	-	
+dEQP-GLES3.functional.fbo.completeness.samples.rbo2_rbo2_none	Pass	-	
+dEQP-GLES3.functional.fbo.completeness.samples.rbo2_rbo2_rbo0	Pass	-	
+dEQP-GLES3.functional.fbo.completeness.samples.rbo2_tex_none	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_color	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_depth	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_depth_stencil	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_stencil	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_color	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth_stencil	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_stencil	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.msaa.2_samples.depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.msaa.2_samples.depth32f_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.msaa.2_samples.depth_component16	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.msaa.2_samples.depth_component24	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.msaa.2_samples.depth_component32f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.msaa.2_samples.r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.2_samples.r16f	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.2_samples.r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.2_samples.r8	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.2_samples.rg16f	Fail	-	Got GL_OUT_OF_MEMORY at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.2_samples.rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.2_samples.rg8	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.2_samples.rgb10_a2	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.2_samples.rgb565	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.2_samples.rgb5_a1	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.2_samples.rgb8	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.2_samples.rgba16f	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.2_samples.rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.2_samples.rgba4	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.2_samples.rgba8	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.2_samples.srgb8_alpha8	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.2_samples.stencil_index8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.msaa.4_samples.depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.msaa.4_samples.depth32f_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.msaa.4_samples.depth_component16	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.msaa.4_samples.depth_component24	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.msaa.4_samples.depth_component32f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.msaa.4_samples.r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.4_samples.r16f	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.4_samples.r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.4_samples.r8	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.4_samples.rg16f	Fail	-	Got GL_OUT_OF_MEMORY at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.4_samples.rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.4_samples.rg8	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.4_samples.rgb10_a2	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.4_samples.rgb565	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.4_samples.rgb5_a1	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.4_samples.rgb8	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.4_samples.rgba16f	Fail	-	Got GL_OUT_OF_MEMORY at es3fFboTestCase.cpp:154
+dEQP-GLES3.functional.fbo.msaa.4_samples.rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.4_samples.rgba4	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.4_samples.rgba8	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.4_samples.srgb8_alpha8	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.4_samples.stencil_index8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.msaa.8_samples.depth24_stencil8	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.depth32f_stencil8	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.depth_component16	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.depth_component24	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.depth_component32f	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.r16f	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.r8	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.rg16f	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.rg8	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.rgb10_a2	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.rgb565	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.rgb5_a1	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.rgb8	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.rgba16f	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.rgba4	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.rgba8	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.srgb8_alpha8	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.stencil_index8	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.renderbuffer_resize.ms_to_ms	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.renderbuffer_resize.ms_to_nonms	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.renderbuffer_resize.nonms_to_ms	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.renderbuffer_resize.nonms_to_nonms	Pass	-	
+dEQP-GLES3.functional.multisample.fbo_4_samples.common_edge_big_quad	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_4_samples.common_edge_small_quads	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_4_samples.common_edge_viewport_quad	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_4_samples.constancy_alpha_to_coverage	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_4_samples.constancy_both	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_4_samples.constancy_both_inverted	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_4_samples.constancy_sample_coverage	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_4_samples.constancy_sample_coverage_inverted	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_4_samples.depth	Fail	-	Failed
+dEQP-GLES3.functional.multisample.fbo_4_samples.num_samples_line	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_4_samples.num_samples_polygon	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_4_samples.proportionality_alpha_to_coverage	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_4_samples.proportionality_sample_coverage	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_4_samples.proportionality_sample_coverage_inverted	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_4_samples.sample_coverage_invert	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_4_samples.stencil	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_8_samples.common_edge_big_quad	NotSupported	-	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+dEQP-GLES3.functional.multisample.fbo_8_samples.common_edge_small_quads	NotSupported	-	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+dEQP-GLES3.functional.multisample.fbo_8_samples.common_edge_viewport_quad	NotSupported	-	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+dEQP-GLES3.functional.multisample.fbo_8_samples.constancy_alpha_to_coverage	NotSupported	-	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+dEQP-GLES3.functional.multisample.fbo_8_samples.constancy_both	NotSupported	-	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+dEQP-GLES3.functional.multisample.fbo_8_samples.constancy_both_inverted	NotSupported	-	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+dEQP-GLES3.functional.multisample.fbo_8_samples.constancy_sample_coverage	NotSupported	-	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+dEQP-GLES3.functional.multisample.fbo_8_samples.constancy_sample_coverage_inverted	NotSupported	-	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+dEQP-GLES3.functional.multisample.fbo_8_samples.depth	NotSupported	-	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+dEQP-GLES3.functional.multisample.fbo_8_samples.num_samples_line	NotSupported	-	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+dEQP-GLES3.functional.multisample.fbo_8_samples.num_samples_polygon	NotSupported	-	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+dEQP-GLES3.functional.multisample.fbo_8_samples.proportionality_alpha_to_coverage	NotSupported	-	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+dEQP-GLES3.functional.multisample.fbo_8_samples.proportionality_sample_coverage	NotSupported	-	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+dEQP-GLES3.functional.multisample.fbo_8_samples.proportionality_sample_coverage_inverted	NotSupported	-	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+dEQP-GLES3.functional.multisample.fbo_8_samples.sample_coverage_invert	NotSupported	-	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+dEQP-GLES3.functional.multisample.fbo_8_samples.stencil	NotSupported	-	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+dEQP-GLES3.functional.multisample.fbo_max_samples.common_edge_big_quad	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_max_samples.common_edge_small_quads	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_max_samples.common_edge_viewport_quad	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_max_samples.constancy_alpha_to_coverage	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_max_samples.constancy_both	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_max_samples.constancy_both_inverted	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_max_samples.constancy_sample_coverage	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_max_samples.constancy_sample_coverage_inverted	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_max_samples.depth	Fail	-	Failed
+dEQP-GLES3.functional.multisample.fbo_max_samples.num_samples_line	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_max_samples.num_samples_polygon	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_max_samples.proportionality_alpha_to_coverage	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_max_samples.proportionality_sample_coverage	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_max_samples.proportionality_sample_coverage_inverted	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_max_samples.sample_coverage_invert	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_max_samples.stencil	Pass	-	Passed
+dEQP-GLES3.functional.negative_api.buffer.blit_framebuffer_multisample	Pass	-	
+dEQP-GLES3.functional.negative_api.buffer.read_pixels_fbo_format_mismatch	Fail	-	Got invalid error
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.fill_rules.basic_quad	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.fill_rules.basic_quad_reverse	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.fill_rules.clipped_full	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.fill_rules.clipped_partly	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.fill_rules.projected	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.interpolation.lines	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.interpolation.lines_wide	CompatibilityWarning	-	Interpolation of multisampled wide lines failed
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.interpolation.triangles	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.primitives.lines	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.primitives.lines_wide	CompatibilityWarning	-	Rasterization of multisampled wide lines failed
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.primitives.points	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.primitives.triangles	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.fill_rules.basic_quad	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.fill_rules.basic_quad_reverse	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.fill_rules.clipped_full	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.fill_rules.clipped_partly	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.fill_rules.projected	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.interpolation.lines	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.interpolation.lines_wide	CompatibilityWarning	-	Interpolation of multisampled wide lines failed
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.interpolation.triangles	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.primitives.lines	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.primitives.lines_wide	CompatibilityWarning	-	Rasterization of multisampled wide lines failed
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.primitives.points	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.primitives.triangles	Pass	-	
+dEQP-GLES3.functional.rasterization.primitives.line_loop	Pass	-	
+dEQP-GLES3.functional.rasterization.primitives.line_loop_wide	Pass	-	
+dEQP-GLES3.functional.rasterization.primitives.line_strip	Pass	-	
+dEQP-GLES3.functional.rasterization.primitives.line_strip_wide	Pass	-	
+dEQP-GLES3.functional.rasterization.primitives.lines	Pass	-	
+dEQP-GLES3.functional.rasterization.primitives.lines_wide	Pass	-	
+dEQP-GLES3.functional.rasterization.primitives.points	Pass	-	
+dEQP-GLES3.functional.rasterization.primitives.triangle_fan	Pass	-	
+dEQP-GLES3.functional.rasterization.primitives.triangle_strip	Pass	-	
+dEQP-GLES3.functional.rasterization.primitives.triangles	Pass	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.fastest.fbo_msaa4.float_highp	Pass	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.fastest.fbo_msaa4.float_mediump	Pass	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.fastest.fbo_msaa4.vec2_highp	Pass	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.fastest.fbo_msaa4.vec2_mediump	Pass	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.fastest.fbo_msaa4.vec3_highp	Pass	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.fastest.fbo_msaa4.vec3_mediump	Pass	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.fastest.fbo_msaa4.vec4_highp	Pass	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.fastest.fbo_msaa4.vec4_mediump	Pass	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.fbo_msaa2.float_highp	Pass	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.fbo_msaa2.float_mediump	Pass	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.fbo_msaa2.vec2_highp	Pass	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.fbo_msaa2.vec2_mediump	Pass	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.fbo_msaa2.vec3_highp	Pass	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.fbo_msaa2.vec3_mediump	Pass	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.fbo_msaa2.vec4_highp	Pass	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.fbo_msaa2.vec4_mediump	Pass	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.fbo_msaa4.float_highp	Pass	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.fbo_msaa4.float_mediump	Pass	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.fbo_msaa4.vec2_highp	Pass	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.fbo_msaa4.vec2_mediump	Pass	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.fbo_msaa4.vec3_highp	Pass	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.fbo_msaa4.vec3_mediump	Pass	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.fbo_msaa4.vec4_highp	Pass	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.fbo_msaa4.vec4_mediump	Pass	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.nicest.fbo_msaa4.float_highp	Pass	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.nicest.fbo_msaa4.float_mediump	Pass	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.nicest.fbo_msaa4.vec2_highp	Pass	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.nicest.fbo_msaa4.vec2_mediump	Pass	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.nicest.fbo_msaa4.vec3_highp	Pass	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.nicest.fbo_msaa4.vec3_mediump	Pass	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.nicest.fbo_msaa4.vec4_highp	Pass	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.nicest.fbo_msaa4.vec4_mediump	Pass	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.texture.msaa4.float_highp	ResourceError	-	Texture upload failed: glGetError() returned GL_OUT_OF_MEMORY at gluTexture.cpp:188
+dEQP-GLES3.functional.shaders.derivate.dfdx.texture.msaa4.float_mediump	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.derivate.dfdx.texture.msaa4.vec2_highp	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.derivate.dfdx.texture.msaa4.vec2_mediump	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.derivate.dfdx.texture.msaa4.vec4_mediump	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.derivate.dfdy.texture.msaa4.float_highp	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.derivate.dfdy.texture.msaa4.float_mediump	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.derivate.dfdy.texture.msaa4.vec2_highp	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.derivate.dfdy.texture.msaa4.vec2_mediump	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.derivate.dfdy.texture.msaa4.vec4_mediump	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.derivate.fwidth.texture.msaa4.float_highp	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.derivate.fwidth.texture.msaa4.float_mediump	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.derivate.fwidth.texture.msaa4.vec2_highp	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.derivate.fwidth.texture.msaa4.vec2_mediump	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.shaders.derivate.fwidth.texture.msaa4.vec4_mediump	NoResult	-	no result line in the entry's console (not begun, or begun without a result)
+dEQP-GLES3.functional.state_query.integers.max_samples_getboolean	Pass	-	
+dEQP-GLES3.functional.state_query.integers.max_samples_getfloat	Pass	-	
+dEQP-GLES3.functional.state_query.integers.max_samples_getinteger64	Pass	-	
