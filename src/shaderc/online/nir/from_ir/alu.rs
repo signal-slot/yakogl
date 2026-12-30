@@ -63,18 +63,21 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
             /* inside a later graft's right-hand side: made with it, at
              * that local's read (below) */
-            Chain::GraftRead(_) if self.nested[i] != NOT_NESTED => return Ok(()),
+            Chain::GraftRead(_) if self.nested.get(i).is_some_and(|r| r != NOT_NESTED) => return Ok(()),
             Chain::GraftRead(s) | Chain::DeadLowerpGraft(s) => {
                 if self.m.origin_of(v) == Some(Origin::Element) {
                     return Err(shape("a grafted local read at an index (GLSL's vector_extract of the grafted value)"));
                 }
                 /* the right-hand side, in its order, then the read is it */
+                let mut next = 0;
                 for k in 0..i {
                     if self.chain[k] == Chain::Graft(v.0) {
                         self.chain[k] = Chain::No;
                         self.instr(ValueId(k as u32))?;
-                    } else if self.nested[k] == v.0 {
-                        self.nested[k] = NOT_NESTED;
+                    } else if self.nested.get_next(&mut next, k) == Some(v.0) {
+                        self.nested
+                            .set(self.arena, k, NOT_NESTED)
+                            .map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
                         self.instr(ValueId(k as u32))?;
                     }
                 }
@@ -143,11 +146,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     self.instr(ValueId(k as u32))?;
                 } else if let Chain::DeferGraft { graft, store } = self.chain[k] {
                     if store == v.0 {
-                        self.chain[k] = Chain::GraftRead(graft);
+                        self.chain[k] = Chain::GraftRead(graft.get());
                         self.instr(ValueId(k as u32))?;
                     }
-                } else if matches!(self.chain[k], Chain::Root(_)) && self.holder[k].0 == v.0 {
-                    self.read_temporary(k, self.flat[k])?;
+                } else if matches!(self.chain[k], Chain::Root(_)) && self.holder.get(k).is_some_and(|h| h.0 == v.0) {
+                    self.read_temporary(k, self.flat(k))?;
                 }
             }
         }
@@ -155,7 +158,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             /* at its first use */
             Op::ConstF32(_) | Op::ConstI32(_) | Op::ConstBool(_) => {}
             Op::Alu(a, s) => {
-                if self.chain[i] == Chain::Inner || self.absorbed[i] || self.sat[i] == Sat::Inner {
+                if self.chain[i] == Chain::Inner || self.absorbed[i] || self.sat.get(i) == Some(Sat::Inner) {
                     return Ok(());
                 }
                 /* a vector's lane written at a run-time index (lanes.rs) */
@@ -367,8 +370,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         };
         /* `fsat` of the inner operation's operand (glsl_to_nir.cpp
          * :2165-2168) */
-        let sat = match self.sat[v.0 as usize] {
-            Sat::Root(x) => {
+        let sat = match self.sat.get(v.0 as usize) {
+            Some(Sat::Root(x)) => {
                 s = [x; 3];
                 true
             }

@@ -182,17 +182,17 @@ fn places<'a>(m: &Module<'_>, steps: &[Step], arena: &Arena<'a>) -> Result<&'a [
 /// and an assignment between the later store and its read must not write
 /// a variable either right-hand side reads.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn grafts(
+pub(super) fn grafts<'a>(
     m: &Module<'_>,
     uses: &[u16],
     chain: &mut [Chain],
-    nested: &mut [u32],
+    nested: &mut ByValue<'a, u32>,
     calls: &[Call],
     steps: &[Step],
     conds: &[u8],
     selects: &[u32],
     roles: &[super::user_calls::Role],
-    arena: &Arena<'_>,
+    arena: &Arena<'a>,
 ) -> Result<(), PassError> {
     let nodes = steps;
     let places = places(m, steps, arena)?;
@@ -468,11 +468,11 @@ pub(super) fn grafts(
              * built-in's argument's too, which the body's read makes
              * again ([`Tx::remake`]; glmark2 cel's `maxNdotL = max(NdotL,
              * 0.0)` read in `mix(.., maxNdotL)`) */
-            if uses[i] == 1 && matches!(chain[i], Chain::GraftRead(_)) && nested[i] == NOT_NESTED {
+            if uses[i] == 1 && matches!(chain[i], Chain::GraftRead(_)) && nested.get(i).is_none() {
                 if nest_depth(nested, i, 0) >= MAX_NEST {
                     return Err(shape("a grafted local nested in more than 16 grafted right-hand sides (not built)"));
                 }
-                nested[i] = r as u32;
+                nested.set(arena, i, r as u32).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
                 continue;
             }
             if uses[i] != 1 || chain[i] != Chain::No {
@@ -505,7 +505,7 @@ pub(super) fn grafts(
         };
         if let (Chain::Inner, Some(key)) = (chain[r], key) {
             chain[s] = Chain::GraftStore;
-            chain[r] = Chain::DeferGraft { graft: s as u32, store: key };
+            chain[r] = Chain::DeferGraft { graft: Id24::new(s as u32), store: key };
             continue;
         }
         if chain[r] != Chain::No {
@@ -577,11 +577,12 @@ const MAX_NEST: u32 = 16;
 /// The levels of grafted right-hand sides at the grafted local's read `i`:
 /// its own and, below it, the deepest of the reads nested in it
 /// ([`Tx::nested`]), counted to [`MAX_NEST`] at most.
-fn nest_depth(nested: &[u32], i: usize, depth: u32) -> u32 {
+fn nest_depth(nested: &ByValue<'_, u32>, i: usize, depth: u32) -> u32 {
     if depth >= MAX_NEST {
         return MAX_NEST;
     }
-    let below = (0..nested.len()).filter(|&k| nested[k] == i as u32).map(|k| nest_depth(nested, k, depth + 1)).max();
+    let below =
+        nested.rows().iter().filter(|r| r.1 == i as u32).map(|r| nest_depth(nested, r.0 as usize, depth + 1)).max();
     below.unwrap_or(depth + 1)
 }
 
@@ -728,7 +729,7 @@ fn product_reads_local(
 fn reads_local(
     m: &Module<'_>,
     chain: &[Chain],
-    nested: &[u32],
+    nested: &ByValue<'_, u32>,
     selects: &[u32],
     v: ValueId,
     local: crate::shaderc::online::ir::LocalId,
@@ -762,10 +763,9 @@ fn reads_local(
             return true;
         }
     }
-    (0..chain.len()).any(|k| {
-        (chain[k] == Chain::Graft(v.0) || nested[k] == v.0)
-            && reads_local(m, chain, nested, selects, ValueId(k as u32), local, depth + 1)
-    })
+    let inside = |k: u32| reads_local(m, chain, nested, selects, ValueId(k), local, depth + 1);
+    (0..chain.len()).any(|k| chain[k] == Chain::Graft(v.0) && inside(k as u32))
+        || nested.rows().iter().any(|r| r.1 == v.0 && inside(r.0))
 }
 
 /// The right-hand side stored as `root` (its operations down to the reads,
@@ -776,7 +776,7 @@ fn reads_local(
 fn rhs_reads_local(
     m: &Module<'_>,
     chain: &[Chain],
-    nested: &[u32],
+    nested: &ByValue<'_, u32>,
     selects: &[u32],
     root: ValueId,
     local: crate::shaderc::online::ir::LocalId,
@@ -997,19 +997,30 @@ fn later_lanes(m: &Module<'_>, chain: &mut [Chain], l: usize) {
     }
 }
 
+/// The product `root`'s holder and its place in it ([`Tx::holder`]).
+fn hold<'a>(
+    holder: &mut ByValue<'a, (u32, u32)>,
+    root: usize,
+    by: (u32, u32),
+    arena: &Arena<'a>,
+) -> Result<(), PassError> {
+    holder.set(arena, root, by).map_err(|_| PassError::Mali(MaliError::OutOfScratch))
+}
+
 /// The matrix products held in the right-hand sides of the grafted
 /// locals read in the tree of the store `store` (`reads`, and the grafted
 /// reads nested in their right-hand sides), each a built-in's argument
 /// [`grafts`] left in place ([`arg_product`]): GLSL flattens them after it
 /// grafted, ahead of this statement. Their holder is `store`, in the
 /// order of (their reader, their operand); the count of them.
-fn graft_held_products(
+fn graft_held_products<'a>(
     m: &Module<'_>,
     uses: &[u16],
     chain: &[Chain],
-    holder: &mut [(u32, u32)],
+    holder: &mut ByValue<'a, (u32, u32)>,
     store: u32,
     reads: &[ValueId],
+    arena: &Arena<'a>,
 ) -> Result<u32, PassError> {
     let mut seen = [ValueId(0); 64];
     let n0 = reads.len().min(seen.len());
@@ -1023,14 +1034,15 @@ fn graft_held_products(
         /* the product that is the grafted store's whole right-hand side
          * ([`whole_product`]): in the tree where the read is */
         let st = match chain.get(g as usize) {
-            Some(&Chain::GraftRead(st) | &Chain::DeferGraft { graft: st, .. }) => Some(st),
+            Some(&Chain::GraftRead(st)) => Some(st),
+            Some(&Chain::DeferGraft { graft, .. }) => Some(graft.get()),
             _ => arg_graft_store(m, chain, ValueId(g)),
         };
         if let Some(st) = st {
             if let Some(&Op::StoreLocal { src, .. }) = m.instr(IrInstr(st)) {
                 let i = src.val.0 as usize;
-                if whole_product(uses, chain, src.val) && holder[i].0 == NO_HOLDER {
-                    holder[i] = (store, g << 2);
+                if whole_product(uses, chain, src.val) && holder.get(i).is_none() {
+                    hold(holder, i, (store, g << 2), arena)?;
                     roots += 1;
                 }
             }
@@ -1044,8 +1056,8 @@ fn graft_held_products(
             for (o, x) in srcs[..a.arity()].iter().enumerate() {
                 let i = x.val.0 as usize;
                 match chain[i] {
-                    Chain::Root(_) if uses[i] == 1 && holder[i].0 == NO_HOLDER => {
-                        holder[i] = (store, (k as u32) << 2 | o as u32);
+                    Chain::Root(_) if uses[i] == 1 && holder.get(i).is_none() => {
+                        hold(holder, i, (store, (k as u32) << 2 | o as u32), arena)?;
                         roots += 1;
                     }
                     Chain::GraftRead(_) if !seen[..n].contains(&x.val) => {
@@ -1091,14 +1103,14 @@ fn graft_held_products(
 /// `steps` is the walk in glsl_to_nir's order (cf.rs `cf::steps`); an
 /// edge of a basic block counts as a statement: a value of a store's tree
 /// made before an `if` or a loop the store follows is made at the store.
-pub(super) fn defer_rhs(
+pub(super) fn defer_rhs<'a>(
     m: &Module<'_>,
     uses: &[u16],
     chain: &mut [Chain],
-    holder: &mut [(u32, u32)],
+    holder: &mut ByValue<'a, (u32, u32)>,
     steps: &[Step],
     selects: &[u32],
-    arena: &Arena<'_>,
+    arena: &Arena<'a>,
 ) -> Result<(), PassError> {
     let nodes = steps;
     let places = places(m, steps, arena)?;
@@ -1125,7 +1137,7 @@ pub(super) fn defer_rhs(
      * assignment that takes the right-hand side */
     for r in 0..chain.len() {
         if let Chain::DeferGraft { store, .. } = chain[r] {
-            graft_held_products(m, uses, chain, holder, store, &[ValueId(r as u32)])?;
+            graft_held_products(m, uses, chain, holder, store, &[ValueId(r as u32)], arena)?;
         }
     }
     let mut prev = None;
@@ -1158,7 +1170,7 @@ pub(super) fn defer_rhs(
             tree[0] = src.val;
             n = 1;
         } else if root(chain, src.val) {
-            holder[src.val.0 as usize] = (id.0, id.0 << 2);
+            hold(holder, src.val.0 as usize, (id.0, id.0 << 2), arena)?;
             roots += 1;
         }
         let mut k = 0;
@@ -1178,8 +1190,8 @@ pub(super) fn defer_rhs(
                         reads[nr] = x.val;
                         nr += 1;
                     }
-                    if root(chain, x.val) && holder[x.val.0 as usize].0 == NO_HOLDER {
-                        holder[x.val.0 as usize] = (id.0, tree[k].0 << 2 | o as u32);
+                    if root(chain, x.val) && holder.get(x.val.0 as usize).is_none() {
+                        hold(holder, x.val.0 as usize, (id.0, tree[k].0 << 2 | o as u32), arena)?;
                         roots += 1;
                     } else if own(chain, x.val) && !tree[..n].contains(&x.val) {
                         if n == tree.len() {
@@ -1192,7 +1204,7 @@ pub(super) fn defer_rhs(
             }
             k += 1;
         }
-        roots += graft_held_products(m, uses, chain, holder, id.0, &reads[..nr])?;
+        roots += graft_held_products(m, uses, chain, holder, id.0, &reads[..nr], arena)?;
         let ahead = prev.is_some_and(|prev| tree[..n].iter().chain(&reads[..nr]).any(|v| at(v.0) < prev));
         /* a constructor's lane made with its last store ([`ctors`]): its
          * right-hand side goes with it, past the statements in between */
@@ -1276,7 +1288,7 @@ pub(super) fn defer_rhs(
             }
             for r in &reads[..nr] {
                 let Chain::GraftRead(graft) = chain[r.0 as usize] else { continue };
-                chain[r.0 as usize] = Chain::DeferGraft { graft, store: id.0 };
+                chain[r.0 as usize] = Chain::DeferGraft { graft: Id24::new(graft), store: id.0 };
             }
         }
         prev = Some(p);
@@ -1300,11 +1312,11 @@ pub(super) fn defer_rhs(
             if let Some(&Op::Alu(a, srcs)) = m.def(tree[k]) {
                 for (o, x) in srcs[..a.arity()].iter().enumerate() {
                     let i = x.val.0 as usize;
-                    if root(chain, x.val) && holder[i].0 == NO_HOLDER {
-                        holder[i] = (r as u32, tree[k].0 << 2 | o as u32);
+                    if root(chain, x.val) && holder.get(i).is_none() {
+                        hold(holder, i, (r as u32, tree[k].0 << 2 | o as u32), arena)?;
                     } else if let Chain::GraftRead(graft) = chain[i] {
-                        chain[i] = Chain::DeferGraft { graft, store: r as u32 };
-                        graft_held_products(m, uses, chain, holder, r as u32, &[x.val])?;
+                        chain[i] = Chain::DeferGraft { graft: Id24::new(graft), store: r as u32 };
+                        graft_held_products(m, uses, chain, holder, r as u32, &[x.val], arena)?;
                     } else if own(chain, x.val) && !tree[..n].contains(&x.val) {
                         if n == tree.len() {
                             return Err(shape("a right-hand side of more than 64 values"));
@@ -1329,7 +1341,7 @@ pub(super) fn defer_rhs(
             matches!(chain[k], Chain::Root(_))
                 && matches!(m.def(ValueId(k as u32)), Some(&Op::Alu(_, [_, v, _])) if v.val.0 as usize == r)
         });
-        if holder[r].0 == NO_HOLDER && !inner {
+        if holder.get(r).is_none() && !inner {
             return Err(shape("a matrix product outside an assignment's tree (a shared or grafted value)"));
         }
     }
@@ -1370,12 +1382,13 @@ const NO_SAT_RULE: &str =
 /// - the inner operation read through a swizzle (no `ir_expression` then,
 ///   :261, :295-298), by another reader, or through a grafted local
 ///   (grafted before the rule runs, :2602).
-pub(super) fn saturates(
+pub(super) fn saturates<'a>(
     m: &Module<'_>,
     uses: &[u16],
     chain: &[Chain],
     calls: &[Call],
-    sat: &mut [Sat],
+    sat: &mut ByValue<'a, Sat>,
+    arena: &Arena<'a>,
 ) -> Result<(), PassError> {
     let literal = |x: Src| matches!(m.def(x.val), Some(Op::ConstF32(_)));
     for i in 0..m.instrs.len() {
@@ -1469,8 +1482,9 @@ pub(super) fn saturates(
                     "a saturate in a longer tree of mins and maxes (GLSL's do_minmax_prune runs first; not modelled)",
                 ));
             }
-            sat[j] = Sat::Inner;
-            sat[i] = Sat::Root(x);
+            let oom = |_| PassError::Mali(MaliError::OutOfScratch);
+            sat.set(arena, j, Sat::Inner).map_err(oom)?;
+            sat.set(arena, i, Sat::Root(x)).map_err(oom)?;
             break;
         }
     }

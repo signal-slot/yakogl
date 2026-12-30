@@ -259,6 +259,7 @@ mod aggregates;
 mod alu;
 mod assign;
 mod builtin_consts;
+mod by_value;
 mod call;
 mod cf;
 mod folded_index;
@@ -286,6 +287,7 @@ mod user_calls;
 mod vars;
 mod vec_mat;
 
+use by_value::{ByValue, Id24};
 pub(super) use call::ONE_OPCODE;
 use call::{calls, origins, Call};
 #[cfg(any(test, feature = "host-test"))]
@@ -602,19 +604,19 @@ fn translate<'r, 'a>(
     sh.instrs_to_far_end()?;
     let n = m.instrs.len();
     let oom = |_| PassError::Mali(MaliError::OutOfScratch);
+    if n > Id24::COUNT {
+        return Err(shape("a stage of more than 2^24 values"));
+    }
     let vals = arena.alloc_filled(n, Val::NONE).map_err(oom)?;
     let uses = arena.alloc_filled(n, 0u16).map_err(oom)?;
     let chain = arena.alloc_filled(n, Chain::No).map_err(oom)?;
-    let flat = arena.alloc_filled(n, VarId::NONE).map_err(oom)?;
     let first = arena.alloc_filled(n, InstrId::NONE).map_err(oom)?;
-    let holder = arena.alloc_filled(n, (NO_HOLDER, 0u32)).map_err(oom)?;
-    let nested = arena.alloc_filled(n, NOT_NESTED).map_err(oom)?;
+    let (mut holder, mut nested, mut sat) = (ByValue::new(), ByValue::new(), ByValue::new());
     let locals = arena.alloc_filled(m.locals.len(), VarId::NONE).map_err(oom)?;
     let uniforms = arena.alloc_filled(m.uniforms.len(), VarId::NONE).map_err(oom)?;
     let inputs = arena.alloc_filled(m.inputs.len(), VarId::NONE).map_err(oom)?;
     let outputs = arena.alloc_filled(m.outputs.len(), VarId::NONE).map_err(oom)?;
     let absorbed = arena.alloc_filled(n, false).map_err(oom)?;
-    let sat = arena.alloc_filled(n, Sat::No).map_err(oom)?;
     origins(m)?;
     count_uses(m, uses);
     /* gl_FragData's index at a run-time index (vars.rs) */
@@ -664,7 +666,7 @@ fn translate<'r, 'a>(
     mat_vec_chains(m, uses, chain);
     /* a vector times a matrix (vec_mat.rs) */
     vec_mat::chains(m, uses, chain);
-    grafts(m, uses, chain, nested, call_list, steps, conds, selects, user.roles, arena)?;
+    grafts(m, uses, chain, &mut nested, call_list, steps, conds, selects, user.roles, arena)?;
     /* a matrix constructor's converted scalar (mat_ctor.rs) */
     mat_ctor::defer_scalars(m, uses, chain)?;
     reassoc::integer_trees(m, uses, chain, k)?;
@@ -683,10 +685,10 @@ fn translate<'r, 'a>(
     };
     ctors(m, chain);
     aggregates::record_ctor_fields(m, chain);
-    defer_rhs(m, uses, chain, holder, steps, selects, arena)?;
+    defer_rhs(m, uses, chain, &mut holder, steps, selects, arena)?;
     cf::defer_conds(m, uses, chain, steps, tree, selects)?;
     let tree = cf::lower_jumps(tree, arena)?;
-    saturates(m, uses, chain, call_list, sat)?;
+    saturates(m, uses, chain, call_list, &mut sat, arena)?;
     int_bool::minmax_trees(m, chain)?;
     statements::assign_values(m, chain)?;
     /* the constant initializers of the source's locals, last declared
@@ -754,7 +756,7 @@ fn translate<'r, 'a>(
             uses,
             absorbed,
             sat,
-            flat,
+            flat: ByValue::new(),
             first,
             holder,
             nested,
@@ -801,6 +803,8 @@ fn translate<'r, 'a>(
         loop_jumps::continue_constructs(t.b.sh, top)?;
         t.main_return_flag()?;
         /* an invariant output's exact (invariant.rs) */
+        #[cfg(any(test, feature = "host-test"))]
+        t.record_value_tables();
         let Tx { b, outputs, .. } = t;
         invariant::exact(b.sh, m, outputs, !user.bodies.is_empty(), arena)?;
     }
@@ -876,7 +880,7 @@ enum Chain {
     /// A grafted local's read in such a right-hand side: made at the store
     /// `store` as a [`Chain::GraftRead`] of the local's store `graft`.
     DeferGraft {
-        graft: u32,
+        graft: Id24,
         store: u32,
     },
     /// A value of the vector of a matrix product that is not a variable's
@@ -942,18 +946,13 @@ enum Chain {
     VecMatPart,
 }
 
-/// [`Tx::holder`] of a value that is no matrix product's root.
-const NO_HOLDER: u32 = u32::MAX;
-
-/// [`Tx::nested`] of a value that is no grafted local's read inside
-/// another grafted local's right-hand side.
+/// [`Tx::nested`] of a read whose right-hand side is made: nested no more.
 const NOT_NESTED: u32 = u32::MAX;
 
 /// A value's part in a saturate GLSL's opt_algebraic makes of a min of a
 /// max ([`saturates`]).
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Sat {
-    No,
     /// The inner `min` or `max`: not made.
     Inner,
     /// The outer one: `fsat` of this source (the inner one's operand).
@@ -972,22 +971,22 @@ struct Tx<'m, 's, 'r, 'a> {
     /// ([`operators`]): not made, their user reads their operand.
     absorbed: &'a [bool],
     /// The saturates GLSL makes ([`saturates`]).
-    sat: &'a [Sat],
+    sat: ByValue<'a, Sat>,
     /// The `flattening_tmp` of each matrix product ([`Tx::mat_vec`]), and
     /// the `assignment_tmp` of each assignment whose value is read
     /// ([`Tx::assign_tmp`]).
-    flat: &'a mut [VarId],
+    flat: ByValue<'a, VarId>,
     /// The first NIR instruction of each IR value's own tree, once made:
     /// where an operand's instructions start ([`Tx::alu`]).
     first: &'a mut [InstrId],
     /// The store whose right-hand side holds each matrix product's root
-    /// (its value id, or [`NO_HOLDER`]) and the root's place in it, the
-    /// order GLSL flattens the products in ([`defer_rhs`]).
-    holder: &'a mut [(u32, u32)],
+    /// (its value id) and the root's place in it, the order GLSL flattens
+    /// the products in ([`defer_rhs`]).
+    holder: ByValue<'a, (u32, u32)>,
     /// The read of a grafted local inside another grafted local's
     /// right-hand side ([`grafts`]): the read of that other local, where
-    /// both right-hand sides are made; [`NOT_NESTED`] for any other value.
-    nested: &'a mut [u32],
+    /// both right-hand sides are made, then [`NOT_NESTED`].
+    nested: ByValue<'a, u32>,
     locals: &'a mut [VarId],
     uniforms: &'a mut [VarId],
     inputs: &'a mut [VarId],
@@ -1084,6 +1083,16 @@ struct Const {
     region: u32,
 }
 
+/// What the last translation of each stage (the vertex shader's, the
+/// fragment shader's) held by value under its walk: the module's values,
+/// the bytes of the tables of an entry each, and of the lists of some
+/// ([`ByValue`]) with the rows of each: [`Tx::sat`], [`Tx::flat`],
+/// [`Tx::holder`], [`Tx::nested`]. For the test that bounds the bytes
+/// (tests/mali_snir_arena_values.rs).
+#[cfg(any(test, feature = "host-test"))]
+pub static VALUE_TABLES: [[core::sync::atomic::AtomicUsize; 7]; 2] =
+    [const { [const { core::sync::atomic::AtomicUsize::new(0) }; 7] }; 2];
+
 /// The lanes of value `v`: the exact width where the front end recorded
 /// one (`Module::lanes`), else its width table's.
 fn width(m: &Module<'_>, v: ValueId) -> u8 {
@@ -1109,6 +1118,34 @@ fn shape(what: &'static str) -> PassError {
 }
 
 impl<'a> Tx<'_, '_, '_, 'a> {
+    /// The `flattening_tmp` or `assignment_tmp` of value `i`
+    /// ([`Tx::flat`]), [`VarId::NONE`] when it has none yet.
+    fn flat(&self, i: usize) -> VarId {
+        self.flat.get(i).unwrap_or(VarId::NONE)
+    }
+
+    fn set_flat(&mut self, i: usize, tmp: VarId) -> Result<(), PassError> {
+        self.flat.set(self.arena, i, tmp).map_err(|_| PassError::Mali(MaliError::OutOfScratch))
+    }
+
+    /// [`VALUE_TABLES`] of this translation.
+    #[cfg(any(test, feature = "host-test"))]
+    fn record_value_tables(&self) {
+        let each = size_of_val(&*self.vals)
+            + size_of_val(&*self.chain)
+            + size_of_val(self.uses)
+            + size_of_val(self.absorbed)
+            + size_of_val(&*self.first)
+            + size_of_val(self.conds);
+        let some = self.sat.bytes() + self.flat.bytes() + self.holder.bytes() + self.nested.bytes();
+        let rows = [self.sat.rows().len(), self.flat.rows().len(), self.holder.rows().len(), self.nested.rows().len()];
+        let stage = usize::from(self.m.stage == SHC_STAGE_FRAGMENT);
+        let of = [self.vals.len(), each, some, rows[0], rows[1], rows[2], rows[3]];
+        for (to, x) in VALUE_TABLES[stage].iter().zip(of) {
+            to.store(x, core::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
     /// The def the IR source `s` reads and the lanes of it, over `width`
     /// lanes, of which those of `read` are read (a constant is made of
     /// those).

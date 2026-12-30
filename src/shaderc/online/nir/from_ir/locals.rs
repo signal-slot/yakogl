@@ -1389,7 +1389,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let want = self.var_bits(dst);
         /* the value of `++m`: its assignment_tmp ([`Tx::matrix_step`]) */
         if let (MatRhs::Expression, Some(x)) = (rhs, step_value(m, first, n)) {
-            let tmp = self.flat[x.first + 2];
+            let tmp = self.flat(x.first + 2);
             if tmp.is_none() {
                 return Err(shape("a matrix step's value whose step is not made first"));
             }
@@ -1526,7 +1526,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 var.precision = GlslPrecision::High as u8;
             }
             self.copy(tmp, t, n)?;
-            self.flat[v.0 as usize] = tmp;
+            self.set_flat(v.0 as usize, tmp)?;
             tmp
         } else {
             t

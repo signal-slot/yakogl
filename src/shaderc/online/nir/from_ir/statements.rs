@@ -919,7 +919,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let value = self.convert_rhs(value, bits)?;
         self.store_deref(deref, value, comps, full)?;
         self.end_statement()?;
-        self.flat[v.0 as usize] = tmp;
+        self.set_flat(v.0 as usize, tmp)?;
         Ok(())
     }
 
@@ -966,7 +966,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let value = self.swizzle(AluSrc::swz(value, &spread[..usize::from(comps)]), comps)?;
         self.store_deref(deref, value, comps, mask)?;
         self.end_statement()?;
-        self.flat[v.0 as usize] = tmp;
+        self.set_flat(v.0 as usize, tmp)?;
         Ok(())
     }
 
@@ -982,7 +982,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             .rev()
             .find(|&i| matches!(m.instrs[i], Op::StoreLocal { local: l, .. } if l == local))
             .ok_or(shape("an assignment used as a value with no store"))?;
-        let tmp = self.flat[store];
+        let tmp = self.flat(store);
         if tmp.is_none() {
             return Err(shape("an assignment used as a value whose store is not made first"));
         }
@@ -1056,7 +1056,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let value = self.convert_rhs(value.def, self.var_bits(tmp))?;
         self.store_deref(deref, value, comps, (1 << comps) - 1)?;
         self.end_statement()?;
-        self.flat[v.0 as usize] = tmp;
+        self.set_flat(v.0 as usize, tmp)?;
         Ok(())
     }
 
@@ -1089,7 +1089,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
 
     /// A read of `x++`'s value `v`: `_post_incdec_tmp`, where it is read.
     pub(super) fn post_copy_read(&mut self, v: ValueId) -> Result<Val, PassError> {
-        let tmp = self.flat[v.0 as usize];
+        let tmp = self.flat(v.0 as usize);
         if tmp.is_none() {
             return Err(shape("an increment's value read before its copy"));
         }

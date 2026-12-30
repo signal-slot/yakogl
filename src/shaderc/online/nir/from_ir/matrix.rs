@@ -172,19 +172,20 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     pub(super) fn held_products(&mut self, v: ValueId) -> Result<(), PassError> {
         let mut roots = [(0u32, 0u32); 16];
         let mut n = 0;
-        for (k, &(store, place)) in self.holder.iter().enumerate().take(v.0 as usize) {
+        for &(k, (store, place)) in self.holder.rows().iter().take_while(|r| r.0 < v.0) {
             if store == v.0 {
                 if n == roots.len() {
                     return Err(shape("more than 16 matrix products in one statement"));
                 }
-                roots[n] = (place, k as u32);
+                roots[n] = (place, k);
                 n += 1;
             }
         }
         roots[..n].sort_unstable();
         for &(_, r) in &roots[..n] {
             let Chain::Root(cols) = self.chain[r as usize] else { continue };
-            self.flat[r as usize] = self.mat_vec(ValueId(r), cols)?;
+            let tmp = self.mat_vec(ValueId(r), cols)?;
+            self.set_flat(r as usize, tmp)?;
         }
         Ok(())
     }
@@ -197,9 +198,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         for k in 0..=key.0 as usize {
             match self.chain[k] {
                 Chain::DeferVec(r) | Chain::Defer(r) if r == key.0 => self.chain[k] = Chain::No,
-                Chain::DeferGraft { graft, store } if store == key.0 => self.chain[k] = Chain::GraftRead(graft),
-                Chain::Root(_) if self.holder[k].0 == key.0 => {
-                    let var = self.flat[k];
+                Chain::DeferGraft { graft, store } if store == key.0 => self.chain[k] = Chain::GraftRead(graft.get()),
+                Chain::Root(_) if self.holder.get(k).is_some_and(|h| h.0 == key.0) => {
+                    let var = self.flat(k);
                     let comps = self.b.sh.var(var).ty.vec;
                     let at = self.mark(self.b.cursor);
                     let d = self.b.deref_var(var)?;
@@ -225,10 +226,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         self.held_products(root)?;
         let comps = self::width(m, vec);
         if let Chain::DeferGraft { graft, .. } = self.chain[vec.0 as usize] {
-            if let Some(&Op::StoreLocal { src, .. }) = m.instr(IrInstr(graft)) {
+            if let Some(&Op::StoreLocal { src, .. }) = m.instr(IrInstr(graft.get())) {
                 let i = src.val.0 as usize;
                 if matches!(self.chain[i], Chain::Root(_)) && (0..comps).all(|c| src.swizzle[usize::from(c)] == c) {
-                    let var = self.flat[i];
+                    let var = self.flat(i);
                     if self.b.sh.var(var).ty.vec == comps && self.var_bits(var) == bits {
                         return Ok(var);
                     }

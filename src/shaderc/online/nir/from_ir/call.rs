@@ -648,7 +648,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             seen[n] = w.0;
             n += 1;
             let operands = if matches!(self.chain[w.0 as usize], Chain::Root(_)) {
-                self.read_temporary(w.0 as usize, self.flat[w.0 as usize])?;
+                self.read_temporary(w.0 as usize, self.flat(w.0 as usize))?;
                 None
             } else if self.calls.iter().any(|c| c.r == w.0) {
                 /* its arguments are copies of their own */
@@ -719,7 +719,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
              * no use to a copy in a statement ahead of it
              * ([`Tx::retval_statement`]): it comes later */
             if matches!(was, Chain::Root(_)) {
-                self.read_temporary(i, self.flat[i])?;
+                self.read_temporary(i, self.flat(i))?;
                 continue;
             }
             /* a call made before the body ([`Tx::retval_args`]): a read

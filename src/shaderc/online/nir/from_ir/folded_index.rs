@@ -36,9 +36,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// read of a folded index, made once.
     pub(super) fn folded_index_copy(&mut self, v: ValueId) -> Result<(), PassError> {
         let m = self.m;
-        if !matches!(m.def(v), Some(Op::LoadLocal { index: None, .. }))
-            || !self.flat.get(v.0 as usize).is_some_and(|t| t.is_none())
-        {
+        if !matches!(m.def(v), Some(Op::LoadLocal { index: None, .. })) || !self.flat(v.0 as usize).is_none() {
             return Ok(());
         }
         /* an index of a store is an argument of its origin ([`index_of`]):
