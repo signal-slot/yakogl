@@ -18,7 +18,7 @@
 //! the integer and 32F targets out), which `driver/src/v3d/v3d_job.c`
 //! `emit_blend` writes as BLEND_ENABLES. The GL core's `GlesDraw::blend` is
 //! "some written target is not integer" on the V3D 4.2 (src/gl/draw.rs
-//! `draw_blends_a_target`, `PER_TARGET_BLEND_ENABLE`). So:
+//! `draw_blends_a_target`, `per_target_blend_enable`). So:
 //!
 //! - {RGBA8, RGBA32UI}: RT 0 blends, the integer RT 1 does not (0b01);
 //! - {RGBA16F, RG16I, RGBA8}: RT 0 and RT 2 blend (0b101);
@@ -433,7 +433,7 @@ fn rgba16f_rg16i_rgba8_blend_the_float_rts() {
 
 /// An integer attachment 0 no longer turns blending off for the others: the
 /// GL core's `blend` is "some written target is not integer" (draw.rs
-/// `draw_blends_a_target`, `PER_TARGET_BLEND_ENABLE`) and RT 1 alone blends
+/// `draw_blends_a_target`, `per_target_blend_enable`) and RT 1 alone blends
 /// (BLEND_ENABLES 0b10).
 #[test]
 fn rgba32ui_rgba8_blend_the_float_rt() {

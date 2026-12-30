@@ -21,7 +21,7 @@
 //! channel: the TMU read the store's (r, 0, 0, 0) where ES 3.0.6 3.8.15
 //! and table 3.24 give (r, 0, 0, 1). The `clear` and `repeated_clear` cases
 //! pass because a clear writes 0, 0, 1 into the absent channels
-//! (`NARROW_INT_CLEAR`). The PowerVR had the same defect and fix
+//! (`narrow_int_clear`). The PowerVR had the same defect and fix
 //! (`int_store_alpha`, 83f267dd).
 //!
 //! The fix (src/v3d/texture.rs `int_store_swizzle`): the TEXTURE_SHADER_STATE

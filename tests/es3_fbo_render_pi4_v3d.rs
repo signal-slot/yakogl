@@ -19,7 +19,7 @@
 //! or the clear wrote comes back where ES 3.0 (3.8.13, table 3.11) reads 0.
 //! The V3D build of the GL core therefore limits the write mask of such a
 //! texture to the format's channels and clears the others to 0
-//! (`framebuffer::fb_target_channel_mask_n`, `NARROW_COLOR_RT`), as it does
+//! (`framebuffer::fb_target_channel_mask_n`, `narrow_color_rt`), as it does
 //! for the R and RG integer textures (tests/es3_narrow_int_rt_v3d.rs). A
 //! renderbuffer of the same formats is never sampled and glReadPixels fills
 //! the channels it lacks (tests/es3_r8_readback.rs), so it keeps the mask and

@@ -373,7 +373,7 @@ field was needed: `GlesDraw::color_mask` already reaches COLOR_WRITE_MASKS
 core already narrows it and the clear value for the R and RG integer
 textures. `framebuffer::fb_target_channel_mask_n` now answers the format's
 channels for an R8, RG8 or RG16F **texture** held as RGBA8888 or RGBA16F on
-the V3D build (`NARROW_COLOR_RT`, `narrow_color_channels`), so the draw's
+the V3D build (`narrow_color_rt`, `narrow_color_channels`), so the draw's
 mask is 0b0001 or 0b0011 and `draw::clear_channel_groups` hands the clear 0
 in the green and blue the format lacks; the whole-buffer clear stays the
 TLB's. A **renderbuffer** of the three formats is left as it was (mask

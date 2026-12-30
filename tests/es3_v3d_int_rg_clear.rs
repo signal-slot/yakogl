@@ -8,7 +8,7 @@
 //! of the same type and width. The TLB clear words (`state::clear_words`) and
 //! the clear quad carry all four values of `GlesDraw::clear_rgba` into the
 //! store, so the GL core narrows them (`draw.rs` `clear_channel_groups`,
-//! `NARROW_INT_CLEAR`, V3D only): the channels the format lacks get 0 (G, B)
+//! `narrow_int_clear`, V3D only): the channels the format lacks get 0 (G, B)
 //! and 1 (A), never the application's B and A.
 //!
 //! Renderbuffers: an R/RG integer renderbuffer's clear reaches the back end
