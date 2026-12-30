@@ -247,6 +247,14 @@ pub const GLES_TEXBIND_OWNED: u8 = 1;
 /// texture, laid out as [`GLES_TEXFMT_D24S8`]; its texels move as
 /// `gl::hooks::TexelAspect` says.
 pub const GLES_TEXBIND_OWNED_DEPTH: u8 = 2;
+/// `GlesTextureBind::owned`: the depth and stencil of the default
+/// framebuffer in the storage its surface holds, sized as
+/// [`GLES_TEXFMT_D24S8`] and moved as [`GLES_TEXBIND_OWNED_DEPTH`]'s texels
+/// are. The back end is told that it is the window's because it may keep
+/// the words elsewhere in that storage than a texture's or a
+/// renderbuffer's: the GC7000's pixel engine lays a depth surface out as it
+/// does the colour beside it, and a window's colour is row-linear.
+pub const GLES_TEXBIND_OWNED_WINDOW_DEPTH: u8 = 3;
 
 /// Is the texel format stored as four bytes R,G,B,A (RGBA8, or the sRGB
 /// class whose bytes are the same and only sample differently)?
@@ -1223,6 +1231,8 @@ pub struct GlesTextureBind {
     /// owned colour texture, [`GLES_TEXBIND_OWNED_DEPTH`] (2) for an owned
     /// depth texture, whose storage is laid out as [`GLES_TEXFMT_D24S8`]
     /// while `format` keeps the GL core's depth class (R32F).
+    /// [`GLES_TEXBIND_OWNED_WINDOW_DEPTH`] (3) for the default
+    /// framebuffer's depth and stencil.
     pub owned: u8,
     pub base_gpu: u64,
     pub width: u32,

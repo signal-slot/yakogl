@@ -50,7 +50,7 @@ pub unsafe fn gc_read_texels(b: &GlesTextureBind, r: &TexelRect, dst: *mut u8, d
         crate::glog_once!("yakogl/vivante: the kicks writing an owned texture did not complete: not read back");
         return;
     }
-    for (at, n) in crate::backend::touched_ranges(&l, r).into_iter().flatten() {
+    for (at, n) in crate::backend::touched_ranges(b, &l, r).into_iter().flatten() {
         // SAFETY: a range of the storage (`owned::touched` stays in the layer).
         unsafe { crate::osal::cache_invd((b.cpu as *mut u8).add(at) as *mut core::ffi::c_void, n) };
     }

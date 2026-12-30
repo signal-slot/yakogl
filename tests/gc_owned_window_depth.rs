@@ -13,8 +13,9 @@
 //!
 //! - a window rendered in place, a window EGL double-buffers and a pbuffer,
 //!   in both colour formats: every frame's clear and depth-tested draw name
-//!   that one storage as the PE's depth surface, super-tiled at the layout's
-//!   pitch, beside a linear colour; a swap neither moves nor writes it;
+//!   that one storage as the PE's depth surface, row-linear at the layout's
+//!   pitch as the linear colour beside it makes it (`tests/gc_ds_blit_dest.rs`
+//!   has the measurement); a swap neither moves nor writes it;
 //! - the surface at another size (EGL has no resize: the application makes
 //!   the surface again) has storage of that size, and the old one's is freed,
 //!   as it is by eglDestroySurface and eglTerminate; with no memory for it
@@ -25,8 +26,9 @@
 //! - none of it makes a `ds_cache` surface.
 //!
 //! The stand-in GPU executes nothing: the tests put the words in the storage
-//! themselves. A linear window colour beside a SUPER_TILED depth surface is
-//! a state no board has run yet: the X2 run's to show.
+//! themselves, where the pixel engine keeps them: the storage is sized as a
+//! SUPER_TILED level, and beside the window's linear colour its words are
+//! row-linear (`owned::window_depth_offset`, measured on the Armadillo-X2).
 //!
 //! gate: test host-test,gpu-vivante,shaderc-online
 //!
@@ -426,19 +428,27 @@ impl Surface {
         })
     }
 
-    /// The D24S8 words (depth in bits 31..8, stencil in 7..0), GL's rows.
+    /// The D24S8 words (depth in bits 31..8, stencil in 7..0), GL's rows:
+    /// the storage's rows, where the pixel engine keeps a window's depth.
     fn words(&self) -> Vec<u32> {
-        let (w, h) = (self.w, self.h);
-        let mut out = vec![0u8; (w * h * 4) as usize];
-        self.bytes(|b| owned::read_rect(&layout(w, h), b, 0, 0, 0, 0, w, h, &mut out, w as usize * 4));
-        gl_rows(&out.as_chunks::<4>().0.iter().map(|b| u32::from_le_bytes(*b)).collect::<Vec<_>>(), w)
+        let (w, h, l) = (self.w, self.h, layout(self.w, self.h));
+        let at = |i: u32| owned::window_depth_offset(&l, i % w, i / w);
+        let out: Vec<u32> = self.bytes(|b| {
+            (0..w * h).map(|i| u32::from_le_bytes(b[at(i)..at(i) + 4].try_into().expect("a word"))).collect()
+        });
+        gl_rows(&out, w)
     }
 
     /// Put `px` (GL's rows) there as the pixel engine would have.
     fn put(&self, px: &[u32]) {
-        let (w, h) = (self.w, self.h);
-        let src: Vec<u8> = gl_rows(px, w).iter().flat_map(|v| v.to_le_bytes()).collect();
-        self.bytes(|b| owned::write_rect(&layout(w, h), b, 0, 0, 0, 0, w, h, &src, w as usize * 4));
+        let (w, l) = (self.w, layout(self.w, self.h));
+        let src = gl_rows(px, w);
+        self.bytes(|b| {
+            for (i, v) in (0..).zip(&src) {
+                let at = owned::window_depth_offset(&l, i % w, i / w);
+                b[at..at + 4].copy_from_slice(&v.to_le_bytes());
+            }
+        });
     }
 }
 
@@ -501,8 +511,9 @@ const FS: &str = "#version 300 es\nprecision highp float;\nlayout(location = 0) 
 
 /// A frame of the current surface: depth and stencil cleared, and a quad
 /// with both tests on. Each step's stream names the storage of `s` as its
-/// depth surface in place, super-tiled D24S8 at the layout's pitch, and the
-/// draw's colour is the window's own linear buffer.
+/// depth surface in place, D24S8 at the layout's pitch and row-linear (no
+/// SUPER_TILED: the pixel engine lays it out as the colour beside it), and
+/// the draw's colour is the window's own linear buffer.
 fn frame(s: &Surface, prog: GLuint, what: &str) {
     let refused = (gc_refused_draws(), yakogl::backend::draws_refused());
     let gpu = s.storage();
@@ -545,7 +556,7 @@ fn frame(s: &Surface, prog: GLuint, what: &str) {
     }
     assert_eq!(last(&w, GC_PE_DEPTH_STRIDE), Some(layout(s.w, s.h).level[0].pitch), "{what}: PE_DEPTH_STRIDE");
     let config = last(&w, GC_PE_DEPTH_CONFIG).expect("PE_DEPTH_CONFIG");
-    assert_ne!(config & GC_PE_DEPTH_SUPER_TILED, 0, "{what}: super-tiled");
+    assert_eq!(config & GC_PE_DEPTH_SUPER_TILED, 0, "{what}: row-linear, as the linear colour beside it");
     assert_ne!(config & GC_PE_DEPTH_WRITE_ENABLE, 0, "{what}: depth is written");
     assert_eq!(config & 0x30, GC_PE_DEPTH_FORMAT_D24S8, "{what}: D24S8");
     /* the window's rows may be drawn from its last one up: its first or its last row */
@@ -580,7 +591,7 @@ fn every_frame_tests_the_surface_s_own_storage() {
         for rgb565 in [false, true] {
             on_gc7000(&OSAL, |rig| {
                 let s = surface(rig, what, rgb565, W, H);
-                assert!(layout(W, H).is_super_tiled());
+                assert!(layout(W, H).is_super_tiled(), "sized as a depth renderbuffer's level");
                 assert_eq!(s.storage() % u64::from(layout(W, H).align), 0, "on the layout's alignment");
                 assert!(s.words().iter().all(|&v| v == 0), "no earlier user's depth");
                 let prog = program(FS);

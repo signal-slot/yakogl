@@ -77,14 +77,30 @@ fn vivante_table_installed() -> bool {
         .is_some_and(|t| core::ptr::eq(t.name, crate::vivante::backend::yakogl_backend_vivante.name))
 }
 
+/// Is `b` the depth and stencil of a window (`GLES_TEXBIND_OWNED_WINDOW_DEPTH`)?
+/// Its storage has the size of a depth renderbuffer's layout and its words
+/// row-linear ([`owned::window_depth_offset`], which says why).
+pub(crate) fn window_depth(b: &GlesTextureBind) -> bool {
+    b.owned == GLES_TEXBIND_OWNED_WINDOW_DEPTH
+}
+
+/// Does the storage of `b` hold D24S8 words, moved in the GL core's form of
+/// a [`TexelAspect`]: an owned depth texture's or renderbuffer's, or a
+/// window's ([`window_depth`])?
+fn depth_words(b: &GlesTextureBind) -> bool {
+    b.owned == GLES_TEXBIND_OWNED_DEPTH || window_depth(b)
+}
+
 /// The layout of owned binding `b` (its levels: the chain's, as the GL
-/// core's `owned_bind` gives them), when `r` is a rectangle of its level
+/// core's `owned_bind` gives them; a window's depth: the D24S8 level its
+/// storage was sized by), when `r` is a rectangle of its level
 /// `r.level` that is not empty and the storage has a CPU view.
 /// `None` (said once) for anything else: a binding [`owned::layout_of`]
 /// does not own, storage with no CPU view or shorter than the layout, a
 /// rectangle outside the level or the layer.
 pub(crate) fn owned_rect(b: &GlesTextureBind, r: &TexelRect) -> Option<owned::Layout> {
-    let found = owned::bind_layout(b, b.mip_levels.max(1)).and_then(|l| {
+    let sized_as = GlesTextureBind { owned: if depth_words(b) { GLES_TEXBIND_OWNED_DEPTH } else { b.owned }, ..*b };
+    let found = owned::bind_layout(&sized_as, b.mip_levels.max(1)).and_then(|l| {
         let lv = *l.level[..usize::from(l.levels)].get(usize::from(r.level))?;
         let inside = r.layer < lv.layers
             && r.x.checked_add(r.w).is_some_and(|e| e <= lv.width)
@@ -97,10 +113,14 @@ pub(crate) fn owned_rect(b: &GlesTextureBind, r: &TexelRect) -> Option<owned::La
     found.filter(|_| r.w != 0 && r.h != 0)
 }
 
-/// The bytes of the storage a rectangle of `l` touches: the range of
+/// The bytes of the storage of `b` a rectangle of `l` touches: the range of
 /// [`owned::touched`] in the layer, and the same range of the second plane
-/// of a 128-bit level.
-pub(crate) fn touched_ranges(l: &owned::Layout, r: &TexelRect) -> [Option<(usize, usize)>; 2] {
+/// of a 128-bit level; a window's depth: its rows
+/// ([`owned::window_depth_touched`]).
+pub(crate) fn touched_ranges(b: &GlesTextureBind, l: &owned::Layout, r: &TexelRect) -> [Option<(usize, usize)>; 2] {
+    if window_depth(b) {
+        return [Some(owned::window_depth_touched(l, r.x, r.y, r.w, r.h)), None];
+    }
     let (at, n) = owned::touched(l, r.level, r.x, r.y, r.w, r.h);
     let first = l.layer_offset(r.level, r.layer) + at;
     [Some((first, n)), l.second_plane_offset(r.level).map(|p1| (first + p1 as usize, n))]
@@ -113,10 +133,10 @@ pub(crate) fn rows_bytes(r: &TexelRect, bpp: u32, pitch: u32) -> usize {
 
 /// Bytes a texel of `r` takes on the GL core's side of the hooks for
 /// binding `b` laid out as `l`: the storage's texel, or for an owned depth
-/// texture (`GLES_TEXBIND_OWNED_DEPTH`) the form `r.aspect` names
+/// texture (`GLES_TEXBIND_OWNED_DEPTH`) and a window's depth the form `r.aspect` names
 /// ([`owned::depth_texel_bytes`]: an R32F depth, a stencil byte, or both).
 pub(crate) fn hook_texel_bytes(b: &GlesTextureBind, l: &owned::Layout, r: &TexelRect) -> u32 {
-    if b.owned == GLES_TEXBIND_OWNED_DEPTH {
+    if depth_words(b) {
         owned::depth_texel_bytes(r.aspect)
     } else {
         l.bpp
@@ -126,7 +146,8 @@ pub(crate) fn hook_texel_bytes(b: &GlesTextureBind, l: &owned::Layout, r: &Texel
 /// `read_texels`' move of rectangle `r` of binding `b` (laid out as `l`)
 /// out of `storage` into `to`, rows `pitch` bytes apart: the texels as
 /// stored ([`owned::read_rect`]), or an owned depth texture's converted to
-/// the GL core's form ([`owned::read_depth_rect`]).
+/// the GL core's form ([`owned::read_depth_rect`]; a window's depth from
+/// its rows, [`owned::read_window_depth_rect`]).
 pub(crate) fn read_owned(
     b: &GlesTextureBind,
     l: &owned::Layout,
@@ -135,7 +156,9 @@ pub(crate) fn read_owned(
     to: &mut [u8],
     pitch: u32,
 ) {
-    if b.owned == GLES_TEXBIND_OWNED_DEPTH {
+    if window_depth(b) {
+        owned::read_window_depth_rect(l, storage, r.x, r.y, r.w, r.h, r.aspect, to, pitch as usize);
+    } else if b.owned == GLES_TEXBIND_OWNED_DEPTH {
         owned::read_depth_rect(l, storage, r.level, r.layer, r.x, r.y, r.w, r.h, r.aspect, to, pitch as usize);
     } else {
         owned::read_rect(l, storage, r.level, r.layer, r.x, r.y, r.w, r.h, to, pitch as usize);
@@ -145,8 +168,9 @@ pub(crate) fn read_owned(
 /// `write_texels`: the rectangle tiled into the texture's own storage where
 /// its layout puts it ([`owned::write_rect`]; the two planes of a 128-bit
 /// texel; an owned depth texture's R32F depth or stencil bytes converted
-/// into its D24S8 words, [`owned::write_depth_rect`]), and the bytes
-/// written flushed from the CPU's cache.
+/// into its D24S8 words, [`owned::write_depth_rect`]; a window's into its
+/// rows, [`owned::write_window_depth_rect`]), and the bytes written flushed
+/// from the CPU's cache.
 ///
 /// # Safety
 /// The entry's: `src` holds `r.h` rows of `r.w` texels of `b.format` (of
@@ -166,12 +190,14 @@ unsafe fn hook_write_texels(b: &GlesTextureBind, r: &TexelRect, src: *const u8, 
             core::slice::from_raw_parts_mut(b.cpu as *mut u8, l.bytes as usize),
         )
     };
-    if b.owned == GLES_TEXBIND_OWNED_DEPTH {
+    if window_depth(b) {
+        owned::write_window_depth_rect(&l, storage, r.x, r.y, r.w, r.h, r.aspect, from, src_pitch as usize);
+    } else if b.owned == GLES_TEXBIND_OWNED_DEPTH {
         owned::write_depth_rect(&l, storage, r.level, r.layer, r.x, r.y, r.w, r.h, r.aspect, from, src_pitch as usize);
     } else {
         owned::write_rect(&l, storage, r.level, r.layer, r.x, r.y, r.w, r.h, from, src_pitch as usize);
     }
-    for (at, n) in touched_ranges(&l, r).into_iter().flatten() {
+    for (at, n) in touched_ranges(b, &l, r).into_iter().flatten() {
         // SAFETY: a range of the storage (`owned::touched` stays in the layer).
         unsafe { crate::osal::cache_flush(storage.as_mut_ptr().add(at) as *mut core::ffi::c_void, n) };
     }

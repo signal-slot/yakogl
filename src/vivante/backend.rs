@@ -1235,6 +1235,9 @@ pub fn hw_target_bank_surface(
 /// place, as etnaviv's `etna_update_zsa` / `etna_set_framebuffer_state`
 /// point PE_DEPTH_ADDR at the `etna_surface` of the resource level and
 /// layer, with no copy before or after.
+///
+/// A window's depth ([`window_depth`]) is the one such surface that is not
+/// super-tiled: see [`OwnedDepth::layout`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct OwnedDepth {
     /// The image's GPU address (a page boundary: the layout's base
@@ -1244,6 +1247,22 @@ pub(super) struct OwnedDepth {
     pub stride: u32,
     /// The rows the image covers: `align(ds_h, 64)`, one super-tile row.
     pub rows: u32,
+    /// How the pixel engine lays the surface out: `SuperTiled` beside an
+    /// owned (TILED) colour target, `Linear` for a window's depth. The
+    /// engine has one switch for both surfaces of a draw (`PE_LOGIC_OP`
+    /// SINGLE_BUFFER, [`single_buffer`]): 1, which the window's linear
+    /// colour needs, makes the depth surface row-linear too, whatever
+    /// `PE_DEPTH_CONFIG` says (`owned::window_depth_offset` has the
+    /// measurement). The draw says what the engine does, so the CPU's
+    /// reads and writes (`hooks::window_depth`) find the words.
+    pub layout: Layout,
+}
+
+/// Is the depth/stencil of this draw the window's (bit 31 of the object id,
+/// as in `ds_cache::pe_private`)?
+fn window_depth(gl: &GlesDraw) -> bool {
+    const WINDOW: u32 = 1 << 31;
+    (gl.depth_id | gl.stencil_id) & WINDOW != 0
 }
 
 impl OwnedDepth {
@@ -1256,7 +1275,7 @@ impl OwnedDepth {
         g.depth =
             OsalGpuMem { cpu: core::ptr::null_mut(), gpu: self.gpu, phys: 0, size: 0, impl_: core::ptr::null_mut() };
         g.depth_stride = self.stride;
-        g.depth_layout = Layout::SuperTiled;
+        g.depth_layout = self.layout;
         g.depth_w = self.stride / 4;
         g.depth_h = self.rows;
         g.depth_surface_off = 0;
@@ -1295,7 +1314,8 @@ pub(super) fn owned_depth(gl: &GlesDraw) -> Option<OwnedDepth> {
     {
         "its place is not a super-tiled surface the PE can address"
     } else {
-        return Some(OwnedDepth { gpu: gl.depth_owned_gpu, stride: gl.depth_owned_pitch, rows });
+        let layout = if window_depth(gl) { Layout::Linear } else { Layout::SuperTiled };
+        return Some(OwnedDepth { gpu: gl.depth_owned_gpu, stride: gl.depth_owned_pitch, rows, layout });
     };
     glog_once!("yakogl/vivante: draw refused: an owned depth/stencil image as the attachment, but {}", why);
     None
