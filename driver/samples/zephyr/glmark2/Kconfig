@@ -150,6 +150,27 @@ config GLMARK2_GC_LANE_Z_MODE
 	  lowerings: they compile as mode 0 and only change state words, read
 	  when a frame is opened or drawn.
 
+config GLMARK2_FRAME_SERIES
+	bool "GC7000/GC8000: print each scene's cost frame by frame (measurement)"
+	depends on YAKOGL_DRV_GPU_VIVANTE
+	help
+	  A measurement image, not one for a score. It stores, for every frame
+	  of a scene, the frame-to-frame time, the CPU's wait for GPU kicks and
+	  the GPU busy time counted in it (the counters behind PERF page 1),
+	  and prints them after the scene has ended, never during it
+	  (src/gm_frame_series.h). The lines:
+	    glmark2-series: NAME: intervals T stored S left out L (us: interval/wait/busy)
+	    glmark2-series: NAME: @F: i/w/b i/w/b ...
+	  NAME is the scene's name in its other lines, with "arm=off " or
+	  "arm=on " first in an A/B image; F is the index of the line's first
+	  frame (0: the scene's first); i/w/b are one frame's three values in
+	  microseconds, up to 8 frames a line. Frame F runs from its start to
+	  the next frame's, so a scene of N frames has N - 1 entries. The store
+	  holds the first 2048 entries of a scene; L says how many were left
+	  out. A kick's busy time counts when it retires, so it can be the
+	  previous frame's. The printing takes console time between scenes,
+	  within the board's lifetime. Off: the image is as without the option.
+
 config GLMARK2_HWPERF_SCENE
 	string "PowerVR: drain the firmware's HWPerf buffer around this scene (measurement)"
 	default ""
