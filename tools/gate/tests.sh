@@ -762,7 +762,13 @@ for k, v in json.load(sys.stdin)["rust-suites"].items():
     print(k + "\t" + str(n))
 ' ; exit "${PIPESTATUS[0]}") || { echo "cargo_test: cargo nextest list of the selected binaries failed"; return 1; }
   while IFS=$'\t' read -r id n; do selected[$id]=$n; done <<< "$counts"
-  cargo nextest run "${cargo_args[@]}" --no-fail-fast --test-threads "$TEST_JOBS" "${filter[@]}" \
+  # Binaries whose every test is #[ignore]d (tests/v3d_glmark2_words.rs needs a
+  # corpus) select none, and a run of only such binaries is no failure, as it
+  # is none under libtest: each one's log says "no tests selected". A name
+  # filter that selects nothing stays nextest's error.
+  local -a none=()
+  [ "${#filter[@]}" -gt 0 ] || none=(--no-tests=pass)
+  cargo nextest run "${cargo_args[@]}" --no-fail-fast --test-threads "$TEST_JOBS" "${none[@]}" "${filter[@]}" \
     -E "$expr" > "$logs/nextest.log" 2>&1
   st=$?
   local named=0

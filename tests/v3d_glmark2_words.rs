@@ -14,9 +14,11 @@
 //! Terrain's noise and draw programs are in the table too
 //! (`tests/v3d_terrain_sched_words.rs` pins them on their own).
 //!
-//! With no corpus (and no `GLMARK2_CORPUS`) the test prints a SKIP line and
-//! returns, as `tests/glmark2_corpus.rs` does. With `--nocapture` it prints
-//! the table it measured, one row per stage of every program.
+//! The test is `#[ignore]`d, because a checkout has no corpus: a plain
+//! `cargo test` reports it as ignored, never as passed. Run with
+//! `--include-ignored` it needs the corpus and fails, naming the directory,
+//! where there is none. With `--nocapture` it prints the table it measured,
+//! one row per stage of every program.
 //!
 //! Updating: a change to the V3D scheduler or the register allocator moves
 //! these counts on purpose. Read the "moved" lines of the failure (program,
@@ -27,12 +29,12 @@
 //!
 //! In the gate, what this file reads of glmark2 is checked by the corpus row
 //! (`tools/gate/rows/tools-glmark2-corpus.sh`): it generates the corpus, runs
-//! this target with `GLMARK2_CORPUS` and `GLMARK2_SRC` set, and fails on a SKIP
-//! line. The other test rows keep the skip (docs/ci.md, section 3.1).
+//! this target with `--include-ignored` and `GLMARK2_CORPUS` set. The other
+//! test rows report it as ignored (docs/ci.md, section 3.1).
 //!
 //! ```text
 //! GLMARK2_SRC=... tools/hostharness/glmark2/run.sh "$GLMARK2_SRC"   # once
-//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online --test v3d_glmark2_words -- --nocapture
+//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online --test v3d_glmark2_words -- --include-ignored --nocapture
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-v3d"))]
 
@@ -712,20 +714,19 @@ fn measure(dir: &Path, index: &str) -> Vec<Row> {
 }
 
 #[test]
+#[ignore = "needs the glmark2 corpus: tools/hostharness/glmark2/run.sh \"$GLMARK2_SRC\", then --include-ignored"]
 fn glmark2_programs_word_and_thread_counts() {
-    let named = std::env::var_os("GLMARK2_CORPUS");
-    let dir = match &named {
+    let dir = match std::env::var_os("GLMARK2_CORPUS") {
         Some(d) => PathBuf::from(d),
         None => Path::new(env!("CARGO_MANIFEST_DIR")).join("build/glmark2-host/shaders"),
     };
-    let Ok(index) = std::fs::read_to_string(dir.join("index.txt")) else {
-        assert!(named.is_none(), "GLMARK2_CORPUS={} has no index.txt", dir.display());
-        eprintln!(
-            "SKIP v3d_glmark2_words: no corpus at {} (set GLMARK2_SRC and run tools/hostharness/glmark2/run.sh \"$GLMARK2_SRC\")",
+    let index = std::fs::read_to_string(dir.join("index.txt")).unwrap_or_else(|e| {
+        panic!(
+            "no glmark2 corpus at {} (index.txt: {e}): run tools/hostharness/glmark2/run.sh \"$GLMARK2_SRC\", \
+             or name the corpus with GLMARK2_CORPUS",
             dir.display()
-        );
-        return;
-    };
+        )
+    });
     let rows = measure(&dir, &index);
     println!("v3d 4.2 glmark2-es2 programs: {} rows (scene, program, stage, words, threads)", rows.len());
     for (s, p, st, w, t) in &rows {
