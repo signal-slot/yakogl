@@ -1,9 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-#
-# size-w: the fourth word of a two- or three-component texture size, which
-# Mesa leaves as the memory had it (`panfrost_upload_txs_sysval` writes the
-# components the look-up has, pan_cmdstream.c:1085-1125) and the GL path
-# writes as 0; no program reads it.
-size-w - /fragment_draw/uniform_buffers/1/words/11: 00000010$
-size-w + /fragment_draw/uniform_buffers/1/words/11: 00000000$
