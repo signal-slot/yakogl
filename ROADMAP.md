@@ -273,8 +273,12 @@ seen by the farm's camera and not compared pixel by pixel
 (`tools/cts/log/2026-12-29-imx8mn-display-06f8cfba/`); one whole dEQP-GLES2
 tree has run with no Fail
 (`tools/cts/log/2026-12-27-imx8mn-gles2-6a32cc26/`), and the family rules in
-`tools/cts/imx8mn-gles2-families/` name its not-pass cases. What is open: the
-three benchmarks (a glmark2 board run waits for a session), and the
+`tools/cts/imx8mn-gles2-families/` name its not-pass cases. glmark2-es2 at
+800x600 has run its whole scene list, read from the board's own eMMC and
+started at U-Boot's prompt, with no failed scene
+(`tools/cts/log/2026-12-30-imx8mn-glmark2-59b844ac/`). What is open: the
+glmark2 pictures, which have not been looked at yet (stage 2's criterion asks
+that every scene's picture has been checked), and the
 NanoKVM region compare of the 800x800 picture inside 1920x1080, which has no
 result yet: the board's HDMI output was last recorded on the Waveshare panel,
 not on the NanoKVM, and no run forced to 1920x1080 has a slice
@@ -284,8 +288,8 @@ path accepted on the board) are there, the GPU facts in
 `docs/notes/pre-study-imx8mn-evk.md` and `docs/notes/imx8mn-gc-differences.md`.
 The slices are the record, not this text: `python3 -I tools/cts/slices.py
 state --board imx8mn`. Stage 5 is not claimed for this board until its
-standalone boot, one whole dEQP-GLES2 tree with 0 Fail, the three
-benchmarks and the 800x800 picture each have their slice.
+standalone boot, one whole dEQP-GLES2 tree with 0 Fail, glmark2-es2 as stage
+2's criterion asks and the 800x800 picture each have their slice.
 
 The other candidate boards (#321, #327, #332, #336, #341) are issues only;
 the tree holds no board record for them.
