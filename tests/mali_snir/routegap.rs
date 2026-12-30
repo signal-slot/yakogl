@@ -29,7 +29,8 @@
 //! arena's own work (plan #543 item snir-scratch-arena), so [`SCRATCH`]
 //! pins their verdict, the scratch, until it lands. random.79 compiles
 //! since the translation takes each call's variables to SSA as it builds
-//! the call (plan #630 item arena-ssa, tests/mali_snir_arena_ssa.rs).
+//! the call (plan #630 item arena-ssa, tests/mali_snir_arena_ssa.rs), to
+//! Mesa's words: it is in [`PROGRAMS`] as well.
 //!
 //! Each program of [`PROGRAMS`] (references under tools/mali/testdata,
 //! Mesa 26.2.1's words, drawn with their struct members set) is checked
@@ -69,6 +70,9 @@ const PROGRAMS: &[&str] = &[
     /* shaders.struct.uniform.* */
     "deqp_unif2_fs_struct_uniform",
     "deqp_unif2_vs_struct_uniform",
+    /* uniform_api.random.79: samplerCubes in nested arrays of structures
+     * read in both stages; ran out of the scratch before (SCRATCH) */
+    "deqp_snir_scratch_r79",
 ];
 
 /// What the path gives a program of [`SCRATCH`] in the product's scratch.
