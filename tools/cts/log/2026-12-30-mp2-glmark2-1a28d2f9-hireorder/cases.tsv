@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-mp2-glmark2-1a28d2f9-hireorder: one line per scene and boot, ms a frame (the glmark2-frame line, frame us / 1000), read from the console files; page 3 from the glmark2-page3 line
+case	status	value	detail
+glmark2 refract hi_reorder=off boot=1	Pass	39.913	251 frames; gl 11358 us, swap 28554 us; page 3: idle 521 of 31954 kcycles (1.63 %), core 800 MHz, read 47545 KiB, written 27485 KiB; crc16 4c54, mean 24 20 32
+glmark2 refract hi_reorder=off boot=3	Pass	39.919	251 frames; gl 11413 us, swap 28505 us; page 3: idle 522 of 31959 kcycles (1.63 %), core 800 MHz, read 47548 KiB, written 27481 KiB; crc16 92aa, mean 24 20 32
+glmark2 refract hi_reorder=on boot=2	Pass	39.827	252 frames; gl 11720 us, swap 28106 us; page 3: idle 518 of 31939 kcycles (1.62 %), core 800 MHz, read 47557 KiB, written 27513 KiB; crc16 10e4, mean 25 20 33
+glmark2 terrain hi_reorder=off boot=1	Pass	171.323	59 frames; gl 159355 us, swap 11963 us; page 3: idle 1792 of 137029 kcycles (1.31 %), core 800 MHz, read 138321 KiB, written 16919 KiB; crc16 2b5e, mean 120 130 45
+glmark2 terrain hi_reorder=off boot=3	Pass	170.515	59 frames; gl 158436 us, swap 12074 us; page 3: idle 1776 of 136601 kcycles (1.30 %), core 800 MHz, read 137557 KiB, written 16919 KiB; crc16 d942, mean 119 129 45
+glmark2 terrain hi_reorder=on boot=2	Pass	171.882	59 frames; gl 160929 us, swap 10948 us; page 3: idle 1757 of 137484 kcycles (1.28 %), core 800 MHz, read 140665 KiB, written 16913 KiB; crc16 a1ae, mean 119 129 45
