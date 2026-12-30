@@ -137,8 +137,13 @@ background-object block):
   (`tools/cts/log/2026-12-29-am62p-gltest-951d4314-pr-217/`). D is the
   default under the partial-render knob
   (`CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT`;
-  `gpu::pvr::render::pr_bgnd_dw`). **Still open:** an ordinary frame (no
-  partial render) at D has not been measured.
+  `gpu::pvr::render::pr_bgnd_dw`). An ordinary frame (no partial render) at D
+  is right too: in gl_test case 268 every pixel read back was right
+  (`tools/cts/log/2026-12-30-am62p-gltest-7b443bde-pr-final217/`). That was
+  one size (1024x1024), RGBA8, one sample, with a 16-bit depth buffer; the
+  2-dword and 4x load shaders were not run there, and the session does not
+  tell whether an ordinary frame's clear comes from the clear program at
+  dk[64..69] or from `usc_clear_register[0]` (both hold the same colour).
 - For the ordinary case (every colour attachment STORE) Mesa's PR
   background is the render's own load-op program, not the scratch load
   (pool:3244-3252): only a scratch PR needs this recipe.
@@ -175,11 +180,10 @@ In `src/pvr/backend_tests.rs`, in the style of the `pds_bgnd` assertions
 
 ## Open, for the planner
 
-- The unit oddity and the `pds_pr_bgnd` placement are the two decisions the
-  board verifies. The placement is D (section 4); an ordinary frame at D is
-  still to be measured.
-- No R32_UINT texel format exists in `backend.rs`; bgload-pds adds one
-  (swizzle R, 0, 0, 1) with its own host test.
-- Whether the scratch is sampled with the frame's own twiddle/stride rules
-  (it is linear, stride align(W, 2)) is settled by spm-calc's PBE words, which
-  this load must match to the word.
+- The two decisions the board had to verify, the `pds_pr_bgnd` placement
+  (D, section 4) and the unit oddity (section 2: 8 dwords), hold in
+  `tools/cts/log/2026-12-30-am62p-gltest-7b443bde-pr-final217/`: case 217's
+  partial render gives the right picture, and ordinary frames are right at D
+  (case 268). Both cases are 1024x1024 RGBA8, one sample, with a 16-bit depth
+  buffer. Still open: other sizes, and a board run of the 2-dword and 4x load
+  shaders, which that session did not have.
