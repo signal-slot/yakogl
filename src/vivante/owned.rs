@@ -586,3 +586,100 @@ pub fn read_depth_rect(
         }
     });
 }
+
+/// The byte offset of texel (`x`, `y`) of a window's depth and stencil
+/// from the start of its storage: row-linear at the pitch of the D24S8
+/// level `layout` ([`depth_layout`] of the window's size).
+///
+/// The storage is sized and aligned as a depth renderbuffer's, but the
+/// pixel engine does not lay it out super-tiled: it has one switch for the
+/// colour and the depth surface (`PE_LOGIC_OP` SINGLE_BUFFER; Mesa's
+/// etnaviv_state.c:531-539 says the same), and a window's colour is linear,
+/// which is SINGLE_BUFFER(1). Under it the depth surface is row-linear
+/// whether or not `PE_DEPTH_CONFIG` says SUPER_TILED. Measured on the
+/// Armadillo-X2 (i.MX 8M Plus, GC7000UL): after a quad drawn with the depth
+/// test at ALWAYS into a 128x128 viewport of a 256x256 window, the quad's
+/// depth was in exactly the viewport's 16384 words of the storage read
+/// row-linear, and in 7168 of them read super-tiled, the other 9216 outside.
+pub fn window_depth_offset(layout: &Layout, x: u32, y: u32) -> usize {
+    surf::depth_offset(surf::Layout::Linear, x, y, layout.bpp, layout.level[0].pitch)
+}
+
+/// The bytes of a window's depth storage that [`write_window_depth_rect`]
+/// writes and [`read_window_depth_rect`] reads for the rectangle (`x`, `y`,
+/// `w`, `h`), as (offset, length): from its first texel to its last. (0, 0)
+/// for an empty rectangle.
+pub fn window_depth_touched(layout: &Layout, x: u32, y: u32, w: u32, h: u32) -> (usize, usize) {
+    if w == 0 || h == 0 {
+        return (0, 0);
+    }
+    let first = window_depth_offset(layout, x, y);
+    (first, window_depth_offset(layout, x + w - 1, y + h - 1) + layout.bpp as usize - first)
+}
+
+/// [`write_depth_rect`] for a window's depth and stencil: the words where
+/// [`window_depth_offset`] puts them.
+#[allow(clippy::too_many_arguments)]
+pub fn write_window_depth_rect(
+    layout: &Layout,
+    storage: &mut [u8],
+    x: u32,
+    y: u32,
+    w: u32,
+    h: u32,
+    aspect: TexelAspect,
+    src: &[u8],
+    src_pitch: usize,
+) {
+    check_depth(layout, storage.len(), 0, 0, (x, y, w, h));
+    let tb = depth_texel_bytes(aspect) as usize;
+    for j in 0..h {
+        for i in 0..w {
+            let at = window_depth_offset(layout, x + i, y + j);
+            let from = j as usize * src_pitch + i as usize * tb;
+            let t = &src[from..from + tb];
+            let word = u32::from_le_bytes([storage[at], storage[at + 1], storage[at + 2], storage[at + 3]]);
+            let f = |b: &[u8]| f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+            let word = match aspect {
+                TexelAspect::Depth => z24_of(f(t)) << 8 | (word & 0xff),
+                TexelAspect::Stencil => (word & !0xff) | u32::from(t[0]),
+                TexelAspect::Both => z24_of(f(t)) << 8 | u32::from(t[4]),
+            };
+            storage[at..at + 4].copy_from_slice(&word.to_le_bytes());
+        }
+    }
+}
+
+/// [`read_depth_rect`] for a window's depth and stencil: the words from
+/// where [`window_depth_offset`] puts them.
+#[allow(clippy::too_many_arguments)]
+pub fn read_window_depth_rect(
+    layout: &Layout,
+    storage: &[u8],
+    x: u32,
+    y: u32,
+    w: u32,
+    h: u32,
+    aspect: TexelAspect,
+    dst: &mut [u8],
+    dst_pitch: usize,
+) {
+    check_depth(layout, storage.len(), 0, 0, (x, y, w, h));
+    let tb = depth_texel_bytes(aspect) as usize;
+    for j in 0..h {
+        for i in 0..w {
+            let at = window_depth_offset(layout, x + i, y + j);
+            let to = j as usize * dst_pitch + i as usize * tb;
+            let word = u32::from_le_bytes([storage[at], storage[at + 1], storage[at + 2], storage[at + 3]]);
+            let t = &mut dst[to..to + tb];
+            match aspect {
+                TexelAspect::Depth => t.copy_from_slice(&z32_of(word >> 8).to_le_bytes()),
+                TexelAspect::Stencil => t[0] = word as u8,
+                TexelAspect::Both => {
+                    t[..4].copy_from_slice(&z32_of(word >> 8).to_le_bytes());
+                    t[4..].copy_from_slice(&(word & 0xff).to_le_bytes());
+                }
+            }
+        }
+    }
+}

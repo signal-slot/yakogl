@@ -592,8 +592,10 @@ fn rb_owned_bind(c: &GlContext, ri: usize) -> backend::GlesTextureBind {
 }
 
 /// The binding the texel hooks are told the default framebuffer's owned
-/// depth and stencil by, as a depth renderbuffer's ([`rb_owned_bind`]). It
-/// carries no render stamp: its readers wait for all of the GPU's work
+/// depth and stencil by, as a depth renderbuffer's ([`rb_owned_bind`]) but
+/// named the window's (`GLES_TEXBIND_OWNED_WINDOW_DEPTH`): the back end
+/// draws it beside the window's colour, and says where that puts its words.
+/// It carries no render stamp: its readers wait for all of the GPU's work
 /// ([`gpu_idle_for_cpu`]).
 fn window_depth_bind(c: &GlContext) -> backend::GlesTextureBind {
     let mem = window_depth(c).map_or(OsalGpuMem::ZERO, |d| d.mem);
@@ -607,7 +609,7 @@ fn window_depth_bind(c: &GlContext) -> backend::GlesTextureBind {
         height: c.target_h,
         bytes: u32::try_from(mem.size).unwrap_or(u32::MAX),
         mip_levels: 1,
-        owned: backend::GLES_TEXBIND_OWNED_DEPTH,
+        owned: backend::GLES_TEXBIND_OWNED_WINDOW_DEPTH,
         ..backend::GlesTextureBind::ZERO
     }
 }
