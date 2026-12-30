@@ -67,8 +67,8 @@ switch the tests compare the two paths with.
 The vertex-fetch program (`pvr_pds_render_vertex_program_ids_base`) carries
 the draw's stream addresses in its data segment, so a table keyed by all of
 its inputs would hit only on a later draw from the same buffers. On the
-AM62P it was the largest step of a Mapbox Streets draw (BackVertex, about
-12,900 instructions, issue #29264): Mesa's generator runs three times
+AM62P it was the largest step of a Mapbox Streets draw (BackVertex,
+issue #29264): Mesa's generator runs three times
 (sizes, data, code) after zeroing its program struct.
 
 Mesa's own driver generates it once per pipeline and patches the addresses
@@ -115,9 +115,9 @@ into the data segment at each bind (`stream_patch_offsets` in
   once a frame; the next frame puts the code again without generating; a
   draw that fails after putting a kept program's code has the code put
   again. `a_patched_vertex_program_equals_a_fresh_one` builds the real
-  generator (tests/pvr_vertex_pds_patch.c) and checks, over 544 programs
-  (0..16 streams, divisors, id registers, base instance, both SLC
-  settings), that a patched data segment equals a fresh one and that the
+  generator (tests/pvr_vertex_pds_patch.c) and checks, over 0..16
+  streams, divisors, id registers, base instance and both SLC
+  settings, that a patched data segment equals a fresh one and that the
   code and info do not depend on the addresses.
 * `src/pvr/backend_tests.rs`: one fragment program at both sample rates in
   one 4x frame (one generation per rate, each draw at its rate's words), and

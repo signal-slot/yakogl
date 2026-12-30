@@ -2,8 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # AM62P: where glmark2 refract's frame goes on the PowerVR path (host and code breakdown)
 
-Plan #518 item refract-host-breakdown, issue #1198. Written 2026-12-16 from
-main `d460bdb5`; every line number below is that tree's. Host runs and code
+Plan #518 item refract-host-breakdown, issue #1198. Written 2026-12-16;
+every line number below is main `d460bdb5`'s. Host runs and code
 reading only: no library or driver code changed, no board run. The board is
 cited by slice directory and by the name of the line it would read, never by
 its figures; the figures stay in the slices and in the notes that recorded
@@ -17,7 +17,7 @@ a 1600x1200 colour and depth texture, ten `glGenerateMipmap` level kicks of
 that colour texture, and the main pass into the window. Two draws a frame
 reach the GL core and both draw glmark2's bunny, 208,998 vertices of
 `glDrawArrays(GL_TRIANGLES)`, which the back end cuts into 4 pieces each. On
-the host the frame costs 0.05 ms of CPU, so the board's frame is not CPU
+the host the frame costs next to no CPU time, so the board's frame is not CPU
 work: it is the CPU waiting on the GPU, about 11 waits a frame by the code's
 model (10 frame-set waits and the swap's), most of them inside
 `glGenerateMipmap`. Unlike terrain, refract is not ruled by kick count: the
@@ -56,41 +56,35 @@ Without a run name the wrapper runs all three.
 
 ### Profile (`GM2_PROFILE=1`): the CPU's GL calls
 
-`profile-powervr.md`, 19 counted frames (frames 2 to 20):
+`profile-powervr.md`, 19 counted frames (frames 2 to 20). The run writes its
+times there; they vary with the machine and are not copied here. Every draw
+was accepted, with no GL error. About two thirds of the CPU's frame is in GL
+and EGL calls, the rest in glmark2 itself, and two entry points take nearly
+all of the GL time:
 
-> 19 counted frames: 0.050 ms wall, 0.050 ms cpu a frame; in GL and EGL
-> calls 0.032 ms (65%), in glmark2 itself 0.017 ms.
+| entry point | calls a frame | place in the GL wall time |
+|---|---:|---|
+| `glDrawArrays` | 2.0 | the largest |
+| `glGenerateMipmap` | 1.0 | nearly the same |
+| `glFramebufferTexture2D` | 2.0 | a distant third |
+| `glUniformMatrix4fv` | 5.0 | next to nothing |
+| `eglSwapBuffers` | 1.0 | next to nothing |
+| the other 16 (`glBindTexture`, `glClear`, `glBindBuffer`, the attribute calls, ...) | 43.3 | small together |
 
-```text
-gm2: scene-end [refract] <default>: ok frames=20 draws=40 refused=0 gl_errors=0 incomplete_draws=0
-gm2: gl-frames swaps=20 counted=19 wall_ns=945517 cpu_ns=945514 gl_wall_ns=616918 gpu_jobs=0 gpu_ns=0
-gm2: draw-steps counted=19 scopes=38 untimed=0 ns=7022,2287,3000,5404,1564,0,0,0,0,0,0,0
-```
-
-| entry point | calls a frame | wall ms a frame | share of GL wall |
-|---|---:|---:|---:|
-| `glDrawArrays` | 2.0 | 0.014 | 44.5% |
-| `glGenerateMipmap` | 1.0 | 0.014 | 43.7% |
-| `glFramebufferTexture2D` | 2.0 | 0.002 | 5.2% |
-| `glUniformMatrix4fv` | 5.0 | 0.000 | 0.9% |
-| `eglSwapBuffers` | 1.0 | 0.000 | 0.8% |
-| the other 16 (`glBindTexture`, `glClear`, `glBindBuffer`, the attribute calls, ...) | 43.3 | 0.002 | 4.9% |
-
-The draw steps (`src/core/draw_steps.rs`): 2.0 draws a frame, 0.51 us a draw
-(`GlProgram` 0.19, `GlUniforms` 0.06, `GlAttribs` 0.08, `GlTextures` 0.14,
-`GlState` 0.04). `glGenerateMipmap`'s 0.014 ms is the back end recording the
-ten level kicks (`mip_chain_gpu`, `src/pvr/backend.rs:8672`), about 1.4 us a
-level on the host. `glFramebufferTexture2D`'s share is the window clear's
-emission (below). Setup and the first frame cost 16.8 ms of GL time on the
-host, 7.6 ms of it the first `glGenerateMipmap` (the chain's storage laid out
-once, `grow_npot_chain`, `src/gl/texture.rs:4990-5000`); none of that is in
-a counted frame. The host's times vary with the machine; read the shares.
+Of the draw steps (`src/core/draw_steps.rs`; 2.0 draws a frame), `GlProgram`
+and `GlTextures` are the largest. `glGenerateMipmap`'s time is the back end
+recording the ten level kicks (`mip_chain_gpu`, `src/pvr/backend.rs:8672`).
+`glFramebufferTexture2D`'s share is the window clear's emission (below).
+Setup and the first frame cost far more GL time than a counted frame, nearly
+half of it the first `glGenerateMipmap` (the chain's storage laid out once,
+`grow_npot_chain`, `src/gl/texture.rs:4990-5000`); none of that is in a
+counted frame.
 
 ### perf (`GM2_PERF=1`): not run here
 
 The machine that wrote this note has `kernel.perf_event_paranoid` 4, as the
 machine that wrote the terrain note had, so perf cannot sample the run. The
-per-function split it would give is of the 0.032 ms above: it ranks nothing
+per-function split it would give is of the small GL time above: it ranks nothing
 on a frame the board spends waiting. A host with paranoid 2 or lower runs
 the same command line.
 
@@ -161,8 +155,8 @@ counted are where the rest is to be read.
 
 | part | from |
 |---|---|
-| CPU time in GL calls | host 0.032 ms a frame; the board's `glmark2-steps: [refract]` line's draw steps are a small fraction of the frame. Not a lever. |
-| glmark2's own CPU time | host 0.017 ms a frame. Not a lever. |
+| CPU time in GL calls | small on the host (the profile above); the board's `glmark2-steps: [refract]` line's draw steps are a small fraction of the frame. Not a lever. |
+| glmark2's own CPU time | smaller still on the host. Not a lever. |
 | logging | no line in a counted frame on the host; on the board the one line on the frame path is the 20 ms re-post's, and the `reposts` of refract's counters line hardly move over the scene. |
 | CPU waits on the GPU | the rest of the frame: the `glmark2-frame: [refract]` line's `gl` time is nearly all of the frame, its `swap` the remainder (every slice below). |
 | GPU time | not measured for refract on the board: no slice drains HWPerf around refract's frames. It is what the frame is made of when the CPU is always four kicks behind (below). |

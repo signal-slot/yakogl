@@ -7,12 +7,12 @@ AM62P, BXS-4-64), issue #1006: what each of its three kicks a frame is,
 where the CPU can wait on the GPU and from which call, what the GL calls
 cost on the CPU, and what could be cut, ranked. It is what
 `am62p-slow-terrain.md` gives terrain and `am62p-slow-refract.md` gives
-refract. Plan #518 item `shadow-host-breakdown`, written 2026-12-18 from
-main `4026cdf5`; every line number below is that tree's. Host runs and code
+refract. Plan #518 item `shadow-host-breakdown`, written 2026-12-18;
+every line number below is main `4026cdf5`'s. Host runs and code
 reading only: no library or driver code changed, no board run. The board is
 cited by slice directory and by the name of the line to read, never by its
 figures. Item `shadow-note` of the same plan wrote this note a first time on
-2026-12-19 from main `683477e8`, with the same wrapper and the same runs; its
+2026-12-19, with the same wrapper and the same runs; its
 parts are kept here beside this item's, and where the two differed (the
 swap's wait) the section says which rule is which tree's. It adds to
 `am62p-shadow-refract.md` (the joint note, kept as written) the per-scene
@@ -22,8 +22,8 @@ and the ranked candidates, with the clear-kick guard among them.
 **Result.** Shadow's frame is 3 kicks and 3 draws: a clear-only kick of the
 window, the depth pass into a 1600x1200 depth texture, and the window pass
 (the ground, then the horse). There is no shader compile, no upload and no
-mip chain in a steady frame, and the host's CPU cost of the frame is a few
-hundredths of a millisecond, so the board's frame is not CPU work: it is
+mip chain in a steady frame, and the host's CPU cost of the frame is next
+to nothing, so the board's frame is not CPU work: it is
 the GPU's three kicks and the CPU waiting for them. The clear-only kick is
 confirmed: `DepthRenderTarget::enable` re-attaches the depth texture that is
 already attached, every frame, and `glFramebufferTexture2D` flushes the
@@ -39,7 +39,7 @@ window's previous frame), after every AM62P glmark2 slice was recorded: the
 slices show the older single wait in the swap, and the model below for the
 current tree has not been read on a board.
 
-`am62p-shadow-refract.md` (item `shadow-refract-host`, at `97ccd0f5`) covers
+`am62p-shadow-refract.md` (item `shadow-refract-host`) covers
 shadow and refract together and has the scratch-build check of the fix. This
 note is shadow alone at the later tree; where the two differ (the swap's
 wait), the tree moved between them.
@@ -149,50 +149,37 @@ and does not meet it.
 ### Profile (`GM2_PROFILE=1`): the CPU's GL calls
 
 `build/am62p-shadow/prof/profile-powervr.md`, 19 counted frames (frames 2
-to 20):
+to 20). The run writes its times there; they vary with the machine and its
+load and are not copied here. Every draw was accepted, with no GL error.
+Most of the CPU's frame is glmark2 itself, the smaller part GL and EGL calls:
 
-> 19 counted frames: 0.067 ms wall, 0.067 ms cpu a frame; in GL and EGL
-> calls 0.015 ms (23%), in glmark2 itself 0.051 ms.
+| entry point | calls a frame | place in the GL wall time |
+|---|---:|---|
+| `glDrawArrays` | 3.0 | most of it |
+| `glFramebufferTexture2D` | 1.0 | second (it records the clear-only frame, kick 1) |
+| `glUniformMatrix4fv` | 5.0 | small |
+| `eglSwapBuffers` | 1.0 | small |
+| `glBindBuffer` | 6.0 | small |
+| the other 15 (`glClear` 2, the attribute calls 15, `glBindFramebuffer` 2, `glUseProgram` 3, ...) | 33.2 | small together |
 
-```text
-gm2: scene-end [shadow] <default>: ok frames=20 draws=60 refused=0 gl_errors=0 incomplete_draws=0
-gm2: gl-frames swaps=20 counted=19 wall_ns=1269803 cpu_ns=1269808 gl_wall_ns=291715 gpu_jobs=0 gpu_ns=0
-gm2: draw-steps counted=19 scopes=133 untimed=0 ns=12160,2623,5432,12107,2675,4431,6032,9089,20658,19304,13323,104155
-```
-
-| entry point | calls a frame | wall ms a frame | share of GL wall |
-|---|---:|---:|---:|
-| `glDrawArrays` | 3.0 | 0.011 | 70.6% |
-| `glFramebufferTexture2D` | 1.0 | 0.002 | 12.7% (it records the clear-only frame, kick 1) |
-| `glUniformMatrix4fv` | 5.0 | 0.000 | 2.4% |
-| `eglSwapBuffers` | 1.0 | 0.000 | 2.3% |
-| `glBindBuffer` | 6.0 | 0.000 | 2.1% |
-| the other 15 (`glClear` 2, the attribute calls 15, `glBindFramebuffer` 2, `glUseProgram` 3, ...) | 33.2 | 0.001 | 9.9% |
-
-The host's times vary with the machine and its load; read the shares. Item
-`shadow-note`'s run of the same command at `683477e8`, on another machine,
-had a slower frame (about 0.09 ms of CPU, 53% of it in GL and EGL calls) and
-the same order and nearly the same shares of the entry points
-(`glDrawArrays` 70.1%, `glFramebufferTexture2D` 12.3%), with the three
-attribute calls (`glVertexAttribPointer`, `glEnableVertexAttribArray`,
-`glDisableVertexAttribArray`, 5 a frame each) at about 1.6% each. By the
-parts the item asks for:
+Item `shadow-note`'s run of the same command, on another machine, had a
+slower frame with more of it in GL and EGL calls, and the same order and
+nearly the same shares of the entry points. By the parts the item asks for:
 
 - **Shader compile: none in a frame.** The scene has three programs (six
   shader texts: `depth`, `shadow`, `light-basic`), compiled and linked in
   setup: on the host 6 `glCompileShader` calls and 3 `glLinkProgram` calls,
-  about 2 ms together, all before the first counted frame. No draw of a
+  all before the first counted frame. No draw of a
   counted frame compiles a variant (the profile has no compile or link
   entry in its per-frame table).
-- **State validation: the draw steps.** `src/core/draw_steps.rs`'s laps sum
-  to 11.2 us a frame over 7 timed scopes a frame, which is `glDrawArrays`'s
-  time. The GL core's five steps are 1.8 us of it (`GlProgram` 0.64,
-  `GlUniforms` 0.14, `GlAttribs` 0.29, `GlTextures` 0.64, `GlState` 0.14);
-  the back end's seven are 9.3 us, of which `BackEmit` (the PDS programs,
-  the state block and the VDM words) is 5.5, `BackFrame` 1.1 and
-  `BackUniforms` 1.0. `profile-powervr.md` prints the back end's steps under
+- **State validation: the draw steps.** `src/core/draw_steps.rs`'s laps, over
+  7 timed scopes a frame, sum to `glDrawArrays`'s time. The GL core's five
+  steps are the small part of it (`GlProgram` and `GlTextures` lead); the
+  back end's seven are the rest, about half of it all in `BackEmit` (the PDS
+  programs, the state block and the VDM words), then `BackFrame` and
+  `BackUniforms`. `profile-powervr.md` prints the back end's steps under
   their older `Gc*` names (`report.py`'s labels); the order is the enum's.
-  Nothing here is a lever: the whole is about a hundredth of a millisecond.
+  Nothing here is a lever: the whole is a negligible part of the frame.
 - **The depth-texture pass.** One draw, `GlTextures` included: the depth
   texture's storage is deferred (no R32F texels are allocated or written),
   and the sampling draw binds the depth buffer directly.
@@ -204,15 +191,15 @@ parts the item asks for:
 - **Logging: none** in a counted frame (the two `pvr_backend:` lines are
   setup's and the first sampling draw's).
 
-Setup and the first frame cost 11.7 ms of GL time on the host, the first
-three draws 3.1 ms of it (the programs' first use); none of it is in a
-counted frame.
+Setup and the first frame cost far more GL time on the host than a counted
+frame, part of it the first three draws (the programs' first use);
+none of it is in a counted frame.
 
 ### perf (`GM2_PERF=1`): not run here
 
 The machine that wrote this note has `kernel.perf_event_paranoid` 4, so perf
 cannot sample the run; the wrapper says so and goes on. The per-function
-split it would give is of the 0.015 ms above: it ranks nothing on a frame
+split it would give is of the small GL time above: it ranks nothing on a frame
 the board spends on the GPU. A host with paranoid 2 or lower runs the same
 command line.
 
@@ -220,8 +207,8 @@ command line.
 
 | part | from |
 |---|---|
-| CPU time in GL calls | host 0.015 ms a frame. Not a lever. |
-| glmark2's own CPU time | host 0.051 ms a frame (the matrices and the mesh's attribute setup). Not a lever. |
+| CPU time in GL calls | small on the host (the profile above). Not a lever. |
+| glmark2's own CPU time | the larger part of a small CPU frame on the host (the matrices and the mesh's attribute setup). Not a lever. |
 | shader compile, uploads, mip chains | none in a steady frame (above). |
 | logging | no line in a counted frame. |
 | CPU waits on the GPU | the rest of the board's frame: the `glmark2-frame: [shadow]` line's columns say in which call. |
@@ -376,9 +363,8 @@ lines named under it. "Pictures" is the column `am62p` of
 
 Not candidates:
 
-- **The CPU's GL work, shader compile, state validation**: about a
-  hundredth of a millisecond a frame on the host; nothing is compiled in a
-  frame.
+- **The CPU's GL work, shader compile, state validation**: next to
+  nothing a frame on the host; nothing is compiled in a frame.
 - **Mip and upload work**: there is none.
 - **The depth texture's resolve**: gone (`pvr-depth-sample.md`); the map is
   sampled from its depth buffer.
@@ -418,7 +404,7 @@ Board: confirmed. glmark2 on the AM62P at one commit, arm A (`tools/cts/log/2026
 the guard arm (`tools/cts/log/2026-12-24-am62p-glmark2-2d1c4df9-shadow-guard/`, `CONFIG_GLMARK2_REATTACH_SAME_KEEPS=y`; its console's
 options line names the guard). With the guard the frame queues one kick
 fewer, as on the host, and the frame no longer waits on the GPU once a
-frame for each kick: the waits a frame fall by more than half, and the time moves
+frame for each kick: the waits a frame fall, and the time moves
 from `gl` to `swap`. The frame time is lower than arm A's. The pictures
 matched: the probes of the guard arm equal arm A's (probe c, tl, tr, bl,
 br) and the mean is the same. The guard stays default off; a default-on

@@ -824,10 +824,10 @@ The blend-constant guard (`chain.rs:776-780`) then tests the prefix, not
 
 ### 9.1 Why the snapshot went
 
-On the AM62P, Mapbox GL JS's line program cost 2.674 ms of CPU a draw, of
-which 2.483 ms was the `GlUniforms` step (draw step stats from the board
-image, issue #29062). Its fill and background programs cost 0.07-0.10 ms a
-draw. The line program has one 16384-byte std140 block
+On the AM62P, the `GlUniforms` step was nearly all of the CPU time of a draw
+of Mapbox GL JS's line program, and that draw cost many times a draw of its
+fill and background programs (the draw step stats from the board image are in
+issue #29062). The line program has one 16384-byte std140 block
 (`LinePaintPropertiesUniform.properties`, `vec4` x 1024).
 
 The cost was `program::fill_uniform_blocks` / `copy_block_member`: at every
@@ -836,7 +836,7 @@ draw they copied each member word by word from the buffer's storage
 the GPU carveout, mapped Normal Non-Cacheable (the firmware shares cache
 lines with the CPU there, `driver/src/pvr_fw_boot.c`), so a draw made about
 4096 uncached reads a stage. On the host the mapping is cached, and the
-same draw cost only 3x a fill draw (30x on the board).
+same draw's cost over a fill draw's was far smaller than on the board.
 
 So §8.2's argument "the array is copied once" was true but not cheap: the
 one copy is the cost. A cache of the copy or a skip when nothing changed

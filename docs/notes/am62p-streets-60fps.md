@@ -157,8 +157,8 @@ not measured. So the VS's share of TA at full issue is
     TA_vs = invocations x G / 16 / 800 MHz,  invocations in [indices / 3, indices]
 
 With the board's index count and mask shares (#29239), this explains only a
-part of the measured TA: about a fifth with ideal reuse, about half with no
-reuse. The rest is one or more of:
+part of the measured TA: a small one with ideal reuse, and well short of all
+of it even with no reuse. The rest is one or more of:
 
 - USC stalls: 14 resident tasks, and 6 to 8 `ld` per vertex with a `wdf`
   right after each;
@@ -297,8 +297,8 @@ Estimates are for the GPU frame; each needs a board run to count.
    keyed variant gains nothing. Then a variant keyed on the header's mask
    and block size words, read from the bound block's CPU copy at draw time,
    as the vertex-format and sampler variants are keyed. One variant per
-   mask in use (three were seen on the board); a compile plus variant of
-   this shader takes about 15 ms on the host, more on the A53s, once per
+   mask in use (three were seen on the board); a variant of this
+   shader costs a compile, slower on the A53s than on the host, once per
    mask per program, cached. The key is per draw, so the draw path reads 2
    words of the block. Expected: a third of the VS's issue time, more if
    the `ld` waits weigh as section 2 suggests. Needs a board run.

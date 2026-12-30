@@ -452,11 +452,11 @@ reported strings (`tests/es2_report_guard.rs`).
      case 252 `tqprobe` prints one line,
      `tq-probe: render_us=<median> tq_us=<median> n=<N>
      verdict=<PASS|FAIL>`. With rho = tq_us / render_us, terrain's 43 mip
-     kicks a frame and the measured marginal price c = 0.35 ms a kick
-     (case 219, item 2's measurement above), the whole prize is
-     43 x c ~ 15 ms a frame and the predicted saving is
-     G = 15 ms x (1 - rho). **Go** at rho <= 0.5 (G ~ 7.5 ms or more);
-     **no-go** at rho > 2/3 (G ~ 5 ms or less); between, no-go for now,
+     kicks a frame and the measured marginal price c of a kick (case 219;
+     its value is in item 2's measurement above), the whole prize is
+     P = 43 x c a frame and the predicted saving is
+     G = P x (1 - rho). **Go** at rho <= 0.5 (G is half of P or more);
+     **no-go** at rho > 2/3 (G is a third of P or less); between, no-go for now,
      revisited only by a later record that moves c, never by rerunning the
      case. A FAIL line, `tq_us=none` or n < 20 gives no verdict. The
      verdict's slice is

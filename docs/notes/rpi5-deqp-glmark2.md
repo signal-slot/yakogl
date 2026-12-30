@@ -622,7 +622,7 @@ it does not read) names every non-pass as an expected refusal: no new cause.
 - **Item 13:** done through `board-stage.sh pi5 common` with off-screen
   glmark2: the slices `tools/cts/log/2026-12-23-pi5-glmark2-0e958d2a` (GM)
   and `tools/cts/log/2026-12-23-pi5-gltest-0e958d2a` (GT). GT passes every
-  case. GM runs all 33 scenes to their end; "ran" is not "drew right", so the
+  case. GM runs every scene to its end; "ran" is not "drew right", so the
   GM slice's README names each scene whose picture is empty or whose draw was
   refused. The `conditionals`, `function` and `loop` scenes draw and are no
   longer refused for the `gl_FragCoord` y transform. What is still open,

@@ -19,7 +19,7 @@ refract's is its kicks, like terrain's.
 
 ## The host runs
 
-Written 2026-12-16 at origin/main `97ccd0f5`. glmark2 `22c527cb`
+Written 2026-12-16; the line numbers are main `97ccd0f5`'s. glmark2 `22c527cb`
 (`$CONNECTED_DEPS_DIR/glmark2-src`, a clean checkout), the harness of
 `tools/hostharness/glmark2/` unchanged, through
 `tools/hostharness/am62p-scenes/run.sh`, which sets `GM2_WRITE=0
@@ -75,36 +75,30 @@ The window's own draw then loads what the dead kick stored instead of
 clearing in its background object: per frame, 800x600 x (4 + 4) bytes stored
 and the same loaded again, 3.84 MB each way.
 
-Checked on the host: a scratch tree at `97ccd0f5` whose `replace_attachment`
+Checked on the host: a scratch copy of the tree whose `replace_attachment`
 skips the flush when neither the old nor the new image is a renderbuffer (a
 parked clear is the window's or private renderbuffers', `parkable`,
 `src/gl/draw.rs:3484`) gives `frames 1..18: 3.00 draws and 2.00 kicks a
-frame`, 0 GL errors. Not committed (`src/gl` is product code); the fix is
+frame`, with no GL error. Not committed (`src/gl` is product code); the fix is
 candidate 1 below.
 
 ### CPU's GL work (`GM2_PROFILE=1`)
 
-`build/am62p-scenes/shadow/prof/profile-powervr.md`, 19 counted frames:
+`build/am62p-scenes/shadow/prof/profile-powervr.md`, 19 counted frames. The
+run writes its times there; they vary with the machine and are not copied
+here. About half of the CPU's frame is in GL and EGL calls, the rest in
+glmark2 itself:
 
-> 0.049 ms wall, 0.049 ms cpu a frame; in GL and EGL calls 0.024 ms (48%),
-> in glmark2 itself 0.025 ms.
+| entry point | calls a frame | place in the GL wall time |
+|---|---:|---|
+| `glDrawArrays` | 3.0 | most of it |
+| `glFramebufferTexture2D` | 1.0 | second (it records and submits kick 1) |
+| `eglSwapBuffers` | 1.0 | small |
+| the other 17 (`glUniformMatrix4fv` 5, `glBindBuffer` 6, `glClear` 2, ...) | 46.2 | small together |
 
-```text
-gm2: gl-frames swaps=20 counted=19 wall_ns=937125 cpu_ns=937110 gl_wall_ns=452773 gpu_jobs=0 gpu_ns=0
-gm2: draw-steps counted=19 scopes=57 untimed=0 ns=17790,6489,9587,20782,4858,0,0,0,0,0,0,0
-```
-
-| entry point | calls a frame | wall ms a frame | share of GL wall |
-|---|---:|---:|---:|
-| `glDrawArrays` | 3.0 | 0.018 | 73.6% |
-| `glFramebufferTexture2D` | 1.0 | 0.003 | 12.5% (it records and submits kick 1) |
-| `eglSwapBuffers` | 1.0 | 0.001 | 2.4% |
-| the other 17 (`glUniformMatrix4fv` 5, `glBindBuffer` 6, `glClear` 2, ...) | 46.2 | 0.003 | 11.5% |
-
-Draw steps: 3.0 draws a frame, 1.04 us a draw (`GlProgram` 0.31, `GlUniforms`
-0.11, `GlAttribs` 0.17, `GlTextures` 0.37, `GlState` 0.09). No logging in a
-counted frame (the two `pvr_backend:` lines are setup's). This host is
-faster than terrain's note's machine; read shares, not milliseconds.
+Draw steps: 3.0 draws a frame; `GlTextures` and `GlProgram` are the largest
+steps. No logging in a counted frame (the two `pvr_backend:` lines are
+setup's).
 
 ### CPU waits on the GPU, by call site
 
@@ -130,8 +124,8 @@ shadow's run.
 
 | part | share of the board frame | from |
 |---|---|---|
-| CPU time in GL calls | small | host 0.024 ms; the slice's `gl` column and `glmark2-steps` sum are small beside its `swap` |
-| glmark2's own CPU time | small | host 0.025 ms; the slice's `other` column |
+| CPU time in GL calls | small | the host profile above; the slice's `gl` column and `glmark2-steps` sum are small beside its `swap` |
+| glmark2's own CPU time | small | the host profile above; the slice's `other` column |
 | logging | none | no line in a counted frame on the host; on the board no re-post line in shadow's run |
 | CPU waits on the GPU | nearly all of it | the swap's one wait a frame (above): the CPU waits for the shadow pass, so the frame is the GPU's three kicks back to back |
 | the 20 ms fence (re-post) | none | the slices count no re-post for shadow |
@@ -171,7 +165,7 @@ each level walked only its own tiles (1,900 + 475 + 130 + 35 + 12 + 4 +
 arithmetic gives shadow 11,300 (7,500 + 2 x 1,900).
 
 The scratch tree without the re-attach flush (shadow, above) gives refract
-`frames 1..18: 2.00 draws and 12.00 kicks a frame`, 0 GL errors.
+`frames 1..18: 2.00 draws and 12.00 kicks a frame`, with no GL error.
 
 Three levels a render (`MIP_THREE_LEVELS_DEFAULT`, `src/pvr/backend.rs:3303`,
 off) takes the chain to 4 kicks; `pvr-mip-three-levels.md` ("Measured on the
@@ -180,33 +174,27 @@ swap's wait taking what the GL calls gave back. It is not a candidate here.
 
 ### CPU's GL work (`GM2_PROFILE=1`)
 
-`build/am62p-scenes/refract/prof/profile-powervr.md`, 19 counted frames:
+`build/am62p-scenes/refract/prof/profile-powervr.md`, 19 counted frames. The
+times stay in that file, as shadow's do. GL and EGL calls take more of the
+CPU's frame than glmark2 itself, and two entry points take nearly all of the
+GL time:
 
-> 0.059 ms wall, 0.059 ms cpu a frame; in GL and EGL calls 0.038 ms (65%),
-> in glmark2 itself 0.020 ms.
+| entry point | calls a frame | place in the GL wall time |
+|---|---:|---|
+| `glDrawArrays` | 2.0 | the largest |
+| `glGenerateMipmap` | 1.0 | nearly as much (records the 10 level kicks) |
+| `glFramebufferTexture2D` | 2.0 | small (the first records and submits kick 1) |
+| `eglSwapBuffers` | 1.0 | next to nothing |
+| the other 17 | 52.2 | small together |
 
-```text
-gm2: gl-frames swaps=20 counted=19 wall_ns=1115794 cpu_ns=1115818 gl_wall_ns=729547 gpu_jobs=0 gpu_ns=0
-gm2: draw-steps counted=19 scopes=38 untimed=0 ns=9997,3284,3736,8005,2136,0,0,0,0,0,0,0
-```
-
-| entry point | calls a frame | wall ms a frame | share of GL wall |
-|---|---:|---:|---:|
-| `glDrawArrays` | 2.0 | 0.018 | 45.8% |
-| `glGenerateMipmap` | 1.0 | 0.016 | 41.7% (records the 10 level kicks, about 1.6 us a kick) |
-| `glFramebufferTexture2D` | 2.0 | 0.002 | 5.6% (the first records and submits kick 1) |
-| `eglSwapBuffers` | 1.0 | 0.000 | 0.9% |
-| the other 17 | 52.2 | 0.002 | 6.0% |
-
-Draw steps: 2.0 draws a frame, 0.72 us a draw (`GlProgram` 0.26,
-`GlUniforms` 0.09, `GlAttribs` 0.10, `GlTextures` 0.21, `GlState` 0.06).
-No logging in a counted frame.
+Draw steps: 2.0 draws a frame; `GlProgram` and `GlTextures` are the largest
+steps. No logging in a counted frame.
 
 ### CPU waits on the GPU, by call site
 
 | call site | per frame | met on the board |
 |---|---:|---|
-| the frame set: kick N waits for kick N - 4 (`src/pvr/backend.rs:7172`) | 13 | nearly every one past the first few of the frame: the chain's 10 level kicks are recorded in microseconds each and the GPU retires them one at a time, so the CPU runs into kick N - 4 at each, as in terrain |
+| the frame set: kick N waits for kick N - 4 (`src/pvr/backend.rs:7172`) | 13 | nearly every one past the first few of the frame: the CPU records the chain's 10 level kicks much faster than the GPU retires them, one at a time, so the CPU runs into kick N - 4 at each, as in terrain |
 | the swap: `wait_fence(last_fence - 1)` (`:11916`) | 1 | the last level kick, posted before the window kick; usually complete or nearly, as the frame-set waits drained the queue |
 | `glGenerateMipmap` | 0 | the whole chain on the GPU (`MipChain::Whole`), no tail wait (`OSAL_WAIT_SITE_MIP_TAIL`, `:8734`, only with `mip_cpu_tail`) |
 | the depth sample, `settle_texture`, the render service | 0 | none in this frame |
@@ -220,11 +208,11 @@ CPU waits inside `glGenerateMipmap` and the draws, kick by kick.
 
 | part | share of the board frame | from |
 |---|---|---|
-| CPU time in GL calls | small | host 0.038 ms; the slice's `glmark2-steps` sum is small |
-| glmark2's own CPU time | small | host 0.020 ms; the slice's `other` column |
+| CPU time in GL calls | small | the host profile above; the slice's `glmark2-steps` sum is small |
+| glmark2's own CPU time | small | the host profile above; the slice's `other` column |
 | logging | none | no line in a counted frame on the host |
 | CPU waits on the GPU, kick to kick | nearly all of it | 13 kicks, nearly one frame-set wait each: the kick period is the frame, as terrain's |
-| the 20 ms fence (re-post) | none a frame | each slice has one re-post over all of refract's frames, not one a frame |
+| the 20 ms fence (re-post) | none a frame | the slices count hardly any re-post over all of refract's frames, far from one a frame |
 
 So refract is terrain's case with fewer kicks: its price is what a queued
 kick costs, 10 of the 13 being the mip chain of one texture, and one being
@@ -249,8 +237,8 @@ have for both scenes the `glmark2-frame:`, `glmark2-steps:` and
 - **Waits.** Shadow: one a frame (the swap). Refract: nearly one a kick,
   the frame-set waits of a chain posted faster than the GPU takes it, as in
   terrain.
-- **The 20 ms fence.** Shadow has no re-post; refract has one over its
-  whole run, not one a frame. Terrain's once-a-frame stall (its
+- **The 20 ms fence.** Shadow has no re-post; refract has hardly any over
+  its whole run, far from one a frame. Terrain's once-a-frame stall (its
   candidate 1) is not in these two scenes' frames.
 - **Tiles.** Each slice's `tiles` over frames for both scenes is the sum of
   the host's kick targets as the tables give them (1600x1200 kicks, 800x600
@@ -259,9 +247,9 @@ have for both scenes the `glmark2-frame:`, `glmark2-steps:` and
 ## Fix candidates, ranked
 
 Expected effects are a frame of glmark2 shadow or refract on the AM62P,
-from the host counts and the per-kick price terrain's records give (about
-1.1 ms a queued kick, `am62p-slow-terrain.md`, "What a mip-level kick
-pays"; three levels a render measured 0.25 ms a kick removed,
+from the host counts and the per-kick price terrain's records give
+(`am62p-slow-terrain.md`, "What a mip-level kick pays"; the smaller price a
+kick removed by three levels a render gave back is in
 `pvr-mip-three-levels.md`); they are predictions. "Pictures" is the column
 `am62p` of `tools/cts/glmark2-pictures.txt`.
 
@@ -352,8 +340,8 @@ pays"; three levels a render measured 0.25 ms a kick removed,
 
 Not candidates:
 
-- **The CPU's GL work**: 0.024 ms (shadow) and 0.038 ms (refract) a frame on
-  the host, and the slices' step sums are small beside their frames.
+- **The CPU's GL work**: small beside either board frame on the host, and the
+  slices' step sums are small beside their frames.
 - **The CPU depth resolve**: gone since `pvr-depth-sample.md` (both scenes'
   logs: `a 1600x1200 depth texture is sampled from its depth buffer ...:
   no CPU resolve`).
