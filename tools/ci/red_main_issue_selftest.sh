@@ -30,6 +30,12 @@
 #               run's is the newest of all
 # and both workflows (gate.yml, main-watch.yml) start the red-main job on the
 # check job's result, failure or cancelled
+# The reports of the same failure run against a repository that keeps the
+# issue and its comments (class Repo): the same failure again (no new comment,
+# the earlier report updated, with the newest run and the count), a new failed
+# row, another workflow and a cut run that names other rows (a new comment
+# each), comments that cannot be read or updated (a new comment), and a comment
+# or issue of anyone else (never edited, even with the script's marker in it).
 # No case may mention anyone: every `@` in a body or title is defused.
 set -u
 cd "$(dirname "$0")/../.." || exit 2
@@ -173,6 +179,141 @@ t = m.title_of(["a", "b", "c", "d"], ["z"], [])
 check("parse", t == "main red: a, b, c (+2 more)", f"title {t!r}")
 t = m.title_of([], [], ["check: the project environment"])
 check("parse", t == "main red: step check: the project environment", f"title {t!r}")
+
+# the same failure again, on a repository that keeps what is written
+BOT = {"login": "github-actions[bot]"}
+class Repo(m.Api):
+    def __init__(self, issue=None):
+        super().__init__("https://api.invalid", "o/r", "")
+        self.issue, self.notes, self.edited = issue, [], []
+        self.read_fails, self.edit_fails = None, False
+    def http(self, method, path, query=None, body=None):
+        rest = path.removeprefix("/repos/o/r")
+        if rest.endswith("/runs"):
+            return {"workflow_runs": []}
+        if rest.endswith("/jobs"):
+            return {"jobs": [{"name": "build", "steps": [{"name": n, "conclusion": "failure"} for n in self.steps]}]}
+        if rest.startswith("/labels"):
+            return {}
+        if (method, rest) == ("GET", "/issues"):
+            return [self.issue] if self.issue else []
+        if (method, rest) == ("POST", "/issues"):
+            self.issue = {"number": 42, "body": body["body"], "user": BOT}
+            return self.issue
+        if (method, rest) == ("GET", "/issues/42/comments"):
+            if self.read_fails == "raise":
+                raise SystemExit("HTTP 502")
+            if self.read_fails == "404":
+                return None
+            return self.notes[(query["page"] - 1) * 100:query["page"] * 100]
+        if (method, rest) == ("POST", "/issues/42/comments"):
+            self.notes.append({"id": len(self.notes) + 1, "body": body["body"], "user": BOT})
+            return self.notes[-1]
+        assert method == "PATCH" and list(body) == ["body"], (method, rest)
+        if self.edit_fails:
+            raise SystemExit("HTTP 403")
+        target = self.issue if rest == "/issues/42" else self.notes[int(rest.removeprefix("/issues/comments/")) - 1]
+        target["body"] = body["body"]
+        self.edited.append(rest)
+        return target
+
+def red(repo, run_id, rows=("row a",), workflow="gate.yml", status="failure", steps=(), log=True):
+    repo.steps = steps
+    path = f"{tmp}/again.log"
+    with open(path, "w") as f:
+        f.write("".join(f"FAIL  {r} [1s]\n" for r in rows))
+    e = {"repo": "o/r", "run_id": str(run_id), "sha": "e" * 40, "server": "https://github.com",
+         "api": "https://api.invalid", "workflow": workflow}
+    return m.run(repo, e, status, path if log else "")
+
+def hand():  # an open issue a person opened
+    return {"number": 42, "body": "main is broken", "user": {"login": "someone"}}
+
+# on the issue the first run opened, and on a comment
+r = Repo()
+red(r, 901)
+said = red(r, 902)
+check("again", r.notes == [] and r.edited == ["/issues/42"] and "no new comment" in said, f"issue body: {r.notes} {r.edited} {said}")
+check("again", "Runs that failed this way: 2. Newest: https://github.com/o/r/actions/runs/902 at eeeeeeeeeeee." in r.issue["body"]
+      and "actions/runs/901" in r.issue["body"], f"issue body {r.issue['body']!r}")
+r = Repo(hand())
+for i in (901, 902, 903):
+    red(r, i)
+check("again", len(r.notes) == 1 and r.edited == ["/issues/comments/1"] * 2, f"{len(r.notes)} comments, edits {r.edited}")
+body = r.notes[0]["body"]
+check("again", "Runs that failed this way: 3. Newest: https://github.com/o/r/actions/runs/903" in body
+      and body.count("red-main-tally") == 1 and "- `row a`" in body, f"comment {body!r}")
+check("again", r.issue["body"] == "main is broken", "a person's issue was edited")
+red(r, 903)  # the job run again: the same run is counted once
+check("again", "failed this way: 3." in r.notes[0]["body"], f"{r.notes[0]['body']!r}")
+red(r, 900)  # a run that ended after a newer one
+check("again", "failed this way: 4. Newest: https://github.com/o/r/actions/runs/903" in r.notes[0]["body"], f"{r.notes[0]['body']!r}")
+r.notes[0]["body"] = r.notes[0]["body"].replace("\n", "\r\n")  # saved in the web editor
+red(r, 904)
+check("again", len(r.notes) == 1 and "failed this way: 5." in r.notes[0]["body"], f"CRLF: {r.notes}")
+
+# what gives a new comment
+red(r, 905, rows=("row a", "row b"))
+check("new row", len(r.notes) == 2 and "failed this way: 1." in r.notes[1]["body"], f"{len(r.notes)} comments")
+red(r, 906, rows=("row b", "row a"))
+check("new row", len(r.notes) == 2 and "failed this way: 2." in r.notes[1]["body"], "the order of the rows counted as another failure")
+red(r, 907, workflow="main-watch.yml")
+check("workflow", len(r.notes) == 3, f"{len(r.notes)} comments")
+red(r, 908, status="cancelled")
+red(r, 909, status="cancelled")
+check("cut", len(r.notes) == 4 and "failed this way: 2." in r.notes[3]["body"], f"cut runs: {len(r.notes)} comments")
+red(r, 910, status="cancelled", rows=("row c",))
+check("cut", len(r.notes) == 5, f"a cut run naming another row: {len(r.notes)} comments")
+with_count = Repo(hand())
+for i, n in ((901, 2), (902, 3)):
+    path = f"{tmp}/warn.log"
+    with open(path, "w") as f:
+        f.write(f"FAIL  clippy: {n} warning(s) [1s]\n")
+    m.run(with_count, {"repo": "o/r", "run_id": str(i), "sha": "e" * 40, "server": "s", "api": "a"}, "failure", path)
+check("warnings", len(with_count.notes) == 1, "another count of warnings counted as another failure")
+
+# failed steps, when no row is named; a run that names nothing is never merged
+r = Repo(hand())
+red(r, 901, rows=(), steps=("check the tree",), log=False)
+red(r, 902, rows=(), steps=("check the tree",), log=False)
+check("steps", len(r.notes) == 1, f"the same step: {len(r.notes)} comments")
+red(r, 903, rows=(), steps=("build",), log=False)
+check("steps", len(r.notes) == 2, f"another step: {len(r.notes)} comments")
+red(r, 904, rows=(), log=False)
+red(r, 905, rows=(), log=False)
+check("steps", len(r.notes) == 4, f"runs that name nothing: {len(r.notes)} comments")
+
+# comments that cannot be read or updated: comment as before
+for how in ("raise", "404"):
+    r = Repo()
+    red(r, 901)
+    r.read_fails = how
+    red(r, 902)
+    check("unread", len(r.notes) == 1 and r.edited == [], f"{how}: {len(r.notes)} comments, edits {r.edited}")
+r = Repo(hand())
+red(r, 901)
+r.edit_fails = True
+red(r, 902)
+check("unedited", len(r.notes) == 2, f"{len(r.notes)} comments")
+
+# anyone else's comment or issue, the marker copied or quoted: never edited
+r = Repo(hand())
+red(r, 901)
+mine = r.notes.pop()["body"]
+r.issue["body"] = mine
+r.notes += [{"id": 1, "body": mine, "user": {"login": "someone"}},
+            {"id": 2, "body": "> " + mine, "user": BOT}]
+before = [n["body"] for n in r.notes]
+red(r, 902)
+check("others", r.edited == [] and len(r.notes) == 3 and [n["body"] for n in r.notes[:2]] == before and r.issue["body"] == mine,
+      f"edits {r.edited}, {len(r.notes)} comments")
+
+# the report is found past the first page of comments
+r = Repo(hand())
+r.notes = [{"id": i + 1, "body": "talk", "user": {"login": "someone"}} for i in range(100)]
+red(r, 901)
+red(r, 902)
+check("pages", len(r.notes) == 101 and r.edited == ["/issues/comments/101"], f"{len(r.notes)} comments, edits {r.edited}")
 
 import shutil
 shutil.rmtree(tmp)

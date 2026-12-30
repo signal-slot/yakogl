@@ -639,11 +639,21 @@ look at the Actions page.
    and lists the commits from that
    run's commit to the failing one. For the nightly and a dispatch only those
    two count as green: a green push run did not run every row.
-3. If an issue labelled `nightly-red` is open, it comments on it with the
-   run URL, the rows and the commits. Otherwise it opens one titled `main
+3. If no issue labelled `nightly-red` is open, it opens one titled `main
    red: <rows>`, labelled `nightly-red` and `bug` (the farm reads open `bug`
    issues as fix tasks, CONTRIBUTING.md), and makes the label if the
-   repository lacks it.
+   repository lacks it. On an open one it comments with the run URL, the
+   rows and the commits, unless a report it wrote there (a comment or the
+   issue's body) is of a run that failed the same way: the same workflow,
+   cut at the limit or not, and the same failed rows and gaps, or failed
+   steps when no row is named. Then it adds no comment and updates that
+   report's last lines: the newest run and how many runs failed that way.
+   It knows its reports by a marker on their first line and edits none but
+   those of `github-actions[bot]`; when it cannot read the comments or
+   update the report, it comments. Two runs that end at the same moment
+   can both find no report and both comment (with no open issue, both open
+   one), or both update one and count one run less; no new way of failing
+   is lost.
 4. One notice per red episode: the new issue. Nobody is named to be
    notified, so neither the issue nor a comment mentions anyone, and an `@`
    taken from a commit subject or the log is defused. The episode ends when
