@@ -95,11 +95,14 @@ v3d-fragout-random-image	dEQP-GLES3.functional.fragment_out.random.*		f137d383a
 #
 # ---- fbo ----
 # R32I/R32UI colour targets: the 32-bit integer TLB write was wrong and left state behind that broke later draws
-# (the order dependency of the depth-stencil family below); fixed by b59d466df, HOST-ONLY, board verdict pending.
-v3d-fbo-r32i-int-target	dEQP-GLES3.functional.fbo.render.*.rbo_r32i_*,dEQP-GLES3.functional.fbo.render.*.rbo_r32ui_*		b59d466df
+# (the order dependency of the depth-stencil family below); fixed by 79387236d. Passes on the reTerminal (a CM4
+# with the same V3D 4.2, not the Pi 4): tools/cts/log/2026-12-30-reterminal-gles3-f521b3ae-r32i1,
+# -r32i2, -r32i6 and -r32i-fb4.
+v3d-fbo-r32i-int-target	dEQP-GLES3.functional.fbo.render.*.rbo_r32i_*,dEQP-GLES3.functional.fbo.render.*.rbo_r32ui_*		79387236d
 # Order-dependent: these cases pass alone on the reTerminal and fail after earlier cases in the image; the
-# order cause is the R32I/R32UI state fixed by b59d466df (family above), board verdict pending.
-v3d-fbo-render-depth-stencil	dEQP-GLES3.functional.fbo.render.recreate_depth_stencil.*,dEQP-GLES3.functional.fbo.render.shared_depth_stencil.*,dEQP-GLES3.functional.fbo.render.stencil_clear.*		b59d466df
+# order cause is the R32I/R32UI state fixed by 79387236d (family above). Passes on the reTerminal after the
+# R32I and R32UI cases (not the Pi 4): the -r32i2, -r32i6 and -r32i-fb4 slices above.
+v3d-fbo-render-depth-stencil	dEQP-GLES3.functional.fbo.render.recreate_depth_stencil.*,dEQP-GLES3.functional.fbo.render.shared_depth_stencil.*,dEQP-GLES3.functional.fbo.render.stencil_clear.*		79387236d
 v3d-fbo-render-color	dEQP-GLES3.functional.fbo.render.*		d3c73be59
 v3d-fbo-color-image	dEQP-GLES3.functional.fbo.color.*,dEQP-GLES3.functional.fbo.blit.*		f24b0b6ff
 #
