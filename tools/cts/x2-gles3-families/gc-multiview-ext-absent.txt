@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gc-multiview-ext-absent: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the 5b091df8 campaign slices rows01-27 (Armadillo-X2).
-# Cause: The cases end NotSupported with 'Multiview is not supported' (es3fMultiviewTests.cpp): the board's GL does not report the multiview extension.
-# issue: to be filed (proposed: 'multiview not exposed: fbo.multiview.samples_* NotSupported'); run: #24
-@commit 5b091df8
+# Cause: The cases end NotSupported with 'Multiview is not supported' (es3fMultiviewTests.cpp): the GL does not report GL_OVR_multiview (the extensions are listed in src/core/gl_extensions.rs, ALL_EXTENSION_NAMES, which src/gl/state.rs prints; it names no multiview extension). The extension is optional, not part of OpenGL ES 3.0, so NotSupported is correct while it is absent; not a defect (docs/es3/fbo-fix-designs.md section 10).
+# No @commit line: the message itself proves the cause, so the rule holds at every commit.
+# issue: none (an absent optional extension; exposing it would be a feature, not a fix); run: #24
 dEQP-GLES3.functional.fbo.multiview.*	Multiview is not supported
