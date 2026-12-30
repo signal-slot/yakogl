@@ -273,13 +273,6 @@ fn known_gaps() -> Vec<(&'static str, &'static str)> {
         // the PowerVR reports 4 (src/pvr/backend.rs max_samples)
         v.push(("MAX_SAMPLES", "1: the back end table's max_samples is 0 (gl/msaa.rs backend_max_samples)"));
     }
-    if !cfg!(any(feature = "gpu-mali", feature = "gpu-powervr", feature = "gpu-vivante", feature = "gpu-v3d")) {
-        // the Mali, the PowerVR, the GC7000 and the V3D report 4 (backend.rs DRAW_TARGETS)
-        v.extend_from_slice(&[
-            ("MAX_COLOR_ATTACHMENTS", "3, not 4: gl/context.rs CAP_COLOR_ATTACHMENTS; the mrt4 item"),
-            ("MAX_DRAW_BUFFERS", "3, not 4: gl/context.rs MAX_DRAW_BUFFERS = CAP_COLOR_ATTACHMENTS; the mrt4 item"),
-        ]);
-    }
     if !cfg!(any(feature = "gpu-v3d", feature = "gpu-vivante")) {
         // the V3D reads a stage's uniform blocks past its default block (gl/context.rs
         // MAX_UNIFORM_BLOCK_SIZE, MAX_STAGE_UNIFORM_DWORDS), and the GC7000 loads them from
