@@ -29,6 +29,10 @@ BASE=${TMPDIR:-}
 WORK=$(mktemp -d "$BASE/imx8mp-acc.XXXXXX") || exit 2
 trap 'rm -rf "$WORK"' EXIT
 BAD=0
+# ARGS is run_case's extra options for the acceptance script. The caller's
+# environment may set it too (the gate's push run exports its check.sh
+# options as ARGS), so drop that value and its export before any case.
+unset ARGS
 
 # A stub is a python file that fails when the marker file named after it
 # exists in the fake root.
