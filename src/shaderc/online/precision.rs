@@ -283,6 +283,7 @@ pub fn classify<'a>(a: &Arena<'a>, ast: &Ast<'a>, types: &ExprTypes<'a>, stage: 
         mesa_pass: false,
         skip: false,
         inlined_arg: false,
+        scanned: None,
         vars: AVec::new(),
         defaults: Defaults::of(stage),
         structs: AVec::new(),
@@ -567,11 +568,42 @@ struct Scan<'x, 'a> {
     /// (Mesa's pass) the node marked next is an argument of an
     /// [`INLINED`] call: a root itself, the nodes below it are not.
     inlined_arg: bool,
+    /// The left operand of the operator [`Scan::scan`] is about to look at,
+    /// scanned already.
+    scanned: Option<ExprId>,
     /// The variables in scope, innermost last.
     vars: AVec<'a, Var<'a>>,
     defaults: Defaults,
     /// Every struct declared so far, by name, innermost last.
     structs: AVec<'a, (&'a str, DeclId)>,
+}
+
+/// [`Scan::constant`] of a binary operator.
+fn constant_binary(op: BinOp, a: Konst, b: Konst) -> Option<Konst> {
+    Some(match (op, a, b) {
+        /* 32-bit floats, as ast_to_hir folds them
+         * (ir_expression_operation.py:646, the C operator on
+         * the operand type) */
+        (BinOp::Add | BinOp::Sub | BinOp::Mul, Konst::Num(a), Konst::Num(b)) => {
+            let (a, b) = (a as f32, b as f32);
+            Konst::Num(f64::from(match op {
+                BinOp::Add => a + b,
+                BinOp::Sub => a - b,
+                _ => a * b,
+            }))
+        }
+        (BinOp::AndAnd, Konst::Bool(a), Konst::Bool(b)) => Konst::Bool(a && b),
+        (BinOp::OrOr, Konst::Bool(a), Konst::Bool(b)) => Konst::Bool(a || b),
+        (BinOp::XorXor | BinOp::Ne, Konst::Bool(a), Konst::Bool(b)) => Konst::Bool(a != b),
+        (BinOp::Eq, Konst::Bool(a), Konst::Bool(b)) => Konst::Bool(a == b),
+        (BinOp::Lt, Konst::Num(a), Konst::Num(b)) => Konst::Bool(a < b),
+        (BinOp::Gt, Konst::Num(a), Konst::Num(b)) => Konst::Bool(a > b),
+        (BinOp::Le, Konst::Num(a), Konst::Num(b)) => Konst::Bool(a <= b),
+        (BinOp::Ge, Konst::Num(a), Konst::Num(b)) => Konst::Bool(a >= b),
+        (BinOp::Eq, Konst::Num(a), Konst::Num(b)) => Konst::Bool(a == b),
+        (BinOp::Ne, Konst::Num(a), Konst::Num(b)) => Konst::Bool(a != b),
+        _ => return None,
+    })
 }
 
 impl<'x, 'a> Scan<'x, 'a> {
@@ -864,6 +896,19 @@ impl<'x, 'a> Scan<'x, 'a> {
     /// a matrix, a built-in. `ast_to_hir` may still fold those, and the
     /// caller records [`Prec::Unknown`] rather than guess.
     fn constant(&self, e: ExprId) -> Option<Konst> {
+        let mut spine = self.ast.spine(e, |_| true);
+        let mut left = None;
+        while let Some(x) = spine.next(self.ast) {
+            let Expr::Binary(op, a, b) = *self.ast.expr(x) else { return None };
+            let a = match left {
+                Some(k) => k,
+                None => self.constant(a)?,
+            };
+            left = Some(constant_binary(op, a, self.constant(b)?)?);
+        }
+        if left.is_some() {
+            return left;
+        }
         let num = |k: Option<Konst>| match k {
             Some(Konst::Num(x)) => Some(x),
             _ => None,
@@ -901,43 +946,18 @@ impl<'x, 'a> Scan<'x, 'a> {
                 let x = if ids.len() == 1 { ids[0] } else { *ids.get(k)? };
                 self.constant(x)?
             }
-            Expr::Binary(op, x, y) => {
-                let (a, b) = (self.constant(x)?, self.constant(y)?);
-                match (op, a, b) {
-                    /* 32-bit floats, as ast_to_hir folds them
-                     * (ir_expression_operation.py:646, the C operator on
-                     * the operand type) */
-                    (BinOp::Add | BinOp::Sub | BinOp::Mul, Konst::Num(a), Konst::Num(b)) => {
-                        let (a, b) = (a as f32, b as f32);
-                        Konst::Num(f64::from(match op {
-                            BinOp::Add => a + b,
-                            BinOp::Sub => a - b,
-                            _ => a * b,
-                        }))
-                    }
-                    (BinOp::AndAnd, Konst::Bool(a), Konst::Bool(b)) => Konst::Bool(a && b),
-                    (BinOp::OrOr, Konst::Bool(a), Konst::Bool(b)) => Konst::Bool(a || b),
-                    (BinOp::XorXor | BinOp::Ne, Konst::Bool(a), Konst::Bool(b)) => Konst::Bool(a != b),
-                    (BinOp::Eq, Konst::Bool(a), Konst::Bool(b)) => Konst::Bool(a == b),
-                    (BinOp::Lt, Konst::Num(a), Konst::Num(b)) => Konst::Bool(a < b),
-                    (BinOp::Gt, Konst::Num(a), Konst::Num(b)) => Konst::Bool(a > b),
-                    (BinOp::Le, Konst::Num(a), Konst::Num(b)) => Konst::Bool(a <= b),
-                    (BinOp::Ge, Konst::Num(a), Konst::Num(b)) => Konst::Bool(a >= b),
-                    (BinOp::Eq, Konst::Num(a), Konst::Num(b)) => Konst::Bool(a == b),
-                    (BinOp::Ne, Konst::Num(a), Konst::Num(b)) => Konst::Bool(a != b),
-                    _ => return None,
-                }
-            }
             _ => return None,
         })
     }
 
     /// `e` reads a `const` mediump variable whose initialiser folds
     /// (directly, or an element or member of one).
-    fn folded_medium_const(&self, e: ExprId) -> bool {
+    fn folded_medium_const(&self, mut e: ExprId) -> bool {
+        while let Expr::Index(b, _) | Expr::Field(b, _) = *self.ast.expr(e) {
+            e = b;
+        }
         match *self.ast.expr(e) {
             Expr::Ident(n) => self.lookup(n).is_some_and(|v| v.folds && v.class == Prec::Medium),
-            Expr::Index(b, _) | Expr::Field(b, _) => self.folded_medium_const(b),
             _ => false,
         }
     }
@@ -946,16 +966,36 @@ impl<'x, 'a> Scan<'x, 'a> {
     /// the precision of the variable it reads (`variable_referenced`). A
     /// sampler in a struct reads the struct's variable, which has no
     /// precision: High.
-    fn medium_sampler(&self, e: ExprId) -> bool {
+    fn medium_sampler(&self, mut e: ExprId) -> bool {
+        while let Expr::Index(b, _) = *self.ast.expr(e) {
+            e = b;
+        }
         match *self.ast.expr(e) {
             Expr::Ident(n) => self.lookup(n).is_some_and(|v| v.medium_sampler),
-            Expr::Index(b, _) => self.medium_sampler(b),
             _ => false,
         }
     }
 
-    /// The class (and the scan's facts) of `e` and every node below it.
+    /// The class (and the scan's facts) of `e` and every node below it. A
+    /// chain of binary operators from its lowest up ([`Ast::spine`]): an
+    /// operator scans its left operand first, and finds it `scanned`.
     fn scan(&mut self, e: ExprId) -> R<'a, ()> {
+        if self.scanned.take_if(|x| *x == e).is_some() {
+            return Ok(());
+        }
+        let ast = self.ast;
+        let mut spine = ast.spine(e, |_| true);
+        while let Some(x) = spine.next(ast) {
+            self.scan_node(x)?;
+            if x == e {
+                return Ok(());
+            }
+            self.scanned = Some(x);
+        }
+        self.scan_node(e)
+    }
+
+    fn scan_node(&mut self, e: ExprId) -> R<'a, ()> {
         let ty = self.ty(e);
         let typed = |c: Prec| if lowerable(ty) || matches!(ty, BaseType::Void) { c } else { Prec::High };
         match *self.ast.expr(e) {
@@ -1220,6 +1260,20 @@ impl<'x, 'a> Scan<'x, 'a> {
     /// the parent's 16-bit tree. `folded`: `e` is inside a tree
     /// `ast_to_hir` folded, whose operations are the 32-bit fold's.
     fn mark(&mut self, e: ExprId, joined: bool, folded: bool) {
+        let outer_skip = self.skip;
+        /* A binary operator hands its left operand back instead of marking
+         * it: a chain of them nests to the left without a limit. No node's
+         * mark depends on when its sibling is marked. */
+        let mut next = Some((e, joined, folded));
+        while let Some((e, joined, folded)) = next {
+            next = self.mark_node(e, joined, folded);
+        }
+        self.skip = outer_skip;
+    }
+
+    /// [`Scan::mark`] of `e` and, but for the left operand of a binary
+    /// operator, which it returns, of what is below.
+    fn mark_node(&mut self, e: ExprId, joined: bool, folded: bool) -> Option<(ExprId, bool, bool)> {
         let ty = self.ty(e);
         let class = self.class(e);
         let kind = self.kind(e);
@@ -1229,7 +1283,6 @@ impl<'x, 'a> Scan<'x, 'a> {
          * of their own, which the visitor reaches */
         let no_root = self.skip;
         let below = self.skip || core::mem::take(&mut self.inlined_arg);
-        let outer_skip = self.skip;
         self.skip = self.mesa_pass && below && kind != Kind::Temp;
         /* the (value's) lowered state of `e` itself */
         let lowered = !folded
@@ -1275,8 +1328,8 @@ impl<'x, 'a> Scan<'x, 'a> {
             }
             Expr::Binary(_, x, y) => {
                 let j = kind == Kind::Op && lowered;
-                self.mark(x, j, folded);
                 self.mark(y, j, folded);
+                return Some((x, j, folded));
             }
             Expr::Assign(op, l, r) => {
                 /* `l op= r` is `l = l op r`: one tree, lowered when the
@@ -1355,7 +1408,7 @@ impl<'x, 'a> Scan<'x, 'a> {
                 }
             }
         }
-        self.skip = outer_skip;
+        None
     }
 }
 

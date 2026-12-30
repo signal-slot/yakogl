@@ -80,6 +80,15 @@ use super::{Error, R};
 /// diagnosable refusal, not a crash.
 const MAX_DEPTH: u32 = 128;
 
+/// How deep an expression may nest: the longest way down from its top,
+/// where a step to the left operand of a binary operator does not count.
+/// `a + b + c + ...` is as deep as its deepest operand, however long.
+///
+/// Every later walk over an expression takes such a chain in a loop
+/// ([`Ast::spine`]) and calls itself for the rest, so this is what bounds
+/// the stack they need.
+pub const MAX_NEST: u32 = 96;
+
 /// Parse a preprocessed token stream.
 pub fn parse<'a>(a: &Arena<'a>, toks: &'a [Token<'a>]) -> R<'a, Ast<'a>> {
     let mut p = Parser {
@@ -87,6 +96,7 @@ pub fn parse<'a>(a: &Arena<'a>, toks: &'a [Token<'a>]) -> R<'a, Ast<'a>> {
         toks,
         i: 0,
         depth: 0,
+        nest: 0,
         exprs: AVec::new(),
         stmts: AVec::new(),
         expr_lines: AVec::new(),
@@ -182,6 +192,8 @@ struct Parser<'x, 'a> {
     toks: &'a [Token<'a>],
     i: usize,
     depth: u32,
+    /// How deep the expression parsed last nests ([`MAX_NEST`]).
+    nest: u32,
     exprs: AVec<'a, Expr<'a>>,
     stmts: AVec<'a, Stmt>,
     /// One line per entry of `exprs` / `stmts`, same index. See
@@ -288,6 +300,21 @@ impl<'a> Parser<'_, 'a> {
 
     fn leave(&mut self) {
         self.depth -= 1;
+    }
+
+    /// Push an expression whose deepest operand nests `below` deep.
+    fn push_nested(&mut self, below: u32, e: Expr<'a>) -> R<'a, ExprId> {
+        self.nest = below + 1;
+        if self.nest > MAX_NEST {
+            return Err(self.err("nested too deeply"));
+        }
+        self.push_expr(e)
+    }
+
+    /// Push an expression with no operand.
+    fn push_leaf(&mut self, e: Expr<'a>) -> R<'a, ExprId> {
+        self.nest = 0;
+        self.push_expr(e)
     }
 
     /* ---- arena pushes -------------------------------------------------- */
@@ -1398,8 +1425,9 @@ impl<'a> Parser<'_, 'a> {
     fn expression(&mut self) -> R<'a, ExprId> {
         let mut e = self.assignment_expr()?;
         while self.eat(Tok::Comma) {
+            let n = self.nest;
             let rhs = self.assignment_expr()?;
-            e = self.push_expr(Expr::Comma(e, rhs))?;
+            e = self.push_nested(n.max(self.nest), Expr::Comma(e, rhs))?;
         }
         Ok(e)
     }
@@ -1428,9 +1456,10 @@ impl<'a> Parser<'_, 'a> {
             _ => return Ok(lhs),
         };
         self.i += 1;
+        let n = self.nest;
         /* Right-associative: `a = b = c` is `a = (b = c)`. */
         let rhs = self.assignment_expr()?;
-        self.push_expr(Expr::Assign(op, lhs, rhs))
+        self.push_nested(n.max(self.nest), Expr::Assign(op, lhs, rhs))
     }
 
     fn conditional_expr(&mut self) -> R<'a, ExprId> {
@@ -1438,10 +1467,12 @@ impl<'a> Parser<'_, 'a> {
         if !self.eat(Tok::Question) {
             return Ok(cond);
         }
+        let n = self.nest;
         let t = self.expression()?;
+        let n = n.max(self.nest);
         self.expect(Tok::Colon, "expected ':' in a conditional expression")?;
         let f = self.assignment_expr()?;
-        self.push_expr(Expr::Select(cond, t, f))
+        self.push_nested(n.max(self.nest), Expr::Select(cond, t, f))
     }
 
     fn binary_expr(&mut self, min_bp: u8) -> R<'a, ExprId> {
@@ -1461,8 +1492,10 @@ impl<'a> Parser<'_, 'a> {
                 return Ok(lhs);
             }
             self.i += 1;
+            let n = self.nest;
             let rhs = self.binary_expr(bp + 1)?;
-            lhs = self.push_expr(Expr::Binary(op, lhs, rhs))?;
+            lhs = self.push_nested(self.nest, Expr::Binary(op, lhs, rhs))?;
+            self.nest = self.nest.max(n);
         }
     }
 
@@ -1477,8 +1510,10 @@ impl<'a> Parser<'_, 'a> {
             _ => return self.postfix_expr(),
         };
         self.i += 1;
+        self.enter()?;
         let e = self.unary_expr()?;
-        self.push_expr(Expr::Unary(op, e))
+        self.leave();
+        self.push_nested(self.nest, Expr::Unary(op, e))
     }
 
     fn postfix_expr(&mut self) -> R<'a, ExprId> {
@@ -1487,9 +1522,10 @@ impl<'a> Parser<'_, 'a> {
             match self.peek().kind {
                 Tok::LBracket => {
                     self.i += 1;
+                    let n = self.nest;
                     let idx = self.expression()?;
                     self.expect(Tok::RBracket, "expected ']'")?;
-                    e = self.push_expr(Expr::Index(e, idx))?;
+                    e = self.push_nested(n.max(self.nest), Expr::Index(e, idx))?;
                 }
                 Tok::Dot => {
                     self.i += 1;
@@ -1506,18 +1542,18 @@ impl<'a> Parser<'_, 'a> {
                         }
                         self.i += 1;
                         self.expect(Tok::RParen, "'length()' takes no arguments")?;
-                        e = self.push_expr(Expr::Length(e))?;
+                        e = self.push_nested(self.nest, Expr::Length(e))?;
                         continue;
                     }
-                    e = self.push_expr(Expr::Field(e, t.text))?;
+                    e = self.push_nested(self.nest, Expr::Field(e, t.text))?;
                 }
                 Tok::Inc => {
                     self.i += 1;
-                    e = self.push_expr(Expr::Unary(UnOp::PostInc, e))?;
+                    e = self.push_nested(self.nest, Expr::Unary(UnOp::PostInc, e))?;
                 }
                 Tok::Dec => {
                     self.i += 1;
-                    e = self.push_expr(Expr::Unary(UnOp::PostDec, e))?;
+                    e = self.push_nested(self.nest, Expr::Unary(UnOp::PostDec, e))?;
                 }
                 _ => return Ok(e),
             }
@@ -1535,13 +1571,13 @@ impl<'a> Parser<'_, 'a> {
                  * type mismatch the checker sees. */
                 self.i += 1;
                 if t.text.ends_with(['u', 'U']) {
-                    return self.push_expr(Expr::UintLit(t.int));
+                    return self.push_leaf(Expr::UintLit(t.int));
                 }
-                self.push_expr(Expr::IntLit(t.int))
+                self.push_leaf(Expr::IntLit(t.int))
             }
             Tok::FloatLit => {
                 self.i += 1;
-                self.push_expr(Expr::FloatLit(t.float))
+                self.push_leaf(Expr::FloatLit(t.float))
             }
             Tok::LParen => {
                 self.i += 1;
@@ -1552,11 +1588,11 @@ impl<'a> Parser<'_, 'a> {
             Tok::Ident => match t.kw() {
                 Some(Kw::True) => {
                     self.i += 1;
-                    self.push_expr(Expr::BoolLit(true))
+                    self.push_leaf(Expr::BoolLit(true))
                 }
                 Some(Kw::False) => {
                     self.i += 1;
-                    self.push_expr(Expr::BoolLit(false))
+                    self.push_leaf(Expr::BoolLit(false))
                 }
                 Some(Kw::Reserved) => Err(Error::new(t.line, t.text, "reserved for future use")),
                 Some(_) if self.array_ctor_ahead() => self.array_ctor(),
@@ -1569,7 +1605,7 @@ impl<'a> Parser<'_, 'a> {
                 None if self.is_struct_name(t.text) && self.array_ctor_ahead() => self.array_ctor(),
                 None => {
                     self.i += 1;
-                    self.push_expr(Expr::Ident(t.text))
+                    self.push_leaf(Expr::Ident(t.text))
                 }
             },
             _ => Err(self.err("expected an expression")),
@@ -1589,9 +1625,11 @@ impl<'a> Parser<'_, 'a> {
         };
         self.expect(Tok::LParen, "expected '(' after an array type")?;
         let mut items: AVec<ExprId> = AVec::new();
+        let mut n = 0;
         if !self.at(Tok::RParen) {
             loop {
                 let e = self.assignment_expr()?;
+                n = n.max(self.nest);
                 items.push(self.a, e)?;
                 if !self.eat(Tok::Comma) {
                     break;
@@ -1602,7 +1640,7 @@ impl<'a> Parser<'_, 'a> {
         let start = self.expr_ids.len() as u32;
         let src = self.a.alloc_copy(items.as_slice())?;
         self.expr_ids.extend_from_slice(self.a, src)?;
-        self.push_expr(Expr::ArrayCtor { base, len, args: Range { start, len: src.len() as u32 } })
+        self.push_nested(n, Expr::ArrayCtor { base, len, args: Range { start, len: src.len() as u32 } })
     }
 
     /// A call or constructor whose name is at the cursor and whose `(`
@@ -1613,12 +1651,14 @@ impl<'a> Parser<'_, 'a> {
                       * `expr_ids`, so a range taken across this loop would contain the
                       * inner call's arguments too. */
         let mut items: AVec<ExprId> = AVec::new();
+        let mut n = 0;
         /* `f(void)` is an explicit empty argument list. */
         if self.peek().kw() == Some(Kw::Void) && self.peek_at(1).kind == Tok::RParen {
             self.i += 1;
         } else if !self.at(Tok::RParen) {
             loop {
                 let e = self.assignment_expr()?;
+                n = n.max(self.nest);
                 items.push(self.a, e)?;
                 if !self.eat(Tok::Comma) {
                     break;
@@ -1629,7 +1669,7 @@ impl<'a> Parser<'_, 'a> {
         let start = self.expr_ids.len() as u32;
         let src = self.a.alloc_copy(items.as_slice())?;
         self.expr_ids.extend_from_slice(self.a, src)?;
-        self.push_expr(Expr::Call { name, args: Range { start, len: src.len() as u32 } })
+        self.push_nested(n, Expr::Call { name, args: Range { start, len: src.len() as u32 } })
     }
 }
 

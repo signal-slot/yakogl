@@ -120,6 +120,8 @@ pub fn scan<'a>(
         bounded: AVec::new(),
         start: &[],
         items: &[],
+        made: None,
+        evals: core::cell::Cell::new(0),
     };
     match s.run() {
         Ok(used) => {
@@ -227,6 +229,10 @@ enum Konst {
 /// (2^n runs).
 const MAX_UNSURE: usize = 4;
 
+/// How deep [`Scan::eval`] goes: an expression as deep as the parser takes,
+/// and some `const` variables, each in the initialiser of the one before.
+const MAX_EVAL: u32 = 80;
+
 /// `jump_strength` (lower_jumps.cpp:90-100), in its order.
 const CONTINUE: u8 = 2;
 const BREAK: u8 = 3;
@@ -271,6 +277,11 @@ struct Scan<'x, 'a> {
     /// The statements of each block, in order: `items[start[b]..start[b + 1]]`.
     start: &'a [u32],
     items: &'a [u32],
+    /// The left operand of the operator [`Scan::expr`] is about to make,
+    /// made already, and where its reads begin.
+    made: Option<(ExprId, usize)>,
+    /// How deep [`Scan::eval`] is.
+    evals: core::cell::Cell<u32>,
 }
 
 impl<'x, 'a> Scan<'x, 'a> {
@@ -629,7 +640,27 @@ impl<'x, 'a> Scan<'x, 'a> {
     }
 
     /// The reads of `e`'s value pushed; the statements it makes made.
+    ///
+    /// A chain of binary operators is made from its lowest up
+    /// ([`Ast::spine`]): an operator makes its left operand first, and finds
+    /// it `made`.
     fn expr(&mut self, e: ExprId) -> S<()> {
+        if self.made.take_if(|m| m.0 == e).is_some() {
+            return Ok(());
+        }
+        let (ast, precs, m) = (self.ast, self.precs, self.mark());
+        let mut spine = ast.spine(e, |x| !precs.folds(x));
+        while let Some(x) = spine.next(ast) {
+            self.expr_node(x)?;
+            if x == e {
+                return Ok(());
+            }
+            self.made = Some((x, m));
+        }
+        self.expr_node(e)
+    }
+
+    fn expr_node(&mut self, e: ExprId) -> S<()> {
         if self.precs.folds(e) {
             /* a constant expression: no variable a dead-code decision
              * reads, and no statement where `ast_to_hir` folds it */
@@ -721,7 +752,10 @@ impl<'x, 'a> Scan<'x, 'a> {
     /// `x && y`, `x || y`: an expression, or, when `y` makes an
     /// instruction, `if (x) { y's; and_tmp = y; } else and_tmp = false;`.
     fn logic(&mut self, x: ExprId, y: ExprId, and: bool) -> S<()> {
-        let mx = self.mark();
+        let mx = match self.made {
+            Some((l, m)) if l == x => m,
+            _ => self.mark(),
+        };
         let konst = self.condition(x)?;
         let save = self.cur;
         let n0 = self.sts.len();
@@ -1303,7 +1337,31 @@ impl<'x, 'a> Scan<'x, 'a> {
     /// [`L::X`]: a value only, unknown here; a matrix, a struct or an array
     /// is refused.
     fn eval(&self, e: ExprId) -> S<Val> {
+        let n = self.evals.get();
+        if n == MAX_EVAL {
+            return refuse("a constant condition nested too deeply");
+        }
+        self.evals.set(n + 1);
+        let v = self.eval_chain(e);
+        self.evals.set(n);
+        v
+    }
+
+    fn eval_chain(&self, e: ExprId) -> S<Val> {
         const NO: &str = "a constant condition of a form the scan does not evaluate (a matrix, a struct, an array)";
+        let mut spine = self.ast.spine(e, |_| true);
+        let mut left = None;
+        while let Some(x) = spine.next(self.ast) {
+            let Expr::Binary(op, a, b) = *self.ast.expr(x) else { return refuse(NO) };
+            let a = match left {
+                Some(v) => v,
+                None => self.eval(a)?,
+            };
+            left = Some(binary(op, a, self.eval(b)?)?);
+        }
+        if let Some(v) = left {
+            return Ok(v);
+        }
         Ok(match *self.ast.expr(e) {
             Expr::IntLit(v) => Val::one(L::I(v as i32)),
             Expr::UintLit(v) => Val::one(L::U(v)),
@@ -1335,7 +1393,6 @@ impl<'x, 'a> Scan<'x, 'a> {
                 }
                 v
             }
-            Expr::Binary(op, x, y) => binary(op, self.eval(x)?, self.eval(y)?)?,
             Expr::Select(c, t, f) => match self.eval_bool(c)? {
                 Some(b) => self.eval(if b { t } else { f })?,
                 None => {
