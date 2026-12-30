@@ -96,8 +96,9 @@ fn one_depth_stencil_texture_on_both_points_is_one_object() {
     assert_eq!((a.ds_w, a.ds_h), (8, 8));
     // SAFETY: plain GL call.
     unsafe { glFramebufferTexture2D(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_TEXTURE_2D, other, 0) };
-    if !crate::REPORT_ES2 {
-        /* ES 3.0 4.4.4.2: two images on the points are unsupported */
+    if !(crate::REPORT_ES2 && crate::backend::SEPARATE_DEPTH_STENCIL) {
+        /* two images on the points are unsupported in ES 3.0 (4.4.4.2), and
+         * in ES 2.0 where the GPU renders no separate ones */
         // SAFETY: plain GL call.
         assert_eq!(unsafe { glCheckFramebufferStatus(GL_FRAMEBUFFER) }, GL_FRAMEBUFFER_UNSUPPORTED);
         return;

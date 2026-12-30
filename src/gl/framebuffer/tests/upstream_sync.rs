@@ -163,9 +163,11 @@ fn depth_and_depth_stencil_textures_complete_the_framebuffer_as_the_extensions_s
             }
         }
         assert_eq!(gl.error(), GL_NO_ERROR, "{what}");
-        /* ES 3.0 4.4.4.2: two attached depth and stencil images must be one */
+        /* ES 3.0 4.4.4.2: two attached depth and stencil images must be one;
+         * ES 2.0 allows two where the GPU renders them */
         let separate = dk != GL_NONE && sk != GL_NONE && (dk, dn) != (sk, sn);
-        let want = if separate && !crate::REPORT_ES2 { GL_FRAMEBUFFER_UNSUPPORTED } else { GL_FRAMEBUFFER_COMPLETE };
+        let renders_separate = crate::REPORT_ES2 && crate::backend::SEPARATE_DEPTH_STENCIL;
+        let want = if separate && !renders_separate { GL_FRAMEBUFFER_UNSUPPORTED } else { GL_FRAMEBUFFER_COMPLETE };
         assert_eq!(status(), want, "{what}");
     }
     /* a depth-only texture has no stencil */

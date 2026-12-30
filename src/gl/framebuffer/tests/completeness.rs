@@ -72,8 +72,13 @@ fn status_complete_with_separate_depth_and_stencil_renderbuffers() {
     attach_tex(GL_COLOR_ATTACHMENT0, tex);
     attach_rb(GL_DEPTH_ATTACHMENT, depth);
     attach_rb(GL_STENCIL_ATTACHMENT, stencil);
-    /* ES 3.0 4.4.4.2: depth and stencil are one image, else unsupported */
-    let want = if crate::REPORT_ES2 { GL_FRAMEBUFFER_COMPLETE } else { GL_FRAMEBUFFER_UNSUPPORTED };
+    /* ES 3.0 4.4.4.2: depth and stencil are one image, else unsupported;
+     * ES 2.0 allows two where the GPU renders them */
+    let want = if crate::REPORT_ES2 && crate::backend::SEPARATE_DEPTH_STENCIL {
+        GL_FRAMEBUFFER_COMPLETE
+    } else {
+        GL_FRAMEBUFFER_UNSUPPORTED
+    };
     assert_eq!(status(), want);
 }
 

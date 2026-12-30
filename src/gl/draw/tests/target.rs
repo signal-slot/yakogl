@@ -272,11 +272,16 @@ fn fbo_depth_and_stencil_renderbuffers_both_name_the_ds_buffer() {
     unsafe {
         glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth);
         glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, stencil);
-        /* ES 3.0 4.4.4.2: separate images are unsupported (ES 2.0 allows them) */
-        let want = if crate::REPORT_ES2 { GL_FRAMEBUFFER_COMPLETE } else { GL_FRAMEBUFFER_UNSUPPORTED };
+        /* ES 3.0 4.4.4.2: separate images are unsupported (ES 2.0 allows them
+         * where the GPU renders them) */
+        let want = if crate::REPORT_ES2 && crate::backend::SEPARATE_DEPTH_STENCIL {
+            GL_FRAMEBUFFER_COMPLETE
+        } else {
+            GL_FRAMEBUFFER_UNSUPPORTED
+        };
         assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), want);
     }
-    if !crate::REPORT_ES2 {
+    if !(crate::REPORT_ES2 && crate::backend::SEPARATE_DEPTH_STENCIL) {
         return;
     }
     let d = draw_tri(&gl).draw;
