@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-x2-glmark2-d5ca6228-cpudefault: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the Armadillo-X2
+board=x2
+set=glmark2
+commit=d5ca6228ba6082f0387771fab7033f5735f3a359
+date=2026-12-30
+result=cases
+value=ms
+variant=cpudefault
+scope=six glmark2 scenes at 800x600, the landed defaults with no memory, alignment or optimisation option set, two boots; on the Armadillo-X2, not the Verdin i.MX8MP

@@ -1,0 +1,189 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-x2-glmark2-d5ca6228-cpudefault: console of gm-default-2, the landed defaults, run 2, measured on the Armadillo-X2
+23:06:20 [   35.222235] persist_file (1903): drop_caches: 2
+23:06:20 [   35.644664] psci: CPU1 killed (polled 0 ms)
+23:06:20 [   35.692043] psci: CPU2 killed (polled 0 ms)
+23:06:20 [   35.736055] psci: CPU3 killed (polled 0 ms)
+23:06:21 [   36.066575] sysrq: Trigger a crash
+23:06:21 [   36.073926] Kernel panic - not syncing: sysrq triggered crash
+23:06:21 [   36.083559] CPU: 0 UID: 0 PID: 1919 Comm: kexec_zephyr Kdump: loaded Not tainted 6.12.105-0-at #1-Alpine
+23:06:21 [   36.096996] Hardware name: Atmark-Techno Armadillo-X2 Board (DT)
+23:06:21 [   36.106943] Call trace:
+23:06:21 [   36.113285]  dump_backtrace.part.0+0xcc/0xe0
+23:06:21 [   36.121453]  show_stack+0x18/0x30
+23:06:21 [   36.128604]  dump_stack_lvl+0x60/0x80
+23:06:21 [   36.136057]  dump_stack+0x18/0x24
+23:06:21 [   36.143093]  panic+0x154/0x34c
+23:06:21 [   36.149766]  sysrq_reset_seq_param_set+0x0/0x9c
+23:06:21 [   36.157839]  __handle_sysrq+0xac/0x1dc
+23:06:21 [   36.165058]  write_sysrq_trigger+0xb0/0xe0
+23:06:21 [   36.172574]  proc_reg_write+0x88/0xe4
+23:06:21 [   36.179619]  vfs_write+0xd0/0x414
+23:06:21 [   36.186291]  ksys_write+0x68/0x104
+23:06:21 [   36.193046]  __arm64_sys_write+0x18/0x24
+23:06:21 [   36.200332]  invoke_syscall.constprop.0+0x40/0xe0
+23:06:21 [   36.208413]  el0_svc_common.constprop.0+0x38/0xe0
+23:06:21 [   36.216443]  do_el0_svc+0x1c/0x28
+23:06:21 [   36.223048]  el0_svc+0x24/0x68
+23:06:21 [   36.229357]  el0t_64_sync_handler+0xc8/0xdc
+23:06:21 [   36.236772]  el0t_64_sync+0x174/0x178
+23:06:21 [   36.243905] Starting crashdump kernel...
+23:06:21 [   36.250998] Bye!
+23:06:21 sample: build tree=d5ca6228b table=6c5b8a70
+23:06:21 x2 display: adopt (LCDIF3 scanning a frame buffer), 1920x1080 32 bpp pitch 7680 at 0xb0100000
+23:06:21 I: GPC: gpu-share-logic on
+23:06:21 I: GPC: gpu-3d on
+23:06:21 I: identity 0x14010000: GC7000 rev 0x6204 product 0x70003 customer 0x11 eco 0 (built 20181228 13363800)
+23:06:21 I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+23:06:21 I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+23:06:21 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+23:06:21 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+23:06:21 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+23:06:21 I: GC7000 bring-up milestone 1 complete (Rust; core clock 800000000 Hz, carveout 0x80000000+240M)
+23:06:21 *** Booting Zephyr OS build af17c0c8aa2a ***
+23:06:21 yk-record: 594b0502 000000a1 00000042 00000002
+23:06:21 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+23:06:21 Secondary CPU core 1 (MPID:0x1) is up
+23:06:21 Secondary CPU core 2 (MPID:0x2) is up
+23:06:21 Secondary CPU core 3 (MPID:0x3) is up
+23:06:21 glmark2: upstream 22c527cb0556f3a1ac4445aaa52cc532760928d5 (2023.01), size 800x600, args "-b build:use-vbo=false -b buffer:update-method=map:interleave=false:update-dispersion=0.9:update-fraction=0.5:columns=200 -b terrain -b shadow -b refract -b ideas"
+23:06:21 yk-record: 594b0503 00000101 0000006d 00000003
+23:06:21 yk-record: 594b0504 00000101 00000071 00000004
+23:06:21 yk-record: 594b0505 00000102 00000075 00000005
+23:06:21 I: carveout: 0x80000000 (240 MiB) at 0x70e00000
+23:06:21 yk-record: 594b0506 00000103 0000007d 00000006
+23:06:21 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+23:06:21 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+23:06:21 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+23:06:21 yk-record: 594b0507 00000104 0000009e 00000007
+23:06:21 I: mmu: MTLB at 0x80000000, carveout 0x80000000+245760K identity-mapped in 60 slave tables
+23:06:21 yk-record: 594b0508 00000105 000000b2 00000008
+23:06:21 I: irq 35 connected
+23:06:21 yk-record: 594b0509 00000106 000000b8 00000009
+23:06:21 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+23:06:21 yk-record: 594b050a 00000107 000000c3 0000000a
+23:06:21 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+23:06:21 yk-record: 594b050b 00000108 000000cd 0000000b
+23:06:21 I: render service up: 30 events, pool 245376 KiB free
+23:06:21 glmark2: window 800x600, stride 3200, 4 bytes a pixel
+23:06:21 E: invalid file name!!
+23:06:21 yk-record: 594b050c 00000101 000000e1 0000000c
+23:06:21 yk-record: 594b050d 00000101 000000e5 0000000d
+23:06:21 I: osal(gc): ready
+23:06:21 =======================================================
+23:06:21     glmark2 2023.01
+23:06:21 =======================================================
+23:06:21     OpenGL Information
+23:06:21     GL_VENDOR:      Signal Slot
+23:06:21     GL_RENDERER:    Vivante GC7000UL (YakoGL)
+23:06:21     GL_VERSION:     OpenGL ES 2.0 YakoGL
+23:06:21     Surface Config: buf=32 r=8 g=8 b=8 a=8 depth=24 stencil=8 samples=0
+23:06:21     Surface Size:   800x600 windowed
+23:06:21 =======================================================
+23:06:21 glmark2: PERF page 1 asked (the frame-breakdown record of the last scene)
+23:06:21 glmark2-mem: entry 0 before setup: osal(gc) mem: pool live 10341632, handed out once 10342400 (the high-water), of 251265024 bytes, dropped 768; frees held 0 (0 bytes); largest free block 240922624 bytes
+23:06:21 [build] use-vbo=false:glmark2: the window is double-buffered by EGL (shown by the swap)
+23:06:21 board: a copied window is shown through 3 1920x1080 screen buffer(s)
+23:06:21 board: board_show copies the 800x600 window to the screen (neither the panel's size nor a view); every copy is counted
+23:06:21 I: adopting the LCDIF: 1920x1080, 32 bpp, pitch 7680 at 0xb0100000 -> ours, pitch 7680
+23:06:31 glmark2-perf: [build] use-vbo=false: page 1: 594b0c01 00000000 09580000 00040063
+23:06:31  FPS: 66 FrameTime: 15.314 ms
+23:06:31 glmark2-frame: [build] use-vbo=false: 655 frames; us per frame: gl 753, swap 14540, show 8, other 3, frame 15304; gpu job times: absent; g 15.294 ms
+23:06:31 glmark2-steps: [build] use-vbo=false: us per frame: program 12, uniforms 2, attribs 223, textures 3, state 1, back rest 6, back ds 0, back textures 2, back frame 4, back uniforms 2, back vertex 397, back emit 54, map 0, unmap 0, buffer data 0; sum 711; untimed laps 0
+23:06:31 glmark2-counters: [build] use-vbo=false: frames 655 waits 1 wait.ns 2303000
+23:06:31 glmark2-picture: [build] use-vbo=false: 800x600; probes c a4a4a4ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 75cf, crc16q 0b66; mean 12 12 12; black no
+23:06:31 glmark2-mem: entry 0 end: osal(gc) mem: pool live 39064832, handed out once 39078336 (the high-water), of 251265024 bytes, dropped 768; frees held 0 (0 bytes); largest free block 212186688 bytes
+23:06:31 glmark2-mem: entry 1 before setup: osal(gc) mem: pool live 39064832, handed out once 39078336 (the high-water), of 251265024 bytes, dropped 768; frees held 0 (0 bytes); largest free block 212186688 bytes
+23:06:42 [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map:glmark2-perf: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map: page 1: 594b0c01 00000000 17600000 00050063
+23:06:42  FPS: 48 FrameTime: 20.984 ms
+23:06:42 glmark2-frame: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map: 478 frames; us per frame: gl 4522, swap 16425, show 0, other 3, frame 20950; gpu job times: absent; g 21.114 ms
+23:06:42 glmark2-steps: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map: us per frame: program 14, uniforms 2, attribs 6, textures 4, state 1, back rest 6, back ds 0, back textures 2, back frame 4, back uniforms 2, back vertex 2, back emit 57, map 34, unmap 497, buffer data 0; sum 639; untimed laps 0
+23:06:42 glmark2-counters: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map: frames 478 waits 1 wait.ns 5687000
+23:06:42 glmark2-picture: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map: 800x600; probes c edf6fbff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 e918, crc16q 3d26; mean 43 57 66; black no
+23:06:42 glmark2-mem: entry 1 end: osal(gc) mem: pool live 39064832, handed out once 41106688 (the high-water), of 251265024 bytes, dropped 768; frees held 0 (0 bytes); largest free block 210158336 bytes
+23:06:42 glmark2-mem: entry 2 before setup: osal(gc) mem: pool live 39064832, handed out once 41106688 (the high-water), of 251265024 bytes, dropped 768; frees held 0 (0 bytes); largest free block 210158336 bytes
+23:06:42 I: yakogl/vivante: the GPU made the 10-level chain of a 512x512 owned texture in place
+23:06:42 I: yakogl: program 8 has no uniform 'fogDensity'
+23:06:42 I: yakogl: program 8 has no uniform 'fogNear'
+23:06:42 I: yakogl: program 8 has no uniform 'fogFar'
+23:06:42 I: yakogl: program 8 has no uniform 'fogColor'
+23:06:53 [terrain] <default>:glmark2-perf: [terrain] <default>: page 1: 594b0c01 031cffff ffff1dc0 00150448
+23:06:53  FPS: 11 FrameTime: 94.785 ms
+23:06:53 glmark2-frame: [terrain] <default>: 106 frames; us per frame: gl 79169, swap 15367, show 0, other 1, frame 94537; gpu job times: absent; g 94.168 ms
+23:06:53 glmark2-steps: [terrain] <default>: us per frame: program 133, uniforms 7, attribs 13, textures 83, state 5, back rest 66, back ds 8, back textures 34, back frame 77521, back uniforms 35, back vertex 35, back emit 895, map 0, unmap 0, buffer data 0; sum 78840; untimed laps 0
+23:06:53 glmark2-counters: [terrain] <default>: frames 106 waits 847 wait.ns 8236093000
+23:06:53 glmark2-picture: [terrain] <default>: 800x600; probes c 596114ff, tl 525211ff, tr 748c22ff, bl 5e6f16ff, br 70931bff; crc16 8b93, crc16q 770d; mean 119 129 45; black no
+23:06:53 glmark2-mem: entry 2 end: osal(gc) mem: pool live 39078912, handed out once 73204736 (the high-water), of 251265024 bytes, dropped 1536; frees held 0 (0 bytes); largest free block 178060288 bytes
+23:06:53 glmark2-mem: entry 3 before setup: osal(gc) mem: pool live 39078912, handed out once 73204736 (the high-water), of 251265024 bytes, dropped 1536; frees held 0 (0 bytes); largest free block 178060288 bytes
+23:07:03 [shadow] <default>:glmark2-perf: [shadow] <default>: page 1: 594b0c01 00000000 1ff10000 00010063
+23:07:03  FPS: 57 FrameTime: 17.603 ms
+23:07:03 glmark2-frame: [shadow] <default>: 570 frames; us per frame: gl 151, swap 17432, show 0, other 0, frame 17583; gpu job times: absent; g 17.599 ms
+23:07:03 glmark2-steps: [shadow] <default>: us per frame: program 12, uniforms 2, attribs 5, textures 7, state 1, back rest 5, back ds 0, back textures 3, back frame 2, back uniforms 2, back vertex 2, back emit 48, map 0, unmap 0, buffer data 0; sum 96; untimed laps 0
+23:07:03 glmark2-counters: [shadow] <default>: frames 570 waits 1 wait.ns 7826000
+23:07:03 glmark2-picture: [shadow] <default>: 800x600; probes c a0a0a0ff, tl 000000ff, tr 000000ff, bl 4c4c4cff, br 4c4c4cff; crc16 5377, crc16q 02cd; mean 35 35 35; black no
+23:07:03 glmark2-mem: entry 3 end: osal(gc) mem: pool live 39081216, handed out once 73204736 (the high-water), of 251265024 bytes, dropped 3392; frees held 0 (0 bytes); largest free block 178060288 bytes
+23:07:03 glmark2-mem: entry 4 before setup: osal(gc) mem: pool live 39081216, handed out once 73204736 (the high-water), of 251265024 bytes, dropped 3392; frees held 0 (0 bytes); largest free block 178060288 bytes
+23:07:15 [refract] <default>:glmark2-perf: [refract] <default>: page 1: 594b0c01 006309ac 71300178 0005012a
+23:07:15  FPS: 34 FrameTime: 29.585 ms
+23:07:15 glmark2-frame: [refract] <default>: 340 frames; us per frame: gl 821, swap 28649, show 0, other 0, frame 29470; gpu job times: absent; g 31.756 ms
+23:07:15 glmark2-steps: [refract] <default>: us per frame: program 20, uniforms 1, attribs 3, textures 13, state 1, back rest 16, back ds 2, back textures 8, back frame 7, back uniforms 8, back vertex 8, back emit 177, map 0, unmap 0, buffer data 0; sum 269; untimed laps 0
+23:07:15 glmark2-counters: [refract] <default>: frames 340 waits 339 wait.ns 877872000
+23:07:15 glmark2-picture: [refract] <default>: 800x600; probes c 513149ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 ba8d, crc16q 750e; mean 25 20 32; black no
+23:07:15 glmark2-mem: entry 4 end: osal(gc) mem: pool live 39081216, handed out once 83459584 (the high-water), of 251265024 bytes, dropped 3392; frees held 0 (0 bytes); largest free block 167805440 bytes
+23:07:15 glmark2-mem: entry 5 before setup: osal(gc) mem: pool live 39081216, handed out once 83459584 (the high-water), of 251265024 bytes, dropped 3392; frees held 0 (0 bytes); largest free block 167805440 bytes
+23:07:25 [ideas] <default>:glmark2-perf: [ideas] <default>: page 1: 594b0c01 00000000 12620000 00010063
+23:07:25  FPS: 47 FrameTime: 21.511 ms
+23:07:25 glmark2-frame: [ideas] <default>: 466 frames; us per frame: gl 6593, swap 14895, show 0, other 2, frame 21490; gpu job times: absent; g 23.750 ms
+23:07:25 glmark2-steps: [ideas] <default>: us per frame: program 701, uniforms 212, attribs 404, textures 539, state 127, back rest 364, back ds 45, back textures 215, back frame 91, back uniforms 283, back vertex 185, back emit 2103, map 0, unmap 0, buffer data 0; sum 5277; untimed laps 0
+23:07:25 glmark2-counters: [ideas] <default>: frames 466 waits 1 wait.ns 6898000
+23:07:25 glmark2-picture: [ideas] <default>: 800x600; probes c 2b223cff, tl 020202ff, tr 020202ff, bl 000000ff, br 020202ff; crc16 1162, crc16q cc5a; mean 6 5 7; black no
+23:07:25 glmark2-mem: entry 5 end: osal(gc) mem: pool live 39081216, handed out once 83459584 (the high-water), of 251265024 bytes, dropped 3392; frees held 0 (0 bytes); largest free block 167805440 bytes
+23:07:25 =======================================================
+23:07:25                                   glmark2 Score: 42
+23:07:25 =======================================================
+23:07:25 glmark2: score 42: 6 scenes ran, 0 failed, 0 unsupported (6 list entries)
+23:07:25 glmark2: 800x600, shown yes, GPU resets 0, GL errors recorded 0
+23:07:25 glmark2: GL errors raised 0, draws that sampled an incomplete texture 0
+23:07:26 glmark2-list: 0 build                         ran 66 fps 1 buffer                        ran 48 fps
+23:07:26 glmark2-list: 2 terrain                       ran 11 fps 3 shadow                        ran 57 fps
+23:07:26 glmark2-list: 4 refract                       ran 34 fps 5 ideas                         ran 47 fps
+23:07:26 yk-record: 594b120e fc3f002a 6118003f 00258320
+23:07:26 yk-record: 594b0c01 00000000 12620000 00010063
+23:07:26 glmark2: PERF page 1 stored: 00000000 12620000 00010063
+23:07:26 shaderc: keep high-water 58752 of 1048576 bytes (0 held now)
+23:07:26 yakogl: draws refused 0
+23:07:26 glmark2: PASS
+23:07:26 board: holding 20 s, then the reset
+23:07:46 board: resetting the SoC�
+23:07:46 U-Boot SPL 2020.04-at30 (Jun 19 2026 - 02:09:15 +0000)
+23:07:46 DDRINFO: start DRAM init
+23:07:46 DDRINFO: DRAM rate 4000MTS
+23:07:46 DDRINFO:ddrphy calibration done
+23:07:46 DDRINFO: ddrmix config done
+23:07:46 Normal Boot
+23:07:46 Trying to boot from BOOTROM
+23:07:46 image offset 0x0, pagesize 0x200, ivt offset 0x0
+23:07:46 NOTICE:  BL31: v2.4(release):2020.04-at28
+23:07:46 NOTICE:  BL31: Built : 05:54:19, Oct 10 2025
+23:07:47
+23:07:47
+23:07:47 U-Boot 2020.04-at30 (Jun 19 2026 - 02:09:15 +0000)
+23:07:47
+23:07:47 CPU:   i.MX8MP[8] rev1.1 1600 MHz (running at 1200 MHz)
+23:07:47 CPU:   Industrial temperature grade (-40C to 105C) at 47C
+23:07:47 Model: Atmark-Techno Armadillo X2 Series
+23:07:47 DRAM:    Hold key pressed for tests: t (fast) / T (slow)
+23:07:47 2 GiB
+23:07:47 WDT:   Started with servicing (10s timeout)
+23:07:47 MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+23:07:47 Loading Environment from MMC... OK
+23:07:47 In:    serial
+23:07:47 Out:   serial
+23:07:47 Err:   serial
+23:07:47
+23:07:47  BuildInfo:
+23:07:47   - ATF 2020.04
+23:07:47   - U-Boot 2020.04-at30
+23:07:47
+23:07:47 reset cause: watchdog
