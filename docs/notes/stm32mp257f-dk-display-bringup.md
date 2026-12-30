@@ -2,7 +2,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # STM32MP257F-DK display bring-up: Q7, and who sets the clocks, resets, RIF and supplies
 
-> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `548f960c`, `9d66f26f`, `f8917a01`, `104df653`, `af17c0c8aa2a`, `21176f74`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `548f960c`, `9d66f26f`, `f8917a01`, `104df653`, `21176f74`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
 Date 2026-11-12, base `1e4eefe8`. Plan #353, item display-study (roadmap
 P8, `pre-study-stm32mp257f-dk.md:904`; issues #1281 and #7). A host study
@@ -810,8 +810,8 @@ Plan #349 has merged. Its two DK notes are committed: `docs/notes/stm32mp257f-dk
 
 ## Board scan-out record (board-display2, 2026-11-23)
 
-Second DK display session, run with `tools/board-stm32mp2.sh` only (build
-23514c2f, Zephyr af17c0c8aa2a, both images built with the READMEs' west lines
+Second DK display session, run with `tools/board-stm32mp2.sh` only (both
+images built with the READMEs' west lines
 for `stm32mp257f_dk/stm32mp257fxx/a35`). The shape is
 `driver/docs/imx8mp-display-cold.md`'s "Board plan": the runs in order, what
 each read back, then the picture. **Neither probe reached its result line;
@@ -829,10 +829,10 @@ neither image printed a result line. The runner's `install` (undo printed
 first) added the hook before the runs and its `uninstall` removed it after
 them. Nothing else on the board was written.
 
-| commit | image | runner | verdict lines | observation | stock boot files |
-| --- | --- | --- | --- | --- | --- |
-| 23514c2f | `mp2_display` (sha256 f2b3d48d…, 115096 bytes) | `MP2_HOLD_S=30 MP2_NO_CONSOLE=1 tools/board-stm32mp2.sh run build/zephyr-werror/mp2_display/zephyr/zephyr.bin <rec> mp2_display`, then `judge` (record `20261123-0545-mp2_display-f2b3d48d`) | `board-stm32mp2.sh stm32mp257f-dk mp2_display rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=44s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_display rc=0 verdict=done boot=uboot-sd row boot_verdict=complete result=none back_after=44s console=external` | no result line, no `crc:` line: the image stops at `ERROR: CONFIG_MAX_XLAT_TABLES is too small` right after `display_power: up`, before `*** Booting Zephyr OS ***`; `mp2: fatal error 4`, `mp2: fatal error: PSCI SYSTEM_RESET at 2065 ms` | staged image removed (read back); `stock boot files: unchanged since install` |
-| 23514c2f | `mp2_gpu_scanout` (sha256 76ada5a3…, 160152 bytes) | the same call with `mp2_gpu_scanout` (record `20261123-0547-mp2_gpu_scanout-76ada5a3`) | `board-stm32mp2.sh stm32mp257f-dk mp2_gpu_scanout rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=60s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_gpu_scanout rc=0 verdict=done boot=uboot-sd row boot_verdict=complete result=none back_after=60s console=external` | see "GPU buffer scan-out" below: a CPU exception after `I: adv7535: chip revision 0x14`; no `ltdc`, `crc:` or result line | staged image removed (read back); `stock boot files: unchanged since install`; after `uninstall`: `unhooked: no preboot of ours, no yako_* variable, bootcmd 'run bootcmd_stm32mp' (not written), /boot/yakogl removed` |
+| image | runner | verdict lines | observation | stock boot files |
+| --- | --- | --- | --- | --- |
+| `mp2_display` (sha256 f2b3d48d…, 115096 bytes) | `MP2_HOLD_S=30 MP2_NO_CONSOLE=1 tools/board-stm32mp2.sh run build/zephyr-werror/mp2_display/zephyr/zephyr.bin <rec> mp2_display`, then `judge` (record `20261123-0545-mp2_display-f2b3d48d`) | `board-stm32mp2.sh stm32mp257f-dk mp2_display rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=44s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_display rc=0 verdict=done boot=uboot-sd row boot_verdict=complete result=none back_after=44s console=external` | no result line, no `crc:` line: the image stops at `ERROR: CONFIG_MAX_XLAT_TABLES is too small` right after `display_power: up`, before `*** Booting Zephyr OS ***`; `mp2: fatal error 4`, `mp2: fatal error: PSCI SYSTEM_RESET at 2065 ms` | staged image removed (read back); `stock boot files: unchanged since install` |
+| `mp2_gpu_scanout` (sha256 76ada5a3…, 160152 bytes) | the same call with `mp2_gpu_scanout` (record `20261123-0547-mp2_gpu_scanout-76ada5a3`) | `board-stm32mp2.sh stm32mp257f-dk mp2_gpu_scanout rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=60s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_gpu_scanout rc=0 verdict=done boot=uboot-sd row boot_verdict=complete result=none back_after=60s console=external` | see "GPU buffer scan-out" below: a CPU exception after `I: adv7535: chip revision 0x14`; no `ltdc`, `crc:` or result line | staged image removed (read back); `stock boot files: unchanged since install`; after `uninstall`: `unhooked: no preboot of ours, no yako_* variable, bootcmd 'run bootcmd_stm32mp' (not written), /boot/yakogl removed` |
 
 What the runs read back, in order (both images, the same board layer):
 
@@ -855,7 +855,7 @@ What the runs read back, in order (both images, the same board layer):
    0x000009a9`, `adv7535 reset pulsed on PB6; pb4 0`, `display_power: up`.
 6. `mp2_display` stops here (the xlat tables, above). `mp2_gpu_scanout` goes
    on: GPU identity `GC8000 rev 0x6205 product 0x80003 customer 0x15 eco 0`,
-   milestone 1 complete at 800 MHz, `mp2_gpu_scanout: build 23514c2f, hold 60
+   milestone 1 complete at 800 MHz, `mp2_gpu_scanout: build ..., hold 60
    s`, I2C2 at 400 kHz (`TIMINGR 0x00c0727f`), and the ADV7535 answers on
    I2C (`chip revision 0x14`) before the exception.
 
@@ -864,7 +864,7 @@ throughout. Both images reset within 3 s of starting, before any LTDC
 enable, so there was no hold to capture; the screenshot taken after the runs
 shows ST's Weston launcher (OpenSTLinux demo grid), the board's own Linux
 display, not a probe picture. Judged for the record:
-`colorbars: FAIL: partial: 2 of 8 bars (white black)` and `triangle: FAIL:
+`colorbars: FAIL: partial` (white and black only) and `triangle: FAIL:
 missing vertex colour: red, blue`, as expected for that screen.
 
 Supply. Neither failure looks like a hardware fault: both are software
@@ -874,11 +874,10 @@ exceptions with a register dump, the board came back to Linux on its own in
 ## Board scan-out record (board-display3, 2026-11-23)
 
 Third DK display session, the rerun after vivante-st-selector's fixes
-(368e7875: main stack 16 KiB under the display path, `mp2_display` 64 xlat
+(commit 368e7875: main stack 16 KiB under the display path, `mp2_display` 64 xlat
 tables, `CONFIG_STACK_SENTINEL` in both probes). Run with
-`tools/board-stm32mp2.sh` only, both images built at 368e7875 with the
-READMEs' west lines for `stm32mp257f_dk/stm32mp257fxx/a35` (Zephyr
-af17c0c8aa2a; `.config`: `MAIN_STACK_SIZE=16384` in both, `MAX_XLAT_TABLES`
+`tools/board-stm32mp2.sh` only, both images built with the
+READMEs' west lines for `stm32mp257f_dk/stm32mp257fxx/a35` (`.config`: `MAIN_STACK_SIZE=16384` in both, `MAX_XLAT_TABLES`
 64 and 256, `STACK_SENTINEL=y`). Same procedure as board-display2: blind runs
 (`MP2_NO_CONSOLE=1`, `MP2_HOLD_S=30`), the console captured over the console
 resource's MCP server and handed to the runner's `judge` verb (an excerpt
@@ -891,10 +890,10 @@ up, ADV7535 started) and then no LTDC line interrupt arrives within the
 first-frame wait: `FAIL: frame -116` (-ETIMEDOUT), the chain is taken down
 again, and no picture reaches the HDMI capture.** No `PASS` is claimed.
 
-| commit | image | runner | verdict lines | observation | stock boot files |
-| --- | --- | --- | --- | --- | --- |
-| 368e7875 | `mp2_display` (sha256 ad3f957130d941c1…, 119192 bytes) | `MP2_HOLD_S=30 MP2_NO_CONSOLE=1 tools/board-stm32mp2.sh run build/zephyr-werror/mp2_display/zephyr/zephyr.bin <rec> mp2_display`, then `judge` (record `20261123-1905-mp2_display-ad3f9571`) | `board-stm32mp2.sh stm32mp257f-dk mp2_display rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=208s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_display rc=4 verdict=failed boot=uboot-sd row boot_verdict=complete result=fail:mp2_display back_after=208s console=external` | reaches `*** Booting Zephyr OS ***` and `main()`; HPD 1, EDID read (CEA extension), 1920x1080@60 chosen; `mp2_display: FAIL: frame -116`; no `crc:` or `hold:` line; `mp2: lifetime over: PSCI SYSTEM_RESET at 150000 ms` | staged image removed by the run |
-| 368e7875 | `mp2_gpu_scanout` (sha256 e26261858e6aadec…, 160152 bytes) | the same call with `mp2_gpu_scanout` (record `20261123-1910-mp2_gpu_scanout-e2626185`) | `board-stm32mp2.sh stm32mp257f-dk mp2_gpu_scanout rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=191s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_gpu_scanout rc=4 verdict=failed boot=uboot-sd row boot_verdict=complete result=fail:mp2_gpu_scanout back_after=191s console=external` | past HPD/EDID to the `mode` line; the GPU renders the 1080p triangle and its linear copy (`linear: PASS ... 0 failing checks`); LTDC, DSI and ADV7535 report up, then `E: chain step 12 failed (-116)`, `mp2_gpu_scanout: FAIL: frame -116`; same lifetime reset | `status` before `uninstall`: `stock boot files: unchanged since install`; `uninstall`: `stock boot files: unchanged since install`, `unhooked: no preboot of ours, no yako_* variable, bootcmd 'run bootcmd_stm32mp' (not written), /boot/yakogl removed. Nothing was rebooted.` |
+| image | runner | verdict lines | observation | stock boot files |
+| --- | --- | --- | --- | --- |
+| `mp2_display` (sha256 ad3f957130d941c1…, 119192 bytes) | `MP2_HOLD_S=30 MP2_NO_CONSOLE=1 tools/board-stm32mp2.sh run build/zephyr-werror/mp2_display/zephyr/zephyr.bin <rec> mp2_display`, then `judge` (record `20261123-1905-mp2_display-ad3f9571`) | `board-stm32mp2.sh stm32mp257f-dk mp2_display rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=208s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_display rc=4 verdict=failed boot=uboot-sd row boot_verdict=complete result=fail:mp2_display back_after=208s console=external` | reaches `*** Booting Zephyr OS ***` and `main()`; HPD 1, EDID read (CEA extension), 1920x1080@60 chosen; `mp2_display: FAIL: frame -116`; no `crc:` or `hold:` line; `mp2: lifetime over: PSCI SYSTEM_RESET at 150000 ms` | staged image removed by the run |
+| `mp2_gpu_scanout` (sha256 e26261858e6aadec…, 160152 bytes) | the same call with `mp2_gpu_scanout` (record `20261123-1910-mp2_gpu_scanout-e2626185`) | `board-stm32mp2.sh stm32mp257f-dk mp2_gpu_scanout rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=191s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_gpu_scanout rc=4 verdict=failed boot=uboot-sd row boot_verdict=complete result=fail:mp2_gpu_scanout back_after=191s console=external` | past HPD/EDID to the `mode` line; the GPU renders the 1080p triangle and its linear copy (`linear: PASS ...`); LTDC, DSI and ADV7535 report up, then `E: chain step 12 failed (-116)`, `mp2_gpu_scanout: FAIL: frame -116`; same lifetime reset | `status` before `uninstall`: `stock boot files: unchanged since install`; `uninstall`: `stock boot files: unchanged since install`, `unhooked: no preboot of ours, no yako_* variable, bootcmd 'run bootcmd_stm32mp' (not written), /boot/yakogl removed. Nothing was rebooted.` |
 
 What the runs read back, in order:
 
@@ -912,8 +911,8 @@ What the runs read back, in order:
 3. `mp2_display` (console):
 
    ```
-   *** Booting Zephyr OS build af17c0c8aa2a ***
-   mp2_display: build 368e7875, hold 60 s
+   *** Booting Zephyr OS build ... ***
+   mp2_display: build ..., hold 60 s
    display_power: fb 0xb0000000 + 0x800000: risaf4 region 9
    display_power: fb 0xb0000000 + 0x800000: region 9 verdict 0 rc 0
    mp2_display: bars: equal to the crate's
@@ -937,7 +936,7 @@ What the runs read back, in order:
    I: mode 1920x1080 148500000 Hz (choice 0, hpd 1, edid 1), hdmi vic 16
    mp2_gpu_scanout: mode 1920x1080, buffer pitch 7680
    mp2_gpu_scanout: target 1920x1080 stride 7680 at GPU 0xfa860000
-   mp2_gpu_scanout: linear: PASS 1920x1080 pitch 7680 at GPU 0xfb04e000 phys 0xfb04e000 (0 failing checks)
+   mp2_gpu_scanout: linear: PASS 1920x1080 pitch 7680 at GPU 0xfb04e000 phys 0xfb04e000 (...)
    display_power: fb 0xfb04e000 + 0x7e9000: region 10 verdict 0 rc 0
    I: ltdc: version 0x040101, 3 layers, 8-byte bus
    I: DSI PHY: ref 27000 kHz, idf 4 ndiv 66 odf 1: 891000 kbit/s per lane
@@ -981,7 +980,7 @@ probe picture. The screenshot during `mp2_gpu_scanout`'s hold shows ST's
 OpenSTLinux splash (yellow "STM32MPU" banner, penguin, city skyline): again a
 frame from ST's boot chain, no triangle. Judged (JPEG converted to PPM with a
 stdlib baseline-JPEG decoder kept outside the tree):
-`colorbars: FAIL: partial: 2 of 8 bars (white black)` and
+`colorbars: FAIL: partial` (white and black only) and
 `triangle: FAIL: missing vertex colour: red, green, blue`.
 
 Supply. No hardware fault: both images ran to the layer's own lifetime reset
@@ -1001,8 +1000,8 @@ ST's r3.1 `ltdc.c` relies on (commit 21176f74: `IER.LIE` set for the wait,
 `ltdc_crtc_enable_vblank` :1454-1456, `ltdc_crtc_set_crc_source`
 :1488-1490; `CPSR.CYPOS` wrapping as a second witness, :1413-1415; the
 LTDC's `ISR`/`IER`/`CPSR` x2/`CDSR`/`GCR`/`L1RCR` read on a frame timeout).
-Both images built at 21176f74 with the READMEs' west lines for
-`stm32mp257f_dk/stm32mp257fxx/a35` (Zephyr af17c0c8aa2a, `-DYAKOGL_WERROR=ON`;
+Both images built with the READMEs' west lines for
+`stm32mp257f_dk/stm32mp257fxx/a35` (`-DYAKOGL_WERROR=ON`;
 `mp2_display_state` built too). Same procedure as board-display3: `install`
 (undo printed first), blind runs (`MP2_NO_CONSOLE=1`, `MP2_HOLD_S=30`), the
 console captured over the console resource's MCP server and handed to
@@ -1013,7 +1012,7 @@ screenshot after each result line, then `status` and `uninstall`.
 **The first-frame timeout is gone: both probes bring the whole chain up
 (`chain step none err 0`, LTDC, DSI and ADV7535 `on`/`started` 1) and pass
 the frame wait, and the pictures reach HDMI: the KVM showed `mp2_display`'s
-eight colour bars (`colorbars: PASS`) and `mp2_gpu_scanout`'s GPU triangle
+colour bars (`colorbars: PASS`) and `mp2_gpu_scanout`'s GPU triangle
 (`triangle: PASS`) during the images' holds. Both probes still print `FAIL:
 crc -5`: their CRC self-check fails, so neither printed its `PASS` line and
 none is claimed.** The first run of each showed ST's held frame on the KVM
@@ -1022,12 +1021,12 @@ screenshot was taken right after the result line; each probe was run a
 second time in the same session, from the same images, with screenshots
 taken through the hold (rows 3 and 4).
 
-| commit | image | runner | verdict lines | observation | stock boot files |
-| --- | --- | --- | --- | --- | --- |
-| 21176f74 | `mp2_display` (sha256 962b6ab0e7fa8d7d0ce81027795eb02c5fe8eaa9b924e323a24a22aa1569bb10, 119192 bytes) | `MP2_HOLD_S=30 MP2_NO_CONSOLE=1 tools/board-stm32mp2.sh run build/zephyr-werror/mp2_display/zephyr/zephyr.bin <rec> mp2_display`, then `judge` (record `20261125-1213-mp2_display-962b6ab0`) | `board-stm32mp2.sh stm32mp257f-dk mp2_display rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=192s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_display rc=4 verdict=failed boot=uboot-sd row boot_verdict=complete result=fail:mp2_display back_after=192s console=external` | chain up, 1920x1080@60 (VIC 16), every frame of the probe's frame loop came; CRC `0x00002fab` four times and again after two pixels changed: `mp2_display: crc: FAIL unchanged with changed pixels 0x00002fab`, `mp2_display: FAIL: crc -5`; `mp2: lifetime over: PSCI SYSTEM_RESET at 150000 ms` | staged image removed by the run |
-| 21176f74 | `mp2_gpu_scanout` (sha256 83b9adf2aed00244f9f194ece15867e8ec71cf29bc53beb1f65529bab7265e09, 160152 bytes) | the same call with `mp2_gpu_scanout` (record `20261125-1217-mp2_gpu_scanout-83b9adf2`) | `board-stm32mp2.sh stm32mp257f-dk mp2_gpu_scanout rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=207s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_gpu_scanout rc=4 verdict=failed boot=uboot-sd row boot_verdict=image_started result=fail:mp2_gpu_scanout back_after=207s console=external` | the GPU render and its linear copy pass (`linear: PASS 1920x1080 pitch 7680 at GPU 0xfb04e000 phys 0xfb04e000 (0 failing checks)`), `I: chain up: ltdc 0x040101, 1920x1080 pitch 7680 at 0xb0000000`, the layer moved to 0xfb04e000; CRC `0x00007f01` then `0x0000da5b`: `mp2_gpu_scanout: crc: FAIL unstable 0x0000da5b vs 0x00007f01`, `mp2_gpu_scanout: FAIL: crc -5`, then `mp2_gpu_scanout: hold: 60 frames ok, 0 failed` and the lifetime reset (its line interleaved with the log thread: `: lifetime over: ...`, hence `boot_verdict=image_started`) | `status` before `uninstall`: `stock boot files: unchanged since install`, `left behind: nothing recorded`; `uninstall`: `stock boot files: unchanged since install`, `unhooked: no preboot of ours, no yako_* variable, bootcmd 'run bootcmd_stm32mp' (not written), /boot/yakogl removed. Nothing was rebooted.` |
-| 21176f74 | `mp2_display`, the same image (962b6ab0...), `install` again first | the same call (record `20261125-1223-mp2_display-962b6ab0`) | `board-stm32mp2.sh stm32mp257f-dk mp2_display rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=190s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_display rc=4 verdict=failed boot=uboot-sd row boot_verdict=image_started result=fail:mp2_display back_after=190s console=external` | the same console as row 1 (`crc: FAIL unchanged with changed pixels 0x00002fab`, `mp2_display: FAIL: crc -5`); KVM right after the result line: ST's held Weston frame; about 20 s later and 75 s later: **eight full-height vertical bars, white, yellow, cyan, green, magenta, red, blue, black, equal widths at 1920x1080**, judged `colorbars: PASS: 8 bars white yellow cyan green magenta red blue black` | staged image removed by the run |
-| 21176f74 | `mp2_gpu_scanout`, the same image (83b9adf2...) | the same call (record `20261125-1227-mp2_gpu_scanout-83b9adf2`) | `board-stm32mp2.sh stm32mp257f-dk mp2_gpu_scanout rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=207s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_gpu_scanout rc=4 verdict=failed boot=uboot-sd row boot_verdict=image_started result=fail:mp2_gpu_scanout back_after=207s console=external` | `mp2_gpu_scanout: crc: FAIL unstable 0x0000da5b vs 0x00008895`, `mp2_gpu_scanout: FAIL: crc -5`, `hold: 60 frames ok, 0 failed`; KVM 25 s after the result line: row 3's bars still (the capture not yet re-locked); 45 s after it: **gc_triangle's picture, a Gouraud triangle on the dark blue-grey clear colour, red apex top centre, green bottom left, blue bottom right, filling the 1920x1080 frame**, judged `triangle: PASS: red apex top, green bottom left, blue bottom right, box 1530x858 at 195,111 (red(0.49,0.23) green(0.19,0.88) blue(0.82,0.88))` | `status`: `install: ok`, `left behind: nothing recorded`, `stock boot files: unchanged since install`; `uninstall`: `stock boot files: unchanged since install`, `unhooked: no preboot of ours, no yako_* variable, bootcmd 'run bootcmd_stm32mp' (not written), /boot/yakogl removed. Nothing was rebooted.` |
+| image | runner | verdict lines | observation | stock boot files |
+| --- | --- | --- | --- | --- |
+| `mp2_display` (sha256 962b6ab0e7fa8d7d0ce81027795eb02c5fe8eaa9b924e323a24a22aa1569bb10, 119192 bytes) | `MP2_HOLD_S=30 MP2_NO_CONSOLE=1 tools/board-stm32mp2.sh run build/zephyr-werror/mp2_display/zephyr/zephyr.bin <rec> mp2_display`, then `judge` (record `20261125-1213-mp2_display-962b6ab0`) | `board-stm32mp2.sh stm32mp257f-dk mp2_display rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=192s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_display rc=4 verdict=failed boot=uboot-sd row boot_verdict=complete result=fail:mp2_display back_after=192s console=external` | chain up, 1920x1080@60 (VIC 16), every frame of the probe's frame loop came; CRC `0x00002fab` on every read and again after two pixels changed: `mp2_display: crc: FAIL unchanged with changed pixels 0x00002fab`, `mp2_display: FAIL: crc -5`; `mp2: lifetime over: PSCI SYSTEM_RESET at 150000 ms` | staged image removed by the run |
+| `mp2_gpu_scanout` (sha256 83b9adf2aed00244f9f194ece15867e8ec71cf29bc53beb1f65529bab7265e09, 160152 bytes) | the same call with `mp2_gpu_scanout` (record `20261125-1217-mp2_gpu_scanout-83b9adf2`) | `board-stm32mp2.sh stm32mp257f-dk mp2_gpu_scanout rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=207s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_gpu_scanout rc=4 verdict=failed boot=uboot-sd row boot_verdict=image_started result=fail:mp2_gpu_scanout back_after=207s console=external` | the GPU render and its linear copy pass (`linear: PASS 1920x1080 pitch 7680 at GPU 0xfb04e000 phys 0xfb04e000 (...)`), `I: chain up: ltdc 0x040101, 1920x1080 pitch 7680 at 0xb0000000`, the layer moved to 0xfb04e000; CRC `0x00007f01` then `0x0000da5b`: `mp2_gpu_scanout: crc: FAIL unstable 0x0000da5b vs 0x00007f01`, `mp2_gpu_scanout: FAIL: crc -5`, then a `mp2_gpu_scanout: hold:` line with every frame ok and the lifetime reset (its line interleaved with the log thread: `: lifetime over: ...`, hence `boot_verdict=image_started`) | `status` before `uninstall`: `stock boot files: unchanged since install`, `left behind: nothing recorded`; `uninstall`: `stock boot files: unchanged since install`, `unhooked: no preboot of ours, no yako_* variable, bootcmd 'run bootcmd_stm32mp' (not written), /boot/yakogl removed. Nothing was rebooted.` |
+| `mp2_display`, the same image (962b6ab0...), `install` again first | the same call (record `20261125-1223-mp2_display-962b6ab0`) | `board-stm32mp2.sh stm32mp257f-dk mp2_display rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=190s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_display rc=4 verdict=failed boot=uboot-sd row boot_verdict=image_started result=fail:mp2_display back_after=190s console=external` | the same console as row 1 (`crc: FAIL unchanged with changed pixels 0x00002fab`, `mp2_display: FAIL: crc -5`); KVM right after the result line: ST's held Weston frame; about 20 s later and 75 s later: **full-height vertical bars, white, yellow, cyan, green, magenta, red, blue, black, equal widths at 1920x1080**, judged `colorbars: PASS` | staged image removed by the run |
+| `mp2_gpu_scanout`, the same image (83b9adf2...) | the same call (record `20261125-1227-mp2_gpu_scanout-83b9adf2`) | `board-stm32mp2.sh stm32mp257f-dk mp2_gpu_scanout rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=207s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_gpu_scanout rc=4 verdict=failed boot=uboot-sd row boot_verdict=image_started result=fail:mp2_gpu_scanout back_after=207s console=external` | `mp2_gpu_scanout: crc: FAIL unstable 0x0000da5b vs 0x00008895`, `mp2_gpu_scanout: FAIL: crc -5`, the hold with every frame ok; KVM 25 s after the result line: row 3's bars still (the capture not yet re-locked); 45 s after it: **gc_triangle's picture, a Gouraud triangle on the dark blue-grey clear colour, red apex top centre, green bottom left, blue bottom right, filling the 1920x1080 frame**, judged `triangle: PASS: red apex top, green bottom left, blue bottom right, box 1530x858 at 195,111 (red(0.49,0.23) green(0.19,0.88) blue(0.82,0.88))` | `status`: `install: ok`, `left behind: nothing recorded`, `stock boot files: unchanged since install`; `uninstall`: `stock boot files: unchanged since install`, `unhooked: no preboot of ours, no yako_* variable, bootcmd 'run bootcmd_stm32mp' (not written), /boot/yakogl removed. Nothing was rebooted.` |
 
 What the board answered about the frame wait (`mp2_gpu_scanout` has
 `CONFIG_LOG`; `mp2_display` prints no log lines). Every frame boundary was
@@ -1040,7 +1039,7 @@ mp2_gpu_scanout: layer at phys 0xfb04e000 (GPU 0xfb04e000)
 W: ltdc: frame seen by CPSR (line 1124 -> 3), ISR.LIF not set (ISR 0x0)
 W: ltdc: frame seen by CPSR (line 1124 -> 2), ISR.LIF not set (ISR 0x0)
 W: ltdc: frame seen by CPSR (line 1123 -> 1), ISR.LIF not set (ISR 0x0)
-  (33 such lines in the capture, the last value 1121 to 1124, the next 0 to 3)
+  (such lines through the capture, the last value 1121 to 1124, the next 0 to 3)
 mp2_gpu_scanout: crc: base 0x00007f01
 mp2_gpu_scanout: crc: again 0x0000da5b
 mp2_gpu_scanout: crc: FAIL unstable 0x0000da5b vs 0x00007f01
@@ -1082,16 +1081,16 @@ Findings, in the order they constrain the next step:
 
 The pictures, judged (JPEG converted to PPM with a stdlib baseline-JPEG
 decoder kept outside the tree): rows 1 and 2, screenshot right after the
-result line, `colorbars: FAIL: partial: 2 of 8 bars (white black)` and
+result line, `colorbars: FAIL: partial` and
 `triangle: FAIL: missing vertex colour: red, blue` (ST's held Weston
 launcher); row 3, about 20 s later,
-`colorbars: PASS: 8 bars white yellow cyan green magenta red blue black`;
+`colorbars: PASS`;
 row 4, 45 s later, `triangle: PASS: red apex top, green bottom left, blue
 bottom right, box 1530x858 at 195,111 (red(0.49,0.23) green(0.19,0.88)
 blue(0.82,0.88))`. A KVM `PASS` is not the probe's: both probes printed
 `FAIL: crc -5`, and this session gives the note no probe `PASS` line.
 
-Supply. No hardware fault: all four images ran to the layer's own lifetime
+Supply. No hardware fault: every image ran to the layer's own lifetime
 reset (`Reset reason: System reset (SYSRST) (0x2074). Warm boot.` in BL2
 before each return) and the board came back to ST's Linux in 190 s to
 207 s.
@@ -1460,15 +1459,15 @@ Fifth DK display session (plan #415, item board-display5), the first after
 crc-rust and crc-probes (`f814af0f`, `e2cd0d2a`): the frame event is
 `ISR.LIF` or the `CPSR` wrap, PASS rests on the scan-out check (checks
 10-13 of the fix spec above), the CRC is a logged diagnostic read in the
-event step. All three images built at c8fbf34e with the READMEs' west lines
-for `stm32mp257f_dk/stm32mp257fxx/a35` (Zephyr af17c0c8aa2a,
+event step. The images were built with the READMEs' west lines
+for `stm32mp257f_dk/stm32mp257fxx/a35` (
 `-DYAKOGL_WERROR=ON`, `-d build/zephyr-werror/<probe>`); each build exited 0
 and linked:
 
 ```
-mp2_display:       [151/151] Linking C executable zephyr/zephyr.elf
-mp2_gpu_scanout:   [156/157] Linking C executable zephyr/zephyr.elf
-mp2_display_state: [137/137] Linking C executable zephyr/zephyr.elf
+mp2_display:       Linking C executable zephyr/zephyr.elf
+mp2_gpu_scanout:   Linking C executable zephyr/zephyr.elf
+mp2_display_state: Linking C executable zephyr/zephyr.elf
 ```
 
 Procedure as board-display4: `install` (undo printed first), one blind run
@@ -1482,27 +1481,27 @@ to PNG outside the tree), then `status` and `uninstall`. Each probe ran
 once.
 
 **`mp2_display` and `mp2_gpu_scanout` both printed their PASS lines, and the
-KVM judged the pictures: `mp2_display: PASS: 1920x1080 argb8888 60 frames`
+KVM judged the pictures: `mp2_display: PASS: 1920x1080 argb8888 ...`
 with `colorbars: PASS`, `mp2_gpu_scanout: PASS: 1920x1080 pitch 7680 phys
-0xfb04e000 60 frames` with `triangle: PASS`.** Every frame of both scan-out
-checks came by `LIF` (`lif 60 wrap 0`), the layer read back right, and no
+0xfb04e000 ...` with `triangle: PASS`.** Every frame of both scan-out
+checks came by `LIF` (no `CPSR` wrap), the layer read back right, and no
 error flag was set. `mp2_display_state` did not finish: it stopped at its
 `ltdc` block with `ERROR: CONFIG_MAX_XLAT_TABLES is too small` (finding 5).
 
-| commit | image | runner | verdict lines | observation | stock boot files |
-| --- | --- | --- | --- | --- | --- |
-| c8fbf34e | `mp2_display` (sha256 f0701ddc7ccd599929614a7ce921a164de0646faae6104f9d21ba4ce9a4f944d, 123288 bytes) | `MP2_HOLD_S=60 MP2_NO_CONSOLE=1 tools/board-stm32mp2.sh run build/zephyr-werror/mp2_display/zephyr/zephyr.bin <rec> mp2_display`, then `judge` (record `20261126-0715-mp2_display-f0701ddc`) | `board-stm32mp2.sh stm32mp257f-dk mp2_display rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=195s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_display rc=4 verdict=no_end_line boot=uboot-sd row boot_verdict=image_started result=pass:mp2_display back_after=195s console=external` | chain up (`chain step none err 0`, `adv7535 rev 0x14 hpd 1 started 1`), 1920x1080@60 (VIC 16); `mp2_display: scanout: frames 60/60 (lif 60 wrap 0) max wait 16550 us, layer fb 0xb0000000 want 0xb0000000 lxcr 0x00000001 gcr 0xc0002221 ok 1/1, lipcr 0x461 want 0x461 ier 0x00000046`, `... isr_or 0x00000001 fuwif 0 fuif 0 terrif 0 furif 0 crcif 0, failed 0x0 rrif_seen 0 rc 0`, `scanout: errors: unobservable (no RRIF after the control reload)`; CRC `0x00002fab` for base, again x3, changed and restored, `crc: diagnostic: stable y changed n restored y`; **`mp2_display: PASS: 1920x1080 argb8888 60 frames`**, `hold: 60 frames ok, 0 failed`; the layer's lifetime line arrived without its first byte (`p2: lifetime over: PSCI SYSTEM_RESET at 150000 ms`, finding 6), hence `no_end_line`. KVM 25 s after the result line: ST's held Weston launcher, `colorbars: FAIL: partial: 2 of 8 bars (white black)`; 45 s after it: **eight full-height bars, white, yellow, cyan, green, magenta, red, blue, black**, `colorbars: PASS: 8 bars white yellow cyan green magenta red blue black` | staged image removed by the run |
-| c8fbf34e | `mp2_gpu_scanout` (sha256 d51752ee861ba665fbba9544ff0c960cc89f99ddebac4b1926925dd262bef006, 164248 bytes) | the same call with `mp2_gpu_scanout` (record `20261126-0719-mp2_gpu_scanout-d51752ee`) | `board-stm32mp2.sh stm32mp257f-dk mp2_gpu_scanout rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=206s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_gpu_scanout rc=8 verdict=lifetime boot=uboot-sd row boot_verdict=complete result=pass:mp2_gpu_scanout back_after=206s console=external lifetime_after=150s` | render and linear copy pass (`linear: PASS 1920x1080 pitch 7680 at GPU 0xfb04e000 phys 0xfb04e000 (0 failing checks)`), chain up, layer at 0xfb04e000; `ltdc: errors unobservable (ISR latched no RRIF after a VBR reload)`; `mp2_gpu_scanout: scanout: frames 60/60 (lif 60 wrap 0) max wait 16550 us, layer fb 0xfb04e000 want 0xfb04e000 lxcr 0x00000001 gcr 0xc0002221 ok 1/1, lipcr 0x461 want 0x461 ier 0x00000046`, `... isr_or 0x00000001 fuwif 0 fuif 0 terrif 0 furif 0 crcif 0, failed 0x0 rrif_seen 0 rc 0`; CRC base/again x3 `0x0000da5b`, changed `0x00004803`, restored `0x0000da5b`, `crc: diagnostic: stable y changed y restored y`; **`mp2_gpu_scanout: PASS: 1920x1080 pitch 7680 phys 0xfb04e000 60 frames`**, `_gpu_scanout: hold: 60 frames ok, 0 failed` (first bytes lost, finding 6), `mp2: lifetime over: PSCI SYSTEM_RESET at 150000 ms`. KVM 25 s after the result line: row 1's bars still (`triangle: FAIL: too much colour: 88% of the picture is lit`); 45 s after it: **gc_triangle's picture, red apex top centre, green bottom left, blue bottom right on the dark blue-grey clear colour, full frame**, `triangle: PASS: red apex top, green bottom left, blue bottom right, box 1530x960 at 195,111 (red(0.49,0.21) green(0.19,0.79) blue(0.82,0.79))` | staged image removed by the run |
-| c8fbf34e | `mp2_display_state` (sha256 6e2c32bb4771ad0bf9544fc181a3ca4109eaef84d739d8492cd062728e418a2f, 49544 bytes) | the same call with `mp2_display_state` (record `20261126-0723-mp2_display_state-6e2c32bb`) | `board-stm32mp2.sh stm32mp257f-dk mp2_display_state rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=45s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_display_state rc=0 verdict=done boot=uboot-sd row boot_verdict=complete result=none back_after=45s console=external` | blocks `rifsc` and `rcc` read in full, then in block `ltdc`, after `rifsc sem_id121 0x420804cc = 0x00000000`: `ERROR: CONFIG_MAX_XLAT_TABLES is too small`, `ESR_ELn: 0x0000000056000002`, `EC: 0x15 (Unknown)`, `mp2: fatal error 4`, `mp2: fatal error: PSCI SYSTEM_RESET at 394 ms`; no `mp2_display_state: PASS` or `FAIL` line (`result=none`; `verdict=done` only because the fatal-error reset matches the layer's end line, finding 5) | `status` before `uninstall`: `install: ok`, `left behind: nothing recorded`, `stock boot files: unchanged since install`; `uninstall`: `stock boot files: unchanged since install`, `unhooked: no preboot of ours, no yako_* variable, bootcmd 'run bootcmd_stm32mp' (not written), /boot/yakogl removed. Nothing was rebooted.` |
+| image | runner | verdict lines | observation | stock boot files |
+| --- | --- | --- | --- | --- |
+| `mp2_display` (sha256 f0701ddc7ccd599929614a7ce921a164de0646faae6104f9d21ba4ce9a4f944d, 123288 bytes) | `MP2_HOLD_S=60 MP2_NO_CONSOLE=1 tools/board-stm32mp2.sh run build/zephyr-werror/mp2_display/zephyr/zephyr.bin <rec> mp2_display`, then `judge` (record `20261126-0715-mp2_display-f0701ddc`) | `board-stm32mp2.sh stm32mp257f-dk mp2_display rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=195s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_display rc=4 verdict=no_end_line boot=uboot-sd row boot_verdict=image_started result=pass:mp2_display back_after=195s console=external` | chain up (`chain step none err 0`, `adv7535 rev 0x14 hpd 1 started 1`), 1920x1080@60 (VIC 16); `mp2_display: scanout: frames ... max wait 16550 us, layer fb 0xb0000000 want 0xb0000000 lxcr 0x00000001 gcr 0xc0002221 ok, lipcr 0x461 want 0x461 ier 0x00000046`, `... isr_or 0x00000001 fuwif 0 fuif 0 terrif 0 furif 0 crcif 0, failed 0x0 rrif_seen 0 rc 0`, `scanout: errors: unobservable (no RRIF after the control reload)`; CRC `0x00002fab` for base, every re-read, changed and restored, `crc: diagnostic: stable y changed n restored y`; **`mp2_display: PASS: 1920x1080 argb8888 ...`**, the hold with every frame ok; the layer's lifetime line arrived without its first byte (`p2: lifetime over: PSCI SYSTEM_RESET at 150000 ms`, finding 6), hence `no_end_line`. KVM 25 s after the result line: ST's held Weston launcher, `colorbars: FAIL: partial`; 45 s after it: **full-height bars, white, yellow, cyan, green, magenta, red, blue, black**, `colorbars: PASS` | staged image removed by the run |
+| `mp2_gpu_scanout` (sha256 d51752ee861ba665fbba9544ff0c960cc89f99ddebac4b1926925dd262bef006, 164248 bytes) | the same call with `mp2_gpu_scanout` (record `20261126-0719-mp2_gpu_scanout-d51752ee`) | `board-stm32mp2.sh stm32mp257f-dk mp2_gpu_scanout rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=206s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_gpu_scanout rc=8 verdict=lifetime boot=uboot-sd row boot_verdict=complete result=pass:mp2_gpu_scanout back_after=206s console=external lifetime_after=150s` | render and linear copy pass (`linear: PASS 1920x1080 pitch 7680 at GPU 0xfb04e000 phys 0xfb04e000 (...)`), chain up, layer at 0xfb04e000; `ltdc: errors unobservable (ISR latched no RRIF after a VBR reload)`; `mp2_gpu_scanout: scanout: frames ... max wait 16550 us, layer fb 0xfb04e000 want 0xfb04e000 lxcr 0x00000001 gcr 0xc0002221 ok, lipcr 0x461 want 0x461 ier 0x00000046`, `... isr_or 0x00000001 fuwif 0 fuif 0 terrif 0 furif 0 crcif 0, failed 0x0 rrif_seen 0 rc 0`; CRC base and every re-read `0x0000da5b`, changed `0x00004803`, restored `0x0000da5b`, `crc: diagnostic: stable y changed y restored y`; **`mp2_gpu_scanout: PASS: 1920x1080 pitch 7680 phys 0xfb04e000 ...`**, a `_gpu_scanout: hold:` line with every frame ok (first bytes lost, finding 6), `mp2: lifetime over: PSCI SYSTEM_RESET at 150000 ms`. KVM 25 s after the result line: row 1's bars still (`triangle: FAIL: too much colour: 88% of the picture is lit`); 45 s after it: **gc_triangle's picture, red apex top centre, green bottom left, blue bottom right on the dark blue-grey clear colour, full frame**, `triangle: PASS: red apex top, green bottom left, blue bottom right, box 1530x960 at 195,111 (red(0.49,0.21) green(0.19,0.79) blue(0.82,0.79))` | staged image removed by the run |
+| `mp2_display_state` (sha256 6e2c32bb4771ad0bf9544fc181a3ca4109eaef84d739d8492cd062728e418a2f, 49544 bytes) | the same call with `mp2_display_state` (record `20261126-0723-mp2_display_state-6e2c32bb`) | `board-stm32mp2.sh stm32mp257f-dk mp2_display_state rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=45s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_display_state rc=0 verdict=done boot=uboot-sd row boot_verdict=complete result=none back_after=45s console=external` | blocks `rifsc` and `rcc` read in full, then in block `ltdc`, after `rifsc sem_id121 0x420804cc = 0x00000000`: `ERROR: CONFIG_MAX_XLAT_TABLES is too small`, `ESR_ELn: 0x0000000056000002`, `EC: 0x15 (Unknown)`, `mp2: fatal error 4`, `mp2: fatal error: PSCI SYSTEM_RESET at 394 ms`; no `mp2_display_state: PASS` or `FAIL` line (`result=none`; `verdict=done` only because the fatal-error reset matches the layer's end line, finding 5) | `status` before `uninstall`: `install: ok`, `left behind: nothing recorded`, `stock boot files: unchanged since install`; `uninstall`: `stock boot files: unchanged since install`, `unhooked: no preboot of ours, no yako_* variable, bootcmd 'run bootcmd_stm32mp' (not written), /boot/yakogl removed. Nothing was rebooted.` |
 
 Findings, in the order they constrain the next step:
 
 1. **`LIF` latches on this session; the `LIPCR`/`IER` writes land.** Both
    probes read `lipcr 0x461` (1121 = `AAH + 1`, `want 0x461`) and `ier
-   0x00000046` back, and all 60 frame events of each check were `LIF`
-   (`lif 60 wrap 0`, `isr_or 0x00000001`), with a frame wait of at most
+   0x00000046` back, and every frame event of each check was `LIF`
+   (no `CPSR` wrap, `isr_or 0x00000001`), with a frame wait of at most
    16550 us (one 60 Hz frame). This answers the open (a)(i)/(ii) of "CRC and
-   frame wait" for the image at c8fbf34e: the write lands and the flag
+   frame wait" for the image of this session: the write lands and the flag
    latches. Board-display4's `ISR 0x0` throughout (finding 2 there) is not
    reproduced; this session does not show which difference of the old wait
    (21176f74) caused it.
@@ -1514,10 +1513,10 @@ Findings, in the order they constrain the next step:
    missing `RRIF` points at the control itself (the `VBR` reload completing
    before the probe clears and samples `ISR`, or `RRIF` needing `RRIE`),
    not at a dead `ISR`; no error flag (`fuwif fuif terrif furif crcif` all
-   0) was seen in any of the 120 event `ISR` values.
+   0) was seen in any event `ISR` value.
 3. **The CRC, now read at `LIF`** (`line 1121`..`1124 via lif`):
-   `mp2_gpu_scanout`'s static GPU buffer hashed `0x0000da5b` on four
-   consecutive reads, `0x00004803` with the corner pixel (0,0) inverted and
+   `mp2_gpu_scanout`'s static GPU buffer hashed `0x0000da5b` on every
+   consecutive read, `0x00004803` with the corner pixel (0,0) inverted and
    `0x0000da5b` again when restored (`stable y changed y restored y`): the
    per-frame-hash behaviour RM0457 describes (R5:§53.5.17), on this probe.
    `mp2_display`'s CPU-written bars hashed `0x00002fab` on every read,
@@ -1551,7 +1550,7 @@ Findings, in the order they constrain the next step:
    lifetime reset (`Reset reason: System reset (SYSRST) (0x2074). Warm
    boot.` follows on the console).
 
-Supply. No hardware fault: all three images ended in a system reset
+Supply. No hardware fault: every image ended in a system reset
 (`Reset reason: System reset (SYSRST) (0x2074). Warm boot.` in BL2 before
 each return) and the board came back to ST's Linux in 45 s to 206 s.
 
@@ -1563,10 +1562,10 @@ the board was written; no module loaded or unloaded.
 
 ## GPU buffer scan-out
 
-**board-display5 (c8fbf34e, record `20261126-0719-mp2_gpu_scanout-d51752ee`):
+**board-display5 (record `20261126-0719-mp2_gpu_scanout-d51752ee`):
 achieved.** The probe printed `mp2_gpu_scanout: PASS: 1920x1080 pitch 7680
-phys 0xfb04e000 60 frames`, after `scanout: frames 60/60 (lif 60 wrap 0)`,
-the layer read back at 0xfb04e000 (`ok 1/1`) and `failed 0x0` (error check
+phys 0xfb04e000 ...`, after every frame came by `LIF`,
+the layer read back at 0xfb04e000 (`ok`) and `failed 0x0` (error check
 `unobservable`: no `RRIF` after the control reload, see board-display5
 finding 2). 45 s after the result line the KVM showed gc_triangle's picture
 (red apex top centre, green bottom left, blue bottom right on the dark
@@ -1576,11 +1575,10 @@ green bottom left, blue bottom right, box 1530x960 at 195,111
 stable on the static buffer and followed the one-pixel change
 (`0x0000da5b`, `0x00004803`, `0x0000da5b`).
 
-**board-display4 (21176f74, records `20261125-1217-mp2_gpu_scanout-83b9adf2`
+**board-display4 (records `20261125-1217-mp2_gpu_scanout-83b9adf2`
 and `20261125-1227-mp2_gpu_scanout-83b9adf2`): the GPU-rendered buffer is
 on HDMI, but the probe does not pass.** The chain comes up, the layer is
-pointed at gc_triangle's linear copy at 0xfb04e000 (`linear: PASS ... 0
-failing checks`), and 45 s after the result line the KVM showed the
+pointed at gc_triangle's linear copy at 0xfb04e000 (`linear: PASS`), and 45 s after the result line the KVM showed the
 triangle (red apex top centre, green bottom left, blue bottom right on the
 dark clear colour, full frame), judged `triangle: PASS: red apex top, green
 bottom left, blue bottom right, box 1530x858 at 195,111`. The probe itself
@@ -1589,16 +1587,16 @@ printed `mp2_gpu_scanout: crc: FAIL unstable 0x0000da5b vs 0x00008895` and
 board-display4 record): no PASS line from `mp2_gpu_scanout`, so c5 is not
 claimed.
 
-**board-display3 (368e7875, record `20261123-1910-mp2_gpu_scanout-e2626185`):
+**board-display3 (record `20261123-1910-mp2_gpu_scanout-e2626185`):
 not achieved.** The GPU half works on the board: gc_triangle's render at
 1920x1080 and its linear copy at 0xfb04e000 (RISAF4 region 10, verdict 0)
-pass every probe check (`linear: PASS ... 0 failing checks`). The scan-out
+pass every probe check (`linear: PASS`). The scan-out
 half stops at the chain's first-frame wait (`E: chain step 12 failed
 (-116)`, `mp2_gpu_scanout: FAIL: frame -116`), the same failure as
 `mp2_display`; see "Board scan-out record (board-display3, ...)" above. The
-EC 0xe exception below is gone at 368e7875.
+EC 0xe exception below is gone in this session.
 
-Earlier: not achieved at commit 23514c2f (record `20261123-0547-mp2_gpu_scanout-76ada5a3`).
+Earlier: not achieved in board-display2 (record `20261123-0547-mp2_gpu_scanout-76ada5a3`).
 `mp2_gpu_scanout` printed no `mp2_gpu_scanout: PASS` or `FAIL` line. The
 console around the failure (x6 to lr shortened to one line):
 

@@ -2,7 +2,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # STM32MP257F-DK: standalone boot from its own storage (design, 2026-11-13)
 
-> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `8be4df61`, `af17c0c8aa2a`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `8be4df61`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
 Status: **design, written on the host from ST's source, and run once on the
 board on 2026-11-21: `default <mp2_hello> 2` end to end** (section "Board
@@ -1027,8 +1027,8 @@ and is empty now, `rmdir /boot/yakogl` puts back the directory listing too
 ## Board run
 
 2026-11-23, `resource:stm32mp257f-dk` with its console and reset resources:
-the run of 2026-11-22 repeated by hand, step by step, with the merged tools
-at `1b9d4d16`. The result is the same; the values below are this run's.
+the run of 2026-11-22 repeated by hand, step by step, with the merged
+tools. The result is the same; the values below are this run's.
 OpenSTLinux Starter Package v26.06.10 on the microSD; TF-A
 v2.10-stm32mp2-r2.0, OP-TEE 4.0.0, U-Boot 2023.10-stm32mp-r3.1. No person was
 present: no `forever`, and the reset resource was not used. The console was
@@ -1040,9 +1040,8 @@ board's address and console path came from the lease and appear nowhere here.
 The recorded run of `default <image> 2` is the slice
 `tools/cts/log/2026-12-29-mp2-standalone-b1f028f3/`.
 
-1. **The image and the build.** `mp2_hello`, built as its README says from
-   the tree at `1b9d4d16` (it prints `mp2_hello: build 1b9d4d16`), run with
-   `MP2_NO_WATCHDOG=1`. `zephyr.bin` is 41224 bytes,
+1. **The image and the build.** `mp2_hello`, built as its README says, run
+   with `MP2_NO_WATCHDOG=1`. `zephyr.bin` is 41224 bytes,
    sha256 `69d553de06d51407fd098b476f74758c2f0df18871618ea01f07e13299f3e136`,
    and its header `image_size` is 638976 bytes. The script built by
    `driver/tools/mp2-standalone/build.sh` (`boot.scr.uimg`, 5525 bytes) has
@@ -1073,7 +1072,7 @@ The recorded run of `default <image> 2` is the slice
      loaded a108 bytes at 0xa0000000, RAM footprint 0x9c000 ...`, `mp2s: go
      0xa0000000`, then the image: `MP2:A EL2`, `mp2-handover: v=1 el=2 ...
      x0=0x1 ... pc=0xa000370c cntfrq=40000000 ... psci=0x10001`,
-     `*** Booting Zephyr OS build af17c0c8aa2a ***`, `mp2_hello: PASS:
+     `*** Booting Zephyr OS build ... ***`, `mp2_hello: PASS:
      counted 5 s in 5018 ms`, `mp2: mp2_hello done: PSCI SYSTEM_RESET at
      5022 ms`;
    - boot 2: the same with `Writing to redundant MMC(0)... OK` and `boots
@@ -1085,10 +1084,10 @@ The recorded run of `default <image> 2` is the slice
 
    The saves alternate between the copies as section 3 says, and U-Boot
    petted the IWDG (`WDT: Started watchdog with servicing every 1000ms (32s
-   timeout)`). `mp2s_console_watch.py scan --boots 2`: `verdict: ok (3
-   cycle(s))`. `mp2s_record_check.py --count 2`: `VERDICT: PASS 2 image
-   boot(s) then Linux, 3 boot(s) in the record`. `mp2s_reset_reason.py`: 3
-   boots, 0 supply, 0 watchdog, 3 software.
+   timeout)`). `mp2s_console_watch.py scan --boots 2` said `verdict: ok`,
+   `mp2s_record_check.py --count 2` said `VERDICT: PASS` (the image boots,
+   then Linux), and `mp2s_reset_reason.py` found only software resets, no
+   supply or watchdog one.
 5. **After.** Linux still called the card `mmcblk2` (on 2026-11-22 it came
    back as `mmcblk0`, section 1; the runner tells the eMMC by `device/type`
    alone, so either name reads at once: `/dev/mmcblk2p7: active: copy 1`).
