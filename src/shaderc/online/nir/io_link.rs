@@ -46,6 +46,7 @@ use super::super::MaliError;
 use super::io_offset;
 use super::link_varyings::Place;
 use super::nir_builder::{channels, shift_channels, src_as_const, vec};
+use super::shader::InstrNumbers;
 use super::{
     metadata, mode, AluSrc, AluType, BaseType, Builder, Cursor, DefId, Deref, DerefType, InstrId, IoSemantics, Ix,
     Kind, NirIndex, NirIntrinsic, NirOp, PassError, Shader, Stage, Type, Var, VarId,
@@ -757,18 +758,20 @@ pub fn lower_io_to_scalar(sh: &mut Shader, modes: u32) -> R<bool> {
 // ---- nir_opt_vectorize_io ----
 
 /// `nir_index_instrs`: every instruction numbered in program order.
-fn index_instrs(sh: &mut Shader) {
+fn index_instrs<'a>(sh: &Shader<'_, 'a>) -> R<InstrNumbers<'a>> {
+    let mut num = InstrNumbers::new(sh)?;
     let mut n = 0;
     let mut b = sh.start_block();
     while !b.is_none() {
         let mut i = sh.block_first_instr(b);
         while !i.is_none() {
-            sh.instr_mut(i).index = n;
+            num.set(i, n);
             n += 1;
             i = sh.instr_next(i);
         }
         b = sh.block_cf_tree_next(b);
     }
+    Ok(num)
 }
 
 /// `compare_is_not_vectorizable` (nir_opt_vectorize_io.c:33-117) for the
@@ -832,7 +835,7 @@ const MAX_BATCH: usize = 256;
 /// :386-420), output loads.
 pub fn opt_vectorize_io(sh: &mut Shader, modes: u32) -> R<bool> {
     const PASS: &str = "nir_opt_vectorize_io";
-    index_instrs(sh);
+    let num = index_instrs(sh)?;
     let mut progress = false;
     let mut blk = sh.start_block();
     while !blk.is_none() {
@@ -859,21 +862,22 @@ pub fn opt_vectorize_io(sh: &mut Shader, modes: u32) -> R<bool> {
             batch[n] = i;
             n += 1;
         }
-        progress |= vectorize_batch(sh, &mut batch[..n])?;
+        progress |= vectorize_batch(sh, &num, &mut batch[..n])?;
         blk = next_block;
     }
+    num.release(sh.arena);
     sh.progress(progress, metadata::BLOCK_INDEX | metadata::DOMINANCE);
     Ok(progress)
 }
 
 /// `vectorize_batch` (:422-487).
-fn vectorize_batch(sh: &mut Shader, io: &mut [InstrId]) -> R<bool> {
+fn vectorize_batch(sh: &mut Shader, num: &InstrNumbers, io: &mut [InstrId]) -> R<bool> {
     if io.len() <= 1 {
         return Ok(false);
     }
     /* the instruction index breaks every tie: a total order, which any
      * sort gives alike */
-    io.sort_unstable_by(|&a, &b| not_vectorizable(sh, a, b).then(sh.instr(a).index.cmp(&sh.instr(b).index)));
+    io.sort_unstable_by(|&a, &b| not_vectorizable(sh, a, b).then(num.get(a).cmp(&num.get(b))));
     let mut chan = [InstrId::NONE; 4];
     let mut mask = 0u32;
     let mut prev = InstrId::NONE;
@@ -881,7 +885,7 @@ fn vectorize_batch(sh: &mut Shader, io: &mut [InstrId]) -> R<bool> {
     for &i in io.iter() {
         if !prev.is_none() && not_vectorizable(sh, prev, i) != core::cmp::Ordering::Equal {
             if mask.count_ones() > 1 {
-                progress |= vectorize_slot(sh, &chan, mask)?;
+                progress |= vectorize_slot(sh, num, &chan, mask)?;
             }
             chan = [InstrId::NONE; 4];
             mask = 0;
@@ -896,14 +900,14 @@ fn vectorize_batch(sh: &mut Shader, io: &mut [InstrId]) -> R<bool> {
         mask |= 1 << c;
     }
     if !prev.is_none() && mask.count_ones() > 1 {
-        progress |= vectorize_slot(sh, &chan, mask)?;
+        progress |= vectorize_slot(sh, num, &chan, mask)?;
     }
     Ok(progress)
 }
 
 /// `vectorize_slot` (:376-420), the `vectorize_the_rest` step (32-bit
 /// channels, no holes allowed).
-fn vectorize_slot(sh: &mut Shader, chan: &[InstrId; 4], mut mask: u32) -> R<bool> {
+fn vectorize_slot(sh: &mut Shader, num: &InstrNumbers, chan: &[InstrId; 4], mut mask: u32) -> R<bool> {
     let mut progress = false;
     let is_load = intrinsic_op(sh, chan[mask.trailing_zeros() as usize]) != Some(NirIntrinsic::StoreOutput);
     while mask != 0 {
@@ -915,9 +919,9 @@ fn vectorize_slot(sh: &mut Shader, chan: &[InstrId; 4], mut mask: u32) -> R<bool
             continue;
         }
         if is_load {
-            vectorize_load(sh, chan, start as usize, count as usize)?;
+            vectorize_load(sh, num, chan, start as usize, count as usize)?;
         } else {
-            vectorize_store(sh, chan, start as usize, count as usize)?;
+            vectorize_store(sh, num, chan, start as usize, count as usize)?;
         }
         progress = true;
     }
@@ -926,9 +930,9 @@ fn vectorize_slot(sh: &mut Shader, chan: &[InstrId; 4], mut mask: u32) -> R<bool
 
 /// `vectorize_store` (:215-374): the last store of the range takes the
 /// whole range, its value a `vec` of the stored channels made before it.
-fn vectorize_store(sh: &mut Shader, chan: &[InstrId; 4], start: usize, count: usize) -> R<()> {
+fn vectorize_store(sh: &mut Shader, num: &InstrNumbers, chan: &[InstrId; 4], start: usize, count: usize) -> R<()> {
     let range = start..start + count;
-    let last = range.clone().map(|k| chan[k]).max_by_key(|&i| sh.instr(i).index).unwrap();
+    let last = range.clone().map(|k| chan[k]).max_by_key(|&i| num.get(i)).unwrap();
     let mut sem = sh.io_semantics(last).unwrap_or_default();
     sem.gs_streams = 0;
     for k in range.clone() {
@@ -967,9 +971,9 @@ fn vectorize_store(sh: &mut Shader, chan: &[InstrId; 4], start: usize, count: us
 
 /// `vectorize_load` (:151-213): one load before the first of the range,
 /// each old load replaced by a `mov` of its channel.
-fn vectorize_load(sh: &mut Shader, chan: &[InstrId; 4], start: usize, count: usize) -> R<()> {
+fn vectorize_load(sh: &mut Shader, num: &InstrNumbers, chan: &[InstrId; 4], start: usize, count: usize) -> R<()> {
     let range = start..start + count;
-    let first = range.clone().map(|k| chan[k]).min_by_key(|&i| sh.instr(i).index).unwrap();
+    let first = range.clone().map(|k| chan[k]).min_by_key(|&i| num.get(i)).unwrap();
     let Kind::Intrinsic { op, .. } = sh.instr(first).kind else { unreachable!() };
     let bits = sh.def(sh.instr(first).def).bits;
     let mut sem = sh.io_semantics(first).unwrap_or_default();

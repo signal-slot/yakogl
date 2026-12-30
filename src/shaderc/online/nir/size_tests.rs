@@ -24,7 +24,7 @@ use core::mem::size_of;
 fn the_table_entries_are_no_larger() {
     assert!(size_of::<SrcCell>() <= 28, "a source: {} bytes", size_of::<SrcCell>());
     assert!(size_of::<Kind>() <= 28, "an instruction's kind: {} bytes", size_of::<Kind>());
-    assert!(size_of::<Instr>() <= 56, "an instruction: {} bytes", size_of::<Instr>());
+    assert!(size_of::<Instr>() <= 52, "an instruction: {} bytes", size_of::<Instr>());
     assert!(size_of::<Def>() <= 20, "a def: {} bytes", size_of::<Def>());
     /* an index is 4 bytes, and so is one `const_index` slot of the pool */
     assert_eq!(size_of::<SrcId>(), 4);
