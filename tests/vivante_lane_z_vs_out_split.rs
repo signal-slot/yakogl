@@ -20,9 +20,9 @@
 //!   one is never handed back under the other);
 //! - case 182's two vertex shaders and a minimal VS whose `mul` writes the
 //!   `.zw` of a varying (the last write of its register): under mode 11, and
-//!   under mode 0 on the i.MX8MP's row, a `mul` or `mad` writes lane z or w
-//!   of an output register (the ST row's mode 0 splits the outputs too since
-//!   dk-mode13-session, tests/vivante_st_vs_out_split_default.rs), under
+//!   under mode 0, a `mul` or `mad` writes lane z or w of an output register
+//!   (no row's default splits the outputs,
+//!   tests/vivante_st_vs_out_split_default.rs), under
 //!   mode 13 none writes lane z or w of any register; mode 13's
 //!   program is mode 4's with the split applied over every register, one
 //!   temporary more;
@@ -75,7 +75,7 @@ fn split(words: &[u32], tmp: u8, outputs: Outputs) -> (Vec<u32>, usize) {
 
 /// Mode 13 is mode 11 with the outputs split too; the literal arms and
 /// modes 4, 10, 11 and 12 never split them, and the modes that compile as
-/// mode 0 split them as the built row does (the ST row only,
+/// mode 0 split them as the built row does (off on every row,
 /// tests/vivante_st_vs_out_split_default.rs).
 #[test]
 fn only_mode_13_splits_vertex_outputs_and_it_is_mode_11_otherwise() {
@@ -209,10 +209,10 @@ fn under_mode_13_no_vertex_mul_or_mad_writes_z_or_w_of_an_output() {
         knob::set_mode(knob::LANE_Z_LITERALS_PROFILE);
 
         /* mode 11 keeps an output's z/w mul or mad, and so does mode 0 on
-         * a row that does not split the outputs (the i.MX8MP's); the ST
-         * row's mode 0 leaves none (tests/vivante_st_vs_out_split_default.rs) */
+         * a row that does not split the outputs (every row today,
+         * tests/vivante_st_vs_out_split_default.rs) */
         if yakogl::vivante::profile::ACTIVE.vs_out_zw_split {
-            assert_eq!(zw_writers(&zero.0), 0, "{name}: the ST default leaves no z/w mul or mad");
+            assert_eq!(zw_writers(&zero.0), 0, "{name}: a row that splits the outputs leaves no z/w mul or mad");
         } else {
             assert!(output_zw_writers(&zero.0, zero.2) > 0, "{name}: mode 0 writes an output's z/w with a mul or mad");
         }

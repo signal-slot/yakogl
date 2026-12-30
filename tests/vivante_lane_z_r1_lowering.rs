@@ -18,14 +18,15 @@
 //! - mode 12 lowers the dot products on every row; it is mode 11 for the
 //!   literal placement and both splits, and writes no other state. The
 //!   literal arms 1-3 and modes 4, 10, 11 and 13 never lower; mode 0 and the
-//!   modes that compile as it lower as the built row does (the ST row's
-//!   default, `ChipProfile::dp_mul_mad`, tests/vivante_st_r1_default.rs);
+//!   modes that compile as it lower as the built row does
+//!   (`ChipProfile::dp_mul_mad`, off on every row,
+//!   tests/vivante_st_r1_default.rs);
 //! - under mode 12 no fragment and no vertex shader of the R1 shapes keeps
 //!   a `dp3` or `dp4` (mode 11 keeps them), no `mul`/`mad` of the lowering
 //!   writes a lane but x, and the program is the mode-11 program with the
 //!   lowering applied in the first register above the allocator's count;
-//! - mode 0 keeps its dot products on the i.MX8MP's row, and is the built
-//!   row's own compile (on the ST row: its splits and the lowering); a shader without a
+//! - mode 0 keeps its dot products, and is the built row's own compile (on
+//!   the ST row: with its splits); a shader without a
 //!   `dp3`/`dp4` compiles under mode 12 as under mode 11;
 //! - the lowered instructions compute what the dot product computed
 //!   (generated `dp3`/`dp4` over every write mask, swizzles, negate,
@@ -290,10 +291,10 @@ fn under_mode_12_no_shader_keeps_a_dp3_or_dp4() {
         let (eleven, temps11) = compile_under(knob::LANE_Z_VS_ZW_SPLIT, stage, text);
         let (twelve, temps12) = compile_under(knob::LANE_Z_DP_MUL_MAD, stage, text);
 
-        /* mode 0: the dot products stay on the i.MX8MP's row; the ST row
-         * lowers them by default (tests/vivante_st_r1_default.rs) */
+        /* mode 0: the dot products stay on a row that does not lower them
+         * (every row today, tests/vivante_st_r1_default.rs) */
         if row.dp_mul_mad {
-            assert_eq!(wide_dots(&zero), 0, "{name}: the ST default leaves no dp3/dp4");
+            assert_eq!(wide_dots(&zero), 0, "{name}: a row that lowers leaves no dp3/dp4");
         } else {
             assert!(wide_dots(&zero) > 0, "{name}: mode 0 keeps its dp3/dp4");
         }

@@ -123,7 +123,7 @@ config GLMARK2_GC_LANE_Z_MODE_AB
 	  Runs the benchmark list twice in one boot like GLMARK2_GC_TILED_RT_AB,
 	  but the knob is the Vivante backend's lane-z literal mode
 	  (gc_debug_set_lane_z_literals, src/core/gpu/vivante/knobs_lane_z.rs):
-	  arm=off runs at mode 0 (the profile's lowerings), arm=on at
+	  arm=off runs at mode 0 (the profile's compile), arm=on at
 	  GLMARK2_GC_LANE_Z_MODE, each set before the arm's first scene compiles
 	  its shaders. The compile cache is keyed by the mode, so the second arm
 	  compiles again. The arm line names
@@ -139,14 +139,21 @@ config GLMARK2_GC_LANE_Z_MODE
 	range 1 13
 	depends on GLMARK2_GC_LANE_Z_MODE_AB
 	help
-	  The mode arm=on runs at. Against mode 0 on the DK's profile:
-	  2, float literals in the constant file and no lane-z lowering at all
-	  (no mul/mad split, no dp3/dp4 lowering, no vertex output split);
-	  11, only the fragment and vertex mul/mad splits (its literal
-	  placement is mode 4's, which puts the wide-mask integer literals in
-	  the constant file too). The other modes that change the compiled
-	  shaders are 1, 3, 4, 10, 12 and 13 (knobs_lane_z.rs says what each
-	  does). Modes 5 to 9 are not meaningful for a comparison of the
+	  The mode arm=on runs at. Mode 0 on the DK's profile has the float
+	  literals in the constant file and the fragment and vertex mul/mad
+	  splits (the vertex outputs not split), and no dp3/dp4 lowering.
+	  Against it:
+	  2, the same literals and neither split;
+	  4, no vertex split, and the wide-mask integer literals in the
+	  constant file too;
+	  11, mode 0's splits with mode 4's literals: only the place of the
+	  integer literals differs from mode 0;
+	  12, mode 11 with the dp3/dp4 lowering;
+	  13, mode 11 with the vertex outputs split too.
+	  The other modes that change the compiled shaders are 1, 3 and 10
+	  (knobs_lane_z.rs says what each does). An image from before the
+	  profile dropped the dp3/dp4 lowering and the output split has both
+	  in its mode 0. Modes 5 to 9 are not meaningful for a comparison of the
 	  lowerings: they compile as mode 0 and only change state words, read
 	  when a frame is opened or drawn.
 

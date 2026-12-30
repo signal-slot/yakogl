@@ -18,17 +18,21 @@
 //!   [`super::FS_ZW_SPLIT`]: on the ST row only, see mode 4) and the
 //!   profile's vertex split
 //!   ([`super::profile::ChipProfile::vs_mul_zw_split`], through
-//!   [`super::VS_ZW_SPLIT`]: on the ST row only, see mode 11), and the
+//!   [`super::VS_ZW_SPLIT`]: on the ST row only, see mode 11). The
 //!   profile's dot-product lowering
-//!   ([`super::profile::ChipProfile::dp_mul_mad`]: on the ST row only, see
-//!   mode 12), and the profile's vertex output split
-//!   ([`super::profile::ChipProfile::vs_out_zw_split`]: on the ST row only,
-//!   see mode 13);
+//!   ([`super::profile::ChipProfile::dp_mul_mad`], see mode 12) and vertex
+//!   output split ([`super::profile::ChipProfile::vs_out_zw_split`], see
+//!   mode 13) are off on every row. So on the ST row mode 0 is mode 11 with
+//!   mode 2's literal placement: the integer literals of the wide-mask
+//!   sites stay s20 immediates. The two splits are there for speed, not for
+//!   the values (docs/notes/stm32mp257f-dk-lane-z.md, section 6.14);
 //! - [`LANE_Z_LITERALS_IMMEDIATE`] (1): every float literal an f20
 //!   immediate, as on the i.MX8MP, and no split on any row;
 //! - [`LANE_Z_LITERALS_CONSTANT_FILE`] (2): every float literal in the
 //!   constant file, as on the ST row, and no split on any row (the ST row's
-//!   compile before the split became its default);
+//!   compile before the split became its default). No dEQP-GLES2 case
+//!   was worse under it on the DK with the ring-init flop reset on (slices
+//!   tools/cts/log/2026-12-29-mp2-gles2-f521b3ae-splitsoff*);
 //! - [`LANE_Z_LITERALS_CONSTANT_FILE_INT`] (3): mode 2, and the integer
 //!   literals of the wide-mask sites too (plan #375's lane-z-int-knob): a
 //!   `ConstI32` / `ConstBool` operand (`Sel::int_literal_src`) and the s20
@@ -157,11 +161,15 @@
 //!   board session dk-mode12-session (plan #443, slice
 //!   tools/cts/log/2026-12-23-mp2-gles2-32cf2fe3-mode12) ran it against
 //!   mode 0 on the DK: every residual arithmetic case passed under it at
-//!   both boot levels, so the ST row's profile now lowers its dot products
-//!   by default too (mode 0); mode 12 still forces it on any row, with mode
-//!   4's literal placement. Modes 11 and 13 do not lower (an A/B against
-//!   12). Pinned in tests/vivante_lane_z_r1_lowering.rs (the knob) and
-//!   tests/vivante_st_r1_default.rs (the ST default).
+//!   both boot levels, and the ST row's profile lowered its dot products
+//!   by default until the ring-init flop reset made that unnecessary and a
+//!   glmark2 A/B showed that it costs time
+//!   (docs/notes/stm32mp257f-dk-lane-z.md, section 6.14); mode 12 forces it
+//!   on any row, with mode 4's literal placement. Modes 11 and 13 do not
+//!   lower (an A/B against 12). Pinned in
+//!   tests/vivante_lane_z_r1_lowering.rs (the knob) and
+//!   tests/vivante_st_r1_default.rs (the ST default keeps its dot
+//!   products).
 //! - [`LANE_Z_VS_OUT_SPLIT`] (13, debug name `vs-out-split`): mode 11, and
 //!   the vertex split treats the shader's output registers (the position,
 //!   the point size, the varyings) like temporaries, so no vertex `mul` or
@@ -178,23 +186,25 @@
 //!   2026-12-24-mp2-gles2-d19a6da4-mode13) ran it on the DK: case 182's
 //!   vertex saturate read right on every boot, and the
 //!   sequence.side_effects vec4 vertex cases passed on high-level boots,
-//!   so the ST row's profile now splits the outputs by default too (mode
-//!   0, beside mode 12's dot-product lowering); mode 13 still forces it on
-//!   any row, with mode 4's literal placement and no lowering. Modes 11
-//!   and 12 leave the outputs as they were (an A/B against 13). Pinned in
+//!   and the ST row's profile split the outputs by default until the
+//!   ring-init flop reset made that unnecessary and a glmark2 A/B showed
+//!   that it costs time (docs/notes/stm32mp257f-dk-lane-z.md, section
+//!   6.14); mode 13 forces it on any row, with mode 4's literal placement
+//!   and no lowering. Modes 11 and 12 leave the outputs as they were (an
+//!   A/B against 13). Pinned in
 //!   tests/vivante_lane_z_vs_out_split.rs (the knob) and
-//!   tests/vivante_st_vs_out_split_default.rs (the ST default).
+//!   tests/vivante_st_vs_out_split_default.rs (the ST default leaves them).
 //!
 //! Any other value reads as 0. Modes 0-2 move only the float literals; the
 //! integer immediates are left as they are. Modes 1-3 leave every `mul` and
 //! `mad` where it was on every row; mode 0 and modes 5-9 compile as the
-//! profile does (both splits, the vertex outputs' split and the dot-product
-//! lowering on the ST row only); modes 4 and 10 leave every vertex shader
+//! profile does (the fragment split and the split of the vertex temporaries,
+//! on the ST row only); modes 4 and 10 leave every vertex shader
 //! unsplit on every row; modes 11-13 split both stages on every row (mode
 //! 13 the vertex outputs too, and modes 11 and 12 leave the outputs on
-//! every row); only mode 12 and the profile lower the dot products, and modes 1-4,
-//! 10, 11 and 13 leave them on every row. Modes 0-4 and 10-13 write the draw state as it was before the
-//! knob, every mode but 6 writes the context init as it was before it, and
+//! every row); only mode 12 lowers the dot products, and every other mode
+//! leaves them on every row. Modes 0-4 and 10-13 write the draw state as it
+//! was before the knob, every mode but 6 writes the context init as it was before it, and
 //! every mode but 7 opens a frame with the context init.
 //!
 //! The knob's name and how a board session selects it: the C setter
@@ -262,14 +272,12 @@ pub const LANE_Z_USC_CONTROL_INIT: i32 = 9;
 pub const LANE_Z_FS_DP_SPLIT: i32 = 10;
 /// [`LANE_Z_VS_ZW_SPLIT`], and every fragment- and vertex-shader `dp3` and
 /// `dp4` computed as a `mul`/`mad` chain in lane x (`dp-mul-mad`,
-/// r1-study's H1), on any row. The ST row's default compile lowers them
-/// too, with its own literal placement (mode 2's); a test mode.
+/// r1-study's H1), on any row. No profile's default compile; a test mode.
 pub const LANE_Z_DP_MUL_MAD: i32 = 12;
 /// [`LANE_Z_VS_ZW_SPLIT`], and the vertex split takes the output registers
 /// too: no vertex `mul` or `mad` writes lane z or w of any register
-/// (`vs-out-split`, vs-fsat-study), on any row. The ST row's default
-/// compile splits the outputs too, with its own literal placement (mode
-/// 2's) and the dot-product lowering; a test mode.
+/// (`vs-out-split`, vs-fsat-study), on any row. No profile's default
+/// compile; a test mode.
 pub const LANE_Z_VS_OUT_SPLIT: i32 = 13;
 
 /// The extra context-init state word `part` writes under `mode` right after
@@ -363,7 +371,7 @@ pub fn fs_dp_split() -> bool {
 /// [`LANE_Z_FS_ZW_SPLIT`], [`LANE_Z_FS_DP_SPLIT`], [`LANE_Z_VS_ZW_SPLIT`]
 /// and [`LANE_Z_VS_OUT_SPLIT`] (an A/B against the lowering), and the
 /// profile's answer ([`super::profile::ChipProfile::dp_mul_mad`] of
-/// [`super::profile::ACTIVE`], true on the ST row only) for
+/// [`super::profile::ACTIVE`], false on every row) for
 /// [`LANE_Z_LITERALS_PROFILE`] and every other value.
 pub const fn dp_mul_mad_for(mode: i32) -> bool {
     match mode {
@@ -484,7 +492,7 @@ pub fn vs_zw_split() -> bool {
 /// modes [`LANE_Z_VS_ZW_SPLIT`] and [`LANE_Z_DP_MUL_MAD`] (an A/B against
 /// 13), and the profile's answer
 /// ([`super::profile::ChipProfile::vs_out_zw_split`] of
-/// [`super::profile::ACTIVE`], true on the ST row only) for
+/// [`super::profile::ACTIVE`], false on every row) for
 /// [`LANE_Z_LITERALS_PROFILE`] and every other value. Codegen asks it only
 /// when [`vs_zw_split`] holds.
 pub const fn vs_out_split_for(mode: i32) -> bool {

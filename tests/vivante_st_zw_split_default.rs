@@ -8,8 +8,12 @@
 //! src/shaderc/online/vivante/zw_split.rs) removed the DK's fragment
 //! arithmetic, colour-texture and fragment_ops.interaction Fails on the
 //! board (session dk-arith-mode3, plan #443;
-//! docs/notes/stm32mp257f-dk-lane-z.md section 6.8), so the ST profile now
-//! compiles that way with no knob set and without `test-knobs`.
+//! docs/notes/stm32mp257f-dk-lane-z.md section 6.8), so the ST profile
+//! compiles that way with no knob set and without `test-knobs`. With the
+//! GPU's flop-reset job at the ring init no case needs it any more; it stays
+//! because glmark2's terrain gains more from it than refract loses (slices
+//! tools/cts/log/2026-12-30-mp2-glmark2-60ad6e9c-lanez-ladder-3 and -4; the
+//! note's section 6.14).
 //!
 //! Pinned here, with the knob at its default (mode 0):
 //!

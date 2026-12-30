@@ -1,31 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! The ST row computes every `dp3` and `dp4` as a `mul`/`mad` chain in lane
-//! x by default (src/core/gpu/vivante/profile.rs `dp_mul_mad`, read through
-//! `vivante::knobs_lane_z::dp_mul_mad` by src/shaderc/online/codegen.rs; the
-//! lowering is src/shaderc/online/vivante/dp_split.rs `lower_dp_encoded`).
-//! The lane-z knob's mode 12 (`dp-mul-mad`, the same lowering) passed every
-//! residual arithmetic dEQP-GLES2 case on the STM32MP257F-DK at both boot
-//! levels, where the default compile failed them (session
-//! dk-mode12-session, plan #443, slice
-//! tools/cts/log/2026-12-23-mp2-gles2-32cf2fe3-mode12; issue #32328). So the
-//! ST profile now compiles that way with no knob set and without
-//! `test-knobs`, beside its fragment and vertex `mul`/`mad` splits
-//! (tests/vivante_st_zw_split_default.rs, tests/vivante_st_vs_split_default.rs).
+//! The ST row keeps its `dp3`s and `dp4`s by default
+//! (src/core/gpu/vivante/profile.rs `dp_mul_mad`, read through
+//! `vivante::knobs_lane_z::dp_mul_mad` by src/shaderc/online/codegen.rs).
+//! The row lowered each to a `mul`/`mad` chain in lane x for a time, as the
+//! lane-z knob's mode 12 (`dp-mul-mad`, src/shaderc/online/vivante/
+//! dp_split.rs `lower_dp_encoded`) does, for the residual arithmetic
+//! dEQP-GLES2 cases (R1) on the STM32MP257F-DK. With the GPU's flop-reset
+//! job at the ring init those cases pass without it (slices
+//! tools/cts/log/2026-12-29-mp2-gles2-f521b3ae-splitsoff*), and it makes
+//! glmark2's terrain and refract slower (slices
+//! tools/cts/log/2026-12-30-mp2-glmark2-60ad6e9c-lanez-ladder-11 and -12;
+//! docs/notes/stm32mp257f-dk-lane-z.md section 6.14). The fragment and
+//! vertex `mul`/`mad` splits stay (tests/vivante_st_zw_split_default.rs,
+//! tests/vivante_st_vs_split_default.rs).
 //!
 //! Pinned here, with the knob at its default (mode 0):
 //!
-//! - the rows: the ST row lowers, the i.MX8MP's GC7000UL does not, and the
-//!   built part's answer is ACTIVE's; the knob keeps its meaning (12 lowers
-//!   on any row; 1-4, 10, 11 and 13 do not);
+//! - the rows: neither the ST row nor the i.MX8MP's GC7000UL lowers, and the
+//!   default's answer is ACTIVE's; the knob keeps its meaning (12 lowers on
+//!   any row; 1-4, 10, 11 and 13 do not);
 //! - a `vivante-st` build: dEQP's faceforward.highp_vec3_fragment,
 //!   constant_expressions dot_vec4_fragment, matrix.mul
 //!   uniform_highp_vec4_mat4_fragment and dynamic_highp_vec4_mat4_vertex
-//!   keep no `dp3` or `dp4`, no fragment `mul`/`mad` writes lane z or w and
-//!   no vertex `mul`/`mad` writes lane z or w of a temporary, and each
-//!   program is the row's own literal arm (2, the constant file) with its
-//!   split and then the lowering applied, in one spare register: the
-//!   default changed nothing else;
+//!   keep every `dp3` and `dp4` of the row's own literal arm (2, the
+//!   constant file), no fragment `mul`/`mad` writes lane z or w and no
+//!   vertex `mul`/`mad` writes lane z or w of a temporary, and each program
+//!   is that arm's with the stage's split applied: the default changed
+//!   nothing else;
 //! - a non-ST build: the default is the GC7000UL's own compile (the literal
 //!   arm 1, f20 immediates), its dot products kept, word for word.
 //!
@@ -39,7 +41,6 @@
 
 use yakogl::shaderc::online::arena::Arena;
 use yakogl::shaderc::online::vivante::decode;
-use yakogl::shaderc::online::vivante::dp_split::{lower_dp_encoded, DP_MUL_MAD_LINES};
 use yakogl::shaderc::online::vivante::isa::Instr;
 use yakogl::shaderc::online::vivante::vs_split::{split_vs_encoded, temporary_writes, Outputs};
 use yakogl::shaderc::online::vivante::zw_split::{split_zw_encoded, zw_written};
@@ -100,32 +101,28 @@ fn compile(stage: u32, text: &str) -> Compiled {
 }
 
 /// The ST row's default applied to its own literal arm's compile: the
-/// stage's `mul`/`mad` split, then the dot-product lowering, both in the
-/// first register above the allocator's count, counted once.
+/// stage's `mul`/`mad` split, in the first register above the allocator's
+/// count.
 fn st_default_of(stage: u32, (words, temps, outputs): &Compiled) -> Compiled {
     let n = words.len() / 4;
     let tmp = u8::try_from(*temps).expect("a register number");
     let mut out = words.to_vec();
-    out.resize(n * 4 * DP_MUL_MAD_LINES * 3, 0);
-    let mut room = vec![0u8; 64 * (n + 2)];
+    out.resize(n * 12, 0);
+    let mut room = vec![0u8; 16 * (n + 2)];
     let arena = Arena::new(&mut room);
-    let split = if stage == SHC_STAGE_VERTEX {
-        /* the ST row splits the outputs' writes too (`vs_out_zw_split`) */
-        let outs = if profile::ACTIVE.vs_out_zw_split { Outputs::default() } else { *outputs };
-        split_vs_encoded(&arena, &mut out, n, tmp, outs, &mut []).expect("the vertex split")
+    let added = if stage == SHC_STAGE_VERTEX {
+        split_vs_encoded(&arena, &mut out, n, tmp, *outputs, &mut []).expect("the vertex split")
     } else {
         split_zw_encoded(&arena, &mut out, n, tmp, &mut []).expect("the fragment split")
     };
-    let lowered = lower_dp_encoded(&arena, &mut out, n + split, tmp, &mut []).expect("the lowering");
-    out.truncate((n + split + lowered) * 4);
-    (out, temps + u16::from(split + lowered > 0), *outputs)
+    out.truncate((n + added) * 4);
+    (out, temps + u16::from(added > 0), *outputs)
 }
 
 #[test]
-fn the_st_row_lowers_dot_products_and_the_imx8mp_row_does_not() {
-    assert!(std::hint::black_box(GCNANOULTRA31_VIP2_ST.dp_mul_mad));
+fn no_row_lowers_dot_products_by_default() {
+    assert!(!std::hint::black_box(GCNANOULTRA31_VIP2_ST.dp_mul_mad));
     assert!(!std::hint::black_box(GC7000UL_IMX8MP.dp_mul_mad));
-    assert_eq!(profile::ACTIVE.dp_mul_mad, cfg!(feature = "vivante-st"));
     assert_eq!(knob::mode(), knob::LANE_Z_LITERALS_PROFILE, "no knob is set");
     assert_eq!(knob::dp_mul_mad(), profile::ACTIVE.dp_mul_mad, "the default is the row's");
     /* the knob keeps its meaning: 12 lowers on any row; the literal arms
@@ -142,14 +139,13 @@ fn the_st_row_lowers_dot_products_and_the_imx8mp_row_does_not() {
     ] {
         assert!(!knob::dp_mul_mad_for(m), "mode {m}");
     }
-    /* the modes that compile as mode 0 lower as the row does */
+    /* the modes that compile as mode 0 answer as the row does */
     for m in [-1, 0, 5, 6, 7, 8, 9, 14] {
         assert_eq!(knob::dp_mul_mad_for(m), profile::ACTIVE.dp_mul_mad, "mode {m}");
     }
-    /* the ST default has both splits beside the lowering, as mode 12 does */
-    if profile::ACTIVE.dp_mul_mad {
-        assert!(knob::fs_zw_split() && knob::vs_zw_split());
-    }
+    /* the ST default has both splits without the lowering, as mode 11 does */
+    let st = cfg!(feature = "vivante-st");
+    assert_eq!((knob::fs_zw_split(), knob::vs_zw_split()), (st, st));
 }
 
 /// dEQP-GLES2 shaders.builtin_functions.geometric.faceforward.highp_vec3_fragment.
@@ -205,9 +201,9 @@ const VS_VEC4_MAT4: &str = "attribute highp vec4 a_position;\n\
 /// single-threaded by contract; the knob is per thread in the host build and
 /// part of the cache key, so each compile below is a compile).
 #[test]
-fn the_default_compile_lowers_dot_products_on_the_st_row_only() {
+fn the_default_compile_keeps_its_dot_products() {
     assert_eq!(knob::mode(), knob::LANE_Z_LITERALS_PROFILE, "the knob starts at the profile's");
-    let st = profile::ACTIVE.dp_mul_mad;
+    let st = cfg!(feature = "vivante-st");
     /* the row's own literal arm: the constant file on the ST row, f20
      * immediates on the i.MX8MP's; it neither splits nor lowers */
     let own = if profile::ACTIVE.reads_lane_z_literals {
@@ -230,11 +226,11 @@ fn the_default_compile_lowers_dot_products_on_the_st_row_only() {
 
         assert!(wide_dots(&plain.0) > 0, "{name}: the literal arm {own} has a dp3 or dp4");
         let (words, temps, outputs) = &default;
+        assert_eq!(wide_dots(words), wide_dots(&plain.0), "{name}: the default keeps every dp3 and dp4");
         if st {
-            assert_eq!(wide_dots(words), 0, "{name}: no dp3 or dp4 on the ST row");
             let outs = if stage == SHC_STAGE_VERTEX { Some(*outputs) } else { None };
             assert_eq!(zw_writers(words, outs), 0, "{name}: no mul or mad the split forbids writes z or w");
-            assert_eq!(default, st_default_of(stage, &plain), "{name}: arm {own}'s compile, split and lowered");
+            assert_eq!(default, st_default_of(stage, &plain), "{name}: arm {own}'s compile, split");
             assert!(*temps <= MAX_TEMPS, "{name}: {temps} temporaries");
         } else {
             assert_eq!(default, plain, "{name}: the i.MX8MP default is its own compile, word for word");

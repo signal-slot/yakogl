@@ -633,7 +633,7 @@ pub fn assemble_from_ir_named<'s>(
         room[..kept * 4].copy_from_slice(&words[..kept * 4]);
         let tmp = u8::try_from(out.temps).map_err(|_| alloc::AllocError::OutOfRegisters(out.temps))?;
         let place = |r: u8| placed.get(r as usize).copied().filter(|p| *p != alloc::NOT_PLACED).unwrap_or(r);
-        /* The profile's `vs_out_zw_split` (the ST row's default) or the
+        /* The profile's `vs_out_zw_split` (off on every row) or the
          * lane-z knob's mode 13 (`vs-out-split`): the output registers
          * count as temporaries too, so no `mul` or `mad` writes lane z or w
          * of an output either (vs-fsat-study). */

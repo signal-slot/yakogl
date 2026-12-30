@@ -135,7 +135,13 @@ config YAKOGL_STM32MP2_GC_FLOP_RESET
 	  that lets the job finish is d19a6da49). Applies to the ST part's
 	  identity only; the X2 (GC7000UL) path does not run the job. The
 	  line "gc_power: flop-reset on|off" says which way the image is
-	  built; n turns it off.
+	  built; n turns it off. Right results on the DK rest on this job
+	  alone: the compiler no longer works around wrong values in lanes z
+	  and w. The ST profile keeps its fragment and vertex mul/mad splits
+	  for speed, and leaves the dot products and the vertex outputs as
+	  they are (src/core/gpu/vivante/profile.rs), so an n image can show
+	  the lane-z failures again: only for a measurement of the fault
+	  (docs/notes/stm32mp257f-dk-lane-z.md, section 6.14).
 
 config YAKOGL_STM32MP2_GC_SH_EU_CG_OFF
 	bool "STM32MP257F-DK A35: turn the GPU's SH_EU module clock gating off in the init"

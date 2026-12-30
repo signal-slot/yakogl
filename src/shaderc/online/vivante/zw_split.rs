@@ -13,8 +13,9 @@
 //! copies them into place. The board session dk-arith-mode3 (plan #443) ran
 //! mode 4 against the literal arms on the DK: the split removed the
 //! fragment arithmetic, colour-texture and interaction Fails, so the ST row
-//! compiles this way by default (docs/notes/stm32mp257f-dk-lane-z.md 6.8).
-//! The i.MX8MP's GC7000UL does not.
+//! compiles this way by default (docs/notes/stm32mp257f-dk-lane-z.md 6.8;
+//! since the ring-init flop reset it is there for speed only, 6.14). The
+//! i.MX8MP's GC7000UL does not.
 //!
 //! [`split_zw_encoded`] runs over the encoded program, after allocation and
 //! after the identity copies are dropped, so no later step can fold the copy
