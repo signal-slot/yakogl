@@ -161,10 +161,11 @@ fn constructed_and_returned_matrices_in_a_product_are_mesa_s() {
     programs_are_mesa_s("matoperand");
 }
 
-/// A `const` or a global vector or float initialized from a matrix
-/// constructor, which GLSL folds whole.
+/// A constant expression with a matrix constructor in it, in a `const`, a
+/// global, a local's initializer or an expression, and a constant matrix
+/// times a varying.
 #[test]
-fn folded_initializers_of_matrix_constructors_are_mesa_s() {
+fn constant_matrix_expressions_are_mesa_s() {
     programs_are_mesa_s("constmat");
 }
 

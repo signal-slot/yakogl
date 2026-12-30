@@ -419,11 +419,12 @@ fn a_scalar_of_another_operation_ends_the_walk_of_constants() {
 }
 
 /// tools/mali/testdata/v7/constmat:
-/// a `const` or a global vector or float initialized from a matrix
-/// constructor, which GLSL folds whole
+/// a constant expression with a matrix constructor in it, in a `const`, a
+/// global, a local's initializer or an expression, and a constant matrix
+/// times a varying
 /// (on arch 10, tests/mali_snir/plain_programs.rs).
 #[test]
-fn folded_initializers_of_matrix_constructors_are_mesa_s() {
+fn constant_matrix_expressions_are_mesa_s() {
     programs_are_mesa_s("constmat");
 }
 
