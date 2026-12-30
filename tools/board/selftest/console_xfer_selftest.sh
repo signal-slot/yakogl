@@ -40,7 +40,9 @@ def check(what, ok, detail=""):
 class Shell:
     """send, wait and buf as in imx8mn.sh's class Console, over a pty. What the
     shell prints is seen `delay` seconds late; `fault(offset, bytes)` returns
-    what reaches the shell of the bytes sent at that offset of the stream."""
+    what reaches the shell of the bytes sent at that offset of the stream.
+    A wait for an answer counts only the time the shell's processes sleep: one
+    that has work but no CPU is late, not silent."""
 
     def __init__(self, argv, delay=0.0, fault=None):
         self.pid, self.fd = pty.fork()
@@ -77,18 +79,36 @@ class Shell:
             if w:
                 b = b[os.write(self.fd, b[:512]):]
 
+    def asleep(self):
+        """Whether none of the shell's processes runs, waits for a CPU or a
+        disk, or is stopped; the shell then says nothing more unasked."""
+        pids = [self.pid]
+        for pid in pids:
+            try:
+                with open("/proc/%d/stat" % pid) as f:
+                    if f.read().rpartition(")")[2].split()[0] not in "SZ":
+                        return False
+                with open("/proc/%d/task/%d/children" % (pid, pid)) as f:
+                    pids += map(int, f.read().split())
+            except (FileNotFoundError, ProcessLookupError):
+                pass
+        return True
+
     def wait(self, pats, timeout, since):
         self.asked += bool(pats) and not pats[0][2]     # a prompt comes with the answer before it
-        end = time.monotonic() + timeout
+        left = timeout
         while True:
             for name, rx, anchored in pats:
                 m = rx.search(bytes(self.buf[since:]))
                 if m:
                     return name, len(self.buf) if anchored else since + m.end()
-            left = end - time.monotonic()
             if left <= 0:
                 return None, None
-            self.read(min(left, 0.5))
+            t, had = time.monotonic(), len(self.buf)
+            self.read(min(left, 0.25))
+            # with no pattern it is a pause, in real time
+            if not pats or (len(self.buf) == had and self.asleep()):
+                left -= time.monotonic() - t
 
     def line(self, text):
         """Types a line as a person would; what came back, or None."""
@@ -117,6 +137,21 @@ class Shell:
 def cut(first, count):
     """Loses `count` bytes of the stream from offset `first` on, once."""
     return lambda at, b: bytes(c for i, c in enumerate(b, at) if not first <= i < first + count)
+
+
+def held(fault):
+    """Every Ctrl-C reaches the shell together with what is sent after it, as
+    when the shell gets no CPU in between; `fault` applies to the rest."""
+    late = []
+
+    def f(at, b):
+        if b == b"\x03":
+            late.append(b)
+            return b""
+        b = b"".join(late) + fault(at, b)
+        late.clear()
+        return b
+    return f
 
 
 def transfer(what, data, argv=("/bin/sh", "-i"), setup=None, path=None, allow=None, seg=SEG, rate=FAST, **kw):
@@ -175,7 +210,7 @@ con, got, have, slow = transfer("0.5 s an exchange", data, delay=0.5)
 check("0.5 s an exchange: intact", got == 0 and have == data, got)
 few = con.asked - 1                     # usable() asked once
 check("0.5 s an exchange: exchanges() of them", few == X.exchanges(len(data), SEG), few)
-check("0.5 s an exchange: far less than one a line", slow < lines * 0.5 / 2, "%.1f s, %d lines" % (slow, lines))
+check("0.5 s an exchange: far less than one a line", few < lines / 2, "%d, %d lines" % (few, lines))
 check("0.5 s an exchange: not under expected_seconds()",
       slow >= X.expected_seconds(len(data), 0.5, SEG, FAST) * 0.95, "%.1f s" % slow)
 X.LINE //= 2
@@ -192,6 +227,7 @@ middle = one + one // 2
 for name, fault in (("a dropped byte", cut(middle, 1)),
                     ("a spliced line", cut(middle, X.LINE)),
                     ("a lost end line", cut(2 * one - 3, 3)),
+                    ("a lost end line, Ctrl-C and what follows at once", held(cut(2 * one - 3, 3))),
                     ("a damaged receiving line", cut(one + 20, 1))):
     con, got, have, _ = transfer(name, data, fault=fault)
     check(name + ": repaired by one segment", got == 1 and have == data, got)
