@@ -2956,95 +2956,78 @@ and the DDK are cited only. The reading this builds on is the section
 above. The frame side (Z/S, SPM EOT, background load) is read in "The PR
 frame side, read (Mesa 26.2.1)" below.
 
-**Status, 2026-12-01 (plan #301, issue #2 of signal-slot/yakogl, the old
-#3).**
+**Status, 2026-12-30 (issue #2 of signal-slot/yakogl, the old #3).**
 - **Implemented, behind `CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER`, default n**
-  (`driver/zephyr/Kconfig`; with it off every command and word is today's):
-  - parts 1 and 4: FENCE_PR, 3D_PR and its UPDATE, the geometry timeline
-    word, the RTA arrays and the HWRT clear (`f73eded7`);
-  - the frame side, in landing order: the SPM scratch size and PR PBE words
-    (`src/pvr/spm.rs`, `14fbb630`); the PR EOT data slot and its builder
-    (`5671bcf0`); the kick's zeroed `frag_pr` block (`62b08d4b`); the
-    background-object load shader generated on the host with Mesa's pco
-    (`tools/pco_shc`, `cfb0a032`); the depth/stencil word builder
-    (`src/pvr/pr_zs.rs`, `6f550632`); the 3D_PR built from the kick's
-    `frag_pr` with the knob on (`f1b3f8d7`); the backend filling `frag_pr`
-    (SPM colour scratch, PR PBE, PR EOT) and `pds_pr_bgnd`, the load
-    shader's entry and the six remaining pins (`1311a675`);
-  - since 2026-11-21: the at-maximum wait (with the knob on, an
-    out-of-memory notice at a list at its maximum leaves the firmware up to
-    10 s to render partially before the stop, `9b2e88bc`); the firmware
-    booted with FWINIT_PARTIAL_RENDER (`0328f6bed`); the stall dump's
-    pr_diag section (`da52a267c`); the partial render's `isp_zlsctl` carried
-    through `frag_pr` (`ccd2a770e`); a rebuilt HWRT slot zeroes its count
-    array (`34fc4920c`); the 2-dword and 4x SPM load shaders, so RGBA16F and
-    4x RGBA8 frames are eligible (`b35f8f5cd`); a board probe option that
-    writes `pds_pr_bgnd` into the 3D_PR at placement A or B
-    (`CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT`, default 0, none;
-    `042f953f4`).
-  - Gap the code itself states: where the firmware reads `pds_pr_bgnd` in
-    the 3D_PR command is not known (no vendored header places it); by
-    default the words are computed and not written (comment at
-    `PvrRenderFragPr`, driver/rust/src/gpu/pvr/render.rs). A frame the load
-    shader cannot reload keeps `frag_pr` zero.
-- **Measured on the AM62P at the main tip, 2026-12-01** (images from
-  `5f8b8dc9`, both knob states; each README has the verdict lines):
-  - `tools/cts/log/2026-11-pr-regress/`: **case 175** (the refusal
-    configuration, no grow reserve) knob off TIMEOUT, stop cause 4, partial
-    renders 0; knob on **PASS, one partial render, no `render: stopped`,
-    GPU recoveries 0**. **The regression set is the same in both knob
-    states**: gl_test default list 50 of 50 passed off and on (0 cases
-    differ), glmark2 common set 33 scenes ran off and on, 0 failed, score
-    489 off and 484 on, 0 resets, no stop (no run of the set had an
-    out-of-memory notice, so none did a partial render). In d320c8a5's
-    configuration (one kick in flight) glmark2 completes with the knob off
-    (404) and **stops with the knob on** in `[shadow]` (cause 4, no grow
-    request, no out-of-memory notice, partial renders 0): a knob-on-only
-    stop, not explained.
-  - Acceptance c3 is met: `tools/cts/pr-c3-check.sh` prints OK on
-    `tools/cts/log/2026-11-pr-regress/` (the knob-off and knob-on rows of
-    2026-12-01 are also in `4ab1aa89f:tools/cts/RESULTS.md`, `4b52dda8e`): identical
-    pass sets, no new resets.
-  - `tools/cts/log/2026-11-pr-217/`: **case 217** at the 512-page cap, knob
-    off: stop cause 2 (the known negative). Knob on: the at-maximum wait
-    line, **one partial render by the firmware, the kick complete, no stop,
-    0 recoveries, but `FAIL pixels`** (1,001,186 of 1,048,576 pixels differ,
-    the clear colour where a layer is expected). The run-C fallback pair (no
-    cap, no reserve): off stop cause 4, on one partial render and the same
-    pixel count. The "placement A" and "placement B" images in run C's
-    configuration: the same pixel count again, no stop, 0 recoveries, but
-    **placements A and B were not exercised**: option 17
-    (`PVR_BACKEND_OPT_PARTIAL_RENDER`) was never set on those images, so
-    `frag_pr` was zero, the 3D_PR a byte copy of the 3D command and the
-    placement write never ran. The count is also that of run C of
-    2026-11-02, before the frame side landed. With the knob on case 217
-    completes, but its read-back differs (colour only, depth correct; a
-    16x16-tile model gives exactly 47,390 right pixels and the first bad
-    pixel (48,0)). The placement probe is therefore still pending, in three
-    steps: option 17 on in the samples, `pds_pr_bgnd` written into the 3D
-    command as well as the 3D_PR (Mesa does both; the final 3D resumes after
-    the partial render), then the control/A/B board session
-    (`tools/cts/log/2026-11-pr-217/README.md`).
-- **Earlier records** (parts 1 and 4 only, before the frame side):
-  `tools/cts/log/2026-10-31-pr-neg175/` (case 175 off TIMEOUT cause 4, on
-  PASS with one partial render), `tools/cts/log/2026-10-31-pr-negative/`
-  (case 217 at 256 layers: NOT EXERCISED),
-  `tools/cts/log/2026-11-02-pr-217probe/` (the crossing lies between 976
-  and 1220 layers, so the prediction below of 2013 to 2514 was about twice
-  too high; default 1220; knob on at the cap then still ended in the
-  at-maximum stop, which `9b2e88bc` changed).
-- **Open after this session:**
-  - the colour after a partial render is wrong (case 217 knob on, at the
-    cap and in run C's configuration), so acceptance c2's knob-on leg is not
-    met. Placements A and B of `pds_pr_bgnd` were not exercised
-    (`frag_pr` was zero, option 17 never set), so the word at fault is not
-    established; the vendored DDK does not define the layout, so neither
-    placement is ABI-backed (weak lean to A);
-  - at the cap, case 217's own partial-render counter reads 0 when its
-    `glFinish` returns (the firmware's notice is logged later), so the case
-    would print NOT EXERCISED there even with a right picture
-    (`tools/cts/log/2026-11-pr-217/README.md`);
-  - the knob-on stop of glmark2 `[shadow]` with one kick in flight.
+  (`driver/zephyr/Kconfig`):
+  - FENCE_PR, 3D_PR and its UPDATE, the geometry timeline word, the RTA
+    arrays and their clears;
+  - the frame side: the SPM colour scratch, the PR PBE words and PR EOT
+    program, the depth/stencil words, the background-load shaders (for one
+    output dword, two, and 4x MSAA) and `pds_pr_bgnd`, carried in the kick's
+    `frag_pr` block;
+  - the firmware booted with FWINIT_PARTIAL_RENDER, the wait at a list at its
+    maximum (up to 10 s for the partial render before the stop) and the stall
+    dump.
+- **Background placement: D, the default with the knob on**
+  (`CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT`): in both the 3D and the
+  3D_PR command, `pds_bgnd` is at dwords 64..69 and `pds_pr_bgnd` at 70..75
+  (`pr_bgnd_dw`, driver/rust/src/gpu/pvr/render.rs).
+  - **Chosen by measurement, not by a header.** RGXFWIF_CMD3D is a DDK
+    user-mode struct that the vendored headers name only for its size and the
+    offset of its register block, so none places either triple and
+    `driver/tools/offsetof` pins none. Mesa's stream description
+    (`kmd_stream.xml`, CMD_FRAG) has the same order, `pds_bgnd` then
+    `pds_pr_bgnd`, but it is not the firmware's layout.
+  - `tools/cts/log/2026-12-29-am62p-gltest-951d4314-pr-217/`: placements 0
+    (none), A (64..69) and B (62..67), with `frag_pr` filled, all give the
+    same wrong picture.
+  - `tools/cts/log/2026-12-30-am62p-gltest-08ae0984-pr-217/`: D reads back
+    right, as does the diagnostic placement C. The scratch store and the load
+    program work, and the render that resumes after a partial render takes
+    its background program from dwords 70..75.
+- **At the default D on the AM62P**
+  (`tools/cts/log/2026-12-30-am62p-gltest-7b443bde-pr-final217/`):
+  - case 217 (free list capped at 512 pages) reads back right with the grow
+    reserve on, and stops with the knob off.
+    `tools/cts/log/2026-12-30-am62p-gltest-08ae0984-pr-217/` has it right at D
+    with the reserve refused. At the cap the firmware asks for no grow, so
+    that setting is not exercised there;
+  - case 175 (the refused grow) completes through a partial render, with no
+    stop and no GPU recovery;
+  - ordinary frames keep their clear (case 268), also after case 217 had
+    filled the same scratch.
+- **The regression set**, knob off and on, `frag_pr` filled at D
+  (`tools/cts/log/2026-12-30-am62p-gltest-bbe61da5-pr-regress/`):
+  - gl_test's default list passes and glmark2's common set runs every scene
+    in both states, with no stop and no GPU recovery. No run had a partial
+    render, so this shows that filling `frag_pr` changes no result where none
+    is needed. glmark2's pictures were not compared. The knob-on glmark2 run
+    was slightly slower; one run a side does not separate that from the
+    spread between runs.
+  - **With one kick in flight the knob-on image still stops** (cause 4), this
+    time in `[desktop] effect=shadow`, so `[shadow]` itself was not reached.
+    The stall dump shows the cause: the partial-render timeline goes
+    backwards. A later kick's geometry writes its number first, the UPDATEs
+    behind earlier kicks' 3D_PR then write older ones, and the later kick's
+    FENCE_PR waits for a value that only the UPDATE behind it would write.
+    The stop seen in `[shadow]` in `tools/cts/log/2026-11-pr-regress/` has no
+    dump; that it has the same cause is likely, not shown. The code that
+    queues these commands does not depend on one kick in flight, so the
+    ordinary configuration may be exposed too.
+- **Limits of what was measured:** the pictures at one size (1024x1024),
+  RGBA8, one sample, with depth. The 2-dword (RGBA16F) and 4x MSAA load
+  shaders were not run on the board. Whether the firmware reads dwords 64..69
+  at all, and so where an ordinary frame's clear comes from at D, is not
+  shown.
+- **Earlier records:** `tools/cts/log/2026-10-31-pr-neg175/`,
+  `tools/cts/log/2026-10-31-pr-negative/`,
+  `tools/cts/log/2026-11-02-pr-217probe/` (where the measured crossing is
+  about half the prediction below) and `tools/cts/log/2026-11-pr-217/` (run
+  with `frag_pr` zero, so its placement probes show nothing).
+- **Open:**
+  - the timeline stop above, to be fixed before the knob can be considered
+    for default y;
+  - the frames under "Limits" on the board.
 - **Parameter demand per layer, and the crossing for the board sessions**
   (computed from the numbers this note records, not measured for 217):
   - the list: 512 pages of 4 KiB = 2048 KiB, no grow possible (cap 512);
