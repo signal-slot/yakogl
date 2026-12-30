@@ -13,7 +13,7 @@
 //! (`tools/cts/deqp-es2-programs.sh`): `<op>_<precision>_<shape>` is
 //! `common_functions.<op>.<precision>_<shape>_vertex`. The `mediump_float`
 //! ones are `deqp_arith_op_common_{min,max,clamp}_vs_mediump`
-//! (`tests/mali_deqp_arith.rs`). Mesa's lowp references are the mediump
+//! (`tests/mali_deqp_a/mali_deqp_arith.rs`). Mesa's lowp references are the mediump
 //! ones word for word, so a vector shape keeps only its mediump one.
 //!
 //! A scalar operation ([`EQUAL`]) is byte-equal. A vector one ([`DIFFERS`])

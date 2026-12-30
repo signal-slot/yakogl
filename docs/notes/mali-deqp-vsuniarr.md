@@ -6,7 +6,7 @@
 
 **Status: study** (plan #402, item `ref-vsuniarr`; issue #20). Nothing under
 `src/` changed. The references are `tools/mali/testdata/deqp_vsuniarr_*`, and
-`tests/mali_deqp_vsuniarr.rs` pins them. Measured HOST-ONLY at the integration
+`tests/mali_deqp_e/mali_deqp_vsuniarr.rs` pins them. Measured HOST-ONLY at the integration
 tip **`ab919063`** (2026-11-25). Nothing in this note was checked on the
 NanoPC-T6.
 
@@ -135,8 +135,8 @@ member's values (16 (k + 1) + c for member k, a bool true where c is even).
 
 ## 4. The test
 
-`tests/mali_deqp_vsuniarr.rs`:
-`cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_vsuniarr`.
+`tests/mali_deqp_e/mali_deqp_vsuniarr.rs`:
+`cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_e -- mali_deqp_vsuniarr::`.
 At `ab919063`, 1 test passes (`refusals_pinned`) and 8 are ignored. Each
 reference is `#[ignore]`d with the `UniformArray` refusal quoted and pinned
 in `REFUSED`. `refusals_pinned` fails when a `deqp_vsuniarr_*` reference is

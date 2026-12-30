@@ -24,7 +24,7 @@
 //! `fs_struct_uniform` was drawn with every struct member set
 //! (`gl_ref.py --uniform-values`, `tools/mali/README-deqp_ref.md`), so it is
 //! compared with the members' values ([`mali_ref::differences_members`]),
-//! as `tests/mali_deqp_fclane3_uapi.rs` compares its references.
+//! as `tests/mali_deqp_b/mali_deqp_fclane3_uapi.rs` compares its references.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_e mali_deqp_unitype4::

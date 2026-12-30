@@ -8,7 +8,7 @@
 `src/` changed. Measured at the integration tip
 **`ccc1dc05fe8fc083c23f1fdcd43a1236f9a991c7`** (2026-12-02). The new
 references are `tools/mali/testdata/deqp_fmares2_*` (12), pinned by
-`tests/mali_deqp_fmares2.rs`. HOST-ONLY: every count is a compile or link
+`tests/mali_deqp_b/mali_deqp_fmares2.rs`. HOST-ONLY: every count is a compile or link
 outcome on this host, never a board result.
 
 `mali-deqp-families.md` section 22 (`host-measure-5`, at `34e59c8df`) ranks

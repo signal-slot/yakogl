@@ -6,7 +6,7 @@
 
 **Status: study** (plan #387, item `ctrlflow-ref`; issues #20, #7). Nothing
 under `src/` changed. The references are `tools/mali/testdata/deqp_ctrlflow_*`,
-pinned by `tests/mali_deqp_ctrlflow.rs`. Measured at the integration tip
+pinned by `tests/mali_deqp_b/mali_deqp_ctrlflow.rs`. Measured at the integration tip
 **`5cb806246171`** (2026-11-21). Mesa paths are relative to `src/` of the
 26.2.1 tree.
 
@@ -100,7 +100,7 @@ the cases whose construct it is, `gone`/`select` the Mesa class of section 1.
 | `fs_side_effect`: a function with a global side effect under `||` or `?:` | 2 | select 1, gone 1 | operator.sequence.side_effects `affect_or`, `affect_ternary` | `fs_side_effect_or`, `fs_side_effect_ternary` | the inlined calls' stores to globals under the front end's `if` |
 | `fs_frontfacing`: `if (gl_FrontFacing)` setting the colour on each side | 1 | select | builtin_variable.frontfacing | `fs_frontfacing` | the condition is the face bit, not a compare (`:4613`) |
 | `fs_return_static_loop`: an early `return` inside a one-pass constant loop of a called function | 1 | select | return.return_in_static_loop_dynamic_fragment | `fs_return_static_loop` | the walk ends with a flow that is not `Next` (`nir_fs.rs:4234`): the return flag the front end makes |
-| `fs_loop_if`: an `if` in the body of a uniform- or dynamic-bound `do`-`while` | 4 (all NS) | kept-loop | loops.do_while_{uniform,dynamic}_iterations.{conditional_body, mixed_break_continue}_fragment | `fs_loop_break_continue` (`do_while_uniform_iterations.mixed_break_continue_fragment`); `conditional_body` is `deqp_loops_fs_dowhile_if` (`tests/mali_deqp_loops.rs`, the same pair and the same words, so not drawn again) | the kept loop's body `if` in a mediump shader (`walk_if16` under `walk_kept_loop`) |
+| `fs_loop_if`: an `if` in the body of a uniform- or dynamic-bound `do`-`while` | 4 (all NS) | kept-loop | loops.do_while_{uniform,dynamic}_iterations.{conditional_body, mixed_break_continue}_fragment | `fs_loop_break_continue` (`do_while_uniform_iterations.mixed_break_continue_fragment`); `conditional_body` is `deqp_loops_fs_dowhile_if` (`tests/mali_deqp_d/mali_deqp_loops.rs`, the same pair and the same words, so not drawn again) | the kept loop's body `if` in a mediump shader (`walk_if16` under `walk_kept_loop`) |
 
 ### 3.3 `DiscardForm` (16; all `shaders.discard`, mediump)
 
@@ -197,7 +197,7 @@ Step 6 belongs to the loops items.
 ## 6a. Measured sites at a7260420
 
 MEASURED, HOST-ONLY. Every `deqp_ctrlflow_*` reference (27) was compiled
-with `mali_ref::compile_pair` (as `tests/mali_deqp_ctrlflow.rs`, features
+with `mali_ref::compile_pair` (as `tests/mali_deqp_b/mali_deqp_ctrlflow.rs`, features
 `host-test,gpu-mali,shaderc-online,no-shader-table`) at the integration tip
 `a7260420`, in a scratch test that was not committed, with a temporary
 `eprintln!(file!(), line!())` at every `MaliError::ControlFlow` /
@@ -263,7 +263,7 @@ does not reach them before the limit is lifted.
 > **`DiscardForm` 16** (all `shaders.discard`) are first refusals.
 > Shapes and Mesa 26.2.1 output: `docs/notes/mali-deqp-ctrlflow.md`;
 > references `tools/mali/testdata/deqp_ctrlflow_*` (27 pairs), pinned by
-> `tests/mali_deqp_ctrlflow.rs` (every reference ignored with its refusal,
+> `tests/mali_deqp_b/mali_deqp_ctrlflow.rs` (every reference ignored with its refusal,
 > `refusals_pinned` runs). No `src/` change.
 > Finding: Mesa keeps no branch in any of the 85 non-loop cases, and in 42
 > of the 73 `ControlFlow` cases (and the 4 `if (false) discard;`) the `if`

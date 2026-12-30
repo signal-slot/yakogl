@@ -19,7 +19,7 @@
 //! lifts one, when the pair compiles, adds `mali_ref::assert_matches` for it (a
 //! kept loop carries the pass counter the walk adds, which the shared compare
 //! does not edit: compare it with `CapEdit` in
-//! `src/shaderc/online/mali/tests.rs`, as `tests/mali_deqp_loops.rs` says).
+//! `src/shaderc/online/mali/tests.rs`, as `tests/mali_deqp_d/mali_deqp_loops.rs` says).
 //!
 //! [`OPEN_STEPS`] (plan #387 item loops2-refs,
 //! `docs/notes/mali-loops2-lowering.md`) holds the open ones of 80 more
@@ -122,7 +122,7 @@ const COMPILED: &[(&str, bool)] = &[
     /* plan #377 lower-loopundef: a mediump vector written or read at the
      * kept loop's counter (fp16 selects on its 32-bit masks, the undefined
      * lanes zero); `direct_w` is compared with its `CapEdit`s in
-     * tests/mali_deqp_loopundef.rs, `w_direct`'s two pairs stand in the
+     * tests/mali_deqp_d/mali_deqp_loopundef.rs, `w_direct`'s two pairs stand in the
      * other order than Mesa's */
     ("fs_idx_vec_direct_w", true),
     ("fs_idx_vec_w_direct", false),

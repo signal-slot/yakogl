@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# deqp-defect-audit.sh: classify every tests/mali_deqp_*.rs test, ignored ones
+# deqp-defect-audit.sh: classify every tests/mali_deqp_* test, ignored ones
 # included, one process per test.
 #
 # A test target is a single file, tests/mali_deqp_<name>.rs, or a directory,

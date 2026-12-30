@@ -98,7 +98,7 @@ Four rules give this shape:
   gm2_nbshrf_6 goes REFUSED → EQUAL. deqp_arith_op_geometric_refract_fs_
   {highp,mediump} go ARITH → "a gl_FragColor lane ..." (`ColourForm`): dEQP's
   scalar `refract` of three varyings, colour lane x alone. Their pins in
-  `tests/mali_deqp_arith.rs` move with them.
+  `tests/mali_deqp_a/mali_deqp_arith.rs` move with them.
 - `tests/mali_glmark2_corpus.rs`: 23 of 33 scenes clean, unchanged.
   Refract fs `3fae` still stops first at the constant product
   (ARITH_CONST: `normalize(-v)`, constprod-rest's, lower-train-3).

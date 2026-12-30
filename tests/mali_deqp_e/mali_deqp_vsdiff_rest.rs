@@ -29,7 +29,7 @@
 //!
 //! fold-vs-exact's exact `pow(x, 2.0)` (`deqp_foldvs_exact_pow2`) stays
 //! refused: Mesa's `FEXP` with an `FMA_RSCALE` factor is a new lowering,
-//! not a defect fix, and tests/mali_deqp_foldvs_exact.rs pins it.
+//! not a defect fix, and tests/mali_deqp_b/mali_deqp_foldvs_exact.rs pins it.
 //!
 //! The shaders are written for this item in the layout of dEQP's operator
 //! tests (`a_position`, `a_in0`, `v_color`).

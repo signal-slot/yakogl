@@ -9,7 +9,7 @@ Host measure at **`6e9e515c`**; the eleven pinned shapes rechecked at the
 integration tip **`bb51b3aa`** (same refusal each, `refusals_pinned`), and
 every `nir_fs.rs` line number in this note is `bb51b3aa`'s. No
 compiler change: this note, the references `tools/mali/testdata/deqp_irdef_*`
-and their test `tests/mali_deqp_irdef.rs` are the whole change. It continues
+and their test `tests/mali_deqp_c/mali_deqp_irdef.rs` are the whole change. It continues
 `mali-deqp-irindex.md` (causes 5.1 to 5.8 at `670913e1`) and
 `mali-deqp-irindex23.md`; it does not edit them.
 
@@ -207,11 +207,11 @@ past the defect: the six `highp_vec3_fragment` compares
   `mali-deqp-irindex23.md`: the site is `operand`'s `| P::Op(..) =>
   val[x].ok_or(Defect::IrIndex)?` arm, now `nir_fs.rs:17432`, from `op` and
   `select`. The reference is `deqp_irindex2_op_val`
-  (`tests/mali_deqp_irindex2.rs`), the case's own pair; no new one is drawn.
+  (`tests/mali_deqp_c/mali_deqp_irindex2.rs`), the case's own pair; no new one is drawn.
 
 ## 4. The references and their test
 
-`tests/mali_deqp_irdef.rs` pins the eleven references:
+`tests/mali_deqp_c/mali_deqp_irdef.rs` pins the eleven references:
 
 | Reference | dEQP case (verbatim pair) | Group | `fs.fragment` words | At the tip | With the group's fix (scratch) |
 |---|---|---|--:|---|---|
@@ -271,7 +271,7 @@ Sections 1 to 5 are the measure at `6e9e515c` / `bb51b3aa`. Since then:
   leaves the other nine at `Defect(IrIndex)`; the R2 trial (the two-lane
   `F2f16` arity in `move_loads`) makes the four `mat3_*` compile and differ
   (34 words against 30, `mat3_datatypes` 30 against 29). `deqp_irindex2_op_val`
-  (R4) is still pinned as `Defect(IrIndex)` by `tests/mali_deqp_irindex2.rs`.
+  (R4) is still pinned as `Defect(IrIndex)` by `tests/mali_deqp_c/mali_deqp_irindex2.rs`.
 - The lowering items in review (plans #367, #377, #402; trains 3c and 4 of
   plan #387) were not applied. Train 4 names `load_mat3` and
   `mat4_pair_unread`, the older references of R2 and R1: if it lands a fix

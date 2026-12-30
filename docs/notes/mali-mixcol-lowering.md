@@ -5,7 +5,7 @@
 Plan #387, item mixcol-design. This is a design note. It changes nothing
 under `src/`, `tests/` or `tools/`. It reads the 18 Mesa 26.2.1 references of
 item mixcol-ref (`tools/mali/testdata/deqp_mixcol_*`, pinned refused by
-`tests/mali_deqp_mixcol.rs`, counts in `docs/notes/mali-deqp-mixcol.md`) and
+`tests/mali_deqp_d/mali_deqp_mixcol.rs`, counts in `docs/notes/mali-deqp-mixcol.md`) and
 the compiler at `a4b63f35`, and says how to lower each shape to Mesa's words
 in one-session steps.
 
@@ -75,7 +75,7 @@ that fold the lane to 0, or a dead assignment.)
 | `ck_rnd_other` | 2 | `LD_VAR_BUF_IMM.v3` then `V2F32_TO_V2F16.discard r0, r0^, r1^` (lanes 0, 1 narrowed together) and `FADD.f32 r1.h0, r2^, 0x0.neg`; `MKVEC.v2i16 r2, u2.w0.h0, r0.h0` (constant, lane) then `FMA.v2f16 r2, r2^, u2.w1, 0x0.neg` (the multiplier pair is one FAU word, `-0.0` in the second half); `MKVEC.v2i16 r0, r1^.h0, r0^.h1` (lane, lane) then `FMA.v2f16 r0, u3.w0, r0^, 0x0.neg`. |
 | `lz_rnd` | 3 | `FADD.f32.discard r0.h0, r1^, 0x0.neg`, `FMA.v2f16 r0, 0x38000000.h11, r0^.h00, 0x0.neg` (the product at fp16 on a duplicated half), `FADD.f32 r1.h0, r2^, 0x0.neg`, then `U16_TO_U32 r1, r1^.h0` and `U16_TO_U32 r2, r0^.h0`. |
 | `lz_rnd_other` | 2 | `V2F32_TO_V2F16.discard r0, r1^, r0^` (the pair's order swapped), `U16_TO_U32 r1, r0.h0`, `FADD_IMM.v2f16 r1, r1^, #0x38004480`, `MKVEC.v2i16 r0, r0^.h1, u2.w0.h0`, `FADD_IMM.v2f16 r0, r0^, #0xBC00C700`. |
-| the 6 already referenced | 6 | `tests/mali_deqp_colourpair.rs`: `rnd_fs_ck_product`, `rnd_fs_ck_madd` (2 cases), `rnd_fs_zk_tree`, `rnd_fs_uniform_tz_ck` (2): the same forms; no new reference. |
+| the 6 already referenced | 6 | `tests/mali_deqp_a/mali_deqp_colourpair.rs`: `rnd_fs_ck_product`, `rnd_fs_ck_madd` (2 cases), `rnd_fs_zk_tree`, `rnd_fs_uniform_tz_ck` (2): the same forms; no new reference. |
 
 The word, not the lane, is the operand: Mesa builds the pair (`MKVEC.v2i16`
 with the constant as src0, or `U16_TO_U32` for (lane, 0.0)) **before** the
@@ -222,7 +222,7 @@ mapping above is to `mali-deqp-fclane.md` section 5.
 ## 4. Implementation steps (one session each)
 
 The common check: byte-compare the reference with
-`tests/mali_deqp_mixcol.rs` (remove the `#[ignore]` of the lifted test and
+`tests/mali_deqp_d/mali_deqp_mixcol.rs` (remove the `#[ignore]` of the lifted test and
 its `REFUSALS` entry in the same commit), and `cargo fmt --check`. Do not
 run `tools/check.sh`. The tests most at risk are named per step. Features
 for the test: `--no-default-features --features
@@ -266,7 +266,7 @@ Words to match: section 1.3, `ck_scale` and `lz_scale`. Un-ignores the
 three tests. Forecast (HOST-ONLY, upper bound): 18 cases leave the CK/LZ
 text; mixcol-ref reports that 6 of 9 per text were also `gl_FragColor lane`
 on the board, so expect fclane to meet some. At risk:
-`tests/mali_deqp_colourpair.rs` (`ck_lane_highpcolour`, `lane_zero_load`,
+`tests/mali_deqp_a/mali_deqp_colourpair.rs` (`ck_lane_highpcolour`, `lane_zero_load`,
 `rnd_fs_kword_ck`: the existing words for a pair as a *colour word* must be
 unchanged; keep `Leaf::Mk { first: true }` as a root exactly as now) and
 `tests/mali_glmark2_corpus.rs` (the verdicts of the glmark2 shaders that
@@ -275,7 +275,7 @@ draw `vec4(c, x, ..)`; `tools/mali/corpus-verdicts.txt` must not move).
 ### Step 2: the pair as an operand, random sums and products (M4, 59 cases)
 
 Reference lifts: `ck_sum`, `ck_rnd_other`, `lz_rnd`, `lz_rnd_other`, and in
-`tests/mali_deqp_colourpair.rs` `rnd_fs_ck_product`, `rnd_fs_ck_madd` (2),
+`tests/mali_deqp_a/mali_deqp_colourpair.rs` `rnd_fs_ck_product`, `rnd_fs_ck_madd` (2),
 `rnd_fs_zk_tree`, `rnd_fs_uniform_tz_ck` (2): remove their `#[ignore]` and
 their `refusals_pinned` entries.
 
@@ -299,8 +299,8 @@ their `refusals_pinned` entries.
 
 Forecast: 59 cases at most (CK 52, LZ 7). The three unattributed CK cases
 of section 1.3 are found by the re-measure. At risk:
-`tests/mali_deqp_colourpair.rs` as a whole, and
-`tests/mali_deqp_fclane.rs`, because step 2 and fclane step 1 both edit
+`tests/mali_deqp_a/mali_deqp_colourpair.rs` as a whole, and
+`tests/mali_deqp_b/mali_deqp_fclane.rs`, because step 2 and fclane step 1 both edit
 `conversion_order`; `tests/mali_fragment_random.rs`, whose random shaders
 use the same trees.
 
@@ -337,7 +337,7 @@ Reference lifts that can match on their own: `hp_param` (4), `hp_seq` (2),
 
 Words to match: section 1.1 (`hp_param`, `hp_seq`, `hp_loop`). Forecast:
 the three own cases compile; mixcol-ref's rewrite bound (63 of 64 once every
-`highp` is `mediump`) is the ceiling. At risk: `tests/mali_deqp_mixprec.rs`
+`highp` is `mediump`) is the ceiling. At risk: `tests/mali_deqp_d/mali_deqp_mixprec.rs`
 (the declared-precision pins of the mixprec references),
 `tests/mali_fragcoord16.rs` (`highp_locals_copy`), `tests/mali_glmark2_corpus.rs`
 (a glmark2 shader with a highp local in a mediump shader would change
@@ -377,8 +377,8 @@ Words to match: section 1.2 `int_uniform`, `f2i_seq`, `int_uniform_struct`.
 Forecast: mixcol-ref's host rewrite shows 19 of the 61 `int_uniform` cases
 compile and 42 stop at a later text (9 arithmetic, 9 texture look-up, 6
 fclane, 5 CK, 2 LZ, 2 intval, 2 varying load, 2 operand form, 5 others).
-At risk: `tests/mali_deqp_intval.rs` (fs int uniforms, `S32_TO_F32 u`),
-`tests/mali_deqp_mixprec.rs`, `tests/mali_glmark2_corpus.rs` (a shader that
+At risk: `tests/mali_deqp_c/mali_deqp_intval.rs` (fs int uniforms, `S32_TO_F32 u`),
+`tests/mali_deqp_d/mali_deqp_mixprec.rs`, `tests/mali_glmark2_corpus.rs` (a shader that
 reads `float(int uniform)` in a mediump fragment shader).
 
 ### Step 5: judge width on live nodes only (M2, 34 cases)
@@ -422,7 +422,7 @@ Steps 1, 2 and 4 are ordered by cases and by shared code (`Leaf::Zext` and
 fclane steps 1 to 3, so it is worth scheduling it just before fclane's
 lowering items rather than ahead of them. Step 5 is independent and
 cheapest to verify; it can go first if one session is idle.
-`tests/mali_deqp_mixcol.rs` has 18 `#[ignore]`d tests: the steps above lift
+`tests/mali_deqp_d/mali_deqp_mixcol.rs` has 18 `#[ignore]`d tests: the steps above lift
 `ck_scale`, `ck_scale_highp`, `lz_scale`, `ck_sum`, `ck_rnd_other`,
 `lz_rnd`, `lz_rnd_other` (7), `int_uniform`, `f2i_seq` (2),
 `hp_param`, `hp_seq`, `hp_loop` (3), `f2i_rnd`, `f2i_dead` (2) = 14;
@@ -432,8 +432,8 @@ the other family's text until its step lands.
 ## 6. Files
 
 This note: `docs/notes/mali-mixcol-lowering.md`. The references and test it
-reads: `tools/mali/testdata/deqp_mixcol_*`, `tests/mali_deqp_mixcol.rs`,
-`tests/mali_deqp_colourpair.rs`. The compiler functions named above are in
+reads: `tools/mali/testdata/deqp_mixcol_*`, `tests/mali_deqp_d/mali_deqp_mixcol.rs`,
+`tests/mali_deqp_a/mali_deqp_colourpair.rs`. The compiler functions named above are in
 `src/shaderc/online/mali/nir_fs.rs` and `mod.rs`.
 
 ## 7. Measured sites at a7260420
@@ -441,7 +441,7 @@ reads: `tools/mali/testdata/deqp_mixcol_*`, `tests/mali_deqp_mixcol.rs`,
 HOST-ONLY, a measurement of the 18 `deqp_mixcol_*` references at the tip
 `a7260420` (plan #387, item mixcol-sites). A scratch test compiled each
 pair through `tests/mali_ref::compile_pair` (features `host-test,gpu-mali,
-shaderc-online,no-shader-table`, as `tests/mali_deqp_mixcol.rs`) with
+shaderc-online,no-shader-table`, as `tests/mali_deqp_d/mali_deqp_mixcol.rs`) with
 temporary `eprintln!` markers at every `return Err(MixedPrecision |
 ColourPair | ColourZeroHalf)` and at every setter of `Fs::mixed`; the
 markers and the test were removed again, nothing under `src/` or `tests/`
@@ -450,7 +450,7 @@ the refusal returns; "setters" are the places that set `Fs::mixed` before
 the final check at `mod.rs:1577` (the `FsPrecision::of` flag
 `mixed: prec.mixed` at `nir_fs.rs:4170`, `highp_locals_copy` at `:4239`,
 `fp16_operand` at `:3883`). All 18 texts are the ones of
-`tests/mali_deqp_mixcol.rs` (`REFUSALS`): nothing moved since mixcol-ref.
+`tests/mali_deqp_d/mali_deqp_mixcol.rs` (`REFUSALS`): nothing moved since mixcol-ref.
 
 | reference | text | site | step (design) | step measured |
 |---|---|---|---|---|

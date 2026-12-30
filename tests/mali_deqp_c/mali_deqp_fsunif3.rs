@@ -56,7 +56,7 @@ use crate::mali_ref;
 /// The references the compiler makes byte-equal: `random_34` since plan
 /// #494 fix-cf2a-mixmask (its product's masks pair as in the program that
 /// keeps the varying, `Fs::mix_start`, in an arrangement `Fs::mix_measured`
-/// lets through; tests/mali_deqp_cf2a_mixmask.rs `random34`).
+/// lets through; tests/mali_deqp_a/mali_deqp_cf2a_mixmask.rs `random34`).
 const MATCHED: &[&str] = &["random_34"];
 
 /// The references that compile but differ from their reference (plan #402

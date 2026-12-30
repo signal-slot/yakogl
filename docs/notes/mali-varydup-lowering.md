@@ -8,12 +8,12 @@ Plan #387, item varydupres-refs (ROADMAP stage 5, issue #7). Section 19.1 of
 `docs/notes/mali-deqp-families.md` (tip `e9033663`) counts three small texts
 with no item: `VaryingDuplicate` 50, `AttributeNumbering` 12 and
 `LinkedVertexNotLowered` 8. Their shapes were studied before by misc2
-(`mali-deqp-misc2.md`), board-baseline-rows (`tests/mali_deqp_misc3.rs`)
+(`mali-deqp-misc2.md`), board-baseline-rows (`tests/mali_deqp_nir/mali_deqp_misc3.rs`)
 and varylink2 (`mali-deqp-varylink2.md`). This note measures them again at
 the integration tip and maps every case to a shape, a refusing site and a
 lowering step. It also adds Mesa 26.2.1 references for the shapes no earlier
 reference covers: `tools/mali/testdata/deqp_varydup_*`, pinned by
-`tests/mali_deqp_varydup.rs`. Nothing under `src/` changed.
+`tests/mali_deqp_e/mali_deqp_varydup.rs`. Nothing under `src/` changed.
 
 The texts (`MaliError`, `src/shaderc/online/mali/mod.rs`; each ends in "is
 not lowered yet"):
@@ -186,19 +186,19 @@ inflow can still bring new cases to them, as it brought `const_cf`.
 ## 5. Test
 
 ```text
-cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_varydup
+cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_e -- mali_deqp_varydup::
 ```
 
-`tests/mali_deqp_varydup.rs` has `REFUSED` (all four, whole text),
+`tests/mali_deqp_e/mali_deqp_varydup.rs` has `REFUSED` (all four, whole text),
 `DIFFERS` and `LOWERED` (both empty), and one `#[ignore]`d byte-compare per
 reference. `references_parse` checks the files, each `.license` and the
 fragment word count. `refusals_pinned` checks each outcome. At 349f989f
 (with the manifest fix of section 1 in the working tree): 2 passed, 4
 ignored. The step that lowers a shape moves its entry and drops its
-`#[ignore]` in the same commit, as `tests/mali_deqp_intval5.rs` does. The
+`#[ignore]` in the same commit, as `tests/mali_deqp_c/mali_deqp_intval5.rs` does. The
 existing references a step needs keep their pins in
-`tests/mali_deqp_varylink2.rs`, `tests/mali_deqp_misc2.rs` and
-`tests/mali_deqp_misc3.rs`.
+`tests/mali_deqp_e/mali_deqp_varylink2.rs`, `tests/mali_deqp_d/mali_deqp_misc2.rs` and
+`tests/mali_deqp_nir/mali_deqp_misc3.rs`.
 
 ## 6. Found outside this item
 

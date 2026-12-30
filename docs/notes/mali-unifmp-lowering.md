@@ -6,7 +6,7 @@
 
 **Status: design** (plan #387, item `unifmp-design`). Nothing under `src/`
 changed. The references are `tools/mali/testdata/deqp_unifmp_*` (12 pairs),
-pinned by `tests/mali_deqp_unifmp.rs` (feature set
+pinned by `tests/mali_deqp_e/mali_deqp_unifmp.rs` (feature set
 `--no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table`).
 Everything here was measured **HOST-ONLY at the integration tip
 `8133663ca5da`** (2026-11-27). Line numbers are of that commit. Nothing
@@ -16,7 +16,7 @@ drm-shim's, and every step serves both the Verdin iMX95 and the NanoPC-T6.
 Earlier studies of the same refusal: `docs/notes/mali-deqp-fsunif.md`
 (sites at `7462e3d5`, eight references, `struct_basic` lowered) and
 `docs/notes/mali-deqp-fsunif2.md` (five more, `select.rs:628`);
-`tests/mali_deqp_fsunif3.rs` drew eight `uniform_api.random.*` programs.
+`tests/mali_deqp_c/mali_deqp_fsunif3.rs` drew eight `uniform_api.random.*` programs.
 
 ## 1. The text and its sites
 
@@ -263,7 +263,7 @@ the int and bool arrays have had rows since plan #377), `nir_fs.rs:11122`
   common_subexpression_*`, not of this family. Since plan #543
   after-regress that vertex shader is refused (the exact mediump
   `c / 1.0e2 / 1.0e2` that `propagate_invariance` keeps unfolded,
-  tests/mali_deqp_regress_invcse.rs) and `DIFFERS` is empty; the fragment
+  tests/mali_deqp_d/mali_deqp_regress_invcse.rs) and `DIFFERS` is empty; the fragment
   program is checked beside the highp twin's vertex shader.
   Still refused with this text: `deqp_unifmp_rsg_expr10` and
   `deqp_unif2_fs_other` (a uniform half beside a constant's half as an

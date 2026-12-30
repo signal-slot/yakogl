@@ -13,7 +13,7 @@
 //!   (`uniform_api.value.initial.render.{basic,basic_array}.sampler*_vertex`),
 //!   `tv_rnd_2d` (`uniform_api.random.30`), `tv_rnd_cube_array` (`.33`);
 //! - `TexKind` (fragment shaders, the cases new at the tip; the 27 of
-//!   `37305608` are `deqp_fmaloc_tk_*`, pinned in `tests/mali_deqp_fmaloc.rs`):
+//!   `37305608` are `deqp_fmaloc_tk_*`, pinned in `tests/mali_deqp_b/mali_deqp_fmaloc.rs`):
 //!   `tk_rnd_proj_swizzle` (`shaders.random.texture.fragment.131`),
 //!   `tk_rnd_proj_sum` (`.142`), `tk_rnd_bias_fragcolor` (`.124`),
 //!   `tk_rnd_bias_two` (`.41`), `tk_rnd_bias_proj` (`.108`),

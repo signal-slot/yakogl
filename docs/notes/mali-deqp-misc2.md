@@ -203,7 +203,7 @@ docs/notes/mali-deqp-misc2.md section 2 (e.g. TexLanes is struct.uniform.sampler
 AlgebraicForm's two random cases are random.comparison_ops.fragment.13/46, Rebalance is
 functions.misc.multi_arg_float_*, invariance.*.common_subexpression_1 and random.all_features).
 
-New Mesa 26.2.1 references (tools/mali/testdata/deqp_misc2_*, test tests/mali_deqp_misc2.rs, 10 ignored with
+New Mesa 26.2.1 references (tools/mali/testdata/deqp_misc2_*, test tests/mali_deqp_d/mali_deqp_misc2.rs, 10 ignored with
 their refusal pinned; refusals_pinned passes): invariant_cse, invariant_posonly, rebalance_funcsum_fs,
 rebalance_invariant, rebalance_random_fs, rebalance_random_vs, algebraic_random13, algebraic_random46,
 attrnum_zero_lanes, attrnum_dead_attrs.
@@ -261,17 +261,17 @@ section 4 asked for.
   `cond_mat3` loads a v4 and an f32 (`index` 0 and 1: three floats of column 0
   and the first of column 1); `vec4(mat4)` reads column 0 only, one load. This is what
   `compile_vs_mapped_blocks` must produce from the link's location map.
-- **Test.** `tests/mali_deqp_misc3.rs`: eight `#[ignore]`d byte-compares and
+- **Test.** `tests/mali_deqp_nir/mali_deqp_misc3.rs`: eight `#[ignore]`d byte-compares and
   `refusals_pinned`, which pins the link's refusal (`the Valhall back end of
   a vertex shader at the link's attribute locations is not lowered yet`).
   They compile the way `glBindAttribLocation` + `glLinkProgram` do
-  (`compile_bound`, as `tests/mali_deqp_defects.rs`).
+  (`compile_bound`, as `tests/mali_deqp_b/mali_deqp_defects.rs`).
 
 ## 7. Measured sites at `31a4a6c1`
 
 Plan #387, item `misc2-sites`. Tip: `31a4a6c1184a5cc5a18c6be9eb2bb024b29842ac`.
 Method: a scratch test (not committed) loaded each `deqp_misc2_*` pair through
-`mali_ref::compile_pair`, as `tests/mali_deqp_misc2.rs` does (features
+`mali_ref::compile_pair`, as `tests/mali_deqp_d/mali_deqp_misc2.rs` does (features
 `host-test,gpu-mali,shaderc-online,no-shader-table`). Every
 `MaliError::{Rebalance,Invariant,AlgebraicForm,AttributeNumbering}` in
 `glsl.rs`, `nir.rs` and `nir_fs.rs` printed `file!():line!()` when built

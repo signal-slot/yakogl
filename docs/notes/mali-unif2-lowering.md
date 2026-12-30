@@ -6,7 +6,7 @@
 
 Plan #387, item unif2-design: a design, no code. It takes the 15 shapes of
 `docs/notes/mali-deqp-unif2.md` (`tools/mali/testdata/deqp_unif2_*`,
-`tests/mali_deqp_unif2.rs`) and says how Mesa 26.2.1 lays out and loads each
+`tests/mali_deqp_e/mali_deqp_unif2.rs`) and says how Mesa 26.2.1 lays out and loads each
 uniform, where the compiler refuses it, which mechanism lifts the refusal, and
 in which one-session steps. The vertex int and mediump uniform shapes are the
 design of intval step 3 (item vs16-design,
@@ -196,14 +196,14 @@ Design: the compile record says which words are bools, the draw expands them.
 row's words at `frame.rs:3010-3020`). A host test in `src/mali/frame_tests.rs`
 (`PushWord::UniformBool` of 1 gives `0xFFFFFFFF`) and one in the compiler's
 tests (the `FauWord` of `uniapi_bool_vs`). It changes the record of every shader
-that reads a bool, so `tests/mali_deqp_intval.rs`'s two pins and
-`tests/mali_deqp_unitype.rs`'s `vsbvec3` compare *program words* (unchanged) and
+that reads a bool, so `tests/mali_deqp_c/mali_deqp_intval.rs`'s two pins and
+`tests/mali_deqp_e/mali_deqp_unitype.rs`'s `vsbvec3` compare *program words* (unchanged) and
 a record round trip only.
 
 ## 6. Steps, one session each
 
 Order is by cases and by what must come first. Each step moves its shapes
-from `REFUSED` to `LOWERED` in `tests/mali_deqp_unif2.rs` in the same commit,
+from `REFUSED` to `LOWERED` in `tests/mali_deqp_e/mali_deqp_unif2.rs` in the same commit,
 removes the `#[ignore]`, and pins the refusal that remains where a shape is
 not yet byte-equal.
 
@@ -260,10 +260,10 @@ step 6's chain; fragment: as the other two), `arr_int_array` (vertex: intval
 step 3). The first action after the code is to run each pair and read the
 refusal that follows: the one this design predicts is `FragColorLane` on the
 fragment halves, and none on `arr_bool_array`'s vertex once step 6 is in.
-Pinned tests most at risk: `tests/mali_deqp_uniarray.rs` (every `float_const_*`,
+Pinned tests most at risk: `tests/mali_deqp_e/mali_deqp_uniarray.rs` (every `float_const_*`,
 `vec{2,3,4}_const_*`, `loop_*_fs`, `dyn_vec*`: they use `array_element` and the
-`push_uniform` split rows), `tests/mali_deqp_intval.rs` (`uniapi_*`, scalar bool),
-`tests/mali_deqp_unitype.rs` (`vsbvec3`, `fsivec4`, `fsmulti`), the case 108,
+`push_uniform` split rows), `tests/mali_deqp_c/mali_deqp_intval.rs` (`uniapi_*`, scalar bool),
+`tests/mali_deqp_e/mali_deqp_unitype.rs` (`vsbvec3`, `fsivec4`, `fsmulti`), the case 108,
 122 and 166 references in `src/shaderc/online/mali/tests.rs` (the
 `uniidx_*`, `intuni_*`, `unitype_166*` pins), `tests/mali_fau_page.rs`
 (`sel_u_fau65`: the push order of many words).
@@ -293,9 +293,9 @@ Un-ignores: `fs_struct_uniform` (needs the fragment bool/bvec compare of
 intval and the colour), `vs_struct_uniform` (needs intval step 3 for the int
 compares; after it, only the member arrays are this step), `arr_struct_array`
 (2 cases; vertex only, the FS is `gl_FragColor = v_color`, so this is the first
-of the three that can go green). Risk: `tests/mali_deqp_unitype.rs`
+of the three that can go green). Risk: `tests/mali_deqp_e/mali_deqp_unitype.rs`
 (`vsstruct_partial`, `vsstruct_rip`, `vsstruct_add`, `vsapi_struct`),
-`tests/mali_deqp_uniarray.rs` (`struct`, `struct_member_vs/fs`).
+`tests/mali_deqp_e/mali_deqp_uniarray.rs` (`struct`, `struct_member_vs/fs`).
 
 **Step 6 (M4, bvec / bool compare chain in the vertex walk, 67 cases).**
 `nir::vs_reduce` (`nir.rs:3612-3700`): today `Ball` of `Ieq` against one
@@ -323,7 +323,7 @@ base2)`, `w1 != w2`), form `MKVEC.v2i16 rX, uA.wX.h0, uB.wY.h0`. A new
 handling in `select`), then consumed by the `FMA.v2f16` operand. Un-ignores
 `fs_other` (its colour lanes are two operations on pairs; the pair of
 `FMA.v2f16 r0, u3.w1, r0^.h00` is existing; the colour is the existing `MKVEC
-r2, r0^.h0, u4.w1.h0`). Risk: `tests/mali_deqp_mixprec.rs`, `mali_fs_arith.rs`,
+r2, r0^.h0, u4.w1.h0`). Risk: `tests/mali_deqp_d/mali_deqp_mixprec.rs`, `mali_fs_arith.rs`,
 `mali_fragment_random.rs` (the pair forms).
 
 **Step 8 (M6, a mat3 array element, 1 case).** `array_element` takes
@@ -389,13 +389,13 @@ See also `docs/notes/mali-deqp-unif2.md` (shapes, counts, references),
 Measured at the integration tip `a7260420` (2026-11-21). Method: every
 `tools/mali/testdata/deqp_unif2_*` reference, and the `deqp_uniarray_*` ones, went
 through `mali_ref::compile_pair` (the vertex and fragment shader compiled,
-relinked and linked, as `tests/mali_deqp_unif2.rs` does; features
+relinked and linked, as `tests/mali_deqp_e/mali_deqp_unif2.rs` does; features
 `host-test,gpu-mali,shaderc-online,no-shader-table`) in a scratch test that was
 not committed. The site is the `file:line` of the last `Err(MaliError::..)` /
 `ok_or(MaliError::..)` raised before the refusal, from a temporary local rewrite of
 those 376 constructors that was reverted (nothing under `src/` or `tests/` is
 changed by this section). Lines are those of `a7260420`; they drift. The text
-equals the one `tests/mali_deqp_unif2.rs` pins in every row. "Step" is
+equals the one `tests/mali_deqp_e/mali_deqp_unif2.rs` pins in every row. "Step" is
 section 6's, or the owner of section 4a of `mali-lowering-schedule.md`.
 
 | Reference | Text (short) | Site | Step |

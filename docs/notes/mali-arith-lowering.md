@@ -159,9 +159,9 @@ Section 6 said the sites were read, not measured. They are now measured at the i
 (a throw-away `git worktree`, not committed) in which every `Err(MaliError::Arithmetic | FsOperandForm | Rebalance)`
 construction in `glsl.rs`, `nir.rs`, `nir_fs.rs` and `vec16.rs` also printed its `file:line` (line numbers unchanged,
 so they are the tip's), and a scratch test that loads each of the 144 `deqp_arith_*` references and calls
-`mali_ref::compile_pair` like `tests/mali_deqp_arith.rs` (features `host-test,gpu-mali,shaderc-online,no-shader-table`).
+`mali_ref::compile_pair` like `tests/mali_deqp_a/mali_deqp_arith.rs` (features `host-test,gpu-mali,shaderc-online,no-shader-table`).
 The site is the last construction printed before the refusal returned. Results: 144 of 144 refuse, none compiles, and
-the refusal text of every one is the one `tests/mali_deqp_arith.rs` pins (`ARITH` 123, `OPERAND` 20, `CHAIN` 1:
+the refusal text of every one is the one `tests/mali_deqp_a/mali_deqp_arith.rs` pins (`ARITH` 123, `OPERAND` 20, `CHAIN` 1:
 the column "Text"). The per-step reference counts of the section 3 table **do not change** (12, 17, 21, 14, 26, 6, 20, 12, 1,
 13, 2 = 144; the step column below is computed from the shape rules of 3.1 and gives exactly these), but 36 references
 sit at a site other than the one section 2's arm table names. Line numbers are of the tip and drift with every compiler commit: re-measure
@@ -406,7 +406,7 @@ Changes:
 5. `other.frcp`, `random.frcp` (mediump): `1.0 / x` of a varying lane: `Frcp` arm, no multiply
    (`other_frcp_fs_none`: `FRCP.f16`, `FADD.v2f16 .. 0x3C000000.neg.h11`).
 
-Un-ignore (`tests/mali_deqp_arith.rs`, move each from `REFUSED` to `LOWERED` and un-`#[ignore]`):
+Un-ignore (`tests/mali_deqp_a/mali_deqp_arith.rs`, move each from `REFUSED` to `LOWERED` and un-`#[ignore]`):
 `deqp_arith_matrix_div_fs_{highp,mediump}`, `op_binary_div_assign_fs_*`, `op_binary_div_fs_*`, `op_common_mod_fs_*`,
 `op_common_smoothstep_fs_*`, `other_frcp_fs_none`, `random_frcp_fs_mediump`. (`refusals_pinned` forces both.)
 Unblocks: `shaders.operator.binary_operator.{div,div_assign}`, `shaders.matrix.div*`, `shaders.operator.common_functions.{mod,smoothstep}`,
@@ -488,7 +488,7 @@ Un-ignore: `deqp_arith_op_angle_{sin,cos}_fs_*`, `op_exponential_{log,log2,pow}_
   (`gm2_fsmisc_4`: `smoothstep(0.25, 0.75, x)` folds to `(x - 0.25) * 2.0`, the constant branch of the `Frcp`
   arm: it must not change), and `sqrt`/`pow`.
 - `tests/mali_vs_arith.rs`: untouched by 1a/1b unless `transc32` is shared into the vertex emit (step 2).
-- `tests/mali_deqp_mixprec.rs`, `mali_deqp_fclane.rs`, `mali_deqp_intval.rs`, `mali_deqp_misc.rs`: ignored/LOWERED lists
+- `tests/mali_deqp_d/mali_deqp_mixprec.rs`, `mali_deqp_fclane.rs`, `mali_deqp_intval.rs`, `mali_deqp_misc.rs`: ignored/LOWERED lists
   that move when an arm they pin starts to compile: re-run them; a test that began to compile with other words
   moves to `DIFFERS`, never silently.
 - the unit tests of `nir_fs.rs`/`emit.rs`/`tests.rs` that pin refusal texts (`MaliError::Arithmetic` of a `/`): grep
@@ -496,8 +496,9 @@ Un-ignore: `deqp_arith_op_angle_{sin,cos}_fs_*`, `op_exponential_{log,log2,pow}_
 - Plan 377 (`lower-constop`) touches the same arms (`Frcp`, `Fsin`: the constant folds): merge after it; the
   `Frcp` arm's constant branch is its.
 
-Commands: `cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_arith`
-(the file's header); also `--test mali_fs_arith --test mali_vs_arith --test mali_glmark2_corpus --test mali_deqp_mixprec`.
+Commands: `cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_a -- mali_deqp_arith::`
+(the file's header); also `--test mali_fs_arith --test mali_vs_arith --test mali_glmark2_corpus` and, with the same flags,
+`--test mali_deqp_d -- mali_deqp_mixprec::`.
 `cargo fmt --check` on the files touched; do not run `tools/check.sh`.
 
 ## 5. The later steps

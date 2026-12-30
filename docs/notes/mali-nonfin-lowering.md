@@ -7,7 +7,7 @@
 **Status: design** (plan #387, item `nonfinite-design`; issue #20). Nothing
 under `src/` changed. The references are
 `tools/mali/testdata/deqp_nonfin_*` (seven pairs) and are pinned by
-`tests/mali_deqp_nonfin.rs`. Measured HOST-ONLY at the integration tip
+`tests/mali_deqp_d/mali_deqp_nonfin.rs`. Measured HOST-ONLY at the integration tip
 **`8133663ca5da`** and at the compiler train's result commit **`224cc3f77f4a`**
 (item `intval-rest`, branch `connected/01a21c00-5315-…`, not landed yet).
 Nothing in this note was run on a board. The board rows it starts from are the
@@ -195,8 +195,8 @@ take one of its own.
 
 ## 5. The test
 
-`tests/mali_deqp_nonfin.rs`:
-`cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_nonfin`.
+`tests/mali_deqp_d/mali_deqp_nonfin.rs`:
+`cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_d -- mali_deqp_nonfin::`.
 At `8133663c` and at `224cc3f7`: 2 pass, 7 ignored.
 
 - `references_load` checks that every `deqp_nonfin_*` reference is listed, has

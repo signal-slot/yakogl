@@ -41,7 +41,7 @@
 //! | `c3_matsub_mat3_static_loop_write_static_read` | `indexing.matrix_subscript.mat3_static_loop_write_static_read_fragment` | refused (`ColourForm`) |
 //!
 //! `operator.unary_operator.minus.mediump_vec4_fragment` is
-//! `deqp_cfdead_rl_minus_vec4` (tests/mali_deqp_cfdead.rs), byte-equal by
+//! `deqp_cfdead_rl_minus_vec4` (tests/mali_deqp_a/mali_deqp_cfdead.rs), byte-equal by
 //! the same lowering and compared here too ([`minus_mediump`]), not
 //! committed twice.
 //!
@@ -74,7 +74,7 @@ fn minus_lowp() {
 }
 
 /// `-in0` of `in0 = v_in0.yzwx` at mediump: the reference of
-/// tests/mali_deqp_cfdead.rs, lowered by C2.
+/// tests/mali_deqp_a/mali_deqp_cfdead.rs, lowered by C2.
 #[test]
 fn minus_mediump() {
     mali_ref::assert_matches("deqp_cfdead_rl_minus_vec4");

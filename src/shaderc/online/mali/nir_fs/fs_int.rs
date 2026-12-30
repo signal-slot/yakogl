@@ -389,7 +389,7 @@ impl<'s> Fs<'s> {
              * scalar_conversion.{fragment,combined}.58: `ICMP_OR.u32.ne.m1`
              * of the word, its `MUX.v2i16`, then `S32_TO_F32` and `FADD.f32
              * .h0`; select_highp.rs emits the float at the store, after
-             * the `MUX`, tests/mali_deqp_i2fbool.rs) */
+             * the `MUX`, tests/mali_deqp_c/mali_deqp_i2fbool.rs) */
             /* `float(int(o))` of an fp16 uniform's lane: lower_precision
              * converts the operand of the `f2i32` it leaves at 32 bits,
              * and `i2f32(f2i32(a@32))` is `ftrunc(a)` (nir_opt_algebraic.py:

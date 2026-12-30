@@ -7,7 +7,7 @@
 Date 2026-11-28. Plan #387 item `varyres-refs` (stage 5, issue #7; NanoPC-T6
 Mali-G610, and the Verdin iMX95 Mali-G310, whose words are the G610's,
 `mali-g310-vs-g610.md`). It adds 26 Mesa 26.2.1 references
-(`tools/mali/testdata/deqp_varyres_*`) and `tests/mali_deqp_varyres.rs`. It
+(`tools/mali/testdata/deqp_varyres_*`) and `tests/mali_deqp_e/mali_deqp_varyres.rs`. It
 changes no code. **HOST-ONLY**: compile and link outcomes, nothing ran on a
 board.
 
@@ -143,7 +143,7 @@ existing `deqp_gaps_mixprec_fs_varying_other` and was not drawn again.
 | `rnd_swz36` | `random.swizzle.fragment.36` | VR3 | refused `:11261` | differs: `vs.varying` 13/8 |
 | `rnd_swz47` | `random.swizzle.fragment.47` | VR3 | refused `:11261` | differs: `fs.fragment` 11/11 |
 
-"n/m" is our words / Mesa's. `tests/mali_deqp_varyres.rs` pins all 26 as
+"n/m" is our words / Mesa's. `tests/mali_deqp_e/mali_deqp_varyres.rs` pins all 26 as
 refused with the whole `FsVaryingLoad` text (`REFUSED`; `LOWERED` and
 `DIFFERS` empty). When train 3c lands `81b3ce19` (or its successor), the
 three byte-equal ones move to `LOWERED`, the three link-offset ones get the
@@ -194,7 +194,7 @@ tools/mali/deqp-host-measure.sh --cts "$CONNECTED_DEPS_DIR/VK-GL-CTS" --out "$PW
 awk -F'\t' '$8 ~ /fragment varying load/' build/measure/measure.tsv     # the 124
 tools/mali/deqp_ref.sh <case>.vert <case>.frag tools/mali/testdata/deqp_varyres_<name> --instrument shim
 tools/mali/nir_refs.sh 'deqp_varyres_*'
-cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_varyres
+cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_e -- mali_deqp_varyres::
 ```
 
 ## 8. Train 5e (plan #387 item `mali-train-5e`): what landed

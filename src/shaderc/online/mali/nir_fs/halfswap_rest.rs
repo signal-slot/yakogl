@@ -3,7 +3,7 @@
 //! The fp16 swizzle forms of contracts C7 and C8 of plan #494's
 //! design-halfswap-rest, which need no re-pairing of two conversions'
 //! halves (C1's `MKVEC.v2i16`): each a call from the site that refused it
-//! as `ColourForm` (tests/mali_deqp_halfswap_rest.rs). C4 (a `mat2`
+//! as `ColourForm` (tests/mali_deqp_c/mali_deqp_halfswap_rest.rs). C4 (a `mat2`
 //! varying's increment or decrement: `MKVEC.v2i16 r0, r0^.h0, r2^.h0` of
 //! its two column conversions) needs C1; C5 is the vertex side
 //! (docs/notes/mali-fcr4-lowering.md, steps FC-R4e and FC-R4f).

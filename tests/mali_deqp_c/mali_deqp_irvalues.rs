@@ -12,7 +12,7 @@
 //!
 //! No byte-compare passes yet. random.79's reference
 //! (`tools/mali/testdata/deqp_newtext_values_random79`, Mesa 26.2.1's G610
-//! drm-shim, `--zero-uniforms`; `tests/mali_deqp_newtext.rs` keeps it) was
+//! drm-shim, `--zero-uniforms`; `tests/mali_deqp_d/mali_deqp_newtext.rs` keeps it) was
 //! refused next with "an integer or boolean value" (the vsuniarr2
 //! compare-chain IntValue, `nir.rs` `vs_chain_step`, plan #377
 //! lower-vsuniarr2-rest). Since plan #494 fix-vs-chain-member16 the chain

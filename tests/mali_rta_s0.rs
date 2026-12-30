@@ -27,8 +27,8 @@
 //! the vertex FAU words and code differ), and the cases whose program dEQP does not log
 //! (`flush_finish.*`, `state_query.shader.program_active_uniform_types`,
 //! `state_query.shader.uniform_value_sampler`: their programs are pinned by
-//! tests/mali_fs_transc_chain.rs, tests/mali_deqp_stateq_uniform_types.rs and
-//! tests/mali_deqp_texhighp.rs).
+//! tests/mali_fs_transc_chain.rs, tests/mali_deqp_d/mali_deqp_stateq_uniform_types.rs and
+//! tests/mali_deqp_e/mali_deqp_texhighp.rs).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_rta_s0

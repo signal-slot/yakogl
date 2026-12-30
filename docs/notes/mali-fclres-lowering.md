@@ -9,7 +9,7 @@ No change under `src/` is part of it. It continues
 [`mali-fclane-lowering.md`](mali-fclane-lowering.md) (mechanisms A to E, the
 first design) and [`mali-deqp-fclane.md`](mali-deqp-fclane.md) (the first 20
 references), after `fclane-lower-1` landed mechanism A, B and part of D
-(`tests/mali_deqp_fclane.rs` `LOWERED`: `mat_cols_sum`, `mat_elem_pairs`,
+(`tests/mali_deqp_b/mali_deqp_fclane.rs` `LOWERED`: `mat_cols_sum`, `mat_elem_pairs`,
 `mat_vec_lanes`, `op_pair_{xyz,xyzw,yz}`, `struct_fields`, `tex_coord_ramp`,
 `tex_zw_lane`, `varying_merged`). Every count here is a host first-refusal
 count (compile and link outcomes of `deqp-gles2` against the Mali C pair),
@@ -66,7 +66,7 @@ tools/mali/deqp-host-measure.sh --cts "$CONNECTED_DEPS_DIR/VK-GL-CTS" --out "$PW
 
 `L` is a varying lane, `U` a uniform word, `K` a constant. The reference
 column names the pinned Mesa 26.2.1 references of the shape: **new** ones
-are `tools/mali/testdata/deqp_fclres_*` (this item, `tests/mali_deqp_fclres.rs`),
+are `tools/mali/testdata/deqp_fclres_*` (this item, `tests/mali_deqp_b/mali_deqp_fclres.rs`),
 the others were drawn by earlier items and are still refused with this text
 at the tip.
 
@@ -103,7 +103,7 @@ that had none, or none at their precision.
 
 ## 3. Mesa's words per new reference
 
-`tests/mali_deqp_fclres.rs` pins all 22 as refused with the text above
+`tests/mali_deqp_b/mali_deqp_fclres.rs` pins all 22 as refused with the text above
 (`REFUSED`; `references_parse` checks each `fs.fragment` word count in
 `FS_WORDS`). The words are the `text` of each `expect.json`'s `fs.fragment`
 region. Common frame (as in the first design's section 1): `ATEST` of the
@@ -284,7 +284,7 @@ a few minutes on 4 cores; the 5,677 took about 15).
 Order: by cases, then by what each needs. Re-run section 1's instrument at
 the start of each step (the lines move as other items land in `nir_fs.rs`).
 Each step moves its references from `REFUSED` to `LOWERED` in
-`tests/mali_deqp_fclres.rs` (and the earlier references of the shape in
+`tests/mali_deqp_b/mali_deqp_fclres.rs` (and the earlier references of the shape in
 their own files) in the same commit; a shape Mesa compiles differently stays
 refused, it does not become `DIFFERS`.
 
@@ -341,7 +341,7 @@ refused, it does not become `DIFFERS`.
    12641 (`link_conv_random`, `mixcol_lz_rnd`, `mixcol_ck_rnd_other`).
 
 Risks: steps 1 and 2 change `vectorise`, the function every colour passes;
-run `tests/mali_deqp_fclane.rs`, `mali_deqp_colourpair.rs`,
+run `tests/mali_deqp_b/mali_deqp_fclane.rs`, `mali_deqp_colourpair.rs`,
 `mali_deqp_highpfs.rs`, `mali_deqp_mixprec*.rs` and the glmark2 corpus tests
 after each (the first design's section 6 lists the rest). Step 5 changes
 vertex words: the vertex references of the varylink and matrix families must
@@ -381,7 +381,7 @@ dEQP groups and forecast.
 
 - This note; references `tools/mali/testdata/deqp_fclres_*.{vert,frag,expect.json}`
   (22, each `.vert`/`.frag` with a `.license` naming its dEQP case);
-  `tests/mali_deqp_fclres.rs`.
-- Run: `cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_fclres`.
+  `tests/mali_deqp_b/mali_deqp_fclres.rs`.
+- Run: `cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_b -- mali_deqp_fclres::`.
 - Not yet in a `tools/check.sh` row (the Mali family rows list each
   `tests/mali_deqp_*.rs` by name).

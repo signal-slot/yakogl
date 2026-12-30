@@ -10,7 +10,7 @@ measures the three texts again at the integration tip, puts every
 first-refusal case into a step, and draws the Mesa 26.2.1 references for the
 shapes that no `deqp_texmisc_*` / `deqp_fmaloc_*` reference covers
 (`tools/mali/testdata/deqp_texmiscres_*`, pinned by
-`tests/mali_deqp_texmiscres.rs`). It builds on the design
+`tests/mali_deqp_e/mali_deqp_texmiscres.rs`). It builds on the design
 [`mali-texmisc-lowering.md`](mali-texmisc-lowering.md) (TV1, TK1-TK3, FC0-FC2)
 and the reference note [`mali-deqp-texmisc.md`](mali-deqp-texmisc.md), whose
 section 4 has the six steps the schedule calls `texmisc-lower-1..6`
@@ -472,7 +472,7 @@ tools/mali/testdata/deqp_texmiscres_<shape> --instrument shim`. This is Mesa
 | `fcm_rnd_cube_bias_neg` | `shaders.random.texture.fragment.37` | 29 | TK-C (was FC-G) | `FMA.v2f16 r0, u2.w1, u2.w0, r0^.neg` (the fp16 negation folded into an FMA), the cube sequence of a computed direction, the bias `x * x` fp32, the pack, `cube.computed_bias` |
 | `fcm_rnd_exp_int_lanes` | `shaders.random.exponential.fragment.15` | 32 | FC-X | `FROUND.f32.rtz` of the two varyings, `FADD.f32 r.h0` narrowing, `MKVEC.v2i16 r, 0x0.h0, r^.h0`, `FMA.v2f16 r, r^, u2.w0, 0x0.neg`; per lane `F16_TO_F32`, `FMA_RSCALE.f32 .. 0x3F800000, 0x0.neg, r3` (`r3` = `u2.w1`), `F32_TO_S32`, `FEXP.f32`; `V2F32_TO_V2F16` per pair |
 
-All 27 are refused at the tip (`tests/mali_deqp_texmiscres.rs` `REFUSED`;
+All 27 are refused at the tip (`tests/mali_deqp_e/mali_deqp_texmiscres.rs` `REFUSED`;
 `LOWERED` and `DIFFERS` are empty): 25 with their case's text of the three,
 `fcm_rnd_cmp_ops` with the mediump-uniform text its case has now (its group
 FC-E6 has no case left in section 4; the reference stays as the byte
@@ -484,7 +484,7 @@ section 4 has a reference.
 
 | Order | Step | Cases | Needs | Can start |
 |--:|---|--:|---|---|
-| 1 | **1** TV1 / TV1c | 61 | `intval-vs16` M4, **landed** (`vsapi_mat2` is byte-equal in `tests/mali_deqp_unitype.rs`, `nir.rs` `vs_cmp_and`): extend its fold to `VsTex { medium }` operands at `nir.rs:7885`. TV1c also needs a constant-direction cube sequence in the vertex walk that is not folded. TV-R3 needs vs16's uniform words beside it, and TV-R4 needs vsuarr VA1's `ivecN ==` select chain (landed, `00ec223e`) beside it. 21 `_both` cases also need their fragment partner (fclane / TexCoord, `mali-deqp-texmisc.md` 1.1) | now (`src/shaderc/online/mali/**` is held by the trains) |
+| 1 | **1** TV1 / TV1c | 61 | `intval-vs16` M4, **landed** (`vsapi_mat2` is byte-equal in `tests/mali_deqp_e/mali_deqp_unitype.rs`, `nir.rs` `vs_cmp_and`): extend its fold to `VsTex { medium }` operands at `nir.rs:7885`. TV1c also needs a constant-direction cube sequence in the vertex walk that is not folded. TV-R3 needs vs16's uniform words beside it, and TV-R4 needs vsuarr VA1's `ivecN ==` select chain (landed, `00ec223e`) beside it. 21 `_both` cases also need their fragment partner (fclane / TexCoord, `mali-deqp-texmisc.md` 1.1) | now (`src/shaderc/online/mali/**` is held by the trains) |
 | 2 | **2** FC1 | 32 | `alu16` arms for `Fabs` (2 and 4 lanes), an odd width (3 = pair + lone lane), `lone16` of a narrowed `I2f`/`Ftrunc` lane, the zero-half pair (`:4269`) for `mat4`. Smallest first: `tm_fcm_int_to_float`, then widths 2, 3 and 4. 3 bool-lane cases need `intval-rest`'s `i2b` (landed in train 1) | now |
 | 3 | **3** and **4** (one look-up session) | 28 + 26 | the liveness pass is in place (4.3). The projection divide first (28, the larger half now), then the 8.8 pack for D2 (`LodMode::ComputedBias` for `dim: D2`). TK-P2's computed coordinates use fmaloc's `coord_lane` sums; the int lanes of `.45`, `.98` and `.119` are intval. TK-PA's case meets the arithmetic family's `atan` after its look-up (expected, not measured) | after step 2 or beside it (different functions of `nir_fs.rs`) |
 | 4 | **TM1** | 3 | step 4's bias arm: a constant-zero bias is a plain look-up; `.75` also needs step 3's projection of constants folded | with steps 3 and 4 |

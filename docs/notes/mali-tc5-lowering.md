@@ -7,10 +7,10 @@ Plan #387, item `tc5-refs`, at `758a4bb0a`. Design and Mesa 26.2.1 references on
 [`mali-texcoord-lowering.md`](mali-texcoord-lowering.md) (steps TC1-TC5; this note is its TC2b and TC5)
 and [`mali-texmiscres-lowering.md`](mali-texmiscres-lowering.md) (steps `texmisc-lower-1..6`, TM1, TM2).
 Neither note was edited. The references are `tools/mali/testdata/deqp_tc5_*`, pinned by
-`tests/mali_deqp_tc5.rs`.
+`tests/mali_deqp_d/mali_deqp_tc5.rs`.
 
 ```text
-cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_tc5
+cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_d -- mali_deqp_tc5::
 ```
 
 ## 0. Summary

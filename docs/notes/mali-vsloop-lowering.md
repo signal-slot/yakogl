@@ -27,10 +27,10 @@ Read with:
 
 This item adds 16 references `tools/mali/testdata/deqp_vsloop_*` (with
 `.license` and `.nir.sha` files), the tables `G310_SHAPES` and `SAME_WORDS`
-and three tests in `tests/mali_deqp_vsloop.rs`, and this note:
+and three tests in `tests/mali_deqp_nir/mali_deqp_vsloop.rs`, and this note:
 
 ```text
-cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_vsloop
+cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_nir -- mali_deqp_vsloop::
 ```
 
 ## 0. Result in brief
@@ -221,13 +221,13 @@ is measured against the case's own Mesa words, or its reference's.
   - **V1b.** The `wrapper_unroll` pass of the uniform/dynamic
     `unconditional_break` in Mesa's fp16 form: `V2F32_TO_V2F16`, then
     `MUX.v2i16` on the `0 < bound` mask (`deqp_loops2_vs_for_uni_unconditional_break`,
-    `tests/mali_deqp_loops2.rs` DIFFERS on `cbb6b45b`). It is the vertex use
+    `tests/mali_deqp_nir/mali_deqp_loops2.rs` DIFFERS on `cbb6b45b`). It is the vertex use
     of the mediump pair carrying V3 needs, so it may land with V3.
 
 ### V2: kept loops that compile already (21 lines): no LoopVertex work
 
 - **Shared with:** design **S8** (landed in trains 1 and 2;
-  `tests/mali_deqp_loops2.rs` `COMPILED`).
+  `tests/mali_deqp_nir/mali_deqp_loops2.rs` `COMPILED`).
 - **Forecast:** all 21 left LoopVertex after the G310 run. That is measured
   at the tip: 18 `basic_*_float` and 3 `101_iterations`. Their words are
   Mesa's plus the loop cap (3 words, or 4 after a float test). The cap is a
@@ -355,7 +355,7 @@ has already taken 21.
 
 ## 5. The test
 
-`tests/mali_deqp_vsloop.rs` (plan #402 `ref-vsloop`) gains:
+`tests/mali_deqp_nir/mali_deqp_vsloop.rs` (plan #402 `ref-vsloop`) gains:
 
 - `G310_SHAPES`: the 16 references, each with its step and its tip outcome.
   An outcome is `Refused(text)` or `Compiled { ours, mesa }`. A `Refused`
@@ -369,7 +369,7 @@ has already taken 21.
 - `refusals_pinned` counts the new files with the old tables.
 
 A step that moves an entry moves it in the same commit. The kept-loop
-references compare through `CapEdit`, as `tests/mali_deqp_loops2.rs`
+references compare through `CapEdit`, as `tests/mali_deqp_nir/mali_deqp_loops2.rs`
 `COMPILED` does.
 
 ## 6. Caveats

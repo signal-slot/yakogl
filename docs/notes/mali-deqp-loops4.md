@@ -23,7 +23,7 @@ References are `tools/mali/testdata/deqp_loops4_<shape>.{vert,frag,expect.json}`
 drawn with `tools/mali/deqp_ref.sh <vert> <frag> <prefix> --instrument shim`
 (the shim built into `$CONNECTED_DEPS_DIR/mesa-shim` by
 `tools/mali/drm_shim_ref.sh build`, Mesa 26.2.1) and pinned by
-`tests/mali_deqp_loops4.rs`.
+`tests/mali_deqp_d/mali_deqp_loops4.rs`.
 
 | reference | dEQP case (`functional.shaders.loops.`) | loop | words (position / varying / fragment) | refusal at the tip | S8 sub-step |
 | --- | --- | --- | --- | --- | --- |
@@ -39,7 +39,7 @@ drawn with `tools/mali/deqp_ref.sh <vert> <frag> <prefix> --instrument shim`
 
 The refusal is `MaliError::LoopVertex` ("a loop in a vertex shader") for all
 nine, asserted by `refusals_pinned`. `compares` holds the `#[ignore]`d byte
-compares; they become `CapEdit` compares (see `tests/mali_deqp_loops.rs`) when
+compares; they become `CapEdit` compares (see `tests/mali_deqp_d/mali_deqp_loops.rs`) when
 S8 lands, and the entries move from `REFUSALS` to `MATCHED` in that commit.
 
 The word counts of the varying program follow the bound, not the precision:

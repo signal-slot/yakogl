@@ -20,7 +20,7 @@
 //!   varyings are constants and uniforms alone.
 //!
 //! Four more cases are the pairs of `deqp_vsunif_{vec2_dynwrite,tmp_dynwrite,
-//! mat2_dynwrite,varying_array}` (`tests/mali_deqp_vsunif.rs`). Every pair is
+//! mat2_dynwrite,varying_array}` (`tests/mali_deqp_nir/mali_deqp_vsunif.rs`). Every pair is
 //! the case's own, verbatim from the `.qpa`; every reference was drawn with
 //! `tools/mali/deqp_ref.sh --instrument shim` (Mesa 26.2.1's G610 drm-shim,
 //! `--uniform-values`) and `tools/mali/nir_refs.sh` wrote the `.nir.sha`.

@@ -74,7 +74,7 @@ MESA_SHIM_WORK="$CONNECTED_DEPS_DIR/mesa-shim" tools/mali/deqp_ref.sh \
 ```
 
   The G310 needs no separate reference (`mali-g310-vs-g610.md`).
-- `tests/mali_deqp_irindex.rs` pins the nine references. At the tip all nine
+- `tests/mali_deqp_c/mali_deqp_irindex.rs` pins the nine references. At the tip all nine
   meet exactly `Defect(IrIndex)` (`refusals_pinned`, not ignored), and each
   byte-compare is `#[ignore]`d with its site and cause.
 
@@ -362,7 +362,7 @@ that line today, and each "fix" is where the fix stands.
   with prints in `src32` and in `select_highp`'s source loop; the others are
   mapped to today's lines by their code.
 - **Pins after the fix.** Run with
-  `cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_irindex --test mali_deqp_irindex2 --test mali_deqp_irindex3 --test mali_deqp_irindex4 --test mali_deqp_defects`.
+  `cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_b --test mali_deqp_c -- mali_deqp_irindex:: mali_deqp_irindex2:: mali_deqp_irindex3:: mali_deqp_irindex4:: mali_deqp_defects::`.
   No reference of these five tests meets `Defect(IrIndex)` or
   `Defect(LaneCycle)` any more, and none met `Defect(Encode)` since
   `5f934cc6`. What each is now is in the table below; `refusals_pinned` /
@@ -384,7 +384,7 @@ that line today, and each "fix" is where the fix stands.
   There, 206 cases have `Defect(IrIndex)` as their first refusal (204
   directly in the fragment shader, 2 through a link), 9 `Defect(LaneCycle)`
   and 6 `Defect(Encode)`. Each count is split by shape as the HOST-ONLY
-  re-measure of `tests/mali_deqp_irindex2.rs`'s header assigns them (at
+  re-measure of `tests/mali_deqp_c/mali_deqp_irindex2.rs`'s header assigns them (at
   `51af40b3`). They were not re-measured with the fix: what the fix does to
   the dEQP counts is plan #402's `remeasure-402`.
 
@@ -402,7 +402,7 @@ that line today, and each "fix" is where the fix stands.
 | past the defect: a named refusal | `mod.rs:1900` (`if f.mixed`, mixed precision); `nir_fs.rs:2232` (`Fs::op`'s `shared_factor` arm, algebraic rewrite) | not a defect | `sqrt_op_value` (mixed precision); `mat3_uniform_conv` (algebraic rewrite; byte-equal since the factored column sums, mali-deqp-misc.md "algebraic_rewrite"); `load_vec3_cmp` is byte-equal since lower-mixprec3 | 6 mixed precision; 8 algebraic rewrite (1 is `mat3_uniform_conv`'s shape, 7 the misc family) |
 | no refusal on the host | none (`compile_pair` succeeds) | | none | 9 |
 
-Every shape of `tests/mali_deqp_irindex.rs`, `irindex2.rs`, `irindex3.rs`
+Every shape of `tests/mali_deqp_c/mali_deqp_irindex.rs`, `irindex2.rs`, `irindex3.rs`
 and `irindex4.rs` maps to one row. What is left after the fix is lowering,
 not a defect: the operand forms of the mat4 column sums and of U1's packed
 `FRCP.f16` pair, Mesa's per-load conversions of `load_mat3`, the fp32
@@ -649,7 +649,7 @@ subtraction of `op_val`, and the `x * 0.0` lane Mesa keeps in the
   (`mod.rs:2918`) builds it at the link's locations. Without the link's
   locations the program is refused by name (`mod.rs:2550`,
   `MaliError::AttribLocationsAtLink`), which is what `compile_pair` gives
-  the second shader and what `tests/mali_deqp_defects.rs` pins for the two
+  the second shader and what `tests/mali_deqp_b/mali_deqp_defects.rs` pins for the two
   `encode` references unbound.
 - **Deferred.** fix-irindex changes nothing here; the item's hand-off
   allowed deferring 5.7, and on `fde9ab6e` nothing of the defect is left to
@@ -768,8 +768,8 @@ subtraction of `op_val`, and the `x * 0.0` lane Mesa keeps in the
   (`V2F32_TO_V2F16 r0, r0^, r1^`, `FADD.f32 r1.h0, r2^, 0x0.neg`, then the
   coordinate's `FMA.v2f16`). `deqp_irx_disc_static_loop_texture`,
   `deqp_irx_disc_function_static_loop_texture` and
-  `deqp_texcoord_disc_texture` are byte-equal (`tests/mali_deqp_irx.rs`,
-  `tests/mali_deqp_texcoord.rs`, `LOWERED`). No glmark2 verdict moved.
+  `deqp_texcoord_disc_texture` are byte-equal (`tests/mali_deqp_c/mali_deqp_irx.rs`,
+  `tests/mali_deqp_d/mali_deqp_texcoord.rs`, `LOWERED`). No glmark2 verdict moved.
 - **Caveat.** The colour-lane rule rests on these three references; ctrlflow
   `disc_basic_dynamic`, which narrows its colour at the store, does not
   take it. Other colour-plus-computed-coordinate shapes need re-measuring.

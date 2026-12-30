@@ -14,7 +14,7 @@ groups them by sub-form and names the existing design that owns each one
 `mali-libm-fold.md`, `mali-loops2-lowering.md`, the negzero notes). For the
 forms no design draws, it adds the Mesa 26.2.1 references
 `tools/mali/testdata/deqp_arithres_*` and the lowering steps AR1 to AR5. The
-test is `tests/mali_deqp_arithres.rs`.
+test is `tests/mali_deqp_a/mali_deqp_arithres.rs`.
 
 ## 1. Method and totals
 
@@ -262,7 +262,7 @@ unlike the `bvec` form of `deqp_arith_op_binary_not_equal_vs_none`.
 
 ## 4. Steps for the new forms
 
-Each step lifts its references in `tests/mali_deqp_arithres.rs` (moves them to
+Each step lifts its references in `tests/mali_deqp_a/mali_deqp_arithres.rs` (moves them to
 `LOWERED`, drops the `#[ignore]`) in the commit that lowers them. All of them
 edit `src/shaderc/online/mali/**`, which plan items mali-train-3c and -4
 hold. These steps go after those trains, or into train 4 beside its arith
@@ -351,7 +351,7 @@ lowered.
 The float `!=` of V5 is not a step of this note: arith step 6 owns it, and
 `vsfne_mediump_vec2` is its reference (two `FCMP_OR.f32.ne.m1`, no
 narrowing). Lifting it moves the reference to `LOWERED` in
-`tests/mali_deqp_arithres.rs`.
+`tests/mali_deqp_a/mali_deqp_arithres.rs`.
 
 ## 4a. What landed (plan #387 item `mali-train-5a`)
 

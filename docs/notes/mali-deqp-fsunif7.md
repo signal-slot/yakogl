@@ -6,7 +6,7 @@
 
 **Status: G4 and G8 lowered, the rest study** (plan #402, items
 `ref-fsunif7`, `proto-fsunif7`, `lower-fsunif7`; issue #20). See section 6. The references are `tools/mali/testdata/deqp_fsunif7_*`,
-pinned by `tests/mali_deqp_fsunif7.rs`. Everything here was measured
+pinned by `tests/mali_deqp_c/mali_deqp_fsunif7.rs`. Everything here was measured
 HOST-ONLY at the tip **`6bcdc354`** (2026-12-04). Nothing ran on the
 NanoPC-T6. Earlier work on this refusal: `mali-deqp-fsunif.md`,
 `mali-deqp-fsunif2.md`, `mali-deqp-fsunif4.md`, `mali-deqp-fsunif5.md`,
@@ -136,7 +136,7 @@ above.
 These rules are on main as plan #377's `lower-res3-select` (`a3fee1841`;
 see `mali-deqp-misc.md`, "The `FsUniform` guards in `select` and
 `vectorise`"). They make G4 (`mul_mk_bexpr80`) and G8 (`mul_lane_sconv76`)
-byte-equal, and `tests/mali_deqp_fsunif7.rs` lists both in `MATCHED`. On
+byte-equal, and `tests/mali_deqp_c/mali_deqp_fsunif7.rs` lists both in `MATCHED`. On
 that tip, `lower-fsunif7` found nothing more to land. The prototype covers
 no other reference.
 

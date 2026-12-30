@@ -11,7 +11,7 @@ gives each text its shape, the site that refuses it, how Mesa 26.2.1 compiles
 it, and a step (NT1, NT2, ...) or the existing owner. It also adds the Mesa
 references of the shapes no earlier reference draws
 (`tools/mali/testdata/deqp_newtext_*`) and their pins
-(`tests/mali_deqp_newtext.rs`). No compiler change.
+(`tests/mali_deqp_d/mali_deqp_newtext.rs`). No compiler change.
 
 ## 1. Measure
 
@@ -228,7 +228,7 @@ unpushed (the same `bi_pick_ubo` walk, done early). It then selects those as
 the frame uploads them.
 
 Covered: `light_amount.16omni` (`deqp_intval5_light_amount_0_16`, pinned in
-`tests/mali_deqp_intval5.rs`). Drawn here: `ubo_light_{10,12,14}omni` and
+`tests/mali_deqp_c/mali_deqp_intval5.rs`). Drawn here: `ubo_light_{10,12,14}omni` and
 `ubo_light_16dir`.
 
 Forecast (host): 5.
@@ -427,11 +427,11 @@ from `tools/mali/nir_refs.sh 'deqp_newtext_*'` (30 written, 0 no draw). Each
 The G310 needs no references of its own (`docs/notes/mali-g310-vs-g610.md`).
 `tools/mali/g310_check.sh --since <rev>` repeats that check for these files.
 
-## 6. The test (`tests/mali_deqp_newtext.rs`)
+## 6. The test (`tests/mali_deqp_d/mali_deqp_newtext.rs`)
 
 Features: `--no-default-features --features
 host-test,gpu-mali,shaderc-online,no-shader-table`. The file follows
-`tests/mali_deqp_intval5.rs`:
+`tests/mali_deqp_c/mali_deqp_intval5.rs`:
 
 - One `#[ignore]`d byte-compare per reference (30).
 - `refusals_pinned` checks the exact refusal text of each reference

@@ -4,7 +4,7 @@
 
 # dEQP-GLES2 mixed-precision references, set 4 (`deqp_mixprec4_*`)
 
-Plan #402 item `ref-mixprec4`. Test: `tests/mali_deqp_mixprec4.rs`.
+Plan #402 item `ref-mixprec4`. Test: `tests/mali_deqp_d/mali_deqp_mixprec4.rs`.
 
 ## Method and limits
 
@@ -14,7 +14,7 @@ Plan #402 item `ref-mixprec4`. Test: `tests/mali_deqp_mixprec4.rs`.
   (random and matrix cases left out).
 * Coverage was judged by the header tables of `mali_deqp_mixprec3.rs`,
   `mali_deqp_mixcol.rs` and the mixcol, mixprec and varylink notes.
-  `tests/mali_deqp_varyload.rs` is owned by the running item `ref-varyload`
+  `tests/mali_deqp_e/mali_deqp_varyload.rs` is owned by the running item `ref-varyload`
   and was not read.
 * **The HOST-ONLY re-measure with `tools/mali/deqp-host-measure.sh` was not
   run**: no VK-GL-CTS tree with sources (`DEQP_WORK`,

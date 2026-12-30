@@ -2887,10 +2887,10 @@ fn equal_varying_lanes_are_merged_as_mesa_26_2_1() {
 /// dEQP's result check over lanes the link merged (nir_fs.rs
 /// `convert_inputs16`). A varying whose lanes read are all one lane is one
 /// conversion (deqp_varylink_swz_xx, byte-equal in
-/// tests/mali_deqp_varylink.rs). Equal lanes beside another lane read
+/// tests/mali_deqp_e/mali_deqp_varylink.rs). Equal lanes beside another lane read
 /// (`in0.xxy`) are the distinct lanes' conversions, the merged lane read
 /// from its first one's (deqp_varylink2_swz_mixed, mediump_vec4_abba, byte-equal in
-/// tests/mali_deqp_varylink2.rs): the fragment shader compiles. Equal lanes
+/// tests/mali_deqp_e/mali_deqp_varylink2.rs): the fragment shader compiles. Equal lanes
 /// of two varyings have no reference: the fragment shader is refused by
 /// name, and compiles where the vertex shader stores no equal lanes.
 #[test]
@@ -3110,12 +3110,12 @@ fn fs_reference_sources() -> Vec<&'static str> {
     srcs.extend(GM2_FS_ARITH);
     srcs.push(td!("gm2_fsarith_2.frag"));
     /* dEQP's integer and boolean fragment shapes (plan #377 lower-intval-1;
-     * tests/mali_deqp_intval.rs): `^^` of two compares draws the 16-bit
+     * tests/mali_deqp_c/mali_deqp_intval.rs): `^^` of two compares draws the 16-bit
      * `ixor` row, `all(bvec == bvec)` and `int(bool)` the 16-bit equality
      * and the widened `b2i32` */
     srcs.extend([td!("deqp_intval_opfs_logical_xor.frag"), td!("deqp_intval_reslib_mixed_fs.frag")]);
     /* `vec2(bvec2(v))`: the two-lane fp16 `b2f` (plan #402 fix-irindex;
-     * tests/mali_deqp_irindex.rs) */
+     * tests/mali_deqp_c/mali_deqp_irindex.rs) */
     srcs.push(td!("deqp_irindex_b2f16_pair.frag"));
     /* `ceil(v.yzwx)`: the two-lane fp16 `fceil` (plan #494
      * fix-c1-fbuiltinpair; tests/mali_c1_fbuiltinpair.rs) */
@@ -12123,7 +12123,7 @@ fn vertex_attribute_indices_count_the_locations_mesa_numbers() {
 /// - Compiled, `d` read only in a lane made a constant: dEQP
 ///   `random.basic_expression.vertex.96` (`vec4(.., d, ..) * vec4(0.5,
 ///   -0.0, b, a)`): every lane stored, the constants too
-///   (tests/mali_deqp_attrnum.rs, basic_expression.vertex.19 byte-equal).
+///   (tests/mali_deqp_a/mali_deqp_attrnum.rs, basic_expression.vertex.19 byte-equal).
 /// - Refused, `d` read only in such a lane: `u + d * vec4(0.0, -0.0, 0.0,
 ///   0.0)` (a lane of uniforms, which our link makes flat) and `w = b + d *
 ///   ..` after `v = b` (equal to `v`, so our link reads `w` from `v`). Mesa
@@ -13073,7 +13073,7 @@ fn the_layered_vertex_cube_look_up_is_mesa_s_array_look_up() {
 /// `v_vtxOut` still a varying, `v_vtxOut * compare_vecN(..)` the select of
 /// the varying's lane, nir_fs.rs `lane_tree`) compile; the program's
 /// fragment shader, compiled for its vertex shader's constant `v_vtxOut`,
-/// is compared in tests/mali_deqp_mixprec.rs.
+/// is compared in tests/mali_deqp_d/mali_deqp_mixprec.rs.
 #[test]
 fn the_compare_chain_shader_objects_compile() {
     let cases = [
@@ -13866,7 +13866,7 @@ fn equal_lanes_merged_at_link_pair_through_the_entry_points() {
 /// reads loses its store ([`super::program_reads`]; Mesa's
 /// `try_move_postdominator`, nir_opt_varyings.c:4440-4494:
 /// deqp_mixprec3_hp2_sum's `v_in1`, whose `.x` the moved `v_in0.z + v_in1.x`
-/// takes, byte-equal in tests/mali_deqp_mixprec3.rs). A varying the moved
+/// takes, byte-equal in tests/mali_deqp_d/mali_deqp_mixprec3.rs). A varying the moved
 /// expression reads and another live use reads too keeps it, even when our
 /// back end folds that other use away and the fragment shader loads nothing
 /// of it (`vec4(v_in1.x, 1.0, 0.0, 0.0) * vec4(0.0, 1.0, 0.0, 0.0)`, a
@@ -13929,7 +13929,7 @@ fn a_float_varying_set_on_one_side_of_an_if_keeps_its_lane() {
 
 /// deqp_loops2_vs_ret_dynamic_loop_never
 /// (`return.return_in_dynamic_loop_never_vertex`, item `loopvertex`,
-/// tests/mali_deqp_vsloop5.rs): `for (i < ui_one) { if (false) return
+/// tests/mali_deqp_e/mali_deqp_vsloop5.rs): `for (i < ui_one) { if (false) return
 /// coords; coords = coords.wzyx; }` in an inlined function. The `if
 /// (false)` side, where the inlined call's result slot and its flag are
 /// stored, is dropped, so the loop carries `coords` and the counter only

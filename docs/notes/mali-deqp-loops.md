@@ -413,12 +413,12 @@ inside.
 Each step is byte-compared to `deqp_loops_*` references that item
 ref-loops makes from the measure's pairs with `tools/mali/deqp_ref.sh`
 (item ref-tool; the pan_shc/drm-shim method of `tools/mali/testdata/gm2_*`),
-in `tests/mali_deqp_loops.rs` through `tests/mali_ref/mod.rs`
+in `tests/mali_deqp_d/mali_deqp_loops.rs` through `tests/mali_ref/mod.rs`
 (`Reference::load`, `compile_pair`, `assert_matches`, `assert_refused`).
 A kept loop's words carry the pass counter, which the shared compare does
 not edit: a kept-loop reference is compared in `src/shaderc/online/mali/tests.rs`
 with `CapEdit` (`mali-loop-board-failures.md`, "The byte-equality tests"),
-as the five highp ones are, and `tests/mali_deqp_loops.rs` pins the
+as the five highp ones are, and `tests/mali_deqp_d/mali_deqp_loops.rs` pins the
 unrolled ones and asserts the kept ones compile (`assert_refused` moved to
 a compile check). dEQP's bounds are at most 101, so the counter never ends
 a loop early; the deviation stays. Any glmark2 verdict that moves updates
@@ -765,7 +765,7 @@ refusals.
 | `ControlFlow` | `nir_fs.rs:walk_nodes` (`:4222`) | a bare `continue` or any node with no arm |
 
 Which refusal each reference pins today is `REFUSALS` in
-`tests/mali_deqp_loops.rs:180-207`. Four differ from section 2's "now"
+`tests/mali_deqp_d/mali_deqp_loops.rs:180-207`. Four differ from section 2's "now"
 column; the map follows the test: `fs_uncond_break` and `fs_idx_dyn` are
 `LoopMediump` (`kept_loop` says kept for both; Mesa unrolls the first and
 deletes the second's loop), `fs_inf_break` is `GuardMediump`,
@@ -869,7 +869,7 @@ subscripts of a local array: if the vertex walk does not fold an
    kept-loop references compare in `src/shaderc/online/mali/tests.rs` with
    `CapEdit`, as section 5 says.
 
-*Tests step 1 un-ignores*, in order, in `tests/mali_deqp_loops.rs` (each:
+*Tests step 1 un-ignores*, in order, in `tests/mali_deqp_d/mali_deqp_loops.rs` (each:
 its `#[ignore]` and its `REFUSALS` entry go; a kept-loop one asserts a
 compile there and is byte-compared in `tests.rs`):
 `vs_for_const`, `vs_while_const`, `vs_dowhile_const`, `vs_nested_const`,
@@ -976,7 +976,7 @@ reference.
 Plan #387 item loops-ref. A study plus references: nothing under `src/`
 changed, no existing reference or test was edited. It adds
 `tools/mali/testdata/deqp_loops2_*` (127 references, section 9.7),
-`tests/mali_deqp_loops2.rs` (pins each one's refusal) and this section. Every
+`tests/mali_deqp_nir/mali_deqp_loops2.rs` (pins each one's refusal) and this section. Every
 number below that comes from the host measure is **HOST-ONLY**: it is a
 compile or link outcome of `deqp-gles2` against the Mali back end on the
 host, never a render verdict (`tools/mali/deqp-host-measure.sh` header).
@@ -1098,7 +1098,7 @@ The 4 fs `L3` rows are `for`/`while` only: the `do_while` form of
 ### 9.3 Against the earlier references and pins
 
 - **Existing references** (`deqp_loops_*`, section 7, pinned in
-  `tests/mali_deqp_loops.rs`): of the 532 drawable cases, 80 have Mesa words
+  `tests/mali_deqp_d/mali_deqp_loops.rs`): of the 532 drawable cases, 80 have Mesa words
   **identical** to one of them (`vs_dowhile_const` 20, `vs_nested_const` 17,
   `fs_for_uni` 7, `vs_for_const` 6, `fs_float_uni` 4, `fs_dowhile_uni` 3,
   `fs_inf_break` 3, `fs_idx_dyn` 2, `vs_idx_dyn` 2, `vs_idx_static` 2,
@@ -1280,7 +1280,7 @@ python3 -I tools/mali/pan_ref_diff.py extract <out>/deqp_loops2_<name>.trace --d
     > tools/mali/testdata/deqp_loops2_<name>.expect.json
 ```
 
-on Mesa 26.2.1 built by `drm_shim_ref.sh build` (G610). `tests/mali_deqp_loops2.rs`
+on Mesa 26.2.1 built by `drm_shim_ref.sh build` (G610). `tests/mali_deqp_nir/mali_deqp_loops2.rs`
 asserts each pair's exact first refusal (`refusals_pinned`) and that the list
 and the directory agree (`references_listed`); no pair compiles today. A
 step that lowers one moves its entry and adds the compare. The columns:
@@ -1450,7 +1450,7 @@ references are Mesa 26.2.1's words with the cap's three words (four with a
 `fs_for_uni`, `fs_while_uni`, `fs_dowhile_uni` (the base) and step 2b's
 `fs_cond_break`, `fs_cond_continue`, `fs_double_continue`, `fs_mixed`,
 `fs_inf_break`. Of the 127 `deqp_loops2_*`, 25 compile, 17 of them Mesa's
-words with the cap's in the same sense (`tests/mali_deqp_loops2.rs`
+words with the cap's in the same sense (`tests/mali_deqp_nir/mali_deqp_loops2.rs`
 `COMPILED`); the other 8 differ in form only (the `while (i++ < n)`
 counter, which Mesa carries as `i + 1`; a loop Mesa deletes, `empty_body`,
 `scope_while`; a look-up's kept branch, `disc_texture`).
@@ -1662,7 +1662,7 @@ the tip now has. No glmark2 verdict moves (`mali_glmark2_corpus`,
 **Compares.** A kept loop carries a pass counter (the cap) in its words,
 which `mali_ref::assert_matches` does not edit. So every lowered kept
 vertex loop has two checks:
-- a compile check in its `tests/mali_deqp_*.rs`;
+- a compile check in its `tests/mali_deqp_*/mali_deqp_*.rs`;
 - a `CapEdit` compare against Mesa's words in
   `src/shaderc/online/mali/tests.rs` (`check_deqp_vs_loop`,
   `*_is_mesa_26_2_1_with_the_loop_cap`).
@@ -1753,7 +1753,7 @@ for `arr[4]`.
 
 **Results.** Byte-equal: `deqp_loops2_fs_idx_tmp_float_dldl`,
 `deqp_loops2_fs_idx_tmp_vec4_sd` and `deqp_idxloc_fs_tmp_vec3_sl_dl`
-(`MATCHED` in `tests/mali_deqp_loops2.rs` and `tests/mali_deqp_idxloc.rs`).
+(`MATCHED` in `tests/mali_deqp_nir/mali_deqp_loops2.rs` and `tests/mali_deqp_c/mali_deqp_idxloc.rs`).
 Two more compile and differ:
 
 - `deqp_loops2_fs_idx_mat4_sd` (`COMPILED`, `false`).
@@ -1829,7 +1829,7 @@ lanes. The vertex references compile since plan #402 `lower-vsloop4`.
 The read-side twin needs only step 2: `deqp_loops2_fs_idx_vec_direct_w`,
 `res += coords[i]` in the kept loop.
 
-**Results** (`tests/mali_deqp_loopundef.rs`):
+**Results** (`tests/mali_deqp_d/mali_deqp_loopundef.rs`):
 
 | Reference | State |
 |---|---|

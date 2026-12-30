@@ -17,11 +17,11 @@
 //!   (`FMA.v2f16 r0, u2.w1, r0^, r2^.neg`).
 //!
 //! The narrowness of each rule is guarded by the refusals other tests pin:
-//! the compare products' `fmul(b2f(a), b)` selects (`tests/mali_deqp_fclane.rs`
-//! `bcast_compare_*`, `tests/mali_deqp_uniarray.rs` `struct_array`) and the
+//! the compare products' `fmul(b2f(a), b)` selects (`tests/mali_deqp_b/mali_deqp_fclane.rs`
+//! `bcast_compare_*`, `tests/mali_deqp_e/mali_deqp_uniarray.rs` `struct_array`) and the
 //! matrix products whose steps the lane table also records as 0
-//! (`tests/mali_deqp_unitype.rs`'s mat4, byte-equal). dEQP's scalar
-//! `refract` (`tests/mali_deqp_arith.rs`) moves to its colour lane.
+//! (`tests/mali_deqp_e/mali_deqp_unitype.rs`'s mat4, byte-equal). dEQP's scalar
+//! `refract` (`tests/mali_deqp_a/mali_deqp_arith.rs`) moves to its colour lane.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_fs_refract

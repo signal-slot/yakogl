@@ -16,7 +16,7 @@
 //! fix-zero-kept a pair's product that folds to +0.0 is kept again, with
 //! the gate admitting its operand forms, and since plan #435's
 //! linkoff-lower so is one that folds to -0.0
-//! (tests/mali_deqp_rest2_linkoff.rs).
+//! (tests/mali_deqp_d/mali_deqp_rest2_linkoff.rs).
 //!
 //! * `bxc49`, random.basic_expression.combined.49: the fragment shader of
 //!   basic_expression.fragment.49 (link_varyread_bx49), which its own
@@ -31,7 +31,7 @@
 //!   computed `-0.25 * b` in one `FMA.v2f16`, and so does the walk since
 //!   plan #494's fix-zero-kept (a pair's product that folds to +0.0 is
 //!   kept): the program is Mesa's to the byte
-//!   (tests/mali_deqp_zero_kept.rs).
+//!   (tests/mali_deqp_e/mali_deqp_zero_kept.rs).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_ba65_regress

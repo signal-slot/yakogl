@@ -13,10 +13,10 @@ loops that Mesa unrolls or deletes. This note covers step 2, the loops that
 Mesa keeps.
 
 The references are `tools/mali/testdata/deqp_vsloop2_*`. The test is
-`tests/mali_deqp_vsloop2.rs`:
+`tests/mali_deqp_nir/mali_deqp_vsloop2.rs`:
 
 ```text
-cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_vsloop2
+cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_nir -- mali_deqp_vsloop2::
 ```
 
 **HOST-ONLY.** Every count here comes from the board slices or from a
@@ -299,7 +299,7 @@ cap's signed compare cannot join: its own `LSHIFT_OR.i32`). The registers
 after the counter's differ, and with them the order of the two latch
 `MKVEC.v2i16` in `do_dyn_double_continue`. The compare is the unit test
 `deqp_vsloop2_<shape>_is_mesa_26_2_1_with_the_loop_cap` in
-`src/shaderc/online/mali/tests.rs` (`CapEdit`); `tests/mali_deqp_vsloop2.rs`
+`src/shaderc/online/mali/tests.rs` (`CapEdit`); `tests/mali_deqp_nir/mali_deqp_vsloop2.rs`
 `matched` pins that the pair compiles and that only `vs.varying` differs,
 by these counts.
 
@@ -307,7 +307,7 @@ Over all 2,446 reference pairs, the vertex words of 38 changed against
 `d6a14ec3`: 37 pairs that were refused with LoopVertex compile, and
 `deqp_vsmix_dyn_unconditional_break` (above). Besides the five here:
 
-- `deqp_loops2_vs_*`: 27 (`tests/mali_deqp_loops2.rs` `KEPT_JUMPS`). 17 are
+- `deqp_loops2_vs_*`: 27 (`tests/mali_deqp_nir/mali_deqp_loops2.rs` `KEPT_JUMPS`). 17 are
   Mesa's words with the cap's, each with its `CapEdit` unit test. 10 are
   `while (i++ < n)` loops that compile to other words: Mesa tests the old
   `i` and steps it in place (`vs_wh_uni_unconditional_continue`), or
@@ -315,7 +315,7 @@ Over all 2,446 reference pairs, the vertex words of 38 changed against
   `IADD_IMM.i32.reconverge r3, 0x0, #0x1`); ours steps into a new register
   and copies it at the latch. That is the order defect
   `vs_wh_con_101_iterations` already has, not a refusal.
-- `deqp_vsloop_*`: 5 (`tests/mali_deqp_vsloop.rs` `G310_SHAPES`, now
+- `deqp_vsloop_*`: 5 (`tests/mali_deqp_nir/mali_deqp_vsloop.rs` `G310_SHAPES`, now
   `Tip::Compiled`). 4 are Mesa's words with the cap's, with unit tests;
   `wh_dyn_mixed_break_continue` is a `while (i++ < n)` loop as above.
 

@@ -8,10 +8,11 @@ Plan #387, item `fsintres-design`. **HOST-ONLY**: design and Mesa references onl
 No change to the compiler, and nothing was run on a board. Earlier trains lowered
 most of "an integer or boolean value" in the fragment walk
 (`mali-intval-rest-lowering.md`, `mali-deqp-fsint.md`, `mali-deqp-fsint2.md`,
-`tests/mali_deqp_intval*.rs`, `tests/mali_deqp_fsint*.rs`). This note measures
+`tests/mali_deqp_*/mali_deqp_intval*.rs`,
+`tests/mali_deqp_c/mali_deqp_fsint*.rs`). This note measures
 what is still left and draws Mesa 26.2.1 references for the forms that no
 reference covers yet (`tools/mali/testdata/deqp_fsintres_*`, pinned by
-`tests/mali_deqp_fsintres.rs`). It also orders the steps that lift them.
+`tests/mali_deqp_c/mali_deqp_fsintres.rs`). It also orders the steps that lift them.
 
 Citations: ours is `<file>:<line>` under `src/shaderc/online/mali/` at the tip
 `6e9e515c`. Mesa's words are quoted from the `text` of the references' own
@@ -248,7 +249,7 @@ r1^`**: a 16-bit `iand` that reads the 32-bit mask's low half, the
 
 Numbered by the first refusals each lifts at `e8327e42`. A step is one commit of a
 train pull request. Each step moves its references from `REFUSED` to `LOWERED` in
-`tests/mali_deqp_fsintres.rs` (or in the existing test that holds them) in the
+`tests/mali_deqp_c/mali_deqp_fsintres.rs` (or in the existing test that holds them) in the
 same commit, and re-runs that file and the `deqp_intval*`/`deqp_fsint*` tests.
 "Forecast" is an upper bound: the cases whose first refusal goes away. Whether they
 then compile through depends on what comes next, which was not measured.
@@ -358,7 +359,7 @@ The fragment int/bool steps of plan #377 item report-draft-2
 ## 7. Reproducing
 
 ```sh
-cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_fsintres
+cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c -- mali_deqp_fsintres::
 # a reference again (shim built with drm_shim_ref.sh build):
 tools/mali/deqp_ref.sh tools/mali/testdata/deqp_fsintres_<shape>.vert \
     tools/mali/testdata/deqp_fsintres_<shape>.frag "$TMPDIR/deqp_fsintres_<shape>" --instrument shim
@@ -376,7 +377,7 @@ then `awk -F'\t' '$8 ~ /integer or boolean/' measure.tsv`.
   workspace, so neither the measure's library nor any `cargo test` builds. The
   measure was run with line 41 deleted locally. Main dropped the duplicate key
   in `fd93a3ad`/`56b5878a`. At `56b5878a`, with no local edit, the eleven
-  pairs are still refused with exactly this text: `tests/mali_deqp_fsintres.rs`
+  pairs are still refused with exactly this text: `tests/mali_deqp_c/mali_deqp_fsintres.rs`
   and `tools/mali/route.sh measure` both show it.
 - The commit of `lower-mixprec3` (plan #402, `81b3ce19`) is not reachable from
   this clone, so the pins were not checked against it.

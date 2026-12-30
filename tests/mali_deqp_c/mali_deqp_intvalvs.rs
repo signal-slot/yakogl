@@ -58,12 +58,12 @@ const LOWERED: &[&str] = &[
     "rnd90",
     /* plan #494 fix-cf2a-mixmask: the fragment shader's three `mat4`
      * compares then `bool == true` (`Fs::mix_measured`;
-     * tests/mali_deqp_cf2a_mixmask.rs `random71`) */
+     * tests/mali_deqp_a/mali_deqp_cf2a_mixmask.rs `random71`) */
     "rnd71",
     /* plan #435 intval-lower-i1b: the struct-member samplers' fp16
      * look-ups and Mesa's order of their descriptors (nir.rs
      * `vs_tex_to_medium_local`, `vs_sampler_key`; the same pairs as
-     * tests/mali_deqp_intval_i1.rs `structinarr`, `arrinstruct`, `nested`) */
+     * tests/mali_deqp_nir/mali_deqp_intval_i1.rs `structinarr`, `arrinstruct`, `nested`) */
     "tex_ais8",
     "tex_nsa9",
     "tex_sia6",

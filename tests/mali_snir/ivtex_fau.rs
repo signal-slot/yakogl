@@ -11,7 +11,7 @@
 //!
 //! The old walks refuse both pairs at the fragment colour (a
 //! `gl_FragColor` lane other than the varying's own lane;
-//! tests/mali_deqp_intval_i1.rs pins that refusal). The shader NIR path
+//! tests/mali_deqp_nir/mali_deqp_intval_i1.rs pins that refusal). The shader NIR path
 //! compiles them to Mesa's words, facts and FAU words in every region.
 //!
 //! Both references were drawn with gl_ref.py's `--uniform-values` with
@@ -24,7 +24,7 @@
 //! Mesa's; `tools/mali/route.sh` (rule `either`) measures both `EQUAL`.
 //! The pins compare with the members set
 //! (`mali_ref::differences_members(.., true)`, as
-//! tests/mali_deqp_pinned_refs.rs does), and
+//! tests/mali_deqp_d/mali_deqp_pinned_refs.rs does), and
 //! [`zero_reading_differs_in_uniform_words_only`] keeps the cause in view:
 //! read against every uniform 0, only FAU words differ.
 //!

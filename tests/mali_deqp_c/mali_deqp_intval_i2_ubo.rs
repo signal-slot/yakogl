@@ -15,7 +15,7 @@
 //!
 //! The two cases themselves are still refused before the back end, at the
 //! vertex NIR's node table (`nir/nodes.rs` `MAX_NODES`, the "more than 2048
-//! IR values" text; pinned in `tests/mali_deqp_intval_i1.rs`), and behind
+//! IR values" text; pinned in `tests/mali_deqp_nir/mali_deqp_intval_i1.rs`), and behind
 //! it at the chain of more than 32 compare factors (`nir/mask_chain.rs`):
 //! step B. So no whole reference is compared here. What is compared is the
 //! uniform-load part, on shapes that reach it:

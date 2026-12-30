@@ -16,10 +16,10 @@ bool uniform or hold a non-finite constant, and only shapes no earlier
 reference covers.
 
 The references are `tools/mali/testdata/deqp_vsmix_*`. The test is
-`tests/mali_deqp_vsmix.rs`:
+`tests/mali_deqp_e/mali_deqp_vsmix.rs`:
 
 ```text
-cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_vsmix
+cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_e -- mali_deqp_vsmix::
 ```
 
 **HOST-ONLY.** Every count here comes from the board slices or from a
@@ -175,7 +175,7 @@ loops. The `remeasure-402` item should recount it.
   `deqp_vsmix_dyn_unconditional_break` out of LoopVertex, the test's
   `refusals_pinned` fails with "now compiles". Then remove the pin and
   the `#[ignore]`. If the bytes still differ (the fp16 narrowing above),
-  move the reference to a `DIFFERS` list as `tests/mali_deqp_vsunif.rs`
+  move the reference to a `DIFFERS` list as `tests/mali_deqp_nir/mali_deqp_vsunif.rs`
   does, and name the first difference.
 - vsconst: the `shaders.loops.*` loops hold no non-finite constant. The
   vsconst cases that unrolling unmasks are the constant-iteration guards,

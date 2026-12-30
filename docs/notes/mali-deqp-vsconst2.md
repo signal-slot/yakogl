@@ -6,7 +6,7 @@
 
 **Status: study** (plan #402, item `ref-vsconst2`; issue #20). Nothing under
 `src/` changed. The references are `tools/mali/testdata/deqp_vsconst2_*`, and
-`tests/mali_deqp_vsconst2.rs` pins them. Measured HOST-ONLY at the tip
+`tests/mali_deqp_e/mali_deqp_vsconst2.rs` pins them. Measured HOST-ONLY at the tip
 **`7183f6713`** (2026-11-29). Nothing here was checked on the NanoPC-T6.
 This note follows `docs/notes/mali-deqp-vsconst.md` and
 `docs/notes/mali-constres-lowering.md` (row CF-D).
@@ -35,7 +35,7 @@ At the tip this refusal has **0** vertex-shader cases, against 144 Fail on
 the board at `8ff01055`. Since then the loop and constant lowerings have
 moved those cases on to other refusals. 107 of them now stop at the
 constant-product refusal, which the `deqp_vsconst_*` pins hold
-(`tests/mali_deqp_vsconst.rs`).
+(`tests/mali_deqp_e/mali_deqp_vsconst.rs`).
 
 ### Refusal sites, and which references cover them
 

@@ -7,7 +7,7 @@
 //! (`tools/cts/log/2026-11-24-t6-gles2-S{1..4}-8ff01055/refusals.tsv`: 206 +
 //! 9 + 6 = 221 cases) that the nine `deqp_irindex_*` references
 //! (`tests/mali_deqp_c/mali_deqp_irindex.rs`, `docs/notes/mali-deqp-irindex.md`) and the
-//! four `deqp_defects_*` references (`tests/mali_deqp_defects.rs`) do not
+//! four `deqp_defects_*` references (`tests/mali_deqp_b/mali_deqp_defects.rs`) do not
 //! cover.
 //!
 //! HOST-ONLY re-measure at the tip 51af40b3 (`tools/mali/deqp-host-measure.sh`,

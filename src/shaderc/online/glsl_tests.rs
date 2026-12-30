@@ -407,7 +407,7 @@ fn sums_of_four(ir: &[Op], leaf: Option<ValueId>) -> (usize, usize) {
 /// storage is the tree's width (a highp sum), and leaves in the source's
 /// order when the read is converted (a mediump sum: `f2fmp` of the read
 /// is an expression of another operation). Mesa's words for both are
-/// `tests/mali_deqp_rebalance.rs`.
+/// `tests/mali_deqp_nir/mali_deqp_rebalance.rs`.
 #[test]
 fn a_value_of_several_uses_is_a_variable_leaf_of_a_reduction() {
     let sum = "float sum(vec4 p) { return p.x + p.y + p.z + p.w; } \

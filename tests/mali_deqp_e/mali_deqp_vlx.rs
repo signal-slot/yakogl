@@ -7,7 +7,7 @@
 //!
 //! VL-X is 26 cases: the 12 `loops.*_iterations.{sequence,function_call_inout}_vertex`
 //! (all 12 already have references, [`ITERATIONS`], pinned by
-//! `tests/mali_deqp_loops2.rs` and `tests/mali_deqp_vsloop3.rs`), the 10
+//! `tests/mali_deqp_nir/mali_deqp_loops2.rs` and `tests/mali_deqp_nir/mali_deqp_vsloop3.rs`), the 10
 //! `indexing.{tmp_array,matrix_subscript,vector_subscript}` `dynamic` write /
 //! `dynamic_loop` read vertex cases, and the 6 `struct.{local,uniform}` (4 of which are NotSupported on the board)
 //! `*dynamic_loop*_vertex` cases (two of them, [`SHARED`], have references already). The 10 references here are the shapes

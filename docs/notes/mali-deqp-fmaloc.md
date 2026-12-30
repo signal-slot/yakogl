@@ -18,7 +18,7 @@ item, none of their dEQP-GLES2 shapes had a Mesa reference
 
 The item changes no compiler code. It commits 22 references,
 `tools/mali/testdata/deqp_fmaloc_<shape>.{vert,frag,expect.json}`, and
-`tests/mali_deqp_fmaloc.rs`. All 22 are refused at the tip: each test is
+`tests/mali_deqp_b/mali_deqp_fmaloc.rs`. All 22 are refused at the tip: each test is
 ignored, and `refusals_pinned` pins its refusal text.
 
 **HOST-ONLY.** Every count at the tip below comes from `deqp-gles2` run on the
@@ -253,7 +253,7 @@ look-up kinds). connected posts it with the merge; this item posts nothing.
 > `texture.specification.*_cube`). TEX_VERTEX: 27 (bias 16, projection 11).
 > 22 shapes have a Mesa 26.2.1 drm-shim reference
 > (`tools/mali/testdata/deqp_fmaloc_*`), pinned as refused in
-> `tests/mali_deqp_fmaloc.rs`. Shapes, Mesa's words and the proposed lowering
+> `tests/mali_deqp_b/mali_deqp_fmaloc.rs`. Shapes, Mesa's words and the proposed lowering
 > are in `docs/notes/mali-deqp-fmaloc.md`. New: two `attribute_location.
 > bind_aliasing.max_cond_vec{2,3}` vertex shaders hit "Valhall back end
 > defect: an invariant of the pipeline did not hold (Encode)".
@@ -266,7 +266,7 @@ look-up kinds). connected posts it with the merge; this item posts nothing.
 - One reference per shape. Precision variants (lowp, mediump) of the matrix
   and trigonometric cases are not drawn separately; a lowering checks them
   against new references of its own.
-- `tests/mali_deqp_fmaloc.rs` is not in `tools/check.sh`'s list of
+- `tests/mali_deqp_b/mali_deqp_fmaloc.rs` is not in `tools/check.sh`'s list of
   `mali_deqp_*` files (the gate row of plan #377's families). Adding it there
   is left to the plan (the file runs as-is: one test passes and 22 are
   ignored).

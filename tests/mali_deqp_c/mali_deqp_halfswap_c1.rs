@@ -15,8 +15,8 @@
 //! `.license` files name each case. C1's other byte-equal cases are pinned
 //! where their references already were: `deqp_cfdead_fs_float_cond_dead`
 //! (random.conditionals.fragment.60) and `deqp_cfdead_vs_const_nested`
-//! (random.conditionals.combined.22) in `tests/mali_deqp_cfdead.rs`,
-//! `deqp_mixprec2_rnd_tex140` in `tests/mali_deqp_mixprec2.rs`.
+//! (random.conditionals.combined.22) in `tests/mali_deqp_a/mali_deqp_cfdead.rs`,
+//! `deqp_mixprec2_rnd_tex140` in `tests/mali_deqp_d/mali_deqp_mixprec2.rs`.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c mali_deqp_halfswap_c1::
@@ -49,7 +49,7 @@ const MATCHED: &[&str] = &[
 /// shader's varying program is not (its loads and stores in another
 /// order, a vertex matter C1 does not change): random.comparison_ops.vertex.33,
 /// as `deqp_varylink2_vec_uniform` (random.basic_expression.vertex.27) in
-/// `tests/mali_deqp_varylink2.rs`.
+/// `tests/mali_deqp_e/mali_deqp_varylink2.rs`.
 const FS_MATCHED: &[&str] = &["cmp_vertex_33"];
 
 #[test]

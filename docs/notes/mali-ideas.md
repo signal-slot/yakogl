@@ -167,7 +167,7 @@ FRAGCOLOR_LANE in 1aca, and the fp16 `frcp` of a run-time value
 (`b.xyz / b.w`, gm2_ideas_2: `FRCP.f16 r1, r2.h11`) behind them.
 
 The tests are `tests/mali_int_value_ideas.rs` (the pins, the 16-bit `iand`,
-the `fmin` fold, `||` still refused) and `tests/mali_deqp_intval3.rs`
+the `fmin` fold, `||` still refused) and `tests/mali_deqp_c/mali_deqp_intval3.rs`
 (`opfs_logical_and_bool` in `LOWERED`).
 
 ## 5. FS_OPERAND of fs c565: a select on the `&&` mask (plan #508 study-op-ideas)

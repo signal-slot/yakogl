@@ -5,7 +5,7 @@
 Plan #387, item posvary-design. A design for the item that lowers the three
 vertex-shader refusals of [`mali-deqp-posvary.md`](mali-deqp-posvary.md)
 (posvary-lower): no compiler change here. The shapes, the 18 Mesa 26.2.1
-references (`tools/mali/testdata/deqp_posvary_*`, `tests/mali_deqp_posvary.rs`)
+references (`tools/mali/testdata/deqp_posvary_*`, `tests/mali_deqp_d/mali_deqp_posvary.rs`)
 and the case counts (42, HOST-ONLY at `9ac31f30`) are that note's; this note
 reads the references' words and the compiler and fixes the mechanisms and
 their order. It also **corrects that note's reading of the link** (section
@@ -256,7 +256,7 @@ of the 42, `mali-deqp-posvary.md` section 1), the random ones the most
 
 ### 4.4 Pinned tests most at risk
 
-* `tests/mali_deqp_posvary.rs`: `refusals_pinned` (a lowered reference leaves
+* `tests/mali_deqp_d/mali_deqp_posvary.rs`: `refusals_pinned` (a lowered reference leaves
   `REFUSED`); the seven M1 references move to a plain `#[test]` in the step
   that lowers them.
 * `src/shaderc/online/mali/tests.rs`: `:1253` (`v = vec4(c, u, 1.0)` is now
@@ -269,9 +269,9 @@ of the 42, `mali-deqp-posvary.md` section 1), the random ones the most
   `flat` beside smooth) stays only if those shaders declare a qualifier; if
   they rely on the uniform-only rule they flip. `a_varying_lane_of_uniforms_alone_is_loaded_flat`
   (117) is the degenerate case: it must not change.
-* `tests/mali_deqp_varylink.rs` (`varymerge_equal`, `gm2_ideas_equal_uniform_lanes`:
+* `tests/mali_deqp_e/mali_deqp_varylink.rs` (`varymerge_equal`, `gm2_ideas_equal_uniform_lanes`:
   equal uniform lanes merged into one flat lane, no interpolated lane) and
-  `tests/mali_deqp_colourpair.rs` (`rnd_vs_uniform_flat`, `rnd_vs_vecop_fs_uniform`:
+  `tests/mali_deqp_a/mali_deqp_colourpair.rs` (`rnd_vs_uniform_flat`, `rnd_vs_vecop_fs_uniform`:
   constants kept flat beside uniforms, byte-equal today): any change of
   `kept_flat`/`phis` classification must keep their words; they are the
   regression set. `rnd_vs_vecop_kept` (the partial-varying link, pinned
@@ -371,7 +371,7 @@ Design:
    does (the dEQP fragment shader does not compile): the case count of this
    shape is 3 effective.
 
-Tests: un-ignores the four `unwritten_*`; `tests/mali_deqp_varylink.rs`
+Tests: un-ignores the four `unwritten_*`; `tests/mali_deqp_e/mali_deqp_varylink.rs`
 `unwritten` (a pinned `VARYING` refusal, `deqp_varylink_unwritten`: shape U of
 `mali-deqp-varylink.md`) is the same site and **will flip**: it needs
 its own look (which of the three it is) in the same commit. Stay refused,
@@ -392,7 +392,7 @@ not take as convergent. So the lane is `Interp` (the `divergent` mask, the one
 at a run-time index. The three constants stored beside it follow the same
 `kept` rule as in 4.5. This reference needs the loop with an `int` uniform
 bound at fp16 (`ICMP_OR.s32.ge.m1`, `LOAD.i16 [thread_local_pointer + ..]`):
-it belongs to the loops and integer items (`tests/mali_deqp_loops.rs`,
+it belongs to the loops and integer items (`tests/mali_deqp_d/mali_deqp_loops.rs`,
 `mali_deqp_intval.rs`; plan items loops-ref, intval-rest), so schedule it
 **last**: when the loop compiles, this refusal is the only thing left; if the
 loop lowering is not there, the case moves to another text. The array
@@ -401,7 +401,7 @@ carry it (the position program has no DCE of the local array in Mesa).
 
 ## 8. Order, and what posvary-lower needs to know
 
-| step | mechanism | cases | files | un-ignores in `tests/mali_deqp_posvary.rs` |
+| step | mechanism | cases | files | un-ignores in `tests/mali_deqp_d/mali_deqp_posvary.rs` |
 |---|---|---|---|---|
 | 1 | M3 (unwritten) | 4 | `nir.rs`, `nir_fs.rs`, `link.rs` | `unwritten_not_declared`, `unwritten_declared_unused`, `unwritten_declared_dead_read`, `unwritten_negative_vs` |
 | 2 | M2 (`fract_local`) | 6 (+16) | `nir.rs`, `vec16.rs`, `mod.rs` (message) | the six `fract_*` |
@@ -416,7 +416,7 @@ are one rule (section 2) and splitting the byte compares across two
 sessions gains nothing.
 
 Every step is checked the project's way: the byte compare of
-`tests/mali_deqp_posvary.rs` for the references it un-ignores (feature set
+`tests/mali_deqp_d/mali_deqp_posvary.rs` for the references it un-ignores (feature set
 of its header:
 `--no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table`);
 the unit tests of `src/shaderc/online/mali/tests.rs` named in 4.4 and 6; and
@@ -543,8 +543,8 @@ no packing change, and `c30`'s `e`/`n` drop out of its seven-varying layout
 
 Plan #387, item posvary-sites. Method: the 18 `deqp_posvary_*` and 8
 `deqp_varylink2_*` references through `mali_ref::compile_pair` (what
-`refusals_pinned` of `tests/mali_deqp_posvary.rs` and `PINS` of
-`tests/mali_deqp_varylink2.rs` run), feature set `host-test,gpu-mali,
+`refusals_pinned` of `tests/mali_deqp_d/mali_deqp_posvary.rs` and `PINS` of
+`tests/mali_deqp_e/mali_deqp_varylink2.rs` run), feature set `host-test,gpu-mali,
 shaderc-online,no-shader-table`, with a temporary `eprintln!` of
 `file!():line!()` at every construction of `PositionLane`, `VaryingForm`,
 `VaryingNotFromAttribute` and `VaryingDuplicate`. The instrumentation and the

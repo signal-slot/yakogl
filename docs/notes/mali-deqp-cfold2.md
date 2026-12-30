@@ -6,7 +6,7 @@
 
 **Status: study** (plan #387, item `cfold-ref`; issues #20, #7). Nothing
 under `src/` changed. The references are `tools/mali/testdata/deqp_cfold2_*`,
-pinned by `tests/mali_deqp_cfold2.rs`. Measured at the integration tip
+pinned by `tests/mali_deqp_a/mali_deqp_cfold2.rs`. Measured at the integration tip
 **`5cb806246171`** (2026-11-21; the host measure's `commit` reads
 `5cb80624`). Mesa paths are relative to `src/` of the 26.2.1 tree.
 
@@ -125,7 +125,7 @@ construct is the unrolled counter of `zero_operand_icmp`/`_inot`.
 Drawn by item `intval5-ref` (the "has no reference" statement above is
 superseded): `deqp_intval5_light_amount_2_2` and `deqp_intval5_light_amount_0_16`,
 `tools/shaders/es100/light_amount_{2_2,0_16}.vert` with `light_amount.frag`,
-Mesa 26.2.1 G610 shim, pinned by `tests/mali_deqp_intval5.rs`. `gl_ref.py`
+Mesa 26.2.1 G610 shim, pinned by `tests/mali_deqp_c/mali_deqp_intval5.rs`. `gl_ref.py`
 sets the struct array now (`README-deqp_ref.md`, "Struct uniforms"), so the old
 "does not set a Light uniform" stop is gone; both shapes (2 directional + 2 omni,
 0 + 16) draw. The unrolled counter's compare and `inot` are folded away by Mesa:
@@ -227,8 +227,8 @@ vertex arithmetic, `const_other_iabs` to the fragment integer text,
 
 ## 5. The test
 
-`tests/mali_deqp_cfold2.rs`:
-`cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_cfold2`.
+`tests/mali_deqp_a/mali_deqp_cfold2.rs`:
+`cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_a -- mali_deqp_cfold2::`.
 
 - 19 reference tests, all `#[ignore]` with the `ConstantFold` refusal quoted.
 - `refusals_pinned` runs. It asserts each one's exact current refusal
@@ -268,7 +268,7 @@ vertex arithmetic, `const_other_iabs` to the fragment integer text,
 > fold absorbs, 33; (D) a mediump `rcp` of a constant not exact in fp16,
 > 11 (Mesa folds `fmul(a, frcp(b))` in fp16 with each op rounded).
 > 19 Mesa 26.2.1 references are pinned in
-> `tools/mali/testdata/deqp_cfold2_*` and `tests/mali_deqp_cfold2.rs`.
+> `tools/mali/testdata/deqp_cfold2_*` and `tests/mali_deqp_a/mali_deqp_cfold2.rs`.
 > Lowering order: A by routing the walk's constant int ops to the existing
 > `nir::fold_int` (148 cases, this alone takes the text under 100), then C,
 > D, and B with negzero's front-end built-in folding. Details:

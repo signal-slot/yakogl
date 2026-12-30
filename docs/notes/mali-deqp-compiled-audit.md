@@ -10,7 +10,7 @@ HOST-ONLY. The audit itself changed nothing under `src/`, `tests/` or
 `$TMPDIR` and are gone with the task; section 2 says how to make them again.
 Item `audit-ref-2` (section 4.10) then drew a Mesa reference for 38 of the
 shapes below (`tools/mali/testdata/deqp_audit_*`, pinned by
-`tests/mali_deqp_audit.rs`); the rank table and the M1 table name them.
+`tests/mali_deqp_a/mali_deqp_audit.rs`); the rank table and the M1 table name them.
 
 The project's rule is that a shape compiles to the words Mesa 26.2.1
 generates, never "compiled, not Mesa's". The host cannot see rendering.
@@ -113,7 +113,7 @@ any that are not, it asks where in the compiler the difference comes from.
 5. **Ours, and the compare.** A scratch test in a throwaway clone of the
    tip (`tests/zz_audit.rs`, never in this tree) runs, for each pair,
    `mali_ref::compile_pair` (what glCompileShader and glLinkProgram do, as
-   in `tests/mali_deqp_negzero.rs`). It then runs `mali_ref::differences`
+   in `tests/mali_deqp_d/mali_deqp_negzero.rs`). It then runs `mali_ref::differences`
    against the reference and prints each difference with both
    disassemblies. The feature set is
    `--no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table`.
@@ -197,7 +197,7 @@ section 2 step 7 estimate over the 4,428 compiled cases. Sites are
 *(inferred)* was read, not run. The rank weighs a wrong value first, then
 the estimated cases.
 
-| Rank | Cause | Sampled pairs (cases) | Est. cases | Value can differ from Mesa's | Site | References (`tools/mali/testdata/`, tests in `tests/mali_deqp_audit.rs`) |
+| Rank | Cause | Sampled pairs (cases) | Est. cases | Value can differ from Mesa's | Site | References (`tools/mali/testdata/`, tests in `tests/mali_deqp_a/mali_deqp_audit.rs`) |
 |--:|---|--:|--:|---|---|---|
 | 1 | D1 `b2i32` of a 16-bit mask reads the low lane for every lane | 1 (1); 13 (13) over its whole shape | 13 | **yes, wrong value** | `nir_fs.rs:12205-12210` | `deqp_audit_d1_conv_bvec2_int_to_ivec3_fs`, `_d1_conv_bool_bool_to_ivec2_fs`, `_d1_conv_bvec3_to_ivec3_fs`, `_d1_conv_bvec4_to_ivec2_fs`, `_d1_conv_vec2_bvec2_to_ivec4_fs` |
 | 2 | V1 vertex mediump/lowp arithmetic at fp32, Mesa fp16 | 50 (76) | ≈710 | rounding only (ours is more precise) | `nir.rs:4619-4642` | `deqp_audit_v1_conv_bool_to_bool_vs`, `_v1_swz_mediump_bvec2_grg_vs`, `_v1_op_postinc_lowp_int_vs`, `_v1_op_sqrt_mediump_vec4_vs`, `_v1_matrix_div_dynamic_mediump_mat3_vs`, `_v1_uniform_initial_float_vs`, `_v1_uniform_info_float_both` |
@@ -242,7 +242,7 @@ the estimated cases.
   Mesa's words for the shape are the sampled pair's reference.
 - **Fixed (issue #11306).** The `b2i32` arm widens the half the lane's
   source names. Four of the five D1 references are byte-equal now
-  (`LOWERED` in `tests/mali_deqp_audit.rs`). Of the issue's 10 `to ivec`
+  (`LOWERED` in `tests/mali_deqp_a/mali_deqp_audit.rs`). Of the issue's 10 `to ivec`
   cases, 9 pairs are byte-equal; `bvec3_float_to_ivec4` and the fifth
   reference (`d1_conv_bool_bool_to_ivec2_fs`) still differ in form only:
   Mesa narrows and compares two varying lanes as one pair, ours one at a
@@ -501,7 +501,7 @@ Three more pairs carry an `other` tag (counted under V1 and F1):
 
 `tools/mali/testdata/deqp_audit_<name>.{vert,frag,expect.json}`, drawn with
 `tools/mali/deqp_ref.sh <vert> <frag> <prefix> --instrument shim` (Mesa
-26.2.1 G610 drm-shim). `tests/mali_deqp_audit.rs` has one `#[ignore]`d compare
+26.2.1 G610 drm-shim). `tests/mali_deqp_a/mali_deqp_audit.rs` has one `#[ignore]`d compare
 test per reference, `differs_pinned` (each still compiles and still differs;
 at the tip all 38 do) and `references_parse`. The pairs are **rebuilt** from
 dEQP's generator code (VK-GL-CTS `93bca018`, sparse fetch of

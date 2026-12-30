@@ -5,7 +5,7 @@
 Plan #387, item constprod-design. A design note: it changes nothing under
 `src/`, `tests/` or `tools/`. It reads the 31 Mesa 26.2.1 references of item
 constprod-ref (`tools/mali/testdata/deqp_constprod_*`, pinned refused by
-`tests/mali_deqp_constprod.rs`, shapes and counts in
+`tests/mali_deqp_a/mali_deqp_constprod.rs`, shapes and counts in
 `docs/notes/mali-deqp-constprod.md`, which this note does not repeat) and the
 compiler at `ca7cdc52`, and says how to lower each shape to Mesa's words in
 one-session steps.
@@ -109,7 +109,7 @@ mali-deqp-constop.md section 10's steps 1 and 2 in `nir.rs`, so at the tip:
   normalize}_fs` are un-ignored: the fragment walk's folds of those built-ins
   are byte-equal. **`ce_atan_separate_fs` is still ignored**: folding the front
   end's `atan` expansion gives `0xc016cbd6`, Mesa's GLSL body `0xc016cbe4`
-  (`tests/mali_deqp_constop.rs:24`): the bits depend on the GLSL IR body's
+  (`tests/mali_deqp_a/mali_deqp_constop.rs:24`): the bits depend on the GLSL IR body's
   operation order, not on our NIR-style expansion (constop section 10.2 R7).
 
 Step 4 (constant folding of `acos`, `asin`, `atan`, `atan2`, `reflect`,
@@ -170,7 +170,7 @@ step is one session: one rule in one or two files, its references byte-equal,
 the `tests.rs` pins that name it re-pinned.
 
 **Step 0 (before S1, no change).** Make the sites a measured fact: a probe
-(`tests/mali_deqp_constprod.rs` run with `--ignored`, printing the `file:line`
+(`tests/mali_deqp_a/mali_deqp_constprod.rs` run with `--ignored`, printing the `file:line`
 of each reference's first refusal, a temporary numbered patch as
 constprod-ref did) checks the table of section 1. It costs one build and
 decides the three "decided by the probe" rows (`constchain_loop_vs`,
@@ -280,7 +280,7 @@ Step 0 of section 4, done without a compiler change. Method: every
 `tools/mali/testdata/deqp_constprod_*` reference (31) and the eleven
 `deqp_fmaloc_fma_*` ones that `mali-lowering-schedule.md` section 4a gives to
 constprod (42 in all) went through `mali_ref::Reference::load` and
-`mali_ref::compile_pair`, as `tests/mali_deqp_constprod.rs` does (features
+`mali_ref::compile_pair`, as `tests/mali_deqp_a/mali_deqp_constprod.rs` does (features
 `host-test,gpu-mali,shaderc-online,no-shader-table`). The site is a throwaway
 `eprintln!("SITE file:line")` at every `MaliError::{ArithConstant,
 FusedMultiplyAdd, AlgebraicForm}` construction in `glsl.rs`, `nir.rs` and
@@ -467,8 +467,8 @@ refused into compiled-but-not-Mesa's, so it is refused:
 Results: gm2_cprod_4 and _6 are byte-equal (gm2_cprod_6 differed in two
 words before), and so are three dEQP references of form F3,
 deqp_constprod_constchain_attrib_vs, deqp_constprod_constchain_fs and
-deqp_vscprod_attrib_mat4 (moved to `LOWERED` in tests/mali_deqp_constprod.rs
-and tests/mali_deqp_vscprod.rs). jellyfish vs 08a2 moves to the algebraic
+deqp_vscprod_attrib_mat4 (moved to `LOWERED` in tests/mali_deqp_a/mali_deqp_constprod.rs
+and tests/mali_deqp_nir/mali_deqp_vscprod.rs). jellyfish vs 08a2 moves to the algebraic
 rewrite refusal (`max(x, 0.0)`, `clamp`, a negated `float(bool)`), which has
 no reference. No byte-equal reference of `tools/mali/testdata` changes.
 

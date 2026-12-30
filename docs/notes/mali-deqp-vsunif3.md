@@ -51,7 +51,7 @@ and `deqp_unitype_vsstruct_*` hold single structs.
 ## 3. The reference
 
 Mesa 26.2.1 drm-shim (`tools/mali/deqp_ref.sh ... --instrument shim`, with
-`--uniform-values`). The test is `tests/mali_deqp_vsunif3.rs`:
+`--uniform-values`). The test is `tests/mali_deqp_e/mali_deqp_vsunif3.rs`:
 `refusals_pinned` runs and holds the `UniformPrecision` text; the byte-compare
 `struct_arr_dynidx` is `#[ignore]`d. A lowering that takes it moves it to
 `MATCHED`, removes the `#[ignore]` and the pin in the same commit.
@@ -138,7 +138,7 @@ after it, `struct_arr_dynidx`.
 ## 6. `struct_dynidx` lowered (plan #402 item `lower-vsunif-dynidx`, at `aa1a2644`)
 
 `deqp_vsunif_struct_dynidx` is byte-equal (`MATCHED` in
-`tests/mali_deqp_vsunif.rs`). No new IR op was needed, and `lower.rs` is
+`tests/mali_deqp_nir/mali_deqp_vsunif.rs`). No new IR op was needed, and `lower.rs` is
 untouched; the Mali back end rebuilds the address from the select tree:
 
 - glsl.rs `Tree::struct_array_reads` (vertex shaders only, before

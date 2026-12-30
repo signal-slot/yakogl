@@ -66,7 +66,7 @@ const LOWERED: &[&str] = &[
 /// (`FADD.f32 r4, r0, r1`), Mesa's at fp16 (`V2F32_TO_V2F16` of the
 /// attribute, then `FADD.v2f16`, `FMA.v2f16`).
 /// Since plan #543 after-regress it is refused instead
-/// (tests/mali_deqp_regress_invcse.rs): `propagate_invariance` makes `d`
+/// (tests/mali_deqp_d/mali_deqp_regress_invcse.rs): `propagate_invariance` makes `d`
 /// invariant, so `c / 1.0e2 / 1.0e2` is no longer folded into one product
 /// ahead of the walk, and the walk refuses that exact mediump product of a
 /// product with a constant, as it refuses the case's second program

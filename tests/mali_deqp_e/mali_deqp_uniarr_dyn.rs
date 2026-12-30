@@ -10,8 +10,8 @@
 //! by the array's length behind a guard per pass, with one pass past the
 //! end. Its fragment `float`, `vec3` and `vec4` references are
 //! `deqp_loops2_fs_idx_uni_float`, `deqp_idxloc_fs_uni_vec3` and
-//! `deqp_loops2_fs_idx_uni_vec4` (compared in `tests/mali_deqp_loops2.rs`
-//! and `tests/mali_deqp_idxloc.rs` too); the `vec2` one and the four vertex
+//! `deqp_loops2_fs_idx_uni_vec4` (compared in `tests/mali_deqp_nir/mali_deqp_loops2.rs`
+//! and `tests/mali_deqp_c/mali_deqp_idxloc.rs` too); the `vec2` one and the four vertex
 //! ones are this prefix's.
 //!
 //! ```text

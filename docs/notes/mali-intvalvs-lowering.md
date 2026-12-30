@@ -10,7 +10,7 @@ train 3c (`mali-deqp-families.md` section 21) found "an integer or boolean value
 (`MaliError::IntValue`) as the first refusal of 214 must-pass dEQP-GLES2 cases,
 193 of them in the vertex shader, and named no design step for the 193. This note
 lists them by shape and by refusal site, draws 20 Mesa 26.2.1 references
-(`tools/mali/testdata/deqp_intvalvs_*`, pinned by `tests/mali_deqp_intvalvs.rs`)
+(`tools/mali/testdata/deqp_intvalvs_*`, pinned by `tests/mali_deqp_c/mali_deqp_intvalvs.rs`)
 and orders the steps that lift them.
 
 Citations: ours is `<file>:<line>` under `src/shaderc/online/mali/` at the tip
@@ -138,7 +138,7 @@ train 3b's, but it is VA1's compare chain, not the uniform rows: 120 cases came
 from a vertex refusal that VA1, VA2 or `d7741d6e6` lifted, and **73 cases
 (the 36 that compiled and the 37 that stopped in the fragment shader) had a
 vertex shader that compiled before VA1**. VA1 refuses them on purpose: the chain
-was built pairwise, and `tests/mali_deqp_uniarray.rs` records for
+was built pairwise, and `tests/mali_deqp_e/mali_deqp_uniarray.rs` records for
 `deqp_uniarray_struct` that those words were not Mesa's. This note did not
 compare the other 72 pre-VA1 vertex programs with Mesa.
 
@@ -246,7 +246,7 @@ chain of its own.
 At `fbdede7b5` every one was refused by the vertex compile with exactly
 "Valhall: an integer or boolean value is not lowered yet". Section 5.1 has what
 each step lifted since (`LOWERED` and `REFUSED` in
-`tests/mali_deqp_intvalvs.rs`).
+`tests/mali_deqp_c/mali_deqp_intvalvs.rs`).
 
 ### 3.2 How three kinds of pair were drawn
 
@@ -282,8 +282,8 @@ each step lifted since (`LOWERED` and `REFUSED` in
 
 | Existing reference | Case | Condition | Pinned in |
 |---|---|---|---|
-| `deqp_uniarray_struct` | `array_in_struct.float_vec4_both` (the vertex source of seven of the 18 cases) | MX | `tests/mali_deqp_uniarray.rs`, refused with this text; drawn with every uniform 0 |
-| `deqp_vsuniarr2_mat4_mixed` | `random.53` | MX | `tests/mali_deqp_vsuniarr2.rs`, refused with this text |
+| `deqp_uniarray_struct` | `array_in_struct.float_vec4_both` (the vertex source of seven of the 18 cases) | MX | `tests/mali_deqp_e/mali_deqp_uniarray.rs`, refused with this text; drawn with every uniform 0 |
+| `deqp_vsuniarr2_mat4_mixed` | `random.53` | MX | `tests/mali_deqp_e/mali_deqp_vsuniarr2.rs`, refused with this text |
 | `deqp_vsuniarr2_mat2_struct` | `random.17` | MV | same |
 | `deqp_vsuniarr2_bvec3_part` | `random.67` | MV | same |
 | `deqp_vsuniarr2_struct_nested` | `random.74` | OV | same |
@@ -445,8 +445,8 @@ and two `FCMP_OR`, 16 `ICMP_OR.u32.eq.m1` and five `ICMP_AND`, 39
 ## 5. Steps
 
 A step is one commit of a train pull request. Each moves its references from
-`REFUSED` to `LOWERED` in `tests/mali_deqp_intvalvs.rs` (or in the existing test
-that holds them) in the same commit, and re-runs `tests/mali_deqp_vsuarr.rs`,
+`REFUSED` to `LOWERED` in `tests/mali_deqp_c/mali_deqp_intvalvs.rs` (or in the existing test
+that holds them) in the same commit, and re-runs `tests/mali_deqp_e/mali_deqp_vsuarr.rs`,
 `mali_deqp_vsuniarr*.rs`, `mali_deqp_uniarray.rs` and `mali_deqp_vs16ref.rs`,
 whose chains the same code builds. "Forecast" is the number of first refusals
 that go away, an upper bound: 89 of the 193 cases have a fragment shader that
@@ -512,7 +512,7 @@ at the tip (`route`'s `fs`), for the cases of each step.
 ### 5.1 What landed (train `mali-train-ivs`)
 
 The outcome of each step is the test's: `LOWERED` and `REFUSED` in
-`tests/mali_deqp_intvalvs.rs`.
+`tests/mali_deqp_c/mali_deqp_intvalvs.rs`.
 
 **IVS1, the float chains of struct members: landed.** `fv_sia6`, `fv_ais8` and
 `fv_nsa9` are byte-equal (`LOWERED`). The vertex shaders of `rnd75` and
@@ -520,7 +520,7 @@ The outcome of each step is the test's: `LOWERED` and `REFUSED` in
 with a pass-through fragment shader, not a committed test); both pairs stop at
 their fragment shader's own chain ("a `gl_FragColor` lane other than the
 varying's own lane or a constant"), which `REFUSED` and
-`tests/mali_deqp_uniarray.rs` now pin. What it took, each read from Mesa's NIR
+`tests/mali_deqp_e/mali_deqp_uniarray.rs` now pin. What it took, each read from Mesa's NIR
 after every pass (`NIR_DEBUG=print_vs` on the drm-shim):
 
 - **The leaf.** `compare_float(u_var[0].m0, -4.60)` gives the walk the member's
@@ -731,7 +731,7 @@ as section 5 said it would. Of the 20 `deqp_intvalvs_*` references 12 are
 ## 8. Reproducing
 
 ```sh
-cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_intvalvs
+cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c -- mali_deqp_intvalvs::
 # a reference again (shim built with drm_shim_ref.sh build):
 tools/mali/deqp_ref.sh tools/mali/testdata/deqp_intvalvs_<shape>.vert \
     tools/mali/testdata/deqp_intvalvs_<shape>.frag "$TMPDIR/deqp_intvalvs_<shape>" --instrument shim
@@ -757,4 +757,4 @@ awk -F'\t' '$8 ~ /integer or boolean/ && $5 == "vs"' build/measure/measure.tsv
   `NIR_DEBUG=print_vs` dumps before they are coded.
 - The pre-VA1 words of the 73 cases whose vertex shader compiled then were not
   compared with Mesa, except `deqp_uniarray_struct` (recorded in
-  `tests/mali_deqp_uniarray.rs` as not Mesa's).
+  `tests/mali_deqp_e/mali_deqp_uniarray.rs` as not Mesa's).

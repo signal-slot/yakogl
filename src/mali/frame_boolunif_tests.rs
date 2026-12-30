@@ -17,7 +17,7 @@
 //! `glUniform1f` with true and false values. A `bool` array is pinned on
 //! the conversion over hand-made table rows, the same function the draws
 //! call: the online compiler refuses a uniform array of bools in both
-//! stages — `tests/mali_deqp_unif2.rs` pins `arr_bool_array` as "Valhall:
+//! stages — `tests/mali_deqp_e/mali_deqp_unif2.rs` pins `arr_bool_array` as "Valhall:
 //! a uniform array is not lowered yet" and `fs_bool_uniform` at the
 //! fragment's mediump uniform gate — so no draw carries an array row. A
 //! struct's `bool` member is not pinned: no pinned program compiles a

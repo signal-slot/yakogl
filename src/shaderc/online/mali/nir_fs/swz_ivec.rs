@@ -4,7 +4,7 @@
 //! shader, `bool isOk (vecN a, ivecN b) { return (ivecN(floor(a + 0.5)) ==
 //! b); }` under `vec4(RES, RES, RES, 1.0)`: the fragment shader of every
 //! `_vertex` case with an `ivecN` output (swizzles.vector_swizzles.
-//! mediump_ivec*_vertex, tests/mali_deqp_swz_ivec.rs). The colour is a
+//! mediump_ivec*_vertex, tests/mali_deqp_d/mali_deqp_swz_ivec.rs). The colour is a
 //! colour of booleans ([`super::bool_colour`]) whose 32-bit integer
 //! compares read the `f2i32` of an fp16 `floor` of a computed fp16 lane.
 //! The route took the `f2i32` already (of a varying's lane narrowed); the

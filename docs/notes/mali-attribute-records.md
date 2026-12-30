@@ -243,7 +243,7 @@ Not the same as Mesa yet (both seen without aliasing too):
   cond_* / cond_*_offset_1 / max_cond_* shapes with dEQP's bindings (the 14
   of #11388 and the 3 offset ones) link, every attribute is active at its
   binding, and a draw with each side of `u_A` is not refused.
-- `tests/mali_deqp_misc3.rs`: the byte compares of the section above.
+- `tests/mali_deqp_nir/mali_deqp_misc3.rs`: the byte compares of the section above.
 - `src/shaderc/online/mali/tests.rs`,
   `more_than_16_active_locations_wait_for_the_link`.
 

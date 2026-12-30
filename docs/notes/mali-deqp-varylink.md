@@ -517,7 +517,7 @@ What this changes for lower-varylink:
 ## Lowering map (at 008306cb)
 
 Item map-varylink of plan #377, for lower-varylink. Read at 008306cb, the
-tip with the references `deqp_varylink_*`, `tests/mali_deqp_varylink.rs`
+tip with the references `deqp_varylink_*`, `tests/mali_deqp_e/mali_deqp_varylink.rs`
 and #367's glmark2 link work. Every `file:line` is at that commit. Nothing
 was built or run for this map. A statement that is a reading of the code
 and not a measurement says so, and names the check the lowering starts with.
@@ -681,7 +681,7 @@ and compare tags in `lane_at` (`nir.rs:3515`) and in `seen` (`:3647`).
 - `tests.rs:1239` (`v.xy = p.xy` into a `vec4`) is a partly written
   varying, which no reference covers. Keep that pin.
 
-### (c) Tests each rule un-ignores (`tests/mali_deqp_varylink.rs`)
+### (c) Tests each rule un-ignores (`tests/mali_deqp_e/mali_deqp_varylink.rs`)
 
 | rule | tests | `refusals_pinned` (`:60`) |
 |---|---|---|
@@ -927,7 +927,7 @@ of an `if` takes the other side's lane (`walk_if16`'s `agree`,
 `nir_opt_undef`). Results:
 
 - `deqp_posvary_unwritten_{not_declared,declared_unused,negative_vs}` are
-  byte-equal (tested in `tests/mali_deqp_posvary.rs`).
+  byte-equal (tested in `tests/mali_deqp_d/mali_deqp_posvary.rs`).
 - In `deqp_varylink_unwritten` and `deqp_posvary_unwritten_declared_dead_read`,
   the program's fragment shader is Mesa's 7 words (checked by calling
   `compile_fs_for_vs` directly). The pair is still refused, with `control
@@ -940,8 +940,8 @@ of an `if` takes the other side's lane (`walk_if16`'s `agree`,
   whose refusal waits until the link. Neither has a reference here.
 
 **U, the dead read: the refusal waits for the link.** Both references are
-now byte-equal (`unwritten` in `tests/mali_deqp_varylink.rs`,
-`unwritten_declared_dead_read` in `tests/mali_deqp_posvary.rs`). Mesa
+now byte-equal (`unwritten` in `tests/mali_deqp_e/mali_deqp_varylink.rs`,
+`unwritten_declared_dead_read` in `tests/mali_deqp_d/mali_deqp_posvary.rs`). Mesa
 compiles a fragment shader only for its program, so no code of the
 fragment shader alone is ever drawn and none has a reference. The second
 way above is taken, not a lowering of the select. All of it is in
@@ -1005,8 +1005,8 @@ two lanes of one aligned pair), so the three pieces listed before (the
 rewrite, the negated varying lane, the halves as compare operands) are
 not missing. Run at 238dd53e9 with `--no-default-features --features
 host-test,gpu-mali,shaderc-online,no-shader-table`:
-`tests/mali_deqp_varylink.rs` 10 passed, 0 ignored (`discard` among them,
-`refusals_pinned` has no pin left); `tests/mali_deqp_varylink2.rs` 10
+`tests/mali_deqp_e/mali_deqp_varylink.rs` 10 passed, 0 ignored (`discard` among them,
+`refusals_pinned` has no pin left); `tests/mali_deqp_e/mali_deqp_varylink2.rs` 10
 passed, 6 ignored (none is a discard case). The spike patch to `nir_fs.rs`
 was not needed.
 
@@ -1092,7 +1092,7 @@ one lane (deqp_varylink_swz_xx) compiled. The rule is now:
 - Equal lanes of **two** varyings still have no reference and are still
   refused by name.
 
-Byte-equal in `tests/mali_deqp_varylink2.rs`: `swz_mixed` (`in0.grg`),
+Byte-equal in `tests/mali_deqp_e/mali_deqp_varylink2.rs`: `swz_mixed` (`in0.grg`),
 `mediump_vec4_yyw`, `mediump_vec3_bbg` and `mediump_vec4_aaag` (the Mesa
 26.2.1 references of item ref-varylink2-swz). spike-smallrest found all 33
 swizzle cases of this refusal byte-equal against scratch references. Only
@@ -1143,7 +1143,7 @@ a distinct lane in `convert_inputs16`. Two changes on top of it:
   (`other`; `int_to_mat2`'s diagonal). Each place now keeps its lane's
   conversion so the later column can find it.
 
-Results (`tests/mali_deqp_varylink2.rs`):
+Results (`tests/mali_deqp_e/mali_deqp_varylink2.rs`):
 
 | reference | before | now |
 |---|---|---|
@@ -1217,11 +1217,11 @@ Results at `e9c11a3a`, feature set
 
 | test | moved |
 |---|---|
-| `tests/mali_deqp_posvaryres.rs` | `struct_local_loop` byte-equal (`LOWERED`, un-ignored); `struct_unif_loop` byte-equal with its struct members set as drawn (`LOWERED_MEMBERS`, `mali_ref::differences_members(.., true)`, un-ignored); 40 compile and differ (`DIFFERS`): `vec{2,3,4}_*` (fp16), `tmp_*` and `mat*` (fp16 and the `lt` bisection), `var_*_static`, `var_*_sloop` except `vec3` (the bisection), `struct_unif_dloop` (no guarded region for its uniform bound, PV4b); 9 now refused with another text: the eight `var_*_{dyn,dloop}` with `arithmetic other than ...` (their fragment shader's run-time read), `var_vec3_sloop` with the gl_FragColor lane text; the three `rnd_*` are unchanged |
-| `tests/mali_deqp_vsunif.rs` | `varying_array` refused → `DIFFERS`; `DESIGN` `vec2_dynwrite`, `tmp_dynwrite`, `mat2_dynwrite` refused → `Ok(false)` |
-| `tests/mali_deqp_unif2.rs` | `vs_int_uniform` (refused with `a loop in a vertex shader`: the first `arr[i] = ...` of its unrolled loop) → `DIFFERS_DYNWRITE` (fp16) |
-| `tests/mali_deqp_loops2.rs` | `vs_idx_{tmp_float,tmp_vec4,mat3}_dynw_dlr` leave `OPEN_STEPS` for `IDX_DIFFERS` (fp16, the bisection); `vs_idx_vec3_dynsubw_dlr` moves to `two varying lanes of equal value` |
-| `tests/mali_deqp_intvalvs.rs` | `rnd75`'s pin was already red at the tip (it meets the gl_FragColor lane text, unrelated to this change). Re-pinned with the same lines as plan #387 mali-train-4 |
+| `tests/mali_deqp_d/mali_deqp_posvaryres.rs` | `struct_local_loop` byte-equal (`LOWERED`, un-ignored); `struct_unif_loop` byte-equal with its struct members set as drawn (`LOWERED_MEMBERS`, `mali_ref::differences_members(.., true)`, un-ignored); 40 compile and differ (`DIFFERS`): `vec{2,3,4}_*` (fp16), `tmp_*` and `mat*` (fp16 and the `lt` bisection), `var_*_static`, `var_*_sloop` except `vec3` (the bisection), `struct_unif_dloop` (no guarded region for its uniform bound, PV4b); 9 now refused with another text: the eight `var_*_{dyn,dloop}` with `arithmetic other than ...` (their fragment shader's run-time read), `var_vec3_sloop` with the gl_FragColor lane text; the three `rnd_*` are unchanged |
+| `tests/mali_deqp_nir/mali_deqp_vsunif.rs` | `varying_array` refused → `DIFFERS`; `DESIGN` `vec2_dynwrite`, `tmp_dynwrite`, `mat2_dynwrite` refused → `Ok(false)` |
+| `tests/mali_deqp_e/mali_deqp_unif2.rs` | `vs_int_uniform` (refused with `a loop in a vertex shader`: the first `arr[i] = ...` of its unrolled loop) → `DIFFERS_DYNWRITE` (fp16) |
+| `tests/mali_deqp_nir/mali_deqp_loops2.rs` | `vs_idx_{tmp_float,tmp_vec4,mat3}_dynw_dlr` leave `OPEN_STEPS` for `IDX_DIFFERS` (fp16, the bisection); `vs_idx_vec3_dynsubw_dlr` moves to `two varying lanes of equal value` |
+| `tests/mali_deqp_c/mali_deqp_intvalvs.rs` | `rnd75`'s pin was already red at the tip (it meets the gl_FragColor lane text, unrelated to this change). Re-pinned with the same lines as plan #387 mali-train-4 |
 
 Every `tests/mali_deqp_*.rs` passes (682 passed, 0 failed, 890 ignored).
 `mali_glmark2_corpus` passes against a corpus built with

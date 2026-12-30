@@ -7,7 +7,7 @@
 **Status: design** (plan #387, item `vsconstprod-design`; issue #7). Nothing
 under `src/` changed. Measured at the integration tip **`6e9e515c`**
 (2026-11-28). The new references are `tools/mali/testdata/deqp_vscprod_*`
-(14), pinned by `tests/mali_deqp_vscprod.rs`. Every count is HOST-ONLY: a
+(14), pinned by `tests/mali_deqp_nir/mali_deqp_vscprod.rs`. Every count is HOST-ONLY: a
 compile or link outcome on this host, never a board result. Rechecked at
 main `56b5878a`: the 14 references are still refused with this text
 (`route.sh measure`, the test's `refusals_pinned`). The sites are named by
@@ -19,7 +19,7 @@ their lines at `56b5878a` (the `nir.rs` guard moved from :2628 to :2634;
 #c))` → `fmul(fmul(a, c), b)` at fp32) is in `Nir::alu`, guarded to shaders
 with no 16-bit tree and no exact arithmetic (`Nir::medium_build`,
 `exact_build`). `attrib_mat4` is byte-equal and in `LOWERED`
-(tests/mali_deqp_vscprod.rs); the other 13 references keep their refusal.
+(tests/mali_deqp_nir/mali_deqp_vscprod.rs); the other 13 references keep their refusal.
 The guard is where this note's steps take over: each mediump or invariant
 form needs its own byte-compare before the guard narrows
 (mali-constprod-lowering.md section 9.1).

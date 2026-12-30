@@ -6,7 +6,7 @@
 Mesa 26.2.1 references before the lowering is written. They are
 `tools/mali/testdata/deqp_loops3_*`, drawn with
 `tools/mali/deqp_ref.sh <vert> <frag> <prefix> --instrument shim` and pinned
-by `tests/mali_deqp_loops3.rs` (all three refused at the tip, none compared
+by `tests/mali_deqp_d/mali_deqp_loops3.rs` (all three refused at the tip, none compared
 yet).
 
 | reference | shader | refusal at the tip | step |

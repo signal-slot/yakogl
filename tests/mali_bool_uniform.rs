@@ -12,7 +12,7 @@
 //! (`ref_out0`) compared the mask 0xffff with 0x0001 and failed.
 //!
 //! The test draws `deqp_intval_reslib_bvec_fs` (byte-equal to Mesa's words,
-//! `tests/mali_deqp_intval.rs`) through the GL core on the Mali back end
+//! `tests/mali_deqp_c/mali_deqp_intval.rs`) through the GL core on the Mali back end
 //! over a mock of its OSAL, with `ref_out0` set as `gl_ref.py` set it for
 //! the reference (true, false, true), once by `glUniform3i` (1, 0, 1) and
 //! once by `glUniform3f` (2.0, 0.0, -0.5), and compares the fragment

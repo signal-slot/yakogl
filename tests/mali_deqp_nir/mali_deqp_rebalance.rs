@@ -18,7 +18,7 @@
 //!   balanced as the call's argument.
 //! - `deqp_misc2_rebalance_funcsum_fs`
 //!   (`shaders.functions.misc.multi_arg_float_fragment`, the reference of
-//!   `tests/mali_deqp_misc2.rs`): the same `sum` in a mediump fragment
+//!   `tests/mali_deqp_d/mali_deqp_misc2.rs`): the same `sum` in a mediump fragment
 //!   shader. `lower_precision` lowers no parameter, so each read is
 //!   converted (`f2fmp`), no tree is a reduction and the sums keep the
 //!   source's order.
@@ -40,7 +40,7 @@
 //!
 //! The vertex twin of `funcsum_fs`
 //! (`shaders.functions.misc.multi_arg_float_vertex`,
-//! `deqp_arith_other_x_vs_mediump` of `tests/mali_deqp_arith.rs`) is
+//! `deqp_arith_other_x_vs_mediump` of `tests/mali_deqp_a/mali_deqp_arith.rs`) is
 //! byte-equal too (`funcsum_vs`): its sums keep Mesa's order, and the
 //! vertex walk makes a mediump sum of attribute lanes at 16 bits, as Mesa
 //! does (item fix-vs-sum16, `tests/mali_vs_sum16.rs`).

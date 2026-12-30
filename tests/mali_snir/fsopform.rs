@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The fragment operand forms of the `deqp_fsopform2_*` references (the
 //! old walk's operand-form refusal, nir_fs/selection.rs; its own test is
-//! tests/mali_deqp_fsopform2.rs) on the Mali's shader NIR path (feature
+//! tests/mali_deqp_nir/mali_deqp_fsopform2.rs) on the Mali's shader NIR path (feature
 //! `mali-shader-nir`, src/shaderc/online/mali/snir/, issue #11251,
 //! docs/notes/mali-shader-nir.md). The programs are the references in
 //! tools/mali/testdata/<name>.expect.json, Mesa 26.2.1's words.

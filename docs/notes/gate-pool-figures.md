@@ -9,7 +9,7 @@ proposal for the figures, and what was not measured (plan #425).
 What `tools/env/yakogl-gate.yaml` counts a CI machine as, against what the
 gate's runs measured. No figure in the pool file is changed by this note: a
 change needs the per-host CPU-pressure series of the slow runs, which the
-logs of the runs do not hold (see "Not measured").
+logs of the runs do not hold (see "Not measured in those runs").
 
 ## Measured (workflow `gate`, 400 runs created 2026-11-30 17:09 to 2026-12-01 17:45 UTC)
 
@@ -51,9 +51,20 @@ Maximise finished runs per hour for the farm, not per machine:
   cancelled run) or fall (fewer machines at once) is the number to
   measure, on at least 30 runs before and after.
 
-## Not measured
+## Not measured in those runs
 
 The host each slow run was on, its CPU pressure (`/proc/pressure/cpu`),
-swap and disk during the rows, and how many rows ran at once. The runs'
-logs hold none of them; the next change to the pool needs a sampler in
-the gate step that writes them to the log first.
+swap and disk during the rows, and how many rows ran at once. The logs of
+the runs measured above hold none of them.
+
+Since then `tools/ci/host_notice.sh` reports host figures as a public
+notice at a gate job's start and another at its end. Both give the runner
+name, the image stamp, the number of CPUs and the cgroup CPU quota, total
+memory, total and free swap, the CPU and memory pressure (PSI `some`,
+60 s average and total), the load average and the work disk's free space.
+The start notice adds the CPU model and clock. The end notice adds the
+job's wall time, the pressure totals' increase over it, the share of that
+time with CPU waiting, the steal, idle and iowait shares of CPU time and
+the mean number of busy cores. The figures are those of the machine as its
+own kernel sees it: the notices do not name the physical host or report
+its CPU pressure, and do not say how many rows ran at once.

@@ -23,7 +23,7 @@
 //! byte-equal, each of [`DIFFERS`] keeps compiling, and every other one
 //! compiles or is refused as a gap, never a back-end defect or a panic. The
 //! lowering that lifts one moves it to the byte-compare in the same commit
-//! (`assert_matches`, the form of `tests/mali_deqp_intval.rs`). The draws were made with
+//! (`assert_matches`, the form of `tests/mali_deqp_c/mali_deqp_intval.rs`). The draws were made with
 //! `--uniform-values` (`tools/mali/drm_shim_ref.sh run` and
 //! `pan_ref_diff.py extract --draw`, the method of the note's section 3).
 //!

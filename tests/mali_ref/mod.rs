@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! Shared byte-compare of a Mali program against a Mesa 26.2.1 reference,
-//! for `tests/mali_deqp_*.rs`. Include it with `mod mali_ref;` (the way
+//! for the `tests/mali_deqp_*/` targets and `tests/mali_snir`. Include it with `mod mali_ref;` (the way
 //! `tests/common` is used); the including test carries
 //! `#![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]`.
 //!

@@ -13,7 +13,7 @@ refusal of **122** must-pass dEQP-GLES2 cases after train 3c, and no note
 named a step for them. This note lists the 122 by shape and refusal site,
 draws 19 Mesa 26.2.1 references for the shapes that no reference covered
 (`tools/mali/testdata/deqp_fsunires_*`, pinned by
-`tests/mali_deqp_fsunires.rs`) and gives every shape a step.
+`tests/mali_deqp_c/mali_deqp_fsunires.rs`) and gives every shape a step.
 
 Earlier work on this text: `mali-unifmp-lowering.md` (steps U1-U8, which the
 schedule calls FM1-FM8; FM1-FM3 landed in train 3a, but its section 8 says U3
@@ -257,7 +257,7 @@ its own:
 So after those land the residue is about **112 cases**: FR1 46, FR4 34, FR2
 13, FR5 8, FR7 6, FR3 2, FR6 2, and 1 that is not lowered. Of the 19
 references only `inter_64` changes its text there (to `MixedPrecision`).
-`tests/mali_deqp_fsunires.rs` accepts that text for it (`ALSO_REFUSED`),
+`tests/mali_deqp_c/mali_deqp_fsunires.rs` accepts that text for it (`ALSO_REFUSED`),
 so the test passes in either landing order. Re-probe the sites after
 `lower-train-3` lands, because it moves lines of `nir_fs.rs`.
 
@@ -422,7 +422,7 @@ byte-equal and 5 stay refused.
 
 All three references section 5 names for FR3 are byte-equal, so the
 forecast stays 3 cases (2 after the pending items, section 6).
-`tests/mali_deqp_fsunires.rs`'s `ALSO_REFUSED` is empty now: `inter_64`,
+`tests/mali_deqp_c/mali_deqp_fsunires.rs`'s `ALSO_REFUSED` is empty now: `inter_64`,
 the one reference with a second text (section 6), is byte-equal.
 
 ### Left out
@@ -430,7 +430,7 @@ the one reference with a second text (section 6), is byte-equal.
 - **FR4** (34 cases): it needs opform O1/O2's regrouping of the result
   lanes (section 5). O1 is not on main, and O2 only for a uniform matrix
   plus or minus a lane (`mali-opform-lowering.md`: "Not landed: O1, and
-  O2's constant matrix"; `tests/mali_deqp_opform.rs`'s `LOWERED`).
+  O2's constant matrix"; `tests/mali_deqp_nir/mali_deqp_opform.rs`'s `LOWERED`).
 - **FR5, FR6, FR7** (16 cases): not landed. A first arm for FR5 (two fp32
   uniform words that are not consecutive as the `vec2` of each narrowed
   alone, at the site section 5 names) was tried and lifted none of FR5's

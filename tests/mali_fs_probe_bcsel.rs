@@ -20,7 +20,7 @@
 //! target only holds that the refusal is a gap, never a defect or a panic.
 //! The `select_iteration_count` loops' twin of the select (`ub_true ?
 //! one*ui_three : 0`, `IMUL.i32` then `CSEL.u32.eq`) is in
-//! tests/mali_deqp_loops2.rs.
+//! tests/mali_deqp_nir/mali_deqp_loops2.rs.
 //!
 //! The reference's vertex shader declares and writes `v_color` so that the
 //! pair links. dEQP pairs the probe with its default vertex shader, which

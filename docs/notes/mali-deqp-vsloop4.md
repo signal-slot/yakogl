@@ -8,7 +8,7 @@ Plan #402 item `ref-vsloop4` (issue #20, ROADMAP stage 5). This item adds
 references only. It changes no compiler code. The refusal is
 `MaliError::LoopVertex`, "Valhall: a loop in a vertex shader is not lowered
 yet". The references are `tools/mali/testdata/deqp_vsloop4_*`. The test is
-`tests/mali_deqp_vsloop4.rs`: a byte-compare through `tests/mali_ref` per
+`tests/mali_deqp_e/mali_deqp_vsloop4.rs`: a byte-compare through `tests/mali_ref` per
 reference, each one `#[ignore]`d with its refusal, and a non-ignored
 `refusals_pinned` that holds each refusal's text.
 

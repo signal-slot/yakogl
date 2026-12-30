@@ -33,7 +33,7 @@ const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product (
 /// The `rcp(0)` references of `atan` of a constant zero lane, past the fold.
 /// `deqp_vsconst2_rcp0_atan_zero` and `_vec4_lanes` compile byte-equal since
 /// plan #494 fix-fs-constbuiltin folds `atan`'s `sign` of a constant
-/// (tests/mali_deqp_vsconst2.rs).
+/// (tests/mali_deqp_e/mali_deqp_vsconst2.rs).
 const MOVED: &[&str] = &[
     "deqp_constres_cfd_trig_fragment_3",
     "deqp_constres_cfd_allfeat_fragment_40",

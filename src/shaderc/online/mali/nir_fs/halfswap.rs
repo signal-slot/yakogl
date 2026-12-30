@@ -3,7 +3,7 @@
 //! Halfswap contract C1: a colour word of two lanes of one load that stand
 //! in different pairs of the load, made as Mesa's bifrost compiler makes
 //! it, `MKVEC.v2i16` of one half of each pair's conversion. Contracts C2
-//! and C6 (plan #494 fix-halfswap-c236, tests/mali_deqp_halfswap_c236.rs)
+//! and C6 (plan #494 fix-halfswap-c236, tests/mali_deqp_c/mali_deqp_halfswap_c236.rs)
 //! are the same re-pairing after an operation on the load's own pairs: a
 //! negation or `abs` of the swizzled vector ([`operand_lanes`],
 //! [`repaired`]) and its quotient by a float ([`mated_dividend`]).

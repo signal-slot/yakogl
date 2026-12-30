@@ -6,7 +6,7 @@ Plan #402 item `ref-loopvs2` (issue #20, ROADMAP stage 5). This item adds
 references only. It changes no compiler code. The refusal is
 `MaliError::LoopVertex`, "Valhall: a loop in a vertex shader is not lowered
 yet". The references are `tools/mali/testdata/deqp_loopvs_*`. The test is
-`tests/mali_deqp_loopvs.rs`: a byte-compare through `tests/mali_ref` per
+`tests/mali_deqp_d/mali_deqp_loopvs.rs`: a byte-compare through `tests/mali_ref` per
 reference, each one `#[ignore]`d with its refusal, and a non-ignored
 `refusals_pinned` that holds each refusal's text.
 
@@ -119,4 +119,4 @@ vertex shader is not lowered yet". A lowering that takes them compares
 them the way the other kept-loop references are compared: Mesa's words
 plus the loop cap's (`CapEdit` in `src/shaderc/online/mali/tests.rs`). It
 then moves them from `REFUSED` to a matched table in
-`tests/mali_deqp_loopvs.rs`, as `tests/mali_deqp_vsloop3.rs` does.
+`tests/mali_deqp_d/mali_deqp_loopvs.rs`, as `tests/mali_deqp_nir/mali_deqp_vsloop3.rs` does.

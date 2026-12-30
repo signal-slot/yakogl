@@ -508,8 +508,9 @@ no reset, the same boot id. Per row of M.1:
 
 Plan #402 (issue #20, ROADMAP stage 5) lowers the block's refusal rows
 shape by shape. Each refusal it takes gets a reference prefix under
-`tools/mali/testdata/`, a test `tests/mali_deqp_<prefix>.rs` that
-byte-compares every reference against Mesa 26.2.1's drm-shim (a refused
+`tools/mali/testdata/`, a test module
+`tests/mali_deqp_<group>/mali_deqp_<prefix>.rs` (with its `mod` line in the
+target's `main.rs`) that byte-compares every reference against Mesa 26.2.1's drm-shim (a refused
 one's byte-compare `#[ignore]`d until a lowering takes the shape, which
 moves it to `MATCHED` in the same commit; the test's `contract` checks
 that every reference compiles or is refused as a gap), and
@@ -527,7 +528,7 @@ do not depend on this subsection.
 
 - **VS uniform type** (Fail 371, NotSupported 92): references
   `tools/mali/testdata/deqp_vsunif_*` (eight, `cbb55860`), test
-  `tests/mali_deqp_vsunif.rs`, note `docs/notes/mali-deqp-vsunif.md`.
+  `tests/mali_deqp_nir/mali_deqp_vsunif.rs`, note `docs/notes/mali-deqp-vsunif.md`.
   HOST-ONLY at `e65567ea`: of the 463 board cases with the text, 375
   refuse with it first, 53 stop at another first refusal, 35 do not
   refuse at all. The note's shapes (375 cases): new `random_dead_int`
@@ -541,7 +542,7 @@ do not depend on this subsection.
 - **VS loop** (Fail 176, NotSupported 20): references
   `tools/mali/testdata/deqp_vsloop_*` (eight, `2eb983fb`, their sources
   verbatim from the measure at `243d5f8a`), test
-  `tests/mali_deqp_vsloop.rs`, note `docs/notes/mali-deqp-vsloop.md`.
+  `tests/mali_deqp_nir/mali_deqp_vsloop.rs`, note `docs/notes/mali-deqp-vsloop.md`.
   HOST-ONLY with the compiler at `e65567ea` (the note measures at its
   own first reference commit, `63c6418d`): all 196 board cases began;
   188 refused — 179 with the loop text, 8 with the VS uniform-type text
@@ -555,7 +556,7 @@ do not depend on this subsection.
 - **VS non-finite constant** (Fail 144, NotSupported 73; the entry
   also holds the 33 fragment-shader cases): references
   `tools/mali/testdata/deqp_vsconst_*` (eight, `4ecdda2b`), test
-  `tests/mali_deqp_vsconst.rs`, note `docs/notes/mali-deqp-vsconst.md`.
+  `tests/mali_deqp_e/mali_deqp_vsconst.rs`, note `docs/notes/mali-deqp-vsconst.md`.
   HOST-ONLY at `e65567ea`: the 259 board cases (226 vertex, 33
   fragment); 218 refuse with this text first (188 vertex, 30 fragment),
   20 stop at #367's arithmetic or fused-multiply-add text, 2 at other
@@ -567,24 +568,24 @@ do not depend on this subsection.
   Baseline, HOST-ONLY at `789ee9bb` ([baseline note](notes/mali-deqp-402-baseline.md)): 128 cases (board 144; cap 114, over).
 - **mediump FS uniform** (Fail 271, NotSupported 1): references
   `tools/mali/testdata/deqp_fsunif_*` (eight, `ec92aa92`), test
-  `tests/mali_deqp_fsunif.rs`, note `docs/notes/mali-deqp-fsunif.md`.
+  `tests/mali_deqp_c/mali_deqp_fsunif.rs`, note `docs/notes/mali-deqp-fsunif.md`.
   Baseline, HOST-ONLY at `789ee9bb` ([baseline note](notes/mali-deqp-402-baseline.md)): 283 cases (board 271).
 - **VS uniform array** (Fail 193): references
   `tools/mali/testdata/deqp_vsuniarr_*` (eight, `b08baac7`), test
-  `tests/mali_deqp_vsuniarr.rs`, note `docs/notes/mali-deqp-vsuniarr.md`.
+  `tests/mali_deqp_e/mali_deqp_vsuniarr.rs`, note `docs/notes/mali-deqp-vsuniarr.md`.
   Baseline, HOST-ONLY at `789ee9bb` ([baseline note](notes/mali-deqp-402-baseline.md)): 197 cases (board 193).
 - **FS integer or boolean** (Fail 188, NotSupported 22): references
   `tools/mali/testdata/deqp_fsint_*` (eight, `653694d2`), test
-  `tests/mali_deqp_fsint.rs`, note `docs/notes/mali-deqp-fsint.md`; and
+  `tests/mali_deqp_c/mali_deqp_fsint.rs`, note `docs/notes/mali-deqp-fsint.md`; and
   `tools/mali/testdata/deqp_fsint2_*` (five, `c3760aee`, the extra
-  shapes design-fsint asked for), test `tests/mali_deqp_fsint2.rs`
+  shapes design-fsint asked for), test `tests/mali_deqp_c/mali_deqp_fsint2.rs`
   (`deqp_fsint2` has no note of its own; `mali-deqp-fsint.md` does not
   yet list its shapes).
   Baseline, HOST-ONLY at `789ee9bb` ([baseline note](notes/mali-deqp-402-baseline.md)): 171 cases (board 188).
 - **FS mixed precision and fragment varying load** (Fail 168; and the
   "fragment varying load or conversion" row, Fail 50): references
   `tools/mali/testdata/deqp_mixprec3_*` (eight, `465d5933`), test
-  `tests/mali_deqp_mixprec3.rs`, note `docs/notes/mali-deqp-mixprec3.md`.
+  `tests/mali_deqp_d/mali_deqp_mixprec3.rs`, note `docs/notes/mali-deqp-mixprec3.md`.
   HOST-ONLY at `e65567ea`, through `tools/mali/route.sh measure` (that
   host had no dEQP build, so the 97 `shaders.random` and 11
   `shaders.matrix` cases of the mixed-precision row and the 16 random
@@ -604,7 +605,7 @@ do not depend on this subsection.
 - **IrIndex, with LaneCycle and Encode** (IrIndex Fail 206; LaneCycle
   Fail 9; Encode Fail 6): references `tools/mali/testdata/deqp_irindex_*`
   (nine, plan #387's `irindex-ref`, `c08406ad`), test
-  `tests/mali_deqp_irindex.rs`, note `docs/notes/mali-deqp-irindex.md`.
+  `tests/mali_deqp_c/mali_deqp_irindex.rs`, note `docs/notes/mali-deqp-irindex.md`.
   HOST-ONLY at `3497799a` (the note measures the refused cases of the
   `37305608` slices, not this tree's 206): 187 first-refusal cases,
   nine shapes — `pair_hi_unread` 64, `pair_lo_unread` 60, `load_mat3`
@@ -617,7 +618,7 @@ do not depend on this subsection.
   read-only `triage-irindex`, whose findings are a plan report, not a
   file in the tree. The LaneCycle and Encode rows already have plan
   #387's references `tools/mali/testdata/deqp_defects_*` (`e993036b`),
-  test `tests/mali_deqp_defects.rs`, note
+  test `tests/mali_deqp_b/mali_deqp_defects.rs`, note
   `docs/notes/mali-deqp-defects.md` (HOST-ONLY at `f9b376511`: 6
   `Defect(Encode)` vertex cases and the 2 lane-cycle SIGSEGVs, since
   refused by name as `Defect(LaneCycle)` by `aca18ce0`).

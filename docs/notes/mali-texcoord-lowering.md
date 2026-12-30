@@ -6,9 +6,9 @@
 
 **Status: design, no code.** Plan #387, item `texcoord-design`. Nothing under `src/` changed. The
 new references are `tools/mali/testdata/deqp_texcoord_*` (15 pairs), pinned by
-`tests/mali_deqp_texcoord.rs`. They fill the gaps that the earlier design leaves:
+`tests/mali_deqp_d/mali_deqp_texcoord.rs`. They fill the gaps that the earlier design leaves:
 [`mali-fmaloc-lowering.md`](mali-fmaloc-lowering.md) (step T1, its four `deqp_fmaloc_tc_*`
-references, `tests/mali_deqp_fmaloc.rs`). That design stays the owner of the cube-face mechanism, and
+references, `tests/mali_deqp_b/mali_deqp_fmaloc.rs`). That design stays the owner of the cube-face mechanism, and
 this note does not repeat it. The references and forms were measured HOST-ONLY at **`6e9e515c`**, and
 the case counts again at main **`56b5878a`**, after `lower-train-2` (`a27396fa`) landed. At the
 integration tip **`45bea714`** the refusal text and the refusing line of every reference were measured
@@ -184,7 +184,7 @@ From the `fs.fragment` text of each `expect.json`:
 Ranked by first-refusal cases, HOST-ONLY at `56b5878a`. "Moves" is the number of cases that leave
 this text; "compiles" is the bypass probe's count, an upper bound for a pass. Every step runs
 `cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table
---test mali_deqp_texcoord --test mali_deqp_fmaloc` with its references un-ignored, and moves each
+--test mali_deqp_b --test mali_deqp_d -- mali_deqp_texcoord:: mali_deqp_fmaloc::` with its references un-ignored, and moves each
 of them in `REFUSED` to `LOWERED` or `DIFFERS` in the same commit.
 
 | Step | What | Site | Moves | Compiles (bypass) | References | dEQP groups |

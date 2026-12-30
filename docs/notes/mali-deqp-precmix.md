@@ -3,7 +3,7 @@
 
 # dEQP-GLES2 mixed-precision references, `deqp_precmix_*`
 
-Plan #402 item `ref-precmix`. Test: `tests/mali_deqp_precmix.rs`.
+Plan #402 item `ref-precmix`. Test: `tests/mali_deqp_d/mali_deqp_precmix.rs`.
 
 ## Method (HOST-ONLY)
 

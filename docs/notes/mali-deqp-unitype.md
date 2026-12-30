@@ -278,7 +278,7 @@ for the reference to show.
 
 ## 4. Lowering plan (`lower-unitype`, one session)
 
-Every step is a host test, `tests/mali_deqp_unitype.rs`, byte-compared to
+Every step is a host test, `tests/mali_deqp_e/mali_deqp_unitype.rs`, byte-compared to
 section 5's references. Each step keeps `tools/mali/corpus-verdicts.txt`
 and `tests/fixtures/mali_glmark2_verdicts.txt` moving forward only. Before
 the session, re-read the sites above at the then current tip: plan #367's
@@ -500,8 +500,8 @@ compiler as it is at `008306cb`, for `lower-unitype`. It changes no code. The
 `nir.rs:996-1031`, its `_ =>` arm at `:1028`; the vertex `UniformPrecision`
 raise is `mod.rs:1307`; `fs16` is `select.rs:434-486`). Re-read the sites at
 the tip of the session: plan #367's lower-* items edit the same files. The
-tests are those of `tests/mali_deqp_unitype.rs`, run with
-`cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_unitype`.
+tests are those of `tests/mali_deqp_e/mali_deqp_unitype.rs`, run with
+`cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_e -- mali_deqp_unitype::`.
 Paths without a directory are under `src/shaderc/online/mali/`.
 
 ### M0. The raise sites at the tip
@@ -590,7 +590,7 @@ uniform).
 (c) Frame: none (M1).
 
 (d) Un-ignores, in order: `vsmat2_highp`, `vsmat3_highp`. In the same commit
-the pin of `vsmat3_light` in `REFUSED` (`tests/mali_deqp_unitype.rs:27-48`)
+the pin of `vsmat3_light` in `REFUSED` (`tests/mali_deqp_e/mali_deqp_unitype.rs:27-48`)
 moves from `OTHER_TYPE` to the uniform-array text (`mod.rs:417`, "a uniform
 array"), because its mat3 passes and the `Light` struct array stands first;
 it stays `#[ignore]`d for `lower-uniarray`.
@@ -886,10 +886,10 @@ edited.)
    un-ignore, with `lower-intval-1`.
 
 Each commit un-ignores its tests, moves the other pins (`REFUSED` in
-`tests/mali_deqp_unitype.rs:27-48`, and the unit tests of M0), regenerates
+`tests/mali_deqp_e/mali_deqp_unitype.rs:27-48`, and the unit tests of M0), regenerates
 `tools/mali/corpus-verdicts.txt` and `tests/fixtures/mali_glmark2_verdicts.txt`
 only if a row moves (forward only), and runs `cargo test ... --test
-mali_deqp_unitype` plus the unit tests of `src/shaderc/online/mali/tests.rs`
+mali_deqp_e -- mali_deqp_unitype::` plus the unit tests of `src/shaderc/online/mali/tests.rs`
 it touches.
 
 Dependencies: `lower-intval-1` for `vsbvec3`, `fsivec4`, `fsmulti` and the
@@ -902,7 +902,7 @@ P4, F7) and the nested member of `uniform_precision`; `lower-mixprec` for F2
 ## Lowering result (lower-unitype)
 
 Plan #377 item `lower-unitype`. 11 of the 20 references are byte-equal to
-Mesa 26.2.1 (`tests/mali_deqp_unitype.rs`, `MATCHED`; 13 tests pass, 9 are
+Mesa 26.2.1 (`tests/mali_deqp_e/mali_deqp_unitype.rs`, `MATCHED`; 13 tests pass, 9 are
 ignored with their pin). Since the references are drawn with
 `--uniform-values` it is 10 of 20 (12 pass, 10 ignored): `vsbvec3` has
 Mesa's program words but not its FAU order, below. The doc-m spike's patch (205547fa) was already on
@@ -933,7 +933,7 @@ This item adds four, all in `src/shaderc/online/mali/`:
   them; ours holds x, y, z, so the ORs take the words in another order
   (the same result for this shape). The reference drawn with the
   uniform unset could not show it. The test is ignored as `differs`
-  (`DIFFERS` of `tests/mali_deqp_unitype.rs`) until the FAU follows
+  (`DIFFERS` of `tests/mali_deqp_e/mali_deqp_unitype.rs`) until the FAU follows
   Mesa's order.
 - `vsmat2_mediump`, `vsmat3_mediump` (M4): the vertex walk computes a
   mediump `fadd` / `fmul` / `ffma` / `fneg` over fp16 uniforms at 16 bits,
@@ -1002,11 +1002,11 @@ an existing reference:
   `UniformType`: the gap's source is now `float(i + 1)`, and so are
   `an_int_uniform_outside_an_array_index_is_a_raw_word` and
   tests/mali_ref_selftest.rs `a_refused_shape_stays_refused`. Because of
-  this, `deqp_unif2_arr_struct_array` (tests/mali_deqp_unif2.rs) now stops
+  this, `deqp_unif2_arr_struct_array` (tests/mali_deqp_e/mali_deqp_unif2.rs) now stops
   later: its `float(s[0].c)` passes, and the precision rule stops it at the
   members of the nested struct array (`s[0].b[1].b[0]`). Its pin moved.
 
-The three references `tests/mali_deqp_unitype.rs` still ignores, at this
+The three references `tests/mali_deqp_e/mali_deqp_unitype.rs` still ignores, at this
 tip:
 
 | reference | where it stands | what it needs |
@@ -1024,7 +1024,7 @@ halves paired by `MKVEC.v2i16` (unifmp `rsg_sconv12`). So no unitype
 change lands here. The two vertex references it does lower are
 `deqp_vsuarr_init_int` and `init_bool` (`docs/notes/mali-deqp-uniarray.md`
 section 11). Their int and bool uniform words follow this note's
-sections 3.3 and 3.4: Mesa narrows neither. `tests/mali_deqp_unitype.rs`
+sections 3.3 and 3.4: Mesa narrows neither. `tests/mali_deqp_e/mali_deqp_unitype.rs`
 still ignores `vsapi_struct` (differs) and `fsmulti` (`FragColorLane`),
 for the reasons in the table above.
 
@@ -1050,7 +1050,7 @@ Earlier lowerings laid the rows of the int, bool and matrix array shapes
 gl_FragColor lane other than the varying's own lane or a constant"). Their
 `REFUSED` pins already held that text, but some `#[ignore]` reasons still
 named `FsUniform`. Those reasons now name the real refusal:
-`tests/mali_deqp_fsunif.rs` `arr_bvec4`, `arr_ivec4`, `struct_int_ivec4`;
+`tests/mali_deqp_c/mali_deqp_fsunif.rs` `arr_bvec4`, `arr_ivec4`, `struct_int_ivec4`;
 `fsunif2.rs` `multi_basic_array`, `multi_nested`; `fsunif3.rs` `random_31`,
 `random_34`, `random_62`, `random_93`. The fragment references that still
 refuse with `FsUniform` are fsunif `mat4_add_float` and `mat2_mul_mat2`
@@ -1091,14 +1091,14 @@ What changed in `src/shaderc/online/mali/nir.rs`:
 
 `deqp_unitype_vsapi_struct` (`uniform_api.value.initial.render.
 basic_struct.float_vec4_vertex`) is now byte-equal (moved from `DIFFERS`
-to `MATCHED` in `tests/mali_deqp_unitype.rs`). The joins are `(m0, m1.x)`
+to `MATCHED` in `tests/mali_deqp_e/mali_deqp_unitype.rs`). The joins are `(m0, m1.x)`
 and `(m1.y, m1.z)`, with `m1.w` alone, by the block's words. Then come the
 two `MKVEC`s of `m1`, the `FMAX.v2f16` tree that `vs_cmp_and` builds with
 `.abs` sources, one `FCMP_OR.v2f16.lt.m1` against `0x2a662a66` and
 `S16_TO_S32`. The FAU's fp32 0.05 word goes, because no fp32 compare is
 left.
 
-No other reference moved. In `tests/mali_deqp_unifmp.rs`, `vsuniarr*.rs`
+No other reference moved. In `tests/mali_deqp_e/mali_deqp_unifmp.rs`, `vsuniarr*.rs`
 and `uniarray.rs`, every `#[ignore]` stays and keeps its pin: they stop at
 the fragment `FsUniform`, the integer/boolean refusal, `UniformArray` or
 `FragColorLane`, not at this rule. `mali_glmark2_corpus` and the corpus
@@ -1171,7 +1171,7 @@ item ran. The rest stopped at `word_not_order`'s guard, which refuses an
 
 `deqp_unif2_fs_struct_uniform` and `deqp_fsunif5_array_in_struct_initial`
 are byte-equal (`LOWERED` and `MATCHED`). The details are in
-`mali-deqp-fsunif5.md` 4.2. No `tests/mali_deqp_unitype.rs` pin moved, and
+`mali-deqp-fsunif5.md` 4.2. No `tests/mali_deqp_e/mali_deqp_unitype.rs` pin moved, and
 no glmark2 verdict moved.
 
 ## lower-unitype-other-int (fs_other, fs_int_uniform, at 6b82475ed)

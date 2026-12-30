@@ -10,7 +10,7 @@
 //! IR statement, so it emits FADD, FCMP, FADD, FCMP where Mesa emits every
 //! lane's operand first and then the compares in lane order
 //! (`nir_opt_move` with `nir_move_comparisons` sinks each `fneu` to its
-//! `bcsel`); tests/mali_deqp_fne_computed.rs holds that case as DIFFERS.
+//! `bcsel`); tests/mali_deqp_b/mali_deqp_fne_computed.rs holds that case as DIFFERS.
 //! The owner's rule of 2026-12-20 leaves the old walk as it is. The shader
 //! NIR path runs Mesa's NIR order, so these programs are Mesa's words there
 //! with no lowering of their own; this test pins that, the path's words

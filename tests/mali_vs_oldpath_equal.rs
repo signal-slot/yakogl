@@ -378,7 +378,7 @@ const SNIR_MAP_VERTEX: &[&str] = &[
 /// reference of their program. 3cd91ea23 (vsfold, after 7bc781a11) refuses
 /// both at the guard `vs_fold_differs` of `src/shaderc/online/mali/nir/steps.rs`
 /// ("control flow (if, a loop, a return before the end) is not lowered yet"),
-/// which `tests/mali_deqp_vsfold.rs` asserts.
+/// which `tests/mali_deqp_e/mali_deqp_vsfold.rs` asserts.
 const REFUSED: &[(&str, &str)] = &[
     ("shaders.random.all_features.vertex.45", "deqp_vsfold_all_features_vertex_45"),
     ("shaders.random.all_features.vertex.90", "deqp_vsfold_all_features_vertex_90"),

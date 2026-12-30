@@ -7,7 +7,7 @@
 Date 2026-11-28. Plan #387 item `posvaryres-refs` (stage 5, issue #7; NanoPC-T6
 Mali-G610, and the Verdin iMX95 Mali-G310, whose words are the G610's,
 `mali-g310-vs-g610.md`). It adds 54 Mesa 26.2.1 references
-(`tools/mali/testdata/deqp_posvaryres_*`) and `tests/mali_deqp_posvaryres.rs`.
+(`tools/mali/testdata/deqp_posvaryres_*`) and `tests/mali_deqp_d/mali_deqp_posvaryres.rs`.
 It changes no code. **HOST-ONLY**: compile and link outcomes, nothing ran on a
 board; the board status quoted is the NanoPC-T6's at `37305608` (the slices).
 
@@ -64,7 +64,7 @@ it. The `PositionLane` text of the 3 cases is misnamed, as
 
 ## 2. What the posvary steps left
 
-`tests/mali_deqp_posvary.rs` at this tip: 12 of the 18 `deqp_posvary_*`
+`tests/mali_deqp_d/mali_deqp_posvary.rs` at this tip: 12 of the 18 `deqp_posvary_*`
 references are byte-equal (P1's three `unwritten_*`, P2's six `fract_*`, P4's
 `tex_uniform_w*` and `flat_lane_vec4_v86`). Five more have a vertex shader
 that compiles and a fragment shader refused alone with another text
@@ -298,7 +298,7 @@ siblings and other words (the `dot`'s sum order). The four reads of each
 Word counts (`vs.varying` / `fs.fragment`; `vs.position` is the 24 words in
 every one) are in Appendix A and pinned in the test's `WORDS`.
 
-`tests/mali_deqp_posvaryres.rs` (feature set
+`tests/mali_deqp_d/mali_deqp_posvaryres.rs` (feature set
 `--no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table`):
 all 54 are `REFUSED` with the text of Appendix A and `#[ignore]`d;
 `refusals_pinned` and `references_parse` run.
@@ -383,7 +383,7 @@ tools/mali/deqp-host-measure.sh --cts "$CONNECTED_DEPS_DIR/VK-GL-CTS-host" --out
 awk -F'\t' '$8 ~ /lane left unwritten|computed from no attribute/' build/measure/measure.tsv     # the 59
 tools/mali/deqp_ref.sh <case>.vert <case>.frag tools/mali/testdata/deqp_posvaryres_<name> --instrument shim
 tools/mali/nir_refs.sh 'deqp_posvaryres_*'
-cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_posvaryres
+cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_d -- mali_deqp_posvaryres::
 ```
 
 ## Appendix A. Every first-refusal case of the three texts, its site and step

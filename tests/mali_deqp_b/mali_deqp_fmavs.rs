@@ -14,7 +14,7 @@
 //! The arithmetic forms are lowered (nir.rs): an attribute matrix times an
 //! attribute vector at 16 bits (`is_attr_vec_mat_term`, `vs_mat16_inputs`)
 //! and `reflect` of floats (`is_reflect1`). The trigonometric forms are
-//! lowered by fmavs-trig-lower2 (nir/trig.rs, tests/mali_deqp_fmavs_trig.rs):
+//! lowered by fmavs-trig-lower2 (nir/trig.rs, tests/mali_deqp_b/mali_deqp_fmavs_trig.rs):
 //! `acos`, `asin` and `random_allfeat51` byte-equal; the mediump `atan`
 //! and the `refract` forms stay refused. `atan2_highp_float` is byte-equal
 //! since plan #336 diff-row3 (nir_atan2's order in the front end's Mali

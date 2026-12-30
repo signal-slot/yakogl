@@ -45,7 +45,7 @@
 //! Plan #435 intval-i2-nir: that integer or boolean value was the chain's
 //! 33rd factor (nir/mask_chain.rs held 32). With the bound lifted, `rand3`
 //! and `rand79` walk on to the node table again, now at their 47th and
-//! 38th statement (tests/mali_deqp_intval_i2.rs).
+//! 38th statement (tests/mali_deqp_c/mali_deqp_intval_i2.rs).
 //!
 //! A reference the compiler refuses is `#[ignore]`d and listed in
 //! [`REFUSED`] with the gap that refused it when written (printed only);
@@ -54,7 +54,7 @@
 //! moves it to [`LOWERED`] (byte-equal) or [`DIFFERS`] (compiles with other
 //! words than Mesa's) in the same commit and drops its `#[ignore]`.
 //! `deqp_intval_uniapi_texmixed` and `_mixvec` are pinned in
-//! `tests/mali_deqp_intval_uniapi.rs` and `tests/mali_deqp_intval.rs` too.
+//! `tests/mali_deqp_c/mali_deqp_intval_uniapi.rs` and `tests/mali_deqp_c/mali_deqp_intval.rs` too.
 //!
 //! Both paths (the cfg `mali_snir` of build.rs): with the shader NIR path
 //! `deqp_intval_uniapi_mixvec`, `_texmixed`, `rand29`, `rand82`, `rand94`,
@@ -216,7 +216,7 @@ fn rand25_vertex_matches() {
 /// members and a `sampler2D` look-up; the `ivec2`'s `ICMP_OR.u32.eq` stands
 /// before the products' `FCMP_OR.v2f16` (nir/model_mixed.rs
 /// `move_compares16_late`). The same shaders as
-/// tests/mali_deqp_intvalvs.rs `rnd94_vertex_matches`.
+/// tests/mali_deqp_c/mali_deqp_intvalvs.rs `rnd94_vertex_matches`.
 #[test]
 fn rand94_vertex_matches() {
     vertex_matches(94);
@@ -227,7 +227,7 @@ fn rand94_vertex_matches() {
 /// replaced tree leaves it); it is refused at a gap behind it
 /// ([`REFUSED`]) or compiles. `.3` and `.79` met the table again once
 /// their chains of more than 32 factors were taken (plan #435
-/// intval-i2-nir, tests/mali_deqp_intval_i2.rs).
+/// intval-i2-nir, tests/mali_deqp_c/mali_deqp_intval_i2.rs).
 #[test]
 fn node_table_not_met() {
     let n = 21;

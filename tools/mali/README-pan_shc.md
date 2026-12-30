@@ -259,7 +259,7 @@ the step, its return code and the log that names the refusal) or `NOREF`
 detail. A directory with no pair, a pair with no row and a share that fails
 end the measure with exit 1; a program that kills the measure's process (a
 compiler stack overflow, as the `lanecycle` references of
-`tests/mali_deqp_defects.rs` once were) is `REFUSED` with `crash: ...` and
+`tests/mali_deqp_b/mali_deqp_defects.rs` once were) is `REFUSED` with `crash: ...` and
 the rest of its share goes on. A reference drawn without
 `--uniform-values` has every uniform 0; a stage passes when it matches either
 draw. The words are compared as they are: an attribute index other than

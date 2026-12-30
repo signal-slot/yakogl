@@ -12,7 +12,7 @@ shader's
 
 (`MaliError::UniformType`). This item changes no compiler code. Its
 references are the twelve `tools/mali/testdata/deqp_vsunif_*` of section 5,
-and `tests/mali_deqp_vsunif.rs` pins them (`DESIGN`). The eight older
+and `tests/mali_deqp_nir/mali_deqp_vsunif.rs` pins them (`DESIGN`). The eight older
 `deqp_vsunif_*` references and their analysis are in
 `docs/notes/mali-deqp-vsunif.md` (plan #402). Every count in this note is
 **HOST-ONLY**: a compile and link outcome measured on this host with
@@ -91,7 +91,7 @@ first refusal per case, the stage of the refusing shader):
 The 13 cases the train moves are all in the "constant operation on a value
 that is not a finite normal float" row at the tip. 11 go to "a varying lane
 left unwritten", 1 to arithmetic and 1 now compiles. No other case changes.
-`tests/mali_deqp_vsunif.rs` passes unchanged on both trees.
+`tests/mali_deqp_nir/mali_deqp_vsunif.rs` passes unchanged on both trees.
 
 ## 3. What belongs to another design (not designed here)
 

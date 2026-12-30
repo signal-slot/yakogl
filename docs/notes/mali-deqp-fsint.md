@@ -17,7 +17,7 @@ section M). This note continues `mali-deqp-intval3.md`. That note sorted
 the same refusal's 206 cases at `3497799a` into sub-forms, each with a
 reference. This note adds 8 references, `tools/mali/testdata/deqp_fsint_*`,
 for the lane counts, precisions and operand mixes of those groups that no
-committed reference draws. They are pinned by `tests/mali_deqp_fsint.rs`.
+committed reference draws. They are pinned by `tests/mali_deqp_c/mali_deqp_fsint.rs`.
 
 ## 1. Method, and what could not be done here
 
@@ -98,7 +98,7 @@ MESA_SHIM_WORK="$CONNECTED_DEPS_DIR/mesa-shim" tools/mali/deqp_ref.sh \
 The 4 random cases not in `mali-deqp-intval3.md` are new to this refusal
 since `37305608`. Two have `deqp_intrnd_*` references. At the tip those
 two refuse with later texts (LaneCycle and the gl_FragColor-lane text,
-their pins in `tests/mali_deqp_intrnd.rs`). So on the host, their first
+their pins in `tests/mali_deqp_c/mali_deqp_intrnd.rs`). So on the host, their first
 refusal is no longer this one. The other two
 (`conditionals.fragment.9`, `trigonometric.fragment.93`) are
 `rsg::ProgramGenerator` output. Their sources cannot be written without
@@ -149,7 +149,7 @@ section 3:
 ## 4. Reproducing
 
 ```sh
-cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_fsint
+cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c -- mali_deqp_fsint::
 ```
 
 `refusals_pinned` holds each refusal, `fs_words_pinned` the word counts,

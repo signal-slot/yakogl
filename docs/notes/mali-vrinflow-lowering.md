@@ -13,8 +13,8 @@ its `.qpa`); nothing ran on a board.
 
 References: `tools/mali/testdata/deqp_vrinflow_*` (shim instrument, G610,
 `--uniform-values`, `.nir.sha` by `tools/mali/nir_refs.sh`), pinned by
-`tests/mali_deqp_vrinflow.rs`
-(`cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_vrinflow`).
+`tests/mali_deqp_e/mali_deqp_vrinflow.rs`
+(`cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_e -- mali_deqp_vrinflow::`).
 `random.comparison_ops.fragment.0` and `random.scalar_conversion.fragment.0`
 are **one program** (`cmp0`), so 11 cases are 10 references.
 
@@ -67,7 +67,7 @@ Counts: 3 byte-equal (`step_vec3`, `basic18`, `sconv0`), 4 differ
 
 1. Train 5e (VR1c) moves `refract_vec2`/`refract_vec3` from `REFUSED` to the
    next text, or to `LOWERED`/`DIFFERS` in the same commit, as the header of
-   `tests/mali_deqp_vrinflow.rs` says.
+   `tests/mali_deqp_e/mali_deqp_vrinflow.rs` says.
 2. `step_vec2` follows the FC-F2C step (train 5a/d), not VR1.
 3. VR3 (`conversion_order` word differences) is the owner of `basic30`,
    `cmp0`, `cond75`; their forecast row is "compiles", not "FsVaryingLoad".

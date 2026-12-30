@@ -18,7 +18,7 @@
 //!
 //! The `fmul(a, frcp(c))` of a constant `a` is the 16-bit product fold
 //! after it (`deqp_cfold2_const_other_rcp16`, byte-equal with this fold,
-//! tests/mali_deqp_cfold2.rs).
+//! tests/mali_deqp_a/mali_deqp_cfold2.rs).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_const_rcp16

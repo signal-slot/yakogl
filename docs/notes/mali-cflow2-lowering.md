@@ -10,7 +10,7 @@ the kept-loop ones (with the loop cap's words, below). Plan #435 item
 `cflow2-design`; the letters A to L are that read's.
 
 **HOST-ONLY.** The references are the G610 drm-shim's (item `cflow2-refs`,
-`tools/mali/deqp_ref.sh`). The tests are `tests/mali_deqp_cflow2.rs` (through
+`tools/mali/deqp_ref.sh`). The tests are `tests/mali_deqp_nir/mali_deqp_cflow2.rs` (through
 the GL entry points) and `src/shaderc/online/mali/cflow2_tests.rs` (word by
 word with `CapEdit`). No board ran for this note and it states no board
 result.
@@ -48,7 +48,7 @@ inserts the cap's words into Mesa's and rewrites the words the cap moves
 (a register, a branch offset, the `.reconverge` the counter's start takes,
 the third source of the head compare). Every other word, and the vertex
 regions, the FAU words and the facts, are compared as they are.
-`tests/mali_deqp_cflow2.rs` checks through the GL entry points that the
+`tests/mali_deqp_nir/mali_deqp_cflow2.rs` checks through the GL entry points that the
 only difference is the fragment program's length.
 
 ## 3. A: a body-level `continue`

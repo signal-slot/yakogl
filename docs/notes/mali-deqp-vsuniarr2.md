@@ -7,7 +7,7 @@
 **Status: study** (plan #402, item `note-vsuniarr2`; issue #20). HOST-ONLY: no
 compiler change, nothing ran on the NanoPC-T6. The references are
 `tools/mali/testdata/deqp_vsuniarr2_*` (plan item `ref-vsuniarr2b`, commit
-`2bd8e747`), pinned by `tests/mali_deqp_vsuniarr2.rs`. They are the
+`2bd8e747`), pinned by `tests/mali_deqp_e/mali_deqp_vsuniarr2.rs`. They are the
 `dEQP-GLES2.functional.uniform_api.random.*` programs that
 `docs/notes/mali-deqp-vsuniarr.md` (the eight `deqp_vsuniarr_*`) left
 undrawn (its section 2, row `random`). Every verdict below is the host
@@ -277,7 +277,7 @@ words, with each leaf's own alignment) and the fp32-narrowing machinery of
 
 ## 5. The test
 
-`cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_vsuniarr2`:
+`cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_e -- mali_deqp_vsuniarr2::`:
 one test runs (`refusals_pinned`), eight are `#[ignore]`d with the refusal.
 A lowering that takes a reference removes its `#[ignore]` and its `REFUSED`
 pin and adds the name to `MATCHED`.
@@ -289,4 +289,4 @@ pin and adds the name to `MATCHED`.
   0 in the FAU dump. A lowering that ends byte-different on the push order
   should first check these.
 - `refusals_pinned` was not re-run for this note; the verdicts are the
-  pins in `tests/mali_deqp_vsuniarr2.rs` at the tip.
+  pins in `tests/mali_deqp_e/mali_deqp_vsuniarr2.rs` at the tip.

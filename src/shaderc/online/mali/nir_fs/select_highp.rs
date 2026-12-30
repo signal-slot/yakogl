@@ -701,7 +701,7 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
                  * Mesa widens it (`bi_lower_bit_size`), no reference draws
                  * one on this route (all_features.fragment.55's
                  * `sqrt(sin(vec4(b, b, 1, a)))` beside a flattened `if`,
-                 * tests/mali_deqp_fs55.rs); it had no row ([`emit::emit`]'s
+                 * tests/mali_deqp_b/mali_deqp_fs55.rs); it had no row ([`emit::emit`]'s
                  * `Defect(IrIndex)`) */
                 if is_transc(op) && nd.bits == 16 {
                     return Err(MaliError::Arithmetic);

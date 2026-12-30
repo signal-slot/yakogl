@@ -14,8 +14,8 @@
 //! `state_query.shader.program_active_uniform_types`, a 94-byte fragment
 //! shader: `uniform highp float uniformValue;` splat to `gl_FragColor`)
 //! logs no source in dEQP; its shaders are pinned by
-//! `tests/mali_deqp_stateq_uniform_types.rs` and
-//! `deqp_defects_widelane_uniftype_float` (`tests/mali_deqp_defects.rs`).
+//! `tests/mali_deqp_d/mali_deqp_stateq_uniform_types.rs` and
+//! `deqp_defects_widelane_uniftype_float` (`tests/mali_deqp_b/mali_deqp_defects.rs`).
 //!
 //! The defect's causes were fixed by earlier commits, each with its own
 //! references and tests; the causes and their cases are those of

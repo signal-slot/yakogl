@@ -45,8 +45,8 @@
 //!
 //! Two shapes already have a reference elsewhere and are not drawn again:
 //! `loops.do_while_uniform_iterations.conditional_body_fragment` is
-//! `deqp_loops_fs_dowhile_if` (`tests/mali_deqp_loops.rs`, the same pair and
-//! the same words), and `deqp_varylink_discard` (`tests/mali_deqp_varylink.rs`)
+//! `deqp_loops_fs_dowhile_if` (`tests/mali_deqp_d/mali_deqp_loops.rs`, the same pair and
+//! the same words), and `deqp_varylink_discard` (`tests/mali_deqp_e/mali_deqp_varylink.rs`)
 //! has the words of `disc_basic_dynamic`.
 //!
 //! The pairs are verbatim from the `.qpa` of

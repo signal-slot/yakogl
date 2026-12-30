@@ -4,7 +4,7 @@
 //! cflow2-lower; docs/notes/mali-cflow2-lowering.md) against their Mesa
 //! 26.2.1 references `tools/mali/testdata/deqp_cflow2_*`, the fragment
 //! program's words with the kept-loop cap's edits (`CapEdit`, a DELIBERATE
-//! deviation: nir_fs.rs `loop_cap_limit`). `tests/mali_deqp_cflow2.rs`
+//! deviation: nir_fs.rs `loop_cap_limit`). `tests/mali_deqp_nir/mali_deqp_cflow2.rs`
 //! checks the same pairs through the GL entry points and pins the shapes
 //! still refused. The other families' references the same lowerings reach
 //! are at the end.
@@ -194,7 +194,7 @@ fn dw_tricky1_is_mesa_26_2_1_with_the_loop_cap() {
  * (step A's `live_body`), its `conditional_break` do-whiles and
  * deqp_res_fs_unrolled_break (step B's `break_before_tail`), its plain
  * `nested` ones (step H) and the `do_while` nests that open with the inner
- * loop (step K). They left the pins of tests/mali_deqp_loops2.rs
+ * loop (step K). They left the pins of tests/mali_deqp_nir/mali_deqp_loops2.rs
  * for its `COMPILED` table. */
 
 #[test]

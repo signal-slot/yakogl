@@ -44,7 +44,7 @@ V4 shape, not V3 (section 4).
   --instrument shim` on the G610 drm-shim of `tools/mali/drm_shim_ref.sh build`
   (Mesa 26.2.1, `--uniform-values`).
 
-## 3. Their state at the tip (`tests/mali_deqp_t3gap.rs`, `STATE`)
+## 3. Their state at the tip (`tests/mali_deqp_d/mali_deqp_t3gap.rs`, `STATE`)
 
 | reference | state | first difference |
 |---|---|---|
@@ -57,7 +57,7 @@ V4 shape, not V3 (section 4).
 is listed; the four per-reference tests are `#[ignore]`. A step that changes a
 state moves it in `STATE` and drops the test's `#[ignore]` in the same commit.
 Run:
-`cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_t3gap`.
+`cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_d -- mali_deqp_t3gap::`.
 
 ## 4. Every step and its references
 
