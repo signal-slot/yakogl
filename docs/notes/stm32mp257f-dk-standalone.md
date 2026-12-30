@@ -895,7 +895,6 @@ space of bootfs, and ST's firmware-update trial counter:
 FREE=$(ssh "df -B1 --output=avail /boot | tail -n 1")
 python3 -I tools/mp2s_image_check.py "$IMG" --free-bytes "$FREE"
 ssh "find /boot -name ubootefi.var"                          # nothing on the DK: no EFI trial counter
-python3 -I tools/fwu_metadata.py check M1 M2                 # metadata1/2 of the SD (lsblk), read with head: the booted bank is accepted
 ssh "findmnt -n -o SOURCE /boot" > "$LOG/findmnt.txt"
 ssh "lsblk -P -o NAME,PKNAME,TYPE,FSTYPE,LABEL,PARTLABEL" > "$LOG/lsblk.txt"
 ssh "sudo -n blkid" > "$LOG/blkid.txt"
@@ -903,6 +902,12 @@ DISK=$(sed -nE 's|^/dev/(mmcblk[0-9]+)p[0-9]+$|\1|p' "$LOG/findmnt.txt")   # emp
 ssh "cat /sys/block/$DISK/device/type" > "$LOG/disk-type.txt"
 python3 -I tools/mp2s_bootfs_check.py --findmnt "$LOG/findmnt.txt" --lsblk "$LOG/lsblk.txt" \
   --blkid "$LOG/blkid.txt" --disk-type "$LOG/disk-type.txt"   # /boot is the microSD's bootfs
+for m in metadata1 metadata2; do   # the two on /boot's microSD, found in lsblk.txt (never by-partlabel)
+  dev=$(sed -n "s/^NAME=\"\([^\"]*\)\" PKNAME=\"$DISK\" .* PARTLABEL=\"$m\"\$/\1/p" "$LOG/lsblk.txt" | head -n 1)
+  [[ $dev =~ ^${DISK}p[0-9]+$ ]] || { echo "no $m partition on $DISK: stop"; break; }
+  ssh "sudo -n head -c 1048576 -- /dev/$dev" > "$LOG/fwu-$m.bin"   # read only
+done
+python3 -I tools/fwu_metadata.py check "$LOG/fwu-metadata1.bin" "$LOG/fwu-metadata2.bin"   # exit 0: the booted bank is accepted
 ssh "cd /boot && find . -type f -exec sha256sum -- {} + | LC_ALL=C sort -k 2" > "$LOG/boot-before.txt"
 python3 -I tools/mp2s_boot_manifest.py record --from "$LOG/boot-before.txt" -o "$LOG/manifest-before.txt"
 ```
