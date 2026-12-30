@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-mp2-gltest-fba8554f-newprofile: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=gltest
+commit=fba8554f8e1d693db05aa60e3704fa4a55e20b39
+date=2026-12-30
+result=cases
+scope=gl_test cases 6, 11, 47, 182 and 189 on the default image: the ST row's own lane-z lowerings as 1a28d2f91 left them (fs_mul_zw_split and vs_mul_zw_split on, dp_mul_mad and vs_out_zw_split off; lane-z knob untouched, mode 0) and the ring-init flop reset on (CONFIG_YAKOGL_STM32MP2_GC_FLOP_RESET=y, its default); two boots of one image, each case once a boot, the same result in both; console_source=sdlog (MP2_SDLOG=1, the printk ring read back from raw SD sectors)

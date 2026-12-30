@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-mp2-gltest-fba8554f-newprofile: one line per case, read from gl_test consoles (2) by tools/cts/mp2-gltest-diff.py --slice
+case	status	value	detail
+gl_test.11.persist	Pass	-	
+gl_test.182.fsat	Pass	-	
+gl_test.189.mulone	Pass	-	
+gl_test.47.es3inst	Pass	-	
+gl_test.6.fbo	Pass	-	
