@@ -1038,6 +1038,34 @@ check t6_fw-uboot-fixture-hang-pre-fw 1 "VERDICT t6_fw FAIL (19 of $FW)" "$((FW 
 # 20261214-210428-t6-uboot-go-t6_fw/image.log): t6_fw with the GPU supply off at hand-over, PASS
 check t6_fw-uboot-real 0 'VERDICT t6_fw PASS' "$FW 0 0" t6_fw "$D/t6_fw-uboot-real.uart" T6_ROUTE=uboot
 
+# gl_test and glmark2 as the result region keeps them (predicted from
+# t6_result_region.c's prefixes and the samples' lines): 5 lines each.
+RG=$D/gl_test-region-pass.uart RM=$D/glmark2-region-pass.uart
+check gl_test-region 0 'VERDICT gl_test PASS' '5 0 0' gl_test "$RG"
+check glmark2-region 0 'VERDICT glmark2 PASS' '5 0 0' glmark2 "$RM"
+# one case run alone: its own line, no "all:" line
+sed '/^gl_test: case \(44\|5\) /d; /^gl_test: all: /d; s/(case=7 /(case=1 /' "$RG" >"$WORK/one.log"
+check gl_test-one-case 0 'VERDICT gl_test PASS' '5 0 0' gl_test "$WORK/one.log"
+sed 's/^gl_test: case 1 uniform: PASS/gl_test: case 1 uniform: SKIP (why)/' "$WORK/one.log" >"$WORK/one-skip.log"
+check gl_test-one-skip 1 'VERDICT gl_test FAIL (1 of 5)' '4 0 1' gl_test "$WORK/one-skip.log"
+sed 's/^gl_test: case 5 scissor: PASS/gl_test: case 5 scissor: FAIL/; s/all: 0 of 2 cases failed (2 passed/all: 1 of 2 cases failed (1 passed/; s/^gl_test: OK (rc=0)/gl_test: FAILED (rc=1)/' "$RG" >"$WORK/gt-fail.log"
+check gl_test-a-case-fails 1 'VERDICT gl_test FAIL (3 of 5)' '3 0 3' gl_test "$WORK/gt-fail.log"
+sed 's/all: 0 of 2 cases failed (2 passed/all: 0 of 0 cases failed (0 passed/' "$RG" >"$WORK/gt-none.log"
+check gl_test-no-case-ran 1 'VERDICT gl_test FAIL (1 of 5)' '4 0 1' gl_test "$WORK/gt-none.log"
+# a hang: the feeder stops, WDT0 resets, no end
+{ sed '/^gl_test: case 5 /,$d' "$RG"; echo 't6: feeding stopped at 40000 ms after 40 feeds (no progress): WDT0 resets the SoC within 22369 ms'; } >"$WORK/gt-hang.log"
+check gl_test-hang 1 'VERDICT gl_test FAIL (4 of 5)' '2 3 1' gl_test "$WORK/gt-hang.log"
+# ended, but without the board's reset line
+sed '/PSCI SYSTEM_RESET/d' "$RM" >"$WORK/gm-noend.log"
+check glmark2-no-reset-line 1 'VERDICT glmark2 FAIL (1 of 5)' '4 1 0' glmark2 "$WORK/gm-noend.log"
+# a scene's frame line is not there
+sed '0,/^glmark2-frame: /{/^glmark2-frame: /d}' "$RM" >"$WORK/gm-frame.log"
+check glmark2-frame-line-missing 1 'VERDICT glmark2 FAIL (1 of 5)' '4 0 1' glmark2 "$WORK/gm-frame.log"
+sed 's/ 2 scenes ran, 0 failed,/ 1 scenes ran, 1 failed,/; s/^glmark2: PASS/glmark2: FAIL rc=-5/' "$RM" >"$WORK/gm-fail.log"
+check glmark2-a-scene-fails 1 'VERDICT glmark2 FAIL (2 of 5)' '3 0 2' glmark2 "$WORK/gm-fail.log"
+sed 's/GPU resets 0/GPU resets 1/; s/^glmark2: PASS/glmark2: FAIL the GPU was reset 1 time(s): a recovered hang, not a clean run/' "$RM" >"$WORK/gm-reset.log"
+check glmark2-gpu-reset 1 'VERDICT glmark2 FAIL (2 of 5)' '3 0 2' glmark2 "$WORK/gm-reset.log"
+
 if [ "$fails" -eq 0 ]; then
 	echo "t6-verdict-test: $runs ok"
 	exit 0

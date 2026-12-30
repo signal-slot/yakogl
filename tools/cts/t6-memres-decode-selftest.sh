@@ -2,8 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# Selftest of t6-memres-decode.py on synthetic region images. Host only.
-# gate-row: row: tools   t6-memres-decode-selftest.sh (the T6 result-region decoder: valid A, newer B, torn B, bad checksum, nonce, arm, empty; regions in the C header layout)
+# Selftest of t6-memres-decode.py on synthetic region images, and of the
+# image's writer (t6_result_region.c itself, compiled here for the host over
+# stand-ins for Zephyr's headers) against it: which lines of a gl_test and a
+# glmark2 console are kept, that runs of their size fit, and that a line that
+# does not fit is counted as lost. Host only (python3 and cc).
+# gate-row: row: tools   t6-memres-decode-selftest.sh (the T6 result region: the decoder on valid, torn, stale and unarmed regions; the image's writer keeps gl_test's and glmark2's lines and counts lost ones)
 # gate-row: run: no_board_env bash tools/cts/t6-memres-decode-selftest.sh
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -120,4 +124,152 @@ check badsum 1 ""
 check empty 1 ""
 check short 1 ""
 [ "$(python3 -I "$dec" 2>/dev/null; echo $?)" = 2 ] || { echo "FAIL usage"; fail=1; }
+say() { # <what> <0 = ok>
+  if [ "$2" = 0 ]; then echo "ok $1"; else echo "FAIL $1"; fail=1; fi
+}
+say "the message has the lines and the lost count" \
+  "$([ "$(cat "$tmp/validB.err")" = 't6-memres-decode: slot B seq 2, 28 bytes, 1 lines, 0 lost' ]; echo $?)"
+
+# ---- the image's writer, on the host ----------------------------------------
+board="$here/../../driver/zephyr/lib/board/nanopc_t6"
+fix="$here/../../driver/tools/kexec-zephyr/testdata"
+kconfig() { sed -n "/^config YAKOGL_NANOPC_T6_RESULT_REGION_$1\$/,/^config /s/^\tdefault \(0x[0-9a-fA-F]*\)\$/\1/p" "$board/Kconfig"; }
+mkdir -p "$tmp/inc/zephyr/sys"
+for h in kernel init devicetree sys/barrier sys/device_mmio sys/printk sys/printk-hooks sys/libc-hooks sys/sys_io sys/util; do
+  echo '#include "host.h"' > "$tmp/inc/zephyr/$h.h"
+done
+cat > "$tmp/inc/host.h" <<'EOF'
+#pragma once
+#include <stdarg.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#define BUILD_ASSERT(c, m) _Static_assert(c, m)
+#define IS_ENABLED(c) 0
+#define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
+#define STRINGIFY_(s) #s
+#define STRINGIFY(s) STRINGIFY_(s)
+#define DT_CHOSEN(n) 0
+#define DT_REG_ADDR(n) 0x10000000u
+#define DT_REG_SIZE(n) 0x10000000u
+#define SYS_INIT(f, level, prio) _Static_assert(1, "")
+#define K_MEM_CACHE_NONE 0
+#define CONFIG_STDOUT_CONSOLE 1
+#define CONFIG_CONSOLE_INIT_PRIORITY 60
+typedef uintptr_t mm_reg_t;
+typedef int (*printk_hook_fn_t)(int);
+extern uint8_t dram[];
+extern printk_hook_fn_t hook;
+#define device_map(p, a, n, f) (*(p) = (uintptr_t)dram)
+static inline uint32_t sys_read32(mm_reg_t a) { return *(volatile uint32_t *)a; }
+static inline void sys_write32(uint32_t v, mm_reg_t a) { *(volatile uint32_t *)a = v; }
+static inline void sys_write8(uint8_t v, mm_reg_t a) { *(volatile uint8_t *)a = v; }
+#define barrier_dmem_fence_full() ((void)0)
+#define barrier_dsync_fence_full() ((void)0)
+#define irq_lock() 0u
+#define irq_unlock(k) ((void)(k))
+#define k_is_in_isr() false
+#define __printk_get_hook() hook
+#define __printk_hook_install(f) (hook = (f))
+#define __stdout_hook_install(f) ((void)(f))
+static inline void printk(const char *f, ...)
+{
+	char b[1024];
+	va_list ap;
+
+	va_start(ap, f);
+	vsnprintf(b, sizeof(b), f, ap);
+	va_end(ap);
+	for (char *c = b; *c; c++)
+		hook(*c);
+}
+EOF
+cat > "$tmp/writer.c" <<'EOF'
+/* writer REGION < console: the region file as the board's DRAM, the console
+ * through the hook, every byte passed on to stdout. */
+#include "host.h"
+#define printf host_printf /* the source is Zephyr's: no libc output in it */
+#include "t6_result_region.c"
+#undef printf
+_Alignas(4096) uint8_t dram[RR_SIZE];
+printk_hook_fn_t hook = putchar;
+int main(int argc, char **argv)
+{
+	FILE *f = argc == 2 ? fopen(argv[1], "r+b") : NULL;
+	int c;
+
+	if (!f || fread(dram, 1, RR_SIZE, f) != RR_SIZE)
+		return 2;
+	t6_result_region_init();
+	t6_result_region_report();
+	while ((c = getchar()) != EOF)
+		hook(c);
+	rewind(f);
+	return fwrite(dram, 1, RR_SIZE, f) == RR_SIZE && fclose(f) == 0 ? 0 : 2;
+}
+EOF
+addr=$(kconfig ADDR) size=$(kconfig SIZE)
+"${CC:-cc}" -std=gnu11 -O2 -Wall -Werror -I"$tmp/inc" -I"$board" \
+  "-DCONFIG_YAKOGL_NANOPC_T6_RESULT_REGION_ADDR=$addr" "-DCONFIG_YAKOGL_NANOPC_T6_RESULT_REGION_SIZE=$size" \
+  -o "$tmp/writer" "$tmp/writer.c"
+# written <name> <console> [noarm]: the console through the writer over a
+# region armed by the decoder's --arm, then decoded into out-<name>.
+written() {
+  python3 -I - "$tmp/$1.bin" "$size" $([ "${3:-}" = noarm ] || python3 -I "$dec" --arm) <<'PY'
+import struct, sys
+r = bytearray(int(sys.argv[2], 16))
+r[0x40:0x40 + 4 * len(sys.argv[3:])] = b"".join(struct.pack("<I", int(w, 16)) for w in sys.argv[3:])
+open(sys.argv[1], "wb").write(r)
+PY
+  "$tmp/writer" "$tmp/$1.bin" < "$2" > "$tmp/$1.uart"
+  python3 -I "$dec" "$tmp/$1.bin" "$tmp/out-$1" 2> "$tmp/$1.err"
+}
+for k in gl_test glmark2; do
+  # the fixture is the kept text (its arm line is the writer's own here);
+  # lines of a console that are not kept go in between
+  grep -v '^# \|^t6: result region ' "$fix/$k-region-pass.uart" > "$tmp/$k.kept"
+  sed "a mali arena 'cs': high-water 104 of 393216 bytes\nT6LIVE 1 1000\nglmark2-fb: 0 ffff AAAA" "$tmp/$k.kept" > "$tmp/$k.console"
+  written "$k" "$tmp/$k.console"
+  say "writer: the lines of a $k run are kept, the others not" \
+    "$(grep -v '^t6: result region ' "$tmp/out-$k/image-console.txt" | cmp -s - "$tmp/$k.kept" && grep -q ', 0 lost$' "$tmp/$k.err"; echo $?)"
+  say "writer: the arm line names the region and the UART has every line ($k)" \
+    "$(grep -q "^t6: result region $size@$addr armed (nonce 0x" "$tmp/out-$k/image-console.txt" &&
+      grep -v '^t6: result region ' "$tmp/$k.uart" | cmp -s - "$tmp/$k.console"; echo $?)"
+done
+# upstream prints the scene's name before its set-up, and a driver's line can
+# land after it: both halves are kept
+printf '[build] use-vbo=false:mali: depth/stencil buffers: high-water 1 of 32\n FPS: 209 FrameTime: 4.801 ms\n' > "$tmp/split.console"
+written split "$tmp/split.console"
+say "writer: a scene line a driver's line cut in two keeps its rest" "$(tail -n 1 "$tmp/out-split/image-console.txt" | grep -q '^ FPS: 209 '; echo $?)"
+# room: every scene of glmark2's list with each of its lines as long as the
+# line buffer, more than six scenes can print; and more check lines than the
+# regression set prints, at the longest a check line gets
+python3 -I - "$tmp" <<'PY'
+import sys
+d = sys.argv[1] + "/"
+with open(d + "gm-big.console", "w") as f:
+    for i in range(33):
+        for p in ("[build] ", "glmark2-frame: ", "glmark2-steps: ", "glmark2-picture: ", "glmark2-list: "):
+            f.write(p.ljust(512, "x") + "\n")
+with open(d + "gt-big.console", "w") as f:
+    f.writelines("gl_test:   check".ljust(128, "x") + "\n" for i in range(6000))
+with open(d + "over.console", "w") as f:
+    f.writelines("gl_test:   check".ljust(128, "x") + "\n" for i in range(8000))
+with open(d + "long.console", "w") as f:
+    f.write("gl_test: " + "x" * 504 + "\ngl_test: OK (rc=0)\n")
+PY
+for k in gm-big gt-big; do
+  written "$k" "$tmp/$k.console"
+  say "writer: $k fits ($(cut -d, -f2- "$tmp/$k.err"))" "$(grep -q ', 0 lost$' "$tmp/$k.err"; echo $?)"
+done
+written over "$tmp/over.console"
+say "writer: lines past the end of the region are counted as lost ($(cut -d, -f2- "$tmp/over.err"))" \
+  "$(awk -F'[ ,]+' '{ exit !($(NF - 1) > 0 && $(NF - 1) + $(NF - 3) == 8001) }' "$tmp/over.err"; echo $?)"
+written long "$tmp/long.console"
+say "writer: a line longer than the line buffer is lost, the next one kept" \
+  "$(grep -q ', 1 lost$' "$tmp/long.err" && [ "$(tail -n 1 "$tmp/out-long/image-console.txt")" = 'gl_test: OK (rc=0)' ]; echo $?)"
+written noarm "$tmp/gl_test.console" noarm && rc=0 || rc=$?
+say "writer: not armed, the region stays as it was (decoder rc $rc)" \
+  "$([ "$rc" = 1 ] && cmp -s "$tmp/noarm.bin" "$tmp/empty.bin" && grep -q "^t6: result region $size@$addr not armed" "$tmp/noarm.uart"; echo $?)"
 exit $fail

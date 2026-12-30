@@ -201,6 +201,15 @@
 # session); who_remote.sh, the runner's check for remote sessions on the
 # board, leaves out the ssh command it runs in and names every other. Every
 # check line of the script must run.
+# The result region (plan #634, issue #34069): on 2026-12-30 a T6 session
+# could not start, because its results needed the serial adapter. A gl_test or
+# glmark2 image keeps its result lines in DRAM, so --go arms that region,
+# reads it over ssh and judges the run from it, with no UART. Here the region
+# is a file the fake ssh's mmio_rd reads and writes, and the fake image fills
+# it as t6_result_region.c does. A pass needs the board back, this run's
+# nonce, no line lost and t6-verdict.sh's PASS; an image without the region
+# is refused as before.
+#
 # gate-row: row: tools   board_lock.sh: a refusal names the holder; nanopc-t6.sh never waits
 # gate-row: run: driver/tools/kexec-zephyr/board_lock_selftest.sh
 set -u
@@ -545,6 +554,7 @@ for a; do last=\$a; done
 printf '%s\n----\n' "\$last" >> "$tmp/ssh.log"
 linux_mode() { if [ -n "\${T6_FAKE_VP0_LINUX+set}" ]; then printf '%s\n' "\$T6_FAKE_VP0_LINUX"; else cat "$tmp/vp0-1920x1080"; fi; }
 case "\$last" in
+*'/mmio_rd 0x118000 '* | 'set -e; m=/tmp/yakogl-kexec/mmio_rd; '*) exec bash -c "\${last//\/tmp\/yakogl-kexec\/mmio_rd/$tmp/region_mmio}" ;;
 *'printf "compatible='*) cat "$tmp/facts" ;;
 *'printf "kexec_loaded='*) cat "$tmp/fresh" ;;
 *'cf_facts '* | *'cf_hold '* | *'cf_restore '*) T6CF_ROOT=$cfroot exec sh -c "\$last" ;;
@@ -576,10 +586,14 @@ case "\$last" in
 		exit "\$T6_FAKE_JUMP_RC"
 	fi
 	touch "$tmp/jumped"
+	[ -z "\${T6_FAKE_IMAGE:-}" ] || python3 -I "$tmp/region_image.py" "$here/../../../tools/cts/t6-memres-decode.py" "$tmp/region.bin" "\$T6_FAKE_IMAGE" "\${T6_FAKE_LOST:-0}"
 	# the image's first line, on the RFC 2217 adapter's wire only
 	[ -z "\${T6_FAKE_WIRE:-}" ] || printf 'T6:A image line\r\n' > "\$T6_FAKE_WIRE"
 	exit 255 ;;
 'cat /proc/sys/kernel/random/boot_id')
+	# a board that does not come back: no answer, and the clock (the fake
+	# date) is past the deadline from the first look on
+	if [ -n "\${T6_FAKE_GONE:-}" ]; then touch "$tmp/gone"; exit 255; fi
 	# A new Linux once the image jumped; with T6_FAKE_BACK_AFTER_PICTURE, only
 	# once the capture loop has its first picture of the jump (the fake
 	# connected marks loop-picture when it has written a screen-SSS.jpg).
@@ -638,6 +652,55 @@ python3 -I "$tmp/screen.py" "\$shown" "\$4" "$here/t6-kms-mode.py" || exit
 case "\${4##*/}" in screen-*.jpg) : > "$tmp/loop-picture" ;; esac
 EOS
 printf '#!/bin/sh\n[ "$1" = -pnm ] && [ -s "$2" ] && exec cat "$2"\necho "fake djpeg: no picture" >&2; exit 1\n' > "$tmp/fakebin/djpeg"
+cat > "$tmp/fakebin/date" <<EOS
+#!/bin/bash
+PATH=\${PATH#"$tmp/fakebin:"}
+if [ "\$*" = +%s ] && [ -e "$tmp/gone" ]; then echo \$((\$(date +%s) + 100000)); else exec date "\$@"; fi
+EOS
+chmod +x "$tmp/fakebin/date"
+# The board's DRAM at the result region, a file, and mmio_rd on it.
+# T6_FAKE_REGION: nowrite (a write fails), short (a raw read stops half way).
+cat > "$tmp/region_mmio" <<EOS
+#!/usr/bin/env -S python3 -I
+import os, struct, sys
+base, path = 0x118000, "$tmp/region.bin"
+off = int(sys.argv[1], 16) - base
+how = os.environ.get("T6_FAKE_REGION", "")
+with open(path, "r+b") as f:
+    f.seek(off)
+    if sys.argv[2] == "=":
+        if how == "nowrite":
+            sys.exit("mmap: error 0x0001")
+        f.write(struct.pack("<I", int(sys.argv[3], 0)))
+    elif sys.argv[3:] == ["raw"]:
+        n = 4 * int(sys.argv[2])
+        sys.stdout.buffer.write(f.read(n // 2 if how == "short" else n))
+    else:
+        for i in range(int(sys.argv[2])):
+            print("0x%08x: 0x%08x" % (base + off + 4 * i, struct.unpack("<I", f.read(4))[0]))
+EOS
+chmod +x "$tmp/region_mmio"
+# The image's side: with a valid arm block, the lines of a file and a header
+# with this lost count, as t6_result_region.c leaves them; else nothing.
+# With a last argument "arm" it writes an arm block first (an earlier run).
+cat > "$tmp/region_image.py" <<'EOS'
+import importlib.util, struct, sys
+spec = importlib.util.spec_from_file_location("decode", sys.argv[1])
+d = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(d)
+with open(sys.argv[2], "r+b") as f:
+    region = bytearray(f.read())
+    if sys.argv[5:] == ["arm"]:
+        region[d.ARM_OFF:d.ARM_OFF + 16] = struct.pack("<4I", *d.arm_words())
+    nonce = d.arm_nonce(region)
+    if nonce is not None:
+        data = open(sys.argv[3], "rb").read()
+        region[d.DATA_OFF:d.DATA_OFF + len(data)] = data
+        hdr = struct.pack("<7I", d.HDR_MAGIC, 7, len(data), d.fnv1a32(data), data.count(b"\n"), int(sys.argv[4]), nonce)
+        region[0:32] = hdr + struct.pack("<I", d.fnv1a32(hdr))
+        f.seek(0)
+        f.write(region)
+EOS
 chmod +x "$tmp/fakebin/ssh" "$tmp/fakebin/stty" "$tmp/fakebin/fuser" "$tmp/fakebin/scp" "$tmp/fakebin/connected" "$tmp/fakebin/djpeg"
 t6_image "$tmp/top13.bin" 'board: watchdog armed'
 sed -i 's/; top 9; /; top 13; /' "$tmp/top13.bin"
@@ -711,13 +774,13 @@ printf 'bytes from another console\r\n' > "$tmp/noise"
 # other bytes; fail: the ssh command fails).
 t6_go_run() {
 	rm -rf "$tmp/rec" "$tmp/jumped" "$tmp/loop-picture" "$tmp/ssh.log" "$tmp/scp.log" "$tmp/mode-held" "$tmp/screen-nonce" \
-		"$tmp/screen-history" "$tmp/connected.log"
+		"$tmp/screen-history" "$tmp/connected.log" "$tmp/gone"
 	mkdir "$tmp/rec"
 	printf 'kexec_loaded=0\nkexec_crash_loaded=%s\nboot_id=boot-before\ngpu_users=\nwdt_users=\nwho_remote=\n' \
 		"${t6_fresh_crash:-0}" > "$tmp/fresh"
 	: > "$tmp/kz"
 	: > "$tmp/mr"
-	local staged=("$tmp/top13.bin" "$tmp/kz")
+	local staged=("${t6_img:-$tmp/top13.bin}" "$tmp/kz")
 	[ "${2:-}" != --crash ] || staged+=("$here/t6-kms-mode.py")
 	T6_FAKE_SHAS=$(sha256sum "${staged[@]}" | cut -d' ' -f1 | tr '\n' ' ') \
 		T6_HAND=selftest T6_RECORD_DIR=$tmp/rec T6_UART=${t6_uart-$wire_tty} T6_SCREEN=${t6_screen:-} \
@@ -1163,6 +1226,98 @@ rc=$?
 check "nanopc-t6.sh: the --crash dry run with T6_SCREEN names the proof and the holder's nonce (rc $rc)" \
 	"$([ "$rc" = 0 ] && grep -qF 'screen: T6_SCREEN is set: --go has the mode holder show this run'"'"'s nonce' <<<"$out" &&
 		grep -qF -- '--max-hold 600 --nonce <this run'"'"'s>' <<<"$out" && ! grep -qF 'would refuse' <<<"$out"; echo $?)"
+# The result region: a gl_test or glmark2 image run without the serial
+# console. rr_image <file> <sample's string> [region text]: top13.bin with the
+# strings such an image carries.
+rr_image() {
+	{
+		cat "$tmp/top13.bin"
+		printf '\0%s\n\0' "$2"
+		[ -z "${3:-}" ] || printf '%s\n\0' "$3"
+	} > "$1"
+}
+rr_text='t6: result region 0xe0000@0x118000 armed (nonce 0x%08x): result lines kept across the reset from 0x%x'
+rr_image "$tmp/rr-gl_test.bin" 't6_gl_test: build %s' "$rr_text"
+rr_image "$tmp/rr-glmark2.bin" 'glmark2: upstream %s (%s), size %s, args "%s"' "$rr_text"
+rr_image "$tmp/rr-none.bin" 't6_gl_test: build %s'
+rr_image "$tmp/rr-old.bin" 't6_gl_test: build %s' 't6: result region 0x%x@0x%x armed (nonce 0x%08x): result lines kept '
+rr_image "$tmp/rr-moved.bin" 't6_gl_test: build %s' "${rr_text/0x118000/0x110000}"
+rr_image "$tmp/rr-other.bin" 't6_deqp: build %s, more text' "$rr_text"
+grep -v '^# ' "$here/testdata/gl_test-region-pass.uart" > "$tmp/gl_test.lines"
+grep -v '^# ' "$here/testdata/glmark2-region-pass.uart" > "$tmp/glmark2.lines"
+# rr_go <image> [option]: --go with neither T6_UART nor T6_SCREEN unless
+# rr_uart is set. The region holds a whole passed run of an earlier nonce
+# first. Sets out, rc, rd, rec.
+rr_go() {
+	head -c $((0xe0000)) /dev/zero > "$tmp/region.bin"
+	python3 -I "$tmp/region_image.py" "$here/../../../tools/cts/t6-memres-decode.py" "$tmp/region.bin" "$tmp/gl_test.lines" 0 arm
+	out=$(t6_img=$tmp/$1 t6_uart=${rr_uart-} t6_go_run "$kernel" ${2:+"$2"})
+	rc=$?
+	rd=$(find "$tmp/rec" -mindepth 1 -maxdepth 1 -type d | head -n 1)
+	rec=$(cat "$rd/record.txt" 2>/dev/null)
+}
+rr_jumped() { grep -qF 'kexec_zephyr /tmp/yakogl-kexec/zephyr.bin' "$tmp/ssh.log"; }
+# rr_failed <the reason>: jumped, exit 1, one result line, and it is FAIL
+rr_failed() {
+	[ "$rc" = 1 ] && rr_jumped && grep -qF "result: FAIL (gl_test, from the result region): $1" <<<"$rec" && ! grep -qF 'result: PASS' <<<"$rec"
+}
+T6_FAKE_IMAGE=$tmp/gl_test.lines rr_go rr-gl_test.bin
+arm_at=$(grep -n '^set -e; m=/tmp/yakogl-kexec/mmio_rd; ' "$tmp/ssh.log" | head -n 1 | cut -d: -f1)
+kz_at=$(grep -n '/kexec_zephyr /tmp/yakogl-kexec/zephyr.bin' "$tmp/ssh.log" | head -n 1 | cut -d: -f1)
+check "nanopc-t6.sh: a gl_test image runs with no console: the region armed before the jump, read over ssh and judged PASS (rc $rc; lines ${arm_at:-none} < ${kz_at:-none})" \
+	"$([ "$rc" = 0 ] && [ -n "$arm_at" ] && [ -n "$kz_at" ] && [ "$arm_at" -lt "$kz_at" ] &&
+		grep -qF 'result: PASS (gl_test, from the result region): VERDICT gl_test PASS, no line lost' <<<"$rec" &&
+		cmp -s "$rd/image-console.txt" "$tmp/gl_test.lines"; echo $?)"
+check "nanopc-t6.sh: that record says there was no UART and what the evidence is, and has no uart.log" \
+	"$(sed -n 2p "$rd/record.txt" | grep -qF 'paths: no UART (T6_UART not set: no uart.log); no screen (T6_SCREEN not set); result region 0xe0000@0x118000 (armed' &&
+		grep -qF 'paths proven before the jump: result region (armed)' <<<"$rec" && [ ! -e "$rd/uart.log" ] &&
+		! grep -qF yakogl-uart-proof "$tmp/ssh.log"; echo $?)"
+rr_uart=$wire_tty T6_FAKE_UART=none T6_FAKE_IMAGE=$tmp/glmark2.lines rr_go rr-glmark2.bin
+check "nanopc-t6.sh: a glmark2 image with a dead T6_UART runs too: the record says NOT proven and why, judged PASS from the region (rc $rc)" \
+	"$([ "$rc" = 0 ] && grep -qF 'paths: UART NOT proven (' <<<"$rec" && grep -qF 'uart: NOT proven: UART path not proven: the capture of' <<<"$rec" &&
+		! grep -qF 'uart: proven' <<<"$rec" && grep -qF 'paths proven before the jump: result region (armed)' <<<"$rec" &&
+		grep -qF 'result: PASS (glmark2, from the result region)' <<<"$rec"; echo $?)"
+T6_FAKE_GONE=1 T6_FAKE_IMAGE=$tmp/gl_test.lines rr_go rr-gl_test.bin
+check "nanopc-t6.sh: a board that does not come back is a FAIL with that reason, though the region holds a pass (rc $rc)" \
+	"$(rr_failed 'the board did not come back into Armbian within' && grep -qF 'the board needs selftest at its power switch' <<<"$rec" && [ ! -e "$rd/image-console.txt" ]; echo $?)"
+T6_FAKE_LOST=3 T6_FAKE_IMAGE=$tmp/gl_test.lines rr_go rr-gl_test.bin
+check "nanopc-t6.sh: lost lines are a FAIL, though the lines that are there read PASS (rc $rc)" \
+	"$(rr_failed '3 result line(s) lost' && [ "$(tail -n 1 "$rd/verdict.txt")" = 'VERDICT gl_test PASS' ]; echo $?)"
+rr_go rr-gl_test.bin
+check "nanopc-t6.sh: an image that never starts the region is a FAIL: the earlier run's pass in it is not taken (rc $rc)" \
+	"$(rr_failed 'no result lines (decoder rc 1)' && [ ! -e "$rd/image-console.txt" ]; echo $?)"
+{ sed '/^gl_test: case 5 /,$d' "$tmp/gl_test.lines"; echo 't6: feeding stopped at 40000 ms after 40 feeds (no progress): WDT0 resets the SoC within 22369 ms'; } > "$tmp/hang.lines"
+rr_uart=$wire_tty T6_FAKE_IMAGE=$tmp/hang.lines rr_go rr-gl_test.bin
+check "nanopc-t6.sh: a hang WDT0 ended is a FAIL that names the first missing line, with the UART proven too (rc $rc)" \
+	"$(rr_failed 'VERDICT gl_test FAIL (' && grep -qF 'first: missing  expected "gl_test: all: 0 of' <<<"$rec" &&
+		grep -qF 'paths proven before the jump: UART and result region (armed)' <<<"$rec"; echo $?)"
+T6_FAKE_REGION=short T6_FAKE_IMAGE=$tmp/gl_test.lines rr_go rr-gl_test.bin
+check "nanopc-t6.sh: a region read that stops half way is a FAIL (rc $rc)" \
+	"$(rr_failed 'the region was not read (ssh rc 0, 458752 of 917504 bytes'; echo $?)"
+T6_FAKE_REGION=nowrite rr_go rr-gl_test.bin
+check "nanopc-t6.sh: an arm that fails without another path is no jump (rc $rc)" \
+	"$([ "$rc" = 1 ] && ! rr_jumped && grep -qF 'result region: REFUSED: not armed: the write over ssh failed (rc 1: mmap: error 0x0001' <<<"$rec"; echo $?)"
+rr_uart=$wire_tty T6_FAKE_REGION=nowrite rr_go rr-gl_test.bin
+check "nanopc-t6.sh: an arm that fails with the UART proven runs as one without the region, no result claimed (rc $rc)" \
+	"$([ "$rc" = 0 ] && rr_jumped && grep -qF 'result region: NOT armed: ' <<<"$rec" && ! grep -qF 'result: ' <<<"$rec"; echo $?)"
+rr_go rr-gl_test.bin --no-linux-wdt
+check "nanopc-t6.sh: the region alone with --no-linux-wdt is refused (rc $rc)" \
+	"$(no_go && grep -qF "REFUSED: the result region would be the run's only evidence" <<<"$out"; echo $?)"
+for v in 'none:the image has no result region that keeps' 'old:the image has no result region that keeps' \
+	'moved:the image'"'"'s result region is 0xe0000@0x110000, not 0xe0000@0x118000' 'other:the image is neither gl_test nor glmark2'; do
+	rr_go "rr-${v%%:*}.bin"
+	check "nanopc-t6.sh: no console and ${v#*:} (rr-${v%%:*}.bin): refused as before (rc $rc)" \
+		"$(no_go && grep -qF 'REFUSED: --go needs T6_UART=' <<<"$out" && grep -qF "${v#*:}" <<<"$out"; echo $?)"
+done
+rr_uart=$wire_tty T6_FAKE_UART=none rr_go rr-none.bin
+check "nanopc-t6.sh: a dead T6_UART and an image without the region: refused as before (rc $rc)" \
+	"$(uart_refused && grep -qF 'REFUSED: UART path not proven: ' <<<"$out"; echo $?)"
+out=$(t6_img=$tmp/rr-glmark2.bin t6_board_run "$kernel" "$gic_out")
+rc=$?
+check "nanopc-t6.sh: the dry run names the region as the run's evidence and plans the arm and the read (rc $rc)" \
+	"$([ "$rc" = 0 ] && grep -qF "result: glmark2's lines are kept in the result region 0xe0000@0x118000" <<<"$out" &&
+		grep -qF "the result region is the run's evidence" <<<"$out" && grep -qF 'a new nonce at 0x118040' <<<"$out" && ! grep -qF 'would refuse' <<<"$out"; echo $?)"
+
 # The CPU clock (issue #11468): t6-cpufreq.sh on the made-up sysfs
 # ($cfroot), then nanopc-t6.sh with T6_CPU_KHZ on the fake board, whose ssh
 # runs the cf_ commands on that sysfs. cfsh <commands>: t6-cpufreq.sh's
@@ -1797,6 +1952,13 @@ check "tools/board.sh: nanopc-t6's YAKO_ADDR and LOAD_END - YAKO_ADDR ($got) are
 got="$(script_value WINDOW_BASE "$ugo") $(script_value WINDOW_SIZE "$ugo")"
 check "prompt-go.sh: WINDOW_BASE WINDOW_SIZE ($got) are nanopc_t6.dts's zephyr,sram ($win_base $win_size)" \
 	"$([ -n "$win_size" ] && [ "$got" = "$win_base $win_size" ]; echo $?)"
+# The result region's place: the Kconfig defaults the image is built with.
+script_hex() { sed -n "s/^$1=\$((\(0x[0-9a-fA-F]*\)))\$/\1/p" "$here/nanopc-t6.sh"; }
+kconfig_hex() { sed -n "/^config $1\$/,/^config /s/^\tdefault \(0x[0-9a-fA-F]*\)\$/\1/p" "$here/../../zephyr/lib/board/nanopc_t6/Kconfig"; }
+want="$(kconfig_hex YAKOGL_NANOPC_T6_RESULT_REGION_ADDR) $(kconfig_hex YAKOGL_NANOPC_T6_RESULT_REGION_SIZE)"
+got="$(script_hex RESULT_BASE) $(script_hex RESULT_SIZE)"
+check "nanopc-t6.sh: RESULT_BASE RESULT_SIZE ($got) are the Kconfig defaults of the image's result region ($want)" \
+	"$([ "$got" = "$want" ] && [[ "$got" =~ ^0x[0-9a-f]+\ 0x[0-9a-f]+$ ]]; echo $?)"
 got=$(sed -n 's/^LOAD = \(0x[0-9a-fA-F]*\)$/\1/p' "$upy")
 check "prompt-go.py: LOAD (${got:-none}), where U-Boot loads the image and goes, is nanopc_t6.dts's zephyr,sram base ($win_base)" \
 	"$([ -n "$got" ] && [ -n "$win_base" ] && [ $((got)) = "$win_base" ]; echo $?)"
