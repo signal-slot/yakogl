@@ -32,7 +32,7 @@
 
 use core::ffi::c_void;
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::Instant;
 use yakogl::backend::GlesDraw;
@@ -46,25 +46,17 @@ use yakogl::vivante::owned::SUPER_BASE_ALIGN;
 /// Host memory for every allocation; `select` makes exactly one per surface.
 static ALLOCS: Mutex<BTreeMap<u64, Box<[u64]>>> = Mutex::new(BTreeMap::new());
 static SERIAL: Mutex<()> = Mutex::new(());
-
-/// Bytes into a page at which the pool's next block starts ([`page_off`]).
-static GPU_OFF: AtomicU64 = AtomicU64::new(0);
-
-/// Where in a page a block must start for its address `guard` bytes in, the
-/// one the hardware gets, to be on a page: `ds_cache` refuses a surface off
-/// it (`alloc`, `owned::SUPER_BASE_ALIGN`). The host's CPU view is the
-/// block's own memory whatever its GPU address, so a guard that is not whole
-/// pages still puts the rows the CPU reads off their boundary.
-fn page_off(guard: usize) -> u64 {
-    let page = u64::from(SUPER_BASE_ALIGN);
-    (page - guard as u64 % page) % page
-}
+/// Bytes the CPU address of the next allocations is past the start of their
+/// host block; the GPU address stays on a page.
+static CPU_SKEW: AtomicUsize = AtomicUsize::new(0);
 
 unsafe extern "C" fn p_gpu_alloc(heap_base: u64, size: usize, _flags: u32, out: *mut OsalGpuMem) -> i32 {
     let mut a = ALLOCS.lock().unwrap_or_else(|e| e.into_inner());
-    let mut mem = vec![0u64; size.div_ceil(8)].into_boxed_slice();
-    let gpu = heap_base + 0x1000 + a.len() as u64 * (1 << 24) + GPU_OFF.load(Ordering::Relaxed);
-    let cpu = mem.as_mut_ptr() as *mut c_void;
+    let skew = CPU_SKEW.load(Ordering::Relaxed);
+    let mut mem = vec![0u64; (skew + size).div_ceil(8)].into_boxed_slice();
+    let gpu = heap_base + 0x1000 + a.len() as u64 * (1 << 24);
+    // SAFETY: the block holds `skew` + `size` bytes.
+    let cpu = unsafe { (mem.as_mut_ptr() as *mut u8).add(skew) } as *mut c_void;
     // SAFETY: the caller passes a writable descriptor.
     unsafe { *out = OsalGpuMem { cpu, gpu, phys: gpu, size, impl_: cpu } };
     a.insert(gpu, mem);
@@ -111,7 +103,10 @@ static OSAL: OsalOps = OsalOps {
     display_busy: None,
 };
 
-const GUARD: usize = 4096;
+/// Whole pages, as the board's guard: the surface past it starts on a page.
+const GUARD: usize = SUPER_BASE_ALIGN as usize;
+/// The byte the guards around a surface hold while a case runs.
+const GUARD_BYTE: u8 = 0xa5;
 const ID: u32 = 0x4000_0064;
 const KEY: DsKey = DsKey { depth_id: ID, depth_gen: 1, stencil_id: ID, stencil_gen: 1, scale: 1 };
 
@@ -131,25 +126,27 @@ fn pattern(i: usize) -> u32 {
 /// Run `case` on the pixel words of a `w` x `h` surface that a draw wrote
 /// depth to, and the surface's row stride in words.
 fn with_surface(w: u32, h: u32, case: impl FnOnce(&mut [u32], u32)) {
-    with_surface_at(GUARD, w, h, |px, stride| {
+    with_surface_at(0, w, h, |px, stride| {
         // SAFETY: GUARD keeps the pixels word-aligned; the bytes are the surface's.
         let words = unsafe { core::slice::from_raw_parts_mut(px.as_mut_ptr() as *mut u32, px.len() / 4) };
         case(words, stride / 4)
     });
 }
 
-/// [`with_surface`] at `guard` bytes into the allocation (8-byte aligned
-/// here, as on the board): the pixel bytes and the row stride in bytes.
-fn with_surface_at(guard: usize, w: u32, h: u32, case: impl FnOnce(&mut [u8], u32)) {
-    with_surface_in(Layout::Linear, guard, w, h, case)
+/// [`with_surface`] whose CPU mapping starts `skew` bytes into the block (0:
+/// 8-byte aligned at least, as on the board): the pixel bytes and the row
+/// stride in bytes.
+fn with_surface_at(skew: usize, w: u32, h: u32, case: impl FnOnce(&mut [u8], u32)) {
+    with_surface_in(Layout::Linear, skew, w, h, case)
 }
 
-/// [`with_surface_at`] for a surface selected in `layout` (`select_in`).
-fn with_surface_in(layout: Layout, guard: usize, w: u32, h: u32, case: impl FnOnce(&mut [u8], u32)) {
+/// [`with_surface_at`] for a surface selected in `layout` (`select_in`). The
+/// guards in front of and behind the pixels must be as they were after `case`.
+fn with_surface_in(layout: Layout, skew: usize, w: u32, h: u32, case: impl FnOnce(&mut [u8], u32)) {
     let _g = init();
-    GPU_OFF.store(page_off(guard), Ordering::Relaxed);
-    let selected = ds_cache::select_in(layout, KEY, w, h, guard, 1, None, |_| false, || 0);
-    GPU_OFF.store(0, Ordering::Relaxed);
+    CPU_SKEW.store(skew, Ordering::Relaxed);
+    let selected = ds_cache::select_in(layout, KEY, w, h, GUARD, 1, None, |_| false, || 0);
+    CPU_SKEW.store(0, Ordering::Relaxed);
     selected.expect("a surface");
     ds_cache::drawn(KEY, 1, false, [true, false], [None, None]);
     /* the surface: 64-aligned width in words, 64-aligned rows (ds_cache.rs `select`) */
@@ -157,24 +154,32 @@ fn with_surface_in(layout: Layout, guard: usize, w: u32, h: u32, case: impl FnOn
     let bytes = stride as usize * rows as usize;
     let mut allocs = ALLOCS.lock().unwrap_or_else(|e| e.into_inner());
     /* gc_init has made its own allocations: the surface is the one of this size */
-    let mut of_size = allocs.values_mut().filter(|m| m.len() == (bytes + 2 * guard).div_ceil(8));
+    let mut of_size = allocs.values_mut().filter(|m| m.len() == (skew + bytes + 2 * GUARD).div_ceil(8));
     let mem = of_size.next().expect("the surface");
     assert!(of_size.next().is_none(), "one allocation of the surface's size");
-    // SAFETY: the allocation holds guard + bytes + guard bytes.
-    let px = unsafe { core::slice::from_raw_parts_mut((mem.as_mut_ptr() as *mut u8).add(guard), bytes) };
+    // SAFETY: the allocation holds skew + guard + bytes + guard bytes.
+    let front = unsafe { (mem.as_mut_ptr() as *mut u8).add(skew) };
+    let guards = [("in front", front), ("behind", front.wrapping_add(GUARD + bytes))];
+    for (_, at) in guards {
+        // SAFETY: a guard of the allocation.
+        unsafe { core::ptr::write_bytes(at, GUARD_BYTE, GUARD) };
+    }
+    // SAFETY: the pixels between the guards.
+    let px = unsafe { core::slice::from_raw_parts_mut(front.add(GUARD), bytes) };
     case(px, stride);
+    for (side, at) in guards {
+        // SAFETY: a guard of the allocation, which `allocs` keeps alive.
+        let guard = unsafe { core::slice::from_raw_parts(at, GUARD) };
+        assert!(guard.iter().all(|&b| b == GUARD_BYTE), "the guard {side} of the pixels was written");
+    }
     drop(allocs);
     yakogl::vivante::backend::gc_shutdown();
 }
 
 fn resolve(dst: &mut [f32], w: u32, h: u32, pitch: u32) -> i32 {
-    resolve_at(GUARD, dst, w, h, pitch)
-}
-
-fn resolve_at(guard: usize, dst: &mut [f32], w: u32, h: u32, pitch: u32) -> i32 {
     assert!(dst.len() >= (h * pitch) as usize);
     // SAFETY: `h` rows of `pitch` floats.
-    unsafe { ds_cache::resolve_depth(ID, dst.as_mut_ptr(), w, h, pitch, guard, |_| 0) }
+    unsafe { ds_cache::resolve_depth(ID, dst.as_mut_ptr(), w, h, pitch, GUARD, |_| 0) }
 }
 
 /// The test lock held, the OSAL and the Vivante back end set up.
@@ -241,18 +246,17 @@ fn every_texel_is_the_rule_of_its_word() {
     }
 }
 
-/// A surface whose pixels start off the 16-byte boundary (a guard of 4100
-/// bytes: rows 4-byte aligned only) resolves through the word loads at the
-/// head and tail of each row, and one off the 4-byte boundary (a guard of
-/// 4097) through the byte loop; both answer the rule at every texel. The
-/// board's guards keep the rows 64-byte aligned; this is the fallback. The
-/// pool starts each block where its surface is on a page for the hardware
-/// ([`page_off`]), which `ds_cache` asks of every surface.
+/// A surface whose CPU mapping starts off the 16-byte boundary (by 4 bytes:
+/// rows 4-byte aligned only) resolves through the word loads at the head and
+/// tail of each row, and one off the 4-byte boundary (by 1) through the byte
+/// loop; both answer the rule at every texel. The GPU address stays on a
+/// page, which ds_cache.rs `alloc` requires. The board's mapping keeps the
+/// rows 64-byte aligned; this is the fallback.
 #[test]
 fn a_row_off_the_16_byte_boundary_resolves_the_same() {
-    for guard in [GUARD + 4, GUARD + 8, GUARD + 12, GUARD + 1, GUARD + 3] {
+    for skew in [4, 8, 12, 1, 3] {
         for (w, h, pitch) in [(90u32, 70u32, 90u32), (89, 70, 93), (7, 3, 7), (1, 2, 1), (128, 128, 128)] {
-            with_surface_at(guard, 90, 70, |px, stride| {
+            with_surface_at(skew, 90, 70, |px, stride| {
                 for (i, s) in px.as_chunks_mut::<4>().0.iter_mut().enumerate() {
                     *s = pattern(i).to_ne_bytes();
                 }
@@ -262,13 +266,13 @@ fn a_row_off_the_16_byte_boundary_resolves_the_same() {
                 };
                 let (tw, rows) = (stride / 4, px.len() as u32 / stride);
                 let mut dst = vec![7.5f32; (h * pitch) as usize];
-                assert_eq!(resolve_at(guard, &mut dst, w, h, pitch), 0, "guard {guard}, {w}x{h}/{pitch}");
+                assert_eq!(resolve(&mut dst, w, h, pitch), 0, "skew {skew}, {w}x{h}/{pitch}");
                 for y in 0..h {
                     for x in 0..pitch {
                         let got = dst[(y * pitch + x) as usize];
                         let inside = x < w && x < tw && y < rows;
                         let want = if inside { rule(word(x, y)) } else { 7.5 };
-                        assert_eq!(got.to_bits(), want.to_bits(), "guard {guard}, {w}x{h}/{pitch} at ({x}, {y})");
+                        assert_eq!(got.to_bits(), want.to_bits(), "skew {skew}, {w}x{h}/{pitch} at ({x}, {y})");
                     }
                 }
             });
@@ -404,7 +408,7 @@ fn case_depths(z16: bool, h: u32, pitch: u32) -> Vec<f32> {
 /// layout) and whose depth `fill` then writes into the pixel bytes.
 fn resolve_in(layout: Layout, (w, h, pitch): (u32, u32, u32), fill: impl FnOnce(&mut [u8], u32)) -> Vec<f32> {
     let mut dst = vec![7.5f32; (h * pitch) as usize];
-    with_surface_in(layout, GUARD, 90, 70, |px, stride| {
+    with_surface_in(layout, 0, 90, 70, |px, stride| {
         let (tw, rows) = (stride / 4, px.len() as u32 / stride);
         for y in 0..rows {
             for x in 0..tw {
@@ -597,7 +601,7 @@ fn a_plane_is_copied_super_tiled_to_linear_and_back() {
 /// Revert check: before W12a the draw was refused (-ENOTSUP).
 #[test]
 fn depth_texels_become_a_super_tiled_surface_depth() {
-    with_surface_in(Layout::SuperTiled, GUARD, 90, 70, |px, stride| {
+    with_surface_in(Layout::SuperTiled, 0, 90, 70, |px, stride| {
         for (i, s) in px.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             *s = pattern(i).to_ne_bytes();
         }
