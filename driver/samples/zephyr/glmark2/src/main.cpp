@@ -1208,6 +1208,16 @@ void perf_scene_end(const char *scene)
     memcpy(p.w, w, sizeof(w));
     p.ready = true;
     printk("glmark2-perf: %s: page %u: %08x %08x %08x %08x\n", scene, p.page, w[0], w[1], w[2], w[3]);
+    struct gm_perf_page3 v {};
+    if (gm_perf_page3_full(&p.s, &v)) { /* page 3 only: what the words' 16 bits cut */
+        printk("glmark2-page3: %s: total_kcycles %llu idle_kcycles %llu read_kib %llu "
+               "written_kib %llu core_mhz %llu\n",
+               scene, static_cast<unsigned long long>(v.total_kcycles),
+               static_cast<unsigned long long>(v.idle_kcycles),
+               static_cast<unsigned long long>(v.read_kib),
+               static_cast<unsigned long long>(v.write_kib),
+               static_cast<unsigned long long>(v.core_mhz));
+    }
 }
 
 /* After the verdict: the last scene's page as the run's last record, so a

@@ -14,6 +14,11 @@
  * as "experiment 0 page p: v0 v1 v2 v3 v4 v5". Every value saturates at
  * 0xffff. A mean whose count is 0 is 0. Means are rounded down.
  *
+ * Page 3's values also go to the console in full, as decimal numbers that do
+ * not saturate (gm_perf_page3_full; main.cpp's "glmark2-page3:" line, for
+ * each scene whose counters are valid). When a page 3 word holds 0xffff,
+ * read that line, not the word.
+ *
  *   page 0, the frame (us per frame, over the scene's frames):
  *     v0 frames, v1 frame (t2 - t0), v2 gl (t1 - t0), v3 swap, v4 show,
  *     v5 frame to frame (t0 to the next t0, over the intervals)
@@ -108,6 +113,28 @@ static inline void gm_perf_bins(const uint32_t *hist, uint32_t buckets, uint32_t
 	}
 }
 
+/* Page 3's quantities, per frame-to-frame interval, before the record's 16
+ * bits cut them. */
+struct gm_perf_page3 {
+	uint64_t total_kcycles, idle_kcycles, read_kib, write_kib, core_mhz;
+};
+
+/* Fills `out` from the scene's sums; page 3's words are these, saturated.
+ * Returns 1 when the counters are valid: there was an interval and HI's cycle
+ * counter moved (main.cpp reads HI_PROFILE only when page 3 is asked, so the
+ * sums are 0 on any other page). 0 otherwise. */
+static inline int gm_perf_page3_full(const struct gm_perf_scene *s, struct gm_perf_page3 *out)
+{
+	const uint64_t k = s->intervals;
+
+	out->total_kcycles = gm_perf_mean(s->hi_total_cycles / 1000u, k);
+	out->idle_kcycles = gm_perf_mean(s->hi_idle_cycles / 1000u, k);
+	out->read_kib = gm_perf_mean(s->read_bytes / 1024u, k);
+	out->write_kib = gm_perf_mean(s->write_bytes / 1024u, k);
+	out->core_mhz = gm_perf_mean(s->hi_total_cycles, s->interval_us); /* cycles per us = MHz */
+	return k != 0u && s->hi_total_cycles != 0u;
+}
+
 /* The six values of `page`. -1 for a page that is not 0..4. */
 static inline int gm_perf_page_values(uint32_t page, const struct gm_perf_scene *s, uint32_t v[6])
 {
@@ -139,13 +166,17 @@ static inline int gm_perf_page_values(uint32_t page, const struct gm_perf_scene 
 		x[4] = s->slow_presents;
 		x[5] = s->ticks_per_sec;
 		break;
-	case 3:
-		x[0] = gm_perf_mean(s->hi_total_cycles / 1000u, k);
-		x[1] = gm_perf_mean(s->hi_idle_cycles / 1000u, k);
-		x[2] = gm_perf_mean(s->read_bytes / 1024u, k);
-		x[3] = gm_perf_mean(s->write_bytes / 1024u, k);
-		x[4] = gm_perf_mean(s->hi_total_cycles, s->interval_us); /* cycles per us = MHz */
+	case 3: {
+		struct gm_perf_page3 p;
+
+		(void)gm_perf_page3_full(s, &p);
+		x[0] = p.total_kcycles;
+		x[1] = p.idle_kcycles;
+		x[2] = p.read_kib;
+		x[3] = p.write_kib;
+		x[4] = p.core_mhz;
 		break;
+	}
 	case 4:
 		if (!s->fb_ok) {
 			x[0] = x[1] = x[2] = x[3] = 0xffffu;
