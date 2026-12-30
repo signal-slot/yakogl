@@ -16,7 +16,17 @@
 # then replaced (by rename) with a launcher of that directory. The next
 # machine cloned from this one starts the new runner.
 #
-# --install-deps runs the release's bin/installdependencies.sh with sudo.
+# --install-deps runs the release's bin/installdependencies.sh with sudo. A
+# machine that has just started also runs Ubuntu's own daily update, which
+# holds apt's locks, and the installer's plain apt-get gives up at once. So it
+# gets an apt configuration of its own: package lists and cache in the staging
+# directory (apt has no timeout for the lock of the lists), and up to 10
+# minutes of waiting for the dpkg lock.
+#
+# A failure ends the script with a non-zero status and names the part that
+# failed; in a GitHub job as an error annotation, which the run's page shows
+# without a login (the log needs one).
+#
 # GITHUB_TOKEN, when set, authorizes the release query (the anonymous limit is
 # per address, which the lab's machines share). RUNNER_RELEASE_URL replaces
 # the query's URL (the self-test).
@@ -35,9 +45,32 @@ if [ -n "${GITHUB_TOKEN-}" ]; then auth=(-H "Authorization: Bearer $GITHUB_TOKEN
 
 mkdir -p "$dir"
 stage=$(mktemp -d "$HOME/.runner-update.XXXXXX")
-trap 'rm -rf "$stage"' EXIT
+part='the start'
+finish() {
+    local rc=$? text
+    exec 2>&3
+    cat "$stage/err" >&2
+    if [ "$rc" != 0 ]; then
+        text="$part failed (exit $rc)"$'\n'$(tail -n 6 "$stage/err")
+        if [ -n "${GITHUB_ACTIONS-}" ]; then
+            text=${text//'%'/%25} text=${text//$'\r'/%0D} text=${text//$'\n'/%0A}
+            echo "::error title=runner-update.sh::$text"
+        else
+            echo "runner-update: $part failed (exit $rc)" >&2
+        fi
+    fi
+    # apt, as root, made what is in there
+    if [ -d "$stage/apt" ]; then sudo rm -rf "$stage/apt" || true; fi
+    rm -rf "$stage"
+    exit "$rc"
+}
+# stderr goes to a file until the end, for finish() to quote
+exec 3>&2 2> "$stage/err"
+trap finish EXIT
 
+part="the release query ($url)"
 curl -fsSL --retry 3 "${auth[@]}" -o "$stage/release.json" "$url"
+part='reading the release query'
 read -r version sha asset < <(python3 -I - "$stage/release.json" <<'EOF'
 import json, re, sys
 
@@ -57,6 +90,7 @@ EOF
 )
 [ -n "${asset-}" ] || exit 1
 
+part='reading the version of the runner in use'
 # The directory ~/actions-runner/run.sh starts now, and its version.
 used=$dir
 if [ -f "$dir/run.sh" ]; then
@@ -70,13 +104,27 @@ if [ -n "$have" ] && [ "$(printf '%s\n%s\n' "$version" "$have" | sort -V | tail 
     exit 0
 fi
 
+part="the download of $asset"
 curl -fsSL --retry 3 -o "$stage/runner.tar.gz" "$asset"
+part='the sha256 check of the download'
 echo "$sha  $stage/runner.tar.gz" | sha256sum -c --quiet -
+part='unpacking the release'
 mkdir "$stage/runner"
 tar -xzf "$stage/runner.tar.gz" -C "$stage/runner"
-if [ -n "$deps" ]; then sudo "$stage/runner/bin/installdependencies.sh"; fi
+if [ -n "$deps" ]; then
+    part="the package install (the release's bin/installdependencies.sh)"
+    mkdir -p "$stage/apt/lists/partial" "$stage/apt/cache/archives/partial"
+    cat > "$stage/apt/apt.conf" <<EOF
+DPkg::Lock::Timeout "600";
+Dir::State::lists "$stage/apt/lists";
+Dir::Cache "$stage/apt/cache";
+EOF
+    sudo env APT_CONFIG="$stage/apt/apt.conf" "$stage/runner/bin/installdependencies.sh"
+fi
+part='starting the unpacked runner (bin/Runner.Listener --version)'
 got=$("$stage/runner/bin/Runner.Listener" --version)
 [ "$got" = "$version" ] || { echo "runner-update: the unpacked runner says '$got', not $version" >&2; exit 1; }
+part="putting the release into $dir-$version"
 rm -rf "$stage/runner/_diag"
 # the runner's own settings files, when the one in use has them
 for f in .env .path; do
@@ -85,6 +133,7 @@ done
 rm -rf "${dir:?}-$version"
 mv "$stage/runner" "$dir-$version"
 
+part="replacing $dir/run.sh"
 {
     echo '#!/usr/bin/env bash'
     echo '# Written by tools/env/runner-update.sh, which reads the next line.'
@@ -94,6 +143,7 @@ mv "$stage/runner" "$dir-$version"
 chmod +x "$stage/run.sh"
 mv "$stage/run.sh" "$dir/run.sh"
 
+part='removing the releases no longer used'
 # Releases before the one in use are no longer started by anything.
 for old in "$dir"-*; do
     if [ "$old" != "$dir-$version" ] && [ "$old" != "$used" ]; then rm -rf "$old"; fi

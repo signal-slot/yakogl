@@ -6,7 +6,7 @@
 # releases read by file:// URLs, in a HOME of its own; and the workflows' jobs
 # that run it.
 #
-# gate-row: row: tools   runner-update.sh (install, no-op, upgrade, bad digest; fake releases)
+# gate-row: row: tools   runner-update.sh (install, no-op, upgrade, bad digest, apt locks; fake releases)
 # gate-row: run: bash tools/env/runner_update_selftest.sh
 set -euo pipefail
 
@@ -15,7 +15,7 @@ t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
 export HOME=$t/home
 mkdir -p "$HOME"
-unset GITHUB_TOKEN
+unset GITHUB_TOKEN GITHUB_ACTIONS APT_CONFIG
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
@@ -25,7 +25,9 @@ release() {
     mkdir -p "$d/tree/bin"
     printf '#!/bin/sh\necho %s\n' "$v" > "$d/tree/bin/Runner.Listener"
     printf '#!/bin/sh\necho "started %s $*"\n' "$v" > "$d/tree/run.sh"
-    chmod +x "$d/tree/bin/Runner.Listener" "$d/tree/run.sh"
+    printf '#!/bin/sh\napt-get update && apt-get install -y zlib1g || exit 1\n' \
+        > "$d/tree/bin/installdependencies.sh"
+    chmod +x "$d/tree/bin/"* "$d/tree/run.sh"
     tar -czf "$d/runner.tar.gz" -C "$d/tree" .
     sha=${2:-$(sha256sum "$d/runner.tar.gz" | cut -d' ' -f1)}
     cat > "$d/release.json" <<EOF
@@ -33,7 +35,7 @@ release() {
  "digest": "sha256:$sha", "browser_download_url": "file://$d/runner.tar.gz"}]}
 EOF
 }
-update() { RUNNER_RELEASE_URL=file://$t/rel-$1/release.json bash "$here/runner-update.sh"; }
+update() { RUNNER_RELEASE_URL=file://$t/rel-$1/release.json bash "$here/runner-update.sh" "${@:2}"; }
 started() { "$HOME/actions-runner/run.sh" --jitconfig x; }
 
 # an image of the old layout: the runner unpacked into ~/actions-runner itself
@@ -63,6 +65,45 @@ update 2.11.0
 release 2.12.0 "$(printf '0%.0s' $(seq 64))"
 if update 2.12.0 2>/dev/null; then fail "a wrong sha256 was accepted"; fi
 [ "$(started)" = "started 2.11.0 --jitconfig x" ] || fail "a refused release changed run.sh"
+
+# --install-deps while the machine's own daily update holds apt's locks. The
+# apt-get here does what apt 3.2.1 does: update fails at once on the lock of
+# the lists it uses, whatever DPkg::Lock::Timeout says; install waits for the
+# dpkg lock only with that setting.
+mkdir "$t/bin"
+printf '#!/bin/sh\nexec "$@"\n' > "$t/bin/sudo"
+cat > "$t/bin/apt-get" <<'EOF'
+#!/bin/sh
+conf=$(cat "${APT_CONFIG:-/dev/null}")
+[ ! -e "$HOME/apt-broken" ] || { echo "E: 100% broken" >&2; exit 100; }
+case "$1" in
+    update)
+        case "$conf" in *'Dir::State::lists "'/*) ;; *)
+            echo "E: Could not get lock /var/lib/apt/lists/lock." >&2; exit 100 ;; esac ;;
+    install)
+        case "$conf" in *'DPkg::Lock::Timeout "'[1-9]*) ;; *)
+            echo "E: Could not get lock /var/lib/dpkg/lock-frontend." >&2; exit 100 ;; esac ;;
+esac
+EOF
+chmod +x "$t/bin/"*
+release 2.13.0
+PATH=$t/bin:$PATH update 2.13.0 --install-deps || fail "apt's locks held by another process"
+[ "$(started)" = "started 2.13.0 --jitconfig x" ] || fail "2.13.0 not started"
+
+# a failure stays a failure, and a GitHub job's annotation names its part
+release 2.14.0
+touch "$HOME/apt-broken"
+if PATH=$t/bin:$PATH GITHUB_ACTIONS=true update 2.14.0 --install-deps > "$t/out" 2>&1; then
+    fail "a failed package install was accepted"
+fi
+grep -q '^::error title=runner-update.sh::the package install .*failed (exit 1)%0A.*E: 100%25 broken' "$t/out" ||
+    fail "the annotation does not name the package install"
+release 2.15.0 "$(printf '0%.0s' $(seq 64))"
+if GITHUB_ACTIONS=true update 2.15.0 > "$t/out" 2>&1; then fail "a wrong sha256 was accepted"; fi
+grep -q '^::error title=runner-update.sh::the sha256 check' "$t/out" || fail "the annotation does not name the sha256 check"
+if GITHUB_ACTIONS=true update none > "$t/out" 2>&1; then fail "a failed release query was accepted"; fi
+grep -q '^::error title=runner-update.sh::the release query' "$t/out" || fail "the annotation does not name the release query"
+[ "$(started)" = "started 2.13.0 --jitconfig x" ] || fail "a failed update changed run.sh"
 
 # a fresh machine
 rm -rf "$HOME/actions-runner" "$HOME"/actions-runner-*
