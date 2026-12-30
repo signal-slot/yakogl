@@ -43,7 +43,8 @@
 //!   of its arguments ([`Origin::Builtin`]'s arguments, which its
 //!   expansion's steps read too); the terms of a matrix product of it
 //!   share one read, which the product's translation makes one per column
-//!   ([`product_before`]);
+//!   ([`product_before`]); the terms of a product of a literal equal to a
+//!   constant argument share none ([`product_lanes`]);
 //! - the body's `return e` stores `e` in `return_tmp`; after the copies
 //!   back, `<name>_retval` is stored from it, and the caller's read of the
 //!   call's value is a read of `<name>_retval`. A built-in's call returned
@@ -751,6 +752,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         lowps,
         shared: None,
         product: None,
+        literal: None,
     };
     let body = e.list(m.body, 0)?;
     if e.map.contains(&u32::MAX) {
@@ -1315,6 +1317,10 @@ struct Emit<'m, 'a> {
     /// term before it of one matrix product ([`product_before`]): (old
     /// value, new read).
     product: Option<(u32, u32)>,
+    /// The constant argument's value of which the instruction being made
+    /// reads the literal, ready reads of the parameter or not: the vector
+    /// of a product that reads a lane the parameter does not hold.
+    literal: Option<u32>,
 }
 
 /// `a && b` or `a || b` whose right operand has a side effect, as the
@@ -1924,6 +1930,46 @@ impl<'a> Emit<'_, 'a> {
         (old == v && self.ready_reads(k, j) == 0 && self.param_of(v) == Some((k, j))).then_some((k, j, x))
     }
 
+    /// The vector's value of the matrix product's term `i` when it is a
+    /// constant argument of which the parameter does not hold every lane
+    /// the product reads ([`product_lanes`]): the product is of a literal
+    /// equal to the argument (the front end makes one constant of equal
+    /// literals), `n * vec3(a, b, c)` beside `f(vec3(a, b, c).xy)`, and
+    /// reads the literal. Refused where the argument's swizzle starts
+    /// past `x` (`.yz`): the front end records it on that one constant
+    /// ([`Splat::chain_mid`]), and the literal would be read through it.
+    fn unheld_vector(&self, i: u32) -> Result<Option<u32>, PassError> {
+        let Some((vec, lanes)) = product_lanes(self.m, i) else { return Ok(None) };
+        let Some((k, j)) = self.param_of(vec) else { return Ok(None) };
+        let Some((_, arg, ty)) = self.param(k, j) else { return Ok(None) };
+        let held = &arg.swizzle[..usize::from(ty.comps.clamp(1, 4))];
+        let unheld = (0..4u8).any(|l| lanes & (1 << l) != 0 && !held.contains(&l));
+        if !unheld || !self.constant_param(k, j) {
+            return Ok(None);
+        }
+        if self.m.splat_of(ValueId(vec)).and_then(Splat::chain_mid).is_some() {
+            return Err(shape("a matrix product of a literal equal to a constant argument swizzled from past x"));
+        }
+        Ok(Some(vec))
+    }
+
+    /// The read a term of a matrix product shares with the term `before`
+    /// it, of the vector `vec` in that term's operand `slot`: that term's,
+    /// when it is a read of the parameter's variable. A literal equal to a
+    /// constant argument is the same value and is not that: its later terms
+    /// read the literal, whose lanes are not the variable's.
+    fn term_read(&self, vec: u32, before: u32, slot: usize) -> Option<(u32, u32)> {
+        let (k, j) = self.param_of(vec)?;
+        let (var, ..) = self.param(k, j)?;
+        let x = *self.map.get(before as usize)?;
+        let Some(Op::Alu(_, new)) = self.instrs.as_slice().get(x as usize) else { return None };
+        let read = new[slot].val.0;
+        match self.instrs.as_slice().get(read as usize) {
+            Some(&Op::LoadLocal { local, .. }) if local.0 == var => Some((vec, read)),
+            _ => None,
+        }
+    }
+
     /// How many reads of the call `k`'s parameter `j` are ready.
     fn ready_reads(&self, k: u32, j: u8) -> usize {
         self.ready.as_slice().iter().filter(|r| r.0 == k && r.1 == j && r.2 != u32::MAX).count()
@@ -1967,7 +2013,7 @@ impl<'a> Emit<'_, 'a> {
              * (the front end makes one constant of equal literals): a
              * read of it with no parameter's read ready is the literal's */
             if let Some((k, j)) = *key {
-                if self.constant_param(k, j) && self.ready_reads(k, j) == 0 {
+                if self.constant_param(k, j) && (self.ready_reads(k, j) == 0 || self.literal == Some(s.val.0)) {
                     *key = None;
                 }
             }
@@ -2239,15 +2285,10 @@ impl<'a> Emit<'_, 'a> {
         if !compare && !select_value(m, i) {
             self.shared = None;
         }
-        self.product = product_before(m, i).and_then(|(vec, before, slot)| {
-            let x = *self.map.get(before as usize)?;
-            match self.instrs.as_slice().get(x as usize) {
-                Some(Op::Alu(_, new)) => Some((vec, new[slot].val.0)),
-                _ => None,
-            }
-        });
+        self.literal = self.unheld_vector(i)?;
+        self.product = product_before(m, i).and_then(|(vec, before, slot)| self.term_read(vec, before, slot));
         let new = self.operands(&srcs[..ns], out)?;
-        self.product = None;
+        (self.product, self.literal) = (None, None);
         if let Op::Alu(..) = op {
             self.scalar_reads(&srcs[..ns], &new[..ns]);
         }
@@ -2299,6 +2340,36 @@ fn product_before(m: &Module<'_>, i: u32) -> Option<(u32, u32, usize)> {
             let &Op::Alu(dot, [vec, ..]) = m.def(ValueId(before))? else { return None };
             (dot == op && vec == srcs[0] && m.origin_of(ValueId(before)) == Some(Origin::Plain))
                 .then_some((vec.val.0, before, 0))
+        }
+        _ => None,
+    }
+}
+
+/// The vector of the matrix product the value `i` is a term of
+/// ([`product_before`]), and the lanes of it the product reads, a bit
+/// each: a dot product's own, or those of all the columns of `m * v`.
+fn product_lanes(m: &Module<'_>, i: u32) -> Option<(u32, u8)> {
+    let &Op::Alu(op, srcs) = m.def(ValueId(i))? else { return None };
+    let read = |s: Src, n: u8| s.swizzle.iter().take(usize::from(n)).fold(0u8, |b, &l| b | 1 << (l & 3));
+    match (op, m.origin_of(ValueId(i))?) {
+        (AluOp::Fdot2, Origin::Plain) => Some((srcs[0].val.0, read(srcs[0], 2))),
+        (AluOp::Fdot3, Origin::Plain) => Some((srcs[0].val.0, read(srcs[0], 3))),
+        (AluOp::Fdot4, Origin::Plain) => Some((srcs[0].val.0, read(srcs[0], 4))),
+        (AluOp::Fmul | AluOp::Ffma, Origin::MatVec) => {
+            let mut first = i;
+            while let Some((_, before, _)) = product_before(m, first) {
+                first = before;
+            }
+            let mut term = first;
+            let mut lanes = 0;
+            loop {
+                let &Op::Alu(_, [_, vec, _]) = m.def(ValueId(term))? else { return None };
+                lanes |= read(vec, m.comps_of(ValueId(term)));
+                let next = (term + 1..m.instrs.len() as u32)
+                    .find(|&n| product_before(m, n).is_some_and(|(_, before, _)| before == term));
+                let Some(next) = next else { return Some((srcs[1].val.0, lanes)) };
+                term = next;
+            }
         }
         _ => None,
     }

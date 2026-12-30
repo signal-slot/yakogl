@@ -15,6 +15,7 @@
 extern crate std;
 use std::format;
 use std::string::String;
+use std::string::ToString;
 use std::vec;
 use std::vec::Vec;
 
@@ -462,11 +463,35 @@ fn a_product_an_argument_copies_is_read_where_the_copy_is() {
 /// tools/mali/testdata/v7/helperproduct: a function whose parameter is the vector of a matrix product (`vec2 rot(vec2 p, float
 /// a) { return mat2(cos(a), sin(a), -sin(a), cos(a)) * p; }`), the matrix written there,
 /// a constant, a uniform, a parameter or another function's; called once and twice, in
-/// its own argument and in a loop
+/// its own argument and in a loop; a product of a literal equal to a constant argument,
+/// which reads the literal or the parameter and never one for the other (`eqlit*`)
 /// (on arch 10, tests/mali_snir/plain_programs.rs).
 #[test]
 fn a_matrix_product_of_a_parameter_is_mesa_s() {
     programs_are_mesa_s("helperproduct");
+}
+
+/// A matrix product of a literal equal to a constant argument that lacks one of its lanes, the argument swizzled from
+/// past x (`f(vec3(0.25, 4.0, 7.0).yz)` beside `n * vec3(0.25, 4.0, 7.0)`): the front end makes one constant of the two
+/// and records the swizzle on it, so the literal would be read through it. Refused by name, `m * v` and `v * m`, the
+/// parameter read before and after the product.
+#[test]
+fn a_product_of_a_literal_under_the_argument_s_swizzle_is_refused() {
+    const L: &str = "vec3(0.25, 4.0, 7.0)";
+    let vs = "attribute vec4 p; void main() { gl_Position = p; }";
+    for swizzle in ["yz", "xz", "zy"] {
+        for product in [std::format!("n * {L}"), std::format!("{L} * n")] {
+            for body in [std::format!("t.xyx + {product}"), std::format!("{product} + t.xyx")] {
+                let fs = std::format!(
+                    "precision highp float; uniform mat3 n; vec3 f(vec2 t) {{ return {body}; }}\n\
+                     void main() {{ gl_FragColor = vec4(f({L}.{swizzle}), 1.0); }}"
+                );
+                let e = compile(vs, &fs).err().unwrap_or_else(|| panic!("{swizzle} {body}: compiled"));
+                let e = e.to_string();
+                assert!(e.contains("swizzled from past x"), "{swizzle} {body}: {e}");
+            }
+        }
+    }
 }
 
 /// tools/mali/testdata/v7/pairs: programs the arch-7 path does something
