@@ -244,11 +244,21 @@ not find, and the pathspecs of its `git ls-files` runs and of its
 `tools/check_rows.py` greps `*.rs` at each start, which counted as every
 file before), and its trace is removed; at the end `merge` makes `record.json` of the rows' records (the
 artifact `gate-reads`, never committed). A run that did not reach its end
-(a timeout, a cancel) still leaves the record of the rows that ended: the
-workflow merges them. The first design reduced one trace of the whole run
+(a timeout, a cancel) folds its finished rows into the previous record
+(`tools/ci/fold_reads_record.sh`, `tools/check_reads.py fold`): a row that
+passed has its new record; a row that ended otherwise has none; a row that
+did not end keeps its previous record only when main's change since that
+record reaches neither what the row read nor its definition. The result is a
+record of the cut run's commit, marked `"folded": true`, and it is used like
+any other. The workflow does this after the gate log's upload and within a
+time limit, since a cut job's last steps get only a few minutes; on any
+error it publishes no record, and the previous one stays the newest. The
+first design reduced one trace of the whole run
 at its end, and the first two nightlies with it (2026-12-07, timed out at
 5 h; 2026-12-08, its runner lost at 2 h 20 min) left no record. A pull request's run fetches
-the newest such record (`tools/ci/fetch_reads_record.py`) and `--changed`
+the newest such record (`tools/ci/fetch_reads_record.py`: of a run that
+succeeded or failed, or of a cut one when the record has the mark; a partial
+record without it is skipped) and `--changed`
 reaches a row by what it read, each path of the pull request's diff taken
 against the record's commit:
 a document reaches the rows that read it, and a change of `src/gl` reaches

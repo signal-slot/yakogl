@@ -13,16 +13,23 @@ its artifact `gate-reads`. A pull request's run reads it
 writes the newest such record found among the last runs of gate.yml on
 main (a scheduled or dispatched run, asked for by event, as the push runs
 would fill a list of all within hours; whose conclusion is success or
-failure: a row that failed has no record in it, so it runs in full; a
-cancelled, timed-out or unfinished run is skipped for the next older one). With --workflow, --artifact and --member it
+failure: a row that failed has no record in it, so it runs in full). A
+cancelled or timed-out run counts only when its record has the mark
+`"folded": true`: its finished rows folded into the record before it
+(tools/ci/fold_reads_record.sh, tools/check_reads.py fold). Without the mark
+such a record is partial, has lost the readers of the rows that never ran,
+and is skipped for the next older one, as an unfinished run is. With
+--workflow, --artifact and --member it
 writes that member of the newest such artifact of that workflow instead
 (main-watch.yml: the rows' passes it carries, `main-watch-passes`,
 passes.json; tools/check.sh --carry). Reads GITHUB_API_URL,
 GITHUB_REPOSITORY and GH_TOKEN from the environment. Exit 0 with the file
-written; exit 1 and a line saying why when there is none: the run then runs
-every row. Issue #25328.
+written; exit 1 and a line saying why when there is none, exit 2 when that
+is not known (the environment, the API or the artifact cannot be read): the
+run then runs every row. Issue #25328.
 """
 import argparse
+import http.client
 import io
 import json
 import os
@@ -67,7 +74,24 @@ def main(argv):
     api, repo, token = (os.environ.get(k, "") for k in ("GITHUB_API_URL", "GITHUB_REPOSITORY", "GH_TOKEN"))
     if not (api and repo and token):
         print("%s: GITHUB_API_URL, GITHUB_REPOSITORY or GH_TOKEN is not set" % me)
-        return 1
+        return 2
+    try:
+        return fetch(a, me, api, repo, token)
+    except (OSError, ValueError, KeyError, http.client.HTTPException, zipfile.BadZipFile) as e:
+        print("%s: cannot read the runs or their artifacts: %s: %s" % (me, type(e).__name__, e))
+        return 2
+
+
+def folded(data):
+    """Whether a record is marked as fold's (tools/check_reads.py)."""
+    try:
+        record = json.loads(data)
+    except ValueError:
+        return False
+    return isinstance(record, dict) and record.get("folded") is True
+
+
+def fetch(a, me, api, repo, token):
     runs = [r for event in EVENTS
             for r in get("%s/repos/%s/actions/workflows/%s/runs?branch=main&event=%s&status=completed&per_page=30"
                          % (api, repo, a.workflow, event), token)["workflow_runs"]]
@@ -75,22 +99,28 @@ def main(argv):
     for run in runs:
         if run["event"] not in EVENTS:
             continue
-        # Only a conclusive run counts: success, or failure (a failed run
+        # A conclusive run counts: success, or failure (a failed run
         # recorded every row it ran; the rows that failed have no record, so
-        # they run in full). A cancelled or timed-out run, or one still going,
-        # is cut short and its record has lost the readers of rows never run.
-        if run.get("status", "completed") != "completed" or run.get("conclusion") not in ("success", "failure"):
+        # they run in full). A run that was cut counts by its record's mark,
+        # which only the reads record has.
+        if run.get("status", "completed") != "completed":
+            continue
+        cut = run.get("conclusion") in ("cancelled", "timed_out") and a.artifact == ARTIFACT
+        if not cut and run.get("conclusion") not in ("success", "failure"):
             continue
         arts = get("%s/repos/%s/actions/runs/%d/artifacts" % (api, repo, run["id"]), token)["artifacts"]
         art = next((x for x in arts if x["name"] == a.artifact and not x["expired"]), None)
         if art is None:
             continue
         z = zipfile.ZipFile(io.BytesIO(get(art["archive_download_url"], token, raw=True)))
+        data = z.read(a.member)
+        if cut and not folded(data):
+            continue
         with open(a.out, "wb") as f:
-            f.write(z.read(a.member))
+            f.write(data)
         print("%s: the %s of run %d (%s, commit %s)" % (me, a.artifact, run["id"], run["event"], run["head_sha"][:10]))
         return 0
-    print("%s: no finished run (success or failure) of the last %d of %s on main kept a %s artifact" % (me, len(runs), a.workflow, a.artifact))
+    print("%s: no finished run (success or failure, or cut with a folded record) of the last %d of %s on main kept a %s artifact" % (me, len(runs), a.workflow, a.artifact))
     return 1
 
 if __name__ == "__main__":

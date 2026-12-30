@@ -84,7 +84,7 @@ on:
 
 permissions:
   contents: read
-  actions: read # this workflow's earlier runs (steps `seen` and `range`)
+  actions: read # this workflow's earlier runs (steps `seen` and `range`) and their reads record
   pull-requests: read # and whether a pull request is still open
 
 # A pull request's run is replaced by the next push to it. The nightly and a
@@ -446,29 +446,6 @@ jobs:
           for _ in $(seq 20); do kill -0 -- "-$pg" 2>/dev/null || { echo "group $pg ended"; rm -f "$pgfile"; exit 0; }; sleep 1; done
           kill -KILL -- "-$pg" 2>/dev/null && echo "sent KILL to process group $pg"
           rm -f "$pgfile"
-      # The reads record of a run on main (record.json, about 1-2 MB): what a
-      # pull request's run reads to choose its rows. Never committed. Each
-      # row's record is made as the row ends (tools/check_reads.py
-      # reduce-row); a run that did not reach its end (cancelled, a failed
-      # step) has not merged them, and the rows that ended are merged here.
-      # Right after the gate's end, before the steps that may outlast a
-      # cancelled job's grace (the disk step's du of the target directory):
-      # the nightly of 2026-12-07 was cut at the job's limit and its steps
-      # after this point did not finish.
-      - name: the reads record of the rows that ended, when check.sh did not merge them (main)
-        if: always() && steps.seen.outputs.run == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        run: |
-          if [ ! -s build/reads/record.json ] && [ -d build/reads/rows ]; then
-            python3 -I tools/check_reads.py merge build/reads/rows "$(git rev-parse HEAD)" build/reads/record.json || true
-          fi
-      - name: the reads record (main)
-        if: always() && steps.seen.outputs.run == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v4
-        with:
-          name: gate-reads
-          path: build/reads/record.json
-          retention-days: 30
-          if-no-files-found: ignore
       - name: the gate host's load while the gate ran (summary)
         if: always() && steps.seen.outputs.run == 'true'
         run: tools/env/gate-probe.sh stop build/gate-probe
@@ -489,6 +466,28 @@ jobs:
             build/check-fail/
             build/check-times/
             build/gate-probe/
+          if-no-files-found: ignore
+      # The reads record of a run on main (record.json): what a pull
+      # request's run reads to choose its rows. Never committed. check.sh
+      # makes it at its end; when the run was cut before that, the rows that
+      # ended are folded into the previous record here, or, on any error,
+      # nothing is published (tools/ci/fold_reads_record.sh, which bounds its
+      # own time: after a timeout the always() steps get a few minutes). It
+      # comes after the upload above, which must not wait for it and whose
+      # build/check-times/ it clears, and before the disk step, whose du may
+      # outlast those minutes.
+      - name: the reads record of the rows that ended, when check.sh did not finish (main)
+        if: always() && steps.seen.outputs.run == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }} # actions: read, the previous record
+        run: bash tools/ci/fold_reads_record.sh build/reads || true
+      - name: the reads record (main)
+        if: always() && steps.seen.outputs.run == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-reads
+          path: build/reads/record.json
+          retention-days: 30
           if-no-files-found: ignore
       # A run that ended with "No space left on device" shows here how full
       # the disk was and what filled it (issue #10579); a green run, how much
