@@ -87,7 +87,7 @@
 use super::alloc::{Allocation, Reg};
 use super::encode::{encode, EncodeError};
 use super::isa::*;
-use super::select::{is_sfu, Dst, FlagOp, Operand, Selected, Uniform, VOp, V};
+use super::select::{is_sfu, Dst, FlagOp, Operand, Selected, Uniform, VOp, TLB_Z_FROM_FEP, V};
 use crate::shaderc::online::arena::{AVec, Arena, ArenaError};
 
 /// Magic write addresses this file writes (`enum v3d_qpu_waddr`).
@@ -99,6 +99,12 @@ fn ends_tmu_sequence(waddr: u8) -> bool {
 }
 const WADDR_TLB: u8 = 7;
 const WADDR_TLBU: u8 = 8;
+/// The register-file register the pass-through Z write names as its source,
+/// Mesa's rf5 (`vir_nop_reg`, nir_to_vir.c:2115): the TLB takes the Z from
+/// the FEP and ignores the value (INVARIANT, select.rs `TLB_Z_FROM_FEP`).
+/// Selection names rf2, the payload's Z, which a thrend slot may not read
+/// (`ok_in_thrend`); that would keep the final THRSW off the write's word.
+const IGNORED_Z_RF: u8 = 5;
 
 /// Why scheduling stopped.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -322,6 +328,9 @@ fn merge(w: &Word, al: &Allocation<'_>, op: &VOp) -> Result<Word, Refused> {
                 }
                 w.special = true;
             }
+            /* The FEP's Z passed through: the TLB ignores the value */
+            let a =
+                if dst == Dst::Tlbu(Uniform::constant(TLB_Z_FROM_FEP)) { Operand::Payload(IGNORED_Z_RF) } else { a };
             let ia = w.input(al, a)?;
             let ib = w.input(al, b)?;
             let (waddr, magic, u) = dst_of(al, dst);
@@ -484,6 +493,8 @@ fn ok_after_thrsw(op: &VOp, al: &Allocation<'_>) -> bool {
 /// Word `alu` may be thrend slot `slot` (qpu_inst_valid_in_thrend_slot and
 /// qpu_inst_before_thrsw_valid_in_delay_slot, the 4.2 rules).
 fn ok_in_thrend(alu: &Alu, uniform: bool, slot: usize) -> bool {
+    /* Among the rest: Mesa's "no TLB Z write in slot 2" (:1984). A Z write
+     * goes through TLBU and takes its config word from the stream. */
     if slot > 0 && uniform {
         return false;
     }
@@ -1307,10 +1318,10 @@ pub fn schedule<'a>(sel: &Selected<'_>, al: &Allocation<'_>, a: &Arena<'a>) -> R
 
     /* The thrend: a THRSW on the earliest word from which every word to the
      * end is valid in its thrend slot, outside the last THRSW's delay slots,
-     * and no more than two words from the end. */
+     * and on one of the last three words (its own and its two delay slots). */
     let n = words.len();
     let mut k = n
-        .saturating_sub(2)
+        .saturating_sub(3)
         .max(last_thrsw.map_or(0, |t| t + 3))
         .max(last_branch.map_or(0, |b| b + 4))
         .max(last_label.unwrap_or(0));
@@ -1431,6 +1442,43 @@ mod tests {
                 .collect()
         })
         .expect("scratch")
+    }
+
+    /// The end of a shader that discards and passes the FEP's Z through:
+    /// SETMSF, the Z write in a later word, the two colour writes. The final
+    /// THRSW is on the Z write's word and the colour writes are its delay
+    /// slots, as in Mesa, so the Z write names rf5: rf2 may not be read
+    /// there. Revert checks: with rf2, or with the THRSW no more than two
+    /// words from the end, a NOP follows the last colour write.
+    #[test]
+    fn the_final_switch_goes_on_the_z_write_before_two_colour_writes() {
+        let z = Dst::Tlbu(Uniform::constant(TLB_Z_FROM_FEP));
+        let colour = |k| VOp::Add { op: AddOp::Vfpack, dst: Dst::Tlb, a: Operand::V(V(k)), b: Operand::V(V(k)) };
+        let ops = [
+            VOp::Setmsf { src: Operand::V(V(0)), cond: Cond::None },
+            VOp::Mul { op: MulOp::Mov, dst: z, a: Operand::Payload(2), b: Operand::None },
+            colour(1),
+            colour(2),
+        ];
+        let l = listing(&ops, &[Reg::Rf(8), Reg::Rf(9), Reg::Rf(10)]);
+        assert_eq!(l.len(), 4, "{l:#?}");
+        assert!(l[0].contains("setmsf") && !l[0].contains("tlbu"), "SETMSF alone: {l:#?}");
+        assert!(l[1].contains("mov tlbu, rf5") && l[1].contains("thrsw"), "the switch on the Z write: {l:#?}");
+        assert!(l[3].contains("tlb"), "the last colour write ends the program: {l:#?}");
+    }
+
+    /// A Z write that ends the program is not left in the THRSW's last
+    /// delay slot (Mesa's qpu_inst_valid_in_thrend_slot): the THRSW goes no
+    /// earlier than its word. Revert check: a uniform allowed after slot 0
+    /// puts the THRSW two words before it.
+    #[test]
+    fn a_z_write_is_never_in_the_last_slot_of_the_final_switch() {
+        let z = Dst::Tlbu(Uniform::constant(TLB_Z_FROM_FEP));
+        let colour = |k| VOp::Add { op: AddOp::Vfpack, dst: Dst::Tlb, a: Operand::V(V(k)), b: Operand::V(V(k)) };
+        let ops = [colour(0), colour(1), VOp::Mul { op: MulOp::Mov, dst: z, a: Operand::Payload(2), b: Operand::None }];
+        let l = listing(&ops, &[Reg::Rf(8), Reg::Rf(9)]);
+        assert_eq!(l.len(), 5, "{l:#?}");
+        assert!(l[2].contains("tlbu") && l[2].contains("thrsw"), "{l:#?}");
     }
 
     /// A uniform load in a fragment shader whose value is read at once takes

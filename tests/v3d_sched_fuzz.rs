@@ -883,8 +883,8 @@ fn seeded_random_straight_line_programs_keep_their_values() {
 
 /// `ops` in the list order made before allocation with at most `limit`
 /// values live (`order::reorder_before`, the order `chain.rs` allocates
-/// again on).
-fn ordered_before(ops: &[VOp], vregs: u32, limit: u32) -> Vec<VOp> {
+/// again on), the outside effects weighing `stores` in its path lengths.
+fn ordered_before(ops: &[VOp], vregs: u32, limit: u32, stores: i32) -> Vec<VOp> {
     let _turn = SCRATCH.lock().unwrap_or_else(|e| e.into_inner());
     let sel = Selected {
         ops,
@@ -899,7 +899,7 @@ fn ordered_before(ops: &[VOp], vregs: u32, limit: u32) -> Vec<VOp> {
         writes_z: false,
         disable_ez: false,
     };
-    store::with_scratch(|a| reorder_before(&sel, limit, a).map(|o| o.to_vec()))
+    store::with_scratch(|a| reorder_before(&sel, limit, stores, a).map(|o| o.to_vec()))
         .expect("the scratch region")
         .expect("the order fits the scratch")
 }
@@ -907,7 +907,8 @@ fn ordered_before(ops: &[VOp], vregs: u32, limit: u32) -> Vec<VOp> {
 /// The order made before allocation is the same program: every operation
 /// once, and the values of the selected order, at a limit that holds
 /// nearly every operation back (2), at limits that bind now and then, and
-/// at one that never does. An order the 4 threads' registers do not fit is
+/// at one that never does, with the plain weight of the outside effects and
+/// the vertex shaders' second one (chain.rs `STORES_VERTEX_4`). An order the 4 threads' registers do not fit is
 /// counted, not a failure: the chain drops such an order too.
 #[test]
 fn orders_made_before_allocation_keep_their_values() {
@@ -917,18 +918,20 @@ fn orders_made_before_allocation_keep_their_values() {
         let seed = SEEDS[n % SEEDS.len()] ^ n as u64;
         let p = generate(seed);
         let want = eval(&p.ops);
-        for limit in [2, 5, 9, 14, 20, 1000] {
-            let o = ordered_before(&p.ops, p.vregs, limit);
+        for (limit, stores) in [2, 5, 9, 14, 20, 1000].into_iter().flat_map(|l| [(l, 1), (l, 2)]) {
+            let o = ordered_before(&p.ops, p.vregs, limit, stores);
             let count = |l: &[VOp], op: &VOp| l.iter().filter(|x| *x == op).count();
             if o.len() != p.ops.len() || p.ops.iter().any(|op| count(&o, op) != count(&p.ops, op)) {
-                failures.push(format!("program {n} (seed {seed:#x}), limit {limit}: not the same operations: {o:?}"));
+                failures.push(format!(
+                    "program {n} (seed {seed:#x}), limit {limit}, stores {stores}: not the same operations: {o:?}"
+                ));
                 continue;
             }
             moved += usize::from(o != p.ops);
             match check(&o, p.vregs, &want) {
                 Ok(_) => ran += 1,
                 Err(e) if e.starts_with("allocate: DoesNotFit") => refused += 1,
-                Err(e) => failures.push(format!("program {n} (seed {seed:#x}), limit {limit}: {e}")),
+                Err(e) => failures.push(format!("program {n} (seed {seed:#x}), limit {limit}, stores {stores}: {e}")),
             }
         }
     }

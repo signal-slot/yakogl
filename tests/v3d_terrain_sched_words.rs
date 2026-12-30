@@ -213,5 +213,6 @@ const TERRAIN_CS: Stage = (79, 4, 60, 54);
 // coordinates' lanes in swapped registers, so `tmut` and `tmus` take a word
 // each), a change of the allocation and the list order, not of the
 // rsqrt's own stretch. 141 since the order made before allocation
-// (noise-fix2).
-const TERRAIN_FS: Stage = (141, 4, 88, 119);
+// (noise-fix2), 140 since the final THRSW may go on the third word from the
+// end (issue #33909).
+const TERRAIN_FS: Stage = (140, 4, 88, 119);

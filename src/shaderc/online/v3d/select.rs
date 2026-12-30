@@ -2601,8 +2601,9 @@ pub fn select_fragment_keyed<'a>(
      * speed only. A shader that reads Z (gl_FragCoord.z, the payload rf2)
      * writes it too, as the 4.2 spec asks and Mesa does (`reads_z`). The
      * write is the FEP's Z passed through, before the colour writes; its
-     * value is ignored (INVARIANT), so the source is rf2, the FEP's Z,
-     * where Mesa reads an undefined rf5. */
+     * value is ignored (INVARIANT), so the source is rf2, the FEP's Z; the
+     * 4.2 packer names rf5 in its place, as Mesa does (sched.rs
+     * `IGNORED_Z_RF`: a thrend slot may not read rf2). */
     let reads_z = p.ops.contains(&SOp::FragCoord { lane: 2 });
     /* No colour write: Mesa writes Z and flags the shader as possibly
      * discarding, so it takes the late path too (nir_to_vir.c:2120-2126, and
