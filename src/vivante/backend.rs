@@ -2971,7 +2971,15 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
             | pe_alpha_dst_func_alpha(factor(gl.blend_dst_alpha, alpha_bits))
             | pe_alpha_eq_alpha(gl.blend_eq_alpha as u32)
     };
-    c.state(GC_PE_ALPHA_CONFIG, if blend { blend_word(gl.target_alpha_bits) } else { 0 });
+    /* The rewrite can leave ONE, ZERO, ADD: no blending, for which the blender
+     * must be off (`blend` above), as etna_blend_state_create decides from
+     * the rewritten factors. Each target decides for itself: a later one with
+     * alpha still blends (tests/gc_blend_replace_slot0.rs). */
+    const REPLACE: u32 =
+        GC_PE_ALPHA_BLEND_ENABLE_COLOR | pe_alpha_src_func_color(GC_BLEND_ONE) | pe_alpha_src_func_alpha(GC_BLEND_ONE);
+    let rt0_word = if blend { blend_word(gl.target_alpha_bits) } else { 0 };
+    let rt0_blend = rt0_word != 0 && rt0_word & !GC_PE_ALPHA_BLEND_SEPARATE_ALPHA != REPLACE;
+    c.state(GC_PE_ALPHA_CONFIG, if rt0_blend { rt0_word } else { 0 });
 
     /* the colour surface. OVERWRITE tells the PE the draw replaces whole
      * pixels, which it cannot do while blending or masking channels, nor on
@@ -2989,7 +2997,7 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
     };
     let rt0 = pe_overwrite::pe_color(
         pass_mask(HwTarget::ZERO, hw_target_mask(gl, HwTarget::ZERO, rt_mask(0))),
-        blend,
+        rt0_blend,
         alpha_bits,
         PeTarget::Fbo,
         ms,
@@ -3074,9 +3082,6 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
         /* a missing alpha can turn the factors into ONE, ZERO, ADD: no
          * blending, for which the blender must be off (`blend` above), as
          * etna_blend_state_create decides from the rewritten factors */
-        const REPLACE: u32 = GC_PE_ALPHA_BLEND_ENABLE_COLOR
-            | pe_alpha_src_func_color(GC_BLEND_ONE)
-            | pe_alpha_src_func_alpha(GC_BLEND_ONE);
         let rt_blend = rt_word != 0 && rt_word & !GC_PE_ALPHA_BLEND_SEPARATE_ALPHA != REPLACE;
         c.state(pe_rt_addr_8_pipe(rt as u32, 0), gpu as u32);
         let srgb = if gles_surf_is_srgb(format) { GC_RT_CONFIG_SRGB } else { 0 };
