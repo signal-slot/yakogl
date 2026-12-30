@@ -28,7 +28,7 @@ use super::super::draw::{
     draw_box, push_word, sysval, ubo_block_bytes, Cull, DrawCall, PushWord, StencilFace, TargetFormat, Topology,
 };
 use super::super::frame::FrameError;
-use super::super::frame::FIXED_POINT_SIZE;
+use super::super::frame::{FIXED_POINT_SIZE, NOT_BUILT_FRAME_ROOM};
 use super::super::genxml::v7::{
     Attribute, AttributeBuffer, AttributeType, Blend, BlendEquation, BlendFixedFunction, BlendFunction, BlendMode,
     BlendOperandA, BlendOperandB, BlendOperandC, BlendShader, ComputeJob, ComputeJobParameters, DepthSource, Draw,
@@ -37,7 +37,8 @@ use super::super::genxml::v7::{
     PointSizeArrayFormat, Preload, Primitive, PrimitiveSize, RendererState, RgbComponentOrder,
     ShaderRegisterAllocation, Stencil, TilerJob, TilerPointer, UniformBuffer, VarTexPreload, Viewport,
 };
-use super::frame::{local_storage_block, tiler_context, Context, OpenFrame};
+use super::frame::{local_storage_block, tiler_context, Context, OpenFrame, END_DESC_BYTES};
+use super::job::{Chain, INVALID_JOB_INDEX};
 use super::program::{MessagePreload as Msg, Program, ProgramInfo, Stage, VaryingSlot};
 use super::texture;
 
@@ -593,6 +594,22 @@ fn ubo_table(
     Ok(())
 }
 
+/// Whether the draw's `jobs` jobs, allocated in `desc`, can go on `chain`.
+/// Every refusal is made here, before the first of them is linked:
+/// [`Chain::add_job`] writes the previous header's `Next`, which no rewind of
+/// the arena takes back. A chain that holds jobs takes no draw that leaves
+/// less than the frame's end needs ([`END_DESC_BYTES`], as arch 10's
+/// `frame::add_draw`), so a frame that holds its draws can always be ended.
+fn room_to_link(desc: &Arena, chain: &Chain, jobs: u16) -> Result<(), FrameError> {
+    if chain.first_job != 0 && desc.capacity() - desc.top() < END_DESC_BYTES {
+        return Err(FrameError::NotBuilt(NOT_BUILT_FRAME_ROOM));
+    }
+    if chain.job_index.checked_add(jobs).is_none() {
+        return Err(FrameError::Invalid(INVALID_JOB_INDEX));
+    }
+    Ok(())
+}
+
 /// Adds draw `d` to the frame: its descriptors in `desc`, its varying
 /// buffers in `varyings` (GPU-only memory, Mesa's `invisible_pool`, a pool
 /// its owner grows as Mesa's grows by BOs, G/pan_job.c:84-86), its
@@ -939,6 +956,7 @@ pub fn add_draw(
         desc.write(job, IndexedVertexJob::TILER_OFFSET, &tiler_ptr)?;
         desc.write(job, IndexedVertexJob::FRAGMENT_DRAW_OFFSET, &fragment_draw)?;
         desc.write(job, IndexedVertexJob::VERTEX_DRAW_OFFSET, &vertex_draw)?;
+        room_to_link(desc, &open.vtc, 1)?;
         open.vtc.add_job(desc, job, JobType::INDEXED_VERTEX, false, 0)?;
         out.tiler_job = Some(job);
     } else {
@@ -955,6 +973,7 @@ pub fn add_draw(
         desc.write(tjob, TilerJob::PRIMITIVE_SIZE_OFFSET, &prim_size)?;
         desc.write(tjob, TilerJob::TILER_OFFSET, &tiler_ptr)?;
         desc.write(tjob, TilerJob::DRAW_OFFSET, &fragment_draw)?;
+        room_to_link(desc, &open.vtc, 2)?;
         let v = open.vtc.add_job(desc, vjob, JobType::VERTEX, false, 0)?;
         open.vtc.add_job(desc, tjob, JobType::TILER, false, v)?;
         out.vertex_job = Some(vjob);

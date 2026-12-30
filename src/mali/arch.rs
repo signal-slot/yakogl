@@ -456,11 +456,6 @@ impl Arch for Jm {
             return Err(FrameError::Invalid(jm::frame::INVALID_DEPTH_ONLY_COLOUR));
         }
         if jm::draw::add_draw(desc, rec, ctx, &mut open.frame, d, bounds)?.is_some() {
-            /* as arch 10's `frame::add_draw`: a frame that holds its draws
-             * can always be ended */
-            if open.draws > 0 && desc.capacity() - desc.top() < jm::frame::END_DESC_BYTES {
-                return Err(FrameError::NotBuilt(frame::NOT_BUILT_FRAME_ROOM));
-            }
             open.draws += 1;
         }
         Ok(())
