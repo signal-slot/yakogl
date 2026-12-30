@@ -14,7 +14,9 @@
 # stage's segments (tools/board/console_xfer.py) received by a real shell, one of
 # them damaged on the way (section 4);
 # and the tree verb on a fake 29-entry console (section 8): the table staged
-# once, boot.scr's boots played from the partition, the console split per entry.
+# once, boot.scr's boots played from the partition, the console split per entry;
+# and tree --jog (section 9): the jog chain, whose fake board is power-cycled when
+# the runner's line asks for it, each cycle with the outcome the case names.
 # No input key: what it reads is not traced (it runs board.sh), so it runs
 # every time.
 # gate-row: row: tools   board.sh self-test: imx8mn
@@ -264,7 +266,11 @@ _real, _sel, _conn = _time.time, _select.select, _socket.create_connection
 def _connect(addr, timeout=None):
     import os
     s = _conn(addr)
-    return _Con(s, _conn((addr[0], int(os.environ["FAKE_CLOCK"]))))
+    con = _Con(s, _conn((addr[0], int(os.environ["FAKE_CLOCK"]))))
+    # the board's first tick: its clock may be far ahead of the host's
+    _sel([con.k], [], [])
+    con.ticks()
+    return con
 
 
 def _now():
@@ -427,6 +433,22 @@ if scen == "busy":
 # the tree scenarios keep the board across clients: stage, arm, the console
 # of the boots and disarm are one client each, in turn
 MULTI = scen.startswith("tree")
+# jogtree (tree --jog): the board kept across clients too, power-cycled when the
+# tree's output (FAKE_OUT) has a new imx8mn-power-cycle line. Letter N of
+# FAKE_PLAN is what cycle N does: c the prompt is caught, j the jog image starts,
+# n no power, h caught and the image hangs, s and g the session is killed (its
+# process group, FAKE_OUT.pid) at SPL or half way through the image; c after the last
+JT = scen == "jogtree"
+class NewClient(Exception):
+    pass
+def next_client():
+    c.close()
+    c.accept()
+    if os.environ.get("FAKE_BUSY"):
+        # the bridge has not let go of the last connection yet
+        c.sendall(b"busy\r\n")
+        c.close()
+        c.accept()
 def get(t):
     while True:
         r = c.wait(c.now + t, True)
@@ -434,6 +456,8 @@ def get(t):
             return pend.pop(0)
         if r is False:
             return None
+        if JT:
+            raise NewClient
         if not MULTI:
             raise SystemExit(0)
         c.close()
@@ -510,7 +534,7 @@ def receive(sh):
     log.write("shell< %d %s\n" % (len(got) - got.count(b"\n"), got[:40].decode("latin-1").split("\n")[0]))
     log.flush()
     return p.communicate(bytes(got + text))[0]
-mode = {"silent": "silent", "uboot": "uboot", "shell": "shell", "damage": "shell", "jogprompt": "uboot", "jogsnvsro": "uboot", "jogimage": "jog"}.get(scen, "login")
+mode = {"silent": "silent", "uboot": "uboot", "shell": "shell", "damage": "shell", "jogprompt": "uboot", "jogsnvsro": "uboot", "jogimage": "jog", "jogtree": "jog"}.get(scen, "login")
 JOGCHAIN = scen.startswith("jog")
 line = bytearray()
 ram = b""
@@ -592,14 +616,52 @@ def after_reset():
     pend.clear()
     c.sendall(PROMPT)
     mode = "uboot"
+cycles, act = 0, "c"
+def kill_session():
+    global mode
+    os.killpg(int(open(os.environ["FAKE_OUT"] + ".pid").read()), 9)
+    mode = "jog"
+    while c.wait(c.now + 1000, False) is not None:
+        pass    # the next get() finds the client gone
+def arrive():
+    """A client is there: one that types at once finds the board as it is; one that
+    waits has asked for a power cycle, or the board stays as it is."""
+    global cycles, act, mode
+    if c.wait(c.now + 8, True) is not False:
+        return
+    asks = [l for l in open(os.environ["FAKE_OUT"]) if l.startswith("imx8mn-power-cycle: ")]
+    if len(asks) != cycles + 1:
+        log.write("%d lines at cycle %d\n" % (len(asks), cycles + 1))
+        log.flush()
+        return
+    act = (os.environ.get("FAKE_PLAN", "")[cycles:] or "c")[0]
+    cycles += 1
+    log.write("cycle %s %s\n" % (act, asks[-1].split()[1]))
+    log.flush()
+    if act == "s":
+        c.sendall(JOGSPL)
+        kill_session()
+    elif act != "n":
+        jog_reset(act != "j")
 if scen in ("power", "jogcold", "jogmiss"):
     power_cycle()
     if scen == "power":
         after_reset()
     else:
         jog_reset(scen == "jogcold")
+arrived = not JT
 while True:
-    b = get(4 if mode == "jog" else 120)
+    try:
+        if not arrived:
+            arrived = True
+            arrive()
+        b = get(4 if mode == "jog" else 120)
+    except NewClient:
+        line.clear()
+        pend.clear()
+        next_client()
+        arrived = False
+        continue
     if mode == "jog":
         # the image takes no key; it prints a line now and then
         if b is None:
@@ -607,6 +669,8 @@ while True:
         elif b == 13:
             log.write("jog CR\n")
             log.flush()
+        continue
+    if b is None and JT:
         continue
     if b is None:
         break
@@ -687,6 +751,22 @@ while True:
         c.sendall(b"\r\ncrc32 for 60000000 ... %08x ==> %08x" % (0x60000000 + n - 1, zlib.crc32(ram[:n]) & 0xffffffff) + PROMPT)
     elif cmd.startswith("go "):
         open(os.path.join(outdir, "snvs-at-go"), "w").write("%08x/%08x\n" % tuple(snvs.values()))
+        if JT:
+            w0, w1 = snvs.values()
+            i = w1 & 0xffff if w0 == 0 and w1 >> 16 == 0x5345 and not os.environ.get("FAKE_NOSEL") else 0
+            log.write("image %d\n" % i)
+            log.flush()
+            out = image_out(i)
+            if act in "hg":
+                c.sendall(b"\r\n" + out[:out.index(b"deqp: done")])
+                mode = "silent"
+                if act == "g":
+                    kill_session()
+                continue
+            c.sendall(b"\r\n" + out)
+            pause(0.3)
+            after_reset()
+            continue
         c.sendall(b"\r\n## Starting application at 0x60000000 ...\r\n*** Booting Zephyr OS build selftest ***\r\n"
                   b"board: watchdog armed\r\ngl_test: all: 0 of 50 cases failed (50 passed; 0 timed out)\r\n")
         if scen == "hang":
@@ -1476,5 +1556,149 @@ check "fake tree whose entry 5 falls through to Linux (selector not read back): 
     eval '[ "$TRC" = 6 ] && hs "$TOUT" | grep -q "fell_through before entry 5: yakogl: " && [ ! -e "$TM/boot.scr" ] && [ ! -e "$TM/yakogl" ] &&
           [ "$(ls "$S"/tree-fall/e*.console.txt | wc -l)" = 5 ] && hs "$TOUT" | grep -q "entry 5 is missing" || { echo "$TOUT" > "$S/why"; false; }'
 check "the tree runs: no ssh, scp or other stub ran" untouched
+
+echo "== 9. tree --jog: the jog chain, the image staged once, one power cycle per entry"
+printf 'dEQP-GLES2.functional.fake.e%02d.*\n' 0 1 2 3 > "$S/jog4.txt"
+{ for i in 0 1 2 3; do printf 'dEQP-GLES2.functional.fake.e%02d.a\ndEQP-GLES2.functional.fake.e%02d.b\n' "$i" "$i"; done
+  echo dEQP-GLES2.functional.fake.ns; } > "$S/jog-mustpass.txt"
+out=$(unset BOARD_UART IMX8MN_UART; TREE_IMAGE=$TI/ok/zephyr.bin dry imx8mn tree --jog "$S/jog4.txt" "$S/jog-dry" 2>&1)
+rc=$?
+check "imx8mn tree --jog --dry-run without BOARD_UART: rc 0; the preflight, Linux, stage --table, each entry's run --staged with its selector, Linux, disarm, the reboot to the jog image, the split and stage 1, in that order; no arm, nothing written" \
+    eval '[ "$rc" = 0 ] && o=$(hs "$out" | grep -o "imx8mn-image-preflight.py\|=== imx8mn tree: linux\|=== imx8mn tree: stage --table [^ ]*zephyr.bin 4\|=== imx8mn tree: arm\|=== imx8mn tree: run --staged --selector [0-9]*\|=== imx8mn tree: disarm\| leave <BOARD_UART>\|imx8mn-console-split.py --count 4\|es2_stage1" | sed "s/^=== imx8mn tree: //; s/^ //; s/ [^ ]*zephyr.bin / IMG /" | tr "\n" "|") &&
+          [ "$o" = "imx8mn-image-preflight.py|linux|stage --table IMG 4|run --staged --selector 0|run --staged --selector 1|run --staged --selector 2|run --staged --selector 3|linux|disarm|leave <BOARD_UART>|imx8mn-console-split.py --count 4|es2_stage1|" ] &&
+          ! hs "$out" | grep -q "write .*boot.scr" && [ ! -e "$S/jog-dry" ] && untouched || { echo "$out" > "$S/why"; false; }'
+check "imx8mn tree --jog --dry-run: the power-cycle line's text for Linux, the first entry and the disarm, never at the start of a line" \
+    eval '[ "$(hs "$out" | sed -n "s/^ .*prints .imx8mn-power-cycle: \(.*\). once.*/\1/p" | tr "\n" "|")" = "entry=stage cycle=1/5 within=300s|entry=e00 cycle=1/5 within=300s|entry=disarm cycle=1/5 within=300s|" ] &&
+          ! hs "$out" | grep -q "^imx8mn-power-cycle:"'
+# jogboard PLAN: a fresh partition (TM) and the fake board of the jog chain; one
+# board for every session until jogboard_end
+jogboard() {
+    TM=$S/mnt-jog-$(date +%s%N); mkdir -p "$TM"; echo tee > "$TM/tee.bin"
+    FAKE_MNT=$TM FAKE_PLAN=$1 FAKE_OUT=$S/jog-out-$(date +%s%N); export FAKE_MNT FAKE_PLAN FAKE_OUT; : > "$FAKE_OUT"
+    fake jogtree
+}
+jogboard_end() { fake_end; unset FAKE_MNT FAKE_PLAN FAKE_OUT; }
+# jogrun OUTDIR [TABLE [IMAGE]]: tree --jog as a process group of its own; TRC its
+# exit status, TOUT the output of this session (FAKE_OUT has the board's sessions)
+jogrun() {
+    jr_out=$1 jr_n=$(wc -l < "$FAKE_OUT")
+    BOARD_UART=$FBADDR BOARD_LOCK=$S/lock LOCK_WAIT=5 IMX8MN_WAIT=20 RUN_BOUND=20 RESET_GRACE=20 RETURN_BOUND=20 PATH="$S/stub-real:$PATH" \
+        TREE_IMAGE=${3:-$TI/ok/zephyr.bin} TREE_ELF=$TI/ok/zephyr.elf BOARD_ACCEPTED=$S/tree-accepted.txt BOARD_MUSTPASS=$S/jog-mustpass.txt \
+        setsid -w sh -c 'echo $$ > "$0.pid"; exec "$@" >> "$0" 2>&1' "$FAKE_OUT" "$B" imx8mn tree --jog "${2:-$S/jog4.txt}" "$jr_out" 2> /dev/null
+    TRC=$?
+    TOUT=$(tail -n +$((jr_n + 1)) "$FAKE_OUT")
+}
+# board_log: the power cycles and the images of the fake board, in order
+board_log() { sed -n 's/^cycle //p; s/^image /image=/p' "$FB/typed.log" | tr '\n' '|'; }
+clean() { [ ! -e "$TM/yakogl" ] && [ ! -e "$TM/boot.scr" ] && [ -s "$TM/tee.bin" ]; }
+ev_of() { sed -n "s/^imx8mn: [0-9.]* $1 //p" "$2"/*-tree-*/events.log | tr '\n' '|'; }
+S8=$(sha256sum "$TI/ok/zephyr.bin" | cut -c1-8)
+
+# a whole table; the second start of e01 gives the jog image, its third no
+# power; and the bridge answers busy once at every connection
+FAKE_BUSY=1; export FAKE_BUSY
+jogboard ccjnc
+jogrun "$S/jog-ok"
+unset FAKE_BUSY
+cp "$FB/typed.log" "$S/jog-ok.typed"; JLOG=$(board_log)
+jogboard_end
+JO=$S/jog-ok; JC=$(ls -d "$JO"/*-tree-* 2> /dev/null)
+check "fake tree --jog: rc 0, stage 1 PASS, TREE-EXIT; nothing of ours left on the partition" \
+    eval '[ "$TRC" = 0 ] && hs "$TOUT" | grep -qx "stage1: PASS" && hs "$TOUT" | grep -qx TREE-EXIT && clean || { echo "rc $TRC"; echo "$TOUT"; } > "$S/why"; [ ! -s "$S/why" ]'
+check "fake tree --jog: a power cycle for each line that names the entry, one image per entry in table order; the jog image and a start without U-Boot SPL each ask again for the same entry" \
+    eval '[ "$JLOG" = "c entry=stage|c entry=e00|image=0|j entry=e01|n entry=e01|c entry=e01|image=1|c entry=e02|image=2|c entry=e03|image=3|c entry=disarm|" ] &&
+          hs "$TOUT" | grep -qx "imx8mn-power-cycle: entry=e01 cycle=3/5 within=20s" && ! grep -q "lines at cycle\|before SPL" "$S/jog-ok.typed" || { echo "$JLOG" > "$S/why"; false; }'
+check "fake tree --jog: each missed cycle in the events log with its reason, its run kept under missed/, the started entries named" \
+    eval '[ "$(ev_of cycle_missed "$JO")" = "e01 1/5 jog_started missed/e01-1|e01 2/5 no_autoboot missed/e01-2|" ] && [ -s "$JC/missed/e01-1/events.log" ] &&
+          [ "$(ev_of entry_started "$JO" | tr "|" "\n" | cut -d" " -f1-3 | tr "\n" "|")" = "e00 cycle 1/5|e01 cycle 3/5|e02 cycle 1/5|e03 cycle 1/5|" ] || { cat "$JC/events.log" > "$S/why"; false; }'
+check "fake tree --jog: the image staged once, boot.scr never written, no environment or storage line typed at the prompt, reboot typed once, the board left at its jog image" \
+    eval '[ "$(grep -c "^shell> mv .*/yakogl/zephyr.bin.part " "$JO.typed")" = 1 ] && ! grep -q "boot.scr.part" "$JO.typed" && ! grep "^uboot " "$JO.typed" | grep -qE "env save|setenv|saveenv|write|^uboot boot" &&
+          [ "$(grep -c "^shell reboot\$" "$JO.typed")" = 1 ] && [ "$(tail -1 "$JO.typed")" = "shell reboot" ] && grep -qx "back_to=jog" "$JC/meta.txt" && grep -qx "done=yes" "$JC/meta.txt" || { cat "$JO.typed" > "$S/why"; false; }'
+check "fake tree --jog: OUTDIR as the old form's: tree.txt, e00..e03.console.txt (each its entry, with the three # lines), a run directory per entry with its own verdict, the capture, slice.txt" \
+    eval '[ "$(cut -f1 "$JO/tree.txt" | tr "\n" " ")" = "e00 e01 e02 e03 " ] && [ "$(ls "$JO"/e*.console.txt | wc -l)" = 4 ] && [ "$(TO=$JO; for i in 0 1 2 3; do entry_file "$i" || echo "e$i"; done)" = "" ] &&
+          [ "$(ls -d "$JO"/[0-9]*-e[0-9][0-9]-"$S8" | wc -l)" = 4 ] && [ "$(cat "$JO"/[0-9]*-e0?-"$S8"/INDEX.txt | grep -c "^verdict: .* verdict=done ")" = 4 ] &&
+          [ -s "$JC/console.raw" ] && [ -s "$JC/console.txt" ] && grep -qx "commit=$(git -C "$REPO" rev-parse HEAD)" "$JO/slice.txt" && ! grep -rq "$FBADDR" "$JO"'
+check "fake tree --jog: a busy bridge is tried again, and no entry lost to it" eval 'grep -q " console_busy" "$(ls -d "$JO"/*-e02-*)/events.log" && ! grep -q " no_console " "$JC/events.log"'
+jogboard c
+jogrun "$S/jog-ok"; JRC=$TRC
+mkdir "$S/jog-old"; cp "$S/jog-ok/tree.txt" "$S/jog-old/"
+jogrun "$S/jog-old"
+JLOG=$(cat "$FB/typed.log")
+jogboard_end
+check "fake tree --jog into an OUTDIR with a finished session, or with a tree.txt of the old form: rc 2, nothing typed" \
+    eval '[ "$JRC" = 2 ] && [ "$TRC" = 2 ] && hs "$TOUT" | grep -q "never overwritten" && [ -z "$JLOG" ]'
+
+# e01 hangs: its record stands, the next entry's power cycle ends the hang
+jogboard cch
+jogrun "$S/jog-hang"; JLOG=$(board_log)
+jogboard_end
+check "fake tree --jog, an image that hangs: recorded (verdict no_reset) and never run again, the next entries run, disarmed; the split and stage 1 say e01 is cut short, rc 1" \
+    eval '[ "$TRC" = 1 ] && [ "$JLOG" = "c entry=stage|c entry=e00|image=0|h entry=e01|image=1|c entry=e02|image=2|c entry=e03|image=3|c entry=disarm|" ] && clean &&
+          grep -q "^verdict: .* verdict=no_reset " "$S"/jog-hang/*-e01-"$S8"/INDEX.txt && hs "$TOUT" | grep -q "entry 1 is cut short" && hs "$TOUT" | grep -q "^stage1: FAIL (.*e01" &&
+          [ "$(ls "$S"/jog-hang/e*.console.txt | wc -l)" = 3 ] || { echo "rc $TRC $JLOG"; echo "$TOUT"; } > "$S/why"; [ ! -s "$S/why" ]'
+
+# a Fail is a result: not run again
+FAKE_FAIL=2; export FAKE_FAIL
+jogboard c
+jogrun "$S/jog-fail"; JLOG=$(board_log)
+jogboard_end
+unset FAKE_FAIL
+check "fake tree --jog with a Fail in entry 2: run once, stage 1 FAIL (Fail 1), rc 1" \
+    eval '[ "$TRC" = 1 ] && hs "$TOUT" | grep -qx "Fail 1" && [ "$JLOG" = "c entry=stage|c entry=e00|image=0|c entry=e01|image=1|c entry=e02|image=2|c entry=e03|image=3|c entry=disarm|" ]'
+
+# the limit, then the same command: on from e01, the image not staged again
+jogboard ccjjjjj
+jogrun "$S/jog-limit"
+JRC=$TRC; JOUT=$TOUT; JLOG=$(board_log); JST=$(ls "$TM/yakogl" 2> /dev/null | tr '\n' ' ')
+cp "$TI/ok/zephyr.bin" "$S/img/jog-other.bin"; printf x >> "$S/img/jog-other.bin"
+jogrun "$S/jog-limit" "$S/jog4.txt" "$S/img/jog-other.bin"; IRC=$TRC; IOUT=$TOUT
+sed 's/e03/e04/' "$S/jog4.txt" > "$S/jog4b.txt"
+jogrun "$S/jog-limit" "$S/jog4b.txt"; BRC=$TRC; BOUT=$TOUT
+JLOG2=$(board_log)
+jogrun "$S/jog-limit"
+JLOG3=$(board_log); cp "$FB/typed.log" "$S/jog-limit.typed"
+jogboard_end
+check "fake tree --jog, five power cycles for e01 that all start the jog image: rc 7, no sixth, no other entry, each in the events log, the image left staged and the way on named" \
+    eval '[ "$JRC" = 7 ] && [ "$JLOG" = "c entry=stage|c entry=e00|image=0|j entry=e01|j entry=e01|j entry=e01|j entry=e01|j entry=e01|" ] && [ "$JST" = "left zephyr.bin " ] &&
+          [ "$(ev_of cycle_missed "$S/jog-limit" | grep -o "e01 ./5 jog_started" | tr "\n" "|")" = "e01 1/5 jog_started|e01 2/5 jog_started|e01 3/5 jog_started|e01 4/5 jog_started|e01 5/5 jog_started|" ] &&
+          hs "$JOUT" | grep -q "stopped (rc 7) with 1 of 4 entries recorded. The same command continues" || { echo "rc $JRC $JLOG"; echo "$JOUT"; } > "$S/why"; [ ! -s "$S/why" ]'
+check "fake tree --jog continued with another image: refused (rc 3), the image named, no power cycle asked" \
+    eval '[ "$IRC" = 3 ] && hs "$IOUT" | grep -q "REFUSED: .* was started with another image" && ! hs "$IOUT" | grep -q "^imx8mn-power-cycle:" && [ "$JLOG2" = "$JLOG" ]'
+check "fake tree --jog continued with another table: refused (rc 3), no power cycle asked" \
+    eval '[ "$BRC" = 3 ] && hs "$BOUT" | grep -q "REFUSED: .* was started with another table" && ! hs "$BOUT" | grep -q "^imx8mn-power-cycle:"'
+check "fake tree --jog continued after the limit: goes on at e01 without staging again, e00 not run again, rc 0" \
+    eval '[ "$TRC" = 0 ] && [ "$JLOG3" = "${JLOG}c entry=e01|image=1|c entry=e02|image=2|c entry=e03|image=3|c entry=disarm|" ] && [ "$(grep -c "^shell> mv .*/zephyr.bin.part " "$S/jog-limit.typed")" = 1 ] ||
+          { echo "rc $TRC $JLOG3"; echo "$TOUT"; } > "$S/why"; [ ! -s "$S/why" ]'
+
+# killed twice: at e01's U-Boot SPL (its image not started), then half way
+# through e02's image (started: it stands)
+jogboard ccscg
+jogrun "$S/jog-kill"; JRC=$TRC
+jogrun "$S/jog-kill"; IRC=$TRC
+jogrun "$S/jog-kill"; JLOG=$(board_log)
+jogboard_end
+check "fake tree --jog killed before e01's image started, then during e02's: each time the same command goes on at the first entry without a record; no image runs twice" \
+    eval '[ "$JRC" = 137 ] && [ "$IRC" = 137 ] && [ "$JLOG" = "c entry=stage|c entry=e00|image=0|s entry=e01|c entry=e01|image=1|g entry=e02|image=2|c entry=e03|image=3|c entry=disarm|" ] ||
+          { echo "rc $JRC $IRC $TRC $JLOG"; echo "$TOUT"; } > "$S/why"; [ ! -s "$S/why" ]'
+check "fake tree --jog after the kills: e01's empty run under missed/, e02's cut-off run given its verdict and kept, rc 1 (cut short), disarmed" \
+    eval '[ "$TRC" = 1 ] && [ "$(ev_of cycle_missed "$S/jog-kill")" = "e01 - interrupted missed/e01-1|" ] && [ "$(ev_of entry_interrupted "$S/jog-kill")" = "e02|" ] &&
+          grep -q "^verdict: .* verdict=no_reset " "$S"/jog-kill/*-e02-"$S8"/INDEX.txt && hs "$TOUT" | grep -q "entry 2 is cut short" || { echo "rc $TRC"; echo "$TOUT"; } > "$S/why"; [ ! -s "$S/why" ]'
+
+# an image that does not read the selector runs entry 0 every time
+FAKE_NOSEL=1; export FAKE_NOSEL
+jogboard c
+jogrun "$S/jog-nosel"; JLOG=$(board_log)
+jogboard_end
+unset FAKE_NOSEL
+check "fake tree --jog of an image that does not take the selector: stopped at e01 (rc 6), the Kconfig named" \
+    eval '[ "$TRC" = 6 ] && [ "$JLOG" = "c entry=stage|c entry=e00|image=0|c entry=e01|image=0|" ] && hs "$TOUT" | grep -q "e01.s image ran entry 0: .*SNVS_KEEP_LPGPR0"'
+# files of someone else's on the partition
+jogboard c
+mkdir "$TM/yakogl"; echo other > "$TM/yakogl/zephyr.bin"
+jogrun "$S/jog-taken"; JLOG=$(board_log); JST=$(cat "$TM/yakogl/zephyr.bin")
+jogboard_end
+check "fake tree --jog with a file staged already: rc 3, no entry run, the file as it was" \
+    eval '[ "$TRC" = 3 ] && [ "$JLOG" = "c entry=stage|" ] && [ "$JST" = other ] && hs "$TOUT" | grep -q "disarm removes them"'
+check "the tree --jog runs: no ssh, scp or other stub ran" untouched
 
 part_end
