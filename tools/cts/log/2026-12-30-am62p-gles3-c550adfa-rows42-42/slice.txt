@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-am62p-gles3-c550adfa-rows42-42: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=gles3
+commit=c550adfa25add86610fb1b2af04630a1bf3329e1
+date=2026-12-30
+result=cases
+listed=all
+scope=tree row 42 of tools/cts/am62p-gles3-tree.txt (TREE_ROWS 42, counted from 0; image img43): dEQP-GLES3.functional.texture.size.*, texture.specification.*, texture.swizzle.* and texture.units.*
