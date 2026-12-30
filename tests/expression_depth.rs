@@ -45,6 +45,7 @@ fn on_a_small_stack<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -
 fn shader(e: &str) -> String {
     format!(
         "precision highp float; uniform float a; uniform float b; uniform vec4 v; uniform mat2 m;\n\
+         uniform sampler2D s; varying vec2 t;\n\
          float f(float x) {{ return x * b; }}\n\
          void main() {{ float n = a; float k = b; bool q = a < b; gl_FragColor = vec4({e}); }}"
     )
@@ -101,6 +102,10 @@ fn chains(n: usize) -> Vec<String> {
         format!("({})[0].x", chain("m", " + m * a", n)),
         format!("({})[0].x", chain("m", " * a", n)),
         format!("({} > 0.0 ? a : b)", chain("1.0", " + 1.0", n)),
+        /* samples, whose sum or product the back end asks about its
+         * reassociation */
+        chain("texture2D(s, t)", " + texture2D(s, t)", n),
+        chain("texture2D(s, t)", " * texture2D(s, t)", n),
     ]
 }
 
