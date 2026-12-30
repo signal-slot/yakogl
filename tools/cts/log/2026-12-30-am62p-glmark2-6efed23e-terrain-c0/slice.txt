@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-am62p-glmark2-6efed23e-terrain-c0: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=glmark2
+commit=6efed23e4b055063a2596b9abbb6eccac93e7f3b
+date=2026-12-30
+result=cases
+value=ms
+scope=glmark2-es2 800x600, the sample's 33 default scenes, standalone boot from the board's eMMC (BOARD_BOOT=uboot-mmc), arm C0 of the terrain before/after pair of the dead window clear fix (4255adf1, a full pending clear stays on its framebuffer across a bind): its parent, without that fix and with the 20 us fence poll; record records/am62p/20261230-1447-terrain-c0-6efed23e-1e819e80/; verdict line: board.sh am62p terrain-c0-6efed23e rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=record:GLMARK2 resets=0 record=594b1201,fc3f01eb,6184003f,00258320 back_after=423s unsupported=0
