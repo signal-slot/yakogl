@@ -748,7 +748,7 @@ Item fix-gc-shadow-32f of plan #432 (issue #24). The Armadillo-X2 slice
 `tools/cts/log/2026-12-25-x2-gles3-e75894ea-rows86-91/` (rerun5, measured
 on the X2 at e75894ea0) showed section 9's D24X8 route working for 16- and
 24-bit depth and every `*_depth_component32f` case of texture.shadow
-failing. Two causes, both in what the compare sees, not in the compare:
+failing. Two causes were named then; the first holds:
 
 1. **The reference and the texel were clamped.** The engine clamps the
    reference to [0, 1] and the D24X8 copy clamped the texel; ES 3.0.6
@@ -758,14 +758,15 @@ failing. Two causes, both in what the compare sees, not in the compare:
    from -0.5 to 1.0; `tcuTexCompareVerifier.cpp` clamps only for a
    fixed-point format (`clampValues = isFixedPoint`). The copy also rounds
    to 24 bits, finer than which a float depth is compared exactly.
-2. **The GL core clamped the upload.** `src/gl/texture.rs` `depth_texel`
-   stored a GL_FLOAT depth clamped to [0, 1], so the -0.5 of dEQP's
-   gradient texture was 0 before any back end saw it (EQUAL and NOTEQUAL
-   against a reference of 0 then read the wrong side). A float depth is now
-   stored as uploaded; the integer types are unchanged (in [0, 1] by
-   construction). This is the GL core, so every back end's float depth
-   texture now holds what was uploaded; a compare-off look-up returns it
-   (`r = Dt`, 3.8.15.1).
+2. **The GL core's upload clamp was not a defect.** This item took
+   `src/gl/texture.rs` `depth_texel`'s [0, 1] clamp of a GL_FLOAT depth for
+   a second cause and removed it. That was wrong: ES 3.0.6 3.8.3 says of
+   depth component groups that "the depth value is clamped to [0, 1]",
+   float uploads included. 3.8.15.1's "no clamping" for a float depth is of
+   Dt and Dref at the compare and does not undo the upload's conversion.
+   dEQP's texture specification cases upload depths from -1.5 to 2.0 and
+   expect the clamp. The clamp is back; a shader compare still takes the
+   reference unclamped (cause 1).
 
 **Mesa's route, which this follows** (section 2): a `Z32_FLOAT` view is an
 `EXT_R32F` "emulated" format; under a compare `etna_get_fs` sets
