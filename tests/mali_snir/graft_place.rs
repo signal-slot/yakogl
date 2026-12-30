@@ -38,3 +38,12 @@ fn a_converted_matrix_goes_ahead_of_the_vector() {
 fn what_a_built_in_with_an_if_leaves_on_each_side() {
     crate::compare_order::programs_are_mesa_s("block_end");
 }
+
+/// The programs of testdata/g310/half_argument: a mediump variable, or
+/// a mediump call's value, passed to a built-in that computes at 32 bits and
+/// reads it more than once or inside its `if`: converted once, ahead of the
+/// call (from_ir/lowerp_args.rs).
+#[test]
+fn a_half_argument_is_converted_once() {
+    crate::compare_order::programs_are_mesa_s("half_argument");
+}

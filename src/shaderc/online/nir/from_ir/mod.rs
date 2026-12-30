@@ -274,6 +274,7 @@ mod lanes;
 mod local_arrays;
 mod locals;
 mod loop_jumps;
+mod lowerp_args;
 mod mat_ctor;
 mod matrix;
 mod matrix_arg;

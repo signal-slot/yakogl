@@ -1055,6 +1055,15 @@ fn what_a_built_in_with_an_if_leaves_on_each_side() {
     programs_are_mesa_s("block_end");
 }
 
+/// tools/mali/testdata/v7/half_argument: a mediump variable, or
+/// a mediump call's value, passed to a built-in that computes at 32 bits and
+/// reads it more than once or inside its `if`: converted once, ahead of the
+/// call (from_ir/lowerp_args.rs).
+#[test]
+fn a_half_argument_is_converted_once() {
+    programs_are_mesa_s("half_argument");
+}
+
 /// tools/mali/testdata/v7/matrix_element: an element of a uniform array of
 /// matrices in a matrix expression (`v.x * b[0] + v.y * b[i]`, a skinned
 /// vertex), assigned or multiplied by a vector in place

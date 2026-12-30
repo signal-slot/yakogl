@@ -258,7 +258,7 @@ pub(super) fn grafts<'a>(
         }
         /* a read GLSL drops (statements.rs) is none */
         for i in locals.loads(l as u32).filter(|&i| chain[i] != Chain::Dead) {
-            reads += reads_of(chain, calls, i);
+            reads += reads_of(m, chain, calls, i);
             read = Some(i);
         }
         let (Some(s), Some(r), 1, 1) = (store, read, stores, reads) else { continue };
@@ -341,7 +341,7 @@ pub(super) fn grafts<'a>(
         /* a read the body makes inside its `if` only (faceforward's): GLSL
          * does not graft into an `if`'s condition's operands, nor into its
          * branches ([`builtins::in_if`]); the body reads the variable */
-        if in_body && in_if(chain, calls, r) {
+        if in_body && in_if(m, chain, calls, r) {
             continue;
         }
         let in_arg = in_look_up || in_body;
@@ -873,11 +873,15 @@ fn push_operands(m: &Module<'_>, v: ValueId, tree: &mut [ValueId; 64], n: &mut u
 /// argument, once for each copy of it the body makes (builtins.rs
 /// [`builtins::reads`]), of each copy of that call. A call that is a
 /// statement of its own ([`builtins::holds_calls`]) is made once.
-fn reads_of(chain: &[Chain], calls: &[Call], i: usize) -> u32 {
+fn reads_of(m: &Module<'_>, chain: &[Chain], calls: &[Call], i: usize) -> u32 {
     let mut n = 1u32;
     let mut v = i;
     while let Chain::Arg { call, k } = chain[v] {
         let Some(c) = calls.iter().find(|c| c.r == call) else { break };
+        /* one read, by its `lowerp` */
+        if super::lowerp_args::takes_lowerp(m, c, usize::from(k)) {
+            break;
+        }
         n *= u32::from(builtins::reads(c.body, usize::from(k)));
         v = call as usize;
         if own_statement(chain, calls, v) {
@@ -890,10 +894,13 @@ fn reads_of(chain: &[Chain], calls: &[Call], i: usize) -> u32 {
 /// The read at `i`, inside a built-in body's argument, is a parameter's
 /// read that a body of its chain of calls makes inside its `if` only
 /// ([`builtins::in_if`]).
-fn in_if(chain: &[Chain], calls: &[Call], i: usize) -> bool {
+fn in_if(m: &Module<'_>, chain: &[Chain], calls: &[Call], i: usize) -> bool {
     let mut v = i;
     while let Chain::Arg { call, k } = chain[v] {
         let Some(c) = calls.iter().find(|c| c.r == call) else { break };
+        if super::lowerp_args::takes_lowerp(m, c, usize::from(k)) {
+            return false;
+        }
         if builtins::in_if(c.body, usize::from(k)) {
             return true;
         }

@@ -251,7 +251,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                         _ => d,
                     });
                     let cols = &cols[..n];
-                    if dots[..n].iter().any(|&d| grafted_product(m, self.chain, d)) {
+                    if dots[..n].iter().any(|&d| grafted_product(m, self.chain, self.calls, d)) {
                         return Err(shape(
                             "a v * m whose value is a grafted local's (GLSL lowers the product where the graft puts \
                              it; not built)",
@@ -646,16 +646,36 @@ fn dot_users(m: &Module<'_>, v: ValueId) -> ([ValueId; 4], usize) {
 /// The dot product `d` of `v * m` is stored to the lane temporary that a
 /// grafted local's right-hand side reads ([`Chain::Graft`]): GLSL grafts
 /// the whole `v * m` into the local's reader and lower_mat_op_to_vec
-/// lowers it there, after that statement's earlier assignments.
-fn grafted_product(m: &Module<'_>, chain: &[Chain], d: ValueId) -> bool {
+/// lowers it there, after that statement's earlier assignments. Not so a
+/// local that a built-in's `lowerp` takes (lowerp_args.rs): that assignment
+/// is ahead of the built-in's statement and holds nothing else, so the
+/// product stands ahead of it where it is.
+fn grafted_product(m: &Module<'_>, chain: &[Chain], calls: &[super::Call], d: ValueId) -> bool {
     let Some(t) = m.instrs.iter().find_map(|op| match *op {
         Op::StoreLocal { local, index: None, src, .. } if src.val == d => Some(local),
         _ => None,
     }) else {
         return false;
     };
+    let lowerp = |mut read: u32| loop {
+        let taken = |c: &super::Call| {
+            let args = m.origin_args_of(c.args).iter().enumerate();
+            args.into_iter().any(|(k, a)| a.val.0 == read && super::lowerp_args::takes_lowerp(m, c, k))
+        };
+        if calls.iter().any(taken) {
+            break true;
+        }
+        match chain.get(read as usize) {
+            Some(&Chain::Graft(next)) if next > read => read = next,
+            _ => break false,
+        }
+    };
     m.instrs.iter().enumerate().any(|(k, op)| {
         matches!(*op, Op::LoadLocal { local, index: None, .. } if local == t)
-            && matches!(chain.get(k), Some(Chain::Graft(_) | Chain::GraftRead(_)))
+            && match chain.get(k) {
+                Some(&Chain::Graft(read)) => !lowerp(read),
+                Some(Chain::GraftRead(_)) => true,
+                _ => false,
+            }
     })
 }
