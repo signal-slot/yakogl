@@ -20,6 +20,30 @@ tests_row() { ROW_TESTS="$*"; }
 tests_narrow_row() {
   [ "$TESTS_NARROW" -eq 1 ] && [ "$EVERY_ROW" -eq 0 ] && [ -n "${READ_TESTS[$1]+x}" ]
 }
+# tests_narrow_pick <features>: what a whole-suite row in that feature set
+# runs when tests_narrow_row says it narrows. NARROW_PICK: a `--test
+# <target>` for each target the change reaches (TEST_TARGETS) that holds
+# code in the set (tools/check_live_tests.py; when it cannot tell, every
+# one) and that no earlier row of the run ran to the same code (SAME_RAN).
+# NARROW_NONE: when there is none, the line the row prints instead.
+NARROW_PICK=()
+NARROW_NONE=
+tests_narrow_pick() {
+  local t empty left_same=0
+  NARROW_PICK=()
+  NARROW_NONE=
+  empty=$(python3 -I tools/check_live_tests.py --split --no-default-features "$1" 2>/dev/null | sed -n 's/^empty //p' | tr '\n' ' ')
+  for t in $TEST_TARGETS; do
+    case " $SAME_RAN " in *" $t "*) left_same=1; continue ;; esac
+    case " $empty " in *" $t "*) ;; *) NARROW_PICK+=(--test "$t") ;; esac
+  done
+  [ "${#NARROW_PICK[@]}" -eq 0 ] || return 0
+  if [ "$left_same" -eq 1 ]; then
+    NARROW_NONE="none of the targets the change reaches holds code in $1 that an earlier row did not run (tools/check_live_tests.py; --same: ${SAME_RAN% }): ${TEST_TARGETS% }"
+  else
+    NARROW_NONE="none of the targets the change reaches holds code in $1 (tools/check_live_tests.py): ${TEST_TARGETS% }"
+  fi
+}
 # 0 when the row <label> (the current step's, or a gap's) is selected: every
 # row without --changed; with it, a row the reads record does not answer
 # for (no record, or not for this row: a new row, one whose definition

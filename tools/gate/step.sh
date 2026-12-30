@@ -86,6 +86,13 @@ step() {
     oks=$((oks + 1))
     return 0
   fi
+  # YAKOGL_CHECK_PLAN=command: each plan line also gives the row's command,
+  # its words quoted for the shell (tools/gate/change_selftest.sh).
+  if [ "${YAKOGL_CHECK_PLAN-}" = command ]; then
+    queue_line "$(printf 'plan  %s\t' "$label"; printf ' %q' "$@")"
+    oks=$((oks + 1))
+    return 0
+  fi
   if [ -n "${YAKOGL_CHECK_PLAN-}" ]; then queue_line "plan  $label"; oks=$((oks + 1)); return 0; fi
   # YAKOGL_CHECK_INPUT_KEYS=1: print each keyed row's key and run nothing
   # (tools/check_testcache_selftest.sh).

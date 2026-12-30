@@ -5,6 +5,46 @@
 # test files and the self-tests declare, each planned as a step from the
 # fields of its line. A part of tools/check.sh, loaded among its rows.
 
+# narrow_whole_suite: `block`, a declared row that runs every target of
+# tests/ (its command has the words `@same-ran` and `--tests`), when the
+# change reaches the row only through tests/ (tests_narrow_row): the
+# targets the change reaches in place of `--tests`, as the CONFIGS rows run
+# them, or the line that none holds code in the row's feature set
+# (tests_narrow_pick, which leaves out those of `@same-ran` too). Any other
+# row, and every row when the change is wider, stays as declared.
+#
+# The full row says nothing of a target that holds no test in its feature set
+# (each of its tests has a cfg of its own, or check_live_tests.py cannot
+# read the set), but cargo_test fails a row that names one. So the targets
+# the change picked, which the row's declaration does not name, are given as
+# ones that may be empty (YAKOGL_CHECK_ZERO_TESTS_OK).
+narrow_whole_suite() {
+  local w prev= feats=
+  local -a words=()
+  case " ${block[*]:13} " in *" @same-ran "*) ;; *) return 0 ;; esac
+  case " ${block[*]:13} " in *" --tests "*) ;; *) return 0 ;; esac
+  tests_narrow_row "${block[2]}" || return 0
+  for w in "${block[@]:13}"; do
+    [ "$prev" != --features ] || feats=$w
+    prev=$w
+  done
+  tests_narrow_pick "$feats"
+  if [ -n "$NARROW_NONE" ]; then
+    block=("${block[@]:0:13}" echo "$NARROW_NONE")
+    return 0
+  fi
+  for w in "${block[@]:14}"; do
+    case "$w" in
+    --leave | @same-ran) ;;
+    --tests) words+=("${NARROW_PICK[@]}") ;;
+    *) words+=("$w") ;;
+    esac
+  done
+  prev=" ${NARROW_PICK[*]}"
+  prev=${prev# --test }
+  block=("${block[@]:0:14}" env "YAKOGL_CHECK_ZERO_TESTS_OK=${prev// --test / }" "${words[@]}")
+}
+
 # The rows the check.rows files and the scripts' headers declare (`row:`,
 # `run:` and the scope, lanes, input key, needed file and weight in the pool
 # of its block;
@@ -50,6 +90,7 @@ declared_rows() {
     [ -z "${block[5]}" ] || rowkey "${block[5]}"
     [ -z "${block[6]}" ] || needs "${block[6]}" "${block[7]}"
     [ -z "${block[10]}" ] || weight "${block[10]}"
+    narrow_whole_suite
     # The word `@same-ran` (a whole-suite row's `cargo_test --leave
     # @same-ran`, tests/check.rows) is the targets of tests/ whose code is the
     # same in every feature set that a CONFIGS row of this run builds and

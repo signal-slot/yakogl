@@ -23,16 +23,25 @@
 #             that row and the gate's self-tests run, and nothing else
 #   defs      a comment of tools/gate/defs.sh: no row's definition changes;
 #             the gate's self-tests run, no other row
-#   flow      a statement of the set-up (another default of --jobs): every
-#             row, as before
-#   mixed     the feature case's diff and docs/ci.md: the row that read
-#             docs/ci.md keeps its scope, beside the changed row
+#   flow      a statement of the set-up (another default of --jobs) and a
+#             test file: every row, as before
+#   mixed     the feature case's diff, docs/ci.md, a test file and
+#             src/lib.rs: the row that read docs/ci.md keeps its scope, beside
+#             the changed row
 #   list      f2b57cc14's shape, from the record's side: the record's commit
 #             has one TEST_TREE_PATHS entry less (and the feature case's
 #             check.rows), the change is docs/ci.md: the test rows' records
 #             answer, but for the row whose command differs; the tree key
 #             row, whose program gets the list, runs
 #   own       the change itself adds the entry: every test row runs
+#   narrow    two test files, which the whole-suite rows of tests/check.rows
+#             read: those rows run the targets the files are, but for one
+#             that holds no code in the V3D's feature set
+#   none      the file with no code in the V3D's set alone: its row says so
+#   widen     the test files and a file of tests/ that something outside tests/
+#             reads: the whole-suite rows run every target
+# and in the mixed case, which edits a test file and src/lib.rs, and the flow
+# case, where every row runs, they run every target.
 # The rows a narrower plan leaves out run in the nightly on main (docs/ci.md).
 #
 # what a change of only the gate's row definitions runs
@@ -43,7 +52,7 @@ cd "$(dirname "$0")/../.." || exit 2
 top=$PWD
 # shellcheck source=tools/selftest_checks.sh
 . tools/selftest_checks.sh
-checks_sites check has hasnt
+checks_sites check has hasnt targets
 fails=0
 check() {
   checks_ran
@@ -82,7 +91,36 @@ pcrow=${pc_block[2]-}
 # two test rows no case changes: a record without the functions the row ran
 # and one with them
 { read -r testrow; read -r fnsrow; } < <(cut -f2 "$tmp/defs" | grep '^test .*(tests/' | grep -vxF -- "$pcrow")
-for l in "$own" "$reads" "$notice" "$treekey" "$pcrow" "$testrow" "$fnsrow"; do
+# the whole-suite rows of tests/check.rows
+mapfile -t whole < <(python3 -I tools/check_rows.py --blocks |
+  awk -F'\x1f' '$1 == "row" && $2 == "tests/check.rows" && / *@same-ran/ { print $3 }')
+v3dset=host-test,gpu-v3d,shaderc-online,no-shader-table
+v3drow="test    $v3dset (every tests/ target)"
+[ "${#whole[@]}" -gt 0 ] || { echo "FAIL: tests/check.rows declares no whole-suite row"; exit 1; }
+# the test files of the narrow case, by what the gate's own tools say of
+# them: each reaches the target it is and no other
+alone_of() {
+  local t
+  while read -r t; do
+    [ -f "tests/$t.rs" ] && [ "$(python3 -I tools/check_tests_reach.py "tests/$t.rs")" = "$t" ] && { echo "$t"; return 0; }
+  done
+  return 1
+}
+same_code=$(python3 -I tools/check_live_tests.py --same host-test | sed -n 's/^same //p')
+v3d_split=$(python3 -I tools/check_live_tests.py --split --no-default-features "$v3dset")
+# those with code in the set of every whole-suite row
+live=$(sed -n 's/^live //p' <<<"$v3d_split")
+for l in "${whole[@]}"; do
+  l=${l#test    }
+  live=$(python3 -I tools/check_live_tests.py --split --no-default-features "${l%% *}" | sed -n 's/^live //p' | grep -xF -- "$live")
+done
+t_same=$(alone_of <<<"$same_code") &&
+  t_live=$(grep -vxF -- "$same_code" <<<"$live" | alone_of) &&
+  t_empty=$(sed -n 's/^empty //p' <<<"$v3d_split" | alone_of) ||
+  { echo "FAIL: no test file for the narrow case (same '${t_same-}', live '${t_live-}', empty '${t_empty-}')"; exit 1; }
+t_paths="tests/$t_live.rs tests/$t_empty.rs"
+t_wide=tests/fixtures/v3d_mesa_programs.txt
+for l in "$own" "$reads" "$notice" "$treekey" "$pcrow" "$testrow" "$fnsrow" "$v3drow" "${whole[@]}"; do
   grep -qxF -- "$l" <(grep $'^rowdef\t' "$tmp/defs" | cut -f2) || { echo "FAIL: no row '$l' in this tree's listing"; exit 1; }
 done
 python3 -I -c '
@@ -91,8 +129,10 @@ labels = [l.split("\t")[1] for l in open(sys.argv[1]) if l.startswith("rowdef\t"
 rows = {l: {"files": ["README.md"], "dirs": [], "git": []} for l in labels}
 rows[sys.argv[3]] = {"files": ["docs/ci.md"], "dirs": [], "git": []}
 rows[sys.argv[5]]["fns"] = ["cargo_test", "test_env_key", "test_tree_key", "tree_listing", "untraced"]
+for l in sys.argv[7:]:
+    rows[l] = {"files": ["src/lib.rs"] + sys.argv[6].split(), "dirs": [], "git": []}
 json.dump({"commit": sys.argv[2], "rows": rows}, open(sys.argv[4], "w"))' \
-  "$tmp/defs" "$(git rev-parse HEAD)" "$notice" "$tmp/record.json" "$fnsrow" || exit 1
+  "$tmp/defs" "$(git rev-parse HEAD)" "$notice" "$tmp/record.json" "$fnsrow" "$t_paths $t_wide" "${whole[@]}" || exit 1
 cp tools/check.sh "$tmp/record-check.sh" || exit 1
 
 # base <case> <python expression of s, the script with its parts; part, the
@@ -114,13 +154,15 @@ t = eval(sys.argv[1])
 assert t != plain, "the edit changed nothing"
 open(sys.argv[2], "w").write(t)' "$2" "$tmp/base-$1.sh" ${3+"$3"}
 }
-# plan <case> <paths> [<env>...]: check.sh's plan of the case, in the background
+# plan <case> <paths> [<env>...]: check.sh's plan of the case, in the
+# background: plan.<case>, and with each row's command plan.<case>.commands
 plan() {
   local c=$1 paths=$2
   shift 2
   env YAKOGL_CHECK_BASE_SCRIPT="$tmp/base-$c.sh" YAKOGL_CHECK_READS="$tmp/record.json" \
-    YAKOGL_CHECK_READS_SCRIPT="$tmp/record-check.sh" YAKOGL_CHECK_PLAN=1 YAKOGL_CHECK_PATHS="$paths" "$@" \
-    tools/check.sh --no-clippy --changed HEAD 2>&1 | sed 's/\x1b\[[0-9;]*m//g' > "$tmp/plan.$c" &
+    YAKOGL_CHECK_READS_SCRIPT="$tmp/record-check.sh" YAKOGL_CHECK_PLAN=command YAKOGL_CHECK_PATHS="$paths" "$@" \
+    tools/check.sh --no-clippy --changed HEAD 2>&1 | sed 's/\x1b\[[0-9;]*m//g' |
+    tee "$tmp/plan.$c.commands" | sed '/^plan  /s/\t.*//' > "$tmp/plan.$c" &
 }
 ok=1
 base flow 's.replace("JOBS=${YAKOGL_CHECK_JOBS:-1}\n", "JOBS=${YAKOGL_CHECK_JOBS:-2}\n", 1)' || ok=0
@@ -179,11 +221,14 @@ json.dump(r, open(sys.argv[3], "w"))' "$tmp/record.json" "$list_commit" "$tmp/re
 [ -n "$list_commit" ] && [ -s "$tmp/record-list.json" ]
 check "list: a record at a commit with one TEST_TREE_PATHS entry less" $?
 cp "$tmp/base-feature.sh" "$tmp/base-list.sh" || exit 1
-plan flow tools/check.sh
+plan flow "tools/check.sh tests/$t_live.rs"
 plan defs tools/gate/defs.sh
 plan feature "$pc_file" "${git_objs[@]}" YAKOGL_CHECK_BASE_ROWS_AT="$pc_commit"
-plan mixed "$pc_file docs/ci.md" "${git_objs[@]}" YAKOGL_CHECK_BASE_ROWS_AT="$pc_commit"
+plan mixed "$pc_file docs/ci.md tests/$t_live.rs src/lib.rs" "${git_objs[@]}" YAKOGL_CHECK_BASE_ROWS_AT="$pc_commit"
 plan own tools/gate/tests.sh
+plan narrow "$t_paths"
+plan none "tests/$t_empty.rs"
+plan widen "$t_paths $t_wide"
 plan list docs/ci.md "${git_objs[@]}" YAKOGL_CHECK_READS="$tmp/record-list.json" YAKOGL_CHECK_READS_SCRIPT=
 wait
 every_line='^      every row: '
@@ -278,7 +323,61 @@ has "own: another test row runs" "plan  $fnsrow" "$out"
 has "own: the tree key row runs" "plan  $treekey" "$out"
 has "own: a row without the list is skipped" "skip  $notice" "$out"
 
-for c in feature defs flow mixed list own; do
+# The whole-suite rows of tests/check.rows
+# targets_of <case> <row>: what the row's command says of the targets of
+# tests/: `every` (--tests), or the ones it names, or `none: <its words>`
+targets_of() {
+  local -a w
+  local a prev= named=
+  eval "w=($(awk -F'\t' -v l="plan  $2" '$1 == l { print $2; exit }' "$tmp/plan.$1.commands"))"
+  [ "${w[0]-}" = cargo_test ] || { echo "none: ${w[*]}"; return; }
+  for a in "${w[@]}"; do
+    [ "$a" != --tests ] || named="$named every"
+    [ "$prev" != --test ] || named="$named $a"
+    prev=$a
+  done
+  echo "${named# }"
+}
+# targets <what> <case> <row> <want>
+targets() {
+  checks_ran
+  local got
+  got=$(targets_of "$2" "$3")
+  [ "$got" = "$4" ]
+  check "$1 (want '$4', got '$got')" $?
+}
+[ "$(python3 -I tools/check_tests_reach.py "$t_wide")" = WIDEN ]
+check "widen: $t_wide is a path the targets cannot be told for" $?
+targets "narrow: the V3D row runs the reached target with code in its set" narrow "$v3drow" "$t_live"
+# a target an earlier row of the run ran to the same code is left out, as
+# `--leave @same-ran` does for the full row (a plan runs no row: SAME_RAN is
+# empty there)
+picked=$(. tools/gate/select.sh; SAME_RAN="$t_same " TEST_TARGETS="$t_live $t_same "
+  tests_narrow_pick "$v3dset"; echo "${NARROW_PICK[*]}|$NARROW_NONE"
+  TEST_TARGETS="$t_same "; tests_narrow_pick "$v3dset"; echo "${NARROW_PICK[*]}|$NARROW_NONE")
+[ "$(sed -n 1p <<<"$picked")" = "--test $t_live|" ] &&
+  [[ "$(sed -n 2p <<<"$picked")" == "|none of the targets the change reaches holds code in $v3dset that an earlier row did not run "*": $t_same" ]]
+st=$?
+check "pick: a target an earlier row ran is left out ($picked)" $st
+for l in "${whole[@]}"; do
+  # a set check_live_tests.py cannot read keeps the target with no code
+  got=" $(targets_of narrow "$l") "
+  [[ $got == *" $t_live "* ]] && [ -z "$(tr ' ' '\n' <<<"$got" | grep . | grep -vxF -e "$t_live" -e "$t_empty")" ]
+  st=$?
+  check "narrow: $l runs reached targets only ($got)" $st
+  # as in the full row, a named target may hold no test
+  got=$(awk -F'\t' -v l="plan  $l" '$1 == l { print $2 }' "$tmp/plan.narrow.commands")
+  [[ $got == *"cargo_test env YAKOGL_CHECK_ZERO_TESTS_OK="*"$t_live"*" --no-fail-fast "* ]]
+  st=$?
+  check "narrow: $l may find no test in one ($got)" $st
+  targets "widen: $l runs every target" widen "$l" every
+  targets "mixed: $l runs every target: src/lib.rs reaches it too" mixed "$l" every
+  targets "flow: $l runs every target" flow "$l" every
+done
+targets "none: the V3D row says no reached target holds code in its set" none "$v3drow" \
+  "none: echo none of the targets the change reaches holds code in $v3dset (tools/check_live_tests.py): $t_empty"
+
+for c in feature defs flow mixed list own narrow none widen; do
   [ "$fails" -eq 0 ] || { echo "  the $c plan:"; grep -v '^skip  \|^left  \|^gap   ' "$tmp/plan.$c" | sed 's/^/  | /' | head -n 30; }
 done
 cd "$top" || exit 2
