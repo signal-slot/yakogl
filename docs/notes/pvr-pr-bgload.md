@@ -2,66 +2,101 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # PowerVR partial render: the PR background-object load (`pds_pr_bgnd`)
 
-The recipe the resumed render's load needs (driver issue #2, part 3 of
+The load of the resumed render (driver issue #2, part 3 of
 `docs/notes/pvr-render-pool.md`, "The PR frame side, read (Mesa 26.2.1)"):
 what the load shader reads, what the PDS program DMAs and kicks, which of
 our generators builds it with what, and the three `pds_pr_bgnd` words. The
-EOT side (the store the load reads back) is `docs/notes/pvr-pr-eot.md`
-(pr-eot-read). The USC load shader is the bgload-shader item (tools/pco_shc);
-neither is repeated here. Code is not changed by this note.
+back end builds it in `src/pvr/backend.rs`: under
+`PVR_BACKEND_OPT_PARTIAL_RENDER`, `pr_fill` fills the kick's `frag_pr`
+block, with the load's words from `pr_bgnd_words`. The EOT side (the store
+the load reads back) is `docs/notes/pvr-pr-eot.md`.
 
-## How this was read (and what was not)
+Three load shaders ship (`spm_load_blob` returns each one's words, entry,
+temps and DOUTU sample rate; `super::spm::spm_load_for` selects one by
+output dwords and samples):
 
-- **Mesa 26.2.1 was re-read** in `$CONNECTED_DEPS_DIR/mesa-26.2.1` (a
-  shallow git checkout of tag `mesa-26.2.1`; paths below are under
+| `SpmLoad` | frame | words (generator output) | USC dwords / temps | DOUTU sample rate |
+|---|---|---|---|---|
+| `OneDword` | 1 output dword, 1 sample (RGBA8) | `src/pvr/spm_load_blob.rs` | 50 / 6 | INSTANCE |
+| `TwoDwords` | 2 output dwords, 1 sample (RGBA16F) | `src/pvr/spm_load_2dw_blob.rs` | 52 / 6 | INSTANCE |
+| `OneDwordMsaa4` | 1 output dword, 4 samples (4x RGBA8) | `src/pvr/spm_load_msaa4_blob.rs` | 58 / 7 | FULL (sample shading) |
+
+`tools/pco_shc/gen_spm_load.py` makes all three from Mesa's
+`pvr_uscgen_spm_load` (its `VARIANTS`). The tests `spm_load_blob_matches_its_generator`
+and `spm_load_variant_blobs_match_their_generator`
+(`src/pvr/backend_tests.rs`) pin the Rust words and counts to the committed
+`.hex` and meta files, and `gen_spm_load.py check` decodes the words.
+
+## How this was read
+
+- **Mesa 26.2.1** was read in `$CONNECTED_DEPS_DIR/mesa-26.2.1` (a shallow
+  git checkout of tag `mesa-26.2.1`; paths below are under
   `src/imagination/`). Checked there: pvr_arch_spm.c:151-241 (programs),
   :638-691 (image words), :694-758 (DMA program), :760-917 (bgobj state),
   :796 and :908-916 (sizes), common/pvr_iface.h:75-102 (layout),
   vulkan/pvr_usc.h:247-253 (data size 8 dwords), pvr_device.c:905-950
   (`pvr_gpu_upload_pds`), csbgen/rogue/cr.xml:332-351 (units). The
-  `pool:LINE` cites are the design note's, kept where not re-checked here
-  (the pvr_usc.c:1373-1490 shader body, pvr_arch_job_render.c, the
-  DDK header `pvr_rogue_fwif_client.h`, which the vendored tree lacks).
-- **Our side was read now**, at the line numbers given (this tree,
-  ea3424fc).
-- The design note's own numbers for backend.rs (`:1136-:2249`, `:8420-8454`)
-  have drifted; the lines below are current.
+  pvr_usc.c:1373-1490 shader body, pvr_arch_job_render.c and the DDK header
+  `pvr_rogue_fwif_client.h` (which the vendored tree lacks) are cited from
+  the design note. A `pool:LINE` cite is a line of
+  `docs/notes/pvr-render-pool.md` as of commit ea3424fc.
+- **Our side** is named by function and test, not by line.
 
 ## 1. What the load shader reads
 
-Mesa's shader (`pvr_uscgen_spm_load`, pool:3345-3353, from
-pvr_usc.c:1373-1490) samples the SPM scratch once per pixel. Its inputs are
-all in the shared registers, filled by the PDS DMA (section 2):
+Mesa's shader (`pvr_uscgen_spm_load`, pvr_usc.c:1373-1490) reads the SPM
+scratch once per pixel, or once per sample for the multisampled one. Its
+inputs are all in the shared registers sh0-7, filled by the PDS DMA
+(section 2). `pr_load_consts` packs them into one 8-dword constants buffer
+per scratch:
 
-| shared regs | content | fields (pool:3277-3290) |
+| shared regs | content | fields |
 |---|---|---|
-| sh0-3, `PVR_SPM_LOAD_DATA_SMP` | sampler, 4 dwords | `TEXSTATE_SAMPLER_WORD0`: non-normalised coordinates, clamp-to-edge u and v, point min and mag, minlod `CLAMP_MIN`, dadjust `ZERO_UINT`; WORD1 all zero (pvr_arch_spm.c:818-831) |
-| sh4-7, `PVR_SPM_LOAD_DATA_REG_TEX` | image state, 4 dwords | format R32_UINT for 1 output dword, linear, 2D, `PVR_TEXTURE_STATE_STORAGE`, framebuffer width and height, **stride** align(width, 2), 1 mip level, the sample count, the scratch **base address** (pvr_arch_spm.c:638-691) |
+| sh0-3, `PVR_SPM_LOAD_DATA_SMP` | sampler, 4 dwords | `ROGUE_TEXSTATE_SAMPLER_WORD0`: non-normalised coordinates, clamp-to-edge u and v, point min and mag, minlod and maxlod `CLAMP_MIN`, dadjust `ZERO_UINT`; WORD1 zero (pvr_arch_spm.c:818-831) |
+| sh4-7, `PVR_SPM_LOAD_DATA_REG_TEX` | image state, 4 dwords | linear (`TEXTYPE_STRIDE`), framebuffer width and height, `smpcnt` = log2(samples), **stride** align(width, 2), 1 mip level, the scratch **base address** (`tex_stride_image_word1`; pvr_arch_spm.c:638-691) |
+
+The image format and swizzle follow the output dwords: `ROGUE_TEXSTATE_FORMAT_U32`
+and {X, 0, 0, 1} for one, `ROGUE_TEXSTATE_FORMAT_U32U32` and {X, Y, 0, 1}
+for two.
+
+Values for an 800x600 scratch at address S:
+
+| dword | value |
+|---|---|
+| sh0, sh1 | `0x00000fff`, `0x00022400` |
+| sh2, sh3 | 0 |
+| sh4, sh5 (`OneDword`) | `0xc0002d84`, `0x02570c7c` |
+| sh4, sh5 (`TwoDwords`) | `0x18000d84`, `0x02570c7d` |
+| sh4, sh5 (`OneDwordMsaa4`) | `0xc0002d84`, `0x82570c7c` |
+| sh6 | `0x0000031f \| ((S >> 2) & 0xffff) << 16` |
+| sh7 | `0x10000000 \| ((S >> 2) >> 16)` |
+
+`pr_frag_pr_for_800x600_rgba8` pins all eight for `OneDword`, and
+`pr_frag_pr_for_the_2dw_and_msaa4_loads` for the other two. Both use an
+even width, so no test pins the image words of an odd one.
 
 - The constants buffer is 8 dwords for 0 tile buffers
-  (`pvr_uscgen_spm_load_data_size`, pvr_usc.h:249-253, pool:3289-3290); the
-  layout is common/pvr_iface.h:75-102 (pool:3277-3278).
+  (`pvr_uscgen_spm_load_data_size`, pvr_usc.h:249-253); the layout is
+  common/pvr_iface.h:75-102. All three blobs read the same 8
+  (`SPM_LOAD_CONSTS_DWORDS`, asserted equal at compile time).
 - The shader's inputs: `VARYING_SLOT_POS` as texel x/y, one `smp` (uint32,
-  2D, `lod_replace` 0), output `FRAG_RESULT_DATA0` R32_UINT in output
-  register 0 (pool:3345-3353). Our configuration is shader index 0:
-  `output_reg_count` 1, `tile_buffer_count` 0, not multisampled
-  (pvr_usc.h:210-214, :264-267; pool:3339-3343).
-- The scratch the image words name is the one the PR's PBE words write
-  (packmode U32, stride align(width, 2), clip width-1 x height-1;
-  pvr_arch_spm.c:258-326, pool:3354-3359). Its size and address are
-  `src/pvr/spm.rs` (spm-calc), not this note's.
-- **Our packers for the same words**, all in `src/pvr/backend.rs`:
-  - image word0: `tex_image_word0` (:1270-1289), word1 of a linear image:
-    `tex_stride_image_word1` (:1294-1306: `stride - 1`, mip levels, address);
-  - sampler word0 packed the same way as :5205-5225
-    (`ROGUE_TEXSTATE_SAMPLER_WORD0` with `dadjust` `ZERO_UINT`, `minlod`
-    `CLAMP_MIN`, address modes, filters); word1 stays zero except the cube
-    case (:5078-5084);
-  - **gap:** there is no R32_UINT texel format constant. The existing ones
-    are 8-bit, F16/F32, ETC, depth (`TEXF_*`, :1113-1200). `ROGUE_TEXSTATE_FORMAT_U32`
-    is a csbgen name to confirm (the PBE side already uses U32 packmode,
-    :963). The `TEX_DESC_DWORDS` combined descriptor (:1363, 20 dwords) is
-    our draw's layout, not Mesa's 8-dword SPM block: do not reuse it as is.
+  2D, `lod_replace` 0), output `FRAG_RESULT_DATA0` as raw uint dwords in the
+  output registers from 0 (one, or two for `TwoDwords`). The configurations
+  have `tile_buffer_count` 0 (pvr_usc.h:210-214, :264-267).
+- The scratch the image words name is the one the PR's PBE words write:
+  `super::spm::pbe_state` (packmode U32 or U32U32 by `pbe_packmode`, stride
+  align(width, 2), clip width-1 x height-1; pvr_arch_spm.c:258-326). Its
+  size is `super::spm::scratch_size`: for 800x600, 1 920 000 B (`OneDword`),
+  3 840 000 B (`TwoDwords`) and 7 680 000 B (`OneDwordMsaa4`). The tests
+  `scratch_size_of_each_load`, `pbe_words_800x600_rgba8` and
+  `pbe_words_of_the_2dw_and_msaa4_stores` (`src/pvr/spm.rs`) pin them, and
+  `rgba16f_pr_words_follow_mesa` and `msaa4_pr_words_follow_mesa`
+  (`tests/pvr_pr_variant_pbe.rs`) check a kicked frame against Mesa's words.
+- `pr_scratch_for` allocates the scratch, its constants buffer and its DMA
+  data once per (width, height, samples, load), in four slots. A kick that
+  finds no slot or no memory keeps `frag_pr` zero.
+- The draw's combined texture descriptor (`TEX_DESC_DWORDS`) is our draw's
+  layout, not this 8-dword block.
 
 ## 2. What the PDS program DMAs and kicks
 
@@ -91,35 +126,35 @@ the board checks it.
 `driver/src/pvr_pds_render_gen.c`, Mesa's own generators behind a small C
 face (`driver/src/pvr_pds_render_gen.h`), called from `src/pvr/backend.rs`:
 
-| piece | generator | inputs | today's use |
-|---|---|---|---|
-| pixel program | `pvr_pds_render_kick_usc_program` (gen.c:200-225; wraps `pvr_pds_setup_doutu` + `pvr_pds_kick_usc`): data 8 dwords, code 1 | the load shader's USC heap offset, its temps, sample rate 0 (INSTANCE) | the clear kick, three variants, built once per frame set: `frame_set_static_init` (backend.rs:2608-2685); draw kicks at :7040-7075 |
-| texture program | `pvr_pds_render_dma_program` (gen.c:289-298; one-kick form `pvr_pds_render_color_upload_program` :272-287, both over `dma_program` :235-270): data 3 dwords per kick, code 2, `temps_used` | `PvrPdsDmaKick { address, dwords, dest_offset }` (:7216, :7379): address = constants buffer, dwords = 8, dest_offset = 0 | the background colour DMA: 6 dwords from `bg_color`, dest 0 (backend.rs:2692-2723); draws use the multi-kick form (:7379) |
+| piece | generator | inputs | built by | the same generator elsewhere |
+|---|---|---|---|---|
+| pixel program | `pvr_pds_render_kick_usc_program` (wraps `pvr_pds_setup_doutu` + `pvr_pds_kick_usc`): data 8 dwords, code 1 | the load shader's USC heap offset plus its entry, its temps, its sample rate (the table above section 1) | `pr_load_init` (`OneDword`), `pr_variant_kick` (the other two) | the clear kicks (`frame_set_static_init`), the draw kicks (`record_draw`) |
+| texture program | `pvr_pds_render_color_upload_program`, the one-kick form of `pvr_pds_render_dma_program`: data 3 dwords, code 2, `temps_used` | source = the constants buffer, 8 dwords, dest offset 0 | code: `pr_load_init`; data: `pr_scratch_for`, one per scratch | the background colour DMA of `CLEAR_ATTACH_DWORDS` (`frame_set_static_init`) |
 
-- A load shader is **not in the table yet**: its USC offset comes from the
-  bgload-shader item (tools/pco_shc, in review) and the table entry that
-  bgload-pds adds. `fs_usc_exec_offset` must be that entry's heap offset
-  (`heap_off_of`, as :7042 does for draws).
-- Both programs are static per device, so they belong in the static page
-  built once like the clear's (the per-set static PDS page,
-  `PDS_STATIC_BYTES`, :2608). The per-render part is the 8-dword constants
-  buffer (sampler, image words from section 1), which holds the scratch
-  address and so is written when the PR scratch is bound.
-- The constants buffer is read by the DMA at kick time and written by the
-  CPU: `cache_flush` it as `bg_color` is (:8087-8088). The generator output
-  sizes are clamped to the arrays as the existing call sites do (:2641,
-  :2711).
+- `pr_load_init` runs at the first kick that needs the load: it uploads the
+  one-dword shader to the USC heap and allocates the PR's own PDS page
+  (`PR_PDS_BYTES`), apart from the frame sets' static page. The page holds the
+  one-dword kick at 0, the DMA code at `PDS_ALIGN`, one DMA data segment per
+  scratch slot, then the two variant kicks (`pr_variant_kick_local`).
+- `pr_variant_kick` uploads a 2-dword or 4x shader and builds its kick at the
+  first frame that needs it.
+- The DMA data holds the constants buffer's address. The CPU writes the
+  buffer and the data once, and `pr_scratch_for` `cache_flush`es both.
+- `pr_fill` is called from `flush_frame` for a frame with a colour target,
+  one attachment (a 4x one may have its sample store beside it), no tile
+  buffer, not a mipmap-chain level, and a shape `spm_load_for` covers. Every
+  other frame keeps the block zero.
 
 ## 4. The three `pds_pr_bgnd` words
 
-Packed exactly like our `pds_bgnd` (backend.rs:8421-8456, in `flush`, the
+`pr_bgnd_words` packs them exactly like our `pds_bgnd` (`flush_frame`, the
 background-object block):
 
 | word | register | fields | value for the PR load |
 |---|---|---|---|
-| `[0]` | `CR_PDS_BGRND0_BASE` | `shader_addr` = pixel program, `texunicode_addr` = texture program code | the load kick (`kick_usc` output) and the DMA code, both PDS heap offsets (`dev_addr`, as :8426-8433) |
-| `[1]` | `CR_PDS_BGRND1_BASE` | `varying_addr` 0, `texturedata_addr` = per-render DMA data | the DMA data of section 2 (:8434-8441) |
-| `[2]` | `CR_PDS_BGRND3_SIZEINFO` | `usc_sharedsize` = ceil(constants dwords / 16), `pds_texturestatesize` = ceil(data bytes / 4), `pds_tempsize` = ceil(temps / 4) | 8 dwords -> 1; **Mesa: ceil(aligned data dwords / 4) = 1** (`data_size` is in dwords, aligned to 16 bytes by `pvr_gpu_upload_pds`, pvr_device.c:938-949; pvr_arch_spm.c:911-913), so one kick (3 dwords, 4 aligned) gives 1, **not 3**; `temps_used` / 4 (unit register layout cr.xml:332-351, pool:3301-3309). Today's code writes `CLEAR_ATTACH_DWORDS.div_ceil(16)` (= 1; :1046, :8449), `bg_dma_data_dw * 4 / 4` = the dwords (3, :8450) and `bg_dma_temps` (:8451); the clear's 3 differs from Mesa's formula and is silicon-proven for the clear only - the PR word follows Mesa and is board-checked |
+| `[0]` | `CR_PDS_BGRND0_BASE` | `shader_addr` = pixel program, `texunicode_addr` = texture program code | the load kick (`kick_usc` output) and the DMA code, both PDS heap offsets (`dev_addr`) |
+| `[1]` | `CR_PDS_BGRND1_BASE` | `varying_addr` 0, `texturedata_addr` = per-render DMA data | the DMA data of section 2 |
+| `[2]` | `CR_PDS_BGRND3_SIZEINFO` | `usc_sharedsize` = ceil(constants dwords / 16), `pds_texturestatesize` = ceil(data bytes / 4), `pds_tempsize` = ceil(temps / 4) | 8 dwords -> 1; **Mesa: ceil(aligned data dwords / 4) = 1** (`data_size` is in dwords, aligned to 16 bytes by `pvr_gpu_upload_pds`, pvr_device.c:938-949; pvr_arch_spm.c:911-913), so one kick (3 dwords, 4 aligned) gives 1, **not 3**; `temps_used` / 4 (unit register layout cr.xml:332-351, pool:3301-3309). The clear's `pds_bgnd` writes `CLEAR_ATTACH_DWORDS.div_ceil(16)` (= 1), `bg_dma_data_dw * 4 / 4` = the dwords (3) and `bg_dma_temps.div_ceil(4)`; the clear's 3 differs from Mesa's formula and is silicon-proven for the clear only - the PR word follows Mesa and is board-checked |
 
 - Mesa fills `pds_pr_bgnd` from `pr_pds_bgnd_reg_values` and uses the same
   words for `pds_bgnd` of a barrier load
@@ -148,35 +183,41 @@ background-object block):
   background is the render's own load-op program, not the scratch load
   (pool:3244-3252): only a scratch PR needs this recipe.
 
-## 5. Host tests (for bgload-pds)
+## 5. Host tests
 
-In `src/pvr/backend_tests.rs`, in the style of the `pds_bgnd` assertions
-(:4651, :5539):
+In `src/pvr/backend_tests.rs`:
 
-1. **Words pinned by literal:** `pds_pr_bgnd[0..3]` for 800x600 RGBA8 equal
-   the three dwords computed from Mesa's field packing (hand-checked in the
-   test comment: `usc_sharedsize` 1, `pds_texturestatesize` 1 (Mesa's 4 aligned dwords / 4),
-   `pds_tempsize` 1 for the one-kick program).
-2. **Only with the knob:** `pds_pr_bgnd` is all zero without it; `pds_bgnd`
-   is byte-identical to today's (the existing background tests unchanged).
-3. **Offsets point into the right programs:** `shader_addr` is the load
-   kick's, `texunicode_addr`/`texturedata_addr` are the DMA's, and they
-   differ from the clear background's (`bg_kick_off`, `bg_dma_*_off`).
-4. **Kick program:** `pvr_pds_render_kick_usc_program` for the load
-   shader's offset and temps gives data 8 / code 1 and the DOUTU words with
-   that offset (the stub is `backend_tests.rs:301`).
-5. **DMA program:** one kick of 8 dwords to dest 0 from the constants
-   address: data 3 dwords, code 2, `temps_used` (stub :328); not 6 dwords
-   (the clear's) and not 32 (Mesa's byte count).
-6. **Constants buffer:** the sampler words equal the packed
-   `SAMPLER_WORD0` (point, clamp, non-normalised, `ZERO_UINT`) and WORD1 is
-   zero; the image words for a W x H scratch hold format R32_UINT, stride
-   `align(W, 2) - 1`, width and height minus one, 1 level and the scratch
-   address. Stride and address are the same values `src/pvr/spm.rs`
-   (spm-calc) puts in the PR PBE words.
-7. **Layout:** the new `PvrRenderFragRegs` field is placed by the capture
-   (section 4) and covered by `src/abi_layout.rs`; recheck `grep -rl
-   'PvrRenderFragRegs {' tests src` for literals (CLAUDE.md).
+| test | pins |
+|---|---|
+| `pr_frag_pr_for_800x600_rgba8` | `pds_pr_bgnd` equals `pr_bgnd_words`; word 0 = the load kick (PR page + 0) and DMA code (+ `PDS_ALIGN`); word 2 = `usc_sharedsize` 1, `pds_texturestatesize` 1, `pds_tempsize` 1; `pds_pr_bgnd[0]` and `[1]` differ from `pds_bgnd`'s; the kick got 6 temps and INSTANCE; the DMA data names the constants buffer and 8 dwords; the eight constants; the 1 920 000 B scratch, the PBE pair and the PR EOT data slot; a second frame of the size allocates nothing |
+| `pr_frag_pr_for_the_2dw_and_msaa4_loads` | per variant: scratch size, PBE pair, the kick's place in the PR page, its temps and sample rate, `pds_pr_bgnd[0]`, the eight constants |
+| `pr_knob_off_frag_pr_zero_and_words_unchanged` | with the option off the block is zero and nothing is built; with it on, `geom` and `frag` are the same bytes as off (arena addresses aside), `pds_bgnd` included |
+| `pr_pds_pr_bgnd_only_with_the_option` | non-zero only with the option; a 2x frame gets no block |
+| `pr_resources_are_owned_and_given_back` | the PR's allocations are reported and freed at shutdown |
+| `spm_load_blob_matches_its_generator`, `spm_load_variant_blobs_match_their_generator` | the three blobs against their `.hex` and meta files |
+
+Through the GL core:
+
+- Which frames get a block: `tests/pvr_pr_eligibility.rs`
+  (`single_rgba8_gets_a_filled_block_only_with_the_option_on`,
+  `rgba16f_gets_a_block_with_the_2dw_load`,
+  `msaa4_gets_a_block_with_the_msaa4_load`, `mrt_gets_no_block_today`,
+  `msaa4_rgba16f_gets_no_block`, `tile_buffer_frame_gets_no_block`) and
+  `tests/pvr_pr_fill_guard.rs`
+  (`ineligible_frames_carry_a_zero_block_knob_on_and_off`,
+  `a_mipmap_chain_levels_frame_gets_no_block`,
+  `a_4x_frame_without_a_sample_store_gets_the_block`).
+- A 1024x1024 RGBA8 target with a D16 depth texture:
+  `case_217_frag_pr_with_the_option_on` (`tests/pvr_pr_forcedpr.rs`).
+
+`spm_load_by_dwords_and_samples` (`src/pvr/spm.rs`) pins the selection.
+`src/abi_layout.rs` pins the layout of `PvrRenderFragPr` (`pds_pr_bgnd` at
+offset 88).
+
+The PDS generators are stand-ins on the host, so these tests pin what the
+back end passes to them, not the program words: the DMA's control word
+(8 dwords, common store, `LAST`) is the C generator's and no test above pins
+it.
 
 ## Open, for the planner
 
