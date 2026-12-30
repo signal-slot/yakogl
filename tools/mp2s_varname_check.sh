@@ -8,11 +8,24 @@
 #
 # Names the script sets (setenv / env set / setexpr targets) and the names the
 # design note lists (section 3's variable table and the mp2s_* names of
-# section 7) must agree, and neither may meet a name of ST's initial env
-# (the fixture) or the deny list: bootcmd, bootcount, altbootcmd, bootlimit,
-# upgrade_available, boot_targets, boot_prefixes (read, never saved). Each
-# conflict is printed as "CONFLICT: ..."; exit 1 on any, 0 if clean, 2 on a
-# usage or input error. No board, no network.
+# section 7) must agree. A listed name may be missing from the script's set
+# commands only if the script reads it and the table's "written by" does not
+# name the script.
+#
+# No name that is set may meet a name of ST's initial env (the fixture) or the
+# deny list (bootcmd, bootcount, altbootcmd, bootlimit, upgrade_available,
+# boot_targets, boot_prefixes). "Set" means a set command of the script, or a
+# table row written by the runner or the script. A name that is only read may
+# meet both.
+#
+# One kind of set is allowed on such a name, because it leaves ST's saved
+# environment and boot flow as they were: a restore. The table says which
+# variable holds the saved value (its row reads "`X` value ... restored"), the
+# runner writes that variable and the script never gives it a value, and every
+# set of X in the script is exactly: setenv X "${that variable}".
+#
+# Each conflict is printed as "CONFLICT: ..."; exit 1 on any, 0 if clean, 2 on
+# a usage or input error. No board, no network.
 set -u
 root=$(cd "$(dirname "$0")/.." && pwd)
 script=$root/driver/tools/mp2-standalone/mp2-standalone.cmd
@@ -35,13 +48,15 @@ DENY = ["bootcmd", "bootcount", "altbootcmd", "bootlimit",
         "upgrade_available", "boot_targets", "boot_prefixes"]
 NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
-def script_names(path):
-    out = set()
+def script_vars(path):
+    """(name -> the words after the name of each set command, names read)"""
+    sets, reads = {}, set()
     for line in open(path, encoding="utf-8"):
         if line.lstrip().startswith("#"):
             continue
-        # a line may hold several commands: split on ; and then/else/do
-        for cmd in re.split(r";|\bthen\b|\belse\b|\bdo\b", line):
+        reads.update(re.findall(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)", line))
+        # a line may hold several commands: split on ; && || and then/else/do
+        for cmd in re.split(r";|&&|\|\||\bthen\b|\belse\b|\bdo\b", line):
             w = cmd.split()
             while w and w[0] in ("if", "elif", "while", "!"):
                 w = w[1:]
@@ -51,13 +66,19 @@ def script_names(path):
                 w = w[1:]
             elif not re.match(r"^(setenv|setexpr(\.[bwlq])?)$", w[0]):
                 continue
-            args = [a for a in w[1:] if not a.startswith("-")]
+            verb, args = w[0], w[1:]
+            while args and args[0].startswith("-"):
+                args = args[1:]
             if args and NAME.match(args[0]):
-                out.add(args[0])
-    return out
+                # setexpr always gives a value: keep its verb so that it is
+                # never taken for a restore.
+                tail = args[1:] if verb in ("set", "setenv") else [verb] + args[1:]
+                sets.setdefault(args[0], []).append(tail)
+    return sets, reads
 
-def note_names(path):
-    out, sec = set(), None
+def note_vars(path):
+    """(name -> "written by" cell or None, X -> the variable X is restored from)"""
+    out, restores, sec = {}, {}, None
     for line in open(path, encoding="utf-8").read().split("\n"):
         m = re.match(r"^#+ (\d+)\. ", line)
         if m:
@@ -65,13 +86,19 @@ def note_names(path):
         elif re.match(r"^## ", line):
             sec = None
         if sec == "3" and line.startswith("|"):
-            for n in re.findall(r"`([A-Za-z_][A-Za-z0-9_]*)`", line.split("|")[1]):
-                out.add(n)
+            cells = line.split("|") + ["", ""]
+            names = re.findall(r"`([A-Za-z_][A-Za-z0-9_]*)`", cells[1])
+            for n in names:
+                out[n] = cells[2]
+            for x in re.findall(r"`([A-Za-z_][A-Za-z0-9_]*)` value\b.*\brestored\b",
+                                cells[3]):
+                if len(names) == 1:
+                    restores[x] = names[0]
         elif sec == "7":
             for n in re.findall(r"\b(mp2s_[a-z0-9_]+)\b(?!\*)", line):
-                out.add(n)
-    out.discard("variable")
-    return out
+                out.setdefault(n, None)
+    out.pop("variable", None)
+    return out, restores
 
 def fixture_names(path):
     out = set()
@@ -82,7 +109,21 @@ def fixture_names(path):
                 out.add(n)
     return out
 
-s, d, st = script_names(script), note_names(note), fixture_names(fixture)
+(sets, reads), (table, restores) = script_vars(script), note_vars(note)
+s, d, st = set(sets), set(table), fixture_names(fixture)
+
+def writers(n):
+    """who the table says writes n; a section 7 name without a row: the script"""
+    return "script" if table[n] is None else table[n]
+
+def only_restored(n):
+    src = restores.get(n)
+    if (n not in sets or src not in table or "runner" not in writers(src)
+            or "script" in writers(src) or any(sets.get(src, []))):
+        return False
+    ref = ("${%s}" % src, '"${%s}"' % src)
+    return all(len(t) == 1 and t[0] in ref for t in sets[n])
+
 bad = []
 if not s:
     bad.append("no variable found in the script %s" % script)
@@ -91,15 +132,19 @@ if not d:
 for n in sorted(s - d):
     bad.append("set by the script but not listed in the note: %s" % n)
 for n in sorted(d - s):
-    bad.append("listed in the note but never set by the script: %s" % n)
-for n in sorted((s | d) & st):
+    if "script" in writers(n) or n not in reads:
+        bad.append("listed in the note but never set by the script: %s" % n)
+written = s | {n for n in d if "script" in writers(n) or "runner" in writers(n)}
+restored = {n for n in written if only_restored(n)}
+for n in sorted((written - restored) & st):
     bad.append("collides with ST's default env (fixture): %s" % n)
-for n in sorted((s | d) & set(DENY)):
+for n in sorted((written - restored) & set(DENY)):
     bad.append("collides with the deny list: %s" % n)
 for b in bad:
     print("CONFLICT: " + b)
 if bad:
     sys.exit(1)
-print("mp2s_varname_check: ok (%d names, none in ST's %d or the deny list)"
-      % (len(s), len(st)))
+print("mp2s_varname_check: ok (%d names; none of ST's %d or the deny list is "
+      "set, but to restore: %s)"
+      % (len(s), len(st), " ".join(sorted(restored)) or "none"))
 PY
