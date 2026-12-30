@@ -14,14 +14,6 @@ config MP2_POWERCYCLE_LOOP_REPEATS
 	default 3
 	range 1 100
 
-config MP2_POWERCYCLE_LOOP_FLOP_RESET
-	bool "Run the PPU flop reset after each power-on"
-	select YAKOGL_STM32MP2_GC_FLOP_RESET
-	help
-	  Turns on the driver option (flop-reset-init): every ring init,
-	  which gc_reinit runs after each power-on, first runs the PPU
-	  flop-reset job. The summary line says "flop=on" then.
-
 # mp2_bootstate's options (the clock's WAITs, the RCC reading, the fence
 # bound), which also sources Kconfig.zephyr.
 rsource "../mp2_bootstate/Kconfig"

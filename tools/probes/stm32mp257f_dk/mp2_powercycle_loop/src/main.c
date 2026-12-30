@@ -9,10 +9,10 @@
  * After the boot's own state (a "boot" line, no cycle) and after each cycle
  * (the driver's re-init entry gc_reinit: GPU idle, core reset, SCMI power
  * off, power on at the level the boot set, yd_gc_reset, yd_gc_hw_init, the
- * MMU and the ring; with CONFIG_MP2_POWERCYCLE_LOOP_FLOP_RESET the ring init
- * runs the PPU flop reset first) it draws the sweep's three lane-z variants
- * (mul, mad, vary; every pixel of the 64x64 frame, REPEATS frames each) and
- * prints one line:
+ * MMU and the ring) it draws the sweep's three lane-z variants (mul, mad,
+ * vary; every pixel of the 64x64 frame, REPEATS frames each) and prints one
+ * line. The ring init runs the PPU flop reset first unless the image is built
+ * with CONFIG_YAKOGL_STM32MP2_GC_FLOP_RESET=n (the board option, default y):
  *
  *   mp2_powercycle_loop: cycle <i> rc <errno> level <none|low|high|other|n/a>
  *     blue <b> exact <e> low <l> high <h> other <o> lane <r>/<g>/<b>/<a>
