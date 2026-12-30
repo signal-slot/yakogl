@@ -121,7 +121,10 @@ pub fn pf_tri(code: u64) -> (Program<'static>, Program<'static>) {
     fs.messages[0] =
         MessagePreload { enabled: true, fp16: true, varying_index: 0, num_components: 4, ..MessagePreload::default() };
     fs.blend_types[0] = RegisterFileFormat::F16;
-    (Program { binary: code, info: vs }, Program { binary: code + tri_shaders::FS_OFFSET, info: fs })
+    (
+        Program { binary: code, serial: None, info: vs },
+        Program { binary: code + tri_shaders::FS_OFFSET, serial: None, info: fs },
+    )
 }
 
 /// gl_Position, gl_PointSize and v_col: jm_ref/psiz.vert's records.
@@ -311,7 +314,7 @@ pub fn preload_colour(code: u64) -> Program<'static> {
     info.info.samples_texture = true;
     info.messages[0] =
         MessagePreload { enabled: true, fp16: false, varying_index: 0, num_components: 2, ..MessagePreload::default() };
-    Program { binary: code, info }
+    Program { binary: code, serial: None, info }
 }
 
 /// Mesa's depth/stencil preload program (pre-frame DCD 1 of

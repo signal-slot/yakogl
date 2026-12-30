@@ -12,6 +12,7 @@
 //! | [`frame`] | the frame: tiler heap and context, local storage, framebuffer, fragment job, the kick's data |
 //! | [`draw`] | one draw: its descriptors and its jobs |
 //! | [`packed`] | the descriptors draws repeat, packed once |
+//! | [`repeat`] | the blocks of the draw before, given to a draw that has the same |
 //! | [`texture`] | a stage's texture and sampler tables |
 //! | [`target`] | a colour target's layout in the words of the descriptors |
 //! | [`preload`] | the frame shaders that load a kept target and depth/stencil buffer |
@@ -22,6 +23,7 @@ pub mod job;
 pub mod packed;
 pub mod preload;
 pub mod program;
+pub mod repeat;
 pub mod target;
 pub mod texture;
 

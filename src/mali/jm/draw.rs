@@ -25,7 +25,8 @@
 use super::super::arena::{Arena, Block, Pool};
 use super::super::blend;
 use super::super::draw::{
-    draw_box, push_word, sysval, ubo_block_bytes, Cull, DrawCall, PushWord, StencilFace, TargetFormat, Topology,
+    draw_box, push_word, sysval, ubo_block_bytes, Cull, DrawCall, PushWord, StencilFace, Sysval, TargetFormat,
+    Topology, VertexAttribute,
 };
 use super::super::frame::{npot_divisor, FrameError, FIXED_POINT_SIZE};
 use super::super::genxml::v7::{
@@ -40,6 +41,9 @@ use super::super::genxml::v7::{
 use super::frame::{local_storage_block, tile, tiler_context, Context, OpenFrame};
 use super::packed::Packed;
 use super::program::{AttributeBase, MessagePreload as Msg, Program, ProgramInfo, Stage, VaryingSlot};
+use super::repeat::{
+    AttributeBlocks, FragmentState, Programs, StageConstants, SysvalState, TextureBlocks, SYSVALS_KEPT,
+};
 use super::target::TileFormat;
 use super::texture;
 
@@ -698,103 +702,44 @@ fn ubo_table(
     Ok(())
 }
 
-/// Adds draw `d` to the frame: its descriptors in `desc`, its varying
-/// buffers in `varyings` (GPU-only memory, Mesa's `invisible_pool`, a pool
-/// its owner grows as Mesa's grows by BOs, G/pan_job.c:84-86), its
-/// job or jobs on the frame's vertex/tiler chain. `bounds` are the index
-/// bounds of an indexed draw. A draw whose box is empty (the viewport and
-/// scissor leave no pixel) is not drawn (`scissor_culls_everything`,
-/// G/pan_cmdstream.c:819-820): `Ok(None)`.
-pub fn add_draw(
+/// What [`attribute_tables`] reads of how a draw's vertices are numbered:
+/// nothing for one instance, else the padded vertex count, and where the
+/// vertices start if an array moves with the instances.
+fn numbering(list: &[VertexAttribute], inst: &Instances, offset_start: i32) -> Option<(u32, i32)> {
+    let per_instance = list.iter().any(|a| a.instance_divisor != 0);
+    (inst.count > 1).then_some((inst.padded, if per_instance { offset_start } else { 0 }))
+}
+
+/// The attributes (`panfrost_emit_vertex_data`, :2305-2555): one buffer
+/// an attribute, its address rounded down to 64 bytes and the record's
+/// offset carrying the rest, the count rounded up to even (twice the
+/// count for an instanced draw: a divisor that is no power of two takes
+/// two records, the first at an even index), then an empty buffer that
+/// stops the Bifrost prefetch; unbound attributes the shader reads are
+/// constants. Beside the program and the arrays it reads what [`numbering`]
+/// gives.
+fn attribute_tables(
     desc: &mut Arena,
-    varyings: &mut Pool,
-    ctx: &Context,
-    open: &mut OpenFrame,
-    d: &DrawCall<'_, Program<'_>>,
-    bounds: Option<IndexBounds>,
-) -> Result<Option<DrawBlocks>, FrameError> {
-    let (vs, fs) = (&d.vs.info, &d.fs.info);
-    if vs.stage != Stage::Vertex || fs.stage != Stage::Fragment {
-        return Err(FrameError::Invalid(INVALID_STAGE));
-    }
-    let not_built = |c: bool, why| if c { Err(FrameError::NotBuilt(why)) } else { Ok(()) };
-    not_built(d.alpha_to_coverage, NOT_BUILT_ALPHA_TO_COVERAGE)?;
-    let (count, offset_start) = vertex_range(d, bounds)?;
-    if count == 0 || d.instance_count == 0 {
-        return Ok(None);
-    }
-    let inst = instances(count, d.instance_count, vs.idvs)?;
-    let t = open.target;
-    let Some([minx, miny, maxx, maxy]) = draw_box(d, &t) else {
-        return Ok(None);
-    };
-    for (p, uniforms) in [(vs, d.vs_uniforms), (fs, d.fs_uniforms)] {
-        let ok = p.info.push.iter().all(|w| match *w {
-            PushWord::Sysval { sysval, component } => sysval < p.info.sysvals.len() && component < 4,
-            PushWord::Uniform { dword } => dword < uniforms.len(),
-            PushWord::UniformHalves { lo, hi } => lo < uniforms.len() && hi.is_none_or(|h| h < uniforms.len()),
-            _ => true,
-        }) && p.info.ubo.iter().all(|r| r.dword() + r.comps() <= uniforms.len());
-        if !ok {
-            return Err(FrameError::Invalid(INVALID_PUSH));
-        }
-    }
-    let mut out = DrawBlocks::default();
-    let writes_psiz = vs.varyings.iter().any(|v| v.slot == VaryingSlot::PointSize);
-
-    /* the varying buffers (`panfrost_bi_emit_varying_descriptor`,
-     * G/pan_cmdstream.c:2840-2936): general (stride `generic_size_B`) and
-     * position always, point size when written, one record a buffer and a
-     * zeroed one ("Suppress prefetch on Bifrost"); every instance has its
-     * own vertices in them (:3484-3486) */
-    let present = 1 << VARY_GENERAL | 1 << VARY_POSITION | u32::from(writes_psiz) << VARY_PSIZ;
-    let stride = vs.info.varying_bytes;
-    let vary_buf = |a: &mut Pool, stride: u32| -> Result<(Block, AttributeBuffer), FrameError> {
-        let size = stride.checked_mul(inst.total).ok_or(FrameError::NotBuilt(NOT_BUILT_INSTANCES))?;
-        let b = a.alloc_gpu_only(size as usize, 64)?;
-        Ok((b, AttributeBuffer { type_: AttributeType::_1D, pointer: b.gpu, stride, size, ..Default::default() }))
-    };
-    let mut vbufs = [[0u8; AttributeBuffer::LENGTH]; 4];
-    if stride > 0 {
-        let (b, rec) = vary_buf(varyings, stride)?;
-        out.general_varyings = Some(b);
-        vbufs[0] = rec.pack()?;
-    }
-    let (pos, rec) = vary_buf(varyings, 16)?;
-    out.positions = Some(pos);
-    vbufs[1] = rec.pack()?;
-    if writes_psiz {
-        let (b, rec) = vary_buf(varyings, 2)?;
-        out.point_sizes = Some(b);
-        vbufs[2] = rec.pack()?;
-    }
-    /* the buffers and the zeroed record after them */
-    let nvbufs = present.count_ones() as usize + 1;
-
-    /* the attributes (`panfrost_emit_vertex_data`, :2305-2555): one buffer
-     * an attribute, its address rounded down to 64 bytes and the record's
-     * offset carrying the rest, the count rounded up to even (twice the
-     * count for an instanced draw: a divisor that is no power of two takes
-     * two records, the first at an even index), then an empty buffer that
-     * stops the Bifrost prefetch; unbound attributes the shader reads are
-     * constants */
-    let nbufs = d.attributes.len();
+    vs: &ProgramInfo<'_>,
+    list: &[VertexAttribute],
+    inst: &Instances,
+    offset_start: i32,
+) -> Result<(Block, Option<Block>), FrameError> {
+    let nbufs = list.len();
     let records = (vs.attribute_count as usize).max(nbufs);
     let instanced = inst.count > 1;
     let room = if instanced { nbufs * 2 } else { nbufs.next_multiple_of(2) } + 1;
     let attr_bufs = desc.alloc(AttributeBuffer::LENGTH * room, 64)?;
-    out.attribute_buffers = Some(attr_bufs);
     let attributes = if records == 0 { None } else { Some(desc.alloc(Attribute::LENGTH * records, 64)?) };
-    out.attributes = attributes;
     /* the next record of the buffer array (Mesa's `k`) */
     let mut at_buf = 0;
-    for (i, a) in d.attributes.iter().enumerate() {
+    for (i, a) in list.iter().enumerate() {
         let raw = a.buffer.gpu + u64::from(a.offset);
         let addr = raw & !63;
         let size = (u64::from(a.buffer.size) + (raw - addr)).saturating_sub(u64::from(a.offset)) as u32;
         let buf =
             AttributeBuffer { type_: AttributeType::_1D, pointer: addr, stride: a.stride, size, ..Default::default() };
-        let (buf, continuation) = attribute_buffer(buf, a.instance_divisor, &inst);
+        let (buf, continuation) = attribute_buffer(buf, a.instance_divisor, inst);
         if continuation.is_some() {
             /* "Records with continuations must be aligned" (:2435) */
             at_buf = usize::next_multiple_of(at_buf, 2);
@@ -852,32 +797,175 @@ pub fn add_draw(
             desc.put(at, i * Attribute::LENGTH, &constant.pack()?)?;
         }
     }
+    Ok((attr_bufs, attributes))
+}
+
+/// The fragment Renderer State with its Blend descriptors behind it.
+/// [`FragmentState`] has all it reads of the draw but the program and the
+/// frame's target.
+fn fragment_states(
+    desc: &mut Arena,
+    packed: &mut Packed,
+    d: &DrawCall<'_, Program<'_>>,
+    format: TargetFormat,
+) -> Result<Block, FrameError> {
+    let required = fs_required(d);
+    let bi = blend_info(d);
+    /* one descriptor for the one target, and one for each output past it
+     * (dEQP fragdata.valid_dynamic_index stores all of gl_FragData's 8):
+     * off, so that every BLEND the program runs reads one that writes
+     * nothing, as arch 10's frame has them (src/mali/frame.rs). Mesa packs
+     * the targets' alone (`MAX2(nr_cbufs, 1)`, G/pan_cmdstream.c:684-701),
+     * and the other BLENDs read what its pool holds after them */
+    let blends = (u32::BITS - d.fs.info.info.colour_outputs.leading_zeros()).max(1) as usize;
+    let fs_rsd = desc.alloc(RendererState::LENGTH + Blend::LENGTH * blends, 64)?;
+    desc.put(fs_rsd, 0, &packed.fragment.get(&fragment_rsd(d, required, &bi), RendererState::pack)?)?;
+    desc.put(fs_rsd, RendererState::LENGTH, &blend_descriptor(d, &bi, format, packed)?)?;
+    for k in 1..blends {
+        desc.put(fs_rsd, RendererState::LENGTH + Blend::LENGTH * k, &blend_off()?)?;
+    }
+    Ok(fs_rsd)
+}
+
+/// Adds draw `d` to the frame: its descriptors in `desc`, its varying
+/// buffers in `varyings` (GPU-only memory, Mesa's `invisible_pool`, a pool
+/// its owner grows as Mesa's grows by BOs, G/pan_job.c:84-86), its
+/// job or jobs on the frame's vertex/tiler chain. `bounds` are the index
+/// bounds of an indexed draw. A draw whose box is empty (the viewport and
+/// scissor leave no pixel) is not drawn (`scissor_culls_everything`,
+/// G/pan_cmdstream.c:819-820): `Ok(None)`.
+pub fn add_draw(
+    desc: &mut Arena,
+    varyings: &mut Pool,
+    ctx: &Context,
+    open: &mut OpenFrame,
+    d: &DrawCall<'_, Program<'_>>,
+    bounds: Option<IndexBounds>,
+) -> Result<Option<DrawBlocks>, FrameError> {
+    let (vs, fs) = (&d.vs.info, &d.fs.info);
+    if vs.stage != Stage::Vertex || fs.stage != Stage::Fragment {
+        return Err(FrameError::Invalid(INVALID_STAGE));
+    }
+    let not_built = |c: bool, why| if c { Err(FrameError::NotBuilt(why)) } else { Ok(()) };
+    not_built(d.alpha_to_coverage, NOT_BUILT_ALPHA_TO_COVERAGE)?;
+    let (count, offset_start) = vertex_range(d, bounds)?;
+    if count == 0 || d.instance_count == 0 {
+        return Ok(None);
+    }
+    let inst = instances(count, d.instance_count, vs.idvs)?;
+    let t = open.target;
+    let Some([minx, miny, maxx, maxy]) = draw_box(d, &t) else {
+        return Ok(None);
+    };
+    let same_programs = open.repeat.begin(Programs::of(d));
+    /* what a program asks of the uniforms, checked at its first draw */
+    for (p, uniforms) in [(vs, d.vs_uniforms), (fs, d.fs_uniforms)].into_iter().filter(|_| !same_programs) {
+        let ok = p.info.push.iter().all(|w| match *w {
+            PushWord::Sysval { sysval, component } => sysval < p.info.sysvals.len() && component < 4,
+            PushWord::Uniform { dword } => dword < uniforms.len(),
+            PushWord::UniformHalves { lo, hi } => lo < uniforms.len() && hi.is_none_or(|h| h < uniforms.len()),
+            _ => true,
+        }) && p.info.ubo.iter().all(|r| r.dword() + r.comps() <= uniforms.len());
+        if !ok {
+            return Err(FrameError::Invalid(INVALID_PUSH));
+        }
+    }
+    if !same_programs {
+        open.repeat.push_of(vs.info.push, fs.info.push);
+    }
+    let mut out = DrawBlocks::default();
+    let writes_psiz = vs.varyings.iter().any(|v| v.slot == VaryingSlot::PointSize);
+
+    /* the varying buffers (`panfrost_bi_emit_varying_descriptor`,
+     * G/pan_cmdstream.c:2840-2936): general (stride `generic_size_B`) and
+     * position always, point size when written, one record a buffer and a
+     * zeroed one ("Suppress prefetch on Bifrost"); every instance has its
+     * own vertices in them (:3484-3486) */
+    let present = 1 << VARY_GENERAL | 1 << VARY_POSITION | u32::from(writes_psiz) << VARY_PSIZ;
+    let stride = vs.info.varying_bytes;
+    let vary_buf = |a: &mut Pool, stride: u32| -> Result<(Block, AttributeBuffer), FrameError> {
+        let size = stride.checked_mul(inst.total).ok_or(FrameError::NotBuilt(NOT_BUILT_INSTANCES))?;
+        let b = a.alloc_gpu_only(size as usize, 64)?;
+        Ok((b, AttributeBuffer { type_: AttributeType::_1D, pointer: b.gpu, stride, size, ..Default::default() }))
+    };
+    let mut vbufs = [[0u8; AttributeBuffer::LENGTH]; 4];
+    if stride > 0 {
+        let (b, rec) = vary_buf(varyings, stride)?;
+        out.general_varyings = Some(b);
+        vbufs[0] = rec.pack()?;
+    }
+    let (pos, rec) = vary_buf(varyings, 16)?;
+    out.positions = Some(pos);
+    vbufs[1] = rec.pack()?;
+    if writes_psiz {
+        let (b, rec) = vary_buf(varyings, 2)?;
+        out.point_sizes = Some(b);
+        vbufs[2] = rec.pack()?;
+    }
+    /* the buffers and the zeroed record after them */
+    let nvbufs = present.count_ones() as usize + 1;
+
+    /* the attributes: the last draw's tables for the same arrays */
+    let numbering = numbering(d.attributes, &inst, offset_start);
+    let kept =
+        open.repeat.attributes.as_ref().filter(|k| k.are(d.attributes, numbering)).map(|k| (k.buffers, k.records));
+    let (attr_bufs, attributes) = match kept {
+        Some(b) => b,
+        None => {
+            let (buffers, records) = attribute_tables(desc, vs, d.attributes, &inst, offset_start)?;
+            if open.repeat.keeps() {
+                open.repeat.attributes = AttributeBlocks::new(d.attributes, numbering, buffers, records);
+            }
+            (buffers, records)
+        }
+    };
+    out.attribute_buffers = Some(attr_bufs);
+    out.attributes = attributes;
     let vary_bufs = desc.alloc(AttributeBuffer::LENGTH * nvbufs, 64)?;
     for (i, r) in vbufs.iter().take(nvbufs - 1).enumerate() {
         desc.write(vary_bufs, i * AttributeBuffer::LENGTH, r)?;
     }
     out.varying_buffers = Some(vary_bufs);
-    out.vertex_varyings = varying_records(desc, vs, fs, present)?;
-    out.fragment_varyings = varying_records(desc, fs, vs, present)?;
+    /* what the programs alone decide: the varying records, and the vertex
+     * Renderer State below */
+    (out.vertex_varyings, out.fragment_varyings) = match open.repeat.varyings {
+        Some(v) => v,
+        None => {
+            let v = (varying_records(desc, vs, fs, present)?, varying_records(desc, fs, vs, present)?);
+            open.repeat.varyings = open.repeat.keeps().then_some(v);
+            v
+        }
+    };
 
     /* the uniforms of both stages (`panfrost_emit_const_buf`,
      * :1503-1651): the sysval blocks, the UBO tables, the uniform blocks,
      * the push blocks (`fau.count` words, as Mesa uploads them) */
     let flip = d.flip_y.then_some(t.height);
     let stages = [(vs, d.vs_uniforms, d.vs_textures), (fs, d.fs_uniforms, d.textures)];
-    let mut sys = [None, None];
-    for (k, (p, _, textures)) in stages.iter().enumerate() {
-        if !p.info.sysvals.is_empty() {
+    let state = SysvalState::of(d);
+    if open.repeat.sysvals != Some(state) {
+        for (kept, (p, _, textures)) in open.repeat.constants.iter_mut().zip(&stages) {
+            *kept = StageConstants::default();
+            if p.info.sysvals.is_empty() {
+                continue;
+            }
+            let values = &mut kept.values;
             let b = desc.alloc_words(4 * p.info.sysvals.len(), 16, |out| {
-                for (four, s) in out.as_chunks_mut::<4>().0.iter_mut().zip(p.info.sysvals) {
-                    for (c, w) in four.iter_mut().enumerate() {
-                        *w = sysval(*s, c, &d.viewport, flip, &d.blend_color, textures).to_le_bytes();
+                for (i, (four, s)) in out.as_chunks_mut::<4>().0.iter_mut().zip(p.info.sysvals).enumerate() {
+                    let v = core::array::from_fn(|c| sysval(*s, c, &d.viewport, flip, &d.blend_color, textures));
+                    *four = v.map(u32::to_le_bytes);
+                    if let Some(k) = values.get_mut(i) {
+                        *k = v;
                     }
                 }
             })?;
-            sys[k] = Some(b);
+            kept.block = Some(b);
         }
+        /* a texture's size is the draw's own: [`SysvalState`] has none */
+        let sizes = stages.iter().any(|(p, ..)| p.info.sysvals.iter().any(|s| matches!(s, Sysval::TextureSize { .. })));
+        open.repeat.sysvals = (open.repeat.keeps() && !sizes).then_some(state);
     }
+    let sys = open.repeat.constants.map(|c| c.block);
     out.vertex_sysvals = sys[0];
     out.fragment_sysvals = sys[1];
     /* the uniform blocks are uploaded after the tables in Mesa
@@ -889,7 +977,11 @@ pub fn add_draw(
         let n = p.ubo_count.checked_sub(u32::from(sys[k].is_some())).ok_or(FrameError::Invalid(INVALID_UBO_COUNT))?
             as usize
             + 1;
-        tables[k] = Some(desc.alloc(UniformBuffer::LENGTH * n, 16)?);
+        /* the last draw's, which names nothing but the sysvals */
+        tables[k] = match open.repeat.constants[k].table.filter(|_| p.info.ubo.is_empty()) {
+            Some(b) => Some(b),
+            None => Some(desc.alloc(UniformBuffer::LENGTH * n, 16)?),
+        };
     }
     for (k, (p, uniforms, _)) in stages.iter().enumerate() {
         let bytes = ubo_block_bytes(p.info.ubo);
@@ -904,9 +996,10 @@ pub fn add_draw(
             table_blocks[k] = Some((b, bytes));
         }
     }
-    for k in 0..2 {
+    for (k, kept) in open.repeat.constants.iter_mut().enumerate().filter(|(_, kept)| kept.table.is_none()) {
         let tb = tables[k].ok_or(FrameError::Invalid(INVALID_UBO_COUNT))?;
         ubo_table(desc, tb, sys[k], table_blocks[k])?;
+        kept.table = table_blocks[k].is_none().then_some(tb);
     }
     out.vertex_uniform_buffers = tables[0];
     out.fragment_uniform_buffers = tables[1];
@@ -920,9 +1013,18 @@ pub fn add_draw(
              * zero (Mesa's is whatever its fresh pool holds, zero on a
              * first frame) rather than a stale word of the arena */
             let n = p.info.push.len();
+            let values = &open.repeat.constants[k].values;
             let b = desc.alloc_words(n.next_multiple_of(2), 16, |out| {
+                if open.repeat.push[k].fill(out, uniforms, values, n) {
+                    return;
+                }
                 for (o, w) in out.iter_mut().zip(p.info.push) {
-                    *o = push_word(*w, p.info.sysvals, d, t.height, uniforms, textures).to_le_bytes();
+                    let word = match *w {
+                        PushWord::Uniform { dword } => uniforms[dword],
+                        PushWord::Sysval { sysval, component } if sysval < SYSVALS_KEPT => values[sysval][component],
+                        w => push_word(w, p.info.sysvals, d, t.height, uniforms, textures),
+                    };
+                    *o = word.to_le_bytes();
                 }
             })?;
             push[k] = Some(b);
@@ -933,8 +1035,17 @@ pub fn add_draw(
     /* each stage's textures and samplers (texture.rs): "We always need
      * at least 1 sampler for txf to work" (`panfrost_emit_sampler_descriptors`,
      * :2022-2043), so a stage without textures has the workaround one */
-    let (vs_tex, vs_samplers) = texture::stage_tables(desc, &mut open.packed, d.vs_textures)?;
-    let (fs_tex, fs_samplers) = texture::stage_tables(desc, &mut open.packed, d.textures)?;
+    let mut tables_of =
+        |textures: &[_], kept: &mut Option<TextureBlocks>| match kept.as_ref().filter(|k| k.are(textures)) {
+            Some(k) => Ok(k.tables),
+            None => {
+                let t = texture::stage_tables(desc, &mut open.packed, textures)?;
+                *kept = TextureBlocks::new(textures, t);
+                Ok::<_, FrameError>(t)
+            }
+        };
+    let (vs_tex, vs_samplers) = tables_of(d.vs_textures, &mut open.repeat.vertex_textures)?;
+    let (fs_tex, fs_samplers) = tables_of(d.textures, &mut open.repeat.fragment_textures)?;
     out.vertex_sampler = Some(vs_samplers);
     out.fragment_sampler = Some(fs_samplers);
     out.vertex_textures = vs_tex;
@@ -948,7 +1059,8 @@ pub fn add_draw(
     /* the viewport (`panfrost_emit_viewport`, :774-855, the arm below arch
      * 12): the depth range ordered and saturated, the box inclusive */
     let (near, far) = (d.viewport.near.clamp(0.0, 1.0), d.viewport.far.clamp(0.0, 1.0));
-    let vp = Viewport {
+    let key = [near.to_bits(), far.to_bits(), minx, miny, maxx, maxy];
+    let vp = || Viewport {
         minimum_z: near.min(far),
         maximum_z: near.max(far),
         scissor_minimum_x: minx,
@@ -957,27 +1069,35 @@ pub fn add_draw(
         scissor_maximum_y: maxy - 1,
         ..Viewport::default()
     };
-    let viewport = desc.upload(&open.packed.viewport.get(&vp, Viewport::pack)?, 64)?;
+    let viewport = match open.repeat.viewport.filter(|k| k.0 == key) {
+        Some((_, b)) => b,
+        None => {
+            let b = desc.upload(&open.packed.viewport.get(&vp(), Viewport::pack)?, 64)?;
+            open.repeat.viewport = Some((key, b));
+            b
+        }
+    };
     out.viewport = Some(viewport);
 
     /* the Renderer States */
-    let vs_rsd = desc.upload(&open.packed.vertex.get(&shader_rsd(d.vs), RendererState::pack)?, 64)?;
+    let vs_rsd = match open.repeat.vertex_state {
+        Some(b) => b,
+        None => {
+            let b = desc.upload(&open.packed.vertex.get(&shader_rsd(d.vs), RendererState::pack)?, 64)?;
+            open.repeat.vertex_state = open.repeat.keeps().then_some(b);
+            b
+        }
+    };
     out.vertex_renderer_state = Some(vs_rsd);
-    let required = fs_required(d);
-    let bi = blend_info(d);
-    /* one descriptor for the one target, and one for each output past it
-     * (dEQP fragdata.valid_dynamic_index stores all of gl_FragData's 8):
-     * off, so that every BLEND the program runs reads one that writes
-     * nothing, as arch 10's frame has them (src/mali/frame.rs). Mesa packs
-     * the targets' alone (`MAX2(nr_cbufs, 1)`, G/pan_cmdstream.c:684-701),
-     * and the other BLENDs read what its pool holds after them */
-    let blends = (u32::BITS - d.fs.info.info.colour_outputs.leading_zeros()).max(1) as usize;
-    let fs_rsd = desc.alloc(RendererState::LENGTH + Blend::LENGTH * blends, 64)?;
-    desc.put(fs_rsd, 0, &open.packed.fragment.get(&fragment_rsd(d, required, &bi), RendererState::pack)?)?;
-    desc.put(fs_rsd, RendererState::LENGTH, &blend_descriptor(d, &bi, t.format, &mut open.packed)?)?;
-    for k in 1..blends {
-        desc.put(fs_rsd, RendererState::LENGTH + Blend::LENGTH * k, &blend_off()?)?;
-    }
+    let state = FragmentState::of(d);
+    let fs_rsd = match open.repeat.fragment.filter(|k| k.0 == state) {
+        Some((_, b)) => b,
+        None => {
+            let b = fragment_states(desc, &mut open.packed, d, t.format)?;
+            open.repeat.fragment = open.repeat.keeps().then_some((state, b));
+            b
+        }
+    };
     out.fragment_renderer_state = Some(fs_rsd);
 
     /* the tiler context, at the frame's first draw (`jm_emit_tiler_desc`,
@@ -988,7 +1108,7 @@ pub fn add_draw(
     /* the job (`GENX(jm_launch_draw)`, G/pan_jm.c:951-1027) */
     let invocation = invocation(count, &inst)?.pack()?;
     /* `jm_emit_draw_descs` (:461-473) */
-    let instance_size = if instanced { inst.padded } else { 1 };
+    let instance_size = if inst.count > 1 { inst.padded } else { 1 };
     let points = d.primitive == Topology::Points;
     let lines = d.primitive.lines();
     let psiz_array = writes_psiz && points;

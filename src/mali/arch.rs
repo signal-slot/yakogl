@@ -415,13 +415,13 @@ impl Jm {
         let cache = &mut open.programs;
         if let Some((_, b)) = cache.named.iter().flatten().find(|(n, _)| *n == name) {
             cache.hits += 1;
-            return Ok(jm::program::Program { binary: b.gpu, info: meta });
+            return Ok(jm::program::Program { binary: b.gpu, serial: Some(name.serial), info: meta });
         }
         let (block, program) = Self::upload_binary(open, code, binary, meta)?;
         let cache = &mut open.programs;
         cache.named[cache.next_named] = Some((name, block));
         cache.next_named = (cache.next_named + 1) % cache.named.len();
-        Ok(program)
+        Ok(jm::program::Program { serial: Some(name.serial), ..program })
     }
 
     /// [`Arch::upload_program_cached`], with the binary's block.
@@ -436,7 +436,7 @@ impl Jm {
         for e in cache.entries.iter().flatten() {
             if e.len == len && code.bytes(*e)?[..binary.len()] == *binary {
                 cache.hits += 1;
-                return Ok((*e, jm::program::Program { binary: e.gpu, info: meta }));
+                return Ok((*e, jm::program::Program { binary: e.gpu, serial: None, info: meta }));
             }
         }
         let b = code.alloc(len, 128)?;
@@ -448,7 +448,7 @@ impl Jm {
         }
         cache.entries[cache.next] = Some(b);
         cache.next = (cache.next + 1) % cache.entries.len();
-        Ok((b, jm::program::Program { binary: b.gpu, info: meta }))
+        Ok((b, jm::program::Program { binary: b.gpu, serial: None, info: meta }))
     }
 }
 

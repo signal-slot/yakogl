@@ -25,6 +25,7 @@ use super::super::genxml::v7::{
 use super::job::Chain;
 use super::packed::Packed;
 use super::preload::{self, Preload, INVALID_PRELOAD};
+use super::repeat::Repeat;
 use super::target::{tile_format, TileFormat};
 
 /// A frame the builder does not build yet.
@@ -200,6 +201,8 @@ pub struct OpenFrame {
     pub tls_size: u32,
     /// The descriptors its draws repeat.
     pub packed: Packed,
+    /// The blocks of its last draw.
+    pub repeat: Repeat,
 }
 
 /// What a draw changes of an [`OpenFrame`] and a refused one gives back.
@@ -225,6 +228,7 @@ impl OpenFrame {
     pub fn undo(&mut self, m: Mark) {
         (self.vtc, self.tiler_context, self.local_storage, self.tls_size) =
             (m.vtc, m.tiler_context, m.local_storage, m.tls_size);
+        self.repeat = Repeat::default();
     }
 }
 
@@ -266,6 +270,7 @@ pub fn begin_frame(target: Target, zs: Option<ZsAttachment>, clear: Clear) -> Re
         local_storage: None,
         tls_size: 0,
         packed: Packed::default(),
+        repeat: Repeat::default(),
     })
 }
 
