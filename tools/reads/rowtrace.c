@@ -15,6 +15,9 @@
 //              a row that tests whether a file exists depends on it, and
 //              cargo learns from it whether a source changed
 //   d <path>   listed (opendir)
+//   i <path>   listed by Python's import system, not by the program
+//   n <path>   <directory>/<name>: Python's import system looked in the
+//              directory for a module of that name (`json`, no suffix)
 //   x <path>   run (execve)
 //   e <path>   the program this process runs, at its start (any directory)
 //   g <cwd><0x1f><word>...  a git process: its working directory and words,
@@ -28,6 +31,22 @@
 // reader's rule (row_reads in tools/check_reads.py), decided once at the
 // program's start: what git starts (a hook, a pager, ssh) is a program of
 // its own and is traced in full.
+//
+// Python's import system lists every directory it searches (each one on
+// sys.path) and asks that listing for the module's name, so a program that
+// imports a module looks as if it had read the directory (issue #35151). The
+// two are told apart by the Python code that is running: FileFinder.find_spec
+// stats its directory at each search, and calls _fill_cache, which lists it,
+// when it changed. When a thread opens the directory it looked at last, or
+// looks at one the import system has listed, the shim asks the interpreter
+// for the running frames. _fill_cache under find_spec is an import's listing
+// (`i`, no `d`), and each search of that directory, that one and the later
+// ones that find the listing cached, writes the name it asks for (`n`): the
+// listing decides nothing else. Every other listing is the program's own
+// (os.listdir, os.scandir, glob, pathlib, a program that is not Python) and
+// is a `d`; so is one the shim cannot tell (an interpreter that exports no C
+// API, one that is still starting, a name that is no line). Nothing of the
+// program is changed, and no Python code runs for it.
 //
 // A relative path is written with the process's working directory in front
 // (or the directory of the descriptor an at-call names). A process made by
@@ -209,7 +228,7 @@ static int ready(void) {
     return 1;
 }
 
-static void note(char kind, int dirfd, const char *p) {
+static void write_event(char kind, int dirfd, const char *p) {
     if (!p || !*p) return;
     const char *dir = getenv("ROWTRACE_DIR");
     if (!dir || !*dir) return;  // not recording: no line to make
@@ -249,6 +268,133 @@ static void note(char kind, int dirfd, const char *p) {
     if (n <= 0 || (size_t)n >= sizeof line || !locked()) return;
     if (ready() && !dropped && first_time(line, (size_t)n)) put(line, (size_t)n);
     lock_give();
+}
+
+// CPython's C API, found in the running program: none of it when the program
+// is not Python or exports no symbols. No Python header is needed; every
+// object is a void pointer here.
+static struct {
+    void *(*this_thread)(void);
+    int (*ensure)(void);  // PyGILState_STATE, an enum
+    void (*release)(int);
+    void *(*frame)(void);  // borrowed
+    void *(*attr)(void *, const char *);
+    void *(*item)(void *, const char *);
+    const char *(*utf8)(void *);
+    void (*decref)(void *);
+    void *(*err)(void);
+    void (*err_clear)(void);
+    int ok;
+} py;
+static pthread_once_t py_once = PTHREAD_ONCE_INIT;
+static void py_find(void) {
+#define PY(field, name) ((*(void **)&py.field = dlsym(RTLD_DEFAULT, name)) != NULL)
+    py.ok = PY(this_thread, "PyGILState_GetThisThreadState") && PY(ensure, "PyGILState_Ensure") &&
+            PY(release, "PyGILState_Release") && PY(frame, "PyEval_GetFrame") && PY(attr, "PyObject_GetAttrString") &&
+            PY(item, "PyMapping_GetItemString") && PY(utf8, "PyUnicode_AsUTF8") && PY(decref, "Py_DecRef") &&
+            PY(err, "PyErr_Occurred") && PY(err_clear, "PyErr_Clear");
+#undef PY
+}
+
+enum { LOOK_UNKNOWN = -1, LOOK_OTHER = 0, LOOK_IMPORT = 1 };
+
+// whether <frame> runs the function <name> of the import system's file
+// (importlib/_bootstrap_external.py, which every CPython holds frozen)
+static int py_runs(void *frame, const char *name) {
+    int r = LOOK_UNKNOWN;
+    void *code = py.attr(frame, "f_code");
+    void *file = code ? py.attr(code, "co_filename") : NULL;
+    void *func = file ? py.attr(code, "co_name") : NULL;
+    const char *f = func ? py.utf8(file) : NULL, *n = f ? py.utf8(func) : NULL;
+    if (n) r = strcmp(f, "<frozen importlib._bootstrap_external>") == 0 && strcmp(n, name) == 0;
+    if (func) py.decref(func);
+    if (file) py.decref(file);
+    if (code) py.decref(code);
+    return r;
+}
+
+// Whether this thread is in <func>, called by the import system's find_spec
+// (LOOK_IMPORT, and <path> is <dir>/<the module's name>), in anything else
+// (LOOK_OTHER), or cannot be told. Python calls stat and opendir with its
+// lock released: it is taken here for the look, so this is never called with
+// the shim's own lock held.
+static int py_import(const char *func, const char *dir, char *path, size_t size) {
+    pthread_once(&py_once, py_find);
+    // no thread state: not a thread of Python's, or the interpreter is not
+    // up yet
+    if (!py.ok || !py.this_thread()) return LOOK_OTHER;
+    int gil = py.ensure(), r = LOOK_UNKNOWN;
+    if (!py.err()) {
+        void *frame = py.frame(), *back = NULL, *locals = NULL, *full = NULL;
+        r = frame ? py_runs(frame, func) : LOOK_OTHER;
+        if (r == LOOK_IMPORT) {
+            back = py.attr(frame, "f_back");
+            r = back ? py_runs(back, "find_spec") : LOOK_UNKNOWN;
+        }
+        if (r == LOOK_IMPORT) {
+            r = LOOK_UNKNOWN;
+            locals = py.attr(back, "f_locals");
+            full = locals ? py.item(locals, "fullname") : NULL;
+            const char *name = full ? py.utf8(full) : NULL;
+            const char *dot = name ? strrchr(name, '.') : NULL;
+            if (dot) name = dot + 1;
+            if (name && *name && !strpbrk(name, "/\n")) {
+                int n = snprintf(path, size, "%s/%s", dir, name);
+                if (n > 0 && (size_t)n < size) r = LOOK_IMPORT;
+            }
+        }
+        if (full) py.decref(full);
+        if (locals) py.decref(locals);
+        if (back) py.decref(back);
+        py.err_clear();
+    }
+    py.release(gil);
+    return r;
+}
+
+// the directories the import system listed in this process, by the hash of
+// the path it gave; under the lock. One that finds no room is a listing of
+// the program's own.
+static unsigned long long import_dirs[256];
+static unsigned import_dirs_n;
+static int import_dir(unsigned long long h, int add) {
+    if (!add && !__atomic_load_n(&import_dirs_n, __ATOMIC_ACQUIRE)) return 0;
+    if (!locked()) return 0;
+    unsigned i = 0;
+    while (i < import_dirs_n && import_dirs[i] != h) i++;
+    int in = i < import_dirs_n;
+    if (!in && add && i < sizeof import_dirs / sizeof *import_dirs) {
+        import_dirs[i] = h;
+        __atomic_store_n(&import_dirs_n, i + 1, __ATOMIC_RELEASE);
+        in = 1;
+    }
+    lock_give();
+    return in;
+}
+
+// the path this thread looked at last, by its hash
+static __thread unsigned long long last_look;
+
+static void note(char kind, int dirfd, const char *p) {
+    if (p && *p && dirfd == AT_FDCWD && (kind == 's' || kind == 'd')) {
+        const char *dir = getenv("ROWTRACE_DIR");
+        unsigned long long h = dir && *dir && !is_git ? fnv(p, strlen(p)) : 0;
+        char path[PATH_MAX];
+        if (kind == 's') {
+            last_look = h;
+            if (h && import_dir(h, 0)) {
+                int r = py_import("_path_stat", p, path, sizeof path);
+                if (r == LOOK_IMPORT) write_event('n', dirfd, path);
+                // perhaps a search whose name is not known: the listing counts
+                if (r == LOOK_UNKNOWN) write_event('d', dirfd, p);
+            }
+        } else if (h && h == last_look && py_import("_fill_cache", p, path, sizeof path) == LOOK_IMPORT &&
+                   import_dir(h, 1)) {
+            write_event('n', dirfd, path);
+            kind = 'i';
+        }
+    }
+    write_event(kind, dirfd, p);
 }
 
 // at the start of each program: its file (`e`, which ready() writes in each

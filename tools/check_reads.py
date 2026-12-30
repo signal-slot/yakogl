@@ -32,6 +32,7 @@ and writes the record:
 
     {"commit": <commit>, "rows": {<label>: {
         "files": [...], "dirs": [...], "probes": [...],
+        "imports": [...],
         "git": ["names"|"contents"], "ls_names": [...], "ls_contents": [...],
         "cargo": {"args": [...], "manifests": [...], "probes": [...], "build": [...]}}}}
 
@@ -44,6 +45,14 @@ and writes the record:
   reads a file when it is there): a new file at that path, or under it,
   can change the row. A path .gitignore ignores is not kept (build output,
   scratch); a new file there is not answered by the record (plan);
+- a directory that only Python's import system listed is not in `dirs`
+  (issue #35151): it lists each directory of sys.path it searches, and takes
+  from the listing only whether the module's name is there. `imports` has
+  those names, `<directory>/<name>` with no suffix, for every module looked
+  for in a directory of the tree, found there or not. rowtrace.c tells such a
+  listing (`i`, with the names in `n` lines) from the program's own (`d`:
+  os.listdir, os.scandir, glob, pathlib); a listing it cannot tell is a `d`,
+  and a directory that any process of the row listed itself is in `dirs`;
 - a git command in the tree (its own opens and looks are not counted, its
   words are; the opens and looks of a program it starts are counted, also
   when that program goes on in the trace file of git's fork): commit
@@ -201,6 +210,12 @@ reached by:
   `dirs`: the directory that holds the path's first component that is new
   (added) or gone (removed);
 - an added path that is one of its `probes`, or under one;
+- an added or removed path that gives or takes one of its `imports`: the
+  path, or a directory that is new or gone with it, is the name itself (a
+  package) or the name with a module's suffix (`json.py`, `json.pyc`,
+  `json.abi3.so`): a tools/json.py beside a script that imports json. A
+  record without `imports` (made before the field) has the directory in
+  `dirs` and is reached by every new name there, as before;
 - an added path cargo would find as a target of a package (cargo's
   discovery is not traced: a root tests/<t>.rs, tests/<t>/main.rs, the same
   under examples/, benches/, src/bin/; a package's build.rs, src/main.rs,
@@ -261,7 +276,7 @@ reached.
 Why a new file reaches no other row: a row's run can only differ when
 something it reads differs. A new file is read only by being listed (a
 directory listing, `git ls-files`), by being looked for by its name (a
-probe), or through a file the row already reads that names it, and that
+probe, an import), or through a file the row already reads that names it, and that
 file then changes too, in this diff or in the change since the record
 (drift). An added path .gitignore ignores is the one the record cannot
 answer for (its probes are not kept): `every <path>`, and check.sh runs
@@ -274,7 +289,7 @@ record a pull request's run is given; <record.json> itself when there is
 no second file). For each read of each row of <record.json>, a change of
 that path must reach the row by plan's rules (Change.reaches) on the
 selection: a file it read, modified; a new name in a directory it listed;
-the path it looked for, added; a pathspec of `git ls-files` or `git grep`,
+the path it looked for, added; a module it looked for, added; a pathspec of `git ls-files` or `git grep`,
 or the whole tree's names or contents, read in the selection by the same or
 a wider one. A row the selection has no record of runs for any change, so
 its reads are covered. A read of the row's cargo is covered by the same
@@ -284,7 +299,7 @@ is not covered is a line
 
     row <label> reads tracked path <path> (<kind>), not covered
 
-(`looks for path` for a probe, `every tracked path's names|contents` for a
+(`looks for path` for a probe or an import, `every tracked path's names|contents` for a
 git read of the whole tree) and the exit is 1; otherwise 0. The paths are
 taken in the tree of <record.json>'s commit, which must be here. With no
 file (its gate row, declared above): a row of a recording run
@@ -398,7 +413,7 @@ def read_events(tdir):
                 kind, _, text = line.rstrip("\n").partition(" ")
                 if kind == "P":
                     parent = parent or text
-                elif kind in ("o", "s", "d", "x", "g", "e"):
+                elif kind in ("o", "s", "d", "n", "x", "g", "e"):
                     events.append((kind, text))
         procs[name] = (parent, events)
     return procs
@@ -697,7 +712,8 @@ def row_reads(fields, procs, tree, root, files, dirs):
     label, verdict, proc, deps, program = fields[0], fields[1], fields[2], fields[3], fields[4:]
     if verdict != "ok":
         return None
-    r = {"files": set(), "dirs": set(), "probes": set(), "git": set(), "ls_names": set(), "ls_contents": set()}
+    r = {"files": set(), "dirs": set(), "probes": set(), "imports": set(), "git": set(), "ls_names": set(),
+         "ls_contents": set()}
     ran_cargo, units = False, set()
     args = cargo_words(program)
     exe_of = {}
@@ -742,6 +758,11 @@ def row_reads(fields, procs, tree, root, files, dirs):
                 continue
             rel = rel_of(text, root)
             if rel is None or rel == ".git" or rel.startswith(".git/"):
+                continue
+            if kind == "n":
+                # a module looked for: whether the name is there, not a look
+                # at a path (a file found is opened, a line of its own)
+                r["imports"].add(rel)
                 continue
             if rel in files or rel in dirs:
                 # cargo's own looks and listings: its reads are its units'
@@ -810,6 +831,7 @@ def row_reads(fields, procs, tree, root, files, dirs):
     # and so are the pathspecs that name such a path (a self-test asking
     # whether its scratch file is tracked)
     r["probes"] -= ignored(sorted(p for p in r["probes"] if p))
+    r["imports"] -= ignored(sorted(r["imports"]))
     for k in ("ls_names", "ls_contents"):
         r[k] -= ignored(sorted(p for p in r[k] if p and not any(c in p for c in "*?[")))
     r = {k: sorted(v) for k, v in r.items()}
@@ -1049,6 +1071,18 @@ def listing_dir(path, tree):
     return None
 
 
+def module_name(path):
+    """The name Python's import system finds <path> by in its directory, as
+    `imports` has it (<directory>/<name>): a directory's own, a module file's
+    without its suffix (.py, .pyc, .so and the longer ones that end in .so);
+    None for any other. A module's name has no dot."""
+    d, base = os.path.split(path)
+    stem, dot, rest = base.partition(".")
+    if not stem or (dot and rest not in ("py", "pyc", "so") and not rest.endswith(".so")):
+        return None
+    return os.path.join(d, stem)
+
+
 class Change:
     """The paths of a change against the tree before it (files, dirs): a
     path not in it is added, one in it that does not exist after (not in
@@ -1073,6 +1107,15 @@ class Change:
             while p and p not in self.new:
                 self.new.add(p)
                 p = os.path.dirname(p)
+        # the module names that came or went: those of the added (removed)
+        # paths and of the directories that are new (gone) with them
+        self.modules = set()
+        for paths, tree in ((self.add, before), (self.rem, self.after)):
+            for p in paths:
+                while p and p not in tree[0] and p not in tree[1]:
+                    self.modules.add(module_name(p))
+                    p = os.path.dirname(p)
+        self.modules.discard(None)
 
     def reaches(self, r):
         if not self.changed:
@@ -1081,6 +1124,8 @@ class Change:
         if "contents" in git or ("names" in git and self.named):
             return True
         if not self.new.isdisjoint(r.get("probes", [])) or not self.listings.isdisjoint(r.get("dirs", [])):
+            return True
+        if not self.modules.isdisjoint(r.get("imports", [])):
             return True
         rf = set(r.get("files", []))
         if any(p in rf for p in self.changed):
@@ -1959,6 +2004,7 @@ class Cover:
         self.files = set(s.get("files", []))
         self.dirs = set(s.get("dirs", []))
         self.probes = set(s.get("probes", []))
+        self.imports = set(s.get("imports", []))
         self.ls_contents = list(s.get("ls_contents", []))
         self.ls_contents_set = set(self.ls_contents)
         self.ls_names = list(s.get("ls_names", []))
@@ -1995,6 +2041,12 @@ class Cover:
                 if p in self.probes:
                     return True
                 p = os.path.dirname(p)
+        if self.imports:
+            p = path
+            while p and p not in self.before[0] and p not in self.before[1]:
+                if module_name(p) in self.imports:
+                    return True
+                p = os.path.dirname(p)
         if self.dirs and self._listing(path) in self.dirs:
             return True
         return any(spec_match(path, sp) for sp in self.ls_names)
@@ -2012,6 +2064,11 @@ class Cover:
             while new in self.before[0] or new in self.before[1]:
                 new += "-"
             return self.change(new)
+        if kind == "imports":
+            # a module of that name added; its file may be there already, and
+            # then another of its names (a package) is the new one
+            return path in self.imports or os.path.dirname(path) in self.dirs or bool(self.git) or \
+                any(spec_match(path + ".py", sp) for sp in self.ls_names + self.ls_contents)
         # git: what a pathspec or the whole tree read is read by the same or more
         if kind == "git":
             return self.contents or path in self.git
@@ -2032,7 +2089,7 @@ def uncovered(record, sel, before):
         if label not in sel:
             continue
         cover = Cover(sel[label], before)
-        for kind in ("files", "dirs", "probes", "git", "ls_names", "ls_contents"):
+        for kind in ("files", "dirs", "probes", "imports", "git", "ls_names", "ls_contents"):
             for path in r.get(kind, []):
                 if not cover.read(kind, path):
                     out.append((label, kind, path))
@@ -2082,7 +2139,7 @@ def check(args):
     for label, kind, path in bad:
         if kind == "git":
             print("row %s reads every tracked path's %s (git), not covered" % (label, path))
-        elif kind in ("probes", "cargo probes"):
+        elif kind in ("probes", "imports", "cargo probes"):
             print("row %s looks for path %s (%s), not covered" % (label, path, kind))
         else:
             print("row %s reads tracked path %s (%s), not covered" % (label, path or ".", kind))

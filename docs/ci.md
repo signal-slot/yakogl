@@ -317,6 +317,23 @@ reached; K added path(s) cargo would find as a target`.
 plan, a reached and an unreached row for each rule, the #25243 case among
 them.
 
+**A Python import is not a listing** (issue #35151). Python's import system
+lists every directory of `sys.path` it searches and takes from the listing
+only whether the module's name is there, so a script that imports a module
+from `tools/` looked as if it read the names of `tools/`, and any file added
+there reached its row. The library tells the two apart by the Python code
+that is running when the directory is opened: a listing by the import system
+is not in the row's `dirs`, and the names it was asked for are in the
+record's `imports` (`tools/json`), found there or not. A path the change adds
+or removes reaches the row when it gives or takes one of those names: the
+module's file (`tools/json.py`, a `.pyc` or `.so`) or the package's directory
+(`tools/json/`), so a new module that shadows an imported one is seen. The
+script's own listings (`os.listdir`, `os.scandir`, `glob`, `pathlib`) reach
+the row by any new name, also in a directory it imports from, and so does a
+listing the library cannot tell. A record made before the field has the
+directory among those listed, and its rows are reached as before until the
+next recording run.
+
 **A manifest or a build script's file** reaches a cargo test row only when
 it changes the row's build (issue #35151). Cargo opens every `Cargo.toml` of
 the workspace and `Cargo.lock` for any build, and a file that build scripts
