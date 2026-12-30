@@ -101,6 +101,13 @@
 # is of the other kind is refused, exit 2. The Mali back end draws a 4x
 # window surface with depth and stencil (src/mali/frame.rs, hooks.rs
 # window_msaa), so no further switch is needed.
+# --run also reads the config from those .config files and writes
+# <out-dir>/image-gl-config.txt: CONFIG_DEQP_GL_CONFIG_NAME="rgba8888d24s8ms4"
+# for the multisample image, ="" for a single-sampled one (no file when no
+# image has a .config). tools/cts/ok3572-tree-slice.py names the multisample
+# config in the slice's scope line from it; a directory without the file is a
+# single-sampled image. Images of both kinds in one <img-dir>, or a resume into
+# an <out-dir> whose file names the other config, are refused, exit 2.
 HERE=$(cd "$(dirname "$0")" && pwd)
 BUILDER=${OK3572_DEQP_BUILDER:-$HERE/deqp-tree-images.sh}
 case "${MALI_SHADER_NIR:-1}" in
@@ -126,6 +133,24 @@ ok_nir_want() { [ "${MALI_SHADER_NIR:-1}" = 0 ] && echo n || echo y; }
 # ok_variant_lines STATE: image-variant.txt's key lines for an ok_nir_of state
 ok_variant_lines() {
 	printf 'variant=%s\nCONFIG_YAKOGL_MALI_SHADER_NIR=%s\n' "$([ "$1" = n ] && echo oldwalks)" "$1"
+}
+# ok_ms4_of IMGDIR: y, n, unknown or mixed, as ok_nir_of: the multisample
+# config in the images' .config
+ok_ms4_of() {
+	local c ny=0 nn=0
+	for c in "$1"/*/zephyr/.config; do
+		[ -f "$c" ] || continue
+		if grep -qx 'CONFIG_DEQP_GL_CONFIG_NAME="rgba8888d24s8ms4"' "$c"; then ny=1; else nn=1; fi
+	done
+	if [ $ny = 1 ] && [ $nn = 1 ]; then echo mixed
+	elif [ $ny = 1 ]; then echo y
+	elif [ $nn = 1 ]; then echo n
+	else echo unknown
+	fi
+}
+# ok_gl_config_line STATE: image-gl-config.txt's key line for y or n
+ok_gl_config_line() {
+	printf 'CONFIG_DEQP_GL_CONFIG_NAME="%s"\n' "$([ "$1" = y ] && echo rgba8888d24s8ms4)"
 }
 # ---- --run: the tree on the board, one U-Boot cycle per row -------------------
 #
@@ -304,6 +329,14 @@ ok_run() {
 		rdie "$out/image-variant.txt records $(grep '^variant=' "$out/image-variant.txt"), the images of $img are $(ok_variant_lines "$nir" | head -1): runs of two kinds of image never share a record directory; use a fresh <out-dir>"
 	fi
 	echo "$OK_TAG image: CONFIG_YAKOGL_MALI_SHADER_NIR=$nir ($out/image-variant.txt)"
+	# the EGL config of the images, likewise
+	local ms4
+	ms4=$(ok_ms4_of "$img")
+	[ "$ms4" != mixed ] || rdie "the images of $img are of both kinds (the multisample config and not): the images of one directory are all of one kind"
+	if [ "$ms4" != unknown ] && [ -f "$out/image-gl-config.txt" ] && [ "$(grep -v '^#' "$out/image-gl-config.txt")" != "$(ok_gl_config_line "$ms4")" ]; then
+		rdie "$out/image-gl-config.txt records $(grep -v '^#' "$out/image-gl-config.txt"), the images of $img are $(ok_gl_config_line "$ms4"): runs of two kinds of image never share a record directory; use a fresh <out-dir>"
+	fi
+	[ "$ms4" != y ] || echo "$OK_TAG image: $(ok_gl_config_line y) ($out/image-gl-config.txt)"
 	# the board
 	if [ -z "${BOARD_HOST:-}" ] && [ -n "${RESOURCE_OK3572_C_SSH:-}" ]; then
 		export BOARD_HOST=$RESOURCE_OK3572_C_SSH
@@ -323,6 +356,12 @@ ok_run() {
 			echo "# ok3572-deqp-images.sh --run: the image that ran, from $img/*/zephyr/.config"
 			ok_variant_lines "$nir"
 		} > "$out/image-variant.txt" || rdie "cannot write $out/image-variant.txt"
+		if [ "$ms4" != unknown ]; then
+			{
+				echo "# ok3572-deqp-images.sh --run: the EGL config of the image that ran, from $img/*/zephyr/.config"
+				ok_gl_config_line "$ms4"
+			} > "$out/image-gl-config.txt" || rdie "cannot write $out/image-gl-config.txt"
+		fi
 		# the table that was read: the slice writer names it in its scope line
 		local tabrel
 		tabrel=$(realpath -m -- "$table")
