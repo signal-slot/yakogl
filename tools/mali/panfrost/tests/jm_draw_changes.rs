@@ -1,0 +1,840 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! What the application changes between two draws of one program reaches the
+//! GPU, and nothing else of the draw changes with it. The arch-7 back end
+//! keeps a program's tables, its place in the frame and the descriptors that
+//! draws repeat (src/mali/backend_jm.rs `KeptTables`, src/mali/arch.rs
+//! `JmProgramCache`, src/mali/jm/packed.rs); a kept value that outlived a
+//! change would draw the picture of the draw before.
+//!
+//! Each case draws one program with a value, another one and the first one
+//! again in one frame over the G31 mock, and reads the three jobs back
+//! through their descriptors to the bytes that these name.
+//!
+//! `cargo test -p yakogl-mali-panfrost --test jm_draw_changes`, with and
+//! without `--features report-es2`
+
+use std::collections::BTreeMap;
+use std::ffi::{c_void, CString};
+use std::ptr::{null, null_mut};
+use std::sync::{Mutex, MutexGuard};
+
+use yakogl::gl::buffer::{glBindBuffer, glBufferData, glGenBuffers};
+use yakogl::gl::consts::*;
+use yakogl::gl::draw::{glDrawArrays, glDrawElements};
+use yakogl::gl::egl::*;
+use yakogl::gl::egl_consts::*;
+use yakogl::gl::framebuffer::{
+    glBindFramebuffer, glBindRenderbuffer, glCheckFramebufferStatus, glFramebufferRenderbuffer, glGenFramebuffers,
+    glGenRenderbuffers, glRenderbufferStorage,
+};
+use yakogl::gl::program::*;
+use yakogl::gl::shader::{glCompileShader, glCreateShader, glShaderSource};
+use yakogl::gl::state::*;
+use yakogl::gl::texture::{glBindTexture, glGenTextures, glTexImage2D, glTexParameteri};
+use yakogl::gl::vertex::{
+    glDisableVertexAttribArray, glEnableVertexAttribArray, glVertexAttrib4f, glVertexAttribPointer,
+};
+use yakogl::mali::genxml::v7::{
+    Attribute, AttributeBuffer, AttributeBufferContinuationNpot, AttributeType, Blend, ComputeJob, Draw, Format,
+    FragmentJob, FragmentJobPayload, IndexType, IndexedVertexJob, Invocation, JobHeader, JobType, Primitive,
+    PrimitiveSize, RendererState, RgbRenderTarget, Sampler, SurfaceWithStride, Texture, TilerJob, UniformBuffer,
+    Viewport,
+};
+use yakogl_mali_panfrost::jm_walk::{unpack_renderer_state, Memory, Stage};
+use yakogl_mali_panfrost::mock_g31;
+
+const VS: &str = "attribute vec4 p;\nattribute vec4 a;\nuniform vec4 off;\nuniform float scale[2];\n\
+                  varying vec4 v;\nvoid main() { gl_Position = p * scale[1] + off; v = a; }\n";
+const FS: &str = "precision highp float;\nvarying vec4 v;\nuniform vec4 tint;\nuniform sampler2D t;\n\
+                  void main() { gl_FragColor = texture2D(t, v.xy) * tint; }\n";
+/// The same interface with a varying read twice: other code.
+const FS_OTHER: &str = "precision highp float;\nvarying vec4 v;\nuniform vec4 tint;\nuniform sampler2D t;\n\
+                        void main() { gl_FragColor = texture2D(t, v.xy) * tint + v; }\n";
+
+/// The library is single-threaded; the tests of this file take turns.
+static TURN: Mutex<()> = Mutex::new(());
+
+/// A test's turn: its context goes with it, of which EGL has a few only.
+struct Turn(#[allow(dead_code)] MutexGuard<'static, ()>);
+
+impl Turn {
+    fn take() -> Turn {
+        Turn(TURN.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        no_context();
+    }
+}
+
+/// The current context and its surface destroyed, if there is one.
+fn no_context() {
+    // SAFETY: EGL 1.5's calls on this thread.
+    unsafe {
+        let (dpy, ctx, surf) = (eglGetDisplay(null_mut()), eglGetCurrentContext(), eglGetCurrentSurface(EGL_DRAW));
+        if !ctx.is_null() {
+            eglMakeCurrent(dpy, null_mut(), null_mut(), null_mut());
+            assert_eq!((eglDestroyContext(dpy, ctx), eglDestroySurface(dpy, surf)), (1, 1));
+        }
+    }
+}
+
+/// An ES `version` context with a 64x64 framebuffer of colour, depth and
+/// stencil, current, in place of the test's before: its state is GL's initial
+/// one.
+fn context(version: i32) {
+    mock_g31::install();
+    // SAFETY: EGL 1.5's and GL ES 2.0's calls on this thread; the attribute
+    // lists end with EGL_NONE.
+    unsafe {
+        let dpy = eglGetDisplay(null_mut());
+        assert_eq!(eglInitialize(dpy, null_mut(), null_mut()), 1);
+        no_context();
+        let attribs = [EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT, EGL_NONE];
+        let (mut cfg, mut n) = (null_mut(), 0);
+        assert!(eglChooseConfig(dpy, attribs.as_ptr(), &mut cfg, 1, &mut n) == 1 && n == 1);
+        let surf = eglCreatePbufferSurface(dpy, cfg, [EGL_WIDTH, 64, EGL_HEIGHT, 64, EGL_NONE].as_ptr());
+        let ctx = eglCreateContext(dpy, cfg, null_mut(), [EGL_CONTEXT_CLIENT_VERSION, version, EGL_NONE].as_ptr());
+        assert_eq!(eglMakeCurrent(dpy, surf, surf, ctx), 1);
+        let (mut fbo, mut rb) = (0, [0; 2]);
+        glGenFramebuffers(1, &mut fbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glGenRenderbuffers(2, rb.as_mut_ptr());
+        for (r, format) in rb.into_iter().zip([GL_RGBA8, GL_DEPTH24_STENCIL8_OES]) {
+            glBindRenderbuffer(GL_RENDERBUFFER, r);
+            glRenderbufferStorage(GL_RENDERBUFFER, format, 64, 64);
+        }
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb[0]);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, rb[1]);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, rb[1]);
+        assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
+        glViewport(0, 0, 64, 64);
+    }
+}
+
+/// `vs` and `fs` linked, `p` and `a` at locations 0 and 1, and in use.
+unsafe fn program(vs: &str, fs: &str) -> u32 {
+    let p = glCreateProgram();
+    for (kind, text) in [(GL_VERTEX_SHADER, vs), (GL_FRAGMENT_SHADER, fs)] {
+        let s = glCreateShader(kind);
+        let text = CString::new(text).unwrap();
+        glShaderSource(s, 1, &text.as_ptr(), null());
+        glCompileShader(s);
+        glAttachShader(p, s);
+    }
+    glBindAttribLocation(p, 0, c"p".as_ptr());
+    glBindAttribLocation(p, 1, c"a".as_ptr());
+    glLinkProgram(p);
+    let mut ok = 0;
+    glGetProgramiv(p, GL_LINK_STATUS, &mut ok);
+    assert_eq!(ok, 1, "{fs}");
+    glUseProgram(p);
+    p
+}
+
+unsafe fn at(p: u32, name: &str) -> i32 {
+    let name = CString::new(name).unwrap();
+    let l = glGetUniformLocation(p, name.as_ptr());
+    assert!(l >= 0, "{name:?}");
+    l
+}
+
+/// A 2D texture of `w`x`h` texels of the byte `v`, bound.
+unsafe fn texture(w: i32, h: i32, v: u8) -> u32 {
+    let mut t = 0;
+    glGenTextures(1, &mut t);
+    glBindTexture(GL_TEXTURE_2D, t);
+    let texels = vec![v; (4 * w * h) as usize];
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA as i32, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, texels.as_ptr().cast());
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR as i32);
+    t
+}
+
+/// A buffer of `n` floats from `first` up, bound to `target`.
+unsafe fn floats(first: f32, n: usize) -> u32 {
+    let v: Vec<f32> = (0..n).map(|k| first + k as f32).collect();
+    let mut b = 0;
+    glGenBuffers(1, &mut b);
+    glBindBuffer(GL_ARRAY_BUFFER, b);
+    glBufferData(GL_ARRAY_BUFFER, 4 * n as isize, v.as_ptr().cast(), GL_STATIC_DRAW);
+    b
+}
+
+/// The program, its uniforms, its texture and its two arrays set, as every
+/// case starts.
+unsafe fn scene() -> u32 {
+    let p = program(VS, FS);
+    glUniform4f(at(p, "off"), 0.5, 0.25, 0.0, 1.0);
+    glUniform1fv(at(p, "scale[0]"), 2, [3.0f32, 5.0].as_ptr());
+    glUniform4f(at(p, "tint"), 0.125, 0.375, 0.625, 0.875);
+    texture(4, 4, 0x40);
+    floats(100.0, 64);
+    for l in 0..2 {
+        glEnableVertexAttribArray(l);
+        glVertexAttribPointer(l, 4, GL_FLOAT, 0, 32, (16 * l as usize) as *const c_void);
+    }
+    p
+}
+
+/// What a job gives the GPU, by the name of the part: each descriptor's
+/// fields, an address followed to the bytes it names.
+type Seen = BTreeMap<String, String>;
+
+struct Reader(Memory);
+
+impl Reader {
+    fn bytes(&self, gpu: u64, len: usize) -> &[u8] {
+        self.0.read(gpu, len).unwrap_or_else(|| panic!("{len} bytes at {gpu:#x}"))
+    }
+
+    fn array<const N: usize>(&self, gpu: u64) -> &[u8; N] {
+        self.bytes(gpu, N).try_into().unwrap()
+    }
+
+    fn words(&self, gpu: u64, n: usize) -> String {
+        if n == 0 {
+            return String::new();
+        }
+        let w = self.bytes(gpu, 4 * n).as_chunks::<4>().0.iter();
+        w.map(|w| format!("{:08x}", u32::from_le_bytes(*w))).collect::<Vec<_>>().join(" ")
+    }
+
+    /// The attribute buffer at `gpu`, and how it moves from one vertex or
+    /// instance to the next.
+    fn attribute_buffer(&self, gpu: u64) -> (String, AttributeBuffer) {
+        let bytes: &[u8; AttributeBuffer::LENGTH] = self.array(gpu);
+        let arms: &[&str] = match AttributeType(u32::from(bytes[0]) & 0x3f) {
+            AttributeType::_1D_MODULUS => &["Divisor"],
+            AttributeType::_1D_POT_DIVISOR => &["Divisor R"],
+            AttributeType::_1D_NPOT_DIVISOR => &["Divisor R", "Divisor E"],
+            _ => &[],
+        };
+        let b = AttributeBuffer::unpack_as(bytes, arms).unwrap();
+        let mut step = format!("{:?} {} {} {}", b.type_, b.divisor, b.divisor_r, b.divisor_e);
+        if b.type_ == AttributeType::_1D_NPOT_DIVISOR {
+            let next = self.array(gpu + AttributeBuffer::LENGTH as u64);
+            let c = AttributeBufferContinuationNpot::unpack(next).unwrap();
+            step += &format!(" {:#x} {}", c.divisor_numerator, c.divisor);
+        }
+        (step, b)
+    }
+
+    /// One stage's part of a job: its draw descriptor `d`.
+    fn stage(&self, s: &str, d: &Draw, vertices: usize, out: &mut Seen) {
+        let mut put = |what: String, v: String| assert!(out.insert(format!("{s} {what}"), v).is_none());
+        let stage = if s == "vs" { Stage::Vertex } else { Stage::Fragment };
+        let mut r = unpack_renderer_state(self.array(d.state), stage).unwrap();
+        put("words".into(), self.words(d.push_uniforms, 2 * r.preload.uniform_count as usize));
+        for i in 0..r.properties.uniform_buffer_count as usize {
+            let u = UniformBuffer::unpack(self.array(d.uniform_buffers + (i * UniformBuffer::LENGTH) as u64)).unwrap();
+            put(format!("block {i}"), self.words(u.pointer, if u.pointer == 0 { 0 } else { 4 * u.entries as usize }));
+        }
+        for i in 0..r.shader.attribute_count as usize {
+            let a = Attribute::unpack(self.array(d.attributes + (i * Attribute::LENGTH) as u64)).unwrap();
+            put(format!("attribute {i} format"), format!("{:?}", Format(a.format >> 12)));
+            if a.format >> 12 == Format::CONSTANT.0 {
+                continue;
+            }
+            let b = d.attribute_buffers + (a.buffer_index as usize * AttributeBuffer::LENGTH) as u64;
+            let (step, b) = self.attribute_buffer(b);
+            put(format!("attribute {i} step"), step);
+            let rows = (0..vertices).map(|v| {
+                let at = b.pointer + a.offset as u64 + v as u64 * u64::from(b.stride);
+                self.words(at, 4)
+            });
+            put(format!("attribute {i} values"), rows.collect::<Vec<_>>().join(" "));
+            put(format!("attribute {i} stride"), b.stride.to_string());
+        }
+        for i in 0..r.shader.texture_count as usize {
+            let mut t = Texture::unpack(self.array(d.textures + (i * Texture::LENGTH) as u64)).unwrap();
+            let f = SurfaceWithStride::unpack(self.array(t.surfaces)).unwrap();
+            t.surfaces = 0;
+            put(format!("texture {i}"), format!("{t:?} {} {}", f.row_stride, f.surface_stride));
+            put(format!("texture {i} texel"), self.words(f.pointer, 1));
+            let s = Sampler::unpack(self.array(d.samplers + (i * Sampler::LENGTH) as u64)).unwrap();
+            put(format!("sampler {i}"), format!("{s:?}"));
+        }
+        if s == "fs" {
+            let v = Viewport::unpack(self.array(d.viewport)).unwrap();
+            put("viewport".into(), format!("{v:?}"));
+            let b = self.words(d.state + RendererState::LENGTH as u64, Blend::LENGTH / 4);
+            put("blend".into(), b);
+            put("faces".into(), format!("{:?}", (d.front_face_ccw, d.cull_front_face, d.cull_back_face)));
+            put("query".into(), format!("{:?} {:#x}", d.occlusion_query, d.occlusion));
+        }
+        put("instance size".into(), d.instance_size.to_string());
+        put("code".into(), self.words(r.shader.shader & !15, 32));
+        r.shader.shader = 0;
+        r.secondary_shader = 0;
+        put("state".into(), format!("{r:?}"));
+    }
+
+    /// The draws of the chain at `head`.
+    fn draws(&self, mut head: u64) -> Vec<Seen> {
+        let mut out = Vec::new();
+        let mut vertex: Option<Draw> = None;
+        while head != 0 {
+            let h = JobHeader::unpack(self.array(head)).unwrap();
+            let draw = |at: usize| Draw::unpack(self.array(head + at as u64)).unwrap();
+            let (invocation, primitive, size, fs) = match h.type_ {
+                JobType::INDEXED_VERTEX => {
+                    vertex = Some(draw(IndexedVertexJob::VERTEX_DRAW_OFFSET));
+                    (
+                        IndexedVertexJob::INVOCATION_OFFSET,
+                        IndexedVertexJob::PRIMITIVE_OFFSET,
+                        IndexedVertexJob::PRIMITIVE_SIZE_OFFSET,
+                        draw(IndexedVertexJob::FRAGMENT_DRAW_OFFSET),
+                    )
+                }
+                JobType::VERTEX => {
+                    vertex = Some(draw(ComputeJob::DRAW_OFFSET));
+                    head = h.next;
+                    continue;
+                }
+                JobType::TILER => (
+                    TilerJob::INVOCATION_OFFSET,
+                    TilerJob::PRIMITIVE_OFFSET,
+                    TilerJob::PRIMITIVE_SIZE_OFFSET,
+                    draw(TilerJob::DRAW_OFFSET),
+                ),
+                _ => {
+                    head = h.next;
+                    continue;
+                }
+            };
+            let vs = vertex.take().expect("a vertex part");
+            let mut seen = Seen::new();
+            /* the instances less one stand above the vertices less one */
+            let i = Invocation::unpack(self.array(head + invocation as u64)).unwrap();
+            let above = |v: u32| v.checked_shr(i.workgroups_z_shift).unwrap_or(0);
+            let vertices =
+                (i.invocations - above(i.invocations).checked_shl(i.workgroups_z_shift).unwrap_or(0)) as usize + 1;
+            seen.insert("vertices".into(), vertices.to_string());
+            seen.insert("instances".into(), (above(i.invocations) + 1).to_string());
+            let mut p = Primitive::unpack(self.array(head + primitive as u64)).unwrap();
+            let bytes = match p.index_type {
+                IndexType::UINT16 => 2 * p.index_count as usize,
+                IndexType::UINT32 => 4 * p.index_count as usize,
+                _ => 0,
+            };
+            if bytes != 0 {
+                seen.insert("indices".into(), format!("{:?}", self.bytes(p.indices, bytes)));
+            }
+            p.indices = 0;
+            seen.insert("primitive".into(), format!("{p:?} {}", fs.offset_start));
+            let s = PrimitiveSize::unpack_as(self.array(head + size as u64), &["Fixed Sized"]).unwrap();
+            seen.insert("line width".into(), format!("{s:?}"));
+            self.stage("vs", &vs, vertices, &mut seen);
+            self.stage("fs", &fs, vertices, &mut seen);
+            out.push(seen);
+            head = h.next;
+        }
+        out
+    }
+}
+
+/// The draws of one frame, `draws` made between a clear and a flush.
+fn frame(draws: impl FnOnce()) -> Vec<Seen> {
+    let before = mock_g31::with(|m| m.kicks.len());
+    // SAFETY: GL ES 2.0's calls on the current context.
+    unsafe {
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+        draws();
+        glFlush();
+        assert_eq!(glGetError(), GL_NO_ERROR);
+    }
+    assert_eq!(yakogl::backend::yakogl_draws_refused(), 0);
+    mock_g31::with(|m| {
+        assert_eq!(m.kicks.len(), before + 1, "one frame");
+        let mut mem = Memory::new();
+        for (gpu, bytes, _) in &m.bufs {
+            mem.add(*gpu, bytes.to_vec());
+        }
+        Reader(mem).draws(m.kicks[before].vertex_tiler)
+    })
+}
+
+unsafe fn triangle() {
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+}
+
+/// Three draws in one frame, `set(0)`, `set(1)` and `set(0)` before them:
+/// the parts of `changed`, and no other, differ between the first two, and
+/// the third is the first again. The second draw, for the caller's look at a
+/// value.
+fn check(name: &str, changed: &[&str], mut set: impl FnMut(usize), draw: unsafe fn()) -> Seen {
+    let seen = frame(|| {
+        for k in [0, 1, 0] {
+            set(k);
+            // SAFETY: a draw on the current context.
+            unsafe { draw() };
+        }
+    });
+    let [first, second, third] = <[Seen; 3]>::try_from(seen).unwrap_or_else(|s| panic!("{name}: {} draws", s.len()));
+    assert_eq!(first, third, "{name}: the first value again");
+    let differ: Vec<&str> = (first.keys().chain(second.keys()))
+        .filter(|k| first.get(*k) != second.get(*k))
+        .map(String::as_str)
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    assert_eq!(differ, changed, "{name}\n{first:#?}\n{second:#?}");
+    second
+}
+
+fn hex(v: f32) -> String {
+    format!("{:08x}", v.to_bits())
+}
+
+#[test]
+fn a_change_between_two_draws_reaches_the_gpu() {
+    let _turn = Turn::take();
+    context(2);
+    // SAFETY: GL ES 2.0's calls on the current context, with live pointers.
+    unsafe {
+        let p = scene();
+        let (off, scale, tint) = (at(p, "off"), at(p, "scale[0]"), at(p, "tint"));
+
+        /* the viewport: its descriptor's box and the vertex shader's words */
+        let s = check(
+            "glViewport",
+            &["fs viewport", "vs block 1", "vs words"],
+            |k| glViewport(8 * k as i32, 0, 16, 16),
+            triangle,
+        );
+        assert!(s["fs viewport"].contains("scissor_minimum_x: 8"), "{}", s["fs viewport"]);
+        glViewport(0, 0, 64, 64);
+        let s = check(
+            "glDepthRangef",
+            &["fs viewport", "vs block 1", "vs words"],
+            |k| glDepthRangef(0.0, [1.0, 0.5][k]),
+            triangle,
+        );
+        assert!(s["fs viewport"].contains("maximum_z: 0.5"), "{}", s["fs viewport"]);
+        glDepthRangef(0.0, 1.0);
+        glEnable(GL_SCISSOR_TEST);
+        let s = check("glScissor", &["fs viewport"], |k| glScissor(0, 0, [16, 24][k], 16), triangle);
+        assert!(s["fs viewport"].contains("scissor_maximum_x: 23"), "{}", s["fs viewport"]);
+        glDisable(GL_SCISSOR_TEST);
+
+        /* the uniforms of both stages, the array's second element too */
+        let s = check("a vertex uniform", &["vs words"], |k| glUniform4f(off, 9.0 + k as f32, 0.0, 0.0, 1.0), triangle);
+        assert!(s["vs words"].contains(&hex(10.0)), "{}", s["vs words"]);
+        let s = check(
+            "a uniform array",
+            &["vs words"],
+            |k| glUniform1fv(scale, 2, [1.0f32, 7.0 + k as f32].as_ptr()),
+            triangle,
+        );
+        assert!(s["vs words"].contains(&hex(8.0)), "{}", s["vs words"]);
+        let s =
+            check("a fragment uniform", &["fs words"], |k| glUniform4f(tint, 11.0 + k as f32, 0., 0., 1.), triangle);
+        assert!(s["fs words"].contains(&hex(12.0)), "{}", s["fs words"]);
+
+        /* the texture: another image, another size, another sampler state */
+        let t = [texture(4, 4, 0x11), texture(4, 4, 0x22), texture(8, 2, 0x11)];
+        let s = check("another texture", &["fs texture 0 texel"], |k| glBindTexture(GL_TEXTURE_2D, t[k]), triangle);
+        assert_eq!(s["fs texture 0 texel"], "22222222");
+        let s = check("another size", &["fs texture 0"], |k| glBindTexture(GL_TEXTURE_2D, t[2 * k]), triangle);
+        assert!(s["fs texture 0"].contains("width: 8, height: 2"), "{}", s["fs texture 0"]);
+        let wrap = |k: usize| {
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, [GL_REPEAT, GL_CLAMP_TO_EDGE][k] as i32);
+        };
+        check("glTexParameteri", &["fs sampler 0"], wrap, triangle);
+        /* an image given again between two draws, of another size */
+        let image = |k: usize| {
+            let (w, h) = [(4, 4), (2, 2)][k];
+            let texels = [0x33u8; 64];
+            let bytes = texels.as_ptr().cast();
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA as i32, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, bytes);
+        };
+        let s = check("glTexImage2D", &["fs texture 0"], image, triangle);
+        assert!(s["fs texture 0"].contains("width: 2, height: 2"), "{}", s["fs texture 0"]);
+
+        /* the arrays */
+        let array = |size: i32, stride: i32, at: usize| {
+            glVertexAttribPointer(1, size, GL_FLOAT, 0, stride, at as *const c_void);
+        };
+        let values = "vs attribute 1 values";
+        let s = check("an array's offset", &[values], |k| array(4, 32, 16 + 4 * k), triangle);
+        assert!(s[values].starts_with(&hex(105.0)), "{}", s[values]);
+        check("an array's stride", &["vs attribute 1 stride", values], |k| array(4, [32, 48][k], 16), triangle);
+        let s = check("an array's size", &["vs attribute 1 stride", values], |k| array([4, 2][k], 32, 16), triangle);
+        /* the GL core widens the two components, the rest (0, 1) */
+        assert!(s[values].starts_with(&[hex(104.0), hex(105.0), hex(0.0), hex(1.0)].join(" ")), "{}", s[values]);
+        array(4, 32, 16);
+        let buffers = [floats(200.0, 64), floats(300.0, 64)];
+        let other = |k: usize| {
+            glBindBuffer(GL_ARRAY_BUFFER, buffers[k]);
+            array(4, 32, 16);
+        };
+        let s = check("another buffer", &[values], other, triangle);
+        assert!(s[values].starts_with(&hex(304.0)), "{}", s[values]);
+        glDisableVertexAttribArray(1);
+        let s = check("glVertexAttrib4f", &[values], |k| glVertexAttrib4f(1, 1.0 + k as f32, 0., 0., 1.), triangle);
+        assert!(s[values].starts_with(&hex(2.0)), "{}", s[values]);
+        glEnableVertexAttribArray(1);
+
+        /* the fragment state */
+        check("glColorMask", &["fs blend", "fs state"], |k| glColorMask(1, 1 - k as u8, 1, 1), triangle);
+        glColorMask(1, 1, 1, 1);
+        check(
+            "glEnable(GL_BLEND)",
+            &["fs blend", "fs state"],
+            |k| {
+                glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+                [glDisable as unsafe extern "C" fn(u32), glEnable][k](GL_BLEND)
+            },
+            triangle,
+        );
+        glEnable(GL_BLEND);
+        check("glBlendFunc", &["fs blend"], |k| glBlendFunc(GL_ONE, [GL_ONE, GL_SRC_COLOR][k]), triangle);
+        /* one constant for the four channels is the descriptor's */
+        glBlendFunc(GL_CONSTANT_COLOR, GL_ZERO);
+        check(
+            "glBlendColor",
+            &["fs blend", "fs block 1", "fs words"],
+            |k| {
+                let c = [0.25, 0.5][k];
+                glBlendColor(c, c, c, c)
+            },
+            triangle,
+        );
+        glDisable(GL_BLEND);
+        glEnable(GL_STENCIL_TEST);
+        let s = check("glStencilFunc", &["fs state"], |k| glStencilFunc(GL_EQUAL, 1 + k as i32, 0xff), triangle);
+        assert!(s["fs state"].contains("reference_value: 2"), "{}", s["fs state"]);
+        glDisable(GL_STENCIL_TEST);
+        glEnable(GL_DEPTH_TEST);
+        check("glDepthFunc", &["fs state"], |k| glDepthFunc([GL_LESS, GL_GREATER][k]), triangle);
+        check("glDepthMask", &["fs state"], |k| glDepthMask(k as u8), triangle);
+        glDisable(GL_DEPTH_TEST);
+        glEnable(GL_POLYGON_OFFSET_FILL);
+        let s = check("glPolygonOffset", &["fs state"], |k| glPolygonOffset(1.0 + k as f32, 0.0), triangle);
+        assert!(s["fs state"].contains("depth_factor: 2.0"), "{}", s["fs state"]);
+        glPolygonOffset(0.0, 0.0);
+        glDisable(GL_POLYGON_OFFSET_FILL);
+        glEnable(GL_CULL_FACE);
+        check("glCullFace", &["fs faces"], |k| glCullFace([GL_BACK, GL_FRONT][k]), triangle);
+        glDisable(GL_CULL_FACE);
+        unsafe fn lines() {
+            glDrawArrays(GL_LINES, 0, 2);
+        }
+        check("glLineWidth", &["line width"], |k| glLineWidth(1.0 + k as f32), lines);
+
+        /* the indices, from an element buffer */
+        let mut eb = [0; 2];
+        glGenBuffers(2, eb.as_mut_ptr());
+        for (b, v) in eb.into_iter().zip([[0u16, 1, 2], [2, 1, 0]]) {
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, b);
+            glBufferData(GL_ELEMENT_ARRAY_BUFFER, 6, v.as_ptr().cast(), GL_STATIC_DRAW);
+        }
+        unsafe fn elements() {
+            glDrawElements(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, null());
+        }
+        check("other indices", &["indices"], |k| glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, eb[k]), elements);
+    }
+}
+
+/// Blend constants a descriptor cannot hold (they differ by channel) are the
+/// blend shader's, which reads them from the fragment stage's sysvals or has
+/// them in its code: the second draw's constants are in one of the two.
+#[test]
+fn a_blend_shader_s_constant_reaches_the_gpu() {
+    let _turn = Turn::take();
+    context(2);
+    // SAFETY: as above.
+    unsafe {
+        scene();
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_CONSTANT_COLOR, GL_ZERO);
+        let seen = frame(|| {
+            for k in [0, 1, 0] {
+                glBlendColor([0.25, 0.75][k], 0.5, 0.5, 1.0);
+                triangle();
+            }
+        });
+        let own = |s: &Seen| -> Seen {
+            s.iter()
+                .filter(|(k, _)| k.starts_with("fs words") || k.starts_with("fs block"))
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect()
+        };
+        assert_ne!(own(&seen[0]), own(&seen[1]));
+        assert_eq!(own(&seen[0]), own(&seen[2]));
+        assert!(own(&seen[1]).values().any(|v| v.contains(&hex(0.75))), "{:?}", own(&seen[1]));
+    }
+}
+
+/// Programs drawn in turn, more of them than the back end keeps tables for,
+/// and one linked again under the same name between two draws: each draw has
+/// its own program's code, words and formats.
+#[test]
+fn a_draw_has_its_own_program_s_tables() {
+    let _turn = Turn::take();
+    context(2);
+    // SAFETY: as above.
+    unsafe {
+        scene();
+        let programs: Vec<u32> = (0..6)
+            .map(|k| {
+                let p = program(VS, if k % 2 == 0 { FS } else { FS_OTHER });
+                glUniform4f(at(p, "off"), 20.0 + k as f32, 0.0, 0.0, 1.0);
+                glUniform4f(at(p, "tint"), 40.0 + k as f32, 0.0, 0.0, 1.0);
+                glUniform1fv(at(p, "scale[0]"), 2, [1.0f32, 60.0 + k as f32].as_ptr());
+                p
+            })
+            .collect();
+        let order = [0, 1, 0, 1, 2, 3, 4, 5, 0, 5, 1];
+        let seen = frame(|| {
+            for k in order {
+                glUseProgram(programs[k]);
+                triangle();
+            }
+        });
+        assert_eq!(seen.len(), order.len());
+        for (s, k) in seen.iter().zip(order) {
+            for (part, v) in [("vs words", 20.0), ("vs words", 60.0), ("fs words", 40.0)] {
+                assert!(s[part].contains(&hex(v + k as f32)), "program {k}: {part} {}", s[part]);
+            }
+            assert_eq!(s["fs code"], seen[k % 2]["fs code"], "program {k}");
+        }
+        assert_ne!(seen[0]["fs code"], seen[1]["fs code"]);
+
+        /* linked again: the same name, the other fragment shader */
+        let p = program(VS, FS);
+        let link = |fs: &str| {
+            let mut shaders = [0u32; 2];
+            glGetAttachedShaders(p, 2, null_mut(), shaders.as_mut_ptr());
+            let text = CString::new(fs).unwrap();
+            glShaderSource(shaders[1], 1, &text.as_ptr(), null());
+            glCompileShader(shaders[1]);
+            glLinkProgram(p);
+            glUseProgram(p);
+        };
+        let s = frame(|| {
+            triangle();
+            link(FS_OTHER);
+            triangle();
+            link(FS);
+            triangle();
+        });
+        assert_eq!(s[0]["fs code"], seen[0]["fs code"]);
+        assert_eq!(s[1]["fs code"], seen[1]["fs code"]);
+        assert_eq!(s[2]["fs code"], seen[0]["fs code"]);
+    }
+}
+
+/// The scalar type of an ES 3.00 vertex input is its program's: programs
+/// whose sources differ in it alone, drawn in turn from one array.
+#[cfg(not(feature = "report-es2"))]
+#[test]
+fn an_input_s_type_is_its_program_s() {
+    use yakogl::gl::vertex::{glVertexAttribI4i, glVertexAttribIPointer};
+    let _turn = Turn::take();
+    context(3);
+    let vs = |t: &str| {
+        format!(
+            "#version 300 es\nin vec4 p;\nin {t}vec4 a;\nout vec4 v;\nvoid main() {{ gl_Position = p; v = vec4(a); }}\n"
+        )
+    };
+    let fs = "#version 300 es\nprecision highp float;\nin vec4 v;\nout vec4 c;\nvoid main() { c = v; }\n";
+    // SAFETY: as above.
+    unsafe {
+        let programs = ["i", "u"].map(|t| program(&vs(t), fs));
+        floats(1.0, 64);
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, 4, GL_FLOAT, 0, 32, null());
+        glEnableVertexAttribArray(1);
+        let kinds = [GL_INT, GL_UNSIGNED_INT];
+        let set = |k: usize| {
+            glUseProgram(programs[k]);
+            glVertexAttribIPointer(1, 4, kinds[k], 32, 16 as *const c_void);
+        };
+        let formats = |seen: Vec<Seen>| seen.iter().map(|s| s["vs attribute 1 format"].clone()).collect::<Vec<_>>();
+        let want = [Format::RGBA32I, Format::RGBA32UI, Format::RGBA32I].map(|f| format!("{f:?}"));
+        let seen = frame(|| {
+            for k in [0, 1, 0] {
+                set(k);
+                triangle();
+            }
+        });
+        assert_eq!(formats(seen), want);
+
+        glUseProgram(programs[0]);
+        glDisableVertexAttribArray(1);
+        let values = "vs attribute 1 values";
+        let s = check("glVertexAttribI4i", &[values], |k| glVertexAttribI4i(1, 7 + k as i32, 0, 0, 1), triangle);
+        assert!(s[values].starts_with("00000008 00000000"), "{}", s[values]);
+    }
+}
+
+/// An occlusion query that begins, ends or is another one between two draws
+/// of a program: each draw names its own query's counter, or none, and the
+/// rest of it is as without. A shader that discards updates the depth late
+/// under a query, so its Renderer State changes with it, and back.
+#[cfg(not(feature = "report-es2"))]
+#[test]
+fn a_draw_has_its_own_occlusion_query() {
+    use yakogl::gl::es3::{glBeginQuery, glEndQuery, glGenQueries};
+    const DISCARDS: &str = "precision highp float;\nvarying vec4 v;\nuniform vec4 tint;\nuniform sampler2D t;\n\
+                            void main() { if (v.x > 0.5) discard; gl_FragColor = texture2D(t, v.xy) * tint; }\n";
+    let _turn = Turn::take();
+    context(3);
+    // SAFETY: GL ES 3.0's calls on the current context, with live pointers.
+    unsafe {
+        scene();
+        for (fs, late) in [(FS, false), (DISCARDS, true)] {
+            program(VS, fs);
+            let mut q = [0; 2];
+            glGenQueries(2, q.as_mut_ptr());
+            /* the query of each draw, and one query over two of them */
+            let of = [None, Some(0), None, Some(1), Some(1), None];
+            let seen = frame(|| {
+                let mut open = None;
+                for k in of {
+                    if open != k {
+                        if open.is_some() {
+                            glEndQuery(GL_ANY_SAMPLES_PASSED);
+                        }
+                        if let Some(k) = k {
+                            glBeginQuery(GL_ANY_SAMPLES_PASSED, q[k]);
+                        }
+                        open = k;
+                    }
+                    triangle();
+                }
+            });
+            assert_eq!(seen.len(), of.len());
+            let query = |k: usize| seen[k]["fs query"].as_str();
+            assert_eq!(query(0), "OcclusionMode(0) 0x0");
+            assert!(query(1).starts_with("OcclusionMode(1) 0x") && query(3).starts_with("OcclusionMode(1) 0x"));
+            assert_ne!(query(1), query(3), "two queries, two counters");
+            assert_eq!((query(2), query(4), query(5)), (query(0), query(3), query(0)));
+            let rest = |k: usize| {
+                let mut s = seen[k].clone();
+                s.remove("fs query");
+                let state = s.remove("fs state").unwrap();
+                (s, state)
+            };
+            for (k, of) in of.iter().enumerate().skip(1) {
+                assert_eq!(rest(k).0, rest(0).0, "draw {k}");
+                assert_eq!(rest(k).1 != rest(0).1, late && of.is_some(), "draw {k}: the Renderer State");
+            }
+            assert_eq!(rest(1).1, rest(3).1);
+        }
+    }
+}
+
+/// The instances of a draw and how far an array moves with them.
+#[cfg(not(feature = "report-es2"))]
+#[test]
+fn the_instances_and_divisors_are_the_draw_s_own() {
+    use std::sync::atomic::{AtomicI32, Ordering::Relaxed};
+    use yakogl::gl::draw::glDrawArraysInstanced;
+    use yakogl::gl::vertex::glVertexAttribDivisor;
+    static INSTANCES: AtomicI32 = AtomicI32::new(1);
+    unsafe fn instanced() {
+        glDrawArraysInstanced(GL_TRIANGLES, 0, 3, INSTANCES.load(Relaxed));
+    }
+    let _turn = Turn::take();
+    context(3);
+    // SAFETY: as above.
+    unsafe {
+        scene();
+        let (step, stride, values) = ("vs attribute 1 step", "vs attribute 1 stride", "vs attribute 1 values");
+        let count = |of: [i32; 2]| move |k: usize| INSTANCES.store(of[k], Relaxed);
+        /* 3 vertices take the place of 4, so `Instance Size` is 4 */
+        let s = check("2 and 3 instances", &["instances"], count([2, 3]), instanced);
+        assert_eq!((s["instances"].as_str(), s["vertices"].as_str()), ("3", "3"));
+        let s = check(
+            "one and 3 instances",
+            &["fs instance size", "instances", "vs attribute 0 step", step, "vs instance size"],
+            count([1, 3]),
+            instanced,
+        );
+        assert_eq!((s["vs instance size"].as_str(), s["fs instance size"].as_str()), ("4", "4"));
+        INSTANCES.store(3, Relaxed);
+        for of in [[0, 1], [1, 2], [1, 3], [3, 5], [0, 3]] {
+            let s = check(
+                &format!("glVertexAttribDivisor {of:?}"),
+                &[step],
+                |k| glVertexAttribDivisor(1, of[k]),
+                instanced,
+            );
+            /* a divisor times 4 that is no power of two takes two records */
+            let npot = !of[1].is_power_of_two();
+            assert_eq!(s[step].starts_with(&format!("{:?} ", AttributeType::_1D_NPOT_DIVISOR)), npot, "{}", s[step]);
+        }
+        /* a draw of one instance reads a per-instance array's first element */
+        INSTANCES.store(1, Relaxed);
+        let s = check("a divisor, one instance", &[stride, values], |k| glVertexAttribDivisor(1, k as u32), instanced);
+        assert_eq!(s[stride], "0");
+        glVertexAttribDivisor(1, 0);
+    }
+}
+
+/// Frames into a linear target, an sRGB one and the linear one again with
+/// one blend state and one clear colour: the blend descriptor and the render
+/// target are the target's own, fixed-function and blend-shader blends, and
+/// the rest of the draw is the same.
+#[cfg(not(feature = "report-es2"))]
+#[test]
+fn an_srgb_target_has_its_own_blend_and_clear() {
+    let _turn = Turn::take();
+    context(3);
+    // SAFETY: as above.
+    unsafe {
+        scene();
+        let mut rb = [0; 2];
+        glGenRenderbuffers(2, rb.as_mut_ptr());
+        for (r, format) in rb.into_iter().zip([GL_RGBA8, GL_SRGB8_ALPHA8]) {
+            glBindRenderbuffer(GL_RENDERBUFFER, r);
+            glRenderbufferStorage(GL_RENDERBUFFER, format, 64, 64);
+        }
+        glClearColor(0.5, 0.25, 0.75, 0.5);
+        glEnable(GL_BLEND);
+        glBlendColor(0.25, 0.5, 0.75, 1.0);
+        for (name, from, to) in
+            [("fixed function", GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA), ("a blend shader", GL_CONSTANT_COLOR, GL_ZERO)]
+        {
+            glBlendFunc(from, to);
+            let seen = [0, 1, 0].map(|k: usize| {
+                glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb[k]);
+                assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
+                let mut s = frame(|| triangle()).remove(0);
+                s.insert("target".into(), render_target());
+                s
+            });
+            let differ: Vec<_> = seen[0].keys().filter(|k| seen[0].get(*k) != seen[1].get(*k)).collect();
+            assert_eq!(differ, ["fs blend", "target"], "{name}");
+            assert_eq!(seen[0], seen[2], "{name}: the linear target again");
+            /* linear 0.5, 0.25, 0.75 stored as they are, and encoded */
+            assert!(seen[0]["target"].ends_with("false 80bf4080"), "{}", seen[0]["target"]);
+            assert!(seen[1]["target"].ends_with("true 80e189bc"), "{}", seen[1]["target"]);
+        }
+    }
+}
+
+/// The last frame's colour target: its formats, its sRGB bit and its clear
+/// colour's word.
+#[cfg(not(feature = "report-es2"))]
+fn render_target() -> String {
+    mock_g31::with(|m| {
+        let mut mem = Memory::new();
+        for (gpu, bytes, _) in &m.bufs {
+            mem.add(*gpu, bytes.to_vec());
+        }
+        let r = Reader(mem);
+        let job = m.kicks.last().unwrap().fragment;
+        let f = FragmentJobPayload::unpack(r.array(job + FragmentJob::PAYLOAD_OFFSET as u64)).unwrap();
+        /* the parameters and the padding, then the depth/stencil's extension
+         * (tag bit 1), then the target */
+        let at = (f.framebuffer & !63) + 128 + if f.framebuffer & 2 != 0 { 64 } else { 0 };
+        let t = RgbRenderTarget::unpack(r.array(at)).unwrap();
+        format!("{:?} {:?} {} {:08x}", t.internal_format, t.writeback_format, t.srgb, t.clear.color_0)
+    })
+}

@@ -40,6 +40,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Debug;
 
+use yakogl_mali_genxml::pack::PackError;
 use yakogl_mali_genxml::v7::{
     Attribute, AttributeBuffer, AttributeType, Blend, BlendMode, ComputeJob, ComputeJobParameters, Draw, FragmentJob,
     FragmentJobPayload, FramebufferParameters, IndexType, IndexedVertexJob, Invocation, JobHeader, JobType,
@@ -403,6 +404,44 @@ fn flatten(debug: &str) -> Vec<(String, String)> {
     out
 }
 
+/// A Renderer State's fields, with the union arms its stage and message
+/// types pick.
+pub fn unpack_renderer_state(b: &[u8; 64], stage: Stage) -> Result<RendererState, PackError> {
+    let mut arms: Vec<String> = Vec::new();
+    match stage {
+        Stage::Vertex => {
+            for f in ["PC", "Position result address lo", "Position result address hi", "Vertex ID", "Instance ID"] {
+                arms.push(format!("Preload.Vertex.{f}"));
+                arms.push(format!("Secondary preload.Vertex.{f}"));
+            }
+            arms.push("Secondary shader".into());
+        }
+        Stage::Fragment => {
+            for f in ["PC", "Coverage", "Primitive ID", "Primitive flags", "Fragment position", "Sample mask/ID"] {
+                arms.push(format!("Preload.Fragment.{f}"));
+            }
+            for (k, bit) in [(1, 480), (2, 496)] {
+                arms.push(format!("Message Preload {k}.Type"));
+                let ty = u32::from(b[bit / 8]) & 0xf;
+                let fields: &[&str] = match MessageType(ty) {
+                    MessageType::LD_VAR => &["LD_VAR.Varying Index", "LD_VAR.Register Format", "LD_VAR.Num Components"],
+                    MessageType::VAR_TEX => &[
+                        "VAR_TEX.Varying Index",
+                        "VAR_TEX.Texture Index",
+                        "VAR_TEX.Register Format",
+                        "VAR_TEX.Skip",
+                        "VAR_TEX.Zero LOD",
+                    ],
+                    _ => &[],
+                };
+                arms.extend(fields.iter().map(|f| format!("Message Preload {k}.{f}")));
+            }
+        }
+    }
+    let arms: Vec<&str> = arms.iter().map(String::as_str).collect();
+    RendererState::unpack_as(b, &arms)
+}
+
 /// The walk: its lines and the first path of each address.
 struct Walk<'m> {
     mem: &'m Memory,
@@ -412,8 +451,9 @@ struct Walk<'m> {
     rt_count: u32,
 }
 
+/// The stage a draw descriptor is of.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Stage {
+pub enum Stage {
     Vertex,
     Fragment,
 }
@@ -679,42 +719,7 @@ impl Walk<'_> {
     /// pick; a fragment one's Blend descriptors after it.
     fn renderer_state(&mut self, path: &str, gpu: u64, stage: Stage) -> Option<RendererState> {
         let b = self.mem.array::<64>(gpu)?;
-        let mut arms: Vec<String> = Vec::new();
-        match stage {
-            Stage::Vertex => {
-                for f in ["PC", "Position result address lo", "Position result address hi", "Vertex ID", "Instance ID"]
-                {
-                    arms.push(format!("Preload.Vertex.{f}"));
-                    arms.push(format!("Secondary preload.Vertex.{f}"));
-                }
-                arms.push("Secondary shader".into());
-            }
-            Stage::Fragment => {
-                for f in ["PC", "Coverage", "Primitive ID", "Primitive flags", "Fragment position", "Sample mask/ID"] {
-                    arms.push(format!("Preload.Fragment.{f}"));
-                }
-                for (k, bit) in [(1, 480), (2, 496)] {
-                    arms.push(format!("Message Preload {k}.Type"));
-                    let ty = u32::from(b[bit / 8]) & 0xf;
-                    let fields: &[&str] = match MessageType(ty) {
-                        MessageType::LD_VAR => {
-                            &["LD_VAR.Varying Index", "LD_VAR.Register Format", "LD_VAR.Num Components"]
-                        }
-                        MessageType::VAR_TEX => &[
-                            "VAR_TEX.Varying Index",
-                            "VAR_TEX.Texture Index",
-                            "VAR_TEX.Register Format",
-                            "VAR_TEX.Skip",
-                            "VAR_TEX.Zero LOD",
-                        ],
-                        _ => &[],
-                    };
-                    arms.extend(fields.iter().map(|f| format!("Message Preload {k}.{f}")));
-                }
-            }
-        }
-        let arms: Vec<&str> = arms.iter().map(String::as_str).collect();
-        let rsd = match RendererState::unpack_as(&b, &arms) {
+        let rsd = match unpack_renderer_state(&b, stage) {
             Ok(r) => r,
             Err(e) => {
                 self.raw(&format!("{path}/rsd"), gpu, 64, &e.to_string());
