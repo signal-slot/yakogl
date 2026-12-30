@@ -70,6 +70,8 @@ the dEQP derivate cases draw a single attachment 0.
 Whether the GC7000UL's PE keeps all 32 bits of each word on a `G32R32F`
 plane of the 8-RT bank under `UIF32`, and tiles the bank's second target
 under `SINGLE_BUFFER(2)`: the family's cases pass on the Armadillo-X2
-(`tools/cts/log/2026-12-25-x2-gles3-9ec4c734-derivate/`). The host checks the words, the clear
+(the X2 records are the slices under `tools/cts/log/`, read with
+`python3 -I tools/cts/slices.py families --rules
+tools/cts/x2-gles3-families --board x2 --set gles3`). The host checks the words, the clear
 passes and that the planes round-trip bit for bit through the shadow; it
 does not run the GPU.

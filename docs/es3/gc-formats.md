@@ -181,10 +181,11 @@ de-interleaves at upload, and
 row's TE format) at the unit's slot and at a companion packed after the
 stage's own slots (`tests/es3_wide128_gc.rs`, `es3_wide128_planes_gc.rs`,
 `es3_wide128_slots_gc.rs`); the compiler joins the two look-ups. The board has
-sampled them: `tools/cts/log/2026-12-29-x2-gles3-622b54b4-rows68-83/` holds
-their `texture.format` cases, measured on the Armadillo-X2 in place of the
-i.MX8MP, in a run from before owned storage, so from the planes the removed
-twin made. A GL texture swizzle the planes cannot
+sampled them: their `texture.format` cases ran on the Armadillo-X2 in place of
+the i.MX8MP, before owned storage, so from the planes the removed twin made
+(the X2 records are the slices under `tools/cts/log/`, read with
+`python3 -I tools/cts/slices.py families --rules
+tools/cts/x2-gles3-families --board x2 --set gles3`). A GL texture swizzle the planes cannot
 express (a channel moved across the planes, or ZERO/ONE on a lane; ONE on
 alpha of a GL_RGB32* texture is fine, its stored alpha is 1) is refused by
 name (`its texture swizzle is not joined by the 128-bit planes`,
@@ -229,8 +230,7 @@ Left (nothing in the sampling classes; what stays is the board's):
 4. RGBA32F/I/UI as two planes (section 3), R32I/UI and RG32I/UI, and the
    narrow classes 30-39 are all in the mask; their dEQP `texture.format`
    cases have run on the board
-   (`tools/cts/log/2026-12-29-x2-gles3-622b54b4-rows68-83/`, measured on the
-   Armadillo-X2; a run from before owned storage). GL_RGBA32F is stored in the 128-bit class (`sized_format`'s
+   (measured on the Armadillo-X2, before owned storage). GL_RGBA32F is stored in the 128-bit class (`sized_format`'s
    `rgba32f_own_class`). The 32-bit integer texture colour attachments have
    `integer_texture_surface` rows (`6c5b004f`, `src/gl/framebuffer.rs`) and a
    host test (`tests/es3_int32_rt_gc.rs`; `docs/es3/int-rt-gc.md`).
