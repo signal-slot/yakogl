@@ -188,6 +188,7 @@ mod uniidx_mp;
 mod uniidx_types;
 mod varying_dynread;
 mod varying_lanes;
+mod varying_order;
 mod varyings_uniarray;
 mod vec_idx;
 mod vertex_g3;

@@ -333,6 +333,13 @@ pub(super) fn local_slot(m: &Module<'_>, l: usize) -> Option<Slot> {
     Some(Slot { holder: Holder::Output { k: o as u16, len }, k: j as u16 })
 }
 
+/// The array varying a fragment shader's input declaration `k` is an
+/// element of (inputs.rs).
+pub(super) fn input_array(m: &Module<'_>, k: usize) -> Option<Holder> {
+    let (first, _, len) = io_element(m.inputs, k)?;
+    Some(Holder::Input { k: first as u16, len })
+}
+
 /// The columns of the matrix whose column 0 is slot `s` of a local
 /// array or structure (a matrix element `a[1]`, a matrix member `s.m`),
 /// or `None` for a slot that is no matrix's column 0, or of a matrix that
@@ -1685,7 +1692,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// type, named as the declaration, of the declaration's qualifier
     /// (glsl_to_nir.cpp:468), an array varying's variable of the array's
     /// type at its first element's place.
-    fn holder_var(&mut self, h: Holder) -> Result<VarId, PassError> {
+    pub(super) fn holder_var(&mut self, h: Holder) -> Result<VarId, PassError> {
         let m = self.m;
         match h {
             Holder::Local { first, ty } => {

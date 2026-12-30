@@ -167,6 +167,16 @@ fn point_programs_are_mesa_s() {
     }
 }
 
+/// tools/mali/testdata/v7/varying_order: fragment shaders that read their
+/// varyings, arrays and a matrix, in another order than they declare them,
+/// and a vertex shader that writes them so. The packed inputs are loaded in
+/// the order of the declarations (from_ir/inputs.rs).
+#[test]
+#[cfg(not(feature = "report-es2"))] // GLSL ES 3.00
+fn varyings_read_in_another_order_are_mesa_s() {
+    programs_are_mesa_s("varying_order");
+}
+
 /// tools/mali/testdata/v7/returns: a `return` before the end of `main` or of
 /// the shader's own function: in a loop, in a loop of a loop, in a branch
 /// that returns on some paths only or on all, beside calls and other

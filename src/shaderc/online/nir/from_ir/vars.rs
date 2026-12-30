@@ -171,6 +171,20 @@ pub(super) fn frag_data_index_uses(m: &Module<'_>, uses: &mut [u16]) {
 }
 
 impl<'a> Tx<'_, '_, '_, 'a> {
+    /// The variable of the input declaration `k`, a scalar or vector of
+    /// `comps` components.
+    pub(super) fn input_var(&mut self, k: usize, comps: u8) -> Result<VarId, PassError> {
+        if self.inputs[k].is_none() {
+            let d = self.m.inputs[k];
+            let location = match d.slot() {
+                IoSlot::Attrib(l) => self.attrib_location(l, 1)?,
+                _ => self.varying_location(k)?,
+            };
+            self.inputs[k] = self.io_var(mode::SHADER_IN, &d, comps, 1, 0, location)?;
+        }
+        Ok(self.inputs[k])
+    }
+
     /// A `const_temp` of `values` (no precision, as glsl_to_nir.cpp:2843
     /// declares it); its initializer is stored at the end
     /// ([`Tx::initializers`]).
@@ -462,14 +476,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 if !matches!(slot, IoSlot::Attrib(_)) && link_varyings::several_declarations(m.inputs, k) {
                     return Err(shape("an array input varying"));
                 }
-                if self.inputs[k].is_none() {
-                    let location = match slot {
-                        IoSlot::Attrib(l) => self.attrib_location(l, 1)?,
-                        _ => self.varying_location(k)?,
-                    };
-                    self.inputs[k] = self.io_var(mode::SHADER_IN, &d, comps, 1, 0, location)?;
-                }
-                let deref = self.b.deref_var(self.inputs[k])?;
+                let var = self.input_var(k, comps)?;
+                let deref = self.b.deref_var(var)?;
                 let def = self.load_deref(deref, comps)?;
                 Ok(Val { def, swz: [0, 1, 2, 3] })
             }

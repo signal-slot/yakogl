@@ -141,6 +141,8 @@
 //!   `const_temp`s and their initializers, deref indices.
 //! - uniforms.rs: the uniforms declared in the order of the source
 //!   ([`Tx::declare_uniforms`]).
+//! - inputs.rs: a fragment shader's varyings, declared in the order of the
+//!   source ([`Tx::declare_inputs`]).
 //! - uniform_index.rs: a uniform array's element read at a run-time
 //!   index ([`Tx::uniform_index_load`]).
 //! - call.rs: the built-in calls: which ones are built ([`ONE_OPCODE`],
@@ -264,6 +266,7 @@ mod call;
 mod cf;
 mod folded_index;
 mod glsl_ir;
+mod inputs;
 mod int_bool;
 mod invariant;
 mod io_precision;
@@ -913,6 +916,7 @@ fn translate_into<'r, 'a>(
             pieces: user_calls::Pieces::new(m, user.bodies, pieces, arena)?,
         };
         t.declare_uniforms()?;
+        t.declare_inputs()?;
         /* the body, its control flow and its returns as cf.rs says */
         t.main_body(tree)?;
         let top = t.b.sh.block_first_instr(start);
