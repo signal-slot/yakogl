@@ -675,9 +675,20 @@ changed to NXP's Linux's values (same sources as above, tag
   `dphy_timing_default_cmp`; `sec-dsim.c:1006-1054`). For the panel's
   356.4 Mbit/s that is the 360 row (`sec_mipi_dphy_ln14lpp.h:196`). Before,
   `ip::dphy_timing::compute` gave the D-PHY minimums rounded up. Now
-  `samsung_dsim::IMX8MN.dphy_rows` holds NXP's row (`NXP_LN14LPP_360`),
-  picked by NXP's key (kHz rounded up, MHz to nearest, a row within 5 MHz).
-  In byte clocks (clk prepare/zero/post/trail, hs prepare/zero/trail, lpx,
+  `samsung_dsim::IMX8MN.dphy_rows` is NXP's whole table
+  (`samsung_dsim::NXP_LN14LPP_V1P2`, 203 rows, 2100 down to 80 Mbit/s in steps
+  of 10; `NXP_LN14LPP_360` is its 360 row), and `samsung_dsim::dphy_timing_for`
+  picks the row as NXP does (the rate in kHz rounded up, then in MHz to
+  nearest, the kernel's `bsearch`, a row within 5 MHz). The driver takes lane
+  rates of 80 to 1500 Mbit/s (`ip::dphy_timing`'s `RATE_MIN` and `RATE_MAX`)
+  and refuses any other with `EINVAL`; every rate in that range has a row, so
+  on the i.MX 8M Nano each takes NXP's (1080p's 891 Mbit/s the 890 row). A
+  rate with no row would get `compute`'s minimums. That is what the
+  i.MX 8M Plus gets at every rate: `IMX8MP.dphy_rows` is empty. NXP's halving
+  of the key for 1280x720@60 on two lanes (`sec-dsim.c:1019-1033`) is not
+  taken over.
+  The panel's words at 356.4 Mbit/s,
+  in byte clocks (clk prepare/zero/post/trail, hs prepare/zero/trail, lpx,
   hs exit):
 
   | | before | now (NXP's) |
@@ -691,11 +702,10 @@ changed to NXP's Linux's values (same sources as above, tag
 
   The escape clock was already NXP's (prescaler 3, `sec-dsim.c:1106-1108`).
   Mainline's samsung-dsim.c would give 2/12/9/3, 2/5/5, 2, 4; NXP's table
-  follows neither rule, so the row is taken as it stands. Only this one rate
-  uses NXP's row; every other rate (1080p's 891 Mbit/s included) and the
-  i.MX 8M Plus keep the minimums rounded up. The table is not copied. Host
-  tests: `wsd034_dphy_timings_and_escape_clock_are_nxp_linuxs`,
-  `the_nanos_row_covers_355_to_365_mhz_only`.
+  follows neither rule, so its rows are taken as they stand. Host tests:
+  `wsd034_dphy_timings_and_escape_clock_are_nxp_linuxs`,
+  `the_nanos_table_is_nxps_and_covers_every_rate`,
+  `phytiming_words_for_1080p_cvt_rb_and_the_panel_are_nxps_rows`.
 - **The ADV7535's CEC address (changed).** NXP's devicetree has
   `adi,addr-cec = <0x3b>` (`imx8mn-evk.dtsi:284`), so probe writes
   0xE1 = 0x76 (`adv7511_drv.c:1278-1279,1357-1358,1122-1123`). Earlier
