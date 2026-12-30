@@ -1555,7 +1555,7 @@ impl<'a> Emit<'_, 'a> {
                     Node::Instr(i) if i.0 == s.store || Some(i.0) == s.not => continue,
                     Node::If { then_, .. } if k == s.at => {
                         short = None;
-                        let cond = self.operands(&[s.cond], &[0x1], &mut out)?[0];
+                        let cond = self.operands(&[s.cond], &mut out)?[0];
                         let cond = Src { val: cond.val, swizzle: [cond.swizzle[0]; 4] };
                         let prec = self.m.prec_of(ValueId(s.store));
                         let ty = self.m.locals[s.local.0 as usize].ty;
@@ -1599,7 +1599,7 @@ impl<'a> Emit<'_, 'a> {
                         };
                         self.make_read(c, x, &mut out)?;
                     }
-                    let cond = self.operands(&[cond], &[0x1], &mut out)?[0];
+                    let cond = self.operands(&[cond], &mut out)?[0];
                     let then_ = self.list(then_, depth + 1)?;
                     let else_ = self.list(else_, depth + 1)?;
                     out.push(self.arena, Node::If { cond, then_, else_ }).map_err(oom)?;
@@ -1805,7 +1805,7 @@ impl<'a> Emit<'_, 'a> {
                         return Err(shape("a parameter whose argument's store the IR does not have at the call"));
                     };
                     let ty = self.m.locals[o.slot.0 as usize].ty;
-                    let x = self.operands(&[src], &[first_lanes(ty.comps)], out)?[0];
+                    let x = self.operands(&[src], out)?[0];
                     self.store(o.lowerp, ty, x, src.val, out)?;
                 }
                 /* a 16-bit array to its `lowerp` element by element, the
@@ -1832,7 +1832,7 @@ impl<'a> Emit<'_, 'a> {
                 for q in c.params {
                     match *q {
                         CallParam::Value { src, ty, .. } => {
-                            let s = self.operands(&[src], &[first_lanes(ty.comps)], out)?[0];
+                            let s = self.operands(&[src], out)?[0];
                             self.store(l, ty, s, src.val, out)?;
                             l += 1;
                         }
@@ -1898,7 +1898,7 @@ impl<'a> Emit<'_, 'a> {
                 if let Some(v) = c.ret.filter(|_| !p.slot) {
                     let s = match self.returned_param(k, v)? {
                         Some(s) => s,
-                        None => self.operands(&[v], &[first_lanes(c.ret_ty.comps)], out)?[0],
+                        None => self.operands(&[v], out)?[0],
                     };
                     let s = self.ctor_of_return(v, s, c.ret_ty, out)?;
                     /* a built-in's value through its `<name>_retval` */
@@ -1993,20 +1993,6 @@ impl<'a> Emit<'_, 'a> {
         (old == v && self.ready_reads(k, j) == 0 && self.param_of(v) == Some((k, j))).then_some((k, j, x))
     }
 
-    /// Of the lanes `lanes` an operation reads the old value `v` in, those
-    /// the variable of `v` has to hold ([`lanes_of`]): a constant's, which
-    /// an equal literal of the source may share. Another value is the
-    /// argument or the result alone; an operation the front end records
-    /// wider than its type (a select of `vec3(i)`: four lanes) names lanes
-    /// of it that nothing reads.
-    fn shared_lanes(&self, v: u32, lanes: u8) -> u8 {
-        if is_constant(self.m, ValueId(v)) {
-            lanes
-        } else {
-            0
-        }
-    }
-
     /// How many reads of the call `k`'s parameter `j` are ready.
     fn ready_reads(&self, k: u32, j: u8) -> usize {
         self.ready.as_slice().iter().filter(|r| r.0 == k && r.1 == j && r.2 != u32::MAX).count()
@@ -2037,10 +2023,8 @@ impl<'a> Emit<'_, 'a> {
 
     /// The old sources `srcs` of one operation read at this place, as new
     /// ones: a parameter's read of the innermost call whose body is being
-    /// made, a call's value after it, else the value's new number. `lanes`:
-    /// the lanes of each source the operation reads, a mask
-    /// ([`source_lanes`]).
-    fn operands(&mut self, srcs: &[Src], lanes: &[u8], out: &mut AVec<'a, Node>) -> Result<[Src; 8], PassError> {
+    /// made, a call's value after it, else the value's new number.
+    fn operands(&mut self, srcs: &[Src], out: &mut AVec<'a, Node>) -> Result<[Src; 8], PassError> {
         let _ = out;
         let mut new = [Src::id(ValueId(0)); 8];
         let mut keys = [None::<(u32, u8)>; 8];
@@ -2055,7 +2039,7 @@ impl<'a> Emit<'_, 'a> {
                 Src { val: ValueId(x), swizzle: s.swizzle }
             } else if let Some((k, j, x)) = self.shared_read(v) {
                 let (_, arg, ty) = self.param(k, j).ok_or(shape("a parameter's read of no value parameter"))?;
-                Src { val: ValueId(x), swizzle: param_lanes(arg, ty.comps, s.swizzle, self.shared_lanes(v, lanes[i]))? }
+                Src { val: ValueId(x), swizzle: param_lanes(arg, ty.comps, s.swizzle)? }
             } else if let Some((k, j)) = keys[i] {
                 if keys[..i].contains(&keys[i]) {
                     continue;
@@ -2068,10 +2052,7 @@ impl<'a> Emit<'_, 'a> {
                     if keys[o] != Some((k, j)) {
                         continue;
                     }
-                    new[o] = Src {
-                        val: ValueId(got[g]),
-                        swizzle: param_lanes(arg, ty.comps, x.swizzle, self.shared_lanes(x.val.0, lanes[o]))?,
-                    };
+                    new[o] = Src { val: ValueId(got[g]), swizzle: param_lanes(arg, ty.comps, x.swizzle)? };
                     g += 1;
                 }
                 continue;
@@ -2084,7 +2065,7 @@ impl<'a> Emit<'_, 'a> {
                 }
             };
         }
-        self.call_value_lanes(srcs, lanes, &keys, &mut new)?;
+        self.call_value_lanes(srcs, &keys, &mut new);
         Ok(new)
     }
 
@@ -2096,13 +2077,7 @@ impl<'a> Emit<'_, 'a> {
     /// instruction, whose form the record of the argument's value does not
     /// hold: a read of several lanes or one is no form, a read of one lane
     /// into several stays as recorded.
-    fn call_value_lanes(
-        &mut self,
-        srcs: &[Src],
-        read: &[u8],
-        keys: &[Option<(u32, u8)>; 8],
-        new: &mut [Src; 8],
-    ) -> Result<(), PassError> {
+    fn call_value_lanes(&mut self, srcs: &[Src], keys: &[Option<(u32, u8)>; 8], new: &mut [Src; 8]) {
         for (i, s) in srcs.iter().enumerate().take(8) {
             if keys[i].is_some() || self.group.as_slice().iter().any(|g| g.0 == s.val.0) {
                 continue;
@@ -2113,21 +2088,19 @@ impl<'a> Emit<'_, 'a> {
             if new[i].val.0 != self.closed[k] {
                 continue;
             }
-            new[i].swizzle = ret_lanes(ret, c.ret_ty.comps, s.swizzle, self.shared_lanes(s.val.0, read[i]))?;
+            new[i].swizzle = ret_lanes(ret, c.ret_ty.comps, s.swizzle);
             if self.empty(k as u32) {
                 let n = usize::from(c.ret_ty.comps.clamp(1, 4));
                 let lanes = new[i].swizzle;
                 self.set_read_form(new[i].val.0, &lanes[..n], Splat::None);
             }
         }
-        Ok(())
     }
 
     /// An operation's operands `old` read as `new`: a one-lane parameter
-    /// whose argument is a constant, read into several lanes. The front end
-    /// records no form of a constant's read (lower.rs `set_splat`), and
-    /// the body reads the parameter's variable: an operation's operand is
-    /// a scalar operand ([`Splat::Scalar`]), as nir_build_alu broadcasts it.
+    /// whose argument is a constant, read into several lanes. The body reads
+    /// the parameter's variable; without a form of its own the read is a
+    /// scalar operand ([`Splat::Scalar`]), as nir_build_alu broadcasts it.
     fn scalar_reads(&mut self, old: &[Src], new: &[Src]) {
         for (o, n) in old.iter().zip(new) {
             let konst = super::int_bool::is_konst(self.m, o.val);
@@ -2199,11 +2172,7 @@ impl<'a> Emit<'_, 'a> {
         }
         let got = self.take_reads(k, j, 1)?[0];
         let (_, arg, ty) = self.param(k, j).ok_or(shape("a parameter's read of no value parameter"))?;
-        let swizzle = lanes_of(
-            &arg.swizzle[..usize::from(ty.comps.clamp(1, 4))],
-            v.swizzle,
-            self.shared_lanes(v.val.0, first_lanes(self.calls[k as usize].ret_ty.comps)),
-        )?;
+        let swizzle = lanes_of(&arg.swizzle[..usize::from(ty.comps.clamp(1, 4))], v.swizzle);
         let n = usize::from(self.calls[k as usize].ret_ty.comps.clamp(1, 4));
         self.set_read_form(got, &swizzle[..n], Splat::Swizzle);
         Ok(Some(Src { val: ValueId(got), swizzle }))
@@ -2246,11 +2215,7 @@ impl<'a> Emit<'_, 'a> {
             if let Some((b, (first, count))) = builtin_of(m, i) {
                 let args: &[Src] =
                     m.origin_args.get(first as usize..(first + u32::from(count)) as usize).unwrap_or(&[]);
-                let mut lanes = [0u8; 8];
-                for (l, a) in lanes.iter_mut().zip(args) {
-                    *l = argument_lanes(m, i..=b, *a);
-                }
-                let new = self.operands(args, &lanes, out)?;
+                let new = self.operands(args, out)?;
                 for (j, a) in args.iter().enumerate() {
                     let x = new[j].val.0;
                     if self.param_of(a.val.0).is_some() {
@@ -2273,7 +2238,7 @@ impl<'a> Emit<'_, 'a> {
         if let Op::StoreLocal { local, src, index: None, .. } = op {
             if let Some(&c) = self.calls.iter().find(|c| c.slot == Some(local)) {
                 let ty = self.m.locals[local.0 as usize].ty;
-                let x = self.operands(&[src], &[first_lanes(ty.comps)], out)?[0];
+                let x = self.operands(&[src], out)?[0];
                 let x = self.ctor_of_return(src, x, ty, out)?;
                 /* a built-in's value through its `<b>_retval` */
                 let x = if bare_retval(self.m, &c, src) {
@@ -2327,8 +2292,7 @@ impl<'a> Emit<'_, 'a> {
                 _ => None,
             }
         });
-        let lanes = core::array::from_fn::<u8, 8, _>(|k| source_lanes(m, i, k));
-        let new = self.operands(&srcs[..ns], &lanes, out)?;
+        let new = self.operands(&srcs[..ns], out)?;
         self.product = None;
         if let Op::Alu(..) = op {
             self.scalar_reads(&srcs[..ns], &new[..ns]);
@@ -2393,32 +2357,24 @@ fn product_before(m: &Module<'_>, i: u32) -> Option<(u32, u32, usize)> {
 /// instruction of its own), the variable holds the returned lanes in
 /// order. A lane the returned value names twice is the same value in each
 /// place: the first is read.
-fn ret_lanes(ret: Src, comps: u8, read: [u8; 4], mask: u8) -> Result<[u8; 4], PassError> {
-    lanes_of(&ret.swizzle[..usize::from(comps.clamp(1, 4))], read, mask)
+fn ret_lanes(ret: Src, comps: u8, read: [u8; 4]) -> [u8; 4] {
+    lanes_of(&ret.swizzle[..usize::from(comps.clamp(1, 4))], read)
 }
 
 /// The places in `lanes` (a variable's lanes, by the value's lane each
 /// holds) of the value's lanes `read`: a lane's own place when it holds
-/// the lane read (a read whole stays whole), else the first that does. A
-/// lane of `mask`, the lanes the operation reads, that the variable does
-/// not hold is no read of the variable: the value is a constant, which an
-/// equal literal of the source has too.
-fn lanes_of(lanes: &[u8], read: [u8; 4], mask: u8) -> Result<[u8; 4], PassError> {
+/// the lane read (a read whole stays whole), else the first that does.
+/// (An operation the front end records wider than its type, a `?:`, names
+/// lanes the variable does not have, which nothing reads.)
+fn lanes_of(lanes: &[u8], read: [u8; 4]) -> [u8; 4] {
     let mut out = [0u8; 4];
     for (i, (o, &r)) in out.iter_mut().zip(&read).enumerate() {
-        *o = match (lanes.get(i), lanes.iter().position(|&l| l == r)) {
-            (Some(&l), _) if l == r => i as u8,
-            (_, Some(k)) => k as u8,
-            (_, None) if mask >> i & 1 == 0 => 0,
-            (_, None) => {
-                return Err(shape(
-                    "a literal equal to a constant argument or result, of lanes that one does not have (the IR has \
-                     one value for both)",
-                ));
-            }
+        *o = match lanes.get(i) {
+            Some(&l) if l == r => i as u8,
+            _ => lanes.iter().position(|&l| l == r).unwrap_or(0) as u8,
         };
     }
-    Ok(out)
+    out
 }
 
 /// The lanes of a parameter's variable a read of its argument `arg` (of
@@ -2426,67 +2382,14 @@ fn lanes_of(lanes: &[u8], read: [u8; 4], mask: u8) -> Result<[u8; 4], PassError>
 /// read's swizzle with the argument's (lower.rs `reswizzle`), the
 /// variable holds the argument's lanes in order. (The return of a body of
 /// no instruction reads it through [`lanes_of`], [`Emit::returned_param`].)
-fn param_lanes(arg: Src, comps: u8, read: [u8; 4], mask: u8) -> Result<[u8; 4], PassError> {
+fn param_lanes(arg: Src, comps: u8, read: [u8; 4]) -> Result<[u8; 4], PassError> {
     let lanes = &arg.swizzle[..usize::from(comps.clamp(1, 4))];
     if lanes.iter().enumerate().any(|(i, l)| lanes[..i].contains(l)) {
         return Err(shape(
             "a parameter whose argument names one lane twice (the IR does not say which the body reads)",
         ));
     }
-    lanes_of(lanes, read, mask)
-}
-
-/// The first `n` lanes, as a mask.
-fn first_lanes(n: u8) -> u8 {
-    ((1u16 << n.clamp(1, 4)) - 1) as u8
-}
-
-/// The lanes the instruction `i` reads its source `k` (in the order of
-/// `Op::for_each_src`) in, as a mask: the front end composes the swizzle of
-/// a lane no operation reads like the others.
-fn source_lanes(m: &Module<'_>, i: u32, k: usize) -> u8 {
-    use crate::shaderc::online::ir::{TexDim, TexLod};
-    match m.instrs[i as usize] {
-        Op::Alu(a, _) => match a {
-            AluOp::Fdot2 => 0x3,
-            AluOp::Fdot3 => 0x7,
-            /* they fold all four lanes */
-            AluOp::Fdot4 | AluOp::Bany | AluOp::Ball => 0xf,
-            _ => first_lanes(width(m, ValueId(i))),
-        },
-        Op::StoreLocal { index, write_mask, .. } if k == usize::from(index.is_some()) => write_mask,
-        Op::StoreOutput { slot, .. } => {
-            m.outputs.iter().find(|d| d.slot() == slot).map_or(0xf, |d| first_lanes(d.components))
-        }
-        Op::Tex { dim, shadow, proj, lod, .. } => {
-            let place = if dim == TexDim::D2 { 2 } else { 3 };
-            match (k, lod) {
-                (0, _) => first_lanes(place + u8::from(shadow)) | if proj { 0x8 } else { 0 },
-                (_, TexLod::Grad { .. }) => first_lanes(place),
-                _ => 0x1,
-            }
-        }
-        /* an index or a level */
-        _ => 0x1,
-    }
-}
-
-/// The lanes of the argument `a` the built-in's expansion of the
-/// instructions `steps` reads: those that name a lane of its value one of
-/// them reads.
-fn argument_lanes(m: &Module<'_>, steps: core::ops::RangeInclusive<u32>, a: Src) -> u8 {
-    let mut seen = 0u8;
-    for i in steps {
-        let mut k = 0;
-        m.instrs[i as usize].for_each_src(|s| {
-            let mask = source_lanes(m, i, k);
-            k += 1;
-            if s.val == a.val {
-                seen |= (0..4).filter(|c| mask >> c & 1 != 0).fold(0, |x, c| x | 1 << (s.swizzle[c] & 3));
-            }
-        });
-    }
-    (0..4).filter(|&c| seen >> (a.swizzle[c] & 3) & 1 != 0).fold(0, |x, c| x | 1 << c)
+    Ok(lanes_of(lanes, read))
 }
 
 /// The old value `i` is a compare of a run-time index's select (lower.rs

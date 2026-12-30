@@ -487,9 +487,13 @@ fn a_matrix_product_of_a_parameter_is_mesa_s() {
 /// `n * vec3(a, b, c)` in the body of `f(vec3(a, b, c).yz)`): the parameter's read has the
 /// argument's lanes and the literal its own, in a sum, a product, a dot product, `smoothstep`, `m * v` and
 /// `v * m`, of an integer, of a function that returns the constant, one that passes it on and
-/// one called twice (on arch 10, tests/mali_snir/plain_programs.rs).
+/// one called twice. Then every kind of reader of a constant argument: a `?:` (`select*`), a
+/// comparison, `any`, one lane into several (`lane*`, `scalar*`), a constructor, `mix`, a further
+/// call; and a function that returns a literal, equal to its argument or not (`return*`) (on arch
+/// 10, tests/mali_snir/plain_programs.rs).
 ///
-/// Revert check: give the argument the literal's value again (lower.rs `own_argument`).
+/// Revert check: give the argument or the result the literal's value again (lower.rs
+/// `own_constant`).
 #[test]
 fn a_literal_equal_to_an_argument_is_mesa_s() {
     programs_are_mesa_s("constargument");

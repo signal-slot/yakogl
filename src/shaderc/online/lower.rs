@@ -1446,8 +1446,8 @@ struct Lower<'x, 'a> {
     /// A built-in constant was read ([`ir::Module::reads_builtin_constant`]).
     reads_builtin_constant: bool,
     /// The constants that are no literal's: a read of a built-in constant
-    /// ([`Lower::builtin_constant`]) and a call's argument
-    /// ([`Lower::own_argument`]). [`Lower::const_value`] and
+    /// ([`Lower::builtin_constant`]) and a call's argument or result
+    /// ([`Lower::own_constant`]). [`Lower::const_value`] and
     /// [`Lower::int_const`] never give one of them for an equal literal.
     own_consts: AVec<'a, ValueId>,
     /// An index was folded ([`ir::Module::folds_an_index`]).
@@ -5522,7 +5522,7 @@ impl<'a> Lower<'_, 'a> {
                 && !assigns_to(self.ast, body, pname, &|_| false);
             let param = if aliasable {
                 let v = self.operand_at(arg, comps, out)?;
-                let v = self.own_argument(v, out)?;
+                let v = self.own_constant(v, out)?;
                 Local::alias(pname, v, comps)
             } else {
                 /* Allocated only now: deciding after the slot exists leaves
@@ -6094,6 +6094,7 @@ impl<'a> Lower<'_, 'a> {
                     Want::Value(_) => {
                         let w = self.width(e)?;
                         let v = self.value(e, w, out)?;
+                        let v = self.own_constant(v, out)?;
                         self.last_ret = Some(v);
                         self.returns.push(self.a, v.val)?;
                         Ok(Ret::Value(v))
@@ -6112,7 +6113,8 @@ impl<'a> Lower<'_, 'a> {
                      * build. */
                     Want::Nothing => {
                         let w = self.width(e)?;
-                        self.last_ret = Some(self.value(e, w, out)?);
+                        let v = self.value(e, w, out)?;
+                        self.last_ret = Some(self.own_constant(v, out)?);
                         Ok(Ret::Value(Src::id(ValueId(0))))
                     }
                 };
@@ -7397,13 +7399,14 @@ impl<'a> Lower<'_, 'a> {
         Ok(())
     }
 
-    /// The value `v` of an argument, for the parameter that aliases it: of a
-    /// constant, one of its own, in the parameter's lanes. The calls' record
-    /// ([`ir::UserCall`]) knows a read of the parameter by its value, and an
-    /// equal literal of the body or of the caller would be one with it, of
-    /// other lanes (`f(vec3(1.0, 2.0, 3.0).yz)`). A parameter passed on
-    /// stays the value it is.
-    fn own_argument(&mut self, v: Src, out: &mut AVec<'a, Node>) -> R<'a, Src> {
+    /// The value `v` of an argument, for the parameter that aliases it, or
+    /// of a `return`: of a constant, one of its own, in the lanes `v` reads.
+    /// The calls' record ([`ir::UserCall`]) knows a read of the parameter or
+    /// of the result by its value, and an equal literal of the body or of
+    /// the caller would be one with it, of other lanes
+    /// (`f(vec3(1.0, 2.0, 3.0).yz)`) or made elsewhere (`return 1.0;` of
+    /// `f(1.0)`). A parameter passed on or returned stays the value it is.
+    fn own_constant(&mut self, v: Src, out: &mut AVec<'a, Node>) -> R<'a, Src> {
         let op = match self.instrs.as_slice().get(v.val.0 as usize) {
             Some(&Op::ConstF32(b)) => Op::ConstF32(v.swizzle.map(|c| b[usize::from(c)])),
             Some(&Op::ConstI32(b)) => Op::ConstI32(v.swizzle.map(|c| b[usize::from(c)])),
@@ -10994,13 +10997,15 @@ impl<'a> Lower<'_, 'a> {
     /// Record that the source reads `v` in one lane into several in the
     /// form `k` ([`ir::Module::splat`]); a second form makes it
     /// [`ir::Splat::Mixed`], and [`ir::Splat::Chain`] absorbs any other (two
-    /// different inner swizzles make its inner swizzle unknown). A
-    /// constant is not recorded, but for a `Chain`: the reader makes each
-    /// read of one as wide as the read, which tells the other forms apart
-    /// already.
+    /// different inner swizzles make its inner swizzle unknown). A literal
+    /// is not recorded, but for a `Chain`: the reader makes each read of one
+    /// as wide as the read, which tells the other forms apart already. A
+    /// constant argument or result ([`Lower::own_constant`]) is read from a
+    /// variable, and is recorded.
     fn set_splat(&mut self, v: ValueId, k: ir::Splat) {
         let chain = |x: ir::Splat| matches!(x, ir::Splat::Chain { .. });
-        if !chain(k) && matches!(self.instrs.as_slice().get(v.0 as usize), Some(Op::ConstF32(_))) {
+        let literal = |i: &Op| matches!(i, Op::ConstF32(_)) && !self.own_consts.as_slice().contains(&v);
+        if !chain(k) && self.instrs.as_slice().get(v.0 as usize).is_some_and(literal) {
             return;
         }
         /* two forms other than a chain: one, or `Mixed` */
@@ -11133,6 +11138,10 @@ impl<'a> Lower<'_, 'a> {
         /* of several arguments: one scalar's is `Splat::Ctor` */
         let Expr::Call { args, .. } = *self.ast.expr(base) else { return };
         if args.len < 2 {
+            return;
+        }
+        /* a call's constant result (`f(a, b).yx`) is no constructor's */
+        if self.own_consts.as_slice().contains(&inner.val) {
             return;
         }
         if !matches!(self.types.of(base).base, BaseType::Vec(_) | BaseType::IVec(_) | BaseType::BVec(_))
@@ -19266,11 +19275,10 @@ mod origin_tests {
             let second = format!("{array}[1].");
             !m.uniforms.iter().any(|o| o.name.starts_with(&second))
         };
-        let constant_argument = |p: &ir::CallParam| match *p {
-            ir::CallParam::Value { src, .. } => {
-                matches!(m.def(src.val), Some(Op::ConstF32(_) | Op::ConstI32(_) | Op::ConstBool(_)))
-            }
-            _ => false,
+        let constant = |v: ValueId| matches!(m.def(v), Some(Op::ConstF32(_) | Op::ConstI32(_) | Op::ConstBool(_)));
+        let own_constant = |c: &ir::UserCall<'_>| {
+            c.ret.is_some_and(|r| constant(r.val))
+                || c.params.iter().any(|p| matches!(*p, ir::CallParam::Value { src, .. } if constant(src.val)))
         };
         let mut forms = Vec::new();
         for (name, holds) in [
@@ -19284,8 +19292,8 @@ mod origin_tests {
             ("a computed matrix argument's local", m.locals.iter().any(|l| l.name == ir::MATRIX_ARG)),
             /* `ir::RetRun` */
             ("a returned structure's variables", m.user_calls.iter().any(|c| c.ret_run.is_some())),
-            /* `Lower::own_argument` */
-            ("a constant argument's own value", m.user_calls.iter().any(|c| c.params.iter().any(constant_argument))),
+            /* `Lower::own_constant` */
+            ("a constant argument's or result's own value", m.user_calls.iter().any(own_constant)),
             /* `Lower::uniform_leaf` */
             ("a select in a uniform array of one structure", m.uniforms.iter().any(one_structure)),
         ] {

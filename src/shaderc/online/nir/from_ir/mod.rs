@@ -1170,7 +1170,11 @@ pub static VALUE_TABLES: [[core::sync::atomic::AtomicUsize; 7]; 2] =
 /// The lanes of value `v`: the exact width where the front end recorded
 /// one (`Module::lanes`), else its width table's.
 fn width(m: &Module<'_>, v: ValueId) -> u8 {
-    m.lanes_of(v).unwrap_or_else(|| m.comps_of(v))
+    match m.origin_of(v) {
+        /* a `?:`, which the IR's own tables have four lanes wide */
+        Some(Origin::Select { lanes }) => lanes,
+        _ => m.lanes_of(v).unwrap_or_else(|| m.comps_of(v)),
+    }
 }
 
 /// Each value's readers.
