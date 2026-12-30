@@ -1,0 +1,78 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# GMbase2: glmark2, arm base, run 2: the text decoded from the result region (the kept lines only)
+t6: console paced: 5000 bytes/s, paid after each line (at most 512 bytes)
+T6:B console up (uart2 through the ns16550 driver)
+t6: GICv3 CPU interface: ICC_CTLR_EL1 0x8402 had EOImode 1 (the kernel before us), now 0
+t6: GICv3 CPU interface: ICC_AP1R0_EL1 0x00000000 ICC_BPR1_EL1 0x3 as found, 1 ICC_AP1Rn_EL1 and ICC_BPR1_EL1 now 0
+t6: GIC active state: GICD_TYPER 0x007b040f GICR_TYPER 0x0000000000000021 GICR_ISACTIVER0 0x00000000 as found, 0 INTID(s) active (none), 16 word(s) written ICACTIVER, 0 still active
+t6: WDT0 armed: CR 0x00000009 -> 0x00000009 (was running), TORR 0x0000000e -> 0x0000000d, CCVR 0x1ffffff5, PARAM_1 0x10000ac0, version 0x3131302a, flags 0x1: period 22369 ms (TOP 13), fed until 900 s of uptime, alive window 20 s
+T6:C WDT0 armed, period 22369 ms
+board: watchdog armed
+t6: result region 0xe0000@0x118000 armed (nonce 0xc04bda49): result lines kept across the reset from 0x118100
+*** Booting Zephyr OS build af17c0c8aa2a ***
+t6: CSF firmware 282624 bytes embedded, built from a file with sha256 a27847ea11f8efb3136340c3ba8aab413ae25145eeb4a7f64ff5edd829a2405b (mkmalifw.sh's digest, not computed at run time)
+glmark2: upstream 22c527cb0556f3a1ac4445aaa52cc532760928d5 (2023.01), size 800x600, args "-b build:use-vbo=false -b buffer:update-method=map:interleave=false:update-dispersion=0.9:update-fraction=0.5:columns=200 -b ideas -b terrain -b shadow -b refract"
+glmark2: window 800x600, stride 3200, 4 bytes a pixel
+E: invalid file name!!
+osal(mali): ready: gpu_id 0xa8670005, heap ctx 0x800000015000, 5 of 5 chunk(s) of 0x200000, carve-out 98304 KiB at 0x4000000000 (1876 KiB of it the board window), csg ack 47 us
+[build] use-vbo=false:mali: depth/stencil buffers: high-water 1 of 32
+glmark2: the window is double-buffered by EGL (shown by the swap)
+board: found PD_VOP PWR 0x00002457 STATUS 0x2457fffe IDLE_REQ 0x0000e3ce IDLE_ACK 0x000afffe IDLE_ST 0x000afffe REPAIR 0xfad40003 CLKGATE_CON(52) 0x00000000
+board: found VERSION_INFO 0x00000000 DSP_CTRL 0x00000000 0x00000000 0x00000000 0x00000000 DSP_IF_EN 0x00000000 SYS_PD_CTRL 0x00000000
+board: found VP0 timing 0x00000000 0x00000000 0x00000000 0x00000000 OVL_LAYER_SEL 0x00000000 OVL_PORT_SEL 0x00000000
+board: found Cluster0 0x00000000 0x00000000 Esmart0 0x00000000 vop_mmu STATUS 0x00000000 0x00000000 DTE_ADDR 0x00000000 0x00000000
+board: adopt rc -19 stop 1 (PD_VOP is not powered or not out of idle), refusal 0, index 0, detail 0xfad40003
+board: first show: no picture was left running: cold start at 1024x768, rc 0
+board: chain rc 0 in 356 ms: stage 0 (none), error 0 (none), refusal 0, index 0, detail 0x00000000
+ FPS: 113 FrameTime: 8.918 ms
+glmark2-frame: [build] use-vbo=false: 1122 frames; us per frame: gl 599, swap 8304, show 11, other 2, frame 8916; gpu job times: absent; g 16.079 ms
+glmark2-steps: [build] use-vbo=false: us per frame: program 2, uniforms 0, attribs 69, textures 1, state 0, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 73; untimed laps 0
+glmark2-picture: [build] use-vbo=false: 800x600; probes c a3a3a3ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 e59e, crc16q 74bb; mean 12 12 12; black no
+[buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map:mali arena 'desc': high-water 1392 of 1048576 bytes
+ FPS: 120 FrameTime: 8.341 ms
+glmark2-frame: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map: 1201 frames; us per frame: gl 1743, swap 6592, show 0, other 2, frame 8337; gpu job times: absent; g 15.046 ms
+glmark2-steps: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map: us per frame: program 6, uniforms 1, attribs 4, textures 2, state 1, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 14; untimed laps 0
+glmark2-picture: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map: 800x600; probes c b4daf0ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 a2b5, crc16q 5ac8; mean 42 57 65; black no
+[ideas] <default>:mali arena 'desc': high-water 151408 of 1048576 bytes
+ FPS: 62 FrameTime: 16.367 ms
+glmark2-frame: [ideas] <default>: 612 frames; us per frame: gl 15767, swap 595, show 0, other 1, frame 16363; gpu job times: absent; g 19.534 ms
+glmark2-steps: [ideas] <default>: us per frame: program 606, uniforms 168, attribs 368, textures 370, state 110, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 1625; untimed laps 0
+glmark2-picture: [ideas] <default>: 800x600; probes c 2b223cff, tl 010101ff, tr 010101ff, bl 000000ff, br 010101ff; crc16 0749, crc16q 6f06; mean 5 4 6; black no
+yakogl: program 8 has no uniform 'fogDensity'
+yakogl: program 8 has no uniform 'fogNear'
+yakogl: program 8 has no uniform 'fogFar'
+yakogl: program 8 has no uniform 'fogColor'
+[terrain] <default>:mali arena 'code': high-water 8832 of 131072 bytes
+ FPS: 2 FrameTime: 771.938 ms
+glmark2-frame: [terrain] <default>: 13 frames; us per frame: gl 771751, swap 19, show 0, other 1, frame 771771; gpu job times: absent; g 771.640 ms
+glmark2-steps: [terrain] <default>: us per frame: program 230, uniforms 6, attribs 11, textures 22, state 4, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 276; untimed laps 0
+glmark2-picture: [terrain] <default>: 800x600; probes c 73891cff, tl 656415ff, tr 6e7a1bff, bl 858d23ff, br 778a1bff; crc16 08c2, crc16q cbec; mean 114 124 42; black no
+[shadow] <default>: FPS: 121 FrameTime: 8.317 ms
+glmark2-frame: [shadow] <default>: 1203 frames; us per frame: gl 808, swap 7506, show 0, other 1, frame 8315; gpu job times: absent; g 15.412 ms
+glmark2-steps: [shadow] <default>: us per frame: program 8, uniforms 1, attribs 4, textures 20, state 1, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 36; untimed laps 0
+glmark2-picture: [shadow] <default>: 800x600; probes c a0a0a0ff, tl 000000ff, tr 000000ff, bl 4d4d4dff, br 4d4d4dff; crc16 b10a, crc16q 32ea; mean 34 34 34; black no
+[refract] <default>: FPS: 2 FrameTime: 939.791 ms
+glmark2-frame: [refract] <default>: 11 frames; us per frame: gl 939380, swap 31, show 0, other 1, frame 939412; gpu job times: absent; g 934.889 ms
+glmark2-steps: [refract] <default>: us per frame: program 60, uniforms 1, attribs 3, textures 6, state 1, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 73; untimed laps 0
+glmark2-picture: [refract] <default>: 800x600; probes c 553650ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 c604, crc16q 48ac; mean 22 18 28; black no
+                                  glmark2 Score: 69 
+glmark2: score 69: 6 scenes ran, 0 failed, 0 unsupported (6 list entries)
+glmark2: 800x600, shown yes, GPU resets 0, GL errors recorded 0
+glmark2: GL errors raised 0, draws that sampled an incomplete texture 0
+glmark2-list: 0 build                        ran 113 fps 1 buffer                       ran 120 fps
+glmark2-list: 2 ideas                        ran 62 fps  3 terrain                      ran 2 fps
+glmark2-list: 4 shadow                       ran 121 fps 5 refract                      ran 2 fps
+yakogl: draws refused 0
+glmark2: PASS
+board: holding 20 s, then the reset
+board: screen state 1, 4160 flips
+board: frame check over 100 ms: frame start 1, underflow 0, bus error 0 0, VP0 INT_RAW_STATUS 0x000002ef
+board: 60 frames in 999869 us: 60007 mHz, pixel clock 65004 kHz
+board: VOP VERSION_INFO 0x40176786 SYS_PD_CTRL 0x00000070 REG_CFG_DONE 0x00008000 DSP_IF_EN 0x00000008 DSP_CTRL 0x0000000f HTOTAL_HS_END 0x05400088 VTOTAL_VS_END 0x03260006
+board: VOP OVL_PORT_SEL 0xa0507880 OVL_LAYER_SEL 0x76543012 Esmart0 REGION0_CTRL 0x00000001 YRGB_MST 0x18e3f000 VIR 0x00000320 INT_RAW_STATUS 0x000002ef SYS0 0x00000000 SYS1 0x00000000
+board: HPD 1 (SOC_STATUS1 0x001d2250), PHY0 GRF STATUS 0x0000000e
+board: HDMI0 CMU_STATUS 0x00000255 VIDQPCLK_FREQ 16250 LINKQPCLK_FREQ 16250
+board: HDMI0 VIDEO_MONITOR_STATUS0-6 0x00880018 0x014000a0 0x05400400 0x00060003 0x0026001d 0x03260300 0x00000000
+board: the record screen stays 20 s
+t6: board: run over: PSCI SYSTEM_RESET at 107636 ms (107 feeds)
