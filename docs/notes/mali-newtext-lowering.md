@@ -407,7 +407,7 @@ from `tools/mali/nir_refs.sh 'deqp_newtext_*'` (30 written, 0 no draw). Each
 | `ftl_struct_in_array_both` | uniform_api.info_query.struct_in_array.mat4_mat2_both (+2) | FragmentTooLarge (IntValue from 00ec223e2, vsuarr VA1; FragmentTooLarge again at main 9e57f08c) | 131 |
 | `ftl_struct_in_array_fs` | uniform_api.info_query.struct_in_array.mat4_mat2_fragment (+2) | FragmentTooLarge | 128 |
 | `ftl_nested_initial` | uniform_api.value.initial.get_uniform.nested_structs_arrays.mat4_mat2_fragment (+1) | FragmentTooLarge | 152 |
-| `ftl_random20` | uniform_api.random.20 | FragmentTooLarge | 153 |
+| `ftl_random20` | uniform_api.random.20 | FragmentTooLarge (byte-equal on the shader NIR path; the old walks refuse it) | 153 |
 | `link_seq_side_highp_vec4` | shaders.operator.sequence.side_effects.highp_vec4_fragment | link | 25 |
 | `link_bexpr9`, `link_bexpr53`, `link_bexpr85` | shaders.random.basic_expression.fragment.{9,53,85} | link | 11, 7, 12 |
 | `link_cmp17`, `link_cmp41`, `link_cmp45` | shaders.random.comparison_ops.fragment.{17,41,45} | link | 9, 11, 9 |
@@ -420,7 +420,7 @@ from `tools/mali/nir_refs.sh 'deqp_newtext_*'` (30 written, 0 no draw). Each
 | `texlanes_tex44`, `texlanes_tex55` | shaders.random.texture.fragment.{44,55} | TexLanes | 11, 11 |
 | `texlanes_struct_sampler_nested` | shaders.struct.uniform.sampler_nested_fragment | TexLanes (byte-equal since plan #377 lower-texlanes-nested) | 20 |
 | `values_random79` | uniform_api.random.79 | TooManyValues (byte-equal on the shader NIR path since plan #630 arena-ssa) | 825 |
-| `precision_trig51` | shaders.random.trigonometric.fragment.51 | PrecisionUnknown | 52 |
+| `precision_trig51` | shaders.random.trigonometric.fragment.51 | PrecisionUnknown (byte-equal on the shader NIR path; the old walks refuse it) | 52 |
 | `texhighp_sampler_value` | state_query.shader.uniform_value_sampler | TexHighp | 11 |
 | `fp16_sub_highp_mat3` | shaders.matrix.sub.const_highp_mat3_mat3_vertex | Fp16Inexact | 7 |
 
@@ -429,23 +429,27 @@ The G310 needs no references of its own (`docs/notes/mali-g310-vs-g610.md`).
 
 ## 6. The test (`tests/mali_deqp_d/mali_deqp_newtext.rs`)
 
-Features: `--no-default-features --features
-host-test,gpu-mali,shaderc-online,no-shader-table`. The file follows
-`tests/mali_deqp_c/mali_deqp_intval5.rs`:
+The file is a module of the test target `tests/mali_deqp_d`, whose `main.rs`
+carries the gate line. Run it with:
 
-- One `#[ignore]`d byte-compare per reference (30).
-- `refusals_pinned` checks the exact refusal text of each reference
-  (`REFUSED`). The link refusals are pinned with the varying they name.
-- `references_parse` checks the files, the `.license`s and the fragment word
-  counts above.
+```sh
+cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table \
+    --test mali_deqp_d mali_deqp_newtext::
+```
+
+That is the shader NIR path; adding `mali-old-walks` to the features runs the
+old walks.
+
+- One byte-compare test per reference. A reference the compiler refuses is
+  `#[ignore]`d; one that only the shader NIR path compiles has its
+  `#[ignore]` under `cfg(not(mali_snir))`.
+- `contract` (`mali_ref::assert_contract_with`) checks every
+  `deqp_newtext_*` reference on disk: each of `LOWERED` stays byte-equal
+  (an entry that only the shader NIR path compiles is under
+  `cfg(mali_snir)`), each of `DIFFERS` keeps compiling, and every other one
+  compiles or is refused as a gap.
+- `references_parse` checks the files, the `.license`s, the trace names, the
+  word regions and the fragment word counts (`FS_WORDS`).
 - The byte-compare reads the uniform values gl_ref.py set, struct members
-  included (`differences_members(.., true)`). The two `--zero-uniforms`
-  references are compared with every uniform 0.
-
-Run at the tip: 2 passed, 30 ignored. `cargo fmt --check` and `cargo clippy`
-(feature set above) are clean for the file.
-
-The gate's lists of `tests/mali_deqp_*.rs` in `tools/check.sh` do not name
-this file yet, nor `mali_deqp_fmares`, `_highpfs`, `_kfold` or `_t3gap`.
-Adding it is a one-line change to `tools/check.sh`, which is outside this
-item.
+  included (`differences_members(.., true)`). The references in
+  `ZERO_UNIFORMS` are compared with every uniform 0.

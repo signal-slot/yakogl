@@ -100,6 +100,12 @@ const LOWERED: &[&str] = &[
      * when the call is built, and the program fits the scratch */
     #[cfg(mali_snir)]
     "values_random79",
+    /* the shader NIR path compiles a fragment colour of this many compares
+     * and a folded constant that reaches `asin`; the old walks refuse both */
+    #[cfg(mali_snir)]
+    "ftl_random20",
+    #[cfg(mali_snir)]
+    "precision_trig51",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -178,8 +184,9 @@ fn ftl_nested_initial() {
 }
 
 /// `uniform_api.random.20`: a fragment colour of more than 255 pair nodes.
+/// The old walks refuse it (a `gl_FragColor` lane they do not lower).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn ftl_random20() {
     assert_matches("ftl_random20");
 }
@@ -293,9 +300,9 @@ fn link_tex4() {
 }
 
 /// `shaders.random.trigonometric.fragment.51`: `asin` of folded constants
-/// and a varying sum.
+/// and a varying sum. The old walks refuse it (`PrecisionUnknown`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn precision_trig51() {
     assert_matches("precision_trig51");
 }
