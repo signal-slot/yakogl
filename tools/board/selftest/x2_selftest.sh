@@ -262,9 +262,9 @@ check "x2 stage, X2_STOP_APPS=1: stopped for the stage, started again at its end
           grep -qx slint-launcher "$S/x2b/running"'
 
 x2board "" ""
-x2run run sel SEL=4272
-check "x2 run, SEL=4272 (gl_test case 222's dtpu page): w1 = 534510b0 in LPGPR2, LPGPR0 kept, sel recorded" \
-    x2eval 'grep -q "snvs_lpgpr write 0x0000000a 0x00000000 0x534510b0 0x00000000" "$S/x2b/log" && grep -qx "sel=4272" "$X2_RD/meta.txt"'
+x2run run sel SEL=4096
+check "x2 run, SEL=4096 (glmark2's PERF page 0): w1 = 53451000 in LPGPR2, LPGPR0 kept, sel recorded" \
+    x2eval 'grep -q "snvs_lpgpr write 0x0000000a 0x00000000 0x53451000 0x00000000" "$S/x2b/log" && grep -qx "sel=4096" "$X2_RD/meta.txt"'
 for sel in 0x1000 0x1004; do
     out=$(SEL=$sel dry x2 run "$S/img/x2.bin" "$S/logs" 2>&1)
     check "x2 dry run, SEL=$sel (a glmark2 PERF page): w1 = 5345${sel#0x} in LPGPR2" \

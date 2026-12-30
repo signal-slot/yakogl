@@ -360,8 +360,8 @@
 #                      (default tools/cts/es2-accepted.txt)
 #   SEL                i.MX8MP, x2: the selector written into the cleared record
 #                      (imx95: refused, the image reads no selector); x2: w1 =
-#                      0x5345<SEL> in LPGPR2 (SEL=4272 is gl_test case 222's
-#                      dtpu page, SEL=0x1000 / 0x1004 glmark2's PERF pages 0 / 4)
+#                      0x5345<SEL> in LPGPR2 (SEL=0x1000 / 0x1004 are
+#                      glmark2's PERF pages 0 / 4)
 #   X2_CONSOLE_LOG     x2: a file an outside tool (the farm's serial tool) fills with
 #                      the console; read when BOARD_UART's bridge is held or refused
 #                      (or unset): what it gains from the run's start is console.txt
