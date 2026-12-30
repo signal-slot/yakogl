@@ -7,7 +7,10 @@
 //! is told of one draw buffer, no samples, no integer colour target and no 4x
 //! config, where arch 10's table reports each. An instanced draw is one draw
 //! of jm/, whatever its divisors, and an occlusion query counts it. Every
-//! sized texture format of ES 3.0 is stored. When jm/ gains one of
+//! sized texture format of ES 3.0 is stored. No mipmap chain is drawn by the
+//! GPU: the table has no `generate_mipmap` entry, so glGenerateMipmap is the
+//! GL core's CPU filter, and arch 10's entry called all the same answers 0
+//! under `mipmap::NOT_ARCH10` (src/mali/mipmap.rs). When jm/ gains one of
 //! these, its table and this test change together.
 //!
 //! `cargo test -p yakogl-mali-panfrost --test gl_caps`
@@ -16,7 +19,8 @@
 use std::ffi::CStr;
 
 use yakogl::backend::{
-    rt_format_drawable, yakogl_draws_refused, GLES_SURF_RGBA32UI, GLES_SURF_RGBA8888, GLES_SURF_SRGB8_A8,
+    rt_format_drawable, yakogl_draws_refused, GlesTextureBind, GLES_SURF_RGBA32UI, GLES_SURF_RGBA8888,
+    GLES_SURF_SRGB8_A8, GLES_TEXFMT_RGBA8, GLES_TEXTYPE_2D, GLES_WRAP_CLAMP_TO_EDGE,
 };
 use yakogl::gl::consts::*;
 use yakogl::gl::draw::glDrawArraysInstanced;
@@ -26,10 +30,12 @@ use yakogl::gl::es3::{glBeginQuery, glEndQuery, glGenQueries, glGetQueryObjectui
 use yakogl::gl::program::glUseProgram;
 use yakogl::gl::state::{glGetError, glGetIntegerv, glGetString};
 use yakogl::gl::texture::{
-    glBindTexture, glCompressedTexImage2D, glDeleteTextures, glGenTextures, glTexStorage2D, glTexStorage3D,
+    glBindTexture, glCompressedTexImage2D, glDeleteTextures, glGenTextures, glGenerateMipmap, glTexImage2D,
+    glTexStorage2D, glTexStorage3D,
 };
 use yakogl::gl::types::*;
 use yakogl::gl::vertex::{glEnableVertexAttribArray, glVertexAttribDivisor, glVertexAttribPointer};
+use yakogl::mali::backend::mipmap;
 use yakogl_mali_panfrost::gl_tri::{self, GlScene};
 use yakogl_mali_panfrost::{instrument, mock_g31};
 
@@ -119,6 +125,8 @@ fn a_g31_reports_what_the_job_manager_path_draws() {
     let (jm, base) = unsafe { (&*table(), &*wrapped) };
     assert!(!core::ptr::eq(jm, base), "the bring-up installs arch 7's table");
     assert_eq!(jm.draw.map(|f| f as usize), base.draw.map(|f| f as usize), "with the instrument's draw");
+    assert!(base.generate_mipmap.is_some() && base.return_mipmap_chain.is_some(), "arch 10 draws a mipmap chain");
+    assert!(jm.generate_mipmap.is_none() && jm.return_mipmap_chain.is_none(), "which jm/ does not");
 
     // SAFETY: plain GL and EGL calls on the thread the context is current on.
     unsafe {
@@ -208,6 +216,48 @@ fn a_g31_reports_what_the_job_manager_path_draws() {
             glGetQueryObjectuiv(q, GL_QUERY_RESULT, &mut passed);
             assert_eq!((glGetError(), yakogl_draws_refused() - refused, passed), (GL_NO_ERROR, 0, 0), "{target:#x}");
         }
+
+        /* glGenerateMipmap is the GL core's CPU filter: the Mali is not
+         * asked, so it counts no chain, drawn or left */
+        let chains = mipmap::mip_chains();
+        let not_arch10 = || {
+            let k = mipmap::REFUSALS.iter().position(|r| *r == mipmap::NOT_ARCH10).expect("a cause of REFUSALS");
+            mipmap::refusals()[k]
+        };
+        let left = not_arch10();
+        let mut t = 0;
+        glGenTextures(1, &mut t);
+        glBindTexture(GL_TEXTURE_2D, t);
+        let texels = [0x80u8; 32 * 32 * 4];
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA as GLint, 32, 32, 0, GL_RGBA, GL_UNSIGNED_BYTE, texels.as_ptr().cast());
+        glGenerateMipmap(GL_TEXTURE_2D);
+        assert_eq!(glGetError(), GL_NO_ERROR, "glGenerateMipmap");
+        assert_eq!(mipmap::mip_chains(), chains, "the chain is not offered to the Mali");
+        glDeleteTextures(1, &t);
+        /* arch 10's entry, reached by a table that kept it, takes no chain on
+         * this GPU, whatever the binding: 0 is the CPU filter, counted under
+         * its own name and under no other */
+        let bind = GlesTextureBind {
+            format: GLES_TEXFMT_RGBA8,
+            type_: GLES_TEXTYPE_2D,
+            layers: 1,
+            base_gpu: 0x10_0000,
+            width: 32,
+            height: 32,
+            stride_texels: 32,
+            bytes: 2 * 32 * 32 * 4,
+            linear_filter: 1,
+            min_linear: 1,
+            mip_filter: 1,
+            mip_levels: 6,
+            wrap_s: GLES_WRAP_CLAMP_TO_EDGE,
+            wrap_t: GLES_WRAP_CLAMP_TO_EDGE,
+            ..GlesTextureBind::ZERO
+        };
+        assert_eq!(mipmap::mali_generate_mipmap(&bind, 6), 0, "the CPU filter's");
+        assert_eq!(not_arch10(), left + 1, "counted under '{}'", mipmap::NOT_ARCH10);
+        assert_eq!(mipmap::mip_chains(), (chains.0, chains.1 + 1), "and under nothing else");
+        assert_eq!((glGetError(), yakogl_draws_refused() - refused), (GL_NO_ERROR, 0));
 
         glUseProgram(0);
         assert_ne!(eglTerminate(dpy), 0);
