@@ -648,11 +648,20 @@ fn samplers_in_parameters_and_nested_arrays_are_mesa_s() {
 /// programs in the form of `tools/mali/testdata/v7/<dir>` (dEQP's own
 /// shaders, say, drawn with tools/mali/texc_refs.py): one line per pair to
 /// `<dir>/sweep.tsv` (`same`, `refused` and why, `differs` and which
-/// program), and no pair that compiles may differ from Mesa.
+/// program), and no pair that compiles may differ from Mesa. Without the
+/// variable it compares nothing and says so (`--nocapture` shows it).
+///
+/// `YAKOGL_V7_SWEEP=<absolute dir> cargo test -p yakogl-shaderc-mali
+/// --no-default-features --features
+/// host-test,gpu-mali,shaderc-online,no-shader-table --lib
+/// a_directory_of_pairs_is_mesa_s -- --nocapture`
 #[test]
-#[ignore = "YAKOGL_V7_SWEEP names the directory"]
 fn a_directory_of_pairs_is_mesa_s() {
-    let dir = std::path::PathBuf::from(std::env::var("YAKOGL_V7_SWEEP").expect("YAKOGL_V7_SWEEP"));
+    let Ok(dir) = std::env::var("YAKOGL_V7_SWEEP") else {
+        std::println!("YAKOGL_V7_SWEEP is not set: nothing was compared");
+        return;
+    };
+    let dir = std::path::PathBuf::from(dir);
     let read = |n: &str, ext: &str| std::fs::read_to_string(dir.join(format!("{n}.{ext}")));
     let mut names: Vec<String> = std::fs::read_dir(&dir)
         .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
