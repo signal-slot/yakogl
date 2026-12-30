@@ -687,10 +687,11 @@ fn copy_plane(
 }
 
 /// [`copy_plane`] between surfaces of another scale (a 1x one and a 4x one,
-/// the 4x one twice as wide and high, both `Linear`): going 2 to 1 pixel
-/// (x, y) takes the word (2x, 2y) of the source, sample 0 as
-/// [`resolve_plane`] reads it; going 1 to 2 gives all four words of the 2x2
-/// block the source's pixel, as colour's `SampleLoad::Broadcast` does. The
+/// the 4x one twice as wide and high, each `Linear` or `SuperTiled`): going
+/// 2 to 1 pixel (x, y) takes the word (2x, 2y) of the source's grid, sample
+/// 0 as [`resolve_plane`] reads it; going 1 to 2 gives all four words of the
+/// 2x2 block the source's pixel, as colour's `SampleLoad::Broadcast` does;
+/// every word at its place in its surface's layout ([`sample_offset`]). The
 /// pixels both surfaces have are converted, the destination's other plane's
 /// bits are kept, and the source is left as it is. Another layout, or a
 /// scale that is neither 1 nor 2, is `-ENOTSUP`.
@@ -704,7 +705,8 @@ fn convert_plane(
 ) -> Result<(), i32> {
     let (Some(s), Some(d)) = (c.entries[from].as_ref(), c.entries[to].as_ref()) else { return Err(-1) };
     let (ss, ds) = (s.key.scale as usize, d.key.scale as usize);
-    if s.layout != Layout::Linear || d.layout != Layout::Linear || !matches!((ss, ds), (1, 2) | (2, 1)) {
+    let cpu = |e: &Surface| cpu_writable(e.key.scale, e.layout);
+    if !cpu(s) || !cpu(d) || !matches!((ss, ds), (1, 2) | (2, 1)) {
         crate::glog_once!(
             "vivante: the {} of object 0x{:x} moves between scale {} and {} surfaces ({:?} to {:?}): not \
              converted, the draw is refused",
@@ -722,6 +724,7 @@ fn convert_plane(
     let rows = (s.rows as usize / ss).min(d.rows as usize / ds);
     let (src, dst) = (s.mem, d.mem);
     let (sbytes, dbytes) = (sstr * s.rows as usize, dstr * d.rows as usize);
+    let (sl, dl) = (s.layout, d.layout);
     let rc = finish();
     if rc != 0 {
         return Err(rc);
@@ -741,13 +744,14 @@ fn convert_plane(
     let (Some(sb), Some(db)) = (sb.get(guard..guard + sbytes), db.get_mut(guard..guard + dbytes)) else {
         return Err(-crate::util::EINVAL);
     };
-    let rd = |b: &[u8], at: usize| u32::from_ne_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]);
-    for y in 0..rows {
-        for x in 0..cols {
-            let sv = rd(sb, (y * ss * sstr) + x * ss * 4) & mask;
-            for (dy, dx) in (0..ds).flat_map(|dy| (0..ds).map(move |dx| (dy, dx))) {
-                let at = (y * ds + dy) * dstr + (x * ds + dx) * 4;
-                let dv = rd(db, at);
+    let rd = |b: &[u8], at: usize| b.get(at..at + 4).map(|w| u32::from_ne_bytes([w[0], w[1], w[2], w[3]]));
+    for y in 0..rows as u32 {
+        for x in 0..cols as u32 {
+            let Some(sv) = rd(sb, sample_offset(sl, sstr as u32, ss as u32, x, y, 0, 0)) else { continue };
+            let sv = sv & mask;
+            for (dy, dx) in (0..ds as u32).flat_map(|dy| (0..ds as u32).map(move |dx| (dy, dx))) {
+                let at = sample_offset(dl, dstr as u32, ds as u32, x, y, dx, dy);
+                let Some(dv) = rd(db, at) else { continue };
                 db[at..at + 4].copy_from_slice(&((dv & !mask) | sv).to_ne_bytes());
             }
         }
@@ -765,16 +769,37 @@ fn take_parked(parked: &mut Parked<PlaneKey, Plane, PARKED>, pk: PlaneKey) -> Op
     parked.take(k)
 }
 
-/// Can the CPU write a plane of a surface at `scale` in `layout`? Scale 1
-/// `Linear` or `SuperTiled`; scale 2 (a 4x FBO) `Linear` only.
+/// Can the CPU read and write a plane of a surface at `scale` in `layout`?
+/// `Linear` or `SuperTiled` at scale 1 and at scale 2 (a 4x FBO, whose
+/// surface the back end makes `SuperTiled`: [`sample_offset`]).
 fn cpu_writable(scale: u32, layout: Layout) -> bool {
-    matches!((scale, layout), (1, Layout::Linear | Layout::SuperTiled) | (2, Layout::Linear))
+    matches!((scale, layout), (1 | 2, Layout::Linear | Layout::SuperTiled))
+}
+
+/// Where sample (`dx`, `dy`) of pixel (`x`, `y`) is in a surface of `stride`
+/// bytes a row in `l` at `scale`: the word at (`x * scale + dx`,
+/// `y * scale + dy`) of the surface's own grid, at its
+/// `layout::depth_offset`. A 4x surface (scale 2) is twice as wide and high
+/// and a pixel's four samples are a 2x2 block of that grid, whatever the
+/// layout.
+///
+/// Measured on the Armadillo-X2 (GC7000UL, 2026-12-30, dEQP-GLES3
+/// fbo.invalidate.whole.unbind_blit_msaa_* with the surface's words printed,
+/// a depth ramp along x + y): with `PE_DEPTH_CONFIG_SUPER_TILED` every word
+/// of the 256 x 256 surface of a 128 x 128 4x target held the ramp at its
+/// super-tiled place in that grid, the block's top-left word the pixel's
+/// first sample; without the bit the same grid was 4x4 TILED, never
+/// row-linear, beside the 4x draw's super-tiled colour surface. Scale 1 is
+/// [`layout::depth_offset`] itself.
+fn sample_offset(l: Layout, stride: u32, scale: u32, x: u32, y: u32, dx: u32, dy: u32) -> usize {
+    layout::depth_offset(l, x * scale + dx, y * scale + dy, 4, stride)
 }
 
 /// Put `v` (plane bits only, `mask`) into pixel (`x`, `y`) of a surface of
 /// `stride` bytes a row in `l` at `scale`: at scale 1 the word at its
-/// `layout::depth_offset`; at scale 2 (`Linear`) every word of its 2x2 block, all
-/// four samples, the broadcast [`convert_plane`] makes going 1 to 2. The
+/// `layout::depth_offset`; at scale 2 every word of its 2x2 block
+/// ([`sample_offset`]), all four samples, the broadcast [`convert_plane`]
+/// makes going 1 to 2. The
 /// other plane's bits are kept; a word past `px` is left alone.
 fn put_pixel(px: &mut [u8], l: Layout, stride: u32, scale: u32, x: u32, y: u32, mask: u32, v: u32) {
     let mut put = |at: usize| {
@@ -786,10 +811,9 @@ fn put_pixel(px: &mut [u8], l: Layout, stride: u32, scale: u32, x: u32, y: u32, 
         put(layout::depth_offset(l, x, y, 4, stride));
         return;
     }
-    let (s, stride) = (scale as usize, stride as usize);
-    for dy in 0..s {
-        for dx in 0..s {
-            put((y as usize * s + dy) * stride + (x as usize * s + dx) * 4);
+    for dy in 0..scale {
+        for dx in 0..scale {
+            put(sample_offset(l, stride, scale, x, y, dx, dy));
         }
     }
 }
@@ -805,11 +829,11 @@ fn put_pixel(px: &mut [u8], l: Layout, stride: u32, scale: u32, x: u32, y: u32, 
 /// this is a guard). No tile status (TS mode 0): the pixel engine reads
 /// memory, so the next draw tests against the texels.
 ///
-/// A 4x surface (scale 2, `Linear`) takes texel (x, y) in all four words of
-/// pixel (x, y)'s 2x2 block (`put_pixel`): every sample holds it.
-/// `Err(-ENOTSUP)`, named once in the log, for a 4x `SuperTiled` surface or
-/// one with no CPU view: the draw is refused rather than tested against
-/// depth the texels no longer hold.
+/// A 4x surface (scale 2) takes texel (x, y) in all four words of pixel
+/// (x, y)'s 2x2 block (`put_pixel`): every sample holds it.
+/// `Err(-ENOTSUP)`, named once in the log, for a surface with no CPU view:
+/// the draw is refused rather than tested against depth the texels no
+/// longer hold.
 ///
 /// A `SuperTiled` surface (W12a groundwork) takes each texel at its place
 /// there (`layout::depth_offset`, the offsets `depth_format::write_super_tiled`
@@ -972,10 +996,12 @@ pub enum PlaneOut {
 /// - scale 1: pixel (x, y) is word (y, x), row-linear at the row stride, or
 ///   at its `layout::depth_offset` in a `SuperTiled` surface;
 /// - scale 2 (a 4x FBO, the surface twice as wide and high): pixel (x, y)'s
-///   four samples are the 2x2 block of words at row 2y, column 2x; the
-///   top-left one, word `2y * stride / 4 + 2x`, is taken as sample 0, which
-///   is what ES 3.0 lets a depth/stencil resolve give (docs/notes/
-///   es3-msaa-renderbuffers.md). Only a `Linear` 4x surface is read.
+///   four samples are the 2x2 block of words at row 2y, column 2x of the
+///   surface's grid, each at its place in the surface's layout
+///   ([`sample_offset`]: `SuperTiled` as the back end makes a 4x surface,
+///   measured on the Armadillo-X2); the top-left one is taken as sample 0,
+///   which is what ES 3.0 lets a depth/stencil resolve give (docs/notes/
+///   es3-msaa-renderbuffers.md).
 ///
 /// Elements past the surface are left as they were. 1 when no surface and
 /// no parked entry holds the plane, `id` is 0, `dst` is null, `w > pitch`,
@@ -1027,9 +1053,8 @@ pub unsafe fn resolve_plane(
         return fill(v);
     }
     let scale = e.key.scale;
-    match (scale, e.layout) {
-        (1, Layout::Linear | Layout::SuperTiled) | (2, Layout::Linear) => {}
-        _ => return 1, /* no CPU reading of this layout or scale */
+    if !cpu_writable(scale, e.layout) {
+        return 1; /* no CPU reading of this layout or scale */
     }
     /* the wait may submit the open frame: nothing in the cache moves */
     let rc = wait_kick(e.written_by);
@@ -1045,6 +1070,28 @@ pub unsafe fn resolve_plane(
     let Some(px) = all.get(guard..guard + bytes) else { return -crate::util::EINVAL };
     let depth = |w: u32| ds_retention::unorm24_depth(w >> 8);
     let stencil = |w: u32| (w & PLANE_MASK[STENCIL]) as u8;
+    if e.layout == Layout::SuperTiled && scale == 2 {
+        /* a 4x surface: each pixel's sample 0, the word at (2x, 2y) of the
+         * super-tiled grid */
+        let (cols, rows) = (w.min(e.stride / 8), h.min(e.rows / 2));
+        for y in 0..rows {
+            for x in 0..cols {
+                let at = sample_offset(Layout::SuperTiled, e.stride, 2, x, y, 0, 0);
+                let Some(s) = px.get(at..at + 4) else { continue };
+                let v = u32::from_ne_bytes([s[0], s[1], s[2], s[3]]);
+                let to = y as usize * pitch as usize + x as usize;
+                // SAFETY: the caller's contract, `x < w <= pitch`, `y < h`.
+                unsafe {
+                    match out {
+                        PlaneOut::Depth(d) => *d.add(to) = depth(v),
+                        PlaneOut::Stencil(d) => *d.add(to) = stencil(v),
+                    }
+                }
+            }
+        }
+        count_resolve_bytes(rows as u64 * cols as u64 * 4);
+        return 0;
+    }
     if e.layout == Layout::SuperTiled {
         match out {
             PlaneOut::Depth(d) => {
@@ -1115,7 +1162,7 @@ pub unsafe fn resolve_plane(
 /// the row stride, or at its `layout::depth_offset` in a `SuperTiled` surface. A
 /// depth element becomes bits 31..8 of the word
 /// ([`ds_retention::depth_unorm24`]), a stencil one bits 7..0; the other
-/// plane's bits are kept ([`PLANE_MASK`]). A 4x surface (scale 2, `Linear`)
+/// plane's bits are kept ([`PLANE_MASK`]). A 4x surface (scale 2)
 /// takes each element in all four words of its pixel's 2x2 block, every
 /// sample (`put_pixel`); `x`, `y`, `w` and `h` are in pixels there too.
 ///
@@ -1133,7 +1180,7 @@ pub unsafe fn resolve_plane(
 /// drawn, or its contents gone; also a clear value parked when its surface
 /// went to another pair, which has no surface to write into). The answers
 /// in full: 0 written; 1 as the probe's; `-ENOTSUP` for a scale and layout
-/// with no CPU writing (a 4x `SuperTiled` surface, or any scale but 1 and
+/// with no CPU writing (a `Tiled` surface, or any scale but 1 and
 /// 2; ES 3.0 forbids a multisample blit destination, so the GL core's blit
 /// does not ask for a 4x one); `-EINVAL` for a plane other than the two, a null `src`,
 /// `w > pitch` or a rectangle past the surface; a failed `finish`'s code.
