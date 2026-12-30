@@ -1,0 +1,693 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# reTerminal (CM4) dEQP-GLES3 image O3F at 2de0097a: the console of the run (README.md)
+18:42:38  27.96 [sdcard] pieeprom.upd not found
+18:42:38  27.97 [sdcard] recover4.elf not found
+18:42:38  27.01 [sdcard] recovery.elf not found
+18:42:38  27.45 Read start4.elf bytes  2299008 hnd 0x64fb
+18:42:38  27.48 Read fixup4.dat bytes     5496 hnd 0x257
+18:42:38  27.51 0x00c03140 0x00000000 0x00001fff
+18:42:38  27.54 MEM GPU: 76 ARM: 948 TOTAL: 1024
+18:42:38  27.10 Starting start4.elf @ 0xfec00200 partition 0
+18:42:39  27.33 PCI0 reset
+18:42:39  27.83 +
+18:42:39 
+18:42:39 MESS:00:00:28.083752:0: arasan: arasan_emmc_open
+18:42:39 MESS:00:00:28.085413:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+18:42:39 MESS:00:00:28.205654:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+18:42:39 MESS:00:00:28.218524:0: arasan: arasan_emmc_set_clock C0: 0x00800f00 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 390000 max: 400000 delay: 5
+18:42:39 MESS:00:00:28.269348:0: boot-part: 0 fs-type: 0
+18:42:39 MESS:00:00:28.270760:0: boot-part: 0 fs-type: 3
+18:42:39 MESS:00:00:28.275138:0: arasan: arasan_emmc_set_clock C0: 0x00800f02 C1: 0x000e0407 emmc: 200000000 actual: 25000000 div: 0x00000004 target: 25000000 min: 0 max: 25000000 delay: 1
+18:42:39 MESS:00:00:28.441635:0: brfs: File read: /mfs/sd/tryboot.txt
+18:42:39 MESS:00:00:28.444460:0: brfs: File read: 164 bytes
+18:42:39 MESS:00:00:28.529326:0: HDMI1:EDID error reading EDID block 0 attempt 0
+18:42:39 MESS:00:00:28.533842:0: HDMI1:EDID giving up on reading EDID block 0
+18:42:39 MESS:00:00:28.539796:0: brfs: File read: /mfs/sd/tryboot.txt
+18:42:39 MESS:00:00:28.544545:0: gpioman: gpioman_get_pin_num: pin DISPLAY_SDA not defined
+18:42:39 MESS:00:00:28.551510:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+18:42:40 MESS:00:00:29.021079:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+18:42:40 MESS:00:00:29.026719:0: *** Restart logging
+18:42:40 MESS:00:00:29.029364:0: brfs: File read: 164 bytes
+18:42:40 MESS:00:00:29.099711:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+18:42:40 MESS:00:00:29.104735:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+18:42:40 MESS:00:00:29.119365:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+18:42:40 MESS:00:00:29.126835:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+18:42:40 MESS:00:00:29.130647:0: hdmi: HDMI:hdmi_get_state is deprecated, use hdmi_get_display_state instead
+18:42:40 MESS:00:00:29.139404:0: HDMI0: hdmi_pixel_encoding: 300000000
+18:42:40 MESS:00:00:29.144895:0: HDMI1: hdmi_pixel_encoding: 300000000
+18:42:40 MESS:00:00:29.161914:0: dtb_file 'bcm2711-rpi-cm4.dtb'
+18:42:40 MESS:00:00:29.177205:0: brfs: File read: /mfs/sd/bcm2711-rpi-cm4.dtb
+18:42:40 MESS:00:00:29.180502:0: Loaded 'bcm2711-rpi-cm4.dtb' to 0x100 size 0xddea
+18:42:40 MESS:00:00:29.221777:0: brfs: File read: 56810 bytes
+18:42:40 MESS:00:00:29.239303:0: brfs: File read: /mfs/sd/overlays/overlay_map.dtb
+18:42:40 MESS:00:00:29.304695:0: brfs: File read: 5887 bytes
+18:42:40 MESS:00:00:29.307274:0: brfs: File read: /mfs/sd/tryboot.txt
+18:42:40 MESS:00:00:29.356929:0: brfs: File read: 164 bytes
+18:42:40 MESS:00:00:29.360641:0: brfs: File read: /mfs/sd/cmdline.txt
+18:42:40 MESS:00:00:29.364105:0: Read command line from file 'cmdline.txt':
+18:42:40 MESS:00:00:29.369940:0: 'console=serial0,115200 console=tty1 root=PARTUUID=<partuuid> rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=JP logo.nologo vt.global_cursor_default=0 console=tty3 loglevel=0'
+18:42:40 MESS:00:00:29.519688:0: brfs: File read: 195 bytes
+18:42:43 MESS:00:00:32.364181:0: brfs: File read: /mfs/sd/yakogl-O3F.bin
+18:42:43 MESS:00:00:32.366995:0: Loaded 'yakogl-O3F.bin' to 0x200000 size 0x104d4a0
+18:42:43 MESS:00:00:32.373607:0: Device tree loaded to 0x2eff1d00 (size 0xe2da)
+18:42:43 MESS:00:00:32.382381:0: uart: Set PL011 baud rate to 103448.300000 Hz
+18:42:43 MESS:00:00:32.388908:0: uart: Baud rate change done...
+18:42:43 MESS:00:00:32.390931:0:board: watchdog armed
+18:42:43 *** Booting Zephyr OS build af17c0c8aa2a ***
+18:42:43 I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+18:42:43 v3d_deqp: build 2de0097a0
+18:42:43 board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+18:42:43 v3d_deqp: the record at 210 s after boot at the latest
+18:42:43 V3D clock 250000000 -> 500000000 Hz (0)
+18:42:43 deqp: case filter 'dEQP-GLES3.functional.shaders.discard.*,dEQP-GLES3.functional.shaders.fragdepth.*,dEQP-GLES3.functional.multisample.*alpha_to_coverage,dEQP-GLES3.functional.multisample.*sample_coverage*'
+18:42:43 Writing test log into deqp.qpa
+18:42:43 dEQP Core vulkan-cts-192.0.2.1-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+18:42:43   target implementation = 'YakoGL-Zephyr'
+18:42:43 I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+18:42:43 I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+18:42:43 osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+18:42:43 osal(v3d): UIFCFG 0x00000045
+18:42:43 osal(v3d): ready: carve-out 48 MiB at phys 0x27f7000, GPU VA 0x181000..0x3100000
+18:42:43 yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+18:42:43 yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 16777216 bytes
+18:42:43 yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+18:42:43 yakogl/v3d: clear program built: 400 bytes of code
+18:42:43 
+18:42:43 Test case 'dEQP-GLES3.functional.multisample.default_framebuffer.constancy_alpha_to_coverage'..
+18:42:43 deqp: NotSupported dEQP-GLES3.functional.multisample.default_framebuffer.constancy_alpha_to_coverage
+18:42:43 v3d_deqp: case #0 N 142ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.multisample.default_framebuffer.constancy_alpha_to_coverage
+18:42:43   NotSupported (No multisample buffers)
+18:42:43 
+18:42:43 Test case 'dEQP-GLES3.functional.multisample.default_framebuffer.constancy_sample_coverage'..
+18:42:43 deqp: NotSupported dEQP-GLES3.functional.multisample.default_framebuffer.constancy_sample_coverage
+18:42:43 v3d_deqp: case #1 N 32ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.multisample.default_framebuffer.constancy_sample_coverage
+18:42:43   NotSupported (No multisample buffers)
+18:42:43 
+18:42:43 Test case 'dEQP-GLES3.functional.multisample.default_framebuffer.constancy_sample_coverage_inverted'..
+18:42:43 deqp: NotSupported dEQP-GLES3.functional.multisample.default_framebuffer.constancy_sample_coverage_inverted
+18:42:43 v3d_deqp: case #2 N 34ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.multisample.default_framebuffer.constancy_sample_coverage_inverted
+18:42:43   NotSupported (No multisample buffers)
+18:42:43 
+18:42:43 Test case 'dEQP-GLES3.functional.multisample.default_framebuffer.proportionality_alpha_to_coverage'..
+18:42:43 deqp: NotSupported dEQP-GLES3.functional.multisample.default_framebuffer.proportionality_alpha_to_coverage
+18:42:43 v3d_deqp: case #3 N 34ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.multisample.default_framebuffer.proportionality_alpha_to_coverage
+18:42:43   NotSupported (No multisample buffers)
+18:42:43 
+18:42:43 Test case 'dEQP-GLES3.functional.multisample.default_framebuffer.proportionality_sample_coverage'..
+18:42:43 deqp: NotSupported dEQP-GLES3.functional.multisample.default_framebuffer.proportionality_sample_coverage
+18:42:43 v3d_deqp: case #4 N 34ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.multisample.default_framebuffer.proportionality_sample_coverage
+18:42:43   NotSupported (No multisample buffers)
+18:42:43 
+18:42:43 Test case 'dEQP-GLES3.functional.multisample.default_framebuffer.proportionality_sample_coverage_inverted'..
+18:42:43 deqp: NotSupported dEQP-GLES3.functional.multisample.default_framebuffer.proportionality_sample_coverage_inverted
+18:42:43 v3d_deqp: case #5 N 35ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.multisample.default_framebuffer.proportionality_sample_coverage_inverted
+18:42:43   NotSupported (No multisample buffers)
+18:42:43 
+18:42:43 Test case 'dEQP-GLES3.functional.multisample.default_framebuffer.sample_coverage_invert'..
+18:42:43 deqp: NotSupported dEQP-GLES3.functional.multisample.default_framebuffer.sample_coverage_invert
+18:42:43 v3d_deqp: case #6 N 33ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.multisample.default_framebuffer.sample_coverage_invert
+18:42:43   NotSupported (No multisample buffers)
+18:42:43 
+18:42:43 Test case 'dEQP-GLES3.functional.multisample.fbo_4_samples.constancy_alpha_to_coverage'..
+18:42:44 osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x206866 ca 0x206866 ra 0x0 qba 0x201000 qea 0x206866 ct1 ca 0x223367 ra 0x223366 qba 0x223000 qea 0x223367
+18:42:44 deqp: Pass dEQP-GLES3.functional.multisample.fbo_4_samples.constancy_alpha_to_coverage
+18:42:44 v3d_deqp: case #7 P 171ms k8/12 c19881/26041 r0 dEQP-GLES3.functional.multisample.fbo_4_samples.constancy_alpha_to_coverage
+18:42:44   Pass (Passed)
+18:42:44 
+18:42:44 Test case 'dEQP-GLES3.functional.multisample.fbo_4_samples.constancy_sample_coverage'..
+18:42:44 yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00ba8000 BPCS 2555904 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+18:42:44 deqp: Pass dEQP-GLES3.functional.multisample.fbo_4_samples.constancy_sample_coverage
+18:42:44 v3d_deqp: case #8 P 141ms k8/12 c19881/26041 r0 dEQP-GLES3.functional.multisample.fbo_4_samples.constancy_sample_coverage
+18:42:44   Pass (Passed)
+18:42:44 
+18:42:44 Test case 'dEQP-GLES3.functional.multisample.fbo_4_samples.constancy_sample_coverage_inverted'..
+18:42:44 deqp: Pass dEQP-GLES3.functional.multisample.fbo_4_samples.constancy_sample_coverage_inverted
+18:42:44 v3d_deqp: case #9 P 131ms k8/12 c19881/26041 r0 dEQP-GLES3.functional.multisample.fbo_4_samples.constancy_sample_coverage_inverted
+18:42:44   Pass (Passed)
+18:42:44 
+18:42:44 Test case 'dEQP-GLES3.functional.multisample.fbo_4_samples.proportionality_alpha_to_coverage'..
+18:42:44 deqp: Pass dEQP-GLES3.functional.multisample.fbo_4_samples.proportionality_alpha_to_coverage
+18:42:44 v3d_deqp: case #10 P 57ms k8/12 c19881/26041 r0 dEQP-GLES3.functional.multisample.fbo_4_samples.proportionality_alpha_to_coverage
+18:42:44   Pass (Passed)
+18:42:44 
+18:42:44 Test case 'dEQP-GLES3.functional.multisample.fbo_4_samples.proportionality_sample_coverage'..
+18:42:44 deqp: Pass dEQP-GLES3.functional.multisample.fbo_4_samples.proportionality_sample_coverage
+18:42:44 v3d_deqp: case #11 P 55ms k8/12 c19881/26041 r0 dEQP-GLES3.functional.multisample.fbo_4_samples.proportionality_sample_coverage
+18:42:44   Pass (Passed)
+18:42:44 
+18:42:44 Test case 'dEQP-GLES3.functional.multisample.fbo_4_samples.proportionality_sample_coverage_inverted'..
+18:42:44 deqp: Pass dEQP-GLES3.functional.multisample.fbo_4_samples.proportionality_sample_coverage_inverted
+18:42:44 v3d_deqp: case #12 P 57ms k8/12 c19881/26041 r0 dEQP-GLES3.functional.multisample.fbo_4_samples.proportionality_sample_coverage_inverted
+18:42:44   Pass (Passed)
+18:42:44 
+18:42:44 Test case 'dEQP-GLES3.functional.multisample.fbo_4_samples.sample_coverage_invert'..
+18:42:44 deqp: Pass dEQP-GLES3.functional.multisample.fbo_4_samples.sample_coverage_invert
+18:42:44 v3d_deqp: case #13 P 212ms k8/12 c19881/26041 r0 dEQP-GLES3.functional.multisample.fbo_4_samples.sample_coverage_invert
+18:42:44   Pass (Passed)
+18:42:44 
+18:42:44 Test case 'dEQP-GLES3.functional.multisample.fbo_8_samples.constancy_alpha_to_coverage'..
+18:42:44 GL error 0x502 in glRenderbufferStorageMultisample
+18:42:44 deqp: NotSupported dEQP-GLES3.functional.multisample.fbo_8_samples.constancy_alpha_to_coverage
+18:42:44 v3d_deqp: case #14 N 34ms k8/12 c19881/26041 r0 dEQP-GLES3.functional.multisample.fbo_8_samples.constancy_alpha_to_coverage
+18:42:44   NotSupported (Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4)
+18:42:44 
+18:42:44 Test case 'dEQP-GLES3.functional.multisample.fbo_8_samples.constancy_sample_coverage'..
+18:42:44 GL error 0x502 in glRenderbufferStorageMultisample
+18:42:44 deqp: NotSupported dEQP-GLES3.functional.multisample.fbo_8_samples.constancy_sample_coverage
+18:42:44 v3d_deqp: case #15 N 40ms k8/12 c19881/26041 r0 dEQP-GLES3.functional.multisample.fbo_8_samples.constancy_sample_coverage
+18:42:44   NotSupported (Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4)
+18:42:44 
+18:42:44 Test case 'dEQP-GLES3.functional.multisample.fbo_8_samples.constancy_sample_coverage_inverted'..
+18:42:44 GL error 0x502 in glRenderbufferStorageMultisample
+18:42:44 deqp: NotSupported dEQP-GLES3.functional.multisample.fbo_8_samples.constancy_sample_coverage_inverted
+18:42:44 v3d_deqp: case #16 N 42ms k8/12 c19881/26041 r0 dEQP-GLES3.functional.multisample.fbo_8_samples.constancy_sample_coverage_inverted
+18:42:44   NotSupported (Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4)
+18:42:44 
+18:42:44 Test case 'dEQP-GLES3.functional.multisample.fbo_8_samples.proportionality_alpha_to_coverage'..
+18:42:44 GL error 0x502 in glRenderbufferStorageMultisample
+18:42:44 deqp: NotSupported dEQP-GLES3.functional.multisample.fbo_8_samples.proportionality_alpha_to_coverage
+18:42:44 v3d_deqp: case #17 N 42ms k8/12 c19881/26041 r0 dEQP-GLES3.functional.multisample.fbo_8_samples.proportionality_alpha_to_coverage
+18:42:44   NotSupported (Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4)
+18:42:44 
+18:42:44 Test case 'dEQP-GLES3.functional.multisample.fbo_8_samples.proportionality_sample_coverage'..
+18:42:44 GL error 0x502 in glRenderbufferStorageMultisample
+18:42:44 deqp: NotSupported dEQP-GLES3.functional.multisample.fbo_8_samples.proportionality_sample_coverage
+18:42:44 v3d_deqp: case #18 N 42ms k8/12 c19881/26041 r0 dEQP-GLES3.functional.multisample.fbo_8_samples.proportionality_sample_coverage
+18:42:44   NotSupported (Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4)
+18:42:44 
+18:42:45 Test case 'dEQP-GLES3.functional.multisample.fbo_8_samples.proportionality_sample_coverage_inverted'..
+18:42:45 GL error 0x502 in glRenderbufferStorageMultisample
+18:42:45 deqp: NotSupported dEQP-GLES3.functional.multisample.fbo_8_samples.proportionality_sample_coverage_inverted
+18:42:45 v3d_deqp: case #19 N 43ms k8/12 c19881/26041 r0 dEQP-GLES3.functional.multisample.fbo_8_samples.proportionality_sample_coverage_inverted
+18:42:45   NotSupported (Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4)
+18:42:45 
+18:42:45 Test case 'dEQP-GLES3.functional.multisample.fbo_8_samples.sample_coverage_invert'..
+18:42:45 GL error 0x502 in glRenderbufferStorageMultisample
+18:42:45 deqp: NotSupported dEQP-GLES3.functional.multisample.fbo_8_samples.sample_coverage_invert
+18:42:45 v3d_deqp: case #20 N 41ms k8/12 c19881/26041 r0 dEQP-GLES3.functional.multisample.fbo_8_samples.sample_coverage_invert
+18:42:45   NotSupported (Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4)
+18:42:45 
+18:42:45 Test case 'dEQP-GLES3.functional.multisample.fbo_max_samples.constancy_alpha_to_coverage'..
+18:42:45 deqp: Pass dEQP-GLES3.functional.multisample.fbo_max_samples.constancy_alpha_to_coverage
+18:42:45 v3d_deqp: case #21 P 139ms k8/12 c19881/26041 r0 dEQP-GLES3.functional.multisample.fbo_max_samples.constancy_alpha_to_coverage
+18:42:45   Pass (Passed)
+18:42:45 
+18:42:45 Test case 'dEQP-GLES3.functional.multisample.fbo_max_samples.constancy_sample_coverage'..
+18:42:45 deqp: Pass dEQP-GLES3.functional.multisample.fbo_max_samples.constancy_sample_coverage
+18:42:45 v3d_deqp: case #22 P 129ms k8/12 c19881/26041 r0 dEQP-GLES3.functional.multisample.fbo_max_samples.constancy_sample_coverage
+18:42:45   Pass (Passed)
+18:42:45 
+18:42:45 Test case 'dEQP-GLES3.functional.multisample.fbo_max_samples.constancy_sample_coverage_inverted'..
+18:42:45 deqp: Pass dEQP-GLES3.functional.multisample.fbo_max_samples.constancy_sample_coverage_inverted
+18:42:45 v3d_deqp: case #23 P 132ms k8/12 c19881/26041 r0 dEQP-GLES3.functional.multisample.fbo_max_samples.constancy_sample_coverage_inverted
+18:42:45   Pass (Passed)
+18:42:45 
+18:42:45 Test case 'dEQP-GLES3.functional.multisample.fbo_max_samples.proportionality_alpha_to_coverage'..
+18:42:45 deqp: Pass dEQP-GLES3.functional.multisample.fbo_max_samples.proportionality_alpha_to_coverage
+18:42:45 v3d_deqp: case #24 P 57ms k8/12 c19881/26041 r0 dEQP-GLES3.functional.multisample.fbo_max_samples.proportionality_alpha_to_coverage
+18:42:45   Pass (Passed)
+18:42:45 
+18:42:45 Test case 'dEQP-GLES3.functional.multisample.fbo_max_samples.proportionality_sample_coverage'..
+18:42:45 deqp: Pass dEQP-GLES3.functional.multisample.fbo_max_samples.proportionality_sample_coverage
+18:42:45 v3d_deqp: case #25 P 56ms k8/12 c19881/26041 r0 dEQP-GLES3.functional.multisample.fbo_max_samples.proportionality_sample_coverage
+18:42:45   Pass (Passed)
+18:42:45 
+18:42:45 Test case 'dEQP-GLES3.functional.multisample.fbo_max_samples.proportionality_sample_coverage_inverted'..
+18:42:45 deqp: Pass dEQP-GLES3.functional.multisample.fbo_max_samples.proportionality_sample_coverage_inverted
+18:42:45 v3d_deqp: case #26 P 57ms k8/12 c19881/26041 r0 dEQP-GLES3.functional.multisample.fbo_max_samples.proportionality_sample_coverage_inverted
+18:42:45   Pass (Passed)
+18:42:45 
+18:42:45 Test case 'dEQP-GLES3.functional.multisample.fbo_max_samples.sample_coverage_invert'..
+18:42:45 deqp: Pass dEQP-GLES3.functional.multisample.fbo_max_samples.sample_coverage_invert
+18:42:45 v3d_deqp: case #27 P 213ms k8/12 c19881/26041 r0 dEQP-GLES3.functional.multisample.fbo_max_samples.sample_coverage_invert
+18:42:45   Pass (Passed)
+18:42:45 
+18:42:45 Test case 'dEQP-GLES3.functional.shaders.discard.basic_always'..
+18:42:45 yakogl: program 2 has no uniform 'ut_brick'
+18:42:45 yakogl: program 2 has no uniform 'ub_true'
+18:42:45 yakogl: program 2 has no uniform 'ub_false'
+18:42:45 yakogl: program 2 has no uniform 'ub4_true'
+18:42:45 yakogl: program 2 has no uniform 'ub4_false'
+18:42:45 yakogl: program 2 has no uniform 'ui_minusOne'
+18:42:45 yakogl: program 2 has no uniform 'ui_zero'
+18:42:45 yakogl: program 2 has no uniform 'ui_one'
+18:42:45 yakogl: program 2 has no uniform 'ui_two'
+18:42:45 yakogl: program 2 has no uniform 'ui_three'
+18:42:45 yakogl: program 2 has no uniform 'ui_four'
+18:42:45 yakogl: program 2 has no uniform 'ui_five'
+18:42:45 yakogl: program 2 has no uniform 'ui_six'
+18:42:45 yakogl: program 2 has no uniform 'ui_seven'
+18:42:45 yakogl: program 2 has no uniform 'ui_eight'
+18:42:45 yakogl: program 2 has no uniform 'ui_oneHundredOne'
+18:42:45 yakogl: program 2 has no uniform 'ui2_minusOne'
+18:42:45 yakogl: program 2 has no uniform 'ui2_zero'
+18:42:45 yakogl: program 2 has no uniform 'ui2_one'
+18:42:45 yakogl: program 2 has no uniform 'ui2_two'
+18:42:45 yakogl: program 2 has no uniform 'ui2_four'
+18:42:45 yakogl: program 2 has no uniform 'ui2_five'
+18:42:45 yakogl: program 2 has no uniform 'ui3_minusOne'
+18:42:45 yakogl: program 2 has no uniform 'ui3_zero'
+18:42:45 yakogl: program 2 has no uniform 'ui3_one'
+18:42:45 yakogl: program 2 has no uniform 'ui3_two'
+18:42:46 yakogl: program 2 has no uniform 'ui3_four'
+18:42:46 yakogl: program 2 has no uniform 'ui3_five'
+18:42:46 yakogl: program 2 has no uniform 'ui4_minusOne'
+18:42:46 yakogl: program 2 has no uniform 'ui4_zero'
+18:42:46 yakogl: program 2 has no uniform 'ui4_one'
+18:42:46 yakogl: program 2 has no uniform 'ui4_two'
+18:42:46 yakogl: program 2 has no uniform 'ui4_four'
+18:42:46 yakogl: program 2 has no uniform 'ui4_five'
+18:42:46 yakogl: program 2 has no uniform 'uf_zero'
+18:42:46 yakogl: program 2 has no uniform 'uf_one'
+18:42:46 yakogl: program 2 has no uniform 'uf_two'
+18:42:46 yakogl: program 2 has no uniform 'uf_three'
+18:42:46 yakogl: program 2 has no uniform 'uf_four'
+18:42:46 yakogl: program 2 has no uniform 'uf_five'
+18:42:46 yakogl: program 2 has no uniform 'uf_six'
+18:42:46 yakogl: program 2 has no uniform 'uf_seven'
+18:42:46 yakogl: program 2 has no uniform 'uf_eight'
+18:42:46 yakogl: program 2 has no uniform 'uf_half'
+18:42:46 yakogl: program 2 has no uniform 'uf_third'
+18:42:46 yakogl: program 2 has no uniform 'uf_fourth'
+18:42:46 yakogl: program 2 has no uniform 'uf_fifth'
+18:42:46 yakogl: program 2 has no uniform 'uf_sixth'
+18:42:46 yakogl: program 2 has no uniform 'uf_seventh'
+18:42:46 yakogl: program 2 has no uniform 'uf_eighth'
+18:42:46 yakogl: program 2 has no uniform 'uv2_minusOne'
+18:42:46 yakogl: program 2 has no uniform 'uv2_zero'
+18:42:46 yakogl: program 2 has no uniform 'uv2_half'
+18:42:46 yakogl: program 2 has no uniform 'uv2_one'
+18:42:46 yakogl: program 2 has no uniform 'uv2_two'
+18:42:46 yakogl: program 2 has no uniform 'uv3_minusOne'
+18:42:46 yakogl: program 2 has no uniform 'uv3_zero'
+18:42:46 yakogl: program 2 has no uniform 'uv3_half'
+18:42:46 yakogl: program 2 has no uniform 'uv3_one'
+18:42:46 yakogl: program 2 has no uniform 'uv3_two'
+18:42:46 yakogl: program 2 has no uniform 'uv4_minusOne'
+18:42:46 yakogl: program 2 has no uniform 'uv4_zero'
+18:42:46 yakogl: program 2 has no uniform 'uv4_half'
+18:42:46 yakogl: program 2 has no uniform 'uv4_one'
+18:42:46 yakogl: program 2 has no uniform 'uv4_two'
+18:42:46 yakogl: program 2 has no uniform 'uv4_black'
+18:42:46 yakogl: program 2 has no uniform 'uv4_gray'
+18:42:46 yakogl: program 2 has no uniform 'uv4_white'
+18:42:46 deqp: Pass dEQP-GLES3.functional.shaders.discard.basic_always
+18:42:46 v3d_deqp: case #28 P 312ms k8/15 c20141/26041 r0 dEQP-GLES3.functional.shaders.discard.basic_always
+18:42:46   Pass (Pass)
+18:42:46 
+18:42:46 Test case 'dEQP-GLES3.functional.shaders.discard.basic_dynamic'..
+18:42:46 yakogl: program 2 has no uniform 'ut_brick'
+18:42:46 yakogl: program 2 has no uniform 'ub_true'
+18:42:46 yakogl: program 2 has no uniform 'ub_false'
+18:42:46 yakogl: program 2 has no uniform 'ub4_true'
+18:42:46 yakogl: program 2 has no uniform 'ub4_false'
+18:42:46 yakogl: program 2 has no uniform 'ui_minusOne'
+18:42:46 yakogl: program 2 has no uniform 'ui_zero'
+18:42:46 yakogl: program 2 has no uniform 'ui_one'
+18:42:46 yakogl: program 2 has no uniform 'ui_two'
+18:42:46 yakogl: program 2 has no uniform 'ui_three'
+18:42:46 yakogl: program 2 has no uniform 'ui_four'
+18:42:46 yakogl: program 2 has no uniform 'ui_five'
+18:42:46 yakogl: program 2 has no uniform 'ui_six'
+18:42:46 yakogl: program 2 has no uniform 'ui_seven'
+18:42:46 yakogl: program 2 has no uniform 'ui_eight'
+18:42:46 yakogl: program 2 has no uniform 'ui_oneHundredOne'
+18:42:46 yakogl: program 2 has no uniform 'ui2_minusOne'
+18:42:46 yakogl: program 2 has no uniform 'ui2_zero'
+18:42:46 yakogl: program 2 has no uniform 'ui2_one'
+18:42:46 yakogl: program 2 has no uniform 'ui2_two'
+18:42:46 yakogl: program 2 has no uniform 'ui2_four'
+18:42:46 yakogl: program 2 has no uniform 'ui2_five'
+18:42:46 yakogl: program 2 has no uniform 'ui3_minusOne'
+18:42:46 yakogl: program 2 has no uniform 'ui3_zero'
+18:42:46 yakogl: program 2 has no uniform 'ui3_one'
+18:42:46 yakogl: program 2 has no uniform 'ui3_two'
+18:42:46 yakogl: program 2 has no uniform 'ui3_four'
+18:42:46 yakogl: program 2 has no uniform 'ui3_five'
+18:42:46 yakogl: program 2 has no uniform 'ui4_minusOne'
+18:42:46 yakogl: program 2 has no uniform 'ui4_zero'
+18:42:46 yakogl: program 2 has no uniform 'ui4_one'
+18:42:46 yakogl: program 2 has no uniform 'ui4_two'
+18:42:46 yakogl: program 2 has no uniform 'ui4_four'
+18:42:46 yakogl: program 2 has no uniform 'ui4_five'
+18:42:46 yakogl: program 2 has no uniform 'uf_zero'
+18:42:46 yakogl: program 2 has no uniform 'uf_one'
+18:42:46 yakogl: program 2 has no uniform 'uf_two'
+18:42:46 yakogl: program 2 has no uniform 'uf_three'
+18:42:46 yakogl: program 2 has no uniform 'uf_four'
+18:42:46 yakogl: program 2 has no uniform 'uf_five'
+18:42:46 yakogl: program 2 has no uniform 'uf_six'
+18:42:46 yakogl: program 2 has no uniform 'uf_seven'
+18:42:46 yakogl: program 2 has no uniform 'uf_eight'
+18:42:46 yakogl: program 2 has no uniform 'uf_half'
+18:42:46 yakogl: program 2 has no uniform 'uf_third'
+18:42:46 yakogl: program 2 has no uniform 'uf_fourth'
+18:42:46 yakogl: program 2 has no uniform 'uf_fifth'
+18:42:46 yakogl: program 2 has no uniform 'uf_sixth'
+18:42:46 yakogl: program 2 has no uniform 'uf_seventh'
+18:42:46 yakogl: program 2 has no uniform 'uf_eighth'
+18:42:46 yakogl: program 2 has no uniform 'uv2_minusOne'
+18:42:46 yakogl: program 2 has no uniform 'uv2_zero'
+18:42:46 yakogl: program 2 has no uniform 'uv2_half'
+18:42:46 yakogl: program 2 has no uniform 'uv2_one'
+18:42:46 yakogl: program 2 has no uniform 'uv2_two'
+18:42:46 yakogl: program 2 has no uniform 'uv3_minusOne'
+18:42:46 yakogl: program 2 has no uniform 'uv3_zero'
+18:42:46 yakogl: program 2 has no uniform 'uv3_half'
+18:42:46 yakogl: program 2 has no uniform 'uv3_one'
+18:42:46 yakogl: program 2 has no uniform 'uv3_two'
+18:42:46 yakogl: program 2 has no uniform 'uv4_minusOne'
+18:42:46 yakogl: program 2 has no uniform 'uv4_zero'
+18:42:46 yakogl: program 2 has no uniform 'uv4_half'
+18:42:46 yakogl: program 2 has no uniform 'uv4_one'
+18:42:46 yakogl: program 2 has no uniform 'uv4_two'
+18:42:46 yakogl: program 2 has no uniform 'uv4_black'
+18:42:46 yakogl: program 2 has no uniform 'uv4_gray'
+18:42:46 yakogl: program 2 has no uniform 'uv4_white'
+18:42:46 deqp: Pass dEQP-GLES3.functional.shaders.discard.basic_dynamic
+18:42:46 v3d_deqp: case #29 P 311ms k8/15 c20141/26041 r0 dEQP-GLES3.functional.shaders.discard.basic_dynamic
+18:42:46   Pass (Pass)
+18:42:46 
+18:42:46 Test case 'dEQP-GLES3.functional.shaders.discard.basic_never'..
+18:42:46 yakogl: program 2 has no uniform 'ut_brick'
+18:42:46 yakogl: program 2 has no uniform 'ub_true'
+18:42:46 yakogl: program 2 has no uniform 'ub_false'
+18:42:46 yakogl: program 2 has no uniform 'ub4_true'
+18:42:46 yakogl: program 2 has no uniform 'ub4_false'
+18:42:46 yakogl: program 2 has no uniform 'ui_minusOne'
+18:42:46 yakogl: program 2 has no uniform 'ui_zero'
+18:42:46 yakogl: program 2 has no uniform 'ui_one'
+18:42:46 yakogl: program 2 has no uniform 'ui_two'
+18:42:46 yakogl: program 2 has no uniform 'ui_three'
+18:42:46 yakogl: program 2 has no uniform 'ui_four'
+18:42:46 yakogl: program 2 has no uniform 'ui_five'
+18:42:46 yakogl: program 2 has no uniform 'ui_six'
+18:42:46 yakogl: program 2 has no uniform 'ui_seven'
+18:42:46 yakogl: program 2 has no uniform 'ui_eight'
+18:42:46 yakogl: program 2 has no uniform 'ui_oneHundredOne'
+18:42:46 yakogl: program 2 has no uniform 'ui2_minusOne'
+18:42:46 yakogl: program 2 has no uniform 'ui2_zero'
+18:42:46 yakogl: program 2 has no uniform 'ui2_one'
+18:42:46 yakogl: program 2 has no uniform 'ui2_two'
+18:42:46 yakogl: program 2 has no uniform 'ui2_four'
+18:42:46 yakogl: program 2 has no uniform 'ui2_five'
+18:42:46 yakogl: program 2 has no uniform 'ui3_minusOne'
+18:42:46 yakogl: program 2 has no uniform 'ui3_zero'
+18:42:46 yakogl: program 2 has no uniform 'ui3_one'
+18:42:46 yakogl: program 2 has no uniform 'ui3_two'
+18:42:46 yakogl: program 2 has no uniform 'ui3_four'
+18:42:46 yakogl: program 2 has no uniform 'ui3_five'
+18:42:46 yakogl: program 2 has no uniform 'ui4_minusOne'
+18:42:46 yakogl: program 2 has no uniform 'ui4_zero'
+18:42:46 yakogl: program 2 has no uniform 'ui4_one'
+18:42:46 yakogl: program 2 has no uniform 'ui4_two'
+18:42:46 yakogl: program 2 has no uniform 'ui4_four'
+18:42:46 yakogl: program 2 has no uniform 'ui4_five'
+18:42:46 yakogl: program 2 has no uniform 'uf_zero'
+18:42:46 yakogl: program 2 has no uniform 'uf_one'
+18:42:46 yakogl: program 2 has no uniform 'uf_two'
+18:42:46 yakogl: program 2 has no uniform 'uf_three'
+18:42:46 yakogl: program 2 has no uniform 'uf_four'
+18:42:46 yakogl: program 2 has no uniform 'uf_five'
+18:42:46 yakogl: program 2 has no uniform 'uf_six'
+18:42:46 yakogl: program 2 has no uniform 'uf_seven'
+18:42:46 yakogl: program 2 has no uniform 'uf_eight'
+18:42:46 yakogl: program 2 has no uniform 'uf_half'
+18:42:46 yakogl: program 2 has no uniform 'uf_third'
+18:42:46 yakogl: program 2 has no uniform 'uf_fourth'
+18:42:46 yakogl: program 2 has no uniform 'uf_fifth'
+18:42:46 yakogl: program 2 has no uniform 'uf_sixth'
+18:42:46 yakogl: program 2 has no uniform 'uf_seventh'
+18:42:46 yakogl: program 2 has no uniform 'uf_eighth'
+18:42:46 yakogl: program 2 has no uniform 'uv2_minusOne'
+18:42:46 yakogl: program 2 has no uniform 'uv2_zero'
+18:42:46 yakogl: program 2 has no uniform 'uv2_half'
+18:42:46 yakogl: program 2 has no uniform 'uv2_one'
+18:42:46 yakogl: program 2 has no uniform 'uv2_two'
+18:42:46 yakogl: program 2 has no uniform 'uv3_minusOne'
+18:42:46 yakogl: program 2 has no uniform 'uv3_zero'
+18:42:46 yakogl: program 2 has no uniform 'uv3_half'
+18:42:46 yakogl: program 2 has no uniform 'uv3_one'
+18:42:46 yakogl: program 2 has no uniform 'uv3_two'
+18:42:46 yakogl: program 2 has no uniform 'uv4_minusOne'
+18:42:46 yakogl: program 2 has no uniform 'uv4_zero'
+18:42:46 yakogl: program 2 has no uniform 'uv4_half'
+18:42:46 yakogl: program 2 has no uniform 'uv4_one'
+18:42:46 deqp: Pass dEQP-GLES3.functional.shaders.discard.basic_never
+18:42:46 v3d_deqp: case #30 P 294ms k8/15 c20141/26041 r0 dEQP-GLES3.functional.shaders.discard.basic_never
+18:42:46   Pass (Pass)
+18:42:46 
+18:42:46 Test case 'dEQP-GLES3.functional.shaders.discard.basic_texture'..
+18:42:46 yakogl/v3d: tiled copies high-water 266240 of 16777216 bytes
+18:42:46 deqp: Pass dEQP-GLES3.functional.shaders.discard.basic_texture
+18:42:46 v3d_deqp: case #31 P 58ms k8/15 c20141/26041 r0 dEQP-GLES3.functional.shaders.discard.basic_texture
+18:42:46   Pass (Pass)
+18:42:46 
+18:42:46 Test case 'dEQP-GLES3.functional.shaders.discard.basic_uniform'..
+18:42:46 deqp: Pass dEQP-GLES3.functional.shaders.discard.basic_uniform
+18:42:46 v3d_deqp: case #32 P 42ms k8/15 c20141/26041 r0 dEQP-GLES3.functional.shaders.discard.basic_uniform
+18:42:46   Pass (Pass)
+18:42:46 
+18:42:46 Test case 'dEQP-GLES3.functional.shaders.discard.dynamic_loop_always'..
+18:42:46 deqp: Pass dEQP-GLES3.functional.shaders.discard.dynamic_loop_always
+18:42:46 v3d_deqp: case #33 P 44ms k8/16 c20141/26041 r0 dEQP-GLES3.functional.shaders.discard.dynamic_loop_always
+18:42:46   Pass (Pass)
+18:42:46 
+18:42:46 Test case 'dEQP-GLES3.functional.shaders.discard.dynamic_loop_dynamic'..
+18:42:46 deqp: Pass dEQP-GLES3.functional.shaders.discard.dynamic_loop_dynamic
+18:42:46 v3d_deqp: case #34 P 46ms k8/16 c20141/26041 r0 dEQP-GLES3.functional.shaders.discard.dynamic_loop_dynamic
+18:42:46   Pass (Pass)
+18:42:46 
+18:42:46 Test case 'dEQP-GLES3.functional.shaders.discard.dynamic_loop_never'..
+18:42:46 deqp: Pass dEQP-GLES3.functional.shaders.discard.dynamic_loop_never
+18:42:47 v3d_deqp: case #35 P 45ms k8/16 c20141/26041 r0 dEQP-GLES3.functional.shaders.discard.dynamic_loop_never
+18:42:47   Pass (Pass)
+18:42:47 
+18:42:47 Test case 'dEQP-GLES3.functional.shaders.discard.dynamic_loop_texture'..
+18:42:47 deqp: Pass dEQP-GLES3.functional.shaders.discard.dynamic_loop_texture
+18:42:47 v3d_deqp: case #36 P 57ms k8/16 c20141/26041 r0 dEQP-GLES3.functional.shaders.discard.dynamic_loop_texture
+18:42:47   Pass (Pass)
+18:42:47 
+18:42:47 Test case 'dEQP-GLES3.functional.shaders.discard.dynamic_loop_uniform'..
+18:42:47 deqp: Pass dEQP-GLES3.functional.shaders.discard.dynamic_loop_uniform
+18:42:47 v3d_deqp: case #37 P 45ms k8/16 c20141/26041 r0 dEQP-GLES3.functional.shaders.discard.dynamic_loop_uniform
+18:42:47   Pass (Pass)
+18:42:47 
+18:42:47 Test case 'dEQP-GLES3.functional.shaders.discard.function_always'..
+18:42:47 deqp: Pass dEQP-GLES3.functional.shaders.discard.function_always
+18:42:47 v3d_deqp: case #38 P 43ms k8/16 c20141/26041 r0 dEQP-GLES3.functional.shaders.discard.function_always
+18:42:47   Pass (Pass)
+18:42:47 
+18:42:47 Test case 'dEQP-GLES3.functional.shaders.discard.function_dynamic'..
+18:42:47 deqp: Pass dEQP-GLES3.functional.shaders.discard.function_dynamic
+18:42:47 v3d_deqp: case #39 P 43ms k8/16 c20141/26041 r0 dEQP-GLES3.functional.shaders.discard.function_dynamic
+18:42:47   Pass (Pass)
+18:42:47 
+18:42:47 Test case 'dEQP-GLES3.functional.shaders.discard.function_never'..
+18:42:47 deqp: Pass dEQP-GLES3.functional.shaders.discard.function_never
+18:42:47 v3d_deqp: case #40 P 42ms k8/16 c20141/26041 r0 dEQP-GLES3.functional.shaders.discard.function_never
+18:42:47   Pass (Pass)
+18:42:47 
+18:42:47 Test case 'dEQP-GLES3.functional.shaders.discard.function_static_loop_always'..
+18:42:47 deqp: Pass dEQP-GLES3.functional.shaders.discard.function_static_loop_always
+18:42:47 v3d_deqp: case #41 P 44ms k8/16 c20141/26041 r0 dEQP-GLES3.functional.shaders.discard.function_static_loop_always
+18:42:47   Pass (Pass)
+18:42:47 
+18:42:47 Test case 'dEQP-GLES3.functional.shaders.discard.function_static_loop_dynamic'..
+18:42:47 deqp: Pass dEQP-GLES3.functional.shaders.discard.function_static_loop_dynamic
+18:42:47 v3d_deqp: case #42 P 46ms k8/16 c20141/26041 r0 dEQP-GLES3.functional.shaders.discard.function_static_loop_dynamic
+18:42:47   Pass (Pass)
+18:42:47 
+18:42:47 Test case 'dEQP-GLES3.functional.shaders.discard.function_static_loop_never'..
+18:42:47 deqp: Pass dEQP-GLES3.functional.shaders.discard.function_static_loop_never
+18:42:47 v3d_deqp: case #43 P 45ms k8/16 c20141/26041 r0 dEQP-GLES3.functional.shaders.discard.function_static_loop_never
+18:42:47   Pass (Pass)
+18:42:47 
+18:42:47 Test case 'dEQP-GLES3.functional.shaders.discard.function_static_loop_texture'..
+18:42:47 deqp: Pass dEQP-GLES3.functional.shaders.discard.function_static_loop_texture
+18:42:47 v3d_deqp: case #44 P 58ms k8/16 c20141/26041 r0 dEQP-GLES3.functional.shaders.discard.function_static_loop_texture
+18:42:47   Pass (Pass)
+18:42:47 
+18:42:47 Test case 'dEQP-GLES3.functional.shaders.discard.function_static_loop_uniform'..
+18:42:47 deqp: Pass dEQP-GLES3.functional.shaders.discard.function_static_loop_uniform
+18:42:47 v3d_deqp: case #45 P 45ms k8/16 c20141/26041 r0 dEQP-GLES3.functional.shaders.discard.function_static_loop_uniform
+18:42:47   Pass (Pass)
+18:42:47 
+18:42:47 Test case 'dEQP-GLES3.functional.shaders.discard.function_texture'..
+18:42:47 deqp: Pass dEQP-GLES3.functional.shaders.discard.function_texture
+18:42:47 v3d_deqp: case #46 P 56ms k8/16 c20141/26041 r0 dEQP-GLES3.functional.shaders.discard.function_texture
+18:42:47   Pass (Pass)
+18:42:47 
+18:42:47 Test case 'dEQP-GLES3.functional.shaders.discard.function_uniform'..
+18:42:47 deqp: Pass dEQP-GLES3.functional.shaders.discard.function_uniform
+18:42:47 v3d_deqp: case #47 P 42ms k8/16 c20141/26041 r0 dEQP-GLES3.functional.shaders.discard.function_uniform
+18:42:47   Pass (Pass)
+18:42:47 
+18:42:47 Test case 'dEQP-GLES3.functional.shaders.discard.static_loop_always'..
+18:42:47 deqp: Pass dEQP-GLES3.functional.shaders.discard.static_loop_always
+18:42:47 v3d_deqp: case #48 P 43ms k8/16 c20141/26041 r0 dEQP-GLES3.functional.shaders.discard.static_loop_always
+18:42:47   Pass (Pass)
+18:42:47 
+18:42:47 Test case 'dEQP-GLES3.functional.shaders.discard.static_loop_dynamic'..
+18:42:47 deqp: Pass dEQP-GLES3.functional.shaders.discard.static_loop_dynamic
+18:42:47 v3d_deqp: case #49 P 44ms k8/16 c20141/26041 r0 dEQP-GLES3.functional.shaders.discard.static_loop_dynamic
+18:42:47   Pass (Pass)
+18:42:47 
+18:42:47 Test case 'dEQP-GLES3.functional.shaders.discard.static_loop_never'..
+18:42:47 deqp: Pass dEQP-GLES3.functional.shaders.discard.static_loop_never
+18:42:47 v3d_deqp: case #50 P 43ms k8/16 c20141/26041 r0 dEQP-GLES3.functional.shaders.discard.static_loop_never
+18:42:47   Pass (Pass)
+18:42:47 
+18:42:47 Test case 'dEQP-GLES3.functional.shaders.discard.static_loop_texture'..
+18:42:47 deqp: Pass dEQP-GLES3.functional.shaders.discard.static_loop_texture
+18:42:47 v3d_deqp: case #51 P 55ms k8/16 c20141/26041 r0 dEQP-GLES3.functional.shaders.discard.static_loop_texture
+18:42:47   Pass (Pass)
+18:42:47 
+18:42:47 Test case 'dEQP-GLES3.functional.shaders.discard.static_loop_uniform'..
+18:42:47 deqp: Pass dEQP-GLES3.functional.shaders.discard.static_loop_uniform
+18:42:47 v3d_deqp: case #52 P 43ms k8/16 c20141/26041 r0 dEQP-GLES3.functional.shaders.discard.static_loop_uniform
+18:42:47   Pass (Pass)
+18:42:47 
+18:42:47 Test case 'dEQP-GLES3.functional.shaders.fragdepth.compare.const'..
+18:42:47 deqp: Pass dEQP-GLES3.functional.shaders.fragdepth.compare.const
+18:42:47 v3d_deqp: case #53 P 43ms k8/20 c20141/26041 r0 dEQP-GLES3.functional.shaders.fragdepth.compare.const
+18:42:47   Pass (Pass)
+18:42:47 
+18:42:47 Test case 'dEQP-GLES3.functional.shaders.fragdepth.compare.dynamic'..
+18:42:47 deqp: Pass dEQP-GLES3.functional.shaders.fragdepth.compare.dynamic
+18:42:47 v3d_deqp: case #54 P 44ms k8/20 c20141/26041 r0 dEQP-GLES3.functional.shaders.fragdepth.compare.dynamic
+18:42:47   Pass (Pass)
+18:42:47 
+18:42:47 Test case 'dEQP-GLES3.functional.shaders.fragdepth.compare.dynamic_conditional_write'..
+18:42:47 deqp: Pass dEQP-GLES3.functional.shaders.fragdepth.compare.dynamic_conditional_write
+18:42:47 v3d_deqp: case #55 P 49ms k8/20 c20141/26041 r0 dEQP-GLES3.functional.shaders.fragdepth.compare.dynamic_conditional_write
+18:42:47   Pass (Pass)
+18:42:47 
+18:42:47 Test case 'dEQP-GLES3.functional.shaders.fragdepth.compare.fragcoord_z'..
+18:42:47 deqp: Pass dEQP-GLES3.functional.shaders.fragdepth.compare.fragcoord_z
+18:42:47 v3d_deqp: case #56 P 45ms k8/20 c20141/26041 r0 dEQP-GLES3.functional.shaders.fragdepth.compare.fragcoord_z
+18:42:47   Pass (Pass)
+18:42:47 
+18:42:47 Test case 'dEQP-GLES3.functional.shaders.fragdepth.compare.no_write'..
+18:42:48 deqp: Pass dEQP-GLES3.functional.shaders.fragdepth.compare.no_write
+18:42:48 v3d_deqp: case #57 P 36ms k8/20 c20141/26041 r0 dEQP-GLES3.functional.shaders.fragdepth.compare.no_write
+18:42:48   Pass (Pass)
+18:42:48 
+18:42:48 Test case 'dEQP-GLES3.functional.shaders.fragdepth.compare.uniform'..
+18:42:48 deqp: Pass dEQP-GLES3.functional.shaders.fragdepth.compare.uniform
+18:42:48 v3d_deqp: case #58 P 43ms k8/20 c20141/26041 r0 dEQP-GLES3.functional.shaders.fragdepth.compare.uniform
+18:42:48   Pass (Pass)
+18:42:48 
+18:42:48 Test case 'dEQP-GLES3.functional.shaders.fragdepth.compare.uniform_conditional_write'..
+18:42:48 deqp: Pass dEQP-GLES3.functional.shaders.fragdepth.compare.uniform_conditional_write
+18:42:48 v3d_deqp: case #59 P 47ms k8/20 c20141/26041 r0 dEQP-GLES3.functional.shaders.fragdepth.compare.uniform_conditional_write
+18:42:48   Pass (Pass)
+18:42:48 
+18:42:48 Test case 'dEQP-GLES3.functional.shaders.fragdepth.compare.uniform_loop_write'..
+18:42:48 deqp: Pass dEQP-GLES3.functional.shaders.fragdepth.compare.uniform_loop_write
+18:42:48 v3d_deqp: case #60 P 49ms k8/20 c20141/26041 r0 dEQP-GLES3.functional.shaders.fragdepth.compare.uniform_loop_write
+18:42:48   Pass (Pass)
+18:42:48 
+18:42:48 Test case 'dEQP-GLES3.functional.shaders.fragdepth.compare.write_in_function'..
+18:42:48 deqp: Pass dEQP-GLES3.functional.shaders.fragdepth.compare.write_in_function
+18:42:48 v3d_deqp: case #61 P 47ms k8/20 c20141/26041 r0 dEQP-GLES3.functional.shaders.fragdepth.compare.write_in_function
+18:42:48   Pass (Pass)
+18:42:48 
+18:42:48 Test case 'dEQP-GLES3.functional.shaders.fragdepth.write.const'..
+18:42:48 deqp: Pass dEQP-GLES3.functional.shaders.fragdepth.write.const
+18:42:48 v3d_deqp: case #62 P 44ms k8/20 c20141/26041 r0 dEQP-GLES3.functional.shaders.fragdepth.write.const
+18:42:48   Pass (Pass)
+18:42:48 
+18:42:48 Test case 'dEQP-GLES3.functional.shaders.fragdepth.write.dynamic'..
+18:42:48 deqp: Pass dEQP-GLES3.functional.shaders.fragdepth.write.dynamic
+18:42:48 v3d_deqp: case #63 P 44ms k8/20 c20141/26041 r0 dEQP-GLES3.functional.shaders.fragdepth.write.dynamic
+18:42:48   Pass (Pass)
+18:42:48 
+18:42:48 Test case 'dEQP-GLES3.functional.shaders.fragdepth.write.dynamic_conditional_write'..
+18:42:48 deqp: Pass dEQP-GLES3.functional.shaders.fragdepth.write.dynamic_conditional_write
+18:42:48 v3d_deqp: case #64 P 48ms k8/20 c20141/26041 r0 dEQP-GLES3.functional.shaders.fragdepth.write.dynamic_conditional_write
+18:42:48   Pass (Pass)
+18:42:48 
+18:42:48 Test case 'dEQP-GLES3.functional.shaders.fragdepth.write.fragcoord_z'..
+18:42:48 deqp: Pass dEQP-GLES3.functional.shaders.fragdepth.write.fragcoord_z
+18:42:48 v3d_deqp: case #65 P 45ms k8/20 c20141/26041 r0 dEQP-GLES3.functional.shaders.fragdepth.write.fragcoord_z
+18:42:48   Pass (Pass)
+18:42:48 
+18:42:48 Test case 'dEQP-GLES3.functional.shaders.fragdepth.write.no_write'..
+18:42:48 deqp: Pass dEQP-GLES3.functional.shaders.fragdepth.write.no_write
+18:42:48 v3d_deqp: case #66 P 36ms k8/20 c20141/26041 r0 dEQP-GLES3.functional.shaders.fragdepth.write.no_write
+18:42:48   Pass (Pass)
+18:42:48 
+18:42:48 Test case 'dEQP-GLES3.functional.shaders.fragdepth.write.uniform'..
+18:42:48 deqp: Pass dEQP-GLES3.functional.shaders.fragdepth.write.uniform
+18:42:48 v3d_deqp: case #67 P 43ms k8/20 c20141/26041 r0 dEQP-GLES3.functional.shaders.fragdepth.write.uniform
+18:42:48   Pass (Pass)
+18:42:48 
+18:42:48 Test case 'dEQP-GLES3.functional.shaders.fragdepth.write.uniform_conditional_write'..
+18:42:48 deqp: Pass dEQP-GLES3.functional.shaders.fragdepth.write.uniform_conditional_write
+18:42:48 v3d_deqp: case #68 P 48ms k8/20 c20141/26041 r0 dEQP-GLES3.functional.shaders.fragdepth.write.uniform_conditional_write
+18:42:48   Pass (Pass)
+18:42:48 
+18:42:48 Test case 'dEQP-GLES3.functional.shaders.fragdepth.write.uniform_loop_write'..
+18:42:48 deqp: Pass dEQP-GLES3.functional.shaders.fragdepth.write.uniform_loop_write
+18:42:48 v3d_deqp: case #69 P 48ms k8/20 c20141/26041 r0 dEQP-GLES3.functional.shaders.fragdepth.write.uniform_loop_write
+18:42:48   Pass (Pass)
+18:42:48 
+18:42:48 Test case 'dEQP-GLES3.functional.shaders.fragdepth.write.write_in_function'..
+18:42:48 deqp: Pass dEQP-GLES3.functional.shaders.fragdepth.write.write_in_function
+18:42:48 v3d_deqp: case #70 P 48ms k8/20 c20141/26041 r0 dEQP-GLES3.functional.shaders.fragdepth.write.write_in_function
+18:42:48   Pass (Pass)
+18:42:48 
+18:42:48 DONE!
+18:42:48 
+18:42:48 Test run totals:
+18:42:48   Passed:        57/71 (80.3%)
+18:42:48   Failed:        0/71 (0.0%)
+18:42:48   Not supported: 14/71 (19.7%)
+18:42:48   Warnings:      0/71 (0.0%)
+18:42:48   Waived:        0/71 (0.0%)
+18:42:48 deqp: done: 57 passed, 0 failed, 14 not supported, 0 warnings, complete=1
+18:42:48 deqp: summary: 71 cases begun, 71 with a result, 0 without
+18:42:48 v3d_deqp DONE, none failed: build 2de0097a0, filter 'dEQP-GLES3.functional.shaders.discard.*,dEQP-GLES3.functional.shaders.fragdepth.*,dEQP-GLES3.functional...
+18:42:48   71 cases in 4988 ms, record at 5 s after boot, reset at ~250 s
+18:42:48   totals: P 57 N 14  (R: not passed, a draw was refused in it; passed with one refused: 0)
+18:42:48   done: 57 passed, 0 failed, 14 not supported, 0 warnings, complete=1
+18:42:48   summary: 71 cases begun, 71 with a result, 0 without
+18:42:48   keep region (KiB, of 1024): after #0 2, most 8 at #7, last 8, high-water 20, before #0 (first not passed) 0; slowest #28 312 ms
+18:42:48   carve-out (KiB, of 48636): after #0 19880, last 20141, high-water 26041
+18:42:48   jobs: slow in 0 cases; no job hung or timed out
+18:42:48 BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x206866 ca 0x206866 ra 0x0 qba 0x201000 qea 0x206866 ct1 ca 0x223367 ra 0x223366 qba 0x223000 qea 0x223367
+18:42:48 FIRST FAILURE: none (no timeout)
+18:42:48 slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+18:42:48 binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+18:42:48 binning by interrupt (IRQ 106): 211 interrupts, 0 overflow blocks fed by the ISR
+18:42:48 carve-out: 20096000 bytes used now, 26666752 at most, of 49803264; 0 frees held
+18:42:48 osal(v3d): pending frees: high-water 2/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+18:42:48 carve-out find: 221 calls, 22866 map reads (103 a call, at most 1153 in one); free runs 2, longest 29706752 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+18:42:48 packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 211 jobs ended; emitted 28359, skipped 96362; groups compared 54180, mismatches 42
+18:42:48 allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+18:42:48 UIFCFG 0x00000045 (read at init)
+18:42:48 log: 0 causes logged once, 0 repeats not printed
+18:42:48 case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+18:42:48     0 NNNNNNNPPPPPPPNNNNNNNPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+18:42:48 driver: osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+18:42:48 driver: osal(v3d): UIFCFG 0x00000045
+18:42:48 driver: osal(v3d): ready: carve-out 48 MiB at phys 0x27f7000, GPU VA 0x181000..0x3100000
+18:42:48 driver: ... 207 more lines (UART)
+18:42:48 not passed, by group (count, letters; reasons by count, F/R before N):
+18:42:48   multisample.default_framebuffer                             7 N7                      7x No multisample buffers
+18:42:48   multisample.fbo_8_samples                                   7 N7                      7x ~le count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+18:42:48     0 N ~default_framebuffer.constancy_alpha_to_coverage 142ms k2/6 c19880/19880         No multisample buffers
+18:42:48     1 N ~e.default_framebuffer.constancy_sample_coverage 32ms k2/6 c19880/19880          No multisample buffers
+18:42:48     2 N ~_framebuffer.constancy_sample_coverage_inverted 34ms k2/6 c19880/19880          No multisample buffers
+18:42:48     3 N ~t_framebuffer.proportionality_alpha_to_coverage 34ms k2/6 c19880/19880          No multisample buffers
+18:42:48     4 N ~ult_framebuffer.proportionality_sample_coverage 34ms k2/6 c19880/19880          No multisample buffers
+18:42:48     5 N ~buffer.proportionality_sample_coverage_inverted 35ms k2/6 c19880/19880          No multisample buffers
+18:42:48     6 N ~mple.default_framebuffer.sample_coverage_invert 33ms k2/6 c19880/19880          No multisample buffers
+18:42:48    14 N ~ample.fbo_8_samples.constancy_alpha_to_coverage 34ms k8/12 c19881/26041         ~mple count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+18:42:48    15 N ~isample.fbo_8_samples.constancy_sample_coverage 40ms k8/12 c19881/26041         ~mple count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+18:42:48    16 N ~bo_8_samples.constancy_sample_coverage_inverted 42ms k8/12 c19881/26041         ~mple count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+18:42:49    17 N ~fbo_8_samples.proportionality_alpha_to_coverage 42ms k8/12 c19881/26041         ~mple count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+18:42:49   ... 3 more not passed (the UART has every line)
+18:42:49 v3d_deqp: build 2de0097a0 DONE, none failed: 71 cases, P 57 F 0 R 0 N 14 other 0

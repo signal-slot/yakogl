@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-reterminal-gles2-2de0097a-order: one line per case, read from dEQP consoles (1) by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES2.functional.shaders.discard.basic_always	Pass	-	
+dEQP-GLES2.functional.shaders.discard.basic_dynamic	Pass	-	
+dEQP-GLES2.functional.shaders.discard.basic_never	Pass	-	
+dEQP-GLES2.functional.shaders.discard.basic_texture	Pass	-	
+dEQP-GLES2.functional.shaders.discard.basic_uniform	Pass	-	
+dEQP-GLES2.functional.shaders.discard.dynamic_loop_always	Pass	-	
+dEQP-GLES2.functional.shaders.discard.dynamic_loop_dynamic	Pass	-	
+dEQP-GLES2.functional.shaders.discard.dynamic_loop_never	Pass	-	
+dEQP-GLES2.functional.shaders.discard.dynamic_loop_texture	Pass	-	
+dEQP-GLES2.functional.shaders.discard.dynamic_loop_uniform	Pass	-	
+dEQP-GLES2.functional.shaders.discard.function_always	Pass	-	
+dEQP-GLES2.functional.shaders.discard.function_dynamic	Pass	-	
+dEQP-GLES2.functional.shaders.discard.function_never	Pass	-	
+dEQP-GLES2.functional.shaders.discard.function_static_loop_always	Pass	-	
+dEQP-GLES2.functional.shaders.discard.function_static_loop_dynamic	Pass	-	
+dEQP-GLES2.functional.shaders.discard.function_static_loop_never	Pass	-	
+dEQP-GLES2.functional.shaders.discard.function_static_loop_texture	Pass	-	
+dEQP-GLES2.functional.shaders.discard.function_static_loop_uniform	Pass	-	
+dEQP-GLES2.functional.shaders.discard.function_texture	Pass	-	
+dEQP-GLES2.functional.shaders.discard.function_uniform	Pass	-	
+dEQP-GLES2.functional.shaders.discard.static_loop_always	Pass	-	
+dEQP-GLES2.functional.shaders.discard.static_loop_dynamic	Pass	-	
+dEQP-GLES2.functional.shaders.discard.static_loop_never	Pass	-	
+dEQP-GLES2.functional.shaders.discard.static_loop_texture	Pass	-	
+dEQP-GLES2.functional.shaders.discard.static_loop_uniform	Pass	-	
