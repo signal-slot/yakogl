@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-"""Decode the T6 dEQP image's reserved result region into image-console.txt.
+"""Decode the T6 image's reserved result region into image-console.txt.
 
 Usage: t6-memres-decode.py REGION.bin RUN_DIR
+       t6-memres-decode.py --arm
 
 REGION.bin is the raw region as read on the board over ssh.  The layout is
 the image writer's (driver/zephyr/lib/board/nanopc_t6/t6_result_region.c,
@@ -20,7 +21,13 @@ magic and check are right, its nonce is the arm block's (which must itself be
 valid), len <= 0xdff00 fits the region and FNV of the data equals data_fnv.
 Of the valid slots the higher seq wins; a torn newer slot falls back to the
 other one.  The data goes to RUN_DIR/image-console.txt.  Exit 0 on success,
-1 when no slot is valid, 2 on a usage or I/O error.
+1 when no slot is valid, 2 on a usage or I/O error.  The last line on stderr
+says what was read, "slot A seq 5, 120 bytes, 4 lines, 0 lost": lost not 0
+means that result lines are missing from the text (no room, or longer than
+the image's line buffer), so the caller must not read it as a whole run.
+
+--arm prints the four words of an arm block with a new nonce (not 0), for
+the runner to write: "0x41523654 0x<nonce> 0x<check> 0x00000000".
 """
 import os
 import struct
@@ -56,7 +63,7 @@ def arm_nonce(region):
 
 
 def pick(region):
-    """Return ((slot name, seq, data) or None, reasons)."""
+    """Return ((slot name, seq, data, lines, lost) or None, reasons)."""
     best = None
     why = []
     nonce = arm_nonce(region)
@@ -66,7 +73,7 @@ def pick(region):
         if len(region) < off + SLOT_SIZE:
             why.append("slot %s: region too short" % name)
             continue
-        (magic, seq, length, dfnv, _lines, _lost, snonce,
+        (magic, seq, length, dfnv, lines, lost, snonce,
          check) = struct.unpack_from("<8I", region, off)
         if magic != HDR_MAGIC:
             why.append("slot %s: bad magic %#x" % (name, magic))
@@ -85,11 +92,22 @@ def pick(region):
             why.append("slot %s: data checksum mismatch (torn or stale)" % name)
             continue
         if best is None or seq > best[1]:
-            best = (name, seq, data)
+            best = (name, seq, data, lines, lost)
     return best, why
 
 
+def arm_words():
+    """The arm block with a new nonce, as its four words."""
+    nonce = 0
+    while nonce == 0:
+        nonce = struct.unpack("<I", os.urandom(4))[0]
+    return ARM_MAGIC, nonce, fnv1a32(struct.pack("<II", ARM_MAGIC, nonce)), 0
+
+
 def main(argv):
+    if argv[1:] == ["--arm"]:
+        print(" ".join("0x%08x" % w for w in arm_words()))
+        return 0
     if len(argv) != 3:
         sys.stderr.write(__doc__)
         return 2
@@ -103,7 +121,7 @@ def main(argv):
     if best is None:
         sys.stderr.write("t6-memres-decode: no valid result header (%s)\n" % "; ".join(why))
         return 1
-    name, seq, data = best
+    name, seq, data, lines, lost = best
     try:
         os.makedirs(argv[2], exist_ok=True)
         with open(os.path.join(argv[2], "image-console.txt"), "wb") as f:
@@ -111,7 +129,8 @@ def main(argv):
     except OSError as e:
         sys.stderr.write("t6-memres-decode: cannot write: %s\n" % e)
         return 2
-    sys.stderr.write("t6-memres-decode: slot %s seq %d, %d bytes\n" % (name, seq, len(data)))
+    sys.stderr.write("t6-memres-decode: slot %s seq %d, %d bytes, %d lines, %d lost\n"
+                     % (name, seq, len(data), lines, lost))
     return 0
 
 

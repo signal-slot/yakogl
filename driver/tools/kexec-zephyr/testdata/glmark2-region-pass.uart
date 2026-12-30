@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+T6:B console up (uart2 through the ns16550 driver)
+t6: GICv3 CPU interface: ICC_CTLR_EL1 0x8402 had EOImode 1 (the kernel before us), now 0
+T6:C WDT0 armed, period 22369 ms
+board: watchdog armed
+t6: result region 0xe0000@0x118000 armed (nonce 0x5eed1234): result lines kept across the reset from 0x118100
+*** Booting Zephyr OS build af17c0c8aa2a ***
+glmark2: upstream 22c527cb0556f3a1ac4445aaa52cc532760928d5 (2023.01), size 800x600, args "-b terrain -b shadow"
+glmark2: window 800x600, stride 4096, 4 bytes a pixel (a view into the screen)
+[terrain] <default>: FPS: 400 FrameTime: 2.500 ms
+glmark2-frame: [terrain] <default>: 4000 frames; us per frame: gl 500, swap 1900, show 90, other 1, frame 2491; gpu job times: absent; g 2.413 ms
+glmark2-steps: [terrain] <default>: us per frame: program 1, uniforms 0, attribs 1, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 4; untimed laps 0
+glmark2-picture: [terrain] <default>: 800x600; probes c 000000ff, tl 000000ff, tr 424242ff, bl 5e5e5eff, br 9e9e9eff; crc16 1d01, crc16q 72cb; mean 55 55 55; black no
+[shadow] <default>: FPS: 400 FrameTime: 2.500 ms
+glmark2-frame: [shadow] <default>: 4000 frames; us per frame: gl 500, swap 1900, show 90, other 1, frame 2491; gpu job times: absent; g 2.413 ms
+glmark2-steps: [shadow] <default>: us per frame: program 1, uniforms 0, attribs 1, textures 0, state 0, back rest 0, back ds 0, back textures 0, back frame 0, back uniforms 0, back vertex 0, back emit 0; sum 4; untimed laps 0
+glmark2-picture: [shadow] <default>: 800x600; probes c 000000ff, tl 000000ff, tr 424242ff, bl 5e5e5eff, br 9e9e9eff; crc16 1d01, crc16q 72cb; mean 55 55 55; black no
+                                  glmark2 Score: 400 
+glmark2: score 400: 2 scenes ran, 0 failed, 0 unsupported (2 list entries)
+glmark2: 800x600, shown yes, GPU resets 0, GL errors recorded 0
+glmark2: GL errors raised 0, draws that sampled an incomplete texture 0
+glmark2-list: 0 terrain                 ran 400 fps      1 shadow                  ran 400 fps
+yakogl: draws refused 0
+glmark2: PASS
+board: holding 60 s, then the reset
+t6: board: run over: PSCI SYSTEM_RESET at 99000 ms (99 feeds)

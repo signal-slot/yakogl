@@ -81,6 +81,12 @@ without it) stopped before any output and held the board until its power was
 cut. A WDT0 timeout brings this SoC back into Armbian (measured 2026-10-19:
 `driver/docs/nanopc-t6-mali.md`, "The watchdog proof and the trap").
 
+A gl_test or glmark2 image needs no `T6_UART`: it keeps its result lines in
+DRAM across the reset, and `--go` arms that region, reads it over ssh when
+the board is back and exits 0 only when the run in it passed
+(`docs/notes/mali-t6-runner.md`, "nanopc-t6.sh: gl_test and glmark2 without
+the console").
+
 The image does not set the CPU clock: it runs at the frequency Linux's
 cpufreq governor left on the CPU at the jump (issue #11468). So the dry run
 prints, and `--go` records right before the jump, the cpufreq facts of the

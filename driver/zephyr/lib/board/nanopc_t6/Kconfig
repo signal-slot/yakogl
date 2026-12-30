@@ -149,10 +149,14 @@ config YAKOGL_NANOPC_T6_RESULT_REGION
 	help
 	  With an arm block written by the runner before the jump, the
 	  image's result lines (dEQP's "deqp: <Status> <case>", its start,
-	  end and reset lines, the yakogl-refusal: lines) are also appended
-	  to a region of DRAM that the PSCI SYSTEM_RESET back into Armbian
-	  keeps, so the runner reads them over ssh and does not depend on
-	  the serial console bridge (t6_result_region.c;
+	  end and reset lines, the yakogl-refusal: lines; gl_test's
+	  "gl_test:" lines; glmark2's scene, frame, steps, picture, list
+	  and score lines) are also appended to a region of DRAM that the
+	  PSCI SYSTEM_RESET back into Armbian keeps, so the runner reads
+	  them over ssh and does not depend on the serial console bridge:
+	  tools/cts/t6-deqp-images.sh with T6_RESULT_PATH=memres for the
+	  dEQP rows, driver/tools/kexec-zephyr/nanopc-t6.sh by itself for a
+	  gl_test or glmark2 image (t6_result_region.c;
 	  docs/notes/mali-t6-runner.md, "The result region"). Without a
 	  valid arm block the image leaves the region as it is. The UART
 	  carries every line as before.
@@ -163,7 +167,9 @@ config YAKOGL_NANOPC_T6_RESULT_REGION_ADDR
 	depends on YAKOGL_NANOPC_T6_RESULT_REGION
 	help
 	  Below the image's window (nanopc_t6.dts) and in no node of the
-	  image's devicetree. The runner reads and arms the same address.
+	  image's devicetree. The runner reads and arms the same address
+	  (RESULT_BASE and RESULT_SIZE in nanopc-t6.sh, T6_MR_BASE and
+	  T6_MR_SIZE in t6-deqp-images.sh).
 	  It is not 0x110000: BL31's 32 KiB log ring lives at
 	  0x110000-0x117fff and SCMI shmem at 0x10f000, so the region starts
 	  right above the ring. It ends at 0x1f7fff, below the ATAGs at

@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+T6:B console up (uart2 through the ns16550 driver)
+t6: GICv3 CPU interface: ICC_CTLR_EL1 0x8402 had EOImode 1 (the kernel before us), now 0
+T6:C WDT0 armed, period 22369 ms
+board: watchdog armed
+t6: result region 0xe0000@0x118000 armed (nonce 0x5eed1234): result lines kept across the reset from 0x118100
+*** Booting Zephyr OS build af17c0c8aa2a ***
+t6_gl_test: build 000000000
+t6_gl_test: WDT0 period 22369 ms, fed until 300000 ms of uptime, alive window 30 s
+gl_test: start (case=7 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+gl_test:   inside (bottom-left)         (16,48) = 0xff00ffff  want 0xff00ffff  ok  [check 1]
+gl_test: case 1 uniform: PASS
+gl_test: case 44 skipped: ES 3.00 source, outside the ES 2.0 compiler
+gl_test: case 5 scissor: PASS
+gl_test: all: 0 of 2 cases failed (2 passed; 0 timed out; first failure case -1 at index -1; second failure case -1; 1 skipped, first skip case 44); precompiled hits 0, compiler runs 4
+gl_test: done
+osal(mali): kicks 9, completed 9; pages 938 (high-water 1200) of 8192; frees held 0, refused 0; stopped by sched refusal 0 (0x0)
+osal(mali): restarts 0 (last by sched refusal 0, 0x0); tiler OOMs 0 grown, 0 with no chunk; heap 5 of 5 chunk(s); group running, memory not kept; CS stops refused 0
+gl_test: OK (rc=0)
+t6: gl_test done: PSCI SYSTEM_RESET at 9000 ms (9 feeds)

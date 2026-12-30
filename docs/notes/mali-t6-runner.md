@@ -307,7 +307,10 @@ words in their little-endian bytes.
   lines `deqp: <Status> <case>`, the case filter, `deqp: done:` and `deqp:
   OK|FAILED`, the start, end and reset lines that `t6-console-row.py`
   judges, Zephyr's fatal error lines and the refusal lines that the cause
-  map reads. `T6LIVE` markers and other log lines are not kept.
+  map reads. `T6LIVE` markers and other log lines are not kept. The result
+  lines of gl_test (`gl_test: `, `t6_gl_test: `) and glmark2 (`glmark2: `,
+  `glmark2-frame: `, `glmark2-steps: `, a scene's `[` line and ` FPS: ` rest,
+  the score) are kept too; `s_keep[]` says what each prefix is for.
 - **Each kept line** is appended to the data area with its `\n`. Then the
   next header (`seq + 1`) is written. The header numbered `n` goes into
   slot A when `n` is odd and into slot B when `n` is even. The check is
@@ -360,6 +363,41 @@ Armbian lets the runner read and write the range, and no firmware or
 kernel driver writes into the range between the image's reset and the
 read. That is plan #435's item t6-memres-probe. The host decoder and the
 runner change are the items t6-memres-decode and t6-memres-runner.
+
+### nanopc-t6.sh: gl_test and glmark2 without the console
+
+For a gl_test or glmark2 image `nanopc-t6.sh --go` arms and reads the region
+itself, and judges the run from it. It takes this path when the image names
+the region at the address the script knows and is one of those two samples;
+any other image still needs a proven UART or the screen. The record's
+"paths:" line says which evidence the run has.
+
+- **Before the jump** the header slots are cleared, the arm block is written
+  and both are read back. If that fails and no UART is proven and no screen
+  is set, there is no jump.
+- **Back in Armbian** the region goes into `memres-region.bin`, the decoder's
+  text into `image-console.txt`, and `t6-verdict.sh gl_test|glmark2` into
+  `verdict.txt`. The record's "result:" line is PASS or FAIL with the reason,
+  and `--go` exits 0 only for PASS.
+- **Never a pass:** a board that is not back in time, a region that was not
+  read, a nonce that is not this run's, no valid header, a lost line, and any
+  expected line that is missing.
+
+What the UART proof protected, and what stands in for it here:
+
+- *Seeing the result*: the region, whose arm block was read back.
+- *Seeing a hang*: WDT0 resets the SoC, and the region holds the lines up to
+  the hang and the feeder's "feeding stopped" line, but no end line.
+- *Seeing a stop before the region starts* (`T6:A` to `T6:A3`): the region
+  stays empty, so the run fails without saying where it stopped. Only Linux's
+  watchdog ends such a stop, so `--no-linux-wdt` is refused without a proven
+  UART. To find the place, the console is still needed.
+
+With an adapter that is known to be bad, leave `T6_UART` unset. A tty that
+does not prove its path is only recorded as "NOT proven", but
+`T6_UART=rfc2217://...` goes through `t6-uart-rfc2217.py` first, which stops
+when the adapter does not answer. `tools/board.sh nanopc-t6` judges from
+`uart.log`, so a run without the console is started with `nanopc-t6.sh`.
 
 ### Rerunning the rows whose console was lost
 
@@ -440,6 +478,11 @@ detail column of such a slice is empty. Self-test: `tools/cts/t6-tree-slice-self
   `t6-console-pty.py`, the lease variables, the hang and busy stops,
   `INCOMPLETE.txt` and the resume. `records/nanopc-t6` is the default.
   `--rows` and `--rerun-lost-of` cut the table, also in a dry run.
+- `tools/cts/t6-memres-decode-selftest.sh` (a gate row of its own): the
+  decoder, and `t6_result_region.c` compiled for the host: the lines it
+  keeps, the room for a whole glmark2 or gl_test run, and the lost count.
+- `driver/tools/kexec-zephyr/board_lock_selftest.sh`: `nanopc-t6.sh` on a
+  fake board, the runs judged from the region among them.
 
 ## What the first board run of the unattended runner found (2026-12-01, plan #387 board-rerun-2)
 

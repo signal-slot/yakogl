@@ -10,7 +10,10 @@
 #   T6_ROUTE=uboot t6-verdict.sh <probe> <uart.log>
 #
 # probe: t6_hello, t6_gpu, t6_mmu, t6_fw, t6_submit, t6_display, t6_cold or
-# triangle (examples/triangle, the first GL image judged here).
+# triangle (examples/triangle, the first GL image judged here); or gl_test or
+# glmark2 (driver/samples/zephyr), whose tables hold only lines the image's
+# result region keeps (t6_result_region.c), so they judge the region's text,
+# as nanopc-t6.sh does, and a uart.log alike ("gl_test and glmark2", below).
 # The expected lines are in order: the early banner (T6:A .. T6:A3,
 # board::nanopc_t6_early), the board glue's lines (T6:B, the marker, the
 # three GIC lines, the arming, T6:C, "board: watchdog armed";
@@ -134,7 +137,7 @@
 set -euo pipefail
 export LC_ALL=C
 
-usage() { echo "usage: [T6_ROUTE=kexec|uboot] $0 {t6_hello|t6_gpu|t6_mmu|t6_fw|t6_submit|t6_display|t6_cold|triangle} <uart.log>" >&2; exit 2; }
+usage() { echo "usage: [T6_ROUTE=kexec|uboot] $0 {t6_hello|t6_gpu|t6_mmu|t6_fw|t6_submit|t6_display|t6_cold|triangle|gl_test|glmark2} <uart.log>" >&2; exit 2; }
 [ $# -eq 2 ] || usage
 ROUTE=${T6_ROUTE:-kexec}
 case "$ROUTE" in kexec | uboot) ;; *) usage ;; esac
@@ -1021,8 +1024,72 @@ table_triangle() {
 	e 't6: board: run over: PSCI SYSTEM_RESET at {d} ms ({d} feeds)'
 }
 
+# ---- gl_test and glmark2 ------------------------------------------------------
+# The samples' own result lines, from their start line to the board's reset
+# line, and no line of a fault: no early banner and no table_boot, because
+# the result region starts after the banner and does not keep every boot
+# line. A run that hangs is reset by WDT0 and has no reset line; one that
+# stops anywhere before its end misses the lines after it. Lines the region
+# lost are its header's count, which the caller must have read as 0.
+table_no_fault() {
+	never '^board: fatal error '
+	never '^E: >>> ZEPHYR FATAL ERROR '
+	never '^t6: feeding stopped at '
+	never '^t6: (CNTFRQ_EL0 0|WDT0 arming FAILED)'
+}
+
+# every case of the set or list passed, and at least one ran
+gl_test_all_passed() { [[ ${V[P]} =~ ^[0-9]+$ ]] && ((10#${V[P]} > 0)) && [ "${V[P]}" = "${V[T]}" ]; }
+
+# driver/tools/pvrlab/gl_test.c on driver/samples/zephyr/gl_test/src/
+# main_mali.c. The regression set (case 7) and a list (case -1) end in the
+# runner's "all:" line; one case run alone prints its own line only.
+table_gl_test() {
+	local l n= re='^gl_test: start \(case=([0-9]+) '
+	for l in "${LINES[@]}"; do
+		if [[ $l =~ $re ]]; then
+			n=${BASH_REMATCH[1]}
+			break
+		fi
+	done
+	e 't6_gl_test: build {s}'
+	e 'gl_test: start (case={d} pretransform={d} ppp_ctrl=0x{x} debug={d} no_coalesce={d})'
+	if [ -n "$n" ] && [ "$n" != 7 ]; then
+		e "gl_test: case $n {s}: PASS" "^gl_test: case $n .*: (PASS|FAIL|TIMEOUT|SKIP)"
+	else
+		e 'gl_test: all: 0 of {@T} cases failed ({@P} passed; 0 timed out; {s}' '^gl_test: all: ' gl_test_all_passed
+	fi
+	never '^gl_test: case [0-9]+ .*: (FAIL|TIMEOUT)$'
+	e 'gl_test: OK (rc=0)' '^gl_test: (OK|FAILED) '
+	table_reset gl_test
+	table_no_fault
+}
+
+# the score is not 0, a scene ran, and each scene that ran left its
+# glmark2-frame line
+glmark2_scenes() {
+	local l n=0
+	[[ ${V[SC]} =~ ^[0-9]+$ && ${V[RAN]} =~ ^[0-9]+$ ]] || return 1
+	for l in "${LINES[@]}"; do
+		if [[ $l == 'glmark2-frame: '* ]]; then n=$((n + 1)); fi
+	done
+	((10#${V[SC]} > 0 && 10#${V[RAN]} > 0 && 10#${V[RAN]} == n))
+}
+
+# driver/samples/zephyr/glmark2 on the board layer: the end block
+# (board::glmark2_list), board_finish's PASS (no scene failed, no GPU reset)
+# and the board's reset line.
+table_glmark2() {
+	e 'glmark2: upstream {s}, size {s}, args {s}'
+	e 'glmark2: score {@SC}: {@RAN} scenes ran, 0 failed, {d} unsupported ({d} list entries)' '^glmark2: score ' glmark2_scenes
+	e 'glmark2: {d}x{d}{s}, GPU resets 0, GL errors recorded {d}' '^glmark2: [0-9]+x[0-9]+'
+	e 'glmark2: PASS' '^glmark2: (PASS|FAIL)'
+	e 't6: board: run over: PSCI SYSTEM_RESET at {d} ms ({d} feeds)'
+	table_no_fault
+}
+
 case "$PROBE" in
-t6_hello | t6_gpu | t6_mmu | t6_fw | t6_submit | t6_display | t6_cold | triangle) "table_$PROBE" ;;
+t6_hello | t6_gpu | t6_mmu | t6_fw | t6_submit | t6_display | t6_cold | triangle | gl_test | glmark2) "table_$PROBE" ;;
 *) usage ;;
 esac
 

@@ -8,8 +8,9 @@
  * "The result region"). Every byte still goes to uart2 as before.
  *
  * The region is physical CONFIG_YAKOGL_NANOPC_T6_RESULT_REGION_ADDR
- * (0x110000), CONFIG_YAKOGL_NANOPC_T6_RESULT_REGION_SIZE (0xe0000) bytes:
- * below the image's window (nanopc_t6.dts, zephyr,sram at 0x10000000) and in
+ * (0x118000), CONFIG_YAKOGL_NANOPC_T6_RESULT_REGION_SIZE (0xe0000) bytes:
+ * right above BL31's log ring (the Kconfig help says why not 0x110000), below
+ * the image's window (nanopc_t6.dts, zephyr,sram at 0x10000000) and in
  * no node of the image's devicetree, so nothing else of the image maps or
  * writes it. Its layout (all words little endian, 32 bits):
  *
@@ -41,7 +42,8 @@
  * feeder's printk can come in the middle of a thread's line). A line that
  * starts with one of the prefixes in s_keep[] (the dEQP result lines
  * "deqp: <Status> <case>", the start, end and reset lines the runner's
- * t6-console-row.py judges, the yakogl-refusal: lines the cause map reads)
+ * t6-console-row.py judges, the yakogl-refusal: lines the cause map reads, and
+ * the result lines of gl_test and glmark2 that t6-verdict.sh judges)
  * is appended to the data area with its '\n', then the header is written
  * into the other slot with seq + 1: the slot of seq n is A for odd n and B
  * for even n. The data only grows, and the slot not being written always
@@ -55,6 +57,13 @@
  * it). The region is mapped as device memory (no cache to clean before the
  * reset); the stores are bytes and aligned words only, as device memory
  * needs.
+ *
+ * What a runner finds in the image: the "t6: result region <size>@<addr>
+ * armed" text of t6_result_region_report() carries the two values as
+ * literals. driver/tools/kexec-zephyr/nanopc-t6.sh reads them from
+ * zephyr.bin and runs a gl_test or glmark2 image without a serial console
+ * only when they are the region it arms. An image built before the region
+ * kept those samples' lines has "0x%x@0x%x" there and is not taken.
  */
 #include <zephyr/kernel.h>
 #include <zephyr/init.h>
@@ -119,6 +128,18 @@ static const char *const s_keep[] = {
 	"board: ",               /* the board layer's fatal error line */
 	"E: ",                   /* errors, Zephyr's fatal error lines (LOG_MODE_MINIMAL) */
 	"yakogl-refusal:",       /* one per refused compile or link (the cause map) */
+	"yakogl: ",              /* the draws refused, at board_finish */
+	"osal(mali): ",          /* the GPU: restarts, the stop, the close record */
+	"t6_gl_test: ",          /* the gl_test image's build line (a start line) */
+	"gl_test: ",             /* start, each check and case, all:, OK|FAILED */
+	"glmark2: ",             /* upstream, GL errors, score, resets, PASS|FAIL */
+	"glmark2-frame: ",       /* the scene's time per frame */
+	"glmark2-steps: ",       /* the draw steps' time per frame */
+	"glmark2-picture: ",     /* the last frame's picture value */
+	"glmark2-list: ",        /* the list at the end */
+	"[",                     /* upstream's scene line: "[build] use-vbo=false: FPS: ..." */
+	" FPS: ",                /* its rest, when a driver's line came after the scene's name */
+	"                                  glmark2 Score: ", /* upstream's score line */
 };
 
 struct rr_line {
@@ -260,17 +281,20 @@ static int t6_result_region_init(void)
 }
 SYS_INIT(t6_result_region_init, PRE_KERNEL_1, 97);
 
+/* The region as literals in the image's strings (the header, "What a runner
+ * finds in the image"). */
+#define RR_TEXT \
+	"t6: result region " STRINGIFY(CONFIG_YAKOGL_NANOPC_T6_RESULT_REGION_SIZE) \
+	"@" STRINGIFY(CONFIG_YAKOGL_NANOPC_T6_RESULT_REGION_ADDR)
+
 /* One line once the console is up, kept in the region too when armed. */
 static int t6_result_region_report(void)
 {
 	if (s_armed) {
-		printk("t6: result region 0x%x@0x%x armed (nonce 0x%08x): result lines kept "
-		       "across the reset from 0x%x\n",
-		       (unsigned int)RR_SIZE, (unsigned int)RR_ADDR, s_nonce,
-		       (unsigned int)(RR_ADDR + RR_DATA));
+		printk(RR_TEXT " armed (nonce 0x%08x): result lines kept across the reset "
+		       "from 0x%x\n", s_nonce, (unsigned int)(RR_ADDR + RR_DATA));
 	} else {
-		printk("t6: result region 0x%x@0x%x not armed: left as it is\n",
-		       (unsigned int)RR_SIZE, (unsigned int)RR_ADDR);
+		printk(RR_TEXT " not armed: left as it is\n");
 	}
 	return 0;
 }

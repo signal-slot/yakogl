@@ -11,6 +11,8 @@
 #   ... T6_UART=rfc2217://<host>:<port> ... --go          # the UART on a network serial adapter
 #   BOARD_HOST=root@<t6> T6_HAND=<name> T6_RECORD_DIR=<dir> T6_SCREEN=<unit> \
 #     driver/tools/kexec-zephyr/nanopc-t6.sh <zephyr.bin> --go --crash  # seen through the HDMI capture
+#   BOARD_HOST=root@<t6> T6_HAND=<name> T6_RECORD_DIR=<dir> \
+#     driver/tools/kexec-zephyr/nanopc-t6.sh <zephyr.bin> --go   # gl_test, glmark2: read over ssh
 #
 # Without --go it checks the image on this host, makes read-only checks on the
 # board, prints exactly what --go would do, and changes nothing anywhere.
@@ -98,6 +100,23 @@
 # (`dmesg` of the Linux that came back). The registers, read with mmio_rd:
 # GLB_RST_ST 0xfd7c0c04, GLB_RST_CON 0xfd7c0c10, WDT0 WDT_CR and WDT_TORR.
 #
+# The result region (docs/notes/mali-t6-runner.md, "nanopc-t6.sh: gl_test and
+# glmark2 without the console"): a gl_test or glmark2 image keeps its result
+# lines in DRAM that survives its reset. For such an image --go arms the
+# region after the copies (the header slots cleared, an arm block with a new
+# nonce, all read back) and that is the run's evidence: no T6_UART or
+# T6_SCREEN is needed, and a T6_UART whose path is not proven is recorded as
+# not proven instead of refused. Back in Armbian the region is read over ssh
+# (memres-region.bin), decoded by tools/cts/t6-memres-decode.py
+# (image-console.txt) and judged by t6-verdict.sh (verdict.txt); the record's
+# "result:" line is PASS or FAIL with the reason, and --go exits 0 only for
+# PASS. A board that does not come back, a region that was not read or holds
+# no valid header of this run, and a lost line are FAIL. What the console
+# would show and the region does not is a stop before the region starts
+# (T6:A to T6:A3), so without a proven UART --no-linux-wdt is refused: Linux's
+# watchdog is what ends such a stop. Any other image, and one without the
+# region, needs T6_UART or T6_SCREEN as before.
+#
 # Why not kexec-tools: Armbian 26.8.10 does not ship it (no `kexec`, no
 # kexec-tools package; read 2026-10-18), and it could not do this anyway:
 # its arm64 Image and ELF loaders put the kernel at the first 2 MiB aligned
@@ -149,7 +168,9 @@
 #                   the board's write succeeded (2026-11-22: a jump with
 #                   uart.log 0 bytes, the wire delivering nothing).
 #                   --go needs T6_UART, T6_SCREEN or both; each one set
-#                   must be proven, and neither is refused.
+#                   must be proven, and neither is refused. Only an image
+#                   with the result region (above) runs with neither, or
+#                   with a T6_UART that is not proven.
 #                   T6_UART=rfc2217://<host>:<port>: the debug UART on a
 #                   network serial adapter that speaks RFC 2217. --go runs
 #                   this script again through t6-uart-rfc2217.py, beside
@@ -263,6 +284,14 @@ BACK_POLL_S=${BACK_POLL_S:-5}
 # after the hold's writes, in tenths of a second. The governor applies new
 # limits in the write itself, so the first read is expected to match.
 CPU_HOLD_DS=50
+# The result region (driver/zephyr/lib/board/nanopc_t6/t6_result_region.c and
+# its Kconfig defaults; board_lock_selftest.sh, beside this, fails when these
+# differ from them), its decoder, and how long the read of it over ssh may
+# take.
+RESULT_BASE=$((0x118000))
+RESULT_SIZE=$((0xe0000))
+RESULT_DECODE=$HERE/../../../tools/cts/t6-memres-decode.py
+RESULT_READ_S=120
 
 die() { echo "nanopc-t6.sh: $*" >&2; exit 2; }
 refuse() { echo "nanopc-t6.sh: REFUSED: $*" >&2; echo "nanopc-t6.sh: nothing was copied, loaded or changed." >&2; exit 3; }
@@ -354,6 +383,36 @@ if [ "$proof" = 1 ]; then
 	echo "image: WDT0 TOP $top = $period_ms ms period, never fed: back in reset by $bound_s s after the jump at the latest"
 else
 	echo "image: WDT0 TOP $top = $period_ms ms period, fed until $lifetime s of uptime (alive window $alive s): back in reset by $bound_s s after the jump at the latest"
+fi
+
+# The result region: region is 1 when the image keeps its result lines where
+# this script arms and reads them and t6-verdict.sh has a table for them
+# (region_kind); else region_why says what is missing. The image names the
+# region in its own line (t6_result_region_report); an image built before the
+# region kept gl_test's and glmark2's lines has no such literal.
+region=0 region_kind= region_why=
+region_at=$(printf '0x%x@0x%x' "$RESULT_SIZE" "$RESULT_BASE")
+if grep -q '^t6_gl_test: build ' <<<"$strs"; then
+	region_kind=gl_test
+elif grep -q '^glmark2: upstream ' <<<"$strs"; then
+	region_kind=glmark2
+fi
+region_img=$(sed -nE 's/^t6: result region (0x[0-9a-fA-F]+@0x[0-9a-fA-F]+) armed .*/\1/p' <<<"$strs")
+if [ -z "$region_kind" ]; then
+	region_why="the image is neither gl_test nor glmark2"
+elif [ -z "$region_img" ]; then
+	region_why="the image has no result region that keeps $region_kind's lines (CONFIG_YAKOGL_NANOPC_T6_RESULT_REGION)"
+elif [ "$region_img" != "$region_at" ]; then
+	region_why="the image's result region is $region_img, not $region_at"
+elif ! command -v python3 >/dev/null || [ ! -f "$RESULT_DECODE" ]; then
+	region_why="this host has no python3 or no tools/cts/t6-memres-decode.py to decode it with"
+else
+	region=1
+fi
+if [ "$region" = 1 ]; then
+	echo "result: $region_kind's lines are kept in the result region $region_at: --go arms it before the jump, reads it over ssh after it and judges the run from it"
+else
+	echo "result: no result region for this run: $region_why"
 fi
 
 # ---- 2. the board, read only -----------------------------------------------
@@ -571,7 +630,15 @@ if [ -n "${T6_SCREEN:-}" ]; then
 else
 	echo "screen: T6_SCREEN is not set: no screen path"
 fi
-[ -n "${T6_UART:-}${T6_SCREEN:-}" ] || echo "paths: neither T6_UART nor T6_SCREEN is set: --go would refuse"
+if [ -z "${T6_UART:-}${T6_SCREEN:-}" ]; then
+	if [ "$region" = 0 ]; then
+		echo "paths: neither T6_UART nor T6_SCREEN is set: --go would refuse"
+	elif [ "$LINUX_WDT" = 0 ]; then
+		echo "paths: the result region only, with --no-linux-wdt: --go would refuse"
+	else
+		echo "paths: neither T6_UART nor T6_SCREEN is set: the result region is the run's evidence"
+	fi
+fi
 echo "board: GPU device users '$(fact gpu_users)'; remote sessions '$(fact who_remote)', console logins '$(fact who_local)'"
 # The CPU clock (T6_CPU_KHZ). cpu_desc <fact function>: the jump CPU and
 # its policy's facts (cf_facts' lines), as the record says them.
@@ -654,19 +721,31 @@ if [ -n "${T6_CPU_KHZ:-}" ]; then
      no jump; they are written back too when the jump is refused or does
      not happen"
 fi
+region_need= region_arm_step= region_read_step=
+if [ "$region" = 1 ]; then
+	region_need=" (this image: not needed, it
+     has the result region; a UART path that is not proven is recorded)"
+	region_arm_step="
+     then the result region: clear its header slots, write the arm block with
+     a new nonce at $(printf 0x%x $((RESULT_BASE + 0x40))) and read both back"
+	region_read_step=";
+     read the result region over ssh, decode it (image-console.txt) and judge
+     it (t6-verdict.sh $region_kind); exit 0 only when that is PASS and no
+     line was lost"
+fi
 cat <<EOF
 plan (--go):
   1. take the board lock (driver/tools/kexec-zephyr/board_lock.sh, per BOARD_HOST);
      read $reread, the GPU users, the remote sessions and boot_id again under
      it and decide on those values; refuse without T6_HAND and T6_RECORD_DIR,
-     and without both T6_UART and T6_SCREEN; with T6_UART, prove the UART
+     and without both T6_UART and T6_SCREEN$region_need; with T6_UART, prove the UART
      path: the board writes one marker line to its console, and it must be
      read back from T6_UART within $UART_PROOF_S s
   2. the record: \$T6_RECORD_DIR/<date>-t6/, with the hand at the power switch
      and the paths the run has; with T6_UART the UART (read only) into it
      until the board is back, and \`dmesg -w\` of the board until the jump
   3. copy kexec_zephyr, mmio_rd$copy_kms and $(basename "$IMG") to $BOARD_HOST:$STAGE/, then
-     sync; read GLB_RST_ST, GLB_RST_CON, WDT0 CR and TORR into the record$mode_step$cpu_plan
+     sync; read GLB_RST_ST, GLB_RST_CON, WDT0 CR and TORR into the record$region_arm_step$mode_step$cpu_plan
   4. on the board: ${open_wdt}$STAGE/kexec_zephyr $STAGE/zephyr.bin $load$crash_arg
      $how
   5. the image, on UART2 (1500000 baud, into uart.log): the raw early lines
@@ -677,7 +756,7 @@ plan (--go):
      the board by $bound_s s; with T6_SCREEN, a picture of the screen every
      few seconds from the jump on (screen-SSS.jpg) until the board is back
   6. here: wait for ssh and a new boot_id (up to $((bound_s + 180)) s), print the
-     time; save the new Linux's dmesg and the four registers to the record
+     time; save the new Linux's dmesg and the four registers to the record$region_read_step
 EOF
 if [ "$GO" = 0 ]; then
 	[ "$LINUX_WDT" = 0 ] || echo "dry run: the watchdog is opened only with --go"
@@ -689,8 +768,12 @@ fi
 [ -n "${T6_HAND:-}" ] || refuse "--go needs T6_HAND=<the name of the person at the T6's power switch for this run>"
 { [ -n "${T6_RECORD_DIR:-}" ] && [ -d "$T6_RECORD_DIR" ]; } ||
 	refuse "--go needs T6_RECORD_DIR=<an existing directory outside the checkout> for the run's record"
-[ -n "${T6_UART:-}${T6_SCREEN:-}" ] ||
-	refuse "--go needs T6_UART=<the host tty on the T6's debug UART, or rfc2217://<host>:<port>> (read only), T6_SCREEN=<the capture unit on the board's HDMI output> (with --crash), or both: without one, nothing of the run is seen"
+[ -n "${T6_UART:-}${T6_SCREEN:-}" ] || [ "$region" = 1 ] ||
+	refuse "--go needs T6_UART=<the host tty on the T6's debug UART, or rfc2217://<host>:<port>> (read only), T6_SCREEN=<the capture unit on the board's HDMI output> (with --crash), or both: without one, nothing of the run is seen ($region_why)"
+# Until the region starts (PRE_KERNEL_1) only the UART shows where an image
+# stopped, and only Linux's watchdog ends that stop.
+region_blind="the result region would be the run's only evidence, and with --no-linux-wdt nothing sees or ends a stop before the image starts it: drop --no-linux-wdt, or give a T6_UART that is proven"
+[ -n "${T6_UART:-}${T6_SCREEN:-}" ] || [ "$LINUX_WDT" = 1 ] || refuse "$region_blind"
 if [ -n "${T6_SCREEN:-}" ]; then
 	[ "$CRASH" = 1 ] ||
 		refuse "T6_SCREEN needs --crash: the screen proof runs through the mode holder (t6-kms-mode.py), which only the crash route starts"
@@ -861,12 +944,23 @@ old_boot=$(fresh_fact boot_id)
 # host never writes to T6_UART. The capture is stopped by its pid and
 # waited for before anything else, so the real capture below is the only
 # reader. Its bytes, the marker line among them, are not part of uart.log.
+# An image with the result region is judged from that, so there a path that
+# is not proven is no refusal: uart_why keeps the reason for the record.
+uart_ok=0 uart_why=
+uart_unproven() {
+	[ "$region" = 1 ] || refuse "$1"
+	[ "$LINUX_WDT" = 1 ] || refuse "$1; and $region_blind"
+	uart_why=$1
+	echo "nanopc-t6.sh: $uart_why; the run goes on: the result region is its evidence" >&2
+}
 now_ms() { echo $(($(date +%s%N) / 1000000)); }
 secs() { printf '%d.%d' $(($1 / 1000)) $(($1 % 1000 / 100)); }
-if [ -n "${T6_UART:-}" ]; then
+uart_prove() {
 	console=$(fact console)
-	[[ "$console" =~ ^ttyS[0-9]+$ ]] ||
-		refuse "the board's kernel command line has no console=ttyS entry ('$console'): there is no serial console to write the UART proof's marker line to, so the path to $UART_SHOWN cannot be proven"
+	[[ "$console" =~ ^ttyS[0-9]+$ ]] || {
+		uart_unproven "the board's kernel command line has no console=ttyS entry ('$console'): there is no serial console to write the UART proof's marker line to, so the path to $UART_SHOWN cannot be proven"
+		return 0
+	}
 	proof_log=$tmp/uart-proof.log
 	uart_dev=$(readlink -f "$T6_UART")
 	cat <"$T6_UART" >"$proof_log" &
@@ -887,7 +981,8 @@ if [ -n "${T6_UART:-}" ]; then
 	}
 	if [ "$opened" = 0 ]; then
 		proof_stop
-		refuse "the UART proof's capture (cat <$T6_UART) did not open $UART_SHOWN within 5 s; nothing was written to the board's console"
+		uart_unproven "the UART proof's capture (cat <$T6_UART) did not open $UART_SHOWN within 5 s; nothing was written to the board's console"
+		return 0
 	fi
 	marker="yakogl-uart-proof $(od -A n -N 8 -t x1 /dev/urandom | tr -d ' \n')"
 	t_write=$(now_ms)
@@ -913,11 +1008,15 @@ if [ -n "${T6_UART:-}" ]; then
 	proof_bytes=$(wc -c <"$proof_log")
 	if [ -z "$got_ms" ]; then
 		if [ "$proof_bytes" = 0 ]; then
-			refuse "UART path not proven: the capture of $UART_SHOWN read 0 bytes in $(secs "$open_ms") s, and $written. Check first the wire between the board's debug header (UART2: its TX to the adapter's RX, and GND) and the host's adapter"
+			uart_unproven "UART path not proven: the capture of $UART_SHOWN read 0 bytes in $(secs "$open_ms") s, and $written. Check first the wire between the board's debug header (UART2: its TX to the adapter's RX, and GND) and the host's adapter"
+			return 0
 		fi
-		refuse "UART path not proven: the capture of $UART_SHOWN read $proof_bytes bytes in $(secs "$open_ms") s, but not the marker line, and $written. The bytes are not that line: check that T6_UART is this board's debug UART (not another board's console) and that it runs at 1500000 baud"
+		uart_unproven "UART path not proven: the capture of $UART_SHOWN read $proof_bytes bytes in $(secs "$open_ms") s, but not the marker line, and $written. The bytes are not that line: check that T6_UART is this board's debug UART (not another board's console) and that it runs at 1500000 baud"
+		return 0
 	fi
-fi
+	uart_ok=1
+}
+[ -z "${T6_UART:-}" ] || uart_prove
 
 REC=$T6_RECORD_DIR/$(date +%Y%m%d-%H%M%S)-t6
 mkdir "$REC" || die "cannot make the record directory $REC"
@@ -926,8 +1025,10 @@ echo "nanopc-t6.sh: record $REC"
 rec "build $(git -C "$HERE" describe --always --dirty 2>/dev/null || echo unknown)"
 # The paths out of the board this run has: the UART's proof is above, the
 # screen's comes in the mode step, before the load ("screen: proven ...").
-if [ -n "${T6_UART:-}" ]; then
+if [ "$uart_ok" = 1 ]; then
 	paths="UART${T6_UART_RFC2217:+ (the debug UART over RFC 2217)} (proven before anything was copied, below)"
+elif [ -n "${T6_UART:-}" ]; then
+	paths="UART NOT proven (uart.log is no evidence; the reason below)"
 else
 	paths="no UART (T6_UART not set: no uart.log)"
 fi
@@ -936,11 +1037,17 @@ if [ -n "${T6_SCREEN:-}" ]; then
 else
 	paths+="; no screen (T6_SCREEN not set)"
 fi
+if [ "$region" = 1 ]; then
+	paths+="; result region $region_at (armed before the jump, read over ssh after it: the run is judged from it)"
+else
+	paths+="; no result region ($region_why)"
+fi
 rec "paths: $paths"
 rec "board $BOARD_HOST, boot_id $old_boot; hand at the power switch: $T6_HAND; linux_wdt $LINUX_WDT; route $([ "$CRASH" = 1 ] && echo "crash (reservation $(printf '0x%x-0x%x' "$ck_s" "$ck_e"))" || echo normal)"
 rec "image $IMG, sha256 $(sha256sum "$IMG" | cut -d' ' -f1): $markers"
 rec "bound: back in reset by $bound_s s after the jump at the latest"
-if [ -n "${T6_UART:-}" ]; then
+[ -z "$uart_why" ] || rec "uart: NOT proven: $uart_why"
+if [ "$uart_ok" = 1 ]; then
 	rec "uart: proven before anything was copied: the marker line '$marker' the board wrote to /dev/$console was read back from $UART_SHOWN $got_ms ms after the write began; that capture read $proof_bytes bytes in $(secs "$open_ms") s (not part of uart.log)"
 fi
 
@@ -1008,6 +1115,42 @@ have=$(board "sha256sum $staged_on_board | cut -d' ' -f1 | tr '\n' ' '; sync")
 regs=$(read_regs) || { rec "cannot read the registers with mmio_rd; not jumping" >&2; exit 1; }
 rec "registers before (GLB_RST_ST, GLB_RST_CON, WDT0 CR, TORR): $regs"
 rec "gpu power before: $(read_gpu_power || echo unread)"
+
+# The result region, armed with the board's mmio_rd (an O_SYNC mapping of
+# /dev/mem, so the words are in DRAM when it returns): both header slots
+# cleared first, so a slot an earlier run left can never pass for this one,
+# then the arm block with a new nonce, its magic last; then the 20 words are
+# read back. Not armed: with a proven UART or a screen the run is judged as
+# one without the region, else there is no jump.
+region_arm() {
+	local words magic nonce check want got rc=0 m=$STAGE/mmio_rd
+	words=$(python3 -I "$RESULT_DECODE" --arm) || words=
+	read -r magic nonce check _ <<<"$words"
+	[ -n "$check" ] || { region_err="t6-memres-decode.py --arm gave no arm block"; return 1; }
+	want=$(printf '0x00000000 %.0s' $(seq 16))"$words"
+	got=$(board "set -e; m=$m; a=$RESULT_BASE; while [ \$a -lt $((RESULT_BASE + 64)) ]; do \$m \$(printf 0x%x \$a) = 0 >/dev/null; a=\$((a + 4)); done
+\$m $(printf 0x%x $((RESULT_BASE + 0x4c))) = 0 >/dev/null
+\$m $(printf 0x%x $((RESULT_BASE + 0x44))) = $nonce >/dev/null
+\$m $(printf 0x%x $((RESULT_BASE + 0x48))) = $check >/dev/null
+\$m $(printf 0x%x $((RESULT_BASE + 0x40))) = $magic >/dev/null
+\$m $(printf 0x%x "$RESULT_BASE") 20" 2>&1) || rc=$?
+	[ "$rc" = 0 ] || { region_err="the write over ssh failed (rc $rc: $(tr '\n' ' ' <<<"$got" | cut -c1-200))"; return 1; }
+	got=$(awk '{ printf "%s%s", s, $2; s = " " }' <<<"$got")
+	[ "$got" = "$want" ] || { region_err="the header slots and the arm block do not read back as written (${got:0:300})"; return 1; }
+	region_nonce=$nonce
+}
+region_err= region_nonce=
+if [ "$region" = 1 ]; then
+	if region_arm; then
+		rec "result region: armed: $region_at, nonce $region_nonce; the header slots cleared, the arm block read back"
+	elif [ "$uart_ok" = 1 ] || [ -n "${T6_SCREEN:-}" ]; then
+		region=0
+		rec "result region: NOT armed: $region_err; this run is seen as one without it" >&2
+	else
+		rec "result region: REFUSED: not armed: $region_err; no UART is proven and T6_SCREEN is not set, so nothing of the run would be seen; not jumping" >&2
+		exit 1
+	fi
+fi
 
 # The capture unit (T6_SCREEN). shot_failed <file> <rc> <error file>: one
 # request that gave no picture, into screen.log: a line that names the file
@@ -1250,8 +1393,9 @@ else
 	jump="sync; ${at_jump}$STAGE/kexec_zephyr $STAGE/zephyr.bin $load$crash_arg"
 fi
 paths=
-[ -z "${T6_UART:-}" ] || paths="UART"
+[ "$uart_ok" = 0 ] || paths="UART"
 [ -z "${T6_SCREEN:-}" ] || paths="${paths:+$paths and }screen"
+[ "$region" = 0 ] || paths="${paths:+$paths and }result region (armed)"
 rec "paths proven before the jump: $paths"
 t0=$(date +%s)
 if [ -n "${T6_SCREEN:-}" ]; then
@@ -1307,7 +1451,51 @@ finish() {
 	fi
 	echo "nanopc-t6.sh: record $REC"
 }
+# The run's result, from the region (nothing without one). result_fail <why>:
+# the record's FAIL line; result_rc is what --go exits with.
+result_rc=0
+result_fail() {
+	[ "$region" = 1 ] || return 0
+	result_rc=1
+	rec "result: FAIL ($region_kind, from the result region): $1" >&2
+}
+# region_result: back in Armbian (mmio_rd staged again), the region read
+# over ssh, decoded and judged. One read: what it does not give is a FAIL.
+region_result() {
+	[ "$region" = 1 ] || return 0
+	local bin=$REC/memres-region.bin n rc=0 said lost verdict
+	timeout "$RESULT_READ_S" ssh "${SSH_OPTS[@]}" -o BatchMode=yes -o ConnectTimeout=10 "$BOARD_HOST" \
+		"$STAGE/mmio_rd $(printf 0x%x "$RESULT_BASE") $((RESULT_SIZE / 4)) raw" </dev/null >"$bin" 2>"$tmp/region.err" || rc=$?
+	n=$(stat -c %s "$bin")
+	if [ "$rc" != 0 ] || [ "$n" != "$RESULT_SIZE" ]; then
+		result_fail "the region was not read (ssh rc $rc, $n of $RESULT_SIZE bytes: $(tr '\n' ' ' <"$tmp/region.err" | cut -c1-200))"
+		return 0
+	fi
+	n=0x$(od -A n -t x4 -j $((0x44)) -N 4 "$bin" | tr -d ' ')
+	if [ "$n" != "$region_nonce" ]; then
+		result_fail "the region holds the arm nonce $n, not this run's $region_nonce"
+		return 0
+	fi
+	python3 -I "$RESULT_DECODE" "$bin" "$REC" 2>"$REC/memres-decode.log" || rc=$?
+	said=$(tail -n 1 "$REC/memres-decode.log")
+	rec "result region: read back: $said"
+	if [ "$rc" != 0 ]; then
+		result_fail "no result lines (decoder rc $rc): the image did not get as far as starting the region, or the reset did not keep it"
+		return 0
+	fi
+	bash "$HERE/t6-verdict.sh" "$region_kind" "$REC/image-console.txt" >"$REC/verdict.txt" 2>&1 || rc=$?
+	verdict=$(tail -n 1 "$REC/verdict.txt")
+	lost=$(sed -nE 's/.* lines, ([0-9]+) lost$/\1/p' <<<"$said")
+	if [ "$rc" != 0 ] || [ "$verdict" != "VERDICT $region_kind PASS" ]; then
+		result_fail "$verdict; first: $(grep -m1 -E '^(missing|differs) ' "$REC/verdict.txt" | cut -c1-300 || true)"
+	fi
+	if [ "$lost" != 0 ]; then
+		result_fail "${lost:-an unknown number of} result line(s) lost: the region's text is not the whole run"
+	fi
+	[ "$result_rc" != 0 ] || rec "result: PASS ($region_kind, from the result region): $verdict, no line lost"
+}
 if [ "$refused_on_board" = 1 ]; then
+	result_fail "no jump"
 	finish
 	exit 1
 fi
@@ -1329,16 +1517,19 @@ while [ "$(date +%s)" -lt "$deadline" ]; do
 		rec "watchdog0 bootstatus after: $(board 'cat /sys/class/watchdog/watchdog0/bootstatus' 2>/dev/null || echo unread)"
 		board dmesg >"$REC/linux-after.dmesg" 2>&1 || rec "could not save the new Linux's dmesg"
 		rec "linux-after.dmesg: $(wc -l <"$REC/linux-after.dmesg") lines"
+		region_result
 		finish
-		exit 0
+		exit "$result_rc"
 	fi
 	# The old Linux answers for a few seconds while it shuts down.
 	if [ -n "$now_boot" ] && [ $(( $(date +%s) - t0 )) -ge 60 ]; then
 		rec "the same Linux still runs 60 s after the jump (boot_id unchanged): the jump did not happen" >&2
+		result_fail "no jump"
 		finish
 		exit 1
 	fi
 done
 rec "no Armbian $((deadline - t0)) s after the jump: the board needs $T6_HAND at its power switch" >&2
+result_fail "the board did not come back into Armbian within $((deadline - t0)) s of the jump; the region was not read"
 finish
 exit 1
