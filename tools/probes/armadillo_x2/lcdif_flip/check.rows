@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The Armadillo-X2's LCDIF flip probe, built with -DYAKOGL_WERROR=ON. It makes
+# no GL call, so no present hook is linked: zephyr_triangle_image leaves that
+# check out. A row builds, it runs nothing on the board. The probe's logic has
+# its host test in flip_trial_selftest.sh.
+row: zephyr  armadillo_x2 lcdif_flip image (the LCDIF's pending address), built not run
+run: zephyr_triangle_image armadillo_x2/mimx8ml8/a53 tools/probes/armadillo_x2/lcdif_flip armadillo_x2-lcdif_flip
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
