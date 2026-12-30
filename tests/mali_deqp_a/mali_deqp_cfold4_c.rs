@@ -1,4 +1,3 @@
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! Byte-compare of the Mali online compiler against the Mesa 26.2.1
@@ -19,10 +18,10 @@
 //! folds the two constants (`U16_TO_U32 r0, r0^.h0`, then `FMA.v2f16`).
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_cfold4_c
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_a mali_deqp_cfold4_c::
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
-mod mali_ref;
+use crate::mali_ref;
 
 /// `-2.0 * a` of a mat2 varying returned by a function, compared with a
 /// uniform mat2 in the fragment shader.
