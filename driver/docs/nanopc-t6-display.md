@@ -666,7 +666,7 @@ report and before any thread: the 5 V first, since a sink powered from those
 ports takes seconds to raise its hot-plug (3 s for the capture unit), then
 the HDMI0 pins. Every word is read before and after; a field that reads back
 other than written, or a 5 V pin that does not read high, makes the call
-return `-EIO` and the line says which word. The writes change only their
+return `-EIO` and its words line says which word. The writes change only their
 fields, so after Linux (kexec, or the adopt of a running picture) they write
 the values that are there and nothing changes.
 
@@ -676,10 +676,16 @@ switched on unconditionally, not by a Kconfig choice: Linux leaves it on,
 and an image that left it off after a reset but found it on after Linux
 would end in a state that depends on its route.
 
-The line (one per boot):
+The lines (once per boot), at most four words each, so that none is longer
+than the result region keeps (512 characters):
 
 ```
-t6: vbus5v0_usb rc 0, GPIO4_B0 level 1: 0xfd5f8088 <found> -> <now> ... ; HDMI0 pins rc 0: 0xfd5f8090 <found> -> <now> ...
+t6: vbus5v0_usb rc 0, GPIO4_B0 level 1
+t6: vbus5v0_usb words: 0xfd5f8088 <found> -> <now> 0xfd5fc144 <found> -> <now> ...
+t6: HDMI0 pins rc 0
+t6: HDMI0 pins words: 0xfd5f8090 <found> -> <now> 0xfd5fc148 <found> -> <now> ...
+t6: HDMI0 pins words: ...
+t6: HDMI0 pins words: ...
 ```
 
 Four words for the 5 V (the function and pull words of GPIO4_B, GPIO4
