@@ -73,10 +73,13 @@ fn the_imx8mn_profile_is_the_gc7000uln_v122_row() {
 }
 
 /// Apart from its name and the two ids, the profile is the i.MX8MP's, field
-/// for field: the hwdb values because the rows agree there, the measured
-/// fields (`reads_lane_z_literals`, `fs_mul_zw_split`, `vs_mul_zw_split`,
-/// `line_width_range`, and any added later) because they are the i.MX8MP's
-/// until they are measured on the imx8mn. Written as one comparison so a
+/// for field: the hwdb values because the rows agree there (`streams` is the
+/// database's value, still to be read on the board), the six measured fields
+/// (`reads_lane_z_literals`, `fs_mul_zw_split`, `vs_mul_zw_split`,
+/// `dp_mul_mad`, `vs_out_zw_split`, `line_width_range`) because the imx8mn's
+/// runs agree with the i.MX8MP's (docs/notes/imx8mn-gc-differences.md,
+/// sections 4.1 and 4.2). A measured field added later has the i.MX8MP's
+/// value until it is measured on the imx8mn. Written as one comparison so a
 /// field added to `ChipProfile` is covered too.
 #[test]
 fn only_the_name_and_two_ids_differ_from_the_imx8mp() {
