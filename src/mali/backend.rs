@@ -5253,7 +5253,10 @@ const V10_TABLE: YakoglBackend = YakoglBackend {
      * multiple of 64 bytes (0dce654a8:tools/mali/board-ref/2026-10-19-texture), as
      * Mesa lays them out */
     linear_row_align: TEXTURE_ROW_ALIGN,
-    uniforms_host_only: false,
+    /* both paths copy a draw's words from the host arrays (`uniform_words`
+     * of `vs_uniform_cpu`, `fs_uniform_cpu`) into the frame's own memory;
+     * nothing reads the program's GPU copy */
+    uniforms_host_only: true,
     /* the depth/stencil blit's planes (src/gl/blit.rs): written into the
      * pair's linear D24S8 buffer, or one of their own for a plane that holds
      * a clear only, and the stencil read back from it */
