@@ -1,11 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gc-line-interpolation: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), seeded from the committed i.MX8MP/X2 slices.
-# Cause: line interpolation, major-axis weights of lines: the family the i.MX8MP dEQP-GLES2 run lists as hardware-reference, NXP's driver gives the same names (docs/es2-cts-failures.md); on the X2 these cases end QualityWarning, not Fail (cause id gc-line-interpolation of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
+# Cause: line interpolation, major-axis weights of lines: the family the i.MX8MP dEQP-GLES2 run lists as hardware-reference, NXP's driver gives the same names (docs/es2-cts-failures.md) (cause id gc-line-interpolation of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
+# Verdict: QualityWarning at 5b091df8, read on the X2 console with "Interpolation was calculated using projected coordinateds" (tools/cts/log/2026-12-13-imx8mp-gles3-x2-5b091df8-rows17-26/).
+# At 622b54b4 (tools/cts/log/2026-12-28-x2-gles3-622b54b4-rows24-26/, no console read, no message) the slice does not show a verdict per case. Its cases.tsv says Fail only because that is
+# the status slices.py gives a named case without a per-case source. The board's record of entry 24 counts Fail apart from "other" (neither Pass, Fail nor NotSupported), and these names
+# fall under "other" if the Fail results are the rbo_multisample_max line_wide names (rc8-blit-msaa, Fail at 5b091df8). That is an inference: a console read would settle it.
 # Hardware: the GC7000UL rasterizer interpolates a line's attributes with major-axis weights where dEQP's reference projects the pixel centre onto the segment; NXP's driver deviates the same way, so no code fix (docs/notes/x2-gc7000ul-board-differences.md)
 # issue: #24
-# Exact case names of the X2 slices at 5b091df8 (rows17-26).
-@commit 5b091df8
+# Exact case names of the X2 slices at 5b091df8 (rows17-26) and 622b54b4 (rows24-26; the two *_wide names are outside the mustpass and only in its count table, as CRC words).
+# Scoped by commit: there is no message to match, so an unscoped rule could hide a new failure.
+@commit 5b091df8 622b54b4
 dEQP-GLES3.functional.rasterization.fbo.rbo_singlesample.interpolation.lines
 dEQP-GLES3.functional.rasterization.fbo.texture_2d.interpolation.lines
 dEQP-GLES3.functional.rasterization.interpolation.basic.line_strip
