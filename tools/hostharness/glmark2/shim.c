@@ -1173,56 +1173,12 @@ __attribute__((constructor)) static void gccost_init(void)
 	gccost_on();
 }
 
-/* YAKOGL_GC_TILED_RT=1 (run.sh then builds the library with test-knobs): the
- * Vivante knob gc_tiled_rt is turned on in a constructor, so before main and
- * before the first GL call. The setter is a weak reference: the other GPUs'
- * libraries have none, and a library built without test-knobs refuses the
- * switch rather than run knob-off under a knob-on name. */
-extern void gc_debug_set_tiled_rt(int on) __attribute__((weak));
-
-__attribute__((constructor)) static void tiled_rt_init(void)
-{
-	const char *e = getenv("YAKOGL_GC_TILED_RT");
-
-	if (!e || strcmp(e, "1") != 0)
-		return;
-	if (!gc_debug_set_tiled_rt) {
-		fprintf(stderr, "gm2: YAKOGL_GC_TILED_RT=1 but the library has no gc_debug_set_tiled_rt\n");
-		exit(3);
-	}
-	gc_debug_set_tiled_rt(1);
-	fprintf(stderr, "gm2: gc_tiled_rt on\n");
-}
-
-/* YAKOGL_GC_DEPTH_TPU=0|1|3|4 (run.sh builds with test-knobs): the Vivante knob
- * gc_debug_set_depth_tpu is set in a constructor, before the first GL call.
- * Weak, and refused when absent, as the tiled_rt knob above. */
-extern int gc_debug_set_depth_tpu(int mode) __attribute__((weak));
-
-__attribute__((constructor)) static void depth_tpu_init(void)
-{
-	const char *e = getenv("YAKOGL_GC_DEPTH_TPU");
-
-	if (!e || !*e)
-		return;
-	if (strcmp(e, "0") != 0 && strcmp(e, "1") != 0 &&
-	    strcmp(e, "3") != 0 && strcmp(e, "4") != 0) {
-		fprintf(stderr, "gm2: YAKOGL_GC_DEPTH_TPU must be 0, 1, 3 or 4, not '%s'\n", e);
-		exit(3);
-	}
-	if (!gc_debug_set_depth_tpu) {
-		fprintf(stderr, "gm2: YAKOGL_GC_DEPTH_TPU=%s but the library has no gc_debug_set_depth_tpu\n", e);
-		exit(3);
-	}
-	gc_debug_set_depth_tpu(e[0] - '0');
-	fprintf(stderr, "gm2: gc_depth_tpu %s\n", e);
-}
-
 /* GM2_REATTACH=1: the gl re-attach guard (src/gl/framebuffer.rs,
  * gl_set_reattach_same_keeps) is turned on before the first GL call, as the
  * glmark2 board sample does behind CONFIG_GLMARK2_REATTACH_SAME_KEEPS. The
- * switch is a process-wide flag, not the context's, so a constructor sets it
- * as for the knobs above. Weak, and refused when absent. */
+ * switch is a process-wide flag, not the context's, so a constructor sets it,
+ * before main and before the first GL call. Weak (a library without the
+ * setter still links), and the run is refused when it is absent. */
 extern void gl_set_reattach_same_keeps(int on) __attribute__((weak));
 
 __attribute__((constructor)) static void reattach_init(void)

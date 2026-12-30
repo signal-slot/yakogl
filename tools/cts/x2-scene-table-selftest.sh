@@ -215,7 +215,12 @@ run "$R/terrain/20261113-1000-terrain-nosel-72972ba4" "$R/refract/20261113-1300-
 rc_is "record directories given directly: exit 0" 0 "$rc"
 n=$(row_n "$out")
 [ "$n" = 2 ] && ok "two rows for two records" || bad "rows: $n, wanted 2"
-check "direct record: the scene from the run name beside the console" "| 72972ba4 | absent | terrain | 250.000 | 4 |" "$out"
+check "direct record: the scene from the run name beside the console" "| 72972ba4 | terrain | 250.000 | 4 |" "$out"
+check "no record with the knob: no knob column in the header" "| commit | scene | ms a frame | FPS | verdict line |" "$out"
+absent "no record with the knob: the knob is not named" "gc_tiled_rt" "$out"
+
+run --before 72972ba4 "$R"
+check "gain over earlier knob-on records keeps the knob column" "| terrain | 72972ba4 | deadbeef | on | 250.000 | 90.000 | 2.78 |" "$out"
 
 run "$R" "$R/terrain/20261113-1000-terrain-nosel-72972ba4"
 n=$(row_n "$out")
@@ -240,7 +245,7 @@ printf 'FPS: 5\n' > "$D/console.txt"
 printf 'verdict: board.sh x2 x rc=0 verdict=done\n' > "$D/INDEX.txt"
 run --before 72972ba4 "$G"
 rc_is "gain: exit 0" 0 "$rc"
-check "gain row, 250 / 125 = 2.00" "| terrain | 72972ba4 | 1234abcd | absent | 250.000 | 125.000 | 2.00 |" "$out"
+check "gain row, 250 / 125 = 2.00" "| terrain | 72972ba4 | 1234abcd | 250.000 | 125.000 | 2.00 |" "$out"
 check "gain note: the scene without a before row is named, redacted" "no pair for: 192.0.2.n\\|<uart-path>" "$out"
 absent "gain: no address printed" "198.51.100" "$out"
 absent "gain: no UART path printed" "ttyFIXTURE1" "$out"

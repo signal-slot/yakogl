@@ -52,21 +52,6 @@
 #   GM2_PERF=1       also sample each entry's counted frames with perf record
 #                    (implies GM2_PROFILE=1): logs/<gpu>/<i>.perf-self.txt and
 #                    .perf-children.txt, per function; GM2_PERF_FREQ=2000 Hz
-#   YAKOGL_GC_TILED_RT=1  runs with the Vivante knob gc_tiled_rt on: the
-#                    library is built with the crate feature test-knobs
-#                    (cmake -DYAKOGL_TEST_KNOBS=ON) and shim.c calls
-#                    gc_debug_set_tiled_rt(1) before the first GL call
-#                    ("gm2: gc_tiled_rt on" in each log). vivante only; use
-#                    a work directory of its own (the feature set differs).
-#                    Unset: build and run are as without this line.
-#   YAKOGL_GC_DEPTH_TPU=0|1|3|4  sets the Vivante knob gc_debug_set_depth_tpu
-#                    (src/vivante/depth_sample.rs) before the first GL call:
-#                    0 the CPU depth resolve, 1 the texture unit samples the
-#                    D24S8 surface as D24X8, 3 the (b).1 RS copy, 4 the depth view
-#                    with a texture-cache flush ("gm2: gc_depth_tpu N" in
-#                    each log). Built with test-knobs like YAKOGL_GC_TILED_RT;
-#                    vivante only; use a work directory of its own. Host
-#                    figures, not the board's. Unset: as without this line.
 #   YAKOGL_V3D_*     the V3D's settings (src/osal/linux.c, "the V3D"); each
 #                    one not set is taken from the Pi 4's glmark2 image,
 #                    driver/samples/zephyr/glmark2/boards/rpi_4b.conf (its
@@ -126,17 +111,6 @@ else
     "glmark2-$COMMIT") provenance="GitHub archive glmark2-$COMMIT (not a git tree: the commit is the archive's name)" ;;
     *) die "$GM_ROOT is neither a git checkout nor the archive directory glmark2-$COMMIT" ;;
   esac
-fi
-TEST_KNOBS=OFF
-case "${YAKOGL_GC_DEPTH_TPU-}" in
-  "" | 0 | 1 | 3 | 4) ;;
-  *) die "YAKOGL_GC_DEPTH_TPU must be 0, 1, 3 or 4 (or unset), not '${YAKOGL_GC_DEPTH_TPU}'" ;;
-esac
-if [ "${YAKOGL_GC_TILED_RT:-0}" = 1 ] || [ -n "${YAKOGL_GC_DEPTH_TPU-}" ]; then
-  TEST_KNOBS=ON
-  for g in "${GPUS[@]}"; do
-    [ "$g" = vivante ] || die "YAKOGL_GC_TILED_RT and YAKOGL_GC_DEPTH_TPU are the Vivante's knobs: run them with the gpu vivante only"
-  done
 fi
 for g in "${GPUS[@]}"; do
   case "$g" in
@@ -334,7 +308,7 @@ build_lib() {
   # MALI_CONFIG's features of tools/check.sh on the Linux OSAL)
   [ "$g" = mali ] && src="$HERE/mali" shim="$GMO/shim-mali.o"
   cmake -S "$src" -B "$B" -DYAKOGL_OSAL=linux -DYAKOGL_GPU="$g" -DYAKOGL_SHADERC=online \
-    -DYAKOGL_REPORT_ES2=ON -DYAKOGL_TEST_KNOBS="$TEST_KNOBS" -DYAKOGL_CARGO_PROFILE=release -DYAKOGL_CARGO="$CARGO_BIN" \
+    -DYAKOGL_REPORT_ES2=ON -DYAKOGL_TEST_KNOBS=OFF -DYAKOGL_CARGO_PROFILE=release -DYAKOGL_CARGO="$CARGO_BIN" \
     -DYAKOGL_MALI_SHADER_NIR="$([ "${GM2_MALI_SHADER_NIR:-1}" = 0 ] && echo OFF || echo ON)" > "$B.cmake.log" 2>&1 ||
     { tail -20 "$B.cmake.log"; die "cmake ($g) failed"; }
   cmake --build "$B" --target yakogl_archive -j "$(nproc)" >> "$B.cmake.log" 2>&1 ||
