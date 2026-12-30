@@ -32,6 +32,7 @@
 
 use core::ffi::c_void;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Instant;
 use yakogl::backend::GlesDraw;
@@ -45,10 +46,22 @@ use yakogl::vivante::layout::{self, Layout};
 static ALLOCS: Mutex<BTreeMap<u64, Box<[u64]>>> = Mutex::new(BTreeMap::new());
 static SERIAL: Mutex<()> = Mutex::new(());
 
+/// Bytes into a page at which the pool's next block starts ([`page_off`]).
+static GPU_OFF: AtomicU64 = AtomicU64::new(0);
+
+/// Where in a page a block must start for its address `guard` bytes in, the
+/// one the hardware gets, to be on a page: `ds_cache` refuses a surface off
+/// it (`alloc`, `owned::SUPER_BASE_ALIGN`). The host's CPU view is the
+/// block's own memory whatever its GPU address, so a guard that is not whole
+/// pages still puts the rows the CPU reads off their boundary.
+fn page_off(guard: usize) -> u64 {
+    ((4096 - guard % 4096) % 4096) as u64
+}
+
 unsafe extern "C" fn p_gpu_alloc(heap_base: u64, size: usize, _flags: u32, out: *mut OsalGpuMem) -> i32 {
     let mut a = ALLOCS.lock().unwrap_or_else(|e| e.into_inner());
     let mut mem = vec![0u64; size.div_ceil(8)].into_boxed_slice();
-    let gpu = heap_base + 0x1000 + a.len() as u64 * (1 << 24);
+    let gpu = heap_base + 0x1000 + a.len() as u64 * (1 << 24) + GPU_OFF.load(Ordering::Relaxed);
     let cpu = mem.as_mut_ptr() as *mut c_void;
     // SAFETY: the caller passes a writable descriptor.
     unsafe { *out = OsalGpuMem { cpu, gpu, phys: gpu, size, impl_: cpu } };
@@ -132,7 +145,10 @@ fn with_surface_at(guard: usize, w: u32, h: u32, case: impl FnOnce(&mut [u8], u3
 /// [`with_surface_at`] for a surface selected in `layout` (`select_in`).
 fn with_surface_in(layout: Layout, guard: usize, w: u32, h: u32, case: impl FnOnce(&mut [u8], u32)) {
     let _g = init();
-    ds_cache::select_in(layout, KEY, w, h, guard, 1, None, |_| false, || 0).expect("a surface");
+    GPU_OFF.store(page_off(guard), Ordering::Relaxed);
+    let selected = ds_cache::select_in(layout, KEY, w, h, guard, 1, None, |_| false, || 0);
+    GPU_OFF.store(0, Ordering::Relaxed);
+    selected.expect("a surface");
     ds_cache::drawn(KEY, 1, false, [true, false], [None, None]);
     /* the surface: 64-aligned width in words, 64-aligned rows (ds_cache.rs `select`) */
     let (stride, rows) = (w.div_ceil(64) * 64 * 4, h.div_ceil(64) * 64);
@@ -227,7 +243,9 @@ fn every_texel_is_the_rule_of_its_word() {
 /// bytes: rows 4-byte aligned only) resolves through the word loads at the
 /// head and tail of each row, and one off the 4-byte boundary (a guard of
 /// 4097) through the byte loop; both answer the rule at every texel. The
-/// board's guards keep the rows 64-byte aligned; this is the fallback.
+/// board's guards keep the rows 64-byte aligned; this is the fallback. The
+/// pool starts each block where its surface is on a page for the hardware
+/// ([`page_off`]), which `ds_cache` asks of every surface.
 #[test]
 fn a_row_off_the_16_byte_boundary_resolves_the_same() {
     for guard in [GUARD + 4, GUARD + 8, GUARD + 12, GUARD + 1, GUARD + 3] {
