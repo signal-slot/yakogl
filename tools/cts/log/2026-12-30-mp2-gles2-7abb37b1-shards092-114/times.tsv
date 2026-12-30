@@ -1,0 +1,25 @@
+# one row per run shard of this slice, measured on the STM32MP257F-DK; run_ms is the layer's 'PSCI SYSTEM_RESET at <n> ms' (uptime of the image), lifetime_ms the image's CONFIG_YAKOGL_STM32MP2_LIFETIME_S, back_after_s the runner's reboot-to-ssh time, verdict the judge line's rc, verdict and result
+index	part	cases	est_ms	run_ms	lifetime_ms	lifetime_used_pct	back_after_s	pass	fail	notsupported	other	noresult	verdict
+92	5	125	12500	9719	600000	1.6	57	76	49	0	0	0	rc=4 verdict=failed result=record:APP
+93	5	125	12500	7000	600000	1.2	49	103	22	0	0	0	rc=4 verdict=failed result=record:APP
+94	5	125	12500	6237	600000	1.0	62	108	17	0	0	0	rc=4 verdict=failed result=record:APP
+95	5	125	12500	6758	600000	1.1	63	113	12	0	0	0	rc=4 verdict=failed result=record:APP
+96	5	125	12500	7674	600000	1.3	51	99	26	0	0	0	rc=4 verdict=failed result=record:APP
+97	5	125	12500	5816	600000	1.0	63	110	15	0	0	0	rc=4 verdict=failed result=record:APP
+98	5	125	12500	6298	600000	1.0	48	103	22	0	0	0	rc=4 verdict=failed result=record:APP
+99	5	125	12500	7699	600000	1.3	65	97	28	0	0	0	rc=4 verdict=failed result=record:APP
+100	5	125	12500	8015	600000	1.3	57	89	36	0	0	0	rc=4 verdict=failed result=record:APP
+101	5	125	12500	5563	600000	0.9	62	113	12	0	0	0	rc=4 verdict=failed result=record:APP
+102	5	125	12500	5860	600000	1.0	51	118	7	0	0	0	rc=4 verdict=failed result=record:APP
+103	5	125	12500	6315	600000	1.1	64	117	8	0	0	0	rc=4 verdict=failed result=record:APP
+104	5	125	12500	7291	600000	1.2	57	98	27	0	0	0	rc=4 verdict=failed result=record:APP
+105	5	125	12500	5591	600000	0.9	63	125	0	0	0	0	rc=0 verdict=done result=record:APP
+106	5	125	12500	6679	600000	1.1	58	125	0	0	0	0	rc=0 verdict=done result=record:APP
+107	5	125	12500	8547	600000	1.4	70	119	6	0	0	0	rc=4 verdict=failed result=record:APP
+108	5	125	12500	4931	600000	0.8	49	125	0	0	0	0	rc=0 verdict=done result=record:APP
+109	5	125	12500	4910	600000	0.8	62	110	15	0	0	0	rc=4 verdict=failed result=record:APP
+110	5	125	12500	4889	600000	0.8	48	97	28	0	0	0	rc=4 verdict=failed result=record:APP
+111	5	125	12500	4914	600000	0.8	71	122	3	0	0	0	rc=4 verdict=failed result=record:APP
+112	5	125	12500	6568	600000	1.1	48	125	0	0	0	0	rc=0 verdict=done result=record:APP
+113	5	125	12500	3729	600000	0.6	52	125	0	0	0	0	rc=0 verdict=done result=record:APP
+114	5	125	12500	3920	600000	0.7	51	125	0	0	0	0	rc=0 verdict=done result=record:APP
