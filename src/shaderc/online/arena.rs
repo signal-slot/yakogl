@@ -32,6 +32,260 @@ pub enum ArenaError {
 /// How many given-back blocks the arena remembers; see `Arena::free`.
 const FREE_SLOTS: usize = 16;
 
+/// The fill of [`Arena::rest`] in a host test's build.
+///
+/// A test's scratch is up to 64 MiB, of which a compile writes a small part,
+/// and filling all of it was about half the run time of the Mali surveys.
+/// Reading it to find the written part costs as much as filling it. A record
+/// kept by the arenas would miss what reaches the buffer without one: its
+/// owner's own writes, and a new buffer at a freed one's address. So the
+/// record is the kernel's, per page (Linux 6.7: userfaultfd's asynchronous
+/// write protection, read by the PAGEMAP_SCAN ioctl):
+///
+/// - a page is protected only here, right after it was filled;
+/// - any write to it, whoever makes it, takes the protection away;
+/// - a page that was unmapped and mapped again has none.
+///
+/// A page still present and protected therefore holds the fill. Every other
+/// page is filled again, and all of them where the kernel does not offer
+/// this (another system, an older kernel, a sandbox that refuses the call).
+#[cfg(any(test, feature = "host-test"))]
+mod poison {
+    /// What scratch that nothing has written holds.
+    pub const BYTE: u8 = 0xa5;
+
+    /// Every byte of `s` [`BYTE`].
+    pub fn fill(s: &mut [u8]) {
+        #[cfg(all(target_os = "linux", target_env = "gnu", any(target_arch = "x86_64", target_arch = "aarch64")))]
+        if s.len() >= written::LEAST && written::refill(s).is_some() {
+            return;
+        }
+        s.fill(BYTE);
+    }
+
+    #[cfg(all(target_os = "linux", target_env = "gnu", any(target_arch = "x86_64", target_arch = "aarch64")))]
+    pub mod written {
+        extern crate std;
+        use core::ffi::{c_int, c_long, c_ulong};
+        use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+
+        /// A shorter buffer is filled whole: the calls cost more.
+        pub const LEAST: usize = 1 << 20;
+        /// The largest page size of the two architectures: the ranges given
+        /// to the kernel start and end on it.
+        const PAGE: usize = 64 << 10;
+
+        extern "C" {
+            fn syscall(number: c_long, ...) -> c_long;
+            fn ioctl(fd: c_int, request: c_ulong, ...) -> c_int;
+        }
+
+        /* <linux/userfaultfd.h> and <linux/fs.h> */
+        #[cfg(target_arch = "x86_64")]
+        const SYS_USERFAULTFD: c_long = 323;
+        #[cfg(target_arch = "aarch64")]
+        const SYS_USERFAULTFD: c_long = 282;
+        const O_CLOEXEC: c_int = 0o2000000;
+        const UFFD_USER_MODE_ONLY: c_int = 1;
+        const UFFD_API: u64 = 0xaa;
+        const UFFD_FEATURE_WP_ASYNC: u64 = 1 << 15;
+        const REGISTER_MODE_WP: u64 = 1 << 1;
+        const WRITEPROTECT_MODE_WP: u64 = 1;
+        const PM_SCAN_CHECK_WPASYNC: u64 = 1 << 1;
+        const PAGE_IS_WRITTEN: u64 = 1 << 1;
+        const PAGE_IS_PRESENT: u64 = 1 << 3;
+
+        /// `_IOWR(group, number, T)`.
+        const fn iowr<T>(group: u8, number: u8) -> c_ulong {
+            3 << 30 | (size_of::<T>() as c_ulong) << 16 | (group as c_ulong) << 8 | number as c_ulong
+        }
+
+        /// `struct uffdio_api`.
+        #[repr(C)]
+        struct Api {
+            api: u64,
+            features: u64,
+            ioctls: u64,
+        }
+
+        /// `struct uffdio_register`.
+        #[repr(C)]
+        struct Register {
+            start: u64,
+            len: u64,
+            mode: u64,
+            ioctls: u64,
+        }
+
+        /// `struct uffdio_writeprotect`.
+        #[repr(C)]
+        struct WriteProtect {
+            start: u64,
+            len: u64,
+            mode: u64,
+        }
+
+        /// `struct page_region`.
+        #[repr(C)]
+        #[derive(Clone, Copy)]
+        struct Region {
+            start: u64,
+            end: u64,
+            categories: u64,
+        }
+
+        /// `struct pm_scan_arg`.
+        #[repr(C)]
+        struct Scan {
+            size: u64,
+            flags: u64,
+            start: u64,
+            end: u64,
+            walk_end: u64,
+            vec: u64,
+            vec_len: u64,
+            max_pages: u64,
+            category_inverted: u64,
+            category_mask: u64,
+            category_anyof_mask: u64,
+            return_mask: u64,
+        }
+
+        /// The kernel's record of this process's writes.
+        struct Tracker {
+            uffd: OwnedFd,
+            pagemap: std::fs::File,
+            /// The process both descriptors speak of: in a child it forked
+            /// they still name the parent's pages.
+            pid: u32,
+        }
+
+        impl Tracker {
+            fn new() -> Option<Tracker> {
+                // SAFETY: userfaultfd(2) takes flags alone and returns a new
+                // descriptor or -1.
+                let fd = unsafe { syscall(SYS_USERFAULTFD, O_CLOEXEC | UFFD_USER_MODE_ONLY) };
+                let fd = c_int::try_from(fd).ok().filter(|&fd| fd >= 0)?;
+                // SAFETY: the descriptor is new and no one else's.
+                let uffd = unsafe { OwnedFd::from_raw_fd(fd) };
+                let mut api = Api { api: UFFD_API, features: UFFD_FEATURE_WP_ASYNC, ioctls: 0 };
+                // SAFETY: UFFDIO_API reads and writes one `uffdio_api`.
+                if unsafe { ioctl(uffd.as_raw_fd(), iowr::<Api>(0xaa, 0x3f), &mut api) } != 0 {
+                    return None;
+                }
+                let pagemap = std::fs::File::open("/proc/self/pagemap").ok()?;
+                Some(Tracker { uffd, pagemap, pid: std::process::id() })
+            }
+
+            /// Have the writes to `[start, end)` recorded, as they may be
+            /// already: the protection of its pages stays as it is.
+            fn register(&self, start: usize, end: usize) -> Option<()> {
+                let mut r =
+                    Register { start: start as u64, len: (end - start) as u64, mode: REGISTER_MODE_WP, ioctls: 0 };
+                // SAFETY: UFFDIO_REGISTER reads and writes one
+                // `uffdio_register`; it changes no byte of the range, and a
+                // write to it goes on without a reader of the descriptor
+                // (the asynchronous mode).
+                (unsafe { ioctl(self.uffd.as_raw_fd(), iowr::<Register>(0xaa, 0x00), &mut r) } == 0).then_some(())
+            }
+
+            /// Record the writes to `[start, end)` from here on.
+            fn protect(&self, start: usize, end: usize) -> Option<()> {
+                let mut w = WriteProtect { start: start as u64, len: (end - start) as u64, mode: WRITEPROTECT_MODE_WP };
+                // SAFETY: UFFDIO_WRITEPROTECT reads one
+                // `uffdio_writeprotect`; as in `register`.
+                (unsafe { ioctl(self.uffd.as_raw_fd(), iowr::<WriteProtect>(0xaa, 0x06), &mut w) } == 0).then_some(())
+            }
+
+            /// The pages of `[start, end)` that are present and not written
+            /// since [`Tracker::protect`], in order, as many as `out` holds:
+            /// their number, and where the scan stopped.
+            fn unwritten(&self, start: usize, end: usize, out: &mut [Region]) -> Option<(usize, usize)> {
+                let mut scan = Scan {
+                    size: size_of::<Scan>() as u64,
+                    flags: PM_SCAN_CHECK_WPASYNC,
+                    start: start as u64,
+                    end: end as u64,
+                    walk_end: 0,
+                    vec: out.as_mut_ptr() as u64,
+                    vec_len: out.len() as u64,
+                    max_pages: 0,
+                    category_inverted: PAGE_IS_WRITTEN,
+                    category_mask: PAGE_IS_WRITTEN | PAGE_IS_PRESENT,
+                    category_anyof_mask: 0,
+                    return_mask: PAGE_IS_PRESENT,
+                };
+                // SAFETY: PAGEMAP_SCAN reads and writes one `pm_scan_arg` and
+                // writes at most `vec_len` regions at `vec`.
+                let n = unsafe { ioctl(self.pagemap.as_raw_fd(), iowr::<Scan>(b'f', 16), &mut scan) };
+                let n = usize::try_from(n).ok().filter(|&n| n <= out.len())?;
+                let stop = scan.walk_end as usize;
+                (stop > start && stop <= end).then_some((n, stop))
+            }
+        }
+
+        /// The tracker, None where the kernel offers none.
+        fn tracker() -> Option<&'static Tracker> {
+            static TRACKER: std::sync::OnceLock<Option<Tracker>> = std::sync::OnceLock::new();
+            TRACKER.get_or_init(Tracker::new).as_ref().filter(|t| t.pid == std::process::id())
+        }
+
+        /// Whether `s` looks filled before, by a few of its bytes. A new
+        /// buffer does not, and many tests make one for each compile: there
+        /// is nothing to save in it, and protecting its pages costs a fault
+        /// for each one written. Only the cost hangs on the answer.
+        fn reused(s: &[u8]) -> bool {
+            const SAMPLES: usize = 16;
+            let filled = (0..SAMPLES).filter(|k| s[s.len() / SAMPLES * k + PAGE / 2] == super::BYTE);
+            filled.count() >= SAMPLES / 2
+        }
+
+        /// [`super::fill`] of the pages of `s` written since the last one:
+        /// how many bytes it wrote. None, with `s` in no known state, when
+        /// the buffer is a new one or the kernel did not do its part.
+        pub fn refill(s: &mut [u8]) -> Option<usize> {
+            if !reused(s) {
+                return None;
+            }
+            let t = tracker()?;
+            let base = s.as_ptr() as usize;
+            let end = base + s.len();
+            let (first, last) = (base.next_multiple_of(PAGE), end / PAGE * PAGE);
+            if first >= last {
+                return None;
+            }
+            t.register(first, last)?;
+            let mut wrote = 0;
+            let mut fill = |from: usize, to: usize| {
+                s[from - base..to - base].fill(super::BYTE);
+                wrote += to - from;
+            };
+            fill(base, first);
+            fill(last, end);
+            let mut refresh = |from: usize, to: usize| {
+                if from == to {
+                    return Some(());
+                }
+                fill(from, to);
+                t.protect(from, to)
+            };
+            let mut regions = [Region { start: 0, end: 0, categories: 0 }; 64];
+            /* `[first, done)` holds the fill, `[first, seen)` was scanned */
+            let (mut done, mut seen) = (first, first);
+            while seen < last {
+                let (n, stop) = t.unwritten(seen, last, &mut regions)?;
+                for r in &regions[..n] {
+                    refresh(done, r.start as usize)?;
+                    done = r.end as usize;
+                }
+                seen = stop;
+            }
+            refresh(done, last)?;
+            Some(wrote)
+        }
+    }
+}
+
 /// A bump allocator over a borrowed buffer.
 ///
 /// Allocation takes `&self` (an interior-mutable bump pointer) so that the
@@ -227,14 +481,16 @@ impl<'a> Arena<'a> {
     /// are what earlier compiles left there, not zeros: the scratch is
     /// megabytes, of which a compile uses a small part, and a fill touches
     /// every page of it. A host test's build does fill it, with no zeros: a
-    /// pass that reads what it did not write fails there.
+    /// pass that reads what it did not write fails there. It writes only the
+    /// pages written since its last fill where the kernel can name them
+    /// ([`poison`]).
     pub fn rest(&self) -> Result<&'a mut [u8], ArenaError> {
         let n = self.left() & !7;
         // SAFETY: the buffer was lent as `&mut [u8]`, so each of its bytes
         // is a `u8` already, and `raw` hands them out once.
         let s = unsafe { self.alloc_uninit(n) }?;
         #[cfg(any(test, feature = "host-test"))]
-        s.fill(0xa5);
+        poison::fill(s);
         Ok(s)
     }
 
@@ -978,6 +1234,95 @@ mod tests {
         unsafe { a.give_back_room(room, used) };
         assert_eq!((used, a.used(), a.peak()), (40, 100, 140));
         assert!(kept.iter().all(|&b| b == 1));
+    }
+
+    /// Every byte `rest` hands out over a buffer reads as the fill, whatever
+    /// was written there since the last one and by whom. The buffer is long
+    /// enough for the kernel's record of the written pages ([`poison`]).
+    #[test]
+    fn scratch_nothing_wrote_reads_as_the_fill_after_a_larger_compile() {
+        const LEN: usize = 8 << 20;
+        fn check(buf: &mut [u8], after: &str) {
+            let a = Arena::new(buf);
+            let room = a.rest().expect("room");
+            let bad = room.iter().position(|&b| b != 0xa5);
+            assert_eq!((room.len(), bad), (LEN & !7, None), "after {after}");
+        }
+        let mut buf = std::vec![0u8; LEN];
+        check(&mut buf, "nothing: zeros");
+        check(&mut buf, "a fill");
+
+        /* a compile that uses most of the room, then smaller ones */
+        for used in [LEN - 4096, 3 << 20, 100, 1] {
+            let a = Arena::new(&mut buf);
+            let room = a.rest().expect("room");
+            Arena::new(&mut room[..]).alloc_filled(used, 1u8).expect("room");
+            // SAFETY: nothing refers to `room` any more.
+            unsafe { a.give_back_room(room, used) };
+            let again = a.rest().expect("room");
+            assert!(again.iter().all(|&b| b == 0xa5), "the same arena, after {used} bytes");
+            again[again.len() / 2] = 2;
+            // SAFETY: as above.
+            unsafe { a.give_back(again) };
+            check(&mut buf, "a compile in a room given back");
+        }
+
+        /* both ends of a room, and arenas nested in it */
+        {
+            let a = Arena::new(&mut buf);
+            let own = Arena::new(a.rest().expect("room"));
+            let mut far: AVec<u32> = AVec::new();
+            assert!(far.to_far_end(&own).expect("room"));
+            for i in 0..5000 {
+                far.push(&own, i).expect("room");
+            }
+            let down = Arena::new_top_down(own.rest().expect("room"));
+            down.alloc_filled(70_000, 3u8).expect("room");
+            Arena::new(down.rest().expect("room")).alloc_filled(70_000, 4u8).expect("room");
+        }
+        check(&mut buf, "nested arenas from both ends");
+        Arena::new(&mut buf).park(&[5u8; 9000]).expect("room");
+        check(&mut buf, "a parked result");
+
+        /* its owner's writes, with no arena: a byte here and there, more
+         * separate pages than one scan names, and all of it */
+        for at in [0, 1, 4095, 4096, LEN / 2 + 7, LEN - 1] {
+            buf[at] = 0;
+            check(&mut buf, "one byte");
+        }
+        buf.iter_mut().step_by(3 * 4096).for_each(|b| *b = 6);
+        check(&mut buf, "every third page");
+        buf.fill(0);
+        check(&mut buf, "zeros");
+
+        /* new buffers, likely at the address of the one before */
+        drop(buf);
+        for _ in 0..4 {
+            check(&mut std::vec![0u8; LEN], "a new buffer");
+        }
+    }
+
+    /// Where the kernel records the writes, a fill writes the written pages
+    /// and the few bytes at the ends that share a page with others: not the
+    /// whole buffer.
+    #[test]
+    #[cfg(all(target_os = "linux", target_env = "gnu", any(target_arch = "x86_64", target_arch = "aarch64")))]
+    fn a_second_fill_writes_only_what_was_written() {
+        const LEN: usize = 8 << 20;
+        let mut buf = std::vec![0u8; LEN];
+        assert_eq!(poison::written::refill(&mut buf), None, "a new buffer is filled whole");
+        poison::fill(&mut buf);
+        let Some(first) = poison::written::refill(&mut buf) else {
+            std::println!("this kernel does not record writes: every fill is whole");
+            return;
+        };
+        assert_eq!(first, LEN, "no write was recorded before");
+        let ends = poison::written::refill(&mut buf).expect("as before");
+        assert!(ends < 128 << 10, "{ends} bytes with nothing written");
+        buf[LEN / 2] = 0;
+        let one = poison::written::refill(&mut buf).expect("as before");
+        assert!(one > ends && one <= ends + (2 << 20), "{one} bytes with one page written, {ends} with none");
+        assert!(buf.iter().all(|&b| b == 0xa5));
     }
 
     #[test]
