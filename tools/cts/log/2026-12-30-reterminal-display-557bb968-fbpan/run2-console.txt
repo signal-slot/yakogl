@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-reterminal-display-557bb968-fbpan: run 2, the image's console lines, measured on the reTerminal (CM4)
+
+*** Booting Zephyr OS build af17c0c8aa2a ***
+fb_pan: build 557bb9680
+board: PM watchdog resets the SoC ~190 s after boot (tryboot -> Linux)
+fb_pan: the firmware reports a 1824x984 screen (0)
+fb_pan: refused 1280x2880 in memory (-34): the firmware says 1280x720 shown, 1280x2560 in memory
+fb_pan: granted 1280x720 shown, 1280x2160 in memory (3 screens): size 11059200 pitch 5120 phys 0x3e13b000
+fb_pan: holding screen 0 (row 0): green, 6000 ms
+fb_pan: screen 0 ch0 stat 0x119cc000 frames 0 list 0 words 0:
+fb_pan: screen 0 ch1 stat 0xa00d8306 frames 54 list 1636 words 15: 4f007807 00300055 4000fff0 03d806d5 02d00500 00be0000 fe13b000 fe28a000 00001400 00009400 40bb5a60 40bb5060 c000ed80 00000ff4 00000ff4
+fb_pan: screen 0 ch2 stat 0x10300000 frames 0 list 0 words 0:
+fb_pan: holding screen 1 (row 720): magenta, 6000 ms
+fb_pan: screen 1 ch0 stat 0x1268c000 frames 0 list 0 words 0:
+fb_pan: screen 1 ch1 stat 0xa00c81ec frames 50 list 2452 words 15: 4f007807 00300055 4000fff0 03d806d5 02d00500 02cf0000 fe4bf000 fe50b400 00001400 00009400 40bb5a60 40bb5060 00019760 00000ff4 00000ff4
+fb_pan: screen 1 ch2 stat 0x10300000 frames 0 list 0 words 0:
+fb_pan: holding screen 2 (row 1440): white, 6000 ms
+fb_pan: screen 2 ch0 stat 0x119cc000 frames 0 list 0 words 0:
+fb_pan: screen 2 ch1 stat 0xa00b80c8 frames 46 list 1636 words 15: 4f007807 00300055 4000fff0 03d806d5 02d00500 02510000 fe843000 feb89c00 00001400 00009400 40bb5a60 40bb5060 c000f020 00000ff4 00000ff4
+fb_pan: screen 2 ch2 stat 0x10300000 frames 0 list 0 words 0:
+fb_pan: channel 1, pointer at list word 6, fetch address at list word 7
+fb_pan: frame period 16666 us
+fb_pan: pan 0 to screen 0 at phase 0 us: list 16666 pointer 16666 fetch 17942 us after the call, 1276 us after a frame step, 15391 before the next, stat 0xa0000031
+fb_pan: pan 1 to screen 1 at phase 2083 us: list 14583 pointer 14583 fetch 15859 us after the call, 1276 us after a frame step, 15391 before the next, stat 0xa000c031
+fb_pan: pan 2 to screen 2 at phase 4166 us: list 12500 pointer 12500 fetch 13776 us after the call, 1276 us after a frame step, 15391 before the next, stat 0xa0018031
+fb_pan: pan 3 to screen 0 at phase 6249 us: list 10417 pointer 10417 fetch 11693 us after the call, 1276 us after a frame step, 15391 before the next, stat 0xa0024031
+fb_pan: pan 4 to screen 1 at phase 8333 us: list 8333 pointer 8333 fetch 9609 us after the call, 1276 us after a frame step, 15391 before the next, stat 0xa0030031
+fb_pan: pan 5 to screen 2 at phase 10416 us: list 6250 pointer 6250 fetch 7526 us after the call, 1276 us after a frame step, 15391 before the next, stat 0xa003c031
+fb_pan: pan 6 to screen 0 at phase 12499 us: list 4167 pointer 4167 fetch 5443 us after the call, 1276 us after a frame step, 15391 before the next, stat 0xa0048031
+fb_pan: pan 7 to screen 1 at phase 14582 us: list 2084 pointer 2084 fetch 3360 us after the call, 1276 us after a frame step, 15391 before the next, stat 0xa0054031
+fb_pan: pan 8 to screen 2 at phase 0 us: list 16666 pointer 16666 fetch 17942 us after the call, 1276 us after a frame step, 15391 before the next, stat 0xa0060031
+fb_pan: pan 9 to screen 0 at phase 2083 us: list 14583 pointer 14583 fetch 15859 us after the call, 1276 us after a frame step, 15391 before the next, stat 0xa006c031
+fb_pan: pan 10 to screen 1 at phase 4166 us: list 12500 pointer 12500 fetch 13776 us after the call, 1276 us after a frame step, 15391 before the next, stat 0xa0078031
+fb_pan: pan 11 to screen 2 at phase 6249 us: list 10417 pointer 10417 fetch 11693 us after the call, 1276 us after a frame step, 15391 before the next, stat 0xa0084031
+fb_pan: pan 12 to screen 0 at phase 8333 us: list 8333 pointer 8333 fetch 9609 us after the call, 1276 us after a frame step, 15391 before the next, stat 0xa0090031
+fb_pan: pan 13 to screen 1 at phase 10416 us: list 6250 pointer 6250 fetch 7526 us after the call, 1276 us after a frame step, 15391 before the next, stat 0xa009c031
+fb_pan: pan 14 to screen 2 at phase 12499 us: list 4167 pointer 4167 fetch 5443 us after the call, 1276 us after a frame step, 15391 before the next, stat 0xa00a8031
+fb_pan: pan 15 to screen 0 at phase 14582 us: list 2084 pointer 2084 fetch 3360 us after the call, 1276 us after a frame step, 15391 before the next, stat 0xa00b4031
+fb_pan: pan 16 to screen 1 at phase 0 us: list 16666 pointer 16666 fetch 17942 us after the call, 1276 us after a frame step, 15391 before the next, stat 0xa00c0031
+fb_pan: pan 17 to screen 2 at phase 2083 us: list 14583 pointer 14583 fetch 15859 us after the call, 1276 us after a frame step, 15391 before the next, stat 0xa00cc031
+fb_pan: pan 18 to screen 0 at phase 4166 us: list 12500 pointer 12500 fetch 13776 us after the call, 1276 us after a frame step, 15391 before the next, stat 0xa00d8031
+fb_pan: pan 19 to screen 1 at phase 6249 us: list 10417 pointer 10417 fetch 11693 us after the call, 1276 us after a frame step, 15391 before the next, stat 0xa00e4031
+fb_pan: pan 20 to screen 2 at phase 8333 us: list 8333 pointer 8333 fetch 9609 us after the call, 1276 us after a frame step, 15391 before the next, stat 0xa00f0031
+fb_pan: pan 21 to screen 0 at phase 10416 us: list 6250 pointer 6250 fetch 7526 us after the call, 1276 us after a frame step, 15391 before the next, stat 0xa00fc031
+fb_pan: pan 22 to screen 1 at phase 12499 us: list 4167 pointer 4167 fetch 5443 us after the call, 1276 us after a frame step, 15391 before the next, stat 0xa0008031
+fb_pan: pan 23 to screen 2 at phase 14582 us: list 2084 pointer 2084 fetch 3360 us after the call, 1276 us after a frame step, 15391 before the next, stat 0xa0014031
+fb_pan: 24 pans: list changed 24, pointer 24 (0 in the old list), fetch 24, near a frame step 24, not timed 0
+fb_pan: a pan every 1 frame(s): 0 of 48 not on the screen in the next frame
+fb_pan: a pan every 2 frame(s): 0 of 48 not on the screen in the next frame
+fb_pan: pans within one frame: 8 replaced, 0 queued, 0 lost, 0 taken at once, 0 spanned a frame step, 0 not read
+fb_pan: refused 1824x3936 in memory (-34): the firmware says 1824x984 shown, 1824x2560 in memory
+fb_pan: refused 1824x2952 in memory (-34): the firmware says 1824x984 shown, 1824x2560 in memory
+fb_pan: granted 1824x984 shown, 1824x1968 in memory (2 screens): size 14358528 pitch 7296 phys 0x3de16000
+fb_pan: holding screen 0 (row 0): green, 6000 ms
+fb_pan: screen 0 ch0 stat 0x12650000 frames 0 list 0 words 0:
+fb_pan: screen 0 ch1 stat 0xa009c046 frames 39 list 2452 words 8: 4800f807 00300030 4000fff0 03d80720 026b0000 fde16000 fe323300 00001c80
+fb_pan: screen 0 ch2 stat 0x10300000 frames 0 list 0 words 0:
+fb_pan: holding screen 1 (row 984): magenta, 6000 ms
+fb_pan: screen 1 ch0 stat 0x119b0000 frames 0 list 0 words 0:
+fb_pan: screen 1 ch1 stat 0xa0088210 frames 34 list 1636 words 8: 4800f807 00300030 4000fff0 03d80720 03d70000 fe4eec00 fe557d80 00001c80
+fb_pan: screen 1 ch2 stat 0x10300000 frames 0 list 0 words 0:
+fb_pan: channel 1, pointer at list word 5, fetch address at list word 6
+fb_pan: frame period 16666 us
+fb_pan: pan 0 to screen 0 at phase 0 us: list 16667 pointer 16667 fetch 17956 us after the call, 1289 us after a frame step, 15377 before the next, stat 0xa00d0032
+fb_pan: pan 1 to screen 1 at phase 2083 us: list 14583 pointer 14583 fetch 15873 us after the call, 1290 us after a frame step, 15377 before the next, stat 0xa00dc032
+fb_pan: pan 2 to screen 0 at phase 4166 us: list 12501 pointer 12501 fetch 13790 us after the call, 1289 us after a frame step, 15377 before the next, stat 0xa00e8032
+fb_pan: pan 3 to screen 1 at phase 6249 us: list 10418 pointer 10418 fetch 11707 us after the call, 1289 us after a frame step, 15377 before the next, stat 0xa00f4032
+fb_pan: pan 4 to screen 0 at phase 8333 us: list 8333 pointer 8333 fetch 9623 us after the call, 1290 us after a frame step, 15377 before the next, stat 0xa0000032
+fb_pan: pan 5 to screen 1 at phase 10416 us: list 6251 pointer 6251 fetch 7540 us after the call, 1289 us after a frame step, 15377 before the next, stat 0xa000c032
+fb_pan: pan 6 to screen 0 at phase 12499 us: list 4168 pointer 4168 fetch 5457 us after the call, 1289 us after a frame step, 15377 before the next, stat 0xa0018032
+fb_pan: pan 7 to screen 1 at phase 14582 us: list 2085 pointer 2085 fetch 3374 us after the call, 1289 us after a frame step, 15377 before the next, stat 0xa0024032
+fb_pan: pan 8 to screen 0 at phase 0 us: list 16666 pointer 16666 fetch 17956 us after the call, 1290 us after a frame step, 15377 before the next, stat 0xa0030032
+fb_pan: pan 9 to screen 1 at phase 2083 us: list 14583 pointer 14583 fetch 15873 us after the call, 1290 us after a frame step, 15377 before the next, stat 0xa003c032
+fb_pan: pan 10 to screen 0 at phase 4166 us: list 12501 pointer 12501 fetch 13790 us after the call, 1289 us after a frame step, 15377 before the next, stat 0xa0048032
+fb_pan: pan 11 to screen 1 at phase 6249 us: list 10417 pointer 10417 fetch 11707 us after the call, 1290 us after a frame step, 15377 before the next, stat 0xa0054032
+fb_pan: pan 12 to screen 0 at phase 8333 us: list 8334 pointer 8334 fetch 9623 us after the call, 1290 us after a frame step, 15377 before the next, stat 0xa0060032
+fb_pan: pan 13 to screen 1 at phase 10416 us: list 6251 pointer 6251 fetch 7540 us after the call, 1290 us after a frame step, 15377 before the next, stat 0xa006c032
+fb_pan: pan 14 to screen 0 at phase 12499 us: list 4168 pointer 4168 fetch 5457 us after the call, 1290 us after a frame step, 15377 before the next, stat 0xa0078032
+fb_pan: pan 15 to screen 1 at phase 14582 us: list 2085 pointer 2085 fetch 3374 us after the call, 1289 us after a frame step, 15377 before the next, stat 0xa0084032
+fb_pan: pan 16 to screen 0 at phase 0 us: list 16667 pointer 16667 fetch 17956 us after the call, 1289 us after a frame step, 15377 before the next, stat 0xa0090032
+fb_pan: pan 17 to screen 1 at phase 2083 us: list 14584 pointer 14584 fetch 15873 us after the call, 1290 us after a frame step, 15377 before the next, stat 0xa009c032
+fb_pan: pan 18 to screen 0 at phase 4166 us: list 12501 pointer 12501 fetch 13790 us after the call, 1289 us after a frame step, 15377 before the next, stat 0xa00a8032
+fb_pan: pan 19 to screen 1 at phase 6249 us: list 10417 pointer 10417 fetch 11707 us after the call, 1290 us after a frame step, 15377 before the next, stat 0xa00b4032
+fb_pan: pan 20 to screen 0 at phase 8333 us: list 8333 pointer 8333 fetch 9623 us after the call, 1290 us after a frame step, 15377 before the next, stat 0xa00c0032
+fb_pan: pan 21 to screen 1 at phase 10416 us: list 6251 pointer 6251 fetch 7540 us after the call, 1290 us after a frame step, 15377 before the next, stat 0xa00cc032
+fb_pan: pan 22 to screen 0 at phase 12499 us: list 4168 pointer 4168 fetch 5457 us after the call, 1289 us after a frame step, 15377 before the next, stat 0xa00d8032
+fb_pan: pan 23 to screen 1 at phase 14582 us: list 2085 pointer 2085 fetch 3374 us after the call, 1289 us after a frame step, 15377 before the next, stat 0xa00e4032
+fb_pan: 24 pans: list changed 24, pointer 24 (0 in the old list), fetch 24, near a frame step 24, not timed 0
+fb_pan: a pan every 1 frame(s): 0 of 48 not on the screen in the next frame
+fb_pan: a pan every 2 frame(s): 0 of 48 not on the screen in the next frame
+fb_pan: a pan every 4 frame(s): 0 of 48 not on the screen in the next frame
+fb_pan: pans within one frame: 0 replaced, 0 queued, 0 lost, 0 taken at once, 0 spanned a frame step, 0 not read
+fb_pan: VERDICT 1280x720 screens=3/4 row=readable-by-fetch-address taken=at-frame-step later-pan=replaces channel=1 period=16666us taken-max=17942us call-max=1688us failed-pans=0 no-answer=0 | 1824x984 screens=2/4 row=readable-by-fetch-address taken=at-frame-step later-pan=untested channel=1 period=16666us taken-max=17956us call-max=1986us failed-pans=0 no-answer=0
+yk-record: 594b0201 00000001 00000000 00000000
+fb_pan: feeding stopped, reset within 10 s
