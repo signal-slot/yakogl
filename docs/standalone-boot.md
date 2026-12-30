@@ -1294,7 +1294,7 @@ Zephyr's is built in.
 
 The `stage`, `arm`, `disarm` and `tree` verbs of `tools/board.sh imx8mn` work
 from NXP's root shell on the console (`BOARD_UART`); they type nothing at
-U-Boot's prompt (`probe` and `run` do). Each file is written as `.part`,
+U-Boot's prompt (`probe`, `run` and `tree --jog` do). Each file is written as `.part`,
 synced, renamed and read back by sha256, with an `UNDO:` line printed before
 each write. Nothing runs `saveenv` or `fw_setenv`, and nothing outside
 `/yakogl` and `/boot.scr` is written.
@@ -1314,6 +1314,31 @@ scan. An image that ends by resetting the SoC lets the count run down; at
 the rest. `TREE_IMAGE=<zephyr.bin> tools/board.sh imx8mn tree <table>
 <outdir>` does all of it for a table image: stage, arm, `reboot` from Linux,
 one console capture over every boot, disarm.
+
+### The tree on the jog chain: `tree --jog`
+
+The `tree` form above needs a warm reset that runs `/boot.scr`: that is how
+the next entry starts. Under the chain found on 2026-12-28 (below) a reset
+starts the jog image instead, so use `TREE_IMAGE=<zephyr.bin> tools/board.sh
+imx8mn tree --jog <table> <outdir>` there.
+
+It stages the table image once (`stage --table`, from NXP's Linux) and does
+not `arm`: `/boot.scr` is never written. Then each table entry gets one power
+cycle and one `run --staged --selector N`, which loads the staged file at
+U-Boot's prompt, gives the image its entry number and starts it. After the
+last entry it brings NXP's Linux up, disarms and reboots to the jog image.
+The stage and the disarm may need power cycles too.
+`stage` (the single-image form) and `run --staged` without a selector have run
+on this chain
+(`tools/cts/log/2026-12-30-imx8mn-glmark2-59b844ac`).
+
+The runner does not switch the power. The session that holds the lease calls
+`power_cycle` once for each `imx8mn-power-cycle:` line the runner prints, and
+at no other time. An entry whose image did not start gets another line, up to
+a bound; an entry whose image started is not run again. A session that stopped
+continues with the same command, image, table and `<outdir>`; `/yakogl` stays
+on the eMMC until the disarm. The header of `tools/board/imx8mn.sh` has the
+details.
 
 ### What has run
 
