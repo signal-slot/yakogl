@@ -1045,9 +1045,10 @@ pub fn lower_mem_access_bit_sizes(sh: &mut Shader, arch: u32) -> R<bool> {
 /// glsl_to_nir's.
 ///
 /// A matrix output's copy is split by column as an array's
-/// (`split_deref_copy_instr` takes a matrix as it takes an array). Refused
-/// by name: an output of an array of matrices; one of a structure type (`nir_split_var_copies` splits its copy by field,
-/// and the fields here are only those a print names,
+/// (`split_deref_copy_instr` takes a matrix as it takes an array), one of
+/// an array of matrices by element, then by column. Refused by name: an
+/// output of a structure type (`nir_split_var_copies` splits its copy by
+/// field, and the fields here are only those a print names,
 /// [`super::StructEntry`]); one of an unsized array type (its copy has no
 /// element).
 pub fn lower_outputs_to_temporaries(sh: &mut Shader) -> R<bool> {
@@ -1069,12 +1070,6 @@ pub fn lower_outputs_to_temporaries(sh: &mut Shader) -> R<bool> {
             return Err(PassError::Refused {
                 pass: "nir_lower_io_vars_to_temporaries",
                 shape: "an output of an unsized array type",
-            });
-        }
-        if var.ty.cols != 1 && var.ty.array != 0 {
-            return Err(PassError::Refused {
-                pass: "nir_lower_io_vars_to_temporaries",
-                shape: "an output of an array of matrices",
             });
         }
         if count == pairs.len() {
@@ -1123,10 +1118,12 @@ pub fn lower_outputs_to_temporaries(sh: &mut Shader) -> R<bool> {
         /* a matrix's copy too: split_deref_copy_instr takes a matrix as
          * it takes an array (nir_split_var_copies.c:76-80) */
         if ty.array != 0 || ty.cols != 1 {
-            let (si, di) = (bld.sh.def_instr(src), bld.sh.def_instr(dst));
-            let sw = super::deref::build_array_wildcard(&mut bld, si)?;
-            let dw = super::deref::build_array_wildcard(&mut bld, di)?;
-            super::deref::build_copy(&mut bld, dw, sw)?;
+            let (mut s, mut d) = (bld.sh.def_instr(src), bld.sh.def_instr(dst));
+            for _ in 0..usize::from(ty.array != 0) + usize::from(ty.cols != 1) {
+                s = super::deref::build_array_wildcard(&mut bld, s)?;
+                d = super::deref::build_array_wildcard(&mut bld, d)?;
+            }
+            super::deref::build_copy(&mut bld, d, s)?;
             array_copies = true;
             continue;
         }

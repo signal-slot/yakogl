@@ -368,6 +368,15 @@ fn a_call_in_an_argument_read_twice_is_made_once() {
     programs_are_mesa_s("argcall");
 }
 
+/// tools/mali/testdata/v7/varying_arrays: varyings that are arrays of one
+/// element, a scalar's, a vector's and a matrix's, and arrays of matrices:
+/// each is one variable of the link, packed as an array.
+#[test]
+#[cfg(not(feature = "report-es2"))] // some are GLSL ES 3.00
+fn varying_arrays_of_one_element_and_of_matrices_are_mesa_s() {
+    programs_are_mesa_s("varying_arrays");
+}
+
 /// tools/mali/testdata/v7/body_start: a function whose first statement
 /// holds a built-in with an `if`: the constants the body reads are stored
 /// where the body starts, ahead of what that statement made before the `if`
@@ -898,7 +907,11 @@ fn programs_are_mesa_s(dir: &str) {
                 assert!(is_mesa_s(&vs[..off], &[pos]), "{n}: position bytes");
                 assert!(is_mesa_s(&vs[off..], &[var.trim()]), "{n}: varying bytes");
             }
-            (None, Ok(var)) if var.trim().is_empty() => assert!(is_mesa_s(vs, &[pos]), "{n}: position bytes"),
+            /* no varying program: of a vertex shader that writes
+             * gl_PointSize, the one program without IDVS */
+            (None, var) if var.as_deref().map_or(true, |v| v.trim().is_empty()) => {
+                assert!(is_mesa_s(vs, &[pos]), "{n}: position bytes")
+            }
             (s, v) => panic!("{n}: varying program {s:?} against Mesa's {v:?}"),
         }
         let count = |t: u64| u64::BITS - t.leading_zeros();

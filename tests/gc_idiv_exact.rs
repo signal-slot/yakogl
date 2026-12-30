@@ -159,6 +159,7 @@ fn build_program(op: AluOp) -> Program {
         invariant: ir::Invariance::No,
         prec: ir::Prec::None,
         precision: ir::GlslPrecision::None,
+        array: false,
     };
     let inputs =
         [decl("a", ir::IoKind::Attribute, 0), decl("b", ir::IoKind::Attribute, 1), decl("p", ir::IoKind::Attribute, 2)];

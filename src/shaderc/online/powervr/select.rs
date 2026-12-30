@@ -7721,6 +7721,7 @@ void main() {{ colour = vec4(0.0); {body} }}
                 invariant: ir::Invariance::No,
                 prec: ir::Prec::None,
                 precision: ir::GlslPrecision::None,
+                array: false,
             }],
             ..vs(&instrs, &nodes)
         };
@@ -7839,6 +7840,7 @@ void main() {{ colour = vec4(0.0); {body} }}
                 invariant: ir::Invariance::No,
                 prec: ir::Prec::None,
                 precision: ir::GlslPrecision::None,
+                array: false,
             },
             ir::IoDecl {
                 name: "v_unread",
@@ -7850,6 +7852,7 @@ void main() {{ colour = vec4(0.0); {body} }}
                 invariant: ir::Invariance::No,
                 prec: ir::Prec::None,
                 precision: ir::GlslPrecision::None,
+                array: false,
             },
         ];
         let instrs = [
