@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # imx8mp-gles3-board.sh - tools/board.sh imx8mp (or x2) with the dEQP-GLES3 table image and table filled in.
 #
-#   tools/cts/imx8mp-gles3-board.sh [--dry-run] [--board imx8mp|x2] tree <outdir>     the whole 133-row table
+#   tools/cts/imx8mp-gles3-board.sh [--dry-run] [--board imx8mp|x2] tree <outdir>     the whole table
 #   tools/cts/imx8mp-gles3-board.sh [--board imx8mp|x2] tally <outdir>
 #
 # The board: --board, else IMX8MP_BOARD, else imx8mp (the Toradex Verdin iMX8M Plus, tools/board.sh imx8mp).

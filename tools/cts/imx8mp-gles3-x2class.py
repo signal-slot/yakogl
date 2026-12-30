@@ -16,7 +16,7 @@ the last line counts. --scan FILE is the output of imx8mp-console-scan.py of the
 entries, counted from 0 as the selector is): its recoveries column separates a time overrun (0 recoveries) from a
 GPU-driver cause, and its "NO FINISH (watchdog end)" is a watchdog end.
 
---expected prints `entry<TAB>expected begun` for the 133 entries (mustpass cases per entry, as
+--expected prints `entry<TAB>expected begun` for the table's entries (mustpass cases per entry, as
 check-imx8mp-gles3-tree.py matches them) and the sum, and nothing else.
 
 Output, one TSV line per entry in README order (slice dirs in the order given):

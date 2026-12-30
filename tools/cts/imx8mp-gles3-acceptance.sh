@@ -27,8 +27,9 @@
 #              in the tree are records of other runs and are not read.
 #
 #   c1  imx8mp-gles3-merge.py --check over the campaign's slice directories
-#       exits 0 and prints '133 entries with a record: OK' (its 'info:' lines
-#       are notes, never a failure). A slice may be the Verdin's
+#       exits 0 and prints '<n> entries with a record: OK', <n> the number of
+#       entries of tools/cts/imx8mp-gles3-tree.txt (its 'info:' lines are
+#       notes, never a failure). A slice may be the Verdin's
 #       (board.sh imx8mp lines) or the Armadillo-X2's (board.sh x2 lines,
 #       kexec-dev: rows of this campaign by the owner's decision of
 #       2026-11-27), and a tree may mix both where merge accepts it; a slice
@@ -201,8 +202,9 @@ elif [ -n "$unmarked" ]; then
 else
 	out=$(tool imx8mp-gles3-merge.py --check "${dirs[@]}" 2>&1)
 	rc=$?
-	if [ $rc -eq 0 ] && grep -q '133 entries with a record: OK' <<<"$out"; then
-		res 1 ok "133 entries with a record: OK (${#dirs[@]} slice dirs, $nx2 measured on the Armadillo-X2)"
+	n=$(grep -cvE '^[[:space:]]*(#|$)' "$CTS/imx8mp-gles3-tree.txt")
+	if [ $rc -eq 0 ] && grep -q " $n entries with a record: OK" <<<"$out"; then
+		res 1 ok "$n entries with a record: OK (${#dirs[@]} slice dirs, $nx2 measured on the Armadillo-X2)"
 	else
 		# merge's 'info:' lines are notes (an entry that began more cases than its mustpass): the detail is
 		# its last FAIL line, else its last line that is not a note

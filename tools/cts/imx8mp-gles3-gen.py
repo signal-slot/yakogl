@@ -24,6 +24,11 @@ every case under the key becomes ceil(cases under the key / N) (never above the 
 descends into the children and the packing cuts the group into about N entries. SPLIT is empty, and with no
 --split the output is the committed table, byte for byte (tools/cts/imx8mp-gles3-gen-selftest.sh checks that,
 and that a trial split loses and doubles no case). Regenerate the table in the same commit as a SPLIT edit.
+
+Cutting one entry without renumbering the others: list in TAIL the pattern the second part begins with. After
+the packing, the entry that holds it is cut before it and the rest is appended as a new last entry, so every
+other entry keeps its index. A pattern names the node ("<node>.*"); when a --split has broken the node into
+its children, the cut is before the first of them. SPLIT renumbers every later entry; TAIL does not.
 """
 import os, sys
 
@@ -44,6 +49,10 @@ BUDGET = [      # (name prefix, cases per entry); first match wins
 ]
 DEFAULT = 800
 SPLIT = {}      # group name without "dEQP-GLES3." -> number of parts; empty: the table of the BUDGET list alone
+TAIL = [        # patterns at which an entry is cut; the part from the pattern on becomes a new last entry
+    # the builtin precision entry, dot to sin, outlives the 600 s window as one image
+    'dEQP-GLES3.functional.shaders.builtin_functions.precision.normalize.*',
+]
 _cap = {}       # case name -> per-entry cap from SPLIT (filled by main)
 
 def budget(name):
@@ -129,6 +138,14 @@ def main():
             nc = b
         cur.append(p); n += c; cap = nc
     if cur: entries.append(cur)
+    for t in TAIL:
+        at = [(i, j) for i, e in enumerate(entries) for j, p in enumerate(e) if p.startswith(t[:-1])]
+        if not at:
+            sys.exit('TAIL %s: no entry holds it' % t)
+        i, j = at[0]
+        if j:       # j == 0: the entry already begins there
+            entries.append(entries[i][j:])
+            entries[i] = entries[i][:j]
     out = sys.stdout
     out.write("""# The whole dEQP-GLES3 tree for the Verdin i.MX8M Plus in %d table entries (one CONFIG_DEQP_CASE_TABLE entry per line; the selector i runs line i, counting from 0), DEQP_MODULE=gles3.
 # Limit of the deqp sample (src/main.cpp case_argument): one entry is at most 2035 characters (arg[2048]), the selector index is masked to 8 bits (at most 256 entries). The longest entry here is %d.
