@@ -19,39 +19,42 @@ impl<'r, 'a> Shader<'r, 'a> {
 
     /// `list_addtail(&src->use_link, &src->ssa->uses)`.
     pub(in super::super) fn use_link(&mut self, s: SrcId) {
-        let d = self.srcs[s.ix()].def;
-        let last = self.defs[d.ix()].last_use;
-        {
-            let src = &mut self.srcs[s.ix()];
-            src.prev_use = last;
-            src.next_use = SrcId::NONE;
-            src.set_linked(true);
-        }
+        let src = &mut self.srcs[s.ix()];
+        let def = &mut self.defs[src.def.ix()];
+        let last = def.last_use;
+        src.prev_use = last;
+        src.next_use = SrcId::NONE;
+        src.set_linked(true);
+        def.last_use = s;
         if last.is_none() {
-            self.defs[d.ix()].first_use = s;
+            def.first_use = s;
         } else {
             self.srcs[last.ix()].next_use = s;
         }
-        self.defs[d.ix()].last_use = s;
     }
 
     /// `list_del(&src->use_link)`.
     pub(super) fn use_unlink(&mut self, s: SrcId) {
-        let SrcCell { def, prev_use, next_use, .. } = self.srcs[s.ix()];
-        if prev_use.is_none() {
-            self.defs[def.ix()].first_use = next_use;
-        } else {
-            self.srcs[prev_use.ix()].next_use = next_use;
-        }
-        if next_use.is_none() {
-            self.defs[def.ix()].last_use = prev_use;
-        } else {
-            self.srcs[next_use.ix()].prev_use = prev_use;
-        }
         let src = &mut self.srcs[s.ix()];
+        let (d, prev, next) = (src.def, src.prev_use, src.next_use);
         src.prev_use = SrcId::NONE;
         src.next_use = SrcId::NONE;
         src.set_linked(false);
+        if prev.is_none() || next.is_none() {
+            let def = &mut self.defs[d.ix()];
+            if prev.is_none() {
+                def.first_use = next;
+            }
+            if next.is_none() {
+                def.last_use = prev;
+            }
+        }
+        if !prev.is_none() {
+            self.srcs[prev.ix()].next_use = next;
+        }
+        if !next.is_none() {
+            self.srcs[next.ix()].prev_use = prev;
+        }
     }
 
     /// The first use in `d`'s list, `NONE` when it has none; with
