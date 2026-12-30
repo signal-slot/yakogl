@@ -60,7 +60,8 @@
 //! `deqp_intval_uniapi_mixvec`, `_texmixed`, `rand29`, `rand82`, `rand94`,
 //! `rand37`, `rand72`, `rand6`, `rand21`, `rand24`, `rand25`, `rand3` and
 //! `rand79` ([`SNIR_LOWERED`]) are byte-equal and pinned so (the last two
-//! since their translation fits the scratch). The old walks keep every refusal
+//! since their translation fits the product's scratch arena, plan #630
+//! arena-ssa and arena-chunk-srcs). The old walks keep every refusal
 //! of [`REFUSED`] under `not(mali_snir)`.
 //!
 //! ```text
@@ -113,14 +114,15 @@ const SNIR_LOWERED: &[&str] = &[
 const SNIR_LOWERED: &[&str] = &[];
 
 /// Those of [`SNIR_LOWERED`] whose reference was drawn with its struct
-/// members set.
+/// members set; [`snir_byte_equal`] compares the others as
+/// `mali_ref::differences` does.
 #[cfg(mali_snir)]
 const MEMBERS_SET: &[&str] = &["deqp_ivtex_rand3", "deqp_ivtex_rand37", "deqp_ivtex_rand72"];
 
 /// Every ignored reference with its whole `MaliError` message: the vertex
 /// shader's (`TOO_LARGE`), or the fragment shader's once the vertex shader
 /// compiles. With the shader NIR path the programs of [`SNIR_LOWERED`] are
-/// out of it, and none is left.
+/// out of it, and none is left: every one of them is in that list.
 #[cfg(not(mali_snir))]
 const REFUSED: &[(&str, &str)] = &[
     ("deqp_intval_uniapi_mixvec", FRAG_LANE),
