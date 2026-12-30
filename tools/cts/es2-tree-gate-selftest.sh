@@ -20,14 +20,15 @@
 # tree (--board x2, records/x2/<YYYYMMDD-HHMM>-deqp-gles2-<sha8>, the 29 entries
 # of tools/cts/imx8mp-full-tree.txt, boot=uboot-mmc): a pass with its x2-own
 # line, one Fail, a missing entry, an entry from another commit, and a kexec-dev
-# tree refused (exit 2) that the plain gate still reads as before. Each must
+# tree refused (exit 2) that the plain gate still reads as before. And the
+# accepted lists by board (--accepted-for), on the real lists. Each must
 # give the exit status and the fields named here.
 set -u
 
 HERE=$(dirname "$0")
 # shellcheck source=tools/selftest_checks.sh
 . "$HERE/../selftest_checks.sh"
-checks_sites ok run x2run
+checks_sites ok run x2run listrun
 GATE=$HERE/es2-tree-gate.py
 D=$(mktemp -d "${TMPDIR:-.}/es2-tree-gate.XXXXXX") || exit 2
 trap 'rm -rf "$D"' EXIT
@@ -223,6 +224,54 @@ run "imx8mn tree record, plain call: exit 0" 0 '^Fail 0$' '^NotSupported 2$' \
 imx_rec "$D/imx8mn-ns" 0
 sed -i "s/deqp: Pass $P.b.one/deqp: NotSupported $P.b.one/" "$D"/imx8mn-ns/*-e01-*/console.txt
 run "imx8mn tree record, unaccepted NotSupported: exit 1" 1 "not in es2-accepted.txt: $P.b.one" '^stage1: FAIL' "$D/imx8mn-ns"
+
+# The real lists and mustpass: a Vivante board's tree has the common list's cases and the
+# Vivante addition's NotSupported; the addition is not accepted on any other board.
+# listrun NAME WANT_RC BOARD DIR REGEX...: BOARD '-' names none; sets out
+listrun() {
+    local name=$1 want=$2 board=$3 rec=$4 rc pat args=()
+    shift 4
+    [ "$board" = - ] || args=(--accepted-for "$board")
+    out=$(python3 "$GATE" "${args[@]}" "$rec" 2>&1)
+    rc=$?
+    if [ "$rc" != "$want" ]; then
+        bad "$name: exit $rc, wanted $want"
+        printf '%s\n' "$out" | tail -8 | cut -c1-200 | sed 's/^/        /'
+        return
+    fi
+    for pat in "$@"; do
+        if ! grep -qE -- "$pat" <<<"$out"; then
+            bad "$name: no line matching '$pat'"
+            printf '%s\n' "$out" | tail -8 | cut -c1-200 | sed 's/^/        /'
+            return
+        fi
+    done
+    ok "$name"
+}
+listed() { grep -oE '^dEQP-[^ #]+' "$HERE/$1"; }
+VIV=$(listed es2-accepted-vivante.txt)
+VIV1=${VIV%%$'\n'*}
+NVIV=$(grep -c . <<<"$VIV")
+V=$D/vivante
+mkdir -p "$V"
+printf 'A\t-\t-\tdEQP-GLES2.*\n' > "$V/tree.txt"
+mapfile -t lines < <(awk 'FNR == NR { ns[$1] = 1; next } /^dEQP-/ { print ($1 in ns ? "NotSupported " : "Pass ") $1 }' \
+    <(listed es2-accepted.txt; listed es2-accepted-vivante.txt) "$HERE/gles2-mustpass.txt")
+row "$V" A "${lines[@]}"
+for b in imx8mp x2 imx8mn stm32mp257f-dk; do
+    listrun "$b, separate depth and stencil NotSupported: exit 0" 0 "$b" "$V" \
+        '^NotSupported names: all in es2-accepted.txt \+ es2-accepted-vivante.txt$' '^stage1: PASS$'
+done
+for b in pi4 -; do
+    listrun "board $b, the same record: exit 1" 1 "$b" "$V" \
+        '^NotSupported names: not in es2-accepted.txt: ' "^stage1: FAIL \($NVIV NotSupported not accepted\)$"
+    named=$(sed -n 's/^NotSupported names: not in es2-accepted.txt: //p' <<<"$out" | sed 's/, /\n/g')
+    if [ "$named" = "$(LC_ALL=C sort <<<"$VIV")" ]; then ok "board $b names exactly the Vivante list's cases"
+    else bad "board $b does not name exactly the Vivante list's cases"; fi
+done
+sed -i "s/deqp: NotSupported $VIV1\$/deqp: Fail $VIV1/" "$V"/*-A-*/console.txt
+listrun "imx8mn, one of the addition's cases Fail: exit 1" 1 imx8mn "$V" \
+    '^Fail 1$' "^  Fail: $VIV1$" '^stage1: FAIL \(Fail 1; 1 accepted name\(s\) not NotSupported'
 
 checks_end || fail=$((fail + 1))
 echo "es2-tree-gate-selftest: $pass ok, $fail failed"

@@ -17,7 +17,8 @@
 #      the names against BOARD_ACCEPTED, and exits with the gate's status: a
 #      clean tree (exit 0), one with a Fail, a Crash, a case without a result
 #      and an unaccepted NotSupported (exit 1), and one row built from the
-#      real tools/cts/gles2-mustpass.txt and es2-accepted.txt (the defaults);
+#      real tools/cts/gles2-mustpass.txt and the x2's accepted lists,
+#      es2-accepted.txt and es2-accepted-vivante.txt (the defaults);
 #   4. no stage-1 block for an x2 GLES3 tree or the iMX8MP's GLES2 tree;
 #   5. tally pi4 of a 29-row tree prints the same verdict lines (pi4-full-tree.txt).
 # Needs cargo (yakogl-tools, built once as tools/board/selftest/lib.sh does).
@@ -149,23 +150,29 @@ want "bad tree: exit 1, Fail 1, NoResult 1, crashes 1, NotSupported 2, the unacc
 R3=$D/records/x2/20261127-1400-deqp-gles2-abcd1234
 mkdir -p "$R3"
 printf 'e00\t%s\t0\tdEQP-GLES2.*\n' "$D/x2.bin" > "$R3/tree.txt"
-mapfile -t lines < <(python3 -I - "$REPO/tools/cts/gles2-mustpass.txt" "$REPO/tools/cts/es2-accepted.txt" <<'EOF'
+# real_lines LIST...: every mustpass case, NotSupported where one of the lists has it
+real_lines() {
+    python3 -I - "$REPO/tools/cts/gles2-mustpass.txt" "$@" <<'EOF'
 import fnmatch, sys
 def names(p):
     return [l.split("#", 1)[0].strip() for l in open(p, encoding="utf-8") if l.split("#", 1)[0].strip()]
-acc = names(sys.argv[2])
+acc = [n for p in sys.argv[2:] for n in names(p)]
 for c in names(sys.argv[1]):
     print(("NotSupported " if any(fnmatch.fnmatchcase(c, p) for p in acc) else "Pass ") + c)
 EOF
-)
+}
+mapfile -t common < <(real_lines "$REPO/tools/cts/es2-accepted.txt")
+mapfile -t lines < <(real_lines "$REPO/tools/cts/es2-accepted.txt" "$REPO/tools/cts/es2-accepted-vivante.txt")
+ncommon=$(grep -c '^NotSupported ' < <(printf '%s\n' "${common[@]}"))
 nacc=$(grep -c '^NotSupported ' < <(printf '%s\n' "${lines[@]}"))
 xrow "$R3" e00 0 "${lines[@]}"
 out=$("$B" x2 tally "$R3" 2>&1)
 rc=$?
 want "real lists ($((${#lines[@]})) mustpass cases, $nacc accepted): exit 0, NotSupported $nacc, all accepted, stage1: PASS" \
-    '[ "$rc" = 0 ] && [ "$nacc" = 34 ] && grep -qx "Fail 0" <<<"$out" && grep -qx "NoResult 0" <<<"$out" &&
-     grep -qx "crashes 0" <<<"$out" && grep -qx "NotSupported 34" <<<"$out" &&
-     grep -qx "NotSupported names: all in es2-accepted.txt" <<<"$out" && grep -qx "stage1: PASS" <<<"$out"' "$out"
+    '[ "$rc" = 0 ] && [ "$nacc" -gt "$ncommon" ] && grep -qx "Fail 0" <<<"$out" && grep -qx "NoResult 0" <<<"$out" &&
+     grep -qx "crashes 0" <<<"$out" && grep -qx "NotSupported $nacc" <<<"$out" &&
+     grep -qx "NotSupported names: all in es2-accepted.txt + es2-accepted-vivante.txt" <<<"$out" &&
+     grep -qx "stage1: PASS" <<<"$out"' "$out"
 # a mustpass case missing from the console is NoResult
 xrow "$R3" e00 0 "${lines[@]:1}"
 out=$("$B" x2 tally "$R3" 2>&1)
@@ -194,15 +201,15 @@ mkdir -p "$R5"
 for i in $(seq 0 28); do
     n=$(printf 'e%02d' "$i")
     printf '%s\t%s\t-\t-\n' "$n" "$D/x2.bin" >> "$R5/tree.txt"
-    mapfile -t part < <(printf '%s\n' "${lines[@]}" | awk -v i="$i" 'NR % 29 == i')
+    mapfile -t part < <(printf '%s\n' "${common[@]}" | awk -v i="$i" 'NR % 29 == i')
     xrow "$R5" "$n" 0 "${part[@]}"
 done
 sed -i 's/^board=x2$/board=pi4/; s/^boot=kexec-dev$/boot=uboot-tftp/' "$R5"/*/meta.txt
 out=$("$B" pi4 tally "$R5" 2>&1)
 rc=$?
-want "pi4 tree of 29 rows: exit 0, Fail 0, NoResult 0, crashes 0, NotSupported 34, all accepted, stage1: PASS" \
+want "pi4 tree of 29 rows: exit 0, Fail 0, NoResult 0, crashes 0, NotSupported $ncommon, all accepted, stage1: PASS" \
     '[ "$rc" = 0 ] && grep -qx "Fail 0" <<<"$out" && grep -qx "NoResult 0" <<<"$out" && grep -qx "crashes 0" <<<"$out" &&
-     grep -qx "NotSupported 34" <<<"$out" && grep -qx "NotSupported names: all in es2-accepted.txt" <<<"$out" &&
+     grep -qx "NotSupported $ncommon" <<<"$out" && grep -qx "NotSupported names: all in es2-accepted.txt" <<<"$out" &&
      grep -qx "stage1: PASS" <<<"$out"' "$out"
 rm -rf "$R5/20261127-1200-e28-$SHA8"
 out=$("$B" pi4 tally "$R5" 2>&1)

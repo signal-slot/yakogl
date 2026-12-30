@@ -258,7 +258,8 @@
 # iMX8MP: every tree.txt filter a dEQP-GLES2 one) ends its tally with stage
 # 1's fields, tools/cts/es2-tree-gate.py on the tree directory: "Fail N",
 # "NoResult N", "crashes N", "NotSupported N" and whether every NotSupported
-# name is in BOARD_ACCEPTED, then "stage1: PASS|FAIL (...)"; the tally's exit
+# name is accepted (es2-accepted.txt and es2-accepted-vivante.txt, or
+# BOARD_ACCEPTED alone), then "stage1: PASS|FAIL (...)"; the tally's exit
 # status is then the gate's (0 PASS, 1 FAIL, 2 unreadable). The names come
 # from the consoles, so run the tree with BOARD_UART set. The tree is the
 # image board-stage.sh x2 deqp builds, with its table:
@@ -356,8 +357,10 @@
 #   BOARD_MUSTPASS     the mustpass list the console tally and diff read
 #                      (default tools/cts/gles2-mustpass.txt; a dEQP-GLES3
 #                      tree names tools/cts/gles3-mustpass.txt)
-#   BOARD_ACCEPTED     x2's dEQP-GLES2 tree tally: the agreed NotSupported list
-#                      (default tools/cts/es2-accepted.txt)
+#   BOARD_ACCEPTED     x2's, imx8mn's and pi4's dEQP-GLES2 tree tally: the agreed
+#                      NotSupported list, instead of the lists es2-tree-gate.py
+#                      gives the board (tools/cts/es2-accepted.txt, on a Vivante
+#                      board with es2-accepted-vivante.txt)
 #   SEL                i.MX8MP, x2: the selector written into the cleared record
 #                      (imx95: refused, the image reads no selector); x2: w1 =
 #                      0x5345<SEL> in LPGPR2 (SEL=4272 is gl_test case 222's
