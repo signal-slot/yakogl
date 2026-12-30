@@ -67,7 +67,7 @@ tools/cts/
   cts_resume.py                which cases still have no result, and why
   cts-summary.py               .qpa -> per-group Pass/Fail/NotSupported/Crash
   cts-refusals.py              the compiler's refusals in a host run, bucketed by reason (2b)
-  pr-verdict.py                an AM62P serial log -> the partial-render verdict lines per gl_test case (`--expect pr|stop`; `--selftest`, a gate row of its own)
+  pr-verdict.py                an AM62P serial log -> the partial-render verdict lines per gl_test case (`--expect pr|stop|none`, `none` for a case that must pass without a partial render; `--selftest`, a gate row of its own)
   cts-selftest.sh              host checks of the parsers above on testdata/ (one gate row per check)
   fault-record.py              decodes the A53 fault record a Zephyr sample leaves in DDR
   check-es100-skips.py         the GL_TEST_ES100 skip list, checked against the code

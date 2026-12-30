@@ -5,7 +5,7 @@
 # gate-row: run: no_board_env python3 -I tools/cts/pr-verdict.py --selftest
 """pr-verdict.py - the partial-render verdict lines from an AM62P serial log.
 
-    python3 -I tools/cts/pr-verdict.py [--expect pr|stop] LOG CASE [CASE...]
+    python3 -I tools/cts/pr-verdict.py [--expect pr|stop|none] LOG CASE [CASE...]
     python3 -I tools/cts/pr-verdict.py --selftest
 
 CASE is a gl_test case name (refusehang) or number (175); the forced-PR case
@@ -32,6 +32,9 @@ F10 (bad cmd_size), 11 hang ended by the watchdog; 0 no row matches.
                (out of memory at the maximum) or 4 (a kick that did not
                complete) is recorded and is the expected outcome; the case
                verdict is printed, not judged.
+--expect none  a case that must pass without a partial render (case 268,
+               prordinary): every case PASS, the firmware's partial renders 0,
+               GPU recoveries 0, HWR counter 0, no stop.
 
 The knob-on at-maximum wait line ('render: at maximum (list L, P pages),
 awaiting the firmware's partial render for up to 10 s'): under --expect pr a
@@ -96,6 +99,7 @@ RECORD_RE = re.compile(r"GPU_STOP \(\d+\) tag \d+: cause (\d+) ")
 def parse(text):
     """The log's facts: case verdicts, run-end figures, stop cause."""
     f = {"cases": {}, "pr": None, "oom": None, "hwr": None, "grow": None, "stop": None,
+         "hwr_counter": None,
          "atmax": False, "fpr": None}
     for line in text.splitlines():
         m = CASE_RE.search(line)
@@ -111,6 +115,7 @@ def parse(text):
         if m:
             f["grow"] = tuple(int(x) for x in m.groups()[:3])
             f["hwr"] = int(m.group(4))
+            f["hwr_counter"] = int(m.group(5))
         m = STATS_RE.search(line)
         if m:
             f["pr"], f["oom"] = int(m.group(1)), int(m.group(2))
@@ -201,7 +206,7 @@ def verdict(text, cases, expect):
         v = f["cases"].get(c, "MISSING")
         lines.append("pr-verdict: case %s %s partial_renders=%s oom=%s hwr=%s stopped=%s"
                      % (c, v, fmt(f["pr"]), fmt(f["oom"]), fmt(f["hwr"]), stop))
-        if expect == "pr" and v != "PASS":
+        if expect in ("pr", "none") and v != "PASS":
             bad.append("case %s is %s" % (c, v))
     q = f["fpr"]
     if q is not None:
@@ -237,6 +242,20 @@ def verdict(text, cases, expect):
             elif f["stop"] == 4:
                 bad.append("at-maximum wait: firmware did not render partially "
                            "(fallback: run C config, see docs/notes/pvr-pr-atmax.md)")
+    elif expect == "none":
+        if f["pr"] is None:
+            bad.append("no firmware UPDATE_STATS line")
+        elif f["pr"] != 0:
+            bad.append("partial renders %d (want 0)" % f["pr"])
+        if f["hwr"] is None:
+            bad.append("no GPU recoveries figure")
+        else:
+            if f["hwr"] != 0:
+                bad.append("GPU recoveries %d (want 0)" % f["hwr"])
+            if f["hwr_counter"] != 0:
+                bad.append("HWR counter %d (want 0)" % f["hwr_counter"])
+        if f["stop"] is not None:
+            bad.append("render stopped, cause %d" % f["stop"])
     elif f["stop"] is None:
         bad.append("no 'render: stopped' line (want cause 2 or 4)")
     elif f["stop"] not in (2, 4):
@@ -322,6 +341,11 @@ def class_tests():
     ]
 
 
+# --expect none: an ordinary run, and the same run with one thing wrong each.
+LOG_NONE = ("gl_test: case 268 prordinary: PASS\n" + GROW_LINE
+            + STATS_LINE.replace("partial renders 1", "partial renders 0"))
+
+
 def fpr_line(outcome, pr=1, hwr=0):
     return ("gl_test: forcedpr: %s: 40 layers (3 steps): requests 2 (served 1, refused 1), notices 1, "
             "stop 0, partial renders %d, GPU recoveries %d\n" % (outcome, pr, hwr))
@@ -384,6 +408,19 @@ def selftest():
          "pr", 1, "class 2 F8 corrupt frame"),
         ("217 summary printed, knob off", LOG_STOP + fpr_line("FAIL stopped", pr=0), ["refusehang"],
          "stop", 0, "pr-verdict: forcedpr FAIL stopped layers=40"),
+        ("none: ordinary run", LOG_NONE, ["prordinary"], "none", 0, "pr-verdict: OK"),
+        ("none: a partial render", LOG_NONE.replace("partial renders 0", "partial renders 1"),
+         ["268"], "none", 1, "pr-verdict: FAIL partial renders 1 (want 0)"),
+        ("none: a stop", STOP_LINE % STOP_WORDS + LOG_NONE, ["268"], "none", 1,
+         "pr-verdict: FAIL render stopped, cause 4"),
+        ("none: case not PASS", LOG_NONE.replace("prordinary: PASS", "prordinary: FAIL"), ["268"], "none", 1,
+         "pr-verdict: FAIL case 268 is FAIL"),
+        ("none: GPU recoveries", LOG_NONE.replace("GPU recoveries 0", "GPU recoveries 1"), ["268"], "none", 1,
+         "pr-verdict: FAIL GPU recoveries 1 (want 0)"),
+        ("none: HWR counter", LOG_NONE.replace("HWR counter 0", "HWR counter 1"), ["268"], "none", 1,
+         "pr-verdict: FAIL HWR counter 1 (want 0)"),
+        ("none: no run-end lines", "gl_test: case 268 prordinary: PASS\n", ["268"], "none", 1,
+         "no firmware UPDATE_STATS line; no GPU recoveries figure"),
     ]
     cases += [("log for " + n, t, ["refusehang"], "pr", 0 if w.startswith("class 1 ") else 1, w)
               for n, t, w in class_tests()]
@@ -408,7 +445,7 @@ def main(argv):
         return selftest()
     if len(args) >= 2 and args[0] == "--expect":
         expect, args = args[1], args[2:]
-    if expect not in ("pr", "stop") or len(args) < 2:
+    if expect not in ("pr", "stop", "none") or len(args) < 2:
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
     try:
