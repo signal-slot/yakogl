@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-imx8mn-glmark2-5ee5dd6e-shadow: one line per scene; status is the by-eye verdict of the decoded frame dumps (Pass right, Fail wrong), value the glmark2-frame time of boot 1
+case	status	value	detail
+glmark2 [refract] <default>	Pass	45.742	by eye: right (boots 1 to 3; boot 1, frame crc32 280b9d37)
+glmark2 [shadow] <default>	Fail	12.264	by eye: wrong (boots 1 to 4; boot 2, frame crc32 0213b00d): the cast shadow is missing, the floor is covered with scattered dark blocks
