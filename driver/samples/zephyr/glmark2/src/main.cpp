@@ -115,6 +115,11 @@
  * GLMARK2 the run stores the last scene's page as a kind PERF record, its
  * last. Meant for an image of one scene (CONFIG_GLMARK2_ARGS="-b <scene>").
  * Without the selector, and on the other GPUs, nothing of it runs.
+ *
+ * The per-frame series (CONFIG_GLMARK2_FRAME_SERIES, GC7000 and GC8000;
+ * src/gm_frame_series.h): each frame's frame-to-frame time, GPU wait and GPU
+ * busy time, stored while the scene runs and printed as "glmark2-series:"
+ * lines after it.
  */
 #include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
@@ -227,6 +232,9 @@ extern "C" {
 /* the board layer's VSYNC wait (board_imx8mp.c; the GC7000 OSAL's .wait_vblank) */
 int yakogl_zephyr_wait_vblank(int64_t timeout_us);
 }
+#endif
+#if defined(CONFIG_GLMARK2_FRAME_SERIES)
+#include "gm_frame_series.h"
 #endif
 
 #ifndef __cpp_exceptions
@@ -404,6 +412,59 @@ uint64_t cyc_to_us(uint64_t cyc)
 {
     return cyc * 1000000u / sys_clock_hw_cycles_per_sec();
 }
+
+#if defined(CONFIG_GLMARK2_FRAME_SERIES)
+/* ---- the per-frame series (CONFIG_GLMARK2_FRAME_SERIES) ------------------ */
+
+/* The running scene's entries, and the previous frame's start and counters. */
+struct SeriesRun {
+    struct gm_frame_series s;
+    bool started; /* false before the scene's first frame */
+    uint64_t t0, wait_us, busy_us;
+};
+SeriesRun s_series;
+
+/* Before a scene's first frame. */
+void series_scene_begin()
+{
+    gm_frame_series_reset(&s_series.s);
+    s_series.started = false;
+}
+
+/* At a frame's start, before its t0 (the counters' reads stay out of t0..t2):
+ * the entry of the frame before. No printing here. */
+void series_frame_start()
+{
+    uint64_t wait_us = 0, busy_us = 0;
+    osal_gc_wait_stats(nullptr, nullptr, &wait_us, nullptr);
+    osal_gc_gpu_stats(nullptr, &busy_us, nullptr);
+    const uint64_t t0 = k_cycle_get_64();
+    if (s_series.started) {
+        gm_frame_series_add(&s_series.s, cyc_to_us(t0 - s_series.t0), wait_us - s_series.wait_us,
+                            busy_us - s_series.busy_us);
+    }
+    s_series.started = true;
+    s_series.t0 = t0;
+    s_series.wait_us = wait_us;
+    s_series.busy_us = busy_us;
+}
+
+/* After the scene: its lines. The watchdog is fed at each, as the console
+ * takes seconds for a full store. */
+void series_print(const char *name)
+{
+    char line[GM_FRAME_SERIES_LINE];
+    if (gm_frame_series_head(line, sizeof(line), name, &s_series.s) != 0) {
+        printk("glmark2-series: not printed (the scene's name does not fit a line)\n");
+        return;
+    }
+    printk("%s\n", line);
+    for (uint32_t i = 0, k; (k = gm_frame_series_line(line, sizeof(line), name, &s_series.s, i)) != 0; i += k) {
+        board_watchdog_feed();
+        printk("%s\n", line);
+    }
+}
+#endif
 
 /* ---- the picture value --------------------------------------------------- */
 
@@ -1261,6 +1322,9 @@ public:
 #if defined(GM_HWPERF_SCENE)
         gm_hwperf_scene_frame_begin(); /* before t0: its reads are not the frame's */
 #endif
+#if defined(CONFIG_GLMARK2_FRAME_SERIES)
+        series_frame_start();
+#endif
         const uint64_t t0 = k_cycle_get_64();
 #if defined(GM_PERF)
         if (s_perf.asked) {
@@ -1420,6 +1484,9 @@ public:
             perf_scene_begin();
         }
 #endif
+#if defined(CONFIG_GLMARK2_FRAME_SERIES)
+        series_scene_begin();
+#endif
 #if defined(GM_HWPERF_SCENE)
         gm_hwperf_scene_begin(scene_->name().c_str()); /* last: the frames follow */
 #endif
@@ -1442,6 +1509,11 @@ public:
         print_counters();
         print_picture();
         print_mem("end");
+#if defined(CONFIG_GLMARK2_FRAME_SERIES)
+        if (scene_setup_status_ == SceneSetupStatusSuccess && s_cost.frames != 0) {
+            series_print(label().c_str());
+        }
+#endif
         keep_scene();
         const uint32_t entry = this->entry();
         ListEntry &e = out_.list.back();

@@ -2,7 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# run.sh: the glmark2 image's frame-breakdown record on the host
+# run.sh: the glmark2 image's pure C headers on the host. First
+# frame_series_test.c checks src/gm_frame_series.h, the per-frame series of
+# CONFIG_GLMARK2_FRAME_SERIES: its store and its lines.
+# Then the image's frame-breakdown record
 # (docs/notes/imx8mp-frame-floor.md, "The frame-breakdown record"). Compiles
 # perf_page_test.c against src/gm_perf_page.h, the header main.cpp packs the
 # PERF page with, and checks that known totals give known words. Then it
@@ -21,6 +24,10 @@ top=$(cd "$here/../../../../.." && pwd)
 out=${1:-$(mktemp -d "${TMPDIR:-/tmp}/gm_perf_page.XXXXXX")}
 mkdir -p "$out"
 cc=${CC:-cc}
+
+"$cc" -std=c11 -O1 -Wall -Wextra -Werror -I"$here/../src" \
+  -o "$out/frame_series_test" "$here/frame_series_test.c"
+"$out/frame_series_test"
 
 "$cc" -std=c11 -O1 -Wall -Wextra -Werror -I"$here/../src" \
   -I"$top/driver/zephyr/lib/board/include" -o "$out/perf_page_test" "$here/perf_page_test.c"
