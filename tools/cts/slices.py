@@ -51,7 +51,13 @@ state     The current result per board, set and variant: every case takes its
           `scope=` names the tree rows it ran (`rows 9, 21 and 53 of
           tools/cts/imx8mp-gles3-tree.txt ...`) is read over those rows as a
           whole result: a list case of them it does not name passed at its
-          commit (docs/notes/slices-notpass-scope.md); the output says so. Any
+          commit (docs/notes/slices-notpass-scope.md); the output says so.
+          But a row whose own count (the slice's results.tsv) has more
+          not-pass results than cases.tsv names for it, or that the table
+          has no count for, does not show that its unnamed cases passed:
+          they are `Unresolved`, a group of the view beside the
+          statuses, never Pass (a result the table counts for a case outside
+          the list is told apart only when the table names it). Any
           other one newer than a `listed=all` slice is refused (exit 1: the
           cases it passed are not named), and so is a scope that misses a case
           the slice names or a row the tree lacks. --mustpass
@@ -60,7 +66,8 @@ state     The current result per board, set and variant: every case takes its
           given statuses, when named): status, case, commit, slice. The
           pseudo-status Unnamed (with --mustpass) lists the cases of the
           list that no slice names, as `Unnamed	case	-	-`: the cases of
-          a row that aborted and wrote no slice, to be rerun.
+          a row that aborted and wrote no slice, to be rerun. Unresolved
+          is another thing: a slice ran the case and did not name it.
 families  The not-pass cases of the current state, grouped by cause family.
           The rules are triage (causes), never counts, in one of two forms:
           - a directory (tools/cts/<board>-<set>-families/): one file per
@@ -91,6 +98,9 @@ families  The not-pass cases of the current state, grouped by cause family.
           (the Mali runner's: dEQP's message only says the shader failed to
           compile, the refusal names the site).
           --mustpass leaves out the cases outside the list, as state does.
+          Unresolved cases (state) are in no family and not in --tsv: they
+          are not known to be not-pass. A line says how many there are (on
+          stderr with --tsv).
           --cases lists the cases under each family. --tsv prints instead the
           not-pass list itself, one case per line, sorted:
           `<status> TAB <case> TAB <first message> TAB <family>` (the shape
@@ -101,6 +111,7 @@ a reader found nothing to read (cases), or a case is in two families
 (families). 2: usage.
 """
 import argparse
+import binascii
 import fnmatch
 import importlib.util
 import os
@@ -118,9 +129,13 @@ LOG = os.path.join(HERE, "log")
 BOARDS = ("am62p", "imx8mp", "x2", "pi4", "reterminal", "pi5", "t6", "imx95", "mp2", "ok3572", "imx8mn", "zero2w", "host")
 STATUSES = ("Pass", "Fail", "NotSupported", "QualityWarning", "CompatibilityWarning",
             "ResourceError", "InternalError", "Crash", "Timeout", "NoResult")
+# a view's word, never a cases.tsv status: the slice ran the case, counted
+# not-pass results of its row without naming them, and does not name this case
+UNRESOLVED = "Unresolved"
 REQUIRED = ("board", "set", "commit", "date", "result")
 OPTIONAL = ("listed", "value", "variant", "replaces", "scope")
 CASES_HEADER = "case\tstatus\tvalue\tdetail"
+COUNT_TABLE_HEAD = "# index\tfilter\tbegun"  # the i.MX8MP / X2 count table (results.tsv)
 LICENCE = ("# SPDX-License-Identifier: Apache-2.0",
            "# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.")
 # Slices dated before the format keep the names they were committed with
@@ -280,7 +295,7 @@ def check_dir(d):
             # the i.MX8MP / X2 count table names only the failing cases
             res = os.path.join(d, "results.tsv")
             if (keys.get("listed") != "notpass" and os.path.exists(res) and
-                    open(res, encoding="utf-8", errors="replace").readline().startswith("# index\tfilter\tbegun")):
+                    open(res, encoding="utf-8", errors="replace").readline().startswith(COUNT_TABLE_HEAD)):
                 probs.append("results.tsv is a count table (it names only the failing cases): slice.txt needs listed=notpass")
     elif keys.get("result") == "none" and os.path.exists(cpath):
         probs.append("result=none but a cases.tsv is there")
@@ -638,7 +653,7 @@ def build_cases(d, notes=None):
     head = open(res, encoding="utf-8").readline() if os.path.exists(res) else ""
     if head.startswith("case\tstatus"):
         return from_mali_results(res), None, "results.tsv", []
-    if head.startswith("# index\tfilter\tbegun"):
+    if head.startswith(COUNT_TABLE_HEAD):
         c, probs = from_imx8mp_counts(d, res)
         return c, "notpass", "the i.MX8MP count table results.tsv", probs
     scenes = os.path.join(d, "run", "scenes.tsv")
@@ -723,6 +738,7 @@ class Slice:
         # set by read_over_scope: (tree, rows) when a listed=notpass slice is
         # read over the rows its scope= names (its unnamed cases there passed)
         self.over = None
+        self.unresolved = []  # the rows of over whose unnamed cases are UNRESOLVED
 
 
 # A count-table slice's scope=: `rows <list> of tools/cts/<tree>.txt ...`, the
@@ -748,13 +764,48 @@ def scope_rows(scope):
     return m.group(2), rows
 
 
+def unresolved_rows(s, rows, table, per, merge):
+    """The rows whose unnamed cases the slice's own count table does not show
+    to have passed: it counts more results that are not Pass (failed, notsup,
+    other, no result, or never begun) than cases.tsv names for the row, or it
+    has no count for the row. [] for a slice without a count table. The table
+    also counts the cases a row's filter selects outside the mustpass list;
+    such a result is left out only when the table names it (a name outside
+    the list, or a crc: word that is no list case of the row). One it only
+    counts cannot be told from a list case's, so its row is unresolved."""
+    path = os.path.join(s.path, "results.tsv")
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding="utf-8", errors="replace") as f:
+        if not f.readline().startswith(COUNT_TABLE_HEAD):
+            return []
+    counted = {idx: (tally, groups) for idx, filt, tally, _, _, groups in merge.read_rows(path)
+               if 0 <= idx < len(table) and filt == table[idx]}
+    out = []
+    for r in rows:
+        tally, groups = counted.get(r - 1, (None, []))
+        if tally is None:
+            out.append(r)
+            continue
+        names = set(per[r - 1])
+        crcs = {"crc:%04x" % binascii.crc_hqx(c.encode(), 0xffff) for c in names}  # as deqp_snvs.c's crc16_name
+        outside = sum(1 for g in groups if not any(n in names or n in crcs or n.startswith("PAGE") for n in g))
+        begun, _, failed, notsup, other, noresult = tally
+        notpass = failed + notsup + other + noresult + max(0, len(names) - begun)
+        if notpass - outside > sum(1 for c in names if c in s.cases):
+            out.append(r)
+    return out
+
+
 def read_over_scope(s, cache):
     """A listed=notpass slice of the i.MX8MP count table names every not-pass
     case of the rows it ran, and its scope= names those rows. So over those
     rows it is a whole result: a case of them it does not name passed at its
     commit. Its cases become the named ones plus Pass for the rest of the
-    rows' list cases. -> None, or the problem that stops it (a row outside
-    the tree, a named case outside the rows)."""
+    rows' list cases, or UNRESOLVED for those of a row whose count table says
+    that it does not name every not-pass case (unresolved_rows). -> None, or
+    the problem that stops it (a row outside the tree, a named case outside
+    the rows)."""
     sr = scope_rows(s.k.get("scope"))
     if sr is None or s.over is not None:
         return None
@@ -763,8 +814,9 @@ def read_over_scope(s, cache):
     if tree not in cache:
         merge = load_module("imx8mp-gles3-merge.py", "imx8mp_gles3_merge")
         table = merge.load_table(os.path.join(ROOT, tree))
-        cache[tree] = (len(table), merge.entry_cases(table, os.path.join(HERE, mustpass)))
-    n, per = cache[tree]
+        cache[tree] = (table, merge.entry_cases(table, os.path.join(HERE, mustpass)), merge)
+    table, per, merge = cache[tree]
+    n = len(table)
     bad = [r for r in rows if not 1 <= r <= n]
     if bad:
         return "%s: scope= names row %d, %s has rows 1-%d" % (s.name, bad[0], tree, n)
@@ -775,7 +827,10 @@ def read_over_scope(s, cache):
     if out:
         return ("%s: scope= names rows %s of %s, but cases.tsv names %s outside them: its scope is not the rows "
                 "it ran" % (s.name, ",".join(map(str, rows)), tree, out[0]))
+    s.unresolved = unresolved_rows(s, rows, table, per, merge)
     cases = {c: ("Pass", "-", "") for c in names}
+    for r in s.unresolved:
+        cases.update((c, (UNRESOLVED, "-", "")) for c in per[r - 1])
     cases.update(s.cases)
     s.cases, s.over = cases, (tree, rows)
     return None
@@ -871,7 +926,7 @@ def groups(slices, boards, set_, variant, times):
     `notpass` or `mixed`. A listed=notpass slice of the i.MX8MP count table
     whose scope= names the tree rows it ran is read over those rows as a
     whole result (read_over_scope: the cases of them it does not name
-    passed), so it may be newer than a listed=all slice. Any other
+    passed, or are UNRESOLVED), so it may be newer than a listed=all slice. Any other
     listed=notpass slice newer than a listed=all one could hide a Pass, so
     such a group is refused (exit 1)."""
     sel = [s for s in slices if s.k["result"] == "cases"
@@ -951,7 +1006,8 @@ def cmd_state(a):
                                                    "with no result" if listed == "all" else
                                                    "not named (Pass, or no result)")
         print(head)
-        print("  " + ", ".join("%s %s" % (st, fmt(counts[st])) for st in STATUSES if st in counts))
+        print("  " + ", ".join("%s %s" % (st, fmt(counts[st])) for st in STATUSES + (UNRESOLVED,)
+                               if st in counts))
         print("  commits: " + ", ".join("%s (%s cases)" % (c[:8], fmt(n)) for c, n in
                                         sorted(commits.items(), key=lambda x: -times.get(x[0], 0))))
         old = {}
@@ -970,9 +1026,14 @@ def cmd_state(a):
             print("    %s (%s)" % (name, fmt(used[name])))
         for s in sorted((s for s in ss if s.over is not None and s.name in used), key=lambda x: x.name):
             print("  %s names only its not-pass cases (listed=notpass); its scope= is rows %s of %s, so a case of "
-                  "those rows it does not name passed at %s. It is the newest result of those cases, so the state "
+                  "those rows it does not name passed at %s%s. It is the newest result of those cases, so the state "
                   "takes them from it, at its commit, not from an older slice of them."
-                  % (s.name, ",".join(map(str, s.over[1])), s.over[0], s.commit[:8]))
+                  % (s.name, ",".join(map(str, s.over[1])), s.over[0], s.commit[:8],
+                     ", except in rows %s" % ",".join(map(str, s.unresolved)) if s.unresolved else ""))
+            if s.unresolved:
+                print("  %s: the cases of rows %s it does not name are Unresolved, not Pass: its results.tsv counts more "
+                      "not-pass results in each of them than cases.tsv names (or has no count for the row)."
+                      % (s.name, ",".join(map(str, s.unresolved))))
         if a.cases is not None:
             if want and "Unnamed" in want and mp is not None:
                 # a row that aborted wrote no slice: its cases are in no cases.tsv
@@ -1097,10 +1158,13 @@ def cmd_families(a):
         state = current(g[key], times)
         if mp is not None:
             state = {c: v for c, v in state.items() if c in mp}
-        fam, listed = {}, []
+        fam, listed, unresolved = {}, [], 0
         for case in sorted(state):
             st, _, det, s = state[case]
             if st == "Pass":
+                continue
+            if st == UNRESOLVED:
+                unresolved += 1
                 continue
             # the library's own refusal, when the slice's refusals.tsv names
             # the case, is the text a rule's regex reads: dEQP's message only
@@ -1123,13 +1187,19 @@ def cmd_families(a):
                 fid = hits[0][0] if hits else "unclassified"
             fam.setdefault(fid, []).append((case, st, s))
             listed.append((st, case, det, fid))
+        note = ("%s %s%s: %s Unresolved cases are in no family: their slice counts not-pass results it does not name"
+                % (key[0], key[1], " variant=" + key[2] if key[2] else "", fmt(unresolved)))
         if a.tsv:
+            if unresolved:
+                print("families: " + note, file=sys.stderr)
             for row in listed:
                 print("\t".join(row))
             continue
         print("%s %s%s: %s not-pass cases in %d families (rules %s)" % (
             key[0], key[1], " variant=" + key[2] if key[2] else "",
             fmt(sum(len(v) for v in fam.values())), len(fam), os.path.relpath(a.rules)))
+        if unresolved:
+            print(note)
         fixed = {r[0]: r[3] for r in rules if r[3]}
         order = sorted(fam) if one_family else [r[0] for r in rules] + ["unclassified"]
         seen = set()

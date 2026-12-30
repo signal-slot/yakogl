@@ -82,7 +82,14 @@ line:
   than an `all` one: the cases it passed are not named. The exception is
   an i.MX8MP count-table slice whose `scope` names the tree rows it ran:
   over those rows it is a whole result, its unnamed cases passed
-  (`docs/notes/slices-notpass-scope.md`).
+  (`docs/notes/slices-notpass-scope.md`). That holds for a row only while
+  the slice's own count table (`results.tsv`) agrees with `cases.tsv`: when
+  the table counts more not-pass results for the row than `cases.tsv` names
+  (`NotSupported` cases counted, not named), or has no count for it, the
+  views show the row's unnamed cases as `Unresolved`, not as `Pass`. The
+  table also counts cases outside the mustpass list; one it names is left
+  out of the comparison, one it only counts cannot be told apart and leaves
+  the row `Unresolved`. A slice without a count table is read as passed.
 - `value` (optional): the unit of `cases.tsv`'s value column, for example
   `ms` (glmark2: milliseconds a frame).
 - `variant` (optional): a word for a run that is not the default build (a
