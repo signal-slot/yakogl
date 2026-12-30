@@ -9,7 +9,7 @@
  * (driver/boards/nxp/imx8mn_evk/imx8m_nano_evk_mimx8mn6_a53.dts): with "gpc"
  * and "ccm" ranges the driver would run the i.MX 8M Plus's sequence, whose
  * GPC offsets and domains are not this SoC's (docs/notes/imx8mn-soc-vs-
- * imx8mp.md, section 1.3). Without them it calls this, which maps the
+ * imx8mp.md, section 1.4). Without them it calls this, which maps the
  * CCM_ANALOG, the CCM, the GPC and the SRC and runs the crate's 8M Nano
  * sequence (soc::imx8mn::gpu_power::power_on_marked through
  * yd_gc_power_on_imx8mn, driver/rust/src/ffi/vivante.rs): the GPU PLL at
