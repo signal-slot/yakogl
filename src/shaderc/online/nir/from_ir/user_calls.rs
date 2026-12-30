@@ -229,6 +229,53 @@ fn oom<E>(_: E) -> PassError {
     PassError::Mali(MaliError::OutOfScratch)
 }
 
+/// The pieces of the walk ([`Tx::close_piece`]): the body of each call
+/// `main` makes, whose variables go to SSA when it is built
+/// (lower_vars_to_ssa.rs `lower_closed`).
+pub(super) struct Pieces<'a> {
+    /// The bodies ([`Calls::bodies`]); none when the walk lowers nothing
+    /// ahead of the whole pass.
+    bodies: &'a [Body],
+    /// By [`LocalId`]: where the one outermost body starts that holds every
+    /// `LoadLocal` and `StoreLocal` of the local, [`Pieces::NOT_ONE`] for a
+    /// local `main` or two such bodies name, or that no instruction names.
+    owner: &'a [u32],
+    /// `lower_closed`'s table and the variables it leaves, of every piece
+    /// in turn: a table for each carved the arena's free blocks up.
+    room: AVec<'a, super::super::lower_vars_to_ssa::Closing>,
+    left: AVec<'a, u32>,
+}
+
+impl<'a> Pieces<'a> {
+    const NOT_ONE: u32 = u32::MAX;
+
+    /// The pieces of module `m` with the bodies `bodies`; none unless `on`.
+    pub(super) fn new(m: &Module<'_>, bodies: &'a [Body], on: bool, arena: &Arena<'a>) -> Result<Self, PassError> {
+        let none = Pieces { bodies: &[], owner: &[], room: AVec::new(), left: AVec::new() };
+        if !on || bodies.is_empty() {
+            return Ok(none);
+        }
+        const UNNAMED: u32 = u32::MAX - 1;
+        let owner = arena.alloc_filled(m.locals.len(), UNNAMED).map_err(oom)?;
+        /* the outermost body of each value: of the bodies that hold it,
+         * the one that starts first */
+        let outer = arena.alloc_filled(m.instrs.len(), Self::NOT_ONE).map_err(oom)?;
+        for b in bodies {
+            let Some(values) = outer.get_mut(b.body as usize..b.tail as usize) else { continue };
+            values.iter_mut().for_each(|o| *o = (*o).min(b.body));
+        }
+        for (op, &outer) in m.instrs.iter().zip(outer.iter()) {
+            let (Op::LoadLocal { local, .. } | Op::StoreLocal { local, .. }) = *op else { continue };
+            if let Some(o) = owner.get_mut(local.0 as usize) {
+                *o = if *o == UNNAMED || *o == outer { outer } else { Self::NOT_ONE };
+            }
+        }
+        // SAFETY: the latest allocation, which nothing refers to.
+        unsafe { arena.give_back(outer) };
+        Ok(Pieces { bodies, owner, ..none })
+    }
+}
+
 /// What [`expand`] plans for one call of the record.
 #[derive(Clone, Copy)]
 struct Plan {
@@ -2417,6 +2464,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// of the callee before `nir_inline_functions`, gl_nir_linker.c
     /// :147-150).
     pub(super) fn call_body(&mut self, body: u32, list: &[super::cf::L<'a>]) -> Result<(), PassError> {
+        /* a call of `main`'s is a piece: the variables made from here to
+         * its end ([`Tx::close_piece`]) */
+        let piece = (self.region == 0 && !self.pieces.bodies.is_empty()).then(|| {
+            self.b.sh.piece_open();
+            (self.b.sh.num_vars(), self.block, self.stmts.len(), self.lowerps.len())
+        });
         /* `nir_lower_returns`' flag, false at the callee's top, before its
          * initializers (nir_lower_returns.c:220-224, `nir_before_impl`
          * after nir_lower_variable_initializers) */
@@ -2449,6 +2502,67 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if after != at {
             self.b.cursor = after;
         }
+        if let Some(piece) = piece {
+            self.close_piece(body, piece)?;
+        }
+        Ok(())
+    }
+
+    /// The piece that is body `body` of a call of `main`'s is built: its
+    /// variables `lo..` go to SSA now (lower_vars_to_ssa.rs
+    /// `lower_closed`), and what they took of the shader's tables serves
+    /// what is made next. Every inlined call's parameters' copies, locals
+    /// and temporaries otherwise stay as derefs, loads and stores until the
+    /// translation ends, which was most of what dEQP's
+    /// uniform_api.random.3, .23 and .79 held at the walk's end.
+    ///
+    /// The body's own variables are the piece's, not all that were made in
+    /// it: a local an instruction outside the body's values names
+    /// (`return_tmp`, made at its first store and read by the caller; an
+    /// `out` parameter's) is left to the whole pass, by the module
+    /// ([`Pieces::owner`]). So is the variable of a store the walk still
+    /// holds ([`Tx::last_store`], the builder's place). A statement whose
+    /// first instruction goes starts at the next one ([`Tx::stmts`]); the
+    /// `lowerp` statements of the body are forgotten, whose instructions'
+    /// entries other instructions take.
+    fn close_piece(&mut self, body: u32, piece: (u32, BlockId, usize, usize)) -> Result<(), PassError> {
+        let (lo, from, stmts_lo, lowerps_lo) = piece;
+        let pieces = &mut self.pieces;
+        /* a body of no record lowers nothing */
+        let (first, hi) = match pieces.bodies.get(body as usize) {
+            Some(b) => (b.body, self.b.sh.num_vars()),
+            None => (Pieces::NOT_ONE, lo),
+        };
+        pieces.left.truncate(0);
+        for (l, v) in self.locals.iter().enumerate() {
+            if !v.is_none() && (lo..hi).contains(&v.0) && pieces.owner.get(l) != Some(&first) {
+                pieces.left.push(self.arena, v.0).map_err(oom)?;
+            }
+        }
+        let held = match self.b.cursor {
+            Cursor::AfterInstr(i) | Cursor::BeforeInstr(i) => i,
+            _ => InstrId::NONE,
+        };
+        let last = self.last_store;
+        let stmts = self.stmts.as_mut_slice().get_mut(stmts_lo..).unwrap_or(&mut []);
+        super::super::lower_vars_to_ssa::lower_closed(
+            self.b.sh,
+            (lo, hi),
+            from,
+            pieces.left.as_slice(),
+            &|i| i == held || i == last,
+            &mut |i, next| {
+                /* a statement that is this instruction alone, at its
+                 * block's end, keeps it */
+                if next.is_none() && stmts.iter().any(|e| e.2 == i) {
+                    return false;
+                }
+                stmts.iter_mut().filter(|e| e.2 == i).for_each(|e| e.2 = next);
+                true
+            },
+            &mut pieces.room,
+        )?;
+        self.lowerps.truncate(lowerps_lo);
         Ok(())
     }
 

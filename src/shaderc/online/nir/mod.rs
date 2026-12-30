@@ -1295,6 +1295,31 @@ pub struct Shader<'r, 'a> {
     /// ([`Shader::instr_discard`]), which the next creations take before
     /// the tables grow; empty outside such a pass.
     freed: Freed,
+    /// The translation's pieces ([`lower_vars_to_ssa::lower_closed`]).
+    piece: Piece,
+}
+
+/// What the shader knows of the pieces the translation lowered ahead of
+/// `nir_lower_vars_to_ssa` ([`lower_vars_to_ssa::lower_closed`]).
+#[derive(Clone, Copy)]
+struct Piece {
+    /// The first variable of the piece being built, `u32::MAX` outside
+    /// one, and how many `deref_var`s were made of the variables from it
+    /// on ([`Shader::deref_var_create`]): a piece that does not meet as
+    /// many has one where it does not look, and lowers nothing.
+    lo: u32,
+    derefs: u32,
+    /// A piece lowered a variable: the whole pass restores the numbering
+    /// and the use order of what the pieces made.
+    ran: bool,
+    /// A `deref_var` was made of a variable a piece had lowered: the
+    /// shader is not the source's, and its translation is made again
+    /// without pieces ([`Shader::reopened`]).
+    reopened: bool,
+}
+
+impl Piece {
+    const NONE: Piece = Piece { lo: u32::MAX, derefs: 0, ran: false, reopened: false };
 }
 
 /// The heads of the free lists of [`Shader::instr_discard`]: an

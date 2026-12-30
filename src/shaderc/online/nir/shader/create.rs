@@ -212,6 +212,21 @@ impl<'r, 'a> Shader<'r, 'a> {
         self.freed.run = (i, take, n as u16);
     }
 
+    /// A piece of the translation starts at the variables made from now
+    /// on ([`lower_vars_to_ssa::lower_closed`] ends it).
+    pub(in super::super) fn piece_open(&mut self) {
+        self.piece.lo = self.vars.len() as u32;
+        self.piece.derefs = 0;
+    }
+
+    /// Whether a `deref_var` was made of a variable that a piece of the
+    /// translation had lowered already, whose stores are gone: the shader
+    /// is not the source's then. The translation is made again without
+    /// pieces (from_ir/mod.rs); it is never a refusal.
+    pub(in super::super) fn reopened(&self) -> bool {
+        self.piece.reopened
+    }
+
     /// End the reuse of [`Shader::instr_discard`]: the entries still free
     /// stay dead ones, which the next [`Shader::sweep`] drops.
     pub(in super::super) fn forget_discarded(&mut self) {
@@ -432,6 +447,15 @@ impl<'r, 'a> Shader<'r, 'a> {
     /// `nir_deref_instr_create` of a variable.
     pub fn deref_var_create(&mut self, var: VarId) -> Result<InstrId, MaliError> {
         let v = *self.var(var);
+        /* the translation's pieces (lower_vars_to_ssa.rs `lower_closed`):
+         * the derefs of the open piece's variables are counted, and a
+         * variable a piece lowered is not named again */
+        if var.0 >= self.piece.lo {
+            self.piece.derefs += 1;
+        }
+        if v.mode == mode::FUNCTION_TEMP && v.driver_location == lower_vars_to_ssa::CLOSED {
+            self.piece.reopened = true;
+        }
         let i = self.instr_create(Kind::Deref(Deref { deref_type: DerefType::Var, modes: v.mode, var, ty: v.ty }))?;
         /* nir_build_deref_var: the pointer's size is the shader's (32 for
          * function temporaries in GL), one component. */

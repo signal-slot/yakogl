@@ -27,7 +27,9 @@
 //! of a block (in a 64 MiB arena: random.3 and 79 reach it in 16 MiB and
 //! not in 8, random.23 in 32 MiB and not in 16). That is the scratch
 //! arena's own work (plan #543 item snir-scratch-arena), so [`SCRATCH`]
-//! pins their verdict, the scratch, until it lands.
+//! pins their verdict, the scratch, until it lands. random.79 compiles
+//! since the translation takes each call's variables to SSA as it builds
+//! the call (plan #630 item arena-ssa, tests/mali_snir_arena_ssa.rs).
 //!
 //! Each program of [`PROGRAMS`] (references under tools/mali/testdata,
 //! Mesa 26.2.1's words, drawn with their struct members set) is checked
@@ -89,7 +91,7 @@ const SCRATCH: &[(&str, Verdict)] = &[
     ("deqp_snir_scratch_r23", Verdict::OutOfScratch),
     ("deqp_snir_scratch_r24", Verdict::Compiles),
     ("deqp_snir_scratch_r25", Verdict::Compiles),
-    ("deqp_snir_scratch_r79", Verdict::OutOfScratch),
+    ("deqp_snir_scratch_r79", Verdict::Compiles),
 ];
 
 /// One program at a time: the compiler's scratch, keep arena and record

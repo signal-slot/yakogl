@@ -427,8 +427,37 @@ pub fn shader_of_keyed<'r, 'a>(
     };
     /* the module is the caller's, who reads it again: the rewrites make
      * their tables above it */
-    rewritten(m, arena.used(), place, fp16, bound, mag_switch, arena)
+    let mark = arena.used();
+    match rewritten(m, mark, place, fp16, bound, mag_switch, true, arena) {
+        Err(e) if reopened(&e) => {
+            // SAFETY: the translation that failed returned nothing, and
+            // `m`, `place` and `bound` were made before `mark`.
+            unsafe { arena.reset_to(mark) };
+            rewritten(m, mark, place, fp16, bound, mag_switch, false, arena)
+        }
+        r => r,
+    }
 }
+
+/// The walk named a variable again that one of its pieces had lowered
+/// (user_calls.rs `Tx::close_piece`): no verdict on the shader. The
+/// translation is made again without pieces, from the module it was given
+/// ([`shader_of_keyed`]; of [`shader_of_owned`], its caller), and every
+/// variable waits for the whole `nir_lower_vars_to_ssa` as before.
+const REOPENED: PassError =
+    PassError::Refused { pass: "from_ir", shape: "a variable named after its piece was lowered" };
+
+/// Whether `e` is the translation's request to be made again without
+/// pieces (`pieces` false of [`shader_of_owned`]).
+pub fn reopened(e: &PassError) -> bool {
+    matches!((e, REOPENED), (PassError::Refused { shape: a, .. }, PassError::Refused { shape: b, .. }) if core::ptr::eq(*a, b))
+}
+
+/// Host tests: every translation with pieces asks to be made again
+/// without ([`reopened`]), so that a test compiles a program by that way
+/// (tests/mali_snir_arena_ssa.rs). No program is known to take it.
+#[cfg(any(test, feature = "host-test"))]
+pub static REOPEN_ALL: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
 /// [`shader_of_keyed`] of a module the caller gives up: of `m`'s tables,
 /// those at or above the arena's mark `own` are the translation's from the
@@ -445,6 +474,11 @@ pub fn shader_of_keyed<'r, 'a>(
 /// but through the shader returned: `m` and every table of it there are
 /// dangling once this returns, and `place`, `bound` and what `fp16` reads
 /// lie below `own`.
+///
+/// `pieces`: the walk lowers each call's variables as it builds the call
+/// (user_calls.rs `Tx::close_piece`). An error that is [`reopened`] then
+/// asks for the translation again with `pieces` false, from the module as
+/// the front end makes it: this one's is gone.
 pub unsafe fn shader_of_owned<'r, 'a>(
     m: &Module<'a>,
     own: usize,
@@ -452,11 +486,12 @@ pub unsafe fn shader_of_owned<'r, 'a>(
     fp16: &dyn Fn(&str) -> bool,
     bound: Option<&'a [Option<u8>]>,
     mag_switch: u32,
+    pieces: bool,
     arena: &'r Arena<'a>,
 ) -> Result<Shader<'r, 'a>, PassError> {
     let mesa = precision::mesa_classes(m)?;
     scope::owns(&mesa, fp16)?;
-    rewritten(&mesa, own, Some(place), fp16, bound, mag_switch, arena)
+    rewritten(&mesa, own, Some(place), fp16, bound, mag_switch, pieces, arena)
 }
 
 /// The module `m` in the class ([`scope::owns`]) through the rewrites
@@ -470,6 +505,7 @@ fn rewritten<'r, 'a>(
     fp16: &dyn Fn(&str) -> bool,
     bound: Option<&'a [Option<u8>]>,
     mag_switch: u32,
+    pieces: bool,
     arena: &'r Arena<'a>,
 ) -> Result<Shader<'r, 'a>, PassError> {
     /* from here to the translation the module is rewritten step by step,
@@ -525,7 +561,7 @@ fn rewritten<'r, 'a>(
         m = shape.module(instrs, &m);
     }
     let (m, user) = unsafe { keep_module(m, user, mark, arena) }?;
-    let sh = translate(&m, mark, place, user, bound, mag_switch, arena)?;
+    let sh = translate(&m, mark, place, user, bound, mag_switch, pieces, arena)?;
     sh.validate("the translation to NIR");
     Ok(sh)
 }
@@ -587,6 +623,11 @@ pub static WALK_HELD: core::sync::atomic::AtomicUsize = core::sync::atomic::Atom
 /// tables, those at or above the arena's `mark` are the translation's own
 /// (a rewrite's, [`keep_module`]); the others are the caller's, who reads
 /// them again.
+///
+/// `pieces`: the variables of each call `main` makes go to SSA when the
+/// call is built (user_calls.rs `Tx::close_piece`), and the entries of
+/// their loads' and stores' serve what the walk makes next. A walk that
+/// names such a variable again made no shader: [`REOPENED`].
 fn translate<'r, 'a>(
     m: &Module<'a>,
     mark: usize,
@@ -594,10 +635,38 @@ fn translate<'r, 'a>(
     user: user_calls::Calls<'a>,
     bound: Option<&'a [Option<u8>]>,
     mag_switch: u32,
+    pieces: bool,
     arena: &'r Arena<'a>,
 ) -> Result<Shader<'r, 'a>, PassError> {
     let stage = if m.stage == SHC_STAGE_FRAGMENT { Stage::Fragment } else { Stage::Vertex };
     let mut sh = Shader::new(arena, stage)?;
+    let walked = translate_into(&mut sh, m, mark, place, user, bound, mag_switch, pieces, arena);
+    /* the entries the pieces discarded and nothing took stay dead ones */
+    sh.forget_discarded();
+    #[cfg(any(test, feature = "host-test"))]
+    let again = pieces && REOPEN_ALL.load(core::sync::atomic::Ordering::Relaxed);
+    #[cfg(not(any(test, feature = "host-test")))]
+    let again = false;
+    if sh.reopened() || again {
+        /* the far end goes back with the shader nothing reads */
+        sh.drop_instrs();
+        return Err(REOPENED);
+    }
+    walked.map(|()| sh)
+}
+
+/// [`translate`] into the new shader `sh`.
+fn translate_into<'r, 'a>(
+    sh: &mut Shader<'r, 'a>,
+    m: &Module<'a>,
+    mark: usize,
+    place: Option<Placement<'a>>,
+    user: user_calls::Calls<'a>,
+    bound: Option<&'a [Option<u8>]>,
+    mag_switch: u32,
+    pieces: bool,
+    arena: &'r Arena<'a>,
+) -> Result<(), PassError> {
     /* the instruction table grows all through the walk while the walk
      * allocates after it: at the arena's far end it grows in place
      * (the caller gives the far end back, `Shader::instrs_from_far_end`) */
@@ -746,7 +815,7 @@ fn translate<'r, 'a>(
     let at = sh.after_impl();
     {
         let start = sh.start_block();
-        let b = Builder::at(&mut sh, at);
+        let b = Builder::at(sh, at);
         let mut t = Tx {
             m,
             arena,
@@ -792,6 +861,7 @@ fn translate<'r, 'a>(
             ret_flags: AVec::new(),
             init_slots: AVec::new(),
             init_order: AVec::new(),
+            pieces: user_calls::Pieces::new(m, user.bodies, pieces, arena)?,
         };
         t.declare_uniforms()?;
         /* the body, its control flow and its returns as cf.rs says */
@@ -808,7 +878,7 @@ fn translate<'r, 'a>(
         let Tx { b, outputs, .. } = t;
         invariant::exact(b.sh, m, outputs, !user.bodies.is_empty(), arena)?;
     }
-    Ok(sh)
+    Ok(())
 }
 
 /// Whether the walk reads the module's nodes: to find the stores of a
@@ -1071,6 +1141,9 @@ struct Tx<'m, 's, 'r, 'a> {
     /// (vars.rs).
     init_slots: AVec<'a, u32>,
     init_order: AVec<'a, u32>,
+    /// The calls of `main` whose variables go to SSA as each is built
+    /// (user_calls.rs `Tx::close_piece`).
+    pieces: user_calls::Pieces<'a>,
 }
 
 /// A `const_temp` and the constant it is initialised with, and the
