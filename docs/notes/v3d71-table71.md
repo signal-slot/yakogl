@@ -37,7 +37,7 @@ copies the 4.2 function's contract word for word, over the 7.1 job.
 | Entry (`src/core/backend.rs`) | 4.2 function | 7.1 entry: what differs |
 |---|---|---|
 | `name` `:1550` | `"Broadcom V3D 4.2 (Raspberry Pi 4)"` `:7266` | `"Broadcom V3D 7.1 (Raspberry Pi 5)"` |
-| `native_attrib_formats` `:1553` | float32 only `:7268` | Same. fill71 refuses every non-float record (`REF_FLOAT_ATTRS`, `fill71.rs:120`, check `:755-757`) |
+| `native_attrib_formats` `:1553` | float32 only `:7268` | Same. fill71 refuses every non-float record (`REF_FLOAT_ATTRS`, `fill71.rs:120`, check `:755-757`). The 7.1 table also sets `GLES_ATTRIBF_STAGED_ON_HEAP`, because its draw copies staged data into the job's data arena |
 | `rt_rgba8888_is_bgra` `:1562` | false `:7271` | False: `color_format` keeps `r_b_swap` false (`fill71.rs:505`), and the RGBA8 store writes R, G, B, A |
 | `mip_level_align`, `compressed_blocks_in_rows`, `native_layered_textures`, `front_facing_shader_variant`, `etc1_decoded_at_upload` `:1583-1622` | 0, true, true, false, true `:7272-7282` | The same values. None of the six cases samples a texture; the values stay right for P10 (`texture71`, `v3d71-gl-table.md` section 3) |
 | `init` `:1623` | `v3d_init` `:6326` (VPM query `:6334-6345`, arenas, clear program, black texture) | `v3d71_init`: (a) the VPM query as at 4.2; (b) the hub identity through `backend71::init(hub_ident1, hub_ident3)` (`backend71.rs:99`), which gives the `Table71` (`ident`, `rev`) or ident71's named refusal. **The OSAL has no query for the identity** (section 4, F1); (c) the job memory of section 4; (d) the clear-quad program (section 2.4). No black texture and no TFU queue in the first cut |

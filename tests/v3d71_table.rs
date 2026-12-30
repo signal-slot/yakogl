@@ -62,7 +62,12 @@ fn the_7_1_table_is_the_v3d_table_of_the_build() {
 #[test]
 fn the_tables_answers_are_the_design_notes() {
     let t = &yakogl_backend_v3d71;
-    assert_eq!(t.native_attrib_formats, backend::gles_attribf_bit(backend::GLES_ATTRIBF_FLOAT32));
+    /* float32 only, and staged data is copied, never fetched where the core staged it */
+    assert_eq!(
+        t.native_attrib_formats,
+        backend::gles_attribf_bit(backend::GLES_ATTRIBF_FLOAT32)
+            | backend::gles_attribf_bit(backend::GLES_ATTRIBF_STAGED_ON_HEAP)
+    );
     assert!(!t.rt_rgba8888_is_bgra);
     assert_eq!(t.mip_level_align, 0);
     assert!(t.compressed_blocks_in_rows);
