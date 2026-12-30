@@ -17,22 +17,63 @@
 
 use super::*;
 
+/// How many steps [`int_leaf`] goes from the value it is asked about.
+const LEAF_STEPS: usize = 16;
+
 /// The IR value `v` is, or is computed from, an integer's float (`I2f`,
 /// `U2f`): through float operations and the locals they load, as far as
-/// the front end's tree reaches.
-fn int_leaf(m: &Module<'_>, v: ir::ValueId, depth: u8) -> bool {
-    if depth > 16 {
-        return false;
+/// the front end's tree reaches, [`LEAF_STEPS`] at the most.
+///
+/// Step by step, every value and every local once, at the first step that
+/// reaches it. A local's load reads each of its stores and a store of
+/// `res += x` loads it again, so a walk of the paths takes the number of
+/// stores to the power of the steps.
+fn int_leaf(m: &Module<'_>, v: ir::ValueId) -> bool {
+    let mut seen = [0u64; MAX_VALUES.div_ceil(64)];
+    let mut locals = [0u64; MAX_LOCALS.div_ceil(64)];
+    let mut now = [0u64; MAX_VALUES.div_ceil(64)];
+    let ask = |v: ir::ValueId, seen: &mut [u64], step: &mut [u64]| {
+        let (w, bit) = (v.0 as usize / 64, 1 << (v.0 % 64));
+        if seen.get(w).is_some_and(|s| s & bit == 0) {
+            seen[w] |= bit;
+            step[w] |= bit;
+        }
+    };
+    ask(v, &mut seen, &mut now);
+    for _ in 0..=LEAF_STEPS {
+        let mut next = [0u64; MAX_VALUES.div_ceil(64)];
+        for (w, &word) in now.iter().enumerate() {
+            let mut left = word;
+            while left != 0 {
+                let v = ir::ValueId((w * 64) as u32 + left.trailing_zeros());
+                left &= left - 1;
+                match m.def(v) {
+                    Some(ir::Op::Alu(AluOp::I2f | AluOp::U2f, _)) => return true,
+                    Some(ir::Op::Alu(a, s)) => s[..ir_arity(*a)].iter().for_each(|s| ask(s.val, &mut seen, &mut next)),
+                    Some(ir::Op::LoadLocal { local, index: None, .. }) => {
+                        let (l, bit) = (local.0 as usize / 64, 1 << (local.0 % 64));
+                        if locals[l] & bit != 0 {
+                            continue;
+                        }
+                        locals[l] |= bit;
+                        for op in m.instrs {
+                            if let ir::Op::StoreLocal { local: l, index: None, src, .. } = op {
+                                if l == local {
+                                    ask(src.val, &mut seen, &mut next);
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if next.iter().all(|&w| w == 0) {
+            return false;
+        }
+        now = next;
     }
-    match m.def(v) {
-        Some(ir::Op::Alu(AluOp::I2f | AluOp::U2f, _)) => true,
-        Some(ir::Op::Alu(a, s)) => (0..ir_arity(*a)).any(|k| int_leaf(m, s[k].val, depth + 1)),
-        Some(ir::Op::LoadLocal { local, index: None, .. }) => m.instrs.iter().any(|op| match *op {
-            ir::Op::StoreLocal { local: l, index: None, src, .. } if l == *local => int_leaf(m, src.val, depth + 1),
-            _ => false,
-        }),
-        _ => false,
-    }
+    false
 }
 
 /// The live IR instructions that read value `v`.
@@ -136,7 +177,7 @@ pub(super) fn int_high(
     if prec.highp || m.prec_of(ir::ValueId(at as u32)) != ir::Prec::High {
         return Ok(None);
     }
-    if !(0..2).any(|k| int_leaf(m, s[k].val, 0)) {
+    if !(0..2).any(|k| int_leaf(m, s[k].val)) {
         return Ok(None);
     }
     let raw = |f: &Fs<'_>, v: Val| f.varying_lane(v) && f.alu_of(v).is_none();
@@ -199,5 +240,74 @@ impl Fs<'_> {
             && depth < 24
             && float32_op(op)
             && nd.src[..op.arity()].iter().any(|&s| self.int_island(s, depth + 1))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shaderc::online::{arena::Arena, lower::compile_to_ir, sema::Stage};
+
+    /// [`int_leaf`] as a walk of every path.
+    fn by_paths(m: &Module<'_>, v: ir::ValueId, depth: usize) -> bool {
+        if depth > LEAF_STEPS {
+            return false;
+        }
+        match m.def(v) {
+            Some(ir::Op::Alu(AluOp::I2f | AluOp::U2f, _)) => true,
+            Some(ir::Op::Alu(a, s)) => (0..ir_arity(*a)).any(|k| by_paths(m, s[k].val, depth + 1)),
+            Some(ir::Op::LoadLocal { local, index: None, .. }) => m.instrs.iter().any(|op| match *op {
+                ir::Op::StoreLocal { local: l, index: None, src, .. } if l == *local => by_paths(m, src.val, depth + 1),
+                _ => false,
+            }),
+            _ => false,
+        }
+    }
+
+    /// A loop keeps `r` and `s` in locals: two sums that read each other,
+    /// `n` terms each, an int's float in one of them at `int`.
+    fn source(n: usize, int: Option<usize>) -> String {
+        let mut b = String::new();
+        for i in 0..n {
+            let x = if int == Some(i) { "float(k)" } else { "a.x" };
+            b += &format!("r = r * 0.5 + {x}; s = s + r * a.y;\n");
+        }
+        format!(
+            "precision mediump float; varying vec4 a; uniform int k; uniform float t;\n\
+             void main() {{ float r = a.z; float s = a.w; for (int i = 0; i < 3; i++) {{ if (a.x > t) {{ {b} }} }}\n\
+             gl_FragColor = vec4(r, s, r * s, 1.0); }}"
+        )
+    }
+
+    #[test]
+    fn the_steps_find_what_the_paths_find() {
+        let (mut yes, mut no) = (0, 0);
+        for n in 1..=2 {
+            for int in [None, Some(0), Some(n - 1)] {
+                let mut buf = vec![0u8; 8 << 20];
+                let a = Arena::new(&mut buf);
+                let src = source(n, int);
+                let l = compile_to_ir(&a, Stage::Fragment, &src).unwrap_or_else(|e| panic!("{}", e.msg));
+                for v in 0..l.module.instrs.len() as u32 {
+                    let got = int_leaf(&l.module, ir::ValueId(v));
+                    assert_eq!(got, by_paths(&l.module, ir::ValueId(v), 0), "n {n} int {int:?} value {v}");
+                    *(if got { &mut yes } else { &mut no }) += 1;
+                }
+            }
+        }
+        assert!(yes > 20 && no > 20, "{yes} {no}");
+    }
+
+    /// Forty stores that each load the local again: the paths are forty to
+    /// the eighth.
+    #[test]
+    fn a_local_stored_often_is_asked_once() {
+        let mut buf = vec![0u8; 8 << 20];
+        let a = Arena::new(&mut buf);
+        let src = source(40, None);
+        let l = compile_to_ir(&a, Stage::Fragment, &src).unwrap_or_else(|e| panic!("{}", e.msg));
+        let loads = |op: &&ir::Op| matches!(op, ir::Op::LoadLocal { .. });
+        assert!(l.module.instrs.iter().filter(loads).count() > 40);
+        assert!((0..l.module.instrs.len() as u32).all(|v| !int_leaf(&l.module, ir::ValueId(v))));
     }
 }
