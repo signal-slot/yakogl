@@ -218,8 +218,8 @@ paragraph points at rather than repeats. The probe
 HVS plane (design and verdict in `docs/notes/rpi5-gl-scanout.md`). The first
 clear and triangle are under `tools/v3d/pi5/`. The standalone boot partition
 is built from the repository (`tools/rpi5`, the Pi 5 section of
-`docs/standalone-boot.md`). Item 14 of section 7 of the note (0 Fail over
-the whole dEQP-GLES2 tree) holds: `python3 -I tools/cts/slices.py families
+`docs/standalone-boot.md`). Item 14 of section 7 of the note (its criterion
+for the whole dEQP-GLES2 tree) holds: `python3 -I tools/cts/slices.py families
 --board pi5 --set gles2 --rules tools/cts/pi5-gles2-families` leaves no
 not-pass case unclassified. Stage 5 is still not met for the Pi 5. What
 remains: the gate row P12 M5 (the Pi 5 gate rows are in
@@ -266,17 +266,18 @@ ADV7535 HDMI output. The criterion above stays as it is for this board; the
 800x800 picture is added to it. What holds now: the board's facts are recorded and the farm's
 access is complete from the farm; the GPU back end is selected by one Cargo
 feature; a standalone boot from the board's own eMMC has run (its slice);
-our image powers the GPU and the 800x800 offscreen read-back in `gl_test`
-passes against its reference; from a cold start the board sends the mode of
+our image powers the GPU, and the comparison of the 800x800 offscreen
+read-back in `gl_test` with its reference is recorded
+(`tools/cts/log/2026-12-26-imx8mn-gltest-6fcd71dc/`); from a cold start the board sends the mode of
 the Waveshare panel's own EDID, 800x800, and the panel shows our picture,
 seen by the farm's camera and not compared pixel by pixel
 (`tools/cts/log/2026-12-29-imx8mn-display-06f8cfba/`); one whole dEQP-GLES2
-tree has run with no Fail
-(`tools/cts/log/2026-12-27-imx8mn-gles2-6a32cc26/`), and the family rules in
-`tools/cts/imx8mn-gles2-families/` name its not-pass cases. glmark2-es2 at
-800x600 has run its whole scene list, read from the board's own eMMC and
-started at U-Boot's prompt, with no failed scene
-(`tools/cts/log/2026-12-30-imx8mn-glmark2-59b844ac/`). What is open: the
+tree is recorded (`python3 -I tools/cts/slices.py state --board imx8mn --set
+gles2` prints its result), and the family rules in
+`tools/cts/imx8mn-gles2-families/` name its not-pass cases. The whole
+glmark2-es2 scene list at 800x600, read from the board's own eMMC and started
+at U-Boot's prompt, is recorded too (the same command with `--set glmark2`).
+What is open: the
 glmark2 pictures, which have not been looked at yet (stage 2's criterion asks
 that every scene's picture has been checked), and the
 NanoKVM region compare of the 800x800 picture inside 1920x1080, which has no

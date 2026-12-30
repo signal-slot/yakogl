@@ -10,10 +10,10 @@ is built from an image of the declared commit ("Running a GLES3 slice session", 
 digits>`) and run with the integration tip's scripts. This recipe carries no counts, scores or per-slice times;
 they are in the slice directories.
 
-Records of any other commit (earlier campaigns such as `9bc82915` and `05769bf2`, and the reruns of single rows at
+Records of any other commit (earlier campaigns, and the reruns of single rows at
 later commits) are separate runs, not inputs of this campaign: the acceptance and report tools read only the
 declared commit, and `imx8mp-gles3-merge.py --check` refuses a set of slices of more than one commit. Where this
-recipe names `9bc82915` or `05769bf2` below, it names that run, not the campaign.
+recipe names an earlier campaign's commit below, it names that run, not the campaign.
 
 Every verdict line, record word and tally line this file expected has been seen; what the sessions measured
 instead of what was unverified is stated in the sections below. Board results are recorded under
@@ -452,7 +452,7 @@ whose record is the per-case encoding says `result=record:DEQP_CASES` (both shap
 quoted in "Verdict lines as the slice printed them" below):
 
 ```
-board.sh x2 e80 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP_CASES resets=0 record=594b091e,55555555,05555ff5 back_after=36s (kexec-dev: a development run, never a row)
+board.sh x2 e80 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP_CASES resets=0 record=<w0>,<w1>,<w2> back_after=<n>s (kexec-dev: a development run, never a row)
 ```
 
 On the X2 a campaign slice quotes the lines of `board.sh x2 tally`, recomputed after the console split. Two
@@ -460,8 +460,8 @@ entries ended differently from `rc=0 verdict=done` and show the other shapes (a 
 dEQP session that stopped itself):
 
 ```
-board.sh x2 e117 rc=4 verdict=done_with_resets boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=27 record=594b083a,001200ab,00000000 back_after=111s (kexec-dev: a development run, never a row)
-board.sh x2 e105 rc=4 verdict=done_stopped boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b08e2,000f0081,00010000 back_after=149s (kexec-dev: a development run, never a row)
+board.sh x2 e117 rc=4 verdict=done_with_resets boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=<n> record=<w0>,<w1>,<w2> back_after=<n>s (kexec-dev: a development run, never a row)
+board.sh x2 e105 rc=4 verdict=done_stopped boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=<w0>,<w1>,<w2> back_after=<n>s (kexec-dev: a development run, never a row)
 ```
 
 Both are results, not failures of the run; `rc=4` marks that the entry needs its README note (step 7).
@@ -1187,7 +1187,7 @@ line says `not_back`, `refused` or one containing `reset` (`done_with_resets`). 
 `imx8mp-gles3-board: STOP e<NN> rc=<rc> verdict=<v>` and exits with that code; other verdicts (`failed`,
 `done_stopped`, `died_after=...`, `no_record`) are results and the chain goes on. So an entry that ends in a
 WDOG1 reset and reads `done_with_resets` ends that session **only when `board.sh` reads the resets itself**
-(it holds the console). In a session where it does not (the one-commit `5b091df8` campaign: the console was
+(it holds the console). In a session where it does not (the one-commit campaign: the console was
 read through the lease's tool, the line says `resets=unread` or `resets=0`), the chain does not stop on it; the
 tally recomputes the verdict from the split consoles, and `imx8mp-gles3-merge.py --check` accepts a declared
 shortfall (entry 105 prints `accepted shortfall: e105 (gc-pool-oom-cube4)`, declared in
@@ -1573,10 +1573,10 @@ environment and `BOARD_UART` from the console resource's; never write their valu
 8. **The verdict lines as they were printed.** The README's "Verdict lines" section opens with the sentence
    "Verbatim from `tools/board.sh x2` (`back_after` is the jump to ssh; `DEV` and "never a row" are board.sh's
    words, rows here by the owner's decision of 2026-11-27)", then one line per entry, as `board.sh x2 tally`
-   printed them:
+   printed them (here with the record words and the time left out):
    ```
-   board.sh x2 e81 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP_CASES resets=0 record=594b0920,55555555,55555555 back_after=36s (kexec-dev: a development run, never a row)
-   board.sh x2 e85 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b0850,00480000,00000000 back_after=37s (kexec-dev: a development run, never a row)
+   board.sh x2 e81 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP_CASES resets=0 record=<w0>,<w1>,<w2> back_after=<n>s (kexec-dev: a development run, never a row)
+   board.sh x2 e85 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=<w0>,<w1>,<w2> back_after=<n>s (kexec-dev: a development run, never a row)
    ```
    The entry number is the selector's (0-based), one more than the table row of the slice name. `result=record:DEQP`
    and `record:DEQP_CASES` are the two record encodings: with `DEQP` the second word is fail << 16 | pass; with
@@ -1663,7 +1663,7 @@ TREE_IMAGE=$IMX8MP_OUT/wt-$HEAD8/zephyr/zephyr.bin tools/board.sh imx8mp tree to
 python3 -I tools/cts/imx8mp-es2-regress.py records/imx8mp/es2-$HEAD8
 ```
 
-### ES 2.0 regression rows on the Armadillo-X2 (the 5b091df8 slice)
+### ES 2.0 regression rows on the Armadillo-X2 (one slice directory)
 
 The Verdin is off the farm, so the ES 2.0 regression rows run on the Armadillo-X2 (same i.MX 8M Plus and GC7000UL)
 through `board.sh x2` (crash-route kexec, `boot=kexec-dev`). Every record says it was **measured on the
@@ -1673,7 +1673,7 @@ Armadillo-X2**. The baseline stays the Verdin's stage-1 `tools/cts/log/2026-10-0
 Armadillo-X2 (baseline: Verdin i.MX8MP stage 1)`.
 
 **The slice.** One directory holds the ES 2.0 rows of the one-commit campaign: `tools/cts/log/2026-12-15-x2-es2-5b091df8/`
-(`README.md`, `slice.txt`, `verdicts.txt`, `results.tsv`, `cases.tsv`). Its identity is campaign commit `5b091df8`,
+(`README.md`, `slice.txt`, `verdicts.txt`, `results.tsv`, `cases.tsv`). Its identity is the campaign commit,
 the same commit as the GLES3 rows `2026-12-11-imx8mp-gles3-x2-5b091df8-rows*`; there is no separate ES 2.0 commit
 (an earlier ES 2.0 plan with a commit of its own left no summary in the tree). The rows
 are entries 0-28 of `tools/cts/imx8mp-full-tree.txt`. Sessions of a few entries each add to the one directory
@@ -1681,22 +1681,23 @@ through `tools/cts/x2-es2-slice.py`: entries 0-4, 5-9, 20-24 and 25-28 so far. I
 holds; entries 10-19 are not in it yet, and `imx8mp-es2-regress.py` on the directory says `missing` for
 them until a session adds them. `slice.txt` is `board=x2`, `set=es2`, `result=cases`, `listed=notpass`.
 
-**Commit and image.** The image is built from a worktree of `5b091df8` under `$TMPDIR` (never `/tmp`), and
+**Commit and image.** The image is built from a worktree of the slice's commit (the last part of its
+name) under `$TMPDIR` (never `/tmp`), and
 rebuilding it gave the same bytes:
 
 ```sh
 export ZEPHYR_WS=<deps>/zephyr-ws ZEPHYR_VENV=$ZEPHYR_WS/.venv ZEPHYR_SDK_INSTALL_DIR=<deps>/zephyr-sdk-1.0.1 \
        IMX8MP_OUT=<deps>/imx8mp-out HAL_NXP_DIR=$ZEPHYR_WS/modules/hal/nxp \
        CTS=<deps>/VK-GL-CTS DEQP_STAGE1=$IMX8MP_OUT/deqp-stage1-gles2
-COMMIT=5b091df8e18fefc73b3ef67908c65072511328c5; HEAD8=5b091df8
+D=tools/cts/log/2026-12-15-x2-es2-5b091df8; HEAD8=${D##*-}; COMMIT=$(git rev-parse "$HEAD8^{commit}")
 git worktree add --detach "$TMPDIR/yakogl-$HEAD8" "$COMMIT"; cd "$TMPDIR/yakogl-$HEAD8"
 IMX8MP_BOARD=x2 DEQP_MODULE=gles2 tools/cts/imx8mp-deqp-stage1.sh      # only without $DEQP_STAGE1's package
 IMX8MP_BOARD=x2 tools/cts/imx8mp-deqp-build.sh es2-$HEAD8 'dEQP-GLES2.info.*' --table tools/cts/imx8mp-full-tree.txt
 ```
 
 - The gles2 stage 1 needs a **full** VK-GL-CTS checkout at `93bca018` with its externals (a sparse data checkout is
-  not enough); it goes into `$IMX8MP_OUT/deqp-stage1-gles2`. A rebuild on a fresh machine took about 10 minutes.
-- The image is `$IMX8MP_OUT/x2/es2-5b091df8/zephyr/zephyr.bin`; the build prints `imx8mp: 29 table rows` and the
+  not enough); it goes into `$IMX8MP_OUT/deqp-stage1-gles2`.
+- The image is `$IMX8MP_OUT/x2/es2-$HEAD8/zephyr/zephyr.bin`; the build prints `imx8mp: 29 table rows` and the
   image prints `gc_wdog_arm: armed`. Its config holds `CONFIG_BOARD="armadillo_x2"`,
   `CONFIG_GC_BOARD_WDOG_SELF_ARM=y`, `CONFIG_DEQP_REPORT_ES2=y` and `CONFIG_YAKOGL_REPORT_ES2=y`.
 - The image must fit the 256 MiB window at `0x60000000`; `board.sh` prints its footprint.
@@ -1708,18 +1709,19 @@ resource's environment; never write its value. Run `board.sh` directly (the GLES
 The console is captured as in the GLES3 sessions (the lease's console tool, one continuous capture;
 `tools/cts/x2-console-split.py` cuts it per run). `serial_read` returns at most 256 KiB per reply (`more:true`):
 read with `since=<last next_offset>` after each entry, because the buffer holds 1 MiB and four entries with their
-pages came to about 0.9 MB; `tools/console_unescape.py --since 0 --json` joins the saved replies.
+pages nearly fill it; `tools/console_unescape.py --since 0 --json` joins the saved replies.
 
 ```sh
-IMG=$IMX8MP_OUT/x2/es2-5b091df8/zephyr/zephyr.bin; S8=$(sha256sum "$IMG" | cut -c1-8)
-mkdir -p records/x2; REC=records/x2/$(date -u +%Y%m%d-%H%M)-es2-<rows>-5b091df8   # gitignored
-tools/cts/imx8mp-gles3-preflight.sh --board x2 --commit 5b091df8e18fefc73b3ef67908c65072511328c5 --out "$IMX8MP_OUT"
+# D, HEAD8 and COMMIT as above
+IMG=$IMX8MP_OUT/x2/es2-$HEAD8/zephyr/zephyr.bin; S8=$(sha256sum "$IMG" | cut -c1-8)
+mkdir -p records/x2; REC=records/x2/$(date -u +%Y%m%d-%H%M)-es2-<rows>-$HEAD8   # gitignored
+tools/cts/imx8mp-gles3-preflight.sh --board x2 --commit "$COMMIT" --out "$IMX8MP_OUT"
 TREE_ROWS=20-24 TREE_IMAGE=$IMG tools/board.sh --dry-run x2 tree tools/cts/imx8mp-full-tree.txt "$REC"
 PATH=$PWD/tools/cts/x2-ping:$PATH         # only on an ssh-only host
 TREE_ROWS=20-24 TREE_IMAGE=$IMG tools/board.sh x2 tree tools/cts/imx8mp-full-tree.txt "$REC" 2>&1 | tee "$REC.log"
 python3 -I tools/cts/imx8mp-gles3-redact.py --check "$REC"       # --fix on a hit: kexec.log carries the address
 python3 -I tools/cts/x2-es2-slice.py --help                       # adds the session's entries to the slice directory
-python3 -I tools/cts/imx8mp-es2-regress.py tools/cts/log/2026-12-15-x2-es2-5b091df8
+python3 -I tools/cts/imx8mp-es2-regress.py "$D"
 ```
 
 The preflight has no gles2 mode. In a gles2 session it prints FAILs for the GLES3 parts (the gles3 stage 1 and the
@@ -1729,14 +1731,14 @@ Armadillo-X2`, `/tmp is a tmpfs`).
 **Verdict lines as the slice printed them.** Each entry's line, verbatim in `verdicts.txt` and the README, has the
 shape (here e20):
 `board.sh x2 e20 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0
-record=594b087e,0000035f,00000000 back_after=131s (kexec-dev: a development run, never a row)`.
+record=<w0>,<w1>,<w2> back_after=<n>s (kexec-dev: a development run, never a row)`.
 Entries 0 and 1 read `result=record:DEQP_CASES`; the others `record:DEQP`. `resets=0` (not `absent`) is what the
 campaign's runs print. The regress tool's first lines on the slice are `es2 regress: board Armadillo-X2 (baseline:
 Verdin i.MX8MP stage 1)` and one `eNN same passed A->A bad B->B` line per entry; a whole 29-entry slice should
 end `es2 regress: 29/29 entries, 0 worse, 0 missing`, a partial one says how many entries are `missing`.
 
-**Time.** `back_after` (jump to ssh back) of the committed entries runs from 31 s to 220 s; with the build of the
-record and the console reads an entry takes about 1-4 minutes. Five entries fit a 60-minute wall with room to
+**Time.** `back_after` (jump to ssh back) of each committed entry is in the slice's `verdicts.txt`; the build of the
+record and the console reads come on top of it. Five entries fit a 60-minute wall with room to
 spare, and the console buffer, not the board, limits how many go into one read.
 
 **What an early X2 session showed (before the runner got ssh back).** `board.sh` read no SNVS record and printed `rc=5

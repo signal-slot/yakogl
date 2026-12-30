@@ -273,8 +273,8 @@ that); for any Rust file its module name (the stem, or the directory of
 `<dir>/mod.rs`), but only in a Rust file of its own directory or of one
 above it, where the `mod` that resolves to it is. Any other stem is an
 ordinary word: by the stem of `cases.tsv` a pull request that added one
-record slice reached 1558 rows, and by that of `h618_display_chain/tests.rs`
-one that changed a display driver reached 1741. Main's change since the record reaches no row otherwise; a row
+record slice reached most of the rows, and so did, by that of
+`h618_display_chain/tests.rs`, one that changed a display driver. Main's change since the record reaches no row otherwise; a row
 that started to read an existing file through that change is not seen
 until the next nightly's record, the trade-off of not running every row
 main's change reaches. The record does
@@ -290,7 +290,7 @@ trap with `set -T`, issue #30781), not every function a word of its
 command's functions names. The words named too much: `cargo_test`'s text
 `"skip ..."` named `skip`, which reaches `report_row`, and main's change of
 one line of `report_row` (e1b4b3593324, which no row runs) left the record
-of 2026-12-20 answering for 258 of its 1924 rows. With the functions it
+of 2026-12-20 answering for only a small part of its rows. With the functions it
 ran, a row runs the same commands when they, its command, its environment
 and the values they name are the same. One value is taken as the record's:
 a difference in `TEST_TREE_PATHS` alone leaves the test rows' records
@@ -671,9 +671,10 @@ pass)`, the summary counts them ("N rows not started after a failed row")
 and names every failed row again (`check.sh: failed: <row>`).
 
 Why: a failed run is red whatever its other rows say, and its author can
-do nothing until it ends. Measured on the pull-request runs of 2026-12-21:
-the first failed row of a failed run ended at a median of 42 min, the run
-at a median of 175 min; 38% of the runs failed. The price is a second
+do nothing until it ends. On the pull-request runs of 2026-12-21 failed
+runs were common, and a failed run went on for most of its time after its
+first failed row had ended (the medians: the header of
+`.github/workflows/gate.yml`). The price is a second
 failure with another cause in a row that was left: it shows only in the
 next run. The nightly and a run by hand do not pass the option and run
 every row, so main's record of every row stays whole.
@@ -1508,7 +1509,7 @@ main until the nightly (2026-11-30: 15.5 h of red pull requests).
   suite (the whole-suite test rows, the artefact rows and the images are
   reached by almost any change of `src/`, and one changed line of a
   function most rows call changes the definition of each of them), and
-  the runner's speed varies threefold with the load of its host. A shorter
+  the runner's speed varies widely with the load of its host. A shorter
   change alone does not bound that work; a limit on when rows start does.
 - **Rows.** The environment steps are those of `gate.yml` (the entries
   `tools/cts/deps.toml` marks `job_built`, `deps-env.sh --build-job`: one
@@ -1554,7 +1555,7 @@ main until the nightly (2026-11-30: 15.5 h of red pull requests).
   --until passed; not run, not a pass)` and counted in the summary, and
   check.sh then exits 3 when no row failed and there is no gap (1 when one
   did). The other 40 minutes are for the rows that started (the longest
-  row of the runs of 2026-12-18..21 took 35 minutes on a busy host) and
+  row of the runs of 2026-12-18..21 fits in them, on a busy host too) and
   the steps after them. The job's limit stays 90 minutes and guards
   against a hung row only. The run is green only when every row it had to
   run has a pass that holds for the tip, its own or carried; a run that
@@ -1652,10 +1653,10 @@ nothing said so for hours.
   job of its own (as `gate.yml`'s `red-main`): it names the failed steps
   and the commits since the last green run of `main-build.yml` on main. A
   pull request's run never reaches that job.
-- **Cost.** One run per push, about 110 to 170 a day, and one per push to
-  a pull request. A cold build of the four sets took 129 s on a busy
-  64-core host and seconds warm; the hosted runner builds cold each time
-  (no cache), on 4 cores.
+- **Cost.** One run per push to main and one per push to a pull request.
+  A cold build of the four sets takes minutes (measured: the
+  comment above `timeout-minutes` in `main-build.yml`); the hosted runner
+  builds cold each time (no cache), on 4 cores.
 
 ## 10. The push run on main (`gate.yml`, 2026-12-29)
 
