@@ -50,11 +50,10 @@ the watchdog window as one image, so the generator cuts them before `precision.n
 other entry has the index it had in the table without the cut. Run row 27 as `TREE_ROWS=26,133`.
 
 **Older records and images.** An image holds the table of the commit it was built from: run it, and check its
-slices, with that table. The merge tool skips the filter check for a row a slice did not run, but it refuses a
-slice that ran entry 26 before the cut against this table: give it the table of the slice's commit
-(`git show <commit>:tools/cts/imx8mp-gles3-tree.txt > old-table.txt`, then `--table old-table.txt`).
-`imx8mp-gles3-acceptance.sh` has no `--table`, so run it for such a campaign from a checkout of a commit that
-has that table.
+slices, with that table. `imx8mp-gles3-merge.py` does the latter itself: without `--table`, when the slices name
+one commit, it reads the table from that commit and prints a `table:` line. If git cannot give that commit (a
+shallow clone, for one), the line says that the working tree's table is used: fetch the commit, or a slice that
+ran entry 26 before the cut is refused. `--table <file>` overrides both.
 
 **Sizing.** The budget is mustpass cases per entry. One boot runs one entry, and the WDOG1 window is 600 s
 (`CONFIG_GC_BOARD_WDOG_SECONDS=600`, `driver/samples/zephyr/deqp/boards/verdin_imx8mp_mimx8ml8_a53.conf`).
@@ -1016,7 +1015,8 @@ Rules that hold for every step:
     (exit 1). It fails on an entry in two slices, different commits, a row that does not fit the table, a case
     listed twice, a slice without verdict lines, an entry whose verdict is not `done` with rc 0 and resets
     absent or 0, and (without `--partial`) entries with no record: `no record: <n> of 134 entries (<span>), <k>
-    mustpass cases`. `--table` and `--mustpass` default to the committed files.
+    mustpass cases`. `--table` defaults to the table of the commit the slices name ("Older records and images"),
+    `--mustpass` to the committed file.
 
     Measured on the three Verdin slices, rechecked at the time of this edit against merge.py as it is since
     `0dbcf131` (the collision reading of "Failing names") and "cts: merge --check counts only real records":

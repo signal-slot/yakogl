@@ -23,6 +23,10 @@ Armadillo-X2 (i.MX 8M Plus, GC7000UL)` (--notpass: as a `# ` comment after the f
 
 The table (tools/cts/imx8mp-gles3-tree.txt) and the mustpass list give each entry's cases, matched as
 tools/cts/check-imx8mp-gles3-tree.py does (dEQP's filter: comma-separated patterns, '*' = any run, whole name).
+An image holds the table of the commit it was built from. Without --table, when the inputs name one commit,
+the table is that commit's (`git show <commit>:tools/cts/imx8mp-gles3-tree.txt` in this script's repository),
+else, when git cannot give it (shallow clone, no git, unknown commit), the working tree's. One `table: ...`
+line says which (--check: stdout; --notpass, --totals: stderr). --table wins and prints no such line.
 
 --notpass  `e<i>:<status> <case>` per mustpass case that is not Pass: NotSupported, QualityWarning,
            CompatibilityWarning, ResourceError, InternalError, Crash, Timeout or Fail, and `e<i>:NoResult
@@ -64,17 +68,52 @@ tools/cts/check-imx8mp-gles3-tree.py does (dEQP's filter: comma-separated patter
            A row whose fields are all '-' (board.sh tally's row for an entry a TREE_ROWS slice did not run)
            claims nothing when another input has a real row; with none it is a no-record entry.
 """
-import argparse, bisect, contextlib, fnmatch, io, os, re, shutil, sys, tempfile
+import argparse, bisect, contextlib, fnmatch, io, os, re, shutil, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+TABLE_NAME = 'imx8mp-gles3-tree.txt'
 
 
 def pattern_regexes(entry):
     return [re.compile('^' + '.*'.join(re.escape(x) for x in p.split('*')) + '$') for p in entry.split(',') if p]
 
 
+def table_lines(lines):
+    return [l.rstrip('\n') for l in lines if l.strip() and not l.lstrip().startswith('#')]
+
+
 def load_table(path):
-    return [l.rstrip('\n') for l in open(path) if l.strip() and not l.lstrip().startswith('#')]
+    return table_lines(open(path))
+
+
+def commit_file(commit, name):
+    """The text of the file `name` beside this script as `commit` has it, or None when git cannot give it."""
+    env = {k: v for k, v in os.environ.items() if k not in ('GIT_DIR', 'GIT_WORK_TREE')}
+    try:
+        p = subprocess.run(['git', '-C', HERE, 'show', '%s:./%s' % (commit, name)], capture_output=True, env=env)
+    except OSError:
+        return None
+    return p.stdout.decode('utf-8', 'replace') if p.returncode == 0 else None
+
+
+def resolve_table(path, dirs):
+    """(table entries, line that says which table, or None). `path` (--table) wins. Without it the table is
+    that of the one commit the slices name; with none or several (--check refuses those) the working tree's."""
+    if path:
+        return load_table(path), None
+    here = os.path.join(HERE, TABLE_NAME)
+    named = [c for c in (find_commit(d) for d in dirs if os.path.isdir(d)) if c]
+    if not named or not all(same_commit(named[0], c) for c in named):
+        return load_table(here), None
+    commit = max(named, key=len)
+    text = commit_file(commit, TABLE_NAME)
+    if text is None:
+        table = load_table(here)
+        return table, ('table: the working tree\'s tools/cts/%s, %d entries (commit %s of the slices is not '
+                       'available here)' % (TABLE_NAME, len(table), commit[:8]))
+    table = table_lines(text.splitlines())
+    return table, 'table: tools/cts/%s of commit %s, %d entries (the commit the slices name)' % (
+        TABLE_NAME, commit[:8], len(table))
 
 
 def entry_cases(table, mustpass_path):
@@ -181,7 +220,7 @@ def find_results(d):
     return os.path.join(d, found[0]) if len(found) == 1 else None
 
 
-def select_campaign(dirs, table, campaign=None):
+def select_campaign(dirs, campaign=None):
     """(kept dirs, messages, error). Slices naming more than one commit (or any commit other than `campaign`)
     are cut to the commit `campaign` (a prefix of 8+ hex digits). Slices of other commits are left out, one
     message each. Slices naming no commit are kept (the check reports them). No `campaign`: nothing changes, so
@@ -774,7 +813,7 @@ def do_totals(m, out):
 def run(argv, out=None):
     out = out or sys.stdout
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('--table', default=os.path.join(HERE, 'imx8mp-gles3-tree.txt'))
+    ap.add_argument('--table', help='default: the table of the commit the slices name')
     ap.add_argument('--mustpass', default=os.path.join(HERE, 'gles3-mustpass.txt'))
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument('--notpass', action='store_true')
@@ -790,13 +829,15 @@ def run(argv, out=None):
                     'slices of several commits are refused')
     ap.add_argument('dirs', nargs='+')
     a = ap.parse_args(argv)
-    table = load_table(a.table)
-    a.dirs, msgs, err = select_campaign(a.dirs, table, a.campaign)
+    a.dirs, msgs, err = select_campaign(a.dirs, a.campaign)
     if err:
         print('error:', err, file=sys.stderr)
         return 2
     for l in msgs:
         print(l, file=sys.stderr)
+    table, note = resolve_table(a.table, a.dirs)
+    if note:
+        print(note, file=sys.stdout if a.check else sys.stderr)
     decl_problems = []
     declared = load_shortfalls(a.causes, decl_problems)
     m = Merge(table, entry_cases(table, a.mustpass), a.dirs, load_causes(a.causes), declared)
@@ -1185,6 +1226,56 @@ def selftest():
         expect('over: an unnamed extra stays out of the pass total', row == [['e3', '1', '2', '1', '0', '0', '0', '0']])
         rc, out, _ = call(*base_args, '--check', '--partial', OP)
         expect('over: an unnamed extra is still counted in one info line', rc == 0 and 'info: e3 began 1 case(s)' in out)
+
+        # without --table: the table of the commit the slices name, from the repository the script is in
+        repo = os.path.join(root, 'repo')
+        cts = os.path.join(repo, 'tools', 'cts')
+        os.makedirs(cts)
+        script = shutil.copy(os.path.abspath(__file__), cts)
+        then, now = ['dEQP-GLES3.d.*', 'dEQP-GLES3.e.*'], ['dEQP-GLES3.d.0', 'dEQP-GLES3.e.*', 'dEQP-GLES3.d.*']
+        env = {k: v for k, v in os.environ.items() if k not in ('GIT_DIR', 'GIT_WORK_TREE')}
+
+        def git(*argv):
+            return subprocess.run(['git', '-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t.invalid',
+                                   '-c', 'commit.gpgsign=false'] + list(argv),
+                                  check=True, capture_output=True, text=True, env=env).stdout.strip()
+
+        def script_call(*argv):
+            p = subprocess.run([sys.executable, '-I', script, '--mustpass', must] + list(argv),
+                               capture_output=True, text=True, env=env)
+            return p.returncode, p.stdout, p.stderr
+
+        work_table = os.path.join(cts, TABLE_NAME)
+        git('init', '-q')
+        open(work_table, 'w').write('\n'.join(then) + '\n')
+        git('add', '-A')
+        git('commit', '-q', '-m', 'campaign')
+        built = git('rev-parse', 'HEAD')
+        open(work_table, 'w').write('\n'.join(now) + '\n')      # an entry split after the image was built
+        rows = [(0, then[0], 5, 5, 0, 0, 0, 0, '-'), (1, then[1], 1, 1, 0, 0, 0, 0, '-')]
+        CT1 = slice_('commit-table', built, [rows[0]])
+        CT2 = slice_('commit-table-8', built[:8], [rows[1]])
+        line = 'table: tools/cts/%s of commit %s, 2 entries' % (TABLE_NAME, built[:8])
+        rc, out, _ = script_call('--check', CT1, CT2)
+        expect('no --table: --check takes the table of the slices\' commit and says so',
+               rc == 0 and out.startswith(line) and '2 entries with a record: OK' in out)
+        rc, out, err = script_call('--totals', CT1, CT2)
+        expect('no --table: --totals names the table on stderr only',
+               rc == 0 and line in err and not re.search('^table: ', out, re.M) and 'no record: 0 of 2' in out)
+        rc, out, err = script_call('--table', work_table, '--check', CT1, CT2)
+        expect('--table wins over the commit\'s table, no table line',
+               rc == 1 and 'entry 0 filter differs from the table' in out and
+               not re.search('^table: ', out + err, re.M))
+        gone = 'c' * 40
+        NA = slice_('commit-gone', gone, rows)
+        rc, out, _ = script_call('--check', NA)
+        expect('commit not available: the working tree\'s table, said so, the mismatch explained',
+               rc == 1 and out.startswith('table: the working tree\'s tools/cts/%s, 3 entries (commit cccccccc of '
+                                          'the slices is not available here)' % TABLE_NAME)
+               and 'entry 0 filter differs from the table' in out)
+        rc, out, _ = script_call('--check', '--partial', CT1, slice_('commit-other', gone, [dash(0)]))
+        expect('two commits without --table: still refused, no commit\'s table taken',
+               rc == 1 and 'different commits' in out and not re.search('^table: ', out, re.M))
     finally:
         shutil.rmtree(root, ignore_errors=True)
     print('selftest: %s' % ('FAILED (%d)' % len(fails) if fails else 'OK'))

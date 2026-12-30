@@ -28,7 +28,8 @@
 #
 #   c1  imx8mp-gles3-merge.py --check over the campaign's slice directories
 #       exits 0 and prints '<n> entries with a record: OK', <n> the number of
-#       entries of tools/cts/imx8mp-gles3-tree.txt (its 'info:' lines are
+#       entries of tools/cts/imx8mp-gles3-tree.txt at the campaign commit (the
+#       working tree's when git cannot give it; its 'info:' lines are
 #       notes, never a failure). A slice may be the Verdin's
 #       (board.sh imx8mp lines) or the Armadillo-X2's (board.sh x2 lines,
 #       kexec-dev: rows of this campaign by the owner's decision of
@@ -202,7 +203,10 @@ elif [ -n "$unmarked" ]; then
 else
 	out=$(tool imx8mp-gles3-merge.py --check "${dirs[@]}" 2>&1)
 	rc=$?
-	n=$(grep -cvE '^[[:space:]]*(#|$)' "$CTS/imx8mp-gles3-tree.txt")
+	# the table merge takes: the campaign commit's, else (commit not available) the working tree's
+	table=$(git -C "$ROOT" show "$CFULL:tools/cts/imx8mp-gles3-tree.txt" 2>/dev/null) ||
+		table=$(cat "$CTS/imx8mp-gles3-tree.txt")
+	n=$(grep -cvE '^[[:space:]]*(#|$)' <<<"$table")
 	if [ $rc -eq 0 ] && grep -q " $n entries with a record: OK" <<<"$out"; then
 		res 1 ok "$n entries with a record: OK (${#dirs[@]} slice dirs, $nx2 measured on the Armadillo-X2)"
 	else

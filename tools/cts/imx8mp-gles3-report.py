@@ -74,7 +74,9 @@ def declared_campaign(path=CAMPAIGN_FILE):
 
 
 def merge(mode, args):
-    cmd = [sys.executable, MERGE, '--table', args.table, '--mustpass', args.mustpass, mode, *args.dirs]
+    cmd = [sys.executable, MERGE, '--mustpass', args.mustpass, mode, *args.dirs]
+    if args.table is not None:
+        cmd[2:2] = ['--table', args.table]
     if args.causes is not None:
         cmd[2:2] = ['--causes', args.causes]
     p = subprocess.run(cmd, capture_output=True, text=True)
@@ -159,7 +161,7 @@ def totals(args):
     entries: begun 0, none = mustpass), their sum, the raw record sum (merge --totals' total row), the
     no-record tuple (count, entries, span, mustpass cases) and the merge module's problems."""
     mod = load_merge()
-    table = mod.load_table(args.table)
+    table = mod.resolve_table(args.table, args.dirs)[0]
     per = mod.entry_cases(table, args.mustpass)
     mg = mod.Merge(table, per, args.dirs)
     rows, raw = [], [0] * 7
@@ -324,7 +326,7 @@ def names_block(args):
     outside the entry's mustpass cases is marked '(outside the mustpass list)'. 'unnamed' is not Pass minus the
     named lines: cases the record only counts (a NotSupported, or Fails beyond the 240-name cap)."""
     mod = load_merge()
-    table = mod.load_table(args.table)
+    table = mod.resolve_table(args.table, args.dirs)[0]
     per = mod.entry_cases(table, args.mustpass)
     lines = [NAMES_HEAD]
     for d in sorted(args.dirs, key=slice_order):
@@ -389,7 +391,7 @@ def names_block(args):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('--table', default=os.path.join(HERE, 'imx8mp-gles3-tree.txt'))
+    ap.add_argument('--table', help="default: the table of the commit the slices name (merge's rule)")
     ap.add_argument('--mustpass', default=os.path.join(HERE, 'gles3-mustpass.txt'))
     ap.add_argument('--date', default=datetime.date.today().isoformat(), help='date of the drafts (default: today)')
     ap.add_argument('--names', action='store_true',
@@ -407,7 +409,7 @@ def main():
         args.campaign = declared_campaign()
     elif args.campaign == 'all':
         args.campaign = None
-    args.dirs, msgs, err = mod.select_campaign(args.dirs, mod.load_table(args.table), args.campaign)
+    args.dirs, msgs, err = mod.select_campaign(args.dirs, args.campaign)
     if err:
         if declared:
             err += ' (the campaign declared in tools/cts/imx8mp-gles3-campaign.txt; --campaign SHA8 or all reads others)'
@@ -415,6 +417,9 @@ def main():
         return 2
     for l in msgs:
         print(l, file=sys.stderr)
+    note = mod.resolve_table(args.table, args.dirs)[1]
+    if note:
+        print(note, file=sys.stderr)
 
     rc_c, out_c, err_c = merge('--check', args)
     problems = [nice(l[5:].strip()) for l in out_c.splitlines() if l.startswith('FAIL:')]
