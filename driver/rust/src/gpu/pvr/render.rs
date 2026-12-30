@@ -56,6 +56,10 @@ pub const CCCB_SIZE: u32 = 32 * 1024;
 const FW_LINE: u32 = 128;
 /// One geometry UFO word per in-flight kick, indexed by the kick sequence.
 pub const GEOM_UFO_SLOTS: u32 = 16;
+/// Where the UPDATE behind a 3D_PR writes, in the block of the fragment
+/// fence word (`fufo_off`, 8 bytes): the word after it. Nothing tests or
+/// reads this word ([`submit`] says why it must not be the timeline).
+const FUFO_PR_DONE: u32 = 4;
 /// Two PBE register words per colour attachment in this firmware's 3D
 /// command, four dwords apart (measured on the board).
 const PBE_STRIDE_DW: usize = 4;
@@ -436,7 +440,7 @@ pub struct YdPvrRenderCfg {
     /// Hand the firmware its partial render: the geometry command's PR fence
     /// words and, per kick, a FENCE_PR, a 3D_PR (a copy of the 3D command,
     /// or built from the kick's `frag_pr` when that is filled) and an
-    /// UPDATE on a geometry timeline word
+    /// UPDATE; the PR fences test a timeline word only the geometry writes
     /// (`CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER`; docs/notes/pvr-render-pool.md,
     /// "Design: the firmware's partial render"). Without it every command
     /// and word is what it was without the knob.
@@ -732,9 +736,10 @@ pub fn ctx_init(k: &mut YdPvrKm, r: &mut YdPvrRender) {
     // would never match again. The word after the slots is the geometry
     // timeline of the partial render (`partial_render`, Option A of
     // docs/notes/pvr-render-pool.md, "Design: the firmware's partial
-    // render"): monotonic, one UPDATE per geometry command, referenced only
-    // by the PR fences, so the slot ring's wrap cannot move it away from the
-    // value a pending partial render waits for.
+    // render"): monotonic, written only by one UPDATE per geometry command
+    // and tested only by the PR fences, so neither the slot ring's wrap nor
+    // an older kick's fragments can move it away from the value a pending
+    // partial render waits for.
     r.gufo_off = fw_alloc(k, 4 * GEOM_UFO_SLOTS + 4);
     r.fcccb_off = fw_alloc(k, CCCB_SIZE);
     r.fcccbctl_off = fw_alloc(k, CCCB_CTL_SIZE as u32);
@@ -1636,10 +1641,11 @@ pub fn submit(k: &mut YdPvrKm, r: &mut YdPvrRender, kick: &PvrRenderKick, fence_
     let gufo_base = k.heap_fwaddr(r.gufo_off);
     let gufo_fa = gufo_base + geom_ufo_slot(seq) * 4;
     // With the partial-render knob: the geometry timeline word (the word
-    // after the UFO slots, ctx_init) and the invariant it keeps, timeline
-    // == seq exactly when this kick's geometry phase has run. The PR fences
-    // use it exactly as upstream uses its single sync timeline: the geometry
-    // command references seq - 1, the fragment PR fence references seq
+    // after the UFO slots, ctx_init). Only the geometry CCB writes it, in
+    // kick order, so it never goes back: it is seq - 1 while this kick's
+    // geometry runs and at least seq from then on. The PR fences use it as
+    // upstream uses its geometry queue's timeline: the geometry command
+    // references seq - 1, the fragment PR fence references seq
     // (Linux drm/imagination pvr_queue.c, "Holds the TA/3D fence value to
     // allow the 3D partial render command to go through"; Mesa srvkm
     // pvr_arch_srv_job_render.c:531-569). Option A of docs/notes/
@@ -1693,11 +1699,11 @@ pub fn submit(k: &mut YdPvrKm, r: &mut YdPvrRender, kick: &PvrRenderKick, fence_
         r.gwo = gwo;
     }
 
-    // FRAG: with the knob the PR trio FENCE_PR + 3D_PR + UPDATE (geometry
-    // timeline), then FENCE (geometry UFO) + RGXFWIF_CMD3D (80 dwords; past
-    // CMDTA3D_SHARED a value from DDK capture; the 3D_PR body is a copy of
-    // it, or with a filled `frag_pr` that copy with the PR's PBE and EOT
-    // words) + UPDATE (fragment UFO = seq).
+    // FRAG: with the knob the PR trio FENCE_PR (geometry timeline) + 3D_PR +
+    // UPDATE (a word of its own), then FENCE (geometry UFO) + RGXFWIF_CMD3D
+    // (80 dwords; past CMDTA3D_SHARED a value from DDK capture; the 3D_PR
+    // body is a copy of it, or with a filled `frag_pr` that copy with the
+    // PR's PBE and EOT words) + UPDATE (fragment UFO = seq).
     {
         let f = &kick.frag;
         let mut dk = [0u32; 80];
@@ -1819,21 +1825,31 @@ pub fn submit(k: &mut YdPvrKm, r: &mut YdPvrRender, kick: &PvrRenderKick, fence_
         if pr {
             // The partial-render trio first, the order of Linux
             // drm/imagination's fragment queue (pvr_queue.c:698-737):
-            // FENCE_PR on the geometry timeline at seq (satisfied exactly
-            // when this kick's geometry UPDATE has run), the 3D_PR, and its
+            // FENCE_PR on the geometry timeline at seq (a ">=" test, met
+            // once this kick's geometry UPDATE has run), the 3D_PR, and its
             // UPDATE. Without a filled `frag_pr` the 3D_PR body is a byte
             // copy of the 3D command below: for an ordinary single-pass
             // render Mesa builds it exactly so - same attachments, same EOT
             // data, same Z/S and background words (pvr_arch_cmd_buffer.c:
             // 1736-1747, pvr_arch_job_render.c:1353-1407); with one it is
             // `dk_pr` above. The firmware never executes it unless a partial
-            // render is pending. Its UPDATE rewrites the timeline with the
-            // same seq (not seq + 1: the next kick's geometry fence names
-            // seq by equality, and the firmware's UFO test is an equality
-            // test, ctx_init) - a no-op while no partial render is pending.
+            // render is pending.
+            //
+            // The UPDATE behind it runs once per kick, after the geometry,
+            // whether or not a partial render did; a partial render itself
+            // runs no UPDATE (the firmware traces of tools/cts/log/
+            // 2026-12-30-am62p-gltest-7b443bde-pr-final217/). By then later
+            // kicks' geometries may have finished, so it must not write the
+            // timeline: it would take it back below what a later FENCE_PR
+            // needs, and that kick would wait for ever (tools/cts/log/
+            // 2026-12-30-am62p-gltest-bbe61da5-pr-regress/). It writes
+            // FUFO_PR_DONE, which no fence tests, as upstream's writes the
+            // fragment queue's own timeline and not the geometry queue's
+            // that the PR fences test (pvr_queue.c:718-737).
+            let pr_done_fa = k.heap_fwaddr(r.fufo_off) + FUFO_PR_DONE;
             ring_put(k, fring, &mut fwo, CCB_CMD_TYPE_FENCE_PR, seq, &ufo_bytes(timeline_fa, seq));
             ring_put(k, fring, &mut fwo, CCB_CMD_TYPE_3D_PR, seq, &words_bytes::<80, 320>(&dk_pr));
-            ring_put(k, fring, &mut fwo, CCB_CMD_TYPE_UPDATE, seq, &ufo_bytes(timeline_fa, seq));
+            ring_put(k, fring, &mut fwo, CCB_CMD_TYPE_UPDATE, seq, &ufo_bytes(pr_done_fa, seq));
         }
         // The FENCE on the geometry UFO first: the firmware schedules a 3D as
         // soon as its kick arrives, so without it the 3D can run before the
@@ -4853,9 +4869,10 @@ mod submit_tests {
     //! (docs/notes/pvr-render-pool.md, "Design: the firmware's partial
     //! render", host tests): with the knob, the fragment CCB of one kick
     //! holds, in this order, FENCE_PR {timeline, seq}, 3D_PR (the 3D
-    //! command's size and words), UPDATE, then FENCE, 3D, UPDATE, and the
-    //! geometry command's PR fence words are {timeline, seq - 1}. Without
-    //! the knob, the bytes are today's (the km render record unchanged).
+    //! command's size and words), UPDATE (a word no fence tests), then
+    //! FENCE, 3D, UPDATE, and the geometry command's PR fence words are
+    //! {timeline, seq - 1}. Without the knob, the bytes are today's (the km
+    //! render record unchanged).
     //! Today's code fails the first test: it is the design's known negative.
     use super::*;
     use crate::gpu::pvr::km::YdPvrKmOps;
@@ -5067,9 +5084,10 @@ mod submit_tests {
     const GEOM_BYTES: [u32; 2] = [16 + 64 + 16 + 16, 16 + 64 + 16 + 16 + 16 + 16];
     const FRAG_BYTES: [u32; 2] = [16 + 16 + 16 + 320 + 16 + 16, 2 * (16 + 16 + 16 + 320 + 16 + 16)];
 
-    /// With the knob: the fragment CCB gains FENCE_PR + 3D_PR + UPDATE on
-    /// the geometry timeline before today's trio, and the geometry command
-    /// carries {timeline, seq - 1} and a second UPDATE to the timeline.
+    /// With the knob: the fragment CCB gains FENCE_PR (on the geometry
+    /// timeline) + 3D_PR + UPDATE (on a word of its own, FUFO_PR_DONE)
+    /// before today's trio, and the geometry command carries
+    /// {timeline, seq - 1} and a second UPDATE to the timeline.
     /// Today's code fails this test (the design's known negative).
     #[test]
     fn with_the_knob_the_pr_trio_comes_first_on_both_ccbs() {
@@ -5112,18 +5130,149 @@ mod submit_tests {
 
         // The fragment PR trio: FENCE_PR waits at the timeline's value seq,
         // the 3D_PR is the 3D command's own bytes (its size 320), and the
-        // UPDATE rewrites the timeline with the same seq.
+        // UPDATE writes seq to the word after the fragment fence.
         let fp = &f[6];
         assert_eq!((fp.1, fp.2.len()), (16, 4));
         assert_eq!(Rig::ufo(&fp.2), (timeline, 2));
         assert_eq!((f[7].1, f[7].2.len()), (320, 80));
         assert_eq!(f[7].2, f[10].2, "the 3D_PR body is the 3D command's");
         assert!(f[7].2.iter().any(|&w| w != 0), "the copy carries the kick's words");
-        assert_eq!(Rig::ufo(&f[8].2), (timeline, 2));
+        assert_eq!(Rig::ufo(&f[8].2), (t.k.heap_fwaddr(FUFO) + FUFO_PR_DONE, 2));
         // And today's trio after it, unchanged: FENCE on the kick's own
         // geometry slot, 3D, UPDATE on the fragment UFO.
         assert_eq!(Rig::ufo(&f[9].2), (gufo_base + geom_ufo_slot(2) * 4, 2));
         assert_eq!(Rig::ufo(&f[11].2), (t.k.heap_fwaddr(FUFO), 2));
+    }
+
+    /// What the firmware does with the queued kicks' fences and updates: its
+    /// words by address, and the words the partial-render fences test (a
+    /// FENCE_PR's and the geometry command's), which no write may lower.
+    #[derive(Clone)]
+    struct FwWords {
+        words: std::collections::BTreeMap<u32, u32>,
+        tested: std::collections::BTreeSet<u32>,
+    }
+
+    impl FwWords {
+        fn get(&self, addr: u32) -> u32 {
+            self.words.get(&addr).copied().unwrap_or(0)
+        }
+        /// An UPDATE command: `Err` when it lowers a tested word.
+        fn update(&mut self, body: &[u32]) -> Result<(), String> {
+            let (addr, value) = Rig::ufo(body);
+            let was = self.words.insert(addr, value).unwrap_or(0);
+            if self.tested.contains(&addr) && value < was {
+                return Err(format!("the tested word {addr:#x} goes back from {was} to {value}"));
+            }
+            Ok(())
+        }
+    }
+
+    type Cmd = (u32, u32, Vec<u32>);
+
+    /// `n` kicks queued with the knob on: each kick's commands in the
+    /// geometry and in the fragment ring, and the words before any ran.
+    fn queued_kicks(n: u32) -> (Vec<Vec<Cmd>>, Vec<Vec<Cmd>>, FwWords) {
+        let mut t = rig(1);
+        for tag in 1..=n {
+            let mut f = 0u32;
+            assert_eq!(submit(&mut t.k, &mut t.r, &kick(tag), &mut f), 0, "log:\n{}", t.log());
+            assert_eq!(f, tag);
+        }
+        let per_kick = |cmds: Vec<Cmd>| cmds.chunks(cmds.len() / n as usize).map(<[Cmd]>::to_vec).collect::<Vec<_>>();
+        let (g, f) = (per_kick(t.cmds(GCCCB, t.r.gwo)), per_kick(t.cmds(FCCCB, t.r.fwo)));
+        let mut tested = std::collections::BTreeSet::new();
+        for c in g.iter().chain(&f).flatten() {
+            if c.0 == CCB_CMD_TYPE_GEOM {
+                tested.insert(c.2[13]);
+            } else if c.0 == CCB_CMD_TYPE_FENCE_PR {
+                tested.insert(Rig::ufo(&c.2).0);
+            }
+        }
+        (g, f, FwWords { words: Default::default(), tested })
+    }
+
+    /// One kick's geometry: while it runs, its own partial-render fence must
+    /// hold (the firmware's special PR check is an equality,
+    /// rgx_fwif_sf.h MAIN 79), or an out-of-memory event finds no partial
+    /// render to run; then its UPDATEs.
+    fn run_geometry(w: &mut FwWords, cmds: &[Cmd]) -> Result<(), String> {
+        let geom = &cmds[0].2;
+        if w.get(geom[13]) != geom[14] {
+            return Err(format!("the geometry's PR fence needs {}, is {}", geom[14], w.get(geom[13])));
+        }
+        cmds[1..].iter().try_for_each(|c| w.update(&c.2))
+    }
+
+    /// One kick's fragment commands: a FENCE_PR passes at its value or above
+    /// (MAIN 19), a FENCE at its value (MAIN 17). The UPDATE behind the 3D_PR
+    /// runs whether or not a partial render did.
+    fn run_fragment(w: &mut FwWords, cmds: &[Cmd]) -> Result<(), String> {
+        for c in cmds {
+            let (addr, value) = Rig::ufo(&c.2);
+            match c.0 {
+                CCB_CMD_TYPE_FENCE_PR if w.get(addr) < value => {
+                    return Err(format!("FENCE_PR needs {value}, is {}: the queue never moves", w.get(addr)));
+                }
+                CCB_CMD_TYPE_FENCE if w.get(addr) != value => {
+                    return Err(format!("FENCE needs {value}, is {}", w.get(addr)));
+                }
+                CCB_CMD_TYPE_UPDATE => w.update(&c.2)?,
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// The order of the AM62P stop (tools/cts/log/
+    /// 2026-12-30-am62p-gltest-bbe61da5-pr-regress/, "What the dump shows"),
+    /// N = 3: the firmware has passed the FENCE_PRs of N - 2 and N - 1, the
+    /// geometry of N finishes, then the UPDATEs of the fragments of N - 2 and
+    /// N - 1 run. No word a partial-render fence tests goes back, and the
+    /// FENCE_PR of N is met. With the UPDATE behind the 3D_PR on the geometry
+    /// timeline, as it was, these took it from 3 to 1 and 2, and kick 3
+    /// waited for ever.
+    #[test]
+    fn a_geometry_ahead_of_two_queued_fragments_keeps_its_fence_pr_met() {
+        let (g, f, mut w) = queued_kicks(3);
+        assert_eq!(w.tested.len(), 1, "one timeline");
+        let mut errors = Vec::new();
+        for k in &g {
+            errors.extend(run_geometry(&mut w, k).err());
+        }
+        for c in f[..2].iter().flatten().filter(|c| c.0 == CCB_CMD_TYPE_UPDATE) {
+            errors.extend(w.update(&c.2).err());
+        }
+        errors.extend(run_fragment(&mut w, &f[2]).err());
+        assert!(errors.is_empty(), "{errors:#?}");
+    }
+
+    /// The same for every order the two queues allow for four kicks (a
+    /// kick's fragments after its geometry): no tested word goes back, no
+    /// fence is left unmet, and each geometry's own PR fence holds while it
+    /// runs, whichever fragments finish meanwhile.
+    #[test]
+    fn no_order_of_the_two_queues_moves_the_timeline_back() {
+        fn walk(g: &[Vec<Cmd>], f: &[Vec<Cmd>], w: &FwWords, at: (usize, usize), orders: &mut u32) {
+            if at.1 == f.len() {
+                *orders += 1;
+                return;
+            }
+            if at.0 < g.len() {
+                let mut w = w.clone();
+                run_geometry(&mut w, &g[at.0]).unwrap_or_else(|e| panic!("after {at:?} (geometries, fragments): {e}"));
+                walk(g, f, &w, (at.0 + 1, at.1), orders);
+            }
+            if at.1 < at.0 {
+                let mut w = w.clone();
+                run_fragment(&mut w, &f[at.1]).unwrap_or_else(|e| panic!("after {at:?} (geometries, fragments): {e}"));
+                walk(g, f, &w, (at.0, at.1 + 1), orders);
+            }
+        }
+        let (g, f, w) = queued_kicks(4);
+        let mut orders = 0;
+        walk(&g, &f, &w, (0, 0), &mut orders);
+        assert!(orders > 1, "more than one order was tried");
     }
 
     /// Kicks of one size that have not completed (#42: the levels of a
@@ -6149,10 +6298,12 @@ mod submit_tests {
     /// Apart from the `ui32ExtJobRef` dwords, the carveout after three kicks
     /// (knob off and on) is the bytes the code wrote before the field was
     /// written: the hashes were taken from the parent of the commit that
-    /// added the write, where the field was zero.
+    /// added the write, where the field was zero. The knob-on one was taken
+    /// again when the UPDATE behind the 3D_PR moved from the timeline to
+    /// FUFO_PR_DONE.
     #[test]
     fn apart_from_the_ext_job_ref_every_byte_is_as_before() {
-        for (knob, before) in [(0u32, 5242436709775769920u64), (1, 6689609043291008108u64)] {
+        for (knob, before) in [(0u32, 5242436709775769920u64), (1, 5461868644123602061u64)] {
             let mut t = rig(knob);
             for tag in 1..=3u32 {
                 let mut f = 0u32;
