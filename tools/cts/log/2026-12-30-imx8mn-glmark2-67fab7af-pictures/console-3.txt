@@ -1,0 +1,127 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-imx8mn-glmark2-67fab7af-pictures: the i.MX 8M Nano EVK console (UART2) of run 3, build use-vbo=false alone, stopped by hand after its first dump; the frame dump's rows and end lines are left out
+
+U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+DDRINFO: start DRAM init
+DDRINFO: DRAM rate 3200MTS
+DDRINFO:ddrphy calibration done
+DDRINFO: ddrmix config done
+SEC0:  RNG instantiated
+Normal Boot
+Trying to boot from BOOTROM
+Boot Stage: Primary boot
+image offset 0x0, pagesize 0x200, ivt offset 0x0
+Failed to find node!, err: -1!
+Failed to find node!, err: -1!
+jog: full U-Boot
+
+
+U-Boot 2026.04-g35ccdb119a1d-dirty (Dec 28 2026 - 09:30:09 +0900)
+
+Reset cause: POR
+
+CPU:   NXP i.MX8MNano Quad Rev1.0 A53 at 1200 MHz
+CPU:   Consumer temperature grade (0C to 95C) at 44C
+Model: NXP i.MX8MNano EVK board
+DRAM:  2 GiB
+optee optee: OP-TEE api uid mismatch
+Core:  216 devices, 31 uclasses, devicetree: separate
+MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+Loading Environment from MMC... Reading from MMC(2)... OK
+In:    serial
+Out:   serial
+Err:   serial
+SEC0:  RNG instantiated
+switch to partitions #0, OK
+mmc2(part 0) is current device
+flash target is MMC:2
+Fastboot: Normal
+Normal Boot
+Hit any key to stop autoboot: 0Hit any key to stop autoboot: 0
+Net:   eth0: ethernet@30be0000
+
+u-boot=> <INTERRUPT>
+u-boot=>  <INTERRUPT>
+u-boot=>  <INTERRUPT>
+u-boot=>  <INTERRUPT>
+u-boot=>  <INTERRUPT>
+u-boot=> <INTERRUPT>
+u-boot=> fatload mmc 2:1 0x60000000 /yakogl/zephyr.bin
+13544752 bytes read in 72 ms (179.4 MiB/s)
+u-boot=> crc32 0x60000000 0xcead30
+crc32 for 60000000 ... 60cead2f ==> 763f1fac
+u-boot=> dcache off
+u-boot=> icache off
+u-boot=> sleep 8; go 0x60000000
+$Gsample: build tree=67fab7af7 table=6c5b8a70
+gc_power: imx8mn gpu at 0x38000000, ccm 0x30380000, gpc 0x303a0000, src pulsed
+gc_power: step 1 pll, roots
+gc_power: GPU PLL: 1200000000 Hz (programmed)
+gc_power: step 2 gates
+gc_power: step 3 gpumix
+gc_power: step 4 src reset
+gc_power: step 5 handshake
+gc_power: GPC: gpumix on
+gc_power: step 6 settle
+gc_power: imx8mn gpu power: roots 0xf gates 0x3 was_down 0x0 adb_no_ack false reset true
+gc_power: imx8mn power-up rc=0
+I: identity 0x14010000: GC7000 rev 0x6203 product 0x70003 customer 0x4 eco 0 (built 20180816 09364500)
+I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+I: GC7000 bring-up milestone 1 complete (Rust; core clock 600000000 Hz, carveout 0x80000000+240M)
+*** Booting Zephyr OS build af17c0c8aa2a ***
+yk-record: 594b0502 000000a1 000000b7 00000002
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+Secondary CPU core 1 (MPID:0x1) is up
+Secondary CPU core 2 (MPID:0x2) is up
+Secondary CPU core 3 (MPID:0x3) is up
+glmark2: upstream 22c527cb0556f3a1ac4445aaa52cc532760928d5 (2023.01), size 800x600, args "-b build:use-vbo=false -b build:use-vbo=false -b build:use-vbo=false"
+yk-record: 594b0503 00000101 000000fa 00000003
+yk-record: 594b0504 00000101 00000103 00000004
+yk-record: 594b0505 00000102 0000010b 00000005
+I: carveout: 0x80000000 (240 MiB) at 0x70e00000
+yk-record: 594b0506 00000103 0000011c 00000006
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+yk-record: 594b0507 00000104 0000015d 00000007
+I: mmu: MTLB at 0x80000000, carveout 0x80000000+245760K identity-mapped in 60 slave tables
+yk-record: 594b0508 00000105 0000017d 00000008
+I: irq 35 connected
+yk-record: 594b0509 00000106 00000189 00000009
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+yk-record: 594b050a 00000107 0000019f 0000000a
+I: fe: running the idle loop at 0x80044000 (WAIT 18310 cycles)
+yk-record: 594b050b 00000108 000001b2 0000000b
+I: render service up: 30 events, pool 245376 KiB free
+glmark2: window 800x600, stride 3200, 4 bytes a pixel
+E: invalid file name!!
+yk-record: 594b050c 00000101 000001d7 0000000c
+yk-record: 594b050d 00000101 000001df 0000000d
+I: osal(gc): ready
+=======================================================
+    glmark2 2023.01
+=======================================================
+    OpenGL Information
+    GL_VENDOR:      Signal Slot
+    GL_RENDERER:    Vivante GC7000UL (YakoGL)
+    GL_VERSION:     OpenGL ES 2.0 YakoGL
+    Surface Config: buf=32 r=8 g=8 b=8 a=8 depth=24 stencil=8 samples=0
+    Surface Size:   800x600 windowed
+=======================================================
+glmark2-mem: entry 0 before setup: osal(gc) mem: pool live 10341632, handed out once 10341632 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 240923392 bytes
+[build] use-vbo=false:glmark2: the window is double-buffered by EGL (shown by the swap)
+I: eglSwapBuffers: the display refused the window's buffer: -134
+
+ FPS: 7 FrameTime: 157.581 ms
+glmark2-frame: [build] use-vbo=false: 2194 frames; us per frame: gl 2632, swap 1909, show 5, other 5, frame 4551; gpu job times: absent; g 4.630 ms
+glmark2-steps: [build] use-vbo=false: us per frame: program 32, uniforms 7, attribs 698, textures 10, state 4, back rest 18, back ds 0, back textures 7, back frame 11, back uniforms 6, back vertex 1560, back emit 154; sum 2513; untimed laps 0
+glmark2-counters: [build] use-vbo=false: absent
+glmark2-picture: [build] use-vbo=false: 800x600; probes c a4a4a4ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 e7cb, crc16q 7359; mean 12 12 12; black no
+glmark2-mem: entry 0 end: osal(gc) mem: pool live 14181632, handed out once 14194368 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 237070656 bytes
+glmark2-mem: entry 1 before setup: osal(gc) mem: pool live 14181632, handed out once 14194368 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 237070656 bytes
+[build] use-vbo=false:

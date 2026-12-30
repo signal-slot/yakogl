@@ -1,0 +1,323 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-imx8mn-glmark2-67fab7af-pictures: the i.MX 8M Nano EVK console (UART2) of run 2, the scenes run 1 had not brought over whole (and shadow again), stopped by hand in the last scene of its first round; the frame dump's rows and end lines are left out
+
+U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+DDRINFO: start DRAM init
+DDRINFO: DRAM rate 3200MTS
+DDRINFO:ddrphy calibration done
+DDRINFO: ddrmix config done
+SEC0:  RNG instantiated
+Normal Boot
+Trying to boot from BOOTROM
+Boot Stage: Primary boot
+image offset 0x0, pagesize 0x200, ivt offset 0x0
+Failed to find node!, err: -1!
+Failed to find node!, err: -1!
+jog: full U-Boot
+
+
+U-Boot 2026.04-g35ccdb119a1d-dirty (Dec 28 2026 - 09:30:09 +0900)
+
+Reset cause: POR
+
+CPU:   NXP i.MX8MNano Quad Rev1.0 A53 at 1200 MHz
+CPU:   Consumer temperature grade (0C to 95C) at 43C
+Model: NXP i.MX8MNano EVK board
+DRAM:  2 GiB
+optee optee: OP-TEE api uid mismatch
+Core:  216 devices, 31 uclasses, devicetree: separate
+MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+Loading Environment from MMC... Reading from MMC(2)... OK
+In:    serial
+Out:   serial
+Err:   serial
+SEC0:  RNG instantiated
+switch to partitions #0, OK
+mmc2(part 0) is current device
+flash target is MMC:2
+Fastboot: Normal
+Normal Boot
+Hit any key to stop autoboot: 0Hit any key to stop autoboot: 0
+Net:   eth0: ethernet@30be0000
+
+u-boot=> <INTERRUPT>
+u-boot=>  <INTERRUPT>
+u-boot=>  <INTERRUPT>
+u-boot=>  <INTERRUPT>
+u-boot=> <INTERRUPT>
+u-boot=> fatload mmc 2:1 0x60000000 /yakogl/zephyr.bin
+13544752 bytes read in 54 ms (239.2 MiB/s)
+u-boot=> crc32 0x60000000 0xcead30
+crc32 for 60000000 ... 60cead2f ==> 4c08de92
+u-boot=> dcache off
+u-boot=> icache off
+u-boot=> sleep 8; go 0x60000000
+$Gsample: build tree=67fab7af7 table=6c5b8a70
+gc_power: imx8mn gpu at 0x38000000, ccm 0x30380000, gpc 0x303a0000, src pulsed
+gc_power: step 1 pll, roots
+gc_power: GPU PLL: 1200000000 Hz (programmed)
+gc_power: step 2 gates
+gc_power: step 3 gpumix
+gc_power: step 4 src reset
+gc_power: step 5 handshake
+gc_power: GPC: gpumix on
+gc_power: step 6 settle
+gc_power: imx8mn gpu power: roots 0xf gates 0x3 was_down 0x0 adb_no_ack false reset true
+gc_power: imx8mn power-up rc=0
+I: identity 0x14010000: GC7000 rev 0x6203 product 0x70003 customer 0x4 eco 0 (built 20180816 09364500)
+I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+I: GC7000 bring-up milestone 1 complete (Rust; core clock 600000000 Hz, carveout 0x80000000+240M)
+*** Booting Zephyr OS build af17c0c8aa2a ***
+yk-record: 594b0502 000000a1 000000b7 00000002
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+Secondary CPU core 1 (MPID:0x1) is up
+Secondary CPU core 2 (MPID:0x2) is up
+Secondary CPU core 3 (MPID:0x3) is up
+glmark2: upstream 22c527cb0556f3a1ac4445aaa52cc532760928d5 (2023.01), size 800x600, args "-b terrain -b refract -b shadow -b texture:texture-filter=linear -b desktop:windows=4:effect=blur:blur-radius=5:passes=1:separable=true -b buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=subdata:interleave=false -b build:use-vbo=false -b build:use-vbo=true -b shading:shading=gouraud -b shading:shading=blinn-phong-inf -b shading:shading=phong -b shading:shading=cel -b bump:bump-render=high-poly -b bump:bump-render=normals -b bump:bump-render=height -b effect2d:kernel=0,1,0;1,-4,1;0,1,0; -b effect2d:kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1; -b pulsar:quads=5:texture=false:light=false -b desktop:windows=4:effect=shadow -b ideas:speed=duration -b conditionals:vertex-steps=0:fragment-steps=5 -b conditionals:vertex-steps=5:fragment-steps=0 -b loop:vertex-steps=5:fragment-steps=5:fragment-loop=false -b loop:vertex-steps=5:fragment-steps=5:fragment-uniform=false -b loop:vertex-steps=5:fragment-steps=5:fragment-uniform=true -b terrain -b refract -b shadow -b texture:texture-filter=linear -b desktop:windows=4:effect=blur:blur-radius=5:passes=1:separable=true -b buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=subdata:interleave=false -b build:use-vbo=false -b build:use-vbo=true -b shading:shading=gouraud -b shading:shading=blinn-phong-inf -b shading:shading=phong -b shading:shading=cel -b bump:bump-render=high-poly -b bump:bump-render=normals -b bump:bump-render=height -b effect2d:kernel=0,1,0;1,-4,1;0,1,0; -b effect2d:kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1; -b pulsar:quads=5:texture=false:light=false -b desktop:windows=4:effect=shadow -b ideas:speed=duration -b conditionals:vertex-steps=0:fragment-steps=5 -b conditionals:vertex-steps=5:fragment-steps=0 -b loop:vertex-steps=5:fragment-steps=5:fragment-loop=false -b loop:vertex-steps=5:fragment-steps=5:fragment-uniform=false -b loop:vertex-steps=5:fragment-steps=5:fragment-uniform=true -b terrain -b refract -b shadow -b texture:texture-filter=linear -b desktop:windows=4:effect=blur:blur-radius=5:passes=1:separable=true -b buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=subdata:interleave=false -b build:use-vbo=false -b build:use-vbo=true -b shading:shading=gouraud -b shading:shading=blinn-phong-inf -b shading:shading=phong -b shading:shading=cel -b bump:bump-render=high-poly -b bump:bump-render=normals -b bump:bump-render=height -b effect2d:kernel=0,1,0;1,-4,1;0,1,0; -b effect2d:kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1; -b pulsar:quads=5:texture=false:light=false -b desktop:windows=4:effect=shadow -b ideas:speed=duration -b conditionals:vertex-steps=0:fragment-steps=5 -b conditionals:vertex-steps=5:fragment-steps=0 -b loop:vertex-steps=5:fragment-steps=5:fragment-loop=false -b loop:vertex-steps=5:fragment-steps=5:fragment-uniform=false -b loop:vertex-steps=5:fragment-steps=5:fragment-uniform=true"
+yk-record: 594b0503 00000101 000002de 00000003
+yk-record: 594b0504 00000101 000002e7 00000004
+yk-record: 594b0505 00000102 000002ef 00000005
+I: carveout: 0x80000000 (240 MiB) at 0x70e00000
+yk-record: 594b0506 00000103 00000300 00000006
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+yk-record: 594b0507 00000104 00000341 00000007
+I: mmu: MTLB at 0x80000000, carveout 0x80000000+245760K identity-mapped in 60 slave tables
+yk-record: 594b0508 00000105 00000361 00000008
+I: irq 35 connected
+yk-record: 594b0509 00000106 0000036d 00000009
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+yk-record: 594b050a 00000107 00000383 0000000a
+I: fe: running the idle loop at 0x80044000 (WAIT 18310 cycles)
+yk-record: 594b050b 00000108 00000396 0000000b
+I: render service up: 30 events, pool 245376 KiB free
+glmark2: window 800x600, stride 3200, 4 bytes a pixel
+E: invalid file name!!
+yk-record: 594b050c 00000101 000003bb 0000000c
+yk-record: 594b050d 00000101 000003c3 0000000d
+I: osal(gc): ready
+=======================================================
+    glmark2 2023.01
+=======================================================
+    OpenGL Information
+    GL_VENDOR:      Signal Slot
+    GL_RENDERER:    Vivante GC7000UL (YakoGL)
+    GL_VERSION:     OpenGL ES 2.0 YakoGL
+    Surface Config: buf=32 r=8 g=8 b=8 a=8 depth=24 stencil=8 samples=0
+    Surface Size:   800x600 windowed
+=======================================================
+glmark2-mem: entry 0 before setup: osal(gc) mem: pool live 10341632, handed out once 10341632 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 240923392 bytes
+I: yakogl/vivante: the GPU made the 10-level chain of a 512x512 owned texture in place
+I: yakogl: program 8 has no uniform 'fogDensity'
+I: yakogl: program 8 has no uniform 'fogNear'
+I: yakogl: program 8 has no uniform 'fogFar'
+I: yakogl: program 8 has no uniform 'fogColor'
+[terrain] <default>:glmark2: the window is double-buffered by EGL (shown by the swap)
+I: eglSwapBuffers: the display refused the window's buffer: -134
+
+ FPS: 1 FrameTime: 4433.397 ms
+glmark2-frame: [terrain] <default>: 78 frames; us per frame: gl 128470, swap 164, show 142, other 2, frame 128778; gpu job times: absent; g 127.239 ms
+glmark2-steps: [terrain] <default>: us per frame: program 156, uniforms 7, attribs 14, textures 101, state 6, back rest 77, back ds 50, back textures 47, back frame 126638, back uniforms 43, back vertex 38, back emit 936; sum 128119; untimed laps 0
+glmark2-counters: [terrain] <default>: absent
+glmark2-picture: [terrain] <default>: 800x600; probes c 717a1aff, tl 505111ff, tr 758c22ff, bl 667719ff, br 6b8b1dff; crc16 6ad0, crc16q 16a3; mean 120 130 45; black no
+glmark2-mem: entry 0 end: osal(gc) mem: pool live 16325632, handed out once 49372288 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 201892736 bytes
+glmark2-mem: entry 1 before setup: osal(gc) mem: pool live 16325632, handed out once 49372288 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 201892736 bytes
+[refract] <default>:
+ FPS: 1 FrameTime: 1579.187 ms
+glmark2-frame: [refract] <default>: 219 frames; us per frame: gl 25014, swap 20829, show 0, other 0, frame 45843; gpu job times: absent; g 50.317 ms
+glmark2-steps: [refract] <default>: us per frame: program 23, uniforms 1, attribs 4, textures 14, state 1, back rest 20, back ds 7, back textures 11, back frame 23814, back uniforms 10, back vertex 9, back emit 187; sum 24107; untimed laps 0
+glmark2-counters: [refract] <default>: absent
+glmark2-picture: [refract] <default>: 800x600; probes c 533251ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 30ae, crc16q 39e4; mean 24 20 33; black no
+glmark2-mem: entry 1 end: osal(gc) mem: pool live 16311552, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+glmark2-mem: entry 2 before setup: osal(gc) mem: pool live 16311552, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+[shadow] <default>:
+ FPS: 3 FrameTime: 424.238 ms
+glmark2-frame: [shadow] <default>: 815 frames; us per frame: gl 162, swap 12108, show 0, other 1, frame 12271; gpu job times: absent; g 12.320 ms
+glmark2-steps: [shadow] <default>: us per frame: program 13, uniforms 2, attribs 6, textures 8, state 1, back rest 7, back ds 0, back textures 3, back frame 2, back uniforms 3, back vertex 2, back emit 51; sum 104; untimed laps 0
+glmark2-counters: [shadow] <default>: absent
+glmark2-picture: [shadow] <default>: 800x600; probes c a0a0a0ff, tl 000000ff, tr 000000ff, bl 4c4c4cff, br 4c4c4cff; crc16 f47f, crc16q 6080; mean 35 35 35; black no
+glmark2-mem: entry 2 end: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+glmark2-mem: entry 3 before setup: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+[texture] texture-filter=linear:
+ FPS: 8 FrameTime: 132.873 ms
+glmark2-frame: [texture] texture-filter=linear: 2602 frames; us per frame: gl 57, swap 3782, show 0, other 2, frame 3841; gpu job times: absent; g 3.569 ms
+glmark2-steps: [texture] texture-filter=linear: us per frame: program 3, uniforms 0, attribs 2, textures 4, state 0, back rest 1, back ds 0, back textures 1, back frame 1, back uniforms 1, back vertex 0, back emit 21; sum 39; untimed laps 0
+glmark2-counters: [texture] texture-filter=linear: absent
+glmark2-picture: [texture] texture-filter=linear: 800x600; probes c 2e2f30ff, tl 181a1aff, tr 000000ff, bl 040404ff, br 000000ff; crc16 e295, crc16q ddb8; mean 14 14 14; black no
+glmark2-mem: entry 3 end: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+glmark2-mem: entry 4 before setup: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+[desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4:
+ FPS: 2 FrameTime: 581.125 ms
+glmark2-frame: [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4: 595 frames; us per frame: gl 791, swap 16000, show 0, other 1, frame 16792; gpu job times: absent; g 16.771 ms
+glmark2-steps: [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4: us per frame: program 128, uniforms 11, attribs 27, textures 60, state 9, back rest 25, back ds 9, back textures 13, back frame 8, back uniforms 11, back vertex 14, back emit 278; sum 598; untimed laps 0
+glmark2-counters: [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4: absent
+glmark2-picture: [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4: 800x600; probes c ffffffff, tl 919191ff, tr c0c0c0ff, bl ffffffff, br ffffffff; crc16 ddd2, crc16q b307; mean 204 210 190; black no
+glmark2-mem: entry 4 end: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+glmark2-mem: entry 5 before setup: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+[buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata:
+ FPS: 3 FrameTime: 454.950 ms
+glmark2-frame: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata: 760 frames; us per frame: gl 13114, swap 30, show 0, other 3, frame 13147; gpu job times: absent; g 13.022 ms
+glmark2-steps: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata: us per frame: program 40, uniforms 7, attribs 15, textures 14, state 4, back rest 18, back ds 0, back textures 9, back frame 12, back uniforms 6, back vertex 7, back emit 154; sum 292; untimed laps 0
+glmark2-counters: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata: absent
+glmark2-picture: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata: 800x600; probes c e1f0f9ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 8f9d, crc16q b02f; mean 42 57 66; black no
+glmark2-mem: entry 5 end: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+glmark2-mem: entry 6 before setup: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+[build] use-vbo=false:
+ FPS: 7 FrameTime: 157.438 ms
+glmark2-frame: [build] use-vbo=false: 2196 frames; us per frame: gl 2640, swap 1903, show 0, other 4, frame 4547; gpu job times: absent; g 4.780 ms
+glmark2-steps: [build] use-vbo=false: us per frame: program 32, uniforms 7, attribs 692, textures 11, state 4, back rest 18, back ds 0, back textures 7, back frame 11, back uniforms 6, back vertex 1571, back emit 154; sum 2519; untimed laps 0
+glmark2-counters: [build] use-vbo=false: absent
+glmark2-picture: [build] use-vbo=false: 800x600; probes c a4a4a4ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 c55e, crc16q 4a8f; mean 12 12 12; black no
+glmark2-mem: entry 6 end: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+glmark2-mem: entry 7 before setup: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+[build] use-vbo=true:
+ FPS: 8 FrameTime: 134.842 ms
+glmark2-frame: [build] use-vbo=true: 2564 frames; us per frame: gl 47, swap 3851, show 0, other 1, frame 3899; gpu job times: absent; g 3.993 ms
+glmark2-steps: [build] use-vbo=true: us per frame: program 3, uniforms 0, attribs 2, textures 1, state 0, back rest 1, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 17; sum 32; untimed laps 0
+glmark2-counters: [build] use-vbo=true: absent
+glmark2-picture: [build] use-vbo=true: 800x600; probes c a4a4a4ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 cdb7, crc16q 0b66; mean 12 12 12; black no
+glmark2-mem: entry 7 end: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+glmark2-mem: entry 8 before setup: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+[shading] shading=gouraud:I: yakogl: program 2 has no uniform 'ModelViewMatrix'
+
+ FPS: 6 FrameTime: 193.257 ms
+glmark2-frame: [shading] shading=gouraud: 1789 frames; us per frame: gl 52, swap 5533, show 0, other 2, frame 5587; gpu job times: absent; g 5.490 ms
+glmark2-steps: [shading] shading=gouraud: us per frame: program 3, uniforms 0, attribs 2, textures 1, state 0, back rest 1, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 17; sum 32; untimed laps 0
+glmark2-counters: [shading] shading=gouraud: absent
+glmark2-picture: [shading] shading=gouraud: 800x600; probes c 0000c9ff, tl 000000ff, tr 000000ff, bl 000010ff, br 000090ff; crc16 15f0, crc16q b33c; mean 0 0 17; black no
+glmark2-mem: entry 8 end: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+glmark2-mem: entry 9 before setup: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+[shading] shading=blinn-phong-inf:I: yakogl: program 2 has no uniform 'ModelViewMatrix'
+
+ FPS: 6 FrameTime: 195.444 ms
+glmark2-frame: [shading] shading=blinn-phong-inf: 1769 frames; us per frame: gl 52, swap 5598, show 0, other 1, frame 5651; gpu job times: absent; g 5.637 ms
+glmark2-steps: [shading] shading=blinn-phong-inf: us per frame: program 3, uniforms 0, attribs 1, textures 1, state 0, back rest 1, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 18; sum 32; untimed laps 0
+glmark2-counters: [shading] shading=blinn-phong-inf: absent
+glmark2-picture: [shading] shading=blinn-phong-inf: 800x600; probes c 1919baff, tl 000000ff, tr 000000ff, bl 191924ff, br 19198cff; crc16 3b04, crc16q 9573; mean 5 5 18; black no
+glmark2-mem: entry 9 end: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+glmark2-mem: entry 10 before setup: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+[shading] shading=phong:
+ FPS: 5 FrameTime: 205.310 ms
+glmark2-frame: [shading] shading=phong: 1684 frames; us per frame: gl 48, swap 5889, show 0, other 1, frame 5938; gpu job times: absent; g 6.075 ms
+glmark2-steps: [shading] shading=phong: us per frame: program 3, uniforms 0, attribs 1, textures 1, state 0, back rest 1, back ds 0, back textures 1, back frame 1, back uniforms 1, back vertex 0, back emit 18; sum 32; untimed laps 0
+glmark2-counters: [shading] shading=phong: absent
+glmark2-picture: [shading] shading=phong: 800x600; probes c 0505a2ff, tl 000000ff, tr 000000ff, bl 050586ff, br 0505bfff; crc16 1595, crc16q c6ee; mean 1 1 28; black no
+glmark2-mem: entry 10 end: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+glmark2-mem: entry 11 before setup: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+[shading] shading=cel:
+ FPS: 4 FrameTime: 292.013 ms
+glmark2-frame: [shading] shading=cel: 1184 frames; us per frame: gl 49, swap 8393, show 0, other 1, frame 8443; gpu job times: absent; g 8.996 ms
+glmark2-steps: [shading] shading=cel: us per frame: program 3, uniforms 0, attribs 1, textures 1, state 0, back rest 1, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 19; sum 33; untimed laps 0
+glmark2-counters: [shading] shading=cel: absent
+glmark2-picture: [shading] shading=cel: 800x600; probes c 009900ff, tl 000000ff, tr 000000ff, bl 009900ff, br 009900ff; crc16 591a, crc16q c6b5; mean 0 25 0; black no
+glmark2-mem: entry 11 end: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+glmark2-mem: entry 12 before setup: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+I: yakogl: program 2 has no uniform 'NormalMap'
+I: yakogl: program 2 has no uniform 'HeightMap'
+[bump] bump-render=high-poly:
+ FPS: 5 FrameTime: 211.981 ms
+glmark2-frame: [bump] bump-render=high-poly: 1631 frames; us per frame: gl 47, swap 6080, show 0, other 1, frame 6128; gpu job times: absent; g 6.333 ms
+glmark2-steps: [bump] bump-render=high-poly: us per frame: program 3, uniforms 0, attribs 1, textures 1, state 0, back rest 1, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 18; sum 32; untimed laps 0
+glmark2-counters: [bump] bump-render=high-poly: absent
+glmark2-picture: [bump] bump-render=high-poly: 800x600; probes c a3a3a3ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 99d5, crc16q 8b87; mean 15 15 15; black no
+glmark2-mem: entry 12 end: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+glmark2-mem: entry 13 before setup: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+I: yakogl: program 2 has no uniform 'HeightMap'
+[bump] bump-render=normals:
+ FPS: 8 FrameTime: 135.053 ms
+glmark2-frame: [bump] bump-render=normals: 2560 frames; us per frame: gl 56, swap 3848, show 0, other 0, frame 3904; gpu job times: absent; g 4.057 ms
+glmark2-steps: [bump] bump-render=normals: us per frame: program 3, uniforms 0, attribs 1, textures 5, state 0, back rest 1, back ds 0, back textures 1, back frame 1, back uniforms 1, back vertex 0, back emit 21; sum 39; untimed laps 0
+glmark2-counters: [bump] bump-render=normals: absent
+glmark2-picture: [bump] bump-render=normals: 800x600; probes c a8a8a8ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 9ba1, crc16q d81f; mean 15 15 15; black no
+glmark2-mem: entry 13 end: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+glmark2-mem: entry 14 before setup: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+I: yakogl: program 2 has no uniform 'NormalMap'
+[bump] bump-render=height:
+ FPS: 7 FrameTime: 154.002 ms
+glmark2-frame: [bump] bump-render=height: 2245 frames; us per frame: gl 60, swap 4391, show 0, other 1, frame 4452; gpu job times: absent; g 4.679 ms
+glmark2-steps: [bump] bump-render=height: us per frame: program 3, uniforms 0, attribs 2, textures 5, state 0, back rest 1, back ds 0, back textures 1, back frame 1, back uniforms 1, back vertex 1, back emit 22; sum 42; untimed laps 0
+glmark2-counters: [bump] bump-render=height: absent
+glmark2-picture: [bump] bump-render=height: 800x600; probes c 989898ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 033f, crc16q e755; mean 15 15 15; black no
+glmark2-mem: entry 14 end: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+glmark2-mem: entry 15 before setup: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+[effect2d] kernel=0,1,0;1,-4,1;0,1,0;:
+ FPS: 3 FrameTime: 335.033 ms
+glmark2-frame: [effect2d] kernel=0,1,0;1,-4,1;0,1,0;: 1032 frames; us per frame: gl 47, swap 9643, show 0, other 0, frame 9690; gpu job times: absent; g 9.747 ms
+glmark2-steps: [effect2d] kernel=0,1,0;1,-4,1;0,1,0;: us per frame: program 3, uniforms 0, attribs 1, textures 5, state 0, back rest 1, back ds 0, back textures 0, back frame 1, back uniforms 0, back vertex 0, back emit 20; sum 37; untimed laps 0
+glmark2-counters: [effect2d] kernel=0,1,0;1,-4,1;0,1,0;: absent
+glmark2-picture: [effect2d] kernel=0,1,0;1,-4,1;0,1,0;: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 00e6, crc16q e900; mean 0 0 1; black no
+glmark2-mem: entry 15 end: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+glmark2-mem: entry 16 before setup: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+[effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;:
+ FPS: 2 FrameTime: 773.547 ms
+glmark2-frame: [effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;: 447 frames; us per frame: gl 50, swap 22302, show 0, other 2, frame 22354; gpu job times: absent; g 22.533 ms
+glmark2-steps: [effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;: us per frame: program 5, uniforms 0, attribs 1, textures 6, state 0, back rest 1, back ds 0, back textures 0, back frame 1, back uniforms 0, back vertex 0, back emit 20; sum 41; untimed laps 0
+glmark2-counters: [effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;: absent
+glmark2-picture: [effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;: 800x600; probes c ffffffff, tl ffffffff, tr ffffffff, bl ffffffff, br ffffffff; crc16 4311, crc16q c3f1; mean 231 233 221; black no
+glmark2-mem: entry 16 end: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+glmark2-mem: entry 17 before setup: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+[pulsar] light=false:quads=5:texture=false:
+ FPS: 6 FrameTime: 197.118 ms
+glmark2-frame: [pulsar] light=false:quads=5:texture=false: 1754 frames; us per frame: gl 182, swap 5515, show 0, other 2, frame 5699; gpu job times: absent; g 6.421 ms
+glmark2-steps: [pulsar] light=false:quads=5:texture=false: us per frame: program 14, uniforms 3, attribs 11, textures 5, state 2, back rest 8, back ds 0, back textures 4, back frame 2, back uniforms 4, back vertex 4, back emit 54; sum 118; untimed laps 0
+glmark2-counters: [pulsar] light=false:quads=5:texture=false: absent
+glmark2-picture: [pulsar] light=false:quads=5:texture=false: 800x600; probes c 700170ff, tl 5b0313ff, tr 000000ff, bl 000000ff, br 801b4dff; crc16 992a, crc16q 8184; mean 47 32 45; black no
+glmark2-mem: entry 17 end: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+glmark2-mem: entry 18 before setup: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+[desktop] effect=shadow:windows=4:
+ FPS: 5 FrameTime: 209.795 ms
+glmark2-frame: [desktop] effect=shadow:windows=4: 1648 frames; us per frame: gl 1223, swap 4842, show 0, other 1, frame 6066; gpu job times: absent; g 6.080 ms
+glmark2-steps: [desktop] effect=shadow:windows=4: us per frame: program 233, uniforms 19, attribs 48, textures 107, state 17, back rest 42, back ds 17, back textures 24, back frame 11, back uniforms 17, back vertex 25, back emit 321; sum 887; untimed laps 0
+glmark2-counters: [desktop] effect=shadow:windows=4: absent
+glmark2-picture: [desktop] effect=shadow:windows=4: 800x600; probes c ffffffff, tl 919191ff, tr 525252ff, bl ffffffff, br ffffffff; crc16 7c69, crc16q ea4b; mean 199 204 185; black no
+glmark2-mem: entry 18 end: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+glmark2-mem: entry 19 before setup: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+[ideas] speed=duration:
+ FPS: 4 FrameTime: 269.897 ms
+glmark2-frame: [ideas] speed=duration: 1281 frames; us per frame: gl 7260, swap 543, show 0, other 0, frame 7803; gpu job times: absent; g 10.723 ms
+glmark2-steps: [ideas] speed=duration: us per frame: program 750, uniforms 200, attribs 430, textures 556, state 141, back rest 449, back ds 50, back textures 250, back frame 103, back uniforms 316, back vertex 191, back emit 2247; sum 5690; untimed laps 0
+glmark2-counters: [ideas] speed=duration: absent
+glmark2-picture: [ideas] speed=duration: 800x600; probes c 2b223cff, tl 010101ff, tr 010101ff, bl 000000ff, br 010101ff; crc16 bea6, crc16q e1db; mean 5 4 7; black no
+glmark2-mem: entry 19 end: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+glmark2-mem: entry 20 before setup: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+[conditionals] fragment-steps=5:vertex-steps=0:
+ FPS: 3 FrameTime: 345.412 ms
+glmark2-frame: [conditionals] fragment-steps=5:vertex-steps=0: 1001 frames; us per frame: gl 43, swap 9946, show 0, other 0, frame 9989; gpu job times: absent; g 10.043 ms
+glmark2-steps: [conditionals] fragment-steps=5:vertex-steps=0: us per frame: program 3, uniforms 0, attribs 1, textures 1, state 0, back rest 1, back ds 0, back textures 0, back frame 1, back uniforms 0, back vertex 0, back emit 17; sum 30; untimed laps 0
+glmark2-counters: [conditionals] fragment-steps=5:vertex-steps=0: absent
+glmark2-picture: [conditionals] fragment-steps=5:vertex-steps=0: 800x600; probes c 000000ff, tl 000000ff, tr c1c1c1ff, bl eaeaeaff, br 474747ff; crc16 af1a, crc16q 09c0; mean 49 49 49; black no
+glmark2-mem: entry 20 end: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+glmark2-mem: entry 21 before setup: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+[conditionals] fragment-steps=0:vertex-steps=5:
+ FPS: 5 FrameTime: 237.790 ms
+glmark2-frame: [conditionals] fragment-steps=0:vertex-steps=5: 1454 frames; us per frame: gl 43, swap 6830, show 0, other 0, frame 6873; gpu job times: absent; g 6.976 ms
+glmark2-steps: [conditionals] fragment-steps=0:vertex-steps=5: us per frame: program 3, uniforms 0, attribs 1, textures 1, state 0, back rest 1, back ds 0, back textures 0, back frame 1, back uniforms 0, back vertex 0, back emit 17; sum 30; untimed laps 0
+glmark2-counters: [conditionals] fragment-steps=0:vertex-steps=5: absent
+glmark2-picture: [conditionals] fragment-steps=0:vertex-steps=5: 800x600; probes c 000000ff, tl 030303ff, tr fdfdfdff, bl fefefeff, br f9f9f9ff; crc16 f1d8, crc16q a382; mean 54 54 54; black no
+glmark2-mem: entry 21 end: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+glmark2-mem: entry 22 before setup: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=5:
+ FPS: 5 FrameTime: 240.772 ms
+glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: 1436 frames; us per frame: gl 43, swap 6914, show 0, other 1, frame 6958; gpu job times: absent; g 7.037 ms
+glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: us per frame: program 3, uniforms 0, attribs 1, textures 1, state 0, back rest 1, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 17; sum 30; untimed laps 0
+glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: absent
+glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 dc27, crc16q e646; mean 54 54 54; black no
+glmark2-mem: entry 22 end: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+glmark2-mem: entry 23 before setup: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+I: yakogl: program 2 has no uniform 'FragmentLoops'
+[loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5:
+ FPS: 5 FrameTime: 240.773 ms
+glmark2-frame: [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5: 1436 frames; us per frame: gl 43, swap 6914, show 0, other 1, frame 6958; gpu job times: absent; g 6.991 ms
+glmark2-steps: [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5: us per frame: program 3, uniforms 0, attribs 1, textures 1, state 0, back rest 1, back ds 0, back textures 0, back frame 1, back uniforms 1, back vertex 0, back emit 17; sum 30; untimed laps 0
+glmark2-counters: [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5: absent
+glmark2-picture: [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 bd8e, crc16q b118; mean 54 54 54; black no
+glmark2-mem: entry 23 end: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+glmark2-mem: entry 24 before setup: osal(gc) mem: pool live 16327936, handed out once 59627136 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 191637888 bytes
+[loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5:
