@@ -1,0 +1,18 @@
+precision highp float;
+varying highp vec4 v;
+varying highp vec4 w;
+vec4 r;
+void f0() {
+for (;;) {
+r.x = r.x + 0.5;
+if (r.x > v.x) { break; }
+}
+}
+void main() {
+r = vec4(0.0);
+if (v.z < 0.9) {
+f0();
+r.y = r.x * 0.5;
+}
+gl_FragColor = vec4(r.x * 0.5, r.y * 0.4 + 0.1, 0.25, 1.0);
+}
