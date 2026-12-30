@@ -499,10 +499,12 @@ printf '#!/bin/sh\ncat docs/d.md > /dev/null\nexit 1\n' > "$gtree/tools/ssh.sh" 
 git -C "$gtree" init -q && git -C "$gtree" add . && git -C "$gtree" -c user.name=t -c user.email=t@t commit -qm t || exit 1
 groot=$(cd "$gtree" && pwd -P)
 (cd "$gtree" && ROWTRACE_DIR="$tmp/gshim" ROWTRACE_ROOT="$groot" LD_PRELOAD="$tmp/rowtrace.so" \
-  bash -c 'x=$(<docs/a.md); git describe --always --dirty; git show HEAD:docs/b.md; git ls-files -- "*.rs"
+  bash -c 'x=$(<docs/a.md); git describe --always --dirty; git show HEAD:docs/b.md; git ls-files -- "*.rs"; git grep -h docs/e -- "*.rs" "docs/b*"
     git -c alias.c="!cat docs/c.md" c; env -u GIT_SSH_COMMAND GIT_SSH="$1/tools/ssh.sh" git ls-remote ssh://host.invalid/r; :' - "$groot" > /dev/null 2>&1)
 events=$(cat "$tmp/gshim"/* 2>/dev/null | sed "s#$groot#ROOT#")
 has "shim, git: git describe leaves its command words" "$(printf 'g ROOT\x1fdescribe\x1f--always\x1f--dirty')" "$events"
+has "shim, git: git grep, which opens the files it searches, leaves its command words" \
+  "$(printf 'g ROOT\x1fgrep\x1f-h\x1fdocs/e\x1f--\x1f*.rs\x1fdocs/b*')" "$events"
 # the files whose only program is git, and the path lines in them
 gfiles=$(for f in "$tmp/gshim"/*; do grep -q '^e .*/git$' "$f" && ! grep '^e ' "$f" | grep -qv '/git$' && echo "$f"; done)
 [ -n "$gfiles" ] && ! (while read -r f; do cat "$f"; done <<<"$gfiles") | grep -q '^[osd] '
@@ -516,7 +518,7 @@ gparent=$(sed -n 's/^P //p' "$gshell" 2>/dev/null | head -1)
 printf 'R\tok\t%s\t-\tbash\n' "${gshell##*/}" > "$tmp/grow.line"
 (cd "$gtree" && python3 -I "$top/tools/check_reads.py" reduce-row "$tmp/gshim" "$tmp/grow.line" "$tmp/grow.json")
 has "shim, git: the record of the row holds git's words, its run of a program and the reads of what it started" \
-  '{"R":{"dirs":[],"files":["docs/a.md","docs/b.md","docs/c.md","docs/d.md","tools/ssh.sh"],"git":["contents"],"ls_contents":[],"ls_names":["*.rs"],"probes":[]}}' \
+  '{"R":{"dirs":[],"files":["docs/a.md","docs/b.md","docs/c.md","docs/d.md","tools/ssh.sh"],"git":["contents"],"ls_contents":["*.rs","docs/b*"],"ls_names":["*.rs"],"probes":[]}}' \
   "$(cat "$tmp/grow.json" 2>/dev/null)"
 # the same trace with the lines git's looks made before: the same record
 while read -r f; do
