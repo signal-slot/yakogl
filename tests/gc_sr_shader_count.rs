@@ -23,23 +23,29 @@
 //! host harness's corpus (`GLMARK2_CORPUS`, by default
 //! `build/glmark2-host/shaders`, which `tools/hostharness/glmark2/run.sh
 //! "$GLMARK2_SRC"` writes), found by the text's hash whatever scene first
-//! compiled it. With no corpus at the default place the glmark2 half prints a
-//! SKIP line; a `GLMARK2_CORPUS` that lacks a file fails. The micro-shaders
-//! are this repository's own and always run.
+//! compiled it. The test that reads it is
+//! `#[ignore]`d; run with `--include-ignored` it fails where the corpus or one
+//! of its files is missing. The micro-shaders are this repository's own and
+//! always run.
 //!
 //! In the gate, what this file reads of glmark2 is checked by the corpus row
 //! (`tools/gate/rows/tools-glmark2-corpus.sh`): it generates the corpus, runs
-//! this target with `GLMARK2_CORPUS` and `GLMARK2_SRC` set, and fails on a SKIP
-//! line. The other test rows keep the skip (docs/ci.md, section 3.1).
+//! this target with `--include-ignored`, `GLMARK2_CORPUS` and `GLMARK2_SRC`
+//! set. The other test rows report what needs them as ignored (docs/ci.md,
+//! section 3.1).
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_sr_shader_count -- --nocapture
+//! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_sr_shader_count -- --include-ignored --nocapture
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-vivante"))]
 use core::ffi::c_char;
 use std::path::Path;
+use std::sync::Mutex;
 use yakogl::shaderc::{ShcShader, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 use yakogl::vivante::tiled_rt::{long_program, LONG_PROGRAM_INSTRS};
+
+/// The compiler keeps its output in one arena that every compile resets.
+static COMPILING: Mutex<()> = Mutex::new(());
 
 /// Instructions and temporaries of one compile.
 fn count(stage: u32, src: &str) -> (u32, u32) {
@@ -49,6 +55,7 @@ fn count(stage: u32, src: &str) -> (u32, u32) {
 
 /// The shader code's dwords (`usc_dw`, four an instruction) and temporaries of one compile.
 fn compile(stage: u32, src: &str) -> (u32, u32) {
+    let _g = COMPILING.lock().unwrap_or_else(|e| e.into_inner());
     yakogl::shaderc::online::backend::forget_compiled();
     let (mut sh, mut log) = (ShcShader::ZERO, [0 as c_char; 1024]);
     let text = format!("{src}\0");
@@ -145,45 +152,47 @@ fn shadow_and_refract_shaders_count() {
         }
     }
 
-    let named = std::env::var_os("GLMARK2_CORPUS");
-    let dir = match &named {
+    assert!(wrong.is_empty(), "a shader grew past its ceiling, or a long-program verdict moved:\n{}", wrong.join("\n"));
+}
+
+#[test]
+#[ignore = "needs the glmark2 corpus: tools/hostharness/glmark2/run.sh \"$GLMARK2_SRC\", then --include-ignored"]
+fn glmark2_shadow_and_refract_shaders_count() {
+    let mut wrong = Vec::new();
+    let dir = match std::env::var_os("GLMARK2_CORPUS") {
         Some(d) => std::path::PathBuf::from(d),
         None => Path::new(env!("CARGO_MANIFEST_DIR")).join("build/glmark2-host/shaders"),
     };
     let files: Vec<String> = std::fs::read_dir(&dir)
         .map(|r| r.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect())
         .unwrap_or_default();
-    if files.is_empty() && named.is_none() {
-        eprintln!(
-            "SKIP gc_sr_shader_count glmark2 half: no corpus at {} (set GLMARK2_SRC and run tools/hostharness/glmark2/run.sh)",
-            dir.display()
-        );
-    } else {
-        let mut total = 0;
-        for (hash, ext, want_n, want_t) in GLMARK2 {
-            let suffix = format!("-{hash}.{ext}.glsl");
-            let f = files
-                .iter()
-                .find(|f| f.ends_with(&suffix))
-                .unwrap_or_else(|| panic!("{} has no *{suffix}", dir.display()));
-            let src = std::fs::read_to_string(dir.join(f)).expect("a shader file");
-            let stage = if ext == "vert" { SHC_STAGE_VERTEX } else { SHC_STAGE_FRAGMENT };
-            let (usc_dw, t) = compile(stage, &src);
-            let n = usc_dw / 4;
-            println!("gc7000 {f}: {n} instructions, {t} temps (ceilings {want_n}, {want_t})");
-            if n > want_n || t > want_t {
-                wrong.push(format!("{f}: {n} instructions {t} temps, ceilings {want_n} {want_t}"));
-            }
-            if let Some((_, name, long)) = FRAGMENT_LONG.iter().find(|l| l.0 == hash) {
-                let got = long_program(usc_dw, LONG_PROGRAM_INSTRS);
-                println!("gc7000 {name} fragment: usc_dw {usc_dw}, long_program at {LONG_PROGRAM_INSTRS}: {got}");
-                if got != *long {
-                    wrong.push(format!("{f}: long_program(usc_dw {usc_dw}) is {got}, pinned {long}"));
-                }
-            }
-            total += n;
+    assert!(
+        !files.is_empty(),
+        "no glmark2 corpus at {}: run tools/hostharness/glmark2/run.sh \"$GLMARK2_SRC\", or name the corpus with GLMARK2_CORPUS",
+        dir.display()
+    );
+    let mut total = 0;
+    for (hash, ext, want_n, want_t) in GLMARK2 {
+        let suffix = format!("-{hash}.{ext}.glsl");
+        let f =
+            files.iter().find(|f| f.ends_with(&suffix)).unwrap_or_else(|| panic!("{} has no *{suffix}", dir.display()));
+        let src = std::fs::read_to_string(dir.join(f)).expect("a shader file");
+        let stage = if ext == "vert" { SHC_STAGE_VERTEX } else { SHC_STAGE_FRAGMENT };
+        let (usc_dw, t) = compile(stage, &src);
+        let n = usc_dw / 4;
+        println!("gc7000 {f}: {n} instructions, {t} temps (ceilings {want_n}, {want_t})");
+        if n > want_n || t > want_t {
+            wrong.push(format!("{f}: {n} instructions {t} temps, ceilings {want_n} {want_t}"));
         }
-        println!("gc7000 shadow and refract: {total} instructions in the eight (etna_shc 105)");
+        if let Some((_, name, long)) = FRAGMENT_LONG.iter().find(|l| l.0 == hash) {
+            let got = long_program(usc_dw, LONG_PROGRAM_INSTRS);
+            println!("gc7000 {name} fragment: usc_dw {usc_dw}, long_program at {LONG_PROGRAM_INSTRS}: {got}");
+            if got != *long {
+                wrong.push(format!("{f}: long_program(usc_dw {usc_dw}) is {got}, pinned {long}"));
+            }
+        }
+        total += n;
     }
+    println!("gc7000 shadow and refract: {total} instructions in the eight (etna_shc 105)");
     assert!(wrong.is_empty(), "a shader grew past its ceiling, or a long-program verdict moved:\n{}", wrong.join("\n"));
 }

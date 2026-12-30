@@ -180,7 +180,7 @@ host, and `D-NPOTMIP` and `D-DEPTHTEX` pass there (section 3); they are
 Run `GM2_WRITE=0 tools/hostharness/glmark2/run.sh "$GLMARK2_SRC" build/glmark2-mali mali`
 (without `GM2_WRITE=0` it rewrites `FINDINGS-mali-allscenes.md`). The
 per-shader table is
-`cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_corpus -- --nocapture`.
+`cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_corpus -- --include-ignored --nocapture`.
 Recheck when `src/shaderc/online/mali/**`, `src/mali/backend.rs`
 (`DRAWS_WITHOUT_COLOUR`, `MIP_LEVEL_ALIGN`) or `src/gl/texture.rs`
 (`npot_mip_chains`) move.

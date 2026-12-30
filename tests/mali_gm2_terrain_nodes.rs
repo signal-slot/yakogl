@@ -25,12 +25,13 @@
 //!
 //! In the gate, what this file reads of glmark2 is checked by the corpus row
 //! (`tools/gate/rows/tools-glmark2-corpus.sh`): it generates the corpus, runs
-//! this target with `GLMARK2_CORPUS` and `GLMARK2_SRC` set, and fails on a SKIP
-//! line. The other test rows keep the skip (docs/ci.md, section 3.1).
+//! this target with `--include-ignored`, `GLMARK2_CORPUS` and `GLMARK2_SRC`
+//! set. The other test rows report what needs them as ignored (docs/ci.md,
+//! section 3.1).
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_gm2_terrain_nodes
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks --test mali_gm2_terrain_nodes
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_gm2_terrain_nodes -- --include-ignored
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks --test mali_gm2_terrain_nodes -- --include-ignored
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
@@ -116,9 +117,10 @@ fn a_walk_past_2048_nodes_is_still_refused_as_too_many_values() {
 /// it, or a refusal at a later gap, is printed, not a failure
 /// (`mali_ref::assert_gap_or_compiles`). The
 /// corpus is GPL-3.0 text, never committed (`tests/mali_glmark2_corpus.rs`
-/// says how to make it); with none at `GLMARK2_CORPUS` or
-/// `build/glmark2-host/shaders` the test prints a SKIP line and returns.
+/// says how to make it); the test is
+/// `#[ignore]`d and fails when run without it.
 #[test]
+#[ignore = "needs the glmark2 corpus: tools/hostharness/glmark2/run.sh \"$GLMARK2_SRC\", then --include-ignored"]
 fn terrain_1637_walks_past_the_fmax_pair_to_the_coord_pair() {
     let _one = one_at_a_time();
     let dir = std::env::var_os("GLMARK2_CORPUS")
@@ -132,11 +134,11 @@ fn terrain_1637_walks_past_the_fmax_pair_to_the_coord_pair() {
             .find(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(prefix)))
     };
     let (Some(vs), Some(fs)) = (find("terrain-8b69"), find("terrain-1637")) else {
-        println!(
-            "SKIP terrain_1637_walks_past_the_fmax_pair_to_the_coord_pair: no glmark2 corpus at {}",
+        panic!(
+            "no terrain 8b69 and 1637 in the glmark2 corpus at {}: run tools/hostharness/glmark2/run.sh \"$GLMARK2_SRC\", \
+             or name the corpus with GLMARK2_CORPUS",
             dir.display()
         );
-        return;
     };
     let read = |p: std::path::PathBuf| std::fs::read_to_string(p).expect("a corpus file");
     mali_ref::assert_gap_or_compiles(&read(vs), &read(fs), "a gl_FragColor lane other than the varying's own lane");

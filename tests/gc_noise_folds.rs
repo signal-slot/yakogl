@@ -14,26 +14,32 @@
 //!
 //! The noise text (`terrain-noise.frag`) is GPL-3.0 and never committed: it
 //! is built from a glmark2 checkout (`GLMARK2_SRC`, its `data/shaders`) as in
-//! `docs/notes/gc-terrain-shaders-rest.md`'s `gen_terrain.py`. With no
-//! `GLMARK2_SRC` that half prints a SKIP line. The two micro-shaders are this
-//! repository's own and always run.
+//! `docs/notes/gc-terrain-shaders-rest.md`'s `gen_terrain.py`. The test that
+//! reads it is `#[ignore]`d; run with `--include-ignored` it fails without
+//! `GLMARK2_SRC`. The micro-shaders are this repository's own and always run.
 //!
 //! In the gate, what this file reads of glmark2 is checked by the corpus row
 //! (`tools/gate/rows/tools-glmark2-corpus.sh`): it generates the corpus, runs
-//! this target with `GLMARK2_CORPUS` and `GLMARK2_SRC` set, and fails on a SKIP
-//! line. The other test rows keep the skip (docs/ci.md, section 3.1).
+//! this target with `--include-ignored`, `GLMARK2_CORPUS` and `GLMARK2_SRC`
+//! set. The other test rows report what needs them as ignored (docs/ci.md,
+//! section 3.1).
 //!
 //! ```text
-//! GLMARK2_SRC=... cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_noise_folds -- --nocapture
+//! GLMARK2_SRC=... cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_noise_folds -- --include-ignored --nocapture
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-vivante"))]
 use core::ffi::c_char;
 use std::path::Path;
+use std::sync::Mutex;
 use yakogl::shaderc::online::vivante::{decode, listing};
 use yakogl::shaderc::{ShcShader, SHC_STAGE_FRAGMENT};
 
+/// The compiler keeps its output in one arena that every compile resets.
+static COMPILING: Mutex<()> = Mutex::new(());
+
 /// The program of one compile, one listing line per instruction.
 fn compile(src: &str) -> Vec<String> {
+    let _g = COMPILING.lock().unwrap_or_else(|e| e.into_inner());
     yakogl::shaderc::online::backend::forget_compiled();
     let (mut sh, mut log) = (ShcShader::ZERO, [0 as c_char; 1024]);
     let text = format!("{src}\0");
@@ -152,11 +158,10 @@ const PRELUDE: &str =
 #define MEDIUMP_OR_DEFAULT\n#endif\n#ifdef GL_ES\nprecision mediump float;\n#endif\n";
 
 /// The noise shader keeps both folds, whatever its length.
+#[test]
+#[ignore = "needs the glmark2 corpus: set GLMARK2_SRC to a glmark2 checkout, then --include-ignored"]
 fn the_noise_shader_keeps_both_folds() {
-    let Some(root) = std::env::var_os("GLMARK2_SRC") else {
-        eprintln!("SKIP gc_noise_folds noise half: GLMARK2_SRC (a glmark2 checkout) is not set");
-        return;
-    };
+    let root = std::env::var_os("GLMARK2_SRC").expect("GLMARK2_SRC (a glmark2 checkout) is not set");
     let path = Path::new(&root).join("data/shaders/terrain-noise.frag");
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let p = compile(&format!("{PRELUDE}{text}"));
@@ -167,11 +172,9 @@ fn the_noise_shader_keeps_both_folds() {
     assert!(rcp.is_empty(), "{} rcps of a constant, first: {:?}", rcp.len(), rcp.first());
 }
 
-/// One test: the online compiler's scratch arena is not reentrant, and the
-/// test harness runs `#[test]`s on parallel threads.
+/// One test for the two micro-shader properties.
 #[test]
 fn gc_noise_folds() {
     a_negate_rides_on_its_reader();
     a_constant_divisor_is_a_mul_by_the_folded_reciprocal();
-    the_noise_shader_keeps_both_folds();
 }

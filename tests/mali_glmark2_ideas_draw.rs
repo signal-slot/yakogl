@@ -27,8 +27,8 @@
 //! The scene's real programs: the tests whose names start `real_` link the
 //! nine programs of glmark2's `ideas` scene from its own shader files
 //! (`data/shaders/ideas-*`, GPL-3.0, read at run time from `GLMARK2_SRC` or
-//! `$CONNECTED_DEPS_DIR/glmark2-src`, never copied here; with no source the
-//! test prints a SKIP line and returns) and draw one frame of each, set up as
+//! `$CONNECTED_DEPS_DIR/glmark2-src`, never copied here; these tests are
+//! `#[ignore]`d and fail when run without the source) and draw one frame of each, set up as
 //! `src/scene-ideas.cpp` and `src/scene-ideas/{table,logo,lamp}.cc` set it up:
 //! VBO and element buffer, the uniforms by name, depth and cull state of the
 //! scene's order, the logo's shadow texture. The lit lamp (fs 1aca) compiles
@@ -38,11 +38,12 @@
 //!
 //! In the gate, what this file reads of glmark2 is checked by the corpus row
 //! (`tools/gate/rows/tools-glmark2-corpus.sh`): it generates the corpus, runs
-//! this target with `GLMARK2_CORPUS` and `GLMARK2_SRC` set, and fails on a SKIP
-//! line. The other test rows keep the skip (docs/ci.md, section 3.1).
+//! this target with `--include-ignored`, `GLMARK2_CORPUS` and `GLMARK2_SRC`
+//! set. The other test rows report what needs them as ignored (docs/ci.md,
+//! section 3.1).
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_ideas_draw
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_ideas_draw -- --include-ignored
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
@@ -515,13 +516,18 @@ void main()
 
 /* ---- the scene's real programs ------------------------------------------- */
 
-/// The glmark2 source tree, if there is one.
-fn glmark2_dir() -> Option<std::path::PathBuf> {
-    let d = match std::env::var_os("GLMARK2_SRC") {
-        Some(d) => std::path::PathBuf::from(d),
-        None => std::path::PathBuf::from(std::env::var_os("CONNECTED_DEPS_DIR")?).join("glmark2-src"),
-    };
-    d.join("data/shaders/ideas-table.vert").exists().then_some(d)
+/// The glmark2 source tree.
+fn glmark2_dir() -> std::path::PathBuf {
+    let d = std::env::var_os("GLMARK2_SRC")
+        .map(std::path::PathBuf::from)
+        .or_else(|| Some(std::path::PathBuf::from(std::env::var_os("CONNECTED_DEPS_DIR")?).join("glmark2-src")))
+        .expect("no glmark2 source: set GLMARK2_SRC to a glmark2 checkout");
+    assert!(
+        d.join("data/shaders/ideas-table.vert").is_file(),
+        "{} holds no data/shaders/ideas-table.vert",
+        d.display()
+    );
+    d
 }
 
 /// One stage's text as glmark2 hands it to the compiler: the file, and for a
@@ -648,20 +654,17 @@ fn scene_draw(p: GLuint, comps: i32, normals: bool, depth: bool, cull: bool) -> 
 }
 
 /// The frame's target, the scene's depth-tested one.
-fn scene_context() -> Option<(MutexGuard<'static, ()>, std::path::PathBuf)> {
-    let Some(dir) = glmark2_dir() else {
-        println!("SKIP: no glmark2 source (set GLMARK2_SRC); the scene's shader files are never committed");
-        return None;
-    };
+fn scene_context() -> (MutexGuard<'static, ()>, std::path::PathBuf) {
+    let dir = glmark2_dir();
     let g = context();
     let _fbo = target();
-    Some((g, dir))
+    (g, dir)
 }
 
 /// Table and paper: the table's strips with depth off, the paper with depth
 /// on; `lightPosition` and `logoDirection` vec3s, `currentTime` a float.
 fn table_like(name: &str, depth: bool) {
-    let Some((_g, dir)) = scene_context() else { return };
+    let (_g, dir) = scene_context();
     let p = scene_program(&dir, name).unwrap_or_else(|e| panic!("ideas-{name}: {e}"));
     // SAFETY: plain GL calls.
     unsafe {
@@ -674,18 +677,21 @@ fn table_like(name: &str, depth: bool) {
 }
 
 #[test]
+#[ignore = "needs the glmark2 corpus: set GLMARK2_SRC to a glmark2 checkout, then --include-ignored"]
 fn real_table() {
     table_like("table", false);
 }
 
 #[test]
+#[ignore = "needs the glmark2 corpus: set GLMARK2_SRC to a glmark2 checkout, then --include-ignored"]
 fn real_paper() {
     table_like("paper", true);
 }
 
 #[test]
+#[ignore = "needs the glmark2 corpus: set GLMARK2_SRC to a glmark2 checkout, then --include-ignored"]
 fn real_text() {
-    let Some((_g, dir)) = scene_context() else { return };
+    let (_g, dir) = scene_context();
     let p = scene_program(&dir, "text").unwrap_or_else(|e| panic!("ideas-text: {e}"));
     // SAFETY: plain GL calls.
     unsafe {
@@ -697,15 +703,17 @@ fn real_text() {
 }
 
 #[test]
+#[ignore = "needs the glmark2 corpus: set GLMARK2_SRC to a glmark2 checkout, then --include-ignored"]
 fn real_under_table() {
-    let Some((_g, dir)) = scene_context() else { return };
+    let (_g, dir) = scene_context();
     let p = scene_program(&dir, "under-table").unwrap_or_else(|e| panic!("ideas-under-table: {e}"));
     scene_draw(p, 3, false, false, false);
 }
 
 #[test]
+#[ignore = "needs the glmark2 corpus: set GLMARK2_SRC to a glmark2 checkout, then --include-ignored"]
 fn real_logo_flat() {
-    let Some((_g, dir)) = scene_context() else { return };
+    let (_g, dir) = scene_context();
     let p = scene_program(&dir, "logo-flat").unwrap_or_else(|e| panic!("ideas-logo-flat: {e}"));
     // SAFETY: plain GL call.
     unsafe {
@@ -717,8 +725,9 @@ fn real_logo_flat() {
 }
 
 #[test]
+#[ignore = "needs the glmark2 corpus: set GLMARK2_SRC to a glmark2 checkout, then --include-ignored"]
 fn real_logo_shadow() {
-    let Some((_g, dir)) = scene_context() else { return };
+    let (_g, dir) = scene_context();
     let p = scene_program(&dir, "logo-shadow").unwrap_or_else(|e| panic!("ideas-logo-shadow: {e}"));
     // The logo's 32x32 alpha texture: repeat, nearest.
     let texels = [0xffu8; 32 * 32];
@@ -754,7 +763,7 @@ fn real_logo_shadow() {
 /// The lit logo (vs c236-ish, fs c565) and the lit lamp (fs 1aca): `normal`,
 /// the normal matrix and the light positions; depth on, cull off.
 fn lit(name: &str, lights: &[&core::ffi::CStr]) {
-    let Some((_g, dir)) = scene_context() else { return };
+    let (_g, dir) = scene_context();
     let p = scene_program(&dir, name).unwrap_or_else(|e| panic!("ideas-{name}: {e}"));
     // SAFETY: plain GL calls; a 9-float array.
     unsafe {
@@ -768,19 +777,22 @@ fn lit(name: &str, lights: &[&core::ffi::CStr]) {
 }
 
 #[test]
+#[ignore = "needs the glmark2 corpus: set GLMARK2_SRC to a glmark2 checkout, then --include-ignored"]
 fn real_logo() {
     lit("logo", &[c"light0Position"]);
 }
 
 /// ideas fs 1aca (the lit lamp) compiles since `ideas-1aca-finish`.
 #[test]
+#[ignore = "needs the glmark2 corpus: set GLMARK2_SRC to a glmark2 checkout, then --include-ignored"]
 fn real_lamp_lit() {
     lit("lamp-lit", &[c"light0Position", c"light1Position", c"light2Position"]);
 }
 
 #[test]
+#[ignore = "needs the glmark2 corpus: set GLMARK2_SRC to a glmark2 checkout, then --include-ignored"]
 fn real_lamp_unlit() {
-    let Some((_g, dir)) = scene_context() else { return };
+    let (_g, dir) = scene_context();
     let p = scene_program(&dir, "lamp-unlit").unwrap_or_else(|e| panic!("ideas-lamp-unlit: {e}"));
     scene_draw(p, 3, false, true, false);
 }

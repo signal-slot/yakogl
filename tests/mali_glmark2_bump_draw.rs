@@ -47,18 +47,19 @@
 //! `real_height_program_links_and_draws` links glmark2's own bump height pair
 //! (vertex shader 270a, fragment shader 77c5, read from the glmark2 corpus,
 //! GPL-3.0 text that is never committed: `build/glmark2-host/shaders/` or
-//! `GLMARK2_CORPUS`; with none the test prints a SKIP line, and a named
-//! directory without the files fails). It sets the scene up as glmark2 does
+//! `GLMARK2_CORPUS`; the test is
+//! `#[ignore]`d and fails when run without the files). It sets the scene up as glmark2 does
 //! (a height map on unit 0, the `HeightMap` sampler, the two matrices,
 //! position, texcoord, normal and tangent arrays) and draws one frame.
 //!
 //! In the gate, what this file reads of glmark2 is checked by the corpus row
 //! (`tools/gate/rows/tools-glmark2-corpus.sh`): it generates the corpus, runs
-//! this target with `GLMARK2_CORPUS` and `GLMARK2_SRC` set, and fails on a SKIP
-//! line. The other test rows keep the skip (docs/ci.md, section 3.1).
+//! this target with `--include-ignored`, `GLMARK2_CORPUS` and `GLMARK2_SRC`
+//! set. The other test rows report what needs them as ignored (docs/ci.md,
+//! section 3.1).
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_bump_draw
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_bump_draw -- --include-ignored
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
@@ -561,9 +562,8 @@ fn high_poly_links_and_draws() {
 }
 
 /// The corpus file of `stage` (`vert` or `frag`) whose name carries `hash`.
-fn corpus_shader(stage: &str, hash: &str) -> Option<String> {
-    let named = std::env::var_os("GLMARK2_CORPUS");
-    let dir = match &named {
+fn corpus_shader(stage: &str, hash: &str) -> String {
+    let dir = match std::env::var_os("GLMARK2_CORPUS") {
         Some(d) => std::path::PathBuf::from(d),
         None => std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("build/glmark2-host/shaders"),
     };
@@ -573,21 +573,20 @@ fn corpus_shader(stage: &str, hash: &str) -> Option<String> {
             .map(|e| e.file_name().to_string_lossy().into_owned())
             .find(|n| n.starts_with(&format!("bump-{hash}")) && n.ends_with(&suffix))
     });
-    match found {
-        Some(f) => Some(std::fs::read_to_string(dir.join(f)).expect("a corpus shader")),
-        None => {
-            assert!(named.is_none(), "GLMARK2_CORPUS={} has no bump-{hash}*{suffix}", dir.display());
-            None
-        }
-    }
+    let f = found.unwrap_or_else(|| {
+        panic!(
+            "no bump-{hash}*{suffix} in the glmark2 corpus at {}: run tools/hostharness/glmark2/run.sh \"$GLMARK2_SRC\", \
+             or name the corpus with GLMARK2_CORPUS",
+            dir.display()
+        )
+    });
+    std::fs::read_to_string(dir.join(f)).expect("a corpus shader")
 }
 
 #[test]
+#[ignore = "needs the glmark2 corpus: tools/hostharness/glmark2/run.sh \"$GLMARK2_SRC\", then --include-ignored"]
 fn real_height_program_links_and_draws() {
-    let (Some(vs), Some(fs)) = (corpus_shader("vert", "270a"), corpus_shader("frag", "77c5")) else {
-        eprintln!("SKIP real_height_program_links_and_draws: no glmark2 corpus (tools/hostharness/glmark2/run.sh)");
-        return;
-    };
+    let (vs, fs) = (corpus_shader("vert", "270a"), corpus_shader("frag", "77c5"));
     let _g = context();
     let (fbo, tex) = target(8, 8);
     // glmark2 links first and asks for the attribute locations afterwards.

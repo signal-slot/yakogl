@@ -23,8 +23,8 @@
 //!   shader 8b69 from the glmark2 corpus (GPL-3.0 text, never committed;
 //!   `tests/mali_glmark2_corpus.rs` says how to make it) compile and link
 //!   on the path, in a scratch arena of 256 MiB (the product's arena is
-//!   cause 6, plan #508 snir-1637-scratch). With no corpus at
-//!   `GLMARK2_CORPUS` or `build/glmark2-host/shaders` it prints a SKIP line.
+//!   cause 6, plan #508 snir-1637-scratch). It is `#[ignore]`d and
+//!   fails when run without the corpus.
 //!
 //! The synthetic case runs on a thread of 128 KiB of stack: a table of
 //! `MAX_NODES` entries on the stack would not fit it. The stack bound of a
@@ -32,12 +32,13 @@
 //!
 //! In the gate, what this file reads of glmark2 is checked by the corpus row
 //! (`tools/gate/rows/tools-glmark2-corpus.sh`): it generates the corpus, runs
-//! this target with `GLMARK2_CORPUS` and `GLMARK2_SRC` set, and fails on a SKIP
-//! line. The other test rows keep the skip (docs/ci.md, section 3.1).
+//! this target with `--include-ignored`, `GLMARK2_CORPUS` and `GLMARK2_SRC`
+//! set. The other test rows report what needs them as ignored (docs/ci.md,
+//! section 3.1).
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_gm2_terrain_values
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_gm2_terrain_values
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_gm2_terrain_values -- --include-ignored
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_gm2_terrain_values -- --include-ignored
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
@@ -121,6 +122,7 @@ fn sparse_values_past_1536_schedule_and_allocate_as_dense_ones() {
 /// terrain fs 1637 with its vertex shader on the shader NIR path.
 #[cfg(mali_snir)]
 #[test]
+#[ignore = "needs the glmark2 corpus: tools/hostharness/glmark2/run.sh \"$GLMARK2_SRC\", then --include-ignored"]
 fn terrain_1637_compiles_on_the_shader_nir_path() {
     use yakogl::shaderc::online::mali::snir::product::{compile_program, Sources};
     let dir = std::env::var_os("GLMARK2_CORPUS")
@@ -134,8 +136,11 @@ fn terrain_1637_compiles_on_the_shader_nir_path() {
             .find(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(prefix)))
     };
     let (Some(vs), Some(fs)) = (find("terrain-8b69"), find("terrain-1637")) else {
-        println!("SKIP terrain_1637_compiles_on_the_shader_nir_path: no glmark2 corpus at {}", dir.display());
-        return;
+        panic!(
+            "no terrain 8b69 and 1637 in the glmark2 corpus at {}: run tools/hostharness/glmark2/run.sh \"$GLMARK2_SRC\", \
+             or name the corpus with GLMARK2_CORPUS",
+            dir.display()
+        );
     };
     let read = |p: std::path::PathBuf| std::fs::read(p).expect("a corpus file");
     let (vs, fs) = (read(vs), read(fs));

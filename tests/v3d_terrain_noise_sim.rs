@@ -22,8 +22,9 @@
 //! `terrain-noise.frag`) and draw (`terrain.vert` + `terrain.frag`), built
 //! from a glmark2 checkout (`GLMARK2_SRC`, its `data/shaders`) as glmark2's
 //! `ShaderSource` hands them over (the same text as
-//! `gc_terrain_shader_count.rs`); GPL-3.0, never committed. With no
-//! `GLMARK2_SRC` that half prints a SKIP line. Two noise-like shaders of
+//! `gc_terrain_shader_count.rs`); GPL-3.0, never committed. The test
+//! that reads them is `#[ignore]`d; run with `--include-ignored` it fails
+//! without `GLMARK2_SRC`. Two noise-like shaders of
 //! this repository's own (hash, fract, floor, mix, dot) always run.
 //!
 //! The sim's SFU ops are deterministic in the host interpreter, so the hashes
@@ -32,11 +33,12 @@
 //!
 //! In the gate, what this file reads of glmark2 is checked by the corpus row
 //! (`tools/gate/rows/tools-glmark2-corpus.sh`): it generates the corpus, runs
-//! this target with `GLMARK2_CORPUS` and `GLMARK2_SRC` set, and fails on a SKIP
-//! line. The other test rows keep the skip (docs/ci.md, section 3.1).
+//! this target with `--include-ignored`, `GLMARK2_CORPUS` and `GLMARK2_SRC`
+//! set. The other test rows report what needs them as ignored (docs/ci.md,
+//! section 3.1).
 //!
 //! ```text
-//! GLMARK2_SRC=... cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d_terrain_noise_sim -- --nocapture
+//! GLMARK2_SRC=... cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d_terrain_noise_sim -- --include-ignored --nocapture
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-v3d", not(feature = "report-es2")))]
 
@@ -287,11 +289,9 @@ const MACROS: &str =
 const FPREC: &str = "#ifdef GL_ES\nprecision mediump float;\n#endif\n";
 
 #[test]
+#[ignore = "needs the glmark2 corpus: set GLMARK2_SRC to a glmark2 checkout, then --include-ignored"]
 fn glmark2_terrain_noise_and_draw_are_pinned() {
-    let Some(root) = std::env::var_os("GLMARK2_SRC") else {
-        eprintln!("SKIP v3d_terrain_noise_sim glmark2 half: GLMARK2_SRC (a glmark2 checkout) is not set");
-        return;
-    };
+    let root = std::env::var_os("GLMARK2_SRC").expect("GLMARK2_SRC (a glmark2 checkout) is not set");
     let root = std::path::Path::new(&root);
     let rd = |n: &str| {
         std::fs::read_to_string(root.join("data/shaders").join(n))

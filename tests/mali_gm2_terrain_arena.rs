@@ -17,16 +17,17 @@
 //! top of it, and 1637 compiles in the product's arena.
 //!
 //! The corpus is GPL-3.0 text, never committed (`tests/mali_glmark2_corpus.rs`
-//! says how to make it); with none at `GLMARK2_CORPUS` or
-//! `build/glmark2-host/shaders` each test prints a SKIP line and returns.
+//! says how to make it); both tests are
+//! `#[ignore]`d and fail when run without it.
 //!
 //! In the gate, what this file reads of glmark2 is checked by the corpus row
 //! (`tools/gate/rows/tools-glmark2-corpus.sh`): it generates the corpus, runs
-//! this target with `GLMARK2_CORPUS` and `GLMARK2_SRC` set, and fails on a SKIP
-//! line. The other test rows keep the skip (docs/ci.md, section 3.1).
+//! this target with `--include-ignored`, `GLMARK2_CORPUS` and `GLMARK2_SRC`
+//! set. The other test rows report what needs them as ignored (docs/ci.md,
+//! section 3.1).
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_gm2_terrain_arena -- --nocapture
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_gm2_terrain_arena -- --include-ignored --nocapture
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
@@ -37,8 +38,8 @@ use std::path::PathBuf;
 use yakogl::shaderc::online::mali::snir::product::{compile_program, Sources};
 use yakogl::shaderc::online::store;
 
-/// terrain vs `8b69` and fs `1637` from the corpus, or None (the SKIP).
-fn pair(test: &str) -> Option<(String, String)> {
+/// terrain vs `8b69` and fs `1637` from the corpus.
+fn pair() -> (String, String) {
     let dir = std::env::var_os("GLMARK2_CORPUS")
         .map(PathBuf::from)
         .unwrap_or_else(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("build/glmark2-host/shaders"));
@@ -50,11 +51,14 @@ fn pair(test: &str) -> Option<(String, String)> {
             .find(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(prefix)))
     };
     let (Some(vs), Some(fs)) = (find("terrain-8b69"), find("terrain-1637")) else {
-        println!("SKIP {test}: no glmark2 corpus at {}", dir.display());
-        return None;
+        panic!(
+            "no terrain 8b69 and 1637 in the glmark2 corpus at {}: run tools/hostharness/glmark2/run.sh \"$GLMARK2_SRC\", \
+             or name the corpus with GLMARK2_CORPUS",
+            dir.display()
+        );
     };
     let read = |p: PathBuf| std::fs::read_to_string(p).expect("a corpus file");
-    Some((read(vs), read(fs)))
+    (read(vs), read(fs))
 }
 
 /// `f` on a thread with the stack the path's runs want (more than a test
@@ -67,8 +71,9 @@ fn on_big_stack<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T 
 /// (`mali_ref::compile_pair`, the scratch the product lends a compile):
 /// the program links.
 #[test]
+#[ignore = "needs the glmark2 corpus: tools/hostharness/glmark2/run.sh \"$GLMARK2_SRC\", then --include-ignored"]
 fn terrain_1637_links_in_the_products_arena() {
-    let Some((vs, fs)) = pair("terrain_1637_links_in_the_products_arena") else { return };
+    let (vs, fs) = pair();
     let got = on_big_stack(move || mali_ref::compile_pair(&vs, &fs).map(|_| ()));
     assert_eq!(got, Ok(()), "terrain vs 8b69 + fs 1637 on the shader NIR route in {} bytes", store::SCRATCH_BYTES);
 }
@@ -80,8 +85,9 @@ fn terrain_1637_links_in_the_products_arena() {
 /// the code of the runs before, which stays under the next one's arena).
 /// Printed with `--nocapture`.
 #[test]
+#[ignore = "needs the glmark2 corpus: tools/hostharness/glmark2/run.sh \"$GLMARK2_SRC\", then --include-ignored"]
 fn terrain_1637_peak_fits_the_runs_room() {
-    let Some((vs, fs)) = pair("terrain_1637_peak_fits_the_runs_room") else { return };
+    let (vs, fs) = pair();
     let got = on_big_stack(move || {
         store::with_scratch(|scratch| {
             let before = scratch.left();
