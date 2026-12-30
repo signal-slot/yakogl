@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-x2-probe-0cee9c6b-lcdif-flip: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the Armadillo-X2
+board=x2
+set=probe
+commit=0cee9c6b9ced8337fbc7214e2bf374d23075b17e
+date=2026-12-30
+result=none
+scope=tools/probes/armadillo_x2/lcdif_flip, two runs, CONFIG_LCDIF_FLIP_HOLD_S=10; on the Armadillo-X2, not the Verdin i.MX8MP

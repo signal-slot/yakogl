@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-x2-probe-0cee9c6b-lcdif-flip: console of run 2, measured on the Armadillo-X2
+sample: build tree=0cee9c6b9 table=6c5b8a70
+x2 display: adopt (LCDIF3 scanning a frame buffer), 1920x1080 32 bpp pitch 7680 at 0xb0100000
+I: GPC: gpu-share-logic on
+I: GPC: gpu-3d on
+I: identity 0x14010000: GC7000 rev 0x6204 product 0x70003 customer 0x11 eco 0 (built 20181228 13363800)
+I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+I: GC7000 bring-up milestone 1 complete (Rust; core clock 800000000 Hz, carveout 0x80000000+240M)
+*** Booting Zephyr OS build af17c0c8aa2a ***
+yk-record: 594b0502 000000a1 00000043 00000002
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+Secondary CPU core 1 (MPID:0x1) is up
+Secondary CPU core 2 (MPID:0x2) is up
+Secondary CPU core 3 (MPID:0x3) is up
+lcdif_flip: 12 rounds of 56 positions, holds 10 s
+yk-record: 594b0503 00000201 0000005b 00000003
+yk-record: 594b0504 00000101 0000005f 00000004
+yk-record: 594b0505 00000101 00000063 00000005
+yk-record: 594b0506 00000102 00000067 00000006
+I: carveout: 0x80000000 (240 MiB) at 0x71000000
+yk-record: 594b0507 00000103 00000070 00000007
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+yk-record: 594b0508 00000104 00000091 00000008
+I: mmu: MTLB at 0x80000000, carveout 0x80000000+245760K identity-mapped in 60 slave tables
+yk-record: 594b0509 00000105 000000a4 00000009
+I: irq 35 connected
+yk-record: 594b050a 00000106 000000aa 0000000a
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+yk-record: 594b050b 00000107 000000b5 0000000b
+I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+yk-record: 594b050c 00000108 000000bf 0000000c
+I: render service up: 30 events, pool 245376 KiB free
+lcdif_flip: blue 1920x1080 at 0x80060000
+lcdif_flip: red 1920x1080 at 0x80849000
+lcdif_flip: green 1920x1080 at 0x81032000
+I: adopting the LCDIF: 1920x1080, 32 bpp, pitch 7680 at 0xb0100000 -> ours, pitch 7680
+yk-record: 594b050d 00000202 00000121 0000000d
+lcdif_flip: frame 16666 us; the address register reads the last write
+lcdif_flip: verdict: unknown (replaced 0 kept 0 other 0; raced 0, of them lost 0; skipped 0; queued 0 late 0): judge the held pictures
+yk-record: 594b020e 00000402 00000000 00000000
+lcdif_flip: hold control: blue alone, the screen must be blue
+lcdif_flip: hold control: red alone, the screen must be red
+lcdif_flip: hold control: green alone, the screen must be green
+lcdif_flip: hold pair: red pending, green written at 0-10 % of the frame: the screen is green = replaces, red = keeps the first, blue = neither
+lcdif_flip: hold pair: red pending, green written at 50-60 % of the frame: the screen is green = replaces, red = keeps the first, blue = neither
+lcdif_flip: hold pair: red pending, green written at 50-60 % of the frame: the screen is green = replaces, red = keeps the first, blue = neither
+lcdif_flip: hold pair: red pending, green written at 70-80 % of the frame: the screen is green = replaces, red = keeps the first, blue = neither
+lcdif_flip: hold pair: red pending, green written at 90-100 % of the frame: the screen is green = replaces, red = keeps the first, blue = neither
+lcdif_flip: stream: from green, red pending then green again, for 10 s: the screen stays green = replaces, any red = keeps the first
+lcdif_flip: stream: end, 151 pairs
+shaderc: keep high-water 0 of 1048576 bytes (0 held now)
+yakogl: draws refused 0
+lcdif_flip: FAIL rc=-61
+board: holding 0 s, then the reset
+board: resetting the SoC
