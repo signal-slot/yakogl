@@ -173,7 +173,9 @@ run "$tmp/warm" "$here/../cts/deps.toml"
 # 11. a merge to main that changes deps.toml makes the image's next
 # generation at once (job `image` alone, never the rows), so that a job-built
 # entry it adds is missing only until that generation, not until the nightly
-# (plan #374). The workflow is read as YAML-ish text: python3 has no YAML
+# entry it adds is missing only until that generation, not until the nightly
+# (plan #374). A merge that changes runner-update.sh does the same, so that a
+# fix of the runner's update reaches the machines at once. is read as YAML-ish text: python3 has no YAML
 # parser in its standard library.
 wf=$here/../../.github/workflows/gate.yml
 python3 -I - "$wf" <<'PY' && ok "gate.yml: a deps.toml merge to main starts job image alone" ||
@@ -183,7 +185,8 @@ on = re.search(r"^on:\n((?:  .*\n|\s*#.*\n|\n)+)", s, re.M).group(1)
 push = re.search(r"^  push:\n((?:    .*\n)+)", on, re.M)
 assert push, "no push trigger"
 assert re.search(r"branches: \[main\]", push.group(1)), "push is not limited to main"
-assert re.search(r"paths: \[tools/cts/deps\.toml\]", push.group(1)), "push is not limited to deps.toml"
+assert re.search(r"paths: \[tools/cts/deps\.toml, tools/env/runner-update\.sh\]", push.group(1)), \
+    "push is not limited to deps.toml and runner-update.sh"
 def job_if(name):
     m = re.search(rf"^  {name}:\n(?:    #.*\n)*    if: (.*)$", s, re.M)
     assert m, f"job {name} has no if"

@@ -842,6 +842,16 @@ runners that does not allow public repositories. `gate.yml` uses no
 `ubuntu-latest` on pushes to main and by dispatch only, so no fork reaches
 it.
 
+**The runner's version (2026-12-30).** GitHub stops giving jobs to an old
+runner, and a generation captured from a job keeps the runner of the machine
+it came from: a version pinned in the image recipe reaches no machine until
+someone rebuilds the image. So no version is pinned.
+`tools/env/runner-update.sh` puts the newest release on the machine; the image
+build runs it, and job `image` of `gate.yml` runs it, so every nightly's
+captured machine has the current runner. It unpacks a release beside the
+running one and makes `~/actions-runner/run.sh` start it. A merge that changes
+the script runs job `image` at once.
+
 ### 3.6 The build cache keeps only the units the last runs used (2026-11-23)
 
 A job's machine starts from the image of the last green run on main, with

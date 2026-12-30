@@ -6,7 +6,8 @@
 # main moves faster, so a run for each
 # merge was cancelled by the next one before it ended and only held a
 # runner the pull requests needed (the owner, 2026-10-25: main once a day).
-# A merge that changes tools/cts/deps.toml runs job `image` alone (no row):
+# A merge that changes tools/cts/deps.toml or tools/env/runner-update.sh
+# runs job `image` alone (no row):
 # the machine image's next generation (see that job).
 #
 # A pull request runs the rows its diff reaches: `check.sh --no-clippy
@@ -71,12 +72,13 @@ name: gate
 on:
   pull_request:
     branches: [main]
-  # A merge to main that changes tools/cts/deps.toml starts only the `image`
-  # job below (job `check` skips a push): the machine image's next
-  # generation, so that the pull requests after it start warm (see `image`).
+  # A merge to main that changes tools/cts/deps.toml or
+  # tools/env/runner-update.sh starts only the `image` job below (job `check`
+  # skips a push): the machine image's next generation, so that the pull
+  # requests after it start warm and on the current runner (see `image`).
   push:
     branches: [main]
-    paths: [tools/cts/deps.toml]
+    paths: [tools/cts/deps.toml, tools/env/runner-update.sh]
   schedule:
     - cron: "0 17 * * *" # 02:00 JST
   workflow_dispatch:
@@ -536,6 +538,14 @@ jobs:
         with:
           export-env: 'false'
           warm-check: after
+      # The newest runner release, for the machines cloned from this one:
+      # GitHub stops giving jobs to an old runner, and a captured generation
+      # keeps the runner it was made with. A failure is red (and this machine
+      # is not captured), so that it is seen long before the old one expires.
+      - name: the newest GitHub Actions runner (tools/env/runner-update.sh)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: tools/env/runner-update.sh --install-deps
 
   red-main:
     needs: check
