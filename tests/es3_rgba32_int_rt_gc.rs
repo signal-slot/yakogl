@@ -31,7 +31,7 @@
 //! storing R,G twice reads back wrong. What the board's PE stores is the X2
 //! rerun's to show (dEQP-GLES3 fragment_out and fbo images).
 //!
-//! Beyond a 2D level 0 (rc1-int-color-rt's fbo.color.tex2darray, tex3d and
+//! Beyond a 2D level 0 (dEQP's fbo.color.tex2darray, tex3d and
 //! texcube, fbo.render.resize and recreate_color, fbo.invalidate.format):
 //! every layer of a 2D array and a 3D texture and every cube face drawn and
 //! read back on its own; a renderbuffer given new storage at a new size, and

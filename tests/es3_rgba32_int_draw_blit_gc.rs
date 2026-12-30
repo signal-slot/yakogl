@@ -4,8 +4,8 @@
 //! drawn by a shader whose every pixel differs, blitted to and from the
 //! integer formats of dEQP-GLES3 fbo.blit.conversion, and attached in
 //! framebuffers dEQP checks for completeness (issue #24, item
-//! host-rgba32-int2 of plan #623; families gc-builtin-rgba32-int-target and
-//! rc1-int-color-rt, docs/es3/int-rt-gc.md).
+//! host-rgba32-int2 of plan #623; family gc-builtin-rgba32-int-target and
+//! RC1's integer colour targets, docs/es3/int-rt-gc.md).
 //!
 //! `tests/es3_rgba32_int_rt_gc.rs` pins the two-plane path (two `G32R32F`
 //! targets in a tiled shadow, `GC_INT_RT_PLANES`) with one value per draw.
@@ -20,7 +20,7 @@
 //!   wrong place, a swapped plane or a lost high bit reads back wrong.
 //! - **glBlitFramebuffer** (`es3fFramebufferBlitTests.cpp`
 //!   `BlitColorConversionCase`): to RGBA32I/UI from each integer format of
-//!   rc1-int-color-rt's list and from them to each, with the reference's
+//!   RC1's list and from them to each, with the reference's
 //!   conversion (`sglr::ReferenceContext::blitFramebuffer` into
 //!   `tcu::PixelBufferAccess::setPixel(IVec4)`): a value is kept, saturated
 //!   to the destination channel's width; a channel the source lacks reads
@@ -673,7 +673,7 @@ fn executor_three_outputs_into_rgba32_read_back_exact() {
     });
 }
 
-/* glBlitFramebuffer to and from RGBA32I/UI: rc1-int-color-rt's formats. */
+/* glBlitFramebuffer to and from RGBA32I/UI: RC1's integer formats. */
 
 /// An integer colour format of fbo.blit.conversion.
 #[derive(Clone, Copy, Debug)]
