@@ -21,7 +21,7 @@
 //!   DEPTH_COMPONENT32F one (its shadow look-ups compare in the shader,
 //!   `vivante::texture::float_depth_compare`);
 //!
-//! and that no copy was made: `tiled_copy::lookup` finds none, no other
+//! and that no copy was made: no other
 //! allocation holds the storage's first D24S8 words or the R32F texels, and
 //! the storage is unchanged by the draw.
 //!
@@ -44,10 +44,7 @@ use core::ffi::{c_char, c_void};
 use std::collections::BTreeMap;
 use std::ffi::CString;
 use std::sync::Mutex;
-use yakogl::backend::{
-    GlesTextureBind, GLES_TEXBIND_OWNED_DEPTH, GLES_TEXFMT_D24S8, GLES_TEXFMT_R32F, GLES_TEXTYPE_2D,
-    GLES_TEXTYPE_2D_ARRAY, GLES_TEXTYPE_CUBE,
-};
+use yakogl::backend::{GLES_TEXFMT_D24S8, GLES_TEXTYPE_2D, GLES_TEXTYPE_2D_ARRAY, GLES_TEXTYPE_CUBE};
 use yakogl::gl::consts::*;
 use yakogl::gl::context;
 use yakogl::gl::draw::*;
@@ -232,21 +229,19 @@ fn writes(words: &[u32]) -> Vec<(u32, u32)> {
     out
 }
 
-/// Run `case` with the Vivante back end up on the stand-in OSAL, its owned
-/// storage on, and a fresh 64x64 context; the switch is put back as it was.
+/// Run `case` with the Vivante back end up on the stand-in OSAL and a
+/// fresh 64x64 context.
 fn on_gc7000(case: impl FnOnce()) {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     // SAFETY: the guard serialises the tests; the tables are statics.
-    let (ctx, was) = unsafe {
+    let ctx = unsafe {
         osal_set_ops(&OSAL);
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
-        /* before any texture has storage */
-        let was = owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
-        (c, was)
+        c
     };
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case));
     // SAFETY: the context made above.
@@ -254,7 +249,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
-    owned::set_enabled(was);
     let faults = with_platform(|p| {
         /* leaked, not freed, as in gc_tiled_storage_upload.rs */
         for (_, a) in core::mem::take(&mut p.allocs) {
@@ -532,21 +526,8 @@ fn check(c: &Case) -> Vec<u32> {
     }
     assert_eq!(sc0 & GC_SAMP_INT_FILTER, 0, "{c:?}: no INT_FILTER on a depth format");
 
-    /* no copy: none in tiled_copy's table, no new allocation holding the
+    /* no copy: no new allocation holding the
      * storage's first words or the R32F texels, the storage untouched */
-    let b = GlesTextureBind {
-        format: GLES_TEXFMT_R32F,
-        type_: c.type_,
-        layers: c.images() as u16,
-        base_gpu: s.gpu,
-        width: c.w,
-        height: c.h,
-        bytes: s.size as u32,
-        mip_levels: c.levels,
-        owned: GLES_TEXBIND_OWNED_DEPTH,
-        ..GlesTextureBind::ZERO
-    };
-    assert!(yakogl::vivante::tiled_copy::lookup(&b, 0).is_none(), "{c:?}: no tiled copy");
     let d24 = before[..16].to_vec();
     assert!(d24.iter().any(|b| *b != 0), "the storage's first words hold depths");
     let r32f: Vec<u8> = level_texels(c, 0)[..4].iter().flat_map(|v| v.to_le_bytes()).collect();

@@ -5,7 +5,7 @@
 //! and no tiled twin (issue #24, docs/notes/gc-tiled-storage.md section 5;
 //! the twin's LOD addresses are tests/es3_tex3d_lod_addr_gc.rs).
 //!
-//! With `vivante::owned::set_enabled(true)` an RGBA8 texture of
+//! On the GC7000 an RGBA8 texture of
 //!
 //! - a 3D 13x9x5 with its full chain (13x9x5, 6x4x2, 3x2x1, 1x1x1),
 //! - a 2D array 17x6 of 4 layers with its full chain (17x6, 8x3, 4x1, 2x1,
@@ -241,7 +241,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
         /* before any texture has storage, and for every test of this file */
-        owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -252,7 +251,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
-    owned::set_enabled(false);
     let faults = with_platform(|p| {
         /* leaked, not freed, as in gc_npot_repeat.rs: addresses keep counting up */
         for (_, a) in core::mem::take(&mut p.allocs) {

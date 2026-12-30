@@ -2,8 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! GC7000UL (i.MX8MP; measured on the Armadillo-X2 in place of the Verdin):
 //! an ES 3.0 depth texture that a draw rendered reads (d, 0, 0, 1) when it
-//! is sampled through the D24X8 view, as its texels and Mesa's etnaviv give
-//! (issue #24).
+//! is sampled as D24X8, as its texels and Mesa's etnaviv give (issue #24).
 //!
 //! dEQP-GLES3 fbo.invalidate.whole.unbind_read_color / _stencil /
 //! _color_stencil and sub.unbind_read_depth / _stencil / _depth_stencil
@@ -16,20 +15,19 @@
 //! reference is (d, 0, 0, 1), a red ramp. The six cases are the ones that
 //! sample the depth texture; the four that sample the colour pass.
 //!
-//! The product's dtpu mode 4 samples that depth from the back end's own
-//! D24S8 surface (`depth_sample::view_binding`, `GC_TEXFMT_DEPTH_VIEW`).
-//! Until 2026-12-28 the view always took the ES 2.0 luminance base
-//! (d, d, d, 1), so green and blue read d and the picture came out grey.
-//! The view now keeps the binding's own `depth_luminance`, and
-//! `texture::descriptor_swizzle` gives D24X8 (R, ZERO, ZERO, ONE) for an
-//! ES 3.0 binding.
+//! Until 2026-12-28 a depth sampled as D24X8 always took the ES 2.0
+//! luminance base (d, d, d, 1), so green and blue read d and the picture
+//! came out grey. `texture::descriptor_swizzle` now gives D24X8
+//! (R, ZERO, ZERO, ONE) for an ES 3.0 binding. The depth texture is owned
+//! SUPER_TILED D24S8 storage (`vivante::owned`): the draw renders into it
+//! in place and the texture unit samples that storage, with no view of a
+//! back-end surface and no copy.
 //!
 //! For each of the six cases' invalidations this file runs the same
-//! sequence on the stand-in OSAL, with owned storage off as in the product.
+//! sequence on the stand-in OSAL.
 //! It checks from the submitted streams that the sampling draw is taken
-//! (nothing refused), that slot 0's descriptor is the D24X8 view (format
-//! D24X8, level 0 outside the texture's own storage, so the view and not the
-//! texels), and that its swizzle is (R, 0, 0, 1). The host OSAL runs no
+//! (nothing refused), that slot 0's descriptor is D24X8 with level 0 inside
+//! the texture's own owned storage, and that its swizzle is (R, 0, 0, 1). The host OSAL runs no
 //! GPU: what the texture unit returns is for the X2 rerun to show.
 //!
 //! gate: test host-test,gpu-vivante,shaderc-online
@@ -59,7 +57,6 @@ use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::backend::gc_refused_draws;
 use yakogl::vivante::depth_sample::GC_TEX_FORMAT_D24X8;
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
-use yakogl::vivante::owned;
 use yakogl::vivante::regs::*;
 
 /* ---- the stand-in OSAL (as tests/gc_tiled_storage_depth_sample.rs) ------ */
@@ -215,20 +212,19 @@ fn writes(words: &[u32]) -> Vec<(u32, u32)> {
     out
 }
 
-/// Run `case` with the Vivante back end up on the stand-in OSAL, owned
-/// storage off (the product's), and a fresh 64x64 context.
+/// Run `case` with the Vivante back end up on the stand-in OSAL and a
+/// fresh 64x64 context.
 fn on_gc7000(case: impl FnOnce()) {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     // SAFETY: the guard serialises the tests; the tables are statics.
-    let (ctx, was) = unsafe {
+    let ctx = unsafe {
         osal_set_ops(&OSAL);
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
-        let was = owned::set_enabled(false);
         let c = context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
-        (c, was)
+        c
     };
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case));
     // SAFETY: the context made above.
@@ -236,7 +232,6 @@ fn on_gc7000(case: impl FnOnce()) {
         context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
-    owned::set_enabled(was);
     with_platform(|p| {
         /* leaked, not freed: an address a static still names must stay memory */
         for (_, a) in core::mem::take(&mut p.allocs) {
@@ -408,10 +403,10 @@ fn descriptor(stream: &[(u32, u32)], slot: u32) -> Vec<u32> {
 }
 
 /// Each of the six cases samples its rendered DEPTH24_STENCIL8 texture
-/// through the D24X8 view with ES 3.0's (R, 0, 0, 1): what its texels and
+/// as D24X8 from its owned storage with ES 3.0's (R, 0, 0, 1): what its texels and
 /// dEQP's reference give, not the ES 2.0 luminance (d, d, d, 1).
 #[test]
-fn a_rendered_es3_depth_texture_reads_red_through_the_view() {
+fn a_rendered_es3_depth_texture_reads_red() {
     for c in &CASES {
         on_gc7000(|| {
             let refused0 = (gc_refused_draws(), yakogl::backend::draws_refused());
@@ -420,11 +415,11 @@ fn a_rendered_es3_depth_texture_reads_red_through_the_view() {
             let d = descriptor(&stream, 0);
             let c0 = d[GC_TEXDESC_CONFIG0 as usize / 4];
             let c1 = d[GC_TEXDESC_CONFIG1 as usize / 4];
-            assert_eq!((c0 >> 13) & 0x1f, GC_TEX_FORMAT_D24X8, "{}: slot 0 is the D24X8 view", c.name);
+            assert_eq!((c0 >> 13) & 0x1f, GC_TEX_FORMAT_D24X8, "{}: slot 0 is sampled as D24X8", c.name);
             let lod0 = u64::from(d[texdesc_lod_addr(0) as usize / 4]);
             assert!(
-                gpu == 0 || lod0 < gpu || lod0 >= gpu + size as u64,
-                "{}: the view reads the depth surface, not the texture's own storage",
+                gpu != 0 && lod0 >= gpu && lod0 < gpu + size as u64,
+                "{}: the owned D24S8 storage the draw rendered is what is sampled",
                 c.name
             );
             let sw = ((c1 >> 8) & 7, (c1 >> 12) & 7, (c1 >> 16) & 7, (c1 >> 20) & 7);

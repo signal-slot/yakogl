@@ -38,9 +38,8 @@
 //! * a draw sampling the texture afterwards is not refused
 //!   (`gc_refused_draws()` unchanged) and makes a kick.
 //!
-//! Every test runs twice, on the GL core's linear chain and on owned tiled
-//! storage (`owned::set_enabled`), the texels read through `owned::layout_of`
-//! and `owned::read_rect`.
+//! The textures are owned tiled storage (vivante/owned.rs, issue #24), the
+//! texels read through `owned::layout_of` and `owned::read_rect`.
 //!
 //! The stand-in OSAL executes no stream, so the source holds what the test
 //! wrote into its texture (the default framebuffer: zeros), and the texels a
@@ -55,7 +54,6 @@
 #![cfg(all(feature = "host-test", feature = "gpu-vivante", feature = "shaderc-online", feature = "report-es2"))]
 
 use core::ffi::{c_char, c_void};
-use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::ffi::CString;
 use std::sync::Mutex;
@@ -98,32 +96,6 @@ static PLATFORM: Mutex<Option<Platform>> = Mutex::new(None);
 /// Serialises the tests: the OSAL pointer, the back end and `g_backend` are
 /// process-global.
 static SERIAL: Mutex<()> = Mutex::new(());
-thread_local! {
-    /// Is the run in progress on owned tiled storage (issue #24)? Set by
-    /// [`both`]; `with_backend` switches the back end's owned storage to it
-    /// before any texture has storage. Per thread: the test runner runs the
-    /// tests on parallel threads, and one test's arm must not decide
-    /// another's (a process-wide flag did, outside `SERIAL`).
-    static OWNED: Cell<bool> = const { Cell::new(false) };
-}
-
-fn owned_run() -> bool {
-    OWNED.with(Cell::get)
-}
-
-/// Run `body` once on the GL core's linear chain and once on owned tiled
-/// storage, so the file passes before and after the switch goes.
-fn both(body: impl Fn()) {
-    for owned in [false, true] {
-        OWNED.with(|o| o.set(owned));
-        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(&body));
-        OWNED.with(|o| o.set(false));
-        if let Err(e) = r {
-            eprintln!("(failed with owned storage {})", if owned { "on" } else { "off" });
-            std::panic::resume_unwind(e);
-        }
-    }
-}
 
 fn with_platform<R>(f: impl FnOnce(&mut Platform) -> R) -> R {
     let mut g = PLATFORM.lock().unwrap_or_else(|e| e.into_inner());
@@ -255,7 +227,6 @@ fn with_backend<R>(case: impl FnOnce() -> R) -> R {
         yakogl::backend::g_backend = &yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(gc_init(), 0, "gc_init");
-        yakogl::vivante::owned::set_enabled(owned_run());
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -264,7 +235,6 @@ fn with_backend<R>(case: impl FnOnce() -> R) -> R {
     // SAFETY: the context made above.
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
-        yakogl::vivante::owned::set_enabled(false);
         gc_shutdown();
     }
     let faults = with_platform(|p| core::mem::take(&mut p.faults));
@@ -405,39 +375,27 @@ fn format_has_alpha(f: GLenum) -> bool {
     matches!(f, GL_RGBA | GL_LUMINANCE_ALPHA | GL_ALPHA)
 }
 
-/// The owned layout of `t`, when the run is on owned storage and the back
-/// end owns the texture's layout.
-fn owned_layout(t: &GlTexture) -> Option<yakogl::vivante::owned::Layout> {
-    if !owned_run() {
-        return None;
-    }
+/// The owned layout of `t`.
+fn owned_layout(t: &GlTexture) -> yakogl::vivante::owned::Layout {
     let ty = if t.target == GL_TEXTURE_CUBE_MAP {
         yakogl::backend::GLES_TEXTYPE_CUBE
     } else {
         yakogl::backend::GLES_TEXTYPE_2D
     };
     let lay = yakogl::vivante::owned::layout_of(ty, t.texfmt, t.width, t.height, u32::from(t.layers), t.chain_levels);
-    assert!(lay.is_some(), "owned storage is on, but the back end does not own texfmt {} of {:#x}", t.texfmt, t.target);
-    lay
+    lay.unwrap_or_else(|| panic!("the back end does not own texfmt {} of {:#x}", t.texfmt, t.target))
 }
 
 /// The whole of layer `layer` of level `l` of `t`, `lw * lh * bpp` bytes in
-/// rows of `lw * bpp`: untiled from owned storage, or read from the chain.
+/// rows of `lw * bpp`: untiled from owned storage.
 fn read_level(t: &GlTexture, l: u32, layer: u32) -> Vec<u8> {
     let (lw, lh) = ((t.width >> l).max(1) as usize, (t.height >> l).max(1) as usize);
     let bpp = yakogl::backend::gles_texfmt_bytes(t.texfmt) as usize;
     // SAFETY: the texture's live storage, mem.size bytes.
     let mem = unsafe { core::slice::from_raw_parts(t.mem.cpu as *const u8, t.mem.size) };
     let mut out = vec![0u8; lw * lh * bpp];
-    if let Some(lay) = owned_layout(t) {
-        yakogl::vivante::owned::read_rect(&lay, mem, l as u8, layer, 0, 0, lw as u32, lh as u32, &mut out, lw * bpp);
-    } else {
-        let pitch = t.level_pitch_at(l) as usize * bpp;
-        let off = t.level_off[l as usize] as usize + layer as usize * lh * pitch;
-        for y in 0..lh {
-            out[y * lw * bpp..][..lw * bpp].copy_from_slice(&mem[off + y * pitch..][..lw * bpp]);
-        }
-    }
+    let lay = owned_layout(t);
+    yakogl::vivante::owned::read_rect(&lay, mem, l as u8, layer, 0, 0, lw as u32, lh as u32, &mut out, lw * bpp);
     out
 }
 
@@ -449,15 +407,8 @@ fn write_level(t: &GlTexture, l: u32, layer: u32, texels: &[u8]) {
     assert_eq!(texels.len(), lw * lh * bpp);
     // SAFETY: the texture's live storage, mem.size bytes, written only here.
     let mem = unsafe { core::slice::from_raw_parts_mut(t.mem.cpu as *mut u8, t.mem.size) };
-    if let Some(lay) = owned_layout(t) {
-        yakogl::vivante::owned::write_rect(&lay, mem, l as u8, layer, 0, 0, lw as u32, lh as u32, texels, lw * bpp);
-    } else {
-        let pitch = t.level_pitch_at(l) as usize * bpp;
-        let off = t.level_off[l as usize] as usize + layer as usize * lh * pitch;
-        for y in 0..lh {
-            mem[off + y * pitch..][..lw * bpp].copy_from_slice(&texels[y * lw * bpp..][..lw * bpp]);
-        }
-    }
+    let lay = owned_layout(t);
+    yakogl::vivante::owned::write_rect(&lay, mem, l as u8, layer, 0, 0, lw as u32, lh as u32, texels, lw * bpp);
 }
 
 /// Level `l` of `t`: (bytes per texel, `layers * lh` rows of `lw * bpp` bytes).
@@ -788,22 +739,22 @@ fn missing_alpha(src: Src, cube_face: Option<GLenum>) {
 
 #[test]
 fn copies_from_the_default_framebuffer() {
-    both(|| all_cases(Src::Window));
+    all_cases(Src::Window);
 }
 
 #[test]
 fn copies_from_an_rgba8_fbo() {
-    both(|| all_cases(Src::Rgba8));
+    all_cases(Src::Rgba8);
 }
 
 #[test]
 fn copies_from_an_rgb565_fbo() {
-    both(|| all_cases(Src::Rgb565));
+    all_cases(Src::Rgb565);
 }
 
 #[test]
 fn copies_from_an_rgba4_fbo() {
-    both(|| all_cases(Src::Rgba4));
+    all_cases(Src::Rgba4);
 }
 
 /* ---- the argument errors (dEQP negative_api.texture.copy*) --------------------------- */
@@ -883,22 +834,22 @@ fn argument_errors(src: Src) {
 
 #[test]
 fn argument_errors_default_framebuffer() {
-    both(|| argument_errors(Src::Window));
+    argument_errors(Src::Window);
 }
 
 #[test]
 fn argument_errors_rgba8_fbo() {
-    both(|| argument_errors(Src::Rgba8));
+    argument_errors(Src::Rgba8);
 }
 
 #[test]
 fn argument_errors_rgb565_fbo() {
-    both(|| argument_errors(Src::Rgb565));
+    argument_errors(Src::Rgb565);
 }
 
 #[test]
 fn argument_errors_rgba4_fbo() {
-    both(|| argument_errors(Src::Rgba4));
+    argument_errors(Src::Rgba4);
 }
 
 /* A real defect, found by this file: the copy of an RGB565 surface into a
@@ -909,8 +860,6 @@ fn argument_errors_rgba4_fbo() {
 #[test]
 #[ignore = "defect: glCopyTex*Image2D of a source without alpha into RGBA/LUMINANCE_ALPHA/ALPHA answers GL_NO_ERROR, ES 2.0 3.7.2 says GL_INVALID_OPERATION"]
 fn a_source_without_alpha_into_an_alpha_format_is_invalid_operation() {
-    both(|| {
-        missing_alpha(Src::Rgb565, None);
-        missing_alpha(Src::Rgb565, Some(GL_TEXTURE_CUBE_MAP_POSITIVE_X));
-    });
+    missing_alpha(Src::Rgb565, None);
+    missing_alpha(Src::Rgb565, Some(GL_TEXTURE_CUBE_MAP_POSITIVE_X));
 }

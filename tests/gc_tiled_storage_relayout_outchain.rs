@@ -8,24 +8,22 @@
 //! keeps level 1, which is 2x2 in the 5x5 chain too (ES 3.0 3.8.3: an
 //! image is specified per level, and level 0's does not replace the
 //! others). The 5x5 layout is one level until a level above it comes
-//! (`grow_npot_chain`), so level 1 had no place in it: the linear chain
-//! wrote it at `level_off[1]` and told the back end two levels of a
-//! one-level chain, an owned layout had no level 1 to tile it into, and the
-//! next level's grow dropped it on both. Now a kept level above 0 lays the
-//! whole non-power-of-two chain out, and level 1 keeps its texels.
+//! (`grow_npot_chain`), so level 1 had no place in it: the back end was
+//! told two levels of a one-level chain, the owned layout had no level 1 to
+//! tile it into, and the next level's grow dropped it. Now a kept level
+//! above 0 lays the whole non-power-of-two chain out, and level 1 keeps its
+//! texels.
 //!
-//! Each case runs the same uploads twice, owned storage off (the GL core's
-//! linear chain) and on (`vivante::owned::set_enabled(true)`), and checks:
+//! Each case runs its uploads on the back end's owned storage
+//! (vivante/owned.rs) and checks:
 //!
-//! - every step reports the GL error it does on the other path, and the
-//!   texture's record (defined levels, chain, levels told the back end) is
-//!   the same on both; no step tells the back end more levels than its
-//!   chain has;
+//! - no step tells the back end more levels than its chain has, and the
+//!   storage holds the owned layout of the final chain;
 //! - every allocation's 4 KiB guard past its end is untouched when it is
 //!   freed and at teardown: no write ran past the storage;
 //! - every level the final record defines reads back (glReadPixels of the
-//!   level attached to a framebuffer) the same on both paths, and in the
-//!   cases GL settles here, the texels last uploaded to it.
+//!   level attached to a framebuffer) and, in the cases GL settles here,
+//!   holds the texels last uploaded to it.
 //!
 //! The shapes: the cube in RGBA8 (owned: every cube) and a 2D texture in
 //! RGBA16F (owned: every 64-bit texel texture), with and without the level
@@ -33,9 +31,8 @@
 //! after the 5x5, whose chain holds level 1 once more; and a 2D array of
 //! three layers with the same uploads through glTexImage3D.
 //!
-//! What the GL core does where it parts from GL, the same on both paths
-//! (pinned as owned = linear only, so a fix of the GL core changes no line
-//! here): a level 0 respecified at another size drops the other levels
+//! What the GL core does where it parts from GL (not pinned, so a fix of
+//! the GL core changes no line here): a level 0 respecified at another size drops the other levels
 //! (the 4x4 after the 5x5 leaves level 1 undefined), and glTexImage3D
 //! refuses a 2D array's level above 0 before its level 0
 //! (GL_INVALID_VALUE), so an array never reaches the shape.
@@ -200,9 +197,9 @@ static OSAL: OsalOps = OsalOps {
     display_busy: None,
 };
 
-/// Run `case` with the Vivante back end up on the stand-in OSAL, its owned
-/// storage `owned_on`, and a fresh 64x64 context; its result back.
-fn on_gc7000<R>(owned_on: bool, case: impl FnOnce() -> R) -> R {
+/// Run `case` with the Vivante back end up on the stand-in OSAL and a fresh
+/// 64x64 context; its result back.
+fn on_gc7000<R>(case: impl FnOnce() -> R) -> R {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     // SAFETY: the guard serialises the tests; the tables are statics.
     let ctx = unsafe {
@@ -210,8 +207,6 @@ fn on_gc7000<R>(owned_on: bool, case: impl FnOnce() -> R) -> R {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
-        /* before any texture has storage */
-        owned::set_enabled(owned_on);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -222,7 +217,6 @@ fn on_gc7000<R>(owned_on: bool, case: impl FnOnce() -> R) -> R {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
-    owned::set_enabled(false);
     let faults = with_platform(|p| {
         let mut faults = core::mem::take(&mut p.faults);
         /* leaked, not freed, as in gc_npot_repeat.rs: addresses keep counting up */
@@ -235,7 +229,7 @@ fn on_gc7000<R>(owned_on: bool, case: impl FnOnce() -> R) -> R {
         faults
     });
     let r = r.unwrap_or_else(|e| std::panic::resume_unwind(e));
-    assert!(faults.is_empty(), "the back end broke the OSAL contract (owned {owned_on}): {faults:?}");
+    assert!(faults.is_empty(), "the back end broke the OSAL contract: {faults:?}");
     r
 }
 
@@ -407,12 +401,12 @@ struct Outcome {
     texels: BTreeMap<(u32, u32), Option<Vec<u8>>>,
 }
 
-/// Make a texture of `k`, run `uploads` (`(level, (w, h))`, in order) with
-/// owned storage `owned_on`, then read back every layer of every level
+/// Make a texture of `k`, run `uploads` (`(level, (w, h))`, in order),
+/// then read back every layer of every level
 /// its final record defines, at the sizes of the chain of its last level 0
 /// (`size0`).
-fn run(owned_on: bool, k: Kind, f: Format, uploads: &[(u32, (u32, u32))], size0: (u32, u32)) -> Outcome {
-    on_gc7000(owned_on, || {
+fn run(k: Kind, f: Format, uploads: &[(u32, (u32, u32))], size0: (u32, u32)) -> Outcome {
+    on_gc7000(|| {
         let mut name: GLuint = 0;
         // SAFETY: plain GL calls.
         unsafe {
@@ -428,23 +422,21 @@ fn run(owned_on: bool, k: Kind, f: Format, uploads: &[(u32, (u32, u32))], size0:
             let r = Record { error, level_defined: t.level_defined, chain_levels: t.chain_levels, levels: t.levels };
             assert!(
                 r.levels <= r.chain_levels.max(1),
-                "owned {owned_on}, step {step}: the back end told {} levels of a {}-level chain",
+                "step {step}: the back end told {} levels of a {}-level chain",
                 r.levels,
                 r.chain_levels
             );
             records.push(r);
         }
         let t = live(k);
-        if owned_on {
-            let layout = owned::layout_of(k.type_(), f.texfmt, t.width, t.height, k.layers(), t.chain_levels)
-                .expect("owned storage for the texture");
-            assert!(
-                t.mem.size >= layout.bytes as usize,
-                "storage of {} bytes for a {}-byte layout",
-                t.mem.size,
-                layout.bytes
-            );
-        }
+        let layout = owned::layout_of(k.type_(), f.texfmt, t.width, t.height, k.layers(), t.chain_levels)
+            .expect("owned storage for the texture");
+        assert!(
+            t.mem.size >= layout.bytes as usize,
+            "storage of {} bytes for a {}-byte layout",
+            t.mem.size,
+            layout.bytes
+        );
         let defined = t.level_defined;
         let mut texels = BTreeMap::new();
         for l in (0..16).filter(|l| defined >> l & 1 != 0) {
@@ -460,29 +452,16 @@ fn run(owned_on: bool, k: Kind, f: Format, uploads: &[(u32, (u32, u32))], size0:
     })
 }
 
-/// [`run`] with owned storage off and on: the two give the same records
-/// and texels. The owned run's outcome back.
-fn same_on_both_paths(k: Kind, f: Format, uploads: &[(u32, (u32, u32))], size0: (u32, u32)) -> Outcome {
-    let linear = run(false, k, f, uploads, size0);
-    let owned = run(true, k, f, uploads, size0);
-    assert_eq!(owned.records, linear.records, "{k:?}: the records, owned and linear");
-    for (key, lin) in &linear.texels {
-        assert!(lin == &owned.texels[key], "{k:?} level {} layer {}: owned reads what linear reads", key.0, key.1);
-    }
-    assert_eq!(owned.texels.len(), linear.texels.len(), "{k:?}: the levels read back");
-    owned
-}
-
 /// The uploads of the shape: level 1 at 2x2 (a 4x4 chain), then level 0 at
 /// 5x5 (laid out again; level 1 is 2x2 in its chain as well).
 const OUT_OF_CHAIN: [(u32, (u32, u32)); 2] = [(1, (2, 2)), (0, (5, 5))];
 
 /// The shape, then `more`: no error at any step, level 1 kept in the 5x5
 /// chain from the first upload, and every level of the final chain holds
-/// the texels last uploaded to it on both paths.
+/// the texels last uploaded to it.
 fn keeps_level_1(k: Kind, f: Format, more: &[(u32, (u32, u32))]) {
     let uploads: Vec<_> = OUT_OF_CHAIN.iter().chain(more).copied().collect();
-    let got = same_on_both_paths(k, f, &uploads, (5, 5));
+    let got = run(k, f, &uploads, (5, 5));
     for (step, r) in got.records.iter().enumerate() {
         assert_eq!(r.error, GL_NO_ERROR, "{k:?} step {step}");
     }
@@ -520,34 +499,34 @@ fn a_64_bit_2d_texture_completed_after_the_relayout_keeps_level_1() {
 }
 
 /// The shape, then a 4x4 level 0 (a chain that holds a 2x2 level 1 again)
-/// and its 1x1 level 2: owned and linear agree step by step. The GL core
-/// drops the other levels when a defined level 0 changes size, so level 1
-/// is undefined at the end on both paths (GL would keep it).
+/// and its 1x1 level 2: no error at any step, nothing past the chain or
+/// the storage. The GL core drops the other levels when a defined level 0
+/// changes size, so level 1 is undefined at the end (GL would keep it).
 fn second_level_0(k: Kind, f: Format) {
     let more = [(0, (4, 4)), (2, (1, 1))];
     let uploads: Vec<_> = OUT_OF_CHAIN.iter().chain(&more).copied().collect();
-    let got = same_on_both_paths(k, f, &uploads, (4, 4));
+    let got = run(k, f, &uploads, (4, 4));
     for (step, r) in got.records.iter().enumerate() {
         assert_eq!(r.error, GL_NO_ERROR, "{k:?} step {step}");
     }
 }
 
 #[test]
-fn a_cube_with_a_second_level_0_is_the_same_owned_and_linear() {
+fn a_cube_with_a_second_level_0_stays_inside_its_chain() {
     second_level_0(Kind::Cube, RGBA8);
 }
 
 #[test]
-fn a_64_bit_2d_texture_with_a_second_level_0_is_the_same_owned_and_linear() {
+fn a_64_bit_2d_texture_with_a_second_level_0_stays_inside_its_chain() {
     second_level_0(Kind::Tex2D, RGBA16F);
 }
 
 /// The same uploads on a 2D array of three layers, completed by level 2,
 /// and with a second level 0: glTexImage3D refuses the level 1 before
-/// level 0 on both paths, so the array never holds an out-of-chain level;
-/// owned and linear agree step by step.
+/// level 0, so the array never holds an out-of-chain level; every step
+/// stays inside the chain and the storage ([`run`]'s own checks).
 #[test]
-fn a_2d_array_with_the_same_uploads_is_the_same_owned_and_linear() {
-    same_on_both_paths(Kind::Array, RGBA8, &[(1, (2, 2)), (0, (5, 5)), (2, (1, 1))], (5, 5));
-    same_on_both_paths(Kind::Array, RGBA8, &[(1, (2, 2)), (0, (5, 5)), (0, (4, 4)), (2, (1, 1))], (4, 4));
+fn a_2d_array_with_the_same_uploads_stays_inside_its_chain() {
+    run(Kind::Array, RGBA8, &[(1, (2, 2)), (0, (5, 5)), (2, (1, 1))], (5, 5));
+    run(Kind::Array, RGBA8, &[(1, (2, 2)), (0, (5, 5)), (0, (4, 4)), (2, (1, 1))], (4, 4));
 }

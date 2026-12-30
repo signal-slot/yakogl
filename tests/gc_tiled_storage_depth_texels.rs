@@ -169,17 +169,14 @@ fn word_at(mem: &[u8], at: usize) -> u32 {
     u32::from_le_bytes(mem[at..at + 4].try_into().unwrap())
 }
 
-/// Run `f` with Vivante's back-end table installed and owned storage on
-/// (the hook answers only then), and put both back as they were.
+/// Run `f` with Vivante's back-end table installed (the hook answers only
+/// then), and put it back as it was.
 fn with_vivante_table<R>(f: impl FnOnce() -> R) -> R {
     // SAFETY: the tests of this file only read `g_backend` through the hook,
     // and the table is a static; the old pointer is restored below.
     let old = unsafe { yakogl::backend::g_backend };
-    let was = owned::enabled();
     unsafe { yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante };
-    owned::set_enabled(true);
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));
-    owned::set_enabled(was);
     unsafe { yakogl::backend::g_backend = old };
     r.unwrap_or_else(|e| std::panic::resume_unwind(e))
 }

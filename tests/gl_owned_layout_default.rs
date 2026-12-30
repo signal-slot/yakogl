@@ -3,8 +3,8 @@
 //! HOST-ONLY: the GL core's hooks that let a back end own a texture's texel
 //! layout (`owned_layout`, `write_texels`, `read_texels`; src/gl/hooks.rs,
 //! docs/notes/gc-tiled-storage.md section 3, issue #24) change nothing while
-//! the back end owns no layout. The GC7000 owns its textures' layout by
-//! default (src/vivante/owned.rs; tests/gc_tiled_storage_upload.rs checks
+//! the back end owns no layout. The GC7000 owns its textures' layout
+//! (src/vivante/owned.rs; tests/gc_tiled_storage_upload.rs checks
 //! it), but only while the installed `g_backend` table is its own: its
 //! hook compares the table's name pointer with `yakogl_backend_vivante`'s
 //! (src/vivante/hooks.rs). A host test on a stand-in table, as here, keeps
@@ -15,7 +15,7 @@
 //!   - the build's hook (src/vivante/hooks.rs): `owned_layout` is `None`
 //!     for every class the design note makes tiled-only (mipmapped cubes,
 //!     2D arrays and 3D textures, 64-bit and 128-bit texels) and for a
-//!     plain 2D texture, although owned storage is on;
+//!     plain 2D texture;
 //!   - the texels of each such class, uploaded through glTexImage2D,
 //!     glTexSubImage2D, glTexImage3D, glTexStorage3D and glTexSubImage3D on a
 //!     stand-in table with the GC7000's layout facts (layered textures
@@ -223,11 +223,10 @@ fn texels(seed: u32, w: u32, h: u32, d: u32, bpp: u32) -> Vec<u8> {
 
 /// The GC7000's hook owns no layout under a stand-in table: `None` for
 /// every class the design note makes tiled-only, and for a plain 2D
-/// texture, with owned storage on (its default).
+/// texture.
 #[test]
 fn under_a_stand_in_table_the_gc7000_hook_owns_no_layout() {
     let _g = context();
-    assert!(yakogl::vivante::owned::enabled(), "owned storage is on by default");
     let cases: [(backend::GlesTexType, u8, u32, u32, u32, u8); 7] = [
         (backend::GLES_TEXTYPE_CUBE, backend::GLES_TEXFMT_RGBA8, 256, 256, 6, 9),
         (backend::GLES_TEXTYPE_CUBE, backend::GLES_TEXFMT_RGBA32UI, 256, 256, 6, 9),
@@ -363,8 +362,8 @@ fn a_mipmapped_3d_texture_stays_linear() {
     unsafe { glDeleteTextures(1, &tex) };
 }
 
-/// An immutable mipmapped 2D array of 64-bit texels (RGBA16F, the twin's
-/// wide class) from glTexStorage3D, each layer of two levels written with
+/// An immutable mipmapped 2D array of 64-bit texels (RGBA16F, a wide
+/// class) from glTexStorage3D, each layer of two levels written with
 /// glTexSubImage3D: every layer is its rows of the linear stack, the half
 /// floats stored as given.
 #[test]

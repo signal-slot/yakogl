@@ -4,7 +4,7 @@
 //! resource the back end owns, issue #24, docs/notes/gc-tiled-storage.md)
 //! keeps every texel of every level and layer, whatever its size.
 //!
-//! With `vivante::owned::set_enabled(true)` this file makes a mipmapped 2D
+//! On the GC7000 this file makes a mipmapped 2D
 //! array of every width and height of {1, 2, 3, 4, 5, 7, 8, 9, 13, 16, 17,
 //! 31, 33, 64, 65} by every layer count of {1, 2, 3, 5, 6}, in RGBA8, RG8,
 //! R8, RGBA16F and RGBA32F, with its full chain specified
@@ -183,7 +183,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
         /* before any texture has storage, and for every test of this file */
-        owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -194,7 +193,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
-    owned::set_enabled(false);
     let faults = with_platform(|p| {
         /* leaked, not freed, as in gc_npot_repeat.rs */
         for (_, a) in core::mem::take(&mut p.allocs) {

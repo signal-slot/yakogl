@@ -37,9 +37,9 @@
 //! GL_INVALID_OPERATION (REFUSED_DEPTH_DST / REFUSED_STENCIL); the pins are
 //! gone with the refusal.
 //!
-//! With owned storage on (`vivante::owned`) the renderbuffers and the
-//! textures are owned SUPER_TILED D24S8 resources, both sides of every copy
-//! moved through the texel hooks; the renderbuffers are then filled and read
+//! The renderbuffers and the textures are owned SUPER_TILED D24S8
+//! resources (`vivante::owned`), both sides of every copy
+//! moved through the texel hooks; the renderbuffers are filled and read
 //! in that storage (`clear_owned_rb`, `rb_depth`, `rb_stencil`).
 //!
 //! HOST-ONLY: API verdicts on the host back end, never pictures and not a
@@ -176,22 +176,19 @@ static OSAL: OsalOps = OsalOps {
     display_busy: None,
 };
 
-/// Run `case` with the Vivante back end up on the stand-in OSAL, owned
-/// storage `owned_on` (`vivante::owned::set_enabled`, put back after), and a
+/// Run `case` with the Vivante back end up on the stand-in OSAL and a
 /// fresh 64x64 context; the lock serialises the tests.
-fn on_gc7000(owned_on: bool, case: impl FnOnce()) {
+fn on_gc7000(case: impl FnOnce()) {
     let _g = STORE.lock().unwrap_or_else(|e| e.into_inner());
     // SAFETY: the guard serialises the tests; the tables are statics.
-    let (ctx, was) = unsafe {
+    let ctx = unsafe {
         osal_set_ops(&OSAL);
         yakogl::backend::g_backend = &yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
-        /* before any texture has storage */
-        let was = owned::set_enabled(owned_on);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
-        (c, was)
+        c
     };
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case));
     // SAFETY: the context made above.
@@ -199,7 +196,6 @@ fn on_gc7000(owned_on: bool, case: impl FnOnce()) {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
-    owned::set_enabled(was);
     with_platform(|p| {
         /* leaked, not freed, as tests/es3_mrt4_gc.rs */
         for (_, m) in core::mem::take(&mut p.allocs) {
@@ -326,22 +322,7 @@ fn try_depth(id: u32, w: i32, h: i32) -> Option<Vec<f32>> {
     (r == 0).then_some(v)
 }
 
-fn read_depth(id: u32, w: i32, h: i32) -> Vec<f32> {
-    try_depth(id, w, h).expect("the back end holds the depth plane")
-}
-
-/// Stencil plane `id` through the table's `stencil_resolve` (the entry the
-/// lift adds; `None` today).
-fn read_stencil(id: u32, w: i32, h: i32) -> Vec<u8> {
-    let f = yakogl_backend_vivante.stencil_resolve.expect("the GC table has a stencil_resolve entry");
-    let mut v = vec![0xffu8; (w * h) as usize];
-    // SAFETY: `h` rows of `w` bytes.
-    let r = unsafe { f(id, v.as_mut_ptr(), w as u32, h as u32, w as u32) };
-    assert_eq!(r, 0, "the back end holds the stencil plane");
-    v
-}
-
-/// With owned storage on, the storage of depth or stencil renderbuffer `rb`:
+/// The owned storage of depth or stencil renderbuffer `rb`:
 /// one owned SUPER_TILED D24S8 level (`gl::framebuffer::rb_owned_layout`),
 /// and the binding the texel hooks reach it by.
 fn owned_rb(rb: GLuint) -> GlesTextureBind {
@@ -369,14 +350,11 @@ fn whole(w: i32, h: i32, aspect: TexelAspect) -> TexelRect {
     TexelRect { level: 0, layer: 0, x: 0, y: 0, w: w as u32, h: h as u32, aspect }
 }
 
-/// With owned storage on, give renderbuffer `rb` the depth and stencil
+/// Give renderbuffer `rb` the depth and stencil
 /// `clear`: it is its own depth surface, which the GPU clears in place, and
 /// the host OSAL runs no GPU, so a glClear leaves its words as they were
-/// here (with owned storage off the back end's plane takes the clear).
+/// here.
 fn clear_owned_rb(rb: GLuint, w: i32, h: i32, clear: (f32, i32)) {
-    if !owned::enabled() {
-        return;
-    }
     let depth = vec![clear.0; (w * h) as usize];
     let stencil = vec![clear.1 as u8; (w * h) as usize];
     let b = owned_rb(rb);
@@ -387,12 +365,8 @@ fn clear_owned_rb(rb: GLuint, w: i32, h: i32, clear: (f32, i32)) {
     }
 }
 
-/// The depth of renderbuffer `rb`: of its owned storage, or with owned
-/// storage off of the plane the back end keeps for it.
+/// The depth of renderbuffer `rb`: of its owned storage.
 fn rb_depth(rb: GLuint, w: i32, h: i32) -> Vec<f32> {
-    if !owned::enabled() {
-        return read_depth(ds_id(rb), w, h);
-    }
     assert!(try_depth(ds_id(rb), w, h).is_none(), "the back end keeps no plane of an owned renderbuffer");
     let mut v = vec![-1.0f32; (w * h) as usize];
     // SAFETY: `h` rows of `w` floats; the rectangle is the level.
@@ -402,9 +376,6 @@ fn rb_depth(rb: GLuint, w: i32, h: i32) -> Vec<f32> {
 
 /// The stencil of renderbuffer `rb`, as [`rb_depth`].
 fn rb_stencil(rb: GLuint, w: i32, h: i32) -> Vec<u8> {
-    if !owned::enabled() {
-        return read_stencil(ds_id(rb), w, h);
-    }
     let mut v = vec![0xffu8; (w * h) as usize];
     // SAFETY: `h` rows of `w` bytes; the rectangle is the level.
     unsafe { read_texels(&owned_rb(rb), &whole(w, h, TexelAspect::Stencil), v.as_mut_ptr(), w as u32) };
@@ -437,86 +408,62 @@ enum Layered {
 }
 
 /// Where texel (x, y) of layer/face `layer` of level 0 of depth texture
-/// `tex` is: its R32F word in the GL core's linear chain, or, with owned
-/// storage on, the binding the texel hooks reach the owned SUPER_TILED
+/// `tex` is: the binding the texel hooks reach the owned SUPER_TILED
 /// D24S8 resource by (`gl::texture::owned_bind`, whose layout the back end
 /// answers for the texture) and the 1x1 depth rectangle.
-enum Texel {
-    Linear(*mut f32),
-    Owned(GlesTextureBind, TexelRect),
-}
-
-fn texel_at(tex: GLuint, layer: u32, x: u32, y: u32) -> Texel {
+fn texel_at(tex: GLuint, layer: u32, x: u32, y: u32) -> (GlesTextureBind, TexelRect) {
     let c = context::current().expect("a current context");
     let slot = names::slot_of(c, Kind::Texture, tex).expect("a texture name");
     let t = c.texture_object(slot).expect("a texture object");
     assert!(x < t.width && y < t.height && layer < t.layers.max(1) as u32);
-    if owned::enabled() {
-        let type_ = match t.target {
-            GL_TEXTURE_CUBE_MAP => GLES_TEXTYPE_CUBE,
-            GL_TEXTURE_2D_ARRAY => GLES_TEXTYPE_2D_ARRAY,
-            _ => GLES_TEXTYPE_2D,
-        };
-        let l = owned::layout_of(type_, GLES_TEXFMT_D24S8, t.width, t.height, u32::from(t.layers), t.chain_levels)
-            .expect("an owned depth texture's layout");
-        assert!(
-            !t.mem.cpu.is_null() && l.is_super_tiled() && t.mem.size >= l.bytes as usize,
-            "the texture holds its owned layout"
-        );
-        let b = GlesTextureBind {
-            format: GLES_TEXFMT_R32F,
-            type_,
-            layers: t.layers.max(1),
-            base_gpu: t.mem.gpu,
-            cpu: t.mem.cpu as *const c_void,
-            width: t.width,
-            height: t.height,
-            bytes: t.mem.size as u32,
-            mip_levels: t.chain_levels,
-            owned: GLES_TEXBIND_OWNED_DEPTH,
-            ..GlesTextureBind::ZERO
-        };
-        return Texel::Owned(b, TexelRect { level: 0, layer, x, y, w: 1, h: 1, aspect: TexelAspect::Depth });
-    }
-    let row = layer as usize * t.height as usize + y as usize;
-    let off = t.level_off[0] as usize + (row * t.level_pitch_at(0) as usize + x as usize) * 4;
-    assert!(off + 4 <= t.mem.size);
-    Texel::Linear((t.mem.cpu as *mut u8).wrapping_add(off) as *mut f32)
+    let type_ = match t.target {
+        GL_TEXTURE_CUBE_MAP => GLES_TEXTYPE_CUBE,
+        GL_TEXTURE_2D_ARRAY => GLES_TEXTYPE_2D_ARRAY,
+        _ => GLES_TEXTYPE_2D,
+    };
+    let l = owned::layout_of(type_, GLES_TEXFMT_D24S8, t.width, t.height, u32::from(t.layers), t.chain_levels)
+        .expect("an owned depth texture's layout");
+    assert!(
+        !t.mem.cpu.is_null() && l.is_super_tiled() && t.mem.size >= l.bytes as usize,
+        "the texture holds its owned layout"
+    );
+    let b = GlesTextureBind {
+        format: GLES_TEXFMT_R32F,
+        type_,
+        layers: t.layers.max(1),
+        base_gpu: t.mem.gpu,
+        cpu: t.mem.cpu as *const c_void,
+        width: t.width,
+        height: t.height,
+        bytes: t.mem.size as u32,
+        mip_levels: t.chain_levels,
+        owned: GLES_TEXBIND_OWNED_DEPTH,
+        ..GlesTextureBind::ZERO
+    };
+    (b, TexelRect { level: 0, layer, x, y, w: 1, h: 1, aspect: TexelAspect::Depth })
 }
 
-/// The R32F texel (x, y) of layer/face `layer` of level 0, as stored (an
-/// owned texture's: the depth of its D24S8 word).
+/// The R32F texel (x, y) of layer/face `layer` of level 0, as stored: the
+/// depth of its D24S8 word.
 fn texel(tex: GLuint, layer: u32, x: u32, y: u32) -> f32 {
     let mut v = 0f32;
+    let (b, r) = texel_at(tex, layer, x, y);
     // SAFETY: inside the texture's host allocation (texel_at checks); one
     // 4-byte texel of the owned level.
-    unsafe {
-        match texel_at(tex, layer, x, y) {
-            Texel::Linear(p) => v = p.read(),
-            Texel::Owned(b, r) => read_texels(&b, &r, &mut v as *mut f32 as *mut u8, 4),
-        }
-    }
+    unsafe { read_texels(&b, &r, &mut v as *mut f32 as *mut u8, 4) };
     v
 }
 
 fn set_texel(tex: GLuint, layer: u32, x: u32, y: u32, v: f32) {
+    let (b, r) = texel_at(tex, layer, x, y);
     // SAFETY: as in `texel`.
-    unsafe {
-        match texel_at(tex, layer, x, y) {
-            Texel::Linear(p) => p.write(v),
-            Texel::Owned(b, r) => write_texels(&b, &r, &v as *const f32 as *const u8, 4),
-        }
-    }
+    unsafe { write_texels(&b, &r, &v as *const f32 as *const u8, 4) };
 }
 
-/// What a depth texture holds after `v` was written into it: `v`, or with
-/// owned storage on the depth of the Z24 word it is stored as.
+/// What a depth texture holds after `v` was written into it: the depth of
+/// the Z24 word it is stored as.
 fn stored(v: f32) -> f32 {
-    if owned::enabled() {
-        owned::z32_of(owned::z24_of(v))
-    } else {
-        v
-    }
+    owned::z32_of(owned::z24_of(v))
 }
 
 /// A `side` x `side` cube map (six faces) or 2D array (`n` layers; a cube
@@ -714,18 +661,18 @@ fn layer_source(kind: Layered, tex: GLuint, k: u32) -> GLuint {
 /// `SIDE` x `SIDE` depth renderbuffer cleared to `DST_CLEAR`: the
 /// renderbuffer holds the model's picture (written through `ds_write`) and
 /// every layer stays.
-fn from_layer(owned_on: bool, kind: Layered, fmt: Fmt, k: u32, s: [i32; 4], d: [i32; 4]) {
-    on_gc7000(owned_on, || {
+fn from_layer(kind: Layered, fmt: Fmt, k: u32, s: [i32; 4], d: [i32; 4]) {
+    on_gc7000(|| {
         let n = layer_count(kind);
         let tex = layered_texture(kind, fmt, SIDE, n, layer_depth);
         let sfb = layer_source(kind, tex, k);
         let (dfb, rb) = depth_rb(fmt, SIDE as i32, SIDE as i32, DST_CLEAR.0);
-        let what = format!("{kind:?} {fmt:?} layer {k} into a renderbuffer, owned {owned_on}: {s:?} -> {d:?}");
+        let what = format!("{kind:?} {fmt:?} layer {k} into a renderbuffer: {s:?} -> {d:?}");
         let keep = |_, _| DST_CLEAR.0;
         bind(sfb, dfb);
         blit(s, d, DEPTH);
         assert_eq!(err(), GL_NO_ERROR, "{what}");
-        /* the texels the layer holds: with owned storage on, the depth of
+        /* the texels the layer holds: the depth of
          * the Z24 words they are stored as */
         let src = |x, y| stored(layer_depth(k, x, y));
         let want = model(&src, (SIDE, SIDE), &keep, (SIDE, SIDE), s, d);
@@ -736,39 +683,34 @@ fn from_layer(owned_on: bool, kind: Layered, fmt: Fmt, k: u32, s: [i32; 4], d: [
 }
 
 /// Faces +X and -Z of a D24 and a D32F cube, 1:1, scaled, and flipped.
-fn each_face(owned_on: bool) {
+fn each_face() {
     for fmt in [D24, D32F] {
         for face in [FACE_PX, FACE_NZ] {
-            from_layer(owned_on, Layered::Cube, fmt, face as u32, WHOLE, WHOLE);
-            from_layer(owned_on, Layered::Cube, fmt, face as u32, WHOLE, [0, 0, 4, 4]);
-            from_layer(owned_on, Layered::Cube, fmt, face as u32, [1, 2, 6, 7], [7, 1, 2, 6]);
+            from_layer(Layered::Cube, fmt, face as u32, WHOLE, WHOLE);
+            from_layer(Layered::Cube, fmt, face as u32, WHOLE, [0, 0, 4, 4]);
+            from_layer(Layered::Cube, fmt, face as u32, [1, 2, 6, 7], [7, 1, 2, 6]);
         }
     }
 }
 
-fn each_layer(owned_on: bool) {
+fn each_layer() {
     for fmt in [D24, D32F] {
         for layer in [0, 2] {
-            from_layer(owned_on, Layered::Array, fmt, layer, WHOLE, WHOLE);
-            from_layer(owned_on, Layered::Array, fmt, layer, WHOLE, [0, 0, 4, 4]);
-            from_layer(owned_on, Layered::Array, fmt, layer, [1, 2, 6, 7], [7, 1, 2, 6]);
+            from_layer(Layered::Array, fmt, layer, WHOLE, WHOLE);
+            from_layer(Layered::Array, fmt, layer, WHOLE, [0, 0, 4, 4]);
+            from_layer(Layered::Array, fmt, layer, [1, 2, 6, 7], [7, 1, 2, 6]);
         }
     }
 }
-
-/// Each test below runs with owned storage off (the GL core's linear R32F
-/// texels) and on (the owned SUPER_TILED D24S8 resource, read and written
-/// through the texel hooks with the depth or stencil aspect).
-const OWNED: [bool; 2] = [false, true];
 
 #[test]
 fn depth_from_a_cube_face_into_a_renderbuffer_copies_that_face() {
-    OWNED.into_iter().for_each(each_face);
+    each_face();
 }
 
 #[test]
 fn depth_from_an_array_layer_into_a_renderbuffer_copies_that_layer() {
-    OWNED.into_iter().for_each(each_layer);
+    each_layer();
 }
 
 /* ---- (3) depth from a renderbuffer into a cube face or an array layer ------- */
@@ -776,14 +718,14 @@ fn depth_from_an_array_layer_into_a_renderbuffer_copies_that_layer() {
 /// A `sz` x `sz` depth renderbuffer cleared to `SRC_CLEAR` blitted `s` -> `d`
 /// into face/layer `k` of a layered texture of `fmt`: only layer `k` takes
 /// the model's picture.
-fn into_layer(owned_on: bool, kind: Layered, fmt: Fmt, k: u32, sz: i32, s: [i32; 4], d: [i32; 4]) {
-    on_gc7000(owned_on, || {
+fn into_layer(kind: Layered, fmt: Fmt, k: u32, sz: i32, s: [i32; 4], d: [i32; 4]) {
+    on_gc7000(|| {
         let n = layer_count(kind);
         let tex = layered_texture(kind, fmt, SIDE, n, layer_depth);
         let (sfb, rb) = depth_rb(fmt, sz, sz, SRC_CLEAR.0);
         let dfb = layer_source(kind, tex, k);
         bind(sfb, dfb);
-        let what = format!("{kind:?} {fmt:?} renderbuffer into layer {k}, owned {owned_on}: {s:?} -> {d:?}");
+        let what = format!("{kind:?} {fmt:?} renderbuffer into layer {k}: {s:?} -> {d:?}");
         let keep = |x, y| stored(layer_depth(k, x, y));
         blit(s, d, DEPTH);
         assert_eq!(err(), GL_NO_ERROR, "{what}");
@@ -798,19 +740,19 @@ fn into_layer(owned_on: bool, kind: Layered, fmt: Fmt, k: u32, sz: i32, s: [i32;
     });
 }
 
-fn into_faces(owned_on: bool) {
+fn into_faces() {
     for fmt in [D24, D32F] {
-        into_layer(owned_on, Layered::Cube, fmt, FACE_PX as u32, 8, WHOLE, WHOLE);
-        into_layer(owned_on, Layered::Cube, fmt, FACE_NZ as u32, 4, [0, 0, 4, 4], WHOLE);
-        into_layer(owned_on, Layered::Cube, fmt, 2, 8, WHOLE, [2, 2, 6, 6]);
+        into_layer(Layered::Cube, fmt, FACE_PX as u32, 8, WHOLE, WHOLE);
+        into_layer(Layered::Cube, fmt, FACE_NZ as u32, 4, [0, 0, 4, 4], WHOLE);
+        into_layer(Layered::Cube, fmt, 2, 8, WHOLE, [2, 2, 6, 6]);
     }
 }
 
-fn into_layers(owned_on: bool) {
+fn into_layers() {
     for fmt in [D24, D32F] {
-        into_layer(owned_on, Layered::Array, fmt, 0, 8, WHOLE, WHOLE);
-        into_layer(owned_on, Layered::Array, fmt, 2, 4, [0, 0, 4, 4], WHOLE);
-        into_layer(owned_on, Layered::Array, fmt, 1, 8, WHOLE, [2, 2, 6, 6]);
+        into_layer(Layered::Array, fmt, 0, 8, WHOLE, WHOLE);
+        into_layer(Layered::Array, fmt, 2, 4, [0, 0, 4, 4], WHOLE);
+        into_layer(Layered::Array, fmt, 1, 8, WHOLE, [2, 2, 6, 6]);
     }
 }
 
@@ -818,12 +760,12 @@ fn into_layers(owned_on: bool) {
 /// core writes the texels): passed before `ds_write` too.
 #[test]
 fn depth_from_a_renderbuffer_into_a_cube_face_changes_only_that_face() {
-    OWNED.into_iter().for_each(into_faces);
+    into_faces();
 }
 
 #[test]
 fn depth_from_a_renderbuffer_into_an_array_layer_changes_only_that_layer() {
-    OWNED.into_iter().for_each(into_layers);
+    into_layers();
 }
 
 /* ---- (4) stencil to and from a D24S8 texture -------------------------------- */
@@ -838,11 +780,11 @@ const R: [i32; 4] = [0, 0, 4, 4];
 /// not what the stencil blits wrote.
 #[test]
 fn stencil_goes_through_a_texture_and_back() {
-    OWNED.into_iter().for_each(stencil_through_a_texture);
+    stencil_through_a_texture();
 }
 
-fn stencil_through_a_texture(owned_on: bool) {
-    on_gc7000(owned_on, || {
+fn stencil_through_a_texture() {
+    on_gc7000(|| {
         let (src_fb, src_rb) = ds_fbo(4, 4, SRC_CLEAR);
         let (out_fb, out_rb) = ds_fbo(8, 8, DST_CLEAR);
         let (tex_fb, tex) = tex_fbo(4, 4, TEX_DEPTH);
@@ -859,7 +801,7 @@ fn stencil_through_a_texture(owned_on: bool) {
             .into_iter()
             .map(|v| v as u8)
             .collect();
-        assert_eq!(rb_stencil(out_rb, 8, 8), want, "owned {owned_on}: the stencil of the second renderbuffer");
+        assert_eq!(rb_stencil(out_rb, 8, 8), want, "the stencil of the second renderbuffer");
         release(&[src_fb, out_fb, tex_fb], &[tex], &[src_rb, out_rb]);
     });
 }

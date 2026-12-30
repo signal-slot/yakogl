@@ -694,7 +694,7 @@ pub const fn probe_arm(arm: u32) -> Option<ProbeArm> {
 ///
 /// gc-ts-probe.md writes TILED as `0x80000400`; that `TILING` bit is Mesa's
 /// super-tiled bit (`COND(src_super, VIVS_RS_SOURCE_STRIDE_TILING)`, and
-/// `rs_interp.rs` and `tiled_copy.rs` read it so), so the TILED arms leave
+/// `rs_interp.rs` reads it so), so the TILED arms leave
 /// it clear.
 pub const fn probe_source_stride(arm: &ProbeArm, ts_mode: u32) -> u32 {
     let mut v = (PROBE_SIDE * 4) << 2;

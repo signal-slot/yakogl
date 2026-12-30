@@ -4,7 +4,7 @@
 //! of an owned depth texture is the depth attachment in place (issue #24,
 //! item depth-owned-attach; docs/notes/gc-tiled-storage.md).
 //!
-//! With `vivante::owned::set_enabled(true)` a depth texture is one
+//! On the GC7000 a depth texture is one
 //! SUPER_TILED D24S8 resource the back end lays out (`owned::depth_layout`,
 //! Mesa's `setup_miptree` with 64x64 padding). Attached as a framebuffer's
 //! depth, its image is the surface the pixel engine tests and writes: the
@@ -232,7 +232,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
         /* owned tiled storage, before any texture has storage */
-        owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -242,7 +241,6 @@ fn on_gc7000(case: impl FnOnce()) {
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
-        owned::set_enabled(false);
     }
     with_platform(|p| {
         /* leaked, not freed, as tests/es3_int_rt_gc.rs: an address a static

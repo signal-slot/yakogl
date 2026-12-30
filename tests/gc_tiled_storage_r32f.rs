@@ -11,16 +11,14 @@
 //! (`vivante::owned::layout_of`) owns the R32F class like any other colour
 //! class, and the GL core, which alone knows the internal format, asks it
 //! about a depth or depth-stencil texture as `GLES_TEXFMT_D24S8`
-//! (`gl::texture::owned_layout_of`). With `vivante::owned::set_enabled(true)`
-//! this file checks that
+//! (`gl::texture::owned_layout_of`). This file checks that
 //!
 //! - a mipmapped GL_R32F cube and a mipmapped GL_R32F 2D array are laid out
 //!   as `owned::layout_of` says: their storage is the texels 4x4-tiled at
 //!   the layout's offsets, `read_texels` gives every texel back exactly, a
 //!   draw that samples them programs a TILED descriptor whose every level's
 //!   address is in that storage, and no tiled copy of them exists
-//!   (`tiled_copy::lookup` finds none and no other allocation holds their
-//!   texels);
+//!   (no other allocation holds their texels);
 //! - a DEPTH_COMPONENT24 cube and 2D array are laid out as the depth layout
 //!   (`owned::layout_of` asked with `GLES_TEXFMT_D24S8`), not as the R32F
 //!   colour one, and `read_texels` of the binding `GLES_TEXBIND_OWNED_DEPTH`
@@ -232,21 +230,19 @@ fn writes(words: &[u32]) -> Vec<(u32, u32)> {
     out
 }
 
-/// Run `case` with the Vivante back end up on the stand-in OSAL, its owned
-/// storage on, and a fresh 64x64 context; the switch is put back as it was.
+/// Run `case` with the Vivante back end up on the stand-in OSAL and a
+/// fresh 64x64 context.
 fn on_gc7000(case: impl FnOnce()) {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     // SAFETY: the guard serialises the tests; the tables are statics.
-    let (ctx, was) = unsafe {
+    let ctx = unsafe {
         osal_set_ops(&OSAL);
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
-        /* before any texture has storage */
-        let was = owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
-        (c, was)
+        c
     };
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case));
     // SAFETY: the context made above.
@@ -254,7 +250,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
-    owned::set_enabled(was);
     let faults = with_platform(|p| {
         /* leaked, not freed, as in gc_tiled_storage_upload.rs */
         for (_, a) in core::mem::take(&mut p.allocs) {
@@ -567,10 +562,8 @@ fn check_r32f(t: &Tex) {
         );
     }
 
-    /* no tiled copy: none in tiled_copy's table, and no other allocation
-     * holds the first tile row of level 0 (which a copy starts with) */
-    let b = GlesTextureBind { cpu: core::ptr::null(), ..b };
-    assert!(yakogl::vivante::tiled_copy::lookup(&b, 0).is_none(), "no tiled copy of the texture");
+    /* no tiled copy: no other allocation holds the first tile row of
+     * level 0 (which a copy starts with) */
     let want = expected(t);
     let key = &want[..16];
     for (a, size) in allocations() {

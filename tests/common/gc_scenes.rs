@@ -615,22 +615,32 @@ pub fn run_with(gpu: Gpu, scene: impl FnOnce() -> Box<dyn FnMut()>, hooks: Hooks
     (counts, events)
 }
 
-/// Owned storage off, for a run's `after_init` (before the scene's setup, so
-/// no texture has storage yet): the run is then the twin's, the switch's off
-/// arm (owned storage is on by default). [`run_full`] switches owned
-/// storage on, and a colour 2D texture is then TILED storage of its own,
-/// rendered into and sampled in place (step B of
-/// docs/notes/gc-tiled-storage.md): it has no tiled shadow, so no tile-in and
-/// no copy back for `gc_tiled_rt`, `gc_tiled_sample` and `gc_tiled_chain` to
-/// add or drop, and no shadow for W8 and W9 to clear. The tests that pin what
-/// those knobs do to the twin call this.
-pub fn twin_storage() {
-    yakogl::vivante::owned::set_enabled(false);
+/// Linear storage, for a run's `after_init` (before the scene's setup, so
+/// no texture has storage yet): the installed table is replaced by a copy of
+/// itself under another name. The back end owns a texture's storage only
+/// when the installed table is the GC7000's by name (`vivante::hooks`,
+/// `vivante_table_installed`), so every texture made after this is the GL
+/// core's linear chain, as on any stand-in table. A product build has no
+/// such state: there a colour 2D texture is TILED storage of its own,
+/// rendered into and sampled in place (docs/notes/gc-tiled-storage.md), with
+/// no tiled shadow, so no tile-in and no copy back for `gc_tiled_rt`,
+/// `gc_tiled_sample` and `gc_tiled_chain` to add or drop, and no shadow for
+/// W8 and W9 to clear. The tests that pin what those knobs and the
+/// depth-view modes do to a linear texture call this; they go with the code
+/// they pin (tiled_rt.rs, ds_cache.rs, depth_sample.rs).
+pub fn linear_storage() {
+    // SAFETY: the rig's lock is held and a table is installed; the table is
+    // plain data (pointers, function pointers and integers, no Drop).
+    unsafe {
+        let mut t: YakoglBackend = core::ptr::read(yakogl::backend::g_backend);
+        t.name = c"GC7000 rig, linear storage".as_ptr();
+        yakogl::backend::g_backend = Box::leak(Box::new(t));
+    }
 }
 
-/// [`Hooks`] that do nothing but [`twin_storage`].
-pub fn twin_hooks() -> Hooks<'static> {
-    Hooks { after_init: Some(Box::new(twin_storage)), ..Hooks::default() }
+/// [`Hooks`] that do nothing but [`linear_storage`].
+pub fn linear_hooks() -> Hooks<'static> {
+    Hooks { after_init: Some(Box::new(linear_storage)), ..Hooks::default() }
 }
 
 /// [`run_with`] with the counted frames' [`StreamCounts`] as well.
@@ -647,7 +657,6 @@ pub fn run_full(
         yakogl::backend::g_backend = counted_table();
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(gc_init(), 0, "gc_init");
-        yakogl::vivante::owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(CANVAS_W, CANVAS_H);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -700,7 +709,6 @@ pub fn run_full(
     // SAFETY: the context made above.
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
-        yakogl::vivante::owned::set_enabled(false);
         gc_shutdown();
     }
     let faults = with_platform(|p| {

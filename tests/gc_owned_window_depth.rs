@@ -5,7 +5,7 @@
 //! resource, allocated with the surface (issue #24, plan #583 item
 //! owned-window-depth; docs/notes/gc-tiled-storage.md).
 //!
-//! With `vivante::owned::set_enabled(true)` the EGL surface asks the back
+//! On the GC7000 the EGL surface asks the back
 //! end for a D24S8 level of its size (`hooks::owned_layout`), as Mesa's
 //! state tracker gives a window framebuffer a depth/stencil resource of its
 //! own (st_manager.c:470-503), and holds it until it is destroyed. The
@@ -22,8 +22,7 @@
 //! - glBlitFramebuffer of depth and of stencil from the window into a
 //!   depth-stencil texture and back: whole, scaled, flipped, in part, for a
 //!   window stored top row first and bottom row first and for a pbuffer;
-//! - none of it makes a `ds_cache` surface; with owned storage off the
-//!   surface holds none and `ds_cache` keeps the plane, as before.
+//! - none of it makes a `ds_cache` surface.
 //!
 //! The stand-in GPU executes nothing: the tests put the words in the storage
 //! themselves. A linear window colour beside a SUPER_TILED depth surface is
@@ -258,25 +257,23 @@ struct Rig {
     ctx: EGLContext,
 }
 
-/// Run `case` with the Vivante back end up on the stand-in OSAL `osal`,
-/// owned storage on or off, an initialised EGL and a context.
-fn on_gc7000(osal: &'static OsalOps, owned_on: bool, case: impl FnOnce(&Rig)) {
+/// Run `case` with the Vivante back end up on the stand-in OSAL `osal`, an
+/// initialised EGL and a context.
+fn on_gc7000(osal: &'static OsalOps, case: impl FnOnce(&Rig)) {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     // SAFETY: the guard serialises the tests; the tables are statics; plain
     // EGL calls with EGL_NONE-terminated lists.
-    let (rig, was) = unsafe {
+    let rig = unsafe {
         osal_set_ops(osal);
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
-        /* before any surface has storage */
-        let was = owned::set_enabled(owned_on);
         let dpy = eglGetDisplay(core::ptr::null_mut());
         assert_eq!(eglInitialize(dpy, core::ptr::null_mut(), core::ptr::null_mut()), 1, "eglInitialize");
         let list = [EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE];
         let ctx = eglCreateContext(dpy, config(dpy, false), core::ptr::null_mut(), list.as_ptr());
         assert!(!ctx.is_null(), "a context: 0x{:x}", eglGetError());
-        (Rig { dpy, ctx }, was)
+        Rig { dpy, ctx }
     };
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| case(&rig)));
     // SAFETY: a live display (or one the case terminated already).
@@ -285,7 +282,6 @@ fn on_gc7000(osal: &'static OsalOps, owned_on: bool, case: impl FnOnce(&Rig)) {
         yakogl::vivante::backend::gc_shutdown();
         osal_set_ops(&OSAL);
     }
-    owned::set_enabled(was);
     with_platform(|p| {
         /* leaked, not freed: an address a static still names stays memory */
         for (_, m) in core::mem::take(&mut p.allocs) {
@@ -582,7 +578,7 @@ fn swap(rig: &Rig, s: &Surface) {
 fn every_frame_tests_the_surface_s_own_storage() {
     for what in KINDS {
         for rgb565 in [false, true] {
-            on_gc7000(&OSAL, true, |rig| {
+            on_gc7000(&OSAL, |rig| {
                 let s = surface(rig, what, rgb565, W, H);
                 assert!(layout(W, H).is_super_tiled());
                 assert_eq!(s.storage() % u64::from(layout(W, H).align), 0, "on the layout's alignment");
@@ -604,7 +600,7 @@ fn every_frame_tests_the_surface_s_own_storage() {
 /// and all of them beside the one depth storage.
 #[test]
 fn a_double_buffered_window_has_one_depth_for_all_its_buffers() {
-    on_gc7000(&OSAL_DISPLAY, true, |rig| {
+    on_gc7000(&OSAL_DISPLAY, |rig| {
         let s = surface(rig, TOP_DOWN, false, W, H);
         let prog = program(FS);
         let mut colours = Vec::new();
@@ -627,7 +623,7 @@ fn a_double_buffered_window_has_one_depth_for_all_its_buffers() {
 /// and a framebuffer object in between draws beside neither.
 #[test]
 fn each_surface_keeps_its_own() {
-    on_gc7000(&OSAL, true, |rig| {
+    on_gc7000(&OSAL, |rig| {
         let a = surface(rig, TOP_DOWN, false, W, H);
         let b = surface(rig, What::Pbuffer, false, 16, 130);
         assert_ne!(a.storage(), b.storage());
@@ -651,7 +647,7 @@ fn each_surface_keeps_its_own() {
 #[test]
 fn a_surface_at_another_size_has_storage_of_that_size() {
     for what in KINDS {
-        on_gc7000(&OSAL, true, |rig| {
+        on_gc7000(&OSAL, |rig| {
             let mut s = surface(rig, what, false, W, H);
             let prog = program(FS);
             frame(&s, prog, "the first size");
@@ -673,7 +669,7 @@ fn a_surface_at_another_size_has_storage_of_that_size() {
 #[test]
 fn destroying_a_surface_frees_its_storage() {
     for what in KINDS {
-        on_gc7000(&OSAL, true, |rig| {
+        on_gc7000(&OSAL, |rig| {
             let (a, b, c) =
                 (surface(rig, what, false, W, H), surface(rig, what, false, W, H), surface(rig, what, false, W, H));
             for s in [&a, &c] {
@@ -694,7 +690,7 @@ fn destroying_a_surface_frees_its_storage() {
 #[test]
 fn no_memory_for_the_depth_is_bad_alloc() {
     for what in KINDS {
-        on_gc7000(&OSAL, true, |rig| {
+        on_gc7000(&OSAL, |rig| {
             let before = live();
             with_platform(|p| p.refuse = layout(W, H).bytes as usize);
             let s = create(rig.dpy, what, true, W, H);
@@ -758,7 +754,7 @@ fn blits_between_the_window_and_a_depth_texture_move_the_values() {
     const STENCIL: GLbitfield = GL_STENCIL_BUFFER_BIT;
     let part = [8, 4, 40, 36];
     for what in KINDS {
-        on_gc7000(&OSAL, true, |rig| {
+        on_gc7000(&OSAL, |rig| {
             let s = surface(rig, what, false, W, H);
             let y_up = context::current().expect("a current context").default_y_up;
             assert_eq!(y_up, what != TOP_DOWN);
@@ -818,28 +814,4 @@ fn put_texture(gpu: u64, px: &[u32]) {
         let b = unsafe { core::slice::from_raw_parts_mut(a.as_mut_ptr() as *mut u8, a.len() * 8) };
         owned::write_rect(&layout(W, H), b, 0, 0, 0, 0, W, H, &src, W as usize * 4);
     });
-}
-
-/// With owned storage off the surface holds no depth: `ds_cache` keeps the
-/// window's plane, as before.
-#[test]
-fn with_owned_storage_off_ds_cache_holds_the_plane() {
-    for what in KINDS {
-        on_gc7000(&OSAL, false, |rig| {
-            let s = surface(rig, what, false, W, H);
-            assert_eq!(s.depth, None, "{what:?}: no storage");
-            // SAFETY: plain GL calls; QUAD is a static.
-            unsafe {
-                glEnable(GL_DEPTH_TEST);
-                glUseProgram(program(FS));
-                glEnableVertexAttribArray(0);
-                glVertexAttribPointer(0, 4, GL_FLOAT, 0, 0, QUAD.as_ptr() as *const c_void);
-                glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-                glFinish();
-                glDisable(GL_DEPTH_TEST);
-            }
-            assert_eq!(err(), GL_NO_ERROR);
-            assert!(cached(), "{what:?}: ds_cache's surface");
-        });
-    }
 }

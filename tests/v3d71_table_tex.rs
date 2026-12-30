@@ -241,7 +241,7 @@ fn sampled_copies_were_live() -> usize {
 /* ---- the tests -------------------------------------------------------------------------- */
 
 #[test]
-fn a_2d_texture_is_sampled_through_its_tiled_copy() {
+fn a_2d_texture_is_sampled_through_its_tiled_texel_copy() {
     let g = Gl::new();
     // SAFETY: the context is current.
     unsafe {

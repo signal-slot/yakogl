@@ -4,7 +4,7 @@
 //! single-sampled colour renderbuffer is one owned TILED resource (issue
 //! #24, plan #583 item owned-rb-colour; docs/notes/gc-tiled-storage.md).
 //!
-//! With `vivante::owned::set_enabled(true)` glRenderbufferStorage asks the
+//! On the GC7000 glRenderbufferStorage asks the
 //! back end for the layout of one 2D level of the renderbuffer's surface
 //! texels (`hooks::owned_layout`), as Mesa's
 //! `etna_renderbuffer_alloc_storage` makes one `etna_resource`: the storage
@@ -19,12 +19,10 @@
 //!   (`vivante::wide_target::counts()` stays as it was);
 //! - glReadPixels, glCopyTexImage2D, and glBlitFramebuffer from the
 //!   renderbuffer into a texture and from the texture into a second
-//!   renderbuffer: the same pixels, the same GL errors and the same texels
-//!   of the second renderbuffer as with owned storage off, where the
-//!   renderbuffers are linear. With owned on, the first renderbuffer's
+//!   renderbuffer: the same pixels after each step, and the second
+//!   renderbuffer's texels the first's. The first renderbuffer's
 //!   texels are placed TILED (`owned::write_rect`) and the second's are
-//!   read back untiled (`owned::read_rect`); with it off both are linear
-//!   rows at the renderbuffer's pitch.
+//!   read back untiled (`owned::read_rect`).
 //!
 //! The stand-in GPU executes nothing: what the pixel engine writes at those
 //! addresses is the X2 run's to show.
@@ -209,9 +207,9 @@ fn all(w: &[(u32, u32)], reg: u32) -> Vec<u32> {
     w.iter().filter(|(r, _)| *r == reg).map(|(_, v)| *v).collect()
 }
 
-/// Run `case` with the Vivante back end up on the stand-in OSAL, owned
-/// storage on or off, and a fresh 64x64 context.
-fn on_gc7000<R>(owned_on: bool, case: impl FnOnce() -> R) -> R {
+/// Run `case` with the Vivante back end up on the stand-in OSAL and a fresh
+/// 64x64 context.
+fn on_gc7000<R>(case: impl FnOnce() -> R) -> R {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     // SAFETY: the guard serialises the tests; the tables are statics.
     let ctx = unsafe {
@@ -219,8 +217,6 @@ fn on_gc7000<R>(owned_on: bool, case: impl FnOnce() -> R) -> R {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
-        /* before any object has storage */
-        owned::set_enabled(owned_on);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -230,7 +226,6 @@ fn on_gc7000<R>(owned_on: bool, case: impl FnOnce() -> R) -> R {
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
-        owned::set_enabled(false);
     }
     with_platform(|p| {
         /* leaked, not freed: an address a static still names stays memory */
@@ -402,35 +397,21 @@ fn storage_bytes<'a>(m: &OsalGpuMem) -> &'a mut [u8] {
 }
 
 /// Put `px` (W x H texels) into renderbuffer `name`'s storage as the back
-/// end would hold them: tiled in the owned layout, else linear rows.
-fn fill(f: Format, name: GLuint, owned_on: bool, px: &[u8]) {
-    let (m, pitch) = rb_storage(name);
+/// end holds them: tiled in the owned layout.
+fn fill(f: Format, name: GLuint, px: &[u8]) {
+    let (m, _) = rb_storage(name);
     let st = storage_bytes(&m);
     let row = (W * f.bpp) as usize;
-    if owned_on {
-        owned::write_rect(&f.layout(W, H), st, 0, 0, 0, 0, W, H, px, row);
-    } else {
-        for y in 0..H as usize {
-            let at = y * (pitch * f.bpp) as usize;
-            st[at..at + row].copy_from_slice(&px[y * row..(y + 1) * row]);
-        }
-    }
+    owned::write_rect(&f.layout(W, H), st, 0, 0, 0, 0, W, H, px, row);
 }
 
-/// Renderbuffer `name`'s W x H texels, untiled or as linear rows.
-fn texels(f: Format, name: GLuint, owned_on: bool) -> Vec<u8> {
-    let (m, pitch) = rb_storage(name);
+/// Renderbuffer `name`'s W x H texels, untiled.
+fn texels(f: Format, name: GLuint) -> Vec<u8> {
+    let (m, _) = rb_storage(name);
     let st = storage_bytes(&m);
     let row = (W * f.bpp) as usize;
     let mut out = vec![0u8; row * H as usize];
-    if owned_on {
-        owned::read_rect(&f.layout(W, H), st, 0, 0, 0, 0, W, H, &mut out, row);
-    } else {
-        for y in 0..H as usize {
-            let at = y * (pitch * f.bpp) as usize;
-            out[y * row..(y + 1) * row].copy_from_slice(&st[at..at + row]);
-        }
-    }
+    owned::read_rect(&f.layout(W, H), st, 0, 0, 0, 0, W, H, &mut out, row);
     out
 }
 
@@ -477,7 +458,7 @@ fn read(f: Format) -> (GLenum, Vec<u8>) {
     (err(), out)
 }
 
-/// What a run gives that must not depend on owned storage.
+/// What a run gives.
 #[derive(Debug, PartialEq)]
 struct Seen {
     read: (GLenum, Vec<u8>),
@@ -490,9 +471,9 @@ struct Seen {
 
 /// Fill a renderbuffer, read it back, copy it into a texture, blit it into
 /// a texture and that texture into a second renderbuffer.
-fn transfers(f: Format, owned_on: bool) -> Seen {
+fn transfers(f: Format) -> Seen {
     let (rb, fb) = rb_fbo(f);
-    fill(f, rb, owned_on, &f.pattern(W, H));
+    fill(f, rb, &f.pattern(W, H));
     let read_back = read(f);
 
     /* glCopyTexImage2D from the renderbuffer */
@@ -542,7 +523,7 @@ fn transfers(f: Format, owned_on: bool) -> Seen {
     let blit_out = read(f);
     // SAFETY: a plain GL call.
     unsafe { glFinish() };
-    Seen { read: read_back, copy_err, copied, blit_in, blit_out, second: texels(f, rb2, owned_on) }
+    Seen { read: read_back, copy_err, copied, blit_in, blit_out, second: texels(f, rb2) }
 }
 
 /* ---- the cases ----------------------------------------------------------- */
@@ -552,7 +533,7 @@ fn transfers(f: Format, owned_on: bool) -> Seen {
 #[test]
 fn an_owned_colour_renderbuffer_is_rendered_in_place() {
     for f in FORMATS {
-        on_gc7000(true, || {
+        on_gc7000(|| {
             let what = f.name;
             let shadows0 = yakogl::vivante::wide_target::counts();
             let (rb, _) = rb_fbo(f);
@@ -615,42 +596,32 @@ fn an_owned_colour_renderbuffer_is_rendered_in_place() {
     }
 }
 
-/// glReadPixels, glCopyTexImage2D and glBlitFramebuffer give the same
-/// pixels from and into an owned renderbuffer as from and into a linear
-/// one, and the second renderbuffer's texels are the same.
+/// glReadPixels, glCopyTexImage2D and glBlitFramebuffer read an owned
+/// renderbuffer's texels where its tiles hold them: the texture blitted
+/// from it reads as it does, and the second renderbuffer's texels, untiled,
+/// are the first's.
 #[test]
-fn owned_colour_renderbuffers_read_copy_and_blit_as_linear_ones() {
+fn owned_colour_renderbuffers_read_copy_and_blit() {
     for f in FORMATS {
-        let linear = on_gc7000(false, || transfers(f, false));
-        let (tiled, shadows) = on_gc7000(true, || {
+        let (seen, shadows) = on_gc7000(|| {
             let s0 = yakogl::vivante::wide_target::counts();
-            let seen = transfers(f, true);
+            let seen = transfers(f);
             (seen, (s0, yakogl::vivante::wide_target::counts()))
         });
         let what = f.name;
-        assert_eq!(linear.read.0, GL_NO_ERROR, "{what}: glReadPixels");
-        assert_eq!(tiled.read, linear.read, "{what}: glReadPixels");
-        assert_eq!(tiled.copy_err, linear.copy_err, "{what}: glCopyTexImage2D's error");
-        assert_eq!(tiled.copied, linear.copied, "{what}: the copied texels");
-        assert_eq!(tiled.blit_in, linear.blit_in, "{what}: the blit into the texture");
-        assert_eq!(tiled.blit_out, linear.blit_out, "{what}: the blit into the second renderbuffer");
-        assert_eq!(tiled.second, linear.second, "{what}: the second renderbuffer's texels");
-        assert_ne!(tiled.second, vec![0u8; tiled.second.len()], "{what}: the blit wrote the second renderbuffer");
+        assert_eq!(seen.read.0, GL_NO_ERROR, "{what}: glReadPixels");
+        if let Some(copied) = &seen.copied {
+            assert_eq!(copied.0, GL_NO_ERROR, "{what}: reading the copied texels");
+        }
+        assert!(seen.blit_in == seen.read, "{what}: the blit into the texture reads as the renderbuffer");
+        assert!(seen.second != vec![0u8; seen.second.len()], "{what}: the blit wrote the second renderbuffer");
+        /* a blit into an RGB565 or RGBA4 renderbuffer rounds to the format's
+         * bits; every other format's texels arrive as they left */
+        if !matches!(f.name, "RGB565" | "RGBA4") {
+            assert!(seen.blit_out == seen.read, "{what}: the blit into the second renderbuffer");
+            assert!(seen.second == f.pattern(W, H), "{what}: the second renderbuffer's texels are the first's");
+        }
         assert_eq!(shadows.1, shadows.0, "{what}: no shadow tiled in or out");
         assert_eq!(shadows.0, (0, 0), "{what}: no shadow before either");
     }
-}
-
-/// With owned storage off a colour renderbuffer keeps its linear rows: the
-/// pitch is not the owned layout's.
-#[test]
-fn a_renderbuffer_stays_linear_with_owned_storage_off() {
-    on_gc7000(false, || {
-        let f = FORMATS[0];
-        let (rb, _) = rb_fbo(f);
-        let (m, pitch) = rb_storage(rb);
-        assert!(m.size != 0, "storage");
-        assert_ne!(pitch, f.layout(W, H).level[0].pitch / f.bpp, "linear rows, not the 16-padded tiled row");
-        assert_eq!(err(), GL_NO_ERROR);
-    });
 }
