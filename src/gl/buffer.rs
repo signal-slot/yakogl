@@ -19,6 +19,7 @@ use super::context::{self, gl_trace, heap_data, GlBuffer, GlContext};
 use super::names::{self, Kind};
 use super::types::*;
 use crate::backend;
+use crate::draw_steps::{self, Step};
 use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA};
 use crate::util::{self, FmtBuf, Global};
 
@@ -435,6 +436,7 @@ pub unsafe extern "C" fn glBindBuffer(target: GLenum, buffer: GLuint) {
 pub unsafe extern "C" fn glBufferData(target: GLenum, size: GLsizeiptr, data: *const c_void, usage: GLenum) {
     gl_trace!(glBufferData);
     let Some(c) = context::current() else { return };
+    let _step = draw_steps::Call::start(Step::GlBufferData);
     let Ok(bound) = bound_buffer_for_target(c, target) else {
         c.set_error(GL_INVALID_ENUM, "glBufferData");
         return;
@@ -501,6 +503,7 @@ pub unsafe extern "C" fn glBufferData(target: GLenum, size: GLsizeiptr, data: *c
 pub unsafe extern "C" fn glBufferSubData(target: GLenum, offset: GLintptr, size: GLsizeiptr, data: *const c_void) {
     gl_trace!(glBufferSubData);
     let Some(c) = context::current() else { return };
+    let _step = draw_steps::Call::start(Step::GlBufferData);
     let Ok(bound) = bound_buffer_for_target(c, target) else {
         c.set_error(GL_INVALID_ENUM, "glBufferSubData");
         return;
@@ -1368,6 +1371,7 @@ unsafe fn map_range(
     access: GLbitfield,
     func: &'static str,
 ) -> *mut c_void {
+    let _step = draw_steps::Call::start(Step::GlMapBuffer);
     let Ok(bound) = bound_buffer_for_target(c, target) else {
         c.set_error(GL_INVALID_ENUM, func);
         return core::ptr::null_mut();
@@ -1588,6 +1592,7 @@ pub unsafe extern "C" fn glGetBufferPointervOES(target: GLenum, pname: GLenum, p
 pub unsafe extern "C" fn glFlushMappedBufferRange(target: GLenum, offset: GLintptr, length: GLsizeiptr) {
     gl_trace!(glFlushMappedBufferRange);
     let Some(c) = context::current() else { return };
+    let _step = draw_steps::Call::start(Step::GlUnmapBuffer);
     let Ok(bound) = bound_buffer_for_target(c, target) else {
         c.set_error(GL_INVALID_ENUM, "glFlushMappedBufferRange");
         return;
@@ -1616,6 +1621,7 @@ pub unsafe extern "C" fn glUnmapBuffer(target: GLenum) -> GLboolean {
 
 /// glUnmapBuffer's body, for it and glUnmapBufferOES.
 fn unmap_target(c: &mut GlContext, target: GLenum, func: &'static str) -> GLboolean {
+    let _step = draw_steps::Call::start(Step::GlUnmapBuffer);
     let Ok(bound) = bound_buffer_for_target(c, target) else {
         c.set_error(GL_INVALID_ENUM, func);
         return GL_FALSE_B;
@@ -3958,5 +3964,67 @@ mod tests {
         assert_eq!(gl.error(), GL_NO_ERROR);
         let got = contents(&gl, dst);
         assert_eq!((got[0], &got[1..1401], got[1401]), (0, &data[3..1403], 0), "three chunks");
+    }
+
+    /* ---- the upload calls' steps (draw_steps.rs `Call`) ----------------
+     * Each entry point is one report under its own step and no other. */
+
+    /// With the mock clock moving 1000 ns a read, `call` makes one report, of
+    /// no draw: 1000 ns under `step`, nothing anywhere else.
+    #[track_caller]
+    fn counts_under(gl: &TestGl, step: Step, name: &str, call: impl FnOnce()) {
+        gl.draw_stats_taken();
+        call();
+        let got = gl.draw_stats_taken();
+        assert_eq!(got.len(), 1, "{name}: one report: {got:?}");
+        let mut want = [0u64; crate::draw_steps::STEPS];
+        want[step as usize] = 1000;
+        assert_eq!(got[0].ns, want, "{name}");
+        assert_eq!((got[0].untimed, got[0].upload), (0, 1), "{name}");
+    }
+
+    #[test]
+    fn each_upload_call_is_counted_under_its_own_step() {
+        use Step::{GlBufferData, GlMapBuffer, GlUnmapBuffer};
+        let gl = TestGl::new(16, 16);
+        let mut b = 0;
+        // SAFETY: room for one name.
+        unsafe {
+            glGenBuffers(1, &mut b);
+            glBindBuffer(GL_ARRAY_BUFFER, b);
+        }
+        gl.set_clock(Some((1_000_000, 1000)));
+        let data = [7u8; 64];
+        // SAFETY: (all blocks below) `data` holds the 64 bytes the calls read,
+        // and nothing is written through a mapped pointer.
+        counts_under(&gl, GlBufferData, "glBufferData", || unsafe {
+            glBufferData(GL_ARRAY_BUFFER, 64, data.as_ptr().cast(), GL_DYNAMIC_DRAW)
+        });
+        counts_under(&gl, GlBufferData, "glBufferSubData", || unsafe {
+            glBufferSubData(GL_ARRAY_BUFFER, 8, 16, data.as_ptr().cast())
+        });
+        counts_under(&gl, GlMapBuffer, "glMapBufferRange", || unsafe {
+            let access = GL_MAP_WRITE_BIT | GL_MAP_FLUSH_EXPLICIT_BIT;
+            assert!(!glMapBufferRange(GL_ARRAY_BUFFER, 0, 64, access).is_null());
+        });
+        counts_under(&gl, GlUnmapBuffer, "glFlushMappedBufferRange", || unsafe {
+            glFlushMappedBufferRange(GL_ARRAY_BUFFER, 0, 16)
+        });
+        counts_under(&gl, GlUnmapBuffer, "glUnmapBuffer", || unsafe {
+            assert_eq!(glUnmapBuffer(GL_ARRAY_BUFFER), GL_TRUE_B);
+        });
+        counts_under(&gl, GlMapBuffer, "glMapBufferOES", || unsafe {
+            assert!(!glMapBufferOES(GL_ARRAY_BUFFER, GL_WRITE_ONLY_OES).is_null());
+        });
+        counts_under(&gl, GlUnmapBuffer, "glUnmapBufferOES", || unsafe {
+            assert_eq!(glUnmapBufferOES(GL_ARRAY_BUFFER), GL_TRUE_B);
+        });
+        /* a call that returns early with an error is still its own step */
+        counts_under(&gl, GlBufferData, "glBufferSubData out of range", || unsafe {
+            glBufferSubData(GL_ARRAY_BUFFER, 60, 16, data.as_ptr().cast())
+        });
+        gl.set_clock(None);
+        // SAFETY: plain GL call.
+        unsafe { glDeleteBuffers(1, &b) };
     }
 }

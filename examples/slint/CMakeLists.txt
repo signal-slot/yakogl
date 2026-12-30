@@ -22,6 +22,8 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/../zephyr.cmake")
 project(slint)
 
 target_sources(app PRIVATE src/main.c)
+# osal_internal.h, for the frame report's counters (CONFIG_SLINT_FRAME_REPORT).
+target_include_directories(app PRIVATE "${YAKOGL_DIR}/src/osal")
 
 # ---------------------------------------------------------------------------
 # The no_std Slint workspace and the femtovg/glow forks.

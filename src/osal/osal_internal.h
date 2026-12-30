@@ -207,13 +207,14 @@ struct osal_v3d_cpu_of {
 /* The backend's wait for one kick (a window swap's wait for its previous
  * frame, a sync wait). */
 #define OSAL_WAIT_SITE_KICK 12u
-/* The steps, in src/core/draw_steps.rs Step order; record.rs numbers them from
- * CHECK_RUN_STEP_GL_PROGRAM. */
-#define OSAL_DRAW_STEPS 12u
+/* The steps, in src/core/draw_steps.rs Step order: the draw's, which
+ * record.rs numbers from CHECK_RUN_STEP_GL_PROGRAM, then the three of the
+ * buffer upload calls. */
+#define OSAL_DRAW_STEPS 15u
 struct osal_draw_stats {
 	uint64_t ns[OSAL_DRAW_STEPS];
 	uint32_t untimed; /* laps the clock could not time: not measured, not zero */
-	uint32_t reserved;
+	uint32_t upload;  /* a report: 1, the scope is a buffer upload call, not a draw */
 };
 /* The PMU counters of a draw step (src/core/draw_steps.rs PMU_COUNTERS):
  * [0] the cycle counter (PMCCNTR_EL0, 64 bits), [1..6] the event counters

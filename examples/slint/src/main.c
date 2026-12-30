@@ -437,11 +437,10 @@ static void fps_line(uint32_t frames, int64_t ms)
  * frame and waits until the M7 has it on the panel.
  */
 #define PHASE_REPORT 1
-/* YakoGL's own counters (src/osal/osal_internal.h, driver/src/vivante/
- * gc_render.h): the CPU time inside glDraw* by step, and the GPU's. */
-#define OSAL_DRAW_STEPS 12u
-bool osal_draw_stats(uint64_t ns[OSAL_DRAW_STEPS], uint32_t *untimed);
-void osal_gc_gpu_stats(uint64_t *submit_us, uint64_t *gpu_busy_us, uint32_t *kicks);
+/* YakoGL's own counters (osal_internal.h, driver/src/vivante/gc_render.h):
+ * the CPU time inside glDraw* and the buffer upload calls by step, and the
+ * GPU's. */
+#include "osal_internal.h"
 struct gc_render_perf {
 	uint64_t gpu_busy_ns;
 	uint64_t wait_ns;
@@ -509,9 +508,11 @@ static int glcalls_line(uint32_t frames, char *b, size_t bsz)
 	n += snprintk(b + n, bsz - n, "\n");
 	return n;
 }
-static const char *const step_names[OSAL_DRAW_STEPS] = {
+static const char *const step_names[] = {
 	"prog", "unif", "attr", "tex", "state", "berest", "beds", "betex", "beframe",
-	"beunif", "bevtx", "beemit"};
+	"beunif", "bevtx", "beemit", "map", "unmap", "bufdata"};
+BUILD_ASSERT(ARRAY_SIZE(step_names) == OSAL_DRAW_STEPS,
+	     "a name for each step of src/core/draw_steps.rs");
 static uint64_t st_prev[OSAL_DRAW_STEPS];
 static struct gc_render_perf gp_prev;
 static bool gp_have;
