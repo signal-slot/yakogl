@@ -348,8 +348,9 @@ merge base (a copy made in `build/check`) with the work tree:
 
 All equal: the row is not reached. Any difference reaches it, and so does a
 comparison that cannot be made: cargo fails on a side, the toolchain refuses
-the unstable `--unit-graph` (a stable cargo does; the row then runs as
-before), a manifest does not parse, a build script did not run, and any
+the unstable `--unit-graph` (a stable cargo takes it because the call for the
+graph, and no other, gives cargo `RUSTC_BOOTSTRAP=1`, which the compiler it
+asks does not see), a manifest does not parse, a build script did not run, and any
 other error on the way (a unit graph of a shape the code does not know, a
 `cargo` field of the record that is no such record, a file that cannot be
 written or read): no error of the comparison ends the plan or leaves the

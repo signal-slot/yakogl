@@ -221,7 +221,9 @@ directory, under build/check when git ignores it):
 
 - cargo's unit graph (`cargo test --no-run --unit-graph -Z unstable-options
   <args>`): the packages, targets, features, profiles and dependencies of
-  every unit the row builds. A row that names its targets with `--test`
+  every unit the row builds. That call's cargo alone is given
+  RUSTC_BOOTSTRAP=1, which a stable one needs for `-Z`; the compiler it
+  asks is not, nor is any call that builds. A row that names its targets with `--test`
   and `--lib` alone takes its units from the graph of the same arguments
   without them, so one graph a side answers for every row of a feature set;
 - of each changed manifest of a package in that graph, or of a directory
@@ -1274,6 +1276,17 @@ def test_selection(args):
     return (rest, sel) if sel else (list(args), None)
 
 
+# The RUSTC_WRAPPER of a unit-graph call that carries RUSTC_BOOTSTRAP: cargo
+# keeps the variable, which lets a stable one take `-Z`, and the compiler it
+# asks does not see it, so it names the cfgs the row's build has (with the
+# variable it names unstable ones too, and cargo would keep those answers in
+# the target directory for the build-script runs).
+UNBOOTSTRAP_WRAPPER = """#!/bin/sh
+unset RUSTC_BOOTSTRAP
+exec "$@"
+"""
+
+
 class UnitGraph:
     """cargo's unit graph of one build, the tree's own path replaced by
     `@`, so that the graphs of two checkouts of one tree are equal."""
@@ -1397,6 +1410,10 @@ class CargoCompare:
                 top = os.path.join(self.root, "build", "check")
                 os.makedirs(top, exist_ok=True)
             self.tmp = tempfile.mkdtemp(prefix="reads-cargo.", dir=top)
+            # made here, before prefetch's cargo calls run it at once
+            with open(os.path.join(self.tmp, "rustc-unbootstrapped"), "w") as f:
+                f.write(UNBOOTSTRAP_WRAPPER)
+                os.fchmod(f.fileno(), 0o755)
         return self.tmp
 
     def side(self, which, full=False):
@@ -1508,12 +1525,21 @@ class CargoCompare:
         finally:
             self.seconds += time.monotonic() - t0
 
+    def unstable(self):
+        """The environment of a unit-graph call, and of no other: `-Z` on a
+        stable cargo. A RUSTC_BOOTSTRAP of the caller's own is the row
+        build's too, and stays as it is."""
+        if "RUSTC_BOOTSTRAP" in os.environ:
+            return {}
+        return {"RUSTC_BOOTSTRAP": "1", "RUSTC_WRAPPER": os.path.join(self.scratch(), "rustc-unbootstrapped")}
+
     def graph(self, which, args, runs=False):
         """The unit graph of a row's build (command) on one side."""
         k = (which, tuple(args)) + (("runs",) if runs else ())
         if k not in self.graphs:
             try:
-                out = self.cargo(which, self.command(args, runs) + ["--unit-graph", "-Z", "unstable-options"])
+                out = self.cargo(which, self.command(args, runs) + ["--unit-graph", "-Z", "unstable-options"],
+                                 **self.unstable())
                 if out.returncode != 0:
                     why = [line for line in out.stderr.split("\n") if line.strip()]
                     raise CompareError("cargo's unit graph of `%s` at the %s: %s" % (

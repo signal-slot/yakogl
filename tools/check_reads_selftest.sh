@@ -900,10 +900,10 @@ r["rows"]["BAD"] = dict(ct, cargo=dict(ct["cargo"], args=["-p", "a", "--features
 json.dump(r, open(sys.argv[1], "w"))' "$tmp/ws-record.json" || exit 1
 : > "$tmp/ws-stale"
 # ws_plan <path>...: plan of the work tree's change against HEAD. The unit
-# graph is an unstable option of cargo, which a stable toolchain takes only
-# with RUSTC_BOOTSTRAP=1: set here, so that the cases run on either.
+# graph is an unstable option of cargo, which plan itself makes a stable
+# toolchain take: run without RUSTC_BOOTSTRAP, so that the cases show it.
 ws_plan() {
-  (cd "$ws" && RUSTC_BOOTSTRAP=1 python3 -I "$top/tools/check_reads.py" plan "$tmp/ws-record.json" "$tmp/ws-stale" HEAD "$@" 2> "$tmp/ws-plan.err")
+  (cd "$ws" && env -u RUSTC_BOOTSTRAP python3 -I "$top/tools/check_reads.py" plan "$tmp/ws-record.json" "$tmp/ws-stale" HEAD "$@" 2> "$tmp/ws-plan.err")
 }
 ws_reset() { wgit reset -q --hard && wgit clean -qfd; }
 if command -v cargo > /dev/null 2>&1; then
@@ -920,6 +920,27 @@ if command -v cargo > /dev/null 2>&1; then
   check "cargo, plan: it counts the rows only their cargo could reach, those whose build is the same, and the seconds" $?
   [ -z "$(ls "$ws/build/check" 2>/dev/null)" ] && [ -z "$(wgit status --porcelain -- . ':!c/Cargo.toml')" ]
   check "cargo, plan: the comparison leaves nothing in the checkout" $?
+  # RUSTC_BOOTSTRAP is for the unit-graph calls' cargo alone: a cargo and a
+  # rustc that write down what each call of a plan was given, then run the
+  # real ones. A comment in a build script's file, so that plan builds and
+  # runs the scripts too.
+  mkdir -p "$tmp/seen" || exit 1
+  printf '#!/bin/sh\nprintf "%%s %%s\\n" "${RUSTC_BOOTSTRAP-unset}" "$*" >> "%s/cargo.log"\nexec "%s" "$@"\n' \
+    "$tmp/seen" "$(command -v cargo)" > "$tmp/seen/cargo"
+  printf '#!/bin/sh\nprintf "%%s\\n" "${RUSTC_BOOTSTRAP-unset}" >> "%s/rustc.log"\nexec "%s" "$@"\n' \
+    "$tmp/seen" "$(command -v rustc)" > "$tmp/seen/rustc"
+  chmod +x "$tmp/seen/cargo" "$tmp/seen/rustc" || exit 1
+  ws_reset
+  printf '// a comment\n' >> "$ws/a/cfg.rs"
+  out=$(PATH="$tmp/seen:$PATH" RUSTC="$tmp/seen/rustc" ws_plan a/cfg.rs)
+  hasnt "cargo, plan: a build script's file whose edit leaves its output alone does not reach the row" "want CT" "$out"
+  grep -q -- '--unit-graph' "$tmp/seen/cargo.log" && ! grep -- '--unit-graph' "$tmp/seen/cargo.log" | grep -qv '^1 '
+  check "cargo, plan: every unit-graph call carries RUSTC_BOOTSTRAP=1" $?
+  grep -q -- '--message-format=json' "$tmp/seen/cargo.log" && ! grep -v -- '--unit-graph' "$tmp/seen/cargo.log" | grep -qv '^unset '
+  check "cargo, plan: no call that builds or runs a build script carries it" $?
+  grep -qx unset "$tmp/seen/rustc.log" && ! grep -qvx unset "$tmp/seen/rustc.log"
+  check "cargo, plan: nor does any call of the compiler, the graph calls' own included" $?
+  ws_reset
   # a toolchain that refuses the unstable option: a cargo that says what a
   # stable one says, first in PATH
   mkdir -p "$tmp/stable" || exit 1
@@ -960,7 +981,7 @@ r["rows"] = {"CT": ct,
              "AR2": dict(ct, cargo=dict(ct["cargo"], args=[["-p"], {"a": 1}])),
              "LST": dict(ct, cargo=dict(ct["cargo"], manifests=5, build=7, probes=None))}
 json.dump(r, open(sys.argv[2], "w"))' "$tmp/ws-record.json" "$tmp/ws-odd.json" || exit 1
-  out=$(cd "$ws" && RUSTC_BOOTSTRAP=1 python3 -I "$top/tools/check_reads.py" plan "$tmp/ws-odd.json" "$tmp/ws-stale" HEAD c/Cargo.toml 2> "$tmp/ws-plan.err")
+  out=$(cd "$ws" && env -u RUSTC_BOOTSTRAP python3 -I "$top/tools/check_reads.py" plan "$tmp/ws-odd.json" "$tmp/ws-stale" HEAD c/Cargo.toml 2> "$tmp/ws-plan.err")
   check "cargo, plan: a record whose cargo cannot be read does not end the plan: exit 0" $?
   has "cargo, plan: cargo arguments that are no list reach the row" "want ARG" "$out"
   has "cargo, plan: so do arguments that are no words" "want AR2" "$out"
