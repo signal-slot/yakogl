@@ -496,11 +496,13 @@ hasnt "shim: a path outside the tree is not written" "o /etc/hostname" "$events"
 # leaves its words and no path line, what git starts is traced in full, and
 # the row's record is what it was when git's own looks were written too.
 # tools/ssh.sh is run by git itself from the tree (an `x` line of git's, which
-# the record holds); the alias runs through a shell.
+# the record holds); the alias runs through a shell. The script reads
+# docs/f.md with a builtin of its own shell, which goes on in the trace file of
+# the git fork that started it: no child of its own reads that file.
 gtree=$tmp/gtree
 mkdir -p "$gtree/docs" "$gtree/tools" "$tmp/gshim" || exit 1
-for f in docs/a.md docs/b.md docs/c.md docs/d.md docs/e.rs; do echo "$f" > "$gtree/$f"; done
-printf '#!/bin/sh\ncat docs/d.md > /dev/null\nexit 1\n' > "$gtree/tools/ssh.sh" && chmod +x "$gtree/tools/ssh.sh" || exit 1
+for f in docs/a.md docs/b.md docs/c.md docs/d.md docs/e.rs docs/f.md; do echo "$f" > "$gtree/$f"; done
+printf '#!/bin/sh\nread -r x < docs/f.md\ncat docs/d.md > /dev/null\nexit 1\n' > "$gtree/tools/ssh.sh" && chmod +x "$gtree/tools/ssh.sh" || exit 1
 git -C "$gtree" init -q && git -C "$gtree" add . && git -C "$gtree" -c user.name=t -c user.email=t@t commit -qm t || exit 1
 groot=$(cd "$gtree" && pwd -P)
 (cd "$gtree" && ROWTRACE_DIR="$tmp/gshim" ROWTRACE_ROOT="$groot" LD_PRELOAD="$tmp/rowtrace.so" \
@@ -523,7 +525,7 @@ gparent=$(sed -n 's/^P //p' "$gshell" 2>/dev/null | head -1)
 printf 'R\tok\t%s\t-\tbash\n' "${gshell##*/}" > "$tmp/grow.line"
 (cd "$gtree" && python3 -I "$top/tools/check_reads.py" reduce-row "$tmp/gshim" "$tmp/grow.line" "$tmp/grow.json")
 has "shim, git: the record of the row holds git's words, its run of a program and the reads of what it started" \
-  '{"R":{"dirs":[],"files":["docs/a.md","docs/b.md","docs/c.md","docs/d.md","tools/ssh.sh"],"git":["contents"],"ls_contents":["*.rs","docs/b*"],"ls_names":["*.rs"],"probes":[]}}' \
+  '{"R":{"dirs":[],"files":["docs/a.md","docs/b.md","docs/c.md","docs/d.md","docs/f.md","tools/ssh.sh"],"git":["contents"],"ls_contents":["*.rs","docs/b*"],"ls_names":["*.rs"],"probes":[]}}' \
   "$(cat "$tmp/grow.json" 2>/dev/null)"
 # the same trace with the lines git's looks made before: the same record
 while read -r f; do
