@@ -27,8 +27,19 @@
 //!
 //! The 64x64 GL_DEPTH_COMPONENT texture of `tools/vivante/testdata/
 //! depth-view.golden` (Mesa 26.2.1 etnaviv sampling glmark2 shadow's depth
-//! texture, tests/gc_depth_view_golden.rs) has Mesa's descriptor words but
+//! texture) has Mesa's descriptor words but
 //! for its address and ASTC0: our owned depth texture is that resource.
+//!
+//! A depth texture a draw rendered into is followed too (glmark2 shadow's
+//! shape, a depth pass and then a draw that samples its depth):
+//!
+//! - the depth pass draws SUPER_TILED into the texture's own storage and the
+//!   sampling draw's descriptor names that very surface;
+//! - the storage of a texture deleted while the kick that samples it is
+//!   recorded or in flight is freed once, and what the back end tells the
+//!   OSAL by then makes it hold the memory until that kick completed;
+//! - a context in the slot of a destroyed one inherits none of its
+//!   render-into marks (#25433).
 //!
 //! The host OSAL runs no GPU; the pictures are the board's to say.
 //!
@@ -73,9 +84,32 @@ struct Alloc {
 struct Platform {
     allocs: BTreeMap<u64, Alloc>,
     bump: BTreeMap<u64, u64>,
+    /// The last fence handed out; `kicks[f - 1]` is fence `f`'s stream.
     fence: i64,
+    /// The last fence a wait completed.
+    done: i64,
+    /// Kicks complete only when waited for (otherwise as they are submitted).
+    slow: bool,
+    /// The waits for a fence that had not completed.
+    waits: usize,
+    /// The back end records a frame (OSAL_QUERY_GC_FRAME_OPEN).
+    frame_open: bool,
+    /// Every free: the allocation, and the fence the board's OSAL holds it
+    /// for (src/osal/gc_frees.h): the next kick's while a frame is recorded,
+    /// else the last one submitted.
+    frees: Vec<(u64, i64)>,
     kicks: Vec<Vec<u32>>,
     faults: Vec<String>,
+}
+
+impl Platform {
+    fn completed(&self) -> i64 {
+        if self.slow {
+            self.done
+        } else {
+            self.fence
+        }
+    }
 }
 
 static PLATFORM: Mutex<Option<Platform>> = Mutex::new(None);
@@ -108,6 +142,8 @@ unsafe extern "C" fn p_gpu_free(mem: *mut OsalGpuMem) -> i32 {
     // SAFETY: the caller passes a live descriptor.
     let m = unsafe { *mem };
     with_platform(|p| {
+        let held_for = p.fence + i64::from(p.frame_open);
+        p.frees.push((m.gpu, held_for));
         if !m.impl_.is_null() && p.allocs.remove(&m.gpu).is_none() {
             p.faults.push(format!("gpu_free of 0x{:x}, which is no live allocation", m.gpu));
         }
@@ -144,17 +180,29 @@ unsafe extern "C" fn p_submit(kick: *const c_void, len: usize) -> i64 {
     })
 }
 
-unsafe extern "C" fn p_wait(_fence: i64, _timeout_us: i64) -> i32 {
+unsafe extern "C" fn p_wait(fence: i64, _timeout_us: i64) -> i32 {
+    with_platform(|p| {
+        if fence > p.completed() {
+            p.waits += 1;
+        }
+        p.done = p.done.max(fence.min(p.fence));
+    });
     0
 }
 
 unsafe extern "C" fn p_completed() -> i64 {
-    with_platform(|p| p.fence)
+    with_platform(|p| p.completed())
 }
 
 unsafe extern "C" fn p_query(what: u32, out: *mut c_void, out_sz: usize) -> i32 {
     use yakogl::osal::{OSAL_QUERY_DRAW_STATS, OSAL_QUERY_GC_FRAME_OPEN};
-    if (what == OSAL_QUERY_GC_FRAME_OPEN && out_sz == 4 && !out.is_null()) || what == OSAL_QUERY_DRAW_STATS {
+    if what == OSAL_QUERY_GC_FRAME_OPEN && out_sz == 4 && !out.is_null() {
+        // SAFETY: the back end passes a u32 (an in-parameter).
+        let open = unsafe { *(out as *const u32) } != 0;
+        with_platform(|p| p.frame_open = open);
+        return 0;
+    }
+    if what == OSAL_QUERY_DRAW_STATS {
         return 0;
     }
     -22
@@ -233,7 +281,17 @@ fn writes(words: &[u32]) -> Vec<(u32, u32)> {
 /// fresh 64x64 context.
 fn on_gc7000(case: impl FnOnce()) {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    // SAFETY: the guard serialises the tests; the tables are statics.
+    rig(case);
+}
+
+/// [`on_gc7000`] for a caller that holds SERIAL.
+fn rig(case: impl FnOnce()) {
+    with_platform(|p| {
+        p.slow = false;
+        p.frame_open = false;
+        p.frees.clear();
+    });
+    // SAFETY: the caller holds SERIAL; the tables are statics.
     let ctx = unsafe {
         osal_set_ops(&OSAL);
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
@@ -287,14 +345,27 @@ fn shader(ty: GLenum, text: &str) -> GLuint {
 
 static QUAD: [f32; 16] = [-1.0, -1.0, 0.5, 1.0, 1.0, -1.0, 0.5, 1.0, -1.0, 1.0, 0.5, 1.0, 1.0, 1.0, 0.5, 1.0];
 
-/// One quad whose fragment shader declares `sampler` as `s` on unit 0 and
-/// writes `look` (a vec4): the last kick's writes.
+/// [`quad`], finished: the last kick's writes.
 fn draw(sampler: &str, look: &str) -> Vec<(u32, u32)> {
+    let kicks0 = with_platform(|p| p.kicks.len());
+    quad(sampler, look);
+    // SAFETY: plain GL call.
+    unsafe { glFinish() };
+    no_error("glFinish");
+    let stream = with_platform(|p| {
+        assert!(p.kicks.len() > kicks0, "the quad produced no kick");
+        p.kicks.last().cloned().unwrap()
+    });
+    writes(&stream)
+}
+
+/// Record one quad into the window whose fragment shader declares `sampler`
+/// as `s` on unit 0 and writes `look` (a vec4).
+fn quad(sampler: &str, look: &str) {
     let vs = "#version 300 es\nin vec4 p;\nvoid main() { gl_Position = p; }\n";
     let fs = format!(
         "#version 300 es\nprecision highp float;\nuniform highp {sampler} s;\nout vec4 o;\nvoid main() {{ o = {look}; }}\n"
     );
-    let kicks0 = with_platform(|p| p.kicks.len());
     // SAFETY: plain GL calls; QUAD is a static.
     unsafe {
         let p = glCreateProgram();
@@ -314,14 +385,6 @@ fn draw(sampler: &str, look: &str) -> Vec<(u32, u32)> {
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     }
     no_error("draw");
-    // SAFETY: plain GL call.
-    unsafe { glFinish() };
-    no_error("glFinish");
-    let stream = with_platform(|p| {
-        assert!(p.kicks.len() > kicks0, "the quad produced no kick");
-        p.kicks.last().cloned().unwrap()
-    });
-    writes(&stream)
 }
 
 /// The words of slot `slot`'s descriptor in a kick's writes, if it wrote one.
@@ -718,5 +781,183 @@ fn the_owned_depth_descriptor_is_mesas_for_the_golden_texture() {
                 d[off as usize / 4]
             );
         }
+    });
+}
+
+/* ---- a depth texture a draw rendered into -------------------------------- */
+
+/// glmark2 shadow's depth map: one level, NEAREST, clamped.
+const MAP: Case = Case { w: 64, h: 64, levels: 1, ..TEX2D };
+
+/// Render into depth texture `tex` of [`MAP`]'s size beside an RGBA8 colour
+/// texture: a depth clear and a depth-tested quad, recorded and not flushed.
+/// The window is bound again afterwards and `tex` is on unit 0. The
+/// framebuffer's name.
+fn depth_pass(tex: GLuint) -> GLuint {
+    let vs = "#version 300 es\nin vec4 p;\nvoid main() { gl_Position = p; }\n";
+    let fs = "#version 300 es\nprecision highp float;\nout vec4 o;\nvoid main() { o = vec4(0.5); }\n";
+    let (w, h) = (MAP.w as GLsizei, MAP.h as GLsizei);
+    let (mut colour, mut fb) = (0, 0);
+    // SAFETY: plain GL calls; null texel data; QUAD is a static.
+    unsafe {
+        glGenTextures(1, &mut colour);
+        glBindTexture(GL_TEXTURE_2D, colour);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA as GLint, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, core::ptr::null());
+        glGenFramebuffers(1, &mut fb);
+        glBindFramebuffer(GL_FRAMEBUFFER, fb);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, colour, 0);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, tex, 0);
+        assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
+        let p = glCreateProgram();
+        glAttachShader(p, shader(GL_VERTEX_SHADER, vs));
+        glAttachShader(p, shader(GL_FRAGMENT_SHADER, fs));
+        glBindAttribLocation(p, 0, c"p".as_ptr());
+        glLinkProgram(p);
+        glUseProgram(p);
+        glViewport(0, 0, w, h);
+        glEnable(GL_DEPTH_TEST);
+        glDepthFunc(GL_LEQUAL);
+        glClear(GL_DEPTH_BUFFER_BIT);
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, 4, GL_FLOAT, 0, 0, QUAD.as_ptr() as *const c_void);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        glDisable(GL_DEPTH_TEST);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glBindTexture(GL_TEXTURE_2D, tex);
+    }
+    no_error("the depth pass");
+    fb
+}
+
+/// One texel of the depth texture on unit 0 written by the CPU.
+fn write_one_texel() {
+    let texel = 0u32;
+    let px = (&raw const texel).cast();
+    // SAFETY: plain GL call; one GL_UNSIGNED_INT texel.
+    unsafe { glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, px) };
+    no_error("glTexSubImage2D");
+}
+
+/// The last value a kick's writes give register `reg`.
+fn last(stream: &[(u32, u32)], reg: u32) -> u32 {
+    stream.iter().rev().find(|(r, _)| *r == reg).unwrap_or_else(|| panic!("register 0x{reg:x} is not written")).1
+}
+
+/// The depth pass draws super-tiled under SINGLE_BUFFER(2) straight into the
+/// depth texture's storage, and the sampling draw's descriptor points at that
+/// surface: LOD 0 is the pass's PE_PIPE_DEPTH_ADDR, LINEAR_STRIDE its row
+/// stride, D24X8, TILED, HALIGN SUPER_TILED.
+#[test]
+fn a_sampled_owned_depth_texture_is_drawn_in_place_and_sampled_there() {
+    on_gc7000(|| {
+        let tex = upload(&MAP);
+        let s = storage(tex);
+        depth_pass(tex);
+        // SAFETY: a plain GL call.
+        unsafe { glFinish() };
+        let pass = writes(&with_platform(|p| p.kicks.last().cloned()).expect("the depth pass's kick"));
+        assert_ne!(last(&pass, GC_PE_DEPTH_CONFIG) & GC_PE_DEPTH_SUPER_TILED, 0, "the depth surface is super-tiled");
+        assert_eq!((last(&pass, GC_PE_LOGIC_OP) >> 8) & 3, 2, "SINGLE_BUFFER(2): an owned (tiled) colour texture");
+        let (addr, stride) = (last(&pass, pe_pipe_depth_addr(0)), last(&pass, GC_PE_DEPTH_STRIDE));
+        assert_eq!(u64::from(addr), s.gpu + u64::from(MAP.layout().level[0].off), "drawn into the texture's storage");
+
+        let d = descriptor(&draw(MAP.sampler, MAP.look), 0).expect("a descriptor in slot 0");
+        assert_eq!(word(&d, texdesc_lod_addr(0)), addr, "LOD 0 is the surface the depth pass drew");
+        assert_eq!(word(&d, GC_TEXDESC_LINEAR_STRIDE), stride, "LINEAR_STRIDE is the PE's depth row stride");
+        let (c0, c1) = (word(&d, GC_TEXDESC_CONFIG0), word(&d, GC_TEXDESC_CONFIG1));
+        assert_eq!(c0 & texdesc_format(0x1f), texdesc_format(GC_TEX_FORMAT_D24X8), "FORMAT D24X8");
+        assert_eq!(c0 & texdesc_addressing_mode(0x3), texdesc_addressing_mode(GC_TEX_ADDRESSING_TILED), "TILED");
+        assert_eq!(c1 & texdesc_halign(0x7), texdesc_halign(GC_TEXTURE_HALIGN_SUPER_TILED), "HALIGN SUPER_TILED");
+    });
+}
+
+/// The texture and its framebuffer are deleted with the draw that samples it recorded (`flushed`
+/// false) or its kick in flight (true). Its storage is freed once, and the
+/// OSAL, which holds a freed block for the kick being recorded while the back
+/// end has a frame open and for the last one submitted otherwise, holds it
+/// for the sampling kick: earlier, the GPU would read freed memory.
+#[test]
+fn a_texture_deleted_under_its_sampling_kick_is_freed_after_it() {
+    for flushed in [false, true] {
+        on_gc7000(|| {
+            let tex = upload(&MAP);
+            let base = storage(tex).gpu;
+            let fb = depth_pass(tex);
+            // SAFETY: a plain GL call.
+            unsafe { glFinish() };
+            with_platform(|p| (p.done, p.slow) = (p.fence, true));
+            quad(MAP.sampler, MAP.look);
+            /* the draw is in the open frame: the next kick handed out */
+            let kick = with_platform(|p| p.fence) + 1;
+            // SAFETY: plain GL calls; a name made above.
+            unsafe {
+                if flushed {
+                    glFlush();
+                    assert!(with_platform(|p| p.fence == kick && p.done < kick), "the sampling kick is in flight");
+                }
+                /* the framebuffer, not bound, would keep the image alive */
+                glDeleteTextures(1, &tex);
+                glDeleteFramebuffers(1, &fb);
+            }
+            no_error("the deletes");
+            for _ in 0..4 {
+                // SAFETY: plain GL calls.
+                unsafe {
+                    glClear(GL_COLOR_BUFFER_BIT);
+                    glFinish();
+                }
+            }
+            no_error("the frames after");
+            let stream = writes(&with_platform(|p| p.kicks[kick as usize - 1].clone()));
+            let d = descriptor(&stream, 0).expect("a descriptor in slot 0");
+            assert_eq!(
+                u64::from(word(&d, texdesc_lod_addr(0))),
+                base,
+                "kick {kick} is the one that samples the texture"
+            );
+            let freed: Vec<i64> = with_platform(|p| p.frees.iter().filter(|f| f.0 == base).map(|f| f.1).collect());
+            assert_eq!(freed.len(), 1, "flushed {flushed}: the storage is freed once: {freed:?}");
+            assert_eq!(freed[0], kick, "flushed {flushed}: the storage is held for the kick that samples it");
+        });
+    }
+}
+
+/// The first context leaves its depth texture rendered, settled by a CPU
+/// write and undeleted; the back end starts again, and its kick count with
+/// it. The texture the next context makes in that slot is not rendered at an
+/// old kick, so a CPU write of it waits for nothing; and its own render, whose
+/// kick has the first one's number, is not taken for settled already: the CPU
+/// write after it waits (`framebuffer::reset_target_marks`).
+#[test]
+fn a_new_context_inherits_no_render_target_marks() {
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    /* (render kick, the kick the texels are settled for) of texture `tex` */
+    let marks = |tex: GLuint| {
+        let c = context::current().expect("a current context");
+        let slot = names::slot_of(c, names::Kind::Texture, tex).expect("a texture name") as usize;
+        (slot, texture_target_use(c, slot), depth_target(c, slot).resolved)
+    };
+    let mut old = (0, 0, 0);
+    rig(|| {
+        let tex = upload(&MAP);
+        depth_pass(tex);
+        write_one_texel();
+        old = marks(tex);
+        assert!(old.1 != 0 && old.1 == old.2, "rendered and settled: {old:?}");
+    });
+    rig(|| {
+        with_platform(|p| (p.done, p.slow) = (p.fence, true));
+        let tex = upload(&MAP);
+        assert_eq!(marks(tex), (old.0, 0, 0), "the same slot, without the old marks");
+        let waits = with_platform(|p| p.waits);
+        write_one_texel();
+        assert_eq!(with_platform(|p| p.waits), waits, "no kick writes this texture: nothing to wait for");
+
+        depth_pass(tex);
+        let (_, render, resolved) = marks(tex);
+        assert_eq!(render, old.1, "the back end counts its kicks from the start again");
+        assert_ne!(resolved, render, "the new render is not settled yet");
+        write_one_texel();
+        assert!(with_platform(|p| p.waits > waits && p.done == p.fence), "the CPU write waited for the render");
     });
 }

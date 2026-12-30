@@ -424,26 +424,6 @@ pub fn run_with(gpu: Gpu, scene: impl FnOnce() -> Box<dyn FnMut()>, hooks: Hooks
     (counts, events)
 }
 
-/// Linear storage, for a run's `after_init` (before the scene's setup, so
-/// no texture has storage yet): the installed table is replaced by a copy of
-/// itself under another name. The back end owns a texture's storage only
-/// when the installed table is the GC7000's by name (`vivante::hooks`,
-/// `vivante_table_installed`), so every texture made after this is the GL
-/// core's linear chain, as on any stand-in table. A product build has no
-/// such state: there a colour 2D texture is TILED storage of its own,
-/// rendered into and sampled in place (docs/notes/gc-tiled-storage.md). The
-/// tests that pin what the depth-view modes do to a linear texture call this;
-/// they go with the code they pin (ds_cache.rs, depth_sample.rs).
-pub fn linear_storage() {
-    // SAFETY: the rig's lock is held and a table is installed; the table is
-    // plain data (pointers, function pointers and integers, no Drop).
-    unsafe {
-        let mut t: YakoglBackend = core::ptr::read(yakogl::backend::g_backend);
-        t.name = c"GC7000 rig, linear storage".as_ptr();
-        yakogl::backend::g_backend = Box::leak(Box::new(t));
-    }
-}
-
 /// [`run_with`] with the counted frames' [`StreamCounts`] as well.
 pub fn run_full(
     gpu: Gpu,
