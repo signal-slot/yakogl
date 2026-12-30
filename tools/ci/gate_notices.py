@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-"""The gate's three check-run notices, from the log tools/check.sh printed.
+"""The gate's four check-run notices, from the log tools/check.sh printed.
 
 usage: tools/ci/gate_notices.py [<gate log>]     (default build/gate-ci.log)
 
-Prints three workflow commands (one more when a compiler was above its class, one more when rows were running), so that the facts of a run can be
-read without a token, from the job's check-run annotations
+Prints four workflow commands (one more when a compiler was above its class,
+one more when rows were running), so that the facts of a run can be read
+without a token, from the job's check-run annotations
 (GET /repos/<repo>/check-runs/<job id>/annotations):
 
   ::notice title=gate-scope::<scope line: path count and reason, e.g.
@@ -16,6 +17,9 @@ read without a token, from the job's check-run annotations
                           or `none`; before 2026-12-24 the names were joined
                           by single spaces>
   ::notice title=gate-slow-rows::<row>=<seconds>, <row>=<seconds>, ...
+  ::notice title=gate-summary::<check.sh's summary line, from `check.sh: ` to
+                          its end, verbatim: `check.sh: N ok, M failed, K
+                          gap(s) ...`, or `none`>
 
   ::notice title=gate-over-class::<one compiler per line: crate (kind, class)
                           peaked at N MB, above the M MB its class books>
@@ -36,13 +40,19 @@ row started earliest. $GATE_NOTICES_ROWS names another glob of such rows
 directories (the self-test points it at a fixture).
 
 `none` stands for a run without a scope line (a full run), without a failed
-row, or without row times. The slow rows are the ten longest, longest first.
+row, or without row times, and for a log that does not end in the summary.
+The summary is the last line that starts with `check.sh: N ok, M failed,
+K gap(s)`, and only the verdict lines of summary() (tools/gate/summary.sh) may
+follow it: a failed row's quoted output can hold the summary of a check.sh the
+row started, at the start of a line, and a run cut after it has no summary of
+its own. None is built from counted rows. The slow rows are the ten longest,
+longest first.
 A row label may hold spaces (test rows) and commas without a space (feature
 sets): the failed rows are therefore one per line (a newline cannot occur in
 a label; the line break travels as %0A and comes back as a newline in the
 annotation), and the slow rows are split at ', ' followed by a label and
 `=<digits>`.
-Never fails: a missing log gives three `none`.
+Never fails: a missing log gives four `none`.
 """
 import glob
 import os
@@ -64,6 +74,9 @@ _ROW = re.compile(r"^(ok|FAIL|gap)\s+(.*?)\s*\[(\d+)s\]\s*$")
 _FAILNOTIME = re.compile(r"^FAIL\s+(\S.*?)\s*$")
 # a compiler above its class, as check.sh's summary names it (step.sh, over_class)
 _OVER = re.compile(r"^  (\S+ \(.*?, class \S+\) peaked at \d+ MB, above the \d+ MB its class books)\s*$")
+# summary()'s line (tools/gate/summary.sh) and the lines it prints after it
+_SUMMARY = re.compile(r"^check\.sh: \d+ ok, \d+ failed, \d+ gap\(s\).*$")
+_VERDICT = re.compile(r"^(check\.sh: (clean$|fix the above before pushing$|not complete: ).*)?$")
 
 
 def parse(text):
@@ -105,6 +118,17 @@ def parse(text):
     return scope, list(dict.fromkeys(failed)), times
 
 
+def summary_line(text):
+    """The summary line the log ends in, or None."""
+    for ln in reversed(text.split("\n")):
+        ln = _ANSI.sub("", _TS.sub("", ln, count=1)).rstrip("\r")
+        if _SUMMARY.match(ln):
+            return ln
+        if not _VERDICT.match(ln):
+            break
+    return None
+
+
 def escape(s):
     return s.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
@@ -116,6 +140,7 @@ def notices(text):
         ("gate-scope", scope or "none"),
         ("gate-failed-rows", ("rows:\n" + "\n".join(failed)) if failed else "none"),
         ("gate-slow-rows", ", ".join(f"{k}={v}" for k, v in slow) or "none"),
+        ("gate-summary", summary_line(text) or "none"),
     ]
 
 
