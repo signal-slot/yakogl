@@ -6,7 +6,7 @@
 # --mustpass, a gl_test console, the Mali
 # runner's results.tsv, the i.MX8MP count table), state (newest commit wins, replaces= orders slices of
 # one commit, a variant stays apart, a listed=notpass rerun read over its scope's
-# rows, testdata/slices-notpass-overlay) and families (first rule wins, the
+# rows, testdata/slices-notpass-overlay, and against its own count table) and families (first rule wins, the
 # message regex, unclassified, --mustpass) and the Armadillo-X2 record shapes
 # (uboot-mmc: count table, stamped gl_test and glmark2 consoles, a gc_tiled_rt
 # A/B gl_test console with per-arm CASE lines). Host only, a second or two.
@@ -402,6 +402,66 @@ overlay_refused "a newer listed=notpass slice whose scope names a row the tree l
   's/^scope=rows 9 /scope=rows 9, 999 /'
 overlay_refused "a newer listed=notpass slice naming a case outside its scope's rows is refused" "outside them" \
   's/^x/x/' "$P.msaa.2_samples.depth24_stencil8	Fail	-	"
+
+# --- the rerun with its own count table: is an unnamed case a Pass? ---
+# The same made-up rerun of row 9, now with a results.tsv for the row. Counts
+# that agree with cases.tsv read as without a table; a not-pass result the
+# table only counts leaves the row's unnamed cases Unresolved.
+filt9=$(grep -v '^#' "$here/imx8mp-gles3-tree.txt" | sed -n 9p)
+n9=$(python3 -I - "$here/imx8mp-gles3-merge.py" "$here" <<'EOF'
+import importlib.util, sys
+sp = importlib.util.spec_from_file_location("m", sys.argv[1]); m = importlib.util.module_from_spec(sp); sp.loader.exec_module(m)
+t = m.load_table(sys.argv[2] + "/imx8mp-gles3-tree.txt")
+print(len(m.entry_cases(t, sys.argv[2] + "/gles3-mustpass.txt")[8]))
+EOF
+)
+named=$P.completeness.renderable.texture.color0.r16i
+unnamed=$P.completeness.renderable.texture.color0.depth24_stencil8
+counted() {  # counted <what> <status of the unnamed case> <passed> <failed> <notsup> <failing names>: row 9's counts
+  rm -rf "$t/ov"; cp -r "$ov" "$t/ov"
+  { printf "$cnt" "';'"; printf '8\t%s\t-\t%s\t%s\t%s\t0\t-\t%s\n' "$filt9" "$3" "$4" "$5" "$6"; } > "$t/ov/$ovr/results.tsv"
+  row9_is "$1" "$2"
+}
+row9_is() {  # row9_is <what> <status of the unnamed case> [cases of row 9 named, default 1]: over $t/ov; the named Fail and row 10 never move
+  local o; o=$(python3 -I "$tool" state --log "$t/ov" --board x2 --set gles3 --cases 2>&1)
+  if grep -q "^  $2	$unnamed	bbbbbbbb	" <<<"$o" && grep -q "^  Fail	$named	bbbbbbbb	" <<<"$o" &&
+     grep -q "^  Fail	$P.msaa.2_samples.depth24_stencil8	aaaaaaaa	" <<<"$o" &&
+     { if [ "$2" = Pass ]; then ! grep -q Unresolved <<<"$o"
+       else grep -q "Unresolved $((n9 - ${3:-1}))\$" <<<"$o" && grep -q "cases of rows 9 it does not name are Unresolved" <<<"$o" &&
+            ! grep -q "^  Pass	.*	bbbbbbbb	" <<<"$o"; fi; }; then ok "$1"
+  else bad "$1: $(grep -v "^  Unresolved	\|^  Pass	" <<<"$o")"; fi
+}
+rm -rf "$t/ov"; cp -r "$ov" "$t/ov"
+row9_is "count table: a slice without one reads as before, its unnamed cases passed" Pass
+counted "count table: counts that agree with cases.tsv, the unnamed cases passed" Pass $((n9 - 1)) 1 0 "$named"
+counted "count table: a NotSupported counted and not named, the unnamed cases are Unresolved" Unresolved $((n9 - 2)) 1 1 "$named"
+out=$(python3 -I "$tool" families --log "$t/ov" --board x2 --set gles3 --rules "$t/rules.txt" --tsv 2>"$t/fam.err")
+if ! grep -q Unresolved <<<"$out" && grep -q "	$named	" <<<"$out" && grep -q "$((n9 - 1)) Unresolved cases are in no family" "$t/fam.err"; then
+  ok "families: Unresolved cases are not in the not-pass list, a note counts them"; else bad "families with Unresolved: $out $(cat "$t/fam.err")"; fi
+counted "count table: as many passes as unnamed cases, a not-pass result that may be outside the list: Unresolved" \
+  Unresolved $((n9 - 1)) 1 11 "$named"
+counted "count table: a failing name and a crc: word outside the list are told apart, the unnamed cases passed" \
+  Pass $((n9 - 1)) 3 0 "$named;$P.outside.the_list;crc:118d"
+# a CRC group `a,b` is one result with two candidates, both in cases.tsv; listed twice it is two
+pair=$P.completeness.renderable.texture.color0.r8i
+grouped() {  # grouped <what> <status of the unnamed case> <passed> <failed> <notsup> <failing names>: cases.tsv names the pair too
+  local c="$t/ov/$ovr/cases.tsv"
+  rm -rf "$t/ov"; cp -r "$ov" "$t/ov"
+  { head -4 "$c"; { tail -n +5 "$c"; printf '%s\tFail\t-\t\n' "$pair"; } | LC_ALL=C sort; } > "$t/pair.tsv" && mv "$t/pair.tsv" "$c"
+  { printf "$cnt" "';'"; printf '8\t%s\t-\t%s\t%s\t%s\t0\t-\t%s\n' "$filt9" "$3" "$4" "$5" "$6"; } > "$t/ov/$ovr/results.tsv"
+  row9_is "$1" "$2" 2
+}
+grouped "count table: a CRC pair listed once is one result, a NotSupported beside it is not hidden: Unresolved" \
+  Unresolved $((n9 - 2)) 1 1 "$named,$pair"
+grouped "count table: a CRC pair listed once and nothing else, the unnamed cases passed" Pass $((n9 - 1)) 1 0 "$named,$pair"
+grouped "count table: a CRC pair listed twice is two results, the unnamed cases passed" \
+  Pass $((n9 - 2)) 2 0 "$named,$pair;$named,$pair"
+grouped "count table: a CRC pair listed twice and a NotSupported: Unresolved" \
+  Unresolved $((n9 - 3)) 2 1 "$named,$pair;$named,$pair"
+counted "count table: a failing name outside the list does not stand for a list case without a result: Unresolved" \
+  Unresolved $((n9 - 2)) 2 0 "$named;$P.outside.the_list"
+counted "count table: fewer results than the row has cases, the unnamed cases are Unresolved" Unresolved $((n9 - 5)) 1 0 "$named"
+counted "count table: no count for the row, the unnamed cases are Unresolved" Unresolved - - - -
 
 # --- the tree's own slices --------------------------------------------------
 if python3 -I "$tool" check tools/cts/log/*/ >/dev/null; then ok "every slice under tools/cts/log is well formed"
