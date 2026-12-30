@@ -5562,17 +5562,31 @@ fn mip_step_gpu_sample(
         let f = (num % (2 * dn)) as f32 / (2 * dn) as f32;
         (i0, (i0 + 1).min(n - 1), f)
     };
+    /* a run of MIP_CHUNK - 2 destination texels taps at most
+     * 2 * MIP_CHUNK source texels of a level halved from `w` */
+    let mut rows = [0u8; MIP_SCRATCH];
+    let (above, below) = rows.split_at_mut(MIP_SCRATCH / 2);
     for y in 0..dh {
         let (y0, y1, fy) = tap(y, h, dh);
-        for x in 0..dw {
-            let (x0, x1, fx) = tap(x, w, dw);
-            for ch in 0..4 {
-                let at = |yy: usize, xx: usize| f32::from(texels[src + (yy * sp + xx) * 4 + ch]);
-                let top = at(y0, x0) * (1.0 - fx) + at(y0, x1) * fx;
-                let bottom = at(y1, x0) * (1.0 - fx) + at(y1, x1) * fx;
-                let v = top * (1.0 - fy) + bottom * fy;
-                texels[dst + (y * dp + x) * 4 + ch] = (v + 0.5).min(255.0) as u8;
+        let mut p0 = 0;
+        while p0 < dw {
+            let n = (MIP_CHUNK - 2).min(dw - p0);
+            let (first, last) = (tap(p0, w, dw).0, tap(p0 + n - 1, w, dw).1);
+            let nb = (last + 1 - first) * 4;
+            above[..nb].copy_from_slice(&texels[src + (y0 * sp + first) * 4..][..nb]);
+            below[..nb].copy_from_slice(&texels[src + (y1 * sp + first) * 4..][..nb]);
+            for x in p0..p0 + n {
+                let (x0, x1, fx) = tap(x, w, dw);
+                let (x0, x1) = (x0 - first, x1 - first);
+                for ch in 0..4 {
+                    let at = |row: &[u8], xx: usize| f32::from(row[xx * 4 + ch]);
+                    let top = at(above, x0) * (1.0 - fx) + at(above, x1) * fx;
+                    let bottom = at(below, x0) * (1.0 - fx) + at(below, x1) * fx;
+                    let v = top * (1.0 - fy) + bottom * fy;
+                    texels[dst + (y * dp + x) * 4 + ch] = (v + 0.5).min(255.0) as u8;
+                }
             }
+            p0 += n;
         }
     }
 }
@@ -5591,41 +5605,23 @@ pub fn gl_mip_cpu_counters() -> (u64, u64, u64) {
     (m[0], m[1], m[2])
 }
 
-/// Source rows of the box filter are read in chunks of this many output
-/// texels into a stack scratch, with 8-byte loads: the texture memory is
-/// Normal non-cacheable on the boards, where every load costs DRAM latency.
+/// The box filters and [`mip_step_gpu_sample`] do not filter out of the
+/// texture: they copy the source rows, a chunk at a time, into a stack
+/// scratch with `copy_from_slice` and filter from that. The texture memory is
+/// Normal non-cacheable on the boards, where every load costs DRAM latency,
+/// and a row copy is a call of the image's `memcpy`
+/// (docs/notes/zephyr-memory-access.md), where indexed reads stay byte loads.
+/// `MIP_CHUNK` is the output texels of one chunk of the 8-bit filter at 4
+/// bytes a texel.
 const MIP_CHUNK: usize = 128;
 
-/// Copy `src[..dst.len()]` into `dst` in 8-byte loads (then the tail bytes).
-#[inline]
-fn load_wide(dst: &mut [u8], src: &[u8]) {
-    let n = dst.len();
-    let src = &src[..n];
-    let mut i = 0;
-    while i + 8 <= n {
-        let w = u64::from_ne_bytes([
-            src[i],
-            src[i + 1],
-            src[i + 2],
-            src[i + 3],
-            src[i + 4],
-            src[i + 5],
-            src[i + 6],
-            src[i + 7],
-        ]);
-        dst[i..i + 8].copy_from_slice(&w.to_ne_bytes());
-        i += 8;
-    }
-    while i < n {
-        dst[i] = src[i];
-        i += 1;
-    }
-}
+/// The scratch's bytes: the source rows of one chunk, up to four of them.
+const MIP_SCRATCH: usize = 2 * (2 * MIP_CHUNK * 4);
 
 /// One destination row of the 8-bit box filter for a source level that is
 /// halved across (`sx` 2): `dw` texels of `bpp` bytes (at `dst`, from the
 /// source row at `r0` and, when `two_rows`, the row below at `r1`). Each
-/// source row is read once, wide, into a scratch; the sum and rounding are
+/// source row is copied once into a scratch; the sum and rounding are
 /// those of the per-byte filter, (sum + n / 2) / n.
 fn mip_box_row_u8(texels: &mut [u8], (r0, r1): (usize, usize), two_rows: bool, dst: usize, dw: usize, bpp: usize) {
     let mut a = [0u8; MIP_CHUNK * 2 * 4];
@@ -5634,9 +5630,9 @@ fn mip_box_row_u8(texels: &mut [u8], (r0, r1): (usize, usize), two_rows: bool, d
     while p0 < dw {
         let n = MIP_CHUNK.min(dw - p0);
         let nb = 2 * n * bpp;
-        load_wide(&mut a[..nb], &texels[r0 + 2 * p0 * bpp..]);
+        a[..nb].copy_from_slice(&texels[r0 + 2 * p0 * bpp..][..nb]);
         if two_rows {
-            load_wide(&mut b[..nb], &texels[r1 + 2 * p0 * bpp..]);
+            b[..nb].copy_from_slice(&texels[r1 + 2 * p0 * bpp..][..nb]);
         }
         let out = &mut texels[dst + p0 * bpp..dst + (p0 + n) * bpp];
         for p in 0..n {
@@ -5649,6 +5645,61 @@ fn mip_box_row_u8(texels: &mut [u8], (r0, r1): (usize, usize), two_rows: bool, d
                 } else {
                     out[p * bpp + ch] = sum.div_ceil(2) as u8;
                 }
+            }
+        }
+        p0 += n;
+    }
+}
+
+/// How [`mip_box_row`] averages the texels of a format.
+#[derive(Clone, Copy)]
+struct MipTexel {
+    /// bytes a texel
+    bpp: usize,
+    /// channels a texel, `bpp / comps` bytes each: 1 (u8), 2 (half), 4
+    /// (float). The 10/10/10/2 word is one channel of 4.
+    comps: usize,
+    /// sRGB: red, green and blue average in linear space
+    srgb: bool,
+    /// the 10/10/10/2 word, averaged field by field
+    rgb10a2: bool,
+}
+
+/// One destination row of the box filter for the formats and shapes
+/// [`mip_box_row_u8`] does not take: `dw` texels at `dst`, each the mean of
+/// the `bx` texels across (1 or 2) of each source row starting at `rows`
+/// (byte offsets into `texels`; 1, 2 or 4 rows).
+fn mip_box_row(texels: &mut [u8], rows: &[usize], bx: usize, dst: usize, dw: usize, f: MipTexel) {
+    let MipTexel { bpp, comps, srgb, rgb10a2 } = f;
+    let csize = bpp / comps;
+    let mut scratch = [0u8; MIP_SCRATCH];
+    /* each source row's part of the scratch, and the output texels it holds */
+    let stride = MIP_SCRATCH / rows.len();
+    let chunk = stride / (bx * bpp);
+    let mut p0 = 0;
+    while p0 < dw {
+        let n = chunk.min(dw - p0);
+        let nb = n * bx * bpp;
+        for (j, &r) in rows.iter().enumerate() {
+            scratch[j * stride..][..nb].copy_from_slice(&texels[r + p0 * bx * bpp..][..nb]);
+        }
+        for p in 0..n {
+            let mut srcs = [0usize; 8];
+            let mut k = 0;
+            for j in 0..rows.len() {
+                for i in 0..bx {
+                    srcs[k] = j * stride + (p * bx + i) * bpp;
+                    k += 1;
+                }
+            }
+            let d = dst + (p0 + p) * bpp;
+            if rgb10a2 {
+                texels[d..d + 4].copy_from_slice(&box_average_rgb10a2(&scratch, &srcs[..k]));
+                continue;
+            }
+            for ch in 0..comps {
+                let out = &mut texels[d + ch * csize..][..csize];
+                box_average(&scratch, out, &srcs[..k], ch * csize, srgb && ch < 3);
             }
         }
         p0 += n;
@@ -5734,7 +5785,7 @@ fn owned_generate_mipmap(c: &mut GlContext, ti: usize) -> i32 {
                             *s = ((k * ph + y * sy + i / sx) * pw + x * sx + i % sx) * bpp;
                         }
                         let d = ((k * dh + y) * dw + x) * bpp;
-                        dst[d..d + 4].copy_from_slice(&box_mean_rgb10a2(src, &srcs[..n]));
+                        dst[d..d + 4].copy_from_slice(&box_average_rgb10a2(src, &srcs[..n]));
                         continue;
                     }
                     for ch in 0..comps {
@@ -6095,67 +6146,10 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
                 mip_box_row_u8(texels, (r0, r0 + sp * bpp), sy == 2, dst + y * dp * bpp, dw, bpp);
                 continue;
             }
-            for x in 0..dw {
-                if rgb10a2 {
-                    let mut srcs = [0usize; 4];
-                    let mut k = 0;
-                    for j in 0..sy {
-                        for i in 0..sx {
-                            srcs[k] = src + ((sy0 + j) * sp + x * sx + i) * bpp;
-                            k += 1;
-                        }
-                    }
-                    box_average_rgb10a2(texels, dst + (y * dp + x) * bpp, &srcs[..k]);
-                    continue;
-                }
-                for ch in 0..comps {
-                    let d = dst + (y * dp + x) * bpp + ch * csize;
-                    let box_src = |j: usize, i: usize| src + ((sy0 + j) * sp + x * sx + i) * bpp + ch * csize;
-
-                    if srgb && ch < 3 {
-                        let mut sum = 0.0f32;
-
-                        for j in 0..sy {
-                            for i in 0..sx {
-                                sum += super::srgb::decode(texels[box_src(j, i)]);
-                            }
-                        }
-                        texels[d] = super::srgb::encode(sum / (sx * sy) as f32);
-                        continue;
-                    }
-                    if csize == 1 {
-                        let mut sum: u32 = 0;
-
-                        for j in 0..sy {
-                            for i in 0..sx {
-                                sum += texels[box_src(j, i)] as u32;
-                            }
-                        }
-                        let n = (sx * sy) as u32;
-                        texels[d] = ((sum + n / 2) / n) as u8;
-                        continue;
-                    }
-                    let mut sum = 0.0f32;
-
-                    for j in 0..sy {
-                        for i in 0..sx {
-                            let p = box_src(j, i);
-
-                            sum += if csize == 2 {
-                                draw::half_to_float(u16::from_le_bytes([texels[p], texels[p + 1]]))
-                            } else {
-                                f32::from_le_bytes([texels[p], texels[p + 1], texels[p + 2], texels[p + 3]])
-                            };
-                        }
-                    }
-                    sum /= (sx * sy) as f32;
-                    if csize == 2 {
-                        texels[d..d + 2].copy_from_slice(&float_to_half(sum).to_le_bytes());
-                    } else {
-                        texels[d..d + 4].copy_from_slice(&sum.to_le_bytes());
-                    }
-                }
-            }
+            let r0 = src + sy0 * sp * bpp;
+            let rows = [r0, r0 + sp * bpp];
+            let texel = MipTexel { bpp, comps, srgb, rgb10a2 };
+            mip_box_row(texels, &rows[..sy], sx, dst + y * dp * bpp, dw, texel);
         }
         w = dw;
         fh = dfh;
@@ -6262,7 +6256,6 @@ fn generate_mipmap_3d(c: &mut GlContext, ti: usize, filtered: bool, unwritten: b
         } else {
             1
         };
-        let csize = bpp / comps; /* 1 (u8), 2 (half), 4 (float) */
         // SAFETY: the whole CPU mapping of the allocation.
         unsafe { osal::cache_invd(t.mem.cpu, t.mem.size) };
         if owned {
@@ -6276,29 +6269,18 @@ fn generate_mipmap_3d(c: &mut GlContext, ti: usize, filtered: bool, unwritten: b
             let (dw, dh, dd) = (pot_level_side(t.width, l), pot_level_side(t.height, l), depth_at(t, l));
             /* the box's extent along each axis: 2 where the side halved */
             let (bx, by, bz) = (1 + usize::from(sw > 1), 1 + usize::from(sh > 1), 1 + usize::from(sd > 1));
-            let mut srcs = [0usize; 8];
             for z in 0..dd {
                 for y in 0..dh {
-                    for x in 0..dw {
-                        let mut k = 0;
-                        for kz in 0..bz as u32 {
-                            for ky in 0..by as u32 {
-                                for kx in 0..bx as u32 {
-                                    srcs[k] =
-                                        texel_at(l - 1, x * bx as u32 + kx, y * by as u32 + ky, z * bz as u32 + kz);
-                                    k += 1;
-                                }
-                            }
-                        }
-                        let d = texel_at(l, x, y, z);
-                        if rgb10a2 {
-                            box_average_rgb10a2(texels, d, &srcs[..k]);
-                            continue;
-                        }
-                        for ch in 0..comps {
-                            box_average(texels, d + ch * csize, &srcs[..k], ch * csize, csize, srgb && ch < 3);
+                    let mut rows = [0usize; 4];
+                    let mut k = 0;
+                    for kz in 0..bz as u32 {
+                        for ky in 0..by as u32 {
+                            rows[k] = texel_at(l - 1, 0, y * by as u32 + ky, z * bz as u32 + kz);
+                            k += 1;
                         }
                     }
+                    let texel = MipTexel { bpp, comps, srgb, rgb10a2 };
+                    mip_box_row(texels, &rows[..k], bx, texel_at(l, 0, y, z), dw as usize, texel);
                 }
             }
         }
@@ -6331,18 +6313,11 @@ fn generate_mipmap_3d(c: &mut GlContext, ti: usize, filtered: bool, unwritten: b
 /// The box filter of one texel of the RGB10A2 class (`GLES_TEXFMT_RGB10A2`:
 /// one little-endian word, red in the low 10 bits, alpha in the top 2,
 /// unsigned normalised): each of the four fields is the mean of that field
-/// over the texels at `srcs`, rounded half up as a byte channel is
-/// (`box_average`), and the word is packed again at `dst`. Averaging the
-/// word byte by byte would mix alpha's two bits with blue's, and as a float
-/// would be nonsense (docs/notes/v3d-rgb10a2.md (d)).
-fn box_average_rgb10a2(texels: &mut [u8], dst: usize, srcs: &[usize]) {
-    let w = box_mean_rgb10a2(texels, srcs);
-    texels[dst..dst + 4].copy_from_slice(&w);
-}
-
-/// [`box_average_rgb10a2`]'s word, as bytes, of the texels of `texels` at
-/// `srcs`: for a filter whose destination is another buffer.
-fn box_mean_rgb10a2(texels: &[u8], srcs: &[usize]) -> [u8; 4] {
+/// over the texels of `texels` at `srcs`, rounded half up as a byte channel
+/// is (`box_average`), and the word is packed again, returned as its bytes.
+/// Averaging the word byte by byte would mix alpha's two bits with blue's,
+/// and as a float would be nonsense (docs/notes/v3d-rgb10a2.md (d)).
+fn box_average_rgb10a2(texels: &[u8], srcs: &[usize]) -> [u8; 4] {
     let n = srcs.len() as u32;
     let mut sums = [0u32; 4];
     for &s in srcs {
@@ -6357,20 +6332,21 @@ fn box_mean_rgb10a2(texels: &[u8], srcs: &[usize]) -> [u8; 4] {
     w.to_le_bytes()
 }
 
-/// One channel of the box filter: the mean of the `csize`-byte channel at
-/// `ch` of the texels at `srcs`, written at `dst` -- rounded to nearest for
-/// a byte, as a half or a float otherwise. An `srgb` byte channel is decoded,
-/// averaged in linear space and encoded again.
-fn box_average(texels: &mut [u8], dst: usize, srcs: &[usize], ch: usize, csize: usize, srgb: bool) {
+/// One channel of the box filter: the mean of the channel of `out.len()`
+/// bytes at `ch` of the texels of `texels` at `srcs`, written into `out` --
+/// rounded to nearest for a byte, as a half or a float otherwise. An `srgb`
+/// byte channel is decoded, averaged in linear space and encoded again.
+fn box_average(texels: &[u8], out: &mut [u8], srcs: &[usize], ch: usize, srgb: bool) {
+    let csize = out.len();
     if srgb {
         let sum: f32 = srcs.iter().map(|&s| super::srgb::decode(texels[s + ch])).sum();
-        texels[dst] = super::srgb::encode(sum / srcs.len() as f32);
+        out[0] = super::srgb::encode(sum / srcs.len() as f32);
         return;
     }
     if csize == 1 {
         let sum: u32 = srcs.iter().map(|&s| u32::from(texels[s + ch])).sum();
         let n = srcs.len() as u32;
-        texels[dst] = ((sum + n / 2) / n) as u8;
+        out[0] = ((sum + n / 2) / n) as u8;
         return;
     }
     let mut sum = 0.0f32;
@@ -6384,9 +6360,9 @@ fn box_average(texels: &mut [u8], dst: usize, srcs: &[usize], ch: usize, csize: 
     }
     sum /= srcs.len() as f32;
     if csize == 2 {
-        texels[dst..dst + 2].copy_from_slice(&float_to_half(sum).to_le_bytes());
+        out.copy_from_slice(&float_to_half(sum).to_le_bytes());
     } else {
-        texels[dst..dst + 4].copy_from_slice(&sum.to_le_bytes());
+        out.copy_from_slice(&sum.to_le_bytes());
     }
 }
 
