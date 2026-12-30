@@ -9403,10 +9403,12 @@ impl<'a> Lower<'_, 'a> {
                 /* `Pos p = Pos(x, y, z);` -- section 5.4.3: a structure
                  * constructor takes one argument per member, in order, and
                  * each must already have the member's type. So it is a store
-                 * per member, at the member's own width. */
-                self.bind(l, global)?;
+                 * per member, at the member's own width. The name's scope
+                 * begins after it (section 4.2.2): `{ S q = q; }` reads the
+                 * outer `q`. */
                 let start = self.instrs.len();
                 self.struct_fill(e, l, ty.base, name, out)?;
+                self.bind(l, global)?;
                 /* a `const` structure's initializer, as a vector's
                  * ([`ir::Origin::Whole`]'s `konst`) */
                 if storage == StorageQualifier::Const && !global {
@@ -14795,6 +14797,41 @@ mod local_struct_tests {
         );
         assert_eq!(l.module.locals.len(), 2, "one slot per member");
         assert_eq!(&widths(&l.module)[..2], &[3, 1], "vec3 then float, each at its own width");
+    }
+
+    /// A name's scope begins after its initializer (section 4.2.2): `{ S q =
+    /// q; }` copies the outer `q`, as `{ S p = q; }` does. The IR names no
+    /// variable, so the two are the same instructions, for a structure and
+    /// for every other kind of variable, `const` or not, in a block or in a
+    /// `for` header.
+    ///
+    /// Revert check: `bind` before `struct_fill` in `declare_var`; the
+    /// structure's slots are then read from themselves.
+    #[test]
+    fn an_initializer_reads_the_outer_variable_of_its_name() {
+        for (ty, value, init) in [
+            ("S", "S(vec3(1.0), 2.0)", "q"),
+            ("S", "S(vec3(1.0), 2.0)", "S(q.a * 2.0, q.b)"),
+            ("float[2]", "float[2](1.0, 2.0)", "float[2](q[1], q[0])"),
+            ("mat2", "mat2(1.0, 2.0, 3.0, 4.0)", "q * 2.0"),
+            ("vec2", "vec2(1.0, 2.0)", "q.yx"),
+            ("float", "1.0", "q * 2.0"),
+        ] {
+            for konst in ["", "const "] {
+                for place in ["{ @ n++; }", "for (@ n < 2; n++) { }"] {
+                    let [q, p] = ["q", "p"].map(|name| {
+                        let inner = place.replace('@', &format!("{konst}{ty} {name} = {init};"));
+                        let src = format!(
+                            "#version 300 es\nin vec4 a;\nstruct S {{ vec3 a; float b; }};\nvoid main() {{\nint n = 0;\n\
+                             {konst}{ty} q = {value};\n{inner}\ngl_Position = a;\n}}"
+                        );
+                        let mut buf = std::vec![0u8; 1 << 19];
+                        ir(&mut buf, &src).module.instrs.to_vec()
+                    });
+                    assert_eq!(q, p, "{konst}{ty} q = {init} in {place}");
+                }
+            }
+        }
     }
 
     /// dEQP's own shape, byte for byte from functions.test

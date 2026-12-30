@@ -111,6 +111,7 @@ mod sampler_after_struct;
 mod sampler_instruct;
 mod sampler_params;
 mod sampler_struct;
+mod scope;
 mod sdyn_local;
 mod sel_misc;
 mod sncf;
