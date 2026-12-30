@@ -484,7 +484,7 @@ mkdir -p "$old"
 } > "$old/cases.tsv"
 python3 -I "$here/slices.py" check "$old" > /dev/null 2>&1 || bad "campaign: the synthetic old slice is malformed"
 python3 -I "$here/slices.py" state --log "$cg/log" --board imx8mp,x2 --set gles3 --cases Fail > "$tmp/st.txt" 2>&1
-if grep -qx "  commits: $c8 ([0-9,]* cases)" "$tmp/st.txt" && ! grep -q 'aaaaaaaa' "$tmp/st.txt" && grep -qP "^  Fail\t$f1\t$c8\t" "$tmp/st.txt" \
+if grep -qx "  commits: $c8 ([0-9,]* cases)" "$tmp/st.txt" && ! grep -v '^  earlier runs: ' "$tmp/st.txt" | grep -q 'aaaaaaaa' && grep -qP "^  Fail\t$f1\t$c8\t" "$tmp/st.txt" \
 	&& ! grep -q 'depth_range_getboolean' "$tmp/st.txt"; then
 	ok "campaign: state over it and an older listed=notpass slice prints one commit; the old Fail it passed is gone"
 else
