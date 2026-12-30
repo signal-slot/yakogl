@@ -684,19 +684,19 @@ images of one commit (the commit line of every slice below). Settings:
 (CONFIG_DEQP_PVR_NATIVE_3D=-1: the library's default)`, so this is the
 default path of the tip, not an A/B arm. Verdicts and resets come from the
 slices' `README.md` verdict lines (`tools/board.sh`) and `cases.tsv`
-(`python3 -I tools/cts/slices.py check` accepts all four; `cases` and `state`
+(`python3 -I tools/cts/slices.py check` accepts both; `cases` and `state`
 read them).
 
-Slices: `tools/cts/log/2026-12-24-am62p-gles3-ff166d68-rows22-26/`,
-`.../2026-12-24-am62p-gles3-ff166d68-rows27-30/`,
-`.../2026-12-24-am62p-gles3-ff166d68-rows31-34/`,
-`.../2026-12-24-am62p-gles3-ff166d68-rows35-38/`.
+Slices: `tools/cts/log/2026-12-29-am62p-gles3-b1f028f3-rows11-27/` (rows
+22-27) and `tools/cts/log/2026-12-30-am62p-gles3-b1f028f3-rows28-48/` (rows
+28-38). The `ff166d68` slices of rows 22-38 under `tools/cts/log/` are an
+earlier run of the same rows.
 
-Every row ended `verdict=done` without a reset, every case has a result
-(`deqp: summary` reports no case without one), and no GPU recovery or
-watchdog line was printed. Every case passes, the isolated
-`*_linear_mipmap_linear` ones included, except those of the `srgb_r8` and
-`srgb_rg8` formats, which are NotSupported.
+Every image of rows 22-38 ended with `verdict=done` and no resets.
+Every case has a result (`deqp: summary` reports no case without one), and no
+GPU recovery, HWR, fence-timeout or 600 s watchdog reset was recorded. Every
+case passes, the isolated `*_linear_mipmap_linear` ones included, except those
+of the `srgb_r8` and `srgb_rg8` formats, which are NotSupported.
 
 - **#1285 is closed by this result.** Images 20 and 21 end cleanly: no hang,
   no reset, no overrun, on the tip's default native 3D path. The old "GPU
@@ -707,10 +707,9 @@ watchdog line was printed. Every case passes, the isolated
 - **No new defect** was found in rows 22-38. The NotSupported cases are
   `srgb_r8` and `srgb_rg8`: `GL_EXT_texture_sRGB_R8` and
   `GL_EXT_texture_sRGB_RG8` are not claimed, which ES 3.0 allows.
-- **Not shown by these slices:** the `texture.mipmap.3d.projected` fails of
-  the earlier native-3D arm (rows beyond 38) are other rows' business.
-- Console-file timing: `back_after` in these slices includes the time the
-  session took to relay the console, so no run time is claimed here.
+- **Not covered by rows 22-38:** the `texture.mipmap.3d.projected` cases that
+  failed in the earlier native-3D arm are in a later row. The `rows28-48`
+  slice has them as Pass.
 
 ## Appendix: scratch sources (not committed)
 
