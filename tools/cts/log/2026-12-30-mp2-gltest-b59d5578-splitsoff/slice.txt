@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-mp2-gltest-b59d5578-splitsoff: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=gltest
+commit=b59d55788af43292f07e0e8dd6ee73d8129a76e3
+date=2026-12-30
+result=cases
+variant=splitsoff
+scope=gl_test cases 6, 11, 47, 182 and 189 with the ring-init flop reset on (CONFIG_YAKOGL_STM32MP2_GC_FLOP_RESET=y, its default), the ST row's four lane-z lowerings off in the arm lane_z=2 (knob mode 2: float literals in the constant file and no fs_mul_zw_split, vs_mul_zw_split, dp_mul_mad or vs_out_zw_split) and on in the arms lane_z=0; arms 0,2,5,6,0,8,0,9,0,10,0,11,0,13,0,7,0 in one boot (CONFIG_GL_TEST_MP2_LANE_Z_AB=y, the mode-2 arm added by a session module, README.md), three boots of one image; console_source=sdlog (MP2_SDLOG=1, the printk ring read back from raw SD sectors)
