@@ -4977,7 +4977,11 @@ fn the_table_names_the_gpu_and_its_formats() {
     // SAFETY: a static C string.
     let name = unsafe { core::ffi::CStr::from_ptr(t.name) }.to_str().unwrap();
     assert!(name.contains("V3D"));
-    assert_eq!(t.native_attrib_formats, gles_attribf_bit(GLES_ATTRIBF_FLOAT32));
+    /* float32 only, and staged data is copied, never fetched where the core staged it */
+    assert_eq!(
+        t.native_attrib_formats,
+        gles_attribf_bit(GLES_ATTRIBF_FLOAT32) | gles_attribf_bit(GLES_ATTRIBF_STAGED_ON_HEAP)
+    );
     assert!(!t.rt_rgba8888_is_bgra && !t.front_facing_shader_variant);
     assert_eq!(v3d_heap_base(GLES_HEAP_SHADER), V3D_HEAP_SHADER);
     assert_eq!(v3d_heap_base(GLES_HEAP_DATA), V3D_HEAP_DATA);

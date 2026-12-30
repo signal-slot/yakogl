@@ -360,8 +360,10 @@ extern "C" fn pvr_vdm_emit_vdm_state() {
 /// paths, and the board result must be rechecked.
 #[test]
 fn powervr_table_claims_raw_words_only() {
-    use yakogl::backend::{gles_attribf_bit, GLES_ATTRIBF_RAW};
-    let pvr = yakogl::pvr::backend::yakogl_backend_pvr.native_attrib_formats;
+    use yakogl::backend::{gles_attribf_bit, GLES_ATTRIBF_RAW, GLES_ATTRIBF_STAGED_ON_HEAP};
+    /* where the core stages is no claim about a format */
+    let pvr =
+        yakogl::pvr::backend::yakogl_backend_pvr.native_attrib_formats & !gles_attribf_bit(GLES_ATTRIBF_STAGED_ON_HEAP);
     assert_eq!(pvr, gles_attribf_bit(GLES_ATTRIBF_RAW), "raw words, the vertex shader decodes them");
     assert_eq!(BACKEND.native_attrib_formats, 0, "the stand-in takes the conversion");
 }

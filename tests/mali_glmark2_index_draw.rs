@@ -103,7 +103,9 @@ unsafe extern "C" fn b_draw(d: *const GlesDraw) -> i32 {
     } else {
         (d.index_cpu as *const u8, d.index_bytes as usize)
     };
-    let indices: Vec<u16> = if d.index_buf_gpu == 0 {
+    /* staged indices have no device address: the back end copies them */
+    let indexed = d.index_buf_gpu != 0 || !d.index_cpu.is_null();
+    let indices: Vec<u16> = if !indexed {
         Vec::new()
     } else {
         core::slice::from_raw_parts(p, n).as_chunks::<2>().0.iter().map(|q| u16::from_ne_bytes(*q)).collect()
@@ -113,7 +115,7 @@ unsafe extern "C" fn b_draw(d: *const GlesDraw) -> i32 {
         prim: d.prim,
         index_count: d.index_count,
         index_size: d.index_size,
-        indexed: d.index_buf_gpu != 0,
+        indexed,
         indices,
         attrib0_offset: a.offset,
         attrib0_cpu_bytes: a.cpu_bytes,

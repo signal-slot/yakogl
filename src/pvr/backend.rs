@@ -13919,7 +13919,9 @@ pub static yakogl_backend_pvr: YakoglBackend = YakoglBackend {
      * decodes them (GLES_ATTRIBF_RAW, issue #29188; Mesa's pvr does the
      * same, pco_nir_pvi). The GL core converts the rest: client arrays,
      * and a program whose decoding variant cannot be had. */
-    native_attrib_formats: gles_attribf_bit(GLES_ATTRIBF_RAW),
+    native_attrib_formats: gles_attribf_bit(GLES_ATTRIBF_RAW)
+        /* record_draw copies staged data into the GENERAL arena */
+        | gles_attribf_bit(GLES_ATTRIBF_STAGED_ON_HEAP),
     /* the PBE writes an RGBA8888 target as R,G,B,A */
     rt_rgba8888_is_bgra: false,
     /* the TPU walks the chain itself from one base and one stride: the

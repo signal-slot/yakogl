@@ -4921,6 +4921,44 @@ enum StreamPlan {
     Alone { attrib: usize },
 }
 
+/// Copy `rows` packed elements of `size` bytes from `src` to every `row`
+/// bytes from `dst`. An element of one to four dwords, both ends dword
+/// aligned, moves as dwords: a `memcpy` of so few bytes goes byte by byte on
+/// the boards (compiler_builtins below 16 bytes), and `dst` is uncached.
+///
+/// # Safety
+/// `src` holds `rows * size` bytes, `dst` `(rows - 1) * row + size`, and the
+/// two do not overlap.
+unsafe fn copy_elements(src: *const u8, size: usize, dst: *mut u8, row: usize, rows: usize) {
+    /// The elements as `[u32; N]`: a fixed size the compiler moves inline.
+    ///
+    /// # Safety
+    /// As `copy_elements`, with `size` 4 * N and everything dword aligned.
+    unsafe fn dwords<const N: usize>(src: *const u8, dst: *mut u8, row: usize, rows: usize) {
+        let src = src as *const [u32; N];
+        for r in 0..rows {
+            // SAFETY: the caller's contract.
+            unsafe { (dst.add(r * row) as *mut [u32; N]).write(src.add(r).read()) };
+        }
+    }
+    let aligned = (src as usize | dst as usize | row | size).is_multiple_of(4);
+    // SAFETY: the caller's contract, passed on.
+    unsafe {
+        match size {
+            _ if size == row => core::ptr::copy_nonoverlapping(src, dst, rows * size),
+            4 if aligned => dwords::<1>(src, dst, row, rows),
+            8 if aligned => dwords::<2>(src, dst, row, rows),
+            12 if aligned => dwords::<3>(src, dst, row, rows),
+            16 if aligned => dwords::<4>(src, dst, row, rows),
+            _ => {
+                for r in 0..rows {
+                    core::ptr::copy_nonoverlapping(src.add(r * size), dst.add(r * row), size);
+                }
+            }
+        }
+    }
+}
+
 /// The vertex streams of a draw. The staged arrays (`GlesAttrib::cpu`: the
 /// GL core's packed float copies of client arrays and of converted buffer
 /// arrays) of one divisor and one row count share one stream, interleaved
@@ -5001,19 +5039,10 @@ fn build_vertex_input(f: &mut GcFrame, d: &mut GcDraw, gl: &GlesDraw) -> i32 {
                     return -1;
                 };
                 for (a, &(_, off)) in gl.attribs[..n].iter().zip(&at[..n]).filter(|(_, &(st, _))| st == s) {
-                    let size = a.stride as usize;
-                    for r in 0..rows {
-                        // SAFETY: the staging holds `rows * size` bytes at
-                        // `cpu` (rows is cpu_bytes / size); the arena block
-                        // holds `rows * row`, and `off + size <= row`.
-                        unsafe {
-                            core::ptr::copy_nonoverlapping(
-                                (a.cpu as *const u8).add(r * size),
-                                dst.add(r * row + off as usize),
-                                size,
-                            )
-                        };
-                    }
+                    // SAFETY: the staging holds `rows * size` bytes at `cpu`
+                    // (rows is cpu_bytes / size); the arena block holds
+                    // `rows * row`, and `off + size <= row`.
+                    unsafe { copy_elements(a.cpu as *const u8, a.stride as usize, dst.add(off as usize), row, rows) };
                 }
                 GcStream { gpu, stride, divisor }
             }
@@ -6053,6 +6082,8 @@ pub static yakogl_backend_vivante: YakoglBackend = YakoglBackend {
      * Mesa 26.2.1 etnaviv_state.c:766 takes NUM from the source format, and
      * its shader key has no vertex format in it) */
     native_attrib_formats: gles_attribf_bit(GLES_ATTRIBF_NARROW)
+        /* build_vertex_input and gc_draw copy staged data into the arena */
+        | gles_attribf_bit(GLES_ATTRIBF_STAGED_ON_HEAP)
         | gles_attribf_bit(GLES_ATTRIBF_BYTE)
         | gles_attribf_bit(GLES_ATTRIBF_UBYTE)
         | gles_attribf_bit(GLES_ATTRIBF_SHORT)

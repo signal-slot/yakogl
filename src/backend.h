@@ -47,7 +47,14 @@ enum gles_attrib_format { GLES_ATTRIBF_FLOAT32 = 0, GLES_ATTRIBF_BYTE, GLES_ATTR
 			  * non-integer array lacks with (0, 0, 0, 1), so an array
 			  * narrower than its input is fetched in place with its own
 			  * component count (core/backend.rs GLES_ATTRIBF_NARROW) */
-			 GLES_ATTRIBF_NARROW = 17 };
+			 GLES_ATTRIBF_NARROW = 17,
+			 /* not a source format: the back end copies staged arrays
+			  * and indices from their CPU view (cpu, index_cpu) and its
+			  * GPU never reads the staging block, so the GL core stages
+			  * in cached heap memory; buffer_gpu / index_buf_gpu of
+			  * staged data are then 0
+			  * (core/backend.rs GLES_ATTRIBF_STAGED_ON_HEAP) */
+			 GLES_ATTRIBF_STAGED_ON_HEAP = 18 };
 #define GLES_ATTRIBF_BIT(f) (1u << (unsigned)(f))
 /* Stencil operations, in the ISPB encoding order (= Vulkan's). */
 enum gles_stencil_op { GLES_SOP_KEEP=0, GLES_SOP_ZERO, GLES_SOP_REPLACE, GLES_SOP_INCR_SAT,
