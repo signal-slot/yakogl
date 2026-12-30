@@ -1205,6 +1205,10 @@ mod programs {
         let fs = Jm::upload_program_cached(&mut o.frame, &mut a.code, &mut a.spds, c.program.fs.stage.code, fi)?;
         let target = o.target;
         let blend_shader = draw_blend_shader(d, gpu_id, &target, c.program.fs.blend_types[0], a)?;
+        /* the frame's end may upload its own shaders after the draws' */
+        if o.frame.draws > 0 && a.code.capacity() - a.code.top() < jm::frame::END_CODE_BYTES {
+            return Err(FrameError::NotBuilt(frame::NOT_BUILT_FRAME_ROOM));
+        }
         let mut attributes = [frame::VertexAttribute {
             buffer: frame::VertexBuffer { gpu: 0, size: 0 },
             offset: 0,
