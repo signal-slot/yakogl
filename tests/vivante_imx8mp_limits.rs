@@ -405,6 +405,7 @@ fn the_vivante_table_and_flags_are_pinned() {
     assert_eq!(
         b.native_attrib_formats, // :3325-3329
         gles_attribf_bit(GLES_ATTRIBF_NARROW) // the fetch fills a narrower array's other lanes
+            | gles_attribf_bit(GLES_ATTRIBF_STAGED_ON_HEAP) // the fetch copies the staging, so it lies in heap memory
             | gles_attribf_bit(GLES_ATTRIBF_BYTE)
             | gles_attribf_bit(GLES_ATTRIBF_UBYTE)
             | gles_attribf_bit(GLES_ATTRIBF_SHORT)
