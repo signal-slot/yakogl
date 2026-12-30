@@ -51,8 +51,11 @@ drawn. The option and its default stay as they are.
 
 ## The interface between the platform and EGL
 
-At the end of `struct osal_ops` (`include/gles_osal.h`) and `OsalOps`
-(`src/core/osal/mod.rs`):
+In `include/gles_osal.h` and `src/core/osal/mod.rs`, a pair of its own that
+the OSAL's `query` hands out (`OSAL_QUERY_SCANOUT`). It is not in
+`struct osal_ops`: Rust tables of that struct are written out in full in
+about 940 files, most of them tests, so a new field would touch them all and
+break every open change that adds one.
 
 ```c
 #define OSAL_SCANOUT_MAX 4
@@ -61,9 +64,11 @@ struct osal_scanout {
 	uint32_t count;                    /* buffers in phys[] */
 	uint64_t phys[OSAL_SCANOUT_MAX];   /* first pixel of the window in each */
 };
-int  (*scanout_acquire)(uint32_t width, uint32_t height, uint32_t format,
-			struct osal_scanout *out);
-void (*scanout_release)(void);
+struct osal_scanout_ops {
+	int  (*scanout_acquire)(uint32_t width, uint32_t height, uint32_t format,
+				struct osal_scanout *out);
+	void (*scanout_release)(void);
+};
 ```
 
 - **Pitch**: `stride_bytes`. It becomes `EglSurface::stride_bytes` and
@@ -78,7 +83,8 @@ void (*scanout_release)(void);
 - **Checks in EGL**: the stride goes through the rule of
   `native_window_pitch` (whole pixels, an even number, at least the window's
   width), and `count` must be 4 with `display_busy` present. Otherwise EGL
-  releases the ring and uses today's path.
+  releases the ring and uses today's path. So it does when `display_busy`
+  reports all four at once: there is then no buffer for the first frame.
 - **Errors**: `-ENOTSUP` (no such display, or a shape it cannot show),
   `-EBUSY` (another surface has the ring), `-ENOMEM`. All mean "today's path",
   and the board prints one line with the reason.
@@ -468,10 +474,11 @@ Each line is one pull request. Board results are slices under
 ### 2. EGL and the OSAL: the ring op, supplied by nobody
 
 - Files: `include/gles_osal.h`, `src/core/osal/mod.rs`, `src/abi_layout.rs`,
-  `src/abi_layout_check.c`, `src/gl/egl.rs`, `src/gl/testutil.rs`,
-  `src/osal/osal_internal.h`, `src/osal/OSAL_NOTES.md`, the Zephyr OSALs with
-  `present` (weak hooks), `driver/zephyr/lib/board/common/board.c`,
-  `include/yakogl_board.h`, a new `tests/egl_scanout_ring.rs`.
+  `src/abi_layout_check.c`, `src/gl/egl.rs`, `src/osal/osal_internal.h`,
+  `src/osal/OSAL_NOTES.md`, a new `tests/egl_scanout_ring.rs`. The Zephyr
+  side (an answer to `OSAL_QUERY_SCANOUT` in the OSAL's `z_query`, over weak
+  hooks of `driver/zephyr/lib/board/common/board.c`) comes with the first
+  board that supplies the pair, in changes 3 and 5.
 - The test, on the fake display of `tests/egl_swap_latch.rs`: no frame is
   drawn into a held buffer from 0.5 to 100 swaps a period; the stride reaches
   the draw and `glReadPixels`; a refusal gives today's sequence; destroy and

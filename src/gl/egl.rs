@@ -224,6 +224,10 @@ struct EglSurface {
     bufs: [OsalGpuMem; WINDOW_BUFFERS],
     /// The buffers of `bufs` in use: 3 or 4 once allocated, 0 before.
     nbufs: u8,
+    /// `bufs` are the board's, all four from the first frame on, and this
+    /// gives them back (`borrow_window_buffers`); the native window is then
+    /// neither mapped nor drawn into. None: `bufs` as described there.
+    scanout_release: Option<unsafe extern "C" fn()>,
     /// The buffer the frame now open is drawn into.
     cur: u8,
     /// The buffer of the frame submitted by the last swap, not shown yet;
@@ -286,6 +290,7 @@ impl EglSurface {
         back: false,
         bufs: [OsalGpuMem::ZERO; WINDOW_BUFFERS],
         nbufs: 0,
+        scanout_release: None,
         cur: 0,
         pending: NO_BUFFER,
         frame_kick: 0,
@@ -1367,6 +1372,67 @@ fn surface_depth(config: EGLConfig, w: u32, h: u32) -> Option<OsalGpuMem> {
     Some(m)
 }
 
+/// A window's colour buffers lent by the board (`osal::scanout_acquire`).
+struct LentBuffers {
+    bufs: [OsalGpuMem; WINDOW_BUFFERS],
+    /// The one the first frame goes into: the display does not hold it.
+    first: usize,
+    stride_bytes: u32,
+    /// `stride_bytes` in pixels.
+    pitch: u32,
+    release: unsafe extern "C" fn(),
+}
+
+/// The board's own buffers for the double-buffered window `win`
+/// (docs/notes/window-show-without-copy.md), mapped for the GPU. `None`
+/// where the board lends none, or none this library can draw into, which
+/// then went back: the window keeps its own buffers.
+fn borrow_window_buffers(win: &GlesNativeWindow, native_format: u32) -> Option<LentBuffers> {
+    let map_phys = osal::ops()?.map_phys?;
+    if !osal::has_display_busy() {
+        return None;
+    }
+    let (lent, release) = osal::scanout_acquire(win.width, win.height, native_format)?;
+    let mut bufs = [OsalGpuMem::ZERO; WINDOW_BUFFERS];
+    let mut usable = || {
+        if lent.count as usize != WINDOW_BUFFERS {
+            return None;
+        }
+        /* every buffer passes the rule of a window that is a view */
+        let mut pitch = 0;
+        for phys in lent.phys {
+            pitch = native_window_pitch(&GlesNativeWindow { phys, stride_bytes: lent.stride_bytes, ..*win })?.1;
+        }
+        let first = osal::display_busy(&lent.phys).trailing_ones() as usize;
+        if first >= WINDOW_BUFFERS {
+            return None;
+        }
+        let bytes = win.height as usize * lent.stride_bytes as usize;
+        for (b, phys) in bufs.iter_mut().zip(lent.phys) {
+            // SAFETY: `b` is a valid exclusive reference for the call; the
+            // board lends `height` rows at `phys`.
+            if unsafe { map_phys(backend::heap_base(GLES_HEAP_DATA), phys, bytes, 0, b) } != 0 {
+                return None;
+            }
+        }
+        Some((first, pitch))
+    };
+    let Some((first, pitch)) = usable() else {
+        glog!(
+            "eglCreateWindowSurface: the board's {} buffers of {} bytes a row do not serve a {}x{} window: given back",
+            lent.count,
+            lent.stride_bytes,
+            win.width,
+            win.height
+        );
+        // SAFETY: the board's own function, once for the acquire above;
+        // nothing was drawn into the buffers.
+        unsafe { release() };
+        return None;
+    };
+    Some(LentBuffers { bufs, first, stride_bytes: lent.stride_bytes, pitch, release })
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn eglCreateWindowSurface(
     dpy: EGLDisplay,
@@ -1452,8 +1518,15 @@ unsafe fn create_window_surface(
         e.error = EGL_BAD_ALLOC;
         return NO_SURFACE;
     };
+    /* EGL double-buffers the window when the platform can show a buffer
+     * and the application did not ask for the window rendered in place; a
+     * window the application pipelines itself is in place by definition */
+    let back = want_back && !pipelined && osal::has_present();
+    let lent = if back { borrow_window_buffers(&win, native_format) } else { None };
     let s = &mut e.surf[i];
-    if let Some(map_phys) = map_phys {
+    if let Some(l) = &lent {
+        s.mem = l.bufs[l.first];
+    } else if let Some(map_phys) = map_phys {
         /* the window's pages at a fresh device VA: no pool memory used */
         // SAFETY: `s.mem` is a valid exclusive reference for the call.
         if unsafe { map_phys(heap, win.phys, bytes, 0, &mut s.mem) } != 0 {
@@ -1483,10 +1556,7 @@ unsafe fn create_window_surface(
     s.depth = depth;
     s.bottom_up = bottom_up;
     s.pipelined = pipelined;
-    /* EGL double-buffers the window when the platform can show a buffer
-     * and the application did not ask for the window rendered in place; a
-     * window the application pipelines itself is in place by definition */
-    s.back = want_back && !pipelined && osal::has_present();
+    s.back = back;
     s.swap_destroyed = s.back;
     s.bufs = [OsalGpuMem::ZERO; WINDOW_BUFFERS];
     s.bufs[0] = s.mem;
@@ -1504,6 +1574,14 @@ unsafe fn create_window_surface(
     s.height = win.height;
     /* 0: the packed pitch, as every surface but a view */
     s.pitch = if pitch == context::tex_pitch(win.width) { 0 } else { pitch };
+    if let Some(l) = lent {
+        s.bufs = l.bufs;
+        s.nbufs = WINDOW_BUFFERS as u8;
+        s.cur = l.first as u8;
+        s.stride_bytes = l.stride_bytes;
+        s.pitch = if l.pitch == context::tex_pitch(win.width) { 0 } else { l.pitch };
+        s.scanout_release = Some(l.release);
+    }
     e.surface_handle(i)
 }
 
@@ -1774,6 +1852,20 @@ fn destroy_surface(e: &mut EglState, dpy: EGLDisplay, surface: EGLSurface) -> EG
      * keeps it until the kicks that may use it are done), or the plane the
      * back end keeps */
     osal::gpu_free(&mut s.depth);
+    if let Some(release) = s.scanout_release {
+        /* the board's buffers: none is freed. They go back when no frame
+         * is on its way into them (one in flight when the surface was not
+         * current here); a wait that fails is counted and logged there. */
+        backend::finish();
+        for b in &s.bufs {
+            backend::attachment_gone(0x8000_0000 | (b.gpu >> 12) as u32);
+        }
+        // SAFETY: the board's own function, once for this surface's acquire;
+        // the slot is cleared here, so nothing uses the buffers again.
+        unsafe { release() };
+        *s = EglSurface::ZERO;
+        return TRUE;
+    }
     if !s.mem.impl_.is_null() {
         backend::attachment_gone(0x8000_0000 | (s.mem.gpu >> 12) as u32);
     }

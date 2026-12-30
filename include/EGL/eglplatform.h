@@ -66,7 +66,9 @@
 
 /* A native window: `phys` is the buffer's physical address, mapped for the
  * GPU by eglCreateWindowSurface; rows must be tightly packed
- * (stride_bytes == width * 4). The buffer stays owned by the application. */
+ * (stride_bytes == width * 4). The buffer stays owned by the application.
+ * A double-buffered window (EGL_BACK_BUFFER) may be drawn into other buffers
+ * from its first frame on, so read its pixels with glReadPixels, not here. */
 struct gles_native_window {
 	khronos_uint64_t phys;
 	khronos_uint32_t width, height;

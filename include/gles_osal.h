@@ -241,6 +241,49 @@ struct osal_ops {
 	uint32_t (*display_busy)(const uint64_t *phys, size_t n);
 };
 
+/* ---- window buffers lent by the board ---- *
+ * Optional. Where the display cannot scan a window's buffers as the library
+ * allocates them, `present` has to copy every frame to the screen. A board
+ * that can give the library buffers its display does scan lends them with
+ * this pair of ops, and a show is a flip
+ * (docs/notes/window-show-without-copy.md).
+ *
+ * The OSAL hands the pair out through query(OSAL_QUERY_SCANOUT), not in
+ * struct osal_ops, whose tables are written out in full by every platform
+ * and test: one that has no such buffers needs no line for it. It answers
+ * the same pair every time. The library asks only where the table has
+ * `present`, `map_phys` and `display_busy`. */
+#define OSAL_QUERY_SCANOUT 27u /* out = struct osal_scanout_ops */
+
+#define OSAL_SCANOUT_MAX 4
+struct osal_scanout {
+	uint32_t stride_bytes;           /* from row to row, in every buffer */
+	uint32_t count;                  /* the buffers in phys[] */
+	uint64_t phys[OSAL_SCANOUT_MAX]; /* the window's first pixel in each */
+};
+
+struct osal_scanout_ops {
+	/* Lend buffers for a double-buffered window of `width` x `height`
+	 * pixels in the native window's `format` (as `present` is given it).
+	 * The memory stays the board's: the library maps it with map_phys,
+	 * draws the window's rectangle and frees nothing. What the display
+	 * scans around the window is the board's to clear. The library takes
+	 * exactly OSAL_SCANOUT_MAX buffers, of whole pixels a row, an even
+	 * number, at least `width`; it gives anything else straight back.
+	 * It draws only into a buffer display_busy does not report.
+	 * Returns 0, or -ENOTSUP (no such display, or a shape it cannot show),
+	 * -EBUSY (lent already: there is one set, as there is one screen) or
+	 * -ENOMEM. After an error the window takes the path of a platform
+	 * without this pair; the board logs the reason. */
+	int (*scanout_acquire)(uint32_t width, uint32_t height, uint32_t format,
+			       struct osal_scanout *out);
+	/* The set goes back, once for each successful acquire: the GPU and
+	 * the library are done with it and present none of it again. The last
+	 * frame may stay on the screen; a `present` of any other buffer has to
+	 * be visible from here on. */
+	void (*scanout_release)(void);
+};
+
 /* The active platform ops. A platform's OSAL translation unit defines this (or a
  * registration call sets it) before any GL call. */
 extern const struct osal_ops *g_osal;
