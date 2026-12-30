@@ -26765,6 +26765,55 @@ static int lane_z_arms(int gl_case, int pretransform, int debug)
 }
 #endif
 
+/*
+ * VS-OUT A/B (docs/notes/gc-vs-output-unk008a0.md): the quarter of Mesa's
+ * field C of VS_HALTI5_UNK008A0 was measured on the i.MX8MP's GC7000UL only,
+ * so the STM32MP257F's build writes Mesa's word. The library's test knob
+ * gc_debug_set_vs_out_quarter (src/core/gpu/vivante/knob_vs_out_quarter.rs)
+ * gives the quarter from the next draw on.
+ *
+ * gl_test_vs_out_quarter_ab: when the harness sets it non-zero (the DK image
+ * with CONFIG_GL_TEST_MP2_VS_OUT_QUARTER_AB=y, beside
+ * CONFIG_GL_TEST_MP2_CASES), the selected cases run three times on the
+ * harness context, in the order Mesa, quarter, Mesa, so that drift shows.
+ * Each arm starts with a "gl_test: vs-out arm N <name>:" line that gives the
+ * word for two and for eight outputs, and ends with its rc; after the arms
+ * one "gl_test: vs-out A/B:" line. The last arm is Mesa's, so the tally, the
+ * last "all:" line and the record are the image's own. The arm names are the
+ * ST build's: the GC7000UL's writes the quarter in all three. 0 (the
+ * default) runs the cases once, as before.
+ */
+unsigned int gl_test_vs_out_quarter_ab;
+
+#if defined(GL_TEST_VIVANTE) && defined(GL_TEST_KNOBS)
+extern int gc_debug_set_vs_out_quarter(int on);
+extern uint32_t gc_debug_vs_halti5_unk008a0(uint32_t vs_output_count);
+
+static int vs_out_arms(int gl_case, int pretransform, int debug)
+{
+	static const struct {
+		int quarter;
+		const char *name;
+	} arms[] = { { 0, "mesa" }, { 1, "quarter" }, { 0, "mesa" } };
+	enum { NARMS = sizeof(arms) / sizeof(arms[0]) };
+	int rcs[NARMS];
+
+	for (unsigned i = 0; i < NARMS; i++) {
+		gc_debug_set_vs_out_quarter(arms[i].quarter);
+		pr_info("gl_test: vs-out arm %u %s: VS_HALTI5_UNK008A0 2 outputs 0x%08x, 8 outputs 0x%08x\n", i + 1,
+			arms[i].name, (unsigned)gc_debug_vs_halti5_unk008a0(2),
+			(unsigned)gc_debug_vs_halti5_unk008a0(8));
+		if (i)
+			gl_test_restore_context(gl_case);
+		rcs[i] = gl_test_runner(gl_case, pretransform, debug);
+		pr_info("gl_test: vs-out arm %u %s: rc %d\n", i + 1, arms[i].name, rcs[i]);
+	}
+	gc_debug_set_vs_out_quarter(0);
+	pr_info("gl_test: vs-out A/B: mesa rc %d, quarter rc %d, mesa rc %d\n", rcs[0], rcs[1], rcs[2]);
+	return rcs[NARMS - 1];
+}
+#endif
+
 int gl_test_run(int gl_case, int pretransform, unsigned int ppp_ctrl, int debug, int no_coalesce, int panel)
 {
 	struct gl_context *ctx;
@@ -26848,6 +26897,8 @@ int gl_test_run(int gl_case, int pretransform, unsigned int ppp_ctrl, int debug,
 #if defined(GL_TEST_VIVANTE) && defined(GL_TEST_KNOBS)
 	if (gl_test_lane_z_ab)
 		rc = lane_z_arms(gl_case, pretransform, debug);
+	else if (gl_test_vs_out_quarter_ab)
+		rc = vs_out_arms(gl_case, pretransform, debug);
 	else
 #endif
 	rc = gl_test_runner(gl_case, pretransform, debug);

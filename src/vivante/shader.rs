@@ -521,7 +521,9 @@ pub fn emit_shader_state(c: &mut GcCmd, d: &GcDraw) -> bool {
 /// output only; from two outputs on it is `0x44 / count` (at least 1), a
 /// quarter of Mesa's ([`unk008a0_word`] with `quarter_c`). With `vivante-st`
 /// (the STM32MP257F's GCNANOULTRA31_VIP2) the word is Mesa's for every
-/// count: the quarter was measured on the GC7000UL only.
+/// count: the quarter was measured on the GC7000UL only. The test knob
+/// [`knob_vs_out_quarter`](super::knob_vs_out_quarter) (off by default) asks
+/// for the quarter there, for a board A/B.
 ///
 /// What the field means is not known; what it does on the GC7000UL was
 /// measured (docs/notes/gc-vs-output-unk008a0.md, gl_test case 262 on the
@@ -533,7 +535,16 @@ pub fn emit_shader_state(c: &mut GcCmd, d: &GcDraw) -> bool {
 /// nothing. With one output a smaller C gained nothing in the vertex stage
 /// and cost a fragment-heavy draw 1 to 2 %, so one output keeps Mesa's.
 pub fn vs_halti5_unk008a0(vs_output_count: u32) -> u32 {
-    unk008a0_word(vs_output_count, !cfg!(feature = "vivante-st"))
+    unk008a0_word(vs_output_count, !cfg!(feature = "vivante-st") || super::knob_vs_out_quarter::on())
+}
+
+/// The C query beside `gc_debug_set_vs_out_quarter`: the word a draw with
+/// `vs_output_count` outputs is given now, for the A/B run's console. A test
+/// knob: only with `test-knobs`.
+#[cfg(feature = "test-knobs")]
+#[no_mangle]
+pub extern "C" fn gc_debug_vs_halti5_unk008a0(vs_output_count: u32) -> u32 {
+    vs_halti5_unk008a0(vs_output_count)
 }
 
 /// The `VS_HALTI5_UNK008A0` word: Mesa's, or with `quarter_c` field C at

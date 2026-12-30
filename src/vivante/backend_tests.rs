@@ -960,6 +960,39 @@ fn a_second_draw_with_another_shift_rewrites_the_output_remap() {
     assert_eq!(remaps, std::vec![4, 3], "the key holds the shift: each draw writes its own remap");
 }
 
+/// The vertex-output quarter knob (`knob_vs_out_quarter`) is in the shader
+/// group's key: a switch between two draws of one stream writes
+/// GC_VS_HALTI5_UNK008A0 again. The rig's vertex shader has two outputs. On
+/// the GC7000UL both settings give the quarter, so the second draw's group is
+/// equal to the first's and is not written.
+#[test]
+fn the_vs_out_quarter_knob_rewrites_the_word_of_the_next_draw() {
+    use super::super::knob_vs_out_quarter::set;
+    let rig = Rig::new();
+    let _ = rig.submit(&rig.draw(3)); /* past the first draw's one-off writes */
+    let d = rig.draw(3);
+    let was = set(false);
+    // SAFETY: a live draw, for each call.
+    unsafe {
+        assert_eq!(gc_draw(&d), 0);
+        set(true);
+        assert_eq!(gc_draw(&d), 0);
+    }
+    set(was);
+    assert_eq!(gc_flush(), 0);
+    let s = rig.last_stream();
+    assert_eq!(s.draws().len(), 2, "one stream, two draws");
+    let mut words = std::vec::Vec::new();
+    walk(&s.0, |r, v, _| {
+        if r == GC_VS_HALTI5_UNK008A0 {
+            words.push(v);
+        }
+    });
+    let (mesa, quarter) = (0x0881_000e, 0x0221_000e);
+    let want = if cfg!(feature = "vivante-st") { std::vec![mesa, quarter] } else { std::vec![quarter] };
+    assert_eq!(words, want);
+}
+
 #[test]
 fn a_draw_that_does_not_fit_the_arena_goes_into_the_next_frame() {
     let rig = Rig::new();
