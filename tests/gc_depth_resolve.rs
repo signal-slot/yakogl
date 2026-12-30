@@ -41,6 +41,7 @@ use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::depth_format::{self, PeDepthFormat};
 use yakogl::vivante::ds_cache::{self, DsKey};
 use yakogl::vivante::layout::{self, Layout};
+use yakogl::vivante::owned::SUPER_BASE_ALIGN;
 
 /// Host memory for every allocation; `select` makes exactly one per surface.
 static ALLOCS: Mutex<BTreeMap<u64, Box<[u64]>>> = Mutex::new(BTreeMap::new());
@@ -55,7 +56,8 @@ static GPU_OFF: AtomicU64 = AtomicU64::new(0);
 /// block's own memory whatever its GPU address, so a guard that is not whole
 /// pages still puts the rows the CPU reads off their boundary.
 fn page_off(guard: usize) -> u64 {
-    ((4096 - guard % 4096) % 4096) as u64
+    let page = u64::from(SUPER_BASE_ALIGN);
+    (page - guard as u64 % page) % page
 }
 
 unsafe extern "C" fn p_gpu_alloc(heap_base: u64, size: usize, _flags: u32, out: *mut OsalGpuMem) -> i32 {
