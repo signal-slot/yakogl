@@ -1040,6 +1040,12 @@ fn texture_fixed_depth(t: &GlTexture) -> bool {
 /// clamps it to its last level; a mutable one uses it when the texture has
 /// an image at that level and it is at most 15, else 0 (that texture is
 /// incomplete: [`incomplete_reason`], which starts at the same base level).
+///
+/// Never a level the store does not hold ([`super::texture::level_held`]):
+/// a back end reads and describes the storage up to this level. Where GL's
+/// chain has images the store dropped (one level of an external or NPOT
+/// image, after glGenerateMipmap or glTexImage2D of a higher level), it is
+/// 0 and the look-up reads the level that is there.
 pub(crate) fn bind_base_level(t: &GlTexture) -> u8 {
     let base = t.base_level.max(0);
     let v = if t.immutable && t.immutable_levels > 0 {
@@ -1049,7 +1055,11 @@ pub(crate) fn bind_base_level(t: &GlTexture) -> u8 {
     } else {
         0
     };
-    v.min(u8::MAX as i32) as u8
+    if super::texture::level_held(t, v as u32) {
+        v.min(u8::MAX as i32) as u8
+    } else {
+        0
+    }
 }
 
 #[doc(hidden)]
@@ -4466,7 +4476,8 @@ fn min_filter_uses_mipmaps(f: GLenum) -> bool {
 /// a mipmap filter no level (incomplete), while NEAREST and LINEAR read the
 /// base level alone (as Mesa's _mesa_test_texobj_completeness: only its
 /// mipmap branch looks at the maximum level). The base level is
-/// [`bind_base_level`]'s wherever the texture is complete.
+/// [`bind_base_level`]'s wherever the texture is complete and the store
+/// holds that level.
 ///
 /// ES 2.0 3.7.10 has neither parameter: level 0 and the whole chain.
 ///
