@@ -413,7 +413,7 @@ that `tools/board.sh x2 run` requires); `WDOG_SELF_ARM=0` turns it off.
 
 The dEQP-GLES2 build needs `DEQP_STAGE1` (stage 1 of `imx8mp-deqp-stage1.sh`,
 shared with the Verdin). The dEQP-GLES3 build (the whole GLES3 mustpass in
-the 133 rows of `imx8mp-gles3-tree.txt`) needs the gles3 stage 1 of
+the rows of `imx8mp-gles3-tree.txt`) needs the gles3 stage 1 of
 `imx8mp-deqp-stage1.sh gles3`, `DEQP_STAGE1_GLES3` (default
 `$IMX8MP_OUT/deqp-stage1-gles3`, also shared with the Verdin). The console is UART2 from the sample's board
 configuration, so `IMX8MP_CONSOLE=1` is refused. `DRYRUN=1` prints the west
