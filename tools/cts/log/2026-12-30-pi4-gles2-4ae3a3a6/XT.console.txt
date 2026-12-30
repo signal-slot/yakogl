@@ -1,0 +1,272 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Pi 4 dEQP-GLES2 image XT at 4ae3a3a6: the console of the run (README.md)
+01:27:53 [!p]104[  OK  ] Unmounted run-rpc_pipefs.mount - RPC Pipe File System.
+01:27:53 [  OK  ] Unmounted var-lib-docker-rootfs-overlayfs-7605928ac9534fc4a50c…5928ac9534fc4a50c81b7fb28a59f9c8fba8a23688e23f420860f40e0b863.
+01:27:53 [  OK  ] Started plymouth-reboot.service - Show Plymouth Reboot Screen.
+01:27:53 [  OK  ] Stopped user@<uid>.service - User Manager for UID 1000.
+01:27:54          Stopping systemd-user-sessions.service - Permit User Sessions...
+01:27:54          Stopping user-runtime-dir@<uid>.service - User Runtime Directory /run/user/1000...
+01:27:54 [  OK  ] Unmounted run-user-1000.mount - /run/user/1000.
+01:27:54 [  OK  ] Stopped systemd-user-sessions.service - Permit User Sessions.
+01:27:54 [  OK  ] Stopped user-runtime-dir@<uid>.service - User Runtime Directory /run/user/1000.
+01:27:54 [  OK  ] Removed slice user-1000.slice - User Slice of UID 1000.
+01:27:54 [  OK  ] Stopped target remote-fs.target - Remote File Systems.
+01:27:54 [  OK  ] Stopped target remote-fs-pre.target - Preparation for Remote File Systems.
+01:27:54 [  OK  ] Stopped target nfs-client.target - NFS client services.
+01:27:54          Stopping systemd-logind.service - User Login Management...
+01:27:54 [  OK  ] Stopped systemd-logind.service - User Login Management.
+01:27:54 [  OK  ] Unmounted run-docker-netns-fbba50c38273.mount - /run/docker/netns/fbba50c38273.
+01:27:54 [  OK  ] Unmounted var-lib-docker-rootfs-overlayfs-71b6e7bc5fcdc04f2d1a…6e7bc5fcdc04f2d1aad65edfeab174477e08e06dc2ceb9370a5a06329e0cf.
+01:27:54 [  OK  ] Unmounted run-docker-netns-c8498c397d11.mount - /run/docker/netns/c8498c397d11.
+01:27:54 [  OK  ] Unmounted var-lib-docker-rootfs-overlayfs-0a027208a7a33e2dcd64…27208a7a33e2dcd64b64cbbd347bdd82656d9677dcd6a5f5e4a0a082caf32.
+01:27:54 [  OK  ] Stopped docker.service - Docker Application Container Engine.
+01:27:54 [  OK  ] Stopped target network-online.target - Network is Online.
+01:27:54 [  OK  ] Stopped target time-set.target - System Time Set.
+01:27:54 [  OK  ] Stopped NetworkManager-wait-online.service - Network Manager Wait Online.
+01:27:54          Stopping containerd.service - containerd container runtime...
+01:27:54 [  OK  ] Stopped containerd.service - containerd container runtime.
+01:27:54 [  OK  ] Stopped target network.target - Network.
+01:27:54          Stopping networking.service - Raise network interfaces...
+01:27:54          Stopping wpa_supplicant.service - WPA supplicant...
+01:27:54 [  OK  ] Stopped wpa_supplicant.service - WPA supplicant.
+01:27:54 [  OK  ] Stopped networking.service - Raise network interfaces.
+01:27:56 [  OK  ] Stopped tailscaled.service - Tailscale node agent.
+01:27:56          Stopping NetworkManager.service - Network Manager...
+01:27:56 [  OK  ] Stopped NetworkManager.service - Network Manager.
+01:27:56 [  OK  ] Stopped target network-pre.target - Preparation for Network.
+01:27:57          Stopping dbus.service - D-Bus System Message Bus...
+01:27:57 [  OK  ] Stopped dbus.service - D-Bus System Message Bus.
+01:27:57 [  OK  ] Stopped target basic.target - Basic System.
+01:27:57 [  OK  ] Stopped systemd-ask-password-plymouth.path - Forward Password Requests to Plymouth Directory Watch.
+01:27:57 [  OK  ] Stopped target paths.target - Path Units.
+01:27:57 [  OK  ] Stopped target slices.target - Slice Units.
+01:27:57 [  OK  ] Removed slice user.slice - User and Session Slice.
+01:27:57 [  OK  ] Stopped target sockets.target - Socket Units.
+01:27:57 [  OK  ] Closed avahi-daemon.socket - Avahi mDNS/DNS-SD Stack Activation Socket.
+01:27:57 [  OK  ] Closed dbus.socket - D-Bus System Message Bus Socket.
+01:27:57 [  OK  ] Closed docker.socket - Docker Socket for the API.
+01:27:57 [  OK  ] Closed sshd-unix-local.socket - OpenSSH Server Socket (systemd-ssh-generator, AF_UNIX Local).
+01:27:57 [  OK  ] Closed systemd-hostnamed.socket - Hostname Service Socket.
+01:27:57 [  OK  ] Stopped target sysinit.target - System Initialization.
+01:27:57 [  OK  ] Stopped target cryptsetup.target - Local Encrypted Volumes.
+01:27:57 [  OK  ] Stopped systemd-ask-password-wall.path - Forward Password Requests to Wall Directory Watch.
+01:27:57 [  OK  ] Stopped target integritysetup.target - Local Integrity Protected Volumes.
+01:27:57 [  OK  ] Stopped target veritysetup.target - Local Verity Protected Volumes.
+01:27:57          Stopping systemd-binfmt.service - Set Up Additional Binary Formats...
+01:27:57 [  OK  ] Stopped systemd-sysctl.service - Apply Kernel Variables.
+01:27:57 [  OK  ] Stopped systemd-modules-load.service - Load Kernel Modules.
+01:27:57          Stopping systemd-timesyncd.service - Network Time Synchronization...
+01:27:57 [  OK  ] Stopped systemd-tmpfiles-setup.service - Create System Files and Directories.
+01:27:57 [  OK  ] Stopped systemd-timesyncd.service - Network Time Synchronization.
+01:27:57 [  OK  ] Stopped systemd-binfmt.service - Set Up Additional Binary Formats.
+01:27:57 [  OK  ] Unset automount proc-sys-fs-binfmt_misc.automount - Arbitrary Executable File Formats File System Automount Point.
+01:27:57 [  OK  ] Stopped target local-fs.target - Local File Systems.
+01:27:57          Unmounting boot-firmware.mount - /boot/firmware...
+01:27:57          Unmounting run-docker-netns-default.mount - /run/docker/netns/default...
+01:27:57          Unmounting run-lock.mount - Legacy Locks Directory /run/lock...
+01:27:57          Unmounting tmp.mount - Temporary Directory /tmp...
+01:27:57 [  OK  ] Unmounted run-docker-netns-default.mount - /run/docker/netns/default.
+01:27:57 [  OK  ] Unmounted run-lock.mount - Legacy Locks Directory /run/lock.
+01:27:57 [  OK  ] Unmounted tmp.mount - Temporary Directory /tmp.
+01:27:57 [  OK  ] Stopped target swap.target - Swaps.
+01:27:57 [  OK  ] Unmounted boot-firmware.mount - /boot/firmware.
+01:27:57 [  OK  ] Reached target umount.target - Unmount All Filesystems.
+01:27:57 [  OK  ] Stopped systemd-fsck@dev-disk-by\x2dpartuuid-269eab4a\x2d01.service - File System Check on /dev/disk/by-partuuid/269eab4a-01.
+01:27:57 [  OK  ] Removed slice system-systemd\x2dfsck.slice - Slice /system/systemd-fsck.
+01:27:57 [  OK  ] Stopped target local-fs-pre.target - Preparation for Local File Systems.
+01:27:57 [  OK  ] Stopped systemd-remount-fs.service - Remount Root and Kernel File Systems.
+01:27:57 [  OK  ] Stopped systemd-tmpfiles-setup-dev.service - Create Static Device Nodes in /dev.
+01:27:57 [  OK  ] Stopped systemd-tmpfiles-setup-dev-early.service - Create Static Device Nodes in /dev gracefully.
+01:27:57 [  OK  ] Reached target shutdown.target - System Shutdown.
+01:27:57 [  OK  ] Reached target final.target - Late Shutdown Services.
+01:27:57 [  OK  ] Finished systemd-reboot.service - System Reboot.
+01:27:57 [  OK  ] Reached target reboot.target - System Reboot.
+01:27:57 [   53.730551] reboot: Restarting system with command '0 tryboot'
+01:28:03   5.05 [sdcard] pieeprom.upd not found
+01:28:03   5.06 [sdcard] recover4.elf not found
+01:28:03   5.06 [sdcard] recovery.elf not found
+01:28:03   5.91 Read start4.elf bytes  2299008 hnd 0x211ac
+01:28:03   5.97 Read fixup4.dat bytes     5496 hnd 0x20bca
+01:28:03   5.99 0x00d03114 0x00000000 0x00001fff
+01:28:03   5.03 MEM GPU: 76 ARM: 948 TOTAL: 1024
+01:28:03   5.39 Starting start4.elf @ 0xfec00200 partition 1
+01:28:03   5.24 XHCI-STOP
+01:28:03   5.24 xHC0 ver: 256 HCS: 05000420 fc000031 00e70004 HCC: 002841eb
+01:28:03   5.24 USBSTS 18
+01:28:03   5.25 PCI0 reset
+01:28:03   5.26 +
+01:28:03 
+01:28:03 MESS:00:00:05.273815:0: arasan: arasan_emmc_open
+01:28:03 MESS:00:00:05.275474:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+01:28:03 MESS:00:00:05.395700:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+01:28:03 MESS:00:00:05.408570:0: arasan: arasan_emmc_set_clock C0: 0x00800f00 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 390000 max: 400000 delay: 5
+01:28:03 MESS:00:00:05.442833:0: boot-part: 1 fs-type: 0
+01:28:03 MESS:00:00:05.444245:0: boot-part: 1 fs-type: 3
+01:28:03 MESS:00:00:05.448629:0: arasan: arasan_emmc_set_clock C0: 0x00800f06 C1: 0x000e0207 emmc: 200000000 actual: 50000000 div: 0x00000002 target: 50000000 min: 0 max: 50000000 delay: 1
+01:28:03 MESS:00:00:05.610935:0: brfs: File read: /mfs/sd/tryboot.txt
+01:28:03 MESS:00:00:05.613817:0: brfs: File read: 266 bytes
+01:28:03 MESS:00:00:05.706928:0: HDMI1:EDID error reading EDID block 0 attempt 0
+01:28:03 MESS:00:00:05.711437:0: HDMI1:EDID giving up on reading EDID block 0
+01:28:03 MESS:00:00:05.725864:0: brfs: File read: /mfs/sd/tryboot.txt
+01:28:04 MESS:00:00:06.192013:0: gpioman: gpioman_get_pin_num: pin DISPLAY_DSI_PORT not defined
+01:28:04 MESS:00:00:06.197560:0: gpioman: gpioman_get_pin_num: pin DISPLAY_DSI_PORT not defined
+01:28:04 MESS:00:00:06.206597:0: *** Restart logging
+01:28:04 MESS:00:00:06.208368:0: brfs: File read: 266 bytes
+01:28:04 MESS:00:00:06.287145:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+01:28:04 MESS:00:00:06.292177:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+01:28:04 MESS:00:00:06.308535:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+01:28:04 MESS:00:00:06.314495:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+01:28:04 MESS:00:00:06.319204:0: hdmi: HDMI:hdmi_get_state is deprecated, use hdmi_get_display_state instead
+01:28:04 MESS:00:00:06.327962:0: HDMI0: hdmi_pixel_encoding: 300000000
+01:28:04 MESS:00:00:06.333474:0: HDMI1: hdmi_pixel_encoding: 300000000
+01:28:04 MESS:00:00:06.354476:0: dtb_file 'bcm2711-rpi-4-b.dtb'
+01:28:04 MESS:00:00:06.369880:0: brfs: File read: /mfs/sd/bcm2711-rpi-4-b.dtb
+01:28:04 MESS:00:00:06.373170:0: Loaded 'bcm2711-rpi-4-b.dtb' to 0x100 size 0xdbb9
+01:28:04 MESS:00:00:06.413876:0: brfs: File read: 56249 bytes
+01:28:04 MESS:00:00:06.434271:0: brfs: File read: /mfs/sd/overlays/overlay_map.dtb
+01:28:04 MESS:00:00:06.499164:0: brfs: File read: 5971 bytes
+01:28:04 MESS:00:00:06.502084:0: brfs: File read: /mfs/sd/tryboot.txt
+01:28:04 MESS:00:00:06.544960:0: brfs: File read: 266 bytes
+01:28:04 MESS:00:00:06.548794:0: brfs: File read: /mfs/sd/cmdline.txt
+01:28:04 MESS:00:00:06.552119:0: Read command line from file 'cmdline.txt':
+01:28:04 MESS:00:00:06.557969:0: 'console=serial0,115200 console=tty1 root=PARTUUID=269eab4a-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=JP splash quiet'
+01:28:04 MESS:00:00:06.715103:0: brfs: File read: 145 bytes
+01:28:05 MESS:00:00:07.662681:0: brfs: File read: /mfs/sd/yakogl-XT.bin
+01:28:05 MESS:00:00:07.665417:0: Loaded 'yakogl-XT.bin' to 0x200000 size 0xaa5bc0
+01:28:05 MESS:00:00:07.671853:0: Device tree loaded to 0x2eff1f00 (size 0xe0a1)
+01:28:05 MESS:00:00:07.681378:0: uart: Set PL011 baud rate to 103448.300000 Hz
+01:28:05 MESS:00:00:07.687617:0: uart: Baud rate change done...
+01:28:05 MESS:00:00:07.689640:0:board: watchdog armed
+01:28:05 *** Booting Zephyr OS build af17c0c8aa2a ***
+01:28:05 I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+01:28:05 v3d_deqp: build 4ae3a3a6c
+01:28:05 board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+01:28:05 v3d_deqp: the record at 210 s after boot at the latest
+01:28:05 V3D clock 250000000 -> 500000000 Hz (0)
+01:28:05 deqp: case filter 'dEQP-GLES2.functional.clip_control.*,dEQP-GLES2.functional.debug_marker.*,dEQP-GLES2.functional.multisampled_render_to_texture.*'
+01:28:05 Writing test log into deqp.qpa
+01:28:05 dEQP Core vulkan-cts-<192.0.2-1>-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+01:28:05   target implementation = 'YakoGL-Zephyr'
+01:28:05 I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+01:28:05 I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+01:28:05 osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+01:28:05 osal(v3d): UIFCFG 0x00000045
+01:28:05 osal(v3d): ready: carve-out 48 MiB at phys 0x2234000, GPU VA 0x181000..0x3100000
+01:28:05 yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+01:28:05 yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 16777216 bytes
+01:28:05 yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+01:28:05 yakogl/v3d: clear program built: 400 bytes of code
+01:28:05 
+01:28:05 Test case 'dEQP-GLES2.functional.clip_control.depth_mode_one_to_one'..
+01:28:05 deqp: NotSupported dEQP-GLES2.functional.clip_control.depth_mode_one_to_one
+01:28:05 v3d_deqp: case #0 N 126ms k2/6 c19880/20478 r0 dEQP-GLES2.functional.clip_control.depth_mode_one_to_one
+01:28:05   NotSupported (Required extension EXT_clip_control is not supported)
+01:28:05 
+01:28:05 Test case 'dEQP-GLES2.functional.clip_control.depth_mode_zero_to_one'..
+01:28:05 deqp: NotSupported dEQP-GLES2.functional.clip_control.depth_mode_zero_to_one
+01:28:05 v3d_deqp: case #1 N 29ms k2/6 c19880/20478 r0 dEQP-GLES2.functional.clip_control.depth_mode_zero_to_one
+01:28:05   NotSupported (Required extension EXT_clip_control is not supported)
+01:28:05 
+01:28:05 Test case 'dEQP-GLES2.functional.clip_control.errors'..
+01:28:05 deqp: NotSupported dEQP-GLES2.functional.clip_control.errors
+01:28:05 v3d_deqp: case #2 N 26ms k2/6 c19880/20478 r0 dEQP-GLES2.functional.clip_control.errors
+01:28:05   NotSupported (Required extension EXT_clip_control is not supported)
+01:28:05 
+01:28:05 Test case 'dEQP-GLES2.functional.clip_control.face_culling'..
+01:28:05 deqp: NotSupported dEQP-GLES2.functional.clip_control.face_culling
+01:28:05 v3d_deqp: case #3 N 26ms k2/6 c19880/20478 r0 dEQP-GLES2.functional.clip_control.face_culling
+01:28:05   NotSupported (Required extension EXT_clip_control is not supported)
+01:28:05 
+01:28:05 Test case 'dEQP-GLES2.functional.clip_control.initial'..
+01:28:05 deqp: NotSupported dEQP-GLES2.functional.clip_control.initial
+01:28:05 v3d_deqp: case #4 N 25ms k2/6 c19880/20478 r0 dEQP-GLES2.functional.clip_control.initial
+01:28:05   NotSupported (Required extension EXT_clip_control is not supported)
+01:28:05 
+01:28:05 Test case 'dEQP-GLES2.functional.clip_control.modify_get'..
+01:28:05 deqp: NotSupported dEQP-GLES2.functional.clip_control.modify_get
+01:28:05 v3d_deqp: case #5 N 25ms k2/6 c19880/20478 r0 dEQP-GLES2.functional.clip_control.modify_get
+01:28:05   NotSupported (Required extension EXT_clip_control is not supported)
+01:28:05 
+01:28:05 Test case 'dEQP-GLES2.functional.clip_control.origin'..
+01:28:05 deqp: NotSupported dEQP-GLES2.functional.clip_control.origin
+01:28:05 v3d_deqp: case #6 N 25ms k2/6 c19880/20478 r0 dEQP-GLES2.functional.clip_control.origin
+01:28:05   NotSupported (Required extension EXT_clip_control is not supported)
+01:28:05 
+01:28:05 Test case 'dEQP-GLES2.functional.clip_control.viewport_bounds'..
+01:28:05 deqp: NotSupported dEQP-GLES2.functional.clip_control.viewport_bounds
+01:28:05 v3d_deqp: case #7 N 27ms k2/6 c19880/20478 r0 dEQP-GLES2.functional.clip_control.viewport_bounds
+01:28:05   NotSupported (Required extension EXT_clip_control is not supported)
+01:28:05 
+01:28:05 Test case 'dEQP-GLES2.functional.debug_marker.invalid'..
+01:28:05 gl_fb_target: framebuffer 1 unknown (status 0x0)
+01:28:05 yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b99000 BPCS 2617344 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+01:28:05 deqp: Pass dEQP-GLES2.functional.debug_marker.invalid
+01:28:05 v3d_deqp: case #8 P 44ms k2/6 c20140/20478 r0 dEQP-GLES2.functional.debug_marker.invalid
+01:28:05   Pass (All calls passed)
+01:28:05 
+01:28:05 Test case 'dEQP-GLES2.functional.debug_marker.random'..
+01:28:06 osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201011 ca 0x201011 ra 0x0 qba 0x201000 qea 0x201011 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+01:28:06 deqp: Pass dEQP-GLES2.functional.debug_marker.random
+01:28:06 v3d_deqp: case #9 P 330ms k2/6 c20140/20478 r0 dEQP-GLES2.functional.debug_marker.random
+01:28:06   Pass (All calls passed)
+01:28:06 
+01:28:06 Test case 'dEQP-GLES2.functional.debug_marker.supported'..
+01:28:06 deqp: Pass dEQP-GLES2.functional.debug_marker.supported
+01:28:06 v3d_deqp: case #10 P 21ms k2/6 c20140/20478 r0 dEQP-GLES2.functional.debug_marker.supported
+01:28:06   Pass (GL_EXT_debug_marker is supported)
+01:28:06 
+01:28:06 Test case 'dEQP-GLES2.functional.multisampled_render_to_texture.readpixels'..
+01:28:06 deqp: NotSupported dEQP-GLES2.functional.multisampled_render_to_texture.readpixels
+01:28:06 v3d_deqp: case #11 N 26ms k2/6 c20140/20478 r0 dEQP-GLES2.functional.multisampled_render_to_texture.readpixels
+01:28:06   NotSupported (EXT_multisampled_render_to_texture is not supported at es2fMultisampledRenderToTextureTests.cpp:77)
+01:28:06 
+01:28:06 DONE!
+01:28:06 
+01:28:06 Test run totals:
+01:28:06   Passed:        3/12 (25.0%)
+01:28:06   Failed:        0/12 (0.0%)
+01:28:06   Not supported: 9/12 (75.0%)
+01:28:06   Warnings:      0/12 (0.0%)
+01:28:06   Waived:        0/12 (0.0%)
+01:28:06 deqp: done: 3 passed, 0 failed, 9 not supported, 0 warnings, complete=1
+01:28:06 deqp: summary: 12 cases begun, 12 with a result, 0 without
+01:28:06 v3d_deqp DONE, none failed: build 4ae3a3a6c, filter 'dEQP-GLES2.functional.clip_control.*,dEQP-GLES2.functional.debug_marker.*,dEQP-GLES2.functional.multisa...
+01:28:06   12 cases in 730 ms, record at 0 s after boot, reset at ~250 s
+01:28:06   totals: P 3 N 9  (R: not passed, a draw was refused in it; passed with one refused: 0)
+01:28:06   done: 3 passed, 0 failed, 9 not supported, 0 warnings, complete=1
+01:28:06   summary: 12 cases begun, 12 with a result, 0 without
+01:28:06   keep region (KiB, of 1024): after #0 2, most 2 at #0, last 2, high-water 6, before #0 (first not passed) 0; slowest #9 330 ms
+01:28:06   carve-out (KiB, of 48636): after #0 19880, last 20140, high-water 20478
+01:28:06   jobs: slow in 0 cases; no job hung or timed out
+01:28:06 BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201011 ca 0x201011 ra 0x0 qba 0x201000 qea 0x201011 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+01:28:06 FIRST FAILURE: none (no timeout)
+01:28:06 slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+01:28:06 binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+01:28:06 binning by interrupt (IRQ 106): 3 interrupts, 0 overflow blocks fed by the ISR
+01:28:06 carve-out: 20095488 bytes used now, 20969472 at most, of 49803264; 0 frees held
+01:28:06 osal(v3d): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+01:28:06 carve-out find: 25 calls, 5586 map reads (223 a call, at most 1153 in one); free runs 1, longest 29707776 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+01:28:06 packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 3 jobs ended; emitted 0, skipped 0; groups compared 0, mismatches 0
+01:28:06 allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+01:28:06 UIFCFG 0x00000045 (read at init)
+01:28:06 log: 0 causes logged once, 0 repeats not printed
+01:28:06 case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+01:28:06     0 NNNNNNNNPPPN
+01:28:06 driver: osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+01:28:06 driver: osal(v3d): UIFCFG 0x00000045
+01:28:06 driver: osal(v3d): ready: carve-out 48 MiB at phys 0x2234000, GPU VA 0x181000..0x3100000
+01:28:06 driver: ... 6 more lines (UART)
+01:28:06 not passed, by group (count, letters; reasons by count, F/R before N):
+01:28:06   clip_control                                                8 N8                      8x Required extension EXT_clip_control is not supported
+01:28:06   multisampled_render_to_texture                              1 N1                      1x ~ure is not supported at es2fMultisampledRenderToTextureTests.cpp:77
+01:28:06     0 N clip_control.depth_mode_one_to_one               126ms k2/6 c19880/20478         Required extension EXT_clip_control is not supported
+01:28:06     1 N clip_control.depth_mode_zero_to_one              29ms k2/6 c19880/20478          Required extension EXT_clip_control is not supported
+01:28:06     2 N clip_control.errors                              26ms k2/6 c19880/20478          Required extension EXT_clip_control is not supported
+01:28:06     3 N clip_control.face_culling                        26ms k2/6 c19880/20478          Required extension EXT_clip_control is not supported
+01:28:06     4 N clip_control.initial                             25ms k2/6 c19880/20478          Required extension EXT_clip_control is not supported
+01:28:06     5 N clip_control.modify_get                          25ms k2/6 c19880/20478          Required extension EXT_clip_control is not supported
+01:28:06     6 N clip_control.origin                              25ms k2/6 c19880/20478          Required extension EXT_clip_control is not supported
+01:28:06     7 N clip_control.viewport_bounds                     27ms k2/6 c19880/20478          Required extension EXT_clip_control is not supported
+01:28:06    11 N multisampled_render_to_texture.readpixels        26ms k2/6 c20140/20478          ~xture is not supported at es2fMultisampledRenderToTextureTests.cpp:77
+01:28:06 v3d_deqp: build 4ae3a3a6c DONE, none failed: 12 cases, P 3 F 0 R 0 N 9 other 0

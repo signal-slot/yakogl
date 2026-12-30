@@ -1,0 +1,548 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Pi 4 dEQP-GLES2 image T4 at 4ae3a3a6: the console of the run (README.md)
+00:48:25 [!p]104[  OK  ] Unmounted run-rpc_pipefs.mount - RPC Pipe File System.
+00:48:25 [  OK  ] Unmounted var-lib-docker-rootfs-overlayfs-7605928ac9534fc4a50c…5928ac9534fc4a50c81b7fb28a59f9c8fba8a23688e23f420860f40e0b863.
+00:48:25 [  OK  ] Started plymouth-reboot.service - Show Plymouth Reboot Screen.
+00:48:25 [  OK  ] Stopped user@<uid>.service - User Manager for UID 1000.
+00:48:25          Stopping systemd-user-sessions.service - Permit User Sessions...
+00:48:25          Stopping user-runtime-dir@<uid>.service - User Runtime Directory /run/user/1000...
+00:48:25 [  OK  ] Unmounted run-docker-netns-a223a2c5759d.mount - /run/docker/netns/a223a2c5759d.
+00:48:25 [  OK  ] Stopped systemd-user-sessions.service - Permit User Sessions.
+00:48:25 [  OK  ] Stopped user-runtime-dir@<uid>.service - User Runtime Directory /run/user/1000.
+00:48:25 [  OK  ] Removed slice user-1000.slice - User Slice of UID 1000.
+00:48:25 [  OK  ] Stopped target remote-fs.target - Remote File Systems.
+00:48:25 [  OK  ] Stopped target remote-fs-pre.target - Preparation for Remote File Systems.
+00:48:25 [  OK  ] Stopped target nfs-client.target - NFS client services.
+00:48:25          Stopping systemd-logind.service - User Login Management...
+00:48:25 [  OK  ] Unmounted var-lib-docker-rootfs-overlayfs-0a027208a7a33e2dcd64…27208a7a33e2dcd64b64cbbd347bdd82656d9677dcd6a5f5e4a0a082caf32.
+00:48:25 [  OK  ] Unmounted run-user-1000.mount - /run/user/1000.
+00:48:25 [  OK  ] Stopped systemd-logind.service - User Login Management.
+00:48:26 [  OK  ] Unmounted run-docker-netns-0079393a6e08.mount - /run/docker/netns/0079393a6e08.
+00:48:26 [  OK  ] Unmounted var-lib-docker-rootfs-overlayfs-71b6e7bc5fcdc04f2d1a…6e7bc5fcdc04f2d1aad65edfeab174477e08e06dc2ceb9370a5a06329e0cf.
+00:48:26 [  OK  ] Stopped docker.service - Docker Application Container Engine.
+00:48:26 [  OK  ] Stopped target network-online.target - Network is Online.
+00:48:26 [  OK  ] Stopped target time-set.target - System Time Set.
+00:48:26 [  OK  ] Stopped NetworkManager-wait-online.service - Network Manager Wait Online.
+00:48:26          Stopping containerd.service - containerd container runtime...
+00:48:26 [  OK  ] Stopped containerd.service - containerd container runtime.
+00:48:26 [  OK  ] Stopped target network.target - Network.
+00:48:26          Stopping networking.service - Raise network interfaces...
+00:48:26          Stopping wpa_supplicant.service - WPA supplicant...
+00:48:26 [  OK  ] Stopped networking.service - Raise network interfaces.
+00:48:26 [  OK  ] Stopped wpa_supplicant.service - WPA supplicant.
+00:48:28 [  OK  ] Stopped tailscaled.service - Tailscale node agent.
+00:48:28          Stopping NetworkManager.service - Network Manager...
+00:48:28 [  OK  ] Stopped NetworkManager.service - Network Manager.
+00:48:28 [  OK  ] Stopped target network-pre.target - Preparation for Network.
+00:48:28          Stopping dbus.service - D-Bus System Message Bus...
+00:48:28 [  OK  ] Stopped dbus.service - D-Bus System Message Bus.
+00:48:28 [  OK  ] Stopped target basic.target - Basic System.
+00:48:28 [  OK  ] Stopped systemd-ask-password-plymouth.path - Forward Password Requests to Plymouth Directory Watch.
+00:48:28 [  OK  ] Stopped target paths.target - Path Units.
+00:48:28 [  OK  ] Stopped target slices.target - Slice Units.
+00:48:28 [  OK  ] Removed slice user.slice - User and Session Slice.
+00:48:28 [  OK  ] Stopped target sockets.target - Socket Units.
+00:48:28 [  OK  ] Closed avahi-daemon.socket - Avahi mDNS/DNS-SD Stack Activation Socket.
+00:48:28 [  OK  ] Closed dbus.socket - D-Bus System Message Bus Socket.
+00:48:28 [  OK  ] Closed docker.socket - Docker Socket for the API.
+00:48:28 [  OK  ] Closed sshd-unix-local.socket - OpenSSH Server Socket (systemd-ssh-generator, AF_UNIX Local).
+00:48:28 [  OK  ] Closed systemd-hostnamed.socket - Hostname Service Socket.
+00:48:28 [  OK  ] Stopped target sysinit.target - System Initialization.
+00:48:28 [  OK  ] Stopped target cryptsetup.target - Local Encrypted Volumes.
+00:48:28 [  OK  ] Stopped systemd-ask-password-wall.path - Forward Password Requests to Wall Directory Watch.
+00:48:28 [  OK  ] Stopped target integritysetup.target - Local Integrity Protected Volumes.
+00:48:28 [  OK  ] Stopped target veritysetup.target - Local Verity Protected Volumes.
+00:48:28          Stopping systemd-binfmt.service - Set Up Additional Binary Formats...
+00:48:28 [  OK  ] Stopped systemd-sysctl.service - Apply Kernel Variables.
+00:48:28 [  OK  ] Stopped systemd-modules-load.service - Load Kernel Modules.
+00:48:28          Stopping systemd-timesyncd.service - Network Time Synchronization...
+00:48:28 [  OK  ] Stopped systemd-tmpfiles-setup.service - Create System Files and Directories.
+00:48:28 [  OK  ] Stopped systemd-timesyncd.service - Network Time Synchronization.
+00:48:28 [  OK  ] Stopped systemd-binfmt.service - Set Up Additional Binary Formats.
+00:48:28 [  OK  ] Unset automount proc-sys-fs-binfmt_misc.automount - Arbitrary Executable File Formats File System Automount Point.
+00:48:28 [  OK  ] Stopped target local-fs.target - Local File Systems.
+00:48:28          Unmounting boot-firmware.mount - /boot/firmware...
+00:48:28          Unmounting run-docker-netns-default.mount - /run/docker/netns/default...
+00:48:28          Unmounting run-lock.mount - Legacy Locks Directory /run/lock...
+00:48:28          Unmounting tmp.mount - Temporary Directory /tmp...
+00:48:28 [  OK  ] Unmounted run-docker-netns-default.mount - /run/docker/netns/default.
+00:48:28 [  OK  ] Unmounted run-lock.mount - Legacy Locks Directory /run/lock.
+00:48:29 [  OK  ] Unmounted tmp.mount - Temporary Directory /tmp.
+00:48:29 [  OK  ] Unmounted boot-firmware.mount - /boot/firmware.
+00:48:29 [  OK  ] Stopped target swap.target - Swaps.
+00:48:29 [  OK  ] Reached target umount.target - Unmount All Filesystems.
+00:48:29 [  OK  ] Stopped systemd-fsck@dev-disk-by\x2dpartuuid-269eab4a\x2d01.service - File System Check on /dev/disk/by-partuuid/269eab4a-01.
+00:48:29 [  OK  ] Removed slice system-systemd\x2dfsck.slice - Slice /system/systemd-fsck.
+00:48:29 [  OK  ] Stopped target local-fs-pre.target - Preparation for Local File Systems.
+00:48:29 [  OK  ] Stopped systemd-remount-fs.service - Remount Root and Kernel File Systems.
+00:48:29 [  OK  ] Stopped systemd-tmpfiles-setup-dev.service - Create Static Device Nodes in /dev.
+00:48:29 [  OK  ] Stopped systemd-tmpfiles-setup-dev-early.service - Create Static Device Nodes in /dev gracefully.
+00:48:29 [  OK  ] Reached target shutdown.target - System Shutdown.
+00:48:29 [  OK  ] Reached target final.target - Late Shutdown Services.
+00:48:29 [  OK  ] Finished systemd-reboot.service - System Reboot.
+00:48:29 [  OK  ] Reached target reboot.target - System Reboot.
+00:48:29 [   50.576792] reboot: Restarting system with command '0 tryboot'
+00:48:34   5.05 [sdcard] pieeprom.upd not found
+00:48:34   5.05 [sdcard] recover4.elf not found
+00:48:34   5.06 [sdcard] recovery.elf not found
+00:48:34   5.87 Read start4.elf bytes  2299008 hnd 0x211ac
+00:48:34   5.93 Read fixup4.dat bytes     5496 hnd 0x20bca
+00:48:34   5.94 0x00d03114 0x00000000 0x00001fff
+00:48:34   5.98 MEM GPU: 76 ARM: 948 TOTAL: 1024
+00:48:34   5.34 Starting start4.elf @ 0xfec00200 partition 1
+00:48:34   5.23 XHCI-STOP
+00:48:34   5.23 xHC0 ver: 256 HCS: 05000420 fc000031 00e70004 HCC: 002841eb
+00:48:34   5.24 USBSTS 18
+00:48:34   5.24 PCI0 reset
+00:48:34   5.25 +
+00:48:34 
+00:48:34 MESS:00:00:05.268920:0: arasan: arasan_emmc_open
+00:48:34 MESS:00:00:05.270578:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+00:48:34 MESS:00:00:05.390805:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+00:48:34 MESS:00:00:05.403674:0: arasan: arasan_emmc_set_clock C0: 0x00800f00 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 390000 max: 400000 delay: 5
+00:48:34 MESS:00:00:05.437953:0: boot-part: 1 fs-type: 0
+00:48:34 MESS:00:00:05.439366:0: boot-part: 1 fs-type: 3
+00:48:34 MESS:00:00:05.443749:0: arasan: arasan_emmc_set_clock C0: 0x00800f06 C1: 0x000e0207 emmc: 200000000 actual: 50000000 div: 0x00000002 target: 50000000 min: 0 max: 50000000 delay: 1
+00:48:34 MESS:00:00:05.605820:0: brfs: File read: /mfs/sd/tryboot.txt
+00:48:34 MESS:00:00:05.608706:0: brfs: File read: 266 bytes
+00:48:35 MESS:00:00:05.701799:0: HDMI1:EDID error reading EDID block 0 attempt 0
+00:48:35 MESS:00:00:05.706307:0: HDMI1:EDID giving up on reading EDID block 0
+00:48:35 MESS:00:00:05.720729:0: brfs: File read: /mfs/sd/tryboot.txt
+00:48:35 MESS:00:00:06.187181:0: gpioman: gpioman_get_pin_num: pin DISPLAY_DSI_PORT not defined
+00:48:35 MESS:00:00:06.192727:0: gpioman: gpioman_get_pin_num: pin DISPLAY_DSI_PORT not defined
+00:48:35 MESS:00:00:06.201763:0: *** Restart logging
+00:48:35 MESS:00:00:06.203536:0: brfs: File read: 266 bytes
+00:48:35 MESS:00:00:06.282340:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+00:48:35 MESS:00:00:06.287372:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+00:48:35 MESS:00:00:06.303656:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+00:48:35 MESS:00:00:06.309689:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+00:48:35 MESS:00:00:06.314325:0: hdmi: HDMI:hdmi_get_state is deprecated, use hdmi_get_display_state instead
+00:48:35 MESS:00:00:06.323083:0: HDMI0: hdmi_pixel_encoding: 300000000
+00:48:35 MESS:00:00:06.328595:0: HDMI1: hdmi_pixel_encoding: 300000000
+00:48:35 MESS:00:00:06.350943:0: dtb_file 'bcm2711-rpi-4-b.dtb'
+00:48:35 MESS:00:00:06.366729:0: brfs: File read: /mfs/sd/bcm2711-rpi-4-b.dtb
+00:48:35 MESS:00:00:06.370020:0: Loaded 'bcm2711-rpi-4-b.dtb' to 0x100 size 0xdbb9
+00:48:35 MESS:00:00:06.411162:0: brfs: File read: 56249 bytes
+00:48:35 MESS:00:00:06.431291:0: brfs: File read: /mfs/sd/overlays/overlay_map.dtb
+00:48:35 MESS:00:00:06.496206:0: brfs: File read: 5971 bytes
+00:48:35 MESS:00:00:06.499125:0: brfs: File read: /mfs/sd/tryboot.txt
+00:48:35 MESS:00:00:06.541997:0: brfs: File read: 266 bytes
+00:48:35 MESS:00:00:06.545830:0: brfs: File read: /mfs/sd/cmdline.txt
+00:48:35 MESS:00:00:06.549157:0: Read command line from file 'cmdline.txt':
+00:48:35 MESS:00:00:06.555006:0: 'console=serial0,115200 console=tty1 root=PARTUUID=269eab4a-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=JP splash quiet'
+00:48:36 MESS:00:00:06.711696:0: brfs: File read: 145 bytes
+00:48:37 MESS:00:00:07.662330:0: brfs: File read: /mfs/sd/yakogl-T4.bin
+00:48:37 MESS:00:00:07.665062:0: Loaded 'yakogl-T4.bin' to 0x200000 size 0xaa6bc0
+00:48:37 MESS:00:00:07.671501:0: Device tree loaded to 0x2eff1f00 (size 0xe0a1)
+00:48:37 MESS:00:00:07.681022:0: uart: Set PL011 baud rate to 103448.300000 Hz
+00:48:37 MESS:00:00:07.687262:0: uart: Baud rate change done...
+00:48:37 MESS:00:00:07.689285:0:board: watchdog armed
+00:48:37 *** Booting Zephyr OS build af17c0c8aa2a ***
+00:48:37 I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+00:48:37 v3d_deqp: build 4ae3a3a6c
+00:48:37 board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+00:48:37 v3d_deqp: the record at 210 s after boot at the latest
+00:48:37 V3D clock 250000000 -> 500000000 Hz (0)
+00:48:37 deqp: case filter 'dEQP-GLES2.functional.texture.size.2d.1024x1024_l8,dEQP-GLES2.functional.texture.size.2d.1024x1024_l8_mipmap,dEQP-GLES2.functional.texture.size.2d.1024x1024_rgb888,dEQP-GLES2.functional.texture.size.2d.1024x1024_rgb888_mipmap,dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba4444_mipmap,dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba8888,dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba8888_mipmap,dEQP-GLES2.functional.texture.size.2d.512x512_l8,dEQP-GLES2.functional.texture.size.2d.512x512_l8_mipmap,dEQP-GLES2.functional.texture.size.2d.512x512_rgb888,dEQP-GLES2.functional.texture.size.2d.512x512_rgb888_mipmap,dEQP-GLES2.functional.texture.size.2d.512x512_rgba4444_mipmap,dEQP-GLES2.functional.texture.size.2d.512x512_rgba8888,dEQP-GLES2.functional.texture.size.2d.512x512_rgba8888_mipmap,dEQP-GLES2.functional.texture.size.2d.64x64_l8,dEQP-GLES2.functional.texture.size.2d.64x64_l8_mipmap,dEQP-GLES2.functional.texture.size.2d.64x64_rgb888,dEQP-GLES2.functional.texture.size.2d.64x64_rgb888_mipmap,dEQP-GLES2.functional.texture.size.2d.64x64_rgba4444,dEQP-GLES2.functional.texture.size.2d.64x64_rgba4444_mipmap,dEQP-GLES2.functional.texture.size.2d.64x64_rgba8888,dEQP-GLES2.functional.texture.size.2d.64x64_rgba8888_mipmap,dEQP-GLES2.functional.texture.size.2d.65x63_l8,dEQP-GLES2.functional.texture.size.2d.65x63_rgb888,dEQP-GLES2.functional.texture.size.2d.65x63_rgba8888,dEQP-GLES2.functional.texture.size.cube.*'
+00:48:37 Writing test log into deqp.qpa
+00:48:37 dEQP Core vulkan-cts-<192.0.2-1>-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+00:48:37   target implementation = 'YakoGL-Zephyr'
+00:48:37 I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+00:48:37 I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+00:48:37 osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+00:48:37 osal(v3d): UIFCFG 0x00000045
+00:48:37 osal(v3d): ready: carve-out 48 MiB at phys 0x2235000, GPU VA 0x181000..0x3100000
+00:48:37 yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+00:48:37 yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 16777216 bytes
+00:48:37 yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+00:48:37 yakogl/v3d: clear program built: 400 bytes of code
+00:48:37 
+00:48:37 Test case 'dEQP-GLES2.functional.texture.size.2d.1024x1024_l8'..
+00:48:37 yakogl/v3d: tiled copies high-water 1052672 of 16777216 bytes
+00:48:37 osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201085 ca 0x201085 ra 0x0 qba 0x201000 qea 0x201085 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+00:48:37 deqp: Pass dEQP-GLES2.functional.texture.size.2d.1024x1024_l8
+00:48:37 v3d_deqp: case #0 P 327ms k2/10 c20141/22547 r0 dEQP-GLES2.functional.texture.size.2d.1024x1024_l8
+00:48:37   Pass (Pass)
+00:48:37 
+00:48:37 Test case 'dEQP-GLES2.functional.texture.size.2d.1024x1024_l8_mipmap'..
+00:48:37 yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b99000 BPCS 2617344 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+00:48:37 deqp: Pass dEQP-GLES2.functional.texture.size.2d.1024x1024_l8_mipmap
+00:48:37 v3d_deqp: case #1 P 115ms k2/10 c20141/22891 r0 dEQP-GLES2.functional.texture.size.2d.1024x1024_l8_mipmap
+00:48:37   Pass (Pass)
+00:48:37 
+00:48:37 Test case 'dEQP-GLES2.functional.texture.size.2d.1024x1024_rgb888'..
+00:48:37 yakogl/v3d: tiled copies high-water 4198400 of 16777216 bytes
+00:48:37 deqp: Pass dEQP-GLES2.functional.texture.size.2d.1024x1024_rgb888
+00:48:37 v3d_deqp: case #2 P 100ms k2/10 c20141/29715 r0 dEQP-GLES2.functional.texture.size.2d.1024x1024_rgb888
+00:48:37   Pass (Pass)
+00:48:37 
+00:48:37 Test case 'dEQP-GLES2.functional.texture.size.2d.1024x1024_rgb888_mipmap'..
+00:48:37 deqp: Pass dEQP-GLES2.functional.texture.size.2d.1024x1024_rgb888_mipmap
+00:48:37 v3d_deqp: case #3 P 111ms k2/10 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.1024x1024_rgb888_mipmap
+00:48:37   Pass (Pass)
+00:48:37 
+00:48:37 Test case 'dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba4444_mipmap'..
+00:48:38 deqp: Pass dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba4444_mipmap
+00:48:38 v3d_deqp: case #4 P 152ms k2/10 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba4444_mipmap
+00:48:38   Pass (Pass)
+00:48:38 
+00:48:38 Test case 'dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba8888'..
+00:48:38 deqp: Pass dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba8888
+00:48:38 v3d_deqp: case #5 P 89ms k2/10 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba8888
+00:48:38   Pass (Pass)
+00:48:38 
+00:48:38 Test case 'dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba8888_mipmap'..
+00:48:38 yakogl/v3d: a stale tiled copy of 4198400 bytes given back before the job opened (the first; later ones are counted)
+00:48:38 deqp: Pass dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba8888_mipmap
+00:48:38 v3d_deqp: case #6 P 128ms k2/10 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba8888_mipmap
+00:48:38   Pass (Pass)
+00:48:38 
+00:48:38 Test case 'dEQP-GLES2.functional.texture.size.2d.512x512_l8'..
+00:48:38 deqp: Pass dEQP-GLES2.functional.texture.size.2d.512x512_l8
+00:48:38 v3d_deqp: case #7 P 49ms k2/10 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.512x512_l8
+00:48:38   Pass (Pass)
+00:48:38 
+00:48:38 Test case 'dEQP-GLES2.functional.texture.size.2d.512x512_l8_mipmap'..
+00:48:38 deqp: Pass dEQP-GLES2.functional.texture.size.2d.512x512_l8_mipmap
+00:48:38 v3d_deqp: case #8 P 50ms k2/10 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.512x512_l8_mipmap
+00:48:38   Pass (Pass)
+00:48:38 
+00:48:38 Test case 'dEQP-GLES2.functional.texture.size.2d.512x512_rgb888'..
+00:48:38 deqp: Pass dEQP-GLES2.functional.texture.size.2d.512x512_rgb888
+00:48:38 v3d_deqp: case #9 P 50ms k2/10 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.512x512_rgb888
+00:48:38   Pass (Pass)
+00:48:38 
+00:48:38 Test case 'dEQP-GLES2.functional.texture.size.2d.512x512_rgb888_mipmap'..
+00:48:38 deqp: Pass dEQP-GLES2.functional.texture.size.2d.512x512_rgb888_mipmap
+00:48:38 v3d_deqp: case #10 P 54ms k2/10 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.512x512_rgb888_mipmap
+00:48:38   Pass (Pass)
+00:48:38 
+00:48:38 Test case 'dEQP-GLES2.functional.texture.size.2d.512x512_rgba4444_mipmap'..
+00:48:38 deqp: Pass dEQP-GLES2.functional.texture.size.2d.512x512_rgba4444_mipmap
+00:48:38 v3d_deqp: case #11 P 65ms k2/10 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.512x512_rgba4444_mipmap
+00:48:38   Pass (Pass)
+00:48:38 
+00:48:38 Test case 'dEQP-GLES2.functional.texture.size.2d.512x512_rgba8888'..
+00:48:38 deqp: Pass dEQP-GLES2.functional.texture.size.2d.512x512_rgba8888
+00:48:38 v3d_deqp: case #12 P 50ms k2/10 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.512x512_rgba8888
+00:48:38   Pass (Pass)
+00:48:38 
+00:48:38 Test case 'dEQP-GLES2.functional.texture.size.2d.512x512_rgba8888_mipmap'..
+00:48:38 deqp: Pass dEQP-GLES2.functional.texture.size.2d.512x512_rgba8888_mipmap
+00:48:38 v3d_deqp: case #13 P 56ms k2/10 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.512x512_rgba8888_mipmap
+00:48:38   Pass (Pass)
+00:48:38 
+00:48:38 Test case 'dEQP-GLES2.functional.texture.size.2d.64x64_l8'..
+00:48:38 deqp: Pass dEQP-GLES2.functional.texture.size.2d.64x64_l8
+00:48:38 v3d_deqp: case #14 P 33ms k2/10 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.64x64_l8
+00:48:38   Pass (Pass)
+00:48:38 
+00:48:38 Test case 'dEQP-GLES2.functional.texture.size.2d.64x64_l8_mipmap'..
+00:48:38 deqp: Pass dEQP-GLES2.functional.texture.size.2d.64x64_l8_mipmap
+00:48:38 v3d_deqp: case #15 P 32ms k2/10 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.64x64_l8_mipmap
+00:48:38   Pass (Pass)
+00:48:38 
+00:48:38 Test case 'dEQP-GLES2.functional.texture.size.2d.64x64_rgb888'..
+00:48:38 deqp: Pass dEQP-GLES2.functional.texture.size.2d.64x64_rgb888
+00:48:39 v3d_deqp: case #16 P 33ms k2/10 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.64x64_rgb888
+00:48:39   Pass (Pass)
+00:48:39 
+00:48:39 Test case 'dEQP-GLES2.functional.texture.size.2d.64x64_rgb888_mipmap'..
+00:48:39 deqp: Pass dEQP-GLES2.functional.texture.size.2d.64x64_rgb888_mipmap
+00:48:39 v3d_deqp: case #17 P 33ms k2/10 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.64x64_rgb888_mipmap
+00:48:39   Pass (Pass)
+00:48:39 
+00:48:39 Test case 'dEQP-GLES2.functional.texture.size.2d.64x64_rgba4444'..
+00:48:39 deqp: Pass dEQP-GLES2.functional.texture.size.2d.64x64_rgba4444
+00:48:39 v3d_deqp: case #18 P 34ms k2/10 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.64x64_rgba4444
+00:48:39   Pass (Pass)
+00:48:39 
+00:48:39 Test case 'dEQP-GLES2.functional.texture.size.2d.64x64_rgba4444_mipmap'..
+00:48:39 deqp: Pass dEQP-GLES2.functional.texture.size.2d.64x64_rgba4444_mipmap
+00:48:39 v3d_deqp: case #19 P 35ms k2/10 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.64x64_rgba4444_mipmap
+00:48:39   Pass (Pass)
+00:48:39 
+00:48:39 Test case 'dEQP-GLES2.functional.texture.size.2d.64x64_rgba8888'..
+00:48:39 deqp: Pass dEQP-GLES2.functional.texture.size.2d.64x64_rgba8888
+00:48:39 v3d_deqp: case #20 P 33ms k2/10 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.64x64_rgba8888
+00:48:39   Pass (Pass)
+00:48:39 
+00:48:39 Test case 'dEQP-GLES2.functional.texture.size.2d.64x64_rgba8888_mipmap'..
+00:48:39 deqp: Pass dEQP-GLES2.functional.texture.size.2d.64x64_rgba8888_mipmap
+00:48:39 v3d_deqp: case #21 P 34ms k2/10 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.64x64_rgba8888_mipmap
+00:48:39   Pass (Pass)
+00:48:39 
+00:48:39 Test case 'dEQP-GLES2.functional.texture.size.2d.65x63_l8'..
+00:48:39 deqp: Pass dEQP-GLES2.functional.texture.size.2d.65x63_l8
+00:48:39 v3d_deqp: case #22 P 33ms k2/10 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.65x63_l8
+00:48:39   Pass (Pass)
+00:48:39 
+00:48:39 Test case 'dEQP-GLES2.functional.texture.size.2d.65x63_rgb888'..
+00:48:39 deqp: Pass dEQP-GLES2.functional.texture.size.2d.65x63_rgb888
+00:48:39 v3d_deqp: case #23 P 32ms k2/10 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.65x63_rgb888
+00:48:39   Pass (Pass)
+00:48:39 
+00:48:39 Test case 'dEQP-GLES2.functional.texture.size.2d.65x63_rgba8888'..
+00:48:39 deqp: Pass dEQP-GLES2.functional.texture.size.2d.65x63_rgba8888
+00:48:39 v3d_deqp: case #24 P 33ms k2/10 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.65x63_rgba8888
+00:48:39   Pass (Pass)
+00:48:39 
+00:48:39 Test case 'dEQP-GLES2.functional.texture.size.cube.128x128_l8'..
+00:48:39 deqp: Pass dEQP-GLES2.functional.texture.size.cube.128x128_l8
+00:48:39 v3d_deqp: case #25 P 108ms k2/17 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.128x128_l8
+00:48:39   Pass (Pass)
+00:48:39 
+00:48:39 Test case 'dEQP-GLES2.functional.texture.size.cube.128x128_l8_mipmap'..
+00:48:39 deqp: Pass dEQP-GLES2.functional.texture.size.cube.128x128_l8_mipmap
+00:48:39 v3d_deqp: case #26 P 67ms k2/17 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.128x128_l8_mipmap
+00:48:39   Pass (Pass)
+00:48:39 
+00:48:39 Test case 'dEQP-GLES2.functional.texture.size.cube.128x128_rgb888'..
+00:48:39 deqp: Pass dEQP-GLES2.functional.texture.size.cube.128x128_rgb888
+00:48:39 v3d_deqp: case #27 P 110ms k2/17 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.128x128_rgb888
+00:48:39   Pass (Pass)
+00:48:39 
+00:48:39 Test case 'dEQP-GLES2.functional.texture.size.cube.128x128_rgb888_mipmap'..
+00:48:39 deqp: Pass dEQP-GLES2.functional.texture.size.cube.128x128_rgb888_mipmap
+00:48:39 v3d_deqp: case #28 P 68ms k2/17 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.128x128_rgb888_mipmap
+00:48:39   Pass (Pass)
+00:48:39 
+00:48:39 Test case 'dEQP-GLES2.functional.texture.size.cube.128x128_rgba4444'..
+00:48:39 deqp: Pass dEQP-GLES2.functional.texture.size.cube.128x128_rgba4444
+00:48:39 v3d_deqp: case #29 P 116ms k2/17 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.128x128_rgba4444
+00:48:39   Pass (Pass)
+00:48:39 
+00:48:39 Test case 'dEQP-GLES2.functional.texture.size.cube.128x128_rgba4444_mipmap'..
+00:48:39 deqp: Pass dEQP-GLES2.functional.texture.size.cube.128x128_rgba4444_mipmap
+00:48:39 v3d_deqp: case #30 P 76ms k2/17 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.128x128_rgba4444_mipmap
+00:48:39   Pass (Pass)
+00:48:39 
+00:48:39 Test case 'dEQP-GLES2.functional.texture.size.cube.128x128_rgba8888'..
+00:48:39 deqp: Pass dEQP-GLES2.functional.texture.size.cube.128x128_rgba8888
+00:48:39 v3d_deqp: case #31 P 111ms k2/17 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.128x128_rgba8888
+00:48:39   Pass (Pass)
+00:48:39 
+00:48:39 Test case 'dEQP-GLES2.functional.texture.size.cube.128x128_rgba8888_mipmap'..
+00:48:39 deqp: Pass dEQP-GLES2.functional.texture.size.cube.128x128_rgba8888_mipmap
+00:48:39 v3d_deqp: case #32 P 71ms k2/17 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.128x128_rgba8888_mipmap
+00:48:39   Pass (Pass)
+00:48:39 
+00:48:39 Test case 'dEQP-GLES2.functional.texture.size.cube.15x15_l8'..
+00:48:39 deqp: Pass dEQP-GLES2.functional.texture.size.cube.15x15_l8
+00:48:39 v3d_deqp: case #33 P 108ms k2/17 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.15x15_l8
+00:48:39   Pass (Pass)
+00:48:39 
+00:48:39 Test case 'dEQP-GLES2.functional.texture.size.cube.15x15_rgb888'..
+00:48:39 deqp: Pass dEQP-GLES2.functional.texture.size.cube.15x15_rgb888
+00:48:39 v3d_deqp: case #34 P 107ms k2/17 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.15x15_rgb888
+00:48:39   Pass (Pass)
+00:48:39 
+00:48:39 Test case 'dEQP-GLES2.functional.texture.size.cube.15x15_rgba4444'..
+00:48:39 deqp: Pass dEQP-GLES2.functional.texture.size.cube.15x15_rgba4444
+00:48:39 v3d_deqp: case #35 P 110ms k2/17 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.15x15_rgba4444
+00:48:39   Pass (Pass)
+00:48:39 
+00:48:39 Test case 'dEQP-GLES2.functional.texture.size.cube.15x15_rgba8888'..
+00:48:40 deqp: Pass dEQP-GLES2.functional.texture.size.cube.15x15_rgba8888
+00:48:40 v3d_deqp: case #36 P 109ms k2/17 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.15x15_rgba8888
+00:48:40   Pass (Pass)
+00:48:40 
+00:48:40 Test case 'dEQP-GLES2.functional.texture.size.cube.16x16_l8'..
+00:48:40 deqp: Pass dEQP-GLES2.functional.texture.size.cube.16x16_l8
+00:48:40 v3d_deqp: case #37 P 104ms k2/17 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.16x16_l8
+00:48:40   Pass (Pass)
+00:48:40 
+00:48:40 Test case 'dEQP-GLES2.functional.texture.size.cube.16x16_l8_mipmap'..
+00:48:40 deqp: Pass dEQP-GLES2.functional.texture.size.cube.16x16_l8_mipmap
+00:48:40 v3d_deqp: case #38 P 60ms k2/17 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.16x16_l8_mipmap
+00:48:40   Pass (Pass)
+00:48:40 
+00:48:40 Test case 'dEQP-GLES2.functional.texture.size.cube.16x16_rgb888'..
+00:48:40 deqp: Pass dEQP-GLES2.functional.texture.size.cube.16x16_rgb888
+00:48:40 v3d_deqp: case #39 P 104ms k2/17 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.16x16_rgb888
+00:48:40   Pass (Pass)
+00:48:40 
+00:48:40 Test case 'dEQP-GLES2.functional.texture.size.cube.16x16_rgb888_mipmap'..
+00:48:40 deqp: Pass dEQP-GLES2.functional.texture.size.cube.16x16_rgb888_mipmap
+00:48:40 v3d_deqp: case #40 P 61ms k2/17 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.16x16_rgb888_mipmap
+00:48:40   Pass (Pass)
+00:48:40 
+00:48:40 Test case 'dEQP-GLES2.functional.texture.size.cube.16x16_rgba4444'..
+00:48:40 deqp: Pass dEQP-GLES2.functional.texture.size.cube.16x16_rgba4444
+00:48:40 v3d_deqp: case #41 P 107ms k2/17 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.16x16_rgba4444
+00:48:40   Pass (Pass)
+00:48:40 
+00:48:40 Test case 'dEQP-GLES2.functional.texture.size.cube.16x16_rgba4444_mipmap'..
+00:48:40 deqp: Pass dEQP-GLES2.functional.texture.size.cube.16x16_rgba4444_mipmap
+00:48:40 v3d_deqp: case #42 P 64ms k2/17 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.16x16_rgba4444_mipmap
+00:48:40   Pass (Pass)
+00:48:40 
+00:48:40 Test case 'dEQP-GLES2.functional.texture.size.cube.16x16_rgba8888'..
+00:48:40 deqp: Pass dEQP-GLES2.functional.texture.size.cube.16x16_rgba8888
+00:48:40 v3d_deqp: case #43 P 106ms k2/17 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.16x16_rgba8888
+00:48:40   Pass (Pass)
+00:48:40 
+00:48:41 Test case 'dEQP-GLES2.functional.texture.size.cube.16x16_rgba8888_mipmap'..
+00:48:42 deqp: Pass dEQP-GLES2.functional.texture.size.cube.16x16_rgba8888_mipmap
+00:48:42 v3d_deqp: case #44 P 62ms k2/17 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.16x16_rgba8888_mipmap
+00:48:42   Pass (Pass)
+00:48:42 
+00:48:42 Test case 'dEQP-GLES2.functional.texture.size.cube.256x256_l8'..
+00:48:42 deqp: Pass dEQP-GLES2.functional.texture.size.cube.256x256_l8
+00:48:42 v3d_deqp: case #45 P 140ms k2/17 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.256x256_l8
+00:48:42   Pass (Pass)
+00:48:42 
+00:48:42 Test case 'dEQP-GLES2.functional.texture.size.cube.256x256_l8_mipmap'..
+00:48:42 deqp: Pass dEQP-GLES2.functional.texture.size.cube.256x256_l8_mipmap
+00:48:42 v3d_deqp: case #46 P 87ms k2/17 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.256x256_l8_mipmap
+00:48:42   Pass (Pass)
+00:48:42 
+00:48:42 Test case 'dEQP-GLES2.functional.texture.size.cube.256x256_rgb888'..
+00:48:42 deqp: Pass dEQP-GLES2.functional.texture.size.cube.256x256_rgb888
+00:48:42 v3d_deqp: case #47 P 143ms k2/17 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.256x256_rgb888
+00:48:42   Pass (Pass)
+00:48:42 
+00:48:42 Test case 'dEQP-GLES2.functional.texture.size.cube.256x256_rgb888_mipmap'..
+00:48:42 deqp: Pass dEQP-GLES2.functional.texture.size.cube.256x256_rgb888_mipmap
+00:48:42 v3d_deqp: case #48 P 91ms k2/17 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.256x256_rgb888_mipmap
+00:48:42   Pass (Pass)
+00:48:42 
+00:48:42 Test case 'dEQP-GLES2.functional.texture.size.cube.256x256_rgba4444'..
+00:48:42 deqp: Pass dEQP-GLES2.functional.texture.size.cube.256x256_rgba4444
+00:48:42 v3d_deqp: case #49 P 163ms k2/17 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.256x256_rgba4444
+00:48:42   Pass (Pass)
+00:48:42 
+00:48:42 Test case 'dEQP-GLES2.functional.texture.size.cube.256x256_rgba4444_mipmap'..
+00:48:42 deqp: Pass dEQP-GLES2.functional.texture.size.cube.256x256_rgba4444_mipmap
+00:48:42 v3d_deqp: case #50 P 110ms k2/17 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.256x256_rgba4444_mipmap
+00:48:42   Pass (Pass)
+00:48:42 
+00:48:42 Test case 'dEQP-GLES2.functional.texture.size.cube.256x256_rgba8888'..
+00:48:42 deqp: Pass dEQP-GLES2.functional.texture.size.cube.256x256_rgba8888
+00:48:42 v3d_deqp: case #51 P 146ms k2/17 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.256x256_rgba8888
+00:48:42   Pass (Pass)
+00:48:42 
+00:48:42 Test case 'dEQP-GLES2.functional.texture.size.cube.256x256_rgba8888_mipmap'..
+00:48:42 deqp: Pass dEQP-GLES2.functional.texture.size.cube.256x256_rgba8888_mipmap
+00:48:42 v3d_deqp: case #52 P 95ms k2/17 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.256x256_rgba8888_mipmap
+00:48:42   Pass (Pass)
+00:48:42 
+00:48:42 Test case 'dEQP-GLES2.functional.texture.size.cube.512x512_l8'..
+00:48:42 deqp: Pass dEQP-GLES2.functional.texture.size.cube.512x512_l8
+00:48:42 v3d_deqp: case #53 P 198ms k2/17 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.512x512_l8
+00:48:42   Pass (Pass)
+00:48:42 
+00:48:42 Test case 'dEQP-GLES2.functional.texture.size.cube.512x512_l8_mipmap'..
+00:48:42 deqp: Pass dEQP-GLES2.functional.texture.size.cube.512x512_l8_mipmap
+00:48:42 v3d_deqp: case #54 P 163ms k2/17 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.512x512_l8_mipmap
+00:48:42   Pass (Pass)
+00:48:42 
+00:48:42 Test case 'dEQP-GLES2.functional.texture.size.cube.512x512_rgb888'..
+00:48:42 deqp: Pass dEQP-GLES2.functional.texture.size.cube.512x512_rgb888
+00:48:42 v3d_deqp: case #55 P 208ms k2/17 c20141/34496 r0 dEQP-GLES2.functional.texture.size.cube.512x512_rgb888
+00:48:42   Pass (Pass)
+00:48:42 
+00:48:42 Test case 'dEQP-GLES2.functional.texture.size.cube.512x512_rgb888_mipmap'..
+00:48:42 yakogl/v3d: tiled copies high-water 8409088 of 16777216 bytes
+00:48:42 deqp: Pass dEQP-GLES2.functional.texture.size.cube.512x512_rgb888_mipmap
+00:48:42 v3d_deqp: case #56 P 182ms k2/17 c20141/36558 r0 dEQP-GLES2.functional.texture.size.cube.512x512_rgb888_mipmap
+00:48:42   Pass (Pass)
+00:48:42 
+00:48:42 Test case 'dEQP-GLES2.functional.texture.size.cube.512x512_rgba4444'..
+00:48:42 deqp: Pass dEQP-GLES2.functional.texture.size.cube.512x512_rgba4444
+00:48:42 v3d_deqp: case #57 P 262ms k2/17 c20141/36558 r0 dEQP-GLES2.functional.texture.size.cube.512x512_rgba4444
+00:48:42   Pass (Pass)
+00:48:42 
+00:48:42 Test case 'dEQP-GLES2.functional.texture.size.cube.512x512_rgba4444_mipmap'..
+00:48:43 deqp: Pass dEQP-GLES2.functional.texture.size.cube.512x512_rgba4444_mipmap
+00:48:43 v3d_deqp: case #58 P 242ms k2/17 c20141/36558 r0 dEQP-GLES2.functional.texture.size.cube.512x512_rgba4444_mipmap
+00:48:43   Pass (Pass)
+00:48:43 
+00:48:43 Test case 'dEQP-GLES2.functional.texture.size.cube.512x512_rgba8888'..
+00:48:43 deqp: Pass dEQP-GLES2.functional.texture.size.cube.512x512_rgba8888
+00:48:43 v3d_deqp: case #59 P 217ms k2/17 c20141/36558 r0 dEQP-GLES2.functional.texture.size.cube.512x512_rgba8888
+00:48:43   Pass (Pass)
+00:48:43 
+00:48:43 Test case 'dEQP-GLES2.functional.texture.size.cube.512x512_rgba8888_mipmap'..
+00:48:43 deqp: Pass dEQP-GLES2.functional.texture.size.cube.512x512_rgba8888_mipmap
+00:48:43 v3d_deqp: case #60 P 185ms k2/17 c20141/36558 r0 dEQP-GLES2.functional.texture.size.cube.512x512_rgba8888_mipmap
+00:48:43   Pass (Pass)
+00:48:43 
+00:48:43 Test case 'dEQP-GLES2.functional.texture.size.cube.64x64_l8'..
+00:48:43 deqp: Pass dEQP-GLES2.functional.texture.size.cube.64x64_l8
+00:48:43 v3d_deqp: case #61 P 106ms k2/17 c20141/36558 r0 dEQP-GLES2.functional.texture.size.cube.64x64_l8
+00:48:43   Pass (Pass)
+00:48:43 
+00:48:43 Test case 'dEQP-GLES2.functional.texture.size.cube.64x64_l8_mipmap'..
+00:48:43 deqp: Pass dEQP-GLES2.functional.texture.size.cube.64x64_l8_mipmap
+00:48:43 v3d_deqp: case #62 P 63ms k2/17 c20141/36558 r0 dEQP-GLES2.functional.texture.size.cube.64x64_l8_mipmap
+00:48:43   Pass (Pass)
+00:48:43 
+00:48:43 Test case 'dEQP-GLES2.functional.texture.size.cube.64x64_rgb888'..
+00:48:43 deqp: Pass dEQP-GLES2.functional.texture.size.cube.64x64_rgb888
+00:48:43 v3d_deqp: case #63 P 105ms k2/17 c20141/36558 r0 dEQP-GLES2.functional.texture.size.cube.64x64_rgb888
+00:48:43   Pass (Pass)
+00:48:43 
+00:48:43 Test case 'dEQP-GLES2.functional.texture.size.cube.64x64_rgb888_mipmap'..
+00:48:43 deqp: Pass dEQP-GLES2.functional.texture.size.cube.64x64_rgb888_mipmap
+00:48:43 v3d_deqp: case #64 P 63ms k2/17 c20141/36558 r0 dEQP-GLES2.functional.texture.size.cube.64x64_rgb888_mipmap
+00:48:43   Pass (Pass)
+00:48:43 
+00:48:43 Test case 'dEQP-GLES2.functional.texture.size.cube.64x64_rgba4444'..
+00:48:43 deqp: Pass dEQP-GLES2.functional.texture.size.cube.64x64_rgba4444
+00:48:43 v3d_deqp: case #65 P 109ms k2/17 c20141/36558 r0 dEQP-GLES2.functional.texture.size.cube.64x64_rgba4444
+00:48:43   Pass (Pass)
+00:48:43 
+00:48:43 Test case 'dEQP-GLES2.functional.texture.size.cube.64x64_rgba4444_mipmap'..
+00:48:43 deqp: Pass dEQP-GLES2.functional.texture.size.cube.64x64_rgba4444_mipmap
+00:48:43 v3d_deqp: case #66 P 66ms k2/17 c20141/36558 r0 dEQP-GLES2.functional.texture.size.cube.64x64_rgba4444_mipmap
+00:48:43   Pass (Pass)
+00:48:43 
+00:48:43 Test case 'dEQP-GLES2.functional.texture.size.cube.64x64_rgba8888'..
+00:48:44 deqp: Pass dEQP-GLES2.functional.texture.size.cube.64x64_rgba8888
+00:48:44 v3d_deqp: case #67 P 108ms k2/17 c20141/36558 r0 dEQP-GLES2.functional.texture.size.cube.64x64_rgba8888
+00:48:44   Pass (Pass)
+00:48:44 
+00:48:44 Test case 'dEQP-GLES2.functional.texture.size.cube.64x64_rgba8888_mipmap'..
+00:48:44 deqp: Pass dEQP-GLES2.functional.texture.size.cube.64x64_rgba8888_mipmap
+00:48:44 v3d_deqp: case #68 P 64ms k2/17 c20141/36558 r0 dEQP-GLES2.functional.texture.size.cube.64x64_rgba8888_mipmap
+00:48:44   Pass (Pass)
+00:48:44 
+00:48:44 DONE!
+00:48:44 
+00:48:44 Test run totals:
+00:48:44   Passed:        69/69 (100.0%)
+00:48:44   Failed:        0/69 (0.0%)
+00:48:44   Not supported: 0/69 (0.0%)
+00:48:44   Warnings:      0/69 (0.0%)
+00:48:44   Waived:        0/69 (0.0%)
+00:48:44 deqp: done: 69 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+00:48:44 deqp: summary: 69 cases begun, 69 with a result, 0 without
+00:48:44 v3d_deqp DONE, all passed: build 4ae3a3a6c, filter 'dEQP-GLES2.functional.texture.size.2d.1024x1024_l8,dEQP-GLES2.functional.texture.size.2d.1024x1024_l8_mi...
+00:48:44   69 cases in 6906 ms, record at 6 s after boot, reset at ~250 s
+00:48:44   totals: P 69  (R: not passed, a draw was refused in it; passed with one refused: 0)
+00:48:44   done: 69 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+00:48:44   summary: 69 cases begun, 69 with a result, 0 without
+00:48:44   keep region (KiB, of 1024): after #0 2, most 2 at #0, last 2, high-water 17; slowest #0 327 ms
+00:48:44   carve-out (KiB, of 48636): after #0 20141, last 20141, high-water 36558
+00:48:44   jobs: slow in 0 cases; no job hung or timed out
+00:48:44 BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201085 ca 0x201085 ra 0x0 qba 0x201000 qea 0x201085 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+00:48:44 FIRST FAILURE: none (no timeout)
+00:48:44 slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+00:48:44 binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+00:48:44 binning by interrupt (IRQ 106): 289 interrupts, 0 overflow blocks fed by the ISR
+00:48:44 carve-out: 20096256 bytes used now, 37435648 at most, of 49803264; 0 frees held
+00:48:44 osal(v3d): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+00:48:44 carve-out find: 325 calls, 64255 map reads (197 a call, at most 2292 in one); free runs 2, longest 29706752 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+00:48:44 packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 289 jobs ended; emitted 6069, skipped 0; groups compared 0, mismatches 0
+00:48:44 allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+00:48:44 UIFCFG 0x00000045 (read at init)
+00:48:44 log: 0 causes logged once, 0 repeats not printed
+00:48:44 case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+00:48:44     0 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+00:48:44 driver: osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+00:48:44 driver: osal(v3d): UIFCFG 0x00000045
+00:48:44 driver: osal(v3d): ready: carve-out 48 MiB at phys 0x2235000, GPU VA 0x181000..0x3100000
+00:48:44 driver: ... 10 more lines (UART)
+00:48:44 v3d_deqp: build 4ae3a3a6c DONE, all passed: 69 cases, P 69 F 0 R 0 N 0 other 0
