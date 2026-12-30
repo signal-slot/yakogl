@@ -1381,7 +1381,10 @@ key arrives at the right moment. That U-Boot reads a stored environment, has
 `bootdelay=0`, and its `bootcmd` runs `jog_boot` and then NXP's Linux. So
 **while this chain is installed, `/boot.scr` is not reached on a normal
 power-on**: the steps of "What has run" that start from `/boot.scr` were
-measured before it. The same record says how its session reached the full
+measured before it. A read-only session on 2026-12-30 (survey section 2.2)
+found that `bootflow scan` runs only inside `linux_bootcmd`, so **`arm` works
+unattended only on a chain that reaches `bootflow scan`**. The record of
+2026-12-28 says how its session reached the full
 U-Boot's prompt and ran the one-shot from there. Neither the chain nor its
 environment is ours to change.
 
