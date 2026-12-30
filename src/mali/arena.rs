@@ -488,8 +488,15 @@ impl<'m> Pool<'m> {
         for (k, (c, o)) in chunks.into_iter().zip(out.chunks.iter_mut()).enumerate() {
             match c {
                 Some((base, mem)) => {
-                    /* the arena's own checks of its base and its top */
-                    o.insert(Chunk { base, mem, top: at.tops[k] }).arena(label)?;
+                    /* the checks of an arena over it ([`Arena::resume`]) */
+                    let (len, top) = (mem.len(), at.tops[k]);
+                    if (len as u64).checked_add(base).is_none() {
+                        return Err(ArenaError::BadBase { label, base, len });
+                    }
+                    if top > len {
+                        return Err(ArenaError::Full { label, need: top, align: 1, free: len });
+                    }
+                    *o = Some(Chunk { base, mem, top });
                 }
                 None if at.tops[k] == 0 && k != 0 && k != at.chunk => {}
                 None => return Err(ArenaError::Full { label, need: at.tops[k], align: 1, free: 0 }),

@@ -388,6 +388,99 @@ fn hex(v: f32) -> String {
     format!("{:08x}", v.to_bits())
 }
 
+/// Many draws whose varyings need more memory than the heap has: where a
+/// chunk cannot be had, at the first one or at any after it, the frame ends
+/// and the draws go on in the next. None is refused, and each has what it has
+/// with memory for all.
+#[test]
+fn a_full_heap_ends_the_frame_and_loses_no_draw() {
+    const DRAWS: usize = 700;
+    const VERTICES: i32 = 198;
+    const KIB: usize = 1024;
+    let _turn = Turn::take();
+    /* the draws, and how many frames they took, with `room` bytes left */
+    let run = |room: Option<usize>| {
+        mock_g31::install();
+        // SAFETY: EGL 1.5's and GL ES 2.0's calls on this thread, with live
+        // pointers.
+        unsafe {
+            /* the back end starts anew: its frame slots keep their chunks */
+            no_context();
+            assert_eq!(eglTerminate(eglGetDisplay(null_mut())), 1);
+            yakogl::backend::shutdown();
+            context(2);
+            let p = scene();
+            let off = at(p, "off");
+            floats(100.0, 8 * VERTICES as usize);
+            for l in 0..2 {
+                glVertexAttribPointer(l, 4, GL_FLOAT, 0, 32, (16 * l as usize) as *const c_void);
+            }
+            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+            let draw = |k: usize| {
+                glViewport(k as i32 % 16, 0, 16, 16);
+                glUniform4f(off, k as f32, 0.0, 0.0, 1.0);
+                glDrawArrays(GL_TRIANGLES, 0, VERTICES);
+            };
+            /* both slots have what a frame needs beside its draws */
+            draw(0);
+            glFlush();
+            draw(0);
+            glFlush();
+            let mut kicks = mock_g31::with(|m| {
+                (m.heap, m.refused) = (room.map_or(usize::MAX, |r| m.live + r), 0);
+                m.kicks.len()
+            });
+            let first = kicks;
+            let mut seen = Vec::new();
+            for k in 0..=DRAWS {
+                if k < DRAWS {
+                    draw(k);
+                } else {
+                    glFlush();
+                }
+                /* a frame is read before its slot is another's */
+                let new = mock_g31::with(|m| {
+                    (m.kicks.len() > kicks).then(|| {
+                        let mut mem = Memory::new();
+                        for (gpu, bytes, _) in &m.bufs {
+                            mem.add(*gpu, bytes.to_vec());
+                        }
+                        (m.kicks.len(), Reader(mem).draws(m.kicks[kicks].vertex_tiler))
+                    })
+                });
+                if let Some((n, draws)) = new {
+                    assert_eq!(n, kicks + 1, "one frame at draw {k}");
+                    kicks = n;
+                    seen.extend(draws);
+                }
+            }
+            assert_eq!(glGetError(), GL_NO_ERROR);
+            assert_eq!(yakogl::backend::yakogl_draws_refused(), 0);
+            let refused = mock_g31::with(|m| {
+                m.heap = usize::MAX;
+                m.refused
+            });
+            assert_eq!(refused > 0, room.is_some(), "{room:?}");
+            (seen, kicks - first)
+        }
+    };
+    let (all, frames) = run(None);
+    assert_eq!((all.len(), frames), (DRAWS, 1));
+    /* the first chunk that cannot be had, with nothing or 64 KiB in its
+     * place: the first (384 KiB, as large as the pool's own memory), the
+     * second (768), the third and the fourth (1 MiB each) */
+    let mut last = usize::MAX;
+    for room in [0, 64, 384, 448, 1152, 1216, 2176, 2240] {
+        let (seen, frames) = run(Some(room * KIB));
+        assert_eq!(seen.len(), DRAWS, "{room} KiB");
+        for (k, (s, want)) in seen.iter().zip(&all).enumerate() {
+            assert_eq!(s, want, "{room} KiB, draw {k}");
+        }
+        assert!(frames > 1 && frames <= last, "{room} KiB: {frames} frames after {last}");
+        last = frames;
+    }
+}
+
 #[test]
 fn a_change_between_two_draws_reaches_the_gpu() {
     let _turn = Turn::take();

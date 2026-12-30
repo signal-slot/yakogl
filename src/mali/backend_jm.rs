@@ -326,8 +326,18 @@ pub const END_CODE_BYTES: usize = 8 * 1024;
 const VARYINGS: &str = "varyings";
 /// The slab of a varying chunk grown after the first: Mesa's
 /// `invisible_pool`, which holds the varying buffers, takes BOs of
-/// `MAX2(65536, sz)` (G/pan_job.c:84-86, pan_mempool.c:162-164).
+/// `MAX2(65536, sz)` (G/pan_job.c:84-86, pan_mempool.c:162-164). Mesa's
+/// pool takes as many as the batch needs; this one has a fixed number of
+/// places, so a chunk is as large as all before it together, up to
+/// [`VARY_SLAB_MOST`], where the OSAL has the memory: a frame of many small
+/// draws ends with its descriptors, not with its varyings, and asks the OSAL
+/// a few times instead of once every 64 KiB.
 const VARY_SLAB: usize = 65536;
+
+/// The largest slab of a varying chunk; a larger block has a chunk of its
+/// own size. A slot keeps its chunks, so after one draw of megabytes of
+/// varyings each chunk as large as all before it would take tens of them.
+const VARY_SLAB_MOST: usize = 1024 * 1024;
 
 /// Grow the open frame's pool `label` (its data or its varyings) by a
 /// chunk for a block of `need` bytes aligned to `align`, as arch 10's
@@ -339,7 +349,10 @@ fn grow_pool(g: &mut MaliState, label: &str, need: usize, align: u64) -> bool {
     let first = o.frame.draws == 0;
     let slot = &mut g.slots[o.slot];
     if label == VARYINGS {
-        grow_chunks(&mut slot.vary_chunks, o.vary.chunk, VARYINGS, VARY_SLAB, need, align, first)
+        let held: usize = slot.mem[4].size + slot.vary_chunks.iter().map(|m| m.size).sum::<usize>();
+        [(held.clamp(VARY_SLAB, VARY_SLAB_MOST), false), (VARY_SLAB, first)]
+            .into_iter()
+            .any(|(slab, first)| grow_chunks(&mut slot.vary_chunks, o.vary.chunk, VARYINGS, slab, need, align, first))
     } else if label == REGIONS[1].0 {
         grow_chunks(&mut slot.data_chunks, o.tops.data.chunk, REGIONS[1].0, DATA_BYTES, need, align, first)
     } else {

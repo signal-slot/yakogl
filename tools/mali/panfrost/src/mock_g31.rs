@@ -37,6 +37,10 @@ pub struct Mock {
     /// The bytes of the buffers not freed, and the most there were. A free
     /// counts at once: a real OSAL holds a buffer until its last kick is done.
     pub live: usize,
+    /// The most [`Mock::live`] may be: an allocation past it is refused, as by
+    /// a heap that is full. And how many were.
+    pub heap: usize,
+    pub refused: usize,
     /// `m_map_phys`'s windows, which are no memory of their own.
     windows: Vec<(u64, usize)>,
     pub peak: usize,
@@ -52,6 +56,8 @@ pub fn with<R>(f: impl FnOnce(&mut Mock) -> R) -> R {
         kicks: Vec::new(),
         shown: Vec::new(),
         live: 0,
+        heap: usize::MAX,
+        refused: 0,
         windows: Vec::new(),
         peak: 0,
     }))
@@ -71,6 +77,14 @@ unsafe extern "C" fn m_init(_arg: *mut c_void) -> i32 {
 
 unsafe extern "C" fn m_alloc(_heap: u64, size: usize, flags: u32, out: *mut OsalGpuMem) -> i32 {
     let len = size.next_multiple_of(4096);
+    let full = with(|m| {
+        let full = len > m.heap.saturating_sub(m.live);
+        m.refused += usize::from(full);
+        full
+    });
+    if full {
+        return -12;
+    }
     let words: &'static mut [u64] = Box::leak(vec![0u64; len / 8].into_boxed_slice());
     // SAFETY: the leaked words, viewed as bytes.
     let mem: &'static mut [u8] = unsafe { std::slice::from_raw_parts_mut(words.as_mut_ptr().cast(), len) };
