@@ -29,7 +29,7 @@ use core::ffi::c_char;
 use yakogl::shaderc::online::arena::Arena;
 use yakogl::shaderc::online::backend::release;
 use yakogl::shaderc::online::codegen::{BackEndError, CompileError};
-use yakogl::shaderc::online::mali::{compile_linked_blocks, MaliShader};
+use yakogl::shaderc::online::mali::{compile_linked_blocks, Arch7Program, MaliShader};
 use yakogl::shaderc::online::mali_codegen::{set_arch7_gpu, MaliError};
 use yakogl::shaderc::online::{store, SHC_ONLINE};
 use yakogl::shaderc::{
@@ -319,14 +319,23 @@ fn a_pair_within_the_rules_of_the_sources_links() {
 
 /// The link reads the text a shader was compiled from, which the record
 /// keeps, not the caller's: a text changed after the compile (glShaderSource)
-/// links as the compiled one, byte for byte.
+/// links as the compiled one: every word and fact of the two programs. Only
+/// the serial differs, which every record has its own of.
 #[test]
 fn a_text_changed_after_the_compile_links_as_the_compiled_one() {
     let _g = arch7();
     let (v, f) = es2_pair("varying vec4 v;", "v = a_pos * 0.25;", "varying vec4 v;", "gl_FragColor = v.wzyx;");
-    let program = |fs: &ShcShader| format!("{:?}", MaliShader::of(fs).expect("a record").arch7.expect("a program"));
+    /* no `..`: a field added to the program does not compile until it is
+     * compared or left out here */
+    let program = |fs: &ShcShader| {
+        let p = MaliShader::of(fs).expect("a record").arch7.expect("a program");
+        let Arch7Program { serial, gpu_id, vs, fs } = *p;
+        (serial, format!("{:?}", (gpu_id, vs, fs)))
+    };
     let (vs, fs) = link(&v, &f).expect("links");
-    let want = program(&fs);
+    let (first, want) = program(&fs);
+    /* the last holder's release takes the record out of the cache: the
+     * second link compiles the program again */
     release(&vs);
     release(&fs);
 
@@ -355,7 +364,9 @@ fn a_text_changed_after_the_compile_links_as_the_compiled_one() {
     // SAFETY: two distinct valid shaders and a log of the size announced.
     let rc = unsafe { l(&placed, &mut fs, log.as_mut_ptr(), log.len()) };
     assert_eq!(rc, 0, "{}", crate::text(&log));
-    assert_eq!(program(&fs), want);
+    let (second, got) = program(&fs);
+    assert_ne!(second, first, "the second link made its own record");
+    assert_eq!(got, want);
     release(&vs);
     release(&placed);
     release(&fs);
