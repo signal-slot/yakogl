@@ -1145,7 +1145,8 @@ import argparse, binascii, importlib.util, os, re, select, socket, sys, time, zl
 WHO = "<BOARD_UART>"
 TOOLS = os.environ.get("IMX8MN_TOOLS_DIR", "")
 SOH, STX, EOT, ACK, NAK, CAN = 1, 2, 4, 6, 0x15, 0x18
-PROMPT = re.compile(rb"=> ?$")
+# not crc32's "==> <value>", which a read can end inside
+PROMPT = re.compile(rb"(?<!=)=> ?$")
 LOGIN = re.compile(rb"login: ?$")
 SHELL = re.compile(rb"[#$] ?$")
 PW_ASKED = re.compile(rb"[Pp]assword[:] ?$")
