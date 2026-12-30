@@ -5,6 +5,12 @@
 # deqp-defect-audit.sh: classify every tests/mali_deqp_*.rs test, ignored ones
 # included, one process per test.
 #
+# A test target is a single file, tests/mali_deqp_<name>.rs, or a directory,
+# tests/mali_deqp_<group>/main.rs with the modules mali_deqp_<name>.rs beside
+# it. A test of a module is mali_deqp_<name>::<test> in that binary and is
+# reported so, as the single file was; a test of main.rs itself is
+# <group>::<test>.
+#
 # tools/mali/run-deqp-tests.sh --include-ignored runs whole binaries and a
 # binary's run ends at its first failure; this script builds the binaries
 # once and runs each test alone, so every test gets its own class:
@@ -17,7 +23,7 @@
 #   hang     killed by the timeout
 #
 # Build: cargo test --no-default-features --features
-#   host-test,gpu-mali,shaderc-online,no-shader-table --test <each file>
+#   host-test,gpu-mali,shaderc-online,no-shader-table --test <each target>
 #   --no-run --message-format=json (output in the cargo target dir). Each
 # test then runs as `<bin> --exact <test> --include-ignored --test-threads 1`
 # under `timeout -s KILL <secs>`, N at a time. Temp files go to $TMPDIR.
@@ -26,12 +32,13 @@
 #                                        [--only <glob>]... [TEST]...
 #   --jobs N        tests in parallel (default 4)
 #   --timeout SECS  per-test limit (default 180)
-#   --only <glob>   only the test files whose base name (x.rs or x) matches
+#   --only <glob>   only the test files or modules whose base name (x.rs or x)
+#                   matches, or every module of the directory <group> matches
 #   --diffs DIR     also write the full output (the panic text with the word
 #                   diff) of each differs, crash and hang test to
-#                   DIR/<file>::<test>.txt during the same run (DIR is created)
-#   TEST            only these tests, by name (`name` or `file::name`);
-#                   default: every test of the selected files
+#                   DIR/<file or module>::<test>.txt during the same run (DIR is created)
+#   TEST            only these tests, by name (`name`, `file::name` or
+#                   `module::name`); default: every test of the selected files
 #
 # Cargo target dir: CARGO_TARGET_DIR when the caller sets it; else
 # <worktree>/target/deqp-defect-audit, so two worktrees never share test
@@ -39,7 +46,7 @@
 # is equal and the target dir is shared).
 #
 # stdout: a TSV line `test<TAB>class<TAB>text` per test (test is
-# `file::name`), sorted. stderr: a per-class summary. Exit 0 when the audit
+# `file::name` or `module::name`), sorted. stderr: a per-class summary. Exit 0 when the audit
 # ran, whatever the classes; 2 for a usage error or a failed build.
 #
 # Internal modes (the self-test uses them, no cargo):
@@ -150,7 +157,7 @@ while [ $# -gt 0 ]; do
     --timeout) [ $# -ge 2 ] || die_usage "--timeout needs seconds"; secs=$2; shift ;;
     --only) [ $# -ge 2 ] || die_usage "--only needs a glob"; only+=("$2"); shift ;;
     --diffs) [ $# -ge 2 ] || die_usage "--diffs needs a directory"; diffs=$2; shift ;;
-    -h | --help) sed -n '5,50p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h | --help) sed -n '/^# deqp-defect-audit.sh:/,/^set -u/{/^set -u/!p;}' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) die_usage "unknown argument '$1'" ;;
     *) want+=("$1") ;;
   esac
@@ -181,10 +188,31 @@ selected() { # base name without .rs
 }
 
 args=()
+declare -A grouped=() # the targets that are a directory
+declare -A part=()    # <group> picked in part -> " mali_deqp_a mali_deqp_b "
 for f in tests/mali_deqp_*.rs; do
-  [ -e "$f" ] || continue
+  [ -f "$f" ] || continue
   b=$(basename "$f" .rs)
   selected "$b" && args+=(--test "$b")
+done
+for f in tests/mali_deqp_*/main.rs; do
+  [ -f "$f" ] || continue
+  d=${f%/main.rs}
+  g=${d##*/}
+  grouped[$g]=1
+  all=0
+  picked=()
+  for m in "$d"/mali_deqp_*.rs; do
+    [ -f "$m" ] || continue
+    all=$((all + 1))
+    b=$(basename "$m" .rs)
+    selected "$b" && picked+=("$b")
+  done
+  if ! selected "$g" && { [ $all -eq 0 ] || [ ${#picked[@]} -ne $all ]; }; then
+    [ ${#picked[@]} -gt 0 ] || continue
+    part[$g]=" ${picked[*]} "
+  fi
+  args+=(--test "$g")
 done
 [ ${#args[@]} -gt 0 ] || { echo "deqp-defect-audit: no tests/mali_deqp_*.rs file matches" >&2; exit 2; }
 
@@ -218,14 +246,24 @@ n=0
 while read -r name bin; do
   "$bin" --list --include-ignored 2>/dev/null | sed -n 's/: test$//p' |
     while read -r t; do
+      label="$name::$t"
+      short=$t # the name without its module
+      if [ -n "${grouped[$name]-}" ]; then
+        mod=
+        case "$t" in mali_deqp_*::*) mod=${t%%::*} label=$t short=${t#*::} ;; esac
+        if [ -n "${part[$name]-}" ]; then
+          [[ -n $mod && ${part[$name]} == *" $mod "* ]] || continue
+        fi
+      fi
       if [ ${#want[@]} -gt 0 ]; then
         hit=0
         for w in "${want[@]}"; do
-          [ "$w" = "$t" ] || [ "$w" = "$name::$t" ] && hit=1
+          [ "$w" = "$t" ] || [ "$w" = "$short" ] || [ "$w" = "$label" ] ||
+            [ "$w" = "$name::$t" ] && hit=1
         done
         [ $hit -eq 1 ] || continue
       fi
-      printf '%s\0%s\0%s\0' "$bin" "$t" "$name::$t"
+      printf '%s\0%s\0%s\0' "$bin" "$t" "$label"
     done
 done <"$work/bins" >"$work/jobs"
 [ -s "$work/jobs" ] || { echo "deqp-defect-audit: no test matches" >&2; exit 2; }
