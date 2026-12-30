@@ -5579,21 +5579,36 @@ fn mip_box_row_u8(texels: &mut [u8], (r0, r1): (usize, usize), two_rows: bool, d
     }
 }
 
-/// glGenerateMipmap of a cube, a 2D array or a 64-bit-texel 2D texture whose
+/// The texel formats glGenerateMipmap's CPU box filters average: the linear
+/// chain's, an owned texture's ([`owned_generate_mipmap`]) and a 3D
+/// texture's ([`generate_mipmap_3d`]) all take each of them.
+fn box_filtered(texfmt: u8) -> bool {
+    matches!(
+        texfmt,
+        GLES_TEXFMT_RGBA8
+            | GLES_TEXFMT_SRGB8_A8
+            | GLES_TEXFMT_RGBA16F
+            | GLES_TEXFMT_R16F
+            | GLES_TEXFMT_R32F
+            | GLES_TEXFMT_RGB10A2
+    ) || is_narrow(texfmt)
+}
+
+/// glGenerateMipmap of a cube, a 2D array or a 2D texture (one whose chain
+/// the back end did not make: any format but RGBA8, or a refused chain) whose
 /// storage the back end owns: each level's layers untiled into a scratch
 /// (`read_texels`), box-filtered there from the level before it as the
 /// linear chain's filter does, and tiled back (`write_texels`;
-/// docs/notes/gc-tiled-storage.md row 8). 1 when it is no such texture or a
-/// format the filter here does not take (the caller's linear filter runs),
-/// 0 when the chain is made, -1 when the scratch could not be had.
+/// docs/notes/gc-tiled-storage.md row 8). 1 when it is no such texture (the
+/// caller's linear filter runs), 0 when the chain is made, -1 when the
+/// scratch could not be had. The caller checked the format
+/// ([`box_filtered`]): the filter here takes every one the linear filter
+/// does, which must never run over an owned texture's tiles.
 fn owned_generate_mipmap(c: &mut GlContext, ti: usize) -> i32 {
     let t = &c.objs_ref().textures[ti];
     let (srgb, narrow) = (t.texfmt == GLES_TEXFMT_SRGB8_A8, is_narrow(t.texfmt));
-    let known = matches!(
-        t.texfmt,
-        GLES_TEXFMT_RGBA8 | GLES_TEXFMT_SRGB8_A8 | GLES_TEXFMT_RGBA16F | GLES_TEXFMT_R16F | GLES_TEXFMT_R32F
-    ) || narrow;
-    if t.target == GL_TEXTURE_3D || owned_layout_of(t).is_none() || !known || t.mem.cpu.is_null() {
+    let rgb10a2 = t.texfmt == GLES_TEXFMT_RGB10A2;
+    if t.target == GL_TEXTURE_3D || owned_layout_of(t).is_none() || t.mem.cpu.is_null() {
         return 1;
     }
     if !settle_texture(c, ti) {
@@ -5637,6 +5652,15 @@ fn owned_generate_mipmap(c: &mut GlContext, ti: usize) -> i32 {
         for k in 0..layers {
             for y in 0..dh {
                 for x in 0..dw {
+                    if rgb10a2 {
+                        let mut srcs = [0usize; 4];
+                        for (i, s) in srcs[..n].iter_mut().enumerate() {
+                            *s = ((k * ph + y * sy + i / sx) * pw + x * sx + i % sx) * bpp;
+                        }
+                        let d = ((k * dh + y) * dw + x) * bpp;
+                        dst[d..d + 4].copy_from_slice(&box_mean_rgb10a2(src, &srcs[..n]));
+                        continue;
+                    }
                     for ch in 0..comps {
                         let at =
                             |j: usize, i: usize| (k * ph + y * sy + j) * pw * bpp + (x * sx + i) * bpp + ch * csize;
@@ -5778,17 +5802,7 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
             return;
         }
     }
-    let filtered = !t.mem.cpu.is_null()
-        && (matches!(
-            t.texfmt,
-            GLES_TEXFMT_RGBA8
-                | GLES_TEXFMT_SRGB8_A8
-                | GLES_TEXFMT_RGBA16F
-                | GLES_TEXFMT_R16F
-                | GLES_TEXFMT_R32F
-                | GLES_TEXFMT_RGB10A2
-        ) || is_narrow(t.texfmt))
-        && !t.external;
+    let filtered = !t.mem.cpu.is_null() && box_filtered(t.texfmt) && !t.external;
     let is_3d = t.target == GL_TEXTURE_3D;
     /* glmark2's terrain asks for the chain of two targets it has not drawn
      * yet: their levels are zeros whoever makes them, and the flag must stay
@@ -6246,6 +6260,13 @@ fn generate_mipmap_3d(c: &mut GlContext, ti: usize, filtered: bool, unwritten: b
 /// word byte by byte would mix alpha's two bits with blue's, and as a float
 /// would be nonsense (docs/notes/v3d-rgb10a2.md (d)).
 fn box_average_rgb10a2(texels: &mut [u8], dst: usize, srcs: &[usize]) {
+    let w = box_mean_rgb10a2(texels, srcs);
+    texels[dst..dst + 4].copy_from_slice(&w);
+}
+
+/// [`box_average_rgb10a2`]'s word, as bytes, of the texels of `texels` at
+/// `srcs`: for a filter whose destination is another buffer.
+fn box_mean_rgb10a2(texels: &[u8], srcs: &[usize]) -> [u8; 4] {
     let n = srcs.len() as u32;
     let mut sums = [0u32; 4];
     for &s in srcs {
@@ -6257,7 +6278,7 @@ fn box_average_rgb10a2(texels: &mut [u8], dst: usize, srcs: &[usize]) {
     }
     let mean = |sum: u32| (sum + n / 2) / n;
     let w = mean(sums[0]) | (mean(sums[1]) << 10) | (mean(sums[2]) << 20) | (mean(sums[3]) << 30);
-    texels[dst..dst + 4].copy_from_slice(&w.to_le_bytes());
+    w.to_le_bytes()
 }
 
 /// One channel of the box filter: the mean of the `csize`-byte channel at
