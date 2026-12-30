@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-imx8mn-glmark2-67fab7af-pictures: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=imx8mn
+set=glmark2
+commit=67fab7af7e56c4ad8fcc0ad0911d02b5822a9a9f
+date=2026-12-30
+result=cases
+value=ms
+variant=framedump
+scope=the default 33 scenes at 800x600 with CONFIG_GLMARK2_FRAME_DUMP=y on the NXP i.MX 8M Nano EVK (GC7000UL rev 0x6203), console at 57600; by-eye verdicts from the decoded frame dumps
