@@ -31,7 +31,9 @@ use yakogl::gl::framebuffer::{
 use yakogl::gl::program::*;
 use yakogl::gl::shader::{glCompileShader, glCreateShader, glShaderSource};
 use yakogl::gl::state::*;
-use yakogl::gl::texture::{glActiveTexture, glBindTexture, glGenTextures, glTexImage2D, glTexParameteri};
+use yakogl::gl::texture::{
+    glActiveTexture, glBindTexture, glGenTextures, glTexImage2D, glTexParameteri, glTexSubImage2D,
+};
 use yakogl::gl::vertex::{
     glDisableVertexAttribArray, glEnableVertexAttribArray, glVertexAttrib4f, glVertexAttribPointer,
 };
@@ -241,7 +243,7 @@ impl Reader {
             let (step, b) = self.attribute_buffer(b);
             put(format!("attribute {i} step"), step);
             let rows = (0..vertices).map(|v| {
-                let at = b.pointer + a.offset as u64 + v as u64 * u64::from(b.stride);
+                let at = b.pointer.wrapping_add_signed(a.offset.into()) + v as u64 * u64::from(b.stride);
                 self.words(at, 4)
             });
             put(format!("attribute {i} values"), rows.collect::<Vec<_>>().join(" "));
@@ -889,6 +891,45 @@ fn a_texture_s_es_3_state_is_the_draw_s_own() {
     }
 }
 
+/// A texture's storage replaced between two draws that change nothing else:
+/// the second names the new image, and the first still reads its own.
+#[test]
+fn a_texture_s_new_storage_is_named() {
+    let (image, texel) = ("fs texture 0", "fs texture 0 texel");
+    let _turn = Turn::take();
+    context(2);
+    // SAFETY: GL ES 2.0's calls on the current context, with live pointers.
+    unsafe {
+        scene();
+        /* the whole image: new storage in the same frame, of the same size
+         * and of another one */
+        let give = |w: i32, h: i32, v: u8| {
+            let texels = [v; 4 * 8 * 8];
+            let bytes = texels.as_ptr().cast();
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA as i32, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, bytes);
+        };
+        let s = check("the same size", &[texel], |k| give(4, 4, [0x51, 0x52][k]), triangle);
+        assert_eq!(s[texel], "52525252");
+        let s = check("another size", &[image, texel], |k| give([4, 8][k], [4, 2][k], [0x53, 0x54][k]), triangle);
+        assert_eq!(s[texel], "54545454");
+        assert!(s[image].contains("width: 8, height: 2"), "{}", s[image]);
+
+        /* a part of it: what was drawn is run first, and the next frame's
+         * first draw has nothing of the last one's */
+        give(4, 4, 0x55);
+        let kicks = || mock_g31::with(|m| m.kicks.len());
+        let before = kicks();
+        triangle();
+        assert_eq!(kicks(), before);
+        let texels = [0x56u8; 4 * 2 * 2];
+        let bytes = texels.as_ptr().cast();
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 2, 2, GL_RGBA, GL_UNSIGNED_BYTE, bytes);
+        assert_eq!(kicks(), before + 1, "the texels are written behind the draw that reads them");
+        let s = frame(|| triangle());
+        assert_eq!((s.len(), s[0][texel].as_str()), (1, "56565656"));
+    }
+}
+
 /// An occlusion query that begins, ends or is another one between two draws
 /// of a program: each draw names its own query's counter, or none, and the
 /// rest of it is as without. A shader that discards updates the depth late
@@ -994,6 +1035,85 @@ fn the_instances_and_divisors_are_the_draw_s_own() {
     }
 }
 
+/// The range of an instanced draw with the arrays as they were: how many
+/// vertices an instance takes is in every array's record, and a
+/// per-instance array of an indexed draw starts before its first element by
+/// the smallest index, which the GPU adds.
+#[cfg(not(feature = "report-es2"))]
+#[test]
+fn the_range_of_an_instanced_draw_is_its_own() {
+    use std::sync::atomic::{AtomicI32, Ordering::Relaxed};
+    use yakogl::gl::draw::{glDrawArraysInstanced, glDrawElementsInstanced};
+    use yakogl::gl::vertex::glVertexAttribDivisor;
+    static RANGE: [AtomicI32; 2] = [AtomicI32::new(0), AtomicI32::new(3)];
+    unsafe fn instanced() {
+        glDrawArraysInstanced(GL_TRIANGLES, RANGE[0].load(Relaxed), RANGE[1].load(Relaxed), 2);
+    }
+    unsafe fn indexed() {
+        glDrawElementsInstanced(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, null(), 2);
+    }
+    let _turn = Turn::take();
+    context(3);
+    // SAFETY: as above.
+    unsafe {
+        scene();
+        floats(100.0, 128);
+        for (l, at) in [(0, 0usize), (1, 48)] {
+            glVertexAttribPointer(l, 4, GL_FLOAT, 0, 32, at as *const c_void);
+        }
+        let steps = ["vs attribute 0 step", "vs attribute 1 step"];
+        let values = ["vs attribute 0 values", "vs attribute 1 values"];
+        let mut ib = [0; 2];
+        glGenBuffers(2, ib.as_mut_ptr());
+        for (b, first) in ib.into_iter().zip([0u16, 1]) {
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, b);
+            let v = [first, first + 1, first + 2];
+            glBufferData(GL_ELEMENT_ARRAY_BUFFER, 6, v.as_ptr().cast(), GL_STATIC_DRAW);
+        }
+        for divisor in [0, 1] {
+            glVertexAttribDivisor(1, divisor);
+            /* the GL core moves the per-vertex arrays by the first vertex */
+            check(
+                &format!("the first vertex, divisor {divisor}"),
+                if divisor == 0 { &values } else { &values[..1] },
+                |k| RANGE[0].store(k as i32, Relaxed),
+                instanced,
+            );
+            RANGE[0].store(0, Relaxed);
+            /* the smallest index is the draw's start, which the GPU adds to
+             * the number of an instance too: that array starts one element
+             * before its own, 16 bytes into the buffer, its fifth float */
+            let s = check(
+                &format!("the smallest index, divisor {divisor}"),
+                &["indices", "primitive", values[1]][..2 + divisor as usize],
+                |k| glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ib[k]),
+                indexed,
+            );
+            let first = if divisor == 0 { 112.0 } else { 104.0 };
+            assert!(s[values[1]].starts_with(&hex(first)), "{}", s[values[1]]);
+            /* 3 vertices take the place of 4, 9 that of 12 */
+            let s = check(
+                &format!("the vertex count, divisor {divisor}"),
+                &[
+                    "fs instance size",
+                    "primitive",
+                    "vertices",
+                    steps[0],
+                    values[0],
+                    steps[1],
+                    values[1],
+                    "vs instance size",
+                ],
+                |k| RANGE[1].store([3, 9][k], Relaxed),
+                instanced,
+            );
+            assert_eq!(s["vs instance size"], "12");
+            RANGE[1].store(3, Relaxed);
+        }
+        glVertexAttribDivisor(1, 0);
+    }
+}
+
 /// Frames into a linear target, an sRGB one and the linear one again with
 /// one blend state and one clear colour: the blend descriptor and the render
 /// target are the target's own, fixed-function and blend-shader blends, and
@@ -1055,6 +1175,67 @@ fn render_target() -> String {
         let t = RgbRenderTarget::unpack(r.array(at)).unwrap();
         format!("{:?} {:?} {} {:08x}", t.internal_format, t.writeback_format, t.srgb, t.clear.color_0)
     })
+}
+
+/// Many draws of one program, each with its own viewport and uniform: a
+/// frame holds as many as its descriptors have room for, however large their
+/// varyings are, and the first draw of the frame after it names nothing of
+/// the frame before.
+#[test]
+fn a_frame_of_many_draws_ends_with_its_descriptors() {
+    let _turn = Turn::take();
+    context(2);
+    const VERTICES: i32 = 66;
+    // SAFETY: GL ES 2.0's calls on the current context, with live pointers.
+    unsafe {
+        let p = scene();
+        let off = at(p, "off");
+        floats(100.0, 8 * VERTICES as usize);
+        for l in 0..2 {
+            glVertexAttribPointer(l, 4, GL_FLOAT, 0, 32, (16 * l as usize) as *const c_void);
+        }
+        let draw = |k: usize| {
+            glViewport(k as i32 % 16, 0, 16, 16);
+            glUniform4f(off, k as f32, 0.0, 0.0, 1.0);
+            glDrawArrays(GL_TRIANGLES, 0, VERTICES);
+        };
+        /* 2 MiB of varyings in one frame (`frame` asserts that it is one) */
+        const DRAWS: usize = 900;
+        let seen = frame(|| (0..DRAWS).for_each(draw));
+        assert_eq!(seen.len(), DRAWS);
+        let same = |s: &Seen, k: usize, first: &Seen| {
+            assert!(s["vs words"].contains(&hex(k as f32)), "draw {k}: {}", s["vs words"]);
+            assert!(s["fs viewport"].contains(&format!("scissor_minimum_x: {},", k % 16)), "{}", s["fs viewport"]);
+            for (part, v) in s.iter().filter(|(p, _)| !p.starts_with("vs words") && !p.starts_with("vs block")) {
+                assert!(part == "fs viewport" || first[part] == *v, "draw {k}: {part}");
+            }
+        };
+        for (k, s) in seen.iter().enumerate() {
+            same(s, k, &seen[0]);
+        }
+
+        /* more than the descriptors have room for: the last frame's draws */
+        const MORE: usize = 4000;
+        let before = mock_g31::with(|m| m.kicks.len());
+        (0..MORE).for_each(draw);
+        glFlush();
+        assert_eq!(glGetError(), GL_NO_ERROR);
+        assert_eq!(yakogl::backend::yakogl_draws_refused(), 0);
+        let last = mock_g31::with(|m| {
+            assert!(m.kicks.len() > before + 1, "more than one frame");
+            let mut mem = Memory::new();
+            for (gpu, bytes, _) in &m.bufs {
+                mem.add(*gpu, bytes.to_vec());
+            }
+            Reader(mem).draws(m.kicks[m.kicks.len() - 1].vertex_tiler)
+        });
+        /* the frame that goes on from an image loads it with a job of its own */
+        let own: Vec<&Seen> = last.iter().filter(|s| s.get("vertices") == seen[0].get("vertices")).collect();
+        assert!(!own.is_empty() && own.len() < MORE);
+        for (i, s) in own.iter().enumerate() {
+            same(s, MORE - own.len() + i, &seen[0]);
+        }
+    }
 }
 
 /// A draw whose descriptors and uniforms are more than the back end composes

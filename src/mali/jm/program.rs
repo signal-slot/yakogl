@@ -170,5 +170,8 @@ impl ProgramInfo<'_> {
 #[derive(Clone, Copy, Debug)]
 pub struct Program<'a> {
     pub binary: u64,
+    /// The link it is of: two programs of one stage with one serial have
+    /// the same info. None for a program nobody numbers.
+    pub serial: Option<core::num::NonZeroU32>,
     pub info: ProgramInfo<'a>,
 }

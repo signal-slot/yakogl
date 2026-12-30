@@ -517,7 +517,7 @@ pub struct Viewport {
 }
 
 /// A vertex buffer: where it starts and how many bytes it has.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct VertexBuffer {
     pub gpu: u64,
     pub size: u32,
@@ -525,7 +525,7 @@ pub struct VertexBuffer {
 
 /// One vertex attribute: one to four 32-bit floats per vertex, its own
 /// buffer.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VertexAttribute {
     pub buffer: VertexBuffer,
     pub offset: u32,
@@ -547,7 +547,7 @@ pub struct VertexAttribute {
 /// `panfrost_create_depth_stencil_state`, Mesa 26.2.1 pan_cmdstream.c:
 /// 4252-4270, and the reference value of `panfrost_emit_depth_stencil`,
 /// :879-882).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StencilFace {
     pub func: Func,
     pub fail: StencilOp,
@@ -579,7 +579,7 @@ impl StencilFace {
 /// test is off (Mesa: `zsa->depth_enabled ? depth_func : ALWAYS`,
 /// pan_cmdstream.c:4232-4233), and `depth_write` is GL's write mask only
 /// when the test is on (ES 2.0 4.1.6; st/mesa's `depth_writemask`).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DepthStencilState {
     pub depth_func: Func,
     pub depth_write: bool,
