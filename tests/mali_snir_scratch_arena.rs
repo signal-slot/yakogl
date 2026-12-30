@@ -7,16 +7,18 @@
 //! The T6 slice `tools/cts/log/2026-12-25-t6-gles2-9ec4c734-snir` has six
 //! `uniform_api.random` cases (.3, .21, .23, .24, .25, .79) refused with
 //! "Valhall: the scratch arena ran out". Its commit, 9ec4c734, is older
-//! than 01275b72b, which removed the cause without changing the arena's
-//! size: a run kept dead table entries, every rewrite of the module, the
-//! control-flow lists' slack, a phi builder slot per value per block, and
-//! the first stage's unoptimised shader under the second translation
+//! than 01275b72b, which made the runs hold less without changing the
+//! arena's size: a run kept dead table entries, every rewrite of the module,
+//! the control-flow lists' slack, a phi builder slot per value per block,
+//! and the first stage's unoptimised shader under the second translation
 //! (docs/notes/mali-shader-nir.md 7.5, "What a run holds";
-//! tests/mali_snir_routegap.rs `the_runs_fit_the_product_s_scratch` has
-//! the six verdicts). This test pins two of the programs the path now
-//! compiles, byte for byte against Mesa 26.2.1, which no test did:
-//! `.21` is `tests/mali_snir_ubo.rs`'s, and `.3`, `.23`, `.79` stop at a
-//! step of their own (a sampler in an array of arrays of structures).
+//! tests/mali_snir/routegap.rs `the_runs_fit_the_product_s_scratch` has
+//! the six verdicts). This test pins two of the programs the path compiles
+//! in that scratch, `.24` and `.25`, byte for byte against Mesa 26.2.1;
+//! `.21` is tests/mali_snir/ubo.rs's. `.3`, `.23` and `.79` still run out of
+//! the scratch, their only stop: in a larger arena the path gives Mesa's
+//! words for them (tests/mali_snir_aoa_arena.rs holds that the scratch is
+//! the one stop; tests/mali_snir/struct_uniform.rs compares the words).
 //!
 //! Each program is compiled twice: by `snir::product::compile_program` in
 //! the product's scratch (`store::with_scratch`; the verdict and the runs'

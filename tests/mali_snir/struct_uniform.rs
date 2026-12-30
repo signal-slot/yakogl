@@ -105,6 +105,10 @@ const MESA_IN_THE_PRODUCT: &[&str] = &[
      * (struct_sampler.rs) */
     "deqp_snir_suni_rnd24",
     "deqp_snir_suni_rnd41",
+    "deqp_snir_suni_rnd25",
+    /* more uniform words than the FAU holds: the rest load from the UBO
+     * as Mesa's (tests/mali_snir/uapi_random.rs) */
+    "deqp_snir_suni_rnd21",
 ];
 
 /// The product's stage's refusal of a program larger than the store's
@@ -115,10 +119,6 @@ const OUT_OF_SCRATCH: &str = "the scratch arena ran out";
 /// (each program's peak is above the store's 4 MiB), or stops otherwise,
 /// with this refusal.
 const MESA_ON_THE_PATH: &[(&str, &str)] = &[
-    ("deqp_snir_suni_rnd25", OUT_OF_SCRATCH),
-    /* more uniform words than the FAU holds: the rest load from the UBO
-     * as Mesa's (tests/mali_snir_uapi_random.rs) */
-    ("deqp_snir_suni_rnd21", OUT_OF_SCRATCH),
     /* a sampler array inside an array of structures, linked */
     ("deqp_snir_suni_rnd3", OUT_OF_SCRATCH),
     ("deqp_snir_suni_rnd79", OUT_OF_SCRATCH),
