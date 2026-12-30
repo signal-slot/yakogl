@@ -28,7 +28,7 @@ No board address, port, UART path, MAC address, serial number or credential is w
 6. Boot: boot ROM, then NXP's U-Boot SPL and U-Boot 2026.04 (`lf_v2026.04`) with TF-A v2.14.1 and OP-TEE, from **eMMC boot partition 1**; kernel and device tree from the eMMC's FAT partition, root on its ext4 partition. No SD card is present. [observe] *(as surveyed; see section 2.2)*
 7. Image: **NXP i.MX Distro with Wayland and XWayland 6.18-wrynose**, kernel `6.18.20-2.0.0`, i.e. NXP's **Linux 6.18.20_2.0.0** release; Weston with GoPoint, galcore 6.4.11.p4 built in. [observe]
 8. U-Boot runs its default environment (the stored one has a bad CRC), autoboot after 2 s, any key stops it; `bootflow scan` looks at USB, the SD slot and the eMMC before NXP's `bsp_bootcmd`. [observe] *(as surveyed; see section 2.2)*
-9. Network: Ethernet is cabled with link, has an IPv4 lease, a default route and reaches the internet with DNS; Wi-Fi is down. The KVM's USB: **no** — no USB device of any kind is enumerated on the board (the one USB controller is in OTG/gadget mode). [observe]
+9. Network: Ethernet is cabled with link, has an IPv4 lease, a default route and reaches the internet with DNS; Wi-Fi is down. USB, as surveyed on 2026-12-24: no device of any kind was enumerated (the one USB controller was in OTG/gadget mode). On 2026-12-28 a hub with the Waveshare panel's touch controller and a Stream Deck was on the board's USB, and HDMI went to that panel, not to the KVM (`tools/cts/log/2026-12-28-imx8mn-display-b5b51ed7/`). [observe]
 10. A later item may boot our image one-shot from the U-Boot prompt with nothing to restore; every change to storage has its undo in section 5. Three things need a person (section 6). *(as surveyed; see section 2.2)*
 
 ## 1. The hardware
@@ -103,7 +103,9 @@ The power-domain index, clock ids and their meaning in the CCM and GPCv2 are the
 
 ### 1.4 Display [observe]
 
-DRM connector `HDMI-A-1` (card1, `vivante` is card0) connected, current mode 1920x1080 at 60 Hz (148.5 MHz) through LCDIF, MIPI-DSI and the ADV7535 bridge (U-Boot "Video Link 0 (1920 x 1080)": `lcdif@32e00000`, `dsi@32e10000`, `adv7535@3d`). The KVM showed Weston's desktop with the GoPoint and terminal icons before the reboot. Modes are the 'display-survey' item's.
+DRM connector `HDMI-A-1` (card1, `vivante` is card0) connected, current mode 1920x1080 at 60 Hz (148.5 MHz) through LCDIF, MIPI-DSI and the ADV7535 bridge (U-Boot "Video Link 0 (1920 x 1080)": `lcdif@32e00000`, `dsi@32e10000`, `adv7535@3d`). On 2026-12-24 the KVM showed Weston's desktop with the GoPoint and terminal icons before the reboot. Modes are the 'display-survey' item's.
+
+On 2026-12-28 the HDMI output no longer went to the farm's KVM but to the Waveshare 3.4-inch panel: NXP's Linux reported `HDMI-A-1` connected, read an EDID with monitor name `WSD034` and listed 800x800 first. The KVM's screenshot calls answered that capture was unavailable (`tools/cts/log/2026-12-28-imx8mn-display-b5b51ed7/`, `README.md` and `linux-reads.txt`). [observe]
 
 ## 2. Boot chain [observe]
 
@@ -237,7 +239,8 @@ The root filesystem was not hashed (it changes as Linux runs).
 ## 4. Network and USB [observe]
 
 - Ethernet (`eth0`, FEC): cabled, link up at 1 Gbit/s full duplex, an IPv4 address from DHCP, a default route, and both an address on the internet and a DNS name answered a ping. Wi-Fi (`mlan0`, `uap0`, `wfd0`) is down.
-- USB: no USB bus is enumerated (`/sys/bus/usb/devices` is empty, `lsusb` prints nothing); the SoC's one USB controller (`ci_hdrc.0`) is a UDC with `dr_mode` `otg`, and U-Boot says "Bus usb@32e40000: Port not available. No USB controllers found". So the KVM's USB keyboard does **not** reach the board; the KVM gives the picture only. A shell is reached over the serial console, which needs no keyboard.
+- USB on 2026-12-24: no USB bus was enumerated (`/sys/bus/usb/devices` was empty, `lsusb` printed nothing); the SoC's one USB controller (`ci_hdrc.0`) was a UDC with `dr_mode` `otg`, and U-Boot said "Bus usb@32e40000: Port not available. No USB controllers found". So on 2026-12-24 the KVM's USB keyboard did **not** reach the board, and the KVM gave the picture only. A shell is reached over the serial console, which needs no keyboard.
+- USB on 2026-12-28: a hub was on the board's USB, with the Waveshare panel's touch controller (0483:5750) and a Stream Deck behind it (`tools/cts/log/2026-12-28-imx8mn-display-b5b51ed7/`, `README.md`). Whether the KVM's USB keyboard reaches the board in this setup was not tested. [observe]
 - Console login: the serial getty prints "Type 'root' to login with superuser privileges (no password will be asked)"; root logs in without a password.
 
 ## 5. What a later item may change, and how each is undone
@@ -262,7 +265,7 @@ The rows marked above rest on the surveyed chain. In particular, a reset now sta
 2. **USB serial download path**: connect the board's USB-C (download/OTG) port to a farm host, so that a bricked eMMC can be re-written with `uuu` without a hand at the board; switching to serial download still needs the boot switches (or a fuse-free alternative to be found by the 'sources' item).
 3. **A microSD card** (empty, 8 GiB or more) in the board's SD slot, if the plan wants a boot route that leaves the eMMC untouched (section 5).
 
-The KVM's keyboard cannot reach the board (no USB host port in use); it is not needed, because the serial console gives a root shell and the U-Boot prompt.
+On 2026-12-24 the KVM's keyboard could not reach the board (no USB host port in use). On 2026-12-28 a USB hub with the panel's touch controller and a Stream Deck was on the board (`tools/cts/log/2026-12-28-imx8mn-display-b5b51ed7/`); the KVM's keyboard was not tested then. It is not needed, because the serial console gives a root shell and the U-Boot prompt.
 
 ## 7. Not done here, and where it goes
 
