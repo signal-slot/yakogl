@@ -43,7 +43,8 @@
 #   c4  every not-pass case of the campaign has a cause: merge.py --notpass
 #       over the slices, then imx8mp-gles3-compare.py --tsv --causes
 #       tools/cts/imx8mp-gles3-causes.tsv (no host list) exits 0 and gives no
-#       row the cause 'unclassified'.
+#       row the cause 'unclassified'. compare.py gets the entry table of c1
+#       (the campaign commit's).
 #   c5  every campaign slice's README.md names the campaign commit in full
 #       (40 hex digits beginning with it): the record says which image it
 #       measured.
@@ -185,6 +186,11 @@ for d in "${dirs[@]}"; do
 	esac
 done
 
+# the entry table of c1 and c4: the campaign commit's, as merge.py takes it; the working tree's when
+# git cannot give it
+table=$(git -C "$ROOT" show "$CFULL:tools/cts/imx8mp-gles3-tree.txt" 2>/dev/null) ||
+	table=$(cat "$CTS/imx8mp-gles3-tree.txt")
+
 # c1
 # the Armadillo-X2 slices: board.sh x2 verdict lines in the README; each must say it was measured on the X2
 nx2=0 unmarked=
@@ -203,9 +209,6 @@ elif [ -n "$unmarked" ]; then
 else
 	out=$(tool imx8mp-gles3-merge.py --check "${dirs[@]}" 2>&1)
 	rc=$?
-	# the table merge takes: the campaign commit's, else (commit not available) the working tree's
-	table=$(git -C "$ROOT" show "$CFULL:tools/cts/imx8mp-gles3-tree.txt" 2>/dev/null) ||
-		table=$(cat "$CTS/imx8mp-gles3-tree.txt")
 	n=$(grep -cvE '^[[:space:]]*(#|$)' <<<"$table")
 	if [ $rc -eq 0 ] && grep -q " $n entries with a record: OK" <<<"$out"; then
 		res 1 ok "$n entries with a record: OK (${#dirs[@]} slice dirs, $nx2 measured on the Armadillo-X2)"
@@ -262,7 +265,7 @@ if [ ${#dirs[@]} -eq 0 ]; then
 elif ! np=$(tool imx8mp-gles3-merge.py --notpass "${dirs[@]}" 2>/dev/null); then
 	res 4 FAIL "merge --notpass failed"
 elif ! cmp=$(tool imx8mp-gles3-compare.py --tsv --causes "$CTS/imx8mp-gles3-causes.tsv" \
-	--table "$CTS/imx8mp-gles3-tree.txt" /dev/stdin /dev/null <<<"$np" 2>/dev/null); then
+	--table /dev/fd/3 /dev/stdin /dev/null <<<"$np" 3<<<"$table" 2>/dev/null); then
 	res 4 FAIL "compare.py --causes failed over the campaign's not-pass list"
 else
 	rows=$(grep -v '^#' <<<"$cmp" | grep -c .)

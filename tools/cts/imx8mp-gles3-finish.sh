@@ -12,7 +12,8 @@
 #   2 notpass   merge.py --notpass          -> notpass.tsv
 #   3 filter    grep -v ':NoResult '        -> notpass-run.tsv
 #   4 compare   compare.py --tsv --causes --table, board = notpass-run.tsv, host = the vivante rows of
-#               docs/es3/host-gc-gles3-5454be1b/host-gc-gles3-notpass.tsv -> compare.tsv
+#               docs/es3/host-gc-gles3-5454be1b/host-gc-gles3-notpass.tsv -> compare.tsv. The table is the campaign
+#               commit's (git show <SHA8>:, kept as tree.txt), the working tree's when git cannot give it
 #   5 issues    issues.py --commit SHA8     -> issue-drafts.md
 #   6 report    report.py --date DATE       -> report.md (stderr -> report.err); its exit code is shown, and is the
 #                                              script's exit code unless --partial
@@ -68,11 +69,13 @@ grep -v ':NoResult ' "$OUT/notpass.tsv" >"$OUT/notpass-run.tsv"
 echo "3 filter:  $(grep -vc '^#' "$OUT/notpass-run.tsv") rows without NoResult -> notpass-run.tsv"
 
 # 4 compare (vivante host rows only: the host file mixes GPUs)
+# the entry labels are those of the table the image ran, as merge.py labels them
+git show "$SHA:$C/imx8mp-gles3-tree.txt" >"$OUT/tree.txt" 2>/dev/null || cp $C/imx8mp-gles3-tree.txt "$OUT/tree.txt" || exit 1
 awk -F'\t' '/^#/ || $1=="gpu" || $1=="vivante"' $HOST >"$OUT/host-vivante.tsv"
 { spdx
   printf '# i.MX8MP (GC7000UL) dEQP-GLES3 board fails at %s against the HOST-ONLY GC7000UL not-pass list %s\n' "$SHA" "$HOST"
   printf '# columns: verdict\tcause\tentry\toutcome\tcase\n'
-  py $C/imx8mp-gles3-compare.py --gpu vivante --tsv --causes $C/imx8mp-gles3-causes.tsv --table $C/imx8mp-gles3-tree.txt \
+  py $C/imx8mp-gles3-compare.py --gpu vivante --tsv --causes $C/imx8mp-gles3-causes.tsv --table "$OUT/tree.txt" \
     "$OUT/notpass-run.tsv" "$OUT/host-vivante.tsv"; } >"$OUT/compare.tsv" || { echo "stop: compare.py failed" >&2; exit 1; }
 echo "4 compare: $(grep -vc '^#' "$OUT/compare.tsv") rows (host vivante $(grep -c '^vivante' "$OUT/host-vivante.tsv")) -> compare.tsv"
 
