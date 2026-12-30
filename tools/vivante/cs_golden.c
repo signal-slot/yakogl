@@ -288,10 +288,10 @@ static void blend_geometry_g(void)
 }
 
 /* Mode 30: one depth-tested, depth-writing quad into an RGBA8 texture with a
- * D24S8 renderbuffer, after a depth clear. The shape of tests/gc_tiled_rt.rs'
- * scene (glmark2's shadow and refract draw into a texture), with the depth
- * buffer this backend keeps. No stencil test, no discard, no gl_FragDepth:
- * Mesa's early-depth rule allows both halves early. */
+ * D24S8 renderbuffer, after a depth clear (glmark2's shadow and refract draw
+ * into a texture), with the depth buffer this backend keeps. No stencil test,
+ * no discard, no gl_FragDepth: Mesa's early-depth rule allows both halves
+ * early. */
 static int tiled_ez_mode_g(void)
 {
 	static const char vs[] =

@@ -182,22 +182,22 @@ nd=$(grep -c 'args=--dry-run x2 run ' "$STUB_LOG")
 check "dry-run: table still printed" "terrain	${MAIN2:0:8}	0x1000" "$out"
 
 # ---- --conf: an allowlist, a tag in the commit column and the directory ------------------
-run --dry-run --conf CONFIG_GLMARK2_GC_TILED_RT=y "$T/o10" terrain
+run --dry-run --conf CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB=n "$T/o10" terrain
 rc_is "--conf accepted key: exit 0" 0 "$rc"
-check "--conf: -D passed to west build" "-DCONFIG_GLMARK2_GC_TILED_RT=y" "$(grep '^west' "$STUB_LOG")"
-check "--conf: commit column carries +tiled_rt" "terrain	${MAIN2:0:8}+tiled_rt	0x1000" "$out"
-[ -d "$T/o10/terrain-tiled_rt" ] && ok "--conf: record dir suffixed" || bad "--conf: no $T/o10/terrain-tiled_rt"
+check "--conf: -D passed to west build" "-DCONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB=n" "$(grep '^west' "$STUB_LOG")"
+check "--conf: commit column carries the tag" "terrain	${MAIN2:0:8}+chain_open_kick_ab=n	0x1000" "$out"
+[ -d "$T/o10/terrain-chain_open_kick_ab_n" ] && ok "--conf: record dir suffixed" || bad "--conf: no $T/o10/terrain-chain_open_kick_ab_n"
 run --dry-run "$T/o10" terrain
-absent "no --conf: no -D of the knob" "GC_TILED_RT" "$(grep '^west' "$STUB_LOG")"
-absent "no --conf: plain commit column" "+tiled_rt" "$out"
-[ -d "$T/o10/terrain" ] && ok "off and on runs share one outdir" || bad "no plain record dir beside the tagged one"
-run --dry-run --conf CONFIG_GLMARK2_GC_TILED_RT=y --conf CONFIG_GLMARK2_GC_TILED_RT=n "$T/o11" terrain
-check "--conf repeated: both passed" "-DCONFIG_GLMARK2_GC_TILED_RT=n" "$(grep '^west' "$STUB_LOG")"
+absent "no --conf: no -D of the knob" "CHAIN_OPEN_KICK" "$(grep '^west' "$STUB_LOG")"
+absent "no --conf: plain commit column" "+chain_open_kick" "$out"
+[ -d "$T/o10/terrain" ] && ok "runs with and without the option share one outdir" || bad "no plain record dir beside the tagged one"
+run --dry-run --conf CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB=n --conf CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB=off "$T/o11" terrain
+check "--conf repeated: both passed" "-DCONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB=n -DCONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB=off" "$(grep '^west' "$STUB_LOG")"
 run --dry-run --conf CONFIG_GLMARK2_FRAME_DUMP=y "$T/o12" terrain
 rc_is "--conf key outside the allowlist: refused (exit 2)" 2 "$rc"
 check "--conf refusal: the message" "not in the allowlist" "$out"
 [ ! -s "$STUB_LOG" ] && ok "--conf refused: no build, no board call" || bad "--conf refused: stub was called"
-run --dry-run --conf 'CONFIG_GLMARK2_GC_TILED_RT=y;x' "$T/o12" terrain
+run --dry-run --conf 'CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB=y;x' "$T/o12" terrain
 rc_is "--conf odd value: refused" 2 "$rc"
 run --dry-run --conf "$T/o12" terrain
 rc_is "--conf without KEY=VAL: refused" 2 "$rc"
@@ -211,46 +211,46 @@ n=$(grep -c 'x2 run' "$STUB_LOG")
 check "the failed row is in the table" "terrain	${MAIN2:0:8}	0x1001" "$out"
 absent "next scene never built" "refract" "$(grep '^west' "$STUB_LOG")"
 
-# ---- session A's run sheet (docs/notes/gc-tiled-wire.md, "The invocations") ---------------------
-# Every line of the sheet, SHA the main tip, <outdir> outside the tree. rc 0 is the script
-# accepting the arguments; the logged west line is the image's build options; the stub
-# board.sh's rd= line is the record directory name the real one derives (board.sh, RD=).
+# ---- several scenes of one commit, with and without a --conf option, one <outdir> ------------
+# rc 0 is the script accepting the arguments; the logged west line is the image's build
+# options; the stub board.sh's rd= line is the record directory name the real one derives
+# (board.sh, RD=).
 SHA=$MAIN2
 SH8=${MAIN2:0:8}
 SA=$T/sa
-sheet() { # <label> <args...>: one line of the sheet is accepted
+sheet() { # <label> <args...>: one command line is accepted
     local label=$1
     shift
     run "$@"
     rc_is "sheet: $label: accepted" 0 "$rc"
 }
-sheet 'dry-run, off, terrain shadow refract' --dry-run --commit "$SHA" "$SA/dry" terrain shadow refract
+sheet 'dry-run, plain, terrain shadow refract' --dry-run --commit "$SHA" "$SA/dry" terrain shadow refract
 w=$(grep '^west' "$STUB_LOG")
-[ "$(grep -c '^west' "$STUB_LOG")" = 3 ] && ok "sheet: dry off: three images" || bad "sheet: dry off: west calls"
-absent "sheet: dry off: no knob in any image" "GC_TILED_RT" "$w"
-check "sheet: dry off: commit column" "shadow	$SH8	0x1000" "$out"
-absent "sheet: dry off: no +tiled_rt" "+tiled_rt" "$out"
-sheet 'dry-run, on, terrain shadow refract' --dry-run --commit "$SHA" --conf CONFIG_GLMARK2_GC_TILED_RT=y "$SA/dry" terrain shadow refract
-[ "$(grep -c -- '-DCONFIG_GLMARK2_GC_TILED_RT=y' "$STUB_LOG")" = 3 ] && ok "sheet: dry on: knob in all three images" || bad "sheet: dry on: knob"
+[ "$(grep -c '^west' "$STUB_LOG")" = 3 ] && ok "sheet: dry plain: three images" || bad "sheet: dry plain: west calls"
+absent "sheet: dry plain: no option in any image" "CHAIN_OPEN_KICK" "$w"
+check "sheet: dry plain: commit column" "shadow	$SH8	0x1000" "$out"
+absent "sheet: dry plain: no tag" "+chain_open_kick" "$out"
+sheet 'dry-run, option, terrain shadow refract' --dry-run --commit "$SHA" --conf CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB=n "$SA/dry" terrain shadow refract
+[ "$(grep -c -- '-DCONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB=n' "$STUB_LOG")" = 3 ] && ok "sheet: dry option: in all three images" || bad "sheet: dry option: -D"
 for sc in terrain shadow refract; do
-    check "sheet: dry on: $sc commit column" "$sc	$SH8+tiled_rt	0x1000" "$out"
-    if [ -d "$SA/dry/$sc-tiled_rt" ] && [ -d "$SA/dry/$sc" ]; then ok "sheet: $sc off and on directories share the outdir"; else bad "sheet: $sc directories"; fi
+    check "sheet: dry option: $sc commit column" "$sc	$SH8+chain_open_kick_ab=n	0x1000" "$out"
+    if [ -d "$SA/dry/$sc-chain_open_kick_ab_n" ] && [ -d "$SA/dry/$sc" ]; then ok "sheet: $sc directories share the outdir"; else bad "sheet: $sc directories"; fi
 done
 for sc in terrain shadow refract; do
-    for arm in off on; do
-        if [ $arm = on ]; then sheet "$sc on" --commit "$SHA" --conf CONFIG_GLMARK2_GC_TILED_RT=y "$SA/run" "$sc"
-        else sheet "$sc off" --commit "$SHA" "$SA/run" "$sc"; fi
+    for arm in plain option; do
+        if [ $arm = option ]; then sheet "$sc option" --commit "$SHA" --conf CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB=n "$SA/run" "$sc"
+        else sheet "$sc plain" --commit "$SHA" "$SA/run" "$sc"; fi
         log=$(cat "$STUB_LOG")
         d=$sc
-        [ $arm = on ] && d=$sc-tiled_rt
+        [ $arm = option ] && d=$sc-chain_open_kick_ab_n
         check "sheet: $sc $arm: scene argument of the image" "CONFIG_GLMARK2_ARGS=\"-b $sc\"" "$log"
         check "sheet: $sc $arm: X2 board" "armadillo_x2/mimx8ml8/a53" "$log"
-        if [ $arm = on ]; then
-            check "sheet: $sc on: image built with the knob" "-DCONFIG_GLMARK2_GC_TILED_RT=y" "$(grep '^west' "$STUB_LOG")"
-            check "sheet: $sc on: commit column" "$SH8+tiled_rt" "$out"
+        if [ $arm = option ]; then
+            check "sheet: $sc option: image built with it" "-DCONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB=n" "$(grep '^west' "$STUB_LOG")"
+            check "sheet: $sc option: commit column" "$SH8+chain_open_kick_ab=n" "$out"
         else
-            absent "sheet: $sc off: image without the knob" "GC_TILED_RT" "$(grep '^west' "$STUB_LOG")"
-            absent "sheet: $sc off: commit column" "+tiled_rt" "$out"
+            absent "sheet: $sc plain: image without the option" "CHAIN_OPEN_KICK" "$(grep '^west' "$STUB_LOG")"
+            absent "sheet: $sc plain: commit column" "+chain_open_kick" "$out"
         fi
         [ "$(grep -c '^rd=' "$STUB_LOG")" = 5 ] && ok "sheet: $sc $arm: five runs (none, 0x1000, 0x1001, 0x1003, 0x1004)" || bad "sheet: $sc $arm: runs"
         if grep -Eq "^rd=$SA/run/$d/[0-9]{8}-[0-9]{4}-$sc-nosel-[0-9a-f]{8}\$" "$STUB_LOG"; then
@@ -259,30 +259,22 @@ for sc in terrain shadow refract; do
         absent "sheet: $sc $arm: NETBOOT_NO_WATCHDOG never set" "NNW=1" "$log"
     done
 done
-# the sheet reads <sha8> as the commit's; board.sh's is the image's sha256 (a mismatch of the note)
+# board.sh's <sha8> in a record directory is the image's sha256, not the commit's
 absent "sheet: the record dir's sha8 is the image's, not the commit's" "-nosel-$SH8" "$(grep '^rd=' "$STUB_LOG")"
-# the gl_test boots, as the sheet writes them: the two unsets, SEL, the image, logdir and name
-echo "image gc_wdog_arm: armed" > "$T/gt.bin"
-for c in 3:gt-case3-off 3:gt-case3-on 44:gt-case44-off 44:gt-case44-on 25:gt-case169-off 25:gt-case169-on; do
-    : > "$STUB_LOG"
-    env -u NETBOOT_NO_WATCHDOG -u BOARD_UART SEL="${c%%:*}" "$S/board.sh" x2 run "$T/gt.bin" "$SA/gt" "${c#*:}" > /dev/null 2>&1
-    check "sheet: SEL=${c%%:*} ${c#*:}: selector, name, no leaks" "args=x2 run $T/gt.bin $SA/gt ${c#*:} SEL=${c%%:*} NNW=unset UART=unset" "$(cat "$STUB_LOG")"
-    if [[ ${c#*:} =~ ^[A-Za-z0-9_-]+$ ]]; then ok "sheet: name ${c#*:} passes board.sh's name rule"; else bad "name ${c#*:}"; fi
-done
-# the gl_test images, DRYRUN=1 (needs no variable): first case 0 for cases 3 and 44, 144 for 169
+# the gl_test images, DRYRUN=1 (needs no variable): first case 0 and 144, plain and with an extra -D
 GB=$HERE/imx8mp-gltest-build.sh
 for img in gt0:0 gt144:144; do
-    for arm in off on; do
+    for arm in plain option; do
         args=()
-        [ $arm = on ] && args=(-DCONFIG_GL_TEST_GC_TILED_RT=y)
+        [ $arm = option ] && args=(-DCONFIG_GC_GL_TEST_MSAA=y)
         out=$(IMX8MP_BOARD=x2 DRYRUN=1 bash "$GB" "${img%%:*}-$arm" "${img#*:}" ${args[@]+"${args[@]}"} 2>&1)
         rc=$?
         rc_is "sheet: gl_test ${img%%:*} $arm: accepted" 0 "$rc"
         check "sheet: gl_test ${img%%:*} $arm: X2 board" "armadillo_x2/mimx8ml8/a53" "$out"
         check "sheet: gl_test ${img%%:*} $arm: first case" "CONFIG_GC_GL_TEST_SWEEP_FIRST=${img#*:}" "$out"
         check "sheet: gl_test ${img%%:*} $arm: watchdog option" "CONFIG_GC_BOARD_WDOG_SELF_ARM=y" "$out"
-        if [ $arm = on ]; then check "sheet: gl_test ${img%%:*} on: knob" "CONFIG_GL_TEST_GC_TILED_RT=y" "$out"
-        else absent "sheet: gl_test ${img%%:*} off: no knob" "GC_TILED_RT" "$out"; fi
+        if [ $arm = option ]; then check "sheet: gl_test ${img%%:*} option: passed on" "CONFIG_GC_GL_TEST_MSAA=y" "$out"
+        else absent "sheet: gl_test ${img%%:*} plain: no extra option" "CONFIG_GC_GL_TEST_MSAA" "$out"; fi
     done
 done
 
@@ -291,11 +283,11 @@ done
 # board.sh's run directories, build/<scene>/zephyr/zephyr.bin, table.tsv), and the ssh and
 # scp stubs --fetch is pointed at. No board, no network.
 C=$T/collect
-mkdir -p "$C/terrain" "$C/build/terrain/zephyr" "$C/shadow-tiled_rt" "$C/build/shadow-tiled_rt/zephyr"
+mkdir -p "$C/terrain" "$C/build/terrain/zephyr" "$C/shadow-chain_open_kick_ab_n" "$C/build/shadow-chain_open_kick_ab_n/zephyr"
 echo "image one gc_wdog_arm: armed" > "$C/build/terrain/zephyr/zephyr.bin"
-echo "image two, no marker" > "$C/build/shadow-tiled_rt/zephyr/zephyr.bin"
+echo "image two, no marker" > "$C/build/shadow-chain_open_kick_ab_n/zephyr/zephyr.bin"
 ISHA=$(sha256sum "$C/build/terrain/zephyr/zephyr.bin" | cut -d' ' -f1)
-JSHA=$(sha256sum "$C/build/shadow-tiled_rt/zephyr/zephyr.bin" | cut -d' ' -f1)
+JSHA=$(sha256sum "$C/build/shadow-chain_open_kick_ab_n/zephyr/zephyr.bin" | cut -d' ' -f1)
 TJUMP=$(($(date +%s) - 400))
 mkrun() { # <scene dir> <HHMM> <name> <image sha256> <sel or ''> <verdict line or ''> [snvs words]
     local d=$C/$1/20261127-$2-$3-${4:0:8}
@@ -323,7 +315,7 @@ mkrun terrain 0956 terrain-p0 "$ISHA" 0x1000 "board.sh x2 terrain-p0 rc=0 verdic
 R_P0=$RUN
 mkrun terrain 0958 terrain-p1 "$ISHA" 0x1001 "board.sh x2 terrain-p1 $NB"
 R_P1=$RUN
-mkrun shadow-tiled_rt 1003 shadow-p0 "$JSHA" 0x1000 "board.sh x2 shadow-p0 $NB" "594b0c00 1b580064 00000000"
+mkrun shadow-chain_open_kick_ab_n 1003 shadow-p0 "$JSHA" 0x1000 "board.sh x2 shadow-p0 $NB" "594b0c00 1b580064 00000000"
 R_S0=$RUN
 printf 'scene\tcommit\tselector\tverdict line\trecord words\tdecoded\tms/frame\nterrain\t0123abcd\t0x1000\t%s\t594b0c00 09c40064 00000000\t-\t2.500\n' \
     "$(sed -n 's/^verdict: //p' "$R_P0/INDEX.txt")" > "$C/table.tsv"
@@ -438,12 +430,12 @@ if [ ! -s "$STUB_LOG" ]; then ok "collect --fetch --dry-run: no ssh"; else bad "
 collect --collect "$R_P1" --dry-run
 rc_is "collect --dry-run without --fetch: usage (exit 2)" 2 "$rc"
 
-# a scene directory built with the knob: the tag, snvs.txt, and an image without the marker
+# a scene directory built with a --conf option: the tag, snvs.txt, and an image without the marker
 collect --collect "$R_S0" --commit 0123abcd
 rc_is "collect: an image without the marker: exit 3" 3 "$rc"
 check "collect: the marker's absence is named" "gc_wdog_arm: MISSING (the run's image, sha256 ${JSHA:0:8}, has no 'gc_wdog_arm: armed')" "$out"
-check "collect: +tiled_rt from the scene directory, words from snvs.txt, ms a frame" \
-    "shadow	0123abcd+tiled_rt	0x1000	board.sh x2 shadow-p0 $NB	594b0c00 1b580064 00000000	page 0: v0=100 v1=7000 v2=0 v3=0	7.000" "$out"
+check "collect: the --conf tag from the scene directory, words from snvs.txt, ms a frame" \
+    "shadow	0123abcd+chain_open_kick_ab=n	0x1000	board.sh x2 shadow-p0 $NB	594b0c00 1b580064 00000000	page 0: v0=100 v1=7000 v2=0 v3=0	7.000" "$out"
 check "collect: the snvs.txt source line" "record words: the run's snvs.txt" "$out"
 # --image: another file than the run's is not taken for it; the run's own is
 collect --collect "$R_S0" --image "$C/build/terrain/zephyr/zephyr.bin"
@@ -489,14 +481,14 @@ run "$T/o7"
 rc_is "without --collect: the jump path's usage (exit 2)" 2 "$rc"
 check "without --collect: its usage text" "usage: x2-glmark2-scenes.sh [--dry-run] [--commit <rev>]" "$out"
 
-# ---- the one-boot A/B image (CONFIG_GLMARK2_GC_TILED_RT_AB) ---------------------------------
+# ---- the one-boot A/B image (CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB) --------------------------
 # A console of the A/B image with "-b terrain -b shadow -b refract", in
 # board.sh's console.txt form ('HH:MM:SS line'), the lines as the sample's
 # printk strings make them (the numbers made up).
 AB=$T/ab-console.txt
 cat > "$AB" <<'EOF'
 10:00:01 glmark2: upstream 1234abcd (2023.01), size 800x600, args "-b terrain -b shadow -b refract"
-10:00:02 glmark2: arm=off: gc_debug_set_tiled_rt(0) (one boot, both arms; a measurement, not a score)
+10:00:02 glmark2: arm=off: gc_debug_set_chain_open_kick(0) (one boot, both arms; a measurement, not a score)
 10:00:03 glmark2-mem: entry 0 arm=off before setup: carve-out 1 MiB live
 10:00:13 [terrain] <default>: FPS: 9 FrameTime: 111.111 ms
 10:00:13 glmark2-result: arm=off [terrain] <default>: FPS: 9 FrameTime: 111.111 ms
@@ -511,7 +503,7 @@ cat > "$AB" <<'EOF'
 10:00:33 glmark2-frame: arm=off [refract] <default>: 200 frames; us per frame: gl 40000, swap 1000, show 100, other 8900, frame 50000; g 50.000 ms
 10:00:33 glmark2-picture: arm=off [refract] <default>: 800x600; probes c ff708090, tl ff000000, tr ff000000, bl ff000000, br ff000000; crc16 7777, crc16q 8888; mean 70 80 90; black no
 10:00:33 glmark2: arm=off: score 23, ran 3, failed 0, unsupported 0
-10:00:34 glmark2: arm=on: gc_debug_set_tiled_rt(1) (one boot, both arms; a measurement, not a score)
+10:00:34 glmark2: arm=on: gc_debug_set_chain_open_kick(1) (one boot, both arms; a measurement, not a score)
 10:00:44 [terrain] <default>: FPS: 10 FrameTime: 100.000 ms
 10:00:44 glmark2-result: arm=on [terrain] <default>: FPS: 10 FrameTime: 100.000 ms
 10:00:44 glmark2-frame: arm=on [terrain] <default>: 100 frames; us per frame: gl 50000, swap 1000, show 100, other 48900, frame 100000; g 100.000 ms
@@ -531,27 +523,27 @@ abc() { : > "$STUB_LOG"; out=$(cd "$T" && env -u ZEPHYR_WS -u GLMARK2_SRC bash "
 abc --ab-console "$AB" --commit "$MAIN2"
 rc_is "ab-console: exit 0" 0 "$rc"
 [ ! -s "$STUB_LOG" ] && ok "ab-console: no build, no board call" || bad "ab-console: a stub was called"
-if [ "$(grep -c "+tiled_rt=o[nf]*	" <<< "$out")" = 6 ]; then ok "ab-console: six rows"; else bad "ab-console: rows: $out"; fi
+if [ "$(grep -c "+chain_open_kick=o[nf]*	" <<< "$out")" = 6 ]; then ok "ab-console: six rows"; else bad "ab-console: rows: $out"; fi
 check "ab-console: the header" "scene	commit	selector	verdict line	record words	decoded	ms/frame" "$out"
-check "ab-console: terrain off" "terrain	${MAIN2:0:8}+tiled_rt=off	none	console only, no verdict line	-	console: 90 frames, FPS 9	111.100" "$out"
-check "ab-console: terrain on" "terrain	${MAIN2:0:8}+tiled_rt=on	none	console only, no verdict line	-	console: 100 frames, FPS 10	100.000" "$out"
-check "ab-console: shadow off" "shadow	${MAIN2:0:8}+tiled_rt=off	none	console only, no verdict line	-	console: 400 frames, FPS 40	25.000" "$out"
-check "ab-console: shadow on" "shadow	${MAIN2:0:8}+tiled_rt=on	none	console only, no verdict line	-	console: 420 frames, FPS 42	23.810" "$out"
-check "ab-console: refract off" "refract	${MAIN2:0:8}+tiled_rt=off	none	console only, no verdict line	-	console: 200 frames, FPS 20	50.000" "$out"
-check "ab-console: refract on" "refract	${MAIN2:0:8}+tiled_rt=on	none	console only, no verdict line	-	console: 210 frames, FPS 21	47.619" "$out"
-if [ "$(sed -n 's/^\([a-z]*\)\t[0-9a-f]*+tiled_rt=\(o[nf]*\)\t.*/\1-\2/p' <<< "$out" | xargs)" = \
+check "ab-console: terrain off" "terrain	${MAIN2:0:8}+chain_open_kick=off	none	console only, no verdict line	-	console: 90 frames, FPS 9	111.100" "$out"
+check "ab-console: terrain on" "terrain	${MAIN2:0:8}+chain_open_kick=on	none	console only, no verdict line	-	console: 100 frames, FPS 10	100.000" "$out"
+check "ab-console: shadow off" "shadow	${MAIN2:0:8}+chain_open_kick=off	none	console only, no verdict line	-	console: 400 frames, FPS 40	25.000" "$out"
+check "ab-console: shadow on" "shadow	${MAIN2:0:8}+chain_open_kick=on	none	console only, no verdict line	-	console: 420 frames, FPS 42	23.810" "$out"
+check "ab-console: refract off" "refract	${MAIN2:0:8}+chain_open_kick=off	none	console only, no verdict line	-	console: 200 frames, FPS 20	50.000" "$out"
+check "ab-console: refract on" "refract	${MAIN2:0:8}+chain_open_kick=on	none	console only, no verdict line	-	console: 210 frames, FPS 21	47.619" "$out"
+if [ "$(sed -n 's/^\([a-z]*\)\t[0-9a-f]*+chain_open_kick=\(o[nf]*\)\t.*/\1-\2/p' <<< "$out" | xargs)" = \
     "terrain-off terrain-on shadow-off shadow-on refract-off refract-on" ]; then
     ok "ab-console: two rows a scene, off before on, in console order"
 else bad "ab-console: row order: $out"; fi
 if [ "$(grep -c '^picture: ' <<< "$out")" = 6 ]; then ok "ab-console: one picture line a row"; else bad "ab-console: picture lines: $out"; fi
-check "ab-console: shadow on's picture" "picture: shadow ${MAIN2:0:8}+tiled_rt=on: 800x600; probes c ff405060, tl ff000000, tr ff000000, bl ff000000, br ff000000; crc16 5555, crc16q 6666; mean 40 50 60; black no" "$out"
+check "ab-console: shadow on's picture" "picture: shadow ${MAIN2:0:8}+chain_open_kick=on: 800x600; probes c ff405060, tl ff000000, tr ff000000, bl ff000000, br ff000000; crc16 5555, crc16q 6666; mean 40 50 60; black no" "$out"
 check "ab-console: the off arm's outcome" "outcome: arm=off: score 23, ran 3, failed 0, unsupported 0" "$out"
 check "ab-console: the on arm's outcome" "outcome: arm=on: score 25, ran 3, failed 0, unsupported 0" "$out"
 abc --ab-console "$AB"
-check "ab-console without --commit: console in the commit column" "terrain	console+tiled_rt=off" "$out"
+check "ab-console without --commit: console in the commit column" "terrain	console+chain_open_kick=off" "$out"
 grep -v 'glmark2-picture: arm=on .shadow' "$AB" > "$T/ab-nopic.txt"
 abc --ab-console "$T/ab-nopic.txt" --commit "$MAIN2"
-check "ab-console: a missing picture reads absent" "picture: shadow ${MAIN2:0:8}+tiled_rt=on: absent" "$out"
+check "ab-console: a missing picture reads absent" "picture: shadow ${MAIN2:0:8}+chain_open_kick=on: absent" "$out"
 sed 's/ arm=o[nf]*//' "$AB" > "$T/ab-single.txt"
 abc --ab-console "$T/ab-single.txt"
 rc_is "ab-console: a single-arm console: exit 1" 1 "$rc"
@@ -561,71 +553,52 @@ abc --ab-console "$AB" --commit HEAD
 rc_is "ab-console: --commit not hex: usage (exit 2)" 2 "$rc"
 # the jump path: one run a scene (no page selectors), the rows from console.txt
 grep -v -e '\[shadow\]' -e '\[refract\]' "$AB" > "$T/ab-terrain.txt"
-STUB_CONSOLE=$T/ab-terrain.txt run --conf CONFIG_GLMARK2_GC_TILED_RT_AB=y "$T/o20" terrain
+STUB_CONSOLE=$T/ab-terrain.txt run --conf CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB=y "$T/o20" terrain
 rc_is "ab run: exit 0" 0 "$rc"
-check "ab run: -D of the option to west" "-DCONFIG_GLMARK2_GC_TILED_RT_AB=y" "$(grep '^west' "$STUB_LOG")"
+check "ab run: -D of the option to west" "-DCONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB=y" "$(grep '^west' "$STUB_LOG")"
 n=$(grep -c 'x2 run' "$STUB_LOG")
 [ "$n" = 1 ] && ok "ab run: one board call a scene (no page selectors)" || bad "ab run: board calls: $n"
-check "ab run: off row with the verdict line" "terrain	${MAIN2:0:8}+tiled_rt=off	none	board.sh x2 terrain-nosel rc=0 verdict=done" "$out"
-check "ab run: on row with the verdict line" "terrain	${MAIN2:0:8}+tiled_rt=on	none	board.sh x2 terrain-nosel rc=0 verdict=done" "$out"
+check "ab run: off row with the verdict line" "terrain	${MAIN2:0:8}+chain_open_kick=off	none	board.sh x2 terrain-nosel rc=0 verdict=done" "$out"
+check "ab run: on row with the verdict line" "terrain	${MAIN2:0:8}+chain_open_kick=on	none	board.sh x2 terrain-nosel rc=0 verdict=done" "$out"
 check "ab run: on row's ms a frame" "console: 100 frames, FPS 10	100.000" "$out"
-check "ab run: the picture line" "picture: terrain ${MAIN2:0:8}+tiled_rt=off: 800x600; probes c ff102030" "$out"
-[ -d "$T/o20/terrain-ab_tiled_rt" ] && ok "ab run: record dir suffixed -ab_tiled_rt" || bad "ab run: no $T/o20/terrain-ab_tiled_rt"
-check "ab run: pictures.txt" "picture: terrain ${MAIN2:0:8}+tiled_rt=on" "$(cat "$T/o20/pictures.txt" 2> /dev/null)"
-run --conf CONFIG_GLMARK2_GC_TILED_RT_AB=y "$T/o21" terrain
+check "ab run: the picture line" "picture: terrain ${MAIN2:0:8}+chain_open_kick=off: 800x600; probes c ff102030" "$out"
+[ -d "$T/o20/terrain-ab_chain_open_kick" ] && ok "ab run: record dir suffixed -ab_chain_open_kick" || bad "ab run: no $T/o20/terrain-ab_chain_open_kick"
+check "ab run: pictures.txt" "picture: terrain ${MAIN2:0:8}+chain_open_kick=on" "$(cat "$T/o20/pictures.txt" 2> /dev/null)"
+run --conf CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB=y "$T/o21" terrain
 rc_is "ab run without a console: exit 0" 0 "$rc"
-check "ab run without a console: one row, tagged ab" "terrain	${MAIN2:0:8}+tiled_rt=ab	none" "$out"
+check "ab run without a console: one row, tagged ab" "terrain	${MAIN2:0:8}+chain_open_kick=ab	none" "$out"
 check "ab run without a console: the note" "ab: terrain: no arm-tagged glmark2-frame line" "$out"
-run --dry-run --conf CONFIG_GLMARK2_GC_TILED_RT_AB=y --conf CONFIG_GLMARK2_GC_TILED_RT=y "$T/o22" terrain
-rc_is "ab with the single-arm knob: refused (exit 2)" 2 "$rc"
-check "ab with the single-arm knob: the message" "exclude each other" "$out"
-[ ! -s "$STUB_LOG" ] && ok "ab refused: no build, no board call" || bad "ab refused: a stub was called"
-# ---- the chain_open_kick one-boot A/B (CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB) -----------------
-# the same console with the sample's chain_open_kick arm lines
-CK=$T/ck-console.txt
-sed -e 's/gc_debug_set_tiled_rt(/gc_debug_set_chain_open_kick(/' "$AB" > "$CK"
-abc --ab-console "$CK" --commit "$MAIN2"
-rc_is "ck-console: exit 0" 0 "$rc"
-if [ "$(grep -c "+chain_open_kick=o[nf]*	" <<< "$out")" = 6 ]; then ok "ck-console: six rows"; else bad "ck-console: rows: $out"; fi
-absent "ck-console: no tiled_rt arm tag" "+tiled_rt" "$out"
-check "ck-console: terrain off" "terrain	${MAIN2:0:8}+chain_open_kick=off	none	console only, no verdict line	-	console: 90 frames, FPS 9	111.100" "$out"
-check "ck-console: shadow on" "shadow	${MAIN2:0:8}+chain_open_kick=on	none	console only, no verdict line	-	console: 420 frames, FPS 42	23.810" "$out"
-check "ck-console: picture line names the knob" "picture: refract ${MAIN2:0:8}+chain_open_kick=on: " "$out"
+run --dry-run --conf CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB=y --conf CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB=y "$T/o22" terrain
+rc_is "ab option twice: exit 0" 0 "$rc"
+[ -d "$T/o22/terrain-ab_chain_open_kick" ] && ok "ab option twice: one suffix" || bad "ab option twice: no $T/o22/terrain-ab_chain_open_kick"
+# an A/B console whose arm lines name a knob the script does not read
+sed -e 's/gc_debug_set_chain_open_kick(/gc_debug_set_other_knob(/' "$AB" > "$T/ab-other.txt"
+abc --ab-console "$T/ab-other.txt" --commit "$MAIN2"
+rc_is "ab-console: another knob's console: exit 1" 1 "$rc"
+absent "ab-console: another knob's console: no rows" "=off" "$out"
+# ---- the chain_open_kick A/B console as a slice (CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB) ---
 CKFULL=$(printf '%s' "${MAIN2:0:8}")$(printf 'b%.0s' $(seq 32))
 CKF8=${CKFULL:0:8}
 CKS=$T/ck-slices; mkdir -p "$CKS"
-abc --ab-slice "$CK" --commit "$CKFULL" --date 2026-12-23 --suffix chainkick --out "$CKS/2026-12-23-x2-glmark2-$CKF8-chainkick" \
+abc --ab-slice "$AB" --commit "$CKFULL" --date 2026-12-23 --suffix chainkick --out "$CKS/2026-12-23-x2-glmark2-$CKF8-chainkick" \
     --verdict "board.sh x2 ck rc=0 verdict=done boot=kexec-dev"
 rc_is "ck-slice: exit 0" 0 "$rc"
 CD=$CKS/2026-12-23-x2-glmark2-$CKF8-chainkick
 check "ck-slice: terrain off row" "glmark2 terrain chain_open_kick=off	Pass	111.100" "$(cat "$CD/cases.tsv")"
 check "ck-slice: terrain on row" "glmark2 terrain chain_open_kick=on	Pass	100.000" "$(cat "$CD/cases.tsv")"
-absent "ck-slice: no gc_tiled_rt row" "gc_tiled_rt" "$(cat "$CD/cases.tsv")"
 [ "$(grep -c '^glmark2 ' "$CD/cases.tsv")" = 6 ] && ok "ck-slice: a row a scene and arm" || bad "ck-slice: rows"
 check "ck-slice: variant" "variant=chainkickab" "$(cat "$CD/slice.txt")"
 check "ck-slice: README names the knob" "CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB" "$(cat "$CD/README.md")"
 if python3 -I "$HERE/slices.py" check "$CD" > "$T/sl.out" 2>&1; then ok "ck-slice: slices.py check passes"; else bad "ck-slice: check: $(cat "$T/sl.out")"; fi
-# the jump path: the image gets the option, the directories the suffix, the A/B knobs exclude each other
-run --dry-run --conf CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB=y "$T/ock" terrain
-rc_is "ck jump: dry run exit 0" 0 "$rc"
-check "ck jump: option passed to west build" "-DCONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB=y" "$(grep '^west' "$STUB_LOG")"
-[ -d "$T/ock/terrain-ab_chain_open_kick" ] && ok "ck jump: record dir suffixed" || bad "ck jump: no $T/ock/terrain-ab_chain_open_kick"
-absent "ck jump: no tiled_rt tag" "+tiled_rt" "$out"
-run --dry-run --conf CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB=y --conf CONFIG_GLMARK2_GC_TILED_RT_AB=y "$T/ock2" terrain
-rc_is "ck jump with the tiled_rt A/B: refused (exit 2)" 2 "$rc"
-check "ck jump with the tiled_rt A/B: the message" "exclude each other" "$out"
-run --dry-run --conf CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB=y --conf CONFIG_GLMARK2_GC_TILED_RT=y "$T/ock3" terrain
-rc_is "ck jump with the single-arm knob: refused (exit 2)" 2 "$rc"
-
 # ---- the lane-z mode one-boot A/B (CONFIG_GLMARK2_GC_LANE_Z_MODE_AB, the DK) ------------------
 # the same console with the sample's lane-z arm lines: mode 0, then mode 11
 LZ=$T/lz-console.txt
-sed -e 's/gc_debug_set_tiled_rt(0)/gc_debug_set_lane_z_literals(0)/' \
-    -e 's/gc_debug_set_tiled_rt(1)/gc_debug_set_lane_z_literals(11)/' "$AB" > "$LZ"
+sed -e 's/gc_debug_set_chain_open_kick(0)/gc_debug_set_lane_z_literals(0)/' \
+    -e 's/gc_debug_set_chain_open_kick(1)/gc_debug_set_lane_z_literals(11)/' "$AB" > "$LZ"
 abc --ab-console "$LZ" --commit "$MAIN2"
 rc_is "lz-console: exit 0" 0 "$rc"
 if [ "$(grep -cE "\+lane_z_mode=(0|11)	" <<< "$out")" = 6 ]; then ok "lz-console: six rows"; else bad "lz-console: rows: $out"; fi
-absent "lz-console: no tiled_rt tag" "tiled_rt" "$out"
+absent "lz-console: no chain_open_kick tag" "chain_open_kick" "$out"
 check "lz-console: terrain off is mode 0" "terrain	${MAIN2:0:8}+lane_z_mode=0	none	console only, no verdict line	-	console: 90 frames, FPS 9	111.100" "$out"
 check "lz-console: terrain on is the arm line's mode" "terrain	${MAIN2:0:8}+lane_z_mode=11	none	console only, no verdict line	-	console: 100 frames, FPS 10	100.000" "$out"
 check "lz-console: picture line names the mode" "picture: refract ${MAIN2:0:8}+lane_z_mode=11: " "$out"
@@ -644,12 +617,12 @@ rc_is "ab-slice: exit 0" 0 "$rc"
 D=$SL/2026-12-09-x2-glmark2-$F8
 check "ab-slice: slice.txt board" "board=x2" "$(cat "$D/slice.txt")"
 check "ab-slice: slice.txt set" "set=glmark2" "$(cat "$D/slice.txt")"
-check "ab-slice: terrain off row" "glmark2 terrain gc_tiled_rt=off	Pass	111.100" "$(cat "$D/cases.tsv")"
-check "ab-slice: shadow on row" "glmark2 shadow gc_tiled_rt=on	Pass	23.810" "$(cat "$D/cases.tsv")"
-[ "$(grep -c '^glmark2 ' "$D/cases.tsv")" = 6 ] && ok "ab-slice: a row a scene and arm" || bad "ab-slice: rows"
 check "ab-slice: README names the X2" "Armadillo-X2" "$(cat "$D/README.md")"
 check "ab-slice: README holds the verdict line" "board.sh x2 ab rc=0 verdict=done" "$(cat "$D/README.md")"
 if python3 -I "$HERE/slices.py" check "$D" > "$T/sl.out" 2>&1; then ok "ab-slice: slices.py check passes"; else bad "ab-slice: slices.py check: $(cat "$T/sl.out")"; fi
+abc --ab-slice "$T/ab-other.txt" --commit "$FULL" --date 2026-12-09 --suffix other --out "$SL/2026-12-09-x2-glmark2-$F8-other"
+rc_is "ab-slice: another knob's A/B console: refused (exit 2)" 2 "$rc"
+[ ! -e "$SL/2026-12-09-x2-glmark2-$F8-other" ] && ok "ab-slice: another knob's console: nothing written" || bad "ab-slice: wrote a directory"
 # single arm: a plain console
 PL=$T/plain-console.txt
 cat > "$PL" <<'EOF'

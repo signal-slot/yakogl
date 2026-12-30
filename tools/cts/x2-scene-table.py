@@ -11,15 +11,18 @@ or a container of them: that outdir, records/x2, a scene's directory. A containe
 is walked to any depth; every directory named <YYYYMMDD-HHMM>-<name>-<sha8> (or
 ...-probe) holding a meta.txt or an INDEX.txt is one run. Each run prints one row:
 
-| commit | gc_tiled_rt | scene | ms a frame | FPS | verdict line |
+| commit | scene | ms a frame | FPS | verdict line |
+
+When a record among them carries the gc_tiled_rt knob (an earlier run: the runner no
+longer builds it), both tables have a gc_tiled_rt column after the commit(s).
 
 commit      the record directory's <sha8> (the commit its image was built from).
 gc_tiled_rt on    the console printed the sample's `glmark2: gc_tiled_rt=1` line, or a
                   parent directory carries the -tiled_rt suffix x2-glmark2-scenes.sh
-                  gives an --conf CONFIG_GLMARK2_GC_TILED_RT=y run;
+                  gave such a run;
             off   a parent carries -tiled_rt_<val> with val not y (the knob built in,
                   set off);
-            absent otherwise (the image had no knob at all: an older commit).
+            absent otherwise (the run did not use the knob).
 scene       the scene of the run: the bracketed scene of the console's glmark2 result
             line where the record has one (`[terrain] <default>: FPS: ...`), else the
             run name without its -nosel / -p<N> run suffix (x2-glmark2-scenes.sh
@@ -69,7 +72,7 @@ import sys
 RUN_RE = re.compile(r"^(\d{8})-(\d{4})-(.+)-([0-9a-f]{8}|probe)$")
 # the run-name suffix x2-glmark2-scenes.sh picks per selector: <scene>-nosel, <scene>-p<N>
 RUN_SUFFIX_RE = re.compile(r"-(nosel|p\d+)$")
-# the directory suffix --conf CONFIG_GLMARK2_GC_TILED_RT=<val> adds: -tiled_rt (val y),
+# the directory suffix of an earlier run built with the knob: -tiled_rt (val y),
 # -tiled_rt_<val> otherwise
 TILED_DIR_RE = re.compile(r"^.*-tiled_rt(?:_([A-Za-z0-9_]+))?$")
 KNOB_CONSOLE_RE = re.compile(r"\bgc_tiled_rt=1\b")
@@ -266,15 +269,21 @@ def read_run(recdir):
             "ms": ms, "fps": fps, "verdict": verdict, "stop": stop}
 
 
-def print_gain(runs, before):
+def knob_cells(knob_column, text):
+    """the gc_tiled_rt cell of a row, or nothing when the table has no such column"""
+    return "%s | " % text if knob_column else ""
+
+
+def print_gain(runs, before, knob_column):
     """the gain table: each scene's before rows (commit <before>) against its other rows.
     Scene names come from a record's meta.txt: every one goes through cell()/redact()."""
     by_scene = {}
     for r in runs:
         if r["ms"] is not None:
             by_scene.setdefault(r["scene"], []).append(r)
-    print("\n| scene | before commit | after commit | gc_tiled_rt | before ms | after ms | before / after |")
-    print("|---|---|---|---|---|---|---|")
+    print("\n| scene | before commit | after commit | %sbefore ms | after ms | before / after |"
+          % knob_cells(knob_column, "gc_tiled_rt"))
+    print("|---|---|---|---|---|---|" + ("---|" if knob_column else ""))
     unpaired = []
     for scene in sorted(set(r["scene"] for r in runs), key=str.lower):
         rows = by_scene.get(scene, [])
@@ -286,8 +295,9 @@ def print_gain(runs, before):
         b = befores[0]
         for a in afters:
             ratio = "%.2f" % (b["ms"] / a["ms"]) if a["ms"] else "-"
-            print("| %s | %s | %s | %s | %.3f | %.3f | %s |"
-                  % (cell(scene), b["sha8"], a["sha8"], a["knob"], b["ms"], a["ms"], ratio))
+            print("| %s | %s | %s | %s%.3f | %.3f | %s |"
+                  % (cell(scene), b["sha8"], a["sha8"], knob_cells(knob_column, a["knob"]),
+                     b["ms"], a["ms"], ratio))
     if unpaired:
         print("\nx2-scene-table: no pair for: %s (a measured row of %s and of another commit "
               "are both needed)." % (", ".join(cell(s) for s in unpaired), before))
@@ -328,14 +338,15 @@ def main(argv):
     runs = [read_run(r) for r in records]
     runs.sort(key=lambda r: (r["scene"].lower(), r["sha8"], KNOB_ORDER[r["knob"]], r["name"]))
 
-    print("| commit | gc_tiled_rt | scene | ms a frame | FPS | verdict line |")
-    print("|---|---|---|---|---|---|")
+    knob_column = any(r["knob"] != "absent" for r in runs)
+    print("| commit | %sscene | ms a frame | FPS | verdict line |" % knob_cells(knob_column, "gc_tiled_rt"))
+    print("|---|---|---|---|---|" + ("---|" if knob_column else ""))
     for r in runs:
         ms = "%.3f" % r["ms"] if r["ms"] is not None else "-"
         fps = "%d" % r["fps"] if r["fps"] is not None else "-"
         verdict = r["verdict"] if r["verdict"] is not None else r["stop"]
-        print("| %s | %s | %s | %s | %s | %s |"
-              % (r["sha8"], r["knob"], cell(r["scene"]), ms, fps, cell(verdict)))
+        print("| %s | %s%s | %s | %s | %s |"
+              % (r["sha8"], knob_cells(knob_column, r["knob"]), cell(r["scene"]), ms, fps, cell(verdict)))
 
     stops = [r for r in runs if r["verdict"] is None]
     if stops:
@@ -344,7 +355,7 @@ def main(argv):
               "Those rows are not measurements: the run stopped before board.sh wrote its verdict."
               % (len(stops), names))
     if before:
-        print_gain(runs, before)
+        print_gain(runs, before, knob_column)
     return 0
 
 
