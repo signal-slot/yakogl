@@ -185,7 +185,7 @@ fn words_at(gpu: u64, n: usize) -> Vec<u32> {
         assert!(off + n * 4 <= a.size, "0x{gpu:x}+{} runs off the allocation at 0x{base:x}", n * 4);
         // SAFETY: inside the allocation (checked just above).
         let b = unsafe { core::slice::from_raw_parts((a.mem.as_ptr() as *const u8).add(off), n * 4) };
-        b.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect()
+        b.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes(*c)).collect()
     })
 }
 
