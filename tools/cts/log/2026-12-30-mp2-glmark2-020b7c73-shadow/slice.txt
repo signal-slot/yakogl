@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-mp2-glmark2-020b7c73-shadow: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=glmark2
+commit=020b7c735dee6e13ca6c1780bc9b54a1457fdfb8
+date=2026-12-30
+result=cases
+value=ms
+scope=the shadow scene alone (glmark2 -b shadow), 800x600 on HDMI, frame dump, two boots; the commit that breaks the picture (owned tiled storage on by default); value is the image's own frame time (glmark2-frame) of boot 1
