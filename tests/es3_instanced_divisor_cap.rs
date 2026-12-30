@@ -34,9 +34,12 @@ use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::backend::yakogl_backend_vivante;
 
+/// Every block starts on a page: the context's own depth storage asks for it.
 unsafe extern "C" fn m_gpu_alloc(_heap: u64, size: usize, _flags: u32, out: *mut OsalGpuMem) -> i32 {
-    let mem = Box::leak(vec![0u8; size].into_boxed_slice());
-    let p = mem.as_mut_ptr();
+    const PAGE: usize = 4096;
+    let mem = Box::leak(vec![0u8; size + PAGE].into_boxed_slice());
+    let at = mem.as_ptr().align_offset(PAGE);
+    let p = mem[at..].as_mut_ptr();
     *out = OsalGpuMem { cpu: p as *mut c_void, gpu: p as u64, phys: p as u64, size, impl_: p as *mut c_void };
     0
 }
