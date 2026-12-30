@@ -518,7 +518,7 @@ the board's storage.
   board read `0x70`. The checksum differs to match. The detailed timings are
   the same.
 
-### 4.9 The cold start, 2026-12-29: DISPMIX's handshake needs the block control's bus [sources]
+### 4.9 The cold start, 2026-12-29: DISPMIX's handshake needs the block control's bus [sources][observe]
 
 **The failure.** From a cold start, on a boot chain whose U-Boot does not
 bring the display up, `imx8mn_display800` stopped with `failed at stage 2
@@ -572,8 +572,19 @@ sets are set already. The host tests' register model now gives the acknowledge
 only with the request and both bus bits, and the old order fails against it
 (`a_cold_dispmix_is_acknowledged_only_with_both_bus_bits`).
 
-**Not yet run on the board.** Whether the cold start now passes stage 2 is for
-the next display session to see.
+**On the board [observe].** On 2026-12-29 `imx8mn_display800` at commit
+`06f8cfba`, which has this order, was started twice, each time from a cold
+start (record `tools/cts/log/2026-12-29-imx8mn-display-06f8cfba/`): no `Video
+Link 0` from U-Boot, no `elcdif: running at entry`, and at the prompt
+`GPC_PU_PWRHSK` read 0x00F7FFFF, DISPMIX's request set and its acknowledge
+(bit 25) clear. Both runs passed stage 2 and came up at 800x800 from the
+panel's EDID. So the new order works on the board. The runs do not show which
+of the two waits had expired in the failed runs of 2026-12-28.
+
+The farm's camera saw the panel lit with our picture (the sample's
+`src/pattern.c`; looked at, not a pixel compare). The panel can light late: in
+one run it was still dark 8.9 s after the `up` line and lit by 31.4 s. The
+cause was not measured.
 
 ## 5. Our signal against NXP's Linux's for the same mode [sources]
 
@@ -694,9 +705,11 @@ changed to NXP's Linux's values (same sources as above, tag
   DSI/CEC bus to 0x3B; the map's contents are the same. Host test:
   `the_nxp_sequence_for_the_panels_800x800_is_linuxs`.
 
-Whether the NanoKVM now keeps its capture of our signal is not known: no
-capture or panel has seen the signal since these changes. It is for the next
-display session on the board to see.
+The panel shows our picture from an image that has these changes (2026-12-29,
+4.9, record `tools/cts/log/2026-12-29-imx8mn-display-06f8cfba/`). Whether the
+NanoKVM now keeps its capture of our signal is not known: that session did not
+use it. It is for a display session with the NanoKVM on the board's HDMI
+output to see.
 
 Still different, left as they are:
 
