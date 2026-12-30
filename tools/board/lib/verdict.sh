@@ -166,6 +166,11 @@ single_case() {
     fi
 }
 
+# records_console DIR: the console write_index's records and finish's summary
+# are read from. A board whose console goes on into another image's boot
+# redefines it (tools/board/imx8mn.sh).
+records_console() { echo "$1/console.txt"; }
+
 # verdict_line DIR: the verdict of a run, from its files alone (run and tally
 # both call it). Sets V_LINE, V_RC, V_VERDICT, V_SCAN, and V_WHY (a refusal's
 # message, else empty).
@@ -431,7 +436,8 @@ verdict_line() {
 # write_index DIR: INDEX.txt (records/README.md): the run, the verdict line,
 # the decoded records, and every file with its sha256 and line count.
 write_index() {
-    local dir=$1 f rec kind
+    local dir=$1 f rec kind own
+    own=$(records_console "$dir")
     if [ "$ROW" = DEV ]; then kind="DEV: a development run, never a row"; else kind="a row"; fi
     {
         echo "# tools/board.sh run record (driver/docs/one-method.md section 4; records/README.md)"
@@ -454,8 +460,8 @@ write_index() {
         if [ -n "$rec" ]; then
             # shellcheck disable=SC2086  # four words, three on the X2
             yrec $rec 2>&1 | sed 's/^/  /'
-        elif [ -s "$dir/console.txt" ] && grep -aq 'yk-record: ' "$dir/console.txt"; then
-            ytools record --log "$dir/console.txt" 2>&1 | sed 's/^/  /'
+        elif [ -s "$own" ] && grep -aq 'yk-record: ' "$own"; then
+            ytools record --log "$own" 2>&1 | sed 's/^/  /'
         elif [ "$REC_SINK" = bbm ]; then
             echo "  none (no BBM record was read)"
         elif [ -n "$REC_SINK" ]; then
@@ -480,7 +486,7 @@ finish() {
     write_index "$RD"
     # what the record says (the summary lines the old tryboot runner printed; every console board)
     if [ -s "$RD/console.txt" ]; then
-        plain "$RD/console.txt" | grep -aE 'Booting Zephyr|: build [0-9a-f]|deqp: (done|summary|fatal)|cases passed|recoveries: |GPU reset \(recovery|RECORD end|DONE|INCOMPLETE|STOPPED|gl_test: all: |yk-record: |ZEPHYR FATAL|RTI feeder lifetime over|: PSCI SYSTEM_RESET at ' |
+        plain "$(records_console "$RD")" | grep -aE 'Booting Zephyr|: build [0-9a-f]|deqp: (done|summary|fatal)|cases passed|recoveries: |GPU reset \(recovery|RECORD end|DONE|INCOMPLETE|STOPPED|gl_test: all: |yk-record: |ZEPHYR FATAL|RTI feeder lifetime over|: PSCI SYSTEM_RESET at ' |
             sed 's/^/  /'
     fi
     sed -n '/^records:/,/^files/p' "$RD/INDEX.txt" | sed '$d'

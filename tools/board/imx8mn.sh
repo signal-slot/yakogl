@@ -146,8 +146,10 @@
 # console.ts ("<unix time> <line>"), console.txt (derived), events.log (the
 # driver's steps, "imx8mn: <unix time> <event> [detail]"), the probe's reads,
 # and INDEX.txt; the verdict line is verdict.sh's (boot=uboot-loady, a row),
-# its boot_verdict the driver's scan of events.log. Write the log directory
-# under records/ (gitignored); the slice for the tree is made from it.
+# its boot_verdict the driver's scan of events.log, its records and result
+# line read from the image's own part of the console (console.image.txt: from
+# the 'go' to the next U-Boot SPL; console.txt stays whole). Write the log
+# directory under records/ (gitignored); the slice for the tree is made from it.
 #
 # Environment (no default for a machine or an address):
 #   BOARD_UART    the console: host:port of a raw TCP serial bridge (one
@@ -235,20 +237,42 @@ hook_imx8mn_dispatch() {
 # replaced by imx8mn_bv's, and everything after it (the record or the legacy
 # result line, the resets, the line itself) stays verdict.sh's. Refused when
 # verdict.sh no longer has the word (a silent miss would read every run as
-# unknown_boot).
+# unknown_boot). records_console is redefined too (imx8mn_own_console).
 imx8mn_verdict_learn() {
     local body
     body=$(declare -f verdict_line)
     [[ $body == *'bv=unknown_boot'* ]] ||
         die "tools/board/lib/verdict.sh's verdict_line has no 'bv=unknown_boot' any more: tools/board/imx8mn.sh (imx8mn_verdict_learn) must follow it" 2
     eval "${body/bv=unknown_boot/if [ \"\$boot\" = uboot-loady ]; then imx8mn_bv \"\$dir\"; else bv=unknown_boot; fi}"
+    records_console() { imx8mn_own_console "$1"; }
 }
 
-# imx8mn_bv DIR: verdict_line's bv (and rcc, verdict, scan, its locals) of an
-# imx8mn run: the driver's scan of events.log
+# imx8mn_own_console DIR: the image's own part of DIR's console, written to
+# DIR/console.image.txt, whose path is printed: from the typed 'go' to the first
+# 'U-Boot SPL ' at a line's start after it (the image's reset, or the
+# watchdog's), or to the end without one. After that reset the jog chain starts
+# the jog image, which prints yk-record: lines of its own. Without a 'go' the
+# file is empty. console.txt stays whole.
+imx8mn_own_console() {
+    local c=$1/console.txt
+    [ -f "$c" ] || [ ! -f "$1/console.ts" ] || c=$1/console.ts
+    if [ -f "$c" ]; then
+        tr -d '\0' < "$c" | awk '
+            /^([0-9][0-9:.]* )?u-boot=> go 0x/ { ran = 1 }
+            ran && /^([0-9][0-9:.]* )?U-Boot SPL / { over = 1 }
+            ran && !over' > "$1/console.image.txt"
+    fi
+    echo "$1/console.image.txt"
+}
+
+# imx8mn_bv DIR: verdict_line's bv (and rcc, verdict, scan, console, its
+# locals) of an imx8mn run: the driver's scan of events.log, and the console
+# cut to the image's own part, which is all that the records, the result line
+# and the legacy scan are read from
 imx8mn_bv() {
     local d=$1 p=()
     [ "$(mget probe "$d")" = 1 ] && p=(--probe)
+    console=$(imx8mn_own_console "$d")
     scan=$(imx8mn_py scan "$d/events.log" "${p[@]+"${p[@]}"}" 2>/dev/null)
     bv=$(sed -n 's/^imx8mn-scan: verdict=\([a-z_]*\).*/\1/p' <<<"$scan")
     bv=${bv:-scan_failed}
