@@ -1,0 +1,25 @@
+# one row per run shard of this slice, measured on the STM32MP257F-DK; run_ms is the layer's 'PSCI SYSTEM_RESET at <n> ms' (uptime of the image), lifetime_ms the image's CONFIG_YAKOGL_STM32MP2_LIFETIME_S, back_after_s the runner's reboot-to-ssh time, verdict the judge line's rc, verdict and result
+index	part	cases	est_ms	run_ms	lifetime_ms	lifetime_used_pct	back_after_s	pass	fail	notsupported	other	noresult	verdict
+69	4	125	12500	9818	600000	1.6	71	124	1	0	0	0	rc=4 verdict=failed result=record:APP
+70	4	125	12500	12445	600000	2.1	73	114	11	0	0	0	rc=4 verdict=failed result=record:APP
+71	4	125	12500	11791	600000	2.0	58	111	14	0	0	0	rc=4 verdict=failed result=record:APP
+72	4	125	12500	10230	600000	1.7	70	125	0	0	0	0	rc=0 verdict=done result=record:APP
+73	4	125	12500	10796	600000	1.8	57	120	5	0	0	0	rc=4 verdict=failed result=record:APP
+74	4	125	12500	12630	600000	2.1	57	124	1	0	0	0	rc=4 verdict=failed result=record:APP
+75	4	125	12500	18726	600000	3.1	61	107	18	0	0	0	rc=4 verdict=failed result=record:APP
+76	4	125	12500	17888	600000	3.0	70	98	27	0	0	0	rc=4 verdict=failed result=record:APP
+77	4	125	12500	15041	600000	2.5	70	83	42	0	0	0	rc=4 verdict=failed result=record:APP
+78	4	125	12500	14243	600000	2.4	70	103	22	0	0	0	rc=4 verdict=failed result=record:APP
+79	4	125	12500	8689	600000	1.4	52	122	3	0	0	0	rc=4 verdict=failed result=record:APP
+80	4	125	12500	12124	600000	2.0	71	114	11	0	0	0	rc=4 verdict=failed result=record:APP
+81	4	125	12500	11625	600000	1.9	57	116	9	0	0	0	rc=4 verdict=failed result=record:APP
+82	4	125	12500	15263	600000	2.5	74	106	19	0	0	0	rc=4 verdict=failed result=record:APP
+83	4	125	12500	16770	600000	2.8	59	110	15	0	0	0	rc=4 verdict=failed result=record:APP
+84	4	125	12500	18222	600000	3.0	76	105	20	0	0	0	rc=4 verdict=failed result=record:APP
+85	4	125	12500	18506	600000	3.1	70	101	24	0	0	0	rc=4 verdict=failed result=record:APP
+86	4	125	12500	7378	600000	1.2	62	122	3	0	0	0	rc=4 verdict=failed result=record:APP
+87	4	125	12500	4606	600000	0.8	47	125	0	0	0	0	rc=0 verdict=done result=record:APP
+88	4	125	12500	5369	600000	0.9	63	125	0	0	0	0	rc=0 verdict=done result=record:APP
+89	4	125	12500	4270	600000	0.7	46	125	0	0	0	0	rc=0 verdict=done result=record:APP
+90	4	125	12500	10913	600000	1.8	70	105	20	0	0	0	rc=4 verdict=failed result=record:APP
+91	4	125	12500	10727	600000	1.8	57	108	17	0	0	0	rc=4 verdict=failed result=record:APP
