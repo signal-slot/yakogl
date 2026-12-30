@@ -81,6 +81,31 @@
 //! 3.7.10): the table binds a 1x1 black stand-in of its own (a cube map's
 //! six faces for a cube binding), copied once and kept.
 //!
+//! # Rendered depth, sampled in place
+//!
+//! A depth texture whose rendered depth the GL core left in the table's
+//! hands (`GlesTextureBind::depth_id`, after `table71::depth_sampled`
+//! answered yes) has no copy: [`bind_depth`] points the texture record at
+//! the D24S8 image the jobs stored ([`DepthImage71`]). What the record says
+//! about it, from Mesa 26.2.1:
+//!
+//! * the type is DEPTH24_X8 (v3dx_format_table.c:149-150, S8_UINT_Z24_UNORM
+//!   and X8Z24_UNORM; v3d_packet.xml:357 "X low, D high"): bits 31..8 of
+//!   each word, the bits `depth_resolve` converts, the stencil byte unread.
+//!   Its return size is 32, as R32F's (:91), so the program compiled for
+//!   the R32F binding reads it as it is;
+//! * a depth type is what the sampler record's Depth Compare Function works
+//!   on; with the compare off the function is NEVER and a plain look-up
+//!   returns the depth (v3dx_state.c, create_sampler_state);
+//! * level 0 is strictly UIF whatever its size, with XOR off and UB_PAD the
+//!   image's own (v3d_packet.xml:1665-1668): the image is not
+//!   `v3d_setup_slices`'s layout, which is LT or UB-linear for a small
+//!   size, and padded or XORed for some heights. Mesa sets the same three
+//!   fields from the resource, so that a small UIF image is read as UIF
+//!   (v3dx_state.c, v3d_setup_texture_shader_state);
+//! * the swizzle stays the R32F binding's, so a program reads the same four
+//!   components from either ((d, d, d, 1) in ES 2.0, (d, 0, 0, 1) in 3.0).
+//!
 //! # No allocator
 //!
 //! The module uses no `alloc` (the product library is `no_std`, src/lib.rs):
@@ -91,14 +116,14 @@
 
 use core::ffi::{c_int, c_void};
 
-use crate::backend::{gles_texfmt_bytes, GlesTextureBind, GLES_TEXTYPE_CUBE};
+use crate::backend::{gles_texfmt_bytes, GlesTextureBind, GLES_TEXFMT_R32F, GLES_TEXTYPE_CUBE};
 use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA};
 use crate::v3d::admit71::reason;
 use crate::v3d::ffi71::{self, V3dTfu71Job};
 use crate::v3d::fill71::Refusal;
 use crate::v3d::texture::{gl_level_layered, layers as gl_layers};
 use crate::v3d::texture71::{self, Layout};
-use crate::v3d::{mip71, table71, texfill71, texglue71};
+use crate::v3d::{format71, mip71, table71, texfill71, texglue71};
 
 /// Live copies kept at once (the 4.2 table keeps its tiled copies by a
 /// byte budget; 64 covers glmark2's scenes and gl_test's texture cases).
@@ -118,7 +143,11 @@ pub const REF_MEMORY: &str = "V3D 7.1: out of GPU memory for a texture's tiled c
 pub const REF_ADDRESS: &str =
     "V3D 7.1: a texture's tiled copy is not 4 KiB aligned inside the V3D's 32-bit address space";
 pub const REF_CPP: &str = "V3D 7.1: a texture's storage texel size is not the TMU format's";
-pub const REF_DEPTH_ID: &str = "V3D 7.1: a depth texture sampled from a rendered depth buffer";
+/// A binding names rendered depth (`depth_id`) the table has no stored image
+/// of at the texture's size. The GL core left the texels stale on the
+/// table's own answer, so a copy of them would be the wrong picture.
+pub const REF_DEPTH_ID: &str =
+    "V3D 7.1: the depth buffer a depth texture was to be sampled from holds no stored depth of the texture's size";
 pub const REF_STORAGE: &str = "V3D 7.1: a texture's storage rows are not at the pitch the copy reads them at";
 
 fn refuse(why: &str) -> Refusal {
@@ -295,6 +324,16 @@ pub struct Bound71 {
     pub filled: texfill71::Filled71,
 }
 
+/// A kept D24S8 image a depth texture is sampled from (module docs,
+/// "Rendered depth, sampled in place"): one level, UIF without XOR.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DepthImage71 {
+    pub address: u32,
+    pub bytes: u32,
+    /// UIF block rows past the texture's own height (`Level 0 UB_PAD`).
+    pub ub_pad: u32,
+}
+
 /// What a copy is, for a test (`table71::texture_copies`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CopyInfo {
@@ -423,6 +462,81 @@ fn levels_of(b: &GlesTextureBind) -> u32 {
     } else {
         (u32::from(b.base_level) + 1).min(stored)
     }
+}
+
+/// Is `b` sampled from rendered depth the table keeps, and not from its
+/// texels? An incomplete texture samples the stand-in all the same.
+pub fn samples_depth_image(b: &GlesTextureBind) -> bool {
+    b.depth_id != 0 && b.incomplete == 0
+}
+
+/// The sampler half of a binding.
+fn gl_sampler(b: &GlesTextureBind) -> texglue71::GlSampler71 {
+    texglue71::GlSampler71 {
+        wrap_s: b.wrap_s,
+        wrap_t: b.wrap_t,
+        wrap_r: b.wrap_r,
+        compare_op: b.compare_op,
+        /* GL_TEXTURE_CUBE_MAP_SEAMLESS is ES 3.0's, always on there; an
+         * ES 2.0 cube keeps GL's wraps for the program's keyed face
+         * look-up (sampler71's module docs) */
+        seamless: !crate::REPORT_ES2,
+        ..texglue71::GlSampler71::filters(b.linear_filter != 0, b.min_linear != 0, b.mip_filter)
+    }
+}
+
+/// The texture half of a complete binding, its image not placed yet.
+fn gl_texture(b: &GlesTextureBind) -> texglue71::GlTexBind71 {
+    texglue71::GlTexBind71 {
+        unit: u32::from(b.unit),
+        tex_type: b.type_,
+        texfmt: b.format,
+        layers: gl_layers(b),
+        width: b.width,
+        height: b.height,
+        levels: levels_of(b),
+        base_level: u32::from(b.base_level),
+        max_level: texture71::GL_MAX_LEVEL_DEFAULT,
+        swizzle: b.swizzle,
+        no_alpha: b.no_alpha != 0,
+        bgra: b.bgra != 0,
+        depth_luminance: b.depth_luminance != 0,
+        srgb_decode: bound_srgb_decode(b),
+        incomplete: false,
+        bo_address: 0,
+    }
+}
+
+/// The two records' values of a depth texture sampled from `image`, the
+/// depth its jobs stored (module docs, "Rendered depth, sampled in place"),
+/// or a named refusal: no image, or what the R32F binding itself is refused
+/// for. `p1` as for [`Textures::bind`].
+pub fn bind_depth(
+    b: &GlesTextureBind,
+    image: Option<DepthImage71>,
+    p1: Option<u32>,
+    ver: u32,
+    iprev: u32,
+) -> Result<texfill71::Filled71, Refusal> {
+    let image = image.filter(|_| b.format == GLES_TEXFMT_R32F).ok_or_else(|| refuse(REF_DEPTH_ID))?;
+    let t = texglue71::GlTexBind71 { levels: 1, bo_address: image.address, ..gl_texture(b) };
+    let mut glued = texglue71::glue(&t, &gl_sampler(b), ver, iprev).map_err(glue_refusal)?;
+    let row = format71::row71("X8Z24_UNORM");
+    let composed = &mut glued.composed;
+    (composed.tex_type, composed.return_32, composed.row) = (row.tex_type, row.return_32, row);
+    composed.base = image.address;
+    (composed.level_0_is_strictly_uif, composed.extended) = (true, true);
+    composed.level_0_xor_enable = false;
+    composed.level_0_ub_pad = image.ub_pad;
+    composed.array_stride_64 = image.bytes / 64;
+    if let Some(p1) = p1 {
+        glued.check_return_size(p1).map_err(glue_refusal)?;
+    }
+    Ok(texfill71::Filled71 {
+        state: texfill71::state_of(&glued.composed),
+        sampler: texfill71::sampler_of(&glued.sampler_values),
+        tex: glued.composed,
+    })
 }
 
 /// Tile (`store`) or untile one level of one layer between the GL core's
@@ -636,20 +750,11 @@ impl Textures {
         ver: u32,
         iprev: u32,
     ) -> Result<Bound71, Refusal> {
-        if b.depth_id != 0 {
+        if samples_depth_image(b) {
+            /* its texels are stale: `bind_depth`'s */
             return Err(refuse(REF_DEPTH_ID));
         }
-        let smp = texglue71::GlSampler71 {
-            wrap_s: b.wrap_s,
-            wrap_t: b.wrap_t,
-            wrap_r: b.wrap_r,
-            compare_op: b.compare_op,
-            /* GL_TEXTURE_CUBE_MAP_SEAMLESS is ES 3.0's, always on there; an
-             * ES 2.0 cube keeps GL's wraps for the program's keyed face
-             * look-up (sampler71's module docs) */
-            seamless: !crate::REPORT_ES2,
-            ..texglue71::GlSampler71::filters(b.linear_filter != 0, b.min_linear != 0, b.mip_filter)
-        };
+        let smp = gl_sampler(b);
         let stand_in = b.incomplete != 0;
         let cube = b.type_ == GLES_TEXTYPE_CUBE;
         let mut t = if stand_in {
@@ -661,24 +766,7 @@ impl Textures {
             t.unit = u32::from(b.unit);
             t
         } else {
-            texglue71::GlTexBind71 {
-                unit: u32::from(b.unit),
-                tex_type: b.type_,
-                texfmt: b.format,
-                layers: gl_layers(b),
-                width: b.width,
-                height: b.height,
-                levels: levels_of(b),
-                base_level: u32::from(b.base_level),
-                max_level: texture71::GL_MAX_LEVEL_DEFAULT,
-                swizzle: b.swizzle,
-                no_alpha: b.no_alpha != 0,
-                bgra: b.bgra != 0,
-                depth_luminance: b.depth_luminance != 0,
-                srgb_decode: bound_srgb_decode(b),
-                incomplete: false,
-                bo_address: 0,
-            }
+            gl_texture(b)
         };
         /* the layout, and every refusal, before anything is copied */
         let probe = texglue71::glue(&t, &smp, ver, iprev).map_err(glue_refusal)?;

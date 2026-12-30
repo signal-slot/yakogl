@@ -147,6 +147,11 @@
 //! `return_mipmap_chain`. `samples_texel_copies` is true: a draw reads the
 //! copy made when it was recorded.
 //!
+//! A depth texture whose depth a job stored is sampled from its kept image,
+//! with no copy and no CPU resolve (`rec::depth_sampled`, table71tex's
+//! "Rendered depth, sampled in place"). Its texels' storage is still
+//! allocated (`gl::hooks::defers_depth_storage` stays no at 7.1).
+//!
 //! The path is core-only, as the rest of the recording path (`rec::tex`):
 //! a textured draw's bindings are kept in [`TEX_BINDS`] fixed slots, its
 //! program's own lists beside the masked ones in the list pool, and a job
@@ -309,6 +314,7 @@ mod rec {
     use crate::v3d::admit71::{self, FixedReason71, Reason71};
     use crate::v3d::backend::{CLEAR_FS, CLEAR_VS};
     use crate::v3d::kick::{V3dKick, V3D_KICK_MAGIC};
+    use crate::v3d::table71tex::DepthImage71;
     use crate::v3d::zskeep71::Known71;
     use crate::v3d::{attr71, ffi71, fill71, glue71, record71, state, uniform71};
 
@@ -528,6 +534,8 @@ mod rec {
         h: u32,
         mem: OsalGpuMem,
         place: glue71::DsPlace,
+        /// A draw sampled it in place ([`sampled_image`] says so once).
+        sampled: bool,
     }
 
     impl ZsBuf71 {
@@ -537,6 +545,7 @@ mod rec {
             h: 0,
             mem: OsalGpuMem::ZERO,
             place: glue71::DsPlace { gl_format: None, address: 0, memory_format: 0, height_in_ub: 0 },
+            sampled: false,
         };
 
         fn live(&self) -> bool {
@@ -599,6 +608,12 @@ mod rec {
         nds: usize,
         /// The depth/stencil buffers kept between jobs ([`ZsBuf71`]).
         zs: [ZsBuf71; ZS_BUFS],
+        /// Depth textures and their rendered depth since init
+        /// ([`super::depth_samples`]).
+        depth_direct: u32,
+        depth_resolves: u32,
+        depth_refused: u32,
+        depth_logs: u32,
         /// The refusals logged in `log_epoch`: the first `nlogged`.
         logged: [FixedReason71; LOGGED],
         nlogged: usize,
@@ -637,6 +652,10 @@ mod rec {
             ds: [(0, Known71::Untouched, Known71::Untouched); HISTORY],
             nds: 0,
             zs: [ZsBuf71::NONE; ZS_BUFS],
+            depth_direct: 0,
+            depth_resolves: 0,
+            depth_refused: 0,
+            depth_logs: 0,
             logged: [FixedReason71::empty(); LOGGED],
             nlogged: 0,
             log_epoch: 0,
@@ -1139,7 +1158,7 @@ mod rec {
             memory_format: ffi71::V3D_MEMORY_FORMAT_UIF_NO_XOR,
             height_in_ub,
         };
-        g.zs[i] = ZsBuf71 { id, w, h, mem, place };
+        g.zs[i] = ZsBuf71 { id, w, h, mem, place, sampled: false };
         /* a new buffer holds nothing GL defines */
         set_history(g, id, Known71::Untouched, Known71::Untouched);
         Ok(Some(i))
@@ -1383,13 +1402,89 @@ mod rec {
         Ok(true)
     }
 
+    /* ---- depth the jobs stored, sampled in place (the 4.2 table's `depth_sample`) -------- */
+
+    /// The kept buffers whose first sample in place is logged since init: a
+    /// board log then has a line per scene, and an application that makes a
+    /// depth texture a frame does not fill it.
+    const DEPTH_LOGS: u32 = 8;
+
+    /// The slot of the kept image the texture unit can read the depth of
+    /// object `id` from: the object's own, of the texture's size, its depth
+    /// stored by a submitted job. A `Cleared` plane is in no memory, an
+    /// `Untouched` or `Written` one is nowhere: [`depth_resolve`] answers
+    /// for those. The kept buffers are single-sampled (`max_samples` 0).
+    fn stored_depth(g: &State, id: u32, w: u32, h: u32) -> Option<usize> {
+        let i = g.zs.iter().position(|b| b.live() && b.id == id && (b.w, b.h) == (w, h))?;
+        (known(g, id).0 == Known71::Stored).then_some(i)
+    }
+
+    /// Will the next draw sample the depth of object `id` (a `w` x `h` depth
+    /// texture) from its kept image (`gl::hooks::samples_rendered_depth`)?
+    /// A reading of the history: no submit and no wait. The GL core has
+    /// submitted the kick that rendered the depth, so the history is whole;
+    /// were a draw on the object still queued it would not be, and the
+    /// answer is no (the resolve submits it).
+    ///
+    /// Yes needs nothing more of the draw: the job that stored the depth and
+    /// the one that samples it never overlap (one arena set, `start_queue`
+    /// waits), and the OSAL invalidates the texture caches before each job's
+    /// bin and render (`v3d_caches_invalidate`, driver/src/v3d/v3d_hw.c). A
+    /// kept image is freed or written by the CPU only after the queue went
+    /// and the job in flight completed (`kept_buf`, `attachment_gone`,
+    /// `seed_depth`). A draw into the depth buffer it samples is GL's
+    /// feedback loop (ES 3.0.6 4.4.4.1, undefined).
+    pub fn depth_sampled(id: u32, w: u32, h: u32) -> bool {
+        let g = g();
+        g.inited
+            && id != 0
+            && !g.open.as_ref().is_some_and(|o| o.queued != 0 && o.keys.z == id)
+            && stored_depth(g, id, w, h).is_some()
+    }
+
+    /// The image binding `b` samples its depth from, or `None` when it is
+    /// not there any more (`table71tex::REF_DEPTH_ID`).
+    fn sampled_image(g: &mut State, b: &crate::backend::GlesTextureBind) -> Option<DepthImage71> {
+        let found = stored_depth(g, b.depth_id, b.width, b.height);
+        let image = found.and_then(|i| {
+            let (z, (bytes, height_in_ub)) = (&g.zs[i], zs_layout(b.width, b.height)?);
+            Some(DepthImage71 {
+                address: z.place.address,
+                bytes: u32::try_from(bytes).ok()?,
+                ub_pad: height_in_ub - b.height.div_ceil(8),
+            })
+        });
+        let (Some(i), Some(_)) = (found, image) else {
+            g.depth_refused = g.depth_refused.wrapping_add(1);
+            return None;
+        };
+        g.depth_direct = g.depth_direct.wrapping_add(1);
+        if !core::mem::replace(&mut g.zs[i].sampled, true) && g.depth_logs < DEPTH_LOGS {
+            g.depth_logs += 1;
+            glog!(
+                "yakogl/v3d71: a {}x{} depth texture is sampled from its depth buffer (DEPTH24_X8): no CPU resolve, \
+                 no tiled copy",
+                b.width,
+                b.height
+            );
+        }
+        image
+    }
+
+    pub fn depth_samples() -> (u32, u32, u32) {
+        let g = g();
+        (g.depth_direct, g.depth_resolves, g.depth_refused)
+    }
+
     /* ---- depth the jobs stored, into the texels (the 4.2 table's `v3d_depth_resolve`) ---- */
 
     /// Write the depth object `id` holds (a depth texture's
     /// `GlesDraw::depth_id`, [`ds_keys`]'s `z`) into `w` x `h` floats at
     /// `dst`, `pitch` floats a row: `YakoglBackend::depth_resolve`, which the
-    /// GL core calls before a draw samples a depth texture a job rendered
-    /// (src/gl/texture.rs `resolve_depth`). Without it the GL core is
+    /// GL core calls before the CPU reads or writes the texels of a depth
+    /// texture a job rendered, and before a draw samples one
+    /// [`depth_sampled`] said no for (src/gl/texture.rs `resolve_depth`).
+    /// Without it the GL core is
     /// answered "nothing kept" and the draw samples the texels as they were
     /// before the depth pass (glmark2 shadow and refract: zeros).
     ///
@@ -1442,6 +1537,7 @@ mod rec {
                 let v = f32::from_bits(v);
                 // SAFETY: the caller's contract.
                 unsafe { crate::ds_retention::write_depth_texels(dst, w, h, pitch, |_, _| Some(v)) };
+                g.depth_resolves = g.depth_resolves.wrapping_add(1);
                 return 0;
             }
             Known71::Stored => {}
@@ -1485,6 +1581,7 @@ mod rec {
                 }
             }
         }
+        g.depth_resolves = g.depth_resolves.wrapping_add(1);
         0
     }
 
@@ -2923,7 +3020,7 @@ mod rec {
         use crate::backend::{GlesTextureBind, GLES_MAX_TEX_BINDS, GLES_MAX_VS_TEX_BINDS};
         #[cfg(feature = "host-test")]
         use crate::v3d::table71tex::CopyInfo;
-        use crate::v3d::table71tex::Textures;
+        use crate::v3d::table71tex::{self, Textures};
         use crate::v3d::texuni71;
         use backend71tex::{DrawTexOf, Lists71, TexBinding71};
 
@@ -2939,7 +3036,8 @@ mod rec {
         #[derive(Clone, Copy)]
         pub(super) struct QBind {
             unit: u32,
-            /// The copy's GPU address (kept for a test, [`sampled_by`]).
+            /// The sampled image's GPU address, a copy's or a kept depth
+            /// image's (kept for a test, [`sampled_by`]).
             #[cfg_attr(not(feature = "host-test"), allow(dead_code))]
             gpu: u32,
             state: ffi71::V3dTex71State,
@@ -3093,15 +3191,21 @@ mod rec {
                 let b = gl.iter().find(|b| u32::from(b.unit) == unit).unwrap_or(&none);
                 let p1 =
                     words().find(|w| w.contents == texuni71::TMU_CONFIG_P1 && w.data >> 24 == unit).map(|w| w.data);
-                let bound = g.tex.textures.bind(b, &pinned.copies[..pinned.n], p1, t.ident.ver, t.ident.iprev)?;
-                pinned.copies[pinned.n] = bound.copy;
-                pinned.n += 1;
+                let (gpu, filled) = if table71tex::samples_depth_image(b) {
+                    let filled = table71tex::bind_depth(b, sampled_image(g, b), p1, t.ident.ver, t.ident.iprev)?;
+                    (filled.state.base, filled)
+                } else {
+                    let bound = g.tex.textures.bind(b, &pinned.copies[..pinned.n], p1, t.ident.ver, t.ident.iprev)?;
+                    pinned.copies[pinned.n] = bound.copy;
+                    pinned.n += 1;
+                    (bound.gpu, bound.filled)
+                };
                 binds[g.tex.binds] = QBind {
                     unit,
-                    gpu: bound.gpu,
-                    state: bound.filled.state,
-                    sampler: bound.filled.sampler,
-                    base: backend71tex::base_size(&bound.filled),
+                    gpu,
+                    state: filled.state,
+                    sampler: filled.sampler,
+                    base: backend71tex::base_size(&filled),
                 };
                 g.tex.binds += 1;
             }
@@ -3398,6 +3502,21 @@ pub unsafe extern "C" fn v3d71_depth_resolve(id: u32, dst: *mut f32, w: u32, h: 
     unsafe { rec::depth_resolve(id, dst, w, h, pitch) }
 }
 
+/// Will the next draw sample the rendered depth of object `id`, a `w` x `h`
+/// depth texture, from the image the table keeps
+/// (`gl::hooks::samples_rendered_depth`, `rec::depth_sampled`)?
+pub fn depth_sampled(id: u32, w: u32, h: u32) -> bool {
+    rec::depth_sampled(id, w, h)
+}
+
+/// Depth textures and their rendered depth since init, as the 4.2 table's
+/// `v3d_depth_samples` counts them: the bindings sampled from the kept image
+/// in place, the CPU resolves that wrote texels, and the bindings refused
+/// because the image was not there (`table71tex::REF_DEPTH_ID`).
+pub fn depth_samples() -> (u32, u32, u32) {
+    rec::depth_samples()
+}
+
 /// The kept depth/stencil buffers live (a host test's view).
 #[cfg(feature = "host-test")]
 pub fn kept_zs() -> usize {
@@ -3423,7 +3542,7 @@ pub fn tfu_counts() -> (u32, u32) {
     rec::tfu_counts()
 }
 
-/// The GPU addresses of the copies kick `kick` samples (a host test's
+/// The GPU addresses of the copies and depth images kick `kick` samples (a host test's
 /// view; the last 64 kicks).
 #[cfg(feature = "host-test")]
 pub fn sampled_by(kick: u32) -> Option<Vec<u32>> {
