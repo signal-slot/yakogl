@@ -29,7 +29,7 @@
 //! | [`depth_format`] | the depth surface format, size and clear word per GL depth attachment (not yet used) |
 //! | [`early_z`] | the early-depth rule: whether a draw may use it and the PE_DEPTH_CONFIG and RA_EARLY_DEPTH words for it (a draw into a tiled shadow, `gc_tiled_rt`; every other draw keeps "never") |
 //! | [`shader`] | the register wiring of the two stages, the instruction cache, the uniforms |
-//! | [`storage`] | the Vivante arms of `backend::storage_current` (a GPU-generated tiled mip chain untiled before a CPU reader) and `read_texels` (an owned texture read back from its TILED resource) |
+//! | [`storage`] | the Vivante arms of `backend::storage_current` (nothing to write back) and `read_texels` (an owned texture read back from its TILED resource) |
 //! | [`texture`] | texture descriptors and sampler state |
 //! | [`owned_desc`] | the texture descriptor words of a binding whose storage is an [`owned`] TILED resource: HALIGN from its padding, the layout's stride, slice and level addresses, the companion of a 128-bit one (issue #24; nothing calls it yet) |
 //! | [`kick`] | the descriptor the OSAL's `submit()` takes |

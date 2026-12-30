@@ -18,7 +18,7 @@
 //! committed descriptors are one single-level 2D texture each
 //! (depth-view.golden, a super-tiled depth view), so nothing here is
 //! compared against a capture. A mipmapped 2D chain is also checked against
-//! `tex_layout::tiled_chain`, the W11 words the GPU mip chain samples with.
+//! `tex_layout::tex_words`, the same layout worked out on its own.
 //!
 //! gate: test host-test,gpu-vivante,shaderc-online
 #![cfg(all(feature = "host-test", feature = "gpu-vivante"))]
@@ -296,14 +296,13 @@ fn rgba32f_planes() {
 }
 
 /// The level placement, stride, slice and HALIGN of a mipmapped RGBA8 2D
-/// texture are those of `tex_layout::tiled_chain` (TILED, `rs_align`), which
-/// the GPU mip chain's descriptor already uses.
+/// texture are those of `tex_layout::tex_words` (TILED, `rs_align`).
 #[test]
 fn chain_2d_matches_tex_layout() {
     for (w0, h0, levels) in [(64, 64, 7), (100, 30, 7), (17, 5, 5), (1, 1, 1)] {
         let l = owned_layout(Kind::Tex2D, 4, w0, h0, 1, levels, 16).unwrap();
         let d = desc(&l, &bind(GLES_TEXTYPE_2D, GLES_TEXFMT_RGBA8, 0, levels));
-        let c = tex_layout::tiled_chain(&tex_layout::Input {
+        let c = tex_layout::tex_words(&tex_layout::Input {
             width: w0,
             height: h0,
             levels: levels as u32,
@@ -316,12 +315,12 @@ fn chain_2d_matches_tex_layout() {
         })
         .unwrap();
         let name = format!("{w0}x{h0}");
-        assert_eq!(w(&d.words, GC_TEXDESC_LINEAR_STRIDE), c.words.linear_stride, "{name}");
-        assert_eq!(w(&d.words, GC_TEXDESC_SLICE), c.words.slice, "{name}");
-        assert_eq!(w(&d.words, GC_TEXDESC_CONFIG1) & (0x7 << 26), c.words.config1_halign, "{name}");
-        assert_eq!(w(&d.words, GC_TEXDESC_CONFIG0) & (0x3 << 20), c.words.config0_addressing, "{name}");
+        assert_eq!(w(&d.words, GC_TEXDESC_LINEAR_STRIDE), c.linear_stride, "{name}");
+        assert_eq!(w(&d.words, GC_TEXDESC_SLICE), c.slice, "{name}");
+        assert_eq!(w(&d.words, GC_TEXDESC_CONFIG1) & (0x7 << 26), c.config1_halign, "{name}");
+        assert_eq!(w(&d.words, GC_TEXDESC_CONFIG0) & (0x3 << 20), c.config0_addressing, "{name}");
         for lv in 0..levels as u32 {
-            assert_eq!(lod(&d.words, lv) as u64, BASE + c.level[lv as usize].offset, "{name} level {lv}");
+            assert_eq!(lod(&d.words, lv) as u64, BASE + c.level_offset[lv as usize], "{name} level {lv}");
         }
     }
 }

@@ -527,7 +527,7 @@ pub fn shadow_of(spec: &Spec, busy: u64) -> u64 {
 }
 
 /// The colour TS buffer of the shadow at `shadow` (W7), `None` for any other
-/// surface (a tiled mip chain's level, W11, has none).
+/// surface.
 pub fn ts_of(shadow: u64) -> Option<u64> {
     shadows().entries.iter().flatten().find(|e| e.gpu == shadow && shadow != 0).map(|e| e.ts)
 }

@@ -2,10 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! GC7000 (i.MX8MP): the Vivante arms of the GL core's CPU texel hooks.
 //!
-//! [`gc_storage_current`] is `storage_current`: before the GL core reads or
-//! writes a texture's texels on the CPU, a mip chain the GPU generated and
-//! holds tiled (`mipmap.rs`, W11, `gc_tiled_chain`) is untiled into the
-//! linear storage.
+//! [`gc_storage_current`] is `storage_current`, asked before the GL core
+//! reads or writes a texture's texels on the CPU: no texture is written back
+//! through it.
 //!
 //! [`gc_read_texels`] is the `read_texels` hook
 //! (issue #24, docs/notes/gc-tiled-storage.md): a texture the back end owns
@@ -16,12 +15,9 @@
 use super::backend;
 use crate::backend::{GlesTextureBind, TexelRect};
 
-/// The GL core is about to touch the texels of `b` on the CPU: a mip chain
-/// held tiled (W11, `gc_tiled_chain`) is untiled into the linear storage.
-/// Any other texture is current already: nothing recorded, no wait.
-pub fn gc_storage_current(b: &GlesTextureBind) {
-    super::mipmap::tiled_to_linear_of(b.base_gpu);
-}
+/// The GL core is about to touch the texels of a texture on the CPU: nothing
+/// is written back here, nothing recorded, no wait.
+pub fn gc_storage_current(_: &GlesTextureBind) {}
 
 /// Has a kick that writes owned texture `b` not completed yet: the render
 /// that last drew into it (`b.target_kick`, the GL core's stamp) or a GPU
