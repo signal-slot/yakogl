@@ -143,7 +143,9 @@ class _Link:
                     break
                 self.con.wait([], over / self.rate, len(self.con.buf))
             self.con.send(part)
-            self.empty_at = max(now, self.empty_at) + len(part) / self.rate
+            # the bridge may have had it only when send() returned: a drain
+            # counted from before would put more than OUTSTANDING_MAX on it
+            self.empty_at = max(time.monotonic(), self.empty_at) + len(part) / self.rate
 
     def type(self, body):
         """Types a line at the shell; the console offset before it."""
