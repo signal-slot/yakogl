@@ -16,6 +16,8 @@ import re
 import sys
 
 STEPS = ["GlProgram", "GlAttribs", "GlTextures", "GlUniforms", "GlState"]
+# the buffer upload calls' steps, the last ones of the line
+UPLOAD_STEPS = ["GlMapBuffer", "GlUnmapBuffer", "GlBufferData"]
 
 
 def triple(s):
@@ -61,7 +63,7 @@ def main():
         m = re.match(r"gm2: draw-steps counted=(\d+) scopes=(\d+) untimed=(\d+) ns=(\S+)", line)
         if m:
             ns = [int(x) for x in m.group(4).split(",")]
-            parts = ", ".join(f"{s} {v / n / 1e3:.1f}" for s, v in zip(STEPS, ns))
+            parts = ", ".join(f"{s} {v / n / 1e3:.1f}" for s, v in [*zip(STEPS, ns), *zip(UPLOAD_STEPS, ns[-len(UPLOAD_STEPS):])])
             print(f"draw steps: {int(m.group(2)) / n:.1f} draws a frame; us a frame: {parts}; "
                   f"sum {sum(ns) / n / 1e3:.1f}")
     print("entry point | calls a frame | wall us a frame | cpu us a frame | v3d waits a frame | TFU jobs a frame")

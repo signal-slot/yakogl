@@ -72,10 +72,11 @@
  * per-step laps of a draw (src/core/draw_steps.rs; the OSAL adds them up, linux.c
  * osal_linux_draw_stats) over the counted frames follow, one line a run:
  *
- *   gm2: draw-steps counted=<n> scopes=<s> untimed=<u> ns=<12 comma-separated ns>
+ *   gm2: draw-steps counted=<n> scopes=<s> untimed=<u> ns=<15 comma-separated ns>
  *
- * the steps in draw_steps.rs Step order, scopes the timed scopes reported
- * (a draw each, a nested clear draw its own), untimed the laps the clock could
+ * the steps in draw_steps.rs Step order (the draw's, then the buffer upload
+ * calls'), scopes the timed draws reported (a nested clear draw is in its
+ * draw's scope; an upload call's scope is not counted), untimed the laps the clock could
  * not read (GM2_NOCLK=1 refuses it: all laps untimed, the ns zero).
  * The line is printed when the library reported any scope. On a V3D build the
  * back end's jobs submitted and CPU waits for a job (v3d_counters) over the
@@ -407,8 +408,8 @@ void osal_linux_gpu_time(uint64_t *wall_ns, uint64_t *cpu_ns, uint32_t *jobs);
 
 /* The library's draw-step totals so far (src/osal/linux.c, every build): ns
  * a step in src/core/draw_steps.rs Step order, the laps the clock could not time,
- * the timed scopes reported. False when none was reported. */
-enum { DRAW_STEPS = 12 };   /* the STEPS == 12 assert in src/core/draw_steps.rs */
+ * the timed draws reported. False when nothing was reported. */
+enum { DRAW_STEPS = 15 };   /* the STEPS == 15 assert in src/core/draw_steps.rs */
 bool osal_linux_draw_stats(uint64_t ns[DRAW_STEPS], uint32_t *untimed, uint64_t *scopes);
 
 /* The totals at the first swap and at the last counted one */

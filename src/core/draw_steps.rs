@@ -25,6 +25,13 @@
 //! [`OsalDrawStats`] stays as it is; an OSAL that reads no PMU refuses
 //! the first read (-ENOTSUP) and is not asked again.
 //!
+//! The buffer upload calls are timed the same way, each as a scope of its own
+//! under its own step ([`Call`]): glMapBufferRange and glMapBufferOES;
+//! glUnmapBuffer, its OES name and glFlushMappedBufferRange; glBufferData and
+//! glBufferSubData. Such a scope's report says so
+//! ([`OsalDrawStats::upload`]), so that a reader that counts draws leaves it
+//! out.
+//!
 //! A step's time is exclusive: a draw nested inside another step (a
 //! pending clear the GL core draws on its own) is counted under its own
 //! steps and taken out of the outer step's, and the scope is reported once,
@@ -38,7 +45,8 @@ use crate::util::Global;
 use core::sync::atomic::{AtomicUsize, Ordering};
 
 /// One timed step. The numbering is `struct osal_draw_stats` ns index:
-/// record.rs's CHECK_RUN_STEP_* are these plus [`RECORD_STEP_BASE`].
+/// record.rs's CHECK_RUN_STEP_* are the draw's ([`DRAW_STEPS`]) plus
+/// [`RECORD_STEP_BASE`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(usize)]
 pub enum Step {
@@ -92,12 +100,28 @@ pub enum Step {
     /// programs, the PPP state block, the depth-bias and scissor tables and
     /// the VDM words. Mali: the descriptors and the jobs.
     BackEmit,
+    /* The upload calls' steps, after the draw's: the record numbers the
+     * draw's only and counts these calls with its other timed GL calls
+     * (record.rs CHECK_RUN_STEP_GL_CALLS). Each is the whole call, so it
+     * includes any wait for the GPU inside it: the calls wait for no kick
+     * themselves, but the OSAL may, where it allocates or frees GPU memory
+     * (new storage, a copy on write) or writes memory the CPU has no view
+     * of. */
+    /// glMapBufferRange and glMapBufferOES.
+    GlMapBuffer,
+    /// glUnmapBuffer, glUnmapBufferOES and glFlushMappedBufferRange.
+    GlUnmapBuffer,
+    /// glBufferData and glBufferSubData.
+    GlBufferData,
 }
 
 /// How many [`Step`]s there are.
-pub const STEPS: usize = Step::BackEmit as usize + 1;
+pub const STEPS: usize = Step::GlBufferData as usize + 1;
 
-/// record.rs numbers the steps after its two the application measures
+/// How many of them are a draw's: the first ones, up to [`Step::BackEmit`].
+pub const DRAW_STEPS: usize = Step::BackEmit as usize + 1;
+
+/// record.rs numbers the draw's steps after its two the application measures
 /// itself (the other GL calls, and glDraw* outside these steps).
 pub const RECORD_STEP_BASE: u32 = 2;
 
@@ -108,10 +132,11 @@ pub struct OsalDrawStats {
     pub ns: [u64; STEPS],
     /// Laps either end of which the clock could not read.
     pub untimed: u32,
-    pub reserved: u32,
+    /// 1: the scope is a buffer upload call ([`Call`]), not a draw.
+    pub upload: u32,
 }
 /* zephyr_timing.c pins the C side to the same size: 8 * OSAL_DRAW_STEPS + 8 */
-const _: () = assert!(STEPS == 12 && core::mem::size_of::<OsalDrawStats>() == 8 * STEPS + 8);
+const _: () = assert!(STEPS == 15 && core::mem::size_of::<OsalDrawStats>() == 8 * STEPS + 8);
 
 /// The PMU counters a lap reads: [0] the cycle counter, [1..] the event
 /// counters (`OSAL_PMU_COUNTERS`, osal_internal.h).
@@ -173,7 +198,7 @@ struct Scope {
 }
 
 static SCOPE: Global<Scope> = Global::new(Scope {
-    stats: OsalDrawStats { ns: [0; STEPS], untimed: 0, reserved: 0 },
+    stats: OsalDrawStats { ns: [0; STEPS], untimed: 0, upload: 0 },
     sum: 0,
     depth: 0,
     pmu: OsalDrawPmu { count: [[0; PMU_COUNTERS]; STEPS], event: [0; PMU_COUNTERS], unread: 0 },
@@ -289,6 +314,32 @@ impl Timer {
         }
         self.pmu_at = pmu;
         self.pmu_counted = s.pmu_sum;
+    }
+}
+
+/// Times one upload call as a whole, from [`Call::start`] to the end of the
+/// guard's scope, whichever way the call returns: less what nested timers
+/// counted, under its step.
+pub struct Call {
+    timer: Timer,
+    step: Step,
+}
+
+impl Call {
+    pub fn start(step: Step) -> Call {
+        let timer = Timer::start();
+        let s = scope();
+        if s.depth == 1 {
+            s.stats.upload = 1;
+        }
+        Call { timer, step }
+    }
+}
+
+impl Drop for Call {
+    fn drop(&mut self) {
+        /* the timer's own drop, which reports, follows */
+        self.timer.lap(self.step);
     }
 }
 

@@ -102,10 +102,12 @@ GL_FRAMES = re.compile(r"^gm2: gl-frames swaps=(\d+) counted=(\d+) wall_ns=(\d+)
                        r"(?: gpu_jobs=(\d+) gpu_ns=(\d+))?$")
 # shim.c's per-step laps of a draw over the counted frames; the step names in
 # src/core/draw_steps.rs Step order (the library's own, nothing else prints them);
-# 12 is the STEPS == 12 assert there
-DRAW_STEPS = re.compile(r"^gm2: draw-steps counted=(\d+) scopes=(\d+) untimed=(\d+) ns=(\d+(?:,\d+){11})$")
+# 15 is the STEPS == 15 assert there
+DRAW_STEPS = re.compile(r"^gm2: draw-steps counted=(\d+) scopes=(\d+) untimed=(\d+) ns=(\d+(?:,\d+){14})$")
 STEP_NAMES = ("GlProgram", "GlUniforms", "GlAttribs", "GlTextures", "GlState", "GcRest", "GcDs",
               "GcTiledCopy", "GcFrame", "GcUniforms", "GcVertex", "GcEmit")
+# the buffer upload calls' steps, after the draw's
+UPLOAD_STEP_NAMES = ("GlMapBuffer", "GlUnmapBuffer", "GlBufferData")
 # GM2_GCCOST (shim.c, a GC7000 build): the counted frames' GPU waits, kicks
 # and cache maintenance, the same per entry point, the waits' callers (every
 # phase) and one line per kick (every phase)
@@ -395,15 +397,23 @@ def read_perf(path):
     return rows
 
 
+def upload_steps_lines(d):
+    """The buffer upload calls' steps, us a counted frame: not a draw's time,
+    so not in the draw steps' table or sum."""
+    o = ["`%s` %.3f" % (name, ns / d["counted"] / 1e3)
+         for name, ns in zip(UPLOAD_STEP_NAMES, d["ns"][len(STEP_NAMES):]) if ns]
+    return ["", "Buffer upload calls, us a frame: %s." % ", ".join(o)] if o else []
+
+
 def draw_steps_section(d):
     """The library's per-step laps of a draw (shim.c "gm2: draw-steps"): us a
     draw in each step over the counted frames. Starts with a blank line."""
     if not d:
         return []
     if not d["scopes"]:
-        return ["", "No draw reported its steps (%d laps untimed)." % d["untimed"]]
+        return ["", "No draw reported its steps (%d laps untimed)." % d["untimed"]] + upload_steps_lines(d)
     us = 1e3
-    total = sum(d["ns"])
+    total = sum(d["ns"][:len(STEP_NAMES)])
     if not total and d["untimed"]:
         return ["", "Draw steps: the clock was refused (GM2_NOCLK=1 or no clock): %d laps over %d draws "
                 "untimed, not measured, not zero." % (d["untimed"], d["scopes"])]
@@ -416,7 +426,7 @@ def draw_steps_section(d):
     for name, ns in zip(STEP_NAMES, d["ns"]):
         if ns:
             o.append("| `%s` | %.3f | %.1f%% |" % (name, ns / d["scopes"] / us, 100.0 * ns / total))
-    return o
+    return o + upload_steps_lines(d)
 
 
 def profile(args, g, entries, runs):

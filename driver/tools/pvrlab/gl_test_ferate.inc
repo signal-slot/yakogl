@@ -512,7 +512,7 @@ static int case_ferate(void)
 			 * time a draw in tenths of a us, over the FER_REPS timed runs */
 			static const char *const step[OSAL_DRAW_STEPS] = {
 				"gl_prog", "gl_uni", "gl_attr", "gl_tex", "gl_state", "be_rest",
-				"be_ds", "be_tex", "be_frame", "be_uni", "be_vtx", "be_emit",
+				"be_ds", "be_tex", "be_frame", "be_uni", "be_vtx", "be_emit", "map", "unmap", "buf_data",
 			};
 			char line[320];
 			int at = 0;
