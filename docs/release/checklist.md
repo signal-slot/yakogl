@@ -333,7 +333,7 @@ neither is given here; this table is read at base `7ae09845`):
 - The walked commit and its summary line are in this file's git history (`git log -- docs/release/checklist.md`).
 - Nightly `rust_eh_personality` link failure: resolved (`fce3e6aa`, `2e949ed5`); no pvr row failed.
 - Flaky row `test yakogl-mali-panthor` (plan #331, line 3): passed in this walk; its flakiness is not addressed here.
-- To repeat: run the same command with pruning on on a host with enough free disk (about 120 GB) and the inputs above present (`tools/setup-gate-host.sh --check`, `tools/cts/deps-env.sh --check`); see `docs/ci.md`. A full walk takes about 7.5 h. Unset stale `CC_aarch64_unknown_none`, `HAL_NXP_DIR` and `DEQP_GLES3_TEST_DIR` first.
+- To repeat: run the same command with pruning on on a host with enough free disk (about 120 GB) and the inputs above present (`tools/setup-gate-host.sh --check`, `tools/cts/deps-env.sh --check`); see `docs/ci.md`. A full walk takes hours. Unset stale `CC_aarch64_unknown_none`, `HAL_NXP_DIR` and `DEQP_GLES3_TEST_DIR` first.
 
 ## Decisions only the owner can make
 
