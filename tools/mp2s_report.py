@@ -14,11 +14,13 @@ record:
   count: "mp2s_left=N" of env-default.txt, "default set for N boots" of
       default.txt (the runner's output), "VERDICT: PASS N image boot(s)" of
       a verdict file; those that are there must agree;
-  image: a console log's banner of an image known to this tool (mp2_hello's;
-      tools/mp2s_session.sh writes no image name into its record).
---image / --count give what the record does not hold. With one of the two in
-neither place, or an option that contradicts the record, the tool writes no
-report: it does not guess.
+  image: the line "mp2s-session: image: <name>" of session.txt
+      (tools/mp2s_session.sh); in a record without it (an older one), a
+      console log's banner of an image known to this tool (mp2_hello's).
+--count gives a count the record does not hold. --image gives the name, and
+overrides the recorded one. With the name or the count in neither place, a
+--count that contradicts the record, or an --image that contradicts the
+console's banner, the tool writes no report: it does not guess.
 
 The report goes to stdout as Markdown:
 
@@ -77,6 +79,9 @@ COUNT_SOURCES = (
     (("default.txt",), re.compile(r"\bdefault set for ([1-9]) boots\b")),
     (VERDICT_GLOBS, re.compile(r"^VERDICT: PASS ([1-9]) image boot\(s\)")),
 )
+# The image's name as the session driver records it.
+NAME_FILE = "session.txt"
+RECORDED_IMAGE_RX = re.compile(r"^mp2s-session: image: ([A-Za-z0-9._+-]+)$")
 # Console banners by which an image names itself.
 IMAGE_BANNERS = (("mp2_hello", re.compile(r"mp2_hello: stm32mp257f_dk, console")),)
 COUNT_WORDS = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
@@ -261,9 +266,16 @@ def record_image(d, option):
         raise Refused("the console shows more than one image's banner: %s" % ", ".join(found), 3)
     if option is not None and found and option != found[0]:
         raise Refused("--image %s contradicts the console's banner of %s" % (option, found[0]), 64)
-    if option is None and not found:
+    if option is not None:
+        return option
+    for f in find(d, (NAME_FILE,)):
+        for ln in read_lines(f):
+            m = RECORDED_IMAGE_RX.match(ln.strip())
+            if m:
+                return m.group(1)
+    if not found:
         raise Refused("the record does not name the image: pass --image NAME", 3)
-    return option if option is not None else found[0]
+    return found[0]
 
 
 def build(d, env, image=None, count=None):

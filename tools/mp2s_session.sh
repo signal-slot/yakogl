@@ -6,7 +6,8 @@
 # `default <image> N` as one driver (docs/notes/stm32mp257f-dk-standalone.md,
 # "Board session procedure"). It stops at the first failing step.
 #
-#   tools/mp2s_session.sh [--dry-run] [--count N] [--image-line REGEX] IMAGE
+#   tools/mp2s_session.sh [--dry-run] [--count N] [--image-line REGEX]
+#                         [--image-name NAME] IMAGE
 #
 #   --count N          image boots, 1 to 9 (default 2); never `forever`
 #   --image-line REGEX a Python regex for a line the image prints in every
@@ -15,6 +16,13 @@
 #                      "<unix time> <line>": do not anchor it with ^. The
 #                      image's end line proves that it ran to its end, e.g.
 #                      'mp2: board: run over: PSCI SYSTEM_RESET at [0-9]+ ms'
+#   --image-name NAME  the image's name in the record (letters, digits and
+#                      . _ + -). Default: for a zephyr.bin still in its build
+#                      directory (<build>/zephyr/zephyr.bin), the last part of
+#                      APPLICATION_SOURCE_DIR in <build>/CMakeCache.txt (the
+#                      sample's directory: mp2_hello, glmark2); else IMAGE's
+#                      base name, other characters written as _. No directory
+#                      of this machine is recorded
 #
 # Steps, in order:
 #   precheck  read-only: the runner's printenv (the active copy of the SD
@@ -62,7 +70,8 @@
 #
 # Record: records/stm32mp257f-dk/<YYYYMMDD-HHMM>-standalone-<commit sha8>/
 # (gitignored): env-before.txt, boot-before.txt, raw.log, console.log, the
-# helpers' outputs, env-after.txt, boot-after.txt and session.txt.
+# helpers' outputs, env-after.txt, boot-after.txt and session.txt, whose line
+# `mp2s-session: image: <name>` tools/mp2s_report.py reads.
 #
 # Environment (nothing about a board is kept in this file):
 #   BOARD_HOST   the board's Linux for ssh, from the lease (the runner's and
@@ -112,18 +121,20 @@ P="mp2s-session:"
 COUNT=2
 IMAGE_LINE=
 WDOG_MARKER='gc_wdog_arm: armed'   # the runner's MARKER
-USAGE="usage: tools/mp2s_session.sh [--dry-run] [--count 1-9] [--image-line REGEX] IMAGE"
+USAGE="usage: tools/mp2s_session.sh [--dry-run] [--count 1-9] [--image-line REGEX] [--image-name NAME] IMAGE"
 LOGIN_RE='(^|[[:space:]])[[:alnum:]-]+ login: ?$'
 STEPS="precheck capture console runner comeback record undo env manifest"
 
 DRY=0
 IMG=
+IMG_NAME=
 usage() { echo "$P $USAGE" >&2; exit 2; }
 while [ $# -gt 0 ]; do
     case "$1" in
     --dry-run) DRY=1 ;;
     --count) [ $# -ge 2 ] || usage; COUNT=$2; shift ;;
     --image-line) [ $# -ge 2 ] && [ -n "$2" ] || usage; IMAGE_LINE=$2; shift ;;
+    --image-name) [ $# -ge 2 ] && [ -n "$2" ] || usage; IMG_NAME=$2; shift ;;
     -*) usage ;;
     *) [ -z "$IMG" ] || usage; IMG=$1 ;;
     esac
@@ -134,6 +145,21 @@ case $COUNT in
 [1-9]) ;;
 *) echo "$P --count is 1 to 9 (this driver never runs forever)" >&2; exit 2 ;;
 esac
+# the image's name for the record: a name, never a path
+if [ -n "$IMG_NAME" ]; then
+    case $IMG_NAME in
+    *[!A-Za-z0-9._+-]*) echo "$P --image-name is letters, digits and . _ + -" >&2; exit 2 ;;
+    esac
+else
+    dir=$(cd "$(dirname -- "$IMG")" 2>/dev/null && pwd)
+    if [ "${IMG##*/}" = zephyr.bin ] && [ "${dir##*/}" = zephyr ] && [ -r "${dir%/*}/CMakeCache.txt" ]; then
+        app=$(sed -n 's/^APPLICATION_SOURCE_DIR:[A-Z]*=//p' "${dir%/*}/CMakeCache.txt" | head -n 1)
+        app=${app%/}
+        IMG_NAME=${app##*/}
+    fi
+    [ -n "$IMG_NAME" ] || IMG_NAME=$(basename -- "$IMG")
+    IMG_NAME=${IMG_NAME//[!A-Za-z0-9._+-]/_}
+fi
 RECORD_ARGS=()
 if [ -n "$IMAGE_LINE" ]; then
     # refused here, not by the record check after the boots
@@ -238,6 +264,7 @@ finish() {
     trap - EXIT
     if [ -n "$WPID" ]; then kill "$WPID" 2>/dev/null; wait "$WPID" 2>/dev/null; WPID=; fi
     {
+        say "image: $IMG_NAME"
         for s in $STEPS; do say "step $s: ${ST[$s]}"; done
         if [ -n "$NEEDS" ]; then
             say "NEEDS PERSON: $NEEDS"
@@ -277,6 +304,7 @@ else
     mkdir -p "$REC" || { echo "$P cannot create $REC" >&2; exit 2; }
 fi
 echo "# record directory: $REC"
+echo "# image name: $IMG_NAME"
 
 # (1) precheck, read-only on the board: a refusal changes nothing
 rcap "$REC/env-precheck.txt" || fail precheck

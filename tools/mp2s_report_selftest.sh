@@ -27,6 +27,9 @@
 #     default.txt or from --count, the image from --image; both draft comments
 #     name them; "boots left 2" gone -> exit 3; neither in the record nor
 #     given -> exit 3 and no report; a contradicting option -> exit 64;
+#   - session.txt's "mp2s-session: image:" line: that name is reported, also
+#     over the console's banner; --image overrides it; a record without the
+#     line is reported as before (the banner, or --image);
 #   - usage errors -> exit 64.
 #
 # A tools/check.sh row for this selftest waits for plan #341, so it is run
@@ -270,6 +273,32 @@ run other-noleft2 3 --image glmark2-es2 "$D"
 has other-noleft2 "- missing: console line 'boots left 2'"
 has other-noleft2 'Result: incomplete record.'
 run banner-contradicted 64 --image glmark2-es2 "$R/$NAME"
+
+# the name the session driver recorded in session.txt
+D=$T/named/20261116-1026-standalone-1556113d
+mkrec "$D"
+sed -i 's/mp2_hello: stm32mp257f_dk, console usart2 at 115200 baud/mp2: board: run over: PSCI SYSTEM_RESET at 900 ms/' "$D/console.log"
+printf 'mp2s-session: image: glmark2\nmp2s-session: step precheck: ok\nmp2s-session: PASS\n' >"$D/session.txt"
+run named 0 "$D"
+has named '`default glmark2 2`'
+has named '> Result: met.'
+run named-override 0 --image gl_test "$D"
+has named-override '`default gl_test 2`'
+hasnt named-override 'glmark2'
+sed -i '/: image: /d' "$D/session.txt"
+run unnamed 3 "$D"
+hasnt unnamed '.'
+run unnamed-option 0 --image gl_test "$D"
+has unnamed-option '`default gl_test 2`'
+# without the line, the console's banner names the image as before
+D=$T/oldrec/20261116-1027-standalone-1556113d
+mkrec "$D"
+printf 'mp2s-session: step precheck: ok\nmp2s-session: PASS\n' >"$D/session.txt"
+run oldrec 0 "$D"
+has oldrec '`default mp2_hello 2`'
+echo 'mp2s-session: image: zephyr.bin' >>"$D/session.txt"
+run named-banner 0 "$D"
+has named-banner '`default zephyr.bin 2`'
 
 # usage
 run usage-count 64 --count 0 "$R/$NAME"
