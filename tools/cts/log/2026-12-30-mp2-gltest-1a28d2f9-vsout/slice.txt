@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-mp2-gltest-1a28d2f9-vsout: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=gltest
+commit=1a28d2f910467a4fd2b6e661d4493aa51b698034
+date=2026-12-30
+result=cases
+variant=vsout
+scope=gl_test cases 262 vsfscost and 97 varyings15, each three times in one boot (VS_HALTI5_UNK008A0: Mesa's word, the quarter, Mesa's word) on the STM32MP257F-DK; image "default" two boots, image "mode1" (the same with the lane-z knob preset to mode 1 by a session-only module, so that the shaders have the GC7000UL's instruction counts) one boot; README.md has the commands, the verdict lines and the readings
