@@ -448,9 +448,10 @@ const REOPENED: PassError =
     PassError::Refused { pass: "from_ir", shape: "a variable named after its piece was lowered" };
 
 /// Whether `e` is the translation's request to be made again without
-/// pieces (`pieces` false of [`shader_of_owned`]).
+/// pieces (`pieces` false of [`shader_of_owned`]). By value: a constant's
+/// text has no single address, a crate that inlines this may hold a copy.
 pub fn reopened(e: &PassError) -> bool {
-    matches!((e, REOPENED), (PassError::Refused { shape: a, .. }, PassError::Refused { shape: b, .. }) if core::ptr::eq(*a, b))
+    *e == REOPENED
 }
 
 /// Host tests: every translation with pieces asks to be made again
