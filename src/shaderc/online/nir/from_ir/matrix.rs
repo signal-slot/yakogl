@@ -219,14 +219,13 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     }
 
     /// The temporary of `bits` bits the terms of the product `root` read
-    /// its vector `vec` from, one that is no variable's read: the products
-    /// inside it are flattened first (ir_expression_flattening.cpp:62-79),
-    /// and a vector that is one of them whole, a grafted local's, is its
-    /// `flattening_tmp`, a variable; any other is stored in a
+    /// its vector `vec` from, one that is no variable's read, after the
+    /// products inside it ([`Tx::held_products`]): a vector that is one of
+    /// them whole, a grafted local's, is its `flattening_tmp`, a variable;
+    /// any other is stored in a
     /// `mat_op_to_vec` (lower_mat_op_to_vec.cpp:329-354).
     fn expression_vector(&mut self, root: ValueId, vec: ValueId, bits: u8) -> Result<VarId, PassError> {
         let m = self.m;
-        self.held_products(root)?;
         let comps = self::width(m, vec);
         if let Chain::DeferGraft { graft, .. } = self.chain[vec.0 as usize] {
             if let Some(&Op::StoreLocal { src, .. }) = m.instr(IrInstr(graft.get())) {
@@ -360,27 +359,22 @@ impl<'a> Tx<'_, '_, '_, 'a> {
          * it, no dereference, which `do_mat_op_to_vec` stores in a
          * `mat_op_to_vec` temporary (:385-412) and reads at each term */
         let widened = reread && self.half_vector(&vec_op);
-        let vec_var = if let Some(&Chain::Root(k)) = self.chain.get(vec.0 as usize) {
-            /* `(m * n) * v`, which GLSL's opt_algebraic rewrites as
-             * `m * (n * v)` (opt_algebraic.cpp:240-252) as the front end
-             * does: the inner product is flattened first (the flattening
-             * visitor leaves the operand before the expression,
-             * ir_expression_flattening.cpp:62-79) and the outer one reads
-             * its temporary, a variable */
-            self.mat_vec(vec, k)?
-        } else if widened {
-            let t = self.temp("mat_op_to_vec", self::width(m, vec), 0)?;
-            self.convert_vector(t, vec_op, NirOp::F2f32)?;
-            t
-        } else if reread {
-            VarId::NONE
-        } else {
-            /* the vector's own values, made in its mat_op_to_vec
-             * assignment ([`Chain::DeferVec`]) */
-            self.expression_vector(root, vec, 32)?
+        /* `(m * n) * v`, which GLSL's opt_algebraic rewrites as `m * (n *
+         * v)` (opt_algebraic.cpp:240-252) as the front end does: the inner
+         * product is flattened first (the flattening visitor leaves the
+         * operand before the expression, ir_expression_flattening.cpp
+         * :62-79) and the outer one reads its temporary, a variable */
+        let inner = match self.chain.get(vec.0 as usize) {
+            Some(&Chain::Root(k)) => Some(self.mat_vec(vec, k)?),
+            _ => None,
         };
+        if inner.is_none() && !reread {
+            self.held_products(root)?;
+        }
         /* a 16-bit matrix read by the 32-bit product: `f162f` of it, an
-         * expression flattened first (precision.rs `convert_matrix`) */
+         * expression flattened first (precision.rs `convert_matrix`), ahead
+         * of the vector's own `mat_op_to_vec` and after the products in
+         * the vector (ir_expression_flattening.cpp:62-79) */
         let (_, rows, mcols) = float_type(m.uniforms[u].gl_type).ok_or(shape("a matrix product"))?;
         /* a structure uniform's member is 32-bit, its columns its chain's
          * (struct_uniforms.rs) */
@@ -396,6 +390,19 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 (16, false) => Some(self.convert_matrix(mvar, mcols, 32)?),
                 _ => None,
             }
+        };
+        let vec_var = if let Some(t) = inner {
+            t
+        } else if widened {
+            let t = self.temp("mat_op_to_vec", self::width(m, vec), 0)?;
+            self.convert_vector(t, vec_op, NirOp::F2f32)?;
+            t
+        } else if reread {
+            VarId::NONE
+        } else {
+            /* the vector's own values, made in its mat_op_to_vec
+             * assignment ([`Chain::DeferVec`]) */
+            self.expression_vector(root, vec, 32)?
         };
         let result = self.temp("flattening_tmp", width, 0)?;
         let deref = self.lhs(result)?;
@@ -519,6 +526,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 self.uniform_var(u, rows, mcols, BaseType::Float)?
             }
         };
+        if expression {
+            self.held_products(root)?;
+        }
         let mat = if mvar.is_none() {
             /* an input is a 32-bit variable (nir_lower_mediump_io narrows
              * it later) */
