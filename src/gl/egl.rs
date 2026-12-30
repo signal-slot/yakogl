@@ -260,7 +260,9 @@ struct EglSurface {
     /// Mesa's st_manager.c:470-503 allocates it with the framebuffer too).
     /// One for every colour buffer of a double-buffered window: the GPU runs
     /// the frames in order, and the contents are undefined after a swap (EGL
-    /// 1.5 3.10.1). ZERO where the back end keeps the plane itself.
+    /// 1.5 3.10.1). A 4x surface's holds its samples, twice the width and
+    /// height (`framebuffer::ms_depth_scale`). ZERO where the back end keeps
+    /// the plane itself.
     depth: OsalGpuMem,
     /// EGL_CONFIG_ID of the config it was created with.
     config_id: u8,

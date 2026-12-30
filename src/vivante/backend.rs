@@ -1269,7 +1269,8 @@ impl OwnedDepth {
 /// not, and when the shape cannot be drawn in place, named once in the log
 /// (the draw is refused then, `draw_one`): the PE has one D24S8 surface, so
 /// a stencil attachment other than the depth image itself has nowhere to go; a
-/// 4x draw would want a surface twice the size; a colour target larger than
+/// multisampled image drawn single-sampled ([`owned_depth_scale`]); a colour
+/// target larger than
 /// the image's padded size would make the PE write past it, into the next
 /// layer or level; a pitch or address the PE cannot take. The address is on
 /// the layout's base alignment (`owned::SUPER_BASE_ALIGN`, as every level and
@@ -1279,12 +1280,13 @@ pub(super) fn owned_depth(gl: &GlesDraw) -> Option<OwnedDepth> {
     if gl.depth_owned_gpu == 0 {
         return None;
     }
-    let rows = gl.ds_h.div_ceil(super::owned::SUPER_PAD) * super::owned::SUPER_PAD;
+    let k = owned_depth_scale(gl);
+    let rows = (gl.ds_h * k).div_ceil(super::owned::SUPER_PAD) * super::owned::SUPER_PAD;
     let why = if gl.depth_id != 0 && gl.stencil_id != 0 && gl.stencil_id != gl.depth_id {
         "its stencil attachment is another object"
-    } else if ms_scale(gl) != 1 {
-        "the draw is multisampled"
-    } else if gl.target_w.min(gl.ds_w) > gl.depth_owned_pitch / 4 || gl.target_h.min(gl.ds_h) > rows {
+    } else if ms_scale(gl) != k {
+        ms_depth_refusal(gl)
+    } else if gl.target_w.min(gl.ds_w) * k > gl.depth_owned_pitch / 4 || gl.target_h.min(gl.ds_h) * k > rows {
         "the depth image is smaller than its own padded size"
     } else if gl.depth_owned_pitch == 0
         || !gl.depth_owned_pitch.is_multiple_of(4 * super::owned::SUPER_PAD)
@@ -1421,6 +1423,51 @@ fn owned_mrt_ez(gl: &GlesDraw) -> bool {
     g().depth_layout == Layout::SuperTiled
         && owned_mrt(gl).is_some()
         && hw_target_list(gl).list().first().is_some_and(|t| t.plane == 0 && slot_owned(gl, t.slot))
+}
+
+/// The factor each side of this draw's owned depth/stencil image
+/// (`GlesDraw::depth_owned_gpu`) is stored at: 2 when the framebuffer is
+/// multisampled, 1 otherwise. The GL core lays a multisampled depth or
+/// stencil renderbuffer, and the depth of a multisampled window, out at
+/// twice the width and height (gl/framebuffer.rs `ms_depth_scale`), as
+/// Mesa's etnaviv keeps a multisampled resource's samples inside its own
+/// allocation (etnaviv_resource.c `setup_miptree` with
+/// `translate_samples_to_xyscale`'s 2 x 2 for 4 samples); every attachment
+/// of a complete framebuffer has the framebuffer's count, so
+/// `GlesDraw::samples` says which the image is.
+pub(super) fn owned_depth_scale(gl: &GlesDraw) -> u32 {
+    if gl.samples > 1 {
+        2
+    } else {
+        1
+    }
+}
+
+/// Why a draw whose owned depth/stencil image holds four samples a pixel
+/// is refused: it would be drawn single-sampled ([`ms_scale`] 1). Mesa has
+/// no such draw: a multisampled surface is always rendered multisampled,
+/// its depth addressed at the surface's own size. Drawn single-sampled the
+/// image would hold one sample a pixel in some draws and four in others,
+/// which only a second surface and a table of which one is current could
+/// follow (what `ds_cache`'s scale 1 and scale 2 surfaces were). The colour
+/// side decides ([`ms_via_scratch`]), so the reason is its.
+fn ms_depth_refusal(gl: &GlesDraw) -> &'static str {
+    if fbo_draw(gl) {
+        match super::msaa_fbo::unsupported(gl, hw_target_list(gl).n) {
+            Some("no colour target") => "it is multisampled and the draw has no colour target to keep samples for",
+            Some("more than one colour target") => {
+                "it is multisampled and a draw of several colour targets is single-sampled"
+            }
+            Some(_) => "it is multisampled and the colour target cannot be drawn 4x",
+            None => "it is multisampled and the draw is not",
+        }
+    } else if !msaa_on() {
+        "it is multisampled and 4x drawing is off"
+    } else if !ms_resolvable(gl) {
+        "it is multisampled and the target is not a resolve size (width a multiple of 16, height of 4)"
+    } else {
+        "it is multisampled and the draw is not"
+    }
 }
 
 /// The early-depth decision of this draw: [`tiled_ez`], else "never"; and

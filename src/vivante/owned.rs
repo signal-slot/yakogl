@@ -55,6 +55,17 @@
 //! depth-stencil 2D texture, cube and 2D array (`gl::texture::owned_question`)
 //! and binds such a texture as `GLES_TEXBIND_OWNED_DEPTH`.
 //!
+//! A multisampled depth or stencil image (a 4x renderbuffer, a 4x window's
+//! depth) is the same layout asked for at twice the width and height: Mesa
+//! lays a multisampled resource's level out at `width * xscale` x
+//! `height * yscale` texels in its own allocation (`setup_miptree`'s
+//! `msaa_xscale`, `msaa_yscale`; `translate_samples_to_xyscale` gives 2 x 2
+//! for 4 samples). A pixel's four samples are the 2 x 2 block of texels at
+//! (2x, 2y), the top-left one its first sample; the pixel engine draws into
+//! it in place (`backend::owned_depth`), and the GL core reads sample 0 and
+//! writes all four through the same rectangle functions
+//! (gl/framebuffer.rs `ms_depth_scale`, `owned_read`, `owned_write`).
+//!
 //! Every build owns these textures: the hook in `crate::backend` gives the
 //! answer whenever the installed table is the GC7000's (a host test on a
 //! stand-in table keeps the linear chain). There is no switch.

@@ -207,14 +207,34 @@ static WINDOW_DEPTH: Global<[WindowDepth; MAX_CONTEXTS]> =
 /// depth renderbuffer ([`rb_owned_layout`]), as Mesa's state tracker gives a
 /// window framebuffer a depth/stencil resource of its own beside the window
 /// system's colour (st_manager.c:470-503). `None` where the back end keeps
-/// the plane itself: every other back end, the GC7000 while
-/// `vivante::owned` is off, and a multisampled window.
+/// the plane itself: every other back end, and the GC7000 while
+/// `vivante::owned` is off. A multisampled window's (`samples` above 1, the
+/// 4x config) holds its samples: the level is [`ms_depth_scale`] times the
+/// window's size each way.
 pub(super) fn window_depth_layout(w: u32, h: u32, samples: u8) -> Option<super::hooks::OwnedLayout> {
-    if samples > 1 || w == 0 || h == 0 {
+    if w == 0 || h == 0 {
         return None;
     }
-    let o = super::hooks::owned_layout(backend::GLES_TEXTYPE_2D, backend::GLES_TEXFMT_D24S8, w, h, 1, 1)?;
+    let k = ms_depth_scale(samples);
+    let o = super::hooks::owned_layout(backend::GLES_TEXTYPE_2D, backend::GLES_TEXFMT_D24S8, w * k, h * k, 1, 1)?;
     (o.levels == 1 && o.level[0].pitch != 0).then_some(o)
+}
+
+/// The factor each side of a depth/stencil image of `samples` samples is
+/// stored at when the back end owns its layout: 2 for a multisampled one
+/// (the stored counts are 0, 1 and 4), 1 otherwise. Mesa's etnaviv gives a
+/// multisampled resource its samples inside its own allocation, the level
+/// laid out at `width * xscale` x `height * yscale` texels
+/// (etnaviv_resource.c `setup_miptree`, etnaviv_translate.h
+/// `translate_samples_to_xyscale`: 4 samples are 2 x 2). A pixel's four
+/// samples are the 2 x 2 block of texels at (2x, 2y); the top-left one is
+/// its first sample.
+pub(super) fn ms_depth_scale(samples: u8) -> u32 {
+    if samples > 1 {
+        2
+    } else {
+        1
+    }
 }
 
 /// `mem`, allocated for [`window_depth_layout`], is the depth and stencil of
@@ -547,7 +567,11 @@ fn rb_depth_question(internalformat: GLenum) -> Option<u8> {
 /// D24S8 for depth and stencil (issue #24,
 /// docs/notes/gc-tiled-storage.md); every other back end answers `None`,
 /// and so does the GC7000 while `vivante::owned` is off. A multisampled
-/// renderbuffer and an EGLImage's storage (`external`) are never asked.
+/// depth or stencil renderbuffer (more than one sample stored) is asked
+/// about at [`ms_depth_scale`] times its size each way: its samples are in
+/// its own storage. A multisampled colour renderbuffer, one that stores one
+/// sample (`GL_RENDERBUFFER_SAMPLES` 1) and an EGLImage's storage
+/// (`external`) are never asked.
 /// Asked again whenever needed, as for a texture: the answer reads only
 /// what the storage fixes.
 pub(super) fn rb_owned_layout(rb: &GlRenderbuffer) -> Option<super::hooks::OwnedLayout> {
@@ -555,11 +579,13 @@ pub(super) fn rb_owned_layout(rb: &GlRenderbuffer) -> Option<super::hooks::Owned
 }
 
 fn rb_owned_layout_of(f: GLenum, w: u32, h: u32, samples: u8, external: bool) -> Option<super::hooks::OwnedLayout> {
-    if samples != 0 || external || w == 0 || h == 0 {
+    let colour = is_color_format(f);
+    if external || w == 0 || h == 0 || samples == 1 || (samples != 0 && colour) {
         return None;
     }
-    let question = if is_color_format(f) { rb_owned_texfmt(f)? } else { rb_depth_question(f)? };
-    let o = super::hooks::owned_layout(backend::GLES_TEXTYPE_2D, question, w, h, 1, 1)?;
+    let question = if colour { rb_owned_texfmt(f)? } else { rb_depth_question(f)? };
+    let k = ms_depth_scale(samples);
+    let o = super::hooks::owned_layout(backend::GLES_TEXTYPE_2D, question, w * k, h * k, 1, 1)?;
     (o.levels == 1 && o.level[0].pitch != 0).then_some(o)
 }
 
@@ -581,8 +607,9 @@ fn rb_owned_bind(c: &GlContext, ri: usize) -> backend::GlesTextureBind {
         layers: 1,
         base_gpu: rb.mem.gpu,
         cpu: rb.mem.cpu as *const c_void,
-        width: rb.width,
-        height: rb.height,
+        /* the level as it is laid out: a multisampled one's samples */
+        width: rb.width * ms_depth_scale(rb.samples),
+        height: rb.height * ms_depth_scale(rb.samples),
         bytes: u32::try_from(rb.mem.size).unwrap_or(u32::MAX),
         mip_levels: 1,
         owned,
@@ -603,8 +630,9 @@ fn window_depth_bind(c: &GlContext) -> backend::GlesTextureBind {
         layers: 1,
         base_gpu: mem.gpu,
         cpu: mem.cpu as *const c_void,
-        width: c.target_w,
-        height: c.target_h,
+        /* as a multisampled renderbuffer's: the level holds the samples */
+        width: c.target_w * ms_depth_scale(c.default_samples),
+        height: c.target_h * ms_depth_scale(c.default_samples),
         bytes: u32::try_from(mem.size).unwrap_or(u32::MAX),
         mip_levels: 1,
         owned: backend::GLES_TEXBIND_OWNED_DEPTH,
@@ -646,10 +674,65 @@ pub(super) fn owned_texel_bytes(c: &GlContext, img: &OwnedImage) -> u32 {
 /// # Safety
 /// `dst` holds `r.h` rows of `r.w` texels of the image's format,
 /// `dst_pitch` bytes apart; `r` lies inside the level and layer.
+///
+/// A multisampled depth or stencil image ([`owned_image_scale`] 2) gives
+/// each pixel's first sample, the texel at (2x, 2y) of its level: what ES
+/// 3.0 4.3.2 lets a depth or stencil resolve take; `r` and `dst` are in
+/// pixels.
 pub(super) unsafe fn owned_read(c: &GlContext, img: &OwnedImage, r: &backend::TexelRect, dst: *mut u8, dst_pitch: u32) {
     let b = owned_image_bind(c, img, true);
-    // SAFETY: the caller's contract is the hook's.
-    unsafe { super::hooks::read_texels(&b, r, dst, dst_pitch) }
+    let k = owned_image_scale(c, img);
+    if k == 1 {
+        // SAFETY: the caller's contract is the hook's.
+        unsafe { super::hooks::read_texels(&b, r, dst, dst_pitch) };
+        return;
+    }
+    let esz = ms_element_bytes(r.aspect);
+    let mut row = [0u8; MS_ROW_PIXELS * 2 * 8];
+    for y in 0..r.h {
+        let mut x = 0;
+        while x < r.w {
+            let n = (r.w - x).min(MS_ROW_PIXELS as u32);
+            let part = backend::TexelRect { x: (r.x + x) * k, y: (r.y + y) * k, w: n * k, h: 1, ..*r };
+            // SAFETY: `row` holds one row of `n * k` texels of the aspect
+            // (at most MS_ROW_PIXELS * 2 of 8 bytes); the rectangle lies
+            // inside the level, `k` times the caller's each way.
+            unsafe { super::hooks::read_texels(&b, &part, row.as_mut_ptr(), row.len() as u32) };
+            for i in 0..n as usize {
+                // SAFETY: the caller's contract: pixel (x + i, y) of `dst`.
+                unsafe {
+                    let to = dst.add(y as usize * dst_pitch as usize + (x as usize + i) * esz);
+                    core::ptr::copy_nonoverlapping(row.as_ptr().add(i * k as usize * esz), to, esz);
+                }
+            }
+            x += n;
+        }
+    }
+}
+
+/// Pixels of a multisampled image [`owned_read`] and [`owned_write`] move
+/// at a time, through a buffer on the stack.
+const MS_ROW_PIXELS: usize = 64;
+
+/// The factor owned image `img` is stored at ([`ms_depth_scale`]): 2 for a
+/// multisampled depth or stencil renderbuffer and for a multisampled
+/// window's depth, 1 for every other image.
+fn owned_image_scale(c: &GlContext, img: &OwnedImage) -> u32 {
+    match img.obj {
+        OwnedObj::Texture(_) => 1,
+        OwnedObj::Renderbuffer(ri) => ms_depth_scale(c.objs_ref().renderbuffers[ri].samples),
+        OwnedObj::WindowDepth => ms_depth_scale(c.default_samples),
+    }
+}
+
+/// Bytes of one element of an owned depth image's `aspect` on the GL core's
+/// side of the texel hooks ([`backend::TexelAspect`]).
+fn ms_element_bytes(aspect: backend::TexelAspect) -> usize {
+    match aspect {
+        backend::TexelAspect::Depth => 4,
+        backend::TexelAspect::Stencil => 1,
+        backend::TexelAspect::Both => 8,
+    }
 }
 
 /// Write rectangle `r` of owned image `img` from `src` (rows `src_pitch`
@@ -668,8 +751,39 @@ pub(super) unsafe fn owned_write(
     src_pitch: u32,
 ) {
     let b = owned_image_bind(c, img, false);
-    // SAFETY: the caller's contract is the hook's.
-    unsafe { super::hooks::write_texels(&b, r, src, src_pitch) }
+    let k = owned_image_scale(c, img);
+    if k == 1 {
+        // SAFETY: the caller's contract is the hook's.
+        unsafe { super::hooks::write_texels(&b, r, src, src_pitch) };
+        return;
+    }
+    /* a multisampled image: every sample of a pixel takes its element, the
+     * 2 x 2 block of texels at (2x, 2y) */
+    let esz = ms_element_bytes(r.aspect);
+    let mut row = [0u8; MS_ROW_PIXELS * 2 * 8];
+    for y in 0..r.h {
+        let mut x = 0;
+        while x < r.w {
+            let n = (r.w - x).min(MS_ROW_PIXELS as u32);
+            for i in 0..n as usize {
+                // SAFETY: the caller's contract: pixel (x + i, y) of `src`.
+                let from = unsafe { src.add(y as usize * src_pitch as usize + (x as usize + i) * esz) };
+                for s in 0..k as usize {
+                    // SAFETY: `row` holds `n * k` elements of at most 8 bytes.
+                    unsafe {
+                        core::ptr::copy_nonoverlapping(from, row.as_mut_ptr().add((i * k as usize + s) * esz), esz)
+                    };
+                }
+            }
+            for dy in 0..k {
+                let part = backend::TexelRect { x: (r.x + x) * k, y: (r.y + y) * k + dy, w: n * k, h: 1, ..*r };
+                // SAFETY: one row of `n * k` texels in `row`; the rectangle
+                // lies inside the level, `k` times the caller's each way.
+                unsafe { super::hooks::write_texels(&b, &part, row.as_ptr(), row.len() as u32) };
+            }
+            x += n;
+        }
+    }
 }
 
 /* --------------------------------------------------------------------------- */
@@ -3876,12 +3990,12 @@ fn renderbuffer_storage(
     };
 
     context::release_storage(&mut rb.mem, &mut rb.external);
-    /* A single-sampled renderbuffer whose layout the back end owns (the
-     * GC7000's one TILED level, SUPER_TILED D24S8 for depth and stencil,
-     * issue #24): the layout's bytes on its alignment and its row pitch, as
-     * Mesa's renderbuffer_alloc_storage -> etna_resource_create, and no
-     * linear rows. Its texels move only through the texel hooks
-     * (`owned_read`, `owned_write`). */
+    /* A renderbuffer whose layout the back end owns (the GC7000's one TILED
+     * level, SUPER_TILED D24S8 for depth and stencil, a multisampled one's
+     * holding its samples, issue #24): the layout's bytes on its alignment
+     * and its row pitch, as Mesa's renderbuffer_alloc_storage ->
+     * etna_resource_create, and no linear rows. Its texels move only
+     * through the texel hooks (`owned_read`, `owned_write`). */
     if let Some(o) = rb_owned_layout_of(internalformat, width as u32, height as u32, samples, false) {
         let bpp = match rb_depth_question(internalformat) {
             Some(d24s8) => gles_texfmt_bytes(d24s8),

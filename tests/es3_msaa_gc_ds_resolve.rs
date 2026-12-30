@@ -10,7 +10,9 @@
 //! `GL_STENCIL_BUFFER_BIT` from a multisample framebuffer to a single-sample
 //! one of the same format, `GL_NEAREST`, equal rectangles, copies one sample's
 //! value per pixel (which sample is the implementation's; the back end keeps
-//! sample 0, `ds_cache::resolve_plane`).
+//! sample 0). The 4x renderbuffer is one owned SUPER_TILED D24S8 resource
+//! that holds its samples, twice the width and height (`vivante::owned`,
+//! gl/framebuffer.rs `ms_depth_scale`); `ds_cache` holds no surface of it.
 //!
 //! The header, the stand-in OSAL and its GPU model are those of
 //! `tests/es3_msaa_gc.rs` (read its module doc). The model runs neither the
@@ -797,21 +799,20 @@ fn drawn_4x() -> Fbo {
     }
     let s = draw(RED);
     assert_eq!(s.samples, 4);
+    /* the samples are in the renderbuffer's own storage, drawn in place:
+     * the draw made no surface of ds_cache's at either scale */
     let (did, dgen, sid, sgen) = s.ds;
-    let key = DsKey { depth_id: did, depth_gen: dgen, stencil_id: sid, stencil_gen: sgen, scale: 2 };
-    let (mem, bytes) = ds_cache::memory_of(key).expect("the 4x depth surface");
-    let stride = ds_cache::stride_of(key).expect("the 4x depth surface") as usize / 4;
-    let guard = (mem.size - bytes) / 2;
-    // SAFETY: the allocation holds guard + bytes + guard bytes, word-aligned.
-    let words = unsafe { core::slice::from_raw_parts_mut((mem.cpu as *mut u8).add(guard) as *mut u32, bytes / 4) };
-    /* word (r, c) of the surface's grid at its place in the surface's layout
-     * (super-tiled for a 4x surface, `ds_cache::sample_offset`) */
-    let l = ds_cache::layout_of(key);
-    for k in 0..words.len() {
-        let (r, c) = (k / stride, k % stride);
-        let at = yakogl::vivante::layout::depth_offset(l, c as u32, r as u32, 4, stride as u32 * 4) / 4;
-        words[at] = word(c / 2, r / 2, c & 1, r & 1);
+    for scale in [1, 2] {
+        let key = DsKey { depth_id: did, depth_gen: dgen, stencil_id: sid, stencil_gen: sgen, scale };
+        assert!(ds_cache::memory_of(key).is_none(), "ds_cache holds no scale-{scale} surface of the 4x renderbuffer");
     }
+    /* word (r, c) of the level's 2N x 2N texels: sample (c & 1, r & 1) of
+     * pixel (c / 2, r / 2), at its super-tiled place (`owned::write_rect`) */
+    let (l, st) = owned_storage_at(fbo.depth.unwrap(), 2);
+    let g = 2 * N;
+    let src: Vec<u8> =
+        (0..g * g).flat_map(|k| word((k % g) / 2, (k / g) / 2, (k % g) & 1, (k / g) & 1).to_le_bytes()).collect();
+    yakogl::vivante::owned::write_rect(&l, st, 0, 0, 0, 0, g as u32, g as u32, &src, g * 4);
     fbo
 }
 
@@ -847,15 +848,21 @@ fn blit(src: &Fbo, dst: &Fbo, mask: GLbitfield) -> GLenum {
 /// (`vivante::owned`), so its planes are its storage's words, untiled
 /// (`owned::read_rect`); `ds_cache` holds no surface for it.
 fn owned_storage<'a>(rb: GLuint) -> (yakogl::vivante::owned::Layout, &'a mut [u8]) {
+    owned_storage_at(rb, 1)
+}
+
+/// [`owned_storage`] of a renderbuffer stored at `scale` texels a pixel each
+/// way: 1, or 2 for a 4x one, whose level holds its samples.
+fn owned_storage_at<'a>(rb: GLuint, scale: u32) -> (yakogl::vivante::owned::Layout, &'a mut [u8]) {
     use yakogl::gl::context;
     use yakogl::gl::names::{self, Kind};
     use yakogl::vivante::owned;
-    let n = SIZE;
+    let n = SIZE * scale;
     let l = owned::depth_layout(owned::Kind::Tex2D, n, n, 1, 1).expect("an owned depth layout");
     let c = context::current().expect("a current context");
     let slot = names::slot_of(c, Kind::Renderbuffer, rb).expect("a renderbuffer name");
     let m = c.renderbuffer_object(slot).expect("a renderbuffer").mem;
-    assert!(!m.cpu.is_null() && m.size >= l.bytes as usize, "the 1x renderbuffer has owned storage");
+    assert!(!m.cpu.is_null() && m.size >= l.bytes as usize, "the renderbuffer has owned storage at scale {scale}");
     // SAFETY: the stand-in's allocation of `size` bytes, live for the case.
     (l, unsafe { core::slice::from_raw_parts_mut(m.cpu as *mut u8, m.size) })
 }
