@@ -9,6 +9,8 @@
 # docs/notes/pre-study-imx8mn-evk.md) and receives the image by YMODEM; the
 # same on the jog boot chain the board has since 2026-12-28 (its console:
 # tools/cts/log/2026-12-28-imx8mn-display-b5b51ed7/console.txt);
+# run --staged, the image read from the eMMC, with and without the table's
+# selector (section 3c);
 # and the tree verb on a fake 29-entry console (section 8): the table staged
 # once, boot.scr's boots played from the partition, the console split per entry.
 # No input key: what it reads is not traced (it runs board.sh), so it runs
@@ -36,6 +38,9 @@ for k in 'glmark2: score %s' 'deqp: summary: %s' 'gl_test: all: %s'; do
     cp "$S/img/imx8mn.bin" "$S/img/imx8mn-$kn.bin"
     printf "$k\\0" x >> "$S/img/imx8mn-$kn.bin"
 done
+# imx8mn.bin's CRC-32 and size (IX: as the crc32 line has it)
+IC=$(python3 -I -c 'import zlib, sys; print("%08x" % (zlib.crc32(open(sys.argv[1], "rb").read()) & 0xffffffff))' "$S/img/imx8mn.bin")
+IZ=$(($(wc -c < "$S/img/imx8mn.bin"))); IX=$(printf '0x%x' "$IZ")
 # the console driver alone (its check, lines and scan modes open nothing)
 drv() { IMX8MN_TOOLS_DIR=$HERE python3 -I -c "$(sed -n "/^read -r -d '' IMX8MN_PY <<'PY'/,/^PY\$/p" "$HERE/board/imx8mn.sh" | sed '1d;$d')" "$@"; }
 
@@ -74,6 +79,37 @@ check "imx8mn run --dry-run with BOARD_UART set: the address is printed as <BOAR
 out=$(IMX8MN_FROM=power dry imx8mn run "$S/img/imx8mn.bin" "$S/logs" 2>&1)
 check "imx8mn run --dry-run IMX8MN_FROM=power: nothing sent until U-Boot SPL of the session's power cycle, then keys and never a CR" \
     eval 'hs "$out" | grep -q -- "--from power" && hs "$out" | grep -q "sends nothing until U-Boot SPL" && hs "$out" | grep -q "never a CR" && hs "$out" | grep -q "power_cycle"'
+# run --staged: the same run, the image from the eMMC; --selector N the table's entry
+out=$(dry imx8mn run --staged --selector 3 "$S/img/imx8mn.bin" "$S/logs" 2>&1)
+rc=$?
+check "imx8mn run --staged --selector 3 --dry-run: rc 0, the exact U-Boot lines in order: fatload of the staged file, crc32, the selector's two words written then read, dcache off, icache off, go; nothing written" \
+    eval '[ "$rc" = 0 ] && [ "$(hs "$out" | sed -n "s/^    typed: //p" | sed "/^printenv/,\$d")" = "fatload mmc 2:1 0x60000000 /yakogl/zephyr.bin   (must answer $IZ bytes read)
+crc32 0x60000000 $IX   (must answer ==> $IC)
+mw.l 0x30370094 0
+mw.l 0x30370098 0x53450003
+md.l 0x30370094 1   (must answer 00000000)
+md.l 0x30370098 1   (must answer 53450003)
+dcache off
+icache off
+go 0x60000000" ] && ! hs "$out" | grep -q "YMODEM\|typed: loady" && [ ! -e "$S/logs" ] && untouched || { echo "$out" > "$S/why"; false; }'
+out=$(dry imx8mn run --staged "$S/img/imx8mn.bin" "$S/logs" 2>&1)
+rc=$?
+check "imx8mn run --staged --dry-run without --selector: fatload, crc32, the caches and go, no mw.l or md.l" \
+    eval '[ "$rc" = 0 ] && [ "$(hs "$out" | sed -n "s/^    typed: \([a-z0-9.]*\).*/\1/p" | tr "\n" " ")" = "fatload crc32 dcache icache go printenv run boot " ]'
+for a in "0 0x53450000" "98 0x53450062"; do
+    out=$(dry imx8mn run --staged --selector ${a% *} "$S/img/imx8mn.bin" "$S/logs" 2>&1)
+    hs "$out" | grep -qx "    typed: mw.l 0x30370098 ${a#* }" || echo "selector $a: $out" >> "$S/badsel"
+done
+for a in "--staged --selector 99" "--staged --selector 07" "--staged --selector x" "--staged --selector -1" "--selector 3" "--selector 3 --staged"; do
+    out=$(dry imx8mn run $a "$S/img/imx8mn.bin" "$S/logs" 2>&1)
+    rc=$?
+    [ "$rc" = 2 ] && ! hs "$out" | grep -q "typed: " || echo "run $a: rc $rc: $out" >> "$S/badsel"
+done
+check "imx8mn run --staged --selector: 0 to 98 taken; 99, 07, x, -1 and a --selector without --staged before it refused with rc 2" \
+    eval '[ ! -e "$S/badsel" ] || { cat "$S/badsel" > "$S/why"; false; }'
+out=$(dry imx8mn run --staged "$S/img/imx8mn-nowd.bin" "$S/logs" 2>&1)
+rc=$?
+check "imx8mn run --staged: an image without the watchdog marker refused as by run (rc 3)" eval '[ "$rc" = 3 ] && hs "$out" | grep -q "REFUSED: .*board: watchdog armed"'
 out=$(dry imx8mn probe "$S/logs" 2>&1)
 rc=$?
 check "imx8mn probe --dry-run: rc 0, the read-only reads then the way to Linux, nothing written" \
@@ -121,7 +157,11 @@ check "imx8mn facts: the window and the marker" eval '[ "$("$B" imx8mn facts YAK
 echo "== 2. the console driver: the allow-list and the scan"
 check "driver check: the reads, loady, crc32, the caches, go, boot and the two linux_bootcmd lines may be typed" \
     drv check "version" "bdinfo" "printenv" "mmc list" "mmc dev 2" "mmc part" "loady 0x60000000" "crc32 0x60000000 0x43a" "dcache off" "icache off" "go 0x60000000" "boot" "printenv linux_bootcmd" "run linux_bootcmd"
-for l in "saveenv" "setenv bootdelay 0" "env save" "env default -a" "mmc write 0x60000000 0 1" "mmc erase 0 1" "go 0x60000000; saveenv" "printenv; saveenv" "run bootcmd" "run jog_boot" "run linux_bootcmd2" "run linux_bootcmd bootcmd" "printenv bootcmd" "printenv linux_bootcmd bootcmd" "reset" "mw 0x30390000 0" "fuse prog 0 0 0" "mmc partconf 2 1 1 1" "mmc dev 2 1" "loady \$loadaddr" "ums 0 mmc 2" "fatwrite mmc 2:1 0x60000000 x 1"; do
+check "driver check: the staged file's fatload and the selector's words, entries 0 to 98, may be typed" \
+    drv check "fatload mmc 2:1 0x60000000 /yakogl/zephyr.bin" "mw.l 0x30370094 0" "mw.l 0x30370098 0x53450000" "mw.l 0x30370098 0x5345001c" "mw.l 0x30370098 0x53450062" "md.l 0x30370094 1" "md.l 0x30370098 1"
+for l in "fatload mmc 2:1 0x60000000 /yakogl/left" "fatload mmc 2:1 0x60000000 /yakogl/zephyrxbin" "fatload mmc 2:2 0x60000000 /yakogl/zephyr.bin" "fatload mmc 1:1 0x60000000 /yakogl/zephyr.bin" "fatload mmc 2:1 0x60000000 /yakogl/zephyr.bin 10" \
+    "mw.l 0x30370090 0" "mw.l 0x3037009c 0" "mw.l 0x30370094 1" "mw.l 0x30370098 0" "mw.l 0x30370098 0x53450063" "mw.l 0x30370098 0x53460001" "mw.l 0x30370094 0 4" "mw.b 0x30370094 0" "mwxl 0x30370094 0" "md.l 0x30370090 1" "md.l 0x30370094 4" "md.l 0x30370094" \
+    "saveenv" "setenv bootdelay 0" "env save" "env default -a" "mmc write 0x60000000 0 1" "mmc erase 0 1" "go 0x60000000; saveenv" "printenv; saveenv" "run bootcmd" "run jog_boot" "run linux_bootcmd2" "run linux_bootcmd bootcmd" "printenv bootcmd" "printenv linux_bootcmd bootcmd" "reset" "mw 0x30390000 0" "fuse prog 0 0 0" "mmc partconf 2 1 1 1" "mmc dev 2 1" "loady \$loadaddr" "ums 0 mmc 2" "fatwrite mmc 2:1 0x60000000 x 1"; do
     drv check "$l" 2>/dev/null && echo "accepted: $l" >> "$S/accepted"
 done
 check "driver check: storage, environment and chained lines refused" eval '[ ! -e "$S/accepted" ] || { cat "$S/accepted" > "$S/why"; false; }'
@@ -257,6 +297,8 @@ EOF
 cat > "$S/fakeboard.py" <<'EOF'
 import binascii, select, socket, subprocess, sys, time, zlib
 scen, portfile, outdir = sys.argv[1], sys.argv[2], sys.argv[3]
+# SNVS LPGPR1 and LPGPR2 with an earlier boot's record; jogsnvsro does not take a write
+snvs = {"0x30370094": 0x594b0103, "0x30370098": 0x010aff05}
 SPL = (b"\r\nU-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026)\r\nDRAM rate 3200MTS\r\n"
        b"Trying to boot from BOOTROM\r\nBoot Stage: Primary boot\r\nimage offset 0x0, pagesize 0x200, ivt offset 0x0\r\n"
        b"NOTICE:  BL31: v2.14.1(release):lf-6.18.20-2.0.0-rc1-5-g0779f89a5\r\n\r\n"
@@ -431,7 +473,7 @@ def ymodem():
     if scen == "badcrc":
         data = bytes([data[0] ^ 0xff]) + data[1:]
     return data
-mode = {"silent": "silent", "uboot": "uboot", "shell": "shell", "jogprompt": "uboot", "jogimage": "jog"}.get(scen, "login")
+mode = {"silent": "silent", "uboot": "uboot", "shell": "shell", "jogprompt": "uboot", "jogsnvsro": "uboot", "jogimage": "jog"}.get(scen, "login")
 JOGCHAIN = scen.startswith("jog")
 line = bytearray()
 ram = b""
@@ -584,10 +626,24 @@ while True:
         ram = ymodem()
         open(os.path.join(outdir, "received.bin"), "wb").write(ram)
         c.sendall(b"\r\n## Total Size      = 0x%08x = %d Bytes\r\n## Start Addr      = 0x60000000" % (len(ram), len(ram)) + PROMPT)
+    elif cmd.startswith("fatload mmc 2:1 "):
+        f = (os.environ.get("FAKE_MNT") or os.path.join(outdir, "mnt")) + cmd.split()[4]
+        if os.path.isfile(f):
+            ram = open(f, "rb").read()
+            c.sendall(b"\r\n%d bytes read in 16 ms (196.2 MiB/s)" % len(ram) + PROMPT)
+        else:
+            c.sendall(b"\r\n** Unable to read file %s **\r\nFailed to load '%s'" % (cmd.split()[4].encode(), cmd.split()[4].encode()) + PROMPT)
+    elif cmd.startswith("mw.l ") and cmd.split()[1] in snvs:
+        if scen != "jogsnvsro":
+            snvs[cmd.split()[1]] = int(cmd.split()[2], 16)
+        c.sendall(PROMPT)
+    elif cmd.startswith("md.l ") and cmd.split()[1] in snvs:
+        c.sendall(b"\r\n%s: %08x                             ...." % (cmd.split()[1][2:].encode(), snvs[cmd.split()[1]]) + PROMPT)
     elif cmd.startswith("crc32 "):
         n = int(cmd.split()[2], 16)
         c.sendall(b"\r\ncrc32 for 60000000 ... %08x ==> %08x" % (0x60000000 + n - 1, zlib.crc32(ram[:n]) & 0xffffffff) + PROMPT)
     elif cmd.startswith("go "):
+        open(os.path.join(outdir, "snvs-at-go"), "w").write("%08x/%08x\n" % tuple(snvs.values()))
         c.sendall(b"\r\n## Starting application at 0x60000000 ...\r\n*** Booting Zephyr OS build selftest ***\r\n"
                   b"board: watchdog armed\r\ngl_test: all: 0 of 50 cases failed (50 passed; 0 timed out)\r\n")
         if scen == "hang":
@@ -811,6 +867,60 @@ fake_end
 check "fake run from NXP's Linux on the jog chain, whose warm reboot starts the jog image: rc 5, verdict=jog_started, no wait for an autoboot line" \
     eval '[ "$rc" = 5 ] && hs "$out" | grep -q " verdict=jog_started " && ! grep -q "^uboot" "$FB/typed.log"'
 check "the fake runs: no ssh, scp or other stub ran" untouched
+
+echo "== 3c. run --staged on the jog chain: the image read from the eMMC, the table's selector"
+# staged SCENARIO NAME FILE ARGS...: run --staged ARGS of imx8mn.bin with FILE
+# as the partition's /yakogl/zephyr.bin (- none); SO its output, SRC its exit
+# status, SD its record, ST_TYPED what was typed at U-Boot's prompt
+staged() {
+    sc=$1; nm=$2; sf=$3; shift 3
+    FAKE_MNT=$S/mnt-st-$nm; mkdir -p "$FAKE_MNT/yakogl"; export FAKE_MNT
+    [ "$sf" = - ] || cp "$sf" "$FAKE_MNT/yakogl/zephyr.bin"
+    fake "$sc"
+    SO=$(real run --staged "$@" "$S/img/imx8mn.bin" "$S/runs-st" "$nm" 2>&1)
+    SRC=$?
+    fake_end
+    unset FAKE_MNT
+    SD=$(ls -d "$S"/runs-st/*-"$nm"-* 2> /dev/null | sed -n 1p)
+    ST_TYPED=$(sed -n 's/^uboot //p' "$FB/typed.log" | tr '\n' '|')
+}
+# not_run VERDICT: the run staged() did stopped with VERDICT, no go, Linux started
+not_run() {
+    [ "$SRC" = 4 ] && hs "$SO" | grep -q "^board.sh imx8mn .* verdict=$1 boot=uboot-loady row boot_verdict=$1 " && [ ! -e "$FB/received.bin" ] &&
+        case $ST_TYPED in *"go 0x"* | *"cache off"*) false ;; *"|run linux_bootcmd|") true ;; *) false ;; esac || { echo "rc $SRC: $SO"; echo "$ST_TYPED"; } > "$S/why"
+    [ ! -s "$S/why" ]
+}
+SF="fatload mmc 2:1 0x60000000 /yakogl/zephyr.bin|"
+IMX8MN_FROM=power; export IMX8MN_FROM
+staged jogcold stgood "$S/img/imx8mn.bin"
+unset IMX8MN_FROM
+check "fake run --staged after a power cycle on the jog chain: rc 0, verdict=done, at the prompt fatload, crc32, the caches and go only; the selector's registers as they were" \
+    eval '[ "$SRC" = 0 ] && hs "$SO" | grep -q "^board.sh imx8mn stgood rc=0 verdict=done boot=uboot-loady row boot_verdict=done result=legacy:gl_test_all " &&
+          [ "$ST_TYPED" = "${SF}crc32 0x60000000 $IX|dcache off|icache off|go 0x60000000|" ] && grep -qx "594b0103/010aff05" "$FB/snvs-at-go" || { echo "$SO" > "$S/why"; false; }'
+check "fake run --staged: meta.txt says the image came from the eMMC, no selector, back at the jog image; the staged file is left as it was" \
+    eval 'grep -q "^image_from=the eMMC (mmc 2:1 /yakogl/zephyr.bin" "$SD/meta.txt" && grep -qx "selector=none" "$SD/meta.txt" && grep -qx "back_to=jog" "$SD/meta.txt" &&
+          cmp -s "$S/img/imx8mn.bin" "$S/mnt-st-stgood/yakogl/zephyr.bin"'
+IMX8MN_FROM=power; export IMX8MN_FROM
+staged jogcold stsel "$S/img/imx8mn.bin" --selector 28
+unset IMX8MN_FROM
+check "fake run --staged --selector 28: both words written, read back, then the go with them in the registers; rc 0, verdict=done, meta.txt names the entry" \
+    eval '[ "$SRC" = 0 ] && hs "$SO" | grep -q " verdict=done " && grep -qx "00000000/5345001c" "$FB/snvs-at-go" && grep -qx "selector=28" "$SD/meta.txt" && grep -q " selector_ok 00000000/5345001c" "$SD/events.log" &&
+          [ "$ST_TYPED" = "${SF}crc32 0x60000000 $IX|mw.l 0x30370094 0|mw.l 0x30370098 0x5345001c|md.l 0x30370094 1|md.l 0x30370098 1|dcache off|icache off|go 0x60000000|" ] || { echo "$SO" > "$S/why"; false; }'
+staged jogprompt stmiss - --selector 3
+check "fake run --staged with no staged file: verdict=staged_missing with U-Boot's own answer in the events, no crc32, no selector, no go, NXP's Linux instead" \
+    eval 'not_run staged_missing && grep -q " staged_missing .*Unable to read file /yakogl/zephyr.bin" "$SD/events.log" && [ "$ST_TYPED" = "${SF}printenv linux_bootcmd|run linux_bootcmd|" ]'
+{ cat "$S/img/imx8mn.bin"; echo; } > "$S/img/st-size.bin"
+staged jogprompt stsize "$S/img/st-size.bin" --selector 3
+check "fake run --staged with a staged file of another size: verdict=size_mismatch with both sizes, no go" \
+    eval 'not_run size_mismatch && grep -q " size_mismatch board=$((IZ + 1)) host=$IZ\$" "$SD/events.log"'
+{ printf x; tail -c +2 "$S/img/imx8mn.bin"; } > "$S/img/st-crc.bin"
+staged jogprompt stcrc "$S/img/st-crc.bin" --selector 3
+check "fake run --staged with a staged file of the same size and another CRC-32: verdict=crc_mismatch, no selector written, no go" \
+    eval '[ "$(wc -c < "$S/img/st-crc.bin")" = "$IZ" ] && not_run crc_mismatch && case $ST_TYPED in *mw.l*) false ;; esac'
+staged jogsnvsro stro "$S/img/imx8mn.bin" --selector 3
+check "fake run --staged --selector whose registers do not keep the words: verdict=selector_mismatch naming the register, no go" \
+    eval 'not_run selector_mismatch && grep -q " selector_mismatch 0x30370094 board=594b0103 host=00000000" "$SD/events.log"'
+check "the staged runs: no ssh, scp or other stub ran" untouched
 
 echo "== 4. stage, arm, disarm: the standalone files (dry runs and the fake console)"
 out=$(dry imx8mn stage "$S/img/imx8mn.bin" 2 2>&1)
