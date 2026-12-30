@@ -896,7 +896,13 @@ FREE=$(ssh "df -B1 --output=avail /boot | tail -n 1")
 python3 -I tools/mp2s_image_check.py "$IMG" --free-bytes "$FREE"
 ssh "find /boot -name ubootefi.var"                          # nothing on the DK: no EFI trial counter
 python3 -I tools/fwu_metadata.py check M1 M2                 # metadata1/2 of the SD (lsblk), read with head: the booted bank is accepted
-python3 -I tools/mp2s_bootfs_check.py --findmnt F --lsblk F --blkid F --disk-type F   # /boot is the microSD's bootfs
+ssh "findmnt -n -o SOURCE /boot" > "$LOG/findmnt.txt"
+ssh "lsblk -P -o NAME,PKNAME,TYPE,FSTYPE,LABEL,PARTLABEL" > "$LOG/lsblk.txt"
+ssh "sudo -n blkid" > "$LOG/blkid.txt"
+DISK=$(sed -nE 's|^/dev/(mmcblk[0-9]+)p[0-9]+$|\1|p' "$LOG/findmnt.txt")   # empty: not an mmcblk partition, stop
+ssh "cat /sys/block/$DISK/device/type" > "$LOG/disk-type.txt"
+python3 -I tools/mp2s_bootfs_check.py --findmnt "$LOG/findmnt.txt" --lsblk "$LOG/lsblk.txt" \
+  --blkid "$LOG/blkid.txt" --disk-type "$LOG/disk-type.txt"   # /boot is the microSD's bootfs
 ssh "cd /boot && find . -type f -exec sha256sum -- {} + | LC_ALL=C sort -k 2" > "$LOG/boot-before.txt"
 python3 -I tools/mp2s_boot_manifest.py record --from "$LOG/boot-before.txt" -o "$LOG/manifest-before.txt"
 ```
@@ -1031,6 +1037,8 @@ record the tools read (`raw.log`) is that console's lines in order, cut to
 the ones they look at (BL2's reset reason and banner, U-Boot, the script,
 the image, the kernel and the login), with the host name replaced. The
 board's address and console path came from the lease and appear nowhere here.
+The recorded run of `default <image> 2` is the slice
+`tools/cts/log/2026-12-29-mp2-standalone-b1f028f3/`.
 
 1. **The image and the build.** `mp2_hello`, built as its README says from
    the tree at `1b9d4d16` (it prints `mp2_hello: build 1b9d4d16`), run with
