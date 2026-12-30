@@ -165,6 +165,10 @@ jobs:
       # row failed, a gap: red-main runs), `incomplete` (none failed, some
       # not started: the job fails, so the tip is not passed, but it is no
       # defect of main and red-main does not run) or `green`.
+      # No name set for this step alone reaches check.sh, except the
+      # YAKOGL_* ones it reads: every row inherits the environment check.sh
+      # starts with, and a row's script may take a name as its own
+      # (gate.yml, the push step; tools/ci/main_watch_selftest.sh).
       - id: rows
         name: tools/check.sh, the rows main's change reaches, taking over from the last run
         if: steps.seen.outputs.run == 'true'
@@ -185,6 +189,8 @@ jobs:
             --member passes.json build/main-watch/passes.json || rm -f build/main-watch/passes.json
           until=$((MW_T0 + UNTIL_MIN * 60))
           echo "base $base; no row starts after $(date -u -d "@$until" +%H:%M:%SZ)"
+          # not for the rows (the comment above says why)
+          unset GH_TOKEN GITHUB_TOKEN UNTIL_MIN
           setsid bash -c 'echo $$ > "$1"; shift; exec "$@"' _ "$RUNNER_TEMP/gate.pgid" \
             tools/check.sh --no-clippy --until "$until" --carry build/main-watch/passes.json --changed "$base" 2>&1 | tee build/gate-ci.log
           rc=${PIPESTATUS[0]}
