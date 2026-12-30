@@ -195,15 +195,15 @@ def totals(args):
 
 
 # A README names an event on a line that begins with its marker and names the entries: "Reset: e03 ended on WDOG1",
-# "- WDOG1 e03 ...", "Hang: e50 ...", "Watchdog reset e03, e04 ...". Prose that merely mentions the watchdog (the
+# "- WDOG1 e03 ...", "Recovery e23: ...", "Hang: e50 ...", "Watchdog reset e03, e04 ...". Prose that merely mentions the watchdog (the
 # slice READMEs explain WDOG1 at length, "Resets and reboots outside the rows") is not an event.
-EVENT_RX = re.compile(r'^\s*(?:[-*]\s+)?(?:\*\*)?(?P<k>(?:WDOG\d*|watchdog)(?:\s+resets?)?|resets?|hangs?|NO FINISH)\b(?:\*\*)?\s*[:\-,]?\s',
+EVENT_RX = re.compile(r'^\s*(?:[-*]\s+)?(?:\*\*)?(?P<k>(?:WDOG\d*|watchdog)(?:\s+resets?)?|resets?|recover(?:y|ies)|hangs?|NO FINISH)\b(?:\*\*)?\s*[:\-,]?\s',
                       re.I)
 ENTRY_RX = re.compile(r'\be(\d+)\b|\bentr(?:y|ies)\s+(\d+)', re.I)
 
 
 def fault_events(dirs, rows):
-    """(resets, hangs, shortfall entries) the slice records carry. The README lines that begin with a marker (WDOG1, watchdog reset, reset, NO FINISH: a reset; hang: a hang) and
+    """(resets, hangs, shortfall entries) the slice records carry. The README lines that begin with a marker (WDOG1, watchdog reset, reset, recovery, NO FINISH: a reset; hang: a hang) and
     name an entry (`e12`, `entry 12`), as the slice READMEs write them by hand; one event per line. Prose and the
     `board.sh <board> e<NN> ... resets=` verdict lines are not events. And the shortfall: a table entry with a
     record that begun fewer cases than its mustpass count (merge's stderr WARNING ... (shortfall)). A

@@ -291,7 +291,8 @@ done
 # 6. one reset row and one hang row (x2-faults-lines.txt: e52 ends on a WDOG1 window (back_after 612s, the scan's
 # NO FINISH kind "watchdog end", with its last case), e53 is verdict=no_record): the README carries a marker-led line
 # for each, `WDOG1 e52 ...` and `Hang: e53 ...`, and imx8mp-gles3-report.py counts 1 reset and 1 hang, none unknown.
-# Without the scan, a verdict done_with_resets row gives the same WDOG1 line (no last case).
+# A done_with_resets row with a count is a GPU recovery, not a WDOG1 reset: a Recovery line, which report.py counts and
+# causes.py attributes; a row that recovered and did not finish has both lines.
 f=$tmp/f
 run --commit $full --rows 53-54 --date 2026-11-16 --lines "$slice/x2-faults-lines.txt" --results "$slice/x2-results.tsv" \
 	--scan "$slice/x2-faults-scan.txt" --out "$f" > "$tmp/f.log" 2>&1 && ok "fault slice written" || bad "fault slice refused: $(cat "$tmp/f.log")"
@@ -314,12 +315,27 @@ PYEOF
 python3 -I "$redact" --check "$f/README.md" > "$tmp/r.txt" 2>&1 && ok "fault: redact --check passes" || bad "fault: redact: $(cat "$tmp/r.txt")"
 python3 -I "$merge" --table "$TABLE" --mustpass "$MUST" --check --partial "$f" > "$tmp/m.txt" 2>&1 && bad "fault: merge --check passed a no_record row" \
 	|| ok "fault: merge --check still refuses the not-clean row (as it must)"
-sed 's/e52 rc=0 verdict=done /e52 rc=0 verdict=done_with_resets /' "$slice/x2-faults-lines.txt" > "$tmp/f2.txt"
-run --commit $full --rows 53-54 --date 2026-11-16 --lines "$tmp/f2.txt" > "$tmp/f2.md" 2>&1
-grep -q '^- WDOG1 e52: ' "$tmp/f2.md" && ! grep -q 'last case' "$tmp/f2.md" && ok "fault: verdict alone gives the WDOG1 line" || bad "fault: verdict-only line"
+sed -e '/ e52 /s/rc=0 verdict=done /rc=4 verdict=done_with_resets /' -e '/ e52 /s/resets=absent/resets=2/' \
+	-e '/ e53 /s/rc=1 verdict=no_record /rc=0 verdict=done /' -e '/ e53 /s/resets=absent/resets=0/' \
+	"$slice/x2-faults-lines.txt" > "$tmp/f2.txt"
+run --commit $full --rows 53-54 --date 2026-11-16 --lines "$tmp/f2.txt" --results "$slice/x2-results.tsv" --out "$tmp/f2" \
+	> "$tmp/f2.log" 2>&1 || bad "fault: recovery slice refused: $(cat "$tmp/f2.log")"
+grep -q '^- Recovery e52: 2 GPU recoveries in the entry, which went on to its end (rc=4 verdict=done_with_resets resets=2 ' "$tmp/f2/README.md" \
+	&& ! grep -q '^- WDOG1\|^- Hang\|ended on a WDOG1' "$tmp/f2/README.md" \
+	&& ok "fault: a recovery count is a GPU recovery line, not a WDOG1 reset" || bad "fault: recovery line: $(grep '^- ' "$tmp/f2/README.md")"
+[ "$(python3 -I "$tmp/count.py" "$here/imx8mp-gles3-report.py" "$tmp/f2")" = "1 0 0" ] \
+	&& ok "report.py counts the recovery line as a reset" || bad "report.py count of a recovery line"
+python3 -I "$here/imx8mp-gles3-causes.py" "$tmp/f2" > "$tmp/ca.txt" 2>&1
+[ "$(cut -f1,2 "$tmp/ca.txt" | tr '\t' ' ')" = "Recovery e52" ] && ok "causes.py reads the line as Recovery" || bad "causes.py: $(cat "$tmp/ca.txt")"
+run --commit $full --rows 53-54 --date 2026-11-16 --lines "$tmp/f2.txt" --scan "$slice/x2-faults-scan.txt" > "$tmp/f3.md" 2>&1
+grep -q '^- Recovery e52: 2 GPU recoveries in the entry (' "$tmp/f3.md" && grep -q '^- WDOG1 e52: .*; last case dEQP-' "$tmp/f3.md" \
+	&& ok "fault: recoveries and a watchdog stop of one entry give both lines" || bad "fault: both lines: $(grep '^- ' "$tmp/f3.md")"
+grep -v 'NO FINISH' "$slice/x2-faults-scan.txt" > "$tmp/noscan.txt"
+grep -q '^- WDOG1' <(run --commit $full --rows 53-54 --date 2026-11-16 --lines "$tmp/f2.txt" --scan "$tmp/noscan.txt" 2>&1) \
+	&& bad "fault: WDOG1 line without a run that did not finish" || ok "fault: no WDOG1 line without a run that did not finish"
 grep -q '^## Resets and hangs' "$tmp/x/slice/README.md" && bad "a clean slice has the fault section" || ok "a clean slice has no fault section"
 
-# 7. each entry's board.sh meta.txt is copied beside the README as eNN.meta.txt: the reader keys only, redacted.
+# 7. each entry's board.sh meta.txt is copied beside the README as eNN.meta.txt, with its .license: the reader keys only, redacted.
 # Fake X2 records: e52 came back without ping (back_after=?s in its verdict line; two run directories, the later
 # counts), e53's jump was refused, both with lines a slice must not carry (a login, an address, a container, a
 # console path). imx8mp-gles3-times.py then times e52 from the copy (88 s) and skips e53.
@@ -346,9 +362,16 @@ run --commit $full --rows 53-54 --date 2026-11-16 --lines "$tmp/g-lines.txt" --r
 	> "$tmp/g.log" 2>&1 && ok "meta: slice with records holding a meta.txt written" || bad "meta: refused: $(cat "$tmp/g.log")"
 [ -f "$g/slice/e52.meta.txt" ] && [ -f "$g/slice/e53.meta.txt" ] && ok "meta: e52.meta.txt and e53.meta.txt copied" \
 	|| bad "meta: no eNN.meta.txt copy"
-[ "$(LC_ALL=C ls "$g/slice")" = "$(printf 'README.md\ne52.meta.txt\ne53.meta.txt')" ] \
+[ "$(LC_ALL=C ls "$g/slice")" = "$(printf 'README.md\ne52.meta.txt\ne52.meta.txt.license\ne53.meta.txt\ne53.meta.txt.license')" ] \
 	&& ok "meta: nothing else in the slice (no copy for a record without meta.txt or outside the rows, no scratch)" \
 	|| bad "meta: slice holds: $(ls -A "$g/slice" | tr '\n' ' ')"
+lic() { printf 'SPDX-License-Identifier: Apache-2.0\nSPDX-FileCopyrightText: 2026 Signal Slot, Inc.\nRun metadata of our i.MX8MP dEQP-GLES3 slice (rows 53-54 at %s, measured on the Armadillo-X2), written by tools/board.sh x2.\n' "${full:0:8}"; }
+cmp -s <(lic) "$g/slice/e52.meta.txt.license" && cmp -s <(lic) "$g/slice/e53.meta.txt.license" \
+	&& ok "meta: each copy has its .license (REUSE)" || bad "meta: .license: $(cat "$g/slice/e52.meta.txt.license")"
+# --lines - (stdin, which can be read once): the .license still names the board of the lines
+run --commit $full --rows 53-54 --date 2026-11-16 --lines - --records "$g/runs" --out "$g/stdin" < "$tmp/g-lines.txt" \
+	> "$tmp/g.log" 2>&1 && cmp -s <(lic) "$g/stdin/e52.meta.txt.license" && cmp -s <(lic) "$g/stdin/e53.meta.txt.license" \
+	&& ok "meta: lines on stdin give the same .license" || bad "meta: stdin: $(cat "$tmp/g.log" "$g/stdin/e52.meta.txt.license")"
 [ "$(cut -d= -f1 "$g/slice/e52.meta.txt" | tr '\n' ' ')" = "t_reboot jump lost back t_back rc_cycle timeline " ] \
 	&& grep -qx 'lost=12' "$g/slice/e52.meta.txt" && grep -qx 't_back=190' "$g/slice/e52.meta.txt" \
 	&& grep -q '^timeline=.*ssh back 88s' "$g/slice/e52.meta.txt" \
@@ -370,6 +393,32 @@ run --commit $full --rows 53-54 --date 2026-11-16 --lines "$tmp/g-lines.txt" --r
 	&& ok "meta: without --out no copy is written" || bad "meta: a copy without --out"
 [ -z "$(find "$tmp/a/slice" "$tmp/x/slice" -name '*.meta.txt')" ] && ok "meta: records without a meta.txt give no copy" \
 	|| bad "meta: a copy from records without meta.txt"
+
+# 7b. the Console section: with a console.txt or console.ts in a run directory and a numeric resets= in the verdict
+# lines it says the console was read and gives the recoveries per entry; "not captured" only when no console exists.
+k=$tmp/k
+mkdir -p "$k/runs/20261128-0102-e52-89abcdef" "$k/runs/20261128-0109-e53-89abcdef"
+: > "$k/runs/20261128-0102-e52-89abcdef/console.txt"
+: > "$k/runs/20261128-0109-e53-89abcdef/console.ts"
+kon() { # name lines: the Console section of a --window draft over the two run directories
+	run --commit $full --rows 53-54 --date 2026-11-16 --lines "$2" --records "$k/runs" --window 01:00/01:15 \
+		> "$k/$1.md" 2> "$k/$1.log" || bad "console $1: refused: $(cat "$k/$1.log")"
+	sed -n '/^## Console$/,$p' "$k/$1.md" | sed -n '/^## Console$/p; /^## Console$/!{/^## /q; p}'
+}
+sed -e '/ e52 /s/resets=absent/resets=2/' -e '/ e53 /s/resets=absent/resets=0/' "$slice/x2-lines.txt" > "$k/read.txt"
+kon read "$k/read.txt" > "$k/s.txt"
+grep -q '^The console was read\. ' "$k/s.txt" && grep -qx 'e52 2, e53 0\.' "$k/s.txt" && ! grep -q 'not captured\|not claimed\|No zero' "$k/s.txt" \
+	&& ok "console: read, recoveries per entry from the verdict lines" || bad "console read: $(cat "$k/s.txt")"
+sed '/ e53 /s/resets=absent/resets=unread/' "$k/read.txt" | sed '/ e53 /s/resets=0/resets=unread/' > "$k/part.txt"
+kon part "$k/part.txt" > "$k/s.txt"
+grep -qx 'e52 2, e53 not counted (`resets=unread`)\.' "$k/s.txt" && grep -q '^No zero-recovery proof' "$k/s.txt" \
+	&& ok "console: an entry without a count is not counted" || bad "console part: $(cat "$k/s.txt")"
+kon kept "$slice/x2-lines.txt" > "$k/s.txt"
+grep -q '^A console was kept, ' "$k/s.txt" && ! grep -q 'not captured\|The console was read' "$k/s.txt" \
+	&& ok "console: kept but uncounted is not 'not captured'" || bad "console kept: $(cat "$k/s.txt")"
+rm "$k"/runs/*/console.*
+kon none "$slice/x2-lines.txt" > "$k/s.txt"
+grep -q '^not captured, recoveries not observed' "$k/s.txt" && ok "console: none exists: not captured" || bad "console none: $(cat "$k/s.txt")"
 
 # 8. --campaign: a one-commit Armadillo-X2 campaign slice, rows53-54 (entries 52-53), from synthetic consoles (one
 # per run directory, `HH:MM:SS deqp: <Status> <case>` lines over the entries' mustpass cases, as board.sh keeps them)
@@ -471,6 +520,13 @@ python3 -I "$merge" --table "$TABLE" --mustpass "$MUST" --check --partial "$cs" 
 	&& ok "campaign: merge --check --partial passes and names the Armadillo-X2" || bad "campaign: merge --check: $(cat "$tmp/m.txt")"
 python3 -I "$redact" --check "$cs" > "$tmp/r.txt" 2>&1 && ok "campaign: redact --check passes on the slice" \
 	|| bad "campaign: redact: $(cat "$tmp/r.txt")"
+# --lines - in the campaign form (read once: the board check sees the x2 lines), with a meta.txt to copy
+printf 'jump=ok\nback=1\n' > "$cg/runs/20261210-0100-e52-$c8/meta.txt"
+run --campaign --commit "$cfull" --rows 53-54 --date 2026-12-10 --lines - --records "$cg/runs" --results "$cg/tally/results.tsv" \
+	--out "$cg/stdin/$cname" < "$slice/x2-lines.txt" > "$tmp/c8.log" 2>&1 \
+	&& grep -q "at $c8, measured on the Armadillo-X2), written by tools/board.sh x2\.$" "$cg/stdin/$cname/e52.meta.txt.license" \
+	&& ok "campaign: lines on stdin written, the meta.txt copy with its .license" || bad "campaign: stdin: $(cat "$tmp/c8.log")"
+rm -f "$cg/runs/20261210-0100-e52-$c8/meta.txt"
 # an older listed=notpass slice (an unknown commit, an older date) with a Fail the campaign passed and one it failed
 old=$cg/log/2026-11-16-imx8mp-gles3-aaaaaaaa-rows53-54
 mkdir -p "$old"
