@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-pi4-glmark2-17ed0c6b: tryboot route, tools/cts/board-stage.sh pi4 common; what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=pi4
+set=glmark2
+commit=17ed0c6be06cbfd73763ed31eb1016f576ee2999
+date=2026-12-30
+result=cases
+value=ms
+scope=glmark2-es2 800x600, the sample's 33 default scenes, standalone boot from the board's SD card (tryboot route)
