@@ -385,6 +385,14 @@ fn matrix_columns_at_a_run_time_index_are_mesa_s() {
     programs_are_mesa_s("column");
 }
 
+/// tools/mali/testdata/v7/scope: a structure whose initializer reads an
+/// outer one of its name, whole or by members (`{ S q = q; }`): the name's
+/// scope begins after the initializer (lower.rs `declare_var`).
+#[test]
+fn an_initializer_reads_the_outer_structure_of_its_name() {
+    programs_are_mesa_s("scope");
+}
+
 fn testdata_pair(name: &str) -> BifrostProgram {
     let read = |ext: &str| testdata_v7_text(&format!("pairs/{name}.{ext}"));
     compile(&read("vert"), &read("frag")).unwrap_or_else(|e| panic!("{name}: {e}"))
