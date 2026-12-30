@@ -12,10 +12,11 @@ table is made from the same runs, a row only for a scene found right (issue
 
 ## How
 
-- One image per scene, built from origin/main `6ca37a73` (the commit of the
-  board's glmark2 slices `tools/cts/log/2026-12-27-ok3572-glmark2-6ca37a73-snir/`
-  and the default run of the same commit) by `tools/cts/ok3572-glmark2-dumps.sh
-  --build --src <clean checkout of 6ca37a73>`: board `ok3572_c`,
+- One image per scene, built from the origin/main commit that the `ok3572` rows
+  of `tools/cts/glmark2-pictures.txt` name (the commit of the board's glmark2
+  slice `tools/cts/log/2026-12-27-ok3572-glmark2-6ca37a73-snir/` and of the
+  default run) by `tools/cts/ok3572-glmark2-dumps.sh --build --src <clean
+  checkout of that commit>`: board `ok3572_c`,
   `CONFIG_GLMARK2_FRAME_DUMP=y` and the scene alone in `CONFIG_GLMARK2_ARGS`
   (`driver/docs/glmark2.md`, "The frame dump"). Every scene is from the
   default compile path except `[terrain]`, whose fragment shader the default
@@ -48,15 +49,15 @@ table is made from the same runs, a row only for a scene found right (issue
   `docs/notes/pi4-glmark2-pictures-by-eye.md` for the look of each scene.
 - The records are `records/ok3572-c/gm-dumps-6ca37a73/<YYYYMMDD-HHMM>-<label>-<sha8>/`
   (gitignored, kept on the session machine); the `meta.txt` of each names
-  the image's tree `6ca37a73`. No board address, UART path or credential is
+  the image's tree. No board address, UART path or credential is
   written here or in a row.
 
 ## Dumps the console bridge cut
 
-The bridge that carries the board's 1500000-baud console lost about one
-second of output at a time during the dumps: in a damaged dump the
-`glmark2-fb:` rows stop for 1.02 to 1.06 s (once 2.02 s) and resume with the
-rows of that second missing, while the dump's total time is unchanged; so
+The bridge that carries the board's 1500000-baud console lost a short
+stretch of output at a time during the dumps: in a damaged dump the
+`glmark2-fb:` rows stop for a moment and resume with the rows of that
+stretch missing, while the dump's total time is unchanged; so
 the bytes were dropped before they reached the session machine, not
 delayed. The cut rows fail their own crc16 or are absent, and
 `glmark2-fb.py` paints them magenta and refuses the dump. A damaged scene
@@ -73,7 +74,8 @@ run.
 
 ## Verdicts
 
-Commit of every image: `6ca37a73`. Route `dump` is a clean dump (every row
+The commit of every image is in the `ok3572` rows of
+`tools/cts/glmark2-pictures.txt`, beside the record. Route `dump` is a clean dump (every row
 and the frame crc32 good, the picture line agreeing); `dump, rows N-M cut`
 names the rows the bridge cut in the run that was looked at.
 
@@ -83,7 +85,7 @@ names the rows the bridge cut in the run that was looked at.
 | `[build] use-vbo=true` | right | The same horse in the same pose and shading as use-vbo=false. | dump | `records/ok3572-c/gm-dumps-6ca37a73/20261228-0312-gm02-build-507ca27c` |
 | `[texture] texture-filter=nearest` | right | The wooden crate face, the grain sharp-edged, dimly lit, on black; probes as am62p and pi5. | dump | `records/ok3572-c/gm-dumps-6ca37a73/20261228-0443-gm03-texture-78e5ec6c` |
 | `[texture] texture-filter=linear` | right | The crate face linearly filtered, dimly lit, on black; probes within a level of am62p and pi5. | dump | `records/ok3572-c/gm-dumps-6ca37a73/20261228-0444-gm04-texture-6196c064` |
-| `[texture] texture-filter=mipmap` | right | The crate face with plank grain and nail heads, dimly lit, on black; probe tl lit (1b1c1d) as am62p, pi5 and the X2. | dump | `records/ok3572-c/gm-dumps-6ca37a73/20261228-0317-gm05-texture-072db708` |
+| `[texture] texture-filter=mipmap` | right | The crate face with plank grain and nail heads, dimly lit, on black; probe tl lit as am62p, pi5 and the X2. | dump | `records/ok3572-c/gm-dumps-6ca37a73/20261228-0317-gm05-texture-072db708` |
 | `[shading] shading=gouraud` | right | The blue cat, smoothly Gouraud-shaded with no highlight, on black. | dump | `records/ok3572-c/gm-dumps-6ca37a73/20261228-0446-gm06-shading-3425686c` |
 | `[shading] shading=blinn-phong-inf` | right | The blue cat with a broad white specular sheen from the infinite light, on black. | dump, rows 55-80 cut | `records/ok3572-c/gm-dumps-6ca37a73/20261228-0321-gm07-shading-196d9b4a` |
 | `[shading] shading=phong` | right | The blue cat with small, sharp white Phong highlights on its flank and paws, on black. | dump, rows 123-148 cut | `records/ok3572-c/gm-dumps-6ca37a73/20261228-0322-gm08-shading-501d2125` |
@@ -124,7 +126,7 @@ names the rows the bridge cut in the run that was looked at.
   another run: judge them by content and by the mean, not by a probe alone.
   Against the `ok3572` column the shader NIR slice of the same commit
   differs only in probes of buffer and jellyfish.
-- `[terrain]` and `[refract]` run under one frame a second on this board, so
+- `[terrain]` and `[refract]` run very slowly on this board, so
   their one-scene images end with `glmark2: FAIL rc=-5` and `board.sh`
   reports `verdict=failed` for both: glmark2's result for a scene that
   slow rounds to nothing. The picture line and the dump of each are whole;

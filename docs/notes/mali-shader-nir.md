@@ -69,7 +69,7 @@ the cut into steps for the first item of recommendation (C) in
    only that rule (`tests/mali_ref/mod.rs` `unlowered_change`): it never
    pins which gap refuses a program, nor that a program is still refused.
    Such a pin is a fact two parallel compiler changes share, and main was
-   red four times in four days when one change moved a program the other's
+   red several times when one change moved a program the other's
    test pinned (issue #33791).
 9. **19 steps** of 2 to 6 days (estimate), 5 to 7 lanes in parallel after
    the first week (section 8). The first engine number is the 4,103 blend
@@ -340,7 +340,7 @@ transition tables. That decides the next points.
    table lists each operation's items in groups by their first child
    (`Pass::key_groups`, a few kilobytes), and the automaton passes over a
    group whose child the first source is not. What is left of the automaton
-   then is less than a tenth of a compile's instructions, the most the 3 MB
+   then is a small part of a compile's instructions, the most the 3 MB
    could save; the matching of the rules, which no table shortens, is more.
 4. **Mesa's limits, not ours.** `NIR_SEARCH_MAX_COMM_OPS` is 8
    (`nir_search.c:32`): an expression with `comm_expr_idx >= 8` is never

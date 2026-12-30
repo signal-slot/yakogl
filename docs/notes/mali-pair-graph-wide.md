@@ -155,11 +155,11 @@ grows with the cap.
 `tests/mali_*.rs` compare), with the node count logged at `selection.rs:669`
 in the throwaway build, shows the following. The two references refused at
 the cap are `gm2_ideas_3` and `gm2_ideaslane_5`. The reference that
-compiles with the most nodes takes 202 of them (`gm2_cf_constloop_struct_fs`,
-`tests/mali_int_value_ideas.rs`). Next come `gm2_ideasmates_2` (195) and
-`gm2_ideasmates_1` (192) (`tests/mali_gm2_ideas_mates.rs`),
-`gm2_ideaslane_7` (182) and `deqp_fcf2c_arr_mat4_initial_fs` (150,
-`tests/mali_deqp_b/mali_deqp_fcf2c.rs`). Most compiles take a handful. The crate's own
+compiles with the most nodes is `gm2_cf_constloop_struct_fs`
+(`tests/mali_int_value_ideas.rs`), under the cap. Next come
+`gm2_ideasmates_2` and `gm2_ideasmates_1` (`tests/mali_gm2_ideas_mates.rs`),
+`gm2_ideaslane_7` and `deqp_fcf2c_arr_mat4_initial_fs`
+(`tests/mali_deqp_b/mali_deqp_fcf2c.rs`). Most compiles take a handful. The crate's own
 tests (`cargo test -p yakogl-shaderc-mali --lib`) refuse one shape at the
 cap: `mali/tests.rs:4818-4825`, 48 fused steps built to exceed it. So
 across the corpus tests the cost of the change is the initialisation
@@ -192,8 +192,8 @@ Why not a bare `u16`:
 
 What it costs: a throwaway build that changed only the declarations of
 section 2.1 in `pairs.rs` (`P::Op`, the four `Leaf` fields, `cache`, `ret`,
-`chain`, `push`) gave 558 first-pass type errors with `PairId`, against
-421 with a bare `u16`, in 14 files of `nir_fs`. In order of count they
+`chain`, `push`) gave more first-pass type errors with `PairId` than
+with a bare `u16`, in 14 files of `nir_fs`. In order of count they
 are `vectorise.rs`, `selection.rs`, `operands.rs`, `lanes.rs`,
 `lane_tree.rs`, `admitted.rs`, `early_return.rs`, `builtin_pair.rs`,
 `ret_chain.rs`, `exp2_pair.rs`, `mod_floor.rs`, `halfswap_rest.rs`,

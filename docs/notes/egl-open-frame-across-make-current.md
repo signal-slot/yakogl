@@ -25,8 +25,9 @@ references.
 
 ## The cost
 
-Measured on the AM62P (PowerVR): 1.9 kicks a page frame instead of 1, which
-costs 1.0 to 1.5 ms of TA and 1.9 to 2.5 ms of 3D a frame. The second kick
+Measured on the AM62P (PowerVR): almost every page frame takes two kicks
+instead of one, which costs TA time and, more, 3D time in every frame (the
+figures belong to issue #31691). The second kick
 is not only a second submit: the page's frame began again without a clear,
 so its first object is a full-target quad that loads the colour the first
 kick stored (`frame_loads_color`, `src/pvr/backend.rs:2013`), and both kicks
@@ -716,8 +717,8 @@ On the AM62P, with the application's page: call
 `egl_set_open_frame_parks(1)` once after `eglInitialize`, and record with
 it off and on in one session:
 
-- kicks a page frame, page TA and 3D time (HWPerf), against the numbers of
-  "The cost";
+- kicks a page frame, page TA and 3D time (HWPerf), against the
+  figures of issue #31691 ("The cost");
 - `pvr_backend_parked_counters`: parks, frames taken up again, frames
   submitted for a dependent. A submit count near the park count means
   something in the application's frame depends on the page early (a glFlush

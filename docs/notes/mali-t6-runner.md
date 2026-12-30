@@ -189,8 +189,8 @@ with markers that only the target can make:
 - **Where it works.** Only on the one console session (`T6_CONSOLE_CMD` or
   the lease). With `T6_UART` / `BOARD_UART` opened per row, `T6_LIVE_S` is
   refused. The image prints the marker
-  (see "The image side" below); an image built before that, such as one
-  built at 750dec0b9, prints none, and with `T6_LIVE_S` set every row of it
+  (see "The image side" below); an image built before that
+  prints none, and with `T6_LIVE_S` set every row of it
   would be `bridge-loss`, which is the right verdict for a run that cannot
   prove its rows. Leave `T6_LIVE_S` unset for such an image: the runner
   does not detect the image's age, so "no marker" there means "not proven",

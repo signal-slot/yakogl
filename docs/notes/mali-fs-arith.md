@@ -289,7 +289,7 @@ Byte-equal: gm2_terrarith_2, _3, _8. What stays, each pinned in the test:
 |---|---|---|
 | gm2_terrarith_1 | `FsOperandForm` | Mesa's `dot(v, vec3(k))` as `k * (v.x + v.y + v.z)` (the listing's two `FADD.v2f16` of single halves, then `FMA.v2f16 r0, 0x34000000.h11, r2.h00, r0^`): ours keeps `fma(v.x, k, fma(v.y, k, v.z * k))`, whose sum is an `Op` second in a sum. A reassociation of the dot product, not a `floor` form |
 | gm2_terrarith_4 | `FsOperandForm` | rule 5, plan #494's U9 |
-| gm2_terrarith_5 | `ColourForm` | `floor` of two varying lanes as a pair read further (the arm takes computed operands only: with it ours compiled to 21 words against Mesa's 23, the `step` products vectorised where Mesa keeps each lane) |
+| gm2_terrarith_5 | `ColourForm` | `floor` of two varying lanes as a pair read further (the arm takes computed operands only: with it ours compiled to fewer words than Mesa's, the `step` products vectorised where Mesa keeps each lane) |
 | gm2_terrarith_6 | `ColourForm` | rule 4 (`fsat` from `fmax(K - dot, 0.0)`) |
 | gm2_terrarith_7 | compiles, differs | the vectorisation of two scalar chains |
 | gm2_terrarith_9 | byte-equal since terrain-1637-highp (5.7) | the helper's result read by a mediump operation: Mesa narrows it at the return, a lane at a time, high lane first (`FADD.f32 r3.h0`, `FADD.f32 r2.h0`, `MKVEC.v2i16 r2, r2^.h0, r3^.h0`), and widens the next call's argument (`F16_TO_F32 r3, r2.h1`) |
@@ -344,35 +344,23 @@ first.
 
 ### 5.8 The node table (terrain-1637-nodes, rule 6)
 
-Measured on main b3d5a3c08 with the walk's table dumped when it filled
-(local instrumentation, never committed), then with the cap lifted
-locally to see the whole walk.
+Measured with the walk's table dumped when it filled (local
+instrumentation, never committed), then with the cap lifted locally to
+see the whole walk.
 
 **Where the nodes go.** The walk fills all 1536 slots with live nodes
-(none of them a slot `Nir::leave` freed); the whole fragment walk of
-1637 needs 1805:
-
-| Nodes | At the cap (1536) | Whole walk (1805) |
-|---|---|---|
-| fp16 one-lane `fadd` | 347 | 396 |
-| fp16 one-lane `fmul` | 277 | 360 |
-| fp16 one-lane `fneg` | 177 | 213 |
-| fp16 one-lane `ffma` | 109 | 136 |
-| fp16 one-lane `ffloor` | 84 | 104 |
-| fp16 `f2f16` (the helper's narrowings) | 44 | 48 |
-| fp16 `fabs`, `b2f`, `fcmp ge`, `fcmp lt` | 27, 24, 24, 24 | 36, 28, 28, 28 |
-| fp16 `fclamp(0, inf)`, `fmax`, `fmin` | 12, 12, 12 | 16, 12, 12 |
-| fp32 helper: `fmul`, `f2f32`, `fadd`, `ffloor`, `ffma`, `fneg` | 135, 48, 44, 44, 44, 44 | 144, 48 each |
-| the varying and three uniform loads | 4 | 4 |
-
-Every node is one lane (width 1): 1417 of the 1805 are fp16 lanes of
-scalarised operations, 384 the fp32 helper's (`mod289`/`permute`, 4
-octaves). No node is two equal lanes of one operation: a pair is only
+(none of them a slot `Nir::leave` freed), and the whole fragment walk of
+1637 needs more. Every node is one lane (width 1). Most are fp16 lanes of
+scalarised operations: `fadd` and `fmul` lead, then `fneg`, `ffma` and
+`ffloor`; the narrowings, `fabs`, `b2f`, the compares, `fclamp(0, inf)`,
+`fmax` and `fmin` are few. The rest are the fp32 helper's
+(`mod289`/`permute`, 4 octaves), led by `fmul`, and the varying and
+uniform loads. No node is two equal lanes of one operation: a pair is only
 made after the walk, by the pair graph (`vectorise.rs`, `mates.rs`), as
 Mesa makes it (`nir_lower_alu_to_scalar`, then `nir_opt_vectorize`). A
 paired form in the walk would share at most one node of each fp16 lane
-pair, about 700 of the 1417 (an upper bound: the `z`/`w` lanes left alone
-and the lanes the octaves read apart would not pair), and the 213 `fneg`
+pair, at most half of the fp16 lanes (an upper bound: the `z`/`w` lanes left alone
+and the lanes the octaves read apart would not pair), and the `fneg`
 lanes are source modifiers in Mesa's program, not instructions. Keeping
 pairs as one node would move the pairing from after the walk into it, in
 front of every rule that reads a lane (mates, the pair graph, the colour
@@ -384,17 +372,16 @@ the stack through them. What did reach it were three bitsets of
 `MAX_NODES` bits inside the `Nir` struct (`member_f16`, `member_mat`,
 `medium32`), which travel with every by-value `Nir` and `Fs` through the
 frames of a compile. The deepest pair of tests/mali_locals.rs's survey
-(deqp_loops2_vs_do_dyn_conditional_continue, a vertex shader's loop):
-
-| Build | Deepest stack | terrain fs 1637's compile and link |
-|---|---|---|
-| main b3d5a3c08, cap 1536 | 247960 B (242 KiB, over the 240 KiB bound) | 219 KiB (stops at the table) |
-| cap 2048, bitsets inline | 249560 B (+1600 B) | 231 KiB |
-| cap 2048, bitsets in the scratch arena | 244536 B (238 KiB; 239 KiB with `mali-shader-nir`) | 228 KiB (walks to the end) |
+is deqp_loops2_vs_do_dyn_conditional_continue, a vertex shader's loop. At
+the 1536 cap it was over the 240 KiB bound. With a cap of 2048 and the
+bitsets inline it goes further over. With the bitsets in the scratch
+arena it is under the bound at a cap of 2048, also with
+`mali-shader-nir`, and terrain fs 1637's compile and link, which walks to
+its end there, takes less stack than that.
 
 **The fix.** The three bitsets are scratch slices beside the node table
 (`nir/state.rs`), and the cap is sized from the measurement: 2048, which
-holds 1637's 1805 nodes with 243 to spare for the rules still to come
+holds 1637's nodes with some to spare for the rules still to come
 (how many lanes rules 4, 5 and 7 add is not measured). The deepest stack falls below the bound again. The
 passes' own `[_; MAX_NODES]` tables on the stack still grow with the cap
 (`nir_fs`: `pairs.rs` `mate`/`apart`, `mates.rs`, `coords16.rs`,
@@ -434,7 +421,8 @@ no longer grows with a cap (it lost its 256 entries; the bound of
 `tests/mali_locals.rs` holds). A shader whose arena is too small for the
 table gets `OutOfScratch`, as every other pass's does.
 
-terrain fs 1637's inlined octaves leave 447 variables at the guard.
+terrain fs 1637's inlined octaves leave more variables at the guard than
+the old table held.
 Walked with a local variant (glmark2 text, never committed) changed only
 to get past causes 1 to 3 (`C` and `D` not `const`, the divisions
 `1.0 / 6.0`, `1.0 / 3.0`, `1.0 / 7.0` and `1.0 / 289.0` written as
@@ -444,8 +432,8 @@ refusal: the Valhall back end's "a program defining more than the back
 end's 1536 SSA values is not lowered yet" (cause 5, not measured further).
 
 The test is `tests/mali_gm2_terrain_vars.rs`: a shader of our own (eight
-inlined octaves of three inlined helper calls, 321 variables at the
-guard, which the old table refused) compiles on the path. A unit test in
+inlined octaves of three inlined helper calls, more variables at the
+guard than the old table held, so that it refused the shader) compiles on the path. A unit test in
 `pipeline/guards_tests.rs` finds a constant array declared after 300
 locals and checks the table is given back.
 
@@ -687,8 +675,9 @@ path and in the product:
 
 On the shader NIR path the BIR takes NIR's def indices as its SSA values
 (`bi_def_index`, snir/select.rs `def_index`), and nothing squeezes them
-before the RA's `squeeze_index`. terrain fs 1637 has 2400 indices in its
-1040 instructions; the RA squeezes them to 1039. The back end kept every
+before the RA's `squeeze_index`. terrain fs 1637 has far more indices
+than instructions; the RA squeezes them to about one an instruction. The
+back end kept every
 per-value table at `bir::MAX_NODES` = 1536 entries, so the compile was
 refused with "a program defining more than the back end's 1536 SSA
 values" once the arena was large enough (study-1637-snir-rest, cause 5).
