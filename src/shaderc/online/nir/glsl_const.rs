@@ -187,6 +187,16 @@ impl<'a> Locals<'a> {
         Ok(Locals { of, next })
     }
 
+    /// Give the tables back to `arena`, the latest first.
+    pub(super) fn release(self, arena: &Arena<'a>) {
+        // SAFETY: the tables are this value's alone (private, and handed
+        // out through borrows of it only), and it is consumed.
+        unsafe {
+            arena.give_back(self.next);
+            arena.give_back(self.of);
+        }
+    }
+
     /// The local's `const` initializer: the store recorded
     /// `Origin::Init { konst: true }`, a `const` global's
     /// (`Origin::GlobalInit { konst: true }`), the column's of a `const`
@@ -235,7 +245,7 @@ impl<'a> Locals<'a> {
 }
 
 /// [`K`] of every value of `m`: in value order, again while a value read
-/// one made after it.
+/// one made after it. The result is all that stays allocated.
 pub(super) fn evaluate<'a>(m: &Module<'_>, arena: &Arena<'a>) -> Result<&'a mut [K], PassError> {
     evaluate_with(m, arena, false)
 }
@@ -249,20 +259,27 @@ pub(super) fn evaluate_grafted<'a>(m: &Module<'_>, arena: &Arena<'a>) -> Result<
 }
 
 fn evaluate_with<'a>(m: &Module<'_>, arena: &Arena<'a>, grafted: bool) -> Result<&'a mut [K], PassError> {
+    let table = || arena.alloc_filled(m.instrs.len(), K::No).map_err(|_| PassError::Mali(MaliError::OutOfScratch));
+    /* the result lies under the work, which goes back above it */
+    let k = table()?;
     let locals = Locals::of(m, arena)?;
     /* the grafts come after ast_to_hir: a constructor is a constant where
      * its arguments were constants before them ([`value`]) */
-    let base = if grafted { Some(&*fixpoint(m, &locals, None, arena)?) } else { None };
-    fixpoint(m, &locals, base, arena)
+    if grafted {
+        let base = table()?;
+        fixpoint(m, &locals, None, base);
+        fixpoint(m, &locals, Some(base), k);
+        // SAFETY: `base` was made here, and `k` holds plain values.
+        unsafe { arena.give_back(&*base) };
+    } else {
+        fixpoint(m, &locals, None, k);
+    }
+    locals.release(arena);
+    Ok(k)
 }
 
-fn fixpoint<'a>(
-    m: &Module<'_>,
-    locals: &Locals<'_>,
-    base: Option<&[K]>,
-    arena: &Arena<'a>,
-) -> Result<&'a mut [K], PassError> {
-    let k = arena.alloc_filled(m.instrs.len(), K::No).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
+/// [`K`] of every value of `m` into `k`, which is [`K::No`] throughout.
+fn fixpoint(m: &Module<'_>, locals: &Locals<'_>, base: Option<&[K]>, k: &mut [K]) {
     /* GLSL's passes (`glsl::passes_nir`'s rebalance and reassociation)
      * can make a value read one made after it: again until nothing
      * changes, each round computing at least one more value */
@@ -274,7 +291,7 @@ fn fixpoint<'a>(
             k[i] = x;
         }
         if !changed {
-            return Ok(k);
+            return;
         }
     }
 }

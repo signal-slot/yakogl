@@ -228,7 +228,10 @@ pub(super) fn dropped(
              * (tests/mali_snir_stmt_misc.rs) */
             let pure = {
                 let seen = arena.alloc_filled(m.instrs.len(), 0u8).map_err(oom)?;
-                builtin_tree(m, src.val, 0, seen)
+                let pure = builtin_tree(m, src.val, 0, seen);
+                // SAFETY: made here, read by the call above alone.
+                unsafe { arena.give_back(&*seen) };
+                pure
             };
             if !pure {
                 return Err(shape(
@@ -241,6 +244,13 @@ pub(super) fn dropped(
              * `lowerp` statements ([`Tx::dead_lowerp`]) */
             mark_wide_reads(m, src.val, chain, 0);
         }
+    }
+    // SAFETY: the three tables were made here, and `uses` and `chain`, all
+    // that is returned, hold plain values.
+    unsafe {
+        arena.give_back(&*reads);
+        arena.give_back(&*gone);
+        arena.give_back(&*cond);
     }
     Ok(())
 }
@@ -608,6 +618,7 @@ pub(super) fn lone_medium_reads<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result
     const READ: u8 = 1;
     const NOT_PLAIN: u8 = 2;
     const SIXTEEN: u8 = 4;
+    let mark = arena.used();
     let readers = arena.alloc_filled(m.instrs.len(), 0u8).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
     for (r, op) in m.instrs.iter().enumerate() {
         /* a look-up reads its arguments at 32 bits (from_ir/tex.rs
@@ -675,7 +686,12 @@ pub(super) fn lone_medium_reads<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result
             high = Some(t);
         }
     }
-    Ok(high.map(|t| &*t))
+    // SAFETY: `readers` was made here and is not read again; of what was
+    // allocated since `mark` only `high` is, which `keep_only` replaces.
+    Ok(unsafe {
+        arena.give_back(&*readers);
+        high.map(|t| arena.keep_only(mark, t))
+    })
 }
 
 /// The read `v` of a mediump or lowp float variable stored at 32 bits is

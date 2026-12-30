@@ -192,6 +192,15 @@ impl<'a> Arena<'a> {
         self.base as usize
     }
 
+    /// The bytes of the remembered free blocks, which [`Arena::used`]
+    /// counts and the next allocations can take: what the arena holds is
+    /// the rest. For the tests that bound it
+    /// (tests/mali_snir_arena_giveback.rs).
+    #[cfg(any(test, feature = "host-test"))]
+    pub fn reusable(&self) -> usize {
+        self.free.iter().map(|slot| slot.get().1).sum()
+    }
+
     /// Bytes abandoned by vectors that grew by moving; see the field.
     pub fn abandoned(&self) -> usize {
         self.abandoned.get()
