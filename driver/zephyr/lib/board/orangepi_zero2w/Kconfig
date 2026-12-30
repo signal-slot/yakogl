@@ -79,6 +79,7 @@ config YAKOGL_ORANGEPI_ZERO2W_DISPLAY_PROBE
 config YAKOGL_ORANGEPI_ZERO2W_NOUA
 	bool "The console and a status word left for Linux after the reset"
 	default y
+	select YAKOGL_BOARD_OWN_EL1_PLAT_INIT
 	help
 	  For a unit without UART access (noua.c): every printk character is
 	  also stored in a RAM log at the devicetree's noua_log, uncached,

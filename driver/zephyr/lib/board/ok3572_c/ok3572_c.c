@@ -81,6 +81,7 @@
 #include <zephyr/linker/section_tags.h>
 
 #include "board_internal.h"
+#include "el1_align.h"
 #include "ok3572_c.h"
 
 #define WDT0_NODE  DT_NODELABEL(wdt0)
@@ -361,6 +362,7 @@ void z_arm64_el1_plat_init(void)
 {
 	uint32_t why;
 
+	board_el1_allow_unaligned();
 	RAW_STR("OK3572:A1 EL1, MMU off: arming WDT0\r\n");
 	why = wdt_arm_phys(CONFIG_YAKOGL_OK3572_C_WDT_TOP, &s_arm);
 	set(&s_arm.refusal, why);

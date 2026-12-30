@@ -33,6 +33,7 @@
 #include <zephyr/sys/printk.h>
 #include <zephyr/sys/util.h>
 
+#include "el1_align.h"
 #include "noua.h"
 #include "orangepi_zero2w.h"
 #include "ramlog.h"
@@ -69,12 +70,7 @@ void z_arm64_el1_plat_init(void)
 {
 	*(volatile uint32_t *)(uintptr_t)(RTC_PHYS + NOUA_GP_ZEPHYR) =
 		(uint32_t)NOUA_MARK << 24 | NOUA_STAGE_EL1;
-	/* Unaligned loads and stores of Normal memory do not trap
-	 * (CONFIG_YAKOGL_RUST_UNALIGNED, and GCC's code). Zephyr's reset code
-	 * clears the bit of the level it is entered at, EL2 here, and at EL1
-	 * only adds bits to what the firmware left.
-	 */
-	write_sctlr_el1(read_sctlr_el1() & ~SCTLR_A_BIT);
+	board_el1_allow_unaligned();
 }
 
 static void word_set(uint32_t mask, uint32_t value)

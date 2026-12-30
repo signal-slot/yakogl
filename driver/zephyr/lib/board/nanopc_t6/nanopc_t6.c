@@ -116,6 +116,7 @@
 #include <yakogl_drivers.h>
 
 #include "board_internal.h"
+#include "el1_align.h"
 #include "nanopc_t6.h"
 #ifdef CONFIG_YAKOGL_BOARD
 #include "yakogl_board.h"
@@ -234,6 +235,7 @@ static __noinit int s_arm_rc;
 void z_arm64_el1_plat_init(void);
 void z_arm64_el1_plat_init(void)
 {
+	board_el1_allow_unaligned();
 	s_arm_rc = yd_t6_early_arm(WDT0_PHYS, CRU_PHYS, CONFIG_YAKOGL_NANOPC_T6_WDT_TOP, &s_arm);
 }
 static struct yd_gic_cpuif_reset s_gic;

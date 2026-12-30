@@ -6,6 +6,7 @@
 
 config YAKOGL_NANOPC_T6
 	def_bool BOARD_NANOPC_T6
+	select YAKOGL_BOARD_OWN_EL1_PLAT_INIT
 	select YAKOGL_DRV_DISPLAY_RUST
 	help
 	  The early banner (raw T6:A/A1/A2/A3 lines on uart2 before the

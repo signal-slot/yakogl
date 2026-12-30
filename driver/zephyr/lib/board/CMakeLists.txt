@@ -7,6 +7,17 @@
 # the board code that is still compiled by samples (rpi4/rpi_wdog.c).
 zephyr_include_directories(include common)
 
+# SCTLR_EL1.A cleared on every core (common/el1_align.h): every arm64 image,
+# with the board layer or without. A board with its own z_arm64_el1_plat_init
+# calls the same helper there.
+if(CONFIG_ARM64 AND NOT CONFIG_YAKOGL_BOARD_OWN_EL1_PLAT_INIT)
+  zephyr_library_named(yakogl_board_el1_align)
+  zephyr_library_sources(common/el1_align.c)
+  if(YAKOGL_WERROR)
+    zephyr_library_compile_options(-Werror)
+  endif()
+endif()
+
 # The i.MX8MP board support (watchdog, fatal handler, interrupt guard, SNVS
 # record, panel console): the yakogl_gc_board library, kept under its name
 # for the applications outside this repository that link it.
