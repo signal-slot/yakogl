@@ -100,6 +100,7 @@ lockwait_summary() {
 summary() {
   [ -z "${YAKOGL_CHECK_ROW_DEFS-}" ] || row_defs_end
   [ -z "$CARRY_FILE" ] || carry_replay
+  [ "$FIRST_PHASE" -eq 0 ] || first_replay
   drain_entries
   stop_watch
   [ -z "$READS_DIR" ] || reads_reduce

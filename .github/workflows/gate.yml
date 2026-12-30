@@ -29,6 +29,16 @@
 # the failed pull-request runs of 2026-12-21 the first failed row ended at
 # a median of 42 min, the run at a median of 175 min. The price: a second
 # failure with another cause, in a row left, shows only in the next run.
+# The rows that failed in the pull request's previous failed run start
+# first (YAKOGL_CHECK_FIRST, tools/gate/first.sh), so a failure that is still
+# there ends the run in minutes: of 448 pull-request runs of 2026-12-28 and
+# 29, 58 failed again on the rows of the failure before (issue #35220).
+# tools/ci/last_failed_rows.py reads them from that run's uploaded log. Only
+# the order changes: a row one of them needs (the writer of a lane it reads)
+# runs before it, every other row runs or is answered after them as always,
+# and a label that is no row of this run is ignored. No previous failure, no
+# artifact or an API error is one line in the log and the usual order, never
+# a failure. The push, nightly and dispatched runs keep the script's order.
 # The nightly run (on main's tip) and a run by hand run every row, clippy
 # included: the nightly is clippy's gate (docs/ci.md). They are
 # the proof of the whole, they catch a wrong `skip` of `--changed`, and the
@@ -342,13 +352,26 @@ jobs:
         run: |
           mkdir -p build
           tools/env/gate-probe.sh start build/gate-probe
+      # The rows that failed in this pull request's previous run, for the next
+      # step (the header). It never fails the job.
+      - name: the rows that failed in this pull request's previous run
+        if: steps.seen.outputs.run == 'true' && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }} # actions: read
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          mkdir -p build
+          rm -f build/last-failed-rows
+          timeout 180 python3 -I tools/ci/last_failed_rows.py build/last-failed-rows ||
+            echo "last_failed_rows.py: ended without an answer; the rows run in their usual order"
       # The rows a pull request reaches are those that read what it changed,
       # by the record of the newest nightly on main (tools/check_reads.py,
       # issue #25328): a row the record does not answer for (new, changed,
       # failed in that run) runs. No record found, or the pull request changes the machinery
       # itself: every row.
-      # --stop-at-failure: no row starts after the first failed one (the
-      # header).
+      # --stop-at-failure: no row starts after the first failed one, and the
+      # rows that failed in the previous run start first (the header).
       - name: tools/check.sh --no-clippy --stop-at-failure --changed <merge base> (a pull request, the rows its diff reaches until one fails, clippy left to the nightly)
         if: steps.seen.outputs.run == 'true' && github.event_name == 'pull_request'
         env:
@@ -358,6 +381,9 @@ jobs:
           mkdir -p build/reads-main
           if python3 -I tools/ci/fetch_reads_record.py build/reads-main/record.json; then
             export YAKOGL_CHECK_READS=$PWD/build/reads-main/record.json
+          fi
+          if [ -s build/last-failed-rows ]; then
+            export YAKOGL_CHECK_FIRST=$PWD/build/last-failed-rows
           fi
           base=$(git merge-base "origin/$BASE_REF" HEAD) || { echo "no merge base with origin/$BASE_REF"; exit 1; }
           echo "merge base with origin/$BASE_REF: $base"

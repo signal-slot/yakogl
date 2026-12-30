@@ -177,7 +177,8 @@ lane_deps() {
 # LANE_SKIPPED_ONLY[NAME]: that writer was left out by --only (counted in
 # only_left_n, not in skips). LANE_SKIPPED_CARRY[NAME]: that writer was
 # carried or put off by --carry (carry.sh, carry_step; counted there, not in
-# skips). ONLY_PULLER_LEFT: whether the row that pulls a
+# skips). LANE_SKIPPED_FIRST[NAME]: that writer is in first.sh's list
+# (first_pulled counts it). ONLY_PULLER_LEFT: whether the row that pulls a
 # writer is itself left out by --only (the writer then runs only if its own
 # title matches).
 declare -A LANE_SKIPPED=() LANE_SEEN=() LANE_SKIPPED_ONLY=() LANE_SKIPPED_CARRY=()
@@ -191,7 +192,7 @@ lane_skipped() {
   local u saved
   saved=$(printf '%q ' "$@")
   for u in $1; do
-    case "$u" in w:tree) ;; w:?*) LANE_SKIPPED[${u#w:}]=$saved LANE_SEEN[${u#w:}]=1; unset "LANE_SKIPPED_ONLY[${u#w:}]" "LANE_SKIPPED_CARRY[${u#w:}]" ;; esac
+    case "$u" in w:tree) ;; w:?*) LANE_SKIPPED[${u#w:}]=$saved LANE_SEEN[${u#w:}]=1; unset "LANE_SKIPPED_ONLY[${u#w:}]" "LANE_SKIPPED_CARRY[${u#w:}]" "LANE_SKIPPED_FIRST[${u#w:}]" ;; esac
   done
 }
 # lane_writers <label> <uses>: before the planned row <label>, the skipped
@@ -210,6 +211,8 @@ lane_writers() {
         only_left_n=$((only_left_n - 1))
       elif [ -n "${LANE_SKIPPED_CARRY[$name]+x}" ]; then
         carry_taken "${w[2]}"
+      elif [ -n "${LANE_SKIPPED_FIRST[$name]+x}" ]; then
+        first_pulled "$name"
       else
         skips=$((skips - 1))
       fi
@@ -223,7 +226,13 @@ lane_writers() {
       exit 2
     fi
   done
-  for u in $2; do
-    case "$u" in w:tree) ;; w:?*) unset "LANE_SKIPPED[${u#w:}]" "LANE_SKIPPED_ONLY[${u#w:}]" "LANE_SKIPPED_CARRY[${u#w:}]"; LANE_SEEN[${u#w:}]=1 ;; esac
+  lane_written "$2" "$label"
+}
+# lane_written <uses> <label>: the row <label> is the last writer of the
+# lanes it writes; no skipped one is left to pull.
+lane_written() {
+  local u
+  for u in $1; do
+    case "$u" in w:tree) ;; w:?*) unset "LANE_SKIPPED[${u#w:}]" "LANE_SKIPPED_ONLY[${u#w:}]" "LANE_SKIPPED_CARRY[${u#w:}]" "LANE_SKIPPED_FIRST[${u#w:}]"; LANE_SEEN[${u#w:}]=1 LANE_HOLDS[${u#w:}]=$2 ;; esac
   done
 }

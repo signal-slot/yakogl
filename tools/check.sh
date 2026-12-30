@@ -83,6 +83,13 @@
 #                                    running rows end, not when every row
 #                                    has. The nightly and main run every
 #                                    row.
+#   YAKOGL_CHECK_FIRST=F tools/check.sh ...
+#                                    the rows whose titles F holds, one a
+#                                    line, start before the others; every
+#                                    row runs or is answered as without it
+#                                    (tools/gate/first.sh). A pull request's
+#                                    CI run names the rows that failed in its
+#                                    previous run.
 #
 # However many rows run at once, the compilers they start share one memory
 # budget sized by the host's free memory (the compilers' memory below,
@@ -284,6 +291,10 @@ UNTIL=
 CARRY_FILE=
 STOP_AT_FAILURE=0
 NO_CLIPPY=0
+# YAKOGL_CHECK_FIRST=<file>: the rows it names start first (first.sh). Not
+# for the check.sh a row starts, nor part of a row's environment.
+FIRST_FILE=${YAKOGL_CHECK_FIRST-}
+unset YAKOGL_CHECK_FIRST
 [ -n "${YAKOGL_CHECK_NO_CLIPPY-}" ] && [ "$YAKOGL_CHECK_NO_CLIPPY" != 0 ] && NO_CLIPPY=1
 while :; do
   case "${1-}" in
@@ -351,6 +362,7 @@ gate_file=tools/gate/log.sh; eval "$GATE_PART"
 gate_file=tools/gate/change.sh; eval "$GATE_PART"
 gate_file=tools/gate/select.sh; eval "$GATE_PART"
 gate_file=tools/gate/carry.sh; eval "$GATE_PART"
+gate_file=tools/gate/first.sh; eval "$GATE_PART"
 gate_file=tools/gate/times.sh; eval "$GATE_PART"
 gate_file=tools/gate/pool.sh; eval "$GATE_PART"
 gate_file=tools/gate/declare.sh; eval "$GATE_PART"
