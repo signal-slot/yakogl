@@ -11,6 +11,14 @@ skipped), one per line, from the file CASES or stdin ('-' too); a glob must
 select at least one case of the mustpass list and a plain name must be in it,
 else it is an error (exit 1, nothing printed).
 
+A families rule is not held to that: it classifies every case a board ran,
+which may include cases outside the mustpass list. A --families glob that
+selects no mustpass case never ends the run; each is named on stderr with its
+rule, so that a typo stays visible. A plain name that a tree filter selects
+adds its image (and counts in it); a plain name that no filter selects, and
+every such glob (the cases it stands for are not listed anywhere), is left
+out.
+
   --families FILE   a families file (tools/cts/pi4-gles3-families.txt: one
                     rule a line, the first match wins). With --fixed-after SHA
                     the case globs of every rule whose 4th column names a
@@ -90,6 +98,7 @@ def git_is_ancestor(a, b):
 
 
 def family_globs(path, after):
+    """[(rule, glob)] of the rules fixed after `after`."""
     out = []
     for l in open(path):
         l = l.rstrip('\n')
@@ -103,7 +112,7 @@ def family_globs(path, after):
             continue
         if git_is_ancestor(commit, after) is True:
             continue
-        out += [g for g in f[1].split(',') if g]
+        out += [(f[0], g) for g in f[1].split(',') if g]
     return out
 
 
@@ -118,20 +127,49 @@ def notpass_cases(path):
     return cases
 
 
+def is_glob(p):
+    return any(ch in p for ch in '*?[')
+
+
+def matches(p, mustpass, known):
+    """The mustpass cases the glob or plain name p selects."""
+    if is_glob(p):
+        return [c for c in mustpass if fnmatch.fnmatchcase(c, p)]
+    return [p] if p in known else []
+
+
 def select(patterns, mustpass):
     known = set(mustpass)
     chosen = set()
     for p in patterns:
-        if any(ch in p for ch in '*?['):
-            hit = [c for c in mustpass if fnmatch.fnmatchcase(c, p)]
-            if not hit:
-                raise Error('%s selects no case of the mustpass list' % p)
-        elif p in known:
-            hit = [p]
-        else:
-            raise Error('%s is not a case of the mustpass list' % p)
+        hit = matches(p, mustpass, known)
+        if not hit:
+            raise Error('%s selects no case of the mustpass list' % p if is_glob(p)
+                        else '%s is not a case of the mustpass list' % p)
         chosen.update(hit)
     return chosen
+
+
+def select_families(rs, tree_text, globs, mustpass):
+    """(mustpass cases, {case outside the list: [labels]}) of the families'
+    (rule, glob) pairs; every glob with no mustpass case is named on stderr."""
+    known = set(mustpass)
+    lines, rows = rs.read_rows(tree_text)
+    chosen, outside = set(), {}
+    for rule, p in globs:
+        hit = matches(p, mustpass, known)
+        if hit:
+            chosen.update(hit)
+            continue
+        labs = [] if is_glob(p) else [
+            lab for lab, (_, fi) in rows.items() if rs.expand(lines[fi].strip(), [p])]
+        if labs:
+            outside[p] = labs
+            what = 'not in the mustpass list, image %s by the tree filter' % ','.join(labs)
+        else:
+            what = 'selects no mustpass case, left out'
+        print('pi4-rerun-set: rule %s: %s: %s' % (rule, p, what), file=sys.stderr)
+    return chosen, outside
 
 
 def main(argv):
@@ -171,20 +209,26 @@ def main(argv):
         if src is not None or (families is None and not sys.stdin.isatty()):
             text = sys.stdin.read() if src in (None, '-') else open(src).read()
             patterns += lines_of(text)
+        globs = []
         if families is not None:
             if after is None:
                 raise Error('--families needs --fixed-after SHA')
-            patterns += family_globs(families, after)
+            globs = family_globs(families, after)
         if not patterns and families is None and src is None:
             print(__doc__, file=sys.stderr)
             return 2
         chosen = select(patterns, mustpass)
+        tree_text = open(opts['--tree']).read()
+        more, outside = select_families(rs, tree_text, globs, mustpass)
+        chosen |= more | set(outside)
         if notpass:
             chosen &= notpass_cases(notpass)
-        owner, order = case_to_label(rs, open(opts['--tree']).read(), mustpass)
+        owner, order = case_to_label(rs, tree_text, mustpass)
+        rank = {c: n for n, c in enumerate(mustpass)}
         per = {}
-        for c in sorted(chosen, key=mustpass.index) if show else chosen:
-            per.setdefault(owner[c], []).append(c)
+        for c in sorted(chosen, key=lambda c: (rank.get(c, len(rank)), c)) if show else chosen:
+            for lab in outside.get(c) or [owner[c]]:
+                per.setdefault(lab, []).append(c)
     except (Error, OSError) as e:
         print('pi4-rerun-set: %s' % e, file=sys.stderr)
         return 1
