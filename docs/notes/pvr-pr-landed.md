@@ -12,6 +12,10 @@ render" in docs/notes/pvr-render-pool.md; this note is not a replacement of
 it. Nothing here was run on hardware. Paths are relative to the repository
 root; `render.rs` is driver/rust/src/gpu/pvr/render.rs.
 
+The statements on the partial-render commands, their order and the words
+they write were read again against render.rs on 2026-12-30. They name the
+function or test instead of a line.
+
 ## Summary as of 2026-11-21 (plan #301, issue #2 of signal-slot/yakogl)
 
 The "What each landed part does" tables are the 2026-10-30 reading of
@@ -29,10 +33,9 @@ again):
   `frag_pr` block (`62b08d4b`), the load shader under `tools/pco_shc`
   (`cfb0a032`), `src/pvr/pr_zs.rs` (`6f550632`), the 3D_PR built from
   `frag_pr` (`f1b3f8d7`), and the backend filling `frag_pr` and
-  `pds_pr_bgnd` (`1311a675`). Stated gap: where the
-  firmware reads `pds_pr_bgnd` in the 3D_PR command is not known; by default
-  it is not written, and a probe option writes it at placement A or B
-  (`CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT`, `042f953f4`).
+  `pds_pr_bgnd` (`1311a675`). `pds_pr_bgnd` goes into the 3D and the 3D_PR
+  where `CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT` says (render.rs
+  `pr_bgnd_dw`); the default is D (driver/zephyr/Kconfig).
 - **Measured on the board with the frame side, 2026-12-01** (images from
   `5f8b8dc9`, on origin/main; both knob states):
   - `tools/cts/log/2026-11-pr-regress/`: case 175 (no grow reserve) knob off
@@ -72,13 +75,13 @@ default: driver/src/pvr_render.c:430-433). pvr_render.c:602 copies it to
 
 | behaviour | where |
 |---|---|
-| The geometry UFO block is one word longer than its 16 slots: the **geometry timeline** word at `gufo_off + 4 * GEOM_UFO_SLOTS` (allocated for both knob states; only used with the knob) | render.rs:565 (`fw_alloc(4 * GEOM_UFO_SLOTS + 4)`); address `timeline_fa` render.rs:1434 |
-| The timeline starts 0 with the slots (below every seq, so the first kick's PR fence waits) | render.rs:612-616 |
-| Geometry command: `dk[13]` = timeline address, `dk[14]` = `seq - 1` (wrapping). Knob off: `dk[13]` = the kick's own slot address, `dk[14]` = 0, as before | render.rs:1458-1459 (knob-off values render.rs:1448-1449) |
-| Geometry CCB gains a second UPDATE, timeline = seq, after the existing slot UPDATE. The ring reservation grows by 2 x 16 bytes | render.rs:1462, :1465-1467 |
-| Fragment CCB: `FENCE_PR {timeline, seq}`, `3D_PR`, `UPDATE {timeline, seq}`, then today's `FENCE` (kick's slot), `3D`, `UPDATE` (fragment UFO). The reservation doubles | render.rs:1565 (reserve), :1581-1583 (the trio), :1591 (the 3D) |
-| The `3D_PR` body is 80 dwords, 320 bytes. With the knob and a zero `frag_pr` it is a byte copy of the 3D command (`dk`); with a filled `frag_pr` it is `dk_pr`: the PBE words and the EOT PDS data address (dword 15) from `frag_pr` (see open item 1) | render.rs:1531-1541 (`dk_pr`), :1582 (the 3D_PR put) |
-| The PR UPDATE rewrites the timeline with `seq`, not `seq + 1`: it is a no-op while no partial render is pending, and the next kick's fence is an equality test | comment comment render.rs:1569-1580, UPDATE render.rs:1583 |
+| The geometry UFO block is one word longer than its 16 slots: the **geometry timeline** word at `gufo_off + 4 * GEOM_UFO_SLOTS` (allocated for both knob states; only used with the knob). Only the geometry CCB writes it | render.rs `ctx_init` (allocation), `submit` (`timeline_fa`) |
+| The timeline starts 0 with the slots (below every seq, so the first kick's PR fence waits) | render.rs `ctx_init` |
+| Geometry command: `dk[13]` = timeline address, `dk[14]` = `seq - 1` (wrapping). Knob off: `dk[13]` = the kick's own slot address, `dk[14]` = 0, as before | render.rs `submit` |
+| Geometry CCB gains a second UPDATE, timeline = seq, after the existing slot UPDATE. The ring reservation grows by 2 x 16 bytes | render.rs `submit` |
+| Fragment CCB: `FENCE_PR {timeline, seq}`, `3D_PR`, `UPDATE {FUFO_PR_DONE, seq}`, then today's `FENCE` (kick's slot), `3D`, `UPDATE` (fragment UFO). The reservation doubles | render.rs `submit` |
+| The `3D_PR` body is 80 dwords, 320 bytes. With the knob and a zero `frag_pr` it is a byte copy of the 3D command (`dk`). With a filled `frag_pr` it is `dk_pr`, which takes the PBE words (the whole array) and the EOT PDS data address (dword 15) from `frag_pr`, and ISP_ZLSCTL (dwords 24-25) from `frag_pr.isp_zlsctl` when that is not zero. The 3D and the 3D_PR then both carry the scratch flag (dword 76) and the background words at the placement's dwords | render.rs `submit`, `pr_bgnd_dw` |
+| The UPDATE behind the 3D_PR writes `seq` to `FUFO_PR_DONE`, the word after the fragment fence word, which no fence tests. It runs once per kick, after the geometry, whether or not a partial render did. It must not write the timeline: by then later kicks' geometries may have finished, and writing the timeline took it back below what a later FENCE_PR needs, so that kick waited for ever (tools/cts/log/2026-12-30-am62p-gltest-bbe61da5-pr-regress/README.md) | render.rs `submit`, `FUFO_PR_DONE`; tests `a_geometry_ahead_of_two_queued_fragments_keeps_its_fence_pr_met`, `no_order_of_the_two_queues_moves_the_timeline_back` |
 | The stall dump knows the two command types by name | render.rs:1970-1978 |
 | The firmware's partial-render count (UPDATE_STATS element 1) is read into the counters gl_test prints | render.rs:2256, fwif.rs:131 |
 | Command-type pins | fwif.rs:343 (`CCB_CMD_TYPE_3D_PR` 0x2ABC80CC), :346 (`CCB_CMD_TYPE_FENCE_PR` 0x2ABC00D7); driver/tools/offsetof/ddk_abi_pins.h:246, :249 |
@@ -113,7 +116,7 @@ render.rs:3811) unless noted.
 
 | design bullet | covered by | state |
 |---|---|---|
-| render.rs: with the knob the fragment CCB holds FENCE_PR {timeline, seq}, 3D_PR (its size), UPDATE, FENCE, 3D, UPDATE; the geometry PR fence words are {timeline, seq - 1} | `with_the_knob_the_pr_trio_comes_first_on_both_ccbs` (render.rs:3809) | covered (also asserts the geometry timeline UPDATE, the 3D_PR size 320 and the copy equality) |
+| render.rs: with the knob the fragment CCB holds FENCE_PR {timeline, seq}, 3D_PR (its size), UPDATE, FENCE, 3D, UPDATE; the geometry PR fence words are {timeline, seq - 1} | `with_the_knob_the_pr_trio_comes_first_on_both_ccbs` (render.rs:3809) | covered (also asserts the geometry timeline UPDATE, the UPDATE behind the 3D_PR writing `FUFO_PR_DONE`, the 3D_PR size 320 and the copy equality). The order of the two queues: `a_geometry_ahead_of_two_queued_fragments_keeps_its_fence_pr_met`, `no_order_of_the_two_queues_moves_the_timeline_back` |
 | render.rs: without the knob the bytes are today's | `without_the_knob_the_commands_are_todays` (render.rs:3897) and `the_knob_changes_only_the_pr_commands_and_the_geometry_fence_words` (render.rs:3919) | covered, in the test rig. The golden km render record is the other half: see open item 7 |
 | Part 4: the RTA arrays and sRTACtl words in `hwrt_get` | `with_the_knob_the_hwrt_data_carries_the_partial_render_accounting` (render.rs:3954); knob off: `without_the_knob_the_partial_render_words_stay_zero` (render.rs:3977) | covered |
 | Part 4: `reset_hwrts` clears PARTIAL_RENDERED | `reconstruction_resets_every_hwrt_that_uses_the_list` (freelist.rs:1398; asserts flags 0x1 after, and an unrelated HWRT left alone) | covered |
@@ -121,7 +124,7 @@ render.rs:3811) unless noted.
 | backend.rs: PR PBE words, PR EOT data address, `pds_pr_bgnd` only with the knob | src/pvr/backend_tests.rs: `pr_knob_off_frag_pr_zero_and_words_unchanged` (:7398), `pr_pds_pr_bgnd_only_with_the_option` (:7424), `pr_frag_pr_for_800x600_rgba8` (:7449), `pr_resources_are_owned_and_given_back` (:7548); the kick side in render.rs: `g1_a_zeroed_frag_pr_leaves_the_3d_command_words_as_todays` (:4177), `g3_with_the_knob_a_filled_frag_pr_builds_the_3d_pr_from_it` (:4220), `g4_the_pr_pbe_array_replaces_every_slot_of_a_four_target_frame` (:4267), `g2_the_frag_pr_block_is_the_last_field_and_fixed_width` (:4325) | covered (`1311a675`, `f1b3f8d7`, `62b08d4b`) |
 | SPM scratch size per RT size (256x256, 800x600, 1600x1200, 4x MSAA) | src/pvr/spm.rs: `scratch_size_per_render_size` (:167), `scratch_size_holds_the_pr_store` (:234) | covered (`14fbb630`) |
 | Background-load shader table entry decoded by our USC decoder | src/pvr/backend_tests.rs `spm_load_blob_matches_its_generator` (:7565): the blob, its entry offset, temps and constants against the generator's metadata (tools/pco_shc/spm_load/spm_load.meta.txt), and the entry read from `SPM_LOAD_ENTRY` | covered for the blob and its entry (`1311a675`). Not covered: a run of the shader on the GPU (never run on the board) |
-| Depth/stencil words of the partial render | src/pvr/pr_zs.rs: `pr_zlsctl_swapped_stores_on` (:81), `pr_zlsctl_unswapped_equal` (:89), `pr_zlsctl_keeps_zonlyrender_and_loads` (:95), `pr_zs_words_copy_of_3d` (:106) | the builder is covered (`6f550632`); `pr_fill` carries its `isp_zlsctl` in `frag_pr` and the driver's 3D_PR writes it when non-zero (tests/pvr_pr_swapzs.rs `option_on_swapped_frame_pr_block_stores_and_loads_depth`, render.rs `g5_a_non_zero_frag_pr_isp_zlsctl_is_the_3d_pr_zlsctl`); the Z/S bases stay the 3D's (open item 1b, pr-zs-wire) |
+| Depth/stencil words of the partial render | src/pvr/pr_zs.rs: `pr_zlsctl_swapped_stores_on` (:81), `pr_zlsctl_unswapped_equal` (:89), `pr_zlsctl_keeps_zonlyrender_and_loads` (:95), `pr_zs_words_copy_of_3d` (:106) | the builder is covered (`6f550632`); `pr_fill` carries its `isp_zlsctl` in `frag_pr` and the driver's 3D_PR writes it when non-zero (tests/pvr_pr_swapzs.rs `option_on_swapped_frame_pr_block_stores_and_loads_depth`, render.rs `g5_a_non_zero_frag_pr_isp_zlsctl_is_the_3d_pr_zlsctl`); the Z/S bases stay the 3D's (open item 1, pr-zs-wire) |
 | The grow counters and the HWRT clear | freelist.rs: `a_refused_grow_counts_exactly_the_verdict_counters_and_asks_again` (:1424), `a_refused_grow_survives_with_room_and_stops_only_at_the_maximum` (:1449), `reset_hwrts_clears_the_partial_render_flags_and_leaves_the_rest` (:1466), `without_the_knob_partial_rendered_is_never_set` (:1505) | covered (`abe20b34`) |
 
 The ring-wrap behaviour of the larger reservation has no PR-specific test; it
@@ -134,8 +137,7 @@ Status of each item of the 2026-10-30 list, checked against the tip
 and the code or test that closes it; an open item names where the gap sits
 today.
 
-1. **The 3D_PR is no longer always a byte copy: closed in part, two pieces
-   open.** Closed: `PvrRenderKick` has the `frag_pr` block (`62b08d4b`:
+1. **The 3D_PR is no longer always a byte copy: closed.** Closed: `PvrRenderKick` has the `frag_pr` block (`62b08d4b`:
    src/core/osal_render.rs:111-157, driver/src/pvr_render.h:147, render.rs:124
    with the offset asserts :221-229, test
    `g2_the_frag_pr_block_is_the_last_field_and_fixed_width`). With the knob
@@ -148,11 +150,10 @@ today.
    `pr_fill` :3574, `pr_load_init` :3415, `pr_eot_data_write` :3272,
    `pr_bgnd_words` :3533, src/pvr/spm_load_blob.rs; tests
    `pr_frag_pr_for_800x600_rgba8`, `pr_pds_pr_bgnd_only_with_the_option`).
-   **Still open:** (a) `pds_pr_bgnd` is in `frag_pr` but is not written into
-   the 3D_PR command (comment render.rs:168; driver/src/pvr_render.h:153);
-   (b) the Z/S words of src/pvr/pr_zs.rs (`6f550632`) are not wired: `frag_pr`
-   has no field for them and the 3D_PR keeps the frame's own Z/S words
-   (docs/notes/pvr-pr-zs.md has the decision).
+   Closed since: `submit` writes `pds_pr_bgnd` into the 3D and the 3D_PR
+   where `pr_bgnd_dw` places it (nowhere at placement 0), and writes a
+   non-zero `frag_pr.isp_zlsctl` into the 3D_PR (the word src/pvr/pr_zs.rs
+   builds, docs/notes/pvr-pr-zs.md). The 3D_PR's Z/S bases are the 3D's.
 2. **The geometry PR-fence offsets are still not pinned: open.**
    `dk[13]`/`dk[14]` are set by count (render.rs:1458-1459); the comment at
    render.rs:1452-1457 says the DDK CMDTA struct is not in the vendored
@@ -175,10 +176,14 @@ today.
    `reset_hwrts_clears_the_partial_render_flags_and_leaves_the_rest`,
    `abe20b34`); it leaves the RTA counts and `ui32RTACtlFlags` alone. Whether
    upstream resets them is not answered in this tree (hwrt-open-read).
-6. **The fence arithmetic is unmeasured: open.** The PR fence waits for
-   timeline == `seq`, the geometry command for `seq - 1` (render.rs:1459,
-   :1581, comment :1569-1580). The firmware's test is not readable; the only
-   check is a board run, and none has run with the frame side.
+6. **The fence arithmetic is unmeasured since the timeline fix: open.** The
+   FENCE_PR passes when the timeline is at `seq` or above (the firmware's
+   trace in tools/cts/log/2026-12-30-am62p-gltest-bbe61da5-pr-regress/
+   reads "requires >="), the geometry command's own PR fence holds when the
+   timeline equals `seq - 1`, and the FENCE on the geometry slot is an
+   equality test (render.rs `submit`, `ctx_init`; the tests' model
+   `run_geometry` / `run_fragment`, on the host). That record is from before
+   the UPDATE behind the 3D_PR left the timeline.
 7. **No golden proves the knob-off words unchanged: open.** The host tests
    compare knob on against knob off in the test rig
    (`without_the_knob_the_commands_are_todays` render.rs:4045,
@@ -206,29 +211,27 @@ today.
    render.rs:4102). That 3 is the length the firmware expects for one render
    target is not checked (hwrt-open-read).
 
-After this refresh: closed 3; closed in part 1 (frame colour side, the
-fields and the PR PBE/EOT, `62b08d4b`, `f1b3f8d7`, `1311a675`). Open: 1a, 1b,
-2, 4, 5, 6, 7, 8 (the wiring), 9.
+Closed: 1 and 3. Open: 6. Not read again on 2026-12-30: 2, 4, 5, 7,
+8 (the wiring), 9.
 
 ## What a knob-on run can reach today
 
 With `CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER=y`:
 
 - Every kick carries the FENCE_PR / 3D_PR / UPDATE trio and the geometry
-  timeline words (render.rs:1458-1466, :1581-1583). The firmware's debug
+  timeline words (render.rs `submit`). The firmware's debug
   trace groups are unmasked (`ec6b1302`).
 - When the backend ran with `PVR_BACKEND_OPT_PARTIAL_RENDER` and could set the
   load up (`pr_fill`, backend.rs:3574), the kick's `frag_pr` is filled and the
-  3D_PR is `dk_pr`: the PR PBE words (the SPM scratch as the render target)
-  and the PR EOT PDS data, with the scratch flag in the 3D and the 3D_PR. A
-  partial render stores the tiles to the colour scratch. Without a filled
+  3D_PR is `dk_pr`: the PR PBE words (the SPM scratch as the render target),
+  the PR EOT PDS data and a non-zero `isp_zlsctl`, with the scratch flag in
+  the 3D and the 3D_PR. A partial render stores the tiles to the colour
+  scratch. Without a filled
   block (a frame the load shader cannot reload, or a backend without the
   option) the 3D_PR is the byte copy of the 3D, as before.
-- What a partial render still lacks: `pds_pr_bgnd` is not in the 3D_PR
-  command, so nothing in the command loads the stored tiles back when the
-  render resumes (item 1a); the depth/stencil words are the frame's own
-  (item 1b). A depth-tested frame such as case 217 is therefore not expected
-  to read back correctly from a resumed render.
+- The stored tiles are loaded back by `pds_pr_bgnd`, which `submit` writes
+  into both commands at the placement's dwords (render.rs `pr_bgnd_dw`;
+  default D: `pds_bgnd` at 64..=69, `pds_pr_bgnd` at 70..=75).
 - The at-maximum stop (`ccb.rs` `at_maximum`) is not gated by the knob: a
   refusal at the capped list still stops with cause 2 (record
   tools/cts/log/2026-11-02-pr-217probe/); plan #301 item pr-atmax-gate is the
