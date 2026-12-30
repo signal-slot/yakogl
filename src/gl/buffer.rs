@@ -468,6 +468,7 @@ pub unsafe extern "C" fn glBufferData(target: GLenum, size: GLsizeiptr, data: *c
             osal::gpu_free(&mut b.mem);
         }
         b.mem = OsalGpuMem::ZERO;
+        b.last_use = 0; /* no kick reads what comes next */
         if size > 0 && osal::gpu_alloc(heap_data(), size as usize, OSAL_MEM_DATA, &mut b.mem) != 0 {
             b.size = 0;
             c.set_error(GL_OUT_OF_MEMORY, "glBufferData");
