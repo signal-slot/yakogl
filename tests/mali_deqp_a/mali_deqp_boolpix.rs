@@ -36,12 +36,10 @@
 //! `removeExtraIndentation`), so the text is dEQP's verbatim.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_boolpix
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_a mali_deqp_boolpix::
 //! ```
-//!
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
-mod mali_ref;
+use crate::mali_ref;
 
 /// The references byte-equal to Mesa's words at the tip, without the
 /// `deqp_boolpix_` prefix: each has a byte-compare test below.

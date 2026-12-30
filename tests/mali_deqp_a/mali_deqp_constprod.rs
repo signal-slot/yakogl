@@ -17,12 +17,10 @@
 //! `#[ignore]`.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_constprod
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_a mali_deqp_constprod::
 //! ```
-//!
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
-mod mali_ref;
+use crate::mali_ref;
 
 /// The references that compile byte-equal, without the `deqp_constprod_`
 /// prefix: each has a byte-compare test below, not ignored.

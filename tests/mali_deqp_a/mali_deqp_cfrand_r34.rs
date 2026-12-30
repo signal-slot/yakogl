@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 //! Byte-compare of the Mali online compiler against the Mesa 26.2.1
 //! references `tools/mali/testdata/deqp_cfrand_r3_*` and `deqp_cfrand_r4_*`
 //! (plan #435, items cfrand-refs and cfrand-r34-lower): the CONST_FOLD
@@ -36,10 +35,10 @@
 //! test.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_cfrand_r34
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_a mali_deqp_cfrand_r34::
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
-mod mali_ref;
+use crate::mali_ref;
 
 /// The references that compile with other words than Mesa's, without the
 /// `deqp_cfrand_` prefix, and what differs first.

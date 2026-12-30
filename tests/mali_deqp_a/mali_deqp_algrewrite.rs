@@ -18,12 +18,10 @@
 //! `shape_pair_compiles` checks the shape pair itself.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_algrewrite
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_a mali_deqp_algrewrite::
 //! ```
-//!
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
-mod mali_ref;
+use crate::mali_ref;
 
 /// `MaliError::AlgebraicForm`, which no case of the shape may meet again.
 const ALGEBRAIC: &str = "a shape Mesa's algebraic rules rewrite without a reference";
@@ -63,8 +61,8 @@ fn div_dynamic_lowp_mat2() {
 #[test]
 fn shape_pair_compiles() {
     let shape = mali_ref::compile_pair(
-        include_str!("../tools/mali/testdata/deqp_shapes/misc_algebraic_rewrite.vert"),
-        include_str!("../tools/mali/testdata/deqp_shapes/misc_algebraic_rewrite.frag"),
+        include_str!("../../tools/mali/testdata/deqp_shapes/misc_algebraic_rewrite.vert"),
+        include_str!("../../tools/mali/testdata/deqp_shapes/misc_algebraic_rewrite.frag"),
     );
     if let Err(e) = shape {
         assert!(!e.contains(ALGEBRAIC), "misc_algebraic_rewrite: refused by the factoring again: {e}");

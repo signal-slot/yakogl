@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 //! Byte-compare of the Mali online compiler against the Mesa 26.2.1
 //! references `tools/mali/testdata/deqp_cfoldr1_*` (plan #435, items
 //! cfold-random-design and cfold-rand-r1): the CONST_FOLD random group R1
@@ -21,10 +20,10 @@
 //! a compile).
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_cfold_r1
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_a mali_deqp_cfold_r1::
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
-mod mali_ref;
+use crate::mali_ref;
 
 /// The references this lowering made byte-equal, without the
 /// `deqp_cfoldr1_` prefix.

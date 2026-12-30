@@ -19,12 +19,10 @@
 //! own test.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_cfold4
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_a mali_deqp_cfold4::
 //! ```
-//!
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
-mod mali_ref;
+use crate::mali_ref;
 
 /// The references a lowering step made byte-equal, without the
 /// `deqp_cfold4_` prefix.
@@ -43,10 +41,10 @@ const LOWERED: &[&str] = &[
      * (`vs_vchain16`), and the fragment shader's unrolled `res += var[i]`
      * loads each vec4 element in its pass and converts it there, before
      * the pass's sum (nir_fs/conversions.rs `unrolled_element`; its test
-     * is tests/mali_deqp_cfold4_a.rs) */
+     * is tests/mali_deqp_a/mali_deqp_cfold4_a.rs) */
     "idx_varying_vec4_dyn_staticloop",
     // an invariant output's sum of two swizzles of the attribute
-    // (tests/mali_deqp_cfold4_c.rs)
+    // (tests/mali_deqp_a/mali_deqp_cfold4_c.rs)
     "inv_highp_cse2",
 ];
 

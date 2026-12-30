@@ -54,12 +54,10 @@
 //! as a gap, never a back-end defect or a panic.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_cfold2
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_a mali_deqp_cfold2::
 //! ```
-//!
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
-mod mali_ref;
+use crate::mali_ref;
 
 /// `log2(float(100.0))`: the GLSL front end's `log2f` of the constant
 /// (`nir_fs.rs` `libm_call`), the compare against the uniform left.

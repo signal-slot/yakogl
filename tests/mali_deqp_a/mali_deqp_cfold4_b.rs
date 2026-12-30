@@ -1,4 +1,3 @@
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! Byte-compare of the Mali online compiler against the Mesa 26.2.1
@@ -27,10 +26,10 @@
 //! never a back-end defect.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_cfold4_b
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_a mali_deqp_cfold4_b::
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
-mod mali_ref;
+use crate::mali_ref;
 
 /// The group-B shapes not byte-equal yet, with the gap's text each is
 /// refused with (nir/walk.rs at `vs_vchain16_plain`: a chain shader with a
