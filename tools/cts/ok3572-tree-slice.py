@@ -67,6 +67,12 @@ directory without the file (records from before the switch) or with variant=
 is the default image of its commit (the shader NIR path since it became the
 default, issue #11251; the old walks before). Records of two variants given
 together: exit 2.
+Which EGL config: each RECORDS_DIR's image-gl-config.txt (written by
+`ok3572-deqp-images.sh --run` from the images' .config):
+CONFIG_DEQP_GL_CONFIG_NAME="rgba8888d24s8ms4" is the 4x multisample image
+(DEQP_MS4=1), and the scope line says so; ="" or no file (records from before
+it was written) is a single-sampled image. Records of both kinds given
+together: exit 2.
 Self-test: tools/cts/ok3572-tree-selftest.sh.
 """
 import argparse
@@ -94,6 +100,26 @@ REFUSAL = load("mali_refusal_family", "mali-refusal-family.py")
 def die(msg, rc=2):
     print("ok3572-tree-slice: " + msg, file=sys.stderr)
     sys.exit(rc)
+
+
+MS4_CONFIG = "rgba8888d24s8ms4"
+MS4_SCOPE = ", 4x multisample EGL config %s (DEQP_MS4=1, CONFIG_DEQP_GL_CONFIG_NAME)" % MS4_CONFIG
+
+
+def image_gl_config(d):
+    """CONFIG_DEQP_GL_CONFIG_NAME of d/image-gl-config.txt ('' for a
+    single-sampled image or no file)"""
+    try:
+        with open(os.path.join(d, "image-gl-config.txt"), encoding="utf-8") as f:
+            lines = [l.strip() for l in f if l.strip() and not l.startswith("#")]
+    except FileNotFoundError:
+        return ""
+    except OSError as e:
+        die("%s/image-gl-config.txt: %s" % (d, e.strerror))
+    m = re.fullmatch(r'CONFIG_DEQP_GL_CONFIG_NAME="(%s|)"' % MS4_CONFIG, "\n".join(lines))
+    if not m:
+        die('%s/image-gl-config.txt: want one line CONFIG_DEQP_GL_CONFIG_NAME="%s" or =""' % (d, MS4_CONFIG))
+    return m.group(1)
 
 
 def refusal_text(line, _table):
@@ -147,6 +173,11 @@ def main(argv):
         die("the records are of different images (image-variant.txt): %s; one slice holds one variant"
             % ", ".join("%s variant=%s" % (d, v) for d, v in variants.items()))
     variant = next(iter(variants.values()))
+    configs = {d: image_gl_config(d) for d in a.records}
+    if len(set(configs.values())) > 1:
+        die("the records are of different EGL configs (image-gl-config.txt): %s; one slice holds one config"
+            % ", ".join("%s %s" % (d, c or "single-sampled") for d, c in configs.items()))
+    ms4 = next(iter(configs.values()))
     rf = {}
     for d in a.records:
         try:
@@ -208,8 +239,8 @@ def main(argv):
             "# %s: what ran, against which commit, when (tools/cts/log/README.md, \"The slice format\")" % name,
             "board=ok3572", "set=gles2", "commit=" + a.commit, "date=" + a.date, "result=cases"]
             + (["variant=" + variant] if variant else []) + [
-            "scope=rows %s of %s, Zephyr images (U-Boot's go, tools/board.sh ok3572-c)%s"
-            % (" ".join(taken), rows_file, T6.VARIANT_SCOPE.get(variant, ""))]) + "\n")
+            "scope=rows %s of %s, Zephyr images (U-Boot's go, tools/board.sh ok3572-c)%s%s"
+            % (" ".join(taken), rows_file, MS4_SCOPE if ms4 else "", T6.VARIANT_SCOPE.get(variant, ""))]) + "\n")
 
     slices = os.path.join(HERE, "slices.py")
     rc = subprocess.run([sys.executable, "-I", slices, "cases", a.out]).returncode

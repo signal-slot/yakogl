@@ -48,7 +48,8 @@
 # The multisample image (DEQP_MS4=1, tools/cts/ok3572-ms4-tree.txt): the
 # dry run over the repository's tables names ms4.conf for the base image
 # only with the switch, the switch's other values and a base of the other
-# kind are refused.
+# kind are refused. --run's image-gl-config.txt, and the slice's scope line from
+# it: the 4x image, an older record without the file, and the two together.
 # Every check line must run (tools/selftest_checks.sh). No network, no board.
 #
 # The OK3572-C dEQP tree tooling without a board: ok3572-deqp-images.sh
@@ -558,6 +559,31 @@ chk "DEQP_MS4=1 into a directory whose base is a default image: exit 2, fresh di
 mkdir -p "$W/imgms5/base/zephyr" && echo 'CONFIG_DEQP_GL_CONFIG_NAME="rgba8888d24s8ms4"' > "$W/imgms5/base/zephyr/.config"
 e=$(bash "$S" --dry-run "$MS" "$W/imgms5" 2>&1); rc=$?
 chk "no switch into a directory whose base is the multisample image: exit 2, fresh directory" '[ $rc = 2 ] && grep -q "fresh directory" <<<"$e"'
+
+# --run records the config of the images; the slice's scope line names the 4x one
+rm -f "$W/con/MS4"; cp "$W/con/R1" "$W/con/MS4"
+bash "$S" "$MS" "$W/imgm1" > /dev/null 2>&1
+echo 'CONFIG_DEQP_GL_CONFIG_NAME="rgba8888d24s8ms4"' >> "$W/imgm1/base/zephyr/.config"   # the fake builder writes no config name
+: > "$FAKE_LOG"
+r=$(BOARD_UART=h:1 bash "$S" --run "$MS" "$W/imgm1" "$W/recm" 2>&1); rc=$?
+chk "--run on the multisample image: image-gl-config.txt names rgba8888d24s8ms4" \
+	'[ $rc = 0 ] && grep -qx "CONFIG_DEQP_GL_CONFIG_NAME=\"rgba8888d24s8ms4\"" "$W/recm/image-gl-config.txt"'
+chk "--run on the default images: image-gl-config.txt names no config" 'grep -qx "CONFIG_DEQP_GL_CONFIG_NAME=\"\"" "$W/recd/image-gl-config.txt"'
+e=$(BOARD_UART=h:1 bash "$S" --run "$T2" "$W/imgd" "$W/recm" 2>&1); rc=$?
+chk "--run of single-sampled images into a multisample record: exit 2, the record kept" \
+	'[ $rc = 2 ] && grep -q "never share a record directory" <<<"$e" && grep -q rgba8888d24s8ms4 "$W/recm/image-gl-config.txt"'
+want="Zephyr images (U-Boot's go, tools/board.sh ok3572-c), 4x multisample EGL config rgba8888d24s8ms4 (DEQP_MS4=1, CONFIG_DEQP_GL_CONFIG_NAME)"
+sdm=$W/logm/2026-12-29-ok3572-gles2-MS4-${C:0:8}
+python3 -I "$SL" --part MS4 --commit "$C" --date 2026-12-29 --out "$sdm" "$W/recm" > "$W/ms.out" 2>&1; rc=$?
+chk "a 4x record: the scope line names the config, slices.py check passes" \
+	'[ $rc = 0 ] && grep -qxF "scope=rows MS4 of tools/cts/ok3572-ms4-tree.txt, $want" "$sdm/slice.txt" && python3 -I "$HERE/slices.py" check "$sdm" > /dev/null 2>&1'
+cp -r "$W/recm" "$W/recold"; rm "$W/recold/image-gl-config.txt"
+sdo=$W/logo/2026-12-29-ok3572-gles2-MS4-${C:0:8}
+python3 -I "$SL" --part MS4 --commit "$C" --date 2026-12-29 --out "$sdo" "$W/recold" > "$W/mo.out" 2>&1; rc=$?
+chk "an older record without image-gl-config.txt: single-sampled, the scope names no config" \
+	'[ $rc = 0 ] && grep -q "^scope=rows MS4 of " "$sdo/slice.txt" && ! grep -q -e multisample -e DEQP_GL_CONFIG "$sdo/slice.txt"'
+e=$(python3 -I "$SL" --part MS4 --commit "$C" --date 2026-12-29 --out "$W/logo/mix" "$W/recm" "$W/recold" 2>&1); rc=$?
+chk "a 4x record and one without the fact together: exit 2" '[ $rc = 2 ] && grep -q "different EGL configs" <<<"$e" && [ ! -e "$W/logo/mix" ]'
 
 # 14. refusals.tsv from the slice's consoles: a probe and a refusal between
 # cases belong to no case; a case with two refusals keeps the last
