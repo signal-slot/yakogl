@@ -23,10 +23,8 @@
  *              gc_debug_depth_dump (src/vivante/depth_dump.rs) reads the
  *              surface the PE wrote and pd_decode decodes it here. Pages
  *              0xc0 + mode (A), 0xc4 + mode (B), 0xc8 + mode (C). Mode 3 is
- *              today's draw (gc_tiled_rt off), mode 1 a draw into a tiled
- *              shadow (gc_tiled_rt on, set by the case); modes 0 and 2 need a
- *              depth override in backend.rs that does not exist yet, and
- *              SKIP by name.
+ *              today's draw; modes 0, 1 and 2 need a depth override in
+ *              backend.rs that does not exist, and SKIP by name.
  *
  * PASS means the arm or mode ran to its end and the C twin read the hook's
  * words alike, whatever the outcome code says; FAIL means a step could not
@@ -84,8 +82,6 @@ int gl_test_tsprobe_page(unsigned int tag, uint32_t *w)
 extern int gc_debug_ts_probe(uint32_t arm, struct tsp_readback *out, uint32_t out_bytes,
 			     void (*progress)(uint32_t step));
 extern int gc_debug_depth_dump(uint32_t mode, uint32_t timeouts, uint32_t *surf, uint32_t *pages);
-extern void gc_debug_set_tiled_rt(int on);
-extern int gc_debug_tiled_rt;
 
 static void tsprobe_keep(uint32_t base, uint32_t arm, unsigned int p, const uint32_t w[3])
 {
@@ -198,14 +194,14 @@ static int case_dlayout(void)
 	uint32_t hook[9], a[3], b[3], c[3], t0, timeouts, code;
 	GLuint prog, tex = 0, rb = 0, fbo = 0;
 	GLenum status, err;
-	int was = gc_debug_tiled_rt, rc;
+	int rc;
 	bool ok = true;
 
 	s_tsp_rec.taken = 0;
 	s_tsp_where = 0x300u | mode << 4;
-	if (mode == 0u || mode == 2u) {
+	if (mode != 3u) {
 		pr_info("gl_test: case 247 dlayout: SKIP (mode %u needs the depth override in backend.rs; "
-			"modes 1 and 3 run)\n", (unsigned)mode);
+			"mode 3 runs)\n", (unsigned)mode);
 		return -3;
 	}
 	free_all_objects();
@@ -238,8 +234,6 @@ static int case_dlayout(void)
 		goto out;
 	}
 
-	/* mode 1 is a draw into a tiled shadow, mode 3 today's draw */
-	gc_debug_set_tiled_rt(mode == 1u);
 	glFinish();
 	t0 = tsprobe_timeouts();
 	tsprobe_progress(1);
@@ -270,11 +264,10 @@ static int case_dlayout(void)
 	err = glGetError();
 	tsprobe_progress(6);
 	rc = gc_debug_depth_dump(mode, timeouts, surf, hook);
-	gc_debug_set_tiled_rt(was);
 	/* check 3: got = the hook's refusal (minus its code), 0 when it read */
 	if (!expect_u32("dlayout: the hook read the surface", rc < 0 ? (uint32_t)-rc : 0u, 0u)) {
 		pr_info("gl_test: dlayout: mode %u: the hook could not read the surface (%d%s)\n", (unsigned)mode, rc,
-			rc == -5 ? ": not the mode's layout; mode 1 needs a draw into a tiled shadow" : "");
+			rc == -5 ? ": not the mode's layout" : "");
 		ok = false;
 		goto out;
 	}
@@ -298,7 +291,6 @@ static int case_dlayout(void)
 	/* check 8: the codes agree */
 	ok &= expect_u32("dlayout: the C twin's code is the hook's", code, (uint32_t)rc);
 out:
-	gc_debug_set_tiled_rt(was);
 	glDepthFunc(GL_LESS);
 	glDisable(GL_DEPTH_TEST);
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);

@@ -167,9 +167,6 @@ int yakogl_gl_error_first(uint32_t i, uint32_t *code, uint32_t *tag, char *name,
 #if defined(CONFIG_GLMARK2_REATTACH_SAME_KEEPS)
 extern "C" void gl_set_reattach_same_keeps(int on); /* src/gl/framebuffer.rs, no header */
 #endif
-#if defined(CONFIG_GLMARK2_GC_TILED_RT) || defined(CONFIG_GLMARK2_GC_TILED_RT_AB)
-extern "C" void gc_debug_set_tiled_rt(int on); /* the Vivante backend's test knob */
-#endif
 #if defined(CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB)
 extern "C" void gc_debug_set_chain_open_kick(int on); /* the Vivante backend's test knob */
 #endif
@@ -177,24 +174,14 @@ extern "C" void gc_debug_set_chain_open_kick(int on); /* the Vivante backend's t
 extern "C" int gc_debug_set_lane_z_literals(int mode); /* the Vivante backend's test knob */
 #endif
 /* A one-boot A/B image: the list runs once with a knob off, once on, every
- * per-scene line tagged "arm=off|on". GLMARK2_GC_TILED_RT_AB switches
- * gc_tiled_rt, GLMARK2_GC_CHAIN_OPEN_KICK_AB switches chain_open_kick,
- * GLMARK2_GC_LANE_Z_MODE_AB switches the lane-z mode (0, then
+ * per-scene line tagged "arm=off|on". GLMARK2_GC_CHAIN_OPEN_KICK_AB switches
+ * chain_open_kick, GLMARK2_GC_LANE_Z_MODE_AB switches the lane-z mode (0, then
  * CONFIG_GLMARK2_GC_LANE_Z_MODE); the arm lines differ only in the setter
  * they name and its argument. */
-#if defined(CONFIG_GLMARK2_GC_TILED_RT_AB) && defined(CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB)
-#error "CONFIG_GLMARK2_GC_TILED_RT_AB and CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB exclude each other"
+#if defined(CONFIG_GLMARK2_GC_LANE_Z_MODE_AB) && defined(CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB)
+#error "CONFIG_GLMARK2_GC_LANE_Z_MODE_AB excludes the chain_open_kick option"
 #endif
-#if defined(CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB) && defined(CONFIG_GLMARK2_GC_TILED_RT)
-#error "CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB and CONFIG_GLMARK2_GC_TILED_RT exclude each other"
-#endif
-#if defined(CONFIG_GLMARK2_GC_LANE_Z_MODE_AB) && \
-    (defined(CONFIG_GLMARK2_GC_TILED_RT) || defined(CONFIG_GLMARK2_GC_TILED_RT_AB) || \
-     defined(CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB))
-#error "CONFIG_GLMARK2_GC_LANE_Z_MODE_AB excludes the gc_tiled_rt and chain_open_kick options"
-#endif
-#if defined(CONFIG_GLMARK2_GC_TILED_RT_AB) || defined(CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB) || \
-    defined(CONFIG_GLMARK2_GC_LANE_Z_MODE_AB)
+#if defined(CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB) || defined(CONFIG_GLMARK2_GC_LANE_Z_MODE_AB)
 #define GLMARK2_KNOB_AB 1
 #endif
 #if defined(CONFIG_YAKOGL_GPU_V3D)
@@ -244,7 +231,7 @@ int yakogl_zephyr_wait_vblank(int64_t timeout_us);
 
 namespace {
 
-/* The arm of a one-boot A/B image (CONFIG_GLMARK2_GC_TILED_RT_AB): "arm=off "
+/* The arm of a one-boot A/B image (GLMARK2_KNOB_AB): "arm=off "
  * or "arm=on " before the scene's name in every per-scene line, so one
  * console log holds both arms apart. "" in every other image: its lines are
  * those of before the option. */
@@ -2055,14 +2042,6 @@ int run()
     gl_set_reattach_same_keeps(1);
     printk("glmark2: gl_set_reattach_same_keeps(1) (re-attach guard on; a measurement, not a score)\n");
 #endif
-#if defined(CONFIG_GLMARK2_GC_TILED_RT) && defined(CONFIG_GLMARK2_GC_TILED_RT_AB)
-#error "CONFIG_GLMARK2_GC_TILED_RT and CONFIG_GLMARK2_GC_TILED_RT_AB exclude each other"
-#endif
-#if defined(CONFIG_GLMARK2_GC_TILED_RT)
-    /* A measurement arm: tiled render targets and early depth (gc_tiled_rt). */
-    gc_debug_set_tiled_rt(1);
-    printk("glmark2: gc_tiled_rt=1 (tiled render targets; a measurement, not a score)\n");
-#endif
 
     ResultsFile &results = ResultsFile::get();
     results.begin();
@@ -2108,9 +2087,8 @@ int run()
 #if defined(GLMARK2_KNOB_AB)
     /* One boot, both arms (docs/notes/gc-tiled-wire.md, session A): the list
      * with the knob off (lane-z: mode 0), then again with it on. Each scene
-     * sets its targets and shaders up anew; with gc_tiled_rt the on arm draws
-     * as the CONFIG_GLMARK2_GC_TILED_RT image does. The end block, the
-     * records and a GM or PERF page are the on arm's; the pass needs both. */
+     * sets its targets and shaders up anew. The end block, the records and a
+     * GM or PERF page are the on arm's; the pass needs both. */
     constexpr int ARMS = 2;
 #else
     constexpr int ARMS = 1;
@@ -2124,20 +2102,15 @@ int run()
         const int knob_value = arm;
         gc_debug_set_chain_open_kick(knob_value);
 #define GLMARK2_AB_KNOB "gc_debug_set_chain_open_kick"
-#elif defined(CONFIG_GLMARK2_GC_LANE_Z_MODE_AB)
+#else
         /* before the arm's first scene compiles; the compile cache is keyed
          * by the mode */
         const int knob_value = arm == 0 ? 0 : CONFIG_GLMARK2_GC_LANE_Z_MODE;
         (void)gc_debug_set_lane_z_literals(knob_value);
 #define GLMARK2_AB_KNOB "gc_debug_set_lane_z_literals"
-#else
-        const int knob_value = arm;
-        gc_debug_set_tiled_rt(knob_value);
-#define GLMARK2_AB_KNOB "gc_debug_set_tiled_rt"
 #endif
-        /* the knob line of the arm; worded apart from the single-arm image's
-         * "gc_tiled_rt=1" line, which tools read as a knob-on image; the
-         * knob's name in it tells tools which knob the arms switch */
+        /* the knob line of the arm; the knob's name in it tells tools which
+         * knob the arms switch */
         printk("glmark2: arm=%s: " GLMARK2_AB_KNOB "(%d) (one boot, both arms; a measurement, "
                "not a score)\n",
                arm == 0 ? "off" : "on", knob_value);
