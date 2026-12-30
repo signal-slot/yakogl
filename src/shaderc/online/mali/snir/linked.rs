@@ -158,6 +158,11 @@ pub struct Facts<'l, 'a> {
     pub pair: &'l LinkedPair,
 }
 
+/// What [`link`] shows its caller: the arena and the two stages, the
+/// vertex shader's first, as the front end reads them. `'f` bounds what the
+/// closure borrows.
+type Read<'f, 'a> = dyn FnMut(&Arena<'a>, &Lowered<'a>, &Lowered<'a>) -> R<()> + 'f;
+
 /// The two stages' interfaces, each packed down to where its stage
 /// started, the vertex shader's first; `read` is shown the two stages as
 /// the front end reads them ([`link`]).
@@ -170,7 +175,7 @@ pub struct Facts<'l, 'a> {
 fn interfaces<'a>(
     a: &'a Arena<'a>,
     src: Sources<'_>,
-    read: Option<&mut dyn FnMut(&Arena<'a>, &Lowered<'a>, &Lowered<'a>) -> R<()>>,
+    read: Option<&mut Read<'_, 'a>>,
 ) -> R<(Interface<'a>, Interface<'a>)> {
     let Some(read) = read else {
         let vi = interface(SHC_STAGE_VERTEX, src.vs, src.map, a)?;
@@ -212,7 +217,7 @@ pub fn link<'a>(
     src: Sources<'_>,
     arch: u32,
     mag_switch: u32,
-    read: Option<&mut dyn FnMut(&Arena<'a>, &Lowered<'a>, &Lowered<'a>) -> R<()>>,
+    read: Option<&mut Read<'_, 'a>>,
     facts: &mut dyn FnMut(Facts<'_, 'a>) -> R<()>,
 ) -> R<Linked<'a>> {
     let mark = a.used();

@@ -175,7 +175,7 @@ fn words(v: &[f32]) -> usize {
     let count = |&(at, len): &(usize, usize)| {
         // SAFETY: a leaked buffer of `m_alloc`; nothing writes it meanwhile.
         let b = unsafe { core::slice::from_raw_parts(at as *const u8, len) };
-        b.chunks_exact(4).enumerate().filter(|(i, _)| b[4 * i..].starts_with(&v)).count()
+        b.as_chunks::<4>().0.iter().enumerate().filter(|(i, _)| b[4 * i..].starts_with(&v)).count()
     };
     all.iter().map(count).sum()
 }
