@@ -159,11 +159,11 @@ fn compile_in(buf: &mut [u8], src: Sources<'_>, peak: &mut usize) -> R<Runs> {
 fn compile_linked<'a>(a: &'a Arena<'a>, src: Sources<'_>) -> R<Runs> {
     let mut generic = Generic::NONE;
     let mut remapped = false;
-    let mut p = linked::link(a, src, ARCH, 0, &mut |_, _, _| Ok(()), &mut |f| {
+    let mut p = linked::link(a, src, ARCH, 0, None, &mut |f| {
         generic = generic_slots(&f.pair.layout[..], |location| {
             slot_varying(location, &f.pair.origins, f.placement, f.places, f.vm, f.fm)
         })?;
-        remapped = look_ups_with_variants(f.vm, f.fm);
+        remapped = look_ups_with_variants(f.mag_sensitivity);
         Ok(())
     })?;
     let mut vs_layout = fau::Layout::EMPTY;
@@ -609,41 +609,149 @@ pub(super) fn front<'a>(
     Ok((l, Some(bound)))
 }
 
-/// A translated stage at the `ssa` point (gl_nir_linker.c:55-66, as
-/// pipeline_tests.rs `translated_at_ssa`). The translation keeps the
-/// instruction table at the arena's far end, where it grows in place
-/// (`Shader::instrs_to_far_end`), and it stays there: for the run's own
-/// stage, whose passes grow it further, and for the other stage until its
-/// passes ahead of the link are done ([`ahead_of_link`]).
-pub(super) fn at_ssa<'r, 'a>(
-    m: &ir::Module<'a>,
-    partner: &ir::Module<'_>,
-    fp16: &Fp16<'_>,
-    bound: Option<&'a [Option<u8>]>,
-    a: &'r Arena<'a>,
-) -> R<Shader<'r, 'a>> {
-    at_ssa_keyed(m, partner, fp16, bound, 0, a)
+/// What the link reads of a stage besides its translation
+/// ([`interface`]).
+pub(super) struct Interface<'a> {
+    /// The front end's module with its interface alone: the inputs, the
+    /// outputs and the record of the varyings' use, which place the
+    /// program's varyings, and the uniform rows. No instruction.
+    pub m: ir::Module<'a>,
+    /// The stage's uniforms as declared, for their fp16 storage.
+    pub fp16: Fp16<'a>,
+    /// [`front`]'s attribute locations.
+    pub bound: Option<&'a [Option<u8>]>,
+    /// The sampler bindings whose look-ups a sampler-state variant would
+    /// remap (`lodkey::mag_switch_sensitivity`), read of the body.
+    pub mag_sensitivity: u32,
 }
 
-/// [`at_ssa`] with the ES 2.0 magnification switch of the sampler bindings
-/// `mag_switch` ([`super::from_ir::shader_of_keyed`]): a sampler-state
-/// variant of the arch-7 program (snir/linked.rs `link`).
-pub(super) fn at_ssa_keyed<'r, 'a>(
-    m: &ir::Module<'a>,
-    partner: &ir::Module<'_>,
+/// A stage through the front end ([`front`]) for its [`Interface`], which
+/// alone stays in the arena, packed down to where the stage's source
+/// started: the link needs both stages' interfaces before it translates
+/// either, and a module held from here on would lie under both
+/// translations though its own translation rewrites it and the other reads
+/// its interface alone. The stage goes through the front end again right
+/// before its translation ([`at_ssa_owned`]).
+pub(super) fn interface<'a>(stage: u32, glsl: &[u8], map: Option<&ShcAttribMap>, a: &'a Arena<'a>) -> R<Interface<'a>> {
+    let mark = a.used();
+    let (l, bound) = front(stage, glsl, map, a)?;
+    // SAFETY: `l` and `bound` were made from `mark` on, and nothing else
+    // made since is read again.
+    unsafe { interface_of(l, bound, mark, a) }
+}
+
+/// [`interface`] of a stage [`front`] has read already: `l` and `bound`,
+/// made from the arena's mark `mark` on.
+///
+/// # Safety
+/// Of what the arena holds at or above `mark`, nothing is read again but
+/// through the interface returned: `l`'s other tables, and whatever else
+/// was allocated there, are dangling once this returns.
+pub(super) unsafe fn interface_of<'a>(
+    l: Lowered<'a>,
+    bound: Option<&'a [Option<u8>]>,
+    mark: usize,
+    a: &'a Arena<'a>,
+) -> R<Interface<'a>> {
+    use crate::shaderc::online::lower::{relocate_with, Carried};
+    let m = l.module;
+    let mag_sensitivity = crate::shaderc::online::lodkey::mag_switch_sensitivity(&m);
+    let module = ir::Module {
+        inputs: m.inputs,
+        outputs: m.outputs,
+        uniforms: m.uniforms,
+        varying_use: m.varying_use,
+        uniform_dwords: m.uniform_dwords,
+        ..ir::Module::empty(m.stage)
+    };
+    /* of the reflection, the uniforms as declared alone ([`Fp16`]) */
+    let reflection = reflect::Reflection {
+        uniforms: &[],
+        attribs: &[],
+        varyings: &[],
+        outputs: &[],
+        uniform_dwords: 0,
+        blocks: &[],
+        block_members: &[],
+        ..l.reflection
+    };
+    let mut carried = [Carried::of(bound.unwrap_or(&[]))];
+    /* no text: the names in the source's copy are blocks as any other, and
+     * the copy goes */
+    let l = relocate_with(a, Lowered { module, reflection }, "", mark, &mut carried).map_err(oom)?;
+    // SAFETY: the table is where `relocate_with` says it is now, whole and
+    // unchanged, in the arena's buffer.
+    let bound = bound.map(|b| unsafe { core::slice::from_raw_parts(carried[0].ptr as *const Option<u8>, b.len()) });
+    Ok(Interface { m: l.module, fp16: Fp16::of(&l.reflection), bound, mag_sensitivity })
+}
+
+/// What the arena held, in bytes from its start, at the last program's
+/// translations, by stage (the vertex shader's, the fragment shader's):
+/// what lies under the translation's own tables but for the source's
+/// copy, a module the translation does not own too; and what it held when
+/// the translation's walk started (`from_ir::WALK_HELD`). For the test
+/// that bounds the first (tests/mali_snir_arena_front.rs).
+#[cfg(any(test, feature = "host-test"))]
+pub static TRANSLATION_HELD: [[core::sync::atomic::AtomicUsize; 2]; 2] =
+    [const { [const { core::sync::atomic::AtomicUsize::new(0) }; 2] }; 2];
+
+/// A stage through the front end and translated to the `ssa` point
+/// (gl_nir_linker.c:55-66, as pipeline_tests.rs `translated_at_ssa`), the
+/// front end's module the translation's own
+/// ([`super::from_ir::shader_of_owned`]): of what this allocates, the
+/// shader and the source's copy, which holds its names, stay. `place` is
+/// the program's varyings and `bound` the stage's attribute locations
+/// ([`Interface::bound`]); `mag_switch` is the ES 2.0 magnification switch
+/// of the sampler bindings, a sampler-state variant of the arch-7 program
+/// (snir/linked.rs `link`).
+///
+/// The translation keeps the instruction table at the arena's far end,
+/// where it grows in place (`Shader::instrs_to_far_end`), and it stays
+/// there: for the run's own stage, whose passes grow it further, and for
+/// the other stage until its passes ahead of the link are done
+/// ([`ahead_of_link`]).
+pub(super) fn at_ssa_owned<'a>(
+    stage: u32,
+    glsl: &[u8],
+    place: Placement<'a>,
     fp16: &Fp16<'_>,
     bound: Option<&'a [Option<u8>]>,
     mag_switch: u32,
-    a: &'r Arena<'a>,
-) -> R<Shader<'r, 'a>> {
+    a: &'a Arena<'a>,
+) -> R<Shader<'a, 'a>> {
+    /* the source's copy is the front end's first allocation: with no free
+     * block left it starts at the arena's top, and the module's tables
+     * right after it */
+    a.forget_free();
+    let text = a.used();
+    let (l, _) = front(stage, glsl, None, a)?;
+    let m = l.module;
     /* the translation's own tables and the module's rewrites are dead once
      * the shader is made: only the shader stays above the mark (the note's
-     * "The scratch arena") */
-    let mark = a.used();
-    let mut sh = super::from_ir::shader_of_keyed(m, Some(partner), &|n: &str| fp16.has(n), bound, mag_switch, a)?;
-    // SAFETY: shader_of returns the shader alone; nothing else it allocated
-    // is read again.
-    unsafe { sh.compact(mark) }?;
+     * "The scratch arena"). The module is the translation's when the
+     * source's copy is where it is expected; else it stays under it */
+    let copied = a.used().checked_sub(text).is_some_and(|n| n >= glsl.len())
+        // SAFETY: `[text, text + glsl.len())` was handed out, as bytes or
+        // as tables of plain values, and nothing writes it meanwhile.
+        && unsafe { core::slice::from_raw_parts(a.at(text) as *const u8, glsl.len()) } == glsl;
+    let own = if copied { text + glsl.len() } else { a.used() };
+    #[cfg(any(test, feature = "host-test"))]
+    let held = &TRANSLATION_HELD[usize::from(stage == SHC_STAGE_FRAGMENT)];
+    #[cfg(any(test, feature = "host-test"))]
+    held[0].store(own - glsl.len(), core::sync::atomic::Ordering::Relaxed);
+    // SAFETY: `m` and all that lies at or above `own` are read no more but
+    // through the shader; `place`, `bound` and `fp16`'s names were made
+    // before `text`.
+    let mut sh =
+        unsafe { super::from_ir::shader_of_owned(&m, own, place, &|n: &str| fp16.has(n), bound, mag_switch, a) }?;
+    #[cfg(any(test, feature = "host-test"))]
+    held[1].store(
+        super::from_ir::WALK_HELD.load(core::sync::atomic::Ordering::Relaxed),
+        core::sync::atomic::Ordering::Relaxed,
+    );
+    // SAFETY: shader_of_owned returns the shader alone; nothing else
+    // allocated from `own` on is read again.
+    unsafe { sh.compact(own) }?;
     let mark = sh.compact_mark();
     super::lower_vars_to_ssa::lower_vars_to_ssa(&mut sh)?;
     sh.validate("nir_lower_vars_to_ssa");
@@ -660,7 +768,7 @@ pub(super) fn at_ssa_keyed<'r, 'a>(
     Ok(sh)
 }
 
-/// The first stage translated ([`at_ssa`]) through the
+/// The first stage translated ([`at_ssa_owned`]) through the
 /// link's first `gl_nir_opts` before the other stage is translated
 /// (`pipeline::link_opts_ahead`): the loop removes most of a translated
 /// shader, and while the shader is the arena's top each pass packs it
@@ -919,10 +1027,8 @@ fn loaded_block(runs: &[&Run]) -> R<old_select::UboLayout> {
 /// fails: [`compile_program`] asks it after the runs, so a program the
 /// path refuses anyway names that step (the measures and the pins read
 /// the first step the path does not lower, tests/mali_snir_tex_sorder.rs).
-fn look_ups_with_variants(vm: &ir::Module<'_>, fm: &ir::Module<'_>) -> bool {
-    crate::REPORT_ES2
-        && crate::shaderc::lod_variants_enabled().1
-        && [vm, fm].iter().any(|m| crate::shaderc::online::lodkey::mag_switch_sensitivity(m) != 0)
+fn look_ups_with_variants(mag_sensitivity: u32) -> bool {
+    crate::REPORT_ES2 && crate::shaderc::lod_variants_enabled().1 && mag_sensitivity != 0
 }
 
 /// The sampler bindings of a stage's look-ups ([`Samplers::of`]): the
