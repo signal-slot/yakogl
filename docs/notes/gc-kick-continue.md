@@ -58,7 +58,7 @@ design are those of `c707598d` and are not kept current.
   read, `:577`). Pinned by `tests/gc_chain_open_kick.rs` (`--features
   host-test,gpu-vivante,shaderc-online,test-knobs`): terrain 11 kicks to 1
   and 11 waits to 0, shadow 2 to 2, refract 3 to 2. The knob is also set in
-  `tests/gc_tiled_chain_wire.rs` and `gc_scene_kicks_tiled.rs`.
+  `gc_scene_kicks_tiled.rs` (and was in W11's wire test, since deleted).
 - **C6 (landed, no knob):** `kick::wait_kick` (`src/vivante/kick.rs:70`) and
   the `YakoglBackend::wait_kick` entry `gc_wait_kick`
   (`backend.rs:4802`, table `:4951`), pinned by `a_sync_wait_waits_for_its_kick_and_submits_nothing_recorded_since`

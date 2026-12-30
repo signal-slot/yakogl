@@ -2,6 +2,14 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: shadow's, refract's and terrain's streams against Mesa etnaviv's, kick by kick
 
+> Removed code: the derived tiled twin (`src/vivante/tiled_copy.rs`) and the
+> knobs `gc_tiled_sample` (W10) and `gc_tiled_chain` (W11) are deleted
+> (issue #24). Each uncompressed texture and single-sampled renderbuffer is
+> one owned TILED resource, depth ones SUPER_TILED, with no linear copy
+> ([`gc-tiled-storage.md`](gc-tiled-storage.md) section 6).
+> What this note says of the deleted parts and their tests is history: the
+> streams are of the tree that had them.
+
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb0556f3a1ac4445aaa52cc532760928d5`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
 Plan #328, item stream-diff, issue #1204. The breakdowns
@@ -210,10 +218,11 @@ counterpart to it. Its stream samples the surface the depth pass wrote,
 which is the evidence below.
 
 What Mesa does and this note does not propose: TS fast clears, tiled colour
-targets, sampler TS and in-place resolves. (Tiled shadows, early depth,
-direct sampling and a tiled mip chain are since built behind default-off
-knobs `gc_tiled_rt`, `gc_tiled_sample` and `gc_tiled_chain`; TS fast clears
-are not: see the status table of `gc-tiled-wire.md`.) These are steps 2 to 6 of
+targets, sampler TS and in-place resolves. (Tiled shadows and early
+depth are since built behind the default-off knob `gc_tiled_rt`. Direct
+sampling and a tiled mip chain were built behind two more knobs, since
+deleted: owned storage does both. TS fast clears were not built then: see the
+status table of `gc-tiled-wire.md`.) These are steps 2 to 6 of
 `gc-tiled-targets.md`, and the goldens above agree with that study's reading
 of Mesa's source: the TS fill sizes, early depth with no colour target,
 resolves before sampling a mipmapped chain, and sampler TS for single-level

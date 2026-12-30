@@ -2,9 +2,13 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: where glmark2 terrain's frame goes (host breakdown)
 
-> Removed code: `src/vivante/tiled_copy.rs`, the derived tiled twin, is deleted
-> (issue #24). What this note says of it, `tiled_copy::` names included, is
-> history: owned storage has no copy (`gc-tiled-storage.md` section 6).
+> Removed code: the derived tiled twin (`src/vivante/tiled_copy.rs`) and the
+> knobs `gc_tiled_sample` (W10) and `gc_tiled_chain` (W11) are deleted
+> (issue #24). Each uncompressed texture and single-sampled renderbuffer is
+> one owned TILED resource, depth ones SUPER_TILED, with no linear copy
+> ([`gc-tiled-storage.md`](gc-tiled-storage.md) section 6).
+> What this note says of the deleted parts and their tests is history: owned
+> storage has no copy.
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`, `dc033dc4`, `45dc44a8`, `445c5653`, `c5f10ea9`, `a917d123`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
@@ -723,8 +727,8 @@ from a note. X2 results are slice directories under `tools/cts/log/`. Issue
   `gc_tiled_rt`, default off (`src/vivante/backend.rs:455`, test hook
   `gc_debug_set_tiled_rt` at `:461`).
 - `342c286a` keeps the shadow for a draw without the depth test into a live
-  super-tiled depth (`tests/gc_tiled_rt.rs`); `ad0e070e` adds the sampler
-  words of a tiled shadow (`tiled_rt.rs`, W10 groundwork, not wired).
+  super-tiled depth (`tests/gc_tiled_rt.rs`); `ad0e070e` added the sampler
+  words of a tiled shadow (W10 groundwork; deleted since with W10).
 - `tests/gc_scene_kicks_tiled.rs` counts knob off and on per scene.
 
 ### The measured cause, as the host gives it
@@ -782,12 +786,13 @@ Verdin i.MX8MP.
   3, RS copy back 0 to 2, draws with early depth 0 to 2. The knob adds RS jobs
   and removes no work the GPU waits for; early depth rejects about 2.5 % of
   the pass's fragments (`gc-terrain-overdraw.md`).
-- **The two copy-backs stay** with `gc_tiled_sample` on as well. The test
-  header says why no draw takes the sampled path "is not traced here", and the
+- **The two copy-backs stayed** with W10 on as well (its knob is deleted). The
+  test header of that day said why no draw took the sampled path "is not traced
+  here", and the
   result of the terrain-copyback-cause investigation is not in this tree; the
   note's own reading is `gc-slow-host-counts.md:1015-1019` (the chain's level
-  0 is read linear, so the copy-backs wait for W11b's tiled chain, knob
-  `gc_tiled_chain`, not landed). Treat that as the host reading, not a board
+  0 was read linear, so the copy-backs waited for W11b's tiled chain, not
+  landed then). Treat that as the host reading, not a board
   result.
 - **Verdict.** The knob's effect on the board frame lies inside the run-to-run
   spread: no net effect. Session A did not name the frame's cause beyond the
@@ -809,13 +814,13 @@ Both arms are console-green by `gc-tiled-wire.md`'s rule, not `green`
 (the run ended `not_back`: the lease key was lost at the reset, the board was
 not hung). The session's gl_test A/B did not run (`tools/cts/log/2026-12-11-x2-gltest-36e658e4-ab/`).
 
-## gc_tiled_chain on the host
+## The W11 tiled chain on the host (since deleted)
 
-Host counts of one warm terrain frame (`Lag` counts; the `Done` run differs
-only in the waits), read from the test pins. Knob `gc_tiled_chain` landed in
-`8ba73f258` (W11, "vivante: W11, a tiled mip chain behind knob
-gc_tiled_chain (default off)"). Chain-test columns have `gc_tiled_rt` and
-`gc_tiled_sample` on (`tests/gc_scene_kicks_chain.rs:5-7`).
+This section is history: W11's and W10's knobs and `gc_scene_kicks_chain.rs`
+are deleted (issue #24). Host counts of one warm terrain frame (`Lag` counts;
+the `Done` run differed only in the waits), read from the test pins of that
+day. W11's knob landed in `8ba73f258`. Chain-test columns had `gc_tiled_rt` and
+W10 on (`tests/gc_scene_kicks_chain.rs:5-7`).
 
 | count | `gc_tiled_rt` off (`gc_scene_kicks_tiled.rs:245`) | chain off (`gc_scene_kicks_chain.rs:90`) | chain on (`gc_scene_kicks_chain.rs:92`) |
 |---|---:|---:|---:|
@@ -828,15 +833,15 @@ gc_tiled_chain (default off)"). Chain-test columns have `gc_tiled_rt` and
 | draws, tiled shadow | 0 | 2 | 2 |
 | draws, early depth | 0 | 2 | 2 |
 
-With C5 (`gc_chain_open_kick`) on, chain on is 1 kick, 0 waits outside the
+With C5 (`gc_chain_open_kick`) on, chain on was 1 kick, 0 waits outside the
 swap, 1 in the swap, RS tile-in 2, copy back 0 (`gc_scene_kicks_chain.rs:93`);
-chain off with C5 on keeps 2 copy backs (`gc_scene_kicks_chain.rs:91`). Counts
+chain off with C5 on kept 2 copy backs (`gc_scene_kicks_chain.rs:91`). Counts
 of the other columns: `gc_scene_kicks_tiled.rs:246` (`gc_tiled_rt` on).
 
-What the knob changes for terrain: its 2 RS copy backs, the ends of the two
-tiled colour shadows' spans, go away, because the shadow's storage is then
-sampled in place and no copy back is owed
-(`gc_scene_kicks_chain.rs:10-13`). Everything else in the frame stays.
+What the knob changed for terrain: its 2 RS copy backs, the ends of the two
+tiled colour shadows' spans, went away, because the shadow's storage was then
+sampled in place and no copy back was owed
+(`gc_scene_kicks_chain.rs:10-13`). Everything else in the frame stayed.
 
 ### W7 + W8 on the X2: terrain with tile status on against off (plan #304)
 
