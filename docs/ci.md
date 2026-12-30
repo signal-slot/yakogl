@@ -513,9 +513,12 @@ A row that belongs to one state of the host says `plan-if: <command>`: it
 exists when the command exits 0 where the rows are planned and is not in
 the plan at all otherwise (the reference build of
 `tools/gate/rows/v3d-mesa.sh`, which `MESA_V3D_TREE` replaces). `needs:`
-names a file by one of the gate's paths as `$ZEPHYR_WS`, `$GLMARK2_SRC` or
-`$MALI_CSFFW` (the firmware file: the variable, or the dependency layout's
-place), in the line and in the command's words; `a|b` is either of two
+names a file by one of the gate's paths as `$ZEPHYR_WS`, `$GLMARK2_SRC`,
+`$MALI_CSFFW` (the firmware file) or `$DEQP_STAGE1` (the i.MX8M dEQP stage 1;
+these two are the variable, or the dependency layout's place), in the line
+and in the command's words. The names are the `ROW_PATHS[NAME]=` lines of
+`tools/check.sh`, and `tools/check_rows.py` refuses a row that names another.
+`a|b` is either of two
 files, and a second `needs:` line is a second file with its own text (the
 images that embed the Mali's firmware).
 

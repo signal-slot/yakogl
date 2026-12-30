@@ -90,9 +90,10 @@ in the check.rows file of the directory of what it checks:
   file the checkout does not carry and how to make it (without the file the
   row is a gap naming it; `a|b` is either file, `a,b` both; a second
   `needs:` line is a second file with its own text, and the first line
-  whose file is missing is the gap; `$ZEPHYR_WS`, `$MALI_CSFFW` and
-  `$GLMARK2_SRC` in the line, and in a command word, are check.sh's paths
-  of those names), `weight:` the cores the row keeps busy, for a
+  whose file is missing is the gap; `$NAME` in the line, and in a command
+  word, is check.sh's path of that name, one of its `ROW_PATHS[NAME]=`
+  lines, such as `$ZEPHYR_WS`; a shell's own variable in a command word is
+  written `${NAME}` or in lower case), `weight:` the cores the row keeps busy, for a
   row that starts several processes itself (check.sh's `weight`; without
   it, check.sh gives the row the weight of its runner: the pool in
   check.sh).
@@ -190,7 +191,10 @@ other than `local`, a row without `run:`, a label that is not a kind and a text
 (without `kind: none`), a `kind:` other than `none`, a label declared twice, a command the shell cannot split, a first word with a
 `/` that is not a tracked file, a lane that is not w:NAME or r:NAME, a
 rowkey that does not start with a key_* function, a `needs:` without its
-how, a `gap-unless:` or `rows-from:` in a check.rows file, a
+how, a `$NAME` in a `needs:` line or a command word that is none of
+check.sh's ROW_PATHS (nothing would replace it, and the row would be a gap on
+every machine), a `$` in a `gap-unless:` or `plan-if:` (nothing is replaced
+there), a `gap-unless:` or `rows-from:` in a check.rows file, a
 `gap-unless:` or `rows-from:` whose words have a blank or whose first word
 with a `/` is not a tracked file, a `quick:` other than `no`, a
 `rows-from:` that does not run the script, or whose row has no `{}` in its
@@ -207,7 +211,8 @@ YAKOGL_CHECK_ROWS_AT=<commit>: read the tree of <commit> instead of the work
 tree (the files, the gate lines, Cargo.toml). check.sh lists the row
 definitions of its merge base with the merge base's check.rows files and
 script headers, so a change of a row block runs that row, as a change of a
-row in check.sh does.
+row in check.sh does. Those rows are only compared, never run, so their
+`$NAME`s are not checked against ROW_PATHS.
 """
 import fnmatch
 import os
@@ -247,6 +252,9 @@ RS = "\x1e"
 TREE = "@tree/"
 # YAKOGL_CHECK_ROWS_AT: the commit whose tree is read (None: the work tree)
 AT = os.environ.get("YAKOGL_CHECK_ROWS_AT") or None
+# the gate's paths a row names as `$NAME` (row_path_names)
+CHECK_SH = "tools/check.sh"
+ROW_PATH = re.compile(r"^ROW_PATHS\[(\w+)\]=", re.M)
 
 
 def git(*args):
@@ -276,6 +284,24 @@ def text_of(path):
         return git("show", "%s:%s" % (AT, path))
     with open(path, encoding="utf-8") as f:
         return f.read()
+
+
+def row_path_names():
+    """The names a row may write as `$NAME`: check.sh's ROW_PATHS lines, the
+    one list of them (none in a tree without the script)."""
+    if not os.path.exists(CHECK_SH):
+        return set()
+    return set(ROW_PATH.findall(text_of(CHECK_SH)))
+
+
+def unknown_paths(needs, how, words, known):
+    """The `$NAME`s that check.sh would leave as they are, sorted. In a needed
+    file every `$` is a path of the gate; its text and the command's words may
+    also hold `$1`, `$x` or `${X}` (a shell's own)."""
+    names = {m or "$" for m in re.findall(r"\$(\w*)", needs)}
+    for text in [how] + words:
+        names.update(re.findall(r"\$([A-Z_][A-Z0-9_]*)", text))
+    return sorted(names - known)
 
 
 def cargo_features(text):
@@ -562,6 +588,7 @@ def row_blocks(files, bad, expand=False):
                     if words and "/" in words[0]:
                         named.add(words[0])
     paths = set(tracked(*sorted(named))) if named else set()
+    known = None if AT else row_path_names()
     got, labels, made_for = [], {}, {}
     for path, blocks in files.items():
         for b in blocks:
@@ -646,6 +673,17 @@ def row_blocks(files, bad, expand=False):
                     continue
                 needs = RS.join(f for f, _, _ in pairs)
                 how = RS.join(h.strip() for _, _, h in pairs)
+            unknown = [] if known is None else unknown_paths(needs, how, words, known)
+            if unknown:
+                bad.append("%s: the row '%s' names %s, not a path of the gate (%s's ROW_PATHS: %s)"
+                           % (where, label, ", ".join("'$%s'" % u.lstrip("$") for u in unknown), CHECK_SH,
+                              ", ".join(sorted(known)) or "none"))
+                continue
+            literal = [k for k in ("gap-unless", "plan-if") if "$" in b.get(k, (0, ""))[1]]
+            if literal and known is not None:
+                bad.append("%s:%d: a '$' in '%s:': its words are run as they are, no name is replaced"
+                           % (path, b[literal[0]][0], literal[0]))
+                continue
             weight = b["weight"][1].strip() if "weight" in b else ""
             if "weight" in b and not re.fullmatch(r"[1-9][0-9]*", weight):
                 bad.append("%s:%d: a weight is a count of cores" % (path, b["weight"][0]))

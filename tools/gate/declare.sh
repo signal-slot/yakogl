@@ -77,7 +77,9 @@ needs_missing() {
 }
 # ROW_PATHS[NAME]: `$NAME` in a declared row's `needs:` lines and command
 # words is this path (row_paths): a place the gate finds when it starts,
-# which a check.rows file cannot write. Filled at the rows line.
+# which a check.rows file cannot write. Filled at the rows line. A row that
+# names a path not filled there is refused as the rows are read
+# (tools/check_rows.py, unknown_paths), so no name reaches a row unreplaced.
 declare -A ROW_PATHS=()
 # row_paths <text>: the text with each `$NAME` of ROW_PATHS replaced, in
 # ROW_PATHS_OUT.

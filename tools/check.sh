@@ -381,12 +381,17 @@ gate_file=tools/gate/modes.sh; eval "$GATE_PART"
 # a lane need the row that makes it for its readers (FOR_READERS). The rows
 # themselves are planned further down.
 # The paths a declared row names as `$NAME` (ROW_PATHS): the west workspace,
-# the glmark2 checkout, and the Mali's CSF firmware, which is never
-# committed: the board's mali_csffw.bin at MALI_CSFFW (tools/cts/deps.toml;
-# when unset, deps-env.sh's place for it).
+# the glmark2 checkout, the Mali's CSF firmware, which is never committed
+# (the board's mali_csffw.bin at MALI_CSFFW), and the i.MX8M dEQP stage 1.
+# The last two are, when unset, at deps-env.sh's place for them
+# (tools/cts/deps.toml): DEQP_STAGE1 is a board's entry there, which
+# --present above does not print. tools/check_rows.py reads the names from
+# these lines, `ROW_PATHS[NAME]=` at the start of a line, and refuses a row
+# that names another.
 ROW_PATHS[ZEPHYR_WS]=${ZEPHYR_WS-}
 ROW_PATHS[GLMARK2_SRC]=${GLMARK2_SRC-}
 ROW_PATHS[MALI_CSFFW]=${MALI_CSFFW:-$(tools/cts/deps-env.sh --layout)/mali-csffw/mali_csffw.bin}
+ROW_PATHS[DEQP_STAGE1]=${DEQP_STAGE1:-$(tools/cts/deps-env.sh --layout)/deqp-stage1-imx8mp}
 SUITES=()
 declare -A SUITE_ALSO=()
 if block_rows=$(python3 -I tools/check_rows.py --blocks 2>/dev/null); then

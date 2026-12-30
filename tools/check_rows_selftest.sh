@@ -284,7 +284,7 @@ got=$(cd "$tmp/tst" && python3 -I "$tool" --blocks 2> "$tmp/err")
 # files and two texts, each pair in its place (the record separator
 # between them), and an alternative (a|b) stays in its word
 rs=$'\x1e'
-mkdir -p "$tmp/pif/t" && printf '%s\n' 'row: run     a row of some hosts' 'run: true' 'plan-if: test -d some/tree' \
+mkdir -p "$tmp/pif/t" "$tmp/pif/tools" && echo 'ROW_PATHS[SOME]=x' > "$tmp/pif/tools/check.sh" && printf '%s\n' 'row: run     a row of some hosts' 'run: true' 'plan-if: test -d some/tree' \
   'needs: a/first how the first is made' 'needs: $SOME/b|c/d how the second is made' \
   > "$tmp/pif/t/check.rows" && git -C "$tmp/pif" init -q && git -C "$tmp/pif" add t || exit 1
 got=$(cd "$tmp/pif" && python3 -I "$tool" --blocks 2> "$tmp/err")
@@ -353,6 +353,9 @@ block_refused "a program path that is not tracked" 'row: tools   z\nrun: t/z/mis
 block_refused "a lane that is not w:NAME or r:NAME" 'row: tools   z\nrun: true\nuses: lane\n' 't/z/check.rows:3: a lane is w:NAME or r:NAME'
 block_refused "a rowkey without its key function" 'row: tools   z\nrun: true\nrowkey: t/z\n' 't/z/check.rows:3: a rowkey starts with a key_* function'
 block_refused "needs without how" 'row: tools   z\nrun: true\nneeds: build/z\n' "t/z/check.rows:3: 'needs:' is a file and how to make it"
+block_refused "a path the gate does not know, in a needed file" 'row: zephyr  z\nrun: true\nneeds: $NOPE/a set NOPE\n' \
+  "t/z/check.rows:1: the row 'zephyr  z' names '\$NOPE', not a path of the gate"
+block_refused "a '\$' in plan-if" 'row: tools   z\nrun: true\nplan-if: test -d $KNOWN\n' "t/z/check.rows:3: a '\$' in 'plan-if:'"
 block_refused "gap-unless in a check.rows file" 'row: tools   z\nrun: true\ngap-unless: true\n' \
   "t/z/check.rows:3: 'gap-unless:' is a key of a script's header row"
 block_refused "tests that is not a target's name" 'row: test    z\nrun: true\ntests: tests/z.rs\n' \
@@ -368,6 +371,34 @@ block_refused "a weight that is not a count" 'row: tools   z\nrun: true\nweight:
 block_refused "a scope other than local" 'row: tools   z\nrun: true\nscope: tools\n' "t/z/check.rows:3: 'scope:' is 'local'"
 block_refused "a block that is neither a row nor a suite" 'scope: local\n' "t/z/check.rows:1: a block without 'row:' or 'suite:' declares nothing"
 block_refused "a continued line first in a block" '  run: true\nrow: tools   z\n' 't/z/check.rows:1: a continued line with no line above it'
+
+# `$NAME` in a needed file, its text or a command word is one of the
+# `ROW_PATHS[NAME]=` lines of tools/check.sh, or the row is refused by name.
+# paths_case <what> <reason, empty when the row is accepted> <row's lines>
+paths_case() {
+  local t=$tmp/rowpaths out
+  rm -rf "$t" && mkdir -p "$t/t" "$t/tools" || exit 1
+  printf '%s\n' '# ROW_PATHS[COMMENT]=x' 'ROW_PATHS[KNOWN]=${KNOWN-}' > "$t/tools/check.sh"
+  printf '%b' "row: tools   z\\n$3" > "$t/t/check.rows"
+  git -C "$t" init -q && git -C "$t" add t tools || exit 1
+  if out=$(cd "$t" && python3 -I "$tool" --blocks 2> "$tmp/err"); then
+    [ -z "$2" ] && [ -n "$out" ] && ok "a row's paths: $1" || bad "a row's paths: $1: accepted"
+  elif [ -n "$2" ] && [ -z "$out" ] && grep -qF -- "$2" "$tmp/err"; then
+    ok "a row's paths: $1: refused"
+  else
+    bad "a row's paths: $1"
+    cat "$tmp/err"
+  fi
+}
+paths_case "a known name in the file, its text and a word" "" 'run: true -DA=$KNOWN/a\nneeds: $KNOWN/a set $KNOWN\n'
+paths_case "a shell's own variables in a command word" "" "run: sh -c 'for t in a; do echo \$t \$1 \${TMPDIR:-/tmp}; done'\n"
+paths_case "an unknown name in a needed file" "names '\$NOPE', not a path of the gate (tools/check.sh's ROW_PATHS: KNOWN)" \
+  'run: true\nneeds: $NOPE/a set it\n'
+paths_case "an unknown name in a second needed file" "names '\$NOPE'," 'run: true\nneeds: a how\nneeds: b|$NOPE/a how\n'
+paths_case "an unknown name in a command word" "names '\$NOPE'," 'run: true -DA=$NOPE/a\n'
+paths_case "a longer name that starts with a known one" "names '\$KNOWN_TOO'," 'run: true\nneeds: $KNOWN_TOO/a how\n'
+paths_case "a known name in braces in a needed file, which nothing replaces" "names '\$'," 'run: true\nneeds: ${KNOWN}/a how\n'
+paths_case "a name only a comment of check.sh has" "names '\$COMMENT'," 'run: true\nneeds: $COMMENT/a how\n'
 
 # The rows of the scripts' headers (--blocks): `# gate-row: ` and a line of
 # a check.rows file, in the header of the script the row runs; read as the
