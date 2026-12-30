@@ -29,9 +29,11 @@
 //!   a [`ChunkVec::reserve`] that asked for less. When it fills it grows
 //!   to a whole chunk, moving at most that chunk's entries.
 //!
-//! An index is the chunk's number and the place in it, `i >> SHIFT` and
-//! `i & MASK`: one branch on the first chunk and, past it, one more load
-//! than a slice's.
+//! An index below the length and the first chunk's size (`head`, kept beside
+//! the length) is read from the first chunk directly, with the one compare a
+//! slice's index takes. Past it an index is the chunk's number and the place
+//! in it, `i >> SHIFT` and `i & MASK`, with the length's check and one more
+//! load.
 
 use super::{AVec, Arena, ArenaError, Kept};
 use core::marker::PhantomData;
@@ -47,6 +49,10 @@ pub struct ChunkVec<'a, T: Copy, const SHIFT: u32> {
     /// The chunks after the first.
     rest: AVec<'a, *mut T>,
     len: usize,
+    /// How many of the entries lie in the first chunk, `len.min(CHUNK)`:
+    /// the one bound an index into it needs. [`ChunkVec::set_len`] writes
+    /// it with `len`, and nothing else writes either.
+    head: usize,
     /// How many entries the last chunk has room for, a whole chunk's for
     /// every other; 0 when no chunk is allocated.
     last_cap: usize,
@@ -66,6 +72,7 @@ impl<'a, T: Copy, const SHIFT: u32> ChunkVec<'a, T, SHIFT> {
             first: core::ptr::NonNull::<T>::dangling().as_ptr(),
             rest: AVec::new(),
             len: 0,
+            head: 0,
             last_cap: 0,
             _m: PhantomData,
         }
@@ -77,6 +84,13 @@ impl<'a, T: Copy, const SHIFT: u32> ChunkVec<'a, T, SHIFT> {
 
     pub fn is_empty(&self) -> bool {
         self.len == 0
+    }
+
+    /// The length, and `head` with it. The entries below `len` are written.
+    #[inline]
+    fn set_len(&mut self, len: usize) {
+        self.len = len;
+        self.head = len.min(Self::CHUNK);
     }
 
     /// How many chunks are allocated.
@@ -143,6 +157,28 @@ impl<'a, T: Copy, const SHIFT: u32> ChunkVec<'a, T, SHIFT> {
         // SAFETY: the place is inside chunk `c`'s allocation (`i` is below
         // the capacity, and only the last chunk holds less than a whole).
         unsafe { chunk.add(i & (Self::CHUNK - 1)) }
+    }
+
+    /// Where entry `i` lies; panics when `i` is not below the length.
+    #[inline]
+    fn at(&self, i: usize) -> *mut T {
+        if i < self.head {
+            // SAFETY: `head` is at most the length and a whole chunk, so
+            // entry `i` was written and lies in the first chunk's allocation.
+            unsafe { self.first.add(i) }
+        } else {
+            self.far(i)
+        }
+    }
+
+    /// [`ChunkVec::at`] for an entry that is not in the first chunk.
+    #[inline]
+    fn far(&self, i: usize) -> *mut T {
+        assert!(i < self.len, "index out of bounds: the len is {} but the index is {i}", self.len);
+        // SAFETY: `i` is below the length and not below `head`, so `head` is
+        // a whole chunk and `i >> SHIFT` at least 1. That chunk is allocated
+        // with room for entry `i`, and the directory has its address.
+        unsafe { (*self.rest.ptr.add((i >> SHIFT) - 1)).add(i & (Self::CHUNK - 1)) }
     }
 
     /// The last chunk's address and the vector's capacity, to tell whether
@@ -229,7 +265,7 @@ impl<'a, T: Copy, const SHIFT: u32> ChunkVec<'a, T, SHIFT> {
         }
         // SAFETY: `len` is below the capacity, so the slot is allocated.
         unsafe { self.slot(self.len).write(v) };
-        self.len += 1;
+        self.set_len(self.len + 1);
         Ok(())
     }
 
@@ -240,7 +276,7 @@ impl<'a, T: Copy, const SHIFT: u32> ChunkVec<'a, T, SHIFT> {
             // SAFETY: `reserve` made room for all of `src`, and the `n`
             // entries from `len` on lie in one chunk.
             unsafe { slice::from_raw_parts_mut(self.slot(self.len), n) }.copy_from_slice(&src[..n]);
-            self.len += n;
+            self.set_len(self.len + n);
             src = &src[n..];
         }
         Ok(())
@@ -250,7 +286,7 @@ impl<'a, T: Copy, const SHIFT: u32> ChunkVec<'a, T, SHIFT> {
         if self.len == 0 {
             return None;
         }
-        self.len -= 1;
+        self.set_len(self.len - 1);
         // SAFETY: entry `len` was written by the push that counted it.
         Some(unsafe { self.slot(self.len).read() })
     }
@@ -259,7 +295,7 @@ impl<'a, T: Copy, const SHIFT: u32> ChunkVec<'a, T, SHIFT> {
     /// no longer). The chunks stay allocated, for the entries pushed next;
     /// [`ChunkVec::relocated`] gives back those that hold none.
     pub fn truncate(&mut self, len: usize) {
-        self.len = self.len.min(len);
+        self.set_len(self.len.min(len));
     }
 
     pub fn get(&self, i: usize) -> Option<&T> {
@@ -413,19 +449,17 @@ impl<T: Copy, const SHIFT: u32> core::ops::Index<usize> for ChunkVec<'_, T, SHIF
     type Output = T;
     #[inline]
     fn index(&self, i: usize) -> &T {
-        assert!(i < self.len, "index out of bounds: the len is {} but the index is {i}", self.len);
-        // SAFETY: entry `i` is below `len`: written, and alive as long as
-        // the borrow of the vector.
-        unsafe { &*self.slot(i) }
+        // SAFETY: `at` gives entry `i`'s place, below `len`: written, and
+        // alive as long as the borrow of the vector.
+        unsafe { &*self.at(i) }
     }
 }
 
 impl<T: Copy, const SHIFT: u32> core::ops::IndexMut<usize> for ChunkVec<'_, T, SHIFT> {
     #[inline]
     fn index_mut(&mut self, i: usize) -> &mut T {
-        assert!(i < self.len, "index out of bounds: the len is {} but the index is {i}", self.len);
         // SAFETY: as `index`; `&mut self` makes the borrow exclusive.
-        unsafe { &mut *self.slot(i) }
+        unsafe { &mut *self.at(i) }
     }
 }
 
@@ -493,6 +527,112 @@ mod tests {
         let mut v = filled(&a, 20);
         v.truncate(17);
         let _ = v[17];
+    }
+
+    /// Every entry read and written by its index, which `at` finds, against
+    /// what `iter` gives, which takes the chunks as slices; and the index
+    /// that is one too many.
+    fn indices_agree(v: &mut V<'_>, what: &str) {
+        assert_eq!(v.head, v.len().min(V::CHUNK), "{what}");
+        for (i, e) in entries(v).into_iter().enumerate() {
+            assert_eq!(v[i], e, "{what}: entry {i}");
+            v[i] = e + 1000;
+            assert_eq!(v.get(i), Some(&(e + 1000)), "{what}: entry {i} written");
+            v[i] = e;
+        }
+        assert_eq!(v.get(v.len()), None, "{what}");
+    }
+
+    #[test]
+    fn an_index_finds_its_entry_on_both_sides_of_a_chunk_boundary() {
+        let mut buf = [0u8; 8192];
+        let a = Arena::new(&mut buf);
+        let mut v = V::new();
+        for i in 0..50u32 {
+            v.push(&a, i).expect("room");
+            a.alloc_filled(3, 0xddu8).expect("room");
+            indices_agree(&mut v, "pushed");
+        }
+        assert_eq!((v[0], v[15], v[16], v[31], v[32], v[49]), (0, 15, 16, 31, 32, 49));
+        /* across the boundary in one call, from each side of it */
+        for n in [0, 15, 16, 17] {
+            let mut w = filled(&a, n);
+            w.extend_from_slice(&a, &(n..40).collect::<Vec<_>>()).expect("room");
+            indices_agree(&mut w, "extended");
+            assert_eq!(entries(&w), (0..40).collect::<Vec<_>>());
+            indices_agree(&mut w.copy_in(&a).expect("room"), "copied");
+        }
+    }
+
+    #[test]
+    fn an_index_finds_its_entry_after_a_truncate_and_after_a_pop() {
+        let mut buf = [0u8; 8192];
+        let a = Arena::new(&mut buf);
+        for n in [33, 32, 17, 16, 15, 1, 0] {
+            let mut v = filled(&a, 40);
+            v.truncate(n);
+            indices_agree(&mut v, "truncated");
+            v.truncate(n + 1);
+            assert_eq!(v.len(), n);
+            v.push(&a, 77).expect("room");
+            assert_eq!(v[n], 77);
+            indices_agree(&mut v, "pushed after a truncate");
+        }
+        let mut v = filled(&a, 34);
+        for i in (0..34).rev() {
+            assert_eq!(v.pop(), Some(i));
+            indices_agree(&mut v, "popped");
+        }
+        assert_eq!((v.pop(), v.head), (None, 0));
+    }
+
+    #[test]
+    fn an_index_finds_its_entry_after_the_packer_moved_the_vector() {
+        for n in [40, 17, 16, 15, 3, 0] {
+            let mut buf = [0u8; 8192];
+            let a = Arena::new(&mut buf);
+            let mark = a.used();
+            a.alloc_filled(64, 0xddu8).expect("room");
+            let mut v = V::new();
+            for i in 0..60u32 {
+                v.push(&a, i).expect("room");
+                a.alloc_filled(3, 0xddu8).expect("room");
+            }
+            let first = v.first;
+            v.truncate(n);
+            packed(&a, &mut v, mark);
+            assert_ne!(v.first, first);
+            indices_agree(&mut v, "packed");
+            assert_eq!(entries(&v), (0..n as u32).collect::<Vec<_>>());
+            /* and when it grows again from there */
+            for i in n as u32..50 {
+                v.push(&a, i).expect("room");
+            }
+            indices_agree(&mut v, "grown after it was packed");
+            assert_eq!(entries(&v), (0..50).collect::<Vec<_>>());
+        }
+    }
+
+    /// An index past the length, in the first chunk and at its end, where
+    /// the entry's place is allocated.
+    #[test]
+    #[should_panic(expected = "index out of bounds: the len is 5 but the index is 5")]
+    fn an_index_past_the_length_panics_in_the_first_chunk() {
+        let mut buf = [0u8; 4096];
+        let a = Arena::new(&mut buf);
+        let mut v = filled(&a, 20);
+        v.truncate(5);
+        let _ = v[5];
+    }
+
+    #[test]
+    #[should_panic(expected = "index out of bounds: the len is 16 but the index is 16")]
+    fn an_index_past_the_length_panics_at_the_end_of_the_first_chunk() {
+        let mut buf = [0u8; 4096];
+        let a = Arena::new(&mut buf);
+        let mut v = filled(&a, 20);
+        v.truncate(16);
+        v[16] = 1;
     }
 
     #[test]
