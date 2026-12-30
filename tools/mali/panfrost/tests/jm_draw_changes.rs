@@ -17,6 +17,7 @@
 use std::collections::BTreeMap;
 use std::ffi::{c_void, CString};
 use std::ptr::{null, null_mut};
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::{Mutex, MutexGuard};
 
 use yakogl::gl::buffer::{glBindBuffer, glBufferData, glGenBuffers};
@@ -56,6 +57,9 @@ const FS_OTHER: &str = "precision highp float;\nvarying vec4 v;\nuniform vec4 ti
 /// The library is single-threaded; the tests of this file take turns.
 static TURN: Mutex<()> = Mutex::new(());
 
+/// The colour targets of the test's draws, each with a Blend descriptor.
+static TARGETS: AtomicUsize = AtomicUsize::new(1);
+
 /// A test's turn: its context goes with it, of which EGL has a few only.
 struct Turn(#[allow(dead_code)] MutexGuard<'static, ()>);
 
@@ -68,6 +72,7 @@ impl Turn {
 impl Drop for Turn {
     fn drop(&mut self) {
         no_context();
+        TARGETS.store(1, Relaxed);
     }
 }
 
@@ -223,6 +228,19 @@ impl Reader {
         (step, b)
     }
 
+    /// The Blend descriptor at `gpu`. One that names a blend shader (mode 0,
+    /// the low bits of word 2) has the shader's first words in place of its
+    /// address, whose upper half is the fragment `program`'s: a frame may
+    /// hold the same shader twice.
+    fn blend(&self, gpu: u64, program: u64) -> String {
+        let [equation, constant, internal, pc] = [0, 4, 8, 12].map(|i| u32::from_le_bytes(*self.array(gpu + i)));
+        if internal & 3 != 0 {
+            return self.words(gpu, Blend::LENGTH / 4);
+        }
+        let code = self.words((program >> 32 << 32) | u64::from(pc & !15), 44);
+        format!("{equation:08x} {constant:08x} shader {code}")
+    }
+
     /// One stage's part of a job: its draw descriptor `d`.
     fn stage(&self, s: &str, d: &Draw, vertices: usize, out: &mut Seen) {
         let mut put = |what: String, v: String| assert!(out.insert(format!("{s} {what}"), v).is_none());
@@ -262,8 +280,11 @@ impl Reader {
         if s == "fs" {
             let v = Viewport::unpack(self.array(d.viewport)).unwrap();
             put("viewport".into(), format!("{v:?}"));
-            let b = self.words(d.state + RendererState::LENGTH as u64, Blend::LENGTH / 4);
-            put("blend".into(), b);
+            put("blend".into(), self.blend(d.state + RendererState::LENGTH as u64, r.shader.shader));
+            for k in 1..TARGETS.load(Relaxed) {
+                let at = RendererState::LENGTH + k * Blend::LENGTH;
+                put(format!("blend {k}"), self.blend(d.state + at as u64, r.shader.shader));
+            }
             put("faces".into(), format!("{:?}", (d.front_face_ccw, d.cull_front_face, d.cull_back_face)));
             put("query".into(), format!("{:?} {:#x}", d.occlusion_query, d.occlusion));
         }
@@ -1037,7 +1058,7 @@ fn a_draw_has_its_own_occlusion_query() {
 #[cfg(not(feature = "report-es2"))]
 #[test]
 fn the_instances_and_divisors_are_the_draw_s_own() {
-    use std::sync::atomic::{AtomicI32, Ordering::Relaxed};
+    use std::sync::atomic::AtomicI32;
     use yakogl::gl::draw::glDrawArraysInstanced;
     use yakogl::gl::vertex::glVertexAttribDivisor;
     static INSTANCES: AtomicI32 = AtomicI32::new(1);
@@ -1198,6 +1219,123 @@ fn an_srgb_target_has_its_own_blend_and_clear() {
             /* linear 0.5, 0.25, 0.75 stored as they are, and encoded */
             assert!(seen[0]["target"].ends_with("false 80bf4080"), "{}", seen[0]["target"]);
             assert!(seen[1]["target"].ends_with("true 80e189bc"), "{}", seen[1]["target"]);
+        }
+    }
+}
+
+/// Several targets of different formats: a change of the colour mask or of
+/// the blend between two draws reaches the descriptor of each target it
+/// concerns, and an integer target is masked but never blended. The formats
+/// are a blendable one, one more, one held raw in the tile buffer (its blend
+/// is always a blend shader's) and an integer one.
+#[cfg(not(feature = "report-es2"))]
+#[test]
+fn each_target_has_its_own_blend() {
+    use yakogl::gl::framebuffer::glDrawBuffers;
+    const FS4: &str = "#version 300 es\nprecision highp float;\nin vec4 v;\nuniform vec4 tint;\n\
+                       uniform sampler2D t;\nlayout(location = 0) out vec4 o0;\nlayout(location = 1) out vec4 o1;\n\
+                       layout(location = 2) out vec4 o2;\nlayout(location = 3) out highp uvec4 o3;\n\
+                       void main() { o0 = texture(t, v.xy) * tint; o1 = tint; o2 = v; o3 = uvec4(v); }\n";
+    let _turn = Turn::take();
+    context(3);
+    TARGETS.store(4, Relaxed);
+    // SAFETY: as above.
+    unsafe {
+        scene();
+        let vs = VS.replace("attribute", "in").replace("varying", "out");
+        let p = program(&format!("#version 300 es\n{vs}"), FS4);
+        glUniform1fv(at(p, "scale[0]"), 2, [3.0f32, 5.0].as_ptr());
+        glUniform4f(at(p, "tint"), 0.125, 0.375, 0.625, 0.875);
+        let (mut rb, points) = ([0; 4], [0, 1, 2, 3].map(|i| GL_COLOR_ATTACHMENT0 + i));
+        glGenRenderbuffers(4, rb.as_mut_ptr());
+        for ((r, a), format) in rb.into_iter().zip(points).zip([GL_RGBA8, GL_RGB10_A2, GL_RGBA16F, GL_RGBA8UI]) {
+            glBindRenderbuffer(GL_RENDERBUFFER, r);
+            glRenderbufferStorage(GL_RENDERBUFFER, format, 64, 64);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, a, GL_RENDERBUFFER, r);
+        }
+        glDrawBuffers(4, points.as_ptr());
+        assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
+        let all = ["fs blend", "fs blend 1", "fs blend 2", "fs blend 3", "fs state"];
+        /* the state too: a draw that leaves a channel out kills no pixel below it */
+        check("glColorMask", &all, |k| glColorMask(1, k as u8 ^ 1, 1, 1), triangle);
+        glColorMask(1, 1, 1, 1);
+        glEnable(GL_BLEND);
+        let factors = [GL_ONE, GL_ONE_MINUS_SRC_ALPHA];
+        check("glBlendFunc", &all[..3], |k| glBlendFunc(GL_SRC_ALPHA, factors[k]), triangle);
+    }
+}
+
+/// Two draws that differ in the second target alone. The blend function
+/// changes nothing for an integer target, nor the colour mask for a GL_NONE
+/// draw buffer; the draw's descriptors are its own all the same
+/// (jm::repeat keeps those of the draw before for one with every target's
+/// state).
+#[cfg(not(feature = "report-es2"))]
+#[test]
+fn a_change_of_the_second_target_alone_is_the_draw_s_own() {
+    use yakogl::gl::framebuffer::glDrawBuffers;
+    const FS2: &str = "#version 300 es\nprecision highp float;\nin vec4 v;\nuniform vec4 tint;\n\
+                       uniform sampler2D t;\nlayout(location = 0) out highp uvec4 o0;\n\
+                       layout(location = 1) out vec4 o1;\n\
+                       void main() { o0 = uvec4(v); o1 = texture(t, v.xy) * tint; }\n";
+    let _turn = Turn::take();
+    context(3);
+    TARGETS.store(2, Relaxed);
+    // SAFETY: as above.
+    unsafe {
+        scene();
+        let vs = VS.replace("attribute", "in").replace("varying", "out");
+        let p = program(&format!("#version 300 es\n{vs}"), FS2);
+        glUniform1fv(at(p, "scale[0]"), 2, [3.0f32, 5.0].as_ptr());
+        glUniform4f(at(p, "tint"), 0.125, 0.375, 0.625, 0.875);
+        let (mut rb, points) = ([0; 2], [0, 1].map(|i| GL_COLOR_ATTACHMENT0 + i));
+        glGenRenderbuffers(2, rb.as_mut_ptr());
+        for ((r, a), format) in rb.into_iter().zip(points).zip([GL_RGBA8UI, GL_RGBA8]) {
+            glBindRenderbuffer(GL_RENDERBUFFER, r);
+            glRenderbufferStorage(GL_RENDERBUFFER, format, 64, 64);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, a, GL_RENDERBUFFER, r);
+        }
+        glDrawBuffers(2, points.as_ptr());
+        assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
+        glEnable(GL_BLEND);
+        let factors = [GL_ONE, GL_ONE_MINUS_SRC_ALPHA];
+        check("glBlendFunc", &["fs blend 1"], |k| glBlendFunc(GL_SRC_ALPHA, factors[k]), triangle);
+        glDisable(GL_BLEND);
+        glDrawBuffers(2, [GL_NONE, points[1]].as_ptr());
+        /* the state too: a draw that leaves a channel out kills no pixel below it */
+        check("glColorMask", &["fs blend 1", "fs state"], |k| glColorMask(1, k as u8 ^ 1, 1, 1), triangle);
+    }
+}
+
+/// Frames into an RGBA8 target, one of another format and the RGBA8 one
+/// again with one blend state: the blend and the target are the format's.
+#[cfg(not(feature = "report-es2"))]
+#[test]
+fn a_target_s_format_has_its_own_blend() {
+    let _turn = Turn::take();
+    context(3);
+    // SAFETY: as above.
+    unsafe {
+        scene();
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        for format in [GL_RGB10_A2, GL_R16F, GL_RG16F, GL_RGBA16F] {
+            let mut rb = [0; 2];
+            glGenRenderbuffers(2, rb.as_mut_ptr());
+            for (r, format) in rb.into_iter().zip([GL_RGBA8, format]) {
+                glBindRenderbuffer(GL_RENDERBUFFER, r);
+                glRenderbufferStorage(GL_RENDERBUFFER, format, 64, 64);
+            }
+            let seen = [0, 1, 0].map(|k: usize| {
+                glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb[k]);
+                assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
+                let mut s = frame(|| triangle()).remove(0);
+                s.insert("target".into(), render_target());
+                s
+            });
+            let differ: Vec<_> = seen[0].keys().filter(|k| seen[0].get(*k) != seen[1].get(*k)).collect();
+            assert_eq!(differ, ["fs blend", "target"], "{format:#x}");
+            assert_eq!(seen[0], seen[2], "{format:#x}: the RGBA8 target again");
         }
     }
 }
