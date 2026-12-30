@@ -428,6 +428,28 @@ else
 	echo "FAIL --commit of the foreign slice"; BAD=$((BAD + 1))
 fi
 
+# the table of the campaign commit, not the working tree's: the real merge tool on a campaign whose commit holds
+# one entry, after the table was split in two
+fresh split
+rm -r "$R"/tools/cts/log/*-imx8mp-gles3-*
+cp "$HERE/imx8mp-gles3-merge.py" "$R/tools/cts/"
+printf 'dEQP-GLES3.a.*\n' >"$R/tools/cts/imx8mp-gles3-tree.txt"
+printf 'dEQP-GLES3.a.0\n' >"$R/tools/cts/gles3-mustpass.txt"
+git -C "$R" add -A && git -C "$R" -c user.name=t -c user.email=t@t.invalid commit -q -m campaign
+BUILT=$(git -C "$R" rev-parse HEAD)
+printf '%s\n' "$BUILT" >"$R/tools/cts/imx8mp-gles3-campaign.txt"
+printf 'dEQP-GLES3.a.0\ndEQP-GLES3.a.*\n' >"$R/tools/cts/imx8mp-gles3-tree.txt"
+S="$R/tools/cts/log/2026-11-12-imx8mp-gles3-${BUILT:0:8}-rows01-01"
+mkdir -p "$S"
+printf 'commit %s\nboard.sh imx8mp e00 rc=0 verdict=done resets=absent\n' "$BUILT" >"$S/README.md"
+printf '0\tdEQP-GLES3.a.*\t1\t1\t0\t0\t0\t0\t-\n' >"$S/results.tsv"
+out=$(sh "$ACC" --since base --date 2026-11-12 "$R" 2>/dev/null)
+if grep -q '^c1 ok 1 entries with a record: OK ' <<<"$out"; then
+	echo "ok   c1 counts the entries of the campaign commit's table"
+else
+	echo "FAIL c1 with a split working table"; printf '%s\n' "$out"; BAD=$((BAD + 1))
+fi
+
 # slices named <date>-x2-gles3-<sha8>-rowsAA-BB (from 2026-12-07) are read beside the old form
 fresh names
 rm -rf "$R/tools/cts/log/2026-11-12-imx8mp-gles3-0123abcd-rows01-13" "$R/tools/cts/log/2026-11-13-imx8mp-gles3-0123abcd-rows17-31"
