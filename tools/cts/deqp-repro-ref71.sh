@@ -11,11 +11,9 @@
 #            and says `gap: V3D_SHC`.
 #   --out    where to write (default tools/shaders/deqp_repro_counts_71.tsv).
 #
-# The program set is every `const NAME: &str = ...;` of tests/deqp_repro_shaders.rs
-# and tests/mali_deqp_*.rs (or a module of them,
-# tests/mali_deqp_*/mali_deqp_*.rs) whose text has a `void main` (a plain or raw
-# string literal; the mali_deqp tests read their pairs from tools/mali/testdata
-# and embed none at the time of writing, so only the repro file gives rows). A
+# The program set is every `const NAME: &str = ...;` of tests/deqp_repro_shaders.rs,
+# tests/mali_deqp_*.rs and tests/*/mali_deqp_*.rs (a module of any directory
+# target) whose text has a `void main` (a plain or raw string literal). A
 # `<X>_VS` and `<X>_FS` pair is one program (two rows); a lone constant is a
 # program of its own stage and gets a stub partner made as
 # tools/v3d/es100_ref71.sh does (the stub's numbers are not recorded). The

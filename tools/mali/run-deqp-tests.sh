@@ -2,8 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# run-deqp-tests.sh: run the tests/mali_deqp_* host tests, each with the
-# feature set its header names (docs/notes/mali-deqp-tests-runner.md).
+# run-deqp-tests.sh: run the host tests of the tests/mali_deqp_* targets, each
+# with the feature set its header names (docs/notes/mali-deqp-tests-runner.md).
+#
+# Left out: a mali_deqp_*.rs module of another directory target, as those of
+# tests/mali_snir/ (mali_deqp_matched_b2, mali_deqp_opform2 and
+# mali_deqp_snir_bodies when this was written). Run one with the command its
+# header names.
 #
 # A test target is a single file, tests/mali_deqp_<name>.rs, or a directory,
 # tests/mali_deqp_<group>/main.rs with the modules mali_deqp_<name>.rs beside
@@ -153,7 +158,8 @@ for f in tests/mali_deqp_*/main.rs; do
   files+=("$f")
 done
 if [ ${#files[@]} -eq 0 ]; then
-  echo "run-deqp-tests: no tests/mali_deqp_*.rs file matches" >&2
+  echo "run-deqp-tests: no tests/mali_deqp_* target or module of one matches" \
+    "(mali_deqp_*.rs modules of other directory targets are left out)" >&2
   echo "0 groups, 0 tests files, 1 failed"
   exit 1
 fi
