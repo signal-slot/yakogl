@@ -259,7 +259,7 @@ once through the reset resource; run `disarm` and `status`; read BL2's
 
 - **What the first P10 sessions showed, and what they did not.** The sign-off
   set of step 5 ran through `BOARD_BOOT=uboot-sd tools/board.sh stm32mp257f-dk
-  run`: the gl_test set twice (`tools/cts/log/2026-12-15-mp2-gltest-2f540d98/`)
+  run`: the gl_test set (`tools/cts/log/2026-12-15-mp2-gltest-2f540d98/`)
   and the dEQP-GLES2 shards (`tools/cts/log/*-mp2-gles2-2f540d98-*`, one slice
   per block of shards; the last block of shards has no slice). Every run
   printed a verdict row with `boot=uboot-sd`, `boot_verdict=complete` and a

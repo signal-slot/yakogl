@@ -1027,8 +1027,8 @@ and is empty now, `rmdir /boot/yakogl` puts back the directory listing too
 ## Board run
 
 2026-11-23, `resource:stm32mp257f-dk` with its console and reset resources:
-the run of 2026-11-22 repeated by hand, step by step, with the merged tools
-at `1b9d4d16`. The result is the same; the values below are this run's.
+the run of 2026-11-22 repeated by hand, step by step, with the merged tools.
+The result is the same; the values below are this run's.
 OpenSTLinux Starter Package v26.06.10 on the microSD; TF-A
 v2.10-stm32mp2-r2.0, OP-TEE 4.0.0, U-Boot 2023.10-stm32mp-r3.1. No person was
 present: no `forever`, and the reset resource was not used. The console was
@@ -1041,7 +1041,7 @@ The recorded run of `default <image> 2` is the slice
 `tools/cts/log/2026-12-29-mp2-standalone-b1f028f3/`.
 
 1. **The image and the build.** `mp2_hello`, built as its README says from
-   the tree at `1b9d4d16` (it prints `mp2_hello: build 1b9d4d16`), run with
+   the tree (it prints `mp2_hello: build …`), run with
    `MP2_NO_WATCHDOG=1`. `zephyr.bin` is 41224 bytes,
    sha256 `69d553de06d51407fd098b476f74758c2f0df18871618ea01f07e13299f3e136`,
    and its header `image_size` is 638976 bytes. The script built by
@@ -1087,8 +1087,8 @@ The recorded run of `default <image> 2` is the slice
    petted the IWDG (`WDT: Started watchdog with servicing every 1000ms (32s
    timeout)`). `mp2s_console_watch.py scan --boots 2`: `verdict: ok (3
    cycle(s))`. `mp2s_record_check.py --count 2`: `VERDICT: PASS 2 image
-   boot(s) then Linux, 3 boot(s) in the record`. `mp2s_reset_reason.py`: 3
-   boots, 0 supply, 0 watchdog, 3 software.
+   boot(s) then Linux, 3 boot(s) in the record`. `mp2s_reset_reason.py`: every
+   boot a software reset, none a supply or watchdog one.
 5. **After.** Linux still called the card `mmcblk2` (on 2026-11-22 it came
    back as `mmcblk0`, section 1; the runner tells the eMMC by `device/type`
    alone, so either name reads at once: `/dev/mmcblk2p7: active: copy 1`).

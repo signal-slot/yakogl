@@ -847,16 +847,15 @@ Firmware as printed: TF-A `v2.10-stm32mp2-r2.0(debug)`, OP-TEE `4.0.0-dev`
 (revision 4.0 `2a5b1d12`) and U-Boot `2023.10-stm32mp-r3.1 (Oct 02 2023 -
 14:39:59 +0000)`.
 
-**Image and route.** `mp2_hello` was built at `59b8bac6` as its README and
+**Image and route.** `mp2_hello` was built as its README and
 #349 build it (`west build -b stm32mp257f_dk/stm32mp257fxx/a35`, Zephyr
 `af17c0c8aa2a`). `zephyr.bin` is 41224 bytes with sha256
 `4c20912ea43f8adf8121f0d32f196012aa51cf43d0a7d5e535f048cdfd8da47d` and a
 RAM footprint of 0x9c000. It differs from the image #349 proved on
 2026-11-21 (record `…-mp2_hello-405d515b`) for two reasons. The banner
 carries the build commit, and the shared board layer has changed since
-`226cd9a2` (`6612c6cb` and `368e7875`, the display additions; mp2_hello's own
-sources did not change). The scripts were built by `driver/tools/uboot-mp2`
-at `59b8bac6` (`mp2-mmc`, 3820 bytes as U-Boot read them).
+that run (`6612c6cb` and `368e7875`, the display additions; mp2_hello's own
+sources did not change). The scripts were built by `driver/tools/uboot-mp2` (`mp2-mmc`, 3820 bytes as U-Boot read them).
 
 **How this run differs from the plain runner** (the issue texts for this
 result are in the message of the commit that last changed this note, whose
@@ -864,7 +863,7 @@ subject starts "docs: carry the #1281/#7 comment texts and new-issue texts of
 plan #357", found with
 `git log -1 -- docs/notes/stm32mp257f-dk-uboot-boot.md`):
 
-- The runner ran from a scratch worktree of `59b8bac6` with one line
+- The runner ran from a scratch worktree of the image's tree with one line
   changed. Its `/boot` listing,
   `find … -print0 | sort -z | xargs -0 sha256sum`, fails on the board,
   because `find` and `xargs` there are BusyBox and BusyBox's `xargs` has no
@@ -889,8 +888,8 @@ and 80 variables, so the card no longer has section 1's blank copy. Image
 sha256 `979256b1…6a2f`, `bootcmd=run bootcmd_stm32mp`, `bootdelay=1`, no
 `preboot`, `scriptaddr=0x90100000`.
 
-1. `tools/mp2_uboot_session_preflight.sh --sha256 4c20912e…` gave 15 ok and
-   1 failed. The failing check was its `board.sh --dry-run … run`, which the
+1. `tools/mp2_uboot_session_preflight.sh --sha256 4c20912e…` reported one failed
+   check: its `board.sh --dry-run … run`, which the
    image-marker check refuses unless `NETBOOT_NO_WATCHDOG=1` is set (the
    preflight passes only `MP2_NO_WATCHDOG`). With both set,
    `tools/board.sh --dry-run stm32mp257f-dk run` printed the whole plan and
@@ -932,7 +931,7 @@ sha256 `979256b1…6a2f`, `bootcmd=run bootcmd_stm32mp`, `bootdelay=1`, no
    mp2-handover: v=1 el=2 sctlr=0x30c50830 m=0 c=0 i=0 x0=0x1 x1=0xf809acb8 x2=0xf809acb8 x3=0xa0000000 pc=0xa000370c cntfrq=40000000 mpidr=0x80000000 psci=0x10001
    mp2: no watchdog armed by this image; PSCI SYSTEM_RESET at 20 s of uptime at the latest
    *** Booting Zephyr OS build af17c0c8aa2a ***
-   mp2_hello: build 59b8bac6
+   mp2_hello: build …
    mp2_hello: PASS: counted 5 s in 5018 ms
    mp2: mp2_hello done: PSCI SYSTEM_RESET at 5022 ms
    ```
@@ -980,10 +979,10 @@ byte-identical.
 empty, and summarize.py agrees). `/boot/yakogl/` was created by the run,
 removed by it and is absent afterwards.
 
-**Checks:** `tools/mp2_uboot_record_check.py` on the record gave
-`record-check: 5 ok, 0 failed, 1 skipped`. The skip is the `u-boot-env`
+**Checks:** `tools/mp2_uboot_record_check.py` on the record reported no
+failed check and one skip. The skip is the `u-boot-env`
 dump, which the runner does not keep; its sha256 are in `meta.txt`. Its
-redaction row passed on 11 files. `tools/mp2_uboot_redact_check.py` had not
+redaction row passed. `tools/mp2_uboot_redact_check.py` had not
 merged, so it did not run.
 
 **Section 11's open items, answered by this run:** the prompt prints as
