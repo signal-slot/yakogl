@@ -1172,7 +1172,7 @@ fn lower_ordered<'a>(
         keeps_returns: false,
         returns_to: ("main", Want::Nothing, None),
         reads_builtin_constant: false,
-        builtin_reads: AVec::new(),
+        own_consts: AVec::new(),
         folds_an_index: false,
         folds_planned: 0,
         folds_taken: 0,
@@ -1445,10 +1445,11 @@ struct Lower<'x, 'a> {
     returns_to: (&'a str, Want<'a>, Option<Local<'a>>),
     /// A built-in constant was read ([`ir::Module::reads_builtin_constant`]).
     reads_builtin_constant: bool,
-    /// The values made by a read of a built-in constant, each its own
-    /// ([`Lower::builtin_constant`]); [`Lower::int_const`] never gives one
-    /// of them for a literal.
-    builtin_reads: AVec<'a, ValueId>,
+    /// The constants that are no literal's: a read of a built-in constant
+    /// ([`Lower::builtin_constant`]) and a call's argument
+    /// ([`Lower::own_argument`]). [`Lower::const_value`] and
+    /// [`Lower::int_const`] never give one of them for an equal literal.
+    own_consts: AVec<'a, ValueId>,
     /// An index was folded ([`ir::Module::folds_an_index`]).
     folds_an_index: bool,
     /// The indices [`Lower::plan_indices`] folded, and those of them
@@ -5521,6 +5522,7 @@ impl<'a> Lower<'_, 'a> {
                 && !assigns_to(self.ast, body, pname, &|_| false);
             let param = if aliasable {
                 let v = self.operand_at(arg, comps, out)?;
+                let v = self.own_argument(v, out)?;
                 Local::alias(pname, v, comps)
             } else {
                 /* Allocated only now: deciding after the slot exists leaves
@@ -7318,7 +7320,9 @@ impl<'a> Lower<'_, 'a> {
         let bits = [lanes[0].to_bits(), lanes[1].to_bits(), lanes[2].to_bits(), lanes[3].to_bits()];
         for n in out.as_slice() {
             if let Node::Instr(ir::InstrId(i)) = *n {
-                if self.instrs.as_slice().get(i as usize) == Some(&Op::ConstF32(bits)) {
+                if self.instrs.as_slice().get(i as usize) == Some(&Op::ConstF32(bits))
+                    && !self.own_consts.as_slice().contains(&ValueId(i))
+                {
                     /* Shared by a 16-bit tree and a 32-bit one: a literal
                      * read at each user's width, High (Medium on a constant
                      * says every reader is 16-bit). */
@@ -7351,7 +7355,7 @@ impl<'a> Lower<'_, 'a> {
         for n in out.as_slice() {
             if let Node::Instr(ir::InstrId(i)) = *n {
                 if self.instrs.as_slice().get(i as usize) == Some(&Op::ConstI32(lanes))
-                    && !self.builtin_reads.as_slice().contains(&ValueId(i))
+                    && !self.own_consts.as_slice().contains(&ValueId(i))
                 {
                     return Ok(Src::id(ValueId(i)));
                 }
@@ -7393,6 +7397,28 @@ impl<'a> Lower<'_, 'a> {
         Ok(())
     }
 
+    /// The value `v` of an argument, for the parameter that aliases it: of a
+    /// constant, one of its own, in the parameter's lanes. The calls' record
+    /// ([`ir::UserCall`]) knows a read of the parameter by its value, and an
+    /// equal literal of the body or of the caller would be one with it, of
+    /// other lanes (`f(vec3(1.0, 2.0, 3.0).yz)`). A parameter passed on
+    /// stays the value it is.
+    fn own_argument(&mut self, v: Src, out: &mut AVec<'a, Node>) -> R<'a, Src> {
+        let op = match self.instrs.as_slice().get(v.val.0 as usize) {
+            Some(&Op::ConstF32(b)) => Op::ConstF32(v.swizzle.map(|c| b[usize::from(c)])),
+            Some(&Op::ConstI32(b)) => Op::ConstI32(v.swizzle.map(|c| b[usize::from(c)])),
+            Some(&Op::ConstBool(b)) => Op::ConstBool(v.swizzle.map(|c| b[usize::from(c)])),
+            _ => return Ok(v),
+        };
+        if !self.origins || self.own_consts.as_slice().contains(&v.val) {
+            return Ok(v);
+        }
+        let own = self.push_instr(op)?;
+        out.push(self.a, Node::Instr(ir::InstrId(own.0)))?;
+        self.own_consts.push(self.a, own)?;
+        Ok(Src::id(own))
+    }
+
     /// A read of the section 7.4 (ES 3.00: 7.3) built-in constant `name`:
     /// the integer itself, a constant of its own (never one an equal
     /// literal shares, [`Lower::int_const`]). GLSL reads a `const` variable
@@ -7405,7 +7431,7 @@ impl<'a> Lower<'_, 'a> {
         let id = ir::Origin::builtin_constant_id(name);
         let c = self.push_instr(Op::ConstI32([v; 4]))?;
         out.push(self.a, Node::Instr(ir::InstrId(c.0)))?;
-        self.builtin_reads.push(self.a, c)?;
+        self.own_consts.push(self.a, c)?;
         if let Some(id) = id {
             self.set_origin(c, ir::Origin::BuiltinConstant { id });
         }
@@ -19240,6 +19266,12 @@ mod origin_tests {
             let second = format!("{array}[1].");
             !m.uniforms.iter().any(|o| o.name.starts_with(&second))
         };
+        let constant_argument = |p: &ir::CallParam| match *p {
+            ir::CallParam::Value { src, .. } => {
+                matches!(m.def(src.val), Some(Op::ConstF32(_) | Op::ConstI32(_) | Op::ConstBool(_)))
+            }
+            _ => false,
+        };
         let mut forms = Vec::new();
         for (name, holds) in [
             /* `Lower::keeps_returns` */
@@ -19252,6 +19284,8 @@ mod origin_tests {
             ("a computed matrix argument's local", m.locals.iter().any(|l| l.name == ir::MATRIX_ARG)),
             /* `ir::RetRun` */
             ("a returned structure's variables", m.user_calls.iter().any(|c| c.ret_run.is_some())),
+            /* `Lower::own_argument` */
+            ("a constant argument's own value", m.user_calls.iter().any(|c| c.params.iter().any(constant_argument))),
             /* `Lower::uniform_leaf` */
             ("a select in a uniform array of one structure", m.uniforms.iter().any(one_structure)),
         ] {
