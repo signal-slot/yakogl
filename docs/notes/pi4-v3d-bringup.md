@@ -207,7 +207,7 @@ Order:
   `tools/board/pi4.sh` ends the window at 0x2ef00000 (1 MiB for the tree). An
   image that maps more than the samples do also needs more translation tables:
   a 320 MiB sram0 with a 64 MiB V3D carve-out and `CONFIG_MAX_XLAT_TABLES=64`
-  stops 1.4 s after boot with "CONFIG_MAX_XLAT_TABLES is too small" (with a
+  stops early in the boot with "CONFIG_MAX_XLAT_TABLES is too small" (with a
   56 MiB carve-out the same image runs).
 - A Linux harness (like gclab) is possible on Raspberry Pi OS by
   unbinding `v3d` (`brcm,2711-v3d`); the display stays with `vc4`. A plain unbind may let

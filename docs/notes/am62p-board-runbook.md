@@ -864,8 +864,8 @@ the re-post lines, the verdict line):
    counts are read, and quoted in the issue comment, not turned into a
    threshold here.
 4. **The winner is the arm with the lowest terrain `frame F`** among the
-   arms that pass 1 and 2, **by more than the run-to-run spread** (about
-   1 ms between runs, `pvr-rering-knob.md`): take each arm twice where
+   arms that pass 1 and 2, **by more than the run-to-run spread**
+   (`pvr-rering-knob.md`): take each arm twice where
    the lease allows and require the gap against arm A's nearer runs to
    exceed the spread of A's own pair. Inside the spread: **no winner**;
    the rule then says so, and the knobs stay default-off. The other

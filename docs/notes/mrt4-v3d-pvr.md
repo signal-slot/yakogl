@@ -771,7 +771,7 @@ each found on the host:
    `is_color_point` (`src/gl/framebuffer.rs`), and `is_color_point` bounds
    points by `context::max_color_attachments()`. The seeds `random.11`,
    `.27`, `.31`, `.43` and `.64` already Pass without the knob on the
-   reTerminal at `84bc7a3e` (slices
+   reTerminal (slices
    `tools/cts/log/*-reterminal-gles3-84bc7a3e-*/`), so whatever a `fragment_out`
    row still shows after the flip is not count related.
 4. **RC14-builtin-mat4-output-draw-buffers** — the

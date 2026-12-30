@@ -12,8 +12,8 @@ earlier joint note `am62p-shadow-refract.md`, kept as written. Read the
 terrain note's candidates 1, 7 and 8, `am62p-pvr-mipmap-kicks.md` and
 `pvr-hwperf.md` with it.
 
-**Result.** Neither scene is CPU work: on the host both frames cost well
-under 0.1 ms of CPU, so the board's frame is the CPU waiting for kicks.
+**Result.** Neither scene is CPU work: on the host both frames cost next
+to no CPU time, so the board's frame is the CPU waiting for kicks.
 Shadow is 3 kicks a frame and one wait a frame (the swap's); refract is 13
 kicks (a window clear, the depth pass, ten mip-level kicks, the main pass)
 and about 11 waits. They share one avoidable kick, the window's clear-only
