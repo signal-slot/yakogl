@@ -1941,8 +1941,9 @@ fn int_rt_reads_pixel(key: u32) -> bool {
 /// The colour outputs of a fragment shader drawn into several sRGB
 /// attachments ([`crate::shaderc::SHC_BLEND_KEY_SRGB_ENCODED`]), encoded to
 /// the sRGB curve: red, green and blue of every output each become
-/// `c < 0.0031308 ? 12.92 * c : 1.055 * exp2(log2(c) / 2.4) - 0.055` (ES 3.0
-/// eq. 4.4; both arms computed, a `movc` picks), alpha stays linear. The
+/// `c < 0.0031308 ? 12.92 * c : 1.055 * exp2(log2(c) * 0.41666) - 0.055`
+/// (ES 3.0.6 section 4.1.8, equation 4.1, which prints that exponent; both
+/// arms computed, a `movc` picks), alpha stays linear. The
 /// RGBA8 pack after it clamps to [0, 1], which is the encode's clamp too: a
 /// value below 0 takes the linear arm and packs as 0, one above 1 packs as
 /// 255, as encode(1) is. The groups are added after the program's own
@@ -1976,7 +1977,7 @@ fn encode_srgb_outputs<'a>(sel: Selected<'a>, a: &'a Arena<'a>) -> Result<Select
             let Some(x) = *c else { continue };
             let lin = emit(SelOp::Alu(Fmul), OpType::F32, [Some(x), imm(12.92), None])?;
             let lg = emit(SelOp::Alu(Flog2), OpType::F32, [Some(x), None, None])?;
-            let e = emit(SelOp::Alu(Fmul), OpType::F32, [Some(lg), imm(1.0 / 2.4), None])?;
+            let e = emit(SelOp::Alu(Fmul), OpType::F32, [Some(lg), imm(0.416_66), None])?;
             let p = emit(SelOp::Alu(Fexp2), OpType::F32, [Some(e), None, None])?;
             let s = emit(SelOp::Alu(Fmul), OpType::F32, [Some(p), imm(1.055), None])?;
             let pw = emit(SelOp::Alu(Fadd), OpType::F32, [Some(s), imm(-0.055), None])?;

@@ -87,7 +87,7 @@ const PINS: [Pin; 10] = [
     (0xd31b2beb66769de6, 0x340, 2, 0),
     (0xdbe30a921efd304e, 0x60, 1, 0),
     (0x89c0d4ea66b6c5e4, 0x140, 4, 0),
-    (0x1a1f8b15661bdd38, 0xa0000000, 1, 0),
+    (0x352e1b5a5d6bfb8a, 0xa0000000, 1, 0),
 ];
 
 #[test]

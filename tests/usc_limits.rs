@@ -5591,14 +5591,17 @@ precision highp float;
 uniform vec4 u_a;
 uniform vec4 u_b;
 uniform vec4 u_c;
+uniform vec4 u_d;
 layout(location = 0) out vec4 o0;
 layout(location = 1) out vec4 o1;
 layout(location = 2) out vec4 o2;
+layout(location = 3) out vec4 o3;
 void main()
 {
     o0 = u_a;
     o1 = u_b;
     o2 = u_c;
+    o3 = u_d;
 }
 ";
     const ONE: &str = "#version 300 es
@@ -5610,7 +5613,14 @@ void main()
     o0 = u_a;
 }
 ";
-    let colours: [[f32; 4]; 3] = [[0.5, 0.2, 0.002, 0.25], [1.0, 0.0, -0.5, 1.0], [1.5, 0.75, 0.04, 0.6]];
+    /* The last colour's bytes tell the specification's exponent, 0.41666,
+     * from 1 / 2.4, which gives (99, 20, 215). */
+    let colours: [[f32; 4]; 4] = [
+        [0.5, 0.2, 0.002, 0.25],
+        [1.0, 0.0, -0.5, 1.0],
+        [1.5, 0.75, 0.04, 0.6],
+        [129.0 / 1023.0, 0.007_244_11, 0.683_105_47, 0.6],
+    ];
     let byte = |x: f32| (x.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
     let want =
         |c: &[f32; 4]| u32::from_le_bytes([srgb::encode(c[0]), srgb::encode(c[1]), srgb::encode(c[2]), byte(c[3])]);
@@ -5618,7 +5628,7 @@ void main()
     let key = SHC_BLEND_KEY_SRGB_ENCODED;
     let _scratch = scratch_lock();
     store::with_scratch(|a| {
-        for (src, n) in [(SRC, 3usize), (ONE, 1)] {
+        for (src, n) in [(SRC, 4usize), (ONE, 1)] {
             let text = a.alloc_str(src).unwrap();
             let l = lower::compile_to_ir(a, Stage::Fragment, text).map_err(|e| e.msg).unwrap();
             let rec = yakogl::shaderc::online::powervr::chain::compile_fragment_for(&l.module, &l.reflection, a, key)
@@ -5630,7 +5640,7 @@ void main()
             let image: Vec<u8> = code.iter().flat_map(|w| w.to_le_bytes()).collect();
             let mut inp = sentinel_inputs(1.0e30);
             place_shared(&mut inp, rows, &|name: &str, k: u32| {
-                let o = ["u_a", "u_b", "u_c"].iter().position(|u| *u == name).expect("a uniform of the shader");
+                let o = ["u_a", "u_b", "u_c", "u_d"].iter().position(|u| *u == name).expect("a uniform of the shader");
                 colours[o][k as usize].to_bits()
             });
             let out = run_binary(&image, &inp, true).expect("runs");
