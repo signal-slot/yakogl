@@ -1,0 +1,4 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+Per-shard times and verdicts of one STM32MP257F-DK dEQP-GLES2 slice
+(shards 23..45 at 7abb37b1), measured on the DK (README.md).
