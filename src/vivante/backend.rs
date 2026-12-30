@@ -1812,14 +1812,11 @@ fn ensure_ms_pad(bytes: u32) -> i32 {
     0
 }
 
-/// The sample positions and centroid table a 4x draw needs, or the single
-/// sampled state. The values are the blob's, by way of Mesa.
 /// A per-draw PS_MSAA_CONFIG for a multisampled draw: sample coverage on at
 /// 16/16, the sample mask enabled and all four samples in it -- written,
 /// where the context word leaves every one of these fields at the hardware's
 /// default. Only with gc_debug_msaa bit 2. Not Mesa's: etnaviv 26.2.1 writes
-/// only the alpha-to-coverage bits of this register (etnaviv_blend.c:104-108,
-/// emitted at etnaviv_emit.c:484), the context word's value.
+/// only the alpha-to-coverage bits of this register ([`ps_msaa_config`]).
 fn ps_msaa_config_written() -> u32 {
     let written = GC_PS_MSAA_SAMPLE_COVERAGE_MASK
         | GC_PS_MSAA_SAMPLE_COVERAGE_VALUE_MASK
@@ -1836,7 +1833,42 @@ fn ps_msaa_config_written() -> u32 {
         | 0xf
 }
 
-fn emit_msaa_state(c: &mut GcCmd, gl: &GlesDraw) {
+/// The PS_MSAA_CONFIG word of a 4x draw: Mesa's (etnaviv_blend.c
+/// `etna_blend_state_create`: every write mask set but alpha to coverage's,
+/// and its bit when it is on), or the knob's fields
+/// ([`ps_msaa_config_written`]) with the same bit.
+fn ps_msaa_config(alpha_to_coverage: bool) -> u32 {
+    let base = if msaa_bits() & 4 != 0 {
+        ps_msaa_config_written()
+    } else {
+        !(GC_PS_MSAA_ALPHA_TO_COVERAGE | GC_PS_MSAA_ALPHA_TO_COVERAGE_MASK)
+    };
+    base | if alpha_to_coverage { GC_PS_MSAA_ALPHA_TO_COVERAGE } else { 0 }
+}
+
+/// The sample mask and alpha to coverage of a 4x draw. A clear quad shares
+/// the `GlesDraw` of the draw it is fused with and takes neither: glClear
+/// writes every sample (ES 3.0 4.2.3), as Mesa's blitter clears with the
+/// sample mask `~0` and a blend state of its own.
+fn coverage_state(d: &GcDraw) -> (u32, bool) {
+    if d.is_clear {
+        (0xf, false)
+    } else {
+        (u32::from(d.gl.sample_mask), d.gl.alpha_to_coverage)
+    }
+}
+
+/// The sample configuration of a draw: single-sampled, or 4x with the draw's
+/// sample mask, its alpha to coverage and the sample positions and centroid
+/// table (the blob's values, by way of Mesa).
+///
+/// PS_MSAA_CONFIG is written for every 4x draw, so one without alpha to
+/// coverage clears the bit of the one before it. A single-sampled draw does
+/// not write it: a draw that leaves a 4x target starts a new stream
+/// (`draw_one`), and [`emit_context_init`] clears the bit there. The dither
+/// table goes out as one LOAD_STATE: written one by one the group would
+/// outgrow its 48 words in dedup.rs.
+fn emit_msaa_state(c: &mut GcCmd, d: &GcDraw) {
     const SAMPLES_4X: [u32; 3] = [0xeaa2_6e26, 0xe6ae_622a, 0xaaa2_2a22];
     const CENTROIDS_4X: [u32; 12] = [
         0x4a6e_2688,
@@ -1852,14 +1884,19 @@ fn emit_msaa_state(c: &mut GcCmd, gl: &GlesDraw) {
         0x8888_66aa,
         0x6688_88a6,
     ];
+    /* etnaviv_emit.c `etna_emit_state`, with the first alpha-to-coverage draw */
+    const ALPHA_TO_COVERAGE_DITHER: [u32; 8] =
+        [0x6e80_e680, 0x2ac4_2a4c, 0x15fb_5d3b, 0x9d73_91f7, 0x08e6_91f7, 0x4ca2_5d3b, 0xbf51_2a4c, 0x37d9_e680];
 
-    if ms_scale(gl) <= 1 {
+    if ms_scale(d.gl) <= 1 {
         c.state(GC_GL_MULTI_SAMPLE_CONFIG, GC_MSAA_SAMPLES_NONE | msaa_enables(0xf));
         return;
     }
-    c.state(GC_GL_MULTI_SAMPLE_CONFIG, GC_MSAA_SAMPLES_4X | msaa_enables(0xf));
-    if msaa_bits() & 4 != 0 {
-        c.state(GC_PS_MSAA_CONFIG, ps_msaa_config_written());
+    let (mask, alpha_to_coverage) = coverage_state(d);
+    c.state(GC_GL_MULTI_SAMPLE_CONFIG, GC_MSAA_SAMPLES_4X | msaa_enables(mask));
+    c.state(GC_PS_MSAA_CONFIG, ps_msaa_config(alpha_to_coverage));
+    if alpha_to_coverage {
+        c.state_multi(GC_PS_ALPHA_TO_COVERAGE_DITHER, &ALPHA_TO_COVERAGE_DITHER);
     }
     c.state(GC_RA_MULTISAMPLE_UNK00E04, 0);
     for (i, w) in SAMPLES_4X.iter().enumerate() {
@@ -3636,7 +3673,7 @@ fn emit_draw(f: &mut GcFrame, d: &GcDraw, depth_stride: u32, depth_addr: u32) ->
         },
     );
     dedup::group(&mut f.w, Group::Ra, |c| emit_ra_state(c, d));
-    dedup::group(&mut f.w, Group::Msaa, |c| emit_msaa_state(c, d.gl));
+    dedup::group(&mut f.w, Group::Msaa, |c| emit_msaa_state(c, d));
     dedup::group_keyed(
         &mut f.w,
         Group::Pe,

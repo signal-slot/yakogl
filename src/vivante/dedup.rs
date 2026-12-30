@@ -99,7 +99,7 @@ const ROOM: [usize; GROUPS] = [
     96,   /* 3 x 16 x 2 */
     64,   /* 22 registers x 2 */
     8,    /* 2 x 2 */
-    48,   /* 18 x 2 */
+    48,   /* 18 x 2 + 10, the alpha-to-coverage dither table */
     160,  /* 68 x 2 with seven more hardware targets, plus the W7/W9 tile-status words the tests below count */
     160,  /* about 80 */
     1408, /* 12 x 2 + 2 x 2 + the constant file (1280) in 256-dword pieces */

@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-29-imx8mn-display-06f8cfba: one line per case, from console.txt and the camera's pictures (README.md); measured on the i.MX 8M Nano EVK
+case	status	value	detail
+camera.panel.800x800	Pass	-	both runs: the camera sees the round panel lit with the picture the image draws (driver/samples/imx8mn_display800/src/pattern.c), not mirrored, turned about 65 degrees counter-clockwise in the frame; looked at, not a pixel compare; imx8mn_pattern/reference.ppm is another picture, which this image does not draw
+imx8mn_display800.bringup	Pass	-	both cold starts passed stage 2 and printed "imx8mn_display800: up, 800x800 on 4 lanes at 356400000 a lane"
+imx8mn_display800.edid.panel.mode	Pass	-	both runs printed "display: mode 800x800@59400000 from edid, fit ok" and "adv7535: up, 800x800 at 59400000 Hz, 4 lanes, hdmi"; the sink is the Waveshare panel, which showed the picture

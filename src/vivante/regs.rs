@@ -430,6 +430,10 @@ pub const GC_PS_MSAA_SAMPLE_COVERAGE_VALUE_MASK: u32 = 0x08000000;
 pub const GC_PS_MSAA_SAMPLE_COVERAGE: u32 = 0x10000000;
 pub const GC_PS_MSAA_SAMPLE_COVERAGE_MASK: u32 = 0x80000000;
 pub const GC_PS_SAMPLER_BASE: u32 = 0x00001058;
+/// The first of the eight alpha-to-coverage dither words (state_3d.xml.h
+/// VIVS_PS_ALPHA_TO_COVERAGE_DITHER(0); the 0x01058 in etnaviv_emit.c's
+/// comment is PS_SAMPLER_BASE).
+pub const GC_PS_ALPHA_TO_COVERAGE_DITHER: u32 = 0x00001060;
 pub const fn ps_varying_num_components(i: u32) -> u32 {
     0x00001080 + 4 * i
 }

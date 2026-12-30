@@ -16,7 +16,9 @@
 //!   (the pixels next to the RS window's padding) included;
 //! * the destination's whole allocation, filled with a guard pattern first:
 //!   not one byte outside the blitted rectangle changes (the odd width's
-//!   pitch column and the bytes past the last row included);
+//!   pitch column and the bytes past the last row included). Every case runs
+//!   with owned tiled storage (`vivante::owned`) off and on, the allocation
+//!   read as linear rows or as one TILED level, as the draw into it says;
 //! * a sub-rectangle with an unaligned origin, and one that runs to the
 //!   target's far corner.
 //!
@@ -62,6 +64,7 @@ use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::backend::{gc_attachment_gone, gc_draw, yakogl_backend_vivante};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::layout::{self, Layout};
+use yakogl::vivante::owned;
 use yakogl::vivante::regs::*;
 
 /// The online compiler's store is one static for the process: every test
@@ -377,6 +380,12 @@ struct Seen {
     targets: Vec<(u64, u8)>,
     /// `GlesDraw::target_w`, `target_h`.
     size: (u32, u32),
+    /// `GlesDraw::target_tiled` bit 0: the target is in the back end's own
+    /// (TILED) layout, not in linear rows.
+    tiled: bool,
+    /// `GlesDraw::target_pitch`: the target's row in pixels, 0 for the packed
+    /// one (whole pixel pairs).
+    pitch: u32,
 }
 
 static SEEN: Mutex<Vec<Seen>> = Mutex::new(Vec::new());
@@ -391,6 +400,8 @@ unsafe extern "C" fn rec_draw(d: *const GlesDraw) -> i32 {
         samples: g.samples,
         targets: g.targets[..n].iter().map(|t| (t.gpu, t.format)).collect(),
         size: (g.target_w, g.target_h),
+        tiled: g.target_tiled & 1 != 0,
+        pitch: g.target_pitch,
     });
     gc_draw(d)
 }
@@ -416,21 +427,24 @@ fn table() -> &'static YakoglBackend {
     unsafe { &*(p as *const YakoglBackend) }
 }
 
-/// Run `case` with the Vivante back end up on the stand-in OSAL and a fresh
-/// 64x64 context; the lock serialises the tests.
-fn on_gc7000(case: impl FnOnce()) {
+/// Run `case` with the Vivante back end up on the stand-in OSAL, owned
+/// storage `owned_on` (`vivante::owned::set_enabled`, put back after), and a
+/// fresh 64x64 context; the lock serialises the tests.
+fn on_gc7000(owned_on: bool, case: impl FnOnce()) {
     let _g = STORE.lock().unwrap_or_else(|e| e.into_inner());
     SEEN.lock().unwrap().clear();
     GONE.lock().unwrap().clear();
     // SAFETY: the guard serialises the tests; the tables are statics.
-    let ctx = unsafe {
+    let (ctx, was) = unsafe {
         osal_set_ops(&OSAL);
         yakogl::backend::g_backend = table();
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        /* before any object has storage */
+        let was = owned::set_enabled(owned_on);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
-        c
+        (c, was)
     };
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case));
     let model_errors = with_platform(|p| core::mem::take(&mut p.model_errors));
@@ -439,6 +453,7 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
+    owned::set_enabled(was);
     HOST_DRAW_TARGETS.store(0, Ordering::Relaxed);
     with_platform(|p| {
         /* leaked, not freed, as tests/es3_mrt4_gc.rs */
@@ -612,15 +627,68 @@ fn pattern(w: u32, h: u32) -> Layer {
     ))
 }
 
+/// Where a single-sampled `w` x `h` RGBA8 colour renderbuffer's pixels lie in
+/// its storage, as the draw `t` into it was told (`GlesDraw::target_tiled`,
+/// `target_pitch`): the layout, its row in bytes and the storage's bytes.
+/// With owned storage on it is one TILED level of `vivante::owned`, with it
+/// off the GL core's linear rows of whole pixel pairs; anything else fails.
+fn storage_of(t: &Seen, (w, h): (u32, u32)) -> (Layout, u32, u32) {
+    let packed = (w + 1) & !1;
+    let (layout, stride, bytes) = if owned::enabled() {
+        let l = owned::layout_of(GLES_TEXTYPE_2D, GLES_TEXFMT_RGBA8, w, h, 1, 1).expect("an owned layout");
+        (Layout::Tiled, l.level[0].pitch, l.bytes)
+    } else {
+        (Layout::Linear, packed * 4, packed * 4 * h)
+    };
+    let row = if t.pitch == 0 { packed } else { t.pitch };
+    assert_eq!((t.tiled, row * 4), (layout == Layout::Tiled, stride), "{w}x{h}: the draw's layout and row");
+    (layout, stride, bytes)
+}
+
+/// The bytes of an allocation that are not what they must be, as (offset in
+/// the allocation, the pixel whose byte it is, got, want), the first 8. The
+/// `w` x `h` image starts `start` bytes in, laid out by `layout` at `stride`;
+/// `want` gives a pixel's bytes as they lie, `None` for one that must keep
+/// [`SENTINEL`], as must every byte that is no pixel's (padding included).
+#[allow(clippy::type_complexity)]
+fn wrong_bytes(
+    all: &[u8],
+    start: usize,
+    (layout, stride): (Layout, u32),
+    (w, h): (u32, u32),
+    want: impl Fn(u32, u32) -> Option<[u8; 4]>,
+) -> Vec<(usize, Option<(u32, u32)>, u8, u8)> {
+    let mut must = vec![(None, SENTINEL); all.len()];
+    for y in 0..h {
+        for x in 0..w {
+            let at = start + layout::offset(layout, x, y, 4, stride);
+            for (m, v) in must[at..at + 4].iter_mut().zip(want(x, y).unwrap_or([SENTINEL; 4])) {
+                assert!(m.0.is_none(), "two pixels share a byte");
+                *m = (Some((x, y)), v);
+            }
+        }
+    }
+    let bytes = all.iter().zip(must).enumerate();
+    bytes.filter(|(_, (b, m))| b.abs_diff(m.1) > 1).map(|(i, (b, m))| (i, m.0, *b, m.1)).take(8).collect()
+}
+
+/// [`pad_case_in`] with owned storage off and on: the same pixels and the
+/// same untouched bytes, wherever the layout puts them.
+fn pad_case(w: u32, h: u32, rect: (u32, u32, u32, u32)) {
+    for owned_on in [false, true] {
+        pad_case_in(owned_on, w, h, rect);
+    }
+}
+
 /// A `w` x `h` 4x FBO, drawn (a black clear, then [`pattern`] over it) and
 /// resolved with `glBlitFramebuffer(rect)` into a single-sample FBO of the
 /// same size whose allocation was filled with [`SENTINEL`]: the pixels read
 /// back and every byte of the allocation are checked. `rect` is
 /// `(x0, y0, x1, y1)`, the same on both sides.
-fn pad_case(w: u32, h: u32, rect: (u32, u32, u32, u32)) {
+fn pad_case_in(owned_on: bool, w: u32, h: u32, rect: (u32, u32, u32, u32)) {
     use yakogl::msaa_hw::gc::rs_resolvable;
     assert_eq!(rs_resolvable(w, h), w % 16 == 0 && h % 4 == 0);
-    on_gc7000(|| {
+    on_gc7000(owned_on, || {
         with_platform(|p| {
             p.extent = Some((w, h));
             p.pad_garbage = Some(GARBAGE8);
@@ -653,8 +721,8 @@ fn pad_case(w: u32, h: u32, rect: (u32, u32, u32, u32)) {
             all.fill(SENTINEL);
             (base, all.len())
         });
-        let stride = ((w + 1) & !1) * 4;
-        assert!(target - base + u64::from(stride * h) <= len as u64, "the storage fits its allocation");
+        let (layout, stride, bytes_held) = storage_of(&t, (w, h));
+        assert!(target - base + u64::from(bytes_held) <= len as u64, "the storage fits its allocation");
 
         let (x0, y0, x1, y1) = rect;
         // SAFETY: plain GL calls on names this test made.
@@ -691,27 +759,20 @@ fn pad_case(w: u32, h: u32, rect: (u32, u32, u32, u32)) {
                 let i = ((y * w + x) * 4) as usize;
                 let got: [u8; 4] = px[i..i + 4].try_into().unwrap();
                 let want = if inside(x, y) { expected(w, h, x, y) } else { [SENTINEL; 4] };
-                assert!(near(got, want), "{w}x{h} blit {rect:?} pixel ({x}, {y}): {got:?}, want {want:?}");
+                assert!(
+                    near(got, want),
+                    "owned {owned_on}, {w}x{h} blit {rect:?} pixel ({x}, {y}): {got:?}, want {want:?}"
+                );
             }
         }
 
         /* the allocation: the rectangle, and not a byte else */
         let all = with_platform(|p| bytes(p, base, len).to_vec());
-        let mut wrong = Vec::new();
-        for (i, &b) in all.iter().enumerate() {
-            let off = i as i64 - (target - base) as i64;
-            let (y, x) = (off.div_euclid(i64::from(stride)), off.rem_euclid(i64::from(stride)) / 4);
-            let want = if off >= 0 && (y as u32) < h && (x as u32) < w && inside(x as u32, y as u32) {
-                let [r, g, b, a] = expected(w, h, x as u32, y as u32);
-                [b, g, r, a][(off % 4) as usize]
-            } else {
-                SENTINEL
-            };
-            if b.abs_diff(want) > 1 && wrong.len() < 8 {
-                wrong.push((x, y, off % 4, b, want));
-            }
-        }
-        assert!(wrong.is_empty(), "{w}x{h} blit {rect:?}: (x, y, byte, got, want) {wrong:?}");
+        let wrong = wrong_bytes(&all, (target - base) as usize, (layout, stride), (w, h), |x, y| {
+            let [r, g, b, a] = expected(w, h, x, y);
+            inside(x, y).then_some([b, g, r, a])
+        });
+        assert!(wrong.is_empty(), "owned {owned_on}, {w}x{h} blit {rect:?}: (offset, pixel, got, want) {wrong:?}");
     });
 }
 
