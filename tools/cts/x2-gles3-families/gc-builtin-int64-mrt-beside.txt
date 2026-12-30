@@ -1,7 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# gc-builtin-int64-mrt-beside: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), builtin_functions cases of the 05769bf2 rows17-34 and 5b091df8 rows17-34 slices (measured on the Armadillo-X2, same SoC and GPU as the Verdin i.MX8MP).
-# Cause: this file holds the two cases outside the mustpass that the 5b091df8 rows17-26 slice measured as Fail on the Armadillo-X2 (same SoC and GPU as the Verdin i.MX8MP): inverse.highp_fragment.mat2 and inverse.highp_vertex.mat2, whose executor draw puts 64-bit integer targets (GC_INT_RT_64BPP) beside another draw buffer ('Error in draw' at glsShaderExecUtil.cpp:684). The mustpass cases of the class (modf vec2, matrixcompmult/outerproduct/transpose mat2 and mat3x2) pass at 622b54b4 (slices 2026-12-28-x2-gles3-622b54b4-rows24-26, -rows27a, -rows27b). The two inverse names are not in tools/cts/gles3-mustpass.txt, so no later default slice reads them; the a6ce30fe rerun (variant rerun-a6ce30fe) shows both Pass. Same cause as gc-int64-mrt-beside (docs/notes/gc-int64-mixed-targets.md). The rule can go when a slice of the default build lists these names again.
-# issue: #24
-@commit 5b091df8
-dEQP-GLES3.functional.shaders.builtin_functions.precision.inverse.*.mat2

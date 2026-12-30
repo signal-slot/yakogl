@@ -1,8 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# gc-builtin-rgba32-int-target: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), builtin_functions cases of the 05769bf2 rows17-34 and 5b091df8 rows17-34 slices (measured on the Armadillo-X2, same SoC and GPU as the Verdin i.MX8MP).
-# Cause: this file holds the cases outside the mustpass that the 5b091df8 rows17-26 slice measured as Fail on the Armadillo-X2 (same SoC and GPU as the Verdin i.MX8MP) with 'Error in draw: GL_INVALID_OPERATION' at glsShaderExecUtil.cpp:684: the vec3 and vec4 precision cases drew into RGBA32I/UI targets, which the GC7000UL pixel engine had no format for then (GC_INT_RT_128BPP). The GL core now draws them as two G32R32F planes in a tiled shadow (GC_INT_RT_PLANES, src/core/gpu/vivante.rs; tests/es3_rgba32_int_rt_gc.rs on the host), and the mustpass cases of that class pass on the X2 at 622b54b4 (slices 2026-12-28-x2-gles3-622b54b4-rows24-26, -rows27a, -rows27b: every vec3, vec4 and matrix case of entries 25 and 26 Pass). These names are not in tools/cts/gles3-mustpass.txt, so no later slice reads them and the default view keeps their 5b091df8 result. The a6ce30fe rerun (variant rerun-a6ce30fe) shows 60 of the 66 as Pass; the other 6 (precision.reflect.highp_fragment/highp_vertex.vec4, precision.sin.mediump_fragment/mediump_vertex.vec3 and .vec4) lie after its watchdog end and have no result since the fix. None of them counts against the mustpass. The rule can go when a slice of the default build lists these names again.
-# issue: #24
-@commit 5b091df8
-dEQP-GLES3.functional.shaders.builtin_functions.precision.*.*.vec3
-dEQP-GLES3.functional.shaders.builtin_functions.precision.*.*.vec4
