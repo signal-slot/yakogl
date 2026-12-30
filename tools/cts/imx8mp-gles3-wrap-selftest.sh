@@ -57,22 +57,23 @@ env -u TREE_IMAGE -u IMX8MP_OUT "$w" tree "$outdir" > "$tmp/o" 2> "$tmp/e"; rc=$
 if [ $rc -ne 0 ] && grep -q IMX8MP_OUT "$tmp/e"; then ok "no TREE_IMAGE and no IMX8MP_OUT: exit $rc naming IMX8MP_OUT"
 else bad "no TREE_IMAGE and no IMX8MP_OUT: exit $rc, stderr: $(cat "$tmp/e")"; fi
 
-# newest image wins
+# newest image wins (the directory names hold no commit, so the wrapper takes the table beside it; the table of an
+# image's commit is imx8mp-gles3-board-selftest.sh's)
 out=$tmp/imgs
-mkdir -p "$out/es3-aaaaaaaa/zephyr" "$out/es3-bbbbbbbb/zephyr"
-: > "$out/es3-aaaaaaaa/zephyr/zephyr.bin"; : > "$out/es3-bbbbbbbb/zephyr/zephyr.bin"
-touch -d '2026-01-01 00:00:00' "$out/es3-aaaaaaaa/zephyr/zephyr.bin"
-touch -d '2026-02-01 00:00:00' "$out/es3-bbbbbbbb/zephyr/zephyr.bin"
+mkdir -p "$out/es3-img-a/zephyr" "$out/es3-img-b/zephyr"
+: > "$out/es3-img-a/zephyr/zephyr.bin"; : > "$out/es3-img-b/zephyr/zephyr.bin"
+touch -d '2026-01-01 00:00:00' "$out/es3-img-a/zephyr/zephyr.bin"
+touch -d '2026-02-01 00:00:00' "$out/es3-img-b/zephyr/zephyr.bin"
 want_args="ARGS: --dry-run imx8mp tree $root/tools/cts/imx8mp-gles3-tree.txt $outdir"
 env -u TREE_IMAGE IMX8MP_OUT="$out" "$w" --dry-run tree "$outdir" > "$tmp/o" 2> "$tmp/e"; rc=$?
-if [ $rc -eq 0 ] && grep -qxF "$want_args" "$tmp/o" && grep -qxF "IMAGE: $out/es3-bbbbbbbb/zephyr/zephyr.bin" "$tmp/o"; then
-	ok "newest es3-* image (bbbbbbbb) chosen, board.sh got '${want_args#ARGS: }'"
+if [ $rc -eq 0 ] && grep -qxF "$want_args" "$tmp/o" && grep -qxF "IMAGE: $out/es3-img-b/zephyr/zephyr.bin" "$tmp/o"; then
+	ok "newest es3-* image (img-b) chosen, board.sh got '${want_args#ARGS: }'"
 else bad "newest image: exit $rc: $(cat "$tmp/o" "$tmp/e")"; fi
-touch -d '2026-03-01 00:00:00' "$out/es3-aaaaaaaa/zephyr/zephyr.bin"
+touch -d '2026-03-01 00:00:00' "$out/es3-img-a/zephyr/zephyr.bin"
 env -u TREE_IMAGE IMX8MP_OUT="$out" "$w" tree "$outdir" > "$tmp/o" 2> "$tmp/e"; rc=$?
 if [ $rc -eq 0 ] && grep -qxF "ARGS: imx8mp tree $root/tools/cts/imx8mp-gles3-tree.txt $outdir" "$tmp/o" \
-	&& grep -qxF "IMAGE: $out/es3-aaaaaaaa/zephyr/zephyr.bin" "$tmp/o"; then
-	ok "after touching aaaaaaaa it is the newest and chosen; no --dry-run without the flag"
+	&& grep -qxF "IMAGE: $out/es3-img-a/zephyr/zephyr.bin" "$tmp/o"; then
+	ok "after touching img-a it is the newest and chosen; no --dry-run without the flag"
 else bad "newest image after touch: exit $rc: $(cat "$tmp/o" "$tmp/e")"; fi
 
 # TREE_IMAGE wins over IMX8MP_OUT, and works without IMX8MP_OUT
@@ -90,34 +91,34 @@ else bad "tally: exit $rc: $(cat "$tmp/o" "$tmp/e")"; fi
 
 # ---- (A2) the Armadillo-X2: --board x2 or IMX8MP_BOARD=x2 runs tools/board.sh x2 with $IMX8MP_OUT/x2/es3-* images;
 # the Verdin default and the X2 images never stand in for each other
-mkdir -p "$out/x2/es3-cccccccc/zephyr" "$out/x2/es3-dddddddd/zephyr"
-: > "$out/x2/es3-cccccccc/zephyr/zephyr.bin"; : > "$out/x2/es3-dddddddd/zephyr/zephyr.bin"
-touch -d '2026-01-15 00:00:00' "$out/x2/es3-cccccccc/zephyr/zephyr.bin"
-touch -d '2026-01-20 00:00:00' "$out/x2/es3-dddddddd/zephyr/zephyr.bin"   # older than the Verdin's aaaaaaaa
+mkdir -p "$out/x2/es3-img-c/zephyr" "$out/x2/es3-img-d/zephyr"
+: > "$out/x2/es3-img-c/zephyr/zephyr.bin"; : > "$out/x2/es3-img-d/zephyr/zephyr.bin"
+touch -d '2026-01-15 00:00:00' "$out/x2/es3-img-c/zephyr/zephyr.bin"
+touch -d '2026-01-20 00:00:00' "$out/x2/es3-img-d/zephyr/zephyr.bin"   # older than the Verdin's img-a
 xwant="ARGS: --dry-run x2 tree $root/tools/cts/imx8mp-gles3-tree.txt $outdir"
 for how in "--board x2" "--board=x2" "IMX8MP_BOARD=x2"; do
 	case $how in IMX8MP_BOARD=x2) e=(IMX8MP_BOARD=x2); f=() ;; *) e=(); read -ra f <<< "$how" ;; esac
 	env -u TREE_IMAGE -u IMX8MP_BOARD "${e[@]}" IMX8MP_OUT="$out" "$w" --dry-run "${f[@]}" tree "$outdir" > "$tmp/o" 2> "$tmp/e"; rc=$?
-	if [ $rc -eq 0 ] && grep -qxF "$xwant" "$tmp/o" && grep -qxF "IMAGE: $out/x2/es3-dddddddd/zephyr/zephyr.bin" "$tmp/o" \
+	if [ $rc -eq 0 ] && grep -qxF "$xwant" "$tmp/o" && grep -qxF "IMAGE: $out/x2/es3-img-d/zephyr/zephyr.bin" "$tmp/o" \
 		&& grep -qxF "imx8mp-gles3-board: tools/board.sh --dry-run x2 tree tools/cts/imx8mp-gles3-tree.txt $outdir" "$tmp/e"; then
-		ok "x2 ($how): newest x2/es3-* image (dddddddd, not the newer Verdin aaaaaaaa), board.sh got '${xwant#ARGS: }'"
+		ok "x2 ($how): newest x2/es3-* image (img-d, not the newer Verdin img-a), board.sh got '${xwant#ARGS: }'"
 	else bad "x2 ($how): exit $rc: $(cat "$tmp/o" "$tmp/e")"; fi
 done
 # the board flag wins over IMX8MP_BOARD
 env -u TREE_IMAGE IMX8MP_BOARD=x2 IMX8MP_OUT="$out" "$w" --board imx8mp tree "$outdir" > "$tmp/o" 2> "$tmp/e"; rc=$?
 if [ $rc -eq 0 ] && grep -qxF "ARGS: imx8mp tree $root/tools/cts/imx8mp-gles3-tree.txt $outdir" "$tmp/o" \
-	&& grep -qxF "IMAGE: $out/es3-aaaaaaaa/zephyr/zephyr.bin" "$tmp/o"; then
+	&& grep -qxF "IMAGE: $out/es3-img-a/zephyr/zephyr.bin" "$tmp/o"; then
 	ok "--board imx8mp over IMX8MP_BOARD=x2: the Verdin's board.sh and image"
 else bad "--board imx8mp over IMX8MP_BOARD=x2: exit $rc: $(cat "$tmp/o" "$tmp/e")"; fi
 # a newer X2 image leaves the Verdin default unchanged
-touch -d '2026-04-01 00:00:00' "$out/x2/es3-cccccccc/zephyr/zephyr.bin"
+touch -d '2026-04-01 00:00:00' "$out/x2/es3-img-c/zephyr/zephyr.bin"
 env -u TREE_IMAGE -u IMX8MP_BOARD IMX8MP_OUT="$out" "$w" tree "$outdir" > "$tmp/o" 2> "$tmp/e"; rc=$?
 if [ $rc -eq 0 ] && grep -qxF "ARGS: imx8mp tree $root/tools/cts/imx8mp-gles3-tree.txt $outdir" "$tmp/o" \
-	&& grep -qxF "IMAGE: $out/es3-aaaaaaaa/zephyr/zephyr.bin" "$tmp/o"; then
+	&& grep -qxF "IMAGE: $out/es3-img-a/zephyr/zephyr.bin" "$tmp/o"; then
 	ok "Verdin default: a newer X2 image is not picked up, board.sh imx8mp"
 else bad "Verdin default beside a newer X2 image: exit $rc: $(cat "$tmp/o" "$tmp/e")"; fi
 env -u TREE_IMAGE -u IMX8MP_BOARD IMX8MP_OUT="$out" "$w" --board x2 tree "$outdir" > "$tmp/o" 2> "$tmp/e"; rc=$?
-if [ $rc -eq 0 ] && grep -qxF "IMAGE: $out/x2/es3-cccccccc/zephyr/zephyr.bin" "$tmp/o"; then ok "x2: after touching cccccccc it is chosen"
+if [ $rc -eq 0 ] && grep -qxF "IMAGE: $out/x2/es3-img-c/zephyr/zephyr.bin" "$tmp/o"; then ok "x2: after touching img-c it is chosen"
 else bad "x2 newest after touch: exit $rc: $(cat "$tmp/o" "$tmp/e")"; fi
 # x2 with Verdin images only
 env -u TREE_IMAGE -u IMX8MP_BOARD IMX8MP_OUT="$tmp/empty" "$w" --board x2 tree "$outdir" > "$tmp/o" 2> "$tmp/e"; rc=$?
