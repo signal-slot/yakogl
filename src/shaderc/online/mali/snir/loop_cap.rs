@@ -47,11 +47,20 @@
 //! ([`counted`]), so the counter never ends a loop the program bounds
 //! itself (a constant `for` Mesa keeps because it is too long to unroll);
 //! [`LOOP_CAP`](old_select::LOOP_CAP) for every other loop.
+//!
+//! The arch-7 path (product_bifrost.rs, [`cap_uncounted_loops`]) has no old
+//! walk whose words it must repeat. It gives a counter only to a loop
+//! no exit of which leaves by a count ([`bounded`]), so a loop the program
+//! bounds by constants stays Mesa's, with other exits or without; it narrows the compare to a
+//! 16-bit test's size; and as no other path takes what it refuses, a loop
+//! without an exit to join gets one of its own ([`own_exit`]).
 
 use super::super::select as old_select;
 use super::opcodes::NirOp;
 use super::{BlockId, Builder, CfId, CfKind, CfList, Cursor, DefId, InstrId, JumpKind, Kind, PassError, Shader, Stage};
+use crate::shaderc::online::arena::AVec;
 use crate::shaderc::online::loop_count::EXACT_PASSES_MAX;
+use crate::shaderc::online::mali::MaliError;
 
 const PASS: &str = "loop_cap";
 
@@ -87,23 +96,19 @@ impl Caps {
 
 /// The loops of `l` and of the nodes in it, outer ones first, in program
 /// order.
-fn loops_of(sh: &Shader, l: CfList, out: &mut [CfId; MAX_LOOPS], n: &mut usize) -> R<()> {
+fn loops_of<'a>(sh: &Shader<'_, 'a>, l: CfList, out: &mut AVec<'a, CfId>) -> R<()> {
     let mut c = l.first;
     while !c.is_none() {
         match sh.cf(c).kind {
             CfKind::Block(_) => {}
             CfKind::If { then_list, else_list, .. } => {
-                loops_of(sh, then_list, out, n)?;
-                loops_of(sh, else_list, out, n)?;
+                loops_of(sh, then_list, out)?;
+                loops_of(sh, else_list, out)?;
             }
             CfKind::Loop { body, cont, .. } => {
-                let Some(slot) = out.get_mut(*n) else {
-                    return refuse("more kept loops than the counters' table holds");
-                };
-                *slot = c;
-                *n += 1;
-                loops_of(sh, body, out, n)?;
-                loops_of(sh, cont, out, n)?;
+                out.push(sh.arena, c).map_err(|_| MaliError::OutOfScratch)?;
+                loops_of(sh, body, out)?;
+                loops_of(sh, cont, out)?;
             }
         }
         c = sh.cf(c).next;
@@ -282,8 +287,124 @@ fn whole(x: f32) -> bool {
     f32::from_bits(x.to_bits() & 0x7fff_ffff) <= 16_777_216.0 && (x as i32 as f32) == x
 }
 
-/// The counter of loop `lp`: its three defs.
-fn cap_loop(sh: &mut Shader, lp: CfId) -> R<[DefId; 3]> {
+/// The two conditions `d` is true for when either is: an `ior`, which the
+/// arch-7 lowering writes `bcsel a, a, b`.
+fn either_of(sh: &Shader, d: DefId) -> Option<(DefId, DefId)> {
+    let i = sh.def_instr(d);
+    if let Some((op, a, b)) = binary(sh, i) {
+        return (op == NirOp::Ior).then_some((a, b));
+    }
+    if !matches!(sh.instr(i).kind, Kind::Alu { op: NirOp::BcselPan, .. }) {
+        return None;
+    }
+    let [c, a, b] = [0, 1, 2].map(|k| sh.instr_src(i, k));
+    let whole = [c, a, b].iter().all(|&s| sh.src(s).swizzle[0] == 0);
+    (whole && sh.src_def(c) == sh.src_def(a)).then(|| (sh.src_def(a), sh.src_def(b)))
+}
+
+/// `cond` leaves the loop by a count ([`counted`]): itself, or one of the
+/// conditions an exit merges ([`either_of`]).
+fn leaves_by_count(sh: &Shader, cond: DefId, header: BlockId, pre: BlockId) -> bool {
+    let mut left = [cond; MAX_MERGED + 1];
+    let mut n = 1;
+    while n > 0 {
+        n -= 1;
+        let c = left[n];
+        if counted(sh, c, header, pre).is_some() {
+            return true;
+        }
+        if let Some((a, b)) = either_of(sh, c) {
+            if n + 2 > left.len() {
+                return false;
+            }
+            (left[n], left[n + 1]) = (a, b);
+            n += 2;
+        }
+    }
+    false
+}
+
+/// Some exit that every pass of the loop reaches leaves by a count, so the
+/// loop ends without a counter whatever its other exits do. Every pass
+/// reaches the nodes of the body's own level `l`, and past an
+/// `if (c) break;` what stands on its else side.
+fn bounded(sh: &Shader, l: CfList, header: BlockId, pre: BlockId) -> bool {
+    let mut c = l.first;
+    while !c.is_none() {
+        if is_break_if(sh, c) {
+            if let CfKind::If { cond, else_list, .. } = sh.cf(c).kind {
+                if leaves_by_count(sh, sh.src_def(cond), header, pre) || bounded(sh, else_list, header, pre) {
+                    return true;
+                }
+            }
+        }
+        c = sh.cf(c).next;
+    }
+    false
+}
+
+/// Whose words the counter gives (the module's head).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Form {
+    /// The old Valhall walks'.
+    Walks,
+    /// Arch 7's: valid NIR, and nothing for a [`bounded`] loop.
+    Bifrost,
+}
+
+/// The counter of a loop none of whose exits is a plain `if (c) break;` at
+/// the body's level (`while (true) { .. if (c) { s = ..; break; } }`): its
+/// step and an exit of its own at the end of the body, which every pass
+/// that goes on reaches. The loop's values are closed first, so that every
+/// def read after the loop is read through a phi there; from the counter's
+/// exit each of those is 0.
+fn own_exit(sh: &mut Shader, lp: CfId, pre: BlockId, header: BlockId) -> R<[DefId; 3]> {
+    sh.convert_loop_to_lcssa(lp)?;
+    let limit = Builder::at(sh, Cursor::AfterBlock(pre)).imm(32, u64::from(old_select::LOOP_CAP))?;
+    let phi = sh.phi_create(1, 32)?;
+    sh.instr_insert(Cursor::BeforeBlock(header), phi)?;
+    let count = sh.instr(phi).def;
+    let end = sh.cf_tree_last(lp);
+    let mut b = Builder::at(sh, Cursor::AfterBlock(end));
+    let minus_one = b.imm(32, 0xffff_ffff)?;
+    let next = b.alu(NirOp::Iadd, &[count.into(), minus_one.into()])?;
+    let zero = b.imm(32, 0)?;
+    let stop = b.alu(NirOp::IltPan, &[next.into(), zero.into()])?;
+    if b.sh.def(stop).bits != 32 {
+        b.sh.def_mut(stop).bits = 32;
+    }
+    b.push_if(stop)?;
+    /* the values the phis after the loop take from here */
+    let after = b.sh.cf_tree_first(b.sh.cf(lp).next);
+    let mut zeros = AVec::new();
+    let mut i = b.sh.block_first_instr(after);
+    while !i.is_none() && matches!(b.sh.instr(i).kind, Kind::Phi) {
+        let (comps, bits) = {
+            let d = b.sh.def(b.sh.instr(i).def);
+            (d.comps, d.bits)
+        };
+        let z = b.load_const(bits, &[0; 16][..usize::from(comps)])?;
+        zeros.push(b.sh.arena, (i, z)).map_err(|_| MaliError::OutOfScratch)?;
+        i = b.sh.instr_next(i);
+    }
+    b.jump(JumpKind::Break)?;
+    let left = match b.cursor {
+        Cursor::AfterInstr(j) => b.sh.instr(j).block,
+        _ => return refuse("a jump the builder does not stand after"),
+    };
+    for k in 0..zeros.len() {
+        let (i, z) = zeros[k];
+        sh.phi_add_src(i, left, z)?;
+    }
+    let last = sh.cf_tree_last(lp);
+    sh.phi_add_src(phi, pre, limit)?;
+    sh.phi_add_src(phi, last, next)?;
+    Ok([count, next, stop])
+}
+
+/// The counter of loop `lp`: its three defs, or `None` for a loop that
+/// `form` leaves as it is.
+fn cap_loop(sh: &mut Shader, lp: CfId, form: Form) -> R<Option<[DefId; 3]>> {
     let CfKind::Loop { body, cont, .. } = sh.cf(lp).kind else { return refuse("a node that is no loop") };
     if !cont.first.is_none() {
         return refuse("a loop with a continue construct");
@@ -292,13 +413,24 @@ fn cap_loop(sh: &mut Shader, lp: CfId) -> R<[DefId; 3]> {
     let last = sh.cf_tree_last(lp);
     let pre = sh.cf_tree_last(sh.cf(lp).prev);
     let preds = sh.block_preds(header);
+    if form == Form::Bifrost && preds == [pre] {
+        /* no back edge: the body runs once (a `switch` whose every way ends
+         * in its `break`) */
+        return Ok(None);
+    }
     if preds.len() != 2 || !preds.contains(&pre) || !preds.contains(&last) || pre == last {
         return refuse("a loop entered from more than the block before it and its body's end");
+    }
+    if form == Form::Bifrost && bounded(sh, body, header, pre) {
+        return Ok(None);
     }
     /* the test: the first `if (c) break;` at the body's level */
     let mut nif = body.first;
     while !nif.is_none() && !is_break_if(sh, nif) {
         nif = sh.cf(nif).next;
+    }
+    if nif.is_none() && form == Form::Bifrost {
+        return own_exit(sh, lp, pre, header).map(Some);
     }
     if nif.is_none() {
         return refuse("a loop without an `if (c) break;` at its body's level");
@@ -311,14 +443,17 @@ fn cap_loop(sh: &mut Shader, lp: CfId) -> R<[DefId; 3]> {
      * `LSHIFT_OR.i32 .., rt^.h0, 0x0.b00, rs^`, select.rs
      * `alu_src_index`). That `ior` of a 16-bit and a 32-bit source is no
      * valid NIR; this pass runs after the last one, and only the selection
-     * reads it */
+     * reads it. On arch 7, whose LSHIFT_OR.i32 reads no half of its first
+     * source, the compare is narrowed for a 16-bit test too */
+    let half = form == Form::Walks && bits == 16;
     let narrow = match bits {
+        16 if !half => Some(NirOp::I2i16),
         32 | 16 => None,
         8 => Some(NirOp::I2i8),
         _ => return refuse("a loop test of another size than 8, 16 or 32 bits"),
     };
     let wide = |sh: &mut Shader, d: DefId| {
-        if bits == 16 {
+        if half {
             sh.def_mut(d).bits = 32;
         }
     };
@@ -329,7 +464,7 @@ fn cap_loop(sh: &mut Shader, lp: CfId) -> R<[DefId; 3]> {
     let mut later = [(DefId::NONE, InstrId::NONE); MAX_MERGED];
     let mut merged = 0;
     let mut first = test;
-    while let Some((NirOp::Ior, a, b)) = binary(sh, sh.def_instr(first)) {
+    while let (Form::Walks, Some((NirOp::Ior, a, b))) = (form, binary(sh, sh.def_instr(first))) {
         if sh.def(a).bits != bits || sh.def(b).bits != bits || sh.def(first).comps != 1 {
             break;
         }
@@ -419,7 +554,7 @@ fn cap_loop(sh: &mut Shader, lp: CfId) -> R<[DefId; 3]> {
     }
     sh.phi_add_src(phi, pre, limit)?;
     sh.phi_add_src(phi, last, next)?;
-    Ok([count, next, stop])
+    Ok(Some([count, next, stop]))
 }
 
 #[cfg(all(feature = "host-test", not(target_os = "none")))]
@@ -458,19 +593,40 @@ fn left_out() -> bool {
 
 /// Give every loop of `sh` its pass counter. `sh` is the NIR at selection.
 pub fn lower_loop_cap(sh: &mut Shader) -> R<Caps> {
+    cap_loops(sh, Form::Walks)
+}
+
+/// Give every loop of the arch-7 shader `sh` that has no count of its own a
+/// pass counter. `sh` is the NIR at selection.
+pub fn cap_uncounted_loops(sh: &mut Shader) -> R<()> {
+    cap_loops(sh, Form::Bifrost).map(|_| ())
+}
+
+fn cap_loops(sh: &mut Shader, form: Form) -> R<Caps> {
     if left_out() {
         return Ok(Caps::NONE);
     }
-    let mut loops = [CfId::NONE; MAX_LOOPS];
-    let mut n = 0;
-    loops_of(sh, sh.imp.body, &mut loops, &mut n)?;
+    let mut loops = AVec::new();
+    loops_of(sh, sh.imp.body, &mut loops)?;
+    if form == Form::Walks && loops.len() > MAX_LOOPS {
+        return refuse("more kept loops than the counters' table holds");
+    }
     let mut caps = Caps::NONE;
-    for &lp in &loops[..n] {
-        let defs = cap_loop(sh, lp)?;
+    let mut own = false;
+    for k in 0..loops.len() {
+        let Some(defs) = cap_loop(sh, loops[k], form)? else { continue };
+        if form == Form::Bifrost {
+            /* no scheduler of arch 7 asks for them */
+            own = true;
+            continue;
+        }
         caps.defs[caps.n..caps.n + 3].copy_from_slice(&defs);
         caps.n += 3;
     }
-    if n != 0 {
+    if own {
+        sh.metadata_preserve(super::metadata::NONE);
+        sh.validate(PASS);
+    } else if caps.n != 0 {
         sh.metadata_preserve(super::metadata::CONTROL_FLOW);
     }
     Ok(caps)

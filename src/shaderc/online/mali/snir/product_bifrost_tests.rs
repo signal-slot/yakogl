@@ -32,11 +32,80 @@ fn jm_ref(name: &str) -> String {
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
 }
 
+/// The program without the pass counters of its loops, as Mesa has it
+/// (loop_cap.rs): what is held to Mesa's bytes.
 pub(super) fn compile(vs: &str, fs: &str) -> Result<BifrostProgram, String> {
+    super::loop_cap::without(|| compile_product(vs, fs))
+}
+
+/// The program as the driver gets it.
+fn compile_product(vs: &str, fs: &str) -> Result<BifrostProgram, String> {
     let _k = store::test_keep();
     let mut buf = vec![0u8; 64 << 20];
     let arena = Arena::new(&mut buf);
     compile_pair(Sources { vs: vs.as_bytes(), fs: fs.as_bytes(), map: None }, G31, &arena).map_err(|e| format!("{e:?}"))
+}
+
+/// A loop that no constant bounds ends after 4096 passes on arch 7 too
+/// (loop_cap.rs, issue #35317): each program here gains the counter's words,
+/// in the stage that holds the loop. One the program bounds by constants,
+/// kept because it is too long to unroll or because it has another exit,
+/// and one that is unrolled gain none.
+#[test]
+fn a_loop_without_a_count_gets_a_pass_counter() {
+    const VS: &str = "attribute vec4 a_position; attribute vec4 a_v; varying highp vec4 v;\n\
+                      void main() { gl_Position = a_position; v = a_v; }";
+    let fs = |p: &str, body: &str| {
+        std::format!(
+            "precision {p} float; varying highp vec4 v; uniform {p} float u_n; uniform int u_i;\n\
+             void main() {{ {p} float s = v.x; {body} gl_FragColor = vec4(s); }}"
+        )
+    };
+    let vs_loop = "attribute vec4 a_position; attribute vec4 a_v; varying highp vec4 v; uniform int u_i;\n\
+                   void main() { vec4 s = a_v; for (int i = 0; i < u_i; i++) s = s * a_position + a_v;\n\
+                   gl_Position = a_position; v = s; }";
+    let one = "precision mediump float; varying highp vec4 v; void main() { gl_FragColor = v; }";
+    let sizes = |vs: &str, fs: &str| {
+        let (p, q) = (compile_product(vs, fs).expect("compiles"), compile(vs, fs).expect("compiles"));
+        [(p.vs.stage.code, q.vs.stage.code), (p.fs.stage.code, q.fs.stage.code)]
+    };
+    let capped = [
+        ("highp", "for (int i = 0; i < u_i; i++) s = s * s + v.y;"),
+        ("highp", "for (float f = 0.0; f < v.z; f += 1.0) s = s * s + v.y;"),
+        ("mediump", "for (float f = 0.0; f < u_n; f += 1.0) s = s * s + u_n;"),
+        ("highp", "while (true) { s = s * s + v.y; if (s > u_n) break; }"),
+        ("highp", "do { s = s * s + v.y; } while (s < u_n);"),
+        ("highp", "while (true) { s += v.y; if (s > u_n) discard; if (s < v.z) break; }"),
+        ("highp", "for (int i = 0; i < u_i; i++) { for (int j = 0; j < i; j++) s = s * s + v.y; s += 1.0; }"),
+        ("highp", "for (int i = 0; i < 300; i++) { s = s * s + v.y; for (int j = 0; j < u_i; j++) s += v.z; }"),
+        /* no plain `if (c) break;` at the body's level: an exit of the
+         * counter's own */
+        ("highp", "while (true) { s += v.x; if (s > v.y) { s = s * v.w + v.z; break; } }"),
+        ("highp", "while (true) { if (s > v.y) { s += v.w; if (s > v.z) break; s *= v.x; } s += 1.0; }"),
+        ("mediump", "while (true) { if (s > u_n) { s += 0.5; if (s > v.z) break; } else { s *= v.x; if (s < v.w) break; } }"),
+        ("highp", "while (true) { if (s > v.y) { for (int j = 0; j < u_i; j++) { s += v.w; if (s > v.z) break; } if (s > v.x) break; } s += 1.0; }"),
+    ];
+    for (p, body) in capped {
+        let [vs, fs] = sizes(VS, &fs(p, body));
+        assert_eq!(vs.0, vs.1, "{p} {body}: the vertex shader");
+        assert!(fs.0.len() >= fs.1.len() && fs.0 != fs.1, "{p} {body}: no counter");
+    }
+    let [vs, f] = sizes(vs_loop, one);
+    assert!(vs.0.len() >= vs.1.len() && vs.0 != vs.1, "a vertex shader's loop: no counter");
+    assert_eq!(f.0, f.1, "its fragment shader");
+    for body in [
+        "for (int i = 0; i < 300; i++) s = s * s + v.y;",
+        "for (float f = 0.0; f < 500.0; f += 1.0) s = s * s + v.y;",
+        "for (int i = 0; i < 300; i++) for (int j = 0; j < 200; j++) s = s * s + v.y;",
+        "for (int i = 0; i < 4; i++) s = s * s + v.y;",
+        /* the constant bounds it whatever its other exit does */
+        "for (int i = 0; i < 48; i++) { s = s * s + v.y; if (s > u_n) break; }",
+        "for (int i = 0; i < 300; i++) { if (s > u_n) break; s = s * s + v.y; }",
+        "for (int i = 0; i < 300; i++) { s = s * s + v.y; if (s > u_n) { s = v.z; break; } s += v.w; }",
+    ] {
+        let [vs, fs] = sizes(VS, &fs("highp", body));
+        assert_eq!((vs.0, fs.0), (vs.1, fs.1), "{body}: a counter where the program has its own");
+    }
 }
 
 /// The sysval words, component by component, slot after slot within a

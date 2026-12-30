@@ -45,7 +45,8 @@ fn pairs_are_mesa_s(dir: &str) {
         let _k = store::test_keep();
         let mut buf = vec![0u8; 64 << 20];
         let arena = Arena::new(&mut buf);
-        let p = match compile_pair(Sources { vs: vs.as_bytes(), fs: fs.as_bytes(), map: None }, G31, &arena) {
+        let src = Sources { vs: vs.as_bytes(), fs: fs.as_bytes(), map: None };
+        let p = match super::loop_cap::without(|| compile_pair(src, G31, &arena)) {
             Ok(p) => p,
             Err(e) => {
                 bad += &format!("{n}: {e:?}\n");
