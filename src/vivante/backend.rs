@@ -758,6 +758,46 @@ fn clear_takes(gl: &GlesDraw, rt: usize) -> bool {
     m == 0 || (m & 0x80 == 0 && m & (1 << rt) != 0)
 }
 
+/// Does draw buffer `slot` (1 or later) hold a GL format without alpha in a
+/// surface that stores one (`GlesDraw::target_alpha_bits_rt` 0: RGB8 in
+/// RGBA8888, RGB16F in RGBA16F)? Its alpha reads 1 (ES 2.0 4.3.1), so draws
+/// leave it and clears store 1, as slot 0's (`target_alpha_bits`). A surface
+/// that stores no alpha (RG16UI) keeps the whole mask and its OVERWRITE:
+/// Mesa's `util_format_colormask_full` counts only the channels there are.
+fn alpha_absent(gl: &GlesDraw, slot: usize) -> bool {
+    slot != 0
+        && gl.targets[slot].gpu != 0
+        && gl.target_alpha_bits_rt[slot] == 0
+        && matches!(gl.targets[slot].format, GLES_SURF_RGBA8888 | GLES_SURF_RGBA16F)
+}
+
+/// How the colour clear gives the draw buffers of [`alpha_absent`] their
+/// alpha of 1, when the clear quad has one value for every target.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ClearAlpha {
+    /// None is cleared, or the clear's alpha is 1 already.
+    AsGiven,
+    /// Every target cleared lacks alpha: the quad's alpha is 1.
+    One,
+    /// Another target keeps the clear's own alpha: those bytes are left out
+    /// and a last pass writes them (`GcDraw::clear_planes` 3).
+    Apart,
+}
+
+fn clear_alpha_of(gl: &GlesDraw) -> ClearAlpha {
+    let cleared = |k: usize| clear_takes(gl, k);
+    let n = mrt_targets(gl);
+    if !gl.do_clear || gl.clear_rgba[3] == 1.0 || !(1..n).any(|k| cleared(k) && alpha_absent(gl, k)) {
+        ClearAlpha::AsGiven
+    } else if (gl.target_gpu != 0 && cleared(0) && gl.target_alpha_bits != 0)
+        || (1..n).any(|k| gl.targets[k].gpu != 0 && cleared(k) && !alpha_absent(gl, k))
+    {
+        ClearAlpha::Apart
+    } else {
+        ClearAlpha::One
+    }
+}
+
 /// How many render targets this draw writes: every one the GL core gives it
 /// (`GlesDraw::targets`), up to the four this core drives. RT0 is the
 /// colour surface; RT1..3 are programmed in the 8-RT bank as Mesa's etnaviv
@@ -1772,14 +1812,11 @@ fn ensure_ms_pad(bytes: u32) -> i32 {
     0
 }
 
-/// The sample positions and centroid table a 4x draw needs, or the single
-/// sampled state. The values are the blob's, by way of Mesa.
 /// A per-draw PS_MSAA_CONFIG for a multisampled draw: sample coverage on at
 /// 16/16, the sample mask enabled and all four samples in it -- written,
 /// where the context word leaves every one of these fields at the hardware's
 /// default. Only with gc_debug_msaa bit 2. Not Mesa's: etnaviv 26.2.1 writes
-/// only the alpha-to-coverage bits of this register (etnaviv_blend.c:104-108,
-/// emitted at etnaviv_emit.c:484), the context word's value.
+/// only the alpha-to-coverage bits of this register ([`ps_msaa_config`]).
 fn ps_msaa_config_written() -> u32 {
     let written = GC_PS_MSAA_SAMPLE_COVERAGE_MASK
         | GC_PS_MSAA_SAMPLE_COVERAGE_VALUE_MASK
@@ -1796,7 +1833,42 @@ fn ps_msaa_config_written() -> u32 {
         | 0xf
 }
 
-fn emit_msaa_state(c: &mut GcCmd, gl: &GlesDraw) {
+/// The PS_MSAA_CONFIG word of a 4x draw: Mesa's (etnaviv_blend.c
+/// `etna_blend_state_create`: every write mask set but alpha to coverage's,
+/// and its bit when it is on), or the knob's fields
+/// ([`ps_msaa_config_written`]) with the same bit.
+fn ps_msaa_config(alpha_to_coverage: bool) -> u32 {
+    let base = if msaa_bits() & 4 != 0 {
+        ps_msaa_config_written()
+    } else {
+        !(GC_PS_MSAA_ALPHA_TO_COVERAGE | GC_PS_MSAA_ALPHA_TO_COVERAGE_MASK)
+    };
+    base | if alpha_to_coverage { GC_PS_MSAA_ALPHA_TO_COVERAGE } else { 0 }
+}
+
+/// The sample mask and alpha to coverage of a 4x draw. A clear quad shares
+/// the `GlesDraw` of the draw it is fused with and takes neither: glClear
+/// writes every sample (ES 3.0 4.2.3), as Mesa's blitter clears with the
+/// sample mask `~0` and a blend state of its own.
+fn coverage_state(d: &GcDraw) -> (u32, bool) {
+    if d.is_clear {
+        (0xf, false)
+    } else {
+        (u32::from(d.gl.sample_mask), d.gl.alpha_to_coverage)
+    }
+}
+
+/// The sample configuration of a draw: single-sampled, or 4x with the draw's
+/// sample mask, its alpha to coverage and the sample positions and centroid
+/// table (the blob's values, by way of Mesa).
+///
+/// PS_MSAA_CONFIG is written for every 4x draw, so one without alpha to
+/// coverage clears the bit of the one before it. A single-sampled draw does
+/// not write it: a draw that leaves a 4x target starts a new stream
+/// (`draw_one`), and [`emit_context_init`] clears the bit there. The dither
+/// table goes out as one LOAD_STATE: written one by one the group would
+/// outgrow its 48 words in dedup.rs.
+fn emit_msaa_state(c: &mut GcCmd, d: &GcDraw) {
     const SAMPLES_4X: [u32; 3] = [0xeaa2_6e26, 0xe6ae_622a, 0xaaa2_2a22];
     const CENTROIDS_4X: [u32; 12] = [
         0x4a6e_2688,
@@ -1812,14 +1884,19 @@ fn emit_msaa_state(c: &mut GcCmd, gl: &GlesDraw) {
         0x8888_66aa,
         0x6688_88a6,
     ];
+    /* etnaviv_emit.c `etna_emit_state`, with the first alpha-to-coverage draw */
+    const ALPHA_TO_COVERAGE_DITHER: [u32; 8] =
+        [0x6e80_e680, 0x2ac4_2a4c, 0x15fb_5d3b, 0x9d73_91f7, 0x08e6_91f7, 0x4ca2_5d3b, 0xbf51_2a4c, 0x37d9_e680];
 
-    if ms_scale(gl) <= 1 {
+    if ms_scale(d.gl) <= 1 {
         c.state(GC_GL_MULTI_SAMPLE_CONFIG, GC_MSAA_SAMPLES_NONE | msaa_enables(0xf));
         return;
     }
-    c.state(GC_GL_MULTI_SAMPLE_CONFIG, GC_MSAA_SAMPLES_4X | msaa_enables(0xf));
-    if msaa_bits() & 4 != 0 {
-        c.state(GC_PS_MSAA_CONFIG, ps_msaa_config_written());
+    let (mask, alpha_to_coverage) = coverage_state(d);
+    c.state(GC_GL_MULTI_SAMPLE_CONFIG, GC_MSAA_SAMPLES_4X | msaa_enables(mask));
+    c.state(GC_PS_MSAA_CONFIG, ps_msaa_config(alpha_to_coverage));
+    if alpha_to_coverage {
+        c.state_multi(GC_PS_ALPHA_TO_COVERAGE_DITHER, &ALPHA_TO_COVERAGE_DITHER);
     }
     c.state(GC_RA_MULTISAMPLE_UNK00E04, 0);
     for (i, w) in SAMPLES_4X.iter().enumerate() {
@@ -2680,7 +2757,9 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
      * keep the application's alpha. Applied to every target, an R/RG/RGB
      * attachment 0 left every other target's alpha unwritten (an RGBA32I/UI
      * B,A plane's A too): dEQP-GLES3 fragment_out.random.0/11/17/27/31/33/
-     * 41/43/64/71/72 on the X2 (issue #24, tests/gc_fragout_random.rs). */
+     * 41/43/64/71/72 on the X2 (issue #24, tests/gc_fragout_random.rs).
+     * A later draw buffer takes the same two rules from its own format
+     * (`alpha_absent`, tests/gc_mrt_alpha_mask.rs). */
     let (slot0_and, slot0_or) = if d.is_clear { (0xf, clear_alpha) } else { (no_alpha, 0) };
     let color_mask = if d.is_clear { clear_components(gl, d.clear_color) } else { gl.color_mask as u32 };
     /* A clear writes only the draw buffers `clear_target_mask` names
@@ -2690,11 +2769,20 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
      * when the clear has several targets (one target's clear value has 0
      * there, `narrow_rt::clear_value`) */
     let targets = hw_target_list(gl).n;
+    let apart = clear_alpha_of(gl) == ClearAlpha::Apart;
     let rt_mask = |rt: usize| {
         if d.is_clear && !clear_takes(gl, rt) {
             0
         } else {
-            let m = if rt == 0 && color_mask != 0 { (color_mask & slot0_and) | slot0_or } else { color_mask };
+            let m = match (color_mask, rt) {
+                (0, _) => 0,
+                (m, 0) if d.clear_planes != 3 => (m & slot0_and) | slot0_or,
+                /* the pass of the absent alphas alone ([`emit_clear`]) */
+                (_, k) if d.clear_planes == 3 => u32::from(alpha_absent(gl, k)) << 3,
+                (m, k) if !alpha_absent(gl, k) => m,
+                (m, _) if d.is_clear && !apart => m | 0x8,
+                (m, _) => m & 0x7,
+            };
             super::narrow_rt::components(m, super::narrow_rt::slot_lacks(gl, rt as u8), d.is_clear, targets)
         }
     };
@@ -3392,6 +3480,9 @@ fn pe_key(k: &mut dedup::Key, d: &GcDraw, depth_stride: u32, depth_addr: u32) ->
      * mask: the address alone does not say the format */
     k.u32(super::narrow_rt::lacks_of(gl));
     k.u32(u32::from_le_bytes([gl.target_alpha_bits, gl.clear_color_mask, gl.clear_target_mask, gl.target_format]));
+    /* the other draw buffers' alpha widths, and what a clear makes of them */
+    k.u32(u32::from_le_bytes(gl.target_alpha_bits_rt));
+    k.u32(u32::from(d.is_clear && clear_alpha_of(gl) == ClearAlpha::Apart));
     k.u32(u32::from_le_bytes([gl.blend_src_rgb, gl.blend_dst_rgb, gl.blend_src_alpha, gl.blend_dst_alpha]));
     k.u32(u32::from_le_bytes([gl.blend_eq_rgb, gl.blend_eq_alpha, gl.color_mask, gl.clear_stencil]));
     for c in gl.blend_color {
@@ -3582,7 +3673,7 @@ fn emit_draw(f: &mut GcFrame, d: &GcDraw, depth_stride: u32, depth_addr: u32) ->
         },
     );
     dedup::group(&mut f.w, Group::Ra, |c| emit_ra_state(c, d));
-    dedup::group(&mut f.w, Group::Msaa, |c| emit_msaa_state(c, d.gl));
+    dedup::group(&mut f.w, Group::Msaa, |c| emit_msaa_state(c, d));
     dedup::group_keyed(
         &mut f.w,
         Group::Pe,
@@ -4077,7 +4168,11 @@ fn emit_clear(f: &mut GcFrame, gl: &GlesDraw, code: (u64, u64), depth: (u32, u32
         quad[i * 4 + 2] = z;
         quad[i * 4 + 3] = 1.0;
     }
-    let color = gl.clear_rgba;
+    let mut color = gl.clear_rgba;
+    let alpha = clear_alpha_of(gl);
+    if alpha == ClearAlpha::One {
+        color[3] = 1.0;
+    }
     /* the second pass's value for a 128-bit attachment's B,A plane, below */
     let ba = [color[2], color[3], color[2], color[3]];
 
@@ -4115,20 +4210,31 @@ fn emit_clear(f: &mut GcFrame, gl: &GlesDraw, code: (u64, u64), depth: (u32, u32
      * docs/notes/gc-derivate-float-surface.md). */
     let planes =
         gl.do_clear && hw_target_list(gl).list().iter().any(|t| t.plane == 1 && clear_takes(gl, t.slot as usize));
-    if !planes {
-        return emit_draw(f, &d, depth.0, depth.1);
-    }
-    d.clear_planes = 1;
+    d.clear_planes = u8::from(planes);
     let rc = emit_draw(f, &d, depth.0, depth.1);
     if rc != 0 {
         return rc;
     }
-    // SAFETY: as `color` above.
-    d.fs_uniforms = unsafe { core::slice::from_raw_parts(ba.as_ptr() as *const u32, 4) };
     d.clear_depth = false;
     d.clear_stencil = false;
-    d.clear_planes = 2;
-    emit_draw(f, &d, depth.0, depth.1)
+    if planes {
+        // SAFETY: as `color` above.
+        d.fs_uniforms = unsafe { core::slice::from_raw_parts(ba.as_ptr() as *const u32, 4) };
+        d.clear_planes = 2;
+        let rc = emit_draw(f, &d, depth.0, depth.1);
+        if rc != 0 {
+            return rc;
+        }
+    }
+    if alpha == ClearAlpha::Apart {
+        /* alpha 1 into the alpha of the targets without one, which the
+         * passes above left out (one clear value serves every target) */
+        const ONES: [u32; 4] = [0x3f80_0000; 4];
+        d.fs_uniforms = &ONES;
+        d.clear_planes = 3;
+        return emit_draw(f, &d, depth.0, depth.1);
+    }
+    0
 }
 
 /// [`emit_rs_clear`] on (the default) or off, for a board experiment that

@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-24-pi4-gles3-61366b85-rest-a: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=pi4
+set=gles3
+commit=61366b8568be3bdd53f8520417b4ee2a387a5670
+date=2026-12-24
+result=cases
+listed=all
+scope=rest-a: images A1 B1 C1 D1 FB1 FO1 FO2 FO3 FO4 FO5 FO6 FR1 PR S01 of tools/cts/pi4-gles3-tree.txt

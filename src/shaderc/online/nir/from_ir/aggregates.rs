@@ -71,9 +71,9 @@ use super::*;
 use crate::shaderc::online::ir::{self, Aggregate, IoDecl, LocalId};
 
 /// What holds a slot: a local array or structure of the source (its first
-/// local and its type, an entry of [`Module::aggregates`]), or an array
-/// varying (the stage's input or output declaration of element 0 and the
-/// length).
+/// local and its type, an entry of [`Module::aggregates`]), an array varying
+/// (the stage's input or output declaration of element 0 and the length), or
+/// a matrix output (the declaration of column 0 and the columns).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Holder {
     Local { first: u32, ty: u16 },
@@ -277,7 +277,7 @@ pub(super) fn holds_struct(m: &Module<'_>, ty: u16) -> bool {
 /// element of: (the declaration of element 0, the element, the length).
 /// The front end declares element `j > 0` as `name[j]` (lower.rs
 /// `declare_io`); a matrix's columns are named alike and are not taken
-/// (locals.rs `matrix_io`).
+/// ([`output_column`], locals.rs `matrix_io`).
 fn io_element(decls: &[IoDecl<'_>], k: usize) -> Option<(usize, u16, u16)> {
     let d = decls.get(k)?;
     let (_, _, cols) = float_type(d.gl_type)?;
@@ -298,9 +298,16 @@ fn io_element(decls: &[IoDecl<'_>], k: usize) -> Option<(usize, u16, u16)> {
     (d.location == at && j < len as u16).then_some((first, j, len as u16))
 }
 
+/// The matrix output `decls[k]` is column 0 of, as [`io_element`]: its
+/// columns are the elements of the variable's chain, as an array's are.
+fn output_column(decls: &[IoDecl<'_>], k: usize) -> Option<(usize, u16, u16)> {
+    let (first, col, cols, _) = super::locals::matrix_io(decls, decls.get(k)?.slot())?;
+    (col == 0).then_some((first, 0, u16::from(cols)))
+}
+
 /// The slot local `l` is: of a local array or structure of the source, or
-/// an element of an array output the front end holds in locals of its
-/// name (lower.rs `shadow_outputs`).
+/// an element of an array output, or a column of a matrix output, the
+/// front end holds in locals of its name (lower.rs `shadow_outputs`).
 pub(super) fn local_slot(m: &Module<'_>, l: usize) -> Option<Slot> {
     let d = m.locals.get(l)?;
     if d.name.is_empty() {
@@ -314,9 +321,9 @@ pub(super) fn local_slot(m: &Module<'_>, l: usize) -> Option<Slot> {
             return Some(Slot { holder: Holder::Local { first: first as u32, ty }, k: (l - first) as u16 });
         }
     }
-    /* an array output read back or written in part */
+    /* an array or matrix output read back or written in part */
     let k = m.outputs.iter().position(|o| o.name == d.name)?;
-    let (o, _, len) = io_element(m.outputs, k)?;
+    let (o, _, len) = io_element(m.outputs, k).or_else(|| output_column(m.outputs, k))?;
     let first = m.locals.iter().position(|e| e.name == d.name)?;
     let j = l.checked_sub(first)?;
     let run = m.locals.get(first..first + usize::from(len))?;
@@ -338,7 +345,8 @@ pub(super) fn matrix_slot(m: &Module<'_>, s: Slot) -> Option<u8> {
     (cols > 1 && p.n >= 2 && p.steps[p.n - 1] == Step::Elem(0)).then_some(cols)
 }
 
-/// The output declaration of element `j` of the array output `k`.
+/// The output declaration of the element, or the column, `s` of an array
+/// or matrix output.
 pub(super) fn output_element(m: &Module<'_>, s: Slot) -> Option<IoSlot> {
     let Holder::Output { k, .. } = s.holder else { return None };
     let d = m.outputs.get(usize::from(k))?;
@@ -1717,7 +1725,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     return Ok(self.outputs[k]);
                 }
                 let d = m.outputs[k];
-                let (comps, _, _) = float_type(d.gl_type).ok_or(shape("an output of a type other than float"))?;
+                let (comps, _, cols) = float_type(d.gl_type).ok_or(shape("an output of a type other than float"))?;
+                if cols > 1 {
+                    return self.matrix_output_var(k);
+                }
                 let location = self.varying_location(k)?;
                 let precision = super::io_precision::of(&d)?;
                 self.outputs[k] = self.var(mode::SHADER_OUT, comps, 1, u32::from(len), precision, location, d.name)?;

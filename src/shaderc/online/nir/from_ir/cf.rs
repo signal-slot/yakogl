@@ -67,23 +67,17 @@
 //! `break` (:846-866), and `discard` as `nir_discard` (:811-823), which is
 //! `demote` on panfrost (`discard_is_demote`, nir_builder.h:2367-2373).
 //!
-//! A `return` of `main` in a branch (the front end keeps it there with the
-//! origin table, lower.rs) is glsl_to_nir's `nir_jump_return`
-//! (:870-891), which `nir_lower_returns` takes after the translation
-//! (lower_returns.rs).
-//!
-//! A return of the shader's own function in a loop or in a branch that
-//! returns on some paths only is the front end's flag form (lower.rs
-//! `lower_run`): [`call_returns`] gives GLSL's passes its returns as
-//! `ir_return`s ([`L::CallReturn`]), and after `do_lower_jumps`
+//! A `return` before the end of `main` or of the shader's own function
+//! stays where it stands in the front end's nodes (lower.rs
+//! `keeps_returns`, with the origin table): an `ir_return`
+//! ([`L::Return`]), which GLSL's passes see. After `do_lower_jumps`
 //! [`lower_returns`] lowers each body's as `nir_lower_returns` does before
 //! `nir_inline_functions` (gl_nir_linker.c:142-151): the `return`
 //! variable, the `break` out of each loop and the `if (return)` guards.
 //! A loop whose body ends in such a return has no continue construct
 //! ([`L::JumpFlag`]).
 //!
-//! Refused by name: a `return` before the end of `main` beside a call of
-//! the shader's own functions, a look-up's, an int's or a bool's built-in
+//! Refused by name: a look-up's, an int's or a bool's built-in
 //! call inside a condition's expression (its `_retval`
 //! stays; a float one's is built, [`Tx::cond_retval`]), two built-ins'
 //! calls inside a condition of more than one `if` (`&&` of a flattened
@@ -122,35 +116,40 @@ pub(super) enum Cond<'a> {
     Return,
 }
 
+/// A branch of an item: its list, behind a thin reference. A slice is two
+/// words, so two of them in an item make every item, most of them an
+/// [`L::Instr`], half as large again ([`arm`] makes one).
+pub(super) type Arm<'a> = &'a &'a [L<'a>];
+
 /// The control flow as GLSL IR has it before glsl_to_nir.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum L<'a> {
     Instr(u32),
     If {
         cond: &'a Cond<'a>,
-        then_: &'a [L<'a>],
-        else_: &'a [L<'a>],
+        then_: Arm<'a>,
+        else_: Arm<'a>,
     },
     /// A loop: its body, its continue instructions (a `for` loop's step,
     /// a `do`-`while` loop's test), the `do_while` flag, and whether
     /// `do_lower_jumps` gave it an `execute_flag` ([`lower_jumps`]).
     Loop {
-        body: &'a [L<'a>],
-        cont: &'a [L<'a>],
+        body: Arm<'a>,
+        cont: Arm<'a>,
         do_while: bool,
         flag: bool,
     },
     Break,
     Continue,
-    /// A `return` of `main` before its end (`ir_return`), last in its
-    /// branch; `nir_lower_returns` takes it (lower_returns.rs).
-    Return,
     /// `execute_flag = true` or `false` (lower_jumps.cpp:176-189, :597-603).
     SetFlag(bool),
-    /// A `return` of the shader's own function before its end (`ir_return`),
-    /// which the front end's flag form makes ([`call_returns`]); after
+    /// A `return` before the end of `main` or of the shader's own function
+    /// ([`Node::Return`]), an `ir_return`; after
     /// `do_lower_jumps`, `nir_lower_returns` takes it ([`lower_returns`]).
-    CallReturn,
+    /// The value: the return's place ([`Origin::Return`]), by which
+    /// [`group_calls`] tells the body it is in; None for a jump of a pass
+    /// after that.
+    Return(Option<u32>),
     /// `nir_lower_returns`' `return = true` of the innermost call body
     /// (nir_lower_returns.c:225-232, [`lower_returns`]).
     RetSet,
@@ -163,13 +162,12 @@ pub(super) enum L<'a> {
     /// The `if` of a `?:`, `&&` or `||` ([`select`]) of the value `v`:
     /// each branch's statements, then its store of the operand into the
     /// temporary; the value is the temporary's read. The select is behind
-    /// a reference: it is the largest thing an item holds, and a list a
-    /// pass changes is made again ([`Rw`]).
+    /// a reference: it is larger than an item.
     Select {
         v: u32,
         sel: &'a Sel,
-        then_: &'a [L<'a>],
-        else_: &'a [L<'a>],
+        then_: Arm<'a>,
+        else_: Arm<'a>,
     },
     /// The inlined body of a call to the shader's own function, the
     /// `body`-th of user_calls.rs `Calls::bodies`: a function of its own
@@ -234,6 +232,26 @@ fn one<'a, T: Copy>(arena: &Arena<'a>, x: T) -> Result<&'a T, PassError> {
     Ok(&arena.alloc_copy(&[x]).map_err(oom)?[0])
 }
 
+/// The branch of no item.
+const EMPTY: Arm<'static> = &(&[] as &[L<'static>]);
+
+/// `list` as a branch of an item.
+fn arm<'a>(arena: &Arena<'a>, list: &'a [L<'a>]) -> Result<Arm<'a>, PassError> {
+    if list.is_empty() {
+        return Ok(EMPTY);
+    }
+    one(arena, list)
+}
+
+/// The branch a pass made `list` from `old`: `old` itself when the pass
+/// changed nothing.
+fn arm_of<'a>(arena: &Arena<'a>, old: Arm<'a>, list: &'a [L<'a>]) -> Result<Arm<'a>, PassError> {
+    if core::ptr::eq(*old, list) {
+        return Ok(old);
+    }
+    arm(arena, list)
+}
+
 /// The same item: the same kind with the same values, its lists and its
 /// condition the same memory. A list that holds the same items is the
 /// list itself ([`Rw`]).
@@ -248,13 +266,9 @@ fn same(a: &L<'_>, b: &L<'_>) -> bool {
             L::Loop { body: b0, cont: c0, do_while: d0, flag: f0 },
             L::Loop { body: b1, cont: c1, do_while: d1, flag: f1 },
         ) => list(b0, b1) && list(c0, c1) && d0 == d1 && f0 == f1,
-        (L::Break, L::Break)
-        | (L::Continue, L::Continue)
-        | (L::Return, L::Return)
-        | (L::CallReturn, L::CallReturn)
-        | (L::RetSet, L::RetSet)
-        | (L::JumpFlag, L::JumpFlag) => true,
+        (L::Break, L::Break) | (L::Continue, L::Continue) | (L::RetSet, L::RetSet) | (L::JumpFlag, L::JumpFlag) => true,
         (L::SetFlag(x), L::SetFlag(y)) => x == y,
+        (L::Return(x), L::Return(y)) => x == y,
         (L::Select { v: v0, sel: s0, then_: t0, else_: e0 }, L::Select { v: v1, sel: s1, then_: t1, else_: e1 }) => {
             v0 == v1 && core::ptr::eq(s0, s1) && list(t0, t1) && list(e0, e1)
         }
@@ -307,20 +321,6 @@ impl<'a> Rw<'a> {
         out.push(arena, l).map_err(oom)
     }
 
-    fn extend(&mut self, arena: &Arena<'a>, items: &[L<'a>]) -> Result<(), PassError> {
-        for l in items {
-            self.push(arena, *l)?;
-        }
-        Ok(())
-    }
-
-    fn last(&self) -> Option<&L<'a>> {
-        match self.out {
-            Some(ref out) => out.as_slice().last(),
-            None => self.src[..self.n].last(),
-        }
-    }
-
     fn finish(self, arena: &Arena<'a>) -> &'a [L<'a>] {
         match self.out {
             Some(out) => out.into_fit(arena),
@@ -329,16 +329,109 @@ impl<'a> Rw<'a> {
     }
 }
 
+/// What [`structure`]'s last run left allocated, in bytes, for the test
+/// that bounds it (tests/mali_snir_arena_cftree.rs).
+#[cfg(any(test, feature = "host-test"))]
+pub static HELD: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
 /// The control flow of `m`'s body after `do_if_simplification` and
 /// `opt_flatten_nested_if_blocks` (the module doc), the `return` that
 /// ends `main` left out.
+///
+/// The tree lives until the walk ends, and its lists are made several
+/// times on the way (the nodes' items, the selects', the calls'). So it
+/// is made in what is left of `arena`, from the end downwards, and only
+/// the finished tree is copied to where that room starts ([`pack`]); the
+/// rest of the room goes back.
 pub(super) fn structure<'a>(
     m: &Module<'_>,
     k: &[K],
     uses: &[u16],
     chain: &[Chain],
     bodies: &[super::user_calls::Body],
-    early: &[u32],
+    arena: &Arena<'a>,
+) -> Result<&'a [L<'a>], PassError> {
+    let room = room(arena)?;
+    let (start, len) = (room.as_ptr() as usize, room.len());
+    let work = Arena::new_top_down(room);
+    let made = make(m, k, uses, chain, bodies, &work);
+    let worked = work.peak();
+    let packed = made.and_then(|tree| {
+        let low = Arena::new(self::room(&work)?);
+        let tree = pack(tree, &low)?;
+        /* where the packed tree ends in the room: a few bytes may be left
+         * out below `low` */
+        Ok((tree, low.base_addr() + low.used() - start))
+    });
+    let kept = packed.as_ref().map_or(0, |x| x.1);
+    let past = arena.at(start.wrapping_sub(arena.base_addr()).wrapping_add(kept));
+    // SAFETY: `past` is the first of the room's `len - kept` bytes above
+    // the packed tree (`low` hands out the room's low end upwards), which
+    // refers to nothing above it: `pack` copies every list, condition and
+    // select. The work above is not read again, and on a refusal nothing
+    // in the room is.
+    unsafe { arena.give_back_room(core::slice::from_raw_parts(past, len - kept), worked) };
+    #[cfg(any(test, feature = "host-test"))]
+    HELD.store(kept, core::sync::atomic::Ordering::Relaxed);
+    Ok(packed?.0)
+}
+
+/// All that is left of `arena`, in whole 8 bytes, for an arena of its own:
+/// [`Arena::rest`] without the fill of a host test's build, which would
+/// touch the whole arena twice in every translation.
+fn room<'a>(arena: &Arena<'a>) -> Result<&'a mut [u8], PassError> {
+    let (ptr, len) = AVec::<u8>::with_capacity(arena, arena.left() & !7).map_err(oom)?.raw();
+    let at = arena.at(ptr.wrapping_sub(arena.base_addr()));
+    // SAFETY: the vector's buffer, which it alone was handed and which it
+    // does not free when it goes. The arena's buffer was lent as
+    // `&mut [u8]`, so each byte of it is a `u8` already.
+    Ok(unsafe { core::slice::from_raw_parts_mut(at, len) })
+}
+
+/// A copy of `list` and of everything under it, each list at its own
+/// length.
+fn pack<'a>(list: &[L<'a>], arena: &Arena<'a>) -> Result<&'a [L<'a>], PassError> {
+    let out = arena.alloc_copy(list).map_err(oom)?;
+    for l in out.iter_mut() {
+        match l {
+            L::If { cond, then_, else_ } => {
+                *cond = pack_cond(cond, arena)?;
+                *then_ = arm(arena, pack(then_, arena)?)?;
+                *else_ = arm(arena, pack(else_, arena)?)?;
+            }
+            L::Loop { body, cont, .. } => {
+                *body = arm(arena, pack(body, arena)?)?;
+                *cont = arm(arena, pack(cont, arena)?)?;
+            }
+            L::Select { sel, then_, else_, .. } => {
+                *sel = one(arena, **sel)?;
+                *then_ = arm(arena, pack(then_, arena)?)?;
+                *else_ = arm(arena, pack(else_, arena)?)?;
+            }
+            L::Call { list, .. } => *list = pack(list, arena)?,
+            L::Instr(_) | L::Break | L::Continue | L::SetFlag(_) | L::Return(_) | L::RetSet | L::JumpFlag => {}
+        }
+    }
+    Ok(out)
+}
+
+/// [`pack`] of a condition.
+fn pack_cond<'a>(c: &Cond<'a>, arena: &Arena<'a>) -> Result<&'a Cond<'a>, PassError> {
+    let c = match *c {
+        Cond::Not(x) => Cond::Not(pack_cond(x, arena)?),
+        Cond::And(x, y) => Cond::And(pack_cond(x, arena)?, pack_cond(y, arena)?),
+        Cond::Ir(_) | Cond::Flag | Cond::Return => *c,
+    };
+    one(arena, c)
+}
+
+/// [`structure`]'s tree, made in `arena` with the lists it was made from.
+fn make<'a>(
+    m: &Module<'_>,
+    k: &[K],
+    uses: &[u16],
+    chain: &[Chain],
+    bodies: &[super::user_calls::Body],
     arena: &Arena<'a>,
 ) -> Result<&'a [L<'a>], PassError> {
     let nodes = m.nodes_of(m.body);
@@ -347,146 +440,7 @@ pub(super) fn structure<'a>(
         _ => nodes,
     };
     let tree = shape_list(m, k, uses, chain, body, arena, None, 0)?;
-    /* nir_lower_returns runs on main before nir_inline_functions
-     * (gl_nir_linker.c:149-150), so main's `return` variable comes before
-     * the callees' locals; the pass here runs after the translation
-     * inlined them (lower_returns.rs) */
-    if !bodies.is_empty() && body.iter().any(|n| holds_return(m, *n)) {
-        return Err(shape("a return before the end of main beside a call of the shader's own function (not built)"));
-    }
-    let tree = group_calls(tree, bodies, arena)?;
-    let r = call_returns(m, tree, bodies, early, None, arena, 0);
-    r
-}
-
-/// The front end's flag form of a callee's returns
-/// ([`super::user_calls::Body::ret_flag`]) as GLSL IR has them: each
-/// return an `ir_return` ([`L::CallReturn`]) after its value's store,
-/// the front end's flag, its `break`s and its guards gone. `flag` is the
-/// flag of the body `list` is in, None outside a body that has one.
-///
-/// - `flag = false` (before each statement of the flag form) goes with
-///   its constant; `nir_lower_returns` stores false once at the callee's
-///   top (user_calls.rs `Tx::call_body`).
-/// - `flag = true` is the return; in a loop the `break` after it is the
-///   return's too.
-/// - A return the front end moved into the other branch's run (its store
-///   one of the record's [`ir::UserCall::early`]) is a return too.
-/// - `if (flag) break;` after a loop of a loop, and `if (flag) {} else
-///   { rest }` (an empty `then` that do_if_simplification turned into
-///   `if (!flag) { rest }`) after a statement of the flag form: the guard
-///   goes, what it guarded follows. `nir_lower_returns` makes them again
-///   where Mesa has them ([`lower_returns`]).
-fn call_returns<'a>(
-    m: &Module<'_>,
-    list: &'a [L<'a>],
-    bodies: &[super::user_calls::Body],
-    early: &[u32],
-    flag: Option<crate::shaderc::online::ir::LocalId>,
-    arena: &Arena<'a>,
-    depth: u32,
-) -> Result<&'a [L<'a>], PassError> {
-    if depth > MAX_DEPTH {
-        return Err(shape("control flow nested deeper than 64"));
-    }
-    if flag.is_none() && !list_has_call(list) {
-        return Ok(list);
-    }
-    let is_flag = |l: crate::shaderc::online::ir::LocalId| Some(l) == flag;
-    /* the flag's read whole, which a guard's condition is */
-    let flag_read = |c: &Cond<'_>| match *c {
-        Cond::Ir(s) => matches!(m.def(s.val), Some(&Op::LoadLocal { local, index: None, .. }) if is_flag(local)),
-        _ => false,
-    };
-    /* the constants the flag's stores alone read */
-    let flag_konst = |i: u32| {
-        m.instrs.iter().all(|op| match *op {
-            Op::StoreLocal { local, src, .. } if src.val.0 == i => is_flag(local),
-            ref o => {
-                let mut reads = false;
-                o.for_each_src(|x| reads |= x.val.0 == i);
-                !reads
-            }
-        })
-    };
-    let mut out = Rw::new(list);
-    let mut skip_break = false;
-    for l in list {
-        let l = *l;
-        if core::mem::take(&mut skip_break) && matches!(l, L::Break) {
-            continue;
-        }
-        match l {
-            L::Instr(i) => match m.def(ValueId(i)) {
-                Some(&Op::StoreLocal { local, src, .. }) if is_flag(local) => {
-                    let Some((_, _, b)) = super::int_bool::konst(m, src.val) else {
-                        return Err(shape("a store of the front end's return flag of no constant"));
-                    };
-                    if b[usize::from(src.swizzle[0] & 3)] != 0 {
-                        if !matches!(out.last(), Some(L::CallReturn)) {
-                            out.push(arena, L::CallReturn)?;
-                        }
-                        skip_break = true;
-                    }
-                }
-                Some(&Op::ConstBool(_)) if flag.is_some() && flag_konst(i) => {}
-                Some(&Op::LoadLocal { local, .. }) if is_flag(local) => {}
-                _ => {
-                    out.push(arena, l)?;
-                    if flag.is_some() && early.contains(&i) {
-                        out.push(arena, L::CallReturn)?;
-                    }
-                }
-            },
-            L::If { cond, then_, else_ } if flag.is_some() && flag_read(cond) => {
-                if !matches!((then_, else_), ([L::Break], [])) {
-                    return Err(shape("a read of the front end's return flag in another shape"));
-                }
-            }
-            L::If { cond: &Cond::Not(c), then_, else_: &[] } if flag.is_some() && flag_read(c) => {
-                let rest = call_returns(m, then_, bodies, early, flag, arena, depth + 1)?;
-                out.extend(arena, rest)?;
-            }
-            L::If { cond: &Cond::And(&Cond::Not(c), inner), then_, else_: &[] } if flag.is_some() && flag_read(c) => {
-                let then_ = call_returns(m, then_, bodies, early, flag, arena, depth + 1)?;
-                out.push(arena, L::If { cond: inner, then_, else_: &[] })?;
-            }
-            L::If { cond, then_, else_ } => {
-                let then_ = call_returns(m, then_, bodies, early, flag, arena, depth + 1)?;
-                let else_ = call_returns(m, else_, bodies, early, flag, arena, depth + 1)?;
-                out.push(arena, L::If { cond, then_, else_ })?;
-            }
-            L::Loop { body, cont, do_while, flag: f } => {
-                let body = call_returns(m, body, bodies, early, flag, arena, depth + 1)?;
-                let cont = call_returns(m, cont, bodies, early, flag, arena, depth + 1)?;
-                out.push(arena, L::Loop { body, cont, do_while, flag: f })?;
-            }
-            L::Select { v, sel, then_, else_ } => {
-                let then_ = call_returns(m, then_, bodies, early, flag, arena, depth + 1)?;
-                let else_ = call_returns(m, else_, bodies, early, flag, arena, depth + 1)?;
-                out.push(arena, L::Select { v, sel, then_, else_ })?;
-            }
-            L::Call { body, list } => {
-                let own = bodies.get(body as usize).and_then(|b| b.ret_flag);
-                let list = call_returns(m, list, bodies, early, own, arena, depth + 1)?;
-                out.push(arena, L::Call { body, list })?;
-            }
-            L::Break | L::Continue | L::Return | L::SetFlag(_) | L::CallReturn | L::RetSet | L::JumpFlag => {
-                out.push(arena, l)?
-            }
-        }
-    }
-    Ok(out.finish(arena))
-}
-
-/// A call's body under `list`.
-fn list_has_call(list: &[L<'_>]) -> bool {
-    list.iter().any(|l| match *l {
-        L::Call { .. } => true,
-        L::If { then_, else_, .. } | L::Select { then_, else_, .. } => list_has_call(then_) || list_has_call(else_),
-        L::Loop { body, cont, .. } => list_has_call(body) || list_has_call(cont),
-        _ => false,
-    })
+    group_calls(tree, bodies, arena)
 }
 
 /// `nir_lower_returns` stores the body's `return` variable under `list`
@@ -501,17 +455,17 @@ pub(super) fn sets_return(list: &[L<'_>]) -> bool {
 }
 
 /// A return of the body (not of a nested call's) under `list`.
-fn has_call_return(list: &[L<'_>]) -> bool {
+fn has_return(list: &[L<'_>]) -> bool {
     list.iter().any(|l| match *l {
-        L::CallReturn => true,
-        L::If { then_, else_, .. } | L::Select { then_, else_, .. } => has_call_return(then_) || has_call_return(else_),
-        L::Loop { body, cont, .. } => has_call_return(body) || has_call_return(cont),
+        L::Return(_) => true,
+        L::If { then_, else_, .. } | L::Select { then_, else_, .. } => has_return(then_) || has_return(else_),
+        L::Loop { body, cont, .. } => has_return(body) || has_return(cont),
         _ => false,
     })
 }
 
-/// `nir_lower_returns` (nir_lower_returns.c, Mesa 26.2.1) of a call's
-/// body after `do_lower_jumps`: `gl_nir_inline_functions` runs it on the
+/// `nir_lower_returns` (nir_lower_returns.c, Mesa 26.2.1) of `main` or of
+/// a call's body after `do_lower_jumps`: `gl_nir_inline_functions` runs it on the
 /// callee before inlining it (gl_nir_linker.c:142-151). The body's last
 /// return goes; one before its end stores `true` in the `return`
 /// variable ([`L::RetSet`], `lower_returns_in_block`, :169-237) and, in a
@@ -549,18 +503,18 @@ fn returns_in_list<'a>(
     if depth > MAX_DEPTH {
         return Err(shape("control flow nested deeper than 64"));
     }
-    if !has_call_return(list) {
+    if !has_return(list) {
         return Ok((list, false));
     }
     let guard = |then_: &'a [L<'a>], else_: &'a [L<'a>]| -> Result<L<'a>, PassError> {
-        Ok(L::If { cond: one(arena, Cond::Return)?, then_, else_ })
+        Ok(L::If { cond: one(arena, Cond::Return)?, then_: arm(arena, then_)?, else_: arm(arena, else_)? })
     };
     let mut progress = false;
     let mut tail: &'a [L<'a>] = &[];
     for k in (0..list.len()).rev() {
         let item = list[k];
         match item {
-            L::CallReturn => {
+            L::Return(_) => {
                 if !tail.is_empty() {
                     return Err(shape("a return do_lower_jumps leaves before the end of its block"));
                 }
@@ -576,7 +530,7 @@ fn returns_in_list<'a>(
                 };
             }
             L::Loop { body, cont, do_while, flag } => {
-                if has_call_return(cont) {
+                if has_return(cont) {
                     return Err(shape("a return in a loop's continue instructions"));
                 }
                 let (b, p) = returns_in_list(body, true, false, pred, arena, depth + 1)?;
@@ -590,7 +544,8 @@ fn returns_in_list<'a>(
                     }
                     *pred = true;
                 }
-                tail = cons(arena, &[L::Loop { body: b, cont, do_while, flag }], tail)?;
+                let body = arm_of(arena, body, b)?;
+                tail = cons(arena, &[L::Loop { body, cont, do_while, flag }], tail)?;
             }
             L::If { cond, then_, else_ } => {
                 let saved = core::mem::replace(pred, false);
@@ -615,22 +570,13 @@ fn returns_in_list<'a>(
                 }
                 *pred = p || saved;
                 progress |= p;
-                tail = cons(arena, &[L::If { cond, then_: t, else_: e }], tail)?;
+                let (then_, else_) = (arm_of(arena, then_, t)?, arm_of(arena, else_, e)?);
+                tail = cons(arena, &[L::If { cond, then_, else_ }], tail)?;
             }
             _ => tail = cons(arena, &[item], tail)?,
         }
     }
     Ok((tail, progress))
-}
-
-/// A `return` under the node `n` ([`L::Return`]).
-fn holds_return(m: &Module<'_>, n: Node) -> bool {
-    match n {
-        Node::Return => true,
-        Node::If { then_, else_, .. } => m.nodes_of(then_).iter().chain(m.nodes_of(else_)).any(|x| holds_return(m, *x)),
-        Node::Loop { body, .. } => m.nodes_of(body).iter().any(|x| holds_return(m, *x)),
-        Node::Instr(_) | Node::Break | Node::Continue => false,
-    }
 }
 
 /// The calls' bodies of `tree` as [`L::Call`]s: the items of a list whose
@@ -645,7 +591,7 @@ fn group_calls<'a>(
     if bodies.is_empty() {
         return Ok(tree);
     }
-    let tree = group_list(tree, bodies, (0, u32::MAX), arena, 0)?;
+    let tree = group_list(tree, bodies, None, arena, 0)?;
     for (k, b) in bodies.iter().enumerate() {
         let (mut found, mut inside) = (0, 0);
         count_body(tree, k as u32, false, &mut found, &mut inside);
@@ -668,12 +614,13 @@ fn first_value(l: &L<'_>) -> Option<u32> {
     let min = |x: &[L<'_>]| x.iter().filter_map(first_value).min();
     match *l {
         L::Instr(i) => Some(i),
+        L::Return(v) => v,
         L::If { then_, else_, .. } | L::Select { then_, else_, .. } => {
             [min(then_), min(else_)].into_iter().flatten().min()
         }
         L::Loop { body, cont, .. } => [min(body), min(cont)].into_iter().flatten().min(),
         L::Call { list, .. } => min(list),
-        L::Break | L::Continue | L::Return | L::SetFlag(_) | L::CallReturn | L::RetSet | L::JumpFlag => None,
+        L::Break | L::Continue | L::SetFlag(_) | L::RetSet | L::JumpFlag => None,
     }
 }
 
@@ -682,32 +629,41 @@ fn last_value(l: &L<'_>) -> Option<u32> {
     let max = |x: &[L<'_>]| x.iter().filter_map(last_value).max();
     match *l {
         L::Instr(i) => Some(i),
+        L::Return(v) => v,
         L::If { then_, else_, .. } | L::Select { then_, else_, .. } => {
             [max(then_), max(else_)].into_iter().flatten().max()
         }
         L::Loop { body, cont, .. } => [max(body), max(cont)].into_iter().flatten().max(),
         L::Call { list, .. } => max(list),
-        L::Break | L::Continue | L::Return | L::SetFlag(_) | L::CallReturn | L::RetSet | L::JumpFlag => None,
+        L::Break | L::Continue | L::SetFlag(_) | L::RetSet | L::JumpFlag => None,
     }
 }
 
-/// [`group_calls`] of a list inside the body `within` (all: `(0, MAX)`).
+/// [`group_calls`] of a list inside the body `within`, by its index (all:
+/// None).
 fn group_list<'a>(
     list: &'a [L<'a>],
     bodies: &[super::user_calls::Body],
-    within: (u32, u32),
+    within: Option<usize>,
     arena: &Arena<'a>,
     depth: u32,
 ) -> Result<&'a [L<'a>], PassError> {
     if depth > MAX_DEPTH {
         return Err(shape("control flow nested deeper than 64"));
     }
-    /* the outermost body under `within` that holds the value */
+    /* the outermost body under `within` that holds the value. The records
+     * are in the order the calls start in, so of two of one extent (a
+     * callee that is all of its caller's body) the later is the inner */
+    let outer = within.map(|k| (k, bodies[k].body, bodies[k].tail));
     let body_of = |v: u32| {
         bodies
             .iter()
             .enumerate()
-            .filter(|(_, b)| within.0 <= b.body && b.tail <= within.1 && (b.body, b.tail) != within)
+            .filter(|&(k, b)| {
+                outer.is_none_or(|(o, body, tail)| {
+                    body <= b.body && b.tail <= tail && ((b.body, b.tail) != (body, tail) || k > o)
+                })
+            })
             .filter(|(_, b)| (b.body..b.tail).contains(&v))
             .min_by_key(|(_, b)| b.body)
             .map(|(k, b)| (k as u32, *b))
@@ -744,8 +700,8 @@ fn group_list<'a>(
     let mut out = Rw::with_len(list, len);
     let mut i = 0;
     while i < list.len() {
-        if let Some((k, b, j)) = call_at(i) {
-            let inner = group_list(&list[i..=j], bodies, (b.body, b.tail), arena, depth + 1)?;
+        if let Some((k, _, j)) = call_at(i) {
+            let inner = group_list(&list[i..=j], bodies, Some(k as usize), arena, depth + 1)?;
             out.push(arena, L::Call { body: k, list: inner })?;
             i = j + 1;
             continue;
@@ -753,20 +709,20 @@ fn group_list<'a>(
         let l = match list[i] {
             L::If { cond, then_, else_ } => L::If {
                 cond,
-                then_: group_list(then_, bodies, within, arena, depth + 1)?,
-                else_: group_list(else_, bodies, within, arena, depth + 1)?,
+                then_: arm_of(arena, then_, group_list(then_, bodies, within, arena, depth + 1)?)?,
+                else_: arm_of(arena, else_, group_list(else_, bodies, within, arena, depth + 1)?)?,
             },
             L::Loop { body, cont, do_while, flag } => L::Loop {
-                body: group_list(body, bodies, within, arena, depth + 1)?,
-                cont: group_list(cont, bodies, within, arena, depth + 1)?,
+                body: arm_of(arena, body, group_list(body, bodies, within, arena, depth + 1)?)?,
+                cont: arm_of(arena, cont, group_list(cont, bodies, within, arena, depth + 1)?)?,
                 do_while,
                 flag,
             },
             L::Select { v, sel, then_, else_ } => L::Select {
                 v,
                 sel,
-                then_: group_list(then_, bodies, within, arena, depth + 1)?,
-                else_: group_list(else_, bodies, within, arena, depth + 1)?,
+                then_: arm_of(arena, then_, group_list(then_, bodies, within, arena, depth + 1)?)?,
+                else_: arm_of(arena, else_, group_list(else_, bodies, within, arena, depth + 1)?)?,
             },
             other => other,
         };
@@ -794,7 +750,7 @@ fn count_body(list: &[L<'_>], k: u32, under: bool, found: &mut u32, inside: &mut
                 *found += u32::from(body == k);
                 count_body(list, k, under || body == k, found, inside);
             }
-            L::Break | L::Continue | L::Return | L::SetFlag(_) | L::CallReturn | L::RetSet | L::JumpFlag => {}
+            L::Break | L::Continue | L::SetFlag(_) | L::Return(_) | L::RetSet | L::JumpFlag => {}
         }
     }
 }
@@ -809,7 +765,7 @@ fn count_range(list: &[L<'_>], lo: u32, hi: u32) -> u32 {
             }
             L::Loop { body, cont, .. } => count_range(body, lo, hi) + count_range(cont, lo, hi),
             L::Call { list, .. } => count_range(list, lo, hi),
-            L::Break | L::Continue | L::Return | L::SetFlag(_) | L::CallReturn | L::RetSet | L::JumpFlag => 0,
+            L::Break | L::Continue | L::SetFlag(_) | L::Return(_) | L::RetSet | L::JumpFlag => 0,
         })
         .sum()
 }
@@ -940,7 +896,7 @@ fn shape_list<'a>(
                 let mut cond = cond;
                 let mut t = t;
                 if e.is_empty() {
-                    if let Some((&L::If { cond: inner, then_, else_: &[] }, before)) = t.split_last() {
+                    if let Some((&L::If { cond: inner, then_, else_: &&[] }, before)) = t.split_last() {
                         if before.iter().all(|l| matches!(*l, L::Instr(i) if !statement(m, i))) {
                             for l in before {
                                 out.push(arena, *l).map_err(oom)?;
@@ -950,7 +906,8 @@ fn shape_list<'a>(
                         }
                     }
                 }
-                out.push(arena, L::If { cond: one(arena, cond)?, then_: t, else_: e }).map_err(oom)?;
+                let (then_, else_) = (arm(arena, t)?, arm(arena, e)?);
+                out.push(arena, L::If { cond: one(arena, cond)?, then_, else_ }).map_err(oom)?;
             }
             /* the body and the continue instructions apart, as GLSL IR has
              * them (ast_to_hir.cpp:7402-7421) */
@@ -959,6 +916,7 @@ fn shape_list<'a>(
                 let (b, c) = nodes.split_at(nodes.len() - continue_len(m, nodes, do_while));
                 let body = shape_list(m, konsts, uses, chain, b, arena, Some(do_while), depth + 1)?;
                 let cont = shape_list(m, konsts, uses, chain, c, arena, Some(do_while), depth + 1)?;
+                let (body, cont) = (arm(arena, body)?, arm(arena, cont)?);
                 out.push(arena, L::Loop { body, cont, do_while, flag: false }).map_err(oom)?;
             }
             Node::Break => out.push(arena, L::Break).map_err(oom)?,
@@ -970,8 +928,14 @@ fn shape_list<'a>(
                 out.truncate(starts[k - copy]);
                 out.push(arena, L::Continue).map_err(oom)?;
             }
-            /* the last node of its branch (lower.rs) */
-            Node::Return => out.push(arena, L::Return).map_err(oom)?,
+            /* where it stands in the source (lower.rs `keeps_returns`) */
+            Node::Return => {
+                let place = match k.checked_sub(1).map(|k| nodes[k]) {
+                    Some(Node::Instr(i)) if m.origin_of(ValueId(i.0)) == Some(Origin::Return) => Some(i.0),
+                    _ => None,
+                };
+                out.push(arena, L::Return(place)).map_err(oom)?;
+            }
         }
     }
     // SAFETY: nothing refers to `starts` any more.
@@ -1111,7 +1075,7 @@ fn selects_of<'a>(
         }
         if let L::Instr(v) = *l {
             if let Some(sel) = select(m, ValueId(v)) {
-                let (then_, else_) = (branch(k, 0)?, branch(k, 1)?);
+                let (then_, else_) = (arm(arena, branch(k, 0)?)?, arm(arena, branch(k, 1)?)?);
                 out.push(arena, L::Select { v, sel: one(arena, sel)?, then_, else_ }).map_err(oom)?;
             }
         }
@@ -1253,7 +1217,7 @@ fn steps_of<'a>(m: &Module<'_>, list: &[L<'_>], out: &mut AVec<'a, Step>, arena:
                 out.push(arena, Step::Edge).map_err(oom)?;
             }
             /* a jump ends a basic block (ir_basic_block.cpp:47-90) */
-            L::Break | L::Continue | L::Return | L::CallReturn => out.push(arena, Step::Edge).map_err(oom)?,
+            L::Break | L::Continue | L::Return(_) => out.push(arena, Step::Edge).map_err(oom)?,
             /* made by lower_jumps and nir_lower_returns, after the
              * grafting */
             L::SetFlag(_) | L::RetSet | L::JumpFlag => {}
@@ -1305,14 +1269,7 @@ fn mark_list(m: &Module<'_>, list: &[L<'_>], marks: &mut [u8], depth: u32) -> Re
     }
     for l in list {
         match *l {
-            L::Instr(_)
-            | L::Break
-            | L::Continue
-            | L::Return
-            | L::SetFlag(_)
-            | L::CallReturn
-            | L::RetSet
-            | L::JumpFlag => {}
+            L::Instr(_) | L::Break | L::Continue | L::SetFlag(_) | L::Return(_) | L::RetSet | L::JumpFlag => {}
             L::If { cond, then_, else_ } => {
                 mark_condition(m, cond, marks)?;
                 mark_list(m, then_, marks, depth + 1)?;
@@ -1715,14 +1672,7 @@ fn defer_conds_of(
                 defer_conds_of(m, uses, chain, steps, list, selects, depth + 1)?;
                 continue;
             }
-            L::Instr(_)
-            | L::Break
-            | L::Continue
-            | L::Return
-            | L::SetFlag(_)
-            | L::CallReturn
-            | L::RetSet
-            | L::JumpFlag => continue,
+            L::Instr(_) | L::Break | L::Continue | L::SetFlag(_) | L::Return(_) | L::RetSet | L::JumpFlag => continue,
         };
         for x in lists {
             defer_conds_of(m, uses, chain, steps, x, selects, depth + 1)?;
@@ -1813,10 +1763,16 @@ pub(super) fn lower_jumps<'a>(tree: &'a [L<'a>], arena: &Arena<'a>) -> Result<&'
     let body = lower_list(tree, arena, &mut flag, 0)?.0;
     /* a void function's return at its end goes (`visit(ir_function_
      * signature)`, :795-805): a constant `if` that returns, taken */
-    Ok(match body.split_last() {
-        Some((L::Return, rest)) => rest,
+    let body = match body.split_last() {
+        Some((L::Return(_), rest)) => rest,
         _ => body,
-    })
+    };
+    /* nir_lower_returns of main, as of a callee */
+    if has_return(body) {
+        lower_returns(body, arena)
+    } else {
+        Ok(body)
+    }
 }
 
 /// The jump that ends `list`, a `break` or `continue` (`get_jump_strength`,
@@ -1857,13 +1813,13 @@ fn lower_list<'a>(
                     return Err(shape("a call's body with an execute flag outside its loops"));
                 }
                 /* nir_lower_returns of the callee before its inlining */
-                let b = if has_call_return(b) { lower_returns(b, arena)? } else { b };
+                let b = if has_return(b) { lower_returns(b, arena)? } else { b };
                 out.push(arena, L::Call { body, list: b })?;
             }
             /* visit(ir_return) (:281-298): what follows is dead; no
              * lowering of a return here (`get_jump_strength`, :287-297,
              * has none), nir_lower_returns takes it */
-            L::Return | L::CallReturn => {
+            L::Return(_) => {
                 out.push(arena, l)?;
                 rec.min = Strength::Return;
                 break;
@@ -1893,12 +1849,13 @@ fn lower_list<'a>(
                  * nir_jump_return): nir_lower_continue_constructs' jump
                  * flag at its head, ahead of the execute flag's store, and
                  * no continue construct ([`L::JumpFlag`]) */
-                let (b, cont) = if matches!(b.last(), Some(L::CallReturn)) {
+                let (b, c) = if matches!(b.last(), Some(L::Return(_))) {
                     (cons(arena, &[L::JumpFlag], b)?, &[][..])
                 } else {
-                    (b, cont)
+                    (b, *cont)
                 };
-                out.push(arena, L::Loop { body: b, cont, do_while, flag: own })?;
+                let (body, cont) = (arm_of(arena, body, b)?, arm_of(arena, cont, c)?);
+                out.push(arena, L::Loop { body, cont, do_while, flag: own })?;
             }
             L::If { cond, then_, else_ } => {
                 let (t0, r0) = lower_list(then_, arena, flag, depth + 1)?;
@@ -2007,19 +1964,24 @@ fn lower_list<'a>(
                             let mut x = AVec::new();
                             for n in next {
                                 match *n {
-                                    L::If { cond: &Cond::Flag, then_, else_: &[] } => {
+                                    L::If { cond: &Cond::Flag, then_, else_: &&[] } => {
                                         x.extend_from_slice(arena, then_).map_err(oom)?
                                     }
                                     _ => x.push(arena, *n).map_err(oom)?,
                                 }
                             }
-                            let guard = L::If { cond: one(arena, Cond::Flag)?, then_: x.into_fit(arena), else_: &[] };
+                            let guard = L::If {
+                                cond: one(arena, Cond::Flag)?,
+                                then_: arm(arena, x.into_fit(arena))?,
+                                else_: EMPTY,
+                            };
                             next = arena.alloc_copy(&[guard]).map_err(oom)?;
                             break;
                         }
                     }
                 }
-                out.push(arena, L::If { cond, then_: t, else_: e })?;
+                let (then_, else_) = (arm_of(arena, then_, t)?, arm_of(arena, else_, e)?);
+                out.push(arena, L::If { cond, then_, else_ })?;
                 rest = next;
                 if rec.min != Strength::None {
                     break;
@@ -2221,11 +2183,6 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                         let at = self.made_since(before);
                         self.stmts.push(self.arena, (i, block, at)).map_err(oom)?;
                     }
-                    /* a return before its function's end sets
-                     * nir_lower_returns' flag (user_calls.rs) */
-                    if self.early.contains(&i) {
-                        self.return_flag(true)?;
-                    }
                 }
                 /* visit(ir_if) (glsl_to_nir.cpp:801-808) */
                 L::If { cond, then_, else_ } => {
@@ -2260,7 +2217,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                             self.b.load_const(1, &[0])?;
                             rest
                         }
-                        _ => body,
+                        _ => *body,
                     };
                     self.walk(body)?;
                     /* a body that ends in a jump: the continue construct
@@ -2275,13 +2232,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 }
                 /* visit(ir_loop_jump) (:846-866) */
                 L::Break => self.b.jump(JumpKind::Break)?,
-                /* visit(ir_return) (glsl_to_nir.cpp:870-891), of no value */
-                L::Return => self.b.jump(JumpKind::Return)?,
                 L::Continue => return Err(shape("a continue do_lower_jumps leaves (not built)")),
                 L::SetFlag(b) => self.set_flag(b)?,
                 L::RetSet => self.return_flag(true)?,
                 L::JumpFlag => return Err(shape("a jump flag away from its loop's head")),
-                L::CallReturn => return Err(shape("a return nir_lower_returns leaves (not built)")),
+                L::Return(_) => return Err(shape("a return nir_lower_returns leaves (not built)")),
                 L::Select { v, sel, then_, else_ } => self.select_if(v, *sel, then_, else_)?,
                 L::Call { body, list } => self.call_body(body, list)?,
             }

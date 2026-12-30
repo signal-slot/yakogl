@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-29-imx8mn-display-06f8cfba: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the i.MX 8M Nano EVK
+board=imx8mn
+set=display
+commit=06f8cfba9670922019c7d65637862c91c1eb4c15
+date=2026-12-29
+result=cases
+scope=imx8mn_display800 (CPU-drawn 800x800 picture over LCDIF -> DSIM -> ADV7535 to HDMI), two U-Boot one-shots over the serial console (uboot-loady), each from its own cold start, measured on the i.MX 8M Nano EVK with the Waveshare 3.4-inch panel on HDMI and seen by the camera tailvision-imx8mn

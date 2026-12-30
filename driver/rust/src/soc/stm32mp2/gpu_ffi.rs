@@ -684,11 +684,7 @@ mod abi {
     /// # Safety
     /// As [`yd_mp2_gpu_power_on`].
     #[no_mangle]
-    pub unsafe extern "C" fn yd_mp2_gpu_power_on_level(
-        g: *const YdMp2Gpu,
-        level_khz: u32,
-        out: *mut YdMp2GpuUp,
-    ) -> i32 {
+    pub unsafe extern "C" fn yd_mp2_gpu_power_on_level(g: *const YdMp2Gpu, level: u32, out: *mut YdMp2GpuUp) -> i32 {
         // SAFETY: the caller's contract.
         let (Some(g), Some(out)) = (unsafe { cfg(g) }, unsafe { out.as_mut() }) else {
             return -EINVAL;
@@ -709,7 +705,7 @@ mod abi {
             &hw,
             g.gpu_base,
             g.idle_reads,
-            level_khz,
+            level,
             clog(g),
             out,
         )
@@ -732,6 +728,13 @@ mod abi {
         // SAFETY: the caller's contract.
         let smc = unsafe { HwSmc::new() };
         fw_state_with(smc, shm, g.shm_pa, g.channel, clog(g), out)
+    }
+
+    #[cfg(feature = "stm32mp2-bootstate")]
+    /// [`level_of_khz`].
+    #[no_mangle]
+    pub extern "C" fn yd_mp2_gpu_level_of_khz(khz: u32) -> u32 {
+        level_of_khz(khz)
     }
 }
 
@@ -803,13 +806,22 @@ fn fw_out(st: &power::FwState) -> YdMp2GpuFw {
     o
 }
 
-/// The level of `yd_mp2_gpu_power_on_level`: 0 is the level found.
-pub fn level_of(khz: u32) -> Level {
-    if khz == 0 {
+/// The level of `yd_mp2_gpu_power_on_level`, in the firmware's unit: 0 is
+/// the level found.
+pub fn level_of(level: u32) -> Level {
+    if level == 0 {
         Level::Current
     } else {
-        Level::Fixed(khz)
+        Level::Fixed(level)
     }
+}
+
+/// The firmware's level for `CONFIG_YAKOGL_STM32MP2_GPU_LEVEL_KHZ`: OP-TEE
+/// registers the DK's GPU operating points by their frequency in Hz
+/// (SCP-firmware's DVFS level, `freq_khz * 1000`). 0 stays 0; a value past
+/// `u32` saturates and is refused like any level the firmware does not list.
+pub fn level_of_khz(khz: u32) -> u32 {
+    khz.saturating_mul(1000)
 }
 
 /// The firmware's GPU state over `smc`: OP-TEE opened on `channel` (its SMCs
@@ -845,7 +857,7 @@ pub fn fw_state_with<S: Smc>(smc: S, shm: &mut Shm, shm_pa: u64, channel: u32, l
 }
 
 /// [`power_on_with`] with the performance level set before the power domain
-/// is switched on: `level_khz` ([`level_of`]: 0 is the level found, which is
+/// is switched on: `level` ([`level_of`]: 0 is the level found, which is
 /// `power_on_with`). Kept beside it, not under it, so that an image without
 /// this entry compiles `power_on_with` as before.
 ///
@@ -864,7 +876,7 @@ pub fn power_on_level_with<S: Smc, R: Mmio, G: Mmio>(
     gpu: &G,
     gpu_base: usize,
     idle_reads: u32,
-    level_khz: u32,
+    level: u32,
     log: CLog,
     out: &mut YdMp2GpuUp,
 ) -> i32 {
@@ -889,7 +901,7 @@ pub fn power_on_level_with<S: Smc, R: Mmio, G: Mmio>(
         &GpuRcc::new(rcc, rcc_base),
         |off| win.read32(gpu_base + off),
         &mut l,
-        &Config { level: level_of(level_khz), ..config(idle_reads) },
+        &Config { level: level_of(level), ..config(idle_reads) },
     );
     let closed = c.close();
     if let Some(off) = win.refused() {
@@ -1387,6 +1399,17 @@ mod tests {
             assert_eq!((rc, rest.borrow().len()), (0, 0), "{khz}");
             assert_eq!((o, bus.events(), &lines), (out, want.clone(), &base), "{khz}");
         }
+    }
+
+    #[test]
+    fn power_on_level_of_the_options_khz_is_the_boards_hz() {
+        // CONFIG_YAKOGL_STM32MP2_GPU_LEVEL_KHZ=800000 and 900000 against the
+        // two levels the DK's firmware lists (mp2_bootstate_sweep's records).
+        assert_eq!(level_of_khz(800_000), 800_000_000);
+        assert_eq!(level_of_khz(900_000), 900_000_000);
+        assert_eq!(level_of(level_of_khz(800_000)), Level::Fixed(800_000_000));
+        assert_eq!(level_of(level_of_khz(0)), Level::Current);
+        assert_eq!(level_of_khz(u32::MAX), u32::MAX);
     }
 
     #[test]

@@ -1216,7 +1216,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
 
     /// The variable of the matrix output whose column 0 is declaration `k`
     /// (a varying).
-    fn matrix_output_var(&mut self, k: usize) -> Result<VarId, PassError> {
+    pub(super) fn matrix_output_var(&mut self, k: usize) -> Result<VarId, PassError> {
         if !self.outputs[k].is_none() {
             return Ok(self.outputs[k]);
         }

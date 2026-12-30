@@ -4,5 +4,5 @@
 #
 # NotSupported, allowed by ES 3.0. Shared: src/gl/egl.rs: the dEQP image has no
 # 4x EGL config ("No multisample buffers"); ES 3.0 does not require one
-# (docs/notes/pvr-msaa-default-fb.md). Issue #313; no fix.
+# (docs/notes/pvr-msaa-default-fb.md); no fix.
 dEQP-GLES3.functional.multisample.default_framebuffer.*	^No multisample buffers$

@@ -10,14 +10,17 @@
 #
 #   tools/cts/pr-session.sh <name> --knob off|on [--cap-pages N] [--one-in-flight]
 #                           [--cases 'list'] [--glmark2] [--allow-local] [--dry-run]
-#   tools/cts/pr-session.sh <name> --leg 217-off|217-on|217-control|217-bgnd0-on|217-bgndA-on|217-bgndB-on [--allow-local] [--dry-run]
+#   tools/cts/pr-session.sh <name> --leg 217-off|217-on|217-control|217-bgnd0-on|217-bgndA-on|217-bgndB-on|217-bgndC-on|217-bgndD-on [--allow-local] [--dry-run]
 #
-# <name>         names the session: results go to
-#                tools/cts/log/<YYYY-MM-DD>-pr-<name>/
+# <name>         names the session: results go to the slice
+#                tools/cts/log/<YYYY-MM-DD>-am62p-gltest-<sha8>-pr-<name>/
+#                (tools/cts/log/README.md) with its slice.txt (board=am62p,
+#                set=gltest, the full commit, result=none); the gl_test and, with
+#                --glmark2, the glmark2 log both go there
 # --knob         CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER=n|y
 # --cap-pages N  CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES=N (512: the
 #                lists cannot grow, the firmware asks for no grow). Default
-#                0, the probe off.
+#                0, the probe off. Refused with --leg.
 # --one-in-flight  CONFIG_GLMARK2_PVR_ONE_KICK_IN_FLIGHT=y (d320c8a5's
 #                configuration, docs/notes/pvr-render-pool.md). That option
 #                belongs to the glmark2 sample, so it needs --glmark2.
@@ -32,8 +35,8 @@
 #                (must reproduce the stop, cause 2 or 4); 217-on is knob on,
 #                same, gl_test-217-on.conf, judged `--expect pr` (PASS, partial
 #                renders >= 1, pixel read-back). --leg sets knob, cap and cases;
-#                --knob, if given, must agree; --cap-pages must equal the
-#                fragment's cap (512) if given; --cases/--glmark2/--one-in-flight are refused. The
+#                --knob, if given, must agree; --cap-pages (the cap is the
+#                fragment's) and --cases/--glmark2/--one-in-flight are refused. The
 #                fragment is refused with a clear message when missing (a dry
 #                run only warns). The watchdog arguments are the ordinary
 #                legs'. The exit status is pr-verdict's. PR_CONFIGS_DIR
@@ -43,13 +46,16 @@
 #                217-control (= 217-on), 217-bgnd0-on (placement 0, none: the probes'
 #                control, fragment gl_test-217-bgnd0-on.conf), 217-bgndA-on (fragment
 #                gl_test-217-bgndA-on.conf, PR_BGND_PLACEMENT=1) and
-#                217-bgndB-on (placement B = 2). The probes' fragments carry
+#                217-bgndB-on (placement B = 2), 217-bgndC-on (C = 3, the
+#                scratch load in the final 3D's own background slot, a
+#                diagnostic) and 217-bgndD-on (D = 4, the two background
+#                triples swapped in both commands). The probes' fragments carry
 #                case 217's settings (cap 512, no reserve); a leg's cap and
 #                no-reserve come from its fragment alone (the script passes
 #                no -D for them), and the image's .config is checked for the
 #                fragment's cap, no-reserve and the placement. Give each leg its own <name> (the log
-#                directory is tools/cts/log/<date>-pr-<name>/, as
-#                pr-c2-check.sh scans).
+#                directory ends in -pr-<name>, and pr-c2-check.sh scans
+#                *-pr-*).
 # --allow-local  build a HEAD that is not on origin/main (the log says so);
 #                without it the session refuses
 # --dry-run      print the build and run commands, build and run nothing; the
@@ -75,7 +81,7 @@ REPO=$(cd "$HERE/../.." && pwd)
 die() { echo "pr-session.sh: $1" >&2; exit "${2:-2}"; }
 usage() {
     echo "usage: tools/cts/pr-session.sh <name> --knob off|on [--cap-pages N] [--one-in-flight] [--cases 'list'] [--glmark2] [--allow-local] [--dry-run]
-       tools/cts/pr-session.sh <name> --leg 217-off|217-on|217-control|217-bgnd0-on|217-bgndA-on|217-bgndB-on [--allow-local] [--dry-run]" >&2
+       tools/cts/pr-session.sh <name> --leg 217-off|217-on|217-control|217-bgnd0-on|217-bgndA-on|217-bgndB-on|217-bgndC-on|217-bgndD-on [--allow-local] [--dry-run]" >&2
     exit 2
 }
 
@@ -93,12 +99,39 @@ find_console() {
 # internal, for the selftest: pr-session.sh --find-console <logdir>
 if [ "${1:-}" = --find-console ]; then [ $# -eq 2 ] || usage; find_console "$2"; exit; fi
 
+# The session's directory is a slice (tools/cts/log/README.md): slice_name's
+# name and write_slice's slice.txt, as `slices.py check` wants them. Any <name>
+# check_name accepts is a valid suffix.
+check_name() {
+    [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || die "name '$1' must be letters, digits, _ . -"
+}
+slice_name() { # slice_name DATE COMMIT NAME
+    echo "$1-am62p-gltest-${2:0:8}-pr-$3"
+}
+write_slice() { # write_slice DIR DATE COMMIT
+    printf '%s\n' \
+        '# SPDX-License-Identifier: Apache-2.0' \
+        '# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.' \
+        "# $(basename "$1"): AM62P partial-render session (tools/cts/pr-session.sh)" \
+        'board=am62p' 'set=gltest' "commit=$3" "date=$2" 'result=none' > "$1/slice.txt"
+}
+# internal, for the selftest: pr-session.sh --make-slice <logroot> <name> <commit> <date>
+# makes the session's directory under <logroot> with its slice.txt and prints it
+if [ "${1:-}" = --make-slice ]; then
+    [ $# -eq 5 ] || usage
+    check_name "$3"
+    d=$2/$(slice_name "$5" "$4" "$3")
+    mkdir -p "$d" && write_slice "$d" "$5" "$4" || die "cannot write $d" 1
+    echo "$d"
+    exit 0
+fi
+
 KNOB= CAP= ONE=0 CASES= GLM=0 LOCAL=0 DRY=0 LEG= CASES_SET=0
 [ $# -ge 1 ] || usage
 case "$1" in -*) usage ;; esac
 NAME=$1
 shift
-[[ $NAME =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || die "name '$NAME' must be letters, digits, _ . -"
+check_name "$NAME"
 while [ $# -gt 0 ]; do
     case "$1" in
     --knob) [ $# -ge 2 ] || usage; KNOB=$2; shift 2 ;;
@@ -126,7 +159,9 @@ if [ -n "$LEG" ]; then
     217-bgnd0-on) LKNOB=on PLACE=0 ;;
     217-bgndA-on) LKNOB=on PLACE=1 ;;
     217-bgndB-on) LKNOB=on PLACE=2 ;;
-    *) die "--leg takes 217-off, 217-on, 217-control, 217-bgnd0-on, 217-bgndA-on or 217-bgndB-on, not '$LEG'" ;;
+    217-bgndC-on) LKNOB=on PLACE=3 ;;
+    217-bgndD-on) LKNOB=on PLACE=4 ;;
+    *) die "--leg takes 217-off, 217-on, 217-control, 217-bgnd0-on, 217-bgndA-on, 217-bgndB-on, 217-bgndC-on or 217-bgndD-on, not '$LEG'" ;;
     esac
     FLEG=$LEG
     [ "$LEG" != 217-control ] || FLEG=217-on
@@ -162,7 +197,8 @@ CASES=$(tr -s ' ,' ',' <<< "$CASES" | sed 's/^,//; s/,$//')
 [ "$ONE" = 0 ] || [ "$GLM" = 1 ] || die "--one-in-flight is the glmark2 sample's option: add --glmark2"
 
 cd "$REPO" || die "no repository"
-H8=$(git rev-parse --short=8 HEAD) || die "not a git checkout"
+HEADSHA=$(git rev-parse HEAD) || die "not a git checkout"
+H8=${HEADSHA:0:8}
 
 # HEAD is on origin/main, or --allow-local says so
 if git merge-base --is-ancestor HEAD origin/main 2> /dev/null; then
@@ -174,7 +210,7 @@ else
 fi
 
 DAY=$(date +%Y-%m-%d)
-OUT=tools/cts/log/$DAY-pr-$NAME
+OUT=tools/cts/log/$(slice_name "$DAY" "$HEADSHA" "$NAME")
 BUILD=build/pr/$NAME-$H8
 CMD="pr-session.sh $NAME --knob $KNOB"
 [ "$CAP" = 0 ] || CMD+=" --cap-pages $CAP"
@@ -268,6 +304,8 @@ fi
 
 mkdir -p "$OUT" "$BUILD" || die "cannot create $OUT"
 BUILD=$(cd "$BUILD" && pwd)
+# first, so that a run which stops part-way leaves a valid slice too
+write_slice "$OUT" "$DAY" "$HEADSHA" || die "cannot write $OUT/slice.txt"
 rc=0
 VERDICTS=()
 for i in "${!LABELS[@]}"; do

@@ -245,17 +245,22 @@ pub struct Rule {
 /// is item `id`, in Mesa's order; the rules a state tries are those of
 /// its items, sorted (nir_algebraic.py `process_new_states`).
 ///
-/// `key_items[key_start[k]..key_start[k + 1]]` are the indices in
-/// `items` of the items whose operation has search key `k` (the opcode
-/// `NirOp as usize`, a conversion `NirOp::COUNT + SearchConv as usize`;
-/// `NirOp::COUNT + 1 + SearchConv::COUNT` entries in `key_start`), in
-/// the order of `items`: the index the automaton looks an instruction's
-/// items up in, made with the table, as Mesa's tables are.
+/// `key_groups[key_start[k]..key_start[k + 1]]` are the groups of the
+/// items whose operation has search key `k` (the opcode `NirOp as
+/// usize`, a conversion `NirOp::COUNT + SearchConv as usize`;
+/// `NirOp::COUNT + 1 + SearchConv::COUNT` entries in `key_start`), one
+/// group for each first child, by its item number. A group is that
+/// child and where its items start in `key_items`, the indices in
+/// `items`; they end where the next group's start (one more entry
+/// closes the list). The automaton passes over a whole group when its
+/// instruction's first source is not that child. Made with the table,
+/// as Mesa's tables are.
 pub struct Pass {
     pub name: &'static str,
     pub n_items: usize,
     pub items: &'static [Item],
     pub key_start: &'static [u16],
+    pub key_groups: &'static [(u16, u16)],
     pub key_items: &'static [u16],
     pub item_rules: &'static [&'static [u16]],
     pub rules: &'static [Rule],

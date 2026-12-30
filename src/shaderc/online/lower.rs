@@ -753,7 +753,6 @@ pub fn relocate_with<'a>(
     for c in m.user_calls {
         blk!(c.params);
         blk!(c.reads);
-        blk!(c.early);
     }
     blk!(m.local_init);
     blk!(m.returns);
@@ -900,7 +899,6 @@ pub fn relocate_with<'a>(
     for c in user_calls.iter_mut() {
         c.params = moved_slice(c.params, &map);
         c.reads = moved_slice(c.reads, &map);
-        c.early = moved_slice(c.early, &map);
     }
     let module = ir::Module {
         user_calls,
@@ -1139,11 +1137,9 @@ fn lower_ordered<'a>(
         call_seq: 0,
         open_calls: AVec::new(),
         call_reads: AVec::new(),
-        call_early: AVec::new(),
-        fn_last: None,
         global_locals: 0,
-        returns_early: false,
-        main_ids: &[],
+        keeps_returns: false,
+        returns_to: ("main", Want::Nothing, None),
         reads_builtin_constant: false,
         builtin_reads: AVec::new(),
         folds_an_index: false,
@@ -1241,17 +1237,10 @@ fn lower_ordered<'a>(
                     *r = x.1;
                 }
                 c.reads = reads;
-                let n = l.call_early.as_slice().iter().filter(|r| r.0 == k as u32).count();
-                let early = a.alloc_filled(n, 0u32)?;
-                for (r, x) in early.iter_mut().zip(l.call_early.as_slice().iter().filter(|r| r.0 == k as u32)) {
-                    *r = x.1;
-                }
-                c.early = early;
             }
             calls
         },
         global_locals: l.global_locals,
-        returns_early: l.returns_early,
         reads_builtin_constant: l.reads_builtin_constant,
         folds_an_index: l.folds_an_index && l.folds_taken < l.folds_planned,
     })
@@ -1413,20 +1402,16 @@ struct Lower<'x, 'a> {
     open_calls: AVec<'a, u32>,
     /// The reads of aliased parameters, by call ([`ir::UserCall::reads`]).
     call_reads: AVec<'a, (u32, ir::CallRead)>,
-    /// The stores of returns before the end, by call
-    /// ([`ir::UserCall::early`]).
-    call_early: AVec<'a, (u32, u32)>,
-    /// The last statement of the function body being inlined with a
-    /// result slot: its final return.
-    fn_last: Option<StmtId>,
     /// [`ir::Module::global_locals`]: the locals `declare_globals` made.
     global_locals: u16,
-    /// `main` returns before its end ([`ir::Module::returns_early`]).
-    returns_early: bool,
-    /// `main`'s own statements, while it is lowered: a `return` in a run
-    /// that is not this one stands inside a branch, where the origin table
-    /// keeps it ([`ir::Module::returns_early`]).
-    main_ids: &'a [StmtId],
+    /// The statements being lowered are `main`'s, or those of a function
+    /// with a `return` before its end, with the origin table: a `return`
+    /// stays where it stands ([`ir::Node::Return`]), and what follows its
+    /// `if` or its loop follows it.
+    keeps_returns: bool,
+    /// What such a `return` does with its value: the function, what its
+    /// caller wants, and the slot ([`Lower::return_value`]).
+    returns_to: (&'a str, Want<'a>, Option<Local<'a>>),
     /// A built-in constant was read ([`ir::Module::reads_builtin_constant`]).
     reads_builtin_constant: bool,
     /// The values made by a read of a built-in constant, each its own
@@ -2176,13 +2161,14 @@ impl<'a> Lower<'_, 'a> {
          * `if` that returns into that `if`'s `else`, so no `Return` is
          * emitted at all except the one appended below. */
         let ids: &'a [StmtId] = &self.ast.stmt_ids[r.indices()];
-        self.main_ids = ids;
+        /* With the origin table a `return` stays a node where it stands
+         * instead, for the Mali shader NIR's nir_lower_returns
+         * (nir/from_ir/cf.rs `lower_returns`). */
+        self.keeps_returns = self.origins;
         self.lower_run("main", ids, Want::Nothing, None, &mut items)?;
-        /* a `return` the flag form took (in a loop, in a branch that
-         * returns on some paths only); one of main's own list ends it,
-         * GLSL removes the code after it, and one in a branch the other
-         * form took stays a node with the origin table */
-        self.returns_early = self.ret.is_some();
+        self.keeps_returns = false;
+        /* one of main's own list is the end of main, the node below */
+        Self::drop_last_return(&mut items);
         /* After the run, so it is reached on every path: an early return
          * still has to store the outputs it wrote. */
         self.store_shadows(&mut items)?;
@@ -2643,6 +2629,15 @@ impl<'a> Lower<'_, 'a> {
                 out.push(self.a, Node::Break)?;
                 Ok(())
             }
+            /* one kept where it stands, in a loop's body: through the
+             * run form, which drops what follows it */
+            Stmt::Return(_) | Stmt::Block(_) | Stmt::If { .. }
+                if self.keeps_returns && contains_return(self.ast, id) =>
+            {
+                let one = self.a.alloc_copy(&[id])?;
+                let (name, want, slot) = self.returns_to;
+                self.lower_run(name, one, want, slot, out).map(|_| ())
+            }
             /* A `return` the run form did not route. `lower_run` handles
              * every `return` at its own level and hands any statement with
              * one inside to the flag form, which is the arm above, so a
@@ -2788,6 +2783,26 @@ impl<'a> Lower<'_, 'a> {
             if matches!(self.instrs.as_slice()[i], Op::StoreLocal { .. } | Op::StoreOutput { .. }) {
                 self.set_origin(ValueId(i as u32), ir::Origin::LoopStep);
             }
+        }
+    }
+
+    /// A `return` where it stands, its place ([`ir::Origin::Return`]) ahead
+    /// of it.
+    fn keep_return(&mut self, out: &mut AVec<'a, Node>) -> R<'a, ()> {
+        let v = self.push_instr(Op::ConstBool([false; 4]))?;
+        self.set_origin(v, ir::Origin::Return);
+        out.push(self.a, Node::Instr(ir::InstrId(v.0)))?;
+        out.push(self.a, Node::Return)?;
+        Ok(())
+    }
+
+    /// The `return` that ends the list `run` of a body goes. Its place
+    /// stays, a constant nothing reads: the record of a call that ended
+    /// with it may count it already ([`ir::UserCall::end`]), and it may be
+    /// all there is of the body.
+    fn drop_last_return(run: &mut AVec<'a, Node>) {
+        if matches!(run.as_slice().last(), Some(Node::Return)) {
+            run.pop();
         }
     }
 
@@ -4846,7 +4861,7 @@ impl<'a> Lower<'_, 'a> {
             let m = self.matrix_value(arg, n, out)?;
             let start = self.instrs.len() as u32;
             let d = self.determinant(&m, n, out)?;
-            self.builtin_origin(name, d, &m[..usize::from(n)], n, start)?;
+            self.builtin_origin(name, d, &m[..usize::from(n)], n, start, 0)?;
             return Ok(d);
         }
         let ids: &[ExprId] = &self.ast.expr_ids[args.indices()];
@@ -4857,7 +4872,7 @@ impl<'a> Lower<'_, 'a> {
             /* the arguments are lowered inside: none recorded */
             let start = self.instrs.len() as u32;
             let f = self.modf(name, ids[0], ids[1], out)?;
-            self.builtin_origin(name, f, &[], 0, start)?;
+            self.builtin_origin(name, f, &[], 0, start, 0)?;
             return Ok(f);
         }
         /* A matrix argument arrives as its N COLUMNS, one operand each, with
@@ -4877,6 +4892,8 @@ impl<'a> Lower<'_, 'a> {
             ty: crate::shaderc::online::ast::SamplerType::new(SamplerDim::D2, SamplerRet::Float, false),
         }; MAX_BUILTIN_OPERANDS];
         let mut n = 0usize;
+        /* the operands the source wrote as a swizzle of a vector, by index */
+        let mut swizzled_ops = 0u32;
         /* where this call's arguments begin: a constant before it is shared */
         let start = self.instrs.len();
         for &e in ids {
@@ -4894,6 +4911,9 @@ impl<'a> Lower<'_, 'a> {
             }
             if n == MAX_BUILTIN_OPERANDS {
                 return Err(self.err(name, "this function call is not lowered yet"));
+            }
+            if self.origins && self.vector_swizzle(e) {
+                swizzled_ops |= 1 << n;
             }
             ops[n] = self.operand(e, want, out)?;
             n += 1;
@@ -4956,16 +4976,20 @@ impl<'a> Lower<'_, 'a> {
             let mut vals = [Src::id(ValueId(0)); MAX_BUILTIN_OPERANDS];
             let mut k = 0;
             let mut width = 0;
-            for o in ops {
+            let mut swizzled = 0u8;
+            for (j, o) in ops.iter().enumerate() {
                 if let Operand::Value { src, comps, .. } = *o {
                     if k == 0 {
                         width = comps;
+                    }
+                    if swizzled_ops >> j & 1 != 0 && k < 8 {
+                        swizzled |= 1 << k;
                     }
                     vals[k] = src;
                     k += 1;
                 }
             }
-            self.builtin_origin(name, r, &vals[..k], width, start)?;
+            self.builtin_origin(name, r, &vals[..k], width, start, swizzled)?;
             self.degrees_product(name, r, start)?;
         }
         match lowered {
@@ -5644,10 +5668,12 @@ impl<'a> Lower<'_, 'a> {
          * callee must leave the callee, not the caller's loop around the
          * call. */
         let caller_ret = self.ret.take();
+        let caller_keeps = (core::mem::take(&mut self.keeps_returns), self.returns_to);
         self.inline_depth += 1;
         self.inlined_calls = true;
         /* the body's own record of its return, apart from a nested call's */
         let outer_rec = (self.last_ret.take(), self.call_refusal.take());
+        let want = self.discarded_value(want, decl, body);
         let r = self.inline_body(name, body, want, ret, out);
         let body_rec = (
             core::mem::replace(&mut self.last_ret, outer_rec.0),
@@ -5663,6 +5689,7 @@ impl<'a> Lower<'_, 'a> {
             self.var_params.pop();
         }
         self.ret = caller_ret;
+        (self.keeps_returns, self.returns_to) = caller_keeps;
         while self.scope.len() > caller_top {
             self.scope.pop();
         }
@@ -5718,8 +5745,6 @@ impl<'a> Lower<'_, 'a> {
                 reads: &[],
                 locals: [0; 2],
                 slot: None,
-                early: &[],
-                ret_flag: None,
                 ret_run: None,
             },
         )?;
@@ -5966,6 +5991,21 @@ impl<'a> Lower<'_, 'a> {
         Ok(())
     }
 
+    /// What the body of a call as a statement (`f();`) gives, for the origin
+    /// table: a function that returns a scalar or a vector before its end
+    /// has its `return_tmp` whatever its caller does with it.
+    #[inline(never)]
+    fn discarded_value(&self, want: Want<'a>, decl: DeclId, body: StmtId) -> Want<'a> {
+        let (Want::Nothing, true, Stmt::Block(r)) = (want, self.origins, *self.ast.stmt(body)) else { return want };
+        let Decl::Function { ret, .. } = *self.ast.decl(decl) else { return want };
+        let plain = !ret.is_array() && !matches!(ret.base, BaseType::Void | BaseType::Mat(..) | BaseType::Struct(_));
+        if plain && returns_early(self.ast, &self.ast.stmt_ids[r.indices()]) {
+            Want::Value(ret.base.slot_width())
+        } else {
+            want
+        }
+    }
+
     /// The body of an inlined function: statements, then the return. `ret`
     /// is the scalar type of the function's return type.
     #[inline(always)]
@@ -6129,29 +6169,16 @@ impl<'a> Lower<'_, 'a> {
         }
         let slot = Local { name: "", id, comps, run, value: None };
         let mut run: AVec<Node> = AVec::new();
-        /* a void function's early return has no store the record could
-         * name ([`ir::UserCall::early`]): it is recorded in the flag form
-         * from the start ([`ir::UserCall::ret_flag`]), whose store of
-         * `true` stands where the return does */
-        if self.origins && matches!(want, Want::Nothing) && self.ret.is_none() {
-            let flag = self.return_flag_local()?;
-            self.ret = Some(RetCtx { flag, slot: Some(slot), want, name, loops: 0 });
-        }
-        /* the record's returns (origins only): the function's last
-         * statement is its final return */
-        let outer_last = core::mem::replace(&mut self.fn_last, ids.last().copied());
+        /* with the origin table each return stays where it stands, as
+         * `main`'s do ([`Lower::keeps_returns`]); the last one is the end of
+         * the body */
+        self.keeps_returns = self.origins;
+        self.returns_to = (name, want, Some(slot));
         let always = self.lower_run(name, ids, want, Some(slot), &mut run);
-        self.fn_last = outer_last;
+        self.keeps_returns = false;
         let always = always?;
+        Self::drop_last_return(&mut run);
         if self.origins {
-            /* a return in a loop or in a branch that returns on some
-             * paths: the flag form's flag is nir_lower_returns' `return`
-             * variable ([`ir::UserCall::ret_flag`]) */
-            if let (Some(ctx), Some(&k)) = (self.ret, self.open_calls.as_slice().last()) {
-                if let Some(c) = self.user_calls.as_mut_slice().get_mut(k as usize) {
-                    c.ret_flag = Some(ctx.flag.id);
-                }
-            }
             self.call_refusal = self.call_refusal.or(match want {
                 Want::Value(_) | Want::Nothing => None,
                 _ => Some("a function that returns a matrix before its end (not built)"),
@@ -6269,26 +6296,39 @@ impl<'a> Lower<'_, 'a> {
                  * returned. */
                 Stmt::Return(value) => {
                     self.return_value(name, value, want, slot, out)?;
-                    /* with the origin table, a return of `main` in a branch
-                     * stays where it stands, for the Mali shader NIR's
-                     * nir_lower_returns (snir/lower_returns.rs); the flag
-                     * form's is `returns_early` */
-                    if self.origins && self.ret.is_none() && name == "main" && !core::ptr::eq(ids, self.main_ids) {
-                        out.push(self.a, Node::Return)?;
-                    }
-                    /* a return before the function's last statement: the
-                     * record's early store ([`ir::UserCall::early`]) */
-                    if self.origins && self.fn_last != Some(id) && !matches!(want, Want::Nothing) {
-                        if let (Some(&k), Some(st)) =
-                            (self.open_calls.as_slice().last(), self.instrs.len().checked_sub(1))
-                        {
-                            self.call_early.push(self.a, (k, st as u32))?;
-                        }
+                    /* the code after it is dead, and is not lowered */
+                    if self.keeps_returns {
+                        self.keep_return(out)?;
+                        return Ok(true);
                     }
                     if let Some(ctx) = self.ret {
                         self.set_flag(ctx.flag, true, out)?;
                     }
                     return Ok(true);
+                }
+                Stmt::Block(r) if self.keeps_returns && contains_return(self.ast, id) => {
+                    let inner: &'a [StmtId] = &self.ast.stmt_ids[r.indices()];
+                    self.push_scope()?;
+                    let always = self.lower_run(name, inner, want, slot, out);
+                    self.pop_scope();
+                    if always? {
+                        return Ok(true);
+                    }
+                }
+                Stmt::If { cond, then_s, else_s } if self.keeps_returns => {
+                    let c = self.value(cond, 1, out)?;
+                    let mut then_items: AVec<Node> = AVec::new();
+                    let t = self.branch_run(name, then_s, want, slot, &mut then_items)?;
+                    let mut else_items: AVec<Node> = AVec::new();
+                    let e = match else_s {
+                        Some(s) => self.branch_run(name, s, want, slot, &mut else_items)?,
+                        None => false,
+                    };
+                    let (then_, else_) = self.commit2(then_items, else_items)?;
+                    out.push(self.a, Node::If { cond: c, then_, else_ })?;
+                    if t && e {
+                        return Ok(true);
+                    }
                 }
                 Stmt::If { cond, then_s, else_s }
                     if !returns_sometimes(self.ast, then_s)
@@ -6338,7 +6378,7 @@ impl<'a> Lower<'_, 'a> {
                  * lowered the second return unconditionally, so it
                  * overwrote the first and the function never returned
                  * 1.0. */
-                _ if contains_return(self.ast, id) => {
+                _ if !self.keeps_returns && contains_return(self.ast, id) => {
                     let flag = match self.ret {
                         Some(c) => c.flag,
                         None => {
@@ -6439,12 +6479,7 @@ impl<'a> Lower<'_, 'a> {
              * here.) This refused "this function returns no value" for
              * every such call whose body returns early until 2026-09-24:
              * dEQP-GLES3 shaders.metamorphic.synthetic.variant_2. */
-            Want::Nothing => {
-                self.call_refusal = Some(
-                    "a function that returns a value before its end, called as a statement (its return_tmp: not built)",
-                );
-                self.evaluate_and_discard(e, out)
-            }
+            Want::Nothing => self.evaluate_and_discard(e, out),
         }
     }
 
@@ -10859,6 +10894,15 @@ impl<'a> Lower<'_, 'a> {
         };
     }
 
+    /// `e` is a swizzle of a vector (`v.xyz`, `v.yzx`): an `ir_swizzle` in
+    /// Mesa's GLSL IR (ast_to_hir.cpp `_mesa_ast_field_selection_to_hir`),
+    /// whatever lanes it names ([`ir::Origin::Builtin`]'s `swizzled`).
+    fn vector_swizzle(&self, e: ExprId) -> bool {
+        let Expr::Field(b, _) = *self.ast.expr(e) else { return false };
+        let t = self.types.of(b);
+        matches!(t.base, BaseType::Vec(_) | BaseType::IVec(_) | BaseType::UVec(_) | BaseType::BVec(_)) && !t.is_array()
+    }
+
     /// Record that `v` is read through a swizzle of `base`, which the
     /// lowering read as `inner`, when GLSL has a `mov` for `base` already
     /// ([`ir::Splat::Chain`]): `base` is an `ir_swizzle` that is not all
@@ -10951,7 +10995,9 @@ impl<'a> Lower<'_, 'a> {
     /// other values, from `start` on, are its steps ([`ir::Origin::Step`];
     /// a constant is no step: a later reader may share it). `width`: the
     /// first argument's components, by the type checker (0 with none).
-    fn builtin_origin(&mut self, name: &str, r: Src, args: &[Src], width: u8, start: u32) -> R<'a, ()> {
+    /// `swizzled`: the arguments the source wrote as a swizzle
+    /// ([`ir::Origin::Builtin`]).
+    fn builtin_origin(&mut self, name: &str, r: Src, args: &[Src], width: u8, start: u32, swizzled: u8) -> R<'a, ()> {
         if !self.origins || r.val.0 < start {
             return Ok(());
         }
@@ -10962,7 +11008,7 @@ impl<'a> Lower<'_, 'a> {
                 self.set_origin(ValueId(v), ir::Origin::Step);
             }
         }
-        self.set_origin(r.val, ir::Origin::Builtin { id, args, width });
+        self.set_origin(r.val, ir::Origin::Builtin { id, args, width, swizzled });
         Ok(())
     }
 
@@ -10997,7 +11043,7 @@ impl<'a> Lower<'_, 'a> {
         let args = self.origin_args(args)?;
         for c in &cols[..usize::from(n.min(4))] {
             if c.val.0 >= start {
-                self.set_origin(c.val, ir::Origin::Builtin { id, args, width });
+                self.set_origin(c.val, ir::Origin::Builtin { id, args, width, swizzled: 0 });
             }
         }
         Ok(cols)
@@ -18935,29 +18981,120 @@ mod origin_tests {
     use std::string::String;
     use std::vec::Vec;
 
-    /// The node tree under `r`, without a `return` of `main` in a branch,
-    /// which only the table keeps (`Lower::lower_run`).
-    fn node_tree(m: &ir::Module<'_>, r: IrRange, top: bool) -> String {
-        let nodes = m.nodes_of(r);
+    /// The node tree under `r`.
+    fn node_tree(m: &ir::Module<'_>, r: IrRange) -> String {
         let mut out = String::new();
-        for (k, n) in nodes.iter().enumerate() {
+        for n in m.nodes_of(r) {
             match *n {
                 Node::Instr(i) => out += &format!("i{} ", i.0),
                 Node::If { cond, then_, else_ } => {
-                    out += &format!(
-                        "if {cond:?} {{ {}}} else {{ {}}} ",
-                        node_tree(m, then_, false),
-                        node_tree(m, else_, false)
-                    )
+                    out += &format!("if {cond:?} {{ {}}} else {{ {}}} ", node_tree(m, then_), node_tree(m, else_))
                 }
-                Node::Loop { body, do_while } => out += &format!("loop {do_while} {{ {}}} ", node_tree(m, body, false)),
+                Node::Loop { body, do_while } => out += &format!("loop {do_while} {{ {}}} ", node_tree(m, body)),
                 Node::Break => out += "break ",
                 Node::Continue => out += "continue ",
-                Node::Return if top && k + 1 == nodes.len() => out += "return ",
-                Node::Return => {}
+                Node::Return => out += "return ",
             }
         }
         out
+    }
+
+    /// `m` holds a `return` ahead of its last node, which only the table
+    /// keeps ([`Lower::keeps_returns`]).
+    fn keeps_a_return(m: &ir::Module<'_>) -> bool {
+        node_tree(m, m.body).matches("return").count() > 1
+    }
+
+    /// The first instruction of `kept` that `flat`, the same stage with its
+    /// returns flattened, does not have in its place, or the first one that
+    /// `flat` has beside them and no flag needs: a store or a load of a
+    /// variable. A constant is compared where it is read, since the front
+    /// end makes it once for a block and the blocks inside; the numbers of
+    /// the other values and of the variables are not compared.
+    fn flattening_adds_more(kept: &ir::Module<'_>, flat: &ir::Module<'_>) -> Option<String> {
+        fn read<'a>(m: &ir::Module<'a>) -> Vec<(&'a Op, String)> {
+            let constant = |op: &Op| matches!(op, Op::ConstF32(_) | Op::ConstI32(_) | Op::ConstBool(_));
+            let text = |op: &Op| {
+                let text = format!("{op:?}");
+                let mut parts = text.split("Id(");
+                let mut out = String::from(parts.next().unwrap_or_default());
+                for part in parts {
+                    let (number, tail) = part.split_once(')').expect("a number in brackets");
+                    let made = m.instrs.get(number.parse::<usize>().expect("a number"));
+                    match made.filter(|o| out.ends_with("Value") && constant(o)) {
+                        Some(c) => out += &format!("({c:?}){tail}"),
+                        None => out += tail,
+                    }
+                }
+                out
+            };
+            m.instrs.iter().filter(|o| !constant(o)).map(|o| (o, text(o))).collect()
+        }
+        let mut kept = read(kept).into_iter().map(|(_, text)| text).peekable();
+        for (op, text) in read(flat) {
+            if kept.next_if_eq(&text).is_none() && !matches!(op, Op::StoreLocal { .. } | Op::LoadLocal { .. }) {
+                return Some(format!("{text} is not {:?}", kept.peek()));
+            }
+        }
+        kept.next()
+    }
+
+    /// The forms of its own a module lowered with the table has, by what it
+    /// holds.
+    fn own_forms(m: &ir::Module<'_>) -> Vec<&'static str> {
+        let one_structure = |u: &ir::UniformDecl<'_>| {
+            let Some((array, _)) = u.name.split_once("[0].") else { return false };
+            let second = format!("{array}[1].");
+            !m.uniforms.iter().any(|o| o.name.starts_with(&second))
+        };
+        let mut forms = Vec::new();
+        for (name, holds) in [
+            /* `Lower::keeps_returns` */
+            ("a return kept where it stands", keeps_a_return(m)),
+            /* `Lower::drop_last_return` */
+            ("the place of the return that ends main", !keeps_a_return(m) && m.origin.contains(&ir::Origin::Return)),
+            /* `Lower::constructed_operand` */
+            ("a constructed matrix's local", m.locals.iter().any(|l| l.name == ir::MATRIX_OPERAND)),
+            /* `ir::RetRun` */
+            ("a returned structure's variables", m.user_calls.iter().any(|c| c.ret_run.is_some())),
+            /* `Lower::uniform_leaf` */
+            ("a select in a uniform array of one structure", m.uniforms.iter().any(one_structure)),
+        ] {
+            if holds {
+                forms.push(name);
+            }
+        }
+        forms
+    }
+
+    /// What `m` stores for inputs and uniforms made up from `seed`, or why
+    /// it cannot be run.
+    fn outcome(m: &ir::Module<'_>, seed: u32) -> Result<String, String> {
+        use crate::shaderc::online::eval::{run, Inputs};
+        let word = |gl_type: u16, k: u32| match gl_type {
+            0x1404 | 0x1405 | 0x8B53..=0x8B59 | 0x8DC6..=0x8DC8 => (k + seed) % 2,
+            _ => (0.125 + 0.25 * ((k * 7 + seed * 3) % 11) as f32).to_bits(),
+        };
+        let mut io: Vec<(ir::IoSlot, [u32; 4])> = m
+            .inputs
+            .iter()
+            .enumerate()
+            .map(|(n, d)| (d.slot(), core::array::from_fn(|k| word(d.gl_type, (n * 4 + k) as u32))))
+            .collect();
+        io.push((ir::IoSlot::FragCoord, [3.5f32, 5.5, 0.25, 1.0].map(f32::to_bits)));
+        io.push((ir::IoSlot::FrontFacing, [seed % 2, 0, 0, 0]));
+        io.push((ir::IoSlot::PointCoord, [0.25f32, 0.75, 0.0, 0.0].map(f32::to_bits)));
+        io.push((ir::IoSlot::VertexId, [seed, 0, 0, 0]));
+        let mut uniforms = std::vec![0u32; usize::from(m.uniform_dwords)];
+        for u in m.uniforms {
+            for k in 0..u32::from(u.dwords) {
+                if let Some(w) = uniforms.get_mut(usize::from(u.dword_off) + k as usize) {
+                    *w = word(u.gl_type, k);
+                }
+            }
+        }
+        let o = run(m, &Inputs { io: &io, uniforms: &uniforms })?;
+        Ok(format!("{:?} {:?} {}", o.stores, o.defined, o.discarded))
     }
 
     /// The stage `src` with the table (Mesa's matrix order, the Mali's).
@@ -19239,46 +19376,18 @@ mod origin_tests {
 
     /// Recording the table changes nothing else of the module, the
     /// precision tables included (docs/notes/mali-shader-nir.md, section
-    /// 4.4), but a `return` of `main` kept in its branch ([`node_tree`])
-    /// and the forms of the test's list, on every stage of every committed
-    /// Mali reference pair, a stage with the local of a matrix constructor a
-    /// product reads ([`Lower::constructed_operand`]) counted apart; and
-    /// `relocate` moves the table with the module. The record of the
-    /// varyings' use (`varying_use.rs`) is made with it and kept alike.
+    /// 4.4), on every stage of every committed Mali reference pair, but in
+    /// the forms only the Mali shader NIR asks for, which are told by what
+    /// the module holds ([`own_forms`]). There the inputs, outputs, uniforms
+    /// and the reflection are still the same, and so are the values the
+    /// stage stores; a stage that keeps a `return` is not run, since the
+    /// evaluator reads a `return` as `main`'s: if that is its only form, it
+    /// has the instructions of the flattened one but the flag's, in the same
+    /// order. And `relocate` moves the table with the module. The record
+    /// of the varyings' use (`varying_use.rs`) is made with it and kept
+    /// alike.
     #[test]
     fn the_table_moves_nothing_else_on_the_reference_pairs() {
-        /* The stages lowered in a form of their own with the table, which
-         * only the Mali shader NIR asks for: a structure result's
-         * `return_tmp` and `retval` runs ([`ir::RetRun`]), a void
-         * function's early return in the flag form, and a uniform array
-         * of one structure read through a select ([`Lower::uniform_leaf`]).
-         * Every one of these moves, and no other. */
-        const OWN_FORMS: &[&str] = &[
-            "deqp_fclres_struct_local_int.frag",
-            "deqp_snfr_fn_struct_nested_fs.frag",
-            "deqp_snfr_fn_struct_struct_vs.vert",
-            "deqp_snfr_ret_outwrite_always_fs.frag",
-            "deqp_snfr_ret_outwrite_dynamic_vs.vert",
-            "deqp_snfr_ret_outwrite_never_fs.frag",
-            "deqp_snfr_struct_return_fs.frag",
-            "deqp_snfr_struct_return_nested_fs.frag",
-            "deqp_snfr_struct_return_vs.vert",
-            "deqp_snrf_nested_fs.frag",
-            "deqp_snrf_nested_vs.vert",
-            "deqp_snrf_return_fs.frag",
-            "deqp_snrf_return_nested_vs.vert",
-            "deqp_snrf_return_vs.vert",
-            "deqp_snrf_struct_fs.frag",
-            "deqp_snrf_struct_vs.vert",
-            "deqp_snrf_void_always_fs.frag",
-            "deqp_snrf_void_always_vs.vert",
-            "deqp_snrf_void_dynamic_fs.frag",
-            "deqp_snrf_void_dynamic_vs.vert",
-            "deqp_snrf_void_never_fs.frag",
-            "deqp_snrf_void_never_vs.vert",
-            "deqp_snsy_light1omni.vert",
-            "deqp_unitype_vsmat3_light.vert",
-        ];
         let mut moved: Vec<String> = Vec::new();
         let dir = concat!(repo_root!(), "/tools/mali/testdata");
         let mut names: Vec<String> = std::fs::read_dir(dir)
@@ -19286,14 +19395,22 @@ mod origin_tests {
             .filter_map(|e| e.ok()?.file_name().into_string().ok()?.strip_suffix(".expect.json").map(String::from))
             .collect();
         names.sort();
-        let (mut stages, mut marked_values, mut constructed) = (0usize, 0usize, 0usize);
-        let mut buf = std::vec![0u8; 4 << 20];
+        let (mut stages, mut marked_values) = (0usize, 0usize);
+        let mut forms: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+        let (mut runs, mut stopped, mut two_forms) = (0usize, 0usize, 0usize);
+        let (mut buf, mut table_buf) = (std::vec![0u8; 4 << 20], std::vec![0u8; 4 << 20]);
         for n in &names {
             for (ext, stage) in [("vert", Stage::Vertex), ("frag", Stage::Fragment)] {
                 let Ok(src) = std::fs::read_to_string(format!("{dir}/{n}.{ext}")) else { continue };
-                let lower = |buf: &mut [u8], origins: bool| -> Result<(String, Vec<ir::Origin>, usize), String> {
+                fn lower<'b>(
+                    buf: &'b mut [u8],
+                    src: &str,
+                    stage: Stage,
+                    origins: bool,
+                    n: &str,
+                ) -> Result<Lowered<'b>, String> {
                     let a = Arena::new(buf);
-                    let text = a.alloc_str(&src).map_err(|_| String::from("scratch"))?;
+                    let text = a.alloc_str(src).map_err(|_| String::from("scratch"))?;
                     let mark = a.used();
                     let l = compile_to_ir_with(&a, stage, text, ir::MatOrder::MesaGlsl, origins)
                         .map_err(|e| format!("{}: {}", e.tok, e.msg))?;
@@ -19306,14 +19423,18 @@ mod origin_tests {
                     let aggs = format!("{:?}", l.module.aggregates);
                     let args = l.module.origin_args.len();
                     let l = relocate(&a, l, text, mark).map_err(|e| String::from(e.msg))?;
-                    assert_eq!(l.module.origin, &before[..], "{n}.{ext}: relocate keeps the table");
-                    assert_eq!(l.module.splat, &splat[..], "{n}.{ext}: relocate keeps the splat table");
-                    assert_eq!(l.module.varying_use, &uses[..], "{n}.{ext}: relocate keeps the varyings' use");
-                    assert_eq!(l.module.local_word, &words[..], "{n}.{ext}: relocate keeps the locals' words");
-                    assert_eq!(l.module.uniform_word, &uwords[..], "{n}.{ext}: relocate keeps the uniforms' words");
-                    assert_eq!(l.module.mesa_prec, &mesa[..], "{n}.{ext}: relocate keeps Mesa's classes");
-                    assert_eq!(format!("{:?}", l.module.aggregates), aggs, "{n}.{ext}: relocate keeps the aggregates");
-                    assert_eq!(l.module.origin_args.len(), args, "{n}.{ext}");
+                    assert_eq!(l.module.origin, &before[..], "{n}: relocate keeps the table");
+                    assert_eq!(l.module.splat, &splat[..], "{n}: relocate keeps the splat table");
+                    assert_eq!(l.module.varying_use, &uses[..], "{n}: relocate keeps the varyings' use");
+                    assert_eq!(l.module.local_word, &words[..], "{n}: relocate keeps the locals' words");
+                    assert_eq!(l.module.uniform_word, &uwords[..], "{n}: relocate keeps the uniforms' words");
+                    assert_eq!(l.module.mesa_prec, &mesa[..], "{n}: relocate keeps Mesa's classes");
+                    assert_eq!(format!("{:?}", l.module.aggregates), aggs, "{n}: relocate keeps the aggregates");
+                    assert_eq!(l.module.origin_args.len(), args, "{n}");
+                    Ok(l)
+                }
+                /* the module without what the table's reader alone reads */
+                fn rest(m: &ir::Module<'_>) -> String {
                     let rest = ir::Module {
                         origin: &[],
                         origin_args: &[],
@@ -19326,20 +19447,64 @@ mod origin_tests {
                         user_calls: &[],
                         nodes: &[],
                         body: IrRange::EMPTY,
-                        ..l.module
+                        ..*m
                     };
-                    Ok((format!("{rest:?} {}", node_tree(&l.module, l.module.body, true)), before, args))
+                    format!("{rest:?} {}", node_tree(m, m.body))
+                }
+                let rows = |r: &reflect::Reflection<'_>| {
+                    let io = format!("{:?} {:?} {:?} {:?}", r.uniforms, r.attribs, r.varyings, r.outputs);
+                    format!("{io} {} {:?} {:?}", r.uniform_dwords, r.blocks, r.block_members)
                 };
-                let without = lower(&mut buf, false);
-                let with = lower(&mut buf, true);
+                let stage_name = format!("{n}.{ext}");
+                let without = lower(&mut buf, &src, stage, false, &stage_name);
+                let with = lower(&mut table_buf, &src, stage, true, &stage_name);
                 match (without, with) {
-                    (Ok((a, none, _)), Ok((b, table, _))) => {
-                        assert!(none.is_empty(), "{n}.{ext}: a table nobody asked for");
-                        assert!(!a.contains(ir::MATRIX_OPERAND), "{n}.{ext}: a local nobody asked for");
-                        if b.contains(ir::MATRIX_OPERAND) {
-                            constructed += 1;
-                        } else if a != b {
-                            moved.push(format!("{n}.{ext}"));
+                    (Ok(a), Ok(b)) => {
+                        let (table, a_r, b_r) = (b.module.origin, a.reflection, b.reflection);
+                        let (a, b) = (&a.module, &b.module);
+                        assert!(a.origin.is_empty(), "{n}.{ext}: a table nobody asked for");
+                        assert!(!keeps_a_return(a), "{n}.{ext}: a return nobody asked for");
+                        assert!(
+                            !a.locals.iter().any(|l| l.name == ir::MATRIX_OPERAND),
+                            "{n}.{ext}: a local nobody asked for"
+                        );
+                        assert_eq!(rows(&a_r), rows(&b_r), "{n}.{ext}: the reflection");
+                        if rest(a) != rest(b) {
+                            let own = own_forms(b);
+                            if own.is_empty() {
+                                moved.push(stage_name);
+                            }
+                            for f in &own {
+                                *forms.entry(f).or_default() += 1;
+                            }
+                            let outside = |m: &ir::Module<'_>| {
+                                format!(
+                                    "{:?} {:?} {:?} {} {} {} {} {} {}",
+                                    m.inputs,
+                                    m.outputs,
+                                    m.uniforms,
+                                    m.uniform_dwords,
+                                    m.uses_discard,
+                                    m.uses_front_facing,
+                                    m.global_locals,
+                                    m.inlined_calls,
+                                    m.reads_builtin_constant
+                                )
+                            };
+                            assert_eq!(outside(a), outside(b), "{n}.{ext}: what the stage shows outside");
+                            if keeps_a_return(b) {
+                                two_forms += usize::from(own.len() > 1);
+                                if own.len() == 1 {
+                                    assert_eq!(flattening_adds_more(b, a), None, "{n}.{ext}: more than the flag");
+                                }
+                            } else {
+                                for seed in 0..3 {
+                                    let (x, y) = (outcome(a, seed), outcome(b, seed));
+                                    runs += usize::from(x.is_ok());
+                                    stopped += usize::from(x.is_err());
+                                    assert_eq!(x, y, "{n}.{ext}: the values, inputs {seed}");
+                                }
+                            }
                         }
                         stages += 1;
                         marked_values += table.iter().filter(|o| **o != ir::Origin::Plain).count();
@@ -19349,11 +19514,11 @@ mod origin_tests {
                 }
             }
         }
-        std::println!(
-            "{stages} stages lowered with and without the table, {constructed} of them with a constructed matrix's \
-             local; {marked_values} values not Plain"
-        );
-        assert_eq!(moved, OWN_FORMS, "the modules that moved with the table");
+        std::println!("{stages} stages lowered with and without the table; {marked_values} values not Plain");
+        std::println!("in a form of their own: {forms:?}; {runs} runs gave the same values, {stopped} stopped alike");
+        std::println!("{two_forms} with a return and another form: their insides are not compared");
+        assert_eq!(moved, [""; 0], "the modules that moved with the table");
+        assert!(runs > stopped, "most of the modules in a form of their own are run");
         assert!(stages > 2000, "the reference pairs are read");
     }
 }

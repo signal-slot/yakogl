@@ -8,12 +8,16 @@
 //! Mesa's `gl_cube` reference (tools/v3d/pi5/gl_cube.clif) has no mip chain,
 //! so the record is compared with it only where the shape is the same
 //! (cube type, sampler wraps); there is no Mesa reference for the chain.
+//! Mesa's cube is seamless (ES 3.0), with wrap R forced to CLAMP_TO_EDGE; an
+//! ES 2.0 build (report-es2) keeps GL's wraps (table71tex.rs `seamless`), so
+//! there wrap R is GL's REPEAT.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d71,shaderc-online,no-shader-table --test v3d71_gl_cube_mip
 //! ```
 //!
 //! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table,report-es2
 #![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online"))]
 
 mod v3d71_clif;
@@ -197,7 +201,13 @@ fn mip_cube_draw() -> (Vec<V3dTfu71Job>, u32, CopyInfo) {
     assert_eq!((f("Image Width"), f("Image Height"), f("Image Depth")), (4, 4, 6));
     assert_eq!(f("Max Level") + 1, 3, "the full level count of 4x4: {tex:x?}");
     assert_ne!(f("Array Stride (64-byte aligned)"), 0, "a cube stride: {tex:x?}");
-    assert_eq!(smp[1..], mesa[0].smp[1..], "sampler wraps etc. as Mesa's cube sampler: {smp:x?}");
+    let mut want = mesa[0].smp;
+    if cfg!(feature = "report-es2") {
+        // SAMPLER_STATE "Wrap R" (bits 54..56): Mesa's 1 (CLAMP), GL's 0 (REPEAT)
+        assert_eq!(bits(&want, 54, 3), 1, "Mesa's seamless wrap R");
+        want[1] &= !(7 << (54 - 32));
+    }
+    assert_eq!(smp[1..], want[1..], "sampler wraps etc. as Mesa's cube sampler: {smp:x?}");
     (jobs, f("Array Stride (64-byte aligned)") * 64, copies[0])
 }
 

@@ -61,6 +61,14 @@ fn programs_are_mesa_s(dir: &str) {
     assert!(bad.is_empty(), "{bad}");
 }
 
+/// A matrix varying the vertex shader writes by column (`v_tbn[0] = t`, a
+/// normal map's tangent space), by lane, on some paths and with a column
+/// read back: one variable, whose columns are its elements.
+#[test]
+fn a_matrix_varying_written_by_column_is_one_variable() {
+    programs_are_mesa_s("matout");
+}
+
 /// A local read once, in a statement with an assignment to the variable its
 /// value is made of (`n + (h = w)`), with one to another block, or with none;
 /// and one read in a `?:`'s condition, in its operand or beside it.
@@ -75,4 +83,13 @@ fn a_local_is_grafted_unless_its_statement_assigns_what_it_reads() {
 #[test]
 fn a_call_in_an_argument_read_twice_is_made_once() {
     programs_are_mesa_s("argcall");
+}
+
+/// A matrix product inside a built-in's argument that the body reads twice or
+/// in an `if`, written there or through a local (`t = m * v; length(max(t, 0.0))`,
+/// `dot(faceforward(m * v, e, i), e)`): each copy reads the product where the
+/// copy is, also in the statement of a call made ahead.
+#[test]
+fn a_product_an_argument_copies_is_read_where_the_copy_is() {
+    programs_are_mesa_s("productread");
 }

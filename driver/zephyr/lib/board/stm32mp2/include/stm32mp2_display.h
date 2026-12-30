@@ -102,7 +102,7 @@ struct yd_mp2_display {
 /* The framebuffer verdict */
 #define YD_MP2_DISPLAY_FB_OK           0u
 #define YD_MP2_DISPLAY_FB_EMPTY        1u /* the end overflows */
-#define YD_MP2_DISPLAY_FB_UNALIGNED    2u /* base not 4 KiB aligned */
+#define YD_MP2_DISPLAY_FB_UNALIGNED    2u /* base not a multiple of the LTDC's 8-byte bus */
 #define YD_MP2_DISPLAY_FB_ABOVE_4G     3u /* LxCFBAR is 32 bits */
 #define YD_MP2_DISPLAY_FB_IMAGE        4u /* overlaps the image, 0xa0000000-0xafffffff */
 #define YD_MP2_DISPLAY_FB_SECURE_LAYER 5u /* overlaps 0xfe800000-0xffffffff */
