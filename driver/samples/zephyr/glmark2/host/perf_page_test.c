@@ -35,6 +35,22 @@ static void expect_words(const char *what, uint32_t page, const struct gm_perf_s
 	}
 }
 
+static void expect_full(const char *what, const struct gm_perf_scene *s, int valid, uint64_t total,
+			uint64_t idle, uint64_t read, uint64_t written, uint64_t mhz)
+{
+	struct gm_perf_page3 p;
+	const int got = gm_perf_page3_full(s, &p);
+
+	if (got != valid || p.total_kcycles != total || p.idle_kcycles != idle || p.read_kib != read ||
+	    p.write_kib != written || p.core_mhz != mhz) {
+		printf("FAIL %s: valid %d: %llu %llu %llu %llu %llu\n", what, got,
+		       (unsigned long long)p.total_kcycles, (unsigned long long)p.idle_kcycles,
+		       (unsigned long long)p.read_kib, (unsigned long long)p.write_kib,
+		       (unsigned long long)p.core_mhz);
+		s_failed = 1;
+	}
+}
+
 int main(void)
 {
 	struct gm_perf_scene s;
@@ -105,6 +121,20 @@ int main(void)
 	s.read_bytes = 586ull * 2u * 1024u * 1024u;   /* 2048 KiB */
 	s.write_bytes = 586ull * 1920000u;            /* 1875 KiB */
 	expect_words("page 3", 3, &s, 0x594b0c03u, 0x27e2352eu, 0x07530800u, 0x00000320u, 1);
+	expect_full("page 3 in full", &s, 1, 13614u, 10210u, 2048u, 1875u, 800u);
+
+	/* page 3 past 16 bits: 10 intervals of 200 ms at 800 MHz (160 000
+	 * kcycles, a half idle), 100 000 KiB read, 70 000 written. The words
+	 * stop at 0xffff; the full values do not */
+	memset(&s, 0, sizeof(s));
+	s.intervals = 10;
+	s.interval_us = 10u * 200000u;
+	s.hi_total_cycles = 800ull * s.interval_us;
+	s.hi_idle_cycles = s.hi_total_cycles / 2u;
+	s.read_bytes = 10ull * 100000u * 1024u;
+	s.write_bytes = 10ull * 70000u * 1024u;
+	expect_words("page 3, saturated", 3, &s, 0x594b0c03u, 0xffffffffu, 0xffffffffu, 0x00000320u, 0);
+	expect_full("page 3, saturated, in full", &s, 1, 160000u, 80000u, 100000u, 70000u, 800u);
 
 	/* page 4: 100 frames; 3 GPU chains (3 per 100 frames), no CPU
 	 * mipmap, 150 waits (150 per 100 frames), 1536 KiB a frame in CPU
@@ -149,6 +179,11 @@ int main(void)
 	s.wait_us = 12345;
 	expect_words("page 1, no frames", 1, &s, 0x594b0c01u, 0u, 0u, 0u, 0);
 	expect_words("page 3, no intervals", 3, &s, 0x594b0c03u, 0u, 0u, 0u, 0);
+	expect_full("page 3 in full, no intervals", &s, 0, 0u, 0u, 0u, 0u, 0u);
+	/* intervals but no HI sums (another page was asked): not valid */
+	s.intervals = 5;
+	s.interval_us = 5000;
+	expect_full("page 3 in full, HI not read", &s, 0, 0u, 0u, 0u, 0u, 0u);
 
 	/* not a page */
 	if (gm_perf_page_words(5, &s, w) != -1) {
