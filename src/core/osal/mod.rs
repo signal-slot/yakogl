@@ -64,6 +64,10 @@ pub const OSAL_MEM_UNCACHED: u32 = 1 << 2;
 /// non-executable maps this read-only and executable (the Mali's panthor
 /// OSAL); the others ignore it.
 pub const OSAL_MEM_GPU_EXEC: u32 = 1 << 3;
+/// Where `gpu_alloc`'s flags hold log2 of the alignment the caller needs of
+/// the block's GPU address (`OSAL_MEM_ALIGN_SHIFT`, five bits; 0: the OSAL's
+/// own is enough). [`gpu_alloc_aligned`] sets it.
+pub const OSAL_MEM_ALIGN_SHIFT: u32 = 8;
 
 /// The longest line glog! hands the OSAL's log(), NUL included
 /// (`OSAL_LOG_LINE_MAX` in gles_osal.h; the test below pins the two). An OSAL
@@ -425,6 +429,15 @@ pub fn gpu_alloc(heap: u64, size: usize, flags: u32, out: &mut OsalGpuMem) -> i3
         Some(refused) if rc != 0 && refused() => gpu_alloc_now(heap, size, flags, out),
         _ => rc,
     }
+}
+
+/// [`gpu_alloc`] of a block whose GPU address is a multiple of `align` bytes
+/// (a power of two; 0 or 1: the OSAL's own alignment is enough). An OSAL that
+/// does not know the request answers with its own alignment, so the caller
+/// checks the address.
+pub fn gpu_alloc_aligned(heap: u64, size: usize, align: u32, flags: u32, out: &mut OsalGpuMem) -> i32 {
+    debug_assert!(align == 0 || align.is_power_of_two(), "an alignment of {align} bytes");
+    gpu_alloc(heap, size, flags | align.max(1).ilog2() << OSAL_MEM_ALIGN_SHIFT, out)
 }
 
 /// [`gpu_alloc`] without the hook: the OSAL's answer as it is.
@@ -849,6 +862,14 @@ mod tests {
             .find_map(|l| l.trim().strip_prefix("#define OSAL_LOG_LINE_MAX"))
             .expect("gles_osal.h defines OSAL_LOG_LINE_MAX");
         assert_eq!(value.trim().parse::<usize>(), Ok(super::OSAL_LOG_LINE_MAX));
+    }
+
+    /// The alignment bits of gpu_alloc's flags are the C header's.
+    #[test]
+    fn alignment_bits_match_the_c_header() {
+        let header = include_str!("../../../include/gles_osal.h");
+        let shift = format!("#define OSAL_MEM_ALIGN_SHIFT {}\n", super::OSAL_MEM_ALIGN_SHIFT);
+        assert!(header.contains(&shift), "gles_osal.h has {shift:?}");
     }
 
     /// Every Zephyr OSAL defines `osal_mem_line` (osal_internal.h) once,
