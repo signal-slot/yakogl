@@ -617,6 +617,23 @@ check "ck jump with the tiled_rt A/B: the message" "exclude each other" "$out"
 run --dry-run --conf CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB=y --conf CONFIG_GLMARK2_GC_TILED_RT=y "$T/ock3" terrain
 rc_is "ck jump with the single-arm knob: refused (exit 2)" 2 "$rc"
 
+# ---- the lane-z mode one-boot A/B (CONFIG_GLMARK2_GC_LANE_Z_MODE_AB, the DK) ------------------
+# the same console with the sample's lane-z arm lines: mode 0, then mode 11
+LZ=$T/lz-console.txt
+sed -e 's/gc_debug_set_tiled_rt(0)/gc_debug_set_lane_z_literals(0)/' \
+    -e 's/gc_debug_set_tiled_rt(1)/gc_debug_set_lane_z_literals(11)/' "$AB" > "$LZ"
+abc --ab-console "$LZ" --commit "$MAIN2"
+rc_is "lz-console: exit 0" 0 "$rc"
+if [ "$(grep -cE "\+lane_z_mode=(0|11)	" <<< "$out")" = 6 ]; then ok "lz-console: six rows"; else bad "lz-console: rows: $out"; fi
+absent "lz-console: no tiled_rt tag" "tiled_rt" "$out"
+check "lz-console: terrain off is mode 0" "terrain	${MAIN2:0:8}+lane_z_mode=0	none	console only, no verdict line	-	console: 90 frames, FPS 9	111.100" "$out"
+check "lz-console: terrain on is the arm line's mode" "terrain	${MAIN2:0:8}+lane_z_mode=11	none	console only, no verdict line	-	console: 100 frames, FPS 10	100.000" "$out"
+check "lz-console: picture line names the mode" "picture: refract ${MAIN2:0:8}+lane_z_mode=11: " "$out"
+abc --ab-slice "$LZ" --commit "$CKFULL" --date 2026-12-23 --out "$CKS/2026-12-23-x2-glmark2-$CKF8"
+rc_is "lz-slice: a DK console is not written as an X2 slice (exit 2)" 2 "$rc"
+check "lz-slice: the message" "lane-z mode A/B console" "$out"
+[ ! -e "$CKS/2026-12-23-x2-glmark2-$CKF8" ] && ok "lz-slice: nothing written" || bad "lz-slice: wrote a directory"
+
 # ---- --ab-slice: the console as a slice directory ----------------------------------------
 FULL=$(printf '%s' "${MAIN2:0:8}" | cut -c1-8)$(printf 'a%.0s' $(seq 32))
 F8=${FULL:0:8}

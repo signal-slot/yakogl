@@ -116,21 +116,26 @@ pub(super) enum Cond<'a> {
     Return,
 }
 
+/// A branch of an item: its list, behind a thin reference. A slice is two
+/// words, so two of them in an item make every item, most of them an
+/// [`L::Instr`], half as large again ([`arm`] makes one).
+pub(super) type Arm<'a> = &'a &'a [L<'a>];
+
 /// The control flow as GLSL IR has it before glsl_to_nir.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum L<'a> {
     Instr(u32),
     If {
         cond: &'a Cond<'a>,
-        then_: &'a [L<'a>],
-        else_: &'a [L<'a>],
+        then_: Arm<'a>,
+        else_: Arm<'a>,
     },
     /// A loop: its body, its continue instructions (a `for` loop's step,
     /// a `do`-`while` loop's test), the `do_while` flag, and whether
     /// `do_lower_jumps` gave it an `execute_flag` ([`lower_jumps`]).
     Loop {
-        body: &'a [L<'a>],
-        cont: &'a [L<'a>],
+        body: Arm<'a>,
+        cont: Arm<'a>,
         do_while: bool,
         flag: bool,
     },
@@ -157,13 +162,12 @@ pub(super) enum L<'a> {
     /// The `if` of a `?:`, `&&` or `||` ([`select`]) of the value `v`:
     /// each branch's statements, then its store of the operand into the
     /// temporary; the value is the temporary's read. The select is behind
-    /// a reference: it is the largest thing an item holds, and a list a
-    /// pass changes is made again ([`Rw`]).
+    /// a reference: it is larger than an item.
     Select {
         v: u32,
         sel: &'a Sel,
-        then_: &'a [L<'a>],
-        else_: &'a [L<'a>],
+        then_: Arm<'a>,
+        else_: Arm<'a>,
     },
     /// The inlined body of a call to the shader's own function, the
     /// `body`-th of user_calls.rs `Calls::bodies`: a function of its own
@@ -226,6 +230,26 @@ pub(super) fn oom<E>(_: E) -> PassError {
 
 fn one<'a, T: Copy>(arena: &Arena<'a>, x: T) -> Result<&'a T, PassError> {
     Ok(&arena.alloc_copy(&[x]).map_err(oom)?[0])
+}
+
+/// The branch of no item.
+const EMPTY: Arm<'static> = &(&[] as &[L<'static>]);
+
+/// `list` as a branch of an item.
+fn arm<'a>(arena: &Arena<'a>, list: &'a [L<'a>]) -> Result<Arm<'a>, PassError> {
+    if list.is_empty() {
+        return Ok(EMPTY);
+    }
+    one(arena, list)
+}
+
+/// The branch a pass made `list` from `old`: `old` itself when the pass
+/// changed nothing.
+fn arm_of<'a>(arena: &Arena<'a>, old: Arm<'a>, list: &'a [L<'a>]) -> Result<Arm<'a>, PassError> {
+    if core::ptr::eq(*old, list) {
+        return Ok(old);
+    }
+    arm(arena, list)
 }
 
 /// The same item: the same kind with the same values, its lists and its
@@ -305,10 +329,104 @@ impl<'a> Rw<'a> {
     }
 }
 
+/// What [`structure`]'s last run left allocated, in bytes, for the test
+/// that bounds it (tests/mali_snir_arena_cftree.rs).
+#[cfg(any(test, feature = "host-test"))]
+pub static HELD: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
 /// The control flow of `m`'s body after `do_if_simplification` and
 /// `opt_flatten_nested_if_blocks` (the module doc), the `return` that
 /// ends `main` left out.
+///
+/// The tree lives until the walk ends, and its lists are made several
+/// times on the way (the nodes' items, the selects', the calls'). So it
+/// is made in what is left of `arena`, from the end downwards, and only
+/// the finished tree is copied to where that room starts ([`pack`]); the
+/// rest of the room goes back.
 pub(super) fn structure<'a>(
+    m: &Module<'_>,
+    k: &[K],
+    uses: &[u16],
+    chain: &[Chain],
+    bodies: &[super::user_calls::Body],
+    arena: &Arena<'a>,
+) -> Result<&'a [L<'a>], PassError> {
+    let room = room(arena)?;
+    let (start, len) = (room.as_ptr() as usize, room.len());
+    let work = Arena::new_top_down(room);
+    let made = make(m, k, uses, chain, bodies, &work);
+    let worked = work.peak();
+    let packed = made.and_then(|tree| {
+        let low = Arena::new(self::room(&work)?);
+        let tree = pack(tree, &low)?;
+        /* where the packed tree ends in the room: a few bytes may be left
+         * out below `low` */
+        Ok((tree, low.base_addr() + low.used() - start))
+    });
+    let kept = packed.as_ref().map_or(0, |x| x.1);
+    let past = arena.at(start.wrapping_sub(arena.base_addr()).wrapping_add(kept));
+    // SAFETY: `past` is the first of the room's `len - kept` bytes above
+    // the packed tree (`low` hands out the room's low end upwards), which
+    // refers to nothing above it: `pack` copies every list, condition and
+    // select. The work above is not read again, and on a refusal nothing
+    // in the room is.
+    unsafe { arena.give_back_room(core::slice::from_raw_parts(past, len - kept), worked) };
+    #[cfg(any(test, feature = "host-test"))]
+    HELD.store(kept, core::sync::atomic::Ordering::Relaxed);
+    Ok(packed?.0)
+}
+
+/// All that is left of `arena`, in whole 8 bytes, for an arena of its own:
+/// [`Arena::rest`] without the fill of a host test's build, which would
+/// touch the whole arena twice in every translation.
+fn room<'a>(arena: &Arena<'a>) -> Result<&'a mut [u8], PassError> {
+    let (ptr, len) = AVec::<u8>::with_capacity(arena, arena.left() & !7).map_err(oom)?.raw();
+    let at = arena.at(ptr.wrapping_sub(arena.base_addr()));
+    // SAFETY: the vector's buffer, which it alone was handed and which it
+    // does not free when it goes. The arena's buffer was lent as
+    // `&mut [u8]`, so each byte of it is a `u8` already.
+    Ok(unsafe { core::slice::from_raw_parts_mut(at, len) })
+}
+
+/// A copy of `list` and of everything under it, each list at its own
+/// length.
+fn pack<'a>(list: &[L<'a>], arena: &Arena<'a>) -> Result<&'a [L<'a>], PassError> {
+    let out = arena.alloc_copy(list).map_err(oom)?;
+    for l in out.iter_mut() {
+        match l {
+            L::If { cond, then_, else_ } => {
+                *cond = pack_cond(cond, arena)?;
+                *then_ = arm(arena, pack(then_, arena)?)?;
+                *else_ = arm(arena, pack(else_, arena)?)?;
+            }
+            L::Loop { body, cont, .. } => {
+                *body = arm(arena, pack(body, arena)?)?;
+                *cont = arm(arena, pack(cont, arena)?)?;
+            }
+            L::Select { sel, then_, else_, .. } => {
+                *sel = one(arena, **sel)?;
+                *then_ = arm(arena, pack(then_, arena)?)?;
+                *else_ = arm(arena, pack(else_, arena)?)?;
+            }
+            L::Call { list, .. } => *list = pack(list, arena)?,
+            L::Instr(_) | L::Break | L::Continue | L::SetFlag(_) | L::Return(_) | L::RetSet | L::JumpFlag => {}
+        }
+    }
+    Ok(out)
+}
+
+/// [`pack`] of a condition.
+fn pack_cond<'a>(c: &Cond<'a>, arena: &Arena<'a>) -> Result<&'a Cond<'a>, PassError> {
+    let c = match *c {
+        Cond::Not(x) => Cond::Not(pack_cond(x, arena)?),
+        Cond::And(x, y) => Cond::And(pack_cond(x, arena)?, pack_cond(y, arena)?),
+        Cond::Ir(_) | Cond::Flag | Cond::Return => *c,
+    };
+    one(arena, c)
+}
+
+/// [`structure`]'s tree, made in `arena` with the lists it was made from.
+fn make<'a>(
     m: &Module<'_>,
     k: &[K],
     uses: &[u16],
@@ -389,7 +507,7 @@ fn returns_in_list<'a>(
         return Ok((list, false));
     }
     let guard = |then_: &'a [L<'a>], else_: &'a [L<'a>]| -> Result<L<'a>, PassError> {
-        Ok(L::If { cond: one(arena, Cond::Return)?, then_, else_ })
+        Ok(L::If { cond: one(arena, Cond::Return)?, then_: arm(arena, then_)?, else_: arm(arena, else_)? })
     };
     let mut progress = false;
     let mut tail: &'a [L<'a>] = &[];
@@ -426,7 +544,8 @@ fn returns_in_list<'a>(
                     }
                     *pred = true;
                 }
-                tail = cons(arena, &[L::Loop { body: b, cont, do_while, flag }], tail)?;
+                let body = arm_of(arena, body, b)?;
+                tail = cons(arena, &[L::Loop { body, cont, do_while, flag }], tail)?;
             }
             L::If { cond, then_, else_ } => {
                 let saved = core::mem::replace(pred, false);
@@ -451,7 +570,8 @@ fn returns_in_list<'a>(
                 }
                 *pred = p || saved;
                 progress |= p;
-                tail = cons(arena, &[L::If { cond, then_: t, else_: e }], tail)?;
+                let (then_, else_) = (arm_of(arena, then_, t)?, arm_of(arena, else_, e)?);
+                tail = cons(arena, &[L::If { cond, then_, else_ }], tail)?;
             }
             _ => tail = cons(arena, &[item], tail)?,
         }
@@ -589,20 +709,20 @@ fn group_list<'a>(
         let l = match list[i] {
             L::If { cond, then_, else_ } => L::If {
                 cond,
-                then_: group_list(then_, bodies, within, arena, depth + 1)?,
-                else_: group_list(else_, bodies, within, arena, depth + 1)?,
+                then_: arm_of(arena, then_, group_list(then_, bodies, within, arena, depth + 1)?)?,
+                else_: arm_of(arena, else_, group_list(else_, bodies, within, arena, depth + 1)?)?,
             },
             L::Loop { body, cont, do_while, flag } => L::Loop {
-                body: group_list(body, bodies, within, arena, depth + 1)?,
-                cont: group_list(cont, bodies, within, arena, depth + 1)?,
+                body: arm_of(arena, body, group_list(body, bodies, within, arena, depth + 1)?)?,
+                cont: arm_of(arena, cont, group_list(cont, bodies, within, arena, depth + 1)?)?,
                 do_while,
                 flag,
             },
             L::Select { v, sel, then_, else_ } => L::Select {
                 v,
                 sel,
-                then_: group_list(then_, bodies, within, arena, depth + 1)?,
-                else_: group_list(else_, bodies, within, arena, depth + 1)?,
+                then_: arm_of(arena, then_, group_list(then_, bodies, within, arena, depth + 1)?)?,
+                else_: arm_of(arena, else_, group_list(else_, bodies, within, arena, depth + 1)?)?,
             },
             other => other,
         };
@@ -776,7 +896,7 @@ fn shape_list<'a>(
                 let mut cond = cond;
                 let mut t = t;
                 if e.is_empty() {
-                    if let Some((&L::If { cond: inner, then_, else_: &[] }, before)) = t.split_last() {
+                    if let Some((&L::If { cond: inner, then_, else_: &&[] }, before)) = t.split_last() {
                         if before.iter().all(|l| matches!(*l, L::Instr(i) if !statement(m, i))) {
                             for l in before {
                                 out.push(arena, *l).map_err(oom)?;
@@ -786,7 +906,8 @@ fn shape_list<'a>(
                         }
                     }
                 }
-                out.push(arena, L::If { cond: one(arena, cond)?, then_: t, else_: e }).map_err(oom)?;
+                let (then_, else_) = (arm(arena, t)?, arm(arena, e)?);
+                out.push(arena, L::If { cond: one(arena, cond)?, then_, else_ }).map_err(oom)?;
             }
             /* the body and the continue instructions apart, as GLSL IR has
              * them (ast_to_hir.cpp:7402-7421) */
@@ -795,6 +916,7 @@ fn shape_list<'a>(
                 let (b, c) = nodes.split_at(nodes.len() - continue_len(m, nodes, do_while));
                 let body = shape_list(m, konsts, uses, chain, b, arena, Some(do_while), depth + 1)?;
                 let cont = shape_list(m, konsts, uses, chain, c, arena, Some(do_while), depth + 1)?;
+                let (body, cont) = (arm(arena, body)?, arm(arena, cont)?);
                 out.push(arena, L::Loop { body, cont, do_while, flag: false }).map_err(oom)?;
             }
             Node::Break => out.push(arena, L::Break).map_err(oom)?,
@@ -953,7 +1075,7 @@ fn selects_of<'a>(
         }
         if let L::Instr(v) = *l {
             if let Some(sel) = select(m, ValueId(v)) {
-                let (then_, else_) = (branch(k, 0)?, branch(k, 1)?);
+                let (then_, else_) = (arm(arena, branch(k, 0)?)?, arm(arena, branch(k, 1)?)?);
                 out.push(arena, L::Select { v, sel: one(arena, sel)?, then_, else_ }).map_err(oom)?;
             }
         }
@@ -1727,12 +1849,13 @@ fn lower_list<'a>(
                  * nir_jump_return): nir_lower_continue_constructs' jump
                  * flag at its head, ahead of the execute flag's store, and
                  * no continue construct ([`L::JumpFlag`]) */
-                let (b, cont) = if matches!(b.last(), Some(L::Return(_))) {
+                let (b, c) = if matches!(b.last(), Some(L::Return(_))) {
                     (cons(arena, &[L::JumpFlag], b)?, &[][..])
                 } else {
-                    (b, cont)
+                    (b, *cont)
                 };
-                out.push(arena, L::Loop { body: b, cont, do_while, flag: own })?;
+                let (body, cont) = (arm_of(arena, body, b)?, arm_of(arena, cont, c)?);
+                out.push(arena, L::Loop { body, cont, do_while, flag: own })?;
             }
             L::If { cond, then_, else_ } => {
                 let (t0, r0) = lower_list(then_, arena, flag, depth + 1)?;
@@ -1841,19 +1964,24 @@ fn lower_list<'a>(
                             let mut x = AVec::new();
                             for n in next {
                                 match *n {
-                                    L::If { cond: &Cond::Flag, then_, else_: &[] } => {
+                                    L::If { cond: &Cond::Flag, then_, else_: &&[] } => {
                                         x.extend_from_slice(arena, then_).map_err(oom)?
                                     }
                                     _ => x.push(arena, *n).map_err(oom)?,
                                 }
                             }
-                            let guard = L::If { cond: one(arena, Cond::Flag)?, then_: x.into_fit(arena), else_: &[] };
+                            let guard = L::If {
+                                cond: one(arena, Cond::Flag)?,
+                                then_: arm(arena, x.into_fit(arena))?,
+                                else_: EMPTY,
+                            };
                             next = arena.alloc_copy(&[guard]).map_err(oom)?;
                             break;
                         }
                     }
                 }
-                out.push(arena, L::If { cond, then_: t, else_: e })?;
+                let (then_, else_) = (arm_of(arena, then_, t)?, arm_of(arena, else_, e)?);
+                out.push(arena, L::If { cond, then_, else_ })?;
                 rest = next;
                 if rec.min != Strength::None {
                     break;
@@ -2089,7 +2217,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                             self.b.load_const(1, &[0])?;
                             rest
                         }
-                        _ => body,
+                        _ => *body,
                     };
                     self.walk(body)?;
                     /* a body that ends in a jump: the continue construct

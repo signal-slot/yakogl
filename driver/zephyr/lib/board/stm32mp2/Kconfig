@@ -155,15 +155,19 @@ config YAKOGL_STM32MP2_GPU_LEVEL_KHZ
 	range 0 2000000
 	depends on YAKOGL_STM32MP2_GPU
 	help
-	  gc_board_power_on sets this level of performance domain 1 before
-	  it switches the GPU's power domain on (soc::stm32mp2::power,
-	  Level::Fixed). OP-TEE refuses a level change while the GPU's supply
+	  The GPU's frequency in kHz; the DK's firmware lists 800000 and
+	  900000. gc_board_power_on sets the level of performance domain 1
+	  for it, which the firmware names in Hz (kHz * 1000,
+	  yd_mp2_gpu_level_of_khz), before it switches the GPU's power
+	  domain on (soc::stm32mp2::power, Level::Fixed). A frequency the
+	  firmware does not list is refused ("gc_power: REFUSED"). OP-TEE refuses a level change while the GPU's supply
 	  is on (stm32_gpu_opp.c), which is why it is set before the power-on;
 	  a boot that finds the domain already on may then be refused, and
 	  the layer resets the board with a "gc_power: REFUSED" line. 0, the
 	  default, sets the level LEVEL_GET found (Level::Current), as every
 	  image always did. The line "gc_power: level <kHz> kHz asked" says an
-	  image was built with another.
+	  image was built with another; the levels of the "powered:" line
+	  are the firmware's, in Hz.
 
 config YAKOGL_STM32MP2_BOOTSTATE
 	bool "STM32MP257F-DK A35: print the firmware's GPU state and the GPU's registers at bring-up"

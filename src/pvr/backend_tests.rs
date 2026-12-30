@@ -526,6 +526,8 @@ struct Platform {
     /// Every kick: the descriptor and the VDM stream words it points at.
     kicks: Vec<(PvrRenderKick, Vec<u32>)>,
     flushed_bytes: usize,
+    /// Every cache invalidation: (address, bytes).
+    invalidated: Vec<(usize, usize)>,
     /// Allocations handed back (`gpu_free`), oldest first.
     frees: Vec<u64>,
     /// What the platform found wrong (a callback cannot panic: it is an
@@ -644,7 +646,9 @@ unsafe extern "C" fn p_cache_flush(cpu: *mut c_void, n: usize) {
     });
 }
 
-unsafe extern "C" fn p_cache_invd(_cpu: *mut c_void, _n: usize) {}
+unsafe extern "C" fn p_cache_invd(cpu: *mut c_void, n: usize) {
+    with_platform(|p| p.invalidated.push((cpu as usize, n)));
+}
 
 unsafe extern "C" fn p_submit(kick: *const c_void, len: usize) -> i64 {
     if len != size_of::<PvrRenderKick>() {
@@ -9165,6 +9169,73 @@ fn pr_frag_pr_for_800x600_rgba8() {
     assert_eq!(k2.frag_pr.spm_scratch_gpu, s);
     assert_eq!(k2.frag_pr.pds_pr_bgnd, p.pds_pr_bgnd);
     assert_eq!(with_platform(|pl| pl.allocations), allocs);
+}
+
+/// The scratch query counts zero, clear-colour and other dwords of the last
+/// filled kick's scratch, after invalidating the CPU cache over it; it
+/// refuses when no kick was filled (the option off) and when the scratch has
+/// no CPU mapping, and submits nothing.
+#[test]
+fn pr_scratch_peek_counts_what_the_scratch_holds() {
+    let rig = Rig::new();
+    let clear = 0xff40_80ffu32;
+    let peek = |clear: u32| {
+        let mut r = PvrBackendPrScratch::default();
+        // SAFETY: a local.
+        let rc = unsafe { pvr_backend_pr_scratch_peek(clear, &mut r) };
+        (rc, r)
+    };
+    pr_frame(&rig, 0);
+    assert_eq!(peek(clear), (-ENOENT, PvrBackendPrScratch::default()), "the option off");
+
+    let k = pr_frame(&rig, 1);
+    let s = rig.b().pr.scratch[0];
+    assert_eq!(s.mem.gpu, k.frag_pr.spm_scratch_gpu);
+    let dwords = 800 * 600;
+    /* the rig's allocations are not zeroed: the scratch reads as its fill */
+    let fill = PvrBackendPrScratch { dwords, other: dwords, first_other_value: 0xa5a5_a5a5, ..Default::default() };
+    assert_eq!(peek(clear), (0, fill));
+    /* zeroed, as the board's OSALs hand it out */
+    mem_write(&s.mem, 0, &vec![0u32; dwords as usize]);
+    let fresh = PvrBackendPrScratch { dwords, zero: dwords, ..Default::default() };
+    assert_eq!(peek(clear), (0, fresh));
+
+    let write = |i: u32, v: u32| mem_write(&s.mem, 4 * i, &[v]);
+    write(3, clear);
+    write(4, clear);
+    write(dwords - 1, clear);
+    write(1000, 0x1111_1111);
+    write(2000, 0x2222_2222);
+    let want = PvrBackendPrScratch {
+        dwords,
+        zero: dwords - 5,
+        clear: 3,
+        other: 2,
+        first_other_index: 1000,
+        first_other_value: 0x1111_1111,
+    };
+    let kicks = rig.kicks().len();
+    with_platform(|p| p.invalidated.clear());
+    assert_eq!(peek(clear), (0, want));
+    assert_eq!(with_platform(|p| p.invalidated.clone()), [(s.mem.cpu as usize, 1_920_000)]);
+    assert_eq!(rig.kicks().len(), kicks, "nothing submitted");
+    /* a clear colour of 0: those count as zero */
+    let (rc, r) = peek(0);
+    assert_eq!((rc, r.zero, r.clear, r.other, r.first_other_index), (0, dwords - 5, 0, 5, 3));
+    // SAFETY: the null case.
+    assert_eq!(unsafe { pvr_backend_pr_scratch_peek(clear, core::ptr::null_mut()) }, -EINVAL);
+
+    /* a later kick with the option off fills nothing: the same scratch */
+    pr_frame(&rig, 0);
+    assert_eq!(peek(clear), (0, want));
+
+    rig.b().pr.scratch[0].mem.cpu = core::ptr::null_mut();
+    assert_eq!(peek(clear), (-EIO, PvrBackendPrScratch::default()), "no CPU mapping");
+    rig.b().pr.scratch[0].mem.cpu = s.mem.cpu;
+
+    /* a new back end has filled nothing */
+    pvr_backend_shutdown();
+    assert_eq!(peek(clear).0, -ENOENT);
 }
 
 /// The partial render's blocks are claimed by the owner lines and given

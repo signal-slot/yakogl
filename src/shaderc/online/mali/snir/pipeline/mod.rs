@@ -93,9 +93,13 @@ mod vs_tests;
 
 pub use blend_shader::{blend, blend_on};
 pub use fs::{fragment, fragment_and_layout, FragmentOptions, LinkedFragment};
+#[cfg(any(feature = "host-test", mali_snir))]
+pub use fs::{fragment_of, link_pair, LinkedPair};
 #[cfg(test)]
 pub use link::link_opts;
 pub use link::{fragment_at_link, link_opts_ahead, vertex_at_link};
+#[cfg(any(feature = "host-test", mali_snir))]
+pub use vs::vertex_of;
 pub use vs::{vertex, vertex_and_samplers};
 
 type R<T> = Result<T, PassError>;
