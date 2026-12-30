@@ -40,7 +40,11 @@ step() {
   fi
   if [ "$pull" -eq 0 ] && ! wanted && ! script_row_wanted "$label" "$@"; then
     ROW_TESTS=
-    lane_skipped "$row_uses" "$ROW_SCOPES" "$label" "$row_key" "$row_needs" "$row_needs_how" "$@"
+    if [ "$FIRST_PHASE" -eq 1 ]; then
+      first_event skip "$row_uses" "$row_key" "$row_needs" "$row_needs_how" "$row_w" "$label" "$@"
+    else
+      lane_skipped "$row_uses" "$ROW_SCOPES" "$label" "$row_key" "$row_needs" "$row_needs_how" "$@"
+    fi
     skip "$label"
     return 0
   fi
@@ -50,6 +54,13 @@ step() {
   # not hold runs after the others (carry.sh); a pulled writer runs here
   if [ -n "$CARRY_FILE" ] && [ "$CARRY_REPLAY" -eq 0 ] && [ "$pull" -eq 0 ] &&
     carry_step "$label" "$row_uses" "$row_key" "$row_needs" "$row_needs_how" "$row_w" "$@"; then
+    return 0
+  fi
+  # YAKOGL_CHECK_FIRST: a row the file does not name runs after those it
+  # names (first.sh). It is a row of this run all the same (STEP_TAKEN).
+  if [ "$FIRST_PHASE" -eq 1 ] && [ "$pull" -eq 0 ] &&
+    first_step "$row_uses" "$row_key" "$row_needs" "$row_needs_how" "$row_w" "$label" "$@"; then
+    [ -n "${YAKOGL_CHECK_PLAN-}${YAKOGL_CHECK_INPUT_KEYS-}" ] || { [ -n "$ONLY" ] && ! [[ "$label" =~ $ONLY ]]; } || STEP_TAKEN=1
     return 0
   fi
   # --only: a row whose title does not match is left out, unless a matching
