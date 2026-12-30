@@ -13,20 +13,27 @@ board sessions are the repository's GitHub issues.
 
 ## How a change reaches main
 
-main moves only through pull requests: a topic branch, a pull request, the
-CI, a review, then the merge. Never push main by hand.
+main moves only through pull requests: a topic branch, a pull request, a
+review, then the merge; the long check runs afterwards, on main (the owner,
+2026-12-29; docs/ci.md, section 10). Never push main by hand.
 
 1. Locally, run only the tests you added or changed (`cargo test --test
-   <name>` with the feature sets in that test's header) and `cargo fmt
-   --check` on the files you touched. Do not run `tools/check.sh` locally,
-   in any mode: the CI gate is the check. The one exception is a task whose
+   <name>`) and `cargo fmt --check` on the files you touched. Run each such
+   test in every feature set that builds it, not only the sets its header
+   names: the whole-suite rows build it too (the `suite:` blocks of
+   `check.rows` and the "every tests/ target" rows of `tests/check.rows`),
+   among them the `report-es2` sets. A break may show only hours after the
+   landing: on 2026-12-30 two landed tests failed in a `report-es2` set
+   because their authors had run only the sets named in the header. Do not
+   run `tools/check.sh` locally,
+   in any mode: the CI runs the gate. The one exception is a task whose
    stated purpose is a gate walk (an acceptance run of the gate itself).
    Before a push, also run `python3 -I tools/source_rules.py`,
    `tools/gate/rows/licence-audit.sh` and, on the commits, `python3 -I
    tools/release/redaction-scan.py --since origin/main HEAD` (exit 0 or 3 is
    clean). That scan reads what the new commits and their messages bring,
    not the whole tree; the gate and the release scan the tree.
-2. Open the pull request. The CI is the gate: `.github/workflows/gate.yml`
+2. Open the pull request. The CI runs the gate: `.github/workflows/gate.yml`
    runs `tools/check.sh --no-clippy --stop-at-failure --changed <merge
    base>` on the pull request (the merge of the branch into main; no row
    starts after the first failed one), the rows the landings since the last
@@ -54,7 +61,23 @@ CI, a review, then the merge. Never push main by hand.
    an existing one; that pull request gets the gate on runners A, B and C
    and lands as described here (docs/ci.md, section 3.5).
 3. The review reads the commit; it runs no check.
-4. Merge when the CI is green and the review approves.
+4. Merge when the review approves: an approved change lands at once. The
+   merge does not wait for the pull request's gate run.
+5. The verdict comes afterwards, from the push run of `gate.yml` on main
+   (docs/ci.md, section 10). It checks main's newest tip, one run at a
+   time, so one run may cover several landings; look at the run whose range
+   holds yours. It runs the rows the landings reach and no clippy row; the
+   nightly run on main runs every row, clippy too. A red row is not run
+   again by itself, so a later green push run does not say that main is
+   green: the open `nightly-red` issue says that main is red.
+6. When that run is red because of your change, the change is reverted and
+   made again. Only the change that broke main is reverted, not the others
+   that landed.
+
+While main is red (a `tools/check.sh` row fails on main's tip, or the
+nightly gate failed), the only work is the fix that makes main green: no
+other pull request is opened, made again or re-run until main is green
+again (the owner, 2026-12-02).
 
 ## The gate: `tools/check.sh`
 
@@ -88,7 +111,7 @@ pull request (step 1 above).
     pass, and the failed rows are named again at the end. A row left may
     hide a second failure: the next run shows it.
   The pull-request gate uses `--no-clippy --stop-at-failure --changed` and
-  the nightly the bare run; neither `--quick` nor `--local` is the landing gate.
+  the nightly the bare run; CI runs neither `--quick` nor `--local`.
 - The full run checks formatting, clippy (no warnings), the tests in every
   feature configuration, the C check programs, the generated files, the
   product archives, the Python tools, and the Zephyr image builds. On a CI
