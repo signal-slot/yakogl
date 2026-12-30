@@ -10,9 +10,14 @@
 //! `Fs::grafted`), so `tests/mali_locals.rs`'s survey stays under its
 //! 240 KiB.
 //!
-//! No byte-compare passes yet. random.79's reference
+//! random.79's reference
 //! (`tools/mali/testdata/deqp_newtext_values_random79`, Mesa 26.2.1's G610
-//! drm-shim, `--zero-uniforms`; `tests/mali_deqp_d/mali_deqp_newtext.rs` keeps it) was
+//! drm-shim, `--zero-uniforms`; `tests/mali_deqp_d/mali_deqp_newtext.rs` keeps it)
+//! is byte-equal on the shader NIR path (its `values_random79`). The old walks
+//! (`mali-old-walks`) still refuse it, with `TooManyValues`' text; this file
+//! has no byte-compare of its own.
+//!
+//! The old walks' history: past the two tables it was
 //! refused next with "an integer or boolean value" (the vsuniarr2
 //! compare-chain IntValue, `nir.rs` `vs_chain_step`, plan #377
 //! lower-vsuniarr2-rest). Since plan #494 fix-vs-chain-member16 the chain
@@ -21,12 +26,15 @@
 //! statements leaves its tree in the order until DCE), whose refusal has
 //! the front end's `TooManyValues` text. Since plan #494 fix-vs-nodetable
 //! the tree a statement replaces leaves that table (nir/nodes.rs
-//! `Nir::leave`), and the shader stops behind it at "an integer or boolean
-//! value" again (a vertex bool chain no model takes);
-//! [`random79_is_past_the_tables`] pins that it meets no table.
-//! random.3 has no reference and no pair in the tree: `gl_ref.py` cannot
-//! draw its struct sampler members (spike-res2-3), and its pair is in no
-//! committed log. So the tables themselves are checked with made shaders
+//! `Nir::leave`), and the shader stopped behind it at "an integer or boolean
+//! value" again (a vertex bool chain no model took).
+//! [`random79_is_past_the_tables`] pins that the refusal is a gap and not the
+//! locals table's.
+//! random.3 had no pair and no reference when this file was made
+//! (spike-res2-3); both are now `tools/mali/testdata/deqp_snir_scratch_r3`.
+//! The shader NIR path does not byte-compare it yet: it does not fit the
+//! product's scratch (`tests/mali_snir/routegap.rs` pins that). So the
+//! tables themselves are checked here with made shaders
 //! that need more than the old ones and compile: [`many_values_compile`],
 //! [`many_locals_compile`], and the new caps.
 //!
