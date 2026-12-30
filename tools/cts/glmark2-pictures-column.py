@@ -62,6 +62,11 @@ as the i.MX8MP; probes are framebuffer values) and names each commit with the
 scenes and records it covers. Run it only when the by-eye verdicts of every
 scene are in docs/notes/imx8mp-glmark2-pictures-by-eye.md.
 
+A column named in LEFT_OUT has no row for the scenes listed there (its board's looked-at run
+drew them wrong, so they are no reference): the column has the other scenes' lines only, a run's
+line for a left-out scene is dropped, and a row for one is refused. Remove the scene from
+LEFT_OUT in the change that adds its row.
+
 Refused (exit 1): a header text without the commit and the record, a commit
 that is not 8 hex digits, a record that is neither under records/ nor an
 existing tools/cts/log/<slice>, a missing,
@@ -100,6 +105,9 @@ ROOT = os.path.dirname(os.path.dirname(HERE))  # the checkout's root: slice path
 TALLY = os.path.join(HERE, "common-tally.py")
 SCENES = 33
 NOT_WHOLE_BOARD = ("host", "mali")  # black by design; partial
+# scenes a board drew wrong when its pictures were looked at: no row, so "no reference"
+# imx8mn shadow: tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures
+LEFT_OUT = {"imx8mn": ("[shadow] <default>",)}
 HEADER_COLUMN_RE = re.compile(r"# ([a-z][a-z0-9_-]*):")
 REDACT_RE = re.compile(r"([0-9]{1,3}\.){3}[0-9]{1,3}|/home/|/dev/tty|/Users/")
 COMMIT_RE = re.compile(r"(?<![0-9a-f])[0-9a-f]{8}(?![0-9a-f])")
@@ -243,6 +251,15 @@ def reference_order(lines, column):
     return host if host else [scene_of(lines[i]) for i in column_parts(lines, column)[1]]
 
 
+def column_order(lines, column):
+    """the scenes the column must have, in order: reference_order() without its LEFT_OUT ones"""
+    return [s for s in reference_order(lines, column) if s not in LEFT_OUT.get(column, ())]
+
+
+def column_size(column):
+    return SCENES - len(LEFT_OUT.get(column, ()))
+
+
 def redaction(text, what):
     m = REDACT_RE.search(text)
     if m:
@@ -278,7 +295,7 @@ def check_imx8mp_header(header):
                       "'framebuffer' (UART) or 'KVM-approximate'")
 
 
-def check_scenes(scenes, order):
+def check_scenes(scenes, order, size=SCENES):
     seen = set()
     for s in scenes:
         if s in seen:
@@ -292,8 +309,8 @@ def check_scenes(scenes, order):
         raise Refused("scene(s) not in the table's order: %s" % "; ".join(extra))
     if scenes != order:
         raise Refused("scenes are not in the host column's order")
-    if len(scenes) != SCENES:
-        raise Refused("%d scenes, not %d" % (len(scenes), SCENES))
+    if len(scenes) != size:
+        raise Refused("%d scenes, not %d" % (len(scenes), size))
 
 
 def check_table(lines, column):
@@ -301,15 +318,15 @@ def check_table(lines, column):
     head, rows = column_parts(lines, column)
     if len(head) != 1:
         raise Refused("%d '# %s:' header lines, not 1" % (len(head), column))
-    if len(rows) != SCENES:
-        raise Refused("%d '%s |' lines, not %d" % (len(rows), column, SCENES))
+    if len(rows) != column_size(column):
+        raise Refused("%d '%s |' lines, not %d" % (len(rows), column, column_size(column)))
     check_header(lines[head[0]], column)
     prov = 0
     for i in rows:
         redaction(lines[i], "line %d" % (i + 1))
         if row_parts(lines[i])[3] is not None:
             prov += 1
-    check_scenes([scene_of(lines[i]) for i in rows], reference_order(lines, column))
+    check_scenes([scene_of(lines[i]) for i in rows], column_order(lines, column), column_size(column))
     return prov
 
 
@@ -340,7 +357,8 @@ def check_all(table, lines):
             print("glmark2-pictures-column: refused: column %s: %s" % (column, e), file=sys.stderr)
             bad += 1
             continue
-        print("glmark2-pictures-column: %s: %s ok (%d lines, %d with provenance)" % (table, column, SCENES, prov))
+        print("glmark2-pictures-column: %s: %s ok (%d lines, %d with provenance)"
+              % (table, column, column_size(column), prov))
     return 1 if bad else 0
 
 
@@ -455,7 +473,7 @@ def main(argv):
             prov = check_table(lines, column)
             head, _ = column_parts(lines, column)
             print("glmark2-pictures-column: %s: %s ok (%d lines, %d with provenance, header %s)"
-                  % (table, column, SCENES, prov, lines[head[0]][:60] + "..."))
+                  % (table, column, column_size(column), prov, lines[head[0]][:60] + "..."))
             return 0
 
         if "--header" in opt:
@@ -477,8 +495,8 @@ def main(argv):
             order = reference_order(lines, column)
             got = dump_rows(opt["--dumps"], column, order, override)
             head, rows = column_parts(lines, column)
-            if len(head) != 1 or len(rows) != SCENES:
-                raise Refused("the table's %s column is not 1 header and %d lines" % (column, SCENES))
+            if len(head) != 1 or len(rows) != column_size(column):
+                raise Refused("the table's %s column is not 1 header and %d lines" % (column, column_size(column)))
             out = list(lines)
             for i in rows:
                 if scene_of(lines[i]) in got:
@@ -487,7 +505,7 @@ def main(argv):
                 redaction(out[i], "a picture line")
             check_table(out, column)
             print("glmark2-pictures-column: %d of %d %s rows replaced from the dump records"
-                  % (len(got), SCENES, column), file=sys.stderr)
+                  % (len(got), column_size(column), column), file=sys.stderr)
             return finish(out, trailing, opt, False, column)
 
         # a console run
@@ -505,8 +523,8 @@ def main(argv):
         head, rows = column_parts(lines, column)
         if len(head) != 1:
             raise Refused("the table has %d '# %s:' header lines, not 1" % (len(head), column))
-        if len(rows) != SCENES:
-            raise Refused("the table's %s column has %d lines, not %d" % (column, len(rows), SCENES))
+        if len(rows) != column_size(column):
+            raise Refused("the table's %s column has %d lines, not %d" % (column, len(rows), column_size(column)))
         header = lines[head[0]]
         if "--header-text" in opt:
             text = opt["--header-text"]
@@ -516,10 +534,11 @@ def main(argv):
             header = "# %s: %s" % (column, text)
             check_header(header, column)
 
-        new = [l + " | %s | %s" % (commit, record) for l in run_tally(pos[2], column)]
+        new = [l + " | %s | %s" % (commit, record) for l in run_tally(pos[2], column)
+               if scene_of(l) not in LEFT_OUT.get(column, ())]
         for l in new:
             redaction(l, "a picture line")
-        check_scenes([scene_of(l) for l in new], reference_order(lines, column))
+        check_scenes([scene_of(l) for l in new], column_order(lines, column), column_size(column))
         out = list(lines)
         out[head[0]] = header
         for i, l in zip(rows, new):
@@ -535,7 +554,7 @@ def main(argv):
 def finish(out, trailing, opt, check, column):
     result = "\n".join(out) + ("\n" if trailing else "")
     if check:  # --check with a run: validate only, write nothing
-        print("glmark2-pictures-column: the new %s column is sound (%d lines)" % (column, SCENES))
+        print("glmark2-pictures-column: the new %s column is sound (%d lines)" % (column, column_size(column)))
     elif "--in-place" in opt:
         with open(opt["table"], "w", encoding="utf-8", newline="") as f:
             f.write(result)

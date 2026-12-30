@@ -94,9 +94,10 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 BOARD_SH = os.path.join(REPO, "tools", "board.sh")
-BOARDS = ("am62p", "pi4", "imx8mp", "x2", "pi5", "reterminal")
+BOARDS = ("am62p", "pi4", "imx8mp", "x2", "pi5", "reterminal", "imx8mn")
 # The Armadillo-X2 carries the i.MX8MP's GC7000UL: its glmark2 pictures are judged against the
-# imx8mp column of glmark2-pictures.txt (a column named x2 maps there too)
+# imx8mp column of glmark2-pictures.txt (a column named x2 maps there too). The i.MX 8M Nano
+# (imx8mn) is judged against its own column, so it has no entry here
 PICTURE_COLUMN = {"x2": "imx8mp", "reterminal": "pi4"}   # the reTerminal is a CM4: the Pi 4 column
 RUN_RE = re.compile(r"^[0-9]{8}-[0-9]{4}-(.+)-([0-9a-f]{8}|probe)$")
 
@@ -1155,7 +1156,7 @@ def diff(prev, now):
     return lines
 
 
-USAGE = ("usage: common-tally.py <am62p|pi4|reterminal|imx8mp|x2|pi5> <outdir> | --row LABEL=<rundir>... "
+USAGE = ("usage: common-tally.py <am62p|pi4|reterminal|imx8mp|x2|pi5|imx8mn> <outdir> | --row LABEL=<rundir>... "
          "[--prev <outdir> | --prev-row LABEL=<rundir>...] | --self-test | "
          "--gm-table <console|rundir> | --gm-diff <A> <B> | "
          "--gm-pictures <console|rundir> <column> [--table <file>] | "

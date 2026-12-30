@@ -12,7 +12,7 @@
 # header from these fields). A row without them is from an older run named in its header.
 #
 # The column is the board the run was made on (am62p, pi4, imx8mp; mali, the NanoPC-T6's
-# Mali-G610 under its Armbian; mp2, the STM32MP257F-DK), or host (the host harness, tools/hostharness/glmark2). The
+# Mali-G610 under its Armbian; mp2, the STM32MP257F-DK; imx8mn, the i.MX 8M Nano EVK), or host (the host harness, tools/hostharness/glmark2). The
 # value is a glmark2 image's picture line
 # (driver/docs/glmark2.md, "The picture value"); `common-tally.py --gm-picture-lines
 # <console> <column>` prints a console's lines in this form. A board's picture is judged
@@ -307,3 +307,46 @@ animated mp2 | [buffer] columns=200:interleave=true:update-dispersion=0.9:update
 animated mp2 | [jellyfish] <default>
 animated mp2 | [terrain] <default>
 animated mp2 | [refract] <default>
+# animated imx8mn: the scenes that draw by elapsed time and whose probes moved beyond the tolerance
+# between two of this board's runs: desktop shadow, terrain and refract between runs 1 and 2 of
+# tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures; desktop blur, buffer subdata and
+# jellyfish between that column and tools/cts/log/2026-12-30-imx8mn-glmark2-59b844ac.
+animated imx8mn | [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4
+animated imx8mn | [desktop] effect=shadow:windows=4
+animated imx8mn | [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata
+animated imx8mn | [jellyfish] <default>
+animated imx8mn | [terrain] <default>
+animated imx8mn | [refract] <default>
+# imx8mn: looked at by eye on the NXP i.MX 8M Nano EVK (GC7000UL rev 0x6203), one frame dump a scene over the serial console, origin/main 67fab7af, slice tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures (a verdict a scene in its cases.tsv). Each row's line is from the console of the run whose frame was judged: console.txt for scenes 3, 5, 18, 20, 22, 26, 29, 30, 32 and 33 of the table's order, console-3.txt for scene 1, console-2.txt for the other 21. [shadow] is left out: it drew wrong. The probes are framebuffer values, alpha ff.
+imx8mn | [build] use-vbo=false | 800x600; probes c a4a4a4ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 e7cb, crc16q 7359; mean 12 12 12; black no | 67fab7af | tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures
+imx8mn | [build] use-vbo=true | 800x600; probes c a4a4a4ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 cdb7, crc16q 0b66; mean 12 12 12; black no | 67fab7af | tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures
+imx8mn | [texture] texture-filter=nearest | 800x600; probes c 313131ff, tl 181a1aff, tr 000000ff, bl 040404ff, br 000000ff; crc16 5d18, crc16q 488d; mean 14 14 14; black no | 67fab7af | tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures
+imx8mn | [texture] texture-filter=linear | 800x600; probes c 2e2f30ff, tl 181a1aff, tr 000000ff, bl 040404ff, br 000000ff; crc16 e295, crc16q ddb8; mean 14 14 14; black no | 67fab7af | tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures
+imx8mn | [texture] texture-filter=mipmap | 800x600; probes c 2e2e2fff, tl 1b1d1dff, tr 000000ff, bl 050404ff, br 000000ff; crc16 2c9a, crc16q 36d5; mean 14 14 14; black no | 67fab7af | tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures
+imx8mn | [shading] shading=gouraud | 800x600; probes c 0000c9ff, tl 000000ff, tr 000000ff, bl 000010ff, br 000090ff; crc16 15f0, crc16q b33c; mean 0 0 17; black no | 67fab7af | tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures
+imx8mn | [shading] shading=blinn-phong-inf | 800x600; probes c 1919baff, tl 000000ff, tr 000000ff, bl 191924ff, br 19198cff; crc16 3b04, crc16q 9573; mean 5 5 18; black no | 67fab7af | tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures
+imx8mn | [shading] shading=phong | 800x600; probes c 0505a2ff, tl 000000ff, tr 000000ff, bl 050586ff, br 0505bfff; crc16 1595, crc16q c6ee; mean 1 1 28; black no | 67fab7af | tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures
+imx8mn | [shading] shading=cel | 800x600; probes c 009900ff, tl 000000ff, tr 000000ff, bl 009900ff, br 009900ff; crc16 591a, crc16q c6b5; mean 0 25 0; black no | 67fab7af | tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures
+imx8mn | [bump] bump-render=high-poly | 800x600; probes c a3a3a3ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 99d5, crc16q 8b87; mean 15 15 15; black no | 67fab7af | tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures
+imx8mn | [bump] bump-render=normals | 800x600; probes c a8a8a8ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 9ba1, crc16q d81f; mean 15 15 15; black no | 67fab7af | tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures
+imx8mn | [bump] bump-render=height | 800x600; probes c 989898ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 033f, crc16q e755; mean 15 15 15; black no | 67fab7af | tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures
+imx8mn | [effect2d] kernel=0,1,0;1,-4,1;0,1,0; | 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 00e6, crc16q e900; mean 0 0 1; black no | 67fab7af | tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures
+imx8mn | [effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1; | 800x600; probes c ffffffff, tl ffffffff, tr ffffffff, bl ffffffff, br ffffffff; crc16 4311, crc16q c3f1; mean 231 233 221; black no | 67fab7af | tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures
+imx8mn | [pulsar] light=false:quads=5:texture=false | 800x600; probes c 700170ff, tl 5b0313ff, tr 000000ff, bl 000000ff, br 801b4dff; crc16 992a, crc16q 8184; mean 47 32 45; black no | 67fab7af | tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures
+imx8mn | [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4 | 800x600; probes c ffffffff, tl 919191ff, tr c0c0c0ff, bl ffffffff, br ffffffff; crc16 ddd2, crc16q b307; mean 204 210 190; black no | 67fab7af | tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures
+imx8mn | [desktop] effect=shadow:windows=4 | 800x600; probes c ffffffff, tl 919191ff, tr 525252ff, bl ffffffff, br ffffffff; crc16 7c69, crc16q ea4b; mean 199 204 185; black no | 67fab7af | tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures
+imx8mn | [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map | 800x600; probes c c9e4f4ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 f3c6, crc16q 646c; mean 41 56 65; black no | 67fab7af | tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures
+imx8mn | [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata | 800x600; probes c e1f0f9ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 8f9d, crc16q b02f; mean 42 57 66; black no | 67fab7af | tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures
+imx8mn | [buffer] columns=200:interleave=true:update-dispersion=0.9:update-fraction=0.5:update-method=map | 800x600; probes c bbddf1ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 f778, crc16q 9c34; mean 41 56 65; black no | 67fab7af | tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures
+imx8mn | [ideas] speed=duration | 800x600; probes c 2b223cff, tl 010101ff, tr 010101ff, bl 000000ff, br 010101ff; crc16 bea6, crc16q e1db; mean 5 4 7; black no | 67fab7af | tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures
+imx8mn | [jellyfish] <default> | 800x600; probes c 342f46ff, tl 578ef9ff, tr 454234ff, bl 3358c8ff, br 3358c8ff; crc16 c4d3, crc16q 4154; mean 68 99 184; black no | 67fab7af | tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures
+imx8mn | [terrain] <default> | 800x600; probes c 717a1aff, tl 505111ff, tr 758c22ff, bl 667719ff, br 6b8b1dff; crc16 6ad0, crc16q 16a3; mean 120 130 45; black no | 67fab7af | tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures
+imx8mn | [refract] <default> | 800x600; probes c 533251ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 30ae, crc16q 39e4; mean 24 20 33; black no | 67fab7af | tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures
+imx8mn | [conditionals] fragment-steps=0:vertex-steps=0 | 800x600; probes c 000000ff, tl 000000ff, tr fdfdfdff, bl fefefeff, br f9f9f9ff; crc16 af19, crc16q da2c; mean 56 56 56; black no | 67fab7af | tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures
+imx8mn | [conditionals] fragment-steps=5:vertex-steps=0 | 800x600; probes c 000000ff, tl 000000ff, tr c1c1c1ff, bl eaeaeaff, br 474747ff; crc16 af1a, crc16q 09c0; mean 49 49 49; black no | 67fab7af | tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures
+imx8mn | [conditionals] fragment-steps=0:vertex-steps=5 | 800x600; probes c 000000ff, tl 030303ff, tr fdfdfdff, bl fefefeff, br f9f9f9ff; crc16 f1d8, crc16q a382; mean 54 54 54; black no | 67fab7af | tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures
+imx8mn | [function] fragment-complexity=low:fragment-steps=5 | 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 f937, crc16q ac27; mean 53 53 53; black no | 67fab7af | tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures
+imx8mn | [function] fragment-complexity=medium:fragment-steps=5 | 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 abbb, crc16q 973c; mean 54 54 54; black no | 67fab7af | tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures
+imx8mn | [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5 | 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 dc27, crc16q e646; mean 54 54 54; black no | 67fab7af | tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures
+imx8mn | [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5 | 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 e370, crc16q e1be; mean 54 54 54; black no | 67fab7af | tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures
+imx8mn | [loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5 | 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 714c, crc16q 5987; mean 54 54 54; black no | 67fab7af | tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures
