@@ -39,5 +39,5 @@ generations:
     # gets them from setup-gate-host.sh --install; this line brings an existing
     # generation up to date. Drop it once a rebuilt image carries them.
     - sudo apt-get install -y --no-install-recommends mtools dosfstools
-    - sudo rm -rf ~/.cache/yakogl/tmp ~/actions-runner/_work ~/actions-runner/_diag ~/runner.log
+    - sudo rm -rf ~/.cache/yakogl/tmp ~/actions-runner*/_work ~/actions-runner*/_diag ~/runner.log
     - sudo fstrim -v /

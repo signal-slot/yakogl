@@ -27,8 +27,9 @@ Prints two lines for $GITHUB_OUTPUT, and the reason as a notice on stderr:
 args is `--no-clippy --changed <base>`, or `--no-clippy` alone, every row,
 when there is no such run, the API cannot be read, or the base is not an
 ancestor of the pushed commit in this clone. Clippy is the nightly's
-(docs/ci.md, 3.1a). deps says whether tools/cts/deps.toml changed in the same
-range (the job `image`); true when the range is not known.
+(docs/ci.md, 3.1a). deps says whether tools/cts/deps.toml or
+tools/env/runner-update.sh changed in the same range (the job `image`); true
+when the range is not known.
 
 --head is the pushed commit, $GITHUB_SHA by default. Reads GITHUB_API_URL,
 GITHUB_REPOSITORY, GITHUB_RUN_ID and GH_TOKEN (`actions: read`). get() is the
@@ -44,6 +45,8 @@ import sys
 import urllib.request
 
 DEPS = "tools/cts/deps.toml"
+# a change of one of these makes the machine image's next generation
+IMAGE = (DEPS, "tools/env/runner-update.sh")
 JOB = "check"
 # the step of gate.yml that succeeds when check.sh reached its summary
 RAN_STEP = "every picked row has a verdict (the next push run starts from here)"
@@ -84,8 +87,8 @@ def git(*args):
     return subprocess.run(("git",) + args, capture_output=True, text=True)
 
 
-def blob(commit):
-    return git("rev-parse", "--verify", "--quiet", "%s:%s" % (commit, DEPS)).stdout
+def blobs(commit):
+    return [git("rev-parse", "--verify", "--quiet", "%s:%s" % (commit, f)).stdout for f in IMAGE]
 
 
 def find_base(head):
@@ -111,8 +114,8 @@ def main(argv):
     ap.add_argument("--head", default=os.environ.get("GITHUB_SHA", "HEAD"))
     head = ap.parse_args(argv).head
     base, why = find_base(head)
-    # the file's blob ids: the job `push-range` has a clone without contents
-    deps = base is None or blob(base) != blob(head)
+    # the files' blob ids: the job `push-range` has a clone without contents
+    deps = base is None or blobs(base) != blobs(head)
     print("::notice title=the push's range::%s: %s" % (why, "the rows they reach" if base else "every row"),
           file=sys.stderr)
     print("args=--no-clippy" + (" --changed " + base if base else ""))

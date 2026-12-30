@@ -172,8 +172,10 @@ run "$tmp/warm" "$here/../cts/deps.toml"
 
 # 11. a push to main whose landings change deps.toml makes the image's next
 # generation (job `image`), so that a job-built entry it adds is missing only
-# until that generation, not until the nightly (plan #374), and another push
-# makes none. The workflow is read as YAML-ish text: python3 has no YAML
+# until that generation, not until the nightly (plan #374). A push whose
+# landings change runner-update.sh does the same (push_range_selftest.py), so
+# that a fix of the runner's update reaches the machines at once, and another
+# push makes none. The workflow is read as YAML-ish text: python3 has no YAML
 # parser in its standard library.
 wf=$here/../../.github/workflows/gate.yml
 out=$(python3 -I - "$wf" 2>&1 <<'PY'

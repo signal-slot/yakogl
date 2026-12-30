@@ -78,7 +78,7 @@ def make_commits(tmp):
         git("read-tree", "HEAD", env=env)
         for f in old_files:
             blob = git("hash-object", "-w", "--stdin", stdin="before the landing: %s\n" % f)
-            git("update-index", "--cacheinfo", "100644,%s,%s" % (blob, f), env=env)
+            git("update-index", "--add", "--cacheinfo", "100644,%s,%s" % (blob, f), env=env)
         return git("write-tree", env=env)
 
     c = {}
@@ -86,6 +86,7 @@ def make_commits(tmp):
     c["one"] = git("commit-tree", tree(["SECURITY.md", pr.DEPS, "NOTICE"]), "-p", c["base"], "-m", "one")
     c["two"] = git("commit-tree", tree(["NOTICE"]), "-p", c["one"], "-m", "two")
     c["three"] = git("commit-tree", tree([]), "-p", c["two"], "-m", "three")
+    c["runner"] = git("commit-tree", tree([pr.IMAGE[1]]), "-p", c["three"], "-m", "runner")
     c["fork"] = git("commit-tree", tree(["LICENSE"]), "-p", c["base"], "-m", "fork")
     return c
 
@@ -134,6 +135,8 @@ def base_cases(c):
     base, one, two, three = c["base"], c["one"], c["two"], c["three"]
     check("three landings: since the last finished run", ask([run(1, base)], three), since(base, "true"))
     check("the newest finished run", ask([run(1, base), run(2, two)], three), since(two, "false"))
+    check("a landing that changes runner-update.sh makes an image too",
+          ask([run(1, three)], c["runner"]), since(three, "true"))
     check("a failed run finished", ask([run(1, base), run(2, one, "failure", RED)], three), since(one, "true"))
     check("a cancelled run did not", ask([run(1, base), run(2, two, "cancelled", [])], three), since(base, "true"))
     check("nor one that ended before its rows", ask([run(1, base), run(2, two, "failure", CUT)], three),

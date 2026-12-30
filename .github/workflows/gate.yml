@@ -12,7 +12,8 @@
 # Clippy is left to the nightly, as on a pull request, but no
 # --stop-at-failure: a row not started would count as checked, and the next
 # run would start after it. A push range that changes tools/cts/deps.toml
-# also runs job `image`: the machine image's next generation (see that job).
+# or tools/env/runner-update.sh also runs job `image`: the machine image's
+# next generation (see that job).
 #
 # A pull request runs the rows its diff reaches: `check.sh --no-clippy
 # --changed <merge base>`, where the merge base is that of the base branch
@@ -512,10 +513,24 @@ jobs:
       - name: the gate host as a notice (end, with pressure deltas and wall time)
         if: always() && steps.seen.outputs.run == 'true'
         run: bash tools/ci/host_notice.sh end || true
-  # Whether the landings a push run covers change tools/cts/deps.toml: the
-  # range of job `check`, from the same script, for the job `image` below. On
-  # a GitHub-hosted runner, so that no machine of the pool starts for it. The
-  # whole history without its files' contents, and the script's directory.
+      # The newest runner release, as this job's last step: a green job on main
+      # leaves the machine that is captured as the image's next generation
+      # (gate.yml, job `image`). The script is fetched, since a run with
+      # nothing to check has no checkout and its machine is captured too.
+      - name: the newest GitHub Actions runner (tools/env/runner-update.sh)
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          curl -fsS --retry 3 -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github.raw" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/tools/env/runner-update.sh?ref=$GITHUB_SHA" \
+            -o "$RUNNER_TEMP/runner-update.sh"
+          bash "$RUNNER_TEMP/runner-update.sh" --install-deps
+  # Whether the landings a push run covers change tools/cts/deps.toml or
+  # tools/env/runner-update.sh: the range of job `check`, from the same
+  # script, for the job `image` below. On a GitHub-hosted runner, so that no
+  # machine of the pool starts for it. The whole history without its files'
+  # contents, and the script's directory.
   push-range:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
@@ -534,7 +549,11 @@ jobs:
         run: python3 -I tools/ci/push_range.py >> "$GITHUB_OUTPUT"
   # The machine image's next generation. connected captures a CI machine as
   # the image's next generation when its job on main ends green
-  # ([environment.ci] refresh = "main"). The only job on main used to be
+  # ([environment.ci] refresh = "main"): this job's, job `check`'s and
+  # main-watch.yml's. So each of them puts the newest GitHub Actions runner on
+  # its machine before it ends (tools/env/runner-update.sh): GitHub stops
+  # giving jobs to an old runner, and a generation keeps the runner of the
+  # machine it was captured from. The only job on main used to be
   # `check`, which is green only when every row is, and that is rare: the
   # nightly failed or was cancelled on 12-04, 12-05, 12-07 and 12-08. The
   # image stayed at 2026-11-19, and every job built DEQP_GLES2_TEST_DIR,
@@ -546,7 +565,8 @@ jobs:
   # the nightly and on a dispatch, never on a pull request.
   #
   # It also runs on a push to main whose range (job `push-range`) changes
-  # tools/cts/deps.toml. A job-built entry a merge adds is missing on
+  # tools/cts/deps.toml or tools/env/runner-update.sh (so that a fix of the
+  # runner's update reaches the machines at once). A job-built entry a merge adds is missing on
   # every machine until the next generation; with the nightly as the only
   # generation, every pull request's job built it in its environment step
   # until 17:00 UTC (16-34 minutes each in runs 51437306667, 51207546603,
@@ -583,6 +603,13 @@ jobs:
         with:
           export-env: 'false'
           warm-check: after
+      # The newest runner release, for the machines cloned from this one (see
+      # this job's comment). A failure is red (and this machine is not
+      # captured), so that it is seen long before the old one expires.
+      - name: the newest GitHub Actions runner (tools/env/runner-update.sh)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: tools/env/runner-update.sh --install-deps
 
   # A red run on main is a fix task (docs/ci.md, "The nightly: a red one is a
   # fix task"): tools/ci/red_main_issue.py reads the failed rows from the
