@@ -295,7 +295,7 @@ pub fn lower_vars_to_ssa(sh: &mut Shader) -> R<bool> {
      * ([`lower_closed`]): the pass has lowered them, whatever is left */
     let pieces = core::mem::replace(&mut sh.piece, super::Piece::NONE).ran;
     if pieces {
-        for v in sh.vars.as_mut_slice() {
+        for v in sh.vars.iter_mut() {
             if v.mode == mode::FUNCTION_TEMP && v.driver_location == CLOSED {
                 v.driver_location = 0;
             }

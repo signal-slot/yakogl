@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! What the scratch arena holds when the shader NIR translation of a stage
-//! ends, with the shader's def and source tables grown in chunks that do
-//! not move (feature `mali-shader-nir`, issue #11251, plan #630 items
-//! arena-chunk-defs and arena-chunk-srcs).
+//! ends, with the shader's def, source and variable tables grown in chunks
+//! that do not move (feature `mali-shader-nir`, issue #11251, plan #630
+//! items arena-chunk-defs, arena-chunk-srcs and arena-chunk-vars).
 //!
-//! `Shader::defs` and `Shader::srcs` were vectors that doubled and moved.
-//! On dEQP-GLES2 `uniform_api.random.3` and `.23`
-//! (tools/mali/testdata/deqp_snir_scratch_r{3,23}.*) they end just past a
-//! doubling, late in the translation, and each buffer they left lay in the
-//! arena's free blocks when the translation ended. They are
-//! `ChunkVec`s now (src/shaderc/online/arena/chunked.rs): what one grows
-//! by is one more chunk, and no entry moves.
+//! `Shader::defs`, `Shader::srcs` and `Shader::vars` were vectors that
+//! doubled and moved. On dEQP-GLES2 `uniform_api.random.3` and `.23`
+//! (tools/mali/testdata/deqp_snir_scratch_r{3,23}.*) they grow until late
+//! in the translation, and each buffer they left lay in the arena's free
+//! blocks when the translation ended. They are `ChunkVec`s now
+//! (src/shaderc/online/arena/chunked.rs): what one grows by is one more
+//! chunk, and no entry moves.
 //!
 //! [`PEAK`] bounds the arena's peak when a stage's translation ends
 //! (`product::TRANSLATION_PEAK`: of the run so far, so the vertex shader's
@@ -41,11 +41,11 @@ use yakogl::shaderc::online::mali::snir::product;
 /// none for a figure that is printed alone (the small stage of a program
 /// whose other stage is the large one).
 const PEAK: [(&str, [Option<usize>; 2]); 7] = [
-    ("tools/mali/testdata/deqp_snir_scratch_r3", [Some(4_460_000), None]),
-    ("tools/mali/testdata/deqp_snir_scratch_r23", [None, Some(4_975_000)]),
-    ("tools/mali/testdata/deqp_snir_scratch_r79", [Some(3_115_000), Some(3_507_000)]),
-    ("tools/mali/testdata/deqp_snir_scratch_r24", [Some(721_000), Some(857_000)]),
-    ("tools/mali/testdata/deqp_snir_scratch_r25", [Some(668_500), Some(797_000)]),
+    ("tools/mali/testdata/deqp_snir_scratch_r3", [Some(3_930_000), None]),
+    ("tools/mali/testdata/deqp_snir_scratch_r23", [None, Some(4_815_000)]),
+    ("tools/mali/testdata/deqp_snir_scratch_r79", [Some(3_066_000), Some(3_460_000)]),
+    ("tools/mali/testdata/deqp_snir_scratch_r24", [Some(692_500), Some(829_000)]),
+    ("tools/mali/testdata/deqp_snir_scratch_r25", [Some(631_500), Some(760_500)]),
     ("tools/mali/testdata/deqp_glsv_phong", [Some(85_700), Some(97_900)]),
     ("tools/mali/testdata/deqp_glsv_jellyfish", [Some(146_500), Some(147_000)]),
 ];
