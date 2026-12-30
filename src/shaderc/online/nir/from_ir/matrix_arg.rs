@@ -72,7 +72,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if group.end > m.instrs.len() || !group.clone().all(same) {
             return Err(shape("a matrix argument whose columns are not read one after another"));
         }
-        let mut tmp = self.flat[first];
+        let mut tmp = self.flat(first);
         if tmp.is_none() {
             let precision = super::io_precision::of(&m.inputs[k])?;
             let at = self.statement_start();
@@ -90,7 +90,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 Ok(tmp)
             })?;
             for c in group {
-                self.flat[c] = t;
+                self.set_flat(c, t)?;
             }
             tmp = t;
         }

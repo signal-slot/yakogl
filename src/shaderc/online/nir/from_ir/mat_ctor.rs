@@ -559,7 +559,7 @@ pub(super) fn defer_scalars(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) -
 fn defer(chain: &mut [Chain], x: ValueId, key: u32) -> Result<(), PassError> {
     let c = &mut chain[x.0 as usize];
     *c = match *c {
-        Chain::GraftRead(s) => Chain::DeferGraft { graft: s, store: key },
+        Chain::GraftRead(s) => Chain::DeferGraft { graft: Id24::new(s), store: key },
         Chain::No => Chain::Defer(key),
         _ => return Err(shape("a matrix constructor's converted argument read for something else too")),
     };
