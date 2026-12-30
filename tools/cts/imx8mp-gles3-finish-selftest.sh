@@ -70,6 +70,29 @@ cut -f1 "$O/slices.txt" | LC_ALL=C sort >"$O/slice-cases.txt"
 ck "compare.tsv has one row per case of the slices" "$O/compare-cases.txt" "$O/slice-cases.txt"
 # without --partial the four slices are an incomplete campaign: the chain stops at step 1
 if sh "$R/tools/cts/imx8mp-gles3-finish.sh" --commit 9bc82915 "$O/strict" >"$O/strict.txt" 2>&1; then echo "FAIL strict run did not stop"; fail=1; else echo "ok   incomplete campaign stops without --partial"; fi
+# the campaign commit's table differs from the working tree's: a scratch repository whose commit holds a table of one
+# entry, split in two afterwards; compare.tsv labels the failing case by the commit's table (e0, not e1)
+S=$O/split
+mkdir -p "$S/tools/cts/log" "$S/${H%/*}" || exit 2
+cp "$R"/tools/cts/*.py "$R"/tools/cts/imx8mp-gles3-finish.sh "$R/tools/cts/imx8mp-gles3-causes.tsv" "$S/tools/cts/" || exit 2
+printf 'gpu\tcase\tstatus\n' >"$S/$H"
+printf 'dEQP-GLES3.a.*\n' >"$S/tools/cts/imx8mp-gles3-tree.txt"
+printf 'dEQP-GLES3.a.0\ndEQP-GLES3.a.1\n' >"$S/tools/cts/gles3-mustpass.txt"
+git -C "$S" init -q . && git -C "$S" add -A && git -C "$S" -c user.name=t -c user.email=t@t.invalid commit -q -m campaign || exit 2
+BUILT=$(git -C "$S" rev-parse HEAD)
+BUILT8=$(printf '%s' "$BUILT" | cut -c1-8)
+printf 'dEQP-GLES3.a.0\ndEQP-GLES3.a.*\n' >"$S/tools/cts/imx8mp-gles3-tree.txt"
+D=$S/tools/cts/log/2026-11-12-imx8mp-gles3-$BUILT8-rows01-01
+mkdir "$D" || exit 2
+printf 'commit %s\nboard.sh imx8mp e00 rc=0 verdict=done resets=absent\n' "$BUILT" >"$D/README.md"
+printf '0\tdEQP-GLES3.a.*\t2\t1\t1\t0\t0\t0\tdEQP-GLES3.a.1\n' >"$D/results.tsv"
+sh "$S/tools/cts/imx8mp-gles3-finish.sh" --partial --commit "$BUILT8" "$O/split-out" >"$O/split.txt" 2>&1
+got=$(grep -v '^#' "$O/split-out/compare.tsv" 2>/dev/null | cut -f3,5)
+if [ "$got" = "$(printf 'e0\tdEQP-GLES3.a.1')" ]; then
+  echo "ok   compare.tsv labels by the campaign commit's table, not the split working tree's"
+else
+  echo "FAIL campaign commit's table: '$got'"; cat "$O/split.txt"; fail=1
+fi
 A=$(cd "$ROOT" && git status --porcelain docs 2>/dev/null | md5sum)
 AR=$(snap | md5sum)
 [ "$A" = "$B" ] && [ "$AR" = "$BR" ] && echo "ok   no committed file changed" || { echo "FAIL docs changed"; fail=1; }

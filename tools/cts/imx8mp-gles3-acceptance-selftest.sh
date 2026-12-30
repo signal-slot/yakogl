@@ -449,6 +449,32 @@ if grep -q '^c1 ok 1 entries with a record: OK ' <<<"$out"; then
 else
 	echo "FAIL c1 with a split working table"; printf '%s\n' "$out"; BAD=$((BAD + 1))
 fi
+# c4 hands compare.py the same table: the stub keeps a copy of the one it got
+cat >"$R/tools/cts/imx8mp-gles3-compare.py" <<'PYEOF'
+import os, sys
+root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+with open(sys.argv[sys.argv.index('--table') + 1]) as f:  # a pipe or a file
+    table = f.read()
+with open(os.path.join(root, 'seen-table'), 'w') as f:
+    f.write(table)
+PYEOF
+sh "$ACC" --since base --date 2026-11-12 "$R" >/dev/null 2>&1
+if [ "$(cat "$R/seen-table" 2>/dev/null)" = 'dEQP-GLES3.a.*' ]; then
+	echo "ok   c4 passes compare.py the campaign commit's table"
+else
+	echo "FAIL c4 table: $(cat "$R/seen-table" 2>&1)"; BAD=$((BAD + 1))
+fi
+# a declared commit git does not have: the working tree's table, as c1 and merge.py take it
+printf '%s\n' "$FULL" >"$R/tools/cts/imx8mp-gles3-campaign.txt"
+sed "s/$BUILT/$FULL/" "$S/README.md" >"$S/README.new" && mv "$S/README.new" "$S/README.md"
+mv "$S" "${S/${BUILT:0:8}/0123abcd}"
+rm -f "$R/seen-table"
+sh "$ACC" --since base --date 2026-11-12 "$R" >/dev/null 2>&1
+if cmp -s "$R/seen-table" "$R/tools/cts/imx8mp-gles3-tree.txt"; then
+	echo "ok   c4 falls back to the working tree's table without the campaign commit"
+else
+	echo "FAIL c4 fallback table: $(cat "$R/seen-table" 2>&1)"; BAD=$((BAD + 1))
+fi
 
 # slices named <date>-x2-gles3-<sha8>-rowsAA-BB (from 2026-12-07) are read beside the old form
 fresh names
