@@ -482,27 +482,17 @@ fn a_matrix_product_of_a_parameter_is_mesa_s() {
     programs_are_mesa_s("helperproduct");
 }
 
-/// A matrix product of a literal equal to a constant argument that lacks one of its lanes, the argument swizzled from
-/// past x (`f(vec3(0.25, 4.0, 7.0).yz)` beside `n * vec3(0.25, 4.0, 7.0)`): the front end makes one constant of the two
-/// and records the swizzle on it, so the literal would be read through it. Refused by name, `m * v` and `v * m`, the
-/// parameter read before and after the product.
+/// tools/mali/testdata/v7/constargument: a constant argument swizzled from past x beside an equal
+/// literal of the body or of the caller (`f(vec4(a, b, c, d).zyx) + vec4(a, b, c, d)`,
+/// `n * vec3(a, b, c)` in the body of `f(vec3(a, b, c).yz)`): the parameter's read has the
+/// argument's lanes and the literal its own, in a sum, a product, a dot product, `smoothstep`, `m * v` and
+/// `v * m`, of an integer, of a function that returns the constant, one that passes it on and
+/// one called twice (on arch 10, tests/mali_snir/plain_programs.rs).
+///
+/// Revert check: give the argument the literal's value again (lower.rs `own_argument`).
 #[test]
-fn a_product_of_a_literal_under_the_argument_s_swizzle_is_refused() {
-    const L: &str = "vec3(0.25, 4.0, 7.0)";
-    let vs = "attribute vec4 p; void main() { gl_Position = p; }";
-    for swizzle in ["yz", "xz", "zy"] {
-        for product in [std::format!("n * {L}"), std::format!("{L} * n")] {
-            for body in [std::format!("t.xyx + {product}"), std::format!("{product} + t.xyx")] {
-                let fs = std::format!(
-                    "precision highp float; uniform mat3 n; vec3 f(vec2 t) {{ return {body}; }}\n\
-                     void main() {{ gl_FragColor = vec4(f({L}.{swizzle}), 1.0); }}"
-                );
-                let e = compile(vs, &fs).err().unwrap_or_else(|| panic!("{swizzle} {body}: compiled"));
-                let e = e.to_string();
-                assert!(e.contains("swizzled from past x"), "{swizzle} {body}: {e}");
-            }
-        }
-    }
+fn a_literal_equal_to_an_argument_is_mesa_s() {
+    programs_are_mesa_s("constargument");
 }
 
 /// tools/mali/testdata/v7/pairs: programs the arch-7 path does something
