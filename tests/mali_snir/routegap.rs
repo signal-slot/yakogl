@@ -73,6 +73,8 @@ const PROGRAMS: &[&str] = &[
     /* uniform_api.random.79: samplerCubes in nested arrays of structures
      * read in both stages; ran out of the scratch before (SCRATCH) */
     "deqp_snir_scratch_r79",
+    /* uniform_api.random.3: ran out of the scratch before (SCRATCH) */
+    "deqp_snir_scratch_r3",
 ];
 
 /// What the path gives a program of [`SCRATCH`] in the product's scratch.
@@ -90,7 +92,7 @@ enum Verdict {
 /// tools/mali/testdata (`<name>.vert`, `<name>.frag`, as dEQP logs them),
 /// and what the path gives each today.
 const SCRATCH: &[(&str, Verdict)] = &[
-    ("deqp_snir_scratch_r3", Verdict::OutOfScratch),
+    ("deqp_snir_scratch_r3", Verdict::Compiles),
     ("deqp_snir_ubo_r21", Verdict::Compiles),
     ("deqp_snir_scratch_r23", Verdict::OutOfScratch),
     ("deqp_snir_scratch_r24", Verdict::Compiles),
