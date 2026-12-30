@@ -125,6 +125,15 @@ pub(super) type Arm<'a> = &'a &'a [L<'a>];
 #[derive(Clone, Copy, Debug)]
 pub(super) enum L<'a> {
     Instr(u32),
+    /// The instructions of the `n` values from `first` on, two or more, in
+    /// that order: what consecutive [`L::Instr`]s of a list are once the
+    /// tree is finished. [`pack`] alone makes it, so the steps that make
+    /// the tree see single instructions, and those that read it after
+    /// [`structure`] take both through [`L::values`].
+    Run {
+        first: u32,
+        n: u32,
+    },
     If {
         cond: &'a Cond<'a>,
         then_: Arm<'a>,
@@ -176,6 +185,18 @@ pub(super) enum L<'a> {
         body: u32,
         list: &'a [L<'a>],
     },
+}
+
+impl L<'_> {
+    /// The values an item of instructions stands for, in their order; none
+    /// for an item of another kind.
+    fn values(&self) -> core::ops::Range<u32> {
+        match *self {
+            L::Instr(i) => i..i + 1,
+            L::Run { first, n } => first..first + n,
+            _ => 0..0,
+        }
+    }
 }
 
 /// An operand a select stores in one branch: the IR's value, or GLSL's
@@ -259,6 +280,7 @@ fn same(a: &L<'_>, b: &L<'_>) -> bool {
     let list = |x: &[L<'_>], y: &[L<'_>]| core::ptr::eq(x, y);
     match (*a, *b) {
         (L::Instr(x), L::Instr(y)) => x == y,
+        (L::Run { first: f0, n: n0 }, L::Run { first: f1, n: n1 }) => f0 == f1 && n0 == n1,
         (L::If { cond: c0, then_: t0, else_: e0 }, L::If { cond: c1, then_: t1, else_: e1 }) => {
             core::ptr::eq(c0, c1) && list(t0, t1) && list(e0, e1)
         }
@@ -389,10 +411,24 @@ fn room<'a>(arena: &Arena<'a>) -> Result<&'a mut [u8], PassError> {
 }
 
 /// A copy of `list` and of everything under it, each list at its own
-/// length.
+/// length, its consecutive instructions of consecutive values one item
+/// ([`L::Run`]): most items are instructions, and most of those follow the
+/// value before them.
 fn pack<'a>(list: &[L<'a>], arena: &Arena<'a>) -> Result<&'a [L<'a>], PassError> {
-    let out = arena.alloc_copy(list).map_err(oom)?;
-    for l in out.iter_mut() {
+    let follows = |a: &L<'_>, b: &L<'_>| {
+        let (a, b) = (a.values(), b.values());
+        !a.is_empty() && !b.is_empty() && a.end == b.start
+    };
+    let runs = || list.chunk_by(follows);
+    let out = arena.alloc_filled(runs().count(), L::Break).map_err(oom)?;
+    for (l, run) in out.iter_mut().zip(runs()) {
+        *l = match *run {
+            [l] => l,
+            _ => {
+                let first = run[0].values().start;
+                L::Run { first, n: run[run.len() - 1].values().end - first }
+            }
+        };
         match l {
             L::If { cond, then_, else_ } => {
                 *cond = pack_cond(cond, arena)?;
@@ -409,7 +445,14 @@ fn pack<'a>(list: &[L<'a>], arena: &Arena<'a>) -> Result<&'a [L<'a>], PassError>
                 *else_ = arm(arena, pack(else_, arena)?)?;
             }
             L::Call { list, .. } => *list = pack(list, arena)?,
-            L::Instr(_) | L::Break | L::Continue | L::SetFlag(_) | L::Return(_) | L::RetSet | L::JumpFlag => {}
+            L::Instr(_)
+            | L::Run { .. }
+            | L::Break
+            | L::Continue
+            | L::SetFlag(_)
+            | L::Return(_)
+            | L::RetSet
+            | L::JumpFlag => {}
         }
     }
     Ok(out)
@@ -654,7 +697,7 @@ fn without_edges<'a>(
 fn first_value(l: &L<'_>) -> Option<u32> {
     let min = |x: &[L<'_>]| x.iter().filter_map(first_value).min();
     match *l {
-        L::Instr(i) => Some(i),
+        L::Instr(_) | L::Run { .. } => l.values().next(),
         L::Return(v) => v,
         L::If { then_, else_, .. } | L::Select { then_, else_, .. } => {
             [min(then_), min(else_)].into_iter().flatten().min()
@@ -669,7 +712,7 @@ fn first_value(l: &L<'_>) -> Option<u32> {
 fn last_value(l: &L<'_>) -> Option<u32> {
     let max = |x: &[L<'_>]| x.iter().filter_map(last_value).max();
     match *l {
-        L::Instr(i) => Some(i),
+        L::Instr(_) | L::Run { .. } => l.values().last(),
         L::Return(v) => v,
         L::If { then_, else_, .. } | L::Select { then_, else_, .. } => {
             [max(then_), max(else_)].into_iter().flatten().max()
@@ -821,7 +864,8 @@ fn group_list<'a>(
 fn count_body(list: &[L<'_>], k: u32, under: bool, found: &mut u32, inside: &mut u32) {
     for l in list {
         match *l {
-            L::Instr(_) => *inside += u32::from(under),
+            L::Instr(_) | L::Run { .. } if under => *inside += l.values().len() as u32,
+            L::Instr(_) | L::Run { .. } => {}
             L::If { then_, else_, .. } | L::Select { then_, else_, .. } => {
                 count_body(then_, k, under, found, inside);
                 count_body(else_, k, under, found, inside);
@@ -843,7 +887,7 @@ fn count_body(list: &[L<'_>], k: u32, under: bool, found: &mut u32, inside: &mut
 fn count_range(list: &[L<'_>], lo: u32, hi: u32) -> u32 {
     list.iter()
         .map(|l| match *l {
-            L::Instr(i) => u32::from((lo..hi).contains(&i)),
+            L::Instr(_) | L::Run { .. } => l.values().filter(|i| (lo..hi).contains(i)).count() as u32,
             L::If { then_, else_, .. } | L::Select { then_, else_, .. } => {
                 count_range(then_, lo, hi) + count_range(else_, lo, hi)
             }
@@ -1285,10 +1329,12 @@ pub(super) fn steps<'a>(m: &Module<'_>, tree: &[L<'_>], arena: &Arena<'a>) -> Re
 fn steps_of<'a>(m: &Module<'_>, list: &[L<'_>], out: &mut AVec<'a, Step>, arena: &Arena<'a>) -> Result<(), PassError> {
     for l in list {
         match *l {
-            L::Instr(i) => {
-                out.push(arena, Step::Instr(i)).map_err(oom)?;
-                if matches!(m.def(ValueId(i)), Some(Op::Discard)) {
-                    out.push(arena, Step::Edge).map_err(oom)?;
+            L::Instr(_) | L::Run { .. } => {
+                for i in l.values() {
+                    out.push(arena, Step::Instr(i)).map_err(oom)?;
+                    if matches!(m.def(ValueId(i)), Some(Op::Discard)) {
+                        out.push(arena, Step::Edge).map_err(oom)?;
+                    }
                 }
             }
             L::If { then_, else_, .. } => {
@@ -1360,7 +1406,8 @@ fn mark_list(m: &Module<'_>, list: &[L<'_>], marks: &mut [u8], depth: u32) -> Re
     }
     for l in list {
         match *l {
-            L::Instr(_) | L::Break | L::Continue | L::SetFlag(_) | L::Return(_) | L::RetSet | L::JumpFlag => {}
+            L::Instr(_) | L::Run { .. } | L::Break | L::Continue => {}
+            L::SetFlag(_) | L::Return(_) | L::RetSet | L::JumpFlag => {}
             L::If { cond, then_, else_ } => {
                 mark_condition(m, cond, marks)?;
                 mark_list(m, then_, marks, depth + 1)?;
@@ -1763,7 +1810,8 @@ fn defer_conds_of(
                 defer_conds_of(m, uses, chain, steps, list, selects, depth + 1)?;
                 continue;
             }
-            L::Instr(_) | L::Break | L::Continue | L::SetFlag(_) | L::Return(_) | L::RetSet | L::JumpFlag => continue,
+            L::Instr(_) | L::Run { .. } | L::Break | L::Continue => continue,
+            L::SetFlag(_) | L::Return(_) | L::RetSet | L::JumpFlag => continue,
         };
         for x in lists {
             defer_conds_of(m, uses, chain, steps, x, selects, depth + 1)?;
@@ -1893,7 +1941,9 @@ fn lower_list<'a>(
     while let Some((&l, tail)) = rest.split_first() {
         rest = tail;
         match l {
-            L::Instr(_) | L::Select { .. } | L::SetFlag(_) | L::RetSet | L::JumpFlag => out.push(arena, l)?,
+            L::Instr(_) | L::Run { .. } | L::Select { .. } | L::SetFlag(_) | L::RetSet | L::JumpFlag => {
+                out.push(arena, l)?
+            }
             /* the callee: do_lower_jumps of a function of its own
              * (`visit(ir_function_signature)`, :779-814), outside any
              * loop */
@@ -2244,8 +2294,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             _ => list,
         };
         /* the list's declarations, at its head (ast_to_hir.cpp:6090-6096) */
-        for l in list {
-            let &L::Instr(i) = l else { continue };
+        for i in list.iter().flat_map(L::values) {
             let (Some(Origin::Init { .. }), Some(&Op::StoreLocal { local, .. })) =
                 (self.m.origin_of(ValueId(i)), self.m.def(ValueId(i)))
             else {
@@ -2265,14 +2314,16 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         }
         for l in list {
             match *l {
-                L::Instr(i) => {
-                    /* an assignment starts after the one before it
-                     * ([`Tx::statement_start`]) */
-                    let (before, block) = (self.last_store, self.block);
-                    self.instr(ValueId(i))?;
-                    if self.last_store != before && self.block == block {
-                        let at = self.made_since(before);
-                        self.stmts.push(self.arena, (i, block, at)).map_err(oom)?;
+                L::Instr(_) | L::Run { .. } => {
+                    for i in l.values() {
+                        /* an assignment starts after the one before it
+                         * ([`Tx::statement_start`]) */
+                        let (before, block) = (self.last_store, self.block);
+                        self.instr(ValueId(i))?;
+                        if self.last_store != before && self.block == block {
+                            let at = self.made_since(before);
+                            self.stmts.push(self.arena, (i, block, at)).map_err(oom)?;
+                        }
                     }
                 }
                 /* visit(ir_if) (glsl_to_nir.cpp:801-808) */
