@@ -76,3 +76,12 @@ fn a_local_is_grafted_unless_its_statement_assigns_what_it_reads() {
 fn a_call_in_an_argument_read_twice_is_made_once() {
     programs_are_mesa_s("argcall");
 }
+
+/// A matrix product inside a built-in's argument that the body reads twice or
+/// in an `if`, written there or through a local (`t = m * v; length(max(t, 0.0))`,
+/// `dot(faceforward(m * v, e, i), e)`): each copy reads the product where the
+/// copy is, also in the statement of a call made ahead.
+#[test]
+fn a_product_an_argument_copies_is_read_where_the_copy_is() {
+    programs_are_mesa_s("productread");
+}

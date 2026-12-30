@@ -801,11 +801,13 @@ All answered on 2026-11-21 and confirmed on 2026-11-22:
 
 ## Board session procedure
 
-The ordered commands of a board session for `default <mp2_hello zephyr.bin> 2`
-(plan #362's `board-run` item), on `resource:stm32mp257f-dk`,
-`resource:stm32mp257f-dk-console` and `resource:stm32mp257f-dk-reset`. The board's
-Linux is `$BOARD_HOST` and its console is `$BOARD_UART` (a device, or
-`HOST:PORT`); both come from the lease and appear nowhere else. Run from the
+The ordered commands of a board session for `default <image> N` (first run as
+`default <mp2_hello zephyr.bin> 2`, plan #362's `board-run` item), on
+`resource:stm32mp257f-dk`, `resource:stm32mp257f-dk-console` and
+`resource:stm32mp257f-dk-reset`. The board's Linux is `$BOARD_HOST` and its
+console is `$BOARD_UART` (a device, or `HOST:PORT`), or for a leased console
+the file `$BOARD_CONSOLE_LOG` (below); they come from the lease and appear
+nowhere else. Run from the
 repository root. `BOARD_PERSON_PRESENT` stays unset: this session has no person,
 so it never runs `forever`. Logs go to a directory under `$TMPDIR`, never into
 the tree:
@@ -816,12 +818,46 @@ IMG=<build dir>/zephyr/zephyr.bin       # mp2_hello, built as its README says
 ssh() { command ssh -o BatchMode=yes -o ConnectTimeout=10 "$BOARD_HOST" "$@"; }
 ```
 
-All the tools named here are merged. `tools/mp2s_session.sh IMAGE` runs the
-same steps as one driver. **Any non-zero exit before step 4 ends the session
-with nothing changed.** On the farm the console is served by the lease's
-serial MCP server, which holds the device. A second reader then finds it busy
-(`mp2s_console_watch.py watch` exits 4), and the record is read through the
-MCP server instead (step 3).
+All the tools named here are merged. `tools/mp2s_session.sh [--count N]
+[--image-line REGEX] IMAGE` runs the same steps as one driver. **Any non-zero
+exit before step 4 ends the session with nothing changed.**
+
+**A leased console.** On the farm the console is served by the lease's serial
+MCP server, which holds the device: a second reader finds it busy
+(`mp2s_console_watch.py watch` exits 4). The session agent is then the reader:
+it appends the MCP server's replies to a file, and the driver and the watch
+follow that file (`BOARD_CONSOLE_LOG`, as in `tools/board-stm32mp2.sh`; exactly
+one of it and `BOARD_UART` is set):
+
+1. Note the console's current offset (`serial_status`, or a `serial_read`'s
+   `next_offset`).
+2. Start in the background:
+   `BOARD_CONSOLE_LOG=$TMPDIR/dk.console tools/mp2s_session.sh ... IMAGE`
+   (with `BOARD_HOST` set).
+3. Until the driver has exited: `serial_read since=<next_offset>
+   max_bytes=16384 timeout_ms=5000`, the reply appended through
+   `python3 -I tools/console_unescape.py --json --since <since> >> $TMPDIR/dk.console`.
+   Read without long pauses, so that the server drops nothing. Never write to
+   the console.
+
+The watch counts only what is appended after it starts, so an old session in
+the file is not this one's. When nothing is appended, the driver takes it for
+a board that did not come back (`FAIL console`, exit 3): keep step 3 going.
+
+**Another image or count.** `--count N` is 1 to 9 image boots (default 2);
+the driver never runs `forever`. `--image-line REGEX` is a line the image
+prints in every boot, given to `mp2s_record_check.py` (default: mp2_hello's
+banner). It is searched in the stamped line, so it takes no `^`. For the
+glmark2 image, `'mp2: board: run over: PSCI SYSTEM_RESET at [0-9]+ ms'`
+also shows that each boot ran to its end. The driver sets `MP2_NO_WATCHDOG=1`
+by itself only for mp2_hello (no `--image-line`, no `gc_wdog_arm: armed` in the
+image); an image with that marker passes the runner's check as it is. The
+watch's timeout `MP2S_TIMEOUT` is at least N × (the image's lifetime + 60 s) +
+300 s: by default 900 s, and N × 960 + 300 s with `--image-line`, which covers
+the glmark2 image's 900 s lifetime.
+
+In the steps below, `2`, `mp2_hello` and `MP2_NO_WATCHDOG=1` are the first
+run's: by hand, put your count, image and image line in their places.
 
 ### Step 1: Build, host only
 
@@ -882,11 +918,11 @@ python3 -I tools/mp2s_console_watch.py watch "$BOARD_UART" "$LOG/raw.log" "$LOG/
 ```
 
 It only reads: a byte sent at U-Boot's autoboot prompt would stop the default.
-Where the lease's serial MCP server holds the console, take its current
-offset before the reboot and read from there with `serial_expect`
-(`boots left 1`, `boots left 0`, `login:`) and `serial_read`. Write the
-lines into `$LOG/raw.log`, stamp them for `scan`, and never write to the
-console.
+Where the lease's serial MCP server holds the console, give it
+`file:$TMPDIR/dk.console` in the place of `"$BOARD_UART"` and fill that file as
+above ("A leased console"). It makes the file when absent, never truncates or
+writes it, and copies the bytes appended after its start to `raw.log` and
+`console.log`; it says from which byte.
 `--boots 2` is the number of **image** boots; the log then has 2+1 boot cycles
 (three BL2 banners), and the tool ends `--linger` s after Linux starts in the
 third. A record is read by BL2's `NOTICE:  BL2` line (one boot cycle each), `boots left <n>`, `*** Booting Zephyr`, `PSCI SYSTEM_RESET at <n> ms` and `Starting kernel ...` / `Linux version`; for `default <image> 2` it wants 3 cycles: the first two with the image and its end, `boots left` 1 and 0, the third with Linux and no image. Exit 0 is the verdict `ok`, 1 another verdict, 4 the console is busy or

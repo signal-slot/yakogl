@@ -108,7 +108,8 @@ int gc_board_power_on(mm_reg_t regs)
 #if CONFIG_YAKOGL_STM32MP2_GPU_LEVEL_KHZ != 0
 	/* a fixed level, set before the power domain is switched on */
 	printk("gc_power: level %u kHz asked\n", (unsigned int)CONFIG_YAKOGL_STM32MP2_GPU_LEVEL_KHZ);
-	rc = yd_mp2_gpu_power_on_level(&g, CONFIG_YAKOGL_STM32MP2_GPU_LEVEL_KHZ, &up);
+	rc = yd_mp2_gpu_power_on_level(
+		&g, yd_mp2_gpu_level_of_khz(CONFIG_YAKOGL_STM32MP2_GPU_LEVEL_KHZ), &up);
 #else
 	rc = yd_mp2_gpu_power_on(&g, &up);
 #endif

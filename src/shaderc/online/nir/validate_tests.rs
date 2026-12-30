@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! validate.rs finds a value read before it is computed, and takes the
+//! reads that only look like it.
+
+use super::validate::read_before_computed;
+use super::{AluSrc, Builder, Cursor, JumpKind, NirOp, Shader, Stage};
+use crate::shaderc::online::arena::Arena;
+
+fn with(f: impl FnOnce(&mut Shader)) -> Option<String> {
+    let mut buf = vec![0u8; 1 << 20];
+    let arena = Arena::new(&mut buf);
+    let mut sh = Shader::new(&arena, Stage::Fragment).unwrap();
+    f(&mut sh);
+    sh.index_ssa_defs();
+    read_before_computed(&sh)
+}
+
+fn at_end<'s, 'r, 'a>(sh: &'s mut Shader<'r, 'a>) -> Builder<'s, 'r, 'a> {
+    let end = sh.after_impl();
+    Builder::at(sh, end)
+}
+
+#[test]
+fn a_value_moved_below_its_reader_is_found() {
+    let shader = |moved: bool| {
+        with(|sh| {
+            let mut b = at_end(sh);
+            let x = b.imm_f32(1.0).unwrap();
+            let y = b.alu(NirOp::Fneg, &[AluSrc::from(x)]).unwrap();
+            if moved {
+                let (x, y) = (sh.def(x).instr, sh.def(y).instr);
+                assert!(sh.instr_move(Cursor::AfterInstr(y), x).unwrap());
+            }
+        })
+    };
+    assert_eq!(shader(false), None);
+    assert!(shader(true).is_some());
+}
+
+/// A value of one side of an `if`, read after it: not computed when the
+/// other side ran, unless that side left the loop.
+#[test]
+fn a_value_of_one_side_is_found_unless_the_other_side_leaves() {
+    let shader = |leaves: bool| {
+        with(|sh| {
+            let mut b = at_end(sh);
+            let lp = b.push_loop().unwrap();
+            let c = b.imm(1, 1).unwrap();
+            let nif = b.push_if(c).unwrap();
+            let x = b.imm_f32(1.0).unwrap();
+            b.push_else(nif);
+            if leaves {
+                b.jump(JumpKind::Break).unwrap();
+            }
+            b.pop_if(nif);
+            b.alu(NirOp::Fneg, &[AluSrc::from(x)]).unwrap();
+            b.jump(JumpKind::Break).unwrap();
+            b.pop_loop(lp);
+        })
+    };
+    assert_eq!(shader(true), None);
+    assert!(shader(false).is_some());
+}
+
+/// An `if`'s condition is read in the block before it.
+#[test]
+fn a_condition_computed_inside_its_if_is_found() {
+    let shader = |inside: bool| {
+        with(|sh| {
+            let mut b = at_end(sh);
+            let c = b.imm(1, 1).unwrap();
+            let nif = b.push_if(c).unwrap();
+            let x = b.imm_f32(1.0).unwrap();
+            b.pop_if(nif);
+            if inside {
+                let (c, x) = (sh.def(c).instr, sh.def(x).instr);
+                assert!(sh.instr_move(Cursor::AfterInstr(x), c).unwrap());
+            }
+        })
+    };
+    assert_eq!(shader(false), None);
+    assert!(shader(true).is_some());
+}
