@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-pi5-glmark2-bf174991-cpuarms: one line per scene, arm and boot, ms a frame, read from the *.console.txt files
+case	status	value	detail
+glmark2 [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map arm=base boot=1	Pass	2.153	FPS 465; 4645 frames
+glmark2 [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map arm=base boot=2	Pass	2.155	FPS 465; 4643 frames
+glmark2 [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map arm=uasp boot=1	Pass	2.270	FPS 441; 4407 frames
+glmark2 [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map arm=uasp boot=2	Pass	2.149	FPS 466; 4655 frames
+glmark2 [build] use-vbo=false arm=base boot=1	Pass	1.411	FPS 709; 7086 frames
+glmark2 [build] use-vbo=false arm=base boot=2	Pass	1.411	FPS 709; 7087 frames
+glmark2 [build] use-vbo=false arm=uasp boot=1	Pass	1.407	FPS 711; 7109 frames
+glmark2 [build] use-vbo=false arm=uasp boot=2	Pass	1.407	FPS 711; 7108 frames
+glmark2 [ideas] <default> arm=base boot=1	Pass	80.218	FPS 13; 126 frames
+glmark2 [ideas] <default> arm=base boot=2	Pass	80.194	FPS 13; 126 frames
+glmark2 [ideas] <default> arm=uasp boot=1	Pass	75.543	FPS 14; 134 frames
+glmark2 [ideas] <default> arm=uasp boot=2	Pass	75.566	FPS 14; 134 frames
+glmark2 [refract] <default> arm=base boot=1	Pass	185.539	FPS 6; 54 frames
+glmark2 [refract] <default> arm=base boot=2	Pass	185.535	FPS 6; 54 frames
+glmark2 [refract] <default> arm=uasp boot=1	Pass	140.522	FPS 8; 72 frames
+glmark2 [refract] <default> arm=uasp boot=2	Pass	140.492	FPS 8; 72 frames
+glmark2 [shadow] <default> arm=base boot=1	Pass	122.639	FPS 9; 82 frames
+glmark2 [shadow] <default> arm=base boot=2	Pass	122.591	FPS 9; 82 frames
+glmark2 [shadow] <default> arm=uasp boot=1	Pass	77.611	FPS 13; 129 frames
+glmark2 [shadow] <default> arm=uasp boot=2	Pass	77.525	FPS 13; 130 frames
+glmark2 [terrain] <default> arm=base boot=1	Pass	55.961	FPS 18; 179 frames
+glmark2 [terrain] <default> arm=base boot=2	Pass	55.961	FPS 18; 179 frames
+glmark2 [terrain] <default> arm=uasp boot=1	Pass	55.932	FPS 18; 179 frames
+glmark2 [terrain] <default> arm=uasp boot=2	Pass	55.938	FPS 18; 179 frames
