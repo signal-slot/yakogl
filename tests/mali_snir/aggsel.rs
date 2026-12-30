@@ -105,6 +105,15 @@ fn assert_taken_and_mesa(name: &str) {
     }
 }
 
+/// tools/mali/testdata/g310/structure_copy: `S q = S(1.0, 2.0); S k = q;`,
+/// where GLSL grafts the constant (there is no `record_ctor`), and the
+/// copy in other places; product_bifrost_tests.rs holds the same programs to
+/// Mesa's words for the G31.
+#[test]
+fn copies_of_a_constant_structure() {
+    crate::compare_order::programs_are_mesa_s("structure_copy");
+}
+
 /// `functions.datatypes.float_struct_vertex`: `Pos p = Pos(in0.x, ..)`
 /// passed to `func(Pos p)`, whose inlined parameter is `p`'s one copy.
 #[test]

@@ -1211,6 +1211,15 @@ fn copied_slots(m: &Module<'_>, w: &Whole) -> Result<[Slot; MAX_ELEMENTS], PassE
     Ok(out)
 }
 
+/// Whether every argument of the structure constructor `w` is a constant:
+/// GLSL makes one constant of it and no `record_ctor`
+/// ([`Tx::constant_structure_store`]).
+fn constant_ctor(m: &Module<'_>, w: &Whole) -> bool {
+    w.stores[..w.n]
+        .iter()
+        .all(|s| matches!(m.def(*s), Some(&Op::StoreLocal { src, .. }) if int_bool::is_konst(m, src.val)))
+}
+
 /// Whether the type entries `a` and `b` are one GLSL type.
 fn same_type(m: &Module<'_>, a: u16, b: u16) -> bool {
     a == b
@@ -1922,8 +1931,14 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     return Err(shape("a structure copy after a value of a later statement"));
                 }
                 let dd = self.chain_deref(d0, dlen, None)?;
-                /* `t = s` of a structure GLSL grafted: `t = record_ctor` */
-                let sd = match super::aggregate_select::graft_source(m, self.roles, w.stores[0]) {
+                /* `t = s` of a structure GLSL grafted: `t = record_ctor`,
+                 * or `t = constant`, which `s` holds
+                 * ([`Tx::constant_structure_store`]) */
+                let ctor = match super::aggregate_select::graft_source(m, self.roles, w.stores[0]) {
+                    Some(ctor) if !constant_ctor(m, &whole(m, ctor)?) => Some(ctor),
+                    _ => None,
+                };
+                let sd = match ctor {
                     Some(ctor) => {
                         let rc = self.record_ctor_var(ctor.0, sty)?;
                         self.b.deref_var(rc)?
@@ -1958,14 +1973,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// order ([`Chain::CtorTail`]).
     fn record_ctor_store(&mut self, w: &Whole, k: usize, d0: Slot, dlen: usize, dty: u16) -> Result<(), PassError> {
         let m = self.m;
-        let mut constant = true;
-        for s in &w.stores[..w.n] {
-            let Some(&Op::StoreLocal { src, .. }) = m.def(*s) else { return Err(shape("a structure constructor")) };
-            if !int_bool::is_konst(m, src.val) {
-                constant = false;
-            }
-        }
-        if constant {
+        if constant_ctor(m, w) {
             return self.constant_structure_store(w.stores[k]);
         }
         /* a read `const` structure initialized from another `const`
