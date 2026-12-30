@@ -91,7 +91,7 @@
  *      and its descriptor (--tex-desc) are what to read here: Mesa's
  *      TEXTURE_FORMAT_D24X8 view, the reference of
  *      docs/notes/gc-depth-sample-wire.md outcome (a)
- *      (testdata/depth-view.golden, tests/gc_depth_view_golden.rs)
+ *      (testdata/depth-view.golden, tests/gc_tiled_storage_depth_sample.rs)
  *  16case 20's ETC2 RGBA8 EAC texture. The branch is here, but ES 2.0 has
  *      no ETC2 and this context rejects the upload with GL_INVALID_ENUM, so
  *      there is no golden to be had: it stops with exit 3 and says why,
@@ -354,7 +354,7 @@ static int tiled_ez_mode_g(void)
  * texture2D(u_depth, v_uv).x from unit 0; glFinish. Slot 0's sampler state in
  * the stream and its descriptor in the memory dump are Mesa's words for a
  * depth texture sampled as TEXTURE_FORMAT_D24X8
- * (testdata/depth-view.golden, tests/gc_depth_view_golden.rs). */
+ * (testdata/depth-view.golden, tests/gc_tiled_storage_depth_sample.rs). */
 static int depth_view_mode_g(void)
 {
 	static const char vs_depth[] =
