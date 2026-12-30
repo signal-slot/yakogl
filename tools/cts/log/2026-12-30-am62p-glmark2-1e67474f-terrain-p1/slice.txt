@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-am62p-glmark2-1e67474f-terrain-p1: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=glmark2
+commit=1e67474fe4675011482c85cccb71977d0e2b6c30
+date=2026-12-30
+result=cases
+value=ms
+scope=glmark2-es2 800x600, the sample's 33 default scenes, standalone boot from the board's eMMC (BOARD_BOOT=uboot-mmc), arm P1 of the terrain before/after pair of the 20 us PowerVR fence poll (1e67474f): the fix itself; record records/am62p/20261230-1439-terrain-p1-1e67474f-e09689e6/; verdict line: board.sh am62p terrain-p1-1e67474f rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=record:GLMARK2 resets=0 record=594b1201,fc3f01eb,6184003f,00258320 back_after=427s unsupported=0
