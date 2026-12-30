@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-"""Attribute the WDOG1 and Hang marker lines of i.MX8MP dEQP-GLES3 slice READMEs to cause ids.
+"""Attribute the Recovery, WDOG1 and Hang marker lines of i.MX8MP dEQP-GLES3 slice READMEs to cause ids.
 
   imx8mp-gles3-causes.py README|SLICE_DIR... [--causes FILE] [--table FILE]
 
 imx8mp-gles3-slice.py writes one marker-led line per event in a README's "## Resets and hangs" section:
+  - Recovery eNN: N GPU recoveries in the entry[, which went on to its end] (...)
   - WDOG1 eNN: the entry ended on a WDOG1 reset (...)[; last case NAME]
   - Hang: eNN: the entry hung (...)[; last case NAME]
 A SLICE_DIR stands for its README.md. --causes is imx8mp-gles3-causes.tsv ('id<TAB>glob<TAB>title'), --table
@@ -16,8 +17,7 @@ ids (a reset can be a GPU hang); a Hang line takes the hang ids only. Within tha
 last case goes to the first id whose glob matches the case (map order, as in imx8mp-gles3-compare.py); a line
 without a case, or whose case no id matches, goes to every id whose glob and one of entry NN's globs match one
 another (either glob matching the other as a name). A line no id fits is 'unclassified'.
-A slice with no marker line at all (every 5b091df8 X2 slice) is read from the records it carries instead, by the
-rules imx8mp-gles3-slice.py uses to write the markers: a `board.sh <board> eNN rc=.. verdict=.. resets=..` line of
+A slice with no marker line at all (every 5b091df8 X2 slice) is read from the records it carries instead: a `board.sh <board> eNN rc=.. verdict=.. resets=..` line of
 the README (verdict done_with_resets or a numeric resets= above 0: WDOG1; verdict no_record, failed or died_after=...:
 Hang; not_back, refused and done are no event); an entry's `recoveries N` (N > 0) in the README's console-scan
 prose (`- eNN ...: `recoveries N``), or the `recover: GPU reset and re-initialised` lines of its eNN.console.txt
@@ -40,7 +40,7 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-MARK = re.compile(r"^(WDOG1|Hang):? e(\d+)\b:?\s*(.*)$")
+MARK = re.compile(r"^(Recovery|WDOG1|Hang):? e(\d+)\b:?\s*(.*)$")
 LAST = re.compile(r"; last case (\S+)\s*$")
 VERDICT = re.compile(r"^board\.sh\s+\S+\s+e(\d+)(?:-p\d+)?\s+rc=\S+\s+verdict=\S+")
 RECOV = re.compile(r"^[-*]\s+((?:e\d+[,\s]*(?:and\s+)?)+).*`recoveries (\d+)`")
