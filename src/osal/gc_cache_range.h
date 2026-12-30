@@ -3,9 +3,10 @@
 /*
  * gc_cache_range.h - is a CPU range wholly inside the GPU carve-out's CPU
  * view? The carve-out is mapped Normal non-cacheable (driver/src/vivante/
- * gc_render.c), so data-cache maintenance on a range inside it does nothing
- * but cost CPU time; zephyr_gc.c skips it there and keeps it for anything
- * else. Plain C with no OS in it: tools/osal/gc_cache_range_check.c checks it.
+ * gc_render.c, driver/src/pvr_fw_boot.c), so data-cache maintenance on a range
+ * inside it does nothing but cost CPU time; zephyr_gc.c and zephyr.c skip it
+ * there (zephyr.c not on a page that also has a cached view) and keep it for
+ * anything else. Plain C with no OS in it: tools/osal/gc_cache_range_check.c checks it.
  *
  * Nothing wraps: `base + size` and `cpu + n` are never computed.
  */

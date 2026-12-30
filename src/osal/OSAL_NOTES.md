@@ -96,10 +96,10 @@ OSAL takes `struct osal_mali_kick` (`osal_internal.h`, `mali.rs`).
 | `gpu_free`     | Deferred (`pending_frees.h`): the block is held until a fence at or past the newest kick that may read it has completed, then goes back to the render pool's free list (`pvr_render_free`, from `drain_pending_frees`, run from `wait` and `completed`). With `CONFIG_YAKOGL_PVR_POOL_RECLAIM` (on by default) that kick is the one being recorded while a frame is open, else the last one submitted (`pvr_backend_free_fence`), and a refused allocation waits for the last kick and retries; without it, always the kick being recorded (`s_last_submitted + 1`). A GL object freed while the GPU still reads it is therefore safe. | `driver/src/pvr_render.c` |
 | `mmu_map`      | `pvr_mmu_map` for an explicit VA→phys range                    | `driver/src/pvr_drv.h` |
 | `map_phys`     | `pvr_render_map_phys`: caller-owned pages (scan-out) at a fresh heap VA, no pool memory | `driver/src/pvr_render.h` |
-| `gpu_write`    | `memcpy` into the CPU-mapped carveout + `sys_cache_data_flush_range` | — |
-| `gpu_read`     | `sys_cache_data_invd_range` + `memcpy` out                     | — |
-| `cache_flush`  | `sys_cache_data_flush_range`                                   | — |
-| `cache_invd`   | `sys_cache_data_invd_range`                                    | — |
+| `gpu_write`    | `memcpy` into the CPU-mapped carveout + `cache_flush` of the range | — |
+| `gpu_read`     | `cache_invd` of the range + `memcpy` out                       | — |
+| `cache_flush`  | A DSB alone where the only CPU view is the carveout's Normal non-cacheable one (`nc_only`); `sys_cache_data_flush_range` for a `map_phys` view, which is write-back, and for a carveout page that has one | — |
+| `cache_invd`   | The same, with `sys_cache_data_invd_range`                     | — |
 | `submit`       | `pvr_render_submit(kick)`: GEOM + FRAG client-CCB commands, MMU cache flush, two KCCB kicks, returns the fence value | `driver/src/pvr_render.c` |
 | `wait`         | `pvr_render_wait(fence, ms)`: UFO poll + FWCCB servicing + HWR detection; `-ETIMEDOUT` becomes the contract's `1` | `driver/src/pvr_render.c` |
 | `completed`    | `pvr_render_completed()`: the highest fence the GPU has finished (the fragment UFO), without blocking. The backend uses it to reuse a frame set only after its kick is done, and to drain pending frees. Optional: `NULL` means "nothing is known to be complete before `wait` says so" (bare metal). | `driver/src/pvr_render.c` |
