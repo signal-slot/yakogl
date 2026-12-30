@@ -293,6 +293,7 @@ pub fn inited() -> bool {
 /// that carry it are small.
 #[allow(clippy::large_enum_variant)]
 mod rec {
+    use crate::draw_steps::{Step, Timer};
     use core::ffi::c_void;
     use core::mem::MaybeUninit;
     use core::sync::atomic::Ordering;
@@ -1126,12 +1127,7 @@ mod rec {
             }
             /* resized under the same id: the queue and the job in flight
              * may name the old buffer */
-            flush_for_draw(g, s)?;
-            g.open = None;
-            let rc = wait_in_flight(g);
-            if rc < 0 {
-                return Err(Fail::Lost(rc));
-            }
+            drain_for_draw(g, s)?;
             osal::gpu_free(&mut g.zs[i].mem);
             g.zs[i] = ZsBuf71::NONE;
             set_history(g, id, Known71::Untouched, Known71::Untouched);
@@ -1335,12 +1331,7 @@ mod rec {
         let Some(i) = g.zs.iter().position(|b| b.live() && b.id == id) else {
             return Ok(false);
         };
-        flush_for_draw(g, s)?;
-        g.open = None;
-        let rc = wait_in_flight(g);
-        if rc < 0 {
-            return Err(Fail::Lost(rc));
-        }
+        drain_for_draw(g, s)?;
         let b = g.zs[i];
         let (z, st) =
             g.ds[..g.nds].iter().find(|e| e.0 == id).map_or((Known71::Untouched, Known71::Untouched), |e| (e.1, e.2));
@@ -1820,6 +1811,7 @@ mod rec {
         at: usize,
         d: &GlesDraw,
         frame: &glue71::Frame71,
+        clock: &mut Timer,
     ) -> Result<(), Fail> {
         let q = s.queue[at].write(Queued::of(d));
         if d.index_count == 0 {
@@ -1840,15 +1832,18 @@ mod rec {
             }
         };
         let (info, raw) = program(code_gpu, fs)?;
+        clock.lap(Step::BackRest);
         let lists = [
             copy_list(g, &mut s.lists, raw[0])?,
             copy_list(g, &mut s.lists, raw[1])?,
             copy_list(g, &mut s.lists, raw[2])?,
         ];
+        clock.lap(Step::BackUniforms);
         let reads = raw.iter().any(|l| l.iter().any(|w| is_texture_word(w.contents)));
         if d.num_textures != 0 || d.num_vs_textures != 0 || reads {
             q.tex = Some(tex::textures(g, &mut s.lists, &mut s.binds, &mut s.qtex, d, &lists)?);
         }
+        clock.lap(Step::BackTextures);
         let v3d = &fs.v3d;
         let list = &d.attribs[..(d.num_attribs as usize).min(d.attribs.len())];
         /* stage what the program reads; an array it does not read is never
@@ -1880,9 +1875,11 @@ mod rec {
             let addr = stage(g, d.index_cpu, d.index_bytes as usize, at == 0)?;
             q.indices = Some(glue71::IndexPlace { addr, size: u64::from(d.index_bytes) });
         }
+        clock.lap(Step::BackVertex);
         q.prog = Some(Prog { info, lists });
         q.vs_words = copy_words(g, &mut s.words, d.vs_uniform_cpu, d.vs_uniform_dwords)?;
         q.fs_words = copy_words(g, &mut s.words, d.fs_uniform_cpu, d.fs_uniform_dwords)?;
+        clock.lap(Step::BackUniforms);
         Ok(())
     }
 
@@ -2686,8 +2683,11 @@ mod rec {
         };
         /* the id the GL core stamped this draw's target and buffers with */
         let stamped = g.kicks.wrapping_add(1);
+        /* each part below is a step of draw_steps.rs; draw_call and
+         * stage_entry lap their own, and what no lap names is BackRest */
+        let mut clock = Timer::start();
         // SAFETY: the caller's contract, passed on.
-        let rc = match unsafe { draw_call(g, store(), d) } {
+        let rc = match unsafe { draw_call(g, store(), d, &mut clock) } {
             Ok(()) => 0,
             Err(Fail::Refused(why, errno)) => {
                 count_refusal(g, &why);
@@ -2709,6 +2709,7 @@ mod rec {
              * 4.2 table's `open_alias`) */
             g.open_alias = stamped;
         }
+        clock.lap(Step::BackRest);
         rc
     }
 
@@ -2747,13 +2748,30 @@ mod rec {
         }
     }
 
+    /// Submit the open frame, close it and wait for the job in flight: a
+    /// draw that changes a kept buffer's memory from the CPU. The wait is
+    /// inside a draw, so it is [`Step::BackFrame`]'s, where the other back
+    /// ends count a submit and the wait for a kick (draw_steps.rs), and not
+    /// the depth/stencil step's around it: a timer of its own takes it out.
+    fn drain_for_draw(g: &mut State, s: &mut Store) -> Result<(), Fail> {
+        let mut clock = Timer::start();
+        flush_for_draw(g, s)?;
+        g.open = None;
+        let rc = wait_in_flight(g);
+        clock.lap(Step::BackFrame);
+        if rc < 0 {
+            return Err(Fail::Lost(rc));
+        }
+        Ok(())
+    }
+
     fn queued(g: &State) -> usize {
         g.open.as_ref().map_or(0, |o| o.queued)
     }
 
     /// # Safety
     /// `d`'s pointers are live.
-    unsafe fn draw_call(g: &mut State, s: &mut Store, d: &GlesDraw) -> Result<(), Fail> {
+    unsafe fn draw_call(g: &mut State, s: &mut Store, d: &GlesDraw, clock: &mut Timer) -> Result<(), Fail> {
         /* the shared 4.2 decisions, the same strings on both boards */
         if let Some(why) = state::refusal(d) {
             return Err(refused(why, -EINVAL));
@@ -2779,6 +2797,7 @@ mod rec {
         if let Some(r) = glue71::refusal(&probe) {
             return Err(r.into());
         }
+        clock.lap(Step::BackRest);
         /* depth/stencil is kept in a buffer of its own between jobs
          * (`ds_place`), so a later job loads what an earlier one stored */
         let mut frame = glue71::frame(d, glue71::DsPlace::default())?;
@@ -2803,6 +2822,11 @@ mod rec {
                 }
             }
         }
+        clock.lap(Step::BackDs);
+        /* BackFrame: the frame before submitted and this one opened; the
+         * waits for the job in flight (`tile_memory`, `flush_queue`,
+         * `start_queue`) are here, where the other back ends count a wait for
+         * a kick */
         if g.open.as_ref().is_some_and(|o| o.frame != frame || o.keys != keys) {
             flush_for_draw(g, s)?;
             g.open = None;
@@ -2828,12 +2852,14 @@ mod rec {
             start_queue(g)?;
         }
 
+        clock.lap(Step::BackFrame);
+
         /* the entry is written into the queue's next slot and counted only
          * once it is admitted */
         let mark = Marks::of(g);
         let mut at = queued(g);
         // SAFETY: the caller's contract.
-        let staged = match unsafe { stage_entry(g, s, at, d, &frame) } {
+        let staged = match unsafe { stage_entry(g, s, at, d, &frame, clock) } {
             Err(Fail::Full | Fail::Pools) if at != 0 => {
                 /* the open frame's arrays or uniforms fill the arena or the
                  * pools: submit it and stage this draw into empty ones */
@@ -2841,8 +2867,10 @@ mod rec {
                 flush_for_draw(g, s)?;
                 start_queue(g)?;
                 at = 0;
+                /* the submit and its wait, not the next staging step's */
+                clock.lap(Step::BackFrame);
                 // SAFETY: as above.
-                unsafe { stage_entry(g, s, 0, d, &frame) }
+                unsafe { stage_entry(g, s, 0, d, &frame, clock) }
             }
             r => r,
         };
@@ -2883,7 +2911,10 @@ mod rec {
             let split = at != 0 && (t.jobs > open_jobs.max(1) || !fits);
             if split && tries == 0 {
                 tries = 1;
+                /* the dry run so far, then the submit (and its wait) */
+                clock.lap(Step::BackEmit);
                 flush_for_draw(g, s)?;
+                clock.lap(Step::BackFrame);
                 /* the entry becomes the queue's first; its staging stays
                  * where it is, past what the flushed queue used */
                 s.queue[0] = s.queue[at];
@@ -2900,6 +2931,8 @@ mod rec {
             }
             break t.jobs;
         };
+        /* the dry run: the job's state and commands, planned */
+        clock.lap(Step::BackEmit);
         if jobs == 0 {
             /* nothing to do (a clear every mask drops) */
             mark.restore(g);
