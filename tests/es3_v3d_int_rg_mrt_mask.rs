@@ -29,7 +29,7 @@
 //!   such a draw, decoded with Mesa's packet XML;
 //! - glEnable(GL_BLEND) with uneven masks and both integer and non-integer
 //!   targets: taken, a blend enable per RT (BLEND_ENABLES "Mask",
-//!   v3d_job.c emit_blend, draw.rs `PER_TARGET_BLEND_ENABLE`), the integer
+//!   v3d_job.c emit_blend, draw.rs `per_target_blend_enable`), the integer
 //!   RT left out, the integer texture at attachment 0 or 1; the
 //!   BLEND_ENABLES and BLEND_CFG the real job builder writes, decoded. A
 //!   blend factor reading the destination alpha with target 0 not blending
@@ -516,7 +516,7 @@ fn the_texture_at_attachment_0_beside_rgba8_takes_its_own_mask() {
 
 /// glEnable(GL_BLEND) with uneven masks beside a non-integer target: the
 /// V3D takes a blend enable per RT (BLEND_ENABLES "Mask", {XML}:773-775;
-/// draw.rs `PER_TARGET_BLEND_ENABLE`), so the draw is taken, the integer
+/// draw.rs `per_target_blend_enable`), so the draw is taken, the integer
 /// RT left out of BLEND_ENABLES and the RGBA8 one blended. Beside RGBA32UI
 /// every target is integer, blending is ignored (ES 3.0 4.1.8), and the
 /// draw is taken with a mask per target.

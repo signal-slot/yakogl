@@ -602,7 +602,7 @@ fn a_colour_mask_subset_with_a_none_slot_limits_the_written_targets() {
 
 /// glEnable(GL_BLEND) with uneven masks, for the layer and level cases (and
 /// beside a NONE slot): beside RGBA8 taken with a blend enable per RT, the
-/// RGBA8 RT alone blending (draw.rs `PER_TARGET_BLEND_ENABLE`,
+/// RGBA8 RT alone blending (draw.rs `per_target_blend_enable`,
 /// `V3dJobState::rt_blend_mask`); within the format's channels (R alone)
 /// taken with one mask, the same enables; beside RGBA32UI (all integer)
 /// taken, no blending.
