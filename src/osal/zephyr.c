@@ -12,8 +12,20 @@
  *   init        -> pvr_render_init()
  *   gpu_alloc   -> pvr_render_alloc() (the driver's shared bump allocator, so
  *                  GL objects and driver objects never collide)
- *   gpu_write/  -> memcpy + Zephyr cache maintenance (the carveout is CPU-mapped
- *   gpu_read       write-back; the GPU is not coherent with the CPU caches)
+ *   gpu_write/  -> memcpy + Zephyr cache maintenance (the GPU is not coherent
+ *   gpu_read       with the CPU caches): gpu_write copies, then cleans the
+ *                  range; gpu_read invalidates the range, then copies.
+ *                  cache_flush/cache_invd are the same without the copy.
+ *                  mem->cpu has one of two mappings:
+ *                  - from gpu_alloc: into the carveout, which the boot code
+ *                    maps Normal non-cacheable (K_MEM_ARM_NORMAL_NC,
+ *                    src/pvr_fw_boot.c). Accesses through it put no line in
+ *                    the data cache, so there is normally nothing to clean or
+ *                    discard (a page map_phys also views is the exception);
+ *                    the range calls still end in a DSB.
+ *                  - from map_phys (window surfaces, native buffers): a
+ *                    write-back view (K_MEM_CACHE_WB) of the caller's pages,
+ *                    which needs the maintenance.
  *   submit      -> pvr_render_submit(kick)   (kick = struct pvr_render_kick)
  *   wait        -> pvr_render_wait(fence)
  *   query       -> pvr_render_static_get()
