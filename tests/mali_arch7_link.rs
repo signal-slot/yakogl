@@ -191,7 +191,9 @@ fn a_zero_list_or_a_blend_key_is_an_arch7_variant() {
 }
 
 /// A pair of `#version 300 es` sources: `v` and `f` before each `main`,
-/// which uses what the pair declares.
+/// which uses what the pair declares. A `report-es2` build refuses the
+/// version at the compile.
+#[cfg(not(feature = "report-es2"))]
 fn es3_pair(v: &str, vm: &str, f: &str, fm: &str) -> (String, String) {
     (
         format!("#version 300 es\nin vec4 a_pos;\n{v}\nvoid main() {{ gl_Position = a_pos; {vm} }}\n"),
@@ -256,12 +258,14 @@ fn the_rules_of_the_sources_fail_the_link_with_their_message() {
                 }
             ),
         ),
+        #[cfg(not(feature = "report-es2"))]
         (
             es3_pair("flat out vec4 v;", "v = a_pos;", "in vec4 v;", "o_col = v;"),
             "online shaderc: varying 'v' has different interpolation qualifiers in the vertex and fragment shaders \
              (GLSL ES 3.00 section 4.3.9)"
                 .to_string(),
         ),
+        #[cfg(not(feature = "report-es2"))]
         (
             es3_pair(
                 "uniform B { mediump vec4 x; };",
