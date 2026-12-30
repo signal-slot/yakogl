@@ -15,10 +15,11 @@
 //! tests/mali_snir/routegap.rs `the_runs_fit_the_product_s_scratch` has
 //! the six verdicts). This test pins two of the programs the path compiles
 //! in that scratch, `.24` and `.25`, byte for byte against Mesa 26.2.1;
-//! `.21` is tests/mali_snir/ubo.rs's. `.3`, `.23` and `.79` still run out of
-//! the scratch, their only stop: in a larger arena the path gives Mesa's
-//! words for them (tests/mali_snir_aoa_arena.rs holds that the scratch is
-//! the one stop; tests/mali_snir/struct_uniform.rs compares the words).
+//! `.21` is tests/mali_snir/ubo.rs's. `.3` and `.79` compile in it too
+//! (tests/mali_snir_aoa_arena.rs). `.23` still runs out of the scratch, its
+//! only stop: in a larger arena the path gives Mesa's words for it
+//! (tests/mali_snir_aoa_arena.rs holds that the scratch is the one stop;
+//! tests/mali_snir/struct_uniform.rs compares the words).
 //!
 //! Each program is compiled twice: by `snir::product::compile_program` in
 //! the product's scratch (`store::with_scratch`; the verdict and the runs'
