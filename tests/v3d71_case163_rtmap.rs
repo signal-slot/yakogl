@@ -33,6 +33,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table,report-es2
 #![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online"))]
 // glDrawBuffers is ES 3.0: an ES 2.0 build has no case 163.
 #![cfg_attr(feature = "report-es2", allow(dead_code, unused_imports))]
@@ -167,6 +168,7 @@ fn fs_code(sh: &ShcShader) -> Vec<u8> {
 }
 
 /// The {NONE, ATT1} variant writes RT 1 alone: output 1, by its index.
+#[cfg(not(feature = "report-es2"))]
 #[test]
 fn the_drawbuf0_variant_writes_rt1_only() {
     let _g = v3d71_table_rig::rig();

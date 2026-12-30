@@ -29,6 +29,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table,report-es2
 #![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online"))]
 // glDrawBuffers is ES 3.0: an ES 2.0 build has no case 163.
 #![cfg_attr(feature = "report-es2", allow(dead_code, unused_imports))]
