@@ -110,10 +110,10 @@ impl<'r, 'a> Shader<'r, 'a> {
     /// The shader's tables and its names above `mark` as
     /// [`Arena::pack_above`] takes them, with ids from `base` ([`IDS`]): the
     /// tables, then the blocks the names of the variables and the structure
-    /// types lie in ([`NameRuns`]), which have one id. The def table's
-    /// chunks and their directory are a block each, all with the table's
-    /// id ([`ChunkVec::blocks`]). The same blocks each time while the
-    /// shader does not change.
+    /// types lie in ([`NameRuns`]), which have one id. The chunks of the
+    /// def and the source table and their directories are a block each,
+    /// all with their table's id ([`ChunkVec::blocks`]). The same blocks
+    /// each time while the shader does not change.
     ///
     /// [`ChunkVec::blocks`]: crate::shaderc::online::arena::ChunkVec::blocks
     ///
@@ -121,9 +121,9 @@ impl<'r, 'a> Shader<'r, 'a> {
     pub(super) fn list_kept(&self, mark: usize, base: u32, put: &mut dyn FnMut(Kept)) {
         let a = self.arena;
         self.defs.blocks(a, base, put);
+        self.srcs.blocks(a, base + 2, put);
         let tables = [
             self.instrs.block(a, base + 1),
-            self.srcs.block(a, base + 2),
             self.blocks.block(a, base + 3),
             self.cfs.block(a, base + 4),
             self.preds.block(a, base + 5),
@@ -152,13 +152,14 @@ impl<'r, 'a> Shader<'r, 'a> {
         // SAFETY: the def table's chunks are the blocks `list_kept` listed
         // with the id `base`, the caller's contract.
         unsafe { self.defs.relocated(a, mark, list, base) };
+        // SAFETY: the source table's, with the id `base + 2`, likewise.
+        unsafe { self.srcs.relocated(a, mark, list, base + 2) };
         for k in list.iter().filter(|k| (base + 1..base + TABLES).contains(&k.id)) {
             // SAFETY: each block is the table's that `list_kept` listed, the
             // caller's contract.
             unsafe {
                 match k.id - base {
                     1 => self.instrs.relocated(a, mark, k),
-                    2 => self.srcs.relocated(a, mark, k),
                     3 => self.blocks.relocated(a, mark, k),
                     4 => self.cfs.relocated(a, mark, k),
                     5 => self.preds.relocated(a, mark, k),
@@ -205,7 +206,7 @@ impl<'r, 'a> Shader<'r, 'a> {
             sysvals: self.sysvals,
             defs: self.defs.copy_in(a).map_err(oos)?,
             instrs,
-            srcs: table_copy(a, &self.srcs)?,
+            srcs: self.srcs.copy_in(a).map_err(oos)?,
             blocks: table_copy(a, &self.blocks)?,
             cfs: table_copy(a, &self.cfs)?,
             preds: table_copy(a, &self.preds)?,
@@ -369,7 +370,7 @@ impl<'r, 'a> Shader<'r, 'a> {
                 s = self.srcs[s.ix()].next_src;
             }
         }
-        for (s, src) in self.srcs.as_slice().iter().enumerate() {
+        for (s, src) in self.srcs.iter().enumerate() {
             if src.linked() {
                 smap[s] = 0;
             }
@@ -392,7 +393,7 @@ impl<'r, 'a> Shader<'r, 'a> {
                 return false;
             }
         }
-        for (s, src) in self.srcs.as_slice().iter().enumerate() {
+        for (s, src) in self.srcs.iter().enumerate() {
             if smap[s] == DEAD {
                 continue;
             }

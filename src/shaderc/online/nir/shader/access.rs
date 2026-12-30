@@ -36,7 +36,7 @@ impl<'r, 'a> Shader<'r, 'a> {
             },
             defs: ChunkVec::new(),
             instrs: AVec::new(),
-            srcs: AVec::new(),
+            srcs: ChunkVec::new(),
             blocks: AVec::new(),
             cfs: AVec::new(),
             preds: AVec::new(),

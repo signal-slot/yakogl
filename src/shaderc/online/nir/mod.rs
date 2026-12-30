@@ -406,6 +406,13 @@ pub enum Stage {
 /// grows by a chunk, and holds at most one chunk's room it does not use.
 const DEF_CHUNK_SHIFT: u32 = 9;
 
+/// The source table's chunks hold `1 << SRC_CHUNK_SHIFT` entries: 14,336
+/// bytes, and what [`DEF_CHUNK_SHIFT`] says of the def table holds for it.
+/// An instruction's sources are consecutive entries (`Shader::instr_src`)
+/// that are read one by one, never as a slice, so a run may lie across two
+/// chunks.
+const SRC_CHUNK_SHIFT: u32 = 9;
+
 /// A `nir_def`. `index` is given when its instruction is inserted, from
 /// [`Shader::ssa_alloc`], and kept when it is removed (nir.c:1241-1256).
 #[derive(Clone, Copy, Debug)]
@@ -1279,7 +1286,7 @@ pub struct Shader<'r, 'a> {
     pub sysvals: Option<io_vs::Sysvals>,
     defs: ChunkVec<'a, Def, DEF_CHUNK_SHIFT>,
     instrs: AVec<'a, Instr>,
-    srcs: AVec<'a, SrcCell>,
+    srcs: ChunkVec<'a, SrcCell, SRC_CHUNK_SHIFT>,
     blocks: AVec<'a, Block>,
     cfs: AVec<'a, Cf>,
     preds: AVec<'a, BlockId>,
