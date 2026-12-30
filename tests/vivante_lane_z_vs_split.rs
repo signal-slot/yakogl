@@ -26,9 +26,9 @@
 //!   temporary more, within the hardware's 63;
 //! - mode 0 compiles the vertex shaders as the built row's own placement
 //!   does, word for word, with their z/w writes on the i.MX8MP's row and
-//!   with the vertex split (over the outputs too,
-//!   tests/vivante_st_vs_out_split_default.rs, and the default dot-product
-//!   lowering, tests/vivante_st_r1_default.rs) applied on the ST row; a fragment shader
+//!   with the vertex split applied on the ST row (its outputs and its dot
+//!   products left, tests/vivante_st_vs_out_split_default.rs and
+//!   tests/vivante_st_r1_default.rs); a fragment shader
 //!   compiles under mode 11 as under mode 4;
 //! - the rewrite leaves an instruction that writes an output register as it
 //!   was and splits the same instruction on a temporary;
@@ -108,9 +108,8 @@ fn split(words: &[u32], tmp: u8, outputs: Outputs, back_edges: &mut [usize]) -> 
     (out, added)
 }
 
-/// The ST row's default dot-product lowering (mode 12's,
-/// `ChipProfile::dp_mul_mad`) applied to `words` with `tmp` as the spare
-/// register, when the built row has it; `words` as they are otherwise.
+/// Mode 12's dot-product lowering (`ChipProfile::dp_mul_mad`, off on every
+/// row) applied to `words` with `tmp` as the spare register, when the built row has it; `words` as they are otherwise.
 fn row_lowered(words: Vec<u32>, tmp: u8) -> Vec<u32> {
     if !yakogl::vivante::profile::ACTIVE.dp_mul_mad {
         return words;

@@ -85,8 +85,8 @@ fn split_mul(words: &[u32], tmp: u8) -> (Vec<u32>, usize) {
     (out, added)
 }
 
-/// The ST row's default dot-product lowering (mode 12's,
-/// `ChipProfile::dp_mul_mad`) applied to `words`.
+/// Mode 12's dot-product lowering applied to `words`: what a row whose
+/// `ChipProfile::dp_mul_mad` is on compiles by default (none does).
 fn lower_dp(words: &[u32], tmp: u8) -> (Vec<u32>, usize) {
     let n = words.len() / 4;
     let mut out = words.to_vec();
@@ -244,8 +244,8 @@ fn under_mode_10_no_fragment_dot_product_writes_z_or_w() {
         let (ten, temps10) = compile_under(knob::LANE_Z_FS_DP_SPLIT, fs, text);
 
         /* mode 0: the built row's own compile, the dot products untouched
-         * by mode 10's split (on the ST row the mul/mad split and the
-         * default dot-product lowering, in the same spare register) */
+         * by mode 10's split (on the ST row the mul/mad split; a row
+         * with `dp_mul_mad` would lower them, in the same spare register) */
         let row = yakogl::vivante::profile::ACTIVE;
         if row.fs_mul_zw_split {
             let tmp = u8::try_from(temps_own).expect("a register number");
@@ -256,7 +256,7 @@ fn under_mode_10_no_fragment_dot_product_writes_z_or_w() {
             assert_eq!((&zero, temps0), (&placed, temps_own), "{name}: mode 0");
         }
         if row.dp_mul_mad {
-            assert_eq!(dp_writers(&zero), 0, "{name}: the ST default leaves no dp3/dp4 writing z or w");
+            assert_eq!(dp_writers(&zero), 0, "{name}: a row that lowers leaves no dp3/dp4 writing z or w");
         } else {
             assert_eq!(dp_writers(&zero) > 0, in_zw, "{name}: mode 0 keeps its dot products where they were");
         }

@@ -10,7 +10,9 @@ the same under every literal placement and differs from one boot to the next.
 This note records the hypothesis, the evidence against it, a correction to P9's
 reading of gl_test case 6, and what still fails, with one issue draft per
 cause. It holds causes and evidence only; the run records are the slice
-directories.
+directories. What the ST profile compiles today, and why, is section 6.14:
+the GPU's flop-reset job at the ring init makes lanes z and w right, and the
+two lowerings that are left are there for speed.
 
 ## 1. The hypothesis and what landed for it
 
@@ -266,7 +268,8 @@ of the targeted dEQP slice, which fail beside their float `*_vec4_vertex` twins
 | 6.7 lane shape and stage | the sort of the earlier sweeps; class V is Cause 2, class A and the integer group are closed |
 | 6.8, 6.9 the ST splits | design records, no draft |
 | 6.10 causes of the Fail cases left | Cause 1 and Cause 2 open with drafts; Cause 3 fixed, draft for a general issue |
-| 6.13 issue texts | comment texts for #1281 and #7 |
+| 6.13 issue texts | comment texts for #1281 and #7, from before 6.14 |
+| 6.14 the lowerings after the flop reset | the decision in force: the two `mul`/`mad` splits stay, for speed; the dot-product lowering and the output split are off |
 
 The sweep comparison with P9 (`tools/cts/mp2-p9-diff.py`) is dominated by each
 boot's level. The fragment-split sweep's `deqp: lane-z level=exact` lines do
@@ -517,6 +520,8 @@ Everything else in texture, fbo and fragment_ops fits class F-z or C
 
 ### 6.8 The ST row splits fragment mul/mad z and w by default
 
+Still the default, but for another reason than the one below: 6.14.
+
 Lane-z knob mode 4 (`LANE_Z_FS_ZW_SPLIT`, `src/shaderc/online/vivante/zw_split.rs`)
 keeps every fragment-shader `mul` and `mad` result out of lanes z and w: such
 an instruction computes its z and w lanes in x and y of a spare temporary, the
@@ -553,6 +558,8 @@ already at the register limit is refused (`OutOfRegisters`), as under mode 4.
 Pinned in `tests/vivante_st_zw_split_default.rs`.
 
 ### 6.9 The ST row splits vertex mul/mad z and w by default
+
+Still the default, but for another reason than the one below: 6.14.
 
 Lane-z knob mode 11 (`LANE_Z_VS_ZW_SPLIT`, debug name `vs-zw-split`,
 `src/shaderc/online/vivante/vs_split.rs`) is the same rewrite on a vertex
@@ -895,8 +902,8 @@ The code path:
   writes no other state. Its compile-cache key differs from mode 11's: the
   lane-z field of the key is four bits (bits 3-6 of `switches`, so keys 9-15
   are free for later modes), and bit 7 is still the colour-output knob.
-- It is the ST profile's default since `c8a66147d` (6.12a); on the A/B
-  image mode 13 still means mode 4's placement and no lowering.
+- It was the ST profile's default from `c8a66147d` (6.12a) until 6.14; on
+  the A/B image mode 13 still means mode 4's placement and no lowering.
 
 Selecting it:
 
@@ -911,9 +918,12 @@ Pinned in `tests/vivante_lane_z_vs_out_split.rs`.
 
 ### 6.12a The ST defaults of modes 12 and 13 (`mode12-default`, `vs-out-default`)
 
-The ST row (`GCNANOULTRA31_VIP2_ST`) now compiles by default as modes 12 and
-13 together: its own literal placement (mode 2's), the fragment and vertex
-splits of 6.8 and 6.9, the vertex split over every register, outputs
+Both defaults are withdrawn (6.14): `dp_mul_mad` and `vs_out_zw_split` are
+false on every row. This section is their history.
+
+With these two changes the ST row (`GCNANOULTRA31_VIP2_ST`) compiled by
+default as modes 12 and 13 together: its own literal placement (mode 2's),
+the fragment and vertex splits of 6.8 and 6.9, the vertex split over every register, outputs
 included (6.12), and then the dp3/dp4 lowering of 6.11 in both stages. The
 GC7000UL (i.MX8MP, i.MX8MN) keeps its old compile word for word; its profile
 answers false to both.
@@ -1023,6 +1033,66 @@ Comment for #7 (stage 5, more boards):
 > regression, fixed by `1c08f3451` (Cause 3). Next on the DK: P8 display, P10
 > boot from storage, glmark2. Details and issue drafts:
 > `docs/notes/stm32mp257f-dk-lane-z.md` 6.10 and 6.13.
+
+### 6.14 The lowerings after the flop reset: which stay, and why
+
+The four lowerings of 6.8 to 6.12a were added against wrong values in lanes z
+and w while the GPU came up without galcore's PPU flop-reset job. Since
+`63cd4bafb` the ring init runs that job by default
+(`CONFIG_YAKOGL_STM32MP2_GC_FLOP_RESET`), so each lowering was asked again
+whether it is needed for right results and, if not, whether it is worth its
+time.
+
+**Right results: none of the four is needed.** Knob mode 2 turns all four off
+and keeps the float literals in the constant file. With the flop reset on, the
+whole dEQP-GLES2 list ran under it, each shard in one of the slices
+`tools/cts/log/2026-12-29-mp2-gles2-f521b3ae-splitsoff`, `-splitsoff-000-041`,
+`-splitsoff-042-092` and `-splitsoff-093-137`: no case has another status than
+in the default build's slices `2026-12-26-mp2-gles2-c8a66147-shards000-022` ..
+`-shards115-137`. gl_test 6, 11, 47, 182 and 189 pass under it on every boot
+(`tools/cts/log/2026-12-30-mp2-gltest-b59d5578-splitsoff`). All of these are
+warm boots from ST's Linux; no boot after a real power-off was run (6.6).
+
+**Speed decides.** The evidence is glmark2 on the board, one image a mode, each
+boot with mode 0 beside it: the ladder on terrain and refract
+(`tools/cts/log/2026-12-30-mp2-glmark2-60ad6e9c-lanez-ladder-1`, `-2`, `-3`,
+`-4`, `-11`, `-12` and `-13`) and all scenes for the vertex split
+(`tools/cts/log/2026-12-30-mp2-glmark2-08ae0984-vssplit-4` and
+`-vssplit-11`).
+
+| field | now | why |
+| --- | --- | --- |
+| `fs_mul_zw_split` | true | mode 3 to 4: terrain gains much more than refract loses |
+| `vs_mul_zw_split` | true | mode 4 to 11: terrain gains, refract loses; the geometric mean over the scenes of the frame-time ratio of mode 11 to mode 4 is below 1, in each pair of boots too. Nearly every other scene is held by the display's refresh and does not move |
+| `dp_mul_mad` | false | mode 11 to 12: both scenes get slower |
+| `vs_out_zw_split` | false | mode 11 to 13: both scenes get slower |
+
+So mode 0 on the ST row is mode 11 with one difference: the integer literals of
+the wide-mask sites stay s20 immediates, where mode 11 reads them from the
+constant file. The ladder shows no effect of that placement (mode 2 to 3). This
+exact combination was not one of the measured images.
+
+What the choice rests on, and what it does not:
+
+- Why the fragment split makes terrain faster is not known. The number of
+  instructions does not explain it: the split makes a program longer, and the
+  host study's prediction from instruction counts was refuted by the ladder.
+  What is left is a hypothesis: that a fragment `mul` or `mad` which writes
+  lane z or w costs extra on this core. No run has tested it by itself.
+- Terrain's time without the splits (mode 3) changes between boots, so
+  the size of the fragment split's gain is uncertain; its sign is not. Refract
+  at mode 11 has two levels between boots.
+- The vertex split costs GPU cycles in scenes with much vertex work that the
+  display's refresh hides. A measurement without that bound could change its
+  answer.
+- Right results on the DK now rest on the flop reset alone. An image built with
+  `CONFIG_YAKOGL_STM32MP2_GC_FLOP_RESET=n` compiles dot products and vertex
+  outputs that 6.10 and 6.12 found wrong without the job.
+
+The lowering passes and all knob modes stay, so each step can be measured
+again. Tests: `tests/vivante_st_zw_split_default.rs`,
+`tests/vivante_st_vs_split_default.rs`, `tests/vivante_st_r1_default.rs` and
+`tests/vivante_st_vs_out_split_default.rs`.
 
 ## 7. Stale wording
 

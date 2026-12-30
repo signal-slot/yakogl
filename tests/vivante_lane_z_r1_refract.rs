@@ -14,11 +14,10 @@
 //!
 //! - under mode 11 (both splits, no lowering) the program has at least one
 //!   `dp3` (the lowering is what removes it);
-//! - under mode 12 it has no `dp3` and no `dp4`, and neither has the ST
-//!   row's default compile (mode 0), which lowers them too
-//!   (`ChipProfile::dp_mul_mad`, tests/vivante_st_r1_default.rs); on a row
-//!   that does not lower (the i.MX8MP's GC7000UL, the `gpu-vivante` row of
-//!   the gate's test runs) the default keeps its `dp3`.
+//! - under mode 12 it has no `dp3` and no `dp4`; the default compile (mode
+//!   0) keeps its `dp3` on a row that does not lower
+//!   (`ChipProfile::dp_mul_mad`: the ST row and the i.MX8MP's GC7000UL,
+//!   tests/vivante_st_r1_default.rs).
 //!
 //! The GLSL is the fragment shader the dEQP case builds (the shader-case
 //! template with the case's expression), written out here.
@@ -100,9 +99,9 @@ fn mode_12_leaves_no_dp3_or_dp4_in_faceforward_and_refract() {
         assert_eq!(twelve, (0, 0), "{name}: mode 12 leaves no dp3 or dp4");
         let zero = dp3s(&compile_under(knob::LANE_Z_LITERALS_PROFILE, text));
         if yakogl::vivante::profile::ACTIVE.dp_mul_mad {
-            assert_eq!(zero, (0, 0), "{name}: the ST default (mode 0) leaves no dp3 or dp4");
+            assert_eq!(zero, (0, 0), "{name}: mode 0 leaves no dp3 or dp4 on a row that lowers");
         } else {
-            assert!(zero.0 > 0, "{name}: the non-ST default (mode 0) keeps its dp3");
+            assert!(zero.0 > 0, "{name}: mode 0 keeps its dp3");
         }
     }
 }

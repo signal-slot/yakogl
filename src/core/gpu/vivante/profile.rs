@@ -88,9 +88,9 @@ pub struct ChipProfile {
     /// proposed that about half the threads there read the payload in lane z
     /// with bits 8-10 set (0.5 as 0.9375, 1.0 as 1.875, 8.0 as 15.0), but
     /// docs/notes/stm32mp257f-dk-lane-z.md records that this f20-immediate
-    /// cause was refuted on the board; the DK's default fix is the fragment
-    /// `mul`/`mad` z/w split (the next field). The DK sweeps were run with
-    /// this field false. Where it is false the online compiler reads every
+    /// cause was refuted on the board; what makes lanes z and w right there
+    /// is the GPU's flop-reset job at the ring init. The DK sweeps were run
+    /// with this field false. Where it is false the online compiler reads every
     /// float literal from the constant file instead (`select::SelectOptions`);
     /// the integer immediates are not changed by it. Not a hardware database
     /// bit: no row names it.
@@ -99,46 +99,51 @@ pub struct ChipProfile {
     /// compiler computes those lanes in x and y of a spare temporary and a
     /// `mov` copies them into place (`shaderc::online::vivante::zw_split`,
     /// [`super::FS_ZW_SPLIT`]). A MEASURED BEHAVIOUR, not a hardware database
-    /// bit: on the STM32MP257F's core such an instruction's z and w lanes
-    /// come back with a per-power-on excess on one half of the pixels, and
-    /// the lane-z knob's mode 4 (the same lowering) removed the fragment
-    /// arithmetic, colour-texture and fragment_ops.interaction Fails on the
-    /// board (docs/notes/stm32mp257f-dk-lane-z.md, section 6.8). Vertex
-    /// shaders have their own field, [`Self::vs_mul_zw_split`].
+    /// bit, and on the STM32MP257F it is there for SPEED: glmark2's terrain
+    /// gains much more from it than refract loses (lane-z knob mode 3 against
+    /// 4, slices tools/cts/log/2026-12-30-mp2-glmark2-60ad6e9c-lanez-ladder-3
+    /// and -4). It came in as a fix for wrong z and w lanes, which the GPU's
+    /// flop-reset job at the ring init has made unnecessary
+    /// (docs/notes/stm32mp257f-dk-lane-z.md, section 6.14). Vertex shaders
+    /// have their own field, [`Self::vs_mul_zw_split`].
     pub fs_mul_zw_split: bool,
     /// No vertex-shader `mul` or `mad` that writes a temporary writes lane z
     /// or w: the same lowering on the vertex program
     /// (`shaderc::online::vivante::vs_split`, [`super::VS_ZW_SPLIT`]); a
     /// write of the position, the point size or a varying stays as it was. A
-    /// MEASURED BEHAVIOUR, not a hardware database bit: the lane-z knob's
-    /// mode 11 (the same lowering) removed the vertex-stage Fails the
-    /// fragment split leaves on the STM32MP257F-DK and broke nothing
-    /// (docs/notes/stm32mp257f-dk-lane-z.md, section 6.9).
+    /// MEASURED BEHAVIOUR, not a hardware database bit, and on the
+    /// STM32MP257F it is there for SPEED: over glmark2's scenes the geometric
+    /// mean of the frame-time ratios with and without it is below 1 (terrain
+    /// gains, refract loses; lane-z knob mode 11 against 4, slices
+    /// tools/cts/log/2026-12-30-mp2-glmark2-08ae0984-vssplit-4 and
+    /// -vssplit-11). No case needs it for its values
+    /// (docs/notes/stm32mp257f-dk-lane-z.md, section 6.14).
     pub vs_mul_zw_split: bool,
     /// No `dp3` or `dp4` is left in a fragment or a vertex shader: each is
     /// a `mul`/`mad` chain in lane x of the splits' spare temporary and a
     /// `mov` into the lanes it wrote
     /// (`shaderc::online::vivante::dp_split::lower_dp_encoded`, read through
-    /// `knobs_lane_z::dp_mul_mad`). A MEASURED BEHAVIOUR, not a hardware
-    /// database bit: a dot product multiplies lanes z and w of its sources
-    /// in the ALU's own lanes z and w, and the lane-z knob's mode 12 (the
-    /// same lowering) passed every residual arithmetic case (constant
-    /// dot/length/distance, `vec4 * mat4`, vector_subscript, faceforward,
-    /// refract) on the STM32MP257F-DK at both boot levels, where the
-    /// default compile failed them (slice
-    /// tools/cts/log/2026-12-23-mp2-gles2-32cf2fe3-mode12).
+    /// `knobs_lane_z::dp_mul_mad`). No row does it: only the lane-z knob's
+    /// mode 12 turns it on. It was the STM32MP257F's fix for wrong dot
+    /// products over lanes z and w. With the GPU's flop-reset job at the ring
+    /// init no dEQP-GLES2 case is worse without it (slices
+    /// tools/cts/log/2026-12-29-mp2-gles2-f521b3ae-splitsoff*), and it makes
+    /// terrain and refract slower (mode 11 against 12, slices
+    /// tools/cts/log/2026-12-30-mp2-glmark2-60ad6e9c-lanez-ladder-11 and -12;
+    /// docs/notes/stm32mp257f-dk-lane-z.md, section 6.14).
     pub dp_mul_mad: bool,
     /// The vertex split ([`Self::vs_mul_zw_split`]) takes the output
     /// registers too: no vertex `mul` or `mad` writes lane z or w of any
     /// register, the position, the point size and the varyings included
     /// (`shaderc::online::vivante::vs_split`, handed no output registers;
-    /// read through `knobs_lane_z::vs_out_split`). A MEASURED BEHAVIOUR,
-    /// not a hardware database bit: the lane-z knob's mode 13 (the same
-    /// split) read gl_test case 182's vertex saturate right on every boot
-    /// and passed the sequence.side_effects vec4 vertex cases on high-level
-    /// boots on the STM32MP257F-DK, where the default compile failed them
-    /// (slices tools/cts/log/2026-12-24-mp2-gltest-d19a6da4-mode13 and
-    /// 2026-12-24-mp2-gles2-d19a6da4-mode13).
+    /// read through `knobs_lane_z::vs_out_split`). No row does it: only the
+    /// lane-z knob's mode 13 turns it on. It was the STM32MP257F's fix for
+    /// gl_test case 182. With the GPU's flop-reset job at the ring init that
+    /// case reads right without it (slice
+    /// tools/cts/log/2026-12-30-mp2-gltest-b59d5578-splitsoff), and it makes
+    /// terrain and refract slower (mode 11 against 13, slices
+    /// tools/cts/log/2026-12-30-mp2-glmark2-60ad6e9c-lanez-ladder-11 and -13;
+    /// docs/notes/stm32mp257f-dk-lane-z.md, section 6.14).
     pub vs_out_zw_split: bool,
 
     /* The bits below are in the rows and Mesa maps none of them (no
@@ -233,10 +238,10 @@ pub const GCNANOULTRA31_VIP2_ST: ChipProfile = ChipProfile {
     wideline_triangle_emu: true,       // :5182
     no_oneconst_limit: true,           // :5131
     reads_lane_z_literals: false,      // measured: DK sweeps 2026-12-22-mp2-gles2-f2538b20 (stm32mp257f-dk-lane-z.md)
-    fs_mul_zw_split: true,             // measured: lane-z knob mode 4 on the DK (stm32mp257f-dk-lane-z.md 6.8)
-    vs_mul_zw_split: true,             // measured: lane-z knob mode 11 on the DK (stm32mp257f-dk-lane-z.md 6.9)
-    dp_mul_mad: true,                  // measured: lane-z knob mode 12 on the DK (2026-12-23-mp2-gles2-32cf2fe3-mode12)
-    vs_out_zw_split: true,             // measured: lane-z knob mode 13 on the DK (2026-12-24-mp2-gles2-d19a6da4-mode13)
+    fs_mul_zw_split: true,             // measured, for speed: lane-z mode 3 against 4 (stm32mp257f-dk-lane-z.md 6.14)
+    vs_mul_zw_split: true,             // measured, for speed: lane-z mode 4 against 11 (stm32mp257f-dk-lane-z.md 6.14)
+    dp_mul_mad: false,                 // measured: slower, lane-z mode 11 against 12 (stm32mp257f-dk-lane-z.md 6.14)
+    vs_out_zw_split: false,            // measured: slower, lane-z mode 11 against 13 (stm32mp257f-dk-lane-z.md 6.14)
     no_index_const_on_a0: true,        // :5130
     movai_movar_dirty_data_fix: false, // :5553
     texld_u_fix: true,                 // :5157

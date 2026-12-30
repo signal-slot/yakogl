@@ -36,8 +36,9 @@
 //! (plan #443) ran mode 11 against mode 4 on the DK: it removed the
 //! vertex-stage residual Fails and broke nothing, so the ST row compiles
 //! this way by default, beside its fragment split and with its own literal
-//! placement (docs/notes/stm32mp257f-dk-lane-z.md 6.9). The i.MX8MP's
-//! GC7000UL does not. Pinned in tests/vivante_lane_z_vs_split.rs (the knob)
+//! placement (docs/notes/stm32mp257f-dk-lane-z.md 6.9; since the ring-init
+//! flop reset it is there for speed only, 6.14). The i.MX8MP's GC7000UL does
+//! not. Pinned in tests/vivante_lane_z_vs_split.rs (the knob)
 //! and tests/vivante_st_vs_split_default.rs (the ST default).
 //!
 //! The lane-z knob's mode 13 (`vs-out-split`) hands [`split_vs_encoded`]
@@ -45,9 +46,10 @@
 //! that writes lane z or w is rewritten, the outputs' included
 //! (vs-fsat-study: gl_test case 182's vertex saturate). The board session
 //! dk-mode13-session (plan #443) found that it reads case 182 right on
-//! every boot, so the ST row's default does the same
-//! (`vivante::profile::ChipProfile::vs_out_zw_split`); the outputs'
-//! writes kept as they were are then what modes 11 and 12 compile. Pinned in
+//! every boot. The ST row's default did the same until the ring-init flop
+//! reset made it unnecessary; now no profile does
+//! (`vivante::profile::ChipProfile::vs_out_zw_split`), and the ST default
+//! keeps the outputs' writes as they were, as modes 11 and 12 do. Pinned in
 //! tests/vivante_lane_z_vs_out_split.rs (the knob) and
 //! tests/vivante_st_vs_out_split_default.rs (the ST default).
 

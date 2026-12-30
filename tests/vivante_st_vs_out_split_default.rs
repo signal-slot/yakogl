@@ -1,34 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! The ST row keeps vertex `mul`/`mad` results out of lanes z and w of its
-//! output (varying) registers too by default
+//! The ST row leaves vertex `mul`/`mad` writes of lanes z and w of its
+//! output (varying) registers as they are by default
 //! (src/core/gpu/vivante/profile.rs `vs_out_zw_split`, read through
 //! `vivante::knobs_lane_z::vs_out_split` by src/shaderc/online/codegen.rs,
-//! which then hands src/shaderc/online/vivante/vs_split.rs
-//! `split_vs_encoded` no output registers). The lane-z knob's mode 13
-//! (`vs-out-split`, the same split) read gl_test case 182's vertex saturate
-//! right on every boot of the STM32MP257F-DK and passed the
-//! sequence.side_effects vec4 vertex cases on high-level boots, where the
-//! default compile failed them (session dk-mode13-session, plan #443,
-//! slices tools/cts/log/2026-12-24-mp2-gltest-d19a6da4-mode13 and
-//! 2026-12-24-mp2-gles2-d19a6da4-mode13). So the ST profile now compiles
-//! that way with no knob set and without `test-knobs`, beside its vertex
-//! split of the temporaries (tests/vivante_st_vs_split_default.rs) and its
-//! dot-product lowering (tests/vivante_st_r1_default.rs).
+//! which hands src/shaderc/online/vivante/vs_split.rs `split_vs_encoded` the
+//! output registers). The row split them for a time, as the lane-z knob's
+//! mode 13 (`vs-out-split`) does, for gl_test case 182's vertex saturate on
+//! the STM32MP257F-DK. With the GPU's flop-reset job at the ring init the
+//! case reads right without it (slice
+//! tools/cts/log/2026-12-30-mp2-gltest-b59d5578-splitsoff), and the split
+//! makes glmark2's terrain and refract slower (slices
+//! tools/cts/log/2026-12-30-mp2-glmark2-60ad6e9c-lanez-ladder-11 and -13;
+//! docs/notes/stm32mp257f-dk-lane-z.md section 6.14). The split of the
+//! vertex temporaries stays (tests/vivante_st_vs_split_default.rs).
 //!
 //! Pinned here, with the knob at its default (mode 0):
 //!
-//! - the rows: the ST row splits the outputs, the i.MX8MP's GC7000UL does
-//!   not, and the built part's answer is ACTIVE's; the knob keeps its
+//! - the rows: neither the ST row nor the i.MX8MP's GC7000UL splits the
+//!   outputs, and the default's answer is ACTIVE's; the knob keeps its
 //!   meaning (13 splits them on any row; 1-4 and 10-12 do not, so 11 and 12
 //!   stay an A/B against 13 on one image);
 //! - a `vivante-st` build: gl_test case 182's vertex shaders (the folded
 //!   clamps and the controls) and a minimal VS whose `mul` writes a whole
-//!   varying keep no `mul` or `mad` that writes lane z or w of any register,
-//!   an output's included, and each program is the row's own literal arm
-//!   (2, the constant file) with the vertex split over every register and
-//!   then the dot-product lowering applied, in one spare register: the
-//!   default changed nothing else;
+//!   varying keep a `mul` or `mad` that writes lane z or w of an output and
+//!   none that writes them of a temporary, and each program is the row's
+//!   own literal arm (2, the constant file) with the vertex split applied to
+//!   the temporaries alone: the default changed nothing else;
 //! - a non-ST build: the default is the GC7000UL's own compile (the literal
 //!   arm 1, f20 immediates), word for word, its `mul`/`mad` writes of the
 //!   outputs' z and w kept.
@@ -43,9 +41,8 @@
 
 use yakogl::shaderc::online::arena::Arena;
 use yakogl::shaderc::online::vivante::decode;
-use yakogl::shaderc::online::vivante::dp_split::{lower_dp_encoded, DP_MUL_MAD_LINES};
 use yakogl::shaderc::online::vivante::isa::Instr;
-use yakogl::shaderc::online::vivante::vs_split::{split_vs_encoded, Outputs};
+use yakogl::shaderc::online::vivante::vs_split::{split_vs_encoded, temporary_writes, Outputs};
 use yakogl::shaderc::online::vivante::zw_split::zw_written;
 use yakogl::shaderc::SHC_STAGE_VERTEX;
 use yakogl::vivante::knobs_lane_z as knob;
@@ -58,9 +55,13 @@ fn decoded(words: &[u32]) -> Vec<Instr> {
     words.chunks(4).map(|q| decode::decode_instr(&q.try_into().expect("four dwords")).expect("decodes")).collect()
 }
 
-/// How many `mul`s and `mad`s write lane z or w of any register.
-fn zw_writers(words: &[u32]) -> usize {
-    decoded(words).iter().filter(|i| zw_written(i) != 0).count()
+/// How many `mul`s and `mad`s write lane z or w of a temporary
+/// (`vs_split::temporary_writes`).
+fn temporary_zw_writers(words: &[u32], outputs: Outputs) -> usize {
+    let mut room = vec![0u8; 16 * (words.len() / 4 + 2)];
+    let arena = Arena::new(&mut room);
+    let take = temporary_writes(&arena, words, words.len() / 4, outputs).expect("decodes").to_vec();
+    decoded(words).iter().zip(take).filter(|(i, t)| *t && zw_written(i) != 0).count()
 }
 
 /// How many `mul`s and `mad`s write lane z or w of an output register.
@@ -95,27 +96,24 @@ fn compile(stage: u32, text: &str) -> Compiled {
 }
 
 /// The ST row's vertex default applied to its own literal arm's compile:
-/// the vertex split over every register (no output left out), then the
-/// dot-product lowering, both in the first register above the allocator's
-/// count, counted once.
+/// the vertex split of the temporaries, the outputs left as they are, in the
+/// first register above the allocator's count.
 fn st_default_of((words, temps, outputs): &Compiled) -> Compiled {
     let n = words.len() / 4;
     let tmp = u8::try_from(*temps).expect("a register number");
     let mut out = words.to_vec();
-    out.resize(n * 4 * DP_MUL_MAD_LINES * 3, 0);
-    let mut room = vec![0u8; 64 * (n + 2)];
+    out.resize(n * 12, 0);
+    let mut room = vec![0u8; 16 * (n + 2)];
     let arena = Arena::new(&mut room);
-    let split = split_vs_encoded(&arena, &mut out, n, tmp, Outputs::default(), &mut []).expect("the vertex split");
-    let lowered = lower_dp_encoded(&arena, &mut out, n + split, tmp, &mut []).expect("the lowering");
-    out.truncate((n + split + lowered) * 4);
-    (out, temps + u16::from(split + lowered > 0), *outputs)
+    let added = split_vs_encoded(&arena, &mut out, n, tmp, *outputs, &mut []).expect("the vertex split");
+    out.truncate((n + added) * 4);
+    (out, temps + u16::from(added > 0), *outputs)
 }
 
 #[test]
-fn the_st_row_splits_vertex_outputs_and_the_imx8mp_row_does_not() {
-    assert!(std::hint::black_box(GCNANOULTRA31_VIP2_ST.vs_out_zw_split));
+fn no_row_splits_vertex_outputs_by_default() {
+    assert!(!std::hint::black_box(GCNANOULTRA31_VIP2_ST.vs_out_zw_split));
     assert!(!std::hint::black_box(GC7000UL_IMX8MP.vs_out_zw_split));
-    assert_eq!(profile::ACTIVE.vs_out_zw_split, cfg!(feature = "vivante-st"));
     assert_eq!(knob::mode(), knob::LANE_Z_LITERALS_PROFILE, "no knob is set");
     assert_eq!(knob::vs_out_split(), profile::ACTIVE.vs_out_zw_split, "the default is the row's");
     /* the knob keeps its meaning: 13 splits the outputs on any row; the
@@ -127,15 +125,13 @@ fn the_st_row_splits_vertex_outputs_and_the_imx8mp_row_does_not() {
     {
         assert!(!knob::vs_out_split_for(m), "mode {m}");
     }
-    /* the modes that compile as mode 0 split the outputs as the row does */
+    /* the modes that compile as mode 0 treat the outputs as the row does */
     for m in [-1, 0, 5, 6, 7, 8, 9, 14] {
         assert_eq!(knob::vs_out_split_for(m), profile::ACTIVE.vs_out_zw_split, "mode {m}");
     }
-    /* the ST default has the temporaries' split and the dot-product
-     * lowering beside it; mode 13 has no lowering */
-    if profile::ACTIVE.vs_out_zw_split {
-        assert!(knob::vs_zw_split() && knob::fs_zw_split() && knob::dp_mul_mad());
-    }
+    /* the ST default has the temporaries' split without it; mode 13 has no
+     * dot-product lowering */
+    assert_eq!(knob::vs_zw_split(), cfg!(feature = "vivante-st"));
     assert!(!knob::dp_mul_mad_for(knob::LANE_Z_VS_OUT_SPLIT));
 }
 
@@ -180,9 +176,9 @@ const VS_MIN: &str = "attribute vec4 a_pos;\n\
 /// single-threaded by contract; the knob is per thread in the host build and
 /// part of the cache key, so each compile below is a compile).
 #[test]
-fn the_default_compile_splits_vertex_outputs_on_the_st_row_only() {
+fn the_default_compile_keeps_the_vertex_outputs_writes() {
     assert_eq!(knob::mode(), knob::LANE_Z_LITERALS_PROFILE, "the knob starts at the profile's");
-    let st = profile::ACTIVE.vs_out_zw_split;
+    let st = cfg!(feature = "vivante-st");
     /* the row's own literal arm: the constant file on the ST row, f20
      * immediates on the i.MX8MP's; it neither splits nor lowers */
     let own = if profile::ACTIVE.reads_lane_z_literals {
@@ -204,14 +200,13 @@ fn the_default_compile_splits_vertex_outputs_on_the_st_row_only() {
         );
         let (words, temps, outputs) = &default;
         assert_eq!(*outputs, plain.2, "{name}: the outputs stay where they were");
+        assert!(output_zw_writers(words, *outputs) > 0, "{name}: the default keeps its output z/w writes");
         if st {
-            assert_eq!(output_zw_writers(words, *outputs), 0, "{name}: no output z/w mul or mad on the ST row");
-            assert_eq!(zw_writers(words), 0, "{name}: no z/w mul or mad of any register on the ST row");
-            assert_eq!(default, st_default_of(&plain), "{name}: arm {own}'s compile, split over every register");
+            assert_eq!(temporary_zw_writers(words, *outputs), 0, "{name}: no temporary z/w mul or mad on the ST row");
+            assert_eq!(default, st_default_of(&plain), "{name}: arm {own}'s compile, its temporaries split");
             assert!(*temps <= MAX_TEMPS, "{name}: {temps} temporaries");
         } else {
             assert_eq!(default, plain, "{name}: the i.MX8MP default is its own compile, word for word");
-            assert!(output_zw_writers(words, *outputs) > 0, "{name}: the i.MX8MP default keeps its output z/w writes");
         }
     }
     assert_eq!(knob::mode(), knob::LANE_Z_LITERALS_PROFILE);
