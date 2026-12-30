@@ -9,7 +9,9 @@ below were last re-measured on 2026-10-14 at commit `fa497e8` (it holds
 gc-const-array, pp-splice and shaders-fold), on all three GPU features, and
 the `uniform_block` row and the totals again on 2026-11-14 with the
 63+-character reflection names (refl-long-name, plan #338); the commit
-messages of the gap work carry each step's before and after.
+messages of the gap work carry each step's before and after. The tables'
+`constant_expressions` rows and totals were counted before the draw-buffer
+count went to 4 (done: mrt4): the two programs they show as refused build now.
 
 * Corpus: VK-GL-CTS commit `93bca01861b0e3ef3c387027a9791e6d065f900c`
   (the pinned checkout in the deps cache, `VK-GL-CTS/data/gles3/shaders/`).
@@ -92,7 +94,8 @@ needs a link error, `pass` needs both to succeed.
 So of the 3,461 programs that must build, 3,459 (99.9 %) do; of the 2,135 that
 must be refused, all are (but see the caveat). The front end is
 not what stands in front of the 8,835 AM62P GLES3 CTS failures: these are
-compile/link-time verdicts only. Feature gaps that need a *draw* (integer
+compile/link-time verdicts only (counted before mrt4, which builds the two
+refused). Feature gaps that need a *draw* (integer
 render targets, MRT, transform feedback, ...) are invisible here.
 
 ## The other two GPUs
@@ -135,14 +138,14 @@ no stage or construct more precise than that.
 
 | cause | class | PowerVR | GC7000UL | V3D | files | example (first error) |
 |---|---|---:|---:|---:|---|---|
-| `gl_MaxDrawBuffers` is 1 | back-end limit | 2 | 2 | 2 | constant_expressions | `other.complex_{vertex,fragment}`: `'case' : two case labels have the same value` |
+| `gl_MaxDrawBuffers` below ES 3.0's 4 (done: mrt4, `DRAW_TARGETS` in `src/core/backend.rs`) | back-end limit | 0 | 0 | 0 | constant_expressions | was 2 each: `other.complex_{vertex,fragment}`: `'case' : two case labels have the same value` |
 | Backslash-newline inside a preprocessing token (done: pp-splice) | unsupported construct | 0 | 0 | 0 | preprocessor | was 4 each: `line_continuation.preprocessing_token_*` (`#def\` + newline + `ine`): `'def' : invalid preprocessor directive`; `line_continuation.token_*`: `'oo' : expected ';'` |
 | Uniform (instance) name of 63+ characters (done: refl-long-name, `docs/notes/reflection-long-names.md`) | back-end limit | 0 | 0 | 0 | uniform_block | was 2 each: `valid.long_instance_name_*`: link: the name is as long as the 64-byte reflection field (yakogl task #47); the record's name pool keeps the whole name and the GL core reads it through `shaderc::uniform_row_name` |
 | Register pressure of a 128-element constant array index (done: gc-const-array) | back-end limit (GC7000UL) | 0 | 0 | 0 | large_constant_arrays | was 2 on the GC7000UL: `indexing.vec4_128_vertex`: `Abi(LoadBalancingTempsUnmeasured { temps: 34, temps_max: 21 })` |
 
 No expected-pass program was refused by the
-type checker (sema) on any GPU: there is no "sema bug" among the 2/2/2
-refusals (4/4/4 before refl-long-name, 8/10/8 before pp-splice and
+type checker (sema) on any GPU: there was no "sema bug" among the 2/2/2
+refusals left before mrt4 (4/4/4 before refl-long-name, 8/10/8 before pp-splice and
 gc-const-array). The `\` splice
 was in `pp.rs`/the lexer, the "unsupported construct" class; no
 `#version 300 es` *syntax* is refused.
@@ -151,8 +154,11 @@ was in `pp.rs`/the lexer, the "unsupported construct" class; no
 
 * `gl_MaxDrawBuffers`: `constant_expressions.other.complex` uses
   `case clamp(min(gl_MaxDrawBuffers, 4), 1, 6):` next to `case 1:` and expects
-  the limit to be 4 (ES 3.0 minimum). The value the front end constant-folds is 1 on all three GPUs, so two labels fold to 1. It is the MRT item
-  (`mrt4`), not a switch bug.
+  the limit to be 4 (ES 3.0 minimum). **Done** (mrt4): in the ES 3.0 build of
+  each of the three GPUs `DRAW_TARGETS` is 4 and the front end constant-folds
+  that value (`reflect::builtin_constant`), so the labels differ and both
+  programs build. It was the MRT item, not a switch bug. A `report-es2` build
+  keeps 3 draw targets and refuses `#version 300 es` (see "Running it").
 * `centroid in` builds on every GPU. The PowerVR iterates it with `ditrp`
   at `iter_mode` centroid, as pco does; the V3D multiplies by the centroid
   W (rf1) and sets the input's `centroid_flags` bit, as Mesa's v3d does;
@@ -236,13 +242,14 @@ the form in the log):
 ## What this says for ES 3.0
 
 * The ES 3.00 front end (preprocessor, lexer, parser, sema, constant folder) is
-  in good shape: 3,459 of 3,461 expected-build programs build on each of the three GPUs.
+  in good shape: 3,459 of 3,461 expected-build programs build on each of the
+  three GPUs (counted before mrt4; the two left then build now).
   Shader compilation is not where most of the AM62P's GLES3 failures come from;
   the handful below is what this corpus can show. Failures that need a draw or
   the API (integer targets, MRT, transform feedback varyings) are not in it.
 * Work that closes the table:
   1. `mrt4`: `gl_MaxDrawBuffers` of 4 turns the two `complex` cases green
-     (open, 2 programs per GPU).
+     (2 programs per GPU). **Done** (mrt4): both build on the three GPUs.
   2. Preprocessor: backslash-newline splice inside a token (4). **Done**
      (pp-splice, 2026-10-14): all 4 programs build on the three GPUs.
   3. Reflection names of 63 or more characters (2 programs per GPU). **Done**
