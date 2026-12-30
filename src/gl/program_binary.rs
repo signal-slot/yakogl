@@ -158,6 +158,16 @@ fn identity() -> [u8; 32] {
     h.finalize()
 }
 
+/// For the host tests' record of what depends on the precompiled table
+/// (`shaderc::precompiled::probe`): [`identity`], which names the tier, is
+/// about to reach the application or to decide about its bytes. Not called
+/// where a link puts it in the kept binary ([`capture`]): every link does,
+/// and nothing reads it there until [`get`].
+fn probe_identity() {
+    #[cfg(all(feature = "host-test", feature = "shaderc-online", not(target_os = "none")))]
+    shaderc::precompiled::probe::identity();
+}
+
 /// The text of a NUL-terminated source, empty for null.
 ///
 /// # Safety
@@ -250,6 +260,7 @@ pub(super) unsafe fn get(
         return refuse(c, GL_INVALID_OPERATION);
     }
     if !binary.is_null() {
+        probe_identity();
         core::ptr::copy_nonoverlapping(bytes.as_ptr(), binary.cast::<u8>(), bytes.len());
     }
     util::app_put(length, bytes.len() as GLsizei);
@@ -344,6 +355,7 @@ const ERR_FS: &str = "program binary rejected: its fragment shader does not comp
 /// Called from a GL entry point with `c` the current context.
 pub(super) unsafe fn load(c: &mut GlContext, program: GLuint, bytes: &[u8]) -> Result<(), LoadError> {
     forget(c.group, program);
+    probe_identity();
     let parsed = match fmt::parse(bytes, &identity(), &gpu().0) {
         Ok(p) => p,
         Err(why) => return reject(c, program, why),

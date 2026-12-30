@@ -1127,31 +1127,44 @@ writes them only on request).
 
 ## NXP i.MX 8M Nano EVK
 
-**Design only.** No step below has run on the board. The board is
-`imx8mn` (resource `imx8m-nano-evk`); its facts are in
+The board is `imx8mn` (resource `imx8m-nano-evk`); its facts are in
 `docs/notes/pre-study-imx8mn-evk.md` (cited "survey" and its section) and
-`docs/notes/imx8mn-soc-vs-imx8mp.md` (cited "sources"). This section is the
-design the tooling and the first board session follow. Where a step needs a
-command or a U-Boot option the survey did not read, it says "read on the
-board first", and the session reads it before it changes anything.
+`docs/notes/imx8mn-soc-vs-imx8mp.md`. The farm reaches it through its serial
+console only, so `tools/board/imx8mn.sh` does every step there. Our image has
+booted from the eMMC through `/boot.scr`, in the counted form, under NXP's
+boot chain: one image once,
+with an earlier script whose `left` was a single digit
+(`tools/cts/log/2026-12-26-imx8mn-standalone-bf40577f`), and, with the present
+two-digit script, one table image over several boots, each with its own
+selector
+(`tools/cts/log/2026-12-27-imx8mn-gles2-6a32cc26`). The board has since been
+found with another boot chain ("The boot chain found on 2026-12-28").
 
 ### Where the image lives
 
-One new directory with one new file on the eMMC's FAT partition (`mmcblk2p1`,
-256 MiB, label `boot`, 36 MiB used; U-Boot's `mmc 2:1`):
+One directory and one script on the eMMC's FAT partition (`mmcblk2p1`, label
+`boot`; U-Boot's `mmc 2:1`). NXP's Linux mounts it at
+`/run/media/boot-mmcblk2p1`.
 
 ```
-/yakogl/zephyr.bin     the image (an AArch64 Image header, linked at its load address)
-/yakogl/left           the boots left, one decimal digit and a newline (test and counted form only)
-/boot.scr              the U-Boot script that starts it (a mkimage script image)
+/yakogl/zephyr.bin     the image (linked at its load address, 0x60000000)
+/yakogl/left           the boots left, "LL\n" or "LL/NN\n"
+/boot.scr              tools/board/imx8mn-boot.cmd as a U-Boot script image
 ```
+
+`/yakogl/left` has two forms, both in two decimal digits:
+
+- `LL`: the single-image form. LL boots of the image are left; it is given no
+  selector.
+- `LL/NN`: the table form. The image holds a table of NN entries and LL of
+  them are left. A boot runs entry NN - LL (0 first). The script gives the
+  image that number through the SNVS selector in LPGPR1..2 (LPGPR0 is not
+  written) and reads it back, so the image must be built with
+  `CONFIG_GC_COMMON_RESULT_SNVS_KEEP_LPGPR0`.
 
 Nothing existing changes: the kernel, the device trees, `tee.bin` and the
 M-core demos stay, and so do the boot partitions, the partition table and the
-environment area. The Verdin's form (a file in the partition U-Boot reads)
-carries over; the file system is FAT, not ext4, so U-Boot reads it with
-`fatload` and Linux writes it where NXP's image mounts it
-(`/run/media/boot-mmcblk2p1`; survey section 3).
+environment area.
 
 Why a script and not `extlinux/extlinux.conf`: extlinux boots a kernel with
 `booti`, and our image must be entered with `go` and the caches off ("What the
@@ -1161,186 +1174,110 @@ Why not the eMMC boot partitions: they hold the boot image (SPL, U-Boot,
 TF-A, OP-TEE), 4 MiB each; writing them can leave the board unbootable
 (only `uuu` and a person bring it back).
 
-Why not the environment: the stored environment on this board is empty (bad
-CRC, U-Boot runs its built-in default; survey section 2.1), and `saveenv` would
-write the environment area, whose restore is not byte-exact (survey section 5).
-This design never runs `saveenv`. The standalone state is therefore **files
-on the FAT partition**, not U-Boot variables.
+Why not the environment: under NXP's chain as surveyed, the stored
+environment is empty (bad CRC, U-Boot runs its built-in default; survey
+section 2.1), and `saveenv` would write the environment area, whose restore is
+not byte-exact (survey section 5). This route never runs `saveenv`. Its state
+is **files on the FAT partition**, not U-Boot variables.
 
 ### How U-Boot starts it
 
-U-Boot's default `bootcmd` is `run sr_ir_v2_cmd; bootflow scan -lb; run
-bsp_bootcmd`, `boot_targets=usb0 mmc1 mmc2 dhcp` (survey section 2.1).
-`bootflow scan` looks at the SD slot (`mmc1`) and then the eMMC (`mmc2`);
-a `boot.scr` in the root of a FAT partition is a boot flow, and it runs before
-NXP's `bsp_bootcmd`. On the board today the scan finds nothing and
-`bsp_bootcmd` boots NXP's image. If a script returns, or fails, `bootcmd`
-goes on to `bsp_bootcmd`: a failed load boots NXP's Linux.
+U-Boot's default `bootcmd` runs `bootflow scan` before NXP's `bsp_bootcmd`
+(survey section 2.1). The scan takes a `boot.scr` in the root of a FAT
+partition, looking at the SD slot before the eMMC. If the script returns,
+`bootcmd` goes on to `bsp_bootcmd`, which boots NXP's Linux.
 
-The script (`boot.scr`, its source kept in the tree by the tooling item):
+The script itself is `tools/board/imx8mn-boot.cmd`; its header gives the
+addresses and the order of each boot. In short, it reads `/yakogl/left`; at
+`00` it removes `/boot.scr` and returns; otherwise, in the table form, it
+writes the selector; it writes the count back with one boot less and reads it
+back; then it loads `/yakogl/zephyr.bin`, turns the caches off and runs `go`.
+A check that fails returns before the image starts. No device tree is passed:
+Zephyr's is built in.
 
-```
-# product form: no counter
-if fatload mmc 2:1 ${loadaddr} /yakogl/zephyr.bin; then
-  echo yakogl: go ${loadaddr}; dcache off; icache off; go ${loadaddr};
-fi
-echo yakogl: load failed, booting Linux
-```
+### Stage, arm and disarm
 
-```
-# test form and counted default: `left` is the boots left
-if fatload mmc 2:1 ${yako_scr} /yakogl/left 2; then
-  # read the digit; at 0 remove the script itself and boot Linux
-  ... decrement; fatwrite mmc 2:1 ${yako_scr} /yakogl/left 2 ...
-  if fatload mmc 2:1 ${loadaddr} /yakogl/zephyr.bin; then
-    dcache off; icache off; go ${loadaddr}; fi
-fi
-echo yakogl: default used up or load failed, booting Linux
-```
+The `stage`, `arm`, `disarm` and `tree` verbs of `tools/board.sh imx8mn` work
+from NXP's root shell on the console (`BOARD_UART`); they type nothing at
+U-Boot's prompt (`probe` and `run` do). Each file is written as `.part`,
+synced, renamed and read back by sha256, with an `UNDO:` line printed before
+each write. Nothing runs `saveenv` or `fw_setenv`, and nothing outside
+`/yakogl` and `/boot.scr` is written.
 
-The exact strings, the address `${yako_scr}` (a free RAM address above the
-loaded image; `scriptaddr` is 0x43500000) and the load address are the tooling
-item's and the Zephyr board's; the survey's `loadaddr` 0x40400000 and
-`fdt_addr_r` 0x43000000 are the free ranges seen, and the OP-TEE gap
-0x56000000..0x57ffffff and U-Boot's own relocation near 0xbecea000 must not be
-touched. `go` passes no device tree, as on the other boards: Zephyr's is built
-in.
+- `stage <zephyr.bin> [N]` writes the image, then `left` for N boots (1 to
+  99, default 1). `stage --table <zephyr.bin> N` writes the table form. It
+  refuses when an image or a `boot.scr` is already there.
+- `arm [N]` writes `/boot.scr`, last, so that no reset between the steps finds
+  a script without its image. With N it first checks that the staged count is
+  N and untouched.
+- `disarm` removes `/boot.scr`, `left`, `zephyr.bin` and `/yakogl`, in that
+  order. This is the undo.
 
-**Read on the board first**, at the prompt and over the console, before the
-counted form is written: that `fatwrite` and `fatrm` exist (`help fatwrite`;
-the survey did not read the build's options) and that `bootflow scan -l` lists
-a `boot.scr` placed as above. If `fatwrite` is absent, the counted form is not
-possible from U-Boot's scripts and only these remain: the one-shot from the
-prompt (below, nothing written) and the forever form with its undo from the
-console. A counter in an SNVS general-purpose register (as the Verdin
-iMX8M Plus runner records its result) is the alternative; it is lost with the
-SNVS supply, so it must read "absent" as "do not boot the image", and whether
-NXP's image uses those registers is also to be read first.
+`arm` reboots nothing: the image starts at the next boot that reaches the
+scan. An image that ends by resetting the SoC lets the count run down; at
+`00` the script removes itself and NXP's Linux boots, and `disarm` removes
+the rest. `TREE_IMAGE=<zephyr.bin> tools/board.sh imx8mn tree <table>
+<outdir>` does all of it for a table image: stage, arm, `reboot` from Linux,
+one console capture over every boot, disarm.
 
-U-Boot's watchdog state at `go` on this board is not known (the Armadillo-X2
-has a 10 s one); the first session reads it. The image arms its own watchdog,
-as on the other boards, so that a hung test image resets the SoC.
+### What has run
 
-### As a test run
+- One image for one boot, with the earlier script (`left` one decimal digit
+  and a newline, not today's `LL`): stage, arm, a reboot from Linux, the
+  image, its reset, the script removing itself, NXP's Linux, then disarm
+  (`tools/cts/log/2026-12-26-imx8mn-standalone-bf40577f`). After the disarm
+  the boot files' sha256 sums matched the survey's section 3, and the next
+  reboot found no boot flow and booted NXP's image.
+- The table form through the `tree` verb, with the selector read by the image
+  at every boot (`tools/cts/log/2026-12-27-imx8mn-gles2-6a32cc26`).
+- The one-shot without storage (`run`: `loady` into RAM, then `go`;
+  `tools/cts/log/2026-12-25-imx8mn-gltest-9c390ea8`, and from the full
+  U-Boot's prompt of the later chain,
+  `tools/cts/log/2026-12-28-imx8mn-display-b5b51ed7`).
 
-Three routes, in the order a session should use them. None writes the
-eMMC's boot area or the environment.
+Not run:
 
-1. **From the U-Boot prompt, nothing written.** Stop autoboot (any key within 2 s
-   of "Hit any key to stop autoboot"), load the image into RAM over the
-   network (`dhcp`/`tftpboot`, if the build has them: read on the board
-   first) or with `loady` over the console, then `dcache off; icache off; go
-   <addr>`. Undo: `reset`, or the mains plug when nothing answers. NXP's image
-   boots again because the environment is the built-in default.
-2. **Linux `kexec`** of our image from the running demo system
-   (`/sbin/kexec` is installed; survey section 2). Nothing written. Undo: a
-   reset.
-3. **From the eMMC, as the product boots** (`BOARD_BOOT=uboot-mmc` form):
-   Linux stages `/yakogl/zephyr.bin` (written as `.part`, synced, renamed,
-   read back by sha256 after dropping the page cache), then `/yakogl/left`
-   holding `1`, and last `/boot.scr` (the same way); a reboot starts the
-   image once: the script counts to 0 and removes itself, the image ends in its
-   watchdog reset, and NXP's Linux boots with no script left. `/boot.scr`
-   comes last so that no reset between the steps finds a script without its
-   image. Linux then removes `/yakogl` as in "Undo".
+- The present single-image form (`LL`, two digits), with any count: of the
+  present script only the table form has run.
+- A `boot.scr` whose header `tools/board/uimage.py` wrote, as `arm` does now;
+  the runs from `/boot.scr` above compiled it with `mkimage`.
+- **The forever form** (the product: our image on every power-on, NXP's image
+  never by itself). Neither the script, which needs a count, nor the runner
+  has it. It asks for a person to be present when it is set, as on the other
+  boards.
+- The undo from U-Boot's prompt: stop autoboot, `fatrm mmc 2:1 /boot.scr`,
+  then `boot`. The script's own `fatrm` worked
+  (`tools/cts/log/2026-12-26-imx8mn-standalone-bf40577f`); typing it at the
+  prompt has not been done. Deleting `boot.scr` is enough to get NXP's image
+  back.
+- Starting the image with Linux's `kexec`.
 
-The unattended console and the serial login (a key at the prompt; root
-without a password in NXP's image) are what the runner uses; no person is
-needed for any of the three.
+### The boot chain found on 2026-12-28
 
-### A counted default, and the product
-
-- **Counted** (`left` = N, 1 to 9): the script decrements the count with
-  `fatwrite` before it starts the image. At 0 it removes `boot.scr`
-  (`fatrm`) and boots Linux. A test image ends in its watchdog reset, so N
-  boots later the board is NXP's again with no person and no host. The
-  count is a file because there is no stored environment to hold it; a
-  `fatwrite` that fails must end in "booting Linux" before the image
-  starts, never after.
-- **Forever** (the product form): the first script above, with no counter.
-  The board boots our image on every power-on and never boots NXP's image
-  by itself. It asks for a person to be present when it is set, as on the
-  other boards.
-- **Undo of forever without Linux, over the console:** U-Boot's autoboot
-  delay is 2 s and a key stops it *before* `bootcmd` and the scan. Then
-  `fatrm mmc 2:1 /boot.scr` (if `fatrm` exists) and `boot`; or, without
-  `fatrm`, `run bsp_bootcmd` (boots NXP's Linux from RAM-only state), then
-  `rm` the files from Linux. This needs the console, not a person at the
-  board, as long as our image leaves U-Boot's prompt as it is (it does: the
-  prompt is reached before the image).
-
-### Undo, step by step
-
-The reference is survey section 3: the partition table, the hashes of
-`mmcblk2boot0`, `mmcblk2boot1`, sector 0 and sectors 64..16383, and the
-boot partition's file list with sizes and sha256 (`Image`, the 27 device
-trees, `mcore-demos/*`, `tee.bin`; the survey records the sums). This
-design adds only these, and each has its undo:
-
-| Change | Touches | Undo |
-|---|---|---|
-| `/yakogl/zephyr.bin` | one new file on `mmcblk2p1` | `rm /yakogl/zephyr.bin`, `sync` |
-| `/yakogl/left` | one new file, rewritten by the script | `rm /yakogl/left`, `sync` |
-| `/yakogl` | one new directory | `rmdir /yakogl`, `sync` |
-| `/boot.scr` | one new file (the default boot) | `rm /boot.scr`, `sync`; or `fatrm` at the prompt. Then `bootflow scan` finds nothing and `bsp_bootcmd` boots NXP's image, as recorded in the survey's section 2.1 |
-| a microSD card with our `boot.scr` | no eMMC change; `boot_targets` scans `mmc1` first | remove the card (a person) |
-
-After the last undo, the check is: the boot partition's file list, sizes and
-sha256 equal the survey's table; the partition table (`sfdisk -d`) and the
-four hashes outside the file systems equal the survey's. The FAT's free
-clusters and directory slack are not byte-identical to the record; the
-record is the file list and sha256, not an image of the partition. Linux
-unmounts or remounts the partition read-only before a reboot, as on the
-Verdins.
-
-Never done by this design, and so with nothing to undo: `saveenv` or
-`fw_setenv`, any write to `mmcblk2boot0/1`, to the user area outside
-`mmcblk2p1`, or to the SPI NOR. If something outside the table is written
-anyway, the way back is NXP's image written again (the survey's section 5):
-`uuu` over USB-C J301 with SW1101 set to serial download (`1000`), which
-needs a person; the image's download needs an NXP account.
+`tools/cts/log/2026-12-28-imx8mn-display-b5b51ed7/README.md` records a chain
+that someone else installed. After SPL, a first U-Boot starts a jog Zephyr
+image (the "Jog Display"). It hands over to a second, full U-Boot only when a
+key arrives at the right moment. That U-Boot reads a stored environment, has
+`bootdelay=0`, and its `bootcmd` runs `jog_boot` and then NXP's Linux. So
+**while this chain is installed, `/boot.scr` is not reached on a normal
+power-on**: the steps of "What has run" that start from `/boot.scr` were
+measured before it. The same record says how its session reached the full
+U-Boot's prompt and ran the one-shot from there. Neither the chain nor its
+environment is ours to change.
 
 ### What needs a person
 
-- **Nothing in the normal path:** the console and the stop-at-prompt key
-  reach the board's U-Boot and its Linux.
-- **The boot switches (SW1101).** Their present setting was not read; the
-  boot ROM's serial download (for a bricked eMMC) needs `1000` and USB-C J301
-  with a host, both a hand at the board. The board runs from the eMMC today
-  (`SRC_SBMR2` BOOT_MODE `0010`), which matches `0100`.
-- **A microSD card** (empty, 8 GiB or more) in the SD slot, only if the
-  plan wants a route that leaves the eMMC untouched; taking it out is a
-  person too.
+- **Under NXP's chain, nothing in the normal path:** the console and the
+  stop-at-prompt key reach U-Boot and Linux.
+- **A board that no longer boots:** serial download needs SW1101 at `1000`
+  and a cable to USB-C J301, both a hand at the board (survey sections 5 and
+  8.1; NXP's image needs an NXP account). The switches' present position has
+  not been read.
+- **A microSD card** in the SD slot, only for a route that leaves the eMMC
+  untouched; putting it in and taking it out are a person's work.
 
-The KVM's keyboard cannot reach the board (no USB host port in use) and is
-not needed.
-
-### Facts and sources
-
-- eMMC `mmc 2`, FAT `mmcblk2p1` (256 MiB, label `boot`, 36 MiB used), root
-  `mmcblk2p2` ext4, 19.6 GiB unpartitioned; boot partitions 4 MiB each:
-  survey section 3 [observe].
-- Boot chain: boot ROM, U-Boot SPL, TF-A, OP-TEE, U-Boot 2026.04
-  (`lf_v2026.04`) from eMMC boot partition 1; the kernel and device tree
-  from `fatload mmc 2:1`: survey section 2 [observe].
-- The environment: stored one bad CRC, built-in default; `bootdelay=2`;
-  `bootcmd`, `boot_targets`, `loadaddr`, `scriptaddr`: survey section 2.1
-  [observe].
-- `bootflow scan` order and its finding nothing today: survey section 2.1
-  [observe]; the boot-script method reads `boot.scr` from the partition root
-  ([U-Boot: bootstd](https://docs.u-boot.org/en/latest/develop/bootstd/index.html),
-  to be confirmed with `bootflow scan -l` on the board).
-- `fatload`, `fatwrite`, `fatrm`: [U-Boot: fatwrite](https://docs.u-boot.org/en/latest/usage/cmd/fatwrite.html);
-  presence in this build is not read.
-- `kexec` present: survey section 2 [observe]. No USB host: survey
-  section 4 [observe].
-- Boot modes and SW1101: `docs/notes/imx8mn-soc-vs-imx8mp.md` section 3
-  (reference manual Table 6-1 and NXP's getting-started guide; the
-  switch-to-bit mapping is that note's own inference, no schematic read).
-- Fuses `SDP_DISABLE` and `BT_FUSE_SEL`, and the switches' present positions:
-  not read.
-- The `go` entry (caches off, no device tree) is the one measured on the
-  other boards, above; it has not been run on this SoC.
+The KVM's keyboard is not needed: U-Boot has no USB (survey section 2.1), and
+the serial console reaches both.
 
 ## On the boards
 

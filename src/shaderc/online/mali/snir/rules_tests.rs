@@ -195,28 +195,37 @@ fn tables_are_well_formed() {
     }
 }
 
-/// The index of the items by search key (`Pass::key_start`, `key_items`)
-/// lists, for each opcode and each unsized conversion, the items of that
-/// operation in the order of `items`, and every item once: what search.rs
-/// reads instead of sorting the items itself on each run.
+/// The index of the items by search key and first child (`Pass::key_start`,
+/// `key_groups`, `key_items`) lists, for each opcode and each unsized
+/// conversion, one group for each first child of its items, by the child's
+/// number, with those items in the order of `items`; and every item once:
+/// what search.rs reads instead of looking at every item of an operation.
 #[test]
-fn the_item_index_is_the_items_by_search_key() {
+fn the_item_index_is_the_items_by_search_key_and_first_child() {
     let keys = NirOp::COUNT + SearchConv::COUNT;
     for (p, name) in ALL_PASSES {
+        let groups = p.key_groups.len() - 1;
         assert_eq!(p.key_start.len(), keys + 1, "{name}");
-        assert_eq!((p.key_start[0], p.key_start[keys] as usize), (0, p.items.len()), "{name}");
+        assert_eq!((p.key_start[0], p.key_start[keys] as usize), (0, groups), "{name}");
+        assert_eq!((p.key_groups[0].1, p.key_groups[groups].1 as usize), (0, p.items.len()), "{name}");
         assert_eq!(p.key_items.len(), p.items.len(), "{name}");
         let mut seen = vec![false; p.items.len()];
         for k in 0..keys {
-            let of_key = &p.key_items[p.key_start[k] as usize..p.key_start[k + 1] as usize];
-            assert!(of_key.windows(2).all(|w| w[0] < w[1]), "{name}: key {k}");
-            for &n in of_key {
-                let key = match p.items[n as usize].op {
-                    SearchOp::Op(o) => o as usize,
-                    SearchOp::Conv(c) => NirOp::COUNT + c as usize,
-                };
-                assert_eq!(key, k, "{name}: item {n}");
-                assert!(!core::mem::replace(&mut seen[n as usize], true), "{name}: item {n} twice");
+            let of_key = p.key_start[k] as usize..p.key_start[k + 1] as usize;
+            assert!(p.key_groups[of_key.clone()].windows(2).all(|w| w[0].0 < w[1].0), "{name}: key {k}");
+            for g in of_key {
+                let of_group = &p.key_items[p.key_groups[g].1 as usize..p.key_groups[g + 1].1 as usize];
+                assert!(!of_group.is_empty(), "{name}: group {g}");
+                assert!(of_group.windows(2).all(|w| w[0] < w[1]), "{name}: group {g}");
+                for &n in of_group {
+                    let it = &p.items[n as usize];
+                    let key = match it.op {
+                        SearchOp::Op(o) => o as usize,
+                        SearchOp::Conv(c) => NirOp::COUNT + c as usize,
+                    };
+                    assert_eq!((key, it.children[0]), (k, p.key_groups[g].0), "{name}: item {n}");
+                    assert!(!core::mem::replace(&mut seen[n as usize], true), "{name}: item {n} twice");
+                }
             }
         }
         assert!(seen.iter().all(|&s| s), "{name}");

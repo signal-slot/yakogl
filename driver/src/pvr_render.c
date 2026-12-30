@@ -471,13 +471,14 @@ bool pvr_render_fl_ready_pages = PVR_FL_READY_PAGES_DEFAULT;
 #endif
 bool pvr_render_partial_render = PVR_PARTIAL_RENDER_DEFAULT;
 
-/* A board probe under the partial-render knob: where the 3D_PR carries the
- * kick's frag_pr.pds_pr_bgnd (0: nowhere, the default; 1: placement A,
- * dwords 64..69; 2: placement B, dwords 62..67), only when frag_pr is
- * filled, never in the 3D command (gpu::pvr::render::pr_bgnd_dw). Neither
- * placement is measured; gl_test case 217 decides
- * (CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT,
- * tools/cts/pr-configs/gl_test-217-bgnd{A,B}-on.conf). */
+/* A board probe under the partial-render knob: where the 3D and the 3D_PR
+ * carry the kick's frag_pr.pds_pr_bgnd, only when frag_pr is filled (0:
+ * nowhere, the default; 1, A: dwords 64..69; 2, B: 62..67; 3, C: 70..75 of
+ * the 3D only, in place of pds_bgnd; 4, D: 70..75, pds_bgnd at 64..69;
+ * gpu::pvr::render::pr_bgnd_dw). A and B were measured with gl_test case 217
+ * and are not read as a background program; C and D are not measured. C is a
+ * diagnostic, never a default: a kick without a partial render would load
+ * stale scratch contents (CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT). */
 #ifndef PVR_PR_BGND_PLACEMENT_DEFAULT
 #define PVR_PR_BGND_PLACEMENT_DEFAULT 0
 #endif

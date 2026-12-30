@@ -16,6 +16,7 @@
 #   tools/board.sh [--dry-run] imx8mn status
 #   tools/board.sh [--dry-run] imx8mn probe <logdir>
 #   tools/board.sh [--dry-run] imx8mn run <image> <logdir> [name]
+#   tools/board.sh [--dry-run] imx8mn linux
 #   tools/board.sh imx8mn tally <rundir> | facts <NAME>...
 #   tools/board.sh [--dry-run] imx8mn stage [--table] <zephyr.bin> [N] | arm [N] | disarm
 #   TREE_IMAGE=<zephyr.bin> tools/board.sh [--dry-run] imx8mn tree <table> <outdir>
@@ -27,31 +28,61 @@
 # imx8mn_py): it reaches U-Boot's prompt, types only the lines its allow-list
 # takes, sends the image and reads the console into the run directory.
 #
-# Reaching the prompt (the note's sections 2.1 and 4). The driver sends Ctrl-C,
-# then (only when nothing answered) one CR, and reads what the console is at:
+# The boot chain. Two are known, and the driver tells them apart by what the
+# console shows:
+#   the old one   U-Boot SPL, U-Boot ("Hit any key to stop autoboot", 2 s),
+#                 NXP's Linux;
+#   the jog one   (on the board since 2026-12-28,
+#                 tools/cts/log/2026-12-28-imx8mn-display-b5b51ed7) U-Boot SPL,
+#                 a small U-Boot that starts a Zephyr image, "the jog image",
+#                 whose lines start "jog:". Only when keys arrive early does the
+#                 small U-Boot print "jog: full U-Boot" and start a second, full
+#                 U-Boot (bootdelay 0) that stops at its prompt. That U-Boot's
+#                 bootcmd runs jog_boot, so `boot` there starts the jog image;
+#                 NXP's Linux is `run linux_bootcmd`.
+#
+# Reaching the prompt. With IMX8MN_FROM=linux (the default) the driver sends
+# Ctrl-C, then (only when nothing answered) one CR, and reads what the console
+# is at:
 #   a Linux login ("imx8mnevk login: ")  -> "root" (no password is asked), then
-#   a root shell                         -> "reboot" (a clean reboot, as the
-#                                            survey made);
+#   a root shell                         -> "reboot" (a clean reboot). On the
+#                                            jog chain a warm reboot starts the
+#                                            jog image: verdict=jog_started;
 #   U-Boot's prompt ("u-boot=> ")        -> used as it is (no CR is ever sent
 #                                            there: an empty line repeats the
 #                                            last command);
 #   "Hit any key to stop autoboot"       -> a space every 0.25 s until the
-#                                            prompt shows (autoboot is 2 s);
+#                                            prompt shows;
+#   the jog image (a line "jog: ...")    -> state=jog: rc 3, nothing typed; it
+#                                            takes a power cycle with
+#                                            IMX8MN_FROM=power;
 #   nothing                              -> the board does not answer: rc 5,
 #                                            nothing was typed but Ctrl-C/CR.
-# A board that does not answer is power-cycled through the lease's power tool
-# (resource imx8m-nano-evk-power, power_cycle) by the session that holds it,
-# and only then: start the same command with IMX8MN_FROM=power first (the
-# driver then sends nothing and waits IMX8MN_WAIT s for the autoboot line),
-# then call power_cycle. This runner never switches power itself.
+# With IMX8MN_FROM=power the session that holds the lease starts the command
+# first and then calls its power tool (resource imx8m-nano-evk-power,
+# power_cycle). The driver sends nothing until "U-Boot SPL " (<= IMX8MN_WAIT s),
+# then a space and Ctrl-C every 0.1 s, never a CR, until the prompt shows and
+# answers one more Ctrl-C. This works on both chains. The recorded cold starts
+# of the jog chain were not all caught: when the jog image starts instead, the
+# driver stops at once (event jog_started, verdict=jog_started, rc 5), and the
+# session does the same again. This runner never switches power itself.
+#
+# Going to Linux from the prompt (the probe's end, a transfer that failed, the
+# verb linux): the read-only "printenv linux_bootcmd"; when it shows the
+# variable, "run linux_bootcmd", otherwise "boot".
+#
+# linux: NXP's Linux at its login, which stage, arm, disarm and tree need. At a
+# login or a root shell it is there already and nothing is typed (a reboot
+# would lose it on the jog chain); otherwise the prompt is reached as above,
+# Linux started and its login awaited (RETURN_BOUND). Writes nothing and keeps
+# no record; rc 0 only with Linux up, 5 when the power must be cycled (again).
 #
 # probe <logdir>: read-only. At the prompt it types version, bdinfo, printenv,
 # mmc list, "mmc dev 2" (the eMMC, U-Boot's mmc 2) and mmc part, saves each
 # answer into the run directory (uboot-read-<n>-<command>.txt, and
-# uboot-reads.txt), then types `boot`: U-Boot's default bootcmd boots NXP's
-# Linux, and the probe waits for its login prompt. No saveenv, no setenv, no
-# write to storage; verdict=probe_ok when every read was answered, boot was
-# typed and Linux came back.
+# uboot-reads.txt), then goes to Linux (above) and waits for its login prompt.
+# No saveenv, no setenv, no write to storage; verdict=probe_ok when every read
+# was answered, the boot was typed and Linux came back.
 #
 # run <image> <logdir> [name]: one boot of the image, nothing persistent
 # written. At the prompt: "loady YAKO_ADDR" and the image sent by YMODEM-1K
@@ -60,12 +91,14 @@
 # driver's bound()), U-Boot's "## Total Size" must be
 # the image's size, "crc32 YAKO_ADDR SIZE" must be the host's CRC-32, then
 # "dcache off", "icache off", "go YAKO_ADDR". A size or CRC that does not match
-# (or a transfer that fails: CAN sent) types `boot` instead. After the go the
+# (or a transfer that fails: CAN sent) goes to Linux instead. After the go the
 # console is read until U-Boot SPL starts again (the image's own reset:
-# RUN_BOUND, 600 s) and NXP's Linux shows its login (RETURN_BOUND, 300 s; the
-# driver types nothing then, U-Boot autoboots). U-Boot's environment is the
-# built-in default (the stored one has a bad CRC), so any reset, the farm's
-# power cycle included, boots NXP's image again: there is nothing to undo.
+# RUN_BOUND, 600 s) and the board is back (RETURN_BOUND, 300 s; the driver
+# types nothing then): NXP's login (event linux_back) or, on the jog chain, the
+# jog image (event jog_back); meta.txt's back_to says which. The run changes
+# neither the boot chain nor U-Boot's environment, so any reset, the farm's
+# power cycle included, starts what the board starts by itself: there is
+# nothing to undo.
 # The image must arm a watchdog ("board: watchdog armed", the board layer's
 # literal; NETBOOT_NO_WATCHDOG=1 overrides, deliberately): without one a hang
 # holds the board until the power is cycled. The window YAKO_ADDR..LOAD_END
@@ -92,16 +125,16 @@
 #                 or recorded (<BOARD_UART>). The farm's console file mode
 #                 (BOARD_UART=file:) is not taken: YMODEM needs the line.
 #   IMX8MN_FROM   linux (default): reach U-Boot from what the console shows;
-#                 power: wait for the autoboot line of a power cycle the
-#                 session starts after this command
-#   IMX8MN_WAIT   seconds from the reboot (or the start, with power) to the
-#                 autoboot line (300)
+#                 power: wait for U-Boot SPL of a power cycle the session
+#                 starts after this command, then send keys to the prompt
+#   IMX8MN_WAIT   seconds from the reboot to the autoboot line, or with power
+#                 from the start to U-Boot SPL (300)
 #   RUN_BOUND, RETURN_BOUND  seconds from the go to the image's end line (a
 #                 hang bound per image kind, imx8mn_kind: glmark2 800, dEQP
 #                 720 (one entry a boot), gl_test and others 600; an
 #                 override), RESET_GRACE
-#                 (120) from the end line to U-Boot SPL, and from `boot` or
-#                 SPL to the login prompt (300)
+#                 (120) from the end line to U-Boot SPL, and from the boot or
+#                 SPL to the login prompt or the jog image (300)
 #   BOARD_LOCK    the host lock (default /run/user/<uid>/yakogl-locks/
 #                 board-imx8mn.lock); LOCK_WAIT, HOLD_MAX as board_lock.sh
 #   NETBOOT_NO_WATCHDOG  1: run an image without the watchdog marker
@@ -131,15 +164,15 @@ hook_imx8mn_facts() {
 # hook_imx8mn_verbs: the console route's verbs; every other one is refused
 hook_imx8mn_verbs() {
     case "$VERB" in
-    status | probe | run | tally | stage | arm | disarm | tree) ;;
+    status | probe | run | linux | tally | stage | arm | disarm | tree) ;;
     *)
-        echo "board.sh imx8mn: '$VERB' is refused: the i.MX 8M Nano EVK's route is the console one-shot (status, probe <logdir>, run <image> <logdir> [name], tally <rundir>, stage [--table] <zephyr.bin> [N], arm [N], disarm, TREE_IMAGE=<zephyr.bin> tree <table> <outdir>); it writes no boot command, no default and no U-Boot environment (tools/board/imx8mn.sh)" >&2
+        echo "board.sh imx8mn: '$VERB' is refused: the i.MX 8M Nano EVK's route is the console one-shot (status, probe <logdir>, run <image> <logdir> [name], linux, tally <rundir>, stage [--table] <zephyr.bin> [N], arm [N], disarm, TREE_IMAGE=<zephyr.bin> tree <table> <outdir>); it writes no boot command, no default and no U-Boot environment (tools/board/imx8mn.sh)" >&2
         exit 2
         ;;
     esac
     case ${IMX8MN_FROM:-linux} in
     linux | power) ;;
-    *) echo "board.sh imx8mn: IMX8MN_FROM='$IMX8MN_FROM': linux (the default) or power (wait for the autoboot line of a power cycle)" >&2; exit 2 ;;
+    *) echo "board.sh imx8mn: IMX8MN_FROM='$IMX8MN_FROM': linux (the default) or power (wait for U-Boot SPL of a power cycle)" >&2; exit 2 ;;
     esac
 }
 
@@ -149,6 +182,7 @@ hook_imx8mn_dispatch() {
     imx8mn_verdict_learn
     case "$VERB" in
     status) imx8mn_status; exit $? ;;
+    linux) imx8mn_linux "$@"; exit $? ;;
     probe | run) imx8mn_run "$@"; exit $? ;;
     stage | arm | disarm) imx8mn_files "$@"; exit $? ;;
     tree) imx8mn_tree "$@"; exit $? ;;
@@ -304,18 +338,60 @@ imx8mn_files() {
     return "$rc"
 }
 
-# imx8mn_status: what the console is at (login, shell, uboot, autoboot,
+# imx8mn_status: what the console is at (login, shell, uboot, autoboot, jog,
 # silent), read with Ctrl-C (and one CR only when nothing answered); nothing
 # else is typed and nothing is written
 imx8mn_status() {
     imx8mn_uart
     if [ "$DRY" = 1 ]; then
-        echo "DRY host\$ python3 -I -c \"\$IMX8MN_PY\" status $IMX8MN_UART_SHOWN   # Ctrl-C, then one CR only when nothing answered; prints state=login|shell|uboot|autoboot|silent"
+        echo "DRY host\$ python3 -I -c \"\$IMX8MN_PY\" status $IMX8MN_UART_SHOWN   # Ctrl-C, then one CR only when nothing answered; prints state=login|shell|uboot|autoboot|jog|silent"
         return 0
     fi
     HOLD_MAX=${HOLD_MAX:-120}
     imx8mn_lock
     imx8mn_py status "$BOARD_UART"
+}
+
+# imx8mn_reach_plan WAIT: the dry run's lines on how the prompt is reached
+imx8mn_reach_plan() {
+    local up="a login gets 'root', a root shell 'reboot'"
+    [ "$VERB" != linux ] || up="a login or a root shell is NXP's Linux, up already: nothing more is typed"
+    if [ "${IMX8MN_FROM:-linux}" = power ]; then
+        echo "    sends nothing until U-Boot SPL (<= $1 s): start this, then power_cycle through the lease's power tool"
+        echo "    from U-Boot SPL on: a space and Ctrl-C every 0.1 s, never a CR, until the prompt; the jog image instead ends it at once (rc 5, power_cycle again)"
+    else
+        echo "    Ctrl-C (one CR only when nothing answered): $up; U-Boot's prompt is used as it is; the jog image is rc 3 and silence rc 5 (power_cycle through the lease's power tool, with IMX8MN_FROM=power)"
+        echo "    'Hit any key to stop autoboot' (<= $1 s): a space every 0.25 s until the prompt"
+    fi
+}
+
+# imx8mn_linux: NXP's Linux at its login (the header's "linux"); no record
+imx8mn_linux() {
+    local wait_s=${IMX8MN_WAIT:-300} from=${IMX8MN_FROM:-linux} lines st rc=0
+    [ $# = 0 ] || usage
+    RETURN_BOUND=${RETURN_BOUND:-300}
+    HOLD_MAX=${HOLD_MAX:-$((60 + wait_s + RETURN_BOUND + 300))}
+    imx8mn_uart
+    if [ "$DRY" = 1 ]; then
+        lines=$(imx8mn_py lines linux 2>&1) || die "the console driver refuses the lines: $lines" 2
+        imx8mn_lock
+        echo "DRY host\$ python3 -I -c \"\$IMX8MN_PY\" linux $IMX8MN_UART_SHOWN --from $from"
+        imx8mn_reach_plan "$wait_s"
+        while IFS= read -r st; do echo "    typed: $st"; done <<<"$lines"
+        echo "    then the login of NXP's Linux (<= $RETURN_BOUND s)"
+        echo "    nothing else is typed: no saveenv, no setenv, nothing written to the eMMC"
+        return 0
+    fi
+    imx8mn_lock
+    imx8mn_py linux "$BOARD_UART" --from "$from" --wait "$wait_s" --return-bound "$RETURN_BOUND" || rc=$?
+    case $rc in
+    0) return 0 ;;
+    3) die "linux: stopped, nothing was typed that changes the board (the event above says why; state=jog takes a power_cycle with IMX8MN_FROM=power)" 3 ;;
+    4) die "the console is busy or unreachable: nothing was typed" 3 ;;
+    5) die "the console is silent: power_cycle the board through the lease's power tool (imx8m-nano-evk-power), starting this command with IMX8MN_FROM=power first" 5 ;;
+    8) die "the jog image started instead of U-Boot's prompt: power_cycle again through the lease's power tool (imx8m-nano-evk-power), starting this command with IMX8MN_FROM=power first" 5 ;;
+    *) die "NXP's Linux did not come up (the events above say where it stopped): power_cycle through the lease's power tool (imx8m-nano-evk-power), starting this command with IMX8MN_FROM=power first" 5 ;;
+    esac
 }
 
 # imx8mn_ev DIR WORD: the unix time of the first event WORD in DIR's events.log
@@ -420,21 +496,16 @@ imx8mn_run() {
     imx8mn_lock
     if [ "$DRY" = 1 ]; then
         echo "DRY host\$ python3 -I -c \"\$IMX8MN_PY\" session $mode $IMX8MN_UART_SHOWN <rundir>/console.raw <rundir>/console.ts${IMG:+ --image $IMG} --from ${IMX8MN_FROM:-linux} 2> <rundir>/events.log"
-        if [ "${IMX8MN_FROM:-linux}" = power ]; then
-            echo "    sends nothing until U-Boot's 'Hit any key to stop autoboot' (<= $wait_s s): start this, then power_cycle through the lease's power tool"
-        else
-            echo "    Ctrl-C (one CR only when nothing answered): a login gets 'root', a root shell 'reboot'; U-Boot's prompt is used as it is; silence is rc 5 (power_cycle through the lease's power tool, then IMX8MN_FROM=power)"
-        fi
-        echo "    'Hit any key to stop autoboot' (<= $wait_s s): a space every 0.25 s until the prompt"
+        imx8mn_reach_plan "$wait_s"
         echo "    at the prompt, each line checked against the allow-list again before its bytes are sent:"
         while IFS= read -r st; do echo "    typed: $st"; done <<<"$lines"
         if [ "$PROBE" = 1 ]; then
             echo "    each answer into <rundir>/uboot-read-<n>-<command>.txt and <rundir>/uboot-reads.txt; then the login of NXP's Linux (<= $RETURN_BOUND s)"
         else
-            echo "    the image by YMODEM-1K after 'loady' (<= $xfer s); a size or CRC-32 that is not the host's types 'boot' instead of the go"
-            echo "    after the go: the image's end line (${KIND_END_RE:-none for kind $KIND}), <= $RUN_BOUND s ($KIND), then U-Boot SPL again (the image's reset, <= $RESET_GRACE s after it), then the login of NXP's Linux (<= $RETURN_BOUND s), nothing typed"
+            echo "    the image by YMODEM-1K after 'loady' (<= $xfer s); a size or CRC-32 that is not the host's goes to Linux instead of the go"
+            echo "    after the go: the image's end line (${KIND_END_RE:-none for kind $KIND}), <= $RUN_BOUND s ($KIND), then U-Boot SPL again (the image's reset, <= $RESET_GRACE s after it), then the login of NXP's Linux or the jog image (<= $RETURN_BOUND s), nothing typed"
         fi
-        echo "    nothing else is typed: no saveenv, no setenv, nothing written to the eMMC; U-Boot's environment stays the built-in default"
+        echo "    nothing else is typed: no saveenv, no setenv, nothing written to the eMMC; U-Boot's environment stays as it is"
         echo "DRY host\$ python3 -I -c \"\$IMX8MN_PY\" scan <rundir>/events.log$([ "$PROBE" = 1 ] && echo ' --probe')   # the boot verdict; the console's yk-record: or result line the result"
         exit 0
     fi
@@ -448,17 +519,24 @@ imx8mn_run() {
     4) die "the console is busy (another client holds the bridge) or unreachable: nothing was typed" 3 ;;
     3) die "the console driver stopped before the board was changed: $(tail -1 "$RD/events.log")" 3 ;;
     esac
-    # the times: the board was changed from the reboot (or the autoboot line) on
+    # the times: the board was changed from the reboot (or the autoboot line, or
+    # a power cycle's U-Boot SPL) on
     t=$(imx8mn_ev "$RD" reboot_typed); [ -n "$t" ] || t=$(imx8mn_ev "$RD" autoboot_seen)
+    [ -n "$t" ] || t=$(imx8mn_ev "$RD" spl_seen)
     [ -n "$t" ] || t=$(imx8mn_ev "$RD" prompt)
     [ -n "$t" ] && meta t_reboot "$t"
-    t=$(imx8mn_ev "$RD" linux_back)
+    # back: NXP's login, or after the image's own reset (rc 0) the jog image
+    st=linux; t=$(imx8mn_ev "$RD" linux_back)
+    if [ -z "$t" ] && [ "$rc" = 0 ]; then st=jog; t=$(imx8mn_ev "$RD" jog_back); fi
     if [ -n "$t" ]; then
         meta t_back "$t"
         meta back 1
+        meta back_to "$st"
     else
         meta rc_cycle 5
-        if [ "$rc" = 5 ]; then
+        if [ "$rc" = 8 ]; then
+            note "the jog image started instead of U-Boot's prompt: nothing was run; power_cycle again through the lease's power tool (imx8m-nano-evk-power), starting the same command with IMX8MN_FROM=power first" >&2
+        elif [ "$rc" = 5 ]; then
             note "the board does not answer on its console: power_cycle it through the lease's power tool (imx8m-nano-evk-power), starting the same command with IMX8MN_FROM=power first" >&2
         else
             note "NXP's Linux did not come back on the console: if the console stays silent, power_cycle through the lease's power tool (imx8m-nano-evk-power); nothing on the board needs undoing" >&2
@@ -646,9 +724,11 @@ imx8mn_py() { IMX8MN_TOOLS_DIR=$HERE python3 -I -c "$IMX8MN_PY" "$@"; }
 # ---- the console driver -----------------------------------------------------------
 # Standard library only (tools/uart_rfc2217.py is loaded for rfc2217://).
 #   status ADDR
-#       state=login|shell|uboot|autoboot|silent on stdout. Exit 0 for an
+#       state=login|shell|uboot|autoboot|jog|silent on stdout. Exit 0 for an
 #       answer, 5 for silence, 4 busy or unreachable.
-#   lines probe|run --addr A --window W --size N --crc C --mmc-dev D
+#   linux ADDR [--from linux|power] [--wait S] [--return-bound S]
+#       NXP's Linux at its login (linux()); events on stderr. Exit as session.
+#   lines linux | lines probe|run --addr A --window W --size N --crc C --mmc-dev D
 #       the U-Boot lines the session would type, one per line; exit 2 if one
 #       is refused. Opens nothing.
 #   session probe|run ADDR RAW TS [--image F] --addr A --window W --mmc-dev D
@@ -658,8 +738,9 @@ imx8mn_py() { IMX8MN_TOOLS_DIR=$HERE python3 -I -c "$IMX8MN_PY" "$@"; }
 #       for SPL; --run-bound is the bound for the end line or SPL, a hang)
 #       the session (the header of tools/board/imx8mn.sh); events on stderr.
 #       Exit 0 as asked; 3 stopped before the board was changed; 4 busy or
-#       unreachable; 5 silent; 6 a step at the prompt failed, `boot` typed,
-#       Linux back; 7 Linux not back (or no autoboot line, or no prompt).
+#       unreachable; 5 silent; 6 a step at the prompt failed, Linux started and
+#       back; 7 the board not back (or no autoboot line, or no prompt); 8 the
+#       jog image started instead of the prompt.
 #   scan EVENTS [--probe]
 #       "imx8mn-scan: verdict=<word> phases=<a,b,...>"; exit 0 for done or probe_ok.
 #   check LINE...
@@ -687,13 +768,17 @@ SHELL = re.compile(rb"[#$] ?$")
 PW_ASKED = re.compile(rb"[Pp]assword[:] ?$")
 AUTOBOOT = re.compile(rb"Hit any key to stop autoboot")
 SPL = re.compile(rb"U-Boot SPL ")
+# a whole line of the jog image; "jog: full U-Boot" is the small U-Boot going on
+# to the full one, not the image
+JOG = re.compile(rb"^jog:(?! full U-Boot)[^\r\n]*[\r\n]", re.M)
 READY = re.compile(rb"Ready for binary \(ymodem\) download[^\n]*\n")
 TOTAL = re.compile(rb"## Total Size\s*= 0x[0-9a-fA-F]+ = (\d+) Bytes")
 CRC = re.compile(rb"==> ([0-9a-fA-F]{8})")
 HEX = r"0x[0-9a-fA-F]{1,8}"
 ALLOW = [re.compile("^" + p + "$") for p in (
     "version", "bdinfo", "printenv", "mmc list", "mmc dev [0-9]", "mmc part",
-    "loady " + HEX, "crc32 " + HEX + " " + HEX, "dcache off", "icache off", "go " + HEX, "boot")]
+    "loady " + HEX, "crc32 " + HEX + " " + HEX, "dcache off", "icache off", "go " + HEX, "boot",
+    "printenv linux_bootcmd", "run linux_bootcmd")]
 BAD = re.compile(r"[;&|$'\"\\<>`(){}\t]")
 # the two Linux lines (at the console's login and its root shell)
 LINUX_LINES = ("root", "reboot")
@@ -716,6 +801,13 @@ def reads(dev):
 
 def run_lines(addr, size, crc):
     return ["loady " + addr, "crc32 %s 0x%x" % (addr, size), "dcache off", "icache off", "go " + addr]
+
+
+def linux_lines():
+    """From the prompt to NXP's Linux (boot_linux): the question, the line when
+    it shows the variable (the jog chain, whose `boot` starts the jog image),
+    the line when it does not."""
+    return ["printenv linux_bootcmd", "run linux_bootcmd", "boot"]
 
 
 class Gone(Exception):
@@ -831,10 +923,10 @@ class Console:
                     if m:
                         return name, len(self.buf)
                 else:
-                    base = max(since, scanned - 256)
-                    m = rx.search(bytes(self.buf[base:]))
+                    # searched in place, so that ^ knows the byte before
+                    m = rx.search(self.buf, max(since, scanned - 256))
                     if m:
-                        return name, base + m.end()
+                        return name, m.end()
             scanned = len(self.buf)
             left = end - time.time()
             if left <= 0:
@@ -882,7 +974,7 @@ def command(con, line, bound=30):
 
 
 STATES = [("uboot", PROMPT, True), ("login", LOGIN, True), ("password", PW_ASKED, True),
-          ("shell", SHELL, True), ("autoboot", AUTOBOOT, False)]
+          ("shell", SHELL, True), ("autoboot", AUTOBOOT, False), ("jog", JOG, False)]
 
 
 def state(con):
@@ -894,61 +986,84 @@ def state(con):
             break
         con.send(b"\r")
         name, _ = con.wait(STATES, t, mark)
-    return name or "silent"
+    # nothing new: a jog line that came as the console opened still counts
+    return name or ("jog" if JOG.search(con.buf) else "silent")
 
 
-def stop_autoboot(con, at):
-    end = time.time() + 15
+def keys_to_prompt(con, at, keys, every, bound):
+    """Sends KEYS every EVERY s until the prompt shows (from byte AT on) and
+    answers a Ctrl-C: 0; 8 when the jog image starts instead, 7 for neither.
+    Never a CR: at the prompt an empty line repeats the last command."""
+    end = time.time() + bound
     while time.time() < end:
-        con.send(b" ")
-        name, _ = con.wait([("prompt", PROMPT, True)], 0.25, at)
-        if name:
+        con.send(keys)
+        name, _ = con.wait([("prompt", PROMPT, True), ("jog", JOG, False), ("login", LOGIN, True)], every, at)
+        if name == "prompt":
             con.quiet(0.3)
             con.send(b"\x03")
             if con.wait([("prompt", PROMPT, True)], 3, len(con.buf))[0]:
-                return True
-    return False
+                ev("prompt")
+                return 0
+        elif name == "jog":
+            return jog_started()
+        elif name == "login":
+            ev("no_prompt", "the keys did not stop U-Boot: NXP's Linux started")
+            return 7
+    ev("no_prompt", "keys sent for %d s, the prompt did not show" % bound)
+    return 7
 
 
-def reach_prompt(con, a):
-    """0 at the prompt; or the session's exit code."""
+def jog_started():
+    ev("jog_started", "the jog image started instead of U-Boot's prompt: power-cycle again with IMX8MN_FROM=power")
+    return 8
+
+
+def reach_prompt(con, a, st=None):
+    """0 at the prompt; or the session's exit code. ST: the state, when read."""
     if a.frm == "power":
-        ev("waiting", "for the autoboot line of a power cycle")
-        name, at = con.wait([("autoboot", AUTOBOOT, False)], a.wait, len(con.buf))
-    else:
+        ev("waiting", "for U-Boot SPL of a power cycle, nothing sent before it")
+        name, at = con.wait([("spl", SPL, False)], a.wait, len(con.buf))
+        if not name:
+            ev("no_autoboot", "no U-Boot SPL within %d s" % a.wait)
+            return 7
+        ev("spl_seen")
+        # Ctrl-C last, so that the prompt it leaves is an empty one
+        return keys_to_prompt(con, at, b" \x03", 0.1, 60)
+    if st is None:
         st = state(con)
         ev("state", st)
-        if st == "silent":
-            return 5
-        if st == "password":
-            ev("stopped", "the console asks for a password, so nothing was typed")
-            return 3
-        if st == "uboot":
-            ev("prompt")
-            return 0
-        if st == "autoboot":
-            name, at = "autoboot", len(con.buf)
-        else:
-            if st == "login":
-                mark = typed(con, "root", uboot=False)
-                n, _ = con.wait([("shell", SHELL, True), ("password", PW_ASKED, True)], 30, mark or len(con.buf))
-                if n != "shell":
-                    ev("stopped", "no root shell after the login: nothing changed")
-                    return 3
-            if typed(con, "reboot", uboot=False) is None:
-                ev("stopped", "the shell did not echo 'reboot'")
+    if st == "silent":
+        return 5
+    if st == "jog":
+        ev("stopped", "the jog image runs and nothing was typed: a power cycle with IMX8MN_FROM=power is needed")
+        return 3
+    if st == "password":
+        ev("stopped", "the console asks for a password, so nothing was typed")
+        return 3
+    if st == "uboot":
+        ev("prompt")
+        return 0
+    if st == "autoboot":
+        name, at = "autoboot", len(con.buf)
+    else:
+        if st == "login":
+            mark = typed(con, "root", uboot=False)
+            n, _ = con.wait([("shell", SHELL, True), ("password", PW_ASKED, True)], 30, mark or len(con.buf))
+            if n != "shell":
+                ev("stopped", "no root shell after the login: nothing changed")
                 return 3
-            ev("reboot_typed")
-            name, at = con.wait([("autoboot", AUTOBOOT, False)], a.wait, len(con.buf))
+        if typed(con, "reboot", uboot=False) is None:
+            ev("stopped", "the shell did not echo 'reboot'")
+            return 3
+        ev("reboot_typed")
+        name, at = con.wait([("autoboot", AUTOBOOT, False), ("jog", JOG, False)], a.wait, len(con.buf))
+    if name == "jog":
+        return jog_started()
     if not name:
         ev("no_autoboot", "within %d s" % a.wait)
         return 7
     ev("autoboot_seen")
-    if not stop_autoboot(con, at):
-        ev("no_prompt", "the autoboot line came, the prompt did not")
-        return 7
-    ev("prompt")
-    return 0
+    return keys_to_prompt(con, at, b" ", 0.25, 15)
 
 
 def get_byte(con, pend, allowed, timeout):
@@ -1012,25 +1127,35 @@ def ymodem(con, pend, name, data, bound):
 
 
 def boot_linux(con, a):
-    """`boot` (the default bootcmd: NXP's Linux) and its login."""
-    at = typed(con, "boot")
+    """From the prompt to NXP's Linux (linux_lines()) and its login."""
+    ask, run, line = linux_lines()
+    good, text = command(con, ask)
+    if good and re.search(r"^linux_bootcmd=\S", text, re.M):
+        line = run
+    at = typed(con, line)
     if at is None:
         con.send(b"\x03")
         con.quiet(0.5)
-        con.send(b"boot\r")
+        con.send(line.encode() + b"\r")
         at = len(con.buf)
-        ev("typed_blind", "boot")
-    ev("boot_typed")
+        ev("typed_blind", line)
+    ev("boot_typed", line)
     return linux_back(con, a, at)
 
 
-def linux_back(con, a, at):
-    name, _ = con.wait([("login", LOGIN, True)], a.return_bound, at)
+def came_back(con, a, at):
+    """What the board comes up with: "linux" (NXP's login), "jog" (the jog
+    image), or None within the return bound."""
+    name, _ = con.wait([("linux", LOGIN, True), ("jog", JOG, False)], a.return_bound, at)
     if name:
-        ev("linux_back")
-        return True
-    ev("return_bound", "no login within %d s" % a.return_bound)
-    return False
+        ev(name + "_back")
+    else:
+        ev("return_bound", "no login and no jog image within %d s" % a.return_bound)
+    return name
+
+
+def linux_back(con, a, at):
+    return came_back(con, a, at) == "linux"
 
 
 def session(a):
@@ -1125,7 +1250,7 @@ def session(a):
             ev("run_bound", "no end line and no U-Boot SPL within %d s of the go" % a.run_bound)
             return 7
         ev("reset_seen")
-        return 0 if linux_back(con, a, at2) else 7
+        return 0 if came_back(con, a, at2) else 7
     except Gone as e:
         ev("console_lost", str(e))
         return 7
@@ -1238,6 +1363,36 @@ def status(a):
     return 5 if st == "silent" else 0
 
 
+def linux(a):
+    """NXP's Linux at its login: there already (nothing typed), or started from
+    U-Boot's prompt. Exit as session()."""
+    try:
+        con = Console(a.uart, None, None)
+    except Gone as e:
+        ev("console_failed", str(e))
+        return 4
+    ev("console_open")
+    try:
+        st = None
+        if a.frm != "power":
+            st = state(con)
+            ev("state", st)
+        if st not in ("login", "shell"):
+            rc = reach_prompt(con, a, st)
+            if rc:
+                return rc
+            if not boot_linux(con, a):
+                return 7
+            st = "login"
+        print("imx8mn-linux: state=%s" % st)
+        return 0
+    except Gone as e:
+        ev("console_lost", str(e))
+        return 7
+    finally:
+        con.close()
+
+
 def scan(a):
     seen, phases = {}, []
     try:
@@ -1260,6 +1415,8 @@ def scan(a):
         v = "stopped"
     elif st == "silent":
         v = "no_answer"
+    elif "jog_started" in seen:
+        v = "jog_started"
     elif "no_autoboot" in seen:
         v = "no_autoboot"
     elif "prompt" not in seen:
@@ -1271,7 +1428,7 @@ def scan(a):
         v = next((w for w in ("crc_mismatch", "size_mismatch", "load_failed", "loady_failed", "step_failed") if w in seen), "no_go")
     elif "reset_seen" not in seen:
         v = "no_reset"
-    elif "linux_back" not in seen:
+    elif "linux_back" not in seen and "jog_back" not in seen:
         v = "not_back"
     else:
         v = "done"
@@ -1471,7 +1628,7 @@ def files(a):
                 ev("stopped", "no root shell after the login: nothing changed")
                 return 3
         elif st != "shell":
-            ev("stopped", "the console is at %s, not at NXP's Linux: nothing changed (run probe first)" % st)
+            ev("stopped", "the console is at %s, not at NXP's Linux: nothing changed (tools/board.sh imx8mn linux starts it)" % st)
             return 3
         quiet = True
         lrun(con, "stty -echo")
@@ -1532,10 +1689,15 @@ def main(argv):
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("status")
     s.add_argument("uart")
+    s = sub.add_parser("linux")
+    s.add_argument("uart")
+    s.add_argument("--from", dest="frm", choices=("linux", "power"), default="linux")
+    s.add_argument("--wait", type=int, default=300)
+    s.add_argument("--return-bound", type=int, default=300)
     s = sub.add_parser("lines")
-    s.add_argument("mode", choices=("probe", "run"))
-    s.add_argument("--addr", required=True)
-    s.add_argument("--window", required=True)
+    s.add_argument("mode", choices=("probe", "run", "linux"))
+    s.add_argument("--addr", default="0x0")
+    s.add_argument("--window", default="0x0")
     s.add_argument("--size", type=int, default=0)
     s.add_argument("--crc", default="00000000")
     s.add_argument("--mmc-dev", type=int, default=2)
@@ -1597,20 +1759,24 @@ def main(argv):
         if a.mode == "run" and not 0 < a.size <= int(a.window, 16):
             print("refused: the image's %d bytes do not fit the window %s" % (a.size, a.window), file=sys.stderr)
             return 2
-        lines = reads(a.mmc_dev) + ["boot"] if a.mode == "probe" else run_lines(a.addr, a.size, a.crc)
-        for l in lines:
+        lines = {"probe": reads(a.mmc_dev), "run": run_lines(a.addr, a.size, a.crc), "linux": []}[a.mode]
+        for l in lines + linux_lines():
             if not check(l):
                 print("refused: %r" % l, file=sys.stderr)
                 return 2
         for l in lines:
-            if a.mode == "run" and l.startswith("crc32 "):
+            if l.startswith("crc32 "):
                 l += "   (must answer ==> %s)" % a.crc
             print(l)
-        if a.mode == "run":
-            print("boot   (instead of the go, when the size or the CRC-32 is not the host's)")
+        ask, run, boot = linux_lines()
+        print(ask + ("   (instead of the go, when the size or the CRC-32 is not the host's)" if a.mode == "run" else ""))
+        print(run + "   (when it shows the variable)")
+        print(boot + "   (when it does not)")
         return 0
     if a.cmd == "status":
         return status(a)
+    if a.cmd == "linux":
+        return linux(a)
     if a.cmd == "files":
         if not 1 <= a.left <= 99 or not 0 <= a.expect <= 99 or (a.op == "stage" and not a.zephyr) or (a.op == "arm" and not a.scr):
             print("files: stage needs --zephyr, arm --scr, --left and --expect 1..99", file=sys.stderr)

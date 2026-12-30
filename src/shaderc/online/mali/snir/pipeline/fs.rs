@@ -28,6 +28,8 @@
 //! The fragment shader: its link, the state tracker, and the driver at
 //! create and compile time, to the NIR at selection.
 
+#[cfg(any(feature = "host-test", mali_snir))]
+use super::super::compact_linked;
 use super::super::io_fs;
 use super::super::io_link::{self, TypeSize, VaryingLink};
 use super::super::io_vs::{self, VaryingSlot};
@@ -156,26 +158,9 @@ pub fn fragment_and_layout(
         Some(vs) => {
             let mut none: Trace = None;
             let mut vrun = Run::new(&mut none, opts.arch);
-            if vs.stage != Stage::Vertex {
-                return refuse("pipeline::fragment", "a vertex shader that is not one");
-            }
-            reachable_only(vs)?;
-            vs_link_head(&mut vrun, vs, &opts.link)?;
-            let (p, o) = link_stages(vs, &mut run, sh)?;
+            let (l, o) = link_vertex(&mut run, sh, &mut vrun, vs, &opts.link)?;
             origins = o;
-            vs_link_tail(&mut vrun, vs, p.producer)?;
-            fs_link_tail(&mut run, sh, p.consumer)?;
-            /* gl_nir_link_uniforms (gl_nir_linker.c:4177) runs once for the
-             * program, after both stages' link: each stage takes the other
-             * stage's references for its arrays' sizes and gets its own
-             * samplers' units (as `vertex` does for its stage), so the
-             * vertex shader's gl_nir_lower_samplers below finds them */
-            let vs_refs = link_uniforms::add_var_use_shader(vs)?;
-            let fs_refs = link_uniforms::add_var_use_shader(sh)?;
-            link_uniforms_sizes(&mut run, sh, Some(vs_refs.as_slice()))?;
-            link_uniforms_sizes(&mut vrun, vs, Some(fs_refs.as_slice()))?;
-            vs_state_tracker(&mut vrun, vs, opts.arch)?;
-            Some(vs_driver_create(&mut vrun, vs)?)
+            Some(l)
         }
         None => {
             if has_intrinsic(sh, NirIntrinsic::LoadInterpolatedInput) || has_intrinsic(sh, NirIntrinsic::LoadInput) {
@@ -186,14 +171,127 @@ pub fn fragment_and_layout(
             None
         }
     };
-    vs_state_tracker(&mut run, sh, opts.arch)?;
-    /* so->fragcolor_lowered (pan_shader.c:555-561): the shader writes
-     * gl_FragColor, which fs_driver_create lowers */
-    let fragcolor_lowered = outputs_written(sh) & (1 << io_fs::FRAG_RESULT_COLOR) != 0;
-    let info = fs_driver_create(&mut run, sh)?;
-    fs_compile(&mut run, sh, opts, fragcolor_lowered, layout.as_ref().map(|l| &l[..]))?;
+    let (info, fragcolor_lowered) = fs_create(&mut run, sh)?;
+    fs_compile(&mut run, sh, opts.nr_cbufs_for_fragcolor, fragcolor_lowered, layout.as_ref().map(|l| &l[..]))?;
     sh.lowered_for = Some(opts.arch);
     Ok(LinkedFragment { info, layout, samplers: run.samplers, origins })
+}
+
+/// The link of the fragment shader `sh`, from its `nir_opt_varyings` on,
+/// with the vertex shader `vs` at its `ssa` point, and `vs` through the
+/// state tracker and the driver's create: its varying layout and
+/// `nir_opt_varyings`' origins. `run` is the fragment shader's, `vrun` the
+/// vertex shader's.
+fn link_vertex(
+    run: &mut Run,
+    sh: &mut Shader,
+    vrun: &mut Run,
+    vs: &mut Shader,
+    link: &VaryingLink,
+) -> R<([Option<VaryingSlot>; io_vs::PAN_MAX_VARYINGS], opt_varyings::Origins)> {
+    if vs.stage != Stage::Vertex {
+        return refuse("pipeline::fragment", "a vertex shader that is not one");
+    }
+    reachable_only(vs)?;
+    vs_link_head(vrun, vs, link)?;
+    let (p, origins) = link_stages(vs, run, sh)?;
+    vs_link_tail(vrun, vs, p.producer)?;
+    fs_link_tail(run, sh, p.consumer)?;
+    /* gl_nir_link_uniforms (gl_nir_linker.c:4177) runs once for the
+     * program, after both stages' link: each stage takes the other
+     * stage's references for its arrays' sizes and gets its own
+     * samplers' units (as `vertex` does for its stage), so the
+     * vertex shader's gl_nir_lower_samplers below finds them */
+    let vs_refs = link_uniforms::add_var_use_shader(vs)?;
+    let fs_refs = link_uniforms::add_var_use_shader(sh)?;
+    link_uniforms_sizes(run, sh, Some(vs_refs.as_slice()))?;
+    link_uniforms_sizes(vrun, vs, Some(fs_refs.as_slice()))?;
+    vs_state_tracker(vrun, vs, vrun.arch)?;
+    Ok((vs_driver_create(vrun, vs)?, origins))
+}
+
+/// The state tracker and the driver's create on the linked fragment
+/// shader: its info, and whether it wrote gl_FragColor
+/// (`so->fragcolor_lowered`, pan_shader.c:555-561), which
+/// [`fs_driver_create`] lowers.
+fn fs_create(run: &mut Run, sh: &mut Shader) -> R<(io_fs::FsInfo, bool)> {
+    vs_state_tracker(run, sh, run.arch)?;
+    let fragcolor_lowered = outputs_written(sh) & (1 << io_fs::FRAG_RESULT_COLOR) != 0;
+    Ok((fs_driver_create(run, sh)?, fragcolor_lowered))
+}
+
+/// What [`link_pair`] gives of a program besides its two shaders.
+#[cfg(any(feature = "host-test", mali_snir))]
+pub struct LinkedPair {
+    /// The arch the program was linked for.
+    pub arch: u32,
+    /// The vertex shader's varying layout ([`LinkedFragment::layout`]).
+    pub layout: [Option<VaryingSlot>; io_vs::PAN_MAX_VARYINGS],
+    /// Each stage's sampler uniforms' indices.
+    pub vs_samplers: Bindings,
+    pub fs_samplers: Bindings,
+    /// [`LinkedFragment::origins`].
+    pub origins: opt_varyings::Origins,
+    /// The fragment shader's info, and that it wrote gl_FragColor.
+    pub info: io_fs::FsInfo,
+    fragcolor_lowered: bool,
+}
+
+/// The program's two shaders, at their `ssa` points, through the link, the
+/// state tracker and the driver's create: where Mesa has one shader a
+/// stage, which each compile clones (`panfrost_shader_compile`,
+/// pan_shader.c:105). [`super::vertex_of`] and [`fragment_of`] are those
+/// compiles.
+#[cfg(any(feature = "host-test", mali_snir))]
+///
+/// The vertex shader's half works below the fragment shader's tables, so
+/// what its tables leave behind goes in one step after it: both shaders are
+/// packed down to `mark`.
+///
+/// # Safety
+/// Above `mark` nothing of the shaders' arena is read again but the two
+/// shaders.
+pub unsafe fn link_pair<'r, 'a>(
+    vs: &mut Shader<'r, 'a>,
+    fs: &mut Shader<'r, 'a>,
+    arch: u32,
+    link: &VaryingLink,
+    mark: usize,
+) -> R<LinkedPair> {
+    let (mut fs_none, mut vs_none): (Trace, Trace) = (None, None);
+    let mut run = Run::new(&mut fs_none, arch);
+    let mut vrun = Run::new(&mut vs_none, arch);
+    if fs.stage != Stage::Fragment {
+        return refuse("pipeline::link_pair", "a vertex shader for the fragment shader");
+    }
+    reachable_only(fs)?;
+    fs_link_head(&mut run, fs, link)?;
+    let (layout, origins) = link_vertex(&mut run, fs, &mut vrun, vs, link)?;
+    // SAFETY: the caller's contract; `layout` and `origins` hold no
+    // reference.
+    unsafe { compact_linked(fs.arena, &mut [&mut *vs, &mut *fs], &mut [], mark) }?;
+    let (info, fragcolor_lowered) = fs_create(&mut run, fs)?;
+    Ok(LinkedPair {
+        arch,
+        layout,
+        vs_samplers: vrun.samplers,
+        fs_samplers: run.samplers,
+        origins,
+        info,
+        fragcolor_lowered,
+    })
+}
+
+/// The driver at compile time on `sh`, a copy of the fragment shader of the
+/// program `pair`, for a framebuffer of `nr_cbufs` colour buffers
+/// ([`FragmentOptions::nr_cbufs_for_fragcolor`]).
+#[cfg(any(feature = "host-test", mali_snir))]
+pub fn fragment_of(sh: &mut Shader, pair: &LinkedPair, nr_cbufs: u32) -> R<()> {
+    let mut none: Trace = None;
+    let mut run = Run::new(&mut none, pair.arch);
+    fs_compile(&mut run, sh, nr_cbufs, pair.fragcolor_lowered, Some(&pair.layout[..]))?;
+    sh.lowered_for = Some(pair.arch);
+    Ok(())
 }
 
 /// The link on the fragment shader up to `nir_opt_varyings`:
@@ -317,18 +415,19 @@ fn fs_driver_create(run: &mut Run, sh: &mut Shader) -> R<io_fs::FsInfo> {
 fn fs_compile(
     run: &mut Run,
     sh: &mut Shader,
-    opts: &FragmentOptions,
+    nr_cbufs: u32,
     fragcolor_lowered: bool,
     varying_layout: Option<&[Option<VaryingSlot>]>,
 ) -> R<()> {
+    let arch = run.arch;
     /* panfrost_shader_compile clones the shader (pan_shader.c:105) */
     sh.clone_uses_order();
     /* key->fs.nr_cbufs_for_fragcolor is set only when gl_FragColor was
      * lowered (panfrost_build_fs_key, pan_shader.c:318-321; the
      * precompile, :490-491) */
-    if fragcolor_lowered && opts.nr_cbufs_for_fragcolor != 0 {
+    if fragcolor_lowered && nr_cbufs != 0 {
         run.pass(sh, "panfrost_nir_remove_fragcolor_stores", |sh| {
-            io_fs::panfrost_nir_remove_fragcolor_stores(sh, opts.nr_cbufs_for_fragcolor)
+            io_fs::panfrost_nir_remove_fragcolor_stores(sh, nr_cbufs)
         })?;
     }
     /* key->fs.sprite_coord_enable (nir_lower_texcoord_replace_late) acts
@@ -369,9 +468,9 @@ fn fs_compile(
     run.guard(sh, "bifrost_nir_lower_load_output", not_in_the_table)?;
     /* pan_varying_collect_formats (bifrost_nir.c:920-924): see
      * io_fs::pan_nir_lower_fs_inputs */
-    run.pass(sh, "pan_nir_lower_fs_inputs", |sh| io_fs::pan_nir_lower_fs_inputs(sh, opts.arch, Some(layout)))?;
+    run.pass(sh, "pan_nir_lower_fs_inputs", |sh| io_fs::pan_nir_lower_fs_inputs(sh, arch, Some(layout)))?;
     run.pass(sh, "pan_nir_lower_fs_outputs", |sh| io_fs::pan_nir_lower_fs_outputs(sh, false))?;
-    postprocess_tail(run, sh, opts.arch)?;
+    postprocess_tail(run, sh, arch)?;
 
     /* panfrost_shader_compile after pan_postprocess_nir (pan_shader.c:
      * 184-194) */

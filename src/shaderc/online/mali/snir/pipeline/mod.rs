@@ -93,9 +93,13 @@ mod vs_tests;
 
 pub use blend_shader::{blend, blend_on};
 pub use fs::{fragment, fragment_and_layout, FragmentOptions, LinkedFragment};
+#[cfg(any(feature = "host-test", mali_snir))]
+pub use fs::{fragment_of, link_pair, LinkedPair};
 #[cfg(test)]
 pub use link::link_opts;
 pub use link::{fragment_at_link, link_opts_ahead, vertex_at_link};
+#[cfg(any(feature = "host-test", mali_snir))]
+pub use vs::vertex_of;
 pub use vs::{vertex, vertex_and_samplers};
 
 type R<T> = Result<T, PassError>;
@@ -169,6 +173,7 @@ impl<'t, 'u> Run<'t, 'u> {
         let progress = kept(sh, !self.ids_held, f)?;
         if progress {
             sh.index_ssa_defs();
+            sh.validate(names.last().copied().unwrap_or_default());
             if let Some(t) = self.trace.as_mut() {
                 t(names, sh);
             }
@@ -179,7 +184,11 @@ impl<'t, 'u> Run<'t, 'u> {
     /// A pass Mesa calls without `NIR_PASS`: no print, so no renumbering;
     /// its change shows in the next print.
     fn silent(&mut self, sh: &mut Shader, f: impl FnOnce(&mut Shader) -> R<bool>) -> R<bool> {
-        kept(sh, !self.ids_held, f)
+        let progress = kept(sh, !self.ids_held, f)?;
+        if progress {
+            sh.validate("a pass that prints nothing");
+        }
+        Ok(progress)
     }
 
     /// A pass of the order that is not ported: `check` proves it does

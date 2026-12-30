@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-29-mp2-gles2-f521b3ae-splitsoff: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=gles2
+commit=f521b3ae963c37312a16561a3e1b209ea62800c8
+date=2026-12-29
+result=cases
+variant=splitsoff
+scope=dEQP-GLES2 at f521b3ae with the ST row's four lane-z lowerings off (CONFIG_DEQP_MP2_LANE_Z=y, CONFIG_DEQP_MP2_LANE_Z_MODE=2, test knob: float literals in the constant file and no fs_mul_zw_split, vs_mul_zw_split, dp_mul_mad or vs_out_zw_split) and the ring-init flop reset on (CONFIG_YAKOGL_STM32MP2_GC_FLOP_RESET=y, its default): shards 34, 46..48, 58..60, 62, 79, 80 and 82 on two boots each (boot1/, boot2/) and shards 10, 27, 44, 67, 77, 85, 92, 93, 99, 100, 104, 110, 116, 117, 118, 119 on one boot (boot1/), of the 138-shard plan (mp2-deqp-shards.py --budget-ms 12500 over mp2-deqp-gles2.txt minus mp2-deqp-gles2-exclude.txt, 17,165 cases); console_source=sdlog (MP2_SDLOG=1, the printk ring read back from raw SD sectors)
