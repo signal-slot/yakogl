@@ -1,0 +1,585 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Pi 4 dEQP-GLES2 image MISC at 4ae3a3a6: the console of the run (README.md)
+23:10:18 [!p]104[  OK  ] Stopped polkit.service - Authorization Manager.
+23:10:18 [  OK  ] Unmounted run-rpc_pipefs.mount - RPC Pipe File System.
+23:10:18 [  OK  ] Unmounted var-lib-docker-rootfs-overlayfs-7605928ac9534fc4a50c…5928ac9534fc4a50c81b7fb28a59f9c8fba8a23688e23f420860f40e0b863.
+23:10:18 [  OK  ] Started plymouth-reboot.service - Show Plymouth Reboot Screen.
+23:10:18 [  OK  ] Stopped user@<uid>.service - User Manager for UID 1000.
+23:10:18          Stopping systemd-user-sessions.service - Permit User Sessions...
+23:10:18          Stopping user-runtime-dir@<uid>.service - User Runtime Directory /run/user/1000...
+23:10:18 [  OK  ] Unmounted run-user-1000.mount - /run/user/1000.
+23:10:18 [  OK  ] Stopped systemd-user-sessions.service - Permit User Sessions.
+23:10:18 [  OK  ] Stopped user-runtime-dir@<uid>.service - User Runtime Directory /run/user/1000.
+23:10:18 [  OK  ] Removed slice user-1000.slice - User Slice of UID 1000.
+23:10:18 [  OK  ] Stopped target remote-fs.target - Remote File Systems.
+23:10:18 [  OK  ] Stopped target remote-fs-pre.target - Preparation for Remote File Systems.
+23:10:18 [  OK  ] Stopped target nfs-client.target - NFS client services.
+23:10:18          Stopping systemd-logind.service - User Login Management...
+23:10:18 [  OK  ] Stopped systemd-logind.service - User Login Management.
+23:10:18 [  OK  ] Unmounted run-docker-netns-03ceff3d87db.mount - /run/docker/netns/03ceff3d87db.
+23:10:18 [  OK  ] Unmounted var-lib-docker-rootfs-overlayfs-0a027208a7a33e2dcd64…27208a7a33e2dcd64b64cbbd347bdd82656d9677dcd6a5f5e4a0a082caf32.
+23:10:18 [  OK  ] Unmounted run-docker-netns-b6dbd271e435.mount - /run/docker/netns/b6dbd271e435.
+23:10:18 [  OK  ] Unmounted var-lib-docker-rootfs-overlayfs-71b6e7bc5fcdc04f2d1a…6e7bc5fcdc04f2d1aad65edfeab174477e08e06dc2ceb9370a5a06329e0cf.
+23:10:19 [  OK  ] Stopped docker.service - Docker Application Container Engine.
+23:10:19 [  OK  ] Stopped target network-online.target - Network is Online.
+23:10:19 [  OK  ] Stopped target time-set.target - System Time Set.
+23:10:19 [  OK  ] Stopped NetworkManager-wait-online.service - Network Manager Wait Online.
+23:10:19          Stopping containerd.service - containerd container runtime...
+23:10:19 [  OK  ] Stopped containerd.service - containerd container runtime.
+23:10:19 [  OK  ] Stopped target network.target - Network.
+23:10:19          Stopping networking.service - Raise network interfaces...
+23:10:19          Stopping wpa_supplicant.service - WPA supplicant...
+23:10:19 [  OK  ] Stopped wpa_supplicant.service - WPA supplicant.
+23:10:19 [  OK  ] Stopped networking.service - Raise network interfaces.
+23:10:20 [  OK  ] Stopped tailscaled.service - Tailscale node agent.
+23:10:20          Stopping NetworkManager.service - Network Manager...
+23:10:21 [  OK  ] Stopped NetworkManager.service - Network Manager.
+23:10:21 [  OK  ] Stopped target network-pre.target - Preparation for Network.
+23:10:21          Stopping dbus.service - D-Bus System Message Bus...
+23:10:21 [  OK  ] Stopped dbus.service - D-Bus System Message Bus.
+23:10:21 [  OK  ] Stopped target basic.target - Basic System.
+23:10:21 [  OK  ] Stopped systemd-ask-password-plymouth.path - Forward Password Requests to Plymouth Directory Watch.
+23:10:21 [  OK  ] Stopped target paths.target - Path Units.
+23:10:21 [  OK  ] Stopped target slices.target - Slice Units.
+23:10:21 [  OK  ] Removed slice user.slice - User and Session Slice.
+23:10:21 [  OK  ] Stopped target sockets.target - Socket Units.
+23:10:21 [  OK  ] Closed avahi-daemon.socket - Avahi mDNS/DNS-SD Stack Activation Socket.
+23:10:21 [  OK  ] Closed dbus.socket - D-Bus System Message Bus Socket.
+23:10:21 [  OK  ] Closed docker.socket - Docker Socket for the API.
+23:10:21 [  OK  ] Closed sshd-unix-local.socket - OpenSSH Server Socket (systemd-ssh-generator, AF_UNIX Local).
+23:10:21 [  OK  ] Closed systemd-hostnamed.socket - Hostname Service Socket.
+23:10:21 [  OK  ] Stopped target sysinit.target - System Initialization.
+23:10:21 [  OK  ] Stopped target cryptsetup.target - Local Encrypted Volumes.
+23:10:21 [  OK  ] Stopped systemd-ask-password-wall.path - Forward Password Requests to Wall Directory Watch.
+23:10:21 [  OK  ] Stopped target integritysetup.target - Local Integrity Protected Volumes.
+23:10:21 [  OK  ] Stopped target veritysetup.target - Local Verity Protected Volumes.
+23:10:21          Stopping systemd-binfmt.service - Set Up Additional Binary Formats...
+23:10:21 [  OK  ] Stopped systemd-sysctl.service - Apply Kernel Variables.
+23:10:21 [  OK  ] Stopped systemd-modules-load.service - Load Kernel Modules.
+23:10:21          Stopping systemd-timesyncd.service - Network Time Synchronization...
+23:10:21 [  OK  ] Stopped systemd-tmpfiles-setup.service - Create System Files and Directories.
+23:10:21 [  OK  ] Stopped systemd-timesyncd.service - Network Time Synchronization.
+23:10:21 [  OK  ] Stopped systemd-binfmt.service - Set Up Additional Binary Formats.
+23:10:21 [  OK  ] Unset automount proc-sys-fs-binfmt_misc.automount - Arbitrary Executable File Formats File System Automount Point.
+23:10:21 [  OK  ] Stopped target local-fs.target - Local File Systems.
+23:10:21          Unmounting boot-firmware.mount - /boot/firmware...
+23:10:21          Unmounting run-docker-netns-default.mount - /run/docker/netns/default...
+23:10:21          Unmounting run-lock.mount - Legacy Locks Directory /run/lock...
+23:10:21          Unmounting tmp.mount - Temporary Directory /tmp...
+23:10:21 [  OK  ] Unmounted run-docker-netns-default.mount - /run/docker/netns/default.
+23:10:21 [  OK  ] Unmounted run-lock.mount - Legacy Locks Directory /run/lock.
+23:10:21 [  OK  ] Unmounted tmp.mount - Temporary Directory /tmp.
+23:10:21 [  OK  ] Unmounted boot-firmware.mount - /boot/firmware.
+23:10:21 [  OK  ] Stopped target swap.target - Swaps.
+23:10:21 [  OK  ] Reached target umount.target - Unmount All Filesystems.
+23:10:21 [  OK  ] Stopped systemd-fsck@dev-disk-by\x2dpartuuid-269eab4a\x2d01.service - File System Check on /dev/disk/by-partuuid/269eab4a-01.
+23:10:21 [  OK  ] Removed slice system-systemd\x2dfsck.slice - Slice /system/systemd-fsck.
+23:10:21 [  OK  ] Stopped target local-fs-pre.target - Preparation for Local File Systems.
+23:10:21 [  OK  ] Stopped systemd-remount-fs.service - Remount Root and Kernel File Systems.
+23:10:21 [  OK  ] Stopped systemd-tmpfiles-setup-dev.service - Create Static Device Nodes in /dev.
+23:10:21 [  OK  ] Stopped systemd-tmpfiles-setup-dev-early.service - Create Static Device Nodes in /dev gracefully.
+23:10:21 [  OK  ] Reached target shutdown.target - System Shutdown.
+23:10:21 [  OK  ] Reached target final.target - Late Shutdown Services.
+23:10:21 [  OK  ] Finished systemd-reboot.service - System Reboot.
+23:10:21 [  OK  ] Reached target reboot.target - System Reboot.
+23:10:22 [   50.038506] reboot: Restarting system with command '0 tryboot'
+23:10:26   4.03 [sdcard] pieeprom.upd not found
+23:10:26   4.03 [sdcard] recover4.elf not found
+23:10:26   4.03 [sdcard] recovery.elf not found
+23:10:26   4.63 Read start4.elf bytes  2299008 hnd 0x211ac
+23:10:26   4.69 Read fixup4.dat bytes     5496 hnd 0x20bca
+23:10:26   4.70 0x00d03114 0x00000000 0x00001fff
+23:10:26   4.74 MEM GPU: 76 ARM: 948 TOTAL: 1024
+23:10:26   4.10 Starting start4.elf @ 0xfec00200 partition 1
+23:10:26   4.21 XHCI-STOP
+23:10:26   4.21 xHC0 ver: 256 HCS: 05000420 fc000031 00e70004 HCC: 002841eb
+23:10:26   4.22 USBSTS 18
+23:10:26   4.22 PCI0 reset
+23:10:26   4.23 +
+23:10:26 
+23:10:26 MESS:00:00:04.245183:0: arasan: arasan_emmc_open
+23:10:26 MESS:00:00:04.246841:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+23:10:26 MESS:00:00:04.367068:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+23:10:26 MESS:00:00:04.379937:0: arasan: arasan_emmc_set_clock C0: 0x00800f00 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 390000 max: 400000 delay: 5
+23:10:26 MESS:00:00:04.414218:0: boot-part: 1 fs-type: 0
+23:10:26 MESS:00:00:04.415631:0: boot-part: 1 fs-type: 3
+23:10:26 MESS:00:00:04.420014:0: arasan: arasan_emmc_set_clock C0: 0x00800f06 C1: 0x000e0207 emmc: 200000000 actual: 50000000 div: 0x00000002 target: 50000000 min: 0 max: 50000000 delay: 1
+23:10:26 MESS:00:00:04.581275:0: brfs: File read: /mfs/sd/tryboot.txt
+23:10:26 MESS:00:00:04.584167:0: brfs: File read: 270 bytes
+23:10:26 MESS:00:00:04.676869:0: HDMI1:EDID error reading EDID block 0 attempt 0
+23:10:26 MESS:00:00:04.681377:0: HDMI1:EDID giving up on reading EDID block 0
+23:10:26 MESS:00:00:04.695204:0: brfs: File read: /mfs/sd/tryboot.txt
+23:10:27 MESS:00:00:05.161351:0: gpioman: gpioman_get_pin_num: pin DISPLAY_DSI_PORT not defined
+23:10:27 MESS:00:00:05.166897:0: gpioman: gpioman_get_pin_num: pin DISPLAY_DSI_PORT not defined
+23:10:27 MESS:00:00:05.175934:0: *** Restart logging
+23:10:27 MESS:00:00:05.177706:0: brfs: File read: 270 bytes
+23:10:27 MESS:00:00:05.256139:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+23:10:27 MESS:00:00:05.261171:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+23:10:27 MESS:00:00:05.279388:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+23:10:27 MESS:00:00:05.284459:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+23:10:27 MESS:00:00:05.290058:0: hdmi: HDMI:hdmi_get_state is deprecated, use hdmi_get_display_state instead
+23:10:27 MESS:00:00:05.298816:0: HDMI0: hdmi_pixel_encoding: 300000000
+23:10:27 MESS:00:00:05.304322:0: HDMI1: hdmi_pixel_encoding: 300000000
+23:10:27 MESS:00:00:05.326269:0: dtb_file 'bcm2711-rpi-4-b.dtb'
+23:10:27 MESS:00:00:05.341551:0: brfs: File read: /mfs/sd/bcm2711-rpi-4-b.dtb
+23:10:27 MESS:00:00:05.344843:0: Loaded 'bcm2711-rpi-4-b.dtb' to 0x100 size 0xdbb9
+23:10:27 MESS:00:00:05.385541:0: brfs: File read: 56249 bytes
+23:10:27 MESS:00:00:05.405972:0: brfs: File read: /mfs/sd/overlays/overlay_map.dtb
+23:10:27 MESS:00:00:05.470896:0: brfs: File read: 5971 bytes
+23:10:27 MESS:00:00:05.473591:0: brfs: File read: /mfs/sd/tryboot.txt
+23:10:27 MESS:00:00:05.516690:0: brfs: File read: 270 bytes
+23:10:27 MESS:00:00:05.520389:0: brfs: File read: /mfs/sd/cmdline.txt
+23:10:27 MESS:00:00:05.523849:0: Read command line from file 'cmdline.txt':
+23:10:27 MESS:00:00:05.529700:0: 'console=serial0,115200 console=tty1 root=PARTUUID=269eab4a-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=JP splash quiet'
+23:10:27 MESS:00:00:05.686401:0: brfs: File read: 145 bytes
+23:10:28 MESS:00:00:06.636940:0: brfs: File read: /mfs/sd/yakogl-MISC.bin
+23:10:28 MESS:00:00:06.639847:0: Loaded 'yakogl-MISC.bin' to 0x200000 size 0xaa5bc0
+23:10:28 MESS:00:00:06.646460:0: Device tree loaded to 0x2eff1f00 (size 0xe0a1)
+23:10:28 MESS:00:00:06.655977:0: uart: Set PL011 baud rate to 103448.300000 Hz
+23:10:28 MESS:00:00:06.662216:0: uart: Baud rate change done...
+23:10:28 MESS:00:00:06.664238:0:board: watchdog armed
+23:10:28 *** Booting Zephyr OS build af17c0c8aa2a ***
+23:10:28 I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+23:10:28 v3d_deqp: build 4ae3a3a6c
+23:10:28 board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+23:10:28 v3d_deqp: the record at 210 s after boot at the latest
+23:10:28 V3D clock 250000000 -> 500000000 Hz (0)
+23:10:28 deqp: case filter 'dEQP-GLES2.functional.depth_stencil_clear.*,dEQP-GLES2.functional.polygon_offset.*,dEQP-GLES2.functional.multisample.*,dEQP-GLES2.functional.lifetime.*'
+23:10:28 Writing test log into deqp.qpa
+23:10:28 dEQP Core vulkan-cts-<192.0.2-1>-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+23:10:28   target implementation = 'YakoGL-Zephyr'
+23:10:28 I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+23:10:28 I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+23:10:28 osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+23:10:28 osal(v3d): UIFCFG 0x00000045
+23:10:28 osal(v3d): ready: carve-out 48 MiB at phys 0x2234000, GPU VA 0x181000..0x3100000
+23:10:28 yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+23:10:28 yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 16777216 bytes
+23:10:28 yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+23:10:28 yakogl/v3d: clear program built: 400 bytes of code
+23:10:28 
+23:10:28 Test case 'dEQP-GLES2.functional.depth_stencil_clear.depth'..
+23:10:28 osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201446 ca 0x201446 ra 0x0 qba 0x201000 qea 0x201446 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+23:10:29 yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b9b000 BPCS 2609152 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+23:10:29 deqp: Pass dEQP-GLES2.functional.depth_stencil_clear.depth
+23:10:29 v3d_deqp: case #0 P 213ms k2/9 c20141/20153 r0 dEQP-GLES2.functional.depth_stencil_clear.depth
+23:10:29   Pass (Pass)
+23:10:29 
+23:10:29 Test case 'dEQP-GLES2.functional.depth_stencil_clear.depth_scissored'..
+23:10:29 deqp: Pass dEQP-GLES2.functional.depth_stencil_clear.depth_scissored
+23:10:29 v3d_deqp: case #1 P 91ms k2/9 c20141/20153 r0 dEQP-GLES2.functional.depth_stencil_clear.depth_scissored
+23:10:29   Pass (Pass)
+23:10:29 
+23:10:29 Test case 'dEQP-GLES2.functional.depth_stencil_clear.depth_scissored_masked'..
+23:10:29 deqp: Pass dEQP-GLES2.functional.depth_stencil_clear.depth_scissored_masked
+23:10:29 v3d_deqp: case #2 P 83ms k2/9 c20141/20153 r0 dEQP-GLES2.functional.depth_stencil_clear.depth_scissored_masked
+23:10:29   Pass (Pass)
+23:10:29 
+23:10:29 Test case 'dEQP-GLES2.functional.depth_stencil_clear.depth_stencil'..
+23:10:29 deqp: Pass dEQP-GLES2.functional.depth_stencil_clear.depth_stencil
+23:10:29 v3d_deqp: case #3 P 103ms k2/9 c20141/20153 r0 dEQP-GLES2.functional.depth_stencil_clear.depth_stencil
+23:10:29   Pass (Pass)
+23:10:29 
+23:10:29 Test case 'dEQP-GLES2.functional.depth_stencil_clear.depth_stencil_masked'..
+23:10:29 deqp: Pass dEQP-GLES2.functional.depth_stencil_clear.depth_stencil_masked
+23:10:29 v3d_deqp: case #4 P 129ms k2/9 c20141/20153 r0 dEQP-GLES2.functional.depth_stencil_clear.depth_stencil_masked
+23:10:29   Pass (Pass)
+23:10:29 
+23:10:29 Test case 'dEQP-GLES2.functional.depth_stencil_clear.depth_stencil_scissored'..
+23:10:29 deqp: Pass dEQP-GLES2.functional.depth_stencil_clear.depth_stencil_scissored
+23:10:29 v3d_deqp: case #5 P 123ms k2/9 c20141/20153 r0 dEQP-GLES2.functional.depth_stencil_clear.depth_stencil_scissored
+23:10:29   Pass (Pass)
+23:10:29 
+23:10:29 Test case 'dEQP-GLES2.functional.depth_stencil_clear.depth_stencil_scissored_masked'..
+23:10:29 deqp: Pass dEQP-GLES2.functional.depth_stencil_clear.depth_stencil_scissored_masked
+23:10:29 v3d_deqp: case #6 P 111ms k2/9 c20141/20153 r0 dEQP-GLES2.functional.depth_stencil_clear.depth_stencil_scissored_masked
+23:10:29   Pass (Pass)
+23:10:29 
+23:10:29 Test case 'dEQP-GLES2.functional.depth_stencil_clear.stencil'..
+23:10:29 deqp: Pass dEQP-GLES2.functional.depth_stencil_clear.stencil
+23:10:29 v3d_deqp: case #7 P 78ms k2/9 c20141/20153 r0 dEQP-GLES2.functional.depth_stencil_clear.stencil
+23:10:29   Pass (Pass)
+23:10:29 
+23:10:29 Test case 'dEQP-GLES2.functional.depth_stencil_clear.stencil_masked'..
+23:10:29 deqp: Pass dEQP-GLES2.functional.depth_stencil_clear.stencil_masked
+23:10:29 v3d_deqp: case #8 P 117ms k2/9 c20141/20153 r0 dEQP-GLES2.functional.depth_stencil_clear.stencil_masked
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.depth_stencil_clear.stencil_scissored'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.depth_stencil_clear.stencil_scissored
+23:10:30 v3d_deqp: case #9 P 88ms k2/9 c20141/20153 r0 dEQP-GLES2.functional.depth_stencil_clear.stencil_scissored
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.depth_stencil_clear.stencil_scissored_masked'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.depth_stencil_clear.stencil_scissored_masked
+23:10:30 v3d_deqp: case #10 P 100ms k2/9 c20141/20153 r0 dEQP-GLES2.functional.depth_stencil_clear.stencil_scissored_masked
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.lifetime.attach.deleted_input.renderbuffer_framebuffer'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.lifetime.attach.deleted_input.renderbuffer_framebuffer
+23:10:30 v3d_deqp: case #11 P 29ms k2/9 c20141/20269 r0 dEQP-GLES2.functional.lifetime.attach.deleted_input.renderbuffer_framebuffer
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.lifetime.attach.deleted_input.shader_program'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.lifetime.attach.deleted_input.shader_program
+23:10:30 v3d_deqp: case #12 P 43ms k2/11 c20141/20269 r0 dEQP-GLES2.functional.lifetime.attach.deleted_input.shader_program
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.lifetime.attach.deleted_input.texture_framebuffer'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.lifetime.attach.deleted_input.texture_framebuffer
+23:10:30 v3d_deqp: case #13 P 28ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.lifetime.attach.deleted_input.texture_framebuffer
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.lifetime.attach.deleted_name.renderbuffer_framebuffer'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.lifetime.attach.deleted_name.renderbuffer_framebuffer
+23:10:30 v3d_deqp: case #14 P 28ms k2/11 c20269/20312 r0 dEQP-GLES2.functional.lifetime.attach.deleted_name.renderbuffer_framebuffer
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.lifetime.attach.deleted_name.shader_program'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.lifetime.attach.deleted_name.shader_program
+23:10:30 v3d_deqp: case #15 P 26ms k2/11 c20205/20312 r0 dEQP-GLES2.functional.lifetime.attach.deleted_name.shader_program
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.lifetime.attach.deleted_name.texture_framebuffer'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.lifetime.attach.deleted_name.texture_framebuffer
+23:10:30 v3d_deqp: case #16 P 27ms k2/11 c20312/20312 r0 dEQP-GLES2.functional.lifetime.attach.deleted_name.texture_framebuffer
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.lifetime.attach.deleted_output.renderbuffer_framebuffer'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.lifetime.attach.deleted_output.renderbuffer_framebuffer
+23:10:30 v3d_deqp: case #17 P 29ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.lifetime.attach.deleted_output.renderbuffer_framebuffer
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.lifetime.attach.deleted_output.texture_framebuffer'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.lifetime.attach.deleted_output.texture_framebuffer
+23:10:30 v3d_deqp: case #18 P 29ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.lifetime.attach.deleted_output.texture_framebuffer
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.lifetime.bind.buffer'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.lifetime.bind.buffer
+23:10:30 v3d_deqp: case #19 P 23ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.lifetime.bind.buffer
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.lifetime.bind.framebuffer'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.lifetime.bind.framebuffer
+23:10:30 v3d_deqp: case #20 P 20ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.lifetime.bind.framebuffer
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.lifetime.bind.renderbuffer'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.lifetime.bind.renderbuffer
+23:10:30 v3d_deqp: case #21 P 21ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.lifetime.bind.renderbuffer
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.lifetime.bind.texture'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.lifetime.bind.texture
+23:10:30 v3d_deqp: case #22 P 20ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.lifetime.bind.texture
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.lifetime.bind_no_gen.buffer'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.lifetime.bind_no_gen.buffer
+23:10:30 v3d_deqp: case #23 P 21ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.lifetime.bind_no_gen.buffer
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.lifetime.bind_no_gen.framebuffer'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.lifetime.bind_no_gen.framebuffer
+23:10:30 v3d_deqp: case #24 P 22ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.lifetime.bind_no_gen.framebuffer
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.lifetime.bind_no_gen.renderbuffer'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.lifetime.bind_no_gen.renderbuffer
+23:10:30 v3d_deqp: case #25 P 23ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.lifetime.bind_no_gen.renderbuffer
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.lifetime.bind_no_gen.texture'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.lifetime.bind_no_gen.texture
+23:10:30 v3d_deqp: case #26 P 22ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.lifetime.bind_no_gen.texture
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.lifetime.delete.buffer'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.lifetime.delete.buffer
+23:10:30 v3d_deqp: case #27 P 21ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.lifetime.delete.buffer
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.lifetime.delete.framebuffer'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.lifetime.delete.framebuffer
+23:10:30 v3d_deqp: case #28 P 20ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.lifetime.delete.framebuffer
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.lifetime.delete.program'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.lifetime.delete.program
+23:10:30 v3d_deqp: case #29 P 21ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.lifetime.delete.program
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.lifetime.delete.renderbuffer'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.lifetime.delete.renderbuffer
+23:10:30 v3d_deqp: case #30 P 21ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.lifetime.delete.renderbuffer
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.lifetime.delete.shader'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.lifetime.delete.shader
+23:10:30 v3d_deqp: case #31 P 21ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.lifetime.delete.shader
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.lifetime.delete.texture'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.lifetime.delete.texture
+23:10:30 v3d_deqp: case #32 P 20ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.lifetime.delete.texture
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.lifetime.delete_bound.buffer'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.lifetime.delete_bound.buffer
+23:10:30 v3d_deqp: case #33 P 21ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.lifetime.delete_bound.buffer
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.lifetime.delete_bound.framebuffer'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.lifetime.delete_bound.framebuffer
+23:10:30 v3d_deqp: case #34 P 23ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.lifetime.delete_bound.framebuffer
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.lifetime.delete_bound.renderbuffer'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.lifetime.delete_bound.renderbuffer
+23:10:30 v3d_deqp: case #35 P 23ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.lifetime.delete_bound.renderbuffer
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.lifetime.delete_bound.texture'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.lifetime.delete_bound.texture
+23:10:30 v3d_deqp: case #36 P 22ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.lifetime.delete_bound.texture
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.lifetime.delete_used.program'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.lifetime.delete_used.program
+23:10:30 v3d_deqp: case #37 P 26ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.lifetime.delete_used.program
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.lifetime.gen.buffer'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.lifetime.gen.buffer
+23:10:30 v3d_deqp: case #38 P 20ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.lifetime.gen.buffer
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.lifetime.gen.framebuffer'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.lifetime.gen.framebuffer
+23:10:30 v3d_deqp: case #39 P 20ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.lifetime.gen.framebuffer
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.lifetime.gen.program'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.lifetime.gen.program
+23:10:30 v3d_deqp: case #40 P 20ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.lifetime.gen.program
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.lifetime.gen.renderbuffer'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.lifetime.gen.renderbuffer
+23:10:30 v3d_deqp: case #41 P 20ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.lifetime.gen.renderbuffer
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.lifetime.gen.shader'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.lifetime.gen.shader
+23:10:30 v3d_deqp: case #42 P 20ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.lifetime.gen.shader
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.lifetime.gen.texture'..
+23:10:30 deqp: Pass dEQP-GLES2.functional.lifetime.gen.texture
+23:10:30 v3d_deqp: case #43 P 20ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.lifetime.gen.texture
+23:10:30   Pass (Pass)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.multisample.common_edge_big_quad'..
+23:10:30 deqp: NotSupported dEQP-GLES2.functional.multisample.common_edge_big_quad
+23:10:30 v3d_deqp: case #44 N 22ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.multisample.common_edge_big_quad
+23:10:30   NotSupported (No multisample buffers)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.multisample.common_edge_small_quads'..
+23:10:30 deqp: NotSupported dEQP-GLES2.functional.multisample.common_edge_small_quads
+23:10:30 v3d_deqp: case #45 N 26ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.multisample.common_edge_small_quads
+23:10:30   NotSupported (No multisample buffers)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.multisample.common_edge_viewport_quad'..
+23:10:30 deqp: NotSupported dEQP-GLES2.functional.multisample.common_edge_viewport_quad
+23:10:30 v3d_deqp: case #46 N 27ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.multisample.common_edge_viewport_quad
+23:10:30   NotSupported (No multisample buffers)
+23:10:30 
+23:10:30 Test case 'dEQP-GLES2.functional.multisample.constancy_alpha_to_coverage'..
+23:10:30 deqp: NotSupported dEQP-GLES2.functional.multisample.constancy_alpha_to_coverage
+23:10:31 v3d_deqp: case #47 N 27ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.multisample.constancy_alpha_to_coverage
+23:10:31   NotSupported (No multisample buffers)
+23:10:31 
+23:10:31 Test case 'dEQP-GLES2.functional.multisample.constancy_both'..
+23:10:31 deqp: NotSupported dEQP-GLES2.functional.multisample.constancy_both
+23:10:31 v3d_deqp: case #48 N 25ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.multisample.constancy_both
+23:10:31   NotSupported (No multisample buffers)
+23:10:31 
+23:10:31 Test case 'dEQP-GLES2.functional.multisample.constancy_both_inverted'..
+23:10:31 deqp: NotSupported dEQP-GLES2.functional.multisample.constancy_both_inverted
+23:10:31 v3d_deqp: case #49 N 26ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.multisample.constancy_both_inverted
+23:10:31   NotSupported (No multisample buffers)
+23:10:31 
+23:10:31 Test case 'dEQP-GLES2.functional.multisample.constancy_sample_coverage'..
+23:10:31 deqp: NotSupported dEQP-GLES2.functional.multisample.constancy_sample_coverage
+23:10:31 v3d_deqp: case #50 N 27ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.multisample.constancy_sample_coverage
+23:10:31   NotSupported (No multisample buffers)
+23:10:31 
+23:10:31 Test case 'dEQP-GLES2.functional.multisample.constancy_sample_coverage_inverted'..
+23:10:31 deqp: NotSupported dEQP-GLES2.functional.multisample.constancy_sample_coverage_inverted
+23:10:31 v3d_deqp: case #51 N 28ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.multisample.constancy_sample_coverage_inverted
+23:10:31   NotSupported (No multisample buffers)
+23:10:31 
+23:10:31 Test case 'dEQP-GLES2.functional.multisample.depth'..
+23:10:31 deqp: NotSupported dEQP-GLES2.functional.multisample.depth
+23:10:31 v3d_deqp: case #52 N 25ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.multisample.depth
+23:10:31   NotSupported (No multisample buffers)
+23:10:31 
+23:10:31 Test case 'dEQP-GLES2.functional.multisample.num_samples_line'..
+23:10:31 deqp: NotSupported dEQP-GLES2.functional.multisample.num_samples_line
+23:10:31 v3d_deqp: case #53 N 23ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.multisample.num_samples_line
+23:10:31   NotSupported (No multisample buffers)
+23:10:31 
+23:10:31 Test case 'dEQP-GLES2.functional.multisample.num_samples_polygon'..
+23:10:31 deqp: NotSupported dEQP-GLES2.functional.multisample.num_samples_polygon
+23:10:31 v3d_deqp: case #54 N 25ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.multisample.num_samples_polygon
+23:10:31   NotSupported (No multisample buffers)
+23:10:31 
+23:10:31 Test case 'dEQP-GLES2.functional.multisample.proportionality_alpha_to_coverage'..
+23:10:31 deqp: NotSupported dEQP-GLES2.functional.multisample.proportionality_alpha_to_coverage
+23:10:31 v3d_deqp: case #55 N 28ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.multisample.proportionality_alpha_to_coverage
+23:10:31   NotSupported (No multisample buffers)
+23:10:31 
+23:10:31 Test case 'dEQP-GLES2.functional.multisample.proportionality_sample_coverage'..
+23:10:31 deqp: NotSupported dEQP-GLES2.functional.multisample.proportionality_sample_coverage
+23:10:31 v3d_deqp: case #56 N 29ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.multisample.proportionality_sample_coverage
+23:10:31   NotSupported (No multisample buffers)
+23:10:31 
+23:10:31 Test case 'dEQP-GLES2.functional.multisample.proportionality_sample_coverage_inverted'..
+23:10:31 deqp: NotSupported dEQP-GLES2.functional.multisample.proportionality_sample_coverage_inverted
+23:10:31 v3d_deqp: case #57 N 30ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.multisample.proportionality_sample_coverage_inverted
+23:10:31   NotSupported (No multisample buffers)
+23:10:31 
+23:10:31 Test case 'dEQP-GLES2.functional.multisample.sample_coverage_invert'..
+23:10:31 deqp: NotSupported dEQP-GLES2.functional.multisample.sample_coverage_invert
+23:10:31 v3d_deqp: case #58 N 28ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.multisample.sample_coverage_invert
+23:10:31   NotSupported (No multisample buffers)
+23:10:31 
+23:10:31 Test case 'dEQP-GLES2.functional.multisample.stencil'..
+23:10:31 deqp: NotSupported dEQP-GLES2.functional.multisample.stencil
+23:10:31 v3d_deqp: case #59 N 23ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.multisample.stencil
+23:10:31   NotSupported (No multisample buffers)
+23:10:31 
+23:10:31 Test case 'dEQP-GLES2.functional.polygon_offset.default_displacement_with_units'..
+23:10:31 deqp: Pass dEQP-GLES2.functional.polygon_offset.default_displacement_with_units
+23:10:31 v3d_deqp: case #60 P 38ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.polygon_offset.default_displacement_with_units
+23:10:31   Pass (Pass)
+23:10:31 
+23:10:31 Test case 'dEQP-GLES2.functional.polygon_offset.default_enable'..
+23:10:31 deqp: Pass dEQP-GLES2.functional.polygon_offset.default_enable
+23:10:31 v3d_deqp: case #61 P 34ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.polygon_offset.default_enable
+23:10:31   Pass (Pass)
+23:10:31 
+23:10:31 Test case 'dEQP-GLES2.functional.polygon_offset.default_factor_0_slope'..
+23:10:31 deqp: Pass dEQP-GLES2.functional.polygon_offset.default_factor_0_slope
+23:10:31 v3d_deqp: case #62 P 32ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.polygon_offset.default_factor_0_slope
+23:10:31   Pass (Pass)
+23:10:31 
+23:10:31 Test case 'dEQP-GLES2.functional.polygon_offset.default_factor_1_slope'..
+23:10:31 deqp: Pass dEQP-GLES2.functional.polygon_offset.default_factor_1_slope
+23:10:31 v3d_deqp: case #63 P 33ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.polygon_offset.default_factor_1_slope
+23:10:31   Pass (Pass)
+23:10:31 
+23:10:31 Test case 'dEQP-GLES2.functional.polygon_offset.default_render_with_factor'..
+23:10:31 deqp: Pass dEQP-GLES2.functional.polygon_offset.default_render_with_factor
+23:10:31 v3d_deqp: case #64 P 33ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.polygon_offset.default_render_with_factor
+23:10:31   Pass (Pass)
+23:10:31 
+23:10:31 Test case 'dEQP-GLES2.functional.polygon_offset.default_render_with_units'..
+23:10:31 deqp: Pass dEQP-GLES2.functional.polygon_offset.default_render_with_units
+23:10:31 v3d_deqp: case #65 P 37ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.polygon_offset.default_render_with_units
+23:10:31   Pass (Pass)
+23:10:31 
+23:10:31 Test case 'dEQP-GLES2.functional.polygon_offset.default_result_depth_clamp'..
+23:10:31 deqp: Pass dEQP-GLES2.functional.polygon_offset.default_result_depth_clamp
+23:10:31 v3d_deqp: case #66 P 34ms k2/11 c20141/20312 r0 dEQP-GLES2.functional.polygon_offset.default_result_depth_clamp
+23:10:31   Pass (Pass)
+23:10:31 
+23:10:31 Test case 'dEQP-GLES2.functional.polygon_offset.fixed16_displacement_with_units'..
+23:10:31 deqp: Pass dEQP-GLES2.functional.polygon_offset.fixed16_displacement_with_units
+23:10:31 v3d_deqp: case #67 P 38ms k2/11 c20141/20489 r0 dEQP-GLES2.functional.polygon_offset.fixed16_displacement_with_units
+23:10:31   Pass (Pass)
+23:10:31 
+23:10:31 Test case 'dEQP-GLES2.functional.polygon_offset.fixed16_enable'..
+23:10:31 deqp: Pass dEQP-GLES2.functional.polygon_offset.fixed16_enable
+23:10:31 v3d_deqp: case #68 P 34ms k2/11 c20141/20489 r0 dEQP-GLES2.functional.polygon_offset.fixed16_enable
+23:10:31   Pass (Pass)
+23:10:31 
+23:10:31 Test case 'dEQP-GLES2.functional.polygon_offset.fixed16_factor_0_slope'..
+23:10:31 deqp: Pass dEQP-GLES2.functional.polygon_offset.fixed16_factor_0_slope
+23:10:31 v3d_deqp: case #69 P 32ms k2/11 c20141/20489 r0 dEQP-GLES2.functional.polygon_offset.fixed16_factor_0_slope
+23:10:31   Pass (Pass)
+23:10:31 
+23:10:31 Test case 'dEQP-GLES2.functional.polygon_offset.fixed16_factor_1_slope'..
+23:10:31 deqp: Pass dEQP-GLES2.functional.polygon_offset.fixed16_factor_1_slope
+23:10:31 v3d_deqp: case #70 P 33ms k2/11 c20141/20489 r0 dEQP-GLES2.functional.polygon_offset.fixed16_factor_1_slope
+23:10:31   Pass (Pass)
+23:10:31 
+23:10:31 Test case 'dEQP-GLES2.functional.polygon_offset.fixed16_render_with_factor'..
+23:10:31 deqp: Pass dEQP-GLES2.functional.polygon_offset.fixed16_render_with_factor
+23:10:31 v3d_deqp: case #71 P 34ms k2/11 c20141/20489 r0 dEQP-GLES2.functional.polygon_offset.fixed16_render_with_factor
+23:10:31   Pass (Pass)
+23:10:31 
+23:10:31 Test case 'dEQP-GLES2.functional.polygon_offset.fixed16_render_with_units'..
+23:10:31 deqp: Pass dEQP-GLES2.functional.polygon_offset.fixed16_render_with_units
+23:10:31 v3d_deqp: case #72 P 37ms k2/11 c20141/20489 r0 dEQP-GLES2.functional.polygon_offset.fixed16_render_with_units
+23:10:31   Pass (Pass)
+23:10:31 
+23:10:31 Test case 'dEQP-GLES2.functional.polygon_offset.fixed16_result_depth_clamp'..
+23:10:31 deqp: Pass dEQP-GLES2.functional.polygon_offset.fixed16_result_depth_clamp
+23:10:31 v3d_deqp: case #73 P 34ms k2/11 c20141/20489 r0 dEQP-GLES2.functional.polygon_offset.fixed16_result_depth_clamp
+23:10:31   Pass (Pass)
+23:10:31 
+23:10:31 DONE!
+23:10:31 
+23:10:31 Test run totals:
+23:10:31   Passed:        58/74 (78.4%)
+23:10:31   Failed:        0/74 (0.0%)
+23:10:31   Not supported: 16/74 (21.6%)
+23:10:31   Warnings:      0/74 (0.0%)
+23:10:31   Waived:        0/74 (0.0%)
+23:10:31 deqp: done: 58 passed, 0 failed, 16 not supported, 0 warnings, complete=1
+23:10:31 deqp: summary: 74 cases begun, 74 with a result, 0 without
+23:10:31 v3d_deqp DONE, none failed: build 4ae3a3a6c, filter 'dEQP-GLES2.functional.depth_stencil_clear.*,dEQP-GLES2.functional.polygon_offset.*,dEQP-GLES2.functiona...
+23:10:31   74 cases in 2908 ms, record at 3 s after boot, reset at ~250 s
+23:10:31   totals: P 58 N 16  (R: not passed, a draw was refused in it; passed with one refused: 0)
+23:10:31   done: 58 passed, 0 failed, 16 not supported, 0 warnings, complete=1
+23:10:31   summary: 74 cases begun, 74 with a result, 0 without
+23:10:31   keep region (KiB, of 1024): after #0 2, most 2 at #0, last 2, high-water 11, before #44 (first not passed) 2; slowest #0 213 ms
+23:10:31   carve-out (KiB, of 48636): after #0 20141, last 20141, high-water 20489
+23:10:31   jobs: slow in 0 cases; no job hung or timed out
+23:10:31 BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201446 ca 0x201446 ra 0x0 qba 0x201000 qea 0x201446 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+23:10:31 FIRST FAILURE: none (no timeout)
+23:10:31 slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+23:10:31 binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+23:10:31 binning by interrupt (IRQ 106): 116 interrupts, 0 overflow blocks fed by the ISR
+23:10:31 carve-out: 20096256 bytes used now, 20980992 at most, of 49803264; 0 frees held
+23:10:31 osal(v3d): pending frees: high-water 2/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+23:10:31 carve-out find: 111 calls, 9252 map reads (83 a call, at most 1153 in one); free runs 2, longest 29706496 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+23:10:31 packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 116 jobs ended; emitted 15671, skipped 38518; groups compared 23615, mismatches 2312
+23:10:31 allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+23:10:31 UIFCFG 0x00000045 (read at init)
+23:10:31 log: 0 causes logged once, 0 repeats not printed
+23:10:31 case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+23:10:32     0 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPNNNNNNNNNNNNNNNNPPPPPPPPPPPPPP
+23:10:32 driver: osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+23:10:32 driver: osal(v3d): UIFCFG 0x00000045
+23:10:32 driver: osal(v3d): ready: carve-out 48 MiB at phys 0x2234000, GPU VA 0x181000..0x3100000
+23:10:32 driver: ... 6 more lines (UART)
+23:10:32 not passed, by group (count, letters; reasons by count, F/R before N):
+23:10:32   multisample                                                16 N16                    16x No multisample buffers
+23:10:32    44 N multisample.common_edge_big_quad                 22ms k2/11 c20141/20312         No multisample buffers
+23:10:32    45 N multisample.common_edge_small_quads              26ms k2/11 c20141/20312         No multisample buffers
+23:10:32    46 N multisample.common_edge_viewport_quad            27ms k2/11 c20141/20312         No multisample buffers
+23:10:32    47 N multisample.constancy_alpha_to_coverage          27ms k2/11 c20141/20312         No multisample buffers
+23:10:32    48 N multisample.constancy_both                       25ms k2/11 c20141/20312         No multisample buffers
+23:10:33    49 N multisample.constancy_both_inverted              26ms k2/11 c20141/20312         No multisample buffers
+23:10:33    50 N multisample.constancy_sample_coverage            27ms k2/11 c20141/20312         No multisample buffers
+23:10:33    51 N multisample.constancy_sample_coverage_inverted   28ms k2/11 c20141/20312         No multisample buffers
+23:10:33    52 N multisample.depth                                25ms k2/11 c20141/20312         No multisample buffers
+23:10:33    53 N multisample.num_samples_line                     23ms k2/11 c20141/20312         No multisample buffers
+23:10:33    54 N multisample.num_samples_polygon                  25ms k2/11 c20141/20312         No multisample buffers
+23:10:33    55 N multisample.proportionality_alpha_to_coverage    28ms k2/11 c20141/20312         No multisample buffers
+23:10:33   ... 4 more not passed (the UART has every line)
+23:10:33 v3d_deqp: build 4ae3a3a6c DONE, none failed: 74 cases, P 58 F 0 R 0 N 16 other 0
