@@ -35,8 +35,8 @@
 //! 1637) read glmark2's own shader texts from the corpus (GPL-3.0 text,
 //! never committed: `build/glmark2-host/shaders/` or `GLMARK2_CORPUS`; made
 //! by `GM2_ENTRIES='^terrain$' GM2_WRITE=0 tools/hostharness/glmark2/run.sh
-//! <glmark2 22c527cb> build/glmark2-host vivante`; with none each prints a
-//! SKIP line, and a named directory without the files fails). The main
+//! <glmark2 22c527cb> build/glmark2-host vivante`; these tests
+//! are `#[ignore]`d and fail when run without the files). The main
 //! program and the normal pass link with their active uniforms and samplers
 //! as declared and draw into FBOs as the scene does (the normal pass into a
 //! texture the main program then samples). The noise program is the one the
@@ -45,11 +45,12 @@
 //!
 //! In the gate, what this file reads of glmark2 is checked by the corpus row
 //! (`tools/gate/rows/tools-glmark2-corpus.sh`): it generates the corpus, runs
-//! this target with `GLMARK2_CORPUS` and `GLMARK2_SRC` set, and fails on a SKIP
-//! line. The other test rows keep the skip (docs/ci.md, section 3.1).
+//! this target with `--include-ignored`, `GLMARK2_CORPUS` and `GLMARK2_SRC`
+//! set. The other test rows report what needs them as ignored (docs/ci.md,
+//! section 3.1).
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_terrain_draw
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_terrain_draw -- --include-ignored
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
@@ -823,9 +824,8 @@ fn refusal_leaves_the_context_usable() {
 
 /// The corpus file of `stage` (`vert` or `frag`) whose name carries `hash`.
 #[cfg(mali_snir)]
-fn corpus_shader(stage: &str, hash: &str) -> Option<String> {
-    let named = std::env::var_os("GLMARK2_CORPUS");
-    let dir = match &named {
+fn corpus_shader(stage: &str, hash: &str) -> String {
+    let dir = match std::env::var_os("GLMARK2_CORPUS") {
         Some(d) => std::path::PathBuf::from(d),
         None => std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("build/glmark2-host/shaders"),
     };
@@ -835,25 +835,20 @@ fn corpus_shader(stage: &str, hash: &str) -> Option<String> {
             .map(|e| e.file_name().to_string_lossy().into_owned())
             .find(|n| n.starts_with(&format!("terrain-{hash}")) && n.ends_with(&suffix))
     });
-    match found {
-        Some(f) => Some(std::fs::read_to_string(dir.join(f)).expect("a corpus shader")),
-        None => {
-            assert!(named.is_none(), "GLMARK2_CORPUS={} has no terrain-{hash}*{suffix}", dir.display());
-            None
-        }
-    }
+    let f = found.unwrap_or_else(|| {
+        panic!(
+            "no terrain-{hash}*{suffix} in the glmark2 corpus at {}: run tools/hostharness/glmark2/run.sh \"$GLMARK2_SRC\", \
+             or name the corpus with GLMARK2_CORPUS",
+            dir.display()
+        )
+    });
+    std::fs::read_to_string(dir.join(f)).expect("a corpus shader")
 }
 
-/// Both corpus texts of a pair, or None (with a SKIP line) without a corpus.
+/// Both corpus texts of a pair.
 #[cfg(mali_snir)]
-fn corpus_pair(test: &str, vs: &str, fs: &str) -> Option<(String, String)> {
-    match (corpus_shader("vert", vs), corpus_shader("frag", fs)) {
-        (Some(v), Some(f)) => Some((v, f)),
-        _ => {
-            eprintln!("SKIP {test}: no glmark2 corpus (tools/hostharness/glmark2/run.sh)");
-            None
-        }
-    }
+fn corpus_pair(vs: &str, fs: &str) -> (String, String) {
+    (corpus_shader("vert", vs), corpus_shader("frag", fs))
 }
 
 /// Compile and link as glmark2 does: no attribute binding before the link.
@@ -937,10 +932,9 @@ fn uloc(p: GLuint, name: &core::ffi::CStr) -> GLint {
 /// output of the normal pass) in the vertex and the fragment stage.
 #[cfg(mali_snir)]
 #[test]
+#[ignore = "needs the glmark2 corpus: tools/hostharness/glmark2/run.sh \"$GLMARK2_SRC\", then --include-ignored"]
 fn real_main_program_links_and_draws() {
-    let Some((vs, fs)) = corpus_pair("real_main_program_links_and_draws", "18bc", "4d26") else {
-        return;
-    };
+    let (vs, fs) = corpus_pair("18bc", "4d26");
     let _g = context();
     let p =
         link_plain(&vs, &fs).unwrap_or_else(|e| panic!("terrain vs 18bc + fs 4d26 on the shader NIR build: {}", e.1));
@@ -1037,10 +1031,9 @@ fn real_main_program_links_and_draws() {
 /// height map's FBO texture, as the scene does.
 #[cfg(mali_snir)]
 #[test]
+#[ignore = "needs the glmark2 corpus: tools/hostharness/glmark2/run.sh \"$GLMARK2_SRC\", then --include-ignored"]
 fn real_normal_pass_links_and_draws() {
-    let Some((vs, fs)) = corpus_pair("real_normal_pass_links_and_draws", "8b69", "c549") else {
-        return;
-    };
+    let (vs, fs) = corpus_pair("8b69", "c549");
     let _g = context();
     let p =
         link_plain(&vs, &fs).unwrap_or_else(|e| panic!("terrain vs 8b69 + fs c549 on the shader NIR build: {}", e.1));
@@ -1083,10 +1076,9 @@ fn real_normal_pass_links_and_draws() {
 /// and the normal pass then draws reading that texture.
 #[cfg(mali_snir)]
 #[test]
+#[ignore = "needs the glmark2 corpus: tools/hostharness/glmark2/run.sh \"$GLMARK2_SRC\", then --include-ignored"]
 fn real_noise_pass_links_and_draws() {
-    let Some((vs, fs)) = corpus_pair("real_noise_pass_links_and_draws", "8b69", "1637") else {
-        return;
-    };
+    let (vs, fs) = corpus_pair("8b69", "1637");
     let _g = context();
     let p =
         link_plain(&vs, &fs).unwrap_or_else(|e| panic!("terrain vs 8b69 + fs 1637 on the shader NIR build: {}", e.1));
@@ -1121,7 +1113,7 @@ fn real_noise_pass_links_and_draws() {
     assert_eq!(s.mali, -ENODEV, "the Mali took the draw (ended at -ENODEV on the host)");
 
     // The normal pass reads the noise pass's texture.
-    let (nvs, nfs) = (corpus_shader("vert", "8b69").unwrap(), corpus_shader("frag", "c549").unwrap());
+    let (nvs, nfs) = corpus_pair("8b69", "c549");
     let q = link_plain(&nvs, &nfs).expect("the normal pass links");
     // SAFETY: plain GL calls.
     unsafe {

@@ -59,25 +59,32 @@
 //! The glmark2 texts are GPL-3.0 and never committed: they are built here from
 //! a glmark2 checkout (`GLMARK2_SRC`, its `data/shaders`) as glmark2's
 //! `ShaderSource` and `blur-renderer.cpp` hand them to the driver (the note's
-//! `gen_terrain.py`, the same text). With no `GLMARK2_SRC` the glmark2 half
-//! prints a SKIP line. The micro-shaders are this repository's own and always
-//! run.
+//! `gen_terrain.py`, the same text). The test
+//! that reads them is `#[ignore]`d; run with `--include-ignored` it fails
+//! without `GLMARK2_SRC`. The micro-shaders are this repository's own and
+//! always run.
 //!
 //! In the gate, what this file reads of glmark2 is checked by the corpus row
 //! (`tools/gate/rows/tools-glmark2-corpus.sh`): it generates the corpus, runs
-//! this target with `GLMARK2_CORPUS` and `GLMARK2_SRC` set, and fails on a SKIP
-//! line. The other test rows keep the skip (docs/ci.md, section 3.1).
+//! this target with `--include-ignored`, `GLMARK2_CORPUS` and `GLMARK2_SRC`
+//! set. The other test rows report what needs them as ignored (docs/ci.md,
+//! section 3.1).
 //!
 //! ```text
-//! GLMARK2_SRC=... cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_terrain_shader_count -- --nocapture
+//! GLMARK2_SRC=... cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_terrain_shader_count -- --include-ignored --nocapture
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-vivante"))]
 use core::ffi::c_char;
 use std::path::Path;
+use std::sync::Mutex;
 use yakogl::shaderc::{ShcShader, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
+
+/// The compiler keeps its output in one arena that every compile resets.
+static COMPILING: Mutex<()> = Mutex::new(());
 
 /// Instructions and temporaries of one compile.
 fn count(stage: u32, src: &str) -> (u32, u32) {
+    let _g = COMPILING.lock().unwrap_or_else(|e| e.into_inner());
     yakogl::shaderc::online::backend::forget_compiled();
     let (mut sh, mut log) = (ShcShader::ZERO, [0 as c_char; 1024]);
     let text = format!("{src}\0");
@@ -318,31 +325,34 @@ fn terrain_shaders_count() {
         }
     }
 
-    match std::env::var_os("GLMARK2_SRC") {
-        None => eprintln!("SKIP gc_terrain_shader_count glmark2 half: GLMARK2_SRC (a glmark2 checkout) is not set"),
-        Some(root) => {
-            let mut total = 0;
-            for ((name, stage, want_n, want_t), src) in GLMARK2.iter().zip(glmark2_texts(Path::new(&root))) {
-                let (n, t) = count(*stage, &src);
-                println!("gc7000 {name}: {n} instructions, {t} temps (pinned {want_n}, {want_t})");
-                if (n, t) != (*want_n, *want_t) {
-                    wrong.push(format!("{name}: {n} instructions {t} temps, pinned {want_n} {want_t}"));
-                }
-                total += n;
-            }
-            let nz = std::fs::read_to_string(Path::new(&root).join("data/shaders/terrain-noise.frag"))
-                .unwrap_or_else(|e| panic!("terrain-noise.frag in {}: {e}", Path::new(&root).display()));
-            let (nn, nt) = count(SHC_STAGE_FRAGMENT, &format!("{MACROS}{FPREC}{nz}"));
-            println!(
-                "gc7000 terrain-noise.frag: {nn} instructions, {nt} temps (pinned {}, {}; etna_shc 414)",
-                NOISE.0, NOISE.1
-            );
-            if (nn, nt) != NOISE {
-                wrong.push(format!("terrain-noise.frag: {nn} instructions {nt} temps, pinned {} {}", NOISE.0, NOISE.1));
-            }
-            println!("gc7000 terrain: {} instructions in the eleven (the ten {total} + noise {nn})", total + nn);
-            println!("gc7000 terrain: {total} instructions in the ten (etna_shc 279)");
+    assert!(wrong.is_empty(), "counts moved; write the printed count into the shader's line:\n{}", wrong.join("\n"));
+}
+
+#[test]
+#[ignore = "needs the glmark2 corpus: set GLMARK2_SRC to a glmark2 checkout, then --include-ignored"]
+fn glmark2_terrain_shaders_count() {
+    let mut wrong = Vec::new();
+    let root = std::env::var_os("GLMARK2_SRC").expect("GLMARK2_SRC (a glmark2 checkout) is not set");
+    let mut total = 0;
+    for ((name, stage, want_n, want_t), src) in GLMARK2.iter().zip(glmark2_texts(Path::new(&root))) {
+        let (n, t) = count(*stage, &src);
+        println!("gc7000 {name}: {n} instructions, {t} temps (pinned {want_n}, {want_t})");
+        if (n, t) != (*want_n, *want_t) {
+            wrong.push(format!("{name}: {n} instructions {t} temps, pinned {want_n} {want_t}"));
         }
+        total += n;
     }
+    let nz = std::fs::read_to_string(Path::new(&root).join("data/shaders/terrain-noise.frag"))
+        .unwrap_or_else(|e| panic!("terrain-noise.frag in {}: {e}", Path::new(&root).display()));
+    let (nn, nt) = count(SHC_STAGE_FRAGMENT, &format!("{MACROS}{FPREC}{nz}"));
+    println!(
+        "gc7000 terrain-noise.frag: {nn} instructions, {nt} temps (pinned {}, {}; etna_shc 414)",
+        NOISE.0, NOISE.1
+    );
+    if (nn, nt) != NOISE {
+        wrong.push(format!("terrain-noise.frag: {nn} instructions {nt} temps, pinned {} {}", NOISE.0, NOISE.1));
+    }
+    println!("gc7000 terrain: {} instructions in the eleven (the ten {total} + noise {nn})", total + nn);
+    println!("gc7000 terrain: {total} instructions in the ten (etna_shc 279)");
     assert!(wrong.is_empty(), "counts moved; write the printed count into the shader's line:\n{}", wrong.join("\n"));
 }

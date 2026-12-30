@@ -37,16 +37,16 @@ of the entry is tried and each shader must link with at least one partner).
 Every shader must compile and link; the index is pinned at 69 shaders.
 
 It reads `GLMARK2_CORPUS` (a directory with `index.txt`), by default
-`build/glmark2-host/shaders`. With no corpus it prints a `SKIP` line and
-returns; a directory `GLMARK2_CORPUS` names must hold it, or the test fails. `tools/check.sh`
+`build/glmark2-host/shaders`. The test is `#[ignore]`d; run with
+`--include-ignored` it fails where there is no corpus. `tools/check.sh`
 generates the corpus from `GLMARK2_SRC` and runs the three back ends; without
 `GLMARK2_SRC` that row is a gap, so the gate is red.
 
 ```text
 GM2_WRITE=0 tools/hostharness/glmark2/run.sh "$GLMARK2_SRC" build/glmark2-host powervr vivante
-cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test glmark2_corpus -- --nocapture
-cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test glmark2_corpus -- --nocapture
-cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test glmark2_corpus -- --nocapture
+cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test glmark2_corpus -- --include-ignored --nocapture
+cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test glmark2_corpus -- --include-ignored --nocapture
+cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test glmark2_corpus -- --include-ignored --nocapture
 ```
 
 `--nocapture` prints the per-back-end counts and every failure with the

@@ -24,18 +24,13 @@
 # that reads the corpus is added to CORPUS_TESTS and to the `tests:` line;
 # the row fails when the two differ.
 #
-# Not every listed test has that form yet (issue #33909): the others print a
-# SKIP line and pass where there is no corpus, so two of them stayed red on
-# main for days, each skipping in every row that ran it. The search for a
-# SKIP line below is for them, and goes when the last one is #[ignore]d.
-#
 # What it covers: the PowerVR, GC7000 and V3D 4.2 targets, and the Mali's
 # (mali_glmark2_*, mali_gm2_*, in the old walks' build and the shader NIR
 # build). The Mali targets read the same corpus texts and files as the
 # others: the harness's Mali run (run.sh's opt-in `mali`) writes logs and no
 # corpus, so they need none of it and the row does not make it. Not here:
 # tests/shaderc71_glmark2_corpus.rs, which the V3D 7.1 corpus row runs
-# (tools/gate/rows/v3d71-corpus.sh, the same rule for a SKIP line).
+# (tools/gate/rows/v3d71-corpus.sh).
 #
 # What reaches it: the row builds each back end's library and these test
 # targets, so the reads record names the compilers' sources and the tests
@@ -147,12 +142,6 @@ for c in "${CORPUS_TESTS[@]}"; do
   # a target whose tests the feature set compiles out checked nothing either
   if grep -E '^test result: ok\. 0 passed' "$log"; then
     echo "a target ran no test in $feats: nothing of it was checked (the whole output: $log)"
-    failed=1
-  fi
-  # the row made the corpus: a test that skipped it did not check it (the
-  # tests not #[ignore]d yet, above)
-  if grep -E '(^|[^A-Za-z0-9_])SKIP([^A-Za-z0-9_]|$)' "$log"; then
-    echo "a test skipped although GLMARK2_CORPUS and GLMARK2_SRC were set: its glmark2 half was NOT checked (the whole output: $log)"
     failed=1
   fi
 done

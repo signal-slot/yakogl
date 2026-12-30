@@ -8,7 +8,9 @@
 # through chain71 and checks each word with codec71 and verify71 against its
 # pins. A missing corpus is a gap naming its knob (--probe), never a pass:
 # the row sets the test's variable, and a test whose variable names no
-# corpus fails instead of skipping; a run that printed the test's skip line
+# corpus fails instead of skipping. The glmark2 test is #[ignore]d for the
+# other rows, so the row runs it with --include-ignored; a target that ran
+# no test fails the row. A dEQP run that printed the test's skip line
 # anyway fails the row too. Plain `cargo test`, not check.sh's cargo_test:
 # the corpora are outside git, so no key of the test cache covers them. The
 # row's summary goes to the log and its whole output to
@@ -73,16 +75,20 @@ if [ "${1-}" = --probe ]; then
   probe "${2-}"
   exit $?
 fi
-# corpus71_test <test> <skip line> <VAR=value>: the row's cargo test, its
+# corpus71_test <test> <VAR=value> [<skip line>]: the row's cargo test, its
 # summary on the log and its whole output in build/check/<test>.log.
 corpus71_test() {
-  local t=$1 skipped=$2 kv=$3 log="build/check/$1.log" status
+  local t=$1 kv=$2 skipped=${3-} log="build/check/$1.log" status
   mkdir -p build/check || return 1
-  env "$kv" cargo test --no-default-features --features "$config" --test "$t" -- --nocapture >"$log" 2>&1
+  env "$kv" cargo test --no-default-features --features "$config" --test "$t" -- --include-ignored --nocapture >"$log" 2>&1
   status=$?
   grep -E '^(test result|shaderc71 [a-z0-9 ]+: [0-9]|refused|mismatched|  7\.1-only)|panicked|FAILED' "$log" | head -40
   [ "$status" -eq 0 ] || { echo "cargo test --test $t exited $status (the whole output: $log)"; return 1; }
-  if grep -qF "$skipped" "$log"; then
+  if grep -E '^test result: ok\. 0 passed' "$log"; then
+    echo "cargo test --test $t ran no test: nothing of it was checked (the whole output: $log)"
+    return 1
+  fi
+  if [ -n "$skipped" ] && grep -qF "$skipped" "$log"; then
     echo "$t skipped its corpus although ${kv%%=*} was set: the corpus was NOT compiled (the whole output: $log)"
     return 1
   fi
@@ -97,9 +103,9 @@ glmark2)
       >build/glmark2-host71.log 2>&1 || { tail -20 build/glmark2-host71.log; exit 1; }
   fi
   [ -f "$corpus/index.txt" ] || { echo "no $corpus/index.txt: the glmark2 corpus was not generated"; exit 1; }
-  corpus71_test shaderc71_glmark2_corpus "SKIP shaderc71_glmark2_corpus" "GLMARK2_CORPUS=$PWD/$corpus"
+  corpus71_test shaderc71_glmark2_corpus "GLMARK2_CORPUS=$PWD/$corpus"
   ;;
-es2) corpus71_test shaderc71_es2_corpus "DEQP_GLES2_TEST_DIR is not set" "DEQP_GLES2_TEST_DIR=$es2_dir" ;;
-programs) corpus71_test shaderc71_deqp_programs "DEQP_ES2_PROGRAMS is not set" "DEQP_ES2_PROGRAMS=$programs" ;;
+es2) corpus71_test shaderc71_es2_corpus "DEQP_GLES2_TEST_DIR=$es2_dir" "DEQP_GLES2_TEST_DIR is not set" ;;
+programs) corpus71_test shaderc71_deqp_programs "DEQP_ES2_PROGRAMS=$programs" "DEQP_ES2_PROGRAMS is not set" ;;
 *) probe "${1-}" ;;
 esac

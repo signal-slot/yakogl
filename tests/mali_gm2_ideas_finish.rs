@@ -19,16 +19,17 @@
 //! - The glmark2 corpus' own 51b2 and 1aca texts, when the corpus is there
 //!   (`GLMARK2_CORPUS`, or `build/glmark2-host/shaders` made by
 //!   `tools/hostharness/glmark2/run.sh "$GLMARK2_SRC"`; GPL-3.0 text, never
-//!   committed). With no corpus at the default place the test prints a SKIP
-//!   line; a directory `GLMARK2_CORPUS` names must hold it.
+//!   committed). The test that reads them is
+//!   `#[ignore]`d and fails when run without them.
 //!
 //! In the gate, what this file reads of glmark2 is checked by the corpus row
 //! (`tools/gate/rows/tools-glmark2-corpus.sh`): it generates the corpus, runs
-//! this target with `GLMARK2_CORPUS` and `GLMARK2_SRC` set, and fails on a SKIP
-//! line. The other test rows keep the skip (docs/ci.md, section 3.1).
+//! this target with `--include-ignored`, `GLMARK2_CORPUS` and `GLMARK2_SRC`
+//! set. The other test rows report what needs them as ignored (docs/ci.md,
+//! section 3.1).
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_gm2_ideas_finish -- --nocapture
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_gm2_ideas_finish -- --include-ignored --nocapture
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
@@ -64,20 +65,19 @@ fn corpus_file(dir: &std::path::Path, index: &str, stage: &str, hash: &str) -> S
 
 /// glmark2's own program 51b2+1aca compiles and links.
 #[test]
+#[ignore = "needs the glmark2 corpus: tools/hostharness/glmark2/run.sh \"$GLMARK2_SRC\", then --include-ignored"]
 fn ideas_1aca_links_with_its_vertex_shader() {
-    let named = std::env::var_os("GLMARK2_CORPUS");
-    let dir = match &named {
+    let dir = match std::env::var_os("GLMARK2_CORPUS") {
         Some(d) => std::path::PathBuf::from(d),
         None => std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("build/glmark2-host/shaders"),
     };
-    let Ok(index) = std::fs::read_to_string(dir.join("index.txt")) else {
-        assert!(named.is_none(), "GLMARK2_CORPUS={} has no index.txt", dir.display());
-        println!(
-            "SKIP ideas_1aca_links_with_its_vertex_shader: no corpus at {} (it is never committed; run tools/hostharness/glmark2/run.sh \"$GLMARK2_SRC\")",
+    let index = std::fs::read_to_string(dir.join("index.txt")).unwrap_or_else(|e| {
+        panic!(
+            "no glmark2 corpus at {} (index.txt: {e}): run tools/hostharness/glmark2/run.sh \"$GLMARK2_SRC\", \
+             or name the corpus with GLMARK2_CORPUS",
             dir.display()
-        );
-        return;
-    };
+        )
+    });
     let vs = corpus_file(&dir, &index, "vert", "51b2");
     let fs = corpus_file(&dir, &index, "frag", "1aca");
     if let Err(e) = mali_ref::compile_pair(&vs, &fs) {

@@ -7,18 +7,18 @@
 //! The corpus is the one `tests/glmark2_corpus.rs` reads (GPL-3.0 text, never
 //! committed): `tools/hostharness/glmark2/run.sh "$GLMARK2_SRC"` generates it
 //! into `build/glmark2-host/shaders/`, or `GLMARK2_CORPUS` names another
-//! directory holding `index.txt`. With no corpus at the default place the
-//! test prints a SKIP line and returns; a directory `GLMARK2_CORPUS` names
-//! must hold the corpus, or the test fails.
+//! directory holding `index.txt`. The test is
+//! `#[ignore]`d; run with `--include-ignored` it fails without the corpus.
 //!
 //! In the gate, what this file reads of glmark2 is checked by the corpus row
 //! (`tools/gate/rows/tools-glmark2-corpus.sh`): it generates the corpus, runs
-//! this target with `GLMARK2_CORPUS` and `GLMARK2_SRC` set, and fails on a SKIP
-//! line. The other test rows keep the skip (docs/ci.md, section 3.1).
+//! this target with `--include-ignored`, `GLMARK2_CORPUS` and `GLMARK2_SRC`
+//! set. The other test rows report what needs them as ignored (docs/ci.md,
+//! section 3.1).
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_corpus -- --nocapture
-//! MALI_GLMARK2_WRITE=1 cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_corpus -- --nocapture
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_corpus -- --include-ignored --nocapture
+//! MALI_GLMARK2_WRITE=1 cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_corpus -- --include-ignored --nocapture
 //! ```
 //!
 //! The verdicts are those of the product the glmark2 board build runs
@@ -231,26 +231,21 @@ fn short(file: &str) -> (&'static str, &str) {
 }
 
 #[test]
+#[ignore = "needs the glmark2 corpus: tools/hostharness/glmark2/run.sh \"$GLMARK2_SRC\", then --include-ignored"]
 fn mali_glmark2_verdicts_only_move_forward() {
     /* the glmark2 board build's route: through the shader NIR path */
     yakogl::shaderc::online::mali_codegen::set_shader_nir_route(true);
-    let named = std::env::var_os("GLMARK2_CORPUS");
-    let dir = match &named {
+    let dir = match std::env::var_os("GLMARK2_CORPUS") {
         Some(d) => std::path::PathBuf::from(d),
         None => Path::new(env!("CARGO_MANIFEST_DIR")).join("build/glmark2-host/shaders"),
     };
-    let Ok(index) = std::fs::read_to_string(dir.join("index.txt")) else {
-        assert!(
-            named.is_none(),
-            "GLMARK2_CORPUS={} has no index.txt: run tools/hostharness/glmark2/run.sh \"$GLMARK2_SRC\" first",
+    let index = std::fs::read_to_string(dir.join("index.txt")).unwrap_or_else(|e| {
+        panic!(
+            "no glmark2 corpus at {} (index.txt: {e}): run tools/hostharness/glmark2/run.sh \"$GLMARK2_SRC\", \
+             or name the corpus with GLMARK2_CORPUS",
             dir.display()
-        );
-        eprintln!(
-            "SKIP mali_glmark2_corpus: no corpus at {} (it is never committed; set GLMARK2_SRC and run tools/hostharness/glmark2/run.sh)",
-            dir.display()
-        );
-        return;
-    };
+        )
+    });
     /* the files, and per scene its vertex and fragment files */
     let mut files = Vec::new();
     let mut by_scene: BTreeMap<usize, (Vec<String>, Vec<String>)> = BTreeMap::new();

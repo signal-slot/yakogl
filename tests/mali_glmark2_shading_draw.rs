@@ -26,16 +26,17 @@
 //! uniforms the test set (a lit face is brighter than an unlit one).
 //!
 //! The last four tests link and draw the scene's real pairs (read at run time
-//! from the glmark2 source, see the section at the end; SKIP without it): the
+//! from the glmark2 source, see the section at the end; `#[ignore]`d): the
 //! cel pair (fs fea0) compiles and draws like the others.
 //!
 //! In the gate, what this file reads of glmark2 is checked by the corpus row
 //! (`tools/gate/rows/tools-glmark2-corpus.sh`): it generates the corpus, runs
-//! this target with `GLMARK2_CORPUS` and `GLMARK2_SRC` set, and fails on a SKIP
-//! line. The other test rows keep the skip (docs/ci.md, section 3.1).
+//! this target with `--include-ignored`, `GLMARK2_CORPUS` and `GLMARK2_SRC`
+//! set. The other test rows report what needs them as ignored (docs/ci.md,
+//! section 3.1).
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_shading_draw
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_shading_draw -- --include-ignored
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
@@ -477,9 +478,8 @@ fn cel_links_and_draws() {
  * `$CONNECTED_DEPS_DIR/glmark2-src`) at the pinned commit and put together
  * the way `src/scene-shading.cpp` and `ShaderSource::str` do (the constants
  * `add_const` writes in front of the file, the `$DO_LIGHTS$` expansion of
- * phong's one light, the fragment stage's `precision mediump float`). With
- * no source at the default place the tests print a SKIP line and return; a
- * `GLMARK2_SRC` that does not hold the files fails them.
+ * phong's one light, the fragment stage's `precision mediump float`). The
+ * tests are `#[ignore]`d and fail when run without the files.
  */
 
 /// The header `ShaderSource::str` puts in front of every stage, with the
@@ -502,22 +502,15 @@ fn const_vec(name: &str, v: &[f32]) -> String {
     format!("const vec{n} {name} = vec{n}({});\n", parts.join(", "), n = v.len())
 }
 
-/// The glmark2 source directory, or None (and a SKIP line) when there is none
-/// at the default place.
-fn glmark2_shader_dir() -> Option<std::path::PathBuf> {
-    let (named, dir) = match std::env::var_os("GLMARK2_SRC") {
-        Some(d) => (true, std::path::PathBuf::from(d)),
-        None => {
-            let d = std::env::var_os("CONNECTED_DEPS_DIR")?;
-            (false, std::path::PathBuf::from(d).join("glmark2-src"))
-        }
-    };
-    let dir = dir.join("data/shaders");
-    if dir.join("light-basic.vert").is_file() {
-        return Some(dir);
-    }
-    assert!(!named, "GLMARK2_SRC={} holds no data/shaders/light-basic.vert", dir.display());
-    None
+/// The glmark2 source's shader directory.
+fn glmark2_shader_dir() -> std::path::PathBuf {
+    let dir = std::env::var_os("GLMARK2_SRC")
+        .map(std::path::PathBuf::from)
+        .or_else(|| Some(std::path::PathBuf::from(std::env::var_os("CONNECTED_DEPS_DIR")?).join("glmark2-src")))
+        .expect("no glmark2 source: set GLMARK2_SRC to a glmark2 checkout")
+        .join("data/shaders");
+    assert!(dir.join("light-basic.vert").is_file(), "{} holds no light-basic.vert", dir.display());
+    dir
 }
 
 fn data(dir: &std::path::Path, file: &str) -> String {
@@ -599,10 +592,7 @@ fn link_pair(p: &Pair) -> (GLuint, GLint, GLint) {
 /// position and normal (what `Mesh::build_vbo` makes), and check what the
 /// scene relies on.
 fn run_real(shading: &str) {
-    let Some(dir) = glmark2_shader_dir() else {
-        println!("SKIP shading={shading}: no glmark2 source (set GLMARK2_SRC)");
-        return;
-    };
+    let dir = glmark2_shader_dir();
     let pr = pair(&dir, shading);
     let _g = context();
     let (fbo, tex) = target(8, 8);
@@ -676,16 +666,19 @@ fn run_real(shading: &str) {
 }
 
 #[test]
+#[ignore = "needs the glmark2 corpus: set GLMARK2_SRC to a glmark2 checkout, then --include-ignored"]
 fn real_gouraud_pair_links_and_draws() {
     run_real("gouraud");
 }
 
 #[test]
+#[ignore = "needs the glmark2 corpus: set GLMARK2_SRC to a glmark2 checkout, then --include-ignored"]
 fn real_blinn_phong_inf_pair_links_and_draws() {
     run_real("blinn-phong-inf");
 }
 
 #[test]
+#[ignore = "needs the glmark2 corpus: set GLMARK2_SRC to a glmark2 checkout, then --include-ignored"]
 fn real_phong_pair_links_and_draws() {
     run_real("phong");
 }
@@ -693,6 +686,7 @@ fn real_phong_pair_links_and_draws() {
 /// The cel pair: light-phong.vert (vs e5f2, ok) with light-cel.frag (fs
 /// fea0, ok since cel-fea0-land).
 #[test]
+#[ignore = "needs the glmark2 corpus: set GLMARK2_SRC to a glmark2 checkout, then --include-ignored"]
 fn real_cel_pair_links_and_draws() {
     run_real("cel");
 }

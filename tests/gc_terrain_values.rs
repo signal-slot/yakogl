@@ -22,17 +22,18 @@
 //!
 //! The glmark2 texts are GPL-3.0 and never committed: they are built from a
 //! glmark2 checkout (`GLMARK2_SRC`, its `data/shaders`) exactly as
-//! `gc_terrain_shader_count.rs` builds them. Without it the test prints a
-//! SKIP line. The eleven: noise, terrain.vert, terrain.frag, tilt_h,
+//! `gc_terrain_shader_count.rs` builds them. The test is
+//! `#[ignore]`d; run with `--include-ignored` it fails without it. The eleven: noise, terrain.vert, terrain.frag, tilt_h,
 //! tilt_v, bloom_h, bloom_v, normalmap, overlay, quad.vert, luminance.
 //!
 //! In the gate, what this file reads of glmark2 is checked by the corpus row
 //! (`tools/gate/rows/tools-glmark2-corpus.sh`): it generates the corpus, runs
-//! this target with `GLMARK2_CORPUS` and `GLMARK2_SRC` set, and fails on a SKIP
-//! line. The other test rows keep the skip (docs/ci.md, section 3.1).
+//! this target with `--include-ignored`, `GLMARK2_CORPUS` and `GLMARK2_SRC`
+//! set. The other test rows report what needs them as ignored (docs/ci.md,
+//! section 3.1).
 //!
 //! ```text
-//! GLMARK2_SRC=... cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_terrain_values -- --nocapture
+//! GLMARK2_SRC=... cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_terrain_values -- --include-ignored --nocapture
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-vivante"))]
 use std::path::Path;
@@ -247,11 +248,9 @@ fn outputs_hash(stage: sema::Stage, text: &str) -> String {
 }
 
 #[test]
+#[ignore = "needs the glmark2 corpus: set GLMARK2_SRC to a glmark2 checkout, then --include-ignored"]
 fn terrain_shaders_values_are_pinned() {
-    let Some(root) = std::env::var_os("GLMARK2_SRC") else {
-        eprintln!("SKIP gc_terrain_values: GLMARK2_SRC (a glmark2 checkout) is not set");
-        return;
-    };
+    let root = std::env::var_os("GLMARK2_SRC").expect("GLMARK2_SRC (a glmark2 checkout) is not set");
     let mut wrong = Vec::new();
     for ((name, stage, want), text) in PINS.iter().zip(glmark2_texts(Path::new(&root))) {
         let got = outputs_hash(*stage, &text);

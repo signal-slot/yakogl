@@ -3,8 +3,8 @@
 //! GL-level host test (plan #508 refract-draw-test): glmark2-es2's refract
 //! scene with its real programs, read from the glmark2 corpus (GPL-3.0 text
 //! that is never committed: `build/glmark2-host/shaders/` or
-//! `GLMARK2_CORPUS`; with none each test prints a SKIP line, and a named
-//! directory without the files fails).
+//! `GLMARK2_CORPUS`; both tests are
+//! `#[ignore]`d and fail when run without the files).
 //!
 //! The scene has two passes, and each is one pair:
 //!
@@ -23,11 +23,12 @@
 //!
 //! In the gate, what this file reads of glmark2 is checked by the corpus row
 //! (`tools/gate/rows/tools-glmark2-corpus.sh`): it generates the corpus, runs
-//! this target with `GLMARK2_CORPUS` and `GLMARK2_SRC` set, and fails on a SKIP
-//! line. The other test rows keep the skip (docs/ci.md, section 3.1).
+//! this target with `--include-ignored`, `GLMARK2_CORPUS` and `GLMARK2_SRC`
+//! set. The other test rows report what needs them as ignored (docs/ci.md,
+//! section 3.1).
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_refract_draw
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_refract_draw -- --include-ignored
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
@@ -275,15 +276,14 @@ fn loc(p: GLuint, name: &core::ffi::CStr) -> GLint {
     unsafe { glGetUniformLocation(p, name.as_ptr()) }
 }
 
-/// The corpus file of `stage` (`vert` or `frag`) whose name carries `hash`;
-/// `None` when there is no corpus. A file is named after the first scene of
+/// The corpus file of `stage` (`vert` or `frag`) whose name carries `hash`.
+/// A file is named after the first scene of
 /// the run that hands the text to the compiler (`<scene>-<hash>`), and the
 /// depth pass's pair is the shadow scene's too: a whole run names it
 /// `shadow-`, a run of the refract entry alone `refract-`. So the hash finds
 /// it, whatever the scene.
-fn corpus_shader(stage: &str, hash: &str) -> Option<String> {
-    let named = std::env::var_os("GLMARK2_CORPUS");
-    let dir = match &named {
+fn corpus_shader(stage: &str, hash: &str) -> String {
+    let dir = match std::env::var_os("GLMARK2_CORPUS") {
         Some(d) => std::path::PathBuf::from(d),
         None => std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("build/glmark2-host/shaders"),
     };
@@ -293,13 +293,14 @@ fn corpus_shader(stage: &str, hash: &str) -> Option<String> {
             .map(|e| e.file_name().to_string_lossy().into_owned())
             .find(|n| n.split_once('-').is_some_and(|(_, rest)| rest.starts_with(hash)) && n.ends_with(&suffix))
     });
-    match found {
-        Some(f) => Some(std::fs::read_to_string(dir.join(f)).expect("a corpus shader")),
-        None => {
-            assert!(named.is_none(), "GLMARK2_CORPUS={} has no <scene>-{hash}*{suffix}", dir.display());
-            None
-        }
-    }
+    let f = found.unwrap_or_else(|| {
+        panic!(
+            "no <scene>-{hash}*{suffix} in the glmark2 corpus at {}: run tools/hostharness/glmark2/run.sh \"$GLMARK2_SRC\", \
+             or name the corpus with GLMARK2_CORPUS",
+            dir.display()
+        )
+    });
+    std::fs::read_to_string(dir.join(f)).expect("a corpus shader")
 }
 
 /// Compile and link one real pair the way glmark2 does (link first, the
@@ -390,11 +391,9 @@ const IDENT: [f32; 16] = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
 /// The pair glmark2 draws first, into the depth and normal maps: the normal
 /// as the colour, no sampler.
 #[test]
+#[ignore = "needs the glmark2 corpus: tools/hostharness/glmark2/run.sh \"$GLMARK2_SRC\", then --include-ignored"]
 fn real_normal_pass_links_and_draws() {
-    let (Some(vs), Some(fs)) = (corpus_shader("vert", "37f4"), corpus_shader("frag", "928e")) else {
-        eprintln!("SKIP real_normal_pass_links_and_draws: no glmark2 corpus (tools/hostharness/glmark2/run.sh)");
-        return;
-    };
+    let (vs, fs) = (corpus_shader("vert", "37f4"), corpus_shader("frag", "928e"));
     let _g = context();
     let (fbo, tex) = target(8, 8);
     let p = link(&vs, &fs);
@@ -419,11 +418,9 @@ fn real_normal_pass_links_and_draws() {
 /// The refraction pair: fs 3fae reads the distance map, the back-side normal
 /// map and the image, on units 0, 1 and 2.
 #[test]
+#[ignore = "needs the glmark2 corpus: tools/hostharness/glmark2/run.sh \"$GLMARK2_SRC\", then --include-ignored"]
 fn real_refract_pair_links_and_draws() {
-    let (Some(vs), Some(fs)) = (corpus_shader("vert", "7215"), corpus_shader("frag", "3fae")) else {
-        eprintln!("SKIP real_refract_pair_links_and_draws: no glmark2 corpus (tools/hostharness/glmark2/run.sh)");
-        return;
-    };
+    let (vs, fs) = (corpus_shader("vert", "7215"), corpus_shader("frag", "3fae"));
     let _g = context();
     let (fbo, tex) = target(8, 8);
     let p = link(&vs, &fs);

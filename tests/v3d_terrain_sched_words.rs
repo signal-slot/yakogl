@@ -42,16 +42,18 @@
 //! `tests/gc_terrain_shader_count.rs` builds them (`ShaderSource`'s two
 //! precision macros and the default fragment precision). The noise FS is
 //! paired with `terrain-texture.vert`, terrain's draw with `terrain.vert` and
-//! `terrain.frag`. With no `GLMARK2_SRC` that half prints a SKIP line. The
-//! shaders of this repository always run.
+//! `terrain.frag`. The test that
+//! reads them is `#[ignore]`d; run with `--include-ignored` it fails without
+//! `GLMARK2_SRC`. The shaders of this repository always run.
 //!
 //! In the gate, what this file reads of glmark2 is checked by the corpus row
 //! (`tools/gate/rows/tools-glmark2-corpus.sh`): it generates the corpus, runs
-//! this target with `GLMARK2_CORPUS` and `GLMARK2_SRC` set, and fails on a SKIP
-//! line. The other test rows keep the skip (docs/ci.md, section 3.1).
+//! this target with `--include-ignored`, `GLMARK2_CORPUS` and `GLMARK2_SRC`
+//! set. The other test rows report what needs them as ignored (docs/ci.md,
+//! section 3.1).
 //!
 //! ```text
-//! GLMARK2_SRC=... cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online --test v3d_terrain_sched_words -- --nocapture
+//! GLMARK2_SRC=... cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online --test v3d_terrain_sched_words -- --include-ignored --nocapture
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-v3d", not(feature = "report-es2")))]
 
@@ -164,32 +166,35 @@ fn terrain_sched_words() {
     let mut wrong = Vec::new();
     own(&mut wrong);
 
-    match std::env::var_os("GLMARK2_SRC") {
-        None => eprintln!("SKIP v3d_terrain_sched_words glmark2 half: GLMARK2_SRC (a glmark2 checkout) is not set"),
-        Some(root) => {
-            let rd = |n: &str| {
-                std::fs::read_to_string(Path::new(&root).join("data/shaders").join(n))
-                    .unwrap_or_else(|e| panic!("{n} in {}: {e}", Path::new(&root).display()))
-            };
-            let tex_vs = format!("{MACROS}{}", rd("terrain-texture.vert"));
-            let noise = format!("{MACROS}{FPREC}{}", rd("terrain-noise.frag"));
-            let got = compile(&tex_vs, &noise);
-            check(&mut wrong, &[Pin { name: "noise fs", which: 2, want: NOISE_FS }], got);
-            assert!(got.2 .0 <= NOISE_FS_AT_MOST, "the noise FS is {} words, more than {NOISE_FS_AT_MOST}", got.2 .0);
+    assert!(wrong.is_empty(), "counts moved; re-pin:\n{}", wrong.join("\n"));
+}
 
-            let t_vs = format!("{MACROS}{}", rd("terrain.vert"));
-            let t_fs = format!("{MACROS}{FPREC}{}", rd("terrain.frag"));
-            check(
-                &mut wrong,
-                &[
-                    Pin { name: "terrain vs", which: 0, want: TERRAIN_VS },
-                    Pin { name: "terrain cs", which: 1, want: TERRAIN_CS },
-                    Pin { name: "terrain fs", which: 2, want: TERRAIN_FS },
-                ],
-                compile(&t_vs, &t_fs),
-            );
-        }
-    }
+#[test]
+#[ignore = "needs the glmark2 corpus: set GLMARK2_SRC to a glmark2 checkout, then --include-ignored"]
+fn glmark2_terrain_sched_words() {
+    let mut wrong = Vec::new();
+    let root = std::env::var_os("GLMARK2_SRC").expect("GLMARK2_SRC (a glmark2 checkout) is not set");
+    let rd = |n: &str| {
+        std::fs::read_to_string(Path::new(&root).join("data/shaders").join(n))
+            .unwrap_or_else(|e| panic!("{n} in {}: {e}", Path::new(&root).display()))
+    };
+    let tex_vs = format!("{MACROS}{}", rd("terrain-texture.vert"));
+    let noise = format!("{MACROS}{FPREC}{}", rd("terrain-noise.frag"));
+    let got = compile(&tex_vs, &noise);
+    check(&mut wrong, &[Pin { name: "noise fs", which: 2, want: NOISE_FS }], got);
+    assert!(got.2 .0 <= NOISE_FS_AT_MOST, "the noise FS is {} words, more than {NOISE_FS_AT_MOST}", got.2 .0);
+
+    let t_vs = format!("{MACROS}{}", rd("terrain.vert"));
+    let t_fs = format!("{MACROS}{FPREC}{}", rd("terrain.frag"));
+    check(
+        &mut wrong,
+        &[
+            Pin { name: "terrain vs", which: 0, want: TERRAIN_VS },
+            Pin { name: "terrain cs", which: 1, want: TERRAIN_CS },
+            Pin { name: "terrain fs", which: 2, want: TERRAIN_FS },
+        ],
+        compile(&t_vs, &t_fs),
+    );
     assert!(wrong.is_empty(), "counts moved; re-pin:\n{}", wrong.join("\n"));
 }
 
