@@ -47,13 +47,17 @@ V7 = os.path.join(HERE, "testdata", "v7")
 
 def texture_counts(trace):
     """'vs N\nfs N\n': the first Texture count after the trace's top-level
-    `Vertex:` and `Fragment:` sections (the vertex job's and the fragment
-    job's Renderer States)."""
+    `Vertex:` and `Fragment:` sections (the Renderer States of an IDVS job's
+    two stages), or of its first and second `State:` (those of a vertex job
+    and a tiler job: a vertex shader that writes gl_PointSize has no IDVS
+    pair, bifrost_nir.c:1181-1184)."""
     got, stage = {}, None
     for line in open(trace, errors="replace"):
         line = line.rstrip("\n")
         if line in ("Vertex:", "Fragment:"):
             stage = "vs" if line == "Vertex:" else "fs"
+        elif line == "State:":
+            stage = "fs" if "vs" in got else "vs"
         elif stage and stage not in got and line.strip().startswith("Texture count: "):
             got[stage] = int(line.split(":")[1])
     if sorted(got) != ["fs", "vs"]:

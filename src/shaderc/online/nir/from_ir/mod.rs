@@ -768,6 +768,7 @@ fn translate_into<'r, 'a>(
     named_locals(m, chain, user.roles)?;
     locals::matrices(m, uses, chain, user.roles)?;
     locals::copy_outs(m, uses, chain)?;
+    aggregates::copy_ins(m, uses, chain)?;
     /* the control flow as GLSL IR has it (cf.rs) */
     let tree = cf::structure(m, k, uses, chain, user.bodies, arena)?;
     let steps = cf::steps(m, tree, arena)?;

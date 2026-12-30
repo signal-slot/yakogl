@@ -204,9 +204,8 @@ impl VaryingType {
 /// column of a matrix its own declaration `name[j]` and each member of a
 /// structure one named `name.member` (lower.rs `declare_io`), so a
 /// varying is its first declaration's GL type (an array's element type),
-/// an array when it has more declarations than the type has columns. An
-/// array of one element has one declaration, like a plain varying: the
-/// front end's record of the varyings' use refuses it (varying_use.rs).
+/// an array when the declaration says so ([`IoDecl::array`]: an array of
+/// one element has one declaration, like a plain varying).
 ///
 /// Refused: a structure, a type other than a float, int or uint scalar or
 /// vector or a float matrix.
@@ -223,21 +222,20 @@ fn varying_type(decls: &[IoDecl<'_>], k: usize) -> Result<VaryingType, PassError
     };
     let span = 1 + decls.iter().filter(column).count();
     let len = span / usize::from(cols);
-    if span % usize::from(cols) != 0 || len > usize::from(u8::MAX) {
+    if span % usize::from(cols) != 0 || len > usize::from(u8::MAX) || (len != 1 && !d.array) {
         return refuse("a varying whose declarations are not whole elements of its type");
     }
-    Ok(VaryingType { base, vec, cols, len: if len > 1 { len as u8 } else { 0 } })
+    Ok(VaryingType { base, vec, cols, len: if d.array { len as u8 } else { 0 } })
 }
 
-/// Whether `decls[k]` is one of several declarations of one varying (an
-/// element or column after the first, or the first of an array or a
-/// matrix, [`varying_type`]).
+/// Whether `decls[k]` is a declaration of an array or of a varying of
+/// several declarations (a matrix's columns, [`varying_type`]).
 pub(super) fn several_declarations(decls: &[IoDecl<'_>], k: usize) -> bool {
     let d = &decls[k];
     let column = |e: &IoDecl<'_>| {
         e.name.len() > d.name.len() && e.name.starts_with(d.name) && e.name.as_bytes()[d.name.len()] == b'['
     };
-    !first_declaration(d) || decls.iter().any(column)
+    d.array || !first_declaration(d) || decls.iter().any(column)
 }
 
 /// Whether `d` is the first declaration of its varying (a further element

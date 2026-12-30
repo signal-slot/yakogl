@@ -3,6 +3,7 @@
 //! A matrix times a vector: the front end's terms found ([`mat_vec_chains`])
 //! and GLSL IR's flattened product built ([`Tx::mat_vec`]).
 
+use super::aggregates::{input_column, Slot};
 use super::locals::{column_load, Matrix};
 use super::vars::{float_type, uniform_at};
 use crate::shaderc::online::ir::GlslPrecision;
@@ -28,11 +29,14 @@ pub(in super::super) fn column_of(m: &Module<'_>, v: ValueId) -> Option<(usize, 
 
 /// The matrix a product's column reads: a uniform (element `elem` of an
 /// array, [`column_of`]) or a matrix local or input (locals.rs
-/// [`column_load`]: a `const` global, a local, an attribute or a varying).
+/// [`column_load`]: a `const` global, a local, an attribute or a varying),
+/// or an element of an array of matrices a fragment shader reads
+/// (aggregates.rs [`input_column`]: its column 0).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ColumnOf {
     Uniform(usize, u16),
     Var(Matrix),
+    Element(Slot),
 }
 
 /// The matrix the load `v` reads a whole column of, the column and the
@@ -41,6 +45,9 @@ fn product_column(m: &Module<'_>, v: ValueId) -> Option<(ColumnOf, u8, u8)> {
     if let Some((u, elem, j)) = column_of(m, v) {
         let (_, _, cols) = float_type(m.uniforms[u].gl_type)?;
         return Some((ColumnOf::Uniform(u, elem), j, cols));
+    }
+    if let Some((s, j, cols)) = input_column(m, v) {
+        return Some((ColumnOf::Element(s), j, cols));
     }
     match column_load(m, v)? {
         (x @ (Matrix::Local(_) | Matrix::Input(_)), j, cols) => Some((ColumnOf::Var(x), j, cols)),
@@ -255,17 +262,27 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// element's column at the index read again ([`Tx::index_read`]),
     /// `f2f32` of it. `cols` are the product's columns, each the IR's
     /// select of the array's column `j` (aggregates.rs `UniColumn`).
-    fn convert_element_at_index(&mut self, cols: &[ValueId], rows: u8) -> Result<VarId, PassError> {
+    ///
+    /// Also the element of an array of matrices among the inputs
+    /// ([`ColumnOf::Element`]), its columns' reads, to `want` bits: `f2fmp`
+    /// of it in a tree `lower_precision` lowers.
+    fn convert_element(&mut self, cols: &[ValueId], rows: u8, want: u8) -> Result<VarId, PassError> {
         let t = self.var(mode::FUNCTION_TEMP, rows, cols.len() as u8, 0, 0, -1, "flattening_tmp")?;
+        if want == 16 {
+            self.b.sh.var_mut(t).ty.base = BaseType::Float16;
+        }
+        let conv = if want == 16 { NirOp::F2fmp } else { NirOp::F2f32 };
         for (j, &c) in cols.iter().enumerate() {
             let index = self.index(j as u32)?;
             let d = self.b.deref_var(t)?;
             let lhs = self.b.sh.deref_array_create(d, index)?;
             self.b.insert(lhs)?;
             let lhs = self.b.sh.instr(lhs).def;
-            let v = self.index_read(c)?;
-            let v =
-                if self.b.sh.def(v.def).bits == 16 { self.b.alu(NirOp::F2f32, &[AluSrc::from(v.def)])? } else { v.def };
+            let v = match (self.m.origin_of(c), self.m.def(c)) {
+                (Some(Origin::Index), _) | (_, None) => self.index_read(c)?,
+                (_, Some(&op)) => self.load(op)?,
+            };
+            let v = if self.b.sh.def(v.def).bits != want { self.b.alu(conv, &[AluSrc::from(v.def)])? } else { v.def };
             self.store_deref(lhs, v, rows, (1 << rows) - 1)?;
             self.end_statement()?;
         }
@@ -353,7 +370,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             let mvar = self.uniform_var(u, rows, mcols, BaseType::Float)?;
             match (self.var_bits(mvar), m.uniforms[u].array_len > 1) {
                 (16, true) if column_of(m, cols[0]).is_some_and(|x| x.1 == AT_INDEX) => {
-                    Some(self.convert_element_at_index(&cols[..n as usize], rows)?)
+                    Some(self.convert_element(&cols[..n as usize], rows, 32)?)
                 }
                 (16, true) => return Err(shape("a matrix product of an element of a 16-bit matrix array (not built)")),
                 (16, false) => Some(self.convert_matrix(mvar, mcols, 32)?),
@@ -421,8 +438,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     }
 
     /// [`Tx::mat_vec`] of a matrix variable read whole: a matrix local (a
-    /// `const` global too), an input or, in a lowered tree, a uniform that
-    /// is no array element and no structure member. GLSL's `do_mul_mat_vec`
+    /// `const` global too), an input, an element of an array of matrices
+    /// among the inputs or, in a lowered tree, a uniform that is no array
+    /// element and no structure member. GLSL's `do_mul_mat_vec`
     /// reads the matrix by `get_column` and the vector by `get_element`
     /// for each term (lower_mat_op_to_vec.cpp:104-122, :156-178).
     ///
@@ -466,8 +484,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let expression = self.chain[vec.0 as usize] != Chain::Inner && !konst && inner.is_none();
         let vec_op = super::locals::grafted_vector(m, self.chain, vec)?;
         let half_vec = !konst && inner.is_none() && self.half_vector(&vec_op);
+        /* the matrix's variable; none for an array's element, whose
+         * columns are read by their chains */
         let mvar = match x {
             ColumnOf::Var(x) => self.matrix_var(x)?,
+            ColumnOf::Element(_) => VarId::NONE,
             ColumnOf::Uniform(u, _) => {
                 let d = m.uniforms[u];
                 if d.array_len > 1 || super::struct_uniforms::struct_root(d.name).is_some() {
@@ -478,7 +499,19 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 self.uniform_var(u, rows, mcols, BaseType::Float)?
             }
         };
-        let mat = if self.var_bits(mvar) == bits { mvar } else { self.convert_matrix(mvar, mcols, bits)? };
+        let mat = if mvar.is_none() {
+            /* an input is a 32-bit variable (nir_lower_mediump_io narrows
+             * it later) */
+            if bits == 32 {
+                mvar
+            } else {
+                self.convert_element(cols, rows, bits)?
+            }
+        } else if self.var_bits(mvar) == bits {
+            mvar
+        } else {
+            self.convert_matrix(mvar, mcols, bits)?
+        };
         let tmp = if let Some(k) = inner {
             self.mat_vec(vec, k)?
         } else if expression {
@@ -510,8 +543,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         };
         let deref = self.lhs(result)?;
         let mut acc = DefId::NONE;
-        for j in 0..cols.len() {
-            let col = self.column(mat, j as u8)?;
+        for (j, &c) in cols.iter().enumerate() {
+            let col = if mat.is_none() {
+                self.load(*m.def(c).ok_or(shape("a matrix product"))?)?.def
+            } else {
+                self.column(mat, j as u8)?
+            };
             let v = if tmp.is_none() {
                 self.load(vec_op)?
             } else {

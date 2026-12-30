@@ -186,6 +186,7 @@ mod uniidx;
 mod uniidx_mat;
 mod uniidx_mp;
 mod uniidx_types;
+mod varying_arrays;
 mod varying_dynread;
 mod varying_lanes;
 mod varying_order;

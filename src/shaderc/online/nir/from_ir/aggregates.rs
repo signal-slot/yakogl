@@ -71,20 +71,21 @@ use super::*;
 use crate::shaderc::online::ir::{self, Aggregate, IoDecl, LocalId};
 
 /// What holds a slot: a local array or structure of the source (its first
-/// local and its type, an entry of [`Module::aggregates`]), an array varying
-/// (the stage's input or output declaration of element 0 and the length), or
-/// a matrix output (the declaration of column 0 and the columns).
+/// local and its type, an entry of [`Module::aggregates`]), or an array or
+/// matrix varying (the stage's input or output declaration of its first
+/// slot, the array's length, 0 for no array, and the matrix columns of an
+/// element, [`io_slot`]).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Holder {
     Local { first: u32, ty: u16 },
-    Input { k: u16, len: u16 },
-    Output { k: u16, len: u16 },
+    Input { k: u16, len: u16, cols: u8 },
+    Output { k: u16, len: u16, cols: u8 },
 }
 
 /// Slot `k` of a holder: a leaf of a local's type in the order the front
 /// end gives the slots (each element's slots in turn, each field's in
-/// declaration order, one per column of a matrix), or element `k` of an
-/// array varying.
+/// declaration order, one per column of a matrix), or of a varying's in the
+/// same order.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) struct Slot {
     pub(super) holder: Holder,
@@ -273,15 +274,19 @@ pub(super) fn holds_struct(m: &Module<'_>, ty: u16) -> bool {
     }
 }
 
-/// The array varying `decls[k]` (a stage's inputs or outputs) is an
-/// element of: (the declaration of element 0, the element, the length).
-/// The front end declares element `j > 0` as `name[j]` (lower.rs
-/// `declare_io`); a matrix's columns are named alike and are not taken
-/// ([`output_column`], locals.rs `matrix_io`).
-fn io_element(decls: &[IoDecl<'_>], k: usize) -> Option<(usize, u16, u16)> {
+/// Where the varying declaration `decls[k]` (a stage's inputs or outputs)
+/// stands in its variable: the declaration of the variable's first slot, the
+/// slot (each element's columns in turn), and the variable's type: the
+/// array's length (0 for no array) and the columns of its matrices (1 for a
+/// scalar or vector). The front end declares slot `j > 0` as `name[j]` at
+/// location + `j` (lower.rs `declare_io`).
+///
+/// Taken: an array varying and a matrix varying; a plain matrix's reads and
+/// whole stores are locals.rs's (`matrix_io`).
+fn io_slot(decls: &[IoDecl<'_>], k: usize) -> Option<(usize, u16, u16, u8)> {
     let d = decls.get(k)?;
     let (_, _, cols) = float_type(d.gl_type)?;
-    if d.kind != IoKind::Varying || cols > 1 {
+    if d.kind != IoKind::Varying || !(d.array || cols > 1) {
         return None;
     }
     let base = d.name.split('[').next()?;
@@ -289,25 +294,17 @@ fn io_element(decls: &[IoDecl<'_>], k: usize) -> Option<(usize, u16, u16)> {
         e.kind == IoKind::Varying && (e.name == base || e.name.strip_prefix(base).is_some_and(|r| r.starts_with('[')))
     };
     let first = decls.iter().position(|e| e.kind == IoKind::Varying && e.name == base)?;
-    let len = decls.iter().filter(|e| of(e)).count();
-    if len < 2 {
-        return None;
-    }
-    let j = if d.name == base { 0 } else { d.name[base.len() + 1..].strip_suffix(']')?.parse::<u16>().ok()? };
-    let at = decls[first].location.checked_add(j as u8)?;
-    (d.location == at && j < len as u16).then_some((first, j, len as u16))
-}
-
-/// The matrix output `decls[k]` is column 0 of, as [`io_element`]: its
-/// columns are the elements of the variable's chain, as an array's are.
-fn output_column(decls: &[IoDecl<'_>], k: usize) -> Option<(usize, u16, u16)> {
-    let (first, col, cols, _) = super::locals::matrix_io(decls, decls.get(k)?.slot())?;
-    (col == 0).then_some((first, 0, u16::from(cols)))
+    let n = decls.iter().filter(|e| of(e)).count();
+    let j = d.location.checked_sub(decls[first].location)?;
+    let len = if d.array { n / usize::from(cols) } else { 0 };
+    (usize::from(j) < n && len.max(1) * usize::from(cols) == n).then_some((first, u16::from(j), len as u16, cols))
 }
 
 /// The slot local `l` is: of a local array or structure of the source, or
 /// an element of an array output, or a column of a matrix output, the
-/// front end holds in locals of its name (lower.rs `shadow_outputs`).
+/// front end holds in locals of its name (lower.rs `shadow_outputs`), or a
+/// column of an array of matrices a fragment shader reads, held alike
+/// ([`copy_ins`]).
 pub(super) fn local_slot(m: &Module<'_>, l: usize) -> Option<Slot> {
     let d = m.locals.get(l)?;
     if d.name.is_empty() {
@@ -321,23 +318,57 @@ pub(super) fn local_slot(m: &Module<'_>, l: usize) -> Option<Slot> {
             return Some(Slot { holder: Holder::Local { first: first as u32, ty }, k: (l - first) as u16 });
         }
     }
-    /* an array or matrix output read back or written in part */
-    let k = m.outputs.iter().position(|o| o.name == d.name)?;
-    let (o, _, len) = io_element(m.outputs, k).or_else(|| output_column(m.outputs, k))?;
+    /* an array or matrix output read back or written in part, or an array
+     * of matrices among the inputs */
+    let held = |decls: &[IoDecl<'_>]| {
+        let k = decls.iter().position(|o| o.name == d.name)?;
+        io_slot(decls, k)
+    };
+    let input = held(m.inputs).filter(|x| m.stage == SHC_STAGE_FRAGMENT && x.2 != 0 && x.3 > 1);
+    let (o, _, len, cols) = input.or_else(|| held(m.outputs))?;
+    let n = usize::from(len.max(1)) * usize::from(cols);
     let first = m.locals.iter().position(|e| e.name == d.name)?;
     let j = l.checked_sub(first)?;
-    let run = m.locals.get(first..first + usize::from(len))?;
-    if j >= usize::from(len) || run.iter().any(|e| e.name != d.name || e.ty != d.ty) {
+    let run = m.locals.get(first..first + n)?;
+    if j >= n || run.iter().any(|e| e.name != d.name || e.ty != d.ty) {
         return None;
     }
-    Some(Slot { holder: Holder::Output { k: o as u16, len }, k: j as u16 })
+    let k = o as u16;
+    let holder = if input.is_some() { Holder::Input { k, len, cols } } else { Holder::Output { k, len, cols } };
+    Some(Slot { holder, k: j as u16 })
 }
 
-/// The array varying a fragment shader's input declaration `k` is an
-/// element of (inputs.rs).
-pub(super) fn input_array(m: &Module<'_>, k: usize) -> Option<Holder> {
-    let (first, _, len) = io_element(m.inputs, k)?;
-    Some(Holder::Input { k: first as u16, len })
+/// Mark the front end's copies of the arrays of matrices among a fragment
+/// shader's inputs into locals of their names (lower.rs
+/// `hold_matrix_array_inputs`: a load of each column and its store, the
+/// first statements of `main`) [`Chain::Inner`] and [`Chain::Dead`]: not
+/// made, a read of such a local is the input's ([`local_slot`]).
+pub(super) fn copy_ins(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) -> Result<(), PassError> {
+    let held = |l: usize| local_slot(m, l).filter(|s| matches!(s.holder, Holder::Input { .. }));
+    let mut n = 0;
+    for pair in m.nodes_of(m.body).chunks_exact(2) {
+        let [Node::Instr(a), Node::Instr(b)] = *pair else { break };
+        let (Some(&load), Some(&Op::StoreLocal { local, index: None, src, write_mask })) = (m.instr(a), m.instr(b))
+        else {
+            break;
+        };
+        let to = held(local.0 as usize);
+        let w = usize::from(width(m, src.val));
+        let whole = (0..w).all(|c| usize::from(src.swizzle[c]) == c) && write_mask == (1u8 << w) - 1;
+        if to.is_none() || !whole || src.val.0 != a.0 || uses.get(a.0 as usize) != Some(&1) || load_slot(m, load) != to
+        {
+            break;
+        }
+        chain[a.0 as usize] = Chain::Inner;
+        chain[b.0 as usize] = Chain::Dead;
+        n += 1;
+    }
+    if (0..m.locals.len()).filter(|&l| held(l).is_some()).count() != n {
+        return Err(shape(
+            "an array of matrices among the inputs whose copy at the start of main is not the front end's",
+        ));
+    }
+    Ok(())
 }
 
 /// The columns of the matrix whose column 0 is slot `s` of a local
@@ -350,6 +381,23 @@ pub(super) fn matrix_slot(m: &Module<'_>, s: Slot) -> Option<u8> {
     let (p, leaf) = path(m, ty, s.k)?;
     let Aggregate::Leaf { cols, .. } = *m.aggregates.get(usize::from(leaf))? else { return None };
     (cols > 1 && p.n >= 2 && p.steps[p.n - 1] == Step::Elem(0)).then_some(cols)
+}
+
+/// The element of an array of matrices among a fragment shader's inputs
+/// that the load `v` reads a whole column of: the slot of its column 0, the
+/// column, and the matrix's columns (matrix.rs).
+pub(super) fn input_column(m: &Module<'_>, v: ValueId) -> Option<(Slot, u8, u8)> {
+    let s = load_slot(m, *m.def(v)?)?;
+    let Holder::Input { cols, .. } = s.holder else { return None };
+    let j = s.k % u16::from(cols);
+    (cols > 1).then_some((Slot { k: s.k - j, ..s }, j as u8, cols))
+}
+
+/// The array varying a fragment shader's input declaration `k` is a slot
+/// of (inputs.rs).
+pub(super) fn input_array(m: &Module<'_>, k: usize) -> Option<Holder> {
+    let (first, _, len, cols) = io_slot(m.inputs, k).filter(|x| x.2 != 0)?;
+    Some(Holder::Input { k: first as u16, len, cols })
 }
 
 /// The output declaration of the element, or the column, `s` of an array
@@ -368,8 +416,8 @@ fn load_slot(m: &Module<'_>, op: Op) -> Option<Slot> {
         Op::LoadLocal { local, index: None, .. } => local_slot(m, local.0 as usize),
         Op::LoadInput { slot: slot @ IoSlot::Varying(_), .. } if m.stage == SHC_STAGE_FRAGMENT => {
             let k = m.inputs.iter().position(|d| d.slot() == slot)?;
-            let (first, j, len) = io_element(m.inputs, k)?;
-            Some(Slot { holder: Holder::Input { k: first as u16, len }, k: j })
+            let (first, j, len, cols) = io_slot(m.inputs, k).filter(|x| x.2 != 0)?;
+            Some(Slot { holder: Holder::Input { k: first as u16, len, cols }, k: j })
         }
         _ => None,
     }
@@ -379,10 +427,18 @@ fn load_slot(m: &Module<'_>, op: Op) -> Option<Slot> {
 fn slot_path(m: &Module<'_>, s: Slot) -> Option<Path> {
     match s.holder {
         Holder::Local { ty, .. } => Some(path(m, ty, s.k)?.0),
-        Holder::Input { len, .. } | Holder::Output { len, .. } => {
-            let mut p = Path { steps: [Step::Elem(0); 8], n: 1 };
-            p.steps[0] = Step::Elem(s.k);
-            (s.k < len).then_some(p)
+        Holder::Input { len, cols, .. } | Holder::Output { len, cols, .. } => {
+            let mut p = Path { steps: [Step::Elem(0); 8], n: 0 };
+            let (elem, col) = (s.k / u16::from(cols), s.k % u16::from(cols));
+            if len != 0 {
+                p.steps[p.n] = Step::Elem(elem);
+                p.n += 1;
+            }
+            if cols > 1 {
+                p.steps[p.n] = Step::Elem(col);
+                p.n += 1;
+            }
+            (elem < len.max(1)).then_some(p)
         }
     }
 }
@@ -392,7 +448,13 @@ fn slot_path(m: &Module<'_>, s: Slot) -> Option<Path> {
 fn array_len_at(m: &Module<'_>, h: Holder, p: &Path, at: usize) -> Option<u16> {
     let mut ty = match h {
         Holder::Local { ty, .. } => ty,
-        Holder::Input { len, .. } | Holder::Output { len, .. } => return (at == 0).then_some(len),
+        Holder::Input { len, cols, .. } | Holder::Output { len, cols, .. } => {
+            return match at {
+                0 if len != 0 => Some(len),
+                _ if at == usize::from(len != 0) && cols > 1 => Some(u16::from(cols)),
+                _ => None,
+            }
+        }
     };
     for (i, step) in p.steps[..p.n].iter().enumerate() {
         match (*m.aggregates.get(usize::from(ty))?, *step) {
@@ -1729,29 +1791,29 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 self.locals[first] = var;
                 Ok(var)
             }
-            Holder::Input { k, len } => {
+            Holder::Input { k, len, cols } => {
                 let k = usize::from(k);
                 if !self.inputs[k].is_none() {
                     return Ok(self.inputs[k]);
                 }
                 let d = m.inputs[k];
-                let (comps, ..) = io_type(&d).ok_or(shape("an input of a non-square matrix type (ES 3.00)"))?;
+                let (_, rows, ..) = io_type(&d).ok_or(shape("an input of a non-square matrix type (ES 3.00)"))?;
                 let location = self.varying_location(k)?;
-                self.inputs[k] = self.io_var(mode::SHADER_IN, &d, comps, 1, u32::from(len), location)?;
+                self.inputs[k] = self.io_var(mode::SHADER_IN, &d, rows, cols, u32::from(len), location)?;
                 Ok(self.inputs[k])
             }
-            Holder::Output { k, len } => {
+            Holder::Output { k, len, cols } => {
                 let k = usize::from(k);
                 if !self.outputs[k].is_none() {
                     return Ok(self.outputs[k]);
                 }
                 let d = m.outputs[k];
-                if float_type(d.gl_type).is_some_and(|(_, _, cols)| cols > 1) {
+                if len == 0 {
                     return self.matrix_output_var(k);
                 }
-                let (comps, ..) = io_type(&d).ok_or(shape("an output of a non-square matrix type (ES 3.00)"))?;
+                let (_, rows, ..) = io_type(&d).ok_or(shape("an output of a non-square matrix type (ES 3.00)"))?;
                 let location = self.varying_location(k)?;
-                self.outputs[k] = self.io_var(mode::SHADER_OUT, &d, comps, 1, u32::from(len), location)?;
+                self.outputs[k] = self.io_var(mode::SHADER_OUT, &d, rows, cols, u32::from(len), location)?;
                 Ok(self.outputs[k])
             }
         }

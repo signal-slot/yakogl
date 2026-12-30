@@ -1731,6 +1731,7 @@ impl<'a> Lower<'_, 'a> {
                     invariant: ir::Invariance::No,
                     prec: self.precs.global_path(self.ast, at.name),
                     precision: self.precs.global_word(self.ast, at.name),
+                    array: false,
                 },
             )?;
         }
@@ -1760,6 +1761,7 @@ impl<'a> Lower<'_, 'a> {
                     invariant: self.declared_invariant(v.name),
                     prec: self.precs.global_path(self.ast, v.name),
                     precision: self.precs.global_word(self.ast, v.name),
+                    array: self.global_type(v.name).is_some_and(|t| t.array_len.is_some()),
                 };
                 match self.stage {
                     Stage::Vertex => self.outputs.push(self.a, decl)?,
@@ -1784,6 +1786,7 @@ impl<'a> Lower<'_, 'a> {
                         invariant: self.declared_invariant(o.name),
                         prec: self.precs.global_path(self.ast, o.name),
                         precision: self.precs.global_word(self.ast, o.name),
+                        array: self.global_type(o.name).is_some_and(|t| t.array_len.is_some()),
                     },
                 )?;
             }
@@ -1901,6 +1904,7 @@ impl<'a> Lower<'_, 'a> {
                     invariant: self.declared_invariant(name),
                     prec: self.output_prec(slot),
                     precision: self.builtin_output_word(slot),
+                    array: false,
                 },
             )?;
         }
@@ -1930,6 +1934,7 @@ impl<'a> Lower<'_, 'a> {
                         invariant: self.declared_invariant(name),
                         prec: self.output_prec(slot),
                         precision: self.builtin_output_word(slot),
+                        array: false,
                     },
                 )?;
             }

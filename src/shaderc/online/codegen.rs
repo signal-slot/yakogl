@@ -1846,6 +1846,7 @@ mod chain_tests {
             invariant: ir::Invariance::No,
             prec: ir::Prec::None,
             precision: ir::GlslPrecision::None,
+            array: false,
         }
     }
 

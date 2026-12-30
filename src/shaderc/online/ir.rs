@@ -789,6 +789,10 @@ pub struct IoDecl<'a> {
     /// mediump: what Mesa's NIR prints on the variable. Only the Mali's
     /// shader NIR reads it; [`GlslPrecision::None`] in a hand-built module.
     pub precision: GlslPrecision,
+    /// The variable is an array, this declaration one of its elements (or
+    /// a column of one): an array of one element has one declaration, as a
+    /// variable that is no array has. Only the Mali's shader NIR reads it.
+    pub array: bool,
 }
 
 /// The precision qualifier of a declaration, as Mesa 26.2.1 keeps it on
@@ -2256,6 +2260,7 @@ mod tests {
             invariant: Invariance::No,
             prec: Prec::None,
             precision: GlslPrecision::None,
+            array: false,
         }];
         let m = Module { inputs: &flat, ..Module::empty(SHC_STAGE_FRAGMENT) };
         assert!(!m.needs_w_iterator(), "flat inputs alone need no w iterator");
@@ -2270,6 +2275,7 @@ mod tests {
             invariant: Invariance::No,
             prec: Prec::None,
             precision: GlslPrecision::None,
+            array: false,
         }];
         let m = Module { inputs: &smooth, ..Module::empty(SHC_STAGE_FRAGMENT) };
         assert!(m.needs_w_iterator(), "one perspective input is enough");

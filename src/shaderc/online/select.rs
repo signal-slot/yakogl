@@ -7249,6 +7249,7 @@ mod tests {
             invariant: ir::Invariance::No,
             prec: ir::Prec::None,
             precision: ir::GlslPrecision::None,
+            array: false,
         }
     }
 
@@ -8187,6 +8188,7 @@ void main() { o = vec4(d, x, 0.0, 0.0) + v + vec4(m[1], 0.0, 0.0); }
                 invariant: ir::Invariance::No,
                 prec: ir::Prec::None,
                 precision: ir::GlslPrecision::None,
+                array: false,
             },
             ir::IoDecl {
                 kind: ir::IoKind::Varying,
@@ -8198,6 +8200,7 @@ void main() { o = vec4(d, x, 0.0, 0.0) + v + vec4(m[1], 0.0, 0.0); }
                 invariant: ir::Invariance::No,
                 prec: ir::Prec::None,
                 precision: ir::GlslPrecision::None,
+                array: false,
             },
         ];
         /* Both are read, so both keep a register and the subject is the
@@ -8248,6 +8251,7 @@ void main() { o = vec4(d, x, 0.0, 0.0) + v + vec4(m[1], 0.0, 0.0); }
                 invariant: ir::Invariance::No,
                 prec: ir::Prec::None,
                 precision: ir::GlslPrecision::None,
+                array: false,
             },
             ir::IoDecl {
                 kind: ir::IoKind::Varying,
@@ -8259,6 +8263,7 @@ void main() { o = vec4(d, x, 0.0, 0.0) + v + vec4(m[1], 0.0, 0.0); }
                 invariant: ir::Invariance::No,
                 prec: ir::Prec::None,
                 precision: ir::GlslPrecision::None,
+                array: false,
             },
         ];
         let instrs = [

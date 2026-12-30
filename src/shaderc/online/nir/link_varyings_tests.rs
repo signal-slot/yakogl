@@ -410,11 +410,11 @@ fn the_pairs_and_the_refusals() {
              void main() { c = vec4(s.a, s.b, 1.0); }",
             "a varying of a structure",
         ),
-        /* an array of one element is declared as a plain varying */
+        /* an array of one element has one declaration, as a plain varying */
         (
             "attribute vec4 p; varying float v[1]; void main() { gl_Position = p; v[0] = p.x; }",
-            "precision highp float; varying float v[1]; void main() { gl_FragColor = vec4(v[0]); }",
-            "a varying array of one element",
+            "precision highp float; varying float v; void main() { gl_FragColor = vec4(v); }",
+            "with other types",
         ),
         (
             "attribute vec4 p; varying float v[2]; void main() { gl_Position = p; v[0] = p.x; v[1] = p.y; }",

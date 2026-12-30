@@ -295,9 +295,9 @@ pub fn is_matrix_local(m: &Module<'_>, l: usize) -> bool {
 /// columns, the rows). An attribute is one declaration over consecutive
 /// locations; a varying one declaration per column, `m[j]` after the
 /// first (link_varyings.rs `varying_type`), and an array of matrices is
-/// not taken.
+/// not taken (aggregates.rs `io_slot`).
 pub(super) fn matrix_io(decls: &[ir::IoDecl<'_>], slot: IoSlot) -> Option<(usize, u8, u8, u8)> {
-    let shape = |d: &ir::IoDecl<'_>| float_type(d.gl_type).filter(|t| t.2 > 1);
+    let shape = |d: &ir::IoDecl<'_>| float_type(d.gl_type).filter(|t| t.2 > 1 && !d.array);
     match slot {
         IoSlot::Attrib(l) => decls.iter().enumerate().find_map(|(k, d)| {
             let (_, rows, cols) = shape(d)?;
