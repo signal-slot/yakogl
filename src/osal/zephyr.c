@@ -20,9 +20,10 @@
  *                  - from gpu_alloc: into the carveout, which the boot code
  *                    maps Normal non-cacheable (K_MEM_ARM_NORMAL_NC,
  *                    src/pvr_fw_boot.c). Accesses through it put no line in
- *                    the data cache, so there is normally nothing to clean or
- *                    discard (a page map_phys also views is the exception);
- *                    the range calls still end in a DSB.
+ *                    the data cache, so there is nothing to clean or discard
+ *                    and the maintenance is its closing DSB alone
+ *                    (nc_only). A page map_phys also views is the
+ *                    exception: it is maintained line by line.
  *                  - from map_phys (window surfaces, native buffers): a
  *                    write-back view (K_MEM_CACHE_WB) of the caller's pages,
  *                    which needs the maintenance.
@@ -44,6 +45,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/kernel/internal/mm.h>
 #include <zephyr/cache.h>
+#include <zephyr/sys/barrier.h>
 #include <zephyr/sys/sys_io.h>
 #include <zephyr/sys/util.h>
 #include <zephyr/logging/log.h>
@@ -51,6 +53,7 @@
 #include "gles_osal.h"
 #include "osal_internal.h"
 #include "osal_bounds.h"
+#include "gc_cache_range.h"  /* the range test; nothing in it is Vivante's */
 #include "osal_log.h"
 #include "pvr_drv.h"
 #include "pvr_render.h"
@@ -129,6 +132,74 @@ static void z_shutdown(void)
 }
 
 /* ---- GPU memory + MMU --------------------------------------------- */
+
+/* Which addresses need no cache maintenance, from how they are mapped.
+ *
+ * s_nc_lo, s_nc_hi: the span of every CPU address pvr_render_alloc handed
+ * out. Each block lies in the carveout's one contiguous view, so the span
+ * does too. s_wb_lo, s_wb_hi: the physical span at or above the carveout's
+ * base that map_phys gave a write-back view of. Those views are never
+ * unmapped, so it only grows; where it holds pages nobody mapped, they are
+ * maintained for nothing. lo == hi: none yet. */
+static uintptr_t s_nc_lo, s_nc_hi;
+static uint64_t s_wb_lo, s_wb_hi;
+
+static void note_nc_view(const void *cpu, size_t size)
+{
+	const uintptr_t lo = (uintptr_t)cpu, hi = lo + size;
+	const bool first = s_nc_lo == s_nc_hi;
+
+	s_nc_lo = first ? lo : MIN(s_nc_lo, lo);
+	s_nc_hi = first ? hi : MAX(s_nc_hi, hi);
+}
+
+static void note_wb_view(uint64_t phys, uint64_t size)
+{
+	const uint64_t lo = MAX(phys, pvr_drv_carveout_phys()), hi = phys + size;
+	const bool first = s_wb_lo == s_wb_hi;
+
+	if (hi <= lo)
+		return; /* below the carveout, as a board's window is */
+	s_wb_lo = first ? lo : MIN(s_wb_lo, lo);
+	s_wb_hi = first ? hi : MAX(s_wb_hi, hi);
+}
+
+/* Whether the only CPU view of [cpu, cpu + n) is the carveout's Normal
+ * non-cacheable one: then no cache line holds any of it. */
+static bool nc_only(const void *cpu, size_t n)
+{
+#ifdef K_MEM_ARM_NORMAL_NC /* else pvr_fw_boot maps the carveout write-back */
+	uint64_t phys;
+
+	if (!gc_cache_range_inside(s_nc_lo, s_nc_hi - s_nc_lo, (uintptr_t)cpu, n))
+		return false;
+	phys = pvr_drv_carveout_phys() + (uint64_t)((const uint8_t *)cpu - pvr_drv_carveout_cpu());
+	return phys + n <= s_wb_lo || phys >= s_wb_hi;
+#else
+	ARG_UNUSED(cpu);
+	ARG_UNUSED(n);
+	return false;
+#endif
+}
+
+/* CPU writes reach memory before the kick that follows. Both end in a DSB,
+ * the range calls' own or this one. */
+static void clean_range(void *cpu, size_t n)
+{
+	if (nc_only(cpu, n))
+		barrier_dsync_fence_full();
+	else
+		sys_cache_data_flush_range(cpu, n);
+}
+
+static void invd_range(void *cpu, size_t n)
+{
+	if (nc_only(cpu, n))
+		barrier_dsync_fence_full();
+	else
+		sys_cache_data_invd_range(cpu, n);
+}
+
 static enum pvr_render_heap heap_of(uint64_t heap_base)
 {
 	if (heap_base == PVR_USCCODE_HEAP_BASE)
@@ -172,6 +243,7 @@ static int z_gpu_alloc(uint64_t heap_base, size_t size, uint32_t flags,
 	out->phys = pvr_bo_phys(&bo);
 	out->size = ROUND_UP(size, 0x1000);
 	out->impl = bo.cpu;   /* non-NULL marks a live allocation for the GL core */
+	note_nc_view(out->cpu, out->size);
 	return 0;
 }
 
@@ -492,8 +564,10 @@ static int z_map_phys(uint64_t heap_base, uint64_t phys, size_t size, uint32_t f
 	 * it the surface is write-only from the CPU's point of view. */
 	k_mem_map_phys_bare((uint8_t **)&out->cpu, phys & ~0xFFFULL, out->size + (phys & 0xFFF),
 			    K_MEM_CACHE_WB | K_MEM_PERM_RW);
-	if (out->cpu)
+	if (out->cpu) {
 		out->cpu = (uint8_t *)out->cpu + (phys & 0xFFF);
+		note_wb_view(phys & ~0xFFFULL, out->size + (phys & 0xFFF));
+	}
 	return 0;
 }
 
@@ -502,7 +576,7 @@ static int z_gpu_write(struct osal_gpu_mem *mem, size_t off, const void *src, si
 	if (!osal_gpu_copy_ok(mem, off, src, n))
 		return -EINVAL;
 	memcpy((uint8_t *)mem->cpu + off, src, n);
-	sys_cache_data_flush_range((uint8_t *)mem->cpu + off, n);
+	clean_range((uint8_t *)mem->cpu + off, n);
 	return 0;
 }
 
@@ -510,7 +584,7 @@ static int z_gpu_read(struct osal_gpu_mem *mem, size_t off, void *dst, size_t n)
 {
 	if (!osal_gpu_copy_ok(mem, off, dst, n))
 		return -EINVAL;
-	sys_cache_data_invd_range((uint8_t *)mem->cpu + off, n);
+	invd_range((uint8_t *)mem->cpu + off, n);
 	memcpy(dst, (uint8_t *)mem->cpu + off, n);
 	return 0;
 }
@@ -519,13 +593,13 @@ static int z_gpu_read(struct osal_gpu_mem *mem, size_t off, void *dst, size_t n)
 static void z_cache_flush(void *cpu, size_t n)
 {
 	if (cpu && n)
-		sys_cache_data_flush_range(cpu, n);
+		clean_range(cpu, n);
 }
 
 static void z_cache_invd(void *cpu, size_t n)
 {
 	if (cpu && n)
-		sys_cache_data_invd_range(cpu, n);
+		invd_range(cpu, n);
 }
 
 /* ---- submit + completion ------------------------------------------ */

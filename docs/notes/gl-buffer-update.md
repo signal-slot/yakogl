@@ -73,7 +73,12 @@ What the table says:
   the allocation: subdata allocates new storage each frame, map reuses a
   retired one.
 
-## What the library does on an update
+## What the library did on an update before the fixes
+
+This section is the code the per-call numbers above were taken from. The
+fixes ("Done") and the cached copy ("The cached copy") changed it: today a
+busy glMapBufferOES carries no byte, and the unmap writes the whole buffer
+("Today's update" in "The cached copy").
 
 glmark2 per frame (`mesh.cpp` `update_vbo`, `scene-buffer.cpp` `update`):
 draw first, then `update()` writes the changed ranges into the VBOs. A
@@ -107,13 +112,14 @@ memsets every allocation (`:265`, and in the V3D variant `:762`), and
 = alloc + memset + copy per buffer; map = a retired storage + copy. The
 0.03 ms by which subdata exceeds map on PowerVR is that alloc and memset. On
 the boards the host-only memset is absent, the allocation is the pool's, and
-`cache_invd`/`cache_flush` of 288 KB are real: the Pi 4 and AM62P read GPU
+`cache_invd`/`cache_flush` of 288 KB walked every line on the PowerVR OSAL
+(the Zephyr OSALs now skip the lines of memory whose only CPU view is
+non-cacheable): the Pi 4 and AM62P read GPU
 memory through non-cacheable mappings (README, "What the numbers are"), so
-the **read** of the old buffer in `carry` and `detach_from_pending_kick` is
-the board's cost, and the host cannot show it. (The same holds for both
+the **read** of the old buffer in `carry` and `detach_from_pending_kick` was
+the board's cost, and the host cannot show it. (The same held for both
 Vivante boards, `driver/src/vivante/gc_render.c`, `map_carveout`. The read is
-gone: "The cached copy" below. The table above describes the code before the
-fixes under "Done".)
+gone: "The cached copy" below.)
 
 ## What Mesa does
 
@@ -167,14 +173,15 @@ every frame would stall on a job flush, as Mesa's does); and an
 |--:|---|---|---|
 | 2 | retired storage for every busy write | `cb382015` | `detach_from_pending_kick` (glBufferSubData, glCopyBufferSubData, the transform-feedback capture) takes back a retired storage of the buffer whose kick is done, as `map_range` did, and retires the storage it moves off instead of freeing it. No `gpu_alloc` after the first `lag + 1` frames |
 | 1 | dirty ranges | `cb382015` | each retired slot keeps the ranges written since it was retired (`Retired::dirty`, at most 16 apart; past that the two closest merge, so a list only grows). Every CPU write adds its range to the buffer's slots (`note_write`: subdata, a write map, the copy, glReadPixels into a pack buffer, the capture). Taking a slot back copies only its ranges (`carry_dirty`), less the mapped range with INVALIDATE_RANGE |
-| 3 | flush on unmap | not done | the dirty list does not say which bytes of the mapping the application wrote: the carry's ranges are inside the mapping and are overwritten by the application too, so `unmap_buffer` still flushes the whole mapped range (see below) |
+| 3 | flush on unmap | not done | the dirty list does not say which bytes of the mapping the application wrote: the carry's ranges are inside the mapping and are overwritten by the application too, so the unmap still covers the whole mapped range: since the cached copy it writes that range to the storage, not only flushes it (see below) |
 
-What changes for glmark2: the subdata scene's first call a frame on a
-buffer copies the ten ranges of the last two frames (the same ten every
-frame, 144,000 bytes) instead of 288,000 bytes, and allocates nothing. The
-map scenes are unchanged: a glMapBufferOES write mapping covers the whole
-store, so every byte is dirty and the carry is still the whole buffer. Only
-an application that maps a range (glMapBufferRange) or uses subdata gains.
+What these fixes changed for glmark2, before the cached copy: the subdata
+scene's first call a frame on a buffer copied the ten ranges of the last two
+frames (the same ten every frame, 144,000 bytes) instead of 288,000 bytes,
+and allocated nothing. The
+map scenes did not gain: a glMapBufferOES write mapping covers the whole
+store, so every byte was dirty and the carry was still the whole buffer. The
+cached copy removed that carry (below).
 
 **How it was measured.** The note's command (`tools/hostharness/glmark2/run.sh`)
 was refused by this session's permission rules again, as `git worktree`,
@@ -203,9 +210,9 @@ cargo test --release --no-default-features --features host-test,gpu-powervr,shad
 | 40 x glBufferSubData (10 a buffer) | 0.0544 / 0.0550 | 0.0237 / 0.0251 | 800 -> 0 |
 | 4 x glMapBufferOES, 10 ranges written, unmap | 0.0381 / 0.0396 | 0.0317 / 0.0308 | 0 -> 0 |
 
-So subdata drops from 0.055 to 0.024 ms a frame (by 56%) and now costs
-less than the map path: its carry is half of the map's (144,000 bytes a
-buffer against 288,000). That is the
+So subdata dropped from 0.055 to 0.024 ms a frame (by 56%) and cost
+less than the map path at that commit: its carry was half of the map's
+(144,000 bytes a buffer against 288,000). That is the
 gain the ranked list expected for fixes 1 and 2 together (PowerVR 0.080 ->
 about 0.03 ms, from a profile that also times glmark2's GL call overhead).
 With a stand-in OSAL that never reuses memory (each allocation is fresh
@@ -279,6 +286,20 @@ as before: slower, not an error.
   unmap. The unmap moves the buffer again when that draw is still pending.
 * A mapped buffer that is deleted while a vertex array or transform feedback
   object holds it is unmapped there, so the storage gets the bytes.
+
+**Today's update.** Once a buffer has its copy and a retired storage to take
+back, a busy write does this:
+
+| path | at the call | at the unmap |
+|---|---|---|
+| glMapBufferOES, or a glMapBufferRange write map of the whole store without FLUSH_EXPLICIT | takes the retired storage and carries 0 bytes: the mapping covers every dirty range | writes the whole buffer from the copy to the storage |
+| a write map of a range, without FLUSH_EXPLICIT | carries the dirty ranges outside the mapping | writes the mapped range |
+| glBufferSubData | the first call on the busy buffer carries the dirty ranges; each call writes its range to the copy and to the storage | |
+
+So the map path writes the storage once, whole, and reads no GPU memory. Every
+write of the storage ends in the OSAL's `cache_flush`; on memory whose only
+CPU view is non-cacheable that is a barrier or nothing, not a walk over the
+lines (`src/osal/zephyr*.c`).
 
 **Boards whose GPU memory is cached** gain nothing from the copy and pay its
 memory and one more cached write. The OSAL has no call that tells the GL core
