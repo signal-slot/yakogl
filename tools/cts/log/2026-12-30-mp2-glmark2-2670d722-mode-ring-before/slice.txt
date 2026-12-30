@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-mp2-glmark2-2670d722-mode-ring-before: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=glmark2
+commit=2670d722bc920c896cc63b5d7faf3c3e2ce33aa1
+date=2026-12-30
+result=cases
+value=ms
+variant=1080p
+scope=three scenes in one boot on the STM32MP257F-DK (HDMI connected, mode 1920x1080, window 1920x1080): build use-vbo=true, texture texture-filter=nearest, shading shading=gouraud, 30 s each; image built -Werror from origin/main 2670d722 (the parent of fd1140a24, the last main commit without the ring fix) with CONFIG_GLMARK2_SIZE="1920x1080" and CONFIG_GLMARK2_ARGS="-b :duration=30 -b build:use-vbo=true -b texture:texture-filter=nearest -b shading:shading=gouraud", every other option the board default; zephyr.bin sha256 80a04b084159f0c1...; run by tools/board.sh stm32mp257f-dk run with RUN_BOUND=300, the console through BOARD_CONSOLE_LOG. console.txt is the runner's redacted record from U-Boot's hook line to the reset after the image's end; the runner got the text in one piece after the run, so its HH:MM:SS stamps are not scene times. The "board: show time" lines count the presents scanned in place and copied, 600 at a time across the scenes. Every scene was looked at in NanoKVM screenshots of the HDMI output (1920x1080). A screenshot returns the frame captured just after the request before it, so the first one of each scene shows the scene before; the frames are named by the time they were returned (UTC). A still shows a tear only when the capture falls on one
