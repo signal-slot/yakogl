@@ -21,6 +21,9 @@ use core::marker::PhantomData;
 use core::mem::{align_of, size_of};
 use core::slice;
 
+mod chunked;
+pub use chunked::ChunkVec;
+
 /// Why an allocation failed. One variant today; it is an enum so that a
 /// caller matches on a reason rather than on a bare `None`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

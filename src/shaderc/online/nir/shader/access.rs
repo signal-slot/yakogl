@@ -34,7 +34,7 @@ impl<'r, 'a> Shader<'r, 'a> {
                 ssa_alloc: 0,
                 valid_metadata: 0,
             },
-            defs: AVec::new(),
+            defs: ChunkVec::new(),
             instrs: AVec::new(),
             srcs: AVec::new(),
             blocks: AVec::new(),
