@@ -7796,7 +7796,9 @@ pub unsafe extern "C" fn v3d_bin_last(
 pub static yakogl_backend_v3d: YakoglBackend = YakoglBackend {
     name: c"Broadcom V3D 4.2 (Raspberry Pi 4)".as_ptr(),
     /* the attribute records read float32 (M6); the GL core converts the rest */
-    native_attrib_formats: gles_attribf_bit(GLES_ATTRIBF_FLOAT32),
+    native_attrib_formats: gles_attribf_bit(GLES_ATTRIBF_FLOAT32)
+        /* `stage` copies staged data into the job's data arena */
+        | gles_attribf_bit(GLES_ATTRIBF_STAGED_ON_HEAP),
     /* STORE_TILE_BUFFER_GENERAL with RGBA8 writes R, G, B, A in memory: M4
      * read every byte of the clear back on the board */
     rt_rgba8888_is_bgra: false,

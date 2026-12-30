@@ -89,7 +89,9 @@ use super::cs::Stream;
 use super::frame::{self, DepthStencilState, FrameError, ShaderMeta, StencilFace, TexelLayout};
 use super::genxml::v10::{Format, Func, MipmapMode, RgbComponentOrder, StencilOp, WrapMode};
 use super::program::{self, StageMeta};
-use crate::backend::{self, gles_attribf_bit, GlesAttrib, GlesDraw, YakoglBackend, GLES_ATTRIBF_FLOAT32};
+use crate::backend::{
+    self, gles_attribf_bit, GlesAttrib, GlesDraw, YakoglBackend, GLES_ATTRIBF_FLOAT32, GLES_ATTRIBF_STAGED_ON_HEAP,
+};
 use crate::ds_retention::{self, Plane};
 use crate::msaa_hw::mali as msaa_hw;
 use crate::msaa_store::{MsaaStore, MSAA_SLOTS};
@@ -5208,7 +5210,10 @@ const V10_TABLE: YakoglBackend = YakoglBackend {
     name: c"Arm Mali Valhall (arch 10)".as_ptr(),
     /* float32 is always included (the field's contract); the GL core
      * converts the rest, as for the other GPUs before their fetch formats */
-    native_attrib_formats: gles_attribf_bit(GLES_ATTRIBF_FLOAT32),
+    native_attrib_formats: gles_attribf_bit(GLES_ATTRIBF_FLOAT32)
+        /* `indices` and `vertex_attributes` copy staged data into the frame's
+         * data arena */
+        | gles_attribf_bit(GLES_ATTRIBF_STAGED_ON_HEAP),
     rt_rgba8888_is_bgra: false,
     mip_level_align: MIP_LEVEL_ALIGN,
     /* a block format's level is raster rows of its 4x4 blocks: Mesa's

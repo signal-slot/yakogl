@@ -90,6 +90,16 @@ pub const GLES_ATTRIBF_RAW: GlesAttribFormat = 16;
  * The GC7000 sets it, as Mesa programs the element's NUM from the source
  * format and nothing else (etnaviv_state.c, the vertex elements). */
 pub const GLES_ATTRIBF_NARROW: GlesAttribFormat = 17;
+/* Not a source format either: the back end takes what the GL core stages for
+ * a draw (converted and client arrays, constants, staged indices) from its
+ * CPU view alone (`GlesAttrib::cpu`, `GlesDraw::index_cpu`), copying it
+ * before `draw` returns, and its GPU never reads the staging block. The GL
+ * core then stages in ordinary cached heap memory, and the draw's
+ * `buffer_gpu` / `index_buf_gpu` of staged data are 0. GPU memory is mapped
+ * uncached on the boards, so staging there made the back end's copy an
+ * uncached read of every byte (glmark2 build:use-vbo=false, issue #35149).
+ * A back end without the bit gets GPU memory with a device address. */
+pub const GLES_ATTRIBF_STAGED_ON_HEAP: GlesAttribFormat = 18;
 
 /// `GLES_ATTRIBF_BIT(f)`: the bit of one format in `native_attrib_formats`.
 pub const fn gles_attribf_bit(f: GlesAttribFormat) -> u32 {
@@ -2410,6 +2420,12 @@ pub fn kick_pending(id: u32) -> bool {
 pub fn native_attrib_formats() -> u32 {
     // SAFETY: as above.
     table().map_or(0, |t| t.native_attrib_formats)
+}
+
+/// True when the backend copies a draw's staged arrays and indices from their
+/// CPU view and its GPU never reads them ([`GLES_ATTRIBF_STAGED_ON_HEAP`]).
+pub fn staged_on_heap() -> bool {
+    native_attrib_formats() & gles_attribf_bit(GLES_ATTRIBF_STAGED_ON_HEAP) != 0
 }
 
 /// True when the backend's pixel engine stores an RGBA8888 colour target as

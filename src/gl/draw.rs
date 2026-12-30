@@ -486,15 +486,15 @@ fn variant_tick() -> u32 {
 struct DrawState {
     pg: [[ProgGpu; MAX_PROGRAMS]; MAX_SHARE_GROUPS],
     /// Reusable scratch for client-side (non-VBO) index arrays.
-    index_scratch: OsalGpuMem,
+    index_scratch: Staging,
     /// ... and for client-side vertex arrays, one per attribute (uploaded per
     /// draw, converted to tightly packed float32).
-    attrib_scratch: [OsalGpuMem; MAX_VERTEX_ATTRIBS],
+    attrib_scratch: [Staging; MAX_VERTEX_ATTRIBS],
     /// Staging for a VS input whose attribute index another input of the
     /// same draw already staged into `attrib_scratch` (glBindAttribLocation
     /// may bind two inputs to one index; they must not share a buffer),
     /// by the input's slot in `GlesDraw::attribs`.
-    dup_scratch: [OsalGpuMem; MAX_DRAW_ATTRIBS],
+    dup_scratch: [Staging; MAX_DRAW_ATTRIBS],
     /// Last-use stamps ([`staging_reserve`]) of the staging buffers.
     index_kick: u32,
     attrib_kick: [u32; MAX_VERTEX_ATTRIBS],
@@ -542,9 +542,9 @@ pub(crate) fn pool_owners() -> (crate::osal::OwnerTally, crate::osal::OwnerTally
             progs.add(&v.fs_usc);
         }
     }
-    staging.add(&st.index_scratch);
-    for m in st.attrib_scratch.iter().chain(st.dup_scratch.iter()) {
-        staging.add(m);
+    let blocks = st.attrib_scratch.iter().chain(st.dup_scratch.iter());
+    for s in core::iter::once(&st.index_scratch).chain(blocks).filter(|s| !s.on_heap) {
+        staging.add(&s.mem);
     }
     (progs, staging)
 }
@@ -650,9 +650,9 @@ fn vertex_inputs(sh: &ShcShader) -> ([ShcAttrib; MAX_DRAW_ATTRIBS], usize) {
 /// The staging of one draw's attributes (split out of [`DrawState`] so that
 /// build_common can hold it next to the draw being built).
 struct AttribStaging<'a> {
-    scratch: &'a mut [OsalGpuMem; MAX_VERTEX_ATTRIBS],
+    scratch: &'a mut [Staging; MAX_VERTEX_ATTRIBS],
     kick: &'a mut [u32; MAX_VERTEX_ATTRIBS],
-    dup: &'a mut [OsalGpuMem; MAX_DRAW_ATTRIBS],
+    dup: &'a mut [Staging; MAX_DRAW_ATTRIBS],
     dup_kick: &'a mut [u32; MAX_DRAW_ATTRIBS],
 }
 
@@ -1319,6 +1319,82 @@ fn staging_reserve(m: &mut OsalGpuMem, kick: &mut u32, at: StampAt, need: usize)
     rc
 }
 
+/// One reusable block a draw's arrays or indices are staged in. Valid when
+/// all-zero (no block).
+struct Staging {
+    mem: OsalGpuMem,
+    /// `mem.cpu` is a block of `util::malloc`, cached memory of `mem.size`
+    /// bytes with no device address (`mem.gpu` 0), not an OSAL allocation.
+    on_heap: bool,
+}
+
+impl Staging {
+    #[cfg(any(test, feature = "testutil"))]
+    const ZERO: Staging = Staging { mem: OsalGpuMem::ZERO, on_heap: false };
+
+    /// Room for `need` bytes. A back end that copies the staged bytes itself
+    /// and never lets the GPU read them ([`backend::staged_on_heap`]) gets a
+    /// grow-only heap block: its copy then reads cached memory, not the GPU
+    /// memory the boards map uncached. No kick reads such a block, so it
+    /// takes no stamp. Any other back end, and a draw the heap has no room
+    /// for, gets GPU memory ([`staging_reserve`]), which every back end can
+    /// read either way; that block then serves every later draw it is large
+    /// enough for, so a full heap does not make draws of different sizes
+    /// allocate again and again.
+    fn reserve(&mut self, kick: &mut u32, at: StampAt, need: usize) -> i32 {
+        let heap = backend::staged_on_heap();
+        if heap && self.on_heap && self.mem.size >= need {
+            return 0;
+        }
+        if self.on_heap {
+            // SAFETY: `on_heap` says `mem.cpu` is a live block of util::malloc,
+            // and nothing keeps its address past the draw that staged there.
+            unsafe { util::free(self.mem.cpu) };
+            *self = Staging { mem: OsalGpuMem::ZERO, on_heap: false };
+        }
+        let fits = !self.mem.impl_.is_null() && self.mem.size >= need;
+        if heap && !fits {
+            // SAFETY: malloc has no preconditions.
+            let cpu = unsafe { util::malloc(need) };
+            if !cpu.is_null() {
+                if !self.mem.impl_.is_null() {
+                    osal::gpu_free(&mut self.mem);
+                }
+                self.mem = OsalGpuMem { cpu, size: need, ..OsalGpuMem::ZERO };
+                self.on_heap = true;
+                return 0;
+            }
+        }
+        staging_reserve(&mut self.mem, kick, at, need)
+    }
+
+    /// The first `n` bytes were written through the CPU view: make them
+    /// visible to the GPU. Nothing to do for a heap block.
+    ///
+    /// # Safety
+    /// The block has a CPU view of at least `n` bytes.
+    unsafe fn flush(&self, n: usize) {
+        if !self.on_heap {
+            // SAFETY: the caller's contract.
+            unsafe { flush_cache(self.mem.cpu, n) };
+        }
+    }
+
+    /// [`put`] at the block's start.
+    fn put(&mut self, src: &[u8]) -> i32 {
+        if !self.on_heap {
+            return put(&mut self.mem, 0, src);
+        }
+        if src.len() > self.mem.size {
+            return -1;
+        }
+        // SAFETY: the heap block holds `mem.size` bytes, at least src.len(),
+        // and is no part of the caller's slice.
+        unsafe { core::ptr::copy_nonoverlapping(src.as_ptr(), self.mem.cpu as *mut u8, src.len()) };
+        0
+    }
+}
+
 /// One client-array component -> float bits (GL normalisation rules, ES 3.0
 /// 2.1.6 / 2.9). An integer attribute (glVertexAttribIPointer) is widened to
 /// a 32-bit integer whose bits travel in the float slot: the vertex fetch
@@ -1568,7 +1644,7 @@ pub static CLIENT_COPY_SLOW_ARRAYS: AtomicU32 = AtomicU32::new(0);
 /// OSAL (`vb` + `vb_off`). `kick` is the scratch's last-use stamp
 /// ([`staging_reserve`]).
 fn convert_attrib(
-    m: &mut OsalGpuMem,
+    staging: &mut Staging,
     kick: &mut u32,
     at: StampAt,
     ga: &GlVertexAttrib,
@@ -1594,11 +1670,11 @@ fn convert_attrib(
         return -1;
     };
 
-    if (src.is_null() && elem != 0 && !(vb.is_some() && ops.gpu_read.is_some()))
-        || staging_reserve(m, kick, at, need) != 0
+    if (src.is_null() && elem != 0 && !(vb.is_some() && ops.gpu_read.is_some())) || staging.reserve(kick, at, need) != 0
     {
         return -1;
     }
+    let m = &mut staging.mem;
     if m.cpu.is_null() && ops.gpu_write.is_none() {
         return -1;
     }
@@ -1625,7 +1701,7 @@ fn convert_attrib(
         if stride == row_bytes as u64 {
             // SAFETY: a client array is trusted to hold `elem` bytes per
             // vertex of the range drawn (see the slow path); `m` holds
-            // `need` = count * row_bytes bytes (staging_reserve).
+            // `need` = count * row_bytes bytes (Staging::reserve).
             unsafe { core::ptr::copy_nonoverlapping(from, dst, need) };
         } else {
             let step = stride as usize;
@@ -1639,7 +1715,7 @@ fn convert_attrib(
         }
         CLIENT_COPY_FAST_ARRAYS.fetch_add(1, Ordering::Relaxed);
         // SAFETY: the `need` bytes just written are inside the mapping.
-        unsafe { flush_cache(m.cpu, need) };
+        unsafe { staging.flush(need) };
         return 0;
     }
     CLIENT_COPY_SLOW_ARRAYS.fetch_add(1, Ordering::Relaxed);
@@ -1674,7 +1750,7 @@ fn convert_attrib(
         let row = attrib_row(vsrc, ga, comps, tsz, out_comps);
         let row = &dword_bytes(&row)[..row_bytes];
         if !m.cpu.is_null() {
-            // SAFETY: staging_reserve() made `m` at least `need` bytes and
+            // SAFETY: Staging::reserve() made `m` at least `need` bytes and
             // (v + 1) * row_bytes <= need.
             unsafe {
                 let dst = (m.cpu as *mut u8).add(v as usize * row_bytes);
@@ -1689,7 +1765,7 @@ fn convert_attrib(
     }
     if !m.cpu.is_null() {
         // SAFETY: the `need` bytes just written are inside the mapping.
-        unsafe { flush_cache(m.cpu, need) };
+        unsafe { staging.flush(need) };
     }
     0
 }
@@ -5514,13 +5590,14 @@ fn build_common(
         if !ga.enabled {
             /* no array: every vertex reads the glVertexAttrib* value, a
              * zero-stride fetch of the input's width from scratch */
-            if staging_reserve(m, kick, at, 16) != 0 || put(m, 0, dword_bytes(&c.current_attrib[app])) != 0 {
+            if m.reserve(kick, at, 16) != 0 || m.put(dword_bytes(&c.current_attrib[app])) != 0 {
                 return Err((GL_OUT_OF_MEMORY, FUNC));
             }
             staged_apps |= 1u32 << app;
             pa.components = sa.components;
             pa.stride = 0;
             pa.offset = 0;
+            let m = &m.mem;
             pa.buffer_gpu = m.gpu;
             pa.cpu = m.cpu; /* per-draw copy: the staging is shared */
             pa.cpu_bytes = if m.cpu.is_null() { 0 } else { 16 };
@@ -5713,6 +5790,7 @@ fn build_common(
             return Err((GL_OUT_OF_MEMORY, FUNC));
         }
         staged_apps |= 1u32 << app;
+        let m = &m.mem;
         pa.stride = sa.components as u32 * 4;
         pa.offset = 0;
         pa.buffer_gpu = m.gpu;
@@ -6760,10 +6838,10 @@ fn draw_elements(
         let osz = index_size as usize;
         let need = src_bytes / esz * osz;
 
-        if staging_reserve(&mut st.index_scratch, &mut st.index_kick, StampAt::IndexStaging, need) != 0 {
+        if st.index_scratch.reserve(&mut st.index_kick, StampAt::IndexStaging, need) != 0 {
             return c.set_error(GL_OUT_OF_MEMORY, FUNC);
         }
-        let m = &mut st.index_scratch;
+        let m = &mut st.index_scratch.mem;
         let write = ops.gpu_write;
         if m.cpu.is_null() && write.is_none() {
             return c.set_error(GL_OUT_OF_MEMORY, FUNC);
@@ -6817,9 +6895,9 @@ fn draw_elements(
         }
         if !m.cpu.is_null() {
             // SAFETY: the `need` bytes just written are inside the mapping.
-            unsafe { flush_cache(m.cpu, need) };
+            unsafe { st.index_scratch.flush(need) };
         }
-        index_gpu = m.gpu;
+        index_gpu = st.index_scratch.mem.gpu; /* 0 on the heap: `index_cpu` alone */
     }
     drop(tmp);
     drop(restarted);
@@ -6865,8 +6943,8 @@ fn draw_elements(
     d.index_size = index_size; /* 2, or 4 for u32 on a backend that takes it */
     /* staged (widened/copied) indices: one scratch for every draw, so the
      * backend snapshots them per draw */
-    let staged = staged && !st.index_scratch.cpu.is_null();
-    d.index_cpu = if staged { st.index_scratch.cpu } else { core::ptr::null() };
+    let staged = staged && !st.index_scratch.mem.cpu.is_null();
+    d.index_cpu = if staged { st.index_scratch.mem.cpu } else { core::ptr::null() };
     d.index_bytes = if staged { (count as u32).wrapping_mul(u32::from(index_size)) } else { 0 };
     let bounds = in_place_bounds.filter(|_| !staged);
     d.index_bounds_valid = bounds.is_some();
@@ -6874,7 +6952,7 @@ fn draw_elements(
     if attrib_dump_enabled() && staged && log_enabled() {
         let osz = index_size as usize;
         // SAFETY: the scratch holds the count * osz bytes written above.
-        let ix = unsafe { core::slice::from_raw_parts(st.index_scratch.cpu as *const u8, count as usize * osz) };
+        let ix = unsafe { core::slice::from_raw_parts(st.index_scratch.mem.cpu as *const u8, count as usize * osz) };
         let mut line = FmtBuf::<128>::new();
 
         for q in ix.chunks_exact(osz).take(40) {
@@ -7121,9 +7199,13 @@ pub(crate) fn reset_for_tests(also_programs: bool) {
     // SAFETY: tests holding a TestGl are serialised; no GL call is running.
     unsafe {
         let st = STATE.get();
-        st.index_scratch = OsalGpuMem::ZERO;
-        st.attrib_scratch = [OsalGpuMem::ZERO; MAX_VERTEX_ATTRIBS];
-        st.dup_scratch = [OsalGpuMem::ZERO; MAX_DRAW_ATTRIBS];
+        let blocks = st.attrib_scratch.iter_mut().chain(st.dup_scratch.iter_mut());
+        for s in core::iter::once(&mut st.index_scratch).chain(blocks) {
+            if s.on_heap {
+                util::free(s.mem.cpu); /* the mock frees its own memory only */
+            }
+            *s = Staging::ZERO;
+        }
         st.index_kick = 0;
         st.attrib_kick = [0; MAX_VERTEX_ATTRIBS];
         st.dup_kick = [0; MAX_DRAW_ATTRIBS];

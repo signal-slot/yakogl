@@ -3461,7 +3461,9 @@ pub static yakogl_backend_v3d71: YakoglBackend = YakoglBackend {
     name: NAME.as_ptr(),
     /* fill71 takes float records only (REF_FLOAT_ATTRS); the GL core
      * converts the rest, as for 4.2 */
-    native_attrib_formats: gles_attribf_bit(GLES_ATTRIBF_FLOAT32),
+    native_attrib_formats: gles_attribf_bit(GLES_ATTRIBF_FLOAT32)
+        /* `stage` copies staged data into the job's data arena */
+        | gles_attribf_bit(GLES_ATTRIBF_STAGED_ON_HEAP),
     /* rt71 keeps r_b_swap false: the RGBA8 store writes R, G, B, A */
     rt_rgba8888_is_bgra: false,
     /* the texture answers stay the 4.2 table's (section 1): right for P10 */
