@@ -29,7 +29,9 @@ sees the diff of the three landings.
   no base plans every row;
 - gate.yml: the push trigger has no path filter, the check job runs on a
   push, the step's name is RAN_STEP, the push runs are one group nothing
-  cancels, and the pull request's step and group are as they were.
+  cancels, and the pull request's step and group are as they were;
+- the push step's shell, run with a stand-in for check.sh: check.sh gets the
+  script's words, and of the step's env only the YAKOGL_* names, never ARGS.
 """
 import contextlib
 import importlib.util
@@ -221,7 +223,7 @@ def workflow_cases():
            "github.event_name == 'push' && 'push-main' || github.sha }}\n"
            "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n") in text)
     check("the step push_range.py looks for is in job check", len(steps_with("- name: %s\n" % pr.RAN_STEP)), 1)
-    push = steps_with("tools/check.sh $ARGS")
+    push = steps_with("tools/check.sh $push_args")
     check("one step runs the rows of a push, on a push only, and starts every row",
           (len(push), "github.event_name == 'push'" in "".join(push), "--stop-at-failure" in "".join(push)),
           (1, True, False))
@@ -234,9 +236,45 @@ def workflow_cases():
           [True])
 
 
+def push_step_cases(tmp):
+    """The push step's shell as the runner starts it (bash -e), in a directory
+    where check.sh, gate-run.sh and the reads record's fetch are stand-ins."""
+    step = next((s for s in re.split(r"^      (?=- )", open(".github/workflows/gate.yml").read(), flags=re.M)
+                 if "tools/check.sh $push_args" in s), None)
+    if step is None:
+        return  # workflow_cases has failed for it
+    env_of = dict(re.findall(r"^          (\w+): (.*)$", step.split("\n        run: |\n")[0], re.M))
+    script = re.sub(r"^ {10}", "", step.split("\n        run: |\n")[1], flags=re.M)
+
+    def stand_in(name, body):
+        os.makedirs(os.path.dirname(name), exist_ok=True)
+        with open(name, "w") as f:
+            f.write(body)
+        os.chmod(name, 0o755)
+
+    d = tmp + "/step"
+    stand_in(d + "/tools/check.sh", '#!/usr/bin/env bash\nprintf "%s\\n" "$@" > words\nenv -0 > env\n')
+    stand_in(d + "/tools/ci/fetch_reads_record.py", "raise SystemExit(1)\n")
+    stand_in(d + "/runner/gate-run.sh", '#!/usr/bin/env bash\nshift\nexec "$@"\n')
+    for words in (since("1" * 40, "true")["args"], EVERY["args"]):
+        env = {"PATH": os.environ["PATH"], "RUNNER_TEMP": d + "/runner"}
+        env.update((k, words if "steps.range.outputs.args" in v else "x") for k, v in env_of.items())
+        r = subprocess.run(["bash", "-e", "-c", script], cwd=d, env=env, capture_output=True, text=True)
+        check("the push step's shell ends well (%s)" % words.split()[-1], r.returncode, 0)
+        if r.returncode:
+            print(r.stderr)
+            return
+        got = dict(x.split("=", 1) for x in open(d + "/env").read().split("\0") if x)
+        check("check.sh gets the script's words", open(d + "/words").read().split(), words.split())
+        check("no ARGS in the rows' environment", "ARGS" in got, False)
+        check("of the step's env only YAKOGL_* reaches the rows",
+              sorted(k for k in env_of if k in got), sorted(k for k in env_of if k.startswith("YAKOGL_")))
+
+
 with tempfile.TemporaryDirectory() as tmp:
     commits = make_commits(tmp)
     workflow_cases()
+    push_step_cases(tmp)
     base_cases(commits)
     plan_cases(commits, tmp)
 print("push_range_selftest: %d failed" % len(FAILS))

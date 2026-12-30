@@ -387,6 +387,8 @@ jobs:
           fi
           base=$(git merge-base "origin/$BASE_REF" HEAD) || { echo "no merge base with origin/$BASE_REF"; exit 1; }
           echo "merge base with origin/$BASE_REF: $base"
+          # not for the rows (the push step below says why)
+          unset BASE_REF GH_TOKEN
           "$RUNNER_TEMP/gate-run.sh" "$RUNNER_TEMP/gate.pgid" tools/check.sh --no-clippy --stop-at-failure --changed "$base" 2>&1 | tee build/gate-ci.log
           test "${PIPESTATUS[0]}" -eq 0
       # A push to main: the landings since the last push run that finished,
@@ -400,11 +402,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 -I tools/ci/push_range.py >> "$GITHUB_OUTPUT"
       # The rows are chosen by the nightly's reads record, as for a pull
-      # request; without one, every row. ARGS is words: options and a commit.
+      # request; without one, every row.
+      #
+      # Every row inherits the environment check.sh starts with, and a row's
+      # script may take a general name as its own: a variable ARGS here made
+      # an acceptance self-test fail on main (push run 52681336331). So the
+      # arguments come in as GATE_PUSH_ARGS (words: options and a commit), go
+      # into a shell variable that is not exported, and no name set for this
+      # step alone reaches check.sh, except the YAKOGL_* ones it reads
+      # (tools/ci/push_range_selftest.py).
       - name: tools/check.sh --no-clippy --changed <last finished push run> (a push to main, the rows its landings reach, clippy left to the nightly)
         if: steps.seen.outputs.run == 'true' && github.event_name == 'push'
         env:
-          ARGS: ${{ steps.range.outputs.args }}
+          GATE_PUSH_ARGS: ${{ steps.range.outputs.args }}
           GH_TOKEN: ${{ github.token }}
           YAKOGL_CHECK_RECORD: ${{ github.sha }}
         run: |
@@ -412,8 +422,10 @@ jobs:
           if python3 -I tools/ci/fetch_reads_record.py build/reads-main/record.json; then
             export YAKOGL_CHECK_READS=$PWD/build/reads-main/record.json
           fi
+          push_args=$GATE_PUSH_ARGS
+          unset GATE_PUSH_ARGS GH_TOKEN
           # shellcheck disable=SC2086
-          "$RUNNER_TEMP/gate-run.sh" "$RUNNER_TEMP/gate.pgid" tools/check.sh $ARGS 2>&1 | tee build/gate-ci.log
+          "$RUNNER_TEMP/gate-run.sh" "$RUNNER_TEMP/gate.pgid" tools/check.sh $push_args 2>&1 | tee build/gate-ci.log
           test "${PIPESTATUS[0]}" -eq 0
       # What makes this run the base of the next one: check.sh's summary is at
       # the end of its log, whatever the rows' verdicts. A run cut before it
