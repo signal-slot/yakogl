@@ -12,8 +12,8 @@
 //! (Mesa etnaviv_texture_desc.c:205). The old twin's layout (4x4 padding,
 //! Mesa's setup_miptree rule) no longer applies: the owned padding is 16.
 //! What the test is for stays: every level's base address in the
-//! descriptor is right, level 2 and up included (the trace of
-//! tools/cts/x2-gles3-families/gc-units-3d.txt and texture.mipmap.3d), and
+//! descriptor is right, level 2 and up included (the trace of the 3D cases of
+//! texture.units and texture.mipmap.3d), and
 //! the first texel of every slice of every level sits where the texture unit
 //! fetches it.
 //!

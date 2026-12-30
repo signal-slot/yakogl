@@ -5,9 +5,9 @@
 //! whose cubes are gone, sample every cube from its own owned TILED storage
 //! (issue #24, docs/notes/gc-tiled-storage.md).
 //!
-//! The families `gc-units-cube-mixed` (all_units.mixed.3 and .7,
-//! all_units.only_cube.1-3) and `gc-units-cube-residual` (all_units.only_cube.0,
-//! 2_units.only_cube.3) failed on the X2 with 'Image comparison failed'
+//! The texture.units cube cases all_units.mixed.3 and .7,
+//! all_units.only_cube.0-3 and 2_units.only_cube.3 failed on the X2 with
+//! 'Image comparison failed'
 //! while each cube was sampled from a tiled copy under a shared budget
 //! (the old twin, since deleted): the copies of one draw pushed each other out
 //! and the descriptors of the units whose copy was gone named the linear
