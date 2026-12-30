@@ -538,9 +538,11 @@ const GL_MULTI_SAMPLE_CONFIG_MSAA_ENABLES_MASK: u32 = 0x0000_00f0; // state.xml.
 /// sample enabled. This is the blitter's sample mask `~0` (u_blitter.c:1888)
 /// through `etna_set_sample_mask` (etnaviv_state.c:74-79) and the emit, which
 /// masks it to the four enables and ORs the framebuffer's 4X
-/// (etnaviv_emit.c:358-363, etnaviv_state.c:505-506). It is also the word
-/// every 4x draw already emits (`GC_MSAA_SAMPLES_4X | msaa_enables(0xf)`,
-/// src/vivante/backend.rs:1108), so the reload adds no state of its own.
+/// (etnaviv_emit.c:358-363, etnaviv_state.c:505-506). It is also the word a
+/// 4x draw with a full sample mask emits (`emit_msaa_state`,
+/// src/vivante/backend.rs: `GC_MSAA_SAMPLES_4X | msaa_enables(mask)`). Every
+/// 4x draw writes this register with its own mask, so the reload adds no
+/// state of its own.
 pub const GL_MULTI_SAMPLE_CONFIG_RELOAD: u32 = GL_MULTI_SAMPLE_CONFIG_MSAA_SAMPLES_4X
     | ((!0u32 << GL_MULTI_SAMPLE_CONFIG_MSAA_ENABLES_SHIFT) & GL_MULTI_SAMPLE_CONFIG_MSAA_ENABLES_MASK);
 
