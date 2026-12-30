@@ -84,6 +84,14 @@ const EQUAL: &[&str] = &[
     "sampler_aoa_resized",
 ];
 
+/// Whether this build reads a cube of the vertex shader `vs` as six array
+/// layers (a build that reports ES 2.0, docs/notes/mali-cube-noseam.md):
+/// the vertex stage then has other words and FAU words than Mesa's, and
+/// only the fragment stage is compared. The ES 3.0 rows compare both.
+fn layered_cube(vs: &str) -> bool {
+    cfg!(feature = "report-es2") && vs.contains("textureCube")
+}
+
 fn testdata(name: &str) -> String {
     let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/mali_snir_sampler_aoa").join(name);
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
@@ -155,9 +163,10 @@ fn differences(name: &str, vs: &[u64], fs: &[u64]) -> Vec<String> {
         want_vs.extend(var);
     }
     let want_fs = region_words(&json, "fs.fragment").expect("the reference has fs.fragment");
+    let layered = layered_cube(&testdata(&format!("{name}.vert")));
     let mut d = Vec::new();
     for (stage, ours, theirs) in [("vertex", trim(vs), trim(&want_vs)), ("fragment", trim(fs), trim(&want_fs))] {
-        if ours != theirs {
+        if ours != theirs && !(layered && stage == "vertex") {
             let at = ours.iter().zip(&theirs).position(|(a, b)| a != b).unwrap_or(ours.len().min(theirs.len()));
             d.push(format!(
                 "{name} {stage}: {} words ours, {} Mesa's; first difference at word {at}: {:x?} ours, {:x?} Mesa's",
@@ -273,6 +282,9 @@ fn the_records_hold_mesa_s_texture_descriptors() {
             regions.push(("vs.varying", vr.fau));
         }
         for (region, fau) in regions {
+            if layered_cube(&vs_src) && region != "fs.fragment" {
+                continue;
+            }
             d.extend(fau_differences(name, region, &json, fau));
         }
         release(&v);

@@ -25,6 +25,10 @@ fn assert_equal(name: &str) {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "report-es2",
+    ignore = "a build that reports ES 2.0 reads the cube look-ups of this vertex shader as six array layers (docs/notes/mali-cube-noseam.md), other words than Mesa's, whose reference this test pins; the ES 3.0 rows pin it"
+)]
 fn deqp_vsboolchain_rnd41_matches_its_reference() {
     assert_equal("deqp_vsboolchain_rnd41");
 }

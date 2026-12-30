@@ -28,7 +28,7 @@
 //!     --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_snir_projw
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", mali_snir))]
-use crate::mali_ref;
+use crate::{es2, mali_ref};
 
 use yakogl::shaderc::online::mali::snir::product;
 
@@ -80,6 +80,8 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
         match path_differences(name) {
             Ok(d) if d.is_empty() => {}
             Ok(d) => bad.push(format!("{name}: the path differs:\n  {}", d.join("\n  "))),
+            /* the old walks' program: not the path's words to pin */
+            Err(e) if es2::routed(&e) => continue,
             Err(e) => bad.push(format!("{name}: the path refuses: {e}")),
         }
         match mali_ref::outcome(name) {

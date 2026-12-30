@@ -146,6 +146,10 @@ fn uv_assigned_by_pointer_basic_array_bool_api_float_vertex() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "report-es2",
+    ignore = "a build that reports ES 2.0 reads the cube look-ups of this vertex shader as six array layers (docs/notes/mali-cube-noseam.md), other words than Mesa's, whose reference this test pins; the ES 3.0 rows pin it"
+)]
 #[allow(non_snake_case)]
 fn uv_initial_struct_in_array_sampler2D_samplerCube_both() {
     gives_mesas_words("uv_initial_struct_in_array_sampler2D_samplerCube_both");

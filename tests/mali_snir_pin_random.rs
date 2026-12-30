@@ -299,6 +299,10 @@ fn swizzle_fragment_46() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "report-es2",
+    ignore = "in a build that reports ES 2.0 the shader NIR path leaves this program to the old walks: a sampler-state variant remaps the explicit level of its vertex look-up (the magnification switch, snir/product.rs); the ES 3.0 rows pin the path's words"
+)]
 fn texture_vertex_7() {
     gives_mesas_words("texture_vertex_7");
 }
@@ -309,6 +313,10 @@ fn texture_fragment_23() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "report-es2",
+    ignore = "in a build that reports ES 2.0 the shader NIR path leaves this program to the old walks: a sampler-state variant remaps the explicit level of its vertex look-up (the magnification switch, snir/product.rs); the ES 3.0 rows pin the path's words"
+)]
 fn texture_vertex_41() {
     gives_mesas_words("texture_vertex_41");
 }

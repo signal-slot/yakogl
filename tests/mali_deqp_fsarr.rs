@@ -201,7 +201,14 @@ fn refusals_pinned() {
     /* a refused reference is Mesa's words or a gap (printed) */
     for (name, refused) in REFUSED {
         let name = format!("deqp_fsarr_{name}");
-        changed.extend(mali_ref::unlowered_change(&name, &mali_ref::outcome(&name), mali_ref::Product::Equal, refused));
+        /* a build that reports ES 2.0 reads the cube look-ups of a vertex
+         * shader (the `_both` programs') as six array layers
+         * (docs/notes/mali-cube-noseam.md): other vertex words than Mesa's,
+         * so the fragment stage alone is compared there */
+        let layered = cfg!(feature = "report-es2") && mali_ref::Reference::load(&name).vs.contains("textureCube");
+        let got = mali_ref::outcome(&name)
+            .map(|d| d.into_iter().filter(|d| !layered || d.starts_with("fs")).collect::<Vec<String>>());
+        changed.extend(mali_ref::unlowered_change(&name, &got, mali_ref::Product::Equal, refused));
     }
     for name in DIFFERS {
         let name = format!("deqp_fsarr_{name}");

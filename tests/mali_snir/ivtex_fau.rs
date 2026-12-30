@@ -54,6 +54,10 @@ fn assert_byte_equal(name: &str) {
 /// `uniform_api.random.37`: `texture2D` and `textureCube` through a
 /// struct's two samplers, a `bvec2[5]` and a `bool`.
 #[test]
+#[cfg_attr(
+    feature = "report-es2",
+    ignore = "a build that reports ES 2.0 reads the cube look-ups of this vertex shader as six array layers (docs/notes/mali-cube-noseam.md), other words than Mesa's, whose reference this test pins; the ES 3.0 rows pin it"
+)]
 fn rand37_is_byte_equal() {
     assert_byte_equal("deqp_ivtex_rand37");
 }
@@ -62,6 +66,10 @@ fn rand37_is_byte_equal() {
 /// `bvec4` and `ivec3[3]` members, a `vec3[4]`, a `vec3` and a
 /// `samplerCube`.
 #[test]
+#[cfg_attr(
+    feature = "report-es2",
+    ignore = "a build that reports ES 2.0 reads the cube look-ups of this vertex shader as six array layers (docs/notes/mali-cube-noseam.md), other words than Mesa's, whose reference this test pins; the ES 3.0 rows pin it"
+)]
 fn rand72_is_byte_equal() {
     assert_byte_equal("deqp_ivtex_rand72");
 }
@@ -71,6 +79,10 @@ fn rand72_is_byte_equal() {
 /// differs, and only in FAU words: the reference is a members-set draw,
 /// not a different program.
 #[test]
+#[cfg_attr(
+    feature = "report-es2",
+    ignore = "a build that reports ES 2.0 reads the cube look-ups of both vertex shaders as six array layers (docs/notes/mali-cube-noseam.md), other words than Mesa's, whose reference this test pins; the ES 3.0 rows pin it"
+)]
 fn zero_reading_differs_in_uniform_words_only() {
     for name in NAMES {
         let d = differences(name, false);

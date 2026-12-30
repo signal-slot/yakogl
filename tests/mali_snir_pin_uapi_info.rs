@@ -65,6 +65,10 @@ fn gives_mesas_words(name: &str) {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "report-es2",
+    ignore = "a build that reports ES 2.0 reads the cube look-ups of this vertex shader as six array layers (docs/notes/mali-cube-noseam.md), other words than Mesa's, whose reference this test pins; the ES 3.0 rows pin it"
+)]
 fn array_in_struct_sampler2d_samplercube_both() {
     gives_mesas_words("array_in_struct_sampler2d_samplercube_both");
 }
@@ -115,11 +119,19 @@ fn multiple_basic_fragment() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "report-es2",
+    ignore = "a build that reports ES 2.0 reads the cube look-ups of this vertex shader as six array layers (docs/notes/mali-cube-noseam.md), other words than Mesa's, whose reference this test pins; the ES 3.0 rows pin it"
+)]
 fn nested_structs_arrays_sampler2d_samplercube_vertex() {
     gives_mesas_words("nested_structs_arrays_sampler2d_samplercube_vertex");
 }
 
 #[test]
+#[cfg_attr(
+    feature = "report-es2",
+    ignore = "a build that reports ES 2.0 reads the cube look-ups of this vertex shader as six array layers (docs/notes/mali-cube-noseam.md), other words than Mesa's, whose reference this test pins; the ES 3.0 rows pin it"
+)]
 fn unused_uniforms_sampler2d_samplercube_both() {
     gives_mesas_words("unused_uniforms_sampler2d_samplercube_both");
 }
