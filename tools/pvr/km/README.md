@@ -135,8 +135,8 @@ gate needs only the hashes, not the commit.
   with the knob on and one 1024x600 kick whose `frag_pr` is filled with
   fixed values: SPM scratch at `SC_GENERAL + 0xB000` (1,920,000 bytes), PR
   PBE pairs 0xE0..0xE7, EOT data 0xC8 (44 bytes) and `isp_zlsctl`
-  0x0000000200000034; `pds_pr_bgnd` stays zero (at placement 0, the
-  default, it is written into neither command), and the kick logs "render:
+  0x0000000200000034; `pds_pr_bgnd` stays zero (km_check sets no
+  placement, so it is 0 and the words go into neither command), and the kick logs "render:
   frag_pr filled (placement 0)" once. Both commands carry the SPM scratch flag (0x00080180) and the
   3D_PR differs from the 3D in 13 dwords: dw15 0xc8 (the PR EOT data),
   dw24/25 0x34/0x2 (ISP_ZLSCTL), dw30..44 the PBE words 0xE0..0xE7. Where

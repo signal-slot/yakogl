@@ -174,8 +174,8 @@ pub struct PvrRenderFragRegs {
 /// here, its ISP_ZLSCTL (dwords 24-25) from `isp_zlsctl` when that is not
 /// zero, and both commands carry `FRAG_FLAGS_SPMSCRATCHBUFFER`.
 /// `spm_scratch_*` and `eot_pds_data_bytes` are the backend's bookkeeping
-/// (no command word); `pds_pr_bgnd` reaches a command only at a probe
-/// placement (`cfg.pr_bgnd_placement`), not at the default.
+/// (no command word); `pds_pr_bgnd` goes where `cfg.pr_bgnd_placement` says
+/// ([`pr_bgnd_dw`]).
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct PvrRenderFragPr {
@@ -189,10 +189,9 @@ pub struct PvrRenderFragPr {
     /// The PR EOT program's PDS DATA segment: heap offset and bytes.
     pub eot_pds_data: u32,
     pub eot_pds_data_bytes: u32,
-    /// CR_PDS_PR_BGRND0/1/3: the PR background-object PDS. Written into
-    /// a command only at a probe placement (`cfg.pr_bgnd_placement`;
-    /// [`pr_bgnd_dw`] says into which and where); at
-    /// [`PR_BGND_PLACEMENT_NONE`], the default, not.
+    /// CR_PDS_PR_BGRND0/1/3: the PR background-object PDS. Written where
+    /// `cfg.pr_bgnd_placement` says ([`pr_bgnd_dw`]: into which command and
+    /// where); at [`PR_BGND_PLACEMENT_NONE`], nowhere.
     pub pds_pr_bgnd: [u64; 3],
     /// The 3D_PR's CR_ISP_ZLSCTL: the frame's with the depth/stencil stores
     /// on (src/pvr/pr_zs.rs, docs/notes/pvr-pr-zs.md). 0: the 3D's word.
@@ -225,9 +224,9 @@ impl PvrRenderFragPr {
 /// src/pvr/backend.rs's FRAG_FLAGS_GETVISRESULTS of the same flag set).
 const FRAG_FLAGS_SPMSCRATCHBUFFER: u32 = 0x0008_0000;
 
-/// `cfg.pr_bgnd_placement` (`CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT`
-/// 0, the default): neither command carries `frag_pr.pds_pr_bgnd`, every word
-/// is what it was before the option existed.
+/// `cfg.pr_bgnd_placement` (`CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT`)
+/// 0: neither command carries `frag_pr.pds_pr_bgnd`, every word is what it
+/// was before the option existed. Measured wrong with gl_test case 217.
 pub const PR_BGND_PLACEMENT_NONE: u32 = 0;
 /// Placement A (1): `pds_pr_bgnd` at dwords 64..=69 of both commands, just
 /// before `pds_bgnd` (70..=75): eight PBE slots of PBE_STRIDE_DW (30..=61),
@@ -247,7 +246,10 @@ pub const PR_BGND_PLACEMENT_C: u32 = 3;
 /// Placement D (4): the two triples swapped in both commands, `pds_bgnd` at
 /// dwords 64..=69 and `pds_pr_bgnd` at 70..=75: the order of Mesa's stream
 /// description (csbgen/rogue/kmd_stream.xml, CMD_FRAG: pds_bgnd, then
-/// pds_pr_bgnd).
+/// pds_pr_bgnd). Kconfig's default under the partial-render knob: gl_test
+/// case 217 gave the right picture
+/// (tools/cts/log/2026-12-30-am62p-gltest-08ae0984-pr-217/). Still open: an
+/// ordinary frame (no partial render) at D has not been measured.
 pub const PR_BGND_PLACEMENT_D: u32 = 4;
 
 /// The background slot of the 3D command: `pds_bgnd`'s first dword without a
@@ -275,7 +277,7 @@ pub struct PrBgndDw {
 /// Where the two commands of a kick with a filled `frag_pr` carry their
 /// background triples at placement `p`: the one description of every
 /// placement. [`PR_BGND_PLACEMENT_NONE`]'s, the words without the option,
-/// also for any value Kconfig's range refuses.
+/// are also those of any value Kconfig's range refuses.
 ///
 /// The firmware reads these words from RGXFWIF_CMD3D's register block, a DDK
 /// user-mode struct (rgx_fwif_client.h) that the vendored headers name only
@@ -283,8 +285,11 @@ pub struct PrBgndDw {
 /// driver/tools/offsetof pins no placement. A and B were measured on the
 /// AM62P (gl_test case 217, 2026-12-29, pull request #35104): the same wrong
 /// picture as at none, so the firmware does not read either as a background
-/// program. C and D are not measured. Dwords 62..=69 are zero without the
-/// option (past the four PBE slots, 30..=45, and before 70).
+/// program. C and D gave the right picture there (2026-12-30,
+/// tools/cts/log/2026-12-30-am62p-gltest-08ae0984-pr-217/); D is the default,
+/// C a diagnostic. An ordinary frame at D is not measured yet. Dwords 62..=69
+/// are zero at [`PR_BGND_PLACEMENT_NONE`] (past the four PBE slots,
+/// 30..=45, and before 70).
 pub const fn pr_bgnd_dw(p: u32) -> PrBgndDw {
     const fn at(clear: Option<usize>, load: Option<usize>) -> BgndDw {
         BgndDw { clear, load }
@@ -431,12 +436,12 @@ pub struct YdPvrRenderCfg {
     /// "Design: the firmware's partial render"). Without it every command
     /// and word is what it was without the knob.
     pub partial_render: u32,
-    /// A board probe under `partial_render`: where a filled `frag_pr`'s
+    /// Under `partial_render`: where a filled `frag_pr`'s
     /// `pds_pr_bgnd` goes in the 3D command and the 3D_PR
     /// ([`PR_BGND_PLACEMENT_NONE`] 0: not at all, [`PR_BGND_PLACEMENT_A`] 1,
     /// [`PR_BGND_PLACEMENT_B`] 2, [`PR_BGND_PLACEMENT_C`] 3,
     /// [`PR_BGND_PLACEMENT_D`] 4; [`pr_bgnd_dw`])
-    /// (`CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT`).
+    /// (`CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT`, default D).
     pub pr_bgnd_placement: u32,
 }
 
@@ -5536,14 +5541,14 @@ mod submit_tests {
         (d3, pr, t.cmds(FCCCB, t.r.fwo), t.cmds(GCCCB, t.r.gwo))
     }
 
-    /// G6 (pr-bgnd-knob): at placement none (the default, 0, and any value
-    /// out of Kconfig's range) a filled `frag_pr` builds G3's 3D_PR: no
+    /// G6 (pr-bgnd-knob): at placement none (0, and any value out of
+    /// Kconfig's range) a filled `frag_pr` builds G3's 3D_PR: no
     /// `pds_pr_bgnd` word anywhere, dwords 62..=69 zero, and both rings the
     /// bytes of a rig whose option was never set.
     #[test]
     fn g6_at_placement_none_the_3d_pr_is_todays() {
         let c = filled_frag_pr_bgnd();
-        assert_eq!(rig(1).r.cfg.pr_bgnd_placement, PR_BGND_PLACEMENT_NONE, "the rig's default");
+        assert_eq!(rig(1).r.cfg.pr_bgnd_placement, PR_BGND_PLACEMENT_NONE, "the rig's cfg sets none");
         let clear_only = BgndDw { clear: Some(70), load: None };
         let none = PrBgndDw { d3: clear_only, d3_pr: clear_only };
         assert_eq!(pr_bgnd_dw(PR_BGND_PLACEMENT_NONE), none);
