@@ -265,14 +265,15 @@ pub(super) struct Pieces<'a> {
 struct Open {
     /// The call ([`Calls::bodies`]).
     call: u32,
-    /// The first variable made in it, and the block it starts in.
+    /// The creation number (`Shader::next_var_number`) of the first
+    /// variable made in it, and the block it starts in.
     lo: u32,
     from: BlockId,
     /// How many of [`Tx::stmts`] and [`Tx::lowerps`] were made before it.
     stmts: usize,
     lowerps: usize,
     /// The variables made in the call's body, once that is built: the
-    /// first, one past the last.
+    /// first's creation number, one past the last's.
     body: Option<(u32, u32)>,
 }
 
@@ -2559,7 +2560,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if piece && self.pieces.open.is_none_or(|o| o.call != body || o.body.is_some()) {
             self.open_piece(body);
         }
-        let (vars_lo, lowerps_lo) = (self.b.sh.num_vars(), self.lowerps.len());
+        let (vars_lo, lowerps_lo) = (self.b.sh.next_var_number(), self.lowerps.len());
         /* `nir_lower_returns`' flag, false at the callee's top, before its
          * initializers (nir_lower_returns.c:220-224, `nir_before_impl`
          * after nir_lower_variable_initializers) */
@@ -2599,7 +2600,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
              * instructions go with the piece */
             self.lowerps.truncate(lowerps_lo);
             if let Some(o) = &mut self.pieces.open {
-                o.body = Some((vars_lo, self.b.sh.num_vars()));
+                o.body = Some((vars_lo, self.b.sh.next_var_number()));
             }
             /* a call of nothing after its body ends here */
             if self.pieces.bodies.get(body as usize).is_none_or(|b| b.end <= b.tail) {
@@ -2648,7 +2649,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         self.b.sh.piece_open();
         self.pieces.open = Some(Open {
             call,
-            lo: self.b.sh.num_vars(),
+            lo: self.b.sh.next_var_number(),
             from: self.block,
             stmts: self.stmts.len(),
             lowerps: self.lowerps.len(),
@@ -2713,23 +2714,28 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             return Ok(());
         };
         /* a body of no record lowers nothing */
-        let hi = if (call as usize) < pieces.bodies.len() { self.b.sh.num_vars() } else { lo };
+        let hi = if (call as usize) < pieces.bodies.len() { self.b.sh.next_var_number() } else { lo };
         let body = body.map_or((hi, hi), |(a, b)| (a.clamp(lo, hi), b.clamp(lo, hi)));
         /* of the variables made in the body, those left; of those made
-         * around it, those not left */
+         * around it, those not left: each by its creation number, which
+         * says when it was made (its place in the table does not) */
         pieces.left.truncate(0);
         for (l, v) in self.locals.iter().enumerate() {
-            if v.is_none() || !(lo..hi).contains(&v.0) {
+            if v.is_none() {
+                continue;
+            }
+            let n = self.b.sh.var_number(*v);
+            if !(lo..hi).contains(&n) {
                 continue;
             }
             let own = pieces.owner.get(l) == Some(&call);
-            let listed = if (body.0..body.1).contains(&v.0) {
+            let listed = if (body.0..body.1).contains(&n) {
                 !own
             } else {
                 own && self.roles.get(l).is_some_and(|r| matches!(r, Role::Param | Role::Return))
             };
             if listed {
-                pieces.left.push(self.arena, v.0).map_err(oom)?;
+                pieces.left.push(self.arena, n).map_err(oom)?;
             }
         }
         let held = match self.b.cursor {

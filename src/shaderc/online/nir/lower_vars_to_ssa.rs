@@ -812,6 +812,9 @@ pub struct Closing {
     /// The value of the last store met, and that store's block.
     cur: DefId,
     cur_block: BlockId,
+    /// Where the variable lies in the shader's table, once a `deref_var`
+    /// of it is met: the table is by creation number.
+    var: VarId,
 }
 
 /// [`Closing::state`]: no `deref_var` met; lowered by the piece; left to
@@ -836,6 +839,12 @@ const LEFT: u8 = 2;
 /// store's iterated dominance frontier is strictly dominated by it, so
 /// the phi builder's walk up from the load meets the store's def first).
 /// Every other variable stays for the whole pass; it is never a refusal.
+///
+/// The variables are named by their creation numbers
+/// (`Shader::var_number`), here and in `body` and `listed`: a piece is the
+/// variables made between two moments of the translation, wherever each
+/// lies in the shader's table. `[lo, hi)` is `Shader::next_var_number` at
+/// the piece's two ends.
 ///
 /// `body` is the part of `[lo, hi)` made in the call's body, where every
 /// variable is the piece's but those in `listed`, which the caller knows
@@ -873,7 +882,8 @@ pub fn lower_closed<'a>(
     }
     room.truncate(0);
     room.reserve(sh.arena, (hi - lo) as usize).map_err(oos)?;
-    let unmet = Closing { state: UNMET, cross: false, stores: 0, cur: DefId::NONE, cur_block: BlockId::NONE };
+    let unmet =
+        Closing { state: UNMET, cross: false, stores: 0, cur: DefId::NONE, cur_block: BlockId::NONE, var: VarId::NONE };
     for _ in lo..hi {
         room.push(sh.arena, unmet).map_err(oos)?;
     }
@@ -886,10 +896,15 @@ pub fn lower_closed<'a>(
             vs[(v - lo) as usize].state = if (body.0..body.1).contains(&v) { LEFT } else { UNMET };
         }
     }
-    /* a variable of the piece by its `deref_var` */
+    /* a variable of the piece by its `deref_var`: its place in the
+     * piece's table, which is by creation number */
     let var_of = |sh: &Shader, d: InstrId| -> Option<usize> {
         let dr = deref::deref(sh, d);
-        (dr.deref_type == DerefType::Var && (lo..hi).contains(&dr.var.0)).then(|| (dr.var.0 - lo) as usize)
+        if dr.deref_type != DerefType::Var {
+            return None;
+        }
+        let n = sh.var_number(dr.var);
+        (lo..hi).contains(&n).then(|| (n - lo) as usize)
     };
     let leave = |v: &mut Closing| v.state = LEFT;
     /* which variables: every one starts lowered at its first deref and is
@@ -905,9 +920,10 @@ pub fn lower_closed<'a>(
                 Kind::Deref(_) => {
                     if let Some(k) = var_of(sh, i) {
                         derefs += 1;
+                        let var = deref::deref(sh, i).var;
+                        vs[k].var = var;
                         if vs[k].state == UNMET {
-                            vs[k].state =
-                                if sh.var(VarId(lo + k as u32)).mode == mode::FUNCTION_TEMP { LOWERED } else { LEFT };
+                            vs[k].state = if sh.var(var).mode == mode::FUNCTION_TEMP { LOWERED } else { LEFT };
                         }
                         /* read by a load, written by a store, nothing else */
                         let d = sh.instr(i).def;
@@ -989,9 +1005,10 @@ pub fn lower_closed<'a>(
         return Ok(());
     }
     let mut any = false;
-    for (k, v) in vs.iter_mut().enumerate() {
+    for v in vs.iter_mut() {
         if v.state == LOWERED {
-            sh.vars[lo as usize + k].driver_location = CLOSED;
+            /* lowered only from a `deref_var` met, which gave its place */
+            sh.vars[v.var.ix()].driver_location = CLOSED;
             any = true;
         }
         v.cur = DefId::NONE;
@@ -1082,9 +1099,10 @@ mod tests {
             let out = var(&mut sh, mode::SHADER_OUT, 4, 1, "gl_Position");
             let u = var(&mut sh, mode::UNIFORM, 4, 1, "u");
             if piece {
+                sh.number_vars().unwrap();
                 sh.piece_open();
             }
-            let lo = sh.num_vars();
+            let lo = sh.next_var_number();
             let a = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "a");
             let m = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "m");
             let e = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "e");
@@ -1115,14 +1133,15 @@ mod tests {
             let d = b.deref_var(out).unwrap();
             store(&mut b, d, s, 4, 0xf);
             if piece {
-                let hi = sh.num_vars();
+                let hi = sh.next_var_number();
                 let mut room = AVec::new();
+                let listed = [sh.var_number(k)];
                 super::lower_closed(
                     &mut sh,
                     (lo, hi),
                     (lo, hi),
                     start,
-                    &[k.0],
+                    &listed,
                     &|_| false,
                     &mut |_, _| true,
                     &mut room,
@@ -1136,6 +1155,7 @@ mod tests {
                 assert_eq!(text.matches("@store_deref").count(), 3, "a's store is gone:\n{text}");
                 assert_eq!(text.matches("@load_deref").count(), 4, "a's loads are movs:\n{text}");
             }
+            sh.vars_to_creation_order().unwrap();
             assert!(lower_vars_to_ssa(&mut sh).unwrap());
             sh.validate("nir_lower_vars_to_ssa");
             remove_dead_variables(&mut sh, mode::FUNCTION_TEMP).unwrap();
@@ -1144,6 +1164,174 @@ mod tests {
         let whole = built(false);
         assert!(whole.contains("mov") && !whole.contains("function_temp"), "{whole}");
         assert_eq!(built(true), whole);
+    }
+
+    /// The variables of `sh`, whose translation is open, moved within the
+    /// table: the one at `k` to `to[k]`, with its creation number, and
+    /// every instruction that names it follows. What a table whose entries
+    /// are not taken in the order the variables are made in looks like.
+    fn moved(sh: &mut Shader, to: &[u32]) {
+        use super::super::{Deref, Kind};
+        let vars: std::vec::Vec<_> = sh.vars.iter().copied().collect();
+        let numbers: std::vec::Vec<u32> = sh.numbers.of.iter().copied().collect();
+        assert_eq!((vars.len(), numbers.len()), (to.len(), to.len()));
+        for (k, &t) in to.iter().enumerate() {
+            sh.vars[t as usize] = vars[k];
+            sh.numbers.of[t as usize] = numbers[k];
+        }
+        for ins in sh.instrs.as_mut_slice() {
+            if let Kind::Deref(Deref { var: v, .. }) | Kind::Intrinsic { name: v, .. } = &mut ins.kind {
+                if let Some(&t) = to.get(v.ix()) {
+                    *v = VarId(t);
+                }
+            }
+        }
+    }
+
+    /// The step at a translation's end (`Shader::vars_to_creation_order`)
+    /// puts the variables where their creation numbers say and takes every
+    /// `deref_var` and every intrinsic's `name` along: of a shader whose
+    /// variables were moved about the table ([`moved`]) it gives back the
+    /// shader as it was built, and the numbers are dropped. A table in the
+    /// order already is left as it is. The case is made up.
+    #[test]
+    fn the_creation_order_step_gives_back_a_shader_whose_variables_were_moved() {
+        use super::super::Kind;
+        const MADE: [&str; 5] = ["gl_Position", "u", "a", "idle", "c"];
+        fn names<'a>(sh: &Shader<'_, 'a>) -> std::vec::Vec<&'a str> {
+            (0..sh.num_vars()).map(|v| sh.var(VarId(v)).name).collect()
+        }
+        fn built(to: Option<&[u32]>) -> std::string::String {
+            let mut buf = vec![0u8; 1 << 20];
+            let arena = Arena::new(&mut buf);
+            let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
+            /* one made before the translation opens takes the first number */
+            let out = var(&mut sh, mode::SHADER_OUT, 4, 1, "gl_Position");
+            sh.number_vars().unwrap();
+            let u = var(&mut sh, mode::UNIFORM, 4, 1, "u");
+            let a = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "a");
+            /* named by no instruction */
+            let idle = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "idle");
+            let c = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "c");
+            assert_eq!([out, u, a, idle, c].map(|v| sh.var_number(v)), [0, 1, 2, 3, 4]);
+            assert_eq!(sh.next_var_number(), 5);
+            let at = sh.after_impl();
+            let mut b = Builder::at(&mut sh, at);
+            let d = b.deref_var(u).unwrap();
+            let mut x = load(&mut b, d, 4);
+            for v in [c, a, c] {
+                let d = b.deref_var(v).unwrap();
+                store(&mut b, d, x, 4, 0xf);
+                let d = b.deref_var(v).unwrap();
+                x = load(&mut b, d, 4);
+            }
+            let d = b.deref_var(out).unwrap();
+            store(&mut b, d, x, 4, 0xf);
+            /* an intrinsic's `name` (nir_lower_io's; any intrinsic here) */
+            let named = sh.block_last_instr(sh.start_block());
+            let Kind::Intrinsic { name, .. } = &mut sh.instr_mut(named).kind else { panic!("the last store") };
+            *name = c;
+            let as_built = printed(&mut sh);
+            if let Some(to) = to {
+                moved(&mut sh, to);
+                let stays = to.iter().enumerate().all(|(k, &t)| k == t as usize);
+                assert_eq!(names(&sh) == MADE, stays, "the moved variables lie in another order");
+                assert_eq!(sh.var(VarId(to[c.ix()])).name, "c");
+                assert_eq!(sh.var_number(VarId(to[c.ix()])), 4, "a variable keeps its number where it lies");
+                assert_eq!(sh.next_var_number(), 5);
+            }
+            sh.vars_to_creation_order().unwrap();
+            assert!(!sh.numbers.open && sh.numbers.of.is_empty(), "the numbers are dropped");
+            let Kind::Intrinsic { name, .. } = sh.instr(named).kind else { panic!("the last store") };
+            assert_eq!((name, sh.var(name).name), (c, "c"), "the intrinsic's name follows its variable");
+            assert_eq!(names(&sh), MADE, "the table in the order they were made in");
+            sh.validate("the creation order");
+            let text = printed(&mut sh);
+            assert_eq!(text, as_built, "the shader as it was built");
+            text
+        }
+        let whole = built(None);
+        /* a cycle of all five, one of three beside two that stay, two
+         * swaps, and the identity */
+        for to in [[1, 2, 3, 4, 0], [3, 1, 0, 2, 4], [4, 2, 1, 3, 0], [0, 1, 2, 3, 4]] {
+            assert_eq!(built(Some(&to)), whole, "{to:?}");
+        }
+    }
+
+    /// A piece is the variables made between two moments, by their
+    /// creation numbers, wherever they lie in the table: with the piece's
+    /// variables moved among the others' ([`moved`]) before it closes,
+    /// `lower_closed` lowers the same ones (`p` and `a`, not `t`, `r` or
+    /// the uniform that now lies between them), and after the step at the
+    /// translation's end the whole pass makes the shader it makes alone.
+    /// The case is made up.
+    #[test]
+    fn a_piece_is_its_creation_numbers_wherever_its_variables_lie() {
+        use super::super::remove_dead_variables::remove_dead_variables;
+        use crate::shaderc::online::arena::AVec;
+        fn built(piece: Option<&[u32]>) -> std::string::String {
+            let mut buf = vec![0u8; 1 << 20];
+            let arena = Arena::new(&mut buf);
+            let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
+            sh.number_vars().unwrap();
+            let out = var(&mut sh, mode::SHADER_OUT, 4, 1, "gl_Position");
+            let u = var(&mut sh, mode::UNIFORM, 4, 1, "u");
+            sh.piece_open();
+            let lo = sh.next_var_number();
+            let t = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "t");
+            let p = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "p");
+            let body = sh.next_var_number();
+            let a = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "a");
+            let r = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "r");
+            let hi = sh.next_var_number();
+            let (at, start) = (sh.after_impl(), sh.start_block());
+            let mut b = Builder::at(&mut sh, at);
+            let d = b.deref_var(u).unwrap();
+            let mut x = load(&mut b, d, 4);
+            for v in [t, p, a, r] {
+                let d = b.deref_var(v).unwrap();
+                store(&mut b, d, x, 4, 0xf);
+                let d = b.deref_var(v).unwrap();
+                x = load(&mut b, d, 4);
+            }
+            let d = b.deref_var(out).unwrap();
+            store(&mut b, d, x, 4, 0xf);
+            if let Some(to) = piece {
+                let listed = [sh.var_number(p), sh.var_number(r)];
+                moved(&mut sh, to);
+                let mut room = AVec::new();
+                super::lower_closed(
+                    &mut sh,
+                    (lo, hi),
+                    (body, hi),
+                    start,
+                    &listed,
+                    &|_| false,
+                    &mut |_, _| true,
+                    &mut room,
+                )
+                .unwrap();
+                let text = printed(&mut sh);
+                for gone in ["deref_var &p ", "deref_var &a "] {
+                    assert!(!text.contains(gone), "{gone}is the piece's:\n{text}");
+                }
+                for left in ["deref_var &t ", "deref_var &r "] {
+                    assert_eq!(text.matches(left).count(), 2, "{left}stays:\n{text}");
+                }
+                assert_eq!(text.matches("deref_var &u ").count(), 1, "u is not the piece's:\n{text}");
+            }
+            sh.vars_to_creation_order().unwrap();
+            assert!(lower_vars_to_ssa(&mut sh).unwrap());
+            sh.validate("nir_lower_vars_to_ssa");
+            remove_dead_variables(&mut sh, mode::FUNCTION_TEMP).unwrap();
+            printed(&mut sh)
+        }
+        let whole = built(None);
+        /* the piece's variables at the table's start in reverse, the
+         * uniform between them; and each where it was made */
+        for to in [[5, 2, 4, 3, 1, 0], [0, 1, 2, 3, 4, 5]] {
+            assert_eq!(built(Some(&to)), whole, "{to:?}");
+        }
     }
 
     /// Around the body of a piece's call only the variables the caller
@@ -1165,12 +1353,13 @@ mod tests {
             let out = var(&mut sh, mode::SHADER_OUT, 4, 1, "gl_Position");
             let u = var(&mut sh, mode::UNIFORM, 4, 1, "u");
             if piece {
+                sh.number_vars().unwrap();
                 sh.piece_open();
             }
-            let lo = sh.num_vars();
+            let lo = sh.next_var_number();
             let t = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "t");
             let p = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "p");
-            let body = sh.num_vars();
+            let body = sh.next_var_number();
             let a = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "a");
             let r = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "r");
             let (at, start) = (sh.after_impl(), sh.start_block());
@@ -1186,9 +1375,9 @@ mod tests {
             let d = b.deref_var(out).unwrap();
             store(&mut b, d, x, 4, 0xf);
             if piece {
-                let hi = sh.num_vars();
+                let hi = sh.next_var_number();
                 let mut room = AVec::new();
-                let listed = [p.0, r.0];
+                let listed = [sh.var_number(p), sh.var_number(r)];
                 super::lower_closed(
                     &mut sh,
                     (lo, hi),
@@ -1208,6 +1397,7 @@ mod tests {
                     assert_eq!(text.matches(left).count(), 2, "{left}stays:\n{text}");
                 }
             }
+            sh.vars_to_creation_order().unwrap();
             assert!(lower_vars_to_ssa(&mut sh).unwrap());
             sh.validate("nir_lower_vars_to_ssa");
             remove_dead_variables(&mut sh, mode::FUNCTION_TEMP).unwrap();
@@ -1229,9 +1419,10 @@ mod tests {
             let out = var(&mut sh, mode::SHADER_OUT, 4, 1, "gl_Position");
             let u = var(&mut sh, mode::UNIFORM, 4, 1, "u");
             if piece {
+                sh.number_vars().unwrap();
                 sh.piece_open();
             }
-            let lo = sh.num_vars();
+            let lo = sh.next_var_number();
             let a = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "a");
             let (at, start) = (sh.after_impl(), sh.start_block());
             let mut b = Builder::at(&mut sh, at);
@@ -1244,12 +1435,13 @@ mod tests {
             let d = b.deref_var(out).unwrap();
             store(&mut b, d, y, 4, 0xf);
             if piece {
-                let hi = sh.num_vars();
+                let hi = sh.next_var_number();
                 let mut room = AVec::new();
                 super::lower_closed(&mut sh, (lo, hi), (lo, hi), start, &[], &|_| false, &mut |_, _| true, &mut room)
                     .unwrap();
                 assert!(!printed(&mut sh).contains("deref_var &a "));
             }
+            sh.vars_to_creation_order().unwrap();
             assert!(lower_vars_to_ssa(&mut sh).unwrap());
             remove_dead_variables(&mut sh, mode::FUNCTION_TEMP).unwrap();
             printed(&mut sh)
@@ -1267,8 +1459,9 @@ mod tests {
         let arena = Arena::new(&mut buf);
         let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
         let u = var(&mut sh, mode::UNIFORM, 4, 1, "u");
+        sh.number_vars().unwrap();
         sh.piece_open();
-        let lo = sh.num_vars();
+        let lo = sh.next_var_number();
         let a = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "a");
         let e = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "e");
         let (at, start) = (sh.after_impl(), sh.start_block());
@@ -1281,7 +1474,7 @@ mod tests {
         load(&mut b, d, 4);
         let d = b.deref_var(e).unwrap();
         load(&mut b, d, 4);
-        let hi = sh.num_vars();
+        let hi = sh.next_var_number();
         let mut room = AVec::new();
         super::lower_closed(&mut sh, (lo, hi), (lo, hi), start, &[], &|_| false, &mut |_, _| true, &mut room).unwrap();
         let at = sh.after_impl();
