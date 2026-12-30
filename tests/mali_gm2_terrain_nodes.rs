@@ -59,11 +59,11 @@ const TOO_MANY: &str = "more than 2048 IR values (or 1536 instructions";
 const TOO_MANY: &str = "the scratch arena ran out";
 
 /// Steps of [`chain`] past that capacity: the old walks' node table holds
-/// fewer than 200 steps; the path's scratch arena holds 400 and not 600.
+/// fewer than 200 steps; the path's scratch arena holds 600 and not 700.
 #[cfg(not(mali_snir))]
 const TOO_LONG: usize = 200;
 #[cfg(mali_snir)]
-const TOO_LONG: usize = 600;
+const TOO_LONG: usize = 750;
 
 const VS: &str = "attribute vec4 a_pos;\nattribute vec4 a_x;\nvarying mediump vec4 x;\n\
                   void main(void)\n{\n    x = a_x;\n    gl_Position = a_pos;\n}\n";
