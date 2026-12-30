@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-am62p-gltest-b1f028f3: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=gltest
+commit=b1f028f3d4d8aefde5d08e9c19dda7e99f681703
+date=2026-12-30
+result=cases
+scope=gl_test cases 196-205; GPU resets in the run: 0
