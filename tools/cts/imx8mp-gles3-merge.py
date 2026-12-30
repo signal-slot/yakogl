@@ -62,7 +62,8 @@ line says which (--check: stdout; --notpass, --totals: stderr). --table wins and
            An entry whose record is complete but ended short of its mustpass for a named, deterministic cause
            (verdict=done_stopped, resets absent or 0, cases without a result) passes only when --causes declares
            it in an `accepted-shortfall<TAB>eNN<TAB><family><TAB><sha8><TAB><reason; issue>` row whose sha8 is
-           the campaign commit (a row of another commit does not apply). --check prints `accepted shortfall: eNN
+           the campaign commit (a row of another commit does not apply; an entry may have one row per commit,
+           a second row of the same entry and commit is refused). --check prints `accepted shortfall: eNN
            (<family>): ...` for it and the OK line names it. A declared entry without a record, with a clean
            done (the row is stale) or with another verdict fails; so does a malformed declaration row.
            A row whose fields are all '-' (board.sh tally's row for an entry a TREE_ROWS slice did not run)
@@ -349,7 +350,7 @@ def read_rows(path, problems=None):
 class Merge:
     def __init__(self, table, per, dirs, causes=(), declared=None):
         self.table, self.per = table, per
-        self.declared_all = dict(declared or {})   # entry -> (family, sha8, reason) of accepted-shortfall rows
+        self.declared_all = dict(declared or {})   # (entry, sha8) -> (family, sha8, reason) of accepted-shortfall rows
         self.declared = {}     # the declarations of the campaign commit (set once the commits are read)
         self.accepted = {}     # entry -> (family, verdict, rc, reason) of an accepted shortfall
         self.causes = list(causes)   # (cause id, glob) of the event ids of the cause map
@@ -375,7 +376,7 @@ class Merge:
             if i not in self.rec:      # no input has a real row: a no-record entry
                 self.rec[i] = dict(dir=d, tally=None, names=[], outside=0, crc=0, units=0)
         if known:
-            self.declared = {i: v for i, v in self.declared_all.items() if same_commit(v[1], known[0])}
+            self.declared = shortfalls_of(self.declared_all, known[0])
         self.check_verdicts()
         self.listed = {}
         for i in sorted(self.rec):
@@ -624,8 +625,9 @@ SHORTFALL_ID = 'accepted-shortfall'          # cause-map id of a declared shortf
 
 
 def load_shortfalls(path, problems):
-    """{entry: (family, sha8, reason)} of the accepted-shortfall rows of an imx8mp-gles3-causes.tsv
-    ('accepted-shortfall<TAB>eNN<TAB>family<TAB>sha8<TAB>reason'); a malformed row is a problem."""
+    """{(entry, sha8): (family, sha8, reason)} of the accepted-shortfall rows of an imx8mp-gles3-causes.tsv
+    ('accepted-shortfall<TAB>eNN<TAB>family<TAB>sha8<TAB>reason'); a malformed row is a problem, as is a second
+    row of one entry and commit (sha8s of which one is a prefix of the other)."""
     out = {}
     if not (path and os.path.isfile(path)):
         return out
@@ -639,11 +641,16 @@ def load_shortfalls(path, problems):
                 path, n, SHORTFALL_ID, SHORTFALL_ID))
             continue
         i = int(m.group(1))
-        if i in out:
-            problems.append('%s:%d: e%d is declared twice' % (path, n, i))
+        if any(j == i and same_commit(f[3], sha) for j, sha in out):
+            problems.append('%s:%d: e%d is declared twice for commit %s' % (path, n, i, f[3]))
             continue
-        out[i] = (f[2], f[3], f[4].strip())
+        out[i, f[3]] = (f[2], f[3], f[4].strip())
     return out
+
+
+def shortfalls_of(rows, commit):
+    """{entry: (family, sha8, reason)} of load_shortfalls rows that are of `commit`."""
+    return {i: v for (i, sha), v in rows.items() if same_commit(sha, commit)}
 
 
 def load_causes(path):
@@ -965,6 +972,21 @@ def selftest():
         X = slice_('mixed', c2, [(2, entries[2], 5, 5, 0, 0, 0, 0, '-')])             # other commit
         base_args = ['--table', table, '--mustpass', must]
         table_l = load_table(table)
+
+        # accepted-shortfall rows are keyed by entry and commit
+        def shortfall_rows(name, *shas):
+            p = os.path.join(root, name)
+            with open(p, 'w') as fh:
+                fh.write(''.join('accepted-shortfall\te1\tfam-%d\t%s\treason\n' % (k, s) for k, s in enumerate(shas)))
+            probs = []
+            return load_shortfalls(p, probs), probs
+        rows, probs = shortfall_rows('two.tsv', c1[:8], c2[:8])
+        expect('shortfall rows: two commits of one entry are both kept, each applying to its own commit',
+               not probs and shortfalls_of(rows, c1)[1][0] == 'fam-0' and shortfalls_of(rows, c2)[1][0] == 'fam-1')
+        for name, shas in (('rep.tsv', (c1[:8], c1[:8])), ('rep40.tsv', (c1[:8], c1))):
+            rows, probs = shortfall_rows(name, *shas)
+            expect('shortfall rows: a repeat of one entry and commit (%s) is refused' % name,
+                   len(rows) == 1 and len(probs) == 1 and 'e1 is declared twice for commit' in probs[0])
 
         rc, out, _ = call(*base_args, '--check', '--partial', A, B)
         expect('check --partial accepts disjoint slices of one commit (full and 8-char hash)', rc == 0)

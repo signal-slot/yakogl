@@ -32,6 +32,7 @@ dEQP-GLES3.functional.texture.filtering.3d.combinations.nearest_*
 dEQP-GLES3.functional.texture.filtering.2d.*
 T
 run() { python3 -I "$tool" "$@" --causes "$tmp/c.tsv" --table "$tmp/t.txt"; }
+run_two() { python3 -I "$tool" "$@" --causes "$tmp/two.tsv" --table "$tmp/t.txt"; }
 
 # One WDOG1 line and one Hang line, as imx8mp-gles3-slice.py writes them.
 mkdir "$tmp/slice"
@@ -98,6 +99,16 @@ out=$(python3 -I "$tool" "$mp" --causes "$mp/causes.tsv" --table "$mp/table.txt"
 grep -q "^Stop${T}e00${T}gc-made-up-stop${T}" <<<"$out" || fail "stop not mapped: $out"
 grep -q "^WDOG1${T}e01${T}gc-made-up-recover${T}" <<<"$out" || fail "reset not mapped: $out"
 grep -q "^WDOG1${T}e02${T}unclassified${T}" <<<"$out" || fail "unmapped reset: $out"
+# One entry declared for two commits: the row of the commit the slice names; a slice naming none takes both; a
+# commit with no row leaves the stop unclassified.
+printf 'accepted-shortfall\te00\tgc-stop-old\t5b091df8\tr\naccepted-shortfall\te00\tgc-stop-new\t622b54b4\tr\n' > "$tmp/two.tsv"
+stop="board.sh x2 e00 rc=4 verdict=done_stopped boot=kexec-dev resets=0 back_after=1s"
+for c in 5b091df8:gc-stop-old 622b54b4:gc-stop-new 0123abcd:unclassified none:gc-stop-old,gc-stop-new; do
+  mkdir "$tmp/two-${c%:*}"
+  { [ "${c%:*}" = none ] || echo "commit ${c%:*}"; echo "$stop"; } > "$tmp/two-${c%:*}/README.md"
+  out=$(run_two "$tmp/two-${c%:*}") || fail "two commits of e00 (${c%:*})"
+  [ "$(cut -f1-3 <<<"$out")" = "Stop${T}e00${T}${c#*:}" ] || fail "two commits of e00 (${c%:*}): $out"
+done
 # Refusals: an entry outside the table, a missing README, a malformed map line, no argument.
 printf -- '- Hang: e04: x\n' > "$tmp/o.md"
 if run "$tmp/o.md" >/dev/null 2>&1; then fail "entry outside the table accepted"; fi
