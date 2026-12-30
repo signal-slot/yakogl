@@ -21,10 +21,13 @@ GITHUB_SERVER_URL, GITHUB_API_URL). It
    its commit and this one; for a scheduled or dispatched run (GITHUB_EVENT_NAME)
    the last green one of those events: a green push run of the gate ran only
    the rows its landings reached and no clippy row (docs/ci.md, section 10);
-3. comments on the open issue labelled LABEL when there is one (the red
-   episode already has its issue), and opens one titled `main red: <rows>`,
-   labelled LABEL and `bug` (the farm takes an open `bug` issue as a fix task,
-   CONTRIBUTING.md), otherwise.
+3. opens an issue titled `main red: <rows>`, labelled LABEL and `bug` (the
+   farm takes an open `bug` issue as a fix task, CONTRIBUTING.md), when no
+   open issue labelled LABEL exists (the red episode has none yet);
+4. on the open one, comments, unless a report already written there (a
+   comment, or the issue's body) is of a run that failed the same way: then
+   it adds nothing and updates that report's last lines, the newest run and
+   how many runs failed that way (key_of, MARK, TALLY).
 
 One notice per red episode: the new issue is it. A comment names nobody, and
 every `@` taken from a commit or a log is defused, so no text of a run
@@ -39,6 +42,7 @@ which check.sh's log does not list: those rows never started or were cut
 while running. Any other job status does nothing.
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -54,6 +58,13 @@ BRANCH = "main"
 FULL_EVENTS = ("schedule", "workflow_dispatch")  # the gate's runs of every row
 TITLE_ROWS = 3  # rows named in the title; the body names them all
 MAX_COMMITS = 100
+# What the script writes into its own reports to know them again: MARK is the
+# first line (a quote of it is not: a quote starts with `> `), TALLY the last
+# two. Only a report of AUTHOR, whose token the workflow's is, is ever edited.
+AUTHOR = "github-actions[bot]"
+MARK = re.compile(r"\A<!-- red-main-issue key=(?P<key>[0-9a-f]{64}) -->")
+TALLY = re.compile(r"<!-- red-main-tally runs=(?P<runs>\d+) last=(?P<last>\d+) -->\r?\n"
+                   r"Runs that failed this way: \d+\.(?P<newest>[^\r\n]*)")
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 # report_row of tools/check.sh: a failed row, a row with warnings, a gap.
 FAIL = re.compile(r"^FAIL  (?P<label>.+?)(?P<warn>: \d+ warning\(s\))? \[[0-9?]+s\]$")
@@ -205,12 +216,12 @@ class Api:
         return out
 
     def open_issue(self):
-        """The number of the open issue labelled LABEL (the oldest), or None."""
+        """The open issue labelled LABEL (the oldest), or None."""
         got = self.http("GET", self.r("/issues"),
                         {"labels": LABEL, "state": "open", "per_page": 100,
                          "sort": "created", "direction": "asc"}) or []
         issues = [i for i in got if "pull_request" not in i]
-        return issues[0]["number"] if issues else None
+        return issues[0] if issues else None
 
     def ensure_label(self):
         if self.http("GET", self.r(f"/labels/{LABEL}")) is None:
@@ -224,6 +235,22 @@ class Api:
 
     def comment(self, number, body):
         self.http("POST", self.r(f"/issues/{number}/comments"), body={"body": body})
+
+    def comments(self, number):
+        """Every comment of the issue, oldest first; None when not readable."""
+        out, page = [], 1
+        while True:
+            got = self.http("GET", self.r(f"/issues/{number}/comments"), {"per_page": 100, "page": page})
+            if not isinstance(got, list):
+                return None
+            out += got
+            if len(got) < 100:
+                return out
+            page += 1
+
+    def edit(self, rest, body):
+        """Replaces the body of an issue or comment; False when it is gone."""
+        return self.http("PATCH", self.r(rest), body={"body": body}) is not None
 
 
 def title_of(fails, gaps, steps):
@@ -316,6 +343,84 @@ def body_of(env, fails, gaps, summary, steps, green, commits, log_found):
     return quiet("\n".join(out))
 
 
+def key_of(workflow, cut, fails, gaps, steps, log_found):
+    """The way a run failed: its workflow, whether it was cut at the limit, and
+    the failed rows, gaps or failed steps it names (a row's count of warnings
+    aside). None when the run names nothing to compare: such a run is never
+    taken for another."""
+    if not (fails or gaps or steps or (cut and log_found)):
+        return None
+    rows = {re.sub(r": \d+ warning\(s\)$", ": warnings", f) for f in fails}
+    way = [workflow, cut, sorted(rows), sorted(set(gaps)), sorted(set(steps))]
+    return hashlib.sha256(json.dumps(way).encode()).hexdigest()
+
+
+def tally_of(env, runs):
+    run_url = f"{env['server']}/{env['repo']}/actions/runs/{env['run_id']}"
+    return (f"<!-- red-main-tally runs={runs} last={env['run_id']} -->\n"
+            f"Runs that failed this way: {runs}. Newest: {run_url} at {env['sha'][:12]}.")
+
+
+def counted(text, env):
+    """The report `text` with this run counted in: itself when it already names
+    this run as its newest. A run older than the newest one (it ended later) is
+    counted and does not replace it."""
+    found = list(TALLY.finditer(text))
+    if not found:  # edited away: the report itself was one run
+        return f"{text}\n\n{tally_of(env, 2)}"
+    m = found[-1]
+    runs, last, run_id = int(m["runs"]) + 1, int(m["last"]), int(env["run_id"])
+    if run_id == last:
+        return text
+    if run_id > last:
+        new = tally_of(env, runs)
+    else:
+        new = (f"<!-- red-main-tally runs={runs} last={last} -->\n"
+               f"Runs that failed this way: {runs}.{m['newest']}")
+    return text[:m.start()] + new + text[m.end():]
+
+
+def earlier_report(api, issue, key):
+    """The script's own report of this way of failing on the open issue, as
+    (the path that edits it, its body): the newest such comment, else the
+    issue's body. None when there is none or the comments cannot be read."""
+    try:
+        comments = api.comments(issue["number"])
+    except (Exception, SystemExit) as e:  # http() exits on an HTTP error
+        print(f"red_main_issue: the comments cannot be read: {e}")
+        return None
+    if comments is None:
+        return None
+    reports = [(f"/issues/comments/{c.get('id')}", c) for c in reversed(comments)]
+    reports.append((f"/issues/{issue['number']}", issue))
+    for path, report in reports:
+        body = report.get("body") or ""
+        m = MARK.match(body)
+        if m and m["key"] == key and (report.get("user") or {}).get("login") == AUTHOR:
+            return path, body
+    return None
+
+
+def update(api, issue, key, env):
+    """Counts this run in an earlier report of the same way of failing; a line
+    saying so, or None when the run still needs a comment of its own."""
+    found = earlier_report(api, issue, key)
+    if found is None:
+        return None
+    path, body = found
+    new = counted(body, env)
+    number = issue["number"]
+    if new == body:
+        return f"this run is already counted on the open {LABEL} issue #{number}"
+    try:
+        if not api.edit(path, new):
+            return None
+    except (Exception, SystemExit) as e:
+        print(f"red_main_issue: the earlier report cannot be updated: {e}")
+        return None
+    return f"updated the report of the same failure on the open {LABEL} issue #{number} (no new comment)"
+
+
 def run(api, env, job_status, log_path):
     """What the step does; returns a line saying what it did."""
     if job_status not in ("failure", "cancelled"):
@@ -331,10 +436,16 @@ def run(api, env, job_status, log_path):
         body = cancelled_body(env, finished_ok(text), fails, gaps, summary, green, commits, log_found)
     else:
         body = body_of(env, fails, gaps, summary, steps, green, commits, log_found)
-    number = api.open_issue()
-    if number is not None:
-        api.comment(number, body)
-        return f"commented on the open {LABEL} issue #{number}"
+    key = key_of(env.get("workflow") or WORKFLOW, cut, fails, gaps, steps, log_found)
+    if key:
+        body = f"<!-- red-main-issue key={key} -->\n{body}\n\n{tally_of(env, 1)}"
+    issue = api.open_issue()
+    if issue is not None:
+        said = update(api, issue, key, env) if key else None
+        if said:
+            return said
+        api.comment(issue["number"], body)
+        return f"commented on the open {LABEL} issue #{issue['number']}"
     api.ensure_label()
     title = cancelled_title(fails, gaps) if cut else title_of(fails, gaps, steps)
     number = api.create_issue(title, body)

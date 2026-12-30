@@ -4,6 +4,7 @@
   "GET /repos/signal-slot/yakogl/actions/workflows/gate.yml/runs",
   "GET /repos/signal-slot/yakogl/compare/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...cccccccccccccccccccccccccccccccccccccccc",
   "GET /repos/signal-slot/yakogl/issues",
+  "GET /repos/signal-slot/yakogl/issues/42/comments",
   "POST /repos/signal-slot/yakogl/issues/42/comments"
  ],
  "log": [
@@ -56,6 +57,7 @@
     "number": 42
    }
   ],
+  "GET /repos/signal-slot/yakogl/issues/42/comments": [],
   "GET /repos/signal-slot/yakogl/labels/nightly-red": null,
   "POST /repos/signal-slot/yakogl/issues": {
    "number": 101
