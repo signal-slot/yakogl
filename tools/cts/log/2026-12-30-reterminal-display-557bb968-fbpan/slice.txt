@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-reterminal-display-557bb968-fbpan: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the reTerminal (CM4)
+board=reterminal
+set=display
+commit=557bb968065d3520a75fe374473d3d4f3b5901cc
+date=2026-12-30
+result=none
+scope=tools/probes/rpi_4b/fb_pan, two tryboot runs of one image, HDMI captured by kvm-reterminal during the colour holds, measured on the reTerminal (CM4), not on the Raspberry Pi 4
