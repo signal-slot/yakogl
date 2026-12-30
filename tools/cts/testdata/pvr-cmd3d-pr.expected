@@ -1,4 +1,4 @@
-record 1: c3d, 80 words, 3D_PR
+record 1: c3d, 80 words, 3D_PR, placement A (1, from the log)
   dw0  00000007  sCmn.ui32FrameNum
   dw1  00ff1230  sHWRTData
   dw2  00000000  asPRBuffer[ZSBUFFER]  [none]
@@ -63,18 +63,18 @@ record 1: c3d, 80 words, 3D_PR
   dw61 a000003d  (unplaced)
   dw62 a000003e  (unplaced)
   dw63 a000003f  (unplaced)
-  dw64 000000d0  pds_pr_bgnd[0].lo  (unpinned)
-  dw65 00000000  pds_pr_bgnd[0].hi  (unpinned)
-  dw66 000000d1  pds_pr_bgnd[1].lo  (unpinned)
-  dw67 00000000  pds_pr_bgnd[1].hi  (unpinned)
-  dw68 000000d2  pds_pr_bgnd[2].lo  (unpinned)
-  dw69 00000000  pds_pr_bgnd[2].hi  (unpinned)
-  dw70 a0000046  pds_bgnd[0].lo
-  dw71 a0000047  pds_bgnd[0].hi
-  dw72 a0000048  pds_bgnd[1].lo
-  dw73 a0000049  pds_bgnd[1].hi
-  dw74 a000004a  pds_bgnd[2].lo
-  dw75 a000004b  pds_bgnd[2].hi
+  dw64 000000d0  pds_pr_bgnd[0].lo  (scratch load)  (unpinned)
+  dw65 00000000  pds_pr_bgnd[0].hi  (scratch load)  (unpinned)
+  dw66 000000d1  pds_pr_bgnd[1].lo  (scratch load)  (unpinned)
+  dw67 00000000  pds_pr_bgnd[1].hi  (scratch load)  (unpinned)
+  dw68 000000d2  pds_pr_bgnd[2].lo  (scratch load)  (unpinned)
+  dw69 00000000  pds_pr_bgnd[2].hi  (scratch load)  (unpinned)
+  dw70 a0000046  pds_bgnd[0].lo  (clear)
+  dw71 a0000047  pds_bgnd[0].hi  (clear)
+  dw72 a0000048  pds_bgnd[1].lo  (clear)
+  dw73 a0000049  pds_bgnd[1].hi  (clear)
+  dw74 a000004a  pds_bgnd[2].lo  (clear)
+  dw75 a000004b  pds_bgnd[2].hi  (clear)
   dw76 000801a0  flags  [GETVISRESULTS+DEPTHBUFFER+STENCILBUFFER+SPMSCRATCHBUFFER(PR)]
   dw77 a000004d  (zls stride, RTAs only)
   dw78 a000004e  (sls stride, RTAs only)
