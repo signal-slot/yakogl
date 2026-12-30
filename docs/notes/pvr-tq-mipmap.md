@@ -18,6 +18,10 @@ nobody has measured that share. The experiment below measures it on the
 existing render context, with no transfer context, and its record value
 decides whether the transfer context is worth building.
 
+**Since then:** the board gave a go, the path was built, and on the board it
+is faster than the render kicks. It is still off by default. See "The path on
+the board", under the go/no-go rule below.
+
 ## The cost being attacked
 
 - glmark2 terrain on the AM62P: 83.06 ms a frame at `6a7021ec` with every
@@ -357,6 +361,15 @@ default-off knob, then confirming with the glmark2 pictures and the
 dEQP-GLES2 generate rerun above. The earlier slice
 `tools/cts/log/2026-12-20-am62p-gltest-8955c2da-tq` had no real TQ body and
 decided nothing. (The figures are in the slice's console, not here.)
+
+**The path on the board.** The knob is
+`CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP` (`driver/zephyr/Kconfig`,
+`driver/src/pvr_tq_mip.c`): one `TQ_3D` blit a level, a chain behind one
+kick. With it on, glmark2 terrain and refract are faster than with it off at
+the same commit, in both pairs, the pictures do not change and the dEQP-GLES2
+`texture.mipmap.2d.generate.*` cases read the same. The glmark2 total score
+does not move. The knob is still `default n`; the slices and what is left
+before it becomes the default are in `am62p-slow-terrain.md`, "Still open".
 
 The board's run-to-run spread of terrain's figure is in
 `am62p-slow-terrain.md`, "Board records"; no threshold here rests on a
