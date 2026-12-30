@@ -1236,8 +1236,8 @@ pub fn hw_target_bank_surface(
 /// point PE_DEPTH_ADDR at the `etna_surface` of the resource level and
 /// layer, with no copy before or after.
 ///
-/// A window's depth ([`window_depth`]) is the one such surface that is not
-/// super-tiled: see [`OwnedDepth::layout`].
+/// A single-sampled window's depth ([`window_depth`]) is the one such
+/// surface that is not super-tiled: see [`OwnedDepth::layout`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct OwnedDepth {
     /// The image's GPU address (a page boundary: the layout's base
@@ -1248,7 +1248,8 @@ pub(super) struct OwnedDepth {
     /// The rows the image covers: `align(ds_h, 64)`, one super-tile row.
     pub rows: u32,
     /// How the pixel engine lays the surface out: `SuperTiled` beside an
-    /// owned (TILED) colour target, `Linear` for a window's depth. The
+    /// owned (TILED) colour target or the 4x scratch (a 4x window's too, as
+    /// Mesa has it), `Linear` for a single-sampled window's depth. The
     /// engine has one switch for both surfaces of a draw (`PE_LOGIC_OP`
     /// SINGLE_BUFFER, [`single_buffer`]): 1, which the window's linear
     /// colour needs, makes the depth surface row-linear too, whatever
@@ -1314,7 +1315,9 @@ pub(super) fn owned_depth(gl: &GlesDraw) -> Option<OwnedDepth> {
     {
         "its place is not a super-tiled surface the PE can address"
     } else {
-        let layout = if window_depth(gl) { Layout::Linear } else { Layout::SuperTiled };
+        /* a 4x window's colour is the super-tiled scratch, not the window's
+         * linear pixels (`k` is the draw's own scale here) */
+        let layout = if window_depth(gl) && k == 1 { Layout::Linear } else { Layout::SuperTiled };
         return Some(OwnedDepth { gpu: gl.depth_owned_gpu, stride: gl.depth_owned_pitch, rows, layout });
     };
     glog_once!("yakogl/vivante: draw refused: an owned depth/stencil image as the attachment, but {}", why);

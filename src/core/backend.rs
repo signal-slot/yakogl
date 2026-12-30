@@ -247,8 +247,8 @@ pub const GLES_TEXBIND_OWNED: u8 = 1;
 /// texture, laid out as [`GLES_TEXFMT_D24S8`]; its texels move as
 /// `gl::hooks::TexelAspect` says.
 pub const GLES_TEXBIND_OWNED_DEPTH: u8 = 2;
-/// `GlesTextureBind::owned`: the depth and stencil of the default
-/// framebuffer in the storage its surface holds, sized as
+/// `GlesTextureBind::owned`: the depth and stencil of a single-sampled
+/// default framebuffer in the storage its surface holds, sized as
 /// [`GLES_TEXFMT_D24S8`] and moved as [`GLES_TEXBIND_OWNED_DEPTH`]'s texels
 /// are. The back end is told that it is the window's because it may keep
 /// the words elsewhere in that storage than a texture's or a
