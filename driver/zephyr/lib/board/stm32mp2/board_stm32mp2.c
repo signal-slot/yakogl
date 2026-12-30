@@ -20,8 +20,11 @@
  *            (display_blanking_off). Two in-place paths and a fallback:
  *            - a window (or a part of it) of the mode's width at the
  *              chain's pitch, with the mode's height of rows of this
- *              layer's window from its first row on: stm32_ltdc_set_fb()
- *              points the full-screen layer at it;
+ *              layer's window from its first row on, or any other buffer of
+ *              exactly the mode's size at that pitch the LTDC may read (the
+ *              two buffers EGL adds to a mode-sized window's ring, checked
+ *              once each): stm32_ltdc_set_fb() points the full-screen layer
+ *              at it;
  *            - a window smaller than the mode (glmark2's 800x600 on the
  *              1920x1080 mode): board_window() allocates two window
  *              buffers, the one it hands out and the board's second, and a
@@ -106,7 +109,8 @@ static const struct device *ltdc_dev(void)
 static bool s_shown;
 /* The in-place path's line was printed (once). */
 static bool s_in_place_noted;
-/* The window board_window() made: a show scans in place only rows inside it. */
+/* The window board_window() made: a show scans the mode's rows inside it in
+ * place with no further check (a buffer outside it: scan_refusal). */
 static uintptr_t s_win_phys;
 static size_t s_win_bytes;
 /* The board's second window buffer, s_win_bytes after the window (0: the
@@ -142,8 +146,10 @@ static uint32_t s_show_n, s_show_flips, s_show_copies;
 static const char *scan_refusal(uint64_t phys, size_t bytes)
 {
 	static const char *const refused = "the LTDC may not read this buffer";
+	/* the board's last buffer: the second one, or the window without it */
+	uint64_t last = s_back_phys != 0u ? s_back_phys : s_win_phys;
 
-	if (phys >= s_win_phys && phys + bytes <= s_back_phys + s_win_bytes) {
+	if (phys >= s_win_phys && phys + bytes <= last + s_win_bytes) {
 		return NULL; /* the window and the second buffer, checked together */
 	}
 	for (unsigned int i = 0; i < s_n_checked; i++) {
@@ -160,7 +166,8 @@ static const char *scan_refusal(uint64_t phys, size_t bytes)
 	return s_checked[s_n_checked++].ok ? NULL : refused;
 }
 
-/* Why the layer window cannot scan this window's buffer, NULL when it can. */
+/* Why a layer of this window's size and pitch cannot scan its buffer, NULL
+ * when it can. */
 static const char *layer_refusal(const struct board_window *win)
 {
 	if (win->stride < win->w * 4u) {
@@ -375,14 +382,19 @@ int board_show(const struct board_window *win)
 			why = layer_refusal(win);
 		} else if (win->w != fb.width || win->stride != fb.pitch) {
 			why = "not the mode's width at the LTDC's pitch";
-		} else {
+		} else if (win->h != fb.height) {
 			why = "not the mode's rows of the board's window";
+		} else {
+			/* a buffer of the mode's size outside the window: one of
+			 * EGL's ring, flipped to like the window itself */
+			why = layer_refusal(win);
+			in_place = why == NULL;
 		}
 	}
 	if (in_place) {
-		/* the mode's width at the chain's pitch, with the mode's rows of
-		 * this layer's window from the part's first row on: scanned in
-		 * place (the flip keeps the chain's pitch and height) */
+		/* the mode's width at the chain's pitch, with the mode's rows
+		 * from the buffer's first row on: scanned in place (the flip
+		 * keeps the chain's pitch and height) */
 		scan = win->phys;
 		lw = fb.width;
 		lh = fb.height;

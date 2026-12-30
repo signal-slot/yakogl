@@ -237,7 +237,7 @@ The glmark2 side:
 | 5 | The per-scene table and causes | this note | done (section 6); the by-eye column is from console frame dumps and, after `KVM:`, from the KVM session |
 | 6 | One shared display overlay for gl_test, gc_triangle and glmark2 instead of three copies | `driver/zephyr/lib/board/stm32mp2/**` | open |
 | 7 | A build-time check that fails on overlapping or VM-window-crossing `reserved-memory` nodes | a test or `BUILD_ASSERT` | open |
-| 8 | A window of the mode's width (scan in place, no copy) if the copy limits the frame time | `board_stm32mp2.c`, the glmark2 conf | open |
+| 8 | A window of the mode's size (scan in place, no copy): the native window and the two buffers EGL adds to its ring | `board_stm32mp2.c`, the glmark2 conf | done in the code (`host/show_model.c` pins it); a board run is open |
 
 ## 6. The first glmark2-es2 run on the board
 

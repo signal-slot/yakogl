@@ -41,6 +41,13 @@
  * the second is scanned, never scanned itself; a buffer the LTDC may not
  * scan copied with the full-screen layer back; and the pace of the flips.
  *
+ * With the argument "mode" (a third run), a window of the mode's size (a
+ * 1920x1080 window on 1920x1080) in the same ring of three. Checked, per
+ * show: one set_fb, one reload wait and no frame wait, the full-screen layer
+ * on the buffer shown, nothing copied, each buffer EGL added checked once;
+ * a ring buffer the LTDC may not scan copied into the driver's buffer, and
+ * the others still scanned in place after it.
+ *
  * Build and run: run.sh beside this file (the gate row is in check.rows).
  * Prints "stm32mp2_show_model: N checks, 0 failed" and exits 0 when no check
  * failed and every case ran.
@@ -440,10 +447,11 @@ static void case_copy(void)
 		      f);
 	}
 	CHECK(copies - before == 4u, "copy: %u copies counted, want 4", copies - before);
-	/* the mode's width at the pitch, but outside the board's window */
-	static uint32_t full[MODE_H][PITCH / 4u];
+	/* the mode's width at the pitch, outside the board's window and short of
+	 * the mode's rows */
+	static uint32_t part[MODE_H / 2u][PITCH / 4u];
 	struct board_window outside = {
-		.phys = 0x98000000u, .cpu = full, .w = MODE_W, .h = MODE_H, .stride = PITCH,
+		.phys = 0x98000000u, .cpu = part, .w = MODE_W, .h = MODE_H / 2u, .stride = PITCH,
 		.format = GLES_NATIVE_FORMAT_XRGB8888,
 	};
 
@@ -536,32 +544,45 @@ static uintptr_t back_phys(void)
 	return win.phys + (uintptr_t)win.stride * win.h; /* board_window's second buffer */
 }
 
-static void case_window_ring(void)
+/* board_window(w, h) and the two buffers EGL adds to it; false: no ring. */
+static bool make_ring(uint32_t w, uint32_t h)
 {
-	int rc = board_window(SW, SH, &win);
-	unsigned int checks_before;
+	int rc = board_window(w, h, &win);
 	struct gc_bo bo;
 
-	cases_run++;
 	CHECK(rc == 0, "board_window %d", rc);
 	if (rc != 0) {
-		return;
+		return false;
 	}
-	/* w * 4 = 128 is the LTDC's 64-byte line alignment: EGL may
+	/* w * 4 is a multiple of the LTDC's 64-byte line alignment: EGL may
 	 * double-buffer the window */
-	CHECK(win.stride == SW * 4u && (win.format & GLES_NATIVE_WINDOW_SCANOUT) == 0u,
+	CHECK(win.stride == w * 4u && (win.format & GLES_NATIVE_WINDOW_SCANOUT) == 0u,
 	      "stride %u format 0x%x", win.stride, win.format);
-	/* the two buffers in one block, checked once together */
+	/* the board's buffers (one, or two in one block) are checked once */
 	CHECK(fb_checks == 1u, "%u LTDC checks at board_window, want 1", fb_checks);
 	ring[0] = win;
 	for (int i = 1; i < 3; i++) {
 		rc = gc_render_alloc((size_t)win.stride * win.h, 64u, &bo);
 		CHECK(rc == 0, "ring buffer %d: %d", i, rc);
+		if (rc != 0) {
+			return false;
+		}
 		ring[i] = win;
 		ring[i].phys = (uintptr_t)bo.phys;
 		ring[i].cpu = bo.cpu;
 		/* EGL's buffers are not on a page (the board's 2026-12-28 run) */
 		CHECK(bo.phys % 4096u != 0u, "ring buffer %d is page aligned", i);
+	}
+	return true;
+}
+
+static void case_window_ring(void)
+{
+	unsigned int checks_before;
+
+	cases_run++;
+	if (!make_ring(SW, SH)) {
+		return;
 	}
 	checks_before = fb_checks;
 	for (int f = 0; f < 9; f++) {
@@ -688,14 +709,78 @@ static void case_window_pace(void)
 	CHECK(copies - before == 1u, "a repeat: %u copies, want 1", copies - before);
 }
 
+/* ---- a window of the mode's size (the "mode" run) ---------------------------- */
+
+static void case_mode_ring(void)
+{
+	unsigned int checks_before;
+
+	cases_run++;
+	if (!make_ring(MODE_W, MODE_H)) {
+		return;
+	}
+	checks_before = fb_checks;
+	for (int f = 0; f < 9; f++) {
+		const struct board_window *p = &ring[f % 3];
+
+		fill(p, (uint32_t)f);
+		window_show("mode ring", p, p->phys, 0u, 0u, 0u);
+	}
+	CHECK(copies == 0u, "mode ring: %u copies", copies);
+	/* the window was checked by board_window(), EGL's two at their first show */
+	CHECK(fb_checks - checks_before == 2u, "%u LTDC checks for the two ring buffers, want 2",
+	      fb_checks - checks_before);
+}
+
+static void case_mode_refused(void)
+{
+	static uint32_t own[MODE_H][PITCH / 4u]; /* a buffer in the image's own memory */
+	struct board_window bad = ring[2];
+	unsigned int before = copies, checks_before = fb_checks;
+
+	cases_run++;
+	if (ring[2].cpu == NULL) {
+		return; /* no ring: case_mode_ring failed */
+	}
+	bad.phys = IMAGE_PHYS + 0x100040u;
+	bad.cpu = own;
+	for (int f = 0; f < 6; f++) {
+		const struct board_window *p = f % 3 == 2 ? &bad : &ring[f % 3];
+
+		fill(p, 0x40u + (uint32_t)f);
+		window_show("mode ring, one refused", p, p == &bad ? FB_PHYS : p->phys, 0u, 0u, 0u);
+		if (p == &bad) {
+			CHECK_WHY("mode ring, refused", WHY_REFUSED);
+		}
+	}
+	CHECK(fb_checks - checks_before == 1u, "mode ring, refused: %u LTDC checks, want 1",
+	      fb_checks - checks_before);
+	CHECK(copies - before == 2u, "mode ring, refused: %u copies, want 2", copies - before);
+	/* an address off the bus: copied without asking */
+	bad.phys = 0x98000004u;
+	window_show("mode ring, an odd address", &bad, FB_PHYS, 0u, 0u, 0u);
+	CHECK_WHY("mode ring, an odd address", WHY_ALIGN);
+	CHECK(fb_checks - checks_before == 1u, "mode ring, an odd address: checked");
+	window_show("mode ring after the copies", &ring[1], ring[1].phys, 0u, 0u, 0u);
+}
+
 int main(int argc, char **argv)
 {
 	static void (*const screen[])(void) = { case_in_place, case_copy, case_pace };
 	static void (*const window[])(void) = { case_window_ring, case_window_single,
 						 case_window_refused, case_window_pace };
-	bool w = argc > 1 && strcmp(argv[1], "window") == 0;
-	void (*const *cases)(void) = w ? window : screen;
-	size_t n = w ? ARRAY_SIZE(window) : ARRAY_SIZE(screen);
+	static void (*const mode[])(void) = { case_mode_ring, case_mode_refused };
+	const char *run = argc > 1 ? argv[1] : "";
+	void (*const *cases)(void) = screen;
+	size_t n = ARRAY_SIZE(screen);
+
+	if (strcmp(run, "window") == 0) {
+		cases = window;
+		n = ARRAY_SIZE(window);
+	} else if (strcmp(run, "mode") == 0) {
+		cases = mode;
+		n = ARRAY_SIZE(mode);
+	}
 
 	for (size_t i = 0; i < n; i++) {
 		cases[i]();
