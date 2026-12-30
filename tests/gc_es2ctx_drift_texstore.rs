@@ -728,8 +728,8 @@ fn depth_and_colour_frames_carry_no_probe_or_dump() {
         let kicks = frame(fbo);
         /* Mesa's one decision (etna_update_zsa): early depth needs a tiled
          * colour target. Owned storage makes the FBO's colour texture TILED
-         * (a draw into it takes the tiled-target arm of draw_ez, W5 of
-         * backend_tests_tiled_rt.rs); the default framebuffer stays linear. */
+         * (a draw into it takes the tiled-target arm of draw_ez); the default
+         * framebuffer stays linear. */
         let early = fbo;
         assert_eq!(kicks.len(), 1, "{what}: one kick for a clear and a draw, no probe or dump submit");
         for (reg, val) in writes(&kicks[0]) {

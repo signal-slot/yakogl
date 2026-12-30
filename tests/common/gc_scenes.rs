@@ -8,13 +8,11 @@
 //! Shared the way `deqp_style.rs` is: `#[path = "common/gc_scenes.rs"] mod
 //! gc_scenes;` in a test that carries the same `#![cfg(all(feature =
 //! "host-test", feature = "gpu-vivante", feature = "shaderc-online", feature
-//! = "report-es2"))]`, or one that sets the knob (`gc_scene_kicks_tiled.rs`,
+//! = "report-es2"))]`, or one that sets a knob (`gc_chain_open_kick.rs`,
 //! `test-knobs` in place of `report-es2`). [`run_with`] takes [`Hooks`]: `after_init` runs once
 //! after `gc_init` and the context are made (before the scene's setup),
 //! `each_frame(n)` before each frame's canvas clear (n from 1) and
 //! `after_frame(n)` after its swap, for a test that sets a back-end knob.
-//! [`stream_tally`] counts the RS jobs and early-depth draws of the streams
-//! submitted (`gc_scene_kicks_tiled_rt.rs`).
 
 #![allow(dead_code)]
 
@@ -96,22 +94,20 @@ impl Counts {
 }
 
 /// What the kicks' command streams hold, read by the stand-in's `submit`
-/// (`gc_scene_kicks_tiled.rs` bounds them; `gc_scene_kicks.rs` ignores them).
+/// (`gc_chain_open_kick.rs` compares them; `gc_scene_kicks.rs` ignores them).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StreamCounts {
-    /// RS kicks that write a TILED destination from a linear source: the
-    /// tiled-target tile-in and the RS tiled copies of vertex-stage maps.
+    /// RS kicks that write a TILED destination from a linear source.
     pub rs_tile_in: u32,
-    /// RS kicks that read a TILED source into a linear destination: a tiled
-    /// shadow's copy back.
+    /// RS kicks that read a TILED source into a linear destination.
     pub rs_copy_back: u32,
     /// Every other RS kick: fills (`rs_clear.rs`) and linear copies.
     pub rs_other: u32,
     /// Draw commands.
     pub draws: u32,
-    /// Draws whose PE depth config says SUPER_TILED: a draw into a tiled
-    /// shadow (a linear target keeps its depth linear).
-    pub draws_tiled_shadow: u32,
+    /// Draws whose PE depth config says SUPER_TILED: a depth surface that is
+    /// owned storage (a linear target keeps its depth linear).
+    pub draws_super_depth: u32,
     /// Draws whose PE depth config says EARLY_Z.
     pub draws_early_z: u32,
 }
@@ -123,7 +119,7 @@ impl StreamCounts {
             rs_copy_back: self.rs_copy_back - o.rs_copy_back,
             rs_other: self.rs_other - o.rs_other,
             draws: self.draws - o.draws,
-            draws_tiled_shadow: self.draws_tiled_shadow - o.draws_tiled_shadow,
+            draws_super_depth: self.draws_super_depth - o.draws_super_depth,
             draws_early_z: self.draws_early_z - o.draws_early_z,
         }
     }
@@ -135,7 +131,7 @@ impl StreamCounts {
             rs_copy_back: m.rs_copy_back.max(f.rs_copy_back),
             rs_other: m.rs_other.max(f.rs_other),
             draws: m.draws.max(f.draws),
-            draws_tiled_shadow: m.draws_tiled_shadow.max(f.draws_tiled_shadow),
+            draws_super_depth: m.draws_super_depth.max(f.draws_super_depth),
             draws_early_z: m.draws_early_z.max(f.draws_early_z),
         })
     }
@@ -174,7 +170,7 @@ fn count_stream(words: &[u32], c: &mut StreamCounts) {
             }
             GC_OP_DRAW_INSTANCED => {
                 c.draws += 1;
-                c.draws_tiled_shadow += u32::from(depth & GC_PE_DEPTH_SUPER_TILED != 0);
+                c.draws_super_depth += u32::from(depth & GC_PE_DEPTH_SUPER_TILED != 0);
                 c.draws_early_z += u32::from(depth & GC_PE_DEPTH_EARLY_Z != 0);
                 i += 4;
             }
@@ -223,182 +219,6 @@ pub struct Platform {
     step: &'static str,
     events: Vec<String>,
     faults: Vec<String>,
-    /// What the submitted streams asked of the resolve engine and the pixel
-    /// engine ([`stream_tally`]), and the two registers it follows across
-    /// kicks (the GPU keeps its state from one kick to the next).
-    tally: StreamTally,
-    rs_config: u32,
-    pe_depth_config: u32,
-    /// The colour tile-status work of the streams ([`ts_tally`]), and the
-    /// registers it follows across kicks.
-    ts: TsTally,
-    ts_regs: TsRegs,
-}
-
-/// The resolve-engine jobs and the draws of the submitted streams, read off
-/// their words at `submit` (`LOAD_STATE`, `DRAW_INSTANCED`): what a test of
-/// the tiled shadows (`gc_tiled_rt`) counts besides [`Counts`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct StreamTally {
-    /// `RS_KICKER` writes.
-    pub rs_kicks: u32,
-    /// RS jobs whose source is TILED (`RS_CONFIG` `SOURCE_TILED`): a shadow's
-    /// copy back.
-    pub rs_from_tiled: u32,
-    /// RS jobs whose destination is TILED (`DEST_TILED`): a shadow's tile-in,
-    /// or a texture's RS tiled copy (a derived copy of a vertex-sampled map).
-    pub rs_to_tiled: u32,
-    /// Draws, and those with `PE_DEPTH_CONFIG` `EARLY_Z` set.
-    pub draws: u32,
-    pub early_z_draws: u32,
-}
-
-impl StreamTally {
-    /// `self - before`, count by count.
-    pub fn since(&self, before: &StreamTally) -> StreamTally {
-        StreamTally {
-            rs_kicks: self.rs_kicks - before.rs_kicks,
-            rs_from_tiled: self.rs_from_tiled - before.rs_from_tiled,
-            rs_to_tiled: self.rs_to_tiled - before.rs_to_tiled,
-            draws: self.draws - before.draws,
-            early_z_draws: self.early_z_draws - before.early_z_draws,
-        }
-    }
-}
-
-/// The tally of every stream submitted since the run began.
-pub fn stream_tally() -> StreamTally {
-    with_platform(|p| p.tally)
-}
-
-/// The colour tile-status work of the submitted streams (W8,
-/// docs/notes/gc-tiled-wire.md: a fast clear fills a TS buffer, draws read
-/// and update it, the copy back reads it), and the bytes the RS fills write:
-/// what `gc_scene_kicks_tiled.rs` reads besides [`StreamCounts`]. Kept apart
-/// from [`StreamTally`], whose literals other tests spell out.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct TsTally {
-    /// RS fills of a TS buffer: `ts::TS_CLEAR_VALUE` into a TILED
-    /// destination 16 pixels wide (`rs_clear::ts_fill`).
-    pub ts_fills: u32,
-    /// RS copies whose source is the surface of a colour TS that
-    /// `TS_MEM_CONFIG` switches on (`COLOR_FAST_CLEAR`): the TS-sourced
-    /// resolve.
-    pub ts_resolves: u32,
-    /// Draws issued with `TS_MEM_CONFIG` `COLOR_FAST_CLEAR`.
-    pub ts_draws: u32,
-    /// Bytes every RS fill writes (window x bytes a pixel of its format).
-    pub fill_bytes: u64,
-    /// W9: depth fast clears, the writes of `TS_DEPTH_AUTO_DISABLE_COUNT`
-    /// that close one (`rs_clear::depth_fast_clear`); their TS fills are
-    /// among `ts_fills`.
-    pub ds_clears: u32,
-    /// W9: RS in-place resolves (`RS_KICKER_INPLACE`) with `TS_MEM_CONFIG`
-    /// `DEPTH_FAST_CLEAR`: a depth TS resolved into its surface. Not among
-    /// [`StreamTally::rs_kicks`], which counts `RS_KICKER`.
-    pub ds_resolves: u32,
-    /// W9: draws issued with `TS_MEM_CONFIG` `DEPTH_FAST_CLEAR`.
-    pub ds_draws: u32,
-}
-
-impl TsTally {
-    /// `self - before`, count by count.
-    pub fn since(&self, before: &TsTally) -> TsTally {
-        TsTally {
-            ts_fills: self.ts_fills - before.ts_fills,
-            ts_resolves: self.ts_resolves - before.ts_resolves,
-            ts_draws: self.ts_draws - before.ts_draws,
-            fill_bytes: self.fill_bytes - before.fill_bytes,
-            ds_clears: self.ds_clears - before.ds_clears,
-            ds_resolves: self.ds_resolves - before.ds_resolves,
-            ds_draws: self.ds_draws - before.ds_draws,
-        }
-    }
-}
-
-/// The registers [`TsTally`] follows across kicks.
-#[derive(Clone, Copy, Debug, Default)]
-struct TsRegs {
-    ts_mem_config: u32,
-    ts_surface: u32,
-    rs_source: u32,
-    rs_window: u32,
-    rs_clear: u32,
-    rs_fill0: u32,
-}
-
-/// The [`TsTally`] of every stream submitted since the run began.
-pub fn ts_tally() -> TsTally {
-    with_platform(|p| p.ts)
-}
-
-/// Walk one submitted stream into the tally (the register walk of
-/// `backend_tests.rs` `walk`).
-fn tally_stream(p: &mut Platform, words: &[u32]) {
-    use yakogl::vivante::regs::*;
-    let mut i = 0usize;
-    while i < words.len() {
-        let w = words[i];
-        match w & 0xf800_0000 {
-            GC_OP_LOAD_STATE => {
-                let count = ((w >> 16) & 0x3ff) as usize;
-                let base = (w & 0xffff) * 4;
-                for (k, &v) in words.iter().skip(i + 1).take(count).enumerate() {
-                    match base + 4 * k as u32 {
-                        GC_RS_CONFIG => p.rs_config = v,
-                        GC_PE_DEPTH_CONFIG => p.pe_depth_config = v,
-                        GC_TS_MEM_CONFIG => p.ts_regs.ts_mem_config = v,
-                        GC_TS_COLOR_SURFACE_BASE => p.ts_regs.ts_surface = v,
-                        GC_RS_WINDOW_SIZE => p.ts_regs.rs_window = v,
-                        GC_RS_CLEAR_CONTROL => p.ts_regs.rs_clear = v,
-                        r if r == rs_pipe_source_addr(0) => p.ts_regs.rs_source = v,
-                        r if r == rs_fill_value(0) => p.ts_regs.rs_fill0 = v,
-                        GC_TS_DEPTH_AUTO_DISABLE_COUNT => p.ts.ds_clears += 1,
-                        GC_RS_KICKER_INPLACE => {
-                            p.ts.ds_resolves +=
-                                u32::from(p.ts_regs.ts_mem_config & GC_TS_MEM_CONFIG_DEPTH_FAST_CLEAR != 0)
-                        }
-                        GC_RS_KICKER => {
-                            p.tally.rs_kicks += 1;
-                            p.tally.rs_from_tiled += u32::from(p.rs_config & GC_RS_SOURCE_TILED != 0);
-                            p.tally.rs_to_tiled += u32::from(p.rs_config & GC_RS_DEST_TILED != 0);
-                            ts_kick(p);
-                        }
-                        _ => {}
-                    }
-                }
-                i += 1 + count;
-            }
-            GC_OP_DRAW_INSTANCED => {
-                p.tally.draws += 1;
-                p.tally.early_z_draws += u32::from(p.pe_depth_config & GC_PE_DEPTH_EARLY_Z != 0);
-                p.ts.ts_draws += u32::from(p.ts_regs.ts_mem_config & GC_TS_MEM_CONFIG_COLOR_FAST_CLEAR != 0);
-                p.ts.ds_draws += u32::from(p.ts_regs.ts_mem_config & GC_TS_MEM_CONFIG_DEPTH_FAST_CLEAR != 0);
-                i += 4;
-            }
-            GC_OP_STALL => i += 2,
-            _ => i += 1, /* NOP and the pad words */
-        }
-    }
-}
-
-/// One RS kick into the [`TsTally`].
-fn ts_kick(p: &mut Platform) {
-    use yakogl::vivante::regs::*;
-    let r = p.ts_regs;
-    let (w, h) = (r.rs_window & 0xffff, r.rs_window >> 16);
-    if r.rs_clear & GC_RS_CLEAR_CONTROL_MODE_ENABLED1 != 0 {
-        let bpp = if (p.rs_config >> 8) & 0x1f >= GC_RS_FORMAT_X8R8G8B8 { 4 } else { 2 };
-        p.ts.fill_bytes += u64::from(w) * u64::from(h) * bpp;
-        let ts_fill =
-            r.rs_fill0 == yakogl::vivante::ts::TS_CLEAR_VALUE && p.rs_config & GC_RS_DEST_TILED != 0 && w == 16;
-        p.ts.ts_fills += u32::from(ts_fill);
-    } else if p.rs_config & GC_RS_SOURCE_TILED != 0
-        && r.ts_mem_config & GC_TS_MEM_CONFIG_COLOR_FAST_CLEAR != 0
-        && r.rs_source == r.ts_surface
-    {
-        p.ts.ts_resolves += 1;
-    }
 }
 
 pub static PLATFORM: Mutex<Option<Platform>> = Mutex::new(None);
@@ -468,6 +288,8 @@ unsafe extern "C" fn p_submit(kick: *const c_void, len: usize) -> i64 {
             p.faults.push(format!("submit with magic 0x{:x}", k.magic));
             return -22;
         }
+        p.kicks += 1;
+        p.fence += 1;
         let stream = p.allocs.range(..=k.stream_gpu).next_back().and_then(|(&base, a)| {
             let (at, n) = ((k.stream_gpu - base) as usize, k.stream_bytes as usize);
             // SAFETY: the stand-in's own allocation, read as u32 words inside
@@ -477,21 +299,8 @@ unsafe extern "C" fn p_submit(kick: *const c_void, len: usize) -> i64 {
             })
         });
         match stream {
-            Some(words) => tally_stream(p, &words),
+            Some(words) => count_stream(&words, &mut p.stream),
             None => p.faults.push(format!("submit of a stream at 0x{:x} outside every allocation", k.stream_gpu)),
-        }
-        p.kicks += 1;
-        p.fence += 1;
-        if let Some((base, a)) = p.allocs.range(..=k.stream_gpu).next_back() {
-            let off = (k.stream_gpu - base) as usize;
-            // SAFETY: a boxed [u64], read as bytes.
-            let bytes = unsafe { core::slice::from_raw_parts(a.as_ptr() as *const u8, a.len() * 8) };
-            let end = (off + k.stream_bytes as usize).min(bytes.len());
-            let words: Vec<u32> =
-                bytes[off.min(end)..end].as_chunks::<4>().0.iter().map(|b| u32::from_ne_bytes(*b)).collect();
-            let mut s = p.stream;
-            count_stream(&words, &mut s);
-            p.stream = s;
         }
         let e = format!("kick@{}", p.step);
         p.events.push(e);
@@ -622,11 +431,9 @@ pub fn run_with(gpu: Gpu, scene: impl FnOnce() -> Box<dyn FnMut()>, hooks: Hooks
 /// `vivante_table_installed`), so every texture made after this is the GL
 /// core's linear chain, as on any stand-in table. A product build has no
 /// such state: there a colour 2D texture is TILED storage of its own,
-/// rendered into and sampled in place (docs/notes/gc-tiled-storage.md), with
-/// no tiled shadow, so no tile-in and no copy back for `gc_tiled_rt` to
-/// add, and no shadow for W8 and W9 to clear. The tests that pin what that
-/// knob and the depth-view modes do to a linear texture call this; they go with the code
-/// they pin (tiled_rt.rs, ds_cache.rs, depth_sample.rs).
+/// rendered into and sampled in place (docs/notes/gc-tiled-storage.md). The
+/// tests that pin what the depth-view modes do to a linear texture call this;
+/// they go with the code they pin (ds_cache.rs, depth_sample.rs).
 pub fn linear_storage() {
     // SAFETY: the rig's lock is held and a table is installed; the table is
     // plain data (pointers, function pointers and integers, no Drop).
@@ -635,11 +442,6 @@ pub fn linear_storage() {
         t.name = c"GC7000 rig, linear storage".as_ptr();
         yakogl::backend::g_backend = Box::leak(Box::new(t));
     }
-}
-
-/// [`Hooks`] that do nothing but [`linear_storage`].
-pub fn linear_hooks() -> Hooks<'static> {
-    Hooks { after_init: Some(Box::new(linear_storage)), ..Hooks::default() }
 }
 
 /// [`run_with`] with the counted frames' [`StreamCounts`] as well.

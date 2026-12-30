@@ -7,28 +7,30 @@
 //! Off a 128-byte boundary the rasteriser's early depth and the pixel
 //! engine's late depth/stencil stage place a pixel of a super-tiled surface
 //! at different bytes (measured on the Armadillo-X2 for owned images,
-//! tests/gc_owned_depth_pictures.rs). A multisampled renderbuffer is never
-//! owned, so its depth and stencil are a cached surface, super-tiled for a
-//! 4x draw and for a tiled depth-only pass.
+//! tests/gc_owned_depth_pictures.rs, which draws with both stages). The cache
+//! keeps the depth of a target whose depth is no GL object's own storage: a
+//! window made without an EGL surface here. A 4x renderbuffer's depth and
+//! stencil are its own storage, not a cached surface
+//! (tests/gc_owned_ms_depth.rs).
 //!
 //! The stand-in pool is that test's: every block starts 64 bytes off a
 //! 128-byte boundary unless `gpu_alloc`'s flags ask for more. On it:
 //!
-//! - a 4x framebuffer's clear, depth-tested and stencil-tested draws name a
-//!   cached surface that is on a page;
-//! - so do an early-depth and a late draw of one depth-only pass (the
-//!   `gc_tiled_rt` knob), which use both stages on one cached surface;
-//! - a linear surface (the window's) and one that grew are on a page too;
+//! - a 4x framebuffer's clear, depth-tested and stencil-tested draws name the
+//!   renderbuffer's storage, which is on a page, and the cache makes no
+//!   surface for it;
+//! - a cached linear surface (the window's) and a super-tiled one that grew
+//!   are on a page;
 //! - from a pool that does not hear the request no surface is kept and the
 //!   draw is refused.
 //!
 //! The stand-in GPU executes nothing: these are addresses in the stream, not
 //! pictures.
 //!
-//! gate: test host-test,gpu-vivante,shaderc-online,msaa-fbo,test-knobs
+//! gate: test host-test,gpu-vivante,shaderc-online,msaa-fbo
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,msaa-fbo,test-knobs --test gc_cached_depth_base_align
+//! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,msaa-fbo --test gc_cached_depth_base_align
 //! ```
 
 #![cfg(all(
@@ -36,7 +38,6 @@
     feature = "gpu-vivante",
     feature = "shaderc-online",
     feature = "msaa-fbo",
-    feature = "test-knobs",
     not(feature = "report-es2")
 ))]
 
@@ -46,15 +47,17 @@ use std::ffi::CString;
 use std::sync::{Mutex, OnceLock};
 use yakogl::backend::{GlesDraw, YakoglBackend};
 use yakogl::gl::consts::*;
+use yakogl::gl::context;
 use yakogl::gl::draw::*;
 use yakogl::gl::framebuffer::*;
+use yakogl::gl::names::{self, Kind as NameKind};
 use yakogl::gl::program::*;
 use yakogl::gl::shader::*;
 use yakogl::gl::state::*;
 use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
-use yakogl::vivante::backend::{gc_debug_set_tiled_rt, gc_draw, gc_refused_draws, yakogl_backend_vivante};
+use yakogl::vivante::backend::{gc_draw, gc_refused_draws, yakogl_backend_vivante};
 use yakogl::vivante::ds_cache::{self, DsKey};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::layout::Layout;
@@ -267,7 +270,6 @@ fn on_gc7000(case: impl FnOnce()) {
         c
     };
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case));
-    gc_debug_set_tiled_rt(0);
     with_platform(|p| p.deaf = false);
     // SAFETY: the context made above.
     unsafe {
@@ -332,9 +334,9 @@ static QUAD: [f32; 16] = [-1.0, -1.0, 0.5, 1.0, 1.0, -1.0, 0.5, 1.0, -1.0, 1.0, 
 const W: u32 = 64;
 const H: u32 = 64;
 
-/// A bound framebuffer of 4-sample renderbuffers: DEPTH24_STENCIL8, and
-/// RGBA8 with `colour`.
-fn framebuffer_4x(colour: bool) {
+/// A bound framebuffer of 4-sample renderbuffers, DEPTH24_STENCIL8 and RGBA8;
+/// the depth/stencil one's storage.
+fn framebuffer_4x() -> OsalGpuMem {
     let (mut fb, mut rbs) = (0, [0; 2]);
     // SAFETY: plain GL calls.
     unsafe {
@@ -344,9 +346,6 @@ fn framebuffer_4x(colour: bool) {
         for (rb, format, point) in
             [(rbs[0], GL_DEPTH24_STENCIL8, GL_DEPTH_STENCIL_ATTACHMENT), (rbs[1], GL_RGBA8, GL_COLOR_ATTACHMENT0)]
         {
-            if point == GL_COLOR_ATTACHMENT0 && !colour {
-                continue;
-            }
             glBindRenderbuffer(GL_RENDERBUFFER, rb);
             glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, format, W as GLsizei, H as GLsizei);
             glFramebufferRenderbuffer(GL_FRAMEBUFFER, point, GL_RENDERBUFFER, rb);
@@ -354,6 +353,9 @@ fn framebuffer_4x(colour: bool) {
         assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
     }
     assert_eq!(err(), GL_NO_ERROR);
+    let ctx = context::current().expect("a current context");
+    let slot = names::slot_of(ctx, NameKind::Renderbuffer, rbs[0]).expect("a renderbuffer");
+    ctx.renderbuffer_object(slot).expect("a renderbuffer object").mem
 }
 
 fn clear(mask: GLbitfield) {
@@ -400,67 +402,44 @@ fn surface_at(key: DsKey) -> u64 {
     mem.gpu + (mem.size - bytes) as u64 / 2
 }
 
-/// The last draw's surface is the cache's (at `scale`), and `w` names it as
-/// the depth surface and nothing else; its address, on a page.
-fn assert_cached(w: &[(u32, u32)], scale: u32, layout: Layout, what: &str) -> u64 {
-    let key = DsKey { scale, ..*KEYS.lock().unwrap().last().expect("a draw") };
-    let base = surface_at(key);
-    assert_eq!(ds_cache::layout_of(key), layout, "{what}: the layout");
+/// `w` names `base`, on a page, as the depth surface and nothing else.
+fn assert_surface(w: &[(u32, u32)], base: u64, what: &str) {
     let at: Vec<u32> = (0..2).flat_map(|pipe| all(w, pe_pipe_depth_addr(pipe))).collect();
     assert!(!at.is_empty(), "{what}: no depth surface in the stream");
-    assert!(at.iter().all(|&a| u64::from(a) == base), "{what}: depth surface at {at:x?}, the cache's at 0x{base:x}");
-    for a in at {
-        assert_eq!(u64::from(a) % STAGES_AGREE, 0, "{what}: 0x{a:x} is where the depth stages disagree");
-        assert_eq!(a % SUPER_BASE_ALIGN, 0, "{what}: 0x{a:x} is off a page");
-    }
-    base
+    assert!(at.iter().all(|&a| u64::from(a) == base), "{what}: depth surface at {at:x?}, not 0x{base:x}");
+    assert_eq!(base % STAGES_AGREE, 0, "{what}: 0x{base:x} is where the depth stages disagree");
+    assert_eq!(base % u64::from(SUPER_BASE_ALIGN), 0, "{what}: 0x{base:x} is off a page");
 }
 
-fn early(w: &[(u32, u32)]) -> bool {
-    all(w, GC_RA_EARLY_DEPTH).last().is_some_and(|v| v & GC_RA_EARLY_DEPTH_TEST_ENABLE != 0)
+/// The depth/stencil key of the last draw, at `scale`.
+fn last_key(scale: u32) -> DsKey {
+    DsKey { scale, ..*KEYS.lock().unwrap().last().expect("a draw") }
 }
 
 /* ---- the cases ----------------------------------------------------------- */
 
 /// The clear, a depth-tested and a stencil-tested draw of a 4x framebuffer
-/// name one super-tiled surface of the cache, on a page.
+/// name the depth renderbuffer's storage, on a page, and leave nothing in
+/// the cache.
 #[test]
-fn a_4x_depth_surface_is_on_a_page() {
+fn a_4x_depth_surface_is_its_storage_on_a_page() {
     on_gc7000(|| {
         let prog = program();
-        framebuffer_4x(true);
+        let base = framebuffer_4x().gpu;
         let kicks0 = kicks();
         clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
         // SAFETY: a plain GL call.
         unsafe { glFinish() };
         assert_eq!(err(), GL_NO_ERROR);
-        let base = assert_cached(&writes_since(kicks0), 2, Layout::SuperTiled, "the clear");
+        assert_surface(&writes_since(kicks0), base, "the clear");
         for stencil in [false, true] {
             let (w, e) = draw(prog, stencil);
             assert_eq!(e, GL_NO_ERROR);
-            assert_eq!(assert_cached(&w, 2, Layout::SuperTiled, &format!("stencil {stencil}")), base);
+            assert_surface(&w, base, &format!("stencil {stencil}"));
+            for scale in [1, 2] {
+                assert!(ds_cache::memory_of(last_key(scale)).is_none(), "a cached surface at scale {scale}");
+            }
         }
-    });
-}
-
-/// A depth-only pass into a multisampled renderbuffer, with the tiled
-/// render-target knob: the depth-tested draw takes early depth, the
-/// stencil-tested one the late stage, on one cached super-tiled surface.
-#[test]
-fn both_depth_stages_use_one_cached_surface_on_a_page() {
-    on_gc7000(|| {
-        gc_debug_set_tiled_rt(1);
-        let prog = program();
-        framebuffer_4x(false);
-        let mut bases = Vec::new();
-        for stencil in [false, true] {
-            let what = if stencil { "the late draw" } else { "the early draw" };
-            let (w, e) = draw(prog, stencil);
-            assert_eq!(e, GL_NO_ERROR, "{what}");
-            assert_eq!(early(&w), !stencil, "{what}: the rasteriser's early depth test");
-            bases.push(assert_cached(&w, 1, Layout::SuperTiled, what));
-        }
-        assert_eq!(bases[0], bases[1], "one surface");
     });
 }
 
@@ -470,7 +449,9 @@ fn a_linear_and_a_grown_surface_are_on_a_page() {
     on_gc7000(|| {
         let (w, e) = draw(program(), false);
         assert_eq!(e, GL_NO_ERROR);
-        assert_cached(&w, 1, Layout::Linear, "the window");
+        let window = last_key(1);
+        assert_eq!(ds_cache::layout_of(window), Layout::Linear);
+        assert_surface(&w, surface_at(window), "the window");
 
         let key = DsKey { depth_id: 7, depth_gen: 1, stencil_id: 7, stencil_gen: 1, scale: 1 };
         for side in [64, 200] {
@@ -487,12 +468,10 @@ fn a_linear_and_a_grown_surface_are_on_a_page() {
 fn a_surface_off_the_alignment_is_refused() {
     on_gc7000(|| {
         let prog = program();
-        framebuffer_4x(true);
         let refused = gc_refused_draws();
         with_platform(|p| p.deaf = true);
         let (w, _) = draw(prog, false);
-        let key = DsKey { scale: 2, ..*KEYS.lock().unwrap().last().expect("a draw") };
-        assert!(ds_cache::memory_of(key).is_none(), "a surface off the alignment was kept");
+        assert!(ds_cache::memory_of(last_key(1)).is_none(), "a surface off the alignment was kept");
         assert!(gc_refused_draws() > refused, "the draw was not refused");
         assert!((0..2).all(|pipe| all(&w, pe_pipe_depth_addr(pipe)).is_empty()), "a depth surface in the stream");
     });
