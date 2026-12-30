@@ -34,7 +34,7 @@
 //!
 //! What it cannot see: the GPU. Whether the GC7000UL's PE keeps all 32 bits
 //! of each word on a G32R32F plane of an MRT is the board's (the probe of
-//! docs/notes/gc-128bit-render-targets.md, and the X2 rerun of the cases).
+//! docs/notes/gc-128bit-render-targets.md; the cases pass on the X2).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_derivate_float_surface

@@ -7,8 +7,8 @@ How `src/shaderc/online/abi.rs` `vs_load_balancing` gives the GC7000UL's
 longer refused at compile. Item fix-gc-vs-outputs of plan #432 (issue #24):
 on the X2, dEQP-GLES3 `transform_feedback` shaders with 14 and 15 outputs
 were refused at compile or drew wrongly (cause ids `gc-xfb-varying-packing`
-and `gc-vs-outputs-14`). Host
-work only; what the silicon draws with these words is the X2 rerun's.
+and `gc-vs-outputs-14`). The
+cases of both pass on the Armadillo-X2.
 
 ## 1. The word is Mesa's, from the output count alone
 
@@ -65,8 +65,8 @@ the lowest temps ever seen to wedge the board (27, band 2|3). Band 8 keeps
 16 (it is not in this item's evidence). Like bands 4..9, the bound is
 unprobed in these bands: the hang mechanism is not known (it is not the
 six-bit `NUM_TEMPS` field, and the wedging counts fall as the output count
-rises, 40 in band 0|1, 27 in band 2|3), so the X2 rerun of the
-`transform_feedback` images is the probe. A wedge there lowers the ceiling
+rises, 40 in band 0|1, 27 in band 2|3), so the `transform_feedback` cases on
+the X2 are the probe (they pass). A wedge there lowers the ceiling
 of the band that wedged; it does not reopen the refusal of the shape.
 
 With it, 16 vec4 outputs compile, and the link's Appendix A check
@@ -85,8 +85,9 @@ the GC7000 too.
   replaces the pin of the refusal.
 
 Not covered on the host: the `gc-vs-outputs-14` draws that compiled before
-this change (14 outputs, 10 or more for triangles) and are wrong on the
-board. Their cause is in the draw, not in this ceiling.
+this change (14 outputs, 10 or more for triangles) and were wrong on the
+board. Their cause was in the draw, not in this ceiling (fixed by
+`2eea2c2d7`, `docs/notes/imx8mp-draw-state.md` "Vertex streams").
 
 ## 5. Band 12|13 measured on the board: 27
 

@@ -28,8 +28,7 @@
 //!
 //! How it runs: the real GL core and the real Vivante back end over a
 //! stand-in OSAL that keeps every submitted stream (as
-//! tests/gc_narrow_target.rs). No GPU runs; what the X2 shows is the board
-//! rerun's question.
+//! tests/gc_narrow_target.rs). No GPU runs; the X2 passes the cases.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_narrow_rg16f

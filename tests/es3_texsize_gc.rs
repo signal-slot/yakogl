@@ -8,8 +8,8 @@
 //! shader, for `sampler2D`, `samplerCube`, `sampler2DArray` and `sampler3D`
 //! (and their integer and shadow forms). The Vivante selector refused every
 //! level but a literal 0 ("textureSize at a level other than a literal 0 is
-//! not selected yet"), so every case failed to compile (rule
-//! tools/cts/x2-gles3-families/gc-texfunc-texturesize-level.txt).
+//! not selected yet"), so every case failed to compile (cause
+//! gc-texfunc-texturesize-level, fixed by 63969a086).
 //!
 //! `Sel::tex_size_at_level` now selects it as Mesa's nir_lower_tex
 //! `lower_txs_lod` lowers it: the base size from the driver register

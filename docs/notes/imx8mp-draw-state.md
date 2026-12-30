@@ -138,9 +138,8 @@ arrays, and `tests/gc_divisor_shared.rs` pins the unmerged buffer layout. A
 shared stream stops growing before its stride would pass 255.
 `tests/gc_vs_outputs_14.rs` holds the layout and the unchanged VS words.
 
-The board check of this cause is the X2 rerun of the gc-vs-outputs-14 cases;
-until it passes, the stream layout is the leading candidate, not a measured
-cause: the points cases with ten streams passed on the board.
+The gc-vs-outputs-14 cases pass on the Armadillo-X2 with this layout. The
+points cases with ten streams had passed on the board before it.
 
 ### Shaders (`ETNA_DIRTY_SHADER`)
 

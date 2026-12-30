@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The GL core's half of the GC7000UL's sRGB8_ALPHA8 colour buffers on the
-//! host (family `gc-srgb-target`, tools/cts/x2-gles3-families/; issue #24;
-//! docs/es3/srgb.md 3.2, 6.1).
+//! host (cause `gc-srgb-target`; issue #24; docs/es3/srgb.md 3.2, 6.1).
 //!
 //! The GC7000UL's pixel engine draws the sRGB surface as A8R8G8B8, the
 //! RGBA8888 surface's format plus the encode bit, so whatever it renders

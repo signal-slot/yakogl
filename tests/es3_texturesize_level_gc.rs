@@ -8,8 +8,9 @@
 //! GL_TEXTURE_BASE_LEVEL to `lodBase` and expects
 //! `max(size >> (lod + lodBase), 1)` (a 2D array's layers unshifted). On the
 //! Armadillo-X2 every texturesize case failed with "Got unexpected texture
-//! size" (rule tools/cts/x2-gles3-families/gc-texfunc-texturesize-level.txt,
-//! slice 2026-12-23-x2-gles3-a6ce30fe-...). The compiled code was right
+//! size" (cause gc-texfunc-texturesize-level; slice
+//! 2026-12-23-x2-gles3-a6ce30fe-...; fixed by a08710f03).
+//! The compiled code was right
 //! (tests/es3_texsize_gc.rs: `max(reg >> lod, 1)`); the register it reads,
 //! filled by `const_value` (src/vivante/shader.rs), held level 0's size
 //! whatever the base level. It now holds the base level's, as Mesa's
@@ -27,7 +28,7 @@
 //!   size the shader computes: dEQP's expected value.
 //!
 //! HOST-ONLY: what the driver writes and what the shader computes from it;
-//! the board run on the X2 is what retires the rule.
+//! the values on the silicon are the X2's to show.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_texturesize_level_gc

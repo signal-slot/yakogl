@@ -16,7 +16,7 @@
 //! Mesa etnaviv's, from the output count alone.
 //!
 //! What no host test can see: whether the draw is right on the silicon.
-//! That is the board's (the X2 rerun of the transform_feedback images).
+//! That is the board's (the transform_feedback cases pass on the X2).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_vs_outputs_gc

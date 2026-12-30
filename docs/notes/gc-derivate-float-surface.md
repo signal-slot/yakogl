@@ -5,7 +5,7 @@
 Why dEQP-GLES3 `shaders.derivate.*.fbo_float.*` and `texture.float_*`
 ended in a draw error on the GC7000UL, and the design the back end now
 relies on to draw an RGBA32I/UI colour attachment: what is drawn, what is
-still refused, and what only the board can answer. The draw error was fixed by
+still refused, and what a host cannot check. The draw error was fixed by
 `9e2e67805` and `d9ac4ea29` (and `510e973de` for the highp `texture.float_*`
 cases); the host test is `tests/gc_derivate_float_surface.rs`.
 
@@ -65,11 +65,11 @@ one storage. The GL core hands a CPU view of every attachment
 at any draw buffer, alone or beside others, is drawn through the shadows;
 the dEQP derivate cases draw a single attachment 0.
 
-## What only the board answers
+## What only the board shows
 
 Whether the GC7000UL's PE keeps all 32 bits of each word on a `G32R32F`
 plane of the 8-RT bank under `UIF32`, and tiles the bank's second target
-under `SINGLE_BUFFER(2)`: the probe of `gc-128bit-render-targets.md`, and
-the X2 rerun of the family's cases. The host checks the words, the clear
+under `SINGLE_BUFFER(2)`: the family's cases pass on the Armadillo-X2
+(`tools/cts/log/2026-12-25-x2-gles3-9ec4c734-derivate/`). The host checks the words, the clear
 passes and that the planes round-trip bit for bit through the shadow; it
 does not run the GPU.

@@ -819,7 +819,7 @@ fn udiv_scale(out: &mut dyn FnMut(SelInstr), fresh: &mut dyn FnMut() -> VReg) ->
 /// It replaces a float quotient (`i2f(|a|) * rcp(i2f(|b|))` with one +-1
 /// correction) that was exact only below 2^24: dEQP's -1116663081 / -9 gave
 /// 124073673 for 124073675 on the GC7000UL at 9bc82915
-/// (tools/cts/x2-gles3-families/gc-idiv-float-quotient.txt).
+/// (tests/gc_idiv_exact.rs).
 ///
 /// `k` is [`UDIV_RCP_SCALE_BITS`] as a source, read in lane x.
 pub fn idiv(

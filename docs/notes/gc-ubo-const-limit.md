@@ -327,8 +327,9 @@ What stays as it was:
   the boundary, when the default block does not end on a register) stays in
   the file and is read as a uniform.
 - Default-block uniforms and literals are in the constant file; a program
-  whose default block and literals pass the registers the GPU has is still
-  refused at link (family `gc-default-uniform-overflow`).
+  whose default block and literals pass the registers the GPU has was still
+  refused at link at this change (family `gc-default-uniform-overflow`; fixed
+  since by `8348fcbfe`, `docs/notes/gc-uniform-budget.md`).
 - One array holds at most 255 elements (`reflect.rs` `fit_u8`, every GPU), so
   a block of the largest size is several arrays.
 - The stage array is copied per draw into the frame arena; Mesa's etnaviv

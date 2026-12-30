@@ -5,7 +5,8 @@
 //!
 //! dEQP-GLES3 `shaders.texture_functions.texturegrad.*`
 //! (es3fShaderTextureFunctionTests.cpp) was refused at compile on the GC7000
-//! (tools/cts/x2-gles3-families/gc-texfunc-grad.txt). The gradient family now
+//! (cause gc-texfunc-grad, fixed by dddba8a04 and 18192c5fc). The gradient
+//! family now
 //! lowers a 2D or 2D array `textureGrad` as Mesa's `nir_lower_tex`
 //! `lower_gradient` does: the level `log2(max(|dPdx * size|, |dPdy * size|))`
 //! from the base level's size (three lanes on a 3D sampler), then the
@@ -26,7 +27,7 @@
 //! Not held: the picture. The host's stand-in OSAL (as in tests/es3_shadow_gc.rs)
 //! takes the command stream but nothing executes the texture engine on the
 //! host, so what the GC7000UL samples at that level is seen on the board only
-//! (the X2 rerun of the texturegrad cases).
+//! (the texturegrad cases on the X2).
 //!
 //! HOST-ONLY: what the compiler emits, decoded; never the GPU.
 //!

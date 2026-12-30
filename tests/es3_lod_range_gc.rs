@@ -6,7 +6,7 @@
 //! `write_sampler` (src/vivante/texture.rs) wrote SAMP_LOD_MINMAX as min 0,
 //! max 0xfff whatever the texture or the sampler object held, so every
 //! dEQP-GLES3 `texture.mipmap.*.{min,max}_lod` case drew the unclamped level
-//! (tools/cts/x2-gles3-families/gc-mipmap-lod-range.txt). It now writes the
+//! (cause gc-mipmap-lod-range, fixed by 53ad29a1e). It now writes the
 //! range in the register's 5.8 fixed point as Mesa's etnaviv does
 //! (etnaviv_texture_desc.c:86-123): clamped to [-16, 15 + 255/256], the
 //! minimum never below 0, the maximum at least 1/64 of a level when the

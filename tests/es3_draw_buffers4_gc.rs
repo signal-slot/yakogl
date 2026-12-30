@@ -38,7 +38,8 @@
 //!   words back for the fragment stage alone (uniform inputs, one quad).
 //!
 //! The GPU draws nothing here: the stand-in OSAL keeps every stream, and
-//! what a board's PE stores is the X2 rerun's to show.
+//! what a board's PE stores is the board's to show (the dEQP cases pass on
+//! the X2).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_draw_buffers4_gc

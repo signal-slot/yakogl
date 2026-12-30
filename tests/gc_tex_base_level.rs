@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! GC7000UL (i.MX8MP, measured on the Armadillo-X2): the texture descriptor
-//! starts at GL_TEXTURE_BASE_LEVEL (family gc-mipmap-base-level,
-//! tools/cts/x2-gles3-families/gc-mipmap-base-level.txt; issue #24).
+//! starts at GL_TEXTURE_BASE_LEVEL (cause gc-mipmap-base-level, fixed by
+//! ec8449b17; issue #24).
 //!
 //! `build_descriptor` wrote `texdesc_baselod_base(0)` whatever the texture's
 //! base level, so a texture whose base level is above 0 sampled its chain

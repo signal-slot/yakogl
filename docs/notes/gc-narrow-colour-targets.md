@@ -6,8 +6,7 @@ Why an R8, RG8 or RG16F texture that the GC7000UL draws into or clears
 must keep 0 in the green and blue its format lacks and its store has, how
 `src/vivante/narrow_rt.rs` does that,
 and what of the family `gc-narrow-target`
-(`tools/cts/x2-gles3-families/gc-narrow-target.txt`, issue #24) it does
-not explain. Measured on the Armadillo-X2, which stands in for the Verdin
+(issue #24) it does not explain. Measured on the Armadillo-X2, which stands in for the Verdin
 i.MX8MP (same SoC and GPU).
 
 ## 1. The cause
@@ -98,20 +97,12 @@ application's colour.
 
 ## 3. What this does not explain
 
-- **`fbo.color.repeated_clear.blit.tex2d.{r8,rg8}`** fail on the X2 while
+- **`fbo.color.repeated_clear.blit.tex2d.{r8,rg8}`** failed on the X2 while
   `blit.rbo.{r8,rg8}` and `blit.tex2d.{rgb8,rgba8,r16f}` pass, and the
-  V3D and PowerVR builds (which keep the absent channels at 0) pass them.
-  The GL core's blit is a CPU copy that decodes the source through its
-  format's bits (`blit::decode_float`) and the read-back fills the absent
-  channels, so green and blue left in the source cannot reach the result
-  by that path alone. Whether this change moves the two rows is the X2
-  rerun's question. A host run of the case's sequence (pending clears and
-  blits without a glFinish between, a stand-in back end that stores
-  clears as the GC does) read the first cell with red and blue swapped
-  for every format, RGBA8 included, which the board does not show for
-  RGBA8; so that model is not the board's path and settles nothing. What
-  would: the X2's QPA echo of the case (result and reference images) to
-  see which cells and channels differ.
+  V3D and PowerVR builds (which keep the absent channels at 0) passed them.
+  Their cause was not this one: a blit started before a pending clear had been
+  sent out read the texture in the wrong channel order (fixed by `93215abe2`,
+  `tests/gc_narrow_blit.rs`).
 - The older X2 slices also listed `fbo.color.blend.*`,
   `fbo.render.recreate_color.rbo_*` and the `rbo_` shared-colourbuffer
   rows in this family. They pass on the X2 at `5b091df8` (the
