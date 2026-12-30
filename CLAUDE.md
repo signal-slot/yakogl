@@ -18,9 +18,10 @@ Locally you run only what you added or changed (owner's decision of
 - Before you push, the three checks every change reaches, about a minute
   together: `python3 -I tools/source_rules.py`,
   `tools/gate/rows/licence-audit.sh` (a new file needs its SPDX header or an
-  allowlist row) and, on the commit, `python3 -I
-  tools/release/redaction-scan.py HEAD` (exit 0 or 3 is clean; a record
-  slice's console text is where its findings come from). A pull request
+  allowlist row) and, on the commits, `python3 -I
+  tools/release/redaction-scan.py --since origin/main HEAD` (what the new
+  commits and their messages bring; exit 0 or 3 is clean; a record slice's
+  console text is where its findings come from). A pull request
   waits for a runner far longer than they take, and they were the only
   failing rows of 19 of the 24 red pull-request gates looked at on
   2026-12-10.
