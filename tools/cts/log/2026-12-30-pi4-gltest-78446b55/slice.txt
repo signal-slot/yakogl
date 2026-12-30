@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-pi4-gltest-78446b55: tryboot route, tools/cts/board-stage.sh pi4 common; what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=pi4
+set=gltest
+commit=78446b5565ae7536bb2451ba8437dc2a27feed4a
+date=2026-12-30
+result=cases
