@@ -174,6 +174,28 @@ pub(super) fn in_if(body: Body, k: usize) -> bool {
     }
 }
 
+/// The first statement of `body` made at `s`, when it is what reads the
+/// parameters: its temporary, which [`build`] then reads.
+pub(super) fn first<S: Site>(s: &mut S, body: Body, width: u8) -> Result<Option<VarId>, PassError> {
+    match body {
+        Body::Distance(_) if s.arg_width(0) > 1 => distance::first(s).map(Some),
+        Body::Smoothstep(_) => smoothstep::first(s, width).map(Some),
+        Body::Step(_) if width > 1 => step::first(s, width).map(Some),
+        _ => Ok(None),
+    }
+}
+
+/// `body`, of `width` lanes with a first argument of `arg`, has such a
+/// statement ([`first`]).
+pub(super) fn has_first(body: Body, width: u8, arg: u8) -> bool {
+    match body {
+        Body::Smoothstep(_) => true,
+        Body::Distance(_) => arg > 1,
+        Body::Step(_) => width > 1,
+        _ => false,
+    }
+}
+
 /// A call inside argument `k` of `body` is a statement of its own ahead of
 /// the body's: its `<name>_retval` is read more than once, or inside the
 /// body's `if` only, so no tree grafting moves it (call.rs

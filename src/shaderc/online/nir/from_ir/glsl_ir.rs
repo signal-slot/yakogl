@@ -928,12 +928,12 @@ fn own_statement(chain: &[Chain], calls: &[Call], v: usize) -> bool {
 /// the statements of the arguments the IR evaluates ahead of the first
 /// other lane (a constructor among them): at the first store of a lane
 /// that is no constant ([`Chain::CtorFirst`]).
-pub(super) fn ctors(m: &Module<'_>, chain: &mut [Chain]) {
+pub(super) fn ctors(m: &Module<'_>, chain: &mut [Chain], calls: &[Call]) {
     for (l, d) in m.locals.iter().enumerate() {
         if !d.name.is_empty() || stored_in_two_lists(m, l) {
             continue;
         }
-        later_lanes(m, chain, l);
+        later_lanes(m, chain, calls, l);
         let (mut first, mut consts, mut others) = (None, 0, 0);
         for (i, op) in m.instrs.iter().enumerate() {
             match *op {
@@ -1005,17 +1005,28 @@ fn stored_in_two_lists(m: &Module<'_>, l: usize) -> bool {
     walk(m, m.nodes_of(m.body), l, 0, &mut 0, &mut None)
 }
 
+/// The call `c` leaves a statement at its place wherever its value is made:
+/// its body's first ([`Call::has_first`]), a `lowerp`, or the
+/// `<name>_retval` of a call in an argument that the body reads twice.
+fn owns_a_statement(m: &Module<'_>, chain: &[Chain], calls: &[Call], c: &Call) -> bool {
+    c.has_first()
+        || (0..m.origin_args_of(c.args).len()).any(|k| super::lowerp_args::takes_lowerp(m, c, k))
+        || calls.iter().any(|x| {
+            matches!(chain[x.r as usize], Chain::Arg { call, k } if call == c.r && builtins::holds_calls(c.body, usize::from(k)))
+        })
+}
+
 /// The lane stores of the constructor temporary `l` that GLSL makes after
 /// the statements of the constructor's later arguments: ast_function hirs
 /// every argument first (a constructor among them assigns its own
 /// temporary, a `?:` its `conditional_tmp`, `refract` has its `if`) and
 /// assigns the lanes after (ast_function.cpp:1534-1626); the front end
 /// stores each lane once its argument is made. When another variable's store
-/// or a built-in's `if` stands between the temporary's first and last lane
+/// or a built-in's `if` or a statement of a call's own stands between the temporary's first and last lane
 /// that is no constant, each such lane
 /// before the last is [`Chain::CtorLater`]. Out of line: [`ctors`] marks `CtorFirst` after
 /// it, which this keeps.
-fn later_lanes(m: &Module<'_>, chain: &mut [Chain], l: usize) {
+fn later_lanes(m: &Module<'_>, chain: &mut [Chain], calls: &[Call], l: usize) {
     let mut last = None;
     for (i, op) in m.instrs.iter().enumerate() {
         match *op {
@@ -1038,7 +1049,8 @@ fn later_lanes(m: &Module<'_>, chain: &mut [Chain], l: usize) {
         Op::StoreLocal { local: x, .. } => x.0 as usize != l,
         Op::StoreOutput { .. } => true,
         _ => false,
-    }) || (first + 1..last).any(|i| cf::ends_a_block(m, ValueId(i as u32)));
+    }) || (first + 1..last).any(|i| cf::ends_a_block(m, ValueId(i as u32)))
+        || calls.iter().any(|c| (first + 1..last).contains(&(c.r as usize)) && owns_a_statement(m, chain, calls, c));
     if !other {
         return;
     }
@@ -1129,6 +1141,25 @@ fn graft_held_products<'a>(
     Ok(roots)
 }
 
+/// The place ([`graft_held_products`]) of the matrix product `r` of a
+/// grafted right-hand side: its reader and the operand, or the grafted
+/// local's read when the product is the whole of it.
+fn grafted_place(m: &Module<'_>, uses: &[u16], chain: &[Chain], r: usize) -> Option<u32> {
+    let whole = whole_product(uses, chain, ValueId(r as u32));
+    (r + 1..chain.len()).find_map(|k| match (chain[k], m.instrs[k]) {
+        (Chain::Graft(_), Op::Alu(a, srcs)) => {
+            let o = srcs[..a.arity()].iter().position(|x| x.val.0 as usize == r)?;
+            Some((k as u32) << 2 | o as u32)
+        }
+        (Chain::Arg { .. }, Op::LoadLocal { .. }) if whole => {
+            let s = arg_graft_store(m, chain, ValueId(k as u32))?;
+            matches!(m.instrs[s as usize], Op::StoreLocal { src, .. } if src.val.0 as usize == r)
+                .then_some((k as u32) << 2)
+        }
+        _ => None,
+    })
+}
+
 /// The read of the `mat_op_to_vec` temporary the store `s` assigns: the
 /// computed scalar of a matrix operation (lower.rs `matrix_scalar`), which
 /// the operation's columns read (lower_mat_op_to_vec.cpp:329-354 assigns
@@ -1167,7 +1198,8 @@ fn inner_call(m: &Module<'_>, chain: &[Chain], r: usize) -> usize {
 /// The value `v` is a call to a built-in or a look-up: a statement of its
 /// own in ast_to_hir (`<name>_retval`), whatever it is inlined to.
 fn is_built_in(m: &Module<'_>, v: ValueId) -> bool {
-    matches!(m.def(v), Some(Op::Tex { .. })) || matches!(m.origin_of(v), Some(Origin::Builtin { .. }))
+    matches!(m.def(v), Some(Op::Tex { .. } | Op::TexSize { .. }))
+        || matches!(m.origin_of(v), Some(Origin::Builtin { .. }))
 }
 
 /// An entry [`keep_place`] took out of a list.
@@ -1360,22 +1392,55 @@ fn held_by_call<'a>(
     Ok(())
 }
 
-/// A built-in in the arguments of the built-in `v` ends its block
-/// ([`cf::ends_a_block`]): the statements of `v`'s arguments up to that one
-/// stay at their place, wherever `v` itself is made ([`Tx::instr`]).
-pub(super) fn holds_a_block(m: &Module<'_>, chain: &[Chain], v: ValueId) -> bool {
-    (0..chain.len()).any(|k| {
-        let mut x = k;
-        cf::ends_a_block(m, ValueId(k as u32))
-            && loop {
-                match chain[x] {
-                    Chain::Arg { call, .. } if call == v.0 => break true,
-                    /* a call is a later value than its arguments */
-                    Chain::Arg { call, .. } => x = call as usize,
-                    _ => break false,
+/// The innermost statement ahead of a built-in's own that the value `v` is
+/// read in, `v` being in one of the built-in's arguments: a call in the
+/// argument that is assigned to its `<name>_retval` ([`Tx::retval_args`]),
+/// or the argument that a `lowerp` takes ([`Tx::lowerp_args`]), or the first
+/// statement of the built-in's own body ([`Tx::first_statement`]). The value
+/// that statement assigns; none when `v` is read in the tree of a store or
+/// of a built-in that stays at its place.
+fn argument_statement(
+    m: &Module<'_>,
+    chain: &[Chain],
+    calls: &[Call],
+    looks: &[super::tex::LookUp],
+    v: u32,
+) -> Option<u32> {
+    let mut x = v;
+    /* each step goes on to a later value, but for the read a grafted value
+     * stands for */
+    for _ in 0..chain.len() {
+        x = match *chain.get(x as usize)? {
+            Chain::Arg { call, k } => {
+                let c = calls.iter().find(|c| c.r == call);
+                let lowerp = c.is_some_and(|c| super::lowerp_args::takes_lowerp(m, c, usize::from(k)));
+                if is_built_in(m, ValueId(x)) {
+                    let each = match c {
+                        Some(c) => !lowerp && builtins::holds_calls(c.body, usize::from(k)),
+                        None => k == 0 && looks.iter().any(|l| l.r == call && l.reads_twice()),
+                    };
+                    if each || (x..call).any(|y| cf::ends_a_block(m, ValueId(y))) {
+                        return Some(x);
+                    }
                 }
+                if lowerp {
+                    return Some(m.origin_args_of(c?.args).get(usize::from(k))?.val.0);
+                }
+                /* the call's own first statement ([`Tx::first_statement`]) */
+                if c.is_some_and(|c| c.has_first()) {
+                    return Some(call);
+                }
+                call
             }
-    })
+            Chain::Graft(read) => read,
+            Chain::GraftRead(_) | Chain::DeferGraft { .. } => (x + 1..chain.len() as u32).find(|&k| {
+                matches!(chain[k as usize], Chain::Graft(_))
+                    && matches!(m.instrs.get(k as usize), Some(&Op::Alu(a, srcs)) if srcs[..a.arity()].iter().any(|s| s.val.0 == x))
+            })?,
+            _ => return None,
+        };
+    }
+    None
 }
 
 /// GLSL IR evaluates an assignment's right-hand side, a tree, inside the
@@ -1413,6 +1478,7 @@ pub(super) fn defer_rhs<'a>(
     holder: &mut ByValue<'a, (u32, u32)>,
     steps: &[Step],
     selects: &[u32],
+    (calls, looks): (&[Call], &[super::tex::LookUp]),
     arena: &Arena<'a>,
 ) -> Result<(), PassError> {
     let nodes = steps;
@@ -1664,6 +1730,11 @@ pub(super) fn defer_rhs<'a>(
         let mut n = 1;
         let mut k = 0;
         while k < n {
+            /* the grafted locals' reads in a call's arguments */
+            let mut reads = [ValueId(0); 64];
+            let mut nr = 0;
+            arg_graft_reads(m, chain, tree[k], &mut reads, &mut nr)?;
+            graft_held_products(m, uses, chain, holder, r as u32, &reads[..nr], arena)?;
             if let Some(&Op::Alu(a, srcs)) = m.def(tree[k]) {
                 for (o, x) in srcs[..a.arity()].iter().enumerate() {
                     let i = x.val.0 as usize;
@@ -1690,20 +1761,17 @@ pub(super) fn defer_rhs<'a>(
             chain[v.0 as usize] = Chain::DeferVec(r as u32);
         }
     }
-    /* a built-in made later, whose arguments' statements stay at its place
-     * ([`holds_a_block`]): the products those read are flattened ahead of
-     * them ([`Tx::instr`]) */
-    for v in 0..chain.len() {
-        if !matches!(chain[v], Chain::Defer(_) | Chain::DeferVec(_) | Chain::Graft(_))
-            || !holds_a_block(m, chain, ValueId(v as u32))
-        {
+    /* a product read in a statement of its own that an argument is made in
+     * is flattened ahead of that one ([`argument_statement`]) */
+    for r in 0..chain.len() {
+        if !matches!(chain[r], Chain::Root(_)) {
             continue;
         }
-        for r in 0..v {
-            let Some((store, _)) = holder.get(r) else { continue };
-            if store != v as u32 && matches!(chain[r], Chain::Root(_)) {
-                kept_products(m, chain, holder, (store, v as u32), &|_| false, &|_| false);
-            }
+        /* one in no assignment's tree (a condition's) may have such a
+         * statement too */
+        let Some(place) = holder.get(r).map(|h| h.1).or_else(|| grafted_place(m, uses, chain, r)) else { continue };
+        if let Some(x) = argument_statement(m, chain, calls, looks, place >> 2) {
+            hold(holder, r, (x, place), arena)?;
         }
     }
     for r in 0..chain.len() {

@@ -798,9 +798,9 @@ fn translate_into<'r, 'a>(
         }
         None => m,
     };
-    ctors(m, chain);
+    ctors(m, chain, call_list);
     aggregates::record_ctor_fields(m, chain);
-    defer_rhs(m, uses, chain, &mut holder, steps, selects, arena)?;
+    defer_rhs(m, uses, chain, &mut holder, steps, selects, (call_list, looks), arena)?;
     cf::defer_conds(m, uses, chain, steps, tree, selects)?;
     let tree = cf::lower_jumps(tree, arena)?;
     saturates(m, uses, chain, call_list, &mut sat, arena)?;
@@ -906,6 +906,7 @@ fn translate_into<'r, 'a>(
             selected: AVec::new(),
             retvals: AVec::new(),
             argued: AVec::new(),
+            firsts: AVec::new(),
             flags: AVec::new(),
             last_store: InstrId::NONE,
             stmts: AVec::new(),
@@ -1213,6 +1214,9 @@ struct Tx<'m, 's, 'r, 'a> {
     /// The calls whose arguments' statements are made already, at their
     /// own place ([`Tx::instr`]).
     argued: AVec<'a, u32>,
+    /// The temporaries of the calls' first statements that are made already
+    /// ([`builtins::first`], call.rs `Tx::first_statement`).
+    firsts: AVec<'a, (u32, VarId)>,
     /// The `execute_flag` of each loop the walk is in that has one.
     flags: AVec<'a, VarId>,
     /// The last `store_deref` of an assignment: the next assignment's

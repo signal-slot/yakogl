@@ -189,7 +189,7 @@ pub(super) struct LookUp {
     elem: Option<u8>,
     /// The value arguments in `Module::origin_args`: the coordinate (but
     /// for a `txs`), the level or the two gradients, the offset, the bias.
-    args: (u32, u8),
+    pub(super) args: (u32, u8),
     /// `P`'s GLSL width (0 for a `txs`, which has none).
     width: u8,
     proj: bool,
@@ -211,6 +211,12 @@ impl LookUp {
     /// The look-up compares with a lane of `P`.
     fn compares(&self) -> bool {
         self.op != TexOp::Txs && self.ty.shadow
+    }
+
+    /// The body reads `P` twice: for the coordinate, and for the projector or
+    /// the comparator. A call in it stays a statement (do_tree_grafting).
+    pub(super) fn reads_twice(&self) -> bool {
+        self.proj || self.compares()
     }
 
     /// The first argument that is the level, the bias or the gradients.
@@ -644,7 +650,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         /* a look-up that reads P twice, for the coordinate and for the
          * projector or the comparator, reads the `<name>_retval` of a call
          * in P twice: do_tree_grafting leaves the call a statement */
-        if l.proj || l.compares() {
+        if l.reads_twice() && !self.argued.as_slice().contains(&v.0) {
             self.retvals_of(args[0])?;
         }
         let mark = self.mark(self.b.cursor);

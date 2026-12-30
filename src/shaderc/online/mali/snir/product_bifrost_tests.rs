@@ -1055,6 +1055,21 @@ fn what_a_built_in_with_an_if_leaves_on_each_side() {
     programs_are_mesa_s("block_end");
 }
 
+/// tools/mali/testdata/v7/argument_product: a matrix product read by the
+/// statement of a built-in's argument, or by the conversion of one, is
+/// flattened ahead of that statement (from_ir/glsl_ir.rs
+/// `argument_statement`), in a constructor, a condition, another product's
+/// vector, a look-up.
+/// `first_*`: ahead of the first statement of distance's, smoothstep's or a
+/// vector step's body, which stays where the call is (from_ir/call.rs
+/// `first_statement`); `first_lanes_*`: ahead of the lanes of the
+/// constructor the call is in; `first_beside_retval`: after the statement of
+/// an argument that an earlier call reads twice.
+#[test]
+fn a_product_in_an_argument_goes_ahead_of_that_argument() {
+    programs_are_mesa_s("argument_product");
+}
+
 /// tools/mali/testdata/v7/half_argument: a mediump variable, or
 /// a mediump call's value, passed to a built-in that computes at 32 bits and
 /// reads it more than once or inside its `if`: converted once, ahead of the

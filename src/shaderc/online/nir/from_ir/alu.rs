@@ -40,23 +40,25 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         self.folded_index_copy(v)?;
         /* a call that is an assignment of its own: the matrix products of
          * its arguments ahead of it, then what it is made of */
-        if matches!(self.chain[i], Chain::Kept { .. }) && self.holder.rows().iter().any(|r| r.1 .0 == v.0) {
+        if matches!(self.chain[i], Chain::Kept { .. })
+            && (self.holder.rows().iter().any(|r| r.1 .0 == v.0)
+                || self.chain.iter().any(|c| match *c {
+                    Chain::Defer(by) | Chain::DeferVec(by) => by == v.0,
+                    Chain::DeferGraft { store, .. } => store == v.0,
+                    _ => false,
+                }))
+        {
+            if self.is_call(v) {
+                self.arguments_ahead(v)?;
+            }
             self.held_products(v)?;
             self.deferred(v)?;
         }
-        /* a built-in made at a later statement, with one in its arguments
-         * that ends its block: that one's statement, and those ahead of it */
+        /* a built-in made at a later statement: the statements of its
+         * arguments and its body's first stay here, where the call is */
         if matches!(self.chain[i], Chain::Defer(_) | Chain::DeferVec(_) | Chain::Graft(_)) {
-            let call = self.calls.iter().find(|c| c.r == v.0).copied();
-            let look_up = matches!(self.m.def(v), Some(Op::Tex { .. }));
-            if (call.is_some() || look_up) && super::glsl_ir::holds_a_block(self.m, self.chain, v) {
-                self.held_products(v)?;
-                /* a look-up makes its arguments itself, right after
-                 * ([`Tx::look_up`]) */
-                if let Some(c) = call {
-                    self.retval_args(c)?;
-                    self.argued.push(self.arena, v.0).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
-                }
+            if self.is_call(v) {
+                self.arguments_ahead(v)?;
             }
         }
         let mark = self.mark(self.b.cursor);
