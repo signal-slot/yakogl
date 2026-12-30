@@ -73,6 +73,9 @@ bound and cannot finish. That is exactly what the board recorded.
 The verification recipe (section 7) confirms or rejects this on the board:
 a check of the existing console timestamps, then three single-case images.
 
+With native 3D textures as the default, the AM62P `texture.filtering.3d`
+images end without a GPU reset (records under `tools/cts/log/`).
+
 ## 1. The case sequence of each image
 
 dEQP runs `--deqp-case=<pattern>` in hierarchy order, and this CTS keeps
