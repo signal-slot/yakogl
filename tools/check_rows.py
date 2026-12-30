@@ -6,6 +6,7 @@
 usage: tools/check_rows.py
        tools/check_rows.py --test-blocks
        tools/check_rows.py --blocks
+       tools/check_rows.py --help
 
 A root integration test file, tests/<t>.rs, or the main.rs of a test target
 of several modules, tests/<t>/main.rs, declares the rows of the gate that
@@ -756,6 +757,9 @@ def refused(what, bad):
 
 
 def main():
+    if sys.argv[1:] in (["--help"], ["-h"]):
+        print(__doc__)
+        return 0
     mode = sys.argv[1] if len(sys.argv) > 1 else None
     if AT and subprocess.run(["git", "rev-parse", "-q", "--verify", AT + "^{commit}"],
                              capture_output=True).returncode != 0:
