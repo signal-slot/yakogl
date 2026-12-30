@@ -6,7 +6,9 @@
 # (tools/board/imx8mn.sh), its console route under --dry-run, its console
 # driver's allow-list and scan, and runs against a fake console that replays
 # the board's recorded transcript (the U-Boot and Linux lines of the survey,
-# docs/notes/pre-study-imx8mn-evk.md) and receives the image by YMODEM;
+# docs/notes/pre-study-imx8mn-evk.md) and receives the image by YMODEM; the
+# same on the jog boot chain the board has since 2026-12-28 (its console:
+# tools/cts/log/2026-12-28-imx8mn-display-b5b51ed7/console.txt);
 # and the tree verb on a fake 29-entry console (section 8): the table staged
 # once, boot.scr's boots played from the partition, the console split per entry.
 # No input key: what it reads is not traced (it runs board.sh), so it runs
@@ -63,24 +65,36 @@ check "imx8mn run --dry-run: rc 0, the uboot-loady backend (a row), the console 
           ! hs "$out" | grep -q "^DRY board"'
 check "imx8mn run --dry-run: the typed lines in order: loady, crc32 of the file's size, dcache off, icache off, go at the window" \
     eval 'l=$(hs "$out" | sed -n "s/^    typed: //p" | tr "\n" "|");
-          [ "$l" = "loady 0x60000000|crc32 0x60000000 0x$(printf %x "$(wc -c < "$S/img/imx8mn.bin")")   (must answer ==> $(python3 -c "import zlib,sys; print(\"%08x\" % (zlib.crc32(open(sys.argv[1],\"rb\").read()) & 0xffffffff))" "$S/img/imx8mn.bin"))|dcache off|icache off|go 0x60000000|boot   (instead of the go, when the size or the CRC-32 is not the host'"'"'s)|" ]'
+          [ "$l" = "loady 0x60000000|crc32 0x60000000 0x$(printf %x "$(wc -c < "$S/img/imx8mn.bin")")   (must answer ==> $(python3 -c "import zlib,sys; print(\"%08x\" % (zlib.crc32(open(sys.argv[1],\"rb\").read()) & 0xffffffff))" "$S/img/imx8mn.bin"))|dcache off|icache off|go 0x60000000|printenv linux_bootcmd   (instead of the go, when the size or the CRC-32 is not the host'"'"'s)|run linux_bootcmd   (when it shows the variable)|boot   (when it does not)|" ]'
 check "imx8mn run --dry-run: no saveenv or setenv anywhere, the address never shown, nothing written on the host, no stub ran" \
     eval '! hs "$out" | grep -qE "^    typed: .*(saveenv|setenv)" && [ ! -e "$S/logs" ] && untouched'
 out=$(BOARD_UART=bridge.invalid:4321 dry imx8mn run "$S/img/imx8mn.bin" "$S/logs" 2>&1)
 check "imx8mn run --dry-run with BOARD_UART set: the address is printed as <BOARD_UART> only" \
     eval '! hs "$out" | grep -q "bridge.invalid" && hs "$out" | grep -q "<BOARD_UART>"'
 out=$(IMX8MN_FROM=power dry imx8mn run "$S/img/imx8mn.bin" "$S/logs" 2>&1)
-check "imx8mn run --dry-run IMX8MN_FROM=power: nothing sent until the autoboot line of the session's power cycle" \
-    eval 'hs "$out" | grep -q -- "--from power" && hs "$out" | grep -q "sends nothing until U-Boot" && hs "$out" | grep -q "power_cycle"'
+check "imx8mn run --dry-run IMX8MN_FROM=power: nothing sent until U-Boot SPL of the session's power cycle, then keys and never a CR" \
+    eval 'hs "$out" | grep -q -- "--from power" && hs "$out" | grep -q "sends nothing until U-Boot SPL" && hs "$out" | grep -q "never a CR" && hs "$out" | grep -q "power_cycle"'
 out=$(dry imx8mn probe "$S/logs" 2>&1)
 rc=$?
-check "imx8mn probe --dry-run: rc 0, the read-only reads then boot, nothing written" \
-    eval '[ "$rc" = 0 ] && [ "$(hs "$out" | sed -n "s/^    typed: //p" | tr "\n" "|")" = "version|bdinfo|printenv|mmc list|mmc dev 2|mmc part|boot|" ] &&
+check "imx8mn probe --dry-run: rc 0, the read-only reads then the way to Linux, nothing written" \
+    eval '[ "$rc" = 0 ] && [ "$(hs "$out" | sed -n "s/^    typed: //p" | tr "\n" "|")" = "version|bdinfo|printenv|mmc list|mmc dev 2|mmc part|printenv linux_bootcmd|run linux_bootcmd   (when it shows the variable)|boot   (when it does not)|" ] &&
           [ ! -e "$S/logs" ] && untouched'
 out=$(dry imx8mn status 2>&1)
 rc=$?
 check "imx8mn status --dry-run: rc 0, the console's state read, nothing else" \
     eval '[ "$rc" = 0 ] && hs "$out" | grep -q "status <BOARD_UART>" && untouched'
+for f in linux power; do
+    out=$(unset BOARD_UART IMX8MN_UART; IMX8MN_FROM=$f dry imx8mn linux 2>&1)
+    rc=$?
+    [ "$rc" = 0 ] && hs "$out" | grep -q "linux <BOARD_UART> --from $f" && hs "$out" | grep -q "login of NXP's Linux" &&
+        [ "$(hs "$out" | sed -n "s/^    typed: //p" | tr "\n" "|")" = "printenv linux_bootcmd|run linux_bootcmd   (when it shows the variable)|boot   (when it does not)|" ] ||
+        echo "from $f: rc $rc: $out" >> "$S/badlinux"
+done
+check "imx8mn linux --dry-run without BOARD_UART, from linux and from power: rc 0, its steps printed, nothing run" \
+    eval '[ ! -e "$S/badlinux" ] && untouched || { cat "$S/badlinux" > "$S/why"; false; }'
+out=$(dry imx8mn linux now 2>&1)
+rc=$?
+check "imx8mn linux takes no argument (rc 2)" eval '[ "$rc" = 2 ]'
 for v in install uninstall default nodefault gm; do
     out=$(dry imx8mn $v x y 2>&1)
     rc=$?
@@ -105,9 +119,9 @@ check "imx8mn run with BOARD_UART=file: rc 2 (YMODEM needs the line), nothing wr
 check "imx8mn facts: the window and the marker" eval '[ "$("$B" imx8mn facts YAKO_ADDR LOAD_END MARKER | tr "\n" " ")" = "YAKO_ADDR=0x60000000 LOAD_END=0x70000000 MARKER=board: watchdog armed " ]'
 
 echo "== 2. the console driver: the allow-list and the scan"
-check "driver check: the reads, loady, crc32, the caches, go and boot may be typed" \
-    drv check "version" "bdinfo" "printenv" "mmc list" "mmc dev 2" "mmc part" "loady 0x60000000" "crc32 0x60000000 0x43a" "dcache off" "icache off" "go 0x60000000" "boot"
-for l in "saveenv" "setenv bootdelay 0" "env save" "env default -a" "mmc write 0x60000000 0 1" "mmc erase 0 1" "go 0x60000000; saveenv" "printenv; saveenv" "run bootcmd" "reset" "mw 0x30390000 0" "fuse prog 0 0 0" "mmc partconf 2 1 1 1" "mmc dev 2 1" "loady \$loadaddr" "ums 0 mmc 2" "fatwrite mmc 2:1 0x60000000 x 1"; do
+check "driver check: the reads, loady, crc32, the caches, go, boot and the two linux_bootcmd lines may be typed" \
+    drv check "version" "bdinfo" "printenv" "mmc list" "mmc dev 2" "mmc part" "loady 0x60000000" "crc32 0x60000000 0x43a" "dcache off" "icache off" "go 0x60000000" "boot" "printenv linux_bootcmd" "run linux_bootcmd"
+for l in "saveenv" "setenv bootdelay 0" "env save" "env default -a" "mmc write 0x60000000 0 1" "mmc erase 0 1" "go 0x60000000; saveenv" "printenv; saveenv" "run bootcmd" "run jog_boot" "run linux_bootcmd2" "run linux_bootcmd bootcmd" "printenv bootcmd" "printenv linux_bootcmd bootcmd" "reset" "mw 0x30390000 0" "fuse prog 0 0 0" "mmc partconf 2 1 1 1" "mmc dev 2 1" "loady \$loadaddr" "ums 0 mmc 2" "fatwrite mmc 2:1 0x60000000 x 1"; do
     drv check "$l" 2>/dev/null && echo "accepted: $l" >> "$S/accepted"
 done
 check "driver check: storage, environment and chained lines refused" eval '[ ! -e "$S/accepted" ] || { cat "$S/accepted" > "$S/why"; false; }'
@@ -137,6 +151,11 @@ echo 'imx8mn: 1766570401.200 crc_mismatch board=00000000 host=6a8ec50e' >> "$S/e
 check "driver scan: a CRC that is not the host's is crc_mismatch" eval 'o=$(drv scan "$S/ev-crc"); [ "${o%% phases=*}" = "imx8mn-scan: verdict=crc_mismatch" ]'
 printf 'imx8mn: 1766570000.001 console_open\nimx8mn: 1766570018.000 state silent\n' > "$S/ev-silent"
 check "driver scan: a silent console is no_answer" eval 'o=$(drv scan "$S/ev-silent"); [ "${o%% phases=*}" = "imx8mn-scan: verdict=no_answer" ]'
+sed 's/linux_back/jog_back/' "$S/ev-done" > "$S/ev-jogback"
+check "driver scan: a run after whose reset the jog image came up is done, the event says which" \
+    eval 'o=$(drv scan "$S/ev-jogback"); [ $? = 0 ] && [ "${o%% phases=*}" = "imx8mn-scan: verdict=done" ] && case $o in *,jog_back) true ;; *) false ;; esac'
+grep -v 'linux_back' "$S/ev-done" > "$S/ev-notback"
+check "driver scan: neither Linux nor the jog image after the reset is not_back" eval 'o=$(drv scan "$S/ev-notback"); [ "${o%% phases=*}" = "imx8mn-scan: verdict=not_back" ]'
 
 echo "== 3. runs against the fake console (the recorded transcript, YMODEM received)"
 # The fake board: one TCP client on 127.0.0.1, a scenario, and the board's
@@ -250,6 +269,16 @@ LINUX = (b"\r\nRunning BSP bootcmd ...\r\nswitch to partitions #0, OK\r\nmmc2(pa
          b"Starting kernel ...\r\n\r\n[    0.000000] Booting Linux on physical CPU 0x0000000000 [0x410fd034]\r\n"
          b"\r\nNXP i.MX Release Distro 6.18-wrynose imx8mnevk ttymxc1\r\n\r\n"
          b"Type 'root' to login with superuser privileges (no password will be asked).\r\n\r\nimx8mnevk login: ")
+# the jog chain (tools/cts/log/2026-12-28-imx8mn-display-b5b51ed7/console.txt):
+# SPL and a small U-Boot, which starts the jog image, or on an early key the
+# full U-Boot, whose bootcmd is the jog image again
+JOGSPL = SPL[:SPL.index(b"U-Boot 2026")] + (b"\r\nU-Boot 2026.04-g35ccdb119a1d-dirty (Dec 28 2026 - 20:01:39 +0900)\r\n\r\n"
+          b"DRAM:  2 GiB\r\nCore:  141 devices, 9 uclasses, devicetree: separate\r\nMMC:   FSL_SDHC: 2\r\n"
+          b"Loading Environment from <NULL>... OK\r\nIn:    serial\r\nOut:   serial\r\nErr:   serial\r\n")
+JOGFULL = (b"jog: full U-Boot\r\n\r\n\r\nU-Boot 2026.04-g35ccdb119a1d-dirty (Dec 28 2026 - 09:30:09 +0900)\r\n\r\nReset cause: POR\r\n\r\n"
+           b"Model: NXP i.MX8MNano EVK board\r\nLoading Environment from MMC... Reading from MMC(2)... OK\r\n"
+           b"Normal Boot\r\nHit any key to stop autoboot: 0\r\nNet:   eth0: ethernet@30be0000\r\n")
+JOGIMG = b"*** Booting Zephyr OS build jogtest ***\r\njog: the Jog Display at 800x800\r\n"
 LOGIN = b"\r\nimx8mnevk login: "
 SHELL = b"\r\nroot@imx8mnevk:~# "
 PROMPT = b"\r\nu-boot=> "
@@ -402,7 +431,8 @@ def ymodem():
     if scen == "badcrc":
         data = bytes([data[0] ^ 0xff]) + data[1:]
     return data
-mode = "silent" if scen == "silent" else ("uboot" if scen == "uboot" else ("shell" if scen == "shell" else "login"))
+mode = {"silent": "silent", "uboot": "uboot", "shell": "shell", "jogprompt": "uboot", "jogimage": "jog"}.get(scen, "login")
+JOGCHAIN = scen.startswith("jog")
 line = bytearray()
 ram = b""
 def boot_linux():
@@ -445,7 +475,35 @@ def table_boots():
         open(mnt + "/yakogl/left", "w").write("%02d/%02d\n" % (ll - 1, nn))
         c.sendall(b"3290928 bytes read in 16 ms (196.2 MiB/s)\r\nyakogl: go 0x60000000\r\n" + image_out(i))
     boot_linux()
+def jog_reset(caught):
+    """SPL to the jog image, or to the full U-Boot's prompt when a key comes
+    early on a start that takes it (caught)."""
+    global mode
+    c.sendall(JOGSPL)
+    k = get(1.5) if caught else pause(1.5)
+    if k is None:
+        c.sendall(JOGIMG)
+        mode = "jog"
+        return
+    c.sendall(JOGFULL)
+    pause(0.5)
+    if 13 in pend or k == 13:
+        log.write("a CR among the keys\n")
+        log.flush()
+    pend.clear()
+    c.sendall(PROMPT)
+    mode = "uboot"
+def power_cycle():
+    """The session's power cycle: nothing may have been sent before SPL."""
+    pause(8)
+    if pend:
+        log.write("before SPL: %r\n" % bytes(pend))
+        log.flush()
+        pend.clear()
 def after_reset():
+    if JOGCHAIN:
+        jog_reset(False)
+        return
     c.sendall(SPL)
     k = get(2.2)
     if k is None:
@@ -455,8 +513,22 @@ def after_reset():
     pend.clear()
     c.sendall(PROMPT)
     mode = "uboot"
+if scen in ("power", "jogcold", "jogmiss"):
+    power_cycle()
+    if scen == "power":
+        after_reset()
+    else:
+        jog_reset(scen == "jogcold")
 while True:
-    b = get(120)
+    b = get(4 if mode == "jog" else 120)
+    if mode == "jog":
+        # the image takes no key; it prints a line now and then
+        if b is None:
+            c.sendall(b"jog: touch 400,400\r\n")
+        elif b == 13:
+            log.write("jog CR\n")
+            log.flush()
+        continue
     if b is None:
         break
     if mode == "silent":
@@ -525,7 +597,12 @@ while True:
             pause(5)
         pause(0.3)
         after_reset()
-    elif cmd == "boot":
+    elif cmd == "printenv linux_bootcmd":
+        c.sendall(b"\r\n" + (b"linux_bootcmd=run distro_bootcmd;run bsp_bootcmd" if JOGCHAIN else b'## Error: "linux_bootcmd" not defined') + PROMPT)
+    elif cmd == "boot" and JOGCHAIN:
+        c.sendall(b"\r\n" + JOGIMG)
+        mode = "jog"
+    elif cmd == "boot" or cmd == "run linux_bootcmd" and JOGCHAIN:
         boot_linux()
     else:
         c.sendall(b"\r\nUnknown command '" + cmd.encode() + b"' - try 'help'" + PROMPT)
@@ -571,8 +648,8 @@ fake_end
 pd=$(ls -d "$S"/runs/*-probe-probe 2> /dev/null | sed -n 1p)
 check "fake probe from Linux: rc 0, verdict=probe_ok boot=uboot-loady, Linux back" \
     eval '[ "$rc" = 0 ] && hs "$out" | grep -q "^board.sh imx8mn probe rc=0 verdict=probe_ok boot=uboot-loady row boot_verdict=probe_ok "'
-check "fake probe: one CR at the login (Ctrl-C got no answer there), root logged in, reboot typed, then only the read-only reads and boot at U-Boot's prompt" \
-    eval '[ "$(tr "\n" "|" < "$FB/typed.log")" = "login |login root|shell reboot|uboot version|uboot bdinfo|uboot printenv|uboot mmc list|uboot mmc dev 2|uboot mmc part|uboot boot|" ]'
+check "fake probe: one CR at the login (Ctrl-C got no answer there), root logged in, reboot typed, then only the read-only reads, the question for linux_bootcmd (not there) and boot at U-Boot's prompt" \
+    eval '[ "$(tr "\n" "|" < "$FB/typed.log")" = "login |login root|shell reboot|uboot version|uboot bdinfo|uboot printenv|uboot mmc list|uboot mmc dev 2|uboot mmc part|uboot printenv linux_bootcmd|uboot boot|" ]'
 check "fake probe: each read saved, every one answered, the record's files there and the address in none of them" \
     eval '[ -n "$pd" ] && grep -q "^bootdelay=2" "$pd/uboot-read-3-printenv.txt" && grep -q "076c4a2a-01" "$pd/uboot-read-6-mmc-part.txt" &&
           grep -qx "imx8mn-reads: verdict=answered boot=typed linux=back" "$pd/uboot-reads.txt" &&
@@ -640,6 +717,99 @@ fake_end
 bd=$(ls -d "$S"/runs/*-busy-* 2> /dev/null | sed -n 1p)
 check "fake run on a busy bridge: rc 3, nothing typed, the record a refusal (tally: verdict=refused)" \
     eval '[ "$rc" = 3 ] && hs "$out" | grep -q "the console is busy" && [ ! -s "$FB/typed.log" ] && [ -n "$bd" ] && says imx8mn "$bd" " rc=3 verdict=refused "'
+# the old chain's power start and the verb linux on it
+fake power
+out=$(IMX8MN_FROM=power real probe "$S/runs-p" 2>&1)
+rc=$?
+fake_end
+check "fake probe IMX8MN_FROM=power on the old chain: nothing sent before U-Boot SPL, the prompt reached, probe_ok, no CR at the prompt" \
+    eval '[ "$rc" = 0 ] && hs "$out" | grep -q " verdict=probe_ok " && [ "$(sed -n 1p "$FB/typed.log")" = "uboot version" ] && ! grep -qx "uboot *" "$FB/typed.log"'
+fake uboot
+out=$(real linux 2>&1)
+rc=$?
+fake_end
+check "fake linux from the old chain's prompt: boot typed (no linux_bootcmd there), Linux at its login, rc 0" \
+    eval '[ "$rc" = 0 ] && hs "$out" | grep -qx "imx8mn-linux: state=login" && [ "$(tr "\n" "|" < "$FB/typed.log")" = "uboot printenv linux_bootcmd|uboot boot|" ]'
+fake shell
+out=$(real linux 2>&1)
+rc=$?
+fake_end
+check "fake linux with NXP's Linux up already: rc 0, nothing typed, no reboot" \
+    eval '[ "$rc" = 0 ] && hs "$out" | grep -qx "imx8mn-linux: state=shell" && [ ! -s "$FB/typed.log" ]'
+fake silent
+out=$(real linux 2>&1)
+rc=$?
+fake_end
+check "fake linux on a silent console: rc 5, the power cycle with IMX8MN_FROM=power named" \
+    eval '[ "$rc" = 5 ] && hs "$out" | grep -q "the console is silent: power_cycle.*IMX8MN_FROM=power"'
+
+echo "== 3b. the jog boot chain on the fake console"
+fake jogcold
+out=$(IMX8MN_FROM=power real run "$S/img/imx8mn.bin" "$S/runs-j" cold 2>&1)
+rc=$?
+fake_end
+jd=$(ls -d "$S"/runs-j/*-cold-* 2> /dev/null | sed -n 1p)
+check "fake jog chain, a cold start caught: nothing sent before U-Boot SPL, the full U-Boot's prompt, only the run's lines typed there, no CR of its own" \
+    eval '[ "$(tr "\n" "|" < "$FB/typed.log")" = "uboot loady 0x60000000|uboot crc32 0x60000000 0x$(printf %x "$(wc -c < "$S/img/imx8mn.bin")")|uboot dcache off|uboot icache off|uboot go 0x60000000|" ] &&
+          [ "$(grep -o " spl_seen\| prompt" "$jd/events.log" | tr -d "\n")" = " spl_seen prompt" ] || { cat "$FB/typed.log" > "$S/why"; false; }'
+check "fake jog chain, the return to the jog image after the run's reset: rc 0, verdict=done, the event jog_back (no linux_back), back_to=jog" \
+    eval '[ "$rc" = 0 ] && hs "$out" | grep -q " verdict=done " && grep -q " jog_back" "$jd/events.log" && ! grep -q " linux_back" "$jd/events.log" &&
+          grep -qx "back=1" "$jd/meta.txt" && grep -qx "back_to=jog" "$jd/meta.txt" && ! hs "$out" | grep -q "back_after=?s" || { echo "$out" > "$S/why"; false; }'
+fake jogmiss
+out=$(IMX8MN_FROM=power real run "$S/img/imx8mn.bin" "$S/runs-j" miss 2>&1)
+rc=$?
+fake_end
+jd=$(ls -d "$S"/runs-j/*-miss-* 2> /dev/null | sed -n 1p)
+check "fake jog chain, a cold start missed: rc 5, verdict=jog_started at once (not a bound), another power cycle named, no line typed" \
+    eval '[ "$rc" = 5 ] && hs "$out" | grep -q " verdict=jog_started " && hs "$out" | grep -q "power_cycle again" && [ ! -s "$FB/typed.log" ] &&
+          [ "$(sed -n "s/^imx8mn: \([0-9]*\)[0-9.]* \(spl_seen\|jog_started\).*/\1/p" "$jd/events.log" | tr "\n" " " | { read -r a b; echo $((b - a < 5)); })" = 1 ] || { echo "$out" > "$S/why"; false; }'
+fake jogimage
+out=$(real status 2>&1)
+rc=$?
+fake_end
+check "fake status with the jog image on the console: state=jog, rc 0" eval '[ "$rc" = 0 ] && hs "$out" | grep -qx "imx8mn-status: state=jog"'
+fake jogimage
+out=$(real run "$S/img/imx8mn.bin" "$S/runs-j" jog 2>&1)
+rc=$?
+fake_end
+check "fake run with the jog image on the console: rc 3 before any line is typed, a power cycle with IMX8MN_FROM=power named" \
+    eval '[ "$rc" = 3 ] && hs "$out" | grep -q "a power cycle with IMX8MN_FROM=power is needed" && ! grep -qv "^jog CR\$" "$FB/typed.log"'
+fake jogimage
+out=$(real linux 2>&1)
+rc=$?
+fake_end
+check "fake linux with the jog image on the console: rc 3, the power cycle named" \
+    eval '[ "$rc" = 3 ] && hs "$out" | grep -q "a power cycle with IMX8MN_FROM=power is needed" && ! hs "$out" | grep -q "imx8mn-linux:"'
+fake jogprompt
+out=$(real linux 2>&1)
+rc=$?
+fake_end
+check "fake linux from the full U-Boot's prompt: run linux_bootcmd typed, never boot; Linux at its login, rc 0" \
+    eval '[ "$rc" = 0 ] && hs "$out" | grep -qx "imx8mn-linux: state=login" && [ "$(tr "\n" "|" < "$FB/typed.log")" = "uboot printenv linux_bootcmd|uboot run linux_bootcmd|" ]'
+fake jogcold
+out=$(IMX8MN_FROM=power real linux 2>&1)
+rc=$?
+fake_end
+check "fake linux IMX8MN_FROM=power, the cold start caught: Linux at its login, rc 0, nothing sent before U-Boot SPL" \
+    eval '[ "$rc" = 0 ] && hs "$out" | grep -qx "imx8mn-linux: state=login" && [ "$(tr "\n" "|" < "$FB/typed.log")" = "uboot printenv linux_bootcmd|uboot run linux_bootcmd|" ]'
+fake jogmiss
+out=$(IMX8MN_FROM=power real linux 2>&1)
+rc=$?
+fake_end
+check "fake linux IMX8MN_FROM=power, the cold start missed: rc 5, another power cycle named" \
+    eval '[ "$rc" = 5 ] && hs "$out" | grep -q "the jog image started instead of U-Boot.s prompt: power_cycle again"'
+fake jogprompt
+out=$(real probe "$S/runs-j" 2>&1)
+rc=$?
+fake_end
+check "fake probe from the full U-Boot's prompt: the reads, then Linux by run linux_bootcmd, probe_ok" \
+    eval '[ "$rc" = 0 ] && hs "$out" | grep -q " verdict=probe_ok " && [ "$(tail -1 "$FB/typed.log")" = "uboot run linux_bootcmd" ]'
+fake jogwarm
+out=$(real run "$S/img/imx8mn.bin" "$S/runs-j" warm 2>&1)
+rc=$?
+fake_end
+check "fake run from NXP's Linux on the jog chain, whose warm reboot starts the jog image: rc 5, verdict=jog_started, no wait for an autoboot line" \
+    eval '[ "$rc" = 5 ] && hs "$out" | grep -q " verdict=jog_started " && ! grep -q "^uboot" "$FB/typed.log"'
 check "the fake runs: no ssh, scp or other stub ran" untouched
 
 echo "== 4. stage, arm, disarm: the standalone files (dry runs and the fake console)"
