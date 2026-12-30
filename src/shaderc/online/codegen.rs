@@ -1655,8 +1655,9 @@ fn deferred_vertex<'s>(
     record: impl Fn(super::powervr::abi::UscAbiError) -> CompileError,
 ) -> Result<Named<'s>, CompileError> {
     use super::powervr::abi::{attribs_read, matrix_columns};
-    /* active: loaded by any LoadInput in the lowered IR, dead branches
-     * included (the front end's static use, ES 2.0 2.10.4) */
+    /* active: loaded by any LoadInput in the lowered IR (ES 2.0 2.10.4).
+     * On the PowerVR and the GC7000 the branches a constant rules out are
+     * already gone from it (`dead_branch::fold`); on the V3D they count */
     let read = attribs_read(m).map_err(&record)?;
     let active = |r: &super::reflect::AttribRow<'_>| {
         (0..u32::from(matrix_columns(r.gl_type).unwrap_or(1)))
@@ -1755,11 +1756,26 @@ fn compile_powervr<'s>(
         .and_then(|l| super::dead_branch::fold(scratch, l))
         .and_then(|l| super::lower::relocate(scratch, l, src, mark))
         .map_err(|e| CompileError::Rejected { line: e.line, tok: Token::new(e.tok), msg: e.msg })?;
+    let deferred_error = |e| CompileError::BackEnd(BackEndError::Usc(ChainError::Record(e)));
     let r = if stage == crate::shaderc::SHC_STAGE_VERTEX {
         let (m, attribs) = match map {
             Some(map) => {
                 super::powervr::abi::with_attrib_map(scratch, &lowered.module, lowered.reflection.attribs, map)
                     .map_err(|e| CompileError::BackEnd(BackEndError::Usc(ChainError::Record(e))))?
+            }
+            /* The front end numbers the attributes in declaration order, the
+             * ones no code reads any more included (`dead_branch::fold` took
+             * their loads out), so one that is read can sit past the GL's
+             * locations while all that are read fit: the layout waits for
+             * the link, which places the read ones only (ES 2.0 2.10.4;
+             * dEQP attribute_location.bind_aliasing.max_inactive_*). Too
+             * many read is the link's error (gl/program.rs
+             * `attrib_layout`). */
+            None if super::powervr::abi::attribs_placed(&lowered.module)
+                .is_ok_and(|placed| placed >> crate::gl::context::MAX_VERTEX_ATTRIBS != 0) =>
+            {
+                let (sh, names) = deferred_vertex(&lowered.module, lowered.reflection.attribs, keep, deferred_error)?;
+                return Ok((sh, Blocks::of(&lowered.reflection).named(names)));
             }
             None => (&lowered.module, lowered.reflection.attribs),
         };
@@ -1790,8 +1806,7 @@ fn compile_powervr<'s>(
         Err(ChainError::Alloc(AllocError::OutOfRegisters { file: RegFile::VtxIn, .. }))
             if map.is_none() && stage == crate::shaderc::SHC_STAGE_VERTEX =>
         {
-            let record = |e| CompileError::BackEnd(BackEndError::Usc(ChainError::Record(e)));
-            let (sh, names) = deferred_vertex(&lowered.module, lowered.reflection.attribs, keep, record)?;
+            let (sh, names) = deferred_vertex(&lowered.module, lowered.reflection.attribs, keep, deferred_error)?;
             Ok((sh, blocks.named(names)))
         }
         Err(ChainError::OutOfScratch) => Err(CompileError::OutOfMemory { which: Which::Scratch, left: 0 }),
