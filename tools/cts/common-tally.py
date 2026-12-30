@@ -946,7 +946,8 @@ def resets_label(record_resets, line_resets):
 # reads from the same console: PASS, a FAIL with a named "yakogl/v3d: draw refused:" line, or an unnamed one.
 # GM: the GLMARK2 record decides (board.sh's done rule, as the Pi 4's); the console's scenes and known-bad lines
 # are read as for the other boards. The counters line of a gpu-v3d71 image is "glmark2-counters: <scene>: absent"
-# (driver/samples/zephyr/glmark2/src/main.cpp print_counters): absent, never zero. The board has no screen:
+# in records made before it gave the OSAL's waits, "frames N waits N wait.ns N" since
+# (driver/samples/zephyr/glmark2/src/main.cpp print_counters): absent is absent, never zero. The board has no screen:
 # no picture column exists for it and none is mapped.
 PI5_GLTEST_VERDICTS = os.path.join(HERE, "pi5-gltest-verdicts.sh")
 GM_COUNTERS_RE = re.compile(r"glmark2-counters: (\[[\w-]+\] .*?): (absent|frames (\d+)\b.*)$")

@@ -307,8 +307,9 @@ constexpr uint32_t KICK_BOUND_US = 100;
 #endif
 FrameCost s_cost;
 
-/* V3D 7.1 (Raspberry Pi 5): the 7.1 table has no counters (v3d_counters and
- * the rest are the 4.2 backend's), so the line reads "absent". */
+/* The glmark2-counters line's words, per back end. V3D 7.1 (whose table has
+ * none of the 4.2 backend's v3d_counters and the rest), Vivante and Mali arch
+ * 10 give the OSAL's waits; a build with no SceneCounters prints "absent". */
 #if defined(CONFIG_YAKOGL_GPU_V3D) && !defined(CONFIG_YAKOGL_GPU_V3D71)
 /* The V3D backend's counters (src/v3d/backend.rs, cumulative since init; no C
  * header declares them). docs/notes/glmark2-scene-counters.md. */
@@ -336,6 +337,7 @@ static const char *const CTR_MIP_NAMES[CTR_MIP_REFUSALS] = {
     "uninit", "levels", "not-rt", "unknown", "stamp", "relayout", "no-tfu", "flush", "unstored",
     "wait", "layout", "pack", "no-query", "tfu",
 };
+#define GM_SCENE_COUNTERS 1
 struct SceneCounters {
     uint32_t jobs = 0, waits = 0, wait_untimed = 0, mip_queued = 0, mip_full = 0;
     uint32_t rt_live = 0, rt_direct = 0, rt_cpuwrites = 0, rt_nomem = 0, rt_chains = 0, rt_back = 0;
@@ -386,6 +388,7 @@ struct SceneCounters {
     }
 };
 #elif defined(CONFIG_YAKOGL_DRV_GPU_PVR)
+#define GM_SCENE_COUNTERS 1
 struct SceneCounters {
     uint32_t kicks = 0, waits = 0, draws = 0, tiles = 0, reposts = 0, timeouts = 0;
     void read()
@@ -402,9 +405,32 @@ struct SceneCounters {
                timeouts - a.timeouts);
     }
 };
+#elif defined(CONFIG_YAKOGL_GPU_V3D71) || defined(CONFIG_YAKOGL_DRV_GPU_VIVANTE) || \
+    (defined(CONFIG_YAKOGL_GPU_MALI) && !defined(CONFIG_YAKOGL_MALI_BIFROST))
+#define GM_SCENE_COUNTERS 1
+struct SceneCounters {
+    uint32_t waits = 0;
+    uint64_t wait_ns = 0;
+    void read()
+    {
+#if defined(CONFIG_YAKOGL_GPU_V3D71)
+        osal_v3d71_wait_stats(&waits, &wait_ns);
+#elif defined(CONFIG_YAKOGL_GPU_MALI)
+        osal_mali_wait_stats(&waits, &wait_ns);
+#else
+        uint64_t wait_us = 0; /* the GC7000 OSAL keeps cycles and answers whole us */
+        osal_gc_wait_stats(&waits, nullptr, &wait_us, nullptr);
+        wait_ns = wait_us * 1000u;
 #endif
-#if (defined(CONFIG_YAKOGL_GPU_V3D) && !defined(CONFIG_YAKOGL_GPU_V3D71)) || \
-    defined(CONFIG_YAKOGL_DRV_GPU_PVR)
+    }
+    void print_diff(const SceneCounters &a) const
+    {
+        printk(" waits %u wait.ns %llu", waits - a.waits,
+               static_cast<unsigned long long>(wait_ns - a.wait_ns));
+    }
+};
+#endif
+#if defined(GM_SCENE_COUNTERS)
 SceneCounters s_ctr0; /* read at the scene's first frame (log_scene_info) */
 #endif
 
@@ -1475,8 +1501,7 @@ public:
         s_cost = fresh;
 #endif
         s_cost.steps_known = osal_draw_stats(s_cost.steps0, &s_cost.untimed0);
-#if (defined(CONFIG_YAKOGL_GPU_V3D) && !defined(CONFIG_YAKOGL_GPU_V3D71)) || \
-    defined(CONFIG_YAKOGL_DRV_GPU_PVR)
+#if defined(GM_SCENE_COUNTERS)
         s_ctr0.read();
 #endif
 #if defined(GM_PERF)
@@ -1687,8 +1712,7 @@ private:
         if (s_cost.frames == 0) {
             return;
         }
-#if (defined(CONFIG_YAKOGL_GPU_V3D) && !defined(CONFIG_YAKOGL_GPU_V3D71)) || \
-    defined(CONFIG_YAKOGL_DRV_GPU_PVR)
+#if defined(GM_SCENE_COUNTERS)
         SceneCounters now;
         now.read();
         printk("glmark2-counters: %s: frames %llu", label().c_str(),

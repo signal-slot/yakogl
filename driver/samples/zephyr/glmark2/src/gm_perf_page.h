@@ -17,6 +17,8 @@
  *   page 0, the frame (us per frame, over the scene's frames):
  *     v0 frames, v1 frame (t2 - t0), v2 gl (t1 - t0), v3 swap, v4 show,
  *     v5 frame to frame (t0 to the next t0, over the intervals)
+ *   The console's "glmark2-counters:" line has page 1's waits and wait time
+ *   unsaturated, as totals over the scene (waits N wait.ns N).
  *   page 1, the swap (per frame, or per 100 frames):
  *     v0 wait us, v1 waits per 100 frames, v2 gc_render_wait sleeps per 100
  *     frames, v3 GPU busy us, v4 kicks per 100 frames, v5 submit us

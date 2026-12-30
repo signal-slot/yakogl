@@ -535,6 +535,27 @@ static struct {
 } recent_cyc[RECENT_JOBS];
 static uint32_t recent_n, recent_prev_end;
 
+/* The CPU's waits for the GPU since boot, in cycles (osal_v3d71_wait_stats):
+ * each job's bin wait in submit, each render's end wait (FRDONE and the TMU
+ * cache clean) wherever it is met, and each TFU job's. Every GPU wait of the
+ * 7.1 back end is one of these: it reaches the GPU only through this OSAL. */
+static uint32_t s_waits;
+static uint64_t s_wait_cycles;
+
+static void note_wait(uint32_t cyc)
+{
+	s_waits++;
+	s_wait_cycles += cyc;
+}
+
+void osal_v3d71_wait_stats(uint32_t *waits, uint64_t *wait_ns)
+{
+	if (waits)
+		*waits = s_waits;
+	if (wait_ns)
+		*wait_ns = k_cyc_to_ns_floor64(s_wait_cycles);
+}
+
 static void note_job_done(uint32_t fence, uint32_t c_end)
 {
 	done_job_cyc.fence = fence;
@@ -625,7 +646,8 @@ static int finish_inflight(bool poll)
 	const uint32_t fence = s.if_fence;
 	last_job_cyc.render_late =
 		(sys_read32(s.regs.core + V3D_CTL_0_INT_STS) & V3D_CTL_0_INT_STS_INT_FRDONE_SET) ? 1u : 0u;
-	const uint32_t elapsed_us = k_cyc_to_us_floor32(k_cycle_get_32() - s.if_c_render);
+	const uint32_t c_wait = k_cycle_get_32();
+	const uint32_t elapsed_us = k_cyc_to_us_floor32(c_wait - s.if_c_render);
 	int rc = v3d_wait(&s.regs, V3D_CTL_0_INT_STS_INT_FRDONE_SET,
 			  elapsed_us >= JOB_HANG_US ? 0 : JOB_HANG_US - elapsed_us, &st);
 	const uint32_t c_frdone = k_cycle_get_32();
@@ -645,6 +667,8 @@ static int finish_inflight(bool poll)
 		if (rc)
 			printk("osal(v3d71): job %u: the TMU cache clean did not end (%d)\n", fence, rc);
 	}
+	/* clean is 0 for a failed render: submit zeroed it */
+	note_wait(c_frdone - c_wait + last_job_cyc.clean);
 	const uint32_t c_end = k_cycle_get_32();
 	complete(fence, rc);
 	last_job_cyc.total = c_end - s.if_c0;
@@ -700,6 +724,7 @@ static int64_t z_submit(const void *kick_desc, size_t len)
 	const uint32_t c_fldone = k_cycle_get_32();
 
 	last_job_cyc.bin = c_fldone - s.if_c_bin;
+	note_wait(last_job_cyc.bin);
 	if (rc) {
 		diag_failed++;
 		if (rc == -ENOMEM)
@@ -906,6 +931,7 @@ int osal_v3d71_tfu(const struct v3d_tfu71_job *j, uint32_t timeout_us, struct os
 
 	int rc = -ETIMEDOUT;
 	uint32_t t = 0;
+	const uint32_t c_wait = k_cycle_get_32();
 
 	for (;; t++) {
 		const uint32_t sts = sys_read32(hub + V3D_HUB_CTL_INT_STS);
@@ -926,6 +952,8 @@ int osal_v3d71_tfu(const struct v3d_tfu71_job *j, uint32_t timeout_us, struct os
 			break;
 		k_busy_wait(1);
 	}
+	/* the cycle counter, not t: t counts polls, each longer than 1 us */
+	note_wait(k_cycle_get_32() - c_wait);
 	st->us = t;
 	st->su = sys_read32(hub + V3D71_TFU_SU);
 	sys_write32(V3D_HUB_CTL_INT_STS_INT_TFUC_SET | V3D_HUB_CTL_INT_STS_INT_TFUF_SET,

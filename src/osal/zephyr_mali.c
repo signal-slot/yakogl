@@ -471,10 +471,27 @@ static int64_t z_submit(const void *kick_desc, size_t kick_desc_len)
 	return fence;
 }
 
+/* Every call of the wait op, counted, and the time inside it
+ * (osal_mali_wait_stats). Submit has no wait to count: it waits only for a
+ * full ring, which the backend's two frames in flight never fill. */
+static uint32_t s_waits;
+static uint64_t s_wait_cycles;
+
+void osal_mali_wait_stats(uint32_t *waits, uint64_t *wait_ns)
+{
+	if (waits)
+		*waits = s_waits;
+	if (wait_ns)
+		*wait_ns = k_cyc_to_ns_floor64(s_wait_cycles);
+}
+
 static int z_wait(int64_t fence, int64_t timeout_us)
 {
+	const uint64_t c0 = k_cycle_get_64();
 	int rc = yd_t6_osal_wait(fence, timeout_us);
 
+	s_wait_cycles += k_cycle_get_64() - c0;
+	s_waits++;
 	note_restart();
 	return rc;
 }
