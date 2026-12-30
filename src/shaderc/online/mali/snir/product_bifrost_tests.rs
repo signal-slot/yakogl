@@ -459,6 +459,16 @@ fn a_product_an_argument_copies_is_read_where_the_copy_is() {
     programs_are_mesa_s("productread");
 }
 
+/// tools/mali/testdata/v7/helperproduct: a function whose parameter is the vector of a matrix product (`vec2 rot(vec2 p, float
+/// a) { return mat2(cos(a), sin(a), -sin(a), cos(a)) * p; }`), the matrix written there,
+/// a constant, a uniform, a parameter or another function's; called once and twice, in
+/// its own argument and in a loop
+/// (on arch 10, tests/mali_snir/plain_programs.rs).
+#[test]
+fn a_matrix_product_of_a_parameter_is_mesa_s() {
+    programs_are_mesa_s("helperproduct");
+}
+
 /// tools/mali/testdata/v7/pairs: programs the arch-7 path does something
 /// for past the compile, each Mesa's bytes from its sources
 /// (tools/mali/texc_refs.py --dir pairs): gl_FragCoord's z and w
