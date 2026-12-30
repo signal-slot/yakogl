@@ -266,10 +266,14 @@ struct EglSurface {
     depth: OsalGpuMem,
     /// EGL_CONFIG_ID of the config it was created with.
     config_id: u8,
-    /// EGL_SWAP_BEHAVIOR set to EGL_BUFFER_DESTROYED. The surfaces preserve
-    /// their colour buffer either way (they are single-buffered, rendered
-    /// in place), so this only says the application has stopped relying on
-    /// it -- but eglQuerySurface answers with what was set.
+    /// EGL_SWAP_BEHAVIOR is EGL_BUFFER_DESTROYED: what eglQuerySurface
+    /// answers. A pbuffer and a window rendered in place have one colour
+    /// buffer, which a swap leaves alone: they start as EGL_BUFFER_PRESERVED
+    /// and keep it whatever is set. A window EGL double-buffers (`back`)
+    /// draws its next frame into another of `bufs`, so it starts as
+    /// EGL_BUFFER_DESTROYED (EGL 1.5 3.5.6: the initial value is the
+    /// implementation's choice); set to EGL_BUFFER_PRESERVED, each swap
+    /// carries the frame over (`carry_frame`).
     swap_destroyed: bool,
 }
 
@@ -1483,6 +1487,7 @@ unsafe fn create_window_surface(
      * and the application did not ask for the window rendered in place; a
      * window the application pipelines itself is in place by definition */
     s.back = want_back && !pipelined && osal::has_present();
+    s.swap_destroyed = s.back;
     s.bufs = [OsalGpuMem::ZERO; WINDOW_BUFFERS];
     s.bufs[0] = s.mem;
     s.nbufs = 0;
@@ -2481,11 +2486,67 @@ fn next_window_buffer(s: &EglSurface) -> usize {
     ring
 }
 
+/// Copy the colours of a window of `rows` rows of `row_bytes` bytes,
+/// `stride` apart, from its buffer `src` to `dst`: what EGL_BUFFER_PRESERVED
+/// asks of a swap that moves on to another buffer. The GPU has completed
+/// every kick into both, and the display does not hold `dst`
+/// (`next_window_buffer`). False when the platform could not read or write
+/// a buffer.
+fn carry_frame(src: &mut OsalGpuMem, dst: &mut OsalGpuMem, rows: usize, row_bytes: usize, stride: usize) -> bool {
+    /* what a back end keeps for the old contents of `dst` by its address (a
+     * 4x window's samples) must not come back in place of the new ones */
+    backend::texture_released(dst.gpu, dst.size as u64);
+    let (Some(ops), Some(span)) = (osal::ops(), (rows * stride).checked_sub(stride - row_bytes)) else {
+        return false;
+    };
+    let (from, to) = (src.cpu as *const u8, dst.cpu as *mut u8);
+    // SAFETY: a CPU view covers its buffer, which holds `rows` rows.
+    unsafe { osal::cache_invd(src.cpu, span) };
+    let mut stage = [0u8; 256];
+    /* one memcpy a row where the CPU sees both buffers, else by the stage */
+    let step = if from.is_null() || to.is_null() { stage.len() } else { row_bytes };
+    for row in 0..rows {
+        for x in (0..row_bytes).step_by(step) {
+            let (off, n) = (row * stride + x, step.min(row_bytes - x));
+            // SAFETY: `off + n` is inside row `row` of both buffers, which
+            // are two allocations; `stage` holds n bytes where it is used
+            // (`step`); the OSAL bounds its own accesses.
+            let ok = unsafe {
+                if !from.is_null() && !to.is_null() {
+                    core::ptr::copy_nonoverlapping(from.add(off), to.add(off), n);
+                    true
+                } else {
+                    let read = if from.is_null() {
+                        ops.gpu_read.is_some_and(|f| f(src, off, stage.as_mut_ptr() as *mut c_void, n) == 0)
+                    } else {
+                        core::ptr::copy_nonoverlapping(from.add(off), stage.as_mut_ptr(), n);
+                        true
+                    };
+                    read && if to.is_null() {
+                        ops.gpu_write.is_some_and(|f| f(dst, off, stage.as_ptr() as *const c_void, n) == 0)
+                    } else {
+                        core::ptr::copy_nonoverlapping(stage.as_ptr(), to.add(off), n);
+                        true
+                    }
+                }
+            };
+            if !ok {
+                return false;
+            }
+        }
+    }
+    // SAFETY: as for the invalidate.
+    unsafe { osal::cache_flush(dst.cpu, span) };
+    true
+}
+
 /// After a double-buffered window's frame is submitted: show the previous
 /// frame's buffer and point the context at the next buffer. `Some(true)`
 /// when the show waited for a vertical period (`osal::present` returned a
 /// positive value), which the swap counts against its interval. `None` when
-/// the context could not take the buffer, which leaves the surface as it was.
+/// the context could not take the buffer, or the frame of a window that keeps
+/// its contents could not be carried into it, which leaves the surface as it
+/// was.
 fn swap_window_buffers(e: &mut EglState, i: usize) -> Option<bool> {
     let s = &mut e.surf[i];
     let (w, h, format, samples) = (s.width, s.height, s.format, s.samples);
@@ -2499,6 +2560,15 @@ fn swap_window_buffers(e: &mut EglState, i: usize) -> Option<bool> {
         waited = rc > 0;
     }
     let next = next_window_buffer(s);
+    if !s.swap_destroyed {
+        /* EGL_BUFFER_PRESERVED: the swap waited for this frame's end */
+        let (mut from, mut to) = (s.bufs[s.cur as usize], s.bufs[next]);
+        let row_bytes = w as usize * gles_surf_bytes_per_pixel(format) as usize;
+        if !carry_frame(&mut from, &mut to, h as usize, row_bytes, s.stride_bytes as usize) {
+            glog!("eglSwapBuffers: the frame could not be carried into the window's buffer {}", next);
+            return None;
+        }
+    }
     // SAFETY: the surface is the current draw surface (checked by the caller),
     // so its context is current; `bufs[next]` is a live buffer of this size.
     let bound = unsafe { context::gl_context_bind_surface(&mut s.bufs[next], w, h, format, samples) };
@@ -2594,7 +2664,11 @@ pub unsafe extern "C" fn eglSwapBuffers(dpy: EGLDisplay, surface: EGLSurface) ->
      * swaps on the AM62P). The first swap, and a backend that cannot wait
      * for one kick, keep the backend's `finish_previous`. */
     let leaves_frame_running = e.surf[i].window && !complete;
-    let waited = if complete || idle {
+    /* EGL_BUFFER_PRESERVED on a double-buffered window: the swap copies the
+     * frame it submits into the next buffer (`carry_frame`), so the frame
+     * has to be complete. Only an application that asked for it waits. */
+    let carries = e.surf[i].back && !e.surf[i].swap_destroyed;
+    let waited = if complete || idle || carries {
         backend::finish()
     } else {
         /* set by a window's swap only: a pbuffer keeps its rule */
@@ -4955,9 +5029,10 @@ mod tests {
         let egl = Egl::new(&gl);
         for &cfg in offered_configs() {
             let a = |attr| config_attr(egl.dpy, cfg, attr);
-            /* the colour buffer survives a swap, so the config says so and
-             * eglSurfaceAttrib takes EGL_BUFFER_PRESERVED (dEQP checks the
-             * two answers against each other) */
+            /* every surface can keep its colour buffer across a swap (a
+             * window EGL double-buffers does when asked to), so the config
+             * says so and eglSurfaceAttrib takes EGL_BUFFER_PRESERVED (dEQP
+             * checks the two answers against each other) */
             assert_eq!(a(EGL_SURFACE_TYPE), EGL_WINDOW_BIT | EGL_PBUFFER_BIT | EGL_SWAP_BEHAVIOR_PRESERVED_BIT);
             assert_eq!(a(EGL_RENDERABLE_TYPE), EGL_OPENGL_ES2_BIT | EGL_OPENGL_ES3_BIT);
             assert_eq!(
@@ -8354,6 +8429,8 @@ mod tests {
         let c = egl.context(CONFIG_1X);
         assert!(!ws.is_null() && !c.is_null());
         assert_eq!(query_surface(egl.dpy, ws, EGL_RENDER_BUFFER), Ok(EGL_BACK_BUFFER));
+        /* the next frame goes into another buffer: nothing is promised */
+        assert_eq!(query_surface(egl.dpy, ws, EGL_SWAP_BEHAVIOR), Ok(EGL_BUFFER_DESTROYED));
         let window_gpu = surf(ws).mem.gpu;
         // SAFETY: plain GL / EGL calls.
         unsafe {
@@ -8412,6 +8489,52 @@ mod tests {
     }
 
     #[test]
+    fn a_double_buffered_window_set_to_preserved_carries_its_frame_through_the_caches() {
+        /* the pixels are tests/egl_swap_behavior_ring.rs's; here the mock
+         * tells the CPU's view from the device's: the copy reads what the
+         * GPU wrote and the GPU reads what the copy wrote, and the pad
+         * between a window's rows is not copied. The window itself has no
+         * CPU view here, the library's buffers have one */
+        let gl = TestGl::new(8, 8);
+        let egl = Egl::new(&gl);
+        gl.set_present_sink(true);
+        const STRIDE: usize = 10 * 4;
+        let mut win = window(GLES_NATIVE_FORMAT_XRGB8888, 8, 4);
+        win.stride_bytes = STRIDE as u32;
+        let ws = window_surface(egl.dpy, CONFIG_1X, &mut win);
+        let c = egl.context(CONFIG_1X);
+        assert!(!ws.is_null() && !c.is_null());
+        // SAFETY: plain GL / EGL calls.
+        unsafe {
+            assert_eq!(egl.make_current(ws, c), TRUE);
+            assert_eq!(eglSurfaceAttrib(egl.dpy, ws, EGL_SWAP_BEHAVIOR, EGL_BUFFER_PRESERVED), TRUE);
+            for frame in 0..5u8 {
+                clear_frame();
+                crate::gl::state::glFinish();
+                let from = surf(ws).mem.gpu;
+                let drawn: Vec<u8> = (0..STRIDE as u8 * 4).map(|b| b ^ (frame << 5)).collect();
+                gl.gpu_render(from, &drawn);
+                assert_eq!(eglSwapBuffers(egl.dpy, ws), TRUE);
+                let to = surf(ws).mem.gpu;
+                assert_ne!(to, from, "frame {frame}: the next buffer of the ring");
+                for row in 0..4 {
+                    let at = row * STRIDE;
+                    let pad = at + 8 * 4;
+                    assert_ne!(
+                        gl.gpu_bytes(to + pad as u64, 8),
+                        drawn[pad..pad + 8],
+                        "frame {frame} row {row}: the pad"
+                    );
+                    assert_eq!(gl.gpu_bytes(to + at as u64, 8 * 4), drawn[at..at + 8 * 4], "frame {frame} row {row}");
+                }
+                assert_eq!(gl.unflushed(to, STRIDE * 3 + 8 * 4), None, "frame {frame}: the copy is in memory");
+            }
+        }
+        assert_eq!(egl_error(), EGL_SUCCESS);
+        assert!(gl.take_faults().is_empty(), "nothing outside the buffers, no stale line");
+    }
+
+    #[test]
     fn a_window_asked_to_be_single_buffered_stays_in_place_even_with_a_display() {
         let gl = TestGl::new(8, 8);
         let egl = Egl::new(&gl);
@@ -8423,6 +8546,7 @@ mod tests {
         let c = egl.context(CONFIG_1X);
         assert!(!ws.is_null() && !c.is_null());
         assert_eq!(query_surface(egl.dpy, ws, EGL_RENDER_BUFFER), Ok(EGL_SINGLE_BUFFER));
+        assert_eq!(query_surface(egl.dpy, ws, EGL_SWAP_BEHAVIOR), Ok(EGL_BUFFER_PRESERVED), "one buffer");
         let window_gpu = surf(ws).mem.gpu;
         // SAFETY: plain GL / EGL calls.
         unsafe {
