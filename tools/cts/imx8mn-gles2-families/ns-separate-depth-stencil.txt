@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# ns-separate-depth-stencil: an i.MX 8M Nano EVK (GC7000UL rev 0x6203,
+# vivante-imx8mn) dEQP-GLES2 cause family (tools/cts/slices.py families), from
+# the second whole tree, 2026-12-30-imx8mn-gles2-a2aabda8.
+#
+# Kind: the platform's answer, not a Fail. Since commit 52bd0815b
+# backend::SEPARATE_DEPTH_STENCIL is false (src/core/gpu/vivante.rs), so a
+# framebuffer whose depth and stencil images differ (DEPTH_COMPONENT16 and
+# STENCIL_INDEX8 renderbuffers) is GL_FRAMEBUFFER_UNSUPPORTED in ES 2.0 too
+# (src/gl/framebuffer.rs check_status), as Mesa's etnaviv answers. ES 2.0
+# allows that answer, and dEQP takes it as NotSupported with the message 'Not
+# supported' (es2fFboRenderTest.cpp:674).
+# ES 3.0: the same platform limit under another message
+# (tools/cts/x2-gles3-families/gc-separate-depth-stencil.txt).
+# Issue: #7, #24.
+dEQP-GLES2.functional.fbo.render.*_depth_component16_stencil_index8	^Not supported$

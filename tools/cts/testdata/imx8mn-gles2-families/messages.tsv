@@ -13,3 +13,7 @@ dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba8888_nicest	Low-quality met
 dEQP-GLES2.functional.texture.mipmap.cube.generate.a8_fastest	Image comparison failed	unclassified
 dEQP-GLES2.functional.multisample.stencil	Image comparison failed	unclassified
 dEQP-GLES2.functional.rasterization.interpolation.basic.triangles	Interpolation was calculated using projected coordinateds	unclassified
+dEQP-GLES2.functional.fbo.render.color_clear.rbo_bgra_depth_component16_stencil_index8	Not supported	ns-separate-depth-stencil
+dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_rbo_bgra_depth_component16_stencil_index8	Not supported	ns-separate-depth-stencil
+dEQP-GLES2.functional.fbo.render.stencil.npot_rbo_bgra_depth_component16_stencil_index8	Not supported	ns-separate-depth-stencil
+dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgb565_depth_component16_stencil_index8	Image comparison failed	unclassified
