@@ -48,6 +48,9 @@ class Shell:
         self.pid, self.fd = pty.fork()
         if self.pid == 0:
             os.chdir(T)
+            # as a board's login shell: a gate row run in the background
+            # inherits SIGINT ignored, and Ctrl-C would do nothing
+            signal.signal(signal.SIGINT, signal.SIG_DFL)
             os.execve(argv[0], argv, {"PATH": os.environ["PATH"], "PS1": "# ", "LC_ALL": "C",
                                       "TERM": "dumb", "HISTFILE": "/dev/null"})
         self.buf, self.late = bytearray(), []
