@@ -5,4 +5,5 @@
 # NotSupported, allowed by ES 3.0 4.4.4.2. Shared: src/gl/framebuffer.rs: separate
 # depth and stencil images are GL_FRAMEBUFFER_UNSUPPORTED
 # (docs/notes/pvr-separate-depth-stencil.md); no fix.
+# Issue: #20597 (ROADMAP stage 4, the AM62P half).
 dEQP-GLES3.functional.fbo.*	^Separate depth and stencil buffers not supported$

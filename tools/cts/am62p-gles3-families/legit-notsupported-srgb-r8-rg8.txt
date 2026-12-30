@@ -4,4 +4,5 @@
 #
 # NotSupported, not ES 3.0. Shared: src/core/gl_extensions.rs:20 (ALL_EXTENSION_NAMES, re-exported by src/gl/state.rs): GL_EXT_texture_sRGB_R8 and
 # GL_EXT_texture_sRGB_RG8 are not claimed; no fix.
+# Issue: #20597 (ROADMAP stage 4, the AM62P half).
 dEQP-GLES3.functional.texture.*	^GL_EXT_texture_sRGB_R?G?8 is not supported\.

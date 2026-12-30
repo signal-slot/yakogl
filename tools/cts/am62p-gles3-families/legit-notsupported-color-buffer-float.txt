@@ -3,7 +3,7 @@
 # legit-notsupported-color-buffer-float: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
 #
 # NotSupported, allowed by ES 3.0. Two causes share this file:
-# (1) src/core/backend.rs:692 (FLOAT_RT_FORMATS): the R32F, RG32F, RGBA32F and R11F_G11F_B10F colour
+# (1) src/core/backend.rs:702 (FLOAT_RT_FORMATS): the R32F, RG32F, RGBA32F and R11F_G11F_B10F colour
 # targets are renderable only with GL_EXT_color_buffer_float, which the
 # PowerVR does not claim (FLOAT_RT_FORMATS is 0 off the V3D); the fbo.*,
 # fragment_out.* and pbo.renderbuffer.* lines below are these;
@@ -16,6 +16,7 @@
 # implementation's own counts are required. The 4_samples.rgba16f case
 # needs no extension (multisample_renderable asks the back end, which
 # draws RGBA16F) and is expected to pass, so it has no rule here.
+# Issue: #20597 (ROADMAP stage 4, the AM62P half).
 dEQP-GLES3.functional.fbo.*	^Format not supported(, requires GL_EXT_color_buffer_float)?$
 dEQP-GLES3.functional.fbo.msaa.2_samples.rgba16f	^Sample count not supported$
 dEQP-GLES3.functional.fragment_out.*	^Unsupported attachment format$
