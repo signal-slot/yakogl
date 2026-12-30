@@ -217,8 +217,10 @@ expect "board.sh wrapper: IMX8MP_BOARD=x2 runs tools/board.sh --dry-run x2 tree"
 grep -q "^board.sh x2: tree: $NROWS rows from .*imx8mp-gles3-tree.txt" "$W/log" \
 	&& grep -q '^DRY host\$ tools/board.sh x2 tally ' "$W/log" && echo "  ok   board.sh x2 read every row of the table ($NROWS), tally named" \
 	|| { echo "  FAIL board.sh x2 tree output"; sed 's/^/       /' "$W/log"; fails=$((fails + 1)); }
-mkdir -p "$W/g/out/x2/es3-fedcba98/zephyr" "$W/g/out/es3-01234567/zephyr"
-mkimg "$W/g/out/x2/es3-fedcba98/zephyr/zephyr.bin"; : > "$W/g/out/es3-01234567/zephyr/zephyr.bin"
+# an image of HEAD: the wrapper takes the table of the commit the image directory names, and git must have it
+H8=$(git -C "$HERE" rev-parse HEAD | cut -c1-8)
+mkdir -p "$W/g/out/x2/es3-$H8/zephyr" "$W/g/out/es3-01234567/zephyr"
+mkimg "$W/g/out/x2/es3-$H8/zephyr/zephyr.bin"; : > "$W/g/out/es3-01234567/zephyr/zephyr.bin"
 touch "$W/g/out/es3-01234567/zephyr/zephyr.bin"   # the Verdin's is the newest: never the X2's default
 bwrap IMX8MP_OUT="$W/g/out" -- --dry-run --board x2 tree "$W/tree"
 expect "board.sh wrapper: --board x2 defaults to the newest <out>/x2/es3-* image" 0 "kexec_zephyr /tmp/yakogl-kexec/zephyr.bin 0x60000000 --crash"

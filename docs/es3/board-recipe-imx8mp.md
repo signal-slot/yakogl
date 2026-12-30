@@ -50,7 +50,15 @@ the watchdog window as one image, so the generator cuts them before `precision.n
 other entry has the index it had in the table without the cut. Run row 27 as `TREE_ROWS=26,133`.
 
 **Older records and images.** An image holds the table of the commit it was built from: run it, and check its
-slices, with that table. `imx8mp-gles3-merge.py` does the latter itself: without `--table`, when the slices name
+slices, with that table. `imx8mp-gles3-board.sh` does the former itself: it reads the commit from the image
+directory's name (`es3-<hash8>`), takes the table from `git show <commit>:tools/cts/imx8mp-gles3-tree.txt` and
+prints a `table:` line with the commit and the entry count. An image of `HEAD` gets the working tree's table
+without that lookup (uncommitted edits included), and so does an image whose directory names no commit (the
+line says so: give such an image a `es3-<hash8>` directory unless it was built with the working tree's table).
+If git cannot give the commit's table, the wrapper stops with exit 2 before it touches the board: run
+`git fetch origin` (in a shallow clone, `git fetch --unshallow origin`). `TREE_ROWS` is read against that
+table, so an image from before the cut of row 27 has 133 entries and no entry 133.
+`imx8mp-gles3-merge.py` does the latter itself: without `--table`, when the slices name
 one commit, it reads the table from that commit and prints a `table:` line. If git cannot give that commit (a
 shallow clone, for one), the line says that the working tree's table is used: fetch the commit, or a slice that
 ran entry 26 before the cut is refused. `--table <file>` overrides both.
@@ -241,7 +249,8 @@ the footprint and the records belong to each other.
 export BOARD_HOST=<user@host> BOARD_BOOT=uboot-mmc
 TREE_IMAGE=$IMX8MP_OUT/es3-$HEAD8/zephyr/zephyr.bin \
   tools/board.sh imx8mp tree tools/cts/imx8mp-gles3-tree.txt records/imx8mp/es3-$HEAD8
-# the same, with the table and the newest $IMX8MP_OUT/es3-*/zephyr/zephyr.bin filled in:
+# the same, with the table of the image's commit and the newest $IMX8MP_OUT/es3-*/zephyr/zephyr.bin filled in
+# (the direct command above hands board.sh the working tree's table: use it only for an image of HEAD):
 tools/cts/imx8mp-gles3-board.sh tree records/imx8mp/es3-$HEAD8
 ```
 
@@ -851,8 +860,8 @@ Rules that hold for every step:
    Prints the `DRY host$ ...` steps for each selected row (`e00`, ..., selector = entry index) and checks the
    image on the host. `TREE_ROWS` counts entries from 0, inclusive (`0-9`, `57,60-66`). Always set `TREE_IMAGE`:
    without it the wrapper takes the newest `$IMX8MP_OUT/es3-*/zephyr/zephyr.bin` by modification time, which can be
-   another commit's image. The wrapper only fills in the image and `tools/cts/imx8mp-gles3-tree.txt`; its one
-   option is `--dry-run`, its verbs are `tree` and `tally`, and anything else exits 2.
+   another commit's image. The wrapper only fills in the image and the table of the image's commit (its `table:`
+   line, "Older records and images"); its options are `--dry-run` and `--board imx8mp|x2`, its verbs are `tree` and `tally`, and anything else exits 2.
 
 9. **Board state** (after the boot route check; reads the board; `BOARD_HOST` and `BOARD_BOOT=uboot-mmc` set):
    ```sh
@@ -1209,7 +1218,7 @@ date); the rest of this campaign runs on the Armadillo-X2**, which has the same 
 runs are `tools/board.sh x2` crash-route kexec runs (`boot=kexec-dev`), which `board.sh` labels `DEV` and
 "(kexec-dev: a development run, never a row)"; **for this campaign they are rows**, and every record of them
 says it was measured on the Armadillo-X2. Everything else stays: the campaign commit `9bc82915` ("Why the 9bc82915
-campaign was finished and not restarted"), the table `tools/cts/imx8mp-gles3-tree.txt`, the slice names
+campaign was finished and not restarted"), the table `tools/cts/imx8mp-gles3-tree.txt` as that commit has it (the wrapper takes it from the image's `es3-9bc82915`), the slice names
 `<date>-x2-gles3-<sha8>-rowsAA-BB` (the day a session ran goes into `--run-date`), the stop rule, and steps 11-16 of "Running a GLES3 slice session". A tree may mix
 Verdin and X2 slices at one commit (`imx8mp-gles3-merge.py --check` and `imx8mp-gles3-acceptance.sh` accept a
 campaign recorded on both boards and name each slice's board); one slice is one board's session
@@ -1323,8 +1332,10 @@ resource's environment; never write their values):
    REC=records/x2/$(date -u +%Y%m%d-%H%M)-es3-$HEAD8-rows$AA-$BB-$S8
    TREE_ROWS=$ROWS TREE_IMAGE=$IMG tools/cts/imx8mp-gles3-board.sh --dry-run --board x2 tree "$REC"
    ```
-   The wrapper prints `imx8mp-gles3-board: tools/board.sh --dry-run x2 tree tools/cts/imx8mp-gles3-tree.txt
-   <dir>` and `board.sh x2: tree: 134 rows ...`; each row's plan ends with
+   For an image of an older commit (`9bc82915`, say) the wrapper prints `imx8mp-gles3-board: table:
+   tools/cts/imx8mp-gles3-tree.txt of commit <hash8>, <n> entries (the commit the image directory names)`,
+   `imx8mp-gles3-board: tools/board.sh --dry-run x2 tree <temporary copy of that table> <dir>` and `board.sh x2:
+   tree: <n> rows ...` (133 rows for `9bc82915`); each row's plan ends with
    `/tmp/yakogl-kexec/kexec_zephyr /tmp/yakogl-kexec/zephyr.bin 0x60000000 --crash`.
    Optional, read-only: `tools/board.sh x2 status`.
 6. **Run the slice** (two passes, as on the Verdin; `RUN_BOUND` is not read on `kexec-dev`, whose bound to Linux

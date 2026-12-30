@@ -14,7 +14,13 @@
 # TREE_IMAGE is the image built by `imx8mp-deqp-build.sh --gles3 es3-<hash8> 'dEQP-GLES3.info.*' --table
 # tools/cts/imx8mp-gles3-tree.txt` (x2: `IMX8MP_BOARD=x2 DEQP_MODULE=gles3 imx8mp-deqp-build.sh es3-<hash8> ...`);
 # when unset, the newest $IMX8MP_OUT/es3-*/zephyr/zephyr.bin (x2: $IMX8MP_OUT/x2/es3-*/zephyr/zephyr.bin; the
-# two never stand in for each other). Everything else (BOARD_HOST, BOARD_BOOT, BOARD_UART, TREE_ROWS, NAMES) is
+# two never stand in for each other).
+#
+# The entry table is that of the image's own commit, which the image directory names (es3-<hash8>): `tree` takes it
+# from `git show <commit>:tools/cts/imx8mp-gles3-tree.txt` into a temporary file, so the record's tree.txt has the
+# rows the image holds. The working tree's table is used, without a git lookup, for an image of HEAD, and for an
+# image whose directory names no commit. When git cannot give the commit's table the script stops (exit 2) before
+# it touches the board. One `table:` line on stderr says which table is used. Everything else (BOARD_HOST, BOARD_BOOT, BOARD_UART, TREE_ROWS, NAMES) is
 # board.sh's own environment. The board.sh command line is printed on stderr before it is run.
 #
 # Two X2 knobs, read by `tree` only, for a host that reaches the X2 by ssh alone (docs/es3/board-recipe-imx8mp.md,
@@ -103,6 +109,35 @@ x2_restore_key() {
 	echo "imx8mp-gles3-board: X2_KEEP_KEY: NOT restored (sha256 '${got:-no answer}', want ${want:0:16}): put $KD/persisted back as $AK on the board and run persist_file $AK, then put the live file back" >&2
 	return 1
 }
+
+# tree_table: set TABLE (the file board.sh gets) and TABLE_ARG (its name in the printed command line) to the entry
+# table of TREE_IMAGE's commit, and say which. Exits 2 when git cannot give that commit's table.
+TABLE_NAME=imx8mp-gles3-tree.txt
+TABLE_TMP=
+trap '[ -z "$TABLE_TMP" ] || rm -rf "$TABLE_TMP"' EXIT
+git_here() { env -u GIT_DIR -u GIT_WORK_TREE git -C "$HERE" "$@"; }
+tree_table() {
+	local dir commit='' head why
+	TABLE=$HERE/$TABLE_NAME TABLE_ARG=tools/cts/$TABLE_NAME
+	dir=$(cd "$(dirname "$TREE_IMAGE")/.." 2>/dev/null && pwd) || dir=$(dirname "$(dirname "$TREE_IMAGE")")
+	[[ ${dir##*/} =~ ^es3-([0-9a-f]{8,40})($|[-_.]) ]] && commit=${BASH_REMATCH[1]}
+	if [ -z "$commit" ]; then
+		why='the image directory names no commit'
+	elif head=$(git_here rev-parse --verify -q HEAD 2>/dev/null) && [[ $head == "$commit"* ]]; then
+		why="the image is of HEAD ${commit:0:8}"
+	else
+		TABLE_TMP=$(mktemp -d "${TMPDIR:-/tmp}/gles3-table.XXXXXX") || exit 2
+		TABLE=$TABLE_TMP/$TABLE_NAME TABLE_ARG=$TABLE_TMP/$TABLE_NAME
+		if ! git_here show "$commit:./$TABLE_NAME" > "$TABLE" 2>/dev/null; then
+			echo "imx8mp-gles3-board: tools/cts/$TABLE_NAME of commit ${commit:0:8} (the commit the image directory names) is not available here; run 'git fetch origin' (in a shallow clone: 'git fetch --unshallow origin'), then run this again. An image run with another table gives a wrong record." >&2
+			exit 2
+		fi
+		echo "imx8mp-gles3-board: table: tools/cts/$TABLE_NAME of commit ${commit:0:8}, $(table_entries) entries (the commit the image directory names)" >&2
+		return 0
+	fi
+	echo "imx8mp-gles3-board: table: the working tree's tools/cts/$TABLE_NAME, $(table_entries) entries ($why)" >&2
+}
+table_entries() { grep -cvE '^[[:space:]]*(#|$)' "$TABLE"; }
 out=${2:?$USAGE}
 case "$verb" in
 	tree)
@@ -113,6 +148,7 @@ case "$verb" in
 			[ -n "$TREE_IMAGE" ] || { echo "imx8mp-gles3-board: no $imgs image in $IMX8MP_OUT" >&2; exit 2; }
 		fi
 		export TREE_IMAGE
+		tree_table
 		keep=0
 		if [ "$board" = x2 ]; then
 			x2_ping
@@ -125,10 +161,10 @@ case "$verb" in
 			if [ "$keep" = 1 ]; then x2_restore_key || { [ "$code" != 0 ] || code=7; }; fi
 			exit "$code"
 		}
-		echo "imx8mp-gles3-board: tools/board.sh ${dry[*]:+${dry[*]} }$board tree tools/cts/imx8mp-gles3-tree.txt $out" >&2
+		echo "imx8mp-gles3-board: tools/board.sh ${dry[*]:+${dry[*]} }$board tree $TABLE_ARG $out" >&2
 		if [ ${#dry[@]} -gt 0 ]; then
-			[ "$keep" = 1 ] || exec "$BOARD_SH" "${dry[@]}" "$board" tree "$HERE/imx8mp-gles3-tree.txt" "$out"
-			"$BOARD_SH" "${dry[@]}" "$board" tree "$HERE/imx8mp-gles3-tree.txt" "$out"; end $?
+			[ "$keep" = 1 ] || [ -n "$TABLE_TMP" ] || exec "$BOARD_SH" "${dry[@]}" "$board" tree "$TABLE" "$out"
+			"$BOARD_SH" "${dry[@]}" "$board" tree "$TABLE" "$out"; end $?
 		fi
 		# A real run goes entry by entry (board.sh's own TREE_ROWS), so the chain can stop at the first
 		# entry that failed to run: board.sh exits non-zero, or its verdict line says not_back, refused or a
@@ -137,7 +173,7 @@ case "$verb" in
 		# INT/TERM stop the running board.sh and exit 130/143: `kill <pid>` ends a session, no pkill -f.
 		rows=${TREE_ROWS:-}
 		if [ -z "$rows" ]; then
-			n=$(grep -cvE '^[[:space:]]*(#|$)' "$HERE/imx8mp-gles3-tree.txt")
+			n=$(table_entries)
 			rows=0-$((n - 1))
 		fi
 		list=()
@@ -158,7 +194,7 @@ case "$verb" in
 		for cur in "${list[@]}"; do
 			: > "$log"
 			exec {fd}> >(tee "$log"); teepid=$!
-			TREE_ROWS=$cur "$BOARD_SH" "$board" tree "$HERE/imx8mp-gles3-tree.txt" "$out" < /dev/null >&"$fd" 2>&1 &
+			TREE_ROWS=$cur "$BOARD_SH" "$board" tree "$TABLE" "$out" < /dev/null >&"$fd" 2>&1 &
 			child=$!
 			wait "$child"; rc=$?
 			child=0
