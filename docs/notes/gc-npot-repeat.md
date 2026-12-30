@@ -2,6 +2,11 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # i.MX8MP: the KICK_DIFF instrument at the tip, and NPOT REPEAT on the GC7000
 
+> Removed code: `src/vivante/tiled_copy.rs`, the derived tiled twin, is deleted
+> (issue #24). What this note says of it, `tiled_copy::` names included, is
+> history: the cube it describes is an owned TILED resource (`vivante::owned`,
+> `vivante::owned_desc`; `gc-tiled-storage.md` section 6).
+
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `a63fcc5b`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
 Item `gc-flake-instrument` of plan #20, at main `a63fcc5b`. Host only: no

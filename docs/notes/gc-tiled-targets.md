@@ -2,6 +2,11 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: tiled render targets, tile status, fast clear and early depth (study)
 
+> Removed code: `src/vivante/tiled_copy.rs`, the derived tiled twin, is deleted
+> (issue #24). What this note says of it, `tiled_copy::` names included, is
+> history: a texture it describes as copied is one owned TILED resource
+> (`gc-tiled-storage.md` section 6).
+
 Plan #328, item tiled-target-study (issue #1204). Host study only. No code
 was changed and no board was run. It answers F4 of
 `docs/notes/imx8mp-frame-floor.md` ("a tiled colour target with tile status

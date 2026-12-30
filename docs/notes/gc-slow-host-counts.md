@@ -2,6 +2,11 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: host counts of glmark2 terrain, shadow and refract, before the fixes and at origin/main 8bd7cc04
 
+> Removed code: `src/vivante/tiled_copy.rs`, the derived tiled twin, is deleted
+> (issue #24). What this note says of it, `tiled_copy::` names included, is
+> history: the counts are of the tree that had it (`gc-tiled-storage.md`
+> section 6 is what the tree does).
+
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb0556f3a1ac4445aaa52cc532760928d5`, `6e15c9fb`, `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
 Plan #328, item host-cost-baseline (issues #1204, #1106). Counts only, from

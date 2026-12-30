@@ -40,8 +40,9 @@ implemented, checked with `git grep` at that tip:
   lands), `tests/gc_scene_kicks_depth_tpu.rs` (shadow and refract counts).
 - **Outcome (b).1, an RS copy** (mode 3, `DEPTH_TPU_RSCOPY`, test knob
   only): `depth_sample.rs` (`copy_blit`, `copy_sampler_words`) and
-  `src/vivante/depth_copy.rs` (`CopyPool`), pinned by
-  `tests/gc_depth_copy_knob.rs` and `tests/gc_depth_copy_rs.rs`.
+  `src/vivante/depth_copy.rs` (`CopyPool`). Removed: that file and its tests
+  are deleted (issue #24), mode 3 makes no copy any more, and a depth texture
+  is an owned D24S8 resource (`gc-tiled-storage.md` section 6).
 - **Mode 0** is the CPU resolve (`ds_cache::resolve_depth`), unchanged.
 - **Depth with `gc_tiled_rt` on** (W3, W12a): `ds_cache.rs` keeps a layout
   per surface (`depth_view_layout`, `:1340`); a super-tiled surface is read

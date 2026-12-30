@@ -1,6 +1,11 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # GC7000 texture descriptor: base level, level range and the sampler's LOD clamp
 
+> Removed code: `src/vivante/tiled_copy.rs`, the derived tiled twin, is deleted
+> (issue #24). What this note says of it, `tiled_copy::` names included, is
+> history: a binding it calls sampled from its tiled copy is sampled from its own
+> owned storage (`vivante::owned_desc`; `gc-tiled-storage.md` section 6).
+
 The GC7000UL (i.MX8MP, measured on the Armadillo-X2) texture descriptor
 names the levels a sampler may read in one word, BASELOD: the base level
 (bits 0-3) and the last level (bits 8-11). This note says how

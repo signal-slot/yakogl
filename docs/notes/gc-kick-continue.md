@@ -2,6 +2,11 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: a render-target change that does not end the kick (design)
 
+> Removed code: `src/vivante/tiled_copy.rs`, the derived tiled twin, is deleted
+> (issue #24). What this note says of it, `tiled_copy::` names included, is
+> history: row A8 has no code left, and T3's frame-reuse checks are
+> `tests/gc_tiled_storage_reuse.rs` (`gc-tiled-storage.md` section 6).
+
 Plan #328, item kick-continue-design (issue #1204). This is the step after
 mip-one-kick. `gc-slow-stream-diff.md` finding 2 (b) asks for it: today a
 render-target change ends the GC kick, so terrain has about 50 more kicks a
@@ -20,7 +25,8 @@ origin/main `c707598d` (2026-11-07, after tiled-copy-rs). Mesa is the
 Plan #328 item gc-frames-ring, in the commit that adds this paragraph
 ("vivante: a render-target change no longer ends the GC kick"): C1, C2, C3
 and C7's comments in `src/vivante/backend.rs`, with T1, T2, T4 and T8 in
-`src/vivante/backend_tests.rs` and T3 in `tests/gc_tiled_copy_reuse.rs`.
+`src/vivante/backend_tests.rs` and T3 in the twin's frame-reuse test (since removed; its checks are in
+`tests/gc_tiled_storage_reuse.rs`).
 A target change inside the stream writes `emit_target_boundary` (the
 colour, depth and shader-L1 flush, the TS flush, an FE-PE stall and the
 descriptor flush mip-one-kick wrote between a chain's levels), and the
