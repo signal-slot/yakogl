@@ -33,6 +33,7 @@
 use super::backend::{g, heap_data};
 use super::depth_format::{self, PeDepthFormat};
 use super::layout::{self, Layout};
+use super::owned::SUPER_BASE_ALIGN;
 use crate::backend::GlesDraw;
 use crate::ds_retention::{self, Parked, Plane, DEPTH, STENCIL};
 use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA};
@@ -1443,10 +1444,26 @@ fn park(parked: &mut Parked<PlaneKey, Plane, PARKED>, e: &Surface) {
     }
 }
 
+/// A surface's memory, `guard + stride * rows + guard` bytes, with the address
+/// the hardware gets (past the guard) on [`SUPER_BASE_ALIGN`], as an owned
+/// depth image's is: off it the rasteriser's early depth and the pixel
+/// engine's late stage place a pixel of a super-tiled surface at different
+/// bytes. A linear one too: a surface may change layout in place
+/// ([`select_in`]). Non-zero, with nothing kept, when there is no memory or
+/// the OSAL's block is off the alignment.
 fn alloc(mem: &mut OsalGpuMem, stride: u32, rows: u32, guard: usize) -> i32 {
     let bytes = stride as usize * rows as usize + 2 * guard;
-    osal::gpu_alloc(heap_data(), bytes, OSAL_MEM_DATA, mem)
+    let rc = osal::gpu_alloc_aligned(heap_data(), bytes, SUPER_BASE_ALIGN, OSAL_MEM_DATA, mem);
+    if rc == 0 && !(mem.gpu + guard as u64).is_multiple_of(u64::from(SUPER_BASE_ALIGN)) {
+        crate::glog_once!("vivante: a depth/stencil surface off its base alignment: refused");
+        osal::gpu_free(mem);
+        return -crate::util::ENOMEM;
+    }
+    rc
 }
+
+/// The guard is whole pages, so an aligned block has an aligned surface.
+const _: () = assert!(super::backend::GC_DEPTH_GUARD_BYTES.is_multiple_of(SUPER_BASE_ALIGN as usize));
 
 enum Victim {
     Slot(usize),
