@@ -7,11 +7,10 @@ memory on each board, where `memcpy`, `memmove`, `memset` and `memcmp` come
 from, and the design that gives every image with `CONFIG_YAKOGL` the same fast
 four and makes the unaligned Rust build the rule (issue #34069).
 
-Sections 1 and 2 describe the tree as it is. Section 3 is the design. Its
-memory functions (3.2) and the `CONFIG_FPU_SHARING` check (3.3) are built; for
-the other parts, section 3.8 says which files each one changes. The checks behind
-section 1 read the source, Zephyr af17c0c8 and built images; no board printed
-its SCTLR_EL1 or ran the design. Zephyr paths below start with `zephyr:`.
+Sections 1 and 2 describe the tree as it is. Section 3 is the design; all four
+changes of section 3.8 are built. The checks behind section 1 read the source,
+Zephyr af17c0c8 and built images, and its verdicts add the board sessions. No
+board has printed its SCTLR_EL1. Zephyr paths below start with `zephyr:`.
 
 ## 1. Normal and Device memory, per board
 
@@ -100,44 +99,61 @@ Three mappings to keep in mind:
 
 ### SCTLR_EL1.A per boot route
 
-Zephyr clears the A bit of the level it is entered at (`zephyr:arch/arm64/core/reset.S`).
-Entered at EL2 it clears SCTLR_EL2.A; the drop to EL1 (`reset.c`,
-`z_arm64_el1_init`) and the MMU enable (`mmu.c`) only set bits in SCTLR_EL1,
-so A stays as the previous stage left it. Only the Orange Pi Zero 2W's hook
-(`noua.c`, `z_arm64_el1_plat_init`) clears it in our code.
+Our own code clears it on every arm64 board, on every core, before the MMU is
+on: `board_el1_allow_unaligned` (`driver/zephyr/lib/board/common/el1_align.h`),
+called from `z_arm64_el1_plat_init`, the hook at the end of Zephyr's EL1 setup.
+A board with a hook of its own calls it there; `common/el1_align.c` is the hook
+of all others.
 
-| Board | Route | Entry | Why SCTLR_EL1.A is 0 |
+Zephyr alone does not ensure it. It clears the A bit of the level it is entered
+at (`zephyr:arch/arm64/core/reset.S`). Entered at EL2 it clears SCTLR_EL2.A; the
+drop to EL1 (`reset.c`, `z_arm64_el1_init`) and the MMU enable (`mmu.c`) only
+set bits in SCTLR_EL1, so without the hook A would stay as the previous stage
+left it:
+
+| Board | Route | Entry | SCTLR_EL1.A before our hook |
 | --- | --- | --- | --- |
-| Armadillo-X2 | kexec; U-Boot; direct as BL33 | EL2 | inherited from Linux; from TF-A on the other two |
-| i.MX 8M Nano | U-Boot | EL2 | inherited from TF-A |
-| STM32MP257F-DK | U-Boot (SD, eMMC, TFTP) | EL2 | inherited from TF-A |
-| AM62P | U-Boot (eMMC, netboot); kexec | EL2 | inherited from TF-A; from Linux |
+| Armadillo-X2 | kexec; U-Boot; direct as BL33 | EL2 | as Linux left it; as TF-A left it on the other two |
+| i.MX 8M Nano | U-Boot | EL2 | as TF-A left it |
+| STM32MP257F-DK | U-Boot (SD, eMMC, TFTP) | EL2 | as TF-A left it |
+| AM62P | U-Boot (eMMC, netboot); kexec | EL2 | as TF-A left it; as Linux left it |
 | AM62P | direct, through the stage-2 loader | EL1 | cleared by Zephyr |
-| NanoPC-T6 | kexec; U-Boot `go` | EL2 | inherited from Linux; from Rockchip's BL31 |
-| OK3572-C | U-Boot `go` | EL2 | inherited from Rockchip's BL31 |
-| Pi 4, reTerminal | tryboot | EL2 | **nothing writes it**: the core's reset value, expected 0, guaranteed by no code |
-| Pi 5 | tryboot | EL2 | inherited from the firmware's TF-A |
+| NanoPC-T6 | kexec; U-Boot `go` | EL2 | as Linux left it; as Rockchip's BL31 left it |
+| OK3572-C | U-Boot `go` | EL2 | as Rockchip's BL31 left it |
+| Pi 4, reTerminal | tryboot | EL2 | the core's reset value: nothing before the hook writes it |
+| Pi 5 | tryboot | EL2 | as the firmware's TF-A left it |
 
-Secondary cores take the same path, with TF-A in the place of the previous
-stage.
+Secondary cores take the same path and run the same hook, with TF-A in the
+place of the previous stage.
 
-### Host verdict
+### Verdict
 
-"Cleared" holds with the MMU on. The memory functions have one more condition
-than the unaligned Rust code: they use SIMD registers, so an image that calls
-them in an interrupt handler needs `CONFIG_FPU_SHARING=y` (section 3.3). The
-images of all eight boards have it.
+From the host's side all eight boards are cleared for both parts: no pointer to
+Device memory reaches the library or the memory functions, and SCTLR_EL1.A is
+clear. "Cleared" holds with the MMU on. The memory functions have one more
+condition than the unaligned Rust code: they use SIMD registers, so an image
+that calls them in an interrupt handler needs `CONFIG_FPU_SHARING=y` (section
+3.3). The images of all eight boards have it.
 
-| Board | Unaligned Rust | Fast memory functions | Still open |
-| --- | --- | --- | --- |
-| Armadillo-X2 | cleared | cleared | board session |
-| AM62P | cleared | cleared | board session |
-| NanoPC-T6 | cleared | cleared | board session |
-| Pi 4 (and the reTerminal) | cleared on pointers; SCTLR_EL1.A rests on a reset value | the same | A cleared in our code (section 3.4), board session |
-| Pi 5 | cleared | cleared | board session |
-| OK3572-C | cleared | cleared | board check, handed over |
-| STM32MP257F-DK | cleared | cleared | board check, handed over |
-| i.MX 8M Nano | cleared | cleared | board check, handed over |
+The memory functions are in every image. The unaligned Rust build
+(`CONFIG_YAKOGL_RUST_UNALIGNED`, section 3.6) is the default except on the
+boards marked "off", which are the exceptions in `zephyr/Kconfig`:
+
+| Board | Unaligned Rust by default | Reason |
+| --- | --- | --- |
+| Armadillo-X2 | on | board session passed, a small gain: the GL calls take less CPU time, the swap, most of a frame's, does not change |
+| Pi 5 | on | board session passed, shorter frames where the CPU copies a depth texture |
+| Orange Pi Zero 2W | on | brought up with it (`orange-pi-zero-2w-gl.md`) |
+| Pi 4 (and the reTerminal) | off | no gain: the board session, on the reTerminal, ran without a fault, and the CPU time per frame did not change |
+| NanoPC-T6 | off | its board session is judged, and the exception removed, in a change of its own |
+| AM62P | off | no board session yet |
+| OK3572-C | off | cleared on the host only; board check open |
+| STM32MP257F-DK | off | cleared on the host only; board check open |
+| i.MX 8M Nano | off | cleared on the host only; board check open |
+| Verdin iMX8MP | off | board not available, so no session. It has the Armadillo-X2's SoC, but a display chain and boot routes of its own (the second table above). |
+| Verdin iMX95 | off | board not available, so no session; its pointers were not checked for this note |
+
+The sessions are the slices `tools/cts/log/2026-12-30-{x2,pi5,reterminal}-*-cpuarms`.
 
 ## 2. Where the four functions come from
 
@@ -351,43 +367,38 @@ not be called.
   archive only. Both examples already build `core` and `alloc` with
   `-Z build-std` on a nightly, so with the option on their `CMakeLists.txt`
   adds `-Zllvm-target-feature=-strict-align` to the RUSTFLAGS they pass. Their
-  code has no pointer to Device memory: it draws through GL. FemtoVG passes no
-  RUSTFLAGS today and gains the variable.
+  code has no pointer to Device memory: it draws through GL.
 - **`YAKOGL_RUST_LINKAGE=external`:** the application builds the crate and
   chooses its flags. The memory functions are in the module's C part, so it
   gets those.
 
 ### 3.6 The unaligned Rust build as the rule
 
-**The default.** `YAKOGL_RUST_UNALIGNED` in `zephyr/Kconfig` becomes
+**The default.** `YAKOGL_RUST_UNALIGNED` in `zephyr/Kconfig` is
 `default y`, preceded by one `default n if` line for the boards that have no
-board verdict yet or failed theirs. The line names exceptions and gets shorter
+board verdict yet, failed theirs or gained nothing. The line names exceptions and gets shorter
 with each board check; when it is empty it goes. It is not a list of boards to
 extend: a new board gets the rule, and what the rule asks of it is the mapping
 rule of 3.3. A board that breaks that rule stops at the first such access with
 a fault that names the address, instead of being slow without a word.
 
-At the start the exceptions are every board without a passed board session:
-from the host's side the OK3572-C, the STM32MP257F-DK and the i.MX 8M Nano,
-and the two Verdin boards that are not covered by this note (i.MX8MP, iMX95).
-The reason for each is the "still open" column of section 1.
+The exceptions and the reason for each are the "off" rows of section 1's
+verdict table.
 
 **The drivers archive stays strict.** It holds every register pointer, and the
 NanoPC-T6's MMU-off entry code is in it and relies on `+strict-align`
 (`driver/rust/src/ffi/rk3588.rs`, `nanopc_t6_early.rs`).
 
 **What a stable toolchain gets: a working, strictly aligned archive, and a
-warning that says so.** Today `capi/yakogl_capi.cmake` stops when the option is
-on and the toolchain is not a nightly. As a default that would make a nightly a
-requirement of the library. Instead, when rustc is not a nightly, or has no
-`rust-src`, the feature is dropped with one `message(WARNING)` that names the
+warning that says so.** Stopping there would make a nightly a requirement of the
+library. Instead, when rustc is not a nightly, or has no `rust-src`,
+`capi/yakogl_capi.cmake` drops the feature with one `message(WARNING)` that names the
 toolchain, what is missing and what it costs (Rust code that handles unaligned
 words byte by byte). The memory functions do not depend on the Rust toolchain,
 so a stable build has them in full.
 
-The line `YakoGL: Rust target features '-strict-align'` moves from
-`zephyr/CMakeLists.txt` to where the decision is made, so it is printed only
-for an archive built that way. `.config` then says what was wanted and this
+The line `YakoGL: Rust target features '-strict-align'` is printed where the
+decision is made, so only for an archive built that way. `.config` then says what was wanted and this
 line what was built; a board session that compares the two builds reads the
 line. The board runners build with a nightly already.
 

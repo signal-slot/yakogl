@@ -139,6 +139,11 @@ set(slint_rustflags "")
 if(CONFIG_CPU_CORTEX_A53)
   set(slint_rustflags "-C target-cpu=cortex-a53")
 endif()
+# As the YakoGL archive: this code has no pointer to Device memory either, it
+# draws through GL.
+if(CONFIG_YAKOGL_RUST_UNALIGNED)
+  string(APPEND slint_rustflags " -Zllvm-target-feature=-strict-align")
+endif()
 
 add_custom_command(
   OUTPUT "${slint_staticlib}"
