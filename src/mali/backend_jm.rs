@@ -239,11 +239,24 @@ fn query_jm_threads() -> Option<frame::GpuThreads> {
 ///
 /// # Safety
 /// As [`slot_arenas`].
-unsafe fn jm_arenas<'m>(slot: &Slot, tops: Tops, vary: PoolTop) -> Result<(Arenas<'m>, Pool<'m>), FrameError> {
+unsafe fn jm_arenas<'m>(
+    slot: &Slot,
+    tops: Tops,
+    vary: PoolTop,
+    of: ArenasOf,
+) -> Result<(Arenas<'m>, Pool<'m>), FrameError> {
     let mk = |r: usize, top: usize| {
         let m = &slot.mem[r];
         // SAFETY: the caller's contract.
-        Arena::resume(REGIONS[r].0, m.gpu, unsafe { bytes_of(m) }, top)
+        let bytes = unsafe { bytes_of(m) };
+        /* what the draws leave free for the frame's end */
+        let reserve = match (of, r) {
+            (ArenasOf::Draws, 0) => END_DESC_BYTES,
+            (ArenasOf::Draws, 2) => END_CODE_BYTES,
+            _ => 0,
+        };
+        let len = bytes.len().saturating_sub(reserve);
+        Arena::resume(REGIONS[r].0, m.gpu, &mut bytes[..len], top)
     };
     let chunks = core::array::from_fn(|k| {
         let m = if k == 0 { &slot.mem[1] } else { &slot.data_chunks[k - 1] };
@@ -263,6 +276,27 @@ unsafe fn jm_arenas<'m>(slot: &Slot, tops: Tops, vary: PoolTop) -> Result<(Arena
     });
     Ok((a, Pool::resume(VARYINGS, vchunks, vary)?))
 }
+
+/// Whose allocations [`jm_arenas`] makes arenas for. The draws' descriptor
+/// and code arenas are shorter than the slot's memory by the frame end's
+/// reserve, so a draw that does not fit is refused in its allocations,
+/// before its job is linked into the chain ([`jm::job::Chain::add_job`]
+/// writes the previous job's `Next`, which no rewind takes back), and a
+/// frame that holds its draws can always be ended.
+#[derive(Clone, Copy)]
+enum ArenasOf {
+    Draws,
+    /// The frame's end, which has the whole of the slot's memory.
+    End,
+}
+
+/// The descriptor bytes the draws leave for the frame's end: its
+/// framebuffer descriptor, fragment job and preloads (several colour targets
+/// with preload take about 2.4 KiB, four 4x targets about 4.3 KiB).
+pub const END_DESC_BYTES: usize = 8 * 1024;
+
+/// The code bytes the draws leave for the shaders the frame's end uploads.
+pub const END_CODE_BYTES: usize = 8 * 1024;
 
 /// The varying pool's label.
 const VARYINGS: &str = "varyings";
@@ -439,7 +473,7 @@ fn open_frame(
         return Err(Fail::Errno(rc));
     }
     // SAFETY: the slot is free of the GPU since the wait above.
-    let (mut a, mut vary) = unsafe { jm_arenas(&g.slots[i], Tops::ZERO, PoolTop::ZERO) }?;
+    let (mut a, mut vary) = unsafe { jm_arenas(&g.slots[i], Tops::ZERO, PoolTop::ZERO, ArenasOf::Draws) }?;
     let frame = if no_colour {
         Jm::begin_frame_depth_only(&mut a.desc, &mut vary, &target)?
     } else {
@@ -518,7 +552,7 @@ fn add_draw(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
     let (drawn, tops) = {
         // SAFETY: the open frame's slot: the GPU does not read it until it
         // is submitted.
-        let (mut a, mut vary) = unsafe { jm_arenas(&slot, o.tops, o.vary) }?;
+        let (mut a, mut vary) = unsafe { jm_arenas(&slot, o.tops, o.vary, ArenasOf::Draws) }?;
         let drawn = programs::draw(d, gpu_id, &ctx, &views, &mut o, &mut a, &mut vary);
         (drawn, (a.tops(), vary.top()))
     };
@@ -632,7 +666,7 @@ fn submit_open(g: &mut MaliState) -> i32 {
         }
         _ => None,
     };
-    let built = unsafe { jm_arenas(&slot, o.tops, o.vary) }.and_then(|(mut a, _vary)| {
+    let built = unsafe { jm_arenas(&slot, o.tops, o.vary, ArenasOf::End) }.and_then(|(mut a, _vary)| {
         let end = programs::end_frame(&mut o, &mut a, &ctx, gpu_id, zs, zs_kept)?;
         Ok((end, a.tops()))
     });
@@ -1205,10 +1239,6 @@ mod programs {
         let fs = Jm::upload_program_cached(&mut o.frame, &mut a.code, &mut a.spds, c.program.fs.stage.code, fi)?;
         let target = o.target;
         let blend_shader = draw_blend_shader(d, gpu_id, &target, c.program.fs.blend_types[0], a)?;
-        /* the frame's end may upload its own shaders after the draws' */
-        if o.frame.draws > 0 && a.code.capacity() - a.code.top() < jm::frame::END_CODE_BYTES {
-            return Err(FrameError::NotBuilt(frame::NOT_BUILT_FRAME_ROOM));
-        }
         let mut attributes = [frame::VertexAttribute {
             buffer: frame::VertexBuffer { gpu: 0, size: 0 },
             offset: 0,
