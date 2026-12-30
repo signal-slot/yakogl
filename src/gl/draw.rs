@@ -3622,33 +3622,53 @@ const NARROW_INT_CLEAR: bool = cfg!(feature = "gpu-v3d");
 /// the draw unsplit, not a path a glClear is expected to take.
 static REFUSED_UNEVEN_CLEAR: Global<bool> = Global::new(false);
 
-/// The colour clear's targets, one group per set of channels that keep the
-/// application's values ([`clear_channel_groups`]): (channels, target mask)
-/// for each of the first `.1` entries.
-type ClearGroups = ([(u8, u8); GLES_MAX_TARGETS], usize);
+/// One pass of a colour clear: targets that take the same value
+/// ([`clear_channel_groups`]).
+#[derive(Clone, Copy, Debug)]
+struct ClearGroup {
+    /// The channels (bit 0 R .. 3 A) that keep the application's values.
+    channels: u8,
+    /// The targets, as `GlesDraw::clear_target_mask`.
+    targets: u8,
+    /// The clear alpha as these targets' formats hold it; `None`: the frame
+    /// target's width decides, as for a clear of one pass
+    /// ([`apply_clear_plan`]).
+    alpha: Option<f32>,
+}
 
-/// The cleared colour targets grouped by the channels (bit 0 R .. 3 A) of the
-/// clear's value that keep the application's values on a back end that
-/// narrows ([`NARROW_INT_CLEAR`]). `mask` is the clear's target mask as
-/// targets of the draw's dense list (0: every target).
+/// The colour clear's passes: the first `.1` entries.
+type ClearGroups = ([ClearGroup; GLES_MAX_TARGETS], usize);
+
+/// The colour clear `cp` of value `rgba` grouped into passes, one for each
+/// value its targets take. `mask` is the clear's target mask as targets of
+/// the draw's dense list (0: every target).
 ///
+/// The alpha: each target takes the clear's alpha as its own format holds it
+/// (ES 3.0 4.2.3; `GlesDraw::target_alpha_bits_rt`), 1 for a frame target
+/// that has none. So RGB8 at target 0 beside RGBA8 is two passes for a clear
+/// alpha of 0.25, and one for an alpha of 1 or under a colour mask that
+/// leaves alpha out. A later target without alpha asks for no pass of its
+/// own: the back end keeps its alpha at 1 from its width of 0, whatever the
+/// clear's is. An integer target's value is raw integer bits and is not
+/// rounded.
+///
+/// The channels, on a back end that narrows ([`NARROW_INT_CLEAR`]):
 /// Every cleared integer target takes the format's channels of its
 /// attachment ([`framebuffer::fb_target_channel_mask_n`]), every other target
 /// all four; the channels outside them are given 0 (G, B) and 1 (A)
 /// ([`apply_clear_plan`]).
 ///
-/// One group (every target agrees, no R or RG integer texture is cleared, or
-/// the back end does not narrow) is `(channels, mask)`, the clear's own mask
+/// One group (one target, or every target agrees) has the clear's own mask
 /// unchanged: the clear is one pass, as it always was. The clear has one
 /// value for every target (`clear_rgba`), so targets that disagree (an R8I
 /// texture beside an RGBA8 renderbuffer under glClear) are several groups,
 /// each with the dense target mask of its own targets: the clear is emitted
 /// once per group ([`emit_pending_clear`]), as a run of glClearBuffer calls
-/// would be. Channel sets are 0x1, 0x3 and 0xf, so there are at most three
-/// groups, and never more than [`GLES_MAX_TARGETS`].
-fn clear_channel_groups(c: &GlContext, d: &GlesDraw, mask: u8) -> ClearGroups {
-    let mut g = [(0xf, mask); GLES_MAX_TARGETS];
-    if !NARROW_INT_CLEAR {
+/// would be. A target is in one group, so there are never more than
+/// [`GLES_MAX_TARGETS`].
+fn clear_channel_groups(c: &GlContext, d: &GlesDraw, cp: &ClearPlan, rgba: [f32; 4], mask: u8) -> ClearGroups {
+    let mut g = [ClearGroup { channels: 0xf, targets: mask, alpha: None }; GLES_MAX_TARGETS];
+    if !cp.color || (!NARROW_INT_CLEAR && d.num_targets <= 1) {
         return (g, 1);
     }
     let lead = d.targets[0].out_shift;
@@ -3664,28 +3684,39 @@ fn clear_channel_groups(c: &GlContext, d: &GlesDraw, mask: u8) -> ClearGroups {
          * integer. (An RG32F texture's mask lacks alpha, whose 1 is a raw
          * integer below: it is left as it was.) */
         let narrows = gles_surf_is_integer(t.format) || matches!(t.format, GLES_SURF_RGBA8888 | GLES_SURF_RGBA16F);
-        let own = if narrows { framebuffer::fb_target_channel_mask_n(c, lead + i as u8) } else { 0xf };
-        match g[..n].iter().position(|&(m, _)| m == own) {
-            Some(k) => g[k].1 |= 1u8 << i,
+        let channels =
+            if NARROW_INT_CLEAR && narrows { framebuffer::fb_target_channel_mask_n(c, lead + i as u8) } else { 0xf };
+        let alpha = if cp.color_mask & 0x8 == 0 {
+            None /* no target's alpha is cleared */
+        } else if gles_surf_is_integer(t.format) {
+            Some(rgba[3])
+        } else {
+            Some(framebuffer::quantise_unorm(rgba[3], d.target_alpha_bits_rt[i]))
+        };
+        let any_alpha = i != 0 && d.target_alpha_bits_rt[i] == 0;
+        let same = |p: &ClearGroup| {
+            p.channels == channels && (any_alpha || p.alpha.map(f32::to_bits) == alpha.map(f32::to_bits))
+        };
+        match g[..n].iter().position(same) {
+            Some(k) => g[k].targets |= 1u8 << i,
             None => {
-                g[n] = (own, 1u8 << i);
+                g[n] = ClearGroup { channels, targets: 1u8 << i, alpha };
                 n += 1;
             }
         }
     }
     if n <= 1 {
-        let channels = if n == 1 { g[0].0 } else { 0xf };
-        return ([(channels, mask); GLES_MAX_TARGETS], 1);
+        let channels = if n == 1 { g[0].channels } else { 0xf };
+        return ([ClearGroup { channels, targets: mask, alpha: None }; GLES_MAX_TARGETS], 1);
     }
     (g, n)
 }
 
 /// Fill the clear fields of a draw from the plan (and clear the pending one).
-/// `channels`: the channels that keep the clear's values
-/// ([`clear_channel_groups`]); the others are given 0 (G, B) and 1 (A).
-/// `target_mask`: the targets this pass clears, as targets of the draw's
-/// dense list (the clear's own, `dense_target_mask`, or one group's).
-fn apply_clear_plan(d: &mut GlesDraw, cp: &ClearPlan, pc: &mut PendingClear, channels: u8, target_mask: u8) {
+/// `group`: this pass's targets and value ([`clear_channel_groups`]); the
+/// channels outside `ClearGroup::channels` are given 0 (G, B) and 1 (A).
+fn apply_clear_plan(d: &mut GlesDraw, cp: &ClearPlan, pc: &mut PendingClear, group: ClearGroup) {
+    let ClearGroup { channels, targets: target_mask, alpha } = group;
     d.do_clear = cp.color;
     d.clear_color_mask = cp.color_mask;
     /* The clear's target mask as targets of the draw's dense list: the same
@@ -3710,8 +3741,13 @@ fn apply_clear_plan(d: &mut GlesDraw, cp: &ClearPlan, pc: &mut PendingClear, cha
      * difference, not a rounding one. */
     /* (an integer target's clear is raw integer bits, not a colour; the
      * format and alpha bits are the frame target's own, so a clear of
-     * another draw buffer keeps its own) */
-    if !gles_surf_is_integer(d.target_format) && (target_mask == 0 || target_mask & 1 != 0) {
+     * another draw buffer keeps its own). One of several passes has the
+     * alpha its own targets hold, whichever they are. */
+    if let Some(a) = alpha {
+        if channels & 0x8 != 0 {
+            d.clear_rgba[3] = a;
+        }
+    } else if !gles_surf_is_integer(d.target_format) && (target_mask == 0 || target_mask & 1 != 0) {
         d.clear_rgba[3] = framebuffer::quantise_unorm(d.clear_rgba[3], d.target_alpha_bits);
     }
     d.do_clear_depth = cp.depth;
@@ -3887,13 +3923,14 @@ fn emit_pending_clear(c: &mut GlContext, d: &mut GlesDraw, reported: &mut u32, w
         return;
     };
     /* an R or RG integer texture's clear keeps its absent channels at 0, 0,
-     * 1; beside a target that keeps other channels the clear is one pass per
-     * channel group, each naming its own targets (`clear_channel_groups`).
-     * A clear of one group is the one pass it always was. */
+     * 1, and each target takes the clear alpha its format holds; targets
+     * that take different values are cleared one pass per group, each naming
+     * its own targets (`clear_channel_groups`). A clear of one group is the
+     * one pass it always was. */
     let mask = dense_target_mask(d, pc.state.target_mask);
-    let (groups, n) = if cp.color { clear_channel_groups(c, d, mask) } else { ([(0xf, mask); GLES_MAX_TARGETS], 1) };
+    let (groups, n) = clear_channel_groups(c, d, &cp, pc.rgba, mask);
     let base = *d;
-    for (k, &(channels, target_mask)) in groups[..n].iter().enumerate() {
+    for (k, &group) in groups[..n].iter().enumerate() {
         let mut cp = cp;
         if k > 0 {
             /* the next group's pass: the same target, colour only (depth
@@ -3902,7 +3939,7 @@ fn emit_pending_clear(c: &mut GlContext, d: &mut GlesDraw, reported: &mut u32, w
             (cp.depth, cp.stencil) = (false, false);
         }
         let color = cp.color;
-        apply_clear_plan(d, &cp, pc, channels, target_mask);
+        apply_clear_plan(d, &cp, pc, group);
         d.clear_quad = cp.quad;
         d.scissor = cp.scissor;
         d.scissor_rect = cp.scissor_rect;
@@ -3929,17 +3966,22 @@ fn emit_pending_clear(c: &mut GlContext, d: &mut GlesDraw, reported: &mut u32, w
     }
 }
 
-/// A pending colour clear whose targets fall into several channel groups
+/// A pending colour clear whose targets fall into several groups
 /// ([`clear_channel_groups`]: an R or RG integer texture drawn as its wide
-/// store beside a target that keeps other channels) cannot be fused into
+/// store beside a target that keeps other channels, or formats that hold
+/// different alphas of the clear colour) cannot be fused into
 /// one draw, which carries one clear value. It is emitted before the draw,
 /// one pass per group with depth and stencil in the first
 /// ([`emit_pending_clear`]), as [`settle_quad_clear`] does for a clear the
 /// background object cannot carry out; the draw then has no clear to fuse.
-/// A clear of one group is left for the draw as before. Only on a back end
-/// that narrows ([`NARROW_INT_CLEAR`]).
+/// A clear of one group is left for the draw as before. With no attachment
+/// past the first there is one group, unless the back end narrows
+/// ([`NARROW_INT_CLEAR`]).
 fn settle_split_clear(c: &mut GlContext, d: &mut GlesDraw, reported: &mut u32) {
-    if !NARROW_INT_CLEAR || !pending_clear_of(c).color {
+    if !pending_clear_of(c).color {
+        return;
+    }
+    if !NARROW_INT_CLEAR && !(1..GLES_MAX_TARGETS as u8).any(|n| framebuffer::fb_target_n(c, n).is_some()) {
         return;
     }
     *d = GlesDraw::ZERO;
@@ -3951,7 +3993,7 @@ fn settle_split_clear(c: &mut GlContext, d: &mut GlesDraw, reported: &mut u32) {
     let (has_depth, has_stencil) = framebuffer::fb_target_depth_stencil(c);
     let pc = pending_clear_of(c);
     let split = plan_clear(pc, (d.target_w, d.target_h, d.target_gpu != 0), has_depth, has_stencil)
-        .is_some_and(|cp| cp.color && clear_channel_groups(c, d, dense_target_mask(d, pc.state.target_mask)).1 > 1);
+        .is_some_and(|cp| clear_channel_groups(c, d, &cp, pc.rgba, dense_target_mask(d, pc.state.target_mask)).1 > 1);
     if split {
         emit_pending_clear(c, d, reported, true, false);
     }
@@ -5259,28 +5301,23 @@ fn build_common(
                  * GL_INVALID_OPERATION, the draw and the depth/stencil
                  * clears go on */
                 let mask = dense_target_mask(d, pc.state.target_mask);
-                let mut channels = 0xf;
-                if cp.color {
-                    let (groups, n) = clear_channel_groups(c, d, mask);
-                    if n == 1 {
-                        channels = groups[0].0;
-                    } else {
-                        // SAFETY: single-threaded by contract; no other reference is live.
-                        let logged = unsafe { REFUSED_UNEVEN_CLEAR.get() };
-                        if !*logged {
-                            *logged = true;
-                            glog!(
-                                "clear refused: its targets take channels {:#x?} (an R or RG integer texture keeps \
-                                 0, 0, 1 in the channels its format lacks), a draw carries one clear value, and \
-                                 the clear was not split before the draw",
-                                &groups[..n]
-                            );
-                        }
-                        c.set_error(GL_INVALID_OPERATION, FUNC);
-                        (cp.color, cp.color_mask) = (false, 0);
+                let (groups, n) = clear_channel_groups(c, d, &cp, pc.rgba, mask);
+                if n > 1 {
+                    // SAFETY: single-threaded by contract; no other reference is live.
+                    let logged = unsafe { REFUSED_UNEVEN_CLEAR.get() };
+                    if !*logged {
+                        *logged = true;
+                        glog!(
+                            "clear refused: its targets take different values {:x?} (the channels or the alpha \
+                             their formats lack), a draw carries one clear value, and the clear was not split \
+                             before the draw",
+                            &groups[..n]
+                        );
                     }
+                    c.set_error(GL_INVALID_OPERATION, FUNC);
+                    (cp.color, cp.color_mask) = (false, 0);
                 }
-                apply_clear_plan(d, &cp, pc, channels, mask)
+                apply_clear_plan(d, &cp, pc, groups[0])
             }
             None => {
                 pc.color = false;
