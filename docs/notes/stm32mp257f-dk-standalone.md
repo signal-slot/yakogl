@@ -908,7 +908,8 @@ for m in metadata1 metadata2; do   # the two on /boot's microSD, found in lsblk.
   ssh "sudo -n head -c 1048576 -- /dev/$dev" > "$LOG/fwu-$m.bin"   # read only
 done
 python3 -I tools/fwu_metadata.py check "$LOG/fwu-metadata1.bin" "$LOG/fwu-metadata2.bin"   # exit 0: the booted bank is accepted
-ssh "cd /boot && find . -type f -exec sha256sum -- {} + | LC_ALL=C sort -k 2" > "$LOG/boot-before.txt"
+ssh "cd /boot && find . -type f -exec ${MP2_SUDO-sudo -n }sha256sum -- {} + | LC_ALL=C sort -k 2" > "$LOG/boot-before.txt"
+ssh "cat /proc/sys/kernel/random/boot_id" > "$LOG/boot-id-before.txt"   # step 6 compares it
 python3 -I tools/mp2s_boot_manifest.py record --from "$LOG/boot-before.txt" -o "$LOG/manifest-before.txt"
 ```
 
@@ -982,7 +983,11 @@ tools/mp2s_comeback.sh --before-boot-id "$(cat "$LOG/boot-id-before.txt")"   # L
 tools/board-stm32mp2-standalone.sh printenv > "$LOG/env-after.txt"
 python3 -I tools/mp2s_env_diff.py "$LOG/env-before.txt" "$LOG/env-after.txt"
 python3 -I tools/mp2s_guard.py --for oneshot --printenv "$LOG/env-after.txt"
-python3 -I tools/efi_varfile.py --fwu "$LOG/ubootefi-after.var"   # still: fwu-trial: absent
+EFIVAR=$(ssh "find /boot -name ubootefi.var")               # still nothing on the DK
+if [ -n "$EFIVAR" ]; then                                   # if one appeared: copy it (read only), check it
+  ssh "${MP2_SUDO-sudo -n }cat -- $EFIVAR" > "$LOG/ubootefi-after.var"
+  python3 -I tools/efi_varfile.py --fwu "$LOG/ubootefi-after.var"   # must print: fwu-trial: absent
+fi
 ```
 
 Pass means: the console verdict is `ok`; a login prompt follows the third BL2
@@ -996,7 +1001,7 @@ reset` or `Brownout reset` is the supply; `IWDG system reset` is the watchdog.
 ```
 tools/board-stm32mp2-standalone.sh nodefault               # removes default.bin; safe to repeat
 tools/board-stm32mp2-standalone.sh uninstall               # removes /boot/yakogl/standalone/
-ssh "cd /boot && find . -type f -exec sha256sum -- {} + | LC_ALL=C sort -k 2" > "$LOG/boot-after.txt"
+ssh "cd /boot && find . -type f -exec ${MP2_SUDO-sudo -n }sha256sum -- {} + | LC_ALL=C sort -k 2" > "$LOG/boot-after.txt"
 cmp "$LOG/boot-before.txt" "$LOG/boot-after.txt"           # /boot equals the record, byte for byte
 python3 -I tools/mp2s_boot_manifest.py compare-records "$LOG/boot-before.txt" "$LOG/boot-after.txt"
 python3 -I tools/mp2s_redact_check.py "$LOG"/*             # before any log is quoted
