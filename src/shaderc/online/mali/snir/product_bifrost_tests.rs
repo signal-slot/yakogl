@@ -338,6 +338,15 @@ fn a_call_in_an_argument_read_twice_is_made_once() {
     programs_are_mesa_s("argcall");
 }
 
+/// tools/mali/testdata/v7/body_start: a function whose first statement
+/// holds a built-in with an `if`: the constants the body reads are stored
+/// where the body starts, ahead of what that statement made before the `if`
+///.
+#[test]
+fn a_body_that_starts_with_an_if_keeps_its_constants() {
+    programs_are_mesa_s("body_start");
+}
+
 /// tools/mali/testdata/v7/productread: a matrix product inside a built-in's argument that the body reads twice or
 /// in an `if`, written there or through a local (`t = m * v; length(max(t, 0.0))`,
 /// `dot(faceforward(m * v, e, i), e)`): each copy reads the product where the
