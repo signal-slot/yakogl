@@ -311,11 +311,13 @@ is named here):
 - `texture.swizzle`: `gc-swizzle-pre-descriptor` (images before 840ea7ec0 built
   the swizzle fields from the format alone and ignored
   `GL_TEXTURE_SWIZZLE_*`).
-- `texture.units`: `gc-units-3d` (level addresses of a mipmapped 3D texture
-  from level 2 up differed from Mesa's); `gc-units-wide32` (32-bit-per-channel
-  integer and two- or four-channel float textures, the `gc-sized32-*` cause);
-  `gc-units-cube-residual` (the cube cases neither rule explains; not
-  reproduced, not explained).
+- `texture.units`, retired (every case the three families named passes in the
+  X2 slice `tools/cts/log/2026-12-29-x2-gles3-622b54b4-rows92-106/`):
+  `gc-units-3d` (level addresses of a mipmapped 3D texture from level 2 up
+  differed from Mesa's; fixed by `8a6708911`); `gc-units-wide32`
+  (32-bit-per-channel integer and two- or four-channel float textures, the
+  `gc-sized32-*` cause); `gc-units-cube-residual` (two cube cases, under the
+  cause of `gc-units-cube-mixed`; fixed by `438359246`).
 - `shaders.texture_functions`: `texturelod` on a fixed-point `samplerCube`
   filtered linearly had the seamless-cube cause (fixed); `gc-texfunc-grad`
   (the code generator refused `textureGrad`; fixed on main); a negative case

@@ -31,8 +31,8 @@ This section is history. The GL core kept every texture linear, and
 of the layered, the 64/128-bit and the vertex-sampled 2D textures, the only
 ones the texture unit could not read linear. The twin was a second, derived
 copy: it had a 16 MiB budget, a 16-entry table and LRU eviction, it refused a
-draw that wanted more entries (`gc-units-cube-mixed`,
-`gc-units-cube-residual`), it was re-tiled every frame for terrain's vertex
+draw that wanted more entries (`gc-units-cube-mixed` and the other
+`texture.units` cube cases), it was re-tiled every frame for terrain's vertex
 maps (`gc-terrain-tiled-copy.md`), and its short-lived allocations broke up
 the 128 MiB pool (`gc-pool-oom-cube4`).
 

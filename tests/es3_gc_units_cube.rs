@@ -5,8 +5,8 @@
 //!
 //! dEQP-GLES3 texture.units' many-cube draws (all_units.only_cube.0-3,
 //! all_units.mixed.3 and .7, 2_units.only_cube.3) failed on the X2 with
-//! 'Image comparison failed' (tools/cts/x2-gles3-families/gc-units-cube-mixed.txt,
-//! gc-units-cube-residual.txt; issue #24). Each of those cubes is sampled
+//! 'Image comparison failed' (tools/cts/x2-gles3-families/gc-units-cube-mixed.txt;
+//! issue #24). Each of those cubes is sampled
 //! from its tiled copy (the old twin, since deleted), and the copies shared a
 //! 16 MiB budget. Making room for the copy of a later unit freed, least
 //! recently used first, the copies the same draw had just made for its
