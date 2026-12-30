@@ -45,8 +45,9 @@ and writes the record:
   can change the row. A path .gitignore ignores is not kept (build output,
   scratch); a new file there is not answered by the record (plan);
 - a git command in the tree (its own opens and looks are not counted, its
-  words are): commit metadata (rev-parse, log, describe, merge-base, ...)
-  reads no file; `show <rev>:<path>` and `check-ignore` read the paths they
+  words are; the opens and looks of a program it starts are counted, also
+  when that program goes on in the trace file of git's fork): commit
+  metadata (rev-parse, log, describe, merge-base, ...) reads no file; `show <rev>:<path>` and `check-ignore` read the paths they
   name; `ls-files` reads the names of the paths under its pathspecs
   (`ls_names`), and their contents too (`ls_contents`) when an option
   prints more than names (`-s`, `--format`, `-m`, ...); a pathspec of the
@@ -710,16 +711,23 @@ def row_reads(fields, procs, tree, root, files, dirs):
     for p in tree:
         events = procs.get(p, (None, []))[1]
         exe = exes(p)
-        is_cargo, is_git = "cargo" in exe, "git" in exe
+        is_cargo = "cargo" in exe
         ran_cargo = ran_cargo or is_cargo
         build = args is not None and (is_cargo or "rustc" in exe or any(BUILD_SCRIPT_EXE.match(e) for e in exe)) and \
             build_chain(p, procs, exes)
         own = build and is_cargo
+        # whether the program running is git: from its `e` line to the next
+        # one. What git forks and execs (a hook, an ssh) goes on in the
+        # fork's trace file, and is read like any other program
+        is_git = False
         for kind, text in events:
             if is_cargo and kind == "o" and ("/.fingerprint/" in text or "/fingerprint/" in text):
                 units.add(text)
+            if kind == "e":
+                is_git = os.path.basename(text) == "git"
+                continue
             # all of git's opens and looks: its reads are its words
-            if kind == "e" or (is_git and kind in ("o", "s", "d")):
+            if is_git and kind in ("o", "s", "d"):
                 continue
             if kind == "g":
                 what, named = git_reads(text, root, dirs)
