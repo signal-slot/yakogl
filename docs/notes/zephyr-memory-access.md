@@ -4,13 +4,15 @@
 
 Which CPU pointers of a Zephyr image are Normal memory and which are Device
 memory on each board, where `memcpy`, `memmove`, `memset` and `memcmp` come
-from, and the design that gives every image with `CONFIG_YAKOGL` the same fast
-four and makes the unaligned Rust build the rule (issue #34069).
+from, how every arm64 image with `CONFIG_YAKOGL` and the toolchain's picolibc
+gets the same fast four, and why the unaligned Rust build is the rule (issue
+#34069).
 
-Sections 1 and 2 describe the tree as it is. Section 3 is the design; all four
-changes of section 3.8 are built. The checks behind section 1 read the source,
-Zephyr af17c0c8 and built images, and its verdicts add the board sessions. No
-board has printed its SCTLR_EL1. Zephyr paths below start with `zephyr:`.
+Section 1 is about memory, section 2 about who supplies the four functions, and
+section 3 about why they are built this way and what a new board or SDK must
+respect. The checks behind section 1 read the source, Zephyr af17c0c8 and built
+images, and its verdicts add the board sessions. No board has printed its
+SCTLR_EL1. Zephyr paths below start with `zephyr:`.
 
 ## 1. Normal and Device memory, per board
 
@@ -142,7 +144,7 @@ boards marked "off", which are the exceptions in `zephyr/Kconfig`:
 | Board | Unaligned Rust by default | Reason |
 | --- | --- | --- |
 | Armadillo-X2 | on | board session passed, a small gain: the GL calls take less CPU time, the swap, most of a frame's, does not change |
-| Pi 5 | on | board session passed, shorter frames where the CPU copies a depth texture |
+| Pi 5 | on | board session passed, shorter frames where the session's build copied a depth texture on the CPU |
 | Orange Pi Zero 2W | on | brought up with it (`orange-pi-zero-2w-gl.md`) |
 | Pi 4 (and the reTerminal) | off | no gain: the board session, on the reTerminal, ran without a fault, and the CPU time per frame did not change |
 | NanoPC-T6 | on | board session passed: the CPU takes less time in some glmark2 scenes, no fault, and no picture changed |
@@ -170,7 +172,7 @@ that. What would supply the four without the object:
 | `gl_test` and any image that sets nothing | `SIZE_OPTIMIZATIONS`, Zephyr's default | `lib/space/libc.a`, `mem*-stub.c.o` | one byte at a time, all four |
 | `glmark2`, `deqp` | `SPEED_OPTIMIZATIONS` | `lib/libc.a`, `memcpy.S.o` (which is `memmove` too), `memset.S.o`, `memcmp.S.o` | the same code as `yakogl_mem.o` |
 | Orange Pi Zero 2W images | `SPEED_OPTIMIZATIONS`, set in `app.conf` | the same as `glmark2` | the same code |
-| `examples/slint`, `examples/femtovg` | `SIZE_OPTIMIZATIONS` | the application's own Rust archive, for the functions it contains | whole words when source and destination agree in alignment, else a word put together from byte loads |
+| `examples/slint`, `examples/femtovg` | `SIZE_OPTIMIZATIONS` | the application's own Rust archive, for the functions it contains | built strictly aligned: whole words when source and destination agree in alignment, else a word put together from byte loads |
 
 So `glmark2`, `deqp` and the Orange Pi Zero 2W images gain nothing from the
 object, and a `glmark2` run cannot show what the byte loops cost.
@@ -202,9 +204,11 @@ Outside the rule: an image without `CONFIG_YAKOGL` (`boot_stage2` sets
 Not affected: Zephyr clears the BSS with `arch_early_memset`, a function of its
 own (`zephyr:arch/arm64/core/early_mem_funcs.S`).
 
-## 3. The design
+## 3. Why it is built this way
 
 ### 3.1 The choice
+
+Three ways to give every image fast functions were compared:
 
 | | `SPEED_OPTIMIZATIONS` in every image | The four from the SDK's speed build | Our own functions |
 | --- | --- | --- | --- |
@@ -214,9 +218,10 @@ own (`zephyr:arch/arm64/core/early_mem_funcs.S`).
 | Code to own | none | none | assembly with a licence entry, tests and a reason to differ from Arm's routines, which the SDK already ships |
 
 **Chosen: the four functions from the SDK's speed build, linked by the YakoGL
-module into every image with `CONFIG_YAKOGL`.** It has no option, so there is
-nothing for a new image to forget. The optimisation level stays the
-application's choice and no longer decides how fast memory is copied.
+module into every arm64 image with `CONFIG_YAKOGL` and the toolchain's
+picolibc.** It has no option, so there is nothing for a new image to forget.
+The optimisation level stays the application's choice and no longer decides how
+fast memory is copied.
 
 ### 3.2 How they are linked
 
@@ -279,30 +284,23 @@ call in a handler does to the interrupted thread depends on the option:
 | `y` | Every exception entry closes the FP/SIMD registers (`zephyr:arch/arm64/core/fpu.c`, `z_arm64_fpu_enter_exc`). The first use in a handler traps, and the trap saves the owning thread's registers before it opens them. | safe; the first use costs one trap and one save, and the rest of that handler runs with interrupts masked |
 | `n` | The registers are open from the start (`reset.c`) and nothing saves them: `fpu.c` is not built, and the exception entry and the thread switch have no code for them. | overwrites the interrupted thread's `q0` (or `q0` to `q5`) without a word |
 
-**So the design requires `CONFIG_FPU_SHARING=y`, and the configure enforces
-it.** The warning in `zephyr/CMakeLists.txt` for `CONFIG_YAKOGL` without
-`CONFIG_FPU_SHARING` becomes a `FATAL_ERROR`, like the check of `CONFIG_FPU`
-above it. Zephyr allows `n` only for an image whose code uses no FP
-instruction outside one thread (`zephyr:arch/Kconfig`, `FPU_SHARING`). An
-image that takes its `memset` from this module cannot promise that, however
-few of its threads call GL.
+**So an arm64 image with `CONFIG_YAKOGL` needs `CONFIG_FPU_SHARING=y`, and the
+configure enforces it** with a `FATAL_ERROR` in `zephyr/CMakeLists.txt`, like
+the check of `CONFIG_FPU` above it. Zephyr allows `n` only for an image whose
+code uses no FP instruction outside one thread (`zephyr:arch/Kconfig`,
+`FPU_SHARING`). An image that takes its `memset` from this module cannot
+promise that, however few of its threads call GL.
 
-**The STM32MP257F-DK changes to `=y`.** Three files set `n`: the board layer's
-`stm32mp2/app.conf`, which reaches `gl_test`, `glmark2`, `deqp` and the
-examples, and the `prj.conf` of the probes `mp2_bootstate` and
-`mp2_gpu_scanout`. The setting is a fault today, before any change of the
-memory functions:
+The Rust code needs the option by itself: it uses SIMD registers anywhere, and
+without the option a thread switch does not save them. On the Armadillo-X2,
+`gl_test`'s `texture` and `ctx2` fail for this reason with `n` and pass with `y`
+(`tools/cts/log/2026-12-19-x2-gltest-e630b07b/`).
 
-- The DK's `glmark2` image is built for speed and already has the SIMD
-  `memset` and `memcmp`.
-- The Rust code uses SIMD registers anywhere, and a thread switch does not
-  save them. On the Armadillo-X2, with the same Vivante code, `gl_test`'s
-  `texture` and `ctx2` failed for this reason with `n` and pass with `y`
-  (`tools/cts/log/2026-12-19-x2-gltest-e630b07b/`).
-
-The comment in `app.conf` gives a reason for `n`: with sharing on, `printk`
-from an interrupt handler stores argument registers through the FPU, which is
-disabled there. The access does trap, and Zephyr handles the trap:
+With the option on, the FP/SIMD registers are disabled on entry to every
+exception, and an interrupt handler or the fatal report may still call `printk`,
+whose variadic entry stores argument registers through them. The access traps
+and Zephyr handles the trap (the STM32MP257F-DK's `app.conf` and probes rely on
+this):
 
 - **`printk` in a handler.** `z_arm64_fpu_trap` recognises the
   `str q<n>, [sp, #imm]` instructions of a variadic function's entry, stores
@@ -317,12 +315,12 @@ disabled there. The access does trap, and Zephyr handles the trap:
   spare for that. `zephyr:arch/arm64/core/fatal.c` saves the registers and
   opens them before it prints.
 
-Considered for the DK and not taken:
+Considered and not taken, for a board or image that wants `n`:
 
-- Keeping the byte loops there: the thread switch and the DK's `glmark2` stay
-  broken, and one board has other memory functions than the rest.
-- A second set without SIMD: code to own, and the Rust code still uses the
-  registers.
+- Byte loops there: the Rust code still uses the registers, so the thread switch
+  stays broken, and one board would have other memory functions than the rest.
+- A second set of functions without SIMD: code to own, and the Rust code still
+  uses the registers.
 
 ### 3.4 Before the MMU is on
 
@@ -334,27 +332,22 @@ not be called.
   must never be routed to the four.
 - **Our entry hooks** call none of the four. `check_early_hooks.cmake` of the
   NanoPC-T6 walks the linked image and refuses a call to `memset`, `memcpy` or
-  `memmove`; the OK3572-C's refuses a call out of its hook. Both look for the
-  usual names, which is one more reason to keep them: the design introduces no
-  new function name.
+  `memmove`; the OK3572-C's refuses a call out of its hook. The NanoPC-T6's
+  looks for these names, which is one more reason for the four to keep them.
 - **The i.MX8M's `soc_prep_hook`** (Armadillo-X2, i.MX 8M Nano) is the one
   place with a `memset` in its source: 8 bytes, in the HAL's
   `RDC_GetDefaultPeriphAccessConfig`. GCC makes it one aligned store at `-Os`
   and at `-O2`, so no call is made. The source does not guarantee that. If a
-  compiler ever emitted the call, the byte loop would survive it and the fast
-  `memset` could fault on a 4-byte aligned address. `glmark2` images are in
-  that position today; the design puts the `-Os` images there too. So a change
-  of the SDK, or of these functions, includes reading that function's
-  disassembly.
-- **SCTLR_EL1.A** is cleared by our code instead of inherited: an inline
-  helper, `driver/zephyr/lib/board/common/el1_align.h`, writes SCTLR_EL1 with A
-  cleared. The hooks that exist call it (`nanopc_t6.c`, `ok3572_c.c`,
-  `stm32mp2.c`, and `noua.c` in place of its own line). For the other boards
-  `common/el1_align.c` defines `z_arm64_el1_plat_init` with it. A Kconfig
-  symbol without a prompt, selected by each board that has its own hook, keeps
-  the two definitions apart. The hook runs on every core. This is a condition
-  of 3.6, and it is what turns the Pi 4's verdict from expected into
-  guaranteed.
+  compiler ever emitted the call, the fast `memset` could fault on a 4-byte
+  aligned address. So a change of the SDK, or of these functions, includes
+  reading that function's disassembly.
+- **SCTLR_EL1.A** is cleared by our code, not inherited (section 1). The helper
+  in `driver/zephyr/lib/board/common/el1_align.h` is inline, with no memory
+  access and no call. The hooks of boards that have their own call it
+  (`nanopc_t6.c`, `ok3572_c.c`, `stm32mp2.c`, `noua.c`), and those boards select
+  `YAKOGL_BOARD_OWN_EL1_PLAT_INIT`, a Kconfig symbol without a prompt. For all
+  other arm64 images `common/el1_align.c` defines `z_arm64_el1_plat_init`. The
+  hook runs on every core, and the unaligned build of 3.6 depends on it.
 
 ### 3.5 Other Rust archives: Slint and FemtoVG
 
@@ -374,13 +367,13 @@ not be called.
 
 ### 3.6 The unaligned Rust build as the rule
 
-**The default.** `YAKOGL_RUST_UNALIGNED` in `zephyr/Kconfig` is
-`default y`, preceded by one `default n if` line for the boards that have no
-board verdict yet, failed theirs or gained nothing. The line names exceptions and gets shorter
-with each board check; when it is empty it goes. It is not a list of boards to
-extend: a new board gets the rule, and what the rule asks of it is the mapping
-rule of 3.3. A board that breaks that rule stops at the first such access with
-a fault that names the address, instead of being slow without a word.
+**The default.** `YAKOGL_RUST_UNALIGNED` in `zephyr/Kconfig` is `default y`,
+preceded by one `default n if` line for the boards that have no board verdict
+yet, failed theirs or gained nothing. The line names exceptions and gets
+shorter with each board check; when it is empty it goes. It is not a list of
+boards to extend: a new board gets the rule, and what the rule asks of it is in
+3.8. A board that breaks that rule stops at the first such access with a fault
+that names the address, instead of being slow without a word.
 
 The exceptions and the reason for each are the "off" rows of section 1's
 verdict table.
@@ -400,7 +393,7 @@ so a stable build has them in full.
 The line `YakoGL: Rust target features '-strict-align'` is printed where the
 decision is made, so only for an archive built that way. `.config` then says what was wanted and this
 line what was built; a board session that compares the two builds reads the
-line. The board runners build with a nightly already.
+line. The board sessions of section 1 built with a nightly.
 
 Considered for stable and not taken:
 
@@ -413,55 +406,39 @@ Considered for stable and not taken:
   its code generation assumes an operating system (thread-local storage,
   position-independent code).
 
-### 3.7 What is reused from the Orange Pi Zero 2W
+### 3.7 The Orange Pi Zero 2W
 
-Pull request #34928 solved both causes for one board, and its commits for this
-are on main (`docs/notes/orange-pi-zero-2w-gl.md`, "How the Rust code is
-built").
+The board was brought up with both causes fixed for itself alone (pull request
+#34928; `docs/notes/orange-pi-zero-2w-gl.md`, "How the Rust code is built").
+Both fixes are now the common ones: `YAKOGL_RUST_UNALIGNED` with the
+`LLVM_FEATURE` path of `yakogl_capi.cmake`, SCTLR_EL1.A cleared through the
+shared helper, and the four functions of 3.2. The board's `app.conf` still sets
+`CONFIG_SPEED_OPTIMIZATIONS=y`, for the C code and the rest of the C library;
+the four do not depend on it, and other boards do not copy it for them.
 
-| Its part | Here |
-| --- | --- |
-| `YAKOGL_RUST_UNALIGNED` and the `LLVM_FEATURE` path of `yakogl_capi.cmake` | reused; the board's `default y if` line is absorbed by the general default |
-| Clearing SCTLR_EL1.A in `noua.c` | reused as the shared helper |
-| `capi/assemble.cmake` making the archive's own copies local | unchanged, still needed: the archives also carry libm names |
-| `CONFIG_SPEED_OPTIMIZATIONS=y` in the board's `app.conf`, for the memory functions | not copied to other boards. On this one the reason in its comment is gone with 3.2; what is left is the optimisation of the C code. |
+`capi/assemble.cmake` makes each archive's own copies of these names local, and
+of the libm names the archives also carry.
 
-### 3.8 The files, one change per pull request
+### 3.8 What a new board or a new SDK must respect
 
-1. **FPU sharing on the STM32MP257F-DK**, before 2, whose configure check would
-   otherwise stop every DK image with YakoGL.
-   - `driver/zephyr/lib/board/stm32mp2/app.conf`,
-     `tools/probes/stm32mp257f_dk/mp2_bootstate/prj.conf` and
-     `tools/probes/stm32mp257f_dk/mp2_gpu_scanout/prj.conf`:
-     `CONFIG_FPU_SHARING=y`, and the comments that give the old reason.
-   - The DK's rows in section 1 of this note.
-   - It corrects a fault by itself, so it does not wait for the others. Its
-     board check goes with the DK's other one.
-2. **The memory functions.**
-   - `zephyr/CMakeLists.txt`: the steps of 3.2, and the `FATAL_ERROR` of 3.3
-     in place of the warning.
-   - `zephyr/Kconfig`: the FPU paragraph of `YAKOGL`'s help, which asks for
-     `CONFIG_FPU_SHARING` only once a second thread uses the FPU.
-   - `driver/zephyr/lib/board/orangepi_zero2w/app.conf` and
-     `docs/notes/orange-pi-zero-2w-gl.md`: the comments on
-     `SPEED_OPTIMIZATIONS`.
-   - Section 2 of this note.
-   - No new Kconfig symbol, nothing in `examples/`.
-3. **SCTLR_EL1.A.**
-   - `driver/zephyr/lib/board/common/el1_align.h` and `el1_align.c`, new.
-   - `driver/zephyr/lib/board/CMakeLists.txt` and `Kconfig`, and the Kconfig
-     of each board with its own hook.
-   - `nanopc_t6.c`, `ok3572_c.c`, `stm32mp2.c`, `noua.c`.
-   - The help text of `YAKOGL_RUST_UNALIGNED`: it says Zephyr runs C code with
-     SCTLR_EL1.A clear, which Zephyr ensures only for an entry at EL1.
-4. **The unaligned rule**, after the board verdicts and after 3.
-   - `zephyr/Kconfig`: the default and its exceptions.
-   - `capi/yakogl_capi.cmake`: the stable case and the printed line.
-   - `zephyr/CMakeLists.txt`: that line removed.
-   - `examples/slint/CMakeLists.txt`, `examples/femtovg/CMakeLists.txt`: the
-     flag.
-   - The verdicts in section 1 of this note.
+A new board:
 
-How to see that change 2 works in any image: `zephyr.map` names
+- Memory that code copies to or from is mapped `K_MEM_ARM_NORMAL_NC` or cached,
+  never `K_MEM_CACHE_NONE` (3.3). No OSAL or board layer hands the library a
+  Device pointer.
+- A board layer with its own `z_arm64_el1_plat_init` calls
+  `board_el1_allow_unaligned` in it and selects
+  `YAKOGL_BOARD_OWN_EL1_PLAT_INIT` (3.4).
+- Code that runs with the MMU off calls none of the four (3.4).
+- `CONFIG_FPU_SHARING` stays on (3.3). Zephyr's Cortex-A symbol implies it.
+- It is not added to the exceptions of 3.6.
+
+A new SDK or toolchain: the configure stops if the four no longer stand alone in
+the speed build's `libc.a` (3.2). Read `soc_prep_hook`'s disassembly (3.4).
+
+To see that an image has the right functions: `zephyr.map` names
 `libyakogl.a(yakogl_mem.o)` for the four, `nm zephyr.elf` shows each once as
-`T`, and `memcpy` and `memmove` share one address.
+`T`, and `memcpy` and `memmove` share one address. The configure prints
+`YakoGL: memcpy, memmove, memset and memcmp from <libc.a>`, and for an archive
+built with the unaligned build `YakoGL: Rust target features '-strict-align'`
+(3.6).
