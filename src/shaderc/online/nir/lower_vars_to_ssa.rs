@@ -62,8 +62,8 @@ use super::lower_var_copies;
 use super::nir_builder::{channel, swizzle, ty_bits};
 use super::regs::{PhiBuilder, Slot};
 use super::{
-    metadata, mode, op_vec, AluSrc, BlockId, Builder, Cursor, DerefType, InstrId, Kind, NirIndex, NirIntrinsic, NirOp,
-    Parent, PassError, Shader, Type, VarId,
+    metadata, mode, op_vec, AluSrc, BlockId, Builder, Cursor, DefId, DerefType, InstrId, Kind, NirIndex, NirIntrinsic,
+    NirOp, Parent, PassError, Shader, Type, VarId,
 };
 use crate::shaderc::online::arena::AVec;
 
@@ -291,6 +291,30 @@ impl<'a> State<'a> {
 /// `nir_lower_vars_to_ssa` (:893-905) on `main`: true when it made
 /// progress.
 pub fn lower_vars_to_ssa(sh: &mut Shader) -> R<bool> {
+    /* the variables the translation's pieces lowered already
+     * ([`lower_closed`]): the pass has lowered them, whatever is left */
+    let pieces = core::mem::replace(&mut sh.piece, super::Piece::NONE).ran;
+    if pieces {
+        for v in sh.vars.as_mut_slice() {
+            if v.mode == mode::FUNCTION_TEMP && v.driver_location == CLOSED {
+                v.driver_location = 0;
+            }
+        }
+    }
+    let progress = lower_whole(sh, pieces)?;
+    if pieces && !progress {
+        /* nothing was left for the walk that restores the pieces' movs */
+        sh.calc_dominance();
+        restore_pieces(sh);
+        return Ok(sh.progress(true, metadata::CONTROL_FLOW));
+    }
+    Ok(progress)
+}
+
+/// [`lower_vars_to_ssa`] of the variables that still have loads and
+/// stores; `pieces`: [`lower_closed`] lowered others, whose movs the rename
+/// walk meets ([`restore_piece`]).
+fn lower_whole(sh: &mut Shader, pieces: bool) -> R<bool> {
     /* Nothing to do... (:811-813) */
     if !(0..sh.num_vars()).any(|v| sh.var(VarId(v)).mode == mode::FUNCTION_TEMP) {
         return Ok(sh.progress(false, metadata::NONE));
@@ -366,7 +390,7 @@ pub fn lower_vars_to_ssa(sh: &mut Shader) -> R<bool> {
     /* the loads and stores the rename removes give their entries to the
      * movs, vecs, phis and undefs it makes (Shader::instr_discard), so
      * the shader's tables grow by what it adds more than it removes */
-    let renamed = rename_variables(sh, &mut st, &mut pb).and_then(|()| pb.finish(sh));
+    let renamed = rename_variables(sh, &mut st, &mut pb, pieces).and_then(|()| pb.finish(sh));
     sh.forget_discarded();
     renamed?;
     Ok(sh.progress(true, metadata::CONTROL_FLOW))
@@ -633,19 +657,28 @@ fn value_shape(ty: Type) -> (u8, u8) {
 
 /// `rename_variables` (:614-762), every block in order: a load reads the
 /// phi builder's def for its block, a store sets it.
-fn rename_variables<'a>(sh: &mut Shader<'_, 'a>, st: &mut State<'a>, pb: &mut PhiBuilder<'a>) -> R<()> {
+fn rename_variables<'a>(sh: &mut Shader<'_, 'a>, st: &mut State<'a>, pb: &mut PhiBuilder<'a>, pieces: bool) -> R<()> {
     let mut block = sh.start_block();
     while !block.is_none() {
-        rename_block(sh, block, st, pb)?;
+        rename_block(sh, block, st, pb, pieces)?;
         block = sh.block_cf_tree_next(block);
     }
     Ok(())
 }
 
-fn rename_block<'a>(sh: &mut Shader<'_, 'a>, block: BlockId, st: &mut State<'a>, pb: &mut PhiBuilder<'a>) -> R<()> {
+fn rename_block<'a>(
+    sh: &mut Shader<'_, 'a>,
+    block: BlockId,
+    st: &mut State<'a>,
+    pb: &mut PhiBuilder<'a>,
+    pieces: bool,
+) -> R<()> {
     let mut i = sh.block_first_instr(block);
     while !i.is_none() {
         let next = sh.instr_next(i);
+        if pieces {
+            restore_piece(sh, i);
+        }
         let Kind::Intrinsic { op, num_components, .. } = sh.instr(i).kind else {
             i = next;
             continue;
@@ -724,6 +757,289 @@ fn rename_block<'a>(sh: &mut Shader<'_, 'a>, block: BlockId, st: &mut State<'a>,
     Ok(())
 }
 
+/// `pass_flags` of the `mov` a piece made of a load ([`lower_closed`]),
+/// until the whole pass's walk meets it ([`restore_piece`]).
+const PIECE: u8 = 0x80;
+
+/// `driver_location` of a function temporary a piece lowered
+/// ([`lower_closed`]), which has no other use of the field: no `deref_var`
+/// is made of it again (`Shader::deref_var_create`). The whole pass clears
+/// it.
+pub const CLOSED: u32 = 0x00c1_05ed;
+
+/// The `mov` a piece made in a load's entry takes what the rename walk
+/// would give the `mov` it makes of that load when it meets it (:650-668):
+/// the next def index, and the tail of its value's use list
+/// (`nir_alu_instr` built now). The shader is then the one the whole pass
+/// makes alone, to the numbering and the use order.
+fn restore_piece(sh: &mut Shader, i: InstrId) {
+    if sh.instr(i).pass_flags & PIECE == 0 {
+        return;
+    }
+    sh.instr_mut(i).pass_flags &= !PIECE;
+    for k in 0..u32::from(sh.instr(i).num_srcs) {
+        let s = sh.instr_src(i, k);
+        let d = sh.src_def(s);
+        /* unlinked, then linked at the tail */
+        sh.src_rewrite(s, d);
+    }
+    let d = sh.instr(i).def;
+    sh.defs[d.ix()].index = sh.imp.ssa_alloc;
+    sh.imp.ssa_alloc += 1;
+}
+
+/// [`restore_piece`] of every instruction, in the rename walk's order.
+fn restore_pieces(sh: &mut Shader) {
+    let mut b = sh.start_block();
+    while !b.is_none() {
+        let mut i = sh.block_first_instr(b);
+        while !i.is_none() {
+            let next = sh.instr_next(i);
+            restore_piece(sh, i);
+            i = next;
+        }
+        b = sh.block_cf_tree_next(b);
+    }
+}
+
+/// What [`lower_closed`] knows of one variable of its piece.
+#[derive(Clone, Copy)]
+pub struct Closing {
+    state: u8,
+    /// A load reads its one store from another block.
+    cross: bool,
+    stores: u32,
+    /// The value of the last store met, and that store's block.
+    cur: DefId,
+    cur_block: BlockId,
+}
+
+/// [`Closing::state`]: no `deref_var` met; lowered by the piece; left to
+/// the whole pass.
+const UNMET: u8 = 0;
+const LOWERED: u8 = 1;
+const LEFT: u8 = 2;
+
+/// The whole pass's work on the variables `[lo, hi)` of a closed piece of
+/// the translation (from_ir/user_calls.rs: an inlined call's body, whose
+/// variables nothing made later names), done when the piece is built and
+/// not on the whole shader: the loads and stores of each inlined call
+/// otherwise stay in the tables until the translation ends, and dEQP's
+/// uniform_api.random.3, .23 and .79 have thousands
+/// (docs/notes/mali-shader-nir.md, "The scratch arena").
+///
+/// Only a variable for which the whole pass makes no phi and no undef is
+/// lowered here, so that nothing depends on what lies outside the piece:
+/// one read and written whole through its `deref_var` alone, every load of
+/// which comes after a store in its own block or, for a variable stored
+/// once, lies in a block the store's block dominates (no block of a
+/// store's iterated dominance frontier is strictly dominated by it, so
+/// the phi builder's walk up from the load meets the store's def first).
+/// Every other variable stays for the whole pass, as do the variables in
+/// `left` (which the caller knows are named outside the piece); it is
+/// never a refusal.
+///
+/// A lowered load becomes the `mov` of the stored value in its own entry,
+/// with its def, so whoever holds the load or its value holds the `mov`;
+/// the whole pass gives it the numbering and the use order of its own
+/// `mov` ([`restore_piece`]). A store goes, and a `deref_var` nothing
+/// reads any more, and their entries serve the instructions made next
+/// (`Shader::instr_discard`; the translation ends the reuse). `protected`
+/// names the instructions the caller holds, which stay (a store's
+/// variable is then left); `gone(i, next)` tells the caller that `i` goes
+/// and `next` follows it in its block, and is false for one it cannot
+/// let go. The piece is the blocks from `from` on; `room` is the caller's
+/// table for every piece, made again here.
+pub fn lower_closed<'a>(
+    sh: &mut Shader<'_, 'a>,
+    (lo, hi): (u32, u32),
+    from: BlockId,
+    left: &[u32],
+    protected: &dyn Fn(InstrId) -> bool,
+    gone: &mut dyn FnMut(InstrId, InstrId) -> bool,
+    room: &mut AVec<'a, Closing>,
+) -> R<()> {
+    let made = core::mem::replace(&mut sh.piece.lo, u32::MAX);
+    debug_assert!(made == lo, "the piece was opened at its first variable");
+    if hi <= lo || made != lo {
+        return Ok(());
+    }
+    room.truncate(0);
+    room.reserve(sh.arena, (hi - lo) as usize).map_err(oos)?;
+    let unmet = Closing { state: UNMET, cross: false, stores: 0, cur: DefId::NONE, cur_block: BlockId::NONE };
+    for _ in lo..hi {
+        room.push(sh.arena, unmet).map_err(oos)?;
+    }
+    let vs = room.as_mut_slice();
+    for &v in left {
+        if (lo..hi).contains(&v) {
+            vs[(v - lo) as usize].state = LEFT;
+        }
+    }
+    /* a variable of the piece by its `deref_var` */
+    let var_of = |sh: &Shader, d: InstrId| -> Option<usize> {
+        let dr = deref::deref(sh, d);
+        (dr.deref_type == DerefType::Var && (lo..hi).contains(&dr.var.0)).then(|| (dr.var.0 - lo) as usize)
+    };
+    let leave = |v: &mut Closing| v.state = LEFT;
+    /* which variables: every one starts lowered at its first deref and is
+     * left at the first thing the whole pass would answer with a phi, an
+     * undef, a vector or a node of its own */
+    let metadata = sh.imp.valid_metadata;
+    let (mut derefs, mut dominance) = (0u32, false);
+    let mut b = from;
+    while !b.is_none() {
+        let mut i = sh.block_first_instr(b);
+        while !i.is_none() {
+            match sh.instr(i).kind {
+                Kind::Deref(_) => {
+                    if let Some(k) = var_of(sh, i) {
+                        derefs += 1;
+                        if vs[k].state == UNMET {
+                            vs[k].state =
+                                if sh.var(VarId(lo + k as u32)).mode == mode::FUNCTION_TEMP { LOWERED } else { LEFT };
+                        }
+                        /* read by a load, written by a store, nothing else */
+                        let d = sh.instr(i).def;
+                        for s in sh.foreach_use_including_if(d) {
+                            let plain = match sh.src_parent(s) {
+                                Parent::Instr(u) => {
+                                    matches!(
+                                        sh.instr(u).kind,
+                                        Kind::Intrinsic { op: NirIntrinsic::LoadDeref | NirIntrinsic::StoreDeref, .. }
+                                    ) && s == sh.instr_src(u, 0)
+                                }
+                                Parent::If(_) => false,
+                            };
+                            if !plain {
+                                leave(&mut vs[k]);
+                            }
+                        }
+                    }
+                }
+                Kind::Intrinsic {
+                    op: op @ (NirIntrinsic::LoadDeref | NirIntrinsic::StoreDeref),
+                    num_components,
+                    ..
+                } => {
+                    let d = intrinsic_deref(sh, i)?;
+                    if let Some(k) = var_of(sh, d) {
+                        if op == NirIntrinsic::StoreDeref {
+                            let value = sh.src_def(sh.instr_src(i, 1));
+                            let wrmask = sh.index(i, NirIndex::WriteMask).unwrap_or(0) as u32;
+                            let (comps, bits) = value_shape(deref::deref(sh, d).ty);
+                            let stored = *sh.def(value);
+                            /* a masked or narrower store is a vector or a
+                             * mov of the whole pass's; a store the caller
+                             * holds stays; one after a load that read
+                             * another block's needs the phi builder */
+                            if wrmask != (1u32 << num_components) - 1
+                                || stored.comps != num_components
+                                || (stored.comps, stored.bits) != (comps, bits)
+                                || protected(i)
+                                || vs[k].cross
+                            {
+                                leave(&mut vs[k]);
+                            }
+                            vs[k].stores += 1;
+                            vs[k].cur = value;
+                            vs[k].cur_block = b;
+                        } else if vs[k].stores == 0 {
+                            /* a load before any store: an undef */
+                            leave(&mut vs[k]);
+                        } else {
+                            let (cur, me) = (*sh.def(vs[k].cur), *sh.def(sh.instr(i).def));
+                            if (cur.comps, cur.bits) != (me.comps, me.bits) {
+                                leave(&mut vs[k]);
+                            } else if vs[k].cur_block != b && vs[k].state == LOWERED {
+                                if !dominance {
+                                    sh.calc_dominance();
+                                    dominance = true;
+                                }
+                                if vs[k].stores == 1 && sh.block_dominates(vs[k].cur_block, b) {
+                                    vs[k].cross = true;
+                                } else {
+                                    leave(&mut vs[k]);
+                                }
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+            i = sh.instr_next(i);
+        }
+        b = sh.block_cf_tree_next(b);
+    }
+    /* the walk's dominance is of a shader half built: no pass takes it */
+    sh.imp.valid_metadata = metadata;
+    /* a deref of the piece's variables lies where the piece does not look
+     * (before `from`), or one was taken out: nothing is known of its uses */
+    if derefs != sh.piece.derefs {
+        return Ok(());
+    }
+    let mut any = false;
+    for (k, v) in vs.iter_mut().enumerate() {
+        if v.state == LOWERED {
+            sh.vars[lo as usize + k].driver_location = CLOSED;
+            any = true;
+        }
+        v.cur = DefId::NONE;
+    }
+    if !any {
+        return Ok(());
+    }
+    /* the rename: a store sets its variable's value and goes, a load is
+     * the mov of that value */
+    let mut b = from;
+    while !b.is_none() {
+        let mut i = sh.block_first_instr(b);
+        while !i.is_none() {
+            let next = sh.instr_next(i);
+            if let Kind::Intrinsic { op: op @ (NirIntrinsic::LoadDeref | NirIntrinsic::StoreDeref), .. } =
+                sh.instr(i).kind
+            {
+                let d = intrinsic_deref(sh, i)?;
+                if let Some(k) = var_of(sh, d).filter(|&k| vs[k].state == LOWERED) {
+                    if op == NirIntrinsic::StoreDeref {
+                        vs[k].cur = sh.src_def(sh.instr_src(i, 1));
+                        /* a store the caller cannot let go stays, with no
+                         * load left to read it: the whole pass takes it */
+                        if gone(i, next) {
+                            sh.instr_remove(i);
+                            sh.instr_discard(i);
+                        }
+                    } else {
+                        let val = vs[k].cur;
+                        let s = sh.instr_src(i, 0);
+                        sh.src_rewrite(s, val);
+                        /* nir_mov_alu's swizzle: the identity over the
+                         * value's lanes */
+                        let comps = sh.def(val).comps;
+                        let mut swz: [u8; 16] = core::array::from_fn(|c| c as u8);
+                        for c in swz.iter_mut().skip(comps as usize) {
+                            *c = comps - 1;
+                        }
+                        sh.set_src_swizzle(s, swz)?;
+                        let e = sh.instr_mut(i);
+                        e.kind = Kind::Alu { op: NirOp::Mov, fp_math_ctrl: 0, nsw: false, nuw: false };
+                        e.pass_flags |= PIECE;
+                    }
+                    /* the deref, once nothing reads it */
+                    if sh.def_is_unused(sh.instr(d).def) && !protected(d) && gone(d, sh.instr_next(d)) {
+                        sh.instr_remove(d);
+                        sh.instr_discard(d);
+                    }
+                }
+            }
+            i = next;
+        }
+        b = sh.block_cf_tree_next(b);
+    }
+    sh.piece.ran = true;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::parse::check;
@@ -735,6 +1051,154 @@ mod tests {
     use super::super::{mode, Builder, Shader, Stage, VarId};
     use super::lower_vars_to_ssa;
     use crate::shaderc::online::arena::Arena;
+
+    /// A piece of the translation ([`super::lower_closed`]) and then the
+    /// whole pass leave the shader the whole pass leaves alone, to the
+    /// def numbers. Of the piece's variables, `a` (stored whole, then
+    /// loaded twice in its block) is the piece's: its loads are `mov`s and
+    /// its store and derefs are gone before the whole pass runs. `m`
+    /// (a masked store: a `vec4` of the whole pass's), `e` (loaded before
+    /// any store: an undef) and `k` (which the caller says is named
+    /// outside the piece) wait for the whole pass. The case is made up.
+    #[test]
+    fn a_piece_and_the_whole_pass_make_the_whole_pass_s_shader() {
+        use super::super::remove_dead_variables::remove_dead_variables;
+        use super::super::NirOp;
+        use crate::shaderc::online::arena::AVec;
+        fn built(piece: bool) -> std::string::String {
+            let mut buf = vec![0u8; 1 << 20];
+            let arena = Arena::new(&mut buf);
+            let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
+            let out = var(&mut sh, mode::SHADER_OUT, 4, 1, "gl_Position");
+            let u = var(&mut sh, mode::UNIFORM, 4, 1, "u");
+            if piece {
+                sh.piece_open();
+            }
+            let lo = sh.num_vars();
+            let a = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "a");
+            let m = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "m");
+            let e = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "e");
+            let k = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "k");
+            let (at, start) = (sh.after_impl(), sh.start_block());
+            let mut b = Builder::at(&mut sh, at);
+            let d = b.deref_var(u).unwrap();
+            let x = load(&mut b, d, 4);
+            let d = b.deref_var(a).unwrap();
+            store(&mut b, d, x, 4, 0xf);
+            let d = b.deref_var(a).unwrap();
+            let y = load(&mut b, d, 4);
+            let d = b.deref_var(m).unwrap();
+            store(&mut b, d, y, 4, 0x3);
+            let d = b.deref_var(m).unwrap();
+            let z = load(&mut b, d, 4);
+            let d = b.deref_var(e).unwrap();
+            let w = load(&mut b, d, 4);
+            let d = b.deref_var(k).unwrap();
+            store(&mut b, d, w, 4, 0xf);
+            let d = b.deref_var(k).unwrap();
+            let v = load(&mut b, d, 4);
+            let s = b.alu(NirOp::Fadd, &[y.into(), z.into()]).unwrap();
+            let s = b.alu(NirOp::Fadd, &[s.into(), v.into()]).unwrap();
+            let d = b.deref_var(a).unwrap();
+            let y = load(&mut b, d, 4);
+            let s = b.alu(NirOp::Fadd, &[s.into(), y.into()]).unwrap();
+            let d = b.deref_var(out).unwrap();
+            store(&mut b, d, s, 4, 0xf);
+            if piece {
+                let hi = sh.num_vars();
+                let mut room = AVec::new();
+                super::lower_closed(&mut sh, (lo, hi), start, &[k.0], &|_| false, &mut |_, _| true, &mut room).unwrap();
+                let text = printed(&mut sh);
+                assert!(!text.contains("deref_var &a "), "a's derefs are gone:\n{text}");
+                for (left, derefs) in [("deref_var &m ", 2), ("deref_var &e ", 1), ("deref_var &k ", 2)] {
+                    assert_eq!(text.matches(left).count(), derefs, "{left}stays:\n{text}");
+                }
+                assert_eq!(text.matches("@store_deref").count(), 3, "a's store is gone:\n{text}");
+                assert_eq!(text.matches("@load_deref").count(), 4, "a's loads are movs:\n{text}");
+            }
+            assert!(lower_vars_to_ssa(&mut sh).unwrap());
+            sh.validate("nir_lower_vars_to_ssa");
+            remove_dead_variables(&mut sh, mode::FUNCTION_TEMP).unwrap();
+            printed(&mut sh)
+        }
+        let whole = built(false);
+        assert!(whole.contains("mov") && !whole.contains("function_temp"), "{whole}");
+        assert_eq!(built(true), whole);
+    }
+
+    /// A piece that lowered every temporary leaves the whole pass its
+    /// `mov`s to number, and the pass has made progress as it would have.
+    #[test]
+    fn a_piece_that_leaves_nothing_is_still_the_whole_pass() {
+        use super::super::remove_dead_variables::remove_dead_variables;
+        use crate::shaderc::online::arena::AVec;
+        fn built(piece: bool) -> std::string::String {
+            let mut buf = vec![0u8; 1 << 20];
+            let arena = Arena::new(&mut buf);
+            let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
+            let out = var(&mut sh, mode::SHADER_OUT, 4, 1, "gl_Position");
+            let u = var(&mut sh, mode::UNIFORM, 4, 1, "u");
+            if piece {
+                sh.piece_open();
+            }
+            let lo = sh.num_vars();
+            let a = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "a");
+            let (at, start) = (sh.after_impl(), sh.start_block());
+            let mut b = Builder::at(&mut sh, at);
+            let d = b.deref_var(u).unwrap();
+            let x = load(&mut b, d, 4);
+            let d = b.deref_var(a).unwrap();
+            store(&mut b, d, x, 4, 0xf);
+            let d = b.deref_var(a).unwrap();
+            let y = load(&mut b, d, 4);
+            let d = b.deref_var(out).unwrap();
+            store(&mut b, d, y, 4, 0xf);
+            if piece {
+                let hi = sh.num_vars();
+                let mut room = AVec::new();
+                super::lower_closed(&mut sh, (lo, hi), start, &[], &|_| false, &mut |_, _| true, &mut room).unwrap();
+                assert!(!printed(&mut sh).contains("deref_var &a "));
+            }
+            assert!(lower_vars_to_ssa(&mut sh).unwrap());
+            remove_dead_variables(&mut sh, mode::FUNCTION_TEMP).unwrap();
+            printed(&mut sh)
+        }
+        assert_eq!(built(true), built(false));
+    }
+
+    /// A `deref_var` of a variable a piece lowered is reported
+    /// (`Shader::reopened`): its stores are gone, and the translation is
+    /// made again without pieces. One of a variable the piece left is not.
+    #[test]
+    fn a_variable_named_after_its_piece_is_reported() {
+        use crate::shaderc::online::arena::AVec;
+        let mut buf = vec![0u8; 1 << 20];
+        let arena = Arena::new(&mut buf);
+        let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
+        let u = var(&mut sh, mode::UNIFORM, 4, 1, "u");
+        sh.piece_open();
+        let lo = sh.num_vars();
+        let a = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "a");
+        let e = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "e");
+        let (at, start) = (sh.after_impl(), sh.start_block());
+        let mut b = Builder::at(&mut sh, at);
+        let d = b.deref_var(u).unwrap();
+        let x = load(&mut b, d, 4);
+        let d = b.deref_var(a).unwrap();
+        store(&mut b, d, x, 4, 0xf);
+        let d = b.deref_var(a).unwrap();
+        load(&mut b, d, 4);
+        let d = b.deref_var(e).unwrap();
+        load(&mut b, d, 4);
+        let hi = sh.num_vars();
+        let mut room = AVec::new();
+        super::lower_closed(&mut sh, (lo, hi), start, &[], &|_| false, &mut |_, _| true, &mut room).unwrap();
+        let at = sh.after_impl();
+        Builder::at(&mut sh, at).deref_var(e).unwrap();
+        assert!(!sh.reopened(), "e waits for the whole pass");
+        Builder::at(&mut sh, at).deref_var(a).unwrap();
+        assert!(sh.reopened(), "a was lowered by the piece");
+    }
 
     /// Structure members are nodes of their own, found by their index
     /// (get_deref_node_recur, :163-172; path_may_be_aliased_node,

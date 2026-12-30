@@ -210,6 +210,7 @@ impl<'r, 'a> Shader<'r, 'a> {
             structs: table_copy(a, &self.structs)?,
             packed: (0, 0, 0),
             freed: self.freed,
+            piece: self.piece,
         };
         sh.packed = (from, a.used(), sh.tables_sig());
         Ok(sh)
@@ -402,18 +403,28 @@ impl<'r, 'a> Shader<'r, 'a> {
         }
         /* the intrinsics' const-index slots move down with their
          * instructions when they lie in the pool in the instructions'
-         * order, as `intrinsic_create` and the clone leave them; else the
-         * pool stays as it is */
+         * order, as `intrinsic_create` and the clone leave them. They do
+         * not where an intrinsic took a discarded instruction's entry
+         * (`instr_discard`: the translation's pieces, whose intrinsics
+         * were most of a pool that then stayed whole): the slots are then
+         * read from a copy of the pool. Else the pool stays as it is */
         let mut end = 0usize;
         let mut pack_ixs = true;
+        let mut in_pool = true;
         for (i, ins) in self.instrs.as_slice().iter().enumerate() {
             if let (true, Kind::Intrinsic { op, const_index, .. }) = (imap[i] != DEAD, ins.kind) {
                 let at = const_index.0 as usize;
                 pack_ixs &= at >= end;
                 end = at + op.info().num_index_slots as usize;
+                in_pool &= end <= self.ixs.len();
             }
         }
         pack_ixs &= end <= self.ixs.len();
+        let pool: Option<&[i32]> = match (pack_ixs, in_pool) {
+            (false, true) => self.arena.alloc_copy(self.ixs.as_slice()).ok().map(|p| &*p),
+            _ => None,
+        };
+        pack_ixs |= pool.is_some();
         let mut ixs_kept = 0usize;
         /* the new numbers, in the tables' order */
         fn number(map: &mut [u32]) -> usize {
@@ -446,7 +457,10 @@ impl<'r, 'a> Shader<'r, 'a> {
             ins.def = to_d(ins.def);
             if let (true, Kind::Intrinsic { op, const_index, .. }) = (pack_ixs, &mut ins.kind) {
                 let (at, n) = (const_index.0 as usize, op.info().num_index_slots as usize);
-                self.ixs.as_mut_slice().copy_within(at..at + n, ixs_kept);
+                match pool {
+                    Some(pool) => self.ixs.as_mut_slice()[ixs_kept..ixs_kept + n].copy_from_slice(&pool[at..at + n]),
+                    None => self.ixs.as_mut_slice().copy_within(at..at + n, ixs_kept),
+                }
                 *const_index = ConstIx(ixs_kept as u32);
                 ixs_kept += n;
             }
@@ -492,6 +506,10 @@ impl<'r, 'a> Shader<'r, 'a> {
         self.srcs.truncate(ns);
         if pack_ixs {
             self.ixs.truncate(ixs_kept);
+        }
+        if let Some(pool) = pool {
+            // SAFETY: the latest allocation, read for the last time above.
+            unsafe { self.arena.give_back(pool) };
         }
         true
     }

@@ -724,6 +724,64 @@ pub(super) fn at_ssa_owned<'a>(
      * right after it */
     a.forget_free();
     let text = a.used();
+    let mut sh = match translated_owned(stage, glsl, text, place, fp16, bound, mag_switch, true, a) {
+        Err(e) if super::from_ir::reopened(&e) => {
+            /* the walk named a variable again that one of its pieces had
+             * lowered (from_ir/user_calls.rs `Tx::close_piece`): the
+             * stage once more from its source, every variable left to
+             * nir_lower_vars_to_ssa below */
+            // SAFETY: the translation that failed returned nothing, and
+            // `place`, `bound` and `fp16`'s names were made before `text`.
+            unsafe { a.reset_to(text) };
+            translated_owned(stage, glsl, text, place, fp16, bound, mag_switch, false, a)
+        }
+        r => r,
+    }?;
+    #[cfg(any(test, feature = "host-test"))]
+    let peaks = &TRANSLATION_PEAK[usize::from(stage == SHC_STAGE_FRAGMENT)];
+    #[cfg(any(test, feature = "host-test"))]
+    peaks[1].store(a.peak(), core::sync::atomic::Ordering::Relaxed);
+    let mark = sh.compact_mark();
+    super::lower_vars_to_ssa::lower_vars_to_ssa(&mut sh)?;
+    sh.validate("nir_lower_vars_to_ssa");
+    super::remove_dead_variables::remove_dead_variables(&mut sh, mode::FUNCTION_TEMP | mode::SHADER_TEMP)?;
+    /* the translation's and the two passes' dead entries go before the
+     * tables are packed (most of what the translation made: a value it
+     * builds per reader and removes again), however few: lower_vars_to_ssa
+     * gives the entries of what it removes to what it makes
+     * (Shader::instr_discard), so fewer than half may be dead while they
+     * still take much of the tables */
+    sh.sweep_dead();
+    // SAFETY: the two passes return no data of their own.
+    unsafe { sh.compact(mark) }?;
+    #[cfg(any(test, feature = "host-test"))]
+    peaks[2].store(a.peak(), core::sync::atomic::Ordering::Relaxed);
+    Ok(sh)
+}
+
+/// The most the arena held ([`Arena::peak`], of the whole run so far) when
+/// the last program's stages (the vertex shader's, the fragment shader's)
+/// were translated, when the translation was packed, and at the `ssa`
+/// point ([`at_ssa_owned`]). For the test that bounds the first
+/// (tests/mali_snir_arena_ssa.rs).
+#[cfg(any(test, feature = "host-test"))]
+pub static TRANSLATION_PEAK: [[core::sync::atomic::AtomicUsize; 3]; 2] =
+    [const { [const { core::sync::atomic::AtomicUsize::new(0) }; 3] }; 2];
+
+/// [`at_ssa_owned`]'s front end and translation, the shader packed down to
+/// the source's copy at `text`; `pieces` as
+/// [`super::from_ir::shader_of_owned`]'s.
+fn translated_owned<'a>(
+    stage: u32,
+    glsl: &[u8],
+    text: usize,
+    place: Placement<'a>,
+    fp16: &Fp16<'_>,
+    bound: Option<&'a [Option<u8>]>,
+    mag_switch: u32,
+    pieces: bool,
+    a: &'a Arena<'a>,
+) -> R<Shader<'a, 'a>> {
     let (l, _) = front(stage, glsl, None, a)?;
     let m = l.module;
     /* the translation's own tables and the module's rewrites are dead once
@@ -742,29 +800,20 @@ pub(super) fn at_ssa_owned<'a>(
     // SAFETY: `m` and all that lies at or above `own` are read no more but
     // through the shader; `place`, `bound` and `fp16`'s names were made
     // before `text`.
-    let mut sh =
-        unsafe { super::from_ir::shader_of_owned(&m, own, place, &|n: &str| fp16.has(n), bound, mag_switch, a) }?;
+    let mut sh = unsafe {
+        super::from_ir::shader_of_owned(&m, own, place, &|n: &str| fp16.has(n), bound, mag_switch, pieces, a)
+    }?;
     #[cfg(any(test, feature = "host-test"))]
     held[1].store(
         super::from_ir::WALK_HELD.load(core::sync::atomic::Ordering::Relaxed),
         core::sync::atomic::Ordering::Relaxed,
     );
+    #[cfg(any(test, feature = "host-test"))]
+    TRANSLATION_PEAK[usize::from(stage == SHC_STAGE_FRAGMENT)][0]
+        .store(a.peak(), core::sync::atomic::Ordering::Relaxed);
     // SAFETY: shader_of_owned returns the shader alone; nothing else
     // allocated from `own` on is read again.
     unsafe { sh.compact(own) }?;
-    let mark = sh.compact_mark();
-    super::lower_vars_to_ssa::lower_vars_to_ssa(&mut sh)?;
-    sh.validate("nir_lower_vars_to_ssa");
-    super::remove_dead_variables::remove_dead_variables(&mut sh, mode::FUNCTION_TEMP | mode::SHADER_TEMP)?;
-    /* the translation's and the two passes' dead entries go before the
-     * tables are packed (most of what the translation made: a value it
-     * builds per reader and removes again), however few: lower_vars_to_ssa
-     * gives the entries of what it removes to what it makes
-     * (Shader::instr_discard), so fewer than half may be dead while they
-     * still take much of the tables */
-    sh.sweep_dead();
-    // SAFETY: the two passes return no data of their own.
-    unsafe { sh.compact(mark) }?;
     Ok(sh)
 }
 
