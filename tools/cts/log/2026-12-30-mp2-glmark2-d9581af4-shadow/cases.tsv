@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-mp2-glmark2-d9581af4-shadow: the shadow scene; status is the by-eye verdict of the decoded frame dump and of the NanoKVM frame (Pass right, Fail wrong); the crc values depend on the last frame's time
+case	status	value	detail
+glmark2 [shadow] <default>	Pass	16.989	right: the horse smooth, one clean horse-shaped shadow on a smooth grey floor; boot 1: dump by eye right; KVM by eye the same; frame crc32 0f5ac9de, crc16 45ed, crc16q 1f17, mean 34 34 34; floor grey 76: 102616 px, shadow grey 38: 42794 px, dark islands in the floor 22; boot 2: dump by eye right; KVM by eye the same; frame crc32 e33dbbf7, crc16 707d, crc16q 1f17, mean 34 34 34; floor grey 76: 102626 px, shadow grey 38: 42783 px, dark islands in the floor 22
