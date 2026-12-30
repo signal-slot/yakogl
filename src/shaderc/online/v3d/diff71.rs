@@ -110,6 +110,7 @@ use super::select::{
     QUNIFORM_FB_WPOS_Y_SCALE, QUNIFORM_TEXTURE_ARRAY_SIZE, QUNIFORM_TEXTURE_DEPTH, QUNIFORM_TEXTURE_HEIGHT,
     QUNIFORM_TEXTURE_WIDTH, QUNIFORM_TMU_CONFIG_P0, QUNIFORM_TMU_CONFIG_P1, QUNIFORM_UNIFORM,
     QUNIFORM_VIEWPORT_X_SCALE, QUNIFORM_VIEWPORT_Y_SCALE, QUNIFORM_VIEWPORT_Z_OFFSET, QUNIFORM_VIEWPORT_Z_SCALE,
+    TLB_Z_FROM_FEP,
 };
 use super::sim::{self, Env, FsInputs, Inputs, Outcome, Sampler, Texture, Varying, VsInputs, LANES};
 use crate::shaderc::online::ir::{Module, Op, TexDim, TexLod};
@@ -479,6 +480,8 @@ const CONTROL_BLIND: &[(&str, &str)] = &[
         "es100/boolany.frag fs",
         "the bool uniforms stay, and any() and all() of u_v > 0.5 come out the same for both blocks",
     ),
+    ("es100/branchlane.frag fs", "a constant colour, and the two tested lanes discard alike on both inputs"),
+    ("es100/branchquad.frag fs", "a constant colour, and the two tested lanes discard alike on both inputs"),
     ("es100/cond_complex.frag fs", "in0 = 3 v_color.r is >= 1 in every lane on both inputs: the same arm"),
     ("es100/cond_sequence.frag fs", "in0 = 3 v_color.r is >= 1 in every lane on both inputs: the same arm"),
     ("es100/cubebias.frag fs", "the control's move of v_dir stays inside the same texel of the same cube face"),
@@ -1065,10 +1068,17 @@ fn run(gen: Gen, c: &Code, block: &[u32], texs: &[Texture], inputs: &Inputs) -> 
     sim::run_gen(gen, &c.words, &s, inputs, &env)
 }
 
-/// The FS's TLB writes and flags, as text: equal text is equal output.
+/// The FS's TLB writes and flags, as text: equal text is equal output. The
+/// pass-through Z write counts by its place and its configuration, not by its
+/// value: the TLB takes the Z from the FEP and ignores the word (select.rs
+/// `TLB_Z_FROM_FEP`, INVARIANT). The 4.2 code names rf5 there, as Mesa's
+/// does, which may hold nothing, and the 7.1 code the payload's Z.
 fn fs_output(o: &Outcome) -> Vec<String> {
-    let mut v: Vec<String> =
-        o.tlb.iter().map(|t| format!("tlb config {:x?} values {:x?}", t.config, t.value)).collect();
+    let text = |t: &sim::TlbWrite| match t.config {
+        Some(TLB_Z_FROM_FEP) => String::from("tlb Z from the FEP"),
+        _ => format!("tlb config {:x?} values {:x?}", t.config, t.value),
+    };
+    let mut v: Vec<String> = o.tlb.iter().map(text).collect();
     v.push(format!("msf {:x?}", o.msf));
     v
 }
@@ -1227,7 +1237,7 @@ fn femtovg_main_vert() -> &'static str {
 }
 
 static SETS: &[Set] = &[
-    Set { name: "es100", dir: "es100", sources: ES100, paired_with_main_vert: false, pin: pin(126, 378, 0, 0, 11) },
+    Set { name: "es100", dir: "es100", sources: ES100, paired_with_main_vert: false, pin: pin(126, 378, 0, 0, 13) },
     Set {
         name: "gl_test_es100",
         dir: "gl_test_es100",
@@ -1470,6 +1480,19 @@ fn an_undefined_lane_differs_from_a_defined_zero() {
     assert!(fs_compare(&fs_outcome(None), &fs_outcome(Some(0)), &mut st).is_err());
     assert!(fs_compare(&fs_outcome(None), &fs_outcome(None), &mut st).is_ok());
     assert_eq!(st.tlb_lanes, 0);
+}
+
+/// The pass-through Z write's value is the TLB's to ignore, an undefined one
+/// too; that it is made, and what any other write holds, is not.
+#[test]
+fn the_value_of_a_z_from_the_fep_is_not_compared() {
+    let z = |first| Outcome { tlb: vec![tlb(Some(TLB_Z_FROM_FEP), first)], msf: [1; LANES], ..Outcome::default() };
+    let mut st = Stats::default();
+    assert!(fs_compare(&z(Some(5)), &z(Some(6)), &mut st).is_ok());
+    assert!(fs_compare(&z(None), &z(Some(6)), &mut st).is_ok());
+    let none = Outcome { msf: [1; LANES], ..Outcome::default() };
+    assert!(fs_compare(&z(Some(5)), &none, &mut st).is_err());
+    assert!(fs_compare(&z(Some(5)), &fs_outcome(Some(5)), &mut st).is_err());
 }
 
 /// Equal VPM rows agree; the words are counted per defined row.

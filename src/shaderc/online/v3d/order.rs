@@ -37,6 +37,11 @@
 //! :1400-1650, Mesa 26.2.1): the longest path first, and in a fragment
 //! shader no uniform load while a varying is still to be loaded, unless
 //! nothing else is ready (its ldvary pipelining, :1415-1425 and :1633).
+//! Ours: in a cycle with no add and no mul to pick, a uniform load that some
+//! operation waits for and for nothing else goes before a longer path. A
+//! look-up's signals (LDTMU, WRTMUC) are one long chain; by path length
+//! they ran back to back with both units empty, and the multiplies behind
+//! the loads came after them (glmark2 terrain's blur fragment shaders).
 //!
 //! Uniform loads take no edge among themselves: the uniform stream is built
 //! from the words' order afterwards (sched.rs), and a branch's or back
@@ -187,8 +192,17 @@ fn latency(op: &VOp, res: Res) -> u32 {
 }
 
 /// `sel`'s operations in a list scheduler's order, region by region.
-pub fn reorder<'a>(sel: &Selected<'_>, al: &Allocation<'_>, a: &Arena<'a>) -> Result<&'a [VOp], ArenaError> {
-    reorder_by(sel, Some(al), 0, a)
+/// `stores` is what an edge between two outside effects ([`side`]) weighs
+/// in the path lengths, 1 for the words it takes; more puts the values the
+/// later ones wait for ahead (chain.rs `STORES_VERTEX_4`). It changes the
+/// pick and no dependency.
+pub fn reorder<'a>(
+    sel: &Selected<'_>,
+    al: &Allocation<'_>,
+    stores: i32,
+    a: &Arena<'a>,
+) -> Result<&'a [VOp], ArenaError> {
+    reorder_by(sel, Some(al), 0, stores, a)
 }
 
 /// `sel`'s operations in a list scheduler's order made before allocation:
@@ -206,8 +220,8 @@ pub fn reorder<'a>(sel: &Selected<'_>, al: &Allocation<'_>, a: &Arena<'a>) -> Re
 /// The count is of virtual registers, those live into and out of the region
 /// included; it is a bound on the order, not a promise that the allocator
 /// fits it, which the caller finds out by allocating (chain.rs `walk`).
-pub fn reorder_before<'a>(sel: &Selected<'_>, limit: u32, a: &Arena<'a>) -> Result<&'a [VOp], ArenaError> {
-    reorder_by(sel, None, limit, a)
+pub fn reorder_before<'a>(sel: &Selected<'_>, limit: u32, stores: i32, a: &Arena<'a>) -> Result<&'a [VOp], ArenaError> {
+    reorder_by(sel, None, limit, stores, a)
 }
 
 /// The live values of the region being ordered ([`reorder_before`]).
@@ -261,6 +275,7 @@ fn reorder_by<'a>(
     sel: &Selected<'_>,
     al: Option<&Allocation<'_>>,
     limit: u32,
+    stores: i32,
     a: &Arena<'a>,
 ) -> Result<&'a [VOp], ArenaError> {
     let ops = sel.ops;
@@ -320,7 +335,7 @@ fn reorder_by<'a>(
                 Some(Press { limit: limit as i32, live: live_before[start], end: end as u32, last, left: &mut *left })
             }
         };
-        region(&ops[start..end], al, slots, press.as_mut(), a, conditional, &mut out)?;
+        region(&ops[start..end], al, slots, press.as_mut(), a, (conditional, stores), &mut out)?;
         if al.is_none() {
             for v in ops[start..end].iter().flat_map(|op| op.uses()).filter_map(|o| o.vreg()) {
                 left[v.0 as usize] = 0;
@@ -388,7 +403,7 @@ fn region<'a>(
     slots: usize,
     mut press: Option<&mut Press<'_>>,
     a: &Arena<'a>,
-    conditional: bool,
+    (conditional, stores): (bool, i32),
     out: &mut AVec<'a, VOp>,
 ) -> Result<(), ArenaError> {
     let n = ops.len();
@@ -489,7 +504,13 @@ fn region<'a>(
         }
     }
     for i in (0..n).rev() {
-        let h = outs(i).map(|x| x.2.max(if x.3 { -1 } else { 1 }) + height[x.1 as usize]).max().unwrap_or(1);
+        let effect = side(&ops[i]);
+        let least = |x: &(u32, u32, i32, bool)| match x.3 {
+            true => -1,
+            false if effect && side(&ops[x.1 as usize]) => stores,
+            false => 1,
+        };
+        let h = outs(i).map(|x| x.2.max(least(&x)) + height[x.1 as usize]).max().unwrap_or(1);
         height[i] = height[i].max(h);
     }
     let preds = a.alloc_filled(n, 0u32)?;
@@ -551,7 +572,14 @@ fn region<'a>(
                 past = past.min(cand.min().unwrap_or(usize::MAX));
                 continue;
             }
-            picked[slot_no] = cand.max_by_key(|&k| (height[k], core::cmp::Reverse(k))).unwrap_or(usize::MAX);
+            /* A cycle with nothing to add or multiply: a uniform load that
+             * is all some operation still waits for goes before a longer
+             * chain of signals (a look-up's), which would keep both units
+             * empty for as long as it runs. */
+            let idle = u == Unit::Sig && picked[0] == usize::MAX && picked[1] == usize::MAX;
+            let unlocks = |k: usize| idle && is_load(k) && outs(k).any(|x| !x.3 && preds[x.1 as usize] == 1);
+            picked[slot_no] =
+                cand.max_by_key(|&k| (unlocks(k), height[k], core::cmp::Reverse(k))).unwrap_or(usize::MAX);
             if let (Some(p), Some(op)) = (press.as_mut(), ops.get(picked[slot_no])) {
                 p.pick(op);
             }
@@ -628,6 +656,11 @@ mod tests {
 
     /// `ops` with registers `regs` (indexed by virtual register), reordered.
     fn reordered(ops: &[VOp], regs: &[Reg]) -> Vec<VOp> {
+        weighted(ops, regs, 1)
+    }
+
+    /// [`reordered`] with the weight `stores` of the outside effects.
+    fn weighted(ops: &[VOp], regs: &[Reg], stores: i32) -> Vec<VOp> {
         store::with_scratch(|a| {
             let sel = Selected {
                 ops,
@@ -643,7 +676,7 @@ mod tests {
                 disable_ez: false,
             };
             let al = Allocation { reg: regs, rf_end: RF_FIRST };
-            reorder(&sel, &al, a).expect("scratch").to_vec()
+            reorder(&sel, &al, stores, a).expect("scratch").to_vec()
         })
         .expect("scratch")
     }
@@ -727,7 +760,7 @@ mod tests {
                 };
                 let al = Allocation { reg: &regs, rf_end: RF_FIRST + 64 };
                 let before = a.used();
-                let out = reorder(&sel, &al, a).expect("scratch");
+                let out = reorder(&sel, &al, 1, a).expect("scratch");
                 assert_eq!(out.len(), ops.len());
                 a.used() - before
             })
@@ -805,6 +838,45 @@ mod tests {
         let out = reordered(&ops, &regs);
         let at = places(&ops, &out);
         assert!(at[2] < at[3] && at[5] < at[6], "each C term is read before the next ldvary: {out:#?}");
+    }
+
+    /// A cycle with no add and no mul ready: the uniform load a multiply
+    /// waits for goes before the look-up's results, whose chain is longer.
+    /// Revert check: by path length alone the load comes after the LDTMUs.
+    #[test]
+    fn a_load_a_multiply_waits_for_goes_before_a_chain_of_signals() {
+        let ops = [
+            VOp::Ldtmu { dst: V(0) },
+            VOp::Ldtmu { dst: V(1) },
+            VOp::Ldtmu { dst: V(2) },
+            VOp::Ldtmu { dst: V(3) },
+            VOp::Ldunif { dst: V(4), u: Uniform::constant(5) },
+            fmul(5, Operand::Payload(0), v(4)),
+        ];
+        let regs: Vec<Reg> = (0..6).map(|k| Reg::Rf(RF_FIRST + k)).collect();
+        let at = places(&ops, &reordered(&ops, &regs));
+        assert_eq!(at[4], 0, "the load first: {at:?}");
+        assert!(at[5] < at[3], "its multiply beside the look-up's results: {at:?}");
+    }
+
+    /// The weight of the outside effects moves the pick and no dependency:
+    /// a chain of three stores against a chain of four adds, one add unit.
+    /// At 1 the adds' path is the longer and goes first; at 2 the stores'
+    /// is. Revert check: with the weight ignored both orders are the same.
+    #[test]
+    fn a_heavier_store_chain_is_picked_first_and_keeps_its_order() {
+        let store = |k| VOp::Add { op: AddOp::Stvpmv, dst: Dst::Nop, a: Operand::SmallImm(k), b: Operand::Payload(0) };
+        let w = Operand::Payload(0);
+        let ops = [store(0), store(1), store(2), fadd(0, w, w), fadd(1, v(0), w), fadd(2, v(1), w), fadd(3, v(2), w)];
+        let regs: Vec<Reg> = (0..4).map(|k| Reg::Rf(RF_FIRST + k)).collect();
+        let (one, two) = (weighted(&ops, &regs, 1), weighted(&ops, &regs, 2));
+        let (one, two) = (places(&ops, &one), places(&ops, &two));
+        assert!(one[3] < one[0], "at 1 the adds first: {one:?}");
+        assert!(two[0] < two[3], "at 2 the stores first: {two:?}");
+        for at in [&one, &two] {
+            assert!(at[0] < at[1] && at[1] < at[2], "the stores keep their order: {at:?}");
+            assert!(at[3] < at[4] && at[4] < at[5] && at[5] < at[6], "the adds keep theirs: {at:?}");
+        }
     }
 
     /// Nothing crosses a thread switch, and a uniform load waits while a

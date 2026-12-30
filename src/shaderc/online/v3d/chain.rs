@@ -348,12 +348,20 @@ fn build<'a>(sel: &Selected<'_>, single_seg: bool, a: &Arena<'a>) -> Result<(Cod
         }
         Err(e) => return Err(e.into()),
     };
-    let way = Way { single_seg, threads, rf_first: RF_FIRST, rule: Rule::PLAIN, rounds: 0, before: 0 };
+    let way = Way { single_seg, threads, rf_first: RF_FIRST, rule: Rule::PLAIN, rounds: 0, before: 0, stores: 1 };
     let plain = way;
     let (mut way, mut step, mut n) = shortest(sel, plain, &[PAIRING], a)?;
     let (mut plain, mut pairings): (Way, &[(Rule, u32)]) = (plain, &[PAIRING]);
     if low {
-        let p4 = Way { single_seg, threads: 4, rf_first: RF_FIRST_NO_PAYLOAD, rule: Rule::PLAIN, rounds: 0, before: 0 };
+        let p4 = Way {
+            single_seg,
+            threads: 4,
+            rf_first: RF_FIRST_NO_PAYLOAD,
+            rule: Rule::PLAIN,
+            rounds: 0,
+            before: 0,
+            stores: 1,
+        };
         /* an error of the 4 threads' walks is not the program's: the 2
          * threads' code stands */
         if let Ok((w4, s4, Some(n4))) = shortest(sel, p4, &[PAIRING, PAIRING_4], a) {
@@ -411,7 +419,8 @@ fn shortest(
 /// that [`walk`] makes for `plain`'s threads and registers by one of
 /// `pairings` on an order made before allocation (order.rs
 /// `reorder_before`), at each of the thread count's limits ([`BEFORE_4`],
-/// [`BEFORE_2`]). An error of such a walk (its order does not fit the
+/// [`BEFORE_2`]) and with each of the stage's weights of the outside
+/// effects ([`STORES_VERTEX_4`]). An error of such a walk (its order does not fit the
 /// registers, the scratch is too small) is not the program's: `best`
 /// stands. The scratch is left as it was.
 fn shortest_before(
@@ -424,18 +433,21 @@ fn shortest_before(
     let mut best = best;
     let registers = rf_end(plain.threads).map_or(0, |end| u32::from(end - plain.rf_first) + u32::from(ACCS));
     let (slack, most_rounds) = if plain.threads == 4 { BEFORE_4 } else { BEFORE_2 };
+    let weights = if sel.fragment || plain.threads != 4 { STORES_PLAIN } else { STORES_VERTEX_4 };
     if super::order::on() {
         let mark = a.used();
         for &(rule, rounds) in pairings {
             for limit in slack.iter().filter_map(|&s| registers.checked_sub(s)).filter(|&l| l > 0) {
-                let way = Way { rule, rounds: rounds.min(most_rounds), before: limit, ..plain };
-                if let Ok(Walked::Best(Some((step, n)))) = walk(sel, way, None, a) {
-                    if n < best.2 {
-                        best = (way, step, n);
+                for &stores in weights {
+                    let way = Way { rule, rounds: rounds.min(most_rounds), before: limit, stores, ..plain };
+                    if let Ok(Walked::Best(Some((step, n)))) = walk(sel, way, None, a) {
+                        if n < best.2 {
+                            best = (way, step, n);
+                        }
                     }
+                    // SAFETY: a walk that measures returns numbers only.
+                    unsafe { a.reset_to(mark) };
                 }
-                // SAFETY: a walk that measures returns numbers only.
-                unsafe { a.reset_to(mark) };
             }
         }
     }
@@ -474,6 +486,24 @@ const BEFORE_2: (&[u32], u32) = (&[13, 15, 26], u32::MAX);
 /// its fragment shader 147 -> 141 and 141 (138 at limit 14 after 3), its
 /// coordinate shader 87 -> 79 and 79, its vertex shader 154 -> 150 and 150.
 const BEFORE_4: (&[u32], u32) = (&[15], 1);
+
+/// The weight of an edge between two outside effects in the orders made
+/// before allocation: a word each, as every other dependency.
+const STORES_PLAIN: &[i32] = &[1];
+
+/// The same for a vertex or coordinate shader at 4 threads: a second order
+/// beside the plain one, in which such an edge weighs 2. A vertex shader
+/// ends in a chain of VPM stores, each on the add unit; by path length
+/// alone the chain takes that unit word after word, and the adds the later
+/// stores still wait for (a normal's FMAX) come between them and stretch
+/// the end. At 2 the values stored last start earlier. Neither order is
+/// the better one for every shader, so both are measured. glmark2's corpus
+/// (2026-12-30): the second order in place of the first makes 18 stages
+/// shorter and 52 longer; beside it, 18 shorter (shading's gouraud vertex
+/// shader 61 -> 60, blinn-phong 60 -> 54) and none longer. In the orders made
+/// after allocation the weight was worth four words in all, in a fragment
+/// shader at most two, and at 2 threads nothing: not a walk more there.
+const STORES_VERTEX_4: &[i32] = &[1, 2];
 
 /// The second way to the words ([`build`]), for the pairing of the add and
 /// the mul halves. A word has two register-file read ports, and an
@@ -522,6 +552,9 @@ struct Way {
     /// allocation with at most this many values live (order.rs
     /// [`reorder_before`]), and allocated on that.
     before: u32,
+    /// What an edge between two outside effects weighs in the list orders
+    /// (order.rs `reorder_by`): 1, or [`STORES_VERTEX_4`]'s 2.
+    stores: i32,
 }
 
 /// What [`walk`] found.
@@ -580,14 +613,14 @@ fn walk<'a>(sel: &Selected<'_>, way: Way, only: Option<u32>, a: &Arena<'a>) -> R
     let mut best: Option<(u32, usize)> = None;
     let mut cur = *sel;
     if way.before != 0 {
-        cur = Selected { ops: kept(a, |a| super::order::reorder_before(sel, way.before, a))?, ..*sel };
+        cur = Selected { ops: kept(a, |a| super::order::reorder_before(sel, way.before, way.stores, a))?, ..*sel };
     }
     let mut al = allocated(&cur, way, a)?;
     let steps = if super::order::on() { 2 + 2 * way.rounds } else { 1 };
     for step in 0..steps {
         let r: Result<(), V3dError> = (|| {
             if step % 2 == 1 {
-                cur = Selected { ops: kept(a, |a| super::order::reorder(&cur, &al, a))?, ..*sel };
+                cur = Selected { ops: kept(a, |a| super::order::reorder(&cur, &al, way.stores, a))?, ..*sel };
             } else if step > 0 {
                 al = allocated(&cur, way, a)?;
             }
@@ -5389,7 +5422,7 @@ mod tests {
             }
             assert_eq!(runs.iter().map(|r| r.1).collect::<Vec<_>>(), vec![1, 5, 47, 49], "look-ups: {runs:?}");
             let executed: Vec<usize> = runs.iter().map(|r| r.0).collect();
-            assert_eq!(executed, vec![47, 115, 829, 863], "executed per sigma: {runs:?}");
+            assert_eq!(executed, vec![45, 113, 827, 861], "executed per sigma: {runs:?}");
         });
     }
 

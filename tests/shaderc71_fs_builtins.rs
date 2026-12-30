@@ -28,7 +28,7 @@ use yakogl::shaderc::online::v3d::codec71::{decode71, same_instr71};
 use yakogl::shaderc::online::v3d::qpu_ffi::Gen;
 use yakogl::shaderc::online::v3d::select::{
     Uniform, QUNIFORM_CONSTANT, QUNIFORM_FB_PNTC_Y_OFFSET, QUNIFORM_FB_PNTC_Y_SCALE, QUNIFORM_FB_WPOS_Y_OFFSET,
-    QUNIFORM_FB_WPOS_Y_SCALE,
+    QUNIFORM_FB_WPOS_Y_SCALE, TLB_Z_FROM_FEP,
 };
 use yakogl::shaderc::online::v3d::sim::{run_gen, Env, FsInputs, Inputs, Outcome, Varying, LANES};
 use yakogl::shaderc::online::v3d::verify71::{registers_fit_threads71, verify71};
@@ -225,9 +225,16 @@ fn run(name: &str, gen: Gen, c: &Code, inputs: &Inputs) -> Outcome {
     run_gen(gen, &c.words, &stream(name, c), inputs, &env).unwrap_or_else(|e| panic!("{name} {gen:?}: {e}"))
 }
 
+/// The outputs as text. The pass-through Z write without its value, which
+/// the TLB ignores (it takes the FEP's Z): 4.2 names rf5 there, as Mesa's
+/// code does, and 7.1 the payload's Z.
 fn text(o: &Outcome) -> Vec<String> {
-    let mut v: Vec<String> =
-        o.tlb.iter().map(|t| format!("tlb config {:x?} values {:x?}", t.config, t.value)).collect();
+    let mut v: Vec<String> = (o.tlb.iter())
+        .map(|t| match t.config {
+            Some(TLB_Z_FROM_FEP) => String::from("tlb Z from the FEP"),
+            _ => format!("tlb config {:x?} values {:x?}", t.config, t.value),
+        })
+        .collect();
     v.push(format!("msf {:x?}", o.msf));
     v
 }
