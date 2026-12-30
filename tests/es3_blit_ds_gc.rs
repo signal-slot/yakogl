@@ -5,26 +5,23 @@
 //! shapes of dEQP-GLES3 (tests/es3_blit_ds_v3d.rs's shapes), item
 //! gc-blit-ds-test.
 //!
-//! The Vivante table has `depth_resolve` (`gc_depth_resolve`),
-//! `stencil_resolve` (`gc_stencil_resolve`, since gc-ds-read) and, since
-//! gc-ds-write, `ds_write` (`gc_ds_write`, ds_cache.rs `write_plane`)
-//! (src/vivante/backend.rs). So src/gl/blit.rs copies every shape on the CPU:
-//! it reads the source plane through the resolves and writes the
-//! destination's rectangle through `ds_write`. The destinations here were
-//! cleared, so the probe finds their planes Cleared and the write first
-//! fills the clear over the whole plane.
+//! A single-sampled depth or stencil renderbuffer of the GC7000 is one owned
+//! SUPER_TILED D24S8 resource (`vivante::owned`), so src/gl/blit.rs copies
+//! every shape on the CPU through that storage: it untiles the planes the mask
+//! names from the source and tiles them into the destination's rectangle,
+//! leaving the other plane.
 //!
 //! Per shape, in a module of its own: `<shape>::reads_back_the_source`
 //! checks what a working blit leaves (tests/es3_blit_ds.rs's model): no
 //! error, each destination pixel takes the nearest source pixel in the
-//! planes the mask names, the others keep their clear. Until gc-ds-write it
-//! was `#[ignore]`d beside an `is_refused_today` pin of the
-//! GL_INVALID_OPERATION refusal (REFUSED_DEPTH_DST / REFUSED_STENCIL).
+//! planes the mask names, the others keep what they held.
 //!
 //! The GPU draws nothing here (every kick is kept, none executed), so the
-//! sources are clear-only; a lifted blit is checked against the source plane
-//! as `depth_resolve` reads it. The GC7000UL accepts all 16 shapes at
-//! renderbuffer storage and framebuffer completeness.
+//! test puts the D24S8 words in both storages itself, as the pixel engine
+//! would have: another depth and stencil at every source pixel, the clear's
+//! in the destination. That the clear and the draws write that storage is
+//! tests/gc_owned_rb_depth.rs's and the board's to show. The GC7000UL accepts
+//! all 16 shapes at renderbuffer storage and framebuffer completeness.
 //!
 //! HOST-ONLY: API verdicts on the host back end, never pictures and not a
 //! board result (tools/cts/README.md 2b).
@@ -45,8 +42,9 @@ use yakogl::gl::names::{self, Kind};
 use yakogl::gl::state::*;
 use yakogl::gl::types::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
-use yakogl::vivante::backend::{gc_depth_resolve, yakogl_backend_vivante};
+use yakogl::vivante::backend::yakogl_backend_vivante;
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
+use yakogl::vivante::owned::{self, Kind as OwnedKind};
 
 /// The online compiler's store is one static for the process: every test
 /// takes this lock.
@@ -187,8 +185,7 @@ fn on_gc7000(case: impl FnOnce()) {
 
 /* ---- the shapes -------------------------------------------------------------- */
 
-/// The source and destination renderbuffers' clears: (depth, stencil).
-const SRC_CLEAR: (f32, i32) = (0.25, 0x5a);
+/// The destination renderbuffer's clear: (depth, stencil).
 const DST_CLEAR: (f32, i32) = (0.75, 0x11);
 
 fn err() -> GLenum {
@@ -218,19 +215,14 @@ impl Shape {
     fn sizes(&self) -> ((i32, i32), (i32, i32)) {
         ((32, 32), if self.scale { (20, 40) } else { (32, 32) })
     }
-    fn clear_bits(&self) -> GLbitfield {
-        let d = if self.has_depth() { DEPTH } else { 0 };
-        d | if self.has_stencil() { STENCIL } else { 0 }
-    }
 }
 
 const DEPTH: GLbitfield = GL_DEPTH_BUFFER_BIT;
 const STENCIL: GLbitfield = GL_STENCIL_BUFFER_BIT;
 
 /// A `w` x `h` renderbuffer of the shape's format at its attachment point of
-/// a new framebuffer, checked complete and bound, then cleared to `clear` in
-/// the planes it has: (framebuffer, renderbuffer).
-fn ds_fbo(s: &Shape, w: i32, h: i32, clear: (f32, i32)) -> (GLuint, GLuint) {
+/// a new framebuffer, checked complete and bound: (framebuffer, renderbuffer).
+fn ds_fbo(s: &Shape, w: i32, h: i32) -> (GLuint, GLuint) {
     let (mut fb, mut rb) = (0, 0);
     // SAFETY: room for one name each; plain GL calls.
     unsafe {
@@ -242,20 +234,37 @@ fn ds_fbo(s: &Shape, w: i32, h: i32, clear: (f32, i32)) -> (GLuint, GLuint) {
         glBindFramebuffer(GL_FRAMEBUFFER, fb);
         glFramebufferRenderbuffer(GL_FRAMEBUFFER, s.point, GL_RENDERBUFFER, rb);
         assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE, "0x{:x}", s.format);
-        glClearDepthf(clear.0);
-        glClearStencil(clear.1);
-        glClear(s.clear_bits());
-        glFinish();
     }
-    assert_eq!(err(), GL_NO_ERROR, "clearing 0x{:x}", s.format);
+    assert_eq!(err(), GL_NO_ERROR, "framebuffer of 0x{:x}", s.format);
     (fb, rb)
 }
 
-/// The id the back end keeps renderbuffer `rb`'s depth and stencil under.
-fn ds_id(rb: GLuint) -> u32 {
+/// The owned layout of a `w` x `h` depth or stencil renderbuffer, and the
+/// bytes of renderbuffer `rb`'s storage.
+fn storage<'a>(rb: GLuint, w: i32, h: i32) -> (owned::Layout, &'a mut [u8]) {
+    let l = owned::depth_layout(OwnedKind::Tex2D, w as u32, h as u32, 1, 1).expect("an owned depth layout");
     let c = context::current().expect("a current context");
     let slot = names::slot_of(c, Kind::Renderbuffer, rb).expect("a renderbuffer name");
-    context::ds_object_id(c.renderbuffer_object(slot).expect("a renderbuffer").serial, false)
+    let m = c.renderbuffer_object(slot).expect("a renderbuffer").mem;
+    assert!(!m.cpu.is_null() && m.size >= l.bytes as usize, "the renderbuffer has owned storage");
+    // SAFETY: the stand-in's allocation of `size` bytes, live for the case.
+    (l, unsafe { core::slice::from_raw_parts_mut(m.cpu as *mut u8, m.size) })
+}
+
+/// The D24S8 words (depth in bits 31..8, stencil in 7..0) of `w` x `h`
+/// renderbuffer `rb`, untiled.
+fn words(rb: GLuint, w: i32, h: i32) -> Vec<u32> {
+    let (l, m) = storage(rb, w, h);
+    let mut out = vec![0u8; (w * h * 4) as usize];
+    owned::read_rect(&l, m, 0, 0, 0, 0, w as u32, h as u32, &mut out, w as usize * 4);
+    out.as_chunks::<4>().0.iter().map(|b| u32::from_le_bytes(*b)).collect()
+}
+
+/// Put `px` in `w` x `h` renderbuffer `rb` as the pixel engine would have.
+fn put(rb: GLuint, w: i32, h: i32, px: &[u32]) {
+    let (l, m) = storage(rb, w, h);
+    let src: Vec<u8> = px.iter().flat_map(|v| v.to_le_bytes()).collect();
+    owned::write_rect(&l, m, 0, 0, 0, 0, w as u32, h as u32, &src, w as usize * 4);
 }
 
 struct Pair {
@@ -265,12 +274,17 @@ struct Pair {
     dst_rb: GLuint,
 }
 
-/// Source and destination cleared (`SRC_CLEAR`, `DST_CLEAR`), bound as the
-/// blit's read and draw framebuffers.
+/// Source and destination, their storages filled (another word at every
+/// source pixel, `DST_CLEAR` over the destination), bound as the blit's read
+/// and draw framebuffers.
 fn pair(s: &Shape) -> Pair {
     let ((sw, sh), (dw, dh)) = s.sizes();
-    let (src_fb, src_rb) = ds_fbo(s, sw, sh, SRC_CLEAR);
-    let (dst_fb, dst_rb) = ds_fbo(s, dw, dh, DST_CLEAR);
+    let (src_fb, src_rb) = ds_fbo(s, sw, sh);
+    let (dst_fb, dst_rb) = ds_fbo(s, dw, dh);
+    let src: Vec<u32> = (0..(sw * sh) as u32).map(|i| ((i * 16_001 + 5) << 8) | ((i * 7 + 0x5a) & 0xff)).collect();
+    let clear = (((DST_CLEAR.0 * 16_777_215.0) as u32) << 8) | DST_CLEAR.1 as u32;
+    put(src_rb, sw, sh, &src);
+    put(dst_rb, dw, dh, &vec![clear; (dw * dh) as usize]);
     // SAFETY: plain GL calls on live names.
     unsafe {
         glBindFramebuffer(GL_READ_FRAMEBUFFER, src_fb);
@@ -297,67 +311,35 @@ fn release(p: &Pair) {
     }
 }
 
-/// The depth plane of renderbuffer `rb` as the GC back end resolves it.
-fn read_depth(rb: GLuint, w: i32, h: i32) -> Vec<f32> {
-    let mut v = vec![-1.0f32; (w * h) as usize];
-    // SAFETY: `h` rows of `w` floats.
-    let r = unsafe { gc_depth_resolve(ds_id(rb), v.as_mut_ptr(), w as u32, h as u32, w as u32) };
-    assert_eq!(r, 0, "the back end holds the depth of the renderbuffer");
-    v
-}
-
-/// The stencil plane through the table's `stencil_resolve`.
-fn read_stencil(rb: GLuint, w: i32, h: i32) -> Vec<u8> {
-    let f = yakogl_backend_vivante.stencil_resolve.expect("the GC table has a stencil_resolve entry");
-    let mut v = vec![0xffu8; (w * h) as usize];
-    // SAFETY: `h` rows of `w` bytes.
-    let r = unsafe { f(ds_id(rb), v.as_mut_ptr(), w as u32, h as u32, w as u32) };
-    assert_eq!(r, 0, "the back end holds the stencil of the renderbuffer");
-    v
-}
-
 /// The source pixel nearest-filtering gives destination pixel `o` of `d`
 /// over `s` (ES 3.0.6 4.3.3, the whole source onto the whole destination).
 fn src_of(o: i32, s: i32, d: i32) -> i32 {
     (((o as f64 + 0.5) * s as f64 / d as f64).floor() as i32).min(s - 1)
 }
 
-fn scaled<T: Copy>(src: &[T], s: &Shape) -> Vec<T> {
-    let ((sw, sh), (dw, dh)) = s.sizes();
-    (0..dh)
-        .flat_map(|y| (0..dw).map(move |x| (x, y)))
-        .map(|(x, y)| src[(src_of(y, sh, dh) * sw + src_of(x, sw, dw)) as usize])
-        .collect()
-}
-
 /// What a blit that works leaves: no error, each destination pixel takes the
-/// nearest source pixel in the planes the mask names, the others keep their
-/// clear.
+/// nearest source pixel in the planes the mask names, the others keep what
+/// they held.
 fn check_readback(s: Shape) {
     on_gc7000(|| {
         let p = pair(&s);
         let ((sw, sh), (dw, dh)) = s.sizes();
-        let src_depth = s.has_depth().then(|| read_depth(p.src_rb, sw, sh));
-        let src_stencil = s.has_stencil().then(|| read_stencil(p.src_rb, sw, sh));
+        let src = words(p.src_rb, sw, sh);
+        let before = words(p.dst_rb, dw, dh);
         blit(&s);
         assert_eq!(err(), GL_NO_ERROR, "the blit works");
-        if s.has_depth() {
-            let want = if s.mask & DEPTH != 0 {
-                scaled(src_depth.as_ref().unwrap(), &s)
-            } else {
-                vec![DST_CLEAR.0; (dw * dh) as usize]
-            };
-            for (i, (g, w)) in read_depth(p.dst_rb, dw, dh).iter().zip(&want).enumerate() {
-                assert!((g - w).abs() <= 0.5 / 16_777_215.0, "depth pixel {i}: {g} want {w}");
-            }
+        let mut bits = 0;
+        if s.has_depth() && s.mask & DEPTH != 0 {
+            bits |= 0xffff_ff00;
         }
-        if s.has_stencil() {
-            let want = if s.mask & STENCIL != 0 {
-                scaled(src_stencil.as_ref().unwrap(), &s)
-            } else {
-                vec![DST_CLEAR.1 as u8; (dw * dh) as usize]
-            };
-            assert_eq!(read_stencil(p.dst_rb, dw, dh), want, "the stencil plane");
+        if s.has_stencil() && s.mask & STENCIL != 0 {
+            bits |= 0xff;
+        }
+        for (i, (got, held)) in words(p.dst_rb, dw, dh).iter().zip(&before).enumerate() {
+            let (x, y) = (i as i32 % dw, i as i32 / dw);
+            let from = src[(src_of(y, sh, dh) * sw + src_of(x, sw, dw)) as usize];
+            let want = (held & !bits) | (from & bits);
+            assert_eq!(*got, want, "pixel ({x}, {y}): {got:08x}, want {want:08x}");
         }
         release(&p);
     });
@@ -399,8 +381,9 @@ shapes! {
     stencil_index8_scale: GL_STENCIL_INDEX8, GL_STENCIL_ATTACHMENT, STENCIL, true;
 }
 
-/// The three table entries the blit copies through are set; this is the line
-/// gc-ds-write changed (`ds_write`).
+/// The table's three depth/stencil entries, for the planes the back end keeps
+/// itself (not a renderbuffer's owned storage), are set; `ds_write` is the
+/// line gc-ds-write changed.
 #[test]
 fn the_table_has_ds_write() {
     assert!(yakogl_backend_vivante.ds_write.is_some(), "ds_write (src/vivante/backend.rs gc_ds_write)");

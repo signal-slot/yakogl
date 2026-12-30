@@ -8,17 +8,15 @@
 //!
 //! What the back end does today, which these tests pin:
 //!
-//! - An RGBA16F target that is the only hardware target renders into the
-//!   4x4-tiled shadow (padded stride, SINGLE_BUFFER(2)) and is untiled into
-//!   the linear storage when the kick retires. A draw buffer set to GL_NONE
-//!   beside it leaves one hardware target: the same.
+//! - A colour renderbuffer is one owned TILED resource (`vivante::owned`),
+//!   and the pixel engine renders into it in place: the colour address is the
+//!   storage's, the stride the row padded to 16 pixels, and no byte is tiled
+//!   into or out of a shadow (`vivante::wide_target::counts`).
+//! - An RGBA16F target that is the only hardware target takes
+//!   SINGLE_BUFFER(2). A draw buffer set to GL_NONE beside it leaves one
+//!   hardware target: the same.
 //! - An RGBA16F target beside another draw buffer (RGBA8 at the other
-//!   attachment) renders both targets into tiled shadows of their own
-//!   (SINGLE_BUFFER(2), `backend::wide_targets_of`), both untiled into their
-//!   storages when the kick retires: the GL core hands the back end a CPU
-//!   view of every attachment (`GlesDraw::target_cpus`). It kept the LINEAR
-//!   path before, where the PE misplaces 64-bit pixels (gc-16f-target,
-//!   tests/gc_16f_array_targets.rs).
+//!   attachment) is drawn too, each target into its own storage.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_half_float_mrt_gc
@@ -33,8 +31,10 @@ use std::collections::BTreeMap;
 use std::ffi::CString;
 use std::sync::Mutex;
 use yakogl::gl::consts::*;
+use yakogl::gl::context;
 use yakogl::gl::draw::*;
 use yakogl::gl::framebuffer::*;
+use yakogl::gl::names::{self, Kind as NameKind};
 use yakogl::gl::program::*;
 use yakogl::gl::shader::*;
 use yakogl::gl::state::*;
@@ -328,70 +328,81 @@ fn counts() -> (u64, u64) {
 const FS_ONE: &str = "#version 300 es\nprecision highp float;\nlayout(location = 0) out vec4 o;\nvoid main() { o = vec4(0.25, 0.5, 1.0, 2.0); }\n";
 const FS_TWO: &str = "#version 300 es\nprecision highp float;\nlayout(location = 0) out vec4 o0;\nlayout(location = 1) out vec4 o1;\nvoid main() { o0 = vec4(0.25, 0.5, 1.0, 2.0); o1 = vec4(1.0, 0.0, 0.0, 1.0); }\n";
 
-/// Sizes with and without padding to the 16x4 shadow.
+/// Sizes with and without padding to the 16x4 alignment.
 const SIZES: [(u32, u32); 3] = [(17, 13), (16, 4), (5, 3)];
 
-/// The one-target shadow path for an RGBA16F draw of `w` x `h`.
-fn assert_shadowed(ws: &[(u32, u32)], w: u32, h: u32, untiled: u64) {
-    let (pw, _) = yakogl::vivante::pe_target::padded(w, h);
-    assert_eq!(last(ws, rnndb("VIVS_PE_COLOR_STRIDE")), Some(pw * 8), "{w}x{h}: the padded stride");
-    assert_eq!(single_buffer(ws), 2, "{w}x{h}: SINGLE_BUFFER(2)");
-    assert_eq!(untiled, u64::from(w * h * 8), "{w}x{h}: the pixels went back, not the padding");
-    let addr = last(ws, pe_pipe_color_addr(0)).expect("PE_PIPE_COLOR_ADDR(0)");
-    assert_eq!(addr & 0xfff, 0, "{w}x{h}: the shadow starts on a page");
+/// The GPU address of renderbuffer `rb`'s storage.
+fn storage(rb: GLuint) -> u64 {
+    let ctx = context::current().expect("a current context");
+    let slot = names::slot_of(ctx, NameKind::Renderbuffer, rb).expect("a renderbuffer");
+    ctx.renderbuffer_object(slot).expect("a renderbuffer object").mem.gpu
 }
 
-/// RGBA16F alone: the tiled shadow, at sizes with and without padding.
+/// The colour address the stream writes for hardware target `rt`.
+fn target_addr(w: &[(u32, u32)], rt: u32) -> u64 {
+    let reg = if rt == 0 { pe_pipe_color_addr(0) } else { pe_rt_addr_8_pipe(rt, 0) };
+    u64::from(last(w, reg).expect("the target's address"))
+}
+
+/// An RGBA16F draw of `w` x `h` into renderbuffer `rb` alone: in place, and
+/// no byte through a shadow since `before` ([`counts`]).
+fn assert_in_place(ws: &[(u32, u32)], rb: GLuint, (w, h): (u32, u32), before: (u64, u64)) {
+    let stride = w.next_multiple_of(16) * 8;
+    assert_eq!(last(ws, rnndb("VIVS_PE_COLOR_STRIDE")), Some(stride), "{w}x{h}: the padded row");
+    assert_eq!(single_buffer(ws), 2, "{w}x{h}: SINGLE_BUFFER(2)");
+    assert_eq!(counts(), before, "{w}x{h}: no shadow");
+    assert_eq!(target_addr(ws, 0), storage(rb), "{w}x{h}: the storage itself");
+}
+
+/// RGBA16F alone: TILED in place, at sizes with and without padding.
 #[test]
-fn an_rgba16f_target_alone_uses_the_tiled_shadow() {
+fn an_rgba16f_target_alone_is_drawn_in_place() {
     for (w, h) in SIZES {
         on_gc7000(|| {
             let rb = renderbuffer(GL_RGBA16F, w, h);
             framebuffer_with(&[rb], &[GL_COLOR_ATTACHMENT0]);
-            let u0 = counts().1;
+            let before = counts();
             let (e, ws) = draw(FS_ONE, w, h);
             assert_eq!(e, GL_NO_ERROR, "{w}x{h}: drawn");
-            assert_shadowed(&ws, w, h, counts().1 - u0);
+            assert_in_place(&ws, rb, (w, h), before);
         });
     }
 }
 
 /// RGBA16F at attachment 0 with attachment 1 not drawn (GL_NONE): one
-/// hardware target, so the shadow serves it.
+/// hardware target, drawn as RGBA16F alone is.
 #[test]
-fn an_rgba16f_target_beside_a_none_draw_buffer_uses_the_tiled_shadow() {
+fn an_rgba16f_target_beside_a_none_draw_buffer_is_drawn_in_place() {
     on_gc7000(|| {
         let (w, h) = (17, 13);
         let a = renderbuffer(GL_RGBA16F, w, h);
         let b = renderbuffer(GL_RGBA8, w, h);
         framebuffer_with(&[a, b], &[GL_COLOR_ATTACHMENT0, GL_NONE]);
-        let u0 = counts().1;
+        let before = counts();
         let (e, ws) = draw(FS_ONE, w, h);
         assert_eq!(e, GL_NO_ERROR, "drawn");
-        assert_shadowed(&ws, w, h, counts().1 - u0);
+        assert_in_place(&ws, a, (w, h), before);
     });
 }
 
 /// RGBA16F + RGBA8 as two draw buffers, in either order: the draw is
-/// accepted and renders each target into a page-aligned tiled shadow of its
-/// own (SINGLE_BUFFER(2)), and every pixel of both goes back into its
-/// storage, not the padding.
+/// accepted and renders each target into its own storage (SINGLE_BUFFER(2),
+/// both TILED), with no shadow.
 #[test]
-fn an_rgba16f_target_beside_another_draw_buffer_renders_both_into_shadows() {
+fn an_rgba16f_target_beside_another_draw_buffer_renders_both_in_place() {
     for (first, second) in [(GL_RGBA16F, GL_RGBA8), (GL_RGBA8, GL_RGBA16F)] {
         on_gc7000(|| {
             let (w, h) = (17, 13);
             let a = renderbuffer(first, w, h);
             let b = renderbuffer(second, w, h);
             framebuffer_with(&[a, b], &[GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT0 + 1]);
-            let u0 = counts().1;
+            let before = counts();
             let (e, ws) = draw(FS_TWO, w, h);
             assert_eq!(e, GL_NO_ERROR, "0x{first:x} + 0x{second:x}: accepted, not refused");
             assert_eq!(single_buffer(&ws), 2, "0x{first:x} + 0x{second:x}: SINGLE_BUFFER(2), both tiled");
-            let rt0 = last(&ws, pe_pipe_color_addr(0)).expect("PE_PIPE_COLOR_ADDR(0)");
-            let rt1 = last(&ws, pe_rt_addr_8_pipe(1, 0)).expect("RT1's bank address");
-            assert!(rt0 & 0xfff == 0 && rt1 & 0xfff == 0 && rt0 != rt1, "a page-aligned shadow each");
-            assert_eq!(counts().1 - u0, u64::from(w * h * (8 + 4)), "both went back, not the padding");
+            assert_eq!(target_addr(&ws, 0), storage(a), "RT0: the first attachment's storage");
+            assert_eq!(target_addr(&ws, 1), storage(b), "RT1: the second attachment's storage");
+            assert_eq!(counts(), before, "no shadow");
         });
     }
 }

@@ -27,11 +27,12 @@
 //!
 //! The GPU is modelled as in tests/es3_int32_rt_gc.rs: the stand-in OSAL's
 //! submit stores the colour into the surface the stream names. It checks the
-//! layout, the copy-back and the read path, not what the PE stores: that is
-//! the board's (#316).
+//! layout and the read path, not what the PE stores: that is the board's
+//! (#316).
 //!
-//! RGBA16F is 64 bits a pixel and renders into the 4x4-tiled shadow
-//! (`wide_target.rs`); R16F and R32F are linear.
+//! A renderbuffer of any of them is one owned TILED resource
+//! (`vivante::owned`), which the pixel engine renders into in place: no
+//! linear rows and no shadow.
 //!
 //! Where the state looks wrong against Mesa etnaviv (etnaviv_format.c:151,
 //! `VT(R16G16_FLOAT, ..., EXT_G16R16F | EXT_FORMAT, G16R16F)`), the test pins
@@ -52,9 +53,11 @@ use std::ffi::CString;
 use std::sync::Mutex;
 use yakogl::backend::*;
 use yakogl::gl::consts::*;
+use yakogl::gl::context;
 use yakogl::gl::draw::*;
 use yakogl::gl::es3::*;
 use yakogl::gl::framebuffer::*;
+use yakogl::gl::names::{self, Kind};
 use yakogl::gl::program::*;
 use yakogl::gl::shader::*;
 use yakogl::gl::state::*;
@@ -90,8 +93,7 @@ struct Platform {
     fence: i64,
     kicks: Vec<Vec<u32>>,
     /// While set, every kick that names a colour surface gets `(w, h, bytes
-    /// a pixel, pixel)` stored into it: linear at the stream's stride for 4
-    /// bytes a pixel, 4x4-tiled for 8 (the shadow).
+    /// a pixel, pixel)` stored into it, in 4x4 tiles at the stream's stride.
     model: Option<(u32, u32, u32, Vec<u8>)>,
 }
 
@@ -131,11 +133,11 @@ unsafe extern "C" fn p_gpu_free(mem: *mut OsalGpuMem) -> i32 {
 
 unsafe extern "C" fn p_cache(_cpu: *mut c_void, _n: usize) {}
 
-/// Byte offset of pixel (x, y) in a 4x4-tiled surface `tw` pixels wide at 8
-/// bytes a pixel: written here from the hardware's layout, not taken from
-/// `wide_target.rs`, so that a wrong copy there shows.
-fn tiled_byte(x: u32, y: u32, tw: u32) -> usize {
-    (((y / 4) * (tw / 4) + x / 4) * 16 + (y % 4) * 4 + x % 4) as usize * 8
+/// Byte offset of pixel (x, y) in a 4x4-tiled surface `tw` pixels wide at
+/// `bpp` bytes a pixel: written here from the hardware's layout, not taken
+/// from `owned.rs`, so that a wrong untile there shows.
+fn tiled_byte(x: u32, y: u32, tw: u32, bpp: u32) -> usize {
+    (((y / 4) * (tw / 4) + x / 4) * 16 + (y % 4) * 4 + x % 4) as usize * bpp as usize
 }
 
 /// Every `(register, value)` a LOAD_STATE of the stream writes, in order.
@@ -190,8 +192,7 @@ unsafe extern "C" fn p_submit(kick: *const c_void, len: usize) -> i64 {
                     let bytes = unsafe { core::slice::from_raw_parts_mut(mem.as_mut_ptr() as *mut u8, mem.len() * 8) };
                     for y in 0..h {
                         for x in 0..w {
-                            let at = off
-                                + if bpp == 8 { tiled_byte(x, y, stride / 8) } else { (y * stride + x * bpp) as usize };
+                            let at = off + tiled_byte(x, y, stride / bpp, bpp);
                             bytes[at..at + bpp as usize].copy_from_slice(&pixel);
                         }
                     }
@@ -493,13 +494,21 @@ fn read(f: &Float, w: u32, h: u32) -> Vec<f32> {
     buf
 }
 
-/// A complete one-target framebuffer of `f`, `w` x `h`.
-fn target(f: &Float, w: u32, h: u32) {
+/// A complete one-target framebuffer of `f`, `w` x `h`; its renderbuffer.
+fn target(f: &Float, w: u32, h: u32) -> GLuint {
     let rb = renderbuffer(f.internal, w, h);
     assert_eq!(framebuffer(rb), GL_FRAMEBUFFER_COMPLETE, "{}", f.name);
+    rb
 }
 
-/// Tile-aligned, and a size that pads both the 4x4 tile and the shadow's row.
+/// The GPU address of renderbuffer `rb`'s storage.
+fn storage(rb: GLuint) -> u64 {
+    let ctx = context::current().expect("a current context");
+    let slot = names::slot_of(ctx, Kind::Renderbuffer, rb).expect("a renderbuffer");
+    ctx.renderbuffer_object(slot).expect("a renderbuffer object").mem.gpu
+}
+
+/// Tile-aligned, and a size that pads both the 4x4 tile and the 16-pixel row.
 const SIZES: [(u32, u32); 2] = [(16, 16), (17, 13)];
 
 /// A draw of `COLOUR` over the `w` x `h` viewport, optionally blended with
@@ -524,9 +533,11 @@ fn draw_colour(f: &Float, w: u32, h: u32, blend: bool) -> (GLenum, Vec<(u32, u32
     (e, with_platform(|p| p.kicks[kicks0..].iter().flat_map(|k| writes(k)).collect()))
 }
 
-/// The words of a one-target draw or clear into `f`: the colour format word,
-/// OUTPUT_MODE0, no saturate, and the surface (SINGLE_BUFFER, stride, shadow).
-fn assert_pipeline(f: &Float, is_clear: bool, ws: &[(u32, u32)], w: u32, h: u32, copied_back: u64) {
+/// The words of a one-target draw or clear into renderbuffer `rb` of `f`,
+/// `w` x `h`: the colour format word, OUTPUT_MODE0, no saturate, and the
+/// surface: the storage itself, TILED (SINGLE_BUFFER 3 or 2) at the row padded
+/// to 16 pixels, with no byte copied out of a shadow (`copied_back`).
+fn assert_pipeline(f: &Float, is_clear: bool, ws: &[(u32, u32)], rb: GLuint, (w, h): (u32, u32), copied_back: u64) {
     let name = f.name;
     let color = last(ws, GC_PE_COLOR_FORMAT).unwrap_or_else(|| panic!("{name}: nothing reached the PE"));
     assert_eq!(color, f.color_format_word(is_clear, false), "{name}: PE_COLOR_FORMAT {color:#010x}");
@@ -543,17 +554,12 @@ fn assert_pipeline(f: &Float, is_clear: bool, ws: &[(u32, u32)], w: u32, h: u32,
     let stride = last(ws, rnndb("VIVS_PE_COLOR_STRIDE")).expect("PE_COLOR_STRIDE");
     let addr = last(ws, pe_pipe_color_addr(0)).expect("PE_PIPE_COLOR_ADDR(0)");
     assert_eq!(last(ws, pe_pipe_color_addr(1)), Some(addr), "{name}: both pipes, one surface");
-    if f.bytes == 8 {
-        let (pw, _) = yakogl::vivante::pe_target::padded(w, h);
-        assert_eq!(single, 2, "{name}: SINGLE_BUFFER(2), the tiled 64-bit value");
-        assert_eq!(stride, pw * 8, "{name} {w}x{h}: the shadow's padded stride");
-        assert_eq!(addr & 0xfff, 0, "{name}: the shadow starts on a page");
-        assert_eq!(copied_back, u64::from(w * h * 8), "{name} {w}x{h}: the shadow went back into the storage");
-    } else {
-        assert_eq!(single, 1, "{name}: SINGLE_BUFFER(1), linear");
-        assert_eq!(stride, ((w + 1) & !1) * f.bytes, "{name} {w}x{h}: linear pitch, the width rounded up to even");
-        assert_eq!(copied_back, 0, "{name}: no shadow");
-    }
+    /* Mesa's SINGLE_BUFFER values for a tiled target: 3 for one of 16 bits or
+     * fewer a pixel, else 2 */
+    assert_eq!(single, if f.bytes <= 2 { 3 } else { 2 }, "{name}: tiled");
+    assert_eq!(stride, w.next_multiple_of(16) * f.bytes, "{name} {w}x{h}: the padded row");
+    assert_eq!(u64::from(addr), storage(rb), "{name} {w}x{h}: the storage itself");
+    assert_eq!(copied_back, 0, "{name}: no shadow");
 }
 
 /// Every pixel reads back as GL's channels of `COLOUR`, then 0 and alpha 1.
@@ -604,7 +610,7 @@ fn rgb16f_and_rg16f_renderbuffers_draw_as_the_rgba16f_surface() {
 }
 
 /// Etnaviv draws RG16F as `G16R16F` (etnaviv_format.c:151), 4 bytes a pixel,
-/// where this back end draws the 8-byte RGBA16F shadow (the test above pins
+/// where this back end draws the 8-byte RGBA16F surface (the test above pins
 /// today's). This is the etnaviv value.
 #[test]
 #[ignore = "RG16F is drawn as A16B16G16R16F (8 bytes) where etnaviv uses PE_FORMAT_G16R16F (etnaviv_format.c:151); GC arm item"]
@@ -627,26 +633,27 @@ fn rg16f_draws_as_g16r16f_like_etnaviv() {
 #[test]
 fn a_renderbuffer_of_each_is_a_complete_colour_attachment() {
     for f in OWN.iter().chain(MAPPED.iter()) {
-        on_gc7000(|| target(f, 16, 16));
+        on_gc7000(|| {
+            target(f, 16, 16);
+        });
     }
 }
 
 /* ---- draws and clears ------------------------------------------------------ */
 
 /// A draw with GL_BLEND off: the PE_COLOR_FORMAT word, OUTPUT_MODE0, no
-/// blend, the surface (linear at the even-padded pitch for R16F / R32F, the
-/// tiled shadow for RGBA16F), and the colour read back.
+/// blend, the surface (the storage, TILED), and the colour read back.
 #[test]
 fn a_draw_into_each_emits_its_words_and_reads_back() {
     for f in OWN {
         for (w, h) in SIZES {
             on_gc7000(|| {
-                target(f, w, h);
+                let rb = target(f, w, h);
                 with_platform(|p| p.model = Some((w, h, f.bytes, f.pixel())));
                 let untiled0 = yakogl::vivante::wide_target::counts().1;
                 let (e, ws) = draw_colour(f, w, h, false);
                 assert_eq!(e, GL_NO_ERROR, "{} {w}x{h}", f.name);
-                assert_pipeline(f, false, &ws, w, h, yakogl::vivante::wide_target::counts().1 - untiled0);
+                assert_pipeline(f, false, &ws, rb, (w, h), yakogl::vivante::wide_target::counts().1 - untiled0);
                 assert_eq!(last(&ws, GC_PE_ALPHA_CONFIG), Some(0), "{}: GL_BLEND is off", f.name);
                 assert_read_back(f, w, h);
             });
@@ -662,7 +669,7 @@ fn a_clear_of_each_is_the_quad_and_reads_back() {
     for f in OWN {
         for (w, h) in SIZES {
             on_gc7000(|| {
-                target(f, w, h);
+                let rb = target(f, w, h);
                 with_platform(|p| p.model = Some((w, h, f.bytes, f.pixel())));
                 let untiled0 = yakogl::vivante::wide_target::counts().1;
                 let (e, ws) = clear(COLOUR);
@@ -672,7 +679,7 @@ fn a_clear_of_each_is_the_quad_and_reads_back() {
                     "{}: a float clear is not a resolve-engine fill",
                     f.name
                 );
-                assert_pipeline(f, true, &ws, w, h, yakogl::vivante::wide_target::counts().1 - untiled0);
+                assert_pipeline(f, true, &ws, rb, (w, h), yakogl::vivante::wide_target::counts().1 - untiled0);
                 assert_read_back(f, w, h);
             });
         }

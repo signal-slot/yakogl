@@ -8,9 +8,10 @@
 //! The PE has no 32-bit integer format: R32I/UI are drawn as
 //! `PE_FORMAT_R32F` and RG32I/UI as `PE_FORMAT_G32R32F`, both under the
 //! output mode `UIF32`, which stores the register's 32 bits as they are.
-//! RG32I/UI have 8-byte pixels and so render into the 4x4-tiled shadow of
-//! `src/vivante/wide_target.rs` (`0087345f`); R32I/UI are LINEAR targets at
-//! their own pitch. What this file pins, for each of the four, today:
+//! A renderbuffer of any of the four is one owned TILED resource
+//! (`vivante::owned`), which the pixel engine renders into in place: no
+//! linear rows and no shadow. What this file pins, for each of the four,
+//! today:
 //!
 //! - the framebuffer is complete with the format as a renderbuffer colour
 //!   attachment. A **texture** of the format is stored (the GC
@@ -24,17 +25,16 @@
 //!   0x14000710 / 0x15000710, COMPONENTS without A and so no OVERWRITE; a
 //!   clear 0x14010f10 / 0x15010f10, as the back end writes an alpha-less
 //!   target's A on a clear), OUTPUT_MODE0 `UIF32`, no unorm saturate, no
-//!   blend with GL_BLEND on, and the surface words (linear at the even-padded
-//!   pitch, or the shadow's);
+//!   blend with GL_BLEND on, and the surface words (the storage itself,
+//!   TILED at the row padded to 16 pixels);
 //! - the read-back of a constant integer colour is bit-exact through
 //!   glReadPixels(GL_RGBA_INTEGER), with values above 2^24 (which a float
 //!   path would round) and negative ones.
 //!
 //! The GPU is modelled as in tests/es3_int_rt_mrt_gc.rs: the stand-in OSAL's
 //! submit stores the colour into the colour surface the stream names
-//! (`PE_PIPE_COLOR_ADDR`, `PE_COLOR_STRIDE`), linear for a 4-byte target and
-//! in 4x4 tiles for an 8-byte one (the shadow). That checks the storage
-//! layout, the copy-back and the read path, not that the PE stores the
+//! (`PE_PIPE_COLOR_ADDR`, `PE_COLOR_STRIDE`) in 4x4 tiles. That checks the
+//! storage layout and the read path, not that the PE stores the
 //! integers as `UIF32` says: that is the board's (docs/es3/int-rt-gc.md,
 //! "for the board to confirm").
 //!
@@ -50,9 +50,11 @@ use std::ffi::CString;
 use std::sync::Mutex;
 use yakogl::backend::*;
 use yakogl::gl::consts::*;
+use yakogl::gl::context;
 use yakogl::gl::draw::*;
 use yakogl::gl::es3::*;
 use yakogl::gl::framebuffer::*;
+use yakogl::gl::names::{self, Kind};
 use yakogl::gl::program::*;
 use yakogl::gl::shader::*;
 use yakogl::gl::state::*;
@@ -183,8 +185,7 @@ struct Platform {
     fence: i64,
     kicks: Vec<Vec<u32>>,
     /// While set, every kick that names a colour surface gets `(w, h, bytes
-    /// a pixel, pixel)` stored into it: linear at the stream's stride for 4
-    /// bytes a pixel, 4x4-tiled for 8 (the shadow).
+    /// a pixel, pixel)` stored into it, in 4x4 tiles at the stream's stride.
     model: Option<(u32, u32, u32, Vec<u8>)>,
 }
 
@@ -224,11 +225,11 @@ unsafe extern "C" fn p_gpu_free(mem: *mut OsalGpuMem) -> i32 {
 
 unsafe extern "C" fn p_cache(_cpu: *mut c_void, _n: usize) {}
 
-/// Byte offset of pixel (x, y) in a 4x4-tiled surface `tw` pixels wide at 8
-/// bytes a pixel: written here from the hardware's layout, not taken from
-/// `wide_target.rs`, so that a wrong copy there shows.
-fn tiled_byte(x: u32, y: u32, tw: u32) -> usize {
-    (((y / 4) * (tw / 4) + x / 4) * 16 + (y % 4) * 4 + x % 4) as usize * 8
+/// Byte offset of pixel (x, y) in a 4x4-tiled surface `tw` pixels wide at
+/// `bpp` bytes a pixel: written here from the hardware's layout, not taken
+/// from `owned.rs`, so that a wrong untile there shows.
+fn tiled_byte(x: u32, y: u32, tw: u32, bpp: u32) -> usize {
+    (((y / 4) * (tw / 4) + x / 4) * 16 + (y % 4) * 4 + x % 4) as usize * bpp as usize
 }
 
 /// Every `(register, value)` a LOAD_STATE of the stream writes, in order.
@@ -283,8 +284,7 @@ unsafe extern "C" fn p_submit(kick: *const c_void, len: usize) -> i64 {
                     let bytes = unsafe { core::slice::from_raw_parts_mut(mem.as_mut_ptr() as *mut u8, mem.len() * 8) };
                     for y in 0..h {
                         for x in 0..w {
-                            let at = off
-                                + if bpp == 8 { tiled_byte(x, y, stride / 8) } else { (y * stride + x * bpp) as usize };
+                            let at = off + tiled_byte(x, y, stride / bpp, bpp);
                             bytes[at..at + bpp as usize].copy_from_slice(&pixel);
                         }
                     }
@@ -508,13 +508,19 @@ fn assert_read_back(t: &Int32, w: u32, h: u32, c: [u32; 4]) {
     }
 }
 
-/// The words of a one-target draw or clear into `t` at `w` x `h`: the whole
-/// PE_COLOR_FORMAT word, OUTPUT_MODE0 UIF32, no saturate, no blend, and the
-/// surface: linear at the storage pitch (`draw_pitch`: the width rounded up
-/// to even, 4 bytes a pixel) for R32I/UI, the tiled shadow
-/// (page-aligned, padded stride, SINGLE_BUFFER(2), the target's bytes copied
-/// back) for RG32I/UI.
-fn assert_words(t: &Int32, is_clear: bool, ws: &[(u32, u32)], w: u32, h: u32, copied_back: u64) {
+/// The GPU address of renderbuffer `rb`'s storage.
+fn storage(rb: GLuint) -> u64 {
+    let ctx = context::current().expect("a current context");
+    let slot = names::slot_of(ctx, Kind::Renderbuffer, rb).expect("a renderbuffer");
+    ctx.renderbuffer_object(slot).expect("a renderbuffer object").mem.gpu
+}
+
+/// The words of a one-target draw or clear into renderbuffer `rb` of `t`,
+/// `w` pixels wide: the whole PE_COLOR_FORMAT word, OUTPUT_MODE0 UIF32, no
+/// saturate, no blend, and the surface: the storage itself, TILED
+/// (SINGLE_BUFFER(2)) at the row padded to 16 pixels, with no byte copied out
+/// of a shadow (`copied_back`).
+fn assert_words(t: &Int32, is_clear: bool, ws: &[(u32, u32)], rb: GLuint, w: u32, copied_back: u64) {
     let name = t.name();
     let color = last(ws, GC_PE_COLOR_FORMAT).unwrap_or_else(|| panic!("{name}: nothing reached the PE"));
     let field = |mask: &str, v: u32| (v << rnndb(mask).trailing_zeros()) & rnndb(mask);
@@ -541,18 +547,10 @@ fn assert_words(t: &Int32, is_clear: bool, ws: &[(u32, u32)], w: u32, h: u32, co
     let stride = last(ws, rnndb("VIVS_PE_COLOR_STRIDE")).expect("PE_COLOR_STRIDE");
     let addr = last(ws, pe_pipe_color_addr(0)).expect("PE_PIPE_COLOR_ADDR(0)");
     assert_eq!(last(ws, pe_pipe_color_addr(1)), Some(addr), "{name}: both pipes, one surface");
-    if t.bytes() == 8 {
-        let (pw, _) = yakogl::vivante::pe_target::padded(w, h);
-        assert_eq!(single, 2, "{name}: SINGLE_BUFFER(2), the tiled 64-bit value");
-        assert_eq!(stride, pw * 8, "{name} {w}x{h}: the shadow's padded stride");
-        assert_eq!(stride, yakogl::vivante::pe_target::stride(w), "{name}");
-        assert_eq!(addr & 0xfff, 0, "{name}: the shadow starts on a page");
-        assert_eq!(copied_back, u64::from(w * h * 8), "{name} {w}x{h}: the shadow went back into the storage");
-    } else {
-        assert_eq!(single, 1, "{name}: SINGLE_BUFFER(1), linear");
-        assert_eq!(stride, ((w + 1) & !1) * 4, "{name} {w}x{h}: linear pitch, the width rounded up to even");
-        assert_eq!(copied_back, 0, "{name}: no shadow");
-    }
+    assert_eq!(single, 2, "{name}: SINGLE_BUFFER(2), tiled");
+    assert_eq!(stride, w.next_multiple_of(16) * t.bytes(), "{name} {w}: the padded row");
+    assert_eq!(u64::from(addr), storage(rb), "{name}: the storage itself");
+    assert_eq!(copied_back, 0, "{name}: no shadow");
 }
 
 /// Tile-aligned, and a size that pads both the 4x4 tile and the shadow's
@@ -658,7 +656,7 @@ fn a_draw_into_each_emits_its_words_and_reads_back_bit_exact() {
                 let untiled0 = untiled();
                 let (e, ws) = draw(&t.fs(), w, h);
                 assert_eq!(e, GL_NO_ERROR, "{} {w}x{h}: drawn", t.name());
-                assert_words(t, false, &ws, w, h, untiled() - untiled0);
+                assert_words(t, false, &ws, rb, w, untiled() - untiled0);
                 assert_read_back(t, w, h, c);
             });
         }
@@ -686,7 +684,7 @@ fn a_clear_of_each_emits_its_words_and_reads_back_bit_exact() {
                     let untiled0 = untiled();
                     let (e, ws) = clear(t, c);
                     assert_eq!(e, GL_NO_ERROR, "{name} {w}x{h}: glClearBuffer");
-                    assert_words(t, true, &ws, w, h, untiled() - untiled0);
+                    assert_words(t, true, &ws, rb, w, untiled() - untiled0);
                     let ps: Vec<u32> = ws
                         .iter()
                         .filter(|(r, _)| (GC_SH_HALTI5_UNIFORMS_PS..GC_SH_HALTI5_UNIFORMS_PS + 0x2000).contains(r))
@@ -701,8 +699,8 @@ fn a_clear_of_each_emits_its_words_and_reads_back_bit_exact() {
 }
 
 /// A draw after a clear with the model off: the target keeps the cleared
-/// colour (a 64-bit target's storage is tiled back into the shadow first, a
-/// 32-bit one is drawn in place), read back bit for bit.
+/// colour (it is drawn in place, with nothing tiled into a shadow), read back
+/// bit for bit.
 #[test]
 fn a_draw_that_stores_nothing_keeps_the_cleared_colour() {
     for t in &INT32 {
@@ -717,8 +715,7 @@ fn a_draw_that_stores_nothing_keeps_the_cleared_colour() {
             let tiled0 = yakogl::vivante::wide_target::counts().0;
             assert_eq!(draw(&t.fs(), w, h).0, GL_NO_ERROR);
             let tiled_in = yakogl::vivante::wide_target::counts().0 - tiled0;
-            let want = if t.bytes() == 8 { u64::from(w * h * 8) } else { 0 };
-            assert_eq!(tiled_in, want, "{}: the storage tiled into a shadow", t.name());
+            assert_eq!(tiled_in, 0, "{}: nothing tiled into a shadow", t.name());
             assert_read_back(t, w, h, c);
         });
     }
