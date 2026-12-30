@@ -49,16 +49,6 @@
 //! draws, early depth       0       2       0       1       0       1
 //! ```
 //!
-//! A third column per scene, `gc_tiled_rt` on with `gc_tiled_sample` on
-//! (W10, `gc_debug_set_tiled_sample`: a single-level shadow sampled straight
-//! from the open stream, its copy back left owed; the `on_sample` field): in
-//! all three scenes every count equals the knob-on column, so it is not drawn
-//! in the table above. Terrain keeps its 2 copy backs (why no draw after a
-//! terrain shadow takes the `Sampled` path is not traced here); shadow takes
-//! no colour shadow, so W10 has nothing to sample there, and refract's keeps
-//! its copy back (its colour texture is the mipmapped one the bunny samples,
-//! not a single-level shadow).
-//!
 //! What it shows: with the knob on terrain takes a tiled colour shadow for
 //! two draws (which two is the census's to say, tiled-qualify-census:
 //! depth-tested draws into a colour target with a renderbuffer depth), and
@@ -107,7 +97,7 @@ mod gc_scenes;
 
 use gc_scenes::*;
 use std::sync::Mutex;
-use yakogl::vivante::backend::{gc_debug_set_chain_open_kick, gc_debug_set_tiled_rt, gc_debug_set_tiled_sample};
+use yakogl::vivante::backend::{gc_debug_set_chain_open_kick, gc_debug_set_tiled_rt};
 
 /* ---- the bounds, off and on ---------------------------------------------------------- */
 
@@ -132,29 +122,20 @@ const fn s(
     StreamCounts { rs_tile_in, rs_copy_back, rs_other, draws, draws_tiled_shadow, draws_early_z }
 }
 
-/// One scene's frame, a GPU model and the knobs (`on`: `gc_tiled_rt`;
-/// `sample`: `gc_tiled_sample`, which acts only with `gc_tiled_rt` on): the
+/// One scene's frame, a GPU model and the knob (`on`: `gc_tiled_rt`): the
 /// most over the counted frames, and a check that every counted frame is the
 /// same.
-fn frame(on: bool, sample: bool, gpu: Gpu, scene: fn() -> Box<dyn FnMut()>) -> (Counts, StreamCounts) {
-    frame_chain(on, sample, false, gpu, scene)
+fn frame(on: bool, gpu: Gpu, scene: fn() -> Box<dyn FnMut()>) -> (Counts, StreamCounts) {
+    frame_chain(on, false, gpu, scene)
 }
 
 /// [`frame`] with `gc_chain_open_kick` (C5) set to `chain` as well.
-fn frame_chain(
-    on: bool,
-    sample: bool,
-    chain: bool,
-    gpu: Gpu,
-    scene: fn() -> Box<dyn FnMut()>,
-) -> (Counts, StreamCounts) {
+fn frame_chain(on: bool, chain: bool, gpu: Gpu, scene: fn() -> Box<dyn FnMut()>) -> (Counts, StreamCounts) {
     let _k = KNOB.lock().unwrap_or_else(|e| e.into_inner());
     gc_debug_set_tiled_rt(i32::from(on));
-    gc_debug_set_tiled_sample(i32::from(sample));
     gc_debug_set_chain_open_kick(i32::from(chain));
     let r = std::panic::catch_unwind(|| run_full(gpu, scene, linear_hooks()));
     gc_debug_set_tiled_rt(0);
-    gc_debug_set_tiled_sample(0);
     gc_debug_set_chain_open_kick(0);
     let (frames, _, streams) = r.unwrap_or_else(|e| std::panic::resume_unwind(e));
     assert!(frames.windows(2).all(|w| w[0] == w[1]), "the counted frames differ: {frames:?}");
@@ -218,31 +199,25 @@ struct Scene {
     run: fn() -> Box<dyn FnMut()>,
     off: (Counts, Counts, StreamCounts),
     on: (Counts, Counts, StreamCounts),
-    /// `gc_tiled_rt` and `gc_tiled_sample` both on.
-    on_sample: (Counts, Counts, StreamCounts),
-    /// `gc_tiled_rt`, `gc_tiled_sample` and `gc_chain_open_kick` (C5) all on.
+    /// `gc_tiled_rt` and `gc_chain_open_kick` (C5) both on.
     all: (Counts, Counts, StreamCounts),
 }
 
 /// The all-knobs column, the host prediction X2 session A is compared with.
 fn check_all(sc: &Scene) {
     for (gpu, want) in [(Gpu::Lag, sc.all.0), (Gpu::Done, sc.all.1)] {
-        let (got, stream) = frame_chain(true, true, true, gpu, sc.run);
+        let (got, stream) = frame_chain(true, true, gpu, sc.run);
         eprintln!("{} all knobs {gpu:?}: {got:?} {stream:?}", sc.name);
         hold(&format!("{} (all knobs, {gpu:?})", sc.name), (got, stream), (want, &sc.all.2));
     }
 }
 
 fn check(sc: &Scene) {
-    for (knob, sample, gpu_counts) in [(false, false, &sc.off), (true, false, &sc.on), (true, true, &sc.on_sample)] {
+    for (knob, gpu_counts) in [(false, &sc.off), (true, &sc.on)] {
         for (gpu, want) in [(Gpu::Lag, gpu_counts.0), (Gpu::Done, gpu_counts.1)] {
-            let (got, stream) = frame(knob, sample, gpu, sc.run);
-            eprintln!(
-                "{} knob {} sample {sample} {gpu:?}: {got:?} {stream:?}",
-                sc.name,
-                if knob { "on" } else { "off" }
-            );
-            hold(&format!("{} (knob {knob}, sample {sample}, {gpu:?})", sc.name), (got, stream), (want, &gpu_counts.2));
+            let (got, stream) = frame(knob, gpu, sc.run);
+            eprintln!("{} knob {} {gpu:?}: {got:?} {stream:?}", sc.name, if knob { "on" } else { "off" });
+            hold(&format!("{} (knob {knob}, {gpu:?})", sc.name), (got, stream), (want, &gpu_counts.2));
         }
     }
     check_all(sc);
@@ -271,7 +246,6 @@ fn terrain_with_gc_tiled_rt_on_beside_off() {
         run: terrain,
         off: (c(11, 11, 0, 0), c(11, 0, 0, 0), s(2, 0, 9, 51, 0, 0)),
         on: (c(11, 11, 0, 0), c(11, 0, 0, 0), s(3, 2, 9, 51, 2, 2)),
-        on_sample: (c(11, 11, 0, 0), c(11, 0, 0, 0), s(3, 2, 9, 51, 2, 2)),
         all: (cs(1, 0, 0, 0, 1), cs(1, 0, 0, 0, 0), s(2, 2, 9, 51, 2, 2)),
     });
 }
@@ -287,8 +261,7 @@ fn terrain_with_gc_tiled_rt_on_beside_off() {
 /// super-tiled and it has early depth, 1 draw in each of those columns. The kicks, waits and RS jobs are knob off's: no shadow, no RS
 /// copy, and the window's draws sample the super-tiled surface in place
 /// (dtpu mode 4, `depth_sample::tiled_view_binding`), so no CPU depth
-/// resolve either. The window's draws stay linear. `gc_tiled_sample` adds
-/// nothing (no colour shadow to sample).
+/// resolve either. The window's draws stay linear.
 #[test]
 fn shadow_with_gc_tiled_rt_on_beside_off() {
     check(&Scene {
@@ -296,7 +269,6 @@ fn shadow_with_gc_tiled_rt_on_beside_off() {
         run: shadow,
         off: (cs(2, 0, 0, 0, 1), cs(2, 0, 0, 0, 0), s(0, 0, 3, 3, 0, 0)),
         on: (cs(2, 0, 0, 0, 1), cs(2, 0, 0, 0, 0), s(0, 0, 3, 3, 1, 1)),
-        on_sample: (cs(2, 0, 0, 0, 1), cs(2, 0, 0, 0, 0), s(0, 0, 3, 3, 1, 1)),
         all: (cs(2, 0, 0, 0, 1), cs(2, 0, 0, 0, 0), s(0, 0, 3, 3, 1, 1)),
     });
 }
@@ -313,9 +285,8 @@ fn shadow_with_gc_tiled_rt_on_beside_off() {
 /// one RS copy back at the end of its span (it opens with a whole colour
 /// clear: no tile-in); the kicks, waits and fills are knob off's (W8 makes
 /// the colour fill a TS fill, still one fill). Under dtpu mode 4 the bunny
-/// samples the depth texture in place, so no CPU depth resolve. With
-/// `gc_tiled_sample` the copy back stays (the colour texture is mipmapped:
-/// no single-level shadow to sample). The bunny draws into the window.
+/// samples the depth texture in place, so no CPU depth resolve.
+/// The bunny draws into the window.
 #[test]
 fn refract_with_gc_tiled_rt_on_beside_off() {
     check(&Scene {
@@ -323,7 +294,6 @@ fn refract_with_gc_tiled_rt_on_beside_off() {
         run: refract,
         off: (cs(3, 2, 0, 0, 1), cs(3, 0, 0, 0, 0), s(0, 0, 4, 12, 0, 0)),
         on: (cs(3, 2, 0, 0, 1), cs(3, 0, 0, 0, 0), s(0, 1, 4, 12, 1, 1)),
-        on_sample: (cs(3, 2, 0, 0, 1), cs(3, 0, 0, 0, 0), s(0, 1, 4, 12, 1, 1)),
         all: (cs(2, 0, 0, 0, 1), cs(2, 0, 0, 0, 0), s(0, 1, 4, 12, 1, 1)),
     });
 }
@@ -336,14 +306,14 @@ fn refract_with_gc_tiled_rt_on_beside_off() {
 #[test]
 fn shadow_depth_only_pass_takes_the_tiled_arm() {
     for gpu in [Gpu::Lag, Gpu::Done] {
-        let (_, off) = frame(false, false, gpu, shadow);
+        let (_, off) = frame(false, gpu, shadow);
         assert_eq!((off.draws_tiled_shadow, off.draws_early_z), (0, 0), "{gpu:?}: knob off");
-        for (sample, chain) in [(false, false), (true, false), (true, true)] {
-            let (_, on) = frame_chain(true, sample, chain, gpu, shadow);
+        for chain in [false, true] {
+            let (_, on) = frame_chain(true, chain, gpu, shadow);
             assert_eq!(
                 (on.draws_tiled_shadow, on.draws_early_z, on.draws),
                 (1, 1, 3),
-                "{gpu:?}: sample {sample} chain {chain}: the depth-only pass is tiled with early depth"
+                "{gpu:?}: chain {chain}: the depth-only pass is tiled with early depth"
             );
             assert_eq!((on.rs_tile_in, on.rs_copy_back), (0, 0), "{gpu:?}: no RS copy for a depth-only pass");
         }

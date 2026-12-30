@@ -61,9 +61,9 @@ use crate::util::Global;
 
 use super::backend::{self, g};
 use super::internal::{GC_INTERNAL_MIPGEN_PS, GC_INTERNAL_TABLE};
+use super::layout::{self, Layout};
 use super::owned::{self, Layout as OwnedLayout};
 use super::regs::{texdesc_halign, GC_TEXDESC_LOD_ALIGN, GC_TEXTURE_HALIGN_SIXTEEN};
-use super::tiled_rt;
 use crate::osal;
 
 /// Bytes per RGBA8 texel.
@@ -470,8 +470,10 @@ pub fn gc_owned_chain(base: u64, layout: &OwnedLayout, layer: u32, levels: u32) 
     if layer >= layout.level[0].layers {
         return Err("a layer outside the layout");
     }
-    /* the PE renders a tiled level at `tiled_rt::stride` of its width */
-    if (1..levels as usize).any(|l| layout.level[l].pitch != tiled_rt::stride(layout.level[l].width)) {
+    /* the PE renders a tiled level at the TILED stride of its 16-padded width */
+    if (1..levels as usize)
+        .any(|l| layout.level[l].pitch != layout::stride(Layout::Tiled, layout.level[l].width, 4, true))
+    {
         return Err("a level pitch the pixel engine does not render tiled");
     }
     if base == 0 || !base.is_multiple_of(u64::from(layout.align)) {

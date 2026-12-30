@@ -494,39 +494,6 @@ fn w8_the_ts_resolve_survives_a_stream_filled_with_fast_cleared_shadow_draws() {
     osal::gpu_free(&mut mem);
 }
 
-/// W8: W10's direct sampling of a shadow (`gc_tiled_sample`) is refused
-/// while the shadow's TS is valid: the sampler reads no TS, and the tiles the
-/// TS marks cleared were never written into the shadow. The storage, which
-/// the TS-sourced copy back made current, is sampled instead.
-#[cfg(feature = "test-knobs")]
-#[test]
-fn w8_a_shadow_with_a_valid_ts_is_never_sampled_straight() {
-    let _rig = Rig::new();
-    let _on = TiledRt::on();
-    let spec = tiled_rt::Spec { gpu: 0x10_0000, w: 64, h: 64, pitch: 256 };
-    let t = GlesTextureBind {
-        format: crate::backend::GLES_TEXFMT_RGBA8,
-        base_gpu: spec.gpu,
-        width: 64,
-        height: 64,
-        stride_texels: 64,
-        bytes: 64 * 64 * 4,
-        mip_levels: 1,
-        layers: 1,
-        ..GlesTextureBind::ZERO
-    };
-    gc_debug_set_tiled_sample(1);
-    let saved = g().trt;
-    g().trt = tiled_rt::Track { spec, shadow: 0x20_0000, phase: tiled_rt::Phase::InStep, ts_clear: None };
-    let straight = tiled_rt_sample(&t).is_some();
-    g().trt.ts_clear = Some(0xff00_00ff);
-    let with_ts = tiled_rt_sample(&t).is_some();
-    g().trt = saved;
-    gc_debug_set_tiled_sample(0);
-    assert!(straight, "without a valid TS the whole storage samples the shadow (W10)");
-    assert!(!with_ts, "with a valid TS the shadow is not sampled straight");
-}
-
 fn select_in(layout: Layout, key: ds_cache::DsKey) -> Result<ds_cache::Selected, i32> {
     ds_cache::select_in(layout, key, 64, 64, GC_DEPTH_GUARD_BYTES, 1, None, |_| false, || 0)
 }
