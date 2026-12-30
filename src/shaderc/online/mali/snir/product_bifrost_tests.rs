@@ -1032,6 +1032,15 @@ fn locals_and_built_ins_stay_ahead_of_a_later_call() {
     programs_are_mesa_s("graft_place");
 }
 
+/// tools/mali/testdata/v7/converted_matrix: a mediump
+/// matrix times a highp expression: the matrix is converted into its
+/// `flattening_tmp` ahead of the vector's `mat_op_to_vec`
+/// (from_ir/matrix.rs `Tx::mat_vec`).
+#[test]
+fn a_converted_matrix_goes_ahead_of_the_vector() {
+    programs_are_mesa_s("converted_matrix");
+}
+
 /// tools/mali/testdata/v7/matrix_element: an element of a uniform array of
 /// matrices in a matrix expression (`v.x * b[0] + v.y * b[i]`, a skinned
 /// vertex), assigned or multiplied by a vector in place
