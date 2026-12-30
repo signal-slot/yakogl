@@ -55,11 +55,12 @@
  * three times, under Mesa's VS_HALTI5_UNK008A0 word, the quarter word and
  * Mesa's again (gl_test.c, "VS-OUT A/B").
  *
- * CONFIG_GL_TEST_MP2_LANE_Z_AB (off by default) runs what is selected ten
- * times, under the modes 0, 5, 6, 0, 8, 0, 9, 0, 7, 0 of the test knob
- * gc_debug_set_lane_z_literals (the profile's, dual16-sh-config,
- * ps-msaa-config-init, the profile's, vs-8b8-init, the profile's, usc-control-init, the profile's, flop-reset, which sticks until
- * power-off and so runs after every other arm, then the profile's, whose
+ * CONFIG_GL_TEST_MP2_LANE_Z_AB (off by default) runs what is selected sixteen
+ * times, under the modes 0, 5, 6, 0, 8, 0, 9, 0, 10, 0, 11, 0, 13, 0, 7, 0 of
+ * the test knob gc_debug_set_lane_z_literals (0 the profile's, 5
+ * dual16-sh-config, 6 ps-msaa-config-init, 8 vs-8b8-init, 9 usc-control-init,
+ * 10 fs-dp-split, 11 vs-zw-split, 13 vs-out-split, 7 flop-reset, which sticks
+ * until power-off and so runs after every other arm, then the profile's, whose
  * result the tally and the record carry); gl_test.c, "LANE-Z A/B".
  *
  * The console has every case's "gl_test: case N <name>: PASS/FAIL" line and
@@ -300,7 +301,9 @@ static int run(void)
 	gl_test_skip = CONFIG_GL_TEST_MP2_SKIP;
 #ifdef CONFIG_GL_TEST_MP2_LANE_Z_AB
 	/* the lane-z A/B: every case under arms 0, 5 (dual16-sh-config), 6
-	 * (ps-msaa-config-init), 0, 8 (vs-8b8-init), 0, 9 (usc-control-init), 0, 7 (flop-reset) and 0 (the table is in gl_test.c) */
+	 * (ps-msaa-config-init), 0, 8 (vs-8b8-init), 0, 9 (usc-control-init), 0,
+	 * 10 (fs-dp-split), 0, 11 (vs-zw-split), 0, 13 (vs-out-split), 0,
+	 * 7 (flop-reset) and 0 (the table is in gl_test.c) */
 	gl_test_lane_z_ab = 1;
 #endif
 #ifdef CONFIG_GL_TEST_MP2_VS_OUT_QUARTER_AB
