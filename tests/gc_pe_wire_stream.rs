@@ -10,8 +10,9 @@
 //!
 //! * A target with no depth or stencil attachment (terrain's noise, normal,
 //!   bloom and tilt passes) skips the stage: `DISABLE_ZS`, ALWAYS, no write,
-//!   for a draw with GL_DEPTH_TEST on and for a clear quad alike (Mesa's
-//!   0x01000700 there, instead of our old 0x00040711).
+//!   for a draw with GL_DEPTH_TEST on and for a clear quad alike, and has no
+//!   depth surface, `DEPTH_MODE_NONE` (Mesa's 0x01000700 there, instead of
+//!   our old 0x00040711; tests/gc_no_depth_mode.rs has the other words).
 //! * With an attachment, the words are what they were: a draw tests as GL
 //!   asks and writes with the test on; with depth and stencil tests off it
 //!   has `DISABLE_ZS`; a clear quad tests ALWAYS, writes depth only when it
@@ -366,6 +367,10 @@ const fn depth_config(func: u32, write: bool, disable_zs: bool) -> u32 {
         | if disable_zs { GC_PE_DEPTH_DISABLE_ZS } else { 0 }
 }
 
+/// PE_DEPTH_CONFIG of a target with no depth or stencil image: no surface
+/// (`DEPTH_MODE_NONE`), ALWAYS, `DISABLE_ZS`.
+const NO_DEPTH: u32 = GC_PE_DEPTH_MODE_NONE | pe_depth_func(GLES_CMP_ALWAYS) | GC_PE_DEPTH_DISABLE_ZS;
+
 /// COMPONENTS and OVERWRITE of a PE_COLOR_FORMAT word.
 fn colour_bits(v: u32) -> (u32, bool) {
     let comp = (0..16).find(|&m| v & pe_color_format_components(0xf) == pe_color_format_components(m)).unwrap();
@@ -387,8 +392,8 @@ fn a_draw_with_no_depth_attachment_skips_the_zs_stage() {
             }
             draw();
         });
-        assert_eq!(d, depth_config(GLES_CMP_ALWAYS, false, true));
-        assert_eq!(d, 0x0104_0711, "Mesa's 0x01000700 plus our MODE_Z, D24S8 and UNK18 bits");
+        assert_eq!(d, NO_DEPTH);
+        assert_eq!(d, 0x0100_0700, "Mesa's word");
     });
 }
 
@@ -397,7 +402,7 @@ fn a_clear_quad_with_no_depth_attachment_skips_the_zs_stage() {
     with_backend(|| {
         colour_only_fbo(GL_RGBA);
         let [d] = at_the_draw([GC_PE_DEPTH_CONFIG], || scissored_clear(GL_COLOR_BUFFER_BIT));
-        assert_eq!(d, depth_config(GLES_CMP_ALWAYS, false, true), "not the old 0x00040711");
+        assert_eq!(d, NO_DEPTH, "not the old 0x00040711");
     });
 }
 
