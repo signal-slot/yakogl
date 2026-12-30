@@ -498,6 +498,44 @@ Not candidates:
 
 ## Board records
 
+### Before and after the two terrain fixes
+
+Item `am62p-terrain-before-after` (2026-12-30) ran glmark2 on the Verdin
+AM62P at each fix's parent commit and at the fix's commit. Each slice holds
+the commit, the `board.sh` verdict line and the records path (`slice.txt`)
+and terrain's frame time (`cases.tsv`; the `glmark2-frame: [terrain]` line
+of `GM.console.txt` splits it into gl and swap).
+
+**20 us fence poll (`1e67474f`).**
+
+- Before, the parent:
+  `tools/cts/log/2026-12-30-am62p-glmark2-8aaf8b9e-terrain-p0/`
+- After, the fix:
+  `tools/cts/log/2026-12-30-am62p-glmark2-1e67474f-terrain-p1/`
+- Cause removed: `wait_for_knobs` (under `wait_for`,
+  `driver/rust/src/gpu/pvr/render.rs`) read the fence once a millisecond, so
+  a wait ended on a whole millisecond. It now reads it every `WAIT_POLL_US`,
+  20 us with `CONFIG_YAKOGL_DRV_GPU_PVR_FINE_WAIT`
+  (`driver/zephyr/Kconfig`), which this commit turned on for the AM62P.
+- The pair shows a gain: terrain's frame is shorter after the fix, in gl and
+  in swap, where the fence waits are. The kicks a frame do not change.
+
+**Dead window clear dropped (`4255adf1`).**
+
+- Before, the parent:
+  `tools/cts/log/2026-12-30-am62p-glmark2-6efed23e-terrain-c0/`
+- After, the fix:
+  `tools/cts/log/2026-12-30-am62p-glmark2-4255adf1-terrain-c1/`
+- Cause removed: `settle_pending_clear` (`src/gl/draw.rs`) sent the window's
+  full clear out as a kick of its own when glmark2 bound an FBO, and the
+  scene overwrote it before anyone read it. `park_pending_clear` (same file)
+  now keeps the clear on its framebuffer, and the window's draw carries it.
+- The pair shows a gain: terrain's frame is shorter after the fix, with one
+  kick a frame fewer, in gl; swap does not change.
+
+Each arm is one run. Both gains are larger than the run-to-run spread (about
+1 ms, `pvr-rering-knob.md`).
+
 ### Baseline at `7183f671` (2026-11-29, item `am62p-gm-before`)
 
 One GM image, the `GM` row of `tools/cts/common-images.sh am62p
@@ -663,11 +701,9 @@ of terrain fixes on a newer main, not a new terrain fix.
 and -0.06 ms, inside the run-to-run spread (about 1 ms, `pvr-rering-knob.md`).
 The counters are the same to the unit: 6427 kicks and 6158 waits over 126
 frames (6159 at `8c02fb25`), 126 reposts. Shadow (10.589 ms) and refract
-(34.910 ms) did not move either. The plan's measured gain on the AM62P is
-therefore the one already recorded before these runs: 83.08 ms at
-`6a7021ec` to 79.93 ms now, -3.1 ms (-3.8 %), from the 20 us poll
-(83.08 -> 81.67 ms, `ce3354ac`) and the dead window clear (one 800x600
-kick a frame, 52 -> 51 kicks).
+(34.910 ms) did not move either. These runs all hold both terrain fixes, so
+they do not measure the plan's gain on the AM62P. "Before and after the two
+terrain fixes", at the top of "Board records", does.
 
 **Measured cause of what is left.** The frame is still 51 kicks, 43 of them
 the five mipmap chains' level kicks (candidate 2 above: 43 mip kicks), and
