@@ -2,6 +2,12 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: wiring the depth sample, the code for each answer of the dtpu board session
 
+> Removed code: `src/vivante/tiled_copy.rs`, the derived tiled twin, is deleted
+> (issue #24), and so is `src/vivante/depth_copy.rs`, the copy pool of depth
+> surfaces. What this note says of either, `tiled_copy::` names and `CopyPool`
+> included, is history: a depth texture is one owned D24S8 resource, sampled in
+> place (`gc-tiled-storage.md` section 6).
+
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
 GC7000: the code for each outcome of the `dtpu` verdict: (a) a depth view,
@@ -173,8 +179,8 @@ test knob are on main (mode 1's descriptor, the GC arm of
 `gc_texfmt`, `src/vivante/texture.rs:98`/`:178`). The tests
 `tests/gc_depth_sample.rs` and `tests/gc_depth_view_golden.rs` exist.
 Landed since this note was refreshed, and not yet used by the draw path:
-`src/vivante/depth_copy.rs`, (b).1's `CopyPool` (supertiled copy buffers kept
-by id and generation, stamped by `note_read`, freed by `gone` and `reap`
+`src/vivante/depth_copy.rs` (removed since), (b).1's `CopyPool` (supertiled
+copy buffers kept by id and generation, stamped by `note_read`, freed by `gone` and `reap`
 once the last kick completed; commit `9046978f`), and
 `depth_sample::copy_rs_writes` (`src/vivante/depth_sample.rs:291`), which
 returns the (b).1 RS copy's register writes for host tests. Plan #417 implements the dtpu outcome for the files below. Owners today:

@@ -2,6 +2,14 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: tiled render targets, tile status, fast clear and early depth (study)
 
+> Removed code: `src/vivante/tiled_copy.rs`, the derived tiled twin, is deleted
+> (issue #24). What this note says of it, `tiled_copy::` names included, is
+> history: a texture it describes as copied is one owned TILED resource
+> (`gc-tiled-storage.md` section 6). Its tests are deleted too:
+> `tests/gc_tiled_copy_reuse.rs`, whose checks for owned storage are
+> `tests/gc_tiled_storage_reuse.rs`, and `tests/gc_tiled_sample.rs` (W10),
+> which has no successor.
+
 Plan #328, item tiled-target-study (issue #1204). Host study only. No code
 was changed and no board was run. It answers F4 of
 `docs/notes/imx8mp-frame-floor.md` ("a tiled colour target with tile status
@@ -55,7 +63,8 @@ only the knob, module and test of each part.
 - **A single-level shadow sampled in place** (W10): knob `gc_tiled_sample`
   (`gc_debug_set_tiled_sample`; needs `gc_tiled_rt`), `tiled_rt.rs`
   (`sampler_words`), `src/vivante/storage.rs` (`gc_storage_current`),
-  `tests/gc_tiled_sample.rs`.
+  tests `tests/gc_tiled_sample.rs` (removed since, issue #24; the knob is
+  still in `src/vivante/`).
 - **A tiled mip chain** (the study's terrain "render to a tiled texture
   directly"; W11): knob `gc_tiled_chain` (`gc_debug_set_tiled_chain`; needs
   both knobs above), `src/vivante/tex_layout.rs` (`tiled_chain`),
@@ -556,7 +565,7 @@ Every board check runs on the Armadillo-X2 (target:x2) only, under plan
     non-cacheable CPU traffic (`gc-slow-terrain.md` (2), (3), rank 3).
   - shadow 0, refract 0.
 - **Host tests.**
-  - `tests/gc_tiled_copy_reuse.rs` changes: a render into the texture gives
+  - `tests/gc_tiled_copy_reuse.rs` (removed since) changes: a render into the texture gives
     a new copy with no `finish` (counted), and the stream holds the RS copy
     after the render's draw.
   - A mock-stream unit test of the RS words against the tiling function.
@@ -668,7 +677,7 @@ Every board check runs on the Armadillo-X2 (target:x2) only, under plan
     clear's 15.36 MB of fills go, minus 0 to 0.96-3.8 ms for the level-0
     resolve the chain and the refraction pass sample need before sampling it.
 - **Host tests.**
-  - `tests/gc_tiled_copy_reuse.rs`: a rendered 2D texture is sampled from
+  - `tests/gc_tiled_copy_reuse.rs` (removed since): a rendered 2D texture is sampled from
     its tiled surface with no copy;
   - `tests/gc_mipmap_gpu.rs` with tiled levels;
   - `glReadPixels` and `glCopyTexImage2D` after a render return the

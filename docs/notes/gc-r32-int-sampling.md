@@ -2,6 +2,11 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000UL: sampling R32I/UI and RG32I/UI (design, item gc-r32-sample-note)
 
+> Removed code: `src/vivante/tiled_copy.rs`, the derived tiled twin, is deleted
+> (issue #24). What this note says of it, `tiled_copy::` names included, is
+> history: R32 and RG32 textures are owned TILED resources, the RG32 ones on a
+> page (`vivante::owned::layout_of`; `gc-tiled-storage.md` section 6).
+
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `da14d65e4499e66468094be52bff9ea0915a695e`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
 Plan #366. `docs/es3-cts-failures.md` RC2's "Left" row still lists, for the

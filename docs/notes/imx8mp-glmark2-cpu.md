@@ -2,6 +2,11 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # i.MX8MP glmark2: CPU time of the GL calls on the GC7000 host build
 
+> Removed code: `src/vivante/tiled_copy.rs`, the derived tiled twin, is deleted
+> (issue #24). What this note says of it, `tiled_copy::` names included, is
+> history: the profile is of the tree that had it; owned storage has no copy
+> (`gc-tiled-storage.md` section 6).
+
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `3adf39e3`, `c6f17516`, `b4e5f46e`, `4b057224`, `22c527cb`, `5ed9e1c2`, `55b7486c`, `a917d123`, `dc033dc44`, `445c5653`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
 The i.MX8MP glmark2 score is 42 (`381b0f09e:tools/cts/RESULTS.md`, "Common set"). Until

@@ -2,6 +2,11 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GL-core texture classes for R32I/UI, RG32I/UI and the narrow ES 3.0 formats
 
+> Removed code: `src/vivante/tiled_copy.rs`, the derived tiled twin, is deleted
+> (issue #24). What this note says of it, `tiled_copy::` names included, is
+> history: a texture it names as copied is one owned TILED resource
+> (`vivante::owned`; `gc-tiled-storage.md` section 6).
+
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `da14d65e`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
 The design for three items of plan #186 (GC7000UL ES 3.0 host work):

@@ -11,7 +11,7 @@ design the code follows; there are no run logs or session diaries.
 | `es2/` | ES 2.0 board recipes. |
 | `es3/` | ES 3.0: designs per feature, the board recipes, failure maps with their host repros, and the per-case tables the tools read (`*.tsv`, and the HOST-ONLY GC7000UL runs `host-gc-gles3-<sha8>/`, each with its `README.md`). |
 | `online-shaderc/` | The on-board shader compiler: front end, IR, back ends, ISAs and ABIs. |
-| `notes/` | Designs and findings that the code relies on (comments cite them), one file per subject. |
+| `notes/` | Designs and findings that the code relies on (comments cite them), one file per subject (the GC7000's texture storage: `notes/gc-tiled-storage.md`). |
 | `release/` | The release stage: building guide, checklist, audits, the public snapshot. |
 
 There is no list of the files: each document says what it is in its own
