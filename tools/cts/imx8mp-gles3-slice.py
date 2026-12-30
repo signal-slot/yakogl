@@ -36,10 +36,12 @@ the line that counts), an entry outside the range, or an entry of the range with
 entry needs a run directory, and the README names the given directories by their last component only.
 --scan is the stdout of imx8mp-console-scan.py (repeatable): its `!! NO FINISH row N (hang|watchdog end|reset) ...;
 last result NAME;` lines give an entry's kind and last case. For every row recorded as reset or hung the README gets
-a "## Resets and hangs" section with one marker-led line per event, which imx8mp-gles3-report.py counts: `WDOG1 eNN
-...` (a WDOG1 reset: verdict done_with_resets or a numeric resets= above 0, or a scan NO FINISH of kind reset or
-watchdog end) or `Hang: eNN ...` (verdict no_record, failed or died_after=..., or a scan NO FINISH of kind hang),
-`; last case NAME` appended when the scan names one. A row of neither kind adds nothing (no section).
+a "## Resets and hangs" section with one marker-led line per event, which imx8mp-gles3-report.py counts: `Recovery eNN
+...` (GPU recoveries, after which the entry goes on: a numeric resets= above 0 or verdict done_with_resets), `WDOG1 eNN
+...` (a watchdog stop, a run without a finish: a scan NO FINISH of kind reset or watchdog end) or `Hang: eNN ...`
+(a scan NO FINISH of kind hang; without a scan line, verdict no_record, failed or died_after=...), `; last case NAME`
+appended to the last two when the scan names one. An entry with recoveries that also did not finish has a line of each.
+A row of none of these adds nothing (no section).
 --results is the tally's results.tsv (its rows of the slice give the counts and the failing names the README
 lists per entry); it must have a row for every entry of the slice.
 
@@ -50,8 +52,11 @@ go beside it, as in every committed slice; one slice alone passes `imx8mp-gles3-
 --artefacts (the stdout of imx8mp-gles3-artefacts.sh), --preflight (the preflight's stdout) and --window
 (board-clock UTC, `HH:MM/HH:MM`, or `YYYY-MM-DDTHH:MM/YYYY-MM-DDTHH:MM`) are optional. With any of them the draft
 also has a "## What ran" section (window, artefact lines with the path cut to the part below $IMX8MP_OUT, the
-preflight result, the commands with knob names only) and a "## Console" section for BOARD_UART unset ("not
-captured, recoveries not observed"); without all three the output is exactly as before.
+preflight result, the commands with knob names only) and a "## Console" section; without all three the output has
+neither. The Console section says "not captured, recoveries not observed" only when no entry has a console: no
+numeric resets= in a verdict line and no console.txt or console.ts in its run directory under --records (the last by
+name). Otherwise it says the console was read and gives each entry's recoveries from its verdict line (an entry
+without a number is "not counted").
 Without --out the README goes to stdout; with --out it is DIR/README.md. Before it is written or printed,
 imx8mp-gles3-redact.py --check must find nothing in it (exit 1 on a hit, nothing written). The check's scratch
 file is under --out, else $TMPDIR, else the current directory; never /tmp or /var/tmp.
@@ -61,6 +66,7 @@ optional file imx8mp-gles3-times.py reads when a verdict line has no numeric bac
 ping-less return). Only the lines whose key a reader uses are copied (META_KEYS: jump, refused_rc, refused, lost,
 back, back_after, t_reboot, t_back, rc_cycle, timeline; the last value of a key, as board.sh's mget reads it),
 through imx8mp-gles3-redact.py --fix; a copy that still fails --check refuses the slice (exit 1, nothing written).
+Each copy gets its e<NN>.meta.txt.license (REUSE).
 
 --campaign writes a slice of the one-commit Armadillo-X2 campaign in the slice format of tools/cts/slices.py
 (tools/cts/log/README.md, "The slice format"), so that the campaign's slices alone give `slices.py state --board
@@ -195,30 +201,36 @@ def read_scans(paths):
     return out
 
 
-def fault_kind(line, scan):
-    """'reset', 'hang' or None for a row: the scan's NO FINISH kind if it has one, else the verdict line's."""
+def stop_kind(line, scan):
+    """'reset' (a watchdog stop), 'hang' or None for a run without a finish: the scan's NO FINISH kind if it has one,
+    else 'hang' for a verdict that says the entry did not end. resets= counts GPU recoveries, never a stop."""
     if scan:
         return scan[0]
-    v, r = kv(line, 'verdict'), kv(line, 'resets')
-    if v == 'done_with_resets' or (r.isdigit() and int(r) > 0):
-        return 'reset'
+    v = kv(line, 'verdict')
     if v in ('no_record', 'failed') or v.startswith('died_after'):
         return 'hang'
     return None
 
 
+def recoveries(line):
+    """The GPU recoveries a verdict line counts (resets=<n>), or None when it holds no number."""
+    r = kv(line, 'resets')
+    return int(r) if r.isdigit() else None
+
+
 def fault_lines(want, rows, scans):
     o = []
     for e in want:
-        sc = scans.get(e)
-        k = fault_kind(rows[e], sc)
-        if not k:
-            continue
-        l = rows[e]
+        sc, l = scans.get(e), rows[e]
         t = 'rc=%s verdict=%s resets=%s back_after=%s' % (kv(l, 'rc'), kv(l, 'verdict'), kv(l, 'resets'), kv(l, 'back_after'))
-        case = '; last case %s' % sc[1] if sc and sc[1] else ''
-        o.append(('WDOG1 e%02d: the entry ended on a WDOG1 reset (%s)%s' if k == 'reset' else
-                  'Hang: e%02d: the entry hung (%s)%s') % (e, t, case))
+        n, k = recoveries(l), stop_kind(l, sc)
+        if n or kv(l, 'verdict') == 'done_with_resets':
+            count = '%d GPU recover%s' % (n, 'y' if n == 1 else 'ies') if n else 'GPU recovery, not counted'
+            o.append('Recovery e%02d: %s in the entry%s (%s)' % (e, count, '' if k else ', which went on to its end', t))
+        if k:
+            case = '; last case %s' % sc[1] if sc and sc[1] else ''
+            o.append(('WDOG1 e%02d: the entry ended on a WDOG1 reset (%s)%s' if k == 'reset' else
+                      'Hang: e%02d: the entry hung (%s)%s') % (e, t, case))
     return o
 
 
@@ -581,11 +593,58 @@ def what_ran(a, rw, h8, board='imx8mp'):
     return o
 
 
-CONSOLE = ['', '## Console', '',
-           'not captured, recoveries not observed: `BOARD_UART` was unset, so `tools/board.sh` kept no console',
-           'for these boots and GPU recoveries were not observable (`resets=absent` is `board.sh`\'s, it does',
-           'not count them on this board). The zero-recovery proof of the recipe is missing for every row; this is',
-           'reported, not claimed.']
+NO_CONSOLE = [
+    'not captured, recoveries not observed: `BOARD_UART` was unset, so `tools/board.sh` kept no console',
+    'for these boots and GPU recoveries were not observable (`resets=absent` is `board.sh`\'s, it does',
+    'not count them on this board). The zero-recovery proof of the recipe is missing for every row; this is',
+    'reported, not claimed.']
+
+
+def console_entries(records, want):
+    """The entries whose run directory (the last by name) holds a console.txt or console.ts."""
+    found = {}
+    for r in records:
+        for root, dirs, files in os.walk(os.path.normpath(r)):
+            b = os.path.basename(root)
+            m = RUN_DIR.search(b)
+            if m and int(m.group(1)) in want:
+                e = int(m.group(1))
+                if e not in found or b >= found[e][0]:
+                    found[e] = (b, 'console.txt' in files or 'console.ts' in files)
+    return {e for e, (_, has) in found.items() if has}
+
+
+def console_section(want, rows, records):
+    """"## Console": the recoveries per entry from the verdict lines, or that no console exists."""
+    counts = {e: recoveries(rows[e]) for e in want}
+    kept = console_entries(records, want)
+    o = ['', '## Console', '']
+    if not kept and all(n is None for n in counts.values()):
+        return o + NO_CONSOLE
+    if any(n is not None for n in counts.values()):
+        o.append('The console was read. GPU recoveries per entry, from the verdict lines\' `resets=`:')
+    else:
+        o.append('A console was kept, but no verdict line counts its GPU recoveries:')
+    o.append(', '.join('e%d %s' % (e, 'not counted (`resets=%s`)' % kv(rows[e], 'resets') if counts[e] is None
+                                   else counts[e]) for e in want) + '.')
+    if any(n is None for n in counts.values()):
+        o.append('No zero-recovery proof is claimed for an entry that is not counted.')
+    return o
+
+
+def meta_license(rw, h8, board):
+    return ('SPDX-License-Identifier: Apache-2.0\nSPDX-FileCopyrightText: 2026 Signal Slot, Inc.\n'
+            'Run metadata of our i.MX8MP dEQP-GLES3 slice (%s at %s%s), written by tools/board.sh %s.\n'
+            % (rw.text(), h8, ', measured on the Armadillo-X2' if board == 'x2' else '', board))
+
+
+def meta_outputs(metas, rw, h8, board):
+    """{file name: text} of the eNN.meta.txt copies and their REUSE sidecars"""
+    out = {}
+    for e, t in metas.items():
+        out['e%02d.meta.txt' % e] = t
+        out['e%02d.meta.txt.license' % e] = meta_license(rw, h8, board)
+    return out
 
 
 def x2_new_name(a, h8, rw):
@@ -616,6 +675,7 @@ def x2_name(a, h8, rw):
 
 
 def build(a):
+    """-> (README text, the board of the verdict lines). --lines is read here only: `-` (stdin) cannot be read twice."""
     if not re.fullmatch(r'[0-9a-f]{40}', a.commit):
         raise Refuse('--commit must be the full 40-hex commit, got %r' % a.commit)
     for k, v in (('--date', a.date), ('--run-date', a.run_date)):
@@ -698,7 +758,7 @@ def build(a):
     if ev:
         o += ['', '## Resets and hangs', ''] + ['- ' + x for x in ev]
     if new:
-        o += CONSOLE
+        o += console_section(want, rows, a.records)
     if a.campaign:
         o += ['', '## Slice', '',
               '`slice.txt` and `cases.tsv` are what `tools/cts/slices.py` reads: listed=all, every case of these',
@@ -710,12 +770,11 @@ def build(a):
     else:
         o += ['', '`imx8mp-gles3-merge.py --check` reads the verdict lines above; `results.tsv` and `rows.md` of the',
               'same tally stand beside this README.', '']
-    return '\n'.join(o)
+    return '\n'.join(o), board
 
 
-def campaign_prepare(a):
+def campaign_prepare(a, board):
     """-> (name, rw, cases) of a --campaign slice, or Refuse (nothing written)"""
-    _, _, board = read_lines(a.lines)
     if board != 'x2':
         raise Refuse('--campaign is the Armadillo-X2 campaign: the verdict lines are board.sh %s lines' % board)
     miss = [k for k, v in (('--out', a.out), ('--records', a.records), ('--results', a.results)) if not v]
@@ -741,8 +800,7 @@ def campaign_write(a, camp, readme, metas):
     name, rw, cases, new = camp
     files = campaign_files(a, name, rw, scrub_details(cases, a.out), a.commit[:8], new)
     files['README.md'] = readme
-    for e, t in metas.items():
-        files['e%02d.meta.txt' % e] = t
+    files.update(meta_outputs(metas, rw, a.commit[:8], 'x2'))
     with tempfile.TemporaryDirectory(prefix='.slice-campaign.', dir=a.out) as t:
         d = os.path.join(t, name)
         os.makedirs(d)
@@ -812,9 +870,9 @@ def main():
     a = ap.parse_args()
     camp = None
     try:
-        text = build(a)
+        text, board = build(a)
         if a.campaign:
-            camp = campaign_prepare(a)
+            camp = campaign_prepare(a, board)
         if a.out:
             os.makedirs(a.out, exist_ok=True)
         ok, msg = redact_ok(text, scratch_parent(a.out))
@@ -833,8 +891,8 @@ def main():
     if camp is not None:
         return campaign_write(a, camp, text, metas or {})
     if a.out:
-        for e, t in (metas or {}).items():
-            q = os.path.join(a.out, 'e%02d.meta.txt' % e)
+        for fn, t in meta_outputs(metas or {}, parse_rows(a.rows), a.commit[:8], board).items():
+            q = os.path.join(a.out, fn)
             with open(q + '.part', 'w') as f:
                 f.write(t)
             os.replace(q + '.part', q)
