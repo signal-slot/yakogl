@@ -1684,7 +1684,7 @@ pub(crate) fn widen_for_render(c: &mut GlContext, ti: usize) -> bool {
         return false;
     };
     let mut next = OsalGpuMem::ZERO;
-    if !alloc_texels(t.width, t.height, t.layers as u32, GLES_TEXFMT_RGBA8, t.chain_levels, bytes, &mut next) {
+    if !alloc_texels(t, t.width, t.height, t.layers as u32, GLES_TEXFMT_RGBA8, t.chain_levels, bytes, &mut next) {
         return false;
     }
     let ops = osal::ops();
@@ -1786,7 +1786,7 @@ fn widen_owned(t: &mut GlTexture) -> bool {
         return false;
     }
     let mut next = OsalGpuMem::ZERO;
-    if !alloc_texels(w, h, layers, GLES_TEXFMT_RGBA8, layout.1, layout.2 as usize, &mut next) {
+    if !alloc_texels(t, w, h, layers, GLES_TEXFMT_RGBA8, layout.1, layout.2 as usize, &mut next) {
         return false;
     }
     // SAFETY: the host heap; freed below on every path.
@@ -1927,7 +1927,7 @@ fn relayout_keeping_levels(t: &mut GlTexture, w: u32, h: u32, layers: u32, texfm
     let mut storage = NewStorage::Alloc;
     if bytes > 0 && storage_made_anew(t, bytes as usize, texfmt) {
         let mut next = OsalGpuMem::ZERO;
-        if !alloc_texels(w, h, layers, texfmt, levels, bytes as usize, &mut next) {
+        if !alloc_texels(t, w, h, layers, texfmt, levels, bytes as usize, &mut next) {
             return false;
         }
         storage = NewStorage::Given(next);
@@ -2742,10 +2742,34 @@ fn storage_made_anew(t: &GlTexture, bytes: usize, texfmt: u8) -> bool {
         || backend::kick_pending(t.last_use)
 }
 
-/// Allocate `bytes` of texture storage into `mem`; false (logged) when the
-/// heap refuses them.
-fn alloc_texels(w: u32, h: u32, layers: u32, texfmt: u8, levels: u8, bytes: usize, mem: &mut OsalGpuMem) -> bool {
-    if osal::gpu_alloc(heap_data(), bytes, OSAL_MEM_DATA, mem) == 0 {
+/// The base alignment that storage of `t`, about to be laid out at `w x h`,
+/// `layers`, `levels` and `texfmt`, is allocated with: the owned layout's
+/// ([`OwnedLayout::align`], the question [`owned_layout_of`] asks once `t`
+/// describes the storage), or 0, the heap's own, for the GL core's chain.
+fn storage_align(t: &GlTexture, w: u32, h: u32, layers: u32, texfmt: u8, levels: u8) -> u32 {
+    if t.target == GL_TEXTURE_3D && !backend::native_layered_textures() {
+        return 0;
+    }
+    let question = owned_question(t.format, texfmt);
+    hooks::owned_layout(owned_tex_type(t.target), question, w, h, layers, levels.max(1)).map_or(0, |o| o.align)
+}
+
+/// Allocate `bytes` of storage for texture `t`, not yet described by it,
+/// into `mem` on the layout's alignment ([`storage_align`]); false (logged)
+/// when the heap refuses them.
+#[allow(clippy::too_many_arguments)]
+fn alloc_texels(
+    t: &GlTexture,
+    w: u32,
+    h: u32,
+    layers: u32,
+    texfmt: u8,
+    levels: u8,
+    bytes: usize,
+    mem: &mut OsalGpuMem,
+) -> bool {
+    let align = storage_align(t, w, h, layers, texfmt, levels);
+    if osal::gpu_alloc_aligned(heap_data(), bytes, align, OSAL_MEM_DATA, mem) == 0 {
         return true;
     }
     /* the C prints the byte count as unsigned (truncated) */
@@ -2795,9 +2819,11 @@ fn texture_alloc_laid_out_ex(
         match storage {
             NewStorage::Given(mem) => t.mem = mem,
             NewStorage::Alloc if bytes > 0 => {
-                if !alloc_texels(w, h, layers, texfmt, levels, bytes, &mut t.mem) {
+                let mut mem = OsalGpuMem::ZERO;
+                if !alloc_texels(t, w, h, layers, texfmt, levels, bytes, &mut mem) {
                     return -1;
                 }
+                t.mem = mem;
             }
             NewStorage::Alloc | NewStorage::Deferred => {}
         }

@@ -3886,7 +3886,7 @@ fn renderbuffer_storage(
             Some(d24s8) => gles_texfmt_bytes(d24s8),
             None => gles_surf_bytes_per_pixel(renderbuffer_surf_format(internalformat)),
         };
-        if osal::gpu_alloc(context::heap_data(), o.bytes as usize, OSAL_MEM_DATA, &mut rb.mem) != 0 {
+        if osal::gpu_alloc_aligned(context::heap_data(), o.bytes as usize, o.align, OSAL_MEM_DATA, &mut rb.mem) != 0 {
             c.set_error(GL_OUT_OF_MEMORY, FN);
             return;
         }

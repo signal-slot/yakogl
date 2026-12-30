@@ -63,10 +63,11 @@
 
 LOG_MODULE_REGISTER(gles_osal_gc, CONFIG_YAKOGL_LOG_LEVEL);
 
-/* Every allocation is command-buffer aligned. It is the strictest of the
+/* Every allocation is at least command-buffer aligned. It is the strictest of the
  * three alignments the hardware asks for (GC_ALIGN_CMDBUF == GC_ALIGN_SHADER
  * == GC_ALIGN_DEFAULT == 64), so one value covers command streams, shader
- * code and data without the OSAL having to guess what a request is for. */
+ * code and data without the OSAL having to guess what a request is for. A
+ * texture layout that needs more says so in the flags (osal_mem_align). */
 #define GC_OSAL_ALIGN  GC_ALIGN_CMDBUF
 /* a GEM buffer's alignment, for CONFIG_YAKOGL_GC_ALLOC_PAGE_ALIGN */
 #define GC_PAGE_SIZE_OSAL 4096u
@@ -153,21 +154,27 @@ static void bo_to_mem(const struct gc_bo *bo, struct osal_gpu_mem *out)
 	out->impl = (void *)(uintptr_t)bo->gpu;   /* non-NULL marks it live */
 }
 
-/* CONFIG_YAKOGL_GC_ALLOC_PAGE_ALIGN (a measurement, off by default): an
+/* The alignment of a block: what the flags ask for (an owned texture or
+ * renderbuffer of 8- or 16-byte texels starts on a page,
+ * src/vivante/owned.rs), and never less than GC_OSAL_ALIGN.
+ *
+ * CONFIG_YAKOGL_GC_ALLOC_PAGE_ALIGN (a measurement, off by default): an
  * allocation of a page or more starts on a page, as a GEM buffer does. The
  * color_clear A/B: dEQP's results change with the image, deterministically,
  * and a 64-byte-aligned render target shares its first and last 256-byte PE
  * cache lines with its neighbours. Smaller blocks keep 64, so command
  * streams and uniforms pack as before. */
-static size_t alloc_align(size_t size)
+static size_t alloc_align(size_t size, uint32_t flags)
 {
+	size_t align = MAX(osal_mem_align(flags), (size_t)GC_OSAL_ALIGN);
+
 #ifdef CONFIG_YAKOGL_GC_ALLOC_PAGE_ALIGN
 	if (size >= GC_PAGE_SIZE_OSAL)
-		return GC_PAGE_SIZE_OSAL;
+		align = MAX(align, (size_t)GC_PAGE_SIZE_OSAL);
 #else
 	(void)size;
 #endif
-	return GC_OSAL_ALIGN;
+	return align;
 }
 
 static void drain_frees(void);
@@ -179,13 +186,14 @@ static int z_gpu_alloc(uint64_t heap_base, size_t size, uint32_t flags,
 	int rc;
 
 	(void)heap_base;   /* see the file comment: the carveout is identity-mapped */
-	(void)flags;       /* the carveout is Normal non-cacheable for every user */
+	/* of the flags only the alignment matters: the carveout is Normal
+	 * non-cacheable for every user */
 	if (!s.inited || !out || size == 0)
 		return -EINVAL;
 	/* Frees whose kicks have completed go back before the pool is asked;
 	 * before, they only returned on the next free or submit. */
 	drain_frees();
-	rc = gc_render_alloc(size, alloc_align(size), &bo);
+	rc = gc_render_alloc(size, alloc_align(size, flags), &bo);
 #ifdef CONFIG_YAKOGL_GC_LOG_BIG_ALLOCS
 	{
 		/* A measurement: who asks for a megabyte or more, the first 16

@@ -59,6 +59,20 @@ enum osal_mem_flags {
 	OSAL_MEM_GPU_EXEC  = 1 << 3,  /* the GPU executes it (shader code); ignored where all GPU memory is executable */
 };
 
+/* Bits 8 to 12 of gpu_alloc's flags: log2 of the alignment the caller needs of
+ * the block's GPU address (0: the OSAL's own is enough). An OSAL whose blocks
+ * may start on less honours it, never giving less than its own alignment; one
+ * whose blocks always start on a page may ignore it for up to a page. The
+ * caller checks the address it got. */
+#define OSAL_MEM_ALIGN_SHIFT 8
+#define OSAL_MEM_ALIGN_MASK  (0x1fu << OSAL_MEM_ALIGN_SHIFT)
+
+/* The alignment in bytes that `flags` ask for; 1 when they ask for none. */
+static inline size_t osal_mem_align(uint32_t flags)
+{
+	return (size_t)1 << ((flags & OSAL_MEM_ALIGN_MASK) >> OSAL_MEM_ALIGN_SHIFT);
+}
+
 struct osal_ops {
 	/* ---- lifecycle ---- */
 	/* Power on, map registers, load FW, boot. Bare metal: the board must be
@@ -68,7 +82,8 @@ struct osal_ops {
 
 	/* ---- GPU memory + MMU ---- *
 	 * Allocate `size` bytes of GPU-visible memory in heap `heap_base` (a device-VA
-	 * base the backend passes; the OSAL bump-allocates within it) and map it. */
+	 * base the backend passes; the OSAL bump-allocates within it) and map it.
+	 * `flags`: enum osal_mem_flags, and an alignment (OSAL_MEM_ALIGN_SHIFT). */
 	int  (*gpu_alloc)(uint64_t heap_base, size_t size, uint32_t flags,
 			  struct osal_gpu_mem *out);
 	/* Free `mem` (no-op for an empty one); `mem` is cleared either way.

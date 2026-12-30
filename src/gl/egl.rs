@@ -1347,7 +1347,8 @@ fn surface_depth(config: EGLConfig, w: u32, h: u32) -> Option<OsalGpuMem> {
     let Some(o) = framebuffer::window_depth_layout(w, h, config_samples(config)) else {
         return Some(m);
     };
-    if osal::gpu_alloc(backend::heap_base(GLES_HEAP_DATA), o.bytes as usize, OSAL_MEM_DATA, &mut m) != 0 {
+    let heap = backend::heap_base(GLES_HEAP_DATA);
+    if osal::gpu_alloc_aligned(heap, o.bytes as usize, o.align, OSAL_MEM_DATA, &mut m) != 0 {
         return None;
     }
     if o.align > 1 && m.gpu & u64::from(o.align - 1) != 0 {
