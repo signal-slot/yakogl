@@ -313,10 +313,12 @@ if [ -n "$CHANGED_BASE" ]; then
   # The targets of tests/ the changed paths there reach, for the rows the
   # change reaches only through them (READ_TESTS): such a row runs those
   # targets alone. ALL or WIDEN (tools/check_tests_reach.py cannot tell, or
-  # a reader outside tests/ reads a changed file): no row is narrowed.
+  # a reader outside tests/ reads a changed file): no row is narrowed. Not
+  # asked when every row runs whole anyway: the script's own change says so,
+  # or no record answers.
   # shellcheck disable=SC2086  # the paths are words
   tests_paths=$(printf '%s\n' $changed_paths | grep '^tests/')
-  if [ -n "$tests_paths" ]; then
+  if [ -n "$tests_paths" ] && [ "$defs_every" -eq 0 ] && reads_stale; then
     # shellcheck disable=SC2086  # the paths are words
     TEST_TARGETS=$(python3 -I tools/check_tests_reach.py $tests_paths 2>/dev/null) || TEST_TARGETS=ALL
     case "$TEST_TARGETS" in
