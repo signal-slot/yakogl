@@ -221,9 +221,6 @@ fn run_frames(m: Option<i32>, sample: bool) -> (u64, u32) {
             #[cfg(feature = "test-knobs")]
             let prev = prev.clone();
             move || {
-                /* the dtpu modes read the twin's depth plane: owned storage,
-                 * on by default (issue #24), is set off before any texture */
-                twin_storage();
                 #[cfg(feature = "test-knobs")]
                 if let Some(m) = m {
                     *prev.lock().unwrap() = Some(yakogl::vivante::depth_sample::gc_debug_set_depth_tpu(m));
@@ -235,6 +232,10 @@ fn run_frames(m: Option<i32>, sample: bool) -> (u64, u32) {
                     let o: OsalOps = core::ptr::read(&OSAL);
                     osal_set_ops(Box::leak(Box::new(o)));
                 }
+                /* the dtpu modes read ds_cache's depth plane of a linear
+                 * depth texture: linear storage before any texture, on the
+                 * table installed above */
+                linear_storage();
                 let _ = m;
             }
         })),

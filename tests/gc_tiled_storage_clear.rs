@@ -192,7 +192,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
         /* before any texture has storage, and for every test of this file */
-        owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -203,7 +202,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
-    owned::set_enabled(false);
     yakogl::backend::HOST_DRAW_TARGETS.store(0, core::sync::atomic::Ordering::Relaxed);
     yakogl::gl::framebuffer::HOST_R32F_RT.store(false, core::sync::atomic::Ordering::Relaxed);
     yakogl::backend::HOST_FLOAT_RT_FORMATS.store(0, core::sync::atomic::Ordering::Relaxed);

@@ -46,7 +46,6 @@ use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
-use yakogl::vivante::owned;
 
 /* ---- the stand-in OSAL (as tests/es3_gc_units_cube.rs), counting ------- */
 
@@ -219,7 +218,6 @@ fn on_gc7000(case: impl FnOnce(*mut yakogl::gl::context::GlContext) -> bool) {
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
         /* before any texture has storage */
-        owned::set_enabled(true);
         new_context()
     };
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| case(ctx)));
@@ -228,7 +226,6 @@ fn on_gc7000(case: impl FnOnce(*mut yakogl::gl::context::GlContext) -> bool) {
         unsafe { yakogl::gl::context::gl_context_destroy(ctx) };
     }
     yakogl::vivante::backend::gc_shutdown();
-    owned::set_enabled(false);
     let faults = with_platform(|p| core::mem::take(&mut p.faults));
     if let Err(e) = r {
         std::panic::resume_unwind(e);

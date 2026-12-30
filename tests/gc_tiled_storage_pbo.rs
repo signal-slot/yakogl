@@ -3,7 +3,7 @@
 //! GC7000UL (i.MX8MP, Armadillo-X2): pixel buffer objects against a texture
 //! whose storage the back end owns (issue #24, docs/notes/gc-tiled-storage.md).
 //!
-//! With `vivante::owned::set_enabled(true)` the texels of an owned cube, 2D
+//! On the GC7000 the texels of an owned cube, 2D
 //! array, 3D or 128-bit texture live in one 4x4-tiled resource. This file
 //! drives the two buffer paths the GL core has to bring to that resource:
 //!
@@ -178,7 +178,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
         /* before any texture has storage, and for every test of this file */
-        owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -189,7 +188,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
-    owned::set_enabled(false);
     let faults = with_platform(|p| {
         /* leaked, not freed, as in gc_npot_repeat.rs: addresses keep counting up */
         for (_, a) in core::mem::take(&mut p.allocs) {

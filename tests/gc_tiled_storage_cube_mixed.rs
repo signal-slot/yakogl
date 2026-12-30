@@ -11,7 +11,7 @@
 //! while each cube was sampled from a tiled copy under a shared budget
 //! (the old twin, since deleted): the copies of one draw pushed each other out
 //! and the descriptors of the units whose copy was gone named the linear
-//! storage. With `vivante::owned::set_enabled(true)` a cube, and any texture
+//! storage. On the GC7000 a cube, and any texture
 //! of 8-byte or 16-byte texels, is its own TILED resource, as in Mesa's
 //! etnaviv. For each shape this file checks, on the stand-in OSAL, that
 //!
@@ -246,7 +246,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
         /* before any texture has storage, and for every test of this file */
-        owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -257,7 +256,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
-    owned::set_enabled(false);
     let faults = with_platform(|p| {
         /* leaked, not freed, as in gc_npot_repeat.rs: addresses keep counting up */
         for (_, a) in core::mem::take(&mut p.allocs) {

@@ -348,7 +348,7 @@ pub const SEAMLESS_CUBE_MAP: bool = !crate::REPORT_ES2;
 
 /// TEXDESC_CONFIG0, CONFIG1 and CONFIG2 of a binding: type, format,
 /// addressing, swizzle, array bit and the integer sign. `tiled` is the
-/// addressing of what is sampled (a block format, or the tiled copy).
+/// addressing of what is sampled (a block format, or tiled storage).
 /// A 128-bit class takes its G32R32 plane's words, the same for both
 /// planes ([`wide128_plane_format`]; Mesa copies the descriptor whole,
 /// etnaviv_texture_desc.c:404-410).
@@ -358,16 +358,14 @@ pub fn format_words(t: &GlesTextureBind, tiled: bool) -> [u32; 3] {
 
 /// [`format_words`], with `depth24` naming `TEXTURE_FORMAT_D24X8` in place
 /// of `t`'s class: an owned depth texture's D24S8 storage
-/// (`GLES_TEXBIND_OWNED_DEPTH`, owned_desc.rs), or a linear depth texture
-/// sampled with a compare from its D24X8 copy (tiled_copy.rs
-/// [`super::tiled_copy::depth24`]).
+/// (`GLES_TEXBIND_OWNED_DEPTH`, owned_desc.rs).
 pub(super) fn format_words_as(t: &GlesTextureBind, tiled: bool, depth24: bool) -> [u32; 3] {
     let mut fmt = if depth24 {
         gc_texfmt(super::depth_sample::GC_TEXFMT_DEPTH_VIEW)
     } else {
         wide128_plane_format(t.format).unwrap_or_else(|| gc_texfmt(t.format))
     };
-    /* the channel order is the storage's, even when a tiled copy is sampled */
+    /* the channel order is the storage's */
     /* B,G,R,A texels (an XRGB8888 image, or a texture a draw rendered into:
      * the GL core converted it then and says so in `bgra`) take the format
      * that puts them back in R,G,B,A for the shader */
@@ -516,9 +514,6 @@ fn fill_descriptor(desc: &mut DescWords, t: &GlesTextureBind, plane: u32) {
         crate::glog_once!("vivante: an owned binding has no owned descriptor (format {})", t.format);
     }
     let fmt = wide128_plane_format(t.format).unwrap_or_else(|| gc_texfmt(t.format));
-    /* a mipmapped layered texture, and one with 64-bit texels, is sampled
-     * from its tiled copy (tiled_copy.rs) */
-    let copy = super::tiled_copy::lookup(t, super::backend::gc_kick_id());
     let levels = t.mip_levels.max(1) as usize;
     /* A cube map, a 2D array and a 3D texture are one stack of layers here and
      * the texture unit walks it: the type says which, SLICE is the step from
@@ -594,18 +589,10 @@ fn fill_descriptor(desc: &mut DescWords, t: &GlesTextureBind, plane: u32) {
      * `tiled_view_binding`): TILED addressing with HALIGN SUPER_TILED, the
      * words of `depth_sample::copy_sampler_words` */
     let super_tiled_depth = t.format == super::depth_sample::GC_TEXFMT_DEPTH_COPY;
-    let tiled = fmt.compressed || copy.is_some() || super_tiled_depth;
-    /* a depth texture under a compare is sampled from its D24X8 copy, the
-     * only depth format the texture engine compares (tiled_copy.rs
-     * `depth24`, docs/notes/gc-shadow-compare.md section 9); a lookup with
-     * no copy (no CPU view) keeps the R32F words */
-    let depth24 = copy.is_some() && super::tiled_copy::depth24(t);
-    let [config0, config1, config2] = format_words_as(t, tiled, depth24);
+    let tiled = fmt.compressed || super_tiled_depth;
+    let [config0, config1, config2] = format_words(t, tiled);
     desc[GC_TEXDESC_CONFIG0 as usize / 4] = config0;
-    /* a copy the resolve engine made is padded to 16x4 (tiled_copy.rs
-     * `rs_fits`), Mesa's TILED layout when the RS may touch it
-     * (etnaviv_resource.c:382) */
-    let halign = copy.map_or(if super_tiled_depth { GC_TEXTURE_HALIGN_SUPER_TILED } else { 0 }, |(_, _, _, h)| h);
+    let halign = if super_tiled_depth { GC_TEXTURE_HALIGN_SUPER_TILED } else { 0 };
     desc[GC_TEXDESC_CONFIG1 as usize / 4] = config1 | texdesc_halign(halign);
     desc[GC_TEXDESC_CONFIG2 as usize / 4] = config2;
     /* A block format's rows are rows of blocks, not of texels: the GL core
@@ -616,11 +603,6 @@ fn fill_descriptor(desc: &mut DescWords, t: &GlesTextureBind, plane: u32) {
      * one. */
     desc[GC_TEXDESC_LINEAR_STRIDE as usize / 4] = if fmt.compressed {
         t.width.div_ceil(4) * block_bytes(t.format)
-    } else if copy.is_some() {
-        /* the tiled copy's level-0 row of texels, 4-aligned (Mesa's
-         * levels[0].stride for a tiled layout; a plane's 8-byte texels for a
-         * 128-bit class, etnaviv_resource.c:315-329) */
-        t.width.next_multiple_of(4) * super::tiled_copy::copy_bpp(t)
     } else {
         t.stride_texels * gles_texfmt_bytes(t.format)
     };
@@ -633,16 +615,11 @@ fn fill_descriptor(desc: &mut DescWords, t: &GlesTextureBind, plane: u32) {
      * format's rows are block rows: a 16x8 ETC1 texture is four blocks by two,
      * not by eight. Mesa writes SLICE 0x40 for that texture where height gave
      * 0x100, four times too far. */
-    desc[GC_TEXDESC_SLICE as usize / 4] = match copy {
-        /* the copy's level-0 layer, tile-padded */
-        Some((_, _, slice, _)) => slice,
+    desc[GC_TEXDESC_SLICE as usize / 4] = if super_tiled_depth {
         /* a 64x64-padded level's layer (etnaviv_resource.c:331) */
-        None if super_tiled_depth => {
-            desc[GC_TEXDESC_LINEAR_STRIDE as usize / 4] * super::layout::align_up(t.height, super::layout::SUPER_TILE)
-        }
-        None => {
-            desc[GC_TEXDESC_LINEAR_STRIDE as usize / 4] * if fmt.compressed { t.height.div_ceil(4) } else { t.height }
-        }
+        desc[GC_TEXDESC_LINEAR_STRIDE as usize / 4] * super::layout::align_up(t.height, super::layout::SUPER_TILE)
+    } else {
+        desc[GC_TEXDESC_LINEAR_STRIDE as usize / 4] * if fmt.compressed { t.height.div_ceil(4) } else { t.height }
     };
     desc[GC_TEXDESC_3D_CONFIG as usize / 4] = texdesc_3d_depth(base_depth);
 
@@ -665,13 +642,6 @@ fn fill_descriptor(desc: &mut DescWords, t: &GlesTextureBind, plane: u32) {
      * fragment texturecube (nine levels) failed on the i.MX8MP while the
      * vertex one (one level) passed (2026-09-24).
      */
-    if let Some((copy_gpu, off, _, _)) = copy {
-        for (lod, o) in off.iter().enumerate().take(levels.min(16)) {
-            let half = if plane == 1 { super::tiled_copy::second_plane_offset(t, lod as u32) } else { 0 };
-            desc[texdesc_lod_addr(lod as u32) as usize / 4] = (copy_gpu + (*o + half) as u64) as u32;
-        }
-        return;
-    }
     let layers = t.layers.max(1) as u32;
     let (mut level_w, mut level_h) = (t.width, t.height);
     let mut level_gpu = t.base_gpu;
@@ -780,21 +750,18 @@ fn emit_slot(f: &mut GcFrame, out: &mut DrawSlots, slot: u32, t: &GlesTextureBin
      * of one arrive anyway it samples the black texel, said by name, rather
      * than texels read as another format. A 128-bit class (docs/es3/
      * gc-formats.md section 3; in the mask, [`wide128_sampled`]) is sampled
-     * as Mesa samples it: two G32R32 planes of the tiled copy, the second at
-     * its companion slot -- or, with no companion slot or no copy, the black
-     * texel in both, by name. */
+     * as Mesa samples it: the two G32R32 planes of its owned storage, the
+     * second at its companion slot -- or, with no companion slot or storage
+     * the back end does not own, the black texel in both, by name. */
     let wide = wide128_sampled(t);
-    /* the planes are the tiled copy's, or the storage's own when the back
-     * end owns its layout (owned.rs) */
-    let planes = wide
-        && companion.is_some()
-        && (t.owned != 0 || super::tiled_copy::lookup(t, super::backend::gc_kick_id()).is_some());
+    /* the planes are the storage's own, laid out by the back end (owned.rs) */
+    let planes = wide && companion.is_some() && t.owned != 0;
     let undecoded = t.incomplete == 0 && !gc_texfmt(t.format).decoded && !planes;
     if undecoded && wide {
         crate::glog_once!(
             "vivante: 128-bit texel format {} has {}; sampled as black",
             t.format,
-            if companion.is_none() { "no companion sampler slot" } else { "no tiled plane copy" }
+            if companion.is_none() { "no companion sampler slot" } else { "no owned tiled planes" }
         );
     } else if undecoded {
         crate::glog_once!("vivante: texel format {} has no texture descriptor format; sampled as black", t.format);
@@ -963,9 +930,8 @@ fn samp_ctrl0_word(t: &GlesTextureBind, uwrap: u32, vwrap: u32, wwrap: u32) -> u
 /// (`compare_op` bit 4 clear) on a depth binding? A depth texture is the R32F
 /// class here (src/gl/texture.rs stores every DEPTH_COMPONENT* and
 /// DEPTH*_STENCIL8 texture as `GLES_TEXFMT_R32F`), sampled from its owned
-/// D24S8 storage as D24X8 (owned_desc.rs, `GLES_TEXBIND_OWNED_DEPTH`), or,
-/// not owned, under a compare from its D24X8 tiled copy (tiled_copy.rs
-/// `depth24`), or depth_sample.rs's D24X8 view or copy of the depth surface.
+/// D24S8 storage as D24X8 (owned_desc.rs, `GLES_TEXBIND_OWNED_DEPTH`), or
+/// depth_sample.rs's D24X8 view or copy of the depth surface.
 fn compares_depth(t: &GlesTextureBind) -> bool {
     t.compare_op & 16 == 0
         && matches!(

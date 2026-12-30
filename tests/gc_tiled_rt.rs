@@ -559,8 +559,11 @@ fn on_gc7000<R>(w: u32, h: u32, paint: bool, rgb565: bool, case: impl FnOnce() -
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
         /* this file models the tiled render-target copy of linear textures:
-         * owned storage (on by default, issue #24) is set off for it */
-        yakogl::vivante::owned::set_enabled(false);
+         * the table is installed under another name, which the back end's
+         * owned storage (issue #24, `vivante::hooks`) does not answer for */
+        let mut linear = core::ptr::read(yakogl::backend::g_backend);
+        linear.name = c"GC7000 rig, linear storage".as_ptr();
+        yakogl::backend::g_backend = Box::leak(Box::new(linear));
         let c = if rgb565 {
             let mut surface = OsalGpuMem::ZERO;
             assert_eq!(p_gpu_alloc(WINDOW_HEAP, (w * h * 2) as usize, 0, &mut surface), 0);

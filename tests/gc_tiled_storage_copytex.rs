@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! GC7000UL (i.MX8MP, Armadillo-X2): glCopyTexImage2D, glCopyTexSubImage2D
 //! and glCopyTexSubImage3D into owned tiled storage (issue #24,
-//! docs/notes/gc-tiled-storage.md). With `vivante::owned::set_enabled(true)`
+//! docs/notes/gc-tiled-storage.md). On the GC7000
 //! every case uploads a whole mipmap chain, copies a rectangle of a
 //! framebuffer into it at odd offsets and sizes that cross 4x4 tiles, then
 //! reads EVERY texel of EVERY level and layer back through `read_texels` and
@@ -170,7 +170,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
         /* before any texture has storage, and for every test of this file */
-        owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -181,7 +180,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
-    owned::set_enabled(false);
     let faults = with_platform(|p| {
         /* leaked, not freed, as in gc_npot_repeat.rs: addresses keep counting up */
         for (_, a) in core::mem::take(&mut p.allocs) {

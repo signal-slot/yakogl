@@ -61,7 +61,7 @@ use yakogl::shaderc::{
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::regs::*;
 
-/* ---- the stand-in OSAL (as tests/gc_tiled_copy_reuse.rs) ---------------- */
+/* ---- the stand-in OSAL (as tests/gc_tiled_storage_reuse.rs) ------------- */
 
 struct Alloc {
     mem: Box<[u64]>,

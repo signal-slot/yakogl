@@ -22,13 +22,11 @@
 //! `lrint(z * 0xffffff) << 8 | stencil` for D24S8). For the quad path the values
 //! are shader constants, so only the path is asserted.
 //!
-//! Every case runs twice: with the GL core's linear storage and with owned
-//! TILED storage (`vivante::owned::set_enabled`, issue #24,
-//! docs/notes/gc-tiled-storage.md), where a colour texture is one TILED
-//! resource rendered in place. The paths and the fill words are the same in
-//! both; an owned colour level beside a stencil-only renderbuffer takes its
-//! stencil plane super-tiled (`ds_cache::owned_ds_tiled_ok`) instead of being
-//! refused.
+//! The storage is the back end's own (vivante/owned.rs, issue #24,
+//! docs/notes/gc-tiled-storage.md): a colour texture is one TILED resource
+//! rendered in place. An owned colour level beside a stencil-only
+//! renderbuffer takes its stencil plane super-tiled
+//! (`ds_cache::owned_ds_tiled_ok`) instead of being refused.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_more_clears
@@ -191,13 +189,9 @@ static OSAL: OsalOps = OsalOps {
 
 /* ---- GL plumbing ------------------------------------------------------------------- */
 
-/// Both storage models: the GL core's linear chain, and owned TILED storage.
-const OWNED: [bool; 2] = [false, true];
-
 /// Run `case` on the real Vivante back end over the stand-in OSAL and a
-/// fresh 64x64 context, the RS clear on (its default), with owned storage
-/// `owned` (turned back off after the case).
-fn with_backend<R>(owned: bool, case: impl FnOnce() -> R) -> R {
+/// fresh 64x64 context, the RS clear on (its default).
+fn with_backend<R>(case: impl FnOnce() -> R) -> R {
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     with_platform(|p| {
         for (_, a) in core::mem::take(&mut p.allocs) {
@@ -212,8 +206,6 @@ fn with_backend<R>(owned: bool, case: impl FnOnce() -> R) -> R {
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(gc_init(), 0, "gc_init");
         gc_debug_rs_clear(true);
-        /* before any texture has storage (`owned::set_enabled`) */
-        yakogl::vivante::owned::set_enabled(owned);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -224,7 +216,6 @@ fn with_backend<R>(owned: bool, case: impl FnOnce() -> R) -> R {
         yakogl::gl::context::gl_context_destroy(ctx);
         gc_debug_rs_clear(true);
         gc_shutdown();
-        yakogl::vivante::owned::set_enabled(false);
     }
     let faults = with_platform(|p| core::mem::take(&mut p.faults));
     let r = r.unwrap_or_else(|e| std::panic::resume_unwind(e));
@@ -509,14 +500,8 @@ fn expected(colour: Colour, ds: Ds, aligned: bool, mask: GLbitfield, st: State) 
 }
 
 fn check(colour: Colour, ds: Ds, w: i32, st: State, mask: GLbitfield) {
-    for owned in OWNED {
-        check_one(owned, colour, ds, w, st, mask);
-    }
-}
-
-fn check_one(owned: bool, colour: Colour, ds: Ds, w: i32, st: State, mask: GLbitfield) {
-    let what = format!("owned {owned}: {colour:?} {ds:?} {w}x{w} {st:?} mask 0x{mask:x}");
-    with_backend(owned, || {
+    let what = format!("{colour:?} {ds:?} {w}x{w} {st:?} mask 0x{mask:x}");
+    with_backend(|| {
         target(colour, ds, w, w);
         set_clear_values();
         st.apply(w);
@@ -646,13 +631,7 @@ fn an_unaligned_target_keeps_its_colour_plane_a_quad() {
 /// scissored or masked one.
 #[test]
 fn a_whole_clear_after_a_scissored_or_masked_one_is_the_fill_again() {
-    for owned in OWNED {
-        whole_after_scissored_or_masked(owned);
-    }
-}
-
-fn whole_after_scissored_or_masked(owned: bool) {
-    with_backend(owned, || {
+    with_backend(|| {
         target(Colour::TexRgba8, Ds::Packed, 64, 64);
         set_clear_values();
         // SAFETY: plain GL calls.
@@ -661,19 +640,19 @@ fn whole_after_scissored_or_masked(owned: bool) {
             glScissor(8, 8, 16, 16);
         }
         let k = clear(C | D | S);
-        assert_eq!((draws(&k), kickers(&k)), (1, 0), "owned {owned}: scissored: the quad");
+        assert_eq!((draws(&k), kickers(&k)), (1, 0), "scissored: the quad");
         // SAFETY: a plain GL call.
         unsafe { glDisable(GL_SCISSOR_TEST) };
         let k = clear(C | D | S);
-        assert_eq!((draws(&k), kickers(&k)), (0, 2), "owned {owned}: whole: colour fill, then depth/stencil fill");
+        assert_eq!((draws(&k), kickers(&k)), (0, 2), "whole: colour fill, then depth/stencil fill");
         // SAFETY: a plain GL call.
         unsafe { glColorMask(1, 0, 1, 1) };
         let k = clear(C | D | S);
-        assert_eq!((draws(&k), kickers(&k)), (1, 0), "owned {owned}: masked: the quad");
+        assert_eq!((draws(&k), kickers(&k)), (1, 0), "masked: the quad");
         // SAFETY: a plain GL call.
         unsafe { glColorMask(1, 1, 1, 1) };
         let k = clear(C | D | S);
-        assert_eq!((draws(&k), kickers(&k)), (0, 2), "owned {owned}: unmasked: the fills");
+        assert_eq!((draws(&k), kickers(&k)), (0, 2), "unmasked: the fills");
     });
 }
 
@@ -681,20 +660,14 @@ fn whole_after_scissored_or_masked(owned: bool) {
 /// context as in any other.
 #[test]
 fn the_knob_off_is_the_quad() {
-    for (owned, (colour, ds)) in OWNED.into_iter().flat_map(|o| {
-        [(Colour::Window, Ds::None), (Colour::TexRgba8, Ds::Packed), (Colour::Rb565, Ds::Depth16)].map(|t| (o, t))
-    }) {
-        with_backend(owned, || {
+    for (colour, ds) in [(Colour::Window, Ds::None), (Colour::TexRgba8, Ds::Packed), (Colour::Rb565, Ds::Depth16)] {
+        with_backend(|| {
             gc_debug_rs_clear(false);
             target(colour, ds, 64, 64);
             for mask in [C, D, S, C | D | S] {
                 let k = clear(mask);
                 let drawn = expected(colour, ds, true, mask, State::OPEN) != Some(0);
-                assert_eq!(
-                    (draws(&k), kickers(&k)),
-                    (drawn as usize, 0),
-                    "owned {owned}: {colour:?} {ds:?} 0x{mask:x}"
-                );
+                assert_eq!((draws(&k), kickers(&k)), (drawn as usize, 0), "{colour:?} {ds:?} 0x{mask:x}");
             }
         });
     }

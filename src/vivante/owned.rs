@@ -18,7 +18,7 @@
 //! the next level starts `align(size_l, 64) * depth_l` on, `size_l` being
 //! the level's layers times its layer stride. `pad_x` is 16 (Mesa's
 //! `rs_align` padding, HALIGN SIXTEEN, the design's layout) or 4 (the 4x4 /
-//! HALIGN FOUR fallback the note names, which is today's tiled twin's).
+//! HALIGN FOUR fallback the note names).
 //!
 //! A 128-bit level is laid out as its G32R32 twin's (Mesa's
 //! `translate_format_128bit_to_64bit`): pitch and layer stride of 8-byte
@@ -38,8 +38,7 @@
 //! the `owned_layout` hook (hooks.rs) and moves an owned texture's texels
 //! through `write_texels` and `read_texels`, which are [`write_rect`] and
 //! [`read_rect`] on the storage; the descriptor of an owned binding is
-//! [`super::owned_desc`]'s, and no tiled twin is made for it
-//! (`tiled_copy::wanted`).
+//! [`super::owned_desc`]'s. There is no linear copy and no tiled twin of it.
 //!
 //! A depth texture's storage ([`depth_layout`], `GLES_TEXFMT_D24S8`) is
 //! Mesa's SUPER_TILED D24S8 resource: `setup_miptree` with `paddingX =
@@ -55,14 +54,9 @@
 //! depth-stencil 2D texture, cube and 2D array (`gl::texture::owned_question`)
 //! and binds such a texture as `GLES_TEXBIND_OWNED_DEPTH`.
 //!
-//! The answer is given while [`enabled`], which is on by default: every
-//! build owns these textures (the hook in `crate::backend` gives it only
-//! when the installed table is the GC7000's, so a host test on a stand-in
-//! table keeps the linear chain). [`set_enabled`]`(false)` is the test
-//! switch back to the linear chain and its tiled twin (`tiled_copy`); the
-//! switch and the twin go together (item retire-twin4).
-
-use core::sync::atomic::{AtomicBool, Ordering};
+//! Every build owns these textures: the hook in `crate::backend` gives the
+//! answer whenever the installed table is the GC7000's (a host test on a
+//! stand-in table keeps the linear chain). There is no switch.
 
 use super::layout::{self as surf, SUPER_TILE};
 use super::tiled_texels::{tile_rect, tile_rect_planes, untile_rect, untile_rect_planes, PLANE_BPP};
@@ -70,26 +64,9 @@ use crate::backend::{gles_texfmt_bytes, GlesTextureBind, TexelAspect, GLES_TEXBI
 
 /// The horizontal padding of every level of an owned texture: 16, Mesa's
 /// `rs_align` TILED layout, sampled under HALIGN SIXTEEN. The one place that
-/// says so: 4 here is the note's fallback (4x4, HALIGN FOUR, today's twin's
-/// layout) should the board refute the layer step of a layered chain under
+/// says so: 4 here is the note's fallback (4x4, HALIGN FOUR) should the board refute the layer step of a layered chain under
 /// SIXTEEN, which no record shows yet.
 pub const PAD_X: u32 = 16;
-
-/// [`enabled`].
-static ENABLED: AtomicBool = AtomicBool::new(true);
-
-/// Does the back end own the layout of the textures [`layout_of`] names?
-/// On unless [`set_enabled`] turned it off (the module's header says why).
-pub fn enabled() -> bool {
-    ENABLED.load(Ordering::Relaxed)
-}
-
-/// Turn [`enabled`] on or off; returns what it was. Only while no texture
-/// has storage: the answer for a texture must not change during its life
-/// (the GL core asks it again instead of keeping it).
-pub fn set_enabled(on: bool) -> bool {
-    ENABLED.swap(on, Ordering::Relaxed)
-}
 
 /// The layout of a texture of GL type `type_` (`GLES_TEXTYPE_*`), storage
 /// format `texfmt` (`GLES_TEXFMT_*`), `w x h` at level 0, `layers` (an
@@ -104,14 +81,13 @@ pub fn set_enabled(on: bool) -> bool {
 ///
 /// Not owned: a block format. A `GLES_TEXFMT_R32F` texture is owned like
 /// any other colour texture: a GL_R32F colour cube, 2D array or 2D texture
-/// is one TILED resource (and a vertex stage samples it from there, with no
-/// `tiled_copy`). R32F is also the class the GL core stores every depth
+/// is one TILED resource (and a vertex stage samples it from there). R32F is also the class the GL core stores every depth
 /// texture in; the question cannot tell the two apart, and need not: the
 /// GL core asks about a depth or depth-stencil texture as
 /// `GLES_TEXFMT_D24S8` (`gl::texture::owned_layout_of`), below.
 ///
 /// The answer reads only its arguments, so it is the same for the
-/// texture's whole life, [`enabled`] or not: [`bind_layout`] and the hooks
+/// texture's whole life: [`bind_layout`] and the hooks
 /// ask it again for a texture that was laid out by it.
 ///
 /// `GLES_TEXFMT_D24S8` is the question for a depth texture: its
@@ -161,8 +137,8 @@ pub const MAX_LEVELS: usize = 16;
 pub const LEVEL_ALIGN: u64 = 64;
 
 /// The base of a texture of 8-byte or 16-byte texels: a page. The texture
-/// unit misread a LINEAR RGBA16F texture off a page (`tiled_copy.rs`
-/// `wide_texels`); the owned layout keeps every wide texture on one.
+/// unit misread a LINEAR RGBA16F texture off a page (gl_test 44's probes on
+/// the i.MX8MP); the owned layout keeps every wide texture on one.
 pub const WIDE_BASE_ALIGN: u32 = 4096;
 
 /// The base of every other texture: a level's alignment.
@@ -491,8 +467,7 @@ pub const fn depth_texel_bytes(aspect: TexelAspect) -> u32 {
 
 /// The 24-bit unsigned normalised depth of `z`, rounded to nearest as GLES
 /// 3.0 converts a float to a fixed-point format (`z * 0xffffff + 0.5`,
-/// truncated; Mesa's clear path rounds too, and the twin's `depth24_word`
-/// did), with `z` clamped to [0, 1] first and NaN read as 0 (GL clamps a
+/// truncated; Mesa's clear path rounds too), with `z` clamped to [0, 1] first and NaN read as 0 (GL clamps a
 /// depth written to a fixed-point format).
 pub fn z24_of(z: f32) -> u32 {
     let z = if z.is_nan() { 0.0 } else { z.clamp(0.0, 1.0) };

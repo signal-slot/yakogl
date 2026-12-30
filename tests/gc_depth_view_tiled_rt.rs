@@ -21,9 +21,7 @@
 //! SUPER_TILED under SINGLE_BUFFER(2), and the sampling draw's descriptor is
 //! the TILED, HALIGN SUPER_TILED D24X8 view of exactly that surface
 //! ([`a_sampled_owned_depth_texture_is_drawn_in_place_and_sampled_there`], now with owned
-//! storage: the depth texture is its own super-tiled surface);
-//! knob off it is the LINEAR view of a LINEAR surface
-//! ([`the_tiled_knob_off_keeps_a_sampled_depth_linear`]). The control
+//! storage: the depth texture is its own super-tiled surface). The control
 //! ([`a_depth_renderbuffer_goes_super_tiled_in_the_same_rig`]) shows the
 //! knob is live in this rig for a depth renderbuffer too.
 //!
@@ -66,7 +64,7 @@ use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::backend::gc_debug_set_tiled_rt;
-use yakogl::vivante::depth_sample::{gc_debug_set_depth_tpu, gc_depth_sampled, DEPTH_TPU_D24X8, GC_TEX_FORMAT_D24X8};
+use yakogl::vivante::depth_sample::{gc_debug_set_depth_tpu, gc_depth_sampled, DEPTH_TPU_D24X8};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::regs::*;
 
@@ -253,7 +251,7 @@ fn reg(r: &Regs, at: u32) -> u32 {
 
 /// Run `case` with the Vivante back end up on the stand-in OSAL and a fresh
 /// `w` x `h` RGBA8888 context; both knobs are put back to 0 at the end.
-fn on_gc7000<R>(w: u32, h: u32, owned_on: bool, case: impl FnOnce() -> R) -> R {
+fn on_gc7000<R>(w: u32, h: u32, case: impl FnOnce() -> R) -> R {
     with_platform(|p| {
         p.bump.clear();
         p.kicks.clear();
@@ -264,8 +262,6 @@ fn on_gc7000<R>(w: u32, h: u32, owned_on: bool, case: impl FnOnce() -> R) -> R {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
-        /* before any texture has storage; serial() keeps the tests apart */
-        yakogl::vivante::owned::set_enabled(owned_on);
         let c = yakogl::gl::context::gl_context_create(w, h);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -276,7 +272,6 @@ fn on_gc7000<R>(w: u32, h: u32, owned_on: bool, case: impl FnOnce() -> R) -> R {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
-    yakogl::vivante::owned::set_enabled(false);
     gc_debug_set_tiled_rt(0);
     gc_debug_set_depth_tpu(0);
     let faults = with_platform(|p| {
@@ -378,8 +373,8 @@ const ID_SCAN: u32 = 1 << 16;
 /// With `tiled_rt` and dtpu mode 1 set: an FBO of an RGBA8 colour texture and
 /// `depth`, a depth clear and a depth-tested quad, glFinish; then (for a
 /// depth texture) a quad into the window that samples it, glFinish.
-fn run(depth: Depth, tiled_rt: bool, owned_on: bool) -> Run {
-    on_gc7000(W, H, owned_on, || {
+fn run(depth: Depth, tiled_rt: bool) -> Run {
+    on_gc7000(W, H, || {
         gc_debug_set_tiled_rt(tiled_rt as i32);
         gc_debug_set_depth_tpu(DEPTH_TPU_D24X8);
         let mut dt = 0;
@@ -495,7 +490,7 @@ fn single_buffer(r: &Regs) -> u32 {
 #[test]
 fn a_sampled_owned_depth_texture_is_drawn_in_place_and_sampled_there() {
     let _g = serial();
-    let r = run(Depth::Texture, false, true);
+    let r = run(Depth::Texture, false);
     assert!(!r.depth_pass.is_empty(), "the depth pass drew");
     let quad = r.depth_pass.last().unwrap();
     assert!(super_tiled(quad), "the quad's depth texture is super-tiled");
@@ -509,31 +504,6 @@ fn a_sampled_owned_depth_texture_is_drawn_in_place_and_sampled_there() {
     assert_eq!(stride, depth_stride, "LINEAR_STRIDE is the PE's depth row stride");
 }
 
-/// DELETE WITH THE TWIN (retire-twin2): owned off, it pins the knob that
-/// moves the linear texture's shadow, which owned storage does not have.
-///
-/// The rig's control: with the tiled targets off the depth texture's pass is
-/// drawn LINEAR under SINGLE_BUFFER(1), and mode 1 samples it through the
-/// LINEAR D24X8 view of that surface (HALIGN 0). Only the knob moves it.
-#[test]
-fn the_tiled_knob_off_keeps_a_sampled_depth_linear() {
-    let _g = serial();
-    let off = run(Depth::Texture, false, false);
-    for (i, d) in off.depth_pass.iter().enumerate() {
-        assert!(!super_tiled(d), "depth pass draw {i}: knob off, a row-linear depth surface");
-        assert_eq!(single_buffer(d), 1, "depth pass draw {i}: knob off, no tiled shadow");
-    }
-    let quad = off.depth_pass.last().expect("the depth pass drew");
-    let (c0, c1, stride, lod0) = off.desc.expect("slot 0 has a descriptor at the sampling draw");
-    assert_eq!((c0 >> 13) & 0x1f, GC_TEX_FORMAT_D24X8);
-    assert_eq!((c0 >> 20) & 3, GC_TEX_ADDRESSING_LINEAR, "knob off: the LINEAR view");
-    assert_eq!((c1 >> 26) & 7, 0, "HALIGN 0: no super-tiled level");
-    assert_eq!(lod0, reg(quad, pe_pipe_depth_addr(0)));
-    assert_eq!(stride, reg(quad, GC_PE_DEPTH_STRIDE));
-    let on = run(Depth::Texture, true, false);
-    assert!(super_tiled(on.depth_pass.last().unwrap()), "the knob is live for a depth texture");
-}
-
 /// MOVED to owned storage (owned on, knob off). The control that the tiled
 /// targets are live in this rig: a depth renderbuffer in
 /// the same scene is drawn into a super-tiled depth surface under a tiled
@@ -541,7 +511,7 @@ fn the_tiled_knob_off_keeps_a_sampled_depth_linear() {
 #[test]
 fn a_depth_renderbuffer_goes_super_tiled_in_the_same_rig() {
     let _g = serial();
-    let r = run(Depth::Renderbuffer, false, true);
+    let r = run(Depth::Renderbuffer, false);
     let quad = r.depth_pass.last().expect("the depth pass drew");
     assert!(super_tiled(quad), "a depth renderbuffer's surface is super-tiled with gc_tiled_rt");
     assert_eq!(single_buffer(quad), 2, "under the tiled shadow");
@@ -560,7 +530,7 @@ fn a_depth_renderbuffer_goes_super_tiled_in_the_same_rig() {
 #[test]
 fn the_depth_view_refuses_a_super_tiled_plane() {
     let _g = serial();
-    let r = run(Depth::Renderbuffer, false, true);
+    let r = run(Depth::Renderbuffer, false);
     assert!(super_tiled(r.depth_pass.last().unwrap()), "the plane is super-tiled");
     assert!(
         r.rb_ids_answered.is_empty(),

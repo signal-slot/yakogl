@@ -2,8 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! Pure geometry of a GC7000 texture's 4x4-tiled layout: the bytes a texel
 //! takes, the layers a level holds, the level offsets and the second plane
-//! of a 128-bit texture. No device, no memory; moved out of `tiled_copy.rs`
-//! unchanged so it outlives the twin.
+//! of a 128-bit texture. No device, no memory.
 
 use super::tiled_texels::{align4, level_dims};
 pub use super::tiled_texels::{tiled_layout, volume_tiled_layout};

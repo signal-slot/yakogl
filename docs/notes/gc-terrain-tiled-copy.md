@@ -21,9 +21,12 @@ glmark2 (`SceneTerrain::update`) moves `uvOffset` of the height map's
 program every frame and renders the height map and then the normal map into
 their FBO textures again, before the draw whose vertex stage samples them.
 
-## Today: the tiled twin (owned storage off)
+## Before owned storage: the tiled twin
 
-`tiled_copy::prepare` -> `wanted_vs` tiles every plain 2D texture the vertex
+This section is history: `tiled_copy.rs` and the switch that chose between
+the twin and owned storage are deleted (issue #24, retire-twin).
+
+`tiled_copy::prepare` -> `wanted_vs` tiled every plain 2D texture the vertex
 stage samples. The copy is keyed by the storage's `content_gen` (a CPU
 write) and `target_kick` (a render into it), so it is kept while the
 texture is unchanged and made again after a write. Terrain renders into both
@@ -34,8 +37,8 @@ engine makes the copy in the stream (`rs_fits`, `emit_pending`), with no
 `tile_layer`), with a zero fill of the destination, a `cache_invd` of the
 source and a `cache_flush` of the copy.
 
-`tests/gc_tiled_copy_reuse.rs` pins that behaviour while owned storage is
-off.
+`tests/gc_tiled_copy_reuse.rs` pinned that behaviour; it went with the twin,
+and `tests/gc_tiled_storage_reuse.rs` holds its checks for owned storage.
 
 ## With owned storage: no copy
 
@@ -68,8 +71,9 @@ terrain frame with its renders into the maps, and the EGLImage refusal. The
 host OSAL runs no GPU, so whether the texture unit reads the tiles right is
 the Armadillo-X2's to show (plan #583's terrain session).
 
-Owned storage is behind `owned::enabled` until the item that deletes the
-twin turns it on (`gc-tiled-storage.md` section 5, retire-twin).
+Owned storage is the only storage of these textures: the twin and the
+`owned::enabled` switch are deleted (`gc-tiled-storage.md` section 5,
+retire-twin).
 
 ## Not done
 

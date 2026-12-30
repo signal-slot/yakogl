@@ -48,11 +48,11 @@ pub const WIDE_BPP: usize = 16;
 /// Where the second (B,A) plane of a 128-bit target starts in its two-plane
 /// image, `tw` pixels wide (a multiple of 4) and `h` tall: half-way, Mesa's
 /// `etna_resource_level_second_plane_offset`. Asked of
-/// [`super::tiled_copy::second_plane_offset`], the texture side's rule.
+/// [`super::tex_geom::second_plane_offset`], the texture side's rule.
 pub fn plane_offset(tw: u32, h: u32) -> usize {
     let t =
         crate::backend::GlesTextureBind { width: tw, height: h, layers: 1, ..crate::backend::GlesTextureBind::ZERO };
-    super::tiled_copy::second_plane_offset(&t, 0)
+    super::tex_geom::second_plane_offset(&t, 0)
 }
 
 /// Bytes of the two-plane image of a `tw` x `h` 128-bit target.

@@ -5,7 +5,7 @@
 //! in a place of its own, instead of being refused (issue #24, item
 //! owned-mrt; docs/notes/gc-tiled-storage.md section 2 row 10).
 //!
-//! With `vivante::owned::set_enabled(true)` every uncompressed 2D texture,
+//! On the GC7000 every uncompressed 2D texture,
 //! cube, 2D array and 3D texture is one TILED resource (16x4 padding).
 //! PE_LOGIC_OP SINGLE_BUFFER is one switch for every target of a draw and
 //! the 8-RT bank's RT_CONFIG has no tiled bit, so the pixel engine cannot
@@ -284,7 +284,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
         /* before any texture has storage, and for every test of this file */
-        owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -295,7 +294,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
-    owned::set_enabled(false);
     let faults = with_platform(|p| {
         p.model = None;
         /* leaked, not freed, as in gc_npot_repeat.rs: addresses keep counting up */

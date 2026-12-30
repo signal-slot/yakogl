@@ -2290,8 +2290,8 @@ fn a_descriptor_names_every_level_on_a_64_byte_boundary_at_one_stride() {
 
 /// GL_OES_texture_npot on the GC7000, glmark2 terrain's case: glGenerateMipmap
 /// of an 800x600 RGBA texture under this backend's table lays out its ten
-/// levels (800x600 down to 1x1) at the chain's one 800-texel pitch, each on
-/// a 64-byte boundary, and the descriptor of the complete, REPEAT-wrapped,
+/// levels (800x600 down to 1x1) as the owned TILED layout has them
+/// (owned.rs), and the descriptor of the complete, REPEAT-wrapped,
 /// LINEAR_MIPMAP_LINEAR texture names exactly those levels: SIZE 800x600,
 /// BASELOD 0..9, LOD_ADDR i = the GL core's level i, the sampler REPEAT on
 /// both axes with a linear mip filter.
@@ -2339,18 +2339,14 @@ fn a_generated_npot_chain_is_named_level_by_level() {
     let t = &rig._gl.ctx().objs().textures[name as usize];
     assert_eq!(rig._gl.error(), GL_NO_ERROR, "glGenerateMipmap of 800x600");
     assert_eq!((t.chain_levels, t.levels, t.level_defined, t.level_bad), (10, 10, 0x3ff, 0));
-    assert_eq!(t.level_pitch(1), 800, "one pitch for the chain");
-    /* level i starts after the rows of the levels above it, 3200 bytes each
-     * (a multiple of 64, so no padding) */
-    let heights = [600u32, 300, 150, 75, 37, 18, 9, 4, 2, 1];
-    let mut rows = 0;
-    for (i, lh) in heights.iter().enumerate() {
-        assert_eq!(t.level_off[i], rows * 3200, "level {i}");
-        assert_eq!((h >> i).max(1), *lh);
-        rows += lh;
+    /* the storage is the back end's own (owned.rs): level i is where its
+     * layout has it */
+    let l = crate::vivante::owned::layout_of(GLES_TEXTYPE_2D, t.texfmt, w, h, 1, 10).expect("an owned 2D layout");
+    for i in 0..10 {
+        assert_eq!(t.level_off[i], l.level[i].off, "level {i}");
     }
     let b = crate::gl::draw::texture_bind_2d(t);
-    assert_eq!((b.mip_levels, b.mip_filter, b.stride_texels), (10, 2, 800));
+    assert_eq!((b.mip_levels, b.mip_filter, b.owned), (10, 2, crate::backend::GLES_TEXBIND_OWNED));
     let mut d = rig.draw(3);
     d.num_textures = 1;
     d.textures[0] = b;
@@ -2464,189 +2460,6 @@ fn gpu_bytes(gpu: u64, n: usize) -> Vec<u8> {
     })
 }
 
-#[test]
-fn a_mipmapped_cube_is_sampled_from_a_tiled_copy_of_its_faces() {
-    /* gl_test 113 on the i.MX8MP: the texture unit steps from face to face by
-     * the level's 4x4-tile-padded size whatever the addressing mode, so a
-     * mipmapped cube is sampled from a tiled copy (tiled_copy.rs). Every
-     * LOD_ADDR names the copy's level, SLICE is level 0's padded face, the
-     * addressing is TILED, and each texel sits in its tile. */
-    let rig = Rig::new();
-    let (_mem, t) = linear_cube(0);
-    let mut d = rig.draw(3);
-    d.num_textures = 1;
-    d.textures[0] = t;
-    let s = rig.submit(&d);
-    let desc = s.descriptor(0);
-
-    assert_eq!(
-        (desc[GC_TEXDESC_CONFIG0 as usize / 4] >> 20) & 0x3,
-        GC_TEX_ADDRESSING_TILED,
-        "CONFIG0 0x{:08x}",
-        desc[GC_TEXDESC_CONFIG0 as usize / 4]
-    );
-    assert_eq!(desc[GC_TEXDESC_SLICE as usize / 4], 16 * 16 * 4, "level 0's face");
-    assert_eq!(desc[GC_TEXDESC_LINEAR_STRIDE as usize / 4], 16 * 4);
-    let lod = |i: u32| desc[texdesc_lod_addr(i) as usize / 4] as u64;
-    assert_ne!(lod(0), t.base_gpu, "the copy, not the GL core's storage");
-    let face = [1024u64, 256, 64, 64, 64];
-    let copy = gpu_bytes(lod(0), 8832);
-    for l in 0..5u32 {
-        assert_eq!(lod(l), lod(0) + [0, 6144, 7680, 8064, 8448][l as usize], "level {l}");
-        let lw = 16u32 >> l;
-        let tw = lw.next_multiple_of(4);
-        for k in 0..6u32 {
-            for y in 0..lw {
-                for x in 0..lw {
-                    let tile = (y / 4) * (tw / 4) + x / 4;
-                    let at = (lod(l) - lod(0) + k as u64 * face[l as usize]) as usize
-                        + ((tile * 16 + (y % 4) * 4 + x % 4) * 4) as usize;
-                    let v = u32::from_le_bytes(copy[at..at + 4].try_into().unwrap());
-                    assert_eq!(v, k << 24 | l << 16 | y << 8 | x, "level {l} face {k} ({x}, {y})");
-                }
-            }
-        }
-    }
-}
-
-#[test]
-fn the_tiled_copy_is_rebuilt_when_the_texels_change_and_only_then() {
-    let rig = Rig::new();
-    let (mut mem, t) = linear_cube(0);
-    let mut d = rig.draw(3);
-    d.num_textures = 1;
-    d.textures[0] = t;
-    /* two frames first: the second opens the other frame of the pair */
-    let first = rig.submit(&d).descriptor(0)[texdesc_lod_addr(0) as usize / 4];
-    let again = rig.submit(&d).descriptor(0)[texdesc_lod_addr(0) as usize / 4];
-    assert_eq!(again, first, "the same texels: the same copy");
-    let live = with_platform(|p| p.allocs.len());
-    assert_eq!(rig.submit(&d).descriptor(0)[texdesc_lod_addr(0) as usize / 4], first);
-    assert_eq!(with_platform(|p| p.allocs.len()), live, "and nothing new allocated");
-
-    /* a CPU write (the GL core bumps content_gen) */
-    mem[0] = 0xdead_beef;
-    d.textures[0].content_gen += 1;
-    let lod0 = rig.submit(&d).descriptor(0)[texdesc_lod_addr(0) as usize / 4] as u64;
-    let v = u32::from_le_bytes(gpu_bytes(lod0, 4)[..].try_into().unwrap());
-    assert_eq!(v, 0xdead_beef, "the new texels are in the copy the draw samples");
-    assert_eq!(with_platform(|p| p.allocs.len()), live, "the stale copy was freed, not kept");
-}
-
-#[test]
-fn a_render_into_the_cube_still_in_the_open_frame_is_finished_before_the_copy() {
-    /* the copy is read from memory by the CPU: a draw into the cube recorded
-     * in the open frame has not written it yet, so the frame goes first */
-    let rig = Rig::new();
-    let (_mem, t) = linear_cube(0);
-    let plain = rig.draw(3);
-    // SAFETY: `plain` is a live draw for the length of the call.
-    assert_eq!(unsafe { gc_draw(&plain) }, 0);
-    assert_eq!(rig.kicks(), 0);
-    let mut d = rig.draw(3);
-    d.num_textures = 1;
-    d.textures[0] = t;
-    d.textures[0].target_kick = gc_kick_id(); /* the open frame renders into it */
-    // SAFETY: as above.
-    assert_eq!(unsafe { gc_draw(&d) }, 0);
-    assert_eq!(rig.kicks(), 1, "the open frame was submitted and waited for first");
-    assert_eq!(gc_flush(), 0);
-    assert_eq!(rig.kicks(), 2);
-
-    /* a render into it by a kick that has completed needs no wait */
-    d.textures[0].target_kick = gc_kick_id() - 1;
-    d.textures[0].content_gen += 1;
-    // SAFETY: as above.
-    assert_eq!(unsafe { gc_draw(&d) }, 0);
-    assert_eq!(rig.kicks(), 2);
-    assert_eq!(gc_flush(), 0);
-    assert!(rig.faults().is_empty());
-}
-
-/// A one-level cube whose faces are not whole 4x4 tiles is sampled from the
-/// tiled copy too: the texture unit steps faces by align4(w) * align4(h)
-/// texels and the GL core stores one as stride * h, which for a 6x5 face is
-/// 6 * 5 against 8 * 8 (dEQP filtering.cube's *_npot on the i.MX8MP).
-/// The copies hold at most a budget of GPU memory between them: making a new
-/// one frees the least recently used idle ones first, so a run of large
-/// mipmapped cubes does not leave every one of them allocated (dEQP
-/// texture.size.cube.512x512_rgba4444_mipmap ended the i.MX8MP run).
-#[test]
-fn the_tiled_copies_stay_under_their_memory_budget() {
-    let rig = Rig::new();
-    let live_bytes = || with_platform(|p| p.allocs.values().map(|a| a.size).sum::<usize>());
-    let base = live_bytes();
-    /* 256x256 RGBA8 cubes, 9 levels: ~2 MiB each, copy included */
-    let n = 256u32;
-    let mut mems = std::vec::Vec::new();
-    for k in 0..12u64 {
-        let Some((_, _, bytes, pitch)) = crate::gl::texture::chain_layout(
-            n,
-            n,
-            6,
-            4,
-            false,
-            yakogl_backend_vivante.mip_level_align,
-            !yakogl_backend_vivante.native_layered_textures,
-        ) else {
-            panic!("a 256 cube lays out");
-        };
-        let mem = vec![0u32; bytes as usize / 4];
-        let mut t = bind(GC_HEAP_DATA + 0x100_0000 * (k + 1), n, n, 9);
-        t.type_ = GLES_TEXTYPE_CUBE;
-        t.layers = 6;
-        t.stride_texels = pitch;
-        t.bytes = bytes;
-        t.cpu = mem.as_ptr() as *const c_void;
-        mems.push(mem);
-        let mut d = rig.draw(3);
-        d.num_textures = 1;
-        d.textures[0] = t;
-        let _ = rig.submit(&d);
-    }
-    let held = live_bytes() - base;
-    assert!(held <= 16 << 20, "the copies hold {held} bytes, over the 16 MiB budget");
-    assert!(rig.faults().is_empty());
-}
-
-#[test]
-fn a_one_level_npot_cube_is_sampled_from_the_tiled_copy() {
-    let rig = Rig::new();
-    let (w, h) = (6u32, 5u32);
-    let mut mem = vec![0u32; (w * h * 6) as usize];
-    for k in 0..6u32 {
-        for y in 0..h {
-            for x in 0..w {
-                mem[((k * h + y) * w + x) as usize] = k << 24 | y << 8 | x;
-            }
-        }
-    }
-    let mut t = bind(GC_HEAP_DATA + 0x80_0000, w, h, 1);
-    t.type_ = GLES_TEXTYPE_CUBE;
-    t.layers = 6;
-    t.stride_texels = w;
-    t.bytes = w * h * 6 * 4;
-    t.cpu = mem.as_ptr() as *const c_void;
-    let mut d = rig.draw(3);
-    d.num_textures = 1;
-    d.textures[0] = t;
-    let desc = rig.submit(&d).descriptor(0);
-    assert_eq!((desc[GC_TEXDESC_CONFIG0 as usize / 4] >> 20) & 0x3, GC_TEX_ADDRESSING_TILED);
-    assert_eq!(desc[GC_TEXDESC_SLICE as usize / 4], 8 * 8 * 4, "a face is two tiles by two");
-    let lod0 = desc[texdesc_lod_addr(0) as usize / 4] as u64;
-    assert_ne!(lod0, t.base_gpu, "the copy, not the storage");
-    let copy = gpu_bytes(lod0, 6 * 8 * 8 * 4);
-    for k in 0..6u32 {
-        for y in 0..h {
-            for x in 0..w {
-                let at = (k * 256) as usize + ((((y / 4) * 2 + x / 4) * 16 + (y % 4) * 4 + x % 4) * 4) as usize;
-                let v = u32::from_le_bytes(copy[at..at + 4].try_into().unwrap());
-                assert_eq!(v, k << 24 | y << 8 | x, "face {k} ({x}, {y})");
-            }
-        }
-    }
-}
-
 /// The surface cache reads the GL core's identity fields (9fed3d5a): two
 /// draws into one colour target with different depth objects get different
 /// surfaces, the same object gets its own back.
@@ -2692,179 +2505,26 @@ fn a_one_level_cube_and_a_mipmapped_2d_texture_are_sampled_as_they_are() {
     }
 }
 
-/// A mipmapped 2D texture the VERTEX stage samples is read from a tiled
-/// copy (Mesa's layout for every sampler; golden mode 26), and the same
-/// texture in the fragment stage alone keeps its linear storage.
-#[test]
-fn a_vertex_stage_2d_texture_is_sampled_from_a_tiled_copy() {
-    let rig = Rig::new();
-    let (mem2d, mut t) = linear_cube(0);
-    t.type_ = GLES_TEXTYPE_2D;
-    t.layers = 1;
-    t.cpu = mem2d.as_ptr() as *const c_void;
-    let addressing = |desc: &[u32]| (desc[GC_TEXDESC_CONFIG0 as usize / 4] >> 20) & 0x3;
-    let lod0 = |desc: &[u32]| desc[texdesc_lod_addr(0) as usize / 4] as u64;
-    let vs_draw = || {
-        let mut d = rig.draw(3);
-        d.num_vs_textures = 1;
-        d.vs_textures[0] = t;
-        d
-    };
-
-    let mut fs = rig.draw(3);
-    fs.num_textures = 1;
-    fs.textures[0] = t;
-    let fs_only = rig.submit(&fs).descriptor(0);
-    assert_eq!(
-        (addressing(&fs_only), lod0(&fs_only)),
-        (GC_TEX_ADDRESSING_LINEAR, t.base_gpu),
-        "fragment stage only: no copy is made for it"
-    );
-    let on = rig.submit(&vs_draw()).descriptor(0);
-    assert_eq!(addressing(&on), GC_TEX_ADDRESSING_TILED, "CONFIG0 0x{:08x}", on[GC_TEXDESC_CONFIG0 as usize / 4]);
-    assert_ne!(lod0(&on), t.base_gpu, "vertex stage: the copy");
-    /* level 0 of the copy holds texel (x, y) in its 4x4 tile: 16 wide is
-     * four tiles across */
-    let copy = gpu_bytes(lod0(&on), 16 * 16 * 4);
-    for (x, y) in [(0u32, 0u32), (5, 6), (15, 15)] {
-        let tile = (y / 4) * 4 + x / 4;
-        let at = ((tile * 16 + (y % 4) * 4 + x % 4) * 4) as usize;
-        assert_eq!(u32::from_le_bytes(copy[at..at + 4].try_into().unwrap()), y << 8 | x, "({x}, {y})");
-    }
-}
-
-/// An RGBA16F 8x8 texture with its bytes, as gl_test 44's render target is:
-/// texel (x, y) holds the halves (x, y, salt, 0x3c00).
-fn half_texture(gpu: u64, salt: u16) -> (Vec<u16>, GlesTextureBind) {
-    let (w, h) = (8u32, 8u32);
-    let mut mem = vec![0u16; (w * h * 4) as usize];
-    for y in 0..h {
-        for x in 0..w {
-            let at = ((y * w + x) * 4) as usize;
-            mem[at..at + 4].copy_from_slice(&[x as u16, y as u16, salt, 0x3c00]);
-        }
-    }
-    let mut t = bind(gpu, w, h, 1);
-    t.format = GLES_TEXFMT_RGBA16F;
-    t.bytes = w * h * 8;
-    t.cpu = mem.as_ptr() as *const c_void;
-    (mem, t)
-}
-
-/// A texture with 64-bit texels is sampled from a tiled copy at a page
-/// boundary, never from its linear storage, in the fragment stage too: on
-/// the i.MX8MP the texture unit misread a LINEAR RGBA16F texture at a
-/// 64-byte-aligned base (its first 64 bytes as 0, the edge texels of other
-/// rows at a 64-byte stride; gl_test 44, #6), and Mesa samples such a
-/// texture only TILED in a page-aligned buffer. The OSAL here hands out
-/// addresses 64 bytes past a page, as the GC7000 one can.
-#[test]
-fn an_rgba16f_texture_is_sampled_tiled_from_a_page() {
-    let rig = Rig::new();
-    with_platform(|p| p.off_page = true);
-    let (mem, t) = half_texture(GC_HEAP_DATA + 0x80_0040, 7);
-    let mut d = rig.draw(3);
-    d.num_textures = 1;
-    d.textures[0] = t;
-    let desc = rig.submit(&d).descriptor(0);
-    let c0 = desc[GC_TEXDESC_CONFIG0 as usize / 4];
-    let lod0 = desc[texdesc_lod_addr(0) as usize / 4] as u64;
-
-    assert_eq!((c0 >> 20) & 0x3, GC_TEX_ADDRESSING_TILED, "CONFIG0 0x{c0:08x}");
-    assert_ne!(lod0, t.base_gpu, "the copy, not the GL core's storage");
-    assert_eq!(lod0 % 4096, 0, "the copy starts on a page: 0x{lod0:x}");
-    assert_eq!(desc[GC_TEXDESC_LINEAR_STRIDE as usize / 4], 8 * 8, "a level-0 row of 8 texels of 8 bytes");
-    assert_eq!(desc[GC_TEXDESC_SLICE as usize / 4], 8 * 8 * 8);
-    /* every texel in its 4x4 tile, all eight bytes */
-    let copy = gpu_bytes(lod0, 8 * 8 * 8);
-    for y in 0..8u32 {
-        for x in 0..8u32 {
-            let tile = (y / 4) * 2 + x / 4;
-            let at = ((tile * 16 + (y % 4) * 4 + x % 4) * 8) as usize;
-            let src = ((y * 8 + x) * 4) as usize;
-            let got: Vec<u16> = copy[at..at + 8].chunks(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect();
-            assert_eq!(got, mem[src..src + 4], "texel ({x}, {y})");
-        }
-    }
-    assert!(rig.faults().is_empty(), "{:?}", rig.faults());
-
-    /* an RGBA8 texture at the same kind of address keeps its linear storage */
-    let rgba = vec![0u32; 64];
-    let mut t8 = bind(GC_HEAP_DATA + 0x90_0040, 8, 8, 1);
-    t8.cpu = rgba.as_ptr() as *const c_void;
-    d.textures[0] = t8;
-    let desc = rig.submit(&d).descriptor(0);
-    assert_eq!((desc[GC_TEXDESC_CONFIG0 as usize / 4] >> 20) & 0x3, GC_TEX_ADDRESSING_LINEAR);
-    assert_eq!(desc[texdesc_lod_addr(0) as usize / 4] as u64, t8.base_gpu);
-}
-
-/// gl_test 44's round trip through the mock backend: a clear and a draw into
-/// an RGBA16F texture, each followed by a draw sampling it. A render into the
-/// texture still in the open frame is submitted and finished before the copy
-/// is read from memory, and each render's texels are what the next draw
-/// samples -- the copy is rebuilt from the storage, not kept.
-#[test]
-fn a_render_into_an_rgba16f_texture_reaches_the_draw_that_samples_it() {
-    let rig = Rig::new();
-    let (mut mem, t) = half_texture(GC_HEAP_DATA + 0x80_0000, 1);
-    let sample = |t: GlesTextureBind| {
-        let mut d = rig.draw(3);
-        d.num_textures = 1;
-        d.textures[0] = t;
-        d
-    };
-    let texel0 = |s: &Stream| {
-        let lod0 = s.descriptor(0)[texdesc_lod_addr(0) as usize / 4] as u64;
-        let b = gpu_bytes(lod0, 8);
-        [0, 2, 4, 6].map(|i| u16::from_le_bytes([b[i], b[i + 1]]))
-    };
-
-    /* the "clear" is a render into it in the open frame */
-    let mut into = rig.draw(3);
-    into.target_gpu = t.base_gpu;
-    into.target_format = GLES_SURF_RGBA16F;
-    into.targets[0] = GlesDrawTarget { gpu: t.base_gpu, w: 8, h: 8, format: GLES_SURF_RGBA16F, out_shift: 0 };
-    into.target_w = 8;
-    into.target_h = 8;
-    into.viewport = [0, 0, 8, 8];
-    // SAFETY: `into` is a live draw for the length of the call.
-    assert_eq!(unsafe { gc_draw(&into) }, 0);
-    let kicks = rig.kicks();
-    /* what the PE would have written: 2.0, 0.5, 0.25, 1.0 */
-    mem[..4].copy_from_slice(&[0x4000, 0x3800, 0x3400, 0x3c00]);
-    let mut tc = t;
-    tc.target_kick = gc_kick_id();
-    let s = rig.submit(&sample(tc));
-    assert!(rig.kicks() > kicks, "the render into the texture was submitted before the copy");
-    assert_eq!(texel0(&s), [0x4000, 0x3800, 0x3400, 0x3c00], "the clear's texel is sampled");
-
-    /* a draw into it, by a kick that has completed */
-    mem[..4].copy_from_slice(&[0x2c00, 0x3b00, 0x2c00, 0x3c00]);
-    tc.target_kick = gc_kick_id() - 1;
-    let s = rig.submit(&sample(tc));
-    assert_eq!(texel0(&s), [0x2c00, 0x3b00, 0x2c00, 0x3c00], "the draw's texel, not the clear's");
-    assert!(rig.faults().is_empty(), "{:?}", rig.faults());
-}
-
 /* ---- 128-bit textures: two G32R32 planes and a companion slot ----------- */
 
-/// An 8x8 texture of 128-bit texels: texel (x, y) holds the words
-/// (x, y, salt, 0x3f80_0000 + x).
-fn wide128_texture(gpu: u64, format: u8, salt: u32) -> (Vec<u32>, GlesTextureBind) {
-    let (w, h) = (8u32, 8u32);
-    let mut mem = vec![0u32; (w * h * 4) as usize];
-    for y in 0..h {
-        for x in 0..w {
-            let at = ((y * w + x) * 4) as usize;
-            mem[at..at + 4].copy_from_slice(&[x, y, salt, 0x3f80_0000 + x]);
-        }
-    }
-    let mut t = bind(gpu, w, h, 1);
+/// An 8x8 texture of 128-bit texels in storage the back end owns
+/// (owned.rs): two planes of 16x8 G32R32 texels, the second
+/// [`WIDE128_PLANE`] bytes after the first.
+fn wide128_texture(gpu: u64, format: u8) -> (Vec<u32>, GlesTextureBind) {
+    let l = crate::vivante::owned::layout_of(GLES_TEXTYPE_2D, format, 8, 8, 1, 1).expect("an owned 128-bit layout");
+    assert_eq!(l.second_plane_offset(0), Some(WIDE128_PLANE));
+    let mem = vec![0u32; l.bytes as usize / 4];
+    let mut t = bind(gpu, 8, 8, 1);
     t.format = format;
-    t.bytes = w * h * 16;
+    t.bytes = l.bytes;
     t.cpu = mem.as_ptr() as *const c_void;
+    t.owned = crate::backend::GLES_TEXBIND_OWNED;
     (mem, t)
 }
+
+/// One plane of [`wide128_texture`]'s level: 8 rows of 16 padded texels of
+/// 8 bytes.
+const WIDE128_PLANE: u32 = 16 * 8 * 8;
 
 /// The sampler registers of one slot, as the stream left them.
 fn sampler_regs(s: &Stream, slot: u32) -> [u32; 7] {
@@ -2893,7 +2553,7 @@ fn a_128_bit_texture_in_the_mask_builds_a_descriptor_pair_with_a_companion() {
         (GLES_TEXFMT_RGBA32I, GC_TEX_FORMAT_EXT_G32R32I),
     ] {
         assert_ne!(GC_SAMPLED_TEXFMTS & crate::backend::gles_texfmt_bit(format), 0, "{format}: sampled");
-        let (_mem, t) = wide128_texture(GC_HEAP_DATA + 0x80_0040, format, 3);
+        let (_mem, t) = wide128_texture(GC_HEAP_DATA + 0x80_0000, format);
         let mut d = rig.draw(3);
         d.num_textures = 1;
         d.textures[0] = t;
@@ -2907,7 +2567,8 @@ fn a_128_bit_texture_in_the_mask_builds_a_descriptor_pair_with_a_companion() {
         for p in [&p0, &p1] {
             assert_eq!(p[GC_TEXDESC_CONFIG1 as usize / 4] & 0x3f, ext, "{format}: a G32R32 plane");
         }
-        assert_eq!(lod(&p1), lod(&p0) + 8 * 8 * 8, "{format}: the companion is plane 1");
+        assert_eq!(lod(&p0), t.base_gpu, "{format}: the storage itself");
+        assert_eq!(lod(&p1), lod(&p0) + u64::from(WIDE128_PLANE), "{format}: the companion is plane 1");
         assert_eq!(s.descriptor(2)[GC_TEXDESC_SIZE as usize / 4], texdesc_size_width(2) | texdesc_size_height(2));
         assert_eq!(s.writes(nte_descriptor_addr(3)).1, 0, "{format}: nothing past the vertex sampler");
     }
@@ -2920,12 +2581,12 @@ fn a_128_bit_texture_in_the_mask_builds_a_descriptor_pair_with_a_companion() {
 /// TEXTURE_FORMAT_EXT_G32R32F, TILED, every descriptor word the same but the
 /// level addresses, the second half-way into the level; the same sampler
 /// state in both; the vertex stage after the companion; one invalidate each.
-/// The copy holds each texel's R,G in plane 0 and B,A in plane 1, at a page.
+/// The planes are the owned storage's own (tests/es3_wide128_planes_gc.rs
+/// checks their texels).
 #[test]
 fn a_sampled_rgba32f_texture_is_two_g32r32_planes_at_a_slot_and_its_companion() {
     let rig = Rig::new();
-    with_platform(|p| p.off_page = true);
-    let (mem, mut t) = wide128_texture(GC_HEAP_DATA + 0x80_0040, GLES_TEXFMT_RGBA32F, 7);
+    let (_mem, mut t) = wide128_texture(GC_HEAP_DATA + 0x80_0000, GLES_TEXFMT_RGBA32F);
     t.linear_filter = 1;
     t.wrap_s = GLES_WRAP_MIRRORED_REPEAT;
     let mut d = rig.draw(3);
@@ -2942,11 +2603,11 @@ fn a_sampled_rgba32f_texture_is_two_g32r32_planes_at_a_slot_and_its_companion() 
     assert_eq!((c0 >> 20) & 3, GC_TEX_ADDRESSING_TILED, "CONFIG0 0x{c0:08x}");
     assert_eq!((c0 >> 13) & 0x1f, 0, "no CONFIG0 format");
     assert_eq!(p0[GC_TEXDESC_CONFIG1 as usize / 4] & 0x3f, GC_TEX_FORMAT_EXT_G32R32F);
-    assert_eq!(p0[GC_TEXDESC_LINEAR_STRIDE as usize / 4], 8 * 8, "a row of 8 G32R32 texels");
-    assert_eq!(p0[GC_TEXDESC_SLICE as usize / 4], 8 * 8 * 8, "one plane's layer");
+    assert_eq!(p0[GC_TEXDESC_LINEAR_STRIDE as usize / 4], 16 * 8, "a padded row of 16 G32R32 texels");
+    assert_eq!(p0[GC_TEXDESC_SLICE as usize / 4], WIDE128_PLANE, "one plane's layer");
     let lod = |p: &[u32]| p[texdesc_lod_addr(0) as usize / 4] as u64;
-    assert_eq!(lod(&p0) % 4096, 0, "the copy starts on a page: 0x{:x}", lod(&p0));
-    assert_eq!(lod(&p1), lod(&p0) + 8 * 8 * 8, "plane 1 half-way into the level");
+    assert_eq!(lod(&p0), t.base_gpu, "the storage itself, no copy");
+    assert_eq!(lod(&p1), lod(&p0) + u64::from(WIDE128_PLANE), "plane 1 half-way into the level");
     for (i, (a, b)) in p0.iter().zip(&p1).enumerate() {
         if i != texdesc_lod_addr(0) as usize / 4 {
             assert_eq!(a, b, "descriptor word {i}: the companion is a copy");
@@ -2965,16 +2626,6 @@ fn a_sampled_rgba32f_texture_is_two_g32r32_planes_at_a_slot_and_its_companion() 
     invalidated.sort_unstable();
     assert_eq!(invalidated, [0, 1, 2], "each slot once");
 
-    let (rg, ba) = (gpu_bytes(lod(&p0), 8 * 8 * 8), gpu_bytes(lod(&p1), 8 * 8 * 8));
-    let word = |b: &[u8], i: usize| u32::from_le_bytes(b[i * 4..i * 4 + 4].try_into().unwrap());
-    for y in 0..8u32 {
-        for x in 0..8u32 {
-            let at = (((y / 4) * 2 + x / 4) * 16 + (y % 4) * 4 + x % 4) as usize * 2;
-            let src = ((y * 8 + x) * 4) as usize;
-            assert_eq!([word(&rg, at), word(&rg, at + 1)], mem[src..src + 2], "R,G of ({x}, {y})");
-            assert_eq!([word(&ba, at), word(&ba, at + 1)], mem[src + 2..src + 4], "B,A of ({x}, {y})");
-        }
-    }
     assert!(rig.faults().is_empty(), "{:?}", rig.faults());
 }
 
@@ -2986,9 +2637,9 @@ fn a_sampled_rgba32f_texture_is_two_g32r32_planes_at_a_slot_and_its_companion() 
 #[test]
 fn integer_pairs_take_g32r32i_and_companions_follow_each_stages_own_slots() {
     let rig = Rig::new();
-    let (_m0, mut a) = wide128_texture(GC_HEAP_DATA + 0x80_0000, GLES_TEXFMT_RGBA32I, 1);
-    let (_m1, mut b) = wide128_texture(GC_HEAP_DATA + 0x90_0000, GLES_TEXFMT_RGBA32UI, 2);
-    let (_m2, mut v) = wide128_texture(GC_HEAP_DATA + 0xa0_0000, GLES_TEXFMT_RGBA32UI, 3);
+    let (_m0, mut a) = wide128_texture(GC_HEAP_DATA + 0x80_0000, GLES_TEXFMT_RGBA32I);
+    let (_m1, mut b) = wide128_texture(GC_HEAP_DATA + 0x90_0000, GLES_TEXFMT_RGBA32UI);
+    let (_m2, mut v) = wide128_texture(GC_HEAP_DATA + 0xa0_0000, GLES_TEXFMT_RGBA32UI);
     a.unit = 2;
     b.unit = 0;
     let mut plain = bind(rig.vbo.gpu, 4, 4, 1);
@@ -3013,7 +2664,7 @@ fn integer_pairs_take_g32r32i_and_companions_follow_each_stages_own_slots() {
             assert_eq!(p[GC_TEXDESC_CONFIG2 as usize / 4], GC_TEXDESC_CONFIG2_BASE, "slot {slot}: no sign bit");
         }
         let lod = |p: &[u32]| p[texdesc_lod_addr(0) as usize / 4];
-        assert_eq!(lod(&p1), lod(&p0) + 8 * 8 * 8, "slot {slot}: its companion {companion} is its plane 1");
+        assert_eq!(lod(&p1), lod(&p0) + WIDE128_PLANE, "slot {slot}: its companion {companion} is its plane 1");
         assert_eq!(sampler_regs(&s, slot)[..6], sampler_regs(&s, companion)[..6], "slot {slot}");
     }
     assert_eq!(s.writes(nte_descriptor_addr(8)).1, 0, "nothing past the last companion");
@@ -3112,14 +2763,12 @@ fn an_etc1_chain_is_addressed_tiled_at_the_gl_cores_level_offsets() {
 }
 
 #[test]
-fn an_etc1_cube_is_sampled_where_the_gl_core_put_it_not_from_a_tiled_copy() {
+fn an_etc1_cube_is_sampled_where_the_gl_core_put_it() {
     /* 8x8 ETC1 cube, four levels: six 2x2-block faces (192 bytes), then six
      * single blocks per level at 192, 256, 320 (by hand; gl/texture.rs pins
      * the same in etc1_cube_faces_and_levels_are_stored_level_by_level). A
      * face is a block grid, which is the texture unit's padded face step, so
-     * the storage is sampled as it is: the tiled copy moves 4-byte texels
-     * and would have scrambled the blocks (gles_texfmt_bytes answers 4 for a
-     * block format). */
+     * the storage is sampled as it is. */
     let rig = Rig::new();
     let mem = vec![0u8; 512];
     let mut d = rig.draw(3);
@@ -5680,7 +5329,7 @@ fn a_query_out_of_slots_answers_some_passed() {
 
 /* ---- glGenerateMipmap on the GPU (mipmap.rs) ---------------------------- */
 
-use super::super::{mipmap, tiled_copy};
+use super::super::mipmap;
 
 /// The chain layout the mipmap quads write is the GL core's, size for size
 /// (`gl::texture::chain_layout_npot` with this backend's flags: every level
@@ -5818,41 +5467,13 @@ fn the_source_level_is_bound_in_the_pixel_engines_order_for_either_storage_order
     assert!(rig.faults().is_empty());
 }
 
-/// A GPU-made chain rewrites the storage behind the GL core's stamps: the
-/// tiled copies of that storage (a texture the vertex stage samples) are
-/// stale from the moment the chain is asked for -- freed, or kept but never
-/// matched while a kick still samples them -- and a copy made after it
-/// waits for the chain's kicks, which `chain_kick_pending` names.
+/// A GPU-made chain rewrites the storage behind the GL core's stamps: a CPU
+/// read of the storage made after it waits for the chain's kicks, which
+/// `chain_kick_pending` names.
 #[test]
-fn a_gpu_made_chain_stales_the_tiled_copies_of_its_storage_and_names_its_kicks() {
+fn a_gpu_made_chain_names_its_kicks() {
     let rig = Rig::new();
-    let texels = vec![0x8040_20ffu32; 64 * 64];
     let base = rig.vbo.gpu;
-    let mut t = mip_bind(base, 4, 4, 1);
-    t.cpu = texels.as_ptr() as *const c_void;
-    let mut d = rig.draw(3);
-    d.num_vs_textures = 1;
-    d.vs_textures[0] = t;
-    // SAFETY: `d` is live.
-    assert_eq!(unsafe { gc_draw(&d) }, 0);
-    assert_eq!(gc_flush(), 0);
-    let kick = gc_kick_id() - 1;
-    assert!(tiled_copy::lookup(&t, kick).is_some(), "the vertex-sampled texture has its copy");
-
-    /* no kick still samples it: the copy goes */
-    tiled_copy::storage_rewritten(base, |_| false);
-    assert!(tiled_copy::lookup(&t, kick).is_none(), "the copy is gone");
-
-    /* a kick still samples it: the copy stays, but is never matched */
-    // SAFETY: `d` is live.
-    assert_eq!(unsafe { gc_draw(&d) }, 0);
-    assert_eq!(gc_flush(), 0);
-    let sampling = gc_kick_id() - 1;
-    assert!(tiled_copy::lookup(&t, sampling).is_some());
-    tiled_copy::storage_rewritten(base, |k| k == sampling);
-    assert!(tiled_copy::lookup(&t, sampling).is_none(), "stale: not matched");
-
-    /* the chain's kicks are named for a later copy to wait for */
     assert!(!mipmap::chain_kick_pending(base, &|_| true), "no chain yet");
     let b = mip_bind(base, 64, 64, 7);
     assert_eq!(generate(&b, 7), 1);

@@ -200,7 +200,7 @@ yakogl/
                                 yakogl-precompile --internal), the FFI to the driver's command
                                 generators; ffi_layout_check.c pins it; hooks.rs answers what the GL
                                 core asks outside the table; build.rs compiles the csbgen packers
-  src/vivante/{backend,shader,texture,cmd,regs,state,kick,internal,ds_cache,tiled_copy,tiled_rt,early_z}.rs
+  src/vivante/{backend,shader,texture,cmd,regs,state,kick,internal,ds_cache,owned,tiled_rt,early_z}.rs
                                 `yakogl-vivante`, the i.MX8MP's GC7000 backend (cargo feature
                                 gpu-vivante; lib.rs, mod.rs is `yakogl::vivante`, hooks.rs
                                 answers what the GL core asks outside the table);

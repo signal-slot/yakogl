@@ -256,7 +256,6 @@ fn on_gc7000(closed: bool, case: impl FnOnce()) {
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
         /* owned tiled storage, before any texture has storage */
-        yakogl::vivante::owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -266,7 +265,6 @@ fn on_gc7000(closed: bool, case: impl FnOnce()) {
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
-        yakogl::vivante::owned::set_enabled(false);
     }
     TEST_HIDDEN_SAMPLED.store(0, Ordering::Relaxed);
     let faults = with_platform(|p| {

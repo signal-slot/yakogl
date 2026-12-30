@@ -16,15 +16,13 @@
 //! PE_DEPTH_CONFIG, PE_DEPTH_STRIDE, RA_EARLY_DEPTH and PE_MEM_CONFIG. Every
 //! bit that differs is named in [`EXPECTED`] with its reason, and the list is
 //! exact both ways: a bit that differs and is not listed fails, and so does a
-//! listed bit that no longer differs (the list is then stale). W7's colour
-//! tile status (the `TS_COLOR_*` words and `TS_MEM_CONFIG`) is compared on
-//! its own, in [`w7_knob_on_colour_tile_status_matches_mesas_but_compression`].
+//! listed bit that no longer differs (the list is then stale).
 //!
 //! How it runs: the real GL core and Vivante back end over a stand-in OSAL
 //! (the allocator and submit of tests/gc_tiled_rt.rs, without its model of
-//! the GPU), the knob set through `gc_debug_set_tiled_rt`. The knob-off run
-//! of the same draw is checked as well, so the test also says which of the
-//! golden's words the knob brings us to.
+//! the GPU). The texture is owned storage (issue #24): one TILED resource the
+//! draw renders into in place, so the draw is tiled with the
+//! `gc_debug_set_tiled_rt` knob off, which is how every case here runs.
 //!
 //! Built without `report-es2` (the library reports ES 3.0); nothing here
 //! depends on the report.
@@ -271,7 +269,7 @@ static QUAD: [f32; 16] = [-1.0, -1.0, 0.5, 1.0, 1.0, -1.0, 0.5, 1.0, -1.0, 1.0, 
 /// Draw cs_golden mode 30's frame on the stand-in OSAL with the knob as
 /// given, and return the registers at the draw of the one kick that holds a
 /// draw. The knob is put back to off.
-fn mode30(knob: bool, owned_on: bool) -> BTreeMap<u32, u32> {
+fn mode30(knob: bool) -> BTreeMap<u32, u32> {
     with_platform(|p| {
         p.bump.clear();
         p.kicks.clear();
@@ -282,8 +280,6 @@ fn mode30(knob: bool, owned_on: bool) -> BTreeMap<u32, u32> {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
-        /* before any texture has storage; SERIAL keeps the tests apart */
-        yakogl::vivante::owned::set_enabled(owned_on);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -338,7 +334,6 @@ fn mode30(knob: bool, owned_on: bool) -> BTreeMap<u32, u32> {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
-    yakogl::vivante::owned::set_enabled(false);
     gc_debug_set_tiled_rt(0);
     let faults = with_platform(|p| {
         /* leaked, not freed, as in gc_tiled_rt.rs: nothing still pointing at
@@ -417,7 +412,7 @@ fn expected_bits(reg: u32) -> u32 {
 fn knob_on_pe_ra_and_early_depth_words_match_mesas_but_the_listed_bits() {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let g = golden_at_draw();
-    let on = mode30(false, true);
+    let on = mode30(false);
     let mut wrong = Vec::new();
     for (reg, name) in COMPARED {
         let theirs = *g.get(&reg).unwrap_or_else(|| panic!("the golden writes no {name} before its draw"));
@@ -445,7 +440,7 @@ fn knob_on_pe_ra_and_early_depth_words_match_mesas_but_the_listed_bits() {
 fn knob_on_takes_mesas_tiled_layout_and_early_depth_fields() {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let g = golden_at_draw();
-    let on = mode30(false, true);
+    let on = mode30(false);
     let (ours, theirs) = (|r: u32| on[&r], |r: u32| g[&r]);
     let sb = |v: u32| (v >> 8) & 3;
     assert_eq!(sb(ours(GC_PE_LOGIC_OP)), 2, "SINGLE_BUFFER(2): a 32-bit target that is not linear");
@@ -457,69 +452,4 @@ fn knob_on_takes_mesas_tiled_layout_and_early_depth_fields() {
     assert_ne!(ours(GC_RA_EARLY_DEPTH) & GC_RA_EARLY_DEPTH_TEST_ENABLE, 0);
     assert_eq!(ours(GC_RA_EARLY_DEPTH) & GC_RA_EARLY_DEPTH_WRITE_DISABLE, 0);
     assert_eq!(ours(GC_PE_DEPTH_STRIDE), theirs(GC_PE_DEPTH_STRIDE), "a super-tiled depth's stride");
-}
-
-/// DELETE WITH THE TWIN (retire-twin2): owned off, it pins the linear 2D
-/// texture and its tiled shadow, which no run has once owned storage is on.
-///
-/// For the record of what the knob changes: with the knob off the same draw
-/// is linear and late, and differs from the golden in more than the listed
-/// bits (SINGLE_BUFFER, SUPER_TILED and EARLY_Z of the depth, the RA word).
-#[test]
-fn knob_off_is_further_from_mesa() {
-    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    let g = golden_at_draw();
-    let off = mode30(false, false);
-    assert_eq!((off[&GC_PE_LOGIC_OP] >> 8) & 3, 1, "knob off: linear, SINGLE_BUFFER(1)");
-    assert_eq!(off[&GC_PE_DEPTH_CONFIG] & (GC_PE_DEPTH_SUPER_TILED | GC_PE_DEPTH_EARLY_Z), 0);
-    assert_ne!(off[&GC_RA_EARLY_DEPTH], g[&GC_RA_EARLY_DEPTH], "knob off: late depth");
-    assert_eq!(off[&GC_PE_LOGIC_OP] & PE_LOGIC_OP_DITHER_MODE, 0, "no dither, knob off as on");
-    let extra: Vec<_> =
-        COMPARED.iter().filter(|(r, _)| (off[r] ^ g[r]) & !expected_bits(*r) != 0).map(|(_, n)| *n).collect();
-    assert!(extra.contains(&"PE_DEPTH_CONFIG") && extra.contains(&"RA_EARLY_DEPTH"), "{extra:?}");
-}
-
-/* ---- W7: the colour tile status at the draw ----------------------------------------- */
-
-/// TS_MEM_CONFIG's bits Mesa sets at the golden's draw (0x000043c0) and W7
-/// does not (state_3d.xml.h): DEPTH_COMPRESSION 0x40, COLOR_COMPRESSION 0x80,
-/// COLOR_COMPRESSION_FORMAT(3) 0x300 and STENCIL_ENABLE 0x4000. W7 compresses
-/// nothing, and the depth half (compression, stencil) is W9's.
-const TS_MEM_CONFIG_NOT_W7: u32 = 0x0000_0040 | 0x0000_0080 | 0x0000_0300 | 0x0000_4000;
-
-/// W7 against the golden: at the draw, both streams program a colour tile
-/// status whose surface base is the colour surface the PE writes
-/// (PE_PIPE_COLOR_ADDR[0]) and whose status base is a separate, 0x100-aligned
-/// buffer; the clear value and its `_EXT` half are equal (0); neither TS is
-/// valid at the draw (no COLOR_FAST_CLEAR: the golden clears depth only, by
-/// an RS fill). TS_MEM_CONFIG differs in exactly [`TS_MEM_CONFIG_NOT_W7`].
-/// With the knob off our stream writes no colour TS at all.
-///
-/// DELETE WITH THE TWIN (retire-twin2): owned off, knob on. The colour tile
-/// status belongs to the shadow; an owned target's draw writes none yet.
-#[test]
-fn w7_knob_on_colour_tile_status_matches_mesas_but_compression() {
-    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    let g = golden_at_draw();
-    let on = mode30(true, false);
-    for (side, r) in [("Mesa", &g), ("ours", &on)] {
-        let reg = |a: u32| *r.get(&a).unwrap_or_else(|| panic!("{side}: register {a:#x} not written before the draw"));
-        let (status, surface) = (reg(GC_TS_COLOR_STATUS_BASE), reg(GC_TS_COLOR_SURFACE_BASE));
-        assert_eq!(surface, reg(pe_pipe_color_addr(0)), "{side}: the TS covers the colour surface the PE writes");
-        assert_ne!(status, 0, "{side}: a TS buffer");
-        assert_ne!(status, surface, "{side}: the TS buffer is not the surface");
-        assert_eq!(status % 0x100, 0, "{side}: 0x100-aligned");
-        assert_eq!(reg(GC_TS_MEM_CONFIG) & GC_TS_MEM_CONFIG_COLOR_FAST_CLEAR, 0, "{side}: not valid at the draw");
-    }
-    for a in [GC_TS_COLOR_CLEAR_VALUE, GC_TS_COLOR_CLEAR_VALUE_EXT] {
-        assert_eq!(on[&a], g[&a], "register {a:#x}");
-    }
-    assert_eq!(on[&GC_TS_MEM_CONFIG], 0);
-    assert_eq!(on[&GC_TS_MEM_CONFIG] ^ g[&GC_TS_MEM_CONFIG], TS_MEM_CONFIG_NOT_W7, "TS_MEM_CONFIG");
-    assert_eq!(on[&GC_PE_MEM_CONFIG] & PE_MEM_CONFIG_COLOR_TS_MODE, 0, "the 128B mode");
-
-    let off = mode30(false, false);
-    for a in [GC_TS_COLOR_STATUS_BASE, GC_TS_COLOR_SURFACE_BASE, GC_TS_COLOR_CLEAR_VALUE, GC_TS_COLOR_CLEAR_VALUE_EXT] {
-        assert!(!off.contains_key(&a), "knob off: register {a:#x} written");
-    }
 }

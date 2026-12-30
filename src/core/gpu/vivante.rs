@@ -184,7 +184,7 @@ pub fn wide128_sampled(t: &GlesTextureBind) -> bool {
 /// The one rule both halves read: the GL core keys the unit's compare into
 /// the stage's per-draw key (`Planes::cmp_mask`, the shader compares) when
 /// this is true, and the back end then samples the R32F texels as they are
-/// (no D24X8 copy, `tiled_copy::depth24`). Only a build with the in-process
+/// (no engine compare, `vivante::texture`). Only a build with the in-process
 /// compiler has the key; without it both halves keep the D24X8 route.
 pub fn float_depth_compare(t: &GlesTextureBind) -> bool {
     t.format == GLES_TEXFMT_R32F && t.compare_op & (16 | 8) == 0 && t.incomplete == 0 && t.depth_id == 0

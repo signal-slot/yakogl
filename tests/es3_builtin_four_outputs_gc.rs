@@ -316,7 +316,6 @@ fn on_gc7000(w: u32, h: u32, case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
-        yakogl::vivante::owned::set_enabled(false);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -326,7 +325,6 @@ fn on_gc7000(w: u32, h: u32, case: impl FnOnce()) {
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
-        yakogl::vivante::owned::set_enabled(false);
     }
     with_platform(|p| {
         /* leaked, not freed: an address a static still names must stay memory */

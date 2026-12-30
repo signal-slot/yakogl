@@ -9,11 +9,14 @@
 //! glTexStorage2D with glTexSubImage2D, and the 2D-array forms of the three,
 //! and every stored texel is read back:
 //!
-//! - with owned storage off, from the GL core's linear R32F chain, bit for
-//!   bit. This is the case that fails without the GL core's clamp;
-//! - with owned storage on (the default), through `read_texels`. The D24S8
-//!   storage clamps by itself, so this half holds with or without the GL
-//!   core's clamp.
+//! - on a table the back end does not own storage for (the GC7000's table
+//!   under a stand-in name: `hook_owned_layout` answers for the GC7000's
+//!   own table alone), from the GL core's linear R32F chain, bit for bit.
+//!   This is the case that fails without the GL core's clamp, and it is
+//!   every other back end's storage;
+//! - on the GC7000's table, through `read_texels`. The owned D24S8 storage
+//!   clamps by itself, so this half holds with or without the GL core's
+//!   clamp.
 //!
 //! The host OSAL runs no GPU.
 //!
@@ -158,21 +161,29 @@ static OSAL: OsalOps = OsalOps {
     display_busy: None,
 };
 
-/// Run `case` with the Vivante back end up on the stand-in OSAL, owned
-/// storage `owned_on`, and a fresh 64x64 context; the switch is put back.
+/// Run `case` with the Vivante back end up on the stand-in OSAL and a fresh
+/// 64x64 context. With `owned_on` the table is the GC7000's, which owns a
+/// depth texture's storage; without it the table is a copy of it under a
+/// stand-in name, for which the back end owns nothing, so the GL core keeps
+/// its linear R32F chain.
 fn on_gc7000<R>(owned_on: bool, case: impl FnOnce() -> R) -> R {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    // SAFETY: the guard serialises the tests; the tables are statics.
-    let (ctx, was) = unsafe {
+    // SAFETY: the guard serialises the tests; the tables are statics or
+    // leaked, and a table is plain data (no Drop).
+    let ctx = unsafe {
         osal_set_ops(&OSAL);
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
-        /* before any texture has storage */
-        let was = owned::set_enabled(owned_on);
+        if !owned_on {
+            /* before any texture has storage */
+            let mut t: yakogl::backend::YakoglBackend = core::ptr::read(yakogl::backend::g_backend);
+            t.name = c"GC7000 rig, linear storage".as_ptr();
+            yakogl::backend::g_backend = Box::leak(Box::new(t));
+        }
         let c = context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
-        (c, was)
+        c
     };
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case));
     // SAFETY: the context made above.
@@ -180,7 +191,6 @@ fn on_gc7000<R>(owned_on: bool, case: impl FnOnce() -> R) -> R {
         context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
-    owned::set_enabled(was);
     let faults = with_platform(|p| {
         /* leaked, not freed, as in gc_tiled_storage_upload.rs */
         for (_, a) in core::mem::take(&mut p.allocs) {
@@ -269,8 +279,9 @@ fn make(internal: GLenum, array: bool, path: Path) -> GLuint {
     name
 }
 
-/// Layer `k` of level 0 of texture `name` as stored: its R32F texels (owned
-/// storage off) or what `read_texels` gives of the owned D24S8 storage.
+/// Layer `k` of level 0 of texture `name` as stored: its R32F texels (the
+/// GL core's linear chain) or what `read_texels` gives of the owned D24S8
+/// storage.
 fn stored(name: GLuint, array: bool, k: usize, owned_on: bool) -> Vec<f32> {
     let c = context::current().expect("a current context");
     let slot = names::slot_of(c, names::Kind::Texture, name).expect("a texture name");

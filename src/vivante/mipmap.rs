@@ -259,8 +259,8 @@ fn note_chain(base: u64, kick: u32) {
 
 /// Is a kick that draws a level of the chain at `base` still to complete?
 /// The GL core's stamps do not know the chain's kicks (nothing it stamps
-/// moved), so a CPU reader of the storage inside this backend (the tiled
-/// copies, `tiled_copy.rs` `refresh`) asks here before it reads.
+/// moved), so a CPU reader of the storage inside this backend (storage.rs
+/// `owned_write_pending`) asks here before it reads.
 pub(super) fn chain_kick_pending(base: u64, kick_pending: &impl Fn(u32) -> bool) -> bool {
     // SAFETY: as above.
     let r = unsafe { RECENT.get() };
@@ -634,11 +634,6 @@ fn chain_gpu(t: &GlesTextureBind, levels: u32) -> Result<(), &'static str> {
         Some(e) if e <= u64::from(u32::MAX) + 1 => {}
         _ => return Err("an image address past the 32-bit address space"),
     }
-    /* the copies the texture unit samples instead of this storage (a
-     * texture the vertex stage reads) hold the old levels: none of them is
-     * current once the kicks below have run, and the GL core's stamps,
-     * which the copies are keyed by, do not move for a GPU-made chain */
-    super::tiled_copy::storage_rewritten(t.base_gpu, backend::kick_pending_retired);
     /* The frame still open (the one that rendered level 0, or anything
      * else) is submitted first, as a level's new target did before the
      * chain shared a stream; then every level is recorded into one stream,
@@ -738,8 +733,7 @@ fn chain_close(open_kick: bool, base: u64) -> Result<(), &'static str> {
 // rendered TILED into the resource at `base + off_l + layer * layer_stride_l`
 // with the level's pitch, sampling level `l - 1` of the same layer TILED (one
 // level, HALIGN SIXTEEN, its own pitch and layer stride). No tile-in, no
-// untile, no `tiled_copy::storage_rewritten` (an owned texture has no tiled
-// copy) and no allocation; level 0 is already in the resource.
+// untile and no allocation; level 0 is already in the resource.
 // `gc_return_mipmap_chain` is then the wait alone (no W11 entry holds the
 // storage). The table is known to the draw path only while the chain is
 // recorded ([`OWNED`]): `backend::trt_takes` asks [`tiled_level_target`],
@@ -883,7 +877,7 @@ enum OwnedMade {
 /// (`GlesTextureBind::owned`): its layout is [`owned::bind_layout`]'s, and
 /// the chain is drawn in place, one [`gc_owned_chain`] a layer (2D: one; a
 /// cube: six faces; an array: each layer), with no tile-in, no
-/// `tiled_to_linear`, no `tiled_copy::storage_rewritten` and no allocation.
+/// `tiled_to_linear` and no allocation.
 /// It relies on no `settle_texture`, `stamp_texels` or `target_kick` before
 /// the call (the GL core runs none of them): a render of level 0 still in
 /// flight is before the chain in kick order, as for the linear chain.
@@ -1188,9 +1182,8 @@ pub(crate) struct FallbackCounters {
     /// CPU waits for the GPU outside the swap. Nothing adds to it yet: 0.
     pub gpu_waits: AtomicU64,
     /// Bytes the CPU read or wrote over the carve-out: the CPU mipmap filter
-    /// ([`cpu_filter_bytes`]) and the CPU tiled copy (`tiled_copy.rs`
-    /// `refresh`) and the CPU depth resolve (ds_cache.rs `resolve_depth`,
-    /// the D24S8 bytes it reads, 4 a texel).
+    /// ([`cpu_filter_bytes`]) and the CPU depth resolve (ds_cache.rs
+    /// `resolve_depth`, the D24S8 bytes it reads, 4 a texel).
     pub carveout_cpu_bytes: AtomicU64,
 }
 
@@ -1202,8 +1195,8 @@ static FALLBACK: FallbackCounters = FallbackCounters {
 };
 
 /// The since-boot counters, for the other CPU fallbacks of this backend to
-/// add to (`fetch_add`, `Relaxed`): the tiled copy's bytes today; the waits
-/// and the depth resolve's bytes (ds_cache.rs, backend.rs) later.
+/// add to (`fetch_add`, `Relaxed`): the depth resolve's bytes (ds_cache.rs)
+/// today; the waits (backend.rs) later.
 pub(crate) fn fallback_counters() -> &'static FallbackCounters {
     &FALLBACK
 }

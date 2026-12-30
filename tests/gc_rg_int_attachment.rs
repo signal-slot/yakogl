@@ -235,13 +235,6 @@ fn tiled_byte(x: u32, y: u32, tw: u32, bpp: u32) -> usize {
     (((y / 4) * (tw / 4) + x / 4) * 16 + (y % 4) * 4 + x % 4) as usize * bpp as usize
 }
 
-/// Owned tiled storage is on for the file unless `YAKOGL_TEST_OWNED=0` (the
-/// run without it): every colour target is then 4x4-tiled whatever its
-/// pixel size, and the PE model writes it so.
-fn owned_on() -> bool {
-    std::env::var("YAKOGL_TEST_OWNED").map_or(true, |v| v != "0")
-}
-
 /// Every `(register, value)` a LOAD_STATE of the stream writes, in order.
 fn writes(words: &[u32]) -> Vec<(u32, u32)> {
     let mut out = Vec::new();
@@ -294,12 +287,9 @@ unsafe extern "C" fn p_submit(kick: *const c_void, len: usize) -> i64 {
                     let bytes = unsafe { core::slice::from_raw_parts_mut(mem.as_mut_ptr() as *mut u8, mem.len() * 8) };
                     for y in 0..h {
                         for x in 0..w {
-                            let at = off
-                                + if bpp == 8 || owned_on() {
-                                    tiled_byte(x, y, stride / bpp, bpp)
-                                } else {
-                                    (y * stride + x * bpp) as usize
-                                };
+                            /* owned storage: every colour target is 4x4-tiled
+                             * whatever its pixel size */
+                            let at = off + tiled_byte(x, y, stride / bpp, bpp);
                             bytes[at..at + bpp as usize].copy_from_slice(&pixel);
                         }
                     }
@@ -365,8 +355,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
-        /* owned tiled storage on, as the retired twin's replacement */
-        yakogl::vivante::owned::set_enabled(owned_on());
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -920,12 +908,7 @@ mod shapes {
                             unsafe { core::slice::from_raw_parts_mut(mem.as_mut_ptr() as *mut u8, mem.len() * 8) };
                         for y in 0..h {
                             for x in 0..w {
-                                let at = off
-                                    + if bpp == 8 || super::owned_on() {
-                                        tiled_byte(x, y, stride / bpp, bpp)
-                                    } else {
-                                        (y * stride + x * bpp) as usize
-                                    };
+                                let at = off + tiled_byte(x, y, stride / bpp, bpp);
                                 bytes[at..at + bpp as usize].copy_from_slice(&pixel);
                             }
                         }
@@ -991,7 +974,6 @@ mod shapes {
             yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
             yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
             assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
-            yakogl::vivante::owned::set_enabled(super::owned_on());
             let c = yakogl::gl::context::gl_context_create(64, 64);
             assert!(!c.is_null(), "context pool exhausted");
             c

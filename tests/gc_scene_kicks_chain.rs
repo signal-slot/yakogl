@@ -16,11 +16,12 @@
 //! takes a tiled shadow over its depth texture, W12a's shadow arm). Shadow
 //! does not move.
 //!
-//! Every scene runs on linear storage (`gc_scenes::twin_storage`, owned
-//! tiled storage off, the back end's default): the knobs measured here act
-//! on the GL core's linear textures only, and with owned storage every 2D
-//! colour texture these scenes render into is TILED and rendered in place
-//! (issue #24, f27479ed9), which leaves them nothing to act on.
+//! Every scene runs on linear storage (`gc_scenes::linear_storage`: the
+//! rig's table under a stand-in name, not a state the product has): the
+//! knobs measured here act on the GL core's linear textures only, and with
+//! owned storage every 2D colour texture these scenes render into is TILED
+//! and rendered in place (issue #24, f27479ed9), which leaves them nothing
+//! to act on.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --test gc_scene_kicks_chain -- --nocapture
@@ -55,7 +56,7 @@ fn set(chain: bool, c5: bool, on: bool) {
 fn frame(chain: bool, c5: bool, gpu: Gpu, scene: fn() -> Box<dyn FnMut()>) -> (Counts, StreamCounts) {
     let _k = KNOB.lock().unwrap_or_else(|e| e.into_inner());
     set(chain, c5, true);
-    let r = std::panic::catch_unwind(|| run_full(gpu, scene, twin_hooks()));
+    let r = std::panic::catch_unwind(|| run_full(gpu, scene, linear_hooks()));
     set(false, false, false);
     let (frames, _, streams) = r.unwrap_or_else(|e| std::panic::resume_unwind(e));
     assert!(frames.windows(2).all(|w| w[0] == w[1]), "the counted frames differ: {frames:?}");
@@ -97,10 +98,10 @@ fn terrain_chain_off_and_on() {
         "terrain",
         terrain,
         &[
-            (false, false, off, off_done, s(3, 2, 9, 51, 2, 2)),
-            (false, true, c(1, 0, 1), c(1, 0, 0), s(2, 2, 9, 51, 2, 2)),
-            (true, false, off, off_done, s(2, 0, 9, 51, 2, 2)),
-            (true, true, c(1, 0, 1), c(1, 0, 0), s(2, 0, 9, 51, 2, 2)),
+            (false, false, off, off_done, s(1, 2, 9, 51, 2, 2)),
+            (false, true, c(1, 0, 1), c(1, 0, 0), s(0, 2, 9, 51, 2, 2)),
+            (true, false, off, off_done, s(0, 0, 9, 51, 2, 2)),
+            (true, true, c(1, 0, 1), c(1, 0, 0), s(0, 0, 9, 51, 2, 2)),
         ],
     );
 }

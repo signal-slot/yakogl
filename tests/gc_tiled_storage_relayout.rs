@@ -7,7 +7,7 @@
 //! the `read_texels` hook and tiled into the new layout through
 //! `write_texels`; a linear copy of the tiled bytes would scramble them.
 //!
-//! With `vivante::owned::set_enabled(true)` each case uploads a texture one
+//! On the GC7000 each case uploads a texture one
 //! level at a time, in an order that makes the GL core re-lay it out:
 //!
 //! - a non-power-of-two 2D texture of 64-bit (RGBA16F) and 128-bit
@@ -179,7 +179,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
         /* before any texture has storage, and for every test of this file */
-        owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -190,7 +189,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
-    owned::set_enabled(false);
     let faults = with_platform(|p| {
         /* leaked, not freed, as in gc_npot_repeat.rs: addresses keep counting up */
         for (_, a) in core::mem::take(&mut p.allocs) {

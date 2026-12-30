@@ -4,7 +4,7 @@
 //! owns is one TILED resource, written where its layout says and sampled
 //! from there (issue #24, docs/notes/gc-tiled-storage.md section 5 row 2).
 //!
-//! With owned storage on (`vivante::owned`'s default) the GL core lays a cube, a 2D
+//! On the GC7000 (`vivante::owned`) the GL core lays a cube, a 2D
 //! array, a 3D texture and any texture of 8-byte or 16-byte texels out as
 //! `vivante::owned::owned_layout` says (Mesa's `setup_miptree`: 16x4
 //! padding, levels on 64 bytes, a 3D level's slices halving, the two planes
@@ -21,9 +21,8 @@
 //!   texture at each level's second plane), and no other allocation holds
 //!   the texels: no tiled copy was made.
 //!
-//! Owned storage is on by default; `vivante::owned::set_enabled(false)`,
-//! the test switch back to the linear chain, makes the hook own nothing
-//! (a test below), and so does a stand-in back-end table
+//! There is no switch: the hook owns these textures whenever the GC7000's
+//! table is installed, and nothing on a stand-in back-end table
 //! (tests/gl_owned_layout_default.rs).
 //!
 //! The host OSAL reads every pixel black, so the pixels are the board's to
@@ -226,8 +225,8 @@ fn writes(words: &[u32]) -> Vec<(u32, u32)> {
     out
 }
 
-/// Run `case` with the Vivante back end up on the stand-in OSAL, its owned
-/// storage on, and a fresh 64x64 context.
+/// Run `case` with the Vivante back end up on the stand-in OSAL and a fresh
+/// 64x64 context.
 fn on_gc7000(case: impl FnOnce()) {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     // SAFETY: the guard serialises the tests; the tables are statics.
@@ -236,9 +235,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
-        /* before any texture has storage, and for every test of this file
-         * (the default; said here so that no earlier test's switch decides) */
-        owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -249,8 +245,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
-    /* back to the default whatever the case left */
-    owned::set_enabled(true);
     let faults = with_platform(|p| {
         /* leaked, not freed, as in gc_npot_repeat.rs: addresses keep counting up */
         for (_, a) in core::mem::take(&mut p.allocs) {
@@ -870,26 +864,6 @@ fn the_hook_owns_the_uncompressed_colour_classes_and_nothing_else() {
         assert!(owns(GLES_TEXTYPE_3D, GLES_TEXFMT_R32F), "and a GL_R32F volume");
         assert!(!owns(GLES_TEXTYPE_CUBE, GLES_TEXFMT_ETC2_RGB), "a block format keeps its block grid");
         assert!(owns(GLES_TEXTYPE_CUBE, GLES_TEXFMT_RGBA8), "a one-level cube is owned too");
-    });
-}
-
-/// `owned::set_enabled(false)`, the test switch back to the linear chain
-/// (and its tiled twin), makes the hook own nothing, on the GC7000's own
-/// table too; `on_gc7000` turns it back on.
-#[test]
-fn with_the_switch_set_off_the_hook_owns_nothing() {
-    on_gc7000(|| {
-        let owns = |type_, texfmt| owned_layout(type_, texfmt, 16, 16, 6, 1).is_some();
-        assert!(owns(GLES_TEXTYPE_CUBE, GLES_TEXFMT_RGBA8), "owned by default");
-        assert!(owned::set_enabled(false), "the switch was on");
-        for (type_, texfmt) in [
-            (GLES_TEXTYPE_CUBE, GLES_TEXFMT_RGBA8),
-            (GLES_TEXTYPE_2D, GLES_TEXFMT_RGBA8),
-            (GLES_TEXTYPE_2D_ARRAY, GLES_TEXFMT_R32F),
-            (GLES_TEXTYPE_3D, GLES_TEXFMT_RGBA8),
-        ] {
-            assert!(!owns(type_, texfmt), "nothing is owned with the switch set off (type {type_}, format {texfmt})");
-        }
     });
 }
 

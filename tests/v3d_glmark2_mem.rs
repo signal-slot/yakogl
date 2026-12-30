@@ -40,7 +40,7 @@
 //!   board sees.
 //! * The scenes. Each is its largest live set, in the entries RESULTS lists.
 //! * The tiled copy of a sampled texture is `v3d_tex_layout`'s size plus
-//!   4096 (`tiled_copy`, src/v3d/backend.rs: "room to align level 0"): the
+//!   4096 (the tiled-copy maker in src/v3d/backend.rs: "room to align level 0"): the
 //!   recorded 7,684,096, 1,404,928, 356,352 and 266,240 byte requests are
 //!   1600x1200, a 512x512 chain, a 256x256 chain and a 256x256 level, all
 //!   RGBA8 (checked below against the real layout).

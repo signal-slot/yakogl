@@ -4,7 +4,7 @@
 //! from the attachments of owned tiled storage (issue #24,
 //! docs/notes/gc-tiled-storage.md section 5 row 12).
 //!
-//! With `vivante::owned::set_enabled(true)` a mipmapped cube, a 2D array, a
+//! On the GC7000 a mipmapped cube, a 2D array, a
 //! 3D texture and a 64-bit texel texture are one TILED resource. The GL
 //! core's blit is a CPU copy over linear images, so an owned source is
 //! untiled into a scratch first and an owned destination's cut is untiled,
@@ -210,7 +210,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
         /* before any texture has storage, and for every test of this file */
-        owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -221,7 +220,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
-    owned::set_enabled(false);
     let (faults, armed) = with_platform(|p| {
         /* leaked, not freed, as in gc_npot_repeat.rs: addresses keep counting up */
         for (_, a) in core::mem::take(&mut p.allocs) {

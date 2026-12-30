@@ -5,13 +5,13 @@
 //! through the texel hooks alone (issue #24, item depth-owned-gl,
 //! docs/notes/gc-tiled-storage.md).
 //!
-//! With `vivante::owned::set_enabled(true)` a GL_DEPTH_COMPONENT16, 24,
+//! On the GC7000 a GL_DEPTH_COMPONENT16, 24,
 //! 32F, DEPTH24_STENCIL8 or DEPTH32F_STENCIL8 2D texture, cube or 2D array
 //! is asked about as `GLES_TEXFMT_D24S8` (`gl::texture::owned_layout_of`),
 //! allocated as `owned::depth_layout` says, and bound as
 //! `GLES_TEXBIND_OWNED_DEPTH` with the GL core's R32F format. The reference
-//! of every case is the same GL calls with owned storage off: the R32F
-//! texels the GL core's linear chain then holds. For each format and target
+//! of every case is the R32F depth the GL core unpacks each source texel
+//! to (`Fmt::decode`). For each format and target
 //! this file checks that
 //!
 //! - glTexImage2D/3D of every level, or glTexStorage2D/3D and a
@@ -203,21 +203,19 @@ fn pool() -> (usize, usize) {
     with_platform(|p| (p.allocs.len(), p.allocs.values().map(|a| a.size).sum()))
 }
 
-/// Run `case` with the Vivante back end up on the stand-in OSAL, owned
-/// storage `owned_on`, and a fresh 64x64 context; the switch is put back.
-fn on_gc7000<R>(owned_on: bool, case: impl FnOnce() -> R) -> R {
+/// Run `case` with the Vivante back end up on the stand-in OSAL and a
+/// fresh 64x64 context.
+fn on_gc7000<R>(case: impl FnOnce() -> R) -> R {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     // SAFETY: the guard serialises the tests; the tables are statics.
-    let (ctx, was) = unsafe {
+    let ctx = unsafe {
         osal_set_ops(&OSAL);
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
-        /* before any texture has storage */
-        let was = owned::set_enabled(owned_on);
         let c = context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
-        (c, was)
+        c
     };
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case));
     // SAFETY: the context made above.
@@ -225,7 +223,6 @@ fn on_gc7000<R>(owned_on: bool, case: impl FnOnce() -> R) -> R {
         context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
-    owned::set_enabled(was);
     let faults = with_platform(|p| {
         /* leaked, not freed, as in gc_tiled_storage_upload.rs */
         for (_, a) in core::mem::take(&mut p.allocs) {
@@ -301,6 +298,22 @@ impl Fmt {
         } else {
             4
         }
+    }
+
+    /// The R32F depths the GL core unpacks the source texels `src` to
+    /// (src/gl/texture.rs `depth_texel`): the reference of every case.
+    fn decode(&self, src: &[u8]) -> Vec<f32> {
+        src.chunks_exact(self.bytes())
+            .map(|c| {
+                let word = u32::from_le_bytes(if c.len() >= 4 { [c[0], c[1], c[2], c[3]] } else { [c[0], c[1], 0, 0] });
+                match self.type_ {
+                    GL_UNSIGNED_SHORT => word as u16 as f32 / 65535.0,
+                    GL_UNSIGNED_INT => (f64::from(word) / f64::from(u32::MAX)) as f32,
+                    GL_UNSIGNED_INT_24_8 => (word >> 8) as f32 / 16_777_215.0,
+                    _ => f32::from_bits(word),
+                }
+            })
+            .collect()
     }
 
     /// The source texels of depths `d` (in [0, 1]), stencils `s`.
@@ -534,7 +547,6 @@ struct Held {
     cpu: *const c_void,
     size: usize,
     level_off: Vec<u32>,
-    pitch: Vec<u32>,
     owned_bind_2d: u8,
 }
 
@@ -547,33 +559,8 @@ fn held(tex: GLuint) -> Held {
         cpu: t.mem.cpu as *const c_void,
         size: t.mem.size,
         level_off: t.level_off.to_vec(),
-        pitch: (0..LEVELS).map(|l| t.level_pitch_at(l)).collect(),
         owned_bind_2d: texture_bind_2d(t).owned,
     }
-}
-
-/// Every image of every level of `tex` (owned storage off): the R32F
-/// texels of the GL core's linear chain, image k of level l at row k * lh
-/// of the level.
-fn linear_images(t: Target, tex: GLuint) -> Vec<Vec<Vec<f32>>> {
-    let s = held(tex);
-    (0..LEVELS)
-        .map(|l| {
-            let (lw, lh) = level_size(t, l);
-            (0..t.layers())
-                .map(|k| {
-                    (0..lh)
-                        .flat_map(|y| {
-                            let row =
-                                u64::from(s.level_off[l as usize]) + u64::from((k * lh + y) * s.pitch[l as usize] * 4);
-                            let b = read_gpu(s.gpu + row, (lw * 4) as usize);
-                            b.as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes(*c)).collect::<Vec<_>>()
-                        })
-                        .collect()
-                })
-                .collect()
-        })
-        .collect()
 }
 
 /// The owned layout the back end answers for a depth texture of target `t`.
@@ -681,14 +668,27 @@ fn check_owned(t: Target, tex: GLuint, size: (u32, u32), levels: u8, images: &[V
     }
 }
 
-/// The R32F reference of a case: the same calls with owned storage off.
-fn reference(t: Target, f: &Fmt, spec: Spec, seed: u32) -> Vec<Vec<Vec<f32>>> {
-    on_gc7000(false, || {
-        let tex = make(t, f, spec, seed);
-        let s = held(tex);
-        assert_eq!(s.owned_bind_2d, 0, "owned storage off: the linear chain");
-        linear_images(t, tex)
-    })
+/// The R32F reference of a case: what [`make`]'s uploads leave in every
+/// image of every level (the specification, then [`SUB`] and [`SUB_PBO`]).
+fn reference(t: Target, f: &Fmt, seed: u32) -> Vec<Vec<Vec<f32>>> {
+    let mut images: Vec<Vec<Vec<f32>>> = (0..LEVELS)
+        .map(|l| {
+            let (lw, lh) = level_size(t, l);
+            (0..t.layers()).map(|k| f.decode(&source(f, seed, l, k, 0, 0, lw, lh))).collect()
+        })
+        .collect();
+    let mut overlay = |l: u32, k: u32, seed: u32, (x, y, w, h): (u32, u32, u32, u32)| {
+        let (lw, _) = level_size(t, l);
+        let sub = f.decode(&source(f, seed, l, k, x, y, w, h));
+        for j in 0..h {
+            for i in 0..w {
+                images[l as usize][k as usize][((y + j) * lw + x + i) as usize] = sub[(j * w + i) as usize];
+            }
+        }
+    };
+    overlay(0, t.layers() - 1, seed + 100, SUB);
+    overlay(1, 0, seed + 200, SUB_PBO);
+    images
 }
 
 /* ---- the cases ---------------------------------------------------------- */
@@ -703,15 +703,8 @@ fn every_depth_format_and_target_uploads_into_owned_d24s8_and_reads_back() {
             for spec in [Spec::Image, Spec::Storage] {
                 let seed = i as u32 + 1;
                 let what = format!("{t:?} {} {spec:?}", f.name);
-                let want = reference(t, f, spec, seed);
-                /* the reference has the sub-images: they are what they wrote */
-                let (x, y, w, h) = SUB;
-                let k = t.layers() as usize - 1;
-                let (lw, _) = level_size(t, 0);
-                let at = ((y + h - 1) * lw + x + w - 1) as usize;
-                let expect = depth(seed + 100, 0, k as u32, x + w - 1, y + h - 1) as f32;
-                assert!((want[0][k][at] - expect).abs() < 1e-4, "{what}: the reference has the sub-image");
-                on_gc7000(true, || {
+                let want = reference(t, f, seed);
+                on_gc7000(|| {
                     let tex = make(t, f, spec, seed);
                     check_owned(t, tex, t.size(), LEVELS as u8, &want, &what);
                 });
@@ -731,25 +724,9 @@ fn redefine_and_delete_leave_no_storage_behind() {
             let seed = 40 + i as u32;
             let (w1, h1) = (t.size().0 + 7, t.size().1 + 3);
             let (w1, h1) = if t == Target::Cube { (w1, w1) } else { (w1, h1) };
-            let want: Vec<Vec<f32>> = on_gc7000(false, || {
-                let tex = make(t, f, Spec::Image, seed);
-                // SAFETY: plain GL calls; the sources hold the level's texels.
-                unsafe { redefine(t, f, seed + 1, (w1, h1)) };
-                no_error(&format!("{what}: redefine"));
-                let s = held(tex);
-                (0..t.layers())
-                    .map(|k| {
-                        (0..h1)
-                            .flat_map(|y| {
-                                let row = u64::from(s.level_off[0]) + u64::from((k * h1 + y) * s.pitch[0] * 4);
-                                let b = read_gpu(s.gpu + row, (w1 * 4) as usize);
-                                b.as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes(*c)).collect::<Vec<_>>()
-                            })
-                            .collect()
-                    })
-                    .collect()
-            });
-            on_gc7000(true, || {
+            let want: Vec<Vec<f32>> =
+                (0..t.layers()).map(|k| f.decode(&source(f, seed + 1, 0, k, 0, 0, w1, h1))).collect();
+            on_gc7000(|| {
                 let before = pool();
                 for round in 0..3 {
                     let tex = make(t, f, Spec::Image, seed);
@@ -815,8 +792,8 @@ fn mipmap_is_refused_and_a_colour_copy_reaches_owned_depth_only_through_the_hook
     for t in [Target::Tex2D, Target::Cube] {
         let f = &FORMATS[1];
         let what = format!("{t:?} {}", f.name);
-        let want = reference(t, f, Spec::Image, 7);
-        on_gc7000(true, || {
+        let want = reference(t, f, 7);
+        on_gc7000(|| {
             let tex = make(t, f, Spec::Image, 7);
             let layout = depth_layout(t, t.size(), LEVELS as u8);
             let before = read_gpu(held(tex).gpu, layout.bytes as usize);
@@ -931,8 +908,8 @@ fn an_owned_depth_texture_is_its_own_plane() {
     let t = Target::Tex2D;
     let f = &FORMATS[1];
     let size = t.size();
-    let want = reference(t, f, Spec::Image, 9);
-    on_gc7000(true, || {
+    let want = reference(t, f, 9);
+    on_gc7000(|| {
         let tex = make(t, f, Spec::Image, 9);
         let (mut fb, mut rb) = (0, 0);
         // SAFETY: plain GL calls; one name each.
