@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-x2-gltest-d5ca6228-cpudefault: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the Armadillo-X2
+board=x2
+set=gltest
+commit=d5ca6228ba6082f0387771fab7033f5735f3a359
+date=2026-12-30
+result=cases
+variant=cpudefault
+scope=gl_test cases 0-47 (prj_sweep.conf, SEL=256), the landed defaults with no memory, alignment or optimisation option set, one boot; on the Armadillo-X2, not the Verdin i.MX8MP
