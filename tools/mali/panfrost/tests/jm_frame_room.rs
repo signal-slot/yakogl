@@ -84,17 +84,52 @@ fn walk_chain(draws: usize, what: &str) {
     assert_eq!(tiling, draws, "{what}: tiling jobs, draws the frame took");
 }
 
-/// A program that draws points at `at`, in the colour the text `colour`
-/// makes of the uniform `u` and the varying `v`; in use.
-unsafe fn program(colour: &str) -> u32 {
+/// A framebuffer object of `n` 64x64 colour targets and a depth/stencil
+/// buffer; bound.
+unsafe fn target(n: usize) {
+    let (mut fbo, mut rb) = (0, [0; 5]);
+    glGenFramebuffers(1, &mut fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glGenRenderbuffers(5, rb.as_mut_ptr());
+    let at = [0, 1, 2, 3].map(|i| GL_COLOR_ATTACHMENT0 + i);
+    for (&r, &a) in rb[..n].iter().zip(&at) {
+        glBindRenderbuffer(GL_RENDERBUFFER, r);
+        glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, 64, 64);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, a, GL_RENDERBUFFER, r);
+    }
+    glBindRenderbuffer(GL_RENDERBUFFER, rb[4]);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8_OES, 64, 64);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, rb[4]);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, rb[4]);
+    if n > 1 {
+        glDrawBuffers(n as i32, at.as_ptr());
+    }
+    assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
+    glEnable(GL_DEPTH_TEST);
+    glEnable(GL_STENCIL_TEST);
+}
+
+/// A program that draws points at `at` into `n` targets, in the colour the
+/// text `colour` makes of the uniform `u` and the varying `v`; in use.
+unsafe fn program(n: usize, colour: &str) -> u32 {
     let p = glCreateProgram();
-    let vs = "attribute vec4 a;\nuniform vec4 at;\nvarying vec4 v;\nvoid main() { gl_Position = at; gl_PointSize = 1.0; v = a; }\n";
-    let fs = format!(
-        "precision highp float;\nuniform vec4 u;\nvarying vec4 v;\nvoid main() {{ gl_FragColor = {colour}; }}\n"
-    );
-    for (kind, text) in [(GL_VERTEX_SHADER, vs), (GL_FRAGMENT_SHADER, &fs)] {
+    let vs =
+        "in vec4 a;\nuniform vec4 at;\nout vec4 v;\nvoid main() { gl_Position = at; gl_PointSize = 1.0; v = a; }\n";
+    let fs = "precision highp float;\nuniform vec4 u;\nin vec4 v;\n";
+    let (vs, fs) = if n == 1 {
+        let old = |s: &str, inout| s.replace("in vec4", inout).replace("out vec4", "varying vec4");
+        (old(vs, "attribute vec4"), format!("{}void main() {{ gl_FragColor = {colour}; }}\n", old(fs, "varying vec4")))
+    } else {
+        let outs: String = (0..n).map(|i| format!("layout(location = {i}) out vec4 o{i};\n")).collect();
+        let sets: String = (0..n).map(|i| format!("o{i} = c;\n")).collect();
+        (
+            format!("#version 300 es\n{vs}"),
+            format!("#version 300 es\n{fs}{outs}void main() {{\nvec4 c = {colour};\n{sets}}}\n"),
+        )
+    };
+    for (kind, text) in [(GL_VERTEX_SHADER, &vs), (GL_FRAGMENT_SHADER, &fs)] {
         let s = glCreateShader(kind);
-        let text = CString::new(text).unwrap();
+        let text = CString::new(text.as_str()).unwrap();
         glShaderSource(s, 1, &text.as_ptr(), null());
         glCompileShader(s);
         glAttachShader(p, s);
@@ -139,83 +174,91 @@ fn a_full_frame_can_be_ended() {
         let surf = eglCreatePbufferSurface(dpy, cfg, [EGL_WIDTH, 64, EGL_HEIGHT, 64, EGL_NONE].as_ptr());
         let ctx = eglCreateContext(dpy, cfg, null_mut(), [EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE].as_ptr());
         assert_eq!(eglMakeCurrent(dpy, surf, surf, ctx), 1);
-        let (mut fbo, mut rb) = (0, [0; 2]);
-        glGenFramebuffers(1, &mut fbo);
-        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-        glGenRenderbuffers(2, rb.as_mut_ptr());
-        for (r, format) in rb.into_iter().zip([GL_RGBA8, GL_DEPTH24_STENCIL8_OES]) {
-            glBindRenderbuffer(GL_RENDERBUFFER, r);
-            glRenderbufferStorage(GL_RENDERBUFFER, format, 64, 64);
+        target(1);
+        frames(1, "one target");
+
+        /* the most a frame has: four targets, each with a Blend descriptor
+         * in every draw and a preload at the end */
+        #[cfg(not(feature = "report-es2"))]
+        {
+            let ctx = eglCreateContext(dpy, cfg, null_mut(), [EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE].as_ptr());
+            assert_eq!(eglMakeCurrent(dpy, surf, surf, ctx), 1);
+            target(4);
+            frames(4, "four targets");
         }
-        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb[0]);
-        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, rb[1]);
-        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, rb[1]);
-        assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
-        glEnable(GL_DEPTH_TEST);
-        glEnable(GL_STENCIL_TEST);
+    }
+}
 
-        /* two programs whose draws take different room */
-        let programs = [program("u"), program("u + v")];
+/// Frames into the bound framebuffer object of `n` colour targets that their
+/// draws fill.
+unsafe fn frames(n: usize, target: &str) {
+    /* two programs whose draws take different room */
+    let programs = [program(n, "u"), program(n, "u + v")];
 
-        /* a cleared frame, then two that start from the one before: their
-         * ends load the colour, the depth and the stencil */
-        for shift in 0..16 {
-            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
-            let start = kicks();
-            /* the draws of the open frame */
-            let (mut seen, mut draws) = (start, 0);
-            for k in 0.. {
-                glUseProgram(programs[usize::from(k % 200 >= shift)]);
-                glDrawArrays(GL_POINTS, 0, 1);
-                if kicks() != seen {
-                    /* this draw did not fit and opened the next frame */
-                    seen = kicks();
-                    walk_chain(draws, &format!("{shift} small draws first, frame {}", seen - start));
-                    draws = 0;
-                }
-                draws += 1;
-                if seen == start + 3 {
-                    break;
-                }
-                assert!(k < 20000, "no frame was split");
-            }
-            nothing_lost(&format!("{shift} small draws first"));
-            glFlush();
-            nothing_lost(&format!("{shift} small draws first, the last frame"));
-            walk_chain(draws, &format!("{shift} small draws first, the last frame"));
-        }
-
-        /* the code: a frame that starts from the one before, whose end
-         * uploads the shaders that load it, filled with programs of
-         * different code. The small ones first move the place the large
-         * ones start at, so that what is left of the arena when a program
-         * does not fit is small once, whatever the programs' lengths */
-        let term = |k: usize| format!("sin(u * {k}.5) + cos(u.yzwx * {k}.25) * exp2(u.zwxy + {k}.0)");
-        let small: Vec<u32> = (1..=SMALL).map(|k| program(&format!("u * {k}.5"))).collect();
-        let large: Vec<u32> =
-            (0..LARGE).map(|k| program(&(0..3).map(|t| term(3 * k + t)).collect::<Vec<_>>().join(" + "))).collect();
-        for shift in 0..=SMALL {
-            let what = format!("{shift} small programs first");
-            glUseProgram(small[0]);
-            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+    /* a cleared frame, then two that start from the one before: their
+     * ends load the colour, the depth and the stencil */
+    for shift in 0..16 {
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+        let start = kicks();
+        /* the draws of the open frame */
+        let (mut seen, mut draws) = (start, 0);
+        for k in 0.. {
+            glUseProgram(programs[usize::from(k % 200 >= shift)]);
             glDrawArrays(GL_POINTS, 0, 1);
-            glFlush();
-            let start = kicks();
-            let mut draws = 0;
-            for &p in small[..shift].iter().chain(large.iter().cycle().take(2000)) {
-                glUseProgram(p);
-                glDrawArrays(GL_POINTS, 0, 1);
-                if kicks() != start {
-                    break;
-                }
-                draws += 1;
+            if kicks() != seen {
+                /* this draw did not fit and opened the next frame */
+                seen = kicks();
+                walk_chain(draws, &format!("{target}: {shift} small draws first, frame {}", seen - start));
+                draws = 0;
             }
-            assert_eq!(kicks(), start + 1, "{what}: the programs fill the arena");
-            walk_chain(draws, &what);
-            nothing_lost(&what);
-            glFlush();
-            nothing_lost(&format!("{what}, the last frame"));
-            walk_chain(1, &format!("{what}, the last frame"));
+            draws += 1;
+            if seen == start + 3 {
+                break;
+            }
+            assert!(k < 20000, "{target}: no frame was split");
         }
+        nothing_lost(&format!("{target}: {shift} small draws first"));
+        glFlush();
+        nothing_lost(&format!("{target}: {shift} small draws first, the last frame"));
+        walk_chain(draws, &format!("{target}: {shift} small draws first, the last frame"));
+    }
+
+    /* the code: a frame that starts from the one before, whose end
+     * uploads the shaders that load it, filled with programs of
+     * different code. The small ones first move the place the large
+     * ones start at, so that what is left of the arena when a program
+     * does not fit is small once, whatever the programs' lengths */
+    let term = |k: usize| format!("sin(u * {k}.5) + cos(u.yzwx * {k}.25) * exp2(u.zwxy + {k}.0)");
+    let small: Vec<u32> = (1..=SMALL).map(|k| program(n, &format!("u * {k}.5"))).collect();
+    let large: Vec<u32> =
+        (0..LARGE).map(|k| program(n, &(0..3).map(|t| term(3 * k + t)).collect::<Vec<_>>().join(" + "))).collect();
+    for shift in 0..=SMALL {
+        let what = format!("{target}: {shift} small programs first");
+        glUseProgram(small[0]);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+        glDrawArrays(GL_POINTS, 0, 1);
+        glFlush();
+        let start = kicks();
+        let mut draws = 0;
+        for &p in small[..shift].iter().chain(large.iter().cycle().take(2000)) {
+            glUseProgram(p);
+            glDrawArrays(GL_POINTS, 0, 1);
+            if kicks() != start {
+                break;
+            }
+            draws += 1;
+        }
+        assert_eq!(kicks(), start + 1, "{what}: the programs fill the arena");
+        walk_chain(draws, &what);
+        nothing_lost(&what);
+        glFlush();
+        nothing_lost(&format!("{what}, the last frame"));
+        walk_chain(1, &format!("{what}, the last frame"));
+    }
+
+    /* the compiler's store holds one target count's programs, not two */
+    glUseProgram(0);
+    for p in programs.into_iter().chain(small).chain(large) {
+        glDeleteProgram(p);
     }
 }
