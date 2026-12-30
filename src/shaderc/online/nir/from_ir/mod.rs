@@ -423,18 +423,65 @@ pub fn shader_of_keyed<'r, 'a>(
         Some(p) if m.stage == SHC_STAGE_FRAGMENT => Some(Placement::of(p, m, arena)?),
         Some(p) => Some(Placement::of(m, p, arena)?),
     };
+    /* the module is the caller's, who reads it again: the rewrites make
+     * their tables above it */
+    rewritten(m, arena.used(), place, fp16, bound, mag_switch, arena)
+}
+
+/// [`shader_of_keyed`] of a module the caller gives up: of `m`'s tables,
+/// those at or above the arena's mark `own` are the translation's from the
+/// start, and so is everything else there. The first rewrite then packs
+/// the module down to `own`, and the tables it replaced do not lie under
+/// the walk, the translation's deepest point: on dEQP's
+/// uniform_api.random.3, .23 and .79 the front end's module is 340 to
+/// 550 KB, nearly all of it replaced (docs/notes/mali-shader-nir.md, "The
+/// scratch arena"). `place` is the program's varyings, which the caller
+/// made below `own` ([`Placement::of`]); the stage is one of a program.
+///
+/// # Safety
+/// Nothing allocated in `arena` at or above `own` is read or written again
+/// but through the shader returned: `m` and every table of it there are
+/// dangling once this returns, and `place`, `bound` and what `fp16` reads
+/// lie below `own`.
+pub unsafe fn shader_of_owned<'r, 'a>(
+    m: &Module<'a>,
+    own: usize,
+    place: Placement<'a>,
+    fp16: &dyn Fn(&str) -> bool,
+    bound: Option<&'a [Option<u8>]>,
+    mag_switch: u32,
+    arena: &'r Arena<'a>,
+) -> Result<Shader<'r, 'a>, PassError> {
+    let mesa = precision::mesa_classes(m)?;
+    scope::owns(&mesa, fp16)?;
+    rewritten(&mesa, own, Some(place), fp16, bound, mag_switch, arena)
+}
+
+/// The module `m` in the class ([`scope::owns`]) through the rewrites
+/// ahead of the translation, and translated. What the arena holds at or
+/// above `mark` is the rewrites' to give back, `m`'s tables there too;
+/// `place` and `bound` lie below it.
+fn rewritten<'r, 'a>(
+    m: &Module<'a>,
+    mark: usize,
+    place: Option<Placement<'a>>,
+    fp16: &dyn Fn(&str) -> bool,
+    bound: Option<&'a [Option<u8>]>,
+    mag_switch: u32,
+    arena: &'r Arena<'a>,
+) -> Result<Shader<'r, 'a>, PassError> {
     /* from here to the translation the module is rewritten step by step,
      * each step a new copy of its tables beside the last one's. A step
      * reads the last module and the calls' tables alone, and so does the
      * translation: after each step that made a module, everything else
      * the steps allocated is given back ([`keep_module`]) */
-    let mark = arena.used();
     let mut m = *m;
     let mut user = user_calls::Calls::NONE;
     // SAFETY (each `keep_module` below): of what the steps allocated from
     // `mark` on, only `m`, `user` and the step's result are read after the
     // step, and the result replaces `m` (and `user`) before the call;
-    // `mesa`, `place`, `fp16` and `bound` were made before `mark`.
+    // `place`, `bound` and what `fp16` reads were made before `mark`, and
+    // so were the tables of the caller's module that a step keeps.
     /* the calls' variables, before anything reads the module as GLSL IR
      * (user_calls.rs) */
     if let Some((x, c)) = user_calls::expand(&m, arena)? {
