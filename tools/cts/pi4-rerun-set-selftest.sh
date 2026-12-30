@@ -21,6 +21,9 @@
 #     build left out
 #   - --notpass limits the cases to the not-Pass rows
 #   - stdin input, tree order of the output, no input (exit 2)
+#   - a --families glob with no mustpass case does not end the run and is
+#     named on stderr (a name a tree filter selects adds its image); the same
+#     name in CASES stays an error; the committed families file runs
 set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -103,6 +106,33 @@ if [ -n "$HEAD" ] && [ -n "$PREV" ]; then
 else
   ok "(no git history: the ancestor checks are skipped)"
 fi
+
+# families rules that select no mustpass case
+OUT=${F}shaders.constant_expressions.other.complex_fragment
+NOROW=dEQP-GLES3.no_such_group.case
+NOGLOB=${F}shaders.derivate.*.fbo_msaa*
+{
+  printf 'fam-shadow\t%s\t-\tdeadbeef0000\n' "${F}texture.shadow.2d.*"
+  printf 'fam-outside\t%s,%s,%s\t-\tdeadbeef0000\n' "$OUT" "$NOROW" "$NOGLOB"
+} > "$WORK/fam3.txt"
+out=$(T --cases --families "$WORK/fam3.txt" --fixed-after 1234abcd 2>"$WORK/err"); rc=$?
+chk "families outside the mustpass: exit 0" test "$rc" = 0
+chk "a name a tree filter selects: its image (S01)" eq "$(printf '%s\n' "$out" | grep -v '^  ' | cut -f1 | tr '\n' ' ')" "S01 T08 "
+chk "--cases lists that name" eq "$(printf '%s\n' "$out" | grep -cxF "  $OUT")" 1
+chk "that name is named with its rule" grep -qF "rule fam-outside: $OUT: not in the mustpass list, image S01" "$WORK/err"
+chk "a name no filter selects is named, left out" grep -qF "rule fam-outside: $NOROW: selects no mustpass case, left out" "$WORK/err"
+chk "a glob with no mustpass case is named, left out" grep -qF "rule fam-outside: $NOGLOB: selects no mustpass case, left out" "$WORK/err"
+printf '%s\n' "T.console.txt:Fail $OUT" > "$WORK/np3.tsv"
+chk "--notpass applies to such a name too" eq "$(T --families "$WORK/fam3.txt" --fixed-after 1234abcd --notpass "$WORK/np3.tsv" 2>/dev/null)" "S01${TAB}1"
+echo "$OUT" > "$WORK/outside.txt"
+out=$(T "$WORK/outside.txt" 2>"$WORK/err"); rc=$?
+chk "the same name in CASES: exit 1, no output" test "$rc" = 1 -a -z "$out"
+out=$(T --families "$WORK/fam3.txt" --fixed-after 1234abcd "$WORK/outside.txt" 2>/dev/null); rc=$?
+chk "CASES stays strict beside --families" test "$rc" = 1 -a -z "$out"
+
+# the committed families file; a sha git does not know takes every commit rule
+out=$(T --families "$HERE/pi4-gles3-families.txt" --fixed-after 000000000000 2>"$WORK/err"); rc=$?
+chk "committed families file: exit 0, images printed" test "$rc" = 0 -a -n "$out"
 
 printf '\n%d ok, %d failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]
