@@ -71,7 +71,7 @@ power-cycled and warm, as for mp2_bootstate.
 | 2 | `rcc-gate` | through `gc_reinit`: with the reset held, the GPU kernel clock gate (RCC_GPUCFGR bit 1) is off for 10 us and then on; then the reset is pulsed as in step 1. If the gate does not read back off, the step fails with -EIO |
 | 3 | `mcg=<b>` | PM_POWER_CONTROLS bit 0 (module clock gating) flipped from what `yd_gc_hw_init` left, written with the GPU idle |
 | 4 | `mcg=<b>` | that bit set back |
-| 5.. | `level:<kHz>` | through `gc_reinit`: each level DESCRIBE_LEVELS lists for performance domain 1 (up to 16), then the level the boot set, so the board ends where it started. Each is a power cycle (`yd_mp2_gpu_power_off`, the level set while the supply is off, `yd_mp2_gpu_power_on_level`), as mp2_bootstate's `CONFIG_YAKOGL_STM32MP2_BOOTSTATE_SWEEP` does |
+| 5.. | `level:<Hz>` | through `gc_reinit`: each level DESCRIBE_LEVELS lists for performance domain 1 (up to 16), then the level the boot set, so the board ends where it started. Each is a power cycle (`yd_mp2_gpu_power_off`, the level set while the supply is off, `yd_mp2_gpu_power_on_level`), as mp2_bootstate's `CONFIG_YAKOGL_STM32MP2_BOOTSTATE_SWEEP` does |
 
 `gc_reinit` (`driver/drivers/gpu/gpu_vivante_gc_rust.c`) idles the GPU,
 masks its interrupt, resets the core, runs the step's cycle, and then runs
@@ -109,7 +109,7 @@ Each step then prints:
    and the counts after it:
 
 ```
-bootstate: step=<n> action=<a> rc=<errno> level=<none|low|high|other|n/a> found=<kHz|n/a> set=<kHz|n/a> clk=<MHz|n/a> vgpu=<mV|n/a> pd_before=<on|off|n/a> regs=<hash|n/a> counter=<MHz|n/a> gpucfgr=<hex> pwrctl=<hex|n/a> fscale=<n|n/a> reps=<n> mul.even=<e>/<l>/<h>/<o> mul.odd=.. mad.even=.. mad.odd=.. vary.even=.. vary.odd=.. lane.even=<r>/<g>/<b>/<a> lane.odd=..
+bootstate: step=<n> action=<a> rc=<errno> level=<none|low|high|other|n/a> found=<Hz|n/a> set=<Hz|n/a> clk=<MHz|n/a> vgpu=<mV|n/a> pd_before=<on|off|n/a> regs=<hash|n/a> counter=<MHz|n/a> gpucfgr=<hex> pwrctl=<hex|n/a> fscale=<n|n/a> reps=<n> mul.even=<e>/<l>/<h>/<o> mul.odd=.. mad.even=.. mad.odd=.. vary.even=.. vary.odd=.. lane.even=<r>/<g>/<b>/<a> lane.odd=..
 ```
 
    - `<e>/<l>/<h>/<o>` counts the blue reads that are exact, x1.3125,
@@ -137,7 +137,7 @@ boot line follows. The values below show the shape only; no board has run
 this image yet:
 
 ```
-mp2_bootstate_sweep: step=0 action=boot rc=0 level=high even=high odd=high found=800000 set=800000 clk=800 counter=800 gpucfgr=0x00000006 pwrctl=0x00000000 fscale=64 regs=........ lane=even:0/0/20480/0,odd:0/0/20480/0
+mp2_bootstate_sweep: step=0 action=boot rc=0 level=high even=high odd=high found=800000000 set=800000000 clk=800 counter=800 gpucfgr=0x00000006 pwrctl=0x00000000 fscale=64 regs=........ lane=even:0/0/20480/0,odd:0/0/20480/0
 ...
 mp2_bootstate_sweep: boot result=pass steps=7 model=0x8000 rev=0x6205 customer=0x15 first=high differ=1
 ```

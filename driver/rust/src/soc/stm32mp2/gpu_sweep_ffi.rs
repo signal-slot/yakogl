@@ -94,9 +94,9 @@ pub fn power_off_with<S: Smc, R: Mmio>(
 }
 
 /// The performance levels over `smc`: [`power::describe_levels`] in an
-/// OP-TEE session, into `khz`; `*n` the number written. 0 (also when none
-/// was read: `*n` is 0 and the `fw !` line says why), `-EIO` (OP-TEE: `err`),
-/// `-EINVAL` for another channel.
+/// OP-TEE session, into `levels` (the firmware's values, Hz on the DK); `*n`
+/// the number written. 0 (also when none was read: `*n` is 0 and the `fw !`
+/// line says why), `-EIO` (OP-TEE: `err`), `-EINVAL` for another channel.
 #[allow(clippy::too_many_arguments)]
 pub fn levels_with<S: Smc>(
     smc: S,
@@ -104,14 +104,14 @@ pub fn levels_with<S: Smc>(
     shm_pa: u64,
     channel: u32,
     log: CLog,
-    khz: &mut [u32],
+    levels: &mut [u32],
     n: &mut u32,
     err: &mut YdMp2GpuErr,
 ) -> i32 {
     *n = 0;
     session(smc, shm, shm_pa, channel, log, err, |c, _| {
         let mut l = log;
-        *n = power::describe_levels(c, &mut l, &Config::DK, khz) as u32;
+        *n = power::describe_levels(c, &mut l, &Config::DK, levels) as u32;
         0
     })
 }
@@ -168,13 +168,13 @@ mod abi {
     }
 
     /// # Safety
-    /// `g`, `n` and `err` valid, `khz` valid for `max` words; `g->shm` as for
+    /// `g`, `n` and `err` valid, `levels` valid for `max` words; `g->shm` as for
     /// `yd_mp2_gpu_power_on`; the secure monitor routes OP-TEE's SMCs. No
     /// register is touched.
     #[no_mangle]
     pub unsafe extern "C" fn yd_mp2_gpu_levels(
         g: *const YdMp2Gpu,
-        khz: *mut u32,
+        levels: *mut u32,
         max: u32,
         n: *mut u32,
         err: *mut YdMp2GpuErr,
@@ -184,11 +184,11 @@ mod abi {
         else {
             return -EINVAL;
         };
-        if khz.is_null() {
+        if levels.is_null() {
             return -EINVAL;
         }
-        // SAFETY: the caller's contract: `khz` holds `max` words.
-        let out = unsafe { core::slice::from_raw_parts_mut(khz, max as usize) };
+        // SAFETY: the caller's contract: `levels` holds `max` words.
+        let out = unsafe { core::slice::from_raw_parts_mut(levels, max as usize) };
         // SAFETY: the caller's contract.
         let Some(shm) = (unsafe { shm_of(g) }) else {
             return -EINVAL;

@@ -48,9 +48,9 @@ fail() {
 head_lines() {
   echo "bootstate: firmware state before the power-on"
   echo "bootstate: fw power-domain 0 state 0x40000000 (off)"
-  echo "bootstate: fw perf domain 1 level 800000"
+  echo "bootstate: fw perf domain 1 level 800000000"
   echo "bootstate: fw rc 0 have 0x3 err kind 0 step 0 a 0x0 b 0x0"
-  echo "bootstate: power-on level found 800000 set 800000 (asked 0, 0 = the level found)"
+  echo "bootstate: power-on level found 800000000 set 800000000 (asked 0, 0 = the level found)"
   echo "bootstate: regs rcc-release hash 0x11111111 shown 28 changing 2"
   echo "mp2_bootstate: build 0123abcd, 1000 WAITs, lifetime 100000 ms"
   echo "bootstate: rcc gpucfgr 0x00000006 (reset released, gate on, sleep gate on)"
@@ -86,7 +86,7 @@ draws() {
 tail_lines() { # <level> [counter] [alpha-got] [alpha-level]
   echo "bootstate: texel alpha scaled 0x${3:-80} want 0x80 level=${4:-none}"
   echo "bootstate: gpu-counter ${2:-800} (MHz; 800.000 MHz: total 65535000 cycles, idle 0, in 3276800 ticks)"
-  echo "bootstate: verdict level=$1 found=800000 set=800000 clk=800 vgpu=n/a pd_before=off regs=22222222"
+  echo "bootstate: verdict level=$1 found=800000000 set=800000000 clk=800 vgpu=n/a pd_before=off regs=22222222"
   echo "mp2_bootstate: PASS: readings complete"
   echo "mp2: mp2_bootstate done: PSCI SYSTEM_RESET at 15234 ms"
 }
@@ -117,7 +117,7 @@ low4096="0 4096 0 0"
 # high: the x1.875 level on three draws, the bare texel exact.
 { head_lines; draws "$high4096" "$high4096" "$high4096" "$exact4096"; tail_lines high; } >"$tmp/high.log"
 expect high "$tmp/high.log" 0 \
-  '^mp2_bootstate: boot result=pass level=high found=800000 set=800000 clk=800 counter=800 pll3-hse=800000 pll3-hsi=1280000 gpucfgr=0x00000006 model=0x8000 rev=0x6205 customer=0x15 fscale=64 vgpu=n/a pd_before=off regs=22222222 alpha=0x80/0x80/none$'
+  '^mp2_bootstate: boot result=pass level=high found=800000000 set=800000000 clk=800 counter=800 pll3-hse=800000 pll3-hsi=1280000 gpucfgr=0x00000006 model=0x8000 rev=0x6205 customer=0x15 fscale=64 vgpu=n/a pd_before=off regs=22222222 alpha=0x80/0x80/none$'
 checks=$((checks + 1))
 if grep -q '^mp2_bootstate: !' "$tmp/out"; then fail "high: a reason line on a good log"; fi
 
@@ -157,7 +157,7 @@ expect noalpha "$tmp/noalpha.log" 0 'result=pass level=high .* alpha=n/a$'
 # fail: a step failed; the probe still prints its verdict and ends.
 {
   head_lines
-  echo "bootstate: verdict level=other found=800000 set=800000 clk=800 vgpu=n/a pd_before=off regs=22222222"
+  echo "bootstate: verdict level=other found=800000000 set=800000000 clk=800 vgpu=n/a pd_before=off regs=22222222"
   echo "mp2_bootstate: FAIL: compile -22"
   echo "mp2: mp2_bootstate done: PSCI SYSTEM_RESET at 9000 ms"
 } >"$tmp/fail.log"

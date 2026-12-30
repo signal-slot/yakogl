@@ -52,8 +52,8 @@ mods=$(PATH="$ZEPHYR_WS/.venv/bin:$PATH" tools/cts/zephyr-modules.sh "$ZEPHYR_WS
 One line before the first cycle (the boot's own state), then one per cycle:
 
 ```
-mp2_powercycle_loop: boot rc 0 level high blue 0x5a exact 0 low 0 high 12288 other 0 lane 0/0/12288/0 set 800000 found 800000 pd on flop off
-mp2_powercycle_loop: cycle <i> rc <errno> level <w> blue <b> exact <e> low <l> high <h> other <o> lane <r>/<g>/<b>/<a> set <kHz> found <kHz> pd <p> flop <f>
+mp2_powercycle_loop: boot rc 0 level high blue 0x5a exact 0 low 0 high 12288 other 0 lane 0/0/12288/0 set 800000000 found 800000000 pd on flop off
+mp2_powercycle_loop: cycle <i> rc <errno> level <w> blue <b> exact <e> low <l> high <h> other <o> lane <r>/<g>/<b>/<a> set <Hz> found <Hz> pd <p> flop <f>
 ```
 
 (The first line's numbers are made up to show the shape; no board has run
@@ -71,7 +71,7 @@ the image.)
 - `lane r/g/b/a`: reads off the variant's want by more than 1 in each lane,
   the alpha lane too (a lane-z fault makes b non-zero).
 - `set`, `found`: the SCMI performance level set by the cycle and the one
-  found before it, kHz. `pd`: the SCMI power domain state at the boot's
+  found before it, Hz. `pd`: the SCMI power domain state at the boot's
   reading (`n/a` unless the boot layer read it). `flop`: whether the image
   runs the flop reset.
 

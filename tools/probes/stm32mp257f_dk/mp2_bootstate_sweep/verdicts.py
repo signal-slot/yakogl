@@ -11,7 +11,7 @@ a line (the runner's console log may put a prefix before them; CR line ends
 are fine), and prints one line per step:
 
     mp2_bootstate_sweep: step=<n> action=<a> rc=<errno> level=<word>
-      even=<word> odd=<word> found=<kHz> set=<kHz> clk=<MHz> counter=<MHz>
+      even=<word> odd=<word> found=<Hz> set=<Hz> clk=<MHz> counter=<MHz>
       gpucfgr=<hex> pwrctl=<hex> fscale=<n> regs=<hash>
       lane=even:<r>/<g>/<b>/<a>,odd:<r>/<g>/<b>/<a>
 

@@ -1797,14 +1797,14 @@ mod tests {
         let smc = FakeSmc { script: s.into(), ev: bus.ev.clone(), rest: rest.clone() };
         let mut shm = Box::new(Shm::new());
         let mut lines = vec![];
-        let (mut khz, mut n) = ([7u32; 4], 9u32);
+        let (mut levels, mut n) = ([7u32; 4], 9u32);
         let rc = super::super::gpu_sweep_ffi::levels_with(
             smc,
             &mut shm,
             PA,
             0,
             clog(&mut lines),
-            &mut khz,
+            &mut levels,
             &mut n,
             &mut err,
         );

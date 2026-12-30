@@ -169,9 +169,9 @@ config YAKOGL_STM32MP2_GPU_LEVEL_KHZ
 	range 0 2000000
 	depends on YAKOGL_STM32MP2_GPU
 	help
-	  The GPU's frequency in kHz; the DK's firmware lists 800000 and
-	  900000. gc_board_power_on sets the level of performance domain 1
-	  for it, which the firmware names in Hz (kHz * 1000,
+	  The GPU's frequency in kHz: 800000 or 900000 on the DK.
+	  gc_board_power_on sets the level of performance domain 1 for it,
+	  which the firmware names in Hz (kHz * 1000,
 	  yd_mp2_gpu_level_of_khz), before it switches the GPU's power
 	  domain on (soc::stm32mp2::power, Level::Fixed). A frequency the
 	  firmware does not list is refused ("gc_power: REFUSED"). OP-TEE refuses a level change while the GPU's supply

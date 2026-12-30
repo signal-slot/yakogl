@@ -16,7 +16,7 @@
  *
  *   mp2_powercycle_loop: cycle <i> rc <errno> level <none|low|high|other|n/a>
  *     blue <b> exact <e> low <l> high <h> other <o> lane <r>/<g>/<b>/<a>
- *     set <kHz> found <kHz> pd <on|off|other|n/a> flop <on|off>
+ *     set <Hz> found <Hz> pd <on|off|other|n/a> flop <on|off>
  *
  * and "boot" in place of "cycle <i>" for the line before the first cycle.
  * `blue` is the blue byte of the mul draw's centre pixel (0x30 exact, 0x3f
@@ -236,7 +236,7 @@ static int run_loop(const char **step)
 	}
 
 	for (uint32_t i = 1; i <= CYCLES; i++) {
-		struct sweep_step s = { .khz = s_boot_set };
+		struct sweep_step s = { .level = s_boot_set };
 		bool drawn = false;
 
 		*step = "reinit";

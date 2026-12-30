@@ -15,7 +15,7 @@
  *   step 3  mcg=<b>    the GC's module clock gating (PM_POWER_CONTROLS bit
  *                      0) flipped from what yd_gc_hw_init left;
  *   step 4  mcg=<b>    and set back;
- *   step 5.. level:<kHz>  every SCMI performance level DESCRIBE_LEVELS lists
+ *   step 5.. level:<Hz>   every SCMI performance level DESCRIBE_LEVELS lists
  *                      for the GPU's domain, then the level the boot set
  *                      (the board ends where it started), each through a
  *                      power cycle (yd_mp2_gpu_power_off, the level set while
@@ -42,7 +42,7 @@
  * step field ahead and the counts behind:
  *
  *   bootstate: step=<n> action=<a> rc=<errno> level=<none|low|high|other|n/a>
- *     found=<kHz> set=<kHz> clk=<MHz> vgpu=<mV> pd_before=<..> regs=<hash>
+ *     found=<Hz> set=<Hz> clk=<MHz> vgpu=<mV> pd_before=<..> regs=<hash>
  *     counter=<MHz> gpucfgr=<hex> pwrctl=<hex> fscale=<n> reps=<n>
  *     mul.even=<e>/<l>/<h>/<o> mul.odd=.. mad.even=.. mad.odd=.. vary.even=..
  *     vary.odd=.. lane.even=<r>/<g>/<b>/<a> lane.odd=..
@@ -430,7 +430,7 @@ static int run_sweep(const char **step)
 		}
 	}
 	for (uint32_t i = 0; rc == 0 && i < nlev; i++) {
-		struct sweep_step s = { .khz = levels[i] };
+		struct sweep_step s = { .level = levels[i] };
 
 		snprintk(action, sizeof(action), "level:%u", (unsigned int)levels[i]);
 		rc = run_step(gpu, n++, action, sweep_cycle, &s, -1, step);

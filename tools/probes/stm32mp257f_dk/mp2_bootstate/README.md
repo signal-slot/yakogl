@@ -191,7 +191,7 @@ whether it holds:
 
 ```
 python3 -I tools/probes/stm32mp257f_dk/mp2_bootstate/verdicts.py <run dir>/console.log
-mp2_bootstate: boot result=pass level=high found=800000 set=800000 clk=800 counter=800 pll3-hse=800000 pll3-hsi=1280000 gpucfgr=0x00000006 model=0x8000 rev=0x6205 customer=0x15 fscale=64 vgpu=n/a pd_before=off regs=........
+mp2_bootstate: boot result=pass level=high found=800000000 set=800000000 clk=800 counter=800 pll3-hse=800000 pll3-hsi=1280000 gpucfgr=0x00000006 model=0x8000 rev=0x6205 customer=0x15 fscale=64 vgpu=n/a pd_before=off regs=........
 ```
 
 It recomputes the level from the four draws' `frame exact .. low .. high ..
@@ -216,7 +216,7 @@ bootstate: fw perf version 0x00020000
 bootstate: fw perf domain 1 attributes 0x... rate-limit-us ... sustained-khz ... sustained-level ... name ...
 bootstate: fw perf domain 1 level[0] ... cost ... latency-us ...
 bootstate: fw perf domain 1 limits max ... min ...
-bootstate: fw perf domain 1 level 800000
+bootstate: fw perf domain 1 level 800000000
 bootstate: fw voltage domains N
 bootstate: fw voltage domain 0 <name> config 0x7 level ... uV
 bootstate: fw clocks N
@@ -224,7 +224,7 @@ bootstate: fw clock <id> <name> enabled 1 rate ... Hz
 bootstate: fw queries N failed 0
 bootstate: fw rc 0 have 0x.. err kind 0 step 0 a 0x0 b 0x0
 gc_power: ...
-bootstate: power-on level found 800000 set 800000 (asked 0, 0 = the level found)
+bootstate: power-on level found 800000000 set 800000000 (asked 0, 0 = the level found)
 bootstate: regs rcc-release 000=00070900 004=7fffffff 008=... 00c=... 014=... 018=...
 bootstate: regs rcc-release hash 0x........ shown N changing M
 bootstate: regs reset ...
@@ -256,7 +256,7 @@ bootstate: texel-scaled pixel (32,32) 0x80f08080 want 0x80808080; frame exact ..
 bootstate: texel-bare pixel (32,32) 0x80808080 want 0x80808080; frame exact 4096 low 0 high 0 other 0
 bootstate: texel pair scaled 0x80f08080 bare 0x80808080 (blue 128 none, 168 low, 240 high)
 bootstate: texel alpha scaled 0x80 want 0x80 level=none
-bootstate: verdict level=high found=800000 set=800000 clk=800 vgpu=n/a pd_before=off regs=........
+bootstate: verdict level=high found=800000000 set=800000000 clk=800 vgpu=n/a pd_before=off regs=........
 mp2_bootstate: PASS: readings complete
 mp2: mp2_bootstate done: PSCI SYSTEM_RESET at ... ms
 ```

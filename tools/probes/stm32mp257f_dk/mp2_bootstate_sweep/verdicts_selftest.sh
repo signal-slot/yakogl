@@ -53,7 +53,7 @@ fail() {
 }
 
 head_lines() {
-  echo "bootstate: power-on level found 800000 set 800000 (asked 0, 0 = the level found)"
+  echo "bootstate: power-on level found 800000000 set 800000000 (asked 0, 0 = the level found)"
   echo "mp2_bootstate_sweep: build 0123abcd, 1000 WAITs, 10 repeats, lifetime 300000 ms"
   echo "bootstate: rcc gpucfgr 0x00000006 (reset released, gate on, sleep gate on)"
   echo "bootstate: id model 0x8000 rev 0x6205 customer 0x15 product 0x0 eco 0x0 identity 0x80006205 date 0x0 time 0x0"
@@ -71,7 +71,7 @@ L="0/$all/0/0"    # every read at x1.3125
 # same counts for the three variants.
 step() {
   echo "bootstate: step $1 $2: begin"
-  echo "bootstate: step=$1 action=$2 rc=${7:-0} level=$3 found=${6:-800000} set=${6:-800000} clk=800 vgpu=n/a pd_before=off regs=22222222 counter=800 gpucfgr=0x00000006 pwrctl=0x00000000 fscale=64 reps=10 mul.even=$4 mul.odd=$5 mad.even=$4 mad.odd=$5 vary.even=$4 vary.odd=$5 lane.even=0/0/$all/0 lane.odd=0/0/$all/0"
+  echo "bootstate: step=$1 action=$2 rc=${7:-0} level=$3 found=${6:-800000000} set=${6:-800000000} clk=800 vgpu=n/a pd_before=off regs=22222222 counter=800 gpucfgr=0x00000006 pwrctl=0x00000000 fscale=64 reps=10 mul.even=$4 mul.odd=$5 mad.even=$4 mad.odd=$5 vary.even=$4 vary.odd=$5 lane.even=0/0/$all/0 lane.odd=0/0/$all/0"
 }
 
 end_lines() { # <steps>
@@ -85,8 +85,8 @@ good_steps() {
   step 2 rcc-gate high "$H" "$H"
   step 3 mcg=1 high "$H" "$H"
   step 4 mcg=0 high "$H" "$H"
-  step 5 level:400000 none "$N" "$N" 400000
-  step 6 level:800000 high "$H" "$H"
+  step 5 level:400000000 none "$N" "$N" 400000000
+  step 6 level:800000000 high "$H" "$H"
 }
 
 # expect <case> <file> <status> <grep -E pattern>...: the exit status, and
@@ -122,9 +122,9 @@ expect_usage() {
 # good: a whole boot.
 { head_lines; good_steps; end_lines 7; } >"$tmp/good.log"
 expect good "$tmp/good.log" 0 \
-  '^mp2_bootstate_sweep: step=0 action=boot rc=0 level=high even=high odd=high found=800000 set=800000 clk=800 counter=800 gpucfgr=0x00000006 pwrctl=0x00000000 fscale=64 regs=22222222 lane=even:0/0/20480/0,odd:0/0/20480/0$' \
-  '^mp2_bootstate_sweep: step=5 action=level:400000 rc=0 level=none even=none odd=none found=400000 set=400000 ' \
-  '^mp2_bootstate_sweep: step=6 action=level:800000 rc=0 level=high ' \
+  '^mp2_bootstate_sweep: step=0 action=boot rc=0 level=high even=high odd=high found=800000000 set=800000000 clk=800 counter=800 gpucfgr=0x00000006 pwrctl=0x00000000 fscale=64 regs=22222222 lane=even:0/0/20480/0,odd:0/0/20480/0$' \
+  '^mp2_bootstate_sweep: step=5 action=level:400000000 rc=0 level=none even=none odd=none found=400000000 set=400000000 ' \
+  '^mp2_bootstate_sweep: step=6 action=level:800000000 rc=0 level=high ' \
   '^mp2_bootstate_sweep: boot result=pass steps=7 model=0x8000 rev=0x6205 customer=0x15 first=high differ=1$'
 if grep -q '^mp2_bootstate_sweep: !' "$tmp/out"; then fail "good: a reason line on a good log"; fi
 
