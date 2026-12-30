@@ -17,10 +17,9 @@
 //! - a power-of-two chain describes the same way (the control);
 //! - the NPOT chain of a 2D array and of a cube map is laid out the same way,
 //!   each level's layers stacked;
-//! - a one-level external image whose chain GL has but the store does not
-//!   (glGenerateMipmap, or a glTexImage2D of level 1) is described from the
-//!   level it holds at any GL_TEXTURE_BASE_LEVEL: nothing past its
-//!   allocation is named or read.
+//! - GL_TEXTURE_BASE_LEVEL at a level that GL has and the storage does not
+//!   hold (an imported image after glGenerateMipmap, or with a level given to
+//!   it) describes nothing outside the allocation.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_npot_mip
@@ -49,13 +48,29 @@ use yakogl::mali::arena::Pool;
 use yakogl::mali::backend::{host_texture_of, mali_draw, yakogl_backend_mali};
 use yakogl::mali::frame::{FrameError, SampledTexture};
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
+use yakogl::shaderc::online::mali_codegen::set_arch7_gpu;
 use yakogl::util::ENODEV;
 
 /* ---- a context on the host: the smallest OSAL and back end that make one -- */
 
+/// What stands behind every allocation, and nowhere in a test's texels.
+const GUARD: u8 = 0xa5;
+const GUARD_BYTES: usize = 1 << 18;
+
+/// Every allocation: its address and its size without the guard.
+static ALLOCS: Mutex<Vec<(u64, usize)>> = Mutex::new(Vec::new());
+
+/// `size` bytes of zeros, [`GUARD_BYTES`] of [`GUARD`] behind them.
+fn guarded(size: usize) -> OsalGpuMem {
+    let mut v = vec![GUARD; size + GUARD_BYTES];
+    v[..size].fill(0);
+    let p = Box::leak(v.into_boxed_slice()).as_mut_ptr();
+    ALLOCS.lock().unwrap().push((p as u64, size));
+    OsalGpuMem { cpu: p as *mut c_void, gpu: p as u64, phys: p as u64, size, impl_: p as *mut c_void }
+}
+
 unsafe extern "C" fn m_gpu_alloc(_heap: u64, size: usize, _flags: u32, out: *mut OsalGpuMem) -> i32 {
-    let p = Box::leak(vec![0u8; size].into_boxed_slice()).as_mut_ptr();
-    *out = OsalGpuMem { cpu: p as *mut c_void, gpu: p as u64, phys: p as u64, size, impl_: p as *mut c_void };
+    *out = guarded(size);
     0
 }
 unsafe extern "C" fn m_gpu_free(_mem: *mut OsalGpuMem) -> i32 {
@@ -249,9 +264,16 @@ fn program() {
 /// Covers the whole target.
 static FULL: [f32; 12] = [-1.0, -1.0, 0.0, 1.0, 3.0, -1.0, 0.0, 1.0, -1.0, 3.0, 0.0, 1.0];
 
+/// [`drawn`], with a program of the arch the Mali takes on the host.
+fn draw() -> Seen {
+    let s = drawn();
+    assert_eq!(s.mali, -ENODEV, "the Mali takes the draw");
+    s
+}
+
 /// Draw one triangle with the bound texture on unit 0; what the back end was
 /// given.
-fn draw() -> Seen {
+fn drawn() -> Seen {
     SEEN.lock().unwrap().clear();
     // SAFETY: `FULL` is static and outlives the draw.
     unsafe {
@@ -263,9 +285,7 @@ fn draw() -> Seen {
     }
     assert_eq!(err(), GL_NO_ERROR);
     let s = core::mem::take(&mut *SEEN.lock().unwrap());
-    let s = *s.last().expect("the draw reached the back end");
-    assert_eq!(s.mali, -ENODEV, "the Mali takes the draw");
-    s
+    *s.last().expect("the draw reached the back end")
 }
 
 /// A RGBA texture of `w` x `h`, trilinear, with glGenerateMipmap, on unit 0.
@@ -390,85 +410,217 @@ fn an_npot_array_s_and_cube_s_chain_is_laid_out() {
     }
 }
 
-/// A one-level external image of `w` x `h` RGBA8888 on unit 0, given the
-/// levels above 0 by `more`, then drawn NEAREST at GL_TEXTURE_BASE_LEVEL
-/// `base`: the draw describes level 0 alone, inside the image's allocation.
-/// The store holds no level above 0, so naming one reads past the image (in
-/// place) or copies from past it (rows that are not 64 bytes).
-fn one_level_external_at_base(w: u32, h: u32, base: i32, more: fn(u32, u32)) {
-    let pitch = (w + 1) & !1;
-    let size = (pitch * h * 4) as usize;
-    let cpu = Box::leak(vec![0u8; size].into_boxed_slice()).as_mut_ptr();
-    let mem =
-        OsalGpuMem { cpu: cpu as *mut c_void, gpu: cpu as u64, phys: cpu as u64, size, impl_: cpu as *mut c_void };
+/* ---- GL_TEXTURE_BASE_LEVEL and what the storage holds --------------------- */
+
+/// The Mali-G31's GPU_ID.
+const G31: u32 = 0x7093_0000;
+
+/// The programs are the Mali-G31's while it lives (the arch-10 compile has no
+/// look-up of an array or a 3D texture); how the back end describes a texture
+/// is one function for both.
+struct Arch7;
+
+impl Arch7 {
+    fn set() -> Arch7 {
+        set_arch7_gpu(G31);
+        Arch7
+    }
+}
+
+impl Drop for Arch7 {
+    fn drop(&mut self) {
+        set_arch7_gpu(0);
+    }
+}
+
+/// A program that looks `look_up` up in a sampler `u_tex` of type `kind`.
+fn program_of(kind: &str, look_up: &str) {
+    let vs = "#version 300 es\nin vec4 a_position;\nout vec3 v;\n\
+              void main() { gl_Position = a_position; v = a_position.xyz; }\n";
+    let fs = format!(
+        "#version 300 es\nprecision highp float;\nin vec3 v;\nuniform highp {kind} u_tex;\nout vec4 c;\n\
+         void main() {{ c = texture(u_tex, {look_up}); }}\n"
+    );
+    let (v, f) = (shader(GL_VERTEX_SHADER, vs), shader(GL_FRAGMENT_SHADER, &fs));
+    // SAFETY: plain GL calls.
+    unsafe {
+        let p = glCreateProgram();
+        glAttachShader(p, v);
+        glAttachShader(p, f);
+        glBindAttribLocation(p, 0, c"a_position".as_ptr());
+        glLinkProgram(p);
+        let mut ok: GLint = 0;
+        glGetProgramiv(p, GL_LINK_STATUS, &mut ok);
+        assert_eq!(ok, 1, "{kind}: link failed");
+        glUseProgram(p);
+        glUniform1i(glGetUniformLocation(p, c"u_tex".as_ptr()), 0);
+    }
+}
+
+/// A new texture at `target` of unit 0, LINEAR without mipmaps, its base
+/// level `base`.
+fn unmipped(target: GLenum, base: i32) {
     let mut tex = 0;
-    // SAFETY: room for one name; `mem` is a leaked allocation of `size`.
+    // SAFETY: room for one name.
     unsafe {
         glGenTextures(1, &mut tex);
         glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, tex);
-        assert_eq!(gl_texture_attach_external(&mem, w, h, backend::GLES_SURF_RGBA8888, core::ptr::null_mut()), 0);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST as GLint);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST as GLint);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE as GLint);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE as GLint);
+        glBindTexture(target, tex);
+        glTexParameteri(target, GL_TEXTURE_MIN_FILTER, GL_LINEAR as GLint);
+        glTexParameteri(target, GL_TEXTURE_MAG_FILTER, GL_LINEAR as GLint);
+        glTexParameteri(target, GL_TEXTURE_BASE_LEVEL, base);
     }
-    more(w, h);
-    assert_eq!(err(), GL_NO_ERROR, "the levels above 0");
-    // SAFETY: plain GL call.
-    unsafe { glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, base) };
-    let s = draw();
-    assert_eq!((s.bind.base_level, s.bind.incomplete), (0, 0), "{w}x{h} base {base}");
-    let t = describe(&s).expect("the Mali describes the texture");
-    assert_eq!((t.width, t.height, t.levels), (w, h, 1), "{w}x{h} base {base}");
-    let level = t.level[0];
-    if (pitch * 4) % 64 == 0 {
-        /* in place */
-        assert!(level.gpu >= mem.gpu);
-        assert!(level.gpu + u64::from(level.row_stride) * u64::from(h) <= mem.gpu + size as u64);
-    } else {
-        /* copied into the frame's arena (`describe`'s pool) */
-        assert!(level.gpu >= 0x4000_0000);
-        assert!(level.gpu + u64::from(level.row_stride) * u64::from(h) <= 0x4000_0000 + (1 << 20));
-    }
-    // SAFETY: a name this test made.
-    unsafe { glDeleteTextures(1, &tex) };
+    assert_eq!(err(), GL_NO_ERROR);
 }
 
-#[test]
-fn a_one_level_image_with_a_generated_chain_is_read_from_the_level_it_holds() {
-    let _g = context();
-    program();
-    for (w, h) in [(20, 12), (48, 40), (64, 64)] {
-        for base in [1, 4] {
-            // SAFETY: plain GL call.
-            one_level_external_at_base(w, h, base, |_, _| unsafe { glGenerateMipmap(GL_TEXTURE_2D) });
+/// A draw with the texture bound: every texel the Mali's descriptor names
+/// lies in the texture's allocation, in place or in the copy made of it.
+fn described_inside(what: &str) -> (GlesTextureBind, SampledTexture) {
+    let bind = drawn().bind;
+    let (at, size) = *ALLOCS
+        .lock()
+        .unwrap()
+        .iter()
+        .rfind(|(at, size)| (*at..=*at + *size as u64).contains(&bind.base_gpu))
+        .unwrap_or_else(|| panic!("{what}: the texture's allocation"));
+    const POOL: u64 = 0x4000_0000;
+    let mut mem = vec![0u8; 1 << 20];
+    let mut pool = Pool::new("data", POOL, &mut mem).unwrap();
+    let t = host_texture_of(&bind, &mut pool).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+    for l in 0..t.levels {
+        let v = t.level[l as usize];
+        let slices = if t.volume { (t.faces >> l).max(1) } else { t.faces };
+        let bytes = u64::from(v.row_stride) * u64::from((t.height >> l).max(1)) * u64::from(slices);
+        if (POOL..POOL + (1 << 20)).contains(&v.gpu) {
+            let from = (v.gpu - POOL) as usize;
+            assert!(!mem[from..from + bytes as usize].contains(&GUARD), "{what}: level {l} is a copy from outside");
+        } else {
+            let end = v.gpu + bytes;
+            assert!(v.gpu >= at && end <= at + size as u64, "{what}: level {l} ends {} of {size} bytes", end - at);
         }
     }
+    (bind, t)
 }
 
+/// The bound texture's storage imported, as glEGLImageTargetTexture2DOES
+/// does.
+fn import(w: u32, h: u32) {
+    let c = context::current().expect("a current context");
+    let mem = guarded((w.next_multiple_of(2) * h * 4) as usize);
+    assert_eq!(texture_attach_external(c, &mem, w, h, GLES_SURF_RGBA8888), 0);
+}
+
+/// An imported image has one level. GL's chain exists after glGenerateMipmap,
+/// or a level of it after glTexImage2D, and may be the base level: the
+/// storage has the image alone, which is what the draw reads.
 #[test]
-fn a_one_level_image_given_level_1_is_read_from_the_level_it_holds() {
+fn a_base_level_the_storage_does_not_hold_reads_the_image() {
     let _g = context();
-    program();
-    for (w, h) in [(20, 12), (48, 40)] {
-        one_level_external_at_base(w, h, 1, |w, h| {
-            let (w, h) = ((w / 2) as i32, (h / 2) as i32);
-            let texels = vec![0x40u8; (w * h * 4) as usize];
-            // SAFETY: the texels cover the level.
+    let _arch7 = Arch7::set();
+    program_of("sampler2D", "v.xy");
+    /* 64: rows of 64-byte multiples, read in place; the others copied */
+    for (w, h) in [(64, 64), (60, 37), (2, 2)] {
+        for base in [1, 3, 5] {
+            let what = format!("{w}x{h} imported, glGenerateMipmap, base level {base}");
+            unmipped(GL_TEXTURE_2D, base);
+            import(w, h);
+            // SAFETY: plain GL call.
+            unsafe { glGenerateMipmap(GL_TEXTURE_2D) };
+            assert_eq!(err(), GL_NO_ERROR, "{what}");
+            let (bind, t) = described_inside(&what);
+            if base < 32 - w.max(h).leading_zeros() as i32 {
+                assert_eq!((bind.incomplete, t.width, t.height, t.levels), (0, w, h, 1), "{what}");
+            } else {
+                assert_eq!((bind.incomplete, t.width, t.height), (1, 1, 1), "{what}: no such level");
+            }
+        }
+    }
+    let texels = [0x40u8; 30 * 18 * 4];
+    unmipped(GL_TEXTURE_2D, 1);
+    import(60, 37);
+    let bytes = texels.as_ptr().cast();
+    // SAFETY: the texels cover the level.
+    unsafe { glTexImage2D(GL_TEXTURE_2D, 1, GL_RGBA as GLint, 30, 18, 0, GL_RGBA, GL_UNSIGNED_BYTE, bytes) };
+    assert_eq!(err(), GL_NO_ERROR);
+    described_inside("60x37 imported, level 1 given, base level 1");
+}
+
+/// A 1x1 texture has one level, also after glGenerateMipmap: another base
+/// level is no level of it.
+#[test]
+fn a_1x1_texture_s_base_level_above_0_is_no_level() {
+    let _g = context();
+    let _arch7 = Arch7::set();
+    program_of("sampler2D", "v.xy");
+    for (base, imported) in [(0, false), (1, false), (1, true), (9, true)] {
+        let what = format!("1x1, imported {imported}, base level {base}");
+        unmipped(GL_TEXTURE_2D, base);
+        if imported {
+            import(1, 1);
+        } else {
+            let t = [0x40u8; 4].as_ptr().cast();
+            // SAFETY: one texel.
+            unsafe { glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA as GLint, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, t) };
+        }
+        // SAFETY: plain GL call.
+        unsafe { glGenerateMipmap(GL_TEXTURE_2D) };
+        assert_eq!(err(), GL_NO_ERROR, "{what}");
+        let (bind, t) = described_inside(&what);
+        assert_eq!((bind.incomplete, t.width, t.height, t.levels), (u8::from(base > 0), 1, 1, 1), "{what}");
+    }
+}
+
+/// The chains the storage holds: the base level is the one GL names, for a
+/// 2D texture, an array, a cube map and a 3D texture, of immutable storage
+/// (where a base level past the last is the last) and of glGenerateMipmap.
+#[test]
+fn a_base_level_the_storage_holds_is_the_one_described() {
+    let _g = context();
+    let _arch7 = Arch7::set();
+    let size = |v: u32, base: i32| (v >> base).max(1);
+    for (target, kind, look_up, depth) in [
+        (GL_TEXTURE_2D, "sampler2D", "v.xy", 1u32),
+        (GL_TEXTURE_2D_ARRAY, "sampler2DArray", "v", 5),
+        (GL_TEXTURE_CUBE_MAP, "samplerCube", "v", 6),
+        (GL_TEXTURE_3D, "sampler3D", "v", 5),
+    ] {
+        program_of(kind, look_up);
+        let cube = target == GL_TEXTURE_CUBE_MAP;
+        let (w, h) = (57u32, if cube { 57 } else { 44u32 });
+        let (iw, ih, id) = (w as GLsizei, h as GLsizei, depth as GLsizei);
+        for (immutable, base) in [(true, 0), (true, 2), (true, 5), (true, 9), (false, 2), (false, 5)] {
+            let what = format!("{kind}, immutable {immutable}, base level {base}");
+            unmipped(target, base);
+            let texels = vec![0x40u8; (w * h * depth * 4) as usize];
+            let p = texels.as_ptr();
+            // SAFETY: the texels cover the images.
             unsafe {
-                glTexImage2D(
-                    GL_TEXTURE_2D,
-                    1,
-                    GL_RGBA as GLint,
-                    w,
-                    h,
-                    0,
-                    GL_RGBA,
-                    GL_UNSIGNED_BYTE,
-                    texels.as_ptr().cast(),
-                )
-            };
-        });
+                match (immutable, target) {
+                    (true, GL_TEXTURE_2D | GL_TEXTURE_CUBE_MAP) => glTexStorage2D(target, 6, GL_RGBA8, iw, ih),
+                    (true, _) => glTexStorage3D(target, 6, GL_RGBA8, iw, ih, id),
+                    (false, GL_TEXTURE_2D | GL_TEXTURE_CUBE_MAP) => {
+                        for face in 0..if cube { 6 } else { 1 } {
+                            let t = if cube { GL_TEXTURE_CUBE_MAP_POSITIVE_X + face } else { target };
+                            glTexImage2D(t, 0, GL_RGBA8 as GLint, iw, ih, 0, GL_RGBA, GL_UNSIGNED_BYTE, p.cast());
+                        }
+                    }
+                    (false, _) => {
+                        glTexImage3D(target, 0, GL_RGBA8 as GLint, iw, ih, id, 0, GL_RGBA, GL_UNSIGNED_BYTE, p.cast());
+                    }
+                }
+                if !immutable {
+                    glGenerateMipmap(target);
+                }
+            }
+            assert_eq!(err(), GL_NO_ERROR, "{what}");
+            let (bind, t) = described_inside(&what);
+            let base = base.min(5);
+            let faces = if target == GL_TEXTURE_3D { size(depth, base) } else { depth };
+            assert_eq!(
+                (bind.incomplete, t.width, t.height, t.faces),
+                (0, size(w, base), size(h, base), faces),
+                "{what}"
+            );
+        }
     }
 }
