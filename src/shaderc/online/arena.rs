@@ -35,6 +35,17 @@ pub enum ArenaError {
 /// How many given-back blocks the arena remembers; see `Arena::free`.
 const FREE_SLOTS: usize = 16;
 
+/// The most bytes the far-end vector ([`AVec::to_far_end`]) holds that
+/// nothing uses: it grows by a quarter, and by this once a quarter is more.
+///
+/// The room is a trade. The region counts in [`Arena::peak`] whole, so what
+/// is unused in it is taken from every other allocation; but each growth
+/// moves every element, so a table of `n` bytes is copied about
+/// `n / (2 * FAR_ROOM)` times over on its way. A quarter alone left up to a
+/// fifth of the region unused, over 100 KB of a megabyte. A table shorter
+/// than four times this grows as it would by quarters.
+const FAR_ROOM: usize = 16 << 10;
+
 /// The fill of [`Arena::rest`] in a host test's build.
 ///
 /// A test's scratch is up to 64 MiB, of which a compile writes a small part,
@@ -976,6 +987,13 @@ impl<'a, T: Copy> AVec<'a, T> {
         a.far.get() != 0 && self.cap > 0 && self.ptr as usize == (a.base as usize).wrapping_add(a.far_start())
     }
 
+    /// The capacity of the far-end region for `n` elements and room to
+    /// grow: a quarter more, and no more than [`FAR_ROOM`] bytes of it.
+    /// `T` has a size.
+    fn far_cap(n: usize) -> usize {
+        n + (n / 4).min(FAR_ROOM / size_of::<T>())
+    }
+
     /// Move the vector to the end of `a`'s buffer, where it grows
     /// downwards in place: a table that grows while other allocations are
     /// made after it (a translation's instruction table) then leaves no
@@ -983,12 +1001,13 @@ impl<'a, T: Copy> AVec<'a, T> {
     /// region: `false`, and nothing changes, when another does (or the
     /// arena is top-down, or `T` has no size). [`AVec::block`] leaves the
     /// vector out, so [`Arena::pack_above`] does not move it;
-    /// [`AVec::from_far_end`] gives the region back.
+    /// [`AVec::from_far_end`] gives the region back. Of the room a vector
+    /// brings that it does not fill, it keeps [`AVec::far_cap`]'s at most.
     pub fn to_far_end(&mut self, a: &Arena<'a>) -> Result<bool, ArenaError> {
         if a.top_down || a.far.get() != 0 || size_of::<T>() == 0 {
             return Ok(false);
         }
-        let cap = self.cap.max(8);
+        let cap = self.cap.min(Self::far_cap(self.len)).max(8);
         let Some(start) = a.far_place(a.end(), cap * size_of::<T>(), align_of::<T>()) else {
             return Err(ArenaError::OutOfScratch);
         };
@@ -1008,8 +1027,10 @@ impl<'a, T: Copy> AVec<'a, T> {
 
     /// Give the far-end region back: the vector moves to a block from the
     /// bump pointer, with room for its length and a quarter more (as
-    /// [`AVec::block`] packs a table). Nothing happens when it does not
-    /// hold the region. The caller does this where little is allocated,
+    /// [`AVec::block`] packs a table). The quarter is not cut to
+    /// [`FAR_ROOM`] here: a vector that outgrows its room among other
+    /// allocations doubles and moves, which takes more than the quarter.
+    /// Nothing happens when it does not hold the region. The caller does this where little is allocated,
     /// after packing (`Shader::compact`), since for a moment the vector is
     /// in both places.
     pub fn from_far_end(&mut self, a: &Arena<'a>) -> Result<(), ArenaError> {
@@ -1034,8 +1055,8 @@ impl<'a, T: Copy> AVec<'a, T> {
         self.len = self.len.min(len);
     }
 
-    /// Shrink the far-end region to the vector's length and a quarter more
-    /// (as [`AVec::block`] packs a table), when the vector holds the region
+    /// Shrink the far-end region to the vector's length and the room a
+    /// growth leaves ([`AVec::far_cap`]), when the vector holds the region
     /// and holds more than that: the elements move up to the buffer's end,
     /// and the bytes below them go back to the bump pointer's side. For a
     /// table whose entries were dropped ([`AVec::truncate`]); the region
@@ -1044,7 +1065,7 @@ impl<'a, T: Copy> AVec<'a, T> {
         if !self.is_far(a) {
             return;
         }
-        let cap = (self.len + self.len / 4).max(8);
+        let cap = Self::far_cap(self.len).max(8);
         if cap >= self.cap {
             return;
         }
@@ -1073,10 +1094,11 @@ impl<'a, T: Copy> AVec<'a, T> {
         let cap = want.max(self.cap * 2).max(8);
         /* The far-end vector grows downwards where it is: its elements
          * move down within the region, which takes the room below it. It
-         * leaves no old buffer behind, so it grows by a quarter, not by
-         * doubling: its slack is what it holds that nothing uses */
+         * leaves no old buffer behind, so it grows by a quarter and by
+         * FAR_ROOM at most, not by doubling: its slack is what it holds
+         * that nothing uses */
         if self.is_far(a) {
-            let cap = want.max(self.cap + self.cap / 4).max(8);
+            let cap = want.max(Self::far_cap(self.cap)).max(8);
             let end = a.far_start() + self.cap * size_of::<T>();
             let start = a.far_place(end, cap * size_of::<T>(), align_of::<T>()).ok_or(ArenaError::OutOfScratch)?;
             let p = a.base.wrapping_add(start) as *mut T;
@@ -1375,6 +1397,45 @@ mod tests {
         let used = a.used();
         w.fit_far(&a);
         assert_eq!((a.used(), w.as_slice()), (used, &[1u8][..]));
+    }
+
+    /// However long the far-end vector is, it holds at most [`FAR_ROOM`]
+    /// bytes that nothing uses: after a growth, after `fit_far`, and when a
+    /// vector that doubled moves there. A growth still adds a quarter or
+    /// that much, so the elements are not moved at every push. Revert check:
+    /// a plain quarter in `reserve` or in `fit_far`, or the whole capacity
+    /// kept in `to_far_end`, fails its step.
+    #[test]
+    fn the_far_end_vector_s_unused_room_is_bounded() {
+        type Entry = [u64; 7];
+        const SIZE: usize = size_of::<Entry>();
+        let unused = |v: &AVec<Entry>| (v.raw().1 - v.len()) * SIZE;
+        let mut buf = std::vec![0u8; 4 << 20];
+        let a = Arena::new(&mut buf[..]);
+        let mut v: AVec<Entry> = AVec::new();
+        assert!(v.to_far_end(&a).expect("the far end is free"));
+        for i in 0..20_000u64 {
+            let before = v.raw().1;
+            v.push(&a, [i; 7]).expect("room");
+            assert!(unused(&v) <= FAR_ROOM, "{} bytes unused at {} entries", unused(&v), v.len());
+            let (grown, quarter) = (v.raw().1 - before, before / 4);
+            assert!(grown == 0 || grown >= quarter.min(FAR_ROOM / SIZE), "{before} entries grew by {grown}");
+        }
+        assert!(v.as_slice().iter().copied().eq((0..20_000).map(|i| [i; 7])), "every element survived the growth");
+        v.truncate(10_000);
+        v.fit_far(&a);
+        assert!(v.is_far(&a) && unused(&v) <= FAR_ROOM, "{} bytes unused after fit_far", unused(&v));
+        assert!(v.as_slice().iter().copied().eq((0..10_000).map(|i| [i; 7])));
+        v.release(&a);
+
+        let mut v: AVec<Entry> = AVec::new();
+        for i in 0..9_000 {
+            v.push(&a, [i; 7]).expect("room");
+        }
+        assert!(unused(&v) > FAR_ROOM, "it doubled");
+        assert!(v.to_far_end(&a).expect("room"));
+        assert!(unused(&v) <= FAR_ROOM, "{} bytes unused after the move", unused(&v));
+        assert!(v.as_slice().iter().copied().eq((0..9_000).map(|i| [i; 7])));
     }
 
     /// `into_fit` gives the unused capacity back: to the bump pointer for
