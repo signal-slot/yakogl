@@ -133,7 +133,11 @@ r = json.load(open(sys.argv[1]))
 print("commit " + r["commit"])
 for label, v in sorted(r["rows"].items()):
     for k in sorted(v):
-        print(label + " " + k + " " + " ".join(x or "." for x in v[k]))' "$tmp/record.json")
+        if k == "cargo":
+            for n in sorted(v[k]):
+                print(label + " cargo." + n + " " + " ".join(v[k][n]))
+        else:
+            print(label + " " + k + " " + " ".join(x or "." for x in v[k]))' "$tmp/record.json")
 has "reduce: the record names its commit" "commit $commit" "$rec"
 has "reduce: a row's files, its children's and grandchildren's included" "A files data/one.txt docs/a.md tools/a.sh" "$rec"
 has "reduce: a directory a row listed" "A dirs data" "$rec"
@@ -142,8 +146,9 @@ hasnt "reduce: a row that failed has no record (its reads stop where it failed)"
 has "reduce: git show <rev>:<path> reads the path, git rev-parse no file, git's own looks are not reads" "D files docs/b.md" "$rec"
 has "reduce: git grep reads every file" "E git contents" "$rec"
 has "reduce: git ls-files of the whole tree reads every name" "F git names" "$rec"
-has "reduce: cargo's own looks are not reads; its units' dep-info and the build scripts' inputs are" \
-  "F files docs/a.md docs/b.md tools/c.py" "$rec"
+has "reduce: cargo's own looks are not reads; its units' dep-info names them" "F files tools/c.py" "$rec"
+has "reduce: a build script's inputs that nothing else read are its cargo's (the directory it names, file by file)" \
+  "F cargo.build docs/a.md docs/b.md" "$rec"
 has "reduce: a directory a build script's rerun-if-changed names is listed" "F dirs docs" "$rec"
 hasnt "reduce: a row that ran cargo with no dep-info has no record" "I files " "$rec"
 has "reduce: a unit cargo found fresh is known by its fingerprint" "J files docs/b.md" "$rec"
@@ -728,9 +733,9 @@ hasnt "fold: a label that is gone is dropped" "gone: docs/same.md" "$out"
 cp "$tmp/folded.json" "$tmp/folded-plan.json" || exit 1
 : > "$tmp/fold-none"
 fold_plan() { (cd "$ftree" && python3 -I "$top/tools/check_reads.py" plan "$tmp/folded-plan.json" "$tmp/fold-none" HEAD "$@"); }
-[ "$(fold_plan docs/same.md)" = "$(printf 'valid passed\nvalid unreached\nwant unreached')" ]
+[ "$(fold_plan docs/same.md)" = "$(printf 'valid passed\nwant unreached\nvalid unreached')" ]
 check "fold, plan: a kept row and a new one answer, a change of the kept row's file reaches it alone" $?
-[ "$(fold_plan other/one.txt)" = "$(printf 'valid passed\nwant passed\nvalid unreached')" ]
+[ "$(fold_plan other/one.txt)" = "$(printf 'want passed\nvalid passed\nvalid unreached')" ]
 check "fold, plan: a change of what the row read in this run reaches it by its new reads" $?
 [ "$(fold_plan docs/read.md)" = "$(printf 'valid passed\nvalid unreached')" ]
 check "fold, plan: a change neither reads reaches neither (a dropped row has no record: it runs)" $?
@@ -762,6 +767,282 @@ check "fold: a changed .gitignore: no previous row is kept" $?
 (cd "$ftree" && python3 -I "$top/tools/check_reads.py" fold "$tmp/fold-prev.json" "$tmp/fold-rows" "$(printf '0%.0s' {1..40})" "$tmp/fold-bad.json" "$tmp/fold-stale") > /dev/null 2>&1
 [ $? -ne 0 ] && [ ! -e "$tmp/fold-bad.json" ]
 check "fold: a new commit that is not in the clone is refused, no record is written" $?
+
+# A row's own cargo (issue #35151, proposals A and B). Cargo opens every
+# manifest of the workspace for any build, and a file that build scripts
+# include is read by every build: a pull request that edited five manifests
+# and one such file reached 1786 rows, with the same units and the same
+# build-script outputs for every feature set that was not the Mali's. So
+# the manifests and the paths only the row's cargo touched, and the files
+# only build scripts read, are `cargo` in the record, and plan compares
+# what cargo makes of them at the base and in the work tree. A small
+# workspace: package a (a build script that includes a/cfg.rs, a test, the
+# features x and y, the workspace's lints) depends on b; c is a member
+# nothing depends on.
+ws=$tmp/ws
+mkdir -p "$ws/a/src" "$ws/a/tests" "$ws/b/src" "$ws/c/src" "$ws/tools" || exit 1
+printf '[workspace]\nmembers = ["a", "b", "c"]\nresolver = "2"\n\n[workspace.lints.rust]\nunused_variables = "warn"\n' > "$ws/Cargo.toml"
+printf '[package]\nname = "a"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\nb = { path = "../b" }\n\n[features]\nx = ["b/fast"]\ny = []\n\n[lints]\nworkspace = true\n' > "$ws/a/Cargo.toml"
+printf '[package]\nname = "b"\nversion = "0.1.0"\nedition = "2021"\n\n[features]\nfast = []\nslow = []\n' > "$ws/b/Cargo.toml"
+printf '[package]\nname = "c"\nversion = "0.1.0"\nedition = "2021"\n\n[features]\nz = []\n' > "$ws/c/Cargo.toml"
+printf 'version = 4\n\n[[package]]\nname = "a"\nversion = "0.1.0"\ndependencies = [\n "b",\n]\n\n[[package]]\nname = "b"\nversion = "0.1.0"\n\n[[package]]\nname = "c"\nversion = "0.1.0"\n' > "$ws/Cargo.lock"
+printf 'include!("cfg.rs");\nfn main() {\n    println!("cargo:rerun-if-changed=cfg.rs");\n    println!("cargo::rustc-check-cfg=cfg(on)");\n    emit();\n}\n' > "$ws/a/build.rs"
+printf 'const ON: bool = false;\nfn emit() {\n    if ON {\n        println!("cargo:rustc-cfg=on");\n    }\n}\n' > "$ws/a/cfg.rs"
+printf 'pub fn f() -> u32 {\n    b::g()\n}\n' > "$ws/a/src/lib.rs"
+printf '#[test]\nfn t() {\n    assert_eq!(a::f(), 1);\n}\n' > "$ws/a/tests/t.rs"
+printf 'pub fn g() -> u32 {\n    1\n}\n' > "$ws/b/src/lib.rs"
+printf 'pub fn h() {}\n' > "$ws/c/src/lib.rs"
+printf 'grep -c features c/Cargo.toml\n' > "$ws/tools/s.sh"
+printf 'build/\ntarget/\n' > "$ws/.gitignore"
+wgit() { git -C "$ws" -c user.name=t -c user.email=t@t "$@"; }
+wgit init -q && wgit add . && wgit commit -qm t || exit 1
+wsroot=$(cd "$ws" && pwd -P)
+# The trace of four rows. CT: cargo_test of the test of a. Its cargo opens
+# the manifests and the lock file and looks for targets that are not there;
+# the compiler, started through a wrapper as the gate's is, and the build
+# script read a/build.rs and a/cfg.rs. TB: the same, and its test binary
+# reads a/Cargo.toml and a/cfg.rs itself and starts a cargo that opens
+# c/Cargo.toml. SC: a script that reads c/Cargo.toml. EN: cargo_test with
+# an environment of its own.
+wtr=$tmp/ws-trace
+mkdir -p "$wtr" "$tmp/ws-units" || exit 1
+ws_cargo() { # <file> <parent>: the row's cargo
+  { printf 'P %s\ne /usr/bin/rustup\ne /usr/lib/rust/bin/cargo\n' "$2"
+    for f in Cargo.toml Cargo.lock a/Cargo.toml b/Cargo.toml c/Cargo.toml; do printf 'o %s/%s\n' "$wsroot" "$f"; done
+    printf 's %s/a/src/main.rs\ns %s/c/build.rs\ns %s/a/README.md\nd %s/a/tests\ns %s/a/build.rs\n' \
+      "$wsroot" "$wsroot" "$wsroot" "$wsroot" "$wsroot"; } > "$wtr/$1"
+}
+ws_build() { # <first process number> <cargo's file>: the wrapper, the compiler and the build script under that cargo
+  printf 'P %s\ne /usr/bin/env\ne /usr/bin/python3.14\n' "$2" > "$wtr/$1.7"
+  printf 'P %s.7\ne /usr/lib/rust/bin/rustc\no %s/a/build.rs\no %s/a/cfg.rs\no %s/a/src/lib.rs\n' "$1" "$wsroot" "$wsroot" "$wsroot" > "$wtr/$(($1 + 1)).8"
+  printf 'P %s\ne %s/ws-units/build/a-0123456789abcdef/build-script-build\ns %s/a/cfg.rs\n' "$2" "$tmp" "$wsroot" > "$wtr/$(($1 + 2)).9"
+}
+printf 'P 1.1\n' > "$wtr/300.5"
+ws_cargo 301.6 300.5
+ws_build 302 301.6
+printf 'P 300.5\ne %s/ws-units/deps/t-0123456789abcdef\n' "$tmp" > "$wtr/305.1"
+printf 'P 1.1\n' > "$wtr/320.5"
+ws_cargo 321.6 320.5
+ws_build 322 321.6
+printf 'P 320.5\ne %s/ws-units/deps/t-0123456789abcdef\no %s/a/Cargo.toml\no %s/a/cfg.rs\n' "$tmp" "$wsroot" "$wsroot" > "$wtr/325.1"
+printf 'P 325.1\ne /usr/lib/rust/bin/cargo\no %s/c/Cargo.toml\ns %s/c/src/main.rs\n' "$wsroot" "$wsroot" > "$wtr/326.2"
+printf 'P 1.1\no %s/tools/s.sh\no %s/c/Cargo.toml\n' "$wsroot" "$wsroot" > "$wtr/330.5"
+printf 'P 1.1\n' > "$wtr/340.5"
+ws_cargo 341.6 340.5
+printf 'a: a/src/lib.rs\n' > "$tmp/ws-units/a.d"
+printf 'b: b/src/lib.rs\n' > "$tmp/ws-units/b.d"
+printf 't: a/tests/t.rs\n' > "$tmp/ws-units/t.d"
+printf 'build_script_build: a/build.rs a/cfg.rs\n' > "$tmp/ws-units/build_script_build-0123456789abcdef.d"
+printf 'cargo:rerun-if-changed=%s/a/cfg.rs\n' "$wsroot" > "$tmp/ws-units/output"
+for f in a.d b.d t.d build_script_build-0123456789abcdef.d; do printf 'd %s/ws-units/%s\n' "$tmp" "$f"; done > "$tmp/ws-units/deps"
+printf 'b %s/ws-units/output\n' "$tmp" >> "$tmp/ws-units/deps"
+{
+  printf 'CT\tok\t300.5\t%s\tcargo_test\t--no-fail-fast\t-p\ta\t--features\tx\t--test\tt\tsome_filter\t--\t--nocapture\n' "$tmp/ws-units/deps"
+  printf 'TB\tok\t320.5\t%s\tcargo_test\t--libtest\t--no-fail-fast\t-p\ta\t--test\tt\n' "$tmp/ws-units/deps"
+  printf 'SC\tok\t330.5\t-\tbash\ttools/s.sh\n'
+  printf 'EN\tok\t340.5\t%s\tcargo_test\tenv\tX=1\t--no-fail-fast\t-p\ta\n' "$tmp/ws-units/deps"
+} > "$tmp/ws-rows.tsv"
+wcommit=$(wgit rev-parse HEAD)
+(cd "$ws" && python3 -I "$top/tools/check_reads.py" reduce "$wtr" "$tmp/ws-rows.tsv" "$wcommit" "$tmp/ws-record.json")
+check "cargo, reduce: the record of the workspace's rows is made" $?
+ws_print() { # <record>: a line for each list of each row, those of its cargo as cargo.<name>
+  python3 -I -c '
+import json, sys
+for label, v in sorted(json.load(open(sys.argv[1]))["rows"].items()):
+    for k in sorted(v):
+        for n, w in sorted(v[k].items()) if k == "cargo" else [("", v[k])]:
+            print(label + " " + k + ("." + n if n else "") + " " + " ".join(x or "." for x in w))' "$1"
+}
+rec=$(ws_print "$tmp/ws-record.json")
+has "cargo, reduce: the row's cargo arguments, cargo_test's own words, the filter and the harness's left out" \
+  "CT cargo.args -p a --features x --test t" "$rec"
+has "cargo, reduce: the manifests and the lock file only the row's cargo opened are its cargo's" \
+  "CT cargo.manifests Cargo.lock Cargo.toml a/Cargo.toml b/Cargo.toml c/Cargo.toml" "$rec"
+has "cargo, reduce: and no ordinary read; nor are the files only the compiler of a build script and the script read" \
+  "CT files a/src/lib.rs a/tests/t.rs b/src/lib.rs" "$rec"
+has "cargo, reduce: the files only build scripts read: the script and what it includes" "CT cargo.build a/build.rs a/cfg.rs" "$rec"
+has "cargo, reduce: the paths only the row's cargo looked for to find targets" "CT cargo.probes a/src/main.rs c/build.rs" "$rec"
+has "cargo, reduce: any other path cargo looked for is an ordinary probe (a README is no target)" "CT probes a/README.md" "$rec"
+has "cargo, reduce: a manifest and a build script's input the test binary read too are ordinary reads, and so is a manifest a cargo the binary started opened" \
+  "TB files a/Cargo.toml a/cfg.rs a/src/lib.rs a/tests/t.rs b/src/lib.rs c/Cargo.toml" "$rec"
+has "cargo, reduce: such a manifest is not among the cargo's" "TB cargo.manifests Cargo.lock Cargo.toml b/Cargo.toml" "$rec"
+has "cargo, reduce: nor such a file among those only build scripts read" "TB cargo.build a/build.rs" "$rec"
+has "cargo, reduce: a path the binary's cargo looked for is an ordinary probe" "TB probes a/README.md c/src/main.rs" "$rec"
+has "cargo, reduce: a manifest a script reads is an ordinary read" "SC files c/Cargo.toml tools/s.sh" "$rec"
+grep -q '^SC cargo' <<<"$rec"
+check "cargo, reduce: a row that is no cargo_test has no cargo in its record" $((!$?))
+has "cargo, reduce: cargo_test with an environment of its own: the manifests are ordinary reads, as before" \
+  "EN files Cargo.lock Cargo.toml a/Cargo.toml a/build.rs a/cfg.rs a/src/lib.rs a/tests/t.rs b/Cargo.toml b/src/lib.rs c/Cargo.toml" "$rec"
+grep -q '^EN cargo' <<<"$rec"
+check "cargo, reduce: and it has no cargo in its record" $((!$?))
+# every_declared_test <target> <features> is cargo_test of that target
+got=$(python3 -I -c '
+import sys
+sys.path.insert(0, sys.argv[1])
+import check_reads
+print(check_reads.cargo_words(["every_declared_test", "t", "x,y"]), check_reads.cargo_words(["cargo_test", "--target-dir", "d"]),
+      check_reads.cargo_words(["bash", "tools/s.sh"]))' "$top/tools")
+has "cargo, reduce: every_declared_test's arguments; none for an option that moves the build, nor for another command" \
+  "['--no-default-features', '--features', 'x,y', '--test', 't'] None None" "$got"
+# The record plan is asked with: the rows above; OLD, a record made before
+# the field (the manifests and the build script's files are its reads); BAD,
+# whose cargo arguments name a feature a has not.
+python3 -I -c '
+import json, sys
+r = json.load(open(sys.argv[1]))
+ct = r["rows"]["CT"]
+r["rows"]["OLD"] = {k: v for k, v in ct.items() if k != "cargo"}
+r["rows"]["OLD"]["files"] = sorted(ct["files"] + ct["cargo"]["manifests"] + ct["cargo"]["build"])
+r["rows"]["OLD"]["probes"] = sorted(ct["probes"] + ct["cargo"]["probes"])
+r["rows"]["BAD"] = dict(ct, cargo=dict(ct["cargo"], args=["-p", "a", "--features", "no-such-feature", "--test", "t"]))
+json.dump(r, open(sys.argv[1], "w"))' "$tmp/ws-record.json" || exit 1
+: > "$tmp/ws-stale"
+# ws_plan <path>...: plan of the work tree's change against HEAD. The unit
+# graph is an unstable option of cargo, which a stable toolchain takes only
+# with RUSTC_BOOTSTRAP=1: set here, so that the cases run on either.
+ws_plan() {
+  (cd "$ws" && RUSTC_BOOTSTRAP=1 python3 -I "$top/tools/check_reads.py" plan "$tmp/ws-record.json" "$tmp/ws-stale" HEAD "$@" 2> "$tmp/ws-plan.err")
+}
+ws_reset() { wgit reset -q --hard && wgit clean -qfd; }
+if command -v cargo > /dev/null 2>&1; then
+  printf 'w = []\n' >> "$ws/c/Cargo.toml"
+  out=$(ws_plan c/Cargo.toml)
+  hasnt "cargo, plan: a manifest edit that leaves a row's unit graph alone does not reach it" "want CT" "$out"
+  has "cargo, plan: a manifest a script reads still reaches it" "want SC" "$out"
+  has "cargo, plan: a manifest a cargo the test binary started opened still reaches the row" "want TB" "$out"
+  has "cargo, plan: a record without the field reaches the row as before" "want OLD" "$out"
+  has "cargo, plan: an error in the comparison (cargo refuses the row's arguments) reaches the row" "want BAD" "$out"
+  grep -q 'not compared: .*no-such-feature' "$tmp/ws-plan.err"
+  check "cargo, plan: it says why a row was not compared" $?
+  grep -qE '^cargo 2 1 [0-9.]+$' <<<"$out"
+  check "cargo, plan: it counts the rows only their cargo could reach, those whose build is the same, and the seconds" $?
+  [ -z "$(ls "$ws/build/check" 2>/dev/null)" ] && [ -z "$(wgit status --porcelain -- . ':!c/Cargo.toml')" ]
+  check "cargo, plan: the comparison leaves nothing in the checkout" $?
+  # a toolchain that refuses the unstable option: a cargo that says what a
+  # stable one says, first in PATH
+  mkdir -p "$tmp/stable" || exit 1
+  printf '#!/bin/sh\necho "error: the \\`-Z\\` flag is only accepted on the nightly channel of Cargo, but this is the \\`stable\\` channel" >&2\nexit 101\n' > "$tmp/stable/cargo"
+  chmod +x "$tmp/stable/cargo" || exit 1
+  out=$(PATH="$tmp/stable:$PATH" ws_plan c/Cargo.toml)
+  has "cargo, plan: an unstable option the toolchain refuses reaches the row" "want CT" "$out"
+  grep -q 'not compared: .*only accepted on the nightly channel' "$tmp/ws-plan.err"
+  check "cargo, plan: and it says that the toolchain refused" $?
+  # An error that is none of the comparison's own (CompareError): cargo's
+  # unit graph in a shape the code does not know, a dependency with no
+  # `index` (the format is unstable). The row is reached, the plan goes on
+  # to its end, and every `valid` of a reached row has its `want`.
+  mkdir -p "$tmp/odd" || exit 1
+  cat > "$tmp/odd/cargo" <<'ODD'
+#!/bin/sh
+echo '{"version":1,"units":[{"pkg_id":"path+file:///x#a@0.1.0","target":{"kind":["test"],"name":"t"},"mode":"test","dependencies":[{"extern_crate_name":"a"}]}],"roots":[0]}'
+ODD
+  chmod +x "$tmp/odd/cargo" || exit 1
+  out=$(PATH="$tmp/odd:$PATH" ws_plan c/Cargo.toml)
+  check "cargo, plan: a unit graph of an unknown shape does not end the plan: exit 0" $?
+  has "cargo, plan: and it reaches the row" "want CT" "$out"
+  [ "$(grep -xF -e 'want CT' -e 'valid CT' <<<"$out" | tr '\n' ' ')" = "want CT valid CT " ]
+  check "cargo, plan: the row's valid is written, after its want" $?
+  has "cargo, plan: the rows after it are answered" "valid TB" "$out"
+  grep -q "not compared: KeyError: 'index'" "$tmp/ws-plan.err"
+  check "cargo, plan: it names the error the row was not compared for" $?
+  [ -z "$(ls "$ws/build/check" 2>/dev/null)" ]
+  check "cargo, plan: an error leaves nothing in the checkout either" $?
+  # A record whose `cargo` is not what reduce writes: arguments that are
+  # no list of words (ARG, AR2), lists that are no lists (LST).
+  python3 -I -c '
+import json, sys
+r = json.load(open(sys.argv[1]))
+ct = r["rows"]["CT"]
+r["rows"] = {"CT": ct,
+             "ARG": dict(ct, cargo=dict(ct["cargo"], args=5)),
+             "AR2": dict(ct, cargo=dict(ct["cargo"], args=[["-p"], {"a": 1}])),
+             "LST": dict(ct, cargo=dict(ct["cargo"], manifests=5, build=7, probes=None))}
+json.dump(r, open(sys.argv[2], "w"))' "$tmp/ws-record.json" "$tmp/ws-odd.json" || exit 1
+  out=$(cd "$ws" && RUSTC_BOOTSTRAP=1 python3 -I "$top/tools/check_reads.py" plan "$tmp/ws-odd.json" "$tmp/ws-stale" HEAD c/Cargo.toml 2> "$tmp/ws-plan.err")
+  check "cargo, plan: a record whose cargo cannot be read does not end the plan: exit 0" $?
+  has "cargo, plan: cargo arguments that are no list reach the row" "want ARG" "$out"
+  has "cargo, plan: so do arguments that are no words" "want AR2" "$out"
+  has "cargo, plan: and lists of the record that are no lists" "want LST" "$out"
+  hasnt "cargo, plan: the row beside them is compared as before, and not reached" "want CT" "$out"
+  has "cargo, plan: and answered" "valid CT" "$out"
+  ws_reset
+  sed -i 's|^b = { path = "../b" }$|b = { path = "../b", features = ["slow"] }|' "$ws/a/Cargo.toml"
+  out=$(ws_plan a/Cargo.toml)
+  has "cargo, plan: a changed dependency feature reaches the row" "want CT" "$out"
+  grep -q 'reached by their cargo: the unit graph' "$tmp/ws-plan.err"
+  check "cargo, plan: by the unit graph" $?
+  ws_reset
+  sed -i 's|^unused_variables = "warn"$|unused_variables = "deny"|' "$ws/Cargo.toml"
+  out=$(ws_plan Cargo.toml)
+  has "cargo, plan: a changed lint reaches the row" "want CT" "$out"
+  grep -q 'reached by their cargo: Cargo.toml, outside its dependencies' "$tmp/ws-plan.err"
+  check "cargo, plan: by the manifest's text outside what the unit graph answers for" $?
+  ws_reset
+  sed -i '/^y = \[\]$/d' "$ws/a/Cargo.toml"
+  out=$(ws_plan a/Cargo.toml)
+  has "cargo, plan: a removed feature name reaches the row (the unit graph is the same: the row does not ask for it)" "want CT" "$out"
+  grep -q 'reached by their cargo: a/Cargo.toml, outside its dependencies' "$tmp/ws-plan.err"
+  check "cargo, plan: by the manifest's feature names" $?
+  ws_reset
+  sed -i 's|^version = "0.1.0"$|version = "0.2.0"|' "$ws/c/Cargo.toml"
+  sed -i '/^name = "c"$/{n;s|0.1.0|0.2.0|}' "$ws/Cargo.lock"
+  out=$(ws_plan c/Cargo.toml Cargo.lock)
+  hasnt "cargo, plan: a lock entry of a package outside the row's build does not reach it" "want CT" "$out"
+  has "cargo, plan: it reaches the row whose record has no cargo" "want OLD" "$out"
+  ws_reset
+  printf 'fn main() {}\n' > "$ws/c/build.rs"
+  out=$(ws_plan c/build.rs)
+  hasnt "cargo, plan: an added build script of a package outside the row's build does not reach it, though cargo looked for it" "want CT" "$out"
+  has "cargo, plan: the row whose record has no cargo looked for it and is reached" "want OLD" "$out"
+  ws_reset
+  printf 'fn main() {}\n' > "$ws/a/src/main.rs"
+  out=$(ws_plan a/src/main.rs)
+  has "cargo, plan: an added target of the row's package, which cargo looked for, reaches it" "want CT" "$out"
+  ws_reset
+  printf '// a comment\n' >> "$ws/a/cfg.rs"
+  out=$(ws_plan a/cfg.rs)
+  hasnt "cargo, plan: a build script with the same output reaches no dependant" "want CT" "$out"
+  has "cargo, plan: a row whose test binary read the build script's file is reached" "want TB" "$out"
+  has "cargo, plan: so is the row whose record has no cargo" "want OLD" "$out"
+  ws_reset
+  sed -i 's|^const ON: bool = false;$|const ON: bool = true;|' "$ws/a/cfg.rs"
+  out=$(ws_plan a/cfg.rs)
+  has "cargo, plan: a build script with a changed rustc-cfg reaches the row" "want CT" "$out"
+  grep -q 'reached by their cargo: the build script of ' "$tmp/ws-plan.err"
+  check "cargo, plan: by the build script's output" $?
+  ws_reset
+fi
+# fold keeps the field, and asks cargo nothing: a row with a cargo that
+# main's change touches there is not kept (the next run records it).
+mkdir "$tmp/ws-fold-rows" || exit 1
+ws_folded() { # <commit>: the rows of the record folded from the one above and a run that ended no row
+  (cd "$ws" && python3 -I "$top/tools/check_reads.py" fold "$tmp/ws-record.json" "$tmp/ws-fold-rows" "$1" "$tmp/ws-folded.json" "$tmp/ws-stale") > /dev/null &&
+    ws_print "$tmp/ws-folded.json"
+}
+printf 'more\n' >> "$ws/tools/s.sh" && wgit commit -qam script || exit 1
+out=$(ws_folded "$(wgit rev-parse HEAD)")
+has "cargo, fold: a kept row keeps its cargo" "CT cargo.manifests Cargo.lock Cargo.toml a/Cargo.toml b/Cargo.toml c/Cargo.toml" "$out"
+printf 'w = []\n' >> "$ws/c/Cargo.toml" && wgit commit -qam manifest || exit 1
+out=$(ws_folded "$(wgit rev-parse HEAD)")
+grep -q '^CT ' <<<"$out"
+check "cargo, fold: a row whose cargo main's change touches is not kept, with no comparison" $((!$?))
+wgit reset -q --hard "$wcommit" || exit 1
+# the check mode: the reads of a row's cargo are covered by a selection
+# with a cargo, and not by one that lost them
+python3 -I -c '
+import json, sys
+r = json.load(open(sys.argv[1]))
+r["rows"] = {"CT": r["rows"]["CT"]}
+json.dump(r, open(sys.argv[2], "w"))
+r["rows"]["CT"] = {k: v for k, v in r["rows"]["CT"].items() if k != "cargo"}
+json.dump(r, open(sys.argv[3], "w"))' "$tmp/ws-record.json" "$tmp/ws-check.json" "$tmp/ws-check-lost.json" || exit 1
+(cd "$ws" && python3 -I "$top/tools/check_reads.py" check "$tmp/ws-check.json" > /dev/null)
+check "cargo, check: a record with a cargo against itself: exit 0" $?
+out=$(cd "$ws" && python3 -I "$top/tools/check_reads.py" check "$tmp/ws-check.json" "$tmp/ws-check-lost.json")
+check "cargo, check: a selection that lost the row's cargo: exit 1" $(($? != 1))
+has "cargo, check: it names a manifest the selection no longer reaches the row by" \
+  "row CT reads tracked path a/Cargo.toml (cargo manifests), not covered" "$out"
+has "cargo, check: and a file only build scripts read" "row CT reads tracked path a/cfg.rs (cargo build), not covered" "$out"
 
 # check.sh with a record of this tree: a recorded row is reached by what it
 # read, a recorded row that did not read the path is skipped, a row with no
