@@ -298,7 +298,7 @@ pub enum Arch7Program<'k> {
 #[cfg(not(any(feature = "host-test", feature = "mali-bifrost")))]
 impl<'k> Arch7Program<'k> {
     /// As the arch-7 compile's (snir/product_bifrost.rs `KeptProgram`).
-    pub fn samplers(&self, _vertex: bool) -> (&'k [u8], u64) {
+    pub fn samplers(&self, _vertex: bool) -> (&'k [u8], u64, u64) {
         match *self {
             Arch7Program::None(n, _) => match n {},
         }
