@@ -962,6 +962,11 @@ pub struct ShcV3d {
     /// Per GL attribute location: the attribute record it is fetched
     /// through, or [`SHC_V3D_NO_RECORD`].
     pub record_of_location: [u8; 16],
+    /// The number the link gave this program, and no other link gets: what
+    /// is derived from the program is kept under it. Its code's address
+    /// would not do, which a later link may be given again. 0: a compiled
+    /// stage, or a program the link did not hand out.
+    pub serial: u32,
     pub fs: ShcV3dFs,
     pub vs: ShcV3dVs,
     pub cs: ShcV3dVs,
@@ -1039,6 +1044,7 @@ impl ShcV3d {
         prim: SHC_V3D_PRIM_TRIANGLES,
         num_records: 0,
         record_of_location: [SHC_V3D_NO_RECORD; 16],
+        serial: 0,
         fs: ShcV3dFs::ZERO,
         vs: ShcV3dVs::ZERO,
         cs: ShcV3dVs::ZERO,

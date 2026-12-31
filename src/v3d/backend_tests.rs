@@ -1200,8 +1200,8 @@ static VS_STREAM: [ShcV3dUniform; 1] = [ShcV3dUniform { contents: V3D_QUNIFORM_V
 /// gives them (FS 9 words at 0, VS 8 at 72, CS 8 at 136): each stage's
 /// uniform-consuming words first (ldunif, one per entry of its stream as it
 /// is now), then nops, the program-end THRSW on the third-to-last word, as
-/// the backend's `check_program` wants. Called again after a test swaps a
-/// stream.
+/// the backend's `check_program` wants, and a serial of its own, as a link
+/// gives one. Called again after a test swaps a stream.
 fn with_code(sh: &mut ShcShader) {
     use crate::shaderc::online::v3d::encode::encode;
     use crate::shaderc::online::v3d::isa::{Alu, Instr};
@@ -1224,6 +1224,7 @@ fn with_code(sh: &mut ShcShader) {
     }
     sh.usc = Box::leak(words.into_boxed_slice()).as_ptr();
     sh.usc_dw = 50;
+    sh.v3d.serial = crate::shaderc::online::v3d_abi::next_serial();
 }
 
 fn program() -> ShcShader {
@@ -9152,11 +9153,12 @@ fn a_sub_image_into_a_rendered_texture_is_ordered_after_the_render() {
 /// program, each stage's code must end with the program-end THRSW on its
 /// third-to-last word, decode word by word, and consume exactly as many
 /// uniforms as its stream holds. Each fault is refused by name and counted,
-/// with nothing recorded. A program that passed is remembered by its code's
-/// address, length and checksum, so code that changes under the same
-/// address is checked again. Revert checks: without check_program in
-/// record() every broken program draws; a key without the checksum lets
-/// the changed code draw.
+/// with nothing recorded. A program that passed is remembered by its link's
+/// serial, so another program at the same address and of the same length is
+/// checked, and one without a serial is checked at every draw. Revert checks:
+/// without check_program in record() every broken program draws; a key of
+/// the address and length lets the relinked code draw; remembering serial 0
+/// lets the last one draw.
 #[test]
 fn a_program_that_does_not_end_or_reads_past_its_stream_is_refused() {
     let rig = Rig::new();
@@ -9186,17 +9188,33 @@ fn a_program_that_does_not_end_or_reads_past_its_stream_is_refused() {
     refused(&p, "the coordinate shader's code holds a word the QPU decoder does not know");
     assert_eq!(v3d_refused_draws().wrapping_sub(base), 3, "each is counted");
     assert!(rig.draws().is_empty(), "nothing was recorded");
-    /* a program that passed, then its words change: checked again */
+    /* a program that passed, and a relink whose code landed in its buffer:
+     * the new serial is checked, the old one is not read again */
+    let draws = |p: &ShcShader| {
+        let mut d = rig.draw();
+        (d.fs, d.do_clear) = (p, false);
+        draw(&d)
+    };
     let good = program();
-    let mut d = rig.draw();
-    d.fs = &good;
-    assert_eq!(draw(&d), 0, "{:?}", rig.gl.logs());
-    let words = rig_code(&good);
-    words.swap(6 * 2, 7 * 2);
-    words.swap(6 * 2 + 1, 7 * 2 + 1);
-    let mut e = rig.draw();
-    (e.fs, e.do_clear) = (&good, false);
-    assert_eq!(draw(&e), -EINVAL, "the changed code is checked again: {:?}", rig.gl.logs());
+    assert_eq!(draws(&good), 0, "{:?}", rig.gl.logs());
+    let break_end = |p: &ShcShader| {
+        let words = rig_code(p);
+        words.swap(6 * 2, 7 * 2);
+        words.swap(6 * 2 + 1, 7 * 2 + 1);
+    };
+    break_end(&good);
+    assert_eq!(draws(&good), 0, "a program is checked once: {:?}", rig.gl.logs());
+    let mut relinked = good;
+    relinked.v3d.serial = crate::shaderc::online::v3d_abi::next_serial();
+    assert_eq!((relinked.usc, relinked.usc_dw), (good.usc, good.usc_dw));
+    assert_eq!(draws(&relinked), -EINVAL, "the relinked code is checked: {:?}", rig.gl.logs());
+    assert_eq!(draws(&relinked), -EINVAL, "a refused program is not remembered: {:?}", rig.gl.logs());
+    /* no serial: nothing to remember it by */
+    let mut unnumbered = program();
+    unnumbered.v3d.serial = 0;
+    assert_eq!(draws(&unnumbered), 0, "{:?}", rig.gl.logs());
+    break_end(&unnumbered);
+    assert_eq!(draws(&unnumbered), -EINVAL, "checked at every draw: {:?}", rig.gl.logs());
 }
 
 /// The words `with_code` leaked for `p`, to break on purpose.

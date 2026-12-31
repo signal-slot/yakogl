@@ -280,6 +280,7 @@ struct shc_v3d {
 	uint8_t prim;                     /* SHC_V3D_PRIM_* */
 	uint8_t num_records;              /* attribute records fetched, 0..16 */
 	uint8_t record_of_location[16];   /* per location: its record, or SHC_V3D_NO_RECORD */
+	uint32_t serial;                  /* the link's number, no other link gets it; 0: none */
 	struct shc_v3d_fs fs;
 	struct shc_v3d_vs vs, cs;
 };

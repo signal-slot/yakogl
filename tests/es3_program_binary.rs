@@ -89,8 +89,13 @@ unsafe extern "C" fn b_ok() -> i32 {
     0
 }
 unsafe extern "C" fn b_draw(_d: *const GlesDraw) -> i32 {
+    #[cfg(feature = "gpu-v3d")]
+    DRAWN_SERIAL.store((*(*_d).fs).v3d.serial, core::sync::atomic::Ordering::Relaxed);
     0
 }
+/// The serial (`ShcV3d::serial`) of the program the last draw came with.
+#[cfg(feature = "gpu-v3d")]
+static DRAWN_SERIAL: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 
 static OSAL: OsalOps = OsalOps {
     init: None,
@@ -396,6 +401,41 @@ fn length_and_round_trip() {
     assert!(aloc(dst.p, "a_position") >= 0);
     assert_eq!(progi(dst.p, GL_PROGRAM_BINARY_LENGTH), len);
     assert_eq!(get_binary(dst.p), (fmt, bytes), "the loaded bytes are kept");
+}
+
+/// A loaded binary's program is numbered by its load, not by the file: the
+/// program that made the binary, two loads of the same bytes and a relink
+/// each draw with a serial of their own (`ShcV3d::serial`, by which the V3D
+/// back end remembers what it checked of a program).
+#[cfg(feature = "gpu-v3d")]
+#[test]
+fn each_load_gives_the_program_a_serial_of_its_own() {
+    let _g = context();
+    let mut seen: Vec<u32> = Vec::new();
+    let mut drawn = |what: &str, p: GLuint| {
+        DRAWN_SERIAL.store(0, core::sync::atomic::Ordering::Relaxed);
+        // SAFETY: plain GL calls; no array is enabled.
+        unsafe {
+            glUseProgram(p);
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+            glUseProgram(0);
+        }
+        assert_eq!(err(), GL_NO_ERROR, "{what}");
+        let n = DRAWN_SERIAL.load(core::sync::atomic::Ordering::Relaxed);
+        assert!(n != 0 && !seen.contains(&n), "{what}: serial {n}, after {seen:?}");
+        seen.push(n);
+    };
+    let src = linked();
+    drawn("the linked program", src.p);
+    let (fmt, bytes) = get_binary(src.p);
+    let dst = attach(VS, FS);
+    for what in ["the loaded program", "the same bytes loaded again"] {
+        load(dst.p, fmt, &bytes);
+        assert_eq!(progi(dst.p, GL_LINK_STATUS), 1, "{what}: {}", log(dst.p));
+        drawn(what, dst.p);
+    }
+    assert!(link(src.p), "{}", log(src.p));
+    drawn("a relink", src.p);
 }
 
 /// Case 3: dEQP `shader_api.program_binary.simple.get_program_binary_vertex_fragment`:

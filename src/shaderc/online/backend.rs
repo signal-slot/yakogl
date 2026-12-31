@@ -2956,6 +2956,8 @@ fn link_program(vr: &Base, fr: &Base, zero: &ZeroList, fs: &mut ShcShader, log: 
     };
     let old = *fs;
     *fs = rec.shader;
+    /* this link's own number, also when the record is one another link built */
+    fs.v3d.serial = super::v3d_abi::next_serial();
     release(&old);
     0
 }

@@ -198,6 +198,7 @@ const _: () = assert!(offset_of!(crate::shaderc::ShcV3d, linked) == 0);
 const _: () = assert!(offset_of!(crate::shaderc::ShcV3d, prim) == 1);
 const _: () = assert!(offset_of!(crate::shaderc::ShcV3d, num_records) == 2);
 const _: () = assert!(offset_of!(crate::shaderc::ShcV3d, record_of_location) == 3);
+const _: () = assert!(offset_of!(crate::shaderc::ShcV3d, serial) == 20);
 const _: () = assert!(offset_of!(crate::shaderc::ShcV3d, fs) == 24);
 const _: () = assert!(offset_of!(crate::shaderc::ShcV3d, vs) == 88);
 const _: () = assert!(offset_of!(crate::shaderc::ShcV3d, cs) == 144);

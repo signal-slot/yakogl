@@ -183,6 +183,8 @@ pub fn program_shader71(
         prim: SHC_V3D_PRIM_TRIANGLES,
         num_records,
         record_of_location,
+        /* `backend::link_program` numbers the program it hands out */
+        serial: 0,
         fs,
         vs: vs_half71(&p.vs, offs[1], keep)?,
         cs: vs_half71(&p.cs, offs[2], keep)?,

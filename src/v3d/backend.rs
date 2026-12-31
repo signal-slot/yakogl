@@ -1369,9 +1369,9 @@ struct V3dState {
     /// key when a depth is attached, and its contents with it) and at 4x.
     /// OSAL_QUERY_V3D_S8_STENCIL (CONFIG_YAKOGL_V3D_S8_STENCIL), read at init.
     s8_stencil: bool,
-    /// Programs whose code passed `check_program` (keyed by the code's CPU
-    /// address, length and checksum), and the slot given up next.
-    prog_ok: [ProgKey; PROG_OK],
+    /// Programs whose code passed `check_program`, by their link's serial
+    /// (`ShcV3d::serial`; 0: an empty slot), and the slot given up next.
+    prog_ok: [u32; PROG_OK],
     prog_next: usize,
     /// Tilings that wrote past their image (the canaries after each).
     overruns: u32,
@@ -1545,7 +1545,7 @@ impl V3dState {
         zs_bytes_peak: 0,
         split_zs: false,
         s8_stencil: false,
-        prog_ok: [ProgKey::NONE; PROG_OK],
+        prog_ok: [0; PROG_OK],
         prog_next: 0,
         overruns: 0,
         memory_retries: 0,
@@ -3841,20 +3841,6 @@ fn gpu32(a: u64) -> Option<u32> {
 
 /* ---- the programs' code, checked before the GPU runs it -------------------- */
 
-/// A program whose code was checked (`check_program`): the code's CPU address
-/// and length, and a checksum of its words. A key equal in all three is the
-/// same code.
-#[derive(Clone, Copy, PartialEq)]
-struct ProgKey {
-    usc: usize,
-    dw: u32,
-    sum: u32,
-}
-
-impl ProgKey {
-    const NONE: ProgKey = ProgKey { usc: 0, dw: 0, sum: 0 };
-}
-
 /// The programs remembered as checked.
 const PROG_OK: usize = 32;
 
@@ -3943,20 +3929,20 @@ fn code_refusal(stage: usize, f: CodeFault) -> state::Refusal {
 /// runs them: a program that does not end, or reads more uniforms than its
 /// stream holds, would stall the QPU or send the TMU to a wild address (the
 /// E runs' 1 s draws, 2026-09-24). Each code is decoded once: a program that
-/// passed is remembered by its code's address, length and checksum.
+/// passed is remembered by the serial its link gave it, which no other
+/// program has, and its code is not read again. A record without a serial
+/// (no link made it) is checked at every draw.
 fn check_program(g: &mut V3dState, sh: &ShcShader) -> Result<(), state::Refusal> {
+    let p = &sh.v3d;
+    if p.serial != 0 && g.prog_ok.contains(&p.serial) {
+        return Ok(());
+    }
     if sh.usc.is_null() || sh.usc_dw == 0 {
         return Err("the program's code has no CPU copy to check");
     }
     // SAFETY: the GL core's copy of the linked code, usc_dw words, live for
     // the draw.
     let all = unsafe { core::slice::from_raw_parts(sh.usc, sh.usc_dw as usize) };
-    let sum = all.iter().fold(0x811c_9dc5u32, |h, &w| (h ^ w).wrapping_mul(0x0100_0193));
-    let key = ProgKey { usc: sh.usc as usize, dw: sh.usc_dw, sum };
-    if g.prog_ok.contains(&key) {
-        return Ok(());
-    }
-    let p = &sh.v3d;
     let stages = [
         (p.fs.code_off, p.fs.code_bytes, p.fs.num_uniforms),
         (p.vs.code_off, p.vs.code_bytes, p.vs.num_uniforms),
@@ -3969,8 +3955,10 @@ fn check_program(g: &mut V3dState, sh: &ShcShader) -> Result<(), state::Refusal>
         }
         check_stage(&all[a..b], nu).map_err(|f| code_refusal(stage, f))?;
     }
-    g.prog_ok[g.prog_next % PROG_OK] = key;
-    g.prog_next = (g.prog_next + 1) % PROG_OK;
+    if p.serial != 0 {
+        g.prog_ok[g.prog_next % PROG_OK] = p.serial;
+        g.prog_next = (g.prog_next + 1) % PROG_OK;
+    }
     Ok(())
 }
 

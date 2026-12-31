@@ -1464,6 +1464,10 @@ M6 uses the same move for the whole program.
   - the three uniform streams, `(contents, data)` pairs, as pointers into `keep`;
   - the attribute map: for each GL attribute location 0..15, the attribute record it
     is fetched through, or none (`V3dProgram::attributes`).
+  - the link's serial, which no other link gets: the back end remembers a program it
+    checked by it (`check_program`), not by its code's address, which a later program
+    may be given again. A relink, a draw-time variant and a loaded program binary each
+    get one.
 - **The VS copy** stays per stage: its attribute rows give `vi_reg = location` (a
   `matN` is one row, split per column by `draw.rs::vertex_inputs` as on the GC7000:
   that `cfg!` widens to `gpu-v3d`). The backend maps each `GlesAttrib::vi_reg`
