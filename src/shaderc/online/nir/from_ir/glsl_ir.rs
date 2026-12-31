@@ -433,7 +433,8 @@ pub(super) fn grafts<'a>(
                 return Err(shape("a grafted right-hand side of more than 64 values"));
             }
         }
-        /* another basic block (opt_tree_grafting.cpp:384-398) */
+        /* another basic block (opt_tree_grafting.cpp:384-398): no graft,
+         * the reader reads the variable, a look-up's argument too */
         if nodes[ps + 1..pr].contains(&Step::Edge) {
             continue;
         }
@@ -482,9 +483,6 @@ pub(super) fn grafts<'a>(
             }) || indexed[..ni].iter().any(|&v| reads_local(m, chain, nested, selects, v, local, 0))
         });
         if killed {
-            if in_look_up {
-                return Err(arg_refusal());
-            }
             continue;
         }
         /* the vector of a matrix product, read again for each term

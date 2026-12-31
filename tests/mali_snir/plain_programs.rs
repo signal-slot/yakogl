@@ -139,6 +139,21 @@ fn a_matrix_product_in_a_branch_stays_in_it() {
     programs_are_mesa_s("branchmat");
 }
 
+/// A look-up in a branch of `?:`, or right of `&&` and `||`, is made in that
+/// branch alone: every look-up of GLSL ES 1.00, with a varying, an
+/// expression, a local or another look-up as its coordinate, in both
+/// branches, in nested ones, in a loop, swizzled, multiplied and as a
+/// built-in's or a function's argument. And a look-up whose coordinate is a
+/// local assigned in another block (an `if`'s, a loop's, a `?:`'s).
+/// `equal*`: constant arguments whose lanes are all equal. `and*`, `or*`
+/// without a look-up: the left side of `>` is read after the call or the
+/// built-in of the right side. `mat*`: a matrix product beside the look-up
+/// in the branch, as its coordinate, in the other branch or in the condition.
+#[test]
+fn a_look_up_in_a_branch_stays_in_it() {
+    programs_are_mesa_s("branchtex");
+}
+
 /// A matrix constructor of swizzled, negated and constant arguments.
 #[test]
 fn swizzles_and_constants_in_a_matrix_constructor_are_mesa_s() {

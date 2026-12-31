@@ -1194,6 +1194,15 @@ fn selects_of<'a>(
                     Some(Op::LoadLocal { .. } | Op::LoadInput { .. } | Op::LoadUniform { .. }) => {}
                     /* a uniform array's element at a run-time index */
                     Some(&Op::LoadUniformIdx { index, .. }) => push(index.val)?,
+                    /* a look-up is a call: its `texture_retval` is the
+                     * branch's (ast_function.cpp `generate_call`), and
+                     * grafted into the assignment there (tex.rs) */
+                    Some(op @ (Op::Tex { .. } | Op::TexSize { .. })) => {
+                        let (srcs, n) = op.tex_srcs();
+                        for z in srcs[..n].iter().flatten() {
+                            push(z.val)?;
+                        }
+                    }
                     _ => return Err(shape("a ?:, && or || operand of a shape not built")),
                 }
             }

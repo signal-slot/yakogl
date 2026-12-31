@@ -568,6 +568,36 @@ fn a_matrix_product_in_a_branch_stays_in_it() {
     programs_are_mesa_s("branchmat");
 }
 
+/// tools/mali/testdata/v7/branchtex:
+/// A look-up in a branch of `?:`, or right of `&&` and `||`, is made in that
+/// branch alone: every look-up of GLSL ES 1.00, with a varying, an
+/// expression, a local or another look-up as its coordinate, in both
+/// branches, in nested ones, in a loop, swizzled, multiplied and as a
+/// built-in's or a function's argument. And a look-up whose coordinate is a
+/// local assigned in another block (an `if`'s, a loop's, a `?:`'s).
+/// `equal*`: constant arguments whose lanes are all equal. `and*`, `or*`
+/// without a look-up: the left side of `>` is read after the call or the
+/// built-in of the right side. `mat*`: a matrix product beside the look-up
+/// in the branch, as its coordinate, in the other branch or in the condition
+/// (on arch 10, tests/mali_snir/plain_programs.rs).
+#[test]
+fn a_look_up_in_a_branch_stays_in_it() {
+    programs_are_mesa_s("branchtex");
+}
+
+/// tools/mali/testdata/v7/branchtex30:
+/// The look-ups of GLSL ES 3.00 in a branch of `?:`: `texture` of each
+/// sampler type, with a bias, `textureLod`, `textureGrad`, `textureOffset`,
+/// `texelFetch`, `textureProj` and `textureSize`.
+/// `equal*`: constant arguments whose lanes are all equal; `mix*`: a
+/// `mix(x, y, b)` with a `b` of equal lanes, around the look-up or in its
+/// coordinate.
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn a_look_up_of_es_3_00_in_a_branch_stays_in_it() {
+    programs_are_mesa_s("branchtex30");
+}
+
 /// tools/mali/testdata/v7/matlane:
 /// a matrix constructor of swizzled, negated and constant arguments
 /// (on arch 10, tests/mali_snir/plain_programs.rs).
