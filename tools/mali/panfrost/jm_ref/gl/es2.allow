@@ -23,3 +23,10 @@ no-seam - /samplers/\d+/seamless_cube_map: true$
 no-seam + /samplers/\d+/seamless_cube_map: false$
 no-seam - /samplers/\d+/wrap_mode_[str]: WrapMode\(9\)$
 no-seam + /samplers/\d+/wrap_mode_[str]: WrapMode\(\d+\)$
+
+# clear-fp16: the clear quad's output (common.allow `clear-quad`). Mesa's
+# is fp32; ours is gl_FragColor in this build, which has no GLSL ES 3.00:
+# mediump (GLSL ES 1.00 section 7.2), so the blend unit converts an fp16
+# colour (src/mali/backend_jm.rs `CLEAR_FS_FP32`).
+clear-fp16 - ^c2/j1/fragment_draw/state/blend/0/internal/fixed_function/conversion/register_format: RegisterFileFormat\(1\)$
+clear-fp16 + ^c2/j1/fragment_draw/state/blend/0/internal/fixed_function/conversion/register_format: RegisterFileFormat\(0\)$

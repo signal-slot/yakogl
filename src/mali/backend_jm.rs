@@ -113,10 +113,18 @@ pub const NOT_BUILT_JM_ATTRIBUTE: &str = product_bifrost::NOT_FED_ATTRIBUTE;
 /// from its one uniform, a highp one, as Mesa's clear shader reads it
 /// (`st_nir_make_clearcolor_shader`, Mesa 26.2.1
 /// src/mesa/state_tracker/st_nir_builtins.c:138-159: an fp32 uniform into
-/// FRAG_RESULT_COLOR), so its four words are pushed as Mesa's are. The
-/// output stays fp16: GLSL ES 1.00 declares gl_FragColor mediump (section
-/// 7.2), where Mesa's NIR output is fp32 (jm_ref/gl/common.allow
-/// `clear-quad`). Arch 10 keeps [`CLEAR_FS`].
+/// FRAG_RESULT_COLOR), so its four words are pushed as Mesa's are, and an
+/// fp32 output. An fp16 one rounds the colour before the blend unit makes
+/// it 8 bits: 0.1 is 25 there and 26 as the clear value of a frame's
+/// start, an edge between two clears of one colour. Arch 10 keeps
+/// [`CLEAR_FS`].
+#[cfg(not(feature = "report-es2"))]
+const CLEAR_FS_FP32: &[u8] = b"#version 300 es\nprecision highp float;\nuniform vec4 u_color;\n\
+      layout(location = 0) out vec4 o0;\nvoid main() { o0 = u_color; }\n\0";
+/// A `report-es2` build refuses GLSL ES 3.00, and GLSL ES 1.00 declares
+/// gl_FragColor mediump (section 7.2): the output stays fp16
+/// (jm_ref/gl/es2.allow `clear-fp16`).
+#[cfg(feature = "report-es2")]
 const CLEAR_FS_FP32: &[u8] =
     b"precision highp float;\nuniform vec4 u_color;\nvoid main() { gl_FragColor = u_color; }\n\0";
 
