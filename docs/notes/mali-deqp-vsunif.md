@@ -156,8 +156,11 @@ As a self-check, this shim redrew `deqp_unif2_vs_int_uniform` and
 set every uniform (`--uniform-values`: value index k gives 16 (k + 1) + c),
 struct members one by one. The struct references (`struct_cmp`,
 `struct_int`, `struct_dynidx`) are therefore compared with their members'
-values. `tests/mali_deqp_nir/mali_deqp_vsunif.rs` calls `mali_ref::differences_members(..,
-true)` for them, because they are not in `mali_ref::STRUCT_VALUES`.
+values. `tests/mali_deqp_nir/mali_deqp_vsunif.rs` then called
+`mali_ref::differences_members(.., true)` for them, because they were not in
+`mali_ref::STRUCT_VALUES` (since renamed `DRAWN_WITHOUT_MEMBERS`, meaning
+reversed: `mali_ref::differences` now compares member values by default, and
+the test calls that).
 
 At `e65567ea` all eight are refused with exactly the refusal above. They
 are pinned in `refusals_pinned`, and their byte-compare tests are

@@ -264,8 +264,10 @@ directory agree (`references_listed`). It keeps the byte compares
 `#[ignore]`d (`compares`). Eight of the eighteen have a kept loop in Mesa
 (`fs_tmp_float_cd`, `fs_vec2_dl_static`, `fs_vec3_component_dl`,
 `vs_vec3_dl_component` and the four `fs_struct_*`): compare them with
-`CapEdit`. `fs_struct_uni_nested_array` sets struct-member uniforms: its
-compare needs its name in `tests/mali_ref`'s `STRUCT_VALUES`.
+`CapEdit`. `fs_struct_uni_nested_array` sets struct-member uniforms:
+`tests/mali_ref` compares them by default, and a name goes into
+`DRAWN_WITHOUT_MEMBERS` (the former `STRUCT_VALUES`, meaning reversed) only
+for a reference drawn without the values.
 
 | reference | case (`functional.shaders.indexing.`) | shape | Mesa words (pos / vary / frag) | refusal at the tip |
 |---|---|---|---|---|

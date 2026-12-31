@@ -320,7 +320,9 @@ is measured against the case's own Mesa words, or its reference's.
 - `struct.uniform.dynamic_loop_nested_struct_array_vertex`
   (`deqp_vsloop2_struct_dyn_nested_array`, 110 words): the outer loop kept,
   the inner one unrolled to 3 guarded passes. It needs V3 plus V1's unroll
-  inside a kept loop, and the struct uniform values (`STRUCT_VALUES`).
+  inside a kept loop, and the struct uniform values (compared by default;
+  `STRUCT_VALUES` is now `DRAWN_WITHOUT_MEMBERS`, which lists only
+  references drawn without them).
 
 ### Order and forecast
 

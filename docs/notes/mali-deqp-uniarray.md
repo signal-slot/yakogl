@@ -661,7 +661,9 @@ them.
   not refused with `UniformArray` any more. It still keeps the boolean
   worklist model away from such a chain (`struct_nested`).
 - **Test values.** Both references were drawn with their struct members
-  set, so they joined `STRUCT_VALUES` in `tests/mali_ref/mod.rs`.
+  set, so they joined the list then in `tests/mali_ref/mod.rs`,
+  `STRUCT_VALUES` (since renamed `DRAWN_WITHOUT_MEMBERS`, meaning reversed:
+  such a reference now needs no entry).
 
 Byte-equal now and un-ignored in `tests/mali_deqp_e/mali_deqp_vsuniarr2.rs`:
 `struct_mat4_arr` and `struct_vec3_mat2`. Unchanged and still byte-equal:

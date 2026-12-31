@@ -8,8 +8,10 @@
 (plan #387, item `fclane-lower-2`; issues #11306, #7). The item added the
 Mesa 26.2.1 references `tools/mali/testdata/deqp_boolpix_*` (29 shapes)
 and their pin test `tests/mali_deqp_a/mali_deqp_boolpix.rs`, changed no compiler code,
-and added the five `lk_*` names to `tests/mali_ref/mod.rs` `STRUCT_VALUES`:
-they are drawn with struct-member values. Sites are `file:line` at the
+and added the five `lk_*` names to `tests/mali_ref/mod.rs`
+`STRUCT_VALUES` (since renamed `DRAWN_WITHOUT_MEMBERS`, meaning reversed: it
+names only the references drawn without struct-member values, so these, drawn
+with them, need no entry). Sites are `file:line` at the
 note's tip `f70946ff`, read only. Since then `c9eb0307` and `397351b3`
 landed BW, `d3876279` fixed D1 and `9fa5bbe0` fixed LK: five rows of
 section 5 are byte-equal now and moved to the test's LOWERED list, and the
@@ -270,7 +272,8 @@ Shape dimensions, by section 4 of docs/notes/mali-deqp-families.md:
 - **Why no test saw it.** The audit's `deqp_audit_o_linkage_uniform_struct_vec4`
   reference was drawn before `gl_ref.py` set struct members, so its FAU is
   all zeros there and in our record's values. The new `lk_*` references
-  are drawn with member values and listed in `STRUCT_VALUES`, so
+  are drawn with member values and were listed in
+  `STRUCT_VALUES` (since renamed `DRAWN_WITHOUT_MEMBERS`, the opposite set), so
   `differences` reports the FAU words.
 - **Fix (`9fa5bbe0`).** Both routes lay the block out with the walk's fp32
   rule, and `fs16` loads a struct member's words alone. `lk_uniform_struct`,
@@ -407,8 +410,9 @@ in `tests/mali_deqp_a/mali_deqp_boolpix.rs`.
   `return (greaterThan(a, vec3(0.5)) == b);`. Their fragment words
   therefore are not those of the board's shader. The `deqp_boolpix_*`
   pairs use dEQP's text.
-- `STRUCT_VALUES` gained the five `deqp_boolpix_lk_*` names, as that list's
-  rule asks of a reference drawn with member values.
+- `STRUCT_VALUES` (since renamed `DRAWN_WITHOUT_MEMBERS`, meaning reversed)
+  gained the five `deqp_boolpix_lk_*` names, as that list's rule then asked
+  of a reference drawn with member values.
   `tests/mali_ref_selftest.rs` still passes.
 
 ## 8. To redo

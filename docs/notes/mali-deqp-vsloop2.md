@@ -177,10 +177,9 @@ mediump float that the kept walk refuses today.
 The struct reference is drawn with its uniform members set
 (`gl_ref: uniform vec2 s[1].b[2].b[1] at 23`, ...). Its FAU values follow
 `README-deqp_ref.md` "Struct uniforms". `tests/mali_ref`'s `differences`
-takes that layout into account only for the references listed in
-`STRUCT_VALUES`. When `lower-vsloop2` takes this reference, it may need to
-add the reference there, or compare it as other struct references are
-compared.
+compares with those values by default, so this reference needs no list
+entry: only a reference drawn without the values is listed, in
+`DRAWN_WITHOUT_MEMBERS` (the former `STRUCT_VALUES`, meaning reversed).
 
 ## 4. For step 2
 
@@ -339,8 +338,10 @@ The three refused references:
   cap per loop, and the `while (i++ < n)` form.
 - **`struct_dyn_nested_array`**: a kept loop around a loop Mesa unrolls by
   the array's bound, with struct uniform members. It needs an unrolled
-  loop inside a kept one (refused today where the inner loop begins) and
-  the reference in `tests/mali_ref` `STRUCT_VALUES`.
+  loop inside a kept one (refused today where the inner loop begins); its
+  member values are compared by default, with no list entry
+  (`DRAWN_WITHOUT_MEMBERS`, the former `STRUCT_VALUES`, names only
+  references drawn without them).
 
 Shapes without a `deqp_vsloop2_*` reference that still stop at LoopVertex
 are in the measure below.
