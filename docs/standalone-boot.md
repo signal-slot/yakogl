@@ -1277,10 +1277,12 @@ is **files on the FAT partition**, not U-Boot variables.
 
 ### How U-Boot starts it
 
-U-Boot's default `bootcmd` runs `bootflow scan` before NXP's `bsp_bootcmd`
-(survey section 2.1). The scan takes a `boot.scr` in the root of a FAT
-partition, looking at the SD slot before the eMMC. If the script returns,
-`bootcmd` goes on to `bsp_bootcmd`, which boots NXP's Linux.
+Under NXP's chain as surveyed, U-Boot's default `bootcmd` ran `bootflow scan`
+before NXP's `bsp_bootcmd` (survey section 2.1). The scan takes a `boot.scr`
+in the root of a FAT partition, looking at the SD slot before the eMMC. If the
+script returns, `bsp_bootcmd` follows and boots NXP's Linux. In the chain
+found on 2026-12-28 the scan is inside `linux_bootcmd`, after the jog image in
+`bootcmd` (survey section 2.2).
 
 The script itself is `tools/board/imx8mn-boot.cmd`; its header gives the
 addresses and the order of each boot. In short, it reads `/yakogl/left`; at
@@ -1309,18 +1311,22 @@ each write. Nothing runs `saveenv` or `fw_setenv`, and nothing outside
   order. This is the undo.
 
 `arm` reboots nothing: the image starts at the next boot that reaches the
-scan. An image that ends by resetting the SoC lets the count run down; at
-`00` the script removes itself and NXP's Linux boots, and `disarm` removes
-the rest. `TREE_IMAGE=<zephyr.bin> tools/board.sh imx8mn tree <table>
-<outdir>` does all of it for a table image: stage, arm, `reboot` from Linux,
-one console capture over every boot, disarm.
+scan. With nothing typed, today's chain does not reach an armed `/boot.scr`
+while the jog image loads ("The boot chain found on 2026-12-28"). Where every
+reset reaches the scan, as under NXP's chain, an image that ends by resetting
+the SoC lets the count run down; at `00` the script removes itself and NXP's
+Linux boots, and `disarm` removes the rest.
+`TREE_IMAGE=<zephyr.bin> tools/board.sh imx8mn tree <table> <outdir>` does all
+of it for a table image: stage, arm, `reboot` from Linux, one console capture
+over every boot, disarm.
 
 ### The tree on the jog chain: `tree --jog`
 
 The `tree` form above needs a warm reset that runs `/boot.scr`: that is how
-the next entry starts. Under the chain found on 2026-12-28 (below) a reset
-starts the jog image instead, so use `TREE_IMAGE=<zephyr.bin> tools/board.sh
-imx8mn tree --jog <table> <outdir>` there.
+the next entry starts. Under the chain found on 2026-12-28 (below) a power
+cycle or a reboot with no key sent starts the jog image instead, so use
+`TREE_IMAGE=<zephyr.bin> tools/board.sh imx8mn tree --jog <table> <outdir>`
+there.
 
 It stages the table image once (`stage --table`, from NXP's Linux) and does
 not `arm`: `/boot.scr` is never written. Then each table entry gets one power
@@ -1366,26 +1372,38 @@ Not run:
   has it. It asks for a person to be present when it is set, as on the other
   boards.
 - The undo from U-Boot's prompt: stop autoboot, `fatrm mmc 2:1 /boot.scr`,
-  then `boot`. The script's own `fatrm` worked
-  (`tools/cts/log/2026-12-26-imx8mn-standalone-bf40577f`); typing it at the
-  prompt has not been done. Deleting `boot.scr` is enough to get NXP's image
-  back.
+  then, for NXP's Linux, `boot` under NXP's chain and `run linux_bootcmd` under
+  the chain found on 2026-12-28, where `boot` runs a stored `bootcmd` that
+  starts with the jog image (survey section 2.2). The script's own `fatrm`
+  worked (`tools/cts/log/2026-12-26-imx8mn-standalone-bf40577f`); typing it at
+  the prompt has not been done. Deleting `boot.scr` removes our image from the
+  scan; under today's chain it does not by itself make a power cycle boot
+  NXP's Linux.
 - Starting the image with Linux's `kexec`.
 
 ### The boot chain found on 2026-12-28
 
-`tools/cts/log/2026-12-28-imx8mn-display-b5b51ed7/README.md` records a chain
-that someone else installed. After SPL, a first U-Boot starts a jog Zephyr
-image (the "Jog Display"). It hands over to a second, full U-Boot only when a
-key arrives at the right moment. That U-Boot reads a stored environment, has
-`bootdelay=0`, and its `bootcmd` runs `jog_boot` and then NXP's Linux. So
-**while this chain is installed, `/boot.scr` is not reached on a normal
-power-on**: the steps of "What has run" that start from `/boot.scr` were
-measured before it. A read-only session on 2026-12-30 (survey section 2.2)
-found that `bootflow scan` runs only inside `linux_bootcmd`, so **`arm` works
-unattended only on a chain that reaches `bootflow scan`**. The record of
-2026-12-28 says how its session reached the full
-U-Boot's prompt and ran the one-shot from there. Neither the chain nor its
+Someone else installed it. Survey section 2.2 has the chain, from the record
+`tools/cts/log/2026-12-28-imx8mn-display-b5b51ed7/README.md` and a read-only
+session on 2026-12-30. After SPL, a first U-Boot starts a jog Zephyr image
+(the "Jog Display"). A second, full U-Boot has the stored environment, and
+`bootflow scan`, which takes `/boot.scr`, runs only inside its
+`linux_bootcmd`. So **with nothing typed, today's chain does not reach an armed
+`/boot.scr` while the jog image loads**, and the steps of "What has run" that
+start from `/boot.scr` were measured before this chain.
+
+Survey section 2.2 gives three ways from the first U-Boot to the full one:
+
+- A key at the right moment. On the board this reached the full U-Boot's
+  prompt after most cold power cycles and after none of the warm reboots tried
+  from NXP's Linux.
+- A set register bit: read in the read-only session of 2026-12-30; no trial
+  of it is recorded.
+- `jog-display.bin` failing to load: read from the disassembly and not tried.
+  Whether this path reaches the boot scan has not been tried either.
+
+On the first two the full U-Boot stops at its prompt. The record of 2026-12-28
+says how its session got there and ran the one-shot. Neither the chain nor its
 environment is ours to change.
 
 ### What needs a person
