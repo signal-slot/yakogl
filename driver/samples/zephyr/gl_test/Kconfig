@@ -105,6 +105,33 @@ config GL_TEST_FORCEDPR_LAYERS
 	  Not in the default list: without that option it stops the run by
 	  design (driver/tools/pvrlab/README.md, "Case 217").
 
+config GL_TEST_PRVARIANTS_ARMS
+	string "Case 271 (prvariants): the arms to run, letters of abcd"
+	default "abcd"
+	help
+	  Case 271 forces a partial render on the targets case 217 does not
+	  have: a RGBA8 800x600, b RGBA16F 1024x1024, c RGBA8 1024x1024 at 4
+	  samples (needs YAKOGL_MSAA_FBO), d RGBA8 1024x1024 with three
+	  times the layers. One letter runs that arm alone, in a fresh boot
+	  (GL_TEST_CASES="271"): the back end keeps an arm's scratch for the
+	  whole boot, so a later arm has less GPU memory. The arms run in the
+	  order a to d. The sweeps start at GL_TEST_FORCEDPR_LAYERS (arm d at
+	  three times it). Build it as case 217: the free lists capped at 512
+	  pages and YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER on
+	  (driver/tools/pvrlab/README.md, "Case 271").
+
+config GL_TEST_PRVARIANTS_MSAA_SIZE
+	int "Case 271 (prvariants): width and height of the 4-sample arm"
+	range 640 1024
+	default 1024
+	help
+	  Arm c's target is this many pixels a side. At 1024 its colour,
+	  sample store, depth, scratch and resolve target add up to about
+	  57 MiB, more than the AM62P's render pool (59200 KiB) has left
+	  beside the driver's own buffers, and the arm says NOT EXERCISED
+	  (no partial-render state). A smaller target, 704 for example, is
+	  the same shader and sample count in less memory.
+
 config GL_TEST_FWCCB_LOSS_MAX_LAYERS
 	int "Case 174 (fwccbloss): layers a frame at most"
 	default 1024
