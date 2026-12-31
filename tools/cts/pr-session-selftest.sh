@@ -124,6 +124,24 @@ for lp in control:217-on:0 bgnd0-on:217-bgnd0-on:0 bgndA-on:217-bgndA-on:1 bgndB
             fail "217-$n: fragment lacks placement $pl"
     fi
 done
+# the variant legs (case 271), against the committed fragments
+for arms in abd c; do
+    n=270-$arms-on
+    f=$HERE/pr-configs/gl_test-$n.conf
+    l=$(real t --leg $n) || { fail "leg $n failed"; continue; }
+    lacks "$l" 'warning|is missing' "$n: fragment found"
+    has "$l" 'CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER=y' "$n: knob"
+    has "$l" 'cap 512,' "$n: the fragment's cap"
+    has "$l" 'CONFIG_GL_TEST_CASES="271"' "$n: case"
+    has "$l" "-DEXTRA_CONF_FILE=$f" "$n: fragment"
+    has "$l" "pr-verdict.py --expect pr --arms $arms .*<label>[.]log 271" "$n: verdict command"
+    has "$l" "pr-session.sh t --leg $n" "$n: command line"
+    lacks "$l" 'FORCEDPR_LAYERS|GLMARK2|secret' "$n: no layers, glmark2 or board address"
+    grep -qx "CONFIG_GL_TEST_PRVARIANTS_ARMS=\"$arms\"" "$f" || fail "$n: fragment's arms are not $arms"
+    effective "$l" "$f" "$n"
+done
+real t --leg 270-c-on --cases 271 > /dev/null && fail "270: --leg with --cases was accepted"
+real t --leg 270-c-on --knob off > /dev/null && fail "270: --leg with the knob off was accepted"
 [ -f "$HERE/pr-verdict.py" ] || fail "pr-verdict.py not found"
 diff -q <(real t --leg 217-on | grep -v 'command:\|session t\|^results') <(real t --leg 217-control | grep -v 'command:\|session t\|^results') > /dev/null || fail "217-control differs from 217-on"
 # a missing fragment: a clear refusal in a real run, a warning in a dry run

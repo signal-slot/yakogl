@@ -9,7 +9,8 @@
 # For each fragment:
 #   1. an SPDX header in its first lines;
 #   2. every CONFIG_<SYM>=<value> line names a <SYM> declared as `config <SYM>`
-#      in driver/zephyr/Kconfig, driver/samples/zephyr/glmark2/Kconfig or
+#      in driver/zephyr/Kconfig, zephyr/Kconfig,
+#      driver/samples/zephyr/glmark2/Kconfig or
 #      driver/samples/zephyr/gl_test/Kconfig;
 #   3. the values equal the -DCONFIG_... options of the image's west line in
 #      `pr-session.sh <name> --knob off|on [--glmark2 --one-in-flight] --dry-run`
@@ -25,6 +26,10 @@
 #      (GLMARK2_SRC only names a path in the printed line); --allow-local lets
 #      it print on a topic branch. A --leg line builds with a fragment file:
 #      the check keeps that it names exactly the pair's committed file.
+# gl_test-270-{abd,c}-on.conf (case 271, prvariants) carry their arms, the
+# 512-page cap and, for arm c, size 704 and MSAA FBOs: these are pinned, no
+# layers or no-reserve line, and the leg is judged `--expect pr --arms <arms>`
+# on case 271.
 # The knob differs only between each -off/-on pair (every other setting equal).
 # gl_test-217-on.conf sets no placement and means Kconfig's default, which must
 # be D (4); the placement-0 control gl_test-217-bgnd0-on.conf sets 0 itself.
@@ -39,11 +44,12 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../../.." && pwd)
 SESSION=$REPO/tools/cts/pr-session.sh
-KCONFIGS=(driver/zephyr/Kconfig driver/samples/zephyr/glmark2/Kconfig driver/samples/zephyr/gl_test/Kconfig)
+KCONFIGS=(driver/zephyr/Kconfig zephyr/Kconfig driver/samples/zephyr/glmark2/Kconfig driver/samples/zephyr/gl_test/Kconfig)
 EXPECTED=(gl_test-175-off.conf gl_test-175-on.conf gl_test-217-bgnd0-on.conf gl_test-217-bgndA-on.conf gl_test-217-bgndB-on.conf
     gl_test-217-bgndC-on.conf gl_test-217-bgndD-on.conf
     gl_test-217-off.conf gl_test-217-on.conf
-    gl_test-217-runC-off.conf gl_test-217-runC-on.conf glmark2-d320c8a5-off.conf glmark2-d320c8a5-on.conf)
+    gl_test-217-runC-off.conf gl_test-217-runC-on.conf gl_test-270-abd-on.conf gl_test-270-c-on.conf
+    glmark2-d320c8a5-off.conf glmark2-d320c8a5-on.conf)
 KNOB=YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER
 PLACEMENT=YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT
 
@@ -124,6 +130,8 @@ for f in "${EXPECTED[@]}"; do
     gl_test-217-bgndB-on.conf) image=gltest opts=(--leg 217-bgndB-on) leg=217-bgndB-on ;;
     gl_test-217-bgndC-on.conf) image=gltest opts=(--leg 217-bgndC-on) leg=217-bgndC-on ;;
     gl_test-217-bgndD-on.conf) image=gltest opts=(--leg 217-bgndD-on) leg=217-bgndD-on ;;
+    gl_test-270-abd-on.conf) image=gltest opts=(--leg 270-abd-on) leg=270-abd-on ;;
+    gl_test-270-c-on.conf) image=gltest opts=(--leg 270-c-on) leg=270-c-on ;;
     glmark2-d320c8a5-off.conf) image=glmark2 opts=(--knob off --glmark2 --one-in-flight) ;;
     glmark2-d320c8a5-on.conf) image=glmark2 opts=(--knob on --glmark2 --one-in-flight) ;;
     esac
@@ -145,11 +153,12 @@ for f in "${EXPECTED[@]}"; do
     board_arg() { case "$1" in YAKOGL_AM62P_RTI_SELF_ARM | SOC_AM62PX_A53_FEED_INHERITED_WDT) return 0 ;; esac; return 1; }
     # case 217's own settings, which pr-session.sh has no option for
     # (a leg's cap is its fragment's own: pr-session.sh passes no -D for it)
-    extra_ok() { case "$f:$1" in gl_test-217-*:GL_TEST_FORCEDPR_LAYERS | gl_test-217-off.conf:YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES | gl_test-217-on.conf:YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES | gl_test-217-bgnd[0ABCD]-on.conf:YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES | gl_test-217-runC-*:YAKOGL_DRV_GPU_PVR_FL_PROBE_NO_RESERVE) return 0 ;;
+    extra_ok() { case "$f:$1" in gl_test-270-*:YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES | gl_test-270-*:GL_TEST_PRVARIANTS_ARMS | gl_test-270-c-on.conf:GL_TEST_PRVARIANTS_MSAA_SIZE | gl_test-270-c-on.conf:YAKOGL_MSAA_FBO) return 0 ;;
+        gl_test-217-*:GL_TEST_FORCEDPR_LAYERS | gl_test-217-off.conf:YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES | gl_test-217-on.conf:YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES | gl_test-217-bgnd[0ABCD]-on.conf:YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES | gl_test-217-runC-*:YAKOGL_DRV_GPU_PVR_FL_PROBE_NO_RESERVE) return 0 ;;
         gl_test-217-bgnd[0ABCD]-on.conf:YAKOGL_DRV_GPU_PVR_FL_PROBE_NO_RESERVE | gl_test-217-bgnd[0ABCD]-on.conf:$PLACEMENT) return 0 ;; esac; return 1; }
     for sym in "${!frag[@]}"; do
         if [ -z "${want[$sym]+x}" ] && extra_ok "$sym"; then
-            ok "$f: CONFIG_$sym=${frag[$sym]} (case 217's own setting)"
+            ok "$f: CONFIG_$sym=${frag[$sym]} (the case's own setting)"
         elif [ -z "${want[$sym]+x}" ]; then
             bad "$f: CONFIG_$sym=${frag[$sym]} is not among pr-session.sh ${opts[*]}'s -D options"
         elif [ "${want[$sym]}" = "${frag[$sym]}" ]; then
@@ -180,6 +189,27 @@ for f in "${EXPECTED[@]}"; do
     *) [ -z "${frag[$PLACEMENT]+x}" ] || bad "$f: sets CONFIG_$PLACEMENT (only the bgnd probes may)" ;;
     esac
     case "$f" in gl_test-217-*) [ "${frag[GL_TEST_FORCEDPR_LAYERS]:-}" = 1220 ] || bad "$f: layers are not 1220" ;; esac
+    case "$f" in
+    gl_test-270-*)
+        case "$f" in
+        gl_test-270-abd-on.conf) arms=abd size= fbo= ;;
+        *) arms=c size=704 fbo=y ;;
+        esac
+        [ "${frag[GL_TEST_PRVARIANTS_ARMS]:-}" = "\"$arms\"" ] && [ "${frag[GL_TEST_PRVARIANTS_MSAA_SIZE]:-}" = "$size" ] &&
+            [ "${frag[YAKOGL_MSAA_FBO]:-}" = "$fbo" ] &&
+            ok "$f: arms $arms, size ${size:-default}, MSAA FBO ${fbo:-off}" ||
+            bad "$f: wants arms $arms, size ${size:-default}, MSAA FBO ${fbo:-off}"
+        [ "${frag[GL_TEST_CASES]:-}" = '"271"' ] && [ "${frag[$KNOB]:-}" = y ] &&
+            [ "${frag[YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES]:-}" = 512 ] &&
+            [ -z "${frag[GL_TEST_FORCEDPR_LAYERS]+x}" ] && [ -z "${frag[YAKOGL_DRV_GPU_PVR_FL_PROBE_NO_RESERVE]+x}" ] &&
+            ok "$f: case 271, knob on, cap 512, default layers and reserve" ||
+            bad "$f: wants case 271, knob on, cap 512, no layers and no no-reserve line"
+        out=$(PR_CONFIGS_DIR="$HERE" "$SESSION" selftest --leg "$leg" --allow-local --dry-run 2>&1)
+        grep -qE "pr-verdict[.]py --expect pr --arms $arms [^ ]*<label>[.]log 271 " <<< "$out" &&
+            ok "$f: --leg $leg is judged --expect pr --arms $arms, case 271" ||
+            bad "$f: --leg $leg's verdict command is not --expect pr --arms $arms with case 271"
+        ;;
+    esac
     unset frag want
 done
 
