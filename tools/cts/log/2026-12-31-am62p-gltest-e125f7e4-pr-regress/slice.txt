@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-31-am62p-gltest-e125f7e4-pr-regress: AM62P after the partial-render timeline fix: one kick in flight, cases 175, 217 and 268, regression set
+board=am62p
+set=gltest
+commit=e125f7e4594dd0cf0cbaeb444c649e551e739586
+date=2026-12-31
+result=none
