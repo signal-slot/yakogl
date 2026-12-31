@@ -638,6 +638,21 @@ fn lone(s: Src) -> Src {
     s.swz(if s.swz == Swz::H11 { Swz::H11 } else { Swz::H00 })
 }
 
+/// `bi_byte(s1, 0)`, the count of a 32-bit shift (bifrost_compile.c:
+/// 3047-3055: `ishl`, `ushr` and `ishr` alike). A uniform's word takes no
+/// byte lane: the count is moved to a register first (intuni_ishr.expect.json:
+/// `MOV.i32 r0, u2.w1`, then `ARSHIFT_OR.i32 r0, u2.w0, r0^.b00, 0x0`). A
+/// constant is left whole: its byte lane is va_lower_constants' (fau.rs: the
+/// table's byte, moved to a register when the instruction's two FAU words are
+/// taken; intbool_199_vsc: `ARSHIFT_OR.i32 r2, r2, 0x1000000.b33, 0x0`).
+fn shift_count(p: &mut Prog<'_>, s: Src) -> Result<Src, MaliError> {
+    Ok(match s.idx {
+        Idx::Const(_) => s,
+        Idx::Ubo { .. } => Src::ssa(ins(p, Op::MovI32, &[s])?).swz(Swz::B0),
+        _ => s.swz(Swz::B0),
+    })
+}
+
 /// `bi_flog2_32(dst, x)` (bifrost_compile.c:2499-2505) of the fp32 value
 /// `x`: `FREXPE.f32.log`, `S32_TO_F32`, `FADD_LSCALE.f32 -1.0, x`,
 /// `FLOGD.f32`, then `FMA.f32 flogd, add, exponent`, in the call order
@@ -889,11 +904,12 @@ pub fn emit_row(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError>
         (Alu::Ffma, 16, 1) => ins(p, Op::FmaV2f16, &s[..3])?,
         (Alu::F2f32, 32, 1) => ins(p, Op::F16ToF32, &s[..1])?,
         (Alu::U2u32, 32, 1) => ins(p, Op::U16ToU32, &[s[0].swz(Swz::H00)])?,
-        /* `bi_lshift_or_to(b, sz, dst, s0, bi_zero(), bi_byte(s1, 0))` (:3047-3048);
-         * the shift's byte lane is what va_lower_constants gives its
-         * constant (fau.rs: the table's byte, moved to a register when the
-         * instruction's two FAU words are taken, as the references draw) */
-        (Alu::Ishl, 32, 1) => ins(p, Op::LshiftOrI32, &[s[0], ZERO, s[1]])?,
+        /* `bi_lshift_or_to(b, sz, dst, s0, bi_zero(), bi_byte(s1, 0))` (:3047-3048),
+         * the count as [`shift_count`] gives it */
+        (Alu::Ishl, 32, 1) => {
+            let count = shift_count(p, s[1])?;
+            ins(p, Op::LshiftOrI32, &[s[0], ZERO, count])?
+        }
         /* `bi_cubeface1_to` / `bi_cubeface2_v9_to(.., x, y, z)`
          * (bifrost_compile.c:2118-2124), `bi_cube_ssel_to` and
          * `bi_cube_tsel_to` with the intrinsic's three sources in order
@@ -922,8 +938,11 @@ pub fn emit_row(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError>
         (Alu::UaddSat, 32, 1) => ins(p, Op::IaddU32Sat, &s[..2])?,
         (Alu::Iabs, 32, 1) => ins(p, Op::IabsS32, &s[..1])?,
         /* `bi_rshift_or_to(b, sz, dst, s0, bi_zero(), bi_byte(s1, 0), false)`
-         * (:3050-3052), the shift's byte lane as `Ishl`'s */
-        (Alu::Ushr, 32, 1) => ins(p, Op::RshiftOrI32, &[s[0], ZERO, s[1]])?,
+         * (:3050-3052), the count as [`shift_count`] gives it */
+        (Alu::Ushr, 32, 1) => {
+            let count = shift_count(p, s[1])?;
+            ins(p, Op::RshiftOrI32, &[s[0], ZERO, count])?
+        }
         (Alu::Imul, 32, 1) => ins(p, Op::ImulI32, &s[..2])?,
         /* `bi_s16_to_s32_to(b, dst, s0)` (:3205-3211), the mask's half the
          * caller's swizzle */
@@ -940,18 +959,10 @@ pub fn emit_row(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError>
         (Alu::Fceil, 16, 2) => ins(p, Op::FroundV2f16 { round: Round::Rtp }, &s[..1])?,
         (Alu::F2i32, 32, 1) => ins(p, Op::F16ToS32, &s[..1])?,
         /* `bi_arshift_or_to(b, sz, dst, s0, bi_zero(), bi_byte(s1, 0))`
-         * (:3053-3055). A uniform's word takes no byte lane: the amount is
-         * moved to a register first (intuni_ishr.expect.json: `MOV.i32 r0,
-         * u2.w1`, then `ARSHIFT_OR.i32 r0, u2.w0, r0^.b00, 0x0`). A
-         * constant's byte lane is va_lower_constants', as `Ishl`'s
-         * (intbool_199_vsc: `ARSHIFT_OR.i32 r2, r2, 0x1000000.b33, 0x0`) */
+         * (:3053-3055), the count as [`shift_count`] gives it */
         (Alu::Ishr, 32, 1) => {
-            let amount = match s[1].idx {
-                Idx::Ubo { .. } => Src::ssa(ins(p, Op::MovI32, &s[1..2])?).swz(Swz::B0),
-                Idx::Const(_) => s[1],
-                _ => s[1].swz(Swz::B0),
-            };
-            ins(p, Op::ArshiftOrI32, &[s[0], ZERO, amount])?
+            let count = shift_count(p, s[1])?;
+            ins(p, Op::ArshiftOrI32, &[s[0], ZERO, count])?
         }
         (Alu::U8f32(k), 32, 1) => {
             let b = [Swz::B0, Swz::B1, Swz::B2, Swz::B3][k as usize & 3];
