@@ -6731,8 +6731,10 @@ fn caller_rows(t: &GlesTextureBind, pad: usize) -> (Vec<u8>, u32) {
 fn upload(t: &GlesTextureBind, level: u32, rect: [u32; 4], rows: &[u8], stride: u32) {
     let f = yakogl_backend_v3d.texture_uploaded.expect("the V3D table has texture_uploaded");
     let src = rows.as_ptr() as *const c_void;
+    /* 0: no stamp before the write, so no kept copy is patched (that path:
+     * tests/v3d_tex_patch.rs) */
     // SAFETY: `t` is live; `rows` holds rect[3] rows of `stride` bytes.
-    unsafe { f(t, level, rect[0], rect[1], rect[2], rect[3], src, stride) };
+    unsafe { f(t, level, rect[0], rect[1], rect[2], rect[3], src, stride, 0) };
 }
 
 /// The image of the live copy made from `base`, `size` bytes.
@@ -6950,7 +6952,7 @@ fn only_a_whole_level_0_upload_of_a_one_level_texture_is_tiled_at_the_upload() {
     assert_eq!((tilings(), eager_tilings(), tiled().0), (1, 1, 1), "the whole level: tiled");
     t.content_gen = 22;
     upload(&t, 0, [0, 0, 8, 8], &rows, stride);
-    assert_eq!(tilings(), 1, "a sub-box of the next stamp tiles nothing");
+    assert_eq!(tilings(), 1, "a sub-box with no stamp before it tiles nothing");
     assert_eq!(draw(&sampling(&rig, t)), 0);
     assert_eq!(v3d_flush(), 0);
     assert_eq!((tilings(), eager_tilings(), tiled().0), (2, 1, 1), "the draw tiled the new stamp, the old copy went");

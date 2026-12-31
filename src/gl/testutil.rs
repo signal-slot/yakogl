@@ -1357,7 +1357,9 @@ pub struct Upload {
     pub rect: [u32; 4],
     pub src: usize,
     pub stride: u32,
+    /// Empty when `src` is null (the write converted the caller's texels).
     pub first_row: Vec<u8>,
+    pub prev_gen: u32,
 }
 
 // SAFETY: the binding's `cpu` pointer is never dereferenced after recording
@@ -1374,10 +1376,18 @@ unsafe extern "C" fn b_texture_uploaded(
     h: u32,
     src: *const c_void,
     stride: u32,
+    prev_gen: u32,
 ) {
-    // SAFETY: the GL core's live binding, and h rows of `stride` bytes at src.
-    let (b, first_row) = unsafe { (*b, core::slice::from_raw_parts(src as *const u8, w as usize * 4).to_vec()) };
-    with_mock(|m| m.uploads.push(Upload { b, level, rect: [x, y, w, h], src: src as usize, stride, first_row }));
+    // SAFETY: the GL core's live binding.
+    let b = unsafe { *b };
+    let first_row = if src.is_null() {
+        Vec::new()
+    } else {
+        // SAFETY: h rows of `stride` bytes at src.
+        unsafe { core::slice::from_raw_parts(src as *const u8, w as usize * 4) }.to_vec()
+    };
+    let rect = [x, y, w, h];
+    with_mock(|m| m.uploads.push(Upload { b, level, rect, src: src as usize, stride, first_row, prev_gen }));
 }
 
 unsafe extern "C" fn b_finish() -> i32 {

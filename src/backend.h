@@ -743,16 +743,19 @@ struct yakogl_backend {
 	 * (not store them, and start the next frame from nothing). Optional:
 	 * NULL on a backend that does nothing with it. */
 	void (*surface_swapped)(uint64_t surface_gpu);
-	/* glTexImage2D / glTexSubImage2D stored the rows at `src` (row pitch
-	 * `stride` bytes: GL_UNPACK_ROW_LENGTH texels, or w when it is 0, times
-	 * 4, rounded up to GL_UNPACK_ALIGNMENT; in the caller's memory, valid
-	 * for this call only) into
-	 * [x, x+w) x [y, y+h) of level `level` of the 2D texture `b` describes.
-	 * Called after the GL core's own store succeeded, and only when those
-	 * bytes ARE the stored texels: GL_RGBA / GL_UNSIGNED_BYTE into storage
-	 * with no red/blue swap. Never for a conversion, a NULL upload, a cube
-	 * face, a 3D texture or a glCopyTex* copy; those reach the backend only
-	 * through content_gen, as before.
+	/* glTexImage2D / glTexSubImage2D wrote [x, x+w) x [y, y+h) of level
+	 * `level` of the 2D texture `b` describes. Called after the GL core's
+	 * own store succeeded. `src` is the caller's rows (row pitch `stride`
+	 * bytes: GL_UNPACK_ROW_LENGTH texels, or w when it is 0, times 4,
+	 * rounded up to GL_UNPACK_ALIGNMENT; in the caller's memory, valid for
+	 * this call only) when those bytes ARE the stored texels: GL_RGBA /
+	 * GL_UNSIGNED_BYTE into storage with no red/blue swap. NULL (`stride`
+	 * 0) when the write converted them: the box's texels are in the
+	 * storage. Never for a NULL upload, a cube face, a 3D texture or a
+	 * glCopyTex* copy; those reach the backend only through content_gen.
+	 * `prev_gen` is the content_gen the texels had before this write: a
+	 * copy the backend keeps of that stamp differs from the texels by this
+	 * box alone. 0 when no such stamp exists (new storage).
 	 * `b` is the binding a draw of the texture would carry now: its
 	 * base_gpu, content_gen (the stamp AFTER this write; 0 for an EGLImage,
 	 * never cached), width, height, stride_texels, bytes, format and bgra
@@ -763,7 +766,8 @@ struct yakogl_backend {
 	 * (cacheable memory) instead of from the storage. Optional: NULL on a
 	 * backend that keeps nothing. */
 	void (*texture_uploaded)(const struct gles_texture_bind *b, uint32_t level, uint32_t x,
-				 uint32_t y, uint32_t w, uint32_t h, const void *src, uint32_t stride);
+				 uint32_t y, uint32_t w, uint32_t h, const void *src, uint32_t stride,
+				 uint32_t prev_gen);
 	/* The largest glVertexAttribDivisor an instanced draw's arrays may have
 	 * for the GL core to hand it over as one draw (gles_attrib.divisor);
 	 * past it the GL core draws instance by instance (gles_draw.instance_id).
