@@ -81,7 +81,7 @@ fn is_bcsel_with_two_constants(sh: &Shader, d: DefId) -> bool {
     let Kind::Alu { op: NirOp::Bcsel, .. } = sh.instr(i).kind else { return false };
     let cond = sh.instr_src(i, 0);
     sh.def(d).comps == 1
-        && sh.src(cond).swizzle[0] == 0
+        && sh.src_channel(cond, 0) == 0
         && sh.def(sh.src_def(cond)).comps == 1
         && as_load_const(sh, sh.src_def(sh.instr_src(i, 1))).is_some()
         && as_load_const(sh, sh.src_def(sh.instr_src(i, 2))).is_some()
@@ -161,7 +161,7 @@ pub(super) fn try_constant_fold_alu(b: &mut Builder, alu: InstrId, op: NirOp) ->
     let mut bcsel = DefId::NONE;
     for n in 0..num_inputs {
         let s = sh.instr_src(alu, n as u32);
-        let (d, swz) = (sh.src_def(s), sh.src(s).swizzle);
+        let (d, swz) = (sh.src_def(s), sh.src_swizzle(s));
         if let Some(lc) = as_load_const(sh, d) {
             src[n] = read(sh, alu, n as u32, lc, |j| swz[j]);
             continue;
@@ -176,7 +176,7 @@ pub(super) fn try_constant_fold_alu(b: &mut Builder, alu: InstrId, op: NirOp) ->
             }
             bcsel = cond;
             let then_src = sh.instr_src(bi, 1);
-            let (lc, bswz) = (sh.def_instr(sh.src_def(then_src)), sh.src(then_src).swizzle);
+            let (lc, bswz) = (sh.def_instr(sh.src_def(then_src)), sh.src_swizzle(then_src));
             src[n] = read(sh, alu, n as u32, lc, |j| bswz[swz[j] as usize]);
         } else {
             return Ok(None);
@@ -190,13 +190,13 @@ pub(super) fn try_constant_fold_alu(b: &mut Builder, alu: InstrId, op: NirOp) ->
     /* The second constant of every bcsel source. */
     for (n, sv) in src.iter_mut().enumerate().take(num_inputs) {
         let s = b.sh.instr_src(alu, n as u32);
-        let (d, swz) = (b.sh.src_def(s), b.sh.src(s).swizzle);
+        let (d, swz) = (b.sh.src_def(s), b.sh.src_swizzle(s));
         let bi = b.sh.def_instr(d);
         if !matches!(b.sh.instr(bi).kind, Kind::Alu { .. }) {
             continue;
         }
         let else_src = b.sh.instr_src(bi, 2);
-        let (lc, bswz) = (b.sh.def_instr(b.sh.src_def(else_src)), b.sh.src(else_src).swizzle);
+        let (lc, bswz) = (b.sh.def_instr(b.sh.src_def(else_src)), b.sh.src_swizzle(else_src));
         *sv = read(b.sh, alu, n as u32, lc, |j| bswz[swz[j] as usize]);
     }
     let else_const = const_value_for_alu(b, alu, op, bit_size, &src[..num_inputs])?;

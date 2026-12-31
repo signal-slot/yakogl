@@ -104,7 +104,7 @@ fn not_ported(sh: &Shader, i: InstrId, n: u32, arch: u32) -> Option<&'static str
     }
     let mut lod = None;
     for s in sh.instr_srcs(i) {
-        match sh.src(s).tex_src_type {
+        match sh.src_tex_type(s) {
             TexSrcType::Coord | TexSrcType::Comparator | TexSrcType::Bias | TexSrcType::MinLod => {}
             TexSrcType::Lod => lod = Some(sh.src_def(s)),
             TexSrcType::TextureOffset | TexSrcType::SamplerOffset => {
@@ -446,7 +446,7 @@ fn bi_not_ported(sh: &Shader, i: InstrId, n: u32, arch: u32) -> Option<&'static 
     }
     let mut offset = None;
     for s in sh.instr_srcs(i) {
-        match sh.src(s).tex_src_type {
+        match sh.src_tex_type(s) {
             TexSrcType::Coord
             | TexSrcType::Bias
             | TexSrcType::MinLod
@@ -490,7 +490,7 @@ fn bi_lower_texs(sh: &mut Shader, i: InstrId, n: u32) -> R<bool> {
     };
     let mut coord = DefId::NONE;
     for s in sh.instr_srcs(i) {
-        match sh.src(s).tex_src_type {
+        match sh.src_tex_type(s) {
             TexSrcType::Coord => coord = sh.src_def(s),
             TexSrcType::Lod => {
                 /* nir_src_is_zero */

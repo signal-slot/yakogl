@@ -35,7 +35,7 @@ fn is_vec_or_mov(op: NirOp) -> bool {
 /// Source `n` of an ALU instruction with its swizzle.
 fn alu_src(sh: &Shader, alu: InstrId, n: u32) -> AluSrc {
     let s = sh.instr_src(alu, n);
-    AluSrc { def: sh.src_def(s), swizzle: sh.src(s).swizzle }
+    AluSrc { def: sh.src_def(s), swizzle: sh.src_swizzle(s) }
 }
 
 /// `is_swizzleless_move` (nir_opt_copy_propagate.c:35-57).
@@ -59,7 +59,7 @@ fn is_swizzleless_move(sh: &Shader, copy: InstrId, op: NirOp) -> bool {
 /// `vec`'s sources the `mov` reads, takes the `mov`'s uses.
 fn merge_vec_and_mov(sh: &mut Shader, mov: InstrId, vec: InstrId) -> Result<(), PassError> {
     let num_comp = sh.def(sh.instr(mov).def).comps;
-    let swz = sh.src(sh.instr_src(mov, 0)).swizzle;
+    let swz = sh.src_swizzle(sh.instr_src(mov, 0));
     let mut srcs = [AluSrc::from(sh.instr(mov).def); 16];
     for i in 0..num_comp as usize {
         srcs[i] = alu_src(sh, vec, swz[i] as u32);
@@ -84,7 +84,7 @@ fn copy_propagate_alu(
 ) -> Result<bool, PassError> {
     let src_idx = sh.instr_srcs(user).position(|s| s == use_of_copy).unwrap_or(0) as u32;
     let num_use_components = sh.ssa_alu_instr_src_components(user, src_idx) as usize;
-    let mut swizzle = sh.src(use_of_copy).swizzle;
+    let mut swizzle = sh.src_swizzle(use_of_copy);
     let new_use_src;
     if op == NirOp::Mov {
         let c = alu_src(sh, copy, 0);

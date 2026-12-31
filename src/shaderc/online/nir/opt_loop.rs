@@ -276,9 +276,9 @@ fn can_constant_fold(sh: &Shader, (d, c): (DefId, u8), header: BlockId) -> bool 
                 }
                 let s = sh.instr_src(i, k);
                 let comp = if info.input_sizes[k as usize] == 0 {
-                    sh.src(s).swizzle[c as usize]
+                    sh.src_channel(s, c as usize)
                 } else {
-                    sh.src(s).swizzle[0]
+                    sh.src_channel(s, 0)
                 };
                 if !can_constant_fold(sh, (sh.src_def(s), comp), header) {
                     return false;
@@ -320,7 +320,7 @@ pub(super) fn block_cf_tree_prev(sh: &Shader, b: BlockId) -> BlockId {
 
 /// `nir_phi_get_src_from_block`: the def a phi reads from `pred`.
 pub(super) fn phi_src_from(sh: &Shader, phi: InstrId, pred: BlockId) -> Option<DefId> {
-    sh.instr_srcs(phi).find(|&s| sh.src(s).pred == pred).map(|s| sh.src_def(s))
+    sh.instr_srcs(phi).find(|&s| sh.src_pred(s) == pred).map(|s| sh.src_def(s))
 }
 
 /// `has_phi_with_constant_src` (:330-340).

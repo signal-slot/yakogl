@@ -84,7 +84,7 @@ impl<'a> Shader<'_, 'a> {
     /// `nir_phi_get_src_from_block` (nir.h:3013-3023): the source of `phi`
     /// from `pred` (Mesa asserts there is one).
     pub fn phi_get_src_from_block(&self, phi: InstrId, pred: BlockId) -> Option<SrcId> {
-        self.instr_srcs(phi).find(|&s| self.src(s).pred == pred)
+        self.instr_srcs(phi).find(|&s| self.src_pred(s) == pred)
     }
 
     /// `nir_before_src` (nir.h:4628-4655): an `if` condition after the
@@ -94,7 +94,7 @@ impl<'a> Shader<'_, 'a> {
         match self.src_parent(s) {
             Parent::If(_) => Cursor::AfterBlock(self.src_block(s)),
             Parent::Instr(i) if matches!(self.instr(i).kind, Kind::Phi) => {
-                self.after_block_before_jump(self.src(s).pred)
+                self.after_block_before_jump(self.src_pred(s))
             }
             Parent::Instr(i) => Cursor::BeforeInstr(i),
         }
@@ -212,7 +212,7 @@ impl<'a> Shader<'_, 'a> {
             self.def_rewrite_uses(pdef, load);
             let mut s = self.instr_srcs(phi).next();
             while let Some(src) = s {
-                let (def, pred) = (self.src_def(src), self.src(src).pred);
+                let (def, pred) = (self.src_def(src), self.src_pred(src));
                 let mut visited = AVec::new();
                 visited.push(self.arena, self.def_block(def)).map_err(oos)?;
                 self.place_phi_read(reg, def, pred, &mut visited)?;

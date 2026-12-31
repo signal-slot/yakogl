@@ -27,7 +27,7 @@ impl<'r, 'a> Shader<'r, 'a> {
     /// `nir_alu_instr_src_read_mask` (nir.c:3264-3275): the components of
     /// source `n`'s def that the used lanes read.
     pub fn alu_instr_src_read_mask(&self, alu: InstrId, n: u32) -> u32 {
-        let swz = self.src(self.instr_src(alu, n)).swizzle;
+        let swz = self.src_swizzle(self.instr_src(alu, n));
         (0..self.ssa_alu_instr_src_components(alu, n) as usize).fold(0, |m, c| m | 1 << swz[c])
     }
 
@@ -147,7 +147,7 @@ impl<'r, 'a> Shader<'r, 'a> {
     /// block before the `if`.
     pub fn src_block(&self, s: SrcId) -> BlockId {
         match self.src(s).parent {
-            Parent::Instr(i) if matches!(self.instr(i).kind, Kind::Phi) => self.src(s).pred,
+            Parent::Instr(i) if matches!(self.instr(i).kind, Kind::Phi) => self.src_pred(s),
             Parent::Instr(i) => self.instr(i).block,
             Parent::If(c) => match self.cf(self.cf(c).prev).kind {
                 CfKind::Block(p) => p,

@@ -142,7 +142,7 @@ pub fn alu_srcs_negative_equal(sh: &Shader, i: InstrId, op: NirOp, s1: usize, s2
                 let mut swz = [0u8; 16];
                 let s = sh.instr_src(ni, 0);
                 for (c, w) in swz.iter_mut().enumerate().take(alu_src_components(sh, ni, o, 0)) {
-                    *w = sh.src(s).swizzle[c];
+                    *w = sh.src_channel(s, c);
                 }
                 (true, sh.src_def(s), swz)
             }

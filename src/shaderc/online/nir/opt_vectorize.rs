@@ -151,7 +151,7 @@ fn alu_src_hash_key(sh: &Shader, i: InstrId, n: u32) -> (u32, Option<DefId>) {
     let max_vec = sh.instr(i).pass_flags as u32;
     let s = sh.instr_src(i, n);
     let d = sh.src_def(s);
-    (sh.src(s).swizzle[0] as u32 & !max_vec.wrapping_sub(1), if is_const(sh, d) { None } else { Some(d) })
+    (sh.src_channel(s, 0) as u32 & !max_vec.wrapping_sub(1), if is_const(sh, d) { None } else { Some(d) })
 }
 
 /// What `hash_phi_src` (:99-123) hashes of the source of `phi` from
@@ -167,7 +167,7 @@ enum PhiSrcHash {
 
 fn phi_src_hash_key(sh: &Shader, phi: InstrId, s: super::SrcId) -> (u32, PhiSrcHash) {
     let max_vec = sh.instr(phi).pass_flags as u32;
-    let pred = sh.src(s).pred;
+    let pred = sh.src_pred(s);
     let chased = scalar_chase_movs(sh, sh.src_def(s), 0);
     let swizzle = chased.1 as u32 & !max_vec.wrapping_sub(1);
     let what = if is_const(sh, chased.0) {
@@ -206,7 +206,7 @@ fn hash_instr(sh: &Shader, i: InstrId) -> u32 {
                     /* a back edge: its instruction and op are left to the comparison */
                     PhiSrcHash::Instr(..) => END - 1,
                 };
-                h.wrapping_add(add(add(sh.src(s).pred.0, group), what))
+                h.wrapping_add(add(add(sh.src_pred(s).0, group), what))
             })
         }
         _ => 0,
@@ -228,7 +228,7 @@ fn hashes_equal(sh: &Shader, i1: InstrId, i2: InstrId) -> bool {
             {
                 return false;
             }
-            sh.instr_srcs(i1).all(|s1| match sh.phi_get_src_from_block(i2, sh.src(s1).pred) {
+            sh.instr_srcs(i1).all(|s1| match sh.phi_get_src_from_block(i2, sh.src_pred(s1)) {
                 Some(s2) => phi_src_hash_key(sh, i1, s1) == phi_src_hash_key(sh, i2, s2),
                 None => false,
             })
@@ -245,7 +245,7 @@ fn hashes_equal(sh: &Shader, i1: InstrId, i2: InstrId) -> bool {
 /// `phi_srcs_equal` (:177-223) of `s1` and `s2`, sources of phis of
 /// `block` from the same predecessor.
 fn phi_srcs_equal(sh: &Shader, block: BlockId, s1: super::SrcId, s2: super::SrcId, max_vec: u32) -> bool {
-    if sh.src(s1).pred != sh.src(s2).pred {
+    if sh.src_pred(s1) != sh.src_pred(s2) {
         return false;
     }
     /* Phi sources have no swizzle: they are swizzled with movs. */
@@ -259,7 +259,7 @@ fn phi_srcs_equal(sh: &Shader, block: BlockId, s1: super::SrcId, s2: super::SrcI
         return false;
     }
     /* A def already walked: the same def, as for ALU sources. */
-    if block_index(sh, sh.src(s1).pred) < block_index(sh, block) {
+    if block_index(sh, sh.src_pred(s1)) < block_index(sh, block) {
         return chased1.0 == chased2.0;
     }
     /* A loop back edge, not walked yet: Mesa's guess that the two may be
@@ -284,7 +284,7 @@ fn instrs_equal(sh: &Shader, i1: InstrId, i2: InstrId) -> bool {
             if block != sh.instr(i2).block || sh.def(sh.instr(i1).def).bits != sh.def(sh.instr(i2).def).bits {
                 return false;
             }
-            sh.instr_srcs(i1).all(|s1| match sh.phi_get_src_from_block(i2, sh.src(s1).pred) {
+            sh.instr_srcs(i1).all(|s1| match sh.phi_get_src_from_block(i2, sh.src_pred(s1)) {
                 Some(s2) => phi_srcs_equal(sh, block, s1, s2, max_vec),
                 /* Mesa asserts the predecessor is one of the phi's. */
                 None => false,
@@ -298,7 +298,7 @@ fn instrs_equal(sh: &Shader, i1: InstrId, i2: InstrId) -> bool {
             (0..op1.info().num_inputs as u32).all(|n| {
                 /* alu_srcs_equal (:166-175) and srcs_equal (:158-164) */
                 let (s1, s2) = (sh.instr_src(i1, n), sh.instr_src(i2, n));
-                if (sh.src(s1).swizzle[0] as u32 & mask) != (sh.src(s2).swizzle[0] as u32 & mask) {
+                if (sh.src_channel(s1, 0) as u32 & mask) != (sh.src_channel(s2, 0) as u32 & mask) {
                     return false;
                 }
                 let (d1, d2) = (sh.src_def(s1), sh.src_def(s2));
@@ -354,7 +354,7 @@ fn instr_can_rewrite(sh: &Shader, i: InstrId) -> bool {
                 if info.input_sizes[n as usize] != 0 {
                     return false;
                 }
-                let swz = sh.src(sh.instr_src(i, n)).swizzle;
+                let swz = sh.src_swizzle(sh.instr_src(i, n));
                 if (1..comps).any(|j| (swz[0] as u32 & mask) != (swz[j] as u32 & mask)) {
                     return false;
                 }
@@ -411,7 +411,7 @@ fn rewrite_uses(
                 sh.src_rewrite(s, new_def);
                 let n = sh.instr_srcs(user).position(|x| x == s).unwrap_or(0) as u32;
                 let components = sh.ssa_alu_instr_src_components(user, n);
-                let mut swizzle = sh.src(s).swizzle;
+                let mut swizzle = sh.src_swizzle(s);
                 for c in swizzle.iter_mut().take(components as usize) {
                     *c += n1;
                 }
@@ -445,7 +445,7 @@ fn get_first_non_const_phi_pred(sh: &Shader, phi: InstrId) -> BlockId {
     let index = block_index(sh, sh.instr(phi).block);
     let mut result = BlockId::NONE;
     for s in sh.instr_srcs(phi) {
-        let pred = sh.src(s).pred;
+        let pred = sh.src_pred(s);
         /* A loop back edge source might not be a vector. */
         if index < block_index(sh, pred) {
             continue;
@@ -506,7 +506,7 @@ fn instr_try_combine_phi(sh: &mut Shader, phi1: InstrId, phi2: InstrId) -> R<Opt
     let mut s = b.sh.instr_srcs(phi1).next();
     while let Some(src1) = s {
         s = b.sh.instr_srcs_after(src1);
-        let pred = b.sh.src(src1).pred;
+        let pred = b.sh.src_pred(src1);
         let src2 = b.sh.phi_get_src_from_block(phi2, pred).ok_or(PHI_ASSERT)?;
         let (d1, d2) = (b.sh.src_def(src1), b.sh.src_def(src2));
         let mut new_srcs = [(DefId::NONE, 0u8); 16];
@@ -589,7 +589,7 @@ fn instr_try_combine_alu(
     for (n, src) in srcs.iter_mut().enumerate().take(num_inputs) {
         let (a, z) = (b.sh.instr_src(alu1, n as u32), b.sh.instr_src(alu2, n as u32));
         let (da, dz) = (b.sh.src_def(a), b.sh.src_def(z));
-        let (sa, sz) = (b.sh.src(a).swizzle, b.sh.src(z).swizzle);
+        let (sa, sz) = (b.sh.src_swizzle(a), b.sh.src_swizzle(z));
         if da != dz {
             /* Two constants: one constant of the lanes read (:577-595). */
             let mut value = [0u64; 16];

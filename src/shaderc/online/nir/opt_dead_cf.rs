@@ -57,7 +57,7 @@ fn opt_constant_if(sh: &mut Shader, nif: CfId, condition: bool) -> R<()> {
         let next = sh.instr_next(phi);
         let mut def = DefId::NONE;
         for s in sh.instr_srcs(phi) {
-            if sh.src(s).pred == last_block {
+            if sh.src_pred(s) == last_block {
                 def = sh.src_def(s);
             }
         }
@@ -279,7 +279,7 @@ fn repair_has_nothing_to_do(sh: &mut Shader) -> R<()> {
             }
             for s in sh.foreach_use_including_if(d) {
                 let use_block = match sh.src_parent(s) {
-                    super::Parent::Instr(u) if matches!(sh.instr(u).kind, Kind::Phi) => sh.src(s).pred,
+                    super::Parent::Instr(u) if matches!(sh.instr(u).kind, Kind::Phi) => sh.src_pred(s),
                     _ => sh.src_block(s),
                 };
                 if !sh.block_dominates(b, use_block) {

@@ -86,7 +86,7 @@ fn as_double(bits: u8, v: u64) -> f64 {
 fn all_same_constant(sh: &Shader, alu: InstrId, n: u32) -> Option<f64> {
     let val = const_value(sh, alu, n)?;
     let bits = sh.def(sh.instr(alu).def).bits;
-    let swizzle = sh.src(sh.instr_src(alu, n)).swizzle;
+    let swizzle = sh.src_swizzle(sh.instr_src(alu, n));
     let first = as_double(bits, val[swizzle[0] as usize]);
     for &s in swizzle.iter().take(sh.def(sh.instr(alu).def).comps as usize).skip(1) {
         if as_double(bits, val[s as usize]) != first {
@@ -132,8 +132,8 @@ fn sources_are_constants_with_similar_magnitudes(sh: &Shader, alu: InstrId) -> b
         return false;
     };
     let bits = sh.def(sh.instr(alu).def).bits;
-    let swizzle0 = sh.src(sh.instr_src(alu, 0)).swizzle;
-    let swizzle1 = sh.src(sh.instr_src(alu, 1)).swizzle;
+    let swizzle0 = sh.src_swizzle(sh.instr_src(alu, 0));
+    let swizzle1 = sh.src_swizzle(sh.instr_src(alu, 1));
     for i in 0..sh.def(sh.instr(alu).def).comps as usize {
         let (v0, v1) = (val0[swizzle0[i] as usize], val1[swizzle1[i] as usize]);
         let (exp0, exp1, limit) = if bits == 32 {

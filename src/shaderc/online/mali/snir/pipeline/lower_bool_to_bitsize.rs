@@ -30,7 +30,7 @@ fn resize_bool_alu_source(sh: &mut Shader, alu: InstrId, k: u32, bits: u8) -> R<
         _ => return refuse("pan_nir_lower_bool_to_bitsize", "a boolean of another size than 8, 16 or 32 bits"),
     };
     let comps = sh.ssa_alu_instr_src_components(alu, k) as u8;
-    let swizzle = sh.src(s).swizzle;
+    let swizzle = sh.src_swizzle(s);
     let mut b = Builder::at(sh, Cursor::BeforeInstr(alu));
     let v = nir_builder::mov_alu(&mut b, AluSrc { def: d, swizzle }, comps)?;
     let new = b.alu(op, &[v.into()])?;

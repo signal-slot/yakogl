@@ -80,7 +80,7 @@ fn is_phi_src_scalarizable(sh: &Shader, def: DefId, pred: BlockId) -> bool {
 fn target_width(sh: &Shader, phi: InstrId, filter: Filter) -> u32 {
     match filter {
         Filter::Default => {
-            sh.instr_srcs(phi).any(|s| is_phi_src_scalarizable(sh, sh.src_def(s), sh.src(s).pred)) as u32
+            sh.instr_srcs(phi).any(|s| is_phi_src_scalarizable(sh, sh.src_def(s), sh.src_pred(s))) as u32
         }
         Filter::Bifrost => match sh.def(sh.instr(phi).def).bits {
             8 => 4,
@@ -123,7 +123,7 @@ fn lower_block(sh: &mut Shader, block: BlockId, filter: Filter) -> R<bool> {
             let mut s = sh.instr_srcs(phi).next();
             while let Some(src) = s {
                 s = sh.instr_srcs_after(src);
-                let (sd, pred) = (sh.src_def(src), sh.src(src).pred);
+                let (sd, pred) = (sh.src_def(src), sh.src_pred(src));
                 let at = sh.after_block_before_jump(pred);
                 let mut b = Builder::at(sh, at);
                 let def = if matches!(b.sh.instr(b.sh.def_instr(sd)).kind, Kind::Undef) {

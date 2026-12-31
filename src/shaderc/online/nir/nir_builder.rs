@@ -93,7 +93,7 @@ pub fn def_rewrite_uses_with_alu_src(b: &mut Builder, def: DefId, src: AluSrc) -
             Parent::If(_) => false,
         };
         if alu_use {
-            let old = b.sh.src(s).swizzle;
+            let old = b.sh.src_swizzle(s);
             let mut swizzle = old;
             for (c, &o) in swizzle.iter_mut().zip(old.iter()) {
                 *c = src.swizzle[o as usize];
@@ -406,11 +406,11 @@ pub fn scalar_chase_movs(sh: &Shader, d: DefId, c: u8) -> (DefId, u8) {
         let Kind::Alu { op, .. } = sh.instr(i).kind else { break };
         if op == NirOp::Mov {
             let s = sh.instr_src(i, 0);
-            c = sh.src(s).swizzle[c as usize];
+            c = sh.src_channel(s, c as usize);
             d = sh.src_def(s);
         } else if op_is_vec(op) {
             let s = sh.instr_src(i, c as u32);
-            c = sh.src(s).swizzle[0];
+            c = sh.src_channel(s, 0);
             d = sh.src_def(s);
         } else {
             break;

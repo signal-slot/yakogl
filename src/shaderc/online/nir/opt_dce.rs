@@ -86,7 +86,7 @@ fn dce_block(sh: &mut Shader, live: &mut Live, lp: &mut LoopState, block: BlockI
             while let Some(src) = s {
                 let marked = live.set(sh, sh.src_def(src));
                 if is_phi {
-                    phis_changed |= marked && sh.src(src).pred != lp.preheader;
+                    phis_changed |= marked && sh.src_pred(src) != lp.preheader;
                 }
                 s = sh.instr_srcs_after(src);
             }

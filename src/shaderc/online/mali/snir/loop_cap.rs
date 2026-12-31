@@ -148,7 +148,7 @@ fn binary(sh: &Shader, i: InstrId) -> Option<(NirOp, DefId, DefId)> {
         return None;
     }
     let (a, b) = (sh.instr_src(i, 0), sh.instr_src(i, 1));
-    if sh.src(a).swizzle[0] != 0 || sh.src(b).swizzle[0] != 0 {
+    if sh.src_channel(a, 0) != 0 || sh.src_channel(b, 0) != 0 {
         return None;
     }
     Some((op, sh.src_def(a), sh.src_def(b)))
@@ -164,7 +164,7 @@ fn stepped(sh: &Shader, phi: DefId, header: BlockId, pre: BlockId) -> Option<(u3
     }
     let (mut init, mut latch) = (None, None);
     for s in sh.instr_srcs(i) {
-        if sh.src(s).pred == pre {
+        if sh.src_pred(s) == pre {
             init = const32(sh, sh.src_def(s));
         } else {
             latch = Some(sh.src_def(s));
@@ -219,7 +219,7 @@ fn counted(sh: &Shader, cond: DefId, header: BlockId, pre: BlockId) -> Option<u3
     if after_step {
         /* the test reads this loop's step, not another sum of the phi */
         let i = sh.def_instr(phi);
-        let latch = sh.instr_srcs(i).find(|&s| sh.src(s).pred != pre).map(|s| sh.src_def(s))?;
+        let latch = sh.instr_srcs(i).find(|&s| sh.src_pred(s) != pre).map(|s| sh.src_def(s))?;
         if latch != var {
             return None;
         }

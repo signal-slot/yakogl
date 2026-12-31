@@ -983,7 +983,7 @@ fn get_non_self_referential_store_comps(sh: &Shader, store: InstrId) -> u32 {
         let s = sh.instr_src(src_instr, 0);
         if src_is_load_deref(sh, sh.src_def(s), deref_def) {
             for i in 0..16 {
-                if sh.src(s).swizzle[i] as usize == i {
+                if sh.src_channel(s, i) as usize == i {
                     comps &= !(1u32 << i);
                 }
             }
@@ -993,7 +993,7 @@ fn get_non_self_referential_store_comps(sh: &Shader, store: InstrId) -> u32 {
          * the same deref put in the same spot. */
         for i in 0..op.info().num_inputs as u32 {
             let s = sh.instr_src(src_instr, i);
-            if src_is_load_deref(sh, sh.src_def(s), deref_def) && sh.src(s).swizzle[0] as u32 == i {
+            if src_is_load_deref(sh, sh.src_def(s), deref_def) && sh.src_channel(s, 0) as u32 == i {
                 comps &= !(1u32 << i);
             }
         }

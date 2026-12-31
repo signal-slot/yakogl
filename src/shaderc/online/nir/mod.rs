@@ -600,6 +600,16 @@ impl SrcCell {
         swz
     }
 
+    /// `swizzle()[c]`, without unpacking the other fifteen.
+    #[inline]
+    fn channel(&self, c: usize) -> u8 {
+        assert!(c < 16);
+        if self.holds() != Self::SWIZZLE {
+            return c as u8;
+        }
+        (self.extra[c / 8] >> (4 * (c % 8))) as u8 & 0xf
+    }
+
     fn pred(&self) -> BlockId {
         if self.holds() == Self::PHI_TEX {
             BlockId(self.extra[0])

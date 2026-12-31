@@ -69,7 +69,7 @@ fn after_block_before_jump(sh: &Shader, b: BlockId) -> Cursor {
 fn before_src(sh: &Shader, s: SrcId) -> Cursor {
     match sh.src_parent(s) {
         Parent::If(_) => after_block_before_jump(sh, sh.src_block(s)),
-        Parent::Instr(i) if matches!(sh.instr(i).kind, Kind::Phi) => after_block_before_jump(sh, sh.src(s).pred),
+        Parent::Instr(i) if matches!(sh.instr(i).kind, Kind::Phi) => after_block_before_jump(sh, sh.src_pred(s)),
         Parent::Instr(i) => Cursor::BeforeInstr(i),
     }
 }
@@ -131,7 +131,7 @@ fn clone_alu_and_replace_src_defs(sh: &mut Shader, at: Cursor, alu: InstrId, def
     let (comps, bits) = (sh.def(d).comps, sh.def(d).bits);
     let mut srcs = [super::AluSrc { def: DefId::NONE, swizzle: [0; 16] }; 4];
     for (k, s) in sh.instr_srcs(alu).enumerate() {
-        srcs[k] = super::AluSrc { def: defs[k], swizzle: sh.src(s).swizzle };
+        srcs[k] = super::AluSrc { def: defs[k], swizzle: sh.src_swizzle(s) };
     }
     let n = op.info().num_inputs as usize;
     let c = sh.alu_create(op, &srcs[..n], comps, bits)?;
@@ -281,7 +281,7 @@ fn chase_alu_src(sh: &Shader, (d, c): (DefId, u8), k: u32) -> (DefId, u8) {
     let Kind::Alu { op, .. } = sh.instr(i).kind else { unreachable!() };
     let s = sh.instr_src(i, k);
     let comp =
-        if op.info().input_sizes[k as usize] == 0 { sh.src(s).swizzle[c as usize] } else { sh.src(s).swizzle[0] };
+        if op.info().input_sizes[k as usize] == 0 { sh.src_channel(s, c as usize) } else { sh.src_channel(s, 0) };
     (sh.src_def(s), comp)
 }
 
@@ -379,7 +379,7 @@ fn opt_phi_src_unused(sh: &mut Shader, phi: InstrId, prev_if: CfId, next_if: CfI
     }
     let pib = sh.if_blocks(prev_if);
     let unused_blk = if then_used { pib.last_else } else { pib.last_then };
-    let Some(unused_src) = sh.instr_srcs(phi).find(|&s| sh.src(s).pred == unused_blk) else { return Ok(false) };
+    let Some(unused_src) = sh.instr_srcs(phi).find(|&s| sh.src_pred(s) == unused_blk) else { return Ok(false) };
     let pdef = sh.instr(phi).def;
     let (comps, bits) = (sh.def(pdef).comps, sh.def(pdef).bits);
     let at = sh.before_cf_node(prev_if);
@@ -479,7 +479,7 @@ fn rewrite_phi_predecessor_blocks(
         let mut next_src = sh.instr_srcs(phi).next();
         while let Some(s) = next_src {
             next_src = sh.instr_srcs_after(s);
-            let p = sh.src(s).pred;
+            let p = sh.src_pred(s);
             if p == old_then {
                 sh.set_src_pred(s, new_then)?;
             } else if p == old_else {
@@ -557,7 +557,7 @@ fn opt_if_phi_is_condition(sh: &mut Shader, nif: CfId) -> R<bool> {
             } else {
                 break;
             };
-            if sh.src(s).pred == then_block {
+            if sh.src_pred(s) == then_block {
                 then_val = Some(val);
             } else {
                 else_val = Some(val);
@@ -587,7 +587,7 @@ fn opt_if_phi_is_condition(sh: &mut Shader, nif: CfId) -> R<bool> {
 fn rewrite_phi_uses(sh: &mut Shader, phi: InstrId, prev_if: CfId, next_if: CfId, inverse: bool) {
     let pib = sh.if_blocks(prev_if);
     let src_from = |sh: &Shader, b: BlockId| {
-        sh.instr_srcs(phi).find(|&s| sh.src(s).pred == b).map(|s| sh.src_def(s)).unwrap_or(DefId::NONE)
+        sh.instr_srcs(phi).find(|&s| sh.src_pred(s) == b).map(|s| sh.src_def(s)).unwrap_or(DefId::NONE)
     };
     let (mut then_src, mut else_src) = (src_from(sh, pib.last_then), src_from(sh, pib.last_else));
     if inverse {
@@ -788,7 +788,7 @@ fn phi_constants(sh: &Shader, phi: InstrId, entry_block: BlockId) -> Option<(boo
             return None;
         }
         let v = sh.const_values(sh.def_instr(d))[0] != 0;
-        if sh.src(s).pred != entry_block {
+        if sh.src_pred(s) != entry_block {
             cont = v;
         } else {
             entry = v;
@@ -848,7 +848,7 @@ fn is_type_conversion(op: NirOp) -> bool {
 fn has_trivial_src(sh: &Shader, alu: InstrId, k: u32) -> bool {
     let s = sh.instr_src(alu, k);
     let n = sh.ssa_alu_instr_src_components(alu, k);
-    sh.def(sh.src_def(s)).comps as u32 == n && (0..n as usize).all(|c| sh.src(s).swizzle[c] as usize == c)
+    sh.def(sh.src_def(s)).comps as u32 == n && (0..n as usize).all(|c| sh.src_channel(s, c) as usize == c)
 }
 
 /// `is_trivial_bcsel` (:276-307).
@@ -880,7 +880,7 @@ fn clone_alu_with_srcs(sh: &mut Shader, alu: InstrId, defs: &[DefId], at: Cursor
     let d = sh.instr(alu).def;
     let mut srcs = [super::AluSrc::from(DefId::NONE); 4];
     for (k, &def) in defs.iter().enumerate() {
-        srcs[k] = super::AluSrc { def, swizzle: sh.src(sh.instr_src(alu, k as u32)).swizzle };
+        srcs[k] = super::AluSrc { def, swizzle: sh.src_swizzle(sh.instr_src(alu, k as u32)) };
     }
     let n = sh.alu_create(op, &srcs[..defs.len()], sh.def(d).comps, sh.def(d).bits)?;
     if let Kind::Alu { fp_math_ctrl: ref mut f, .. } = sh.instr_mut(n).kind {
@@ -935,7 +935,7 @@ fn opt_split_alu_of_phi(sh: &mut Shader, lp: CfId, options: u32) -> R<bool> {
             if matches!(sh.instr(si).kind, Kind::Phi) && sh.instr(si).block == header {
                 for ps in sh.instr_srcs(si) {
                     let pd = sh.src_def(ps);
-                    if sh.src(ps).pred == prev_block {
+                    if sh.src_pred(ps) == prev_block {
                         if !matches!(sh.instr(sh.def_instr(pd)).kind, Kind::Undef) {
                             prev_undef = false;
                         }
@@ -1020,7 +1020,7 @@ fn opt_simplify_bcsel_of_phi(sh: &mut Shader, lp: CfId) -> R<bool> {
         let (entry_src, continue_src) = if entry_val { (1, 2) } else { (2, 1) };
         let continue_block = find_continue_block(sh, lp);
         let from = |sh: &Shader, phi: InstrId, b: BlockId| {
-            sh.instr_srcs(phi).find(|&s| sh.src(s).pred == b).map(|s| sh.src_def(s)).unwrap_or(DefId::NONE)
+            sh.instr_srcs(phi).find(|&s| sh.src_pred(s) == b).map(|s| sh.src_def(s)).unwrap_or(DefId::NONE)
         };
         let e = from(sh, src_phi(sh, entry_src), prev_block);
         let c = from(sh, src_phi(sh, continue_src), continue_block);

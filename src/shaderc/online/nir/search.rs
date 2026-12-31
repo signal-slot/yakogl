@@ -545,7 +545,7 @@ impl<'p, 'a> Search<'p, 'a> {
         let s = sh.instr_src(instr, src as u32);
         let mut new_swizzle = [0u8; 16];
         for c in 0..num_components {
-            new_swizzle[c] = sh.src(s).swizzle[swizzle[c] as usize];
+            new_swizzle[c] = sh.src_channel(s, swizzle[c] as usize);
         }
         let d = sh.src_def(s);
         let bits = sh.def(d).bits;
@@ -727,7 +727,7 @@ impl<'p, 'a> Search<'p, 'a> {
                 /* :534-548: a float source of a look-up does not care
                  * about signed zeros; a backend source has no known type */
                 Kind::Tex(n) => {
-                    let t = sh.src(s).tex_src_type;
+                    let t = sh.src_tex_type(s);
                     if !matches!(t, TexSrcType::Backend1 | TexSrcType::Backend2)
                         && super::print::tex_src_type(sh.tex(n).op, t) == AluType::FLOAT
                     {
@@ -1036,7 +1036,7 @@ impl<'p, 'a> Search<'p, 'a> {
                     Parent::If(_) => false,
                 };
                 if alu_user {
-                    let old = sh.src(s).swizzle;
+                    let old = sh.src_swizzle(s);
                     let mut sw = old;
                     for c in 0..16 {
                         sw[c] = vswz[old[c] as usize];
@@ -1380,12 +1380,12 @@ fn chase_movs(sh: &Shader, d: DefId, c: u8) -> (DefId, u8) {
         match alu_of(sh, d) {
             Some((i, NirOp::Mov, _)) => {
                 let s = sh.instr_src(i, 0);
-                c = sh.src(s).swizzle[c as usize];
+                c = sh.src_channel(s, c as usize);
                 d = sh.src_def(s);
             }
             Some((i, NirOp::Vec2 | NirOp::Vec3 | NirOp::Vec4 | NirOp::Vec5 | NirOp::Vec8 | NirOp::Vec16, _)) => {
                 let s = sh.instr_src(i, c as u32);
-                c = sh.src(s).swizzle[0];
+                c = sh.src_channel(s, 0);
                 d = sh.src_def(s);
             }
             _ => return (d, c),
@@ -1422,8 +1422,8 @@ fn bcsel_of_two_constants(sh: &Shader, d: DefId) -> Option<BcselConsts> {
     }
     let (s0, s1, s2) = (sh.instr_src(i, 0), sh.instr_src(i, 1), sh.instr_src(i, 2));
     let (c, t, e) = (sh.src_def(s0), sh.src_def(s1), sh.src_def(s2));
-    if sh.src(s0).swizzle[0] != 0 || sh.def(c).comps != 1 || !is_const(sh, t) || !is_const(sh, e) {
+    if sh.src_channel(s0, 0) != 0 || sh.def(c).comps != 1 || !is_const(sh, t) || !is_const(sh, e) {
         return None;
     }
-    Some(BcselConsts { cond: c, then_def: t, then_swz: sh.src(s1).swizzle, else_def: e, else_swz: sh.src(s2).swizzle })
+    Some(BcselConsts { cond: c, then_def: t, then_swz: sh.src_swizzle(s1), else_def: e, else_swz: sh.src_swizzle(s2) })
 }

@@ -415,7 +415,7 @@ fn peephole_select_block(sh: &mut Shader, block: BlockId, o: &Options) -> R<bool
             return Err(PassError::Refused { pass: PASS, shape: "a phi of other than two sources" });
         }
         for s in sh.instr_srcs(phi) {
-            let idx = if sh.src(s).pred == then_block { 1 } else { 2 };
+            let idx = if sh.src_pred(s) == then_block { 1 } else { 2 };
             srcs[idx] = AluSrc::from(sh.src_def(s));
         }
         let pdef = sh.instr(phi).def;

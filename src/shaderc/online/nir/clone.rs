@@ -164,7 +164,7 @@ impl<'a> Shader<'_, 'a> {
         let end = self.clone_cf_list_at(list, cursor, remap, &mut phi_srcs, &mut last_node)?;
         /* fixup_phi_srcs (:659-673): the stashed sources newest first */
         while let Some(s) = phi_srcs.pop() {
-            let (pred, def) = (self.src(s).pred, self.src(s).def);
+            let (pred, def) = (self.src_pred(s), self.src(s).def);
             self.set_src_pred(s, remap.block(pred))?;
             self.srcs[s.ix()].def = remap.def(def);
             self.use_link(s);
@@ -290,7 +290,7 @@ impl<'a> Shader<'_, 'a> {
     pub fn src_get_block(&self, s: SrcId) -> BlockId {
         match self.src_parent(s) {
             Parent::If(c) => self.cf_tree_last(self.cf(c).prev),
-            Parent::Instr(i) if matches!(self.instr(i).kind, Kind::Phi) => self.src(s).pred,
+            Parent::Instr(i) if matches!(self.instr(i).kind, Kind::Phi) => self.src_pred(s),
             Parent::Instr(i) => self.instr(i).block,
         }
     }

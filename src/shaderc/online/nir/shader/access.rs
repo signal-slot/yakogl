@@ -84,7 +84,11 @@ impl<'r, 'a> Shader<'r, 'a> {
         self.instrs.len()
     }
 
-    /// The source `s`, unpacked ([`Src`]).
+    /// The source `s`, unpacked ([`Src`]), every field of it: for a caller
+    /// that uses several. A reader of one field should use the accessors
+    /// ([`Shader::src_channel`], [`Shader::src_swizzle`],
+    /// [`Shader::src_pred`], [`Shader::src_tex_type`], [`Shader::src_def`],
+    /// [`Shader::src_parent`]), which unpack that field alone.
     #[inline]
     pub fn src(&self, s: SrcId) -> Src {
         let c = &self.srcs[s.ix()];
@@ -97,6 +101,30 @@ impl<'r, 'a> Shader<'r, 'a> {
             pred: c.pred(),
             tex_src_type: c.tex_src_type(),
         }
+    }
+
+    /// [`Src::swizzle`] of the source `s`.
+    #[inline]
+    pub fn src_swizzle(&self, s: SrcId) -> [u8; 16] {
+        self.srcs[s.ix()].swizzle()
+    }
+
+    /// The channel `c` of [`Shader::src_swizzle`]; panics for 16 or more.
+    #[inline]
+    pub fn src_channel(&self, s: SrcId, c: usize) -> u8 {
+        self.srcs[s.ix()].channel(c)
+    }
+
+    /// [`Src::pred`] of the source `s`.
+    #[inline]
+    pub fn src_pred(&self, s: SrcId) -> BlockId {
+        self.srcs[s.ix()].pred()
+    }
+
+    /// [`Src::tex_src_type`] of the source `s`.
+    #[inline]
+    pub fn src_tex_type(&self, s: SrcId) -> TexSrcType {
+        self.srcs[s.ix()].tex_src_type()
     }
 
     /// Give an ALU's source `s` the swizzle `swizzle` (`nir_alu_src::
@@ -319,5 +347,78 @@ impl<'r, 'a> Shader<'r, 'a> {
     pub fn block_preds(&self, b: BlockId) -> &[BlockId] {
         let bl = self.block(b);
         &self.preds.as_slice()[bl.preds_at as usize..(bl.preds_at + bl.num_preds) as usize]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::*;
+    use crate::shaderc::online::arena::Arena;
+    extern crate std;
+
+    /// Each one-field accessor gives what [`Shader::src`] gives.
+    fn agrees(sh: &Shader, s: SrcId) {
+        let whole = sh.src(s);
+        assert_eq!(sh.src_swizzle(s), whole.swizzle);
+        for (c, &channel) in whole.swizzle.iter().enumerate() {
+            assert_eq!(sh.src_channel(s, c), channel, "channel {c}");
+        }
+        assert_eq!(sh.src_pred(s), whole.pred);
+        assert_eq!(sh.src_tex_type(s), whole.tex_src_type);
+    }
+
+    /// Every kind of source: an ALU's with the identity swizzle and with
+    /// another, a phi's with its predecessor (and without one, and with a
+    /// type beside it), a texture's with each type, an `if`'s condition.
+    #[test]
+    fn a_one_field_accessor_reads_what_src_reads() {
+        let mut buf = std::vec![0u8; 1 << 16];
+        let arena = Arena::new(&mut buf);
+        let mut sh = Shader::new(&arena, Stage::Fragment).unwrap();
+        let start = sh.start_block();
+        let at = Cursor::AfterBlock(start);
+        let c = sh.load_const_create(32, &[1, 2, 3, 4]).unwrap();
+        sh.instr_insert(at, c).unwrap();
+        let d = sh.instr(c).def;
+
+        let add = sh.alu_create(NirOp::Fadd, &[AluSrc::swz(d, &[3, 2, 1, 0]), d.into()], 4, 32).unwrap();
+        sh.instr_insert(at, add).unwrap();
+        let (swizzled, plain) = (sh.instr_src(add, 0), sh.instr_src(add, 1));
+        agrees(&sh, swizzled);
+        agrees(&sh, plain);
+        /* all sixteen channels distinct, both words of the packed form */
+        let reversed: [u8; 16] = core::array::from_fn(|c| 15 - c as u8);
+        sh.set_src_swizzle(plain, reversed).unwrap();
+        assert_eq!(sh.src_swizzle(plain), reversed);
+        agrees(&sh, plain);
+        sh.set_src_swizzle(plain, IDENTITY).unwrap();
+        agrees(&sh, plain);
+
+        let phi = sh.phi_create(1, 32).unwrap();
+        let of_phi = sh.phi_add_src(phi, start, d).unwrap();
+        assert_eq!(sh.src_pred(of_phi), start);
+        agrees(&sh, of_phi);
+        sh.set_src_tex_type(of_phi, TexSrcType::Bias).unwrap();
+        agrees(&sh, of_phi);
+        sh.set_src_tex_type(of_phi, TexSrcType::None).unwrap();
+        sh.set_src_pred(of_phi, BlockId::NONE).unwrap();
+        agrees(&sh, of_phi);
+
+        let srcs = [(TexSrcType::Coord, d), (TexSrcType::Bias, d)];
+        let tex = sh.tex_create(Tex::new(TexOp::Txb, SamplerDim::D2, AluType::FLOAT32), &srcs, 4, 32).unwrap();
+        for k in 0..2 {
+            agrees(&sh, sh.instr_src(tex, k));
+        }
+        let of_tex = sh.instr_src(tex, 0);
+        for t in TEX_SRC_TYPES {
+            sh.set_src_tex_type(of_tex, t).unwrap();
+            assert_eq!(sh.src_tex_type(of_tex), t);
+            agrees(&sh, of_tex);
+        }
+
+        let nif = sh.if_create(d).unwrap();
+        let CfKind::If { cond: condition, .. } = sh.cf(nif).kind else { panic!("not an if") };
+        assert!(sh.src_is_if(condition));
+        agrees(&sh, condition);
     }
 }

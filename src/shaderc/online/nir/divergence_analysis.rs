@@ -237,7 +237,7 @@ fn visit_tex(sh: &mut Shader, i: InstrId, n: u32, st: &State) -> bool {
     for k in 0..sh.instr_num_srcs(i) {
         let s = sh.instr_src(i, k);
         let src = src_divergent(sh, s, st);
-        match sh.src(s).tex_src_type {
+        match sh.src_tex_type(s) {
             TexSrcType::SamplerDeref | TexSrcType::SamplerHandle | TexSrcType::SamplerOffset => {
                 is_divergent |= src && t.sampler_non_uniform;
             }
@@ -455,7 +455,7 @@ fn visit_loop_header_phi(sh: &mut Shader, phi: InstrId, preheader: BlockId, dive
             continue;
         }
         /* skip the loop preheader */
-        if sh.src(s).pred == preheader {
+        if sh.src_pred(s) == preheader {
             continue;
         }
         /* check if all loop-carried values are from the same ssa-def */
@@ -574,7 +574,7 @@ fn visit_loop(sh: &mut Shader, lp: CfId, st: &mut State) -> R<bool> {
             return;
         }
         sh.def_mut(d).loop_invariant = false;
-        if let Some(s) = sh.instr_srcs(phi).find(|&s| sh.src(s).pred == loop_preheader) {
+        if let Some(s) = sh.instr_srcs(phi).find(|&s| sh.src_pred(s) == loop_preheader) {
             let divergent = src_is_divergent(sh, s);
             sh.def_mut(d).divergent = divergent;
         }
