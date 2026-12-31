@@ -103,7 +103,8 @@ uint32_t pvr_backend_ds_refused(void);
 void pvr_backend_ds_report(char *buf, size_t cap);
 uint64_t pvr_backend_heap_base(enum gles_heap heap);
 
-/* Backend options (defaults: all 0). Three are product options:
+/* Backend options (defaults: all 0, but PARTIAL_RENDER, which follows the
+ * driver's knob). Three are product options:
  * ONE_IN_FLIGHT, FS_TEMPS_MIN and IF_LOWERING. The ones marked TEST KNOB take
  * effect only in a library built with the `test-knobs` feature
  * (CONFIG_YAKOGL_TEST_KNOBS); elsewhere setting one changes nothing. The
@@ -180,8 +181,10 @@ enum pvr_backend_option {
 	/* OPT-IN: 1 = a kick carries the partial-render state (the SPM colour
 	 * scratch, the PR PBE and end-of-tile words, the PR background load, the
 	 * PR's ISP_ZLSCTL with the depth/stencil stores on) in its frag_pr block
-	 * (backend.rs PVR_BACKEND_OPT_PARTIAL_RENDER). 0, the default: frag_pr
-	 * stays zero and every word is unchanged. */
+	 * (backend.rs PVR_BACKEND_OPT_PARTIAL_RENDER). 0: frag_pr stays zero and
+	 * every word is unchanged. Default: the driver's knob, taken at
+	 * pvr_backend_init (OSAL_QUERY_PVR_PARTIAL_RENDER); an explicit
+	 * pvr_backend_set_option, before or after it, wins. */
 	PVR_BACKEND_OPT_PARTIAL_RENDER,
 	PVR_BACKEND_OPT_COUNT
 };

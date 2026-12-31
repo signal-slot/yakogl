@@ -90,7 +90,7 @@ use crate::draw_steps::{Step, Timer};
 use crate::ds_retention::{self, Parked, Plane, DEPTH, STENCIL};
 use crate::gl::context::{one_wide_level_pitch, pot_level_side, CAP_MIP_LEVELS};
 use crate::osal::render::*;
-use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA, OSAL_QUERY_RENDER_STATIC};
+use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA, OSAL_QUERY_PVR_PARTIAL_RENDER, OSAL_QUERY_RENDER_STATIC};
 use crate::shaderc::{self, ShcShader, SHC_FS_META_DEFAULT, SHC_NO_META, SHC_NO_PSIZE, SHC_UNIFORM_NO_BLOCK};
 use crate::util::{self, Bytes, Global, EBUSY, EINVAL, EIO, ENODEV, ENOENT, ENOMEM, ENOSPC, ETIMEDOUT};
 
@@ -2446,6 +2446,10 @@ struct Backend {
     /// ([`PVR_BACKEND_OPT_PARTIAL_RENDER`]): all zero until the option's
     /// first kick.
     pr: PrLoad,
+    /// [`pvr_backend_set_option`] set or cleared
+    /// [`PVR_BACKEND_OPT_PARTIAL_RENDER`]: [`pvr_backend_init`] then keeps
+    /// that value instead of the driver's knob. Survives init.
+    pr_opt_set: bool,
 
     /* current frame */
     frame_open: bool,
@@ -4731,6 +4735,9 @@ pub extern "C" fn pvr_backend_set_option(opt: PvrBackendOption, value: u32) {
         return;
     }
     b.opt[opt as usize] = value;
+    if opt == PVR_BACKEND_OPT_PARTIAL_RENDER {
+        b.pr_opt_set = true;
+    }
     /* read by the compiler, which knows nothing of this array */
     if opt == PVR_BACKEND_OPT_IF_LOWERING {
         crate::shaderc::set_if_lowering(value);
@@ -5657,6 +5664,7 @@ pub extern "C" fn pvr_backend_init() -> i32 {
     {
         /* options may be set before init (and B_stats is not part of B) */
         let opt = b.opt;
+        let pr_opt_set = b.pr_opt_set;
         /* ... and so may PVR_BACKEND_OPT_DEBUG, which hands out the dump
          * budget: keep it, or the dump an application asks for before the
          * first GL call never prints a line (the C loses it here). */
@@ -5676,6 +5684,7 @@ pub extern "C" fn pvr_backend_init() -> i32 {
         // SAFETY: all-zero is a valid Backend (see PVR); b is exclusive.
         unsafe { core::ptr::write_bytes(b as *mut Backend, 0, 1) };
         b.opt = opt;
+        b.pr_opt_set = pr_opt_set;
         b.dbg_draws_left = dbg_left;
         b.kicks = kicks;
         b.waits = waits;
@@ -5733,6 +5742,23 @@ pub extern "C" fn pvr_backend_init() -> i32 {
             HEAP_USC_BASE
         );
         return -EINVAL;
+    }
+
+    /* The partial render follows the driver's knob unless the application
+     * said otherwise. An OSAL that does not answer has no knob: off. */
+    if !b.pr_opt_set {
+        let mut knob = 0u32;
+        let answered = match ops.query {
+            // SAFETY: `knob` is the u32 OSAL_QUERY_PVR_PARTIAL_RENDER fills.
+            Some(query) => unsafe {
+                query(OSAL_QUERY_PVR_PARTIAL_RENDER, &mut knob as *mut u32 as *mut c_void, size_of::<u32>()) == 0
+            },
+            None => false,
+        };
+        b.opt[PVR_BACKEND_OPT_PARTIAL_RENDER as usize] = u32::from(answered && knob != 0);
+        if answered && knob != 0 {
+            glog!("pvr_backend: partial render on (the driver's knob)");
+        }
     }
 
     /* (the C code reads `rc` uninitialised in this loop's condition; every

@@ -77,6 +77,9 @@ pub const OSAL_LOG_LINE_MAX: usize = 256;
 /* query() ids (osal_internal.h) */
 /// out = [`render::PvrRenderStatic`].
 pub const OSAL_QUERY_RENDER_STATIC: u32 = 1;
+/// out = `u32`: 1 when the PowerVR driver's partial-render knob is on
+/// (`CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER`), else 0.
+pub const OSAL_QUERY_PVR_PARTIAL_RENDER: u32 = 29;
 /// out = `u32`: the V3D's VPM in bytes, as the OSAL identified it.
 pub const OSAL_QUERY_V3D_VPM_BYTES: u32 = 2;
 /// in/out = [`OsalV3dCpuOf`]: the CPU view of V3D memory at a GPU address.
