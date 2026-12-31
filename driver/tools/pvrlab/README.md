@@ -398,3 +398,81 @@ tools/cts/pr-session.sh <name> --knob on --cap-pages 512 --cases 217,268
 
 A recorded run of both forms, with and without the cap, is in
 `tools/cts/log/2026-12-30-am62p-gltest-7b443bde-pr-final217/`.
+
+## Case 270 (`uniinplace`): uniforms read in place by fmad and fmul
+
+The check for an ALU instruction that names a uniform's shared register itself.
+PowerVR only. Our compiler and Mesa's copy a uniform to a temporary (mbyp)
+before an fmad or fmul reads it. The encoding has room for the shared register
+in fmad slots 0 and 2 and in fmul slot 0, but no compiled program uses it, so
+only the hardware can say whether it works and what it saves.
+
+Each form is a pair of fragment programs that compute the same value: `copy`
+with the moves, `direct` without. Both are drawn over a 512x512 RGBA8 target
+that holds the 32 bits of the result's float, and every pixel is read back.
+
+| form | what `direct` reads in place |
+|---|---|
+| `fmad slot 0` | the first factor |
+| `fmad slot 2` | the addend |
+| `fmad slots 0 and 2, two registers` | both, from two registers |
+| `fmad slots 0 and 2, one register` | both, from the same register |
+| `fmul slot 0` | the first factor |
+| `negate` | sources with the negate modifier |
+| `abs` | sources with the abs modifier (fmad has none on slot 2) |
+| `negate of abs` | sources with both |
+| `long` | 64 fmad a pixel, slots 0 and 2: also timed |
+| `registers past sh255` | sh260 and sh266, which need the 11-bit register field |
+
+**Run it in a boot of its own.** A wrong encoding can hang the GPU, and then
+nothing after it in the boot counts. It is not in the default list:
+
+```
+tools/cts/common-images.sh --cases 270 am62p tools/cts/common-tree.txt <img-dir> GT
+tools/board.sh am62p run <img-dir>/GT/zephyr/zephyr.bin <logdir>
+```
+
+(or `CONFIG_GL_TEST_CASES="270"` in a build made by hand).
+
+**The verdict lines**, one for each form:
+
+```
+gl_test: uniinplace: <form>: <verdict>: D of 262144 pixels differ, R copy pixels not the expected value
+```
+
+`D` counts the pixels where `direct` is not `copy`, bit for bit. `R` counts the
+pixels where `copy` is not the value the CPU computes, within rounding.
+
+| verdict | meaning |
+|---|---|
+| `PASS` | the form reads uniforms in place correctly |
+| `FAIL pixels` | `direct` gives another value: this form must not be emitted |
+| `NO REFERENCE` | `copy` itself is wrong, so nothing is said about `direct`; fails the case |
+| `WRAP` | only `registers past sh255`: every pixel is the value of the register number & 255. Known for mbyp (case 150), and the compiler emits no such read, so it does not fail the case |
+| `FAIL program` | a program did not compile or link, or did not take the hand-built words; the run ends |
+| `FAIL stopped`, `FAIL fence timeout`, `FAIL GPU recovery`, then `in copy` or `in direct` | that program stopped the GPU; the run ends and the later forms say nothing |
+
+**The other lines:**
+
+- `<form>: drawing copy|direct (N dwords)` is printed before each program's
+  first draw. If the log ends there, that program hung the board.
+- `<form>: first at (x,y) from the bottom left: direct 0x... copy 0x... (float bits)`
+  follows a verdict with `D` above 0 and gives the first differing pixel.
+- `time: copy A us, direct B us 3D busy a frame (median of 15, 64 fmad a pixel, 512x512): direct/copy r.rr`
+  compares the two `long` programs, drawn in turns. Below 1.00, reading in place
+  is faster. It counts only when `long` is `PASS`. `time: FAIL ...` means the
+  GPU stopped during the timed frames.
+- `N of 10 forms compared, F failed` closes the case. Fewer than 10 means the
+  run ended early. The case passes when all ran and none failed.
+
+**The words** in `gl_test.c` are generated, never edited.
+`tests/pvr_uniform_in_place_words.rs` builds them with the repository's encoder,
+and checks that the file holds exactly its output and that the two versions of
+a form differ only in where they read the uniforms. After a change to a form:
+
+```
+YAKOGL_WRITE_UNIINPLACE=1 cargo test --no-default-features \
+  --features host-test,gpu-powervr,shaderc-online --test pvr_uniform_in_place_words
+```
+
+then run it again without the variable.
