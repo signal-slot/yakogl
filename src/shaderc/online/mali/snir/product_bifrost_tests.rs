@@ -671,6 +671,25 @@ fn a_call_in_a_shadow_coordinate_is_made_once() {
     programs_are_mesa_s("shadow_call");
 }
 
+/// tools/mali/testdata/v7/look_up_index: a look-up that is a statement of its
+/// own, the right side of a comparison, reads `u[i]` in its coordinate: the
+/// index is made with the look-up, not where the IR has it, which is later
+/// (issue #36030; from_ir/tex.rs `mark`).
+#[test]
+fn an_index_in_a_coordinate_is_made_with_the_look_up() {
+    programs_are_mesa_s("look_up_index");
+}
+
+/// The same with the look-ups of GLSL ES 3.00
+/// (tools/mali/testdata/v7/look_up_index_es3, and look_up_index_g31 for
+/// those the G310's path refuses: a shadow look-up, a texel offset).
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn an_index_in_a_coordinate_of_es3_is_made_with_the_look_up() {
+    programs_are_mesa_s("look_up_index_es3");
+    programs_are_mesa_s("look_up_index_g31");
+}
+
 /// A matrix product in a look-up's coordinate, alone, scaled, and inside a
 /// built-in's argument there (drawn by tools/mali/texc_refs.py --dir
 /// look_up_product).

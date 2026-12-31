@@ -581,6 +581,21 @@ fn member_of(m: &Module<'_>, k: usize, unit: u8) -> Result<Member, PassError> {
     Ok(Member { rep: rep as u16, elem, total })
 }
 
+/// The index `v` holds a look-up or a `?:`, a statement of its own that is
+/// made where the IR has it, and so is the index.
+fn holds_a_statement(m: &Module<'_>, v: ValueId, depth: u8) -> bool {
+    match m.def(v) {
+        Some(Op::Tex { .. } | Op::TexSize { .. }) => true,
+        Some(&Op::LoadUniformIdx { index, .. }) => depth > 64 || holds_a_statement(m, index.val, depth + 1),
+        Some(&Op::Alu(a, s)) => {
+            depth > 64
+                || super::cf::select(m, v).is_some()
+                || s[..a.arity()].iter().any(|x| holds_a_statement(m, x.val, depth + 1))
+        }
+        _ => false,
+    }
+}
+
 /// Mark the values of argument `k` of the look-up `r`, from `v` down:
 /// [`Chain::Arg`]. A call inside it keeps its own arguments (planned
 /// before, [`calls`]); a value of it read elsewhere too is refused (GLSL's
@@ -619,6 +634,24 @@ fn mark(
         }
         chain[i] = Chain::Arg { call: r, k };
         if calls.iter().any(|c| c.r == w.0) {
+            continue;
+        }
+        /* `u[i]`: its index is evaluated with it, as in a built-in's
+         * argument (call.rs `mark_arg`): the look-up can be a statement of
+         * its own, ahead of where the IR has the index */
+        if let Some(&Op::LoadUniformIdx { index, .. }) = m.def(w) {
+            let x = index.val;
+            if !is_konst(m, x)
+                && uses[x.0 as usize] == 1
+                && chain[x.0 as usize] == Chain::No
+                && !holds_a_statement(m, x, 0)
+            {
+                if sp == stack.len() {
+                    return Err(shape("a look-up's argument of more than 64 values"));
+                }
+                stack[sp] = x;
+                sp += 1;
+            }
             continue;
         }
         let Some(&Op::Alu(a, s)) = m.def(w) else { continue };

@@ -62,6 +62,21 @@ pub(crate) fn programs_are_mesa_s(dir: &str) {
     assert!(bad.is_empty(), "{bad}");
 }
 
+/// `v.x > texture2D(s, ua[n].zy).x`: the look-up is a statement ahead of the
+/// comparison, and so is the load of its index (issue #36030; the programs
+/// of testdata/g310/look_up_index).
+#[test]
+fn a_look_up_beside_a_comparison_keeps_its_index() {
+    programs_are_mesa_s("look_up_index");
+}
+
+/// The same with the look-ups of GLSL ES 3.00.
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn a_look_up_of_es3_beside_a_comparison_keeps_its_index() {
+    programs_are_mesa_s("look_up_index_es3");
+}
+
 /// GLSL's operand order of `a > b` and `a <= b` is `b`, `a`, and the
 /// 32-bit temporaries of the operands are assigned in it, each before it is
 /// read: `int(n) > int(m)` compared `n` with an undefined value.
