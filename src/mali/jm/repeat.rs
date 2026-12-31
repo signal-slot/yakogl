@@ -67,8 +67,14 @@ impl AttributeBlocks {
         buffers: Block,
         records: Option<Block>,
     ) -> Option<Self> {
-        let none =
-            VertexAttribute { buffer: Default::default(), offset: 0, stride: 0, components: 0, instance_divisor: 0 };
+        let none = VertexAttribute {
+            buffer: Default::default(),
+            offset: 0,
+            stride: 0,
+            components: 0,
+            component: Default::default(),
+            instance_divisor: 0,
+        };
         let mut kept = [none; MAX_ATTRIBUTES];
         kept.get_mut(..attributes.len())?.copy_from_slice(attributes);
         Some(AttributeBlocks { n: attributes.len(), attributes: kept, numbering, buffers, records })

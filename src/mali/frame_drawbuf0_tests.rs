@@ -151,6 +151,7 @@ pub(super) fn build(t: Target, more: &[Target], empty: u8, outputs: u32, preload
             offset: 0,
             stride: 8,
             components: 2,
+            component: Default::default(),
             instance_divisor: 0,
         }];
         let draw = DrawCall {

@@ -73,6 +73,7 @@ fn fill_and_end(end: End, base: u64) -> (u32, usize, usize) {
         offset: 0,
         stride: 16,
         components: 4,
+        component: Default::default(),
         instance_divisor: 0,
     }];
     let target = Target { samples: if end.store { 4 } else { 1 }, ..TARGET };

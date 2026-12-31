@@ -80,6 +80,7 @@ pub fn build(a: &Addrs, want: &tri::Frame) -> Built {
         offset: 0,
         stride: 16,
         components: 4,
+        component: Default::default(),
         instance_divisor: 0,
     };
     let attributes = [attr(pos), attr(col)];

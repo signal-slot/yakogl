@@ -65,7 +65,9 @@ pub const GLES_ATTRIBF_IBYTE: GlesAttribFormat = 6;
 pub const GLES_ATTRIBF_IUBYTE: GlesAttribFormat = 7;
 pub const GLES_ATTRIBF_ISHORT: GlesAttribFormat = 8;
 pub const GLES_ATTRIBF_IUSHORT: GlesAttribFormat = 9;
-pub const GLES_ATTRIBF_COUNT: usize = 10;
+/* 16-bit floats (GL_HALF_FLOAT, ES 3.0; GL_HALF_FLOAT_OES) */
+pub const GLES_ATTRIBF_HALF: GlesAttribFormat = 10;
+pub const GLES_ATTRIBF_COUNT: usize = 11;
 /* Not a source format: the array's elements as raw words. The fetch moves
  * `GlesAttrib::components` dwords of each element as they lie, from the
  * buffer object in place, and the vertex shader decodes the source format
@@ -101,6 +103,13 @@ pub const GLES_ATTRIBF_NARROW: GlesAttribFormat = 17;
  * uncached read of every byte (glmark2 build:use-vbo=false, issue #35149).
  * A back end without the bit gets GPU memory with a device address. */
 pub const GLES_ATTRIBF_STAGED_ON_HEAP: GlesAttribFormat = 18;
+/* Not a source format either: the fetch reads an array only where every
+ * component lies at a multiple of its own size, so the GL core converts an
+ * array whose offset or stride is not one. The Mali sets it, as Mesa's
+ * driver does (`PIPE_VERTEX_INPUT_ALIGNMENT_ELEMENT`, Mesa 26.2.1
+ * pan_screen.c:791-802: "The hardware requires element alignment for data
+ * conversion to work as expected"), whose u_vbuf then converts it. */
+pub const GLES_ATTRIBF_ALIGNED: GlesAttribFormat = 19;
 
 /// `GLES_ATTRIBF_BIT(f)`: the bit of one format in `native_attrib_formats`.
 pub const fn gles_attribf_bit(f: GlesAttribFormat) -> u32 {

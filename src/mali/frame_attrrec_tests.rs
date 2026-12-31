@@ -44,6 +44,7 @@ use super::arena::{Arena, Pool};
 use super::backend::tests::{triangle, VERTICES};
 use super::backend::{vertex_attributes, INITIAL_CURRENT_VALUE, INVALID_ATTRIBUTE_RECORDS};
 use super::cs::{Instr, Stream};
+use super::draw::ComponentType;
 use super::frame::*;
 use super::genxml::v10::*;
 use crate::backend::{GlesAttrib, GlesDraw, GLES_ATTRIBF_FLOAT32};
@@ -60,6 +61,7 @@ const NONE: VertexAttribute = VertexAttribute {
     offset: 0,
     stride: 0,
     components: 0,
+    component: ComponentType::Word32,
     instance_divisor: 0,
 };
 

@@ -1097,7 +1097,8 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
         let odd_rows = state(|d| (d.do_clear, d.target_pitch) = (false, 72));
         let xrgb_no_clear = state(|d| (d.do_clear, d.target_format) = (false, backend::GLES_SURF_XRGB8888));
         let msaa_no_clear = state(|d| (d.do_clear, d.samples) = (false, 4));
-        let int_attrib = state(|d| d.attribs[0].format = GLES_ATTRIBF_FLOAT32 + 1);
+        let byte_attrib = state(|d| d.attribs[0].format = GLES_ATTRIBF_BYTE);
+        let unknown_attrib = state(|d| d.attribs[0].format = crate::backend::GLES_ATTRIBF_COUNT as u8);
         let vbo_attrib = state(|d| {
             (d.attribs[0].cpu, d.attribs[0].cpu_bytes) = (core::ptr::null(), 0);
             (d.attribs[0].buffer_gpu, d.attribs[0].buffer_bytes) = (0x50_0000, 48);
@@ -1220,7 +1221,8 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
             ("no clear on an XRGB8888 target: a preloaded frame", why(&xrgb_no_clear), built),
             ("no clear on a 4x target: a preloaded frame", why(&msaa_no_clear), built),
             ("a draw without a clear in an open frame", why_after(&[clear], &no_clear_draw), built),
-            ("an attribute that is not float32", why(&int_attrib), not_built(NOT_BUILT_ATTRIBUTE)),
+            ("an attribute of bytes", why(&byte_attrib), built),
+            ("an attribute of a format the table does not name", why(&unknown_attrib), not_built(NOT_BUILT_ATTRIBUTE)),
             ("a float32 attribute in a buffer object", why(&vbo_attrib), built),
             ("a buffer object of 4 GiB", why(&huge_vbo), not_built(NOT_BUILT_ATTRIBUTE_BUFFER_SIZE)),
             ("an attribute with neither staged data nor a buffer", why(&no_data), not_built(NOT_BUILT_ATTRIBUTE)),

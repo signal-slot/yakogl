@@ -182,7 +182,7 @@ unsafe extern "C" fn b_heap_base(heap: u32) -> u64 {
 /// v3d}/backend.rs), the draw entry points absent: no call here draws.
 fn backend_table() -> YakoglBackend {
     let (native_attrib_formats, bgra, mip_align, blocks, layered, etc1) = if cfg!(feature = "gpu-vivante") {
-        ((1u32 << backend::GLES_ATTRIBF_COUNT) - 1, true, 64, true, true, false)
+        (((1u32 << backend::GLES_ATTRIBF_COUNT) - 1) & !(1 << backend::GLES_ATTRIBF_HALF), true, 64, true, true, false)
     } else if cfg!(feature = "gpu-v3d") {
         (1 << GLES_ATTRIBF_FLOAT32, false, 0, false, true, true)
     } else {

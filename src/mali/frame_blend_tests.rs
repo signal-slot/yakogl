@@ -132,6 +132,7 @@ fn build_into(
             offset: 0,
             stride: 8,
             components: 2,
+            component: Default::default(),
             instance_divisor: 0,
         }];
         let input = FrameInput {
@@ -788,6 +789,7 @@ fn build_91(format: TargetFormat, w: u32, h: u32, clear: [f32; 4], draws: &[Draw
             offset: 0,
             stride: 16,
             components: 4,
+            component: Default::default(),
             instance_divisor: 0,
         }];
         let t =

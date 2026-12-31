@@ -568,6 +568,7 @@ fn build(scene: &Scene) -> Result<Vec<(u64, Memory)>, FrameError> {
         offset: 16 * k,
         stride: 16 * n_attr,
         components: 4,
+        component: Default::default(),
         instance_divisor: 0,
     });
     let (offsets, uploaded) = upload_offsets(vsp.info.attribute_count, constant, lo, hi);
@@ -586,6 +587,7 @@ fn build(scene: &Scene) -> Result<Vec<(u64, Memory)>, FrameError> {
                 offset,
                 stride: if Some(k as u32) == constant { 0 } else { 16 },
                 components: 4,
+                component: Default::default(),
                 instance_divisor: 0,
             })
             .collect()

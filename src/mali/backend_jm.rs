@@ -1361,6 +1361,7 @@ mod programs {
             offset: 0,
             stride: 0,
             components: 0,
+            component: Default::default(),
             instance_divisor: 0,
         }; 16];
         let n = vertex_attributes(d, &c.tables.attributes, &mut a.data, &mut attributes)?;

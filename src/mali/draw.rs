@@ -25,6 +25,7 @@
 //! paths stay.
 
 use super::genxml::shared::{Func, MipmapMode, RtClear, SamplePattern, StencilOp, WrapMode};
+use super::genxml::v10::Format;
 
 /// A system value a shader reads from its sysval block (Mesa's
 /// `PAN_SYSVAL_*`, uploaded by `panfrost_upload_sysvals`,
@@ -523,14 +524,59 @@ pub struct VertexBuffer {
     pub size: u32,
 }
 
-/// One vertex attribute: one to four 32-bit floats per vertex, its own
-/// buffer.
+/// What an array's element is made of, as its record's pixel format names it.
+/// Every one of them is a format Mesa fetches in place on arch 7 and 10, by
+/// `glVertexAttribPointer`'s type and normalized flag
+/// (`_mesa_set_vertex_format`; the integers unnormalized are its SCALED
+/// formats, whose records are the integer ones), or by an integer array's
+/// type (pan_format.c:356-387, 396-459, 486-497, 535-548).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ComponentType {
+    /// 32-bit floats, or the 32-bit integers an integer input's load moves.
+    #[default]
+    Word32,
+    Half,
+    Fixed,
+    Unorm8,
+    Snorm8,
+    Uint8,
+    Sint8,
+    Unorm16,
+    Snorm16,
+    Uint16,
+    Sint16,
+}
+
+impl ComponentType {
+    /// The number of the pixel format of `components` (1 to 4) of these, the
+    /// same on arch 7 and 10: 8 between one component count and the next,
+    /// but for the fixed ones (genxml `Format`).
+    pub const fn format(self, components: u32) -> u32 {
+        let (one, step) = match self {
+            ComponentType::Word32 => (Format::R32F, 8),
+            ComponentType::Half => (Format::R16F, 8),
+            ComponentType::Fixed => (Format::R32_FIXED, 1),
+            ComponentType::Unorm8 => (Format::R8_UNORM, 8),
+            ComponentType::Snorm8 => (Format::R8_SNORM, 8),
+            ComponentType::Uint8 => (Format::R8UI, 8),
+            ComponentType::Sint8 => (Format::R8I, 8),
+            ComponentType::Unorm16 => (Format::R16_UNORM, 8),
+            ComponentType::Snorm16 => (Format::R16_SNORM, 8),
+            ComponentType::Uint16 => (Format::R16UI, 8),
+            ComponentType::Sint16 => (Format::R16I, 8),
+        };
+        one.0 + step * (components - 1)
+    }
+}
+
+/// One vertex attribute: one to four components per vertex, its own buffer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VertexAttribute {
     pub buffer: VertexBuffer,
     pub offset: u32,
     pub stride: u32,
     pub components: u32,
+    pub component: ComponentType,
     /// 0: one element per vertex; n: one element per n instances (ES 3.0
     /// `glVertexAttribDivisor`). A power of two is `1D POT Divisor`, any
     /// other `1D NPOT Divisor` ([`npot_divisor`]): the board's dump shows 1

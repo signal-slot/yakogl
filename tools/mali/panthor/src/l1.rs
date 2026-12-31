@@ -77,6 +77,7 @@ pub fn build_triangle_frame(
         offset: 0,
         stride: 8,
         components: 2,
+        component: Default::default(),
         instance_divisor: 0,
     }];
     let input = frame::FrameInput {

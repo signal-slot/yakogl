@@ -1575,20 +1575,26 @@ fn map_attrib_format(type_: GLenum, integer: bool) -> GlesAttribFormat {
         GL_SHORT => GLES_ATTRIBF_SHORT,
         GL_UNSIGNED_SHORT => GLES_ATTRIBF_USHORT,
         GL_FIXED => GLES_ATTRIBF_FIXED,
+        GL_HALF_FLOAT => GLES_ATTRIBF_HALF,
         _ => GLES_ATTRIBF_FLOAT32,
     }
 }
 
 /// Does the array's element have the layout the vertex fetch reads, whatever
-/// the back end? The packed and half-float types, and the 32-bit integers a
+/// its format? The packed types, and the 32-bit integers a
 /// glVertexAttribPointer call converts to float (ES 3.0 2.9), are rewritten
 /// by [`convert_attrib`]; fetched in place they would be read as float words.
+/// So is an array whose components do not lie at multiples of their size,
+/// where the fetch wants them there (`GLES_ATTRIBF_ALIGNED`).
 fn attrib_in_place_layout(ga: &GlVertexAttrib) -> bool {
-    match ga.type_ {
-        GL_INT_2_10_10_10_REV | GL_UNSIGNED_INT_2_10_10_10_REV | GL_HALF_FLOAT => false,
+    let layout = match ga.type_ {
+        GL_INT_2_10_10_10_REV | GL_UNSIGNED_INT_2_10_10_10_REV => false,
         GL_INT | GL_UNSIGNED_INT => ga.integer,
         _ => true,
-    }
+    };
+    layout
+        && (backend::native_attrib_formats() & gles_attribf_bit(GLES_ATTRIBF_ALIGNED) == 0
+            || (ga.offset as u64 | u64::from(attrib_stride(ga))).is_multiple_of(attrib_type_size(ga.type_).into()))
 }
 
 /// Can the backend fetch this array as it lies in the vertex buffer?

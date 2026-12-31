@@ -158,6 +158,7 @@ fn build(desc_base: u64, target: Target, zs: Option<ZsMode>) -> (Vec<u8>, u64, u
             offset: 0,
             stride: 16,
             components: 4,
+            component: Default::default(),
             instance_divisor: 0,
         }];
         let draw = one_draw(&vs, &fs, &attributes, target, zs.is_some());
