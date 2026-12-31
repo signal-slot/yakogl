@@ -19,6 +19,7 @@
 use super::super::arena::Block;
 use super::super::blend::Blending;
 use super::super::draw::{DepthStencilState, DrawCall, PushWord, SampledTexture, VertexAttribute};
+use super::super::genxml::v7::{AttributeBuffer, IndexedVertexJob};
 use super::program::Program;
 
 /// The attributes and the textures a stage has are kept up to these many: a
@@ -250,6 +251,26 @@ impl PushSources {
     }
 }
 
+/// What the frame's last draw leaves for the same draw again beside its
+/// job ([`Repeat::job`]).
+#[derive(Clone, Copy, Debug)]
+pub struct LastJob {
+    /// The bytes of a vertex's varyings.
+    pub varying_bytes: u32,
+    /// Each stage's push words.
+    pub push: [usize; 2],
+}
+
+/// An Indexed Vertex Job, packed.
+#[derive(Clone, Copy, Debug)]
+pub struct JobBytes(pub [u8; IndexedVertexJob::LENGTH]);
+
+impl Default for JobBytes {
+    fn default() -> Self {
+        JobBytes([0; IndexedVertexJob::LENGTH])
+    }
+}
+
 /// The blocks of the frame's last draw.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Repeat {
@@ -271,6 +292,12 @@ pub struct Repeat {
     /// The Viewport, and what it is made of: the depth range's bits and the
     /// box.
     pub viewport: Option<([u32; 6], Block)>,
+    /// The last draw's job, its header zero, and the varying buffers it
+    /// names (the general one, the positions', the zeroed one after them),
+    /// for a draw that [`Repeat::last`] says may have them.
+    pub job: JobBytes,
+    pub varying_buffers: [[u8; AttributeBuffer::LENGTH]; 3],
+    pub last: Option<LastJob>,
 }
 
 impl Repeat {
@@ -290,6 +317,16 @@ impl Repeat {
     pub fn push_of(&mut self, vertex: &[PushWord], fragment: &[PushWord]) {
         self.push[0].set(vertex);
         self.push[1].set(fragment);
+    }
+
+    /// The last draw may be drawn again from its job: a draw of one
+    /// instance, whose uniforms are push words that [`PushSources`] gives
+    /// and whose every other block is kept here.
+    pub fn whole(&self, push: [usize; 2]) -> bool {
+        self.keeps()
+            && self.sysvals.is_some()
+            && self.constants.iter().all(|c| c.table.is_some())
+            && self.push.iter().zip(push).all(|(p, n)| p.words == n)
     }
 
     /// Whether what is made for this draw may be kept.

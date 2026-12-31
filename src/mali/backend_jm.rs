@@ -166,6 +166,47 @@ struct JmFrame {
     /// A draw of the frame tested or wrote depth or stencil: the frame
     /// writes its attachment back (arch 10's `OpenFrame::uses_zs`).
     uses_zs: bool,
+    /// The GL core's record of the frame's last draw, by its address, while
+    /// that draw may be drawn again ([`repeat`]).
+    last: Option<LastDraw>,
+    /// The blend shader the frame's code got last, and its address: a draw
+    /// of the same blend names it (Mesa uploads one once, pan_blend_cso.c).
+    #[cfg(feature = "mali-bifrost")]
+    blend: Option<(crate::shaderc::online::mali::blend::Key, u64)>,
+}
+
+/// See [`JmFrame::last`].
+#[derive(Clone, Copy)]
+struct LastDraw {
+    record: *const GlesDraw,
+    /// The link moved fragment uniforms into the vertex shader.
+    moved: bool,
+}
+
+/// Where a frame stood before a draw.
+struct FrameMark {
+    frame: jm::frame::Mark,
+    arenas: ArenaMarks,
+    vary: PoolMark,
+}
+
+impl JmFrame {
+    fn mark(&self) -> FrameMark {
+        FrameMark { frame: self.frame.frame.mark(), arenas: self.arenas.mark(), vary: self.vary.mark() }
+    }
+
+    /// The draw since `m` is refused: what it took is given back.
+    fn undo(&mut self, m: FrameMark) {
+        self.frame.frame.undo(m.frame);
+        self.arenas.undo(m.arenas);
+        self.vary.undo(m.vary);
+        self.frame.programs.forget_from(self.arenas.code.top());
+        self.last = None;
+        #[cfg(feature = "mali-bifrost")]
+        {
+            self.blend = None;
+        }
+    }
 }
 
 /// What the bring-up says in a build that reports ES 3.0, of which this path
@@ -546,7 +587,21 @@ fn open_frame(
         written: [false; 2],
     });
     let rgba = clear.unwrap_or_default();
-    let open = JmFrame { slot: i, arenas: a, vary, frame, key, target, no_colour, clear: rgba, zs, uses_zs: false };
+    let open = JmFrame {
+        slot: i,
+        arenas: a,
+        vary,
+        frame,
+        key,
+        target,
+        no_colour,
+        clear: rgba,
+        zs,
+        uses_zs: false,
+        last: None,
+        #[cfg(feature = "mali-bifrost")]
+        blend: None,
+    };
     if let Some(j) = g.jm.as_mut() {
         j.open = Some(open);
     }
@@ -601,17 +656,16 @@ fn add_draw(g: &mut MaliState, d: &GlesDraw, quad: bool) -> Result<(), Fail> {
     let o = j.open.as_mut().ok_or(FrameError::Invalid(frame::INVALID_OPEN_FRAME))?;
     /* the frame is drawn into where it is, not in a copy of it (2 KiB, each
      * way, a draw); a refused draw puts back what it changed */
-    let before = (o.frame.frame.mark(), o.arenas.mark(), o.vary.mark());
+    let before = o.mark();
+    o.last = None;
     let drawn = programs::draw(d, counter, j.gpu_id, &j.ctx, views, o);
-    if drawn.is_err() {
-        o.frame.frame.undo(before.0);
-        o.arenas.undo(before.1);
-        o.vary.undo(before.2);
-        o.frame.programs.forget_from(o.arenas.code.top());
+    match drawn {
+        Err(_) => o.undo(before),
+        Ok(moved) => o.last = (!quad).then_some(LastDraw { record: d, moved }),
     }
     let (key, target, no_colour, draws) = (o.key, o.target, o.no_colour, o.frame.draws);
     match drawn {
-        Ok(()) => {
+        Ok(_) => {
             if zs.uses_attachment() {
                 o.uses_zs = true;
                 if let Some(z) = o.zs.as_mut() {
@@ -647,6 +701,31 @@ fn add_draw(g: &mut MaliState, d: &GlesDraw, quad: bool) -> Result<(), Fail> {
             add_draw(g, d, quad)
         }
         Err(e) => Err(e.into()),
+    }
+}
+
+/// The open frame's last draw again, `d` its record with the new indices and,
+/// with `arrays_moved`, the arrays' new places
+/// ([`crate::gl::hooks::RepeatDraw`]). What the frame knows of its draws
+/// (that one uses the depth/stencil attachment, the thread storage) it knows
+/// from that one. False when the last draw is not `d`'s or left no job to
+/// repeat, and when the frame has no room: the draw then comes as any other,
+/// which makes the room.
+pub(super) fn repeat(g: &mut MaliState, d: &GlesDraw, arrays_moved: bool) -> bool {
+    let Some(j) = g.jm.as_mut() else { return false };
+    let Some(o) = j.open.as_mut() else { return false };
+    let Some(last) = o.last.filter(|l| core::ptr::eq(l.record, d)) else { return false };
+    let before = o.mark();
+    match programs::repeat(d, arrays_moved, last.moved, j.gpu_id, o) {
+        Ok(true) => {
+            o.frame.draws += 1;
+            true
+        }
+        Ok(false) => false,
+        Err(_) => {
+            o.undo(before);
+            false
+        }
     }
 }
 
@@ -1197,6 +1276,7 @@ mod programs {
         target: &frame::Target,
         colour_type: u8,
         a: &mut Arenas,
+        last: &mut Option<(BlendKey, u64)>,
     ) -> Result<Option<u64>, FrameError> {
         /* the mask the draw gives the frame */
         let mask = if d.color_write { target.format.draw_mask(d.color_mask, d.target_alpha_bits) } else { 0 };
@@ -1215,8 +1295,13 @@ mod programs {
         let Some(key) = blend::shader_key(&b, u32::from(mask), target.samples, target.format, colour_f16) else {
             return Ok(None);
         };
+        if let Some((_, gpu)) = last.filter(|(k, _)| *k == key) {
+            return Ok(Some(gpu));
+        }
         let Some(p) = blend_shader(key, gpu_id) else { return Ok(None) };
-        Ok(Some(a.code.upload(&p.code, 128)?.gpu))
+        let gpu = a.code.upload(&p.code, 128)?.gpu;
+        *last = Some((key, gpu));
+        Ok(Some(gpu))
     }
 
     /// The coordinate varying of the frame shaders: RGB32F
@@ -1320,7 +1405,8 @@ mod programs {
     }
 
     /// The draw of `d` into the open frame `o`, its program the one its
-    /// link compiled for GPU `gpu_id`.
+    /// link compiled for GPU `gpu_id`; whether that moved fragment uniforms
+    /// into the vertex shader.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn draw(
         d: &GlesDraw,
@@ -1329,8 +1415,8 @@ mod programs {
         ctx: &jm::frame::Context,
         views: &DepthViews,
         o: &mut JmFrame,
-    ) -> Result<(), FrameError> {
-        let JmFrame { arenas: a, vary, frame: open, target, .. } = o;
+    ) -> Result<bool, FrameError> {
+        let JmFrame { arenas: a, vary, frame: open, target, blend, .. } = o;
         let target = *target;
         let mut clock = Timer::start();
         // SAFETY: the back end's single-threaded contract; the tables are
@@ -1351,16 +1437,9 @@ mod programs {
         let name = |vertex| JmBinary { serial: c.program.serial, vertex };
         let vs = Jm::upload_named(open, &mut a.code, name(true), c.program.vs.stage.code, vi)?;
         let fs = Jm::upload_named(open, &mut a.code, name(false), c.program.fs.stage.code, fi)?;
-        let blend_shader = draw_blend_shader(d, gpu_id, &target, c.program.fs.blend_types[0], a)?;
+        let blend_shader = draw_blend_shader(d, gpu_id, &target, c.program.fs.blend_types[0], a, blend)?;
         clock.lap(Step::BackFrame);
-        let mut attributes = [frame::VertexAttribute {
-            buffer: frame::VertexBuffer { gpu: 0, size: 0 },
-            offset: 0,
-            stride: 0,
-            components: 0,
-            component: Default::default(),
-            instance_divisor: 0,
-        }; 16];
+        let mut attributes = [NO_ATTRIBUTE; 16];
         let n = vertex_attributes(d, &c.tables.attributes, &mut a.data, &mut attributes)?;
         /* the data arena's order as on arch 10: the attributes, then the
          * indices (`super::indices`) */
@@ -1420,8 +1499,55 @@ mod programs {
         };
         let drawn = Jm::add_draw(open, &mut a.desc, vary, ctx, &target, false, &draw, bounds);
         clock.lap(Step::BackEmit);
-        drawn
+        drawn.map(|()| !c.program.vs.moved.is_empty())
     }
+
+    /// The last draw of `o` again ([`super::repeat`]). Its program is looked
+    /// up only for arrays that `moved` elsewhere, and for uniforms that the
+    /// link `mixed` into the vertex shader's.
+    pub(super) fn repeat(
+        d: &GlesDraw,
+        moved: bool,
+        mixed: bool,
+        gpu_id: u32,
+        o: &mut JmFrame,
+    ) -> Result<bool, FrameError> {
+        let JmFrame { arenas: a, vary, frame: open, .. } = o;
+        let words = [
+            super::uniform_words(d.vs_uniform_cpu, d.vs_uniform_dwords),
+            super::uniform_words(d.fs_uniform_cpu, d.fs_uniform_dwords),
+        ];
+        let mut again = jm::draw::Again {
+            index_count: d.index_count,
+            indices: d.index_buf_gpu,
+            bounds: [d.index_min, d.index_max],
+            uniforms: words,
+            arrays: None,
+        };
+        if !moved && !mixed {
+            return jm::draw::repeat_draw(&mut a.desc, vary, &mut open.frame, &again);
+        }
+        // SAFETY: as in `draw`.
+        let c = tables(of(d, gpu_id)?, unsafe { DRAW_TABLES.get() })?;
+        // SAFETY: as in `draw`.
+        again.uniforms[0] = with_moved(words[0], words[1], c.program.vs.moved, unsafe { VS_WORDS.get() })?;
+        let mut attributes = [NO_ATTRIBUTE; 16];
+        if moved {
+            let n = vertex_attributes(d, &c.tables.attributes, &mut a.data, &mut attributes)?;
+            let inputs = jm::draw::VertexInputs { count: c.tables.attributes.len(), types: &c.tables.attribute_types };
+            again.arrays = Some((inputs, &attributes[..n]));
+        }
+        jm::draw::repeat_draw(&mut a.desc, vary, &mut open.frame, &again)
+    }
+
+    const NO_ATTRIBUTE: frame::VertexAttribute = frame::VertexAttribute {
+        buffer: frame::VertexBuffer { gpu: 0, size: 0 },
+        offset: 0,
+        stride: 0,
+        components: 0,
+        component: frame::ComponentType::Word32,
+        instance_divisor: 0,
+    };
 
     /// The room [`with_moved`] puts a draw's words together in: 6 KiB, which
     /// a draw writes only as far as its words go.
@@ -1505,8 +1631,18 @@ mod programs {
         _ctx: &jm::frame::Context,
         _views: &DepthViews,
         _o: &mut JmFrame,
-    ) -> Result<(), FrameError> {
+    ) -> Result<bool, FrameError> {
         Err(FrameError::NotBuilt(NOT_BUILT_JM_COMPILE))
+    }
+
+    pub(super) fn repeat(
+        _d: &GlesDraw,
+        _moved: bool,
+        _mixed: bool,
+        _gpu_id: u32,
+        _o: &mut JmFrame,
+    ) -> Result<bool, FrameError> {
+        Ok(false)
     }
 
     pub(super) fn check(_d: &GlesDraw, _gpu_id: u32) -> Result<(), FrameError> {

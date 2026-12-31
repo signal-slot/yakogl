@@ -1360,12 +1360,15 @@ fn address(b: u32) -> u64 {
 /// `elements`: what the GL core handed over and what the GPU gets.
 unsafe fn with_array(set: impl Fn()) -> (Vec<Seen>, Vec<Handed>) {
     HANDED.lock().unwrap().clear();
+    /* a repeated draw is not handed over */
+    yakogl::gl::draw::draw_repeats(false);
     let seen = frame(|| {
         set();
         for _ in 0..2 {
             glDrawElements(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, null());
         }
     });
+    yakogl::gl::draw::draw_repeats(true);
     (seen, std::mem::take(&mut *HANDED.lock().unwrap()))
 }
 
