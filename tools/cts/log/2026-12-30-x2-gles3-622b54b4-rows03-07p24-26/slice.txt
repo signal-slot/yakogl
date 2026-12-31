@@ -7,4 +7,5 @@ commit=622b54b415788fb191783ee8fd29db6485bb0d72
 date=2026-12-30
 result=cases
 listed=all
+replaces=2026-12-28-x2-gles3-622b54b4-rows03-10,2026-12-28-x2-gles3-622b54b4-rows24-26
 scope=rows 3-7, 24-26 of tools/cts/imx8mp-gles3-tree.txt (entries 2-6, 23-25), measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL)
