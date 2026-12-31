@@ -39,7 +39,7 @@ use std::ffi::CString;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, Once};
 use yakogl::backend;
-use yakogl::gl::buffer::glBindBuffer;
+use yakogl::gl::buffer::{glBindBuffer, glBufferData, glDeleteBuffers, glGenBuffers};
 use yakogl::gl::consts::*;
 use yakogl::gl::draw::*;
 use yakogl::gl::framebuffer::*;
@@ -286,7 +286,10 @@ fn vertex_stage(label: &str) -> (Vec<[u32; 8]>, Vec<[u32; 8]>) {
 const ATTR_RGBA32F_1D: u32 = 5 | 1 << 4 | 1 << 8 | ((0xbf << 12) << 10);
 /// RG32F 0xaf with component order RGB1 0x10.
 const ATTR_RG32F_1D: u32 = 5 | 1 << 4 | 1 << 8 | ((0xaf << 12 | 0x10) << 10);
-/// R32F 0x8f?: not used; a float scalar array is not drawn here.
+/// R32F 0xa7 and RGB32F 0xb7, the same component order: Mesa's R001 is
+/// RGB1 from v7 on (pan_format.h:305-307).
+const ATTR_R32F_1D: u32 = 5 | 1 << 4 | 1 << 8 | ((0xa7 << 12 | 0x10) << 10);
+const ATTR_RGB32F_1D: u32 = 5 | 1 << 4 | 1 << 8 | ((0xb7 << 12 | 0x10) << 10);
 /// Descriptor Type Buffer 9, Buffer Type Simple 1.
 const BUFFER_SIMPLE: u32 = 9 | 1 << 4;
 
@@ -540,6 +543,85 @@ fn an_unstaged_vec2_reads_mesas_rgba32f_current_value() {
     assert_eq!(floats(&contents(&b[1])), [0.0, 0.0, 0.0, 1.0], "GL's initial current value");
     // SAFETY: plain GL call.
     unsafe { glDeleteProgram(p) };
+}
+
+/// Whether each draw's attribute 1 and its indices came as a copy
+/// ([`watched`]).
+static COPIES: Mutex<Vec<(bool, bool)>> = Mutex::new(Vec::new());
+
+/// The back end's `draw`, the GL core's copies noted before it.
+unsafe extern "C" fn watched(d: *const backend::GlesDraw) -> i32 {
+    let draw = &*d;
+    let a = draw.attribs[..usize::from(draw.num_attribs)].iter().find(|a| a.vi_reg == 1).expect("attribute 1");
+    COPIES.lock().unwrap().push((!a.cpu.is_null(), !draw.index_cpu.is_null()));
+    yakogl::mali::backend::yakogl_backend_mali.draw.expect("the back end's draw")(d)
+}
+
+/// A float array of one, two or three components in a buffer object, under a
+/// vec4, is read where it lies: nothing of it is converted and no index is
+/// read, and the Attribute has the array's own format in the component order
+/// RGB1, whose missing components are GL's (0, 0, 1). A byte array of the
+/// same widths is converted, as [`a_byte_array_reaches_the_back_end_as_float32`]
+/// has it, with GL's fill.
+#[test]
+fn a_float_array_narrower_than_its_vec4_is_fetched_where_it_lies() {
+    let _g = context();
+    let p = link("narrow", VS4, &[("a_pos", 0), ("a_uv", 1), ("a_extra", 2)]);
+    static DATA: [f32; 16] = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0];
+    static INDICES: [u16; 3] = [2, 0, 1];
+    // SAFETY: plain GL calls on static data; the table is a leaked copy of the
+    // back end's and goes with the test's turn.
+    unsafe {
+        let mut b = [0; 2];
+        glGenBuffers(2, b.as_mut_ptr());
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, b[1]);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, 6, INDICES.as_ptr().cast(), GL_STATIC_DRAW);
+        glBindBuffer(GL_ARRAY_BUFFER, b[0]);
+        glBufferData(GL_ARRAY_BUFFER, 64, DATA.as_ptr().cast(), GL_STATIC_DRAW);
+        let group = yakogl::gl::context::current().expect("a context").group;
+        let array = yakogl::gl::buffer_table::live(group, b[0]).expect("a buffer").mem.gpu;
+        let mut table = core::ptr::read(backend::g_backend);
+        table.draw = Some(watched);
+        let own = core::mem::replace(&mut *(&raw mut backend::g_backend), Box::leak(Box::new(table)));
+        glUseProgram(p);
+        for l in 0..3 {
+            glVertexAttribPointer(l, 4, GL_FLOAT, 0, 0, core::ptr::null());
+            glEnableVertexAttribArray(l);
+        }
+        let mut draw = |n: GLint, ty: GLenum| {
+            glVertexAttribPointer(1, n, ty, 0, 20, 4 as *const c_void);
+            tables(true);
+            COPIES.lock().unwrap().clear();
+            for _ in 0..2 {
+                glDrawElements(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, core::ptr::null());
+            }
+            glFinish();
+            assert_eq!((glGetError(), backend::draws_refused()), (GL_NO_ERROR, 0), "{n} of type {ty:#x}");
+            let copies = core::mem::take(&mut *COPIES.lock().unwrap());
+            (copies, tables(false).last().map(|t| (words(t[ENTRY_ATTRIBUTE])[1], words(t[ENTRY_BUFFER])[1])))
+        };
+        let formats = [ATTR_R32F_1D, ATTR_RG32F_1D, ATTR_RGB32F_1D, ATTR_RGBA32F_1D];
+        for (n, format) in (1..).zip(formats) {
+            let (copies, words) = draw(n, GL_FLOAT);
+            assert_eq!(copies, [(false, false); 2], "{n} floats: nothing converted, no index read");
+            let mut attribute = attr_words(format, 1, 20);
+            attribute[2] = 4;
+            assert_eq!(words, Some((attribute, buffer_words(64, array))), "{n} floats");
+        }
+        for n in 1..=3 {
+            let (copies, words) = draw(n, GL_UNSIGNED_BYTE);
+            assert_eq!(copies, [(true, true); 2], "{n} bytes: converted");
+            let (attribute, buffer) = words.unwrap();
+            assert_eq!(attribute, attr_words(ATTR_RGBA32F_1D, 1, 16), "{n} bytes");
+            for row in floats(&contents(&buffer)).chunks(4) {
+                assert_eq!(row[n as usize..], [0.0, 0.0, 0.0, 1.0][n as usize..], "{n} bytes");
+            }
+        }
+        backend::g_backend = own;
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+        glDeleteBuffers(2, b.as_ptr());
+        glDeleteProgram(p);
+    }
 }
 
 /// A byte array is converted to float32 by the core (the back end reports no

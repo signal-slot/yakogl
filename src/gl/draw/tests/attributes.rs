@@ -151,7 +151,7 @@ fn narrow_float_vbo_array_is_converted_not_fetched_in_place() {
 }
 
 /// On a backend whose fetch fills the components an array lacks
-/// (`GLES_ATTRIBF_NARROW`, the GC7000) the same narrow array is fetched in
+/// (`GLES_ATTRIBF_NARROW`: the GC7000, Mali) the same narrow array is fetched in
 /// place with its own two components: nothing converted, no vertex range.
 /// An integer array (glVertexAttribIPointer) narrower than its input is
 /// still widened here, with the integer 1 in `w`.
