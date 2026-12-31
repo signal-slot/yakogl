@@ -26,6 +26,13 @@
 //! checks every file and the fragment word count the note quotes
 //! ([`FS_WORDS`]).
 //!
+//! On the shader NIR path (`cfg(mali_snir)`, the default Mali build) the
+//! references of [`SNIR_LOWERED`] compile byte-equal to Mesa's: their tests
+//! run there and `contract` keeps them byte-equal. What this file says of
+//! them as refused or as compiling to other words is the old walks'
+//! (`mali-old-walks`), which the ignores and lists under
+//! `cfg(not(mali_snir))` hold.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_b mali_deqp_fsarx::
 //! ```
@@ -34,10 +41,38 @@ use crate::mali_ref;
 
 /// The references a lowering step made byte-equal, without the
 /// `deqp_fsarx_` prefix.
-const LOWERED: &[&str] = &[];
+const LOWERED: &[&str] = &["g_acos_vec2", "kh_const_sin_vec2"];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
+
+/// The references the shader NIR path (`cfg(mali_snir)`, the default Mali
+/// build) compiles byte-equal to Mesa's and the old walks
+/// (`mali-old-walks`) do not: their tests are ignored on the old walks only.
+const SNIR_LOWERED: &[&str] = &[
+    "af_faceforward_vec2",
+    "at_atan_vec2",
+    "ck_exp_highp_vec2",
+    "is_struct_local_eq",
+    "kb_rnd_all13",
+    "ke_rnd_all31",
+    "kn_inter_76",
+    "kr_rnd_all6",
+    "ks_rnd_all2",
+    "r_rgb_to_hsl",
+    "sa_arrarg_local_in",
+    "xm_mat2_dyn_static",
+    "xt_float_dyn_static",
+];
+
+/// [`LOWERED`], and [`SNIR_LOWERED`] on the shader NIR path.
+fn lowered() -> Vec<&'static str> {
+    let mut v = LOWERED.to_vec();
+    if cfg!(mali_snir) {
+        v.extend_from_slice(SNIR_LOWERED);
+    }
+    v
+}
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -82,7 +117,7 @@ fn assert_matches(name: &str) {
 /// `faceforward(vec2)`: the dot product, `FCMP_OR.v2f16.lt.m1`, `MUX.v2i16` of
 /// `N` and `-N`. Cluster AF, step FX5 (`nir_fs.rs:9473`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn af_faceforward_vec2() {
     assert_matches("af_faceforward_vec2");
 }
@@ -92,7 +127,7 @@ fn af_faceforward_vec2() {
 /// `FMA.v2f16` chain, copysign by `LSHIFT_AND/OR.v2i16`. Cluster AT, step FX5
 /// (`nir_fs.rs:9473`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn at_atan_vec2() {
     assert_matches("at_atan_vec2");
 }
@@ -101,7 +136,7 @@ fn at_atan_vec2() {
 /// `FMA.f32 x, log2(e)` then `FMA_RSCALE.f32`, `F32_TO_S32`, `FEXP.f32` per
 /// lane, narrowed at the colour. Cluster CK, step FX7 (`nir_fs.rs:9550`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn ck_exp_highp_vec2() {
     assert_matches("ck_exp_highp_vec2");
 }
@@ -119,7 +154,6 @@ fn fn_rnd_cond15() {
 /// polynomial `FMA.f32`, `FCMP_OR.f32.lt.f1` sign), narrowed at the colour.
 /// Cluster G, step FX6 (`nir_fs.rs:9678`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn g_acos_vec2() {
     assert_matches("g_acos_vec2");
 }
@@ -153,7 +187,11 @@ fn i4_conv_float_ivec4() {
 /// 1 + int(floor(v * 4.0) + 0.05)`: `floor` of a product. Cluster IM, step FX1
 /// (`nir_fs.rs:9141`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(
+    mali_snir,
+    ignore = "differs: fs.fragment word 7, gl_MaxDrawBuffers is 4 here (ICMP_OR 0x7060504.b0) and 8 in Mesa's G610 (0xB0A0908.b0)"
+)]
+#[cfg_attr(not(mali_snir), ignore = "old walks: differs in fs.fragment; checked by contract")]
 fn im_max_draw_buffers() {
     assert_matches("im_max_draw_buffers");
 }
@@ -162,7 +200,7 @@ fn im_max_draw_buffers() {
 /// `floor(v.x + 0.5)`: `floor` of a computed lane, then a select of the member
 /// compares (FX4). Cluster IS, step FX1 (`nir_fs.rs:9141`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn is_struct_local_eq() {
     assert_matches("is_struct_local_eq");
 }
@@ -172,7 +210,7 @@ fn is_struct_local_eq() {
 /// `sin`/`cos`/`exp2` kernels of the rest. Cluster KB, step FX2
 /// (`nir_fs.rs:1691`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn kb_rnd_all13() {
     assert_matches("kb_rnd_all13");
 }
@@ -181,7 +219,7 @@ fn kb_rnd_all13() {
 /// Mesa; the rest is `exp2` of a uniform product and a texture with a computed
 /// bias. Cluster KE, step FX2 (`nir_fs.rs:9548`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: differs in vs.varying; checked by contract")]
 fn ke_rnd_all31() {
     assert_matches("ke_rnd_all31");
 }
@@ -190,7 +228,6 @@ fn ke_rnd_all31() {
 /// `const vec2 x = sin(..)` compared in a highp `isOk`: Mesa folds `sin` and
 /// keeps the fp32 compare. Cluster KH, step FX2 (`nir_fs.rs:5233`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn kh_const_sin_vec2() {
     assert_matches("kh_const_sin_vec2");
 }
@@ -199,7 +236,7 @@ fn kh_const_sin_vec2() {
 /// folded compare); the rest is `trunc`, a 16-bit compare and `CSEL.u32`.
 /// Cluster KN, step FX2 (`nir_fs.rs:9720`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: differs in fs.fragment; checked by contract")]
 fn kn_inter_76() {
     assert_matches("kn_inter_76");
 }
@@ -208,7 +245,7 @@ fn kn_inter_76() {
 /// folded by Mesa; the rest has `if`, `asin`, `atan` at fp32 and a computed
 /// texture (95 words). Cluster KR, step FX2 (`nir_fs.rs:9634`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn kr_rnd_all6() {
     assert_matches("kr_rnd_all6");
 }
@@ -217,7 +254,7 @@ fn kr_rnd_all6() {
 /// folded by Mesa; what is left is `exp2` of an int uniform times a constant.
 /// Cluster KS, step FX2 (`nir_fs.rs:9507`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn ks_rnd_all2() {
     assert_matches("ks_rnd_all2");
 }
@@ -226,7 +263,7 @@ fn ks_rnd_all2() {
 /// min` / `2 - max - min` (a select) and of `max - min`. Cluster R, step FX8
 /// (`nir_fs.rs:9295`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn r_rgb_to_hsl() {
     assert_matches("r_rgb_to_hsl");
 }
@@ -235,7 +272,7 @@ fn r_rgb_to_hsl() {
 /// of an array copied into a function: `FMAX.v2f16` tree of `abs` differences,
 /// a 16-bit compare, `MUX.v2i16`. Cluster SA, step FX4 (`nir_fs.rs:9473`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn sa_arrarg_local_in() {
     assert_matches("sa_arrarg_local_in");
 }
@@ -276,7 +313,7 @@ fn xa_vec2_dyn_read() {
 /// a `mat2` column written at a dynamic index: `MUX.v2i16` of whole pairs on
 /// one `ICMP_OR.s32.lt.m1`. Cluster XM, step FX3 (`nir_fs.rs:9473`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn xm_mat2_dyn_static() {
     assert_matches("xm_mat2_dyn_static");
 }
@@ -286,7 +323,7 @@ fn xm_mat2_dyn_static() {
 /// tree with `LSHIFT_OR/AND.i32`, then `MUX.v2i16`. Cluster XT, step FX3
 /// (`nir_fs.rs:9473`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn xt_float_dyn_static() {
     assert_matches("xt_float_dyn_static");
 }
@@ -355,5 +392,5 @@ fn references_parse() {
 /// The contract of every `deqp_fsarx_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_fsarx_", LOWERED, DIFFERS);
+    mali_ref::assert_contract("deqp_fsarx_", &lowered(), DIFFERS);
 }

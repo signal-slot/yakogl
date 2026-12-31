@@ -49,6 +49,13 @@
 //! constants, which Mesa's algebraic rules distribute into the select
 //! (`CSEL.u32.eq` of two FAU floats) and the vertex walk does not.
 //!
+//! On the shader NIR path (`cfg(mali_snir)`, the default Mali build) the
+//! references of [`SNIR_LOWERED`] compile byte-equal to Mesa's: their tests
+//! run there and `contract` keeps them byte-equal. What this file says of
+//! them as refused or as compiling to other words is the old walks'
+//! (`mali-old-walks`), which the ignores and lists under
+//! `cfg(not(mali_snir))` hold.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_b mali_deqp_constrnd::
 //! ```
@@ -56,7 +63,7 @@
 use crate::mali_ref;
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn constrnd_rnd_fragment43() {
     mali_ref::assert_matches("deqp_constrnd_rnd_fragment43");
 }
@@ -69,7 +76,8 @@ fn constrnd_sqrt_zero_vs() {
 /// The vertex half of `constrnd_sqrtexp2_gen` is done (lower-constrnd-sqrtgen-vs,
 /// select.rs `lone_uniform`: the store's move of a lone one-lane uniform is
 /// made where Mesa leaves it, ahead of the arithmetic): both vertex programs
-/// and the secondary offset are byte-equal. Only the fragment stage differs.
+/// and the secondary offset are byte-equal. On the old walks only the fragment
+/// stage differs.
 #[test]
 fn constrnd_sqrtexp2_gen_vs() {
     let r = mali_ref::Reference::load("deqp_constrnd_sqrtexp2_gen");
@@ -79,7 +87,10 @@ fn constrnd_sqrtexp2_gen_vs() {
 }
 
 #[test]
-#[ignore = "differs: fs.fragment (the vertex half is done; ours narrows the highp varying word by word with FADD.f32 r.h0, 0x0.neg and MKVEC, Mesa in pairs of adjacent words with V2F32_TO_V2F16 then a vec4 of the halves; lower-constrnd-sqrtgen-fs)"]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "old walks: differs: fs.fragment (the vertex half is done; ours narrows the highp varying word by word with FADD.f32 r.h0, 0x0.neg and MKVEC, Mesa in pairs of adjacent words with V2F32_TO_V2F16 then a vec4 of the halves; lower-constrnd-sqrtgen-fs)"
+)]
 fn constrnd_sqrtexp2_gen() {
     mali_ref::assert_matches("deqp_constrnd_sqrtexp2_gen");
 }
@@ -90,7 +101,7 @@ fn constrnd_atan_zero_lanes_vs() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn constrnd_int_bits_vs() {
     mali_ref::assert_matches("deqp_constrnd_int_bits_vs");
 }
@@ -109,11 +120,37 @@ fn constrnd_atan_const_vs() {
     mali_ref::assert_matches("deqp_constrnd_atan_const_vs");
 }
 
-/// The ignored references that compile and differ from their reference.
+/// The references listed byte-equal on every path: none (their tests run).
+const LOWERED: &[&str] = &[];
+
+/// The references that compile and differ from their reference on the old
+/// walks.
 const DIFFERS: &[&str] = &["deqp_constrnd_sqrtexp2_gen"];
+
+/// The references the shader NIR path (`cfg(mali_snir)`, the default Mali
+/// build) compiles byte-equal to Mesa's and the old walks
+/// (`mali-old-walks`) do not: their tests are ignored on the old walks only.
+const SNIR_LOWERED: &[&str] =
+    &["deqp_constrnd_int_bits_vs", "deqp_constrnd_rnd_fragment43", "deqp_constrnd_sqrtexp2_gen"];
+
+/// [`LOWERED`], and [`SNIR_LOWERED`] on the shader NIR path.
+fn lowered() -> Vec<&'static str> {
+    let mut v = LOWERED.to_vec();
+    if cfg!(mali_snir) {
+        v.extend_from_slice(SNIR_LOWERED);
+    }
+    v
+}
+
+/// `list` without the references of [`SNIR_LOWERED`] when the shader NIR path is
+/// in the product: the old walks' verdicts.
+fn old_walks_only(list: &[&'static str]) -> Vec<&'static str> {
+    let snir: &[&str] = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
+    list.iter().copied().filter(|n| !snir.contains(n)).collect()
+}
 
 /// The contract of every `deqp_constrnd_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_constrnd_", &[], DIFFERS);
+    mali_ref::assert_contract("deqp_constrnd_", &lowered(), &old_walks_only(DIFFERS));
 }

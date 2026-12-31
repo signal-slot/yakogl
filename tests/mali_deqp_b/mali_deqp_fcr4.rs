@@ -29,6 +29,13 @@
 //! `vs.position` and `vs.varying` except for the references of
 //! [`VS_VARYING_DIFFERS`] (S14a: Mesa keeps the duplicated lane).
 //!
+//! On the shader NIR path (`cfg(mali_snir)`, the default Mali build) the
+//! references of [`SNIR_LOWERED`] compile byte-equal to Mesa's: their tests
+//! run there and `contract` keeps them byte-equal. What this file says of
+//! them as refused or as compiling to other words is the old walks'
+//! (`mali-old-walks`), which the ignores and lists under
+//! `cfg(not(mali_snir))` hold.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_b mali_deqp_fcr4::
 //! ```
@@ -81,11 +88,31 @@ const LOWERED: &[&str] = &[
      * `late_rules` on a 16-bit product) */
     "q_comp_const_mp",
     "q_comp_noconst_mp",
+    /* byte-equal on both paths */
+    "mat3_mat3_mul_lp",
+    "mat3_mat3_mul_mp",
+    "mat3_mulassign_mp",
+    "vec4_mat4_mul_mp",
 ];
 
 /// The references that compile with other words than Mesa's (hazards):
 /// none since diff-row8 made `q_comp_noconst_mp` byte-equal.
 const DIFFERS: &[&str] = &[];
+
+/// The references the shader NIR path (`cfg(mali_snir)`, the default Mali
+/// build) compiles byte-equal to Mesa's and the old walks
+/// (`mali-old-walks`) do not: their tests are ignored on the old walks only.
+const SNIR_LOWERED: &[&str] =
+    &["mat2_postinc_lp", "mat4_mat4_mul_mp", "q_attr_const_mp", "vdup_vec2_mat2_const_lp", "vdup_vec2_mat2_dyn_mp"];
+
+/// [`LOWERED`], and [`SNIR_LOWERED`] on the shader NIR path.
+fn lowered() -> Vec<&'static str> {
+    let mut v = LOWERED.to_vec();
+    if cfg!(mali_snir) {
+        v.extend_from_slice(SNIR_LOWERED);
+    }
+    v
+}
 
 /// The references whose vertex shader, compiled alone, differs from Mesa's
 /// `vs.varying`: (name, our words, Mesa's words). The vertex shader of every
@@ -98,7 +125,8 @@ const VS_VARYING_DIFFERS: &[(&str, usize, usize)] =
 /// `mat4` control that no FC-R4 step lifts. The refusal site measured at
 /// `37c926741` is the note's table 10.2. The step's commit moves its
 /// references to [`LOWERED`] and runs `cargo test ... -- --ignored
-/// step_pins` with its id in `FCR4_STEP` (the `#[ignore]`d [`step_pins`]).
+/// step_pins` with its id in `FCR4_STEP` ([`step_pins`], ignored on the old
+/// walks).
 const STEPS: &[(&str, &[&str])] = &[
     ("FC-R4a", &["mat2_postinc_lp"]),
     ("FC-R4b", &["mat3_mat3_mul_lp", "mat3_mat3_mul_mp", "mat3_mulassign_mp"]),
@@ -136,7 +164,8 @@ const LINKED: &[&str] = &[
     "vec3_mat3_mul_mp",
 ];
 
-/// Every ignored reference.
+/// The references FC-R4 found refused; [`vertex_layout_pinned`] compiles
+/// their vertex shaders alone.
 const REFUSED: &[&str] = &[
     "q_attr_const_mp",
     "mat2_postinc_lp",
@@ -212,7 +241,7 @@ fn mat2_neg_mp() {
 
 /// `v_mat2++` of a lowp `mat2`.
 #[test]
-#[ignore = "FC-R4a: refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "FC-R4a: old walks: refused as a gap; checked by contract")]
 fn mat2_postinc_lp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_mat2_postinc_lp");
@@ -248,7 +277,6 @@ fn mat3_mat3_cmult_hp() {
 
 /// `mat3 * mat3`, lowp.
 #[test]
-#[ignore = "FC-R4b: refused as a gap; checked by contract"]
 fn mat3_mat3_mul_lp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_mat3_mat3_mul_lp");
@@ -256,7 +284,6 @@ fn mat3_mat3_mul_lp() {
 
 /// `mat3 * mat3`, mediump.
 #[test]
-#[ignore = "FC-R4b: refused as a gap; checked by contract"]
 fn mat3_mat3_mul_mp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_mat3_mat3_mul_mp");
@@ -264,7 +291,6 @@ fn mat3_mat3_mul_mp() {
 
 /// `mat3 *= mat3`, mediump.
 #[test]
-#[ignore = "FC-R4b: refused as a gap; checked by contract"]
 fn mat3_mulassign_mp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_mat3_mulassign_mp");
@@ -279,7 +305,7 @@ fn mat3_vec3_mul_mp() {
 
 /// `mat4 * mat4`, mediump (control: four whole `v4` slots, no packing).
 #[test]
-#[ignore = "control, not FC-R4: refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "control, not FC-R4: old walks: refused as a gap; checked by contract")]
 fn mat4_mat4_mul_mp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_mat4_mat4_mul_mp");
@@ -294,7 +320,7 @@ fn vdup_mat2_vec2_uni_hp() {
 
 /// S14a vertex: `vec2 * mat2` with a constant lowp matrix, `vec4(res.x, res.y, res.x, 1.0)`.
 #[test]
-#[ignore = "FC-R4f: refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "FC-R4f: old walks: refused as a gap; checked by contract")]
 fn vdup_vec2_mat2_const_lp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_vdup_vec2_mat2_const_lp");
@@ -302,7 +328,7 @@ fn vdup_vec2_mat2_const_lp() {
 
 /// S14a vertex: `vec2 * mat2` of mediump attributes, `vec4(res.x, res.y, res.x, 1.0)`.
 #[test]
-#[ignore = "FC-R4f: refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "FC-R4f: old walks: refused as a gap; checked by contract")]
 fn vdup_vec2_mat2_dyn_mp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_vdup_vec2_mat2_dyn_mp");
@@ -324,7 +350,6 @@ fn vec3_mat3_mul_mp() {
 
 /// `vec4 * mat4`, mediump (control).
 #[test]
-#[ignore = "control, not FC-R4: refused as a gap; checked by contract"]
 fn vec4_mat4_mul_mp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_vec4_mat4_mul_mp");
@@ -353,7 +378,7 @@ fn p_mat3_float_mp() {
 
 /// Probe: `vec4(a_coords.x, a_coords.y, a_coords.x, 1.0)` of a mediump attribute: Mesa keeps both lanes of the repeated value.
 #[test]
-#[ignore = "FC-R4e: refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "FC-R4e: old walks: refused as a gap; checked by contract")]
 fn q_attr_const_mp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_q_attr_const_mp");
@@ -595,10 +620,11 @@ fn linked_vertex_layout() {
 
 /// The step pins: every reference [`STEPS`] gives to the step named in the
 /// environment variable `FCR4_STEP` (`FC-R4a` .. `FC-R4f`; every step when
-/// unset) is byte-equal to Mesa's. Ignored until the step lands: its commit
-/// runs `FCR4_STEP=FC-R4a cargo test ... -- --ignored step_pins`.
+/// unset) is byte-equal to Mesa's. On the old walks it is ignored until the
+/// step lands there; its commit runs
+/// `FCR4_STEP=FC-R4a cargo test ... -- --ignored step_pins`.
 #[test]
-#[ignore = "FC-R4a..FC-R4f: byte-equal once the step lands (note 10.3)"]
+#[cfg_attr(not(mali_snir), ignore = "FC-R4a..FC-R4f: old walks: byte-equal once the step lands (note 10.3)")]
 fn step_pins() {
     let want = std::env::var("FCR4_STEP").ok();
     for (step, names) in STEPS.iter().filter(|(s, _)| *s != "control") {
@@ -615,5 +641,5 @@ fn step_pins() {
 #[test]
 fn contract() {
     let _one = serial();
-    mali_ref::assert_contract("deqp_fcr4_", LOWERED, DIFFERS);
+    mali_ref::assert_contract("deqp_fcr4_", &lowered(), DIFFERS);
 }

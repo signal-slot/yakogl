@@ -22,7 +22,9 @@
 //!   Mesa emits both operands (`FADD.v2f16` of `a - b`, then of `a + a`)
 //!   before the two compares, where the walk emits the first compare
 //!   before the second operand: an order of the vectorised `fneu`, not
-//!   fne_mixed.rs's. Held as DIFFERS by the contract.
+//!   fne_mixed.rs's. That is the old walks' order (`mali-old-walks`): held
+//!   as DIFFERS by the contract there. The shader NIR path (`cfg(mali_snir)`,
+//!   the default Mali build) is byte-equal ([`SNIR_LOWERED`]).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_b mali_deqp_fne_computed::
@@ -34,8 +36,30 @@ use crate::mali_ref;
 /// `deqp_fne_comp_` prefix.
 const LOWERED: &[&str] = &["const", "uniform", "const_first", "uniform_first"];
 
-/// Compiled, not yet byte-equal (instruction order, see the header).
+/// Compiled by the old walks, not byte-equal (instruction order, see the
+/// header).
 const DIFFERS: &[&str] = &["swapped"];
+
+/// The references the shader NIR path (`cfg(mali_snir)`, the default Mali
+/// build) compiles byte-equal to Mesa's and the old walks
+/// (`mali-old-walks`) do not: their tests are ignored on the old walks only.
+const SNIR_LOWERED: &[&str] = &["swapped"];
+
+/// [`LOWERED`], and [`SNIR_LOWERED`] on the shader NIR path.
+fn lowered() -> Vec<&'static str> {
+    let mut v = LOWERED.to_vec();
+    if cfg!(mali_snir) {
+        v.extend_from_slice(SNIR_LOWERED);
+    }
+    v
+}
+
+/// `list` without the references of [`SNIR_LOWERED`] when the shader NIR path is
+/// in the product: the old walks' verdicts.
+fn old_walks_only(list: &[&'static str]) -> Vec<&'static str> {
+    let snir: &[&str] = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
+    list.iter().copied().filter(|n| !snir.contains(n)).collect()
+}
 
 #[test]
 fn computed_against_constant() {
@@ -58,12 +82,15 @@ fn uniform_first() {
 }
 
 #[test]
-#[ignore = "compiled, the two compares in another order than Mesa's; checked by contract"]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "old walks: compiled, the two compares in another order than Mesa's; checked by contract"
+)]
 fn swapped() {
     mali_ref::assert_matches("deqp_fne_comp_swapped");
 }
 
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_fne_comp_", LOWERED, DIFFERS);
+    mali_ref::assert_contract("deqp_fne_comp_", &lowered(), &old_walks_only(DIFFERS));
 }

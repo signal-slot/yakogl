@@ -22,6 +22,13 @@
 //! `#[ignore]` and updates the note. `references_parse` checks every file and
 //! the fragment word count of [`FS_WORDS`].
 //!
+//! On the shader NIR path (`cfg(mali_snir)`, the default Mali build) the
+//! references of [`SNIR_LOWERED`] compile byte-equal to Mesa's: their tests
+//! run there and `contract` keeps them byte-equal. What this file says of
+//! them as refused or as compiling to other words is the old walks'
+//! (`mali-old-walks`), which the ignores and lists under
+//! `cfg(not(mali_snir))` hold.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_b mali_deqp_ctrlres::
 //! ```
@@ -57,12 +64,45 @@ const LOWERED: &[&str] = &[
     "vs_peep_comb_10",
 ];
 
-/// The references that compile with other words than Mesa's.
+/// The references the old walks compile with other words than Mesa's.
 /// `vs_peep_cond_96`: compiles at main as well, its flattened `if` equal;
 /// the `vec4(..) - f.stpq` after it is `FADD.v2f16 -c, f` where Mesa has
 /// `FADD.v2f16 c, -f`, the constants pushed in the other order (not
 /// control flow).
 const DIFFERS: &[&str] = &["vs_peep_cond_96"];
+
+/// The references the shader NIR path (`cfg(mali_snir)`, the default Mali
+/// build) compiles byte-equal to Mesa's and the old walks
+/// (`mali-old-walks`) do not: their tests are ignored on the old walks only.
+const SNIR_LOWERED: &[&str] = &[
+    "fs_float_cond_bvec_else",
+    "fs_float_ne_const_nested",
+    "fs_int_elseif_nested",
+    "fs_int_nested_bool",
+    "fs_int_uniform_colours",
+    "fs_int_uniform_dead_bvec",
+    "fs_ivec4_eq_else_colour",
+    "fs_ivec_nested",
+    "fs_struct_nested_select",
+    "vs_nested_int_bool",
+    "vs_peep_cond_96",
+];
+
+/// [`LOWERED`], and [`SNIR_LOWERED`] on the shader NIR path.
+fn lowered() -> Vec<&'static str> {
+    let mut v = LOWERED.to_vec();
+    if cfg!(mali_snir) {
+        v.extend_from_slice(SNIR_LOWERED);
+    }
+    v
+}
+
+/// `list` without the references of [`SNIR_LOWERED`] when the shader NIR path is
+/// in the product: the old walks' verdicts.
+fn old_walks_only(list: &[&'static str]) -> Vec<&'static str> {
+    let snir: &[&str] = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
+    list.iter().copied().filter(|n| !snir.contains(n)).collect()
+}
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -89,56 +129,56 @@ const FS_WORDS: &[(&str, usize)] = &[
 
 /// `dEQP-GLES2.functional.shaders.random.conditionals.fragment.92` (CT1 step 3; refused at `nir_fs.rs:5619`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn fs_float_cond_bvec_else() {
     mali_ref::assert_matches("deqp_ctrlres_fs_float_cond_bvec_else");
 }
 
 /// `dEQP-GLES2.functional.shaders.random.conditionals.fragment.39` (CT1 step 3; refused at `nir_fs.rs:5578`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn fs_float_ne_const_nested() {
     mali_ref::assert_matches("deqp_ctrlres_fs_float_ne_const_nested");
 }
 
 /// `dEQP-GLES2.functional.shaders.random.conditionals.fragment.94` (step CR1; refused at `nir_fs.rs:5578`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn fs_int_elseif_nested() {
     mali_ref::assert_matches("deqp_ctrlres_fs_int_elseif_nested");
 }
 
 /// `dEQP-GLES2.functional.shaders.random.conditionals.fragment.88` (step CR1; refused at `nir_fs.rs:5603`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn fs_int_nested_bool() {
     mali_ref::assert_matches("deqp_ctrlres_fs_int_nested_bool");
 }
 
 /// `dEQP-GLES2.functional.fragment_ops.interaction.basic_shader.41` (CT1 step 3; refused at `nir_fs.rs:5603`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: differs in fs.fragment; checked by contract")]
 fn fs_int_uniform_colours() {
     mali_ref::assert_matches("deqp_ctrlres_fs_int_uniform_colours");
 }
 
 /// `dEQP-GLES2.functional.fragment_ops.interaction.basic_shader.68` (CT1 step 3; refused at `nir_fs.rs:5654`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn fs_int_uniform_dead_bvec() {
     mali_ref::assert_matches("deqp_ctrlres_fs_int_uniform_dead_bvec");
 }
 
 /// `dEQP-GLES2.functional.fragment_ops.interaction.basic_shader.4` (CT1 step 3; refused at `nir_fs.rs:5578`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn fs_ivec4_eq_else_colour() {
     mali_ref::assert_matches("deqp_ctrlres_fs_ivec4_eq_else_colour");
 }
 
 /// `dEQP-GLES2.functional.shaders.random.conditionals.fragment.82` (step CR1; refused at `nir_fs.rs:5578`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn fs_ivec_nested() {
     mali_ref::assert_matches("deqp_ctrlres_fs_ivec_nested");
 }
@@ -152,7 +192,7 @@ fn fs_ivec_uniform_eq() {
 
 /// `dEQP-GLES2.functional.shaders.struct.local.nested_conditional_assignment_fragment` (CT1 step 3; refused at `nir_fs.rs:5654`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn fs_struct_nested_select() {
     mali_ref::assert_matches("deqp_ctrlres_fs_struct_nested_select");
 }
@@ -168,7 +208,7 @@ fn vs_nested_bool() {
 /// its ladder collapses, then its varying lanes 1 and 3 hold one select,
 /// which Mesa stores twice (refused as `VaryingDuplicate`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn vs_nested_int_bool() {
     mali_ref::assert_matches("deqp_ctrlres_vs_nested_int_bool");
 }
@@ -205,7 +245,7 @@ fn vs_peep_comb_10() {
 /// `dEQP-GLES2.functional.shaders.random.conditionals.vertex.96`: compiles,
 /// the vertex shader differs ([`DIFFERS`]).
 #[test]
-#[ignore = "differs in the vertex shader's constant subtraction"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: differs in the vertex shader's constant subtraction")]
 fn vs_peep_cond_96() {
     mali_ref::assert_matches("deqp_ctrlres_vs_peep_cond_96");
 }
@@ -273,5 +313,5 @@ fn references_parse() {
 /// The contract of every `deqp_ctrlres_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_ctrlres_", LOWERED, DIFFERS);
+    mali_ref::assert_contract("deqp_ctrlres_", &lowered(), &old_walks_only(DIFFERS));
 }

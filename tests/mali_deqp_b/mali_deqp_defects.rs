@@ -28,8 +28,10 @@
 //!   (`state_query.shader.program_active_uniform_types`, its `float`
 //!   section), byte-equal since the fix.
 //!
-//! The `encode` references are not byte-equal at the tip: each of those
-//! tests is ignored with its outcome quoted. The `lanecycle` ones are
+//! With their bindings the `encode` references are byte-equal on the shader
+//! NIR path (`cfg(mali_snir)`, the default Mali build), where their tests
+//! run; the old walks compile other words, and there each is ignored with its
+//! outcome quoted. The `lanecycle` ones are
 //! byte-equal since plan #494's fix-zero-kept: lane w's `(2.0 * b) * 0.0`
 //! is kept a product of the pair as Mesa keeps it (the cycle went with
 //! plan #402 fix-irindex; tests/mali_deqp_e/mali_deqp_zero_kept.rs). The lowering
@@ -57,13 +59,19 @@ const LOG: usize = 4096;
 const GL_FLOAT: u16 = 0x1406;
 
 #[test]
-#[ignore = "differs: the mediump vertex arithmetic is fp32 here, fp16 in Mesa (#4536)"]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "old walks: differs: the mediump vertex arithmetic is fp32 here, fp16 in Mesa (#4536)"
+)]
 fn defects_encode_max_cond_float() {
     assert_matches_bound("deqp_defects_encode_max_cond_float");
 }
 
 #[test]
-#[ignore = "differs: the mediump vertex arithmetic is fp32 here, fp16 in Mesa (#4536)"]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "old walks: differs: the mediump vertex arithmetic is fp32 here, fp16 in Mesa (#4536)"
+)]
 fn defects_encode_reduced() {
     assert_matches_bound("deqp_defects_encode_reduced");
 }
@@ -98,7 +106,7 @@ const ENCODE: &str = "a vertex shader whose active attributes take more than 16 
 
 /// Every refused reference and the refusal its program's compile gives now
 /// (the `encode` ones: the program's vertex shader with no bindings; with
-/// their bindings they compile and differ, see their tests).
+/// their bindings they compile, see their tests).
 const PINNED: &[(&str, &str)] =
     &[("deqp_defects_encode_max_cond_float", ENCODE), ("deqp_defects_encode_reduced", ENCODE)];
 

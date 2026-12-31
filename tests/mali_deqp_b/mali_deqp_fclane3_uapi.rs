@@ -38,13 +38,15 @@
 //! next step: a chain of a plain `mat4` array's elements checked against
 //! constants, nir_fs.rs `LINK_ARR_MAT4` on `bool_colour`'s route, each
 //! `compare_vec4`'s product after its own calls, `call_returns`);
-//! `mat_int_array_elems` is byte-equal too since plan #494 fix-cf2a-mixmask
-//! (`MATCHED`). `unused_mat4_mat2` compiles to other words (`DIFFERS`). The others are
-//! refused: each test is ignored
-//! with its refusal quoted, and `refusals_pinned` asserts each one's exact
-//! current refusal and names every one that moved. A
-//! lowering removes the `ignore` and moves the reference from `REFUSALS` to
-//! `MATCHED` together (or, while it compiles to other words, to `DIFFERS`).
+//! `mat_int_array_elems` is byte-equal too since plan #494 fix-cf2a-mixmask,
+//! and so is `unused_mat4_mat2` (all in `MATCHED`). The others
+//! (`SNIR_MATCHED`) are byte-equal on the shader NIR path (`cfg(mali_snir)`,
+//! the default Mali build), where their tests run. The old walks
+//! (`mali-old-walks`) refuse them: there each test is ignored with its
+//! refusal quoted, and `refusals_pinned` asserts each one's exact current
+//! refusal and names every one that moved. A lowering of a reference a build
+//! refuses removes the `ignore` and moves it from `REFUSALS` to `MATCHED`
+//! together (or, while it compiles to other words, to `DIFFERS`).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_b mali_deqp_fclane3_uapi::
@@ -77,13 +79,19 @@ fn uapi_mat_struct() {
 }
 
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant; pinned by refusals_pinned"]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "old walks: refused: a gl_FragColor lane other than the varying's own lane or a constant; pinned by refusals_pinned"
+)]
 fn uapi_mixed_scalar_struct() {
     assert_matches("deqp_fclane3_uapi_mixed_scalar_struct");
 }
 
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant; pinned by refusals_pinned"]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "old walks: refused: a gl_FragColor lane other than the varying's own lane or a constant; pinned by refusals_pinned"
+)]
 fn uapi_sampler_array_bvec() {
     assert_matches("deqp_fclane3_uapi_sampler_array_bvec");
 }
@@ -103,13 +111,19 @@ fn uapi_mat_int_array_elems() {
 }
 
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant; pinned by refusals_pinned"]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "old walks: refused: a gl_FragColor lane other than the varying's own lane or a constant; pinned by refusals_pinned"
+)]
 fn uapi_sampler_struct_bvec_arrays() {
     assert_matches("deqp_fclane3_uapi_sampler_struct_bvec_arrays");
 }
 
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant; pinned by refusals_pinned"]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "old walks: refused: a gl_FragColor lane other than the varying's own lane or a constant; pinned by refusals_pinned"
+)]
 fn uapi_struct_bvec_mat_arrays() {
     assert_matches("deqp_fclane3_uapi_struct_bvec_mat_arrays");
 }
@@ -122,7 +136,8 @@ fn uapi_unused_mat4_mat2() {
 const COLOUR_FORM: &str =
     "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
-/// Every ignored reference above and the refusal the compiler gives it now.
+/// Every reference the old walks refuse and the refusal they give it (their
+/// tests are ignored there; byte-equal on the shader NIR path).
 const REFUSALS: &[(&str, &str)] = &[
     ("deqp_fclane3_uapi_mixed_scalar_struct", COLOUR_FORM),
     ("deqp_fclane3_uapi_sampler_array_bvec", COLOUR_FORM),
@@ -137,10 +152,21 @@ const MATCHED: &[&str] = &[
     "deqp_fclane3_uapi_unused_elems",
     /* plan #494 fix-cf2a-mixmask */
     "deqp_fclane3_uapi_mat_int_array_elems",
+    "deqp_fclane3_uapi_unused_mat4_mat2",
 ];
 
 /// The references that compile with other words than Mesa's.
-const DIFFERS: &[&str] = &["deqp_fclane3_uapi_unused_mat4_mat2"];
+const DIFFERS: &[&str] = &[];
+
+/// The references the shader NIR path (`cfg(mali_snir)`, the default Mali
+/// build) compiles byte-equal to Mesa's and the old walks
+/// (`mali-old-walks`) do not: the old walks refuse them, as [`REFUSALS`] pins.
+const SNIR_MATCHED: &[&str] = &[
+    "deqp_fclane3_uapi_mixed_scalar_struct",
+    "deqp_fclane3_uapi_sampler_array_bvec",
+    "deqp_fclane3_uapi_sampler_struct_bvec_arrays",
+    "deqp_fclane3_uapi_struct_bvec_mat_arrays",
+];
 
 fn on_disk() -> Vec<String> {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
@@ -159,8 +185,11 @@ fn refusals_pinned() {
     let mut named: Vec<&str> = REFUSALS.iter().map(|(n, _)| *n).chain(MATCHED.iter().chain(DIFFERS).copied()).collect();
     named.sort();
     assert_eq!(on_disk(), named, "a deqp_fclane3_uapi_* reference is neither pinned nor matched here");
-    let mut moved: Vec<String> =
-        REFUSALS.iter().filter_map(|(name, text)| mali_ref::refusal_change(name, text)).collect();
+    let mut moved: Vec<String> = REFUSALS
+        .iter()
+        .filter(|(name, _)| !(cfg!(mali_snir) && SNIR_MATCHED.contains(name)))
+        .filter_map(|(name, text)| mali_ref::refusal_change(name, text))
+        .collect();
     for name in DIFFERS {
         let r = mali_ref::Reference::load(name);
         match mali_ref::compile_pair(&r.vs, &r.fs) {

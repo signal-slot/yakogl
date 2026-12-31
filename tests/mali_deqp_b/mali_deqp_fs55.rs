@@ -17,6 +17,9 @@
 //! the old walks take no new shape (owner, 2026-12-20): the selection now
 //! refuses it by name (`MaliError::Arithmetic`). Lowering it is a class of
 //! the shader NIR path (issue #11251).
+//! That path (`cfg(mali_snir)`, the default Mali build) now compiles the
+//! pair byte-equal to Mesa's; the refusal is the old walks'
+//! (`mali-old-walks`).
 //!
 //! The pair is the program's sources as dEQP-GLES2 hands them to the GL
 //! (VK-GL-CTS 93bca01), verbatim; the reference was drawn with
@@ -34,24 +37,33 @@ use crate::mali_ref;
 /// The gap that refuses the pair: `MaliError::Arithmetic`'s message.
 const GAP: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product";
 
+/// The reference the shader NIR path (`cfg(mali_snir)`, the default Mali
+/// build) compiles byte-equal to Mesa's.
+const SNIR_LOWERED: &[&str] = &["fs55"];
+
 /// Every `fs55*` reference compiles or is refused as a gap, never a
 /// back-end defect or a panic (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("fs55", &[], &[]);
+    let lowered: &[&str] = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
+    mali_ref::assert_contract("fs55", lowered, &[]);
 }
 
-/// The pair is refused by name at the fp16 `sin`, not `Defect(IrIndex)`;
-/// a pair that compiles later is printed with its verdict, not a failure.
+/// The old walks refuse the pair by name at the fp16 `sin`, not
+/// `Defect(IrIndex)`; a path that compiles it is printed with its verdict, not
+/// a failure.
 #[test]
 fn refused_by_name() {
     mali_ref::assert_gap_or_compiles_ref("fs55", GAP);
 }
 
-/// The pair byte-equal to Mesa's words: refused today (an fp16
-/// transcendental on the `select32` route, a shader NIR class).
+/// The pair byte-equal to Mesa's words: the shader NIR path's; the old walks
+/// refuse it (an fp16 transcendental on the `select32` route).
 #[test]
-#[ignore = "refused: an fp16 sin on the select32 route (shader NIR class, issue #11251)"]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "old walks: refused: an fp16 sin on the select32 route (shader NIR class, issue #11251)"
+)]
 fn matches_mesa() {
     mali_ref::assert_matches("fs55");
 }
