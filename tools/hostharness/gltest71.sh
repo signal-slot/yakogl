@@ -43,6 +43,7 @@ CASES='
 9   PASS
 10  PASS
 47  PASS
+269 PASS
 '
 
 die() { echo "gltest71.sh: $*" >&2; exit 1; }

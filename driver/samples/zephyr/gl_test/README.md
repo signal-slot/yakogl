@@ -46,6 +46,29 @@ application plane), `GL_TEST_DEBUG` (1 = command-stream dumps, 2 =
 depth/stencil dumps), `GL_TEST_PRETRANSFORM`. The board glue (watchdog, hold
 and reset, the DSS plane) is the board layer, `driver/zephyr/lib/board/`.
 
+## Case 269 (`texstream`): streaming texture updates
+
+What a program pays that updates textures every frame (issue #34069):
+`atlas-32` (a 32x32 update a frame of a 1024x1024 RGBA8 atlas), `full-512`
+(a whole 512x512 RGBA8 update a frame) and `atlas-midframe` (an atlas update
+between two draws of one frame). Each load prints one
+`gl_test: texstream: <load>: ...` line with the CPU time and the GPU wait
+time a frame, and the case fails when an updated texel does not read back.
+No time fails it. Where the back end keeps no wait time (PowerVR, a host
+build, the Mali job-manager OSAL) the line reads `cpu absent, gpu wait
+absent` and gives the whole frame's time. The header comment of
+`driver/tools/pvrlab/gl_test_texstream.inc` says what is timed.
+
+It is not in the regression set. Select it by number:
+
+| Board | Option |
+|---|---|
+| Verdin AM62P | `CONFIG_GL_TEST_CASES="269"` |
+| Verdin iMX8M Plus, Armadillo-X2 | `CONFIG_GC_GL_TEST_CASE=269` |
+| STM32MP257F-DK | `CONFIG_GL_TEST_MP2_CASES="269"` |
+| Raspberry Pi 4, reTerminal, Raspberry Pi 5 | `CONFIG_V3D_GL_TEST_CASES="269"` |
+| NanoPC-T6, Verdin iMX95 | `CONFIG_T6_GL_TEST_CASES="269"` |
+
 ## Verdin iMX8M Plus and Armadillo-X2 (Vivante GC7000UL)
 
 Only the lines that start the back end know which GPU this is, and they are
