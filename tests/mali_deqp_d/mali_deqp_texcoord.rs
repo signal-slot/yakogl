@@ -253,6 +253,12 @@ fn stages_compared(r: &mali_ref::Reference, d: Vec<String>) -> Vec<String> {
     d.into_iter().filter(|d| !layered || d.starts_with("fs")).collect()
 }
 
+/// [`mali_ref::outcome`] with the differences this build compares
+/// ([`stages_compared`]). The ES 3.0 rows pin the whole pair.
+fn outcome(name: &str) -> mali_ref::Outcome {
+    mali_ref::outcome(name).map(|d| stages_compared(&mali_ref::Reference::load(name), d))
+}
+
 /// The compare harness over `structType u_var[3]`, a 2D and a cube look-up per element (`uniform_api.info_query.struct_in_array.sampler2D_samplerCube_fragment`).
 #[test]
 #[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
@@ -423,9 +429,8 @@ fn references_parse() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// The contract of every `deqp_texcoord_*` reference (`mali_ref::assert_contract`).
+/// The contract of every `deqp_texcoord_*` reference (`mali_ref::assert_contract_with`, [`outcome`]).
 #[test]
 fn contract() {
-    let outcome = |name: &str| mali_ref::outcome(name).map(|d| stages_compared(&mali_ref::Reference::load(name), d));
     mali_ref::assert_contract_with("deqp_texcoord_", &[LOWERED, SNIR_LOWERED].concat(), DIFFERS, outcome);
 }
