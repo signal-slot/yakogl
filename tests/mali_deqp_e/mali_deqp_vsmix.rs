@@ -12,7 +12,8 @@
 //! `lower-vsloop` (step 1) the one guarded pass compiles; it differs from
 //! Mesa's words only in the fp16 narrowing (ours fp32 `CSEL.u32`s, Mesa's
 //! `V2F32_TO_V2F16` and `MUX.v2i16`), so it is in [`DIFFERS`], its compare
-//! still `#[ignore]`d. `contract` checks every `deqp_vsmix_*` reference on disk
+//! `#[ignore]`d on the old walks; the shader NIR path's is byte-equal
+//! ([`SNIR_LOWERED`]). `contract` checks every `deqp_vsmix_*` reference on disk
 //! (`mali_ref::assert_contract`): each of [`DIFFERS`] keeps compiling, and
 //! every other one compiles or is refused as a gap, never a back-end defect or
 //! a panic.
@@ -53,6 +54,12 @@ use crate::mali_ref;
 /// fp16 narrowing differs (plan #402 `lower-vsloop`).
 const DIFFERS: &[&str] = &["dyn_unconditional_break"];
 
+/// The references the shader NIR path (`cfg(mali_snir)`, the default build)
+/// compiles byte-equal to Mesa's and the old walks do not: their tests run
+/// there and are ignored on the old walks, whose outcome the other lists and
+/// the test comments describe.
+const SNIR_LOWERED: &[&str] = &["dyn_unconditional_break"];
+
 fn reference(name: &str) -> mali_ref::Reference {
     mali_ref::Reference::load(&format!("deqp_vsmix_{name}"))
 }
@@ -68,7 +75,8 @@ fn assert_matches(name: &str) {
 /// The contract of every `deqp_vsmix_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_vsmix_", &[], DIFFERS);
+    let lowered: &[&str] = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
+    mali_ref::assert_contract("deqp_vsmix_", lowered, DIFFERS);
 }
 
 /// `for (mediump int i = 0; i < one*ui_three; i++) { res = res.yzwx; break; }`
@@ -85,7 +93,10 @@ fn contract() {
 /// at instruction 1 as above (ours fp32 `CSEL.u32.eq` selects, Mesa's
 /// `MUX.v2i16` of the fp16 lanes).
 #[test]
-#[ignore = "compiles but differs: vs.varying instruction 1 (FADD_IMM.f32 and F32_TO_S32 against fp16 FADD and F16_TO_S32; our f32 CSEL.u32 tree against Mesa's MUX.v2i16)"]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "old walks: compiles but differs: vs.varying instruction 1 (FADD_IMM.f32 and F32_TO_S32 against fp16 FADD and F16_TO_S32; our f32 CSEL.u32 tree against Mesa's MUX.v2i16)"
+)]
 fn dyn_unconditional_break() {
     assert_matches("dyn_unconditional_break");
 }

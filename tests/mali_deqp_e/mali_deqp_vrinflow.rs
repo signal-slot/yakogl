@@ -20,6 +20,11 @@
 //! `#[ignore]` and updates the note. `references_parse` checks every file and
 //! the fragment word count the note quotes ([`FS_WORDS`]).
 //!
+//! On the shader NIR path (`cfg(mali_snir)`, the default build)
+//! [`SNIR_LOWERED`] are byte-equal too and their tests run; the refusals,
+//! differences and ignored tests described here and below are the old
+//! walks'.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_e mali_deqp_vrinflow::
 //! ```
@@ -28,6 +33,18 @@ use crate::mali_ref;
 
 const LOWERED: &[&str] = &["basic18", "basic30", "sconv0", "step_vec3"];
 const DIFFERS: &[&str] = &["cmp0", "cond75", "swz27"];
+
+/// The references the shader NIR path (`cfg(mali_snir)`, the default build)
+/// compiles byte-equal to Mesa's and the old walks do not: their tests run
+/// there and are ignored on the old walks, whose outcome the other lists and
+/// the test comments describe.
+const SNIR_LOWERED: &[&str] = &["cmp0", "cond75", "refract_vec2", "refract_vec3", "swz27"];
+
+/// `LOWERED`, and [`SNIR_LOWERED`] with the shader NIR path.
+fn lowered() -> Vec<&'static str> {
+    let snir: &[&str] = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
+    [LOWERED, snir].concat()
+}
 
 /// The words of each reference's `fs.fragment` region.
 const FS_WORDS: &[(&str, usize)] = &[
@@ -59,28 +76,28 @@ fn basic30() {
 
 /// `shaders.random.comparison_ops.fragment.0 and random.scalar_conversion.fragment.0 (one program)`.
 #[test]
-#[ignore = "compiles, differs"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: compiles, differs")]
 fn cmp0() {
     mali_ref::assert_matches("deqp_vrinflow_cmp0");
 }
 
 /// `shaders.random.conditionals.combined.75`.
 #[test]
-#[ignore = "compiles, differs"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: compiles, differs")]
 fn cond75() {
     mali_ref::assert_matches("deqp_vrinflow_cond75");
 }
 
 /// `shaders.operator.geometric.refract.highp_vec2_float_fragment`.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn refract_vec2() {
     mali_ref::assert_matches("deqp_vrinflow_refract_vec2");
 }
 
 /// `shaders.operator.geometric.refract.highp_vec3_float_fragment`.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn refract_vec3() {
     mali_ref::assert_matches("deqp_vrinflow_refract_vec3");
 }
@@ -105,7 +122,7 @@ fn step_vec3() {
 
 /// `shaders.random.swizzle.vertex.27`.
 #[test]
-#[ignore = "compiles, differs"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: compiles, differs")]
 fn swz27() {
     mali_ref::assert_matches("deqp_vrinflow_swz27");
 }
@@ -165,5 +182,5 @@ fn references_parse() {
 /// The contract of every `deqp_vrinflow_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_vrinflow_", LOWERED, DIFFERS);
+    mali_ref::assert_contract("deqp_vrinflow_", &lowered(), DIFFERS);
 }

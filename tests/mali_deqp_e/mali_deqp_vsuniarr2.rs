@@ -39,6 +39,11 @@
 //! random.71, 75, 76, 77, 83, 94, 99 (the same kinds of arrays and members as
 //! above, other sizes and values).
 //!
+//! On the shader NIR path (`cfg(mali_snir)`, the default build)
+//! [`SNIR_LOWERED`] are byte-equal too and their tests run; the refusals,
+//! differences and ignored tests described here and below are the old
+//! walks'.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_e mali_deqp_vsuniarr2::
 //! ```
@@ -71,8 +76,21 @@ const MATCHED: &[&str] =
 /// its vertex shader compiling since plan #387 mali-train-3b (nir.rs
 /// `vs_reduce`'s `ivec3 == ivec3(0)`), its fragment colour since plan #402
 /// lower-fsunif-rest (nir_fs.rs `Fs::bool_product`), which compares the
-/// uniform words before Mesa's first `LD_VAR_BUF_IMM`.
+/// uniform words before Mesa's first `LD_VAR_BUF_IMM`. That is the old
+/// walks' ([`SNIR_LOWERED`]).
 const DIFFERS: &[&str] = &["ivec3_part"];
+
+/// The references the shader NIR path (`cfg(mali_snir)`, the default build)
+/// compiles byte-equal to Mesa's and the old walks do not: their tests run
+/// there and are ignored on the old walks, whose outcome the other lists and
+/// the test comments describe.
+const SNIR_LOWERED: &[&str] = &["ivec3_part", "struct_nested"];
+
+/// `MATCHED`, and [`SNIR_LOWERED`] with the shader NIR path.
+fn lowered() -> Vec<&'static str> {
+    let snir: &[&str] = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
+    [MATCHED, snir].concat()
+}
 
 /// [`mali_ref::assert_matches`] with the struct members set as gl_ref.py's
 /// `--uniform-values` set them (the reference was drawn so; it is not in
@@ -116,7 +134,10 @@ fn struct_vec3_mat2() {
 
 /// `uniform mediump ivec3 u_var0[2]`: `u_var0[1]` is read.
 #[test]
-#[ignore = "differs: the fragment shader compares the uniform words before Mesa's LD_VAR_BUF_IMM"]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "old walks: differs: the fragment shader compares the uniform words before Mesa's LD_VAR_BUF_IMM"
+)]
 fn ivec3_part() {
     mali_ref::assert_matches("deqp_vsuniarr2_ivec3_part");
 }
@@ -129,15 +150,15 @@ fn bvec3_part() {
 
 /// A struct array holding `bvec4 m2[2]`, `mat3 m3[4]`: three members are read.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn struct_nested() {
-    mali_ref::assert_matches("deqp_vsuniarr2_struct_nested");
+    assert_matches_members("deqp_vsuniarr2_struct_nested");
 }
 
 /// The contract of every `deqp_vsuniarr2_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract_with("deqp_vsuniarr2_", MATCHED, DIFFERS, |name| {
+    mali_ref::assert_contract_with("deqp_vsuniarr2_", &lowered(), DIFFERS, |name| {
         let r = mali_ref::Reference::load(name);
         mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members(&r, &pair, true))
     });

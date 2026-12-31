@@ -16,7 +16,9 @@
 //! `MUX.v2i16`, the counter's step last), ours keeps the order of Mesa's
 //! NIR, which the walk now reproduces (`docs/notes/mali-deqp-vsloop4.md`
 //! section 6). `references_pinned` holds both tables and the directory in
-//! step.
+//! step. That order is the old walks': on the shader NIR path (`cfg(mali_snir)`,
+//! the default build) all seven are Mesa's words with the cap's, so the
+//! byte compares of the four run there.
 //!
 //! HOST-ONLY at `f1f8bc63` (`tools/mali/deqp-host-measure.sh` over the 196
 //! VS loop cases of
@@ -66,8 +68,9 @@ use crate::mali_ref;
 const MATCHED: &[(&str, usize, usize)] =
     &[("idx_vec2_dl_dl", 39, 33), ("idx_vec2_dl_dynsub", 33, 30), ("idx_vec2_dl_static", 28, 25)];
 
-/// The references that compile with Mesa's instructions and the cap's, some
-/// of them in another order (VL4-D to G): each with the words of its
+/// The references that the old walks compile with Mesa's instructions and the
+/// cap's, some of them in another order (VL4-D to G; the shader NIR path's
+/// order is Mesa's, their word counts the same): each with the words of its
 /// `vs.varying`, ours and Mesa's, the one region that differs.
 const DIFFERS: &[(&str, usize, usize)] = &[
     ("idx_vec3_dl_direct", 36, 33),
@@ -128,25 +131,37 @@ fn differences_pinned() {
 }
 
 #[test]
-#[ignore = "compiles; Mesa's words with the loop cap's, some in another order (VL4-D: a vec3 written by the run-time loop counter, read whole), mali-deqp-vsloop4.md section 6"]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "old walks: compiles; Mesa's words with the loop cap's, some in another order (VL4-D: a vec3 written by the run-time loop counter, read whole), mali-deqp-vsloop4.md section 6"
+)]
 fn idx_vec3_dl_direct() {
     mali_ref::assert_matches("deqp_vsloop4_idx_vec3_dl_direct");
 }
 
 #[test]
-#[ignore = "compiles; Mesa's words with two loop caps', some in another order (VL4-E: a vec3 written by one run-time loop's counter, read by a second's), mali-deqp-vsloop4.md section 6"]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "old walks: compiles; Mesa's words with two loop caps', some in another order (VL4-E: a vec3 written by one run-time loop's counter, read by a second's), mali-deqp-vsloop4.md section 6"
+)]
 fn idx_vec3_dl_dl() {
     mali_ref::assert_matches("deqp_vsloop4_idx_vec3_dl_dl");
 }
 
 #[test]
-#[ignore = "compiles; Mesa's words with the loop cap's, some in another order (VL4-F: a vec3 written by the run-time loop counter, read by a run-time index), mali-deqp-vsloop4.md section 6"]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "old walks: compiles; Mesa's words with the loop cap's, some in another order (VL4-F: a vec3 written by the run-time loop counter, read by a run-time index), mali-deqp-vsloop4.md section 6"
+)]
 fn idx_vec3_dl_dynsub() {
     mali_ref::assert_matches("deqp_vsloop4_idx_vec3_dl_dynsub");
 }
 
 #[test]
-#[ignore = "compiles; Mesa's words with the loop cap's, some in another order (VL4-G: a vec4 written by the run-time loop counter, read after the loop by constant lanes), mali-deqp-vsloop4.md section 6"]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "old walks: compiles; Mesa's words with the loop cap's, some in another order (VL4-G: a vec4 written by the run-time loop counter, read after the loop by constant lanes), mali-deqp-vsloop4.md section 6"
+)]
 fn idx_vec4_dl_static() {
     mali_ref::assert_matches("deqp_vsloop4_idx_vec4_dl_static");
 }

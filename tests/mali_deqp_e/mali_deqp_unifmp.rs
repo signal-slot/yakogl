@@ -25,6 +25,11 @@
 //! `#[ignore]` and updates the note. `references_parse` checks every file and
 //! the fragment word count the note quotes ([`FS_WORDS`]).
 //!
+//! On the shader NIR path (`cfg(mali_snir)`, the default build)
+//! [`SNIR_LOWERED`] are byte-equal too and their tests run; the refusals,
+//! differences and ignored tests described here and below are the old
+//! walks'.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_e mali_deqp_unifmp::
 //! ```
@@ -72,6 +77,18 @@ const LOWERED: &[&str] = &[
 /// product with a constant, as it refuses the case's second program
 /// (`deqp_vscprod_inv_cse2_mediump`).
 const DIFFERS: &[&str] = &[];
+
+/// The references the shader NIR path (`cfg(mali_snir)`, the default build)
+/// compiles byte-equal to Mesa's and the old walks do not: their tests run
+/// there and are ignored on the old walks, whose outcome the other lists and
+/// the test comments describe.
+const SNIR_LOWERED: &[&str] = &["inv_mediump_cse2", "struct_array", "struct_nested", "struct_sampler"];
+
+/// `LOWERED`, and [`SNIR_LOWERED`] with the shader NIR path.
+fn lowered() -> Vec<&'static str> {
+    let snir: &[&str] = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
+    [LOWERED, snir].concat()
+}
 
 /// The references whose struct members gl_ref.py set (`--uniform-values`):
 /// their FAU words are compared with the members' values
@@ -143,7 +160,10 @@ fn interaction_88() {
 /// `shaders.invariance.mediump.common_subexpression_2`: `vec4(u_color.r,
 /// u_color.g, blue, u_color.a)` (a uniform half beside a computed lane).
 #[test]
-#[ignore = "refused: the vertex shader's exact mediump product of a product with a constant (Mesa's is fp16); the fragment program is byte-equal, inv_mediump_cse2_fragment"]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "old walks: refused: the vertex shader's exact mediump product of a product with a constant (Mesa's is fp16); the fragment program is byte-equal, inv_mediump_cse2_fragment"
+)]
 fn inv_mediump_cse2() {
     assert_matches("inv_mediump_cse2");
 }
@@ -151,7 +171,7 @@ fn inv_mediump_cse2() {
 /// `inv_mediump_cse2`'s fragment program alone is byte-equal: the uniform's
 /// aligned pair as the first word, `MKVEC.v2i16 r2, r0^.h0, u2.w1.h1` of
 /// the sum and the uniform's high half as the second, ATEST reading
-/// `u2.w1.h1`. Its vertex shader is refused ([`DIFFERS`]), so the fragment
+/// `u2.w1.h1`. The old walks refuse its vertex shader ([`DIFFERS`]), so the fragment
 /// shader is linked with the case's highp twin's
 /// (`deqp_regress_invcse2_highp_0`, the same interface; the fragment shader
 /// and Mesa's fragment program are the same in both).
@@ -189,7 +209,7 @@ fn rsg_sconv12() {
 /// `shaders.struct.uniform.struct_array_fragment`: `uniform S s[3]` of
 /// `{ mediump float a; mediump int b; }` (fp32 member words narrowed alone).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn struct_array() {
     assert_matches("struct_array");
 }
@@ -197,7 +217,7 @@ fn struct_array() {
 /// `shaders.struct.uniform.nested_fragment`: a struct with a nested struct
 /// member (`int`, `vec2`) and an `int`.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn struct_nested() {
     assert_matches("struct_nested");
 }
@@ -206,7 +226,7 @@ fn struct_nested() {
 /// member; every uniform word is 0 (`--zero-uniforms`; site
 /// `nir_fs.rs:10335`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn struct_sampler() {
     assert_matches("struct_sampler");
 }
@@ -290,7 +310,7 @@ fn differences(name: &str, r: &mali_ref::Reference, pair: &mali_ref::Pair) -> Ve
 /// The contract of every `deqp_unifmp_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract_with("deqp_unifmp_", LOWERED, DIFFERS, |name| {
+    mali_ref::assert_contract_with("deqp_unifmp_", &lowered(), DIFFERS, |name| {
         let r = mali_ref::Reference::load(name);
         let short = name.strip_prefix("deqp_unifmp_").unwrap_or(name);
         mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| differences(short, &r, &pair))

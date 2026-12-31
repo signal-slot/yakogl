@@ -15,9 +15,10 @@
 //! `fs_struct_uniform` and `vs_mediump_struct` compile and are compared
 //! with those values, `vs_struct_uniform` compiles byte-equal.
 //!
-//! `vs_mat_uniform` compiles byte-equal ([`LOWERED`]); the ones that compile
-//! with other words than Mesa's are `#[ignore]`d in [`DIFFERS`]; the rest stay
-//! `#[ignore]`d. `contract` checks every `deqp_unif2_*` reference on disk
+//! `vs_mat_uniform` compiles byte-equal ([`LOWERED`]). On the old walks the
+//! ones that compile with other words than Mesa's are `#[ignore]`d in
+//! [`DIFFERS`] and the rest stay `#[ignore]`d; on the shader NIR path those
+//! are byte-equal too ([`SNIR_LOWERED`]) and their tests run. `contract` checks every `deqp_unif2_*` reference on disk
 //! (`mali_ref::assert_contract`): [`LOWERED`] stays byte-equal, [`DIFFERS`] and
 //! [`DIFFERS_DYNWRITE`] keep compiling, and every other one compiles or is
 //! refused as a gap, never a back-end defect or a panic. The lowering that
@@ -68,6 +69,18 @@ const DIFFERS: &[&str] = &["vs_bool_uniform"];
 /// arm, the first `arr[i] = ...` store of `vs_int_uniform`'s loop): Mesa
 /// keeps the mediump values at fp16 (vsunif V3), ours are fp32.
 const DIFFERS_DYNWRITE: &[&str] = &["vs_int_uniform"];
+
+/// The references the shader NIR path (`cfg(mali_snir)`, the default build)
+/// compiles byte-equal to Mesa's and the old walks do not: their tests run
+/// there and are ignored on the old walks, whose outcome the other lists and
+/// the test comments describe.
+const SNIR_LOWERED: &[&str] = &["vs_bool_uniform", "vs_int_uniform", "fs_other"];
+
+/// `LOWERED`, and [`SNIR_LOWERED`] with the shader NIR path.
+fn lowered() -> Vec<&'static str> {
+    let snir: &[&str] = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
+    [LOWERED, snir].concat()
+}
 
 #[test]
 fn vs_mat_uniform() {
@@ -186,11 +199,12 @@ fn vs_struct_uniform() {
     assert!(d.is_empty(), "deqp_unif2_vs_struct_uniform: {}", d[0]);
 }
 
-/// An ignored test per reference that compiles with other words than Mesa's.
+/// A test per reference that compiles with other words than Mesa's on the
+/// old walks, ignored there.
 macro_rules! differs {
     ($($name:ident),* $(,)?) => {$(
         #[test]
-        #[ignore = "differs: see DIFFERS"]
+        #[cfg_attr(not(mali_snir), ignore = "old walks: differs: see DIFFERS")]
         fn $name() {
             mali_ref::assert_matches(concat!("deqp_unif2_", stringify!($name)));
         }
@@ -200,11 +214,11 @@ macro_rules! differs {
 differs!(vs_bool_uniform);
 differs!(vs_int_uniform);
 
-/// An ignored test per refused reference: the byte-compare the lowering enables.
+/// A test per reference the old walks refuse, ignored there.
 macro_rules! refused {
     ($($name:ident),* $(,)?) => {$(
         #[test]
-        #[ignore = "refused as a gap; checked by contract"]
+        #[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
         fn $name() {
             mali_ref::assert_matches(concat!("deqp_unif2_", stringify!($name)));
         }
@@ -217,7 +231,7 @@ refused!(fs_other);
 /// compared with gl_ref.py's member values as the byte-equal tests are.
 #[test]
 fn contract() {
-    mali_ref::assert_contract_with("deqp_unif2_", LOWERED, &[DIFFERS, DIFFERS_DYNWRITE].concat(), |name| {
+    mali_ref::assert_contract_with("deqp_unif2_", &lowered(), &[DIFFERS, DIFFERS_DYNWRITE].concat(), |name| {
         let r = mali_ref::Reference::load(name);
         mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members(&r, &pair, true))
     });

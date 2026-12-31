@@ -20,9 +20,9 @@
 //! `contract` checks every `deqp_vlx_*` reference on disk
 //! (`mali_ref::assert_contract`): each of [`DIFFERS`] keeps compiling and every
 //! other one compiles or is refused as a gap, never a back-end defect or a
-//! panic. The ones a lowering takes are `#[ignore]`d `assert_matches` tests at
-//! the end. `vec_vec2_dynsubw_dlr` and `vec_vec4_dynsubw_dlr` (X2, a kept
-//! loop) are Mesa's words with the kept-loop cap's, compared word for word
+//! panic. The ones a lowering takes are `assert_matches` tests at the end,
+//! `#[ignore]`d on the old walks. `vec_vec2_dynsubw_dlr` and
+//! `vec_vec4_dynsubw_dlr` (X2, a kept loop) are Mesa's words with the kept-loop cap's, compared word for word
 //! by `tests/mali_vs_loopcarry16.rs`.
 //!
 //! ```text
@@ -55,10 +55,25 @@ const ITERATIONS: &[&str] = &[
 /// guarded uniform loads; ours is 22 words, see the note's section 4).
 const SHARED: &[&str] = &["deqp_vsloop2_struct_dyn_nested_array", "deqp_posvaryres_struct_unif_dloop"];
 
-/// References that compile to other words than Mesa's (Mesa's has the
-/// loop unrolled to a compare-and-select ladder in fp16; ours keeps a loop
-/// in fp32).
+/// References that the old walks compile to other words than Mesa's (Mesa's has the
+/// loop unrolled to a compare-and-select ladder in fp16; the old walks keep
+/// a loop in fp32).
 const DIFFERS: &[&str] = &["mat2_dynw_dlr", "mat4_dynw_dlr", "tmp_vec2_dynw_dlr", "tmp_vec3_dynw_dlr"];
+
+/// The references the shader NIR path (`cfg(mali_snir)`, the default build)
+/// compiles byte-equal to Mesa's and the old walks do not: their tests run
+/// there and are ignored on the old walks, whose outcome the other lists and
+/// the test comments describe.
+const SNIR_LOWERED: &[&str] = &[
+    "mat2_dynw_dlr",
+    "mat4_dynw_dlr",
+    "tmp_vec2_dynw_dlr",
+    "tmp_vec3_dynw_dlr",
+    "struct_local_dynamic_loop_assignment",
+    "struct_local_nested_dynamic_loop_assignment",
+    "struct_local_dynamic_loop_nested_struct_array",
+    "struct_local_dynamic_loop_struct_array",
+];
 
 /// The references of the `iterations` and shared cases exist.
 #[test]
@@ -72,13 +87,14 @@ fn references_listed() {
 /// The contract of every `deqp_vlx_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_vlx_", &[], DIFFERS);
+    let lowered: &[&str] = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
+    mali_ref::assert_contract("deqp_vlx_", lowered, DIFFERS);
 }
 
 macro_rules! lowered {
     ($($fn:ident => $name:literal, $why:literal;)*) => {$(
         #[test]
-        #[ignore = $why]
+        #[cfg_attr(not(mali_snir), ignore = $why)]
         fn $fn() {
             mali_ref::assert_matches(concat!("deqp_vlx_", $name));
         }
@@ -86,12 +102,12 @@ macro_rules! lowered {
 }
 
 lowered! {
-    m_mat2_dynw_dlr => "mat2_dynw_dlr", "ladder in fp16, no loop (mali-vlx-lowering.md X1)";
-    m_mat4_dynw_dlr => "mat4_dynw_dlr", "ladder in fp16, no loop (mali-vlx-lowering.md X1)";
-    m_tmp_vec2_dynw_dlr => "tmp_vec2_dynw_dlr", "ladder in fp16, no loop (mali-vlx-lowering.md X1)";
-    m_tmp_vec3_dynw_dlr => "tmp_vec3_dynw_dlr", "ladder in fp16, no loop (mali-vlx-lowering.md X1)";
-    m_struct_local_assignment => "struct_local_dynamic_loop_assignment", "kept loop of CSELs, constant-only lane (mali-vlx-lowering.md X3)";
-    m_struct_local_nested_assignment => "struct_local_nested_dynamic_loop_assignment", "kept loop of CSELs, constant-only lane (mali-vlx-lowering.md X3)";
-    m_struct_local_nested_array => "struct_local_dynamic_loop_nested_struct_array", "kept loop of MUXes (mali-vlx-lowering.md X4)";
-    m_struct_local_struct_array => "struct_local_dynamic_loop_struct_array", "unrolled, no loop (mali-vlx-lowering.md X5)";
+    m_mat2_dynw_dlr => "mat2_dynw_dlr", "old walks: ladder in fp16, no loop (mali-vlx-lowering.md X1)";
+    m_mat4_dynw_dlr => "mat4_dynw_dlr", "old walks: ladder in fp16, no loop (mali-vlx-lowering.md X1)";
+    m_tmp_vec2_dynw_dlr => "tmp_vec2_dynw_dlr", "old walks: ladder in fp16, no loop (mali-vlx-lowering.md X1)";
+    m_tmp_vec3_dynw_dlr => "tmp_vec3_dynw_dlr", "old walks: ladder in fp16, no loop (mali-vlx-lowering.md X1)";
+    m_struct_local_assignment => "struct_local_dynamic_loop_assignment", "old walks: kept loop of CSELs, constant-only lane (mali-vlx-lowering.md X3)";
+    m_struct_local_nested_assignment => "struct_local_nested_dynamic_loop_assignment", "old walks: kept loop of CSELs, constant-only lane (mali-vlx-lowering.md X3)";
+    m_struct_local_nested_array => "struct_local_dynamic_loop_nested_struct_array", "old walks: kept loop of MUXes (mali-vlx-lowering.md X4)";
+    m_struct_local_struct_array => "struct_local_dynamic_loop_struct_array", "old walks: unrolled, no loop (mali-vlx-lowering.md X5)";
 }

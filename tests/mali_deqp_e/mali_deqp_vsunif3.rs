@@ -22,8 +22,9 @@
 //! its path or not: mod.rs, nir.rs `vs_is_member32`): `struct_arr_dynidx`
 //! now compiles but differs ([`DIFFERS`]; the first difference is in its
 //! test's comment), as `deqp_vsunif_struct_dynidx` does: Mesa addresses the
-//! struct array with `LD_PKA` where ours is a select tree. `contract` checks
-//! every `deqp_vsunif3_*` reference on disk (`mali_ref::assert_contract`):
+//! struct array with `LD_PKA` where ours is a select tree. That is the old
+//! walks'; the shader NIR path is byte-equal ([`SNIR_LOWERED`]).
+//! `contract` checks every `deqp_vsunif3_*` reference on disk (`mali_ref::assert_contract`):
 //! each of [`MATCHED`] stays byte-equal, each of [`DIFFERS`] keeps compiling,
 //! and every other one compiles or is refused as a gap, never a back-end
 //! defect or a panic.
@@ -34,25 +35,46 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 use crate::mali_ref;
 
-/// The references the lowering makes byte-equal. None yet.
+/// The references the old walks make byte-equal. None yet.
 const MATCHED: &[&str] = &[];
 
-/// The references that compile with other words than Mesa's.
+/// The references that the old walks compile with other words than Mesa's.
 const DIFFERS: &[&str] = &["struct_arr_dynidx"];
+
+/// The references the shader NIR path (`cfg(mali_snir)`, the default build)
+/// compiles byte-equal to Mesa's and the old walks do not: their tests run
+/// there and are ignored on the old walks, whose outcome the other lists and
+/// the test comments describe.
+const SNIR_LOWERED: &[&str] = &["struct_arr_dynidx"];
+
+/// The outcome of a reference whose draw set its struct members
+/// (`--uniform-values`, not in `mali_ref::STRUCT_VALUES`): its FAU words are
+/// compared with the members' values.
+fn outcome(name: &str) -> mali_ref::Outcome {
+    let r = mali_ref::Reference::load(name);
+    mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members_but_cap(&r, &pair, true))
+}
 
 /// The contract of every `deqp_vsunif3_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_vsunif3_", MATCHED, DIFFERS);
+    let snir: &[&str] = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
+    mali_ref::assert_contract_with("deqp_vsunif3_", &[MATCHED, snir].concat(), DIFFERS, outcome);
 }
 
-/// Compiles. `vs.position` differs in its FAU words alone. The first
+/// On the old walks: compiles, `vs.position` differs in its FAU words alone.
+/// The first
 /// differing instruction of `vs.varying` is `[0]`: ours `IADD_IMM.i32` of
 /// an index and an `ICMP_OR.u32.eq` / `CSEL.u32.eq` select tree over the
 /// struct array's words, Mesa's `IMUL.i32` / `LSHIFT_OR.i32` / `IADD`
 /// addressing and `LD_PKA.i32`. The varying is 122 words ours, 100 Mesa's.
 #[test]
-#[ignore = "compiles but differs: vs.varying instruction 0 (a select tree against Mesa's IMUL / LSHIFT_OR addressing and LD_PKA)"]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "old walks: compiles but differs: vs.varying instruction 0 (a select tree against Mesa's IMUL / LSHIFT_OR addressing and LD_PKA)"
+)]
 fn struct_arr_dynidx() {
-    mali_ref::assert_matches("deqp_vsunif3_struct_arr_dynidx");
+    let name = "deqp_vsunif3_struct_arr_dynidx";
+    let d = outcome(name).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
+    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
 }

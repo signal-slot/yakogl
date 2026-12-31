@@ -40,6 +40,11 @@
 //! or a panic; the lowering removes the `ignore` and adds the reference to
 //! `MATCHED`.
 //!
+//! On the shader NIR path (`cfg(mali_snir)`, the default build)
+//! [`SNIR_LOWERED`] are byte-equal too and their tests run; the refusals,
+//! differences and ignored tests described here and below are the old
+//! walks'.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_e mali_deqp_texmisc::
 //! ```
@@ -85,13 +90,17 @@ fn texmisc_tv_rnd_2d() {
 /// (`vertex_words_lowered`); its fragment shader's cube look-up through the
 /// sampler array's second element refuses the pair.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
+#[cfg_attr(
+    all(mali_snir, feature = "report-es2"),
+    ignore = "a build that reports ES 2.0 compiles the cube look-up of this vertex shader with other words than the ES 3.0 build's, whose reference this test pins; the ES 3.0 rows pin it"
+)]
 fn texmisc_tv_rnd_cube_array() {
     mali_ref::assert_matches("deqp_texmisc_tv_rnd_cube_array");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn texmisc_tk_rnd_proj_swizzle() {
     mali_ref::assert_matches("deqp_texmisc_tk_rnd_proj_swizzle");
 }
@@ -103,15 +112,18 @@ fn texmisc_tk_rnd_proj_sum() {
     mali_ref::assert_matches("deqp_texmisc_tk_rnd_proj_sum");
 }
 
-/// `texture2D(a, b * b, gl_FragColor.y)`, the bias a constant sum. It
-/// compiles since fix-tex-2d-computed (the coordinate's product,
+/// `texture2D(a, b * b, gl_FragColor.y)`, the bias a constant sum. The old
+/// walks compile it since fix-tex-2d-computed (the coordinate's product,
 /// lanes.rs `varying_coord_rnd`) with two differences from Mesa, neither
 /// in the look-up: the load is `.v2` where Mesa's is `.v4` (the varyings
 /// `e` and `h`, read only by lanes NIR drops, stay in Mesa's packed slot),
 /// and the bias word is `0x1cd` where Mesa's is `0x1cc` (the front end
 /// rounds `-3.7` to fp16 before the constant sum, Mesa after it).
 #[test]
-#[ignore = "compiles with other words than Mesa's (the load's width, the folded bias word); checked by contract"]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "old walks: compiles with other words than Mesa's (the load's width, the folded bias word); checked by contract"
+)]
 fn texmisc_tk_rnd_bias_fragcolor() {
     mali_ref::assert_matches("deqp_texmisc_tk_rnd_bias_fragcolor");
 }
@@ -120,7 +132,7 @@ fn texmisc_tk_rnd_bias_fragcolor() {
 /// #387 mali-train-3c, mixprec2 M2-3: nir_fs.rs `replaced_stores`); the
 /// colour's own form is next.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn texmisc_tk_rnd_bias_two() {
     mali_ref::assert_matches("deqp_texmisc_tk_rnd_bias_two");
 }
@@ -153,7 +165,7 @@ fn texmisc_fcm_ivec2_to_vec2() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: compiles with other words than Mesa's; checked by contract")]
 fn texmisc_fcm_int_bool_to_vec2() {
     mali_ref::assert_matches("deqp_texmisc_fcm_int_bool_to_vec2");
 }
@@ -169,7 +181,7 @@ fn texmisc_fcm_rnd_int_lanes() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn texmisc_fcm_eval_order() {
     mali_ref::assert_matches("deqp_texmisc_fcm_eval_order");
 }
@@ -190,6 +202,25 @@ const MATCHED: &[&str] = &[
     "deqp_texmisc_tk_rnd_proj_sum",
 ];
 
+/// The references the shader NIR path (`cfg(mali_snir)`, the default build)
+/// compiles byte-equal to Mesa's and the old walks do not: their tests run
+/// there and are ignored on the old walks, whose outcome the other lists and
+/// the test comments describe.
+const SNIR_LOWERED: &[&str] = &[
+    "deqp_texmisc_tv_rnd_cube_array",
+    "deqp_texmisc_tk_rnd_proj_swizzle",
+    "deqp_texmisc_tk_rnd_bias_fragcolor",
+    "deqp_texmisc_tk_rnd_bias_two",
+    "deqp_texmisc_fcm_int_bool_to_vec2",
+    "deqp_texmisc_fcm_eval_order",
+];
+
+/// `MATCHED`, and [`SNIR_LOWERED`] with the shader NIR path.
+fn lowered() -> Vec<&'static str> {
+    let snir: &[&str] = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
+    [MATCHED, snir].concat()
+}
+
 /// The references whose vertex shader a lowering step made byte-equal while
 /// the pair is still refused by its fragment shader: their
 /// vertex regions are compared with the vertex shader linked to
@@ -201,12 +232,14 @@ const VS_LOWERED: &[&str] = &[/* mali-train-5h-v, TV1c (TV-R2) */ "deqp_texmisc_
 const PASS_FS: &str = "varying mediump float v_vtxOut;\nvoid main()\n{\n    gl_FragColor = vec4(v_vtxOut);\n}\n";
 
 /// The contract of every `deqp_texmisc_*` reference (`mali_ref::assert_contract`).
-/// A build that reports ES 2.0 compiles `tv_cube_compare`'s cube look-up
-/// with other words (`texmisc_tv_cube_compare`): there it only compiles.
+/// A build that reports ES 2.0 compiles the cube look-ups of
+/// `tv_cube_compare` and `tv_rnd_cube_array` with other words
+/// (`texmisc_tv_cube_compare`): there they only compile.
 #[test]
 fn contract() {
-    let es2_words = |n: &&str| cfg!(feature = "report-es2") && *n == "deqp_texmisc_tv_cube_compare";
-    let (differs, lowered): (Vec<&str>, Vec<&str>) = MATCHED.iter().copied().partition(es2_words);
+    let cube = ["deqp_texmisc_tv_cube_compare", "deqp_texmisc_tv_rnd_cube_array"];
+    let es2_words = |n: &&str| cfg!(feature = "report-es2") && cube.contains(n);
+    let (differs, lowered): (Vec<&str>, Vec<&str>) = lowered().into_iter().partition(es2_words);
     mali_ref::assert_contract("deqp_texmisc_", &lowered, &differs);
 }
 

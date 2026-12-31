@@ -40,10 +40,11 @@
 //! loop references stopped at the constant-product text. The scalar chain
 //! `coords = coords * 0.5` is now fp16 with each pass's constants folded
 //! (nir.rs `vs_chain16`, `docs/notes/mali-deqp-constop.md` section 17):
-//! `mixloop_tmp_array` and `mixloop_varying_array` are byte-equal,
+//! on the old walks `mixloop_tmp_array` and `mixloop_varying_array` are byte-equal,
 //! `dynloop_tmp_array` compiles with its read loop kept ([`DIFFERS`]),
 //! `dynloop_varying_array` stops in its fragment shader, and the two
-//! swizzled vector chains stop at the constant product.
+//! swizzled vector chains stop at the constant product. On the shader NIR
+//! path those four are byte-equal too ([`SNIR_LOWERED`]).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_e mali_deqp_vsconst::
@@ -56,6 +57,19 @@ use crate::mali_ref;
 /// (nir.rs `vs_chain16`; docs/notes/mali-deqp-constop.md section 17).
 const MATCHED: &[&str] = &["fsdiv_highp_mat2", "fsdiv_highp_mat3", "mixloop_tmp_array", "mixloop_varying_array"];
 
+/// The references the shader NIR path (`cfg(mali_snir)`, the default build)
+/// compiles byte-equal to Mesa's and the old walks do not: their tests run
+/// there and are ignored on the old walks, whose outcome the other lists and
+/// the test comments describe.
+const SNIR_LOWERED: &[&str] =
+    &["dynloop_matrix_subscript", "dynloop_tmp_array", "dynloop_varying_array", "mixloop_vector_subscript"];
+
+/// `MATCHED`, and [`SNIR_LOWERED`] with the shader NIR path.
+fn lowered() -> Vec<&'static str> {
+    let snir: &[&str] = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
+    [MATCHED, snir].concat()
+}
+
 /// The references that compile with other words than Mesa's:
 /// `dynloop_tmp_array` keeps its read loop to `ui_four`, which Mesa
 /// unrolls by the trip count it guesses from `arr[4]` (a loop lowering's).
@@ -66,7 +80,10 @@ const DIFFERS: &[&str] = &["dynloop_tmp_array"];
 /// against `ui_four` (FAU u5.w1) and one `MUX.v2i16` per element; the
 /// unwritten element is `nir_opt_undef`'s NaN, fp16 `0x7e00` in u6.w1.
 #[test]
-#[ignore = "differs: the read loop to ui_four is kept, Mesa unrolls it by its guessed trip count"]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "old walks: differs: the read loop to ui_four is kept, Mesa unrolls it by its guessed trip count"
+)]
 fn dynloop_tmp_array() {
     mali_ref::assert_matches("deqp_vsconst_dynloop_tmp_array");
 }
@@ -75,13 +92,13 @@ fn dynloop_tmp_array() {
 /// sums them under four `ICMP_OR.s32.lt` of `ui_four` (FAU u2.w0) with fp16
 /// NaN `0x7e00` for the unwritten one.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn dynloop_varying_array() {
     mali_ref::assert_matches("deqp_vsconst_dynloop_varying_array");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn dynloop_matrix_subscript() {
     mali_ref::assert_matches("deqp_vsconst_dynloop_matrix_subscript");
 }
@@ -103,7 +120,7 @@ fn mixloop_varying_array() {
 /// access to guess a trip count from, so the read loop to `ui_two` stays
 /// (`BRANCHZ.reconverge ... offset:-7`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn mixloop_vector_subscript() {
     mali_ref::assert_matches("deqp_vsconst_mixloop_vector_subscript");
 }
@@ -127,5 +144,5 @@ fn fsdiv_highp_mat3() {
 /// The contract of every `deqp_vsconst_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_vsconst_", MATCHED, DIFFERS);
+    mali_ref::assert_contract("deqp_vsconst_", &lowered(), DIFFERS);
 }
