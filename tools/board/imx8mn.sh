@@ -1169,8 +1169,9 @@ PW_ASKED = re.compile(rb"[Pp]assword[:] ?$")
 AUTOBOOT = re.compile(rb"Hit any key to stop autoboot")
 SPL = re.compile(rb"U-Boot SPL ")
 # a whole line of the jog image; "jog: full U-Boot" is the small U-Boot going on
-# to the full one, not the image
-JOG = re.compile(rb"^jog:(?! full U-Boot)[^\r\n]*[\r\n]", re.M)
+# to the full one and "jog: stopped" the full U-Boot's answer to a key that
+# stopped its autoboot (its prompt follows), neither the image
+JOG = re.compile(rb"^jog:(?! full U-Boot| stopped[\r\n])[^\r\n]*[\r\n]", re.M)
 READY = re.compile(rb"Ready for binary \(ymodem\) download[^\n]*\n")
 TOTAL = re.compile(rb"## Total Size\s*= 0x[0-9a-fA-F]+ = (\d+) Bytes")
 CRC = re.compile(rb"==> ([0-9a-fA-F]{8})")
