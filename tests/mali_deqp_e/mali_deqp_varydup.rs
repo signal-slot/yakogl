@@ -20,6 +20,11 @@
 //! checks every file and the fragment word count the note quotes
 //! ([`FS_WORDS`]).
 //!
+//! On the shader NIR path (`cfg(mali_snir)`, the default build)
+//! [`SNIR_LOWERED`] are byte-equal too and their tests run; the refusals,
+//! differences and ignored tests described here and below are the old
+//! walks'.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_e mali_deqp_varydup::
 //! ```
@@ -31,6 +36,18 @@ use crate::mali_ref;
 /// `const_cf` since its constant float `if`-conditions fold before the
 /// walks (issue #11309, cfdead.rs through `nir::fold_f32`).
 const LOWERED: &[&str] = &["const_cf"];
+
+/// The references the shader NIR path (`cfg(mali_snir)`, the default build)
+/// compiles byte-equal to Mesa's and the old walks do not: their tests run
+/// there and are ignored on the old walks, whose outcome the other lists and
+/// the test comments describe.
+const SNIR_LOWERED: &[&str] = &["attrnum_dead_output"];
+
+/// `LOWERED`, and [`SNIR_LOWERED`] with the shader NIR path.
+fn lowered() -> Vec<&'static str> {
+    let snir: &[&str] = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
+    [LOWERED, snir].concat()
+}
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
@@ -53,7 +70,7 @@ fn attrnum_dead_global() {
 /// 0, 0)`: every lane a constant; `h`, `g`, `d` (and the uniform `e`) are
 /// read only by the overwritten writes.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: compiles with other words than Mesa's; checked by contract")]
 fn attrnum_dead_output() {
     mali_ref::assert_matches("deqp_varydup_attrnum_dead_output");
 }
@@ -137,5 +154,5 @@ fn references_parse() {
 /// The contract of every `deqp_varydup_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_varydup_", LOWERED, DIFFERS);
+    mali_ref::assert_contract("deqp_varydup_", &lowered(), DIFFERS);
 }

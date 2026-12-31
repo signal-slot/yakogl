@@ -22,6 +22,11 @@
 //! | `rcp0_atan`: `atan` of a zero lane at mediump; a 16-bit `frcp` of 0.0 reaches the fold | 3 (`shaders.random.trigonometric.fragment.{3,10}`, `all_features.fragment.40`) | Fail | FS, `nir_fs.rs:1400` (`fold_rcp16`, a zero operand) | existing: `deqp_constres_cfd_trig_fragment_3` (fragment.3) and `deqp_constres_cfd_allfeat_fragment_40` (fragment.40), byte-equal programs and words. New: `rcp0_atan_zero`, `rcp0_atan_vec4_lanes` (minimal pairs) and `rcp0_atan_uniform` (fragment.10, which no reference held) |
 //! | `log2`, `log`, `pow`, `atan` of constants | 16 | Fail | FS, `nir.rs:2460` (the constant arm's `Fsin..Fddy` refusal) | covered: `deqp_cfold2_const_call_transcendental_{log2,pow,atan}` |
 //!
+//! On the shader NIR path (`cfg(mali_snir)`, the default build)
+//! [`SNIR_LOWERED`] are byte-equal too and their tests run; the refusals,
+//! differences and ignored tests described here and below are the old
+//! walks'.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_e mali_deqp_vsconst2::
 //! ```
@@ -33,10 +38,22 @@ use crate::mali_ref;
 /// fix-fs-constbuiltin, nir_fs/fold.rs `fold_sign`).
 const MATCHED: &[&str] = &["deqp_vsconst2_rcp0_atan_vec4_lanes", "deqp_vsconst2_rcp0_atan_zero"];
 
+/// The references the shader NIR path (`cfg(mali_snir)`, the default build)
+/// compiles byte-equal to Mesa's and the old walks do not: their tests run
+/// there and are ignored on the old walks, whose outcome the other lists and
+/// the test comments describe.
+const SNIR_LOWERED: &[&str] = &["rcp0_atan_uniform"];
+
+/// `MATCHED`, and [`SNIR_LOWERED`] with the shader NIR path.
+fn lowered() -> Vec<&'static str> {
+    let snir: &[&str] = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
+    [MATCHED, snir].concat()
+}
+
 /// The contract of every `deqp_vsconst2_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_vsconst2_", MATCHED, &[]);
+    mali_ref::assert_contract("deqp_vsconst2_", &lowered(), &[]);
 }
 
 /// `atan(0.0)` alone in a mediump colour lane: a 16-bit `frcp` of 0.0 reaches
@@ -57,7 +74,7 @@ fn rcp0_atan_vec4_lanes() {
 /// `shaders.random.trigonometric.fragment.10`: the zero is a constant
 /// `atan(float(false))` beside `atan(a.ragb)` of a uniform.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn rcp0_atan_uniform() {
     mali_ref::assert_matches("deqp_vsconst2_rcp0_atan_uniform");
 }

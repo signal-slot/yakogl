@@ -21,6 +21,11 @@
 //! `references_parse` checks every file and the line of Mesa's disassembly
 //! that decides each form ([`MESA_WORDS`]).
 //!
+//! On the shader NIR path (`cfg(mali_snir)`, the default build)
+//! [`SNIR_LOWERED`] are byte-equal too and their tests run; the refusals,
+//! differences and ignored tests described here and below are the old
+//! walks'.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_e mali_deqp_texlook::
 //! ```
@@ -59,12 +64,18 @@ const LOWERED: &[&str] = &[
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
 
-/// Every ignored reference with the `MaliError` message that refused it
-/// when written (printed only).
+/// Every reference ignored on the old walks with the `MaliError` message
+/// that refused it when written (printed only).
 const REFUSED: &[(&str, &str)] = &[("rnd_cube10", TEXT_COORD), ("rnd_proj98", TEXT_COORD)];
 
 const TEXT_COORD: &str =
     "Valhall: a texture coordinate other than a vec2 varying read whole or two constants is not lowered yet";
+
+/// The references the shader NIR path (`cfg(mali_snir)`, the default build)
+/// compiles byte-equal to Mesa's and the old walks do not: their tests run
+/// there and are ignored on the old walks, whose outcome the other lists and
+/// the test comments describe.
+const SNIR_LOWERED: &[&str] = &["rnd_cube10", "rnd_proj98"];
 
 /// Per reference: the region, one line of Mesa's disassembly that decides
 /// the form and how often it stands there.
@@ -121,7 +132,7 @@ fn rnd_cube0() {
 
 /// `textureCube(a, c - b)` of a computed `c` (`shaders.random.texture.fragment.10`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused; pinned by refusals_pinned")]
 fn rnd_cube10() {
     mali_ref::assert_matches("deqp_texlook_rnd_cube10");
 }
@@ -140,7 +151,7 @@ fn rnd_cube92() {
 
 /// `texture2DProj(a, vec3(false, int(c), b))` (`shaders.random.texture.fragment.98`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused; pinned by refusals_pinned")]
 fn rnd_proj98() {
     mali_ref::assert_matches("deqp_texlook_rnd_proj98");
 }
@@ -253,7 +264,8 @@ fn references_parse() {
 /// words, each of [`DIFFERS`] may compile to other words too
 /// (`mali_ref::unlowered_change`, the text printed), each of [`LOWERED`] is
 /// byte-equal, and the three
-/// lists cover every `deqp_texlook_*` reference on disk.
+/// lists cover every `deqp_texlook_*` reference on disk. With the shader NIR
+/// path each of [`SNIR_LOWERED`] is byte-equal too.
 #[test]
 fn refusals_pinned() {
     let on_disk = on_disk();
@@ -262,7 +274,8 @@ fn refusals_pinned() {
     assert_eq!(on_disk, listed, "a deqp_texlook_* reference has no outcome here");
     let mut changed = Vec::new();
     /* a refused reference is a gap's: refused as one, or compiling (printed) */
-    for (name, refused) in REFUSED {
+    let snir: &[&str] = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
+    for (name, refused) in REFUSED.iter().filter(|(n, _)| !snir.contains(n)) {
         let name = format!("deqp_texlook_{name}");
         changed.extend(mali_ref::unlowered_change(&name, &mali_ref::outcome(&name), mali_ref::Product::Equal, refused));
     }
@@ -270,7 +283,7 @@ fn refusals_pinned() {
         let name = format!("deqp_texlook_{name}");
         changed.extend(mali_ref::unlowered_change(&name, &mali_ref::outcome(&name), mali_ref::Product::Differs, ""));
     }
-    for name in LOWERED {
+    for name in LOWERED.iter().chain(snir) {
         let r = mali_ref::Reference::load(&format!("deqp_texlook_{name}"));
         match mali_ref::compile_pair(&r.vs, &r.fs) {
             Ok(pair) => {

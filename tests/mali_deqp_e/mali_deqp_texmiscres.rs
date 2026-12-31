@@ -22,6 +22,11 @@
 //! `#[ignore]` and updates the note. `references_parse` checks every file and
 //! the fragment word count the note quotes ([`FS_WORDS`]).
 //!
+//! On the shader NIR path (`cfg(mali_snir)`, the default build)
+//! [`SNIR_LOWERED`] are byte-equal too and their tests run; the refusals,
+//! differences and ignored tests described here and below are the old
+//! walks'.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_e mali_deqp_texmiscres::
 //! ```
@@ -61,6 +66,44 @@ const DIFFERS: &[&str] = &[
      * that Mesa's link removes (it does so with no bias too) */
     "fcm_rnd_cube_bias_neg",
 ];
+
+/// The references the shader NIR path (`cfg(mali_snir)`, the default build)
+/// compiles byte-equal to Mesa's and the old walks do not: their tests run
+/// there and are ignored on the old walks, whose outcome the other lists and
+/// the test comments describe.
+const SNIR_LOWERED: &[&str] = &[
+    "fcm_bool_ivec2_to_vec3",
+    "fcm_int_to_mat3",
+    "fcm_int_to_mat4",
+    "fcm_rnd_cmp_ops",
+    "fcm_rnd_cube_bias_neg",
+    "fcm_rnd_exp_int_lanes",
+    "tk_allf_proj_atan",
+    "tk_rnd_cube_bias_dead2d",
+    "tk_rnd_proj_bias_comp",
+    "tk_rnd_proj_mul",
+    "tk_rnd_proj_sub_int",
+    "tv_rnd_2d_ivec",
+    "tv_rnd_cube_ivec2",
+    "tv_rnd_cube_mixed",
+];
+
+/// `LOWERED`, and [`SNIR_LOWERED`] with the shader NIR path.
+fn lowered() -> Vec<&'static str> {
+    let snir: &[&str] = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
+    [LOWERED, snir].concat()
+}
+
+/// [`mali_ref::outcome`], and for `tv_rnd_cube_mixed`, whose draw set its
+/// struct members (`--uniform-values`) and which is not in
+/// `mali_ref::STRUCT_VALUES`, compared with the members' values.
+fn outcome(name: &str) -> mali_ref::Outcome {
+    if name != "deqp_texmiscres_tv_rnd_cube_mixed" {
+        return mali_ref::outcome(name);
+    }
+    let r = mali_ref::Reference::load(name);
+    mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members_but_cap(&r, &pair, true))
+}
 
 /// The references whose vertex shader a lowering step made byte-equal while
 /// the pair is still refused by its fragment shader: their
@@ -114,21 +157,21 @@ const FS_WORDS: &[(&str, usize)] = &[
 
 /// `shaders.conversions.vector_combine.bool_ivec2_to_vec3_fragment`: a three-lane fp16 harness of a bool lane and two `ftrunc` lanes (step 2, width 3).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: compiles with other words than Mesa's; checked by contract")]
 fn fcm_bool_ivec2_to_vec3() {
     mali_ref::assert_matches("deqp_texmiscres_fcm_bool_ivec2_to_vec3");
 }
 
 /// `shaders.conversions.scalar_to_matrix.int_to_mat3_fragment`: `mat3(int)`, the `ftrunc` lane beside zero halves, the column distances joined by `FMAX.v2f16` (step 2, width 3).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: compiles with other words than Mesa's; checked by contract")]
 fn fcm_int_to_mat3() {
     mali_ref::assert_matches("deqp_texmiscres_fcm_int_to_mat3");
 }
 
 /// `shaders.conversions.scalar_to_matrix.int_to_mat4_fragment`: `mat4(int)`, refused at the pair arm with no texel or narrowed operand (`nir_fs.rs:3951`; step 2).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: compiles with other words than Mesa's; checked by contract")]
 fn fcm_int_to_mat4() {
     mali_ref::assert_matches("deqp_texmiscres_fcm_int_to_mat4");
 }
@@ -147,7 +190,7 @@ fn fcm_ivec4_to_vec4() {
 
 /// `shaders.random.comparison_ops.fragment.26`: no int word left in Mesa's program, a pair of uniform halves (`nir_fs.rs:3951`; step 6; `scalar_conversion.{fragment,combined}.26` have the same Mesa words).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn fcm_rnd_cmp_ops() {
     mali_ref::assert_matches("deqp_texmiscres_fcm_rnd_cmp_ops");
 }
@@ -160,7 +203,7 @@ fn fcm_rnd_conv_const() {
 
 /// `shaders.random.texture.fragment.37`: a lone fp16 `Fneg` (`nir_fs.rs:4015`) before a cube look-up with a computed bias (step 6, then step 5). Compiles since fix-tex-bias; its vertex shader keeps a varying Mesa's link removes ([`DIFFERS`]).
 #[test]
-#[ignore = "compiles with other vertex words than Mesa's; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: compiles with other vertex words than Mesa's; checked by contract")]
 fn fcm_rnd_cube_bias_neg() {
     mali_ref::assert_matches("deqp_texmiscres_fcm_rnd_cube_bias_neg");
 }
@@ -210,14 +253,14 @@ fn tk_rnd_cube_bias_const() {
 
 /// `shaders.random.texture.fragment.139`: a dead 2D projection with bias, then a cube look-up of a computed direction and bias (step 5).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn tk_rnd_cube_bias_dead2d() {
     mali_ref::assert_matches("deqp_texmiscres_tk_rnd_cube_bias_dead2d");
 }
 
 /// `shaders.random.texture.fragment.76`: `texture2DProj(a, e - vec3(d, b, c), b - -8.25)`, computed coordinate and bias (step 4).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn tk_rnd_proj_bias_comp() {
     mali_ref::assert_matches("deqp_texmiscres_tk_rnd_proj_bias_comp");
 }
@@ -236,42 +279,52 @@ fn tk_rnd_proj_const_lane() {
 
 /// `shaders.random.texture.fragment.119`: `texture2DProj(a, vec3(e, d, c) * b)` with an int lane, fp32 products (step 3).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn tk_rnd_proj_mul() {
     mali_ref::assert_matches("deqp_texmiscres_tk_rnd_proj_mul");
 }
 
 /// `uniform_api.random.55`: one 2D `compare_vec4` beside `ivec4`, `ivec3` and `ivec2` `==` compares, Mesa's `ICMP_OR`/`ICMP_AND` chain joined to the fp16 texel compare (step 1, TV-R4). Its vertex shader is byte-equal since TV1 (`vertex_words_lowered`); the fragment shader's `gl_FragColor` lane refuses the pair.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn tv_rnd_2d_ivec() {
     mali_ref::assert_matches("deqp_texmiscres_tv_rnd_2d_ivec");
 }
 
 /// `uniform_api.random.96`: one cube `compare_vec4` at the constant direction beside an `ivec2` `==` and a float compare (step 1, TV1c, TV-R4). Its vertex shader is byte-equal since TV1c (`vertex_words_lowered`); the fragment shader's `gl_FragColor` lanes refuse the pair.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
+#[cfg_attr(
+    all(mali_snir, feature = "report-es2"),
+    ignore = "a build that reports ES 2.0 compiles the cube look-up of this vertex shader with other words than the ES 3.0 build's, whose reference this test pins; the ES 3.0 rows pin it"
+)]
 fn tv_rnd_cube_ivec2() {
     mali_ref::assert_matches("deqp_texmiscres_tv_rnd_cube_ivec2");
 }
 
 /// `uniform_api.random.6`: the cube `compare_vec4` harness joined with int, bvec4, vec3 and struct mat4 uniform compares (step 1). Past its texels since TV1c; its uniform compares refuse the vertex shader (`IntValue`, with or without the look-up).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: compiles with other words than Mesa's; checked by contract")]
+#[cfg_attr(
+    all(mali_snir, feature = "report-es2"),
+    ignore = "a build that reports ES 2.0 compiles the cube look-up of this vertex shader with other words than the ES 3.0 build's, whose reference this test pins; the ES 3.0 rows pin it"
+)]
 fn tv_rnd_cube_mixed() {
-    mali_ref::assert_matches("deqp_texmiscres_tv_rnd_cube_mixed");
+    let name = "deqp_texmiscres_tv_rnd_cube_mixed";
+    let d = outcome(name).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
+    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
 }
 
 /// `shaders.random.texture.fragment.45`: `texture2DProj(a, vec3(e, d, c) - vec3(-3.25, true, b))`, fp32 differences beside an int uniform lane and a constant lane (step 3, computed coordinate).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn tk_rnd_proj_sub_int() {
     mali_ref::assert_matches("deqp_texmiscres_tk_rnd_proj_sub_int");
 }
 
 /// `shaders.random.all_features.fragment.74`: `atan(texture2DProj(a, b))`, the projection of a varying read whole and Mesa's fp16 `atan` kernel on the four texel lanes (step 3, then the arithmetic family's `atan`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn tk_allf_proj_atan() {
     mali_ref::assert_matches("deqp_texmiscres_tk_allf_proj_atan");
 }
@@ -285,7 +338,7 @@ fn tk_rnd_bias_sum_dead_cubes() {
 
 /// `shaders.random.exponential.fragment.15`: `exp` of a vec4 of two `ftrunc` lanes and two zeros, refused at `alu16`'s catch-all (`Fexp2`, 4 lanes); Mesa's fp32 `FEXP` kernel per lane between fp16 words (TM2).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn fcm_rnd_exp_int_lanes() {
     mali_ref::assert_matches("deqp_texmiscres_fcm_rnd_exp_int_lanes");
 }
@@ -369,9 +422,14 @@ fn vertex_words_lowered() {
 }
 
 /// The contract of every `deqp_texmiscres_*` reference (`mali_ref::assert_contract`).
+/// A build that reports ES 2.0 compiles the cube look-ups of the two
+/// `tv_rnd_cube_*` vertex shaders with other words: there they only compile.
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_texmiscres_", LOWERED, DIFFERS);
+    let cube = ["tv_rnd_cube_ivec2", "tv_rnd_cube_mixed"];
+    let es2_words = |n: &&str| cfg!(feature = "report-es2") && cube.contains(n);
+    let (es2_differs, lowered): (Vec<&str>, Vec<&str>) = lowered().into_iter().partition(es2_words);
+    mali_ref::assert_contract_with("deqp_texmiscres_", &lowered, &[DIFFERS, &es2_differs].concat(), outcome);
 }
 
 /* ---- fix-tex-bias: the references `tools/mali/testdata/deqp_texbias_*` ---- */
@@ -399,9 +457,21 @@ fn texbias_tk_rnd_proj_const_sat() {
     mali_ref::assert_matches("deqp_texbias_tk_rnd_proj_const_sat");
 }
 
+/// The references the shader NIR path (`cfg(mali_snir)`, the default build)
+/// compiles byte-equal to Mesa's and the old walks do not: their tests run
+/// there and are ignored on the old walks, whose outcome the other lists and
+/// the test comments describe.
+const TEXBIAS_SNIR_LOWERED: &[&str] = &["tk_rnd_2d_sum_shared"];
+
+/// `TEXBIAS_LOWERED`, and [`TEXBIAS_SNIR_LOWERED`] with the shader NIR path.
+fn texbias_lowered() -> Vec<&'static str> {
+    let snir: &[&str] = if cfg!(mali_snir) { TEXBIAS_SNIR_LOWERED } else { &[] };
+    [TEXBIAS_LOWERED, snir].concat()
+}
+
 /// `shaders.random.texture.fragment.84`: `texture2D(a, d, float(c) + b)`, the fp16 bias `19.0 + b` of a lane in the coordinate's own `.v3` load; refused as `TexCoordShared` (the coordinate's load holds a converted lane).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn texbias_tk_rnd_2d_sum_shared() {
     mali_ref::assert_matches("deqp_texbias_tk_rnd_2d_sum_shared");
 }
@@ -409,7 +479,7 @@ fn texbias_tk_rnd_2d_sum_shared() {
 /// The contract of every `deqp_texbias_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn texbias_contract() {
-    mali_ref::assert_contract("deqp_texbias_", TEXBIAS_LOWERED, &[]);
+    mali_ref::assert_contract("deqp_texbias_", &texbias_lowered(), &[]);
 }
 
 /* ---- fix-tex-2d-computed: the references `tools/mali/testdata/deqp_tex2dc_*` ---- */
@@ -430,10 +500,20 @@ const TEX2DC_LOWERED: &[&str] = &[
 ];
 
 /// The `deqp_tex2dc_*` references that compile with other words than
-/// Mesa's: `rnd_prod_bias_lane`'s fragment shader is byte-equal
+/// Mesa's on the old walks: `rnd_prod_bias_lane`'s fragment shader is byte-equal
 /// (`tex2dc_rnd_prod_bias_lane_fragment`); its vertex shader still stores
 /// the varying `c` that Mesa's link removes (as `fcm_rnd_cube_bias_neg`'s).
 const TEX2DC_DIFFERS: &[&str] = &["rnd_prod_bias_lane"];
+
+/// Byte-equal in both stages on the shader NIR path; the old walks differ
+/// in the vertex shader ([`TEX2DC_DIFFERS`]).
+const TEX2DC_SNIR_LOWERED: &[&str] = &["rnd_prod_bias_lane"];
+
+/// `TEX2DC_LOWERED`, and [`TEX2DC_SNIR_LOWERED`] with the shader NIR path.
+fn tex2dc_lowered() -> Vec<&'static str> {
+    let snir: &[&str] = if cfg!(mali_snir) { TEX2DC_SNIR_LOWERED } else { &[] };
+    [TEX2DC_LOWERED, snir].concat()
+}
 
 /// `shaders.random.texture.fragment.13`: `texture2D(a, vec2(b, e) + d, c * float(b))`, a constant pair plus a varying's pair (`FADD_IMM.v2f16`), each half widened, and the bias a raw lane of the same `.v3` load.
 #[test]
@@ -483,7 +563,7 @@ fn tex2dc_uni_bias_const_lane() {
     mali_ref::assert_matches("deqp_tex2dc_uni_bias_const_lane");
 }
 
-/// `shaders.random.texture.fragment.7`: `texture2D(a, g * f, vec4(e, d, c, b).t)`, the product of two varyings' pairs, each half widened, then the bias's load and its 8.8 chain. The fragment shader is byte-equal; the pair differs by its vertex shader ([`TEX2DC_DIFFERS`]).
+/// `shaders.random.texture.fragment.7`: `texture2D(a, g * f, vec4(e, d, c, b).t)`, the product of two varyings' pairs, each half widened, then the bias's load and its 8.8 chain. The fragment shader is byte-equal; on the old walks the pair differs by its vertex shader ([`TEX2DC_DIFFERS`]).
 #[test]
 fn tex2dc_rnd_prod_bias_lane_fragment() {
     let d = mali_ref::outcome("deqp_tex2dc_rnd_prod_bias_lane").unwrap_or_else(|e| panic!("refused: {e}"));
@@ -494,7 +574,7 @@ fn tex2dc_rnd_prod_bias_lane_fragment() {
 /// The contract of every `deqp_tex2dc_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn tex2dc_contract() {
-    mali_ref::assert_contract("deqp_tex2dc_", TEX2DC_LOWERED, TEX2DC_DIFFERS);
+    mali_ref::assert_contract("deqp_tex2dc_", &tex2dc_lowered(), TEX2DC_DIFFERS);
 }
 
 /* ---- fix-tex-proj-computed: the references `tools/mali/testdata/deqp_texproj_*` ---- */

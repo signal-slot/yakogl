@@ -30,6 +30,11 @@
 //! struct sampler lane are pinned by `tests/mali_deqp_e/mali_deqp_varylink.rs`
 //! (`deqp_varylink_unwritten`) and `varymerge_structsampler`, not here.
 //!
+//! On the shader NIR path (`cfg(mali_snir)`, the default build)
+//! [`SNIR_LOWERED`] are byte-equal too and their tests run; the refusals,
+//! differences and ignored tests described here and below are the old
+//! walks'.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_e mali_deqp_varylink2::
 //! ```
@@ -57,6 +62,18 @@ const DIFFERS: &[&str] = &["prec_mixed", "scalar_uniform", "vec_uniform"];
 
 /// The references the compiler makes byte-equal: `int_to_mat2`.
 const LOWERED: &[&str] = &["int_to_mat2"];
+
+/// The references the shader NIR path (`cfg(mali_snir)`, the default build)
+/// compiles byte-equal to Mesa's and the old walks do not: their tests run
+/// there and are ignored on the old walks, whose outcome the other lists and
+/// the test comments describe.
+const SNIR_LOWERED: &[&str] = &["loop_uniform", "prec_mixed", "scalar_uniform", "vec_uniform"];
+
+/// `LOWERED`, and [`SNIR_LOWERED`] with the shader NIR path.
+fn lowered() -> Vec<&'static str> {
+    let snir: &[&str] = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
+    [LOWERED, snir].concat()
+}
 
 /// One change the kept-loop cap makes to Mesa's `vs.varying` (as
 /// `tests/mali_deqp_e/mali_deqp_vsloopvary.rs`'s). Positions are of the result, the
@@ -136,7 +153,10 @@ fn mediump_vec4_aaag() {
 /// `var = vec4(in0, 2.0*in0, -in0, -in0)`: Mesa merges `w` into `z` and
 /// stores three lanes (`VAR0.xyz`).
 #[test]
-#[ignore = "compiles with other words than Mesa's: two FADD.v2f16 of the merged lane where Mesa makes FMA.v2f16 z, 2.0, x + y"]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "old walks: compiles with other words than Mesa's: two FADD.v2f16 of the merged lane where Mesa makes FMA.v2f16 z, 2.0, x + y"
+)]
 fn prec_mixed() {
     mali_ref::assert_matches("deqp_varylink2_prec_mixed");
 }
@@ -232,7 +252,10 @@ fn loop_bcast() {
 /// (nir_fs/halfswap.rs). Its vertex shader's varying program loads `i`
 /// before the first store's address where Mesa loads it after ([`DIFFERS`]).
 #[test]
-#[ignore = "compiles with other words than Mesa's: the vertex varying program's order"]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "old walks: compiles with other words than Mesa's: the vertex varying program's order"
+)]
 fn vec_uniform() {
     mali_ref::assert_matches("deqp_varylink2_vec_uniform");
 }
@@ -242,7 +265,7 @@ fn vec_uniform() {
 /// stages compile since plan #402's lower-mixprec3, the fragment shader
 /// in other words than Mesa's ([`DIFFERS`]).
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: compiles with other words than Mesa's")]
 fn scalar_uniform() {
     mali_ref::assert_matches("deqp_varylink2_scalar_uniform");
 }
@@ -250,7 +273,7 @@ fn scalar_uniform() {
 /// `v_color = vec4(res, 0.0, 0.0, 1.0)` with `res` a loop over constants:
 /// Mesa stores all four lanes, smooth.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn loop_uniform() {
     mali_ref::assert_matches("deqp_varylink2_loop_uniform");
 }
@@ -266,5 +289,5 @@ fn fract_vec2() {
 /// The contract of every `deqp_varylink2_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_varylink2_", LOWERED, DIFFERS);
+    mali_ref::assert_contract("deqp_varylink2_", &lowered(), DIFFERS);
 }

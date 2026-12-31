@@ -36,6 +36,11 @@
 //! as a gap, never a back-end defect or a panic. The lowering that lifts one
 //! removes its `ignore` and moves it to [`MATCHED`] in the same commit.
 //!
+//! On the shader NIR path (`cfg(mali_snir)`, the default build)
+//! [`SNIR_LOWERED`] are byte-equal too and their tests run; the refusals,
+//! differences and ignored tests described here and below are the old
+//! walks'.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_e mali_deqp_varyload::
 //! ```
@@ -55,6 +60,18 @@ use crate::mali_ref;
 /// `vec3(c, b, a).b` constructor's unread lanes is no read of `b`
 /// (`live_values`), so the vertex shader stores no `b`.
 const MATCHED: &[&str] = &["rnd57", "rnd31", "basic33", "cond19", "tex110", "swz41", "cond36"];
+
+/// The references the shader NIR path (`cfg(mali_snir)`, the default build)
+/// compiles byte-equal to Mesa's and the old walks do not: their tests run
+/// there and are ignored on the old walks, whose outcome the other lists and
+/// the test comments describe.
+const SNIR_LOWERED: &[&str] = &["basic8"];
+
+/// `MATCHED`, and [`SNIR_LOWERED`] with the shader NIR path.
+fn lowered() -> Vec<&'static str> {
+    let snir: &[&str] = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
+    [MATCHED, snir].concat()
+}
 
 /// The references that compile with other words than Mesa's: `cond36`
 /// (Mesa's product at fp32 of lanes the front end folded to constants,
@@ -93,7 +110,7 @@ fn swz41() {
 }
 
 #[test]
-#[ignore = "differs from its reference"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: differs from its reference")]
 fn basic8() {
     mali_ref::assert_matches("deqp_varyload_basic8");
 }
@@ -106,5 +123,5 @@ fn tex110() {
 /// The contract of every `deqp_varyload_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_varyload_", MATCHED, DIFFERS);
+    mali_ref::assert_contract("deqp_varyload_", &lowered(), DIFFERS);
 }

@@ -27,6 +27,11 @@
 //! gap, never a back-end defect or a panic. The lowering lists a reference in
 //! [`MATCHED`] and drops the `ignore`.
 //!
+//! On the shader NIR path (`cfg(mali_snir)`, the default build)
+//! [`SNIR_LOWERED`] are byte-equal too and their tests run; the refusals,
+//! differences and ignored tests described here and below are the old
+//! walks'.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_e mali_deqp_vs16ref::
 //! ```
@@ -39,7 +44,7 @@ fn vs16ref_ball_bvec3() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn vs16ref_ball_bvec4() {
     mali_ref::assert_matches("deqp_vs16ref_ball_bvec4");
 }
@@ -50,7 +55,7 @@ fn vs16ref_bany_bvec3() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn vs16ref_bany_bvec4() {
     mali_ref::assert_matches("deqp_vs16ref_bany_bvec4");
 }
@@ -213,10 +218,22 @@ const MATCHED: &[&str] = &[
     "deqp_vs16ref_bcmp_ne_bvec4",
 ];
 
+/// The references the shader NIR path (`cfg(mali_snir)`, the default build)
+/// compiles byte-equal to Mesa's and the old walks do not: their tests run
+/// there and are ignored on the old walks, whose outcome the other lists and
+/// the test comments describe.
+const SNIR_LOWERED: &[&str] = &["deqp_vs16ref_ball_bvec4", "deqp_vs16ref_bany_bvec4"];
+
+/// `MATCHED`, and [`SNIR_LOWERED`] with the shader NIR path.
+fn lowered() -> Vec<&'static str> {
+    let snir: &[&str] = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
+    [MATCHED, snir].concat()
+}
+
 /// The contract of every `deqp_vs16ref_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract_with("deqp_vs16ref_", MATCHED, DIFFERS, |name| {
+    mali_ref::assert_contract_with("deqp_vs16ref_", &lowered(), DIFFERS, |name| {
         /* drawn with its struct members set, as `vs16ref_uapi_struct_int_ivec4` compares it */
         let members = name == "deqp_vs16ref_uapi_struct_int_ivec4";
         let r = mali_ref::Reference::load(name);

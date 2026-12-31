@@ -25,6 +25,11 @@
 //! the note. `references_parse` checks every file and the fragment word count
 //! the note quotes ([`FS_WORDS`]).
 //!
+//! On the shader NIR path (`cfg(mali_snir)`, the default build)
+//! [`SNIR_LOWERED`] are byte-equal too and their tests run; the refusals,
+//! differences and ignored tests described here and below are the old
+//! walks'.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_e mali_deqp_varyres::
 //! ```
@@ -81,6 +86,18 @@ const LOWERED: &[&str] = &[
 /// other order than Mesa's (words 1-4, `V2F32_TO_V2F16` and two
 /// `MKVEC.v2i16`).
 const DIFFERS: &[&str] = &["rnd_cmp0", "rnd_cond75", "rnd_sconv42", "rnd_swz15"];
+
+/// The references the shader NIR path (`cfg(mali_snir)`, the default build)
+/// compiles byte-equal to Mesa's and the old walks do not: their tests run
+/// there and are ignored on the old walks, whose outcome the other lists and
+/// the test comments describe.
+const SNIR_LOWERED: &[&str] = &["rnd_cmp0", "rnd_cond75", "rnd_sconv42", "rnd_swz15", "st_mix_vec2", "st_mix_vec3"];
+
+/// `LOWERED`, and [`SNIR_LOWERED`] with the shader NIR path.
+fn lowered() -> Vec<&'static str> {
+    let snir: &[&str] = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
+    [LOWERED, snir].concat()
+}
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -148,7 +165,7 @@ fn rnd_basic71() {
 /// `scalar_conversion.fragment.0`, the same program; issue #25309): compiles
 /// with other words than Mesa's ([`DIFFERS`]).
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: compiles with other words than Mesa's")]
 fn rnd_cmp0() {
     mali_ref::assert_matches("deqp_varyres_rnd_cmp0");
 }
@@ -190,14 +207,14 @@ fn rnd_cmp6() {
 /// its constant `if` folds, issue #11309): compiles with other words than
 /// Mesa's ([`DIFFERS`]).
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: compiles with other words than Mesa's")]
 fn rnd_cond75() {
     mali_ref::assert_matches("deqp_varyres_rnd_cond75");
 }
 
 /// `shaders.random.scalar_conversion.combined.42` (VR3, compiles with lower-mixprec3 but differs).
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: compiles with other words than Mesa's")]
 fn rnd_sconv42() {
     mali_ref::assert_matches("deqp_varyres_rnd_sconv42");
 }
@@ -216,7 +233,7 @@ fn rnd_sconv65() {
 
 /// `shaders.random.swizzle.fragment.15` (VR3, compiles with lower-mixprec3 but differs).
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: compiles with other words than Mesa's")]
 fn rnd_swz15() {
     mali_ref::assert_matches("deqp_varyres_rnd_swz15");
 }
@@ -271,14 +288,14 @@ fn st_ivec3_int() {
 
 /// `shaders.operator.common_functions.mix.highp_vec2_float_fragment` (VR1c).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn st_mix_vec2() {
     mali_ref::assert_matches("deqp_varyres_st_mix_vec2");
 }
 
 /// `shaders.operator.common_functions.mix.highp_vec3_float_fragment` (VR1c).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn st_mix_vec3() {
     mali_ref::assert_matches("deqp_varyres_st_mix_vec3");
 }
@@ -362,5 +379,5 @@ fn references_parse() {
 /// The contract of every `deqp_varyres_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_varyres_", LOWERED, DIFFERS);
+    mali_ref::assert_contract("deqp_varyres_", &lowered(), DIFFERS);
 }
