@@ -22,12 +22,8 @@
 //! ```
 //!
 //! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
-#![cfg(all(
-    feature = "gpu-v3d71",
-    feature = "host-test",
-    feature = "shaderc-online",
-    not(feature = "report-es2") // no GL_TEXTURE_BASE_LEVEL there
-))]
+// not report-es2: no GL_TEXTURE_BASE_LEVEL there
+#![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online", not(feature = "report-es2")))]
 
 mod v3d71_table_rig;
 
