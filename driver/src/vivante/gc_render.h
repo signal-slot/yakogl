@@ -347,6 +347,12 @@ uint32_t gc_render_resets(void);
 /* The highest fence the GPU has completed, without waiting (0 = none). */
 uint32_t gc_render_completed(void);
 
+/* The newest fence handed out (0 = none), the fence of a submit that failed
+ * included: the next submit's is the one after it. A failed submit's fence
+ * never signals by itself; it counts as completed once a later kick completes
+ * or a recovery retires it. Takes the fence lock; not a wait. */
+uint32_t gc_render_issued(void);
+
 /*
  * What a run spent its time waiting for. On a board with no console these are
  * the difference between "the suite is slow" and knowing which wait it is

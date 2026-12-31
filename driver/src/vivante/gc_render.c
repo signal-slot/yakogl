@@ -701,6 +701,20 @@ uint32_t gc_render_completed(void)
 	return gc_dev_get()->fence_done;
 }
 
+uint32_t gc_render_issued(void)
+{
+	struct gc_dev *g = gc_dev_get();
+	uint32_t issued = 0;
+
+	/* Under the lock gc_render_submit() takes the number with, so the 0 that
+	 * fence_next passes through when it wraps is never read. Just after a wrap
+	 * this is 0, and 0 + 1 is the next fence there too. */
+	K_SPINLOCK(&g->lock) {
+		issued = g->fence_next - 1;
+	}
+	return issued;
+}
+
 void gc_render_counters(uint32_t *fence_timeouts, uint32_t *event_busy,
 			uint32_t *wait_ms)
 {
