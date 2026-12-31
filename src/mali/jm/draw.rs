@@ -42,7 +42,7 @@ use super::frame::{local_storage_block, tile, tiler_context, Context, OpenFrame}
 use super::packed::Packed;
 use super::program::{AttributeBase, MessagePreload as Msg, Program, ProgramInfo, Stage, VaryingSlot};
 use super::repeat::{
-    AttributeBlocks, FragmentState, Programs, StageConstants, SysvalState, TextureBlocks, SYSVALS_KEPT,
+    AttributeBlocks, FragmentState, LastJob, Programs, StageConstants, SysvalState, TextureBlocks, SYSVALS_KEPT,
 };
 use super::target::TileFormat;
 use super::texture;
@@ -720,13 +720,13 @@ fn numbering(list: &[VertexAttribute], inst: &Instances, offset_start: i32) -> O
 /// gives.
 fn attribute_tables(
     desc: &mut Arena,
-    vs: &ProgramInfo<'_>,
+    vs: &VertexInputs<'_>,
     list: &[VertexAttribute],
     inst: &Instances,
     offset_start: i32,
 ) -> Result<(Block, Option<Block>), FrameError> {
     let nbufs = list.len();
-    let records = (vs.attribute_count as usize).max(nbufs);
+    let records = vs.count.max(nbufs);
     let instanced = inst.count > 1;
     let room = if instanced { nbufs * 2 } else { nbufs.next_multiple_of(2) } + 1;
     let attr_bufs = desc.alloc(AttributeBuffer::LENGTH * room, 64)?;
@@ -766,7 +766,7 @@ fn attribute_tables(
          * GL core widened glVertexAttribIPointer's array to; or the format
          * of the array's own narrower type */
         let order = if a.components < 4 { RgbComponentOrder::RGB1 } else { RgbComponentOrder::RGBA };
-        let base = vs.attribute_types.get(i).copied().unwrap_or(AttributeBase::Float);
+        let base = vs.types.get(i).copied().unwrap_or(AttributeBase::Float);
         let f = match (a.component, base) {
             (ComponentType::Word32, AttributeBase::Int) => Format::R32I.0 + 8 * (a.components - 1),
             (ComponentType::Word32, AttributeBase::Uint) => Format::R32UI.0 + 8 * (a.components - 1),
@@ -904,7 +904,8 @@ pub fn add_draw(
     let (attr_bufs, attributes) = match kept {
         Some(b) => b,
         None => {
-            let (buffers, records) = attribute_tables(desc, vs, d.attributes, &inst, offset_start)?;
+            let inputs = VertexInputs { count: vs.attribute_count as usize, types: vs.attribute_types };
+            let (buffers, records) = attribute_tables(desc, &inputs, d.attributes, &inst, offset_start)?;
             if open.repeat.keeps() {
                 open.repeat.attributes = AttributeBlocks::new(d.attributes, numbering, buffers, records);
             }
@@ -1178,14 +1179,22 @@ pub fn add_draw(
     }
     .pack()?;
     let tiler_ptr = TilerPointer { address: tiler }.pack()?;
+    open.repeat.last = None;
     if vs.idvs {
-        let job = desc.alloc(IndexedVertexJob::LENGTH, 64)?;
-        desc.put(job, IndexedVertexJob::INVOCATION_OFFSET, &invocation)?;
-        desc.put(job, IndexedVertexJob::PRIMITIVE_OFFSET, &primitive)?;
-        desc.put(job, IndexedVertexJob::PRIMITIVE_SIZE_OFFSET, &prim_size)?;
-        desc.put(job, IndexedVertexJob::TILER_OFFSET, &tiler_ptr)?;
-        desc.put(job, IndexedVertexJob::FRAGMENT_DRAW_OFFSET, &fragment_draw)?;
-        desc.put(job, IndexedVertexJob::VERTEX_DRAW_OFFSET, &vertex_draw)?;
+        let bytes = &mut open.repeat.job.0;
+        put(bytes, IndexedVertexJob::INVOCATION_OFFSET, invocation);
+        put(bytes, IndexedVertexJob::PRIMITIVE_OFFSET, primitive);
+        put(bytes, IndexedVertexJob::PRIMITIVE_SIZE_OFFSET, prim_size);
+        put(bytes, IndexedVertexJob::TILER_OFFSET, tiler_ptr);
+        put(bytes, IndexedVertexJob::FRAGMENT_DRAW_OFFSET, fragment_draw);
+        put(bytes, IndexedVertexJob::VERTEX_DRAW_OFFSET, vertex_draw);
+        let job = desc.upload(bytes, 64)?;
+        let words = [vs.info.push.len(), fs.info.push.len()];
+        /* a program that writes its point size has two jobs, below */
+        if inst.count == 1 && d.indices.is_some() && !writes_psiz && open.repeat.whole(words) {
+            open.repeat.varying_buffers = [vbufs[0], vbufs[1], [0; AttributeBuffer::LENGTH]];
+            open.repeat.last = Some(LastJob { varying_bytes: stride, push: words });
+        }
         open.vtc.add_job(desc, job, JobType::INDEXED_VERTEX, false, 0)?;
         out.tiler_job = Some(job);
     } else {
@@ -1208,4 +1217,124 @@ pub fn add_draw(
         out.tiler_job = Some(tjob);
     }
     Ok(Some(out))
+}
+
+/// `v` at byte `at` of `b`.
+#[inline(always)]
+fn put<const N: usize>(b: &mut [u8; IndexedVertexJob::LENGTH], at: usize, v: [u8; N]) {
+    if let Some(to) = b.get_mut(at..).and_then(|b| b.first_chunk_mut::<N>()) {
+        *to = v;
+    }
+}
+
+/// Where in its section a job has what differs between a draw and the same
+/// draw again (v7.xml, in bytes). tools/mali/panfrost/tests/jm_draw_repeat.rs
+/// holds the jobs written with these against packed ones.
+const PRIMITIVE_BASE_VERTEX: usize = 4;
+const PRIMITIVE_INDEX_COUNT: usize = 12;
+const PRIMITIVE_INDICES: usize = 16;
+const DRAW_OFFSET_START: usize = 4;
+const DRAW_POSITION: usize = 16;
+const DRAW_PUSH: usize = 48;
+const DRAW_ATTRIBUTE_BUFFERS: usize = 64;
+const DRAW_ATTRIBUTES: usize = 72;
+const DRAW_VARYING_BUFFERS: usize = 80;
+/// The bits of an Attribute Buffer's first eight bytes that are its
+/// pointer's (`Pointer`, bits 6..=55 of an address of 64-byte steps).
+const BUFFER_POINTER: u64 = (1 << 56) - 64;
+
+/// The attribute records of a vertex program
+/// ([`ProgramInfo::attribute_count`], [`ProgramInfo::attribute_types`]).
+#[derive(Clone, Copy, Debug)]
+pub struct VertexInputs<'a> {
+    pub count: usize,
+    pub types: &'a [AttributeBase],
+}
+
+/// What a draw that is the last one again has of its own.
+#[derive(Clone, Copy, Debug)]
+pub struct Again<'a> {
+    pub index_count: u32,
+    pub indices: u64,
+    pub bounds: IndexBounds,
+    /// Each stage's uniform storage.
+    pub uniforms: [&'a [u32]; 2],
+    /// The vertex program's inputs and their arrays, when these are
+    /// elsewhere.
+    pub arrays: Option<(VertexInputs<'a>, &'a [VertexAttribute])>,
+}
+
+/// The last draw's job written for `bounds`' vertices ([`repeat_draw`]).
+fn patch(b: &mut [u8; IndexedVertexJob::LENGTH], a: &Again<'_>, varyings: u64, position: u64) {
+    const PRIMITIVE: usize = IndexedVertexJob::PRIMITIVE_OFFSET;
+    let [lo, hi] = a.bounds;
+    put(b, IndexedVertexJob::INVOCATION_OFFSET, (hi - lo).to_le_bytes());
+    put(b, PRIMITIVE + PRIMITIVE_BASE_VERTEX, lo.wrapping_neg().to_le_bytes());
+    put(b, PRIMITIVE + PRIMITIVE_INDEX_COUNT, (a.index_count - 1).to_le_bytes());
+    put(b, PRIMITIVE + PRIMITIVE_INDICES, a.indices.to_le_bytes());
+    put(b, IndexedVertexJob::FRAGMENT_DRAW_OFFSET + DRAW_POSITION, position.to_le_bytes());
+    for draw in [IndexedVertexJob::FRAGMENT_DRAW_OFFSET, IndexedVertexJob::VERTEX_DRAW_OFFSET] {
+        put(b, draw + DRAW_OFFSET_START, lo.to_le_bytes());
+        /* a stage without varyings names no buffers of them */
+        if b[draw + DRAW_VARYING_BUFFERS..draw + DRAW_VARYING_BUFFERS + 8] != [0; 8] {
+            put(b, draw + DRAW_VARYING_BUFFERS, varyings.to_le_bytes());
+        }
+    }
+}
+
+/// The frame's last draw again with what `a` gives: the blocks that
+/// [`add_draw`] would make for it, in its order, and the last job with their
+/// addresses. False, and nothing done, when the last draw left no job
+/// ([`Repeat::last`](super::repeat::Repeat::last)). After an error the
+/// caller puts the frame back, as after [`add_draw`]'s.
+pub fn repeat_draw(
+    desc: &mut Arena,
+    varyings: &mut Pool,
+    open: &mut OpenFrame,
+    a: &Again<'_>,
+) -> Result<bool, FrameError> {
+    let Some(last) = open.repeat.last else { return Ok(false) };
+    let [lo, hi] = a.bounds;
+    let count = hi.checked_sub(lo).and_then(|n| n.checked_add(1)).filter(|_| a.index_count != 0);
+    let count = count.ok_or(FrameError::Invalid(INVALID_INDEX_BOUNDS))?;
+    let r = &mut open.repeat;
+    let mut vary_buf = |rec: &mut [u8; AttributeBuffer::LENGTH], stride: u32| -> Result<u64, FrameError> {
+        let size = stride.checked_mul(count).ok_or(FrameError::NotBuilt(NOT_BUILT_INSTANCES))?;
+        let gpu = varyings.alloc_gpu_only(size as usize, 64)?.gpu;
+        let [w0, w1] = [&rec[..8], &rec[8..]].map(|b| b.try_into().map_or(0, u64::from_le_bytes));
+        let w0 = w0 & !BUFFER_POINTER | gpu & BUFFER_POINTER;
+        let w1 = w1 & u64::from(u32::MAX) | u64::from(size) << 32;
+        rec[..8].copy_from_slice(&w0.to_le_bytes());
+        rec[8..].copy_from_slice(&w1.to_le_bytes());
+        Ok(gpu)
+    };
+    let [general, positions, _] = &mut r.varying_buffers;
+    if last.varying_bytes > 0 {
+        vary_buf(general, last.varying_bytes)?;
+    }
+    let position = vary_buf(positions, 16)?;
+    if let Some((vs, list)) = a.arrays {
+        let inst = Instances { count: 1, padded: count, total: count };
+        let (buffers, records) = attribute_tables(desc, &vs, list, &inst, lo as i32)?;
+        r.attributes = AttributeBlocks::new(list, None, buffers, records);
+        let draw = IndexedVertexJob::VERTEX_DRAW_OFFSET;
+        put(&mut r.job.0, draw + DRAW_ATTRIBUTE_BUFFERS, buffers.gpu.to_le_bytes());
+        put(&mut r.job.0, draw + DRAW_ATTRIBUTES, records.map_or(0, |b| b.gpu).to_le_bytes());
+    }
+    let varying_buffers = desc.upload(r.varying_buffers.as_flattened(), 64)?;
+    let draws = [IndexedVertexJob::VERTEX_DRAW_OFFSET, IndexedVertexJob::FRAGMENT_DRAW_OFFSET];
+    for (k, draw) in draws.into_iter().enumerate().filter(|(k, _)| last.push[*k] != 0) {
+        let (n, mut filled) = (last.push[k], false);
+        let b = desc.alloc_words(n.next_multiple_of(2), 16, |out| {
+            filled = r.push[k].fill(out, a.uniforms[k], &r.constants[k].values, n);
+        })?;
+        if !filled {
+            return Err(FrameError::Invalid(INVALID_PUSH));
+        }
+        put(&mut r.job.0, draw + DRAW_PUSH, b.gpu.to_le_bytes());
+    }
+    patch(&mut r.job.0, a, varying_buffers.gpu, position);
+    let job = desc.upload(&r.job.0, 64)?;
+    open.vtc.add_job(desc, job, JobType::INDEXED_VERTEX, false, 0)?;
+    Ok(true)
 }

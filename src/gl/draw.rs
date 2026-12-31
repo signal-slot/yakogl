@@ -449,6 +449,14 @@ mod kill;
 #[cfg(all(feature = "gpu-powervr", feature = "shaderc-online", feature = "host-test"))]
 pub use kill::discard_plan_counts;
 
+/// A glDrawElements that is the last one again (issue #33058): the Mali's
+/// arch-7 path takes one without its being built.
+#[cfg(feature = "gpu-mali")]
+#[path = "draw_repeat.rs"]
+mod repeat;
+#[cfg(feature = "gpu-mali")]
+pub use repeat::{draw_repeats, DRAW_STATE};
+
 /// Room in the keep region for the application's shaders: variants given
 /// back when it is full (issue #29236).
 #[cfg(all(feature = "gpu-powervr", feature = "shaderc-online"))]
@@ -934,13 +942,14 @@ const DRAW_FAIL_LOGS: u32 = 8;
 /// carried are in the backend's plane now, and so is a whole depth clear
 /// (which replaces what the texels held): neither sends the texels again
 /// (`texture::depth_seeded`). A lost draw sends them with the next one.
+/// Returns whether the draw is recorded.
 fn submit_draw(
     c: &mut GlContext,
     reported: &mut u32,
     d: &GlesDraw,
     what: &'static str,
     kicks: Option<&mut StagingKicks<'_>>,
-) {
+) -> bool {
     let rc = backend::draw(d);
     if rc >= 0 {
         if !d.depth_texels.is_null() || (d.depth_id != 0 && whole_depth_clear(d)) {
@@ -955,6 +964,7 @@ fn submit_draw(
         let err = if rc == -crate::util::ENOTSUP { GL_INVALID_OPERATION } else { GL_OUT_OF_MEMORY };
         c.set_error(err, what);
     }
+    rc >= 0
 }
 
 /// A texture's own sampling fields as a draw hands them to the backend
@@ -2385,6 +2395,8 @@ pub fn invalidate_program_in(group: u8, program: GLuint) {
     if obj_index(program) >= MAX_PROGRAMS {
         return;
     }
+    #[cfg(feature = "gpu-mali")]
+    repeat::forget();
     // SAFETY: single-threaded by contract; the draw entry points never call
     // this, so no other reference to STATE is live.
     let pg = unsafe { &mut STATE.get().pg[group as usize][obj_index(program)] };
@@ -5712,6 +5724,8 @@ fn build_common(
 ) -> Result<(), DrawError> {
     const FUNC: &str = "build_common";
 
+    #[cfg(feature = "gpu-mali")]
+    repeat::forget();
     d.reset();
     #[cfg(not(feature = "gpu-powervr"))]
     let _ = vtx_known;
@@ -7131,6 +7145,12 @@ fn draw_elements(
         return raise(c, GL_INVALID_ENUM, FUNC);
     };
 
+    #[cfg(feature = "gpu-mali")]
+    let mut c = c;
+    #[cfg(feature = "gpu-mali")]
+    if repeat::draw(c.as_deref_mut(), &mut st.elements_draw, prim, count, type_, indices) {
+        return;
+    }
     let Some((c, handle)) = current_drawable_program(c) else {
         return;
     };
@@ -7488,7 +7508,13 @@ fn draw_elements(
 
     let mut kicks =
         StagingKicks { index: &mut st.index_kick, attrib: &mut st.attrib_kick, dup: &mut st.dup_kick, pg: &mut st.pg };
-    submit_draw(c, &mut st.draw_fail_reported, d, FUNC, Some(&mut kicks));
+    let recorded = submit_draw(c, &mut st.draw_fail_reported, d, FUNC, Some(&mut kicks));
+    #[cfg(feature = "gpu-mali")]
+    if recorded {
+        repeat::keep(c, d, prim, type_);
+    }
+    #[cfg(not(feature = "gpu-mali"))]
+    let _ = recorded;
 }
 
 #[no_mangle]

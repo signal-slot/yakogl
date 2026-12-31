@@ -374,6 +374,16 @@ pub fn needs_index_bounds() -> bool {
     g.up && g.jm.is_some()
 }
 
+/// The arch-7 path records the last draw again without its state
+/// ([`jm_path::repeat`]); arch 10's frame has no such way.
+pub fn repeat_draw() -> Option<crate::gl::hooks::RepeatDraw> {
+    fn repeat(d: &GlesDraw, arrays_moved: bool) -> bool {
+        // SAFETY: as in `mali_init`.
+        jm_path::repeat(unsafe { STATE.get() }, d, arrays_moved)
+    }
+    needs_index_bounds().then_some(repeat)
+}
+
 /// Submit the open frame, wait for every frame, then give every buffer back.
 pub extern "C" fn mali_shutdown() {
     // SAFETY: as in `mali_init`.

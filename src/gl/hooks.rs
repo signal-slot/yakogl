@@ -100,10 +100,24 @@ pub struct BackendHooks {
     /// [`renderer`].
     #[cfg(feature = "gpu-mali")]
     pub renderer: fn() -> &'static [u8],
+    /// [`repeat_draw`].
+    #[cfg(feature = "gpu-mali")]
+    pub repeat_draw: fn() -> Option<RepeatDraw>,
     /// [`rig_reset`].
     #[cfg(feature = "host-test")]
     pub rig_reset: fn(),
 }
+
+/// The answer to [`repeat_draw`]: record the draw handed over last once
+/// more, which is `d` with other indices (`index_count`, `index_buf_gpu`,
+/// `index_min`, `index_max`), other values of its uniforms, and, when the
+/// second argument says so, arrays elsewhere (`offset`, `buffer_gpu`,
+/// `buffer_bytes`). `d` is the very record of that draw: the back end knows
+/// it by its address. False, with nothing recorded: the last draw was
+/// another, its frame has ended, or it is none to repeat; the draw then
+/// comes the usual way.
+#[cfg(feature = "gpu-mali")]
+pub type RepeatDraw = fn(d: &crate::backend::GlesDraw, arrays_moved: bool) -> bool;
 
 /// What the GL core asks a back end that can set an open frame aside at
 /// `eglMakeCurrent` and submit it when something depends on it
@@ -379,6 +393,14 @@ pub fn no_index_bounds() -> bool {
     false
 }
 
+/// How the back end records the last draw again without its being built
+/// (`gl::draw`'s draw_repeat.rs), None when it cannot: a job-manager Mali
+/// can (`mali::backend::repeat_draw`).
+#[cfg(feature = "gpu-mali")]
+pub fn repeat_draw() -> Option<RepeatDraw> {
+    (hooks().repeat_draw)()
+}
+
 /// `GL_RENDERER` on the Mali, NUL-terminated: the string of the model the
 /// backend found at `init` (`mali::backend::renderer`), one that names no
 /// model before that.
@@ -481,6 +503,8 @@ pub(crate) mod stand_in {
         index_bounds: || INDEX_BOUNDS_NOW.load(Ordering::Relaxed),
         #[cfg(feature = "gpu-mali")]
         renderer: || b"Arm Mali (YakoGL)\0",
+        #[cfg(feature = "gpu-mali")]
+        repeat_draw: || None,
         #[cfg(feature = "host-test")]
         rig_reset,
     };

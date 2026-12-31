@@ -1,0 +1,1099 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! A glDrawElements that is the last one again (src/gl/draw_repeat.rs)
+//! leaves in the GPU's memory what the same draw leaves when it is built:
+//! one list of GL calls is run in two processes over the G31 mock, one of
+//! which builds every draw, and every page of every buffer is compared at
+//! the end of each step. The list changes each thing that a draw is made of
+//! between two draws, and says whether the draw after the change is a
+//! repeated one.
+//!
+//! `cargo test -p yakogl-mali-panfrost --test jm_draw_repeat`, with and
+//! without `--features report-es2`
+
+use std::ffi::{c_void, CString};
+use std::fmt::Write as _;
+use std::ptr::{null, null_mut};
+
+use yakogl::gl::buffer::*;
+use yakogl::gl::consts::*;
+use yakogl::gl::draw::{draw_repeats, glDrawArrays, glDrawElements, DRAW_STATE};
+use yakogl::gl::egl::*;
+use yakogl::gl::egl_consts::*;
+use yakogl::gl::framebuffer::*;
+use yakogl::gl::program::*;
+use yakogl::gl::shader::{glCompileShader, glCreateShader, glShaderSource};
+use yakogl::gl::state::*;
+use yakogl::gl::texture::*;
+use yakogl::gl::vertex::*;
+use yakogl_mali_panfrost::mock_g31;
+
+/// Which of the two runs a process is: `1` repeats draws, `0` builds them.
+const RUN: &str = "JM_DRAW_REPEAT_RUN";
+
+const VS: &str = "attribute vec4 p;\nattribute vec4 a;\nuniform vec4 off;\nuniform float scale[2];\n\
+                  varying vec4 v;\nvoid main() { gl_Position = p * scale[1] + off; v = a; }\n";
+const FS: &str = "precision highp float;\nvarying vec4 v;\nuniform vec4 tint;\n\
+                  void main() { gl_FragColor = v * tint; }\n";
+const FS_OTHER: &str = "precision highp float;\nvarying vec4 v;\nuniform vec4 tint;\n\
+                        void main() { gl_FragColor = v * tint + v.yxwz; }\n";
+/// A fragment shader that reads no varying.
+const FS_PLAIN: &str = "precision highp float;\nuniform vec4 tint;\nvoid main() { gl_FragColor = tint; }\n";
+/// gl_DepthRange, which every draw writes into the program's uniforms.
+const FS_RANGE: &str = "precision highp float;\nvarying vec4 v;\nuniform vec4 tint;\n\
+                        void main() { gl_FragColor = v * tint * gl_DepthRange.far; }\n";
+/// gl_FragCoord, whose push words are made for each draw.
+const FS_COORD: &str = "precision highp float;\nvarying vec4 v;\nuniform vec4 tint;\n\
+                        void main() { gl_FragColor = v * tint + gl_FragCoord; }\n";
+const VS_POINT: &str = "attribute vec4 p;\nattribute vec4 a;\nuniform vec4 off;\nuniform float scale[2];\n\
+    varying vec4 v;\nvoid main() { gl_Position = p * scale[1] + off; gl_PointSize = p.x; v = a; }\n";
+
+/// A pair whose link moves fragment uniforms into the vertex shader, beside
+/// its own (tools/mali/testdata/v7/pairs/moved_beside_uniforms).
+const VS_MOVED: &str = "attribute highp vec4 p;\nattribute highp vec4 a;\nuniform highp mat4 u_mvp;\n\
+    uniform highp float u_bias;\nvarying highp vec4 v_color;\nvarying highp vec2 v_pos;\n\
+    void main (void)\n{\n    gl_Position = u_mvp * p;\n    v_color = a + u_bias;\n    v_pos = p.xy;\n}\n";
+const FS_MOVED: &str = "precision highp float;\nvarying highp vec4 v_color;\nvarying highp vec2 v_pos;\n\
+    uniform highp vec3 u_unmoved;\nuniform highp vec4 u_scale;\nuniform highp float u_add[3];\n\
+    void main (void)\n{\n    gl_FragColor = vec4(v_color.xyz * u_scale.xyz + u_unmoved * fract(v_pos.x), \
+    v_pos.y + u_add[1]);\n}\n";
+const FS_TEXTURE: &str = "precision highp float;\nvarying vec4 v;\nuniform vec4 tint;\nuniform sampler2D t;\n\
+                          void main() { gl_FragColor = texture2D(t, v.xy) * tint; }\n";
+
+/// The setter of a uniform type, and how many values one of the type takes.
+#[derive(Clone, Copy)]
+enum Set {
+    F(unsafe extern "C" fn(i32, i32, *const f32), usize),
+    I(unsafe extern "C" fn(i32, i32, *const i32), usize),
+    #[cfg(not(feature = "report-es2"))]
+    U(unsafe extern "C" fn(i32, i32, *const u32), usize),
+    M(unsafe extern "C" fn(i32, i32, u8, *const f32), usize),
+}
+
+/// Every uniform type but the samplers: its name, a float of a `$` of the
+/// type that every column and the first and last row reach, its setter.
+const TYPES: &[(&str, &str, Set)] = &[
+    ("float", "$", Set::F(glUniform1fv, 1)),
+    ("vec2", "($.x - $.y * 3.0)", Set::F(glUniform2fv, 2)),
+    ("vec3", "($.x - $.y * $.z)", Set::F(glUniform3fv, 3)),
+    ("vec4", "($.x * $.y - $.z * $.w)", Set::F(glUniform4fv, 4)),
+    ("int", "float($)", Set::I(glUniform1iv, 1)),
+    ("ivec2", "float($.x - $.y * 3)", Set::I(glUniform2iv, 2)),
+    ("ivec3", "float($.x - $.y * $.z)", Set::I(glUniform3iv, 3)),
+    ("ivec4", "float($.x * $.y - $.z * $.w)", Set::I(glUniform4iv, 4)),
+    ("bool", "float($)", Set::I(glUniform1iv, 1)),
+    ("bvec2", "(float($.x) - float($.y) * 3.0)", Set::I(glUniform2iv, 2)),
+    ("bvec3", "(float($.x) - float($.z) * 3.0)", Set::I(glUniform3iv, 3)),
+    ("bvec4", "(float($.x) - float($.w) * 3.0)", Set::I(glUniform4iv, 4)),
+    ("mat2", "($[0].x - $[1].y * 3.0)", Set::M(glUniformMatrix2fv, 4)),
+    ("mat3", "($[0].x - $[1].y * $[2].z)", Set::M(glUniformMatrix3fv, 9)),
+    ("mat4", "($[0].x * $[1].y - $[2].z * $[3].w)", Set::M(glUniformMatrix4fv, 16)),
+];
+#[cfg(not(feature = "report-es2"))]
+const TYPES_ES3: &[(&str, &str, Set)] = &[
+    ("uint", "float($)", Set::U(glUniform1uiv, 1)),
+    ("uvec2", "float($.x + $.y * 3u)", Set::U(glUniform2uiv, 2)),
+    ("uvec3", "float($.x + $.y * $.z)", Set::U(glUniform3uiv, 3)),
+    ("uvec4", "float($.x * $.y + $.z * $.w)", Set::U(glUniform4uiv, 4)),
+    ("mat2x3", "($[0].x - $[1].z * 3.0)", Set::M(glUniformMatrix2x3fv, 6)),
+    ("mat3x2", "($[0].x - $[1].y * $[2].y)", Set::M(glUniformMatrix3x2fv, 6)),
+    ("mat2x4", "($[0].x - $[1].w * 3.0)", Set::M(glUniformMatrix2x4fv, 8)),
+    ("mat4x2", "($[0].x * $[1].y - $[2].x * $[3].y)", Set::M(glUniformMatrix4x2fv, 8)),
+    ("mat3x4", "($[0].x - $[1].y * $[2].w)", Set::M(glUniformMatrix3x4fv, 12)),
+    ("mat4x3", "($[0].x * $[1].y - $[2].z * $[3].z)", Set::M(glUniformMatrix4x3fv, 12)),
+];
+
+/// The bytes of every buffer, as a line a page that is not zero.
+fn memory() -> String {
+    mock_g31::with(|m| {
+        let mut out = format!("{} kicks\n", m.kicks.len());
+        for (gpu, bytes, _) in &m.bufs {
+            for (k, page) in bytes.chunks(4096).enumerate() {
+                let words = page.as_chunks::<8>().0.iter().map(|w| u64::from_le_bytes(*w));
+                let h = words.fold(0u64, |h, w| (h.rotate_left(5) ^ w).wrapping_mul(0x517c_c1b7_2722_0a95));
+                if h != 0 {
+                    writeln!(out, "{:#x} {h:016x}", gpu + 4096 * k as u64).unwrap();
+                }
+            }
+        }
+        out
+    })
+}
+
+/// A run of the list.
+struct Run {
+    repeats: bool,
+    out: String,
+    /// The fields of `DRAW_STATE` a step changed.
+    changed: Vec<&'static str>,
+}
+
+/// What the draw after a change is.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Then {
+    /// The last draw again.
+    Repeated,
+    /// Built, and the one after it is a repeated one.
+    Built,
+    /// Built, and so is every one after it.
+    Always,
+}
+use Then::*;
+
+unsafe fn elements() {
+    glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, null());
+}
+
+impl Run {
+    /// How many draws `f` repeated.
+    fn repeated(&mut self, f: impl FnOnce()) -> u32 {
+        draw_repeats(self.repeats);
+        f();
+        draw_repeats(self.repeats)
+    }
+
+    /// A step: two draws, `set`, two draws, in one frame but for what `set`
+    /// ends.
+    fn step(&mut self, name: &str, then: Then, set: impl FnOnce()) {
+        self.step_of(name, then, set, elements);
+    }
+
+    fn step_of(&mut self, name: &str, then: Then, set: impl FnOnce(), draw: unsafe fn()) {
+        // SAFETY: GL's calls on the current context.
+        unsafe {
+            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+            elements();
+            elements();
+            assert_eq!(glGetError(), GL_NO_ERROR, "before {name}");
+            set();
+            let n = [self.repeated(|| draw()), self.repeated(|| draw())];
+            if self.repeats {
+                let expected = match then {
+                    Repeated => [1, 1],
+                    Built => [0, 1],
+                    Always => [0, 0],
+                };
+                assert_eq!(n, expected, "{name}: the draws repeated after it");
+            } else {
+                assert_eq!(n, [0, 0], "{name}");
+            }
+            glFlush();
+            writeln!(self.out, "== {name}: error {:#x}\n{}", glGetError(), memory()).unwrap();
+        }
+    }
+
+    /// A step that changes `fields` of the state, which a draw is built for.
+    fn state(&mut self, fields: &[&'static str], set: impl FnOnce()) {
+        self.changed.extend(fields);
+        self.step(&fields.join(" "), Built, set);
+    }
+}
+
+unsafe fn program(vs: &str, fs: &str) -> u32 {
+    try_program(vs, fs).unwrap()
+}
+
+/// A program in use, or why it does not link.
+unsafe fn try_program(vs: &str, fs: &str) -> Result<u32, String> {
+    let p = glCreateProgram();
+    for (kind, text) in [(GL_VERTEX_SHADER, vs), (GL_FRAGMENT_SHADER, fs)] {
+        let s = glCreateShader(kind);
+        let text = CString::new(text).unwrap();
+        glShaderSource(s, 1, &text.as_ptr(), null());
+        glCompileShader(s);
+        glAttachShader(p, s);
+    }
+    glBindAttribLocation(p, 0, c"p".as_ptr());
+    glBindAttribLocation(p, 1, c"a".as_ptr());
+    try_link(p).map(|()| p)
+}
+
+/// `p` linked, in use, its uniforms set.
+unsafe fn link(p: u32) {
+    try_link(p).unwrap();
+}
+
+unsafe fn try_link(p: u32) -> Result<(), String> {
+    glLinkProgram(p);
+    let mut ok = 0;
+    glGetProgramiv(p, GL_LINK_STATUS, &mut ok);
+    if ok != 1 {
+        let (mut n, mut log) = (0, [0u8; 512]);
+        glGetProgramInfoLog(p, 512, &mut n, log.as_mut_ptr().cast());
+        return Err(String::from_utf8_lossy(&log[..n as usize]).into_owned());
+    }
+    glUseProgram(p);
+    uniforms(p, 0.5);
+    Ok(())
+}
+
+unsafe fn uniforms(p: u32, v: f32) {
+    let at = |name: &std::ffi::CStr| glGetUniformLocation(p, name.as_ptr());
+    glUniform4f(at(c"off"), v, 0.25, 0.0, 1.0);
+    glUniform1fv(at(c"scale[0]"), 2, [3.0f32, 5.0].as_ptr());
+    glUniform4f(at(c"tint"), 0.125, 0.375, v, 0.875);
+}
+
+fn data<T>(v: &[T]) -> (isize, *const c_void) {
+    (std::mem::size_of_val(v) as isize, v.as_ptr().cast())
+}
+
+unsafe fn buffer<T>(target: u32, v: &[T]) -> u32 {
+    let mut b = 0;
+    glGenBuffers(1, &mut b);
+    glBindBuffer(target, b);
+    let (n, p) = data(v);
+    glBufferData(target, n, p, GL_STATIC_DRAW);
+    b
+}
+
+unsafe fn arrays(at: usize) {
+    for l in 0..2 {
+        glEnableVertexAttribArray(l);
+        glVertexAttribPointer(l, 4, GL_FLOAT, 0, 32, (at + 16 * l as usize) as *const c_void);
+    }
+}
+
+fn numbers(first: f32) -> Vec<f32> {
+    (0..256).map(|k| first + k as f32).collect()
+}
+
+const INDICES: [u16; 24] = [0, 1, 2, 2, 1, 3, 4, 5, 6, 6, 5, 7, 9, 8, 7, 1, 2, 3, 0, 1, 2, 3, 4, 5];
+
+/// A context, not yet current, and its surface.
+unsafe fn context(version: i32) -> (*mut c_void, *mut c_void) {
+    let dpy = eglGetDisplay(null_mut());
+    assert_eq!(eglInitialize(dpy, null_mut(), null_mut()), 1);
+    let attribs = [EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT, EGL_NONE];
+    let (mut cfg, mut n) = (null_mut(), 0);
+    assert!(eglChooseConfig(dpy, attribs.as_ptr(), &mut cfg, 1, &mut n) == 1 && n == 1);
+    let surf = eglCreatePbufferSurface(dpy, cfg, [EGL_WIDTH, 64, EGL_HEIGHT, 64, EGL_NONE].as_ptr());
+    let ctx = eglCreateContext(dpy, cfg, null_mut(), [EGL_CONTEXT_CLIENT_VERSION, version, EGL_NONE].as_ptr());
+    (ctx, surf)
+}
+
+unsafe fn current((ctx, surf): (*mut c_void, *mut c_void)) {
+    assert_eq!(eglMakeCurrent(eglGetDisplay(null_mut()), surf, surf, ctx), 1);
+}
+
+/// A framebuffer of colour, depth and stencil, bound.
+unsafe fn framebuffer() -> u32 {
+    let (mut fbo, mut rb) = (0, [0; 2]);
+    glGenFramebuffers(1, &mut fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glGenRenderbuffers(2, rb.as_mut_ptr());
+    for (r, format) in rb.into_iter().zip([GL_RGBA8, GL_DEPTH24_STENCIL8_OES]) {
+        glBindRenderbuffer(GL_RENDERBUFFER, r);
+        glRenderbufferStorage(GL_RENDERBUFFER, format, 64, 64);
+    }
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb[0]);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, rb[1]);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, rb[1]);
+    assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
+    glViewport(0, 0, 64, 64);
+    fbo
+}
+
+/// The program, the arrays, the indices and the framebuffer of every step.
+unsafe fn scene() -> [u32; 4] {
+    let fbo = framebuffer();
+    let p = program(VS, FS);
+    let vbo = buffer(GL_ARRAY_BUFFER, &numbers(100.0));
+    let ibo = buffer(GL_ELEMENT_ARRAY_BUFFER, &INDICES);
+    arrays(0);
+    [p, vbo, ibo, fbo]
+}
+
+/// Every field of the state that a draw is made of.
+unsafe fn state_steps(r: &mut Run, [p, vbo, ibo, fbo]: [u32; 4]) {
+    r.state(&["viewport"], || glViewport(1, 2, 60, 50));
+    r.state(&["depth_range"], || glDepthRangef(0.25, 0.75));
+    r.state(&["depth_test"], || glEnable(GL_DEPTH_TEST));
+    r.state(&["depth_func"], || glDepthFunc(GL_GEQUAL));
+    r.state(&["depth_mask"], || glDepthMask(0));
+    glDepthMask(1);
+    r.state(&["blend"], || glEnable(GL_BLEND));
+    r.state(&["blend_src"], || glBlendFuncSeparate(GL_SRC_ALPHA, GL_ZERO, GL_ONE, GL_ZERO));
+    r.state(&["blend_dst"], || glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ONE, GL_ZERO));
+    r.state(&["blend_src_a"], || glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_DST_ALPHA, GL_ZERO));
+    r.state(&["blend_dst_a"], || glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_DST_ALPHA, GL_ONE));
+    r.state(&["blend_eq"], || glBlendEquationSeparate(GL_FUNC_SUBTRACT, GL_FUNC_ADD));
+    r.state(&["blend_eq_a"], || glBlendEquationSeparate(GL_FUNC_SUBTRACT, GL_FUNC_REVERSE_SUBTRACT));
+    glBlendFunc(GL_CONSTANT_COLOR, GL_ONE);
+    r.state(&["blend_color"], || glBlendColor(0.5, 0.25, 0.75, 1.0));
+    r.state(&["blend_color"], || glBlendColor(0.5, 0.25, 0.75, 0.0));
+    glDisable(GL_BLEND);
+    r.state(&["cull_face"], || glEnable(GL_CULL_FACE));
+    r.state(&["cull_mode"], || glCullFace(GL_FRONT));
+    r.state(&["front_face"], || glFrontFace(GL_CW));
+    r.state(&["scissor_test"], || glEnable(GL_SCISSOR_TEST));
+    r.state(&["scissor"], || glScissor(3, 4, 40, 41));
+    glDisable(GL_SCISSOR_TEST);
+    r.state(&["stencil_test"], || glEnable(GL_STENCIL_TEST));
+    for (face, names) in [
+        (
+            GL_FRONT,
+            ["stencil_func", "stencil_ref", "stencil_mask", "stencil_sfail", "stencil_dpfail", "stencil_dppass"],
+        ),
+        (
+            GL_BACK,
+            [
+                "stencil_back_func",
+                "stencil_back_ref",
+                "stencil_back_mask",
+                "stencil_back_sfail",
+                "stencil_back_dpfail",
+                "stencil_back_dppass",
+            ],
+        ),
+    ] {
+        r.state(&names[0..1], || glStencilFuncSeparate(face, GL_LESS, 0, 0xffff_ffff));
+        r.state(&names[1..2], || glStencilFuncSeparate(face, GL_LESS, 7, 0xffff_ffff));
+        r.state(&names[2..3], || glStencilFuncSeparate(face, GL_LESS, 7, 0x3f));
+        r.state(&names[3..4], || glStencilOpSeparate(face, GL_INCR, GL_KEEP, GL_KEEP));
+        r.state(&names[4..5], || glStencilOpSeparate(face, GL_INCR, GL_DECR, GL_KEEP));
+        r.state(&names[5..6], || glStencilOpSeparate(face, GL_INCR, GL_DECR, GL_INVERT));
+    }
+    r.state(&["stencil_writemask"], || glStencilMaskSeparate(GL_FRONT, 0x0f));
+    r.state(&["stencil_back_writemask"], || glStencilMaskSeparate(GL_BACK, 0xf0));
+    glStencilMask(0xff);
+    glDisable(GL_STENCIL_TEST);
+    r.state(&["color_writemask"], || glColorMask(1, 0, 1, 1));
+    r.state(&["color_writemask"], || glColorMask(0, 0, 0, 0));
+    glColorMask(1, 1, 1, 1);
+    r.state(&["line_width"], || glLineWidth(2.0));
+    r.state(&["polygon_offset_fill"], || glEnable(GL_POLYGON_OFFSET_FILL));
+    r.state(&["polygon_offset_factor"], || glPolygonOffset(1.5, 0.0));
+    r.state(&["polygon_offset_units"], || glPolygonOffset(1.5, 2.5));
+    r.state(&["sample_alpha_to_coverage"], || glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE));
+    glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+    r.state(&["sample_coverage"], || glEnable(GL_SAMPLE_COVERAGE));
+    r.state(&["sample_coverage_value"], || glSampleCoverage(0.5, 0));
+    r.state(&["sample_coverage_invert"], || glSampleCoverage(0.5, 1));
+    glDisable(GL_SAMPLE_COVERAGE);
+    r.state(&["cur_program"], || _ = program(VS, FS_OTHER));
+    glUseProgram(p);
+    r.state(&["bound_framebuffer"], || _ = framebuffer());
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    #[cfg(not(feature = "report-es2"))]
+    {
+        r.changed.extend(["primitive_restart", "rasterizer_discard"]);
+        r.step("primitive restart", Always, || glEnable(GL_PRIMITIVE_RESTART_FIXED_INDEX));
+        glDisable(GL_PRIMITIVE_RESTART_FIXED_INDEX);
+        r.step("rasterizer discard", Always, || glEnable(GL_RASTERIZER_DISCARD));
+        glDisable(GL_RASTERIZER_DISCARD);
+    }
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo);
+}
+
+/// What the arguments of the call and its buffers give.
+unsafe fn draw_steps(r: &mut Run, [p, vbo, ibo, _]: [u32; 4]) {
+    r.step("nothing", Repeated, || ());
+    r.step("a uniform", Repeated, || uniforms(p, 9.0));
+    unsafe fn later() {
+        glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, 12 as *const c_void);
+    }
+    r.step_of("other indices", Repeated, || (), later);
+    unsafe fn fewer() {
+        glDrawElements(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, 24 as *const c_void);
+    }
+    r.step_of("fewer indices", Repeated, || (), fewer);
+    unsafe fn strip() {
+        glDrawElements(GL_TRIANGLE_STRIP, 6, GL_UNSIGNED_SHORT, null());
+    }
+    r.step_of("another primitive", Built, || (), strip);
+    unsafe fn lines() {
+        glDrawElements(GL_LINES, 6, GL_UNSIGNED_SHORT, null());
+    }
+    r.step_of("lines", Built, || (), lines);
+    unsafe fn wide() {
+        glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, null());
+    }
+    let words = INDICES.map(u32::from);
+    let u32s = if cfg!(feature = "report-es2") { Always } else { Built };
+    r.step_of("u32 indices", u32s, || _ = buffer(GL_ELEMENT_ARRAY_BUFFER, &words), wide);
+    unsafe fn bytes() {
+        glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_BYTE, null());
+    }
+    r.step_of("u8 indices, which are copied", Always, || (), bytes);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo);
+    unsafe fn none() {
+        glDrawElements(GL_TRIANGLES, 0, GL_UNSIGNED_SHORT, null());
+    }
+    r.step_of("no index", Always, || (), none);
+    unsafe fn past() {
+        glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, 40 as *const c_void);
+    }
+    r.step_of("indices past the buffer", Always, || (), past);
+    unsafe fn odd() {
+        glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, 3 as *const c_void);
+    }
+    r.step_of("indices at an odd address", Repeated, || (), odd);
+
+    r.step("the arrays further on", Repeated, || arrays(64));
+    r.step("another buffer", Repeated, || {
+        buffer(GL_ARRAY_BUFFER, &numbers(-7.0));
+        arrays(4);
+    });
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    arrays(0);
+    r.step("another stride", Built, || glVertexAttribPointer(1, 4, GL_FLOAT, 0, 48, null()));
+    r.step("another width", Built, || glVertexAttribPointer(1, 2, GL_FLOAT, 0, 48, null()));
+    r.step("another type", Built, || glVertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, 0, 48, null()));
+    r.step("normalized", Built, || glVertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, 1, 48, null()));
+    r.step("an array disabled", Always, || glDisableVertexAttribArray(1));
+    r.step("a current value", Always, || glVertexAttrib4f(1, 1.0, 2.0, 3.0, 4.0));
+    r.step("an array enabled", Built, || arrays(0));
+    r.step("an array past its buffer", Always, || arrays(1024 - 16));
+    arrays(0);
+    let client = numbers(1.0);
+    r.step("a client array", Always, || {
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+        glVertexAttribPointer(1, 4, GL_FLOAT, 0, 32, client.as_ptr().cast());
+    });
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    arrays(0);
+    r.step("client indices", Always, || glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0));
+    glGetError();
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo);
+}
+
+/// One uniform between two draws, of every type, in either stage, whole and
+/// as one element of an array.
+unsafe fn uniform_steps(r: &mut Run, _: [u32; 4]) {
+    unsafe fn set(p: u32, name: &str, how: Set, v: usize) {
+        let at = CString::new(name).unwrap();
+        let at = glGetUniformLocation(p, at.as_ptr());
+        assert!(at >= 0, "{name}");
+        /* no two alike; for a bool every second one is zero */
+        let v: [usize; 16] = std::array::from_fn(|k| (v + k) % 2 * (v + 2 * k + 1));
+        match how {
+            Set::F(f, n) => f(at, 1, v.map(|v| v as f32)[..n].as_ptr()),
+            Set::I(f, n) => f(at, 1, v.map(|v| v as i32)[..n].as_ptr()),
+            #[cfg(not(feature = "report-es2"))]
+            Set::U(f, n) => f(at, 1, v.map(|v| v as u32)[..n].as_ptr()),
+            Set::M(f, n) => f(at, 1, 0, v.map(|v| v as f32)[..n].as_ptr()),
+        }
+    }
+    let p = program(VS_MOVED, FS_MOVED);
+    set(p, "u_mvp", Set::M(glUniformMatrix4fv, 16), 1);
+    for (k, (name, how)) in [
+        ("u_scale", Set::F(glUniform4fv, 4)),
+        ("u_add[1]", Set::F(glUniform1fv, 1)),
+        ("u_unmoved", Set::F(glUniform3fv, 3)),
+        ("u_bias", Set::F(glUniform1fv, 1)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        r.step(&format!("{name}, a moved uniform or beside one"), Repeated, || set(p, name, how, 3 + 2 * k));
+        r.step(&format!("{name}, and the arrays further on"), Repeated, || {
+            set(p, name, how, 4 + 2 * k);
+            arrays(32 * (k + 1));
+        });
+        arrays(0);
+    }
+    let of = |r: &mut Run, types: &[(&str, &str, Set)], es3: bool| {
+        for &(ty, float, how) in types {
+            let f = |name: &str| float.replace('$', name);
+            let (head, inn, out, varying, colour) = if es3 {
+                ("#version 300 es\n", "in", "out", "in", "colour")
+            } else {
+                ("", "attribute", "varying", "varying", "gl_FragColor")
+            };
+            let vs = format!(
+                "{head}{inn} vec4 p;\n{inn} vec4 a;\nuniform {ty} s;\nuniform {ty} u[3];\n{out} highp vec4 v;\n\
+                 void main() {{ gl_Position = p * {} + vec4({}, {}, 0.0, 1.0); v = a; }}\n",
+                f("s"),
+                f("u[1]"),
+                f("u[2]")
+            );
+            let fs = format!(
+                "{head}precision highp float;\nprecision highp int;\n{varying} vec4 v;\nuniform {ty} x;\n\
+                 uniform {ty} w[3];\n{}void main() {{ {colour} = v * {} + vec4({}, {}, 0.0, 1.0); }}\n",
+                if es3 { "out vec4 colour;\n" } else { "" },
+                f("x"),
+                f("w[1]"),
+                f("w[2]")
+            );
+            let p = match try_program(&vs, &fs) {
+                Ok(p) => p,
+                /* the arch-7 compiler has no matrix that is not square */
+                Err(why) if ty.contains('x') && why.contains("a uniform of a type other than") => continue,
+                Err(why) => panic!("{ty}: {why}"),
+            };
+            for (k, name) in ["s", "x", "u[1]", "u[2]", "w[1]", "w[2]"].into_iter().enumerate() {
+                set(p, name, how, k);
+            }
+            for (k, name) in ["s", "x", "u[1]", "w[2]"].into_iter().enumerate() {
+                let before = memory();
+                r.step(&format!("{ty} {name}"), Repeated, || set(p, name, how, 7 + k));
+                assert_ne!(before, memory(), "{ty} {name}");
+            }
+            glUseProgram(0);
+            glDeleteProgram(p);
+        }
+    };
+    of(r, TYPES, false);
+    #[cfg(not(feature = "report-es2"))]
+    of(r, TYPES_ES3, true);
+}
+
+/// The bytes at an address that the application keeps, and glDrawArrays'
+/// arguments.
+unsafe fn client_steps(r: &mut Run, [p, vbo, ibo, _]: [u32; 4]) {
+    glUseProgram(p);
+    let (mut client, mut words) = (numbers(1.0), INDICES);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    let (at, indices) = (client.as_mut_ptr(), words.as_mut_ptr());
+    for l in 0..2 {
+        glVertexAttribPointer(l, 4, GL_FLOAT, 0, 32, at.add(4 * l as usize).cast());
+    }
+    r.step("a client array written in place", Always, || at.write(-3.0));
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    arrays(0);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+    let n = r.repeated(|| {
+        for k in 0..4 {
+            indices.write(k);
+            glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, indices.cast());
+        }
+        glFlush();
+    });
+    assert_eq!(n, 0, "client indices written in place");
+    writeln!(r.out, "== client indices written in place: error {:#x}\n{}", glGetError(), memory()).unwrap();
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo);
+    unsafe fn first() {
+        glDrawArrays(GL_TRIANGLES, 3, 3);
+    }
+    unsafe fn count() {
+        glDrawArrays(GL_TRIANGLES, 3, 9);
+    }
+    r.step_of("glDrawArrays, another first", Always, || glDrawArrays(GL_TRIANGLES, 0, 3), first);
+    r.step_of("glDrawArrays, another count", Always, || glDrawArrays(GL_TRIANGLES, 3, 3), count);
+}
+
+/// A texture of 4x4 texels, bound.
+unsafe fn texture(first: u8) -> u32 {
+    let mut t = 0;
+    glGenTextures(1, &mut t);
+    glBindTexture(GL_TEXTURE_2D, t);
+    image(4, first);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST as i32);
+    t
+}
+
+unsafe fn image(size: i32, first: u8) {
+    let texels: Vec<u8> = (0..4 * size * size).map(|k| first.wrapping_add(k as u8)).collect();
+    let at = texels.as_ptr().cast();
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA as i32, size, size, 0, GL_RGBA, GL_UNSIGNED_BYTE, at);
+}
+
+/// What a draw samples: no draw of a program with a sampler is repeated.
+unsafe fn texture_steps(r: &mut Run, [p, ..]: [u32; 4]) {
+    let q = program(VS, FS_TEXTURE);
+    let other = texture(90);
+    let t = texture(1);
+    r.step("a texture", Always, || ());
+    r.step("glTexSubImage2D", Always, || {
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 1, 1, 1, 2, GL_RGBA, GL_UNSIGNED_BYTE, [7u8; 8].as_ptr().cast());
+    });
+    r.step("glTexImage2D of the same size", Always, || image(4, 50));
+    r.step("glTexImage2D of another size", Always, || image(8, 60));
+    r.step("glGenerateMipmap", Always, || glGenerateMipmap(GL_TEXTURE_2D));
+    for (name, value) in [
+        (GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR),
+        (GL_TEXTURE_MAG_FILTER, GL_NEAREST),
+        (GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE),
+        (GL_TEXTURE_WRAP_T, GL_MIRRORED_REPEAT),
+    ] {
+        r.step(&format!("glTexParameteri {name:#x}"), Always, || {
+            glTexParameteri(GL_TEXTURE_2D, name, value as i32);
+        });
+    }
+    r.step("another texture bound", Always, || glBindTexture(GL_TEXTURE_2D, other));
+    r.step("the sampler on another unit", Always, || {
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, t);
+        glActiveTexture(GL_TEXTURE0);
+        glUniform1i(glGetUniformLocation(q, c"t".as_ptr()), 1);
+    });
+    r.step("a texture's name again", Always, || {
+        glDeleteTextures(1, &t);
+        glActiveTexture(GL_TEXTURE1);
+        assert_eq!(texture(30), t);
+        glActiveTexture(GL_TEXTURE0);
+    });
+    #[cfg(not(feature = "report-es2"))]
+    {
+        use yakogl::gl::es3::{glBindSampler, glGenSamplers, glSamplerParameteri};
+        let mut o = 0;
+        glGenSamplers(1, &mut o);
+        r.step("a sampler object", Always, || glBindSampler(1, o));
+        r.step("glSamplerParameteri", Always, || {
+            glSamplerParameteri(o, GL_TEXTURE_MIN_FILTER, GL_NEAREST as i32);
+        });
+        glBindSampler(1, 0);
+    }
+    /* the textures say nothing of a program that samples none; what it draws
+     * into may be one */
+    glUseProgram(p);
+    r.step("a texture that no sampler reads", Repeated, || glBindTexture(GL_TEXTURE_2D, t));
+    let fbo = framebuffer();
+    let target = texture(0);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, target, 0);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, 0);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, 0);
+    assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
+    r.write("glTexSubImage2D on the target", || {
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 1, 1, 1, 2, GL_RGBA, GL_UNSIGNED_BYTE, [9u8; 8].as_ptr().cast());
+    });
+    r.write("glTexImage2D on the target", || image(4, 3));
+    r.write("a larger glTexImage2D on the target", || image(16, 5));
+    r.write("another texture as the target", || {
+        let t = texture(0);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t, 0);
+    });
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glDeleteFramebuffers(1, &fbo);
+}
+
+/// An object deleted and its name given again, to another of its kind.
+unsafe fn name_steps(r: &mut Run, [p, _, _, fbo]: [u32; 4]) {
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glViewport(0, 0, 64, 64);
+    glUseProgram(p);
+    let (vbo, ibo) = (buffer(GL_ARRAY_BUFFER, &numbers(11.0)), buffer(GL_ELEMENT_ARRAY_BUFFER, &INDICES));
+    arrays(0);
+    r.write("an array's name again", || {
+        glDeleteBuffers(1, &vbo);
+        assert_eq!(buffer(GL_ARRAY_BUFFER, &numbers(-40.0)), vbo);
+        arrays(0);
+    });
+    let mut others = INDICES;
+    others.reverse();
+    r.write("the indices' name again", || {
+        glDeleteBuffers(1, &ibo);
+        assert_eq!(buffer(GL_ELEMENT_ARRAY_BUFFER, &others), ibo);
+    });
+    r.step("an array's name gone", Always, || glDeleteBuffers(1, &vbo));
+    glGetError();
+    assert_eq!(buffer(GL_ARRAY_BUFFER, &numbers(12.0)), vbo);
+    arrays(0);
+
+    let q = program(VS, FS);
+    r.step("a program's name again", Built, || {
+        glUseProgram(0);
+        glDeleteProgram(q);
+        assert_eq!(program(VS, FS_OTHER), q);
+    });
+    r.step("another shader linked into the program", Built, || {
+        let (mut n, mut shaders) = (0, [0; 2]);
+        glGetAttachedShaders(q, 2, &mut n, shaders.as_mut_ptr());
+        assert_eq!(n, 2);
+        let text = CString::new(FS_PLAIN).unwrap();
+        for s in shaders {
+            let mut kind = 0;
+            yakogl::gl::shader::glGetShaderiv(s, GL_SHADER_TYPE, &mut kind);
+            if kind as u32 == GL_FRAGMENT_SHADER {
+                glShaderSource(s, 1, &text.as_ptr(), null());
+                glCompileShader(s);
+            }
+        }
+        link(q);
+    });
+    glUseProgram(p);
+
+    let mine = framebuffer();
+    r.step("a framebuffer's name again", Built, || {
+        glDeleteFramebuffers(1, &mine);
+        assert_eq!(framebuffer(), mine);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, 0);
+    });
+    let mut rb = 0;
+    glGenRenderbuffers(1, &mut rb);
+    let attach = |rb: u32, format: u32| {
+        glBindRenderbuffer(GL_RENDERBUFFER, rb);
+        glRenderbufferStorage(GL_RENDERBUFFER, format, 64, 64);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb);
+    };
+    attach(rb, GL_RGBA8);
+    r.step("a renderbuffer's name again", Built, || {
+        glDeleteRenderbuffers(1, &rb);
+        let mut again = 0;
+        glGenRenderbuffers(1, &mut again);
+        assert_eq!(again, rb);
+        attach(again, GL_RGB565);
+    });
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+}
+
+/// Vertex array objects, integer arrays and uniform blocks.
+#[cfg(not(feature = "report-es2"))]
+unsafe fn es3_steps(r: &mut Run, [p, vbo, ibo, _]: [u32; 4]) {
+    use yakogl::gl::es3::glBindBufferBase;
+    use yakogl::gl::vao::*;
+    glUseProgram(p);
+    let vao = |at: usize| {
+        let mut a = 0;
+        glGenVertexArrays(1, &mut a);
+        glBindVertexArray(a);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo);
+        glBindBuffer(GL_ARRAY_BUFFER, vbo);
+        arrays(at);
+        a
+    };
+    let first = vao(0);
+    r.step("another vertex array object", Repeated, || _ = vao(32));
+    glBindVertexArray(first);
+    r.step("a vertex array object's name again", Repeated, || {
+        glDeleteVertexArrays(1, &first);
+        assert_eq!(vao(16), first);
+    });
+    glBindVertexArray(0);
+
+    program(
+        "#version 300 es\nin vec4 p;\nin ivec4 a;\nflat out ivec4 v;\nvoid main() { gl_Position = p; v = a; }\n",
+        "#version 300 es\nprecision highp float;\nflat in highp ivec4 v;\nout vec4 c;\nvoid main() { c = vec4(v); }\n",
+    );
+    glVertexAttribIPointer(1, 4, GL_INT, 32, 16 as *const c_void);
+    r.step("an integer array further on", Repeated, || {
+        glVertexAttribIPointer(1, 4, GL_INT, 32, 48 as *const c_void);
+    });
+    r.write("a float array for an integer input", || arrays(0));
+
+    let q = program(
+        "#version 300 es\nin vec4 p;\nin vec4 a;\nout vec4 v;\nvoid main() { gl_Position = p; v = a; }\n",
+        "#version 300 es\nprecision highp float;\nin vec4 v;\nout vec4 c;\nuniform B { vec4 k; };\n\
+         void main() { c = v * k; }\n",
+    );
+    glUniformBlockBinding(q, glGetUniformBlockIndex(q, c"B".as_ptr()), 0);
+    let block = buffer(GL_UNIFORM_BUFFER, &numbers(2.0));
+    let other = buffer(GL_UNIFORM_BUFFER, &numbers(20.0));
+    glBindBufferBase(GL_UNIFORM_BUFFER, 0, block);
+    r.step("glBufferSubData on a uniform block", Always, || {
+        let v = numbers(-5.0);
+        let (n, at) = data(&v[..4]);
+        glBufferSubData(GL_UNIFORM_BUFFER, 0, n, at);
+    });
+    r.step("another uniform buffer", Always, || glBindBufferBase(GL_UNIFORM_BUFFER, 0, other));
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    glUseProgram(p);
+}
+
+/// Writes to the buffers a recorded draw reads.
+unsafe fn buffer_steps(r: &mut Run, _: [u32; 4]) {
+    let more = [4u16, 5, 6, 9, 8, 1, 0, 11];
+    for (target, name) in [(GL_ARRAY_BUFFER, "an array"), (GL_ELEMENT_ARRAY_BUFFER, "the indices")] {
+        let (n, bytes) = data(&more);
+        let floats = numbers(3.0);
+        let (whole, all) = if target == GL_ARRAY_BUFFER { data(&floats) } else { data(&INDICES) };
+        /* the frame that reads the bytes is submitted before they change,
+         * or they go elsewhere: whichever it is, the draw is what it was */
+        for (call, k) in [("glBufferSubData", 0), ("glBufferData", 1), ("a larger glBufferData", 2)] {
+            r.write(&format!("{call} on {name}"), || match k {
+                0 => glBufferSubData(target, 0, n, bytes),
+                1 => glBufferData(target, whole, all, GL_STREAM_DRAW),
+                _ => {
+                    let (floats, words) = (numbers(5.0).repeat(3), INDICES.repeat(3));
+                    let (n, p) = if target == GL_ARRAY_BUFFER { data(&floats) } else { data(&words) };
+                    glBufferData(target, n, p, GL_STATIC_DRAW)
+                }
+            });
+        }
+        /* a buffer that only a repeated draw of the kick reads */
+        let mut own = 0;
+        glGenBuffers(1, &mut own);
+        for k in 0..2 {
+            r.write_after(
+                &format!("glBufferSubData on {name} of a repeated draw, {k}"),
+                || {
+                    glBindBuffer(target, own);
+                    glBufferData(target, whole, all, GL_STATIC_DRAW);
+                    arrays(0);
+                },
+                || glBufferSubData(target, 0, n, bytes),
+            );
+        }
+        #[cfg(not(feature = "report-es2"))]
+        for (how, flags) in [
+            ("glMapBufferRange", 0),
+            ("glMapBufferRange, the buffer invalidated,", GL_MAP_INVALIDATE_BUFFER_BIT),
+            ("glMapBufferRange, unsynchronized,", GL_MAP_UNSYNCHRONIZED_BIT),
+        ] {
+            r.write(&format!("{how} on {name}"), || {
+                let p = glMapBufferRange(target, 0, whole, GL_MAP_WRITE_BIT | flags);
+                assert!(!p.is_null());
+                std::ptr::copy_nonoverlapping(all.cast::<u8>(), p.cast::<u8>(), whole as usize);
+                assert_eq!(glUnmapBuffer(target), 1);
+            });
+        }
+        #[cfg(not(feature = "report-es2"))]
+        {
+            r.step(&format!("{name} mapped"), Always, || {
+                assert!(!glMapBufferRange(target, 0, 16, GL_MAP_WRITE_BIT).is_null());
+            });
+            assert_eq!(glUnmapBuffer(target), 1);
+        }
+    }
+    #[cfg(not(feature = "report-es2"))]
+    {
+        /* an array that no input reads */
+        glVertexAttribPointer(5, 4, GL_FLOAT, 0, 0, null());
+        r.step("an unread array mapped", Always, || {
+            let b = buffer(GL_ARRAY_BUFFER, &numbers(0.0));
+            glEnableVertexAttribArray(5);
+            glVertexAttribPointer(5, 4, GL_FLOAT, 0, 0, null());
+            assert!(!glMapBufferRange(GL_ARRAY_BUFFER, 0, 16, GL_MAP_WRITE_BIT).is_null() && b != 0);
+        });
+        assert_eq!(glUnmapBuffer(GL_ARRAY_BUFFER), 1);
+        glDisableVertexAttribArray(5);
+    }
+}
+
+impl Run {
+    /// A write to a buffer between two draws: whether it ends the frame is
+    /// not said here, only that both runs do the same.
+    fn write(&mut self, name: &str, set: impl FnOnce()) {
+        self.write_after(name, || (), set);
+    }
+
+    /// The same, with `prepare` between the first draw and the repeated one.
+    fn write_after(&mut self, name: &str, prepare: impl FnOnce(), set: impl FnOnce()) {
+        // SAFETY: GL's calls on the current context.
+        unsafe {
+            glClear(GL_COLOR_BUFFER_BIT);
+            elements();
+            prepare();
+            let n = self.repeated(|| elements());
+            assert_eq!(n, u32::from(self.repeats), "{name}");
+            set();
+            writeln!(self.out, "== {name}, before the draw\n{}", memory()).unwrap();
+            elements();
+            elements();
+            glFlush();
+            writeln!(self.out, "== {name}: error {:#x}\n{}", glGetError(), memory()).unwrap();
+        }
+    }
+}
+
+/// What comes between two draws: another program, another draw, a clear, a
+/// link, the end of the frame, a query.
+unsafe fn between_steps(r: &mut Run, [p, _, _, fbo]: [u32; 4]) {
+    r.step("glDrawArrays", Built, || glDrawArrays(GL_TRIANGLES, 0, 3));
+    r.step("a clear", Built, || glClear(GL_COLOR_BUFFER_BIT));
+    r.step("a scissored clear", Built, || {
+        glEnable(GL_SCISSOR_TEST);
+        glScissor(0, 0, 9, 9);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        glDisable(GL_SCISSOR_TEST);
+    });
+    r.step("glFlush", Built, || glFlush());
+    r.step("glFinish", Built, || glFinish());
+    r.step("a read", Built, || {
+        let mut v = [0u8; 4];
+        glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, v.as_mut_ptr().cast());
+    });
+    r.step("a link", Built, || link(p));
+    r.step("another program and back", Repeated, || {
+        glUseProgram(0);
+        glUseProgram(p);
+    });
+    framebuffer();
+    let mut rb = 0;
+    r.step("another colour buffer", Built, || {
+        glGenRenderbuffers(1, &mut rb);
+        glBindRenderbuffer(GL_RENDERBUFFER, rb);
+        glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, 64, 64);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb);
+    });
+    r.step("new storage of the colour buffer", Built, || {
+        glRenderbufferStorage(GL_RENDERBUFFER, GL_RGB565, 64, 64);
+    });
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, 64, 64);
+    r.step("an incomplete framebuffer", Always, || {
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, 0);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, rb);
+    });
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    for (name, vs, fs) in [("no varying read", VS, FS_PLAIN), ("gl_DepthRange", VS, FS_RANGE)] {
+        program(vs, fs);
+        r.step(&format!("{name}: nothing"), Repeated, || ());
+        r.step(&format!("{name}: the viewport"), Built, || glViewport(2, 2, 20, 30));
+        r.step(&format!("{name}: the depth range"), Built, || glDepthRangef(0.0, 0.5));
+        unsafe fn points() {
+            glDrawElements(GL_POINTS, 5, GL_UNSIGNED_SHORT, 2 as *const c_void);
+        }
+        r.step_of(&format!("{name}: points"), Built, || (), points);
+        glViewport(0, 0, 64, 64);
+        glDepthRangef(0.0, 1.0);
+    }
+    program(VS, FS_COORD);
+    r.step("gl_FragCoord", Always, || ());
+    program(VS_POINT, FS);
+    r.step("a point size, whose program has two jobs", Always, || ());
+    glUseProgram(p);
+    #[cfg(not(feature = "report-es2"))]
+    {
+        use yakogl::gl::es3::{glBeginQuery, glEndQuery, glGenQueries};
+        let mut q = [0; 2];
+        glGenQueries(2, q.as_mut_ptr());
+        r.step("a query begun", Built, || glBeginQuery(GL_ANY_SAMPLES_PASSED, q[0]));
+        r.step("a query ended", Built, || glEndQuery(GL_ANY_SAMPLES_PASSED));
+        r.step("another query", Built, || {
+            glBeginQuery(GL_ANY_SAMPLES_PASSED, q[0]);
+            elements();
+            glEndQuery(GL_ANY_SAMPLES_PASSED);
+            glBeginQuery(GL_ANY_SAMPLES_PASSED, q[1]);
+        });
+        glEndQuery(GL_ANY_SAMPLES_PASSED);
+    }
+}
+
+/// Instances, whose draws are always built, and arrays with a divisor.
+#[cfg(not(feature = "report-es2"))]
+unsafe fn instance_steps(r: &mut Run, _: [u32; 4]) {
+    use yakogl::gl::draw::glDrawElementsInstanced;
+    unsafe fn many() {
+        glDrawElementsInstanced(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, null(), 5);
+    }
+    unsafe fn one() {
+        glDrawElementsInstanced(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, 12 as *const c_void, 1);
+    }
+    r.step_of("instances", Always, || (), many);
+    r.step_of("a draw after instances", Built, || many(), elements);
+    r.step("a divisor", Built, || glVertexAttribDivisor(1, 3));
+    r.step_of("instances with a divisor", Always, || (), many);
+    r.step_of("one instance", Repeated, || (), one);
+    glVertexAttribDivisor(1, 0);
+}
+
+/// Frames that end by themselves: thousands of draws, repeated and not, each
+/// with many vertices now and then, so that the varyings grow, the
+/// descriptors end the frame and a draw has to be made again in the next.
+unsafe fn long_steps(r: &mut Run, [p, ..]: [u32; 4]) {
+    glUseProgram(p);
+    /* a state that changes at every draw, then no longer: the keeping, let go
+     * meanwhile, begins again */
+    let n = r.repeated(|| {
+        for k in 0..60 {
+            glPolygonOffset(0.0, k.min(40) as f32);
+            elements();
+        }
+        glFlush();
+    });
+    assert!(!r.repeats || (11..19).contains(&n), "{n} of the last 19 draws repeated");
+    writeln!(r.out, "== changed at every draw: error {:#x}\n{}", glGetError(), memory()).unwrap();
+    glPolygonOffset(0.0, 0.0);
+    let mut wide = vec![0u16; 6];
+    wide.extend([0u16, 30_000, 1, 2, 3, 4]);
+    buffer(GL_ARRAY_BUFFER, &vec![0.5f32; 8 * 30_001]);
+    buffer(GL_ELEMENT_ARRAY_BUFFER, &wide);
+    arrays(0);
+    let n = r.repeated(|| {
+        for k in 0..9000usize {
+            if k % 700 == 699 {
+                glViewport(0, 0, 64 - (k / 700) as i32, 64);
+            }
+            if k % 3 == 0 {
+                uniforms(p, k as f32);
+            }
+            glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, (12 * usize::from(k % 50 == 49)) as *const c_void);
+        }
+        glFlush();
+    });
+    assert!(!r.repeats || n > 8900, "{n} of 9000 draws repeated");
+    writeln!(r.out, "== long frames: error {:#x}\n{}", glGetError(), memory()).unwrap();
+}
+
+/// The list, and its text: a part a step, each the bytes of the memory after
+/// it.
+fn list(repeats: bool) -> String {
+    mock_g31::install();
+    let mut r = Run { repeats, out: String::new(), changed: Vec::new() };
+    draw_repeats(repeats);
+    // SAFETY: EGL's and GL's calls on this thread, their pointers live.
+    unsafe {
+        let version = if cfg!(feature = "report-es2") { 2 } else { 3 };
+        let (first, second) = (context(version), context(version));
+        current(first);
+        let s = scene();
+        state_steps(&mut r, s);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        r.step("the window", Repeated, || ());
+        glBindFramebuffer(GL_FRAMEBUFFER, s[3]);
+        draw_steps(&mut r, s);
+        buffer_steps(&mut r, s);
+        between_steps(&mut r, s);
+        #[cfg(not(feature = "report-es2"))]
+        instance_steps(&mut r, s);
+        uniform_steps(&mut r, s);
+        client_steps(&mut r, s);
+        texture_steps(&mut r, s);
+        #[cfg(not(feature = "report-es2"))]
+        es3_steps(&mut r, s);
+        name_steps(&mut r, s);
+        glUseProgram(s[0]);
+        glBindBuffer(GL_ARRAY_BUFFER, s[1]);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, s[2]);
+        arrays(0);
+        /* two contexts in turn, whose objects have the same names */
+        current(second);
+        let t = scene();
+        assert_eq!(s, t);
+        uniforms(t[0], 77.0);
+        r.changed.extend(["index", "group"]);
+        r.step("another context", Built, || {
+            current(first);
+            glUseProgram(s[0]);
+            glBindFramebuffer(GL_FRAMEBUFFER, s[3]);
+            elements();
+            current(second);
+        });
+        r.step("another context's draw between two", Repeated, || {
+            elements();
+            current(first);
+            elements();
+        });
+        long_steps(&mut r, s);
+    }
+    let left: Vec<_> = DRAW_STATE.iter().filter(|f| !r.changed.contains(f)).copied().collect();
+    /* an arch-7 window has one sample; the ES 2.0 report has no ES 3.0 enables */
+    let expected: &[&str] = if cfg!(feature = "report-es2") {
+        &["default_samples", "primitive_restart", "rasterizer_discard"]
+    } else {
+        &["default_samples"]
+    };
+    assert_eq!(left, expected, "state that no step changes");
+    r.out
+}
+
+#[test]
+fn a_repeated_draw_leaves_the_bytes_of_a_built_one() {
+    if let Ok(run) = std::env::var(RUN) {
+        std::fs::write(std::env::var(format!("{RUN}_OUT")).unwrap(), list(run == "1")).unwrap();
+        return;
+    }
+    let [repeated, built] = ["1", "0"].map(|run| {
+        let out = std::env::temp_dir().join(format!("jm_draw_repeat.{}.{run}", std::process::id()));
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "a_repeated_draw_leaves_the_bytes_of_a_built_one", "--nocapture"])
+            .envs([(RUN, run), (concat!("JM_DRAW_REPEAT_RUN", "_OUT"), out.to_str().unwrap())])
+            .status()
+            .unwrap();
+        assert!(status.success(), "the run with {RUN}={run}");
+        let text = std::fs::read_to_string(&out).unwrap();
+        std::fs::remove_file(out).unwrap();
+        text
+    });
+    let steps = |s: &str| s.split("== ").map(str::to_string).collect::<Vec<_>>();
+    let (repeated, built) = (steps(&repeated), steps(&built));
+    assert_eq!(repeated.len(), built.len());
+    assert!(repeated.len() > 60);
+    for (a, b) in repeated.iter().zip(&built) {
+        let name = a.lines().next().unwrap_or_default();
+        let differ: Vec<_> = a.lines().zip(b.lines()).filter(|(a, b)| a != b).take(4).collect();
+        assert!(a == b, "{name}: {differ:#?}");
+    }
+}
