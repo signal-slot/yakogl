@@ -215,7 +215,9 @@ fn uapi_struct_cube() {
 #[test]
 #[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn uapi_struct_cube_both() {
-    mali_ref::assert_matches("deqp_texcoord_uapi_struct_cube_both");
+    let name = "deqp_texcoord_uapi_struct_cube_both";
+    let d = outcome(name).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
+    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
 }
 
 /// The compare harness over `structType u_var[3]`, a 2D and a cube look-up per element (`uniform_api.info_query.struct_in_array.sampler2D_samplerCube_fragment`).
@@ -388,8 +390,18 @@ fn references_parse() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// `mali_ref::outcome`; in a build that reports ES 2.0 the fragment stage's
+/// differences alone for a program whose vertex shader looks up a cube
+/// (`uapi_struct_cube_both`): the cube is read as six array layers there
+/// (docs/notes/mali-cube-noseam.md), other words than Mesa's. The ES 3.0
+/// rows pin the whole pair.
+fn outcome(name: &str) -> mali_ref::Outcome {
+    let layered = cfg!(feature = "report-es2") && mali_ref::Reference::load(name).vs.contains("textureCube");
+    mali_ref::outcome(name).map(|d| d.into_iter().filter(|d| !layered || d.starts_with("fs")).collect())
+}
+
 /// The contract of every `deqp_texcoord_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_texcoord_", &[LOWERED, SNIR_LOWERED].concat(), DIFFERS);
+    mali_ref::assert_contract_with("deqp_texcoord_", &[LOWERED, SNIR_LOWERED].concat(), DIFFERS, outcome);
 }
