@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-31-pi5-glmark2-f36c92be-depth: glmark2, six scenes, before and after V3D 7.1 samples depth from its depth buffer, ms a frame (tools/cts/log/README.md, "The slice format")
+board=pi5
+set=glmark2
+commit=f36c92bee97895aabbeb89ccc1e5b33a428f5ddf
+date=2026-12-31
+result=cases
+value=ms
+variant=depth
+scope=six scenes, --off-screen 800x600, V3D 7.1 (gpu-v3d71); arm=before (built from 4d241b541f4803db4e59a57f79ee7b2dee6ddda2) and arm=after (the commit above), two boots each
