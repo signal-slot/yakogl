@@ -746,6 +746,22 @@ pub fn mrt_targets(gl: &GlesDraw) -> usize {
 /// the attachment ([`wide_targets_of`]); `draw_one` refuses a draw the
 /// shadows cannot serve.
 pub fn hw_target_list(gl: &GlesDraw) -> HwTargets {
+    if one_target(gl) {
+        return HwTargets { t: [HwTarget::ZERO; GC_MAX_HW_TARGETS], n: 1 };
+    }
+    walk_target_list(gl)
+}
+
+/// Is the draw's target list slot 0 alone without walking it? At most one
+/// draw buffer, and no 128-bit colour surface bound there to add its B,A
+/// plane. A draw asks for the list about a dozen times, and
+/// [`wide_targets`] and [`owned_mrt`] have no answer for such a draw.
+fn one_target(gl: &GlesDraw) -> bool {
+    gl.num_targets <= 1 && !(gl.target_gpu != 0 && is_128bpp_target(gl.target_format))
+}
+
+/// [`hw_target_list`] of any draw, slot by slot.
+fn walk_target_list(gl: &GlesDraw) -> HwTargets {
     let mut l = HwTargets { t: [HwTarget::ZERO; GC_MAX_HW_TARGETS], n: 1 };
     for (slot, t) in gl.targets.iter().enumerate().take(mrt_targets(gl)).skip(1) {
         if t.gpu != 0 {
@@ -972,6 +988,9 @@ pub fn wide_targets_of(gl: &GlesDraw, view: impl Fn(u8) -> Option<(*mut u8, u32)
 /// ([`wide_targets_of`] with [`attachment_view`]), or `None` when the draw
 /// keeps the one-target shadow ([`wide_target`]) or the linear path.
 fn wide_targets(gl: &GlesDraw) -> Option<WideTargets> {
+    if one_target(gl) {
+        return None;
+    }
     wide_targets_of(gl, |slot| attachment_view(gl, slot))
 }
 
@@ -1086,6 +1105,14 @@ impl OwnedMrt {
 /// view, two targets that are one storage, and a draw through the 4x
 /// scratch or bottom-up.
 fn owned_mrt(gl: &GlesDraw) -> Option<OwnedMrt> {
+    if one_target(gl) {
+        return None;
+    }
+    walk_owned_mrt(gl)
+}
+
+/// [`owned_mrt`] of any draw.
+fn walk_owned_mrt(gl: &GlesDraw) -> Option<OwnedMrt> {
     use super::wide_target::{Bound, Target, MAX_TARGETS};
     let hw = hw_target_list(gl);
     /* one entry per attachment: the B,A planes, listed last, share their
