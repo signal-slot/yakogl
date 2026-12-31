@@ -89,6 +89,17 @@ const SNIR_LOWERED: &[&str] = &[
 #[cfg(not(mali_snir))]
 const SNIR_LOWERED: &[&str] = &[];
 
+/// [`mali_ref::outcome`]; in a build that reports ES 2.0 the fragment stage's
+/// alone for a program whose vertex shader looks up a cube
+/// (`uapi_struct_cube_both`): the cube is read as six array layers there
+/// (docs/notes/mali-cube-noseam.md), other vertex words than Mesa's. The
+/// ES 3.0 rows pin the whole pair.
+fn outcome(name: &str) -> mali_ref::Outcome {
+    let layered = cfg!(feature = "report-es2") && mali_ref::Reference::load(name).vs.contains("textureCube");
+    let d = mali_ref::outcome(name)?;
+    Ok(d.into_iter().filter(|d| !layered || d.starts_with("fs")).collect())
+}
+
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
 const FS_WORDS: &[(&str, usize)] = &[
@@ -211,11 +222,12 @@ fn uapi_struct_cube() {
     mali_ref::assert_matches("deqp_texcoord_uapi_struct_cube");
 }
 
-/// `uapi_struct_cube` with the same look-ups in the vertex shader too (`..._both`; the fragment shader reads the vertex result through `v_vtxOut`).
+/// `uapi_struct_cube` with the same look-ups in the vertex shader too (`..._both`; the fragment shader reads the vertex result through `v_vtxOut`). Compared by [`outcome`].
 #[test]
 #[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn uapi_struct_cube_both() {
-    mali_ref::assert_matches("deqp_texcoord_uapi_struct_cube_both");
+    let d = outcome("deqp_texcoord_uapi_struct_cube_both").unwrap_or_else(|e| panic!("the pair is refused: {e}"));
+    assert!(d.is_empty(), "differs from its reference:\n{}", d.join("\n"));
 }
 
 /// The compare harness over `structType u_var[3]`, a 2D and a cube look-up per element (`uniform_api.info_query.struct_in_array.sampler2D_samplerCube_fragment`).
@@ -388,8 +400,8 @@ fn references_parse() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// The contract of every `deqp_texcoord_*` reference (`mali_ref::assert_contract`).
+/// The contract of every `deqp_texcoord_*` reference (`mali_ref::assert_contract_with`, [`outcome`]).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_texcoord_", &[LOWERED, SNIR_LOWERED].concat(), DIFFERS);
+    mali_ref::assert_contract_with("deqp_texcoord_", &[LOWERED, SNIR_LOWERED].concat(), DIFFERS, outcome);
 }
