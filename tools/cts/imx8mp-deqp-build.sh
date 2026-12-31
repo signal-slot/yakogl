@@ -29,9 +29,10 @@
 # Armadillo-X2: IMX8MP_BOARD=x2 builds armadillo_x2/mimx8ml8/a53 into $IMX8MP_OUT/x2/<name> (imx8mp-env.sh; the
 # stage 1 is shared, DEQP_STAGE1 as before). The image has CONFIG_GC_BOARD_WDOG_SELF_ARM=y as the board's run needs
 # (WDOG_SELF_ARM=0 turns it off). The console is UART2 from the sample's board conf: IMX8MP_CONSOLE=1 is refused.
-# MSAA_FBO=1 adds driver/samples/zephyr/deqp/msaa-fbo.conf (the crate's msaa-fbo feature, BOARD-UNVERIFIED) to the
-# EXTRA_CONF_FILE list, after the fragment and the console file; unset or 0: the command is unchanged. i.MX8MP images run
-# on the Armadillo-X2 (IMX8MP_BOARD=x2) while the Verdin i.MX8MP is away.
+# MSAA_FBO=1 adds driver/samples/zephyr/deqp/msaa-fbo.conf (the crate's msaa-fbo feature: 4x framebuffer objects) to
+# the EXTRA_CONF_FILE list, after the fragment and the console file; MSAA_FBO=0 leaves it out. Unset, it is 1 for the
+# X2's GLES3 image (IMX8MP_BOARD=x2 with DEQP_MODULE=gles3) and 0 for every other board and module. i.MX8MP images
+# run on the Armadillo-X2 (IMX8MP_BOARD=x2) while the Verdin i.MX8MP is away.
 # NXP i.MX 8M Nano EVK: IMX8MP_BOARD=imx8mn builds imx8m_nano_evk/mimx8mn6/a53 into $IMX8MP_OUT/imx8mn/<name> with the
 # vivante-imx8mn profile (IMX8MN_ARGS of imx8mp-env.sh) and, as the sample has no file of its own for the board yet, the
 # Armadillo-X2's board file (same SoC and GPU; the 256 MiB image RAM at 0x60000000 and the PSCI reset match). Same
@@ -99,7 +100,9 @@ if [ "${IMX8MP_CONSOLE:-}" = 1 ]; then
 		extra=(-DEXTRA_CONF_FILE="$con")
 	fi
 fi
-if [ "${MSAA_FBO:-}" = 1 ]; then
+msaa_fbo=${MSAA_FBO:-}
+if [ -z "$msaa_fbo" ] && [ "${IMX8MP_BOARD:-}" = x2 ] && [ "${DEQP_MODULE:-gles2}" = gles3 ]; then msaa_fbo=1; fi
+if [ "$msaa_fbo" = 1 ]; then
 	msaa=$YAKOGL_DIR/driver/samples/zephyr/deqp/msaa-fbo.conf
 	if [ ${#extra[@]} -gt 0 ]; then
 		extra=(-DEXTRA_CONF_FILE="${extra[0]#-DEXTRA_CONF_FILE=};$msaa")
