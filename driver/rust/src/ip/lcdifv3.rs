@@ -59,7 +59,7 @@
 //! devicetree passes.
 
 use crate::env::Env;
-use crate::errno::{EINVAL, EIO, ETIMEDOUT};
+use crate::errno::{EAGAIN, EINVAL, EIO, ETIMEDOUT};
 use crate::mmio::{field, get, Mmio};
 use crate::soc::imx8mp::regs::lcdif as r;
 use crate::video::VideoMode;
@@ -289,6 +289,85 @@ pub fn set_fb(m: &impl Mmio, base: usize, env: &impl Env, phys: u64) -> Result<(
     let d5 = rd(m, base, r::CTRLDESCL0_5);
     wr(m, base, r::CTRLDESCL0_5, d5 | r::ctrldescl0_5::SHADOW_LOAD_EN_MASK);
     wait_shadow_loaded(m, base, env)
+}
+
+/// What the layer holds while its flips do not wait ([`flip`]): the buffer
+/// the controller scans and the one whose shadow load is requested, 0 for
+/// none. The scanned address cannot be read (the address register reads back
+/// the last write), so this is kept from `SHADOW_LOAD_EN` alone. It may name
+/// a buffer the controller has just left; it never misses one it scans.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Flip {
+    pub shown: u64,
+    pub pending: u64,
+}
+
+/// After an address was written and waited for ([`set_fb`], [`enable`], an
+/// adopt, a release): take the state from the registers. With
+/// `SHADOW_LOAD_EN` clear the address register is what was loaded; with it
+/// set (the wait ran out) that address is still pending.
+pub fn flip_settle(m: &impl Mmio, base: usize, st: &mut Flip) {
+    let hi = get(r::ctrldescl_high0_4::ADDR_HIGH_MASK, rd(m, base, r::CTRLDESCL_HIGH0_4));
+    let reg = (u64::from(hi) << 32) | u64::from(rd(m, base, r::CTRLDESCL_LOW0_4));
+    if rd(m, base, r::CTRLDESCL0_5) & r::ctrldescl0_5::SHADOW_LOAD_EN_MASK == 0 {
+        *st = Flip { shown: reg, pending: 0 };
+    } else {
+        st.pending = reg;
+    }
+}
+
+/// Which buffers the controller may still scan: `st.shown`, and `st.pending`
+/// when this returns true. One read of `CTRLDESCL0_5`: a clear
+/// `SHADOW_LOAD_EN` says the pending address was loaded. Never waits.
+pub fn busy(m: &impl Mmio, base: usize, st: &mut Flip) -> bool {
+    if st.pending != 0 && rd(m, base, r::CTRLDESCL0_5) & r::ctrldescl0_5::SHADOW_LOAD_EN_MASK == 0 {
+        st.shown = st.pending;
+        st.pending = 0;
+    }
+    st.pending != 0
+}
+
+/// Point the running layer at `phys` without waiting for the controller to
+/// load it. An address written while an earlier one is still pending replaces
+/// it: the VSYNC loads the address register as it stands (measured on the
+/// Armadillo-X2, tools/cts/log/2026-12-30-x2-probe-0cee9c6b-lcdif-flip/;
+/// docs/notes/window-show-without-copy.md, "The X2's flip and busy answer",
+/// gives what that run did not see). So afterwards the controller holds at
+/// most two buffers, `st.shown` and `st.pending`, wherever a VSYNC fell:
+///
+/// 1. `SHADOW_LOAD_EN` clear: the pending address was loaded, it is shown.
+/// 2. The address is written: one store, the low word. Only the two words
+///    together name a buffer, so an address in another 4 GiB is written only
+///    while nothing is pending (nothing is loaded before step 4 then), and is
+///    `Err(-EAGAIN)` with nothing written otherwise: the caller waits for the
+///    pending load ([`busy`] false) and flips again.
+/// 3. `SHADOW_LOAD_EN` again. Still set: the old pending address was never
+///    loaded and is free. Clear: a VSYNC fell between 1 and 3 and loaded the
+///    old pending address or `phys`; the old shown buffer is free, and the
+///    old pending one counts as shown.
+/// 4. `SHADOW_LOAD_EN` is set; `phys` is pending. A VSYNC between 3 and 4
+///    loaded `phys` already, and the next one loads it again.
+pub fn flip(m: &impl Mmio, base: usize, st: &mut Flip, phys: u64) -> Result<(), i32> {
+    if !phys.is_multiple_of(8) || phys >> 36 != 0 {
+        return Err(-EINVAL);
+    }
+    let was_pending = busy(m, base, st);
+    let hi = (phys >> 32) as u32;
+    if hi != get(r::ctrldescl_high0_4::ADDR_HIGH_MASK, rd(m, base, r::CTRLDESCL_HIGH0_4)) {
+        if was_pending {
+            return Err(-EAGAIN);
+        }
+        wr(m, base, r::CTRLDESCL_HIGH0_4, field(r::ctrldescl_high0_4::ADDR_HIGH_MASK, hi));
+    }
+    wr(m, base, r::CTRLDESCL_LOW0_4, phys as u32);
+    let d5 = rd(m, base, r::CTRLDESCL0_5);
+    if was_pending && d5 & r::ctrldescl0_5::SHADOW_LOAD_EN_MASK == 0 {
+        st.shown = st.pending;
+    }
+    wr(m, base, r::CTRLDESCL0_5, d5 | r::ctrldescl0_5::SHADOW_LOAD_EN_MASK);
+    st.pending = phys;
+    Ok(())
 }
 
 /// Change the running layer's pitch and format (adopting a layer the
@@ -639,5 +718,179 @@ mod tests {
         let m = HdmiModel::lcdif_only_with(HdmiFaults { no_vsync: true, ..Default::default() });
         let b = linux_left_it_running(&m);
         assert_eq!(set_fb_polled(&m, b, 0x9000_0000, 10), Err(-ETIMEDOUT));
+    }
+
+    /// A layer scanning `A`, VSYNCs placed by the test.
+    fn scanning(m: &HdmiModel) -> (usize, Flip) {
+        let e = TestEnv::default();
+        let b = m.base(LCDIF);
+        configure(m, b, &WUXGA_60_RB, &OUT, &Layer { phys: A, pitch: 0, desc3_extra: 0 }).unwrap();
+        enable(m, b, &e, None).unwrap();
+        m.manual_vsync();
+        let mut st = Flip::default();
+        flip_settle(m, b, &mut st);
+        assert_eq!((st, m.scanned()), (Flip { shown: A, pending: 0 }, A));
+        m.clear_log();
+        (b, st)
+    }
+
+    const A: u64 = 0x9000_0000;
+    const B: u64 = 0x9100_0000;
+    const C: u64 = 0x9200_0000;
+    const D: u64 = 0x9300_0000;
+
+    fn held(st: &Flip, phys: u64) -> bool {
+        st.shown == phys || st.pending == phys
+    }
+
+    #[test]
+    fn a_flip_does_not_wait_and_busy_follows_the_latch() {
+        let m = HdmiModel::lcdif_only();
+        let (b, mut st) = scanning(&m);
+        // before the flip: the shown buffer alone
+        assert!(!busy(&m, b, &mut st));
+        assert_eq!(st, Flip { shown: A, pending: 0 });
+        flip(&m, b, &mut st, B).unwrap();
+        // one store of the address, then the bit; no read of the bit after it
+        let w = m.writes();
+        assert_eq!(w.len(), 2, "{w:?}");
+        assert_eq!((w[0].1, w[0].2), (r::CTRLDESCL_LOW0_4, B as u32));
+        assert_eq!(w[1].1, r::CTRLDESCL0_5);
+        assert!(w[1].2 & r::ctrldescl0_5::SHADOW_LOAD_EN_MASK != 0 && w[1].2 & r::ctrldescl0_5::EN_MASK != 0);
+        assert!(matches!(m.accesses().last(), Some(crate::model_hdmi::Access::W(..))));
+        // before the latch: both, however often it is asked
+        for _ in 0..3 {
+            assert!(busy(&m, b, &mut st));
+            assert_eq!((st, m.scanned()), (Flip { shown: A, pending: B }, A));
+        }
+        // at the latch: the VSYNC falls just before the read of the bit
+        m.clear_log();
+        m.vsync_before(0);
+        assert!(!busy(&m, b, &mut st));
+        assert_eq!((st, m.scanned()), (Flip { shown: B, pending: 0 }, B));
+        assert_eq!(m.accesses().len(), 1, "busy is one read of CTRLDESCL0_5");
+        // after the latch: B alone, and further VSYNCs change nothing
+        m.vsync();
+        assert!(!busy(&m, b, &mut st));
+        assert_eq!((st, m.scanned()), (Flip { shown: B, pending: 0 }, B));
+        assert!(m.writes().is_empty(), "busy writes nothing");
+    }
+
+    #[test]
+    fn two_flips_before_one_latch_show_the_second() {
+        let m = HdmiModel::lcdif_only();
+        let (b, mut st) = scanning(&m);
+        flip(&m, b, &mut st, B).unwrap();
+        flip(&m, b, &mut st, C).unwrap();
+        // B was never loaded: it is free at once, A is scanned, C waits
+        assert_eq!((st, m.scanned()), (Flip { shown: A, pending: C }, A));
+        assert!(busy(&m, b, &mut st) && !held(&st, B));
+        m.vsync();
+        assert_eq!(m.scanned(), C, "the VSYNC loads the address written last");
+        assert!(!busy(&m, b, &mut st));
+        assert_eq!(st, Flip { shown: C, pending: 0 });
+        // and a third before the same latch
+        flip(&m, b, &mut st, A).unwrap();
+        flip(&m, b, &mut st, B).unwrap();
+        flip(&m, b, &mut st, D).unwrap();
+        assert_eq!(st, Flip { shown: C, pending: D });
+        m.vsync();
+        assert!(!busy(&m, b, &mut st));
+        assert_eq!((st, m.scanned()), (Flip { shown: D, pending: 0 }, D));
+    }
+
+    #[test]
+    fn a_vsync_at_each_step_of_a_flip_never_hides_the_scanned_buffer() {
+        // `first` flips run to their end, with or without a VSYNC after them;
+        // then one more flip with the VSYNC before each of its register
+        // accesses in turn, and after its last. At every moment between two
+        // calls the buffer the model scans must be one the state names, and
+        // the state names two at most.
+        for first in 0..=2usize {
+            for latched in [false, true] {
+                if first == 0 && latched {
+                    continue;
+                }
+                let probe = HdmiModel::lcdif_only();
+                let (pb, mut pst) = scanning(&probe);
+                for &p in &[B, C][..first] {
+                    flip(&probe, pb, &mut pst, p).unwrap();
+                }
+                if latched {
+                    probe.vsync();
+                }
+                probe.clear_log();
+                flip(&probe, pb, &mut pst, D).unwrap();
+                let steps = probe.accesses().len() as u32;
+                assert!((4..=5).contains(&steps), "the flip is four or five accesses: {:?}", probe.accesses());
+                for at in 0..=steps {
+                    let what = format!("{first} flips, latched {latched}, VSYNC before access {at} of {steps}");
+                    let m = HdmiModel::lcdif_only();
+                    let (b, mut st) = scanning(&m);
+                    for &p in &[B, C][..first] {
+                        flip(&m, b, &mut st, p).unwrap();
+                    }
+                    if latched {
+                        m.vsync();
+                    }
+                    assert!(held(&st, m.scanned()), "{what}: before");
+                    if at < steps {
+                        m.vsync_before(at);
+                    }
+                    flip(&m, b, &mut st, D).unwrap();
+                    if at == steps {
+                        m.vsync();
+                    }
+                    assert!(held(&st, m.scanned()), "{what}: {st:x?} scans {:#x}", m.scanned());
+                    assert_eq!(st.pending, D, "{what}");
+                    // the answer EGL gets, then the latch of D whenever it
+                    // has not come yet
+                    busy(&m, b, &mut st);
+                    assert!(held(&st, m.scanned()), "{what}: busy {st:x?} scans {:#x}", m.scanned());
+                    m.vsync();
+                    assert_eq!(m.scanned(), D, "{what}");
+                    assert!(!busy(&m, b, &mut st), "{what}");
+                    assert_eq!(st, Flip { shown: D, pending: 0 }, "{what}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_flip_to_another_4_gib_goes_only_while_nothing_is_pending() {
+        let m = HdmiModel::lcdif_only();
+        let (b, mut st) = scanning(&m);
+        const HIGH: u64 = 0x1_9000_0000;
+        flip(&m, b, &mut st, B).unwrap();
+        m.clear_log();
+        assert_eq!(flip(&m, b, &mut st, HIGH), Err(-EAGAIN));
+        assert!(m.writes().is_empty(), "nothing written: B stays pending");
+        assert_eq!(st, Flip { shown: A, pending: B });
+        m.vsync();
+        flip(&m, b, &mut st, HIGH).unwrap();
+        assert_eq!((st, m.scanned()), (Flip { shown: B, pending: HIGH }, B));
+        m.vsync();
+        assert!(!busy(&m, b, &mut st));
+        assert_eq!(m.scanned(), HIGH);
+        // refused addresses write nothing either
+        m.clear_log();
+        assert_eq!(flip(&m, b, &mut st, A + 4), Err(-EINVAL));
+        assert_eq!(flip(&m, b, &mut st, 1 << 36), Err(-EINVAL));
+        assert!(m.accesses().is_empty());
+    }
+
+    #[test]
+    fn a_waited_flip_is_taken_into_the_state_by_settle() {
+        let m = HdmiModel::lcdif_only();
+        let (b, mut st) = scanning(&m);
+        let e = TestEnv::default();
+        flip(&m, b, &mut st, B).unwrap();
+        // a set_fb the state did not see: its wait ran out (no VSYNC came)
+        assert_eq!(set_fb(&m, b, &e, C), Err(-ETIMEDOUT));
+        flip_settle(&m, b, &mut st);
+        assert_eq!(st, Flip { shown: A, pending: C });
+        m.vsync();
+        flip_settle(&m, b, &mut st);
+        assert_eq!((st, m.scanned()), (Flip { shown: C, pending: 0 }, C));
     }
 }
