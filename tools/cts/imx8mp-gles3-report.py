@@ -36,6 +36,11 @@ directory and per entry the record's verdict counts (Pass, Fail, NotSupported, o
 Pass, one per line with their status, for the #24 status comments and the not-pass list (see names_block). The
 exit status does not change with it.
 
+The reset sentence follows the verdict lines of the slices that hold the records (imx8mp-gles3-merge.py's
+docstring has the values). When every entry run says resets=absent and no README has a Recovery line it reads as
+for the Verdin records. Otherwise it gives the entries whose count was read as 0, the entries that recovered and
+how often, the unread ones and the ones with no reset field, each as its own number (reset_counts).
+
 The board: when every slice is an Armadillo-X2 slice (merge's board_of), each of the four drafts says "measured on
 the Armadillo-X2 (i.MX 8M Plus, GC7000UL)"; a mix of X2 and
 Verdin slices names both with the entries each measured (read from the records: the entries whose record lies in
@@ -159,7 +164,8 @@ def mustpass_counts(c, rec):
 def totals(args):
     """Per-entry rows [i, mustpass, begun, pass, fail, ns, other, none] over mustpass cases only (no-record
     entries: begun 0, none = mustpass), their sum, the raw record sum (merge --totals' total row), the
-    no-record tuple (count, entries, span, mustpass cases) and the merge module's problems."""
+    no-record tuple (count, entries, span, mustpass cases), the entries per board and per entry with a record
+    (its slice's name, its verdict line as merge reads it, (verdict, resets, rc), or None)."""
     mod = load_merge()
     table = mod.resolve_table(args.table, args.dirs)[0]
     per = mod.entry_cases(table, args.mustpass)
@@ -191,7 +197,9 @@ def totals(args):
         r = mg.rec.get(i)
         if r is not None and r.get('tally') is not None and r.get('dir') is not None:
             boards.setdefault(board_of(r['dir']), []).append(i)
-    return rows, tot, raw, miss, {b: mod.span(e).replace(',', ', ') for b, e in boards.items()}
+    lines = {i: (os.path.basename(os.path.normpath(r['dir'])), mg.verdicts.get(r['dir'], {}).get(i))
+             for i, r in mg.rec.items() if r.get('tally') is not None}
+    return rows, tot, raw, miss, {b: mod.span(e).replace(',', ', ') for b, e in boards.items()}, lines
 
 
 # A README names an event on a line that begins with its marker and names the entries: "Reset: e03 ended on WDOG1",
@@ -200,15 +208,19 @@ def totals(args):
 EVENT_RX = re.compile(r'^\s*(?:[-*]\s+)?(?:\*\*)?(?P<k>(?:WDOG\d*|watchdog)(?:\s+resets?)?|resets?|recover(?:y|ies)|hangs?|NO FINISH)\b(?:\*\*)?\s*[:\-,]?\s',
                       re.I)
 ENTRY_RX = re.compile(r'\be(\d+)\b|\bentr(?:y|ies)\s+(\d+)', re.I)
+RECOVERIES_RX = re.compile(r'\b(\d+)\s+GPU\s+recover', re.I)
 
 
-def fault_events(dirs, rows):
+def fault_events(dirs, rows, recovered=None):
     """(resets, hangs, shortfall entries) the slice records carry. The README lines that begin with a marker (WDOG1, watchdog reset, reset, recovery, NO FINISH: a reset; hang: a hang) and
     name an entry (`e12`, `entry 12`), as the slice READMEs write them by hand; one event per line. Prose and the
     `board.sh <board> e<NN> ... resets=` verdict lines are not events. And the shortfall: a table entry with a
     record that begun fewer cases than its mustpass count (merge's stderr WARNING ... (shortfall)). A
     shortfall entry no README line names counts as one hang or reset of unknown kind (a hang ends the entry
-    at the last case begun, a WDOG1 reset likewise: the records do not tell them apart)."""
+    at the last case begun, a WDOG1 reset likewise: the records do not tell them apart).
+
+    With a list as `recovered`, a recovery line is no stop (a GPU recovery, after which the entry goes on): it is
+    appended there as (slice, entries, the count of its `N GPU recover...`, else None), not to resets."""
     resets, hangs, named = [], [], set()
     for d in dirs:
         try:
@@ -221,12 +233,68 @@ def fault_events(dirs, rows):
                 es = {int(x) for t in ENTRY_RX.findall(l) for x in t if x}
                 if not m or not es:
                     continue
-                (hangs if m.group('k').lower().startswith('hang') else resets).append(
-                    (os.path.basename(os.path.normpath(d)), sorted(es)))
+                kind, slice_name = m.group('k').lower(), os.path.basename(os.path.normpath(d))
+                if recovered is not None and kind.startswith('recover'):
+                    c = RECOVERIES_RX.search(l)
+                    recovered.append((slice_name, sorted(es), int(c.group(1)) if c else None))
+                    continue
+                (hangs if kind.startswith('hang') else resets).append((slice_name, sorted(es)))
                 named |= es
     short = [r[0] for r in rows if r[2] < r[1] and (r[2] or sum(r[3:7]))]   # no-record entries (all zero) are not shortfalls
     short = sorted(set(short))
     return resets, hangs, short, sorted(set(short) - named)
+
+
+def reset_counts(lines, recovered):
+    """What the records say about resets, or None when every entry run says resets=absent and no README line is a
+    Recovery (the sentence is then the one for the Verdin records). lines: {entry: (slice name, (verdict, resets,
+    rc) or None)} of the entries with a record; recovered: fault_events' Recovery lines, which count for an entry
+    when they are in the slice that holds its record, or when it has none. Each entry is in one group: recovered
+    (a Recovery line, verdict done_with_resets or a count above 0), count read as 0, unread, or no reset field
+    (resets=absent, or no verdict line). Only a number is a measurement."""
+    said = {}     # entry -> the count its Recovery line gives, or None
+    for name, es, count in recovered:
+        for e in es:
+            if (e not in lines or lines[e][0] == name) and said.get(e) is None:
+                said[e] = count
+    if not said and all(v is not None and v[1] == 'absent' for _, v in lines.values()):
+        return None
+    zero, unread, absent, rec = [], [], [], {}
+    for e in sorted(set(lines) | set(said)):
+        v = lines[e][1] if e in lines else None
+        verdict, resets = (v[0], v[1]) if v else (None, 'absent')
+        number = int(resets) if resets.isdigit() else None
+        if e in said or number or verdict == 'done_with_resets':
+            rec[e] = number or said.get(e)
+        elif number == 0:
+            zero.append(e)
+        elif resets == 'absent':
+            absent.append(e)
+        else:
+            unread.append(e)
+    return zero, rec, unread, absent
+
+
+def entries_of(es):
+    return '%d entr%s' % (len(es), 'y' if len(es) == 1 else 'ies')
+
+
+def reset_clauses(zero, rec, unread, absent):
+    """reset_counts' groups as the clauses of the reset sentence; an empty group is not named."""
+    out = []
+    if zero:
+        out.append('reset count read as 0 in %s' % entries_of(zero))
+    if rec:
+        known = [c for c in rec.values() if c]
+        total = '%d in all' % sum(known) if len(known) == len(rec) else \
+            'at least %d in all' % sum(known) if known else 'not counted'
+        out.append('GPU recoveries in %s, %s (%s)' % (entries_of(rec), total, ', '.join(
+            'e%d %s' % (e, c if c else 'not counted') for e, c in sorted(rec.items()))))
+    if unread:
+        out.append('reset count unread, not a measured 0, in %s (%s)' % (entries_of(unread), mod_span(unread)))
+    if absent:
+        out.append('no reset field, not a measured 0, in %s (%s)' % (entries_of(absent), mod_span(absent)))
+    return '; '.join(out)
 
 
 REFUSED_RX = re.compile(r'\bboard\.sh\s+\S+\s+[A-Za-z_-]*(\d+)\s+rc=(\S+)\s+verdict=refused\b')
@@ -426,10 +494,10 @@ def main():
     if rc_c not in (0, 1):
         problems.append('merge --check could not run: %s' % (err_c.strip() or out_c.strip() or 'exit %d' % rc_c))
     try:
-        rows, tot, raw, miss, board_span = totals(args)
+        rows, tot, raw, miss, board_span, verdict_lines = totals(args)
     except (OSError, ValueError) as e:
         problems.append('totals could not be read: %s' % e)
-        rows, tot, raw, miss, board_span = [], [0] * 7, [0] * 7, (0, 0, 'none', 0), {}
+        rows, tot, raw, miss, board_span, verdict_lines = [], [0] * 7, [0] * 7, (0, 0, 'none', 0), {}, {}
     mp, begun, npass, nfail, nns, nother, nnone = tot
     # Completeness is judged on mustpass cases only: merge --check (every entry has a record with a clean
     # verdict, one record per entry, one commit). Cases the records begin outside the mustpass list never
@@ -463,7 +531,8 @@ def main():
     partial = '' if ok else 'PARTIAL: '
     refused = refused_rows(args.dirs)
     bad_verdict = any('verdict' in p and 'verdict=refused' not in p for p in problems)
-    ev_resets, ev_hangs, ev_short, ev_unnamed = fault_events(args.dirs, rows)
+    ev_recovered = []
+    ev_resets, ev_hangs, ev_short, ev_unnamed = fault_events(args.dirs, rows, ev_recovered)
     n_res, n_hang = len(ev_resets), len(ev_hangs) + len(ev_unnamed)
     n_ev = n_res + n_hang
     ev_parts = []
@@ -474,13 +543,24 @@ def main():
     if ev_unnamed:
         ev_parts.append('%d shortfall entr%s no README line names (%s)' % (
             len(ev_unnamed), 'y' if len(ev_unnamed) == 1 else 'ies', mod_span(ev_unnamed)))
+    counts = reset_counts(verdict_lines, ev_recovered)
+    # "every entry run is `verdict=done`" only when the records say so
+    others = ['e%d %s' % (e, v[0]) for e, (_, v) in sorted(verdict_lines.items()) if v and v[0] != 'done']
+    done_txt = ('verdicts other than done: %s' % ', '.join(others) if counts and others else
+                'every entry run is `verdict=done`')
+    ev_txt = ('%d resets or hangs counted from the records (%s; entries begun short: %s)' % (
+        n_ev, ', '.join(ev_parts), mod_span(ev_short) if ev_short else 'none')) if n_ev else ''
     if bad_verdict:
         reset_txt = 'reset verdicts NOT CLEAN, see the problems'
-    elif n_ev:
-        reset_txt = ('%d resets or hangs counted from the records (%s; entries begun short: %s); every entry run '
-                     'is `verdict=done`' % (n_ev, ', '.join(ev_parts), mod_span(ev_short) if ev_short else 'none'))
+        if counts:
+            reset_txt = '; '.join(x for x in (reset_txt, ev_txt, reset_clauses(*counts)) if x)
+    elif counts is None:
+        reset_txt = ('%s; %s' % (ev_txt, done_txt) if n_ev else
+                     '0 resets (every entry run is `verdict=done`, `resets=absent`)')
+    elif not n_ev and not any(counts[1:]):
+        reset_txt = '0 resets (%s, %s)' % (done_txt, reset_clauses(*counts))
     else:
-        reset_txt = '0 resets (every entry run is `verdict=done`, `resets=absent`)'
+        reset_txt = '; '.join(x for x in (ev_txt, reset_clauses(*counts), done_txt) if x)
     if refused and not bad_verdict:
         reset_txt += '; refused, not a reset or hang and not counted: %s' % '; '.join(
             'e%d%s' % (e, ' (%s)' % c if c else '') for e, (_, c) in sorted(refused.items()))
