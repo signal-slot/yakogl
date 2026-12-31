@@ -28,6 +28,24 @@ the table is that commit's (`git show <commit>:tools/cts/imx8mp-gles3-tree.txt` 
 else, when git cannot give it (shallow clone, no git, unknown commit), the working tree's. One `table: ...`
 line says which (--check: stdout; --notpass, --totals: stderr). --table wins and prints no such line.
 
+What a slice's slice.txt says about other slices (tools/cts/log/README.md) holds in every mode:
+
+  variant=<word>    the run is not the default build: the slice is left out of the campaign, before its commit is
+                    looked at, with one `variant <word>: ignoring <dir>` line on stderr. When every input is a
+                    variant nothing is left to judge: an error (exit 2).
+  replaces=<dir>,.. for an entry both this slice and a slice it names have a row for, this slice gives the entry and
+                    the named one's row is not read; the named slice keeps its other entries. Only a slice named
+                    directly is replaced. Slices that replace each other in a circle are refused.
+
+An entry recorded in parts: two or more inputs whose filters are not the table's are taken together as one entry when
+the mustpass cases they select are disjoint and are together exactly the entry's. Counts, GPU recoveries and not-pass
+lists are summed; each part keeps its own verdict line, reset rule and cases without a result, so a case one part began
+outside the mustpass never hides one another part lacks. The entry is refused, and has no record, when a part is
+missing or has no usable tally (the message names the filter patterns no input has), two parts share a case, a part
+selects or names a case that is not its own, or one input alone has a filter that is not the table's. A part beside an
+input with the whole entry is refused too, unless replaces= takes one of them out. --check prints one `info:` line per
+entry made of parts and per slice that replaces another.
+
 --notpass  `e<i>:<status> <case>` per mustpass case that is not Pass: NotSupported, QualityWarning,
            CompatibilityWarning, ResourceError, InternalError, Crash, Timeout or Fail, and `e<i>:NoResult
            <case>` for every case of an entry whose row has no usable record. results.tsv names only the
@@ -44,8 +62,8 @@ line says which (--check: stdout; --notpass, --totals: stderr). --table wins and
            others, at least 0), then the entries with no usable record. An entry whose slice cases.tsv covers
            it (Merge.slice_counts) takes its split from there, the per-case statuses --notpass lists, so both
            modes and imx8mp-gles3-report.py give one figure; otherwise from the record's tally.
---check    exit 1 when two inputs cover the same entry, the inputs name different commits (or none), a row
-           does not fit the table (index, filter), or a case is listed twice. The other modes print the same
+--check    exit 1 when two inputs cover the same entry (no parts, no replaces=), the inputs name different commits
+           (or none), a row does not fit the table (index, filter), or a case is listed twice. The other modes print the same
            problems on stderr and go on. Also exit 1 when an entry has no record ('no record: N of M entries
            (span)'; --partial allows it, for one slice alone), when a slice README has no verdict lines, or
            when an entry's `board.sh <board> e<NN> rc=.. verdict=.. resets=..` line is not verdict=done with
@@ -119,14 +137,18 @@ def resolve_table(path, dirs):
 
 def entry_cases(table, mustpass_path):
     """Per entry, its mustpass cases in mustpass order (a case matching several entries goes to each)."""
-    cases = [l.strip() for l in open(mustpass_path) if l.strip() and not l.startswith('#')]
+    return select_cases(table, [l.strip() for l in open(mustpass_path) if l.strip() and not l.startswith('#')])
+
+
+def select_cases(filters, cases):
+    """Per filter, the cases it selects, in the order of `cases`."""
     # A pattern is tried only on the cases that begin with its text before
     # the first '*', found by bisection in the sorted list (each pattern on
     # each case cost 10 s for the 133 entries and 42,810 cases).
     order = sorted(range(len(cases)), key=cases.__getitem__)
     keys = [cases[k] for k in order]
     per = []
-    for e in table:
+    for e in filters:
         hits = set()
         for p, r in zip([p for p in e.split(',') if p], pattern_regexes(e)):
             lit = p.split('*')[0]
@@ -137,6 +159,19 @@ def entry_cases(table, mustpass_path):
                 j += 1
         per.append([cases[k] for k in sorted(hits)])
     return per
+
+
+def slice_keys(d):
+    """{key: value} of a slice directory's slice.txt, {} without one."""
+    path = os.path.join(d, 'slice.txt')
+    if not os.path.isfile(path):
+        return {}
+    lines = (l.strip() for l in open(path, encoding='utf-8', errors='replace'))
+    return dict(l.split('=', 1) for l in lines if '=' in l and not l.startswith('#'))
+
+
+def slice_name(d):
+    return os.path.basename(os.path.abspath(d))
 
 
 def find_commit(d):
@@ -202,7 +237,7 @@ def board_label(dirs, rec=None):
     if all(b == 'x2' for _, b in boards):
         return 'measured on the %s' % X2_LONG
     def ents(d):
-        ids = [i for i, r in (rec or {}).items() if r['dir'] == d and r.get('tally') is not None]
+        ids = [i for i, r in (rec or {}).items() if r.get('tally') is not None and any(p['dir'] == d for p in r['parts'])]
         return ' (entries %s)' % span(ids) if ids else ''
     return 'boards: %s' % '; '.join('%s: %s%s' % (n, X2_LONG if b == 'x2' else 'Verdin iMX8M Plus', ents(d))
                                     for (n, b), d in zip(boards, dirs))
@@ -224,8 +259,19 @@ def find_results(d):
 def select_campaign(dirs, campaign=None):
     """(kept dirs, messages, error). Slices naming more than one commit (or any commit other than `campaign`)
     are cut to the commit `campaign` (a prefix of 8+ hex digits). Slices of other commits are left out, one
-    message each. Slices naming no commit are kept (the check reports them). No `campaign`: nothing changes, so
-    slices of several commits are still refused as mixed (the acceptance script's c1 relies on that)."""
+    message each. Slices naming no commit are kept (the check reports them). No `campaign`: no commit is left out,
+    so slices of several commits are still refused as mixed (the acceptance script's c1 relies on that).
+    A slice with variant= in its slice.txt is left out first, whatever its commit, one message each."""
+    msgs, default = [], []
+    for d in dirs:
+        word = slice_keys(d).get('variant')
+        if word:
+            msgs.append('variant %s: ignoring %s (not the default build)' % (word, d))
+        else:
+            default.append(d)
+    if dirs and not default:
+        return dirs, msgs, 'every input is a variant, nothing is left of the campaign: %s' % '; '.join(msgs)
+    dirs = default
     commit = {d: (find_commit(d) if os.path.isdir(d) else None) for d in dirs}
     reps = []
     for c in commit.values():
@@ -234,13 +280,13 @@ def select_campaign(dirs, campaign=None):
     if campaign is not None:
         campaign = campaign.lower()
         if len(campaign) < 8 or not re.fullmatch(r'[0-9a-f]+', campaign):
-            return dirs, [], '--campaign needs 8 or more hex digits, got %s' % campaign
+            return dirs, msgs, '--campaign needs 8 or more hex digits, got %s' % campaign
         if not any(same_commit(campaign, r) for r in reps):
-            return dirs, [], '--campaign %s matches no input (commits: %s)' % (campaign, ', '.join(r[:8] for r in reps) or 'none')
+            return dirs, msgs, '--campaign %s matches no input (commits: %s)' % (campaign, ', '.join(r[:8] for r in reps) or 'none')
         chosen = campaign
     else:
-        return dirs, [], None
-    kept, msgs = [], []
+        return dirs, msgs, None
+    kept = []
     for d in dirs:
         c = commit[d]
         if c and not same_commit(c, chosen):
@@ -361,10 +407,14 @@ class Merge:
         self.info = []         # per-row comments
         self.statuses = {}     # dir -> read_statuses(dir)
         self.slice_status = {} # dir -> read_slice_cases(dir)
+        self.claims = {}       # entry -> [(dir, filter, tally, names, groups)] of the rows that ran, in input order
+        self.replaced = {}     # (replacing dir, replaced dir) -> [entries]
         self.dash = {}         # entry -> dir of an all-'-' row (board.sh tally's row for an entry not run)
         self.verdicts = {}     # dir -> {entry: (verdict, resets, rc)} from its README / INDEX verdict lines
         for d in dirs:
             self.add(d)
+        for i in sorted(self.claims):
+            self.settle(i, self.claims[i])
         known = [c for _, c in self.commits if c]
         for d, c in self.commits:
             if not c:
@@ -374,7 +424,7 @@ class Merge:
                 self.problems.append('different commits: %s (%s) and %s (%s)' % (self.commits[0][0], known[0], d, c))
         for i, d in sorted(self.dash.items()):
             if i not in self.rec:      # no input has a real row: a no-record entry
-                self.rec[i] = dict(dir=d, tally=None, names=[], outside=0, crc=0, units=0)
+                self.rec[i] = self.entry([self.part(i, self.per[i], (d, self.table[i], None, [], []))])
         if known:
             self.declared = shortfalls_of(self.declared_all, known[0])
         self.check_verdicts()
@@ -407,27 +457,117 @@ class Merge:
                 # before an entry was re-split stays readable for its other rows
                 self.dash.setdefault(idx, d)
                 continue
-            if filt != self.table[idx]:
-                self.problems.append('%s: entry %d filter differs from the table' % (d, idx))
+            self.claims.setdefault(idx, []).append((d, filt, tally, names, groups))
+
+    def settle(self, i, claims):
+        """Give entry i its record from the inputs that have a row for it, or a problem that says why not."""
+        after = {}             # dir -> the dirs among the claims its slice.txt replaces
+        for d in {c[0] for c in claims}:
+            named = {x.strip() for x in slice_keys(d).get('replaces', '').split(',')}
+            after[d] = {c[0] for c in claims if slice_name(c[0]) in named}
+        for d in after:
+            seen, todo = set(), list(after[d])
+            while todo:
+                x = todo.pop()
+                if x not in seen:
+                    seen.add(x)
+                    todo.extend(after[x])
+            if d in seen:
+                self.problems.append('entry %d: replaces= forms a cycle among %s' % (i, ' and '.join(
+                    sorted(seen))))
+                return
+        for d in after:
+            for x in after[d]:
+                self.replaced.setdefault((d, x), []).append(i)
+        gone = set().union(*after.values())
+        claims = [c for c in claims if c[0] not in gone]
+        whole = [c for c in claims if c[1] == self.table[i]]
+        if not whole:
+            self.settle_parts(i, claims)
+            return
+        first = whole[0]
+        for c in claims:
+            if c is first:
                 continue
-            if idx in self.rec:
-                self.problems.append('entry %d is in both %s and %s' % (idx, self.rec[idx]['dir'], d))
+            if c[1] == self.table[i]:
+                self.problems.append('entry %d is in both %s and %s' % (i, first[0], c[0]))
+            else:
+                self.problems.append('%s: entry %d filter differs from the table, and %s has the whole entry'
+                                     % (c[0], i, first[0]))
+        self.rec[i] = self.entry([self.part(i, self.per[i], first)])
+
+    def settle_parts(self, i, claims):
+        """Entry i from inputs none of which has the table's filter: they must be its complete, disjoint parts."""
+        differs = '%s: entry %d filter differs from the table: '
+        before = len(self.problems)
+        every = list(dict.fromkeys(c for cases in self.per for c in cases))
+        must = set(self.per[i])
+        patterns = [p for p in self.table[i].split(',') if p]
+        selected = select_cases([c[1] for c in claims], every)
+        for (d, filt, tally, names, groups), sel in zip(claims, selected):
+            foreign = [c for c in sel if c not in must]
+            if foreign:
+                self.problems.append((differs + 'it selects %d case(s) of other entries (first: %s)')
+                                     % (d, i, len(foreign), foreign[0]))
+            own = [p for p in filt.split(',') if p]
+            idle = [p for p, hit in zip(own, select_cases(own, every)) if not hit and p not in patterns]
+            if idle or not sel:
+                self.problems.append((differs + 'no case of the entry matches %s') % (d, i, ', '.join(idle) or filt))
+            if tally is None:
+                self.problems.append((differs + 'this part has no usable record') % (d, i))
+            for g in groups:
+                if len(g) == 1 and g[0] in must and g[0] not in sel:
+                    self.problems.append((differs + 'its record names %s, which its own filter does not select')
+                                         % (d, i, g[0]))
+        for k, a in enumerate(claims):
+            for j in range(k + 1, len(claims)):
+                both = set(selected[j])
+                both = [c for c in selected[k] if c in both]
+                if both:
+                    self.problems.append('entry %d is in both %s and %s: the parts overlap in %d case(s) (first: %s)'
+                                         % (i, a[0], claims[j][0], len(both), both[0]))
+        dirs = ' and '.join(c[0] for c in claims)
+        got = set().union(*selected)
+        lost = [c for c in self.per[i] if c not in got]
+        if lost:
+            pats = [p for p, hit in zip(patterns, select_cases(patterns, lost)) if hit]
+            self.problems.append((differs + 'missing part: no input has %d of the entry\'s %d mustpass cases: %s%s '
+                                  '(first: %s)') % (dirs, i, len(lost), len(self.per[i]), ', '.join(pats[:3]),
+                                                    ' and %d more patterns' % (len(pats) - 3) if len(pats) > 3 else '',
+                                                    lost[0]))
+        elif len(claims) == 1:
+            self.problems.append((differs + 'one input alone must have the table\'s filter') % (dirs, i))
+        if len(self.problems) == before:
+            self.rec[i] = self.entry([self.part(i, sel, c) for c, sel in zip(claims, selected)])
+
+    @staticmethod
+    def part(i, cases, claim):
+        """The record of one input for entry i, over `cases`, the mustpass cases its filter selects."""
+        d, _, tally, names, groups = claim
+        must = set(cases)
+        outside, crc = 0, 0
+        for g in groups:     # a CRC group with a mustpass candidate is placed; one without is outside
+            if any(n in must for n in g):
                 continue
-            must = set(self.per[idx])
-            placed, outside, crc = [], 0, 0
-            for n in names:
-                if n in must:
-                    placed.append(n)
-            for g in groups:     # a CRC group with a mustpass candidate is placed; one without is outside
-                if any(n in must for n in g):
-                    continue
-                if g[0].startswith('crc:') or g[0].startswith('PAGE'):
-                    crc += 1
-                else:
-                    outside += 1
-            self.rec[idx] = dict(dir=d, tally=tally, names=placed, outside=outside, crc=crc,
-                                 outnames=[n for n in names if n not in must and not n.startswith(('crc:', 'PAGE'))],
-                                 units=failure_units(groups, must))
+            if g[0].startswith('crc:') or g[0].startswith('PAGE'):
+                crc += 1
+            else:
+                outside += 1
+        return dict(entry=i, dir=d, cases=cases, tally=tally, names=[n for n in names if n in must], outside=outside,
+                    crc=crc, outnames=[n for n in names if n not in must and not n.startswith(('crc:', 'PAGE'))],
+                    units=failure_units(groups, must))
+
+    @staticmethod
+    def entry(parts):
+        """The record of an entry: the sums over its parts (one, or several in disjoint filters). `dir` is the first
+        part's; what depends on the directory (verdicts, per-case sources) goes through `parts`."""
+        def total(key):
+            return [x for p in parts for x in p[key]]
+        tallies = [p['tally'] for p in parts]
+        return dict(parts=parts, dir=parts[0]['dir'], names=total('names'), outnames=total('outnames'),
+                    tally=None if None in tallies else [sum(x) for x in zip(*tallies)],
+                    outside=sum(p['outside'] for p in parts), crc=sum(p['crc'] for p in parts),
+                    units=sum(p['units'] for p in parts))
 
     def read_verdicts(self, d):
         """{entry: (verdict, resets, rc)} from the `board.sh <board> e<NN> rc=.. verdict=.. resets=..` lines."""
@@ -445,41 +585,47 @@ class Merge:
 
     def check_verdicts(self):
         for i in sorted(self.rec):
-            r = self.rec[i]
-            if r['tally'] is None:
+            if self.rec[i]['tally'] is None:
                 continue
-            d = r['dir']
-            if d not in self.verdicts:
-                self.verdicts[d] = self.read_verdicts(d)
-                if not self.verdicts[d]:
-                    self.problems.append('%s: no verdict lines (board.sh imx8mp e<NN> rc=.. verdict=.. resets=..) '
-                                         'in its README' % d)
-            v = self.verdicts[d]
-            if not v:
-                continue
-            if i not in v:
-                self.problems.append('e%d: no verdict line in %s' % (i, d))
-                continue
-            verdict, resets, rc = v[i]
-            if resets == 'unread':
-                # board.sh x2 without a console that covered the run: the recoveries were not read,
-                # so the entry's 0-reset status is not measured (never taken as 0)
-                self.problems.append('e%d: verdict=%s resets=unread rc=%s: resets unread (no console read), '
-                                     'not a measured 0 (%s)' % (i, verdict, rc, d))
-                continue
-            if verdict == 'done_with_resets':
-                self.check_recovery(i, verdict, resets, rc, d)
-                continue
-            if verdict != 'done' or resets not in ('absent', '0') or rc != '0':
-                if i in self.declared:
-                    self.check_shortfall(i, verdict, resets, rc, d)
-                    continue
-                self.problems.append('e%d: verdict=%s resets=%s rc=%s is not a clean done (%s)' % (i, verdict, resets, rc, d))
-            elif i in self.declared:
+            clean = [self.check_verdict(i, p) for p in self.rec[i]['parts']]
+            if i in self.declared and all(clean):
                 self.problems.append('e%d: accepted shortfall declared (%s) but the record is a clean done: the '
-                                     'accepted-shortfall row of the cause map is stale (%s)' % (i, self.declared[i][0], d))
+                                     'accepted-shortfall row of the cause map is stale (%s)' % (
+                                         i, self.declared[i][0], ' and '.join(p['dir'] for p in self.rec[i]['parts'])))
 
-    def check_shortfall(self, i, verdict, resets, rc, d):
+    def check_verdict(self, i, part):
+        """Judge the verdict line of one part of entry i; True for a clean done."""
+        d = part['dir']
+        if d not in self.verdicts:
+            self.verdicts[d] = self.read_verdicts(d)
+            if not self.verdicts[d]:
+                self.problems.append('%s: no verdict lines (board.sh imx8mp e<NN> rc=.. verdict=.. resets=..) '
+                                     'in its README' % d)
+        v = self.verdicts[d]
+        if not v:
+            return False
+        if i not in v:
+            self.problems.append('e%d: no verdict line in %s' % (i, d))
+            return False
+        verdict, resets, rc = v[i]
+        if resets == 'unread':
+            # board.sh x2 without a console that covered the run: the recoveries were not read,
+            # so the entry's 0-reset status is not measured (never taken as 0)
+            self.problems.append('e%d: verdict=%s resets=unread rc=%s: resets unread (no console read), '
+                                 'not a measured 0 (%s)' % (i, verdict, rc, d))
+            return False
+        if verdict == 'done_with_resets':
+            self.check_recovery(i, part, verdict, resets, rc)
+            return False
+        if verdict == 'done' and resets in ('absent', '0') and rc == '0':
+            return True
+        if i in self.declared:
+            self.check_shortfall(i, part, verdict, resets, rc)
+        else:
+            self.problems.append('e%d: verdict=%s resets=%s rc=%s is not a clean done (%s)' % (i, verdict, resets, rc, d))
+        return False
+
+    def check_shortfall(self, i, part, verdict, resets, rc):
         """A declared entry passes only as a complete record that stopped short: verdict=done_stopped, resets
         absent or 0, and cases of its mustpass without a result."""
         family, _, reason = self.declared[i]
@@ -488,12 +634,11 @@ class Merge:
             missing.append('verdict is not %s' % SHORTFALL_VERDICT)
         if resets not in ('absent', '0'):
             missing.append('resets is not 0')
-        c = self.counts(i)
-        if c is None or c[6] == 0:
+        if self.part_counts(part)[6] == 0:
             missing.append('no case of the mustpass is without a result')
         if missing:
             self.problems.append('e%d: verdict=%s resets=%s rc=%s is not a clean done and not the accepted shortfall '
-                                 'declared (%s): %s (%s)' % (i, verdict, resets, rc, family, '; '.join(missing), d))
+                                 'declared (%s): %s (%s)' % (i, verdict, resets, rc, family, '; '.join(missing), part['dir']))
             return
         self.accepted[i] = (family, verdict, rc, reason)
 
@@ -520,7 +665,7 @@ class Merge:
                 out.append(cid)
         return out
 
-    def check_recovery(self, i, verdict, resets, rc, d):
+    def check_recovery(self, i, part, verdict, resets, rc):
         """A done_with_resets entry passes only with a read count, rc=4, every case with a result and a listed cause."""
         missing = []
         n = int(resets) if resets.isdigit() else None
@@ -528,17 +673,17 @@ class Merge:
             missing.append('the reset count is not a number read from the console')
         if rc != DONE_WITH_RESETS_RC:
             missing.append('rc is not %s' % DONE_WITH_RESETS_RC)
-        c = self.counts(i)
-        if c is None or c[6] != 0:
-            missing.append('not every case has a result (none=%s)' % ('?' if c is None else c[6]))
+        none = self.part_counts(part)[6]
+        if none != 0:
+            missing.append('not every case has a result (none=%s)' % none)
         ids = self.entry_causes(i)
         if not ids:
             missing.append('no row of the cause map names a cause id for e%d' % i)
         if n is not None:
-            self.recoveries[i] = (n, ids, rc)
+            self.recoveries[i] = (n + self.recoveries.get(i, (0,))[0], ids, rc)     # summed over the parts
         if missing:
             self.problems.append('e%d: verdict=%s resets=%s rc=%s is not a clean done and not an accepted recovery: %s (%s)'
-                                 % (i, verdict, resets, rc, '; '.join(missing), d))
+                                 % (i, verdict, resets, rc, '; '.join(missing), part['dir']))
 
     def recovery_notes(self, out):
         for i in sorted(self.recoveries):
@@ -549,10 +694,19 @@ class Merge:
     def counts(self, i):
         """(mustpass, begun, pass, fail, ns, other, none) of an entry, or None without a record."""
         r = self.rec.get(i)
-        m = len(self.per[i])
         if r is None or r['tally'] is None:
             return None
-        b, p, f, s, o, _ = r['tally']
+        return self.add_up(self.part_counts(p) for p in r['parts'])
+
+    @staticmethod
+    def add_up(rows):
+        return tuple(sum(x) for x in zip(*rows))
+
+    @staticmethod
+    def part_counts(part):
+        """counts() of one part, which has a usable tally."""
+        m = len(part['cases'])
+        b, p, f, s, o, _ = part['tally']
         return m, b, p, f, s, o, max(0, m - p - f - s - o)
 
     def mustpass_counts(self, i):
@@ -563,11 +717,16 @@ class Merge:
         sc = self.slice_counts(i, c)
         if sc is not None:
             return sc
-        if c is None or not isinstance(c[1], int) or c[1] <= c[0]:
+        if c is None:
             return c
-        m, b, p, f, s, o, _ = c
+        return self.add_up(self.part_mustpass_counts(p) for p in self.rec[i]['parts'])
+
+    def part_mustpass_counts(self, part):
+        m, b, p, f, s, o, none = self.part_counts(part)
+        if b <= m:
+            return m, b, p, f, s, o, none
         extra = b - m
-        xf = min(extra, f, len(self.rec[i]['outnames']))
+        xf = min(extra, f, len(part['outnames']))
         f -= xf
         p = max(0, p - (extra - xf))
         return m, b, p, f, s, o, max(0, m - p - f - s - o)
@@ -582,10 +741,14 @@ class Merge:
         about which of them failed; this is the split --notpass lists case by case, so both give one figure.
         A slice with `listed=notpass` names only the cases that are not Pass: the
         cases it began and does not name passed. Fail is Fail; NotSupported is n.s.; NoResult is none (the
-        case has no result); every other status is other."""
+        case has no result); every other status is other. An entry in parts needs all of them covered."""
         if c is None:
             return None
-        d = self.rec[i]['dir']
+        rows = [self.part_slice_counts(p) for p in self.rec[i]['parts']]
+        return None if None in rows else self.add_up(rows)
+
+    def part_slice_counts(self, part):
+        i, d, cases = part['entry'], part['dir'], part['cases']
         if d not in self.slice_status:
             self.slice_status[d] = read_slice_cases(d)
         got = self.slice_status[d]
@@ -593,17 +756,17 @@ class Merge:
             return None
         listed, st = got
         if not os.path.isfile(os.path.join(d, 'e%d.console.txt' % i)):
-            if listed != 'all' or not self.per[i] or any(case not in st for case in self.per[i]):
+            if listed != 'all' or not cases or any(case not in st for case in cases):
                 return None
-        m, b = c[0], c[1]
+        m, b = self.part_counts(part)[:2]
         cnt = {'Pass': 0, 'Fail': 0, 'NotSupported': 0, 'other': 0}
-        for case in self.per[i]:
+        for case in cases:
             s = st.get(case)
             if s is not None and s != 'NoResult':
                 cnt[s if s in cnt else 'other'] += 1
         f, s, o = cnt['Fail'], cnt['NotSupported'], cnt['other']
         if listed == 'notpass':
-            p = max(0, (min(b, m) if isinstance(b, int) else m) - f - s - o)
+            p = max(0, min(b, m) - f - s - o)
         else:
             p = cnt['Pass']
         return m, b, p, f, s, o, max(0, m - p - f - s - o)
@@ -612,9 +775,27 @@ class Merge:
         """[(entry, extra count, names)] of entries that began more cases than their mustpass has."""
         out = []
         for i in sorted(self.rec):
-            c = self.counts(i)
-            if c is not None and isinstance(c[1], int) and c[1] > c[0]:
-                out.append((i, c[1] - c[0], self.rec[i]['outnames']))
+            if self.counts(i) is not None:
+                n = sum(max(0, p['tally'][0] - len(p['cases'])) for p in self.rec[i]['parts'])
+                if n:
+                    out.append((i, n, self.rec[i]['outnames']))
+        return out
+
+    def begun_short(self):
+        """[(entry, begun, mustpass, dir of the part or None)] of the records that began fewer cases than they
+        have, each part of an entry on its own."""
+        return [(i, p['tally'][0], len(p['cases']), p['dir'] if len(r['parts']) > 1 else None)
+                for i, r in sorted(self.rec.items()) if r['tally'] is not None
+                for p in r['parts'] if p['tally'][0] < len(p['cases'])]
+
+    def input_notes(self):
+        """The lines that say which slices replace others and which entries are made of parts."""
+        out = ['%s replaces %s for entries %s' % (a, b, span(ids)) for (a, b), ids in sorted(self.replaced.items())]
+        for i, r in sorted(self.rec.items()):
+            if len(r['parts']) > 1:
+                out.append('e%d is recorded in %d parts, together its %d mustpass cases: %s' % (
+                    i, len(r['parts']), len(self.per[i]),
+                    ' + '.join('%s (%d)' % (p['dir'], len(p['cases'])) for p in r['parts'])))
         return out
 
 
@@ -728,11 +909,23 @@ def sourced(m, i):
     r = m.rec.get(i)
     if r is None or r['tally'] is None:
         return {}
-    d = r['dir']
+    return {c: s for p in r['parts'] for c, s in part_sourced(m, p).items()}
+
+
+def part_sourced(m, part):
+    d = part['dir']
     if d not in m.statuses:
         m.statuses[d] = read_statuses(d)
-    must = set(m.per[i])
+    must = set(part['cases'])
     return {c: s for c, s in m.statuses[d].items() if c in must}
+
+
+def unresolved_cases(m, part):
+    """How many cases of a part nothing places: neither passed, nor a named fail, nor a case a source names."""
+    named = set(part['names'])
+    extra = len(named) - part['units']
+    named |= {n for n, st in part_sourced(m, part).items() if st != 'Pass'}
+    return max(0, len(part['cases']) - part['tally'][1] - (len(named) - extra))
 
 
 def span(ids):
@@ -775,12 +968,12 @@ def do_notpass(m, out, skip_noresult=False):
         fails = set(r['names'])
         shown = {n: 'Fail' for n in fails if n not in src}
         shown.update((n, st) for n, st in src.items() if st != 'Pass')
-        named = fails | {n for n, st in src.items() if st != 'Pass'}
         # Each name once, and an ambiguous CRC group (a,b: one failure, k candidates) is one failure, not k.
         extra = len(fails) - r['units']
         nfail = len(fails) - extra
-        unresolved = max(0, mp - p - (len(named) - extra))
-        if unresolved or r['crc'] or r['outside'] or f != nfail or extra or b < mp:
+        unresolved = sum(unresolved_cases(m, part) for part in r['parts'])
+        short = any(part['tally'][0] < len(part['cases']) for part in r['parts'])
+        if unresolved or r['crc'] or r['outside'] or f != nfail or extra or short:
             out.write('# e%d: unresolved %d (mustpass %d, begun %d, pass %d, fail %d of which %d named, n.s. %d, other %d%s%s%s%s)\n'
                       % (i, unresolved, mp, b, p, f, nfail, s, o,
                          ', %d of the names are not counted Fail: the record also names n.s./other cases '
@@ -849,11 +1042,8 @@ def run(argv, out=None):
     declared = load_shortfalls(a.causes, decl_problems)
     m = Merge(table, entry_cases(table, a.mustpass), a.dirs, load_causes(a.causes), declared)
     m.problems[:0] = decl_problems
-    shortfalls = []
-    for i in range(len(table)):
-        c = m.counts(i)
-        if c is not None and isinstance(c[1], int) and c[1] < c[0]:
-            shortfalls.append('WARNING: e%d: begun %d of %d mustpass (shortfall)' % (i, c[1], c[0]))
+    shortfalls = ['WARNING: e%d: begun %d of %d mustpass (shortfall)%s' % (i, b, n, ' in the part %s' % d if d else '')
+                  for i, b, n, d in m.begun_short()]
     if a.check:
         missing = [i for i in range(len(table)) if m.counts(i) is None]
         if missing and not a.partial:
@@ -874,6 +1064,8 @@ def run(argv, out=None):
                 'e%d %s' % (i, m.accepted[i][0]) for i in sorted(m.accepted)))
         print('checked %d inputs, %d entries with a record: %s%s' % (
             len(a.dirs), len(m.rec), 'FAILED' if m.problems else 'OK', acc))
+        for l in m.input_notes():
+            print('info:', l)
         for i, n, names in m.extras():
             print('info: e%d began %d case(s) above its %d mustpass (filter-only, counted complete, outside the '
                   'mustpass totals)%s' % (i, n, len(m.per[i]), ': ' + ', '.join(names) if names else ''))
