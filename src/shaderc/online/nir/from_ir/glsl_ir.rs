@@ -1359,6 +1359,17 @@ fn kept_products(
     }
 }
 
+/// The operands of the value `v` in a statement's tree: an operation's, and
+/// the index of a uniform array's element (`u[i]`), which is evaluated with
+/// it.
+fn tree_operands<'m>(m: &'m Module<'_>, v: ValueId) -> &'m [Src] {
+    match m.def(v) {
+        Some(Op::Alu(a, srcs)) => &srcs[..a.arity()],
+        Some(Op::LoadUniformIdx { index, .. }) => core::slice::from_ref(index),
+        _ => &[],
+    }
+}
+
 /// What the values `tree` of the statement `key` are made of, each read by
 /// it alone, added to them; the reads of grafted locals among them added to
 /// `reads`; the matrix products among them get `key` as their holder. The
@@ -1385,25 +1396,23 @@ fn operands_of<'a>(
             continue;
         }
         arg_graft_reads(m, chain, tree[k], reads, nr)?;
-        if let Some(&Op::Alu(a, srcs)) = m.def(tree[k]) {
-            for (o, x) in srcs[..a.arity()].iter().enumerate() {
-                if matches!(chain[x.val.0 as usize], Chain::GraftRead(_)) && !reads[..*nr].contains(&x.val) {
-                    if *nr == reads.len() {
-                        return Err(shape("a right-hand side of more than 64 grafted locals"));
-                    }
-                    reads[*nr] = x.val;
-                    *nr += 1;
+        for (o, x) in tree_operands(m, tree[k]).iter().enumerate() {
+            if matches!(chain[x.val.0 as usize], Chain::GraftRead(_)) && !reads[..*nr].contains(&x.val) {
+                if *nr == reads.len() {
+                    return Err(shape("a right-hand side of more than 64 grafted locals"));
                 }
-                if root(chain, x.val) && holder.get(x.val.0 as usize).is_none() {
-                    hold(holder, x.val.0 as usize, (key, tree[k].0 << 2 | o as u32), arena)?;
-                    roots += 1;
-                } else if own(chain, x.val) && !tree[..*n].contains(&x.val) {
-                    if *n == tree.len() {
-                        return Err(shape("a right-hand side of more than 64 values"));
-                    }
-                    tree[*n] = x.val;
-                    *n += 1;
+                reads[*nr] = x.val;
+                *nr += 1;
+            }
+            if root(chain, x.val) && holder.get(x.val.0 as usize).is_none() {
+                hold(holder, x.val.0 as usize, (key, tree[k].0 << 2 | o as u32), arena)?;
+                roots += 1;
+            } else if own(chain, x.val) && !tree[..*n].contains(&x.val) {
+                if *n == tree.len() {
+                    return Err(shape("a right-hand side of more than 64 values"));
                 }
+                tree[*n] = x.val;
+                *n += 1;
             }
         }
         /* the products inside a look-up's arguments, flattened when the
@@ -1581,6 +1590,7 @@ pub(super) fn defer_rhs<'a>(
                 Some(
                     Op::Alu(..)
                         | Op::LoadUniform { .. }
+                        | Op::LoadUniformIdx { .. }
                         | Op::LoadInput { .. }
                         | Op::LoadLocal { index: None, .. }
                         | Op::Tex { .. }
@@ -1824,24 +1834,22 @@ pub(super) fn defer_rhs<'a>(
             let mut nr = 0;
             arg_graft_reads(m, chain, tree[k], &mut reads, &mut nr)?;
             graft_held_products(m, uses, chain, holder, r as u32, &reads[..nr], arena)?;
-            if let Some(&Op::Alu(a, srcs)) = m.def(tree[k]) {
-                for (o, x) in srcs[..a.arity()].iter().enumerate() {
-                    let i = x.val.0 as usize;
-                    if root(chain, x.val) && holder.get(i).is_none() {
-                        hold(holder, i, (r as u32, tree[k].0 << 2 | o as u32), arena)?;
-                    } else if let Chain::GraftRead(graft) = chain[i] {
-                        chain[i] = Chain::DeferGraft { graft: Id24::new(graft), store: r as u32 };
-                        graft_held_products(m, uses, chain, holder, r as u32, &[x.val], arena)?;
-                    } else if own(chain, x.val) && stays(x.val) {
-                        chain[i] = Chain::Kept { store: r as u32 };
-                        held_by_call(m, uses, chain, holder, selects, x.val.0, &own, &root, arena)?;
-                    } else if own(chain, x.val) && !tree[..n].contains(&x.val) {
-                        if n == tree.len() {
-                            return Err(shape("a right-hand side of more than 64 values"));
-                        }
-                        tree[n] = x.val;
-                        n += 1;
+            for (o, x) in tree_operands(m, tree[k]).iter().enumerate() {
+                let i = x.val.0 as usize;
+                if root(chain, x.val) && holder.get(i).is_none() {
+                    hold(holder, i, (r as u32, tree[k].0 << 2 | o as u32), arena)?;
+                } else if let Chain::GraftRead(graft) = chain[i] {
+                    chain[i] = Chain::DeferGraft { graft: Id24::new(graft), store: r as u32 };
+                    graft_held_products(m, uses, chain, holder, r as u32, &[x.val], arena)?;
+                } else if own(chain, x.val) && stays(x.val) {
+                    chain[i] = Chain::Kept { store: r as u32 };
+                    held_by_call(m, uses, chain, holder, selects, x.val.0, &own, &root, arena)?;
+                } else if own(chain, x.val) && !tree[..n].contains(&x.val) {
+                    if n == tree.len() {
+                        return Err(shape("a right-hand side of more than 64 values"));
                     }
+                    tree[n] = x.val;
+                    n += 1;
                 }
             }
             k += 1;
