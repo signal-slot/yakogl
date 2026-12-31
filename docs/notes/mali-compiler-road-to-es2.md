@@ -4,6 +4,12 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca018`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+> Status, 2026-12-31: this study is of `48f6017cb`; its "today", "at the tip"
+> and its open plan items mean that time. The general front half it recommends
+> has since been built as the shader NIR, which a `gpu-mali` build takes by
+> default since `89addf9a2` ([`mali-shader-nir.md`](mali-shader-nir.md)). No
+> further shape is lowered in the old walks (issue #11251).
+
 The Mali online compiler's road to zero ES 2 refusals: its stages (general
 or shape-matched), the measured tail at `48f6017cb` (refusals by reason
 class, distinct shaders behind them, what a lowered family exposes next),
@@ -97,7 +103,7 @@ which ones, how large, and in what order?
    - First three work items: section 4.4.
    - Three hardest problems: section 5.
 
-## 1. The compiler as it is: stages, general or matched
+## 1. The compiler at `48f6017cb`: stages, general or matched
 
 The input is the shared front end's `ir::Module` (`src/shaderc/online/ir.rs:860`):
 - structured nodes (`If`, `Loop`, `Break`, `Continue`, `Return`, `ir.rs:556`)
@@ -346,7 +352,7 @@ their first refusal says.
   dEQP-random kind: each one combines constructs. The right-hand column of
   2.2 is the better model for it.
 
-## 3. How Mesa does it, and what we mirror
+## 3. How Mesa does it, and what we mirrored at `48f6017cb`
 
 Mesa's path for an ES 2 shader on v10 runs in this order:
 
@@ -508,9 +514,10 @@ Under (C), plan #387's per-family items fall into three groups:
      drm-shim reference made on demand;
    - output: one table per commit.
 
-   This becomes the convergence meter for both A and B. Today it is the
-   missing measure: the plan counts refusals, not words.
-   Size: about 500 lines of script.
+   This becomes the convergence meter for both A and B. At `48f6017cb` it
+   was the missing measure: the plan counted refusals, not words. The tool
+   is now `tools/mali/corpus_diff.py` (`mali-corpus-diff.md`).
+   Size estimated then: about 500 lines of script.
 2. **The shader NIR, step 1.** Generalise `blend_nir.rs` into a shader
    NIR:
    - blocks, phis, and int/uint/bool1 types with a bit size per value;

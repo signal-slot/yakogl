@@ -4,6 +4,21 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01861b0e3ef3c387027a9791e6d065f900c`, `93bca018`, `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+**This note's tables describe the old walks** (`src/shaderc/online/mali/nir.rs`,
+`nir/`, `nir_fs.rs`, `nir_fs/`), as measured before the shader NIR path became
+the default. **Its work orders are closed**: section 18.3, and every order,
+owner, train and "For the planner" step in the other sections. No further shape
+or refusal family is lowered in the old walks (the owner's decisions of
+2026-12-06 and 2026-12-20, issue #11251); fixes of wrong values and defects
+there may go on. Since `89addf9a2` a `gpu-mali` build takes **the default path,
+the shader NIR** (`src/shaderc/online/mali/snir/`), described in
+[`mali-shader-nir.md`](mali-shader-nir.md), sections 7.1 and 7.4. A
+`mali-old-walks` build has the old walks alone. A default build still runs them
+at `glCompileShader` and for a program the new path refuses (section 7.4 there),
+so these tables are not its refusals. The current state of a board is not in
+this note: read it from the board's slices, for example
+`python3 -I tools/cts/slices.py state --board t6 --set gles2`.
+
 **HOST-ONLY.** Plan #377 item `measure` (issue #20, ROADMAP stage 5, issue
 #7). Every count in this note comes from `deqp-gles2` run on a host against
 the Mali back end's C pair on the Linux OSAL, which keeps the command stream
