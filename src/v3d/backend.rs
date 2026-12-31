@@ -27,6 +27,7 @@ use super::state;
 use super::texture;
 use super::zskeep71::{Plane71, ZsRefusal71};
 use crate::backend::*;
+use crate::draw_steps::{Step, Timer};
 use crate::ds_retention::{self, Parked};
 use crate::msaa_hw::v3d as msaa_v3d;
 use crate::msaa_store::MsaaStore;
@@ -4076,7 +4077,7 @@ enum Attempt {
 /// Record the draw into the open job (the arrays staged, the job builder
 /// called). Nothing is left in the job when it fails: the job builder rolls
 /// its lists back, and the data arena returns to where it stood.
-fn record(g: &mut V3dState, d: &GlesDraw, st: &V3dJobState, fs: &ShcShader) -> Result<(), Attempt> {
+fn record(g: &mut V3dState, d: &GlesDraw, st: &V3dJobState, fs: &ShcShader, clock: &mut Timer) -> Result<(), Attempt> {
     let (reads_z, reads_s, writes_z, writes_s) = state::zs_use(d);
     if reads_z && !g.j.z_valid {
         return Err(Attempt::Unsupported(ZsRefusal71::ReadLost(Plane71::Depth).message()));
@@ -4084,8 +4085,10 @@ fn record(g: &mut V3dState, d: &GlesDraw, st: &V3dJobState, fs: &ShcShader) -> R
     if reads_s && !g.j.s_valid {
         return Err(Attempt::Unsupported(ZsRefusal71::ReadLost(Plane71::Stencil).message()));
     }
+    clock.lap(Step::BackRest);
     let (fsp, vsp, csp) = programs(d, fs).map_err(Attempt::Refused)?;
     check_program(g, fs).map_err(Attempt::Refused)?;
+    clock.lap(Step::BackFrame);
     /* remembered for the MMU-fault record */
     let prog = (d.fs_usc_gpu, fs.usc as usize, fs.usc_dw);
     if !g.j.progs[..g.j.nprogs].contains(&prog) && g.j.nprogs < JOB_PROGS {
@@ -4104,9 +4107,11 @@ fn record(g: &mut V3dState, d: &GlesDraw, st: &V3dJobState, fs: &ShcShader) -> R
     let fs_cubes = cube_units_of(fs);
     // SAFETY: the GL core's vertex-shader reflection, live for the draw, or null.
     let vs_cubes = unsafe { d.vs.as_ref() }.map_or(0, cube_units_of);
-    let result = texture_units(g, fs_binds, &fs_streams, fs_cubes, &mut fs_tmu).and_then(|nf| {
-        let nv = texture_units(g, vs_binds, &vs_streams, vs_cubes, &mut vs_tmu)?;
-        record_arrays_and_draw(g, d, st, fs, (&fsp, &vsp, &csp), (&fs_tmu[..nf], &vs_tmu[..nv]))
+    let units = texture_units(g, fs_binds, &fs_streams, fs_cubes, &mut fs_tmu)
+        .and_then(|nf| Ok((nf, texture_units(g, vs_binds, &vs_streams, vs_cubes, &mut vs_tmu)?)));
+    clock.lap(Step::BackTextures);
+    let result = units.and_then(|(nf, nv)| {
+        record_arrays_and_draw(g, d, st, fs, (&fsp, &vsp, &csp), (&fs_tmu[..nf], &vs_tmu[..nv]), clock)
     });
     match result {
         Ok(()) => {
@@ -4129,6 +4134,7 @@ fn record_arrays_and_draw(
     fs: &ShcShader,
     progs: (&V3dFsProg, &V3dVsProg, &V3dVsProg),
     (tmu, vs_tmu): (&[V3dJobTmu], &[V3dJobTmu]),
+    clock: &mut Timer,
 ) -> Result<(), Attempt> {
     let v3d = &fs.v3d;
     /* one instance of an instanced draw the GL core draws instance by
@@ -4201,6 +4207,8 @@ fn record_arrays_and_draw(
         }
     }
 
+    clock.lap(Step::BackVertex);
+
     let jd = V3dJobDraw {
         st,
         fs: progs.0,
@@ -4229,7 +4237,9 @@ fn record_arrays_and_draw(
     // SAFETY: the job is open on live lists; every pointer in `jd` is to a
     // local or to memory the GL core keeps for the call; `lo` is a live
     // struct v3d_job_draw_layout (ffi_layout_check.c).
-    match unsafe { v3d_job_draw(&mut g.j.job, &jd, &mut lo as *mut V3dJobDrawLayout as *mut c_void) } {
+    let built = unsafe { v3d_job_draw(&mut g.j.job, &jd, &mut lo as *mut V3dJobDrawLayout as *mut c_void) };
+    clock.lap(Step::BackEmit);
+    match built {
         V3D_JOB_OK => {
             #[cfg(feature = "test-knobs")]
             job_capture(V3dDebugJobEvent::Draw { state: *st });
@@ -6603,12 +6613,20 @@ fn black_cube_binding() -> GlesTextureBind {
 
 /// Record one draw of the open job's target, in a new job when the open one
 /// is full.
-fn draw_in_job(g: &mut V3dState, target: Target, d: &GlesDraw, st: &V3dJobState, fs: &ShcShader) -> i32 {
+fn draw_in_job(
+    g: &mut V3dState,
+    target: Target,
+    d: &GlesDraw,
+    st: &V3dJobState,
+    fs: &ShcShader,
+    clock: &mut Timer,
+) -> i32 {
     kick_pending_look(g);
     let mut retried_for_memory = false;
     for attempt in 0..2 {
         if !g.j.open {
             let rc = begin_job(g, target);
+            clock.lap(Step::BackDs);
             if rc < 0 {
                 return rc;
             }
@@ -6616,8 +6634,9 @@ fn draw_in_job(g: &mut V3dState, target: Target, d: &GlesDraw, st: &V3dJobState,
         /* the second attempt is a job begun for this draw alone: data the
          * arena cannot take gets memory of its own there (stage) */
         g.spill_ok = attempt == 1 && g.j.job.draws == 0;
-        let recorded = record(g, d, st, fs);
+        let recorded = record(g, d, st, fs, clock);
         g.spill_ok = false;
+        clock.lap(Step::BackRest);
         match recorded {
             Ok(()) => {
                 if attempt == 1 && retried_for_memory {
@@ -6629,6 +6648,7 @@ fn draw_in_job(g: &mut V3dState, target: Target, d: &GlesDraw, st: &V3dJobState,
             Err(Attempt::Unsupported(why)) => return refuse_unsupported(g, why),
             Err(Attempt::Full) if attempt == 0 => {
                 let rc = flush_job(g);
+                clock.lap(Step::BackDs);
                 if rc < 0 {
                     return rc;
                 }
@@ -6652,6 +6672,7 @@ fn draw_in_job(g: &mut V3dState, target: Target, d: &GlesDraw, st: &V3dJobState,
                 if rc >= 0 {
                     rc = wait_in_flight(g);
                 }
+                clock.lap(Step::BackDs);
                 if rc < 0 {
                     return rc;
                 }
@@ -6722,7 +6743,7 @@ fn mrt_pattern(target: &Target, d: &GlesDraw) -> MrtPattern {
 /// class pattern (`mrt_clear_program`), which writes every RT the clear
 /// names in its own class and leaves the others their tile-buffer colour.
 /// The depth and stencil halves of the clear ride on the same quad.
-fn draw_clear_quad(g: &mut V3dState, target: Target, d: &GlesDraw, b: state::QuadBuffers) -> i32 {
+fn draw_clear_quad(g: &mut V3dState, target: Target, d: &GlesDraw, b: state::QuadBuffers, clock: &mut Timer) -> i32 {
     let mut b = b;
     /* The fragment block: the clear's four words (a float colour's f32 bits,
      * an integer one's raw words, `GlesDraw::clear_rgba` holds both as
@@ -6792,7 +6813,7 @@ fn draw_clear_quad(g: &mut V3dState, target: Target, d: &GlesDraw, b: state::Qua
         Ok(st) => st,
         Err(why) => return refuse(g, why),
     };
-    draw_in_job(g, target, &q, &st, p.fs)
+    draw_in_job(g, target, &q, &st, p.fs, clock)
 }
 
 /* ---- the entry points --------------------------------------------------------- */
@@ -7184,8 +7205,12 @@ pub unsafe extern "C" fn v3d_draw(draw: *const GlesDraw) -> i32 {
     /* the id the GL core stamped this draw's target, textures and buffers
      * with (`v3d_kick_id`, asked before this call) */
     let stamped = g().kicks.wrapping_add(1);
+    /* each part of the draw is a step of draw_steps.rs: draw_call and what
+     * it calls lap their own, and what they leave is BackRest, on every
+     * return */
+    let mut clock = Timer::start();
     // SAFETY: the caller's contract, passed on.
-    let rc = unsafe { draw_call(draw) };
+    let rc = unsafe { draw_call(draw, &mut clock) };
     let g = g();
     if g.j.open && g.kicks.wrapping_add(1) != stamped {
         /* the draw ended the job it was stamped for and is in this one:
@@ -7196,6 +7221,7 @@ pub unsafe extern "C" fn v3d_draw(draw: *const GlesDraw) -> i32 {
          * over the sub-image) */
         g.open_alias = stamped;
     }
+    clock.lap(Step::BackRest);
     rc
 }
 
@@ -7261,7 +7287,7 @@ fn extra_targets(d: &GlesDraw) -> Result<ExtraTargets, state::Refusal> {
 ///
 /// # Safety
 /// As `v3d_draw`.
-unsafe fn draw_call(draw: *const GlesDraw) -> i32 {
+unsafe fn draw_call(draw: *const GlesDraw, clock: &mut Timer) -> i32 {
     let g = g();
     if !g.inited {
         return -ENODEV;
@@ -7296,7 +7322,9 @@ unsafe fn draw_call(draw: *const GlesDraw) -> i32 {
     if let Some(why) = state::unsupported(d) {
         return refuse_unsupported(g, why);
     }
+    clock.lap(Step::BackRest);
     drop_stale_copies(g, d);
+    clock.lap(Step::BackTextures);
     /* target_gpu 0: no colour buffer (DRAWS_WITHOUT_COLOUR), a job at
      * address 0. Such a framebuffer always has a depth or stencil
      * attachment (the GL core's status). With several RTs it is a list
@@ -7423,6 +7451,7 @@ unsafe fn draw_call(draw: *const GlesDraw) -> i32 {
      * core's; the uniform block, the bindings and the attributes are the
      * same (one source, one reflection). Before anything is recorded, like
      * the refusals above. */
+    clock.lap(Step::BackRest);
     let f32_draw;
     let (d, fs) = match fs.filter(|_| d.index_count != 0) {
         Some(plain) if rt_variant_key(&target, plain.v3d.fs.rt_mask) != (0, 0) || a2c_key(d, plain.v3d.fs.rt_mask) => {
@@ -7437,6 +7466,7 @@ unsafe fn draw_call(draw: *const GlesDraw) -> i32 {
         }
         _ => (d, fs),
     };
+    clock.lap(Step::BackFrame);
 
     if g.j.open && g.j.target != target {
         let rc = flush_job(g);
@@ -7528,6 +7558,7 @@ unsafe fn draw_call(draw: *const GlesDraw) -> i32 {
             (j.s_valid, j.s_cleared) = (true, true);
         }
     }
+    clock.lap(Step::BackDs);
     /* What the TLB cannot clear is drawn, in order, before the draw it may
      * be fused into (st_cb_clear.c:528, the quad after the TLB clear). */
     let b = state::QuadBuffers {
@@ -7536,7 +7567,7 @@ unsafe fn draw_call(draw: *const GlesDraw) -> i32 {
         stencil: (d.clear_quad && d.do_clear_stencil) || quad_stencil,
     };
     if b.colour || b.depth || b.stencil {
-        let rc = draw_clear_quad(g, target, d, b);
+        let rc = draw_clear_quad(g, target, d, b, clock);
         if rc != 0 {
             return rc;
         }
@@ -7544,7 +7575,7 @@ unsafe fn draw_call(draw: *const GlesDraw) -> i32 {
     let (Some(fs), Some(st)) = (fs.filter(|_| d.index_count != 0), st) else {
         return 0; /* a clear-only draw: recorded */
     };
-    draw_in_job(g, target, d, &st, fs)
+    draw_in_job(g, target, d, &st, fs, clock)
 }
 
 pub extern "C" fn v3d_flush() -> i32 {

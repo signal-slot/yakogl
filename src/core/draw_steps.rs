@@ -13,8 +13,9 @@
 //! The question it answers: the i.MX8MP cluster's frame 2 spent about
 //! 2.75 s inside glDraw* with the online compiler, none of it compiling and
 //! about none of it waiting for the GPU (CHECK_RUN, 2026-10-05). The GL
-//! core's `build_common`, the GC7000 backend's `draw_one` and the PowerVR
-//! backend's `pvr_backend_draw` each cut their work into [`Step`]s with a
+//! core's `build_common`, the GC7000 backend's `draw_one`, the PowerVR
+//! backend's `pvr_backend_draw` and the V3D 4.2 backend's `v3d_draw` each
+//! cut their work into [`Step`]s with a
 //! [`Timer`]. When the outermost timer of a
 //! scope ends, the scope's steps go to the OSAL in one
 //! OSAL_QUERY_DRAW_STATS ([`OsalDrawStats`]); the OSAL keeps the totals and
@@ -76,35 +77,43 @@ pub enum Step {
      * per back end would not. */
     /// The back end's checks and bookkeeping around its steps below. Mali
     /// (arch 7, the one of its two paths that is timed): the programs' tables
-    /// for the draw.
+    /// for the draw. V3D 4.2: also the job's target and the draw's job state.
     BackRest,
     /// The depth/stencil surface chosen. GC7000: `ds_cache::select` (a
     /// plane moved on the CPU is here). PowerVR: the frame's depth/stencil
     /// buffers made room for, resolved, seeded and refused. Mali: the frame
     /// opened (one of another target ended), its clear and its depth/stencil
-    /// buffer.
+    /// buffer. V3D 4.2: a job ended and submitted (a wait for a kick is
+    /// here) or begun, with its depth/stencil buffers, the depth texels seeded
+    /// and the clears.
     BackDs,
     /// The textures' data or state the draw needs. GC7000: the tiled copies
     /// of mipmapped layered textures. PowerVR: the texture descriptors of
-    /// both stages.
+    /// both stages. V3D 4.2: the stale tiled copies dropped, and the texture
+    /// units of both stages: their images, states and samplers.
     BackTextures,
     /// A frame submitted and the next opened (a wait for a kick is here),
     /// and, on the GC7000, memory for a draw too large for the arena. Mali: the
-    /// draw's programs found in the frame, or uploaded into it.
+    /// draw's programs found in the frame, or uploaded into it. V3D 4.2: the
+    /// program's three stages found and checked, or its render-target variant
+    /// built; a submit is not here but under BackDs.
     BackFrame,
     /// The uniforms and uniform blocks. GC7000: copied into the stream or
     /// memory. PowerVR: the snapshots, the block address pairs and the
     /// common-store DMA programs that fill the shared registers. Mali: the two
-    /// stages' words put together.
+    /// stages' words put together. V3D 4.2 counts nothing here: its job
+    /// builder writes the uniform streams (BackEmit).
     BackUniforms,
     /// The vertex input and the indices. PowerVR: the staged indices and
     /// arrays copied into the arena and the vertex-fetch PDS program. Mali: the
-    /// attributes, the indices and the textures staged.
+    /// attributes, the indices and the textures staged. V3D 4.2: the client
+    /// arrays and indices staged.
     BackVertex,
     /// The draw's state and commands. GC7000: the clear and the draw
     /// written into the stream. PowerVR: the fragment kick and varying PDS
     /// programs, the PPP state block, the depth-bias and scissor tables and
-    /// the VDM words. Mali: the descriptors and the jobs.
+    /// the VDM words. Mali: the descriptors and the jobs. V3D 4.2: the C job
+    /// builder `v3d_job_draw` (uniform streams, records and packets).
     BackEmit,
     /* The upload calls' steps, after the draw's: the record numbers the
      * draw's only and counts these calls with its other timed GL calls
