@@ -20,7 +20,8 @@
 # memory (src/jm_walk.rs) and keeps the 16-byte rows the walk read:
 # jm_ref/<scene>.mem, byte for byte the same on every run (no host
 # pointer, no shader disassembly is kept; a 32-bit word that differs
-# between three runs is kept as not defined).
+# between three runs, each with another fill of what Mesa leaves unwritten,
+# is kept as not defined).
 #
 # Without --check the excerpts are written; with --check each is compared
 # with the committed one and the script fails on any difference in a byte
@@ -41,7 +42,7 @@ if [ "${1-}" = --check ]; then check=1; shift; fi
 inst=$work/inst/lib64
 [ -d "$inst" ] || inst=$work/inst/lib/$(gcc -dumpmachine)
 if [ ! -f "$inst/libpanfrost_noop_drm_shim.so" ] ||
-   ! grep -qs 'PAN_GPU_ID=7093' "$work"/mesa-*/src/panfrost/drm-shim/panfrost_noop.c; then
+   ! grep -qs YAKOGL_STACK_FILL "$work"/mesa-*/src/gallium/drivers/panfrost/pan_cmdstream.c; then
   echo "jm_ref: MISSING shim tree: $work has no drm-shim build with tools/mali/mesa-drm-shim-g31.patch" \
        "(tools/mali/drm_shim_ref.sh build <mesa-26.2.1.tar.xz> $work)"
   exit 3
@@ -65,15 +66,17 @@ for name in "${names[@]}"; do
   read -r _ vs fs rest <<< "$line"
   read -r -a args <<< "$rest"
   t=$out/$name
-  # three runs: a byte Mesa leaves undefined (stack contents, which differ
-  # from run to run with the address space layout) is told from a written
-  # one by differing between them, and is kept as `..` (src/jm_walk.rs)
+  # three runs: a word Mesa leaves unwritten is told from a written one by
+  # differing between them, and is kept as `..` (src/jm_walk.rs). It holds
+  # what Mesa's stack held, which may be the same in every run (an address
+  # half of a program linked at a fixed address), so each run fills it with
+  # another byte (YAKOGL_STACK_FILL, tools/mali/mesa-drm-shim-g31.patch)
   ok=1
   for run in 1 2 3; do
     rm -f "$t.$run".trace*
     # pandecode appends .<process>.ctx-<n>.<frame> to the dump file name
     if ! LD_PRELOAD=$inst/libpanfrost_noop_drm_shim.so LD_LIBRARY_PATH=$inst \
-         PAN_GPU_ID=7093 MESA_LOADER_DRIVER_OVERRIDE=panfrost MESA_SHADER_CACHE_DISABLE=true \
+         PAN_GPU_ID=7093 YAKOGL_STACK_FILL=$((run * 53)) MESA_LOADER_DRIVER_OVERRIDE=panfrost MESA_SHADER_CACHE_DISABLE=true \
          BIFROST_MESA_DEBUG=shaderdb PAN_MESA_DEBUG=linear,nocrc,trace,dump PANDECODE_DUMP_FILE="$t.$run.trace" \
          python3 -I -u "$root/tools/mali/gl_ref.py" "$inst" "$jdir/$vs" "$jdir/$fs" \
          ${args[@]+"${args[@]}"} > "$t.stdout" 2> "$t.stderr"; then
