@@ -125,7 +125,11 @@ fn a_call_that_starts_with_a_loop_keeps_its_place() {
 }
 
 /// `m * u[i]`: the element is read for each term of the product, its index with
-/// it where the index is a variable.
+/// it where the index is a variable. In the `half_` pairs the element is 16
+/// bits wide and the product 32 or 16.
+///
+/// Revert check: `half_vector` (nir/from_ir/matrix.rs) without
+/// `LoadUniformIdx`, and the `half_` pairs are refused.
 #[test]
 fn a_product_reads_an_element_at_an_index_for_each_term() {
     programs_are_mesa_s("matrix_index");
