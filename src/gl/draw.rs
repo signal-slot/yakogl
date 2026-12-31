@@ -6972,6 +6972,12 @@ fn draw_arrays(c: Option<&mut GlContext>, st: &mut DrawState, mode: GLenum, firs
         return raise(c, GL_INVALID_ENUM, FUNC);
     };
 
+    #[cfg(feature = "gpu-mali")]
+    let mut c = c;
+    #[cfg(feature = "gpu-mali")]
+    if repeat::draw(c.as_deref_mut(), &mut st.arrays_draw, prim, count, repeat::NO_INDICES, first as usize) {
+        return;
+    }
     let Some((c, handle)) = current_drawable_program(c) else {
         return;
     };
@@ -7039,7 +7045,13 @@ fn draw_arrays(c: Option<&mut GlContext>, st: &mut DrawState, mode: GLenum, firs
 
     let mut kicks =
         StagingKicks { index: &mut st.index_kick, attrib: &mut st.attrib_kick, dup: &mut st.dup_kick, pg: &mut st.pg };
-    submit_draw(c, &mut st.draw_fail_reported, d, FUNC, Some(&mut kicks));
+    let recorded = submit_draw(c, &mut st.draw_fail_reported, d, FUNC, Some(&mut kicks));
+    #[cfg(feature = "gpu-mali")]
+    if recorded {
+        repeat::keep(c, d, prim, repeat::NO_INDICES);
+    }
+    #[cfg(not(feature = "gpu-mali"))]
+    let _ = recorded;
 }
 
 #[no_mangle]
@@ -7256,7 +7268,7 @@ fn draw_elements(
     #[cfg(feature = "gpu-mali")]
     let mut c = c;
     #[cfg(feature = "gpu-mali")]
-    if repeat::draw(c.as_deref_mut(), &mut st.elements_draw, prim, count, type_, indices) {
+    if repeat::draw(c.as_deref_mut(), &mut st.elements_draw, prim, count, type_, indices as usize) {
         return;
     }
     let Some((c, handle)) = current_drawable_program(c) else {

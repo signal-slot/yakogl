@@ -1617,9 +1617,13 @@ mod programs {
             super::uniform_words(d.fs_uniform_cpu, d.fs_uniform_dwords),
         ];
         let mut again = jm::draw::Again {
+            primitive: topology(d.prim)?,
             index_count: d.index_count,
             indices: d.index_buf_gpu,
-            bounds: [d.index_min, d.index_max],
+            bounds: match d.index_buf_gpu {
+                0 => [0, d.index_count.saturating_sub(1)],
+                _ => [d.index_min, d.index_max],
+            },
             uniforms: words,
             arrays: None,
         };

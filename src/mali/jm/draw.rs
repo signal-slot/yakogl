@@ -1264,7 +1264,7 @@ pub fn add_draw_outputs(
         let job = desc.upload(bytes, 64)?;
         let words = [vs.info.push.len(), fs.info.push.len()];
         /* a program that writes its point size has two jobs, below */
-        if inst.count == 1 && d.indices.is_some() && !writes_psiz && open.repeat.whole(words) {
+        if inst.count == 1 && !writes_psiz && open.repeat.whole(words) {
             open.repeat.varying_buffers = [vbufs[0], vbufs[1], [0; AttributeBuffer::LENGTH]];
             open.repeat.last = Some(LastJob { varying_bytes: stride, push: words });
         }
@@ -1303,6 +1303,7 @@ fn put<const N: usize>(b: &mut [u8; IndexedVertexJob::LENGTH], at: usize, v: [u8
 /// Where in its section a job has what differs between a draw and the same
 /// draw again (v7.xml, in bytes). tools/mali/panfrost/tests/jm_draw_repeat.rs
 /// holds the jobs written with these against packed ones.
+const PRIMITIVE_DRAW_MODE: usize = 0;
 const PRIMITIVE_BASE_VERTEX: usize = 4;
 const PRIMITIVE_INDEX_COUNT: usize = 12;
 const PRIMITIVE_INDICES: usize = 16;
@@ -1327,7 +1328,10 @@ pub struct VertexInputs<'a> {
 /// What a draw that is the last one again has of its own.
 #[derive(Clone, Copy, Debug)]
 pub struct Again<'a> {
+    /// The last draw's, or another one of triangles for one of triangles.
+    pub primitive: Topology,
     pub index_count: u32,
+    /// 0 for a draw without, whose vertices start at 0.
     pub indices: u64,
     pub bounds: IndexBounds,
     /// Each stage's uniform storage.
@@ -1342,6 +1346,7 @@ fn patch(b: &mut [u8; IndexedVertexJob::LENGTH], a: &Again<'_>, varyings: u64, p
     const PRIMITIVE: usize = IndexedVertexJob::PRIMITIVE_OFFSET;
     let [lo, hi] = a.bounds;
     put(b, IndexedVertexJob::INVOCATION_OFFSET, (hi - lo).to_le_bytes());
+    put(b, PRIMITIVE + PRIMITIVE_DRAW_MODE, [draw_mode(a.primitive).0 as u8]);
     put(b, PRIMITIVE + PRIMITIVE_BASE_VERTEX, lo.wrapping_neg().to_le_bytes());
     put(b, PRIMITIVE + PRIMITIVE_INDEX_COUNT, (a.index_count - 1).to_le_bytes());
     put(b, PRIMITIVE + PRIMITIVE_INDICES, a.indices.to_le_bytes());

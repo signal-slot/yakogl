@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! A glDrawElements that is the one before it over again, in all but where
-//! its indices and arrays lie and what its uniforms hold: the usual draw of
-//! a scene of many objects. The draw's state is compared with the last
-//! draw's, and one that is the same goes to the back end as "the last draw
-//! again" ([`super::super::hooks::repeat_draw`]) without being built.
+//! A glDrawElements or glDrawArrays that is the one before it over again, in
+//! all but where its indices and arrays lie, how many vertices it has and
+//! what its uniforms hold: the usual draw of a scene of many objects. The
+//! draw's state is compared with the last draw's, and one that is the same
+//! goes to the back end as "the last draw again" ([`super::super::hooks::repeat_draw`]) without being built.
 //! Building each anew walks through more code than the Cortex-A53's
 //! instruction cache holds, so nearly every line of it misses (issue
 //! #33058). Mesa has a dirty bit for each state instead, which every setter
@@ -17,8 +17,11 @@
 //!   it is said whether a draw reads it;
 //! - the framebuffer, by [`context::target_stamp`], which also covers its
 //!   completeness and the window's draw buffer and depth storage;
-//! - the primitive and the index type, the occlusion query that counts, and
-//!   how the arrays are fetched;
+//! - the index type or that there are no indices, and the primitive, of
+//!   which triangles, strips and fans count as one (no state asks which of
+//!   them it is; FemtoVG fills a shape with triangles and draws its edge as
+//!   a strip);
+//! - the occlusion query that counts, and how the arrays are fetched;
 //! - the program, whose link and deletion end the sameness
 //!   ([`forget`], from `invalidate_program_in`).
 //!
@@ -37,17 +40,18 @@
 //! | value | condition | asked by |
 //! |---|---|---|
 //! | array: pointer, format, stride | fetched in place: format, width, alignment | [`attrib_in_place`] |
-//! | | read the same way as the last draw's | [`again`], of what that gives |
-//! | | enabled, in a buffer, the divisor | [`again`] |
-//! | array: offset, buffer, its store | the vertices lie in the store | [`InPlace::at`] |
-//! | | the store is there, and not mapped | [`again`], `draw_reads_a_mapped_buffer` |
+//! | | read the same way as the last draw's | [`arrays`], of what that gives |
+//! | | enabled, in a buffer, the divisor | [`arrays`] |
+//! | array: offset, buffer, its store; first, count | the vertices lie in the store | [`InPlace::at`] |
+//! | | the store is there, and not mapped | [`arrays`], `draw_reads_a_mapped_buffer` |
 //! | | at most 4 GiB | the back end, of every array that moved |
 //! | indices: offset, buffer, its store | read in place: type, alignment | [`index_in_place`] |
 //! | | they lie in the store | [`indices_lie_in`] |
 //! | | the store is there, and not mapped | as an array's |
-//! | indices: count, values | more than none | [`draw`] |
-//! | | the smallest and the largest are known | [`in_place_index_bounds`] |
-//! | | the vertices between them have room | the back end, which answers no |
+//! | count | more than none | [`draw`] |
+//! | primitive: triangles, strip or fan | both faces culled, the same for the three | [`alike`] |
+//! | indices: values | the smallest and the largest are known | [`in_place_index_bounds`] |
+//! | | the vertices between them, or `count`, have room | the back end, which answers no |
 //! | uniforms: values | none on this back end: no variant, no cull | |
 //! | vertices: values | none: the CPU does not read them | |
 //!
@@ -251,9 +255,11 @@ struct Input {
 struct Last {
     state: State,
     target_stamp: u64,
+    /// The type of the indices, or [`NO_INDICES`].
     type_: GLenum,
     prim: GlesPrim,
-    /// The back end recorded `DrawState::elements_draw` with all of this.
+    /// The back end recorded `DrawState::elements_draw`, or `arrays_draw`
+    /// for [`NO_INDICES`], with all of this.
     kept: bool,
     /// The draws since the last one that was repeated which were kept for
     /// nothing, up to [`IN_VAIN`]; and those let go since ([`keep`]).
@@ -287,17 +293,28 @@ pub fn draw_repeats(on: bool) -> u32 {
     core::mem::take(&mut l.repeated)
 }
 
-/// Draw `count` indices of `type_` at `indices` if that is the last draw
-/// again; `d` is the last draw as it was handed to the back end. False when
-/// it is to be built. The caller has checked its arguments, and that is all.
-#[inline(always)]
+/// The index type of a glDrawArrays.
+pub(super) const NO_INDICES: GLenum = 0;
+
+/// Whether draws of `a` and of `b` differ in nothing else.
+fn alike(a: GlesPrim, b: GlesPrim) -> bool {
+    let triangles = |p| matches!(p, GLES_PRIM_TRIANGLES | GLES_PRIM_TRI_STRIP | GLES_PRIM_TRI_FAN);
+    a == b || triangles(a) && triangles(b)
+}
+
+/// Draw `count` indices of `type_` at `at` in the element buffer, or for
+/// [`NO_INDICES`] as many vertices from `at` on, if that is the last draw
+/// again; `d` is the last draw of the call as it was handed to the back end.
+/// False when it is to be built. The caller has checked its arguments, and
+/// that is all.
+#[inline(never)]
 pub(super) fn draw(
     c: Option<&mut GlContext>,
     d: &mut GlesDraw,
     prim: GlesPrim,
     count: GLsizei,
     type_: GLenum,
-    indices: *const c_void,
+    at: usize,
 ) -> bool {
     // SAFETY: as in `forget`.
     let l = unsafe { LAST.get() };
@@ -309,7 +326,8 @@ pub(super) fn draw(
     }
     l.in_vain += 1;
     let (Some(c), Some(repeat)) = (c, crate::gl::hooks::repeat_draw()) else { return false };
-    if (stamp_was, l.type_, l.prim) != (stamp, type_, prim)
+    if (stamp_was, l.type_) != (stamp, type_)
+        || !alike(l.prim, prim)
         || !l.state.is_of(c)
         || count <= 0
         || DRAW_INSTANCES.load(Ordering::Relaxed) > 1
@@ -317,31 +335,30 @@ pub(super) fn draw(
         || tf::capturing(c)
         || crate::gl::es3::occlusion_query(c) != d.occlusion_query
         || has_pending_clear(c)
-        || buffer::draw_reads_a_mapped_buffer(c, true)
+        || buffer::draw_reads_a_mapped_buffer(c, type_ != NO_INDICES)
     {
         return false;
     }
-    let moved = again(c, d, &l.inputs[..usize::from(l.n)], count, type_, indices);
-    let drawn = moved.is_some_and(|moved| repeat(d, moved));
+    d.prim = prim;
+    let vertices = if type_ == NO_INDICES { (at as u32, count as u32) } else { (0, 1) };
+    let ready = arrays(c, d, &l.inputs[..usize::from(l.n)], vertices)
+        .filter(|_| type_ == NO_INDICES || indices(c, d, count, type_, at).is_some());
+    d.index_count = count as u32;
+    let drawn = ready.is_some_and(|moved| repeat(d, moved));
     if drawn {
-        (l.kept, l.in_vain) = (true, 0);
+        (l.kept, l.in_vain, l.prim) = (true, 0, prim);
         l.repeated = l.repeated.wrapping_add(1);
     }
     drawn
 }
 
-/// `d`, the last draw, with this one's indices and the arrays where they are
-/// now: whether an array is elsewhere than it was. None for a draw that is
-/// refused or needs a copy, which is the long way's to find and to do.
+/// `d`, the last draw, with the arrays where they are now, `n` vertices from
+/// `first` on: whether an array is elsewhere than it was. None for a draw
+/// that is refused or needs a copy, which is the long way's to find and to
+/// do. An indexed draw's indices are not read: it has one vertex, the first
+/// (`build_common`).
 #[inline(always)]
-fn again(
-    c: &GlContext,
-    d: &mut GlesDraw,
-    inputs: &[Input],
-    count: GLsizei,
-    type_: GLenum,
-    indices: *const c_void,
-) -> Option<bool> {
+fn arrays(c: &GlContext, d: &mut GlesDraw, inputs: &[Input], (first, n): (u32, u32)) -> Option<bool> {
     let kick = backend::kick_id();
     let mut moved = false;
     for (i, pa) in inputs.iter().zip(d.attribs.iter_mut()) {
@@ -355,28 +372,35 @@ fn again(
         }
         let b = buffer_table::live(c.group, a.buffer).filter(|b| !b.mem.impl_.is_null())?;
         let size = u64::try_from(b.size).ok()?;
-        /* one element: an indexed draw's indices are not read
-         * (`build_common`) */
-        let offset = f.at(a.offset, 0, 1, size)?;
+        /* the one instance's element of an array with a divisor is the
+         * first (`build_common`) */
+        let (first, n) = if i.divisor != 0 { (0, 1) } else { (first, n) };
+        let offset = f.at(a.offset, first, n, size)?;
         b.last_use = stamp_over(b.last_use, kick);
         moved |= (pa.offset, pa.buffer_gpu, pa.buffer_bytes) != (offset, b.mem.gpu, size);
         (pa.offset, pa.buffer_gpu, pa.buffer_bytes) = (offset, b.mem.gpu, size);
     }
+    Some(moved)
+}
+
+/// `d` with this draw's indices, None as [`arrays`].
+#[inline(always)]
+fn indices(c: &GlContext, d: &mut GlesDraw, count: GLsizei, type_: GLenum, off: usize) -> Option<()> {
+    let kick = backend::kick_id();
     let h = c.bound_element_buffer;
     let b = if h == 0 { None } else { buffer_table::live(c.group, h) }?;
-    let off = indices as usize;
     let (size, gpu) = index_in_place(type_, b.mem.gpu, off)?;
     if size != d.index_size || !indices_lie_in(b, off, (count as usize).checked_mul(usize::from(size))?) {
         return None;
     }
     [d.index_min, d.index_max] = in_place_index_bounds(c.group, h, b, off, size, count, osal::ops()?)?;
     b.last_use = stamp_over(b.last_use, kick);
-    (d.index_count, d.index_buf_gpu) = (count as u32, gpu);
-    Some(moved)
+    d.index_buf_gpu = gpu;
+    Some(())
 }
 
-/// `d`, a draw of `prim` and `type_` that [`draw`] did not take, is recorded:
-/// the next one may repeat it, if it reads its indices and arrays where they
+/// `d`, a draw of `prim` and `type_` (as [`draw`]'s) that it did not take, is
+/// recorded: the next one may repeat it, if it reads its indices and arrays where they
 /// lie and nothing that the next one would have to be asked about.
 pub(super) fn keep(c: &GlContext, d: &GlesDraw, prim: GlesPrim, type_: GLenum) {
     // SAFETY: as in `forget`.
@@ -395,8 +419,8 @@ pub(super) fn keep(c: &GlContext, d: &GlesDraw, prim: GlesPrim, type_: GLenum) {
     /* a depth texture's texels reach the plane with a draw
      * (`prepare_ds_images`): asked of every draw */
     let depth_texture = d.depth_id & context::ds_object_id(0, true) != 0;
-    if !d.index_cpu.is_null()
-        || !d.index_bounds_valid
+    let copied = !d.index_cpu.is_null() || !d.index_bounds_valid;
+    if type_ != NO_INDICES && copied
         || depth_texture
         || !d.depth_texels.is_null()
         || (d.instance_count, d.instance_id) != (1, 0)

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! A glDrawElements that is the last one again (src/gl/draw_repeat.rs)
+//! A glDrawElements or glDrawArrays that is the last one again (src/gl/draw_repeat.rs)
 //! leaves in the GPU's memory what the same draw leaves when it is built:
 //! one list of GL calls is run in two processes over the G31 mock, one of
 //! which builds every draw, and every page of every buffer is compared at
@@ -124,6 +124,8 @@ fn memory() -> String {
 /// A run of the list.
 struct Run {
     repeats: bool,
+    /// The draw of a step: glDrawElements' or glDrawArrays'.
+    plain: unsafe fn(),
     out: String,
     /// The fields of `DRAW_STATE` a step changed.
     changed: Vec<&'static str>,
@@ -143,11 +145,20 @@ enum Then {
 }
 use Then::*;
 
+/// The vertices one after another, from the third on.
+unsafe fn sequence() {
+    glDrawArrays(GL_TRIANGLES, 2, 6);
+}
+
 unsafe fn elements() {
     glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, null());
 }
 
 impl Run {
+    fn indexed(&self) -> bool {
+        std::ptr::fn_addr_eq(self.plain, elements as unsafe fn())
+    }
+
     /// How many draws `f` repeated.
     fn repeated(&mut self, f: impl FnOnce()) -> u32 {
         draw_repeats(self.repeats);
@@ -158,11 +169,11 @@ impl Run {
     /// A step: two draws, `set`, two draws, in one frame but for what `set`
     /// ends.
     fn step(&mut self, name: &str, then: Then, set: impl FnOnce()) {
-        self.step_of(name, then, set, elements);
+        self.step_of(name, then, set, self.plain);
     }
 
     fn step_of(&mut self, name: &str, then: Then, set: impl FnOnce(), draw: unsafe fn()) {
-        self.step_from(name, then, elements, set, draw);
+        self.step_from(name, then, self.plain, set, draw);
     }
 
     /// The same, the two draws before `set` being `first`'s.
@@ -210,8 +221,8 @@ impl Run {
         // SAFETY: GL's calls on the current context.
         unsafe {
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
-            elements();
-            elements();
+            (self.plain)();
+            (self.plain)();
             assert_eq!(glGetError(), GL_NO_ERROR, "before {name}");
             set();
             self.two(&name, then[0], draw);
@@ -219,7 +230,7 @@ impl Run {
             writeln!(self.out, "== {name}, before it is seen again: error {error:#x}\n{}", memory()).unwrap();
             back();
             while glGetError() != GL_NO_ERROR {}
-            self.two(&format!("{name}, then is seen again"), then[1], elements);
+            self.two(&format!("{name}, then is seen again"), then[1], self.plain);
             glFlush();
             writeln!(self.out, "== {name}: error {:#x}\n{}", glGetError(), memory()).unwrap();
         }
@@ -438,7 +449,9 @@ unsafe fn state_steps(r: &mut Run, [p, vbo, ibo, fbo]: [u32; 4]) {
     #[cfg(not(feature = "report-es2"))]
     {
         r.changed.extend(["primitive_restart", "rasterizer_discard"]);
-        r.step("primitive restart", Always, || glEnable(GL_PRIMITIVE_RESTART_FIXED_INDEX));
+        /* which only indices have */
+        let restart = if r.indexed() { Always } else { Built };
+        r.step("primitive restart", restart, || glEnable(GL_PRIMITIVE_RESTART_FIXED_INDEX));
         glDisable(GL_PRIMITIVE_RESTART_FIXED_INDEX);
         r.step("rasterizer discard", Always, || glEnable(GL_RASTERIZER_DISCARD));
         glDisable(GL_RASTERIZER_DISCARD);
@@ -452,6 +465,7 @@ unsafe fn state_steps(r: &mut Run, [p, vbo, ibo, fbo]: [u32; 4]) {
 /// again once they are seen.
 unsafe fn gone_steps(r: &mut Run, [p, vbo, ibo, fbo]: [u32; 4]) {
     const SEEN: Then = Built;
+    let plain = r.plain;
     /* no pixel: the back end records no job */
     for (name, [x, y, w, h]) in [
         (" beside the target", [64, 0, 8, 8]),
@@ -460,12 +474,12 @@ unsafe fn gone_steps(r: &mut Run, [p, vbo, ibo, fbo]: [u32; 4]) {
         (" of no height", [0, 0, 64, 0]),
     ] {
         let set = || glViewport(x, y, w, h);
-        r.gone(&["viewport"], name, [Always, SEEN], set, elements, || glViewport(0, 0, 64, 64));
+        r.gone(&["viewport"], name, [Always, SEEN], set, plain, || glViewport(0, 0, 64, 64));
         let set = || {
             glEnable(GL_SCISSOR_TEST);
             glScissor(x, y, w, h);
         };
-        r.gone(&["scissor_test", "scissor"], name, [Always, SEEN], set, elements, || glDisable(GL_SCISSOR_TEST));
+        r.gone(&["scissor_test", "scissor"], name, [Always, SEEN], set, plain, || glDisable(GL_SCISSOR_TEST));
     }
     r.gone(
         &["viewport", "scissor"],
@@ -476,7 +490,7 @@ unsafe fn gone_steps(r: &mut Run, [p, vbo, ibo, fbo]: [u32; 4]) {
             glEnable(GL_SCISSOR_TEST);
             glScissor(32, 32, 8, 8);
         },
-        elements,
+        plain,
         || {
             glViewport(0, 0, 64, 64);
             glDisable(GL_SCISSOR_TEST);
@@ -491,7 +505,7 @@ unsafe fn gone_steps(r: &mut Run, [p, vbo, ibo, fbo]: [u32; 4]) {
         glDisable(GL_CULL_FACE);
         glCullFace(GL_BACK);
     };
-    r.gone(&["cull_face", "cull_mode"], "", [Always, SEEN], cull, elements, uncull);
+    r.gone(&["cull_face", "cull_mode"], "", [Always, SEEN], cull, plain, uncull);
     /* a clear that such a draw brings to the back end, the draw another call's */
     unsafe fn triangle() {
         glDrawArrays(GL_TRIANGLES, 0, 3);
@@ -506,7 +520,7 @@ unsafe fn gone_steps(r: &mut Run, [p, vbo, ibo, fbo]: [u32; 4]) {
         glEnable(GL_DEPTH_TEST);
         glDepthFunc(GL_NEVER);
     };
-    r.gone(&["depth_test", "depth_func"], "", [Built, SEEN], depth, elements, || {
+    r.gone(&["depth_test", "depth_func"], "", [Built, SEEN], depth, plain, || {
         glDisable(GL_DEPTH_TEST);
         glDepthFunc(GL_LESS);
     });
@@ -515,7 +529,7 @@ unsafe fn gone_steps(r: &mut Run, [p, vbo, ibo, fbo]: [u32; 4]) {
             glEnable(GL_STENCIL_TEST);
             glStencilFuncSeparate(face, GL_NEVER, 0, 0xff);
         };
-        r.gone(&["stencil_test", name], "", [Built, SEEN], set, elements, || {
+        r.gone(&["stencil_test", name], "", [Built, SEEN], set, plain, || {
             glDisable(GL_STENCIL_TEST);
             glStencilFuncSeparate(face, GL_ALWAYS, 0, 0xff);
         });
@@ -526,13 +540,13 @@ unsafe fn gone_steps(r: &mut Run, [p, vbo, ibo, fbo]: [u32; 4]) {
         glStencilMask(0xff * u32::from(on));
     };
     let fields = ["color_writemask", "depth_mask", "stencil_writemask", "stencil_back_writemask"];
-    r.gone(&fields, "", [Built, SEEN], || masks(0), elements, || masks(1));
+    r.gone(&fields, "", [Built, SEEN], || masks(0), plain, || masks(1));
     let blend = || {
         glEnable(GL_BLEND);
         glBlendFuncSeparate(GL_ZERO, GL_ONE, GL_ZERO, GL_ONE);
     };
     let fields = ["blend", "blend_src", "blend_dst", "blend_src_a", "blend_dst_a"];
-    r.gone(&fields, "", [Built, SEEN], blend, elements, || {
+    r.gone(&fields, "", [Built, SEEN], blend, plain, || {
         glDisable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ZERO);
     });
@@ -542,13 +556,13 @@ unsafe fn gone_steps(r: &mut Run, [p, vbo, ibo, fbo]: [u32; 4]) {
             glSampleCoverage(value, invert);
         };
         let fields = ["sample_coverage", "sample_coverage_value", "sample_coverage_invert"];
-        r.gone(&fields, &format!(" {value}"), [Built, SEEN], set, elements, || {
+        r.gone(&fields, &format!(" {value}"), [Built, SEEN], set, plain, || {
             glDisable(GL_SAMPLE_COVERAGE);
             glSampleCoverage(1.0, 0);
         });
     }
     /* no program, a program that did not link, no whole framebuffer */
-    r.gone(&["cur_program"], " 0", [Always, SEEN], || glUseProgram(0), elements, || glUseProgram(p));
+    r.gone(&["cur_program"], " 0", [Always, SEEN], || glUseProgram(0), plain, || glUseProgram(p));
     let q = program(VS, FS);
     let mut shaders = [0; 2];
     glGetAttachedShaders(q, 2, null_mut(), shaders.as_mut_ptr());
@@ -556,7 +570,7 @@ unsafe fn gone_steps(r: &mut Run, [p, vbo, ibo, fbo]: [u32; 4]) {
         glDetachShader(q, shaders[0]);
         glLinkProgram(q);
     };
-    r.gone(&["cur_program"], " not linked again", [Always, SEEN], unlink, elements, || glUseProgram(p));
+    r.gone(&["cur_program"], " not linked again", [Always, SEEN], unlink, plain, || glUseProgram(p));
     glDeleteProgram(q);
     for size in [None, Some(0)] {
         let set = || {
@@ -573,44 +587,84 @@ unsafe fn gone_steps(r: &mut Run, [p, vbo, ibo, fbo]: [u32; 4]) {
             assert_ne!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
         };
         let back = || glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-        r.gone(&["bound_framebuffer"], &format!(" of {size:?}"), [Always, SEEN], set, elements, back);
+        r.gone(&["bound_framebuffer"], &format!(" of {size:?}"), [Always, SEEN], set, plain, back);
     }
     #[cfg(not(feature = "report-es2"))]
     {
         let set = || glEnable(GL_RASTERIZER_DISCARD);
-        r.gone(&["rasterizer_discard"], "", [Always, SEEN], set, elements, || glDisable(GL_RASTERIZER_DISCARD));
+        r.gone(&["rasterizer_discard"], "", [Always, SEEN], set, plain, || glDisable(GL_RASTERIZER_DISCARD));
         unsafe fn no_instance() {
             yakogl::gl::draw::glDrawElementsInstanced(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, null(), 0);
         }
-        r.gone(&[], "no instance", [Always, Repeated], || (), no_instance, || ());
+        unsafe fn no_instance_in_turn() {
+            yakogl::gl::draw::glDrawArraysInstanced(GL_TRIANGLES, 2, 6, 0);
+        }
+        let draw = if r.indexed() { no_instance as unsafe fn() } else { no_instance_in_turn };
+        r.gone(&[], "no instance", [Always, Repeated], || (), draw, || ());
     }
     /* the call's own: what never was a draw leaves the last one the last */
-    unsafe fn no_index() {
-        glDrawElements(GL_TRIANGLES, 0, GL_UNSIGNED_SHORT, null());
+    if r.indexed() {
+        unsafe fn no_index() {
+            glDrawElements(GL_TRIANGLES, 0, GL_UNSIGNED_SHORT, null());
+        }
+        r.gone(&[], "no index", [Always, SEEN], || (), no_index, || ());
+        unsafe fn negative() {
+            glDrawElements(GL_TRIANGLES, -1, GL_UNSIGNED_SHORT, null());
+        }
+        r.gone(&[], "a negative count", [Always, Repeated], || (), negative, || ());
+        unsafe fn no_mode() {
+            glDrawElements(0x77, 6, GL_UNSIGNED_SHORT, null());
+        }
+        r.gone(&[], "no primitive", [Always, Repeated], || (), no_mode, || ());
+        unsafe fn no_type() {
+            glDrawElements(GL_TRIANGLES, 6, GL_FLOAT, null());
+        }
+        r.gone(&[], "no index type", [Always, Repeated], || (), no_type, || ());
+        unsafe fn past() {
+            glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, 4096 as *const c_void);
+        }
+        r.gone(&[], "indices past the buffer", [Always, SEEN], || (), past, || ());
+        /* one array, two indices: a line, a triangle short of a vertex */
+        unsafe fn short() {
+            glDrawElements(GL_TRIANGLES, 2, GL_UNSIGNED_SHORT, null());
+        }
+        r.gone(&[], "a triangle of two indices", [Repeated, Repeated], || (), short, || ());
+    } else {
+        unsafe fn no_vertex() {
+            glDrawArrays(GL_TRIANGLES, 2, 0);
+        }
+        r.gone(&[], "no vertex", [Always, SEEN], || (), no_vertex, || ());
+        unsafe fn negative() {
+            glDrawArrays(GL_TRIANGLES, 2, -1);
+        }
+        r.gone(&[], "a negative count", [Always, Repeated], || (), negative, || ());
+        unsafe fn before() {
+            glDrawArrays(GL_TRIANGLES, -1, 6);
+        }
+        r.gone(&[], "a negative first", [Always, Repeated], || (), before, || ());
+        unsafe fn no_mode() {
+            glDrawArrays(0x77, 2, 6);
+        }
+        r.gone(&[], "no primitive", [Always, Repeated], || (), no_mode, || ());
+        unsafe fn past() {
+            glDrawArrays(GL_TRIANGLES, 4096, 6);
+        }
+        r.gone(&[], "a first past the buffer", [Always, SEEN], || (), past, || ());
+        /* short of a triangle, and triangles and strips are one draw's */
+        unsafe fn short() {
+            glDrawArrays(GL_TRIANGLES, 2, 2);
+        }
+        r.gone(&[], "a triangle of two vertices", [Repeated, Repeated], || (), short, || ());
+        unsafe fn short_strip() {
+            glDrawArrays(GL_TRIANGLE_STRIP, 2, 2);
+        }
+        r.gone(&[], "a strip of two vertices", [Repeated, Repeated], || (), short_strip, || ());
+        unsafe fn short_fan() {
+            glDrawArrays(GL_TRIANGLE_FAN, 2, 1);
+        }
+        r.gone(&[], "a fan of one vertex", [Repeated, Repeated], || (), short_fan, || ());
     }
-    r.gone(&[], "no index", [Always, SEEN], || (), no_index, || ());
-    unsafe fn negative() {
-        glDrawElements(GL_TRIANGLES, -1, GL_UNSIGNED_SHORT, null());
-    }
-    r.gone(&[], "a negative count", [Always, Repeated], || (), negative, || ());
-    unsafe fn no_mode() {
-        glDrawElements(0x77, 6, GL_UNSIGNED_SHORT, null());
-    }
-    r.gone(&[], "no primitive", [Always, Repeated], || (), no_mode, || ());
-    unsafe fn no_type() {
-        glDrawElements(GL_TRIANGLES, 6, GL_FLOAT, null());
-    }
-    r.gone(&[], "no index type", [Always, Repeated], || (), no_type, || ());
-    unsafe fn past() {
-        glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, 4096 as *const c_void);
-    }
-    r.gone(&[], "indices past the buffer", [Always, SEEN], || (), past, || ());
-    r.gone(&[], "arrays past the buffer", [Always, SEEN], || arrays(4096), elements, || arrays(0));
-    /* one array, two indices: a line, a triangle short of a vertex */
-    unsafe fn short() {
-        glDrawElements(GL_TRIANGLES, 2, GL_UNSIGNED_SHORT, null());
-    }
-    r.gone(&[], "a triangle of two indices", [Repeated, Repeated], || (), short, || ());
+    r.gone(&[], "arrays past the buffer", [Always, SEEN], || arrays(4096), plain, || arrays(0));
 
     /* the heap is full: the draw whose varyings want more of it is refused,
      * and the frame before it is submitted */
@@ -622,11 +676,22 @@ unsafe fn gone_steps(r: &mut Run, [p, vbo, ibo, fbo]: [u32; 4]) {
         arrays(0);
     };
     bind(vbo, ibo);
+    let indexed = r.indexed();
     let full = || {
         bind(big, far);
+        if !indexed {
+            /* more vertices than any draw before, from as few bytes */
+            for l in 0..2 {
+                glVertexAttribPointer(l, 4, GL_FLOAT, 0, 4, null());
+            }
+        }
         mock_g31::with(|m| m.heap = m.live);
     };
-    r.gone(&[], "a full heap", [Always, SEEN], full, elements, || {
+    unsafe fn far_on() {
+        glDrawArrays(GL_TRIANGLES, 0, 90_000);
+    }
+    let draw = if indexed { plain } else { far_on };
+    r.gone(&[], "a full heap", [Always, SEEN], full, draw, || {
         mock_g31::with(|m| m.heap = usize::MAX);
         bind(vbo, ibo);
     });
@@ -641,16 +706,14 @@ unsafe fn gone_steps(r: &mut Run, [p, vbo, ibo, fbo]: [u32; 4]) {
                 lose();
                 assert_eq!(mock_g31::with(|m| m.lose), 0, "{name}: no kick");
             },
-            elements,
+            plain,
             || (),
         );
     }
 }
 
 /// What the arguments of the call and its buffers give.
-unsafe fn draw_steps(r: &mut Run, [p, vbo, ibo, _]: [u32; 4]) {
-    r.step("nothing", Repeated, || ());
-    r.step("a uniform", Repeated, || uniforms(p, 9.0));
+unsafe fn draw_steps(r: &mut Run, [_, _, ibo, _]: [u32; 4]) {
     unsafe fn later() {
         glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, 12 as *const c_void);
     }
@@ -662,7 +725,17 @@ unsafe fn draw_steps(r: &mut Run, [p, vbo, ibo, _]: [u32; 4]) {
     unsafe fn strip() {
         glDrawElements(GL_TRIANGLE_STRIP, 6, GL_UNSIGNED_SHORT, null());
     }
-    r.step_of("another primitive", Built, || (), strip);
+    r.step_of("a strip after triangles", Repeated, || (), strip);
+    unsafe fn fan() {
+        glDrawElements(GL_TRIANGLE_FAN, 5, GL_UNSIGNED_SHORT, null());
+    }
+    r.step_of("a fan after a strip", Repeated, || strip(), fan);
+    unsafe fn dots() {
+        glDrawElements(GL_POINTS, 6, GL_UNSIGNED_SHORT, null());
+    }
+    r.step_of("points", Built, || (), dots);
+    r.step("triangles after points", Built, || dots());
+    r.step_of("a strip after glDrawArrays", Built, || sequence(), strip);
     unsafe fn lines() {
         glDrawElements(GL_LINES, 6, GL_UNSIGNED_SHORT, null());
     }
@@ -690,7 +763,13 @@ unsafe fn draw_steps(r: &mut Run, [p, vbo, ibo, _]: [u32; 4]) {
         glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, 3 as *const c_void);
     }
     r.step_of("indices at an odd address", Always, || (), odd);
+    r.step("client indices", Always, || glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0));
+    glGetError();
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo);
+}
 
+/// Where the arrays lie and how their elements are written.
+unsafe fn array_steps(r: &mut Run, [_, vbo, ..]: [u32; 4]) {
     r.step("the arrays further on", Repeated, || arrays(64));
     r.step("another buffer", Repeated, || {
         buffer(GL_ARRAY_BUFFER, &numbers(-7.0));
@@ -714,9 +793,6 @@ unsafe fn draw_steps(r: &mut Run, [p, vbo, ibo, _]: [u32; 4]) {
     });
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
     arrays(0);
-    r.step("client indices", Always, || glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0));
-    glGetError();
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo);
 }
 
 /// Where the indices of [`indices_at`] begin, and how many they are.
@@ -733,6 +809,9 @@ unsafe fn indices_at<const TYPE: u32>() {
 unsafe fn place_steps(r: &mut Run, [p, vbo, ibo, _]: [u32; 4]) {
     /* the bytes of a vertex buffer of `scene` */
     const STORE: usize = 1024;
+    /* the last vertex the draw is held to: an indexed draw's indices are not
+     * held to the array, only its first element is, in either way */
+    let far = if r.indexed() { 0 } else { 7 * 32 };
     glUseProgram(p);
     let array = |ty: u32, stride: usize, at: usize| {
         glVertexAttribPointer(1, 4, ty, 0, stride as i32, at as *const c_void);
@@ -760,9 +839,7 @@ unsafe fn place_steps(r: &mut Run, [p, vbo, ibo, _]: [u32; 4]) {
         array(ty, 4 * unit, 0);
         r.step(&format!("{name} of stride 0, which is the same"), Repeated, || array(ty, 0, 0));
         r.step(&format!("{name} of its own size as the stride"), Repeated, || array(ty, 4 * unit, 0));
-        /* an indexed draw's indices are not held to the array: its first
-         * element is, in either way */
-        let last = STORE - 4 * unit;
+        let last = STORE - far - 4 * unit;
         array(ty, 32, 0);
         r.step(&format!("{name}, the last element of the store"), Repeated, || array(ty, 32, last));
         for over in [1, unit, 4 * unit, 1 << 32, usize::MAX - last] {
@@ -796,7 +873,8 @@ unsafe fn place_steps(r: &mut Run, [p, vbo, ibo, _]: [u32; 4]) {
     arrays(0);
     /* the store under the array, and under the indices, grown too small */
     let own = buffer(GL_ARRAY_BUFFER, &numbers(4.0));
-    for (bytes, then) in [(64, Repeated), (48, Repeated), (47, Always), (16, Always), (0, Always)] {
+    let need = 48 + far as isize;
+    for (bytes, then) in [(need + 16, Repeated), (need, Repeated), (need - 1, Always), (16, Always), (0, Always)] {
         glBufferData(GL_ARRAY_BUFFER, 1024, numbers(4.0).as_ptr().cast(), GL_STATIC_DRAW);
         arrays(16);
         r.step(&format!("a store of {bytes} bytes under the arrays"), then, || {
@@ -806,6 +884,9 @@ unsafe fn place_steps(r: &mut Run, [p, vbo, ibo, _]: [u32; 4]) {
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
     glDeleteBuffers(1, &own);
     arrays(0);
+    if !r.indexed() {
+        return;
+    }
     let own = buffer(GL_ELEMENT_ARRAY_BUFFER, &INDICES);
     for (bytes, then) in [(12, Repeated), (11, Always), (0, Always)] {
         glBufferData(GL_ELEMENT_ARRAY_BUFFER, 48, INDICES.as_ptr().cast(), GL_STATIC_DRAW);
@@ -942,8 +1023,7 @@ unsafe fn uniform_steps(r: &mut Run, _: [u32; 4]) {
     of(r, TYPES_ES3, true);
 }
 
-/// The bytes at an address that the application keeps, and glDrawArrays'
-/// arguments.
+/// The bytes at an address that the application keeps.
 unsafe fn client_steps(r: &mut Run, [p, vbo, ibo, _]: [u32; 4]) {
     glUseProgram(p);
     let (mut client, mut words) = (numbers(1.0), INDICES);
@@ -955,6 +1035,9 @@ unsafe fn client_steps(r: &mut Run, [p, vbo, ibo, _]: [u32; 4]) {
     r.step("a client array written in place", Always, || at.write(-3.0));
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
     arrays(0);
+    if !r.indexed() {
+        return;
+    }
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
     let n = r.repeated(|| {
         for k in 0..4 {
@@ -966,14 +1049,59 @@ unsafe fn client_steps(r: &mut Run, [p, vbo, ibo, _]: [u32; 4]) {
     assert_eq!(n, 0, "client indices written in place");
     writeln!(r.out, "== client indices written in place: error {:#x}\n{}", glGetError(), memory()).unwrap();
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo);
+}
+
+/// What glDrawArrays' arguments give.
+unsafe fn sequence_steps(r: &mut Run, _: [u32; 4]) {
     unsafe fn first() {
-        glDrawArrays(GL_TRIANGLES, 3, 3);
+        glDrawArrays(GL_TRIANGLES, 5, 6);
     }
+    r.step_of("another first", Repeated, || (), first);
     unsafe fn count() {
-        glDrawArrays(GL_TRIANGLES, 3, 9);
+        glDrawArrays(GL_TRIANGLES, 2, 24);
     }
-    r.step_of("glDrawArrays, another first", Always, || glDrawArrays(GL_TRIANGLES, 0, 3), first);
-    r.step_of("glDrawArrays, another count", Always, || glDrawArrays(GL_TRIANGLES, 3, 3), count);
+    r.step_of("another count", Repeated, || (), count);
+    unsafe fn strip() {
+        glDrawArrays(GL_TRIANGLE_STRIP, 7, 10);
+    }
+    r.step_of("a strip", Repeated, || (), strip);
+    unsafe fn fan() {
+        glDrawArrays(GL_TRIANGLE_FAN, 0, 8);
+    }
+    r.step_of("a fan", Repeated, || (), fan);
+    for (name, mode) in [("points", GL_POINTS), ("lines", GL_LINES), ("a line loop", GL_LINE_LOOP)] {
+        r.step(&format!("triangles after {name}"), Built, || glDrawArrays(mode, 2, 6));
+    }
+    unsafe fn lines() {
+        glDrawArrays(GL_LINE_STRIP, 2, 6);
+    }
+    r.step_of("a line strip after lines", Built, || glDrawArrays(GL_LINES, 2, 6), lines);
+    glEnable(GL_CULL_FACE);
+    r.step_of("a strip, culled", Repeated, || (), strip);
+    r.step("both faces culled", Always, || glCullFace(GL_FRONT_AND_BACK));
+    glCullFace(GL_BACK);
+    glDisable(GL_CULL_FACE);
+    /* 32 vertices lie in the buffer */
+    unsafe fn last() {
+        glDrawArrays(GL_TRIANGLES, 29, 3);
+    }
+    r.step_of("the buffer's last vertices", Repeated, || (), last);
+    unsafe fn past() {
+        glDrawArrays(GL_TRIANGLES, 30, 3);
+    }
+    r.step_of("a vertex past the buffer", Always, || (), past);
+    unsafe fn far() {
+        glDrawArrays(GL_TRIANGLES, i32::MAX, i32::MAX);
+    }
+    r.step_of("vertices far past the buffer", Always, || (), far);
+    unsafe fn none() {
+        glDrawArrays(GL_TRIANGLES, 2, 0);
+    }
+    r.step_of("no vertex", Always, || (), none);
+    r.step("glDrawElements between", Built, || elements());
+    r.step("a stride of none", Built, || glVertexAttribPointer(1, 4, GL_FLOAT, 0, 0, null()));
+    arrays(0);
+    r.step("no element buffer", Repeated, || glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0));
 }
 
 /// A texture of 4x4 texels, bound.
@@ -1235,7 +1363,8 @@ unsafe fn buffer_steps(r: &mut Run, _: [u32; 4]) {
         }
         #[cfg(not(feature = "report-es2"))]
         {
-            r.step(&format!("{name} mapped"), Always, || {
+            let reads = target == GL_ARRAY_BUFFER || r.indexed();
+            r.step(&format!("{name} mapped"), if reads { Always } else { Repeated }, || {
                 assert!(!glMapBufferRange(target, 0, 16, GL_MAP_WRITE_BIT).is_null());
             });
             assert_eq!(glUnmapBuffer(target), 1);
@@ -1268,14 +1397,15 @@ impl Run {
         // SAFETY: GL's calls on the current context.
         unsafe {
             glClear(GL_COLOR_BUFFER_BIT);
-            elements();
+            let plain = self.plain;
+            plain();
             prepare();
-            let n = self.repeated(|| elements());
+            let n = self.repeated(|| plain());
             assert_eq!(n, u32::from(self.repeats), "{name}");
             set();
             writeln!(self.out, "== {name}, before the draw\n{}", memory()).unwrap();
-            elements();
-            elements();
+            plain();
+            plain();
             glFlush();
             writeln!(self.out, "== {name}: error {:#x}\n{}", glGetError(), memory()).unwrap();
         }
@@ -1285,7 +1415,8 @@ impl Run {
 /// What comes between two draws: another program, another draw, a clear, a
 /// link, the end of the frame, a query.
 unsafe fn between_steps(r: &mut Run, [p, _, _, fbo]: [u32; 4]) {
-    r.step("glDrawArrays", Built, || glDrawArrays(GL_TRIANGLES, 0, 3));
+    let other = if r.indexed() { sequence } else { elements };
+    r.step("a draw of the other call", Built, || other());
     r.step("a clear", Built, || glClear(GL_COLOR_BUFFER_BIT));
     r.step("a scissored clear", Built, || {
         glEnable(GL_SCISSOR_TEST);
@@ -1341,13 +1472,13 @@ unsafe fn between_steps(r: &mut Run, [p, _, _, fbo]: [u32; 4]) {
     #[cfg(not(feature = "report-es2"))]
     {
         use yakogl::gl::es3::{glBeginQuery, glEndQuery, glGenQueries};
-        let mut q = [0; 2];
+        let (plain, mut q) = (r.plain, [0; 2]);
         glGenQueries(2, q.as_mut_ptr());
         r.step("a query begun", Built, || glBeginQuery(GL_ANY_SAMPLES_PASSED, q[0]));
         r.step("a query ended", Built, || glEndQuery(GL_ANY_SAMPLES_PASSED));
         r.step("another query", Built, || {
             glBeginQuery(GL_ANY_SAMPLES_PASSED, q[0]);
-            elements();
+            plain();
             glEndQuery(GL_ANY_SAMPLES_PASSED);
             glBeginQuery(GL_ANY_SAMPLES_PASSED, q[1]);
         });
@@ -1439,15 +1570,23 @@ unsafe fn target_steps(r: &mut Run, [p, .., fbo]: [u32; 4]) {
 /// Instances, whose draws are always built, and arrays with a divisor.
 #[cfg(not(feature = "report-es2"))]
 unsafe fn instance_steps(r: &mut Run, _: [u32; 4]) {
-    use yakogl::gl::draw::glDrawElementsInstanced;
+    use yakogl::gl::draw::{glDrawArraysInstanced, glDrawElementsInstanced};
     unsafe fn many() {
         glDrawElementsInstanced(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, null(), 5);
     }
     unsafe fn one() {
         glDrawElementsInstanced(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, 12 as *const c_void, 1);
     }
+    unsafe fn many_in_turn() {
+        glDrawArraysInstanced(GL_TRIANGLES, 2, 6, 5);
+    }
+    unsafe fn one_in_turn() {
+        glDrawArraysInstanced(GL_TRIANGLES, 7, 9, 1);
+    }
+    let (many, one) =
+        if r.indexed() { (many as unsafe fn(), one as unsafe fn()) } else { (many_in_turn as _, one_in_turn as _) };
     r.step_of("instances", Always, || (), many);
-    r.step_of("a draw after instances", Built, || many(), elements);
+    r.step("a draw after instances", Built, || many());
     r.step("a divisor", Built, || glVertexAttribDivisor(1, 3));
     r.step_of("instances with a divisor", Always, || (), many);
     r.step_of("one instance", Repeated, || (), one);
@@ -1492,71 +1631,106 @@ unsafe fn long_steps(r: &mut Run, [p, ..]: [u32; 4]) {
     writeln!(r.out, "== long frames: error {:#x}\n{}", glGetError(), memory()).unwrap();
 }
 
-/// The list, and its text: a part a step, each the bytes of the memory after
-/// it.
-fn list(repeats: bool) -> String {
-    mock_g31::install();
-    let mut r = Run { repeats, out: String::new(), changed: Vec::new(), gone: Vec::new() };
-    draw_repeats(repeats);
-    // SAFETY: EGL's and GL's calls on this thread, their pointers live.
-    unsafe {
-        let version = if cfg!(feature = "report-es2") { 2 } else { 3 };
-        let (first, second) = (context(version), context(version));
-        current(first);
-        let s = scene();
-        state_steps(&mut r, s);
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        r.step("the window", Repeated, || ());
-        /* kept beside the context's state: no field of it says so */
-        #[cfg(not(feature = "report-es2"))]
-        {
-            r.step("the window's draw buffer none", Built, || glDrawBuffers(1, &GL_NONE));
-            r.step("the window's draw buffer back", Built, || glDrawBuffers(1, &GL_BACK));
-            r.step("the window's draw buffer back again", Repeated, || glDrawBuffers(1, &GL_BACK));
+/// The same with glDrawArrays, from another vertex on each time, triangles
+/// and strips in turn.
+unsafe fn long_sequence(r: &mut Run, [p, ..]: [u32; 4]) {
+    glUseProgram(p);
+    buffer(GL_ARRAY_BUFFER, &vec![0.5f32; 8 * 30_001]);
+    arrays(0);
+    let n = r.repeated(|| {
+        for k in 0..9000 {
+            if k % 700 == 699 {
+                glViewport(0, 0, 64 - k / 700, 64);
+            }
+            if k % 3 == 0 {
+                uniforms(p, k as f32);
+            }
+            let mode = if k % 2 == 0 { GL_TRIANGLES } else { GL_TRIANGLE_STRIP };
+            glDrawArrays(mode, k, if k % 50 == 49 { 21_000 } else { 6 });
         }
-        glBindFramebuffer(GL_FRAMEBUFFER, s[3]);
-        glViewport(0, 0, 64, 64);
-        glDepthRangef(0.0, 1.0);
-        glDisable(GL_DEPTH_TEST);
-        glDisable(GL_CULL_FACE);
-        gone_steps(&mut r, s);
-        draw_steps(&mut r, s);
-        place_steps(&mut r, s);
-        buffer_steps(&mut r, s);
-        between_steps(&mut r, s);
-        #[cfg(not(feature = "report-es2"))]
-        target_steps(&mut r, s);
-        #[cfg(not(feature = "report-es2"))]
-        instance_steps(&mut r, s);
-        uniform_steps(&mut r, s);
-        client_steps(&mut r, s);
-        texture_steps(&mut r, s);
-        #[cfg(not(feature = "report-es2"))]
-        es3_steps(&mut r, s);
-        name_steps(&mut r, s);
-        glUseProgram(s[0]);
-        glBindBuffer(GL_ARRAY_BUFFER, s[1]);
+        glFlush();
+    });
+    assert!(!r.repeats || n > 8900, "{n} of 9000 draws repeated");
+    writeln!(r.out, "== long frames in turn: error {:#x}\n{}", glGetError(), memory()).unwrap();
+}
+
+/// Every step, with one of the two calls.
+unsafe fn steps(r: &mut Run) {
+    let plain = r.plain;
+    let version = if cfg!(feature = "report-es2") { 2 } else { 3 };
+    let (first, second) = (context(version), context(version));
+    current(first);
+    let s = scene();
+    state_steps(r, s);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    r.step("the window", Repeated, || ());
+    /* kept beside the context's state: no field of it says so */
+    #[cfg(not(feature = "report-es2"))]
+    {
+        r.step("the window's draw buffer none", Built, || glDrawBuffers(1, &GL_NONE));
+        r.step("the window's draw buffer back", Built, || glDrawBuffers(1, &GL_BACK));
+        r.step("the window's draw buffer back again", Repeated, || glDrawBuffers(1, &GL_BACK));
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, s[3]);
+    glViewport(0, 0, 64, 64);
+    glDepthRangef(0.0, 1.0);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_CULL_FACE);
+    gone_steps(r, s);
+    let p = s[0];
+    r.step("nothing", Repeated, || ());
+    r.step("a uniform", Repeated, || uniforms(p, 9.0));
+    if r.indexed() {
+        draw_steps(r, s);
+    } else {
+        sequence_steps(r, s);
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, s[2]);
-        arrays(0);
-        /* two contexts in turn, whose objects have the same names */
+    }
+    array_steps(r, s);
+    place_steps(r, s);
+    buffer_steps(r, s);
+    between_steps(r, s);
+    #[cfg(not(feature = "report-es2"))]
+    target_steps(r, s);
+    #[cfg(not(feature = "report-es2"))]
+    instance_steps(r, s);
+    uniform_steps(r, s);
+    client_steps(r, s);
+    texture_steps(r, s);
+    #[cfg(not(feature = "report-es2"))]
+    es3_steps(r, s);
+    name_steps(r, s);
+    glUseProgram(s[0]);
+    glBindBuffer(GL_ARRAY_BUFFER, s[1]);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, s[2]);
+    arrays(0);
+    /* two contexts in turn, whose objects have the same names */
+    current(second);
+    let t = scene();
+    assert_eq!(s, t);
+    uniforms(t[0], 77.0);
+    r.changed.extend(["index", "group"]);
+    r.step("another context", Built, || {
+        current(first);
+        glUseProgram(s[0]);
+        glBindFramebuffer(GL_FRAMEBUFFER, s[3]);
+        plain();
         current(second);
-        let t = scene();
-        assert_eq!(s, t);
-        uniforms(t[0], 77.0);
-        r.changed.extend(["index", "group"]);
-        r.step("another context", Built, || {
-            current(first);
-            glUseProgram(s[0]);
-            glBindFramebuffer(GL_FRAMEBUFFER, s[3]);
-            elements();
-            current(second);
-        });
-        r.step("another context's draw between two", Repeated, || {
-            elements();
-            current(first);
-            elements();
-        });
-        long_steps(&mut r, s);
+    });
+    r.step("another context's draw between two", Repeated, || {
+        plain();
+        current(first);
+        plain();
+    });
+    if r.indexed() {
+        long_steps(r, s);
+    } else {
+        long_sequence(r, s);
+    }
+    let dpy = eglGetDisplay(null_mut());
+    assert_eq!(eglMakeCurrent(dpy, null_mut(), null_mut(), null_mut()), 1);
+    for (ctx, surf) in [first, second] {
+        assert_eq!((eglDestroyContext(dpy, ctx), eglDestroySurface(dpy, surf)), (1, 1));
     }
     let left: Vec<_> = DRAW_STATE.iter().filter(|f| !r.changed.contains(f)).copied().collect();
     /* an arch-7 window has one sample; the ES 2.0 report has no ES 3.0 enables */
@@ -1596,7 +1770,21 @@ fn list(repeats: bool) -> String {
     let left: Vec<_> = DRAW_STATE.iter().filter(|f| !r.gone.contains(f) && !SEEN.contains(f)).copied().collect();
     let expected: &[&str] = if cfg!(feature = "report-es2") { &["rasterizer_discard"] } else { &[] };
     assert_eq!(left, expected, "state that no step gives a value that leaves nothing");
-    r.out
+}
+
+/// The list, and its text: a part a step, each the bytes of the memory after
+/// it.
+fn list(repeats: bool) -> String {
+    mock_g31::install();
+    let mut out = String::new();
+    draw_repeats(repeats);
+    for plain in [elements as unsafe fn(), sequence] {
+        let mut r = Run { repeats, plain, out, changed: Vec::new(), gone: Vec::new() };
+        // SAFETY: EGL's and GL's calls on this thread, their pointers live.
+        unsafe { steps(&mut r) };
+        out = r.out;
+    }
+    out
 }
 
 #[test]
