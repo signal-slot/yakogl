@@ -559,6 +559,9 @@ unsafe extern "C" fn pvr_pds_generate_pixel_event_tq(
 struct Drawn {
     vs: *const ShcShader,
     rc: i32,
+    /// The FS uniform array the core handed over.
+    fs_uniform_cpu: usize,
+    fs_uniform_dwords: u16,
 }
 // SAFETY: the records are the linked programs', which the tests never
 // delete; the lock serialises every use.
@@ -571,7 +574,9 @@ unsafe extern "C" fn wrap_draw(d: *const GlesDraw) -> i32 {
     // SAFETY: the core's draw, for the call.
     let rc = unsafe { real(d) };
     // SAFETY: as above.
-    DRAWN.lock().unwrap().push(Drawn { vs: unsafe { (*d).vs }, rc });
+    let d = unsafe { &*d };
+    let (fs_uniform_cpu, fs_uniform_dwords) = (d.fs_uniform_cpu as usize, d.fs_uniform_dwords);
+    DRAWN.lock().unwrap().push(Drawn { vs: d.vs, rc, fs_uniform_cpu, fs_uniform_dwords });
     rc
 }
 
@@ -1339,4 +1344,44 @@ fn two_blocks_read_each_from_its_own_buffer() {
     want.sort();
     assert_eq!(got, want, "one pair per block, each its buffer");
     assert_eq!(run_vs(sh, &d, t), [pat(14), 0x0C0F_FEE0, pat(0), 0x0BAD_F00D]);
+}
+
+/// The fragment stage's default uniforms go from the host array too, but for
+/// a block larger than the program's array (`fs_dw > fs_uniform_alloc`): the
+/// draw then reads it from the program's GPU buffer, which the GL core still
+/// fills. No compiled variant is that large, so the second draw shortens the
+/// array's recorded length.
+#[test]
+fn a_fragment_block_larger_than_its_array_is_still_copied_and_read() {
+    let _g = context();
+    let fs = "#version 300 es\nprecision highp float;\nuniform vec4 c[3];\nout vec4 o;\n\
+              void main() { o = c[0] + c[2]; }\n";
+    let prog = link(VS_PLAIN, fs);
+    let v: [f32; 12] = core::array::from_fn(|i| 1.0 + i as f32);
+    // SAFETY: plain GL calls; `v` holds three vec4s.
+    unsafe {
+        glUseProgram(prog);
+        glUniform4fv(glGetUniformLocation(prog, c"c".as_ptr()), 3, v.as_ptr());
+    }
+    let want: Vec<u32> = v.iter().map(|x| x.to_bits()).collect();
+    let pg = &mut context::objects(context::current().expect("a context").group).programs[context::obj_index(prog)];
+    let (array, alloc) = (pg.fs_uniforms as *const c_void, pg.fs_uniform_alloc);
+    for too_large in [false, true] {
+        if too_large {
+            pg.fs_uniform_alloc = 8;
+        }
+        with_platform(|p| p.dmas.clear());
+        let uploads = uniform_uploads();
+        draw_triangle(prog);
+        let copies = uniform_uploads().wrapping_sub(uploads);
+        let d = *DRAWN.lock().unwrap().last().expect("the draw reached the back end");
+        pg.fs_uniform_alloc = alloc;
+        assert_eq!(copies, u32::from(too_large), "copies into the program's GPU buffer");
+        assert_eq!(d.fs_uniform_cpu == array as usize, !too_large, "where the back end reads the block");
+        let n = u32::from(d.fs_uniform_dwords);
+        assert!(n >= 12, "the block holds c[0..3]: {n} dwords");
+        let dmas = with_platform(|p| p.dmas.clone());
+        let dma = dmas.iter().find(|d| d.kicks.iter().any(|k| k.1 == n && k.2 == 0)).expect("the FS uniform DMA");
+        assert_eq!(&dma.shared[..12], &want[..], "c[0..3] as set (too large: {too_large})");
+    }
 }
