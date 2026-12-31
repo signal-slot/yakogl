@@ -261,14 +261,23 @@ Verdin i.MX8MP):
   advertises neither `GL_KHR_texture_compression_astc_ldr` nor `_hdr` (no ASTC
   decoder on the GC7000UL). Dispositions: an absent optional extension, not a
   defect, no issue; whether stage 4 accepts it is for the cause table.
-- `gc-units-cube-mixed`: `texture.units.all_units` cube and mixed cases end
-  Fail "Image comparison failed" (many cube maps in one draw); not reproduced on the host, cause not yet
-  explained; issue to be filed.
-- `gc-pool-oom-cube4`: `texture.units.all_units.only_cube.4` uploads cube map
-  data until the GPU memory pool is full (`GL_OUT_OF_MEMORY`, ResourceError);
-  dEQP stops the entry, so the `texture.vertex.2d` filtering and wrap cases
-  behind it in the same table entry have no result (NoResult); issue to be
-  filed.
+- `gc-units-cube-mixed` (retired, no rule file): `texture.units.all_units`
+  cube and mixed cases ended Fail "Image comparison failed" (many cube maps in
+  one draw). Each cube was sampled from a tiled copy under a 16 MiB budget,
+  and a later unit's copy could free an earlier unit's of the same draw, which
+  then sampled the linear storage and read the wrong faces (fixed by
+  `438359246`, a draw keeps its copies; the copies are since deleted,
+  `4a6027af7`; host test `tests/es3_gc_units_cube.rs`).
+- `gc-pool-oom-cube4` (retired, no rule file): the GPU memory pool filled up
+  in `texture.units.all_units.only_cube` (`GL_OUT_OF_MEMORY`, ResourceError,
+  first seen at `only_cube.4`); dEQP stopped the entry, so the
+  `texture.vertex.2d` filtering and wrap cases behind it in the same table
+  entry had no result (NoResult). The tiled copies, allocated at the draw
+  beside the linear storage, took pool memory and, being short-lived, broke
+  the pool up (fixed by `4a6027af7`, which deletes them: a texture is one
+  tiled resource the back end owns; its 64- and 128-bit texel storage is
+  allocated on a page since `daf5c4660`; host tests
+  `tests/gc_tiled_storage_units.rs` and `tests/gc_tiled_storage_free.rs`).
 
 Families of the older X2 images and of the
 traced groups, each named here with its cause and its fix (a retired family
