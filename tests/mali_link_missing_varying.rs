@@ -10,6 +10,10 @@
 //! (dEQP-GLES2.functional.shaders.loops, issue #35866): their vertex shader
 //! declares no `v_color`.
 //!
+//! So too when the vertex shader writes another varying as a constant: the
+//! link compiles the fragment shader with the constant folded in before it
+//! links, and a refusal of that compile does not come before the link error.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_link_missing_varying
 //! ```
@@ -186,6 +190,35 @@ uniform vec4 u;
 void main (void) { gl_FragColor = u; }
 ";
 
+/* `v_c` is constant in the vertex shader; `v_color` is not declared there.
+ * The fragment shader with `v_c` folded in is refused, each for another
+ * reason */
+const CONSTANT_VS: &str = "attribute highp vec4 a_position;
+varying mediump vec4 v_c;
+void main (void) {
+    v_c = vec4(0.5, -1.0, 0.0, 2.0);
+    gl_Position = a_position;
+}
+";
+const FOLDED_DOT: &str = "precision mediump float;
+varying vec4 v_c;
+varying vec4 v_color;
+uniform vec4 u;
+void main (void) {
+    gl_FragColor = vec4(dot(v_c, u), v_c.yzw);
+    gl_FragColor += v_color;
+}
+";
+const FOLDED_SQRT: &str = "precision mediump float;
+varying vec4 v_c;
+varying vec4 v_color;
+uniform vec4 u;
+void main (void) {
+    gl_FragColor = sqrt(v_c) * u;
+    gl_FragColor += v_color;
+}
+";
+
 #[test]
 fn an_undeclared_varying_is_a_link_error_only_when_used() {
     // SAFETY: static tables and one context; this is the only test of the
@@ -198,8 +231,14 @@ fn an_undeclared_varying_is_a_link_error_only_when_used() {
         assert!(!yakogl::gl::context::gl_context_create(64, 64).is_null());
     }
     let mut wrong = Vec::new();
-    for (what, fs) in [("highp", HIGHP), ("uniform loops", UNIFORM_LOOPS), ("dynamic loops", DYNAMIC_LOOPS)] {
-        let (ok, log) = link(VS, fs);
+    for (what, vs, fs) in [
+        ("highp", VS, HIGHP),
+        ("uniform loops", VS, UNIFORM_LOOPS),
+        ("dynamic loops", VS, DYNAMIC_LOOPS),
+        ("folded dot", CONSTANT_VS, FOLDED_DOT),
+        ("folded sqrt", CONSTANT_VS, FOLDED_SQRT),
+    ] {
+        let (ok, log) = link(vs, fs);
         let named = log.contains("fragment varying 'v_color' is not declared in the vertex shader");
         if ok != 0 || !named || log.contains("not lowered") {
             wrong.push(format!("{what}: LINK_STATUS {ok}: {log}"));
