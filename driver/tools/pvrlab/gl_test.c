@@ -510,6 +510,13 @@
  *               CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF the drain's per-kick lines
  *               (gl_test_ptcost.inc). A = B and C = D at three pixels. Not
  *               in the set; by number
+ * 269 texstream  what streaming texture updates cost the CPU (issue #34069):
+ *               a 32x32 update a frame of a 1024x1024 atlas, a full 512x512
+ *               update a frame, and an atlas update between two draws of a
+ *               frame; per load a line with the CPU time and the GPU wait
+ *               time a frame ("absent" without wait counters), every updated
+ *               texel read back (gl_test_texstream.inc). Every GPU. Not in
+ *               the set; by number
  * 266 offscreen800  an 800x800 RGBA8 offscreen picture read back whole against
  *               a CPU reference of the same scene (a clear, a textured and a
  *               coloured triangle, a 128-gon mask the shape of the round
@@ -8849,7 +8856,7 @@ static const char *const case_names[] = {
 	[252] = "tqprobe", [253] = "pboom", [254] = "pbrecover", [255] = "rt128probe",
 	[256] = "tar_elem30", [257] = "tar_arr30", [258] = "tar_elem4", [259] = "tar_arr4", [260] = "midclear", [261] = "ferate", [262] = "vsfscost", [263] = "voutedge",
 	[264] = "dual16zw", [265] = "ptcost", [266] = "offscreen800", [267] = "ta3d",
-	[268] = "prordinary",
+	[268] = "prordinary", [269] = "texstream",
 };
 
 /* ---- case 67: what a framebuffer object does NOT have -----------------------
@@ -21792,6 +21799,7 @@ static int case_tearbars(void)
 #include "gl_test_ta3d.inc"
 #include "gl_test_offscreen800.inc"
 #include "gl_test_es3_rt128probe.inc"
+#include "gl_test_texstream.inc"
 
 /* ---- case 252: one TQ blit timed against one render kick (tqprobe) --------
  *
@@ -26366,6 +26374,9 @@ static int run_case(int c, int pretransform, int debug, int *ended)
 		break;
 	case 266:
 		rc = case_offscreen800();
+		break;
+	case 269:
+		rc = case_texstream();
 		break;
 	case 267:
 		rc = case_ta3d();
