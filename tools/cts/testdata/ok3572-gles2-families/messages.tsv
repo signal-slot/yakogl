@@ -25,35 +25,15 @@ dEQP-GLES2.functional.shaders.loops.do_while_constant_iterations.101_iterations_
 dEQP-GLES2.functional.shaders.random.all_features.fragment.0_unnamed	Failed to compile shader	compile-refused-text-missing
 dEQP-GLES2.functional.shaders.struct.local.array_member_dynamic_index_fragment	Dynamic indexing not supported	ns-dynamic-indexing
 dEQP-GLES2.functional.state_query.shader.program_active_uniform_types	got invalid value	render-failure
-dEQP-GLES2.functional.shaders.a	Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet	FRAGCOLOR_LANE
+dEQP-GLES2.functional.shaders.a	Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet	MALI_REFUSAL_OTHER
 dEQP-GLES2.functional.shaders.b	ok3572_c: feeding stopped at 1200 ms after 40 feeds (x)	RESET_WDT
 dEQP-GLES2.functional.shaders.c	console lost	CONSOLE_LOST
 dEQP-GLES2.functional.shaders.invariance.highp.common_subexpression_2	Detected variance between two invariant values	INVARIANCE_VARIANCE
-# A case name ending _unnamed is one no CONSOLE_* rule names (the *-text-missing families).
-# CONSOLE_* families: the case's console names the refusal, dEQP's message does not.
-dEQP-GLES2.functional.fragment_ops.interaction.basic_shader.61	Compile failed at sglrGLContext.cpp:863	CONSOLE_ALG_REWRITE
-dEQP-GLES2.functional.shaders.algorithm.hsl_to_rgb_fragment	Compile failed at sglrGLContext.cpp:863	CONSOLE_ARITH
-dEQP-GLES2.functional.fragment_ops.interaction.basic_shader.10	Compile failed at sglrGLContext.cpp:863	CONSOLE_ARITH_OPFORM
-dEQP-GLES2.functional.shaders.random.all_features.vertex.38	Compile failed at sglrGLContext.cpp:863	CONSOLE_ATTR_FOLD
-dEQP-GLES2.functional.shaders.functions.datatypes.mat3_fragment	Compile failed at sglrGLContext.cpp:863	CONSOLE_CONST_FOLD
-dEQP-GLES2.functional.fragment_ops.interaction.basic_shader.85	Compile failed at sglrGLContext.cpp:863	CONSOLE_CONTROL_FLOW
-dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.sampler2D_samplerCube_both	Compile failed at sglrGLContext.cpp:863	CONSOLE_CUBE_SAMPLER_ARRAY
-dEQP-GLES2.functional.uniform_api.random.21	Compile failed at sglrGLContext.cpp:863	CONSOLE_FAU_UNIFORM
-dEQP-GLES2.functional.shaders.invariance.highp.subexpression_precision_lowp	Compile failed at sglrGLContext.cpp:863	CONSOLE_FMA
-dEQP-GLES2.functional.fragment_ops.interaction.basic_shader.46	Compile failed at sglrGLContext.cpp:863	CONSOLE_FRAGCOLOR_LANE
-dEQP-GLES2.functional.shaders.functions.misc.argument_eval_order_1_fragment	Compile failed at sglrGLContext.cpp:863	CONSOLE_FRAGCOORD_FP16
-dEQP-GLES2.functional.shaders.struct.local.array_member_fragment	Compile failed at sglrGLContext.cpp:863	CONSOLE_FS_VARYING_LOAD
-dEQP-GLES2.functional.shaders.operator.sequence.side_effects.highp_vec4_ivec4_bvec4_fragment	Compile failed at sglrGLContext.cpp:863	CONSOLE_INTVAL
-dEQP-GLES2.functional.shaders.random.all_features.fragment.64	Compile failed at sglrGLContext.cpp:863	CONSOLE_LINK_OFFSETS
-dEQP-GLES2.functional.flush_finish.finish	Compile failed at sglrGLContext.cpp:863	CONSOLE_MIXPREC
-dEQP-GLES2.functional.shaders.random.all_features.fragment.20	Compile failed at sglrGLContext.cpp:863	CONSOLE_PRECISION_UNKNOWN
-dEQP-GLES2.functional.shaders.random.all_features.vertex.62	Compile failed at sglrGLContext.cpp:863	CONSOLE_SCRATCH_ARENA
-dEQP-GLES2.functional.uniform_api.random.23	Compile failed at sglrGLContext.cpp:863	CONSOLE_SCRATCH_ARENA
-dEQP-GLES2.functional.shaders.random.texture.fragment.10	Compile failed at sglrGLContext.cpp:863	CONSOLE_TEX_COORD
-dEQP-GLES2.functional.shaders.random.texture.fragment.131	Compile failed at sglrGLContext.cpp:863	CONSOLE_TEX_LANES
-dEQP-GLES2.functional.shaders.random.texture.fragment.74	Compile failed at sglrGLContext.cpp:863	CONSOLE_TEX_SHARED
-dEQP-GLES2.functional.fragment_ops.interaction.basic_shader.30	Compile failed at sglrGLContext.cpp:863	CONSOLE_UNITYPE
-dEQP-GLES2.functional.shaders.random.conditionals.vertex.79	Compile failed at sglrGLContext.cpp:863	CONSOLE_VARYLINK
-dEQP-GLES2.functional.shaders.random.all_features.vertex.64	Compile failed at sglrGLContext.cpp:863	CONSOLE_VARYUNIFORM
-dEQP-GLES2.functional.shaders.functions.control_flow.mixed_return_break_continue_vertex	Compile failed at sglrGLContext.cpp:863	CONSOLE_VSLOOP
+# A case name ending _unnamed is one no rule names by case (the *-text-missing families).
 dEQP-GLES2.functional.shaders.indexing.tmp_array.vec2_static_write_dynamic_loop_read_vertex		fail-no-message-no-refusal
+# CONSOLE_SCRATCH_ARENA: the refusal of refusals.tsv, or the named case's compile failure without one.
+dEQP-GLES2.functional.uniform_api.random.3	link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: the scratch arena ran out)	CONSOLE_SCRATCH_ARENA
+dEQP-GLES2.functional.uniform_api.random.23	Compile failed	CONSOLE_SCRATCH_ARENA
+dEQP-GLES2.functional.uniform_api.random.79	Compile failed	CONSOLE_SCRATCH_ARENA
+# A shader NIR refusal with the old path's refusal after it.
+dEQP-GLES2.functional.shaders.d	link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a shape the shader NIR path refuses is not lowered yet (a pass: a shape); the old path's refusal: Valhall: a uniform array is not lowered yet)	MALI_REFUSAL_OTHER
