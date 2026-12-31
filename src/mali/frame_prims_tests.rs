@@ -106,6 +106,7 @@ fn build(primitive: Topology, vertex_count: u32) -> Result<Vec<u64>, FrameError>
         offset: 0,
         stride: 8,
         components: 2,
+        component: Default::default(),
         instance_divisor: 0,
     }];
     let input = FrameInput {

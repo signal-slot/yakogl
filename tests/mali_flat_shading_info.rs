@@ -137,6 +137,7 @@ fn draw_words(fs: &MaliShader<'_>, primitive: Topology) -> Vec<u64> {
         offset: 0,
         stride: 8,
         components: 2,
+        component: Default::default(),
         instance_divisor: 0,
     }];
     let t = Target { gpu: TARGET, width: 64, height: 64, row_stride: 256, format: TargetFormat::Rgba8888, samples: 1 };

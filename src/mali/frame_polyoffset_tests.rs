@@ -98,6 +98,7 @@ fn build(polygon_offset: Option<[f32; 2]>) -> (Vec<u8>, BTreeMap<u32, u32>) {
             offset: 0,
             stride: 12,
             components: 3,
+            component: Default::default(),
             instance_divisor: 0,
         }];
         let input = FrameInput {

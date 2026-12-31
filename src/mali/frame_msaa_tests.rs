@@ -137,6 +137,7 @@ fn build_with(
             offset: 0,
             stride: 8,
             components: 2,
+            component: Default::default(),
             instance_divisor: 0,
         }];
         let mut draw = DrawCall {
@@ -484,6 +485,7 @@ fn build_207(draws: &[ZsDraw]) -> (Vec<u8>, Vec<u8>, Vec<u64>, Frame) {
             offset: 0,
             stride: 40,
             components: 4,
+            component: Default::default(),
             instance_divisor: 0,
         }];
         let target = Target {

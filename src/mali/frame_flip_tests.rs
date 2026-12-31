@@ -131,6 +131,7 @@ fn build(mode: &str, flip_y: bool) -> Built {
             offset: 0,
             stride: 8,
             components: 2,
+            component: Default::default(),
             instance_divisor: 0,
         }];
         let (viewport, scissor) = match mode {

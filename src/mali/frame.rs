@@ -3218,15 +3218,11 @@ fn emit_draw(
     let attributes = if n == 0 { None } else { Some(desc.alloc(n * Attribute::LENGTH, 32)?) };
     let buffers = if n == 0 { None } else { Some(desc.alloc(n * Buffer::LENGTH, 32)?) };
     for (i, a) in d.attributes.iter().enumerate() {
-        /* R32_FLOAT .. R32G32B32A32_FLOAT: R32F R001, RG32F RG01, RGB32F
-         * RGB1, RGBA32F RGBA (Mesa 26.2.1 pan_format.c:451-454); v9+ spells
-         * R001 and RG01 as RGB1 (pan_format.h:306-307) */
-        let (format, order) = match a.components {
-            1 => (Format::R32F, RgbComponentOrder::RGB1),
-            2 => (Format::RG32F, RgbComponentOrder::RGB1),
-            3 => (Format::RGB32F, RgbComponentOrder::RGB1),
-            _ => (Format::RGBA32F, RgbComponentOrder::RGBA),
-        };
+        /* R001, RG01 and RGB1 below four components, RGBA at four (Mesa
+         * 26.2.1 pan_format.c:356-548); v9+ spells R001 and RG01 as RGB1
+         * (pan_format.h:306-307) */
+        let format = a.component.format(a.components);
+        let order = if a.components < 4 { RgbComponentOrder::RGB1 } else { RgbComponentOrder::RGBA };
         let per_instance = a.instance_divisor != 0;
         let (attribute_type, divisor_r, divisor_e, divisor_d) = match a.instance_divisor {
             0 => (AttributeType::_1D, 0, 0, 0),
@@ -3239,7 +3235,7 @@ fn emit_draw(
         let attr = Attribute {
             table: TABLE_ATTRIBUTE_BUFFER as u32,
             frequency: if per_instance { AttributeFrequency::INSTANCE } else { AttributeFrequency::VERTEX },
-            format: format.0 << 12 | order.0,
+            format: format << 12 | order.0,
             /* at most i32::MAX (`check_draw`) */
             offset: if per_instance { 0 } else { a.offset as i32 },
             buffer_index: i as u32,

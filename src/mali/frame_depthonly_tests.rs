@@ -175,6 +175,7 @@ fn build(no_colour: bool, colour_mask: u8) -> Built {
             offset: 0,
             stride: 12,
             components: 3,
+            component: Default::default(),
             instance_divisor: 0,
         }];
         let draw = DrawCall {

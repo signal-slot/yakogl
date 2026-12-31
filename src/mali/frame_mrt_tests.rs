@@ -263,6 +263,7 @@ fn build_on(budget: TileBudget, n: u64, outputs: u32) -> Result<Built, FrameErro
             offset: 0,
             stride: 8,
             components: 2,
+            component: Default::default(),
             instance_divisor: 0,
         }];
         let draw = DrawCall {

@@ -136,6 +136,7 @@ fn build(zs: DepthStencilState, colour_mask: u8) -> Built {
             offset: 0,
             stride: 12,
             components: 3,
+            component: Default::default(),
             instance_divisor: 0,
         }];
         let draw = DrawCall {
@@ -375,6 +376,7 @@ fn a_draw_that_does_not_fit_leaves_the_open_frame_as_it_was() {
         offset: 0,
         stride: 12,
         components: 3,
+        component: Default::default(),
         instance_divisor: 0,
     }];
     let draw = DrawCall {

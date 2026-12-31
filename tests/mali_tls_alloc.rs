@@ -116,6 +116,7 @@ fn build(vs_tls: u32, fs_tls: u32, alloc: bool) -> Built {
             offset: 0,
             stride: 8,
             components: 2,
+            component: Default::default(),
             instance_divisor: 0,
         }];
         let t =

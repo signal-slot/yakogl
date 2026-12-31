@@ -101,6 +101,7 @@ fn pf_gl_draws_jm_tri_s_frame_through_gl() {
         offset: 0,
         stride: 16,
         components: 4,
+        component: Default::default(),
         instance_divisor: 0,
     };
     let attributes = [attr(data_gpu), attr(data_gpu + 48)];

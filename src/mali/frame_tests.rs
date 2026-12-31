@@ -156,6 +156,7 @@ fn build_with(vs_bin: &[u8], vs_meta: ShaderMeta, fs_bin: &[u8], fs_meta: Shader
             offset: 0,
             stride: 8,
             components: 2,
+            component: Default::default(),
             instance_divisor: 0,
         }];
         let input = FrameInput {
@@ -621,6 +622,7 @@ fn each_draw_not_built_is_refused_by_name() {
         offset: 0,
         stride: 8,
         components: 2,
+        component: Default::default(),
         instance_divisor: 0,
     }];
     let five = [VertexAttribute { components: 5, ..attributes[0] }];
