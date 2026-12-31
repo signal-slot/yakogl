@@ -94,6 +94,7 @@
 #include "v3d_frees.h"
 #include "v3d_granules.h"
 #include "zephyr_v3d.h"
+#include "v3d_windows.h"
 #include "zephyr_v3d71.h"
 
 /* The watchdog must be in the image: CONFIG_YAKOGL_GPU_V3D71 selects it. */
@@ -165,6 +166,11 @@ static struct {
 } s;
 
 static struct v3d_granules gm;
+
+/* The windows map_phys opened (a native buffer, an EGLImage's memory), so
+ * that a range is mapped once and cpu_of can answer inside them too
+ * (v3d_windows.h: why a view is shared without a count). */
+static struct v3d_windows windows;
 
 static uint32_t va_of(uint32_t off)
 {
@@ -260,6 +266,7 @@ static int z_init(void *platform_arg)
 	}
 	s.first_granule = heap_off / GRANULE;
 	s.window_va = ROUND_UP(va_of((uint32_t)sizeof(carve)), PAGE);
+	v3d_windows_reset(&windows);
 	v3d_granules_init(&gm, used_map, s.first_granule, GRANULES);
 	v3d_granules_top_below(&gm, CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW / GRANULE);
 
@@ -421,48 +428,42 @@ static int z_gpu_free(struct osal_gpu_mem *mem)
 	return rc;
 }
 
-#define WINDOWS 32
-static struct {
-	uint32_t va, span;
-	uint8_t *cpu;
-} windows[WINDOWS];
-static uint32_t nwindows;
-
 static int z_map_phys(uint64_t heap_base, uint64_t phys, size_t size, uint32_t flags,
 		      struct osal_gpu_mem *out)
 {
+	/* what every window is mapped with: `flags` changes nothing */
+	const uint32_t attr = K_MEM_PERM_RW | K_MEM_ARM_NORMAL_NC;
+
 	(void)heap_base;
 	(void)flags;
 	if (!s.inited || !out || size == 0)
 		return -EINVAL;
-	const uint64_t base = ROUND_DOWN(phys, PAGE);
-	const uint64_t span = ROUND_UP((phys - base) + size, PAGE);
-	if ((uint64_t)s.window_va + span > VA_SPACE)
-		return -ENOMEM;
-	int rc = v3d_pte_map(s.pt, PT_ENTRIES, s.window_va, base, (uint32_t)span, true);
-	if (rc)
-		return rc;
-	rc = v3d_mmu_flush(&s.regs);
-	if (rc)
-		return rc;
-	uint8_t *cpu = NULL;
-	k_mem_map_phys_bare(&cpu, (uintptr_t)base, (size_t)span, K_MEM_PERM_RW | K_MEM_ARM_NORMAL_NC);
-	out->cpu = cpu ? cpu + (phys - base) : NULL;
-	out->gpu = s.window_va + (uint32_t)(phys - base);
-	if (nwindows < WINDOWS) {
-		windows[nwindows].va = s.window_va;
-		windows[nwindows].span = (uint32_t)span;
-		windows[nwindows].cpu = cpu;
-		nwindows++;
-	} else if (nwindows == WINDOWS) {
-		nwindows++;
-		printk("osal(v3d71): more than %u map_phys windows: the later ones have no CPU view\n",
-		       WINDOWS);
+	const struct v3d_window *w = v3d_windows_find(&windows, phys, size, attr);
+
+	if (!w) {
+		const uint64_t base = ROUND_DOWN(phys, PAGE);
+		const uint64_t span = ROUND_UP((phys - base) + size, PAGE);
+
+		if (v3d_windows_full(&windows)) {
+			if (v3d_windows_say_full(&windows))
+				printk("osal(v3d71): all %u map_phys windows are taken: another range is "
+				       "refused\n", V3D_WINDOWS);
+			return -ENOMEM;
+		}
+		if ((uint64_t)s.window_va + span > VA_SPACE)
+			return -ENOMEM;
+		int rc = v3d_pte_map(s.pt, PT_ENTRIES, s.window_va, base, (uint32_t)span, true);
+		if (rc)
+			return rc;
+		rc = v3d_mmu_flush(&s.regs);
+		if (rc)
+			return rc;
+		uint8_t *cpu = NULL;
+		k_mem_map_phys_bare(&cpu, (uintptr_t)base, (size_t)span, attr);
+		w = v3d_windows_add(&windows, base, s.window_va, (uint32_t)span, attr, cpu);
+		s.window_va += (uint32_t)span;
 	}
-	out->phys = phys;
-	out->size = size;
-	out->impl = (void *)(uintptr_t)out->gpu;
-	s.window_va += (uint32_t)span;
+	v3d_windows_answer(&windows, w, phys, size, out);
 	return 0;
 }
 
@@ -500,12 +501,7 @@ static uint8_t *cpu_of(uint32_t va, uint32_t n)
 {
 	if (va >= VA_BASE && (uint64_t)va - VA_BASE + n <= sizeof(carve))
 		return s.nc + (va - VA_BASE);
-	for (uint32_t i = 0; i < MIN(nwindows, WINDOWS); i++) {
-		if (windows[i].cpu && va >= windows[i].va &&
-		    (uint64_t)va - windows[i].va + n <= windows[i].span)
-			return windows[i].cpu + (va - windows[i].va);
-	}
-	return NULL;
+	return v3d_windows_cpu_of(&windows, va, n);
 }
 
 static void print_stall(const char *what, uint32_t fence, int rc, const struct v3d_stall *st)

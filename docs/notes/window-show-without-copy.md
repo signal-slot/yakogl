@@ -306,7 +306,7 @@ fits the same OSAL op.
 | GPU | Pitch | Base address | Evidence |
 |---|---|---|---|
 | GC7000UL (X2) | `PE_COLOR_STRIDE` in bytes, linear; even whole pixels | the LCDIF wants 8 bytes, the board allocates on 64 | `src/vivante/backend.rs:3093`; `draw_pitch` |
-| V3D 4.2 (Pi 4 family) | raster stride in bytes, 20 bits | mapped by 4 KiB pages; `map_phys` keeps the offset in the page | `src/v3d/backend.rs`, `V3dJobTarget::stride`; `src/osal/zephyr_v3d.c:494` |
+| V3D 4.2 (Pi 4 family) | raster stride in bytes, 20 bits | mapped by 4 KiB pages; `map_phys` keeps the offset in the page | `src/v3d/backend.rs`, `V3dJobTarget::stride`; `src/osal/zephyr_v3d.c`, `z_map_phys` |
 | LCDIF | a multiple of 64 bytes, at most 65535 | 8 bytes, below 2^36 | `driver/rust/src/ip/lcdifv3.rs`, `check_layer` |
 
 - The X2's pitch is 1920 * 4 = 7680 bytes, a multiple of 64. The Pi's 5120
@@ -321,11 +321,10 @@ fits the same OSAL op.
   unaligned size goes through a temporary (`emit_resolve`).
 
 **Map each buffer once.** The V3D OSAL never takes a `map_phys` address range
-back and keeps 32 CPU views (`WINDOWS`, `zephyr_v3d.c:487`). With four
-mappings per surface, an application that makes and destroys surfaces would
-use them up. `z_map_phys` must return the mapping it already has for the same
-address and size. The GC7000 OSAL already does so for the carve-out
-(`gc_render_map_phys`).
+back and keeps 32 CPU views (`V3D_WINDOWS`, `src/osal/v3d_windows.h`). A call
+for a range that one of them covers gets that view again, so the four mappings
+of a surface are made once, however often the surface is made and destroyed.
+The GC7000 OSAL does the same for the carve-out (`gc_render_map_phys`).
 
 ## Memory
 
@@ -521,8 +520,7 @@ Each line is one pull request. Board results are slices under
   beside it, `driver/rust/src/board/rpi4.rs` (which row each buffer starts at,
   the busy rule, the steps of `home`, tests), `driver/rust/src/ffi/board.rs`,
   `driver/rust/include/yakogl_drivers.h`, `driver/zephyr/lib/board/Kconfig`,
-  `src/osal/zephyr_v3d.c` (`.display_busy`; `z_map_phys` returns an existing
-  mapping). `board_rpi4.c` gets `home` in `scanout_release` and before the
+  `src/osal/zephyr_v3d.c` (`.display_busy`). `board_rpi4.c` gets `home` in `scanout_release` and before the
   copy in `board_show`, and the refusals between the ring and a view.
 - Host tests in `rpi4.rs`: `home` from each of the four screens, with the last
   pan taken and not yet taken; it never writes a held screen; a refused pan or
