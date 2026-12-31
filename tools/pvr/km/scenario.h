@@ -933,7 +933,7 @@ static void sc_pr_render(const struct km_api *a, uint32_t w, uint32_t h)
 }
 
 /* A synthetic filled frag_pr, the values of render.rs's host tests
- * (filled_frag_pr, the g3_* tests). */
+ * (kick, the g3_* tests). */
 static void sc_frag_pr_fill(struct pvr_render_frag_pr *p)
 {
 	static const uint64_t pbe[4][2] = { { 0xB0, 0xB1 }, { 0xB2, 0xB3 }, { 0xB4, 0xB5 }, { 0xB6, 0xB7 } };
@@ -950,14 +950,16 @@ static void sc_frag_pr_fill(struct pvr_render_frag_pr *p)
 }
 
 /* The render scenario's start with the partial-render knob on (Rust only,
- * see km_api.render_pr), then: a kick with a zero frag_pr (the 3D_PR a byte
- * copy of the 3D command), one with a filled frag_pr (the 3D_PR built from
+ * see km_api.render_pr), then: a kick that stores colour with a zero frag_pr
+ * (no FENCE_PR, 3D_PR and UPDATE of their own, the knob-off fence words), one
+ * with a filled frag_pr (the 3D_PR built from
  * it, both commands with the SPM scratch flag), a stall across a refused
  * grow of the local list (the firmware model stopped; the wait dumps, the
  * refusal, the release), and a last zero-block kick. Each kick's client CCB
  * commands are in the record: the geometry command's PR fence words, the
- * second geometry UPDATE on the timeline, and the fragment FENCE_PR, 3D_PR
- * and UPDATE before the frame's FENCE, 3D and UPDATE. */
+ * second geometry UPDATE on the timeline (of every kick), and the filled
+ * kicks' fragment FENCE_PR, 3D_PR and UPDATE before the frame's FENCE, 3D
+ * and UPDATE. */
 static void scenario_render_pr(const struct km_api *a)
 {
 	uint32_t f, g, fr;
