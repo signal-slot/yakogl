@@ -107,19 +107,42 @@ resolve (`docs/notes/gc-depth-resolve.md`).
 
 ## Which cases the GPU path takes, and which need more
 
-- **Taken once the offer moved (done in `dc033dc4`):** every call above.
-  These are the 2D RGBA8 uploads (512x512) and the rendered-into targets
-  (800x600 and 1600x1200 NPOT, 512x512 and 256x256 POT), at the chain's
-  pitch, in either channel order. Dropping `chain_pitch == 0` admitted the
-  uploads. Dropping `!pe_order` as well admitted the targets.
-- **Needs more (another format, cube or array):** none of glmark2's calls.
-  No call is a cube, an array, another format or `bgra`, and none has a
-  level above 0 attached. Outside glmark2, the GL core still keeps the CPU
-  filter for an uploaded BGRA/XRGB image (`t.bgra`), and the back end still
-  refuses other formats, cubes and array stacks (`chain_gpu` in
-  `src/vivante/mipmap.rs`).
-- **Not the filter, but still CPU in glGenerateMipmap:** the first call on
-  an NPOT texture grows its storage to a chain (`grow_npot_chain`, after
-  `settle_texture`), on both paths. With the GPU chain, that call takes, on the host harness, 3.8 and 6.5 ms for terrain's
-  800x600 targets and 25.3 ms for refract's 1600x1200 target, in setup or
-  frame 1 only, never in the counted frames.
+This section is about the code as it is, not the build measured above. Each
+statement names the function that decides it.
+
+- **What the GL core offers.** `glGenerateMipmap` (`src/gl/texture.rs`)
+  offers `backend::generate_mipmap` a `GL_TEXTURE_2D` of one layer whose
+  `texfmt` is RGBA8, with `es3_fmt` 0, a chain of two levels or more, `bgra`
+  false and no level above 0 attached to a framebuffer. On the GC7000 it
+  offers no cube and no array: the cube arm of that condition is compiled for
+  the V3D 7.1 alone. All of glmark2's calls are of the offered kind, so the
+  result above still holds.
+- **How the back end draws it.** An uncompressed texture is one TILED
+  resource (`hook_owned_layout` in `src/vivante/hooks.rs`, from
+  `owned::layout_of`), and `draw::texture_bind_2d` marks its binding as
+  owned (`texture::owned_kind`). `gc_generate_mipmap`
+  (`src/vivante/mipmap.rs`) sends an owned binding to `chain_owned`, which
+  draws the chain in place, one `gc_owned_chain` a layer. `chain_gpu`, the
+  linear chain's path, is for a binding that is not owned.
+- **Cubes and arrays.** `chain_owned` accepts them and refuses a 3D texture,
+  but `glGenerateMipmap` does not offer them on the GC7000 (above), so their
+  chains are filtered by the CPU in `owned_generate_mipmap`.
+- **When the back end refuses an offered chain.** `gc_owned_chain` states
+  what the GPU needs. If it refuses, `chain_owned` has `owned_cpu_chain`
+  filter the levels in the resource. If that fails too, `generate_owned`
+  answers 0 and `glGenerateMipmap` goes on to `owned_generate_mipmap`.
+- **BGRA.** An uploaded `GL_BGRA_EXT` image is stored as RGBA8, red and blue
+  swapped by `convert_row`, and does not set `bgra`: it is offered like any
+  RGBA8 upload. A rendered-into texture in B,G,R,A order (`pe_order`, set by
+  `take_pe_order`) is offered too. `bgra` is set by
+  `texture_attach_external_laid_out`, for an XRGB8888 EGLImage;
+  `glGenerateMipmap` filters no external texture, on the GPU or the CPU (its
+  `filtered` condition).
+- **Other formats, attached levels and 3D.** `glGenerateMipmap` offers none
+  of these. It refuses some formats with `GL_INVALID_OPERATION`. For an owned
+  2D texture, cube or array of a format `box_filtered` accepts, the CPU
+  filter is `owned_generate_mipmap`, and so it is when a level above 0 is
+  attached. A 3D texture goes to `generate_mipmap_3d`.
+- **Not the filter, but still CPU.** The first call on an NPOT texture that
+  has one level grows its storage to a chain (`glGenerateMipmap`:
+  `settle_texture`, then `grow_npot_chain`), whoever then makes the levels.
