@@ -67,6 +67,9 @@ bring-up samples `gc_fence` and `gc_clear`; `triangle` and `slint` are under
   hand-over record and OP-TEE's watchdog armed at boot, then PSCI reset.
 - `rpi_4b/fb_pan`: the Pi 4 family's framebuffer four screens tall, and when a
   pan is taken (`tools/probes/rpi_4b/fb_pan/README.md`).
+- `rpi_4b/fb_plane`: whether the Pi 4 family's firmware shows a buffer of our
+  own as a plane, and when it takes a new address
+  (`tools/probes/rpi_4b/fb_plane/README.md`).
 - `rpi_5/*`: the Raspberry Pi 5 probes (`tools/probes/rpi_5/README.md`).
 - `ok3572_c/ok3572_hello`: the first image on the Forlinx OK3572-C
   (`docs/notes/pre-study-ok3572-c.md`, items H3 and B2): the build line and

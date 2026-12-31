@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+mainmenu "fb_plane"
+
+config FB_PLANE_WIDTH
+	int "Width of the firmware's framebuffer behind the plane"
+	default 1280
+
+config FB_PLANE_HEIGHT
+	int "Height of the firmware's framebuffer behind the plane"
+	default 720
+
+config FB_PLANE_X
+	int "Column of the display the 800x600 window starts at"
+	default 240
+	range 0 1000
+
+config FB_PLANE_Y
+	int "Row of the display the 800x600 window starts at"
+	default 60
+	range 0 400
+
+config FB_PLANE_HOLD_S
+	int "Seconds each colour is held for the captures"
+	default 8
+	range 1 15
+
+source "Kconfig.zephyr"

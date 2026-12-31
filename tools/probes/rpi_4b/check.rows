@@ -6,3 +6,7 @@
 row: zephyr  rpi_4b fb_pan image (a framebuffer four screens tall, and when a pan is taken), built not run
 run: zephyr_werror_image rpi_4b tools/probes/rpi_4b/fb_pan rpi_4b-fb_pan
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
+row: zephyr  rpi_4b fb_plane image (a buffer of our own as a firmware plane), built not run
+run: zephyr_werror_image rpi_4b tools/probes/rpi_4b/fb_plane rpi_4b-fb_plane
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
