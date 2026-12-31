@@ -24,8 +24,9 @@
 //! * `both_versions_compute_the_value_the_case_expects`: the words run on the
 //!   host byte model. It takes every register number at its face value, so it
 //!   says what the encoding means, not what the hardware does with it.
-//! * `the_stand_in_shader_has_the_interface_the_words_assume`: the GLSL whose
-//!   record the case puts the words into.
+//! * `the_stand_in_shader_has_the_interface_the_words_assume`: the GLSL
+//!   (tools/shaders/gltest/uniinplace_fs.frag) whose record the case puts the
+//!   words into.
 //!
 //! gate: test host-test,gpu-powervr,shaderc-online
 #![cfg(all(feature = "shaderc-online", feature = "gpu-powervr", not(feature = "report-es2")))]
@@ -473,11 +474,7 @@ fn both_versions_compute_the_value_the_case_expects() {
 
 #[test]
 fn the_stand_in_shader_has_the_interface_the_words_assume() {
-    let c = gl_test_c();
-    let decl = "static const char uip_fs_src[] =";
-    let from = c.find(decl).expect("uip_fs_src in gl_test.c") + decl.len();
-    let body = &c[from..from + c[from..].find("\";").expect("the declaration ends") + 1];
-    let src = body.split('"').skip(1).step_by(2).collect::<String>().replace("\\n", "\n") + "\0";
+    let src = concat!(include_str!("../tools/shaders/gltest/uniinplace_fs.frag"), "\0");
 
     let mut sh = ShcShader::ZERO;
     let mut log = [0 as c_char; 512];
@@ -485,7 +482,7 @@ fn the_stand_in_shader_has_the_interface_the_words_assume() {
     // SAFETY: a NUL-terminated source, a real output, a log of the size given;
     // no other test of this binary compiles.
     let rc = unsafe { compile(SHC_STAGE_FRAGMENT, src.as_ptr().cast(), &mut sh, log.as_mut_ptr(), log.len()) };
-    assert_eq!(rc, 0, "uip_fs_src compiles");
+    assert_eq!(rc, 0, "gltest/uniinplace_fs.frag compiles");
     /* what gl_test.c's uip_compile checks before it swaps the words in */
     assert_eq!((sh.num_varyings, sh.uses_w, sh.uses_z, sh.uses_pntc), (1, 1, 0, 0));
     assert_eq!((sh.varyings[0].components, sh.varyings[0].interp), (2, 0));

@@ -111,7 +111,7 @@ fn every_uniform_constant_names_a_dword_of_the_block() {
      * (online_corpus.rs keeps its own fixture for it), so each arm has its
      * own count */
     /* 306 compiled until 2026-12-11, when es300/texoffset.frag began to select (select/tex_offset.rs). */
-    let pin = if cfg!(feature = "report-es2") { (325, 253) } else { (325, 307) };
+    let pin = if cfg!(feature = "report-es2") { (326, 254) } else { (326, 308) };
     assert_eq!((all.len(), compiled), pin, "sources and programs compiled: re-derive the pin");
     for name in ["gltest/unipad_vs.vert", "gltest/unipad_fs.frag"] {
         assert!(

@@ -305,6 +305,7 @@ ENTRIES = [('gl_test_vs_src', 'color_uv.vert'), ('gl_test_fs_src', 'color_uv.fra
                 ('gl_test_texcubenorm_fs_src', 'gltest/texcubenorm_fs.frag'),
                 ('gl_test_tsf_fs_src', 'gltest/tsf_fs.frag'),
                 ('gl_test_tsf_vs_src', 'gltest/tsf_vs.vert'),
+                ('gl_test_uniinplace_fs_src', 'gltest/uniinplace_fs.frag'),
                 ('gl_test_unipad_fs_src', 'gltest/unipad_fs.frag'),
                 ('gl_test_unipad_vs_src', 'gltest/unipad_vs.vert'),
                 ('gl_test_es3trunc_fs_src', 'gltest/es3trunc_fs.frag',

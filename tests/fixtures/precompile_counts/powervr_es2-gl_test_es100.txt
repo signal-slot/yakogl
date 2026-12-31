@@ -127,6 +127,7 @@ gltest/texcubenorm_fs.frag: rows=17
 gltest/tsf_fs.frag: rows=17
 gltest/tsf_vs.vert: rows=1
 gltest/uniform_color.frag: rows=17
+gltest/uniinplace_fs.frag: rows=16
 gltest/unipad_fs.frag: rows=17
 gltest/unipad_vs.vert: rows=1
 gltest/varyfma_fs.frag: rows=17

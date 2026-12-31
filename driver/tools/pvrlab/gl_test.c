@@ -25542,9 +25542,11 @@ static int case_prordinary(void)
  * tests/pvr_uniform_in_place_words.rs builds them with the repository's own
  * encoder, holds this file to its output and checks that the two versions
  * differ in nothing else. They get into a GL program through the shader back
- * end's table (g_shaderc): uip_compile compiles the stand-in uip_fs_src, whose
- * record (one vec2 varying, 280 uniform dwords from sh0) is the one the words
- * need, and puts the words in place of the compiled ones.
+ * end's table (g_shaderc): uip_compile compiles the stand-in
+ * gl_test_uniinplace_fs_src, whose record (one vec2 varying, 280 uniform dwords
+ * from sh0: it reads the last vec4 of u_c, so that the whole block reaches the
+ * shared registers) is the one the words need, and puts the words in place of
+ * the compiled ones.
  *
  * A program writes the 32 bits of its float to the pixel output as they are,
  * so the RGBA8 target holds the exact value. Per form: draw copy into one
@@ -25874,15 +25876,6 @@ static const struct uip_form uip_forms[] = {
 
 static const char *const uip_version[2] = { "copy", "direct" };
 
-/* The stand-in whose record the words go into: v_uv, and the last vec4 of
- * u_c, so that the whole block reaches the shared registers. */
-static const char uip_fs_src[] =
-	"#version 100\n"
-	"precision highp float;\n"
-	"uniform vec4 u_c[70];\n"
-	"varying vec2 v_uv;\n"
-	"void main() { gl_FragColor = u_c[0] * v_uv.xyxy + u_c[69]; }\n";
-
 extern const struct shc_backend *g_shaderc;
 static const struct shc_backend *uip_real;
 static const struct uip_code *uip_code;
@@ -25918,7 +25911,7 @@ static GLuint uip_program(const struct uip_code *code)
 
 	/* The first compile of a boot installs the build's own back end over
 	 * g_shaderc (shaderc::backend()), so one goes before the wrapper. */
-	prog = link_program(gl_test_uv_vs_src, uip_fs_src);
+	prog = link_program(gl_test_uv_vs_src, gl_test_uniinplace_fs_src);
 	if (!prog)
 		return 0;
 	glDeleteProgram(prog);
@@ -25930,7 +25923,7 @@ static GLuint uip_program(const struct uip_code *code)
 	uip_code = code;
 	uip_swapped = false;
 	g_shaderc = &be;
-	prog = link_program(gl_test_uv_vs_src, uip_fs_src);
+	prog = link_program(gl_test_uv_vs_src, gl_test_uniinplace_fs_src);
 	g_shaderc = uip_real;
 	if (prog && !uip_swapped) {
 		pr_err("gl_test: uniinplace: the program kept the stand-in's words\n");
