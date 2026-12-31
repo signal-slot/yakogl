@@ -477,6 +477,48 @@ PY
 python3 "$REPORT" --table "$TABLE" --mustpass "$MUST" --campaign all --date 2026-11-10 "$w0" "$w1" "$wd/$(basename "${S[2]}")" 2>&1 | grep -q '1 shortfall entry no README line names (3)'
 expect "a shortfall no README line names still counts" $?
 
+echo "== the reset sentence follows the X2 verdict lines (made-up data)"
+# rs_copy NAME: the three complete slices as X2 verdict lines with every count read as 0
+rs_copy() {
+	mkdir "$work/$1"; cp -r "${S[@]%/}" "$work/$1/"
+	sed -i 's/board\.sh imx8mp \(e[0-9]*\) rc=0 verdict=done resets=absent/board.sh x2 \1 rc=0 verdict=done resets=0/' "$work/$1"/*/README.md
+}
+rs_run() {   # rs_run NAME [report args]: the report of that copy into $work/NAME.out; its exit status
+	local nm=$1; shift
+	python3 "$REPORT" --table "$TABLE" --mustpass "$MUST" --campaign all --date 2026-11-10 "$@" "$work/$nm"/*/ > "$work/$nm.out" 2>&1
+}
+rs_line() { grep -qxF -- "- Resets: $2." "$work/$1.out"; }
+rs_copy rs0
+rs_run rs0; rc=$?
+expect "counts read as 0: exit 0" "$rc"
+rs_line rs0 '0 resets (every entry run is `verdict=done`, reset count read as 0 in 133 entries)'
+expect "counts read as 0: the sentence says read as 0, not resets=absent" $?
+
+rs_copy rsrec
+sed -i 's/board\.sh x2 e46 rc=0 verdict=done resets=0/board.sh x2 e46 rc=4 verdict=done_with_resets resets=2/' "$work"/rsrec/*/README.md
+printf '\n- Recovery e46: 2 GPU recoveries in the entry, which went on to its end\n' >> "$work/rsrec/$(basename "${S[1]}")/README.md"
+python3 -I -c 'import os, sys
+t = [l for l in open(os.environ["TABLE"]).read().splitlines() if l.strip() and not l.startswith("#")]
+print("made-up-recover\t%s\tmade-up cause" % t[46].split(",")[0])' > "$work/causes-rec.tsv"
+rs_run rsrec --causes "$work/causes-rec.tsv"; rc=$?
+expect "a recovery that went on to its end: exit 0" "$rc"
+rs_line rsrec 'reset count read as 0 in 132 entries; GPU recoveries in 1 entry, 2 in all (e46 2); verdicts other than done: e46 done_with_resets'
+expect "a recovery that went on to its end: counted once, with how often, not as a reset or hang" $?
+
+rs_copy rsun
+sed -i 's/\(e4[68] rc=0 verdict=done\) resets=0/\1 resets=unread/; s/\(e47 rc=0 verdict=done\) resets=0/\1/' "$work"/rsun/*/README.md
+rs_run rsun; rc=$?
+expect "unread: exit 1" "$([ "$rc" = 1 ] && echo 0 || echo 1)"
+rs_line rsun 'reset verdicts NOT CLEAN, see the problems; reset count read as 0 in 130 entries; reset count unread, not a measured 0, in 2 entries (46, 48); no reset field, not a measured 0, in 1 entry (47)'
+expect "unread and no reset field: named apart from the counts read as 0" $?
+
+# a Recovery line in a campaign whose verdict lines all say resets=absent: a recovery, and absent is not 0
+mkdir "$work/rsab"; cp -r "${S[@]%/}" "$work/rsab/"
+printf '\nRecovery e50: 1 GPU recovery in the entry, which went on to its end\n' >> "$work/rsab/$(basename "${S[1]}")/README.md"
+rs_run rsab; rc=$?
+rs_line rsab 'GPU recoveries in 1 entry, 1 in all (e50 1); no reset field, not a measured 0, in 132 entries (0-49, 51-132); every entry run is `verdict=done`'
+expect "a Recovery line alone: counted, the other entries not called 0 resets" $?
+
 echo "== a refused X2 jump and a ping-less return (made-up data)"
 rf="$work/refused"; mkdir "$rf"
 for i in 0 1 2; do cp -r "${S[$i]}" "$rf/"; done
