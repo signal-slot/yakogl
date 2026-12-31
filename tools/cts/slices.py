@@ -43,8 +43,9 @@ cases     Writes DIR/cases.tsv from the slice's own run files, the one reader
           names the option. --stdout prints instead of writing.
 state     The current result per board, set and variant: every case takes its
           status from the newest slice that has it. Newest is the later
-          commit (its commit time in git), then the later date, then the
-          name; a slice's `replaces=` puts it after the slices it names. A
+          commit (its commit time in git; of two commits made in the same
+          second, the descendant), then the later date, then the name; a
+          slice's `replaces=` puts it after the slices it names. A
           slice with `listed=notpass` names only its not-pass cases: it is
           read with the newer `listed=all` slices of its board and set (their
           Pass replaces its case). One of the i.MX8MP count table whose
@@ -132,6 +133,7 @@ import binascii
 import fnmatch
 import functools
 import importlib.util
+import itertools
 import os
 import re
 import subprocess
@@ -941,9 +943,34 @@ def commit_times(shas):
     return times
 
 
+@functools.lru_cache(maxsize=None)
+def is_ancestor(a, b):
+    """whether commit a is an ancestor of commit b; False when git cannot say"""
+    try:
+        return subprocess.run(["git", "-C", HERE, "merge-base", "--is-ancestor", a, b],
+                              capture_output=True).returncode == 0
+    except OSError:
+        return False
+
+
+def comes_after(after, name, other):
+    """whether `after` already puts name after other, directly or through others"""
+    seen, todo = set(), [name]
+    while todo:
+        for n in after[todo.pop()]:
+            if n == other:
+                return True
+            if n not in seen:
+                seen.add(n)
+                todo.append(n)
+    return False
+
+
 def ordered(slices, times):
     """oldest first: commit time, date, name; `replaces` puts a slice after
-    the slices it names"""
+    the slices it names, and of two commits with one commit time the
+    descendant's slices come after the ancestor's (unless `replaces` says
+    otherwise)"""
     key = {s.name: (times.get(s.commit, 0), s.date, s.name) for s in slices}
     by = {s.name: s for s in slices}
     after = {s.name: set() for s in slices}  # name -> names that must come before it
@@ -951,6 +978,18 @@ def ordered(slices, times):
         for r in s.replaces:
             if r in by:
                 after[s.name].add(r)
+    # git's commit time is in whole seconds: commits landed together share one
+    same = {}  # time -> commit -> names
+    for s in slices:
+        if s.commit in times:
+            same.setdefault(times[s.commit], {}).setdefault(s.commit, []).append(s.name)
+    for commits in same.values():
+        for a, b in itertools.permutations(sorted(commits), 2):
+            if is_ancestor(a, b):
+                for old in commits[a]:
+                    for new in commits[b]:
+                        if not comes_after(after, old, new):
+                            after[new].add(old)
     out, done = [], set()
     while len(out) < len(slices):
         ready = [n for n in by if n not in done and after[n] <= done]
