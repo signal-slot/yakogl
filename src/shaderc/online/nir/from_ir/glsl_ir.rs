@@ -1190,7 +1190,9 @@ fn graft_held_products<'a>(
             if chain[k] != Chain::Graft(g) {
                 continue;
             }
-            arg_graft_reads(m, chain, ValueId(k as u32), &mut seen, &mut n)?;
+            let v = ValueId(k as u32);
+            arg_graft_reads(m, chain, v, &mut seen, &mut n)?;
+            roots += look_up_products(m, chain, holder, store, v, &|_, x| whole_product(uses, chain, x), arena)?;
             let Some(&Op::Alu(a, srcs)) = m.def(ValueId(k as u32)) else { continue };
             for (o, x) in srcs[..a.arity()].iter().enumerate() {
                 let i = x.val.0 as usize;
@@ -1223,6 +1225,9 @@ fn grafted_place(m: &Module<'_>, uses: &[u16], chain: &[Chain], r: usize) -> Opt
         (Chain::Graft(_), Op::Alu(a, srcs)) => {
             let o = srcs[..a.arity()].iter().position(|x| x.val.0 as usize == r)?;
             Some((k as u32) << 2 | o as u32)
+        }
+        (Chain::Graft(_), Op::Tex { .. } | Op::TexSize { .. }) => {
+            in_look_up(m, chain, ValueId(k as u32), ValueId(r as u32)).then_some((k as u32) << 2)
         }
         (Chain::Arg { .. }, Op::LoadLocal { .. }) if whole => {
             let s = arg_graft_store(m, chain, ValueId(k as u32))?;
@@ -1359,6 +1364,46 @@ fn kept_products(
     }
 }
 
+/// The value `x` is read by the arguments of the look-up `v`: one of them, or
+/// an operand of an operation made with them.
+fn in_look_up(m: &Module<'_>, chain: &[Chain], v: ValueId, x: ValueId) -> bool {
+    matches!(m.def(v), Some(Op::Tex { .. } | Op::TexSize { .. }))
+        && (look_up_args(m, v).iter().any(|a| a.val == x)
+            || m.instrs[..v.0 as usize].iter().enumerate().any(|(i, op)| {
+                matches!(chain[i], Chain::Arg { call, .. } if call == v.0)
+                    && matches!(op, Op::Alu(a, srcs) if srcs[..a.arity()].iter().any(|s| s.val == x))
+            }))
+}
+
+/// The matrix products inside the arguments of the look-up `v`, flattened
+/// ahead of the statement `key` when the visitor leaves the look-up: `key` is
+/// their holder. The count of them; none when `v` is no look-up.
+fn look_up_products<'a>(
+    m: &Module<'_>,
+    chain: &[Chain],
+    holder: &mut ByValue<'a, (u32, u32)>,
+    key: u32,
+    v: ValueId,
+    root: &dyn Fn(&[Chain], ValueId) -> bool,
+    arena: &Arena<'a>,
+) -> Result<u32, PassError> {
+    if !matches!(m.def(v), Some(Op::Tex { .. } | Op::TexSize { .. })) {
+        return Ok(0);
+    }
+    let mut roots = 0;
+    for r in 0..v.0 {
+        let x = ValueId(r);
+        if holder.get(r as usize).is_some() || !root(chain, x) {
+            continue;
+        }
+        if in_look_up(m, chain, v, x) {
+            hold(holder, r as usize, (key, v.0 << 2), arena)?;
+            roots += 1;
+        }
+    }
+    Ok(roots)
+}
+
 /// The operands of the value `v` in a statement's tree: an operation's, and
 /// the index of a uniform array's element (`u[i]`), which is evaluated with
 /// it.
@@ -1415,25 +1460,7 @@ fn operands_of<'a>(
                 *n += 1;
             }
         }
-        /* the products inside a look-up's arguments, flattened when the
-         * visitor leaves the look-up */
-        if matches!(m.def(tree[k]), Some(Op::Tex { .. } | Op::TexSize { .. })) {
-            for r in 0..tree[k].0 as usize {
-                let read_by = |c: &Chain| matches!(*c, Chain::Arg { call, .. } if call == tree[k].0);
-                let v = ValueId(r as u32);
-                if holder.get(r).is_some() || !root(chain, v) {
-                    continue;
-                }
-                let whole = look_up_args(m, tree[k]).iter().any(|a| a.val == v);
-                let inside = m.instrs[..tree[k].0 as usize].iter().enumerate().any(|(i, op)| {
-                    read_by(&chain[i]) && matches!(op, Op::Alu(a, srcs) if srcs[..a.arity()].iter().any(|x| x.val == v))
-                });
-                if whole || inside {
-                    hold(holder, r, (key, tree[k].0 << 2), arena)?;
-                    roots += 1;
-                }
-            }
-        }
+        roots += look_up_products(m, chain, holder, key, tree[k], root, arena)?;
         k += 1;
     }
     Ok(roots)
