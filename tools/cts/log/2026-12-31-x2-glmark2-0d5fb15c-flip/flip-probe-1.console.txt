@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-31-x2-glmark2-0d5fb15c-flip: console of lcdif_flip, run 1, measured on the Armadillo-X2
+14:59:18 sample: build tree=0d5fb15cb table=6c5b8a70
+14:59:18 x2 display: adopt (LCDIF3 scanning a frame buffer), 1920x1080 32 bpp pitch 7680 at 0xb0100000
+14:59:18 I: GPC: gpu-share-logic on
+14:59:18 I: GPC: gpu-3d on
+14:59:18 I: identity 0x14010000: GC7000 rev 0x6204 product 0x70003 customer 0x11 eco 0 (built 20181228 13363800)
+14:59:18 I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+14:59:18 I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+14:59:18 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+14:59:18 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+14:59:18 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+14:59:18 I: GC7000 bring-up milestone 1 complete (Rust; core clock 800000000 Hz, carveout 0x80000000+240M)
+14:59:18 *** Booting Zephyr OS build af17c0c8aa2a ***
+14:59:18 yk-record: 594b0502 000000a1 00000042 00000002
+14:59:18 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+14:59:18 Secondary CPU core 1 (MPID:0x1) is up
+14:59:18 Secondary CPU core 2 (MPID:0x2) is up
+14:59:18 Secondary CPU core 3 (MPID:0x3) is up
+14:59:18 lcdif_flip: 12 rounds of 56 positions, holds 10 s
+14:59:18 yk-record: 594b0503 00000201 0000005b 00000003
+14:59:18 yk-record: 594b0504 00000101 0000005f 00000004
+14:59:18 yk-record: 594b0505 00000101 00000063 00000005
+14:59:18 yk-record: 594b0506 00000102 00000067 00000006
+14:59:18 I: carveout: 0x80000000 (240 MiB) at 0x71000000
+14:59:18 yk-record: 594b0507 00000103 00000070 00000007
+14:59:19 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+14:59:19 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+14:59:19 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+14:59:19 yk-record: 594b0508 00000104 00000091 00000008
+14:59:19 I: mmu: MTLB at 0x80000000, carveout 0x80000000+245760K identity-mapped in 60 slave tables
+14:59:19 yk-record: 594b0509 00000105 000000a4 00000009
+14:59:19 I: irq 35 connected
+14:59:19 yk-record: 594b050a 00000106 000000aa 0000000a
+14:59:19 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+14:59:19 yk-record: 594b050b 00000107 000000b5 0000000b
+14:59:19 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+14:59:19 yk-record: 594b050c 00000108 000000bf 0000000c
+14:59:19 I: render service up: 30 events, pool 245376 KiB free
+14:59:19 lcdif_flip: blue 1920x1080 at 0x80060000
+14:59:19 lcdif_flip: red 1920x1080 at 0x80849000
+14:59:19 lcdif_flip: green 1920x1080 at 0x81032000
+14:59:19 I: adopting the LCDIF: 1920x1080, 32 bpp, pitch 7680 at 0xb0100000 -> ours, pitch 7680
+14:59:19 yk-record: 594b050d 00000202 0000011c 0000000d
+14:59:19 lcdif_flip: frame 16666 us; the address register reads the last write
+14:59:19 lcdif_flip: verdict: unknown (replaced 0 kept 0 other 0; raced 0, of them lost 0; skipped 0; queued 0 late 0): judge the held pictures
+14:59:19 yk-record: 594b020e 00000402 00000000 00000000
+14:59:19 lcdif_flip: hold control: blue alone, the screen must be blue
+14:59:30 lcdif_flip: hold control: red alone, the screen must be red
+14:59:40 lcdif_flip: hold control: green alone, the screen must be green
+14:59:50 lcdif_flip: hold pair: red pending, green written at 0-10 % of the frame: the screen is green = replaces, red = keeps the first, blue = neither
+15:00:00 lcdif_flip: hold pair: red pending, green written at 50-60 % of the frame: the screen is green = replaces, red = keeps the first, blue = neither
+15:00:10 lcdif_flip: hold pair: red pending, green written at 50-60 % of the frame: the screen is green = replaces, red = keeps the first, blue = neither
+15:00:20 lcdif_flip: hold pair: red pending, green written at 70-80 % of the frame: the screen is green = replaces, red = keeps the first, blue = neither
+15:00:30 lcdif_flip: hold pair: red pending, green written at 90-100 % of the frame: the screen is green = replaces, red = keeps the first, blue = neither
+15:00:40 lcdif_flip: stream: from green, red pending then green again, for 20 s: the screen stays green = replaces, any red = keeps the first
+15:01:00 lcdif_flip: stream: end, 301 pairs
+15:01:00 shaderc: keep high-water 0 of 1048576 bytes (0 held now)
+15:01:00 yakogl: draws refused 0
+15:01:00 lcdif_flip: FAIL rc=-61
+15:01:00 board: holding 0 s, then the reset
+15:01:00 board: resetting the SoC�
+15:01:00 U-Boot SPL 2020.04-at30 (Jun 19 2026 - 02:09:15 +0000)
+15:01:00 DDRINFO: start DRAM init
+15:01:00 DDRINFO: DRAM rate 4000MTS
+15:01:01 DDRINFO:ddrphy calibration done
+15:01:01 DDRINFO: ddrmix config done
+15:01:01 Normal Boot
+15:01:01 Trying to boot from BOOTROM
+15:01:01 image offset 0x0, pagesize 0x200, ivt offset 0x0
+15:01:01 NOTICE:  BL31: v2.4(release):2020.04-at28
+15:01:01 NOTICE:  BL31: Built : 05:54:19, Oct 10 2025
+15:01:01
+15:01:01
+15:01:01 U-Boot 2020.04-at30 (Jun 19 2026 - 02:09:15 +0000)
+15:01:01
+15:01:01 CPU:   i.MX8MP[8] rev1.1 1600 MHz (running at 1200 MHz)
+15:01:01 CPU:   Industrial temperature grade (-40C to 105C) at 49C
+15:01:01 Model: Atmark-Techno Armadillo X2 Series
+15:01:01 DRAM:    Hold key pressed for tests: t (fast) / T (slow)
+15:01:01 2 GiB
+15:01:02 WDT:   Started with servicing (10s timeout)
+15:01:02 MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+15:01:02 Loading Environment from MMC... OK
+15:01:02 In:    serial
+15:01:02 Out:   serial
+15:01:02 Err:   serial
+15:01:02
+15:01:02  BuildInfo:
+15:01:02   - ATF 2020.04
+15:01:02   - U-Boot 2020.04-at30
+15:01:02
+15:01:02 reset cause: watchdog
