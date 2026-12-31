@@ -1,0 +1,109 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# GMafter1: glmark2, boot 1: the Zephyr part of the console (lines stamped with the UTC time board.sh read them)
+04:48:56 sample: build tree=dc8bd438e table=6c5b8a70
+04:48:56 board: watchdog armed
+04:48:56 board: PM watchdog resets the SoC ~40 s after boot (tryboot -> Linux)
+04:48:56 *** Booting Zephyr OS build af17c0c8aa2a ***
+04:48:56 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+04:48:56 glmark2: upstream 22c527cb0556f3a1ac4445aaa52cc532760928d5 (2023.01), size 800x600, args "--off-screen -b build:use-vbo=false -b buffer:update-method=map:interleave=false:update-dispersion=0.9:update-fraction=0.5:columns=200 -b terrain -b shadow -b refract -b ideas -b desktop:effect=blur"
+04:48:56 board: rpi5 has no window yet (no screen in the board layer)
+04:48:56 glmark2: no board window; an off-screen run on a 800x600 stand-in buffer
+04:48:56 glmark2: window 800x600, stride 3200, 4 bytes a pixel
+04:48:56 E: invalid file name!!
+04:48:56 osal(v3d71): PM watchdog armed (8027 ms left of its period)
+04:48:56 I: V3D 7.1: 1 core(s), 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes
+04:48:56 I: V3D raw: HUB_IDENT0..3 42554856 00081117 00001900 00020a10 CTL_IDENT0..2 07443356 81001431 c0078101 MMU_DEBUG_INFO 20804664
+04:48:56 osal(v3d71): V3D 7.1, 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes (identify 0)
+04:48:56 osal(v3d71): ready: carve-out 96 MiB at phys 0x2d2e000, GPU VA 0x181000..0x6100000
+04:48:56 yakogl/v3d71: the platform's budget of 1024 draws a job is clamped to the queue's 256
+04:48:56 yakogl/v3d71: V3D 7.1.10; job arenas for 256 draws (the platform's budget): BCL 69632, indirect 270336 bytes
+04:48:56 GL error 0x506 in glClear
+04:48:56 =======================================================
+04:48:56     glmark2 2023.01
+04:48:56 =======================================================
+04:48:56     OpenGL Information
+04:48:56     GL_VENDOR:      Signal Slot
+04:48:56     GL_RENDERER:    Broadcom V3D 7.1 (YakoGL)
+04:48:56     GL_VERSION:     OpenGL ES 2.0 YakoGL
+04:48:56     Surface Config: buf=32 r=8 g=8 b=8 a=8 depth=24 stencil=8 samples=0
+04:48:56     Surface Size:   800x600 windowed
+04:48:56 =======================================================
+04:48:56 glmark2-mem: entry 0 before setup: osal(v3d71) mem: carve-out used 1982464, high-water 5822464, of 100134912 bytes; frees held 0 (0 bytes); longest free run 98152448 bytes (1 runs)
+04:49:06 [build] use-vbo=false: FPS: 992 FrameTime: 1.009 ms
+04:49:06 glmark2-frame: [build] use-vbo=false: 9912 frames; us per frame: gl 928, swap 0, show 0, other 80, frame 1008; v3d completed jobs: absent (none completed in the scene); g 1.010 ms
+04:49:06 glmark2-jobs: [build] use-vbo=false: frame 10: absent (the scene ran fewer frames)
+04:49:06 glmark2-steps: [build] use-vbo=false: us per frame: program 0, uniforms 0, attribs 64, textures 0, state 0, back rest 1, back ds 0, back textures 0, back frame 814, back uniforms 0, back vertex 39, back emit 3, map 0, unmap 0, buffer data 0; sum 925; untimed laps 0
+04:49:06 glmark2-counters: [build] use-vbo=false: frames 9912 waits 19824 wait.ns 8760760722
+04:49:06 glmark2-picture: [build] use-vbo=false: 800x600; probes c a4a4a4ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 e381, crc16q e3cd; mean 12 12 12; black no
+04:49:06 glmark2-mem: entry 0 end: osal(v3d71) mem: carve-out used 14108672, high-water 14122240, of 100134912 bytes; frees held 0 (0 bytes); longest free run 86004736 bytes (6 runs)
+04:49:06 glmark2-mem: entry 1 before setup: osal(v3d71) mem: carve-out used 14108672, high-water 14122240, of 100134912 bytes; frees held 0 (0 bytes); longest free run 86004736 bytes (6 runs)
+04:49:16 [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map: FPS: 454 FrameTime: 2.207 ms
+04:49:16 glmark2-frame: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map: 4532 frames; us per frame: gl 2079, swap 0, show 0, other 124, frame 2203; v3d completed jobs: absent (none completed in the scene); g 2.133 ms
+04:49:16 glmark2-jobs: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map: frame 10: absent (the scene ran fewer frames)
+04:49:16 glmark2-steps: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map: us per frame: program 9, uniforms 2, attribs 3, textures 3, state 3, back rest 5, back ds 3, back textures 0, back frame 983, back uniforms 0, back vertex 1, back emit 9, map 3, unmap 286, buffer data 0; sum 1316; untimed laps 0
+04:49:16 glmark2-counters: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map: frames 4532 waits 9064 wait.ns 4798595315
+04:49:16 glmark2-picture: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map: 800x600; probes c b4daf0f0, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 a740, crc16q ac97; mean 42 57 66; black no
+04:49:16 glmark2-mem: entry 1 end: osal(v3d71) mem: carve-out used 14108672, high-water 16427008, of 100134912 bytes; frees held 0 (0 bytes); longest free run 83497984 bytes (6 runs)
+04:49:16 glmark2-mem: entry 2 before setup: osal(v3d71) mem: carve-out used 14108672, high-water 16427008, of 100134912 bytes; frees held 0 (0 bytes); longest free run 83497984 bytes (6 runs)
+04:49:16 yakogl: program 8 has no uniform 'fogDensity'
+04:49:16 yakogl: program 8 has no uniform 'fogNear'
+04:49:16 yakogl: program 8 has no uniform 'fogFar'
+04:49:16 yakogl: program 8 has no uniform 'fogColor'
+04:49:26 [terrain] <default>: FPS: 29 FrameTime: 35.494 ms
+04:49:26 glmark2-frame: [terrain] <default>: 282 frames; us per frame: gl 35421, swap 0, show 0, other 62, frame 35483; v3d completed jobs: absent (none completed in the scene); g 35.370 ms
+04:49:26 glmark2-jobs: [terrain] <default>: frame 10: absent (the scene ran fewer frames)
+04:49:26 glmark2-steps: [terrain] <default>: us per frame: program 8, uniforms 0, attribs 1, textures 4, state 1, back rest 9, back ds 0, back textures 1133, back frame 4555, back uniforms 1, back vertex 2, back emit 29, map 0, unmap 0, buffer data 0; sum 5748; untimed laps 0
+04:49:26 glmark2-counters: [terrain] <default>: frames 282 waits 5924 wait.ns 4444436056
+04:49:26 glmark2-picture: [terrain] <default>: 800x600; probes c 585e0fff, tl 5a5d10ff, tr 799125ff, bl 576416ff, br 708d22ff; crc16 f0dd, crc16q 0447; mean 119 129 44; black no
+04:49:26 glmark2-mem: entry 2 end: osal(v3d71) mem: carve-out used 26519040, high-water 58235136, of 100134912 bytes; frees held 0 (0 bytes); longest free run 39121920 bytes (16 runs)
+04:49:26 glmark2-mem: entry 3 before setup: osal(v3d71) mem: carve-out used 26519040, high-water 58235136, of 100134912 bytes; frees held 0 (0 bytes); longest free run 39121920 bytes (16 runs)
+04:49:26 [shadow] <default>:yakogl/v3d71: a 1600x1200 depth texture is sampled from its depth buffer (DEPTH24_X8): no CPU resolve, no tiled copy
+04:49:36  FPS: 247 FrameTime: 4.054 ms
+04:49:36 glmark2-frame: [shadow] <default>: 2467 frames; us per frame: gl 3963, swap 0, show 0, other 90, frame 4053; v3d completed jobs: absent (none completed in the scene); g 4.058 ms
+04:49:36 glmark2-jobs: [shadow] <default>: frame 10: absent (the scene ran fewer frames)
+04:49:36 glmark2-steps: [shadow] <default>: us per frame: program 2, uniforms 0, attribs 0, textures 167, state 0, back rest 3, back ds 0, back textures 4, back frame 3762, back uniforms 0, back vertex 1, back emit 11, map 0, unmap 0, buffer data 0; sum 3955; untimed laps 0
+04:49:36 glmark2-counters: [shadow] <default>: frames 2467 waits 14802 wait.ns 9816189074
+04:49:36 glmark2-picture: [shadow] <default>: 800x600; probes c a0a0a0ff, tl 000000ff, tr 000000ff, bl 4d4d4dff, br 4d4d4dff; crc16 3aaa, crc16q afab; mean 34 34 34; black no
+04:49:36 glmark2-mem: entry 3 end: osal(v3d71) mem: carve-out used 14243840, high-water 58235136, of 100134912 bytes; frees held 0 (0 bytes); longest free run 68715520 bytes (7 runs)
+04:49:36 glmark2-mem: entry 4 before setup: osal(v3d71) mem: carve-out used 14243840, high-water 58235136, of 100134912 bytes; frees held 0 (0 bytes); longest free run 68715520 bytes (7 runs)
+04:49:36 [refract] <default>:yakogl/v3d71: a 1600x1200 depth texture is sampled from its depth buffer (DEPTH24_X8): no CPU resolve, no tiled copy
+04:49:47  FPS: 27 FrameTime: 38.100 ms
+04:49:47 glmark2-frame: [refract] <default>: 263 frames; us per frame: gl 37643, swap 0, show 0, other 432, frame 38075; v3d completed jobs: absent (none completed in the scene); g 39.658 ms
+04:49:47 glmark2-jobs: [refract] <default>: frame 10: absent (the scene ran fewer frames)
+04:49:47 glmark2-steps: [refract] <default>: us per frame: program 19, uniforms 0, attribs 0, textures 0, state 0, back rest 2, back ds 0, back textures 42, back frame 4782, back uniforms 0, back vertex 0, back emit 9, map 0, unmap 0, buffer data 0; sum 4860; untimed laps 0
+04:49:47 glmark2-counters: [refract] <default>: frames 263 waits 1841 wait.ns 3116252870
+04:49:47 glmark2-picture: [refract] <default>: 800x600; probes c 52324aff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 9456, crc16q 45bd; mean 24 20 32; black no
+04:49:47 glmark2-mem: entry 4 end: osal(v3d71) mem: carve-out used 26294272, high-water 58342656, of 100134912 bytes; frees held 0 (0 bytes); longest free run 38486016 bytes (8 runs)
+04:49:47 glmark2-mem: entry 5 before setup: osal(v3d71) mem: carve-out used 26294272, high-water 58342656, of 100134912 bytes; frees held 0 (0 bytes); longest free run 38486016 bytes (8 runs)
+04:49:57 [ideas] <default>: FPS: 177 FrameTime: 5.667 ms
+04:49:57 glmark2-frame: [ideas] <default>: 1767 frames; us per frame: gl 4581, swap 0, show 0, other 1082, frame 5663; v3d completed jobs: absent (none completed in the scene); g 10.683 ms
+04:49:57 glmark2-jobs: [ideas] <default>: frame 10: absent (the scene ran fewer frames)
+04:49:57 glmark2-steps: [ideas] <default>: us per frame: program 72, uniforms 29, attribs 36, textures 56, state 38, back rest 431, back ds 33, back textures 181, back frame 2206, back uniforms 42, back vertex 97, back emit 1077, map 0, unmap 0, buffer data 0; sum 4304; untimed laps 0
+04:49:57 glmark2-counters: [ideas] <default>: frames 1767 waits 5064 wait.ns 2347297315
+04:49:57 glmark2-picture: [ideas] <default>: 800x600; probes c 2a223bff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 f945, crc16q 6c93; mean 4 3 6; black no
+04:49:57 glmark2-mem: entry 5 end: osal(v3d71) mem: carve-out used 14247936, high-water 58342656, of 100134912 bytes; frees held 0 (0 bytes); longest free run 85345280 bytes (7 runs)
+04:49:57 glmark2-mem: entry 6 before setup: osal(v3d71) mem: carve-out used 14247936, high-water 58342656, of 100134912 bytes; frees held 0 (0 bytes); longest free run 85345280 bytes (7 runs)
+04:50:07 [desktop] effect=blur: FPS: 26 FrameTime: 38.963 ms
+04:50:07 glmark2-frame: [desktop] effect=blur: 257 frames; us per frame: gl 38886, swap 0, show 0, other 72, frame 38958; v3d completed jobs: absent (none completed in the scene); g 38.965 ms
+04:50:07 glmark2-jobs: [desktop] effect=blur: frame 10: absent (the scene ran fewer frames)
+04:50:07 glmark2-steps: [desktop] effect=blur: us per frame: program 10, uniforms 2, attribs 3, textures 8, state 3, back rest 25, back ds 1, back textures 31694, back frame 7022, back uniforms 2, back vertex 7, back emit 70, map 0, unmap 0, buffer data 0; sum 38851; untimed laps 0
+04:50:07 glmark2-counters: [desktop] effect=blur: frames 257 waits 5656 wait.ns 1771658278
+04:50:07 glmark2-picture: [desktop] effect=blur: 800x600; probes c ffffffff, tl 919191ff, tr c0c0c0ff, bl ffffffff, br ffffffff; crc16 6312, crc16q 45be; mean 203 209 187; black no
+04:50:07 glmark2-mem: entry 6 end: osal(v3d71) mem: carve-out used 20281344, high-water 58342656, of 100134912 bytes; frees held 0 (0 bytes); longest free run 70730752 bytes (11 runs)
+04:50:07 =======================================================
+04:50:07                                   glmark2 Score: 277
+04:50:07 =======================================================
+04:50:07 glmark2: GL error 1 of 1: 0x506 in glClear, entry 255
+04:50:07 glmark2: score 277: 7 scenes ran, 0 failed, 0 unsupported (7 list entries)
+04:50:07 glmark2: 800x600 off-screen, shown no, GPU resets 0, GL errors recorded 1
+04:50:07 glmark2: GL errors raised 1, draws that sampled an incomplete texture 0
+04:50:07 glmark2-list: 0 build                        ran 992 fps 1 buffer                       ran 454 fps
+04:50:07 glmark2-list: 2 terrain                      ran 29 fps  3 shadow                       ran 247 fps
+04:50:07 glmark2-list: 4 refract                      ran 27 fps  5 ideas                        ran 177 fps
+04:50:07 glmark2-list: 6 desktop                      ran 26 fps
+04:50:07 yk-record: 594b1201 fc3f0115 711c003f 01258320
+04:50:07 shaderc: keep high-water 88128 of 1048576 bytes (0 held now)
+04:50:07 yakogl: draws refused 0
+04:50:07 glmark2: PASS
+04:50:07 board: holding 20 s, then the reset

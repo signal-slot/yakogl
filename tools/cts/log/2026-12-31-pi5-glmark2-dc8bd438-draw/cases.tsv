@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-31-pi5-glmark2-dc8bd438-draw: glmark2, seven scenes on the Pi 5 after the queue check and the mipmap stamp, ms a frame, read from the *.console.txt files
+case	status	value	detail
+glmark2 [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map arm=after boot=1	Pass	2.207	FPS 454; 4532 frames
+glmark2 [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map arm=after boot=2	Pass	2.205	FPS 454; 4536 frames
+glmark2 [build] use-vbo=false arm=after boot=1	Pass	1.009	FPS 992; 9912 frames
+glmark2 [build] use-vbo=false arm=after boot=2	Pass	1.010	FPS 991; 9906 frames
+glmark2 [desktop] effect=blur arm=after boot=1	Pass	38.963	FPS 26; 257 frames
+glmark2 [desktop] effect=blur arm=after boot=2	Pass	38.963	FPS 26; 257 frames
+glmark2 [ideas] <default> arm=after boot=1	Pass	5.667	FPS 177; 1767 frames
+glmark2 [ideas] <default> arm=after boot=2	Pass	5.665	FPS 177; 1766 frames
+glmark2 [refract] <default> arm=after boot=1	Pass	38.100	FPS 27; 263 frames
+glmark2 [refract] <default> arm=after boot=2	Pass	38.094	FPS 27; 263 frames
+glmark2 [shadow] <default> arm=after boot=1	Pass	4.054	FPS 247; 2467 frames
+glmark2 [shadow] <default> arm=after boot=2	Pass	4.054	FPS 247; 2467 frames
+glmark2 [terrain] <default> arm=after boot=1	Pass	35.494	FPS 29; 282 frames
+glmark2 [terrain] <default> arm=after boot=2	Pass	35.492	FPS 29; 282 frames
