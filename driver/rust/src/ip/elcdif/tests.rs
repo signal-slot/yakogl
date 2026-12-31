@@ -343,6 +343,59 @@ fn enable_orders_sync_before_run_and_a_flip_writes_next_buf_only() {
     assert_eq!(d.configure(&M800, Format::Xrgb8888), Err(-errno::EBUSY));
 }
 
+/// The frame boundary: the block takes `NEXT_BUF` (RM 13.3.2.1.1 p.2851).
+fn end_frame(m: &Fake) {
+    m.set(0x40, m.reg(0x50));
+}
+
+#[test]
+fn a_flip_writes_next_buf_only_and_is_done_at_the_frame_boundary() {
+    let (m, e) = up();
+    let mut d = Elcdif::new(&m, &e, BASE);
+    d.reset().unwrap();
+    d.configure(&M800, Format::Xrgb8888).unwrap();
+    d.set_framebuffer(0x9000_0000, 3200, Format::Xrgb8888).unwrap();
+    assert_eq!(d.flip(0x9200_0000), Err(-errno::ENODEV), "not running");
+    assert_eq!(d.flip_done(), Err(-errno::ENODEV));
+    d.enable().unwrap();
+    // from a value that configured nothing, as the C entries have it
+    let d = Elcdif::new(&m, &e, BASE);
+    assert_eq!(d.flip_done(), Ok(true), "the start's buffer");
+    m.clear_log();
+    assert_eq!(d.flip(0x9200_0002), Err(-errno::EINVAL));
+    assert_eq!(d.flip(1 << 32), Err(-errno::EINVAL));
+    assert_eq!(m.writes(), vec![]);
+    d.flip(0x9200_0000).unwrap();
+    // a frame-done flag of an earlier frame does not answer for the flip
+    m.set(CTRL1, m.reg(CTRL1) | (1 << 9));
+    assert_eq!(d.flip_done(), Ok(false));
+    assert_eq!(m.reg(0x40), 0x9000_0000);
+    end_frame(&m);
+    assert_eq!(d.flip_done(), Ok(true));
+    assert_eq!(m.writes(), vec![(0x50, 0x9200_0000)], "one write, none by the query");
+}
+
+/// The line patterns are 5 (BGR) in both fields for R, G, B, X in memory and
+/// 0 otherwise, whatever was there; `CTRL` and `CTRL1` are XRGB8888's.
+#[test]
+fn xbgr8888_is_xrgb8888_with_the_bgr_line_patterns() {
+    let regs = |format, left: u32| {
+        let (m, e) = up();
+        m.set(CTRL2, left);
+        let mut d = Elcdif::new(&m, &e, BASE);
+        d.reset().unwrap();
+        d.configure(&M800, format).unwrap();
+        d.set_framebuffer(0x9000_0000, 800 * format.bytes(), format).unwrap();
+        d.enable().unwrap();
+        (m.reg(CTRL), m.reg(CTRL1), m.reg(CTRL2))
+    };
+    let (ctrl, ctrl1, ctrl2) = regs(Format::Xrgb8888, 0);
+    assert_eq!(ctrl2, 0x0080_0000);
+    assert_eq!(regs(Format::Xbgr8888, 0), (ctrl, ctrl1, 0x0085_5000));
+    assert_eq!(regs(Format::Xrgb8888, 0x0005_5000), (ctrl, ctrl1, ctrl2), "left by an earlier owner");
+    assert_eq!(regs(Format::Rgb565, 0x0005_5000).2, ctrl2);
+}
+
 #[test]
 fn disable_stops_the_dma_then_the_sync() {
     let (m, e) = up();

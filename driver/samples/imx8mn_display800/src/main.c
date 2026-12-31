@@ -26,8 +26,9 @@
 #include <errno.h>
 #include <stdint.h>
 
+#include <yakogl_drivers.h>
+
 #include "frame.h"
-#include "imx8mn_display.h"
 
 /* The largest mode the image draws: 1920x1080, the fallback and the forced one. */
 #define FB_W 1920u

@@ -62,6 +62,26 @@
 //!    then `CTRL` set `RUN`. Disable (N step 6): clear `RUN`, clear
 //!    `DOTCLK_MODE`, wait for `RUN` to read clear (the frame end), then clear
 //!    `SYNC_SIGNALS_ON`.
+//! 6. Flip: while the block runs, write `NEXT_BUF` alone; at the end of a frame
+//!    `CUR_BUF` takes `NEXT_BUF` (N, RM 13.3.2.1.1 p.2851). L's
+//!    `mxsfb_plane_primary_atomic_update` writes the same single register.
+//!    [`Elcdif::flip_done`] therefore compares the two registers.
+//!    `CUR_FRAME_DONE_IRQ` is not used for it: it is sticky, so one left from
+//!    an earlier frame would answer for a flip that has not been taken.
+//! 7. Byte orders in memory, lowest address first. A 32-bit pixel is read as
+//!    a little-endian word whose low three bytes count (`BYTE_PACKING_FORMAT`
+//!    0x7). `CTRL2.ODD_LINE_PATTERN` (18:16) and `EVEN_LINE_PATTERN` (14:12)
+//!    give the order of the components on the bus: 0 is RGB, 5 is BGR (U,
+//!    read in v2023.10).
+//!    With 0 the block shows B, G, R, X ([`Format::Xrgb8888`]); with 5 in both
+//!    it shows R, G, B, X ([`Format::Xbgr8888`]), which is a GL RGBA8888
+//!    window as YakoGL writes it (the alpha byte is not read). NXP's
+//!    `lcdif_set_pix_fmt` does this for `DRM_FORMAT_XBGR8888` (nxp-imx/linux-imx
+//!    lf-6.18.20-2.0.0 drivers/gpu/imx/lcdif/lcdif-common.c:257-338); L offers
+//!    no such format. The same function also takes X, B, G, R in memory
+//!    (`RGBX8888`, by a shift of 8) and 16-bit formats; of those this driver
+//!    has [`Format::Rgb565`] only. Neither the BGR pattern nor a flip has run on the
+//!    board yet.
 
 use crate::env::Env;
 use crate::errno;
@@ -112,6 +132,11 @@ pub mod r {
         pub const OUTSTANDING_REQS: u32 = 0x7 << 21;
         /// 16 outstanding requests.
         pub const REQS_16: u32 = 4;
+        /// The component order on odd and on even lines (rule 7).
+        pub const ODD_LINE_PATTERN: u32 = 0x7 << 16;
+        pub const EVEN_LINE_PATTERN: u32 = 0x7 << 12;
+        pub const PATTERN_RGB: u32 = 0;
+        pub const PATTERN_BGR: u32 = 5;
     }
     pub mod transfer_count {
         pub const V_COUNT: u32 = 0xffff << 16;
@@ -185,12 +210,16 @@ impl Timing {
     }
 }
 
-/// The pixel format in memory.
+/// The pixel format in memory (rule 7 has the byte orders).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Format {
     /// 32 bit per pixel, one pixel per word, the top byte unused: the block
-    /// reads four bytes and uses three (`BYTE_PACKING_FORMAT` 0x7).
+    /// reads four bytes and uses three (`BYTE_PACKING_FORMAT` 0x7). Bytes B,
+    /// G, R, X.
     Xrgb8888,
+    /// As `Xrgb8888` with red and blue exchanged by the line patterns: bytes
+    /// R, G, B, X, a GL RGBA8888 window.
+    Xbgr8888,
     /// 16 bit per pixel (`WORD_LENGTH` 16 bit, `BYTE_PACKING_FORMAT` 0xF).
     Rgb565,
 }
@@ -198,9 +227,18 @@ pub enum Format {
 impl Format {
     pub const fn bytes(self) -> u32 {
         match self {
-            Format::Xrgb8888 => 4,
+            Format::Xrgb8888 | Format::Xbgr8888 => 4,
             Format::Rgb565 => 2,
         }
+    }
+
+    /// `CTRL2`'s line patterns (rule 7).
+    const fn line_patterns(self) -> u32 {
+        let p = match self {
+            Format::Xbgr8888 => r::ctrl2::PATTERN_BGR,
+            Format::Xrgb8888 | Format::Rgb565 => r::ctrl2::PATTERN_RGB,
+        };
+        field(r::ctrl2::ODD_LINE_PATTERN, p) | field(r::ctrl2::EVEN_LINE_PATTERN, p)
     }
 }
 
@@ -338,9 +376,10 @@ impl<'a, M: Mmio, E: Env> Elcdif<'a, M, E> {
     }
 
     /// `CTRL` and `CTRL1` for a format (L `mxsfb_set_formats`, bus 24 bit).
+    /// Its `CTRL2` line patterns are [`Elcdif::enable`]'s.
     fn set_format(&mut self, f: Format) {
         let (word, pack) = match f {
-            Format::Xrgb8888 => (r::ctrl::W24, 0x7),
+            Format::Xrgb8888 | Format::Xbgr8888 => (r::ctrl::W24, 0x7),
             Format::Rgb565 => (r::ctrl::WORD16, 0xf),
         };
         let keep = self.rd(r::CTRL1) & (r::ctrl1::CUR_FRAME_DONE_IRQ_EN | r::ctrl1::CUR_FRAME_DONE_IRQ);
@@ -357,9 +396,8 @@ impl<'a, M: Mmio, E: Env> Elcdif<'a, M, E> {
 
     /// Point the scanout at `phys` (it must fit 32 bits and be 4-byte
     /// aligned). `stride` must be `hactive * bytes per pixel` (rule 4). While
-    /// the block runs only the address of the same format may change: the
-    /// block takes it at the end of the frame (`NEXT_BUF`). Before the first
-    /// run `CUR_BUF` is set too, as L does.
+    /// the block runs only the address of the same format may change, which is
+    /// [`Elcdif::flip`]. Before the first run `CUR_BUF` is set too, as L does.
     pub fn set_framebuffer(&mut self, phys: u64, stride: u32, format: Format) -> Result<(), i32> {
         if !self.configured {
             return Err(-errno::EINVAL);
@@ -372,8 +410,7 @@ impl<'a, M: Mmio, E: Env> Elcdif<'a, M, E> {
             if format != self.format {
                 return Err(-errno::EBUSY);
             }
-            self.wr(r::NEXT_BUF, phys as u32);
-            return Ok(());
+            return self.flip(phys);
         }
         if format != self.format {
             self.set_format(format);
@@ -383,13 +420,46 @@ impl<'a, M: Mmio, E: Env> Elcdif<'a, M, E> {
         Ok(())
     }
 
-    /// Start the scanout (rule 5).
+    /// Scan out `phys` from the next frame boundary on (rule 6): writes
+    /// `NEXT_BUF` and nothing else, and does not wait. The buffer has the size
+    /// and format the block was started with, and is already written and clean
+    /// in memory. Unlike [`Elcdif::set_framebuffer`] it needs no
+    /// [`Elcdif::configure`] on this value, so it serves a caller that holds
+    /// only the mapping. `-EINVAL` for an address the block cannot take,
+    /// `-ENODEV` when it does not run (no frame boundary would come).
+    pub fn flip(&self, phys: u64) -> Result<(), i32> {
+        if phys > u64::from(u32::MAX) || phys & 3 != 0 {
+            return Err(-errno::EINVAL);
+        }
+        self.must_run()?;
+        self.wr(r::NEXT_BUF, phys as u32);
+        Ok(())
+    }
+
+    /// True once the block has taken the last flip's buffer (rule 6): it scans
+    /// that one, and the one before is free. `-ENODEV` when the block does not
+    /// run, so that a caller does not wait for a frame that never ends.
+    pub fn flip_done(&self) -> Result<bool, i32> {
+        self.must_run()?;
+        Ok(self.rd(r::CUR_BUF) == self.rd(r::NEXT_BUF))
+    }
+
+    fn must_run(&self) -> Result<(), i32> {
+        if self.rd(r::CTRL) & r::ctrl::RUN == 0 {
+            return Err(-errno::ENODEV);
+        }
+        Ok(())
+    }
+
+    /// Start the scanout (rule 5), with the format's line patterns (rule 7;
+    /// written for RGB too, as an earlier owner may have left others).
     pub fn enable(&mut self) -> Result<(), i32> {
         if !self.configured {
             return Err(-errno::EINVAL);
         }
-        let c2 = self.rd(r::CTRL2) & !r::ctrl2::OUTSTANDING_REQS;
-        self.wr(r::CTRL2, c2 | field(r::ctrl2::OUTSTANDING_REQS, r::ctrl2::REQS_16));
+        let fields = r::ctrl2::OUTSTANDING_REQS | r::ctrl2::ODD_LINE_PATTERN | r::ctrl2::EVEN_LINE_PATTERN;
+        let c2 = self.rd(r::CTRL2) & !fields;
+        self.wr(r::CTRL2, c2 | field(r::ctrl2::OUTSTANDING_REQS, r::ctrl2::REQS_16) | self.format.line_patterns());
         self.wr(r::CTRL + r::SET, r::ctrl::DOTCLK_MODE);
         let v4 = self.rd(r::VDCTRL4);
         self.wr(r::VDCTRL4, v4 | r::vdctrl4::SYNC_SIGNALS_ON);

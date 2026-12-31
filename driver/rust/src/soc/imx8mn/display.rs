@@ -47,7 +47,9 @@
 //!    [`disp_clk::enable_display_roots`], which writes only what changed).
 //!    Linux has the same order (v6.12 mxsfb_kms.c `mxsfb_crtc_mode_set_nofb`:
 //!    the block's reset, then the clock's rate).
-//! 6. The eLCDIF: timing, framebuffer (XRGB8888, stride = width x 4).
+//! 6. The eLCDIF: timing, framebuffer (stride = width x 4). [`start`] takes
+//!    XRGB8888 (bytes B, G, R, X); [`start_format`] also XBGR8888 (bytes R, G,
+//!    B, X: a GL RGBA8888 window). `ip::elcdif` rule 7 has the byte orders.
 //! 7. The DSIM: [`samsung_dsim::attach_for`] with [`IMX8MN`], the lane rate
 //!    `mode_fit` found, the 12 MHz reference, the video mode the bridge asks for
 //!    ([`adv7535::DSI_MODE_FLAGS`]: sync pulses); data lanes held.
@@ -55,6 +57,10 @@
 //! 9. The ADV7535 ([`Bridge::start_nxp`]): NXP's enable, register for
 //!    register (lanes, timing generator, GC packet, HDMI or DVI, sync
 //!    polarity, the timing generator again, infoframes).
+//!
+//! Then [`flip`] shows another buffer from the next frame on, and
+//! [`flip_done`] says whether the controller has taken it (`ip::elcdif`
+//! rule 6).
 //!
 //! The HDMI side is NXP's Linux's, the kernel the board runs (nxp-imx/
 //! linux-imx tag lf-6.18.20-2.0.0), not ST's r3.1, which `ip::adv7535` was
@@ -606,6 +612,19 @@ pub fn start<M: Mmio, E: Env, B: Env>(
     c: &Choice,
     fb_phys: u64,
 ) -> Result<(), Failed> {
+    start_format(m, os, bus, b, c, fb_phys, Format::Xrgb8888)
+}
+
+/// [`start`] for a buffer, and later flips, of `format`.
+pub fn start_format<M: Mmio, E: Env, B: Env>(
+    m: &M,
+    os: &E,
+    bus: &B,
+    b: &Bases,
+    c: &Choice,
+    fb_phys: u64,
+    format: Format,
+) -> Result<(), Failed> {
     let md = &c.mode;
     let mut lcd = Elcdif::new(m, os, b.lcdif);
     lcd.reset().map_err(at(stage::LCDIF))?;
@@ -615,8 +634,8 @@ pub fn start<M: Mmio, E: Env, B: Env>(
     if real != md.pixel_clock_hz {
         ylog!(os, Wrn, "display: pixel clock {} Hz for a {} Hz mode", real, md.pixel_clock_hz);
     }
-    lcd.configure(&lcdif_timing(md), Format::Xrgb8888).map_err(at(stage::LCDIF))?;
-    lcd.set_framebuffer(fb_phys, md.hactive * FB_BPP, Format::Xrgb8888).map_err(at(stage::LCDIF))?;
+    lcd.configure(&lcdif_timing(md), format).map_err(at(stage::LCDIF))?;
+    lcd.set_framebuffer(fb_phys, md.hactive * format.bytes(), format).map_err(at(stage::LCDIF))?;
     let link = Link {
         mode: *md,
         lanes: c.lanes,
@@ -640,8 +659,18 @@ pub fn lcdif_status<M: Mmio, E: Env>(m: &M, os: &E, b: &Bases) -> elcdif::Status
     Elcdif::new(m, os, b.lcdif).status()
 }
 
-/// The C side: driver/samples/imx8mn_display800 (its `src/imx8mn_display.h`
-/// is the twin of these structs and pins their sizes).
+/// [`Elcdif::flip`] of the scan-out [`start`] left running.
+pub fn flip<M: Mmio, E: Env>(m: &M, os: &E, b: &Bases, fb_phys: u64) -> Result<(), i32> {
+    Elcdif::new(m, os, b.lcdif).flip(fb_phys)
+}
+
+/// [`Elcdif::flip_done`] of that scan-out.
+pub fn flip_done<M: Mmio, E: Env>(m: &M, os: &E, b: &Bases) -> Result<bool, i32> {
+    Elcdif::new(m, os, b.lcdif).flip_done()
+}
+
+/// The C side (`include/yakogl_drivers.h` has the twins of these structs and
+/// pins their sizes): driver/samples/imx8mn_display800.
 pub mod ffi {
     use super::*;
 
@@ -722,8 +751,17 @@ pub mod ffi {
         Ok(Choice { mode, source, verdict: Verdict::Ok, lanes: c.lanes, fit, caps })
     }
 
-    #[cfg(feature = "imx8mn")]
-    mod entry {
+    /// `YD_IMX8MN_DISPLAY_FMT_*` of yakogl_drivers.h; None for another value.
+    pub fn format_from_c(format: u32) -> Option<Format> {
+        match format {
+            0 => Some(Format::Xrgb8888),
+            1 => Some(Format::Xbgr8888),
+            _ => None,
+        }
+    }
+
+    #[cfg(any(feature = "imx8mn", test))]
+    pub mod entry {
         use super::*;
         use crate::env::YdEnv;
         use crate::ip::imx_i2c::{Adv7535Bus, ImxI2c};
@@ -806,6 +844,71 @@ pub mod ffi {
             mode: *mut YdImx8mnMode,
             fb_phys: u64,
         ) -> i32 {
+            // SAFETY: the caller's contract.
+            unsafe { start_c(env, bases, mode, fb_phys, Format::Xrgb8888) }
+        }
+
+        /// [`yd_imx8mn_display_start`] for a buffer of `format`
+        /// ([`format_from_c`]); `-EINVAL` for another value, nothing written.
+        ///
+        /// # Safety
+        /// As [`yd_imx8mn_display_start`].
+        #[no_mangle]
+        pub unsafe extern "C" fn yd_imx8mn_display_start_format(
+            env: *const YdEnv,
+            bases: *const Bases,
+            mode: *mut YdImx8mnMode,
+            fb_phys: u64,
+            format: u32,
+        ) -> i32 {
+            match format_from_c(format) {
+                // SAFETY: the caller's contract.
+                Some(f) => unsafe { start_c(env, bases, mode, fb_phys, f) },
+                None => -EINVAL,
+            }
+        }
+
+        /// Show the buffer at `fb_phys` from the next frame boundary on
+        /// ([`flip`]); does not wait. 0, `-EINVAL` or `-ENODEV` (not running).
+        ///
+        /// # Safety
+        /// `env` and `bases` are valid, `bases.lcdif` is the mapped eLCDIF;
+        /// `fb_phys` is a buffer as [`yd_imx8mn_display_start`]'s, of the
+        /// format given at the start; the caller serialises the calls.
+        #[no_mangle]
+        pub unsafe extern "C" fn yd_imx8mn_display_flip(env: *const YdEnv, bases: *const Bases, fb_phys: u64) -> i32 {
+            if env.is_null() || bases.is_null() {
+                return -EINVAL;
+            }
+            // SAFETY: the caller's contract.
+            let (env, b, hw) = unsafe { (&*env, &*bases, Hw::new()) };
+            flip(&hw, env, b, fb_phys).map_or_else(|e| e, |()| 0)
+        }
+
+        /// Whether the last flip is on the screen ([`flip_done`]): 1 yes, 0
+        /// not yet, `-EINVAL` or `-ENODEV` (not running).
+        ///
+        /// # Safety
+        /// `env` and `bases` as for [`yd_imx8mn_display_flip`].
+        #[no_mangle]
+        pub unsafe extern "C" fn yd_imx8mn_display_flip_done(env: *const YdEnv, bases: *const Bases) -> i32 {
+            if env.is_null() || bases.is_null() {
+                return -EINVAL;
+            }
+            // SAFETY: the caller's contract.
+            let (env, b, hw) = unsafe { (&*env, &*bases, Hw::new()) };
+            flip_done(&hw, env, b).map_or_else(|e| e, i32::from)
+        }
+
+        /// # Safety
+        /// As [`yd_imx8mn_display_start`].
+        unsafe fn start_c(
+            env: *const YdEnv,
+            bases: *const Bases,
+            mode: *mut YdImx8mnMode,
+            fb_phys: u64,
+            format: Format,
+        ) -> i32 {
             if env.is_null() || bases.is_null() || mode.is_null() {
                 return -EINVAL;
             }
@@ -821,7 +924,7 @@ pub mod ffi {
             // SAFETY: as above.
             let hw = unsafe { Hw::new() };
             let bus = Adv7535Bus { i2c: ImxI2c::new(&hw, b.i2c2), os: env };
-            match start(&hw, env, &bus, b, &c, fb_phys) {
+            match start_format(&hw, env, &bus, b, &c, fb_phys, format) {
                 Ok(()) => {
                     mode.stage = 0;
                     0
@@ -1474,6 +1577,36 @@ mod tests {
         assert_eq!(pms.fout_hz, 356_400_000);
         assert!(!samsung_dsim::is_held(&hw, B.dsim));
         assert!(lcdif_status(&hw, &os, &B).running);
+    }
+
+    /// A GL window's byte order differs from `start`'s in the eLCDIF's line
+    /// patterns alone; a flip after it is one register write.
+    #[test]
+    fn start_format_changes_only_the_line_patterns_and_a_flip_follows() {
+        let run = |format| {
+            let log: Log = Rc::default();
+            let (hw, adv, os) = (Hw::new(&log), Adv::new(&log, &wsd034::EDID), TestEnv::default());
+            let c = prepare(&hw, &os, &adv, &B, |_| Ok(()), FB_1080).unwrap();
+            match format {
+                Some(f) => start_format(&hw, &os, &adv, &B, &c, 0x6800_0000, f).unwrap(),
+                None => start(&hw, &os, &adv, &B, &c, 0x6800_0000).unwrap(),
+            }
+            (hw, log)
+        };
+        let (plain, _) = run(None);
+        let (hw, log) = run(Some(Format::Xbgr8888));
+        let ctrl2 = B.lcdif + lr::CTRL2;
+        assert_eq!((plain.peek(ctrl2), hw.peek(ctrl2)), (0x0080_0000, 0x0085_5000));
+        let rest = |h: &Hw| h.regs.borrow().iter().filter(|r| *r.0 != ctrl2).map(|r| (*r.0, *r.1)).collect::<Vec<_>>();
+        assert_eq!(rest(&plain), rest(&hw));
+
+        let os = TestEnv::default();
+        log.borrow_mut().clear();
+        flip(&hw, &os, &B, 0x6900_0000).unwrap();
+        assert_eq!(flip_done(&hw, &os, &B), Ok(false));
+        hw.poke(B.lcdif + lr::CUR_BUF, 0x6900_0000);
+        assert_eq!(flip_done(&hw, &os, &B), Ok(true));
+        assert_eq!(*log.borrow(), [Ev::W(B.lcdif + lr::NEXT_BUF, 0x6900_0000)]);
     }
 
     /// The eLCDIF scans out at entry (NXP's U-Boot had its video on): the chain

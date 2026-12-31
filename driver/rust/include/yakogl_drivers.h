@@ -3345,6 +3345,89 @@ int yd_gc_event_claim(struct yd_gc_core *core, uint32_t fence);
 /* True when this GPU raised the interrupt; *freed: events freed. */
 bool yd_gc_irq_handle(struct yd_gc_core *core, uint64_t now_ns, uint32_t *freed);
 
+/* ---- i.MX 8M Nano EVK display (soc::imx8mn::display) ------------------- */
+
+/* LCDIF -> DSIM -> ADV7535 -> HDMI; only in a crate built with the imx8mn
+ * feature. The structs are the twins of display.rs's `Bases` and
+ * `ffi::YdImx8mnMode`. Call prepare, draw the buffer at the mode's size, clean
+ * it from the caches, then start; then flip. */
+
+/* The blocks' register bases as mapped (physical: CCM 0x30380000,
+ * CCM_ANALOG 0x30360000, GPC 0x303A0000, DISPLAY_BLK_CTRL 0x32E28000,
+ * LCDIF 0x32E00000, MIPI_DSI 0x32E10000, I2C2 0x30A30000). */
+struct yd_imx8mn_display_bases {
+	uintptr_t ccm;
+	uintptr_t anatop;
+	uintptr_t gpc;
+	uintptr_t blk;
+	uintptr_t lcdif;
+	uintptr_t dsim;
+	uintptr_t i2c2;
+};
+
+/* The chosen mode. flags: bit 0 hsync high, 1 vsync high, 2 DE high, 3 the
+ * sink is HDMI, 4 it takes the HDMI vendor infoframe.
+ * stage: the failed step of display.rs's `stage` (0: none). */
+struct yd_imx8mn_display_mode {
+	uint32_t pixel_clock_hz;
+	uint32_t hactive;
+	uint32_t hfront;
+	uint32_t hsync;
+	uint32_t hback;
+	uint32_t vactive;
+	uint32_t vfront;
+	uint32_t vsync;
+	uint32_t vback;
+	uint32_t flags;
+	uint32_t lanes;
+	uint32_t lane_rate_hz;
+	uint32_t from_edid;
+	uint32_t stage;
+};
+
+_Static_assert(sizeof(struct yd_imx8mn_display_bases) == 56, "display.rs Bases");
+_Static_assert(sizeof(struct yd_imx8mn_display_mode) == 56, "display.rs YdImx8mnMode");
+
+/* Clocks, power, block control, the ADV7535's probe and EDID, the mode;
+ * logs "display: mode WxH@<Hz> from edid|fallback, fit <verdict>". */
+int yd_imx8mn_display_prepare(const struct yd_env *env, const struct yd_imx8mn_display_bases *bases,
+			      size_t fb_bytes, struct yd_imx8mn_display_mode *out);
+
+/* yd_imx8mn_display_prepare with the mode forced to 1920x1080@60 (CEA VIC 16)
+ * whatever the EDID, still read, prefers; the line says "forced" for
+ * "from edid|fallback". */
+int yd_imx8mn_display_prepare_1080p(const struct yd_env *env,
+				    const struct yd_imx8mn_display_bases *bases, size_t fb_bytes,
+				    struct yd_imx8mn_display_mode *out);
+
+/* The pixel clock, LCDIF, DSIM and ADV7535 for `mode`, scanning out
+ * fb_phys (XRGB8888, hactive x vactive, a line of hactive pixels). */
+int yd_imx8mn_display_start(const struct yd_env *env, const struct yd_imx8mn_display_bases *bases,
+			    struct yd_imx8mn_display_mode *mode, uint64_t fb_phys);
+
+/* The byte orders the LCDIF scans out here (ip::elcdif, rule 7), lowest
+ * address first; the X byte is not read. */
+#define YD_IMX8MN_DISPLAY_FMT_XRGB8888 0 /* B, G, R, X: yd_imx8mn_display_start's */
+#define YD_IMX8MN_DISPLAY_FMT_XBGR8888 1 /* R, G, B, X: a GL RGBA8888 window */
+
+/* yd_imx8mn_display_start for a buffer, and later flips, of `format`
+ * (YD_IMX8MN_DISPLAY_FMT_*; -EINVAL for another value). */
+int yd_imx8mn_display_start_format(const struct yd_env *env,
+				   const struct yd_imx8mn_display_bases *bases,
+				   struct yd_imx8mn_display_mode *mode, uint64_t fb_phys,
+				   uint32_t format);
+
+/* After a start: show the buffer at fb_phys (same size and format, 4-byte
+ * aligned, below 4 GiB, clean in memory) from the next frame boundary on.
+ * Writes the next-buffer register and does not wait. 0, -EINVAL, or -ENODEV
+ * when the LCDIF does not run. */
+int yd_imx8mn_display_flip(const struct yd_env *env, const struct yd_imx8mn_display_bases *bases,
+			   uint64_t fb_phys);
+/* 1 when the LCDIF has taken the last flip's buffer (the one before is free),
+ * 0 while it has not, -EINVAL, or -ENODEV when it does not run. */
+int yd_imx8mn_display_flip_done(const struct yd_env *env,
+				const struct yd_imx8mn_display_bases *bases);
+
 /* ---- layout pins (the Rust side asserts the same numbers) --------------- */
 #if defined(__LP64__)
 _Static_assert(sizeof(struct yd_imx8mp_hdmi_config) == 132, "struct yd_imx8mp_hdmi_config");
