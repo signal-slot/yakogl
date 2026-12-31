@@ -245,6 +245,48 @@ fresh p1f
 ARGS="--since nosuchrev" run_case "p1 unknown base: cannot tell, FAIL" 1 "p1"
 ARGS=
 
+# p1 judges the campaign's own commits only
+ci() { git -C "$R" add -A && git -C "$R" -c user.name=t -c user.email=t@t.invalid commit -q -m "$1"; }
+fresh p1g
+echo x >>"$R/third_party/f"
+ci vendoring
+run_case "p1 an unrelated commit changing a protected path passes" 0 ""
+
+# one case per kind of campaign path
+for f in tools/cts/log/2026-11-13-imx8mp-gles3-0123abcd-rows17-31/note tools/cts/imx8mp-gles3-note \
+	tools/cts/check-imx8mp-gles3-note; do
+	fresh "p1h-${f##*/}-$(basename "$(dirname "$f")")"
+	echo x >"$R/$f"
+	echo x >>"$R/third_party/f"
+	ci campaign
+	h=$(git -C "$R" rev-parse --short HEAD)
+	# a later commit puts the path back: the campaign commit still changed it
+	echo v >"$R/third_party/f"
+	ci revert
+	run_case "p1 a campaign commit changing a protected path fails ($f)" 1 "p1"
+	if sh "$ACC" --since base "$R" 2>/dev/null | grep -q "^p1 FAIL .*: $h third_party/f (1 "; then
+		echo "ok   p1 names the commit and the path"
+	else
+		echo "FAIL p1 commit and path"; BAD=$((BAD + 1))
+	fi
+done
+
+fresh p1i
+echo x >>"$R/driver/src/v3d/generated/f"
+run_case "p1 an uncommitted edit of a protected path fails" 1 "p1"
+
+# a shallow clone without the base: cannot tell
+fresh p1j
+git -C "$R" -c user.name=t -c user.email=t@t.invalid commit -q --allow-empty -m tip
+git clone -q --depth 1 "file://$R" "$WORK/p1j-shallow"
+R="$WORK/p1j-shallow"
+run_case "p1 a shallow clone without the base: FAIL" 1 "p1"
+if sh "$ACC" --since base "$R" 2>/dev/null | grep -q '^p1 FAIL cannot tell: no commit base .*(a shallow clone)$'; then
+	echo "ok   p1 says it cannot tell in a shallow clone"
+else
+	echo "FAIL p1 shallow detail"; BAD=$((BAD + 1))
+fi
+
 fresh empty
 rm -r "$R"/tools/cts/log/*
 run_case "empty log tree: clean FAIL, c7 ok" 1 "c1 c3 c4 c5 c6"
