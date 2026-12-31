@@ -111,8 +111,9 @@ file cited here.
   --no-default-features --features
   osal-zephyr,gpu-vivante,shaderc-online,no-shader-table --target
   aarch64-unknown-none --lib -- --emit=asm`, with the toolchain of this host.
-  The image build uses the same target with no `-C target-cpu`
-  (`capi/yakogl_capi.cmake:20`, set by no board file) and the release profile.
+  The image build uses the same target and the release profile, and passes
+  `-C target-cpu=cortex-a53` (the arm64 default in `zephyr/CMakeLists.txt`),
+  which the command above does not.
   The inner loop of `ds_cache::resolve_depth`, inlined into
   `gc_depth_resolve`, is:
 

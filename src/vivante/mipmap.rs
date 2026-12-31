@@ -523,13 +523,12 @@ enum OwnedMade {
 /// flight is before the chain in kick order, as for the linear chain.
 ///
 /// When the GPU refuses (another format, no mipmap program, a pitch or base
-/// it does not render, a level's draw refused) the GL core's CPU filter
-/// cannot take over, since it reads the storage as a linear chain
-/// (docs/notes/gc-tiled-storage.md section 2 row 8): [`owned_cpu_chain`]
-/// filters the levels in the resource itself. Err only when neither can
-/// (a 3D texture, a format that filter does not average, no CPU view of
-/// the whole resource): the GL core then filters as before, which for an
-/// owned texture is wrong, and the log says so.
+/// it does not render, a level's draw refused), [`owned_cpu_chain`] filters
+/// the levels in the resource itself. Err only when neither can (a 3D
+/// texture, a format that filter does not average, no CPU view of the whole
+/// resource): the chain is then left to the GL core, whose glGenerateMipmap
+/// (gl/texture.rs) goes on to `owned_generate_mipmap` for owned storage,
+/// which untiles each level, filters it and tiles it back.
 fn chain_owned(t: &GlesTextureBind, levels: u32) -> Result<OwnedMade, &'static str> {
     let n = u8::try_from(levels).ok().filter(|&n| n >= 2).ok_or("a level count outside the layout")?;
     let layout = owned::bind_layout(t, n).ok_or("an owned binding no owned layout describes")?;
@@ -686,8 +685,8 @@ pub unsafe extern "C" fn gc_generate_mipmap(b: *const GlesTextureBind, levels: u
 
 /// [`gc_generate_mipmap`] of an owned binding: [`chain_owned`], counted as
 /// the linear arm counts. A GPU chain is a made chain; the back end's CPU
-/// filter is a refused one and a CPU call, and both answer 1 (the GL core
-/// must not filter tiled storage as linear); 0 only when neither ran.
+/// filter is a refused one and a CPU call, and both answer 1; 0 only when
+/// neither ran, and the GL core filters the chain.
 fn generate_owned(t: &GlesTextureBind, levels: u32) -> i32 {
     let g = g();
     match chain_owned(t, levels) {
@@ -724,10 +723,7 @@ fn generate_owned(t: &GlesTextureBind, levels: u32) -> i32 {
             FALLBACK.cpu_mip_calls.fetch_add(1, Ordering::Relaxed);
             FALLBACK.carveout_cpu_bytes.fetch_add(cpu_filter_bytes(t, levels), Ordering::Relaxed);
             g.mip_chains_refused = g.mip_chains_refused.wrapping_add(1);
-            glog_once!(
-                "yakogl/vivante: the chain of an owned texture is left to the GL core, which filters it as linear: {}",
-                why
-            );
+            glog_once!("yakogl/vivante: the chain of an owned texture is left to the GL core's CPU filter: {}", why);
             0
         }
     }
