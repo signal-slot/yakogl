@@ -269,13 +269,12 @@ no hold, and the X4 panel off (`CONFIG_YAKOGL_VERDIN_IMX95_DISPLAY=n`;
 (`tools/cts/deps-env.sh --build DEQP_WORK --board verdin_imx95`), the tree's
 images `tools/cts/imx95-deqp-images.sh` (`tools/cts/README.md`, section 5).
 
-Memory (2026-11-21, rows T6S1R08, T6S4R01 and T6S1R06 of
-`mali-gles2-tree.txt`, built with `-DYAKOGL_WERROR=ON`): the RAM footprint
-(the AArch64 header's `image_size`) is 200,294,400 bytes (191.0 MiB) of the
-256 MiB at 0xd0000000 (`verdin_imx95_mimx9596_a55.dts`, `zephyr,sram`), so
-the image ends at 0xdbf04000 and leaves 65 MiB: the T6's image (about
-183 MiB) plus the 8800 KiB of window memory. `zephyr.bin` is 12,645,672
-bytes, the same for every row (the whole package is linked; only the filter
-string differs). The layout as configured holds it; nothing was moved.
+Memory: the image has the 512 MiB at 0xd0000000 that the board's
+devicetree gives as `zephyr,sram`
+(`driver/boards/toradex/verdin_imx95/verdin_imx95_mimx9596_a55.dts`). It
+holds what the T6's image holds plus the 8800 KiB of window memory; the
+linker's memory table, printed at the end of each build, shows how much it
+takes. `zephyr.bin` is the same size for every row (the whole package is
+linked; only the filter string differs).
 
 **Multisample overlay (`msaa-fbo.conf`).** `deqp/msaa-fbo.conf` sets `CONFIG_YAKOGL_MSAA_FBO=y`, which turns on the yakogl `msaa-fbo` cargo feature (ES 3.0 multisample renderbuffers, `docs/notes/es3-msaa-renderbuffers.md`) in this image. It is opt-in and host-tested only, so no board file selects it. Build with `west build ... -- -DEXTRA_CONF_FILE=msaa-fbo.conf` (several files: `-DEXTRA_CONF_FILE="a.conf;msaa-fbo.conf"`). A back end reports `GL_MAX_SAMPLES` 4 only when its capability is gated on under `msaa-fbo`; without the option every back end reports no multisample FBOs. On the Pi 4 (V3D 4.2) the option works as on the other back ends: the V3D back end (`src/v3d/backend.rs`) reports `GL_MAX_SAMPLES` 4 and draws 4x FBOs, host-tested (`tests/es3_msaa_v3d.rs`) and not yet checked on a board; the V3D 7.1 table of the Pi 5 reports 0 either way. The Verdin i.MX8MP is away, so i.MX8MP / GC7000UL board runs are done on the Armadillo-X2 (same SoC and GPU); a record of such a run must say it was measured on the X2.
