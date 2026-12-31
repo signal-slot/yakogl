@@ -21,8 +21,9 @@
 //! `MKVEC.v2i16` (a constant first) or `U16_TO_U32` (a load's lane and 0.0) as
 //! the operation's operand. `f2i_seq` and `f2i_dead` are byte-equal since the
 //! walk builds nothing for a dead value (`nir_fs.rs` `ir_live`: the sequence's
-//! first operand, the dead `int d` and global `a`). Every other reference is
-//! refused, so its test is `#[ignore]`d. `contract` checks every
+//! first operand, the dead `int d` and global `a`). `ck_rnd_other` and `lz_rnd`
+//! are byte-equal on the shader NIR path only ([`SNIR_LOWERED`]); the old walks
+//! refuse them, so there their tests are `#[ignore]`d. `contract` checks every
 //! `deqp_mixcol_*` reference on disk (`mali_ref::assert_contract`): [`LOWERED`]
 //! and [`MATCHED`] stay byte-equal, [`DIFFERS`] keeps compiling, and every
 //! other one compiles or is refused as a gap, never a back-end defect or a
@@ -89,6 +90,12 @@ const MATCHED: &[&str] = &[
 /// The references that compile with other words than Mesa's (none since
 /// plan #336's negzero-fold16 made `f2i_dead` byte-equal).
 const DIFFERS: &[&str] = &[];
+
+/// Byte-equal on the shader NIR path only; the old walks refuse them.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &["ck_rnd_other", "lz_rnd"];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
 
 #[test]
 fn mixcol_hp_scale() {
@@ -168,7 +175,7 @@ fn mixcol_ck_sum() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn mixcol_ck_rnd_other() {
     mali_ref::assert_matches("deqp_mixcol_ck_rnd_other");
 }
@@ -179,7 +186,7 @@ fn mixcol_lz_scale() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn mixcol_lz_rnd() {
     mali_ref::assert_matches("deqp_mixcol_lz_rnd");
 }
@@ -192,5 +199,5 @@ fn mixcol_lz_rnd_other() {
 /// The contract of every `deqp_mixcol_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_mixcol_", &[LOWERED, MATCHED].concat(), DIFFERS);
+    mali_ref::assert_contract("deqp_mixcol_", &[LOWERED, MATCHED, SNIR_LOWERED].concat(), DIFFERS);
 }

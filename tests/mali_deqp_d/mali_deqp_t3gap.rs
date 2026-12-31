@@ -19,9 +19,9 @@
 //! (`mali_ref::assert_contract_with`): each of [`DIFFERS`] keeps compiling,
 //! and every other one compiles or is refused as a gap, never a back-end
 //! defect or a panic. A reference that gets better (byte-equal now, or
-//! compiling where it was refused) is printed, not a failure; the step that
-//! makes one byte-equal lists it in [`MATCHED`] and drops its test's
-//! `#[ignore]` in the same commit.
+//! compiling where it was refused) is printed, not a failure. The shader NIR
+//! path gives Mesa's words for all four ([`MATCHED`]); their tests are
+//! `#[ignore]`d on the old walks only.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_d mali_deqp_t3gap::
@@ -30,12 +30,23 @@
 use crate::mali_ref;
 
 /// The references the compiler makes byte-equal, without the
-/// `deqp_t3gap_` prefix.
+/// `deqp_t3gap_` prefix: all four on the shader NIR path only.
+#[cfg(mali_snir)]
+const MATCHED: &[&str] = &[
+    "vsunif_array_member_dynidx",
+    "vsunif_nested_struct_array_dynidx",
+    "vsunif_struct_array_dynidx",
+    "mixprec2_rnd_tex145",
+];
+#[cfg(not(mali_snir))]
 const MATCHED: &[&str] = &[];
 
-/// The references that compile with other words than Mesa's.
+/// The references the old walks compile with other words than Mesa's.
+#[cfg(not(mali_snir))]
 const DIFFERS: &[&str] =
     &["vsunif_array_member_dynidx", "vsunif_nested_struct_array_dynidx", "vsunif_struct_array_dynidx"];
+#[cfg(mali_snir)]
+const DIFFERS: &[&str] = &[];
 
 fn reference(name: &str) -> mali_ref::Reference {
     mali_ref::Reference::load(&format!("deqp_t3gap_{name}"))
@@ -60,40 +71,51 @@ fn contract() {
     });
 }
 
-/// Compiles. `vs.varying` is 29 words both; the first differing instruction
-/// is `[0]`: Mesa starts with `MOV.i32 r0, 0x0` and `ICMP_OR.s32.lt.m1` on
-/// the index uniform before the attribute load, ours loads first and builds
-/// an `ICMP_OR.u32.eq.m1` / `CSEL.u32.eq` select tree (step V3).
+/// The old walks compile it: `vs.varying` is 29 words both, the first
+/// differing instruction is `[1]`, where they build an `ICMP_OR.u32.eq.m1` /
+/// `CSEL.u32.eq` select tree against Mesa's `ICMP_OR.s32.lt.m1` one (step V3).
 #[test]
-#[ignore = "compiles but differs: vs.varying instruction 0 (Mesa's ICMP_OR.s32.lt.m1 select tree order against our ICMP_OR.u32.eq / CSEL tree; step V3)"]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "compiles but differs: vs.varying instruction 1 (Mesa's ICMP_OR.s32.lt.m1 select tree order against our ICMP_OR.u32.eq / CSEL tree; step V3)"
+)]
 fn vsunif_array_member_dynidx() {
     assert_matches("vsunif_array_member_dynidx");
 }
 
-/// Compiles, and `vs.position` is 24 words ours against Mesa's 70: Mesa keeps
+/// On the old walks `vs.position` is 24 words against Mesa's 70: Mesa keeps
 /// the nested struct array in thread-local storage (`STORE.*
 /// thread_local_pointer`, step V4's mechanism); ours is a different
 /// 24-word sequence.
 #[test]
-#[ignore = "compiles but differs: vs.position 24 words ours, 70 Mesa's (Mesa's thread-local storage of the nested struct array; step V4)"]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "compiles but differs: vs.position 24 words ours, 70 Mesa's (Mesa's thread-local storage of the nested struct array; step V4)"
+)]
 fn vsunif_nested_struct_array_dynidx() {
     assert_matches("vsunif_nested_struct_array_dynidx");
 }
 
-/// Compiles. `vs.varying` is 38 words both; the first differing instruction
-/// is `[0]`, the same select-tree order as `array_member_dynidx` (step V3).
+/// On the old walks `vs.varying` is 38 words both; the first differing
+/// instruction is `[1]`, the same select-tree order as `array_member_dynidx` (step V3).
 #[test]
-#[ignore = "compiles but differs: vs.varying instruction 0 (Mesa's ICMP_OR.s32.lt.m1 select tree order against our ICMP_OR.u32.eq / CSEL tree; step V3)"]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "compiles but differs: vs.varying instruction 1 (Mesa's ICMP_OR.s32.lt.m1 select tree order against our ICMP_OR.u32.eq / CSEL tree; step V3)"
+)]
 fn vsunif_struct_array_dynidx() {
     assert_matches("vsunif_struct_array_dynidx");
 }
 
-/// Refused as a gap, the mixed-precision text: a 32-bit `Fneg` operand of the fp32 product at
+/// The old walks refuse it as a gap, the mixed-precision text: a 32-bit `Fneg` operand of the fp32 product at
 /// the return site (`mali-mixprec2-lowering.md` M2-3; `random.texture.fragment.145`
 /// has no `.qpa` of the tip's host measure in the tree, so the source is the
 /// null-target `deqp-gles2` run of `docs/notes/mali-train3-refs.md`).
 #[test]
-#[ignore = "refused: a fragment shader that mixes highp and mediump or lowp float values (M2-3, the Fneg operand)"]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "refused: a fragment shader that mixes highp and mediump or lowp float values (M2-3, the Fneg operand)"
+)]
 fn mixprec2_rnd_tex145() {
     assert_matches("mixprec2_rnd_tex145");
 }

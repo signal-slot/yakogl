@@ -8,8 +8,9 @@
 //! `lower-fsunif-old` takes `mul_mat2_float`, `mul_vec2_mat2` and
 //! `sub_lp_mat2_float` (byte-equal: a uniform `mat2` column takes the column
 //! path of a varying one, `nir_fs.rs` `column_lanes`, and a uniform half is
-//! a leaf of a lane's scalar chain, `scalar_pair`). The others are
-//! `#[ignore]`d. `contract` checks every `deqp_mpunif_*` reference on disk
+//! a leaf of a lane's scalar chain, `scalar_pair`). The others are byte-equal
+//! on the shader NIR path only ([`SNIR_LOWERED`]); the old walks refuse them,
+//! so there their tests are `#[ignore]`d. `contract` checks every `deqp_mpunif_*` reference on disk
 //! (`mali_ref::assert_contract`): each of [`MATCHED`] stays byte-equal, and
 //! every other one compiles or is refused as a gap, never a back-end defect or
 //! a panic.
@@ -50,10 +51,17 @@ use crate::mali_ref;
 /// lower-fsunif-old.
 const MATCHED: &[&str] = &["mul_mat2_float", "mul_vec2_mat2", "sub_lp_mat2_float"];
 
+/// Byte-equal on the shader NIR path only; the old walks refuse them.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] =
+    &["mul_mat4_mat4", "mul_dyn_mat2", "muas_dyn_mat2", "div_lp_mat4_float", "cmult_dyn_lp_mat4"];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
+
 /// The contract of every `deqp_mpunif_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_mpunif_", MATCHED, &[]);
+    mali_ref::assert_contract("deqp_mpunif_", &[MATCHED, SNIR_LOWERED].concat(), &[]);
 }
 
 /// mediump `mat2` uniform times a varying `float`; stands for `mul.uniform_{mediump,lowp}_mat2_float_fragment`, `sub.uniform_lowp_mat2_float` family (mat2 half pair times a varying float) (2 cases).
@@ -70,35 +78,35 @@ fn mul_vec2_mat2() {
 
 /// varying `mat4` times a `mat4` uniform; stands for `mul.uniform_{mediump,lowp}_mat4_mat4_fragment` (2 cases).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn mul_mat4_mat4() {
     mali_ref::assert_matches("deqp_mpunif_mul_mat4_mat4");
 }
 
 /// varying `mat2` times a `mat2` uniform; stands for `mul.dynamic_{mediump,lowp}_mat2_mat2_fragment` (2 cases).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn mul_dyn_mat2() {
     mali_ref::assert_matches("deqp_mpunif_mul_dyn_mat2");
 }
 
 /// `res *= u_in1` with a `mat2` uniform; stands for `mul_assign.dynamic_{mediump,lowp}_mat2_fragment` (2 cases).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn muas_dyn_mat2() {
     mali_ref::assert_matches("deqp_mpunif_muas_dyn_mat2");
 }
 
 /// lowp `mat4` uniform divided by a `float` uniform; stands for `div.uniform_lowp_mat4_float_fragment` (1 case).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn div_lp_mat4_float() {
     mali_ref::assert_matches("deqp_mpunif_div_lp_mat4_float");
 }
 
 /// `matrixCompMult` of a varying and a `mat4` uniform, lowp; stands for `matrixcompmult.dynamic_lowp_mat4_mat4_fragment` (1 case).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn cmult_dyn_lp_mat4() {
     mali_ref::assert_matches("deqp_mpunif_cmult_dyn_lp_mat4");
 }

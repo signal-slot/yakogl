@@ -4,8 +4,9 @@
 //! 26.2.1 words of the dEQP-GLES2 loop shapes, `docs/notes/mali-deqp-loops.md`
 //! section 5) against the Mali online compiler, through `tests/mali_ref`.
 //!
-//! A reference still refused is ignored; the lowering removes the
-//! `ignore`. `contract` checks every `deqp_loops_*` reference on disk
+//! A test only the old walks fail is ignored under `cfg(not(mali_snir))`,
+//! and [`SNIR_LOWERED`] holds its reference on the shader NIR path.
+//! `contract` checks every `deqp_loops_*` reference on disk
 //! (`mali_ref::assert_contract`): each compiles or is refused as a gap,
 //! never a back-end defect or a panic. The counted vertex loops
 //! (`vs_for_const`, `vs_while_const`, `vs_dowhile_const`) are byte-equal
@@ -18,9 +19,10 @@
 //! `vs_dowhile_uni` and `vs_float_uni` (spike-vsloop-rest: `res` carried
 //! as 16-bit pairs in the varying program).
 //! A kept-loop reference carries the pass counter in its words, which the
-//! shared compare does not edit: its lowering compares it with `CapEdit` in
-//! `src/shaderc/online/mali/tests.rs` and turns its test here into a compile
-//! check (note section 5).
+//! shared compare leaves out on the shader NIR path only
+//! (`mali_ref::differences_but_cap`): the tests of the kept loops here are
+//! compile checks, their words compared with `CapEdit` in
+//! `src/shaderc/online/mali/tests.rs` (note section 5).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_d mali_deqp_loops::
@@ -96,7 +98,10 @@ fn fs_for_uni() {
 }
 
 #[test]
-#[ignore = "differs: no loop since the array rule (`guessed_trips`), the words of its constant-bound twin (`fs_idx_dyn_is_its_constant_bound_twin`), whose sum Mesa fuses into three FMA.v2f16 and ours does not (#367 lower-fma)"]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "differs: no loop since the array rule (`guessed_trips`), the words of its constant-bound twin (`fs_idx_dyn_is_its_constant_bound_twin`), whose sum Mesa fuses into three FMA.v2f16 and ours does not (#367 lower-fma)"
+)]
 fn fs_idx_dyn() {
     mali_ref::assert_matches("deqp_loops_fs_idx_dyn");
 }
@@ -158,7 +163,7 @@ fn fs_uncond_break() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "compiles, not Mesa's, on the old walks")]
 fn fs_vec_dyn() {
     mali_ref::assert_matches("deqp_loops_fs_vec_dyn");
 }
@@ -268,8 +273,15 @@ fn compiles(name: &str) {
     }
 }
 
+/// Byte-equal on the shader NIR path only, the kept loop's pass counter left
+/// out; the old walks compile other words.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &["deqp_loops_fs_idx_dyn", "deqp_loops_fs_vec_dyn"];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
+
 /// The contract of every `deqp_loops_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_loops_", &[], &[]);
+    mali_ref::assert_contract("deqp_loops_", SNIR_LOWERED, &[]);
 }

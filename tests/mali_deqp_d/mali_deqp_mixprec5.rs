@@ -24,8 +24,9 @@
 //! ```
 //!
 //! `lt_vec3`, `length_vec3`, `mulasg_vec3_float`, `div_vec2_float` and
-//! `mod_vec2_float` are byte-equal ([`MATCHED`]). Every other reference is
-//! refused, so its test is `#[ignore]`d. `contract` checks every
+//! `mod_vec2_float` are byte-equal ([`MATCHED`]). `refract_vec2` is byte-equal
+//! on the shader NIR path only ([`SNIR_LOWERED`]); the old walks refuse it, so
+//! there its test is `#[ignore]`d. `contract` checks every
 //! `deqp_mixprec5_*` reference on disk (`mali_ref::assert_contract`):
 //! [`MATCHED`] stays byte-equal, and every other one compiles or is refused as
 //! a gap, never a back-end defect or a panic. The lowering that lifts one
@@ -49,6 +50,12 @@ use crate::mali_ref;
 /// factor, `FMA.f32 r1, r0.neg, r4^, r1^`, nir_fs.rs `walk_nodes`).
 const MATCHED: &[&str] = &["lt_vec3", "mulasg_vec3_float", "div_vec2_float", "length_vec3", "mod_vec2_float"];
 
+/// Byte-equal on the shader NIR path only; the old walks refuse it.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &["refract_vec2"];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
+
 #[test]
 fn mulasg_vec3_float() {
     mali_ref::assert_matches("deqp_mixprec5_mulasg_vec3_float");
@@ -60,7 +67,7 @@ fn div_vec2_float() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn refract_vec2() {
     mali_ref::assert_matches("deqp_mixprec5_refract_vec2");
 }
@@ -83,5 +90,5 @@ fn lt_vec3() {
 /// The contract of every `deqp_mixprec5_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_mixprec5_", MATCHED, &[]);
+    mali_ref::assert_contract("deqp_mixprec5_", &[MATCHED, SNIR_LOWERED].concat(), &[]);
 }

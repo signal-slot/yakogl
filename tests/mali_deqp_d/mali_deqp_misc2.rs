@@ -35,7 +35,10 @@
 //!
 //! `invariant_posonly`, `invariant_cse`, `algebraic_random46` and both
 //! `attrnum_*` compile (byte-equal; `misc2_invariant_cse_vertex` compares `invariant_cse`'s
-//! vertex shader beside a plain fragment shader); each other test is ignored.
+//! vertex shader beside a plain fragment shader), and so do `rebalance_funcsum_fs`,
+//! `rebalance_invariant` and `rebalance_random_vs`. `rebalance_random_fs` and
+//! `algebraic_random13` are byte-equal on the shader NIR path only
+//! ([`SNIR_LOWERED`]); their tests are ignored on the old walks.
 //! `contract` checks every `deqp_misc2_*` reference on disk
 //! (`mali_ref::assert_contract`): each of [`MATCHED`] stays byte-equal and
 //! every other one compiles or is refused as a gap, never a back-end defect or
@@ -74,7 +77,7 @@ fn misc2_rebalance_invariant() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn misc2_rebalance_random_fs() {
     mali_ref::assert_matches("deqp_misc2_rebalance_random_fs");
 }
@@ -85,7 +88,7 @@ fn misc2_rebalance_random_vs() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn misc2_algebraic_random13() {
     mali_ref::assert_matches("deqp_misc2_algebraic_random13");
 }
@@ -138,8 +141,14 @@ const MATCHED: &[&str] = &[
     "deqp_misc2_attrnum_dead_attrs",
 ];
 
+/// Byte-equal on the shader NIR path only; the old walks refuse them.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &["deqp_misc2_rebalance_random_fs", "deqp_misc2_algebraic_random13"];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
+
 /// The contract of every `deqp_misc2_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_misc2_", MATCHED, &[]);
+    mali_ref::assert_contract("deqp_misc2_", &[MATCHED, SNIR_LOWERED].concat(), &[]);
 }

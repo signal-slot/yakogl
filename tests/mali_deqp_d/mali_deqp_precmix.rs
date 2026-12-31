@@ -18,12 +18,12 @@
 //! ```
 //!
 //! No varying-load case (the 50 board refusals) is first-refused by that
-//! text on the host any more. The reference's test is `#[ignore]`d. `contract`
+//! text on the host any more. The reference is byte-equal on the shader NIR path; its test is
+//! `#[ignore]`d on the old walks. `contract`
 //! checks every `deqp_precmix_*` reference on disk
 //! (`mali_ref::assert_contract`): each of [`MATCHED`] stays byte-equal and
 //! every other one compiles or is refused as a gap, never a back-end defect or
-//! a panic. The lowering that lifts it removes the `ignore` and adds it to
-//! [`MATCHED`] in the same commit.
+//! a panic. The old walks' [`MATCHED`] is empty.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_d mali_deqp_precmix::
@@ -31,7 +31,10 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 use crate::mali_ref;
 
-/// The references byte-equal now: none yet.
+/// The references byte-equal now: `rnd_cond97`, on the shader NIR path only.
+#[cfg(mali_snir)]
+const MATCHED: &[&str] = &["rnd_cond97"];
+#[cfg(not(mali_snir))]
 const MATCHED: &[&str] = &[];
 
 /// The contract of every `deqp_precmix_*` reference (`mali_ref::assert_contract`).
@@ -41,7 +44,7 @@ fn contract() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn rnd_cond97() {
     mali_ref::assert_matches("deqp_precmix_rnd_cond97");
 }

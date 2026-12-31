@@ -13,7 +13,8 @@
 //! - `tf51` `random.trigonometric.fragment.51`: `asin(gl_FragColor - vec4(c, -8, b, a))`
 //! - `af76` `random.all_features.fragment.76`: `asin(vec4(-1.5, k, -2, j) - f)`
 //!
-//! lower.rs `full_width_args` now keeps the class of a transcendental of a
+//! The shader NIR path compiles all four byte-equal. What follows is the old
+//! walks': lower.rs `full_width_args` now keeps the class of a transcendental of a
 //! value that varies (`Lower::varies_through`): Mesa reads it as the value of
 //! its own tree (tv23: the `fsin` of each lane of `F16_TO_F32 u5.w1.h0` at
 //! fp32, then `asin` at fp32, no rounding between them). The two vertex
@@ -50,13 +51,23 @@ const PINS: &[(&str, &str)] = &[
     ("deqp_precunknown_af76", "arithmetic other than +, -, *"),
 ];
 
+/// Byte-equal on the shader NIR path only; the old walks refuse them ([`PINS`]).
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &["deqp_precunknown_av87", "deqp_precunknown_tf51", "deqp_precunknown_af76"];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
+
 /// Every pin holds, and every reference on disk compiles or is refused as a
 /// gap, never a back-end defect or a panic.
 #[test]
 fn pins_and_contract() {
-    let moved: Vec<String> = PINS.iter().filter_map(|&(n, t)| mali_ref::refusal_change(n, t)).collect();
+    let moved: Vec<String> = PINS
+        .iter()
+        .filter(|p| !SNIR_LOWERED.contains(&p.0))
+        .filter_map(|&(n, t)| mali_ref::refusal_change(n, t))
+        .collect();
     assert!(moved.is_empty(), "{}", moved.join("\n"));
-    mali_ref::assert_contract("deqp_precunknown_", &[], &[]);
+    mali_ref::assert_contract("deqp_precunknown_", SNIR_LOWERED, &[]);
 }
 
 /// `asin(sin(d))` of a mediump uniform vec4 into a mediump varying.
@@ -67,21 +78,21 @@ fn trigonometric_vertex_23() {
 
 /// `asin(exp2(y).zwyx)` of a mediump uniform vec4.
 #[test]
-#[ignore = "refused as a gap; pinned by pins_and_contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; pinned by pins_and_contract")]
 fn all_features_vertex_87() {
     mali_ref::assert_matches("deqp_precunknown_av87");
 }
 
 /// `asin` of a vector difference with three constant lanes.
 #[test]
-#[ignore = "refused as a gap; pinned by pins_and_contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; pinned by pins_and_contract")]
 fn trigonometric_fragment_51() {
     mali_ref::assert_matches("deqp_precunknown_tf51");
 }
 
 /// `asin` of a vector difference with three constant lanes, in an `if`.
 #[test]
-#[ignore = "refused as a gap; pinned by pins_and_contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; pinned by pins_and_contract")]
 fn all_features_fragment_76() {
     mali_ref::assert_matches("deqp_precunknown_af76");
 }

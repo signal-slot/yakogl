@@ -19,7 +19,8 @@
 //! (plan #494 item fix-tex-arrayelem, cause TA1; the `uapi_*` pairs that read
 //! one meet the compare harness's colour first), drawn the same way.
 //!
-//! A reference the compiler refuses is `#[ignore]`d. `contract` checks every
+//! A reference the old walks alone refuse is `#[ignore]`d on them and listed in
+//! [`SNIR_LOWERED`] ([`ARITH_SNIR_LOWERED`]). `contract` checks every
 //! `deqp_texcoord_*` reference on disk (`mali_ref::assert_contract`): each of
 //! [`LOWERED`] stays byte-equal, each of [`DIFFERS`] (compiles with other words
 //! than Mesa's) keeps compiling, and every other one compiles or is refused as
@@ -75,6 +76,18 @@ const LOWERED: &[&str] = &[
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
+
+/// Byte-equal on the shader NIR path only; the old walks refuse them.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &[
+    "uapi_array_in_struct",
+    "uapi_struct_cube",
+    "uapi_struct_cube_both",
+    "uapi_struct_in_array",
+    "uapi_unused_cube_elem",
+];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -186,35 +199,35 @@ fn ta1_2d_two_arrays() {
 
 /// `uniform_api`'s compare harness over a struct of `sampler2D`, `samplerCube` and arrays of both, every look-up at `vec2(0.0)` / `vec3(0.0)`: Mesa computes the constant cube sequence once and every cube look-up reads it (`uniform_api.info_query.array_in_struct.sampler2D_samplerCube_fragment`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn uapi_array_in_struct() {
     mali_ref::assert_matches("deqp_texcoord_uapi_array_in_struct");
 }
 
 /// The compare harness over `struct { sampler2D m0; samplerCube m1; }`: one 2D look-up at `vec2(0.0)`, one cube look-up at `vec3(0.0)` (`uniform_api.info_query.basic_struct.sampler2D_samplerCube_fragment`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn uapi_struct_cube() {
     mali_ref::assert_matches("deqp_texcoord_uapi_struct_cube");
 }
 
 /// `uapi_struct_cube` with the same look-ups in the vertex shader too (`..._both`; the fragment shader reads the vertex result through `v_vtxOut`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn uapi_struct_cube_both() {
     mali_ref::assert_matches("deqp_texcoord_uapi_struct_cube_both");
 }
 
 /// The compare harness over `structType u_var[3]`, a 2D and a cube look-up per element (`uniform_api.info_query.struct_in_array.sampler2D_samplerCube_fragment`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn uapi_struct_in_array() {
     mali_ref::assert_matches("deqp_texcoord_uapi_struct_in_array");
 }
 
 /// The compare harness reading `u_var.m0` and the cube array element `u_var.m3[1]` only (`uniform_api.info_query.unused_uniforms.sampler2D_samplerCube_fragment`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn uapi_unused_cube_elem() {
     mali_ref::assert_matches("deqp_texcoord_uapi_unused_cube_elem");
 }
@@ -257,6 +270,12 @@ fn texcube_lane_contract() {
 /// `cube_wide_lane`).
 const ARITH_LOWERED: &[&str] = &["51", "52", "111", "129", "allf11"];
 
+/// The `deqp_texcube_arith_*` byte-equal on the shader NIR path only.
+#[cfg(mali_snir)]
+const ARITH_SNIR_LOWERED: &[&str] = &["62"];
+#[cfg(not(mali_snir))]
+const ARITH_SNIR_LOWERED: &[&str] = &[];
+
 /// `textureCube(a, vec3(c, d, c) - b)` of `c = g - f` (two uniforms), a
 /// float varying and a vec3 varying: one `FADD.v2f16` of the uniforms'
 /// difference, the pair `(c, d) - b.xy` of two `MKVEC.v2i16`, z `c - b.z`
@@ -277,11 +296,11 @@ fn texcube_arith_52() {
 
 /// `textureCube(l, vec3(-1, k, j) - vec3(m, -1.25, j), float(true) -
 /// float(m))` of an int uniform `j`: Mesa folds `float(j) - float(j)` to 0
-/// and keeps `k + 1.25` fp32 (`FADD_IMM.f32`); the walk keeps the int
-/// uniform's difference as an fp32 lane minus a widened fp16 negation, so
-/// the direction stays refused (`shaders.random.texture.fragment.62`).
+/// and keeps `k + 1.25` fp32 (`FADD_IMM.f32`); the old walks keep the int
+/// uniform's difference as an fp32 lane minus a widened fp16 negation and
+/// refuse the direction (`shaders.random.texture.fragment.62`).
 #[test]
-#[ignore = "refused as a gap; checked by texcube_arith_contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by texcube_arith_contract")]
 fn texcube_arith_62() {
     mali_ref::assert_matches("deqp_texcube_arith_62");
 }
@@ -314,7 +333,7 @@ fn texcube_arith_allf11() {
 /// (`mali_ref::assert_contract`).
 #[test]
 fn texcube_arith_contract() {
-    mali_ref::assert_contract("deqp_texcube_arith_", ARITH_LOWERED, &[]);
+    mali_ref::assert_contract("deqp_texcube_arith_", &[ARITH_LOWERED, ARITH_SNIR_LOWERED].concat(), &[]);
 }
 
 /// The words of `region` in an expect.json, or None when the region is
@@ -372,5 +391,5 @@ fn references_parse() {
 /// The contract of every `deqp_texcoord_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_texcoord_", LOWERED, DIFFERS);
+    mali_ref::assert_contract("deqp_texcoord_", &[LOWERED, SNIR_LOWERED].concat(), DIFFERS);
 }

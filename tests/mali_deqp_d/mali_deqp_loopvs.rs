@@ -5,8 +5,8 @@
 //! `docs/notes/mali-deqp-loopvs.md`) against the Mali online compiler: the
 //! vertex-shader loop cases first refused with "Valhall: a loop in a vertex
 //! shader is not lowered yet" whose Mesa program no earlier reference draws.
-//! Both are refused, so each is `#[ignore]`d; a lowering removes the
-//! `#[ignore]`. `contract` checks every `deqp_loopvs_*` reference on disk
+//! Both are byte-equal on the shader NIR path ([`SNIR_LOWERED`]); the old
+//! walks compile other words, so there each is `#[ignore]`d. `contract` checks every `deqp_loopvs_*` reference on disk
 //! (`mali_ref::assert_contract`): every one compiles or is refused as a gap,
 //! never a back-end defect or a panic.
 //!
@@ -42,20 +42,27 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 use crate::mali_ref;
 
+/// Byte-equal on the shader NIR path only, the kept loops' pass counters left
+/// out; the old walks compile other words.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &["do_uni_nested_tricky_dataflow_2", "wh_uni_nested_tricky_dataflow_2"];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
+
 /// The contract of every `deqp_loopvs_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_loopvs_", &[], &[]);
+    mali_ref::assert_contract("deqp_loopvs_", SNIR_LOWERED, &[]);
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "compiles, not Mesa's, on the old walks")]
 fn do_uni_nested_tricky_dataflow_2() {
     mali_ref::assert_matches("deqp_loopvs_do_uni_nested_tricky_dataflow_2");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "compiles, not Mesa's, on the old walks")]
 fn wh_uni_nested_tricky_dataflow_2() {
     mali_ref::assert_matches("deqp_loopvs_wh_uni_nested_tricky_dataflow_2");
 }

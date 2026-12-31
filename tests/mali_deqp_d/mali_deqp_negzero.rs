@@ -36,7 +36,8 @@
 //! chains of any depth, folds `float()` of int and bool literals and reads a
 //! local's reaching store in `main`'s block), and so does `mainplain_fs` since
 //! the walk leaves out the dead values whose arithmetic it refused (`nir_fs.rs`
-//! `ir_live`). The others are ignored; none stops at the -0.0 rule (the rule
+//! `ir_live`). The others are byte-equal on the shader NIR path only
+//! ([`SNIR_LOWERED`]) and ignored on the old walks; there none stops at the -0.0 rule (the rule
 //! folds `sqrt`, `inversesqrt`, `exp2`, `log2`, `sin` and `cos` of constants
 //! through `mesa_fold`, so `mainbuiltin_fs`'s `log2(float(18.625))` and
 //! `sqrt(float(6))` are known not to be -0.0); they stop at arithmetic after
@@ -53,7 +54,7 @@
 use crate::mali_ref;
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn negzero_constglobal_fs() {
     mali_ref::assert_matches("deqp_negzero_constglobal_fs");
 }
@@ -69,19 +70,19 @@ fn negzero_constglobal_vs() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn negzero_mainbuiltin_vs() {
     mali_ref::assert_matches("deqp_negzero_mainbuiltin_vs");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn negzero_mainbuiltin_fs() {
     mali_ref::assert_matches("deqp_negzero_mainbuiltin_fs");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "compiles, not Mesa's, on the old walks")]
 fn negzero_mainplain_vs() {
     mali_ref::assert_matches("deqp_negzero_mainplain_vs");
 }
@@ -92,13 +93,13 @@ fn negzero_mainplain_fs() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn negzero_array_inout_fs() {
     mali_ref::assert_matches("deqp_negzero_array_inout_fs");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn negzero_array_inout_vs() {
     mali_ref::assert_matches("deqp_negzero_array_inout_vs");
 }
@@ -151,8 +152,22 @@ const MATCHED: &[&str] = &[
     "deqp_negzero_mainplain_fs",
 ];
 
+/// Byte-equal on the shader NIR path only; the old walks refuse them or
+/// compile other words.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &[
+    "deqp_negzero_constglobal_fs",
+    "deqp_negzero_mainbuiltin_vs",
+    "deqp_negzero_mainbuiltin_fs",
+    "deqp_negzero_mainplain_vs",
+    "deqp_negzero_array_inout_fs",
+    "deqp_negzero_array_inout_vs",
+];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
+
 /// The contract of every `deqp_negzero_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_negzero_", MATCHED, &[]);
+    mali_ref::assert_contract("deqp_negzero_", &[MATCHED, SNIR_LOWERED].concat(), &[]);
 }
