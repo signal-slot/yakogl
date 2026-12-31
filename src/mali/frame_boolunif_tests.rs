@@ -213,10 +213,10 @@ fn the_conversion_covers_a_bool_array_and_leaves_floats_alone() {
     ];
     let float = 1.0f32.to_bits();
     let words = [1, 0, 7, 0, float, 1, 1, 1, 9, 1];
-    let mut buf = [0u32; program::UNIFORM_WORDS_MAX];
+    let mut buf = None;
     let out = program::mali_uniform_words(&table, &words, &mut buf);
     assert_eq!(out, [T, 0, T, 0, float, T, T, 1, T, 1], "the word past the table is as it was");
-    let mut buf = [0u32; program::UNIFORM_WORDS_MAX];
+    let mut buf = None;
     let plain = [row(0, 1, GL_FLOAT, 1)];
     assert_eq!(program::mali_uniform_words(&plain, &words, &mut buf), words);
 }
