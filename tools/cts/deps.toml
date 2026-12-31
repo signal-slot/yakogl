@@ -243,12 +243,13 @@ sha256_from = "third_party/mesa-26.2.1/UPSTREAM:tarball-sha256"
 name = "MESA_SHIM_WORK"
 job_built = true
 path = "mesa-shim"
-marker = "mesa-shim/inst"
-note = "Mesa 26.2.1's panfrost drm-shim, built and installed by tools/mali/drm_shim_ref.sh (its build form applies tools/mali/mesa-drm-shim-g31.patch, which the Mali-G31 draws need): the work directory tools/mali/nir_refs.sh and tools/mali/deqp_ref.sh draw on. The row mali-nir-refs-v7 draws the arch-7 references again on it; without it the row is a gap, never a pass. drm_shim_ref.sh installs under DESTDIR and renames the install tree into place, so `inst` appears whole or not at all; the prefix is the final one, so the tree is built in place. A panfrost-only gallium build (a few minutes), so the gate job builds it on a machine that lacks it"
+marker = "mesa-shim/inst/yakogl-stack-fill"
+note = "Mesa 26.2.1's panfrost drm-shim, built and installed by tools/mali/drm_shim_ref.sh (its build form applies tools/mali/mesa-drm-shim-g31.patch, which the Mali-G31 draws need): the work directory tools/mali/nir_refs.sh and tools/mali/deqp_ref.sh draw on. The row mali-nir-refs-v7 draws the arch-7 references again on it; without it the row is a gap, never a pass. drm_shim_ref.sh installs under DESTDIR and renames the install tree into place, so `inst` appears whole or not at all; the prefix is the final one, so the tree is built in place. A panfrost-only gallium build (a few minutes), so the gate job builds it on a machine that lacks it. The marker is named after what the patch last gained: a change of the patch that a row needs renames it, so that a machine with the older build builds again"
 build = '''
 if [ -z "${LLVM_DIR-}" ] && [ -d /usr/lib/llvm-21 ]; then export LLVM_DIR=/usr/lib/llvm-21; fi
 rm -rf "$DEPS/mesa-shim"
 tools/mali/drm_shim_ref.sh build "$DEPS/downloads/mesa-26.2.1.tar.xz" "$DEPS/mesa-shim"
+touch "$DEPS/mesa-shim/inst/yakogl-stack-fill"
 '''
 packages.apt = [
   "bison", "flex", "meson", "ninja-build", "python3-mako", "python3-packaging", "python3-yaml", "libdrm-dev",
