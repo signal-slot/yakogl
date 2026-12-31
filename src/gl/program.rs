@@ -2915,6 +2915,7 @@ pub(super) unsafe fn link_with(c: &mut GlContext, program: GLuint, inputs: &Link
         return Err(LinkFailure::Refused(-util::ENOSPC));
     }
     draw::keep_vertex_inputs(p);
+    draw::keep_sampler_facts(p);
     p.linked = true;
     Ok(())
 }

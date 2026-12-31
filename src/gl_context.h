@@ -160,6 +160,9 @@ struct gl_shader {
 struct gl_program {
 	bool   used;
 	bool   linked;
+	/* a stage has a sampler; a sampler uniform needs a layer count (both
+	 * fixed by the link, gl/draw.rs keep_sampler_facts) */
+	bool   has_samplers, has_layered_samplers;
 	GLuint vs, fs;           /* attached shader handles */
 	/* resolved wiring after link (coeff/attrib/uniform layout) */
 	struct shc_shader rvs, rfs;

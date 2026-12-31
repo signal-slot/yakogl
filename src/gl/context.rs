@@ -753,6 +753,12 @@ impl GlVertexInput {
 pub struct GlProgram {
     pub used: bool,
     pub linked: bool,
+    /// Does a stage of the linked program have a sampler, and does a sampler
+    /// uniform need its texture's layer count (a 3D or 2D array sampler)?
+    /// Fixed by a link that succeeds (`gl::draw` `keep_sampler_facts`); a
+    /// draw leaves the sampler work out where they say no.
+    pub has_samplers: bool,
+    pub has_layered_samplers: bool,
     pub vs: GLuint,
     pub fs: GLuint,
     /// Resolved wiring after link (coeff/attrib/uniform layout).

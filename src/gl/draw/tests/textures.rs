@@ -870,6 +870,7 @@ fn the_gc7000_vertex_stage_carries_up_to_sixteen_samplers() {
             for k in 0..16u8 {
                 p.vs_sampler_unit[k as usize] = k;
             }
+            keep_sampler_facts(p); /* the program linked without one */
         }
         let d = draw_tri(&gl).draw;
         assert_eq!(d.num_vs_textures, n, "{n} vertex samplers");

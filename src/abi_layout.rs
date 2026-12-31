@@ -556,6 +556,8 @@ const _: () = assert!(offset_of!(crate::gl::context::GlShader, compiled_shader) 
 #[cfg(feature = "gpu-mali")] const _: () = assert!(size_of::<crate::gl::context::GlProgram>() == 3736);
 const _: () = assert!(offset_of!(crate::gl::context::GlProgram, used) == 0);
 const _: () = assert!(offset_of!(crate::gl::context::GlProgram, linked) == 1);
+const _: () = assert!(offset_of!(crate::gl::context::GlProgram, has_samplers) == 2);
+const _: () = assert!(offset_of!(crate::gl::context::GlProgram, has_layered_samplers) == 3);
 const _: () = assert!(offset_of!(crate::gl::context::GlProgram, vs) == 4);
 const _: () = assert!(offset_of!(crate::gl::context::GlProgram, fs) == 8);
 const _: () = assert!(offset_of!(crate::gl::context::GlProgram, rvs) == 16);
