@@ -2562,6 +2562,31 @@ fn link_rules<'a, 'f>(
     Ok((zero, affine, consts))
 }
 
+/// The front end run on the two sources of the records `vr` and `fr`, and
+/// [`link_rules`] on what it gives. None: the scratch arena is taken.
+fn source_verdict<'f>(
+    vr: &Base,
+    fr: &Base,
+    fs: &'f ShcShader,
+    log: &mut CStrWriter,
+) -> Option<Result<(ZeroList<'f>, bool, LinkConsts), i32>> {
+    store::with_scratch(|a| {
+        let text = |t: &[u8]| core::str::from_utf8(t).ok().and_then(|s| a.alloc_str(s).ok());
+        use super::sema::Stage;
+        /* Both sources compiled, so neither can fail here short of running
+         * out of scratch -- and then the table rules still apply. */
+        let read = |stage, src: &[u8]| super::reflect::interface(a, stage, text(src)?).ok();
+        let (Some(vi), Some(fi)) = (read(Stage::Vertex, vr.source), read(Stage::Fragment, fr.source)) else {
+            return Ok((ZeroList::EMPTY, false, LinkConsts::NONE));
+        };
+        let module = |stage| {
+            let i = if stage == Stage::Vertex { &vi } else { &fi };
+            i.lowered(a).ok().map(|l| l.module)
+        };
+        link_rules(a, [&vi.reflection, &fi.reflection], [vr, fr], &module, fs, log)
+    })
+}
+
 /// [`link_online`] past the precompiled verdict: the rules decided from the
 /// two sources (the front end runs).
 fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log: &mut CStrWriter) -> i32 {
@@ -2576,23 +2601,10 @@ fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log
     /* the V3D's program link reads the two records, not the shaders */
     #[cfg(feature = "gpu-v3d")]
     let _ = vs;
+    #[cfg(feature = "gpu-mali")]
     let (vsrc, fsrc) = (vr.source, fr.source);
     let fs_copy = *fs;
-    let verdict = store::with_scratch(|a| -> Result<(ZeroList, bool, LinkConsts), i32> {
-        let text = |t: &[u8]| core::str::from_utf8(t).ok().and_then(|s| a.alloc_str(s).ok());
-        use super::sema::Stage;
-        /* Both sources compiled, so neither can fail here short of running
-         * out of scratch -- and then the table rules still apply. */
-        let read = |stage, src: &[u8]| super::reflect::interface(a, stage, text(src)?).ok();
-        let (Some(vi), Some(fi)) = (read(Stage::Vertex, vsrc), read(Stage::Fragment, fsrc)) else {
-            return Ok((ZeroList::EMPTY, false, LinkConsts::NONE));
-        };
-        let module = |stage| {
-            let i = if stage == Stage::Vertex { &vi } else { &fi };
-            i.lowered(a).ok().map(|l| l.module)
-        };
-        link_rules(a, [&vi.reflection, &fi.reflection], [vr, fr], &module, &fs_copy, log)
-    });
+    let verdict = source_verdict(vr, fr, &fs_copy, log);
     let (zero, affine, consts) = match verdict {
         Some(Ok(z)) => z,
         Some(Err(rc)) => return rc,
@@ -3343,6 +3355,11 @@ fn arch7_program(vs: &ShcShader, vr: &Base, fr: &Base, gpu: u32, fs: &mut ShcSha
 /// program's `fs`; the vertex shader's is its object's record, the one
 /// glCompileShader published (a cache hit; compiled again as the object
 /// was when the cache no longer holds it). None when neither waits.
+///
+/// A pair the link rules reject ([`link_rules`]: a varying the fragment
+/// shader uses and the vertex shader never declares) is that link error
+/// instead: the GL core asks for the vertex shader before it calls the
+/// link, and an invalid program is not a gap of this compiler.
 #[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
 #[inline(never)]
 fn awaiting_refusal(
@@ -3352,16 +3369,21 @@ fn awaiting_refusal(
     log: &mut CStrWriter,
 ) -> Option<i32> {
     let mali = |e| CompileError::BackEnd(codegen::BackEndError::Mali(e));
-    if let Ok(vs) = compile_and_publish(SHC_STAGE_VERTEX, Glsl::of(vs_text), 0, store::KeepEnd::High, log) {
-        let waits = (super::mali_codegen::codegen().awaits_program)(&vs);
+    let vs = compile_and_publish(SHC_STAGE_VERTEX, Glsl::of(vs_text), 0, store::KeepEnd::High, log).ok();
+    let awaits = super::mali_codegen::codegen().awaits_program;
+    let refused = match vs.as_ref().and_then(awaits) {
+        Some(e) => Some((SHC_STAGE_VERTEX, e)),
+        None => awaits(fs).map(|e| (SHC_STAGE_FRAGMENT, e)),
+    };
+    let link_error = match (refused, vs.as_ref().and_then(base_of), base_of(fs)) {
+        (Some(_), Some(vr), Some(fr)) => source_verdict(&vr, &fr, fs, log).and_then(Result::err),
+        _ => None,
+    };
+    if let Some(vs) = vs {
         release(&vs);
-        if let Some(e) = waits {
-            /* with `mali-shader-nir`, the shader NIR path's own refusal */
-            return Some(report(log, SHC_STAGE_VERTEX, mali(why.map_or(e, |w| w.after(e)))));
-        }
     }
-    let e = (super::mali_codegen::codegen().awaits_program)(fs)?;
-    Some(report(log, SHC_STAGE_FRAGMENT, mali(why.map_or(e, |w| w.after(e)))))
+    /* with `mali-shader-nir`, the shader NIR path's own refusal */
+    link_error.or_else(|| refused.map(|(stage, e)| report(log, stage, mali(why.map_or(e, |w| w.after(e))))))
 }
 
 /// [`online_compile_vs_linked`]'s vertex shader for the program's fragment
