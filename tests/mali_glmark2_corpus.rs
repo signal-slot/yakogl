@@ -52,7 +52,6 @@
 //! and is printed; the second command above lists it.
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table also local
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 use core::ffi::c_char;
 use std::collections::BTreeMap;

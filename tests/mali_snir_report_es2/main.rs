@@ -17,8 +17,8 @@
 //! its own, which would not keep out another module's compile or
 //! `forget_compiled`.
 //!
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir,report-es2
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,report-es2
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", mali_snir))]
 
 #[path = "../mali_ref/mod.rs"]
