@@ -2348,11 +2348,9 @@ static int case_depth(void)
 	return ok ? 0 : -1;
 }
 
-/* ---- case 53: nothing but a depth clear, for the value probe ------------ */
+/* ---- case 53: a depth clear, with and without a draw behind it ---------- */
 
-/* What to clear to, from Kconfig where there is one (the host build has not).
- * A second value is what separates "the clear was ignored" from "the surface
- * is not uniform", since those share a reading at 1.0. */
+/* What to clear to, from Kconfig where there is one (the host build has not). */
 #ifdef CONFIG_GC_GL_TEST_ZPROBE_MILLI
 #define GL_TEST_ZPROBE_DEPTH ((float)CONFIG_GC_GL_TEST_ZPROBE_MILLI / 1000.0f)
 #else
@@ -2378,10 +2376,8 @@ static int case_zprobe(void)
 	 * pass GL_LESS and a far one that should not. The colour at the centre
 	 * says whether the clear value survived.
 	 *
-	 * The case ends with a clear and no draw, so the surface is left
-	 * holding one value for GC_GL_TEST_DEPTH_VALUE to read back. That
-	 * reading therefore describes path A; there is no reading of path B,
-	 * only these checks.
+	 * The case ends with a clear and no draw (path A), so the surface is
+	 * left holding one value.
 	 */
 	struct cuv_vertex v[12];
 	GLuint prog;
@@ -2430,7 +2426,7 @@ static int case_zprobe(void)
 	ok &= expect_px("clear with a draw: near quad passes", 32, 32, 0xffff0000, 0);
 	ok &= expect_px("clear with a draw: far quad fails", 4, 4, 0xffff0000, 0);
 
-	/* leave the surface uniform for the depth-value probe (path A) */
+	/* end with a clear and no draw (path A) */
 	glClearDepthf(GL_TEST_ZPROBE_DEPTH);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 	glFinish();

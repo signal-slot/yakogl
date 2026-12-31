@@ -398,10 +398,10 @@ config GC_GL_TEST_SETTLE_SECONDS
 	  run costs its boot and its case.
 
 	  Only for the diagnostic knobs that still answer in the return time
-	  (REPORT_COUNTERS, REPORT_CHECK, DEPTH_VALUE, DEPTH_PROBE; README
-	  "Reading a run"): set it longer than the suite takes, 100 as in the
-	  README's readings, so the suite's own duration is not a second
-	  unknown in the total. It logs its duration.
+	  (REPORT_COUNTERS, REPORT_CHECK; README "Reading a run"): set it
+	  longer than the suite takes, 100 as in the README's readings, so
+	  the suite's own duration is not a second unknown in the total. It
+	  logs its duration.
 
 config GC_GL_TEST_DEADLINE_SECONDS
 	int "Seconds before the supervisor gives up on the suite"
@@ -492,52 +492,8 @@ config GC_GL_TEST_ZPROBE_MILLI
 	default 500
 	range 0 1000
 	help
-	  Case 53 clears depth to this value and does nothing else, so that
-	  GC_GL_TEST_DEPTH_VALUE can read back what the hardware stored. 500
-	  is the 0.5 that gl_test case 13's first check asks for.
-
-	  Set it to 250 to tell a code of 63 meaning "the clear value was
-	  ignored" from a code of 63 meaning "the surface is not uniform": a
-	  quarter reads back as 15 or 16, and only the first reading moves.
-
-config GC_GL_TEST_DEPTH_VALUE
-	bool "Report the value a depth clear actually stored"
-	depends on YAKOGL_VIVANTE_DEPTH_GUARD
-	help
-	  Reads the word the depth surface mostly holds after the case and
-	  holds its top six bits, so a run of case 53 -- which clears depth to
-	  0.5 and does nothing else -- says what the hardware stored.
-
-	  The code is the stored D24S8 word shifted right by 26. A value near
-	  the top of a code's range rounds either way, so each expected value
-	  spans two codes: 0.5 reads back as 31 **or** 32, 0.25 as 15 or 16,
-	  1.0 as 63 and 0.0 as 0. Reading 31 as a failure because 32 was
-	  written down would be the obvious mistake here.
-
-	  62 means the surface holds no single value: the clear did not cover
-	  it, and no stored depth can be reported. (62 is also depth
-	  0.969..0.984, which nothing in the suite clears to.)
-
-	  So 31 or 32 means the clear landed; 0 means it landed at the near end
-	  of the range instead; 63 means the clear value was ignored and the
-	  buffer still holds 1.0. 63 also stands for "the surface is not
-	  uniform", which is a different finding; to tell the two apart, build
-	  again with GC_GL_TEST_ZPROBE_MILLI=250 and see whether the code
-	  becomes 15 or 16.
-
-	  41 is the depth guard's own canary, 0xa5a5a5a5, which means the GPU
-	  wrote none of the surface -- a different fault again, and one the
-	  guard build makes readable for free.
-
-config GC_GL_TEST_DEPTH_PROBE
-	bool "Report whether the depth write stayed inside its surface"
-	depends on YAKOGL_VIVANTE_DEPTH_GUARD
-	help
-	  Reads back the canary the guard build lays down around the depth
-	  surface and puts the answer in the hold: 0 when nothing was written
-	  at all, 1 when the write stayed inside, 2..62 when it ran outside by
-	  (code - 1) * 4 KiB, 63 when there was no depth buffer. Turns "may a
-	  depth surface be linear on this part" into a reading.
+	  Case 53 ends with a depth clear to this value and no draw after it.
+	  500 is the 0.5 that gl_test case 13's first check asks for.
 
 config GC_GL_TEST_SKIP
 	string "Cases the regression set leaves out (decimal, comma separated)"

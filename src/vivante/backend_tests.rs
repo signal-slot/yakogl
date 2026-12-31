@@ -3935,9 +3935,9 @@ fn ds_key(depth: (u32, u32), stencil: (u32, u32)) -> ds_cache::DsKey {
 /// mock GPU draws nothing, so a test writes what a draw would have.
 fn ds_words(key: ds_cache::DsKey) -> &'static mut [u32] {
     let (mem, bytes) = ds_cache::memory_of(key).expect("the pair has a surface");
-    // SAFETY: the surface's CPU mapping (host memory in the rig), past the
-    // guard, `bytes` long; no kick runs while a test reads it.
-    unsafe { core::slice::from_raw_parts_mut((mem.cpu as *mut u8).add(GC_DEPTH_GUARD_BYTES) as *mut u32, bytes / 4) }
+    // SAFETY: the surface's CPU mapping (host memory in the rig),
+    // `bytes` long; no kick runs while a test reads it.
+    unsafe { core::slice::from_raw_parts_mut(mem.cpu as *mut u32, bytes / 4) }
 }
 
 /// A shared depth: two framebuffers share the depth

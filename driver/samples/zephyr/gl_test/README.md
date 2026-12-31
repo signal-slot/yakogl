@@ -138,9 +138,9 @@ failure. The image resets the SoC right after writing the record
 (`gc_sample_finish_recorded`), with `GC_GL_TEST_SETTLE_SECONDS` at its default
 0.
 
-The diagnostic knobs whose answer has no record field
-(`GC_GL_TEST_REPORT_COUNTERS`, `GC_GL_TEST_DEPTH_VALUE`,
-`GC_GL_TEST_DEPTH_PROBE`) are read by the time the board takes to come back.
+The diagnostic knob whose answer has no record field
+(`GC_GL_TEST_REPORT_COUNTERS`) is read by the time the board takes to come
+back.
 The table of hold times is in the diary named above.
 
 ### A probe can change the path it is measuring

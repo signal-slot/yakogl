@@ -348,10 +348,9 @@ pub struct Selected {
 }
 
 /// The surface for `key`, at least `w` x `h` pixels, made current: the
-/// backend's `depth` / `depth_stride` / `depth_h` mirror it (the depth-guard
-/// canary reads the buffer through them), with each of the pair's planes
-/// holding its object's latest contents: copied from the surface that had
-/// them, or to be restored from a clear value.
+/// backend's `depth` / `depth_stride` / `depth_h` mirror it, with each of
+/// the pair's planes holding its object's latest contents: copied from the
+/// surface that had them, or to be restored from a clear value.
 ///
 /// A new pair takes an empty slot, or the least recently used surface that
 /// holds no live plane and that no pending kick uses (its clear values
@@ -1410,9 +1409,6 @@ fn alloc(mem: &mut OsalGpuMem, stride: u32, rows: u32, guard: usize) -> i32 {
     }
     rc
 }
-
-/// The guard is whole pages, so an aligned block has an aligned surface.
-const _: () = assert!(super::backend::GC_DEPTH_GUARD_BYTES.is_multiple_of(SUPER_BASE_ALIGN as usize));
 
 enum Victim {
     Slot(usize),

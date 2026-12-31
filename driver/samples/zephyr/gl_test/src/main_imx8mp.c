@@ -20,9 +20,9 @@
  * which survives the SoC reset. The image resets the SoC right after the
  * record is written (gc_sample_finish_recorded), so a one-case run costs its
  * boot and the case, not a hold. Only the diagnostic knobs whose answer has
- * no record field (REPORT_COUNTERS, DEPTH_VALUE, DEPTH_PROBE,
- * REPORT_CHECK_COLOUR) still put a code in the return time
- * (gc_sample_hold_code: 70 s + CONFIG_GC_SAMPLE_HOLD_CODE_STEP s * code).
+ * no record field (REPORT_COUNTERS, REPORT_CHECK_COLOUR) still put a code in
+ * the return time (gc_sample_hold_code: 70 s +
+ * CONFIG_GC_SAMPLE_HOLD_CODE_STEP s * code).
  */
 #include <zephyr/kernel.h>
 #include <zephyr/device.h>
@@ -32,12 +32,6 @@
 #include <zephyr/sys/util.h>
 
 #include <gc_render.h>
-
-#if defined(CONFIG_YAKOGL_VIVANTE_DEPTH_GUARD)
-/* For the depth canary only; the probe lives in the backend, which is where
- * the depth allocation's shape is known. */
-#include "backend.h"
-#endif
 
 #include "gc_sample.h"
 #include "gc_result.h"
@@ -771,74 +765,6 @@ int main(void)
 	}
 #if CONFIG_GC_GL_TEST_SHOW_SECONDS > 0
 	show_picture();
-#endif
-
-#if defined(CONFIG_YAKOGL_VIVANTE_DEPTH_GUARD)
-	/*
-	 * Did the pixel engine write outside its depth surface?
-	 *
-	 * The canary went down when the buffer was allocated, so everything
-	 * the GPU has done to it since is visible. The hold is 70 s + 6 s per
-	 * step, and the steps are chosen so that a clean run is unmistakable:
-	 *
-	 *   0        nothing changed at all -- no depth write happened, which
-	 *            is itself a finding and not a pass
-	 *   1        the write stayed inside the surface
-	 *   2..62    it ran outside, by (code - 1) * 4 KiB, rounded up
-	 *   63       no depth buffer to look at
-	 */
-	if (IS_ENABLED(CONFIG_GC_GL_TEST_DEPTH_VALUE)) {
-		uint32_t word = 0;
-		int uniform = gc_depth_modal_word(&word);
-		unsigned int code;
-
-		if (uniform < 0)
-			code = 63u;   /* no depth buffer at all */
-		else if (uniform == 0)
-			/* Not uniform, so there is no single stored value to
-			 * report and the candidate word means nothing. A
-			 * distinct code, because reading "no majority" as a
-			 * depth value is how the first two runs of this probe
-			 * were ambiguous: both returned 0, which could equally
-			 * have been a surface the clear never covered. 62 is
-			 * depth 0.969..0.984, which no clear in the suite asks
-			 * for. */
-			code = 62u;
-		else
-			code = word >> 26;
-		LOG_INF("gc_gl_test: the depth surface mostly holds 0x%08x "
-			"(%s), depth %u of 16777215 (hold code %u)",
-			word, uniform > 0 ? "a majority" : "no majority",
-			word >> 8, code);
-		gc_sample_hold_code(code);
-	}
-
-	if (IS_ENABLED(CONFIG_GC_GL_TEST_DEPTH_PROBE)) {
-		int32_t first = 0, last = 0;
-		uint32_t outside = 0;
-		unsigned int code;
-
-		int changed = gc_depth_canary_scan(&first, &last, &outside);
-
-		if (changed < 0) {
-			code = 63u;          /* no depth buffer at all */
-		} else if (changed == 0) {
-			code = 0u;           /* the GPU wrote none of it */
-		} else if (outside == 0u) {
-			code = 1u;
-		} else {
-			code = 1u + DIV_ROUND_UP(outside, 4096u);
-			code = MIN(code, 62u);
-		}
-		LOG_INF("gc_gl_test: depth write %d..%d relative to the surface, "
-			"%u bytes outside it (hold code %u)",
-			first, last, outside, code);
-		gc_sample_hold_code(code);
-		gc_sample_verdict("gc_gl_test", outside == 0u,
-				  outside ? "the depth write ran outside its surface" : NULL);
-		gc_sample_finish_recorded();
-		return 0;
-	}
 #endif
 
 	/*
