@@ -416,6 +416,55 @@ fn fold_mods(bits: u32, m: Mods) -> u32 {
     b
 }
 
+/// [`Sel::fold_zero_sums`]'s facts about a value: it is never -0.0.
+const NEVER_NEG_ZERO: u8 = 1;
+/// And: some reader's result depends on the sign of its zero.
+const ZERO_SIGN_SEEN: u8 = 2;
+/// And: it is a product, or a copy of one.
+const PRODUCT: u8 = 4;
+
+/// The constant a source is, its modifiers applied; `known` holds the
+/// registers' ([`Sel::fold_constants`]).
+fn known_value(s: Option<SelSrc>, known: &[Option<u32>]) -> Option<u32> {
+    match s? {
+        SelSrc::Imm(k) => Some(k),
+        SelSrc::Virtual { v, mods } => known.get(v.0 as usize).copied().flatten().map(|k| fold_mods(k, mods)),
+        SelSrc::Fixed { .. } => None,
+    }
+}
+
+/// `step(edge, x)` as one group: `groups[i]`, when it is the last of the
+/// three the front end writes (builtin_call.rs), `b2f(not(x < edge))`, is
+/// `x >= edge ? 1.0 : 0.0`, the `scmp` pco emits for NIR's `sge`. The two
+/// differ for a NaN operand alone (1.0 and 0.0), whose result GLSL ES leaves
+/// undefined; NIR rewrites `inot(flt(a, b))` to `fge(a, b)` on the same
+/// ground. The compare and the not go when nothing else reads them.
+fn step_of(groups: &[SelGroup], i: usize, defs: &[u8], def_at: &[u32]) -> Option<SelGroup> {
+    use ir::AluOp::{B2f, Bnot, Flt};
+    let once = |v: VReg| defs.get(v.0 as usize) == Some(&1);
+    /* the one group that writes `s`, before group `i` */
+    let writer = |s: Option<SelSrc>| -> Option<&SelGroup> {
+        let SelSrc::Virtual { v, mods } = s? else { return None };
+        let at = *def_at.get(v.0 as usize)? as usize;
+        (once(v) && mods == Mods::default() && at < i).then(|| groups.get(at)).flatten()
+    };
+    let g = groups.get(i).filter(|g| g.op == SelOp::Alu(B2f))?;
+    let not = writer(g.srcs[0]).filter(|n| n.op == SelOp::Alu(Bnot))?;
+    let less = writer(not.srcs[0]).filter(|l| l.op == SelOp::Alu(Flt))?;
+    /* read here what the compare read there */
+    let same = |s: &SelSrc| match s {
+        SelSrc::Virtual { v, .. } => once(*v),
+        SelSrc::Fixed { bank, .. } => matches!(bank, Bank::Shared | Bank::Special | Bank::VtxIn),
+        SelSrc::Imm(_) => true,
+    };
+    less.srcs[..2].iter().flatten().all(same).then_some(SelGroup {
+        op: SelOp::Machine(MachineOp::Scmp(super::sel::FloatTest::Ge)),
+        ty: OpType::F32,
+        dst: g.dst,
+        srcs: [less.srcs[0], less.srcs[1], None],
+    })
+}
+
 /// A look-up's gradients: d/dx and d/dy of up to three coordinates.
 type Gradients = [[Option<SelSrc>; 2]; 3];
 
@@ -536,6 +585,8 @@ struct Sel<'a> {
     /// Block members read with `ld` ([`SharedLayout`]); `None`, every
     /// uniform dword is a shared register as before.
     layout: Option<SharedLayout<'a>>,
+    /// The colour goes to an unsigned normalised target ([`select_unorm`]).
+    unorm_colour: bool,
 }
 
 impl<'a> Sel<'a> {
@@ -5219,15 +5270,7 @@ impl<'a> Sel<'a> {
             if defs.get(d.0 as usize) != Some(&1) {
                 continue;
             }
-            let val = |s: Option<SelSrc>| -> Option<u32> {
-                match s? {
-                    SelSrc::Imm(k) => Some(k),
-                    SelSrc::Virtual { v, mods } => {
-                        known.get(v.0 as usize).copied().flatten().map(|k| fold_mods(k, mods))
-                    }
-                    SelSrc::Fixed { .. } => None,
-                }
-            };
+            let val = |s: Option<SelSrc>| known_value(s, known);
             let folded = match g.op {
                 SelOp::Copy => val(g.srcs[0]),
                 SelOp::Alu(Bcsel) => val(g.srcs[0]).and_then(|c| val(if c != 0 { g.srcs[1] } else { g.srcs[2] })),
@@ -5290,6 +5333,9 @@ impl<'a> Sel<'a> {
                     continue;
                 }
             }
+            if let Some(step) = step_of(groups, i, defs, def_at) {
+                groups[i] = step;
+            }
             let Some(k) = folded else { continue };
             known[d.0 as usize] = Some(k);
             let unit =
@@ -5305,9 +5351,185 @@ impl<'a> Sel<'a> {
             }
         }
         inexact_v.release(self.arena);
+        self.fold_zero_sums(defs, known)?;
         known_v.release(self.arena);
         def_at_v.release(self.arena);
         defs_v.release(self.arena);
+        Ok(())
+    }
+
+    /// `x + 0.0` is x, but for x = -0.0, whose sum is +0.0. It becomes a copy
+    /// of x, which [`Self::forward_copies`] lets its readers read through,
+    /// where x is never -0.0 or where nothing sees the sign of a zero sum.
+    /// NIR folds `fadd(a, 0.0)` too, but only where the sum need not keep
+    /// the sign of a zero; `round` ends in such a sum for that sign
+    /// (builtin_call.rs).
+    ///
+    /// Two facts a value, over the whole program:
+    ///
+    /// - [`NEVER_NEG_ZERO`], from the sources down. Each sum that may be
+    ///   folded counts as the copy it may become, so the fact holds
+    ///   whichever of them are.
+    /// - [`ZERO_SIGN_SEEN`], from the readers up: some reader's result
+    ///   depends on which zero the value is. A comparison and an `abs` do
+    ///   not see it, nor does a sum whose other operand is never -0.0; a
+    ///   product, a sum, a minimum or maximum, a select and a move see it
+    ///   when their own reader does. Everything else sees it: a reciprocal,
+    ///   an integer operation on the bits, a texture coordinate, and an
+    ///   output: a float target or a transform feedback buffer keeps it.
+    ///
+    /// A colour output is not one of those where the target is unsigned
+    /// normalised ([`select_unorm`]), unless it is declared invariant or an
+    /// integer, which may be the bits of a float.
+    ///
+    /// The sum of a product stays: it is one `fmad` with the product
+    /// (`prepare::fusion_pairs`), so the copy saves nothing, and a sum that
+    /// read the product through it could fuse this product in place of its
+    /// own, which rounds differently.
+    ///
+    /// `defs` counts each register's definitions and `known` holds the
+    /// constants, as `fold_constants` found them.
+    fn fold_zero_sums(&mut self, defs: &[u8], known: &[Option<u32>]) -> Result<(), SelectError> {
+        use ir::AluOp::*;
+        /* The operand `x` of a sum `x + 0.0` a copy may replace. Not one
+         * whose copy is no shorter: a floor, which the sum computes
+         * (`Ffract`), a constant, and a modified operand outside the
+         * temporaries, which takes two moves. */
+        let zero_sum = |g: &SelGroup| -> Option<SelSrc> {
+            if g.op != SelOp::Alu(Fadd) || g.ty != OpType::F32 {
+                return None;
+            }
+            let is_zero = |s: Option<SelSrc>| known_value(s, known) == Some(0);
+            let x = if is_zero(g.srcs[1]) {
+                g.srcs[0]
+            } else if is_zero(g.srcs[0]) {
+                g.srcs[1]
+            } else {
+                None
+            }?;
+            let short = match x {
+                SelSrc::Virtual { mods, .. } => !mods.flr && known_value(Some(x), known).is_none(),
+                SelSrc::Fixed { mods, .. } => mods == Mods::default(),
+                SelSrc::Imm(_) => false,
+            };
+            short.then_some(x)
+        };
+        let once = |v: VReg| defs.get(v.0 as usize) == Some(&1);
+        if !self.groups.as_slice().iter().any(|g| zero_sum(g).is_some()) {
+            return Ok(());
+        }
+        let mut facts_v = filled_vec(self.arena, self.next_vreg as usize, 0u8)?;
+        let facts = facts_v.as_mut_slice();
+        let never = |s: Option<SelSrc>, facts: &[u8]| -> bool {
+            if let Some(k) = known_value(s, known) {
+                return k != 0x8000_0000;
+            }
+            match s {
+                Some(SelSrc::Virtual { mods, .. } | SelSrc::Fixed { mods, .. }) if mods.abs => !mods.neg,
+                Some(SelSrc::Virtual { v, mods }) if !mods.neg => {
+                    facts.get(v.0 as usize).is_some_and(|f| f & NEVER_NEG_ZERO != 0)
+                }
+                _ => false,
+            }
+        };
+        /* what a sum reading `s` could take into an `fmad` */
+        let is_product = |s: Option<SelSrc>, facts: &[u8]| match s {
+            Some(SelSrc::Virtual { v, mods }) if !mods.abs && !mods.flr => {
+                facts.get(v.0 as usize).is_some_and(|f| f & PRODUCT != 0)
+            }
+            _ => false,
+        };
+        for g in self.groups.as_slice() {
+            let Some(SelDst::Virtual(d)) = g.dst else { continue };
+            if !once(d) {
+                continue;
+            }
+            let holds = match g.op {
+                _ if zero_sum(g).is_some() => never(zero_sum(g), facts),
+                SelOp::Copy => never(g.srcs[0], facts),
+                SelOp::Alu(Fadd) => never(g.srcs[0], facts) || never(g.srcs[1], facts),
+                SelOp::Alu(Fmin | Fmax) => never(g.srcs[0], facts) && never(g.srcs[1], facts),
+                SelOp::Alu(Bcsel) => never(g.srcs[1], facts) && never(g.srcs[2], facts),
+                SelOp::Alu(B2f | I2f) | SelOp::Machine(MachineOp::Scmp(_)) => true,
+                _ => false,
+            };
+            let product = match g.op {
+                SelOp::Alu(Fmul) => g.ty == OpType::F32,
+                SelOp::Copy => is_product(g.srcs[0], facts),
+                _ => false,
+            };
+            if let Some(f) = facts.get_mut(d.0 as usize) {
+                *f |= if holds { NEVER_NEG_ZERO } else { 0 } | if product { PRODUCT } else { 0 };
+            }
+        }
+        let see = |v: VReg, facts: &mut [u8]| -> bool {
+            match facts.get_mut(v.0 as usize) {
+                Some(f) if *f & ZERO_SIGN_SEEN == 0 => {
+                    *f |= ZERO_SIGN_SEEN;
+                    true
+                }
+                _ => false,
+            }
+        };
+        let is_float = |t: u16| {
+            use crate::gl::consts::{GL_FLOAT, GL_FLOAT_VEC2, GL_FLOAT_VEC3, GL_FLOAT_VEC4};
+            matches!(u32::from(t), GL_FLOAT | GL_FLOAT_VEC2 | GL_FLOAT_VEC3 | GL_FLOAT_VEC4)
+        };
+        let hidden = |slot: ir::IoSlot| {
+            self.unorm_colour
+                && matches!(slot, ir::IoSlot::FragColor(_))
+                && !self.m.outputs.iter().any(|o| o.slot() == slot && (o.is_invariant() || !is_float(o.gl_type)))
+        };
+        let shown = self.outputs.as_slice().iter().filter(|(slot, _)| !hidden(*slot));
+        let side = shown.flat_map(|(_, c)| c.iter().flatten().copied());
+        for s in side.chain(self.discard).chain(self.alpha_to_one.iter().flat_map(|(x, f)| [*x, *f])) {
+            if let SelSrc::Virtual { v, .. } = s {
+                see(v, facts);
+            }
+        }
+        /* Backwards once is the whole answer for straight-line code; a loop
+         * reads at its head what its body writes, so until nothing changes. */
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for g in self.groups.as_slice().iter().rev() {
+                let dst_seen = match g.dst {
+                    Some(SelDst::Virtual(d)) => facts.get(d.0 as usize).is_none_or(|f| f & ZERO_SIGN_SEEN != 0),
+                    _ => true,
+                };
+                let float = g.ty == OpType::F32;
+                let sees = match g.op {
+                    SelOp::Alu(Flt | Fle | Feq | Fne | F2b) | SelOp::Machine(MachineOp::Scmp(_)) => [false; 3],
+                    SelOp::Alu(Fadd) if float => {
+                        [dst_seen && !never(g.srcs[1], facts), dst_seen && !never(g.srcs[0], facts), false]
+                    }
+                    SelOp::Alu(Ffma) if float => {
+                        let product = dst_seen && !never(g.srcs[2], facts);
+                        [product, product, dst_seen]
+                    }
+                    SelOp::Copy | SelOp::Alu(Fmul | Fmin | Fmax) => [dst_seen; 3],
+                    SelOp::Alu(Bcsel) => [true, dst_seen, dst_seen],
+                    _ => [true; 3],
+                };
+                for (slot, s) in g.srcs.iter().enumerate() {
+                    let Some(SelSrc::Virtual { v, mods }) = *s else { continue };
+                    if !sees[slot] || mods.abs {
+                        continue;
+                    }
+                    for k in 0..g.op.src_width(slot).max(1) {
+                        changed |= see(VReg(v.0 + k), facts);
+                    }
+                }
+            }
+        }
+        for g in self.groups.as_mut_slice() {
+            let (Some(x), Some(SelDst::Virtual(d))) = (zero_sum(g), g.dst) else { continue };
+            let seen = facts.get(d.0 as usize).is_none_or(|f| f & ZERO_SIGN_SEEN != 0);
+            if once(d) && (!seen || never(Some(x), facts)) && !is_product(Some(x), facts) {
+                *g = SelGroup { op: SelOp::Copy, ty: OpType::F32, dst: g.dst, srcs: [Some(x), None, None] };
+            }
+        }
+        facts_v.release(self.arena);
         Ok(())
     }
 
@@ -5352,8 +5574,10 @@ impl<'a> Sel<'a> {
         for v in self.inputs.as_slice().iter().flat_map(|(_, lanes)| lanes.iter().flatten()) {
             bump(defs, *v, 1);
         }
-        /* outputs, the discard and alpha-to-one read too: never forwarded
-         * into (`prepare` places what they read), so they count as two */
+        /* outputs, the discard and alpha-to-one read too, and count as two:
+         * a colour output reads through a copy of a register or of a constant
+         * one of the constant registers holds, below, and nothing else is
+         * forwarded into them (`prepare` places what they read) */
         let side = self.outputs.as_slice().iter().flat_map(|(_, c)| c.iter().flatten().copied());
         for s in side.chain(self.discard).chain(self.alpha_to_one.iter().flat_map(|(x, f)| [*x, *f])) {
             if let SelSrc::Virtual { v, .. } = s {
@@ -5364,6 +5588,10 @@ impl<'a> Sel<'a> {
             match s {
                 SelSrc::Virtual { v, mods } if mods == Mods::default() => Some(SelSrc::Virtual { v, mods: outer }),
                 SelSrc::Virtual { .. } if outer == Mods::default() => Some(s),
+                /* |-x| is |x|: `abs(0.0 - x)`, its sum folded (glmark2's blur) */
+                SelSrc::Virtual { v, mods } if outer.abs && !outer.flr && !mods.flr => {
+                    Some(SelSrc::Virtual { v, mods: outer })
+                }
                 SelSrc::Fixed { bank, reg, mods } if mods == Mods::default() => {
                     Some(SelSrc::Fixed { bank, reg, mods: outer })
                 }
@@ -5397,6 +5625,36 @@ impl<'a> Sel<'a> {
             };
             if stable {
                 to[d.0 as usize] = Some(src);
+            }
+        }
+        /* A colour output reads through its copies. The builder's tail packs
+         * four lanes in consecutive temporaries where they are and moves all
+         * four otherwise, and four values made for the output alone usually
+         * are consecutive: reading through some of them would save those and
+         * add four moves. So only where that cannot lose: all four lanes are
+         * copies, or two are one value, whose copies are one register in the
+         * end (`prepare::share_common`) and never a run. */
+        for (slot, comps) in self.outputs.as_mut_slice() {
+            if !matches!(slot, ir::IoSlot::FragColor(_)) {
+                continue;
+            }
+            let through = comps.map(|s| match s {
+                Some(SelSrc::Virtual { v, mods }) if mods == Mods::default() => {
+                    to.get(v.0 as usize).copied().flatten().filter(|f| match f {
+                        SelSrc::Virtual { mods, .. } => *mods == Mods::default(),
+                        SelSrc::Imm(k) => super::prepare::const_reg(*k).is_some(),
+                        SelSrc::Fixed { .. } => false,
+                    })
+                }
+                _ => None,
+            });
+            let mut lanes = *comps;
+            for (s, f) in lanes.iter_mut().zip(through) {
+                *s = f.or(*s);
+            }
+            let twice = (1..4).any(|k| lanes[k].is_some() && lanes[..k].contains(&lanes[k]));
+            if twice || through.iter().all(Option::is_some) {
+                *comps = lanes;
             }
         }
         to_v.release(self.arena);
@@ -6112,6 +6370,26 @@ pub fn select_in<'a>(
     arena: &'a Arena<'a>,
     layout: Option<SharedLayout<'a>>,
 ) -> Result<Selected<'a>, SelectError> {
+    select_with(m, arena, layout, false)
+}
+
+/// [`select_in`] for a fragment shader whose colour goes to an unsigned
+/// normalised target, which keeps no sign of a zero
+/// ([`Sel::fold_zero_sums`]).
+pub fn select_unorm<'a>(
+    m: &'a ir::Module<'a>,
+    arena: &'a Arena<'a>,
+    layout: Option<SharedLayout<'a>>,
+) -> Result<Selected<'a>, SelectError> {
+    select_with(m, arena, layout, true)
+}
+
+fn select_with<'a>(
+    m: &'a ir::Module<'a>,
+    arena: &'a Arena<'a>,
+    layout: Option<SharedLayout<'a>>,
+    unorm_colour: bool,
+) -> Result<Selected<'a>, SelectError> {
     if m.stage != SHC_STAGE_VERTEX && m.stage != SHC_STAGE_FRAGMENT {
         return Err(SelectError::Unsupported("a stage that is neither vertex nor fragment"));
     }
@@ -6174,6 +6452,7 @@ pub fn select_in<'a>(
         grad_w: None,
         grad_cache: [None; 4],
         layout,
+        unorm_colour,
     };
     s.declare_inputs()?;
     s.frag_coord_prologue()?;
