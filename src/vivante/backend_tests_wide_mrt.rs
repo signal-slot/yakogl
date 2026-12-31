@@ -494,3 +494,48 @@ fn a_mixed_draw_the_shadows_cannot_serve_is_still_refused() {
     assert_eq!(unsafe { gc_draw(&d) }, -crate::util::ENOTSUP, "one storage in two slots");
     free(&mut mems);
 }
+
+/// The short answers of a draw with one target (`backend::one_target`) are
+/// the full walk's, over target counts, every surface format in slot 0, the
+/// later slots bound or not (128-bit among them) and owned levels.
+#[test]
+fn one_target_short_answers_equal_the_full_walk() {
+    let rig = Rig::new();
+    let base = rig.draw(3);
+    let later = [GLES_SURF_RGBA8888, GLES_SURF_RGBA16F, GLES_SURF_RGBA32I, GLES_SURF_RGBA32UI];
+    let view = |_| Some((core::ptr::NonNull::<u8>::dangling().as_ptr(), 64 * 16));
+    let (mut short, mut long, mut wide, mut owned) = (false, false, false, false);
+    for num_targets in 0..=5u8 {
+        for format in GLES_SURF_RGBA8888..=GLES_SURF_R11F_G11F_B10F {
+            for (bound, tiled) in [(false, 0), (false, 0xf), (true, 0), (true, 0x1), (true, 0x2)] {
+                for (target_gpu, other) in [0, base.target_gpu].into_iter().flat_map(|g| later.map(|f| (g, f))) {
+                    let mut d = base;
+                    (d.num_targets, d.target_format, d.target_gpu, d.target_tiled) =
+                        (num_targets, format, target_gpu, tiled);
+                    d.targets[0] = GlesDrawTarget { gpu: target_gpu, w: 64, h: 64, format, out_shift: 0 };
+                    for k in 1..4 {
+                        let gpu = if bound { base.target_gpu + 0x10_0000 * k as u64 } else { 0 };
+                        d.targets[k] = GlesDrawTarget { gpu, w: 64, h: 64, format: other, out_shift: 0 };
+                    }
+                    let what = (num_targets, format, target_gpu, other, bound, tiled);
+                    let full = walk_target_list(&d);
+                    assert_eq!(hw_target_list(&d), full, "{what:?}");
+                    assert_eq!(wide_targets(&d), wide_targets_of(&d, |s| attachment_view(&d, s)), "{what:?}");
+                    assert_eq!(owned_mrt(&d), walk_owned_mrt(&d), "{what:?}");
+                    if one_target(&d) {
+                        short = true;
+                        assert_eq!(full.n, 1, "{what:?}");
+                        /* a view for every slot: still nothing to serve */
+                        assert_eq!(wide_targets_of(&d, view), None, "{what:?}");
+                        assert_eq!(walk_owned_mrt(&d), None, "{what:?}");
+                    } else {
+                        long |= full.n > 1;
+                        wide |= wide_targets_of(&d, view).is_some();
+                        owned |= owned_mrt(&d).is_some();
+                    }
+                }
+            }
+        }
+    }
+    assert!(short && long && wide && owned, "{short} {long} {wide} {owned}");
+}
