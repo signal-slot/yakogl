@@ -1443,6 +1443,8 @@ impl Staging {
 /// returned as its bit pattern so that such integers never pass through a
 /// float register. `src` holds the component's bytes (1, 2 or 4 by `type_`).
 /// The packed 2_10_10_10 types are not per-component: see [`attrib_row`].
+/// Always inline: [`convert_components`] is this with a constant format.
+#[inline(always)]
 fn attrib_component(src: &[u8], type_: GLenum, normalized: GLboolean, integer: bool) -> u32 {
     let i16_at = |s: &[u8]| i16::from_ne_bytes([s[0], s[1]]);
     let u16_at = |s: &[u8]| u16::from_ne_bytes([s[0], s[1]]);
@@ -1668,11 +1670,300 @@ fn attrib_row(vsrc: &[u8], ga: &GlVertexAttrib, comps: u32, tsz: u32, out_comps:
     row
 }
 
+/// Vertices [`convert_blocks`] converts at a time.
+const BLOCK_VERTS: usize = 32;
+/// Room for the span of array memory one block reads at once.
+const SPAN_BYTES: usize = 1024;
+/// Up to this stride a block reads its vertices with everything between them,
+/// in one copy; beyond it most of that would be thrown away, and each element
+/// is copied on its own.
+const SPAN_MAX_STRIDE: usize = 64;
+
+/// Words on the stack whose alignment the compiler knows: the boards'
+/// strictly aligned builds load them whole, not a byte at a time.
+#[repr(C, align(16))]
+struct AlignedWords<const N: usize>([u32; N]);
+
+/// The components (or packed words) of one block: at most four a vertex.
+type BlockWords = AlignedWords<{ BLOCK_VERTS * 4 }>;
+
+impl<const N: usize> AlignedWords<N> {
+    const ZERO: Self = AlignedWords([0; N]);
+
+    fn view<T: Plain>(&self) -> &[T] {
+        // SAFETY: `Plain` types have no padding, take any bit pattern and
+        // need no more than the block's alignment; the length is the block's.
+        unsafe { core::slice::from_raw_parts(self.0.as_ptr() as *const T, N * 4 / core::mem::size_of::<T>()) }
+    }
+
+    fn view_mut<T: Plain>(&mut self) -> &mut [T] {
+        // SAFETY: as in `view`; the borrow is exclusive.
+        unsafe { core::slice::from_raw_parts_mut(self.0.as_mut_ptr() as *mut T, N * 4 / core::mem::size_of::<T>()) }
+    }
+}
+
+/// The unsigned integers array memory is moved as.
+///
+/// # Safety
+/// No padding, every bit pattern valid, alignment at most 16.
+unsafe trait Plain: Copy {
+    /// The value's bytes, first in the array.
+    fn bytes(self) -> [u8; 4];
+}
+
+// SAFETY: a plain integer.
+unsafe impl Plain for u8 {
+    #[inline(always)]
+    fn bytes(self) -> [u8; 4] {
+        [self, 0, 0, 0]
+    }
+}
+
+// SAFETY: a plain integer.
+unsafe impl Plain for u16 {
+    #[inline(always)]
+    fn bytes(self) -> [u8; 4] {
+        let [a, b] = self.to_ne_bytes();
+        [a, b, 0, 0]
+    }
+}
+
+// SAFETY: a plain integer.
+unsafe impl Plain for u32 {
+    #[inline(always)]
+    fn bytes(self) -> [u8; 4] {
+        self.to_ne_bytes()
+    }
+}
+
+/// Converts the elements of a block, packed tightly in the first argument,
+/// to the first `n` dwords of the second.
+type BlockLoop = fn(&BlockWords, &mut BlockWords, usize);
+
+/// [`attrib_component`] over `n` components of one format.
+fn convert_components<T: Plain, const TYPE: GLenum, const NORMALIZED: GLboolean, const INTEGER: bool>(
+    src: &BlockWords,
+    out: &mut BlockWords,
+    n: usize,
+) {
+    for (d, s) in out.0[..n].iter_mut().zip(src.view::<T>()) {
+        *d = attrib_component(&s.bytes(), TYPE, NORMALIZED, INTEGER);
+    }
+}
+
+/// [`packed_row`] over the words that make `n` components.
+fn convert_packed<const SIGNED: bool, const NORMALIZED: bool>(src: &BlockWords, out: &mut BlockWords, n: usize) {
+    for (d, &s) in out.0[..n].as_chunks_mut::<4>().0.iter_mut().zip(&src.0) {
+        *d = packed_row(s, SIGNED, NORMALIZED);
+    }
+}
+
+/// The loop that converts array `ga`'s format.
+fn block_loop(ga: &GlVertexAttrib) -> BlockLoop {
+    macro_rules! components {
+        ($t:ty, $type_:ident) => {
+            match (ga.integer, ga.normalized != 0) {
+                (true, _) => convert_components::<$t, $type_, 0, true>,
+                (false, true) => convert_components::<$t, $type_, 1, false>,
+                (false, false) => convert_components::<$t, $type_, 0, false>,
+            }
+        };
+    }
+    match (ga.type_, ga.normalized != 0) {
+        (GL_BYTE, _) => components!(u8, GL_BYTE),
+        (GL_UNSIGNED_BYTE, _) => components!(u8, GL_UNSIGNED_BYTE),
+        (GL_SHORT, _) => components!(u16, GL_SHORT),
+        (GL_UNSIGNED_SHORT, _) => components!(u16, GL_UNSIGNED_SHORT),
+        (GL_INT, _) => components!(u32, GL_INT),
+        (GL_UNSIGNED_INT, _) => components!(u32, GL_UNSIGNED_INT),
+        (GL_FIXED, _) => convert_components::<u32, GL_FIXED, 0, false>,
+        (GL_HALF_FLOAT, _) => convert_components::<u16, GL_HALF_FLOAT, 0, false>,
+        (GL_INT_2_10_10_10_REV, false) => convert_packed::<true, false>,
+        (GL_INT_2_10_10_10_REV, true) => convert_packed::<true, true>,
+        (GL_UNSIGNED_INT_2_10_10_10_REV, false) => convert_packed::<false, false>,
+        (GL_UNSIGNED_INT_2_10_10_10_REV, true) => convert_packed::<false, true>,
+        _ => convert_components::<u32, GL_FLOAT, 0, false>,
+    }
+}
+
+/// Copies `n` elements of `k` values each, `from` values apart in `src`, to
+/// `to` values apart in `dst`. Elements may overlap in `src` (a stride
+/// smaller than the element).
+fn copy_elements<T: Copy>(src: &[T], from: usize, dst: &mut [T], to: usize, k: usize, n: usize) {
+    /* a constant size is moved in registers, not by a call of memcpy */
+    fn sized<T: Copy, const K: usize>(src: &[T], from: usize, dst: &mut [T], to: usize, n: usize) {
+        for v in 0..n {
+            if let (Some(s), Some(d)) = (src[v * from..].first_chunk::<K>(), dst[v * to..].first_chunk_mut::<K>()) {
+                *d = *s;
+            }
+        }
+    }
+    match k {
+        1 => sized::<T, 1>(src, from, dst, to, n),
+        2 => sized::<T, 2>(src, from, dst, to, n),
+        3 => sized::<T, 3>(src, from, dst, to, n),
+        4 => sized::<T, 4>(src, from, dst, to, n),
+        _ => {
+            for v in 0..n {
+                dst[v * to..][..k].copy_from_slice(&src[v * from..][..k]);
+            }
+        }
+    }
+}
+
+/// The conversion of [`convert_attrib`]: `count` elements of array `ga` to
+/// rows of `out_comps` dwords, bit for bit what [`attrib_row`] builds.
+/// `read(at, to, n)` copies the `n` bytes at `at` of the array's first element
+/// drawn, `write(at, row_bytes)` stores what is converted; either returns
+/// false to give up. The vertex buffers and the scratch are uncached memory
+/// on the boards, where each access costs a trip to the DRAM however narrow
+/// it is: both are touched in long copies only, and never outside the
+/// elements drawn and the gaps between them. Not inlined: the blocks would
+/// lie in the stack frame of every draw.
+#[inline(never)]
+fn convert_blocks(
+    ga: &GlVertexAttrib,
+    count: usize,
+    out_comps: usize,
+    read: &mut dyn FnMut(usize, *mut u8, usize) -> bool,
+    write: &mut dyn FnMut(usize, &[u8]) -> bool,
+) -> bool {
+    let convert = block_loop(ga);
+    let stride = attrib_stride(ga) as usize;
+    /* what a vertex supplies: `take` bytes, converted to `made` dwords, of
+     * which the input reads `used` */
+    let (take, made, used) = if is_packed_type(ga.type_) {
+        (4, 4, out_comps)
+    } else {
+        let used = (ga.size as usize).min(out_comps);
+        (used * attrib_type_size(ga.type_) as usize, used, used)
+    };
+    let mut span = AlignedWords::<{ SPAN_BYTES / 4 }>::ZERO;
+    let mut elems = BlockWords::ZERO;
+    let mut vals = BlockWords::ZERO;
+    /* the components the array lacks are the same in every block: ES 3.0
+     * 2.8, (0, 0, 0, 1), the 1 in the input's type */
+    let mut rows = BlockWords::ZERO;
+    if out_comps == 4 {
+        let one = if ga.integer { 1 } else { 1.0f32.to_bits() };
+        rows.0.iter_mut().skip(3).step_by(4).for_each(|w| *w = one);
+    }
+
+    let spans = stride <= SPAN_MAX_STRIDE && stride != take;
+    let per_block = if spans && take != 0 { ((SPAN_BYTES - take) / stride + 1).min(BLOCK_VERTS) } else { BLOCK_VERTS };
+    let mut v = 0;
+    while v < count {
+        let n = per_block.min(count - v);
+        let ok = if take == 0 {
+            true /* an array whose pointer was never set (size 0): (0, 0, 0, 1) */
+        } else if stride == take {
+            read(v * stride, elems.view_mut::<u8>().as_mut_ptr(), n * take)
+        } else if spans {
+            let ok = read(v * stride, span.view_mut::<u8>().as_mut_ptr(), (n - 1) * stride + take);
+            /* in the widest unit both the element and the stride are made of */
+            if (stride | take).is_multiple_of(4) {
+                copy_elements(&span.0, stride / 4, &mut elems.0, take / 4, take / 4, n);
+            } else if (stride | take).is_multiple_of(2) {
+                copy_elements(span.view::<u16>(), stride / 2, elems.view_mut(), take / 2, take / 2, n);
+            } else {
+                copy_elements(span.view::<u8>(), stride, elems.view_mut(), take, take, n);
+            }
+            ok
+        } else {
+            elems.view_mut::<u8>().chunks_exact_mut(take).take(n).enumerate().all(|(i, e)| {
+                /* (v + i) * stride: the caller checked the last one */
+                read((v + i) * stride, e.as_mut_ptr(), take)
+            })
+        };
+        if !ok {
+            return false;
+        }
+        convert(&elems, &mut vals, n * made);
+        let out = if made == out_comps {
+            &vals
+        } else {
+            copy_elements(&vals.0, made, &mut rows.0, out_comps, used, n);
+            &rows
+        };
+        if !write(v * out_comps * 4, dword_bytes(&out.0[..n * out_comps])) {
+            return false;
+        }
+        v += n;
+    }
+    true
+}
+
+/// Indices [`stage_indices`] copies at a time.
+const BLOCK_INDICES: usize = 128;
+
+/// Why [`stage_indices`] stopped.
+enum StageError {
+    /// The first index that does not fit the back end's u16 indices.
+    AboveU16(u32),
+    /// The scratch could not be written.
+    Write,
+}
+
+/// Copies the `count` indices of type `S` at `src` out as type `D`
+/// (`narrow`), handing `write` the byte offset and the bytes of a block at a
+/// time, and returns the largest one. An index a u16 `D` cannot hold stops
+/// it before its block is written. As in [`convert_blocks`], the element
+/// buffer and the scratch may be uncached: each block is one copy in and one
+/// copy out. Not inlined: see there.
+///
+/// # Safety
+/// `src` holds `count` indices of type `S`, of any alignment.
+#[inline(never)]
+unsafe fn stage_indices<S: Plain + Into<u32>, D: Plain>(
+    src: *const u8,
+    count: usize,
+    narrow: impl Fn(u32) -> D,
+    write: &mut dyn FnMut(usize, &[u8]) -> bool,
+) -> Result<u32, StageError> {
+    let (isz, osz) = (core::mem::size_of::<S>(), core::mem::size_of::<D>());
+    let mut from = AlignedWords::<BLOCK_INDICES>::ZERO;
+    let mut to = AlignedWords::<BLOCK_INDICES>::ZERO;
+    let mut max = 0u32;
+    let mut at = 0;
+    while at < count {
+        let n = BLOCK_INDICES.min(count - at);
+        // SAFETY: indices at .. at + n are inside the caller's array, and
+        // `from` has room for BLOCK_INDICES of at most four bytes.
+        unsafe {
+            core::ptr::copy_nonoverlapping(src.add(at * isz), from.view_mut::<u8>().as_mut_ptr(), n * isz);
+        }
+        /* else the compiler sees that a list whose type does not change goes
+         * out as it came in, and copies it from the element buffer again
+         * instead of from the block: a second read of uncached memory */
+        let from = &*core::hint::black_box(&mut from);
+        let list = &from.view::<S>()[..n];
+        let top = list.iter().fold(0u32, |top, &s| top.max(s.into()));
+        if osz == 2 && top > 0xffff {
+            let v = list.iter().map(|&s| s.into()).find(|&v| v > 0xffff);
+            return Err(StageError::AboveU16(v.unwrap_or(top)));
+        }
+        max = max.max(top);
+        let bytes = if isz == osz {
+            from.view::<u8>()
+        } else {
+            for (d, &s) in to.view_mut::<D>().iter_mut().zip(list) {
+                *d = narrow(s.into());
+            }
+            to.view::<u8>()
+        };
+        if !write(at * osz, &bytes[..n * osz]) {
+            return Err(StageError::Write);
+        }
+        at += n;
+    }
+    Ok(max)
+}
+
 /// Switch of the whole-row copy of [`convert_attrib`] (on); a test turns it
-/// off to get the per-element conversion's bytes for the same draw.
+/// off to get the block conversion's bytes for the same draw.
 pub static CLIENT_COPY_FAST: AtomicBool = AtomicBool::new(true);
-/// Arrays [`convert_attrib`] copied row-wise, and arrays it converted per
-/// element (another type, a narrower array, no CPU view).
+/// Arrays [`convert_attrib`] copied row-wise, and arrays it converted in
+/// blocks (another type, a narrower array, no CPU view).
 pub static CLIENT_COPY_FAST_ARRAYS: AtomicU32 = AtomicU32::new(0);
 pub static CLIENT_COPY_SLOW_ARRAYS: AtomicU32 = AtomicU32::new(0);
 
@@ -1700,7 +1991,6 @@ fn convert_attrib(
         return -1;
     };
     let comps = (ga.size as u32).min(4);
-    let tsz = attrib_type_size(ga.type_);
     let stride = attrib_stride(ga) as u64;
     let out_comps = out_comps.min(4);
     let row_bytes = out_comps as usize * 4;
@@ -1723,7 +2013,7 @@ fn convert_attrib(
      * already the layout the back end fetches: the rows are the first
      * `row_bytes` of each element, bit for bit what attrib_row() builds. The
      * copy into the scratch stays (the application may change its memory
-     * after the draw); the per-element conversion does not. All checks are
+     * after the draw); the conversion does not. All checks are
      * made once here, not per vertex. */
     if ga.type_ == GL_FLOAT
         && !ga.integer
@@ -1760,49 +2050,42 @@ fn convert_attrib(
         return 0;
     }
     CLIENT_COPY_SLOW_ARRAYS.fetch_add(1, Ordering::Relaxed);
-    for v in 0..count {
-        let mut raw = [0u8; 16];
-        /* u64: (u32 + u32) * stride (< 2^31) cannot overflow */
-        let Ok(at) = usize::try_from((first as u64 + v as u64) * stride) else {
-            return -1;
-        };
-        let vsrc: &[u8] = if elem == 0 {
-            &[] /* an array whose pointer was never set (size 0): (0, 0, 0, 1) */
-        } else if !src.is_null() {
+    /* u64: (u32 + u32) * stride (< 2^31) cannot overflow; the last vertex's
+     * offset fits, so every other one does */
+    let last = (first as u64 + u64::from(count.saturating_sub(1))) * stride;
+    let (Ok(first_at), Ok(_)) = (usize::try_from(first as u64 * stride), usize::try_from(last)) else {
+        return -1;
+    };
+    let mut read = |at: usize, to: *mut u8, n: usize| -> bool {
+        let at = first_at + at;
+        if !src.is_null() {
             // SAFETY: the VBO mapping holds the range build_common() checked;
             // a client array is trusted to hold `elem` bytes per vertex of
             // the range drawn, as the C code did (its address is formed
-            // without assuming it stays in bounds).
-            unsafe { core::slice::from_raw_parts(src.wrapping_add(at), elem) }
-        } else {
-            let (Some(read), Some(vb)) = (ops.gpu_read, vb.as_deref_mut()) else {
-                return -1;
-            };
-            let Some(off) = vb_off.checked_add(at) else {
-                return -1;
-            };
-            // SAFETY: `vb` is a live allocation; `raw` has room for the at
-            // most 16 bytes of one element.
-            if unsafe { read(vb, off, raw.as_mut_ptr() as *mut c_void, elem) } != 0 {
-                return -1;
-            }
-            &raw[..elem]
-        };
-        let row = attrib_row(vsrc, ga, comps, tsz, out_comps);
-        let row = &dword_bytes(&row)[..row_bytes];
-        if !m.cpu.is_null() {
-            // SAFETY: Staging::reserve() made `m` at least `need` bytes and
-            // (v + 1) * row_bytes <= need.
-            unsafe {
-                let dst = (m.cpu as *mut u8).add(v as usize * row_bytes);
-                core::ptr::copy_nonoverlapping(row.as_ptr(), dst, row_bytes);
-            }
-        } else if let Some(write) = ops.gpu_write {
-            // SAFETY: `m` is a live allocation, `row` a valid slice.
-            if unsafe { write(m, v as usize * row_bytes, row.as_ptr() as *const c_void, row_bytes) } != 0 {
-                return -1;
-            }
+            // without assuming it stays in bounds). `n` bytes from `at` are
+            // elements of that range and the gaps between them, and `to` is
+            // a block on convert_blocks()'s stack with room for them.
+            unsafe { core::ptr::copy_nonoverlapping(src.wrapping_add(at), to, n) };
+            return true;
         }
+        let (Some(read), Some(vb), Some(off)) = (ops.gpu_read, vb.as_deref_mut(), vb_off.checked_add(at)) else {
+            return false;
+        };
+        // SAFETY: `vb` is a live allocation; `to` has room for `n` bytes (above).
+        unsafe { read(vb, off, to as *mut c_void, n) == 0 }
+    };
+    let mut write = |at: usize, rows: &[u8]| -> bool {
+        if !m.cpu.is_null() {
+            // SAFETY: Staging::reserve() made `m` at least `need` bytes, and
+            // the rows written are the `count` rows of `row_bytes`, in order.
+            unsafe { core::ptr::copy_nonoverlapping(rows.as_ptr(), (m.cpu as *mut u8).add(at), rows.len()) };
+            return true;
+        }
+        // SAFETY: `m` is a live allocation of `need` bytes, `rows` a valid slice.
+        ops.gpu_write.is_some_and(|write| unsafe { write(m, at, rows.as_ptr() as *const c_void, rows.len()) } == 0)
+    };
+    if !convert_blocks(ga, count as usize, out_comps as usize, &mut read, &mut write) {
+        return -1;
     }
     if !m.cpu.is_null() {
         // SAFETY: the `need` bytes just written are inside the mapping.
@@ -7038,53 +7321,38 @@ fn draw_elements(
         if m.cpu.is_null() && write.is_none() {
             return c.set_error(GL_OUT_OF_MEMORY, FUNC);
         }
+        let mut out = |at: usize, bytes: &[u8]| -> bool {
+            if !m.cpu.is_null() {
+                // SAFETY: the scratch holds `need` = osz * count bytes, and
+                // the blocks written are those bytes, in order.
+                unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), (m.cpu as *mut u8).add(at), bytes.len()) };
+                return true;
+            }
+            // SAFETY: `m` is a live allocation of `need` bytes, `bytes` a valid slice.
+            write.is_some_and(|write| unsafe { write(m, at, bytes.as_ptr() as *const c_void, bytes.len()) } == 0)
+        };
+        let n = src_bytes / esz;
         // SAFETY: `src` is the index array (`count` indices of `esz` bytes:
         // a range-checked VBO mapping, its heap copy, or the application's
         // array, trusted as the C code did); bytes need no alignment.
-        let sq = unsafe { core::slice::from_raw_parts(src, src_bytes) };
-        /* without a CPU view the widened indices go out through gpu_write
-         * in chunks of `chunk` */
-        let mut chunk = [0u8; 512];
-        let mut filled = 0usize;
-        let mut written = 0usize;
-        for (k, s) in sq.chunks_exact(esz).enumerate() {
-            let v = match esz {
-                1 => s[0] as u32,
-                2 => u16::from_ne_bytes([s[0], s[1]]) as u32,
-                _ => u32::from_ne_bytes([s[0], s[1], s[2], s[3]]),
-            };
-            if osz == 2 && v > 0xffff {
-                /* the backend reads u16 indices only: this index has no u16
-                 * form, and drawing another vertex would be a picture of
-                 * another mesh. GL_MAX_ELEMENT_INDEX says 0xffff here (ES
-                 * 3.0 2.8.1 leaves an index above it undefined), so the draw
-                 * is refused and counted, with no GL error. */
-                backend::note_draw_refused(REF_INDEX_ABOVE_U16, v);
-                return;
+        let r = unsafe {
+            match (esz, osz) {
+                (1, _) => stage_indices::<u8, u16>(src, n, |v| v as u16, &mut out),
+                (2, _) => stage_indices::<u16, u16>(src, n, |v| v as u16, &mut out),
+                (_, 2) => stage_indices::<u32, u16>(src, n, |v| v as u16, &mut out),
+                _ => stage_indices::<u32, u32>(src, n, |v| v, &mut out),
             }
-            let wide = v.to_ne_bytes();
-            let narrow = (v as u16).to_ne_bytes();
-            let q: &[u8] = if osz == 4 { &wide } else { &narrow };
-            if !m.cpu.is_null() {
-                // SAFETY: the scratch holds `need` = osz * count bytes and k < count.
-                unsafe { core::ptr::copy_nonoverlapping(q.as_ptr(), (m.cpu as *mut u8).add(k * osz), osz) };
-            } else {
-                chunk[filled..filled + osz].copy_from_slice(q);
-                filled += osz;
-                if filled == chunk.len() || (k + 1) * osz == need {
-                    let Some(write) = write else { unreachable!() };
-                    // SAFETY: `m` is a live allocation of `need` bytes, written in order.
-                    if unsafe { write(m, written, chunk.as_ptr() as *const c_void, filled) } != 0 {
-                        return c.set_error(GL_OUT_OF_MEMORY, FUNC);
-                    }
-                    written += filled;
-                    filled = 0;
-                }
-            }
-            if v > max_index {
-                max_index = v;
-            }
-        }
+        };
+        max_index = match r {
+            Ok(max) => max,
+            /* the backend reads u16 indices only: this index has no u16
+             * form, and drawing another vertex would be a picture of
+             * another mesh. GL_MAX_ELEMENT_INDEX says 0xffff here (ES
+             * 3.0 2.8.1 leaves an index above it undefined), so the draw
+             * is refused and counted, with no GL error. */
+            Err(StageError::AboveU16(v)) => return backend::note_draw_refused(REF_INDEX_ABOVE_U16, v),
+            Err(StageError::Write) => return c.set_error(GL_OUT_OF_MEMORY, FUNC),
+        };
         if !m.cpu.is_null() {
             // SAFETY: the `need` bytes just written are inside the mapping.
             unsafe { st.index_scratch.flush(need) };
