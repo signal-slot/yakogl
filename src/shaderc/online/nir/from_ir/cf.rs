@@ -1739,7 +1739,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// `mediump` one for a lowered call, glsl_to_nir's highp otherwise) and
     /// read back, the condition's operand that read.
     pub(super) fn cond_retval(&mut self, v: ValueId, made: DefId) -> Result<DefId, PassError> {
-        if self.conds.get(v.0 as usize) != Some(&RETVAL) {
+        /* one that stays ahead of a `?:` is [`Tx::kept_retval`]'s */
+        if self.conds.get(v.0 as usize) != Some(&RETVAL) || matches!(self.chain[v.0 as usize], Chain::Kept { .. }) {
             return Ok(made);
         }
         let Some(Origin::Builtin { id, .. }) = self.m.origin_of(v) else { return Ok(made) };
@@ -1843,6 +1844,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 if k == x || self.vals.get(k).is_none_or(|w| w.def.is_none()) {
                     continue;
                 }
+                /* read later, where the `if` is */
+                if matches!(self.chain[k], Chain::Kept { .. }) {
+                    continue;
+                }
                 let f = self.first.get(k).copied().unwrap_or(InstrId::NONE);
                 if f.is_none() {
                     continue;
@@ -1885,7 +1890,12 @@ fn cond_roots(c: &Cond<'_>, out: &mut [u32; 8], n: &mut usize) {
 /// `defer_rhs` does for an assignment: when a value of the condition's
 /// tree (each read by it alone) is made before the last statement or
 /// block edge ahead of the condition, the whole tree is made at the `if`
-/// ([`Chain::Defer`] of the condition's first value).
+/// ([`Chain::Defer`] of the condition's first value), an element of a
+/// uniform array and its index with it: left behind, the element is taken
+/// for the condition's first operand and the statement of a built-in goes
+/// ahead of it ([`Tx::cond_retval`]), past the constructor that built-in
+/// reads. A built-in or a look-up with a statement after it is itself one,
+/// made in its place, and the condition reads its result.
 pub(super) fn defer_conds(
     m: &Module<'_>,
     uses: &[u16],
@@ -1930,11 +1940,11 @@ fn defer_conds_of(
         let pos = |v: u32| steps.iter().position(|s| *s == Step::Instr(v));
         let Some(at) = roots[..n].iter().filter_map(|&r| pos(r)).max() else { continue };
         /* the last statement or edge before the condition */
+        let store =
+            |x: u32| matches!(m.def(ValueId(x)), Some(Op::StoreLocal { .. } | Op::StoreOutput { .. } | Op::Discard));
         let prev = (0..at).rev().find(|&p| match steps[p] {
             Step::Edge | Step::Folded => true,
-            Step::Instr(x) => {
-                matches!(m.def(ValueId(x)), Some(Op::StoreLocal { .. } | Op::StoreOutput { .. } | Op::Discard))
-            }
+            Step::Instr(x) => store(x),
         });
         let Some(prev) = prev else { continue };
         let own = |chain: &[Chain], v: ValueId| {
@@ -1943,7 +1953,13 @@ fn defer_conds_of(
                 && matches!(
                     m.def(v),
                     Some(
-                        Op::Alu(..) | Op::LoadUniform { .. } | Op::LoadInput { .. } | Op::LoadLocal { index: None, .. }
+                        Op::Alu(..)
+                            | Op::Tex { .. }
+                            | Op::TexSize { .. }
+                            | Op::LoadUniform { .. }
+                            | Op::LoadUniformIdx { .. }
+                            | Op::LoadInput { .. }
+                            | Op::LoadLocal { index: None, .. }
                     )
                 )
         };
@@ -1955,28 +1971,47 @@ fn defer_conds_of(
                 k += 1;
             }
         }
+        /* a built-in or a look-up is a statement of its own, ahead of the
+         * statements after it (a constructor's lanes, a `?:`, a call): it
+         * stays, and the condition reads its `<name>_retval`. The one a
+         * `lowerp` holds is made after them all ([`lowerp_call`]) */
+        let kept = |v: ValueId| {
+            let after = |p: usize| {
+                steps[p..at].iter().any(|s| match *s {
+                    Step::Edge => true,
+                    Step::Folded => false,
+                    Step::Instr(x) => store(x),
+                })
+            };
+            matches!(m.origin_of(v), Some(Origin::Builtin { .. })) && !lowerp_call(m, v) && pos(v.0).is_some_and(after)
+        };
         let mut j = 0;
         while j < k {
             let v = tree[j];
             j += 1;
-            if selects.contains(&v.0) {
+            if selects.contains(&v.0) || kept(v) {
                 continue;
             }
-            if let Some(&Op::Alu(a, srcs)) = m.def(v) {
-                for x in &srcs[..a.arity()] {
-                    if own(chain, x.val) && !tree[..k].contains(&x.val) {
-                        if k == tree.len() {
-                            return Err(shape("a condition of more than 64 values"));
-                        }
-                        tree[k] = x.val;
-                        k += 1;
+            /* an operation's operands, and the index of `u[i]` */
+            let Some(op) = m.def(v) else { continue };
+            let mut full = false;
+            op.for_each_src(|x| {
+                if own(chain, x.val) && !tree[..k].contains(&x.val) {
+                    if k == tree.len() {
+                        full = true;
+                        return;
                     }
+                    tree[k] = x.val;
+                    k += 1;
                 }
+            });
+            if full {
+                return Err(shape("a condition of more than 64 values"));
             }
         }
         if tree[..k].iter().any(|v| pos(v.0).is_some_and(|p| p < prev)) {
-            for v in &tree[..k] {
-                chain[v.0 as usize] = Chain::Defer(roots[0]);
+            for &v in &tree[..k] {
+                chain[v.0 as usize] = if kept(v) { Chain::Kept { store: roots[0] } } else { Chain::Defer(roots[0]) };
             }
         }
     }
@@ -2518,6 +2553,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 Chain::Defer(x) if roots[..n].contains(&x) => {
                     self.chain[k] = Chain::No;
                     self.instr(ValueId(k as u32))?;
+                }
+                Chain::Kept { store } if roots[..n].contains(&store) => {
+                    self.chain[k] = Chain::No;
+                    self.read_temporary(k, self.flat(k))?;
                 }
                 _ => {}
             }
