@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-31-pi5-glmark2-f36c92be-depth: glmark2, six scenes, before and after the V3D 7.1 depth sampling change, ms a frame, read from the *.console.txt files
+case	status	value	detail
+glmark2 [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map arm=after boot=1	Pass	2.132	FPS 470; 4693 frames
+glmark2 [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map arm=after boot=2	Pass	2.131	FPS 470; 4694 frames
+glmark2 [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map arm=before boot=1	Pass	2.134	FPS 469; 4688 frames
+glmark2 [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map arm=before boot=2	Pass	2.134	FPS 469; 4687 frames
+glmark2 [build] use-vbo=false arm=after boot=1	Pass	1.008	FPS 993; 9922 frames
+glmark2 [build] use-vbo=false arm=after boot=2	Pass	1.008	FPS 992; 9921 frames
+glmark2 [build] use-vbo=false arm=before boot=1	Pass	1.009	FPS 992; 9916 frames
+glmark2 [build] use-vbo=false arm=before boot=2	Pass	1.007	FPS 993; 9927 frames
+glmark2 [ideas] <default> arm=after boot=1	Pass	75.138	FPS 14; 135 frames
+glmark2 [ideas] <default> arm=after boot=2	Pass	75.112	FPS 14; 135 frames
+glmark2 [ideas] <default> arm=before boot=1	Pass	76.625	FPS 14; 132 frames
+glmark2 [ideas] <default> arm=before boot=2	Pass	76.650	FPS 14; 132 frames
+glmark2 [refract] <default> arm=after boot=1	Pass	66.883	FPS 15; 150 frames
+glmark2 [refract] <default> arm=after boot=2	Pass	66.893	FPS 15; 150 frames
+glmark2 [refract] <default> arm=before boot=1	Pass	140.569	FPS 8; 72 frames
+glmark2 [refract] <default> arm=before boot=2	Pass	140.558	FPS 8; 72 frames
+glmark2 [shadow] <default> arm=after boot=1	Pass	4.055	FPS 247; 2467 frames
+glmark2 [shadow] <default> arm=after boot=2	Pass	4.055	FPS 247; 2467 frames
+glmark2 [shadow] <default> arm=before boot=1	Pass	77.624	FPS 13; 129 frames
+glmark2 [shadow] <default> arm=before boot=2	Pass	77.642	FPS 13; 129 frames
+glmark2 [terrain] <default> arm=after boot=1	Pass	55.931	FPS 18; 179 frames
+glmark2 [terrain] <default> arm=after boot=2	Pass	55.928	FPS 18; 179 frames
+glmark2 [terrain] <default> arm=before boot=1	Pass	55.930	FPS 18; 179 frames
+glmark2 [terrain] <default> arm=before boot=2	Pass	55.931	FPS 18; 179 frames
