@@ -410,15 +410,19 @@ only while the installed `g_backend` table is the GC7000's):
   D24S8, asked as `GLES_TEXFMT_D24S8` (`gl::texture::owned_question`) while
   the GL core's texels stay R32F, the base on a page (as is every owned
   depth/stencil renderbuffer's and window's below);
-- a single-sampled colour renderbuffer whose texel is its surface's pixel,
-  and a single-sampled depth or stencil renderbuffer
-  (`framebuffer::rb_owned_layout`);
+- a colour renderbuffer that stores one sample a pixel and whose texel is its
+  surface's pixel: every multisampled one of a default build, and with
+  `msaa-fbo` one of 8 bytes a pixel or more, which the resolve engine cannot
+  average; and a depth or stencil renderbuffer, a 4x one at twice its size
+  each way, but for a multisampled one that stores one sample, whose surface
+  `ds_cache` keeps (`framebuffer::rb_owned_layout`);
 - the depth and stencil of a single-sampled window or pbuffer
   (`framebuffer::window_depth_layout`, allocated by `egl::surface_depth`).
 
-Linear stays: compressed textures, the window's and pbuffer's colour,
-multisampled renderbuffers and surfaces, and storage imported through an
-EGLImage that carries no layout.
+Linear stays: compressed textures, the window's and pbuffer's colour, 4x
+colour renderbuffers of 32 bits a pixel or fewer (`msaa-fbo`; drawn in a
+super-tiled scratch and resolved), and storage imported through an EGLImage
+that carries no layout.
 
 The HALIGN SIXTEEN layer step of a layered chain is from Mesa (section 1);
 no board record shows it yet. `owned::PAD_X` is the one place to change to 4
