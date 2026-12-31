@@ -27,11 +27,10 @@ pub(in super::super) enum Kind {
 /// The body of a call of `width` lanes with `args`, or the refusal's text.
 pub(super) fn plan(width: u8, args: &[Arg], _scaled: bool) -> Result<Kind, &'static str> {
     match args {
-        [x, y, a] if x.width == width && y.width == width => match a.of {
-            Of::Bool if a.width == width => Ok(Kind::Sel),
-            Of::Float if gen(a, width) => Ok(Kind::Lrp),
-            _ => Err(NO_OVERLOAD),
-        },
+        /* a constant of equal lanes is given as one lane (call.rs), which
+         * the operation broadcasts */
+        [x, y, a] if a.of == Of::Bool && gen(x, width) && gen(y, width) && gen(a, width) => Ok(Kind::Sel),
+        [x, y, a] if a.of == Of::Float && x.width == width && y.width == width && gen(a, width) => Ok(Kind::Lrp),
         _ => Err(NO_OVERLOAD),
     }
 }
