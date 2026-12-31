@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-31-reterminal-display-b47e7498-fbplane: run 1, the image's console lines, measured on the reTerminal (CM4)
+
+*** Booting Zephyr OS build af17c0c8aa2a ***
+fb_plane: build b47e74981
+board: PM watchdog resets the SoC ~190 s after boot (tryboot -> Linux)
+fb_plane: the firmware reports a 1824x984 screen (0)
+fb_plane: framebuffer 1280x720 (0): pitch 5120 phys 0x3e843000
+fb_plane: the firmware reports 1 display(s) (0)
+fb_plane: display 0 has ID 2 (0)
+fb_plane: 4 buffers of 2457600 bytes at phys 0x0025b000
+fb_plane: holding the framebuffer alone, before the plane: grey, 8000 ms
+fb_plane: before ch0 stat 0x119cc000 frames 0 list 0 words 0:
+fb_plane: before ch1 stat 0xa00d82d3 frames 54 list 1636 words 15: 4f007807 00300055 4000fff0 03d806d5 02d00500 00980000 fe843000 fe963c00 00001400 00009400 40bb5a60 40bb5060 800157e0 00000ff4 00000ff4
+fb_plane: before ch2 stat 0x10200000 frames 0 list 0 words 0:
+fb_plane: the framebuffer's address is in an active list
+fb_plane: the first answer (0): tag code 0x00000000, words 01310102 02580320 00001000 00000000 00000000 03200000 02580000 003c00f0 02580320 000001ff c025b000 00000000 00000000 00000000 00000000
+fb_plane: SET_PLANE RGBX32 800x600 pitch 4096 at 240,60 bus 0xc025b000 on display 2: refused (-5)
+fb_plane: SET_PLANE XRGB8888 800x600 pitch 4096 at 240,60 bus 0xc025b000 on display 2: refused (-5)
+fb_plane: removal: -5, the plane is in no list, the framebuffer is in a list
+fb_plane: removal: -5, the plane is in no list, the framebuffer is in a list
+fb_plane: removal: -5, the plane is in no list, the framebuffer is in a list
+fb_plane: removed ch0 stat 0x1268c000 frames 0 list 0 words 0:
+fb_plane: removed ch1 stat 0xa002c3a5 frames 11 list 2452 words 15: 4f007807 00300055 4000fff0 03d806d5 02d00500 01370000 fe843000 fea29400 00001400 00009400 40bb5a60 40bb5060 c001a810 00000ff4 00000ff4
+fb_plane: removed ch2 stat 0x10300000 frames 0 list 0 words 0:
+fb_plane: holding the framebuffer alone, after the removal: grey, 8000 ms
+fb_plane: VERDICT plane=refused format=none scanned=untested placed=unknown row=untested taken=unknown later-call=untested around=unknown console=unknown channel=unknown period=0us taken-max=0us call-avg=8206us call-max=16396us calls=2 failed-calls=0 removal=not-answered
+yk-record: 594b0201 00000001 00000000 00000000
+fb_plane: feeding stopped, reset within 10 s

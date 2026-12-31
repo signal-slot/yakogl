@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-31-reterminal-display-b47e7498-fbplane: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the reTerminal (CM4)
+board=reterminal
+set=display
+commit=b47e74981ba5ecce90e80f37ab178f02e33976b6
+date=2026-12-31
+result=none
+scope=tools/probes/rpi_4b/fb_plane, two tryboot runs of one image, HDMI captured by kvm-reterminal during the grey holds, measured on the reTerminal (CM4), not on the Raspberry Pi 4
