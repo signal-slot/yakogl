@@ -2943,20 +2943,15 @@ clean (472, 470).
 ## Design: the firmware's partial render (PR), for the user's go/no-go
 
 The implementation (about 12 days, sized below) was the user's decision;
-the go came from the development repository (dev #3, 2026-10-27). Parts 1
-and 4 are code (b05b8008): the PR commands and the geometry timeline word
-behind the knob, the RTA arrays in `hwrt_get` and the reconstruction clear
-in `freelist::reset_hwrts`. What is not code yet: parts 2 and 3 (SPM
-scratch and PR PBE words, the PR EOT program, the background-load shader
-and its PDS program, PR depth/stencil) and the first board measurement -
-until they land, a geometry refusal at A = 0 is still survived only while
-a 3D is pending, so the knob stays off on the board. Mesa 26.2.1 (MIT) is
-transcribed with attribution where code is taken. Linux drm/imagination
-and the DDK are cited only. The reading this builds on is the section
-above. The frame side (Z/S, SPM EOT, background load) is read in "The PR
-frame side, read (Mesa 26.2.1)" below.
+the go came from the development repository (dev #3, 2026-10-27). All four
+parts below are code, behind a knob that is off by default, and have run on the
+AM62P; the status block says what was measured and what is open.
+Mesa 26.2.1 (MIT) is transcribed with attribution where code is taken. Linux
+drm/imagination and the DDK are cited only. The reading this builds on is the
+section above. The frame side (Z/S, SPM EOT, background load) is read in "The
+PR frame side, read (Mesa 26.2.1)" below.
 
-**Status, 2026-12-30 (issue #2 of signal-slot/yakogl, the old #3).**
+**Status, 2026-12-31 (issue #2 of signal-slot/yakogl, the old #3).**
 - **Implemented, behind `CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER`, default n**
   (`driver/zephyr/Kconfig`):
   - FENCE_PR, 3D_PR and its UPDATE, the geometry timeline word, the RTA
@@ -2968,6 +2963,10 @@ frame side, read (Mesa 26.2.1)" below.
   - the firmware booted with FWINIT_PARTIAL_RENDER, the wait at a list at its
     maximum (up to 10 s for the partial render before the stop) and the stall
     dump.
+- **A kick that stores colour and has a zero `frag_pr`** queues no FENCE_PR,
+  3D_PR or PR UPDATE, so running out of memory there stops by name instead of
+  losing colour. This came after the records below and is not measured on the
+  board.
 - **Background placement: D, the default with the knob on**
   (`CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT`): in both the 3D and the
   3D_PR command, `pds_bgnd` is at dwords 64..69 and `pds_pr_bgnd` at 70..75
@@ -2985,7 +2984,7 @@ frame side, read (Mesa 26.2.1)" below.
     right, as does the diagnostic placement C. The scratch store and the load
     program work, and the render that resumes after a partial render takes
     its background program from dwords 70..75.
-- **At the default D on the AM62P**
+- **At the default D on the AM62P**, before the timeline fix
   (`tools/cts/log/2026-12-30-am62p-gltest-7b443bde-pr-final217/`):
   - case 217 (free list capped at 512 pages) reads back right with the grow
     reserve on, and stops with the knob off.
@@ -2996,7 +2995,8 @@ frame side, read (Mesa 26.2.1)" below.
     stop and no GPU recovery;
   - ordinary frames keep their clear (case 268), also after case 217 had
     filled the same scratch.
-- **The regression set**, knob off and on, `frag_pr` filled at D
+- **The regression set** before the timeline fix, knob off and on, `frag_pr`
+  filled at D
   (`tools/cts/log/2026-12-30-am62p-gltest-bbe61da5-pr-regress/`):
   - gl_test's default list passes and glmark2's common set runs every scene
     in both states, with no stop and no GPU recovery. No run had a partial
@@ -3004,30 +3004,40 @@ frame side, read (Mesa 26.2.1)" below.
     is needed. glmark2's pictures were not compared. The knob-on glmark2 run
     was slightly slower; one run a side does not separate that from the
     spread between runs.
-  - **With one kick in flight the knob-on image still stops** (cause 4), this
-    time in `[desktop] effect=shadow`, so `[shadow]` itself was not reached.
-    The stall dump shows the cause: the partial-render timeline goes
-    backwards. A later kick's geometry writes its number first, the UPDATEs
-    behind earlier kicks' 3D_PR then write older ones, and the later kick's
-    FENCE_PR waits for a value that only the UPDATE behind it would write.
-    The stop seen in `[shadow]` in `tools/cts/log/2026-11-pr-regress/` has no
-    dump; that it has the same cause is likely, not shown. The code that
-    queues these commands does not depend on one kick in flight, so the
-    ordinary configuration may be exposed too.
+  - With one kick in flight the knob-on image stopped in
+    `[desktop] effect=shadow` (cause 4). The cause: the UPDATE behind a 3D_PR
+    runs also without a partial render, and it wrote the geometry timeline, so
+    earlier kicks' UPDATEs took the word back below what a later kick's
+    FENCE_PR needed.
+- **The timeline fix:** that UPDATE now writes a word of its own
+  (`FUFO_PR_DONE`, which nothing tests), and only the geometry CCB writes the
+  timeline (`submit`, driver/rust/src/gpu/pvr/render.rs).
+  `tools/cts/log/2026-12-31-am62p-gltest-e125f7e4-pr-regress/`:
+  - with one kick in flight and the knob on, every scene of glmark2's common
+    set completes, with no stop and no GPU recovery;
+  - cases 175 and 217 pass through a partial render, and their firmware traces
+    show the new target of that UPDATE; case 268 passes, and case 217 with the
+    knob off stops;
+  - gl_test's default list and glmark2's common set run through in both knob
+    states, with no stop and no GPU recovery; glmark2's pictures were not
+    compared;
+  - the one-kick configuration ran once; that no order of the two queues
+    takes the timeline back is what the host tests check. No run had two
+    partial renders in one kick.
 - **Limits of what was measured:** the pictures at one size (1024x1024),
   RGBA8, one sample, with depth. The 2-dword (RGBA16F) and 4x MSAA load
-  shaders were not run on the board. Whether the firmware reads dwords 64..69
-  at all, and so where an ordinary frame's clear comes from at D, is not
-  shown.
+  shaders were not run on the board, nor were two partial renders in one kick.
+  Whether the firmware reads dwords 64..69 at all, and so where an ordinary
+  frame's clear comes from at D, is not shown.
 - **Earlier records:** `tools/cts/log/2026-10-31-pr-neg175/`,
   `tools/cts/log/2026-10-31-pr-negative/`,
   `tools/cts/log/2026-11-02-pr-217probe/` (where the measured crossing is
   about half the prediction below) and `tools/cts/log/2026-11-pr-217/` (run
   with `frag_pr` zero, so its placement probes show nothing).
 - **Open:**
-  - the timeline stop above, to be fixed before the knob can be considered
-    for default y;
-  - the frames under "Limits" on the board.
+  - the frames under "Limits" on the board;
+  - the code after the newest record's commit, the kick with a zero `frag_pr`
+    above among it, on the board.
 - **Parameter demand per layer, and the crossing for the board sessions**
   (computed from the numbers this note records, not measured for 217):
   - the list: 512 pages of 4 KiB = 2048 KiB, no grow possible (cap 512);
@@ -3062,26 +3072,31 @@ traces unchanged). It is independent of the grow knob.
 
 **1. The PR command and its fence** (driver/rust/src/gpu/pvr/render.rs,
 `submit`):
-- **Fragment CCB:** before today's FENCE + 3D + UPDATE, the order
-  upstream uses (pvr_queue.c:698-737):
-  1. FENCE_PR (`CCB_CMD_TYPE_FENCE_PR`, already pinned in fwif.rs:315) on
-     this kick's geometry fence;
-  2. 3D_PR (`RGXFWIF_CCB_CMD_TYPE_3D_PR`, rgx_fwif_km.h:1325, a new pin)
-     with the PR 3D command (part 2);
-  3. its UPDATE.
-  
-  The ring reservation grows by that (`ring_reserve`).
-- **Geometry command:** the PR fence's {address, value} in the words after
-  the flags (`dk[13]`, today the address only, and `dk[14]`, today 0). Their
-  offsets are taken from the client struct's layout (pvr_rogue_fwif_client.h
-  :150-156) and pinned through driver/tools/offsetof against the DDK's own
-  CMDTA, never by count.
+- **Fragment CCB:** the PR commands go before today's FENCE + 3D + UPDATE,
+  the order upstream uses (pvr_queue.c:698-737):
+  1. FENCE_PR (`CCB_CMD_TYPE_FENCE_PR`) {timeline, seq};
+  2. 3D_PR (`RGXFWIF_CCB_CMD_TYPE_3D_PR`, rgx_fwif_km.h:1325) with the PR 3D
+     command (part 2);
+  3. its UPDATE, to `FUFO_PR_DONE` (a word that nothing tests), not to the
+     timeline. The firmware runs it also without a partial render, after
+     later kicks' geometries may have finished;
+  4. today's FENCE (geometry UFO), 3D and UPDATE (fragment UFO = seq).
+
+  A kick that stores colour and has a zero `frag_pr` gets 4 only, and its
+  geometry command keeps the knob-off fence words. The ring reservation
+  covers what is queued (`ring_reserve`).
+- **Geometry command:** the PR fence's {timeline, seq - 1} in the words after
+  the flags (`dk[13]` and `dk[14]`; with the knob off the geometry UFO's
+  address and 0). The offsets are the captured layout; the vendored headers
+  hold no CMDTA struct, so driver/tools/offsetof pins none. Every knob-on kick,
+  also one with a zero `frag_pr`, follows the command with UPDATE (geometry
+  UFO = seq) and a second UPDATE (timeline = seq).
 - **The fence value for our ring of geometry UFO slots.** Upstream's
   reference is "the current queue fence seqno minus one"
   (pvr_queue.c:721-726): one timeline whose value, while this geometry
   runs, is the previous geometry's. Our geometry UFO is 16 slots
   (`geom_ufo_slot`, render.rs:53, :83).
-  - **Option A (proposed): add one geometry-timeline UFO word.** Every
+  - **Option A (the code): one geometry-timeline UFO word.** Every
     geometry command gets a second UPDATE to it (value = seq), and the PR
     fence and FENCE_PR use it exactly as upstream: reference seq - 1,
     FENCE_PR value seq. Nothing is derived; it is upstream's arithmetic.
@@ -3167,11 +3182,13 @@ upstream's reset of the HWRTs does: it is read before writing.
 
 ### Host tests, landing with each part
 
-- **render.rs:** with the knob, the fragment CCB of one kick holds, in this
-  order, FENCE_PR {timeline, seq}, 3D_PR (its size), UPDATE, then FENCE,
-  3D, UPDATE. The geometry command's PR fence words are {timeline, seq - 1}.
-  Without the knob, the bytes are today's (the km render record unchanged).
-  Known negative: today's code fails the first assertion.
+- **render.rs:** with the knob, the fragment CCB of a kick with a filled
+  `frag_pr` (or no colour store) holds, in this order, FENCE_PR {timeline,
+  seq}, 3D_PR (its size), UPDATE (`FUFO_PR_DONE`), then FENCE, 3D, UPDATE;
+  a colour kick with a zero `frag_pr` holds the last three only. The geometry
+  command's PR fence words are {timeline, seq - 1} where the PR commands are
+  queued. No order of the two queues takes the timeline back. Without the
+  knob, the bytes are today's (the km render record unchanged).
 - **backend.rs:**
   - the PR PBE words for 800x600 RGBA8 equal Mesa's
     `pvr_spm_setup_pbe_state` output for the same inputs (the expected
@@ -3229,12 +3246,9 @@ d320c8a5's exact case, made deterministic:
   2.4 MB for the PR depth and stencil (4 + 1 bytes a pixel at 800x600),
   at the window size, where glmark2 already runs it dry.
 
-**After the decision (2026-10-27):** the knob landed opt-in (off). With
-parts 1 and 4 only, a refusal is still survived only while a 3D is
-pending - the PR command can be queued, but a partial render that must
-save and resume a frame needs its frame side (parts 2 and 3). The stop
-still ends a hang at 10 s with a record (fix 2) until the forced case
-below runs with the knob on.
+**After the decision (2026-10-27):** the knob landed opt-in (off), and
+all four parts are now code. The stop still ends a hang at 10 s with a record
+(fix 2).
 
 ### The PR frame side, read (Mesa 26.2.1)
 
