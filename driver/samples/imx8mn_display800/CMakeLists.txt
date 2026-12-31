@@ -23,9 +23,12 @@ if(NOT CONFIG_BOARD_IMX8M_NANO_EVK)
   message(FATAL_ERROR "imx8mn_display800: for imx8m_nano_evk/mimx8mn6/a53 only, not ${BOARD}")
 endif()
 
-# The picture and its reference.ppm are samples/imx8mn_pattern's.
-target_sources(app PRIVATE src/main.c src/frame.c ../imx8mn_pattern/pattern.c)
-target_include_directories(app PRIVATE "${PVR_REPO}/rust/include" ../imx8mn_pattern)
+# The picture and its reference.ppm are samples/imx8mn_pattern's; the register
+# mapping, the I2C2 pads and the crate's services are the board layer's.
+set(_imx8mn_board "${PVR_REPO}/zephyr/lib/board/imx8mn")
+target_sources(app PRIVATE src/main.c src/frame.c ../imx8mn_pattern/pattern.c
+  "${_imx8mn_board}/display_imx8mn.c")
+target_include_directories(app PRIVATE "${PVR_REPO}/rust/include" ../imx8mn_pattern "${_imx8mn_board}")
 
 if(NOT YAKOGL_DIR)
   set(YAKOGL_DIR "${PVR_REPO}/..")

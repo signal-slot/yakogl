@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # The i.MX 8M Nano's GPU power-up (gc_power_imx8mn.c), on every image with
-# the Vivante driver for the SoC.
+# the Vivante driver for the SoC, and the board layer's screen
+# (screen_imx8mn.c), on the images that ask for it.
 
 config YAKOGL_IMX8MN_GPU_POWER
 	bool "i.MX 8M Nano: the GPU powered by the board layer (gc_board_power_on)"
@@ -28,3 +29,19 @@ config YAKOGL_IMX8MN_GPU_SRC_RESET
 	  it (no "resets" on its GPU node). Which of the two a cold GPU needs
 	  is for the board to show (docs/notes/imx8mn-soc-vs-imx8mp.md,
 	  section 1.5); off leaves the SRC unmapped and untouched.
+
+config YAKOGL_BOARD_IMX8MN_SCREEN
+	bool "i.MX 8M Nano EVK: board_show() puts the window on the HDMI output"
+	depends on YAKOGL_BOARD_IMX8MN && YAKOGL_IMX8MN_GPU_POWER
+	depends on $(dt_nodelabel_has_prop,i2c2,pinctrl-0)
+	select PINCTRL
+	help
+	  The first board_show() brings up LCDIF -> DSIM -> ADV7535 in the mode
+	  the sink's EDID prefers and scans the window in place; later ones
+	  flip at the frame boundary and wait for it. The window must have the
+	  mode's size and packed rows: nothing is scaled or copied, any other
+	  window is -ENOTSUP with one console line naming it and the mode.
+	  An animated sample needs two windows (YAKOGL_BOARD_IMX8MP_WINDOWS).
+	  Off, board_show() says -ENOTSUP and no display register is touched.
+	  The image's overlay includes display_i2c2.dtsi (the ADV7535's I2C2
+	  pads), without which this option cannot be set.
