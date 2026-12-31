@@ -21,6 +21,10 @@
 //! `deqp_arith_<shape>_<stage>_<precision>` names, the case counts of each
 //! shape (HOST-ONLY) and the order of the lowering steps are in the note.
 //!
+//! The references of [`SNIR_LOWERED`] are byte-equal on the shader NIR path
+//! (`cfg(mali_snir)`, the default) alone: their tests are ignored on the old
+//! walks (`mali-old-walks`), and `contract` holds them byte-equal on the path.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_a mali_deqp_arith::
 //! ```
@@ -171,35 +175,84 @@ const LOWERED: &[&str] = &[
      * Mesa does (nir_fs/fold.rs `sign_consts`; this pair's `atan(float(
      * int(-1.0)))`, whose fp32 expansion's highp `sign` reads the constant) */
     "random_flog2_fs_mediump",
+    /* byte-equal on both paths: constant `sin` / `cos`, `asin`, `acos` */
+    "constexpr_fcos_fs_highp",
+    "constexpr_fsin_fs_highp",
+    "op_angle_acos_fs_highp",
+    "op_angle_acos_fs_mediump",
+    "op_angle_asin_fs_highp",
+    "op_angle_asin_fs_mediump",
+    "other_fsin_fs_none",
 ];
 
 /// The references that compile with other words than Mesa's:
-/// `uniform_api_bool_compare_vs_none`, a 32-bit boolean's float times a
-/// varying's lane since plan #402 lower-fsunif-rest (ours a 32-bit
-/// `CSEL.u32` narrowed at the store, Mesa's the narrowed lane in one
-/// `MUX.v2i16`).
-const DIFFERS: &[&str] = &["uniform_api_bool_compare_vs_none"];
+/// `uniform_api_bool_compare_vs_none` on the old walks only (a 32-bit
+/// boolean's float times a varying's lane since plan #402 lower-fsunif-rest:
+/// ours a 32-bit `CSEL.u32` narrowed at the store, Mesa's the narrowed lane
+/// in one `MUX.v2i16`), and `other_ffloor_fs_none` on either path (its
+/// `gl_MaxCombinedTextureImageUnits` folds to 32 here, to 96 in Mesa's
+/// words).
+const DIFFERS: &[&str] = &["uniform_api_bool_compare_vs_none", "other_ffloor_fs_none"];
+
+/// The references only the shader NIR path (`cfg(mali_snir)`, the default
+/// Mali build) compiles byte-equal; on the old walks (`mali-old-walks`) their
+/// tests are ignored.
+const SNIR_LOWERED: &[&str] = &[
+    "constexpr_ball_fs_highp",
+    "constexpr_ball_vs_highp",
+    "constexpr_bany_fs_highp",
+    "constexpr_bany_vs_highp",
+    "indexing_dynamic_select_fs_none",
+    "matrix_storeout_fs_mediump",
+    "op_angle_atan2_fs_highp",
+    "op_angle_atan2_fs_mediump",
+    "op_angle_atan_fs_highp",
+    "op_angle_atan_fs_mediump",
+    "op_binary_equal_vs_none",
+    "op_binary_not_equal_vs_none",
+    "op_exponential_exp2_fs_highp",
+    "op_geometric_cross_fs_mediump",
+    "op_geometric_faceforward_fs_highp",
+    "op_geometric_reflect_fs_highp",
+    "op_geometric_refract_fs_highp",
+    "op_geometric_refract_fs_mediump",
+    "other_bany_vs_none",
+    "other_bcsel_fs_mediump",
+    "other_bcsel_fs_none",
+    "other_fmax_vs_mediump",
+    "other_frcp_fs_none",
+    "other_storeoutput_fs_mediump",
+    "random_bany_vs_none",
+    "random_fcos_fs_mediump",
+    "random_fexp2_fs_mediump",
+    "random_flog2_vs_none",
+    "random_fne_fs_mediump",
+    "random_frcp_fs_mediump",
+    "random_fsin_fs_mediump",
+    "random_fsqrt_fs_mediump",
+    "uniform_api_bool_compare_vs_none",
+];
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn constexpr_ball_fs_highp() {
     mali_ref::assert_matches("deqp_arith_constexpr_ball_fs_highp");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn constexpr_ball_vs_highp() {
     mali_ref::assert_matches("deqp_arith_constexpr_ball_vs_highp");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn constexpr_bany_fs_highp() {
     mali_ref::assert_matches("deqp_arith_constexpr_bany_fs_highp");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn constexpr_bany_vs_highp() {
     mali_ref::assert_matches("deqp_arith_constexpr_bany_vs_highp");
 }
@@ -210,7 +263,6 @@ fn constexpr_fceil_vs_highp() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn constexpr_fcos_fs_highp() {
     mali_ref::assert_matches("deqp_arith_constexpr_fcos_fs_highp");
 }
@@ -243,7 +295,6 @@ fn constexpr_fsign_vs_highp() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn constexpr_fsin_fs_highp() {
     mali_ref::assert_matches("deqp_arith_constexpr_fsin_fs_highp");
 }
@@ -254,7 +305,7 @@ fn constexpr_fsin_vs_highp() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn indexing_dynamic_select_fs_none() {
     mali_ref::assert_matches("deqp_arith_indexing_dynamic_select_fs_none");
 }
@@ -280,55 +331,51 @@ fn matrix_storeout_fs_highp() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn matrix_storeout_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_matrix_storeout_fs_mediump");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_angle_acos_fs_highp() {
     mali_ref::assert_matches("deqp_arith_op_angle_acos_fs_highp");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_angle_acos_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_op_angle_acos_fs_mediump");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_angle_asin_fs_highp() {
     mali_ref::assert_matches("deqp_arith_op_angle_asin_fs_highp");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn op_angle_asin_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_op_angle_asin_fs_mediump");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn op_angle_atan2_fs_highp() {
     mali_ref::assert_matches("deqp_arith_op_angle_atan2_fs_highp");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn op_angle_atan2_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_op_angle_atan2_fs_mediump");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn op_angle_atan_fs_highp() {
     mali_ref::assert_matches("deqp_arith_op_angle_atan_fs_highp");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn op_angle_atan_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_op_angle_atan_fs_mediump");
 }
@@ -434,7 +481,7 @@ fn op_binary_equal_vs_mediump() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn op_binary_equal_vs_none() {
     mali_ref::assert_matches("deqp_arith_op_binary_equal_vs_none");
 }
@@ -470,7 +517,7 @@ fn op_binary_not_equal_vs_mediump() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn op_binary_not_equal_vs_none() {
     mali_ref::assert_matches("deqp_arith_op_binary_not_equal_vs_none");
 }
@@ -636,7 +683,7 @@ fn op_common_smoothstep_fs_mediump() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn op_exponential_exp2_fs_highp() {
     mali_ref::assert_matches("deqp_arith_op_exponential_exp2_fs_highp");
 }
@@ -737,13 +784,13 @@ fn op_float_notequal_fs_mediump() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn op_geometric_cross_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_op_geometric_cross_fs_mediump");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn op_geometric_faceforward_fs_highp() {
     mali_ref::assert_matches("deqp_arith_op_geometric_faceforward_fs_highp");
 }
@@ -754,7 +801,7 @@ fn op_geometric_faceforward_fs_mediump() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn op_geometric_reflect_fs_highp() {
     mali_ref::assert_matches("deqp_arith_op_geometric_reflect_fs_highp");
 }
@@ -765,13 +812,13 @@ fn op_geometric_reflect_fs_mediump() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn op_geometric_refract_fs_highp() {
     mali_ref::assert_matches("deqp_arith_op_geometric_refract_fs_highp");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn op_geometric_refract_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_op_geometric_refract_fs_mediump");
 }
@@ -807,49 +854,48 @@ fn other_ball_vs_none() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn other_bany_vs_none() {
     mali_ref::assert_matches("deqp_arith_other_bany_vs_none");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn other_bcsel_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_other_bcsel_fs_mediump");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn other_bcsel_fs_none() {
     mali_ref::assert_matches("deqp_arith_other_bcsel_fs_none");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[ignore = "compiles with other words than Mesa's"]
 fn other_ffloor_fs_none() {
     mali_ref::assert_matches("deqp_arith_other_ffloor_fs_none");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn other_fmax_vs_mediump() {
     mali_ref::assert_matches("deqp_arith_other_fmax_vs_mediump");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn other_frcp_fs_none() {
     mali_ref::assert_matches("deqp_arith_other_frcp_fs_none");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn other_fsin_fs_none() {
     mali_ref::assert_matches("deqp_arith_other_fsin_fs_none");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks compile other words than Mesa's")]
 fn other_storeoutput_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_other_storeoutput_fs_mediump");
 }
@@ -867,19 +913,19 @@ fn other_x_vs_mediump() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn random_bany_vs_none() {
     mali_ref::assert_matches("deqp_arith_random_bany_vs_none");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks compile other words than Mesa's")]
 fn random_fcos_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_random_fcos_fs_mediump");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn random_fexp2_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_random_fexp2_fs_mediump");
 }
@@ -895,19 +941,19 @@ fn random_flog2_fs_mediump() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks compile other words than Mesa's")]
 fn random_flog2_vs_none() {
     mali_ref::assert_matches("deqp_arith_random_flog2_vs_none");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn random_fne_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_random_fne_fs_mediump");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn random_frcp_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_random_frcp_fs_mediump");
 }
@@ -918,7 +964,7 @@ fn random_frsq_fs_mediump() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks compile other words than Mesa's")]
 fn random_fsin_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_random_fsin_fs_mediump");
 }
@@ -929,7 +975,7 @@ fn random_fsin_vs_none() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn random_fsqrt_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_random_fsqrt_fs_mediump");
 }
@@ -940,7 +986,7 @@ fn random_storeoutput_fs_mediump() {
 }
 
 #[test]
-#[ignore = "differs: compiles with other words than Mesa's (uniform_api.bool_compare, vs, none; 179 cases)"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks compile other words than Mesa's")]
 fn uniform_api_bool_compare_vs_none() {
     mali_ref::assert_matches("deqp_arith_uniform_api_bool_compare_vs_none");
 }
@@ -948,5 +994,8 @@ fn uniform_api_bool_compare_vs_none() {
 /// The contract of every `deqp_arith_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_arith_", LOWERED, DIFFERS);
+    let snir = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
+    let lowered = [LOWERED, snir].concat();
+    let differs: Vec<&str> = DIFFERS.iter().copied().filter(|n| !snir.contains(n)).collect();
+    mali_ref::assert_contract("deqp_arith_", &lowered, &differs);
 }

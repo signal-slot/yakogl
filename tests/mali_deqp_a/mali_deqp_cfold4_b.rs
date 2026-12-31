@@ -21,7 +21,9 @@
 //!   is `nir_lower_indirect_derefs`' bisection of the index with `ilt`, the
 //!   lower half first, each column cut into its aligned pairs.
 //!
-//! A group-B shape that is not byte-equal yet is not asserted here: [`LEFT`]
+//! A group-B shape that is not byte-equal on the old walks (`mali-old-walks`;
+//! the shader NIR path, the default, gives Mesa's words for [`SNIR_LOWERED`])
+//! is not asserted there: [`LEFT`]
 //! pins it to the gap's refusal it has now (`mali_ref::refusal_change`),
 //! never a back-end defect.
 //!
@@ -31,21 +33,26 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 use crate::mali_ref;
 
-/// The group-B shapes not byte-equal yet, with the gap's text each is
+/// The group-B shapes not byte-equal on the old walks, with the gap's text each is
 /// refused with (nir/walk.rs at `vs_vchain16_plain`: a chain shader with a
 /// kept loop keeps the constant product's refusal).
 const LEFT: &[(&str, &str)] = &[
     /* both loops are bounded by `ui_two` only; Mesa unrolls them by the
      * matrix's two columns (no loop in its words, the reads an
      * ICMP_OR/MUX ladder with fp16 NaN 0x7e00 for the columns never
-     * written); this walk keeps them as loops */
+     * written); the old walks keep them as loops */
     ("idx_mat2_dyn_dynloop", TEXT_CPROD),
     /* the read loop over `ui_four` is kept, as Mesa keeps it, but a kept
-     * loop carries the back end's hidden pass counter (LOOP_CAP, the
+     * loop of the old walks carries the back end's hidden pass counter (LOOP_CAP, the
      * deliberate deviation of docs/notes/mali-loop-board-failures.md), so
-     * its words cannot be Mesa's */
+     * their words cannot be Mesa's */
     ("idx_vecsub_vec4_dynloop_sub", TEXT_CPROD),
 ];
+
+/// The references only the shader NIR path (`cfg(mali_snir)`, the default
+/// Mali build) compiles byte-equal; on the old walks (`mali-old-walks`) their
+/// tests are ignored.
+const SNIR_LOWERED: &[&str] = &["idx_mat2_dyn_dynloop", "idx_vecsub_vec4_dynloop_sub"];
 
 const TEXT_CPROD: &str = "Valhall: a constant product in a shape Mesa's algebraic rules move or fold";
 
@@ -70,7 +77,7 @@ fn idx_mat4_static_dyn() {
 
 /// A mat2 written and read in loops bounded by `ui_two`.
 #[test]
-#[ignore = "not byte-equal yet; pinned by left_pinned"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap; pinned by left_pinned")]
 fn idx_mat2_dyn_dynloop() {
     mali_ref::assert_matches("deqp_cfold4_idx_mat2_dyn_dynloop");
 }
@@ -78,7 +85,7 @@ fn idx_mat2_dyn_dynloop() {
 /// A vec4's lanes written in a static loop, summed in a loop bounded by
 /// `ui_four`.
 #[test]
-#[ignore = "not byte-equal yet; pinned by left_pinned"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap; pinned by left_pinned")]
 fn idx_vecsub_vec4_dynloop_sub() {
     mali_ref::assert_matches("deqp_cfold4_idx_vecsub_vec4_dynloop_sub");
 }
@@ -87,7 +94,11 @@ fn idx_vecsub_vec4_dynloop_sub() {
 /// printed), never a back-end defect.
 #[test]
 fn left_pinned() {
-    let changed: Vec<String> =
-        LEFT.iter().filter_map(|(n, gap)| mali_ref::refusal_change(&format!("deqp_cfold4_{n}"), gap)).collect();
+    let snir = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
+    let changed: Vec<String> = LEFT
+        .iter()
+        .filter(|(n, _)| !snir.contains(n))
+        .filter_map(|(n, gap)| mali_ref::refusal_change(&format!("deqp_cfold4_{n}"), gap))
+        .collect();
     assert!(changed.is_empty(), "{}", changed.join("\n"));
 }

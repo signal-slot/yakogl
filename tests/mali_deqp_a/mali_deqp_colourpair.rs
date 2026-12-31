@@ -13,8 +13,10 @@
 //! a computed one in the vertex shader (the vertex walk's `kept` lanes,
 //! `docs/notes/mali-deqp-intval.md` section 8), so their fragment shaders
 //! have no colour pair at all. `ck_lane_mediump` and `rnd_vs_mediump_kept`
-//! compile since then too and differ in the vertex program alone ([`DIFFERS`]:
-//! Mesa adds the mediump attributes' lanes at fp16, the vertex walk at fp32).
+//! compile since then too and, on the old walks (`mali-old-walks`), differ in
+//! the vertex program alone ([`DIFFERS`]: Mesa adds the mediump attributes'
+//! lanes at fp16, the vertex walk at fp32). The shader NIR path, the default,
+//! gives Mesa's words for both.
 //!
 //! Ten more are byte-equal since plan #377's lower-varylink
 //! (`docs/notes/mali-deqp-colourpair.md`, "Lowering"): the pairs that are a
@@ -60,12 +62,18 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 use crate::mali_ref;
 
-/// The references that compile with other words than Mesa's, in the vertex
+/// The references that compile with other words than Mesa's on the old walks
+/// (byte-equal on the shader NIR path, [`SNIR_LOWERED`]), in the vertex
 /// program alone: the mediump attributes' lanes are added at fp16 in Mesa
 /// (`FADD.v2f16`, `F16_TO_F32`), at fp32 in the vertex walk (the mixprec
 /// family's vertex side). Their constant colour lanes are stored as Mesa
 /// stores them, and their fragment programs are Mesa's.
 const DIFFERS: &[&str] = &["deqp_colourpair_ck_lane_mediump", "deqp_colourpair_rnd_vs_mediump_kept"];
+
+/// The references only the shader NIR path (`cfg(mali_snir)`, the default
+/// Mali build) compiles byte-equal; on the old walks (`mali-old-walks`) their
+/// tests are ignored.
+const SNIR_LOWERED: &[&str] = &["deqp_colourpair_ck_lane_mediump", "deqp_colourpair_rnd_vs_mediump_kept"];
 
 /// Byte-compares `fs.fragment` of a reference, leaving the vertex regions
 /// out: the vertex program of a `rnd_fs_*` reference is a plain attribute
@@ -85,7 +93,7 @@ fn ck_lane() {
 }
 
 #[test]
-#[ignore = "differs: Mesa adds the mediump attributes' lanes at fp16, the vertex walk at fp32 (mixprec's vertex side)"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks compile other words than Mesa's")]
 fn ck_lane_mediump() {
     mali_ref::assert_matches("deqp_colourpair_ck_lane_mediump");
 }
@@ -155,7 +163,7 @@ fn rnd_vs_ck_lz() {
 }
 
 #[test]
-#[ignore = "differs: Mesa computes the mediump expression at fp16, the vertex walk at fp32 (mixprec's vertex side)"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks compile other words than Mesa's")]
 fn rnd_vs_mediump_kept() {
     mali_ref::assert_matches("deqp_colourpair_rnd_vs_mediump_kept");
 }
@@ -185,11 +193,14 @@ fn rnd_vs_zk_lz() {
 /// The contract of every `deqp_colourpair_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_colourpair_", &[], DIFFERS);
+    let snir = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
+    let lowered = snir.to_vec();
+    let differs: Vec<&str> = DIFFERS.iter().copied().filter(|n| !snir.contains(n)).collect();
+    mali_ref::assert_contract("deqp_colourpair_", &lowered, &differs);
 }
 
-/// Each of [`DIFFERS`] differs from Mesa's in the vertex program alone: its
-/// fragment program is byte-equal.
+/// No difference of a [`DIFFERS`] reference from Mesa's words is in its
+/// fragment program.
 #[test]
 fn differs_in_the_vertex_program_alone() {
     let mut moved = Vec::new();
