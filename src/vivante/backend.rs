@@ -1381,6 +1381,20 @@ fn depth_only_arm(gl: &GlesDraw) -> bool {
     tiled_rt_on() && gl.target_gpu == 0 && g().depth_layout == Layout::SuperTiled
 }
 
+/// Has the draw being recorded no colour surface in any slot and a
+/// super-tiled depth surface, whoever laid that out (an owned depth image in
+/// place, [`OwnedDepth`], or a surface of `ds_cache`)? Its `PE_LOGIC_OP`
+/// SINGLE_BUFFER is then 2, Mesa's value for a framebuffer without a colour
+/// buffer (etnaviv_state.c, "Single buffer setup"): the field is the pixel
+/// engine's one layout switch for both surfaces, and under 1 it writes the
+/// depth row-linear whatever `PE_DEPTH_CONFIG` says
+/// (`owned::window_depth_offset` has the measurement), where the texture unit
+/// and the CPU read it super-tiled. A single-sampled window drawn with no
+/// draw buffer is not such a draw: its depth is row-linear and keeps 1.
+fn depth_only_super(gl: &GlesDraw) -> bool {
+    gl.target_gpu == 0 && hw_target_list(gl).n == 1 && g().depth_layout == Layout::SuperTiled
+}
+
 /// Does this draw open with a clear of every channel of the whole target, so
 /// that what the storage held is of no use (no tile-in)? The quad and the
 /// fill both cover the whole target whatever the viewport is.
@@ -3205,7 +3219,7 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
     let single = match (&wide_n, &bound) {
         (Some(w), Some(_)) => super::wide_target::single_buffer_of(w.list()),
         (None, Some(_)) if owned_n.is_some() => owned_n.map_or(2, |o| o.single),
-        _ => single_buffer(gl, shadow.is_some() || trt.is_some() || depth_only_arm(gl)),
+        _ => single_buffer(gl, shadow.is_some() || trt.is_some() || depth_only_super(gl)),
     };
     let unk24 = if msaa_extras(gl) { pe_logic_op_unk24(5) } else { 0 };
     c.state(
@@ -3604,7 +3618,7 @@ fn pe_key(k: &mut dedup::Key, d: &GcDraw, depth_stride: u32, depth_addr: u32) ->
     k.u32(g().ms_dest_scratch as u32);
     k.u32(depth_stride);
     k.u32(depth_addr);
-    k.u32(single_buffer(gl, trt.is_some() || depth_only_arm(gl)));
+    k.u32(single_buffer(gl, trt.is_some() || depth_only_super(gl)));
     /* an owned 128-bit target is drawn in place, not through a shadow
      * (which `wide_any` keeps out of the cache): its B,A plane's address
      * follows the level's layers, and its clear is two passes, one a plane */
