@@ -20,7 +20,9 @@
 #      real tools/cts/gles2-mustpass.txt and the x2's accepted lists,
 #      es2-accepted.txt and es2-accepted-vivante.txt (the defaults);
 #   4. no stage-1 block for an x2 GLES3 tree or the iMX8MP's GLES2 tree;
-#   5. tally pi4 of a 29-row tree prints the same verdict lines (pi4-full-tree.txt).
+#   5. tally pi4 of a 29-row tree prints the same verdict lines (pi4-full-tree.txt);
+#   6. imx8mp-deqp-build.sh (DRYRUN=1): msaa-fbo.conf is in the X2's GLES3 image
+#      unless MSAA_FBO=0, and not in its GLES2 image or the Verdin's GLES3 image.
 # Needs cargo (yakogl-tools, built once as tools/board/selftest/lib.sh does).
 set -u
 export LC_ALL=C
@@ -215,6 +217,27 @@ rm -rf "$R5/20261127-1200-e28-$SHA8"
 out=$("$B" pi4 tally "$R5" 2>&1)
 rc=$?
 want "pi4 tree short of a row: exit 1, stage1: FAIL" '[ "$rc" = 1 ] && grep -q "^stage1: FAIL (" <<<"$out"' "$out"
+
+echo "== 6. msaa-fbo in the dEQP image: the default of imx8mp-deqp-build.sh (dry run)"
+# build [VAR=VALUE...]: the dry run's west command in out, its status in rc; only the given knobs are set
+build() {
+    out=$(env -u IMX8MP_BOARD -u DEQP_MODULE -u MSAA_FBO -u IMX8MP_CONSOLE -u BOARD -u WDOG_SELF_ARM \
+        DRYRUN=1 IMX8MP_OUT="$D/out" "$@" "$REPO/tools/cts/imx8mp-deqp-build.sh" selftest 'dEQP-GLES3.info.*' 2>&1)
+    rc=$?
+}
+build IMX8MP_BOARD=x2 DEQP_MODULE=gles3
+want "x2 gles3, MSAA_FBO unset: msaa-fbo.conf is in the image" \
+    '[ "$rc" = 0 ] && grep -q "DDEQP_MODULE=gles3" <<<"$out" && grep -q "EXTRA_CONF_FILE=.*msaa-fbo\.conf" <<<"$out"' "$out"
+build IMX8MP_BOARD=x2 DEQP_MODULE=gles3 MSAA_FBO=0
+want "x2 gles3, MSAA_FBO=0: no msaa-fbo.conf" \
+    '[ "$rc" = 0 ] && grep -q "DDEQP_MODULE=gles3" <<<"$out" && ! grep -q "msaa-fbo" <<<"$out"' "$out"
+build IMX8MP_BOARD=x2
+want "x2 gles2, MSAA_FBO unset: no msaa-fbo.conf" \
+    '[ "$rc" = 0 ] && grep -q "armadillo_x2" <<<"$out" && ! grep -q "msaa-fbo" <<<"$out"' "$out"
+build DEQP_MODULE=gles3
+want "the Verdin's gles3, MSAA_FBO unset: no msaa-fbo.conf" \
+    '[ "$rc" = 0 ] && grep -q "verdin_imx8mp" <<<"$out" && grep -q "DDEQP_MODULE=gles3" <<<"$out" &&
+     ! grep -q "msaa-fbo" <<<"$out"' "$out"
 
 echo "x2-deqp-selftest: $pass ok, $fail failed"
 [ "$fail" = 0 ]
