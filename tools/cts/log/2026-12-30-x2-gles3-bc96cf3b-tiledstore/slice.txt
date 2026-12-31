@@ -7,4 +7,5 @@ commit=bc96cf3bd82940242450bfd4db91037107cc8fa8
 date=2026-12-30
 result=cases
 listed=all
+variant=rerun-bc96cf3b
 scope=rows 58-68, 84-85, 93-94, 105-107 of tools/cts/imx8mp-gles3-tree.txt (entries 57-67, 83-84, 92-93, 104-106), measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL), in place of the Verdin i.MX8MP: texture.units, texture.size.cube, texture.mipmap and texture.filtering (cube, 2d_array, 3d) and the other cases of those rows, with the GC7000UL's owned tiled texture storage (issue #24)
