@@ -634,6 +634,7 @@ cat > "$tmp/fakebin/connected" <<EOS
 #!/bin/bash
 [ "\$1 \$3" = "screenshot -o" ] || { echo "fake connected: usage" >&2; exit 2; }
 echo "\$2" >> "$tmp/connected.log"
+[ -z "\${T6_FAKE_PROOF_OVER:-}" ] || [ "\$(wc -l < "$tmp/connected.log")" -lt 3 ] || touch "$tmp/proof-over"
 [ "\${T6_FAKE_SCREEN:-}" != slow ] || sleep 2
 if [ "\${T6_FAKE_SCREEN:-}" = none ]; then echo "cube_screenshot failed: failed to capture screenshot (\$2)" >&2; exit 1; fi
 # what the screen shows now, then the answer: what it showed two requests ago
@@ -655,7 +656,9 @@ printf '#!/bin/sh\n[ "$1" = -pnm ] && [ -s "$2" ] && exec cat "$2"\necho "fake d
 cat > "$tmp/fakebin/date" <<EOS
 #!/bin/bash
 PATH=\${PATH#"$tmp/fakebin:"}
-if [ "\$*" = +%s ] && [ -e "$tmp/gone" ]; then echo \$((\$(date +%s) + 100000)); else exec date "\$@"; fi
+if [ "\$*" = +%s ] && [ -e "$tmp/gone" ]; then echo \$((\$(date +%s) + 100000))
+elif [ "\$*" = +%s%N ] && [ -e "$tmp/proof-over" ]; then echo \$((\$(date +%s%N) + 100000 * 1000000000))
+else exec date "\$@"; fi
 EOS
 chmod +x "$tmp/fakebin/date"
 # The board's DRAM at the result region, a file, and mmio_rd on it.
@@ -765,7 +768,7 @@ printf 'bytes from another console\r\n' > "$tmp/noise"
 # t6_go_run <iomem lines> [--crash]: --go to the end on the fake board, with
 # T6_HAND, a record directory, the stand-in UART (the fake stty and fuser
 # pass it; t6_uart= leaves T6_UART empty), T6_SCREEN $t6_screen (default
-# empty), SCREEN_PROOF_S $t6_proof_s (default 90), BACK_POLL_S 0.1 (the
+# empty), SCREEN_PROOF_S 90, BACK_POLL_S 0.1 (the
 # fake board is back as soon as it jumped) and stand-ins for the two
 # tools. The read under the lock gives
 # kexec_crash_loaded $t6_fresh_crash (default 0). The jump command reaches
@@ -774,7 +777,7 @@ printf 'bytes from another console\r\n' > "$tmp/noise"
 # other bytes; fail: the ssh command fails).
 t6_go_run() {
 	rm -rf "$tmp/rec" "$tmp/jumped" "$tmp/loop-picture" "$tmp/ssh.log" "$tmp/scp.log" "$tmp/mode-held" "$tmp/screen-nonce" \
-		"$tmp/screen-history" "$tmp/connected.log" "$tmp/gone"
+		"$tmp/screen-history" "$tmp/connected.log" "$tmp/gone" "$tmp/proof-over"
 	mkdir "$tmp/rec"
 	printf 'kexec_loaded=0\nkexec_crash_loaded=%s\nboot_id=boot-before\ngpu_users=\nwdt_users=\nwho_remote=\n' \
 		"${t6_fresh_crash:-0}" > "$tmp/fresh"
@@ -784,7 +787,7 @@ t6_go_run() {
 	[ "${2:-}" != --crash ] || staged+=("$here/t6-kms-mode.py")
 	T6_FAKE_SHAS=$(sha256sum "${staged[@]}" | cut -d' ' -f1 | tr '\n' ' ') \
 		T6_HAND=selftest T6_RECORD_DIR=$tmp/rec T6_UART=${t6_uart-$wire_tty} T6_SCREEN=${t6_screen:-} \
-		SCREEN_PROOF_S=${t6_proof_s:-90} KEXEC_ZEPHYR=$tmp/kz MMIO_RD=$tmp/mr BACK_POLL_S=0.1 \
+		SCREEN_PROOF_S=90 KEXEC_ZEPHYR=$tmp/kz MMIO_RD=$tmp/mr BACK_POLL_S=0.1 \
 		BOARD_LOCK=$tmp/t6go.lock t6_board_run "$1" "$gic_out" --go ${2:+"$2"}
 }
 out=$(t6_board_run "$kernel" "$gic_out")
@@ -1147,8 +1150,8 @@ $ck" --crash)
 rc=$?
 check "nanopc-t6.sh: --go with neither T6_UART nor T6_SCREEN is refused (rc $rc)" \
 	"$(no_go && grep -qF "REFUSED: --go needs T6_UART=<the host tty on the T6's debug UART, or rfc2217://<host>:<port>> (read only), T6_SCREEN=<the capture unit" <<<"$out"; echo $?)"
-# sc_go: --crash --go with T6_SCREEN and no T6_UART, the proof bounded by
-# $t6_proof_s (default 90); sets out, rc, rd (the record directory), rec.
+# sc_go: --crash --go with T6_SCREEN and no T6_UART; sets out, rc, rd (the
+# record directory), rec.
 sc_go() {
 	out=$(t6_uart='' t6_screen=$unit t6_crash_size=268435456 t6_go_run "$kernel
 $ck" --crash)
@@ -1195,19 +1198,22 @@ T6_FAKE_SCREEN=slow sc_go
 check "nanopc-t6.sh: a request in flight when the loop is stopped is stopped with it (rc $rc)" \
 	"$([ "$rc" = 0 ] && grep -qE 'screen: capture loop pid [0-9]+ stopped: ' <<<"$rec" && loop_gone; echo $?)"
 # Not proven: the "mode: REFUSED ... not jumping" path, the holder stopped
-# by its pid, Linux's mode back. The proof is bounded at 4 s here.
+# by its pid, Linux's mode back. T6_FAKE_PROOF_OVER: the fake date puts the
+# clock past SCREEN_PROOF_S at the third request, so the proof ends after
+# three requests however slow the host is (a bound of 4 s of its clock
+# left a stalled gate runner fewer than the two pictures a check needs).
 screen_refused() {
 	[ "$rc" = 1 ] && ! grep -q 'kexec_zephyr /tmp/yakogl-kexec/zephyr.bin' "$tmp/ssh.log" && stopped_4242 &&
 		grep -qF "mode: Linux's own mode is back on VP0" <<<"$rec" && ! grep -qF 'capture loop' <<<"$rec"
 }
-T6_FAKE_SCREEN=none t6_proof_s=4 sc_go
+T6_FAKE_SCREEN=none T6_FAKE_PROOF_OVER=1 sc_go
 check "nanopc-t6.sh: a unit that gives no picture: refused before the load, its error text named (rc $rc)" \
 	"$(screen_refused && grep -qE "mode: REFUSED: screen path not proven: 0 of [0-9]+ requests to the capture unit \(T6_SCREEN\) gave a picture in [0-9.]+ s since the hold began, none with this run's nonce [0-7]{8}; the unit's last error: rc 1: cube_screenshot failed: failed to capture screenshot \(<T6_SCREEN>\); the last picture: no picture came; not jumping" <<<"$out" &&
 		grep -qE '^[0-9-]+ [0-9:]+ proof-01\.jpg: request failed \(rc 1\): cube_screenshot failed' "$rd/screen.log" && ! grep -rqF "$unit" "$rd"; echo $?)"
-T6_FAKE_SCREEN=other t6_proof_s=4 sc_go
+T6_FAKE_SCREEN=other T6_FAKE_PROOF_OVER=1 sc_go
 check "nanopc-t6.sh: pictures of another nonce: refused, the last one's bars named (rc $rc)" \
 	"$(screen_refused && grep -qE "mode: REFUSED: screen path not proven: ([0-9]+) of \1 requests .* none with this run's nonce [0-7]{8}; the unit's last error: none; the last picture: proof-[0-9]{2}\.jpg: 1920x1080: bars (00000000|70615243|36104527); not jumping" <<<"$out"; echo $?)"
-T6_FAKE_VP0_LINUX=$vp0_720 t6_proof_s=4 sc_go
+T6_FAKE_VP0_LINUX=$vp0_720 T6_FAKE_PROOF_OVER=1 sc_go
 check "nanopc-t6.sh: 1024x768 set (Linux ran 1280x720), the unit gives no picture of it: refused by the same rule (rc $rc)" \
 	"$(screen_refused && grep -qF 'mode: VP0 runs none of the adopted modes: set 1024x768' <<<"$rec" &&
 		grep -qE "screen path not proven: 2 of [0-9]+ requests .* the last picture: proof-02\.jpg: 1920x1080: bars 00000000; not jumping" <<<"$out"; echo $?)"
