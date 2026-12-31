@@ -8327,6 +8327,15 @@ static const char gl_test_tsf_vs_src[] =
 	"varying vec2 v_uv;\n"
 	"void main() { v_uv = a_pos.xy * 0.5 + 0.5; gl_Position = a_pos; }\n";
 
+/* The stand-in whose record case 270 puts its words into: v_uv, and the last
+ * vec4 of u_c, so that the whole block reaches the shared registers. */
+static const char gl_test_uniinplace_fs_src[] =
+	"#version 100\n"
+	"precision highp float;\n"
+	"uniform vec4 u_c[70];\n"
+	"varying vec2 v_uv;\n"
+	"void main() { gl_FragColor = u_c[0] * v_uv.xyxy + u_c[69]; }\n";
+
 static const char gl_test_unipad_fs_src[] =
 	"#version 100\n"
 	"precision mediump float;\n"

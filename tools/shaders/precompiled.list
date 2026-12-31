@@ -611,6 +611,7 @@ pair es300/vid.vert es300/uniloop.frag
 pair es300/idxtex.vert es300/idxtex.frag
 pair es300/bands.vert es300/divloop.frag
 pair es300/bands.vert es300/divnest.frag
+pair uv.vert gltest/uniinplace_fs.frag
 pair mvp_color.vert interp_color.frag
 pair femtovg/main.vert offarm/fill_color.nodiscard.offarm2.frag
 pair femtovg/main.vert offarm/fill_color.nodiscard.offarm4.frag
@@ -763,6 +764,7 @@ pair es300/vid.vert es300/uniloop.frag
 pair es300/idxtex.vert es300/idxtex.frag
 pair es300/bands.vert es300/divloop.frag
 pair es300/bands.vert es300/divnest.frag
+pair gl_test_es100/uv.vert gltest/uniinplace_fs.frag
 pair gl_test_es100/mvp_color.vert gl_test_es100/interp_color.frag
 pair femtovg/main.vert offarm/fill_color.nodiscard.offarm2.frag
 pair femtovg/main.vert offarm/fill_color.nodiscard.offarm4.frag

@@ -167,12 +167,13 @@ fn regenerate(shc: &str) -> Result<Generated, String> {
 const COUNTS_PAIRS: usize = 1090;
 
 /// Pairs glsl2v3d.py forms that qpu_counts_71.tsv does not have: the varying
-/// cover of `internal/es/mipgen3.frag`, added to tools/shaders (f740f8816)
-/// after the table was made (7bd8a8e94). verify71 still checks their
+/// cover of `internal/es/mipgen3.frag` (f740f8816) and gl_test case 270's
+/// program with its ES 1.00 twin (`gltest/uniinplace_fs.frag`), added to
+/// tools/shaders after the table was made (7bd8a8e94). verify71 still checks their
 /// programs; only the table's instruction count is missing. Regenerating the
 /// 7.1 tables (tools/v3d/qpu_corpus.py --device 71) moves them into the table
 /// and empties this list.
-const AFTER_TABLE: [(&str, &str); 8] = [
+const AFTER_TABLE: [(&str, &str); 10] = [
     ("color_uv.vert", "internal/es/mipgen3.frag"),
     ("internal/es/quad.vert", "internal/es/mipgen3.frag"),
     ("mvp.vert", "internal/es/mipgen3.frag"),
@@ -181,6 +182,8 @@ const AFTER_TABLE: [(&str, &str); 8] = [
     ("points.vert", "internal/es/mipgen3.frag"),
     ("uv.vert", "internal/es/mipgen3.frag"),
     ("zorder.vert", "internal/es/mipgen3.frag"),
+    ("uv.vert", "gltest/uniinplace_fs.frag"),
+    ("gl_test_es100/uv.vert", "gltest/uniinplace_fs.frag"),
 ];
 
 #[test]
