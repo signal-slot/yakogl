@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! gate: test host-test,gpu-vivante,shaderc-online
+//! gate: test host-test,vivante-st,shaderc-online
 //!
 //! On the GC7000 a uniform-block member is read with `load` from memory
 //! (docs/notes/gc-ubo-const-limit.md §9). Each read of a member was its own
@@ -19,9 +20,18 @@
 //! range in a branch and an alpha discard). The pins:
 //!
 //! - 7 `load`s, one for each chunk of the block it reads, each at its own
-//!   offset; 65 instructions. It was 17 `load`s of those 7 chunks and 85
-//!   instructions. The same shader with the members as plain uniforms (in
-//!   the constant file) is 53 instructions on the i.MX8MP's profile.
+//!   offset; 65 instructions on the i.MX8MP's profile. It was 17 `load`s of
+//!   those 7 chunks and 85 instructions. The same shader with the members as
+//!   plain uniforms (in the constant file) is 53.
+//! - 73 instructions on the STM32MP257F's profile (`vivante-st`), with the
+//!   same 7 `load`s. The 8 more are its `fs_mul_zw_split`, which it keeps
+//!   for speed (docs/notes/stm32mp257f-dk-lane-z.md 6.14): a fragment `mul`
+//!   or `mad` writes no lane z or w, so one that would writes lanes x and y
+//!   and a `mov` carries the result over. Two `mad`s of a lane z become a
+//!   `mad` and a `mov` each (+2); the `mix`'s `mad` of four lanes and the
+//!   `mul` of the colour by `alpha * u_opacity` become two `mad`s or `mul`s
+//!   and a `mov` (+2 each), as does the `mul` of `rgb` (+2). Its float
+//!   literals are in the constant file, which adds no instruction here.
 //! - The block shader and the plain one give the same colour and the same
 //!   discard on the same inputs, run in `tests/common`'s interpreter of
 //!   encoded GC7000 instructions.
@@ -37,6 +47,7 @@
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_ubo_load_share
+//! cargo test --no-default-features --features host-test,vivante-st,shaderc-online --test gc_ubo_load_share
 //! ```
 
 #![cfg(all(feature = "host-test", feature = "gpu-vivante", feature = "shaderc-online", not(feature = "report-es2")))]
@@ -299,10 +310,10 @@ fn the_line_shader_loads_each_chunk_of_its_block_once() {
     distinct.sort();
     distinct.dedup();
     assert_eq!(distinct.len(), offsets.len(), "a chunk loaded twice: {offsets:?}");
-    assert_eq!(block.code.len(), 65, "instructions of the block shader");
-    /* The plain shader is the reference, not a pin: its literals move with
-     * the profile (53 instructions on the i.MX8MP's, 55 on the
-     * STM32MP257F's, `vivante-st`). */
+    /* the header says what the STM32MP257F's eight more are */
+    let want = if cfg!(feature = "vivante-st") { 73 } else { 65 };
+    assert_eq!(block.code.len(), want, "instructions of the block shader");
+    /* The plain shader is the reference, not a pin. */
     assert_eq!(loads(&plain.code), 0);
     println!("block: {} instructions; plain: {}", block.code.len(), plain.code.len());
 }
