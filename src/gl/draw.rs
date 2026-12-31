@@ -3107,9 +3107,9 @@ static RT_PLANES_TEST_TARGETS: core::sync::atomic::AtomicU8 = core::sync::atomic
 /// Host tests: count the draw targets of `mask` (bit `k`: the draw's target
 /// `k`, after the leading draw buffers it dropped) as 128-bit attachments in
 /// the render-target plane key of the draws that follow; 0 puts the formats
-/// back in charge. The key alone: the targets keep their format, the back
-/// end draws them as it would, and a real RGBA32I/UI attachment is still
-/// refused before the key is asked (`refuse_undrawable_targets`).
+/// back in charge. The key alone: the targets keep their format and the back
+/// end draws them as it would; a real RGBA32I/UI attachment is in the key by
+/// its format.
 #[cfg(all(feature = "host-test", feature = "gpu-vivante", feature = "shaderc-online"))]
 pub fn set_rt_planes_test_targets(mask: u8) {
     RT_PLANES_TEST_TARGETS.store(mask, Ordering::Relaxed);
@@ -3119,8 +3119,11 @@ pub fn set_rt_planes_test_targets(mask: u8) {
 /// each colour output `n` whose target is an RGBA32I/UI attachment (the
 /// GC7000 draws it as two G32R32 planes, docs/notes/gc-128bit-rt-shader.md
 /// section 2). Target `k` takes output `k + out_shift` (`GlesDrawTarget`); a
-/// target with no surface is no key. Empty for every draw today:
-/// `refuse_undrawable_targets` refuses such a target before the draw asks.
+/// target with no surface is no key, so the key is empty for a draw with no
+/// RGBA32I/UI target. `refuse_undrawable_targets` lets such a target through
+/// (`backend::INTEGER_RT_FORMATS` holds both).
+/// A draw with a key that also needs the front-facing twin is refused
+/// ([`wide128_select`]).
 #[cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
 fn rt_planes_key(d: &GlesDraw) -> RtPlanes {
     #[cfg(feature = "host-test")]
