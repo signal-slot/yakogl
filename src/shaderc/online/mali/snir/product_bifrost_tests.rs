@@ -649,6 +649,8 @@ fn es3_uints_and_integer_inputs_are_mesa_s() {
 #[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 #[test]
 fn es3_integer_shapes_not_modelled_are_refused_by_name() {
+    use std::string::ToString;
+
     let vs = "#version 300 es\nin vec4 a; out vec4 v; void main() { gl_Position = a; v = a; }";
     for (e, want) in [
         ("max(min(max(i, 1), u), 3)", "a tree of int mins and maxes"),
