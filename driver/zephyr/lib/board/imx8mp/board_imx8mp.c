@@ -22,6 +22,10 @@
  *   finish   with YAKOGL_BOARD_IMX8MP_DISPLAY_RECORD, a passed run's last
  *            record is the display chain's state (board_finish_record)
  *
+ * The i.MX 8M Nano EVK compiles this file too: the same window, record,
+ * selector, watchdog and reset; its screen is ../imx8mn/screen_imx8mn.c with
+ * YAKOGL_BOARD_IMX8MN_SCREEN, none without.
+ *
  * With YAKOGL_BOARD_IMX8MP_ROUTE3 (board_route3.c) the windows are
  * frame-ring buffers in the M7's carve-out, the first show brings the panel
  * up and releases the M7, and every later show is a publish to the ring: the
@@ -45,6 +49,9 @@
 #endif
 #ifdef CONFIG_YAKOGL_DRV_DISPLAY_IMX8MP
 #include "imx8mp_display.h"
+#endif
+#ifdef CONFIG_YAKOGL_BOARD_IMX8MN_SCREEN
+#include "screen_imx8mn.h"
 #endif
 #ifdef CONFIG_YAKOGL_BOARD_IMX8MP_DISPLAY_RECORD
 #include <yakogl_drivers.h>
@@ -465,6 +472,8 @@ int board_show(const struct board_window *win)
 	s_show_vblank = true;
 	k_mutex_unlock(&s_lock);
 	return wait ? latched(seq, K_FOREVER) : 0;
+#elif defined(CONFIG_YAKOGL_BOARD_IMX8MN_SCREEN)
+	return imx8mn_screen_show(win);
 #else
 	ARG_UNUSED(win);
 	return -ENOTSUP;
@@ -526,6 +535,8 @@ int yakogl_zephyr_wait_vblank(int64_t timeout_us)
 		k_mutex_unlock(&s_lock);
 	}
 	return rc == 0 || rc == -ETIMEDOUT ? rc : -ENOTSUP;
+#elif defined(CONFIG_YAKOGL_BOARD_IMX8MN_SCREEN)
+	return imx8mn_screen_wait_vblank(timeout_us);
 #else
 	ARG_UNUSED(timeout_us);
 	return -ENOTSUP;

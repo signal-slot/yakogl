@@ -87,7 +87,8 @@ menuconfig YAKOGL_BOARD
 	  The window, the screen, the result record, the watchdog and the end
 	  of a run, the same calls on the Verdin AM62P, the Verdin iMX8M Plus,
 	  the Raspberry Pi 4, the NanoPC-T6 and the Orange Pi Zero 2W (without a
-	  screen on the i.MX 8M Nano EVK; without a window or a watchdog yet,
+	  screen on the i.MX 8M Nano EVK unless YAKOGL_BOARD_IMX8MN_SCREEN is
+	  set; without a window or a watchdog yet,
 	  on the STM32MP257F-DK and the Verdin iMX95; without a screen on the
 	  OK3572-C). A sample
 	  includes yakogl_board.h and EGL/GL, nothing else from the board.
@@ -137,8 +138,9 @@ config YAKOGL_BOARD_IMX8MN
 	help
 	  The i.MX 8M Nano EVK: the i.MX8MP's board layer
 	  (imx8mp/board_imx8mp.c) without its screen. Window: the GPU
-	  carve-out; screen: none (board_show() says -ENOTSUP: the
-	  i.MX8MP's display driver is not for the Nano's eLCDIF); record:
+	  carve-out; screen: the HDMI output with
+	  YAKOGL_BOARD_IMX8MN_SCREEN (imx8mn/Kconfig), else none
+	  (board_show() says -ENOTSUP); record:
 	  the SNVS LPGPR (gc_result.c); watchdog: the WDOG1 self-arm
 	  (gc_wdog_arm.c). The SNVS and WDOG1 are the same blocks at the
 	  same addresses as on the i.MX8MP, and the Nano's GC images use
