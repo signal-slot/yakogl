@@ -207,6 +207,7 @@ _Static_assert(offsetof(struct shc_v3d, linked) == 0, "struct shc_v3d.linked");
 _Static_assert(offsetof(struct shc_v3d, prim) == 1, "struct shc_v3d.prim");
 _Static_assert(offsetof(struct shc_v3d, num_records) == 2, "struct shc_v3d.num_records");
 _Static_assert(offsetof(struct shc_v3d, record_of_location) == 3, "struct shc_v3d.record_of_location");
+_Static_assert(offsetof(struct shc_v3d, serial) == 20, "struct shc_v3d.serial");
 _Static_assert(offsetof(struct shc_v3d, fs) == 24, "struct shc_v3d.fs");
 _Static_assert(offsetof(struct shc_v3d, vs) == 88, "struct shc_v3d.vs");
 _Static_assert(offsetof(struct shc_v3d, cs) == 144, "struct shc_v3d.cs");

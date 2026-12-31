@@ -61,6 +61,22 @@ impl From<ArenaError> for V3dAbiError {
     }
 }
 
+/// The next [`ShcV3d::serial`], never 0 (the Mali's is
+/// `KeptProgram::serial`). `backend::link_program` gives one to every
+/// program it hands out: a link, a draw-time variant, and a loaded program
+/// binary, which is compiled and linked again from its sources
+/// (`gl/program_binary.rs`).
+pub fn next_serial() -> u32 {
+    use core::sync::atomic::{AtomicU32, Ordering};
+    static LAST: AtomicU32 = AtomicU32::new(0);
+    loop {
+        let n = LAST.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
+        if n != 0 {
+            return n;
+        }
+    }
+}
+
 /// The attribute locations the IR reads, as a mask.
 fn locations_read(m: &ir::Module<'_>) -> Result<u16, V3dAbiError> {
     let mut mask = 0u16;
@@ -306,6 +322,8 @@ pub fn program_shader(
         prim: SHC_V3D_PRIM_TRIANGLES,
         num_records,
         record_of_location,
+        /* `backend::link_program` numbers the program it hands out */
+        serial: 0,
         fs,
         vs: vs_half(&p.vs, offs[1], keep)?,
         cs: vs_half(&p.cs, offs[2], keep)?,
@@ -723,6 +741,55 @@ mod tests {
             release(sh);
         }
         assert_eq!(store::keep_in_use(), before, "the last holders gave the records back");
+    }
+
+    /// Every link's program has a serial no other link got
+    /// (`ShcV3d::serial`): a relink of the same pair, whose record is the
+    /// first one's; a program linked into the keep memory a deleted one
+    /// left, at the same address; and a draw-time variant.
+    #[test]
+    fn each_link_has_a_serial_of_its_own() {
+        let _s = store::test_lock();
+        let mut seen: Vec<u32> = Vec::new();
+        let mut fresh = |what: &str, sh: &ShcShader| {
+            let n = sh.v3d.serial;
+            assert!(n != 0 && !seen.contains(&n), "{what}: serial {n}, after {seen:?}");
+            seen.push(n);
+        };
+        let linked = |vs: &ShcShader, text: &str| {
+            let (rc, mut fs, log) = compile(SHC_STAGE_FRAGMENT, text);
+            assert_eq!((rc, fs.v3d.serial), (0, 0), "a stage has no serial: {log}");
+            let (rc, log) = link(vs, &mut fs);
+            assert_eq!(rc, 0, "{log}");
+            fs
+        };
+        let (_, vs, _) = compile(SHC_STAGE_VERTEX, PASSTHROUGH_VS);
+        let one = linked(&vs, INTERP_FS);
+        fresh("a link", &one);
+        let again = linked(&vs, INTERP_FS);
+        assert_eq!(again.priv_, one.priv_, "one record, two links");
+        fresh("a relink", &again);
+
+        /* render target 0's output left out */
+        let (mut variant, mut log) = (ShcShader::ZERO, [0 as c_char; 512]);
+        let rc = super::super::backend::v3d_rt_variant(&vs, &one, 0, 1, false, &mut variant, &mut log);
+        assert_eq!(rc, 0, "the variant is built");
+        fresh("a variant", &variant);
+
+        /* two programs of one size, the second after the first is gone */
+        for sh in [&variant, &again, &one] {
+            release(sh);
+        }
+        let text = |x: &str| std::format!("precision mediump float; void main(){{ gl_FragColor = vec4({x}); }}");
+        let first = linked(&vs, &text("0.25"));
+        fresh("a program", &first);
+        let at = (first.usc, first.usc_dw);
+        release(&first);
+        let second = linked(&vs, &text("0.5"));
+        assert_eq!((second.usc, second.usc_dw), at, "the second program took the first's memory");
+        fresh("a program in a deleted one's memory", &second);
+        release(&second);
+        release(&vs);
     }
 
     /// What the chain does not build fails the link, with the chain's reason
