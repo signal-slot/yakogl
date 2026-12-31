@@ -346,7 +346,7 @@ pub(super) fn local_slot(m: &Module<'_>, l: usize) -> Option<Slot> {
 pub(super) fn copy_ins(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) -> Result<(), PassError> {
     let held = |l: usize| local_slot(m, l).filter(|s| matches!(s.holder, Holder::Input { .. }));
     let mut n = 0;
-    for pair in m.nodes_of(m.body).chunks_exact(2) {
+    for pair in m.nodes_of(m.body).as_chunks::<2>().0 {
         let [Node::Instr(a), Node::Instr(b)] = *pair else { break };
         let (Some(&load), Some(&Op::StoreLocal { local, index: None, src, write_mask })) = (m.instr(a), m.instr(b))
         else {
