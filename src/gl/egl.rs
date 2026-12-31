@@ -3115,6 +3115,7 @@ fn image_of_texture(name: GLuint, face: Option<u32>) -> Option<EglImage> {
     };
     t.external = true;
     t.external_tiled = owned.is_some();
+    context::targets_changed();
     Some(img)
 }
 
@@ -3157,6 +3158,7 @@ fn image_of_renderbuffer(name: GLuint) -> Option<EglImage> {
         tiled: false,
     };
     rb.external = true;
+    context::targets_changed(); /* an image's renderbuffer has no identity of its own (fb_target_identity) */
     Some(img)
 }
 

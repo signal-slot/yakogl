@@ -347,16 +347,23 @@ fn deleting_a_bound_attribute_buffer_resets_the_attribute_binding() {
 /// colour write read it), and looks each colour attachment up once
 /// (`framebuffer::fb_target_n`, in `resolve_targets` and
 /// `frame_attachment`): the blend key takes "more than one target" from
-/// the draw's own `num_targets` instead of looking them up again.
+/// the draw's own `num_targets` instead of looking them up again. The next
+/// draw into the same framebuffer looks none up: it takes the kept record
+/// (`TargetRecord`), until the target stamp moves.
 #[test]
 fn a_draw_works_its_target_facts_out_once() {
     let gl = Gl::new(16, 16);
     basic(&gl);
     let _ = draw_tri(&gl);
-    let _ = call_count::take();
-    let _ = draw_tri(&gl);
-    let n = call_count::take();
-    assert_eq!(n.disabled_channels, 1, "{n:?}");
     /* resolve_targets: attachments 1..GLES_MAX_TARGETS, once each */
-    assert_eq!(n.fb_target_n, GLES_MAX_TARGETS as u32 - 1, "{n:?}");
+    for looked_up in [0, GLES_MAX_TARGETS as u32 - 1, 0] {
+        if looked_up != 0 {
+            context::targets_changed();
+        }
+        let _ = call_count::take();
+        let _ = draw_tri(&gl);
+        let n = call_count::take();
+        assert_eq!(n.disabled_channels, 1, "{n:?}");
+        assert_eq!(n.fb_target_n, looked_up, "{n:?}");
+    }
 }
