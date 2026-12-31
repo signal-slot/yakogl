@@ -56,8 +56,9 @@ mp2_powercycle_loop: boot rc 0 level high blue 0x5a exact 0 low 0 high 12288 oth
 mp2_powercycle_loop: cycle <i> rc <errno> level <w> blue <b> exact <e> low <l> high <h> other <o> lane <r>/<g>/<b>/<a> set <Hz> found <Hz> pd <p> flop <f>
 ```
 
-(The first line's numbers are made up to show the shape; no board has run
-the image.)
+(The first line's numbers are made up to show the shape. Board runs of the
+image, as it was at the time, are recorded in
+`tools/cts/log/2026-12-23-mp2-gltest-820b658f-lanezab/`.)
 
 - `cycle <i>`: 1 to N. `rc`: 0, or the errno of the power cycle or draw.
 - `level`: `none` (every blue read exact), `low` (x1.3125), `high`

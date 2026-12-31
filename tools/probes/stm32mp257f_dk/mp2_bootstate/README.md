@@ -199,13 +199,16 @@ other ..` totals and refuses a verdict line that says another (exit 3), as it
 does a `FAIL` line; a log that stops before the verdict or the end line is
 exit 1, usage exit 2. `verdicts_selftest.sh` feeds it canned logs (made up in
 the shape below, not a measurement); it is the row `tools   mp2_bootstate
-verdicts.py on canned consoles (offline)` of `../check.rows`, beside the
-image row `zephyr  stm32mp257f_dk mp2_bootstate image`.
+verdicts.py on canned consoles (offline)`, declared in that script's own
+header (`# gate-row:`, `tools/check_rows.py`). The image row `zephyr
+stm32mp257f_dk mp2_bootstate image` is in `../check.rows`.
 
 ## Expected lines (shape only)
 
-The values below only show the shape. They are not a measurement: no board
-has run this image yet.
+The values below only show the shape. They are not a measurement. What
+boards read from this image, as it was at the time, is in
+`docs/notes/stm32mp257f-dk-lane-z.md` section 5 (session
+`bootstate-session`).
 
 ```
 bootstate: firmware state before the power-on

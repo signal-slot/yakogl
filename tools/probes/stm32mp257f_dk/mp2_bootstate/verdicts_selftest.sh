@@ -6,8 +6,8 @@
 #
 # Feeds verdicts.py canned mp2_bootstate console logs and checks its summary
 # line, its reasons and its exit status. The logs are made up in the shape of
-# README.md's "What it prints" (no board has run the image yet), so the
-# values in them are not a measurement:
+# README.md's "What it prints", so the values in them are not a measurement
+# (for board runs see docs/notes/stm32mp257f-dk-lane-z.md section 5):
 #
 #   high       a whole boot at the x1.875 level (exit 0), also with CR line
 #              ends and with a prefix before each line
