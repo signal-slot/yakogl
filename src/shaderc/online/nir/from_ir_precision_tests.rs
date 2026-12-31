@@ -9,7 +9,7 @@
 
 extern crate std;
 
-use super::from_ir_tests::{nir_texts, normalise};
+use super::from_ir_tests::{nir_texts, normalise, refused};
 use crate::shaderc::SHC_STAGE_FRAGMENT;
 
 /// The vertex shader every case here was drawn with.
@@ -1298,4 +1298,15 @@ impl main {
         ),
         Err(e) => panic!("{vs}: refused: {e:?}"),
     }
+}
+
+/// The operand `-u[n].x` has its negation ahead of the element, behind the
+/// call's statement: its instructions are no range to move, and the
+/// translation ends with a refusal.
+#[test]
+fn an_operand_out_of_its_order_is_refused() {
+    let src = "precision mediump float; uniform vec4 u[4]; uniform vec4 h; uniform int n;\n\
+        float g(vec2 p) { return p.x * 2.0 + p.y; }\n\
+        void main() { gl_FragColor = h; if (-u[n].x > abs(g(h.zw)) + h.y) gl_FragColor = h.yxzw; }";
+    refused(SHC_STAGE_FRAGMENT, src, "a statement's instructions out of their order");
 }

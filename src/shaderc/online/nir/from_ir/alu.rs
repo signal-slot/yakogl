@@ -581,8 +581,18 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     }
 
     /// The instructions `first` to `last` of one block moved to `at`: the
-    /// place after them.
+    /// place after them. A `last` that does not follow `first` is refused,
+    /// and so is a place inside the range: the walk would meet the
+    /// instructions it has moved again, and not end.
     pub(super) fn move_instrs(&mut self, first: InstrId, last: InstrId, mut at: Cursor) -> Result<Cursor, PassError> {
+        let mut x = first;
+        while x != last {
+            let next = self.b.sh.instr_next(x);
+            if next.is_none() || at == Cursor::AfterInstr(x) {
+                return Err(shape("a statement's instructions out of their order"));
+            }
+            x = next;
+        }
         let mut x = first;
         loop {
             let next = self.b.sh.instr_next(x);
