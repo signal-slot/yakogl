@@ -75,3 +75,17 @@ fn a_half_argument_is_converted_once() {
 fn an_integer_constant_argument_is_read_as_it_is() {
     crate::compare_order::programs_are_mesa_s("const_int");
 }
+
+/// `t = u[i] - v; .. reflect(t, w)`: the index is made with the element,
+/// where the local's right-hand side is.
+#[test]
+fn an_index_goes_with_the_right_hand_side_it_is_in() {
+    crate::compare_order::programs_are_mesa_s("graft_index");
+}
+
+/// `r = dot(v.x, u[n].x) * (q ? a : b)`: a built-in or a look-up that stays
+/// ahead of the `?:` keeps its element's index.
+#[test]
+fn an_index_stays_with_a_built_in_ahead_of_a_choice() {
+    crate::compare_order::programs_are_mesa_s("graft_kept");
+}

@@ -419,7 +419,15 @@ pub(super) fn grafts<'a>(
                     true
                 }
                 Some(_) => false,
-                None => push_operands(m, v, &mut tree, &mut n),
+                None => match own_index(m, uses, chain, v) {
+                    Some(x) if n < tree.len() => {
+                        tree[n] = x;
+                        n += 1;
+                        true
+                    }
+                    Some(_) => false,
+                    None => push_operands(m, v, &mut tree, &mut n),
+                },
             };
             if !fits {
                 return Err(shape("a grafted right-hand side of more than 64 values"));
@@ -848,6 +856,35 @@ fn rhs_reads_local(
     false
 }
 
+/// The index of the read `v` of a uniform array's element (`u[i]`), when it
+/// is this read's alone and no statement is in it: it is evaluated with the
+/// element, wherever that is made.
+pub(super) fn own_index(m: &Module<'_>, uses: &[u16], chain: &[Chain], v: ValueId) -> Option<ValueId> {
+    let Some(&Op::LoadUniformIdx { index, .. }) = m.def(v) else { return None };
+    let x = index.val;
+    let i = x.0 as usize;
+    let own = !super::int_bool::is_konst(m, x)
+        && uses.get(i) == Some(&1)
+        && matches!(chain.get(i), Some(Chain::No | Chain::GraftRead(_)))
+        && !holds_a_statement(m, x, 0);
+    own.then_some(x)
+}
+
+/// The index `v` holds a look-up or a `?:`, a statement of its own that is
+/// made where the IR has it, and so is the index.
+fn holds_a_statement(m: &Module<'_>, v: ValueId, depth: u8) -> bool {
+    match m.def(v) {
+        Some(Op::Tex { .. } | Op::TexSize { .. }) => true,
+        Some(&Op::LoadUniformIdx { index, .. }) => depth > 64 || holds_a_statement(m, index.val, depth + 1),
+        Some(&Op::Alu(a, s)) => {
+            depth > 64
+                || cf::select(m, v).is_some()
+                || s[..a.arity()].iter().any(|x| holds_a_statement(m, x.val, depth + 1))
+        }
+        _ => false,
+    }
+}
+
 /// Adds to the `n` values of `tree` the operands of the operation or the
 /// look-up `v` that are no constants and not in it yet; false when they do
 /// not fit.
@@ -1214,10 +1251,9 @@ fn keep_place(m: &Module<'_>, v: ValueId, tree: &mut [ValueId], reads: &mut [Val
     let Some(x) = tree.iter_mut().find(|x| **x == v) else { return };
     /* each value leaves the list once, so this ends */
     *x = GONE;
-    if let Some(&Op::Alu(a, srcs)) = m.def(v) {
-        for s in &srcs[..a.arity()] {
-            keep_place(m, s.val, tree, reads);
-        }
+    /* the index of `u[i]`, when it is in the list ([`own_index`]) */
+    if let Some(op @ (Op::Alu(..) | Op::Tex { .. } | Op::TexSize { .. } | Op::LoadUniformIdx { .. })) = m.def(v) {
+        op.for_each_src(|s| keep_place(m, s.val, tree, reads));
     }
 }
 
