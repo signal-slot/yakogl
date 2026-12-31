@@ -38,6 +38,7 @@
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 use crate::mali_ref;
+use yakogl::shaderc::online::reflect::builtin_constant;
 
 /// The references a lowering step made byte-equal, without the
 /// `deqp_fsarx_` prefix.
@@ -186,14 +187,20 @@ fn i4_conv_float_ivec4() {
 /// `shaders.builtin_variable.max_draw_buffers_fragment`: `gl_MaxDrawBuffers ==
 /// 1 + int(floor(v * 4.0) + 0.05)`: `floor` of a product. Cluster IM, step FX1
 /// (`nir_fs.rs:9141`).
+///
+/// The reference reads `gl_MaxDrawBuffers`, which is 8 in Mesa's words and
+/// [`builtin_constant`]'s here (1 with `report-es2`), so it is compiled with
+/// Mesa's value written in its place.
 #[test]
-#[cfg_attr(
-    mali_snir,
-    ignore = "differs: fs.fragment word 7, gl_MaxDrawBuffers is 4 here (ICMP_OR 0x7060504.b0) and 8 in Mesa's G610 (0xB0A0908.b0)"
-)]
-#[cfg_attr(not(mali_snir), ignore = "old walks: differs in fs.fragment; checked by contract")]
 fn im_max_draw_buffers() {
-    assert_matches("im_max_draw_buffers");
+    let advertised = if yakogl::REPORT_ES2 { 1 } else { 4 };
+    assert_eq!(builtin_constant("gl_MaxDrawBuffers", false), Some(advertised));
+    let r = mali_ref::Reference::load("deqp_fsarx_im_max_draw_buffers");
+    assert!(r.fs.contains("gl_MaxDrawBuffers"));
+    let fs = r.fs.replace("gl_MaxDrawBuffers", "8");
+    let pair = mali_ref::compile_pair(&r.vs, &fs).unwrap_or_else(|e| panic!("the pair is refused: {e}"));
+    let d = mali_ref::differences(&r, &pair);
+    assert!(d.is_empty(), "differs from its reference:\n{}", d.join("\n"));
 }
 
 /// `shaders.struct.local.basic_equal_fragment`: struct `==` of locals holding
