@@ -178,3 +178,54 @@ if grep -q '^- Event: ' "$tmp/real.md"; then fail "committed map drafts an event
 if awk -F'\t' '!/^#/ && NF>=3 {print $1}' "$here/imx8mp-gles3-causes.tsv" | grep -qE '(^|-)(hang|wdog1|abort)(-|$)'; then
   fail "committed map holds an event id"; fi
 echo "ok: committed map holds no event id"
+
+# --events' table without --table: --commit's, else the one commit the --slices name, else the working tree's.
+# A scratch repository holds the tool; the wdog1 glob is entry e0 at commit A, e2 at commit B and e1 in the
+# working tree.
+repo="$tmp/repo"; mkdir "$repo"
+cp "$tool" "$here/imx8mp-gles3-merge.py" "$repo/"
+g() { env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
+  git -C "$repo" -c user.name=t -c user.email=t@example.invalid "$@"; }
+tree() { # tree N: the wdog1 glob's row after N other rows
+  local i
+  for ((i = 0; i < $1; i++)); do echo "dEQP-GLES3.functional.other$i.*"; done > "$repo/imx8mp-gles3-tree.txt"
+  echo 'dEQP-GLES3.functional.texture.filtering.3d.*' >> "$repo/imx8mp-gles3-tree.txt"
+}
+g init -q
+g add .
+tree 0; g add .; g commit -qm a; ca=$(g rev-parse HEAD)
+tree 2; g add .; g commit -qm b; cb=$(g rev-parse HEAD)
+tree 1
+slice_of() { mkdir -p "$tmp/$1"; printf 'origin/main %s\n' "$2" > "$tmp/$1/README.md"; printf '%s' "$tmp/$1"; }
+sa=$(slice_of sa "$ca"); sa2=$(slice_of sa2 "$ca"); sb=$(slice_of sb "$cb")
+gone=0123456789abcdef0123456789abcdef01234567
+sg=$(slice_of sg "$gone")
+tc() { # tc WANT [args]: the wdog1 draft's table entries; stderr to $tmp/tc.err
+  local want=$1; shift
+  python3 -I "$repo/imx8mp-gles3-issues.py" "$tmp/empty.tsv" --causes "$tmp/ev-causes.tsv" --events "$@" \
+    > "$tmp/tc.md" 2> "$tmp/tc.err" || fail "table case failed ($*): $(cat "$tmp/tc.err")"
+  local got; got=$(block "$tmp/tc.md" gc-wdog1-filtering-3d | grep '^- Table entries: ' || true)
+  [ "$got" = "- Table entries: $want" ] || fail "table of ($*): want $want, got '$got'"
+}
+quiet() { [ ! -s "$tmp/tc.err" ] || fail "stderr: $(cat "$tmp/tc.err")"; }
+told() { grep -q "table: the working tree's .*commit ${gone:0:8} .*not available" "$tmp/tc.err" || fail "no table note"; }
+tc e0 --commit "$ca"; quiet
+tc e0 --commit "${ca:0:8}"; quiet
+tc e2 --commit "$cb"; quiet
+echo "ok: --commit names the table"
+tc e0 --slices "$sa" "$sa2"; quiet
+tc e2 --slices "$sb"; quiet
+tc e1 --slices "$sa" "$sb"; quiet
+tc e2 --commit "$cb" --slices "$sa"; quiet
+tc e1; quiet
+echo "ok: --slices names the table, --commit first, else the working tree's"
+printf 'dEQP-GLES3.functional.x.*\n%.0s' 1 2 3 > "$tmp/own.txt"
+echo 'dEQP-GLES3.functional.texture.filtering.3d.*' >> "$tmp/own.txt"
+tc e3 --table "$tmp/own.txt" --commit "$ca"; quiet
+tc e3 --table "$tmp/own.txt" --slices "$sb"; quiet
+tc e3 --table "$tmp/own.txt" --commit "$gone"; quiet
+echo "ok: an explicit --table wins"
+tc e1 --commit "$gone"; told
+tc e1 --commit "$gone" --slices "$sa"; told
+tc e1 --slices "$sg"; told
+echo "ok: a commit git cannot give: the working tree's table, said on stderr"
