@@ -714,13 +714,14 @@ as section 5 said it would. Of the 20 `deqp_intvalvs_*` references 12 are
 
 ## 7. For the lowering item
 
-- `tests/mali_ref` compares a struct uniform's member words only for the
-  references in `STRUCT_VALUES` (`tests/mali_ref/mod.rs`). All references here
-  with a struct were drawn with the members set (`rnd82` excepted), so the
-  commit that makes the first of them compile adds them to that list:
+- `tests/mali_ref` compares a struct uniform's member words with the values
+  they were drawn with, except for the references in `tests/mali_ref/mod.rs`'s
+  `DRAWN_WITHOUT_MEMBERS` (the former `STRUCT_VALUES`, meaning reversed).
+  All references here with a struct were drawn with the members set (`rnd82`
+  excepted), so they need no entry:
   `fv_sia6`, `fv_ais8`, `fv_nsa9`, `bb_struct2`, `bb_sia6_tff`, `bb_sia6_fff`,
   `bb_ais8`, `bb_nsa9`, `multi_nsa27`, `rnd64`, `tex_sia6`, `tex_ais8`,
-  `tex_nsa9`. `rnd82` was drawn with every uniform 0.
+  `tex_nsa9`. `rnd82` was drawn with every uniform 0 and is in the list.
 - The three `tex_*` references carry a texture descriptor per sampler leaf, in
   unit order 0, 1, 2, .. by declaration (depth first).
 - Making `gl_ref.py` bind struct-member samplers in the tree is the small tool

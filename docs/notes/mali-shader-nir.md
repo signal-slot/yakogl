@@ -4,11 +4,18 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `193e8cae7`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
-**Status: design, no code** (issue #11253, part of #11251). It fixes the
-data structure, the generated tables, the translation from the front end's
-IR, the pass list, the bridge to the existing back half, shadow mode and
-the cut into steps for the first item of recommendation (C) in
-`mali-compiler-road-to-es2.md` (its section 4.4, item 2).
+**Status: built, and the default of a `gpu-mali` build** (issue #11251).
+The cfg `mali_snir` (`src/shaderc/mali_snir_cfg.rs`, `MALI_SNIR_DEFAULT`)
+puts the path in every `gpu-mali` build that does not name the cargo feature
+`mali-old-walks` (`mali-shader-nir` turns it on whatever else is named).
+The old walks are the fallback: a program the path refuses is compiled by
+them, and a `mali-old-walks` build has them alone (sections 7.1 and 7.4).
+This note began as the design of step 1 (issue #11253), and where it says
+"shadow mode" or "step 1" it tells that design: the data structure, the
+generated tables, the translation from the front end's IR, the pass list,
+the bridge to the existing back half and the cut into steps for the first
+item of recommendation (C) in `mali-compiler-road-to-es2.md` (its section
+4.4, item 2).
 
 - **Tip:** origin/main `92b2601d5` (2026-11-23). Our `file:line` sites are at
   that commit, under `src/shaderc/online/mali/` unless the path says

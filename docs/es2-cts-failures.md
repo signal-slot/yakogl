@@ -629,7 +629,7 @@ The shape measures above predate this tip (`e65567ea` and earlier); plan
 baseline lines are the `789ee9bb` first-refusal counts of the
 [baseline note](notes/mali-deqp-402-baseline.md); the board counts stay those of `8ff01055`.
 
-### M.5 Current causes: the host first-refusal ranking at `e90336635`
+### M.5 Causes after the board baseline: the host first-refusal ranking at `e90336635`
 
 The block, M.1 and M.2 above are the **board baseline**: the NanoPC-T6's
 whole tree as the board measured it (`8ff01055`, 18 rows rerun at
@@ -638,15 +638,22 @@ same refusal texts, 9,482 of its 9,545 failures). They are not rewritten
 here. Compiler work lands on the host first and the board is rerun in
 batches, so the causes the compiler has now are the host's.
 
-**Latest host ranking** (HOST-ONLY: compile and link outcomes against the
-Mali C pair, never a board result): section 19 of
+**The ranking summarised here is not the current state.** It is section 19 of
 [`notes/mali-deqp-families.md`](notes/mali-deqp-families.md), "Ranked refusal
-texts after train 2 at `e9033663`", measured at the integration tip
-`e90336635cfab7ab5839d5e3ea2d5231e5afce6d`. It ranks each case once, by its
-**first** refusal, with the `MaliError` text, the dEQP groups and the owner
-step; the table is not copied here. Section 20 (after train 3a) is being
-written in the same note and supersedes it when merged; read its tip there.
-Its counts are of the 10,597 cases of the 2026-11-15 slices that were refused,
+texts after train 2 at `e9033663`", measured on 2026-11-27 at the integration
+tip `e90336635cfab7ab5839d5e3ea2d5231e5afce6d` (HOST-ONLY: compile and link
+outcomes against the Mali C pair, never a board result). It describes the
+**old walks** (`src/shaderc/online/mali/nir.rs`, `nir/`, `nir_fs.rs`,
+`nir_fs/`), not the shader NIR path that a `gpu-mali` build now takes by
+default ([`notes/mali-shader-nir.md`](notes/mali-shader-nir.md), sections 7.1
+and 7.4), and the note holds later host measures of the old walks too. The
+current state of a board is read from its slices:
+`python3 -I tools/cts/slices.py state --board t6 --set gles2`.
+
+Section 19 ranks each case once, by its **first** refusal, with the
+`MaliError` text, the dEQP groups and the owner step of that time; the table
+is not copied here. Its counts are of the 10,597 cases of the 2026-11-15
+slices that were refused,
 not of this block's 17,165, so a host count and a board count of one text
 differ even where the compiler is the same. At that tip 4,716 cases still
 meet a refusal (6,196 at `9ac31f30`, section 18). Eleven texts stay at or

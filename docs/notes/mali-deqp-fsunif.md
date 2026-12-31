@@ -129,10 +129,11 @@ bi_opt_push_ubo.c`) moves two words that one instruction reads into one
   (`.h00`/`.h11` of a FAU word, `F32_TO_F16` of one fp32 word) where the tip
   takes only an aligned pair. `mat2_mul_mat2` also needs the reordered
   slots: which words share a slot follows the instructions.
-- A reference whose struct members gl_ref.py set compares its FAU with
-  `mali_ref::differences_members(.., true)` (`assert_matches_members` in
-  the test): `struct_int_ivec4` and `struct_basic` are not in
-  `mali_ref::STRUCT_VALUES`.
+- A reference whose struct members gl_ref.py set needs nothing special:
+  `mali_ref::differences` compares its FAU with the member values. Only a
+  reference drawn without them is listed, in
+  `mali_ref::DRAWN_WITHOUT_MEMBERS` (the former `STRUCT_VALUES`, meaning
+  reversed).
 - The three `arr_*` references cannot check the upload order of the array's
   words (all 0): gl_ref.py would have to set a plain array through
   `u_var[0]`.

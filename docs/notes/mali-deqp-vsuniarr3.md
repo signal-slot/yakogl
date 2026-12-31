@@ -255,11 +255,12 @@ factors are such words (`MaskChain::odd_other`).
 
 **`r75_mix`: a compare fix, no compiler change.** Its draw set the unread
 struct `u_var0`'s member (`--uniform-values`, since plan #387's
-fclane2-struct), and it is not in `mali_ref::STRUCT_VALUES`. Its FAU words
-were therefore compared with zeros, and the mediump mat4 `u_var2`'s halves
-(words 11-18, 48.0 to 63.0) differed. The test compares it with the
-member values (`differences_members(.., true)`, as `mali_deqp_fsunif`
-does), and it is byte-equal.
+fclane2-struct), and it was not in
+`mali_ref::STRUCT_VALUES` (since renamed `DRAWN_WITHOUT_MEMBERS`, meaning
+reversed). Its FAU words were therefore compared with zeros, and the mediump mat4 `u_var2`'s halves
+(words 11-18, 48.0 to 63.0) differed. The test then compared it with the
+member values (`differences_members(.., true)`, as `mali_deqp_fsunif` then
+did), and it was byte-equal; `mali_ref::differences` now does so by default.
 
 Left: `mat4_mul`. The IrIndex defect still shows in other poisoned chains
 that read a dropped value (any chain `vs_chain_step` gives up on after a
