@@ -24,6 +24,9 @@
 //!   GPU-made chain, depth test) leaves every draw with the register file it
 //!   has with every group written at every draw: what the GPU renders is
 //!   what it rendered before.
+//! * Whether a shader reads a uniform buffer is searched once a stream: a
+//!   program with a uniform block and one without, drawn in turn and relinked,
+//!   each get the answer of their own link.
 //!
 //! What it cannot see: the GPU. That a register written once keeps its value
 //! across the draws of one stream is the hardware's (and etnaviv's) model.
@@ -45,10 +48,11 @@ use yakogl::backend::{
 use yakogl::gl::buffer::{glBindBuffer, glBufferData, glGenBuffers};
 use yakogl::gl::consts::*;
 use yakogl::gl::draw::{glDrawArrays, glDrawElements};
+use yakogl::gl::es3::glBindBufferBase;
 use yakogl::gl::framebuffer::{glBindFramebuffer, glCheckFramebufferStatus, glFramebufferTexture2D, glGenFramebuffers};
 use yakogl::gl::program::{
-    glAttachShader, glBindAttribLocation, glCreateProgram, glGetProgramiv, glGetUniformLocation, glLinkProgram,
-    glUniform1i, glUniform4f, glUseProgram,
+    glAttachShader, glBindAttribLocation, glCreateProgram, glDetachShader, glGetAttachedShaders, glGetProgramiv,
+    glGetUniformLocation, glLinkProgram, glUniform1i, glUniform4f, glUseProgram,
 };
 use yakogl::gl::shader::{glCompileShader, glCreateShader, glGetShaderiv, glShaderSource};
 use yakogl::gl::state::{
@@ -995,6 +999,118 @@ fn each_invalidating_path_writes_every_group_again() {
         for (g, n) in group_writes(&kicks[1]) {
             assert!((1..=6).contains(&n), "the chain's stream: {g:?} written {n} times");
         }
+    });
+}
+
+/* ---- what a shader reads of uniform buffers ------------------------------------------ */
+
+/// A fragment colour from a uniform block; [`FLAT_FS`] has none.
+const BLOCK_VS: &str = "#version 300 es\nin vec4 p;\nvoid main() { gl_Position = p; }\n";
+const BLOCK_FS: &str = "#version 300 es\nprecision mediump float;\nlayout(std140) uniform B { vec4 k; };\n\
+                        out vec4 o;\nvoid main() { o = k; }\n";
+
+/// The words of the block's buffer, which no other allocation starts with.
+const BLOCK_WORDS: [u32; 4] = [0x3e11_1111, 0x3e22_2222, 0x3e33_3333, 0x3e44_4444];
+
+/// A buffer of [`BLOCK_WORDS`] at uniform binding 0; its storage's GPU
+/// address, which a draw reads the block from in place.
+fn block_buffer() -> u32 {
+    let mut buf: GLuint = 0;
+    // SAFETY: plain GL calls; the words outlive the upload.
+    unsafe {
+        glGenBuffers(1, &mut buf);
+        glBindBuffer(GL_UNIFORM_BUFFER, buf);
+        glBufferData(GL_UNIFORM_BUFFER, 16, BLOCK_WORDS.as_ptr() as *const c_void, GL_STATIC_DRAW);
+        glBindBufferBase(GL_UNIFORM_BUFFER, 0, buf);
+    }
+    no_error("the block's buffer");
+    with_platform(|p| {
+        let held: Vec<u64> =
+            p.allocs.keys().copied().filter(|&gpu| read_words(&p.allocs, gpu, 4) == BLOCK_WORDS).collect();
+        assert_eq!(held.len(), 1, "one allocation holds the block: {held:x?}");
+        u32::try_from(held[0]).expect("a 32-bit address")
+    })
+}
+
+/// Link `p` again with `fs`.
+fn relink(p: GLuint, vs: &str, fs: &str) {
+    // SAFETY: plain GL calls.
+    unsafe {
+        let mut old = [0 as GLuint; 2];
+        let mut n = 0;
+        glGetAttachedShaders(p, 2, &mut n, old.as_mut_ptr());
+        for &s in &old[..n as usize] {
+            glDetachShader(p, s);
+        }
+        glAttachShader(p, shader(GL_VERTEX_SHADER, vs));
+        glAttachShader(p, shader(GL_FRAGMENT_SHADER, fs));
+        glLinkProgram(p);
+        let mut ok: GLint = 0;
+        glGetProgramiv(p, GL_LINK_STATUS, &mut ok);
+        assert_eq!(ok, 1, "relink failed");
+        glUseProgram(p);
+    }
+    no_error("the relink");
+}
+
+/// Of each draw of the stream: is `gpu` among the words loaded for it since
+/// the draw before? (A draw that follows one of the same program loads none.)
+fn draws_naming(words: &[u32], gpu: u32) -> Vec<bool> {
+    let named = core::cell::Cell::new(false);
+    let mut out = Vec::new();
+    walk(words, |_, v| named.set(named.get() || v == gpu), || out.push(named.replace(false)));
+    out
+}
+
+/// A program with a uniform block and one without, in turn in one stream,
+/// then each relinked as the other: each draw of a block program loads the
+/// block's address, and each shader is searched once, not at every draw.
+#[test]
+fn what_a_shader_reads_of_uniform_buffers_is_searched_once_a_stream() {
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    with_backend(|| {
+        render_target();
+        quad_buffer();
+        let block = block_buffer();
+        let with = program(BLOCK_VS, BLOCK_FS);
+        let without = program(FLAT_VS, FLAT_FS);
+        let turn = |p: GLuint| {
+            // SAFETY: a plain GL call.
+            unsafe { glUseProgram(p) };
+            draw();
+        };
+        /* the kept answer is what the draw goes by, not a search beside it */
+        dedup::set_verify(false);
+        dedup::reset_counts();
+        for _ in 0..3 {
+            turn(with);
+            turn(without);
+        }
+        let (found, kept) = dedup::ubo_counts();
+        assert_eq!((found, kept), (4, 8), "two stages of two programs, then kept");
+        /* relinked inside the stream, both ways */
+        relink(with, FLAT_VS, FLAT_FS);
+        draw();
+        relink(without, BLOCK_VS, BLOCK_FS);
+        draw();
+        turn(with);
+        turn(without);
+        let (found, kept) = dedup::ubo_counts();
+        assert_eq!((found, kept), (8, 12), "each new link searched once");
+        dedup::set_verify(true);
+        // SAFETY: a plain GL call.
+        unsafe { glFinish() };
+        let kicks = take_kicks();
+        assert_eq!(kicks.len(), 1, "one stream");
+        assert_eq!(
+            draws_naming(&kicks[0], block),
+            [true, false, true, false, true, false, false, true, false, true],
+            "the block's address 0x{block:x} goes with the block program's draws"
+        );
+        /* a new stream forgets the answers */
+        dedup::reset_counts();
+        draw();
+        assert_eq!(dedup::ubo_counts(), (2, 0), "searched again in the next stream");
     });
 }
 

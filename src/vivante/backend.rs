@@ -4934,12 +4934,23 @@ fn block_addresses(f: &mut GcFrame, sh: &ShcShader, ubos: &[GlesUbo], out: &mut 
 /// read: a load fetches four dwords whatever the element's width.
 const UBO_TAIL: u32 = 16;
 
-/// Does this stage read its uniform array from memory: the
-/// `SHC_VIV_CONST_UBO_ADDR` slot with data 0 (a block's slot is its range,
-/// [`block_addresses`]).
-fn reads_ubo(sh: &ShcShader) -> bool {
+/// The stage reads its uniform array from memory: the
+/// `SHC_VIV_CONST_UBO_ADDR` slot with data 0.
+const UBO_ARRAY: u8 = 1;
+/// The stage reads a uniform block: a slot with another data, whose address
+/// is its bound range ([`block_addresses`]).
+const UBO_BLOCKS: u8 = 2;
+
+/// What `sh`'s constant table says it reads of uniform buffers ([`UBO_ARRAY`],
+/// [`UBO_BLOCKS`]); a draw asks through `dedup::ubo_reads`.
+fn ubo_uses(sh: &ShcShader) -> u8 {
     let data = sh.viv.const_data();
-    sh.viv.const_contents().iter().zip(data).any(|(c, d)| *c == crate::shaderc::SHC_VIV_CONST_UBO_ADDR && *d == 0)
+    sh.viv
+        .const_contents()
+        .iter()
+        .zip(data)
+        .filter(|(c, _)| **c == crate::shaderc::SHC_VIV_CONST_UBO_ADDR)
+        .fold(0, |uses, (_, d)| uses | if *d == 0 { UBO_ARRAY } else { UBO_BLOCKS })
 }
 
 /// Copy a stage's uniform block into the frame arena for `load`, with room
@@ -5957,13 +5968,15 @@ unsafe fn record(gl: &GlesDraw, clock: &mut Timer) -> i32 {
     clock.lap(Step::BackVertex);
     /* a stage that reads a uniform array at a run-time index loads it from a
      * copy of its block in memory (select.rs LoadUniformIdx) */
-    if reads_ubo(vs) {
+    let vs_reads = dedup::ubo_reads(vs, d.vs_code_gpu, ubo_uses);
+    let fs_reads = dedup::ubo_reads(fs, d.fs_code_gpu, ubo_uses);
+    if vs_reads & UBO_ARRAY != 0 {
         d.vs_ubo_gpu = ubo_copy(f, d.vs_uniforms);
         if d.vs_ubo_gpu == 0 {
             return -1;
         }
     }
-    if reads_ubo(fs) {
+    if fs_reads & UBO_ARRAY != 0 {
         d.fs_ubo_gpu = ubo_copy(f, d.fs_uniforms);
         if d.fs_ubo_gpu == 0 {
             return -1;
@@ -5971,8 +5984,8 @@ unsafe fn record(gl: &GlesDraw, clock: &mut Timer) -> i32 {
     }
     /* each block the code reads with `load`: its bound range in place, or a
      * copy of a short one (block_gpu) */
-    if !block_addresses(f, vs, stage_ubos(gl, false), &mut d.vs_block_gpu)
-        || !block_addresses(f, fs, stage_ubos(gl, true), &mut d.fs_block_gpu)
+    if (vs_reads & UBO_BLOCKS != 0 && !block_addresses(f, vs, stage_ubos(gl, false), &mut d.vs_block_gpu))
+        || (fs_reads & UBO_BLOCKS != 0 && !block_addresses(f, fs, stage_ubos(gl, true), &mut d.fs_block_gpu))
     {
         return -1;
     }
