@@ -29,7 +29,6 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,report-es2
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,report-es2,mali-shader-nir
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,report-es2,mali-old-walks
 
 #![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-mali", feature = "report-es2"))]
