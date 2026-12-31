@@ -32,7 +32,18 @@
 //!   as `nir_opt_remove_phis` drops it (nir/ifs.rs `vs_join`). Byte-equal:
 //!   Mesa removes this loop too.
 //!
-//! Still refused ([`STILL_REFUSED`], printed when one moves):
+//! The shader NIR path (`cfg(mali_snir)`, the default build) compiles the
+//! other nine references to Mesa's words but for the kept loops' pass
+//! counter. [`compares`] holds those no other test compares; the others are
+//! compared in `mali_deqp_loops2` (`do_dyn_mixed_break_continue`),
+//! `mali_deqp_loops3` (the two `fn_*`), `mali_deqp_vsloop`
+//! (`do_uni_mixed_break_continue`) and `mali_deqp_vsloop2`
+//! (`struct_dyn_nested_array`).
+//!
+//! The old walks compile the three `conditional_break` and
+//! `mixed_break_continue` `loops2` references and
+//! `deqp_vsloop_do_uni_mixed_break_continue` with other words than Mesa's,
+//! and still refuse these ([`STILL_REFUSED`], printed when one moves):
 //!
 //! | reference | cases | where it stops |
 //! |---|---|---|
@@ -40,8 +51,6 @@
 //! | `deqp_loops2_vs_ret_static_dyn` | `return.return_in_static_loop_dynamic` | unrolled pass: an exit test that does not fold |
 //! | `deqp_loops3_vs_fn_after_seq` | `functions.control_flow.return_after_loop_sequence` | a second loop on the first loop's counter (Mesa keeps it) |
 //! | `deqp_loops3_vs_fn_mixed` | `functions.control_flow.mixed_return_break_continue` | a jump three `if`s deep (Mesa keeps it) |
-//! | `deqp_loops2_vs_do_{uni,dyn}_conditional_break` | `loops.do_while_{uniform,dynamic}_iterations.conditional_break` (2) | kept `do .. while`: its bottom exit test after the `break`'s, a second pending exit (nir/walk.rs, `Kj`) |
-//! | `deqp_vsloop_do_uni_mixed_break_continue`, `deqp_loops2_vs_do_dyn_mixed_break_continue` | `loops.do_while_*_iterations.mixed_break_continue` (2) | unrolled pass: an exit test that does not fold |
 //! | `deqp_vsloop2_struct_dyn_nested_array` | `struct.uniform.dynamic_loop_nested_struct_array` and the two `struct.local.dynamic_loop_*` (no reference) | Mesa limits the trip count by the arrays' size and unrolls |
 //!
 //! The six `loops.{while,do_while}_*_iterations.nested{,_sequence,_tricky_dataflow_2}`
@@ -55,6 +64,7 @@
 use crate::mali_ref;
 
 /// The gap these programs were refused at.
+#[cfg(not(mali_snir))]
 const VS_LOOP: &str = "a loop in a vertex shader";
 
 /// The references lowered here: the name, and `None` when byte-equal or
@@ -63,16 +73,14 @@ const VS_LOOP: &str = "a loop in a vertex shader";
 const LOWERED: &[(&str, Option<(usize, usize)>)] =
     &[("deqp_vsloop_ret_dynamic_loop_always", None), ("deqp_loops2_vs_ret_dynamic_loop_never", Some((27, 24)))];
 
-/// The references of the baseline's LoopVertex cases that stay refused.
+/// The references of the baseline's LoopVertex cases that the old walks still
+/// refuse.
+#[cfg(not(mali_snir))]
 const STILL_REFUSED: &[&str] = &[
     "deqp_loops2_vs_ret_dyn",
     "deqp_loops2_vs_ret_static_dyn",
     "deqp_loops3_vs_fn_after_seq",
     "deqp_loops3_vs_fn_mixed",
-    "deqp_loops2_vs_do_uni_conditional_break",
-    "deqp_loops2_vs_do_dyn_conditional_break",
-    "deqp_vsloop_do_uni_mixed_break_continue",
-    "deqp_loops2_vs_do_dyn_mixed_break_continue",
     "deqp_vsloop2_struct_dyn_nested_array",
 ];
 
@@ -103,8 +111,25 @@ fn lowered() {
 
 /// Each still refused as a gap, or compiling (printed: the change that
 /// lowers one moves it to [`LOWERED`]); never a defect or a panic.
+#[cfg(not(mali_snir))]
 #[test]
 fn still_refused() {
     let broken: Vec<String> = STILL_REFUSED.iter().filter_map(|n| mali_ref::refusal_change(n, VS_LOOP)).collect();
     assert!(broken.is_empty(), "{}", broken.join("\n"));
+}
+
+/// The references the shader NIR path compiles that no other test compares
+/// with Mesa's words, a kept loop's pass counter left out
+/// (`mali_ref::assert_matches`).
+#[test]
+#[cfg_attr(not(mali_snir), ignore = "old walks: other words than Mesa's, or refused and pinned by still_refused")]
+fn compares() {
+    for name in [
+        "deqp_loops2_vs_do_uni_conditional_break",
+        "deqp_loops2_vs_do_dyn_conditional_break",
+        "deqp_loops2_vs_ret_dyn",
+        "deqp_loops2_vs_ret_static_dyn",
+    ] {
+        mali_ref::assert_matches(name);
+    }
 }

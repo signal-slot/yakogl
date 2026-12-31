@@ -64,10 +64,15 @@ const LOWERED: &[&str] = &[
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
 
-/// Every reference ignored on the old walks with the `MaliError` message
-/// that refused it when written (printed only).
+/// Every reference the old walks refuse (its test ignored there) with the
+/// `MaliError` message that refused it when written (printed only).
+#[cfg(not(mali_snir))]
 const REFUSED: &[(&str, &str)] = &[("rnd_cube10", TEXT_COORD), ("rnd_proj98", TEXT_COORD)];
 
+#[cfg(mali_snir)]
+const REFUSED: &[(&str, &str)] = &[];
+
+#[cfg(not(mali_snir))]
 const TEXT_COORD: &str =
     "Valhall: a texture coordinate other than a vec2 varying read whole or two constants is not lowered yet";
 
@@ -75,7 +80,10 @@ const TEXT_COORD: &str =
 /// compiles byte-equal to Mesa's and the old walks do not: their tests run
 /// there and are ignored on the old walks, whose outcome the other lists and
 /// the test comments describe.
+#[cfg(mali_snir)]
 const SNIR_LOWERED: &[&str] = &["rnd_cube10", "rnd_proj98"];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
 
 /// Per reference: the region, one line of Mesa's disassembly that decides
 /// the form and how often it stands there.
@@ -263,19 +271,18 @@ fn references_parse() {
 /// Each reference of [`REFUSED`] is refused as a gap or compiles to Mesa's
 /// words, each of [`DIFFERS`] may compile to other words too
 /// (`mali_ref::unlowered_change`, the text printed), each of [`LOWERED`] is
-/// byte-equal, and the three
-/// lists cover every `deqp_texlook_*` reference on disk. With the shader NIR
-/// path each of [`SNIR_LOWERED`] is byte-equal too.
+/// byte-equal, as is each of [`SNIR_LOWERED`], and the four lists cover every
+/// `deqp_texlook_*` reference on disk.
 #[test]
 fn refusals_pinned() {
     let on_disk = on_disk();
-    let mut listed: Vec<&str> = LOWERED.iter().chain(DIFFERS).copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
+    let mut listed: Vec<&str> =
+        LOWERED.iter().chain(SNIR_LOWERED).chain(DIFFERS).copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
     listed.sort_unstable();
     assert_eq!(on_disk, listed, "a deqp_texlook_* reference has no outcome here");
     let mut changed = Vec::new();
     /* a refused reference is a gap's: refused as one, or compiling (printed) */
-    let snir: &[&str] = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
-    for (name, refused) in REFUSED.iter().filter(|(n, _)| !snir.contains(n)) {
+    for (name, refused) in REFUSED {
         let name = format!("deqp_texlook_{name}");
         changed.extend(mali_ref::unlowered_change(&name, &mali_ref::outcome(&name), mali_ref::Product::Equal, refused));
     }
@@ -283,7 +290,7 @@ fn refusals_pinned() {
         let name = format!("deqp_texlook_{name}");
         changed.extend(mali_ref::unlowered_change(&name, &mali_ref::outcome(&name), mali_ref::Product::Differs, ""));
     }
-    for name in LOWERED.iter().chain(snir) {
+    for name in LOWERED.iter().chain(SNIR_LOWERED) {
         let r = mali_ref::Reference::load(&format!("deqp_texlook_{name}"));
         match mali_ref::compile_pair(&r.vs, &r.fs) {
             Ok(pair) => {

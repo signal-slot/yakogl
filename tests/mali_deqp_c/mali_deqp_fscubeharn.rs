@@ -10,8 +10,11 @@
 //! drawn with `tools/mali/deqp_ref.sh --instrument shim` (Mesa 26.2.1's
 //! G610 drm-shim). `tests/mali_ref` does the compare.
 //!
-//! None is lowered on the old fragment walk: the owner's rule of
-//! 2026-12-20 (issue #11251) sends a new shape to the shader NIR path
+//! The shader NIR path (`cfg(mali_snir)`, the default build) compiles them
+//! (tests/mali_snir/cubeharn.rs holds its words), so no refusal is pinned
+//! there. What follows is the old fragment walk's: it lowers `rtex86` to
+//! Mesa's words and no other one. The owner's rule of 2026-12-20 (issue
+//! #11251) sends a new shape to the shader NIR path
 //! (`src/shaderc/online/mali/snir/`), and Mesa's words for the eight
 //! uniform_api shapes are not a colour pair away from ours: Mesa folds the
 //! whole `compare_float` product into one chain of `FMAX.v2f16` of
@@ -19,7 +22,7 @@
 //! the walk keeps a compare and a select per `compare_vecN` (measured with
 //! the colour pair `vec2(result, 1.0)` admitted: uapi51 66 words against
 //! Mesa's 49, the struct shapes then refused at the look-up beside a cube
-//! look-up). Every reference is pinned in [`REFUSED`] with its whole
+//! look-up). Each refused reference is pinned in [`REFUSED`] with its whole
 //! `MaliError` message (`mali_ref::refusal_change` prints a refusal that
 //! moves, or a compile with its verdict against the reference).
 //!
@@ -29,15 +32,29 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 use crate::mali_ref;
 
-/// Every reference, without the `deqp_fscubeharn_` prefix, with its whole
-/// `MaliError` message on the old path.
+/// Every reference, without the `deqp_fscubeharn_` prefix.
+const NAMES: &[&str] = &[
+    "rtex139",
+    "rtex24",
+    "rtex86",
+    "sbasic_both",
+    "sbasic_frag",
+    "snest_both",
+    "snest_frag",
+    "ssia_both",
+    "ssia_frag",
+    "uapi48",
+    "uapi51",
+];
+
+/// Each reference the old walks refuse, with its whole `MaliError` message.
+#[cfg(not(mali_snir))]
 const REFUSED: &[(&str, &str)] = &[
     /* random.texture.*: a constant before a negated lane (`6 - i` of the
      * first colour), the colour of a cube look-up beside texture2DProj */
     ("rtex139", TEXT_COLOUR),
     /* `vec4(1, 1, e, int)`: a varying's lane before an `I2f` lane */
     ("rtex24", TEXT_COLOUR),
-    ("rtex86", TEXT_COLOUR),
     /* uniform_api: `vec4(result, result, result, 1.0)`, `result` the
      * `Bcsel` of the compare chain beside the constant 1.0 */
     ("sbasic_both", TEXT_COLOUR),
@@ -50,6 +67,7 @@ const REFUSED: &[(&str, &str)] = &[
     ("uapi51", TEXT_COLOUR),
 ];
 
+#[cfg(not(mali_snir))]
 const TEXT_COLOUR: &str =
     "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
@@ -64,11 +82,11 @@ fn on_disk() -> Vec<String> {
 }
 
 /// Every `deqp_fscubeharn_*` reference has an outcome here, its trace is
-/// its own and its pair is the `deqp_shapes/fscubeharn_*` pair; each of
-/// [`REFUSED`] is refused with its text or compiles (printed).
+/// its own and its pair is the `deqp_shapes/fscubeharn_*` pair; on the old
+/// walks each of [`REFUSED`] is refused with its text.
 #[test]
 fn refusals_pinned() {
-    let mut listed: Vec<&str> = REFUSED.iter().map(|(n, _)| *n).collect();
+    let mut listed = NAMES.to_vec();
     listed.sort_unstable();
     assert_eq!(on_disk(), listed, "a deqp_fscubeharn_* reference has no outcome here");
     let mut bad = Vec::new();
@@ -86,6 +104,7 @@ fn refusals_pinned() {
             }
         }
     }
+    #[cfg(not(mali_snir))]
     for (name, text) in REFUSED {
         bad.extend(mali_ref::refusal_change(&format!("deqp_fscubeharn_{name}"), text));
     }

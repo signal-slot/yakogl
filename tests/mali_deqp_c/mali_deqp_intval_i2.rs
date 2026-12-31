@@ -36,7 +36,7 @@
 //!   `random.79`'s own fragment shader (825 instructions) is refused at
 //!   the fragment walk's table too.
 //!
-//! So the old walks compile neither whole reference, and
+//! So the old walks compile neither whole reference, and there
 //! [`refusals_pinned`] holds each to the table that refuses it. The shader
 //! NIR path (the default build) compiles both: [`rand3_matches`] runs
 //! there, and so does [`rand79_matches`]. [`long_chains_compile`] pins
@@ -52,6 +52,7 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 use crate::mali_ref;
 
+#[cfg(not(mali_snir))]
 const TOO_LARGE: &str =
     "Valhall: a shader of more than 2048 IR values (or 1536 instructions before selection) is not lowered yet";
 const INT_VALUE: &str = "Valhall: an integer or boolean value is not lowered yet";
@@ -113,7 +114,9 @@ fn rand79_matches() {
 /// the integer value's text again ([`INT_VALUE`]), or with no gap's
 /// message, it fails. A shader that compiles now, or one refused at another
 /// gap (the table lifted, a later one met), is printed: the change that
-/// makes it moves its test out of the ignored ones.
+/// makes it moves its test out of the ignored ones. The old walks' alone:
+/// the shader NIR path compiles these shaders.
+#[cfg(not(mali_snir))]
 #[test]
 fn refusals_pinned() {
     const PLAIN_VS: &str = "attribute highp vec4 a_position;\nvarying mediump float v_vtxOut;\n\

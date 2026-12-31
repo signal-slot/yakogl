@@ -20,11 +20,11 @@
 //!   shader NIR path in the product (the default build, and feature
 //!   `mali-shader-nir`) gives a kept loop the same pass counter
 //!   (`snir/loop_cap.rs`), so the same counts are pinned there.
-//! - [`REFUSALS`]: the shapes the old walks do not lower, each with the gap
-//!   that refused it when drawn; each is refused as a gap or compiles, and a
-//!   move is printed. The shader NIR path compiles each to Mesa's words, the
-//!   kept loops' but for the pass counter: [`compares`] holds their byte
-//!   compares, run there and `#[ignore]`d on the old walks.
+//! - [`SNIR_LOWERED`]: the shapes only the shader NIR path gives Mesa's words
+//!   for, the kept loops' but for the pass counter: [`compares`] holds their
+//!   byte compares, run there and `#[ignore]`d on the old walks. The old
+//!   walks compile `rnd_cond12` with other words and refuse the others,
+//!   each pinned in [`REFUSALS`] with its gap (a move is printed).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_nir mali_deqp_cflow2::
@@ -52,35 +52,36 @@ const KEPT: &[(&str, usize, usize)] = &[
     ("kept_dw_seq", 48, 39),
 ];
 
+/// The shapes compared with Mesa's words on the shader NIR path only
+/// (without the `deqp_cflow2_` prefix).
+const SNIR_LOWERED: &[&str] =
+    &["struct_condassign", "fo_basic10", "rnd_cond79", "rnd_cond12", "kept_idx_struct", "kept_idx_tmparr"];
+
 /// The walk's `if` refusal (`MaliError::ControlFlow`).
+#[cfg(not(mali_snir))]
 const CONTROL_FLOW: &str = "control flow (if, a loop, a return before the end)";
 /// `MaliError::LoopMediump`.
+#[cfg(not(mali_snir))]
 const LOOP_MEDIUMP: &str =
     "a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the back edge)";
-
-/// The link's refusal of a varying the stages place apart
-/// (`link.rs` `MALI_LAYOUTS_DIFFER`), whole as the pair's log has it.
-const LINK_OFFSETS_B: &str =
-    "online shaderc: a Mali link whose stages place a varying at different offsets is not lowered yet ('b')";
 /// `MaliError::FsOperandForm`.
+#[cfg(not(mali_snir))]
 const FS_OPERAND_FORM: &str =
     "a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first)";
-/// The shapes the old walks do not lower (without the `deqp_cflow2_`
-/// prefix), with the first refusal of their pair there, without the "Valhall: " prefix and the " is
-/// not lowered yet" suffix.
+
+/// The shapes the old walks refuse (without the `deqp_cflow2_` prefix), with
+/// the first refusal of their pair there, without the "Valhall: " prefix and
+/// the " is not lowered yet" suffix.
+#[cfg(not(mali_snir))]
 const REFUSALS: &[(&str, &str)] = &[
     /* C, D, E, F: fp32 selects at the join, narrowed at the colour store
      * (the design's step 3, not lowered) */
-    ("struct_condassign", CONTROL_FLOW),
+    ("struct_condassign", FS_OPERAND_FORM),
     /* D: joined at 32 bits since plan #494 ctrl-fs-select32; its fp16
      * side subtracts the link's constant lanes, which Mesa keeps as fp16
      * operations on a `MKVEC.v2i16` of a varying's lane and the constant */
     ("fo_basic10", FS_OPERAND_FORM),
     ("rnd_cond79", CONTROL_FLOW),
-    /* the fragment `if` on `ivec2 !=` flattened since plan #494
-     * ctrl-fs-intcond (walk_if.rs `sel32_lanes`); Mesa's vertex shader
-     * stores only `b.z`, the lane the fragment shader reads, at offset 0 */
-    ("rnd_cond12", LINK_OFFSETS_B),
     /* G: a struct local's lanes carried as 32-bit phis (step 4). The
      * header takes its lone lanes since plan #494 fix-fs-lone16-phi (a
      * 32-bit entry value narrowed before the loop), so the first refusal
@@ -114,6 +115,7 @@ fn kept_shapes_differ_by_the_cap_alone() {
 /// Each of [`REFUSALS`] is refused as a gap or compiles
 /// (`mali_ref::refusal_change`): a refusal that moves, or a compile, is
 /// printed, not a failure.
+#[cfg(not(mali_snir))]
 #[test]
 fn refusals_pinned() {
     let broken: Vec<String> = REFUSALS
@@ -123,12 +125,12 @@ fn refusals_pinned() {
     assert!(broken.is_empty(), "{}", broken.join("\n"));
 }
 
-/// The byte compares of [`REFUSALS`] on the shader NIR path, a kept loop's
-/// pass counter left out (`mali_ref::assert_matches`).
+/// The byte compares of [`SNIR_LOWERED`] on the shader NIR path, a kept
+/// loop's pass counter left out (`mali_ref::assert_matches`).
 #[test]
 #[cfg_attr(not(mali_snir), ignore = "refused: steps C-G and L of docs/notes/mali-cflow2-lowering.md")]
 fn compares() {
-    for (name, _) in REFUSALS {
+    for name in SNIR_LOWERED {
         mali_ref::assert_matches(&format!("deqp_cflow2_{name}"));
     }
 }
@@ -147,7 +149,7 @@ fn references_listed() {
         .collect();
     on_disk.sort();
     let mut listed: Vec<String> =
-        KEPT.iter().map(|k| k.0.to_string()).chain(REFUSALS.iter().map(|r| r.0.to_string())).collect();
+        KEPT.iter().map(|k| k.0.to_string()).chain(SNIR_LOWERED.iter().map(|n| n.to_string())).collect();
     listed.sort();
     assert_eq!(on_disk, listed, "a deqp_cflow2_* reference is in no table, or the other way round");
 }

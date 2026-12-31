@@ -19,15 +19,17 @@
 //! The references `tools/mali/testdata/deqp_negchain2_*` are the cases'
 //! programs verbatim (VK-GL-CTS 93bca01, the host's FMA-contracted
 //! generator), made with `tools/mali/deqp_ref.sh --instrument shim`
-//! (Mesa 26.2.1). `vertex_77` compiles, not yet byte-equal, for two causes
-//! outside these passes (its varying `v_color`): `exp(b2f(c))` is Mesa's
-//! `bcsel(c, e, 1.0)` (a `CSEL` of the folded constants) where ours
-//! multiplies and runs `FEXP`, and the lane `exp(ae * -0.5)` of the
+//! (Mesa 26.2.1). The shader NIR path (the default build) compiles all eight
+//! byte-equal; [`SNIR_LOWERED`] holds seven to it, and `vertex_77` stays in
+//! [`DIFFERS`] for the old walks, which compile it with other words, for two
+//! causes outside these passes (its varying `v_color`): `exp(b2f(c))` is
+//! Mesa's `bcsel(c, e, 1.0)` (a `CSEL` of the folded constants) where the
+//! old walks multiply and run `FEXP`, and the lane `exp(ae * -0.5)` of the
 //! non-`const` global `ae` is folded with `expf` (varying_use.rs, GLSL's
 //! constant rule) where Mesa's NIR folds `exp2f(x * log2(e))`, one ulp
-//! apart (`0x3E845CB2` against `0x3E845CB3`). The others now stop at a
-//! later gap, never at the constant product again (`REFUSED` names each
-//! one's refusal when this was written; a case that moves on is printed).
+//! apart (`0x3E845CB2` against `0x3E845CB3`). The old walks stop each of the
+//! other seven at a later gap, never at the constant product again
+//! (`REFUSED` names each one's refusal; a case that moves on is printed).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_d mali_deqp_negchain_rest::
@@ -36,22 +38,39 @@
 use crate::mali_ref;
 
 /// The refusal glsl.rs gave every case before (`MaliError::ArithConstant`).
+#[cfg(not(mali_snir))]
 const ARITH_CONSTANT: &str = "a constant product in a shape Mesa's algebraic rules move or fold";
 
-/// The cases still refused, each with the gap that refuses it now.
+/// The cases the old walks refuse, each with the gap that refuses it.
+#[cfg(not(mali_snir))]
 const REFUSED: &[(&str, &str)] = &[
-    ("all_features_fragment_38", "arithmetic other than +, -, *"),
-    ("all_features_fragment_48", "arithmetic other than +, -, *"),
+    ("all_features_fragment_38", "an integer or boolean value"),
+    ("all_features_fragment_48", "a gl_FragColor lane other than the varying's own lane or a constant"),
     ("all_features_fragment_56", "arithmetic other than +, -, *"),
     ("all_features_fragment_79", "arithmetic other than +, -, *"),
-    ("all_features_vertex_6", "control flow (if, a loop, a return before the end)"),
+    ("all_features_vertex_6", "a constant operation on or to a value that is not a finite normal float"),
     ("all_features_vertex_17", "control flow (if, a loop, a return before the end)"),
     ("all_features_vertex_94", "arithmetic other than +, -, *"),
 ];
 
-/// The cases that compile, not byte-equal yet (see above).
+/// The cases the shader NIR path compiles byte-equal.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &[
+    "all_features_fragment_38",
+    "all_features_fragment_48",
+    "all_features_fragment_56",
+    "all_features_fragment_79",
+    "all_features_vertex_6",
+    "all_features_vertex_17",
+    "all_features_vertex_94",
+];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
+
+/// The cases the old walks compile, not byte-equal yet (see above).
 const DIFFERS: &[&str] = &["all_features_vertex_77"];
 
+#[cfg(not(mali_snir))]
 #[test]
 fn no_constant_product_refusal() {
     let mut broken = Vec::new();
@@ -73,5 +92,5 @@ fn no_constant_product_refusal() {
 
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_negchain2_", &[], DIFFERS);
+    mali_ref::assert_contract("deqp_negchain2_", SNIR_LOWERED, DIFFERS);
 }

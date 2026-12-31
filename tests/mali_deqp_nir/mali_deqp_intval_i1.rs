@@ -176,7 +176,7 @@ fn structinarr() {
 /// `uniform_api.random.37`'s vertex shader (two struct-member look-ups,
 /// five `compare_bvec2` and a `compare_bool`) is byte-equal to Mesa's: the
 /// position and varying programs, their facts and FAU words. The fragment
-/// shader is a plain one, since the case's own is still refused
+/// shader is a plain one, since the old walks refuse the case's own
 /// ([`REFUSED`]); the fragment region is not compared.
 #[test]
 #[cfg_attr(
@@ -191,7 +191,7 @@ fn rand37_vertex_matches() {
 }
 
 /// The vertex shader of `uniform_api.random.{n}`, whose own fragment shader
-/// is still refused ([`REFUSED`]), against a plain one: byte-equal to
+/// the old walks refuse ([`REFUSED`]), against a plain one: byte-equal to
 /// Mesa's position and varying programs, their facts and FAU words.
 fn vertex_matches(n: u32) {
     let name = format!("deqp_ivtex_rand{n}");
