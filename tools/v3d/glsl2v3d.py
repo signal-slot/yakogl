@@ -112,6 +112,7 @@ KNOWN_UNRESOLVED = {
     "case_varyorder": "the VS is GLSL the case writes at run time",
     "isd_link": "the VS is GLSL the case writes at run time",
     "case_shadowcmp": "both halves are GLSL written inline in the case",
+    "uip_program": "the FS is GLSL of the case's own, no tools/shaders file",
 }
 
 
