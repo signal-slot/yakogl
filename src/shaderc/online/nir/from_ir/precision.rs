@@ -383,8 +383,21 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         {
             return Ok(None);
         }
-        let def = self.lowerp(self.made_since(mark), val.def, true)?;
+        let def = self.lowerp(self.read_start(v, mark), val.def, true)?;
         Ok(Some(Val { def, swz: val.swz }))
+    }
+
+    /// The first instruction of the read `v` of a variable, made from after
+    /// `mark`: of `u[i]`, its index's, which is made ahead of it and goes
+    /// where the read goes.
+    pub(super) fn read_start(&self, v: ValueId, mark: InstrId) -> InstrId {
+        let first = self.made_since(mark);
+        let Some(&Op::LoadUniformIdx { index, .. }) = self.m.def(v) else { return first };
+        let i = index.val.0 as usize;
+        match self.first.get(i) {
+            Some(&start) if self.uses[i] == 1 && !start.is_none() && self.follows(first, start) => start,
+            _ => first,
+        }
     }
 
     /// The `lowerp` statement ([`Tx::lowerp_read`]) of the 16-bit read
