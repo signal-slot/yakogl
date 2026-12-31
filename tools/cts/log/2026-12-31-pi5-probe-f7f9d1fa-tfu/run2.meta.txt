@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-31-pi5-probe-f7f9d1fa-tfu: tools/board.sh meta.txt of run 2
+board=pi5
+boot=tryboot
+name=tfu2
+probe=0
+image=zephyr.bin
+image_sha256=69cb6bfc7b297d146a7d250378d94aba9260d096ae9dd50e4d90a56fc964c44c
+image_size=74064
+footprint=12320768
+image_build=RPI5_TFU_BUILD=f7f9d1fa4
+image_zephyr=af17c0c8aa2a
+started=2026-12-31 15:18:03
+who_sessions=1
+boot_firmware_free=421765120
+throttled_before=0x0
+staged=/boot/firmware/yakogl-tfu2.bin, read back equal
+console_capture=file
+console_file_start=2026-12-31 15:18:13 offset 21521
+console=console file (BOARD_UART=file:, the leased console's serial_read replies appended by the caller through tools/console_unescape.py), read from byte 21521: console.raw; console.txt derived, stamped when board.sh read it
+t_reboot=1798730293
+console_file_end=the image's last line, 21 s after the reboot
+end_seen=1
+capture_stopped=2026-12-31 15:18:39, 227 lines
+back=1
+t_back=1798730491
+throttled_after=0x0
+cleanup=staged image removed, tryboot.txt put back (read back)
+ended=2026-12-31 15:21:33
