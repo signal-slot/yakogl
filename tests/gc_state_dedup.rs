@@ -13,6 +13,9 @@
 //! * Two identical draws write the state once; the flushes, the stalls and
 //!   the prefetches are written at both.
 //! * A draw with one changed state writes that group again and no other.
+//! * The texture group's key: each field of a binding that its words depend
+//!   on, changed alone, gives new words; an equal binding writes nothing and
+//!   builds no descriptor; a binding with a `depth_id` has no key.
 //! * Every path that forgets the groups makes the next draw write all of
 //!   them: a new stream, the mipmap chain's kicks, the depth resolve, the
 //!   skip switched off and on.
@@ -35,6 +38,10 @@ use core::ffi::{c_char, c_void};
 use std::collections::BTreeMap;
 use std::ffi::CString;
 use std::sync::Mutex;
+use yakogl::backend::{
+    GlesDraw, GlesTextureBind, GLES_SWIZZLE_ONE, GLES_TEXFMT_ETC2_RGB, GLES_TEXFMT_R32F, GLES_TEXFMT_RGB565,
+    GLES_TEXFMT_RGBA32F, GLES_TEXFMT_RGBA8, GLES_TEXTYPE_3D, GLES_TEXTYPE_CUBE, GLES_WRAP_CLAMP_TO_EDGE,
+};
 use yakogl::gl::buffer::{glBindBuffer, glBufferData, glGenBuffers};
 use yakogl::gl::consts::*;
 use yakogl::gl::draw::{glDrawArrays, glDrawElements};
@@ -52,11 +59,14 @@ use yakogl::gl::texture::*;
 use yakogl::gl::types::*;
 use yakogl::gl::vertex::{glDisableVertexAttribArray, glEnableVertexAttribArray, glVertexAttribPointer};
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
+use yakogl::shaderc::{ShcShader, ShcUniform, SHC_UNIFORM_NO_BLOCK};
 use yakogl::vivante::backend::{gc_depth_resolve, gc_init, gc_shutdown, yakogl_backend_vivante};
 use yakogl::vivante::cmd::GcCmd;
 use yakogl::vivante::dedup::{self, Group, GROUPS};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::regs::*;
+use yakogl::vivante::state::{GcDraw, GcFrame};
+use yakogl::vivante::texture::emit_textures;
 
 /* ---- the stand-in OSAL: host memory, and the streams the back end submits --------- */
 
@@ -516,6 +526,262 @@ fn flat_setup() -> GLuint {
     no_error("the flat setup");
     let _ = take_kicks();
     p
+}
+
+/* ---- the texture group's key --------------------------------------------------------- */
+
+/// Host memory for one [`GcFrame`]: `texture::emit_textures` on its own, so
+/// that a binding's fields can be changed one at a time, which GL calls
+/// cannot do.
+struct TexRig {
+    f: GcFrame,
+    stream: Vec<u32>,
+    arena: Vec<u64>,
+}
+
+/// Where the arena of a [`TexRig`] is, for the GPU.
+const ARENA_GPU: u64 = 0x1000_0000;
+
+impl TexRig {
+    fn new() -> TexRig {
+        let (mut stream, mut arena) = (vec![0u32; 4096], vec![0u64; 32 * 1024]);
+        let mut f = GcFrame::ZERO;
+        f.w = GcCmd { words: stream.as_mut_ptr(), used: 0, cap: stream.len() as u32, overflow: false };
+        let cpu = arena.as_mut_ptr() as *mut c_void;
+        f.arena = OsalGpuMem { cpu, gpu: ARENA_GPU, phys: ARENA_GPU, size: arena.len() * 8, impl_: cpu };
+        dedup::invalidate();
+        TexRig { f, stream, arena }
+    }
+
+    /// The words one draw with these shaders and bindings adds.
+    fn emit(&mut self, sh: [&ShcShader; 2], fs: &[GlesTextureBind], vs: &[GlesTextureBind]) -> Vec<u32> {
+        let gl = GlesDraw::ZERO;
+        let mut d = GcDraw::new(&gl, sh[0], sh[1]);
+        (d.textures, d.vs_textures) = (fs, vs);
+        let from = self.f.w.used as usize;
+        assert_eq!(emit_textures(&mut self.f, &d), 0);
+        assert!(!self.f.w.overflow, "the stream has room");
+        self.stream[from..self.f.w.used as usize].to_vec()
+    }
+
+    /// What `words` say: each register's value, an NTE_DESCRIPTOR_ADDR's the
+    /// words of the descriptor there.
+    fn meaning(&self, words: &[u32]) -> Vec<(u32, Vec<u32>)> {
+        let mut out = Vec::new();
+        walk(
+            words,
+            |r, v| {
+                let v = if is_descriptor_addr(r) {
+                    let at = (u64::from(v) - ARENA_GPU) as usize / 8;
+                    self.arena[at..at + GC_TEXDESC_BYTES / 8]
+                        .iter()
+                        .flat_map(|w| [*w as u32, (*w >> 32) as u32])
+                        .collect()
+                } else {
+                    vec![v]
+                };
+                out.push((r, v));
+            },
+            || {},
+        );
+        out
+    }
+}
+
+/// An RGBA8 2D texture of three levels, no compare.
+fn rgba8_bind() -> GlesTextureBind {
+    GlesTextureBind {
+        format: GLES_TEXFMT_RGBA8,
+        layers: 1,
+        base_gpu: 0x2000_0000,
+        width: 32,
+        height: 16,
+        stride_texels: 32,
+        bytes: 32 * 16 * 4,
+        mip_filter: 1,
+        mip_levels: 3,
+        compare_op: 16,
+        ..GlesTextureBind::ZERO
+    }
+}
+
+/// Each field of a binding that a texture word depends on, changed alone
+/// between two draws: the second writes the group, and its words (the
+/// descriptors by what they hold) are not the first's. Then the same binding
+/// again writes nothing. Every key hit is checked (`dedup::set_verify`, on in
+/// this build).
+#[test]
+fn each_bind_field_the_texture_words_depend_on_writes_them_again() {
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    type Bind = GlesTextureBind;
+    let rgba8 = rgba8_bind();
+    let volume = Bind { type_: GLES_TEXTYPE_3D, layers: 4, ..rgba8 };
+    let depth = Bind { format: GLES_TEXFMT_R32F, compare_op: 4 | 8, ..rgba8 };
+    let blocks = Bind { format: GLES_TEXFMT_ETC2_RGB, bytes: 8 * 4 * 8, ..rgba8 };
+    let lods = Bind { lod_set: 1, min_lod: 256, max_lod: 512, ..rgba8 };
+    let planes = Bind { format: GLES_TEXFMT_RGBA32F, bytes: 32 * 16 * 16, owned: 1, ..rgba8 };
+    type Case = (&'static str, Bind, fn(&mut Bind));
+    let cases: [Case; 36] = [
+        ("unit", rgba8, |t| t.unit = 1),
+        ("format", rgba8, |t| t.format = GLES_TEXFMT_RGB565),
+        ("type_", rgba8, |t| t.type_ = GLES_TEXTYPE_CUBE),
+        ("base_level", rgba8, |t| t.base_level = 1),
+        ("layers", volume, |t| t.layers = 8),
+        ("lod_set", lods, |t| t.lod_set = 0),
+        ("owned", rgba8, |t| t.owned = 1),
+        ("owned, of a 128-bit class", planes, |t| t.owned = 0),
+        ("base_gpu", rgba8, |t| t.base_gpu += 0x1000),
+        ("base_gpu, of a 128-bit class", planes, |t| t.base_gpu += 0x1000),
+        ("width", rgba8, |t| t.width = 31),
+        ("height", rgba8, |t| t.height = 15),
+        ("stride_texels", rgba8, |t| t.stride_texels = 64),
+        ("bytes", blocks, |t| t.bytes += 64),
+        ("linear_filter", rgba8, |t| t.linear_filter = 1),
+        ("min_linear", rgba8, |t| t.min_linear = 1),
+        ("mip_filter", rgba8, |t| t.mip_filter = 2),
+        ("mip_levels", rgba8, |t| t.mip_levels = 2),
+        ("wrap_s", rgba8, |t| t.wrap_s = GLES_WRAP_CLAMP_TO_EDGE),
+        ("wrap_t", rgba8, |t| t.wrap_t = GLES_WRAP_CLAMP_TO_EDGE),
+        ("wrap_r", volume, |t| t.wrap_r = GLES_WRAP_CLAMP_TO_EDGE),
+        ("bgra", rgba8, |t| t.bgra = 1),
+        ("incomplete", rgba8, |t| t.incomplete = 1),
+        ("no_alpha", rgba8, |t| t.no_alpha = 1),
+        ("compare_op, the function", depth, |t| t.compare_op = 1 | 8),
+        ("compare_op, the mode", depth, |t| t.compare_op = 16 | 8),
+        ("depth_luminance", depth, |t| t.depth_luminance = 1),
+        ("swizzle[0]", rgba8, |t| t.swizzle[0] = GLES_SWIZZLE_ONE),
+        ("swizzle[1]", rgba8, |t| t.swizzle[1] = GLES_SWIZZLE_ONE),
+        ("swizzle[2]", rgba8, |t| t.swizzle[2] = GLES_SWIZZLE_ONE),
+        ("swizzle[3]", rgba8, |t| t.swizzle[3] = GLES_SWIZZLE_ONE),
+        ("min_lod", lods, |t| t.min_lod = 300),
+        ("max_lod", lods, |t| t.max_lod = 600),
+        ("max_lod, negative", lods, |t| t.max_lod = -300),
+        ("base_level, of an owned texture", Bind { owned: 1, ..rgba8 }, |t| t.base_level = 1),
+        ("width, of an owned texture", Bind { owned: 1, ..rgba8 }, |t| t.width = 64),
+    ];
+    let sh = [&ShcShader::ZERO; 2];
+    with_backend(|| {
+        for (what, base, change) in cases {
+            let mut other = base;
+            change(&mut other);
+            /* as the fragment stage's binding and as the vertex stage's */
+            for vertex in [false, true] {
+                let mut rig = TexRig::new();
+                let mut emit = |t: &Bind| {
+                    let t = core::slice::from_ref(t);
+                    let words = if vertex { rig.emit(sh, &[], t) } else { rig.emit(sh, t, &[]) };
+                    rig.meaning(&words)
+                };
+                let first = emit(&base);
+                assert!(!first.is_empty(), "{what}: the first draw writes the group");
+                assert_eq!(emit(&base), [], "{what}: unchanged, nothing written");
+                let second = emit(&other);
+                assert!(!second.is_empty(), "{what} (vertex {vertex}): changed, and the group is not written");
+                assert_ne!(first, second, "{what} (vertex {vertex}): the words are new");
+                assert_eq!(emit(&other), [], "{what}: unchanged, nothing written");
+                assert_eq!(emit(&base), first, "{what}: changed back, the first words again");
+            }
+        }
+    });
+}
+
+/// The rest of the key: another shader (it declares a sampler with nothing
+/// bound, which takes a slot), the counts, and the stage a binding is on.
+#[test]
+fn the_texture_key_holds_the_shaders_and_the_stages_counts() {
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let sampler = [ShcUniform { dword_off: SHC_UNIFORM_NO_BLOCK, binding: 1, array_len: 1, ..ShcUniform::ZERO }];
+    let plain = ShcShader::ZERO;
+    let declares = ShcShader { uniforms: sampler.as_ptr(), num_uniforms: 1, ..ShcShader::ZERO };
+    let (a, b) = (rgba8_bind(), GlesTextureBind { unit: 1, ..rgba8_bind() });
+    with_backend(|| {
+        let mut rig = TexRig::new();
+        let mut last = Vec::new();
+        type Step<'a> = (&'a str, [&'a ShcShader; 2], &'a [GlesTextureBind], &'a [GlesTextureBind]);
+        let steps: [Step; 7] = [
+            ("one binding", [&plain, &plain], &[a], &[]),
+            ("the fragment shader declares another sampler", [&plain, &declares], &[a], &[]),
+            ("the vertex shader does", [&declares, &plain], &[a], &[]),
+            ("two bindings", [&plain, &plain], &[a, b], &[]),
+            ("one a stage", [&plain, &plain], &[a], &[b]),
+            ("the vertex stage alone", [&plain, &plain], &[], &[b]),
+            ("none", [&plain, &plain], &[], &[]),
+        ];
+        for (what, sh, fs, vs) in steps {
+            let words = rig.emit(sh, fs, vs);
+            let now = rig.meaning(&words);
+            assert!(!now.is_empty(), "{what}: written");
+            assert_ne!(now, last, "{what}: other words");
+            assert!(rig.emit(sh, fs, vs).is_empty(), "{what}: unchanged, nothing written");
+            last = now;
+        }
+        /* as many bindings as the hardware has slots: the key has room (a
+         * hit builds no descriptor) */
+        let all: Vec<GlesTextureBind> = (0..16).map(|unit| GlesTextureBind { unit, ..a }).collect();
+        rig.emit([&plain; 2], &all, &all);
+        dedup::set_verify(false);
+        dedup::reset_counts();
+        let again = rig.emit([&plain; 2], &all, &all);
+        dedup::set_verify(true);
+        assert_eq!((again.len(), dedup::descriptor_counts()), (0, (0, 0)), "32 bindings have a key");
+    });
+}
+
+/// With the key hits unchecked, as in a product build: an equal binding, and
+/// one with other stamps or another CPU view, builds no descriptor. One whose
+/// depth is sampled from a depth surface has no key: its descriptor is built
+/// at every draw (and found kept).
+#[test]
+fn an_unchanged_bind_builds_no_descriptor_and_a_depth_surfaces_has_no_key() {
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let sh = [&ShcShader::ZERO; 2];
+    let base = rgba8_bind();
+    let texel = 0u32;
+    let stamped = GlesTextureBind { content_gen: 7, target_kick: 9, cpu: &raw const texel as *const c_void, ..base };
+    let surface = GlesTextureBind { format: GLES_TEXFMT_R32F, depth_id: 0x4000_0001, ..base };
+    let built = with_backend(|| {
+        dedup::set_verify(false);
+        let built = [(base, base), (base, stamped), (surface, surface)].map(|(first, second)| {
+            let mut rig = TexRig::new();
+            rig.emit(sh, &[first], &[]);
+            dedup::reset_counts();
+            let words = rig.emit(sh, &[second], &[]);
+            (words.len(), dedup::counts(), dedup::descriptor_counts())
+        });
+        dedup::set_verify(true);
+        built
+    });
+    assert_eq!(built[0], (0, (0, 1), (0, 0)), "an equal binding: skipped by its key");
+    assert_eq!(built[1], (0, (0, 1), (0, 0)), "no word reads the stamps or the CPU view");
+    assert_eq!(built[2], (0, (0, 1), (0, 1)), "a depth surface's: built, and skipped by its words");
+}
+
+/// The verify mode covers a key made apart from its words
+/// (`dedup::look_up`, `dedup::write_found`): an equal key with other words
+/// panics.
+#[test]
+fn verify_catches_a_texture_key_that_misses_an_input() {
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let mut buf = vec![0u32; 64];
+    let mut w = GcCmd { words: buf.as_mut_ptr(), used: 0, cap: 64, overflow: false };
+    dedup::set_enabled(true);
+    let mut write = |v: u32| {
+        let found = dedup::look_up(Group::Textures, |k| {
+            k.u32(1);
+            true
+        });
+        dedup::write_found(&mut w, Group::Textures, found, |c| {
+            c.state(GC_VS_SAMPLER_BASE, v);
+            true
+        });
+        found
+    };
+    assert_eq!(write(1), dedup::Found::New(Some(1)));
+    assert_eq!(write(1), dedup::Found::Check, "a hit is checked in this build");
+    let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| write(2)));
+    dedup::invalidate();
+    let text = caught.expect_err("other words under an equal key").downcast::<String>().expect("a message");
+    assert!(text.contains("Textures"), "{text}");
 }
 
 /* ---- the groups -------------------------------------------------------------------- */

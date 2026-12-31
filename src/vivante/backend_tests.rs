@@ -2262,6 +2262,32 @@ fn shadow_compare_reaches_the_sampler_word_and_spares_the_stand_in() {
     assert_eq!(stand_in & BITS, 0, "the incomplete texture's stand-in");
 }
 
+/// The Textures group has no key while a mipmap chain is recorded (its
+/// source's words come from the chain, `mipmap::tiled_sample`): with the key
+/// hits unchecked, a second equal draw still builds its descriptor, and finds
+/// it kept; outside a chain it builds none.
+#[test]
+fn a_mipmap_chains_draws_have_no_texture_key() {
+    let rig = Rig::new();
+    let mut d = rig.draw(3);
+    d.num_textures = 1;
+    d.textures[0] = bind(rig.vbo.gpu, 4, 4, 1);
+    dedup::set_verify(false);
+    let built = [false, true].map(|chain| {
+        g().chain_stream = chain;
+        // SAFETY: a live draw, for each call.
+        let first = unsafe { gc_draw(&d) };
+        dedup::reset_counts();
+        // SAFETY: as above.
+        let second = unsafe { gc_draw(&d) };
+        g().chain_stream = false;
+        (first, second, dedup::descriptor_counts())
+    });
+    dedup::set_verify(true);
+    assert_eq!(gc_flush(), 0);
+    assert_eq!(built, [(0, 0, (0, 0)), (0, 0, (0, 1))], "outside a chain, then inside one");
+}
+
 #[test]
 fn a_descriptor_names_every_level_on_a_64_byte_boundary_at_one_stride() {
     /* the descriptor carries one LINEAR_STRIDE for the whole chain and
