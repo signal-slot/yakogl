@@ -20,8 +20,6 @@
  *   cache_*     -> gc_render_cache_*()
  *   wait_vblank -> yakogl_zephyr_wait_vblank() (the board layer's; a weak
  *                  -ENOTSUP default here)
- *   display_busy -> yakogl_zephyr_display_busy() (the board layer's, where it
- *                  has one: the i.MX8MP; else NULL)
  *
  *   query       -> one question only: OSAL_QUERY_GC_FRAME_OPEN, which the
  *                  backend uses to say whether it is recording a frame (it
@@ -583,14 +581,6 @@ static int z_wait_vblank(int64_t timeout_us)
 	return yakogl_zephyr_wait_vblank(timeout_us);
 }
 
-/* Which window buffers the display may still scan (gles_osal.h,
- * display_busy): the board layer's, on a board whose flip does not wait
- * (driver/zephyr/lib/board/common/board.c, CONFIG_YAKOGL_BOARD_DISPLAY_BUSY:
- * the i.MX8MP's LCDIF). Declared weak and defined nowhere here, so on an image
- * without it (the i.MX 8M Nano, the STM32MP257F-DK, gc_gl_test) the symbol is
- * 0, the op is NULL, and EGL keeps its ring of three buffers. */
-extern uint32_t yakogl_zephyr_display_busy(const uint64_t *phys, size_t n) __attribute__((weak));
-
 /* ---- queries -------------------------------------------------------- */
 static int z_query(uint32_t what, void *out, size_t out_sz)
 {
@@ -654,7 +644,6 @@ const struct osal_ops osal_zephyr_ops = {
 	.log         = z_log,
 	.thread_id   = z_thread_id,
 	.present     = yakogl_zephyr_present,
-	.display_busy = yakogl_zephyr_display_busy,
 };
 
 void osal_zephyr_register(void)

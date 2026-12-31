@@ -66,12 +66,6 @@ struct display_dt_config {
 enum { R_LCDIF, R_DSIM };
 
 static struct display_ctx g_ctx;
-
-/* The state of the flips that do not wait. A call that writes the address
- * and waits (on, set_fb, off) clears g_flip_known, and the next flip or busy
- * takes the state from the registers first. */
-static struct lcdif_flip g_flip;
-static bool g_flip_known;
 static bool g_mapped;
 
 /* ------------------------------------------------------------------ */
@@ -283,37 +277,7 @@ int imx8mp_display_set_fb(uintptr_t fb_phys)
 	if (!media_up()) {
 		return -ENODEV;
 	}
-	g_flip_known = false;
 	return lcdif_set_fb(g_ctx.lcdif, (uint64_t)fb_phys);
-}
-
-static bool flip_ready(void)
-{
-	if (!media_up() || !g_ctx.info.on) {
-		return false;
-	}
-	if (!g_flip_known) {
-		lcdif_flip_settle(g_ctx.lcdif, &g_flip);
-		g_flip_known = true;
-	}
-	return true;
-}
-
-int imx8mp_display_flip(uintptr_t fb_phys)
-{
-	if (fb_phys == 0u) {
-		return -EINVAL;
-	}
-	return flip_ready() ? lcdif_flip(g_ctx.lcdif, &g_flip, (uint64_t)fb_phys) : -ENODEV;
-}
-
-bool imx8mp_display_busy(uintptr_t *shown, uintptr_t *pending)
-{
-	bool busy = flip_ready() && lcdif_flip_busy(g_ctx.lcdif, &g_flip);
-
-	*shown = flip_ready() ? (uintptr_t)g_flip.shown : 0u;
-	*pending = busy ? (uintptr_t)g_flip.pending : 0u;
-	return busy;
 }
 
 uint64_t imx8mp_display_scanout(void)
@@ -348,7 +312,6 @@ void imx8mp_display_off(void)
 	if (!media_up()) {
 		return;
 	}
-	g_flip_known = false;
 	backlight_off(&g_ctx);
 	(void)sn65dsi8x_stop(g_ctx.bridge);
 	lcdif_disable(&g_ctx);
@@ -397,8 +360,6 @@ int imx8mp_display_on(uintptr_t fb_phys, uint32_t pitch)
 	struct display_ctx *c = &g_ctx;
 	uint32_t w, h, p, bpp;
 	uint64_t linux_fb;
-
-	g_flip_known = false;
 	int rc;
 
 	STAGE_TIME(0);
@@ -780,13 +741,6 @@ int imx8mp_display_on(uintptr_t fb_phys, uint32_t pitch)
 	return -ENODEV;
 }
 int imx8mp_display_set_fb(uintptr_t fb_phys) { ARG_UNUSED(fb_phys); return -ENODEV; }
-int imx8mp_display_flip(uintptr_t fb_phys) { ARG_UNUSED(fb_phys); return -ENODEV; }
-bool imx8mp_display_busy(uintptr_t *shown, uintptr_t *pending)
-{
-	*shown = 0u;
-	*pending = 0u;
-	return false;
-}
 uint64_t imx8mp_display_scanout(void) { return 0; }
 void imx8mp_display_off(void) {}
 

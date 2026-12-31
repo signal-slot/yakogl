@@ -345,11 +345,6 @@ BUILD_ASSERT(DT_PROP(FACADE_NODE, adopt_only),
 #define FACADE DEVICE_DT_GET(FACADE_NODE)
 
 static struct imx8mp_display_info facade_info;
-/* The flips that do not wait. A call that writes the address and waits (on,
- * set_fb, off) clears facade_flip_known, and the next flip or busy takes the
- * state from the registers first. */
-static struct yd_lcdif_flip facade_flip;
-static bool facade_flip_known;
 
 static struct lcdif_data *facade_data(void)
 {
@@ -419,7 +414,6 @@ int imx8mp_display_on(uintptr_t fb_phys, uint32_t pitch)
 	if (!facade_data()->mapped) {
 		return -ENODEV;
 	}
-	facade_flip_known = false;
 	rc = yakogl_imx8mp_lcdif_adopt(FACADE, fb_phys, pitch);
 	if (rc == -ENODEV) {
 		LOG_ERR("the LCDIF is not scanning: nothing to adopt (this mode never "
@@ -436,70 +430,9 @@ int imx8mp_display_set_fb(uintptr_t fb_phys)
 	if (!facade_info.on) {
 		return -ENODEV;
 	}
-	facade_flip_known = false;
 	rc = yakogl_imx8mp_lcdif_set_fb(FACADE, fb_phys);
 	facade_sync();
 	return rc;
-}
-
-/* d->lock held: the flip state is the registers' */
-static bool facade_flip_ready(struct lcdif_data *d)
-{
-	if (!d->yd.on) {
-		return false;
-	}
-	if (!facade_flip_known) {
-		yd_lcdif_flip_settle(d->yd.base, &facade_flip);
-		facade_flip_known = true;
-	}
-	return true;
-}
-
-int imx8mp_display_flip(uintptr_t fb_phys)
-{
-	struct lcdif_data *d = facade_data();
-	int rc = -ENODEV;
-
-	if (!facade_info.on) {
-		return -ENODEV;
-	}
-	if (fb_phys == 0u) {
-		return -EINVAL;   /* never scan physical zero */
-	}
-	if (d->yd.adopted && !d->yd.ours) {
-		/* Adopted with no address: the first buffer of ours brings our
-		 * pitch and format, and that one load is waited for. */
-		return imx8mp_display_set_fb(fb_phys);
-	}
-	k_mutex_lock(&d->lock, K_FOREVER);
-	if (facade_flip_ready(d)) {
-		rc = yd_lcdif_flip_nowait(d->yd.base, &facade_flip, fb_phys);
-		if (rc == 0) {
-			d->yd.fb = fb_phys;
-		}
-	}
-	k_mutex_unlock(&d->lock);
-	return rc;
-}
-
-bool imx8mp_display_busy(uintptr_t *shown, uintptr_t *pending)
-{
-	struct lcdif_data *d = facade_data();
-	bool busy = false;
-
-	*shown = 0u;
-	*pending = 0u;
-	if (!facade_info.on) {
-		return false;
-	}
-	k_mutex_lock(&d->lock, K_FOREVER);
-	if (facade_flip_ready(d)) {
-		busy = yd_lcdif_flip_busy(d->yd.base, &facade_flip);
-		*shown = (uintptr_t)facade_flip.shown;
-		*pending = busy ? (uintptr_t)facade_flip.pending : 0u;
-	}
-	k_mutex_unlock(&d->lock);
-	return busy;
 }
 
 /* No backlight is ours (the previous kernel's stays as it is): the board
@@ -511,7 +444,6 @@ void imx8mp_display_backlight_on(void)
 /* Nothing downstream is ours: "off" gives the previous kernel its layer back. */
 void imx8mp_display_off(void)
 {
-	facade_flip_known = false;
 	(void)yakogl_imx8mp_lcdif_disable(FACADE);
 	facade_sync();
 }

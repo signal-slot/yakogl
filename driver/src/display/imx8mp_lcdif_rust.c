@@ -71,25 +71,6 @@ int lcdif_set_fb(mm_reg_t lcdif, uint64_t fb_phys)
 	return yd_lcdif_flip(lcdif, &env, fb_phys);
 }
 
-BUILD_ASSERT(sizeof(struct lcdif_flip) == sizeof(struct yd_lcdif_flip) &&
-	     offsetof(struct lcdif_flip, pending) == offsetof(struct yd_lcdif_flip, pending),
-	     "struct lcdif_flip is struct yd_lcdif_flip");
-
-int lcdif_flip(mm_reg_t lcdif, struct lcdif_flip *st, uint64_t fb_phys)
-{
-	return yd_lcdif_flip_nowait(lcdif, (struct yd_lcdif_flip *)st, fb_phys);
-}
-
-bool lcdif_flip_busy(mm_reg_t lcdif, struct lcdif_flip *st)
-{
-	return yd_lcdif_flip_busy(lcdif, (struct yd_lcdif_flip *)st);
-}
-
-void lcdif_flip_settle(mm_reg_t lcdif, struct lcdif_flip *st)
-{
-	yd_lcdif_flip_settle(lcdif, (struct yd_lcdif_flip *)st);
-}
-
 int lcdif_configure(struct display_ctx *c, uint64_t fb_phys, uint32_t pitch)
 {
 	const struct display_mode *m = &c->mode;

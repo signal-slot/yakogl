@@ -58,11 +58,6 @@ static uint64_t s_linux_fb;   /* what the previous kernel was scanning */
 static uint32_t s_linux_desc3, s_linux_desc5;   /* ...and its pitch and format */
 static uint32_t s_our_pitch;   /* the pitch of our buffers */
 static bool s_layout_ours;     /* the layer has our pitch and format */
-/* The flips that do not wait. A call that writes the address and waits (on,
- * set_fb, off) clears s_flip_known, and the next flip or busy takes the state
- * from the registers first. */
-static struct lcdif_flip s_flip;
-static bool s_flip_known;
 
 /* Our buffers are XRGB8888 whatever the previous client used (fbcon may run
  * RGB565), and their pitch is ours. Both go through the same shadow load as
@@ -136,7 +131,6 @@ int FACADE(on)(uintptr_t fb_phys, uint32_t pitch)
 	if (s_lcdif == 0) {
 		return -ENODEV;
 	}
-	s_flip_known = false;
 	if (!lcdif_read_scanout(s_lcdif, &w, &h, &run_pitch, &bpp, &phys)) {
 		LOG_ERR("the LCDIF is not scanning: nothing to adopt (this mode never "
 			"brings a chain up)");
@@ -223,48 +217,7 @@ int FACADE(set_fb)(uintptr_t fb_phys)
 		s_info.pitch = s_our_pitch;
 		apply_our_layout();
 	}
-	s_flip_known = false;
 	return lcdif_set_fb(s_lcdif, fb_phys);
-}
-
-static bool flip_ready(void)
-{
-	if (!s_info.on) {
-		return false;
-	}
-	if (!s_flip_known) {
-		lcdif_flip_settle(s_lcdif, &s_flip);
-		s_flip_known = true;
-	}
-	return true;
-}
-
-int FACADE(flip)(uintptr_t fb_phys)
-{
-	if (!s_info.on) {
-		return -ENODEV;
-	}
-	if (fb_phys == 0u) {
-		return -EINVAL;   /* never scan out of physical zero; see above */
-	}
-	if (!s_layout_ours) {
-		/* Adopted with no address: the first buffer of ours brings our
-		 * pitch and format, and that one load is waited for, so no
-		 * frame is scanned with one owner's layout and the other's
-		 * address. */
-		return FACADE(set_fb)(fb_phys);
-	}
-	(void)flip_ready();
-	return lcdif_flip(s_lcdif, &s_flip, fb_phys);
-}
-
-bool FACADE(busy)(uintptr_t *shown, uintptr_t *pending)
-{
-	bool busy = flip_ready() && lcdif_flip_busy(s_lcdif, &s_flip);
-
-	*shown = s_info.on ? (uintptr_t)s_flip.shown : 0u;
-	*pending = busy ? (uintptr_t)s_flip.pending : 0u;
-	return busy;
 }
 
 /* The backlight is the previous kernel's and stays as it is: nothing to turn
@@ -283,7 +236,6 @@ void FACADE(off)(void)
 		wr32(s_lcdif, LCDC_V8_CTRLDESCL0_5, s_linux_desc5);
 		(void)lcdif_set_fb(s_lcdif, s_linux_fb);
 	}
-	s_flip_known = false;
 	s_layout_ours = false;
 	s_info.on = false;
 }

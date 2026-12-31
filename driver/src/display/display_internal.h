@@ -99,24 +99,6 @@ int  lcdif_enable(struct display_ctx *c);
 void lcdif_disable(struct display_ctx *c);
 int  lcdif_set_fb(mm_reg_t lcdif, uint64_t fb_phys);
 
-/* What the layer holds while its flips do not wait: the buffer the LCDIF
- * scans and the one whose shadow load is requested (0 none). The rule and
- * its proof are driver/rust/src/ip/lcdifv3.rs (flip, busy, flip_settle, and
- * the tests that put a VSYNC at each step); imx8mp_lcdif.c is the same in C
- * for an image without the Rust LCDIF. */
-struct lcdif_flip {
-	uint64_t shown;
-	uint64_t pending;
-};
-/* The address and SHADOW_LOAD_EN, no wait; an address still pending is
- * replaced. -EAGAIN, nothing written: the address is in another 4 GiB than
- * the pending one (flip again once lcdif_flip_busy() is false). */
-int  lcdif_flip(mm_reg_t lcdif, struct lcdif_flip *st, uint64_t fb_phys);
-/* Whether a flip is still pending: one read of CTRLDESCL0_5, no wait. */
-bool lcdif_flip_busy(mm_reg_t lcdif, struct lcdif_flip *st);
-/* After an address was written and waited for: the state from the registers. */
-void lcdif_flip_settle(mm_reg_t lcdif, struct lcdif_flip *st);
-
 /* DSIM + D-PHY (imx8mp_dsim.c, or with CONFIG_YAKOGL_DRV_DSIM_RUST
  * imx8mp_dsim_rust.c over the yakogl,samsung-dsim device) */
 int  dsim_enable(struct display_ctx *c);

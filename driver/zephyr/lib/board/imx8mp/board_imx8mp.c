@@ -9,11 +9,11 @@
  *            (scanned in place too), else copied into one of
  *            YAKOGL_BOARD_IMX8MP_SCREEN_BUFFERS panel-sized buffers of the
  *            carve-out (the fallback, counted: the 1024x600 Slint window on
- *            the 1280x800 panel without the view, glmark2's 800x600). A
- *            flip does not wait for the LCDIF to load the new address
- *            ("The latch" below); with one screen buffer (the default) every
- *            show waits for it all the same, with three a copied window's
- *            show returns once the copy is done
+ *            the 1280x800 panel without the view, glmark2's 800x600). The
+ *            LCDIF's latch of a new address is waited for on a thread of its
+ *            own (below); with one screen buffer (the default) every show
+ *            waits for it, with more a copied window's show returns once the
+ *            copy is done
  *   record   the SNVS LPGPR (gc_result.c, board_sink_store) and the line on
  *            the panel console
  *   selector the SNVS selector (gc_result.c, board_selector)
@@ -29,7 +29,7 @@
  * With YAKOGL_BOARD_IMX8MP_ROUTE3 (board_route3.c) the windows are
  * frame-ring buffers in the M7's carve-out, the first show brings the panel
  * up and releases the M7, and every later show is a publish to the ring: the
- * M7 flips the LCDIF, this layer does not. If the M7 does
+ * M7 flips the LCDIF, this layer does not (no latch thread). If the M7 does
  * not come up, board_route3_show() says -EAGAIN and this layer flips the
  * same windows itself from then on.
  */
@@ -69,14 +69,12 @@ static size_t s_view_bytes;
 
 #if defined(CONFIG_YAKOGL_DRV_DISPLAY_IMX8MP) && defined(CONFIG_YAKOGL_DRV_GPU_VIVANTE)
 /*
- * The latch. A new scan-out address is loaded by the LCDIF at its next VSYNC:
- * up to one panel period, 17.0 ms at 58.76 Hz, after it was written. The flip
- * itself does not wait for that (imx8mp_display_flip(): the address and
- * SHADOW_LOAD_EN, then it returns), and a flip before the VSYNC replaces the
- * one before it, so the LCDIF holds two buffers at most: the one it scans and
- * the one it loads next (imx8mp_display_busy(); the rule, its tests and the
- * board run it stands on are driver/rust/src/ip/lcdifv3.rs, flip). There is
- * no thread here. Whether a show waits for its latch is decided here:
+ * The latch. imx8mp_display_set_fb() writes the address, sets SHADOW_LOAD_EN
+ * and spins until the LCDIF clears it at its next VSYNC: up to one panel
+ * period, 17.0 ms at 58.76 Hz. Done on the showing thread it is a floor of
+ * one period under every frame, whatever the swap interval
+ * (docs/notes/imx8mp-frame-floor.md). So it runs on the latch thread below.
+ * Whether a show waits for it is decided here:
  *
  *  - A window scanned in place (the panel's size, a view) is the buffer the
  *    GPU draws into next, so its show always waits for its latch. #793 let
@@ -87,86 +85,128 @@ static size_t s_view_bytes;
  *    itself. The in-place show keeps its wait until a board run says more.
  *  - A copied window's show waits too while YAKOGL_BOARD_IMX8MP_SCREEN_BUFFERS
  *    is 1 (the default): the copy goes into the one buffer the LCDIF scans,
- *    and the timing is the code's before the flip that does not wait. With 3
- *    buffers one is always neither scanned nor pending: the copy goes there
- *    and the show returns once the copy is done. With 2, a frame faster than
- *    the panel finds both held and waits for the pending one's latch, which
- *    frees the other. That the LCDIF then only ever scans a complete frame,
- *    and the picture stays whole without the wait, is what the board run of
- *    docs/notes/window-show-without-copy.md, change 1, checks; it is not the
- *    default until it has.
+ *    and the timing is the code's before this thread. With 2 or 3 buffers
+ *    the copy goes into a buffer the LCDIF neither scans nor is latching,
+ *    and the show returns once the copy is done. That the LCDIF then only
+ *    ever scans a complete frame, and the picture stays whole without the
+ *    wait, is the hypothesis the board run of the note's step 2 checks; it
+ *    is not the default until it has.
  *
- * A wait for the latch (latched()) reads SHADOW_LOAD_EN every LATCH_POLL_US
- * and sleeps in between, so the CPU is free meanwhile and no core spins.
- *
- * State, under s_lock (the display's own flip state is only touched under it
- * too):
- *   s_shown        the panel is on: the address it was turned on with; 0
- *                  before the first show
- *   s_show_seq     counts shows; s_show_vblank says the next
- *                  yakogl_zephyr_wait_vblank() waits for the last show's latch
- *                  instead of a VSYNC of its own (see there)
+ * State, under s_lock:
+ *   s_shown     the address the LCDIF scans (turned on, or latched); 0
+ *               before the first show
+ *   s_latching  the address whose latch is in flight on the thread; 0 none
+ *   s_asked     the newest request (s_asked_pending), taken by the thread:
+ *               an address to latch, or 0 for the shown address again, a
+ *               plain VSYNC wait (yakogl_zephyr_wait_vblank)
+ *   s_ask_seq   counts requests; s_done_seq is the request the thread
+ *               completed last, s_done_rc its set_fb result
+ *   s_show_seq  the request of the last show; s_show_vblank says the next
+ *               yakogl_zephyr_wait_vblank() waits for that latch instead of
+ *               a VSYNC of its own (see there)
+ * A newer request replaces an older one the thread has not taken yet (the
+ * newest frame wins, nothing queues), so the thread is at most one latch
+ * behind and a screen buffer is free as soon as the thread no longer holds
+ * its address. The thread spins in set_fb's busy wait at the lowest
+ * priority: on another core with CONFIG_SMP (the Verdin's 4 A53s), and
+ * preempted by the showing thread on one core.
  */
 static K_MUTEX_DEFINE(s_lock);
+static K_CONDVAR_DEFINE(s_done);
+static K_SEM_DEFINE(s_work, 0, 1);
+static K_THREAD_STACK_DEFINE(s_latch_stack, 8192);
+static struct k_thread s_latch_thread;
 static uintptr_t s_shown;
+static uintptr_t s_latching;
+static uintptr_t s_asked;
+static bool s_asked_pending;
+static uint32_t s_ask_seq;
+static uint32_t s_done_seq;
+static int s_done_rc;
 static uint32_t s_show_seq;
 static bool s_show_vblank;
-
-/* Between two reads of SHADOW_LOAD_EN in a wait for the latch. */
-#define LATCH_POLL_US 200
-/* No latch within this long: the pixel clock does not run (two frames at
- * 24 Hz, as the display driver's own bound, ip/lcdifv3.rs FRAME_WAIT_US). */
-#define LATCH_BOUND_US 83334
 
 /* The panel-sized buffers a copied window is shown through, as many as the
  * carve-out gave up to the option; made at the first copy */
 static struct gc_bo s_screen[CONFIG_YAKOGL_BOARD_IMX8MP_SCREEN_BUFFERS];
 static unsigned int s_screens;
 
-/* The panel scans `phys` (turned on). s_lock held. */
+static void latch_thread(void *p1, void *p2, void *p3)
+{
+	ARG_UNUSED(p1);
+	ARG_UNUSED(p2);
+	ARG_UNUSED(p3);
+	for (;;) {
+		uintptr_t phys;
+		uint32_t seq;
+		int rc;
+
+		k_sem_take(&s_work, K_FOREVER);
+		k_mutex_lock(&s_lock, K_FOREVER);
+		if (!s_asked_pending) {
+			k_mutex_unlock(&s_lock);
+			continue;
+		}
+		phys = s_asked != 0u ? s_asked : s_shown;
+		seq = s_ask_seq;
+		s_asked_pending = false;
+		s_latching = phys;
+		k_mutex_unlock(&s_lock);
+
+		rc = imx8mp_display_set_fb(phys);
+
+		k_mutex_lock(&s_lock, K_FOREVER);
+		if (rc == 0) {
+			s_shown = phys;
+		}
+		/* a latch that failed leaves the LCDIF on s_shown: the buffer
+		 * is free again */
+		s_latching = 0u;
+		s_done_seq = seq;
+		s_done_rc = rc;
+		k_condvar_broadcast(&s_done);
+		k_mutex_unlock(&s_lock);
+	}
+}
+
+/* The panel scans `phys` (turned on): start the latch thread. s_lock held. */
 static void latch_start(uintptr_t phys)
 {
 	s_shown = phys;
+	k_thread_create(&s_latch_thread, s_latch_stack, K_THREAD_STACK_SIZEOF(s_latch_stack),
+			latch_thread, NULL, NULL, NULL, K_LOWEST_APPLICATION_THREAD_PRIO, 0, K_NO_WAIT);
 }
 
-/* Wait until the LCDIF has loaded the pending address, if one is. s_lock
- * held; it is given up while the wait sleeps. `deadline` is in uptime ticks,
- * negative for none. Returns 0, or -ETIMEDOUT when the deadline or
- * LATCH_BOUND_US ran out first. */
-static int latched(int64_t deadline)
+/* Ask the thread to latch `phys`, or the shown address again for 0 (a request
+ * waiting for an address is kept then). s_lock held. Returns the request's
+ * number for latched(). */
+static uint32_t ask(uintptr_t phys)
 {
-	const int64_t bound = k_uptime_ticks() + (int64_t)k_us_to_ticks_ceil64(LATCH_BOUND_US);
+	if (phys != 0u || !s_asked_pending) {
+		s_asked = phys;
+	}
+	s_asked_pending = true;
+	k_sem_give(&s_work);
+	return ++s_ask_seq;
+}
 
-	for (;;) {
-		uintptr_t shown, pending;
-		int64_t now;
+/* Wait until request `seq`, or a later one, completed. s_lock not held.
+ * Returns the completing set_fb's result (0, -ETIMEDOUT from the display
+ * driver's own bound, or another errno), or -ETIMEDOUT when `timeout` ran
+ * out first. */
+static int latched(uint32_t seq, k_timeout_t timeout)
+{
+	int rc;
 
-		if (!imx8mp_display_busy(&shown, &pending)) {
-			return 0;
-		}
-		now = k_uptime_ticks();
-		if (now >= bound || (deadline >= 0 && now >= deadline)) {
+	k_mutex_lock(&s_lock, K_FOREVER);
+	while ((int32_t)(s_done_seq - seq) < 0) {
+		if (k_condvar_wait(&s_done, &s_lock, timeout) != 0) {
+			k_mutex_unlock(&s_lock);
 			return -ETIMEDOUT;
 		}
-		k_mutex_unlock(&s_lock);
-		k_sleep(K_USEC(LATCH_POLL_US));
-		k_mutex_lock(&s_lock, K_FOREVER);
 	}
-}
-
-/* Point the LCDIF at `phys` without waiting. s_lock held. An address in
- * another 4 GiB than the pending one cannot replace it in one store: that
- * flip waits for the pending latch first. */
-static int flip(uintptr_t phys)
-{
-	int rc = imx8mp_display_flip(phys);
-
-	if (rc == -EAGAIN) {
-		rc = latched(-1);
-		if (rc == 0) {
-			rc = imx8mp_display_flip(phys);
-		}
-	}
+	rc = s_done_rc;
+	k_mutex_unlock(&s_lock);
 	return rc;
 }
 
@@ -200,20 +240,26 @@ static int screens_alloc(uint32_t pw, uint32_t ph)
 }
 
 /* The screen buffer to copy the next frame into, s_lock held: one the LCDIF
- * neither scans nor has pending. NULL when it holds every buffer. */
+ * neither scans nor is latching, a free one before the one whose frame still
+ * waits for the thread (that frame is then dropped: the newest wins). NULL
+ * when every buffer is on the panel or on its way there. */
 static struct gc_bo *screen_pick(void)
 {
-	uintptr_t shown, pending;
+	struct gc_bo *waiting = NULL;
 
-	(void)imx8mp_display_busy(&shown, &pending);
 	for (unsigned int i = 0; i < s_screens; i++) {
 		uintptr_t phys = (uintptr_t)s_screen[i].phys;
 
-		if (phys != shown && phys != pending) {
-			return &s_screen[i];
+		if (phys == s_shown || phys == s_latching) {
+			continue;
 		}
+		if (s_asked_pending && phys == s_asked) {
+			waiting = &s_screen[i];
+			continue;
+		}
+		return &s_screen[i];
 	}
-	return NULL;
+	return waiting;
 }
 #endif /* CONFIG_YAKOGL_DRV_DISPLAY_IMX8MP && CONFIG_YAKOGL_DRV_GPU_VIVANTE */
 
@@ -333,7 +379,8 @@ int board_show(const struct board_window *win)
 	uint32_t pw = 0, ph = 0;
 	uintptr_t scan;
 	uint32_t pitch;
-	bool wait = false; /* the show waits for its latch: see "The latch" above */
+	bool wait; /* the show waits for its latch: see "The latch" above */
+	uint32_t seq;
 	int rc;
 
 	imx8mp_display_geometry(&pw, &ph);
@@ -383,19 +430,21 @@ int board_show(const struct board_window *win)
 			return rc;
 		}
 		bo = screen_pick();
-		if (bo == NULL && s_screens > 1u) {
-			/* two buffers and frames faster than the panel: the
-			 * pending one is loaded at the next VSYNC, which frees
-			 * the one scanned now (paced at the panel's rate) */
-			(void)latched(-1);
+		if (bo == NULL && s_latching != 0u) {
+			/* one or two buffers and frames faster than the panel:
+			 * the latch in flight ends at the next VSYNC and frees
+			 * the buffer it replaces (paced at the panel's rate) */
+			seq = s_ask_seq;
+			k_mutex_unlock(&s_lock);
+			(void)latched(seq, K_FOREVER);
+			k_mutex_lock(&s_lock, K_FOREVER);
 			bo = screen_pick();
 		}
 		if (bo == NULL) {
 			/* one buffer: the one on the panel, and the show waits for
 			 * its latch below (the default; the timing of the code
-			 * before the flip that does not wait) */
+			 * before the latch thread) */
 			bo = &s_screen[0];
-			wait = true;
 		}
 		board_show_copied(win->w, win->h, "neither the panel's size nor a view");
 		for (uint32_t y = 0; y < win->h; y++) {
@@ -404,9 +453,10 @@ int board_show(const struct board_window *win)
 		}
 		scan = (uintptr_t)bo->phys;
 		pitch = pw * 4u;
+		wait = scan == s_shown;
 	}
 	if (s_shown == 0u) {
-		/* the first show: the panel on */
+		/* the first show: the panel on, then the latch thread */
 		rc = imx8mp_display_on(scan, pitch);
 		if (rc == 0) {
 			/* the window is scanned (display_on waited for its latch):
@@ -417,16 +467,11 @@ int board_show(const struct board_window *win)
 		k_mutex_unlock(&s_lock);
 		return rc;
 	}
-	rc = flip(scan);
-	if (rc == 0) {
-		s_show_seq++;
-		s_show_vblank = true;
-		if (wait) {
-			rc = latched(-1);
-		}
-	}
+	seq = ask(scan);
+	s_show_seq = seq;
+	s_show_vblank = true;
 	k_mutex_unlock(&s_lock);
-	return rc;
+	return wait ? latched(seq, K_FOREVER) : 0;
 #elif defined(CONFIG_YAKOGL_BOARD_IMX8MN_SCREEN)
 	return imx8mn_screen_show(win);
 #else
@@ -445,26 +490,25 @@ int board_show(const struct board_window *win)
  *    what swap interval 1 asks. A show that already waited for its latch (a
  *    window scanned in place, and a copied one with one screen buffer) makes
  *    this return at once: the frame waits once, in the show, not a second
- *    time here. A copied show that returned after the copy (3 screen
+ *    time here. A copied show that returned after the copy (2 or 3 screen
  *    buffers) is paced here, at the panel's rate.
  *  - A further call (interval 2 and up, or a swap with no show since the last
- *    call) waits for the next VSYNC: SHADOW_LOAD_EN is set again with the
- *    shown address (the picture does not change) and waited for.
+ *    call) waits for the next VSYNC: the thread latches the address a frame
+ *    asked for, or the shown address again (the picture does not change).
  *
  * The wait ends at that VSYNC or at `timeout_us` (-ETIMEDOUT; 0 does not
- * wait, a negative value waits for ever), and a latch that does not come
- * within LATCH_BOUND_US (no pixel clock) is -ETIMEDOUT too. -ENOTSUP before
- * the first show (nothing is on the panel yet) and for any other display
- * error. The waits a frame of each application makes:
- * docs/notes/imx8mp-frame-floor.md, "Waits per swap" (host/latch_model.c
- * plays them). */
+ * wait, a negative value waits for ever), and a latch the display driver gave
+ * up on (its own bound) is -ETIMEDOUT too. -ENOTSUP before the first show
+ * (nothing is on the panel yet) and for any other display error. The waits a
+ * frame of each application makes: docs/notes/imx8mp-frame-floor.md, "Waits
+ * per swap" (host/latch_model.c plays them). */
 int yakogl_zephyr_wait_vblank(int64_t timeout_us)
 {
 #if defined(CONFIG_YAKOGL_DRV_DISPLAY_IMX8MP) && defined(CONFIG_YAKOGL_DRV_GPU_VIVANTE)
-	int64_t deadline = -1;
+	k_timeout_t timeout;
 	uint32_t seq;
 	bool show;
-	int rc = 0;
+	int rc;
 
 	k_mutex_lock(&s_lock, K_FOREVER);
 	if (s_shown == 0u) {
@@ -472,28 +516,24 @@ int yakogl_zephyr_wait_vblank(int64_t timeout_us)
 		return -ENOTSUP;
 	}
 	show = s_show_vblank;
-	seq = s_show_seq;
-	if (!show) {
-		uintptr_t shown, pending;
-
-		/* a period of its own: the shown address again, unless a load
-		 * is pending anyway */
-		if (!imx8mp_display_busy(&shown, &pending) && shown != 0u) {
-			rc = imx8mp_display_flip(shown);
-		}
-	}
-	if (timeout_us >= 0) {
-		deadline = k_uptime_ticks() + (int64_t)k_us_to_ticks_ceil64((uint64_t)timeout_us);
-	}
-	if (rc == 0) {
-		rc = latched(deadline);
-	}
-	/* that show's period is counted once its latch is done (not when the
-	 * deadline ran out first), unless a newer show came */
-	if (show && rc == 0 && s_show_seq == seq) {
-		s_show_vblank = false;
-	}
+	seq = show ? s_show_seq : ask(0u);
 	k_mutex_unlock(&s_lock);
+	if (timeout_us < 0) {
+		timeout = K_FOREVER;
+	} else {
+		timeout = K_TIMEOUT_ABS_TICKS(k_uptime_ticks() +
+					      (int64_t)k_us_to_ticks_ceil64((uint64_t)timeout_us));
+	}
+	rc = latched(seq, timeout);
+	if (show) {
+		/* that show's period is counted once its latch is done (not when
+		 * the deadline ran out first), unless a newer show came */
+		k_mutex_lock(&s_lock, K_FOREVER);
+		if (s_show_seq == seq && (int32_t)(s_done_seq - seq) >= 0) {
+			s_show_vblank = false;
+		}
+		k_mutex_unlock(&s_lock);
+	}
 	return rc == 0 || rc == -ETIMEDOUT ? rc : -ENOTSUP;
 #elif defined(CONFIG_YAKOGL_BOARD_IMX8MN_SCREEN)
 	return imx8mn_screen_wait_vblank(timeout_us);
@@ -502,34 +542,6 @@ int yakogl_zephyr_wait_vblank(int64_t timeout_us)
 	return -ENOTSUP;
 #endif
 }
-
-#ifdef CONFIG_YAKOGL_BOARD_DISPLAY_BUSY
-/* yakogl_board.h: bit k for a buffer the LCDIF scans or loads next. Only a
- * window shown in place can be one of them (a copied window's buffers never
- * reach the LCDIF), and nothing is before the first show. */
-uint32_t board_display_busy(const uint64_t *phys, size_t n)
-{
-	uint32_t busy = 0;
-#if defined(CONFIG_YAKOGL_DRV_DISPLAY_IMX8MP) && defined(CONFIG_YAKOGL_DRV_GPU_VIVANTE)
-	uintptr_t shown = 0, pending = 0;
-
-	k_mutex_lock(&s_lock, K_FOREVER);
-	if (s_shown != 0u) {
-		(void)imx8mp_display_busy(&shown, &pending);
-	}
-	k_mutex_unlock(&s_lock);
-	for (size_t k = 0; k < n && k < 32u; k++) {
-		if (phys[k] != 0u && (phys[k] == shown || phys[k] == pending)) {
-			busy |= 1u << k;
-		}
-	}
-#else
-	ARG_UNUSED(phys);
-	ARG_UNUSED(n);
-#endif
-	return busy;
-}
-#endif
 
 #ifdef CONFIG_YAKOGL_BOARD_IMX8MP_DISPLAY_RECORD
 /* The DISPLAY record (record.rs, kind DISPLAY; issue #8): the chain as it

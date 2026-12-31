@@ -3072,14 +3072,6 @@ struct yd_lcdif_scanout {
 	uint64_t phys;
 };
 
-/* What a layer holds while its flips do not wait (yd_lcdif_flip_nowait): the
- * buffer the LCDIF scans and the one whose shadow load is requested (0 none).
- * It may name a buffer the LCDIF has just left, never miss one it scans. */
-struct yd_lcdif_flip {
-	uint64_t shown;
-	uint64_t pending;
-};
-
 /* Timing and layer, display and layer off (-ENODEV with YD_LCDIF_ADOPT_ONLY). */
 int yd_lcdif_configure(const struct yd_lcdif_config *cfg, struct yd_lcdif_data *data,
 		       const struct yd_lcdif_mode *mode, uint64_t fb_phys, uint32_t pitch);
@@ -3102,19 +3094,6 @@ bool yd_lcdif_read_scanout(uintptr_t base, struct yd_lcdif_scanout *out);
 int yd_lcdif_flip(uintptr_t base, const struct yd_env *env, uint64_t fb_phys);
 /* A flip whose wait counts register reads (no timer yet). */
 int yd_lcdif_flip_polled(uintptr_t base, uint64_t fb_phys, uint32_t max_reads);
-/* A flip that does not wait: the address and SHADOW_LOAD_EN are written and
- * the call returns. An address still pending is replaced (the next VSYNC
- * loads the one written last), so the LCDIF holds st->shown and st->pending
- * at most. -EAGAIN, nothing written: the address is in another 4 GiB than the
- * pending one; flip again once yd_lcdif_flip_busy() is false. One caller at a
- * time per st. */
-int yd_lcdif_flip_nowait(uintptr_t base, struct yd_lcdif_flip *st, uint64_t fb_phys);
-/* Whether a flip is still pending (one read of CTRLDESCL0_5, no wait); st is
- * brought up to date. */
-bool yd_lcdif_flip_busy(uintptr_t base, struct yd_lcdif_flip *st);
-/* After an address was written and waited for (yd_lcdif_set_fb, _adopt,
- * _enable, _release, yd_lcdif_flip): st from the registers. */
-void yd_lcdif_flip_settle(uintptr_t base, struct yd_lcdif_flip *st);
 /* The interrupt: INT_STATUS_D0 read and cleared (YD_LCDIF_IRQ_*). */
 uint32_t yd_lcdif_isr(struct yd_lcdif_data *data);
 
@@ -3878,8 +3857,6 @@ _Static_assert(sizeof(struct yd_cdns_dsi_request) == 44, "struct yd_cdns_dsi_req
 _Static_assert(offsetof(struct yd_cdns_dsi_request, vbp) == 18, "yd_cdns_dsi_request.vbp");
 _Static_assert(offsetof(struct yd_cdns_dsi_request, bpp) == 20, "yd_cdns_dsi_request.bpp");
 _Static_assert(offsetof(struct yd_cdns_dsi_request, psm_hz) == 40, "yd_cdns_dsi_request.psm_hz");
-_Static_assert(sizeof(struct yd_lcdif_flip) == 16, "struct yd_lcdif_flip");
-_Static_assert(offsetof(struct yd_lcdif_flip, pending) == 8, "yd_lcdif_flip.pending");
 _Static_assert(sizeof(struct yd_lcdif_config) == 20, "struct yd_lcdif_config");
 _Static_assert(offsetof(struct yd_lcdif_config, desc3_extra) == 12, "yd_lcdif_config.desc3_extra");
 _Static_assert(offsetof(struct yd_lcdif_config, panic_high) == 18, "yd_lcdif_config.panic_high");

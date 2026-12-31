@@ -97,11 +97,6 @@ pub struct YdLcdifScanout {
     pub phys: u64,
 }
 
-/// `struct yd_lcdif_flip`: what the layer holds while its flips do not wait.
-pub type YdLcdifFlip = lcdif::Flip;
-
-const _: () = assert!(size_of::<YdLcdifFlip>() == 16);
-const _: () = assert!(offset_of!(YdLcdifFlip, pending) == 8);
 const _: () = assert!(size_of::<YdLcdifConfig>() == 20);
 const _: () = assert!(offset_of!(YdLcdifConfig, desc3_extra) == 12);
 const _: () = assert!(offset_of!(YdLcdifConfig, panic_high) == 18);
@@ -397,38 +392,6 @@ pub unsafe extern "C" fn yd_lcdif_flip(base: usize, env: *const YdEnv, fb_phys: 
 pub unsafe extern "C" fn yd_lcdif_flip_polled(base: usize, fb_phys: u64, max_reads: u32) -> i32 {
     // SAFETY: the caller's contract.
     rc(lcdif::set_fb_polled(unsafe { &Hw::new() }, base, fb_phys, max_reads))
-}
-
-/// A flip that does not wait (ip::lcdifv3::flip): `-EAGAIN` when the address
-/// is in another 4 GiB than the one still pending.
-///
-/// # Safety
-/// As [`yd_lcdif_is_running`]; `st` valid and used by one caller at a time.
-#[no_mangle]
-pub unsafe extern "C" fn yd_lcdif_flip_nowait(base: usize, st: *mut YdLcdifFlip, fb_phys: u64) -> i32 {
-    // SAFETY: the caller's contract.
-    unsafe { rc(lcdif::flip(&Hw::new(), base, &mut *st, fb_phys)) }
-}
-
-/// Whether a flip is still pending; `st.shown` and `st.pending` are the
-/// buffers the controller may scan. One register read, no wait.
-///
-/// # Safety
-/// As [`yd_lcdif_flip_nowait`].
-#[no_mangle]
-pub unsafe extern "C" fn yd_lcdif_flip_busy(base: usize, st: *mut YdLcdifFlip) -> bool {
-    // SAFETY: the caller's contract.
-    unsafe { lcdif::busy(&Hw::new(), base, &mut *st) }
-}
-
-/// After an address was written and waited for: the state from the registers.
-///
-/// # Safety
-/// As [`yd_lcdif_flip_nowait`].
-#[no_mangle]
-pub unsafe extern "C" fn yd_lcdif_flip_settle(base: usize, st: *mut YdLcdifFlip) {
-    // SAFETY: the caller's contract.
-    unsafe { lcdif::flip_settle(&Hw::new(), base, &mut *st) }
 }
 
 /// The interrupt: INT_STATUS_D0, read and cleared.

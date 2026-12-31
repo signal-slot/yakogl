@@ -76,12 +76,6 @@ struct hdmi_data {
 	bool adopt;
 	uint64_t adopt_fb;
 	uint32_t adopt_pitch;
-	/* The flips that do not wait (cold; the adopt driver keeps its own).
-	 * A call that writes the address and waits (on, set_fb, off) clears
-	 * flip_known, and the next flip or busy takes the state from the
-	 * registers first. */
-	struct yd_lcdif_flip flip;
-	bool flip_known;
 };
 
 #if defined(CONFIG_YAKOGL_X2_DISPLAY_SWITCH)
@@ -91,8 +85,6 @@ BUILD_ASSERT(DT_HAS_COMPAT_STATUS_OKAY(yakogl_imx8mp_lcdif_adopt),
 /* src/display/imx8mp_lcdif_adopt.c under the switch's names. */
 int imx8mp_adopt_on(uintptr_t fb_phys, uint32_t pitch);
 int imx8mp_adopt_set_fb(uintptr_t fb_phys);
-int imx8mp_adopt_flip(uintptr_t fb_phys);
-bool imx8mp_adopt_busy(uintptr_t *shown, uintptr_t *pending);
 uint64_t imx8mp_adopt_scanout(void);
 void imx8mp_adopt_backlight_on(void);
 void imx8mp_adopt_off(void);
@@ -278,7 +270,6 @@ static int hdmi_on(const struct device *dev, uint64_t fb_phys, uint32_t pitch)
 		k_mutex_unlock(&d->lock);
 		return rc;
 	}
-	d->flip_known = false;
 	rc = yd_imx8mp_hdmi_on(&cfg->yd, &d->yd, &d->env, fb_phys, pitch);
 	d->info.on = d->yd.on != 0;
 	d->info.adopted = d->yd.adopted != 0;
@@ -306,70 +297,10 @@ static int hdmi_set_fb(const struct device *dev, uint64_t fb_phys)
 		}
 #endif
 	} else {
-		d->flip_known = false;
 		rc = yd_imx8mp_hdmi_set_fb(&d->yd, &d->env, fb_phys);
 	}
 	k_mutex_unlock(&d->lock);
 	return rc;
-}
-
-/* d->lock held, cold: the flip state is the registers' */
-static bool hdmi_flip_ready(struct hdmi_data *d)
-{
-	if (d->yd.on == 0u) {
-		return false;
-	}
-	if (!d->flip_known) {
-		yd_lcdif_flip_settle(d->yd.lcdif, &d->flip);
-		d->flip_known = true;
-	}
-	return true;
-}
-
-static int hdmi_flip(const struct device *dev, uint64_t fb_phys)
-{
-	struct hdmi_data *d = dev->data;
-	int rc = -ENODEV;
-
-	k_mutex_lock(&d->lock, K_FOREVER);
-	if (ADOPTING(d)) {
-#if defined(CONFIG_YAKOGL_X2_DISPLAY_SWITCH)
-		rc = imx8mp_adopt_flip((uintptr_t)fb_phys);
-		if (rc == 0) {
-			d->adopt_fb = fb_phys;
-		}
-#endif
-	} else if (fb_phys == 0u) {
-		rc = -EINVAL;
-	} else if (hdmi_flip_ready(d)) {
-		rc = yd_lcdif_flip_nowait(d->yd.lcdif, &d->flip, fb_phys);
-		if (rc == 0) {
-			d->yd.fb = fb_phys;
-		}
-	}
-	k_mutex_unlock(&d->lock);
-	return rc;
-}
-
-static bool hdmi_busy(const struct device *dev, uintptr_t *shown, uintptr_t *pending)
-{
-	struct hdmi_data *d = dev->data;
-	bool busy = false;
-
-	*shown = 0u;
-	*pending = 0u;
-	k_mutex_lock(&d->lock, K_FOREVER);
-	if (ADOPTING(d)) {
-#if defined(CONFIG_YAKOGL_X2_DISPLAY_SWITCH)
-		busy = imx8mp_adopt_busy(shown, pending);
-#endif
-	} else if (hdmi_flip_ready(d)) {
-		busy = yd_lcdif_flip_busy(d->yd.lcdif, &d->flip);
-		*shown = (uintptr_t)d->flip.shown;
-		*pending = busy ? (uintptr_t)d->flip.pending : 0u;
-	}
-	k_mutex_unlock(&d->lock);
-	return busy;
 }
 
 static void hdmi_off(const struct device *dev)
@@ -382,7 +313,6 @@ static void hdmi_off(const struct device *dev)
 		imx8mp_adopt_off();
 #endif
 	} else {
-		d->flip_known = false;
 		yd_imx8mp_hdmi_off(&d->yd, &d->env);
 	}
 	d->info.on = false;
@@ -572,16 +502,6 @@ int imx8mp_display_on(uintptr_t fb_phys, uint32_t pitch)
 int imx8mp_display_set_fb(uintptr_t fb_phys)
 {
 	return hdmi_set_fb(DEV, fb_phys);
-}
-
-int imx8mp_display_flip(uintptr_t fb_phys)
-{
-	return hdmi_flip(DEV, fb_phys);
-}
-
-bool imx8mp_display_busy(uintptr_t *shown, uintptr_t *pending)
-{
-	return hdmi_busy(DEV, shown, pending);
 }
 
 uint64_t imx8mp_display_scanout(void)
