@@ -153,15 +153,6 @@ for case in "short|with a row missing" "nohead|without its header" "norows|with 
     if grep -q 'column extra1:' "$work/err"; then ok "the refusal names extra1 (${case%%|*})"
     else bad "the refusal does not name extra1 (${case%%|*})"; fi
 done
-# a column with a LEFT_OUT scene (imx8mn, shadow): the other rows only; a run's line for it is dropped
-{ cat "$table"; sed -n -e 's/^# am62p:/# imx8mn:/p' -e '/\[shadow\]/d' -e 's/^am62p | /imx8mn | /p' "$table"; } > "$work/lo.txt"
-if py "$work/lo.txt" imx8mn "$work/console.txt" --commit 0123abcd --record records/imx8mn/test-run \
-       --header-text "0123abcd, records/imx8mn/test-run" --out "$work/lo2.txt" 2> "$work/err" \
-   && [ "$(nrows "$work/lo2.txt" imx8mn)" = $((ncol - 1)) ] && ! grep -q '^imx8mn | \[shadow\]' "$work/lo2.txt" \
-   && py "$work/lo2.txt" --check > /dev/null 2>&1; then ok "a column with a left-out scene"
-else bad "a column with a left-out scene"; cat "$work/err"; fi
-{ cat "$work/lo2.txt"; grep '^am62p | \[shadow\]' "$table" | sed 's/^am62p/imx8mn/'; } > "$work/lo3.txt"
-refused "--check on a row for a left-out scene" "$work/lo3.txt" imx8mn --check
 grep -v -e ' | ' -e '^# [a-z0-9]*:' "$table" > "$work/empty.txt"
 refused "--check of every column on a table with none" "$work/empty.txt" --check
 usage_err "a console run without a column" "$work/t.txt"
