@@ -30,6 +30,7 @@
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 use crate::mali_ref;
+use yakogl::shaderc::online::reflect::builtin_constant;
 
 /// The references the lowering made byte-equal, without the `deqp_arith_`
 /// prefix: each has a byte-compare test below.
@@ -189,10 +190,8 @@ const LOWERED: &[&str] = &[
 /// `uniform_api_bool_compare_vs_none` on the old walks only (a 32-bit
 /// boolean's float times a varying's lane since plan #402 lower-fsunif-rest:
 /// ours a 32-bit `CSEL.u32` narrowed at the store, Mesa's the narrowed lane
-/// in one `MUX.v2i16`), and `other_ffloor_fs_none` on either path (its
-/// `gl_MaxCombinedTextureImageUnits` folds to 32 here, to 96 in Mesa's
-/// words).
-const DIFFERS: &[&str] = &["uniform_api_bool_compare_vs_none", "other_ffloor_fs_none"];
+/// in one `MUX.v2i16`).
+const DIFFERS: &[&str] = &["uniform_api_bool_compare_vs_none"];
 
 /// The references only the shader NIR path (`cfg(mali_snir)`, the default
 /// Mali build) compiles byte-equal; on the old walks (`mali-old-walks`) their
@@ -871,10 +870,18 @@ fn other_bcsel_fs_none() {
     mali_ref::assert_matches("deqp_arith_other_bcsel_fs_none");
 }
 
+/// The reference reads `gl_MaxCombinedTextureImageUnits`, which is 96 in
+/// Mesa's words and [`builtin_constant`]'s here, so it is compiled with Mesa's
+/// value written in its place.
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
 fn other_ffloor_fs_none() {
-    mali_ref::assert_matches("deqp_arith_other_ffloor_fs_none");
+    assert_eq!(builtin_constant("gl_MaxCombinedTextureImageUnits", false), Some(32));
+    let r = mali_ref::Reference::load("deqp_arith_other_ffloor_fs_none");
+    assert!(r.fs.contains("gl_MaxCombinedTextureImageUnits"));
+    let fs = r.fs.replace("gl_MaxCombinedTextureImageUnits", "96");
+    let pair = mali_ref::compile_pair(&r.vs, &fs).unwrap_or_else(|e| panic!("the pair is refused: {e}"));
+    let d = mali_ref::differences(&r, &pair);
+    assert!(d.is_empty(), "differs from its reference:\n{}", d.join("\n"));
 }
 
 #[test]
