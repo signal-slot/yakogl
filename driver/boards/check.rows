@@ -26,15 +26,18 @@ row: zephyr  rpi_zero_2w hello_world image (board and SoC carried from upstream)
 run: zephyr_werror_image rpi_zero_2w ws:zephyr/samples/hello_world rpi_zero_2w
 
 # The NXP i.MX 8M Nano EVK (nxp/imx8mn_evk, board imx8m_nano_evk; stage 5,
-# issue #7): gl_test with the Vivante GC7000UL driver and back end and the
-# i.MX8M board support (boards/imx8mp.conf of the sample: the same GPU block
-# and the same WDOG1, SNVS and GIC), the console on UART2 instead of the
-# i.MX8MP's panel console, no display node yet. Built, not run on a board:
-# the board's GPU node has no "gpc"/"ccm" ranges, so the driver refuses the
-# power-up until the 8M Nano's own power code is in. Without ZEPHYR_WS (the
+# issue #7): gl_test with the Vivante GC7000UL driver and back end, built
+# with the Nano's GPU profile (CONFIG_YAKOGL_VIVANTE_IMX8MN) and the i.MX8M
+# board support (boards/imx8mp.conf of the sample: the same GPU block and the
+# same WDOG1, SNVS and GIC), the console on UART2 instead of the i.MX8MP's
+# panel console, no display driver (the board's devicetree has no display0).
+# The GPU's power-up is the board layer's own for the 8M Nano
+# (CONFIG_YAKOGL_IMX8MN_GPU_POWER, on by default). The row only builds the
+# image; gl_test case 266 has run on the board
+# (tools/cts/log/2026-12-26-imx8mn-gltest-6fcd71dc/). Without ZEPHYR_WS (the
 # west workspace) it is a gap.
 row: zephyr  imx8m_nano_evk gl_test image (Vivante, UART2 console), built not run
-run: zephyr_werror_image imx8m_nano_evk/mimx8mn6/a53 gl_test imx8m_nano_evk-gl_test -DEXTRA_CONF_FILE=boards/imx8mp.conf -DCONFIG_YAKOGL_DRV_DISPLAY_IMX8MP=n -DCONFIG_GC_COMMON_PANEL_CONSOLE=n -DCONFIG_UART_CONSOLE=y
+run: zephyr_werror_image imx8m_nano_evk/mimx8mn6/a53 gl_test imx8m_nano_evk-gl_test -DEXTRA_CONF_FILE=boards/imx8mp.conf -DCONFIG_YAKOGL_VIVANTE_IMX8MN=y -DCONFIG_YAKOGL_DRV_DISPLAY_IMX8MP=n -DCONFIG_GC_COMMON_PANEL_CONSOLE=n -DCONFIG_UART_CONSOLE=y
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 
 # The same board's glmark2 image (driver/samples/zephyr/glmark2, boards/
