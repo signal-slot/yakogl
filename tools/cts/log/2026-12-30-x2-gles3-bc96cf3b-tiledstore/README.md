@@ -42,8 +42,9 @@ Memory region         Used Size  Region Size  %age Used
 Plan #583 (issue #24, tiled-only GC7000 texture storage), item x2-deqp-tex3: the "after" slice of
 `2026-12-23-x2-gles3-0bbfe09e-pretiled`. The commit is on origin/main; `src/vivante/tiled_copy.rs` is gone from it, and
 it contains `daf5c4660` (owned storage allocated on its layout's alignment) and `7eb1c94c1` (an owned depth image
-starts on a page), each checked with `git merge-base --is-ancestor`. `variant=tiledstore` keeps the slice apart; the
-build is the default one (`CONFIG_YAKOGL_GC_ALLOC_PAGE_ALIGN` is not set). `mipmap.2d` (entry 83) and
+starts on a page), each checked with `git merge-base --is-ancestor`. The
+build is the default one (`CONFIG_YAKOGL_GC_ALLOC_PAGE_ALIGN` is not set), so `slice.txt` has no `variant=` key;
+`-tiledstore` in the directory's name only says what the run was for. `mipmap.2d` (entry 83) and
 `vertex.{2d_array,3d,cube}` (entry 106) ran with the named sets, as in the "before" slice.
 
 The image was built on the task machine from a clean checkout of the commit: `IMX8MP_BOARD=x2
