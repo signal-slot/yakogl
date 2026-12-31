@@ -137,6 +137,15 @@ struct pvr_render_frag_regs {
 	 * the ISP loads or stores them; PVR_FRAG_FLAGS_GETVISRESULTS 0x20 when
 	 * the render has objects with a visibility test). */
 	uint32_t cmd_flags;
+	/* Not a fragment register: the newest earlier kick (its fence, as
+	 * pvr_render_submit returned it) whose fragment phase must have
+	 * completed before this kick's GEOMETRY starts; 0: none. For a kick
+	 * with a vertex shader that samples what that kick writes (a render
+	 * target, a mipmap chain's levels). While that kick is in flight the
+	 * geometry command is queued behind a FENCE on the GPU; the CPU does
+	 * not wait. A kick that has completed, or 0, queues nothing more. It
+	 * fills what was padding before isp_oclqry_base: no offset moved. */
+	uint32_t geom_after;
 	/* CR_ISP_OCLQRY_BASE (cr.xml ISP_OCLQRY_BASE, 16-byte aligned): the
 	 * buffer the ISP's visibility test counts into, one dword per
 	 * TA_STATE_ISPCTL.visreg; 0 when no object tests. RGXFWIF_CMD3D dwords

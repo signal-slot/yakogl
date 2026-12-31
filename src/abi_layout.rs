@@ -104,6 +104,7 @@ const _: () = assert!(offset_of!(crate::osal::render::PvrRenderFragRegs, isp_zls
 const _: () = assert!(offset_of!(crate::osal::render::PvrRenderFragRegs, isp_zload_store_base) == 168);
 const _: () = assert!(offset_of!(crate::osal::render::PvrRenderFragRegs, isp_stencil_load_store_base) == 176);
 const _: () = assert!(offset_of!(crate::osal::render::PvrRenderFragRegs, cmd_flags) == 184);
+const _: () = assert!(offset_of!(crate::osal::render::PvrRenderFragRegs, geom_after) == 188);
 const _: () = assert!(offset_of!(crate::osal::render::PvrRenderFragRegs, isp_oclqry_base) == 192);
 const _: () = assert!(size_of::<crate::osal::render::PvrRenderFragPr>() == 120);
 const _: () = assert!(offset_of!(crate::osal::render::PvrRenderFragPr, spm_scratch_gpu) == 0);
