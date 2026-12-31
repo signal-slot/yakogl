@@ -309,12 +309,14 @@ static inline uint32_t v3d_cl_gpu_next(const struct v3d_cl *cl)
 }
 
 /*
- * Reserve `len` zeroed bytes at the next multiple of `align` (a power of two),
- * for what has no opcode (the uniform streams, the default attribute values)
- * or must be aligned (the shader state record). The padding is zeroed too.
- * Returns NULL and marks the list overflowed when it does not fit.
+ * Reserve `len` bytes at the next multiple of `align` (a power of two) and
+ * zero the padding only: the reserved bytes hold what the memory held, so
+ * the caller stores every one of them, or the list is rolled back or never
+ * submitted. The list is Normal-NC, where zeroing first would write each
+ * byte twice (issue #34069). Returns NULL and marks the list overflowed
+ * when it does not fit.
  */
-static inline uint8_t *v3d_cl_reserve(struct v3d_cl *cl, uint32_t len, uint32_t align)
+static inline uint8_t *v3d_cl_reserve_to_fill(struct v3d_cl *cl, uint32_t len, uint32_t align)
 {
 	uint32_t at = (cl->gpu + cl->used + align - 1) & ~(align - 1);
 	uint32_t pad = at - (cl->gpu + cl->used);
@@ -324,9 +326,22 @@ static inline uint8_t *v3d_cl_reserve(struct v3d_cl *cl, uint32_t len, uint32_t 
 		return NULL;
 	}
 	uint8_t *p = cl->buf + cl->used;
-	memset(p, 0, pad + len);
+	memset(p, 0, pad);
 	cl->used += pad + len;
 	return p + pad;
+}
+
+/*
+ * v3d_cl_reserve_to_fill() with the reserved bytes zeroed too, for what has
+ * no opcode and is not stored whole (the default attribute values), and to
+ * align for what follows (the shader state record).
+ */
+static inline uint8_t *v3d_cl_reserve(struct v3d_cl *cl, uint32_t len, uint32_t align)
+{
+	uint8_t *p = v3d_cl_reserve_to_fill(cl, len, align);
+	if (p)
+		memset(p, 0, len);
+	return p;
 }
 
 /* Store `len` packed bytes at the list's current position: all of them, or,

@@ -321,7 +321,7 @@ static bool write_uniforms(struct v3d_cl *cl, const struct v3d_uniform *u, uint3
 		return false;
 	}
 	*addr = v3d_cl_gpu_next(cl);
-	uint8_t *p = v3d_cl_reserve(cl, n * 4, 4);
+	uint8_t *p = v3d_cl_reserve_to_fill(cl, n * 4, 4);
 	if (!p)
 		return false;
 	for (uint32_t i = 0; i < n; i++) {

@@ -436,7 +436,7 @@ bool v3d_storage_address(struct v3d_cl *cl, const struct v3d_uniform_storage *st
 		cl->bad_field = true;
 		return false;
 	}
-	uint8_t *d = v3d_cl_reserve(cl, len * 4, 4);
+	uint8_t *d = v3d_cl_reserve_to_fill(cl, len * 4, 4);
 	if (!d)
 		return false;
 	for (uint32_t k = 0; k < len; k++)
