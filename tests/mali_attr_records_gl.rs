@@ -579,13 +579,13 @@ fn an_array_is_fetched_where_it_lies_in_its_own_format() {
         let array = yakogl::gl::buffer_table::live(group, b[0]).expect("a buffer").mem.gpu;
         let mut table = core::ptr::read(backend::g_backend);
         table.draw = Some(watched);
-        let own = core::mem::replace(&mut *(&raw mut backend::g_backend), Box::leak(Box::new(table)));
+        let own = core::ptr::replace(&raw mut backend::g_backend, Box::leak(Box::new(table)));
         glUseProgram(p);
         for l in 0..3 {
             glVertexAttribPointer(l, 4, GL_FLOAT, 0, 0, core::ptr::null());
             glEnableVertexAttribArray(l);
         }
-        let mut draw = |n: GLint, ty: GLenum, normalized: u8, offset: usize| {
+        let draw = |n: GLint, ty: GLenum, normalized: u8, offset: usize| {
             glVertexAttribPointer(1, n, ty, normalized, 20, offset as *const c_void);
             tables(true);
             COPIES.lock().unwrap().clear();
