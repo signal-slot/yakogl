@@ -26,6 +26,11 @@ slice, entry, measured_s, estimate_s, ratio; the slice's last row has entry 'TOT
 The estimate is the 'est_seconds' column of imx8mp-gles3-sessions.py, computed with that script's own
 functions: it is imported by path (importlib, so the dash in its name and python -I do not matter; it
 imports only the standard library). If the import fails, the estimate is 'none' and a warning says why.
+The entry table: an image holds the table of the commit it was built from. Without --table, each SLICE_DIR is
+estimated with the table of the commit it names (resolve_table of imx8mp-gles3-merge.py, imported the same way),
+so slices of different commits in one call each use their own; a slice that names no commit, or one git cannot
+give here, uses the working tree's tools/cts/imx8mp-gles3-tree.txt. A `table: ...` line on stderr says which
+table a named commit got. --table wins for every slice and prints no such line.
 A slice directory without a README, or whose README has no verdict lines (the Pi 4 log), prints no entries
 and a total of 0.
 """
@@ -37,17 +42,18 @@ X2_NOTE = ('board Armadillo-X2 (i.MX 8M Plus, GC7000UL), tools/board.sh x2 crash
            'time after the kexec jump (ping lost, ping back, ssh back; not U-Boot), uptime not subtracted')
 
 
-def load_sessions():
-    spec = importlib.util.spec_from_file_location('imx8mp_gles3_sessions', os.path.join(HERE, 'imx8mp-gles3-sessions.py'))
+def load_script(name):
+    """The sibling script imx8mp-gles3-<name>.py as a module."""
+    spec = importlib.util.spec_from_file_location('imx8mp_gles3_' + name, os.path.join(HERE, 'imx8mp-gles3-%s.py' % name))
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
     return m
 
 
-def estimates(S, a):
+def estimates(S, table, a):
     """{entry index: estimated seconds}, the per-entry model of imx8mp-gles3-sessions.py main()"""
     cases = S.read_cases(a.mustpass)
-    pats = [S.compile_entry(e) for e in S.read_table(a.table)]
+    pats = [S.compile_entry(e) for e in table]
     measured, _ = S.pi4_rates(a.record, cases, a.pi4_table)
     sec = [0.0] * len(pats)
     for c in cases:
@@ -120,17 +126,36 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('slices', nargs='+', metavar='SLICE_DIR')
     ap.add_argument('--tsv', action='store_true')
-    ap.add_argument('--table', default=os.path.join(HERE, 'imx8mp-gles3-tree.txt'))
+    ap.add_argument('--table', help='default: the table of the commit each slice names')
     ap.add_argument('--mustpass', default=os.path.join(HERE, 'gles3-mustpass.txt'))
     ap.add_argument('--record', default=os.path.join(HERE, 'log', '2026-10-31-pi4-gles3-a'))
     ap.add_argument('--pi4-table', default=os.path.join(HERE, 'pi4-gles3-tree.txt'))
     ap.add_argument('--scale', type=float, default=1.0, help='multiplier on the Pi 4 rates, as in sessions.py')
     a = ap.parse_args()
-    try:
-        est = estimates(load_sessions(), a)
-    except Exception as e:  # any failure leaves the estimate 'none'
-        print('WARNING: no estimates (imx8mp-gles3-sessions.py: %s: %s)' % (type(e).__name__, e), file=sys.stderr)
-        est = {}
+    mods, cache, said = {}, {}, set()
+
+    def say(line):
+        if line not in said:
+            said.add(line)
+            print(line, file=sys.stderr)
+
+    def estimates_of(d):
+        script = 'sessions'
+        try:
+            for script in ('sessions', 'merge'):
+                if script not in mods:
+                    mods[script] = load_script(script)
+            table, note = mods['merge'].resolve_table(a.table, [d])
+            if note:
+                say(note)
+            script = 'sessions'
+            if tuple(table) not in cache:
+                cache[tuple(table)] = estimates(mods['sessions'], table, a)
+            return cache[tuple(table)]
+        except Exception as e:  # any failure leaves the estimate 'none'
+            say('WARNING: no estimates (imx8mp-gles3-%s.py: %s: %s)' % (script, type(e).__name__, e))
+            return {}
+
     out = sys.stdout
     if a.tsv:
         out.write('slice\tentry\tmeasured_s\testimate_s\tratio\n')
@@ -139,6 +164,7 @@ def main():
     for d in a.slices:
         name = os.path.basename(os.path.normpath(d))
         rows, boards, refused = read_times(d)
+        est = estimates_of(d)
         note = X2_NOTE if 'x2' in boards else None
         n = tm = te = 0
         if not a.tsv:

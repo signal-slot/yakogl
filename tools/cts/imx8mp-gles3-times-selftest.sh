@@ -100,4 +100,44 @@ grep -q '^e07 .* 12 ' "$w/r.txt" || fail "ping n/a: lost 12"
 grep -q 'total  3 of 3 entries timed: measured 190 s' "$w/r.txt" || fail "refused/ping-less total"
 tt --tsv "$r" > "$w/r.tsv" || fail "refused tsv"
 grep -q '^# .*e04 refused' "$w/r.tsv" || fail "refused tsv note"
+
+# without --table: each slice is estimated with the table of the commit it names, from the repository the script is
+# in. Entry 0 is 10 cases at commit A, 2 at commit B, 1 in the working tree (0.3 s a case: 3.0, 0.6, 0.3 s)
+unset GIT_DIR GIT_WORK_TREE
+repo=$w/repo
+cts=$repo/tools/cts
+mkdir -p "$cts"
+cp "$t" "$here/imx8mp-gles3-sessions.py" "$here/imx8mp-gles3-merge.py" "$cts/"
+p=dEQP-GLES3.functional.shaders.t
+i=0; while [ $i -lt 10 ]; do echo "$p.c$i"; i=$((i + 1)); done > "$w/must10.txt"
+g() { git -C "$repo" -c user.name=t -c user.email=t@t.invalid -c commit.gpgsign=false "$@"; }
+table() { printf '%s\n' "$1" > "$cts/imx8mp-gles3-tree.txt"; }
+commit() { table "$1"; g add -A; g commit -q -m "$1"; g rev-parse HEAD; }
+g init -q
+ca=$(commit "$p.*")
+cb=$(commit "$p.c0,$p.c1")
+table "$p.c0"
+named() { # DIR COMMIT
+    mkdir "$w/$1"
+    printf '# slice\n\ncommit %s\n\nboard.sh x2 e00 rc=0 verdict=done resets=0 back_after=30s\n' "$2" > "$w/$1/README.md"
+}
+named at-a "$ca"
+named at-b "$cb"
+gone=cccccccccccccccccccccccccccccccccccccccc
+named at-gone "$gone"
+rt() { python3 -I "$cts/imx8mp-gles3-times.py" --tsv --mustpass "$w/must10.txt" "$@" > "$w/c.tsv" 2> "$w/cerr.txt"; }
+est() { awk -F'\t' -v s="$1" '$1 == s && $2 == "e00" { print $4 }' "$w/c.tsv"; }
+rt "$w/at-a" "$w/at-b" || fail "commit-table run"
+[ "$(est at-a)" = 3.0 ] || fail "slice of commit A: estimate from A's table, got $(est at-a)"
+[ "$(est at-b)" = 0.6 ] || fail "slice of commit B: estimate from B's table, got $(est at-b)"
+for c in "$ca" "$cb"; do
+    grep -q "^table: .* of commit $(printf %.8s "$c"), 1 entries" "$w/cerr.txt" || fail "table line of $c"
+done
+if grep -q '^table:' "$w/c.tsv"; then fail "table line on stdout"; fi
+rt --table "$cts/imx8mp-gles3-tree.txt" "$w/at-a" "$w/at-b" || fail "--table run"
+[ "$(est at-a) $(est at-b)" = "0.3 0.3" ] || fail "--table wins over the commit's table"
+[ ! -s "$w/cerr.txt" ] || fail "--table prints no table line: $(cat "$w/cerr.txt")"
+rt "$w/at-gone" || fail "unavailable commit run"
+[ "$(est at-gone)" = 0.3 ] || fail "unavailable commit: the working tree's table"
+grep -q "^table: the working tree's .*commit cccccccc .*not available" "$w/cerr.txt" || fail "unavailable commit not said"
 echo "imx8mp-gles3-times-selftest: ok"
