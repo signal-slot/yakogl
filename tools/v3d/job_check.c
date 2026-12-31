@@ -95,6 +95,10 @@
  *     write a new one; a refused draw between two equal ones changes nothing;
  *     a draw with more uniform storage or texture bindings than the key holds
  *     is written in full, and so is the one after it.
+ * 24. The lists do not depend on what their memory held: one job (storage
+ *     copies, a refused draw, a draw over what it left) over zeroed memory
+ *     and over 0xa5 gives the same BCL, RCL and indirect buffer. Every other
+ *     part writes over 0xa5 too.
  *
  * Built against a Mesa 26.2.1 tree with build-v3d (tools/v3d/README.md):
  *
@@ -196,9 +200,14 @@ struct lists {
 	struct v3d_cl bcl, rcl, ind;
 };
 
+/* What the list memory holds before a job is written: not zero, so that a
+ * byte the builder relies on and does not store shows (issue #34069).
+ * part_list_fill() sets 0 to have the bytes to compare with. */
+static uint8_t list_fill = 0xa5;
+
 static void lists_init(struct lists *l, uint32_t bcl_size)
 {
-	memset(l->bo, 0, sizeof(l->bo));
+	memset(l->bo, list_fill, sizeof(l->bo));
 	v3d_cl_init(&l->bcl, l->bo + BCL_OFF, BO_GPU + BCL_OFF, bcl_size);
 	v3d_cl_init(&l->rcl, l->bo + RCL_OFF, BO_GPU + RCL_OFF, IND_OFF - RCL_OFF);
 	v3d_cl_init(&l->ind, l->bo + IND_OFF, BO_GPU + IND_OFF, BO_SIZE - IND_OFF);
@@ -3353,6 +3362,67 @@ static void part_shared_state(void)
 	      "shared state: with the knob off an equal draw writes its own");
 }
 
+/* ---- 24. the list memory's old contents do not reach the lists ----------- */
+
+/* One job over memory filled with `fill`: a draw with storage copies, a draw
+ * refused after part of its streams was stored, and the first again with a
+ * longer FS stream over what the refused one left. */
+static bool fill_job(struct lists *l, uint8_t fill)
+{
+	static const uint32_t words[8] = { 0x10u, 0x11u, 0x12u, 0x13u, 0x14u, 0x15u, 0x16u, 0x17u };
+	static const struct v3d_uniform u[] = {
+		{ V3D_QUNIFORM_UNIFORM, 0 },
+		{ V3D_QUNIFORM_STORAGE_ADDR, 2 | 3u << 16 },
+		{ V3D_QUNIFORM_STORAGE_ADDR, 2 | 3u << 16 },
+		{ V3D_QUNIFORM_CONSTANT, 7 },
+	};
+	static const struct v3d_uniform bad_u[] = {
+		{ V3D_QUNIFORM_STORAGE_ADDR, 0 | 8u << 16 },
+		{ V3D_QUNIFORM_UNIFORM, 8 },
+	};
+	struct v3d_fs_prog fs = fs_prog(), bf;
+	fs.uniforms = u;
+	fs.num_uniforms = 3;
+	bf = fs;
+	bf.uniforms = bad_u;
+	bf.num_uniforms = 2;
+	struct v3d_vs_prog vs = vs_prog(0x00201000u, vs_u, 5), cs = vs_prog(0x00202000u, cs_u, 3);
+	struct v3d_vertex_attr attrs[2] = { { 0x00300000u, 32, 4 }, { 0x00300010u, 32, 4 } };
+	struct v3d_uniform_storage vst = { vs_words, 4 }, fst = { words, 8 };
+	struct v3d_job_state st = m5_state();
+	struct v3d_job_draw d = {
+		.st = &st, .fs = &fs, .vs = &vs, .cs = &cs, .vs_storage = vst, .fs_storage = fst,
+		.attrs = attrs, .num_attrs = 2, .prim = V3D_PRIM_TRIANGLES, .count = 3,
+	};
+	struct v3d_job_draw r = d;
+	r.fs = &bf;
+	struct v3d_job_target t = { W, H, TARGET, W * 4, TILE_ALLOC };
+	list_fill = fill;
+	lists_init(l, RCL_OFF - BCL_OFF);
+	list_fill = 0xa5;
+	struct v3d_job j;
+	bool ok = v3d_job_begin(&j, &t, &l->bcl, &l->rcl, &l->ind) && v3d_job_draw(&j, &d, NULL) == V3D_JOB_OK &&
+		  v3d_job_draw(&j, &r, NULL) == V3D_JOB_BAD_FIELD;
+	fs.num_uniforms = 4;
+	struct v3d_job_clear c = { .rgba8 = 0xff202020u, .z = 1.0f };
+	return ok && v3d_job_draw(&j, &d, NULL) == V3D_JOB_OK && v3d_job_end(&j, &c, NULL, NULL);
+}
+
+static bool same_list(const struct v3d_cl *a, const struct v3d_cl *b)
+{
+	return a->used == b->used && memcmp(a->buf, b->buf, a->used) == 0;
+}
+
+static void part_list_fill(void)
+{
+	static struct lists zero, set;
+	const bool a = fill_job(&zero, 0), b = fill_job(&set, 0xa5);
+	check(a && b, "both fill jobs record two draws, refuse one and end");
+	check(same_list(&zero.bcl, &set.bcl), "the BCL does not depend on what the memory held");
+	check(same_list(&zero.rcl, &set.rcl), "the RCL does not depend on what the memory held");
+	check(same_list(&zero.ind, &set.ind), "the indirect buffer does not depend on what the memory held");
+}
+
 int main(void)
 {
 	/* part 1: 14 checks; part 2: 11; part 3: 6 + 51 census + 2 + 47 fields;
@@ -3377,9 +3447,10 @@ int main(void)
 	 * part 22 (uniform storage copies): 2 builds + 3 + 2 refusals + 1;
 	 * part 23 (the shared shader state): 2 * 3 an equal pair + 3 one input +
 	 * 1 back + 1 new job + 4 refusals + 2 just fits +
-	 * 2 split elsewhere + 1 count + 2 * 2 too large + 1 */
+	 * 2 split elsewhere + 1 count + 2 * 2 too large + 1;
+	 * part 24 (the list memory's old contents): 1 + 3 */
 	const int planned = 14 + 11 + 6 + 51 + 2 + 47 + 3 + 3 + 19 + 63 + 21 + 31 + 13 + 10 + 8 + 7 + 15 + 11 + 28 +
-			    28 + 8 + 6 + 17 + 6 + 9 + 9 + 8 + 25;
+			    28 + 8 + 6 + 17 + 6 + 9 + 9 + 8 + 25 + 4;
 	part_identity();
 	part_rollback();
 	part_decode();
@@ -3403,6 +3474,7 @@ int main(void)
 	part_flag_words();
 	part_storage_addr();
 	part_shared_state();
+	part_list_fill();
 	printf("job_check: %d checks run (planned %d), %d failed\n", checks, planned, failures);
 	return (failures == 0 && checks == planned) ? 0 : 1;
 }
