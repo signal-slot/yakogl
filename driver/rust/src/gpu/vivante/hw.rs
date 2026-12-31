@@ -178,6 +178,16 @@ pub fn rd_fe(m: &impl Mmio, regs: usize, off: u32) -> u32 {
     rd(m, regs, off)
 }
 
+/// The vertex stream count the chip-specs words give, decoded as Linux's
+/// etnaviv does (`etnaviv_hw_specs`): CHIP_SPECS_4's field when it is not
+/// zero, else CHIP_SPECS'. 0: neither word holds a count.
+pub fn spec_stream_count(specs: u32, specs4: u32) -> u32 {
+    match (specs4 & VIVS_HI_CHIP_SPECS_4_STREAM_COUNT__MASK) >> VIVS_HI_CHIP_SPECS_4_STREAM_COUNT__SHIFT {
+        0 => (specs & VIVS_HI_CHIP_SPECS_STREAM_COUNT__MASK) >> VIVS_HI_CHIP_SPECS_STREAM_COUNT__SHIFT,
+        n => n,
+    }
+}
+
 /// Identify the GPU. Refuses (-ENODEV) a block that does not answer: model 0,
 /// all ones, or the interconnect's absent pattern. A part that answers but
 /// is in no row of [`DB`] is identified from its registers alone (`from_table`
@@ -233,6 +243,15 @@ pub fn identify(m: &impl Mmio, regs: usize, env: &impl Env) -> Result<GcIdentity
         id.minor_features[0],
         id.minor_features[1]
     );
+    // The i.MX 8M Nano's part only: the GPU's own stream count, which its
+    // hwdb row and reference manual disagree on
+    // (docs/notes/imx8mn-gc-differences.md section 4.2). Two reads; the
+    // database's value stays in use.
+    if id.model == DB_IMX8MN.chip_id && id.revision == DB_IMX8MN.revision {
+        let specs = rd(m, regs, VIVS_HI_CHIP_SPECS);
+        let specs4 = rd(m, regs, VIVS_HI_CHIP_SPECS_4);
+        ylog!(env, Inf, "gc_specs: 048={specs:#010x} 09c={specs4:#010x} streams={}", spec_stream_count(specs, specs4));
+    }
 
     if let Some(db) = DB.iter().find(|row| row.matches(&id)) {
         // The database's facts, folded into the feature words in rnndb's

@@ -100,6 +100,7 @@ use crate::errno::ETIMEDOUT;
 use crate::gpu::vivante::power::{PowerReport, Root};
 use crate::mmio::Mmio;
 use crate::soc::imx8mp::ccm::{self, RootSetting};
+use crate::soc::imx8mp::regs;
 use crate::ylog;
 
 /// The GPU PLL (a PLL1416x in CCM_ANALOG; the module text).
@@ -210,6 +211,18 @@ pub fn clocks_on(m: &impl Mmio, anatop_base: usize, ccm_base: usize, env: &impl 
     Ok(written)
 }
 
+/// Read the GPU PLL's general control and `DIV_CTL0` and the core and
+/// shader roots, and print their raw words on one line, for a board session
+/// to quote (docs/notes/imx8mn-gc-differences.md section 6.4). Reads only.
+/// The addresses in the line are the physical ones.
+pub fn log_clock_regs(m: &impl Mmio, anatop_base: usize, ccm_base: usize, env: &impl Env) {
+    let root = |i: usize| m.read32(ccm_base + regs::ccm::target_root(ROOTS[i].slice) as usize);
+    let gen = m.read32(anatop_base + gpu_pll::GNRL_CTL);
+    let div = m.read32(anatop_base + gpu_pll::DIV_CTL0);
+    let (core, shader) = (root(0), root(1));
+    ylog!(env, Inf, "clk 30360064={gen:#010x} 30360068={div:#010x} 30388180={core:#010x} 30388200={shader:#010x}");
+}
+
 /// CCGR87 "GPU" (bus) then CCGR79 "GPU3D" (core and shader).
 pub const GATES: [u32; 2] = [87, 79];
 
@@ -290,5 +303,6 @@ pub fn power_on_marked(
     ylog!(env, Inf, "GPC: {} on", d.name);
     mark(step::SETTLE);
     env.busy_wait_us(SETTLE_US);
+    log_clock_regs(m, anatop_base, ccm_base, env);
     Ok(rep)
 }

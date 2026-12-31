@@ -60,6 +60,12 @@ pub const VIVS_HI_CHIP_DATE: u32 = 0x0000_0028;
 pub const VIVS_HI_CHIP_TIME: u32 = 0x0000_002c;
 pub const VIVS_HI_CHIP_CUSTOMER_ID: u32 = 0x0000_0030;
 pub const VIVS_HI_CHIP_MINOR_FEATURE_0: u32 = 0x0000_0034;
+pub const VIVS_HI_CHIP_SPECS: u32 = 0x0000_0048;
+pub const VIVS_HI_CHIP_SPECS_STREAM_COUNT__MASK: u32 = 0x0000_000f;
+pub const VIVS_HI_CHIP_SPECS_STREAM_COUNT__SHIFT: u32 = 0;
+pub const VIVS_HI_CHIP_SPECS_4: u32 = 0x0000_009c;
+pub const VIVS_HI_CHIP_SPECS_4_STREAM_COUNT__MASK: u32 = 0x0001_f000;
+pub const VIVS_HI_CHIP_SPECS_4_STREAM_COUNT__SHIFT: u32 = 12;
 pub const VIVS_HI_CHIP_MINOR_FEATURE_1: u32 = 0x0000_0074;
 /// Host interface register 0x90 (state_hi.xml.h's name, which calls bit 6
 /// DEC300). galcore also sets bit 6 on the STM32MP257F's part, for the HI
@@ -262,6 +268,12 @@ mod tests {
             VIVS_HI_CHIP_TIME,
             VIVS_HI_CHIP_CUSTOMER_ID,
             VIVS_HI_CHIP_MINOR_FEATURE_0,
+            VIVS_HI_CHIP_SPECS,
+            VIVS_HI_CHIP_SPECS_STREAM_COUNT__MASK,
+            VIVS_HI_CHIP_SPECS_STREAM_COUNT__SHIFT,
+            VIVS_HI_CHIP_SPECS_4,
+            VIVS_HI_CHIP_SPECS_4_STREAM_COUNT__MASK,
+            VIVS_HI_CHIP_SPECS_4_STREAM_COUNT__SHIFT,
             VIVS_HI_CHIP_MINOR_FEATURE_1,
             VIVS_HI_CHIP_MINOR_FEATURE_2,
             VIVS_HI_CHIP_MINOR_FEATURE_3,

@@ -69,6 +69,7 @@ const AHB_400: u32 = 0x1100_0001;
 struct Clocks {
     regs: RefCell<BTreeMap<usize, u32>>,
     log: RefCell<Vec<(usize, u32)>>,
+    reads: RefCell<Vec<usize>>,
     no_lock: bool,
 }
 
@@ -87,6 +88,7 @@ impl Clocks {
 impl Mmio for Clocks {
     fn read32(&self, a: usize) -> u32 {
         assert!((ANATOP..ANATOP + SIZE).contains(&a) || (CCM..CCM + SIZE).contains(&a), "{a:#x}");
+        self.reads.borrow_mut().push(a);
         self.peek(a)
     }
     fn write32(&self, a: usize, v: u32) {
@@ -209,4 +211,28 @@ fn no_lock_is_a_timeout_and_no_root_is_written() {
     assert!(!m.writes().iter().any(|x| x.0 >= CCM));
     assert_eq!(m.peek(GEN) & (BYPASS | CLKE), BYPASS);
     assert!(e.lines.borrow().iter().any(|l| l.0 == Level::Err && l.1.contains("GPU PLL")));
+}
+
+/// The console line of the clock registers: four reads at the addresses a
+/// board session is to quote (CCM_ANALOG 0x30360000, CCM 0x30380000), no
+/// write, the raw words in that order.
+#[test]
+fn the_clock_register_line_only_reads() {
+    let m = Clocks::default();
+    for (a, v) in [(GEN, 0xa000_0a00), (DIV, DIV_1200), (ROOT_CORE, CORE_600), (ROOT_SHADER, CORE_600)] {
+        m.poke(a, v);
+    }
+    let e = TestEnv::default();
+    nano::log_clock_regs(&m, ANATOP, CCM, &e);
+    assert!(m.writes().is_empty(), "{:x?}", m.writes());
+    assert_eq!(*m.reads.borrow(), vec![GEN, DIV, ROOT_CORE, ROOT_SHADER]);
+    assert_eq!((GEN - ANATOP + 0x3036_0000, DIV - ANATOP + 0x3036_0000), (0x3036_0064, 0x3036_0068));
+    assert_eq!((ROOT_CORE - CCM + 0x3038_0000, ROOT_SHADER - CCM + 0x3038_0000), (0x3038_8180, 0x3038_8200));
+    let lines = e.lines.borrow();
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0].0, Level::Inf);
+    assert_eq!(
+        lines[0].1.trim_end(),
+        "clk 30360064=0xa0000a00 30360068=0x0012c031 30388180=0x11000001 30388200=0x11000001"
+    );
 }
