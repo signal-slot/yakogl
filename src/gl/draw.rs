@@ -5662,8 +5662,9 @@ fn build_common(
         let fs_dw = fs_uniform_dwords.min(room).min(in_place[1].unwrap_or(u16::MAX));
         let fs_app_dw = p.rfs.uniform_dwords.min(fs_dw);
         let fs_off = (vs_dw as usize * 4 + 15) & !15usize;
-        /* a back end that reads the host arrays only (the V3D) never reads the
-         * staging copy: no reserve, no put (the fields below are set as ever) */
+        /* a back end that reads the host arrays only (`uniforms_host_only`:
+         * each GPU's table sets it) never reads the staging copy: no reserve,
+         * no put (the fields below are set as ever) */
         let host_only = backend::uniforms_host_only();
         if !host_only && (vs_dw != 0 || fs_dw != 0) && pg.uniforms.cpu.is_null() {
             /* no CPU view: the kick reads the block itself, so a block a
