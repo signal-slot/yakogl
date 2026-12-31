@@ -149,5 +149,6 @@ not give, counts that do not add up, a non-zero rc, steps out of order, or
 a PASS step count that differs from the step lines. It exits 1 when the log
 stops early and 2 on a usage error. `verdicts_selftest.sh` feeds it canned
 logs. It is the row `tools   mp2_bootstate_sweep verdicts.py on canned
-consoles (offline)` of `../check.rows`, which sits beside the image row
-`zephyr  stm32mp257f_dk mp2_bootstate_sweep image`.
+consoles (offline)`, declared in that script's own header (`# gate-row:`,
+`tools/check_rows.py`). The image row `zephyr  stm32mp257f_dk
+mp2_bootstate_sweep image` is in `../check.rows`.
