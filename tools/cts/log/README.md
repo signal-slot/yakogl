@@ -155,7 +155,10 @@ the case is `gl_test.<N>`); then `slices.py check`. The slice is
   the later commit (its commit time), then the later date, then the name,
   with `replaces=` first. A whole tree run in several slices, and a rerun of
   some of its rows at a later commit, read as one state; the output names
-  the commits and slices each case came from. With `--mustpass FILE`,
+  the commits and slices each case came from. With `--cases`, stdout holds
+  only the case lines (tab-separated: status after two blanks, case, commit,
+  slice, the value when the case has one, message) and everything else of the
+  view goes to stderr. With `--mustpass FILE`,
   `--cases Unnamed` lists the cases of the list that no slice names (the
   rows that aborted and wrote no slice), as `Unnamed`, case, `-`, `-`.
   Without `--variant`, `variant=snir` is not printed as a current state when

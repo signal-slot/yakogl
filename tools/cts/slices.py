@@ -63,7 +63,11 @@ state     The current result per board, set and variant: every case takes its
           the slice names or a row the tree lacks. --mustpass
           counts the cases of the list no slice names and leaves out cases
           outside it. --cases prints one line per case (only the
-          given statuses, when named): status, case, commit, slice. The
+          given statuses, when named), tab-separated after two blanks:
+          status, case, commit, slice, the value (only when the case has
+          one), the first message. These lines are then all that is on
+          stdout; the rest of the view (each group's head, counts, commits,
+          slices and notes) goes to stderr. The
           pseudo-status Unnamed (with --mustpass) lists the cases of the
           list that no slice names, as `Unnamed	case	-	-`: the cases of
           a row that aborted and wrote no slice, to be rerun. Unresolved
@@ -126,6 +130,7 @@ a reader found nothing to read (cases), or a case is in two families
 import argparse
 import binascii
 import fnmatch
+import functools
 import importlib.util
 import os
 import re
@@ -1082,8 +1087,10 @@ def cmd_state(a):
         print("slices.py state: --cases Unnamed needs --mustpass", file=sys.stderr)
         return 1
     g = groups(slices, boards, a.set, a.variant, times)
+    # with --cases stdout is the table alone: every other line of the view goes to stderr
+    say = functools.partial(print, file=sys.stdout if a.cases is None else sys.stderr)
     if not g:
-        print("no slice with cases matches")
+        say("no slice with cases matches")
         return 0
     gone = superseded(g, times, mp) if a.variant is None else {}
     hidden = {v for v, _ in gone.values()}
@@ -1111,38 +1118,38 @@ def cmd_state(a):
             head += " of %s in the list, %s %s" % (fmt(len(mp)), fmt(len(mp) - len(state)),
                                                    "with no result" if listed == "all" else
                                                    "not named (Pass, or no result)")
-        print(head)
-        print("  " + ", ".join("%s %s" % (st, fmt(counts[st])) for st in STATUSES + (UNRESOLVED,)
+        say(head)
+        say("  " + ", ".join("%s %s" % (st, fmt(counts[st])) for st in STATUSES + (UNRESOLVED,)
                                if st in counts))
-        print("  commits: " + ", ".join("%s (%s cases)" % (c[:8], fmt(n)) for c, n in
+        say("  commits: " + ", ".join("%s (%s cases)" % (c[:8], fmt(n)) for c, n in
                                         sorted(commits.items(), key=lambda x: -times.get(x[0], 0))))
         old = {}
         for s in ss:
             if s.commit not in commits:
                 old.setdefault(s.commit, []).append(s)
         if old:
-            print("  earlier runs: " + ", ".join(
+            say("  earlier runs: " + ", ".join(
                 "%s (%s, %d slice%s)" % (c[:8], v[0] if v[0] == v[-1] else "%s .. %s" % (v[0], v[-1]), len(x),
                                          "" if len(x) == 1 else "s")
                 for c, x in sorted(old.items(), key=lambda i: -times.get(i[0], 0))
                 for v in [sorted(s.date for s in x)]))
-        print("  run: %s .. %s; slices giving a case: %d of %d" % (dates[0], dates[-1], len(used), len(ss))
+        say("  run: %s .. %s; slices giving a case: %d of %d" % (dates[0], dates[-1], len(used), len(ss))
               if dates else "  no case")
         for name in sorted(used):
-            print("    %s (%s)" % (name, fmt(used[name])))
+            say("    %s (%s)" % (name, fmt(used[name])))
         for s in sorted((s for s in ss if s.over is not None and s.name in used), key=lambda x: x.name):
-            print("  %s names only its not-pass cases (listed=notpass); its scope= is rows %s of %s, so a case of "
+            say("  %s names only its not-pass cases (listed=notpass); its scope= is rows %s of %s, so a case of "
                   "those rows it does not name passed at %s%s. It is the newest result of those cases, so the state "
                   "takes them from it, at its commit, not from an older slice of them."
                   % (s.name, ",".join(map(str, s.over[1])), s.over[0], s.commit[:8],
                      ", except in rows %s" % ",".join(map(str, s.unresolved)) if s.unresolved else ""))
             if s.unresolved:
-                print("  %s: the cases of rows %s it does not name are Unresolved, not Pass: its results.tsv counts more "
+                say("  %s: the cases of rows %s it does not name are Unresolved, not Pass: its results.tsv counts more "
                       "not-pass results in each of them than cases.tsv names (or has no count for the row)."
                       % (s.name, ",".join(map(str, s.unresolved))))
         if key in gone:
             vkey, vslices = gone[key]
-            print("  superseded variant=%s, not a current state: %s"
+            say("  superseded variant=%s, not a current state: %s"
                   % (vkey[2], ", ".join("%s in %s" % (s.commit[:8], s.name) for s in vslices)))
         if a.cases is not None:
             if want and "Unnamed" in want and mp is not None:
@@ -1155,6 +1162,8 @@ def cmd_state(a):
                     continue
                 print("  %s\t%s\t%s\t%s\t%s%s" % (st, case, s.commit[:8], s.name,
                                                   "" if val == "-" else val + "\t", det))
+            # before the next group's summary: a reader of 2>&1 sees the lines in the view's order
+            sys.stdout.flush()
     return 0
 
 

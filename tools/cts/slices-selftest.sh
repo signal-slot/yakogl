@@ -221,7 +221,7 @@ printf 'dEQP-GLES3.b\tPass\t-\t\n' | mk "2026-11-02-pi4-gles3-${B:0:8}" "$B" 202
 printf 'dEQP-GLES3.a\tFail\t-\tlate\n' | mk "2026-11-01-pi4-gles3-${A:0:8}-a-rerun" "$A" 2026-11-01 cases \
   "replaces=2026-11-01-pi4-gles3-${A:0:8}"
 printf 'dEQP-GLES3.a\tCrash\t-\t\n' | mk "2026-11-03-pi4-gles3-${B:0:8}-knob" "$B" 2026-11-03 cases "variant=knob"
-out=$(python3 -I "$tool" state --log "$t/log" --cases)
+out=$(python3 -I "$tool" state --log "$t/log" --cases 2>&1)
 want="pi4 gles3: 3 cases"
 case "$out" in *"$want"*"Pass 1, Fail 2"*) ok "state: one line per board and set";; *) bad "state counts: $out";; esac
 case "$out" in *"Fail	dEQP-GLES3.a	${A:0:8}	2026-11-01-pi4-gles3-${A:0:8}-a-rerun	late"*) ok "state: replaces= orders slices of one commit";; *) bad "replaces: $out";; esac
@@ -244,8 +244,28 @@ printf 'gl_test.5.tri\tFail\t-\t\n' | mk "2026-11-04-pi4-gles3-${A:0:8}-gt" "$A"
 printf 'gl_test.5\tPass\t-\t\n' | mk "2026-11-05-pi4-gles3-${B:0:8}-gt" "$B" 2026-11-05 cases
 for g in "2026-11-04-pi4-gles3-${A:0:8}-gt" "2026-11-05-pi4-gles3-${B:0:8}-gt"; do
   sed -i 's/^set=gles3/set=gltest/' "$t/log/$g/slice.txt"; done
-out=$(python3 -I "$tool" state --log "$t/log" --board pi4 --set gltest --cases)
+out=$(python3 -I "$tool" state --log "$t/log" --board pi4 --set gltest --cases 2>&1)
 case "$out" in *"pi4 gltest: 1 cases"*"Pass	gl_test.5	${B:0:8}"*) ok "state: gl_test.N and gl_test.N.name are one case";; *) bad "gl_test names: $out";; esac
+
+# --cases: stdout is the table alone (two groups here, one case with a value,
+# one case of the list in no slice), the view's other lines are on stderr
+t="$t0/table"
+printf 'dEQP-GLES3.a\tFail\t-\tmsg\ndEQP-GLES3.b\tPass\t12\t\n' | mk "2026-11-01-pi4-gles3-${A:0:8}" "$A" 2026-11-01 cases "value=fps"
+printf 'dEQP-GLES3.a\tPass\t-\t\n' | mk "2026-11-02-pi4-gles3-${B:0:8}-knob" "$B" 2026-11-02 cases "variant=knob"
+printf 'dEQP-GLES3.a\ndEQP-GLES3.b\ndEQP-GLES3.c\n' > "$t/mustpass.txt"
+python3 -I "$tool" state --log "$t/log" --mustpass "$t/mustpass.txt" --cases Unnamed,Pass,Fail >"$t/table.out" 2>"$t/table.err"; t=$t0
+# status, case, commit, slice, [value,] message; Unnamed: status, case, '-', '-'
+if awk -F'\t' -v a="${A:0:8}" -v b="${B:0:8}" '
+     $1 == "  Unnamed" { if (NF != 4 || $3 != "-" || $4 != "-") bad = 1; u++; next }
+     { if (NF != ($2 == "dEQP-GLES3.b" ? 6 : 5) || ($3 != a && $3 != b)) bad = 1; n++ }
+     END { exit bad || n != 3 || u != 3 }' "$t0/table/table.out"; then
+  ok "state --cases: every stdout line is a table line with a commit"
+else bad "state --cases table: $(cat "$t0/table/table.out")"; fi
+if grep -q '^pi4 gles3: 2 cases of 3 in the list' "$t0/table/table.err" &&
+   grep -q '^pi4 gles3 variant=knob: 1 cases' "$t0/table/table.err" &&
+   grep -q '^  commits: ' "$t0/table/table.err" && ! grep -qP '\t' "$t0/table/table.err"; then
+  ok "state --cases: the summary of every group is on stderr"
+else bad "state --cases summary: $(cat "$t0/table/table.err")"; fi
 
 # variant=snir is no current state once a later default slice built with
 # mali-shader-nir has every case of it
