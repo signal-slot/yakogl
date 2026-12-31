@@ -103,8 +103,9 @@ config YAKOGL_BOARD_DISPLAY_BUSY
 	  still scan, so EGL keeps four buffers and never draws into one the
 	  screen scans. Selected by a board whose show does not wait for the
 	  display (the AM62P's DSS application plane,
-	  docs/notes/am62p-flip-latch.md; the NanoPC-T6's VOP); nothing to
-	  choose.
+	  docs/notes/am62p-flip-latch.md; the NanoPC-T6's VOP; the i.MX8MP's
+	  LCDIF, whose flip does not wait although today's shows of a window
+	  scanned in place still do); nothing to choose.
 
 config YAKOGL_BOARD_AM62P
 	def_bool SOC_SERIES_AM62PX_A53
@@ -120,6 +121,7 @@ config YAKOGL_BOARD_AM62P
 config YAKOGL_BOARD_IMX8MP
 	def_bool SOC_MIMX8ML8_A53
 	select REBOOT
+	select YAKOGL_BOARD_DISPLAY_BUSY if !YAKOGL_BOARD_IMX8MP_ROUTE3
 	select YAKOGL_GC_BOARD
 	select GC_COMMON_RESULT_SNVS
 	select GC_BOARD_WDOG_SELF_ARM
@@ -233,7 +235,7 @@ config YAKOGL_BOARD_IMX8MP_ALWAYS_COPY
 	  picture shows as flicker and tearing (the Slint cluster at 1280x800
 	  on the Verdin iMX8MP, 2026-10-22). With this option every show
 	  copies the finished frame into one of the SCREEN_BUFFERS below and
-	  the latch thread flips to it at the next VSYNC, so the scanned
+	  the LCDIF flips to it at the next VSYNC, so the scanned
 	  buffer never changes under the LCDIF. Costs one panel-sized copy
 	  per frame (4 MiB at 1280x800); use 2 or 3 screen buffers.
 
@@ -247,16 +249,16 @@ config YAKOGL_BOARD_IMX8MP_SCREEN_BUFFERS
 	  800x600, the 1024x600 Slint window without YAKOGL_BOARD_SCANOUT_VIEW)
 	  is copied into a panel-sized buffer of the GPU carve-out (4 MiB at
 	  1280x800) and the LCDIF is pointed at it. That latch takes effect at
-	  the panel's next VSYNC, and the display driver waits for it; the
-	  board layer (imx8mp/board_imx8mp.c) does the wait on a thread of its
-	  own. With 1 (the default) the copy goes into the one buffer on the
+	  the panel's next VSYNC; the flip itself does not wait for it, and
+	  the board layer (imx8mp/board_imx8mp.c) decides whether the show
+	  does. With 1 (the default) the copy goes into the one buffer on the
 	  panel and every show waits for its latch: the timing the board has
 	  run with (docs/notes/imx8mp-frame-floor.md), one panel period under
 	  every frame whatever the swap interval. With 3 (one on the panel, one
 	  on its way, one to copy into) board_show() returns once the copy is
 	  done: frames run at their own cost, and a frame overtaken before its
-	  latch is dropped. With 2 a frame faster than the panel waits for the
-	  latch in flight: paced at the panel's rate (58.76 Hz). 2 and 3 are
+	  latch is never scanned. With 2 a frame faster than the panel waits
+	  for the pending latch: paced at the panel's rate (58.76 Hz). 2 and 3 are
 	  the opt-in arms of that note's board recipe, not the default, until a
 	  board run has checked the picture: #793 let a show return without the
 	  wait and glmark2 drew wrong (#923, reverted); why is not confirmed,

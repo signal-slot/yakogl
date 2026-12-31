@@ -8,7 +8,8 @@ removes the copy: the board lends EGL a ring of screen-shaped buffers, EGL
 draws the window into the top-left corner of each, and a show is a flip. It
 also gives the rejected alternatives and the changes in order.
 
-Design only: nothing here is built or run. Line numbers are those of
+A design. Change 1 is in the tree, with host tests and no board run of the
+code itself yet; the other changes are not built. Line numbers are those of
 `2cce728e8`. "Not verified" marks what only a board can answer.
 
 ## The choice in short
@@ -184,15 +185,17 @@ above some frame rate (option A of that note).
 ### The X2's flip and busy answer
 
 `lcdifv3::set_fb` writes the address, sets `SHADOW_LOAD_EN` and spins until
-the next VSYNC. The latch thread hides the spin but holds up to three buffers
-(scanned, latching, asked), so a ring that never waits would need five. The
-design replaces the thread by a flip that does not wait. State: `shown` and
-`pending`.
+the next VSYNC. A latch thread used to hide the spin, but it held up to three
+buffers (scanned, latching, asked), so a ring that never waits would have
+needed five. Change 1 replaced the thread by a flip that does not wait,
+`lcdifv3::flip`. State: `shown` and `pending`.
 
 1. Read `SHADOW_LOAD_EN`. If it is clear, `pending` was taken: it is `shown`
    now.
 2. Write the new address P. All ring buffers are below 4 GiB, so only the
-   low word changes and the write is one store.
+   low word changes and the write is one store. The code refuses an address in
+   another 4 GiB while one is pending (`-EAGAIN`); the board layer then waits
+   for the pending load and flips again.
 3. Read `SHADOW_LOAD_EN` again. If it is still set, the old `pending` was
    never taken and is free. If it went clear, a VSYNC fell in between and took
    either the old `pending` or P. Then the old `shown` is free, and the old
@@ -200,15 +203,35 @@ design replaces the thread by a flip that does not wait. State: `shown` and
 4. Set `SHADOW_LOAD_EN`; `pending` is P.
 
 In both cases at most two buffers are busy. `display_busy` repeats step 1 and
-answers `shown` and `pending`.
+answers `shown` and `pending`. It reads `SHADOW_LOAD_EN` and nothing else: the
+address register reads back the last write, and the scanned address cannot be
+read.
 
-**Not verified:** that an address written while `SHADOW_LOAD_EN` is set is the
-one the VSYNC loads. The manual text quoted in `lcdifv3.rs` says the registers
-load "on VSYNC of next frame", which implies it. Linux's `lcdif_kms.c`
-normally waits for the vblank event between flips, so it is no evidence.
-Change 1 tests it first. If it is false, the X2 keeps the thread and needs a
-ring of five; the interface then only changes `OSAL_SCANOUT_MAX` and
-`WINDOW_BUFFERS`.
+**Answered on the board:** an address written while `SHADOW_LOAD_EN` is set
+replaces the pending one. The probe `tools/probes/armadillo_x2/lcdif_flip`
+wrote a second address before the VSYNC and held the picture; in both runs of
+the slice `tools/cts/log/2026-12-30-x2-probe-0cee9c6b-lcdif-flip/` every held
+picture on the HDMI capture showed the second address. So there is no latch
+thread, and the ring has four buffers.
+
+What that evidence does not cover:
+
+- The probe's own verdict from the registers was `unknown`: the address
+  register reads the last write, so no pair could be judged from registers.
+  The answer rests on the captured pictures alone.
+- A controller that loads the first address and the second one frame later
+  also ends on the second picture. Only the probe's stream of flips could show
+  that, as single frames of the first colour, and the few captures of the
+  stream could all have missed them. It is not fully excluded. If it were so,
+  a buffer called free after step 3 could be scanned for one more frame.
+- The held pairs wrote the second address down to 200 us before the VSYNC.
+  Writes closer than that, and a VSYNC between the steps of the write, were
+  not seen on the board. The host tests of `lcdifv3.rs` put a VSYNC before
+  each register access of a flip, on a model that loads the address written
+  last; that tests the rule, not the hardware.
+
+The board check of change 1 looks for exactly these: a frame of an older
+picture, or a torn one, with `SCREEN_BUFFERS` 3.
 
 ### The Pi 4's flip and busy answer
 
@@ -465,10 +488,15 @@ Each line is one pull request. Board results are slices under
   (select `YAKOGL_BOARD_DISPLAY_BUSY`), `src/osal/zephyr_gc.c`
   (`.display_busy`).
 - In-place and one-screen-buffer shows keep their wait for the latch.
-- Board check, X2 with its HDMI capture: first two plain colours, the second
-  flipped while the first is pending, and the capture must show the second.
-  Then glmark2 with `SCREEN_BUFFERS` 1 and 3: whole pictures, no GPU reset,
-  timing at 1 as before.
+- In the tree. `imx8mp_display_flip` and `imx8mp_display_busy` are the calls
+  of the display drivers; the board layer waits for a latch by asking between
+  sleeps. `display_yakogl_imx8mp_lcdif.c` (the adopt-only Rust device) and
+  `display_internal.h` changed too, and the model's manual VSYNC is in
+  `model_hdmi.rs`. The board selects `YAKOGL_BOARD_DISPLAY_BUSY` except with
+  route 3, so EGL keeps four window buffers there.
+- Board check, X2 with its HDMI capture. The two plain colours are done (the
+  probe above). Still to do: glmark2 with `SCREEN_BUFFERS` 1 and 3: whole
+  pictures, no GPU reset, timing at 1 as before.
 
 ### 2. EGL and the OSAL: the ring op, supplied by nobody
 

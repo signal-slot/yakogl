@@ -11,6 +11,14 @@ F2 is wired in (item imx8mp-wait-vblank): the GC7000's OSAL has
 swap").** The cause below is a prediction from the code; the board recipe
 has not run.
 
+**Status (2026-12-31): the latch thread is gone.** The LCDIF's flip no
+longer waits (`lcdifv3::flip`, `docs/notes/window-show-without-copy.md`,
+change 1), and the board layer waits for a latch by asking
+`imx8mp_display_busy` between sleeps. Which shows wait, and the table of
+"Waits per swap", are unchanged; where this note says "the latch thread" or
+names its state, read that. The board run of the screen-buffer arms is still
+to do.
+
 - The first F1 (#793, merged 2026-10-16) let `board_show` return at once
   when the LCDIF already scanned the shown buffer, in every path. The owner
   saw glmark2 draw wrong on the board the same day and reverted it

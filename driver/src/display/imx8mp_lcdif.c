@@ -163,6 +163,58 @@ int lcdif_set_fb(mm_reg_t lcdif, uint64_t fb_phys)
 	return -ETIMEDOUT;
 }
 
+/* The flip that does not wait: ip/lcdifv3.rs flip, busy and flip_settle, line
+ * for line (the steps and why at most two buffers are held are there). */
+void lcdif_flip_settle(mm_reg_t lcdif, struct lcdif_flip *st)
+{
+	uint64_t reg = ((uint64_t)(rd32(lcdif, LCDC_V8_CTRLDESCL_HIGH0_4) &
+				   CTRLDESCL_HIGH0_4_ADDR_HIGH_MASK) << 32) |
+		       rd32(lcdif, LCDC_V8_CTRLDESCL_LOW0_4);
+
+	if ((rd32(lcdif, LCDC_V8_CTRLDESCL0_5) & CTRLDESCL0_5_SHADOW_LOAD_EN) == 0u) {
+		st->shown = reg;
+		st->pending = 0u;
+	} else {
+		st->pending = reg;
+	}
+}
+
+bool lcdif_flip_busy(mm_reg_t lcdif, struct lcdif_flip *st)
+{
+	if (st->pending != 0u &&
+	    (rd32(lcdif, LCDC_V8_CTRLDESCL0_5) & CTRLDESCL0_5_SHADOW_LOAD_EN) == 0u) {
+		st->shown = st->pending;
+		st->pending = 0u;
+	}
+	return st->pending != 0u;
+}
+
+int lcdif_flip(mm_reg_t lcdif, struct lcdif_flip *st, uint64_t fb_phys)
+{
+	uint32_t hi = (uint32_t)(fb_phys >> 32);
+	bool was_pending;
+	uint32_t d5;
+
+	if ((fb_phys & 7u) != 0u || (fb_phys >> 36) != 0u) {
+		return -EINVAL;
+	}
+	was_pending = lcdif_flip_busy(lcdif, st);
+	if (hi != (rd32(lcdif, LCDC_V8_CTRLDESCL_HIGH0_4) & CTRLDESCL_HIGH0_4_ADDR_HIGH_MASK)) {
+		if (was_pending) {
+			return -EAGAIN;
+		}
+		wr32(lcdif, LCDC_V8_CTRLDESCL_HIGH0_4, hi);
+	}
+	wr32(lcdif, LCDC_V8_CTRLDESCL_LOW0_4, (uint32_t)fb_phys);
+	d5 = rd32(lcdif, LCDC_V8_CTRLDESCL0_5);
+	if (was_pending && (d5 & CTRLDESCL0_5_SHADOW_LOAD_EN) == 0u) {
+		st->shown = st->pending;
+	}
+	wr32(lcdif, LCDC_V8_CTRLDESCL0_5, d5 | CTRLDESCL0_5_SHADOW_LOAD_EN);
+	st->pending = fb_phys;
+	return 0;
+}
+
 int lcdif_configure(struct display_ctx *c, uint64_t fb_phys, uint32_t pitch)
 {
 	const struct display_mode *m = &c->mode;

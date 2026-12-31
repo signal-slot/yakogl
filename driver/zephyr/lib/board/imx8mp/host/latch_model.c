@@ -5,9 +5,13 @@
  *
  * board_imx8mp.c is compiled unchanged against shim/ (Zephyr's kernel calls on
  * the simulated clock of sim_kernel.c, gc_render_alloc on the C heap) and
- * against the simulated LCDIF below: imx8mp_display_set_fb() returns at the
- * next multiple of the period T, as the real one returns when the LCDIF
- * clears SHADOW_LOAD_EN at its next VSYNC. A frame of each application is
+ * against the simulated LCDIF below: imx8mp_display_flip() writes the address
+ * register and returns, and at the next multiple of the period T the LCDIF
+ * loads the address written last, as the real one does when it clears
+ * SHADOW_LOAD_EN at its VSYNC (measured on the Armadillo-X2,
+ * tools/cts/log/2026-12-30-x2-probe-0cee9c6b-lcdif-flip/). The board layer
+ * waits for that load by asking imx8mp_display_busy() between sleeps; there
+ * is no latch thread. A frame of each application is
  * played in the order its sample calls EGL and the board (the draw is D of
  * simulated time: the frame's whole CPU and GPU time, the window copy
  * included), and the run prints how many panel periods a frame took. That is
@@ -35,9 +39,13 @@
  *           wired    .wait_vblank calls yakogl_zephyr_wait_vblank
  *
  * Output, one line starting "app=": app, osal, buffers, view, periods/frame
- * (simulated time over frames x T), latches/frame (set_fb calls), and in-place
- * draws: cluster frames submitted while the LCDIF still scanned the half
- * they write (the cluster's invariant; expected 0).
+ * (simulated time over frames x T), latches/frame (addresses the LCDIF
+ * loaded; a flip replaced before its VSYNC is not one), and in-place draws:
+ * cluster frames submitted while the LCDIF still scanned the half they write
+ * (the cluster's invariant; expected 0).
+ *
+ * Checked at every flip and every busy answer, whatever the application: the
+ * buffer the LCDIF scans is one of the two the answer names (exit 1 if not).
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -55,9 +63,40 @@ static int64_t s_period_us = 4000; /* T */
 static int64_t s_draw_us = 1200;   /* D: the frame's CPU and GPU time */
 
 /* ---- the simulated LCDIF ----------------------------------------------
- * One model thread runs at a time (sim_kernel.c), so its state needs no lock. */
-static uintptr_t s_scanned; /* what the LCDIF reads now */
+ * One model thread runs at a time (sim_kernel.c), so its state needs no lock.
+ * The hardware: the address register, SHADOW_LOAD_EN, and what is scanned.
+ * The VSYNCs since the last call are caught up at the start of each call. */
+static uintptr_t s_scanned;  /* what the LCDIF reads now */
+static uintptr_t s_addr;     /* the address register: the last write */
+static bool s_load;          /* SHADOW_LOAD_EN */
+static int64_t s_load_at;    /* when it was set */
 static unsigned long s_latches;
+/* the driver's flip state (ip/lcdifv3.rs Flip), as imx8mp_display_busy says it */
+static uintptr_t s_st_shown, s_st_pending;
+
+static void vsyncs(void)
+{
+	if (s_load && model_now_us() >= (s_load_at / s_period_us + 1) * s_period_us) {
+		s_scanned = s_addr;
+		s_load = false;
+		s_latches++;
+	}
+}
+
+static uintptr_t scanned(void)
+{
+	vsyncs();
+	return s_scanned;
+}
+
+static void must_hold_scanned(const char *where)
+{
+	if (s_scanned != s_st_shown && s_scanned != s_st_pending) {
+		fprintf(stderr, "latch_model: %s: the LCDIF scans a buffer the busy answer does not name\n",
+			where);
+		exit(1);
+	}
+}
 
 const struct device model_gpu_device;
 
@@ -70,7 +109,10 @@ void imx8mp_display_geometry(uint32_t *width, uint32_t *height)
 int imx8mp_display_on(uintptr_t fb_phys, uint32_t pitch)
 {
 	ARG_UNUSED(pitch);
-	s_scanned = fb_phys;
+	s_scanned = s_addr = fb_phys;
+	s_load = false;
+	s_st_shown = fb_phys;
+	s_st_pending = 0;
 	return 0;
 }
 
@@ -79,14 +121,32 @@ void imx8mp_display_backlight_on(void)
 {
 }
 
-/* the address is taken at the next VSYNC, and the call returns then */
-int imx8mp_display_set_fb(uintptr_t fb_phys)
+/* no simulated time passes inside a call, so no VSYNC falls between the
+ * steps of a flip here (ip/lcdifv3.rs's tests place one at each step) */
+bool imx8mp_display_busy(uintptr_t *shown, uintptr_t *pending)
 {
-	int64_t now = model_now_us();
+	vsyncs();
+	if (s_st_pending != 0u && !s_load) {
+		s_st_shown = s_st_pending;
+		s_st_pending = 0;
+	}
+	must_hold_scanned("busy");
+	*shown = s_st_shown;
+	*pending = s_st_pending;
+	return s_st_pending != 0u;
+}
 
-	model_sleep_until_us((now / s_period_us + 1) * s_period_us);
-	s_scanned = fb_phys;
-	s_latches++;
+/* the address is written and the call returns; the next VSYNC loads it */
+int imx8mp_display_flip(uintptr_t fb_phys)
+{
+	uintptr_t shown, pending;
+
+	(void)imx8mp_display_busy(&shown, &pending);
+	s_addr = fb_phys;
+	s_load = true;
+	s_load_at = model_now_us();
+	s_st_pending = fb_phys;
+	must_hold_scanned("flip");
 	return 0;
 }
 
@@ -210,7 +270,7 @@ static void cluster_frame(void)
 		must_show(&s_half[s_cl_pending]);
 	}
 	/* the swap submits the frame: the half it writes must be off the panel */
-	if (s_scanned == s_half[s_cl_half].phys) {
+	if (scanned() == s_half[s_cl_half].phys) {
 		s_inplace_draws++;
 	}
 	swap_interval_loop(1);
@@ -296,11 +356,13 @@ int main(int argc, char **argv)
 		a->frame();
 	}
 	s_inplace_draws = 0;
+	(void)scanned();
 	l0 = s_latches;
 	t0 = model_now_us();
 	for (int f = 0; f < frames; f++) {
 		a->frame();
 	}
+	(void)scanned();
 	const double periods = (double)(model_now_us() - t0) / (double)s_period_us / frames;
 	const double latches = (double)(s_latches - l0) / frames;
 

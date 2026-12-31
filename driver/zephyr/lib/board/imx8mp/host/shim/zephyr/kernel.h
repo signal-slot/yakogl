@@ -53,6 +53,14 @@ static inline uint64_t k_us_to_ticks_ceil64(uint64_t us)
 	return us;
 }
 
+/* a sleep of `us` from now (K_USEC is only ever handed to k_sleep here) */
+#define K_USEC(us) ((k_timeout_t){ .abs_us = model_now_us() + (us) })
+static inline int32_t k_sleep(k_timeout_t t)
+{
+	model_sleep_until_us(t.abs_us);
+	return 0;
+}
+
 struct k_mutex {
 	struct model_thread *owner;
 };

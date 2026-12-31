@@ -4,7 +4,8 @@
 # The i.MX8MP board layer's host model (tools/check_rows.py --blocks).
 
 # The host model (docs/notes/imx8mp-frame-floor.md, "Waits per swap"): the
-# latch thread and yakogl_zephyr_wait_vblank on cc and pthreads, about 2 s.
+# shows, their waits for the LCDIF's latch and yakogl_zephyr_wait_vblank on cc
+# and pthreads, about 2 s.
 # It reads this directory and the three board files it compiles; the host C
 # compiler is the one tool. Its threads run on a simulated clock
 # (sim_kernel.c), so the load of the host does not change its numbers and it
