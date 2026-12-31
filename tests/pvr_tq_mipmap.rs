@@ -993,6 +993,45 @@ fn a_chain_goes_to_the_transfer_queue_behind_level_0s_kick_and_the_next_kick_wai
     release(tex, fbo);
 }
 
+/// A tall chain (32x64: level 5 is 1x2, one texel a row) goes as its levels
+/// 1..=4, and the call waits for the kick and the chain: the GL core filters
+/// the rest from level 4.
+#[cfg(feature = "pvr-tq-mipmap")]
+#[test]
+fn a_tall_chain_goes_as_its_prefix_and_is_waited_for() {
+    let _g = rig(Tq::Takes);
+    let mut tex = 0;
+    // SAFETY: room for one name; a null image.
+    unsafe {
+        glGenTextures(1, &mut tex);
+        glBindTexture(GL_TEXTURE_2D, tex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA as GLint, 32, 64, 0, GL_RGBA, GL_UNSIGNED_BYTE, core::ptr::null());
+        glGenerateMipmap(GL_TEXTURE_2D);
+        glFinish();
+    }
+    next_kick();
+    mark();
+    let first = with_platform(|p| p.fence);
+    // SAFETY: plain GL calls on the bound texture.
+    unsafe {
+        glGenerateMipmap(GL_TEXTURE_2D);
+        assert_eq!(glGetError(), GL_NO_ERROR, "{:?}", logs());
+    }
+    let ev = events();
+    let asked = chains(&ev);
+    assert_eq!(asked.len(), 1, "{ev:?}");
+    assert_eq!((asked[0].0.levels, asked[0].1), (5, 0), "{ev:?}");
+    assert!(submits(&ev).is_empty(), "no level kick: {ev:?}");
+    let fence = with_platform(|p| p.tq_seq);
+    assert!(ev.contains(&Ev::TqWait(fence, 2_000_000, 0)), "after kick {first}, the chain is waited for: {ev:?}");
+    // SAFETY: a name this test made.
+    unsafe {
+        glBindTexture(GL_TEXTURE_2D, 0);
+        glDeleteTextures(1, &tex);
+        glFinish();
+    }
+}
+
 /// With no kick after the chain, a finish waits for it, and so does the
 /// GL core's hand-back before it touches the levels on the CPU.
 #[cfg(feature = "pvr-tq-mipmap")]

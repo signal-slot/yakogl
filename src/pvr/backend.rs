@@ -10050,8 +10050,9 @@ fn split_frame(p: &mut Pvr, d: &GlesDraw) -> i32 {
  * NPOT chain's odd steps (ES 3.0.6 3.8.9 leaves the filter open). The kicks
  * go out in order behind the kick that rendered level 0 (the GL core hands
  * the texture over after it) and nothing is waited for -- unless the chain
- * has small levels (`MIP_CPU_TAIL_TEXELS`): then only the large ones are
- * drawn and waited for, and the GL core filters the tail on the CPU with
+ * ends in levels the GPU leaves (one texel wide with rows under them, a
+ * tall image's; or small ones, `MIP_CPU_TAIL_TEXELS`, off by default): then
+ * only the levels before them are drawn and waited for, and the GL core filters the tail on the CPU with
  * this same sample (gl/texture.rs `mip_step_gpu_sample`). The levels are
  * written straight into the GL core's storage at the offsets the TPU walks
  * (`mip_chain_layout`), so the GL core asks nothing back but a wait
@@ -10377,16 +10378,21 @@ fn mip_chain_gpu(p: &mut Pvr, t: &GlesTextureBind, levels: u32) -> Result<Option
     let n = mip_chain_layout(t.width, t.height, t.stride_texels, levels, &mut lv)
         .ok_or("a chain layout this backend does not walk")?;
     /* the PBE writes rows in pixel pairs (`pbe_reg_words` linestride): a
-     * level one texel a row with rows under it cannot be its target */
-    if lv[1..n].iter().any(|l| l.pitch % 2 != 0 && l.rows > 1) {
+     * level one texel a row with rows under it cannot be its target. The
+     * GPU stops before the first such level (a tall image has one near the
+     * end of its chain) and the GL core filters from there; level 1 being
+     * one (2x128) leaves the whole chain to it */
+    let end = (1..n).find(|&l| lv[l].pitch % 2 != 0 && lv[l].rows > 1).unwrap_or(n);
+    if end == 1 {
         return Err("a level one texel wide above a taller tail: the PBE writes pixel pairs");
     }
-    let last = mip_gpu_last(&lv, n, p.b.mip_cpu_tail);
-    /* the whole chain as transfer-queue blits, when the build has them and
-     * the platform takes it; else the render kicks below, as without */
+    let last = mip_gpu_last(&lv, end, p.b.mip_cpu_tail);
+    /* the chain, or a tall image's prefix, as transfer-queue blits, when the
+     * build has them and the platform takes it; else the render kicks below,
+     * as without */
     #[cfg(feature = "pvr-tq-mipmap")]
-    if last + 1 == n && mip_chain_tq(p, t.base_gpu, &lv[..n]) {
-        return Ok(None);
+    if (last + 1 == n || !p.b.mip_cpu_tail) && mip_chain_tq(p, t.base_gpu, &lv[..=last]) {
+        return mip_chain_end(p, last, n);
     }
     /* three levels a render: only on the all-GPU arm (path B's prefix keeps
      * a kick a level), and only with the program uploaded */
@@ -10419,6 +10425,13 @@ fn mip_chain_gpu(p: &mut Pvr, t: &GlesTextureBind, levels: u32) -> Result<Option
     p.b.mip_fence = p.b.last_fence;
     let made = p.b.mip_fence;
     p.b.chain_made(t.base_gpu, made);
+    mip_chain_end(p, last, n)
+}
+
+/// [`mip_chain_gpu`]'s answer for a chain of `n` levels whose levels 1 ..=
+/// `last` are submitted, `Backend::mip_fence` naming them: `None` when that
+/// is all of them, else the prefix, waited for.
+fn mip_chain_end(p: &mut Pvr, last: usize, n: usize) -> Result<Option<usize>, &'static str> {
     if last + 1 == n {
         return Ok(None);
     }
@@ -10435,14 +10448,15 @@ fn mip_chain_gpu(p: &mut Pvr, t: &GlesTextureBind, levels: u32) -> Result<Option
 /// chain of `levels` levels (`YakoglBackend::generate_mipmap`): a plain
 /// RGBA8 2D texture at a heap address gets its levels 1.. drawn on the GPU
 /// ([`mip_chain_gpu`], one kick per level, every kick submitted before this
-/// returns) and the answer is 1: the GL core filters nothing. A chain with
-/// levels of [`MIP_CPU_TAIL_TEXELS`] or fewer has only the larger ones drawn,
-/// 1 ..= n, waited for, and the answer is `2 + n`: the GL core filters the
-/// tail with the GPU's filter. 0 -- the GL
+/// returns) and the answer is 1: the GL core filters nothing. A chain with a
+/// 1-wide level above a taller tail (the PBE's pixel pairs: a tall image) has
+/// the levels before it drawn, 1 ..= n, waited for, and the answer is `2 + n`:
+/// the GL core filters the tail with the GPU's filter. So it is for a chain
+/// with levels of [`MIP_CPU_TAIL_TEXELS`] or fewer under `mip_cpu_tail`. 0 -- the GL
 /// core's CPU box filter, as before -- for any other texture (another
 /// format, B,G,R,A, a cube or array layer, an address outside the heap), a
 /// chain whose layout this backend does not walk (`mip_chain_layout`), a
-/// chain with a 1-wide level above a taller tail (the PBE's pixel pairs), a
+/// chain whose level 1 is already such a 1-wide one (2x128), a
 /// level's draw refused (the kicks recorded so far are waited for, since the
 /// CPU filter rewrites their levels), or a backend that is not running.
 /// Logged once with the reason, and counted.

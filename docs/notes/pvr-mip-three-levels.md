@@ -339,9 +339,9 @@ gate's `--changed` rows include it).
     those four formats and rgba8888 offer it, each with the fastest and
     nicest hints, square and `non_square`. Of these 20, only the 10
     square 64x64 chains take three levels a render. The 10 `non_square`
-    32x64 chains are refused by the backend at either setting (their 1x2
-    level: the PBE writes pixel pairs), so the GL core's CPU filter makes
-    them.
+    32x64 chains are drawn a kick a level up to level 4 at either setting
+    (their level 5 is 1x2: the PBE writes pixel pairs), and the GL core's
+    CPU filter makes the rest.
   - The a8, l8 and la88 cases (12), and every cube case, stay with the GL
     core's CPU box.
   - Any other `texture.mipmap.2d.*` or `texture.filtering.*` case that calls
