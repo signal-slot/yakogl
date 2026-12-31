@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-31-pi5-probe-f7f9d1fa-tfu: console of run 1, measured on the Raspberry Pi 5
+15:15:32 NOTICE:  BL31: v2.6(release):v2.6-240-gfc45bc492
+15:15:32 NOTICE:  BL31: Built : 12:55:13, Dec  4 2024
+15:15:32 board: watchdog armed
+15:15:32 board: PM watchdog resets the SoC ~40 s after boot (tryboot -> Linux)
+15:15:32 *** Booting Zephyr OS build af17c0c8aa2a ***
+15:15:32 v3d_tfu: build f7f9d1fa4
+15:15:32 v3d_tfu: cache: CONFIG_CACHE_MANAGEMENT=1 CONFIG_DCACHE=1 sys_cache_data_flush_and_invd_range, data line 64 bytes
+15:15:32 v3d_tfu: rpi_5, V3D 7.1, T: 64x64 RGBA8 raster to Mesa's tiled layout, 7 levels; then A1 to A7 and B1; watchdog armed at boot
+15:15:32 M1 mailbox: 0
+15:15:32 M1 power_on: 0, PM_GRAFX 0x00001040
+15:15:32 M1 V3D clock: rate 0 (500000000 Hz)
+15:15:32 [00:00:00.042,000] [0m<inf> gpu_v3d: V3D 7.1: 1 core(s), 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes[0m
+15:15:32 [00:00:00.053,000] [0m<inf> gpu_v3d: V3D raw: HUB_IDENT0..3 42554856 00081117 00001900 00020a10 CTL_IDENT0..2 07443356 81001431 c0078101 MMU_DEBUG_INFO 20804664[0m
+15:15:32 M1 identity: HUB_IDENT0..3 0x42554856 0x00081117 0x00001900 0x00020a10
+15:15:32 M1 identity: CTL_IDENT0..2 0x07443356 0x81001431 0xc0078101 MMU_DEBUG_INFO 0x20804664
+15:15:32 M1 identity: HUB_IDENT1 0x00081117 (bit 17, WITH_TFU: 0) HUB_IDENT3 0x00020a10; V3D 7.1: 0
+15:15:32 M1 TFU 7.1 block before the job: CS 0x00002000 (CVTCT 0, NFREE 32, BUSY 0) SU 0x00000000
+15:15:32 M2 page table: PA 0xd56000, T source VA 0x00100000, texture VA 0x00104000; A and B1 0x0010c000, 0x002e2000
+15:15:32 M2 mmu_init: 0
+15:15:32 T1 level 0: 64x64, offset 0x02000, UIF_NO_XOR, stride 256, padded height 64, size 16384
+15:15:32 T1 level 1: 32x32, offset 0x01000, UIF_NO_XOR, stride 128, padded height 32, size 4096
+15:15:32 T1 level 2: 16x16, offset 0x00c00, UBLINEAR_2, stride 64, padded height 16, size 1024
+15:15:32 T1 level 3: 8x8, offset 0x00b00, UBLINEAR_1, stride 32, padded height 8, size 256
+15:15:32 T1 level 4: 4x4, offset 0x00ac0, LT, stride 16, padded height 4, size 64
+15:15:32 T1 level 5: 2x2, offset 0x00a80, LT, stride 16, padded height 4, size 64
+15:15:32 T1 level 6: 1x1, offset 0x00a40, LT, stride 16, padded height 4, size 64
+15:15:32 T2 job: ICFG 0x00040000 IIA 0x00100000 IIS 0x00000040 ICA 0x00000000 IUA 0x00000000 IOC 0x00086061 IOA 0x00106000 IOS 0x00400040 COEF 0x00000000 0x00000000 0x00000000 0x00000000
+15:15:32 T2 job: IOC equals Mesa's gl_mipgen 0x00086061 (its source is UIF in place, ours raster: ICFG and IIS differ)
+15:15:32 T2 wait: TFUC after 2.871 us: hub INT_STS 0x00000002 CS 0x00002000 -> 0x00012000 SU 0x00000000
+15:15:32 T3 level 0: 0 of 4096 px differ
+15:15:32 T3 level 1: 32x32, 0 px off by more than 2 (max 0), 0 still the sentinel
+15:15:32 T3 level 2: 16x16, 0 px off by more than 2 (max 0), 0 still the sentinel
+15:15:32 T3 level 3: 8x8, 0 px off by more than 2 (max 0), 0 still the sentinel
+15:15:32 T3 level 4: 4x4, 0 px off by more than 2 (max 0), 0 still the sentinel
+15:15:32 T3 level 5: 2x2, 0 px off by more than 2 (max 0), 0 still the sentinel
+15:15:32 T3 level 6: 1x1, 0 px off by more than 2 (max 0), 0 still the sentinel
+15:15:32 T3 outside the levels (bytes 0x0..0x00a40 and 0x06000..0x08000): 0 of 10816 changed
+15:15:32 v3d_tfu: T PASS (levels 0-6 checked, 0 px wrong: level 0 exact, levels 1-6 (1365 px) within 2 of the 2x2 box (max 0); done by TFUC in 2 us; IOC 0x00086061)
+15:15:32 A1/R32F job: ICFG 0x001d0000 IIA 0x0010c000 IIS 0x00000040 IOA 0x002f2000 IOC 0x00086000 IOS 0x00400040
+15:15:32 A1/R32F: 0 of 4096 texels wrong (0 NaN, 0 denormal as R32F), 0 padding words written, 0 words outside the slice changed
+15:15:32 A1/RGBA8 job: ICFG 0x00040000 IIA 0x0010c000 IIS 0x00000040 IOA 0x002f2000 IOC 0x00086000 IOS 0x00400040
+15:15:32 A1/RGBA8: 0 of 4096 texels wrong (0 NaN, 0 denormal as R32F), 0 padding words written, 0 words outside the slice changed
+15:15:32 v3d_tfu: A1 64x64 pitch 64 source +0 UIF_NO_XOR: R32F PASS 3.444 us, RGBA8 PASS 3.297 us; CPU 25.166 us (Mesa's tiler 36.630 us)
+15:15:32 A2/R32F job: ICFG 0x001d0000 IIA 0x0010c000 IIS 0x00000100 IOA 0x002f2000 IOC 0x00207000 IOS 0x01000100
+15:15:32 A2/R32F: 0 of 65536 texels wrong (0 NaN, 0 denormal as R32F), 0 padding words written, 0 words outside the slice changed
+15:15:32 A2/RGBA8 job: ICFG 0x00040000 IIA 0x0010c000 IIS 0x00000100 IOA 0x002f2000 IOC 0x00207000 IOS 0x01000100
+15:15:32 A2/RGBA8: 0 of 65536 texels wrong (0 NaN, 0 denormal as R32F), 0 padding words written, 0 words outside the slice changed
+15:15:32 v3d_tfu: A2 256x256 pitch 256 source +0 UIF_XOR: R32F PASS 55.296 us, RGBA8 PASS 53.852 us; CPU 443.703 us (Mesa's tiler 569.315 us)
+15:15:32 A3/R32F job: ICFG 0x001d0000 IIA 0x0010c000 IIS 0x00000320 IOA 0x002f2000 IOC 0x004b6000 IOS 0x02580320
+15:15:32 A3/R32F: 0 of 480000 texels wrong (0 NaN, 0 denormal as R32F), 0 padding words written, 0 words outside the slice changed
+15:15:32 A3/RGBA8 job: ICFG 0x00040000 IIA 0x0010c000 IIS 0x00000320 IOA 0x002f2000 IOC 0x004b6000 IOS 0x02580320
+15:15:32 A3/RGBA8: 0 of 480000 texels wrong (0 NaN, 0 denormal as R32F), 0 padding words written, 0 words outside the slice changed
+15:15:32 v3d_tfu: A3 800x600 pitch 800 source +0 UIF_NO_XOR: R32F PASS 636.982 us, RGBA8 PASS 636.611 us; CPU 4681.259 us (Mesa's tiler 5994.444 us)
+15:15:32 A4/R32F job: ICFG 0x001d0000 IIA 0x0010c000 IIS 0x0000005f IOA 0x002f2000 IOC 0x00207000 IOS 0x00d3005f
+15:15:32 A4/R32F: 0 of 20045 texels wrong (0 NaN, 0 denormal as R32F), 307 padding words written, 0 words outside the slice changed
+15:15:32 A4/RGBA8 job: ICFG 0x00040000 IIA 0x0010c000 IIS 0x0000005f IOA 0x002f2000 IOC 0x00207000 IOS 0x00d3005f
+15:15:32 A4/RGBA8: 0 of 20045 texels wrong (0 NaN, 0 denormal as R32F), 307 padding words written, 0 words outside the slice changed
+15:15:32 v3d_tfu: A4 95x211 pitch 95 source +0 UIF_XOR: R32F PASS 16.259 us, RGBA8 PASS 17.149 us; CPU 326.592 us (Mesa's tiler 327.223 us)
+15:15:32 A5/R32F job: ICFG 0x001d0000 IIA 0x0010c000 IIS 0x00000022 IOA 0x002f2000 IOC 0x00046000 IOS 0x00200021
+15:15:32 A5/R32F: 0 of 1056 texels wrong (0 NaN, 0 denormal as R32F), 96 padding words written, 0 words outside the slice changed
+15:15:32 A5/RGBA8 job: ICFG 0x00040000 IIA 0x0010c000 IIS 0x00000022 IOA 0x002f2000 IOC 0x00046000 IOS 0x00200021
+15:15:32 A5/RGBA8: 0 of 1056 texels wrong (0 NaN, 0 denormal as R32F), 96 padding words written, 0 words outside the slice changed
+15:15:32 v3d_tfu: A5 33x32 pitch 34 source +0 UIF_NO_XOR: R32F PASS 1.981 us, RGBA8 PASS 1.889 us; CPU 13.908 us (Mesa's tiler 15.666 us)
+15:15:32 A6/R32F job: ICFG 0x001d0000 IIA 0x0010c000 IIS 0x00000010 IOA 0x002f2000 IOC 0x00003000 IOS 0x00040010
+15:15:32 A6/R32F: 0 of 64 texels wrong (0 NaN, 0 denormal as R32F), 0 padding words written, 0 words outside the slice changed
+15:15:32 A6/RGBA8 job: ICFG 0x00040000 IIA 0x0010c000 IIS 0x00000010 IOA 0x002f2000 IOC 0x00003000 IOS 0x00040010
+15:15:32 A6/RGBA8: 0 of 64 texels wrong (0 NaN, 0 denormal as R32F), 0 padding words written, 0 words outside the slice changed
+15:15:32 v3d_tfu: A6 16x4 pitch 16 source +0 LINEARTILE: R32F PASS 1.037 us, RGBA8 PASS 1.037 us; CPU 0.685 us (Mesa's tiler 2.704 us)
+15:15:32 A7/R32F job: ICFG 0x001d0000 IIA 0x0010c004 IIS 0x00000040 IOA 0x002f2000 IOC 0x00086000 IOS 0x00400040
+15:15:32 A7/R32F: 0 of 4096 texels wrong (0 NaN, 0 denormal as R32F), 0 padding words written, 0 words outside the slice changed
+15:15:32 A7/RGBA8 job: ICFG 0x00040000 IIA 0x0010c004 IIS 0x00000040 IOA 0x002f2000 IOC 0x00086000 IOS 0x00400040
+15:15:32 A7/RGBA8: 0 of 4096 texels wrong (0 NaN, 0 denormal as R32F), 0 padding words written, 0 words outside the slice changed
+15:15:32 v3d_tfu: A7 64x64 pitch 64 source +4 UIF_NO_XOR: R32F PASS 4.259 us, RGBA8 PASS 3.740 us; CPU 32.462 us (Mesa's tiler 46.241 us)
+15:15:32 B1 reference job: ICFG 0x00040000 IIA 0x0010c000 IIS 0x00000040 IOA 0x002f4000 IOC 0x00086061 IOS 0x00400040
+15:15:32 B1/64x64 job: ICFG 0x00040000 IIA 0x0010c000 IIS 0x00000040 IOA 0x002f4000 IOC 0x00086060 IOS 0x00400040
+15:15:32 B1/64x64: level 0 0 of 4096 texels wrong, levels 1-6 0 of 1365 unlike the reference's, 27 padding words written, 0 words outside the levels changed; reference job 2.629 us
+15:15:32 B1 reference job: ICFG 0x00040000 IIA 0x0010c000 IIS 0x00000320 IOA 0x003c4000 IOC 0x004b6091 IOS 0x02580320
+15:15:32 B1/800x600 job: ICFG 0x00040000 IIA 0x0010c000 IIS 0x00000320 IOA 0x003c4000 IOC 0x004b6090 IOS 0x02580320
+15:15:32 B1/800x600: level 0 0 of 480000 texels wrong, levels 1-9 0 of 159939 unlike the reference's, 909 padding words written, 0 words outside the levels changed; reference job 568.797 us
+15:15:32 v3d_tfu: B1 RGBA8 level 0 and mips in one job: 64x64 PASS 5.871 us, 800x600 PASS 989.371 us
+15:15:32 v3d_tfu: PASS (T PASS; A as R32F 7 of 7, as RGBA8 7 of 7; B1 2 of 2; level 0 copy: R32F; HUB_IDENT1 0x00081117 bit 17 0)
