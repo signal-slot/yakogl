@@ -1,0 +1,5 @@
+[00:01:02.003,000] <inf> yakogl: render: at maximum (list 1, 512 pages), awaiting the firmware's partial render for up to 10 s
+[00:01:05.000,000] <inf> yakogl: gl_test: forcedpr: FAIL GPU recovery: 1220 layers (1 step): requests 0 (served 0, refused 0), notices 1, stop 0, partial renders 1, GPU recoveries 1
+[00:01:05.100,000] <inf> yakogl: gl_test: case 217 forcedpr: FAIL
+[00:01:09.000,000] <inf> yakogl: render freelists: 0 grow requests, 0 served, 0 unserved, 0 KiB taken on demand; GPU recoveries 1 (HWR counter 1)
+[00:01:09.001,000] <inf> yakogl: render freelists: reserve refills refused 0 (0 KiB); firmware UPDATE_STATS: partial renders 1, out of memory 1, TA stores 0, 3D stores 1, CDM stores 0, TDM stores 0, other 0

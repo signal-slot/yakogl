@@ -94,13 +94,16 @@ config GL_TEST_FORCEDPR_LAYERS
 	  and depth into a 1024x1024 target in one kick, to exceed a free
 	  list capped at 512 pages (YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES),
 	  and reads the whole target back. The case sweeps up from here by
-	  a quarter a step (to 4093) until the firmware runs out of parameter
-	  memory; the default is the AM62P's crossing (976 layers fit the 512
-	  pages, 1220 do not: tools/cts/log/2026-11-02-pr-217probe), so the
-	  first step asks. Raise it when the case prints "NOT EXERCISED" at
-	  4093 (the frame fitted the list). Not in the default list: without
-	  YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER it stops the run by design
-	  (driver/tools/pvrlab/README.md, "Case 217").
+	  a quarter a step, at least by 1 (to 4093), until the firmware runs
+	  out of parameter memory; the default is past the AM62P's crossing
+	  at the cap (tools/cts/log/2026-11-02-pr-217probe), so the first
+	  step ends the sweep. "NOT EXERCISED" means no partial render was
+	  counted: check the cap (a list that can grow serves the request),
+	  and raise this if the frame fitted the list at 4093. With
+	  YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER the case passes at the cap
+	  (tools/cts/log/2026-12-30-am62p-gltest-7b443bde-pr-final217).
+	  Not in the default list: without that option it stops the run by
+	  design (driver/tools/pvrlab/README.md, "Case 217").
 
 config GL_TEST_FWCCB_LOSS_MAX_LAYERS
 	int "Case 174 (fwccbloss): layers a frame at most"
