@@ -301,7 +301,7 @@ Two effects, both from the layout:
   allocated again, between the long-lived textures of the session; the
   pool merges a freed block with one neighbour only and gives back to the
   bump only the newest allocation (`driver/src/vivante/gc_render_pool.h`,
-  the reuse defect `gc-pool-oom-cube4` names). An owned texture is one
+  the pool exhaustion `gc-pool-oom-cube4` names). An owned texture is one
   allocation from glTexImage/glTexStorage to its release, as in Mesa.
 
 Why `texture.units.all_units.only_cube.4` then fits: the case's cube that
@@ -310,9 +310,9 @@ storage; owned it is 8.0 MiB, and its draw allocates nothing more (no twin
 for any of its cubes, no 16 MiB of twins held over the budget by `held`).
 Every cube of the case shrinks the same way, so the case's live texture
 bytes are about two thirds of its linear storage and the bytes allocated
-per draw drop to zero. What this does not change is the pool's own reuse
-defect: blocks freed by earlier cases of a long session are still merged
-with one neighbour only. That is its own fix in
+per draw drop to zero. What this does not change is the pool's own
+fragmentation: blocks freed by earlier cases of a long session are still
+merged with one neighbour only. That is its own fix in
 `driver/src/vivante/gc_render_pool.h` (coalescing both neighbours), tracked
 apart; the X2 session of plan step 3 shows whether the shrink alone lets the
 entry run to its end.

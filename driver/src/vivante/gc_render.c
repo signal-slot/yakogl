@@ -281,14 +281,18 @@ void gc_render_pool_usage(size_t *live, size_t *bumped, size_t *total, size_t *d
  *
  * The service is one render context, so exactly one GL client at a time (the
  * chardev refuses a second process). When that client is gone, nothing it
- * allocated can still be referenced, and starting the next client from the
- * base is both correct and free. It also makes every client the *first*
- * client, which on the i.MX8MP is the difference between 32 and 13 of gl_test's
- * 38 cases: the pool's block reuse hands out memory that a bump allocation
- * does not, and this side-steps the whole question between clients.
+ * allocated can still be referenced, so starting the next client from the
+ * base is correct and free. It also makes every client the first client,
+ * which changed gl_test's results on the i.MX8MP; why was never proven,
+ * likely GPU register state.
  *
- * It does not excuse the reuse defect itself, which still bites inside a
- * single client's run and is the open half of that investigation.
+ * This is not a workaround for block reuse. Reuse once handed out memory a
+ * queued kick still read (gl_test 20 after 40); a free now waits for its
+ * kick, and every allocation is zeroed and aligned as asked, reused or not.
+ * A surface that needs more than 64 bytes of alignment must ask for it
+ * (osal::gpu_alloc_aligned), because where a block lands depends on what was
+ * freed before. See docs/notes/imx8mp-gc-bringup.md, "The free that jumped
+ * its kick".
  */
 void gc_render_pool_reset(void)
 {
