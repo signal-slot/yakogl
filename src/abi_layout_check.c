@@ -609,6 +609,8 @@ _Static_assert(sizeof(struct gl_program) == 3736, "struct gl_program");
 #endif
 _Static_assert(offsetof(struct gl_program, used) == 0, "struct gl_program.used");
 _Static_assert(offsetof(struct gl_program, linked) == 1, "struct gl_program.linked");
+_Static_assert(offsetof(struct gl_program, has_samplers) == 2, "struct gl_program.has_samplers");
+_Static_assert(offsetof(struct gl_program, has_layered_samplers) == 3, "struct gl_program.has_layered_samplers");
 _Static_assert(offsetof(struct gl_program, vs) == 4, "struct gl_program.vs");
 _Static_assert(offsetof(struct gl_program, fs) == 8, "struct gl_program.fs");
 _Static_assert(offsetof(struct gl_program, rvs) == 16, "struct gl_program.rvs");

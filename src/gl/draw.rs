@@ -659,6 +659,25 @@ pub(super) fn keep_vertex_inputs(p: &mut GlProgram) {
     p.num_vertex_inputs = n as u8;
 }
 
+/// Keep with the linked program what of the sampler work its draws need: the
+/// draw leaves out the rest. Both follow from the two stages' uniform tables
+/// alone, so only a link changes them.
+pub(super) fn keep_sampler_facts(p: &mut GlProgram) {
+    let stages = [&p.rvs, &p.rfs];
+    p.has_samplers = stages.iter().any(|sh| sh.sampler_bindings().next().is_some());
+    /* the rows [`fill_stage_layer_uniforms`] fills a layer count for */
+    p.has_layered_samplers = stages.iter().any(|sh| {
+        sh.uniform_table().iter().any(|su| {
+            su.dword_off == SHC_UNIFORM_NO_BLOCK
+                && (su.binding as usize) < CAP_SAMPLERS
+                && matches!(
+                    binding_type(su.gl_type),
+                    GL_SAMPLER_3D_T | GL_SAMPLER_2D_ARRAY_T | GL_SAMPLER_2D_ARRAY_SHADOW_T
+                )
+        })
+    });
+}
+
 /// The staging of one draw's attributes (split out of [`DrawState`] so that
 /// build_common can hold it next to the draw being built).
 struct AttribStaging<'a> {
@@ -5366,7 +5385,11 @@ fn build_common(
     /* each section below is a step of draw_steps.rs */
     let mut clock = draw_steps::Timer::start();
 
-    let depth_ids = if obj_index(program) < MAX_PROGRAMS { resolve_sampled_depth(c, program) } else { DepthIds::NONE };
+    /* without a sampler there is no depth texture to bring up to date, and
+     * no table of them to fill */
+    let has_samplers =
+        obj_index(program) < MAX_PROGRAMS && context::objects(c.group).programs[obj_index(program)].has_samplers;
+    let depth_ids = has_samplers.then(|| resolve_sampled_depth(c, program));
     /* the depth a sampled texture is brought up to (the wait for the kick
      * that rendered it and the copy into its texels, or the submit of that
      * kick when the backend samples the buffer itself) is the textures'
@@ -5595,12 +5618,14 @@ fn build_common(
         /* one reference to the group, split by field: the program is
          * written while the texture table is read */
         let o = context::objects(c.group);
-        fill_sampler_layer_uniforms(
-            &mut o.programs[obj_index(program)],
-            &o.textures,
-            &c.bound_texture_2d_array,
-            &c.bound_texture_3d,
-        );
+        if o.programs[obj_index(program)].has_layered_samplers {
+            fill_sampler_layer_uniforms(
+                &mut o.programs[obj_index(program)],
+                &o.textures,
+                &c.bound_texture_2d_array,
+                &c.bound_texture_3d,
+            );
+        }
         let rows = depth_range_rows(pg, &o.programs[obj_index(program)]);
         write_depth_range_rows(&mut o.programs[obj_index(program)], &rows, c.depth_range);
     }
@@ -6004,7 +6029,8 @@ fn build_common(
     /* a sampler the program uses reads an incomplete texture: counted once
      * per draw below (INCOMPLETE_TEXTURE_DRAWS) */
     let mut samples_incomplete = false;
-    for stage in 0..2u8 {
+    let sampler_stages: u8 = if has_samplers { 2 } else { 0 };
+    for stage in 0..sampler_stages {
         let (sh, units) = if stage == 1 { (&p.rfs, &p.fs_sampler_unit) } else { (&p.rvs, &p.vs_sampler_unit) };
         let dst_max = if stage == 1 { GLES_MAX_TEX_BINDS } else { crate::backend::GLES_VS_TEX_UNITS };
 
@@ -6065,7 +6091,8 @@ fn build_common(
              * does not read from its depth buffer in this draw samples its
              * texels, which it must have (resolve_sampled_depth made them;
              * this is for a draw that did not pass there) */
-            if t.storage_deferred && depth_ids.of(ti) == 0 && !super::texture::ensure_storage(t) {
+            let depth_id = depth_ids.as_ref().map_or(0, |ids| ids.of(ti));
+            if t.storage_deferred && depth_id == 0 && !super::texture::ensure_storage(t) {
                 continue;
             }
             /* A backend whose texture unit reads the stack itself is given one
@@ -6112,7 +6139,7 @@ fn build_common(
             tb.target_kick = target_kick;
             /* a depth texture the backend reads from its depth buffer
              * (texture::depth_for_draw): the texels are stale, by agreement */
-            tb.depth_id = depth_ids.of(ti);
+            tb.depth_id = depth_id;
             tb.cpu = t.mem.cpu as *const core::ffi::c_void;
             t.last_use = stamp_over(t.last_use, draw_stamp(StampAt::Texture { group: c.group, ti: ti as u16 }));
             tb.width = tw;
