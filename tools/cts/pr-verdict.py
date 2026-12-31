@@ -74,10 +74,11 @@ ATMAX_RE = re.compile(r"render: at maximum \(list \d+, \d+ pages\), "
                       r"awaiting the firmware's partial render for up to 10 s")
 # 'gl_test: forcedpr: OUTCOME: N layers (S step[s]): requests R (served V, refused U), notices
 # O, stop T, partial renders P, GPU recoveries G' - gl_test.c, case_forcedpr() (case 217), the
-# summary line; OUTCOME is PASS, NOT EXERCISED, FAIL stopped, FAIL fence timeout, FAIL pixels
-# or FAIL depth.
+# summary line; OUTCOME is PASS, NOT EXERCISED, FAIL stopped, FAIL fence timeout, FAIL GPU
+# recovery, FAIL pixels or FAIL depth.
 FPR_RE = re.compile(
-    r"gl_test: forcedpr: (PASS|NOT EXERCISED|FAIL stopped|FAIL fence timeout|FAIL pixels|FAIL depth): "
+    r"gl_test: forcedpr: (PASS|NOT EXERCISED|FAIL stopped|FAIL fence timeout|FAIL GPU recovery|"
+    r"FAIL pixels|FAIL depth): "
     r"(\d+) layers \((\d+) steps?\): requests (\d+) \(served (\d+), refused (\d+)\), "
     r"notices (\d+), stop (\d+), partial renders (\d+), GPU recoveries (\d+)")
 # 'gl_test: forcedpr: B of N depth samples differ; first at window pixel (X,Y) from the top

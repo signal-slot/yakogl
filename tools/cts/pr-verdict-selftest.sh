@@ -19,6 +19,8 @@
 #                      (fallback: C config, docs/notes/pvr-pr-atmax.md)
 #   atmax-knoboff.log  the wait line in a knob-off log (--expect stop): FAIL
 #                      'knob-off image printed the knob-on wait line'
+#   fpr-hwr.log        case 217's verdict after a GPU recovery, 'FAIL GPU
+#                      recovery': read as case 217's line, and FAIL
 set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -67,5 +69,8 @@ check atmax-nopr 1 atmax-nopr.log pr refusehang -- \
     "at-maximum wait: firmware did not render partially (fallback: run C config, see docs/notes/pvr-pr-atmax.md)"
 check atmax-knoboff 1 atmax-knoboff.log stop refusehang -- \
     "knob-off image printed the knob-on wait line"
+check fpr-hwr 1 fpr-hwr.log pr forcedpr -- \
+    "^pr-verdict: forcedpr FAIL GPU recovery layers=1220 steps=1 partial_renders=1 recoveries=1\$" \
+    "^pr-verdict: FAIL .*forcedpr FAIL GPU recovery"
 
 exit $fail

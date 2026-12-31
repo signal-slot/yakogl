@@ -24904,9 +24904,9 @@ static int case_pbrecover(void)
  * pr-negative) drew 256 layers: it completed in 2.4 s with requests 0, no
  * stop and no partial render, "NOT EXERCISED": 256 layers do not exhaust 512
  * pages. So the case sweeps, as case 175 sweeps its quad count: it starts at
- * CONFIG_GL_TEST_FORCEDPR_LAYERS and grows the count by a quarter a step
- * (n += n / 4, as case 175) up to 4093 = FPR_P, the most layers with distinct
- * depth ranks, one kick and one glFinish a step. The sweep ends at the first
+ * CONFIG_GL_TEST_FORCEDPR_LAYERS and grows the count by a quarter a step,
+ * at least by 1 (n / 4 is 0 below 4), up to 4093 = FPR_P, the most layers with
+ * distinct depth ranks, one kick and one glFinish a step. The sweep ends at the first
  * step the firmware ran out of parameter memory in, at the driver's stop
  * (counter 7), at a fence timeout (a second one in the run ends the run,
  * run_case), at a GPU recovery, or after the 4093 step. "Ran out" is either
@@ -24949,16 +24949,14 @@ static int case_pbrecover(void)
  *   ask (case 175's no-reserve config) the refused grow ends in the 10 s stop
  *   (cause 4). Either way the stop counter is not 0, the case prints FAIL
  *   "stopped" and does not read the buffer. That is the known negative.
- * - With it: PASS needs a partial render (>= 1), no stop, no GPU recovery and
- *   the whole image and the depth equal. A sweep that completed at 4093
- *   layers with no partial render did not reach the mechanism: FAIL "NOT
- *   EXERCISED". Measured 2026-11-05 (tools/cts/log/2026-11-02-pr-217probe):
- *   with the cap the knob changes nothing, the at-maximum stop is not gated
- *   by it and comes before any partial render (cause 2, partial renders 0);
- *   with case 175's no-reserve config the firmware renders partially (1),
- *   the kick completes, the depth read-back is equal and the colour is the
- *   clear over most of the image (FAIL "pixels": the frame side, parts 2 and
- *   3, is not in yet).
+ * - With it: PASS needs a partial render (>= 1), no stop, no fence timeout, no
+ *   GPU recovery and the whole image and the depth equal. A sweep that ends
+ *   with no partial render did not reach the mechanism: "NOT EXERCISED".
+ *   With the knob on the case passes at the default background placement, D,
+ *   with the list capped at 512 pages: tools/cts/log/2026-12-30-am62p-gltest-
+ *   08ae0984-pr-217/ (D set by the leg) and tools/cts/log/2026-12-30-am62p-
+ *   gltest-7b443bde-pr-final217/ (D as the default). Without the cap the
+ *   grow is served and there is no partial render (the second record).
  *
  * Not in the default list until the knob lands on: it hangs there by design.
  * Run it by number (driver/tools/pvrlab/README.md, "Case 217").
@@ -25099,8 +25097,8 @@ static int case_forcedpr(void)
 	memcpy(c, c0, sizeof(c));
 	hwr0 = pvr_render_hwr_recoveries();
 	/* The sweep: one kick and one glFinish a step, from the Kconfig start up by a quarter a step
-	 * to FPR_P layers. It ends at the first step the firmware ran out of parameter memory in (a
-	 * grow request, or an out-of-memory notice alone: the capped list), at the driver's stop, at
+	 * (at least 1) to FPR_P layers. It ends at the first step the firmware ran out of
+	 * parameter memory in (a grow request, or an out-of-memory notice alone: the capped list), at the driver's stop, at
 	 * a fence timeout, at a GPU recovery, or after the step of FPR_P layers. Nothing is read back
 	 * before that last step. */
 	for (;;) {
@@ -25117,7 +25115,9 @@ static int case_forcedpr(void)
 			c[3] != cs[3] ? "out of memory at the list's maximum (no grow request)" : "no grow request");
 		if (asked || c[7] != 0 || timed_out || pvr_render_hwr_recoveries() != hwr0 || n >= FPR_P)
 			break;
-		n = n + n / 4u > FPR_P ? FPR_P : n + n / 4u;
+		const uint32_t grow = n / 4u ? n / 4u : 1u;
+
+		n = n + grow > FPR_P ? FPR_P : n + grow;
 	}
 	/* The firmware's FWCCB UPDATE_STATS (element 1, partial renders) can arrive after the final
 	 * render's fence: at the 512-page cap the board log tools/cts/log/2026-11-pr-217/217-on.log
@@ -25213,12 +25213,16 @@ static int case_forcedpr(void)
 				}
 		}
 	}
+	/* read once, after the read-back: the verdict, its count and the return value agree */
+	const uint32_t hwr = pvr_render_hwr_recoveries() - hwr0;
+
 	pr_info("gl_test: forcedpr: %s: %u layers (%u step%s): requests %u (served %u, refused %u), notices %u, stop %u, "
 		"partial renders %u, GPU recoveries %u\n",
-		c[7] != 0 ? "FAIL stopped" : timed_out ? "FAIL fence timeout" : bad ? "FAIL pixels" :
+		c[7] != 0 ? "FAIL stopped" : timed_out ? "FAIL fence timeout" : hwr ? "FAIL GPU recovery" :
+		bad ? "FAIL pixels" :
 		dbad ? "FAIL depth" : c[8] == c0[8] ? "NOT EXERCISED" : "PASS",
 		n, steps, steps == 1 ? "" : "s", c[0] - c0[0], c[1] - c0[1], c[2] - c0[2], c[3] - c0[3], c[7],
-		c[8] - c0[8], pvr_render_hwr_recoveries() - hwr0);
+		c[8] - c0[8], hwr);
 	if (ok && bad)
 		pr_info("gl_test: forcedpr: %u of %u pixels differ; first at (%u,%u) from the bottom left: got 0x%08x want 0x%08x\n",
 			bad, FPR_SIZE * FPR_SIZE, first % FPR_SIZE, first / FPR_SIZE, got0, want0);
@@ -25241,7 +25245,7 @@ static int case_forcedpr(void)
 	glDeleteTextures(1, &tex);
 	glDisable(GL_DEPTH_TEST);
 	glViewport(0, 0, TW, TH);
-	if (c[7] != 0 || timed_out || pvr_render_hwr_recoveries() != hwr0)
+	if (c[7] != 0 || timed_out || hwr)
 		return -1;
 	return bad == 0 && dbad == 0 && c[8] != c0[8] ? 0 : -1;
 }

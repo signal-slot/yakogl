@@ -52,8 +52,8 @@ depth it has already tiled. Colours repeat every 256 layers.
 
 - n starts at `CONFIG_GL_TEST_FORCEDPR_LAYERS` (default and range: its entry in
   `driver/samples/zephyr/gl_test/Kconfig`).
-- Each further step takes n + n / 4 (integer division), at most 4093. A start
-  below 4 therefore never grows.
+- Each further step takes n + n / 4 (integer division), at least n + 1, at most
+  4093.
 - The sweep ends after the first step in which the firmware ran out of
   parameter memory (a grow request, served or not, or an out-of-memory notice
   alone, as at the capped list), the driver stopped, a fence wait timed out or
@@ -109,15 +109,14 @@ polls for up to 1 s before the verdict.
 |---|---|
 | `FAIL stopped` | the driver's stop cause is not 0 |
 | `FAIL fence timeout` | a fence wait timed out |
+| `FAIL GPU recovery` | the firmware recovered the GPU during the case |
 | `FAIL pixels` | the colour differs |
 | `FAIL depth` | the colour matches and a depth sample differs |
 | `NOT EXERCISED` | no partial render was counted, so the mechanism was not reached |
 | `PASS` | none of the above |
 
 The case returns success only with the colour and depth equal, a partial render,
-no stop, no fence timeout and no GPU recovery. A GPU recovery has no verdict
-word of its own: without a stop or a timeout the line can read `PASS` or
-`NOT EXERCISED` while the case fails, so check `GPU recoveries` too.
+no stop, no fence timeout and no GPU recovery.
 `NOT EXERCISED` after the 4093 step means the frame fitted the list, and one
 that ended on `asked for a grow` means the list could grow: check the cap in
 both cases.
@@ -129,7 +128,10 @@ both cases.
   Either way the verdict is `FAIL stopped`.
 - **Knob on** (`CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER=y`): at the cap the
   driver waits for the firmware's partial render instead of stopping (still
-  bounded by the 10 s stop), and the expected verdict is `PASS`.
+  bounded by the 10 s stop), and the expected verdict is `PASS`. It passes at
+  the default background placement, D
+  (`tools/cts/log/2026-12-30-am62p-gltest-08ae0984-pr-217/`,
+  `tools/cts/log/2026-12-30-am62p-gltest-7b443bde-pr-final217/`).
 
 **It is not in the default list and must not join it until the knob lands on:**
 with the knob off it stops the run by design. Run it by number
