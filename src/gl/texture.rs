@@ -3836,8 +3836,12 @@ unsafe fn tex_image_2d(
          * 652000b4), and texture.specification.random_teximage2d uploads 2D
          * levels in random order (AM62P 11 on Linux; fixed 2026-09-24).
          * A 2D level 0 still gets fresh storage while a kick samples the old
-         * texels, rather than waiting for it (the chain goes with it). */
-        if differs || (!is_face_target(target) && backend::kick_pending(t.last_use)) {
+         * texels, rather than waiting for it, when no level above 0 is
+         * defined. With one, the storage is kept and the upload settles it
+         * as a cube face's does (settle_texture): each level is its own
+         * image (ES 3.0 3.8.14), and what a busy texture keeps must not
+         * depend on GPU timing. */
+        if differs || (!is_face_target(target) && t.level_defined & !1 == 0 && backend::kick_pending(t.last_use)) {
             let before = t.mem;
             /* When the storage survives a re-layout, so do the OTHER faces'
              * texels, and their record must survive with them: an
