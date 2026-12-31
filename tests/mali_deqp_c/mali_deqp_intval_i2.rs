@@ -39,16 +39,12 @@
 //! So the old walks compile neither whole reference, and
 //! [`refusals_pinned`] holds each to the table that refuses it. The shader
 //! NIR path (the default build) compiles both: [`rand3_matches`] runs
-//! there, and [`rand79_matches`] stays ignored for its reference's FAU
-//! words (below). [`long_chains_compile`] pins what this step
-//! lifted: cuts of more than 32 factors compile.
+//! there, and so does [`rand79_matches`]. [`long_chains_compile`] pins
+//! what this step lifted: cuts of more than 32 factors compile.
 //!
-//! The references were drawn with `--uniform-values`. `random.3`'s has
-//! every struct member set, so its FAU words are compared with the members'
-//! values (`mali_ref::differences_members`). `random.79`'s holds 0 in those
-//! words, and `tests/mali_deqp_nir/mali_deqp_intval_i1.rs` compares it so;
-//! [`rand79_matches`] compares with the values set, so it differs in the
-//! FAU words alone.
+//! `random.3`'s reference was drawn with every struct member set, so its
+//! FAU words are compared with the members' values; `random.79`'s holds 0
+//! in those words and is compared so (`mali_ref::DRAWN_WITHOUT_MEMBERS`).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c mali_deqp_intval_i2::
@@ -87,13 +83,6 @@ fn statements(vs: &str) -> usize {
     vs.lines().filter(|l| l.trim_start().starts_with("v_vtxOut *=")).count()
 }
 
-fn assert_matches_members(name: &str) {
-    let r = mali_ref::Reference::load(name);
-    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name} is refused: {e}"));
-    let d = mali_ref::differences_members(&r, &pair, true);
-    assert!(d.is_empty(), "{name} differs from its reference:\n{}", d.join("\n"));
-}
-
 /// `uniform_api.random.3`: 144 factors, Mesa's varying program one block
 /// of 1474 instructions.
 #[test]
@@ -103,15 +92,19 @@ fn assert_matches_members(name: &str) {
     ignore = "a build that reports ES 2.0 compiles the cube look-ups of this vertex shader with other words than the ES 3.0 build's, whose reference this test pins; the ES 3.0 rows pin it"
 )]
 fn rand3_matches() {
-    assert_matches_members("deqp_ivtex_rand3");
+    mali_ref::assert_matches("deqp_ivtex_rand3");
 }
 
 /// `uniform_api.random.79`: 69 factors in the vertex shader (860
 /// instructions), the same chain in the fragment shader (825).
 #[test]
-#[ignore = "the reference's struct-member uniform words are 0 and this test compares them set (the code words are equal; mali_deqp_nir intval_i1 compares it as drawn); the old walks refuse the pair"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
+#[cfg_attr(
+    all(feature = "report-es2", mali_snir),
+    ignore = "a build that reports ES 2.0 compiles the cube look-ups of this vertex shader with other words than the ES 3.0 build's, whose reference this test pins; the ES 3.0 rows pin it"
+)]
 fn rand79_matches() {
-    assert_matches_members("deqp_ivtex_rand79");
+    mali_ref::assert_matches("deqp_ivtex_rand79");
 }
 
 /// Each case's shaders are refused at a table (the vertex shader against a

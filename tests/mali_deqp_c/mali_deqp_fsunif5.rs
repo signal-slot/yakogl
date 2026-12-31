@@ -96,64 +96,51 @@ const SNIR_LOWERED: &[&str] = &["mat4_div_float"];
 #[cfg(not(mali_snir))]
 const SNIR_LOWERED: &[&str] = &[];
 
-/// [`mali_ref::assert_matches`] of a reference whose struct members
-/// gl_ref.py set (`--uniform-values`): its FAU words are compared with the
-/// members' values (`mali_ref::differences_members`).
-fn assert_matches_members(name: &str) {
-    let r = mali_ref::Reference::load(name);
-    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
-    let d = mali_ref::differences_members(&r, &pair, true);
-    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
-}
-
 /// The contract of every `deqp_fsunif5_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract_with("deqp_fsunif5_", &[MATCHED, SNIR_LOWERED].concat(), &[], |name| {
-        let r = mali_ref::Reference::load(name);
-        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members(&r, &pair, true))
-    });
+    mali_ref::assert_contract("deqp_fsunif5_", &[MATCHED, SNIR_LOWERED].concat(), &[]);
 }
 
 /// N1: `uniform structType u_var[3]` of `{ bool m0; bvec4 m1; }`, every
 /// member compared with a constant; the varying is the vertex shader's 1.0.
 #[test]
 fn struct_in_array_fs() {
-    assert_matches_members("deqp_fsunif5_struct_in_array_fs");
+    mali_ref::assert_matches("deqp_fsunif5_struct_in_array_fs");
 }
 
 /// N1: the same struct array, read by both stages; the varying is the
 /// vertex shader's product of its own compares.
 #[test]
 fn struct_in_array_both() {
-    assert_matches_members("deqp_fsunif5_struct_in_array_both");
+    mali_ref::assert_matches("deqp_fsunif5_struct_in_array_both");
 }
 
 /// N1: a struct of a bool, a struct (bvec4, bool[2], struct[2] of bool and
 /// bvec4) and a bvec4, every leaf compared with a constant.
 #[test]
 fn nested_fs() {
-    assert_matches_members("deqp_fsunif5_nested_fs");
+    mali_ref::assert_matches("deqp_fsunif5_nested_fs");
 }
 
 /// N1: the nested struct, read by both stages.
 #[test]
 fn nested_both() {
-    assert_matches_members("deqp_fsunif5_nested_both");
+    mali_ref::assert_matches("deqp_fsunif5_nested_both");
 }
 
 /// N1: `{ bool m0; bvec4 m1; bool m2[3]; bvec4 m3[3]; }`, read by both
 /// stages (its fragment-only twin is `deqp_unif2_fs_struct_uniform`).
 #[test]
 fn array_in_struct_both() {
-    assert_matches_members("deqp_fsunif5_array_in_struct_both");
+    mali_ref::assert_matches("deqp_fsunif5_array_in_struct_both");
 }
 
 /// N1: the `initial` form: every member compared with `false`, so Mesa ORs
 /// the words and selects 0.0 or 1.0 once (plan #402 lower-fsunif6).
 #[test]
 fn array_in_struct_initial() {
-    assert_matches_members("deqp_fsunif5_array_in_struct_initial");
+    mali_ref::assert_matches("deqp_fsunif5_array_in_struct_initial");
 }
 
 /// N2: `mediump mat2 u_in0 / float u_in1`: `FRCP.f16` of the float's half,

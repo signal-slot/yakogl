@@ -33,21 +33,17 @@ const LOWERED: &[&str] = &[
     "ptr_render_array_in_struct",
 ];
 
-fn outcome(name: &str) -> mali_ref::Outcome {
-    let r = mali_ref::Reference::load(name);
-    mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members(&r, &pair, true))
-}
-
 /// `deqp_colbig_<name>` compiles to its reference's words.
 fn assert_matches(name: &str) {
-    let d = outcome(&format!("deqp_colbig_{name}")).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
+    let d = mali_ref::outcome(&format!("deqp_colbig_{name}"))
+        .unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
     assert!(d.is_empty(), "{name} differs from its reference:\n{}", d.join("\n"));
 }
 
 /// The contract of every `deqp_colbig_*` reference.
 #[test]
 fn contract() {
-    mali_ref::assert_contract_with("deqp_colbig_", LOWERED, &[], outcome);
+    mali_ref::assert_contract("deqp_colbig_", LOWERED, &[]);
 }
 
 /// `uniform_api.value.initial.get_uniform.nested_structs_arrays.mat4_mat2_both`.

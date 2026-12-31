@@ -57,6 +57,9 @@ const LOWERED: &[&str] = &[
      * scalar, `fadd(a, fadd(a, b))` as `ffma(a, 2.0, b)` and `a + a + a + a`
      * as `fmul(a, 4.0)` (nir_fs/fold.rs `Fs::scalar_sums`) */
     "mat_sub_const_mat3",
+    /* G4: the dead negated-literal chain is gone (glsl.rs
+     * `Tree::neg_chain`) */
+    "rnd_basic_fs75",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -69,9 +72,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("idx_tmp_vec3_dyn_dyn", TEXT_CPROD),
     ("idx_varying_vec3_dyn_static", TEXT_CPROD),
     ("idx_vecsub_vec3_direct", TEXT_CPROD),
-    /* past the negated-literal chain (glsl.rs `Tree::neg_chain`), the
-     * link's varying offsets */
-    ("rnd_basic_fs75", TEXT_VARYING_OFFSETS),
 ];
 
 /// The references only the shader NIR path (`cfg(mali_snir)`, the default
@@ -79,9 +79,6 @@ const REFUSED: &[(&str, &str)] = &[
 /// tests are ignored.
 const SNIR_LOWERED: &[&str] =
     &["fn_datatypes_mat3_vs", "idx_tmp_vec3_dyn_dyn", "idx_varying_vec3_dyn_static", "idx_vecsub_vec3_direct"];
-
-const TEXT_VARYING_OFFSETS: &str =
-    "online shaderc: a Mali link whose stages place a varying at different offsets is not lowered yet ('h')";
 
 const TEXT_CPROD: &str = "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet";
 

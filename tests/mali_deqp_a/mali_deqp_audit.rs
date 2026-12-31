@@ -426,10 +426,9 @@ fn o_fragdata_valid_dynamic_index() {
     mali_ref::assert_matches("deqp_audit_o_fragdata_valid_dynamic_index");
 }
 
-/// `dEQP-GLES2.functional.shaders.linkage.uniform_struct_vec4` (cause other): a varying computed from uniforms only, which Mesa's link moves into the fragment shader; Mesa cancels `(s+d)-d`. The words are Mesa's; the FAU words are its struct members' values, which `assert_matches` sets to 0 for this name (not in `mali_ref::STRUCT_VALUES`). `mali_deqp_structmember::structmember_uniform_struct_vec4` (mali_deqp_d) compares them with the values.
+/// `dEQP-GLES2.functional.shaders.linkage.uniform_struct_vec4` (cause other): a varying computed from uniforms only, which Mesa's link moves into the fragment shader; Mesa cancels `(s+d)-d`. The words are Mesa's; the FAU words are its struct members' values.
 /// Rebuilt from linkage.test `uniform_struct_vec4` (the vertex and fragment bodies verbatim, the output check as the ShaderLibrary writes it).
 #[test]
-#[ignore = "assert_matches zeroes the struct members' uniform values; compared with them in mali_deqp_structmember"]
 fn o_linkage_uniform_struct_vec4() {
     mali_ref::assert_matches("deqp_audit_o_linkage_uniform_struct_vec4");
 }

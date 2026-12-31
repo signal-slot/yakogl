@@ -47,19 +47,11 @@ const DIFFERS: &[&str] = &["struct_arr_dynidx"];
 /// the test comments describe.
 const SNIR_LOWERED: &[&str] = &["struct_arr_dynidx"];
 
-/// The outcome of a reference whose draw set its struct members
-/// (`--uniform-values`, not in `mali_ref::STRUCT_VALUES`): its FAU words are
-/// compared with the members' values.
-fn outcome(name: &str) -> mali_ref::Outcome {
-    let r = mali_ref::Reference::load(name);
-    mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members_but_cap(&r, &pair, true))
-}
-
 /// The contract of every `deqp_vsunif3_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
     let snir: &[&str] = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
-    mali_ref::assert_contract_with("deqp_vsunif3_", &[MATCHED, snir].concat(), DIFFERS, outcome);
+    mali_ref::assert_contract("deqp_vsunif3_", &[MATCHED, snir].concat(), DIFFERS);
 }
 
 /// On the old walks: compiles, `vs.position` differs in its FAU words alone.
@@ -75,6 +67,6 @@ fn contract() {
 )]
 fn struct_arr_dynidx() {
     let name = "deqp_vsunif3_struct_arr_dynidx";
-    let d = outcome(name).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
+    let d = mali_ref::outcome(name).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
     assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
 }

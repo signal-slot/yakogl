@@ -48,10 +48,6 @@ const MATCHED: &[&str] = &[
     "multi_nested",
 ];
 
-/// Those of [`SNIR_LOWERED`] whose test compares them as
-/// `mali_ref::assert_matches` does, so `contract` does too.
-const AS_DRAWN: &[&str] = &["random_13"];
-
 /// Mesa's words on the shader NIR path (the default build) only: the old
 /// walks refuse these pairs or compile them with other words, so their tests
 /// are ignored there.
@@ -60,27 +56,17 @@ const SNIR_LOWERED: &[&str] = &["random_13"];
 #[cfg(not(mali_snir))]
 const SNIR_LOWERED: &[&str] = &[];
 
-/// [`mali_ref::assert_matches`] of a reference whose struct members
-/// gl_ref.py set (`--uniform-values`): its FAU words are compared with the
-/// members' values (`mali_ref::differences_members`).
-fn assert_matches_members(name: &str) {
-    let r = mali_ref::Reference::load(name);
-    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
-    let d = mali_ref::differences_members(&r, &pair, true);
-    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
-}
-
 /// A struct of `mat4`, `mat2` and arrays of both; Mesa's FAU holds each
 /// leaf's words in member order (gl_ref.py set the members).
 #[test]
 fn struct_mat_array() {
-    assert_matches_members("deqp_fsunif2_struct_mat_array");
+    mali_ref::assert_matches("deqp_fsunif2_struct_mat_array");
 }
 
 /// The same members in nested structs.
 #[test]
 fn struct_mat_nested() {
-    assert_matches_members("deqp_fsunif2_struct_mat_nested");
+    mali_ref::assert_matches("deqp_fsunif2_struct_mat_nested");
 }
 
 /// `float[3]`, `ivec3[3]` and `bvec2[3]` in one program.
@@ -92,7 +78,7 @@ fn multi_basic_array() {
 /// Three nested structs of float and vec4 arrays.
 #[test]
 fn multi_nested() {
-    assert_matches_members("deqp_fsunif2_multi_nested");
+    mali_ref::assert_matches("deqp_fsunif2_multi_nested");
 }
 
 /// `uniform_api.random.13`: structs of bool, mat, sampler and arrays; every
@@ -106,11 +92,5 @@ fn random_13() {
 /// The contract of every `deqp_fsunif2_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract_with("deqp_fsunif2_", &[MATCHED, SNIR_LOWERED].concat(), &[], |name| {
-        if AS_DRAWN.contains(&name.strip_prefix("deqp_fsunif2_").unwrap_or(name)) {
-            return mali_ref::outcome(name);
-        }
-        let r = mali_ref::Reference::load(name);
-        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members(&r, &pair, true))
-    });
+    mali_ref::assert_contract("deqp_fsunif2_", &[MATCHED, SNIR_LOWERED].concat(), &[]);
 }

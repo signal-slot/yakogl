@@ -118,7 +118,7 @@ fn arr_mat_array() {
 fn arr_struct_array() {
     let r = mali_ref::Reference::load("deqp_unif2_arr_struct_array");
     let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("the pair is refused: {e}"));
-    let d = mali_ref::differences_members(&r, &pair, true);
+    let d = mali_ref::differences(&r, &pair);
     assert!(d.is_empty(), "deqp_unif2_arr_struct_array: differs from its reference:\n{}", d.join("\n"));
 }
 
@@ -130,7 +130,7 @@ fn arr_struct_array() {
 fn fs_struct_uniform() {
     let r = mali_ref::Reference::load("deqp_unif2_fs_struct_uniform");
     let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("the pair is refused: {e}"));
-    let d = mali_ref::differences_members(&r, &pair, true);
+    let d = mali_ref::differences(&r, &pair);
     assert!(d.is_empty(), "deqp_unif2_fs_struct_uniform: differs from its reference:\n{}", d.join("\n"));
 }
 
@@ -144,7 +144,7 @@ fn fs_struct_uniform() {
 fn vs_mediump_struct() {
     let r = mali_ref::Reference::load("deqp_unif2_vs_mediump_struct");
     let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("the pair is refused: {e}"));
-    let d = mali_ref::differences_members(&r, &pair, true);
+    let d = mali_ref::differences(&r, &pair);
     assert!(d.is_empty(), "deqp_unif2_vs_mediump_struct: differs from its reference:\n{}", d.join("\n"));
 }
 
@@ -195,7 +195,7 @@ fn arr_int_array() {
 fn vs_struct_uniform() {
     let r = mali_ref::Reference::load("deqp_unif2_vs_struct_uniform");
     let pair = mali_ref::compile_pair(&r.vs, &r.fs).expect("the pair compiles");
-    let d = mali_ref::differences_members(&r, &pair, true);
+    let d = mali_ref::differences(&r, &pair);
     assert!(d.is_empty(), "deqp_unif2_vs_struct_uniform: {}", d[0]);
 }
 
@@ -233,6 +233,6 @@ refused!(fs_other);
 fn contract() {
     mali_ref::assert_contract_with("deqp_unif2_", &lowered(), &[DIFFERS, DIFFERS_DYNWRITE].concat(), |name| {
         let r = mali_ref::Reference::load(name);
-        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members(&r, &pair, true))
+        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences(&r, &pair))
     });
 }

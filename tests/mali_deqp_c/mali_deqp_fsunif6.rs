@@ -65,27 +65,17 @@ const SNIR_LOWERED: &[&str] = &["mat4_div_mat4_lowp", "mat4_mul_float", "rsg_bas
 #[cfg(not(mali_snir))]
 const SNIR_LOWERED: &[&str] = &[];
 
-/// [`mali_ref::assert_matches`] of a reference whose struct members
-/// gl_ref.py set (`--uniform-values`): its FAU words are compared with the
-/// members' values (`mali_ref::differences_members`).
-fn assert_matches_members(name: &str) {
-    let r = mali_ref::Reference::load(name);
-    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
-    let d = mali_ref::differences_members(&r, &pair, true);
-    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
-}
-
 /// N1i: `initial` struct_in_array fragment/both and get_uniform: every compare `false`.
 /// Mesa ORs the words (De Morgan) and selects 0.0 or 1.0 once.
 #[test]
 fn initial_struct_in_array_fs() {
-    assert_matches_members("deqp_fsunif6_initial_struct_in_array_fs");
+    mali_ref::assert_matches("deqp_fsunif6_initial_struct_in_array_fs");
 }
 
 /// N1i: `initial` nested_structs_arrays, same.
 #[test]
 fn initial_nested_fs() {
-    assert_matches_members("deqp_fsunif6_initial_nested_fs");
+    mali_ref::assert_matches("deqp_fsunif6_initial_nested_fs");
 }
 
 /// M1: lowp mat2 + float.
@@ -130,8 +120,5 @@ fn rsg_basic_expr14() {
 /// The contract of every `deqp_fsunif6_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract_with("deqp_fsunif6_", &[MATCHED, SNIR_LOWERED].concat(), &[], |name| {
-        let r = mali_ref::Reference::load(name);
-        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members(&r, &pair, true))
-    });
+    mali_ref::assert_contract("deqp_fsunif6_", &[MATCHED, SNIR_LOWERED].concat(), &[]);
 }

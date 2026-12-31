@@ -92,9 +92,7 @@ const DIFFERS: &[&str] = &["deqp_ivtex_rand6"];
 const DIFFERS: &[&str] = &[];
 
 /// With the shader NIR path (`cfg(mali_snir)`) these compile byte-equal to
-/// Mesa's words (those of [`MEMBERS_SET`] with their struct members set, as
-/// `mali_ref::differences_members(.., true)` compares them): tests
-/// [`snir_byte_equal`] and [`snir_byte_equal_members`] pin them.
+/// Mesa's words: test [`snir_byte_equal`] pins them.
 #[cfg(mali_snir)]
 const SNIR_LOWERED: &[&str] = &[
     "deqp_intval_uniapi_mixvec",
@@ -113,12 +111,6 @@ const SNIR_LOWERED: &[&str] = &[
 ];
 #[cfg(not(mali_snir))]
 const SNIR_LOWERED: &[&str] = &[];
-
-/// Those of [`SNIR_LOWERED`] whose reference was drawn with its struct
-/// members set; [`snir_byte_equal`] compares the others as
-/// `mali_ref::differences` does.
-#[cfg(mali_snir)]
-const MEMBERS_SET: &[&str] = &["deqp_ivtex_rand3", "deqp_ivtex_rand37", "deqp_ivtex_rand72"];
 
 /// Every ignored reference with its whole `MaliError` message: the vertex
 /// shader's (`TOO_LARGE`), or the fragment shader's once the vertex shader
@@ -194,8 +186,7 @@ fn structinarr() {
 fn rand37_vertex_matches() {
     let r = mali_ref::Reference::load("deqp_ivtex_rand37");
     let pair = mali_ref::compile_pair(&r.vs, PLAIN_FS).unwrap_or_else(|e| panic!("the vertex shader is refused: {e}"));
-    let d: Vec<String> =
-        mali_ref::differences_members(&r, &pair, true).into_iter().filter(|l| !l.starts_with("fs")).collect();
+    let d: Vec<String> = mali_ref::differences(&r, &pair).into_iter().filter(|l| !l.starts_with("fs")).collect();
     assert!(d.is_empty(), "rand37's vertex shader differs from its reference:\n{}", d.join("\n"));
 }
 
@@ -270,28 +261,14 @@ fn es2_compared(r: &mali_ref::Reference, d: Vec<String>) -> Vec<String> {
     d.into_iter().filter(|d| !layered || d.starts_with("fs")).collect()
 }
 
-/// With the shader NIR path each of [`SNIR_LOWERED`] but those of
-/// [`MEMBERS_SET`] is byte-equal to Mesa's words, whole pair.
+/// With the shader NIR path each of [`SNIR_LOWERED`] is byte-equal to Mesa's words, whole pair.
 #[cfg(mali_snir)]
 #[test]
 fn snir_byte_equal() {
-    for name in SNIR_LOWERED.iter().filter(|n| !MEMBERS_SET.contains(n)) {
+    for name in SNIR_LOWERED {
         let r = mali_ref::Reference::load(name);
         let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
         let d = es2_compared(&r, mali_ref::differences_but_cap(&r, &pair));
-        assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
-    }
-}
-
-/// Those of [`MEMBERS_SET`] are byte-equal with their struct members set
-/// (`differences_members(.., true)`), whole pair.
-#[cfg(mali_snir)]
-#[test]
-fn snir_byte_equal_members() {
-    for name in MEMBERS_SET {
-        let r = mali_ref::Reference::load(name);
-        let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
-        let d = es2_compared(&r, mali_ref::differences_members(&r, &pair, true));
         assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
     }
 }

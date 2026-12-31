@@ -69,23 +69,7 @@ const MATCHED: &[&str] = &[
 /// The contract of every `deqp_vsuniarr3_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract_with("deqp_vsuniarr3_", MATCHED, &[], |name| {
-        /* drawn with its struct members set, as `r75_mix` compares it */
-        let members = name == "deqp_vsuniarr3_r75_mix";
-        let r = mali_ref::Reference::load(name);
-        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members(&r, &pair, members))
-    });
-}
-
-/// [`mali_ref::assert_matches`] of a reference whose struct members
-/// gl_ref.py set (`--uniform-values`): its FAU words are compared with the
-/// members' values, not with zeros (`mali_ref::differences_members`; the
-/// reference is not in `mali_ref::STRUCT_VALUES`).
-fn assert_matches_members(name: &str) {
-    let r = mali_ref::Reference::load(name);
-    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
-    let d = mali_ref::differences_members(&r, &pair, true);
-    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
+    mali_ref::assert_contract("deqp_vsuniarr3_", MATCHED, &[]);
 }
 
 /// `uniform mediump mat4 u_var[4]`: `u_var[1]` and `[3]` (mediump).
@@ -149,7 +133,7 @@ fn r99_mat() {
 /// three vec4 array elements; its draw set the unread struct's member.
 #[test]
 fn r75_mix() {
-    assert_matches_members("deqp_vsuniarr3_r75_mix");
+    mali_ref::assert_matches("deqp_vsuniarr3_r75_mix");
 }
 
 /// `random.99` verbatim: a bool array element beside a zero-compared mat4

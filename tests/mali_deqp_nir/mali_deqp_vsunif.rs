@@ -67,8 +67,7 @@
 //! drawn with `tools/mali/deqp_ref.sh <vert> <frag> <prefix> --instrument
 //! shim` (gl_ref.py `--uniform-values`: struct members set one by one).
 //! The struct references are compared with their members' values
-//! ([`STRUCT`]: `mali_ref::differences_members(.., true)`), as
-//! `mali_ref::STRUCT_VALUES` does for the references it lists.
+//! (`mali_ref::differences`).
 //!
 //! Plan #387 item `vsuniftype-design` (`docs/notes/mali-vsunif-lowering.md`)
 //! adds twelve references ([`DESIGN`]), taken from the 389 cases the Verdin
@@ -124,9 +123,6 @@ const DIFFERS: &[&str] = &[
     "vec_subscript",
 ];
 
-/// The references with a struct uniform, drawn with its members set.
-const STRUCT: &[&str] = &["struct_cmp", "struct_dynidx", "struct_int", "unif_struct_array"];
-
 /// The references of plan #387 item `vsuniftype-design`
 /// (`docs/notes/mali-vsunif-lowering.md`). Their state is [`contract`]'s:
 /// byte-equal ones are in [`MATCHED`], differing ones in [`DIFFERS`], and
@@ -179,7 +175,7 @@ fn reference(name: &str) -> mali_ref::Reference {
 fn differences(name: &str) -> Result<Vec<String>, String> {
     let r = reference(name);
     let pair = mali_ref::compile_pair(&r.vs, &r.fs)?;
-    Ok(mali_ref::differences_members(&r, &pair, STRUCT.contains(&name)))
+    Ok(mali_ref::differences(&r, &pair))
 }
 
 fn assert_matches(name: &str) {

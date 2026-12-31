@@ -73,14 +73,12 @@ const LOWERED: &[&str] = &[
      * lowering): a chain of checks of float struct members, the members'
      * fp32 words narrowed in pairs of Mesa's packed words and each
      * vector's checks one operation of two lanes (nir_fs.rs
-     * `pair_members16`), the `fmax` tree of `Fs::chain_tree`. Drawn with
-     * the members set (tests/mali_ref `STRUCT_VALUES`). */
+     * `pair_members16`), the `fmax` tree of `Fs::chain_tree`. */
     "nested_float_vec4_fs",
     "sia_float_vec4_fs",
     "struct_float_vec4_fs",
     "struct_mat4_mat2_fs",
-    /* Step F2C-6, uniform_api.random.50: byte-equal on both paths, compared
-     * with the members set ([`MEMBERS_SET`]). */
+    /* Step F2C-6, uniform_api.random.50: byte-equal on both paths */
     "random_50",
 ];
 
@@ -99,27 +97,6 @@ fn lowered() -> Vec<&'static str> {
         v.extend_from_slice(SNIR_LOWERED);
     }
     v
-}
-
-/// The references whose struct uniform members the draw set, compared with
-/// those values ([`mali_ref::differences_members_but_cap`]; they are not in
-/// `mali_ref::STRUCT_VALUES`, so `mali_ref::assert_matches` would compare
-/// Mesa's member values with 0).
-const MEMBERS_SET: &[&str] = &["random_47", "random_50", "random_89"];
-
-/// `mali_ref::outcome` of `name`, with the members' values for [`MEMBERS_SET`].
-fn outcome(name: &str) -> mali_ref::Outcome {
-    if !name.strip_prefix("deqp_fcf2c_").is_some_and(|n| MEMBERS_SET.contains(&n)) {
-        return mali_ref::outcome(name);
-    }
-    let r = mali_ref::Reference::load(name);
-    mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members_but_cap(&r, &pair, true))
-}
-
-/// [`MEMBERS_SET`]'s byte compare.
-fn assert_members_match(name: &str) {
-    let d = outcome(name).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
-    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
 }
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
@@ -200,20 +177,20 @@ fn random_42() {
 #[test]
 #[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn random_47() {
-    assert_members_match("deqp_fcf2c_random_47");
+    mali_ref::assert_matches("deqp_fcf2c_random_47");
 }
 
 /// F2C-6: uniform_api.random.50: `ior` chains of bool words, `.not`, two fp16 compares ANDed by `LSHIFT_AND.v2i16`.
 #[test]
 fn random_50() {
-    assert_members_match("deqp_fcf2c_random_50");
+    mali_ref::assert_matches("deqp_fcf2c_random_50");
 }
 
 /// F2C-6: uniform_api.random.89: `iand(b, inot(c))` of bool words with two fp16 compares widened by `S16_TO_S32`.
 #[test]
 #[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn random_89() {
-    assert_members_match("deqp_fcf2c_random_89");
+    mali_ref::assert_matches("deqp_fcf2c_random_89");
 }
 
 /// F2C-3: uniform_api.value.assigned.by_pointer.render.struct_in_array.float_vec4_fragment: a struct array, six links.
@@ -289,5 +266,5 @@ fn references_parse() {
 /// The contract of every `deqp_fcf2c_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract_with("deqp_fcf2c_", &lowered(), DIFFERS, outcome);
+    mali_ref::assert_contract_with("deqp_fcf2c_", &lowered(), DIFFERS, mali_ref::outcome);
 }

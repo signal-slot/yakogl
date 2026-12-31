@@ -42,7 +42,7 @@
 //! colour is its select by the mask (`Fs::chain_fold`). Each reference was
 //! drawn with every struct member set (`gl_ref.py --uniform-values`), so
 //! each is compared with the members' values
-//! (`mali_ref::differences_members`).
+//! (`mali_ref::assert_matches`).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_a mali_deqp_cf2b_chainprod::
@@ -50,36 +50,27 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 use crate::mali_ref;
 
-/// [`mali_ref::assert_matches`] of a reference whose struct members
-/// gl_ref.py set: its FAU words are compared with the members' values.
-fn assert_matches_members(name: &str) {
-    let r = mali_ref::Reference::load(name);
-    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
-    let d = mali_ref::differences_members(&r, &pair, true);
-    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
-}
-
 /// A struct of `mat4`, `mat2` and arrays of three of each; the varying the
 /// link folds to 1.0.
 #[test]
 fn array() {
-    assert_matches_members("deqp_cf2b_chainprod_array");
+    mali_ref::assert_matches("deqp_cf2b_chainprod_array");
 }
 
 /// The same members in nested structs; the varying the link folds to 1.0.
 #[test]
 fn nested() {
-    assert_matches_members("deqp_cf2b_chainprod_nested");
+    mali_ref::assert_matches("deqp_cf2b_chainprod_nested");
 }
 
 /// `array` with the vertex shader running the same checks.
 #[test]
 fn array_both() {
-    assert_matches_members("deqp_cf2b_chainprod_array_both");
+    mali_ref::assert_matches("deqp_cf2b_chainprod_array_both");
 }
 
 /// `nested` with the vertex shader running the same checks.
 #[test]
 fn nested_both() {
-    assert_matches_members("deqp_cf2b_chainprod_nested_both");
+    mali_ref::assert_matches("deqp_cf2b_chainprod_nested_both");
 }

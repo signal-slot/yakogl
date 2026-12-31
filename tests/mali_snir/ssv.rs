@@ -23,9 +23,8 @@
 //! The pin: the path gives Mesa's words in every region (the FAU words
 //! are the record's, filled after the path), and so does the product (the
 //! GL core's compile and link) with the FAU words, its struct members set
-//! as gl_ref.py sets them (`differences_members_but_cap` with
-//! `members_set`: the reference was drawn with `--uniform-values`, and
-//! tests/mali_ref `STRUCT_VALUES` does not list it).
+//! as gl_ref.py sets them (the reference was drawn with
+//! `--uniform-values`).
 //!
 //! The reference `deqp_snir_s1bcd_c_rnd29` (tools/mali/testdata/, Mesa
 //! 26.2.1's G610 drm-shim, `--uniform-values`) was drawn for

@@ -70,24 +70,10 @@ const MATCHED: &[&str] = &[
     "struct_int_ivec4",
 ];
 
-/// [`mali_ref::assert_matches`] of a reference whose struct members
-/// gl_ref.py set (`--uniform-values`): its FAU words are compared with the
-/// members' values, not with zeros (`mali_ref::differences_members`; the
-/// reference is not in `mali_ref::STRUCT_VALUES`).
-fn assert_matches_members(name: &str) {
-    let r = mali_ref::Reference::load(name);
-    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
-    let d = mali_ref::differences_members(&r, &pair, true);
-    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
-}
-
 /// The contract of every `deqp_fsunif_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract_with("deqp_fsunif_", MATCHED, &[], |name| {
-        let r = mali_ref::Reference::load(name);
-        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members(&r, &pair, true))
-    });
+    mali_ref::assert_contract("deqp_fsunif_", MATCHED, &[]);
 }
 
 /// Twelve 32-bit words, one a lane, in FAU u2..u7 (a bool is `0` or `~0`);
@@ -123,7 +109,7 @@ fn arr_mat4() {
 /// words).
 #[test]
 fn struct_int_ivec4() {
-    assert_matches_members("deqp_fsunif_struct_int_ivec4");
+    mali_ref::assert_matches("deqp_fsunif_struct_int_ivec4");
 }
 
 /// The mat4 as 16 halves in FAU u2..u5, two words a column. A column's
@@ -162,5 +148,5 @@ fn highp_mat4_add_float() {
 /// the two halves paired by `MKVEC.v2i16` before ATEST.
 #[test]
 fn struct_basic() {
-    assert_matches_members("deqp_fsunif_struct_basic");
+    mali_ref::assert_matches("deqp_fsunif_struct_basic");
 }

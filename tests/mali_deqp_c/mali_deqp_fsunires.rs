@@ -92,12 +92,6 @@ const SNIR_LOWERED: &[&str] = &[
 #[cfg(not(mali_snir))]
 const SNIR_LOWERED: &[&str] = &[];
 
-/// The references drawn with `--uniform-values` whose struct members the
-/// compare must set (`mali_ref::differences_members(.., true)`).
-/// `struct_sampler_array` was drawn with `--zero-uniforms` and is compared
-/// against every uniform word 0 (`mali_ref::differences`).
-const MEMBERS_SET: &[&str] = &["lk_struct_fo_vec4_vec3", "lk_struct_vec4_float", "struct_loop_array"];
-
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
 const FS_WORDS: &[(&str, usize)] = &[
@@ -122,22 +116,12 @@ const FS_WORDS: &[(&str, usize)] = &[
     ("vec3_mat3_mul", 20),
 ];
 
-/// The differences of a compiled pair from its reference, members compared
-/// with their values for [`MEMBERS_SET`].
-fn differences(name: &str, r: &mali_ref::Reference, pair: &mali_ref::Pair) -> Vec<String> {
-    if MEMBERS_SET.contains(&name) {
-        mali_ref::differences_members(r, pair, true)
-    } else {
-        mali_ref::differences(r, pair)
-    }
-}
-
 /// The pair compiles and is byte-equal to its reference.
 fn assert_matches(name: &str) {
     let full = format!("deqp_fsunires_{name}");
     let r = mali_ref::Reference::load(&full);
     let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{full}: the pair is refused: {e}"));
-    let d = differences(name, &r, &pair);
+    let d = mali_ref::differences(&r, &pair);
     assert!(d.is_empty(), "{full}: differs from its reference:\n{}", d.join("\n"));
 }
 
@@ -383,7 +367,6 @@ fn references_parse() {
 fn contract() {
     mali_ref::assert_contract_with("deqp_fsunires_", &[LOWERED, SNIR_LOWERED].concat(), DIFFERS, |name| {
         let r = mali_ref::Reference::load(name);
-        let short = name.strip_prefix("deqp_fsunires_").unwrap_or(name);
-        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| differences(short, &r, &pair))
+        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences(&r, &pair))
     });
 }

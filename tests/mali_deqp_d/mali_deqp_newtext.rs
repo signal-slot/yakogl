@@ -163,7 +163,7 @@ fn load(name: &str) -> mali_ref::Reference {
 /// The ES 3.0 rows pin the whole pair.
 fn differences(r: &mali_ref::Reference, pair: &mali_ref::Pair) -> Vec<String> {
     let layered = cfg!(feature = "report-es2") && r.vs.contains("textureCube");
-    let d = mali_ref::differences_members(r, pair, true);
+    let d = mali_ref::differences(r, pair);
     d.into_iter().filter(|d| !layered || d.starts_with("fs")).collect()
 }
 

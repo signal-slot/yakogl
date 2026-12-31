@@ -53,8 +53,7 @@ fn pair(n: u32) -> (String, String) {
 fn rnd2() {
     let r = mali_ref::Reference::load("deqp_vsboolchain_rnd2");
     let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("rnd2 is refused: {e}"));
-    /* drawn with its struct members set (`--uniform-values`) */
-    let d = mali_ref::differences_members(&r, &pair, true);
+    let d = mali_ref::differences(&r, &pair);
     assert!(d.is_empty(), "rnd2 differs from its reference:\n{}", d.join("\n"));
 }
 
