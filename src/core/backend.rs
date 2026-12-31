@@ -692,8 +692,10 @@ pub const fn gles_surf_name(format: u8) -> &'static str {
 /// `pbe_int_packmode`, the online compiler's packed integer output) as the
 /// one colour attachment of a draw; so does the V3D (src/v3d/state.rs
 /// `rt_format`: the TLB's typed render targets, the compiler's 32-bit TLB
-/// writes), among any attachments; the GC7000 the thirteen of 1, 2 and 4
-/// bytes a pixel (src/vivante/backend.rs `GC_INTEGER_RT_FORMATS`).
+/// writes), among any attachments; so does the GC7000UL (src/core/gpu/vivante.rs
+/// `GC_INTEGER_RT_FORMATS`), RGBA32I/UI as two 64-bit planes. Its back end
+/// (`draw_one`) still refuses an RGBA32I/UI target, or a 64-bit one beside
+/// other draw buffers, when it cannot render the draw tiled.
 pub const INTEGER_RT_FORMATS: u32 = {
     #[cfg(feature = "gpu-vivante")]
     {
