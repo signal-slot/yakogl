@@ -108,6 +108,8 @@ TEST_TREE_PATHS=(
   driver/rust/tests/gm-record                    # the GM_PAGE page session: yakogl-drivers board, yakogl-tools record
   tools/v3d/tri-shaders     # the V3D chain tests (library)
   driver/src/v3d src/osal third_party/mesa-26.2.1 # tests/v3d_glmark2_mem.rs compiles C with cc
+  include                                        # tests/v3d_osal_windows.rs: a cc -I directory; osal_query_ids.rs
+  src/core/osal                                  # tests/osal_query_ids.rs reads the Rust query ids
   tools/mali                                     # src/mali/genxml/mesa_tests.rs: gen_pack_rs.py, pack_ref.c
   src/gl/state.rs                                # tests/v3d71_limits.rs reads the GL core's limits
   tests/pvr_vertex_pds_zero.c                    # tests/pvr_vertex_pds_zero.rs builds it with cc
