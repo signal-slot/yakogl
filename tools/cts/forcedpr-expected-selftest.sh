@@ -70,6 +70,14 @@ arm b 6cb3b4878fa5673c34ccdc81e93f73ad3795f3f6d36c33261e25e9dbf778d7cd
 arm c 8a0aee698cbd38f3c83f576b7612d37374c74da63bf67f299efa0bf724794ccf # case 217's picture
 arm c 33e3d69b95ea078bae57c9f878185d8282d91a1a3f6507e540998b907ec6b137 --size 704
 arm d fd514e11cc5fd58c3c736c49b143c5a882de32051c75af05337ec397df8eacf8
+arm e 5ce1bebdff257ffb4c5cca5c72b281e3917f5bce2fb422c079e2883b72398040
+expect "arm e format" "$out" "1024x1024 x1 RGBA16UI"
+# arm e's first pixel, layer 0's: each channel's own offset in its quarter
+px=$(mktemp) || exit 1
+run --arm e --layers 1 --dump "$px" > /dev/null || fail "arm e --dump exited non-zero"
+expect "arm e layer 0" "$(od -An -tx2 --endian=little -N8 "$px")" "03f1 47d3 8bbb cfa3"
+expect "arm e clear" "$(tail -c 8 "$px" | od -An -tx2 --endian=little)" "0123 4567 89ab cdef"
+rm -f "$px"
 
 # explain: a FAIL line's pair
 e=$(run --layers 4 --explain "FAIL (600,600): got 0x89277b00 want 0xff89277b")

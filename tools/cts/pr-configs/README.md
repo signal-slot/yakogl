@@ -14,7 +14,7 @@ that every symbol a fragment sets is declared in `driver/zephyr/Kconfig`, `zephy
 `pr-session.sh --dry-run` prints for the matching options.
 `pr-session.sh --leg 217-off|217-on` builds the `gl_test-217-off/on` pair
 from these fragments (`-DEXTRA_CONF_FILE`), and `selftest.sh` checks the leg
-names exactly these files. `--leg 270-abd-on|270-c-on` does the same with
+names exactly these files. `--leg 270-abd-on|270-c-on|270-e-on|270-f-on` does the same with
 the `gl_test-270-*` fragments (gl_test case 271).
 
 | fragment | sample | what it is for | record it reproduces |
@@ -32,6 +32,8 @@ the `gl_test-270-*` fragments (gl_test case 271).
 | `gl_test-217-bgndD-on.conf` | gl_test | the placement probe D: the same with `CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT=4`, the two background triples swapped in both commands (`pds_bgnd` at 64..69, `pds_pr_bgnd` at 70..75), which is also the option's default | `tools/cts/log/2026-12-30-am62p-gltest-08ae0984-pr-217` (`pr-session.sh <name> --leg 217-bgndD-on`) |
 | `gl_test-270-abd-on.conf` | gl_test | case 271 (prvariants), arms `abd`, the knob on, cap 512, the default layers, judged `pr-verdict.py --expect pr --arms abd` | none yet (`pr-session.sh <name> --leg 270-abd-on`) |
 | `gl_test-270-c-on.conf` | gl_test | case 271, arm `c` alone at 704x704 (`CONFIG_YAKOGL_MSAA_FBO=y`), otherwise the same, `--arms c`; its own boot, because the back end keeps each arm's scratch until reboot | none yet (`pr-session.sh <name> --leg 270-c-on`) |
+| `gl_test-270-e-on.conf` | gl_test | case 271, arm `e` alone (RGBA16UI, an integer target of two dwords), the knob on, cap 512, the default layers, `--expect pr --arms e` | none yet (`pr-session.sh <name> --leg 270-e-on`) |
+| `gl_test-270-f-on.conf` | gl_test | case 271, arm `f` alone (two RGBA8 attachments, a frame without partial-render state), otherwise the same: the driver is expected to stop and name the kick, `--expect stop --arms f` | none yet (`pr-session.sh <name> --leg 270-f-on`) |
 | `glmark2-d320c8a5-off.conf` | glmark2 | d320c8a5's configuration (one kick in flight), the knob off: the stop of 2026-10-04 | image d320c8a5, docs/notes/pvr-render-pool.md "The one-kick-in-flight run: d320c8a5" (`pr-session.sh <name> --knob off --glmark2 --one-in-flight`) |
 | `glmark2-d320c8a5-on.conf` | glmark2 | d320c8a5's configuration, the knob on: the refused grow must complete, partial renders >= 1, no stop | the note's "first board measurement" step 2 (`pr-session.sh <name> --knob on --glmark2 --one-in-flight`) |
 
@@ -73,7 +75,7 @@ it, so `selftest.sh` accepts the placement and no-reserve lines only in the
 probes, and checks that each differs from `gl_test-217-on.conf` in the
 no-reserve and that one placement line.
 
-The two `gl_test-270-*` fragments are case 271's: the case was numbered 270
+The `gl_test-270-*` fragments are case 271's: the case was numbered 270
 when the legs were planned and 270 is now `uniinplace`, so the leg and
 fragment names say 270 and `CONFIG_GL_TEST_CASES` says 271. Their arms, size,
 MSAA FBO and cap lines have no `pr-session.sh` option; `selftest.sh` pins

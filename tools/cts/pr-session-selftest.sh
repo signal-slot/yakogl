@@ -125,8 +125,11 @@ for lp in control:217-on:0 bgnd0-on:217-bgnd0-on:0 bgndA-on:217-bgndA-on:1 bgndB
     fi
 done
 # the variant legs (case 271), against the committed fragments
-for arms in abd c; do
+for arms in abd c e f; do
     n=270-$arms-on
+    # arm f has no partial-render state: a knob-on leg that expects the stop
+    ex=pr
+    [ $arms != f ] || ex=stop
     f=$HERE/pr-configs/gl_test-$n.conf
     l=$(real t --leg $n) || { fail "leg $n failed"; continue; }
     lacks "$l" 'warning|is missing' "$n: fragment found"
@@ -134,7 +137,7 @@ for arms in abd c; do
     has "$l" 'cap 512,' "$n: the fragment's cap"
     has "$l" 'CONFIG_GL_TEST_CASES="271"' "$n: case"
     has "$l" "-DEXTRA_CONF_FILE=$f" "$n: fragment"
-    has "$l" "pr-verdict.py --expect pr --arms $arms .*<label>[.]log 271" "$n: verdict command"
+    has "$l" "pr-verdict.py --expect $ex --arms $arms .*<label>[.]log 271" "$n: verdict command"
     has "$l" "pr-session.sh t --leg $n" "$n: command line"
     lacks "$l" 'FORCEDPR_LAYERS|GLMARK2|secret' "$n: no layers, glmark2 or board address"
     grep -qx "CONFIG_GL_TEST_PRVARIANTS_ARMS=\"$arms\"" "$f" || fail "$n: fragment's arms are not $arms"

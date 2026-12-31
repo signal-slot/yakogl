@@ -168,6 +168,8 @@ This case (issue #2) draws case 217's layers on those targets. PowerVR only.
 | `b` | RGBA16F, 1024x1024, one sample | the same | 1 |
 | `c` | RGBA8, 1024x1024, 4 samples, resolved by `glBlitFramebuffer` | the same | 1 |
 | `d` | RGBA8, 1024x1024, one sample | three times that (at most 4093) | 2 |
+| `e` | RGBA16UI, 1024x1024, one sample; only when selected | `CONFIG_GL_TEST_FORCEDPR_LAYERS` | 1 |
+| `f` | two RGBA8 attachments, 1024x1024, one sample; only when selected, alone | the same | none: a stop is expected |
 
 Every arm has a depth buffer and depth test LESS. The rectangles are 512x512 at
 whole pixels inside the target (x = 173k mod (width - 512), y = 97k mod
@@ -195,6 +197,38 @@ arm `c`. With `MODS` and the environment of `tools/cts/pr-configs/README.md`,
 
 `CONFIG_GL_TEST_PRVARIANTS_ARMS` (default `"abcd"`) picks the arms:
 `'-DCONFIG_GL_TEST_PRVARIANTS_ARMS="c"'` runs arm `c` alone, in a fresh boot.
+Arms `e` and `f` run only when named there; both need an ES 3.0 library.
+
+**Arm `e`** checks the partial-render state of an integer target of two dwords.
+Its pixels are four 16-bit integers, each channel in its own quarter of the range
+(R below 0x4000, G from 0x4000, B from 0x8000, A from 0xc000), so the four differ
+in every pixel. They are read back with `GL_RGBA_INTEGER` and must be equal; the
+mismatch line counts the two dwords separately, as arm `b`'s does.
+
+**Arm `f`** asks what a frame without partial-render state does when it runs out of
+parameter memory. The back end makes no such state for two colour attachments, so
+the kick carries no 3D_PR and the expected outcome is the driver's 10 s stop, with
+a line that names the kick (`render: kick N, the oldest that did not complete, has
+no partial-render state (2 colour store(s); several colour attachments): it queued
+no 3D_PR`). The missing state does not leave the sweep out here. Attachment 0 has
+case 217's colours, attachment 1 their complements in R, G and B. The verdict is one
+of:
+
+| arm `f`'s verdict | meaning |
+|---|---|
+| `STOPPED` | the driver stopped: the expected outcome |
+| `COMPLETED with right pixels` | memory ran out, the kick completed, both attachments are right |
+| `COMPLETED with wrong pixels` | the same, and an attachment differs: colour was lost without a stop |
+| `NOT EXERCISED` | no step ran out of memory |
+| `FAIL ...` | a fence timeout, a GPU recovery or a GL error, as below, or `FAIL pixels`: wrong before memory ran out |
+
+None of them is a `PASS`, so the case itself reports a failure, and
+`tools/cts/pr-verdict.py --expect stop --arms f` judges the log. The stop leaves the
+driver unusable: `"f"` must be the whole selection (the case refuses it beside
+another letter) and case 271 the image's only case.
+
+`tools/cts/pr-session.sh <name> --leg 270-e-on` and `--leg 270-f-on` build, run and
+judge the two arms, each in a boot of its own.
 
 **Arm `c` and GPU memory.** At 1024x1024 the arm needs about 57 MiB: 4 for the
 colour, 16 each for the sample store, the depth and the scratch, 4 for the
@@ -216,6 +250,8 @@ gl_test: prvariants: arm A: the kick got no partial-render state (no SPM scratch
 gl_test: prvariants: arm A: step S: N layers: <outcome>
 gl_test: prvariants: arm A: D of T pixels differ; first at (x,y) from the bottom left: got 0x........ want 0x........
 gl_test: prvariants: arm b: D of T pixels differ (dword 0, RG: E; dword 1, BA: F); first at (x,y) from the bottom left: got 0x........ 0x........ want 0x........ 0x........
+gl_test: prvariants: arm e: (as arm b)
+gl_test: prvariants: arm f: attachment I: D of T pixels differ; first at (x,y) from the bottom left: got 0x........ want 0x........
 gl_test: prvariants: arm A (<target>): <verdict>: N layers (S steps): requests R (served V, refused F), notices O, stop C, partial renders P (want W or more), GPU recoveries H
 gl_test: prvariants: arm A (<target>): NOT SUPPORTED: <reason>
 gl_test: prvariants: arm A (<target>): not run: <reason>
@@ -225,7 +261,8 @@ gl_test: prvariants: P of S selected arms passed (arms "abcd")
 The numbers mean what they mean in case 217's line, counted for this arm alone
 (from after its first one-layer kick); `partial renders` is taken before the
 read-back. Arm `b`'s words are the pixel's two dwords, a half in each 16 bits, R
-and B in the low ones. `<verdict>` is the first that applies:
+and B in the low ones; arm `e`'s are the same with a 16-bit integer in each half.
+`<verdict>` is the first that applies (arm `f`: the table above):
 
 | verdict | meaning |
 |---|---|
@@ -236,15 +273,16 @@ and B in the low ones. `<verdict>` is the first that applies:
 | `NOT EXERCISED` | fewer partial renders than the arm wants |
 | `PASS` | none of the above |
 
-`NOT SUPPORTED` (an ES 2.0 library, or `GL_MAX_SAMPLES` below 4) is not a pass. The
+`NOT SUPPORTED` (an ES 2.0 library, `GL_MAX_SAMPLES` below 4, or a program of arm
+`e` or `f` that does not link) is not a pass. The
 arms after a stop, a timeout or a recovery are named `not run`; so is an arm that
 would start more than 80 s into the case, because the image feeds the board's
 watchdog for 150 s only. The case returns success only when every selected arm
 passed. With the partial-render knob off the first arm ends in `FAIL stopped`,
 by design, so it is **not in the default list**.
 
-`tools/cts/forcedpr-expected.py --arm a|b|c|d [--layers N] [--size S]` computes an
-arm's expected image on the host.
+`tools/cts/forcedpr-expected.py --arm a|b|c|d|e [--layers N] [--size S]` computes
+an arm's expected image on the host.
 
 ## Case 220 (`lodtime`): a 1:1 quad, LINEAR against LINEAR_MIPMAP_LINEAR
 

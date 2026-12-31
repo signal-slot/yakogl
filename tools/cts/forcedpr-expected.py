@@ -17,7 +17,7 @@ up from it by a quarter a step, so --layers names any step it may end at.
   forcedpr-expected.py [--layers N]       sha256, histogram, checks
   forcedpr-expected.py --pixel X Y        the covering layers at a pixel
   forcedpr-expected.py --dump FILE        the RGBA bytes (bottom row first)
-  forcedpr-expected.py --arm a|b|c|d [--layers N] [--size S] [--dump FILE]
+  forcedpr-expected.py --arm a|b|c|d|e [--layers N] [--size S] [--dump FILE]
                                           case 271 (prvariants)'s image of an arm
   forcedpr-expected.py --explain TEXT     TEXT holds 'got 0x%08x want 0x%08x'
                                           and optionally '(x,y)' (the FAIL line)
@@ -34,7 +34,12 @@ CONFIG_GL_TEST_PRVARIANTS_MSAA_SIZE), d RGBA8 1024x1024 with three times the
 layers. Arm b's pixel is four halves, R G B A from the low address: R = 1 +
 r/1024, G = 2 (1 + g/1024), B = 4 (1 + b/1024), A = (1 + a/1024) / 2, with r, g,
 b, a = 53k+17, 97k+101, 193k+7, 389k+11 mod 1024, over the clear (0.375, 0.1875,
-0.09375, 0.75).
+0.09375, 0.75). Arm e is RGBA16UI 1024x1024: four 16-bit integers, R G B A from
+the low address, channel c (0 to 3) in [16384 c, 16384 (c + 1)): the offsets
+there are 5003k+1009, 7001k+2003, 9001k+3003, 11003k+4003 mod 16384, over the
+clear (0x0123, 0x4567, 0x89ab, 0xcdef). Arm f (two RGBA8 attachments) has no
+entry: attachment 0 is case 217's picture and attachment 1 its complement in R,
+G and B (the clear is the same in both).
 
 Exit status: 0, or 1 when a check fails (coverage, ranks, depth order).
 """
@@ -160,12 +165,13 @@ def report(n):
     return fail
 
 
-# case 271: width, height, samples, half floats, default layers
+# case 271: width, height, samples, format, default layers
 ARMS = {
-    "a": (800, 600, 1, False, DEFAULT_LAYERS),
-    "b": (1024, 1024, 1, True, DEFAULT_LAYERS),
-    "c": (1024, 1024, 4, False, DEFAULT_LAYERS),
-    "d": (1024, 1024, 1, False, 3 * DEFAULT_LAYERS),
+    "a": (800, 600, 1, "RGBA8", DEFAULT_LAYERS),
+    "b": (1024, 1024, 1, "RGBA16F", DEFAULT_LAYERS),
+    "c": (1024, 1024, 4, "RGBA8", DEFAULT_LAYERS),
+    "d": (1024, 1024, 1, "RGBA8", 3 * DEFAULT_LAYERS),
+    "e": (1024, 1024, 1, "RGBA16UI", DEFAULT_LAYERS),
 }
 
 
@@ -175,6 +181,21 @@ def half_pixel(k):
         return struct.pack("<4e", 0.375, 0.1875, 0.09375, 0.75)
     m = [((a * k + b) % 1024) / 1024 for a, b in ((53, 17), (97, 101), (193, 7), (389, 11))]
     return struct.pack("<4e", 1 + m[0], 2 * (1 + m[1]), 4 * (1 + m[2]), (1 + m[3]) / 2)
+
+
+def uint_pixel(k):
+    """Arm e's pixel: four 16-bit integers, each in its channel's quarter."""
+    if k is None:
+        return struct.pack("<4H", 0x0123, 0x4567, 0x89AB, 0xCDEF)
+    line = ((5003, 1009), (7001, 2003), (9001, 3003), (11003, 4003))
+    return struct.pack("<4H", *(16384 * c + (a * k + b) % 16384 for c, (a, b) in enumerate(line)))
+
+
+def rgba8_pixel(k):
+    return struct.pack("<I", CLEAR if k is None else rgba(k))
+
+
+PIXEL = {"RGBA8": rgba8_pixel, "RGBA16F": half_pixel, "RGBA16UI": uint_pixel}
 
 
 def arm_edges(n, size, step):
@@ -190,12 +211,12 @@ def arm_edges(n, size, step):
 
 
 def arm_report(arm, n, size, dump):
-    w, h, samples, half, layers = ARMS[arm]
+    w, h, samples, form, layers = ARMS[arm]
     n = layers if n is None else n
     if size is not None:
         w = h = size
     order = sorted(range(n), key=rank, reverse=True)  # least rank painted last
-    pix = {k: half_pixel(k) if half else struct.pack("<I", CLEAR if k is None else rgba(k)) for k in [None, *range(n)]}
+    pix = {k: PIXEL[form](k) for k in [None, *range(n)]}
     sha, hist, data = hashlib.sha256(), {}, []
     for y in range(h):
         row = [None] * w
@@ -214,7 +235,7 @@ def arm_report(arm, n, size, dump):
         with open(dump, "wb") as f:
             f.write(b"".join(data))
     clear = hist.pop(None, 0)
-    print("forcedpr-expected: arm %s: %d layers, %dx%d x%d %s" % (arm, n, w, h, samples, "RGBA16F" if half else "RGBA8"))
+    print("forcedpr-expected: arm %s: %d layers, %dx%d x%d %s" % (arm, n, w, h, samples, form))
     print("sha256 %s" % sha.hexdigest())
     print("clear (no layer): %d pixels; %d layers win a pixel, the last of them layer %d" % (clear, len(hist), max(hist)))
     # a sample is at least 1/8 pixel from a whole-pixel edge (4x), so an edge
