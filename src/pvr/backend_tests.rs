@@ -100,6 +100,13 @@ struct GenLog {
     /// (`PvrPdsRenderDmaInfo::addr_dw`); without it `dma_kicks` holds each
     /// draw's kicks.
     patchable_dma: bool,
+    /// The same for the three state blocks that carry a PDS data offset
+    /// (`PvrOffsetWord`): the back end keeps the last draw's words, and the
+    /// fakes' words then cover every input ([`digest`]). Without it each
+    /// draw builds its own, and `ppp` holds each draw's state.
+    patchable_state: bool,
+    /// State blocks built: PPP, terminate, PDS state, VDM state.
+    state_builds: [u32; 4],
     /// Each PDS state block's vertex common-store DMA program (data, code)
     /// offsets, and each PPP block's fragment one.
     vs_dma_pds: Vec<(u32, u32)>,
@@ -111,6 +118,17 @@ static GEN: Mutex<Option<GenLog>> = Mutex::new(None);
 fn with_gen<R>(f: impl FnOnce(&mut GenLog) -> R) -> R {
     let mut g = GEN.lock().unwrap_or_else(|e| e.into_inner());
     f(g.get_or_insert_with(GenLog::default))
+}
+
+/// The one word a fake packs a block's inputs into while
+/// `GenLog::patchable_state` is set (FNV-1a over `words`), and the place of
+/// its data offset word named to the back end.
+fn digest(words: &[u32], data_word: Option<NonNull<PvrOffsetWord>>, dw: u32) -> u32 {
+    if let Some(mut p) = data_word {
+        // SAFETY: the backend's own record, alive for the call.
+        *unsafe { p.as_mut() } = PvrOffsetWord { dw, mask: !15 };
+    }
+    words.iter().fold(0x811c_9dc5, |h, w| (h ^ w).wrapping_mul(0x0100_0193))
 }
 
 const PPP_WORDS: u32 = 12;
@@ -142,7 +160,7 @@ unsafe extern "C" fn pvr_ppp_build_block(
         return PVR_VDM_FIELD_REFUSED;
     }
     let (fi, st) = unsafe { (*input, *st) };
-    let w = [
+    let mut w = [
         0x5050_5000,
         st.objtype,
         st.depth_cmp,
@@ -156,6 +174,25 @@ unsafe extern "C" fn pvr_ppp_build_block(
         fi.pixel_program_code_offset,
         0,
     ];
+    if with_gen(|g| {
+        g.state_builds[0] += 1;
+        g.patchable_state
+    }) {
+        // SAFETY: PvrPppState is 4-byte integers without padding.
+        let words = unsafe { &*(&st as *const PvrPppState).cast::<[u32; PPP_STATE_DWORDS]>() };
+        let frag = [
+            fi.pixel_program_code_offset,
+            fi.texture_program_code_offset,
+            fi.texture_program_data_size_bytes,
+            fi.texture_program_temps,
+            fi.shared_reg_count,
+            fi.isp_userpass,
+            fi.passtype as u32,
+            fi.varying_program_code_offset,
+        ];
+        w[0] = digest(&[words, &frag[..]].concat(), fi.data_word, 11);
+        w[11] = fi.texture_program_data_offset;
+    }
     unsafe {
         core::ptr::copy_nonoverlapping(w.as_ptr(), out, w.len());
         *out_count = PPP_WORDS;
@@ -188,6 +225,7 @@ unsafe extern "C" fn pvr_ppp_build_terminate_block(
         }
         return PVR_VDM_FIELD_REFUSED;
     }
+    with_gen(|g| g.state_builds[1] += 1);
     unsafe { core::ptr::copy_nonoverlapping([0x7E7E_0000, width, height].as_ptr(), out, 3) };
     3
 }
@@ -236,8 +274,19 @@ unsafe extern "C" fn pvr_vdm_emit_pds_state(
     _why: *mut PvrVdmFieldRefusal,
 ) -> i32 {
     let ps = unsafe { *ps };
-    with_gen(|g| g.vs_dma_pds.push((ps.pds_data_offset, ps.pds_code_offset)));
-    unsafe { core::ptr::copy_nonoverlapping([W_PDS_STATE, ps.pds_data_offset, ps.pds_code_offset].as_ptr(), dw, 3) };
+    with_gen(|g| {
+        g.state_builds[2] += 1;
+        g.vs_dma_pds.push((ps.pds_data_offset, ps.pds_code_offset));
+    });
+    let mut w = [W_PDS_STATE, ps.pds_data_offset, ps.pds_code_offset];
+    if with_gen(|g| g.patchable_state) {
+        w[2] = digest(
+            &[ps.pds_code_offset, ps.pds_data_size_bytes, ps.pds_temps, ps.usc_common_size_bytes],
+            ps.data_word,
+            1,
+        );
+    }
+    unsafe { core::ptr::copy_nonoverlapping(w.as_ptr(), dw, 3) };
     3
 }
 
@@ -260,8 +309,26 @@ unsafe extern "C" fn pvr_vdm_emit_vdm_state(
         return PVR_VDM_FIELD_REFUSED;
     }
     let v = unsafe { *vs };
-    with_gen(|g| g.vtx_pds.push((v.vs_pds_data_offset, v.vs_pds_code_offset)));
-    let w = [W_VDM_STATE, v.vs_pds_data_offset, v.vs_pds_code_offset, v.vs_output_size_bytes, v.vs_input_size_bytes];
+    with_gen(|g| {
+        g.state_builds[3] += 1;
+        g.vtx_pds.push((v.vs_pds_data_offset, v.vs_pds_code_offset));
+    });
+    let mut w =
+        [W_VDM_STATE, v.vs_pds_data_offset, v.vs_pds_code_offset, v.vs_output_size_bytes, v.vs_input_size_bytes];
+    if with_gen(|g| g.patchable_state) {
+        w[2] = digest(
+            &[
+                v.vs_pds_code_offset,
+                v.vs_pds_data_size_bytes,
+                v.vs_pds_temps,
+                v.vs_output_size_bytes,
+                v.vs_input_size_bytes,
+                v.flatshade_control,
+            ],
+            v.data_word,
+            1,
+        );
+    }
     unsafe { core::ptr::copy_nonoverlapping(w.as_ptr(), dw, 5) };
     5
 }
@@ -6731,6 +6798,7 @@ fn run_pds_generator(main_c: &str) -> String {
         .args(dirs.iter().map(|d| format!("-I{root}/{d}")))
         .arg(format!("{root}/tests/{main_c}"))
         .arg(format!("{root}/driver/src/pvr_pds_render_gen.c"))
+        .arg(format!("{root}/driver/src/pvr_vdm_ppp_gen.c"))
         .arg(format!("{root}/driver/compat/pvr_mesa_pds.c"))
         .arg("-o")
         .arg(&exe)
@@ -6987,6 +7055,291 @@ fn a_patched_dma_program_equals_a_fresh_one() {
     for n in 1..=DMA_KICKS {
         for k in 0..n {
             assert!((1..=0xfff).all(|d| seen.contains(&(n, k, d))), "{n} kicks, kick {k}");
+        }
+    }
+}
+
+/// Draws that change one input of the state words at a time, then go back:
+/// (what changes, the draw). `values` is 16 uniform dwords a draw.
+fn state_word_draws(rig: &Rig, shaders: &'static [ShcShader], values: &'static [[u32; 16]]) -> Vec<(String, GlesDraw)> {
+    let [vs, vs_out, vs_flat, vs_short, fs, fs_w, fs_z, fs_discard, fs_short, fs_vary] = shaders else {
+        unreachable!("state_word_shaders")
+    };
+    let mut base = rig.draw(3);
+    (base.vs, base.fs) = (vs, fs);
+    (base.vs_uniform_dwords, base.fs_uniform_dwords) = (8, 12);
+    (base.depth_test, base.depth_write, base.depth_func) = (true, true, GLES_CMP_LEQUAL);
+    base.do_clear = false;
+    let mut stencil = base;
+    stencil.stencil = true;
+    (stencil.stencil_func, stencil.stencil_back_func) = (GLES_CMP_LESS, GLES_CMP_LESS);
+    (stencil.stencil_cmp_mask, stencil.stencil_back_cmp_mask) = (0xf0, 0xf0);
+    let mut lines = base;
+    lines.prim = GLES_PRIM_LINES;
+    let mut bias = base;
+    bias.polygon_offset = true;
+    let mut scissor = base;
+    scissor.scissor = true;
+    scissor.scissor_rect = [0, 0, 32, 32];
+
+    type Change = (&'static str, GlesDraw, fn(&mut GlesDraw));
+    let changes: &[Change] = &[
+        ("primitive", base, |d| d.prim = GLES_PRIM_POINTS),
+        ("line width", lines, |d| d.line_width = 3.0),
+        ("depth test", base, |d| d.depth_test = false),
+        ("depth function", base, |d| d.depth_func = GLES_CMP_GREATER),
+        ("depth write", base, |d| d.depth_write = false),
+        ("colour write", base, |d| d.color_write = false),
+        ("blend", base, |d| d.blend = true),
+        ("stencil function", stencil, |d| d.stencil_func = GLES_CMP_GREATER),
+        ("stencil reference", stencil, |d| d.stencil_ref = 9),
+        ("stencil compare mask", stencil, |d| d.stencil_cmp_mask = 1),
+        ("stencil write mask", stencil, |d| d.stencil_write_mask = 3),
+        ("stencil fail", stencil, |d| d.stencil_sfail = 1),
+        ("stencil depth fail", stencil, |d| d.stencil_dpfail = 2),
+        ("stencil pass", stencil, |d| d.stencil_dppass = 3),
+        ("back stencil function", stencil, |d| d.stencil_back_func = GLES_CMP_GREATER),
+        ("back stencil reference", stencil, |d| d.stencil_back_ref = 9),
+        ("back stencil compare mask", stencil, |d| d.stencil_back_cmp_mask = 1),
+        ("back stencil write mask", stencil, |d| d.stencil_back_write_mask = 3),
+        ("back stencil fail", stencil, |d| d.stencil_back_sfail = 1),
+        ("back stencil depth fail", stencil, |d| d.stencil_back_dpfail = 2),
+        ("back stencil pass", stencil, |d| d.stencil_back_dppass = 3),
+        ("depth bias units", bias, |d| d.polygon_offset_units = 2.0),
+        ("depth bias units of -0", bias, |d| d.polygon_offset_units = -0.0),
+        ("scissor box", scissor, |d| d.scissor_rect = [0, 0, 33, 32]),
+        ("viewport", base, |d| d.viewport = [0, 0, 32, 64]),
+        ("depth range", base, |d| d.depth_range = [0.0, 0.5]),
+        /* -0 and 0 are equal floats and other words */
+        ("depth range of -0", base, |d| d.depth_range = [-0.0, -0.0]),
+        ("depth range of 0", base, |d| d.depth_range = [0.0, 0.0]),
+        ("cull", base, |d| d.cull = GLES_CULL_CW),
+        ("y flip", base, |d| d.flip_y = true),
+        ("index count", base, |d| d.index_count = 6),
+        ("instances", base, |d| d.instance_count = 4),
+        ("vertex buffer", base, |d| d.attribs[0].buffer_gpu += 0x100),
+        ("vertex stride", base, |d| d.attribs[0].stride = 32),
+        ("vertex register", base, |d| d.attribs[0].vi_reg = 4),
+        ("vertex program", base, |d| d.vs_usc_gpu += 0x40),
+        ("fragment program", base, |d| d.fs_usc_gpu += 0x40),
+    ];
+    let mut draws = vec![("the first draw".to_string(), GlesDraw { do_clear: true, ..base })];
+    let mut add = |what: &str, d: GlesDraw| {
+        draws.push((what.to_string(), d));
+    };
+    for (what, from, change) in changes {
+        let mut to = *from;
+        change(&mut to);
+        add(&format!("before: {what}"), *from);
+        add(what, to);
+        add(&format!("the same again: {what}"), to);
+    }
+    for (what, sh) in [("outputs", vs_out), ("a flat output", vs_flat)] {
+        add("before", base);
+        add(what, GlesDraw { vs: sh, ..base });
+    }
+    add("before", base);
+    add("vertex uniforms", GlesDraw { vs: vs_short, vs_uniform_dwords: 4, ..base });
+    add("before", base);
+    add("no vertex uniforms", GlesDraw { vs: &*rig.fvs, vs_uniform_dwords: 0, ..base });
+    for (what, sh) in [("1/w", fs_w), ("z", fs_z), ("discard", fs_discard), ("varyings", fs_vary)] {
+        add("before", base);
+        add(what, GlesDraw { fs: sh, ..base });
+    }
+    add("before", base);
+    add("fragment uniforms", GlesDraw { fs: fs_short, fs_uniform_dwords: 4, ..base });
+    add("before", base);
+    add("no fragment uniforms", GlesDraw { fs: &*rig.ffs, fs_uniform_dwords: 0, ..base });
+    /* another target: the frame ends and the next one starts */
+    add("target size", GlesDraw { target_w: 128, target_gpu: base.target_gpu + 0x10_0000, do_clear: true, ..base });
+    add("back to the first target", GlesDraw { do_clear: true, ..base });
+    add("the same again", base);
+    for (i, (_, d)) in draws.iter_mut().enumerate() {
+        (d.vs_uniform_cpu, d.fs_uniform_cpu) = (values[i].as_ptr().cast(), values[i].as_ptr().cast());
+    }
+    draws
+}
+
+/// The programs of [`state_word_draws`], in the order it names them.
+fn state_word_shaders() -> &'static [ShcShader] {
+    let mut vs = ShcShader::ZERO;
+    (vs.meta_off, vs.vs_psize_off) = (SHC_NO_META, SHC_NO_PSIZE);
+    (vs.vs_output_size, vs.temps, vs.uniform_dwords) = (8, 2, 8);
+    let mut fs = ShcShader::ZERO;
+    (fs.meta_off, fs.num_outputs, fs.temps, fs.uniform_dwords) = (SHC_NO_META, 1, 3, 12);
+    let (mut vs_out, mut vs_flat, mut vs_short) = (vs, vs, vs);
+    vs_out.vs_output_size = 9;
+    vs_flat.num_varyings = 1;
+    (vs_flat.varyings[0].components, vs_flat.varyings[0].interp) = (4, 2);
+    vs_short.uniform_dwords = 4;
+    let (mut fs_w, mut fs_z, mut fs_discard, mut fs_short, mut fs_vary) = (fs, fs, fs, fs, fs);
+    fs_w.uses_w = 1;
+    fs_z.uses_z = 1;
+    fs_discard.uses_discard = 1;
+    fs_short.uniform_dwords = 4;
+    fs_vary.num_varyings = 1;
+    (fs_vary.varyings[0].components, fs_vary.varyings[0].vtxout_off) = (4, 4);
+    Box::leak(Box::new([vs, vs_out, vs_flat, vs_short, fs, fs_w, fs_z, fs_discard, fs_short, fs_vary]))
+}
+
+/// The words each draw adds: its VDM stream, and the PPP and terminate
+/// blocks it points at.
+type StateWords = Vec<(String, Vec<u32>, Vec<u32>)>;
+
+/// Draw the sequence on a fresh rig with the kept words on or off; also the
+/// blocks built (PPP, terminate, PDS state, VDM state).
+fn state_words(kept: bool) -> (StateWords, [u32; 4], usize) {
+    let rig = Rig::new();
+    with_gen(|g| (g.patchable_dma, g.patchable_vertex, g.patchable_state) = (true, true, true));
+    let values: &'static [[u32; 16]] =
+        Box::leak((0..200u32).map(|i| core::array::from_fn(|k| i << 8 | k as u32)).collect::<Vec<_>>().into());
+    let draws = state_word_draws(&rig, state_word_shaders(), values);
+    let (mut out, n) = (Vec::new(), draws.len());
+    for (what, d) in draws {
+        if !kept {
+            /* only these: `pvr_backend_set_pds_once` would move the PDS
+             * programs too */
+            rig.b().kept = KeptState::ZERO;
+        }
+        let before = rig.b().vdm_dw;
+        assert_eq!(draw(&d), 0, "{what}");
+        let b = rig.b();
+        let from = if b.vdm_dw > before && !d.do_clear { before } else { 0 };
+        let stream = (from..b.vdm_dw).map(|i| rig.gpu_u32(b.vdm.gpu + 4 * u64::from(i))).collect();
+        let ppp = b.term_gpu - 4 * u64::from(PPP_WORDS);
+        out.push((what, stream, (0..PPP_WORDS + 3).map(|i| rig.gpu_u32(ppp + 4 * u64::from(i))).collect()));
+    }
+    (out, with_gen(|g| g.state_builds), n)
+}
+
+/// A sequence of draws that changes each input of the state words in turn
+/// (state, programs, uniforms, buffers, the target) records the same VDM
+/// stream and the same PPP and terminate blocks with the last draw's words
+/// kept as with every block built for its draw; and the words are kept.
+///
+/// The fakes digest every argument. An input that only moves together with
+/// another here is `every_input_of_a_state_block_is_in_its_key`'s to notice.
+///
+/// Revert check: leave the patch out of `KeptWords::copy_to` and a draw's
+/// words differ.
+#[test]
+fn the_kept_state_words_are_the_built_ones_whatever_a_draw_changes() {
+    let (on, built, n) = state_words(true);
+    let (off, all, _) = state_words(false);
+    for (a, b) in on.iter().zip(&off) {
+        assert_eq!(a, b);
+    }
+    let n = n as u32;
+    assert!(all.iter().all(|&c| c >= n - 1), "without them, one of each a draw: {all:?}");
+    assert!(built.iter().zip(&all).all(|(k, a)| k < a), "kept: {built:?} of {all:?}");
+    /* three draws a change, the third equal to the second */
+    assert!(built[0] <= all[0] - 37 && built[1] <= 8 && built[2] <= 12 && built[3] <= 20, "{built:?} of {all:?}");
+}
+
+/// Every input a builder reads is in its block's key: each field of its
+/// arguments changed alone gives another key, except the PDS data offset,
+/// which is patched. The kept words are then not used.
+#[test]
+fn every_input_of_a_state_block_is_in_its_key() {
+    /* the arguments as words: 4-byte fields (passtype is a byte of its own
+     * word), the offset at `data`, the out pointer behind them left alone */
+    fn changed<T: Copy, const K: usize>(zero: T, words: usize, data: Option<usize>, key: impl Fn(&T) -> [u32; K]) {
+        let same = key(&zero);
+        for w in 0..words {
+            let mut v = zero;
+            // SAFETY: word `w` is one of T's 4-byte integers.
+            unsafe { (&mut v as *mut T).cast::<u8>().add(4 * w).write(1) };
+            assert_eq!(key(&v) == same, data == Some(w), "{} word {w}", core::any::type_name::<T>());
+        }
+    }
+    let (fi, st) = (PvrPppFragInputs::ZERO, PvrPppState::ZERO);
+    changed(fi, 9, Some(2), |f| ppp_key(f, &st));
+    changed(st, PPP_STATE_DWORDS, None, |s| ppp_key(&fi, s));
+    changed(PvrVdmPdsState::default(), 5, Some(0), pds_state_key);
+    changed(PvrVdmVsState::default(), 7, Some(0), vdm_state_key);
+
+    let at = PvrOffsetWord { dw: 1, mask: !15 };
+    let (mut kept, mut out) = (KeptWords::<2, 3>::ZERO, [0u32; 3]);
+    assert_eq!(kept.copy_to(&[0, 0], 0, &mut out), None, "nothing kept");
+    kept.keep(&[5, 6], &[1, 0x120, 3], at);
+    assert_eq!(kept.copy_to(&[5, 6], 0x340, &mut out), Some(3));
+    assert_eq!(out, [1, 0x340, 3]);
+    assert_eq!(kept.copy_to(&[5, 7], 0x340, &mut out), None);
+    assert_eq!(kept.copy_to(&[5, 6], 0x348, &mut out), None, "an offset the builder refuses");
+}
+
+/// A failed draw forgets the kept words, and a new frame starts without
+/// them; a field refused after kept words were used still refuses its draw
+/// and leaves the frame alone.
+#[test]
+fn a_failed_draw_and_a_new_frame_forget_the_kept_state_words() {
+    let rig = Rig::new();
+    with_gen(|g| g.patchable_state = true);
+    let d = rig.draw(3);
+    let more = GlesDraw { do_clear: false, ..d };
+    let builds = || with_gen(|g| g.state_builds);
+    assert_eq!(draw(&d), 0);
+    let first = builds();
+    assert_eq!(draw(&more), 0);
+    assert_eq!(builds(), first, "the same inputs: kept");
+
+    let frame = || {
+        let b = rig.b();
+        (b.pds.bump, b.gen.bump, b.ndraws, b.vdm_dw, b.term_gpu)
+    };
+    let before = frame();
+    let mut other = more;
+    other.depth_test = true;
+    with_gen(|g| g.refuse_ppp_block = true);
+    assert_eq!(draw(&other), -E2BIG);
+    with_gen(|g| g.refuse_ppp_block = false);
+    assert_eq!(frame(), before);
+    assert_eq!(rig.b().kept.ppp.n + rig.b().kept.term.n + rig.b().kept.vdm.n, 0, "forgotten");
+    /* the last block of the draw refused, after the others were kept */
+    with_gen(|g| g.refuse_index_list = true);
+    assert_eq!(draw(&more), -E2BIG);
+    with_gen(|g| g.refuse_index_list = false);
+    assert_eq!(frame(), before);
+    assert_eq!(rig.b().kept.ppp.n + rig.b().kept.term.n + rig.b().kept.vdm.n, 0, "forgotten");
+    assert!(rig.kicks().is_empty(), "a refusal submits nothing");
+    assert_eq!(draw(&more), 0);
+
+    let before = builds();
+    assert_eq!(pvr_backend_flush(), 0);
+    assert_eq!(draw(&d), 0);
+    let after = builds();
+    assert!(after[0] > before[0] && after[1] > before[1] && after[3] > before[3], "{before:?} {after:?}");
+}
+
+/// The real builders' words (tests/pvr_state_words_patch.c, built here with
+/// the driver's C and Mesa's csbgen): the block built for one PDS data
+/// offset, kept and patched to another, equals the block built for that
+/// one, for each bit of the offset and with the optional PPP words present
+/// or not.
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[test]
+fn a_patched_state_block_equals_a_fresh_one() {
+    let text = run_pds_generator("pvr_state_words_patch.c");
+    let mut seen = std::collections::BTreeSet::new();
+    for line in text.lines() {
+        let mut f = line.split(' ');
+        let mut next = || f.next().unwrap_or_else(|| panic!("{line}"));
+        let block = next();
+        let hex = |s: &str| u32::from_str_radix(s, 16).unwrap();
+        let (dw, mask, to) = (hex(next()), hex(next()), hex(next()));
+        let words = |s: &str| -> Vec<u32> { s.split(',').map(hex).collect() };
+        let (kept_words, fresh) = (words(next()), words(next()));
+        assert_eq!(mask, !15, "a 16-byte aligned 32-bit offset: {line}");
+        let mut kept = KeptWords::<1, { PVR_PPP_BLOCK_MAX_DWORDS as usize }>::ZERO;
+        kept.keep(&[0], &kept_words, PvrOffsetWord { dw, mask });
+        let mut out = [0u32; PVR_PPP_BLOCK_MAX_DWORDS as usize];
+        assert_eq!(kept.copy_to(&[0], to, &mut out), Some(fresh.len()), "{line}");
+        assert_eq!(out[..fresh.len()], fresh, "{line}");
+        seen.insert((block.to_string(), fresh.len(), to));
+    }
+    for bit in 4..32 {
+        for (block, n) in [("ppp", 19), ("ppp", 20), ("ppp", 25), ("ppp", 28), ("pds", 3), ("vdm", 5)] {
+            assert!(seen.contains(&(block.to_string(), n, 1 << bit)), "{block} of {n} dwords, bit {bit}");
         }
     }
 }

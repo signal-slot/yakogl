@@ -79,6 +79,7 @@
 
 use core::ffi::{c_char, c_int, c_void};
 use core::mem::size_of;
+use core::ptr::NonNull;
 
 use super::csbgen as csb;
 use super::ffi::*;
@@ -724,6 +725,130 @@ enum DmaFail {
     Refused,
     /// The arena's answer ([`pds_put`]).
     Put(i32),
+}
+
+/// The packed words of one block as the last draw had them, by every input
+/// of its builder but the PDS data offset: that one moves with every draw and
+/// is set in the one word the builder says holds it ([`PvrOffsetWord`]). The
+/// words are a function of the key and the offset alone. `n` 0: nothing kept.
+#[derive(Clone, Copy)]
+struct KeptWords<const K: usize, const N: usize> {
+    n: usize,
+    key: [u32; K],
+    words: [u32; N],
+    at: PvrOffsetWord,
+}
+
+impl<const K: usize, const N: usize> KeptWords<K, N> {
+    const ZERO: KeptWords<K, N> = KeptWords { n: 0, key: [0; K], words: [0; N], at: PvrOffsetWord { dw: 0, mask: 0 } };
+
+    /// The block for `key` and `data_off` into `out`, and its dwords. `None`:
+    /// other inputs, or an offset its field does not hold (the builder
+    /// refuses the draw then).
+    fn copy_to(&self, key: &[u32; K], data_off: u32, out: &mut [u32]) -> Option<usize> {
+        if self.n == 0 || data_off & !self.at.mask != 0 || self.key != *key {
+            return None;
+        }
+        let out = out.get_mut(..self.n)?;
+        out.copy_from_slice(&self.words[..self.n]);
+        let w = out.get_mut(self.at.dw as usize)?;
+        *w = *w & !self.at.mask | data_off;
+        Some(self.n)
+    }
+
+    fn keep(&mut self, key: &[u32; K], words: &[u32], at: PvrOffsetWord) {
+        if let Some(w) = self.words.get_mut(..words.len()) {
+            w.copy_from_slice(words);
+            (self.n, self.key, self.at) = (words.len(), *key, at);
+        }
+    }
+}
+
+/// The state words of the last draw ([`KeptWords`]): the PPP block, the
+/// terminate block behind it (no PDS offset: a function of the target's
+/// size), and the VDM's PDS and VDM state blocks. A generator that names no
+/// offset word (the host tests' stand-ins) builds all four at every draw.
+struct KeptState {
+    ppp: KeptWords<PPP_KEY_DWORDS, { PVR_PPP_BLOCK_MAX_DWORDS as usize }>,
+    term: KeptWords<2, 3>,
+    pds: KeptWords<4, 3>,
+    vdm: KeptWords<6, 5>,
+}
+
+impl KeptState {
+    const ZERO: KeptState =
+        KeptState { ppp: KeptWords::ZERO, term: KeptWords::ZERO, pds: KeptWords::ZERO, vdm: KeptWords::ZERO };
+}
+
+const PPP_STATE_DWORDS: usize = size_of::<PvrPppState>() / 4;
+const PPP_KEY_DWORDS: usize = PPP_STATE_DWORDS + 8;
+
+/// The PPP block's inputs but its data offset, floats as their bits (the
+/// viewport is handed over so).
+fn ppp_key(fi: &PvrPppFragInputs, st: &PvrPppState) -> [u32; PPP_KEY_DWORDS] {
+    let PvrPppFragInputs {
+        pixel_program_code_offset,
+        texture_program_code_offset,
+        texture_program_data_offset: _,
+        texture_program_data_size_bytes,
+        texture_program_temps,
+        shared_reg_count,
+        isp_userpass,
+        passtype,
+        varying_program_code_offset,
+        data_word: _,
+    } = *fi;
+    let mut key = [0u32; PPP_KEY_DWORDS];
+    let (s, f) = key.split_at_mut(PPP_STATE_DWORDS);
+    // SAFETY: PvrPppState is repr(C) of 4-byte integers alone (ffi.rs pins
+    // each field's offset and the size: no padding), so it reads as words.
+    s.copy_from_slice(unsafe { &*(st as *const PvrPppState).cast::<[u32; PPP_STATE_DWORDS]>() });
+    f.copy_from_slice(&[
+        pixel_program_code_offset,
+        texture_program_code_offset,
+        texture_program_data_size_bytes,
+        texture_program_temps,
+        shared_reg_count,
+        isp_userpass,
+        passtype as u32,
+        varying_program_code_offset,
+    ]);
+    key
+}
+
+/// The PDS state block's inputs but its data offset.
+fn pds_state_key(ps: &PvrVdmPdsState) -> [u32; 4] {
+    let PvrVdmPdsState {
+        pds_data_offset: _,
+        pds_code_offset,
+        pds_data_size_bytes,
+        pds_temps,
+        usc_common_size_bytes,
+        data_word: _,
+    } = *ps;
+    [pds_code_offset, pds_data_size_bytes, pds_temps, usc_common_size_bytes]
+}
+
+/// The VDM state block's inputs but its data offset.
+fn vdm_state_key(vs: &PvrVdmVsState) -> [u32; 6] {
+    let PvrVdmVsState {
+        vs_pds_data_offset: _,
+        vs_pds_code_offset,
+        vs_pds_data_size_bytes,
+        vs_pds_temps,
+        vs_output_size_bytes,
+        vs_input_size_bytes,
+        flatshade_control,
+        data_word: _,
+    } = *vs;
+    [
+        vs_pds_code_offset,
+        vs_pds_data_size_bytes,
+        vs_pds_temps,
+        vs_output_size_bytes,
+        vs_input_size_bytes,
+        flatshade_control,
+    ]
 }
 
 /* worst case one draw records: vertex/kick/coeff/DMA/VS-uniform PDS programs
@@ -2075,6 +2200,9 @@ struct Backend {
     /// frames; the slot replaced next.
     dma_shapes: [DmaShape; DMA_SHAPE_SLOTS],
     dma_shape_next: u8,
+    /// The last draw's packed state words, forgotten with the frame and by a
+    /// failed draw ([`pds_once_forget`]).
+    kept: KeptState,
     gen: Arena,
     vdm: OsalGpuMem,
     /// u16 0..N-1.
@@ -4385,8 +4513,10 @@ fn pds_put(b: &mut Backend, words: &[u32], heap_off: &mut u32) -> i32 {
 /// draw put when its transaction gives the bytes back. Bytes below the bump
 /// are not written again in the frame, so an entry below it stays true.
 /// A [`VtxLayout`]'s and a [`DmaShape`]'s own words stay: they do not depend
-/// on the arena.
+/// on the arena. The last draw's packed state words ([`Backend::kept`]) go
+/// either way.
 fn pds_once_forget(b: &mut Backend, bump: u32) {
+    b.kept = KeptState::ZERO;
     for v in b.vtx_layouts.iter_mut().filter(|v| v.code_end > bump) {
         v.code_end = 0;
     }
@@ -4461,7 +4591,8 @@ fn put_dma_program(b: &mut Backend, kicks: &[PvrPdsDmaKick], once: bool) -> Resu
 
 /// Draws generate their kick-USC and coefficient PDS programs once per frame
 /// and inputs, and their vertex-fetch and common-store DMA programs once per
-/// layout (`true`, the default), or all of them at every draw (`false`): the
+/// layout, and pack a state block again only when its inputs changed (`true`,
+/// the default), or do all of it at every draw (`false`): the
 /// switch the host tests compare the two with (tests/pvr_pds_once.rs).
 pub fn pvr_backend_set_pds_once(on: bool) {
     PDS_ONCE_OFF.store(!on, core::sync::atomic::Ordering::Relaxed);
@@ -12481,14 +12612,25 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
     st.usc_varyingsize = coeff.usc_varyingsize;
     st.pds_varyingsize = coeff.pds_varyingsize;
 
-    // SAFETY: ppp holds PVR_PPP_BLOCK_MAX_DWORDS, the documented worst case.
-    // A size field that does not fit refuses the block (nothing written):
-    // the draw fails as a refused VDM state does.
-    {
+    /* The last draw's words when only the data offset moved (`Backend::kept`);
+     * every word is emitted either way: whether the GPU keeps state between
+     * index lists is not verified. */
+    let ppp_key = ppp_key(&fi, &st);
+    let mut ppp_at = PvrOffsetWord::default();
+    if let Some(n) = if once { b.kept.ppp.copy_to(&ppp_key, t_pds_data, &mut s.ppp) } else { None } {
+        ppp_n = n as u32;
+    } else {
         let mut why = PvrVdmFieldRefusal::ZERO;
 
+        fi.data_word = Some(NonNull::from(&mut ppp_at));
+        // SAFETY: ppp holds PVR_PPP_BLOCK_MAX_DWORDS, the documented worst
+        // case. A size field that does not fit refuses the block (nothing
+        // written): the draw fails as a refused VDM state does.
         if unsafe { pvr_ppp_build_block(&fi, &st, s.ppp.as_mut_ptr(), &mut ppp_n, &mut why) } < 0 {
             return vdm_field_refused(&why);
+        }
+        if once && ppp_at.mask != 0 {
+            b.kept.ppp.keep(&ppp_key, &s.ppp[..(ppp_n as usize).min(s.ppp.len())], ppp_at);
         }
     }
     /* The DDK/rig layout: the 3-word terminate block sits right after the
@@ -12500,16 +12642,29 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
         if ppp_words + 3 > s.ppp.len() {
             return -EINVAL; /* beyond the generator's documented maximum */
         }
-        let mut why = PvrVdmFieldRefusal::ZERO;
-        // SAFETY: three more dwords fit behind the block (checked above).
-        let tail = unsafe {
-            pvr_ppp_build_terminate_block(d.target_w, d.target_h, s.ppp.as_mut_ptr().add(ppp_words), &mut why)
+        let term_key = [d.target_w, d.target_h];
+        let kept = if once { b.kept.term.copy_to(&term_key, 0, &mut s.ppp[ppp_words..]) } else { None };
+        let tail = match kept {
+            Some(n) => n,
+            None => {
+                let mut why = PvrVdmFieldRefusal::ZERO;
+                // SAFETY: three more dwords fit behind the block (checked above).
+                let n = unsafe {
+                    pvr_ppp_build_terminate_block(d.target_w, d.target_h, s.ppp.as_mut_ptr().add(ppp_words), &mut why)
+                };
+                if n < 0 {
+                    return vdm_field_refused(&why);
+                }
+                let n = (n as usize).min(s.ppp.len() - ppp_words);
+                /* kept beside a kept PPP block only (KeptState) */
+                if once && b.kept.ppp.n != 0 {
+                    b.kept.term.keep(&term_key, &s.ppp[ppp_words..ppp_words + n], PvrOffsetWord::default());
+                }
+                n
+            }
         };
-        if tail < 0 {
-            return vdm_field_refused(&why);
-        }
 
-        let total = (ppp_words + tail as usize).min(s.ppp.len());
+        let total = ppp_words + tail;
         rc = arena_put_words(&mut b.gen, &s.ppp[..total], PPP_ALIGN, None, Some(&mut ppp_gpu));
         if rc != 0 {
             return rc;
@@ -12673,27 +12828,46 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
         let mut why = PvrVdmFieldRefusal::ZERO;
         // SAFETY: the VDM stream is CPU-mapped (alloc_mapped) and the worst
         // case of the blocks emitted here (20 dwords with an instance count) was checked against its
-        // size above; each emitter returns the dwords it wrote. A refusal
+        // size above; the PDS and VDM state emitters write the 3 and 5
+        // dwords of their arrays, the others return the dwords they wrote. A refusal
         // returns before b.vdm_dw moves, so the words written past it are
         // not part of the stream (record_draw_txn rolls the rest back).
         unsafe {
             if has_ps {
-                let n = pvr_vdm_emit_pds_state(base.add(dw), &ps, &mut why);
-                if n < 0 {
-                    return vdm_field_refused(&why);
+                let key = pds_state_key(&ps);
+                let mut w = [0u32; 3];
+                if !once || b.kept.pds.copy_to(&key, ps.pds_data_offset, &mut w).is_none() {
+                    let mut at = PvrOffsetWord::default();
+                    ps.data_word = Some(NonNull::from(&mut at));
+                    if pvr_vdm_emit_pds_state(w.as_mut_ptr(), &ps, &mut why) < 0 {
+                        return vdm_field_refused(&why);
+                    }
+                    if once && at.mask != 0 {
+                        b.kept.pds.keep(&key, &w, at);
+                    }
                 }
-                dw += n as usize;
+                core::ptr::copy_nonoverlapping(w.as_ptr(), base.add(dw), w.len());
+                dw += w.len();
             }
             let n = pvr_vdm_emit_ppp_state(base.add(dw), ppp_gpu, ppp_n, &mut why);
             if n < 0 {
                 return vdm_field_refused(&why);
             }
             dw += n as usize;
-            let n = pvr_vdm_emit_vdm_state(base.add(dw), &vss, &mut why);
-            if n < 0 {
-                return vdm_field_refused(&why);
+            let key = vdm_state_key(&vss);
+            let mut w = [0u32; 5];
+            if !once || b.kept.vdm.copy_to(&key, v_pds_data, &mut w).is_none() {
+                let mut at = PvrOffsetWord::default();
+                vss.data_word = Some(NonNull::from(&mut at));
+                if pvr_vdm_emit_vdm_state(w.as_mut_ptr(), &vss, &mut why) < 0 {
+                    return vdm_field_refused(&why);
+                }
+                if once && at.mask != 0 {
+                    b.kept.vdm.keep(&key, &w, at);
+                }
             }
-            dw += n as usize;
+            core::ptr::copy_nonoverlapping(w.as_ptr(), base.add(dw), w.len());
+            dw += w.len();
             let n = pvr_vdm_emit_index_list_instanced(
                 base.add(dw),
                 topology,

@@ -21,6 +21,7 @@
 //! asserts.
 
 use core::mem::{offset_of, size_of};
+use core::ptr::NonNull;
 
 /* ---- csbgen enum values (rogue/ppp.xml, rogue/vdm.xml) --------------------- */
 
@@ -122,6 +123,17 @@ pub const PVR_PDS_DMA_MAX_KICKS: u32 = 8;
 
 /* ---- pvr_vdm_ppp_gen.h ------------------------------------------------------ */
 
+/// `struct pvr_offset_word`: where a builder wrote its draw's PDS data
+/// offset, `out[dw] = (out[dw] & !mask) | (offset & mask)`, `mask` being what
+/// csbgen's packer writes for an address of all ones. Mask 0: not named, and
+/// the caller cannot keep the words.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct PvrOffsetWord {
+    pub dw: u32,
+    pub mask: u32,
+}
+
 /// `struct pvr_ppp_frag_inputs`: the fragment-PDS bindings of the PPP
 /// TA_STATE_PDS_* block (all offsets PDS-heap relative, in bytes).
 #[repr(C)]
@@ -145,6 +157,8 @@ pub struct PvrPppFragInputs {
     /// The coefficient-loading (DOUTI) program -> TA_STATE_PDS_VARYINGBASE;
     /// 0 = the dummy program at PDS offset 0 (no varying iterated).
     pub varying_program_code_offset: u32,
+    /// Out: the word that holds `texture_program_data_offset`.
+    pub data_word: Option<NonNull<PvrOffsetWord>>,
 }
 
 impl PvrPppFragInputs {
@@ -158,6 +172,7 @@ impl PvrPppFragInputs {
         isp_userpass: 0,
         passtype: 0,
         varying_program_code_offset: 0,
+        data_word: None,
     };
 }
 
@@ -318,6 +333,8 @@ pub struct PvrVdmVsState {
     pub vs_input_size_bytes: u32,
     /// VDM_STATE0.flatshade_control (2 = VERTEX_2).
     pub flatshade_control: u32,
+    /// Out: the word that holds `vs_pds_data_offset`.
+    pub data_word: Option<NonNull<PvrOffsetWord>>,
 }
 
 /// `struct pvr_vdm_pds_state`: a PDS program the VDM runs on a state update to
@@ -332,6 +349,8 @@ pub struct PvrVdmPdsState {
     pub pds_temps: u32,
     /// Shared registers the DMA fills (bytes).
     pub usc_common_size_bytes: u32,
+    /// Out: the word that holds `pds_data_offset`.
+    pub data_word: Option<NonNull<PvrOffsetWord>>,
 }
 
 /// `struct pvr_vdm_field_refusal`: the size field a checked emitter refused
@@ -635,7 +654,11 @@ extern "C" {
 
 /* ---- layout pins (the same numbers as ffi_layout_check.c) ------------------ */
 
-const _: () = assert!(size_of::<PvrPppFragInputs>() == 36);
+const _: () = assert!(size_of::<PvrOffsetWord>() == 8);
+const _: () = assert!(offset_of!(PvrOffsetWord, dw) == 0);
+const _: () = assert!(offset_of!(PvrOffsetWord, mask) == 4);
+
+const _: () = assert!(size_of::<PvrPppFragInputs>() == 48);
 const _: () = assert!(offset_of!(PvrPppFragInputs, pixel_program_code_offset) == 0);
 const _: () = assert!(offset_of!(PvrPppFragInputs, texture_program_code_offset) == 4);
 const _: () = assert!(offset_of!(PvrPppFragInputs, texture_program_data_offset) == 8);
@@ -645,6 +668,7 @@ const _: () = assert!(offset_of!(PvrPppFragInputs, shared_reg_count) == 20);
 const _: () = assert!(offset_of!(PvrPppFragInputs, isp_userpass) == 24);
 const _: () = assert!(offset_of!(PvrPppFragInputs, passtype) == 28);
 const _: () = assert!(offset_of!(PvrPppFragInputs, varying_program_code_offset) == 32);
+const _: () = assert!(offset_of!(PvrPppFragInputs, data_word) == 40);
 
 const _: () = assert!(size_of::<PvrPppState>() == 216);
 const _: () = assert!(offset_of!(PvrPppState, objtype) == 0);
@@ -697,7 +721,7 @@ const _: () = assert!(offset_of!(PvrPppState, z_pres) == 204);
 const _: () = assert!(offset_of!(PvrPppState, vis_test) == 208);
 const _: () = assert!(offset_of!(PvrPppState, vis_reg) == 212);
 
-const _: () = assert!(size_of::<PvrVdmVsState>() == 28);
+const _: () = assert!(size_of::<PvrVdmVsState>() == 40);
 const _: () = assert!(offset_of!(PvrVdmVsState, vs_pds_data_offset) == 0);
 const _: () = assert!(offset_of!(PvrVdmVsState, vs_pds_code_offset) == 4);
 const _: () = assert!(offset_of!(PvrVdmVsState, vs_pds_data_size_bytes) == 8);
@@ -705,13 +729,15 @@ const _: () = assert!(offset_of!(PvrVdmVsState, vs_pds_temps) == 12);
 const _: () = assert!(offset_of!(PvrVdmVsState, vs_output_size_bytes) == 16);
 const _: () = assert!(offset_of!(PvrVdmVsState, vs_input_size_bytes) == 20);
 const _: () = assert!(offset_of!(PvrVdmVsState, flatshade_control) == 24);
+const _: () = assert!(offset_of!(PvrVdmVsState, data_word) == 32);
 
-const _: () = assert!(size_of::<PvrVdmPdsState>() == 20);
+const _: () = assert!(size_of::<PvrVdmPdsState>() == 32);
 const _: () = assert!(offset_of!(PvrVdmPdsState, pds_data_offset) == 0);
 const _: () = assert!(offset_of!(PvrVdmPdsState, pds_code_offset) == 4);
 const _: () = assert!(offset_of!(PvrVdmPdsState, pds_data_size_bytes) == 8);
 const _: () = assert!(offset_of!(PvrVdmPdsState, pds_temps) == 12);
 const _: () = assert!(offset_of!(PvrVdmPdsState, usc_common_size_bytes) == 16);
+const _: () = assert!(offset_of!(PvrVdmPdsState, data_word) == 24);
 
 const _: () = assert!(size_of::<PvrVdmFieldRefusal>() == 24);
 const _: () = assert!(offset_of!(PvrVdmFieldRefusal, field) == 0);

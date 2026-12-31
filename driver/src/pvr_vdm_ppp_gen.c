@@ -409,6 +409,12 @@ int32_t pvr_ppp_build_block(const struct pvr_ppp_frag_inputs *in,
    pvr_pack(dw, TA_STATE_PDS_TEXTUREDATABASE, p) {
       p.addr = PVR_DEV_ADDR(in->texture_program_data_offset);
    }
+   if (in->data_word) {
+      in->data_word->dw = (uint32_t)(dw - out);
+      pvr_pack(&in->data_word->mask, TA_STATE_PDS_TEXTUREDATABASE, p) {
+         p.addr = PVR_DEV_ADDR(UINT32_MAX);
+      }
+   }
    dw++;
 
    /* TA_REGION_CLIP0/1: tile granular, OUTSIDE mode; with no clip the whole
@@ -695,6 +701,12 @@ int32_t pvr_vdm_emit_pds_state(uint32_t *dw, const struct pvr_vdm_pds_state *ps,
       s.sd_type = ROGUE_VDMCTRL_SD_TYPE_NONE;
       s.sd_next_type = ROGUE_VDMCTRL_SD_TYPE_NONE;
    }
+   if (ps->data_word) {
+      ps->data_word->dw = 1;
+      pvr_pack(&ps->data_word->mask, VDMCTRL_PDS_STATE1, s) {
+         s.pds_data_addr = PVR_DEV_ADDR(UINT32_MAX);
+      }
+   }
    pvr_pack(&dw[2], VDMCTRL_PDS_STATE2, s) {
       s.pds_code_addr = PVR_DEV_ADDR(ps->pds_code_offset);
    }
@@ -756,6 +768,12 @@ int32_t pvr_vdm_emit_vdm_state(uint32_t *dw, const struct pvr_vdm_vs_state *vs,
    }
    pvr_pack(&dw[1], VDMCTRL_VDM_STATE2, s) {
       s.vs_pds_data_base_addr = PVR_DEV_ADDR(vs->vs_pds_data_offset);
+   }
+   if (vs->data_word) {
+      vs->data_word->dw = 1;
+      pvr_pack(&vs->data_word->mask, VDMCTRL_VDM_STATE2, s) {
+         s.vs_pds_data_base_addr = PVR_DEV_ADDR(UINT32_MAX);
+      }
    }
    pvr_pack(&dw[2], VDMCTRL_VDM_STATE3, s) {
       s.vs_pds_code_base_addr = PVR_DEV_ADDR(vs->vs_pds_code_offset);

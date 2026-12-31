@@ -75,7 +75,11 @@ _Static_assert(PVR_IF_LOWERING_DEFAULT == 0 && PVR_IF_LOWERING_PREDICATE == 1 &&
 _Static_assert(PVR_BACKEND_OPT_PARTIAL_RENDER == 17, "backend.rs PVR_BACKEND_OPT_PARTIAL_RENDER");
 _Static_assert(PVR_BACKEND_OPT_COUNT == 18, "backend.rs PVR_BACKEND_OPT_COUNT");
 
-_Static_assert(sizeof(struct pvr_ppp_frag_inputs) == 36, "struct pvr_ppp_frag_inputs");
+_Static_assert(sizeof(struct pvr_offset_word) == 8, "struct pvr_offset_word");
+_Static_assert(offsetof(struct pvr_offset_word, dw) == 0, "pvr_offset_word.dw");
+_Static_assert(offsetof(struct pvr_offset_word, mask) == 4, "pvr_offset_word.mask");
+
+_Static_assert(sizeof(struct pvr_ppp_frag_inputs) == 48, "struct pvr_ppp_frag_inputs");
 _Static_assert(offsetof(struct pvr_ppp_frag_inputs, pixel_program_code_offset) == 0, "pvr_ppp_frag_inputs.pixel_program_code_offset");
 _Static_assert(offsetof(struct pvr_ppp_frag_inputs, texture_program_code_offset) == 4, "pvr_ppp_frag_inputs.texture_program_code_offset");
 _Static_assert(offsetof(struct pvr_ppp_frag_inputs, texture_program_data_offset) == 8, "pvr_ppp_frag_inputs.texture_program_data_offset");
@@ -85,6 +89,7 @@ _Static_assert(offsetof(struct pvr_ppp_frag_inputs, shared_reg_count) == 20, "pv
 _Static_assert(offsetof(struct pvr_ppp_frag_inputs, isp_userpass) == 24, "pvr_ppp_frag_inputs.isp_userpass");
 _Static_assert(offsetof(struct pvr_ppp_frag_inputs, passtype) == 28, "pvr_ppp_frag_inputs.passtype");
 _Static_assert(offsetof(struct pvr_ppp_frag_inputs, varying_program_code_offset) == 32, "pvr_ppp_frag_inputs.varying_program_code_offset");
+_Static_assert(offsetof(struct pvr_ppp_frag_inputs, data_word) == 40, "pvr_ppp_frag_inputs.data_word");
 
 _Static_assert(sizeof(struct pvr_ppp_state) == 216, "struct pvr_ppp_state");
 _Static_assert(offsetof(struct pvr_ppp_state, objtype) == 0, "pvr_ppp_state.objtype");
@@ -137,7 +142,7 @@ _Static_assert(offsetof(struct pvr_ppp_state, z_pres) == 204, "pvr_ppp_state.z_p
 _Static_assert(offsetof(struct pvr_ppp_state, vis_test) == 208, "pvr_ppp_state.vis_test");
 _Static_assert(offsetof(struct pvr_ppp_state, vis_reg) == 212, "pvr_ppp_state.vis_reg");
 
-_Static_assert(sizeof(struct pvr_vdm_vs_state) == 28, "struct pvr_vdm_vs_state");
+_Static_assert(sizeof(struct pvr_vdm_vs_state) == 40, "struct pvr_vdm_vs_state");
 _Static_assert(offsetof(struct pvr_vdm_vs_state, vs_pds_data_offset) == 0, "pvr_vdm_vs_state.vs_pds_data_offset");
 _Static_assert(offsetof(struct pvr_vdm_vs_state, vs_pds_code_offset) == 4, "pvr_vdm_vs_state.vs_pds_code_offset");
 _Static_assert(offsetof(struct pvr_vdm_vs_state, vs_pds_data_size_bytes) == 8, "pvr_vdm_vs_state.vs_pds_data_size_bytes");
@@ -145,13 +150,15 @@ _Static_assert(offsetof(struct pvr_vdm_vs_state, vs_pds_temps) == 12, "pvr_vdm_v
 _Static_assert(offsetof(struct pvr_vdm_vs_state, vs_output_size_bytes) == 16, "pvr_vdm_vs_state.vs_output_size_bytes");
 _Static_assert(offsetof(struct pvr_vdm_vs_state, vs_input_size_bytes) == 20, "pvr_vdm_vs_state.vs_input_size_bytes");
 _Static_assert(offsetof(struct pvr_vdm_vs_state, flatshade_control) == 24, "pvr_vdm_vs_state.flatshade_control");
+_Static_assert(offsetof(struct pvr_vdm_vs_state, data_word) == 32, "pvr_vdm_vs_state.data_word");
 
-_Static_assert(sizeof(struct pvr_vdm_pds_state) == 20, "struct pvr_vdm_pds_state");
+_Static_assert(sizeof(struct pvr_vdm_pds_state) == 32, "struct pvr_vdm_pds_state");
 _Static_assert(offsetof(struct pvr_vdm_pds_state, pds_data_offset) == 0, "pvr_vdm_pds_state.pds_data_offset");
 _Static_assert(offsetof(struct pvr_vdm_pds_state, pds_code_offset) == 4, "pvr_vdm_pds_state.pds_code_offset");
 _Static_assert(offsetof(struct pvr_vdm_pds_state, pds_data_size_bytes) == 8, "pvr_vdm_pds_state.pds_data_size_bytes");
 _Static_assert(offsetof(struct pvr_vdm_pds_state, pds_temps) == 12, "pvr_vdm_pds_state.pds_temps");
 _Static_assert(offsetof(struct pvr_vdm_pds_state, usc_common_size_bytes) == 16, "pvr_vdm_pds_state.usc_common_size_bytes");
+_Static_assert(offsetof(struct pvr_vdm_pds_state, data_word) == 24, "pvr_vdm_pds_state.data_word");
 
 _Static_assert(sizeof(struct pvr_vdm_field_refusal) == 24, "struct pvr_vdm_field_refusal");
 _Static_assert(offsetof(struct pvr_vdm_field_refusal, field) == 0, "pvr_vdm_field_refusal.field");

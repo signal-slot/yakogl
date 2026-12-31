@@ -122,6 +122,34 @@ as the vertex-fetch program is:
   frame's PDS arena once and is forgotten as the vertex-fetch code is
   (`put_dma_program`, `pds_once_forget`).
 
+## The state words: kept while their inputs do not change
+
+The packed state words are kept like the programs (`Backend::kept`, the last
+draw's only). Each block's key is every input of its builder but the one that
+moves with every draw, the offset of a PDS data segment; floats are compared
+by their bits.
+
+| words | a draw with the last draw's key |
+|---|---|
+| PPP block | copied; `TA_STATE_PDS_TEXTUREDATABASE` patched (fragment DMA data offset) |
+| terminate block | copied (a function of the target's size) |
+| VDM PDS state (`VDMCTRL_PDS_STATE0..2`) | copied; `PDS_STATE1` patched (vertex DMA data offset) |
+| VDM state (`VDMCTRL_VDM_STATE0/2..5`) | copied; `VDM_STATE2` patched (vertex-fetch data offset) |
+| `VDMCTRL_PPP_STATE0/1` | built: the block's address is new at every draw |
+| `VDMCTRL_INDEX_LIST0..3` | built: address, count and instances are the draw's |
+
+* The builder names the word to patch and its mask (`struct pvr_offset_word`,
+  driver/src/pvr_vdm_ppp_gen.h), the mask being what csbgen's packer writes
+  for an address of all ones. A builder that names none (the host tests'
+  stand-ins) runs at every draw.
+* An offset with bits outside the mask goes to the builder, which refuses it.
+  A refused block is never kept.
+* Every word is still emitted at every draw: whether the VDM keeps state
+  between index lists is not verified.
+* `pds_once_forget` drops the kept words at a frame's start and when a draw
+  fails. `pvr_backend_set_pds_once(false)` and the bring-up dump build every
+  block.
+
 ## Tests
 
 * `tests/pvr_pds_once.rs`: glDrawElements through the GL core into the
@@ -147,6 +175,12 @@ as the vertex-fetch program is:
   it back. `a_patched_dma_program_equals_a_fresh_one` builds the real
   generator (tests/pvr_dma_pds_patch.c) and checks 1..8 kicks with every
   dword count of the 12-bit size field at every kick.
+* The state words, in `src/pvr/backend_tests.rs`: a sequence of draws that
+  changes each input in turn records the same stream, PPP and terminate words
+  with the kept words and without; every argument of a builder is in its key;
+  a failed draw and a new frame forget them.
+  `a_patched_state_block_equals_a_fresh_one` checks the patch against the
+  real builders for each bit of the offset (tests/pvr_state_words_patch.c).
 * `src/pvr/backend_tests.rs`: one fragment program at both sample rates in
   one 4x frame (one generation per rate, each draw at its rate's words), and
   a draw that fails after its kick program was put (the next program lands

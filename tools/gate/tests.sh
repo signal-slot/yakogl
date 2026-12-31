@@ -129,7 +129,7 @@ TEST_TREE_PATHS=(
   driver/src/pvr_render_regs.c driver/src/pvr_render_regs.h driver/src/pvr_types.h driver/src/pvr_usc_eot_blob.h
   tests/es3_pvr_divisor_pds.c tests/es3_pvr_divisor_pds_many.c tests/es3_pvr_flatshade_pds.c
   tests/es3_pvr_instanceid_pds.c tests/pvr_render_rt4.c tests/pvr_vertex_pds_patch.c
-  tests/pvr_dma_pds_patch.c
+  tests/pvr_dma_pds_patch.c tests/pvr_state_words_patch.c
   # their cc -I directories: a header there that a keyed file includes
   # later is read too, so the directories, not only today's -MM list
   driver/src driver/compat
