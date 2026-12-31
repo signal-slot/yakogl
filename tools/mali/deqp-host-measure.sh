@@ -101,6 +101,16 @@
 #                    family; summary.md lists them under "### Crash" and
 #                    not-reproduced.tsv as 'crash (exit=N)'. The rest of the
 #                    chunk is measured (tools/mali/test_deqp_host_measure.py).
+#   console-only.tsv  compile and link refusals that only the console has: the
+#                    GL library's "yakogl-refusal:" lines in c_NNN.out
+#                    (src/gl/refusal.rs; the 'form=1' line is none) that no
+#                    refusing info log of the case holds, such as a refused
+#                    support probe dEQP does not log. Per case and distinct
+#                    line: "<case, or - before the first case><TAB><yes when the
+#                    case has a first refusal, else no><TAB><vs|fs|link|-><TAB>
+#                    <errno><TAB><text, cut where the console line ends>".
+#                    summary.md lists them under "### Console-only refusals";
+#                    they are in no family table, measure.tsv or count above it.
 #   not-reproduced.tsv  cases whose host first refusal is not the board's
 #   shapes/<family>_<shape>.vert|.frag  one representative pair per shape,
 #                    verbatim from the .qpa (plus .case naming the case)
@@ -655,6 +665,10 @@ LINK_REFUSAL = re.compile(
 LOG_REFUSAL = re.compile(r"\brefused\b")
 CASE_LINE = re.compile(r"Test case '([^']+)'")
 MALI_REFUSAL = re.compile(r"yakogl-mali-refusal:\s+(-?\d+)\s*(.*\S)?")
+# the GL library's line for every refused compile or link (src/gl/refusal.rs)
+GL_REFUSAL = re.compile(r"yakogl-refusal:\s+(.*\S)")
+GL_FIELDS = re.compile(r"(?:compile|link) errno=(-?\d+) (?:shader=\d+ stage=(vertex|fragment) bytes=\d+"
+                       r"|program=\d+): ?(.*)")
 
 def normalize(detail):
     """mali-deqp-tally.py's normalize (a cause without the case's own parts);
@@ -1045,6 +1059,45 @@ for q in sorted(f for f in os.listdir(out) if re.fullmatch(r'c_\d+\.out', f)):
                 why = (m.group(2) or 'errno').strip()
                 beref[cur] = 'errno %s' % m.group(1) if why == 'errno' else why
 
+# the library's refusals: per case (the last "Test case" line before the line;
+# '-' before a process's first case, so a restarted chunk's early lines are not
+# the crashed case's) the distinct (stage, errno, text) of its lines
+glref = OrderedDict()
+for q in sorted(f for f in os.listdir(out) if re.fullmatch(r'c_\d+\.out', f)):
+    cur = '-'
+    with open(os.path.join(out, q), errors='replace') as f:
+        for ln in f:
+            if re.match(r'exit=\d+$', ln):
+                cur = '-'
+                continue
+            m = CASE_LINE.search(ln)
+            if m:
+                cur = m.group(1)
+                continue
+            m = GL_REFUSAL.search(ln)
+            if not m or m.group(1).startswith('form='):
+                continue
+            g = GL_FIELDS.match(m.group(1))
+            if g:
+                key = (g.group(2)[0] + 's' if g.group(2) else 'link', g.group(1), g.group(3))
+            else:
+                key = ('-', '', m.group(1))  # not the form: kept as it is
+            glref.setdefault(cur, OrderedDict())[key] = None
+
+def flat(text):
+    '''An info log, or a console line's text (newlines written as \n, the end
+    possibly cut), with every run of blanks and newlines as one blank.'''
+    return ' '.join(text.replace('\\n', ' ').replace('\\r', ' ').split()).rstrip('\\\ufffd ')
+
+def in_case_log(case, stage, text):
+    '''Whether an info log of the case that the measure reads as a refusal
+    holds the console line's refusal (the line is the log, or its cut start).'''
+    for _vs, _fs, vl, fl, link in cases.get(case, ('', []))[1]:
+        log = {'vs': vl, 'fs': fl, 'link': link}.get(stage, '')
+        if refused_in(log) and flat(log).startswith(flat(text)):
+            return True
+    return False
+
 # the cases a process died in (run_chunk's c_NNN.crashed): their own 'crash' row
 crashed = OrderedDict()
 for q in sorted(f for f in os.listdir(out) if re.fullmatch(r'c_\d+\.crashed', f)):
@@ -1184,6 +1237,30 @@ if refusals_file:
         return '%s\t%s\t%s\n' % (r[0], text.replace('\t', ' ').replace('\n', ' '), m.group(0) if m else '')
     with open(refusals_file, 'w') as f:
         f.writelines(refusal_line(r) for r in sorted(rows, key=lambda r: r[0]))
+# the console-only refusals: apart from rows, shapes and every count above
+refused_cases = {r[0] for r in rows if r[5]}
+conly = [(c, 'yes' if c in refused_cases else 'no', stage, errno, text)
+         for c in ['-'] + order for stage, errno, text in glref.get(c, ())
+         if not in_case_log(c, stage, text)]
+with open(os.path.join(out, 'console-only.tsv'), 'w') as f:
+    f.write('case\trefused_otherwise\tstage\terrno\trefusal\n')
+    for r in conly:
+        f.write('\t'.join(x.replace('\t', ' ') for x in r) + '\n')
+# one summary row per refusal: the console cuts a line at a length that depends
+# on its fields, so a text that starts one longest other text counts with it
+texts = {(stage, flat(text)) for _c, _r, stage, _e, text in conly}
+def whole(stage, text):
+    longer = [t for s, t in texts if s == stage and t != text and t.startswith(text)]
+    tops = [t for t in longer if not any(u != t and u.startswith(t) for u in longer)]
+    return tops[0] if len(tops) == 1 else text
+corows = OrderedDict()  # (stage, cause) -> (cases not otherwise refused, also refused)
+for c, refused, stage, _errno, text in conly:
+    w = whole(stage, flat(text))
+    cause = link_why(w) if stage == 'link' else short(w)
+    corows.setdefault((stage, cause), ({}, {}))[refused == 'yes'][c] = None
+co_new = len({r[0] for r in conly if r[1] == 'no'})
+co_also = len({r[0] for r in conly if r[1] == 'yes'})
+
 with open(os.path.join(out, 'not-reproduced.tsv'), 'w') as f:
     f.write('case\tboard_status\tboard_family\treason\tboard_refusal\n')
     for r in notrep:
@@ -1222,6 +1299,9 @@ def fmt_counter(cnt, n=3):
 with open(os.path.join(out, 'summary.md'), 'w') as f:
     f.write('HOST-ONLY: %d cases asked, %d began on the host, %d with a refusal on the host (compile, link or back end), %d not reproduced.\n\n'
             % (len(order), sum(1 for c in order if c in cases), sum(1 for r in rows if r[5]), len(notrep)))
+    if conly:
+        f.write('Console-only refusals, in none of the counts and tables of first refusals: %d case(s) not otherwise '
+                'refused, %d case(s) also refused (see "Console-only refusals" below).\n\n' % (co_new, co_also))
     f.write('| Family | Owner | Cases (HOST-ONLY) | Fail (board) | NotSupported (board) |\n|---|---|---:|---:|---:|\n')
     for fam in fam_order:
         if tot[fam]:
@@ -1240,6 +1320,15 @@ with open(os.path.join(out, 'summary.md'), 'w') as f:
         for c, ex in crashed.items():
             if c in board:
                 f.write('| `%s` | %s | crash (%s) |\n' % (c, board[c][0], ex))
+    if conly:
+        f.write('\n### Console-only refusals (HOST-ONLY)\n\nRefused compiles and links that are on the console '
+                '("yakogl-refusal:") and in no info log of the case (console-only.tsv lists them; "-" is before '
+                'a process\'s first case):\n\n| Refusal | Stage | Cases not otherwise refused | Cases also refused | '
+                'Example |\n|---|---|---:|---:|---|\n')
+        for (stage, cause), (new, also) in sorted(corows.items(),
+                                                  key=lambda kv: (-len(kv[1][0]), -len(kv[1][1]), kv[0])):
+            f.write('| %s | %s | %d | %d | `%s` |\n' % (cause.replace('|', '\\|'), stage, len(new), len(also),
+                                                      next(iter(new or also))))
     f.write('\n### Not reproduced (HOST-ONLY)\n\n')
     for reason, n in Counter(re.sub(r' \(exit=\d+\)', '', r[3].split(':')[0]) for r in notrep).most_common():
         f.write('- %s: %d\n' % (reason, n))
@@ -1247,8 +1336,9 @@ with open(os.path.join(out, 'summary.md'), 'w') as f:
         f.write('\nBy board family, host outcome and board refusal:\n\n')
         for (bf, reason, bref), n in Counter((r[2], r[3], r[4][:60]) for r in notrep).most_common():
             f.write('- %s -> %s (board: %s): %d\n' % (bf, reason, bref, n))
-print('%s: %d cases, %d with a host refusal, %d shapes, %d not reproduced; see %s/summary.md (HOST-ONLY)'
-      % ('deqp-host-measure', len(order), sum(1 for r in rows if r[5]), len(shapes), len(notrep), out))
+print('%s: %d cases, %d with a host refusal, %d with a console-only refusal and no other, %d shapes, '
+      '%d not reproduced; see %s/summary.md (HOST-ONLY)'
+      % ('deqp-host-measure', len(order), sum(1 for r in rows if r[5]), co_new, len(shapes), len(notrep), out))
 PYEOF
 }
 

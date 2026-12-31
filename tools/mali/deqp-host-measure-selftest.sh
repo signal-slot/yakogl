@@ -19,9 +19,17 @@
 # qpa_refusal and LINK_REFUSAL, mali-deqp-tally.py's --per-case), which the
 # extract now shares.
 #
+# A second fixture run has the GL library's 'yakogl-refusal:' console lines
+# (src/gl/refusal.rs): the 'form=1' line (no refusal), a refusal only the
+# console has (a probe dEQP does not log) and one that the case's info log has
+# too, its console line cut. Checked: console-only.tsv and summary.md hold the
+# first kind and keep it apart, and measure.tsv does not count it.
+#
 #   tools/mali/deqp-host-measure-selftest.sh   prints "...: N checks passed"
 #
-# Host only, a second. Gate: a row of its own (tools/check.sh).
+# Host only, a second.
+# gate-row: row: tools   deqp-host-measure.sh refusal extract self-test (info logs and console lines on a fixture)
+# gate-row: run: tools/mali/deqp-host-measure-selftest.sh
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
@@ -130,6 +138,69 @@ check "only the clean case is not reproduced, by 'no refusal on the host'" \
   bash -c "[ \$(wc -l < '$out/not-reproduced.tsv') = 2 ] && grep -q 'no refusal on the host (dEQP Pass)' '$out/not-reproduced.tsv'"
 check "summary.md counts three refusals of the four cases" \
   grep -q '4 cases asked, 4 began on the host, 3 with a refusal on the host' "$out/summary.md"
+
+# 'yakogl-refusal:' lines. CONC: refused only on the console (a passing case).
+# BOTHC: the fragment shader's refusal in the info log and, cut, on the console.
+# MIXC: that, and a second refusal only on the console.
+CONC=dEQP-GLES2.info.vendor
+BOTHC=dEQP-GLES2.info.renderer
+MIXC=dEQP-GLES2.info.extensions
+FS_TEXT='online shaderc: the code generator refused this fragment shader: Mali(Valhall: an integer or boolean value is not lowered yet)'
+PROBE_TEXT='online shaderc: the code generator refused this vertex shader: Mali(Valhall: a probe shape is not lowered yet)'
+export FS_TEXT PROBE_TEXT
+cat > "$tmp/glrunner.sh" <<'EOF'
+#!/bin/bash
+list=$1 log=$2
+kind() { awk -F'\t' -v c="$1" '$1 == c { print $2; exit }' "$SCENARIO"; }
+probe() { # <shader name>
+  printf 'yakogl-refusal: compile errno=-95 shader=%s stage=vertex bytes=90: %s\n' "$1" "$PROBE_TEXT"
+}
+printf 'yakogl-refusal: form=1\n'
+while read -r c; do
+  [ -n "$c" ] || continue
+  echo "Test case '$c' .."
+  k=$(kind "$c")
+  printf '#beginTestCaseResult %s\n' "$c" >> "$log"
+  printf '<TestCaseResult><Result StatusCode="Pass">Pass</Result></TestCaseResult>\n' >> "$log"
+  case $k in
+    both | mix)
+      printf '<ShaderProgram LinkStatus="false"><InfoLog></InfoLog><VertexShader CompileStatus="true"><ShaderSource>void main() {}</ShaderSource><InfoLog></InfoLog></VertexShader><FragmentShader CompileStatus="false"><ShaderSource>void main() {}</ShaderSource><InfoLog>%s</InfoLog></FragmentShader></ShaderProgram>\n' "$FS_TEXT" >> "$log"
+      printf 'yakogl-refusal: compile errno=-95 shader=2 stage=fragment bytes=14: %s\n' "${FS_TEXT%lowered yet)}" ;;
+  esac
+  case $k in
+    conly) probe 3; probe 3 ;;
+    mix) probe 4 ;;
+  esac
+  printf '#endTestCaseResult\n' >> "$log"
+done < "$list"
+EOF
+chmod +x "$tmp/glrunner.sh"
+printf '%s\n' "$CONC" "$BOTHC" "$MIXC" > "$tmp/gl-cases.txt"
+printf '%s\t%s\n' "$CONC" conly "$BOTHC" both "$MIXC" mix > "$tmp/gl-scenario.tsv"
+gl=$tmp/gl-out
+check "the run stage with the library's console lines exits 0" \
+  env DEQP_RUNNER="$tmp/glrunner.sh" SCENARIO="$tmp/gl-scenario.tsv" \
+  bash "$MEASURE" --out "$gl" --slice "$tmp/slice" --cases "$tmp/gl-cases.txt" --jobs 1 --chunk 10 --stage run
+check "its extract stage exits 0" bash "$MEASURE" --out "$gl" --stage extract
+check "a refusal seen only on the console is in console-only.tsv, once, as not otherwise refused" \
+  awk -F'\t' -v c="$CONC" -v t="$PROBE_TEXT" '$1 == c { n++; ok = ($2 == "no" && $3 == "vs" && $4 == "-95" && $5 == t) } END { exit !(n == 1 && ok) }' "$gl/console-only.tsv"
+check "it is not the case's first refusal: measure.tsv has no family for it" \
+  awk -F'\t' -v c="$CONC" '$1 == c && $5 == "" && $6 == "" && $8 == "" { found = 1 } END { exit !found }' "$gl/measure.tsv"
+check "a refusal in both places is the case's first refusal" \
+  awk -F'\t' -v c="$BOTHC" '$1 == c && $6 == "intval" { found = 1 } END { exit !found }' "$gl/measure.tsv"
+check "and is not counted again from the console (its line cut)" \
+  awk -F'\t' -v c="$BOTHC" '$1 == c { found = 1 } END { exit found }' "$gl/console-only.tsv"
+check "a second refusal of a refused case is console-only, marked as also refused" \
+  awk -F'\t' -v c="$MIXC" '$1 == c { n++; ok = ($2 == "yes" && $3 == "vs") } END { exit !(n == 1 && ok) }' "$gl/console-only.tsv"
+check "the form line is no refusal" bash -c "! grep -q 'form=1' '$gl/console-only.tsv' '$gl/summary.md'"
+check "summary.md counts the first refusals without the console-only one" \
+  grep -q '3 cases asked, 3 began on the host, 2 with a refusal on the host' "$gl/summary.md"
+check "summary.md shows the console-only refusal in a section of its own" \
+  bash -c "sed -n '/^### Console-only refusals/,/^### Not reproduced/p' '$gl/summary.md' | grep -qF '| a probe shape | vs | 1 | 1 | \`$CONC\` |'"
+check "the family tables above that section do not hold it" \
+  bash -c "! sed -n '/^| Family /,/^### Console-only refusals/p' '$gl/summary.md' | grep -q 'probe shape'"
+check "a run without console lines has no such section" \
+  bash -c "! grep -q 'Console-only' '$out/summary.md'"
 
 # MALI_HOST_GPU: the identity the shim reports. A fake runner writes the two
 # variables the script exports for the shim (host_osal.c reads them) into the
