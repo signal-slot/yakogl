@@ -644,12 +644,15 @@ pub fn compile_pair_read(src: Sources<'_>, gpu_id: u32, scratch: &Arena<'_>, rea
 }
 
 /// The scratch ran out in one of [`compile_pair`]'s steps, named by the
-/// step. The link holds what Mesa's link holds, both stages' front-end
-/// modules and both stages' NIR, and its peak is the translation of the
-/// fragment shader to NIR (`product::at_ssa_owned`) or the passes after
-/// it. A compile holds both linked shaders, the copy it changes and its passes'
-/// tables; the Bifrost compile of the stage (BIR, register allocation,
-/// scheduling, packing) takes none of it
+/// step. The link holds no front-end module under a translation
+/// ([`link`]): both stages' modules are whole at once only while its
+/// `read` sees them. Its deepest step is a stage's translation to NIR
+/// (`product::at_ssa_owned`), above the two interfaces and, for the
+/// fragment shader, the linked-ahead vertex shader. The fragment shader's
+/// compile comes first, on the linked shader itself with the vertex shader
+/// under it; the vertex shader's compiles hold the linked vertex shader,
+/// and the position one a copy of it too. The Bifrost compile of a stage
+/// (BIR, register allocation, scheduling, packing) takes none of it
 /// (docs/notes/mali-arch7-backend.md section 5, "The scratch").
 pub const RAN_OUT_LINK: &str =
     "the scratch arena ran out in the arch-7 link (both stages' NIR at once, as Mesa's link holds them)";

@@ -63,6 +63,9 @@ and whitespace. "New" counts the cases whose shape is drawn here (section 5).
 | 9 | `Fp16Inexact` | fs | 1 | 0 + 1 | shaders.matrix 1 | `nir_fs.rs:10850` `vectorise` (`f16_rtne`, `select.rs:78`) | **NT8** |
 | | **Total** | | **57** | **21 + 36** | | | |
 
+The "drawn" of row 6 is as measured here; `uniform_api.random.3` has a
+reference since (section 3.6).
+
 None of the nine texts is near the plan's line of 100 cases. Together they
 hold 57 of the 4,701 first refusals.
 
@@ -297,14 +300,24 @@ the message names), with the `Table` rows that follow them. This is a table
 size change only. It costs scratch memory on the Zephyr boards, and its own
 commit should measure that.
 
-`uniform_api.random.3` has **no reference**. Its sampler struct members are
-of two types (`samplerCube m1[1]`, `sampler2D m2[1]`, ...). gl_ref.py does not
-set struct members that are samplers, so with `--zero-uniforms` every member
-reads unit 0, and Mesa refuses the draw (`GL_INVALID_OPERATION` in
-`glDrawArrays`). Drawing it needs gl_ref.py to give struct sampler members
-their own units, which is a tool change outside this item.
+When this was measured, `uniform_api.random.3` could not be drawn. Its
+sampler struct members are of two types (`samplerCube m1[1]`,
+`sampler2D m2[1]`, ...). gl_ref.py did not set struct members that are
+samplers, so with `--zero-uniforms` every member read unit 0, and Mesa
+refused the draw (`GL_INVALID_OPERATION` in `glDrawArrays`).
 
 Forecast (host): 2.
+
+**Since then.** `MAX_VALUES` was raised (`nir/types.rs`, plan #377
+lower-irvalues); the old walks still refuse `.79`. The shader NIR path
+compiles both `.3` and `.79`. gl_ref.py gives each sampler member of a
+struct its own texture unit (`tools/mali/gl_ref.py`, its module doc), and
+Mesa draws `.3`: `tools/mali/testdata/deqp_snir_scratch_r3`, drawn on the
+drm-shim with `tools/mali/deqp_ref.sh --instrument shim` (with its default
+`--uniform-values`). `tests/mali_snir/routegap.rs` holds the path's linked
+programs to `deqp_snir_scratch_r3` and `_r79`, and
+`tests/mali_snir_aoa_arena.rs` pins both in the product's scratch against
+`deqp_snir_suni_rnd3` and `_rnd79`, the same texts.
 
 ### 3.7 NT6, `PrecisionUnknown` (1)
 
@@ -389,9 +402,11 @@ tables) share no function with the others.
 ## 5. The references (`tools/mali/testdata/deqp_newtext_*`)
 
 30 references are written, one per shape that no earlier reference draws.
-They cover 35 of the 36 new cases. The 36th, `uniform_api.random.3`, has no
-reference (section 3.6). Each pair is verbatim from the `.qpa` that
-`deqp-host-measure.sh` logged. Each was drawn with
+They cover 35 of the 36 new cases. The 36th, `uniform_api.random.3`, is not
+among them: it could not be drawn then, and its reference is now
+`tools/mali/testdata/deqp_snir_scratch_r3` (section 3.6). Each pair is
+verbatim from the `.qpa` that `deqp-host-measure.sh` logged. Each was drawn
+with
 `tools/mali/deqp_ref.sh <vert> <frag> tools/mali/testdata/deqp_newtext_<name> --instrument shim`
 on Mesa 26.2.1's drm-shim, built with
 `tools/mali/drm_shim_ref.sh build` into `$CONNECTED_DEPS_DIR/mesa-shim`. The
