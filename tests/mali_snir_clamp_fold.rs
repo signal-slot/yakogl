@@ -12,10 +12,10 @@
 //!
 //! ```text
 //! cargo test --no-default-features \
-//!     --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_snir_clamp_fold
+//!     --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_snir_clamp_fold
 //! ```
 //!
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(
     feature = "host-test",
     feature = "gpu-mali",

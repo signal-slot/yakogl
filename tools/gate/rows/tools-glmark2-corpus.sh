@@ -25,8 +25,8 @@
 # the row fails when the two differ.
 #
 # What it covers: the PowerVR, GC7000 and V3D 4.2 targets, and the Mali's
-# (mali_glmark2_*, mali_gm2_*, in the default Mali build, which takes the
-# shader NIR path). The Mali targets read the same corpus texts and files as the
+# (mali_glmark2_*, mali_gm2_*, in the old walks' build and the shader NIR
+# build). The Mali targets read the same corpus texts and files as the
 # others: the harness's Mali run (run.sh's opt-in `mali`) writes logs and no
 # corpus, so they need none of it and the row does not make it. Not here:
 # tests/shaderc71_glmark2_corpus.rs, which the V3D 7.1 corpus row runs
@@ -109,8 +109,9 @@ CORPUS_TESTS=(
   "host-test,gpu-v3d,shaderc-online,no-shader-table glmark2_corpus v3d_terrain_noise_sim"
   "host-test,gpu-mali,shaderc-online,no-shader-table mali_glmark2_bump_draw mali_glmark2_corpus mali_glmark2_ideas_draw
     mali_glmark2_refract_draw mali_glmark2_shading_draw mali_glmark2_terrain_draw mali_gm2_ideas_finish
-    mali_gm2_terrain_arena mali_gm2_terrain_minmax mali_gm2_terrain_nodes mali_gm2_terrain_scratch
-    mali_gm2_terrain_values"
+    mali_gm2_terrain_minmax mali_gm2_terrain_nodes mali_gm2_terrain_values"
+  "host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir mali_glmark2_corpus mali_glmark2_terrain_draw
+    mali_gm2_terrain_arena mali_gm2_terrain_minmax mali_gm2_terrain_scratch mali_gm2_terrain_values"
 )
 # the `tests:` line above names exactly these targets
 declared=$(sed -n '/^# gate-row: tests:/,/^set -u/{s/^# gate-row: tests://p;s/^# gate-row:   //p}' "$0" | tr ' ' '\n' | grep . | sort -u)
