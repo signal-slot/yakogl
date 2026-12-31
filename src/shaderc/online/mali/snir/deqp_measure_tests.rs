@@ -151,7 +151,7 @@ fn new_path(p: &Program, stage: u32, buf: &mut [u8]) -> StageRow {
             /* the classes the new path reads (from_ir::shader_of) */
             Ok(l) => (
                 super::from_ir::mesa_classes(&l.module)
-                    .and_then(|m| super::scope::owns(&m, &|x: &str| fp16.iter().any(|y| y == x)))
+                    .and_then(|m| super::scope::owns(&m, &|x: &str| fp16.iter().any(|y| y == x), &arena))
                     .map_err(refusal),
                 blocker_classes(&l.module, fp16),
             ),

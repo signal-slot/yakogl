@@ -20,7 +20,7 @@ use std::format;
 use std::string::{String, ToString};
 use std::vec::Vec;
 
-use super::from_ir_tests::normalise;
+use super::from_ir_tests::{declaring_call, normalise};
 use super::io_link::{VaryingLink, VARYING_SLOT_VAR0};
 use super::link_varyings::{self, Place, Placement};
 use super::pipeline::{self, Options, Variant};
@@ -1924,7 +1924,7 @@ pub(super) fn blocker_classes(m: &ir::Module<'_>, fp16: &[String]) -> String {
             .locals
             .iter()
             .enumerate()
-            .any(|(k, e)| k != l && core::ptr::eq(e.name, d.name) && super::from_ir::same_body(m, k, l));
+            .any(|(k, e)| k != l && core::ptr::eq(e.name, d.name) && declaring_call(m, k) == declaring_call(m, l));
         if !d.name.is_empty()
             && several
             && !super::from_ir::is_matrix_local(m, l)

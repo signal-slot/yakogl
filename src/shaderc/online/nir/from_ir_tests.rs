@@ -29,7 +29,7 @@ use super::from_ir;
 use super::scope;
 use super::PassError;
 use crate::shaderc::online::codegen;
-use crate::shaderc::online::ir::Origin;
+use crate::shaderc::online::ir::{Module, Origin};
 use crate::shaderc::online::mali_codegen::MaliError;
 use crate::shaderc::online::store;
 use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
@@ -2472,6 +2472,66 @@ fn a_module_without_the_origin_table_is_refused_by_name() {
     assert!(refused.starts_with("no origin table"), "{refused}");
 }
 
+/// The innermost inlined call whose body declares the local `l`, looked for
+/// among all calls; none for one of `main`'s body.
+pub fn declaring_call(m: &Module<'_>, l: usize) -> Option<usize> {
+    let holds = |k: &usize| (m.user_calls[*k].locals[0] as usize..m.user_calls[*k].locals[1] as usize).contains(&l);
+    (0..m.user_calls.len()).filter(holds).max_by_key(|&k| m.user_calls[k].locals[0])
+}
+
+/// The tables of the locals of inlined calls (`from_ir::declaring_calls`,
+/// `scope::several_slots`) say of each local what a walk over all calls
+/// and all locals says, for calls in calls, a function called twice and a
+/// local without a call.
+#[test]
+fn the_tables_of_the_calls_locals_are_the_walks() {
+    let src = "precision highp float;
+uniform vec4 u;
+float g(float x) {
+    float a[2];
+    a[0] = x;
+    a[1] = x * u.x;
+    float one = a[0] + a[1];
+    return one * one;
+}
+float f(float y) {
+    float a[3];
+    a[0] = g(y);
+    a[1] = g(y + u.y);
+    a[2] = y;
+    float one = a[0] * a[1];
+    return one + a[2];
+}
+void main() {
+    float a[2];
+    a[0] = f(gl_FragCoord.x);
+    a[1] = f(gl_FragCoord.y) + g(u.z);
+    float one = a[0] - a[1];
+    gl_FragColor = vec4(one, one * one, a[0], 1.0);
+}
+";
+    let _k = store::test_keep();
+    store::with_scratch(|s| {
+        let l = codegen::lower_source_nir(SHC_STAGE_FRAGMENT, src.as_bytes(), &[], s).expect("the front end");
+        let m = &l.module;
+        let calls = from_ir::declaring_calls(m, s).expect("the calls");
+        let several = scope::several_slots(m, s).expect("the slots");
+        let (mut in_call, mut in_main, mut slots, mut whole) = (0, 0, 0, 0);
+        for (k, d) in m.locals.iter().enumerate() {
+            let call = declaring_call(m, k);
+            assert_eq!((calls[k] != u32::MAX).then_some(calls[k] as usize), call, "local {k} ({})", d.name);
+            let shared = (0..m.locals.len())
+                .any(|x| x != k && core::ptr::eq(m.locals[x].name, d.name) && declaring_call(m, x) == call);
+            assert_eq!(several[k], shared, "local {k} ({})", d.name);
+            *if call.is_some() { &mut in_call } else { &mut in_main } += 1;
+            *if shared { &mut slots } else { &mut whole } += 1;
+        }
+        assert_eq!(m.user_calls.len(), 7);
+        assert!([in_call, in_main, slots, whole].iter().all(|&n| n > 0), "{in_call} {in_main} {slots} {whole}");
+    })
+    .expect("the scratch arena is free");
+}
+
 /// The committed reference pairs through the classifier (section 1 of the
 /// note), and every stage in the class through the translation: the
 /// counts are printed, none is pinned (a pinned count is a line every
@@ -2516,7 +2576,7 @@ fn the_classifier_counts_the_committed_pairs() {
                 let Ok(l) = codegen::lower_source_nir(stage, src.as_bytes(), &[], s) else {
                     return Err("the front end refuses");
                 };
-                scope::owns(&l.module, &|x: &str| fp16.iter().any(|y| y == x)).map_err(|e| match e {
+                scope::owns(&l.module, &|x: &str| fp16.iter().any(|y| y == x), s).map_err(|e| match e {
                     PassError::Refused { shape: w, .. } => w,
                     PassError::Mali(_) => "the classifier's own error",
                 })?;
