@@ -5,7 +5,7 @@
 # malformed ones), cases (a dEQP console, a garbled T6 dEQP console and
 # --mustpass, a gl_test console, the Mali
 # runner's results.tsv, the i.MX8MP count table), state (newest commit wins, replaces= orders slices of
-# one commit, a variant stays apart, a listed=notpass rerun read over its scope's
+# one commit, commits made in the same second (ancestry), a variant stays apart, a listed=notpass rerun read over its scope's
 # rows, testdata/slices-notpass-overlay, and against its own count table) and families (first rule wins, the
 # message regex, unclassified, --mustpass) and the Armadillo-X2 record shapes
 # (uboot-mmc: count table, stamped gl_test and glmark2 consoles, a gc_tiled_rt
@@ -23,10 +23,11 @@ ok() { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fail=1; }
 
 B=$(git rev-parse HEAD~1)  # newer commit
-# older commit: slices.py orders by committer second, so it must be strictly older than B
+# older commit: HEAD~2, which may share B's committer second (slices.py then goes by ancestry); a
+# commit with a later clock than B's is passed over, the time being the first key
 Bt=$(git log -1 --format=%ct "$B")
-A=$(git log --format='%H %ct' "$B" | awk -v t="$Bt" '$2 < t && !a { a = $1 } END { print a }')
-[ -n "$A" ] || { echo "slices-selftest: no ancestor of HEAD~1 has an earlier committer time (shallow clone?)" >&2; exit 1; }
+A=$(git log --format='%H %ct' "$B~1" | awk -v t="$Bt" '$2 <= t && !a { a = $1 } END { print a }')
+[ -n "$A" ] || { echo "slices-selftest: no ancestor of HEAD~1 is as old as it (shallow clone?)" >&2; exit 1; }
 spdx='# SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.'
 
@@ -519,6 +520,34 @@ counted "count table: a failing name outside the list does not stand for a list 
   Unresolved $((n9 - 2)) 2 0 "$named;$P.outside.the_list"
 counted "count table: fewer results than the row has cases, the unnamed cases are Unresolved" Unresolved $((n9 - 5)) 1 0 "$named"
 counted "count table: no count for the row, the unnamed cases are Unresolved" Unresolved - - - -
+
+# --- commits made in the same second --------------------------------------
+# A repository of its own, so the times do not depend on the checkout's history: a copy of the
+# tool inside it asks its git. The older commit's record has the later run date.
+r="$t/sec"; mkdir -p "$r/tools/cts"; cp "$tool" "$r/tools/cts/slices.py"
+sgit() {
+  env -u GIT_DIR -u GIT_WORK_TREE GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid \
+    GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid \
+    GIT_AUTHOR_DATE='1700000000 +0000' GIT_COMMITTER_DATE='1700000000 +0000' \
+    git -C "$r" -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"
+}
+sgit init -q
+sgit commit -q --allow-empty -m older; old=$(sgit rev-parse HEAD)
+sgit commit -q --allow-empty -m newer; new=$(sgit rev-parse HEAD)
+sstate() {  # state of the two records, by the copy of the tool
+  env -u GIT_DIR -u GIT_WORK_TREE python3 -I "$r/tools/cts/slices.py" state --log "$t/log" --cases 2>&1
+}
+rm -rf "$t/log"
+printf 'dEQP-GLES3.a\tPass\t-\t\n' | mk "2026-11-04-pi4-gles3-${new:0:8}" "$new" 2026-11-04 cases
+printf 'dEQP-GLES3.a\tFail\t-\t\n' | mk "2026-11-05-pi4-gles3-${old:0:8}" "$old" 2026-11-05 cases
+out=$(sstate)
+case "$out" in *"Pass	dEQP-GLES3.a	${new:0:8}"*) ok "state: of two commits of one second the descendant's record is newer";;
+  *) bad "same second: $out";; esac
+printf 'dEQP-GLES3.a\tFail\t-\t\n' | mk "2026-11-05-pi4-gles3-${old:0:8}" "$old" 2026-11-05 cases \
+  "replaces=2026-11-04-pi4-gles3-${new:0:8}"
+out=$(sstate)
+case "$out" in *"Fail	dEQP-GLES3.a	${old:0:8}"*) ok "state: replaces= goes before the ancestry of one second";;
+  *) bad "same second, replaces: $out";; esac
 
 # --- the tree's own slices --------------------------------------------------
 if python3 -I "$tool" check tools/cts/log/*/ >/dev/null; then ok "every slice under tools/cts/log is well formed"
