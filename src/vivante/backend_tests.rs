@@ -4484,6 +4484,50 @@ fn a_matrix_attributes_columns_are_elements_into_their_own_registers() {
     }
 }
 
+/// The hardware cannot disable every vertex element (Mesa 26.2.1
+/// etnaviv_state.c:710-720), so a draw whose vertex shader reads no attribute
+/// enables one dummy: four bytes of the frame arena at stride 0, fetched into
+/// the first register the shader does not use. A shader that reads only
+/// gl_VertexID has the dummy as its first input and the ids as its second.
+#[test]
+fn a_draw_with_no_attribute_still_enables_one_vertex_element() {
+    for id_reg in [SHC_VIV_NO_REG, 0] {
+        let mut rig = Rig::new();
+        rig.vs.viv.num_in = 0;
+        rig.vs.viv.vs_id_in_reg = id_reg;
+        let mut d = rig.draw(1);
+        d.prim = GLES_PRIM_POINTS;
+        d.num_attribs = 0;
+        let s = rig.submit(&d);
+
+        let has_id = id_reg != SHC_VIV_NO_REG;
+        assert_eq!(s.draws().len(), 1, "id register {id_reg}: the point is drawn");
+        assert_eq!(s.reg(GC_VS_INPUT_COUNT) & 0xf, 1 + u32::from(has_id), "id register {id_reg}: the inputs");
+        assert_eq!(
+            s.reg(nfe_generic_attrib_config0(0)),
+            attrib_type(GC_DATA_TYPE_UNSIGNED_BYTE) | attrib_num(4) | attrib_normalize(GC_NORMALIZE_SIGN_EXTEND),
+            "id register {id_reg}: element 0 is RGBA8 UNORM at the start of stream 0"
+        );
+        assert_eq!(
+            s.reg(nfe_generic_attrib_config1(0)),
+            attrib_end(4) | GC_ATTRIB_NONCONSECUTIVE,
+            "id register {id_reg}: element 0 is four bytes and ends its run"
+        );
+        let gpu = u64::from(s.reg(nfe_vertex_streams_base_addr(0)));
+        assert_ne!(gpu, 0, "id register {id_reg}: stream 0 has an address");
+        assert_eq!(gpu_bytes(gpu, 4), [0; 4], "id register {id_reg}: the bytes fetched");
+        assert_eq!(s.reg(nfe_vertex_streams_control(0)), vertex_stream_stride(0), "id register {id_reg}: stride 0");
+        assert_eq!(s.reg(nfe_vertex_streams_vertex_divisor(0)), 0, "id register {id_reg}: divisor 0");
+        let map = s.reg(vs_halti5_input(0)).to_le_bytes();
+        assert_eq!(map[0], 2, "id register {id_reg}: into t2, past the shader's t0 and t1");
+        if has_id {
+            assert_eq!(map[1], id_reg, "the ids follow in their own register");
+        }
+        assert_eq!(s.reg(GC_VS_TEMP_REGISTER_CONTROL), 3, "id register {id_reg}: t0..t2");
+        assert!(rig.faults().is_empty());
+    }
+}
+
 /// The flip study's arm (i), off by default: a top-down target drawn
 /// bottom-up. The colour surface starts at its last row with a negative
 /// stride, and the viewport and scissor are GL's, unmirrored -- the state an
