@@ -37,8 +37,6 @@ gpu-vivante = ["yakogl-gl/gpu-vivante"]
 vivante-st = ["gpu-vivante", "yakogl-gl/vivante-st"]
 # The i.MX 8M Nano's profile (its ids and the backend's name).
 vivante-imx8mn = ["gpu-vivante", "yakogl-gl/vivante-imx8mn"]
-# The depth canary.
-vivante-depth-guard = ["gpu-vivante"]
 # Host tests: std, the tests' hooks, and for build.rs one of the three that
 # decide `cfg(mesa_reference)`.
 host-test = ["yakogl-gl/host-test"]

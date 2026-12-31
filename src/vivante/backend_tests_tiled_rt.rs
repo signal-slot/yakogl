@@ -495,7 +495,7 @@ fn w8_the_ts_resolve_survives_a_stream_filled_with_fast_cleared_shadow_draws() {
 }
 
 fn select_in(layout: Layout, key: ds_cache::DsKey) -> Result<ds_cache::Selected, i32> {
-    ds_cache::select_in(layout, key, 64, 64, GC_DEPTH_GUARD_BYTES, 1, None, |_| false, || 0)
+    ds_cache::select_in(layout, key, 64, 64, 0, 1, None, |_| false, || 0)
 }
 
 /// W3. A depth surface has a layout. A surface with a live plane stays in it:
@@ -546,7 +546,7 @@ fn a_super_tiled_depth_surface_is_resolved_by_the_cpu() {
     ds_cache::drawn(key, 1, false, [true, true], [None, None]);
     let mut out = [7.0f32; 64 * 64];
     // SAFETY: 64 rows of 64 floats.
-    let rc = unsafe { ds_cache::resolve_depth(9, out.as_mut_ptr(), 64, 64, 64, GC_DEPTH_GUARD_BYTES, |_| 0) };
+    let rc = unsafe { ds_cache::resolve_depth(9, out.as_mut_ptr(), 64, 64, 64, 0, |_| 0) };
     assert_eq!(rc, 0, "read through depth_format");
     assert!(out.iter().all(|&v| (0.0..=1.0).contains(&v)), "every texel written");
     assert!(rig.faults().is_empty());

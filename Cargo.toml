@@ -228,10 +228,6 @@ mali-old-walks = ["yakogl-shaderc/mali-old-walks", "yakogl-shaderc-mali?/mali-ol
 # Without it an arch-7 GPU is brought up and every draw on it refused by
 # name. It implies `mali-shader-nir`. Off by default.
 mali-bifrost = ["mali-shader-nir", "yakogl-shaderc-mali?/mali-bifrost", "yakogl-mali?/mali-bifrost"]
-# The Vivante depth canary (the C's CONFIG_YAKOGL_VIVANTE_DEPTH_GUARD): a
-# guard either side of the depth surface, filled with a pattern, so what the
-# pixel engine writes outside the surface can be read back. Bring-up only.
-vivante-depth-guard = ["gpu-vivante", "yakogl-vivante?/vivante-depth-guard"]
 # The STM32MP257F's GPU, ST's `GCNANOULTRA31_VIP2` (model 0x8000, revision
 # 0x6205, product 0x80003; the STM32MP257F-DK, issue #1281), in place of the
 # i.MX8MP's GC7000UL: the same `vivante/` back end and shader table, built

@@ -95,16 +95,6 @@ const GC_FRAMES: usize = 4;
 const GC_CMD_WORDS: usize = 128 * 1024;
 const GC_ARENA_BYTES: usize = 1024 * 1024;
 
-/// A guard either side of the depth surface, for the canary probe. The pixel
-/// engine is told the surface starts this far into the allocation, so anything
-/// it writes outside the surface still lands in memory this driver owns --
-/// which is what makes an overrun readable instead of a fatal somewhere else
-/// entirely.
-#[cfg(feature = "vivante-depth-guard")]
-pub(super) const GC_DEPTH_GUARD_BYTES: usize = 256 * 1024;
-#[cfg(not(feature = "vivante-depth-guard"))]
-pub(super) const GC_DEPTH_GUARD_BYTES: usize = 0;
-
 pub(crate) struct GcState {
     pub(super) inited: bool,
     frames: [GcFrame; GC_FRAMES],
@@ -149,8 +139,7 @@ pub(crate) struct GcState {
     pub(super) depth_stride: u32,
     pub(super) depth_w: u32,
     pub(super) depth_h: u32,
-    /// Where the surface starts inside that allocation. Zero normally; with
-    /// the guard build it is [`GC_DEPTH_GUARD_BYTES`].
+    /// Where the surface starts inside that allocation: zero.
     pub(super) depth_surface_off: u32,
     /// The layout of that surface (`ds_cache::select_in`): `SuperTiled` for a
     /// draw into a tiled colour shadow ([`tiled_rt`]) or a depth-only pass
@@ -1294,8 +1283,7 @@ fn window_depth(gl: &GlesDraw) -> bool {
 impl OwnedDepth {
     /// The backend's depth fields (`depth`, `depth_stride`, ...) name this
     /// surface for the draw about to be recorded, as `ds_cache::select_in`
-    /// names one of its own; no CPU view (the canary and the dumps leave
-    /// it), no guard.
+    /// names one of its own; no CPU view (the dumps leave it).
     fn make_current(self) {
         let g = g();
         g.depth =
@@ -2388,124 +2376,6 @@ fn reload_draw(gl: &GlesDraw, scale: &[f32; 2]) -> Option<GlesDraw> {
     d.color_write = true;
     d.line_width = 1.0;
     Some(d)
-}
-
-/// The depth canary: what the pixel engine actually writes, read back.
-///
-/// Whether a depth surface may be linear on this part, and whether the write
-/// stays inside it, had been argued from Mesa's source and from which build
-/// happened to survive. This answers it directly: fill the whole allocation --
-/// surface and both guards -- with a pattern, run one depth-tested draw, and
-/// look at what changed. Anything altered outside the surface is an overrun,
-/// and where it starts and ends says how far.
-#[cfg(feature = "vivante-depth-guard")]
-mod canary {
-    use super::*;
-
-    const GC_DEPTH_CANARY: u32 = 0xa5a5_a5a5;
-
-    #[no_mangle]
-    pub extern "C" fn gc_depth_canary_fill() {
-        let g = g();
-        // SAFETY: the whole CPU mapping of the depth allocation, which no
-        // kick is reading (the caller orchestrates that).
-        let Some(bytes) = (unsafe { g.depth.bytes_mut() }) else { return };
-        for w in bytes.as_chunks_mut::<4>().0 {
-            *w = GC_DEPTH_CANARY.to_ne_bytes();
-        }
-        // SAFETY: as above.
-        unsafe { osal::cache_flush(g.depth.cpu, g.depth.size) };
-    }
-
-    /// `first`/`last` are byte offsets of the changed range relative to the
-    /// surface start, so a negative `first` means the write ran off the front;
-    /// `outside` is how many bytes changed beyond either end of the surface.
-    ///
-    /// Returns 1 when something changed, 0 when the GPU touched none of it (a
-    /// finding in itself, not a pass) and -1 when there is no depth
-    /// allocation.
-    ///
-    /// # Safety
-    /// The three out pointers must be writable.
-    /// The word the depth surface mostly holds. After a clear on its own that
-    /// is the clear value as the hardware stored it, which is how a board run
-    /// says whether the clear reached memory at all: reading one pixel cannot
-    /// tell "the clear wrote this" from "nothing wrote anything".
-    ///
-    /// Boyer-Moore: one pass to find the candidate, one to count it.
-    /// Returns 1 when it really is a majority, 0 when there is none, -1 with
-    /// no depth buffer.
-    #[no_mangle]
-    pub unsafe extern "C" fn gc_depth_modal_word(word: *mut u32) -> i32 {
-        let g = g();
-        let lo = (g.depth_surface_off / 4) as usize;
-        let hi = lo + (g.depth_stride as usize * g.depth_h as usize) / 4;
-
-        // SAFETY: the caller orchestrates that no kick is reading it.
-        let Some(bytes) = (unsafe { g.depth.bytes_mut() }) else { return -1 };
-        let words = bytes.as_chunks_mut::<4>().0;
-        if hi <= lo || hi > words.len() {
-            return -1;
-        }
-        // SAFETY: the whole CPU mapping, as the fill above.
-        unsafe { osal::cache_invd(g.depth.cpu, g.depth.size) };
-
-        let (mut cand, mut count) = (0u32, 0usize);
-        for w in &words[lo..hi] {
-            let v = u32::from_ne_bytes(*w);
-            if count == 0 {
-                cand = v;
-                count = 1;
-            } else if v == cand {
-                count += 1;
-            } else {
-                count -= 1;
-            }
-        }
-        let seen = words[lo..hi].iter().filter(|w| u32::from_ne_bytes(**w) == cand).count();
-        if !word.is_null() {
-            // SAFETY: the caller's out pointer.
-            unsafe { *word = cand };
-        }
-        i32::from(seen * 2 > hi - lo)
-    }
-
-    #[no_mangle]
-    pub unsafe extern "C" fn gc_depth_canary_scan(first: *mut i32, last: *mut i32, outside: *mut u32) -> i32 {
-        let g = g();
-        // SAFETY: as in the fill.
-        let Some(bytes) = (unsafe { g.depth.bytes_mut() }) else { return -1 };
-        if bytes.is_empty() {
-            return -1;
-        }
-        // SAFETY: the whole mapping.
-        unsafe { osal::cache_invd(g.depth.cpu, g.depth.size) };
-        let surf_lo = g.depth_surface_off as usize;
-        let surf_hi = surf_lo + g.depth_stride as usize * g.depth_h as usize;
-        let (mut f, mut l, mut n, mut seen) = (0i32, 0i32, 0u32, false);
-
-        for (i, w) in bytes.as_chunks::<4>().0.iter().enumerate() {
-            if u32::from_ne_bytes(*w) == GC_DEPTH_CANARY {
-                continue;
-            }
-            let off = i * 4;
-            if !seen {
-                f = off as i32 - g.depth_surface_off as i32;
-                seen = true;
-            }
-            l = off as i32 - g.depth_surface_off as i32;
-            if off < surf_lo || off >= surf_hi {
-                n += 4;
-            }
-        }
-        // SAFETY: the caller's contract.
-        unsafe {
-            first.write(f);
-            last.write(l);
-            outside.write(n);
-        }
-        i32::from(seen) /* 0: the GPU changed nothing at all */
-    }
 }
 
 /* ---- fixed-function state ----------------------------------------------- */
@@ -5466,7 +5336,7 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
             key,
             ds_w * ms,
             ds_h * ms,
-            GC_DEPTH_GUARD_BYTES,
+            0,
             gc_kick_id(),
             /* depth texels the CPU wrote become the surface's depth first */
             // SAFETY: the GL core's contract for the draw it hands over.
@@ -5483,13 +5353,6 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
     clock.lap(Step::BackDs);
     if gl.target_gpu == 0 && ensure_no_colour_surface() != 0 {
         return -ENOMEM;
-    }
-    #[cfg(feature = "vivante-depth-guard")]
-    if selected.fresh {
-        /* Lay the canary down as soon as the buffer exists, so everything the
-         * pixel engine does to it afterwards is visible without the caller
-         * having to orchestrate a draw around the fill. */
-        canary::gc_depth_canary_fill();
     }
 
     clock.lap(Step::BackRest);
@@ -5775,7 +5638,7 @@ pub unsafe extern "C" fn gc_depth_resolve(id: u32, dst: *mut f32, w: u32, h: u32
      * writes the stream from being skipped over */
     dedup::invalidate();
     // SAFETY: the caller's contract.
-    unsafe { super::ds_cache::resolve_depth(id, dst, w, h, pitch, GC_DEPTH_GUARD_BYTES, super::kick::wait_kick) }
+    unsafe { super::ds_cache::resolve_depth(id, dst, w, h, pitch, 0, super::kick::wait_kick) }
 }
 
 /// Write the stencil plane of GL object `id` into `w` x `h` bytes at `dst`,
@@ -5798,7 +5661,7 @@ pub unsafe extern "C" fn gc_stencil_resolve(id: u32, dst: *mut u8, w: u32, h: u3
             w,
             h,
             pitch,
-            GC_DEPTH_GUARD_BYTES,
+            0,
             super::kick::wait_kick,
         )
     }
@@ -6332,9 +6195,7 @@ pub unsafe extern "C" fn gc_ds_write(
     /* a CPU write of a surface the stream addresses: as gc_depth_resolve */
     dedup::invalidate();
     // SAFETY: the caller's contract.
-    unsafe {
-        super::ds_cache::write_plane(id, p, src, x, y, w, h, pitch, GC_DEPTH_GUARD_BYTES, kick_pending_retired, finish)
-    }
+    unsafe { super::ds_cache::write_plane(id, p, src, x, y, w, h, pitch, 0, kick_pending_retired, finish) }
 }
 
 /// The backend's own tests (the module is large enough to keep them apart, as
