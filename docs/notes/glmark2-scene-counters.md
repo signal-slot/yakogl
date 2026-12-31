@@ -134,8 +134,9 @@ in `log_scene_info()`. Differences of everything except `rt.live`/`rt.bytes`
   `wait.ns`/`wait.n`; the export has `untimed`, not a count, so `wait.n` is
   `wait.untimed`). `tile.ns` is the three buckets joined by `/`.
   `tiled.*` are single values (`v3d_tiled_evictions(count, bytes, hot)`).
-- PowerVR: `kicks waits draws tiles reposts wait_timeouts`. `fl.*` words are
-  left out (word 6 duplicates `reposts`).
+- PowerVR: `kicks waits wait.ns draws tiles reposts wait_timeouts`. `fl.*`
+  words are left out (word 6 duplicates `reposts`). `wait.ns`: see "Waits on
+  PowerVR".
 - Left out: the CPU mipmap filter (`gl_mip_cpu_counters` is a Rust-only
   `pub fn`, no C export), `depth_sample.*`, render-image evictions, and the
   PowerVR wait call sites (no exports yet).
@@ -159,3 +160,20 @@ by `frames` for a frame. The counts do not compare across back ends:
 
 The V3D 7.1 table (`src/v3d/table71.rs`) waits only through the OSAL's ops and
 `osal_v3d71_tfu`, so its waits need no counter of their own.
+
+## Waits on PowerVR
+
+`wait.ns` is the time the CPU spent waiting for the GPU during the scene, in
+the same unit and full width as on the back ends above: a difference of
+`osal_pvr_wait_ns` (`src/osal/zephyr.c`). Divide by `frames` for a frame; a
+frame's time less that is the time the CPU did not spend in these waits.
+
+In it: every fence wait of the back end (the OSAL's wait op), the OSAL's own
+waits for a full pending-free queue and for a refused allocation, and, in a
+build with `CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP`, the waits for a
+transfer-queue chain. Not in it: any wait inside the driver's submit.
+
+`waits` on this line is the back end's count (`pvr_backend_counters`): the
+waits for a fence that had not completed. The OSAL's own waits and the
+transfer-queue waits add to `wait.ns` and not to `waits`, so `wait.ns` over
+`waits` is not an exact time per wait. Each timed wait adds two clock reads.

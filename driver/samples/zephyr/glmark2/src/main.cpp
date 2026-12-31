@@ -379,18 +379,21 @@ struct SceneCounters {
 #define GM_SCENE_COUNTERS 1
 struct SceneCounters {
     uint32_t kicks = 0, waits = 0, draws = 0, tiles = 0, reposts = 0, timeouts = 0;
+    uint64_t wait_ns = 0;
     void read()
     {
         pvr_backend_counters(&kicks, &waits);
+        wait_ns = osal_pvr_wait_ns();
         pvr_backend_workload(&draws, &tiles);
         reposts = pvr_render_reposts;
         timeouts = pvr_backend_wait_timeouts();
     }
     void print_diff(const SceneCounters &a) const
     {
-        printk(" kicks %u waits %u draws %u tiles %u reposts %u wait_timeouts %u", kicks - a.kicks,
-               waits - a.waits, draws - a.draws, tiles - a.tiles, reposts - a.reposts,
-               timeouts - a.timeouts);
+        printk(" kicks %u waits %u wait.ns %llu draws %u tiles %u reposts %u wait_timeouts %u",
+               kicks - a.kicks, waits - a.waits,
+               static_cast<unsigned long long>(wait_ns - a.wait_ns), draws - a.draws,
+               tiles - a.tiles, reposts - a.reposts, timeouts - a.timeouts);
     }
 };
 #elif defined(CONFIG_YAKOGL_GPU_V3D71) || defined(CONFIG_YAKOGL_DRV_GPU_VIVANTE) || \
