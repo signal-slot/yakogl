@@ -1409,6 +1409,7 @@ fn steps_of<'a>(m: &Module<'_>, list: &[L<'_>], out: &mut AVec<'a, Step>, arena:
             L::If { cond: &Cond::Ir(cond), then_, else_ } | L::Select { sel: &Sel { cond, .. }, then_, else_, .. }
                 if super::int_bool::constant_tree(m, cond.val, 0) =>
             {
+                out.push(arena, Step::Folded).map_err(oom)?;
                 steps_of(m, then_, out, arena)?;
                 steps_of(m, else_, out, arena)?;
                 out.push(arena, Step::Folded).map_err(oom)?;
