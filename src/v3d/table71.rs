@@ -17,8 +17,13 @@
 //!
 //! * **draw**: the 4.2 table's shared refusals first (`state::refusal`,
 //!   `state::unsupported`, called, not copied), then `glue71` maps the
-//!   GlesDraw and `fill71::fill_each` runs dry over the queue with the new
-//!   operations. A refusal is this call's return value, logged by name once
+//!   GlesDraw and the fill runs dry with the new operations: the open frame
+//!   keeps where the fill of its queue stands (`rec::Kept`: fill71's
+//!   `Running`, the jobs' tally and the open job's texture plan), so only
+//!   the new draw is filled and planned, and the result is the one
+//!   `fill71::fill_each` over the whole queue gives (`rec::admit`;
+//!   tests/v3d71_open_job_tally.rs compares the two after every draw). A
+//!   refusal is this call's return value, logged by name once
 //!   per cause, and leaves the queue as it was. When the dry run gives a job
 //!   more than the queue alone (a whole clear after queued draws), the queue
 //!   is flushed first, so `kick_id` after the call names the kick holding
@@ -196,8 +201,9 @@ pub const QUAD_BYTES: usize = 64;
 pub const REFUSAL_PREFIX: &str = "yakogl/v3d71: draw refused: ";
 
 /// The draws one job is sized for when the OSAL names no budget
-/// (`OSAL_QUERY_V3D_DRAWS_PER_JOB`). Smaller than the 4.2 table's 1024: every
-/// draw runs `fill71::fill` over the queue.
+/// (`OSAL_QUERY_V3D_DRAWS_PER_JOB`). Smaller than the 4.2 table's 1024: when
+/// it was chosen every draw ran `fill71::fill` over the queue (it fills the
+/// new draw alone now, `rec::admit`; the value is as it was).
 pub const DEFAULT_DRAWS_PER_JOB: u32 = 256;
 /// A draw's bytes in the binning list, an upper bound: v3d_job71 writes
 /// every state packet for every draw (tests/v3d71_table_draw.rs measures a
@@ -260,6 +266,11 @@ pub const ZS_BUFS: usize = 16;
 static INITED: AtomicBool = AtomicBool::new(false);
 /// The draws refused since init (the 4.2 table's `refused`).
 static REFUSED: AtomicU32 = AtomicU32::new(0);
+
+/// The admission check against the dry run of the whole queue, for
+/// tests/v3d71_open_job_tally.rs (`rec::check`).
+#[cfg(feature = "host-test")]
+pub use rec::check as admission_check;
 
 /// The draws and clears refused since init.
 pub fn refused_draws() -> u32 {
@@ -520,6 +531,10 @@ mod rec {
         /// queue held draws ([`surface_swapped`]): once the queue is
         /// flushed, its depth and stencil are undefined (EGL 1.5 3.10.1).
         swapped: bool,
+        /// Where the fill of the queue stands ([`admit`]); `None` for an
+        /// empty queue. Dropped with the queue: when it is flushed, and with
+        /// the frame.
+        kept: Option<Kept>,
     }
 
     /// One kept depth/stencil buffer: a D24S8 image (glue71 picks D24S8,
@@ -704,6 +719,11 @@ mod rec {
         tspans: [TmuSpan71; JOB_DRAWS],
         trecs: [(u32, ffi71::V3dTex71State); TEX_BINDS],
         tsamplers: [(u32, ffi71::V3dTex71Sampler); TEX_BINDS],
+        /// The records of the open job's texture plan as the admission
+        /// check keeps it between draws ([`tex::JobPlan`] counts them): not
+        /// a fill's scratch, so a flush's records have slots of their own.
+        ktex: [(u32, ffi71::V3dTex71State); TEX_BINDS],
+        ksamplers: [(u32, ffi71::V3dTex71Sampler); TEX_BINDS],
     }
 
     static G: Global<State> = Global::new(State::ZERO);
@@ -1917,7 +1937,7 @@ mod rec {
 
     /// What a fill of the queue gives, over its jobs (the most of each list
     /// over the jobs, and the quads of all of them).
-    #[derive(Clone, Copy, Default)]
+    #[derive(Clone, Copy, Debug, Default, PartialEq)]
     struct Tally {
         jobs: usize,
         /// The binning list and the indirect buffer a job needs (uniform
@@ -1934,9 +1954,39 @@ mod rec {
         recs_fit: bool,
     }
 
+    /// One job's draws as [`Tally`] counts them, summed draw by draw.
+    #[derive(Clone, Copy, Debug, Default, PartialEq)]
+    struct JobSum {
+        draws: usize,
+        ind: usize,
+        streams: usize,
+        quads: usize,
+    }
+
+    impl JobSum {
+        /// Count one more draw of the job.
+        fn draw(&mut self, d: &fill71::DrawView<'_>) {
+            let words = d.fs_uniforms.len() + d.vs_uniforms.len() + d.cs_uniforms.len();
+            self.draws += 1;
+            self.ind += 4 * words + 64 + record71::RECORD_SIZE + attr71::RECORD_BYTES * d.num_attrs.max(1);
+            self.streams += words;
+            self.quads += d.quad.is_some() as usize;
+        }
+    }
+
     impl Tally {
+        /// Count a job whose draws were summed ([`Tally::job`]'s counts).
+        fn close(&mut self, j: &JobSum) {
+            self.jobs += 1;
+            self.bcl = self.bcl.max(j.draws * BCL_BYTES_PER_DRAW as usize);
+            self.ind = self.ind.max(j.ind);
+            self.streams = self.streams.max(j.streams);
+            self.quads += j.quads;
+        }
+
         /// Count one job's draws: `(uniform list words, attribute records,
         /// a clear quad)` each.
+        #[cfg(feature = "host-test")]
         fn job(&mut self, draws: impl Iterator<Item = (usize, usize, bool)>) {
             let (mut n, mut ind, mut streams) = (0, 0, 0);
             for (words, attrs, quad) in draws {
@@ -2026,16 +2076,21 @@ mod rec {
         lists: &'s [uniform71::Word],
         jtex: &'s mut [u32],
         tl: TexLent71<'s>,
+        /// The open job's kept records ([`Store::ktex`], [`Store::ksamplers`]).
+        ktex: &'s mut [(u32, ffi71::V3dTex71State)],
+        ksamplers: &'s mut [(u32, ffi71::V3dTex71Sampler)],
     }
 
-    /// fill71's operations of `queue[..n]` on `frame`, with the clear quad,
-    /// handed to `f` with the fill's draw scratch, one job's lent storage
-    /// and the texture path's part of the store. The programs and
-    /// operations are written into the store's scratch and dropped after
-    /// `f`. A glue71 refusal of an entry is the result.
+    /// fill71's operations of `queue[from..n]` on `frame`, with the clear
+    /// quad, handed to `f` with the fill's draw scratch, one job's lent
+    /// storage and the texture path's part of the store (the whole
+    /// `queue[..n]` in it). The programs and operations are written into
+    /// the store's scratch and dropped after `f`. A glue71 refusal of an
+    /// entry is the result.
     fn with_ops<R>(
         s: &mut Store,
         frame: &glue71::Frame71,
+        from: usize,
         n: usize,
         dummy: u32,
         f: impl for<'a> FnOnce(
@@ -2065,6 +2120,8 @@ mod rec {
             tspans,
             trecs,
             tsamplers,
+            ktex,
+            ksamplers,
         } = s;
         // SAFETY: the first `n` entries are the queue (and the draw being
         // admitted), written by `stage_entry`.
@@ -2072,7 +2129,7 @@ mod rec {
         let (words, lists): (&[u32], &[uniform71::Word]) = (&words[..], &lists[..]);
         // SAFETY: the same type with the pools' borrow.
         let pslots = unsafe { relife::<fill71::Program<'static>, fill71::Program<'_>>(&mut programs[..]) };
-        for (slot, q) in pslots.iter_mut().zip(queue) {
+        for (slot, q) in pslots.iter_mut().zip(queue).skip(from) {
             if let Some(p) = q.prog {
                 slot.write(p.info.view(p.lists.map(|l| l.of(lists))));
             }
@@ -2085,7 +2142,7 @@ mod rec {
         let mut dslots = unsafe { relife::<fill71::DrawIn<'static>, fill71::DrawIn<'_>>(&mut draws[..]) }.iter_mut();
         let mut nops = 0;
         let mut refusal = None;
-        'queue: for (i, q) in queue.iter().enumerate() {
+        'queue: for (i, q) in queue.iter().enumerate().skip(from) {
             let input = q.prog.map(|_| glue71::DrawInputs {
                 // SAFETY: written above for an entry with a program.
                 program: unsafe { progs[i].assume_init_ref() },
@@ -2151,6 +2208,8 @@ mod rec {
                         tex: &mut trecs[..],
                         samplers: &mut tsamplers[..],
                     },
+                    ktex: &mut ktex[..],
+                    ksamplers: &mut ksamplers[..],
                 };
                 Ok(f(ops_w, &cq, views, &mut lent, &mut tc))
             }
@@ -2163,12 +2222,12 @@ mod rec {
         result
     }
 
-    /// The dry run of `queue[..n]`, the last entry the draw being admitted:
-    /// what its jobs need, or the refusal of one of its draws (fill71's,
-    /// glue71's, backend71's own, and a clear quad without its program:
-    /// [`REF_CLEAR_PROGRAM`]; [`NEEDS_CLEAR_PROGRAM`] while it has not been
-    /// built, which the caller answers by building it).
-    fn dry_run(
+    /// The dry run of the whole `queue[..n]` with nothing kept: every entry
+    /// mapped, filled and planned again, as each draw's admission was until
+    /// [`admit`] kept the fill between draws. For the tests only: what
+    /// [`admit`] must give ([`check`]).
+    #[cfg(feature = "host-test")]
+    fn dry_run_full(
         g: &State,
         s: &mut Store,
         frame: &glue71::Frame71,
@@ -2181,7 +2240,7 @@ mod rec {
         let fb = frame.framebuffer(g.tile_alloc.gpu as u32);
         lend_clear_program(g, s);
         let built = s.quad.is_some();
-        with_ops(s, frame, n, dummy, |ops, quad, views, lent, tc| {
+        with_ops(s, frame, 0, n, dummy, |ops, quad, views, lent, tc| {
             let mut t = Tally { recs_fit: true, ..Tally::default() };
             let mut drawn = 0;
             let r = fill71::fill_each(&fb, rev, &hist, quad, ops, views, |j| {
@@ -2207,6 +2266,247 @@ mod rec {
                 Err(fill71::FillEach::Full { .. }) => Ok(Tally { full: true, ..t }),
             }
         })?
+    }
+
+    /// Where the fill of the open frame's queue stands: what [`admit`] keeps
+    /// between two draws, so that a new draw is filled, checked and planned
+    /// alone. It is the dry run of `queue[..n]` stopped before the fill's
+    /// end: fill71's own state ([`fill71::Running`]: the history after the
+    /// jobs handed, the open job's clears and plane uses), the jobs handed
+    /// as [`Tally`] counts them, and the open job's sums and texture plan.
+    #[derive(Clone, Debug)]
+    struct Kept {
+        /// The queue entries it holds.
+        n: usize,
+        /// What the fill started from: the history before the queue and the
+        /// binner's memory in the framebuffer. A kept state made from other
+        /// values is not used ([`kept_for`]).
+        hist: fill71::History,
+        tile_alloc: u32,
+        run: fill71::Running,
+        /// The jobs the fill handed (closed by a whole clear behind draws).
+        closed: Tally,
+        /// The open job: the draws counted so far and their texture plan.
+        job: JobSum,
+        plan: tex::JobPlan,
+    }
+
+    /// The open frame's kept state when it is the fill of `queue[..at]` as
+    /// a fill would run now: of that many entries, from the history and the
+    /// binner's memory the frame has now. The history of a frame with a
+    /// queue moves when the GL core says an object's contents are gone
+    /// ([`attachment_gone`] of an object with no kept buffer); the fill then
+    /// starts over ([`admit`] without a kept state).
+    fn kept_for<'g>(g: &'g State, frame: &glue71::Frame71, keys: DsKeys, at: usize) -> Option<&'g Kept> {
+        let k = g.open.as_ref()?.kept.as_ref()?;
+        (at != 0 && k.n == at && k.tile_alloc == g.tile_alloc.gpu as u32 && k.hist == history(g, frame, keys))
+            .then_some(k)
+    }
+
+    /// The dry run of `queue[..n]`, the last entry the draw being admitted:
+    /// what its jobs need, or the refusal of one of its draws (fill71's,
+    /// glue71's, backend71's own, and a clear quad without its program:
+    /// [`REF_CLEAR_PROGRAM`]; [`NEEDS_CLEAR_PROGRAM`] while it has not been
+    /// built, which the caller answers by building it).
+    ///
+    /// With `prior` (the fill of `queue[..prior.n]`, [`kept_for`]) only the
+    /// entries after it are mapped, filled and planned, on a copy of it;
+    /// without, the whole queue from the frame's history. Both are the same
+    /// steps over the same values in the same order, so both give what
+    /// `fill71::fill_each` over the whole queue gives, with one sink call a
+    /// job: an entry `prior` holds was admitted by these steps and passes
+    /// them again, and what a later draw's check reads of it is in the kept
+    /// state (the job's sums, its records, the stream words used). The
+    /// second result is the fill after entry `n - 1`, for the open frame to
+    /// keep once the draw is admitted; `None` when the fill's scratch ran
+    /// out (the draw is then never admitted as it is).
+    fn admit(
+        g: &State,
+        s: &mut Store,
+        frame: &glue71::Frame71,
+        keys: DsKeys,
+        prior: Option<&Kept>,
+        n: usize,
+    ) -> Result<(Tally, Option<Kept>), fill71::Refusal> {
+        let dummy = g.data.gpu as u32;
+        let rev = g.table.map_or(record71::BCM2712_D0, |t| t.rev);
+        let hist = history(g, frame, keys);
+        let fb = frame.framebuffer(g.tile_alloc.gpu as u32);
+        lend_clear_program(g, s);
+        let built = s.quad.is_some();
+        let from = prior.map_or(0, |k| k.n);
+        with_ops(s, frame, from, n, dummy, |ops, quad, views, lent, tc| {
+            let mut k = match prior {
+                Some(k) => k.clone(),
+                None => Kept {
+                    n: 0,
+                    hist,
+                    tile_alloc: fb.tile_alloc,
+                    run: fill71::Running::begin(&fb, &hist)?,
+                    closed: Tally { recs_fit: true, ..Tally::default() },
+                    job: JobSum::default(),
+                    plan: tex::JobPlan::NEW,
+                },
+            };
+            let Kept { run, closed, job, plan, .. } = &mut k;
+            /* the queue entries a GL draw of this call's operations comes
+             * from, in order (`tex::job_tex`'s rule) */
+            let queue = tc.queue;
+            let mut entries = queue[from..].iter().filter(|q| q.d.index_count != 0 && q.prog.is_some());
+            /* the last job, handed at the fill's end, stays open */
+            let ending = core::cell::Cell::new(false);
+            let mut last = None;
+            let filled = {
+                let mut sink = |j: &fill71::JobView<'_, '_>| -> Result<(), fill71::Refusal> {
+                    /* the job's draws since it was handed last: the ones
+                     * this call wrote */
+                    let seen = job.draws.min(j.draws.len());
+                    for d in &j.draws[seen..] {
+                        if d.is_clear && !built {
+                            return Err(no_clear_program(g));
+                        }
+                        backend71::draw_of_view(d)?;
+                    }
+                    /* what the flush will plan for a textured job (a
+                     * refusal of backend71tex or texuni71 is the draw's) */
+                    let fit = tex::plan_new(g, plan, j.draws, seen, &mut entries, lent, tc)?;
+                    for d in &j.draws[seen..] {
+                        job.draw(d);
+                    }
+                    let mut t = *closed;
+                    t.recs_fit &= fit;
+                    t.close(job);
+                    if ending.get() {
+                        last = Some(t);
+                    } else {
+                        (*closed, *job, *plan) = (t, JobSum::default(), tex::JobPlan::NEW);
+                    }
+                    Ok(())
+                };
+                let mut r = Ok(());
+                for (i, op) in ops.iter().enumerate() {
+                    r = run.step(&fb, rev, quad, i, op, None, views, &mut sink);
+                    if r.is_err() {
+                        break;
+                    }
+                }
+                if r.is_ok() {
+                    ending.set(true);
+                    r = run.end(None, views, &mut sink);
+                }
+                r
+            };
+            match filled {
+                Ok(()) => {
+                    let t = last.unwrap_or(*closed);
+                    k.n = n;
+                    Ok((t, Some(k)))
+                }
+                Err(fill71::FillEach::Refused(r)) => Err(r),
+                Err(fill71::FillEach::Full { .. }) => Ok((Tally { full: true, ..*closed }, None)),
+            }
+        })?
+    }
+
+    /// [`admit`] against the dry run of the whole queue, for the tests
+    /// (tests/v3d71_open_job_tally.rs): while it is switched on, every
+    /// admission of a draw is also run with nothing kept, by [`admit`] from
+    /// the frame's history and by [`dry_run_full`], the dry run as it was
+    /// before anything was kept, and what differs is noted.
+    ///
+    /// With `YAKOGL_V3D71_ADMISSION_CHECK=1` in the environment every
+    /// host-test binary compares, switched on or not, and ends at the first
+    /// difference with its line on stderr: any other test of the table then
+    /// is a sequence of this one.
+    #[cfg(feature = "host-test")]
+    pub mod check {
+        use super::*;
+        use std::sync::Mutex;
+
+        /// What the comparisons found since they were switched on.
+        #[derive(Clone, Debug, Default)]
+        pub struct Found {
+            /// The admissions compared.
+            pub admissions: u32,
+            /// Those that went on from a kept state.
+            pub kept: u32,
+            /// Those of a draw behind queued ones that had no kept state to
+            /// go on from, and filled the whole queue.
+            pub whole: u32,
+            /// Those that ended in a draw's refusal (the same one in each
+            /// run); the answer that has the clear program built is not one.
+            pub refused: u32,
+            /// What differed, one line a difference.
+            pub differences: Vec<String>,
+        }
+
+        static ON: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+        static FOUND: Mutex<Option<Found>> = Mutex::new(None);
+
+        /// `YAKOGL_V3D71_ADMISSION_CHECK=1`: compare in every test.
+        fn everywhere() -> bool {
+            static SET: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+            *SET.get_or_init(|| std::env::var_os("YAKOGL_V3D71_ADMISSION_CHECK").is_some_and(|v| v == "1"))
+        }
+
+        /// Switch the comparisons on (and forget what was found) or off.
+        pub fn switch(on: bool) {
+            *FOUND.lock().unwrap_or_else(|e| e.into_inner()) = on.then(Found::default);
+            ON.store(on, Ordering::Relaxed);
+        }
+
+        pub fn found() -> Found {
+            FOUND.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_default()
+        }
+
+        /// The kept records of `k`'s open job, as text.
+        fn records(s: &Store, k: Option<&Kept>) -> String {
+            let (ntex, nsamplers) = k.map_or((0, 0), |k| k.plan.records());
+            format!("{:?} {:?}", &s.ktex[..ntex], &s.ksamplers[..nsamplers])
+        }
+
+        /// Compare `got`, [`admit`]'s result for `queue[..n]` from `prior`,
+        /// with the two runs that keep nothing.
+        pub(super) fn compare(
+            g: &State,
+            s: &mut Store,
+            frame: &glue71::Frame71,
+            keys: DsKeys,
+            prior: Option<&Kept>,
+            n: usize,
+            got: &Result<(Tally, Option<Kept>), fill71::Refusal>,
+        ) {
+            if !ON.load(Ordering::Relaxed) && !everywhere() {
+                return;
+            }
+            let mut differences = Vec::new();
+            /* the kept state: the same fill from the frame's history */
+            let got_records = records(s, got.as_ref().ok().and_then(|g| g.1.as_ref()));
+            let again = admit(g, s, frame, keys, None, n);
+            let again_records = records(s, again.as_ref().ok().and_then(|g| g.1.as_ref()));
+            let (a, b) = (format!("{got:?} {got_records}"), format!("{again:?} {again_records}"));
+            if a != b {
+                differences.push(format!("queue[..{n}]: kept {a} != from the history {b}"));
+            }
+            /* the result: the dry run of the whole queue as it was */
+            let full = dry_run_full(g, s, frame, keys, n);
+            let result = got.as_ref().map(|g| g.0).map_err(Clone::clone);
+            if result != full {
+                differences.push(format!("queue[..{n}]: admit {result:?} != the whole dry run {full:?}"));
+            }
+            if everywhere() && !differences.is_empty() {
+                eprintln!("yakogl/v3d71: YAKOGL_V3D71_ADMISSION_CHECK: {differences:#?}");
+                std::process::abort();
+            }
+            let mut found = FOUND.lock().unwrap_or_else(|e| e.into_inner());
+            let f = found.get_or_insert_with(Found::default);
+            f.admissions += 1;
+            f.kept += prior.is_some() as u32;
+            f.whole += (prior.is_none() && n > 1) as u32;
+            let build = |r: &fill71::Refusal| r.module == "table71" && r.reason == NEEDS_CLEAR_PROGRAM;
+            f.refused += got.as_ref().is_err_and(|r| !build(r)) as u32;
+            f.differences.append(&mut differences);
+        }
     }
 
     /* ---- the programs without the outputs of RTs with no buffer ------------------ */
@@ -2539,7 +2839,7 @@ mod rec {
          * submits move g's */
         let hist = history(g, frame, keys);
         lend_clear_program(g, s);
-        let r = with_ops(s, frame, n, dummy, |ops, quad, views, lent, tc| {
+        let r = with_ops(s, frame, 0, n, dummy, |ops, quad, views, lent, tc| {
             let mut rc = 0;
             /* job k: fill_each stops once it is handed, its draws the first
              * slots of `views`, and the quads are placed in them */
@@ -2649,6 +2949,9 @@ mod rec {
         };
         let n = core::mem::take(&mut open.queued);
         open.jobs = 0;
+        /* the queue ends here, submitted or lost: so does what was kept of
+         * its fill */
+        open.kept = None;
         let swapped = core::mem::take(&mut open.swapped);
         let (frame, keys) = (open.frame, open.keys);
         let rc = if n == 0 {
@@ -2838,7 +3141,7 @@ mod rec {
                 rc if rc == -ENOMEM => return Err(refused("out of GPU memory for the binner's buffers", -ENOMEM)),
                 rc => return Err(Fail::Lost(rc)),
             }
-            g.open = Some(Open { frame, keys, queued: 0, jobs: 0, swapped: false });
+            g.open = Some(Open { frame, keys, queued: 0, jobs: 0, swapped: false, kept: None });
         }
         if queued(g) >= g.draws_per_job {
             flush_for_draw(g, s)?;
@@ -2880,10 +3183,16 @@ mod rec {
         }
         let mark = if at == 0 { Marks::empty() } else { mark };
 
-        /* the dry run: the refusal is this call's, the queue is untouched */
+        /* the dry run: the refusal is this call's, the queue is untouched.
+         * Only this entry is filled: the frame keeps the fill of the queue
+         * before it (`admit`) */
         let mut tries = 0;
-        let jobs = loop {
-            let t = match dry_run(g, s, &frame, keys, at + 1) {
+        let (jobs, kept) = loop {
+            let prior = kept_for(g, &frame, keys, at);
+            let run = admit(g, s, &frame, keys, prior, at + 1);
+            #[cfg(feature = "host-test")]
+            check::compare(g, s, &frame, keys, prior, at + 1, &run);
+            let (t, kept) = match run {
                 Ok(t) => t,
                 Err(r) if r.module == "table71" && r.reason == NEEDS_CLEAR_PROGRAM => {
                     /* the first clear quad: build its program, fill again */
@@ -2929,7 +3238,7 @@ mod rec {
                     Fail::Pools
                 });
             }
-            break t.jobs;
+            break (t.jobs, kept);
         };
         /* the dry run: the job's state and commands, planned */
         clock.lap(Step::BackEmit);
@@ -2950,6 +3259,7 @@ mod rec {
         let open = g.open.as_mut().expect("opened above");
         open.queued = at + 1;
         open.jobs = jobs;
+        open.kept = kept;
         Ok(())
     }
 
@@ -3324,10 +3634,114 @@ mod rec {
             any
         }
 
+        /// The texture plan of the open job as [`admit`] keeps it between
+        /// draws: `plan_views` over the job's draws so far, a draw at a
+        /// time (`backend71tex::plan_more`). Every draw is planned when it
+        /// arrives, a textured job's or not: [`dry_job`] plans a job only
+        /// once it has a textured draw, and then all its draws, so the first
+        /// refusal of the plan is kept and is a draw's only while the job
+        /// is one [`dry_job`] plans.
+        #[derive(Clone, Debug)]
+        pub(super) struct JobPlan {
+            /// A draw of the job samples a texture.
+            textured: bool,
+            /// The bindings of the job's textured draws.
+            bindings: usize,
+            /// The record arena after the draws planned; `None` before the
+            /// first.
+            arena: Option<backend71tex::Arena71>,
+            /// What they placed; its records are the first of
+            /// [`Store::ktex`] and [`Store::ksamplers`].
+            placed: backend71tex::TexPlan71,
+            /// The plan's first refusal; nothing is planned behind it.
+            refusal: Option<fill71::Refusal>,
+        }
+
+        impl JobPlan {
+            pub(super) const NEW: JobPlan = JobPlan {
+                textured: false,
+                bindings: 0,
+                arena: None,
+                placed: backend71tex::TexPlan71 { tmus: 0, tex: 0, samplers: 0, words: 0 },
+                refusal: None,
+            };
+
+            /// The texture and sampler records placed (read by a test).
+            #[cfg_attr(not(feature = "host-test"), allow(dead_code))]
+            pub(super) fn records(&self) -> (usize, usize) {
+                (self.placed.tex, self.placed.samplers)
+            }
+        }
+
+        /// [`job_tex`] and [`dry_job`] for the draws a job got since it was
+        /// handed last, `draws[from..]`, on its kept plan `p`: their textured
+        /// draws into `tc.jtex` (`entries`: the queue entries the GL draws
+        /// not yet handed come from, in order) and what the flush will plan
+        /// for them. A refusal of backend71tex or texuni71 is the draw's.
+        /// `Ok(false)`: the job's records do not fit the record arena.
+        pub(super) fn plan_new<'e>(
+            g: &State,
+            p: &mut JobPlan,
+            draws: &[fill71::DrawView<'_>],
+            from: usize,
+            entries: &mut impl Iterator<Item = &'e Queued>,
+            lent: &mut backend71::Lent71<'_>,
+            tc: &mut TexCtx<'_>,
+        ) -> Result<bool, fill71::Refusal> {
+            for (slot, d) in tc.jtex.iter_mut().zip(draws).skip(from) {
+                *slot = if d.is_clear { NO_TEX } else { entries.next().and_then(|q| q.tex).unwrap_or(NO_TEX) };
+                if let Some(q) = tc.qtex.get(*slot as usize) {
+                    p.bindings += q.fs.len + q.vs.len;
+                }
+                p.textured |= *slot != NO_TEX;
+            }
+            let Some(table) = g.table else { return Ok(true) };
+            if p.refusal.is_none() {
+                let recs = u32::try_from(g.recs.gpu).unwrap_or(0);
+                let ind = u32::try_from(g.ind.gpu).unwrap_or(0);
+                let arena = match p.arena {
+                    Some(a) => Ok(a),
+                    None => backend71tex::Arena71::new(recs, RECS_BYTES as u32),
+                };
+                let planned = arena.and_then(|mut arena| {
+                    let mut placed = p.placed;
+                    let (qtex, binds, lists, jtex) = (tc.qtex, tc.binds, tc.lists, &*tc.jtex);
+                    let tex = |i: usize| draw_tex(qtex, binds, lists, jtex, i);
+                    /* the fill's TMU tables and spans, the kept records */
+                    let mut tl = TexLent71 {
+                        tmus: &mut *tc.tl.tmus,
+                        spans: &mut *tc.tl.spans,
+                        tex: &mut *tc.ktex,
+                        samplers: &mut *tc.ksamplers,
+                    };
+                    backend71tex::plan_more(&table, draws, from, tex, ind, &mut arena, lent, &mut tl, &mut placed)?;
+                    Ok((arena, placed))
+                });
+                match planned {
+                    Ok((arena, placed)) => (p.arena, p.placed) = (Some(arena), placed),
+                    Err(r) => p.refusal = Some(r),
+                }
+            }
+            if !p.textured {
+                return Ok(true);
+            }
+            if p.bindings * RECS_BYTES_PER_BINDING > RECS_BYTES {
+                return Ok(false);
+            }
+            match &p.refusal {
+                Some(r) => Err(r.clone()),
+                None => Ok(true),
+            }
+        }
+
         /// What the flush will plan for a textured job (`draws`, its textured
         /// draws in `tc.jtex`), run dry: a refusal of backend71tex (texuni71's
         /// words, a binding twice) is the draw's. `Ok(false)`: the job's
-        /// records do not fit the record arena.
+        /// records do not fit the record arena. [`dry_run_full`]'s, so a
+        /// test's only (it is compiled in every build, as the rest of this
+        /// module: tests/v3d71_table_tex_product.rs); the draw path plans a
+        /// draw at a time ([`plan_new`]).
+        #[cfg_attr(not(feature = "host-test"), allow(dead_code))]
         pub(super) fn dry_job(
             g: &State,
             draws: &[fill71::DrawView<'_>],
