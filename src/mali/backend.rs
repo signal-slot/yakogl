@@ -2222,8 +2222,8 @@ fn stage_metas(d: &GlesDraw) -> Result<(StageMeta, StageMeta), FrameError> {
 /// is what the slot's memory holds. One pair serves every slot, as only the
 /// open frame's arenas are ever resumed. The arch-7 path's table
 /// (`JmProgramCache`, `backend_jm.rs` `jm_arenas`) reads the same code copy:
-/// a build drives one GPU, and it has no descriptors to compare. It composes
-/// a draw's descriptors in `stage` ([`Arena::with_stage`]).
+/// a build drives one GPU, and it has no descriptors to compare. Both paths
+/// compose a draw's descriptors in `stage` ([`Arena::with_stage`]).
 struct ArenaCopies {
     code: [u8; CODE_BYTES],
     spds: [u8; SPD_BYTES],
@@ -2235,9 +2235,9 @@ struct ArenaCopies {
 #[repr(align(64))]
 struct StageRoom([u8; STAGE_BYTES]);
 
-/// The stage of the arch-7 path's descriptor arena: the descriptors of a
-/// draw of a few textures are 2 to 3 KiB, and a draw of more goes out in
-/// pieces. A quarter of the L1 data cache of a Cortex-A53.
+/// The stage of the descriptor arena: the descriptors of a draw of a few
+/// textures are at most 2 to 3 KiB (arch 7's), and a draw of more goes out
+/// in pieces. A quarter of the L1 data cache of a Cortex-A53.
 const STAGE_BYTES: usize = 8 * 1024;
 
 static ARENA_COPIES: Global<ArenaCopies> = Global::zeroed();
@@ -2327,7 +2327,10 @@ unsafe fn slot_arenas<'m>(
         (!m.cpu.is_null()).then(|| (m.gpu, unsafe { bytes_of(m) }))
     });
     let a = Arenas {
-        desc: mk(0, tops.desc)?,
+        /* a draw's descriptors and uniform words are composed in cached
+         * memory and go out in one copy (`Arenas::tops`, before which
+         * nothing of them is in the slot's memory) */
+        desc: mk(0, tops.desc)?.with_stage(&mut copies.stage.0),
         data: Pool::resume(REGIONS[1].0, chunks, tops.data)?,
         // SAFETY: the caller's contract.
         code: unsafe { copied_arena(slot, 2, tops.code, 0, &mut copies.code) }?,
