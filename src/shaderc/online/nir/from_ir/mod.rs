@@ -597,7 +597,12 @@ fn rewritten<'r, 'a>(
         m = shape.module(instrs, &m);
     }
     let (m, user) = unsafe { keep_module(m, user, mark, arena) }?;
-    let sh = translate(&m, mark, place, user, bound, mag_switch, pieces, arena)?;
+    let mut sh = translate(&m, mark, place, user, bound, mag_switch, pieces, arena)?;
+    /* a statement moved ahead of a value it reads would read a register
+     * nobody wrote */
+    if !sh.computed_in_order() {
+        return Err(shape("a value read ahead of the place it is made in"));
+    }
     sh.validate("the translation to NIR");
     Ok(sh)
 }

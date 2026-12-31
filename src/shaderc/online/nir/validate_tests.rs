@@ -38,6 +38,39 @@ fn a_value_moved_below_its_reader_is_found() {
     assert!(shader(true).is_some());
 }
 
+/// The check a product build makes (order.rs) finds the same, for an
+/// operand and for an `if`'s condition.
+#[test]
+fn a_value_moved_below_its_reader_is_out_of_order() {
+    let ordered = |moved: bool, condition: bool| {
+        let mut buf = vec![0u8; 1 << 20];
+        let arena = Arena::new(&mut buf);
+        let mut sh = Shader::new(&arena, Stage::Fragment).unwrap();
+        let mut b = at_end(&mut sh);
+        let x = b.imm(1, 1).unwrap();
+        if condition {
+            let nif = b.push_if(x).unwrap();
+            let y = b.imm_f32(1.0).unwrap();
+            b.pop_if(nif);
+            if moved {
+                let (x, y) = (sh.def(x).instr, sh.def(y).instr);
+                assert!(sh.instr_move(Cursor::AfterInstr(y), x).unwrap());
+            }
+        } else {
+            let y = b.alu(NirOp::Inot, &[AluSrc::from(x)]).unwrap();
+            if moved {
+                let (x, y) = (sh.def(x).instr, sh.def(y).instr);
+                assert!(sh.instr_move(Cursor::AfterInstr(y), x).unwrap());
+            }
+        }
+        sh.computed_in_order()
+    };
+    for condition in [false, true] {
+        assert!(ordered(false, condition));
+        assert!(!ordered(true, condition));
+    }
+}
+
 /// A value of one side of an `if`, read after it: not computed when the
 /// other side ran, unless that side left the loop.
 #[test]

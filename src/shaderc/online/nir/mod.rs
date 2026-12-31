@@ -197,6 +197,7 @@ pub mod opt_sink;
 pub mod opt_undef;
 pub mod opt_varyings;
 pub mod opt_vectorize;
+mod order;
 #[cfg(test)]
 mod phi_to_bool_tests;
 // Test support the Mali code generator's tests read too: a `host-test`
