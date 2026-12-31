@@ -1037,8 +1037,7 @@ fn plan_own(
 /// [`DrawTexOf::default`]) get their records in `arena` and their TMU
 /// tables in `tl`, and each draw's streams are predicted into `lent` from
 /// the program's own lists ([`plan_own`]), each texture word then as
-/// `texuni71::word` gives it. The table's dry run is this; the first
-/// refusal ends it.
+/// `texuni71::word` gives it. The first refusal ends it.
 pub fn plan_views<'v, B: TexBinding71 + 'v>(
     table: &Table71,
     views: &'v [fill71::DrawView<'_>],
@@ -1048,18 +1047,45 @@ pub fn plan_views<'v, B: TexBinding71 + 'v>(
     lent: &mut backend71::Lent71<'_>,
     tl: &mut TexLent71<'_>,
 ) -> Result<TexPlan71, Refusal> {
+    let mut plan = TexPlan71::default();
+    plan_more(table, views, 0, tex, ind_gpu, arena, lent, tl, &mut plan)?;
+    Ok(plan)
+}
+
+/// [`plan_views`] for the draws a job got since it was planned last:
+/// `views[from..]`, after `plan` (what the calls before placed for
+/// `views[..from]`, with the same `arena` and the same record slots of
+/// `tl`, which still hold their records). Only `views[from..]` and their
+/// slots are read and written, so the earlier views need not be there any
+/// more: the table's admission check plans each draw once, when it arrives,
+/// and gets what [`plan_views`] over the whole job gives. On a refusal
+/// `plan` is as it was (`arena` and the slots past its counts are not).
+#[allow(clippy::too_many_arguments)]
+pub fn plan_more<'v, B: TexBinding71 + 'v>(
+    table: &Table71,
+    views: &'v [fill71::DrawView<'_>],
+    from: usize,
+    tex: impl Fn(usize) -> DrawTexOf<'v, B>,
+    ind_gpu: u32,
+    arena: &mut Arena71,
+    lent: &mut backend71::Lent71<'_>,
+    tl: &mut TexLent71<'_>,
+    plan: &mut TexPlan71,
+) -> Result<(), Refusal> {
     let n = views.len();
+    let new = || views.iter().enumerate().skip(from);
     // every draw's own refusal first, as backend71's lent form
-    for v in views {
+    for (_, v) in new() {
         backend71::draw_of_view(v)?;
     }
     if n > lent.plans.len() || n > lent.layouts.len() || n > tl.spans.len() {
         return Err(refuse("backend71", backend71::REF_LENT_DRAWS));
     }
-    let mut records = LentRecords71 { tex: &mut *tl.tex, ntex: 0, samplers: &mut *tl.samplers, nsamplers: 0 };
-    let mut nt = 0usize;
-    let mut words = 0usize;
-    for (i, v) in views.iter().enumerate() {
+    let mut records =
+        LentRecords71 { tex: &mut *tl.tex, ntex: plan.tex, samplers: &mut *tl.samplers, nsamplers: plan.samplers };
+    let mut nt = plan.tmus;
+    let mut words = plan.words;
+    for (i, v) in new() {
         let d = backend71::draw_of_view(v)?;
         let x = tex(i);
         let lists = own_lists(&d, &x)?;
@@ -1081,7 +1107,7 @@ pub fn plan_views<'v, B: TexBinding71 + 'v>(
         lent.plans[i] = plan_own(table, &d, lists, ind_gpu, lent.pool, &mut words)?;
     }
     // the texture words: the masked lists' constant 0 in the streams
-    for (i, v) in views.iter().enumerate() {
+    for (i, v) in new() {
         let d = backend71::draw_of_view(v)?;
         let x = tex(i);
         let lists = own_lists(&d, &x)?;
@@ -1099,7 +1125,8 @@ pub fn plan_views<'v, B: TexBinding71 + 'v>(
             }
         }
     }
-    Ok(TexPlan71 { tmus: nt, tex: records.ntex, samplers: records.nsamplers, words })
+    *plan = TexPlan71 { tmus: nt, tex: records.ntex, samplers: records.nsamplers, words };
+    Ok(())
 }
 
 /// An assembled textured job in the lent form: the admission, the

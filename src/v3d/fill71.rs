@@ -807,6 +807,7 @@ fn rt_err(text: &str) -> Refusal {
     Refusal { module: "rt71", reason: reason(format_args!("{}", text)) }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Frame {
     target: V3dJob71Target,
     /// The colour targets' rows; the first `nrows` are the framebuffer's.
@@ -921,6 +922,7 @@ fn frame(fb: &Framebuffer<'_>) -> Result<Frame, Refusal> {
 }
 
 /// The open job; its draws are the first `draws` slots of the scratch.
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Open {
     colors: [Option<[u32; 4]>; ffi71::V3D_JOB71_MAX_RTS],
     z: zskeep71::PlaneUse71,
@@ -1499,43 +1501,68 @@ where
     fill_core(fb, rev, hist, quad, ops, None, draws, &mut sink)
 }
 
-/// [`fill_each`] with the draws' TMU tables (`tex` given: one per
-/// [`Op::Draw`], in order) or without (`None`: the refusal of every texture
-/// word).
-#[allow(clippy::too_many_arguments)]
-fn fill_core<'a, F>(
-    fb: &Framebuffer<'_>,
-    rev: record71::Revision,
-    hist: &History,
-    quad: &ClearQuad<'a>,
-    ops: &'a [Op<'a>],
-    tex: Option<&[DrawTmu<'_>]>,
-    draws: &mut [DrawView<'a>],
-    sink: &mut F,
-) -> Result<(), FillEach>
-where
-    F: FnMut(&JobView<'_, 'a>) -> Result<(), Refusal>,
-{
-    let fr = frame(fb)?;
-    let nt = fb.colors.len();
-    let mut hist = *hist;
-    let mut open = Open::new();
-    let mut next_tmu = 0usize;
-    for (n, op) in ops.iter().enumerate() {
+/// A fill between two operations: the framebuffer's rows, what its buffers
+/// hold once the jobs handed so far have run, and the open job. [`fill_each`]
+/// is [`Running::begin`], a [`Running::step`] per operation and
+/// [`Running::end`]; a caller that keeps the value between two calls
+/// continues the same fill with the operations that came since, without the
+/// earlier ones (the table's admission check, src/v3d/table71.rs). Only the
+/// draw slots a call wrote are read by it: the sink of a job that began in an
+/// earlier call is handed the scratch's first slots as they are.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Running {
+    fr: Frame,
+    hist: History,
+    open: Open,
+    next_tmu: usize,
+}
+
+impl Running {
+    /// The fill of `fb` before its first operation; `hist` is what the
+    /// buffers hold.
+    pub fn begin(fb: &Framebuffer<'_>, hist: &History) -> Result<Running, Refusal> {
+        Ok(Running { fr: frame(fb)?, hist: *hist, open: Open::new(), next_tmu: 0 })
+    }
+
+    /// The draws of the open job: the scratch's first slots.
+    pub fn open_draws(&self) -> usize {
+        self.open.draws
+    }
+
+    /// One more operation, `ops[n]` of the flush (`fb`, `rev`, `quad` and
+    /// `tex` as [`Running::begin`]'s fill was given them). A job the
+    /// operation closes is handed to `sink`. After an error the value is
+    /// not a fill any more.
+    #[allow(clippy::too_many_arguments)]
+    pub fn step<'a, F>(
+        &mut self,
+        fb: &Framebuffer<'_>,
+        rev: record71::Revision,
+        quad: &ClearQuad<'a>,
+        n: usize,
+        op: &'a Op<'a>,
+        tex: Option<&[DrawTmu<'_>]>,
+        draws: &mut [DrawView<'a>],
+        sink: &mut F,
+    ) -> Result<(), FillEach>
+    where
+        F: FnMut(&JobView<'_, 'a>) -> Result<(), Refusal>,
+    {
+        let nt = fb.colors.len();
         match op {
             Op::Draw(d) => {
                 let d: &'a DrawIn<'a> = d;
                 let t = match tex {
                     None => None,
                     Some(list) => {
-                        let t = list.get(next_tmu).copied().ok_or_else(|| refuse(REF_TMU_COUNT))?;
-                        next_tmu += 1;
+                        let t = list.get(self.next_tmu).copied().ok_or_else(|| refuse(REF_TMU_COUNT))?;
+                        self.next_tmu += 1;
                         Some(t)
                     }
                 };
                 let lent = Lent { program: d.program, vs_words: d.vs_words, fs_words: d.fs_words };
-                let fd = build_draw(&fr, fb, rev, d, lent, t.as_ref(), &mut open, false)?;
-                place(draws, &mut open, fd, n)?;
+                let fd = build_draw(&self.fr, fb, rev, d, lent, t.as_ref(), &mut self.open, false)?;
+                place(draws, &mut self.open, fd, n)?;
             }
             Op::Clear(req) => {
                 let mut targets = [clearplan71::TargetIn { cleared: false, mask: 0 }; clearplan71::MAX_TARGETS];
@@ -1554,7 +1581,7 @@ where
                     } else {
                         clearplan71::TargetIn {
                             cleared: req.color.is_some() && req.draw_buffers & (1 << i) != 0,
-                            mask: plan_mask(req.color_mask, fr.rows()[i].1.has_alpha),
+                            mask: plan_mask(req.color_mask, self.fr.rows()[i].1.has_alpha),
                         }
                     };
                 }
@@ -1564,23 +1591,23 @@ where
                     fb_h: fb.height,
                     n_targets: nt,
                     targets,
-                    has_depth: fr.zs.depth,
-                    has_stencil: fr.zs.stencil,
+                    has_depth: self.fr.zs.depth,
+                    has_stencil: self.fr.zs.stencil,
                     clear_depth: req.depth.is_some(),
                     clear_stencil: req.stencil.is_some(),
                     depth_mask: req.depth_mask,
                     stencil_mask: req.stencil_mask,
                     scissor: clearplan71::ScissorIn { enabled: req.scissor.is_some(), x, y, w, h },
-                    ds_valid: open.z.needs() || open.s.needs(),
-                    draws_queued: open.draws != 0,
+                    ds_valid: self.open.z.needs() || self.open.s.needs(),
+                    draws_queued: self.open.draws != 0,
                 })
                 .map_err(named("clearplan71"))?;
                 match plan {
                     clearplan71::ClearPlan::Nothing => {}
                     clearplan71::ClearPlan::TileClear { targets: tt, depth, stencil, new_job } => {
                         if new_job {
-                            hist = hand(&fr, &hist, &open, draws, sink)?;
-                            open = Open::new();
+                            self.hist = hand(&self.fr, &self.hist, &self.open, draws, sink)?;
+                            self.open = Open::new();
                         }
                         let zk = |on: bool, v: u32| {
                             if on {
@@ -1590,54 +1617,93 @@ where
                             }
                         };
                         let route = zskeep71::route_clear(
-                            &fr.zs,
-                            open.draws != 0,
+                            &self.fr.zs,
+                            self.open.draws != 0,
                             tt != 0,
                             zk(depth, req.depth.unwrap_or(1.0).clamp(0.0, 1.0).to_bits()),
                             zk(stencil, req.stencil.unwrap_or(0) & 0xff),
                         )
                         .map_err(zs_err)?;
-                        open.z.apply(route.z);
-                        open.s.apply(route.s);
+                        self.open.z.apply(route.z);
+                        self.open.s.apply(route.s);
                         for i in 0..nt {
                             if tt & (1 << i) == 0 || fb.colors[i].address == 0 {
                                 continue;
                             }
-                            let (rt, row) = &fr.rows()[i];
+                            let (rt, row) = &self.fr.rows()[i];
                             let words = rt71::clear_words71(
                                 rt,
                                 rt71::ClearColor::Float(clear_rgba(req.color.unwrap_or([0.0; 4]), row.has_alpha)),
                             )
                             .map_err(|e| rt_err(e.as_str()))?;
-                            open.colors[i] = Some(words.words);
+                            self.open.colors[i] = Some(words.words);
                         }
-                        open.touched = true;
+                        self.open.touched = true;
                     }
                     clearplan71::ClearPlan::Draw(cd) => {
                         let kind =
                             |on: bool| if on { zskeep71::ClearKind71::Partial } else { zskeep71::ClearKind71::None };
-                        let route =
-                            zskeep71::route_clear(&fr.zs, open.draws != 0, false, kind(cd.depth), kind(cd.stencil))
-                                .map_err(zs_err)?;
-                        let fd = clear_quad(&fr, fb, rev, quad, req, &cd, &mut open)?;
+                        let route = zskeep71::route_clear(
+                            &self.fr.zs,
+                            self.open.draws != 0,
+                            false,
+                            kind(cd.depth),
+                            kind(cd.stencil),
+                        )
+                        .map_err(zs_err)?;
+                        let fd = clear_quad(&self.fr, fb, rev, quad, req, &cd, &mut self.open)?;
                         /* the quad's own draw state already marked a depth
                          * write and a stencil write; the routes add the
                          * partial-clear use */
-                        open.z.apply(route.z);
-                        open.s.apply(route.s);
-                        place(draws, &mut open, fd, n)?;
+                        self.open.z.apply(route.z);
+                        self.open.s.apply(route.s);
+                        place(draws, &mut self.open, fd, n)?;
                     }
                 }
             }
         }
+        Ok(())
     }
-    if tex.is_some_and(|list| list.len() != next_tmu) {
-        return Err(refuse(REF_TMU_COUNT).into());
+
+    /// The flush ends here: the open job, when it holds anything, is handed
+    /// to `sink`. The value is left as it is, so the fill can go on with a
+    /// later operation.
+    pub fn end<'a, F>(&self, tex: Option<&[DrawTmu<'_>]>, draws: &[DrawView<'a>], sink: &mut F) -> Result<(), FillEach>
+    where
+        F: FnMut(&JobView<'_, 'a>) -> Result<(), Refusal>,
+    {
+        if tex.is_some_and(|list| list.len() != self.next_tmu) {
+            return Err(refuse(REF_TMU_COUNT).into());
+        }
+        if self.open.touched {
+            hand(&self.fr, &self.hist, &self.open, draws, sink)?;
+        }
+        Ok(())
     }
-    if open.touched {
-        hand(&fr, &hist, &open, draws, sink)?;
+}
+
+/// [`fill_each`] with the draws' TMU tables (`tex` given: one per
+/// [`Op::Draw`], in order) or without (`None`: the refusal of every texture
+/// word).
+#[allow(clippy::too_many_arguments)]
+fn fill_core<'a, F>(
+    fb: &Framebuffer<'_>,
+    rev: record71::Revision,
+    hist: &History,
+    quad: &ClearQuad<'a>,
+    ops: &'a [Op<'a>],
+    tex: Option<&[DrawTmu<'_>]>,
+    draws: &mut [DrawView<'a>],
+    sink: &mut F,
+) -> Result<(), FillEach>
+where
+    F: FnMut(&JobView<'_, 'a>) -> Result<(), Refusal>,
+{
+    let mut run = Running::begin(fb, hist)?;
+    for (n, op) in ops.iter().enumerate() {
+        run.step(fb, rev, quad, n, op, tex, draws, sink)?;
     }
-    Ok(())
+    run.end(tex, draws, sink)
 }
 
 /// Fill the jobs of one flush of `fb`, collected: the host-test form of
