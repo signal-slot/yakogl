@@ -276,7 +276,7 @@ impl Record {
     /// The 32 packed bytes, little endian, by [`FIELDS`]. The values must be
     /// in range (what [`describe`] guarantees).
     pub fn pack(&self) -> [u8; RECORD_SIZE] {
-        let mut out = [0u8; RECORD_SIZE];
+        let mut out = [0u64; RECORD_SIZE / 8];
         for (i, fd) in FIELDS.iter().enumerate() {
             let v = self.value(i);
             match fd.kind {
@@ -287,16 +287,25 @@ impl Record {
                 Address => put(&mut out, fd.start, fd.size, v),
             }
         }
-        out
+        let mut bytes = [0u8; RECORD_SIZE];
+        for (d, w) in bytes.as_chunks_mut::<8>().0.iter_mut().zip(out) {
+            *d = w.to_le_bytes();
+        }
+        bytes
     }
 }
 
-fn put(out: &mut [u8; RECORD_SIZE], start: u32, size: u32, v: u32) {
-    for k in 0..size {
-        if v >> k & 1 != 0 {
-            let bit = start + k;
-            out[(bit / 8) as usize] |= 1 << (bit % 8);
-        }
+/// OR the low `size` bits (0..=32) of `v` into the record's words at bit
+/// `start` (bit 0 is `out[0]`'s lowest), with no loop over the bits (issue
+/// #34069). `pub(crate)` for tests/v3d71_record.rs.
+#[inline]
+pub(crate) fn put(out: &mut [u64; RECORD_SIZE / 8], start: u32, size: u32, v: u32) {
+    let v = u64::from(v) & ((1u64 << size) - 1);
+    let (word, shift) = ((start / 64) as usize, start % 64);
+    out[word] |= v << shift;
+    // the part past the word boundary (`shift` is not 0 here: size <= 32)
+    if shift + size > 64 {
+        out[word + 1] |= v >> (64 - shift);
     }
 }
 

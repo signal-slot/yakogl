@@ -302,3 +302,37 @@ fn refusals_display_by_name() {
         assert!(r.to_string().starts_with("7.1 draw: "), "{r}");
     }
 }
+
+/// The packer as it was before it packed by bytes (issue #34069): one bit at
+/// a time.
+fn put_by_bits(buf: &mut [u8], start: u32, size: u32, v: u64) {
+    for i in 0..size {
+        if (v >> i) & 1 != 0 {
+            let b = start + i;
+            buf[(b / 8) as usize] |= 1 << (b % 8);
+        }
+    }
+}
+
+#[test]
+fn put_equals_the_bit_by_bit_packer_at_every_start_and_width() {
+    // the longest packet body: 13 bytes
+    const BITS: u32 = 13 * 8;
+    // the last four are wider than most fields
+    let values = [0, 1, 0x5555_5555_5555_5555, 0xaaaa_aaaa_aaaa_aaaa, 0x0123_4567_89ab_cdef, 1 << 63, u64::MAX];
+    for start in 0..BITS {
+        for size in 0..=64.min(BITS - start) {
+            // to the field's last byte only: nothing past it is touched
+            let len = (start + size).div_ceil(8) as usize;
+            for v in values {
+                // the bits already set stay set
+                for fill in [0u8, 0x81] {
+                    let (mut new, mut old) = (vec![fill; len], vec![fill; len]);
+                    put(&mut new, start, size, v);
+                    put_by_bits(&mut old, start, size, v);
+                    assert_eq!(new, old, "start {start} size {size} value {v:#x} fill {fill:#x}");
+                }
+            }
+        }
+    }
+}

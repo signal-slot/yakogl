@@ -646,3 +646,36 @@ fn rule5_no_early_z_in_cfg_bits_and_tile_mode_keeps_the_disable() {
     // and the record has no early-z enable of its own
     assert!(FIELDS.iter().all(|f| !f.name.contains("Early Z") && !f.name.contains("Early-Z")));
 }
+
+/// The packer as it was before it packed by words (issue #34069): one bit at
+/// a time.
+fn put_by_bits(out: &mut [u8; RECORD_SIZE], start: u32, size: u32, v: u32) {
+    for k in 0..size {
+        if v >> k & 1 != 0 {
+            let bit = start + k;
+            out[(bit / 8) as usize] |= 1 << (bit % 8);
+        }
+    }
+}
+
+#[test]
+fn put_equals_the_bit_by_bit_packer_at_every_start_and_width() {
+    const BITS: u32 = RECORD_SIZE as u32 * 8;
+    // all but the first two are wider than most fields
+    let values = [0, 1, 0x5555_5555, 0xaaaa_aaaa, 0x89ab_cdef, 1 << 31, u32::MAX];
+    for start in 0..BITS {
+        for size in 0..=32.min(BITS - start) {
+            for v in values {
+                // the bits already set stay set
+                for fill in [0u8, 0x81] {
+                    let mut words = [u64::from_le_bytes([fill; 8]); RECORD_SIZE / 8];
+                    let mut old = [fill; RECORD_SIZE];
+                    put(&mut words, start, size, v);
+                    put_by_bits(&mut old, start, size, v);
+                    let new: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+                    assert_eq!(new, old, "start {start} size {size} value {v:#x} fill {fill:#x}");
+                }
+            }
+        }
+    }
+}
