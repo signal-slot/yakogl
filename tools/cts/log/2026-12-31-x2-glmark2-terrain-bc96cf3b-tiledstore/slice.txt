@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-31-x2-glmark2-terrain-bc96cf3b-tiledstore: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the Armadillo-X2
+board=x2
+set=glmark2
+commit=bc96cf3bd82940242450bfd4db91037107cc8fa8
+date=2026-12-31
+result=cases
+value=ms
+variant=tiledstore
+scope=glmark2-es2 800x600, the terrain scene alone (-b terrain), with 3 and with 1 screen buffer(s), two boots each, with the GC7000UL's owned tiled texture storage (issue #24), measured on the Armadillo-X2 in place of the Verdin i.MX8MP

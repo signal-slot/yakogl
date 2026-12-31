@@ -1,0 +1,147 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-31-x2-glmark2-terrain-bc96cf3b-tiledstore: console of gm-s3-2, 3 screen buffer(s), run 2, up to U-Boot's reset cause line; measured on the Armadillo-X2
+02:58:34 [   34.241022] persist_file (1895): drop_caches: 2
+02:58:34 [   34.654837] psci: CPU1 killed (polled 0 ms)
+02:58:34 [   34.711138] psci: CPU2 killed (polled 0 ms)
+02:58:34 [   34.766821] psci: CPU3 killed (polled 0 ms)
+02:58:34 [   35.104077] sysrq: Trigger a crash
+02:58:34 [   35.111315] Kernel panic - not syncing: sysrq triggered crash
+02:58:34 [   35.120865] CPU: 0 UID: 0 PID: 1912 Comm: kexec_zephyr Kdump: loaded Not tainted 6.12.105-0-at #1-Alpine
+02:58:35 [   35.134210] Hardware name: Atmark-Techno Armadillo-X2 Board (DT)
+02:58:35 [   35.144098] Call trace:
+02:58:35 [   35.150377]  dump_backtrace.part.0+0xcc/0xe0
+02:58:35 [   35.158478]  show_stack+0x18/0x30
+02:58:35 [   35.165579]  dump_stack_lvl+0x60/0x80
+02:58:35 [   35.172978]  dump_stack+0x18/0x24
+02:58:35 [   35.179919]  panic+0x154/0x34c
+02:58:35 [   35.186491]  sysrq_reset_seq_param_set+0x0/0x9c
+02:58:35 [   35.194498]  __handle_sysrq+0xac/0x1dc
+02:58:35 [   35.201664]  write_sysrq_trigger+0xb0/0xe0
+02:58:35 [   35.209150]  proc_reg_write+0x88/0xe4
+02:58:35 [   35.216175]  vfs_write+0xd0/0x414
+02:58:35 [   35.222848]  ksys_write+0x68/0x104
+02:58:35 [   35.229608]  __arm64_sys_write+0x18/0x24
+02:58:35 [   35.236882]  invoke_syscall.constprop.0+0x40/0xe0
+02:58:35 [   35.244915]  el0_svc_common.constprop.0+0x38/0xe0
+02:58:35 [   35.252903]  do_el0_svc+0x1c/0x28
+02:58:35 [   35.259468]  el0_svc+0x24/0x68
+02:58:35 [   35.265730]  el0t_64_sync_handler+0xc8/0xdc
+02:58:35 [   35.273100]  el0t_64_sync+0x174/0x178
+02:58:35 [   35.280175] Starting crashdump kernel...
+02:58:35 [   35.287235] Bye!
+02:58:35 sample: build tree=bc96cf3bd table=6c5b8a70
+02:58:35 x2 display: adopt (LCDIF3 scanning a frame buffer), 1920x1080 32 bpp pitch 7680 at 0xb0100000
+02:58:35 I: GPC: gpu-share-logic on
+02:58:35 I: GPC: gpu-3d on
+02:58:35 I: identity 0x14010000: GC7000 rev 0x6204 product 0x70003 customer 0x11 eco 0 (built 20181228 13363800)
+02:58:35 I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+02:58:35 I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+02:58:35 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+02:58:35 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+02:58:35 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+02:58:35 I: GC7000 bring-up milestone 1 complete (Rust; core clock 800000000 Hz, carveout 0x80000000+240M)
+02:58:35 *** Booting Zephyr OS build af17c0c8aa2a ***
+02:58:35 yk-record: 594b0502 000000a1 00000042 00000002
+02:58:35 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+02:58:35 Secondary CPU core 1 (MPID:0x1) is up
+02:58:35 Secondary CPU core 2 (MPID:0x2) is up
+02:58:35 Secondary CPU core 3 (MPID:0x3) is up
+02:58:35 glmark2: upstream 22c527cb0556f3a1ac4445aaa52cc532760928d5 (2023.01), size 800x600, args "-b terrain"
+02:58:35 yk-record: 594b0503 00000101 0000005f 00000003
+02:58:35 yk-record: 594b0504 00000101 00000064 00000004
+02:58:35 yk-record: 594b0505 00000102 00000068 00000005
+02:58:35 I: carveout: 0x80000000 (240 MiB) at 0x70e00000
+02:58:35 yk-record: 594b0506 00000103 00000070 00000006
+02:58:35 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+02:58:35 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+02:58:35 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+02:58:35 yk-record: 594b0507 00000104 00000091 00000007
+02:58:35 I: mmu: MTLB at 0x80000000, carveout 0x80000000+245760K identity-mapped in 60 slave tables
+02:58:35 yk-record: 594b0508 00000105 000000a5 00000008
+02:58:35 I: irq 35 connected
+02:58:35 yk-record: 594b0509 00000106 000000ab 00000009
+02:58:35 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+02:58:35 yk-record: 594b050a 00000107 000000b6 0000000a
+02:58:35 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+02:58:35 yk-record: 594b050b 00000108 000000bf 0000000b
+02:58:35 I: render service up: 30 events, pool 245376 KiB free
+02:58:35 glmark2: window 800x600, stride 3200, 4 bytes a pixel
+02:58:35 E: invalid file name!!
+02:58:35 yk-record: 594b050c 00000101 000000d4 0000000c
+02:58:35 yk-record: 594b050d 00000101 000000d8 0000000d
+02:58:35 I: osal(gc): ready
+02:58:35 =======================================================
+02:58:35     glmark2 2023.01
+02:58:35 =======================================================
+02:58:35     OpenGL Information
+02:58:35     GL_VENDOR:      Signal Slot
+02:58:35     GL_RENDERER:    Vivante GC7000UL (YakoGL)
+02:58:35     GL_VERSION:     OpenGL ES 2.0 YakoGL
+02:58:35     Surface Config: buf=32 r=8 g=8 b=8 a=8 depth=24 stencil=8 samples=0
+02:58:35     Surface Size:   800x600 windowed
+02:58:35 =======================================================
+02:58:35 glmark2: PERF page 1 asked (the frame-breakdown record of the last scene)
+02:58:35 glmark2-mem: entry 0 before setup: osal(gc) mem: pool live 10341632, handed out once 10342400 (the high-water), of 251265024 bytes, dropped 768; frees held 0 (0 bytes); largest free block 240922624 bytes
+02:58:35 I: yakogl/vivante: the GPU made the 10-level chain of a 512x512 owned texture in place
+02:58:35 I: yakogl: program 8 has no uniform 'fogDensity'
+02:58:36 I: yakogl: program 8 has no uniform 'fogNear'
+02:58:36 I: yakogl: program 8 has no uniform 'fogFar'
+02:58:36 I: yakogl: program 8 has no uniform 'fogColor'
+02:58:36 [terrain] <default>:glmark2: the window is double-buffered by EGL (shown by the swap)
+02:58:36 board: a copied window is shown through 3 1920x1080 screen buffer(s)
+02:58:36 board: board_show copies the 800x600 window to the screen (neither the panel's size nor a view); every copy is counted
+02:58:36 I: adopting the LCDIF: 1920x1080, 32 bpp, pitch 7680 at 0xb0100000 -> ours, pitch 7680
+02:58:46 glmark2-perf: [terrain] <default>: page 1: 594b0c01 031dffff ffff1daf 00150448
+02:58:46  FPS: 11 FrameTime: 95.031 ms
+02:58:46 glmark2-frame: [terrain] <default>: 106 frames; us per frame: gl 79264, swap 15468, show 52, other 1, frame 94785; gpu job times: absent; g 94.780 ms
+02:58:46 glmark2-steps: [terrain] <default>: us per frame: program 138, uniforms 8, attribs 14, textures 85, state 5, back rest 67, back ds 10, back textures 37, back frame 77554, back uniforms 42, back vertex 37, back emit 913; sum 78917; untimed laps 0
+02:58:46 glmark2-counters: [terrain] <default>: absent
+02:58:46 glmark2-picture: [terrain] <default>: 800x600; probes c 585d12ff, tl 505211ff, tr 758b24ff, bl 4d5b13ff, br 67871bff; crc16 e5e3, crc16q 933d; mean 119 129 45; black no
+02:58:46 glmark2-mem: entry 0 end: osal(gc) mem: pool live 39078912, handed out once 71867392 (the high-water), of 251265024 bytes, dropped 3968; frees held 0 (0 bytes); largest free block 179397632 bytes
+02:58:46 =======================================================
+02:58:46                                   glmark2 Score: 10 
+02:58:46 =======================================================
+02:58:46 glmark2: score 10: 1 scenes ran, 0 failed, 0 unsupported (1 list entries)
+02:58:46 glmark2: 800x600, shown yes, GPU resets 0, GL errors recorded 0
+02:58:46 glmark2: GL errors raised 0, draws that sampled an incomplete texture 0
+02:58:46 glmark2-list: 0 terrain                       ran 11 fps
+02:58:46 yk-record: 594b120e fc3f000a 6104003f 00258320
+02:58:46 yk-record: 594b0c01 031dffff ffff1daf 00150448
+02:58:46 glmark2: PERF page 1 stored: 031dffff ffff1daf 00150448
+02:58:46 shaderc: keep high-water 58752 of 1048576 bytes (0 held now)
+02:58:46 yakogl: draws refused 0
+02:58:46 glmark2: PASS
+02:58:46 board: holding 20 s, then the reset
+02:59:06 board: resetting the SoC�
+02:59:06 U-Boot SPL 2020.04-at30 (Jun 19 2026 - 02:09:15 +0000)
+02:59:06 DDRINFO: start DRAM init
+02:59:06 DDRINFO: DRAM rate 4000MTS
+02:59:07 DDRINFO:ddrphy calibration done
+02:59:07 DDRINFO: ddrmix config done
+02:59:07 Normal Boot
+02:59:07 Trying to boot from BOOTROM
+02:59:07 image offset 0x0, pagesize 0x200, ivt offset 0x0
+02:59:07 NOTICE:  BL31: v2.4(release):2020.04-at28
+02:59:07 NOTICE:  BL31: Built : 05:54:19, Oct 10 2025
+02:59:07 
+02:59:07 
+02:59:07 U-Boot 2020.04-at30 (Jun 19 2026 - 02:09:15 +0000)
+02:59:07 
+02:59:07 CPU:   i.MX8MP[8] rev1.1 1600 MHz (running at 1200 MHz)
+02:59:07 CPU:   Industrial temperature grade (-40C to 105C) at 50C
+02:59:07 Model: Atmark-Techno Armadillo X2 Series
+02:59:07 DRAM:    Hold key pressed for tests: t (fast) / T (slow)
+02:59:07 2 GiB
+02:59:08 WDT:   Started with servicing (10s timeout)
+02:59:08 MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+02:59:08 Loading Environment from MMC... OK
+02:59:08 In:    serial
+02:59:08 Out:   serial
+02:59:08 Err:   serial
+02:59:08 
+02:59:08  BuildInfo:
+02:59:08   - ATF 2020.04
+02:59:08   - U-Boot 2020.04-at30
+02:59:08 
+02:59:08 reset cause: watchdog
