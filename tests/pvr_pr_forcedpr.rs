@@ -14,9 +14,11 @@
 //! rest of the kick is the same bytes as with it on, except the arena
 //! addresses of the two runs' frame sets.
 //!
-//! The depth/stencil words of the 3D_PR (src/pvr/pr_zs.rs `pr_zs_words`) are
-//! not in the block today (the kick ABI has no field for them: the driver
-//! copies the frame's); that test is `#[ignore]`d with the defect named.
+//! Of the 3D_PR's depth/stencil words the block carries `isp_zlsctl`
+//! (src/pvr/pr_zs.rs `pr_zs_words`; the Z/S bases are the frame's). No test
+//! here asserts its value; tests/pvr_pr_swapzs.rs does. The `#[ignore]`d
+//! test below is out of date: its comment and reason say the block has no
+//! field for these words, and its body compares nothing and always panics.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr --test pvr_pr_forcedpr
