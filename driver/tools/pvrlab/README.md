@@ -155,6 +155,97 @@ It needs `ZEPHYR_WS` (and `WEST_VENV`) as `tools/cts/common-images.sh` does and
 `driver/src/fw/pvr_fw_blob.h` (`driver/tools/mkfwblob.sh`). Run an image with
 `tools/board.sh am62p run <out-dir>/<off|on>/zephyr/zephyr.bin <logdir>`.
 
+## Case 270 (`prvariants`): forced partial renders on other targets
+
+Case 217 forces a partial render on one target only. The back end also has a
+scratch-load shader for two output dwords (RGBA16F) and one for 4 samples
+(`src/pvr/spm.rs`, `spm_load_for`), and its scratch follows the target's size.
+This case (issue #2) draws case 217's layers on those targets. PowerVR only.
+
+| arm | target | first layer count | partial renders wanted |
+|---|---|---|---|
+| `a` | RGBA8, 800x600, one sample | `CONFIG_GL_TEST_FORCEDPR_LAYERS` | 1 |
+| `b` | RGBA16F, 1024x1024, one sample | the same | 1 |
+| `c` | RGBA8, 1024x1024, 4 samples, resolved by `glBlitFramebuffer` | the same | 1 |
+| `d` | RGBA8, 1024x1024, one sample | three times that (at most 4093) | 2 |
+
+Every arm has a depth buffer and depth test LESS. The rectangles are 512x512 at
+whole pixels inside the target (x = 173k mod (width - 512), y = 97k mod
+(height - 512)), so arm `c`'s resolved picture is exact. Arm `b`'s colours have
+11 significant bits a channel, each channel in its own power of two, so a lost
+or swapped half shows. The colour is read back whole and compared; a channel may
+differ by 1 (arm `b`: by 1 in the half's last place). The depth is not read back:
+a lost depth shows as a wrong winner. The sweep ends at the first step that ran
+out of parameter memory, so arm `d` reaches two partial renders only when
+`CONFIG_GL_TEST_FORCEDPR_LAYERS` is not far below that point (its default is
+past it at the 512-page cap).
+
+**Building.** As case 217's knob-on image, plus `CONFIG_YAKOGL_MSAA_FBO=y` for
+arm `c`. With `MODS` and the environment of `tools/cts/pr-configs/README.md`,
+"Building with a fragment":
+
+```sh
+(cd "$ZEPHYR_WS" && west build -p always -b verdin_am62p/am62p54/a53 \
+    -d <build> <repo>/driver/samples/zephyr/gl_test -- \
+    -DZEPHYR_MODULES="$MODS" -DYAKOGL_DIR=<repo> \
+    -DCONFIG_YAKOGL_AM62P_RTI_SELF_ARM=y -DCONFIG_SOC_AM62PX_A53_FEED_INHERITED_WDT=n \
+    '-DCONFIG_GL_TEST_CASES="270"' -DCONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER=y \
+    -DCONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES=512 -DCONFIG_YAKOGL_MSAA_FBO=y)
+```
+
+`CONFIG_GL_TEST_PRVARIANTS_ARMS` (default `"abcd"`) picks the arms:
+`'-DCONFIG_GL_TEST_PRVARIANTS_ARMS="c"'` runs arm `c` alone, in a fresh boot.
+
+**Arm `c` and GPU memory.** At 1024x1024 the arm needs about 57 MiB: 4 for the
+colour, 16 each for the sample store, the depth and the scratch, 4 for the
+resolve's target and 1 for the vertices. The AM62P's render pool is 59200 KiB, and
+case 217's record leaves about 34 MiB of it beside the driver's own buffers. This
+is computed, not measured. Expect `NOT EXERCISED` there, and build the arm
+alone with `-DCONFIG_GL_TEST_PRVARIANTS_MSAA_SIZE=704` (about 27 MiB; range 640 to
+1024) to run the 4-sample shader. The back end keeps each arm's scratch for the
+whole boot, so after `a` and `b` even that may not fit.
+
+**The printed lines.** An arm first draws one layer, to see whether a kick into
+its target gets partial-render state; without it the frame that runs out of memory
+could only stop the driver, so the sweep is left out and the next arm runs. Then
+one line a step (outcomes as case 217's), up to one mismatch line, and the arm's
+verdict line; after the arms, the total:
+
+```
+gl_test: prvariants: arm A: the kick got no partial-render state (no SPM scratch of B bytes: no room in the render pool?); the sweep was not run
+gl_test: prvariants: arm A: step S: N layers: <outcome>
+gl_test: prvariants: arm A: D of T pixels differ; first at (x,y) from the bottom left: got 0x........ want 0x........
+gl_test: prvariants: arm b: D of T pixels differ (dword 0, RG: E; dword 1, BA: F); first at (x,y) from the bottom left: got 0x........ 0x........ want 0x........ 0x........
+gl_test: prvariants: arm A (<target>): <verdict>: N layers (S steps): requests R (served V, refused F), notices O, stop C, partial renders P (want W or more), GPU recoveries H
+gl_test: prvariants: arm A (<target>): NOT SUPPORTED: <reason>
+gl_test: prvariants: arm A (<target>): not run: <reason>
+gl_test: prvariants: P of S selected arms passed (arms "abcd")
+```
+
+The numbers mean what they mean in case 217's line, counted for this arm alone
+(from after its first one-layer kick); `partial renders` is taken before the
+read-back. Arm `b`'s words are the pixel's two dwords, a half in each 16 bits, R
+and B in the low ones. `<verdict>` is the first that applies:
+
+| verdict | meaning |
+|---|---|
+| `FAIL stopped`, `FAIL fence timeout`, `FAIL GPU recovery` | as in case 217; the case ends here |
+| `FAIL GL error` | setup, a draw or the read-back failed (the error is on its own line) |
+| `NOT EXERCISED`, 0 steps | the kick got no partial-render state |
+| `FAIL pixels` | the picture differs |
+| `NOT EXERCISED` | fewer partial renders than the arm wants |
+| `PASS` | none of the above |
+
+`NOT SUPPORTED` (an ES 2.0 library, or `GL_MAX_SAMPLES` below 4) is not a pass. The
+arms after a stop, a timeout or a recovery are named `not run`; so is an arm that
+would start more than 80 s into the case, because the image feeds the board's
+watchdog for 150 s only. The case returns success only when every selected arm
+passed. With the partial-render knob off the first arm ends in `FAIL stopped`,
+by design, so it is **not in the default list**.
+
+`tools/cts/forcedpr-expected.py --arm a|b|c|d [--layers N] [--size S]` computes an
+arm's expected image on the host.
+
 ## Case 220 (`lodtime`): a 1:1 quad, LINEAR against LINEAR_MIPMAP_LINEAR
 
 Answers the question of `docs/notes/v3d-terrain-gpu.md` ("Fix candidates after
