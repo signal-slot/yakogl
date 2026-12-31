@@ -83,7 +83,7 @@
 //! cited.
 
 use super::arch::{Arch, ArchKind, Heap, V10};
-use super::arena::{Arena, ArenaError, Pool, PoolTop, POOL_CHUNKS};
+use super::arena::{Arena, ArenaError, Pool, PoolMark, PoolTop, POOL_CHUNKS};
 use super::blend;
 use super::cs::Stream;
 use super::draw::ComponentType;
@@ -2264,6 +2264,15 @@ struct Tops {
     spds: usize,
 }
 
+/// Where arenas that are kept stand ([`Arenas::mark`]).
+#[derive(Clone, Copy)]
+struct ArenaMarks {
+    desc: usize,
+    data: PoolMark,
+    code: usize,
+    spds: usize,
+}
+
 impl Tops {
     const ZERO: Tops = Tops { desc: 0, data: PoolTop::ZERO, code: 0, spds: 0 };
 }
@@ -2275,6 +2284,20 @@ impl Arenas<'_> {
     fn tops(&mut self) -> Tops {
         self.desc.commit();
         Tops { desc: self.desc.top(), data: self.data.top(), code: self.code.top(), spds: self.spds.top() }
+    }
+
+    /// Where they stand, for [`Arenas::undo`]; what is composed stays where
+    /// it is.
+    fn mark(&self) -> ArenaMarks {
+        ArenaMarks { desc: self.desc.top(), data: self.data.mark(), code: self.code.top(), spds: self.spds.top() }
+    }
+
+    /// Give back every block allocated after `at`.
+    fn undo(&mut self, at: ArenaMarks) {
+        self.desc.rewind(at.desc);
+        self.data.undo(at.data);
+        self.code.rewind(at.code);
+        self.spds.rewind(at.spds);
     }
 
     fn rewind(&mut self, tops: Tops) {

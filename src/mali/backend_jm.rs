@@ -129,7 +129,6 @@ const CLEAR_FS_FP32: &[u8] =
     b"precision highp float;\nuniform vec4 u_color;\nvoid main() { gl_FragColor = u_color; }\n\0";
 
 /// The back end's state on an arch-7 GPU.
-#[derive(Clone, Copy)]
 pub(super) struct JmState {
     gpu_id: u32,
     ctx: jm::frame::Context,
@@ -145,12 +144,15 @@ pub(super) fn leave(j: &JmState) {
 }
 
 /// The frame being recorded.
-#[derive(Clone, Copy)]
 struct JmFrame {
     slot: usize,
-    tops: Tops,
-    /// The varying pool's top.
-    vary: PoolTop,
+    /// The slot's arenas and its varying pool ([`jm_arenas`]), open for as
+    /// long as the frame, as Mesa's batch keeps its pools: a draw goes on
+    /// where the last one stopped. The frame alone reaches the slot's memory
+    /// and the copies ([`ArenaCopies`]) through them while it is open; its
+    /// submit takes them with it.
+    arenas: Arenas<'static>,
+    vary: Pool<'static>,
     frame: JmOpen,
     key: TargetKey,
     /// The draws' target (read by the arch-7 compile's draws, and by a
@@ -293,8 +295,8 @@ unsafe fn jm_arenas<'m>(
     // live while the open frame's arenas are.
     let copies = unsafe { ARENA_COPIES.get() };
     let a = Arenas {
-        /* a draw's descriptors are composed in cached memory and go out in
-         * one copy (`Arenas::tops`) */
+        /* the descriptors are composed in cached memory and go out a stage
+         * at a time, the last of them at the frame's end (`Arenas::tops`) */
         desc: mk(0, tops.desc)?.with_stage(&mut copies.stage.0),
         data: Pool::resume(REGIONS[1].0, chunks, tops.data)?,
         // SAFETY: the caller's contract.
@@ -353,19 +355,35 @@ const VARY_SLAB_MOST: usize = 1024 * 1024;
 /// draw of 6144 vertices takes 96 KiB of positions alone), where Mesa's
 /// pool takes another BO. False when the pool cannot grow.
 fn grow_pool(g: &mut MaliState, label: &str, need: usize, align: u64) -> bool {
-    let Some(o) = open_of(g).copied() else { return false };
+    let MaliState { jm, slots, .. } = &mut *g;
+    let Some(j) = jm.as_mut() else { return false };
+    let Some(o) = j.open.as_mut() else { return false };
     let first = o.frame.draws == 0;
-    let slot = &mut g.slots[o.slot];
-    if label == VARYINGS {
+    let slot = &mut slots[o.slot];
+    let (tops, vary) = (o.arenas.tops(), o.vary.top());
+    let grown = if label == VARYINGS {
         let held: usize = slot.mem[4].size + slot.vary_chunks.iter().map(|m| m.size).sum::<usize>();
         [(held.clamp(VARY_SLAB, VARY_SLAB_MOST), false), (VARY_SLAB, first)]
             .into_iter()
-            .any(|(slab, first)| grow_chunks(&mut slot.vary_chunks, o.vary.chunk, VARYINGS, slab, need, align, first))
+            .any(|(slab, first)| grow_chunks(&mut slot.vary_chunks, vary.chunk, VARYINGS, slab, need, align, first))
     } else if label == REGIONS[1].0 {
-        grow_chunks(&mut slot.data_chunks, o.tops.data.chunk, REGIONS[1].0, DATA_BYTES, need, align, first)
+        grow_chunks(&mut slot.data_chunks, tops.data.chunk, REGIONS[1].0, DATA_BYTES, need, align, first)
     } else {
-        false
+        return false;
+    };
+    /* the frame's arenas again, over the slot as it is now: a chunk that was
+     * too small may be gone, whether or not a new one came */
+    // SAFETY: the open frame's slot; the arenas made before are replaced.
+    match unsafe { jm_arenas(slot, tops, vary, ArenasOf::Draws) } {
+        Ok(made) => (o.arenas, o.vary) = made,
+        Err(e) => {
+            j.open = None;
+            frame_open_to_osal(false);
+            backend::note_work_lost(FRAME_LOST, frame_error(e));
+            return false;
+        }
     }
+    grown
 }
 
 /// Record one draw's or clear's part of the open frame on an arch-7 GPU
@@ -528,18 +546,7 @@ fn open_frame(
         written: [false; 2],
     });
     let rgba = clear.unwrap_or_default();
-    let open = JmFrame {
-        slot: i,
-        tops: a.tops(),
-        vary: vary.top(),
-        frame,
-        key,
-        target,
-        no_colour,
-        clear: rgba,
-        zs,
-        uses_zs: false,
-    };
+    let open = JmFrame { slot: i, arenas: a, vary, frame, key, target, no_colour, clear: rgba, zs, uses_zs: false };
     if let Some(j) = g.jm.as_mut() {
         j.open = Some(open);
     }
@@ -590,31 +597,21 @@ fn add_draw(g: &mut MaliState, d: &GlesDraw, quad: bool) -> Result<(), Fail> {
     let views = depth_views(g, d, &key, &mut room)?;
     /* the query counts the application's draws, not a clear */
     let counter = if quad { None } else { query_counter(g, d.occlusion_query) };
-    let MaliState { jm, slots, .. } = &mut *g;
-    let j = jm.as_mut().ok_or(FrameError::Invalid(frame::INVALID_OPEN_FRAME))?;
+    let j = g.jm.as_mut().ok_or(FrameError::Invalid(frame::INVALID_OPEN_FRAME))?;
     let o = j.open.as_mut().ok_or(FrameError::Invalid(frame::INVALID_OPEN_FRAME))?;
-    let slot = &slots[o.slot];
     /* the frame is drawn into where it is, not in a copy of it (2 KiB, each
      * way, a draw); a refused draw puts back what it changed */
-    let before = o.frame.frame.mark();
-    /* the arenas live in this block only: they are done with the slot's
-     * memory before a retry makes its own; a refused draw leaves the open
-     * frame's tops as they were */
-    let (drawn, tops) = {
-        // SAFETY: the open frame's slot: the GPU does not read it until it
-        // is submitted.
-        let (mut a, mut vary) = unsafe { jm_arenas(slot, o.tops, o.vary, ArenasOf::Draws) }?;
-        let drawn = programs::draw(d, counter, j.gpu_id, &j.ctx, views, o, &mut a, &mut vary);
-        (drawn, (a.tops(), vary.top()))
-    };
+    let before = (o.frame.frame.mark(), o.arenas.mark(), o.vary.mark());
+    let drawn = programs::draw(d, counter, j.gpu_id, &j.ctx, views, o);
     if drawn.is_err() {
-        o.frame.frame.undo(before);
-        o.frame.programs.forget_from(o.tops.code);
+        o.frame.frame.undo(before.0);
+        o.arenas.undo(before.1);
+        o.vary.undo(before.2);
+        o.frame.programs.forget_from(o.arenas.code.top());
     }
     let (key, target, no_colour, draws) = (o.key, o.target, o.no_colour, o.frame.draws);
     match drawn {
         Ok(()) => {
-            (o.tops, o.vary) = tops;
             if zs.uses_attachment() {
                 o.uses_zs = true;
                 if let Some(z) = o.zs.as_mut() {
@@ -719,7 +716,8 @@ fn submit_open(g: &mut MaliState) -> i32 {
         }
         _ => None,
     };
-    let built = unsafe { jm_arenas(&slot, o.tops, o.vary, ArenasOf::End) }.and_then(|(mut a, _vary)| {
+    let (tops, vary) = (o.arenas.tops(), o.vary.top());
+    let built = unsafe { jm_arenas(&slot, tops, vary, ArenasOf::End) }.and_then(|(mut a, _vary)| {
         let end = programs::end_frame(&mut o, &mut a, &ctx, gpu_id, zs, zs_kept)?;
         Ok((end, a.tops()))
     });
@@ -1331,9 +1329,9 @@ mod programs {
         ctx: &jm::frame::Context,
         views: &DepthViews,
         o: &mut JmFrame,
-        a: &mut Arenas,
-        vary: &mut Pool,
     ) -> Result<(), FrameError> {
+        let JmFrame { arenas: a, vary, frame: open, target, .. } = o;
+        let target = *target;
         let mut clock = Timer::start();
         // SAFETY: the back end's single-threaded contract; the tables are
         // read until this draw is built, and no other draw is meanwhile.
@@ -1351,9 +1349,8 @@ mod programs {
         }
         clock.lap(Step::BackRest);
         let name = |vertex| JmBinary { serial: c.program.serial, vertex };
-        let vs = Jm::upload_named(&mut o.frame, &mut a.code, name(true), c.program.vs.stage.code, vi)?;
-        let fs = Jm::upload_named(&mut o.frame, &mut a.code, name(false), c.program.fs.stage.code, fi)?;
-        let target = o.target;
+        let vs = Jm::upload_named(open, &mut a.code, name(true), c.program.vs.stage.code, vi)?;
+        let fs = Jm::upload_named(open, &mut a.code, name(false), c.program.fs.stage.code, fi)?;
         let blend_shader = draw_blend_shader(d, gpu_id, &target, c.program.fs.blend_types[0], a)?;
         clock.lap(Step::BackFrame);
         let mut attributes = [frame::VertexAttribute {
@@ -1408,7 +1405,7 @@ mod programs {
             zs: depth_stencil_state(d),
             /* a frame of no colour target writes none (arch 10's
              * `open.no_colour`) */
-            colour_mask: if d.color_write && !o.frame.frame.no_colour {
+            colour_mask: if d.color_write && !open.frame.no_colour {
                 target.format.draw_mask(d.color_mask, d.target_alpha_bits)
             } else {
                 0
@@ -1421,7 +1418,7 @@ mod programs {
             blend_shader,
             alpha_to_coverage: d.alpha_to_coverage,
         };
-        let drawn = Jm::add_draw(&mut o.frame, &mut a.desc, vary, ctx, &target, false, &draw, bounds);
+        let drawn = Jm::add_draw(open, &mut a.desc, vary, ctx, &target, false, &draw, bounds);
         clock.lap(Step::BackEmit);
         drawn
     }
@@ -1508,8 +1505,6 @@ mod programs {
         _ctx: &jm::frame::Context,
         _views: &DepthViews,
         _o: &mut JmFrame,
-        _a: &mut Arenas,
-        _vary: &mut Pool,
     ) -> Result<(), FrameError> {
         Err(FrameError::NotBuilt(NOT_BUILT_JM_COMPILE))
     }

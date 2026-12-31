@@ -102,6 +102,8 @@ fn a_draw_s_uniforms_are_in_gpu_memory_once() {
             glUniform4fv(tint, 1, v[1].as_ptr());
             glDrawArrays(GL_TRIANGLES, 0, 3);
             assert_eq!(glGetError(), GL_NO_ERROR);
+            /* the open frame's last descriptors reach GPU memory at its end */
+            glFlush();
             assert_eq!(v.map(copies), [1, 1], "draw {k}");
         }
         glFinish();

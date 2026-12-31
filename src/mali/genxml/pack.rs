@@ -15,7 +15,9 @@
 //! render-target variants, the blend shader and fixed-function halves, the
 //! preload mask and its single-register flags, ...) may each be packed, but
 //! not both with a non-zero value: the packer remembers which bits a
-//! non-zero field took and refuses the second one.
+//! non-zero field took and refuses the second one. That, and the enum left
+//! at a zero it does not name, are looked for in a build with debug
+//! assertions only ([`CHECKED`]).
 
 use core::fmt;
 use core::mem::MaybeUninit;
@@ -126,6 +128,12 @@ pub struct EnumDef {
 /// First bit, last bit and name of a field.
 type Span = (u32, u32, &'static str);
 
+/// Whether the packer looks for a defect of the code that fills a structure:
+/// two members of a union both non-zero, an enum left unset. Which fields a
+/// caller fills does not depend on the application, so the tests, which build
+/// with debug assertions, meet it; every value is checked in every build.
+const CHECKED: bool = cfg!(debug_assertions);
+
 /// Up to `L` spans. The memory starts unwritten: a draw packs a dozen
 /// structures and the largest has over a hundred fields, so zeroing the lists
 /// first cost more than the packing.
@@ -156,7 +164,8 @@ impl<const L: usize> Spans<L> {
 }
 
 /// One structure being packed: `W` 32-bit words and room to remember the
-/// bits of up to `L` non-zero fields (the generator passes its field count).
+/// bits of up to `L` non-zero fields (the generator passes its field count);
+/// without [`CHECKED`] nothing is remembered.
 pub struct Packer<const W: usize, const L: usize> {
     structure: &'static str,
     words: [u32; W],
@@ -200,10 +209,18 @@ impl<const W: usize, const L: usize> Packer<W, L> {
     /// Everything else, and every refusal, is [`Packer::put_bits`].
     #[inline(always)]
     pub fn put(&mut self, field: &'static str, start: u32, size: u32, raw: u64) -> Result<(), PackError> {
+        let (w, bit) = ((start / 32) as usize, start % 32);
+        if !CHECKED && size > 0 && bit + size <= 64 && start + size <= W as u32 * 32 && (size == 64 || raw >> size == 0)
+        {
+            self.words[w] |= (raw << bit) as u32;
+            if bit + size > 32 {
+                self.words[w + 1] |= ((raw << bit) >> 32) as u32;
+            }
+            return Ok(());
+        }
         if raw == 0 && start + size <= W as u32 * 32 {
             return Ok(());
         }
-        let (w, bit) = ((start / 32) as usize, start % 32);
         if size > 0 && bit + size <= 32 && w < W && raw >> size == 0 {
             let mask = (u32::MAX >> (32 - size)) << bit;
             if self.taken[w] & mask == 0 && self.claims.push((start, start + size - 1, field)) {
@@ -240,11 +257,11 @@ impl<const W: usize, const L: usize> Packer<W, L> {
         if end as usize >= W * 32 {
             return Err(self.err(field, Refusal::Layout));
         }
-        if self.clashes(start, end) {
+        if CHECKED && self.clashes(start, end) {
             let hit = self.claims.as_slice().iter().find(|&&(s, e, _)| s <= end && start <= e);
             return Err(self.err(field, hit.map_or(Refusal::Layout, |&(_, _, other)| Refusal::SharedBits { other })));
         }
-        if !self.claims.push((start, end, field)) {
+        if CHECKED && !self.claims.push((start, end, field)) {
             return Err(self.err(field, Refusal::Layout));
         }
         for (w, m) in masks(start, end) {
@@ -349,7 +366,7 @@ impl<const W: usize, const L: usize> Packer<W, L> {
             return Err(self.err(field, Refusal::NotInEnum { value: raw, enumeration: def.name }));
         }
         self.put(field, start, size, u64::from(raw))?;
-        if raw == 0 && !def.zero_named && !self.unset.push((start, start + size - 1, field)) {
+        if CHECKED && raw == 0 && !def.zero_named && !self.unset.push((start, start + size - 1, field)) {
             return Err(self.err(field, Refusal::Layout));
         }
         Ok(())

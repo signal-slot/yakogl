@@ -434,6 +434,13 @@ impl PoolTop {
     }
 }
 
+/// Where a [`Pool`] that is kept stands ([`Pool::mark`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PoolMark {
+    chunk: usize,
+    top: usize,
+}
+
 /// A chain of arenas, as Mesa's batch pool is a chain of BOs (Mesa 26.2.1
 /// `panfrost_pool_alloc_aligned`, src/gallium/drivers/panfrost/
 /// pan_mempool.c:162-164: a block that does not fit the current BO goes to
@@ -589,6 +596,23 @@ impl<'m> Pool<'m> {
         for (c, &t) in self.chunks.iter_mut().zip(&at.tops) {
             if let Some(c) = c {
                 c.top = c.top.min(t);
+            }
+        }
+        self.cur = self.cur.min(at.chunk);
+    }
+
+    /// Where the pool stands, for [`Pool::undo`].
+    pub fn mark(&self) -> PoolMark {
+        PoolMark { chunk: self.cur, top: self.chunks.get(self.cur).and_then(Option::as_ref).map_or(0, |c| c.top) }
+    }
+
+    /// Give back every block allocated after `at`: the bumped chunk's, and
+    /// all of the chunks after it, which were empty then
+    /// ([`Pool::place`] bumps none before it has passed those before).
+    pub fn undo(&mut self, at: PoolMark) {
+        for (k, c) in self.chunks.iter_mut().enumerate().skip(at.chunk) {
+            if let Some(c) = c {
+                c.top = c.top.min(if k == at.chunk { at.top } else { 0 });
             }
         }
         self.cur = self.cur.min(at.chunk);
@@ -910,6 +934,15 @@ mod tests {
         /* a later top is ignored */
         p.rewind(at);
         assert_eq!(p.top().chunk, 0);
+        /* a pool that is kept gives a draw's blocks back the same way */
+        let (mark, at) = (p.mark(), p.top());
+        assert_eq!(p.alloc(100, 1).map(|b| b.gpu), Ok(b2));
+        assert_eq!(p.top().chunk, 3);
+        p.undo(mark);
+        assert_eq!(p.top(), at);
+        assert_eq!(p.upload(&[7; 20], 1).map(|b| b.gpu), Ok(b2));
+        p.undo(mark);
+        assert_eq!(p.top(), at);
         /* a pool without its first chunk, or whose bumped chunk is not there */
         assert!(Pool::resume("d", none(), PoolTop::ZERO).is_err());
         let mut c = none();
