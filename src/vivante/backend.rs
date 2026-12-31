@@ -223,11 +223,9 @@ pub(crate) struct GcState {
     /// init (`gc_backend_mip_chains`).
     pub(super) mip_chains: u32,
     pub(super) mip_chains_refused: u32,
-    /// A GPU mipmap chain is being recorded (mipmap.rs). Its levels once
-    /// needed it to continue the stream at a new target; every draw does now
-    /// (`draw_one`), so only the tests read it, until the chain stays in the
-    /// open kick and mipmap.rs drops it (docs/notes/gc-kick-continue.md C5).
-    #[cfg_attr(not(test), allow(dead_code))]
+    /// A GPU mipmap chain is being recorded (mipmap.rs): a level of an owned
+    /// one renders tiled (`trt_takes`), and the draws' texture words depend
+    /// on the chain, so their group has no key (texture.rs `textures_key`).
     pub(super) chain_stream: bool,
     /// One opaque black RGBA8 texel: what GL's incomplete texture samples as
     /// (GL ES 2.0 section 3.7.10). Allocated once, bound in place of any
@@ -3480,7 +3478,7 @@ pub unsafe extern "C" fn gc_query_result(handle: u32, samples: *mut u64) -> i32 
  * a draw skip words that differ; a `host-test` build checks every hit
  * (`dedup::set_verify`). A shader is named by its address and its code's. */
 
-fn shaders_key(k: &mut dedup::Key, d: &GcDraw) {
+pub(super) fn shaders_key(k: &mut dedup::Key, d: &GcDraw) {
     k.ptr(d.vs);
     k.ptr(d.fs);
     k.u64(d.vs_code_gpu);

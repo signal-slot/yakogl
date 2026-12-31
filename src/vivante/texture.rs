@@ -1008,16 +1008,108 @@ fn emit_invalidates(c: &mut GcCmd, pending: u32) {
 /// cache is flushed before every draw (`backend.rs` `emit_flushes`), which
 /// is what makes the new texels visible.
 ///
+/// The descriptors are built before there is a word to compare, so the group
+/// has a key as well ([`textures_key`]): a draw with the last one's shaders
+/// and bindings builds none.
+///
 /// `-ENOMEM` when a descriptor did not fit; the draw is then refused rather
 /// than emitted without its texture, and nothing was written.
 pub fn emit_textures(f: &mut GcFrame, d: &GcDraw) -> i32 {
+    use super::dedup::{look_up, write_found, Found, Group};
+    let found = look_up(Group::Textures, |k| textures_key(k, d));
+    if found == Found::Same {
+        return 0;
+    }
     let mut slots = DrawSlots::new();
     let vs_base = match choose_slots(f, d, &mut slots) {
         Ok(v) => v,
-        Err(rc) => return rc,
+        Err(rc) => {
+            /* the draw the key was kept from was not refused */
+            assert!(found != Found::Check, "vivante state dedup: Textures' key is equal and the draw is refused");
+            return rc;
+        }
     };
-    super::dedup::group(&mut f.w, super::dedup::Group::Textures, |c| write_slots(c, vs_base, slots.as_slice()));
+    write_found(&mut f.w, Group::Textures, found, |c| {
+        write_slots(c, vs_base, slots.as_slice());
+        true
+    });
     0
+}
+
+/// [`emit_textures`]'s inputs: the two shaders (the samplers they declare)
+/// and every field of the bindings that a sampler word, a descriptor word or
+/// a slot number is made from. What else those words read does not change
+/// while a stream is open: the black texel's address (`gc_init`), the classes
+/// the part samples.
+///
+/// False, no key, for what depends on more: a binding whose depth is sampled
+/// from a depth surface (`depth_id`), and the draws of a mipmap chain, whose
+/// source's words come from the chain being recorded
+/// (`mipmap::tiled_sample`).
+fn textures_key(k: &mut super::dedup::Key, d: &GcDraw) -> bool {
+    if super::backend::g().chain_stream {
+        return false;
+    }
+    super::backend::shaders_key(k, d);
+    k.u32(d.textures.len() as u32);
+    k.u32(d.vs_textures.len() as u32);
+    for t in d.textures.iter().chain(d.vs_textures) {
+        /* every field by name, so that a new one has to be placed here */
+        let GlesTextureBind {
+            unit,
+            format,
+            type_,
+            base_level,
+            layers,
+            lod_set,
+            owned,
+            base_gpu,
+            width,
+            height,
+            stride_texels,
+            bytes,
+            linear_filter,
+            min_linear,
+            mip_filter,
+            mip_levels,
+            wrap_s,
+            wrap_t,
+            bgra,
+            incomplete,
+            no_alpha,
+            compare_op,
+            depth_luminance,
+            wrap_r,
+            /* the texels' stamps and CPU view: no word reads them (the
+             * texture cache is flushed at every draw) */
+            content_gen: _,
+            target_kick: _,
+            cpu: _,
+            depth_id,
+            swizzle,
+            min_lod,
+            max_lod,
+        } = *t;
+        if depth_id != 0 {
+            return false;
+        }
+        k.words(&[
+            u32::from_le_bytes([unit, format, type_, base_level]),
+            u32::from(layers) | u32::from(lod_set) << 16 | u32::from(owned) << 24,
+            base_gpu as u32,
+            (base_gpu >> 32) as u32,
+            width,
+            height,
+            stride_texels,
+            bytes,
+            u32::from_le_bytes([linear_filter, min_linear, mip_filter, mip_levels]),
+            u32::from_le_bytes([wrap_s, wrap_t, wrap_r, bgra]),
+            u32::from_le_bytes([incomplete, no_alpha, compare_op, depth_luminance]),
+            u32::from_le_bytes(swizzle),
+            u32::from(min_lod as u16) | u32::from(max_lod as u16) << 16,
+        ]);
+    }
+    true
 }
 
 /// [`emit_textures`]'s words: VS_SAMPLER_BASE, each slot in `slots` in order,

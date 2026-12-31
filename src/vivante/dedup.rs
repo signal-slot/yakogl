@@ -14,14 +14,16 @@
 //! no input of a group has to be listed for this to hold.
 //!
 //! Writing a group's words costs more CPU than storing them on a host with
-//! cacheable command buffers, so the four groups that cost most to write
+//! cacheable command buffers, so the groups that cost most to write
 //! (raster, pixel engine, shader wiring, program: about 0.35 us of a host
-//! draw) also carry a key: the inputs their writer reads, listed by the
-//! caller ([`group_keyed`]). A key equal to the one the kept words were
-//! written from skips the writer as well. A key that misses an input would
-//! skip words that differ, so with [`set_verify`] on -- the default in a
-//! `host-test` build, so every host test of the GC7000 runs it -- a key hit
-//! writes the words anyway and panics if they are not the kept ones.
+//! draw; and the textures, whose descriptors are built before there is a
+//! word to compare) also carry a key: the inputs their writer reads, listed
+//! by the caller ([`group_keyed`], [`look_up`]). A key equal to the one the
+//! kept words were written from skips the writer as well. A key that misses
+//! an input would skip words that differ, so with [`set_verify`] on -- the
+//! default in a `host-test` build, so every host test of the GC7000 runs it
+//! -- a key hit writes the words anyway and panics if they are not the kept
+//! ones.
 //!
 //! What it rests on, and where each is kept:
 //!
@@ -108,8 +110,9 @@ const ROOM: [usize; GROUPS] = [
 
 /// Room for each group's key; 0: the group has none. Program's holds both
 /// uniform blocks (at most the constant file, 1280 dwords) and 16 texture
-/// bindings a stage.
-const KEY_ROOM: [usize; GROUPS] = [0, 0, 0, 40, 0, 0, 112, 48, 1600, 0];
+/// bindings a stage; Textures' the two shaders, the two counts and 32
+/// bindings of 14 words (`texture.rs` `textures_key`): 458.
+const KEY_ROOM: [usize; GROUPS] = [0, 0, 0, 40, 0, 0, 112, 48, 1600, 464];
 
 const fn offsets(room: [usize; GROUPS]) -> [usize; GROUPS] {
     let mut off = [0; GROUPS];
@@ -355,6 +358,75 @@ pub enum Keyed {
     Ran(bool),
 }
 
+/// What [`look_up`] found for a group.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Found {
+    /// The key equals the kept words' one: there is nothing to do.
+    Same,
+    /// As `Same`, with [`set_verify`] on: the words are to be made anyway,
+    /// for [`write_found`] to check.
+    Check,
+    /// Another key, of this many words, or (None) no key: the words are to
+    /// be made and written.
+    New(Option<usize>),
+}
+
+/// The first half of [`group_keyed`], for a writer that has work to do
+/// before its words exist (the texture descriptors, which go through
+/// [`descriptor`]): is `g`'s key the one its kept words were written from?
+/// Unless [`Found::Same`], the caller does that work and hands the answer to
+/// [`write_found`], with no other group's look-up in between: a new key waits
+/// in the scratch. `key` answers false for a draw it cannot list.
+pub fn look_up(g: Group, key: impl FnOnce(&mut Key) -> bool) -> Found {
+    let c = cache();
+    if c.off {
+        return Found::New(None);
+    }
+    let i = g as usize;
+    let (ko, room) = (KEY_OFF[i], KEY_ROOM[i]);
+    let mut k = Key { buf: &mut c.key_scratch[..room], n: 0, over: false };
+    let keyed = key(&mut k) && !k.over;
+    let n = k.n;
+    if keyed && c.len[i] != UNKNOWN && usize::from(c.key_len[i]) == n && c.keys[ko..ko + n] == c.key_scratch[..n] {
+        if c.verify {
+            return Found::Check;
+        }
+        c.skipped = c.skipped.wrapping_add(1);
+        return Found::Same;
+    }
+    Found::New(keyed.then_some(n))
+}
+
+/// The second half: `emit` writes the group's words, which go into the
+/// stream and are kept with the key `found` holds ([`Found::New`]), or are
+/// checked against the kept ones ([`Found::Check`]).
+pub fn write_found(w: &mut GcCmd, g: Group, found: Found, mut emit: impl FnMut(&mut GcCmd) -> bool) -> Keyed {
+    let c = cache();
+    if c.off {
+        return Keyed::Ran(emit(w));
+    }
+    let key = match found {
+        Found::Same => return Keyed::Hit,
+        Found::Check => {
+            verify(c, g, emit);
+            c.skipped = c.skipped.wrapping_add(1);
+            return Keyed::Hit;
+        }
+        Found::New(key) => key,
+    };
+    let i = g as usize;
+    let ko = KEY_OFF[i];
+    let ok = words(c, w, g, emit);
+    match key {
+        Some(n) if ok && c.len[i] != UNKNOWN => {
+            c.keys[ko..ko + n].copy_from_slice(&c.key_scratch[..n]);
+            c.key_len[i] = n as u16;
+        }
+        _ => c.key_len[i] = UNKNOWN,
+    }
+    Keyed::Ran(ok)
+}
+
 /// [`group`] for a writer whose inputs `key` lists: when they equal the
 /// ones the kept words were written from, neither the words nor the writer
 /// run. `key` answers false for a draw it cannot list (the group is then
@@ -366,31 +438,10 @@ pub fn group_keyed(
     key: impl FnOnce(&mut Key) -> bool,
     emit: impl FnMut(&mut GcCmd) -> bool,
 ) -> Keyed {
-    let c = cache();
-    if c.off {
-        let mut emit = emit;
-        return Keyed::Ran(emit(w));
+    match look_up(g, key) {
+        Found::Same => Keyed::Hit,
+        found => write_found(w, g, found, emit),
     }
-    let i = g as usize;
-    let (ko, room) = (KEY_OFF[i], KEY_ROOM[i]);
-    let mut k = Key { buf: &mut c.key_scratch[..room], n: 0, over: false };
-    let keyed = key(&mut k) && !k.over;
-    let n = k.n;
-    if keyed && c.len[i] != UNKNOWN && usize::from(c.key_len[i]) == n && c.keys[ko..ko + n] == c.key_scratch[..n] {
-        if c.verify {
-            verify(c, g, emit);
-        }
-        c.skipped = c.skipped.wrapping_add(1);
-        return Keyed::Hit;
-    }
-    let ok = words(c, w, g, emit);
-    if keyed && ok && c.len[i] != UNKNOWN {
-        c.keys[ko..ko + n].copy_from_slice(&c.key_scratch[..n]);
-        c.key_len[i] = n as u16;
-    } else {
-        c.key_len[i] = UNKNOWN;
-    }
-    Keyed::Ran(ok)
 }
 
 /// A key hit, checked: the writer's words must be the kept ones.
