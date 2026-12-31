@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-31-pi5-gltest-4e8df3a3-cpudefault: gl_test, the default case list, the landed defaults of issue #34069, read from the *.console.txt files
+case	status	value	detail
+gl_test.102.maskclear arm=default	Pass	-	
+gl_test.5.scissor arm=default	Pass	-	
+gl_test.58.clearscis arm=default	Pass	-	
+gl_test.59.clearmask arm=default	Pass	-	
+gl_test.66.clearvp arm=default	Pass	-	
+gl_test.67.fbods arm=default	Pass	-	

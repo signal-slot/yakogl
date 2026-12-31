@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-31-pi5-glmark2-4e8df3a3-cpudefault: glmark2, six scenes, the landed defaults of issue #34069, ms a frame, read from the *.console.txt files
+case	status	value	detail
+glmark2 [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map arm=default boot=1	Pass	2.129	FPS 470; 4699 frames
+glmark2 [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map arm=default boot=2	Pass	2.130	FPS 470; 4697 frames
+glmark2 [build] use-vbo=false arm=default boot=1	Pass	1.009	FPS 992; 9916 frames
+glmark2 [build] use-vbo=false arm=default boot=2	Pass	1.009	FPS 992; 9916 frames
+glmark2 [ideas] <default> arm=default boot=1	Pass	75.564	FPS 14; 133 frames
+glmark2 [ideas] <default> arm=default boot=2	Pass	75.548	FPS 14; 133 frames
+glmark2 [refract] <default> arm=default boot=1	Pass	66.901	FPS 15; 150 frames
+glmark2 [refract] <default> arm=default boot=2	Pass	66.878	FPS 15; 150 frames
+glmark2 [shadow] <default> arm=default boot=1	Pass	4.056	FPS 247; 2466 frames
+glmark2 [shadow] <default> arm=default boot=2	Pass	4.056	FPS 247; 2466 frames
+glmark2 [terrain] <default> arm=default boot=1	Pass	55.932	FPS 18; 179 frames
+glmark2 [terrain] <default> arm=default boot=2	Pass	55.936	FPS 18; 179 frames
