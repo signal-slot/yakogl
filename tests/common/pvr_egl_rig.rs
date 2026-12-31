@@ -24,6 +24,7 @@
 
 use core::ffi::{c_char, c_void, CStr};
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 use yakogl::gl::buffer::*;
@@ -39,7 +40,7 @@ use yakogl::gl::texture::*;
 use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::render::{PvrRenderKick, PvrRenderStatic};
-use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps, OSAL_QUERY_RENDER_STATIC};
+use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps, OSAL_QUERY_PVR_PARTIAL_RENDER, OSAL_QUERY_RENDER_STATIC};
 use yakogl::pvr::backend::*;
 use yakogl::pvr::ffi::*;
 
@@ -285,7 +286,22 @@ unsafe extern "C" fn p_present(_mem: *const OsalGpuMem, _w: u32, _h: u32, _strid
     0
 }
 
+/// The driver's partial-render knob as the OSAL answers it; -1: it does not.
+static PR_KNOB: AtomicI32 = AtomicI32::new(-1);
+
+/// What the next back end init is told of the driver's partial-render knob
+/// (`None`: an OSAL that does not answer the query).
+pub fn set_driver_pr_knob(on: Option<bool>) {
+    PR_KNOB.store(on.map_or(-1, i32::from), Ordering::Relaxed);
+}
+
 unsafe extern "C" fn p_query(what: u32, out: *mut c_void, out_sz: usize) -> i32 {
+    let knob = PR_KNOB.load(Ordering::Relaxed);
+    if what == OSAL_QUERY_PVR_PARTIAL_RENDER && out_sz == size_of::<u32>() && knob >= 0 {
+        // SAFETY: the caller's buffer is a u32 (the size says so).
+        unsafe { *(out as *mut u32) = knob as u32 };
+        return 0;
+    }
     if what != OSAL_QUERY_RENDER_STATIC || out_sz != size_of::<PvrRenderStatic>() {
         return -22;
     }

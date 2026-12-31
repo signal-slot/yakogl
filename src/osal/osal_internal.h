@@ -43,6 +43,11 @@ extern "C" {
 /* out = struct pvr_render_static (src/pvr_render.h): the EOT program's DOUTU
  * control, the border colour table VA and the device-VA heap bases. */
 #define OSAL_QUERY_RENDER_STATIC 1u
+/* out = uint32_t: 1 when the PowerVR driver's partial-render knob is on
+ * (pvr_render_partial_render, src/pvr_render.h), else 0; the backend's init
+ * takes PVR_BACKEND_OPT_PARTIAL_RENDER's default from it. An OSAL that does
+ * not answer leaves the option off. */
+#define OSAL_QUERY_PVR_PARTIAL_RENDER 29u
 /* out = uint32_t: the V3D's VPM in bytes, as the OSAL identified it
  * (IDENT1.VPM_SIZE * 8192, driver/src/v3d/v3d_hw.c v3d_identify). The V3D
  * backend's init compares it with the size the online compiler links programs

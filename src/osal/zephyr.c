@@ -794,6 +794,11 @@ static int z_query(uint32_t what, void *out, size_t out_sz)
 		if (out_sz < sizeof(struct pvr_render_static))
 			return -EINVAL;
 		return pvr_render_static_get((struct pvr_render_static *)out);
+	case OSAL_QUERY_PVR_PARTIAL_RENDER:
+		if (out_sz < sizeof(uint32_t))
+			return -EINVAL;
+		*(uint32_t *)out = pvr_render_partial_render ? 1u : 0u;
+		return 0;
 	case OSAL_QUERY_WAIT_SITE:
 		if (out_sz < sizeof(uint32_t))
 			return -EINVAL;
