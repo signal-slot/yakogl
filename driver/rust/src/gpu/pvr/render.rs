@@ -164,6 +164,12 @@ pub struct PvrRenderFragRegs {
     pub isp_zload_store_base: u64,
     pub isp_stencil_load_store_base: u64,
     pub cmd_flags: u32,
+    /// Not a fragment register: the newest earlier kick whose fragment
+    /// phase must have completed before this kick's GEOMETRY starts (0:
+    /// none), because a vertex shader of this kick samples what that kick
+    /// writes ([`submit`], "the geometry's fence"). It fills what was
+    /// padding before `isp_oclqry_base`: no offset moved.
+    pub geom_after: u32,
     /// CR_ISP_OCLQRY_BASE: the visibility-test counters (RGXFWIF_CMD3D
     /// dwords 22-23), 0 when no object of the render tests.
     pub isp_oclqry_base: u64,
@@ -361,6 +367,7 @@ const _: () = {
     assert!(offset_of!(PvrRenderKick, frag) + offset_of!(PvrRenderFragRegs, pds_bgnd) == 152);
     assert!(offset_of!(PvrRenderKick, frag) + offset_of!(PvrRenderFragRegs, isp_scissor_base) == 176);
     assert!(offset_of!(PvrRenderKick, frag) + offset_of!(PvrRenderFragRegs, cmd_flags) == 216);
+    assert!(offset_of!(PvrRenderKick, frag) + offset_of!(PvrRenderFragRegs, geom_after) == 220);
     assert!(offset_of!(PvrRenderKick, frag) + offset_of!(PvrRenderFragRegs, isp_oclqry_base) == 224);
     assert!(offset_of!(PvrRenderKick, frag_pr) == 232);
     assert!(size_of::<PvrRenderFragPr>() == 120);
@@ -1689,8 +1696,39 @@ pub fn submit(k: &mut YdPvrKm, r: &mut YdPvrRender, kick: &PvrRenderKick, fence_
             dk[13] = timeline_fa;
             dk[14] = seq.wrapping_sub(1);
         }
+        // The geometry's fence. Nothing else orders a geometry phase behind
+        // an earlier kick's fragment phase: the geometry CCB runs its
+        // commands in order, and so does the fragment CCB, but this kick's
+        // geometry starts as soon as the one before it has finished,
+        // whatever the fragment phases of the earlier kicks are doing. A
+        // vertex shader that samples what kick `geom_after` renders would
+        // read it half written (glmark2 terrain's height and normal maps,
+        // tools/cts/log/2026-12-23-am62p-glmark2-b593a1dd-hwperf/). So,
+        // while that kick has not completed, a FENCE comes first in the
+        // geometry CCB (Mesa: the geometry job waits on the barrier's sync,
+        // src/imagination/vulkan/pvr_arch_queue.c; Linux pvr_queue.c queues
+        // a job's fences before its command in every queue).
+        //
+        // It tests the fragment fence word for seq - 1, the kick submitted
+        // just before this one, not for `geom_after`: the firmware's plain
+        // UFO check is an equality test and that word is one word every
+        // kick's UPDATE overwrites (`ctx_init`), so a value below seq - 1
+        // may already have been passed when the firmware looks, and the
+        // queue would never move. seq - 1 cannot be missed: the word
+        // reaches it when every earlier fragment phase has run (the kick
+        // `geom_after` among them) and leaves it only at this kick's own
+        // fragment UPDATE, which runs after this geometry. A kick that
+        // names none, or one that has completed, queues no command: its
+        // bytes are what they were.
+        let geom_fence =
+            kick.frag.geom_after != 0 && kick.frag.geom_after < seq && completed(k, r) < kick.frag.geom_after;
         let mut gwo = r.gwo;
-        ring_reserve(k, gring, &mut gwo, 16 + 64 + 16 + 16 + if pr { 16 + 16 } else { 0 }); // bodies padded to 16
+        let fenced = if geom_fence { 16 + 16 } else { 0 };
+        ring_reserve(k, gring, &mut gwo, fenced + 16 + 64 + 16 + 16 + if pr { 16 + 16 } else { 0 }); // bodies padded to 16
+        if geom_fence {
+            let fufo_fa = k.heap_fwaddr(r.fufo_off);
+            ring_put(k, gring, &mut gwo, CCB_CMD_TYPE_FENCE, seq, &ufo_bytes(fufo_fa, seq.wrapping_sub(1)));
+        }
         ring_put(k, gring, &mut gwo, CCB_CMD_TYPE_GEOM, seq, &words_bytes::<16, 64>(&dk));
         ring_put(k, gring, &mut gwo, CCB_CMD_TYPE_UPDATE, seq, &ufo_bytes(gufo_fa, seq));
         if pr {
@@ -6310,6 +6348,194 @@ mod submit_tests {
                 assert_eq!(submit(&mut t.k, &mut t.r, &kick(tag), &mut f), 0, "log:\n{}", t.log());
             }
             assert_eq!(carveout_hash_without_ext_job_ref(&t), before, "knob {knob}");
+        }
+    }
+
+    // ---- the geometry's fence (`PvrRenderFragRegs::geom_after`) --------------------
+
+    /// `kick(tag)` whose vertex stage samples what kick `after` writes.
+    fn kick_after(tag: u32, after: u32) -> PvrRenderKick {
+        let mut c = kick(tag);
+        c.frag.geom_after = after;
+        c
+    }
+    /// The firmware completes kick `fence` (nothing waits).
+    fn fw_completes(t: &mut Rig, fence: u32) {
+        t.mem[FUFO as usize / 4] = fence;
+    }
+    /// The two client CCBs' bytes written so far.
+    fn ring_bytes(t: &Rig) -> (Vec<u32>, Vec<u32>) {
+        let words = |ring: u32, woff: u32| t.mem[ring as usize / 4..(ring + woff) as usize / 4].to_vec();
+        (words(GCCCB, t.r.gwo), words(FCCCB, t.r.fwo))
+    }
+
+    /// Kicks 1 and 2 in flight, kick 3's vertex stage samples kick 1's
+    /// target: its geometry command is queued behind a FENCE on the fragment
+    /// fence word holding 2 (the kick before it: an equality the firmware
+    /// cannot miss, and kick 1 has completed by then). The fragment CCB and
+    /// the kicks before it are what they are without the field.
+    #[test]
+    fn a_geometry_that_samples_a_kick_in_flight_is_queued_behind_a_fence() {
+        for knob in [0u32, 1] {
+            let (mut t, mut plain) = (rig(knob), rig(knob));
+            for (tag, after) in [(1, 0), (2, 0), (3, 1)] {
+                assert_eq!(submit_ok(&mut t, &kick_after(tag, after)), tag);
+                assert_eq!(submit_ok(&mut plain, &kick(tag)), tag);
+            }
+            let k = knob as usize;
+            assert_eq!((t.r.gwo, t.r.fwo), (3 * GEOM_BYTES[k] + 32, 3 * FRAG_BYTES[k]), "knob {knob}");
+            let g = t.cmds(GCCCB, t.r.gwo);
+            let per = GEOM_BYTES[k] as usize / 32 - 2 + 1; // GEOM and its UPDATE(s)
+            let mut want = vec![CCB_CMD_TYPE_GEOM];
+            want.resize(per, CCB_CMD_TYPE_UPDATE);
+            let mut types = [want.clone(), want.clone()].concat();
+            types.push(CCB_CMD_TYPE_FENCE);
+            types.extend(&want);
+            assert_eq!(g.iter().map(|c| c.0).collect::<Vec<_>>(), types, "knob {knob}");
+            // The FENCE: 16 bytes, {the fragment fence word, 3 - 1}, and the
+            // kick's job reference like its other commands.
+            let fence = &g[2 * per];
+            assert_eq!((fence.1, Rig::ufo(&fence.2)), (16, (t.k.heap_fwaddr(FUFO), 2)), "knob {knob}");
+            assert_eq!(header_dw(&t, GCCCB, t.r.gwo, CCB_CMD_HEADER_EXT_JOB_REF / 4)[2 * per], 3);
+            // Everything else is the bytes of three kicks that name nothing.
+            let ((g_t, f_t), (g_p, f_p)) = (ring_bytes(&t), ring_bytes(&plain));
+            let at = 2 * GEOM_BYTES[k] as usize / 4;
+            assert_eq!(g_t[..at], g_p[..at], "knob {knob}: kicks 1 and 2");
+            assert_eq!(g_t[at + 8..], g_p[at..], "knob {knob}: kick 3's GEOM and UPDATE(s)");
+            assert_eq!(f_t, f_p, "knob {knob}: the fragment CCB");
+        }
+    }
+
+    /// No command is added when the kick named has completed, when none is
+    /// named, or when the name cannot be an earlier kick: the carveout is
+    /// then byte for byte that of kicks without the field.
+    #[test]
+    fn a_geometry_that_samples_a_completed_kick_or_none_writes_no_fence() {
+        for knob in [0u32, 1] {
+            let mut plain = rig(knob);
+            for tag in 1..=3 {
+                if tag == 3 {
+                    fw_completes(&mut plain, 1);
+                }
+                submit_ok(&mut plain, &kick(tag));
+            }
+            // kick 3 names: kick 1 (completed), itself, a kick not yet
+            // submitted
+            for after in [1u32, 3, 4, u32::MAX] {
+                let mut t = rig(knob);
+                submit_ok(&mut t, &kick(1));
+                submit_ok(&mut t, &kick(2));
+                fw_completes(&mut t, 1);
+                submit_ok(&mut t, &kick_after(3, after));
+                assert_eq!((t.r.gwo, t.r.fwo), (plain.r.gwo, plain.r.fwo), "knob {knob}, after {after}");
+                assert_eq!(t.mem, plain.mem, "knob {knob}, after {after}");
+            }
+            // ... and kick 2, which has not: the fence.
+            let mut t = rig(knob);
+            submit_ok(&mut t, &kick(1));
+            submit_ok(&mut t, &kick(2));
+            fw_completes(&mut t, 1);
+            submit_ok(&mut t, &kick_after(3, 2));
+            assert_eq!(t.r.gwo, plain.r.gwo + 32, "knob {knob}");
+            // The first kick of all names nothing a fence could test.
+            let (mut t, mut plain) = (rig(knob), rig(knob));
+            submit_ok(&mut t, &kick_after(1, 1));
+            submit_ok(&mut plain, &kick(1));
+            assert_eq!(t.mem, plain.mem, "knob {knob}");
+        }
+    }
+
+    /// The firmware's two queues, modelled as the tests above model them (a
+    /// FENCE passes at its value only, an equality): with kicks 1 to 4 in
+    /// flight and kick 4's vertex stage sampling kick 1's or kick 2's
+    /// target, every order the two queues can run in runs all eight phases,
+    /// and kick 4's geometry never before the fragment phase of the kick it
+    /// names. A FENCE on the named kick's own value would be missed in some
+    /// orders (the word has moved on): the reason the command tests seq - 1.
+    #[test]
+    fn in_every_order_of_the_two_queues_the_fenced_geometry_runs_after_the_fragment_it_names() {
+        use std::collections::BTreeMap;
+        type Cmds = Vec<(u32, u32, Vec<u32>)>;
+        /// One queue's commands by kick: [FENCE*, job, UPDATE*].
+        fn by_kick(cmds: Cmds, job: u32) -> Vec<Cmds> {
+            let mut out: Vec<Cmds> = Vec::new();
+            for c in cmds {
+                let has_job = out.last().is_some_and(|k| k.iter().any(|x| x.0 == job));
+                if out.is_empty() || (has_job && (c.0 == CCB_CMD_TYPE_FENCE || c.0 == job)) {
+                    out.push(Vec::new());
+                }
+                out.last_mut().unwrap().push(c);
+            }
+            out
+        }
+        /// Run one kick of a queue if its fences hold; its UPDATEs then.
+        fn run(w: &mut BTreeMap<u32, u32>, k: &Cmds) -> bool {
+            let get = |w: &BTreeMap<u32, u32>, a: u32| w.get(&a).copied().unwrap_or(0);
+            if k.iter().any(|c| c.0 == CCB_CMD_TYPE_FENCE && get(w, c.2[0]) != c.2[1]) {
+                return false;
+            }
+            for c in k.iter().filter(|c| c.0 == CCB_CMD_TYPE_UPDATE) {
+                w.insert(c.2[0], c.2[1]);
+            }
+            true
+        }
+        /// Every order from (gi, fi) on: the orders that ran everything.
+        fn walk(
+            g: &[Cmds],
+            f: &[Cmds],
+            (gi, fi): (usize, usize),
+            w: &BTreeMap<u32, u32>,
+            named: usize,
+            ends: &mut u32,
+        ) -> Result<(), String> {
+            if gi == g.len() && fi == f.len() {
+                *ends += 1;
+                return Ok(());
+            }
+            let mut moved = false;
+            if gi < g.len() {
+                let mut w2 = w.clone();
+                if run(&mut w2, &g[gi]) {
+                    if gi + 1 == g.len() && fi < named {
+                        return Err(format!("geometry {} ran with {fi} fragment phases done", gi + 1));
+                    }
+                    moved = true;
+                    walk(g, f, (gi + 1, fi), &w2, named, ends)?;
+                }
+            }
+            if fi < f.len() {
+                let mut w2 = w.clone();
+                if run(&mut w2, &f[fi]) {
+                    moved = true;
+                    walk(g, f, (gi, fi + 1), &w2, named, ends)?;
+                }
+            }
+            if moved {
+                Ok(())
+            } else {
+                Err(format!("neither queue moves at geometry {gi}, fragment {fi}"))
+            }
+        }
+        for named in [1u32, 2, 3] {
+            let mut t = rig(0);
+            for (tag, after) in [(1, 0), (2, 0), (3, 0), (4, named)] {
+                submit_ok(&mut t, &kick_after(tag, after));
+            }
+            let g = by_kick(t.cmds(GCCCB, t.r.gwo), CCB_CMD_TYPE_GEOM);
+            let f = by_kick(t.cmds(FCCCB, t.r.fwo), CCB_CMD_TYPE_3D);
+            assert_eq!((g.len(), f.len()), (4, 4));
+            assert_eq!(g[3][0].0, CCB_CMD_TYPE_FENCE, "kick 4's geometry is fenced");
+            let mut ends = 0;
+            let r = walk(&g, &f, (0, 0), &BTreeMap::new(), named as usize, &mut ends);
+            assert_eq!(r, Ok(()), "kick 4 samples kick {named}");
+            assert!(ends > 0);
+
+            // The same queues with the FENCE on the named kick's own value:
+            // an order exists in which the word has passed it.
+            let mut naive = g.clone();
+            naive[3][0].2[1] = named;
+            let r = walk(&naive, &f, (0, 0), &BTreeMap::new(), named as usize, &mut 0);
+            assert_eq!(r.is_err(), named != 3, "kick 4 samples kick {named}: {r:?}");
         }
     }
 }

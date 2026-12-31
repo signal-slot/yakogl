@@ -2166,6 +2166,9 @@ struct Frame {
     frame_pitch: [u32; PVR_BACKEND_MAX_RT as usize],
     swap_drops_zs: bool,
     frame_swapped: bool,
+    /// `Backend::geom_after`: a parked frame keeps what its vertex shaders
+    /// sample.
+    geom_after: i64,
     /// `Backend::frame_ctx`, `frame_ids`, `frame_nids`, `frame_pinned`.
     ctx: u32,
     ids: [u32; FRAME_IDS],
@@ -2308,6 +2311,20 @@ struct Backend {
     /// none): what [`pvr_return_mipmap_chain`] waits for before the GL core
     /// reads or writes such a chain's levels on the CPU.
     mip_fence: i64,
+    /// The newest submitted kick that writes something a vertex shader of
+    /// the frame being recorded samples (0: none): a render target's last
+    /// render, or the last kick of a mipmap chain made on the GPU
+    /// ([`Backend::vs_samples`]). The frame's kick names it
+    /// (`PvrRenderKick::frag.geom_after`) while it has not completed, and
+    /// the driver then queues the geometry command behind a fence on the
+    /// GPU; nothing waits on the CPU.
+    geom_after: i64,
+    /// The chains render kicks made that may still be in flight: the
+    /// texture's address and the chain's last kick (0: free). A chain is in
+    /// flight no longer than its last kick, and a frame set a kick bounds
+    /// the kicks in flight, so one entry a set holds them all; a new chain
+    /// takes its own texture's entry, else the one with the oldest kick.
+    mip_made: [(u64, i64); PVR_BACKEND_FRAME_SETS],
     /// Chains made on the GPU, and chains asked for but left to the CPU's
     /// filter, since the backend started (instruments).
     mip_chains: u32,
@@ -3648,6 +3665,69 @@ impl Backend {
         Some(self.last_fence - (i64::from(back) - holes))
     }
 
+    /// A vertex shader of the frame being recorded samples `t`: note the
+    /// newest submitted kick that writes it, for the kick's geometry to
+    /// wait for on the GPU ([`Backend::geom_after`]).
+    ///
+    /// The fragment stage needs none of this: the fragment commands of all
+    /// kicks run in submit order. The geometry commands do too, but among
+    /// themselves only: a kick's geometry phase starts when the one before
+    /// it has finished, while earlier kicks' fragment phases still render.
+    ///
+    /// - The last render into the texture (`target_kick`, the GL core's
+    ///   stamp). The number is asked two things, as
+    ///   [`pvr_backend_kick_pending`] and [`pvr_backend_wait_kick`] ask them:
+    ///   - the submitted kick it also stands for ([`Backend::alias_fence`]),
+    ///     always: a parked frame submitted while this frame is open
+    ///     ([`flush_parked`]) hands its numbers to this frame, so the
+    ///     number is then one of this frame's own and still names a kick
+    ///     in flight (another context rendered the texture, this one has
+    ///     drawn already and now samples it);
+    ///   - the kick it numbers ([`Backend::fence_of_id`]), unless it is a
+    ///     number of the frame being recorded: there that count answers a
+    ///     kick that took the number over, not a render of the texture.
+    ///     The texture is then an attachment of this very frame (a
+    ///     feedback loop: a kick cannot wait for itself) and no submitted
+    ///     kick stands for it.
+    ///
+    ///   A number of a frame still parked names nothing: that frame is not
+    ///   submitted. The GL core submits the frame that renders a sampled
+    ///   texture before the draw that samples it (`draw.rs`,
+    ///   `kick_parked`), so a writer is never parked when its reader is
+    ///   recorded.
+    /// - The texture's mipmap chain, when render kicks made it after that:
+    ///   its last kick ([`Backend::chain_made`]). A chain on the transfer
+    ///   queue has no entry: [`flush_frame`] lets no kick out before it has
+    ///   completed, and the kick it runs after with it.
+    ///
+    /// Whether the kick noted has completed is asked once, when the frame's
+    /// kick is built.
+    fn vs_samples(&mut self, t: &GlesTextureBind) {
+        let mut after = 0;
+        let id = t.target_kick;
+        if id != 0 && !self.names_parked(id) {
+            after = self.alias_fence(id);
+            if !self.names_recorded(id) {
+                after = after.max(self.fence_of_id(id).unwrap_or(0));
+            }
+        }
+        if t.base_gpu != 0 {
+            let chain = self.mip_made.iter().filter(|m| m.0 == t.base_gpu).map(|m| m.1);
+            after = chain.fold(after, i64::max);
+        }
+        self.geom_after = self.geom_after.max(after);
+    }
+
+    /// Render kicks made the mipmap chain of the texture at `base_gpu`, the
+    /// last of them `fence` ([`Backend::mip_made`]).
+    fn chain_made(&mut self, base_gpu: u64, fence: i64) {
+        let i = self.mip_made.iter().position(|m| m.0 == base_gpu).unwrap_or_else(|| {
+            let oldest = self.mip_made.iter().enumerate().min_by_key(|(_, m)| m.1);
+            oldest.map_or(0, |(i, _)| i)
+        });
+        self.mip_made[i] = (base_gpu, fence);
+    }
+
     /// The frame set the next frame is recorded into: the one that was the
     /// set being recorded longest ago ([`Backend::set_taken`]), never the
     /// parked frame's (at least three are in use then). A kick is submitted
@@ -3896,6 +3976,7 @@ fn frame_save(b: &Backend) -> Frame {
         term_gpu: b.term_gpu,
         ds_refused_logged: b.ds_refused_logged,
         vis_frame: b.vis_frame,
+        geom_after: b.geom_after,
         frame_clip: b.frame_clip,
         frame_pitch: b.frame_pitch,
         swap_drops_zs: b.swap_drops_zs,
@@ -3960,6 +4041,7 @@ fn frame_load(b: &mut Backend, f: &Frame) {
     b.term_gpu = f.term_gpu;
     b.ds_refused_logged = f.ds_refused_logged;
     b.vis_frame = f.vis_frame;
+    b.geom_after = f.geom_after;
     b.frame_clip = f.frame_clip;
     b.frame_pitch = f.frame_pitch;
     b.swap_drops_zs = f.swap_drops_zs;
@@ -8421,6 +8503,7 @@ fn frame_begin_with(p: &mut Pvr, d: &GlesDraw, (frame_ds, frame_s): (DsStore, Ds
     b.frame_open = true;
     b.ndraws = 0;
     b.vis_frame = 0;
+    b.geom_after = 0;
     /* the frame is the current context's, whichever context is current
      * when its kick is submitted (a parked frame's is another) */
     b.frame_ctx = crate::gl::context::current_id();
@@ -10327,6 +10410,8 @@ fn mip_chain_gpu(p: &mut Pvr, t: &GlesTextureBind, levels: u32) -> Result<Option
         return Err("the chain's last kick did not submit");
     }
     p.b.mip_fence = p.b.last_fence;
+    let made = p.b.mip_fence;
+    p.b.chain_made(t.base_gpu, made);
     if last + 1 == n {
         return Ok(None);
     }
@@ -12692,6 +12777,11 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
     let mut has_ps = false;
 
     let vs_textures = &d.vs_textures[..(d.num_vs_textures as usize).min(d.vs_textures.len())];
+    /* what the vertex stage samples must be written before the geometry
+     * phase runs: the kick names the newest kick that writes any of it */
+    for t in vs_textures {
+        b.vs_samples(t);
+    }
 
     if d.vs_uniform_dwords != 0
         || d.num_vs_textures != 0
@@ -13546,6 +13636,15 @@ fn flush_frame(p: &mut Pvr) -> i32 {
     /* a chain on the transfer queue completes before the next kick goes out */
     #[cfg(feature = "pvr-tq-mipmap")]
     b.tq_settle();
+    /* The geometry's fence: a vertex shader of the frame samples what kick
+     * `geom_after` writes ([`Backend::vs_samples`]). While that kick is in
+     * flight the kick names it and the driver queues the geometry command
+     * behind a fence on the GPU; one that has completed is not named, and
+     * the kick is what it was. Asked only for a frame that noted one. */
+    let geom_after = core::mem::take(&mut b.geom_after);
+    if geom_after > 0 && geom_after > b.completed_fence() {
+        b.kick.frag.geom_after = geom_after as u32;
+    }
     let Some(submit) = osal::ops().and_then(|o| o.submit) else {
         return -ENODEV; /* pvr_backend_init() checked it */
     };

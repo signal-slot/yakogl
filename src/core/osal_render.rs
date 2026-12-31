@@ -103,6 +103,13 @@ pub struct PvrRenderFragRegs {
     /// RGXFWIF_CMD3D.flags (FRAG_FLAGS_DEPTHBUFFER/STENCILBUFFER, and
     /// GETVISRESULTS 0x20 when an object of the render tests visibility).
     pub cmd_flags: u32,
+    /// Not a fragment register: the newest earlier kick (its fence) whose
+    /// fragment phase must have completed before this kick's GEOMETRY
+    /// starts; 0: none. For a kick with a vertex shader that samples what
+    /// that kick writes. The driver queues the geometry command behind a
+    /// FENCE while that kick is in flight; the CPU does not wait. It fills
+    /// what was padding before `isp_oclqry_base`: no offset moved.
+    pub geom_after: u32,
     /// CR_ISP_OCLQRY_BASE: the buffer the ISP's visibility test counts into
     /// (one dword per TA_STATE_ISPCTL.visreg), 0 when no object tests.
     pub isp_oclqry_base: u64,
