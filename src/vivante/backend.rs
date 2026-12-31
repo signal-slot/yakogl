@@ -1479,10 +1479,9 @@ fn tiled_ez(d: &GcDraw) -> Option<EarlyZ> {
 /// The depth surface must be super-tiled as well, as every depth surface
 /// is beside a TILED colour target in Mesa and as a single owned target's
 /// always is (`owned_ds` in [`draw_one`]): an owned depth texture's or
-/// renderbuffer's image in place, or `ds_cache`'s surface of a one-sample
-/// renderbuffer (`ds_beside` there). Beside a surface that could not leave
-/// row-linear, a state Mesa never has and no board has run with early depth,
-/// the draw stays at "never".
+/// renderbuffer's image in place. Beside a surface of `ds_cache`, which stays
+/// row-linear here, a state Mesa never has and no board has run with early
+/// depth, the draw stays at "never".
 fn owned_mrt_ez(gl: &GlesDraw) -> bool {
     g().depth_layout == Layout::SuperTiled
         && owned_mrt(gl).is_some()
@@ -5359,17 +5358,8 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
     /* an owned target with a depth or stencil attachment takes it
      * super-tiled, as Mesa describes every depth surface beside a TILED
      * colour one; with none, the surface is never read or written and
-     * stays as it is, as for a tiled mip chain's level draws (mipmap.rs).
-     * A depth or stencil renderbuffer that stores one sample is the one
-     * image a surface of ds_cache's still serves beside owned targets: a
-     * draw of several targets with an owned one, or of no colour target,
-     * lays it out super-tiled too where it can, or the next draw of one
-     * owned target would find it linear with contents and be refused. Not
-     * beside a linear target in a later slot: that draw is under
-     * SINGLE_BUFFER(1), which writes the depth row-linear ([`single_buffer`]) */
-    let has_ds = gl.depth_id != 0 || gl.stencil_id != 0;
-    let owned_ds = owned_one(gl) && has_ds;
-    let ds_beside = owned_ds || has_ds && (gl.target_gpu == 0 && (n == 1 || multi_wide) || owned_any(gl));
+     * stays as it is, as for a tiled mip chain's level draws (mipmap.rs) */
+    let owned_ds = owned_one(gl) && (gl.depth_id != 0 || gl.stencil_id != 0);
     /* an owned depth texture's image is the surface itself, super-tiled
      * ([`owned_depth`]): no surface of ds_cache's is selected for it */
     let in_place = owned_depth(gl);
@@ -5378,9 +5368,9 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         return -crate::util::ENOTSUP; /* `owned_depth` named the shape */
     }
     let ds_layout = if in_place.is_some()
-        || (shadow_want.is_some() || depth_only || ds_beside)
+        || (shadow_want.is_some() || depth_only || owned_ds)
             && super::ds_cache::layout_free(key, Layout::SuperTiled)
-            && (!ds_beside || super::ds_cache::owned_ds_tiled_ok(gl, 1))
+            && (!owned_ds || super::ds_cache::owned_ds_tiled_ok(gl, 1))
     {
         Layout::SuperTiled
     } else {
