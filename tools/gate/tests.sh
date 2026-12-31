@@ -157,6 +157,10 @@ TEST_TREE_PATHS=(
   driver/src/vivante/hw                          # tests/gc_tiled_regs_mesa.rs, es3_*_gc.rs, gc_*.rs: the *.xml.h headers
   driver/tools/offsetof/ddk-cflags.sh            # driver/rust/src/gpu/pvr/transfer.rs runs it
   src/backend.h                                  # tests/es3_float_surf_abi.rs
+  # tests/osal_query_ids.rs reads the query ids of the C header and of every
+  # file of the Rust module; include is a cc -I directory of
+  # tests/v3d_osal_windows.rs
+  include src/core/osal
   src/pvr/backend.rs src/pvr/ffi.rs              # tests/es3_pvr_divisor_pds_many.rs
   src/v3d/ffi71_layout_check.c                   # tests/v3d71_ffi.rs compiles it with cc
   tools/v3d/gltest-shaders71-tex                 # tests/v3d71_gltest_tex_shaders.rs
