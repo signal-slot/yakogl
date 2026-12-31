@@ -113,6 +113,7 @@ _Static_assert(offsetof(struct pvr_render_frag_regs, isp_zlsctl) == 160, "struct
 _Static_assert(offsetof(struct pvr_render_frag_regs, isp_zload_store_base) == 168, "struct pvr_render_frag_regs.isp_zload_store_base");
 _Static_assert(offsetof(struct pvr_render_frag_regs, isp_stencil_load_store_base) == 176, "struct pvr_render_frag_regs.isp_stencil_load_store_base");
 _Static_assert(offsetof(struct pvr_render_frag_regs, cmd_flags) == 184, "struct pvr_render_frag_regs.cmd_flags");
+_Static_assert(offsetof(struct pvr_render_frag_regs, geom_after) == 188, "struct pvr_render_frag_regs.geom_after");
 _Static_assert(offsetof(struct pvr_render_frag_regs, isp_oclqry_base) == 192, "struct pvr_render_frag_regs.isp_oclqry_base");
 _Static_assert(sizeof(struct pvr_render_frag_pr) == 120, "struct pvr_render_frag_pr");
 _Static_assert(offsetof(struct pvr_render_frag_pr, spm_scratch_gpu) == 0, "struct pvr_render_frag_pr.spm_scratch_gpu");
