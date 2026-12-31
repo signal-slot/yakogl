@@ -25,8 +25,8 @@
 use super::super::arena::{Arena, Block, Pool};
 use super::super::blend;
 use super::super::draw::{
-    draw_box, push_word, sysval, ubo_block_bytes, ComponentType, Cull, DrawCall, PushWord, StencilFace, Sysval,
-    TargetFormat, Topology, VertexAttribute,
+    draw_box, push_word, sysval, ubo_block_bytes, ComponentType, Cull, DrawCall, PushWord, SampledTexture, StencilFace,
+    Sysval, TargetFormat, Topology, VertexAttribute,
 };
 use super::super::frame::{npot_divisor, FrameError, FIXED_POINT_SIZE, MAX_COLOUR_TARGETS};
 use super::super::genxml::v7::{
@@ -1309,6 +1309,8 @@ const PRIMITIVE_INDEX_COUNT: usize = 12;
 const PRIMITIVE_INDICES: usize = 16;
 const DRAW_OFFSET_START: usize = 4;
 const DRAW_POSITION: usize = 16;
+const DRAW_TEXTURES: usize = 32;
+const DRAW_SAMPLERS: usize = 40;
 const DRAW_PUSH: usize = 48;
 const DRAW_ATTRIBUTE_BUFFERS: usize = 64;
 const DRAW_ATTRIBUTES: usize = 72;
@@ -1339,6 +1341,8 @@ pub struct Again<'a> {
     /// The vertex program's inputs and their arrays, when these are
     /// elsewhere.
     pub arrays: Option<(VertexInputs<'a>, &'a [VertexAttribute])>,
+    /// What each stage samples, when it is not what it did.
+    pub textures: [Option<&'a [SampledTexture]>; 2],
 }
 
 /// The last draw's job written for `bounds`' vertices ([`repeat_draw`]).
@@ -1410,6 +1414,17 @@ pub fn repeat_draw(
             return Err(FrameError::Invalid(INVALID_PUSH));
         }
         put(&mut r.job.0, draw + DRAW_PUSH, b.gpu.to_le_bytes());
+    }
+    for (k, textures) in a.textures.into_iter().enumerate() {
+        let Some(textures) = textures else { continue };
+        let kept = if k == 0 { &mut r.vertex_textures } else { &mut r.fragment_textures };
+        if kept.as_ref().is_some_and(|k| k.are(textures)) {
+            continue;
+        }
+        let t = texture::stage_tables(desc, &mut open.packed, textures)?;
+        *kept = TextureBlocks::new(textures, t);
+        put(&mut r.job.0, draws[k] + DRAW_TEXTURES, t.0.map_or(0, |b| b.gpu).to_le_bytes());
+        put(&mut r.job.0, draws[k] + DRAW_SAMPLERS, t.1.gpu.to_le_bytes());
     }
     patch(&mut r.job.0, a, varying_buffers.gpu, position);
     let job = desc.upload(&r.job.0, 64)?;

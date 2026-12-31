@@ -1225,7 +1225,7 @@ pub const GLES_TEXTYPE_3D_TWIDDLED: GlesTexType = 6;
 
 /// `struct gles_texture_bind`: one texture bound to a sampler binding.
 #[repr(C)]
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq)]
 pub struct GlesTextureBind {
     pub unit: u8,
     /// `GLES_TEXFMT_*`.

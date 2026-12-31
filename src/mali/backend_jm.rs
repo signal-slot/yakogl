@@ -57,6 +57,7 @@
 //! in memory (UBO 0), uploaded at each draw from the GL core's values.
 
 use super::*;
+use crate::gl::hooks::Other;
 use crate::mali::arch::{Arch, Heap, Jm, JmOpen};
 use crate::mali::jm;
 use crate::osal::mali::{OsalMaliJmHeap, OsalMaliJobKick, OSAL_QUERY_MALI_JM_HEAP};
@@ -133,6 +134,10 @@ const CLEAR_FS_FP32: &[u8] =
 pub(super) struct JmState {
     gpu_id: u32,
     ctx: jm::frame::Context,
+    /// Where the context's memory has [`black_faces`], for every sampler
+    /// with no texels: one address, so that two draws with one are alike.
+    #[cfg(feature = "mali-bifrost")]
+    black: u64,
     threads: Option<frame::GpuThreads>,
     open: Option<JmFrame>,
     /// The table arch 7's stands in for ([`enter_jm_table`]).
@@ -169,6 +174,9 @@ struct JmFrame {
     /// The GL core's record of the frame's last draw, by its address, while
     /// that draw may be drawn again ([`repeat`]).
     last: Option<LastDraw>,
+    /// [`JmState::black`].
+    #[cfg(feature = "mali-bifrost")]
+    black: u64,
     /// The blend shader each target's slot got last in the frame's code, and
     /// its address: a draw of the same blend names it (Mesa uploads one once,
     /// pan_blend_cso.c).
@@ -264,12 +272,25 @@ pub(super) fn bring_up(g: &mut MaliState, gpu: &OsalMaliGpu) -> Result<(), i32> 
         model.tile_budget(),
     )
     .map_err(frame_error)?;
+    #[cfg(feature = "mali-bifrost")]
+    let black = ctx_arena.upload(&black_faces(), u64::from(TEXTURE_ROW_ALIGN)).map_err(|e| {
+        glog!("{}", e);
+        -EINVAL
+    })?;
     note_high_water(&mut g.high_water[5], "context", ctx_arena.high_water(), ctx_arena.capacity());
     // SAFETY: the context buffer, written above.
     unsafe { osal::cache_flush(g.context.cpu, g.context.size) };
     /* before the clear program below: its compile reads the limits */
     let base = enter_jm_table();
-    g.jm = Some(JmState { gpu_id: gpu.gpu_id, ctx, threads, open: None, base });
+    g.jm = Some(JmState {
+        gpu_id: gpu.gpu_id,
+        ctx,
+        #[cfg(feature = "mali-bifrost")]
+        black: black.gpu,
+        threads,
+        open: None,
+        base,
+    });
     /* every compile from now on is for this GPU: a stage's record is its
      * reflection and glLinkProgram compiles the program with the Bifrost
      * compile; no Valhall code is generated (src/shaderc/online/
@@ -628,6 +649,8 @@ fn open_frame(
         uses_zs: false,
         last: None,
         #[cfg(feature = "mali-bifrost")]
+        black: g.jm.as_ref().map_or(0, |j| j.black),
+        #[cfg(feature = "mali-bifrost")]
         blend: Default::default(),
     };
     if let Some(j) = g.jm.as_mut() {
@@ -688,7 +711,11 @@ fn add_draw(g: &mut MaliState, d: &GlesDraw, quad: bool) -> Result<(), Fail> {
     let drawn = programs::draw(d, quad, counter, j.gpu_id, &j.ctx, views, o);
     match drawn {
         Err(_) => o.undo(before),
-        Ok(job) => o.last = job.filter(|_| !quad).map(|moved| LastDraw { record: d, moved }),
+        Ok(job) => {
+            let in_place =
+                read_in_place(&d.vs_textures, d.num_vs_textures) && read_in_place(&d.textures, d.num_textures);
+            o.last = job.filter(|_| !quad && in_place).map(|moved| LastDraw { record: d, moved });
+        }
     }
     let (key, target, no_colour, draws) = (o.key, o.target, o.no_colour, o.frame.draws);
     match drawn {
@@ -731,19 +758,18 @@ fn add_draw(g: &mut MaliState, d: &GlesDraw, quad: bool) -> Result<(), Fail> {
     }
 }
 
-/// The open frame's last draw again, `d` its record with the new indices and,
-/// with `arrays_moved`, the arrays' new places
-/// ([`crate::gl::hooks::RepeatDraw`]). What the frame knows of its draws
+/// The open frame's last draw again, `d` its record with the new indices and
+/// what is `other` ([`crate::gl::hooks::RepeatDraw`]). What the frame knows of its draws
 /// (that one uses the depth/stencil attachment, the thread storage) it knows
 /// from that one. False when the last draw is not `d`'s or left no job to
 /// repeat, and when the frame has no room: the draw then comes as any other,
 /// which makes the room.
-pub(super) fn repeat(g: &mut MaliState, d: &GlesDraw, arrays_moved: bool) -> bool {
+pub(super) fn repeat(g: &mut MaliState, d: &GlesDraw, other: Other) -> bool {
     let Some(j) = g.jm.as_mut() else { return false };
     let Some(o) = j.open.as_mut() else { return false };
     let Some(last) = o.last.filter(|l| core::ptr::eq(l.record, d)) else { return false };
     let before = o.mark();
-    match programs::repeat(d, arrays_moved, last.moved, j.gpu_id, o) {
+    match programs::repeat(d, other, last.moved, j.gpu_id, o) {
         Ok(true) => {
             o.frame.draws += 1;
             true
@@ -1514,7 +1540,8 @@ mod programs {
         views: &DepthViews,
         o: &mut JmFrame,
     ) -> Result<Option<bool>, FrameError> {
-        let JmFrame { arenas: a, vary, frame: open, blend, .. } = o;
+        let JmFrame { arenas: a, vary, frame: open, blend, black, .. } = o;
+        let black = Some(*black);
         let mut clock = Timer::start();
         // SAFETY: the back end's single-threaded contract; the tables are
         // read until this draw is built, and no other draw is meanwhile.
@@ -1551,8 +1578,8 @@ mod programs {
         let indices = super::indices(d, &mut a.data)?;
         // SAFETY: as the tables above.
         let [fs_room, vs_room] = unsafe { super::STAGE_TEXTURES.get() };
-        let fs_tex = super::stage_textures(d, false, views, &mut a.data, fs_room)?;
-        let vs_tex = super::stage_textures(d, true, views, &mut a.data, vs_room)?;
+        let fs_tex = super::stage_textures(d, false, views, black, &mut a.data, fs_room)?;
+        let vs_tex = super::stage_textures(d, true, views, black, &mut a.data, vs_room)?;
         clock.lap(Step::BackVertex);
         let vs_words = super::uniform_words(d.vs_uniform_cpu, d.vs_uniform_dwords);
         let fs_words = super::uniform_words(d.fs_uniform_cpu, d.fs_uniform_dwords);
@@ -1602,16 +1629,16 @@ mod programs {
     }
 
     /// The last draw of `o` again ([`super::repeat`]). Its program is looked
-    /// up only for arrays that `moved` elsewhere, and for uniforms that the
-    /// link `mixed` into the vertex shader's.
+    /// up only for arrays that lie elsewhere, and for uniforms that the link
+    /// `mixed` into the vertex shader's.
     pub(super) fn repeat(
         d: &GlesDraw,
-        moved: bool,
+        other: Other,
         mixed: bool,
         gpu_id: u32,
         o: &mut JmFrame,
     ) -> Result<bool, FrameError> {
-        let JmFrame { arenas: a, vary, frame: open, .. } = o;
+        let JmFrame { arenas: a, vary, frame: open, black, .. } = o;
         let words = [
             super::uniform_words(d.vs_uniform_cpu, d.vs_uniform_dwords),
             super::uniform_words(d.fs_uniform_cpu, d.fs_uniform_dwords),
@@ -1626,8 +1653,24 @@ mod programs {
             },
             uniforms: words,
             arrays: None,
+            textures: [None; 2],
         };
-        if !moved && !mixed {
+        if other.textures != [false; 2] {
+            // SAFETY: as in `draw`.
+            let [fs_room, vs_room] = unsafe { super::STAGE_TEXTURES.get() };
+            let stages = [
+                (true, &d.vs_textures[..], d.num_vs_textures, vs_room),
+                (false, &d.textures[..], d.num_textures, fs_room),
+            ];
+            for (k, (vertex, binds, n, room)) in stages.into_iter().enumerate().filter(|(k, _)| other.textures[*k]) {
+                if !read_in_place(binds, n) {
+                    return Ok(false);
+                }
+                let (views, black) = (&NO_DEPTH_VIEWS, Some(*black));
+                again.textures[k] = Some(super::stage_textures(d, vertex, views, black, &mut a.data, room)?);
+            }
+        }
+        if !other.arrays && !mixed {
             return jm::draw::repeat_draw(&mut a.desc, vary, &mut open.frame, &again);
         }
         // SAFETY: as in `draw`.
@@ -1635,7 +1678,7 @@ mod programs {
         // SAFETY: as in `draw`.
         again.uniforms[0] = with_moved(words[0], words[1], c.program.vs.moved, unsafe { VS_WORDS.get() })?;
         let mut attributes = [NO_ATTRIBUTE; 16];
-        if moved {
+        if other.arrays {
             let n = vertex_attributes(d, &c.tables.attributes, &mut a.data, &mut attributes)?;
             let inputs = jm::draw::VertexInputs { count: c.tables.attributes.len(), types: &c.tables.attribute_types };
             again.arrays = Some((inputs, &attributes[..n]));
@@ -1741,7 +1784,7 @@ mod programs {
 
     pub(super) fn repeat(
         _d: &GlesDraw,
-        _moved: bool,
+        _other: Other,
         _mixed: bool,
         _gpu_id: u32,
         _o: &mut JmFrame,

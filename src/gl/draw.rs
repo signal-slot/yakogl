@@ -5803,6 +5803,342 @@ fn resolve_sampled_depth(c: &mut GlContext, program: GLuint) -> DepthIds {
     ids
 }
 
+/// What [`bind_sampler`] bound: texture slot `ti`.
+struct Bound {
+    ti: usize,
+    layers: u16,
+    incomplete: bool,
+}
+
+/// Bind to the next texture of `d`'s vertex or fragment stage what sampler
+/// `binding` of `sh`, of GLSL type `gl_type`, reads: the texture of its type
+/// bound to `unit`, with the unit's sampler object. None, and nothing bound,
+/// for a sampler with no texels. `depth_id` is the id a texture slot's
+/// binding carries ([`DepthIds::of`]).
+fn bind_sampler(
+    c: &GlContext,
+    d: &mut GlesDraw,
+    sh: &ShcShader,
+    vertex: bool,
+    (binding, gl_type): (u8, u16),
+    unit: usize,
+    depth_id: impl Fn(usize) -> u32,
+) -> Option<Bound> {
+    #[cfg(not(feature = "gpu-powervr"))]
+    let _ = sh;
+    /* the sampler's GLSL type says which binding of the unit it reads
+     * (a samplerCube the cube map, a sampler2DArray the array) */
+    let (bound, target) = match binding_type(gl_type) {
+        GL_SAMPLER_CUBE_T | GL_SAMPLER_CUBE_SHADOW_T => (c.bound_texture_cube[unit], GL_TEXTURE_CUBE_MAP),
+        GL_SAMPLER_2D_ARRAY_T | GL_SAMPLER_2D_ARRAY_SHADOW_T => (c.bound_texture_2d_array[unit], GL_TEXTURE_2D_ARRAY),
+        GL_SAMPLER_3D_T => (c.bound_texture_3d[unit], GL_TEXTURE_3D),
+        _ => (c.bound_texture_2d[unit], GL_TEXTURE_2D),
+    };
+    /* Binding 0 is the target's default texture object (ES 2.0 3.7.13),
+     * which holds images like any other: dEQP-GLES2
+     * texture.completeness.cube.extra_level specifies its six faces
+     * with a 2D texture bound, so they land in the default cube map,
+     * and expects it sampled. */
+    let slot = if bound == 0 { super::texture::default_slot(target) } else { Some(bound as usize) };
+    let sampler = super::es3::sampler_state(c, unit);
+    /* the render-into stamp is kept by texture NAME (its slot) */
+    let target_kick = slot.map_or(0, |s| framebuffer::texture_target_use(c, s));
+    /* The frame that renders the texture is parked: it is submitted
+     * before this draw's kick. A plain colour texture has no other
+     * check: its render is found by the target change alone, which a
+     * parked frame does not make
+     * (docs/notes/egl-open-frame-across-make-current.md, rule 1). */
+    if super::hooks::kick_parked(target_kick) {
+        super::hooks::submit_parked();
+    }
+    /* the texture is an attachment of the framebuffer this draw
+     * renders into (a feedback loop, undefined in GL): asked only
+     * for a texture some kick rendered into */
+    #[cfg(feature = "gpu-powervr")]
+    let draws_into = target_kick != 0 && slot.is_some_and(|s| draw_target_holds(c, s));
+    let (ti, t) = slot.and_then(|s| live_texture(&mut context::objects(c.group).textures, s).map(|t| (s, t)))?;
+    if !t.has_image() {
+        return None; /* no texture: the backend binds a black 1x1 */
+    }
+    /* A depth texture whose storage is deferred and that the backend
+     * does not read from its depth buffer in this draw samples its
+     * texels, which it must have (resolve_sampled_depth made them;
+     * this is for a draw that did not pass there) */
+    let depth_id = depth_id(ti);
+    if t.storage_deferred && depth_id == 0 && !super::texture::ensure_storage(t) {
+        return None;
+    }
+    /* A backend whose texture unit reads the stack itself is given one
+     * layer and the count; the others get the whole stack as one 2D
+     * image -- faces and array layers stacked, a 3D texture's slices
+     * in a grid. */
+    let layered = backend::native_layered_textures();
+    let nlayers = if t.layers != 0 { t.layers as u32 } else { 1 };
+    let cols = if t.grid_cols != 0 && !layered { t.grid_cols as u32 } else { 1 };
+    /* saturating: the texture's own limits keep these products small,
+     * and a nonsense one must not wrap into a small byte count */
+    let rows = if layered {
+        t.height
+    } else if t.grid_cols != 0 {
+        t.height.saturating_mul(nlayers.div_ceil(cols))
+    } else {
+        t.height.saturating_mul(nlayers)
+    };
+    let tw = t.width.saturating_mul(cols);
+
+    let tb = d.bind_texture(vertex)?;
+    tb.unit = binding;
+    tb.format = t.texfmt;
+    tb.type_ = match binding_type(gl_type) {
+        GL_SAMPLER_CUBE_T | GL_SAMPLER_CUBE_SHADOW_T => GLES_TEXTYPE_CUBE,
+        GL_SAMPLER_2D_ARRAY_T | GL_SAMPLER_2D_ARRAY_SHADOW_T => GLES_TEXTYPE_2D_ARRAY,
+        GL_SAMPLER_3D_T => GLES_TEXTYPE_3D,
+        _ => GLES_TEXTYPE_2D,
+    };
+    tb.layers = nlayers as u16;
+    /* the whole stack, not one layer: the rows above are what the
+     * hardware is told, these are what the storage holds */
+    tb.bytes = if t.block_bytes != 0 {
+        /* level 0: every face's block grid, back to back */
+        t.block_w.saturating_mul(t.block_h).saturating_mul(t.block_bytes as u32).saturating_mul(nlayers)
+    } else {
+        t.level_pitch(tw)
+            .saturating_mul(if layered { rows.saturating_mul(nlayers) } else { rows })
+            .saturating_mul(gles_texfmt_bytes(t.texfmt))
+    };
+    tb.base_gpu = t.mem.gpu;
+    /* the stamp names these texels at this address (0: never cached) */
+    tb.content_gen = t.content_gen;
+    tb.target_kick = target_kick;
+    /* a depth texture the backend reads from its depth buffer
+     * (texture::depth_for_draw): the texels are stale, by agreement */
+    tb.depth_id = depth_id;
+    tb.cpu = t.mem.cpu as *const core::ffi::c_void;
+    t.last_use = stamp_over(t.last_use, draw_stamp(StampAt::Texture { group: c.group, ti: ti as u16 }));
+    tb.width = tw;
+    tb.height = rows;
+    tb.stride_texels = t.level_pitch(tw);
+    tb.bgra = (t.bgra || t.pe_order) as u8;
+    /* the back end's own layout (hooks::owned_layout): `base_gpu`
+     * is its start, and the rows above say nothing about it; a
+     * depth texture's is its D24S8 layout (GLES_TEXBIND_OWNED_DEPTH) */
+    tb.owned = super::texture::owned_kind(t);
+    tb.no_alpha = texture_has_no_alpha(t) as u8;
+    tb.depth_luminance = texture_depth_luminance(t) as u8;
+    /* The PowerVR's native cube (gl::native_cube, pvr_native_cube):
+     * the TPU samples a twiddled copy. Whether the copy is stale is
+     * asked HERE, at every draw, not at bind: the texels' stamp moves
+     * at every CPU write, and a kick that rendered into the cube
+     * (framebuffer::texture_target_use) makes it stale too -- that
+     * kick is waited for before the copy reads the texels. A face
+     * rendered into by the frame still being recorded, for another
+     * framebuffer than this draw's (dEQP renders a face, binds
+     * another framebuffer and samples the cube with no glFlush in
+     * between), has that frame submitted and waited for here, so
+     * the copy is made from the image that was drawn: the stacked
+     * image it would otherwise keep is not what a native-cube
+     * program reads. Only a render into the cube by this draw's own
+     * framebuffer (a feedback loop, undefined in GL) keeps the
+     * stacked image. */
+    /* The program decides, and only the program: one the online
+     * compiler built with the native cube, or a table row
+     * pco compiled from a real samplerCube (glsl2usc since step C;
+     * emit.rs sets the flag), samples the TPU's own cube and gets
+     * the copy; a stacked-cube program (pvr_native_cube off) must
+     * not. The switch no longer asks for it on its own: with it on
+     * by default that would hand a copy to a stacked program. The
+     * PowerVR's alone: the GC7000 and the V3D sample cubes their own
+     * way. */
+    #[cfg(feature = "gpu-powervr")]
+    if tb.type_ == GLES_TEXTYPE_CUBE && sh.native_cube & 1 != 0 {
+        /* the kick that last rendered into it: GlesTextureBind's
+         * target_kick, filled above, which the GC7000's tiled copy
+         * reads too (one staleness source for both copies) */
+        let rendered = tb.target_kick;
+        let open = rendered != 0 && rendered == backend::kick_id() && (draws_into || backend::flush() != 0);
+        if !open && (rendered == 0 || !backend::kick_pending(rendered) || backend::finish() == 0) {
+            /* one level sampled (no mipmap filter, or a one-level
+             * chain): a one-level copy, which the backend describes
+             * as one level (the same rule, pvr/backend.rs) */
+            let (_, _, mip_filter, mip_levels) = sampling_fields(t);
+            let single = !(mip_filter != 0 && mip_levels > 1);
+            /* a one-level copy is the base level alone, and the
+             * bind's extent that level's: the level the sampler
+             * reads and textureSize(s, 0) sizes (ES 3.0.6 3.8.13);
+             * the chain's copy is from level 0, its base level in
+             * the backend's image word */
+            let base = if single { super::native_cube::one_level_base(t) } else { 0 };
+            if let Some((gpu, bytes)) = super::native_cube::copy_from(t, rendered, single, base) {
+                tb.type_ = GLES_TEXTYPE_CUBE_TWIDDLED_PROBE;
+                tb.base_gpu = gpu;
+                tb.content_gen = 0; /* a copy kept here: not the texture's stamp */
+                tb.bytes = bytes;
+                tb.width = (t.width >> base).max(1);
+                tb.height = (t.height >> base).max(1);
+                tb.stride_texels = tb.width;
+            }
+        }
+    }
+    /* The PowerVR's native 2D array (gl::native_array,
+     * pvr_native_array; docs/es3/pvr-2darray.md): the same rules as
+     * the cube's -- the program alone decides (the record's bit 1,
+     * set by the online compiler when it sampled the array by layer
+     * address), the copy's staleness is asked at every draw, and a
+     * layer rendered into by the frame still being recorded, for
+     * another framebuffer than this draw's, has that frame submitted
+     * and waited for so the copy is made from what was drawn (the
+     * cube's rule); only this draw's own framebuffer holding the
+     * array (a feedback loop, undefined in GL) keeps the stacked
+     * image. The copy is layer-major, each layer a full twiddled
+     * chain: the backend describes it as a TEXTYPE_2D of one
+     * layer's size with the layer count in the image word. */
+    #[cfg(feature = "gpu-powervr")]
+    if tb.type_ == GLES_TEXTYPE_2D_ARRAY && sh.native_cube & 2 != 0 {
+        let rendered = tb.target_kick;
+        let open = rendered != 0 && rendered == backend::kick_id() && (draws_into || backend::flush() != 0);
+        if !open && (rendered == 0 || !backend::kick_pending(rendered) || backend::finish() == 0) {
+            let (_, _, mip_filter, mip_levels) = sampling_fields(t);
+            let single = !(mip_filter != 0 && mip_levels > 1);
+            /* the base level alone in a one-level copy, as the
+             * cube's above */
+            let base = if single { super::native_cube::one_level_base(t) } else { 0 };
+            if let Some((gpu, bytes)) = super::native_array::copy_from(t, rendered, single, base) {
+                tb.type_ = GLES_TEXTYPE_2D_ARRAY_TWIDDLED;
+                tb.base_gpu = gpu;
+                tb.content_gen = 0; /* a copy kept here: not the texture's stamp */
+                tb.bytes = bytes;
+                tb.width = (t.width >> base).max(1);
+                tb.height = (t.height >> base).max(1);
+                tb.stride_texels = tb.width;
+            }
+        }
+    }
+    /* A sampler object bound to the unit replaces the texture's own
+     * filters and wraps (ES 3.0 3.8.2), completeness included; the
+     * texture's are put back below. Its LOD range and its compare
+     * mode and function are applied too (`lod_range`, `compare_op`).
+     * The swizzle is the texture's alone (3.8.2 lists it under
+     * texture state). */
+    let own = (t.min_filter, t.mag_filter, t.wrap_s, t.wrap_t, t.wrap_r);
+    if let Some(s) = sampler {
+        (t.min_filter, t.mag_filter, t.wrap_s, t.wrap_t, t.wrap_r) = s;
+    }
+    (tb.linear_filter, tb.min_linear, tb.mip_filter, tb.mip_levels) = sampling_fields(t);
+    /* A PowerVR NPOT cube's chain is laid out packed
+     * (texture.rs packed_npot_cube), which only the native cube's
+     * copy re-lays for the TPU. Sampled as the stacked image (a
+     * stacked-cube program, or no copy could be made) the TPU would
+     * find level l at its power-of-two step of (6h) >> l rows, which
+     * is not where it is: level 0 alone, as before the chain was
+     * held. Not gated on the feature: packed_npot_cube is the back
+     * end's flags (no layers walked, packed levels), which only the
+     * PowerVR sets, as the layout in texture.rs is. */
+    if tb.type_ == GLES_TEXTYPE_CUBE && super::texture::packed_npot_cube_of(t) {
+        (tb.mip_filter, tb.mip_levels) = (0, 1);
+    }
+    /* The same for a PowerVR NPOT 2D array (texture.rs
+     * packed_npot_array): only the native array's copy re-lays its
+     * packed chain for the TPU (the bind is then
+     * GLES_TEXTYPE_2D_ARRAY_TWIDDLED, untouched here). A stacked-array
+     * program, or a draw with no copy, walks the stacked image by
+     * the power-of-two step of its height and would not find the
+     * packed levels: level 0 alone, as before the chain was held. */
+    if tb.type_ == GLES_TEXTYPE_2D_ARRAY && super::texture::packed_npot_array_of(t) {
+        (tb.mip_filter, tb.mip_levels) = (0, 1);
+    }
+    /* The Mali's 3D texture: its back end copies every level of the
+     * grid the GL core holds after level 0 (`volume_of`,
+     * `grid_level_at`; docs/notes/mali-3d-levels.md section 4), so it
+     * is given the levels a mipmap filter walks, which the GL core
+     * does not count for a grid (its `levels` stays 1). `bytes`
+     * stays level 0's. Here, after the sampler object's filters are
+     * in force. The PowerVR's grid keeps one level. */
+    #[cfg(feature = "gpu-mali")]
+    if tb.type_ == GLES_TEXTYPE_3D && t.grid_cols != 0 {
+        let levels = super::native_vol::sampled_levels(t);
+        tb.mip_levels = levels as u8;
+        tb.mip_filter = match t.min_filter {
+            _ if levels < 2 => 0,
+            GL_NEAREST_MIPMAP_LINEAR | GL_LINEAR_MIPMAP_LINEAR => 2,
+            _ => 1,
+        };
+    }
+    /* The PowerVR's native 3D texture (gl::native_vol,
+     * pvr_native_3d; docs/notes/pvr-3d-native.md), by the same rules
+     * as the 2D array's: the program alone decides (the record's bit
+     * 2), the copy's staleness is asked at every draw, and a slice
+     * rendered into by the frame still being recorded, for another
+     * framebuffer than this draw's, has that frame submitted and
+     * waited for so the copy is made from what was drawn (the
+     * cube's rule); only this draw's own framebuffer holding the
+     * volume (a feedback loop, undefined in GL) keeps the grid.
+     * Here, after the sampler object's filters are in force: the
+     * copy holds the levels a mipmap filter walks, which the GL core
+     * does not count for a 3D grid (its `levels` stays 1). */
+    #[cfg(feature = "gpu-powervr")]
+    if tb.type_ == GLES_TEXTYPE_3D && sh.native_cube & 4 != 0 {
+        let rendered = tb.target_kick;
+        let open = rendered != 0 && rendered == backend::kick_id() && (draws_into || backend::flush() != 0);
+        if !open && (rendered == 0 || !backend::kick_pending(rendered) || backend::finish() == 0) {
+            let levels = super::native_vol::sampled_levels(t);
+            if let Some((gpu, bytes)) = super::native_vol::copy(t, rendered, levels) {
+                tb.type_ = GLES_TEXTYPE_3D_TWIDDLED;
+                tb.base_gpu = gpu;
+                tb.content_gen = 0; /* a copy kept here: not the texture's stamp */
+                tb.bytes = bytes;
+                tb.width = t.width;
+                tb.height = t.height;
+                tb.stride_texels = t.width;
+                tb.mip_levels = levels as u8;
+                tb.mip_filter = match t.min_filter {
+                    _ if levels < 2 => 0,
+                    GL_NEAREST_MIPMAP_LINEAR | GL_LINEAR_MIPMAP_LINEAR => 2,
+                    _ => 1,
+                };
+            }
+        }
+    }
+    let (mode, func) = super::es3::sampler_compare(c, unit).unwrap_or((t.compare_mode, t.compare_func));
+    tb.compare_op = compare_op(mode, func, t);
+    tb.wrap_s = map_wrap(t.wrap_s);
+    tb.wrap_t = map_wrap(t.wrap_t);
+    tb.wrap_r = map_wrap(t.wrap_r);
+    tb.swizzle = bind_swizzle(t);
+    tb.base_level = bind_base_level(t);
+    /* GL_TEXTURE_MIN_LOD and MAX_LOD, the sampler object's when one
+     * is bound (ES 3.0.6 3.8.2); GL_TEXTURE_MAX_LEVEL is in
+     * `mip_levels` (`sampling_fields`). A backend that does not read
+     * them samples as before (the PowerVR does: pvr::texture). */
+    let (min_lod, max_lod) = super::es3::sampler_lod(c, unit).unwrap_or((t.min_lod, t.max_lod));
+    tb.set_lod_range(min_lod, max_lod);
+    let incomplete = incomplete_reason(t);
+    (t.min_filter, t.mag_filter, t.wrap_s, t.wrap_t, t.wrap_r) = own;
+    if let Some(why) = incomplete {
+        tb.incomplete = 1;
+        // SAFETY: single-threaded by contract; no other reference is live.
+        let warned = unsafe { INCOMPLETE_TEXTURE_WARNED.get() };
+        if !*warned {
+            *warned = true;
+            glog!(
+                "a texture on unit {} is incomplete and samples (0,0,0,1): {} \
+                 (target 0x{:x}, {}x{}, levels {} of {}, min filter 0x{:x}, wrap 0x{:x}/0x{:x})",
+                unit,
+                why,
+                t.target,
+                t.width,
+                t.height,
+                t.levels,
+                t.chain_levels,
+                t.min_filter,
+                t.wrap_s,
+                t.wrap_t
+            );
+        }
+    }
+    dump_bound_texture(t, binding, tw, rows);
+    Some(Bound { ti, layers: t.layers, incomplete: incomplete.is_some() })
+}
+
 fn build_common(
     c: &mut GlContext,
     pgs: &mut [ProgGpu; MAX_PROGRAMS],
@@ -6481,325 +6817,11 @@ fn build_common(
                 continue;
             }
             let unit = units[binding as usize] as usize;
-            /* the sampler's GLSL type says which binding of the unit it reads
-             * (a samplerCube the cube map, a sampler2DArray the array) */
-            let (bound, target) = match binding_type(gl_type) {
-                GL_SAMPLER_CUBE_T | GL_SAMPLER_CUBE_SHADOW_T => (c.bound_texture_cube[unit], GL_TEXTURE_CUBE_MAP),
-                GL_SAMPLER_2D_ARRAY_T | GL_SAMPLER_2D_ARRAY_SHADOW_T => {
-                    (c.bound_texture_2d_array[unit], GL_TEXTURE_2D_ARRAY)
-                }
-                GL_SAMPLER_3D_T => (c.bound_texture_3d[unit], GL_TEXTURE_3D),
-                _ => (c.bound_texture_2d[unit], GL_TEXTURE_2D),
-            };
-            /* Binding 0 is the target's default texture object (ES 2.0 3.7.13),
-             * which holds images like any other: dEQP-GLES2
-             * texture.completeness.cube.extra_level specifies its six faces
-             * with a 2D texture bound, so they land in the default cube map,
-             * and expects it sampled. */
-            let slot = if bound == 0 { super::texture::default_slot(target) } else { Some(bound as usize) };
-            let sampler = super::es3::sampler_state(c, unit);
-            /* the render-into stamp is kept by texture NAME (its slot) */
-            let target_kick = slot.map_or(0, |s| framebuffer::texture_target_use(c, s));
-            /* The frame that renders the texture is parked: it is submitted
-             * before this draw's kick. A plain colour texture has no other
-             * check: its render is found by the target change alone, which a
-             * parked frame does not make
-             * (docs/notes/egl-open-frame-across-make-current.md, rule 1). */
-            if super::hooks::kick_parked(target_kick) {
-                super::hooks::submit_parked();
-            }
-            /* the texture is an attachment of the framebuffer this draw
-             * renders into (a feedback loop, undefined in GL): asked only
-             * for a texture some kick rendered into */
-            #[cfg(feature = "gpu-powervr")]
-            let draws_into = target_kick != 0 && slot.is_some_and(|s| draw_target_holds(c, s));
-            let Some((ti, t)) =
-                slot.and_then(|s| live_texture(&mut context::objects(c.group).textures, s).map(|t| (s, t)))
-            else {
-                continue;
-            };
-            if !t.has_image() {
-                continue; /* no texture: the backend binds a black 1x1 */
-            }
-            /* A depth texture whose storage is deferred and that the backend
-             * does not read from its depth buffer in this draw samples its
-             * texels, which it must have (resolve_sampled_depth made them;
-             * this is for a draw that did not pass there) */
-            let depth_id = depth_ids.as_ref().map_or(0, |ids| ids.of(ti));
-            if t.storage_deferred && depth_id == 0 && !super::texture::ensure_storage(t) {
-                continue;
-            }
-            /* A backend whose texture unit reads the stack itself is given one
-             * layer and the count; the others get the whole stack as one 2D
-             * image -- faces and array layers stacked, a 3D texture's slices
-             * in a grid. */
-            let layered = backend::native_layered_textures();
-            let nlayers = if t.layers != 0 { t.layers as u32 } else { 1 };
-            let cols = if t.grid_cols != 0 && !layered { t.grid_cols as u32 } else { 1 };
-            /* saturating: the texture's own limits keep these products small,
-             * and a nonsense one must not wrap into a small byte count */
-            let rows = if layered {
-                t.height
-            } else if t.grid_cols != 0 {
-                t.height.saturating_mul(nlayers.div_ceil(cols))
-            } else {
-                t.height.saturating_mul(nlayers)
-            };
-            let tw = t.width.saturating_mul(cols);
-
-            let Some(tb) = d.bind_texture(stage != 1) else { break };
-            tb.unit = binding;
-            tb.format = t.texfmt;
-            tb.type_ = match binding_type(gl_type) {
-                GL_SAMPLER_CUBE_T | GL_SAMPLER_CUBE_SHADOW_T => GLES_TEXTYPE_CUBE,
-                GL_SAMPLER_2D_ARRAY_T | GL_SAMPLER_2D_ARRAY_SHADOW_T => GLES_TEXTYPE_2D_ARRAY,
-                GL_SAMPLER_3D_T => GLES_TEXTYPE_3D,
-                _ => GLES_TEXTYPE_2D,
-            };
-            tb.layers = nlayers as u16;
-            /* the whole stack, not one layer: the rows above are what the
-             * hardware is told, these are what the storage holds */
-            tb.bytes = if t.block_bytes != 0 {
-                /* level 0: every face's block grid, back to back */
-                t.block_w.saturating_mul(t.block_h).saturating_mul(t.block_bytes as u32).saturating_mul(nlayers)
-            } else {
-                t.level_pitch(tw)
-                    .saturating_mul(if layered { rows.saturating_mul(nlayers) } else { rows })
-                    .saturating_mul(gles_texfmt_bytes(t.texfmt))
-            };
-            tb.base_gpu = t.mem.gpu;
-            /* the stamp names these texels at this address (0: never cached) */
-            tb.content_gen = t.content_gen;
-            tb.target_kick = target_kick;
-            /* a depth texture the backend reads from its depth buffer
-             * (texture::depth_for_draw): the texels are stale, by agreement */
-            tb.depth_id = depth_id;
-            tb.cpu = t.mem.cpu as *const core::ffi::c_void;
-            t.last_use = stamp_over(t.last_use, draw_stamp(StampAt::Texture { group: c.group, ti: ti as u16 }));
-            tb.width = tw;
-            tb.height = rows;
-            tb.stride_texels = t.level_pitch(tw);
-            tb.bgra = (t.bgra || t.pe_order) as u8;
-            /* the back end's own layout (hooks::owned_layout): `base_gpu`
-             * is its start, and the rows above say nothing about it; a
-             * depth texture's is its D24S8 layout (GLES_TEXBIND_OWNED_DEPTH) */
-            tb.owned = super::texture::owned_kind(t);
-            tb.no_alpha = texture_has_no_alpha(t) as u8;
-            tb.depth_luminance = texture_depth_luminance(t) as u8;
-            /* The PowerVR's native cube (gl::native_cube, pvr_native_cube):
-             * the TPU samples a twiddled copy. Whether the copy is stale is
-             * asked HERE, at every draw, not at bind: the texels' stamp moves
-             * at every CPU write, and a kick that rendered into the cube
-             * (framebuffer::texture_target_use) makes it stale too -- that
-             * kick is waited for before the copy reads the texels. A face
-             * rendered into by the frame still being recorded, for another
-             * framebuffer than this draw's (dEQP renders a face, binds
-             * another framebuffer and samples the cube with no glFlush in
-             * between), has that frame submitted and waited for here, so
-             * the copy is made from the image that was drawn: the stacked
-             * image it would otherwise keep is not what a native-cube
-             * program reads. Only a render into the cube by this draw's own
-             * framebuffer (a feedback loop, undefined in GL) keeps the
-             * stacked image. */
-            /* The program decides, and only the program: one the online
-             * compiler built with the native cube, or a table row
-             * pco compiled from a real samplerCube (glsl2usc since step C;
-             * emit.rs sets the flag), samples the TPU's own cube and gets
-             * the copy; a stacked-cube program (pvr_native_cube off) must
-             * not. The switch no longer asks for it on its own: with it on
-             * by default that would hand a copy to a stacked program. The
-             * PowerVR's alone: the GC7000 and the V3D sample cubes their own
-             * way. */
-            #[cfg(feature = "gpu-powervr")]
-            if tb.type_ == GLES_TEXTYPE_CUBE && sh.native_cube & 1 != 0 {
-                /* the kick that last rendered into it: GlesTextureBind's
-                 * target_kick, filled above, which the GC7000's tiled copy
-                 * reads too (one staleness source for both copies) */
-                let rendered = tb.target_kick;
-                let open = rendered != 0 && rendered == backend::kick_id() && (draws_into || backend::flush() != 0);
-                if !open && (rendered == 0 || !backend::kick_pending(rendered) || backend::finish() == 0) {
-                    /* one level sampled (no mipmap filter, or a one-level
-                     * chain): a one-level copy, which the backend describes
-                     * as one level (the same rule, pvr/backend.rs) */
-                    let (_, _, mip_filter, mip_levels) = sampling_fields(t);
-                    let single = !(mip_filter != 0 && mip_levels > 1);
-                    /* a one-level copy is the base level alone, and the
-                     * bind's extent that level's: the level the sampler
-                     * reads and textureSize(s, 0) sizes (ES 3.0.6 3.8.13);
-                     * the chain's copy is from level 0, its base level in
-                     * the backend's image word */
-                    let base = if single { super::native_cube::one_level_base(t) } else { 0 };
-                    if let Some((gpu, bytes)) = super::native_cube::copy_from(t, rendered, single, base) {
-                        tb.type_ = GLES_TEXTYPE_CUBE_TWIDDLED_PROBE;
-                        tb.base_gpu = gpu;
-                        tb.content_gen = 0; /* a copy kept here: not the texture's stamp */
-                        tb.bytes = bytes;
-                        tb.width = (t.width >> base).max(1);
-                        tb.height = (t.height >> base).max(1);
-                        tb.stride_texels = tb.width;
-                    }
-                }
-            }
-            /* The PowerVR's native 2D array (gl::native_array,
-             * pvr_native_array; docs/es3/pvr-2darray.md): the same rules as
-             * the cube's -- the program alone decides (the record's bit 1,
-             * set by the online compiler when it sampled the array by layer
-             * address), the copy's staleness is asked at every draw, and a
-             * layer rendered into by the frame still being recorded, for
-             * another framebuffer than this draw's, has that frame submitted
-             * and waited for so the copy is made from what was drawn (the
-             * cube's rule); only this draw's own framebuffer holding the
-             * array (a feedback loop, undefined in GL) keeps the stacked
-             * image. The copy is layer-major, each layer a full twiddled
-             * chain: the backend describes it as a TEXTYPE_2D of one
-             * layer's size with the layer count in the image word. */
-            #[cfg(feature = "gpu-powervr")]
-            if tb.type_ == GLES_TEXTYPE_2D_ARRAY && sh.native_cube & 2 != 0 {
-                let rendered = tb.target_kick;
-                let open = rendered != 0 && rendered == backend::kick_id() && (draws_into || backend::flush() != 0);
-                if !open && (rendered == 0 || !backend::kick_pending(rendered) || backend::finish() == 0) {
-                    let (_, _, mip_filter, mip_levels) = sampling_fields(t);
-                    let single = !(mip_filter != 0 && mip_levels > 1);
-                    /* the base level alone in a one-level copy, as the
-                     * cube's above */
-                    let base = if single { super::native_cube::one_level_base(t) } else { 0 };
-                    if let Some((gpu, bytes)) = super::native_array::copy_from(t, rendered, single, base) {
-                        tb.type_ = GLES_TEXTYPE_2D_ARRAY_TWIDDLED;
-                        tb.base_gpu = gpu;
-                        tb.content_gen = 0; /* a copy kept here: not the texture's stamp */
-                        tb.bytes = bytes;
-                        tb.width = (t.width >> base).max(1);
-                        tb.height = (t.height >> base).max(1);
-                        tb.stride_texels = tb.width;
-                    }
-                }
-            }
-            /* A sampler object bound to the unit replaces the texture's own
-             * filters and wraps (ES 3.0 3.8.2), completeness included; the
-             * texture's are put back below. Its LOD range and its compare
-             * mode and function are applied too (`lod_range`, `compare_op`).
-             * The swizzle is the texture's alone (3.8.2 lists it under
-             * texture state). */
-            let own = (t.min_filter, t.mag_filter, t.wrap_s, t.wrap_t, t.wrap_r);
-            if let Some(s) = sampler {
-                (t.min_filter, t.mag_filter, t.wrap_s, t.wrap_t, t.wrap_r) = s;
-            }
-            (tb.linear_filter, tb.min_linear, tb.mip_filter, tb.mip_levels) = sampling_fields(t);
-            /* A PowerVR NPOT cube's chain is laid out packed
-             * (texture.rs packed_npot_cube), which only the native cube's
-             * copy re-lays for the TPU. Sampled as the stacked image (a
-             * stacked-cube program, or no copy could be made) the TPU would
-             * find level l at its power-of-two step of (6h) >> l rows, which
-             * is not where it is: level 0 alone, as before the chain was
-             * held. Not gated on the feature: packed_npot_cube is the back
-             * end's flags (no layers walked, packed levels), which only the
-             * PowerVR sets, as the layout in texture.rs is. */
-            if tb.type_ == GLES_TEXTYPE_CUBE && super::texture::packed_npot_cube_of(t) {
-                (tb.mip_filter, tb.mip_levels) = (0, 1);
-            }
-            /* The same for a PowerVR NPOT 2D array (texture.rs
-             * packed_npot_array): only the native array's copy re-lays its
-             * packed chain for the TPU (the bind is then
-             * GLES_TEXTYPE_2D_ARRAY_TWIDDLED, untouched here). A stacked-array
-             * program, or a draw with no copy, walks the stacked image by
-             * the power-of-two step of its height and would not find the
-             * packed levels: level 0 alone, as before the chain was held. */
-            if tb.type_ == GLES_TEXTYPE_2D_ARRAY && super::texture::packed_npot_array_of(t) {
-                (tb.mip_filter, tb.mip_levels) = (0, 1);
-            }
-            /* The Mali's 3D texture: its back end copies every level of the
-             * grid the GL core holds after level 0 (`volume_of`,
-             * `grid_level_at`; docs/notes/mali-3d-levels.md section 4), so it
-             * is given the levels a mipmap filter walks, which the GL core
-             * does not count for a grid (its `levels` stays 1). `bytes`
-             * stays level 0's. Here, after the sampler object's filters are
-             * in force. The PowerVR's grid keeps one level. */
-            #[cfg(feature = "gpu-mali")]
-            if tb.type_ == GLES_TEXTYPE_3D && t.grid_cols != 0 {
-                let levels = super::native_vol::sampled_levels(t);
-                tb.mip_levels = levels as u8;
-                tb.mip_filter = match t.min_filter {
-                    _ if levels < 2 => 0,
-                    GL_NEAREST_MIPMAP_LINEAR | GL_LINEAR_MIPMAP_LINEAR => 2,
-                    _ => 1,
-                };
-            }
-            /* The PowerVR's native 3D texture (gl::native_vol,
-             * pvr_native_3d; docs/notes/pvr-3d-native.md), by the same rules
-             * as the 2D array's: the program alone decides (the record's bit
-             * 2), the copy's staleness is asked at every draw, and a slice
-             * rendered into by the frame still being recorded, for another
-             * framebuffer than this draw's, has that frame submitted and
-             * waited for so the copy is made from what was drawn (the
-             * cube's rule); only this draw's own framebuffer holding the
-             * volume (a feedback loop, undefined in GL) keeps the grid.
-             * Here, after the sampler object's filters are in force: the
-             * copy holds the levels a mipmap filter walks, which the GL core
-             * does not count for a 3D grid (its `levels` stays 1). */
-            #[cfg(feature = "gpu-powervr")]
-            if tb.type_ == GLES_TEXTYPE_3D && sh.native_cube & 4 != 0 {
-                let rendered = tb.target_kick;
-                let open = rendered != 0 && rendered == backend::kick_id() && (draws_into || backend::flush() != 0);
-                if !open && (rendered == 0 || !backend::kick_pending(rendered) || backend::finish() == 0) {
-                    let levels = super::native_vol::sampled_levels(t);
-                    if let Some((gpu, bytes)) = super::native_vol::copy(t, rendered, levels) {
-                        tb.type_ = GLES_TEXTYPE_3D_TWIDDLED;
-                        tb.base_gpu = gpu;
-                        tb.content_gen = 0; /* a copy kept here: not the texture's stamp */
-                        tb.bytes = bytes;
-                        tb.width = t.width;
-                        tb.height = t.height;
-                        tb.stride_texels = t.width;
-                        tb.mip_levels = levels as u8;
-                        tb.mip_filter = match t.min_filter {
-                            _ if levels < 2 => 0,
-                            GL_NEAREST_MIPMAP_LINEAR | GL_LINEAR_MIPMAP_LINEAR => 2,
-                            _ => 1,
-                        };
-                    }
-                }
-            }
-            let (mode, func) = super::es3::sampler_compare(c, unit).unwrap_or((t.compare_mode, t.compare_func));
-            tb.compare_op = compare_op(mode, func, t);
-            tb.wrap_s = map_wrap(t.wrap_s);
-            tb.wrap_t = map_wrap(t.wrap_t);
-            tb.wrap_r = map_wrap(t.wrap_r);
-            tb.swizzle = bind_swizzle(t);
-            tb.base_level = bind_base_level(t);
-            /* GL_TEXTURE_MIN_LOD and MAX_LOD, the sampler object's when one
-             * is bound (ES 3.0.6 3.8.2); GL_TEXTURE_MAX_LEVEL is in
-             * `mip_levels` (`sampling_fields`). A backend that does not read
-             * them samples as before (the PowerVR does: pvr::texture). */
-            let (min_lod, max_lod) = super::es3::sampler_lod(c, unit).unwrap_or((t.min_lod, t.max_lod));
-            tb.set_lod_range(min_lod, max_lod);
-            let incomplete = incomplete_reason(t);
-            (t.min_filter, t.mag_filter, t.wrap_s, t.wrap_t, t.wrap_r) = own;
-            if let Some(why) = incomplete {
-                tb.incomplete = 1;
-                samples_incomplete = true;
-                // SAFETY: single-threaded by contract; no other reference is live.
-                let warned = unsafe { INCOMPLETE_TEXTURE_WARNED.get() };
-                if !*warned {
-                    *warned = true;
-                    glog!(
-                        "a texture on unit {} is incomplete and samples (0,0,0,1): {} \
-                         (target 0x{:x}, {}x{}, levels {} of {}, min filter 0x{:x}, wrap 0x{:x}/0x{:x})",
-                        unit,
-                        why,
-                        t.target,
-                        t.width,
-                        t.height,
-                        t.levels,
-                        t.chain_levels,
-                        t.min_filter,
-                        t.wrap_s,
-                        t.wrap_t
-                    );
-                }
-            }
-            dump_bound_texture(t, binding, tw, rows);
-            if t.layers >= 2 && num_cube_bindings < cube_bindings.len() {
-                cube_bindings[num_cube_bindings] = (slot.unwrap_or(0), binding);
+            let depth_id = |ti| depth_ids.as_ref().map_or(0, |ids| ids.of(ti));
+            let Some(b) = bind_sampler(c, d, sh, stage != 1, (binding, gl_type), unit, depth_id) else { continue };
+            samples_incomplete |= b.incomplete;
+            if b.layers >= 2 && num_cube_bindings < cube_bindings.len() {
+                cube_bindings[num_cube_bindings] = (b.ti, binding);
                 num_cube_bindings += 1;
             }
         }
@@ -7048,7 +7070,8 @@ fn draw_arrays(c: Option<&mut GlContext>, st: &mut DrawState, mode: GLenum, firs
     let recorded = submit_draw(c, &mut st.draw_fail_reported, d, FUNC, Some(&mut kicks));
     #[cfg(feature = "gpu-mali")]
     if recorded {
-        repeat::keep(c, d, prim, repeat::NO_INDICES);
+        let sense = st.pg[c.group as usize][obj_index(handle)].lod_sense;
+        repeat::keep(c, d, prim, repeat::NO_INDICES, sense);
     }
     #[cfg(not(feature = "gpu-mali"))]
     let _ = recorded;
@@ -7614,7 +7637,8 @@ fn draw_elements(
     let recorded = submit_draw(c, &mut st.draw_fail_reported, d, FUNC, Some(&mut kicks));
     #[cfg(feature = "gpu-mali")]
     if recorded {
-        repeat::keep(c, d, prim, type_);
+        let sense = st.pg[c.group as usize][obj_index(handle)].lod_sense;
+        repeat::keep(c, d, prim, type_, sense);
     }
     #[cfg(not(feature = "gpu-mali"))]
     let _ = recorded;
