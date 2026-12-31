@@ -236,6 +236,7 @@ impl Reader {
         for i in 0..r.shader.attribute_count as usize {
             let a = Attribute::unpack(self.array(d.attributes + (i * Attribute::LENGTH) as u64)).unwrap();
             put(format!("attribute {i} format"), format!("{:?}", Format(a.format >> 12)));
+            put(format!("attribute {i} order"), (a.format & 0xfff).to_string());
             if a.format >> 12 == Format::CONSTANT.0 {
                 continue;
             }
@@ -556,9 +557,11 @@ fn a_change_between_two_draws_reaches_the_gpu() {
         let s = check("an array's offset", &[values], |k| array(4, 32, 16 + 4 * k), triangle);
         assert!(s[values].starts_with(&hex(105.0)), "{}", s[values]);
         check("an array's stride", &["vs attribute 1 stride", values], |k| array(4, [32, 48][k], 16), triangle);
-        let s = check("an array's size", &["vs attribute 1 stride", values], |k| array([4, 2][k], 32, 16), triangle);
-        /* the GL core widens the two components, the rest (0, 1) */
-        assert!(s[values].starts_with(&[hex(104.0), hex(105.0), hex(0.0), hex(1.0)].join(" ")), "{}", s[values]);
+        /* the fetch fills the two components it lacks
+         * (an_array_narrower_than_its_input_is_fetched_where_it_lies) */
+        let record = ["vs attribute 1 format", "vs attribute 1 order"];
+        let s = check("an array's size", &record, |k| array([4, 2][k], 32, 16), triangle);
+        assert_eq!(s[record[0]], format!("{:?}", Format::RG32F));
         array(4, 32, 16);
         let buffers = [floats(200.0, 64), floats(300.0, 64)];
         let other = |k: usize| {
@@ -1286,6 +1289,166 @@ fn a_draw_larger_than_the_stage_is_whole() {
                 assert!(s[block].starts_with(&want.join(" ")), "{block} of {vec4s}");
             }
             glDeleteProgram(p);
+        }
+    }
+}
+
+/// What the GL core handed the back end for a draw: whether attribute 1 is a
+/// converted copy, whether the indices are, and both GPU addresses.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Handed {
+    converted: bool,
+    indices_copied: bool,
+    array: u64,
+    indices: u64,
+}
+
+static HANDED: Mutex<Vec<Handed>> = Mutex::new(Vec::new());
+/// The installed back end's own `draw`.
+static DRAW: Mutex<Option<unsafe extern "C" fn(*const yakogl::backend::GlesDraw) -> i32>> = Mutex::new(None);
+
+unsafe extern "C" fn handed(d: *const yakogl::backend::GlesDraw) -> i32 {
+    let draw = &*d;
+    let a = draw.attribs[..usize::from(draw.num_attribs)].iter().find(|a| a.vi_reg == 1).expect("attribute 1");
+    HANDED.lock().unwrap().push(Handed {
+        converted: !a.cpu.is_null(),
+        indices_copied: !draw.index_cpu.is_null(),
+        array: a.buffer_gpu,
+        indices: draw.index_buf_gpu,
+    });
+    let own = DRAW.lock().unwrap().expect("the back end's draw");
+    own(d)
+}
+
+/// The back end's table with [`handed`] before its `draw`, while this lives.
+struct Watch(*const yakogl::backend::YakoglBackend);
+
+impl Watch {
+    fn start() -> Watch {
+        // SAFETY: the library is single-threaded here (`Turn`); the table is a
+        // leaked copy of the installed one.
+        unsafe {
+            let own = yakogl::backend::g_backend;
+            let mut table = own.read();
+            *DRAW.lock().unwrap() = table.draw;
+            table.draw = Some(handed);
+            yakogl::backend::g_backend = Box::leak(Box::new(table));
+            Watch(own)
+        }
+    }
+}
+
+impl Drop for Watch {
+    fn drop(&mut self) {
+        // SAFETY: as in `start`; the table that was installed.
+        unsafe { yakogl::backend::g_backend = self.0 };
+    }
+}
+
+/// The GPU address of buffer object `b`.
+fn address(b: u32) -> u64 {
+    let group = yakogl::gl::context::current().expect("a context").group;
+    yakogl::gl::buffer_table::live(group, b).expect("a buffer").mem.gpu
+}
+
+/// A float array of one, two or three components under a `vec4` is read where
+/// it lies, at every such draw, and so are the indices: the record has the
+/// array's own format in the component order RGB1, whose missing components
+/// are GL's (0, 0, 1) (Mesa pan_format.c:451-453; pan_format.h:305-306 for
+/// R001 and RG01 on arch 7). The kinds of array the record's 32-bit floats do
+/// not read are converted as before, with GL's fill.
+#[test]
+fn an_array_narrower_than_its_input_is_fetched_where_it_lies() {
+    let _turn = Turn::take();
+    context(2);
+    // SAFETY: as above.
+    unsafe {
+        scene();
+        let array = floats(1.0, 64);
+        let mut elements = 0;
+        glGenBuffers(1, &mut elements);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, elements);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, 6, [2u16, 0, 1].as_ptr().cast(), GL_STATIC_DRAW);
+        let watch = Watch::start();
+        let draws = |n: i32, kind: u32, normalized: u8| {
+            HANDED.lock().unwrap().clear();
+            let seen = frame(|| {
+                glVertexAttribPointer(1, n, kind, normalized, 20, 4 as *const c_void);
+                for _ in 0..2 {
+                    glDrawElements(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, null());
+                }
+            });
+            (seen, std::mem::take(&mut *HANDED.lock().unwrap()))
+        };
+        let formats = [Format::R32F, Format::RG32F, Format::RGB32F, Format::RGBA32F];
+        for (n, format) in (1..).zip(formats) {
+            let (seen, handed) = draws(n, GL_FLOAT, 0);
+            let want =
+                Handed { converted: false, indices_copied: false, array: address(array), indices: address(elements) };
+            assert_eq!(handed, [want; 2], "{n} floats");
+            for s in seen {
+                assert_eq!(s["vs attribute 1 format"], format!("{format:?}"), "{n} floats");
+                /* RGB1 is 16, RGBA 0 */
+                assert_eq!(s["vs attribute 1 order"], ["16", "0"][usize::from(n == 4)], "{n} floats");
+                assert_eq!(s["vs attribute 1 stride"], "20", "{n} floats");
+                assert!(s["vs attribute 1 values"].starts_with(&hex(2.0)), "{}", s["vs attribute 1 values"]);
+            }
+        }
+        for (kind, normalized) in [
+            (GL_BYTE, 0),
+            (GL_BYTE, 1),
+            (GL_UNSIGNED_BYTE, 0),
+            (GL_UNSIGNED_BYTE, 1),
+            (GL_SHORT, 0),
+            (GL_SHORT, 1),
+            (GL_UNSIGNED_SHORT, 0),
+            (GL_UNSIGNED_SHORT, 1),
+            (GL_FIXED, 0),
+        ] {
+            for n in 1..=3 {
+                let what = format!("{n} of type {kind:#x}, normalized {normalized}");
+                let (seen, handed) = draws(n, kind, normalized);
+                assert!(handed.len() == 2 && handed.iter().all(|h| h.converted), "{what}: {handed:?}");
+                for s in seen {
+                    assert_eq!(s["vs attribute 1 format"], format!("{:?}", Format::RGBA32F), "{what}");
+                    let rows = s["vs attribute 1 values"].split(' ').collect::<Vec<_>>();
+                    for row in rows.chunks(4) {
+                        let fill = [0.0, 0.0, 0.0, 1.0].map(hex);
+                        assert_eq!(row[n as usize..], fill[n as usize..], "{what}");
+                    }
+                }
+            }
+        }
+        drop(watch);
+    }
+}
+
+/// An integer input's array (glVertexAttribIPointer) narrower than the input
+/// is still widened by the GL core, `w` the integer 1.
+#[cfg(not(feature = "report-es2"))]
+#[test]
+fn an_integer_array_narrower_than_its_input_is_widened() {
+    use yakogl::gl::vertex::glVertexAttribIPointer;
+    let _turn = Turn::take();
+    context(3);
+    let vs = "#version 300 es\nin vec4 p;\nin ivec4 a;\nout vec4 v;\nvoid main() { gl_Position = p; v = vec4(a); }\n";
+    let fs = "#version 300 es\nprecision highp float;\nin vec4 v;\nout vec4 c;\nvoid main() { c = v; }\n";
+    // SAFETY: as above.
+    unsafe {
+        program(vs, fs);
+        floats(1.0, 64);
+        for l in 0..2 {
+            glEnableVertexAttribArray(l);
+        }
+        glVertexAttribPointer(0, 4, GL_FLOAT, 0, 32, null());
+        for n in 1..=3 {
+            glVertexAttribIPointer(1, n, GL_INT, 32, null());
+            let seen = frame(|| triangle());
+            assert_eq!(seen[0]["vs attribute 1 format"], format!("{:?}", Format::RGBA32I));
+            let rows = seen[0]["vs attribute 1 values"].split(' ').collect::<Vec<_>>();
+            for row in rows.chunks(4) {
+                assert_eq!(row[n as usize..], ["00000000", "00000000", "00000000", "00000001"][n as usize..], "{n}");
+            }
         }
     }
 }

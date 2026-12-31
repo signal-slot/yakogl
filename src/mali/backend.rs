@@ -90,7 +90,8 @@ use super::frame::{self, DepthStencilState, FrameError, ShaderMeta, StencilFace,
 use super::genxml::v10::{Format, Func, MipmapMode, RgbComponentOrder, StencilOp, WrapMode};
 use super::program::{self, StageMeta};
 use crate::backend::{
-    self, gles_attribf_bit, GlesAttrib, GlesDraw, YakoglBackend, GLES_ATTRIBF_FLOAT32, GLES_ATTRIBF_STAGED_ON_HEAP,
+    self, gles_attribf_bit, GlesAttrib, GlesDraw, YakoglBackend, GLES_ATTRIBF_FLOAT32, GLES_ATTRIBF_NARROW,
+    GLES_ATTRIBF_STAGED_ON_HEAP,
 };
 use crate::draw_steps::{Step, Timer};
 use crate::ds_retention::{self, Plane};
@@ -5467,6 +5468,12 @@ const V10_TABLE: YakoglBackend = YakoglBackend {
     /* float32 is always included (the field's contract); the GL core
      * converts the rest, as for the other GPUs before their fetch formats */
     native_attrib_formats: gles_attribf_bit(GLES_ATTRIBF_FLOAT32)
+        /* an array narrower than its input: the Attribute's format is the
+         * array's own and its component order RGB1, whose missing components
+         * are (0, 0, 1), as Mesa's, which keys no shader on the array's
+         * width (pan_format.c:451-453; on arch 7 jm/draw.rs
+         * `attribute_tables`, on arch 10 frame.rs) */
+        | gles_attribf_bit(GLES_ATTRIBF_NARROW)
         /* `indices` and `vertex_attributes` copy staged data into the frame's
          * data arena */
         | gles_attribf_bit(GLES_ATTRIBF_STAGED_ON_HEAP),
