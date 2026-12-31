@@ -11,14 +11,14 @@
 //! (VK-GL-CTS 93bca01), the shapes of the CTS `.qpa` the earlier references
 //! quote, written out by hand where the note says so.
 //!
-//! A reference the compiler refuses is `#[ignore]`d and listed in
-//! [`REFUSED`] with the gap that refused it when written (printed only);
-//! `refusals_pinned` holds it to a gap's refusal or Mesa's words. The lowering step that lifts one
-//! moves it to [`LOWERED`] (byte-equal) or [`DIFFERS`] (compiles with other
-//! words than Mesa's) in the same commit, drops its `#[ignore]` and updates the
-//! note. A reference the compiler already compiles byte-equal is in [`LOWERED`]
-//! and its test runs. `references_parse` checks every file and the fragment
-//! word count the note quotes ([`FS_WORDS`]).
+//! A reference that is Mesa's words is in [`LOWERED`] (both paths) or
+//! [`SNIR_LOWERED`] (the shader NIR path only, its test ignored on the old
+//! walks) and its test runs; one that is not listed there or in [`DIFFERS`]
+//! is in [`REFUSED`] with the message that refused it when written, and
+//! `refusals_pinned` holds it to a gap's refusal or Mesa's words. The
+//! lowering step that lifts one moves it to [`LOWERED`] or [`DIFFERS`] in the
+//! same commit and updates the note. `references_parse` checks every file and
+//! the fragment word count the note quotes ([`FS_WORDS`]).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c mali_deqp_intval4::
@@ -52,13 +52,25 @@ const LOWERED: &[&str] = &[
 /// word `inot`s placed and paired as Mesa's, nir_fs.rs `word_not_order`).
 const DIFFERS: &[&str] = &[];
 
-/// A known defect, issue #8234 (the fragment walk's IrIndex), not a gap.
+/// Mesa's words on the shader NIR path (the default build) only: the old
+/// walks refuse these pairs or compile them with other words, so their tests
+/// are ignored there.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &["bvec4_cmp_fs"];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
+
+/// A known defect, issue #8234 (the old fragment walk's IrIndex), not a gap.
+#[cfg(not(mali_snir))]
 const TEXT0: &str = "Valhall back end defect: an invariant of the pipeline did not hold (IrIndex)";
 const TEXT3: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
 
-/// Every ignored reference with the `MaliError` message that refused it
-/// when written (printed only).
+/// The references in no list above, each with the `MaliError` message that
+/// refused it when written (printed only, except the defect's).
+#[cfg(not(mali_snir))]
 const REFUSED: &[(&str, &str)] = &[("bvec4_cmp_fs", TEXT0), ("sel_int_fs", TEXT3), ("sel_ivec2_fs", TEXT3)];
+#[cfg(mali_snir)]
+const REFUSED: &[(&str, &str)] = &[("sel_int_fs", TEXT3), ("sel_ivec2_fs", TEXT3)];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -104,7 +116,10 @@ fn bvec3_cmp_fs() {
 
 /// `all(equal(a, b))` and `any(notEqual(a, b))` of two bvec4 (one pair for the `bool_compare.{equal,notEqual,all}.bvec4` forms).
 #[test]
-#[ignore = "https://github.com/signal-slot/yakogl/issues/8234: refused by the IrIndex defect (TEXT0)"]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "https://github.com/signal-slot/yakogl/issues/8234: the old walks refuse the pair (the IrIndex defect)"
+)]
 fn bvec4_cmp_fs() {
     mali_ref::assert_matches("deqp_intval4_bvec4_cmp_fs");
 }
@@ -273,7 +288,8 @@ fn references_parse() {
 #[test]
 fn refusals_pinned() {
     let on_disk = on_disk();
-    let mut listed: Vec<&str> = LOWERED.iter().chain(DIFFERS).copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
+    let mut listed: Vec<&str> =
+        LOWERED.iter().chain(SNIR_LOWERED).chain(DIFFERS).copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
     listed.sort_unstable();
     assert_eq!(on_disk, listed, "a deqp_intval4_* reference has no outcome here");
     let mut changed = Vec::new();
@@ -292,7 +308,7 @@ fn refusals_pinned() {
         let name = format!("deqp_intval4_{name}");
         changed.extend(mali_ref::unlowered_change(&name, &mali_ref::outcome(&name), mali_ref::Product::Differs, ""));
     }
-    for name in LOWERED {
+    for name in LOWERED.iter().chain(SNIR_LOWERED) {
         let r = mali_ref::Reference::load(&format!("deqp_intval4_{name}"));
         match mali_ref::compile_pair(&r.vs, &r.fs) {
             Ok(pair) => {

@@ -15,7 +15,8 @@
 //! | `mixvec` | `random.41` | drm-shim | vertex shader compiles with other words; the pair is refused in the fragment shader (a cube array element) |
 //! | `texmixed` | `random.51` | drm-shim | refused, fragment shader (the vertex shader's struct-member look-ups compile since intval-lower-i1b) |
 //!
-//! The refused ones are `#[ignore]`d. `contract` checks every
+//! The tests of the ones the old walks refuse are
+//! ignored there. `contract` checks every
 //! `deqp_intval_uniapi_*` reference on disk (`mali_ref::assert_contract`):
 //! [`LOWERED`] stays byte-equal, and every other one compiles or is refused
 //! as a gap, never a back-end defect or a panic. The lowering that lifts one
@@ -33,6 +34,11 @@
 //! `mixm16odd_words_equal_shim_twin` pins that the remade words are the
 //! twin's.
 //!
+//! What the comments of this module say is refused, ignored or other words
+//! than Mesa's for a [`SNIR_LOWERED`] reference holds on the old walks
+//! (`mali-old-walks`) only. On the default build, the shader NIR path, it is
+//! Mesa's words and its test runs.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c mali_deqp_intval_uniapi::
 //! ```
@@ -41,6 +47,20 @@ use crate::mali_ref;
 
 /// The byte-equal references, without the `deqp_intval_uniapi_` prefix.
 const LOWERED: &[&str] = &["bool_initial_vs", "bool_vs"];
+
+/// The references whose vertex shader reads a cube: a build that reports
+/// ES 2.0 reads it as the 2D array of its faces (`cube_noseam`), other words
+/// than the reference's, so their tests are ignored there and `contract` only
+/// checks that they compile.
+const VS_CUBE: &[&str] = &["mixvec", "texmixed"];
+
+/// Mesa's words on the shader NIR path (the default build) only: the old
+/// walks refuse these pairs or compile them with other words, so their tests
+/// are ignored there.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &["mixm16", "mixm16odd", "mixvec", "texmixed"];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
 
 /// The drm-shim reference of `mixm16odd`'s shaders.
 const SHIM_TWIN: &str = "deqp_vsuniarr2_struct_nested";
@@ -59,9 +79,9 @@ fn bool_vs() {
     mali_ref::assert_matches("deqp_intval_uniapi_bool_vs");
 }
 
-/// Refused; the lowering that lifts it removes the `ignore`.
+/// The old walks refuse the fragment shader.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn mixm16() {
     mali_ref::assert_matches("deqp_intval_uniapi_mixm16");
 }
@@ -69,21 +89,29 @@ fn mixm16() {
 /// Refused in the fragment shader; its reference
 /// is a drm-shim one (the module's header).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn mixm16odd() {
     mali_ref::assert_matches("deqp_intval_uniapi_mixm16odd");
 }
 
-/// Refused; the lowering that lifts it removes the `ignore`.
+/// The old walks refuse the fragment shader.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
+#[cfg_attr(
+    all(feature = "report-es2", mali_snir),
+    ignore = "a build that reports ES 2.0 compiles the cube look-ups of this vertex shader with other words than the ES 3.0 build's, whose reference this test pins; the ES 3.0 rows pin it"
+)]
 fn mixvec() {
     mali_ref::assert_matches("deqp_intval_uniapi_mixvec");
 }
 
-/// Refused; the lowering that lifts it removes the `ignore`.
+/// The old walks refuse the fragment shader.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
+#[cfg_attr(
+    all(feature = "report-es2", mali_snir),
+    ignore = "a build that reports ES 2.0 compiles the cube look-ups of this vertex shader with other words than the ES 3.0 build's, whose reference this test pins; the ES 3.0 rows pin it"
+)]
 fn texmixed() {
     mali_ref::assert_matches("deqp_intval_uniapi_texmixed");
 }
@@ -93,8 +121,8 @@ fn texmixed() {
 /// `ivec3 == ivec3(0)`, one statement chain) is byte-equal to Mesa's GL
 /// path: the position and varying programs, their facts and FAU words of
 /// its drm-shim reference ([`SHIM_TWIN`], drawn with its struct members
-/// set). The fragment shader is a plain one, since the case's own is still
-/// refused; the fragment region is not compared.
+/// set). The fragment shader is a plain one, since the case's own is
+/// refused on the old walks; the fragment region is not compared.
 #[test]
 fn mixm16odd_vertex_matches_shim() {
     let own = mali_ref::Reference::load("deqp_intval_uniapi_mixm16odd");
@@ -130,5 +158,11 @@ fn mixm16odd_words_equal_shim_twin() {
 /// The contract of every `deqp_intval_uniapi_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_intval_uniapi_", LOWERED, &[]);
+    let mut lowered = [LOWERED, SNIR_LOWERED].concat();
+    let mut differs: Vec<&str> = Vec::new();
+    if cfg!(feature = "report-es2") {
+        differs.extend(lowered.iter().copied().filter(|n| VS_CUBE.contains(n)));
+        lowered.retain(|n| !VS_CUBE.contains(n));
+    }
+    mali_ref::assert_contract("deqp_intval_uniapi_", &lowered, &differs);
 }

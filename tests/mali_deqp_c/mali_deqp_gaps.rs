@@ -15,6 +15,11 @@
 //! other one compiles or is refused as a gap, never a back-end defect or a
 //! panic. The lowering that moves one moves its entry in the same commit.
 //!
+//! What the comments of this module say is refused, ignored or other words
+//! than Mesa's for a [`SNIR_LOWERED`] reference holds on the old walks
+//! (`mali-old-walks`) only. On the default build, the shader NIR path, it is
+//! Mesa's words and its test runs.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c mali_deqp_gaps::
 //! ```
@@ -42,7 +47,18 @@ const MATCHED: &[&str] = &[
 /// its `coords.yzwx * 0.5` is our scalar products where Mesa's are two
 /// `vec2` products then an `MKVEC.v2i16` and an unfused `FADD.v2f16`
 /// (docs/notes/mali-deqp-loops.md section 15).
+#[cfg(not(mali_snir))]
 const DIFFERS: &[&str] = &["loops_fs_kept_for_index", "mixprec_fs_varying_plain"];
+#[cfg(mali_snir)]
+const DIFFERS: &[&str] = &[];
+
+/// Mesa's words on the shader NIR path (the default build) only: the old
+/// walks refuse these pairs or compile them with other words, so their tests
+/// are ignored there.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &["loops_fs_kept_for_index", "mixprec_fs_varying_plain"];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
 
 /// The kept loops that compile: their words are Mesa's with the loop cap's
 /// (the pass counter, which the shared compare does not edit), compared in
@@ -89,7 +105,7 @@ fn intval_other() {
 /// of a mediump fragment shader
 /// (`indexing.matrix_subscript.mat2_dynamic_loop_write_dynamic_loop_read_fragment`).
 #[test]
-#[ignore = "differs: the swizzled vector product's pairs"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks compile it with other words than Mesa's")]
 fn loops_fs_kept_for_index() {
     mali_ref::assert_matches("deqp_gaps_loops_fs_kept_for_index");
 }
@@ -125,7 +141,7 @@ fn mixprec_fs_varying_other() {
 /// vec4 chains into a plain mediump `v_color`
 /// (`random.basic_expression.vertex.8`).
 #[test]
-#[ignore = "differs: vs.varying is 25 words ours, 33 Mesa's, and the position FAU words differ"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks compile it with other words than Mesa's")]
 fn mixprec_fs_varying_plain() {
     mali_ref::assert_matches("deqp_gaps_mixprec_fs_varying_plain");
 }
@@ -133,5 +149,5 @@ fn mixprec_fs_varying_plain() {
 /// The contract of every `deqp_gaps_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_gaps_", MATCHED, &[DIFFERS, CAPPED].concat());
+    mali_ref::assert_contract("deqp_gaps_", &[MATCHED, SNIR_LOWERED].concat(), &[DIFFERS, CAPPED].concat());
 }

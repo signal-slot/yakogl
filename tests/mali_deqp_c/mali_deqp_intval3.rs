@@ -15,15 +15,14 @@
 //! of the walk (`nir_fs.rs` `ir_live`); the [`LOWERED`] rest since the
 //! intval-rest steps (M1, plan #367's `&&` of a shared first operand, then
 //! report-draft-2's `||`, `inot` of
-//! `fneu`, an int's `-1` and `* -1`, `bool(uniform float)`). Every other
-//! reference is refused, so its byte-compare is `#[ignore]`d. `contract`
-//! checks every `deqp_intval3_*` reference on disk
-//! (`mali_ref::assert_contract`): each of [`LOWERED`] stays byte-equal, each
-//! of [`DIFFERS`] keeps compiling, and every other one compiles or is
-//! refused as a gap, never a back-end defect or a panic. The lowering step
-//! that lifts one moves it to
-//! [`LOWERED`] (byte-equal) or [`DIFFERS`] (compiles with other words than
-//! Mesa's) in the same commit, drops its `#[ignore]` and updates the note.
+//! `fneu`, an int's `-1` and `* -1`, `bool(uniform float)`). The old walks
+//! refuse every other reference or give other words. `contract` checks every
+//! `deqp_intval3_*` reference on disk (`mali_ref::assert_contract`): each of
+//! [`LOWERED`] stays byte-equal, each of [`DIFFERS`] keeps compiling, and
+//! every other one compiles or is refused as a gap, never a back-end defect
+//! or a panic. The lowering step that lifts one moves it to [`LOWERED`]
+//! (byte-equal) or [`DIFFERS`] (compiles with other words than Mesa's) in the
+//! same commit, drops its `#[ignore]` and updates the note.
 //! `references_parse` checks every file: the pair is there, each region's
 //! words are 64-bit hex, the trace is the reference's own, and the fragment
 //! program has the word count the note quotes ([`FS_WORDS`]).
@@ -35,6 +34,11 @@
 //! module comment). They are checked like the rest until a lowering says;
 //! `reslib_const_int_vs` is byte-equal through that link since plan #377
 //! item lower-intval-fs-rest.
+//!
+//! What the comments of this module say is refused, ignored or other words
+//! than Mesa's for a [`SNIR_LOWERED`] reference holds on the old walks
+//! (`mali-old-walks`) only. On the default build, the shader NIR path, it is
+//! Mesa's words and its test runs.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c mali_deqp_intval3::
@@ -74,12 +78,30 @@ const LOWERED: &[&str] = &[
 ];
 
 /// The references that compile with other words than Mesa's.
+#[cfg(not(mali_snir))]
 const DIFFERS: &[&str] = &[
     /* past the `&&` (lower-fsint3): `in0 - 2.0*in0 < 0.0` is Mesa's
      * `in0 < in0 + in0` (`FADD.v2f16 r1, r0.h00, r0.h00`, `FCMP_OR.v2f16.lt
      * r1, r0.h00, r1^.h00`), not lowered */
     "cond_complex_fs",
 ];
+#[cfg(mali_snir)]
+const DIFFERS: &[&str] = &[];
+
+/// Mesa's words on the shader NIR path (the default build) only: the old
+/// walks refuse these pairs or compile them with other words, so their tests
+/// are ignored there.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &[
+    "cond_complex_fs",
+    "idx_tmp_vec3_dynwrite_fs",
+    "opfs_step_float_vec2_mediump",
+    "rsg_cond12_fs",
+    "rsg_condcomb80_fs",
+    "rsg_exp76_fs",
+];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included), as the note's
@@ -112,7 +134,7 @@ const FS_WORDS: &[(&str, usize)] = &[
 /// `shaders.conditionals.if.complex_condition_fragment`: `false || a && b`
 /// of two fp16 compares, `LSHIFT_AND.v2i16`, the `if` as `MUX.v2i16`.
 #[test]
-#[ignore = "differs: `a - 2.0 * a < 0.0` is Mesa's `a < a + a`"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks compile it with other words than Mesa's")]
 fn cond_complex_fs() {
     mali_ref::assert_matches("deqp_intval3_cond_complex_fs");
 }
@@ -128,7 +150,7 @@ fn cond_compound_fs() {
 /// local array written at `uniform int` indices, `ICMP_OR.s32.lt` against
 /// the lane constants and a `MUX`/`CSEL` select per element.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn idx_tmp_vec3_dynwrite_fs() {
     mali_ref::assert_matches("deqp_intval3_idx_tmp_vec3_dynwrite_fs");
 }
@@ -182,7 +204,7 @@ fn opfs_sequence_bool_vec2_mediump() {
 /// lanes' compares (`v_in0.z` in both, `v_in1.yx` one aligned pair), which
 /// the colour's pair graph does not draw (`nir_fs.rs` `fp16_cmp_pairs`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn opfs_step_float_vec2_mediump() {
     mali_ref::assert_matches("deqp_intval3_opfs_step_float_vec2_mediump");
 }
@@ -233,7 +255,7 @@ fn reslib_ivec4_to_bvec4_fs() {
 /// `shaders.random.conditionals.fragment.12`: an `if` on `ivec2` uniform
 /// arithmetic `!=`, `ICMP_OR.u32.ne` chained and `CSEL.u32.eq` per lane.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks compile it with other words than Mesa's")]
 fn rsg_cond12_fs() {
     mali_ref::assert_matches("deqp_intval3_rsg_cond12_fs");
 }
@@ -241,7 +263,7 @@ fn rsg_cond12_fs() {
 /// `shaders.random.conditionals.combined.80`: `d != d` of a `uniform ivec4`
 /// folds to false; the colour is the FAU's constants.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn rsg_condcomb80_fs() {
     mali_ref::assert_matches("deqp_intval3_rsg_condcomb80_fs");
 }
@@ -249,7 +271,7 @@ fn rsg_condcomb80_fs() {
 /// `shaders.random.exponential.fragment.76`: a dead `int(varying)` and
 /// `exp2(float(uniform int))` as `LDEXP.f32 1.0, u`.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn rsg_exp76_fs() {
     mali_ref::assert_matches("deqp_intval3_rsg_exp76_fs");
 }
@@ -331,5 +353,5 @@ fn references_parse() {
 /// The contract of every `deqp_intval3_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_intval3_", LOWERED, DIFFERS);
+    mali_ref::assert_contract("deqp_intval3_", &[LOWERED, SNIR_LOWERED].concat(), DIFFERS);
 }

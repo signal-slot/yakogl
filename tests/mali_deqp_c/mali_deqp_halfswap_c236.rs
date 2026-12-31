@@ -45,6 +45,11 @@
 //! the same lowering and compared here too ([`minus_mediump`]), not
 //! committed twice.
 //!
+//! What the comments of this module say is refused, ignored or other words
+//! than Mesa's for a [`SNIR_LOWERED`] reference holds on the old walks
+//! (`mali-old-walks`) only. On the default build, the shader NIR path, it is
+//! Mesa's words and its test runs.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c mali_deqp_halfswap_c236::
 //! ```
@@ -62,7 +67,24 @@ const MATCHED: &[&str] = &[
 
 /// The reference that compiles with other words than Mesa's (the constant
 /// Mesa reassociates ahead of the reciprocal's product, the table above).
+#[cfg(not(mali_snir))]
 const DIFFERS: &[&str] = &["c6_div_assign_effect_mediump_vec4_float"];
+#[cfg(mali_snir)]
+const DIFFERS: &[&str] = &[];
+
+/// Mesa's words on the shader NIR path (the default build) only: the old
+/// walks refuse these pairs or compile them with other words, so their tests
+/// are ignored there.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &[
+    "c2_clamp_mediump_vec4",
+    "c6_div_assign_effect_mediump_vec4_float",
+    "c3_matsub_mat3_static_loop_write_static_read",
+    "c2_smoothstep_mediump_vec4",
+    "c3_vecsub_component_write_direct_read",
+];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
 
 fn name(short: &str) -> String {
     format!("deqp_halfswap_c236_{short}")
@@ -111,19 +133,19 @@ fn div_assign_compiles() {
 }
 
 #[test]
-#[ignore = "compiles with other words (Mesa multiplies by 0.25 ahead of the reciprocal's product); checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks compile it with other words than Mesa's")]
 fn div_assign() {
     mali_ref::assert_matches(&name("c6_div_assign_effect_mediump_vec4_float"));
 }
 
 #[test]
-#[ignore = "refused as a gap (C2: fmin/fmax of the swizzled vector's lanes, re-paired); checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn clamp() {
     mali_ref::assert_matches(&name("c2_clamp_mediump_vec4"));
 }
 
 #[test]
-#[ignore = "refused as a gap (C2: smoothstep's chain on the swizzled vector's lanes); checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn smoothstep() {
     mali_ref::assert_matches(&name("c2_smoothstep_mediump_vec4"));
 }
@@ -134,13 +156,13 @@ fn dynamic_mat4() {
 }
 
 #[test]
-#[ignore = "refused as a gap (C3: an indexing read of a swizzled local); checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn vecsub() {
     mali_ref::assert_matches(&name("c3_vecsub_component_write_direct_read"));
 }
 
 #[test]
-#[ignore = "refused as a gap (C3: an indexing read of a swizzled matrix local); checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn matsub() {
     mali_ref::assert_matches(&name("c3_matsub_mat3_static_loop_write_static_read"));
 }
@@ -150,5 +172,5 @@ fn matsub() {
 /// compiling, every other one compiling or refused as a gap.
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_halfswap_c236_", MATCHED, DIFFERS);
+    mali_ref::assert_contract("deqp_halfswap_c236_", &[MATCHED, SNIR_LOWERED].concat(), DIFFERS);
 }

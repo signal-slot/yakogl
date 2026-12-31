@@ -54,6 +54,11 @@
 //! other one compiles or is refused as a gap, never a back-end defect or a
 //! panic.
 //!
+//! What the comments of this module say is refused, ignored or other words
+//! than Mesa's for a [`SNIR_LOWERED`] reference holds on the old walks
+//! (`mali-old-walks`) only. On the default build, the shader NIR path, it is
+//! Mesa's words and its test runs.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c mali_deqp_irindex4::
 //! ```
@@ -67,14 +72,22 @@ const LOWERED: &[&str] = &["u2_not_bvec3", "u2_not_bvec4"];
 /// The references that compile with other words than Mesa's.
 const DIFFERS: &[&str] = &[];
 
+/// Mesa's words on the shader NIR path (the default build) only: the old
+/// walks refuse these pairs or compile them with other words, so their tests
+/// are ignored there.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &["u1_div_mediump", "u1_divassign_mediump"];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
+
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn u1_div_mediump() {
     mali_ref::assert_matches("deqp_irindex4_u1_div_mediump");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn u1_divassign_mediump() {
     mali_ref::assert_matches("deqp_irindex4_u1_divassign_mediump");
 }
@@ -95,5 +108,5 @@ fn u2_not_bvec4() {
 /// The contract of every `deqp_irindex4_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_irindex4_", LOWERED, DIFFERS);
+    mali_ref::assert_contract("deqp_irindex4_", &[LOWERED, SNIR_LOWERED].concat(), DIFFERS);
 }

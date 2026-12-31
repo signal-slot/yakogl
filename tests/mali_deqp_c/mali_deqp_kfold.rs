@@ -31,6 +31,11 @@
 //! shared helper `src/shaderc/online/mesa_fold.rs` (included by path, as
 //! `tests/mali_libm_fold.rs` does), so the lowering has its bits.
 //!
+//! What the comments of this module say is refused, ignored or other words
+//! than Mesa's for a [`SNIR_LOWERED`] reference holds on the old walks
+//! (`mali-old-walks`) only. On the default build, the shader NIR path, it is
+//! Mesa's words and its test runs.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c mali_deqp_kfold::
 //! ```
@@ -79,11 +84,27 @@ const LOWERED: &[&str] = &[
     /* its constant float `if`-condition folds before the walks (issue
      * #11309, cfdead.rs through `nir::fold_f32`) */
     "k2_chain_cond_vs",
+    "k2_neglit_trig_vs",
 ];
 
 /// The references that compile with other words than Mesa's (none since
 /// plan #336's negzero-fold16 made fix C's colour products byte-equal).
 const DIFFERS: &[&str] = &[];
+
+/// Mesa's words on the shader NIR path (the default build) only: the old
+/// walks refuse these pairs or compile them with other words, so their tests
+/// are ignored there.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &[
+    "c_conv74_fs",
+    "k2_neglit_conv_fs",
+    "k2_neglit_texture_fs",
+    "k5_atan2_mediump_vs",
+    "k5_atan_mediump_vec2_vs",
+    "k5_random_trig17_vs",
+];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included) and of its `vs.varying`
@@ -135,7 +156,7 @@ fn c_conv29_fs() {
 /// `shaders.random.scalar_conversion.fragment.74`: a three-factor colour
 /// product, `vec4(g, f, e, -0.125) * d * vec4(c, b, 0, a)`.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn c_conv74_fs() {
     mali_ref::assert_matches("deqp_kfold_c_conv74_fs");
 }
@@ -170,7 +191,7 @@ fn k2_chain_swizzle_fs() {
 
 /// `shaders.random.scalar_conversion.fragment.10`: `(float(5.5)) - -5.0 * -1.0`.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn k2_neglit_conv_fs() {
     mali_ref::assert_matches("deqp_kfold_k2_neglit_conv_fs");
 }
@@ -184,7 +205,7 @@ fn k2_neglit_expr_vs() {
 /// `shaders.random.texture.fragment.64`: `float(1.5) - -0.25 * -2.0` beside a
 /// texture look-up.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn k2_neglit_texture_fs() {
     mali_ref::assert_matches("deqp_kfold_k2_neglit_texture_fs");
 }
@@ -192,7 +213,6 @@ fn k2_neglit_texture_fs() {
 /// `shaders.random.trigonometric.vertex.34`: `-2.0 * float(float(0.25))`
 /// beside an `acos` of a vertex value (K5 next).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn k2_neglit_trig_vs() {
     mali_ref::assert_matches("deqp_kfold_k2_neglit_trig_vs");
 }
@@ -258,14 +278,14 @@ fn k5_asin_mediump_vs() {
 
 /// `shaders.operator.angle_and_trigonometry.atan2.mediump_float_vertex`.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn k5_atan2_mediump_vs() {
     mali_ref::assert_matches("deqp_kfold_k5_atan2_mediump_vs");
 }
 
 /// `shaders.operator.angle_and_trigonometry.atan.mediump_vec2_vertex`.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn k5_atan_mediump_vec2_vs() {
     mali_ref::assert_matches("deqp_kfold_k5_atan_mediump_vec2_vs");
 }
@@ -279,7 +299,7 @@ fn k5_random_allfeat51_vs() {
 
 /// `shaders.random.trigonometric.vertex.17`: an `atan` of an attribute.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks compile it with other words than Mesa's")]
 fn k5_random_trig17_vs() {
     mali_ref::assert_matches("deqp_kfold_k5_random_trig17_vs");
 }
@@ -338,7 +358,7 @@ fn references_parse() {
 /// The contract of every `deqp_kfold_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_kfold_", LOWERED, DIFFERS);
+    mali_ref::assert_contract("deqp_kfold_", &[LOWERED, SNIR_LOWERED].concat(), DIFFERS);
 }
 
 /// The expect.json of reference `name` (without the prefix).

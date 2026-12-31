@@ -12,13 +12,18 @@
 //! `pair_hi_unread` and `pair_lo_unread` (124 of the 187 cases) are byte-equal
 //! ([`LOWERED`]): `convert_inputs16` converts the varying lanes a live node
 //! reads, not those of a dead `bvec2(v)` lane. `load_mat3` compiles with other
-//! words than Mesa's ([`DIFFERS`]) and the rest are refused, so their
-//! byte-compares are `#[ignore]`d. `contract` checks every `deqp_irindex_*`
+//! words than Mesa's ([`DIFFERS`]) and the rest are refused (both on the
+//! old walks). `contract` checks every `deqp_irindex_*`
 //! reference on disk (`mali_ref::assert_contract`): [`LOWERED`] stays
 //! byte-equal, [`DIFFERS`] keeps compiling, and every other one compiles or is
 //! refused as a gap, never the defect `Defect(IrIndex)` or another back-end
 //! defect, never a panic. A lowering moves a shape to [`LOWERED`] in the same
 //! commit and drops the `#[ignore]`.
+//!
+//! What the comments of this module say is refused, ignored or other words
+//! than Mesa's for a [`SNIR_LOWERED`] reference holds on the old walks
+//! (`mali-old-walks`) only. On the default build, the shader NIR path, it is
+//! Mesa's words and its test runs.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c mali_deqp_irindex::
@@ -50,6 +55,14 @@ const LOWERED: &[&str] = &[
 /// The references that compile with other words than Mesa's.
 const DIFFERS: &[&str] = &[];
 
+/// Mesa's words on the shader NIR path (the default build) only: the old
+/// walks refuse these pairs or compile them with other words, so their tests
+/// are ignored there.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &["mat4_pair_unread"];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
+
 /// `vec2(bvec2(v))`: the two-lane `B2f.16` is one `MUX.v2i16` of the mask
 /// (`emit.rs`), folded into its compare (`FCMP_OR.v2f16.ne.f1`).
 #[test]
@@ -76,7 +89,7 @@ fn mat3_uniform_conv() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn mat4_pair_unread() {
     mali_ref::assert_matches("deqp_irindex_mat4_pair_unread");
 }
@@ -109,5 +122,5 @@ fn val16_abs_fold() {
 /// The contract of every `deqp_irindex_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_irindex_", LOWERED, DIFFERS);
+    mali_ref::assert_contract("deqp_irindex_", &[LOWERED, SNIR_LOWERED].concat(), DIFFERS);
 }

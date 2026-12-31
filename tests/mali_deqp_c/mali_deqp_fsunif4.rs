@@ -39,6 +39,11 @@
 //! shader as `s9_conv_fs_94` beside a random vertex shader with an `int`
 //! uniform.
 //!
+//! What the comments of this module say is refused, ignored or other words
+//! than Mesa's for a [`SNIR_LOWERED`] reference holds on the old walks
+//! (`mali-old-walks`) only. On the default build, the shader NIR path, it is
+//! Mesa's words and its test runs.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c mali_deqp_fsunif4::
 //! ```
@@ -55,6 +60,14 @@ const MATCHED: &[&str] = &[
     "s9_conv_combined_94",
 ];
 
+/// Mesa's words on the shader NIR path (the default build) only: the old
+/// walks refuse these pairs or compile them with other words, so their tests
+/// are ignored there.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &["s3_conv_fs_4", "s3_interaction_30", "s5_conv_fs_63", "s5_expr_fs_74", "s5_expr_fs_97"];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
+
 /// S3, `shaders.random.scalar_conversion.fragment.4`: `vec4(c, b, 0.375,
 /// 5.0) * vec4(..)` added to the colour, `b` a mediump float uniform, `c` a
 /// constant (and a mediump `int` uniform `q` in an earlier colour). Step FR1
@@ -63,7 +76,7 @@ const MATCHED: &[&str] = &[
 /// at fp32 (`FMA.f32 r0, r0^, u2.w1, 0x0.neg` of the varying, narrowed
 /// after), which the fp16 walk does not draw (nir_fs.rs `Fs::hp_at_fp16`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn s3_conv_fs_4() {
     mali_ref::assert_matches("deqp_fsunif4_s3_conv_fs_4");
 }
@@ -81,7 +94,7 @@ fn s3_expr_fs_20() {
 /// `a` varyings. Step FR1 leaves it refused: its `vec2(0.0, d)` is first in
 /// a sum beside a product, a place no byte-equal reference draws.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn s3_interaction_30() {
     mali_ref::assert_matches("deqp_fsunif4_s3_interaction_30");
 }
@@ -89,7 +102,7 @@ fn s3_interaction_30() {
 /// S5, `shaders.random.basic_expression.fragment.97`: `vec4(b, d, e, d) *
 /// vec4(b, c, b, a)`, `b` a varying, `d` the uniform.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn s5_expr_fs_97() {
     mali_ref::assert_matches("deqp_fsunif4_s5_expr_fs_97");
 }
@@ -98,7 +111,7 @@ fn s5_expr_fs_97() {
 /// -1.0, b, a)` after two dead colours, with float and `vec4` uniforms; the
 /// pair is a computed lane beside a uniform half.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn s5_expr_fs_74() {
     mali_ref::assert_matches("deqp_fsunif4_s5_expr_fs_74");
 }
@@ -107,7 +120,7 @@ fn s5_expr_fs_74() {
 /// vec4(d, c, b, a)`, `g` a varying, `f` the uniform (and an unread
 /// mediump `int` uniform).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn s5_conv_fs_63() {
     mali_ref::assert_matches("deqp_fsunif4_s5_conv_fs_63");
 }
@@ -132,5 +145,5 @@ fn s9_conv_combined_94() {
 /// The contract of every `deqp_fsunif4_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_fsunif4_", MATCHED, &[]);
+    mali_ref::assert_contract("deqp_fsunif4_", &[MATCHED, SNIR_LOWERED].concat(), &[]);
 }

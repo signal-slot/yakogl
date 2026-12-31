@@ -5,7 +5,8 @@
 //! `docs/notes/mali-deqp-fsunif5.md`) against the Mali online compiler: the
 //! shapes of the mediump fragment-shader uniform refusal (`MaliError::
 //! FsUniform`) that no earlier reference covers at the tip. The matched ones
-//! run in `MATCHED`; each refused one is `#[ignore]`d. `contract` checks every
+//! run in `MATCHED`; one a build refuses has its test ignored
+//! there. `contract` checks every
 //! `deqp_fsunif5_*` reference on disk (`mali_ref::assert_contract`, the struct
 //! members compared with their values): each of [`MATCHED`] stays byte-equal
 //! and every other one compiles or is refused as a gap, never a back-end defect
@@ -62,6 +63,11 @@
 //! | `mat2_div_float` | N2 | `shaders.matrix.div.uniform_mediump_mat2_float_fragment` | `div.uniform_{lowp,mediump}_mat2_float` (2) |
 //! | `mat4_div_float` | N2 | `shaders.matrix.div.uniform_mediump_mat4_float_fragment` | `div.uniform_{lowp,mediump}_mat4_float` (2) |
 //!
+//! What the comments of this module say is refused, ignored or other words
+//! than Mesa's for a [`SNIR_LOWERED`] reference holds on the old walks
+//! (`mali-old-walks`) only. On the default build, the shader NIR path, it is
+//! Mesa's words and its test runs.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c mali_deqp_fsunif5::
 //! ```
@@ -82,6 +88,14 @@ const MATCHED: &[&str] = &[
     "array_in_struct_initial",
 ];
 
+/// Mesa's words on the shader NIR path (the default build) only: the old
+/// walks refuse these pairs or compile them with other words, so their tests
+/// are ignored there.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &["mat4_div_float"];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
+
 /// [`mali_ref::assert_matches`] of a reference whose struct members
 /// gl_ref.py set (`--uniform-values`): its FAU words are compared with the
 /// members' values (`mali_ref::differences_members`).
@@ -95,7 +109,7 @@ fn assert_matches_members(name: &str) {
 /// The contract of every `deqp_fsunif5_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract_with("deqp_fsunif5_", MATCHED, &[], |name| {
+    mali_ref::assert_contract_with("deqp_fsunif5_", &[MATCHED, SNIR_LOWERED].concat(), &[], |name| {
         let r = mali_ref::Reference::load(name);
         mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members(&r, &pair, true))
     });
@@ -156,7 +170,7 @@ fn mat2_div_float() {
 /// lanes again (`FMA.v2f16 r1, u4.w1, r0.h00, r1^`); a sum of two halves of
 /// one column's two words is still refused (group B, `nir_fs.rs:13704`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn mat4_div_float() {
     mali_ref::assert_matches("deqp_fsunif5_mat4_div_float");
 }

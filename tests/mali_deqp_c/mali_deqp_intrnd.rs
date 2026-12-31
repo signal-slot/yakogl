@@ -13,21 +13,26 @@
 //! 26.2.1's G610 drm-shim). Every reference was drawn twice with the same
 //! bytes.
 //!
-//! `dead_ivec_uniform_fs` is byte-equal ([`LOWERED`]). Every other reference is
-//! refused, so each byte-compare is `#[ignore]`d. `contract` checks every
-//! `deqp_intrnd_*` reference on disk (`mali_ref::assert_contract`): [`LOWERED`]
-//! stays byte-equal, [`DIFFERS`] (compiles with other words than Mesa's) keeps
+//! `dead_ivec_uniform_fs` is byte-equal ([`LOWERED`]). The old walks refuse
+//! the others or give other words. `contract` checks every `deqp_intrnd_*`
+//! reference on disk (`mali_ref::assert_contract`): [`LOWERED`] stays
+//! byte-equal, [`DIFFERS`] (compiles with other words than Mesa's) keeps
 //! compiling, and every other one compiles or is refused as a gap, never a
 //! back-end defect or a panic. The lowering step that lifts one moves it to
 //! [`LOWERED`] or [`DIFFERS`] in the same commit and drops its `#[ignore]`.
-//! `references_parse` checks every file: the pair is there, each region's words
-//! are 64-bit hex, the trace is the reference's own, and the fragment program
-//! has the word count of [`FS_WORDS`].
+//! `references_parse` checks every file: the pair is there, each region's
+//! words are 64-bit hex, the trace is the reference's own, and the fragment
+//! program has the word count of [`FS_WORDS`].
 //!
 //! `int_uniform_lanes_fs` and `bool_uniform_select_comb` have no varying
 //! program: Mesa's link removes every varying the fragment shader leaves
 //! dead. `mali_ref` runs the GL core's link, which may not reach the same
 //! program (`tests/mali_ref`'s module comment).
+//!
+//! What the comments of this module say is refused, ignored or other words
+//! than Mesa's for a [`SNIR_LOWERED`] reference holds on the old walks
+//! (`mali-old-walks`) only. On the default build, the shader NIR path, it is
+//! Mesa's words and its test runs.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c mali_deqp_intrnd::
@@ -49,7 +54,19 @@ const LOWERED: &[&str] = &["dead_ivec_uniform_fs", "dead_cond_fs"];
 /// before the link (issue #11309, cfdead.rs through `nir::fold_f32`): its
 /// last colour pair is a `MOV` of `0x38000000` (+0.0, 0.5) where Mesa's
 /// reads the FAU word `0x38008000` (-0.0, 0.5), the sign of `-1 * 0.0`.
+#[cfg(not(mali_snir))]
 const DIFFERS: &[&str] = &["bool_varying_lane_fs"];
+#[cfg(mali_snir)]
+const DIFFERS: &[&str] = &[];
+
+/// Mesa's words on the shader NIR path (the default build) only: the old
+/// walks refuse these pairs or compile them with other words, so their tests
+/// are ignored there.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] =
+    &["bool_uniform_select_comb", "bool_varying_lane_fs", "dead_bool_cmp_fs", "trunc_atan_fs", "trunc_lane_fs"];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -70,7 +87,7 @@ const FS_WORDS: &[(&str, usize)] = &[
 /// (the inner `0 <= h - int(-5.0)` and the `else if` fold). The vertex
 /// shader is random too; the fragment shader has no varying left.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn bool_uniform_select_comb() {
     mali_ref::assert_matches("deqp_intrnd_bool_uniform_select_comb");
 }
@@ -81,7 +98,7 @@ fn bool_uniform_select_comb() {
 /// `bool(int(e))` fold. Compiles and links with other words than Mesa's
 /// ([`DIFFERS`]).
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks compile it with other words than Mesa's")]
 fn bool_varying_lane_fs() {
     mali_ref::assert_matches("deqp_intrnd_bool_varying_lane_fs");
 }
@@ -91,7 +108,7 @@ fn bool_varying_lane_fs() {
 /// bool lanes and the statement `float(2) < float(4)` are dead; no integer
 /// op is left, only `FADD_IMM`/`FMA.v2f16` of the varyings and FAU constants.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn dead_bool_cmp_fs() {
     mali_ref::assert_matches("deqp_intrnd_dead_bool_cmp_fs");
 }
@@ -127,7 +144,7 @@ fn int_uniform_lanes_fs() {
 /// `atan` of the lanes at fp32 (`FRCP`, the polynomial `FMA.f32` chain,
 /// `CSEL.u32.eq`, the sign put back with `LSHIFT_AND/OR.i32`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn trunc_atan_fs() {
     mali_ref::assert_matches("deqp_intrnd_trunc_atan_fs");
 }
@@ -137,7 +154,7 @@ fn trunc_atan_fs() {
 /// fp32 varying, narrowed by `FADD.f32 .h0`; every earlier write, the int
 /// globals and the `if`s are dead or fold.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn trunc_lane_fs() {
     mali_ref::assert_matches("deqp_intrnd_trunc_lane_fs");
 }
@@ -197,5 +214,5 @@ fn references_parse() {
 /// The contract of every `deqp_intrnd_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_intrnd_", LOWERED, DIFFERS);
+    mali_ref::assert_contract("deqp_intrnd_", &[LOWERED, SNIR_LOWERED].concat(), DIFFERS);
 }

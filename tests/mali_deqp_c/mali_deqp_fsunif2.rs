@@ -7,7 +7,7 @@
 //! (`MaliError::FsUniform`, 271 board Fail and 1 NotSupported at 8ff01055)
 //! that `tests/mali_deqp_c/mali_deqp_fsunif.rs` did not draw ("not drawn" rows of
 //! `docs/notes/mali-deqp-fsunif.md` section 3). A reference a lowering
-//! takes is in [`MATCHED`]; every other one is `#[ignore]`d. `contract`
+//! takes is in [`MATCHED`]; the old walks refuse the others. `contract`
 //! checks every `deqp_fsunif2_*` reference on disk
 //! (`mali_ref::assert_contract_with`): each of [`MATCHED`] stays byte-equal,
 //! and every other one compiles or is refused as a gap, never a back-end
@@ -27,6 +27,11 @@
 //! | `multi_nested`: three nested structs of float and vec4 arrays | 7 | `uniform_api.value.assigned.by_pointer.render.multiple_nested_structs_arrays.fragment` | `multi_nested` |
 //! | `api_random`: `uniform_api.random.*`, structs with samplers, arrays, matrices | 14 | `uniform_api.random.13` | `random_13` (`--zero-uniforms`: a sampler member); `random.23` (more than 64 uniforms) cannot be drawn on Mesa: no reference |
 //!
+//! What the comments of this module say is refused, ignored or other words
+//! than Mesa's for a [`SNIR_LOWERED`] reference holds on the old walks
+//! (`mali-old-walks`) only. On the default build, the shader NIR path, it is
+//! Mesa's words and its test runs.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c mali_deqp_fsunif2::
 //! ```
@@ -42,6 +47,18 @@ const MATCHED: &[&str] = &[
      * in Mesa's join tree (nir_fs/struct_uniform.rs `member_checks`) */
     "multi_nested",
 ];
+
+/// Those of [`SNIR_LOWERED`] whose test compares them as
+/// `mali_ref::assert_matches` does, so `contract` does too.
+const AS_DRAWN: &[&str] = &["random_13"];
+
+/// Mesa's words on the shader NIR path (the default build) only: the old
+/// walks refuse these pairs or compile them with other words, so their tests
+/// are ignored there.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &["random_13"];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
 
 /// [`mali_ref::assert_matches`] of a reference whose struct members
 /// gl_ref.py set (`--uniform-values`): its FAU words are compared with the
@@ -81,7 +98,7 @@ fn multi_nested() {
 /// `uniform_api.random.13`: structs of bool, mat, sampler and arrays; every
 /// uniform word is 0 (the reference was drawn with `--zero-uniforms`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn random_13() {
     mali_ref::assert_matches("deqp_fsunif2_random_13");
 }
@@ -89,7 +106,10 @@ fn random_13() {
 /// The contract of every `deqp_fsunif2_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract_with("deqp_fsunif2_", MATCHED, &[], |name| {
+    mali_ref::assert_contract_with("deqp_fsunif2_", &[MATCHED, SNIR_LOWERED].concat(), &[], |name| {
+        if AS_DRAWN.contains(&name.strip_prefix("deqp_fsunif2_").unwrap_or(name)) {
+            return mali_ref::outcome(name);
+        }
         let r = mali_ref::Reference::load(name);
         mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members(&r, &pair, true))
     });

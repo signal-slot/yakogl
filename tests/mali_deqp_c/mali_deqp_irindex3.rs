@@ -46,6 +46,11 @@
 //! or a panic. A lowering moves a shape to [`LOWERED`] (or [`DIFFERS`]) in
 //! the same commit and drops its `#[ignore]`.
 //!
+//! What the comments of this module say is refused, ignored or other words
+//! than Mesa's for a [`SNIR_LOWERED`] reference holds on the old walks
+//! (`mali-old-walks`) only. On the default build, the shader NIR path, it is
+//! Mesa's words and its test runs.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c mali_deqp_irindex3::
 //! ```
@@ -61,14 +66,22 @@ const LOWERED: &[&str] = &["mat4_preinc"];
 /// The references that compile with other words than Mesa's.
 const DIFFERS: &[&str] = &[];
 
+/// Mesa's words on the shader NIR path (the default build) only: the old
+/// walks refuse these pairs or compile them with other words, so their tests
+/// are ignored there.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &["mat4_addassign", "mat4_mat4"];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
+
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn mat4_mat4() {
     mali_ref::assert_matches("deqp_irindex3_mat4_mat4");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn mat4_addassign() {
     mali_ref::assert_matches("deqp_irindex3_mat4_addassign");
 }
@@ -81,5 +94,5 @@ fn mat4_preinc() {
 /// The contract of every `deqp_irindex3_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_irindex3_", LOWERED, DIFFERS);
+    mali_ref::assert_contract("deqp_irindex3_", &[LOWERED, SNIR_LOWERED].concat(), DIFFERS);
 }

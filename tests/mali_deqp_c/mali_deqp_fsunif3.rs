@@ -9,7 +9,7 @@
 //! `random.23` cannot be drawn on Mesa (more than 64 uniforms: "export
 //! failed", GL_INVALID_OPERATION in `glDrawArrays`). None is taken by a
 //! lowering yet but `random_34` (plan #494 fix-cf2a-mixmask, [`MATCHED`]):
-//! every other reference is `#[ignore]`d.
+//! the old walks refuse or differ on every other one.
 //! `contract` checks every `deqp_fsunif3_*` reference on disk
 //! (`mali_ref::assert_contract`): each of [`MATCHED`] stays byte-equal, each of
 //! [`DIFFERS`] keeps compiling, and every other one compiles or is refused as a
@@ -47,6 +47,11 @@
 //! members (`random_4`, `random_31`, `random_81`) compare their FAU words
 //! with the members' values (`mali_ref::differences_members`).
 //!
+//! What the comments of this module say is refused, ignored or other words
+//! than Mesa's for a [`SNIR_LOWERED`] reference holds on the old walks
+//! (`mali-old-walks`) only. On the default build, the shader NIR path, it is
+//! Mesa's words and its test runs.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c mali_deqp_fsunif3::
 //! ```
@@ -63,7 +68,23 @@ const MATCHED: &[&str] = &["random_34"];
 /// item lower-fsunif-rest): `random_93`, Mesa's `ivec3 == ivec3(0)` one
 /// `CSEL.u32.gt` umax chain and the `bvec`s' all-false compares one
 /// `LSHIFT_OR` chain across leaves.
+#[cfg(not(mali_snir))]
 const DIFFERS: &[&str] = &["random_93"];
+#[cfg(mali_snir)]
+const DIFFERS: &[&str] = &[];
+
+/// Those of [`SNIR_LOWERED`] whose test compares them as
+/// `mali_ref::assert_matches` does, so `contract` does too.
+const AS_DRAWN: &[&str] = &["random_62", "random_80", "random_9", "random_93"];
+
+/// Mesa's words on the shader NIR path (the default build) only: the old
+/// walks refuse these pairs or compile them with other words, so their tests
+/// are ignored there.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] =
+    &["random_31", "random_4", "random_62", "random_80", "random_81", "random_9", "random_93"];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
 
 /// [`mali_ref::assert_matches`] of a reference whose struct members
 /// gl_ref.py set (`--uniform-values`): its FAU words are compared with the
@@ -78,7 +99,10 @@ fn assert_matches_members(name: &str) {
 /// The contract of every `deqp_fsunif3_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract_with("deqp_fsunif3_", MATCHED, DIFFERS, |name| {
+    mali_ref::assert_contract_with("deqp_fsunif3_", &[MATCHED, SNIR_LOWERED].concat(), DIFFERS, |name| {
+        if AS_DRAWN.contains(&name.strip_prefix("deqp_fsunif3_").unwrap_or(name)) {
+            return mali_ref::outcome(name);
+        }
         let r = mali_ref::Reference::load(name);
         mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members(&r, &pair, true))
     });
@@ -87,7 +111,7 @@ fn contract() {
 /// `uniform_api.random.4`: a `bvec4[4]` and a `mat3[2]` read one element
 /// each, a `mat4`, a `bvec2` and a struct's `bvec4`.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn random_4() {
     assert_matches_members("deqp_fsunif3_random_4");
 }
@@ -96,7 +120,7 @@ fn random_4() {
 /// structs (`int`, `mat2`, `vec2`), a `sampler2D`; every uniform word is 0
 /// (`--zero-uniforms`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn random_9() {
     mali_ref::assert_matches("deqp_fsunif3_random_9");
 }
@@ -104,7 +128,7 @@ fn random_9() {
 /// `uniform_api.random.31`: nested structs with `ivec4[2]`, `int[1]` and
 /// `vec2[2]` members.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn random_31() {
     assert_matches_members("deqp_fsunif3_random_31");
 }
@@ -120,7 +144,7 @@ fn random_34() {
 /// `mat2`, an unread `samplerCube`; every uniform word is 0
 /// (`--zero-uniforms`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn random_62() {
     mali_ref::assert_matches("deqp_fsunif3_random_62");
 }
@@ -128,7 +152,7 @@ fn random_62() {
 /// `uniform_api.random.80`: `mat3[5]`, `mat3[3]` and `mat2[4]` (one element
 /// read each), a `mat3` and a `vec2`.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn random_80() {
     mali_ref::assert_matches("deqp_fsunif3_random_80");
 }
@@ -136,7 +160,7 @@ fn random_80() {
 /// `uniform_api.random.81`: nested structs with a `mat4[2]`, a struct with
 /// an `ivec3[4]`, a `mat4[1]`, a `mat4` and an `ivec2`.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn random_81() {
     assert_matches_members("deqp_fsunif3_random_81");
 }
@@ -144,7 +168,7 @@ fn random_81() {
 /// `uniform_api.random.93`: a `bvec4[2]`, an `ivec3`, a struct of `bvec2`,
 /// `samplerCube` and `bvec4`; every uniform word is 0 (`--zero-uniforms`).
 #[test]
-#[ignore = "differs: Mesa's umax chain for `ivec3 == ivec3(0)` and one LSHIFT_OR chain across leaves"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks compile it with other words than Mesa's")]
 fn random_93() {
     mali_ref::assert_matches("deqp_fsunif3_random_93");
 }
