@@ -14,11 +14,12 @@
 //! * `a varying lane left unwritten` (4 cases): a varying the vertex shader
 //!   declares and never writes.
 //!
-//! Twelve references are byte-equal ([`MATCHED`]): four `unwritten`, the
-//! six `fract_*` (plan #387 item negzero-lower, steps P2 of
+//! The references of [`MATCHED`] are byte-equal, among them four `unwritten`,
+//! the six `fract_*` (plan #387 item negzero-lower, steps P2 of
 //! `docs/notes/mali-posvary-lowering.md`) and the two `tex_uniform_w*`
-//! (step P4: a convergent lane in the interpolated vec4's free word). Every
-//! other test is `#[ignore]`d. `contract` checks every `deqp_posvary_*`
+//! (step P4: a convergent lane in the interpolated vec4's free word).
+//! [`SNIR_LOWERED`] are byte-equal on the shader NIR path only and ignored on
+//! the old walks. `contract` checks every `deqp_posvary_*`
 //! reference on disk (`mali_ref::assert_contract`): each of [`MATCHED`] stays
 //! byte-equal, each of [`DIFFERS`] keeps compiling, and every other one
 //! compiles or is refused as a gap, never a back-end defect or a panic. The
@@ -64,16 +65,23 @@ const MATCHED: &[&str] = &[
     /* kfold K2 (plan #387 mali-train-4): its fragment shader's constant
      * product folds */
     "flat_sep_rnd13",
+    "flat_sep_kau_bs26",
 ];
 
 /// The references that compile with other words than Mesa's (hazards),
 /// without the `deqp_posvary_` prefix: none.
 const DIFFERS: &[&str] = &[];
 
+/// Byte-equal on the shader NIR path only; the old walks refuse them.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &["flat_sep_vec4_bs51", "loop_phi_array"];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
+
 macro_rules! refused_ref {
     ($($name:ident, $why:literal;)*) => {$(
         #[test]
-        #[ignore = $why]
+        #[cfg_attr(not(mali_snir), ignore = $why)]
         fn $name() {
             mali_ref::assert_matches(concat!("deqp_posvary_", stringify!($name)));
         }
@@ -81,7 +89,6 @@ macro_rules! refused_ref {
 }
 
 refused_ref! {
-    flat_sep_kau_bs26, "refused as a gap; checked by contract";
     flat_sep_vec4_bs51, "refused as a gap; checked by contract";
     loop_phi_array, "refused as a gap; checked by contract";
 }
@@ -142,6 +149,8 @@ macro_rules! matched_ref {
 matched_ref! {
     /// A uniform copy beside an attribute vec4 (shape `flat_sep`).
     flat_sep_rnd13;
+    /// `flat_sep`: uniform-only lanes beside attribute lanes.
+    flat_sep_kau_bs26;
     /// `fract` of a highp local copy (`a_in0.wy`): `FROUND.f32.rtn` and
     /// `FADD.f32` per lane, narrowed where the mediump colour's fp16
     /// `FMA.v2f16` reads it (`FADD.f32 r0.h0, r0^, 0x0.neg`).
@@ -178,5 +187,5 @@ matched_ref! {
 /// The contract of every `deqp_posvary_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_posvary_", MATCHED, DIFFERS);
+    mali_ref::assert_contract("deqp_posvary_", &[MATCHED, SNIR_LOWERED].concat(), DIFFERS);
 }

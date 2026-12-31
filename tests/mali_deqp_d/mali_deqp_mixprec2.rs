@@ -13,7 +13,8 @@
 //! (Mesa 26.2.1's G610 drm-shim, `--uniform-values`). `tests/mali_ref` does
 //! the compare.
 //!
-//! A reference the compiler refuses is `#[ignore]`d. `contract` checks every
+//! A reference the old walks alone refuse is `#[ignore]`d on them and listed in
+//! [`SNIR_LOWERED`]. `contract` checks every
 //! `deqp_mixprec2_*` reference on disk (`mali_ref::assert_contract`): each of
 //! [`LOWERED`] stays byte-equal, each of [`DIFFERS`] (compiles with other words
 //! than Mesa's) keeps compiling, and every other one compiles or is refused as
@@ -71,6 +72,12 @@ const LOWERED: &[&str] = &[
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
+
+/// Byte-equal on the shader NIR path only; the old walks refuse it.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &["rnd_swz4"];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -135,9 +142,9 @@ fn rnd_sconv36() {
 
 /// `random.swizzle.fragment.4`: an overwritten store's `vec4(l, l, k, j) * i`
 /// (int uniforms beside a mediump float uniform); the last store's `d + c
-/// - vec4(-5, -1.0, b, a)` is refused for its operand form.
+/// - vec4(-5, -1.0, b, a)` the old walks refuse for its operand form.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn rnd_swz4() {
     mali_ref::assert_matches("deqp_mixprec2_rnd_swz4");
 }
@@ -219,5 +226,5 @@ fn references_parse() {
 /// The contract of every `deqp_mixprec2_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_mixprec2_", LOWERED, DIFFERS);
+    mali_ref::assert_contract("deqp_mixprec2_", &[LOWERED, SNIR_LOWERED].concat(), DIFFERS);
 }

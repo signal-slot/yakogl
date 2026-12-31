@@ -13,16 +13,17 @@
 //! read loop reaches and no write set, FAU word `7e007e00` read by a
 //! `MUX.v2i16`.
 //!
-//! HOST-ONLY at 8133663c, the 199 cases refuse at an integer or boolean
-//! constant op (`inot`, `ieq`, `iabs`), not at a real infinity or NaN. A
-//! refused reference's test is `#[ignore]`d. `contract` checks every
+//! HOST-ONLY at 8133663c, the 199 cases refused at an integer or boolean
+//! constant op (`inot`, `ieq`, `iabs`), not at a real infinity or NaN. All
+//! seven are byte-equal on the shader NIR path ([`SNIR_LOWERED`]); their tests
+//! are `#[ignore]`d on the old walks only. `contract` checks every
 //! `deqp_nonfin_*` reference on disk (`mali_ref::assert_contract`): each of
 //! [`MATCHED`] stays byte-equal, each of [`DIFFERS`] keeps compiling, and every
 //! other one compiles or is refused as a gap, never a back-end defect or a
 //! panic. [`references_load`] checks each reference's regions and its NaN word
 //! ([`NAN_STAGE`]).
 //!
-//! The scalar chain `coords = coords * 0.5` is fp16 now, each pass's
+//! On the old walks the scalar chain `coords = coords * 0.5` is fp16, each pass's
 //! constants folded (nir.rs `vs_chain16`, docs/notes/mali-deqp-constop.md
 //! section 17): `tmp_float_static_dynread` compiles with its dynamic read
 //! loop kept, where Mesa unrolls it by the guessed trip count ([`DIFFERS`]),
@@ -47,13 +48,31 @@ use crate::mali_ref;
 /// Mesa's fp16 NaN in both halves of one FAU word (`nir_opt_undef`).
 const NAN16_PAIR: &str = "7e007e00";
 
-/// The references the compiler makes byte-equal. None yet.
+/// The references both paths make byte-equal. None yet.
 const MATCHED: &[&str] = &[];
 
-/// The references that compile with other words than Mesa's:
+/// Byte-equal on the shader NIR path only; the old walks refuse them or keep
+/// a loop Mesa unrolls.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &[
+    "tmp_float_static_dynread",
+    "tmp_vec3_static_dynread",
+    "tmp_vec4_dyn",
+    "matrix_mat3_dyn",
+    "matrix_mat4_static_dynread",
+    "varying_float_static_dynread",
+    "varying_vec4_dyn",
+];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
+
+/// The references the old walks compile with other words than Mesa's:
 /// `tmp_float_static_dynread` keeps its read loop to `ui_four` (no NaN
 /// element, no `MUX.v2i16`).
+#[cfg(not(mali_snir))]
 const DIFFERS: &[&str] = &["tmp_float_static_dynread"];
+#[cfg(mali_snir)]
+const DIFFERS: &[&str] = &[];
 
 /// Every reference with the stage whose FAU holds the NaN word.
 const NAN_STAGE: &[(&str, &str)] = &[
@@ -95,7 +114,7 @@ fn references_load() {
 /// The contract of every `deqp_nonfin_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_nonfin_", MATCHED, DIFFERS);
+    mali_ref::assert_contract("deqp_nonfin_", &[MATCHED, SNIR_LOWERED].concat(), DIFFERS);
 }
 
 /// Mesa unrolls the static write loop and the dynamic read loop by the trip
@@ -104,33 +123,36 @@ fn contract() {
 /// the undef that `nir_opt_undef` makes fp16 NaN, FAU u6.w1 = `7e007e00`,
 /// beside `30003000` (0.125 twice) of `coords * 0.5` folded.
 #[test]
-#[ignore = "differs: the dynamic read loop is kept, Mesa unrolls it by its guessed trip count"]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "differs: the dynamic read loop is kept, Mesa unrolls it by its guessed trip count"
+)]
 fn tmp_float_static_dynread() {
     mali_ref::assert_matches("deqp_nonfin_tmp_float_static_dynread");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn tmp_vec3_static_dynread() {
     mali_ref::assert_matches("deqp_nonfin_tmp_vec3_static_dynread");
 }
 
 /// vec4 elements: the NaN pair is read by two `MUX.v2i16` (lanes xy, zw).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn tmp_vec4_dyn() {
     mali_ref::assert_matches("deqp_nonfin_tmp_vec4_dyn");
 }
 
 /// A mat3 column read at a dynamic index: FAU u6.w0 = `7e007e00`, u6.w1 0.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn matrix_mat3_dyn() {
     mali_ref::assert_matches("deqp_nonfin_matrix_mat3_dyn");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn matrix_mat4_static_dynread() {
     mali_ref::assert_matches("deqp_nonfin_matrix_mat4_static_dynread");
 }
@@ -139,13 +161,13 @@ fn matrix_mat4_static_dynread() {
 /// sums them under `ICMP_OR.s32.lt` of `ui_four` (FAU u2.w0 = 16) with fp16
 /// NaN u2.w1 = `7e007e00` for the unwritten one.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn varying_float_static_dynread() {
     mali_ref::assert_matches("deqp_nonfin_varying_float_static_dynread");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn varying_vec4_dyn() {
     mali_ref::assert_matches("deqp_nonfin_varying_vec4_dyn");
 }

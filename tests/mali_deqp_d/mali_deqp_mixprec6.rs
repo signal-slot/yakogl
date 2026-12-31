@@ -29,7 +29,8 @@
 //!
 //! `mat3_mat3`, `mat4_vec4`, `mix_float` and `reflect_float` are byte-equal
 //! (`lower-mixprec6`), and `rnd_cond84` (issue #11309's constant float
-//! `if`-conditions). Every other reference's test is `#[ignore]`d. `contract`
+//! `if`-conditions). Every other reference is byte-equal on the shader NIR path
+//! only ([`SNIR_LOWERED`]), its test `#[ignore]`d on the old walks. `contract`
 //! checks every `deqp_mixprec6_*` reference on disk
 //! (`mali_ref::assert_contract`): each of [`MATCHED`] stays byte-equal and
 //! every other one compiles or is refused as a gap, never a back-end defect or
@@ -52,10 +53,16 @@ use crate::mali_ref;
 /// fold before the walks (issue #11309, cfdead.rs through `nir::fold_f32`).
 const MATCHED: &[&str] = &["mat3_mat3", "mat4_vec4", "mix_float", "reflect_float", "rnd_cond84"];
 
+/// Byte-equal on the shader NIR path only; the old walks refuse them.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &["mix_vec2", "rnd_tex116", "rnd_tex137"];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
+
 /// The contract of every `deqp_mixprec6_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_mixprec6_", MATCHED, &[]);
+    mali_ref::assert_contract("deqp_mixprec6_", &[MATCHED, SNIR_LOWERED].concat(), &[]);
 }
 
 #[test]
@@ -74,7 +81,7 @@ fn mix_float() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn mix_vec2() {
     mali_ref::assert_matches("deqp_mixprec6_mix_vec2");
 }
@@ -90,13 +97,13 @@ fn rnd_cond84() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn rnd_tex116() {
     mali_ref::assert_matches("deqp_mixprec6_rnd_tex116");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn rnd_tex137() {
     mali_ref::assert_matches("deqp_mixprec6_rnd_tex137");
 }

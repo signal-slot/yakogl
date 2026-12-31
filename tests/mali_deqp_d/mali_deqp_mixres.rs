@@ -15,8 +15,8 @@
 //!
 //! The four references the tip compiles byte-equal (`hp_mat3_add`,
 //! `hp_mat4_sub`, `hp_mat2_div`, `hp_mat4_div`: the fp32 folds of
-//! `acd108f9d`) are plain tests. A reference the compiler refuses has its
-//! test `#[ignore]`d. `contract` checks every `deqp_mixres_*` reference on
+//! `acd108f9d`) are plain tests. A reference only the shader NIR path gives
+//! Mesa's words ([`SNIR_LOWERED`]) has its test `#[ignore]`d on the old walks. `contract` checks every `deqp_mixres_*` reference on
 //! disk (`mali_ref::assert_contract`): each of [`LOWERED`] stays byte-equal,
 //! each of [`DIFFERS`] keeps compiling, and every other one compiles or is
 //! refused as a gap, never a back-end defect or a panic. When a lowering step
@@ -57,12 +57,23 @@ const LOWERED: &[&str] = &[
     "rnd_block_store",
 ];
 
-/// The references that compile with other words than Mesa's. `hp_distance`:
-/// Mesa's fragment program is `|in1 - in0|` (`sqrt(d * d)` folded to
+/// The references the old walks compile with other words than Mesa's.
+/// `hp_distance`: Mesa's fragment program is `|in1 - in0|` (`sqrt(d * d)` folded to
 /// `fabs`, `FADD.f32 r0.h0, r0^.abs, 0x0.neg`) where ours keeps `FMA`,
 /// `FRSQ`, `FRCP`, and Mesa's vertex program stores only the one
 /// difference lane (5 `vs.varying` words, ours 21).
+#[cfg(not(mali_snir))]
 const DIFFERS: &[&str] = &["hp_distance"];
+#[cfg(mali_snir)]
+const DIFFERS: &[&str] = &[];
+
+/// Byte-equal on the shader NIR path only, a kept loop's pass counter left
+/// out; the old walks compile other words.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] =
+    &["hp_distance", "hp_loop_do_while_uniform", "hp_loop_for_uniform", "hp_loop_while_dynamic"];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -113,7 +124,7 @@ fn hp_cos() {
 /// step M2-4c): the fragment `FADD.f32` and `|x|`; Mesa's vertex program
 /// is 5 `vs.varying` words.
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
+#[cfg_attr(not(mali_snir), ignore = "compiles with other words than Mesa's")]
 fn hp_distance() {
     mali_ref::assert_matches("deqp_mixres_hp_distance");
 }
@@ -149,7 +160,7 @@ fn hp_log2() {
 /// A highp float accumulator in a `do while` loop of `ui_three` iterations
 /// (`loops.do_while_uniform_iterations.basic_highp_float_fragment`, step MX3).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "compiles, not Mesa's, on the old walks")]
 fn hp_loop_do_while_uniform() {
     mali_ref::assert_matches("deqp_mixres_hp_loop_do_while_uniform");
 }
@@ -158,7 +169,7 @@ fn hp_loop_do_while_uniform() {
 /// (`loops.for_uniform_iterations.basic_highp_float_fragment`, step MX3):
 /// the counter `FADD.f32` and `FCMP_OR.f32.ge` against the uniform.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "compiles, not Mesa's, on the old walks")]
 fn hp_loop_for_uniform() {
     mali_ref::assert_matches("deqp_mixres_hp_loop_for_uniform");
 }
@@ -166,7 +177,7 @@ fn hp_loop_for_uniform() {
 /// A highp float accumulator in a `while` loop of a varying-derived count
 /// (`loops.while_dynamic_iterations.basic_highp_float_fragment`, step MX3).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "compiles, not Mesa's, on the old walks")]
 fn hp_loop_while_dynamic() {
     mali_ref::assert_matches("deqp_mixres_hp_loop_while_dynamic");
 }
@@ -335,5 +346,5 @@ fn references_parse() {
 /// The contract of every `deqp_mixres_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_mixres_", LOWERED, DIFFERS);
+    mali_ref::assert_contract("deqp_mixres_", &[LOWERED, SNIR_LOWERED].concat(), DIFFERS);
 }
