@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-31-pi5-glmark2-dc8bd438-draw: glmark2, seven scenes on the Pi 5 after the queue check and the mipmap stamp, ms a frame (tools/cts/log/README.md, "The slice format")
+board=pi5
+set=glmark2
+commit=dc8bd438e8cdc693bb15156c517f93c1385ba6a2
+date=2026-12-31
+result=cases
+value=ms
+variant=draw
+scope=seven scenes, --off-screen 800x600, V3D 7.1 (gpu-v3d71); arm=after, two boots

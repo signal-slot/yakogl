@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-31-pi5-gltest-dc8bd438-draw: gl_test, the default case list, on the Pi 5 after the queue check and the mipmap stamp (tools/cts/log/README.md, "The slice format")
+board=pi5
+set=gltest
+commit=dc8bd438e8cdc693bb15156c517f93c1385ba6a2
+date=2026-12-31
+result=cases
+variant=draw
+scope=gl_test default case list, V3D 7.1 (gpu-v3d71); arm=after, one boot
