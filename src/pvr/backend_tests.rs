@@ -9411,6 +9411,20 @@ fn a_chain_with_small_levels_draws_the_large_ones_and_waits_for_them() {
     assert_eq!(with_platform(|p| p.waits.len()), waits, "no wait");
 }
 
+/// A tall chain is drawn up to its first 1-wide level with rows under it
+/// (32x64: level 5, 1x2), by a kick a level, and the last is waited for
+/// before the answer 2 + 4: the GL core filters levels 5 and 6.
+#[test]
+fn a_tall_chain_is_drawn_up_to_its_one_wide_levels_and_waited_for() {
+    let rig = Rig::new();
+    with_platform(|p| p.hold_completion = true);
+    let tall = mip_bind(HEAP_GENERAL_BASE + 0x2000_0000, 32, 64, 32, 7);
+    assert_eq!(generate(&tall, 7), 2 + 4);
+    assert_eq!(rig.kicks().len(), 4, "levels 1 ..= 4");
+    assert_eq!(with_platform(|p| p.waits.last().copied()), Some(4), "the chain's last kick was waited for");
+    assert_eq!(mip_counts(), (1, 0));
+}
+
 /// The chain layout the backend walks is the GL core's, size for size
 /// (`gl::texture::chain_layout_npot` with the PowerVR's flags: a packed
 /// chain, a non-power-of-two size as its power-of-two extent): the offsets
@@ -9471,10 +9485,10 @@ fn the_chain_layout_is_the_gl_cores_for_every_shape() {
 /// What stays the GL core's CPU filter, each refused before any kick and
 /// counted, the first one logged with its reason: another format, a
 /// B,G,R,A image, a cube face stack, an address outside the heap, one
-/// level, a stride that is not the layout's, and a chain whose 1-wide tail
-/// has rows under it (32x64: levels 1x2 and 1x1 at one texel a row, which
-/// the PBE, writing pixel pairs, cannot be pointed at). A 64x1 chain has no
-/// such level (its 1-high tail is wide) and is made.
+/// level, a stride that is not the layout's, and a chain whose level 1
+/// already is 1 wide with rows under it (2x128: 1x64 at one texel a row,
+/// which the PBE, writing pixel pairs, cannot be pointed at). A 64x1 chain
+/// has no such level (its 1-high tail is wide) and is made.
 #[test]
 fn chains_the_gpu_cannot_make_are_left_to_the_cpu_by_name() {
     let rig = Rig::new();
@@ -9489,7 +9503,7 @@ fn chains_the_gpu_cannot_make_are_left_to_the_cpu_by_name() {
     let outside = mip_bind(0x1000, 64, 64, 64, 7);
     let one = mip_bind(base, 64, 64, 64, 1);
     let stride = mip_bind(base, 64, 64, 66, 7);
-    let tall = mip_bind(base, 32, 64, 32, 7);
+    let narrow = mip_bind(base, 2, 128, 2, 8);
     let cases: [(&str, &GlesTextureBind, u32); 7] = [
         ("l8", &l8, 7),
         ("bgra", &bgra, 7),
@@ -9497,7 +9511,7 @@ fn chains_the_gpu_cannot_make_are_left_to_the_cpu_by_name() {
         ("outside", &outside, 7),
         ("one level", &one, 1),
         ("stride", &stride, 7),
-        ("32x64", &tall, 7),
+        ("2x128", &narrow, 8),
     ];
     for (i, (what, b, levels)) in cases.iter().enumerate() {
         assert_eq!(generate(b, *levels), 0, "{what}");

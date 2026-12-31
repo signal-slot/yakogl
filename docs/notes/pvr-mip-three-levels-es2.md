@@ -53,8 +53,9 @@ hold (`src/gl/texture.rs:4854-4861`): `t.target == GL_TEXTURE_2D`,
 `t.chain_levels >= 2`, `!t.bgra`, and no level above 0 attached to a
 framebuffer. The PowerVR then takes it in `mip_chain_gpu`
 (`src/pvr/backend.rs:7248`) unless it refuses: `format != RGBA8 || bgra`,
-not 2D, an address outside the heap (`:7260`), a level one texel wide above a
-taller tail (`:7280`, the PBE writes pixel pairs). It is registered as
+not 2D, an address outside the heap (`:7260`), a level 1 one texel wide above a
+taller tail (`:7280`, the PBE writes pixel pairs; a later such level ends a
+GPU prefix there, `MipChain::Prefix`). It is registered as
 `generate_mipmap: Some(pvr_generate_mipmap)` (`:10553`). The path is always
 all-GPU: `mip_cpu_tail` is false by default, so `mip_gpu_last` returns every
 level (`:7241-7243`) and the GL core sees `MipChain::Whole`

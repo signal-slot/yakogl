@@ -647,8 +647,9 @@ enum Path {
     Three,
     /// The backend drew it, a kick a level.
     KickALevel,
-    /// Offered to the backend, which refused it: the GL core's CPU filter.
-    Refused,
+    /// The backend drew this many levels, a kick a level, and the GL core's
+    /// CPU filter the rest.
+    Prefix(usize),
     /// Never offered to the backend: the GL core's chain.
     Core,
 }
@@ -715,7 +716,9 @@ fn chain(f: &Fmt, size: (u32, u32), hint: GLenum, three: bool, px: &[[u8; 4]]) -
     let what = format!("{} {}x{} three={three}", f.name, size.0, size.1);
     let path = match (made1 - made0, refused1 - refused0) {
         (0, 0) => Path::Core,
-        (0, 1) => Path::Refused,
+        (1, 0) if kicks.len() + 1 < levels(size.0, size.1) && kicks.iter().all(|k| rts(k) == 1) => {
+            Path::Prefix(kicks.len())
+        }
         (1, 0) if kicks.iter().any(|k| rts(k) > 1) => Path::Three,
         (1, 0) => Path::KickALevel,
         d => panic!("{what}: chains made, refused {d:?}"),
@@ -737,9 +740,9 @@ fn chain(f: &Fmt, size: (u32, u32), hint: GLenum, three: bool, px: &[[u8; 4]]) -
 /// them as RGBA8 (alpha 1; the 16-bit words widened by bit replication,
 /// src/gl/texture.rs). a8, l8 and la88 keep their own one- and two-byte
 /// formats and the GL core filters them. dEQP's `non_square` 32x64
-/// is refused at either setting: its level 5 is 1x2, one texel a row above
+/// is a prefix at either setting: its level 5 is 1x2, one texel a row above
 /// a taller tail, and the PBE writes pixel pairs (`mip_chain_gpu`); the
-/// GL core filters that chain on the CPU. 64x32's 1-wide level is its last
+/// GPU draws levels 1..=4 and the GL core filters the rest. 64x32's 1-wide level is its last
 /// (1x1), so it is drawn.
 const PINNED_PATHS: &[(&str, (u32, u32), Path, Path)] = &[
     ("a8", (64, 64), Path::Core, Path::Core),
@@ -752,19 +755,19 @@ const PINNED_PATHS: &[(&str, (u32, u32), Path, Path)] = &[
     ("la88", (32, 64), Path::Core, Path::Core),
     ("la88", (64, 32), Path::Core, Path::Core),
     ("rgb565", (64, 64), Path::KickALevel, Path::Three),
-    ("rgb565", (32, 64), Path::Refused, Path::Refused),
+    ("rgb565", (32, 64), Path::Prefix(4), Path::Prefix(4)),
     ("rgb565", (64, 32), Path::KickALevel, Path::Three),
     ("rgb888", (64, 64), Path::KickALevel, Path::Three),
-    ("rgb888", (32, 64), Path::Refused, Path::Refused),
+    ("rgb888", (32, 64), Path::Prefix(4), Path::Prefix(4)),
     ("rgb888", (64, 32), Path::KickALevel, Path::Three),
     ("rgba4444", (64, 64), Path::KickALevel, Path::Three),
-    ("rgba4444", (32, 64), Path::Refused, Path::Refused),
+    ("rgba4444", (32, 64), Path::Prefix(4), Path::Prefix(4)),
     ("rgba4444", (64, 32), Path::KickALevel, Path::Three),
     ("rgba5551", (64, 64), Path::KickALevel, Path::Three),
-    ("rgba5551", (32, 64), Path::Refused, Path::Refused),
+    ("rgba5551", (32, 64), Path::Prefix(4), Path::Prefix(4)),
     ("rgba5551", (64, 32), Path::KickALevel, Path::Three),
     ("rgba8888", (64, 64), Path::KickALevel, Path::Three),
-    ("rgba8888", (32, 64), Path::Refused, Path::Refused),
+    ("rgba8888", (32, 64), Path::Prefix(4), Path::Prefix(4)),
     ("rgba8888", (64, 32), Path::KickALevel, Path::Three),
 ];
 
@@ -803,7 +806,8 @@ fn every_generate_format_takes_its_pinned_path_with_the_level_kicks_store_words(
                 let kicks = match c.path {
                     Path::Three => groups(n).len(),
                     Path::KickALevel => n - 1,
-                    Path::Refused | Path::Core => 0,
+                    Path::Prefix(drawn) => drawn,
+                    Path::Core => 0,
                 };
                 assert_eq!(c.kicks.len(), kicks, "{what}: kicks of the chain ({n} levels)");
                 by_knob.push(c);
@@ -820,7 +824,8 @@ fn every_generate_format_takes_its_pinned_path_with_the_level_kicks_store_words(
                 on.kicks.len()
             ));
             if on.path != Path::Three {
-                assert_eq!(on.kicks, off.kicks, "{} {size:?}: the knob moved a chain it does not take", f.name);
+                let words = |c: &Chain| c.kicks.iter().map(|k| (k.size, rts(k), k.pbe)).collect::<Vec<_>>();
+                assert_eq!(words(on), words(off), "{} {size:?}: the knob moved a chain it does not take", f.name);
                 continue;
             }
             assert!(off.kicks.iter().all(|k| rts(k) == 1), "{} {size:?}: one attachment a level kick", f.name);

@@ -7,7 +7,8 @@
 //! not 1 + a multiple of 3. tests/pvr_mip_three_levels.rs covers terrain's
 //! 800x600 and 256x256 (and the note's 64x64 to 128x128); this file takes
 //! 1x1, 2x2, 4x4, 1x64, 64x1, 2x128, 128x2, 8x1, 3x5 (NPOT: ES 2.0 with
-//! GL_OES_texture_npot, which every build has, makes its chain) and 16x16.
+//! GL_OES_texture_npot, which every build has, makes its chain), 16x16, and
+//! the tall 32x64 and 720x1280.
 //!
 //! On the platform of that file (the REAL backend, host memory, every
 //! submit completes at once, the command generators stood in for), for
@@ -27,9 +28,10 @@
 //!    tests/pvr_mip_three_levels.rs does, for the renders the backend
 //!    submitted, and every level is within 1 LSB of the knob-off chain's.
 //!
-//! A chain the backend leaves to the CPU (a level one texel wide above a
-//! taller tail: the PBE writes pixel pairs) makes no kick with the knob on
-//! or off, so the GL core's CPU filter makes both chains alike.
+//! The backend draws no level one texel wide above a taller tail (the PBE
+//! writes pixel pairs): the GPU stops before it, waits for its kicks and the
+//! GL core's CPU filter makes the rest, or, when level 1 is one, makes no
+//! kick at all. Either way the knob changes nothing.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr --test pvr_mip_shapes
@@ -105,6 +107,8 @@ struct Platform {
     allocs: BTreeMap<u64, Alloc>,
     /// Submits so far: the last fence.
     fence: i64,
+    /// What a kick's completion leaves in memory ([`Lands`]).
+    lands: Option<Lands>,
     /// Completed through this fence while `hold` is set.
     completed_to: i64,
     /// Kicks complete only when waited for (a GPU still busy).
@@ -125,7 +129,28 @@ struct Platform {
     emit: [[u32; 2]; yakogl::osal::render::PVR_RENDER_EOT_MAX_RT],
 }
 
+/// The level a kick stores, landing when the kick is waited for: the
+/// allocation that holds `find`, `bytes` written `off` bytes into it.
+struct Lands {
+    fence: i64,
+    find: Vec<u8>,
+    off: usize,
+    bytes: Vec<u8>,
+}
+
 static PLATFORM: Mutex<Option<Platform>> = Mutex::new(None);
+
+/// The bytes of the one allocation that starts with `find`.
+fn storage<'a>(allocs: &'a mut BTreeMap<u64, Alloc>, find: &[u8]) -> &'a mut [u8] {
+    let mut found = allocs.values_mut().filter_map(|a| {
+        // SAFETY: the allocation's `size` bytes, borrowed with it.
+        let b = unsafe { core::slice::from_raw_parts_mut(a.mem.as_mut_ptr() as *mut u8, a.size) };
+        b.starts_with(find).then_some(b)
+    });
+    let b = found.next().expect("the texture's storage");
+    assert!(found.next().is_none(), "one allocation holds the pattern");
+    b
+}
 
 fn with_platform<R>(f: impl FnOnce(&mut Platform) -> R) -> R {
     let mut g = PLATFORM.lock().unwrap_or_else(|e| e.into_inner());
@@ -218,7 +243,12 @@ unsafe extern "C" fn p_submit(kick: *const c_void, len: usize) -> i64 {
 }
 
 unsafe extern "C" fn p_wait(fence: i64, _timeout_us: i64) -> i32 {
-    with_platform(|p| p.completed_to = p.completed_to.max(fence));
+    with_platform(|p| {
+        p.completed_to = p.completed_to.max(fence);
+        if let Some(l) = p.lands.take_if(|l| fence >= l.fence) {
+            storage(&mut p.allocs, &l.find)[l.off..l.off + l.bytes.len()].copy_from_slice(&l.bytes);
+        }
+    });
     0
 }
 
@@ -765,30 +795,41 @@ fn groups(n: usize) -> Vec<Vec<usize>> {
 
 /// One shape: its size, its GL levels, and what the backend does with it --
 /// kicks with the knob off and on, the colour attachments of each knob-on
-/// render, and whether the chain is the backend's (`true`) or the CPU's.
+/// render, and the levels above 0 the GPU draws (all, a prefix, or none: the
+/// chain is then the CPU's). A prefix is a kick a level with the knob on too.
 struct Shape {
     size: (i32, i32),
     levels: usize,
     off_kicks: usize,
     on_rts: &'static [usize],
-    gpu: bool,
+    drawn: usize,
 }
 
-/// The shapes, pinned at this commit. A level one texel wide above a
-/// taller tail is refused by the backend (2x128: level 1 is 1x64 at a pitch
-/// of 1; 3x5: laid out as 4x8, level 2 is 1x1 at a pitch of 1 with 2 rows).
+/// The shapes, pinned at this commit. The GPU stops before the first level
+/// one texel wide above a taller tail: that is level 1 for 2x128 (1x64 at a
+/// pitch of 1), so the chain is refused; 3x5 (laid out as 4x8, level 2 one
+/// texel a row with 2 rows), 32x64 and 720x1280 are drawn up to it.
 const SHAPES: &[Shape] = &[
-    Shape { size: (1, 1), levels: 1, off_kicks: 0, on_rts: &[], gpu: false },
-    Shape { size: (2, 2), levels: 2, off_kicks: 1, on_rts: &[1], gpu: true },
-    Shape { size: (4, 4), levels: 3, off_kicks: 2, on_rts: &[1, 1], gpu: true },
-    Shape { size: (1, 64), levels: 7, off_kicks: 6, on_rts: &[1, 3, 2], gpu: true },
-    Shape { size: (64, 1), levels: 7, off_kicks: 6, on_rts: &[1, 3, 2], gpu: true },
-    Shape { size: (2, 128), levels: 8, off_kicks: 0, on_rts: &[], gpu: false },
-    Shape { size: (128, 2), levels: 8, off_kicks: 7, on_rts: &[1, 3, 3], gpu: true },
-    Shape { size: (8, 1), levels: 4, off_kicks: 3, on_rts: &[1, 2], gpu: true },
-    Shape { size: (3, 5), levels: 3, off_kicks: 0, on_rts: &[], gpu: false },
-    Shape { size: (16, 16), levels: 5, off_kicks: 4, on_rts: &[1, 3], gpu: true },
+    Shape { size: (1, 1), levels: 1, off_kicks: 0, on_rts: &[], drawn: 0 },
+    Shape { size: (2, 2), levels: 2, off_kicks: 1, on_rts: &[1], drawn: 1 },
+    Shape { size: (4, 4), levels: 3, off_kicks: 2, on_rts: &[1, 1], drawn: 2 },
+    Shape { size: (1, 64), levels: 7, off_kicks: 6, on_rts: &[1, 3, 2], drawn: 6 },
+    Shape { size: (64, 1), levels: 7, off_kicks: 6, on_rts: &[1, 3, 2], drawn: 6 },
+    Shape { size: (2, 128), levels: 8, off_kicks: 0, on_rts: &[], drawn: 0 },
+    Shape { size: (128, 2), levels: 8, off_kicks: 7, on_rts: &[1, 3, 3], drawn: 7 },
+    Shape { size: (8, 1), levels: 4, off_kicks: 3, on_rts: &[1, 2], drawn: 3 },
+    Shape { size: (3, 5), levels: 3, off_kicks: 1, on_rts: &[1], drawn: 1 },
+    Shape { size: (16, 16), levels: 5, off_kicks: 4, on_rts: &[1, 3], drawn: 4 },
+    Shape { size: (32, 64), levels: 7, off_kicks: 4, on_rts: &[1, 1, 1, 1], drawn: 4 },
+    Shape { size: (720, 1280), levels: 11, off_kicks: 9, on_rts: &[1, 1, 1, 1, 1, 1, 1, 1, 1], drawn: 9 },
 ];
+
+impl Shape {
+    /// The GPU draws every level above 0.
+    fn whole(&self) -> bool {
+        self.drawn > 0 && self.drawn + 1 == self.levels
+    }
+}
 
 /// The GL extent of level `l` of a `w` x `h` chain.
 fn side(size: (i32, i32), l: usize) -> (u32, u32) {
@@ -823,20 +864,18 @@ fn every_degenerate_shape_stores_each_level_as_its_level_kick() {
             on.refused
         );
         assert_eq!((off.error, on.error), (GL_NO_ERROR, GL_NO_ERROR), "{what}: {:?}", logs());
-        let gpu = u32::from(s.gpu);
-        let cpu = u32::from(!s.gpu && s.levels > 1);
+        let gpu = u32::from(s.drawn > 0);
+        let cpu = u32::from(s.drawn == 0 && s.levels > 1);
         assert_eq!((off.made, off.refused), (gpu, cpu), "{what}, knob off: chains made / refused");
         assert_eq!((on.made, on.refused), (gpu, cpu), "{what}, knob on: chains made / refused");
         assert_eq!(off.kicks.len(), s.off_kicks, "{what}: kicks with the knob off");
-        if s.gpu {
-            assert_eq!(s.off_kicks, s.levels - 1, "{what}: a kick a level");
-        }
+        assert_eq!(s.off_kicks, s.drawn, "{what}: a kick a drawn level");
         let on_rts: Vec<usize> = on.kicks.iter().map(rts).collect();
         assert_eq!(on_rts, s.on_rts, "{what}: the colour attachments of each knob-on render");
-        if !s.gpu {
+        if s.drawn == 0 {
             continue;
         }
-        let g = groups(s.levels);
+        let g = if s.whole() { groups(s.levels) } else { (1..=s.drawn).map(|l| vec![l]).collect() };
         assert_eq!(g.iter().map(Vec::len).collect::<Vec<_>>(), s.on_rts, "{what}: the renders are the groups");
         /* every kick declares level 1's size (the hardware render target set
          * of the chain) and the knob-off kicks store one level each */
@@ -884,6 +923,63 @@ fn the_knob_is_read_at_each_chain_of_every_shape() {
         assert_eq!(sizes(&a), sizes(&c), "{}x{}: knob off, before and after a knob-on chain", s.size.0, s.size.1);
         assert_eq!(sizes(&b), sizes(&d), "{}x{}: knob on, twice", s.size.0, s.size.1);
     }
+}
+
+/// A tall chain's CPU levels are filtered from the last GPU level as its
+/// kick leaves it: 32x64 draws levels 1..=4 (2x4), and level 4's texels are
+/// there only once its kick has been waited for. Levels 5 (1x2) and 6 are
+/// their averages, not those of level 0, as a chain the CPU made whole has.
+#[test]
+fn the_cpu_starts_from_the_last_gpu_level_after_its_kick() {
+    let _g = rig();
+    let level0: Vec<u8> = [0x11, 0x22, 0x33, 0x44].repeat(32 * 64);
+    /* the packed chain's offsets in texels: levels 0..=3 hold 2720, level 4
+     * (2x4) is followed by level 5 (1x2) at 2728 and level 6 at 2730 */
+    let (l4, l5, l6) = (2720 * 4, 2728 * 4, 2730 * 4);
+    let mut drawn = vec![100u8; 2 * 2 * 4];
+    drawn.extend([200u8; 2 * 2 * 4]);
+    let mut tex = 0;
+    // SAFETY: room for one name; `level0` holds the level.
+    unsafe {
+        glGenTextures(1, &mut tex);
+        glBindTexture(GL_TEXTURE_2D, tex);
+        glTexImage2D(
+            GL_TEXTURE_2D,
+            0,
+            GL_RGBA as GLint,
+            32,
+            64,
+            0,
+            GL_RGBA,
+            GL_UNSIGNED_BYTE,
+            level0.as_ptr() as *const c_void,
+        );
+        glFlush();
+    }
+    let (first, waited) = with_platform(|p| {
+        p.hold = true;
+        p.completed_to = p.fence;
+        p.lands = Some(Lands { fence: p.fence + 4, find: level0.clone(), off: l4, bytes: drawn });
+        (p.fence + 1, p.completed_to)
+    });
+    // SAFETY: a plain GL call on the bound texture.
+    unsafe { glGenerateMipmap(GL_TEXTURE_2D) };
+    let (last, completed, landed, levels) = with_platform(|p| {
+        p.hold = false;
+        let landed = p.lands.take().is_none();
+        let b = storage(&mut p.allocs, &level0);
+        (p.fence, p.completed_to, landed, (b[l5..l5 + 8].to_vec(), b[l6..l6 + 4].to_vec()))
+    });
+    // SAFETY: plain GL calls on a name this test made.
+    unsafe {
+        assert_eq!(glGetError(), GL_NO_ERROR, "{:?}", logs());
+        glBindTexture(GL_TEXTURE_2D, 0);
+        glDeleteTextures(1, &tex);
+    }
+    assert_eq!(last, first + 3, "four level kicks");
+    assert!(waited < first && completed == last && landed, "the last kick was waited for: {completed} of {last}");
+    assert_eq!(levels.0, [[100u8; 4], [200; 4]].concat(), "level 5 from level 4 as the GPU left it");
+    assert_eq!(levels.1, [150u8; 4], "level 6 from level 5");
 }
 
 /* ---- the level contents ------------------------------------------------------- */
@@ -1062,7 +1158,7 @@ mod levels {
         let a = Arena::new(&mut buf);
         let lowered = compile_to_ir(&a, Stage::Fragment, MIPGEN3).unwrap_or_else(|e| panic!("{}: {}", e.line, e.msg));
         let m = &lowered.module;
-        for s in SHAPES.iter().filter(|s| s.gpu) {
+        for s in SHAPES.iter().filter(|s| s.whole()) {
             let n = s.levels;
             /* the renders as the backend submits them: their attachments */
             let on_rts: Vec<usize> = chain(s.size, true).kicks.iter().map(rts).collect();
