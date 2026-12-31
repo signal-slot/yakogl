@@ -10,7 +10,7 @@
 #
 #   tools/cts/pr-session.sh <name> --knob off|on [--cap-pages N] [--one-in-flight]
 #                           [--cases 'list'] [--glmark2] [--allow-local] [--dry-run]
-#   tools/cts/pr-session.sh <name> --leg 217-off|217-on|217-control|217-bgnd0-on|217-bgndA-on|217-bgndB-on|217-bgndC-on|217-bgndD-on [--allow-local] [--dry-run]
+#   tools/cts/pr-session.sh <name> --leg 217-off|217-on|217-control|217-bgnd0-on|217-bgndA-on|217-bgndB-on|217-bgndC-on|217-bgndD-on|270-abd-on|270-c-on [--allow-local] [--dry-run]
 #
 # <name>         names the session: results go to the slice
 #                tools/cts/log/<YYYY-MM-DD>-am62p-gltest-<sha8>-pr-<name>/
@@ -56,6 +56,16 @@
 #                fragment's cap, no-reserve and the placement. Give each leg its own <name> (the log
 #                directory ends in -pr-<name>, and pr-c2-check.sh scans
 #                *-pr-*).
+#                The variant legs (gl_test case 271, prvariants; the legs keep
+#                the number 270 of the plan that named them, before the case
+#                was renumbered when it landed): 270-abd-on runs arms "abd" and
+#                270-c-on arm "c" alone (4 samples at 704x704, MSAA FBOs on), in
+#                a boot of its own. Both are knob on, cap 512, case 271, built
+#                with gl_test-270-abd-on.conf (-c-on.conf) and judged
+#                `pr-verdict.py --expect pr --arms abd` (`--arms c`): each arm
+#                of the leg must PASS. The image's .config is checked for the
+#                fragment's arms, size and MSAA FBO lines. --leg, its refusals
+#                and its exit status are as for the case-217 legs, with case 271.
 # --allow-local  build a HEAD that is not on origin/main (the log says so);
 #                without it the session refuses
 # --dry-run      print the build and run commands, build and run nothing; the
@@ -84,7 +94,7 @@ REPO=$(cd "$HERE/../.." && pwd)
 die() { echo "pr-session.sh: $1" >&2; exit "${2:-2}"; }
 usage() {
     echo "usage: tools/cts/pr-session.sh <name> --knob off|on [--cap-pages N] [--one-in-flight] [--cases 'list'] [--glmark2] [--allow-local] [--dry-run]
-       tools/cts/pr-session.sh <name> --leg 217-off|217-on|217-control|217-bgnd0-on|217-bgndA-on|217-bgndB-on|217-bgndC-on|217-bgndD-on [--allow-local] [--dry-run]" >&2
+       tools/cts/pr-session.sh <name> --leg 217-off|217-on|217-control|217-bgnd0-on|217-bgndA-on|217-bgndB-on|217-bgndC-on|217-bgndD-on|270-abd-on|270-c-on [--allow-local] [--dry-run]" >&2
     exit 2
 }
 
@@ -191,6 +201,8 @@ done
 FRAG=
 PLACE=
 FLEG=
+LCASE=
+LARMS=
 if [ -n "$LEG" ]; then
     case "$LEG" in
     217-off) LKNOB=off ;;
@@ -200,14 +212,17 @@ if [ -n "$LEG" ]; then
     217-bgndB-on) LKNOB=on PLACE=2 ;;
     217-bgndC-on) LKNOB=on PLACE=3 ;;
     217-bgndD-on) LKNOB=on PLACE=4 ;;
-    *) die "--leg takes 217-off, 217-on, 217-control, 217-bgnd0-on, 217-bgndA-on, 217-bgndB-on, 217-bgndC-on or 217-bgndD-on, not '$LEG'" ;;
+    270-abd-on) LKNOB=on LCASE=271 LARMS=abd ;;
+    270-c-on) LKNOB=on LCASE=271 LARMS=c ;;
+    *) die "--leg takes 217-off, 217-on, 217-control, 217-bgnd0-on, 217-bgndA-on, 217-bgndB-on, 217-bgndC-on, 217-bgndD-on, 270-abd-on or 270-c-on, not '$LEG'" ;;
     esac
+    LCASE=${LCASE:-217}
     FLEG=$LEG
     [ "$LEG" != 217-control ] || FLEG=217-on
     [ -z "$KNOB" ] || [ "$KNOB" = "$LKNOB" ] || die "--leg $LEG is knob $LKNOB; --knob $KNOB disagrees"
-    [ "$CASES_SET" = 0 ] || die "--leg $LEG runs case 217 only; drop --cases"
+    [ "$CASES_SET" = 0 ] || die "--leg $LEG runs case $LCASE only; drop --cases"
     [ "$GLM" = 0 ] && [ "$ONE" = 0 ] || die "--leg $LEG is a gl_test leg; drop --glmark2/--one-in-flight"
-    KNOB=$LKNOB CASES=217
+    KNOB=$LKNOB CASES=$LCASE
     FRAG=${PR_CONFIGS_DIR:-$HERE/pr-configs}/gl_test-$FLEG.conf
     # the fragment is the only source of the leg's cap (it must state it) and
     # no-reserve (an absent line is Kconfig's default: reserve on)
@@ -302,7 +317,8 @@ echo "pr-session.sh: $ONMAIN"
 # the verdict's arguments: a leg names its case and what it expects
 PVEXP=()
 [ -z "$LEG" ] || { PVEXP=(--expect pr); [ "$KNOB" = on ] || PVEXP=(--expect stop); }
-pv_cmd() { echo "python3 tools/cts/pr-verdict.py ${PVEXP[*]} $1 ${LEG:+217}"; }
+[ -z "$LARMS" ] || PVEXP+=(--arms "$LARMS")
+pv_cmd() { echo "python3 tools/cts/pr-verdict.py ${PVEXP[*]} $1 $LCASE"; }
 echo "pr-session.sh: session $NAME at $H8, knob $KNOB, cap $CAP, cases $CASES, glmark2 $GLM, one-in-flight $ONE"
 if [ "$DRY" = 1 ]; then
     echo "pr-session.sh: dry run: nothing is built or run"
@@ -359,6 +375,9 @@ for i in "${!LABELS[@]}"; do
     CHK=("CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER=$KCFG" "CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES=$CAP")
     [ -z "$LEG" ] || CHK+=("CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_NO_RESERVE=$FRAGNORES")
     [ -z "$PLACE" ] || CHK+=("CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT=$PLACE")
+    if [ -n "$LARMS" ]; then
+        mapfile -t -O "${#CHK[@]}" CHK < <(grep -E '^CONFIG_(GL_TEST_PRVARIANTS_[A-Z_]+|YAKOGL_MSAA_FBO)=' "$FRAG")
+    fi
     for kv in "${CHK[@]}"; do
         want=$kv
         [ "${kv##*=}" != n ] || want="# ${kv%=n} is not set"
@@ -384,9 +403,9 @@ PV=
 if [ -f tools/cts/pr-verdict.py ]; then
     for l in "${LABELS[@]}"; do
         [ -f "$OUT/$l.log" ] || continue
-        PV+="### $l"$'\n'"$(python3 -I tools/cts/pr-verdict.py "${PVEXP[@]}" "$OUT/$l.log" ${LEG:+217} 2>&1)"$'\n'
+        PV+="### $l"$'\n'"$(python3 -I tools/cts/pr-verdict.py "${PVEXP[@]}" "$OUT/$l.log" $LCASE 2>&1)"$'\n'
         # a leg's exit status is the verdict's
-        if [ -n "$LEG" ]; then python3 -I tools/cts/pr-verdict.py "${PVEXP[@]}" "$OUT/$l.log" 217 > /dev/null 2>&1 || rc=1; fi
+        if [ -n "$LEG" ]; then python3 -I tools/cts/pr-verdict.py "${PVEXP[@]}" "$OUT/$l.log" "$LCASE" > /dev/null 2>&1 || rc=1; fi
     done
 else
     PV="tools/cts/pr-verdict.py is absent: no partial-render verdict lines"$'\n'

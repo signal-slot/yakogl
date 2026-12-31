@@ -8,13 +8,14 @@ The AM62P partial-render sessions (issue #2; docs/notes/pvr-render-pool.md,
 `OVERLAY` array and `--one-in-flight`). These fragments hold the same
 settings as committed files, so that a person can rebuild exactly what a
 record used with `-DEXTRA_CONF_FILE=<fragment>`. `selftest.sh` here checks
-that every symbol a fragment sets is declared in `driver/zephyr/Kconfig`,
+that every symbol a fragment sets is declared in `driver/zephyr/Kconfig`, `zephyr/Kconfig`,
 `driver/samples/zephyr/glmark2/Kconfig` or
 `driver/samples/zephyr/gl_test/Kconfig`, and that the values agree with what
 `pr-session.sh --dry-run` prints for the matching options.
 `pr-session.sh --leg 217-off|217-on` builds the `gl_test-217-off/on` pair
 from these fragments (`-DEXTRA_CONF_FILE`), and `selftest.sh` checks the leg
-names exactly these files.
+names exactly these files. `--leg 270-abd-on|270-c-on` does the same with
+the `gl_test-270-*` fragments (gl_test case 271).
 
 | fragment | sample | what it is for | record it reproduces |
 |---|---|---|---|
@@ -29,6 +30,8 @@ names exactly these files.
 | `gl_test-217-bgndB-on.conf` | gl_test | the placement probe B: the same with `CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT=2`, dwords 62..67 | `tools/cts/log/2026-12-29-am62p-gltest-951d4314-pr-217` (as probe A, placement 2) |
 | `gl_test-217-bgndC-on.conf` | gl_test | the placement probe C, a diagnostic only: the same with `CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT=3`, the scratch load program in the final 3D's own background slot (dwords 70..75); the 3D_PR keeps the clear there. A kick without a partial render would load stale scratch contents | `tools/cts/log/2026-12-30-am62p-gltest-08ae0984-pr-217` (`pr-session.sh <name> --leg 217-bgndC-on`) |
 | `gl_test-217-bgndD-on.conf` | gl_test | the placement probe D: the same with `CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT=4`, the two background triples swapped in both commands (`pds_bgnd` at 64..69, `pds_pr_bgnd` at 70..75), which is also the option's default | `tools/cts/log/2026-12-30-am62p-gltest-08ae0984-pr-217` (`pr-session.sh <name> --leg 217-bgndD-on`) |
+| `gl_test-270-abd-on.conf` | gl_test | case 271 (prvariants), arms `abd`, the knob on, cap 512, the default layers, judged `pr-verdict.py --expect pr --arms abd` | none yet (`pr-session.sh <name> --leg 270-abd-on`) |
+| `gl_test-270-c-on.conf` | gl_test | case 271, arm `c` alone at 704x704 (`CONFIG_YAKOGL_MSAA_FBO=y`), otherwise the same, `--arms c`; its own boot, because the back end keeps each arm's scratch until reboot | none yet (`pr-session.sh <name> --leg 270-c-on`) |
 | `glmark2-d320c8a5-off.conf` | glmark2 | d320c8a5's configuration (one kick in flight), the knob off: the stop of 2026-10-04 | image d320c8a5, docs/notes/pvr-render-pool.md "The one-kick-in-flight run: d320c8a5" (`pr-session.sh <name> --knob off --glmark2 --one-in-flight`) |
 | `glmark2-d320c8a5-on.conf` | glmark2 | d320c8a5's configuration, the knob on: the refused grow must complete, partial renders >= 1, no stop | the note's "first board measurement" step 2 (`pr-session.sh <name> --knob on --glmark2 --one-in-flight`) |
 
@@ -69,6 +72,12 @@ place the words (`gpu::pvr::render::pr_bgnd_dw`). `pr-session.sh` has no option 
 it, so `selftest.sh` accepts the placement and no-reserve lines only in the
 probes, and checks that each differs from `gl_test-217-on.conf` in the
 no-reserve and that one placement line.
+
+The two `gl_test-270-*` fragments are case 271's: the case was numbered 270
+when the legs were planned and 270 is now `uniinplace`, so the leg and
+fragment names say 270 and `CONFIG_GL_TEST_CASES` says 271. Their arms, size,
+MSAA FBO and cap lines have no `pr-session.sh` option; `selftest.sh` pins
+them and accepts them only there.
 
 ## Building with a fragment
 

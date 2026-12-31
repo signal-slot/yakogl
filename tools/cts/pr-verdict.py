@@ -5,7 +5,7 @@
 # gate-row: run: no_board_env python3 -I tools/cts/pr-verdict.py --selftest
 """pr-verdict.py - the partial-render verdict lines from an AM62P serial log.
 
-    python3 -I tools/cts/pr-verdict.py [--expect pr|stop|none] LOG CASE [CASE...]
+    python3 -I tools/cts/pr-verdict.py [--expect pr|stop|none] [--arms LETTERS] LOG CASE [CASE...]
     python3 -I tools/cts/pr-verdict.py --selftest
 
 CASE is a gl_test case name (refusehang) or number (175); the forced-PR case
@@ -44,6 +44,16 @@ the wait fails as 'at-maximum wait: firmware did not render partially
 (fallback: run C config, see docs/notes/pvr-pr-atmax.md)'. The same line in a
 --expect stop (knob-off) log fails as 'knob-off image printed the knob-on
 wait line'.
+
+Case prvariants (271) is judged by arm under --expect pr: every selected arm
+needs its own 'gl_test: prvariants: arm X (...): PASS' line with at least one
+partial render (arm d: two) and no GPU recovery. NOT EXERCISED, NOT SUPPORTED,
+'not run', any FAIL word and a missing line fail the run, named by arm:
+
+    pr-verdict: arm a PASS layers=1220 partial_renders=1 recoveries=0
+
+The selected arms are --arms (the leg's; the case's 'selected arms passed' line
+must then name the same ones), else those of that line, else abcd.
 
 The figures are the run's: the last 'render freelists' lines of the log (the
 run-end report). A log with several runs should be cut first.
@@ -85,6 +95,16 @@ FPR_RE = re.compile(
 # left: got G want W (of 255)' - gl_test.c, case_forcedpr(): the depth read-back differs.
 DEPTH_RE = re.compile(r"gl_test: forcedpr: \d+ of \d+ depth samples differ; first at window pixel "
                       r"\(\d+,\d+\) from the top left: got \d+ want \d+ \(of 255\)")
+# 'gl_test: prvariants: arm A (TARGET): VERDICT: ...' - gl_test.c, prv_run_arm() and
+# case_prvariants(): the arm's verdict line. VERDICT is PASS, NOT EXERCISED, FAIL stopped, FAIL
+# fence timeout, FAIL GPU recovery, FAIL GL error or FAIL pixels, followed by the counts below;
+# or NOT SUPPORTED / not run, followed by a reason.
+ARM_RE = re.compile(r"gl_test: prvariants: arm ([a-z]) \([^)]*\): "
+                    r"(PASS|NOT EXERCISED|NOT SUPPORTED|not run|FAIL[^:]*): (.*)")
+ARM_COUNTS_RE = re.compile(r"(\d+) layers \(\d+ steps?\): .*partial renders (\d+) \(want \d+ or more\), "
+                           r"GPU recoveries (\d+)")
+# 'gl_test: prvariants: P of S selected arms passed (arms "abcd")' - case_prvariants()
+ARMS_TOTAL_RE = re.compile(r'gl_test: prvariants: \d+ of \d+ selected arms passed \(arms "([a-z]*)"\)')
 # The cause numbers are board::record GPU_STOP_* (driver/rust/src/board/record.rs).
 STOP_CAUSES = (
     ("the parameter manager out of memory with its freelist at the maximum", 2),
@@ -101,7 +121,7 @@ def parse(text):
     """The log's facts: case verdicts, run-end figures, stop cause."""
     f = {"cases": {}, "pr": None, "oom": None, "hwr": None, "grow": None, "stop": None,
          "hwr_counter": None,
-         "atmax": False, "fpr": None}
+         "atmax": False, "fpr": None, "arms": {}, "selected": None}
     for line in text.splitlines():
         m = CASE_RE.search(line)
         if m:
@@ -110,6 +130,18 @@ def parse(text):
         if m:  # the last summary is the run's
             f["fpr"] = {"outcome": m.group(1), "layers": int(m.group(2)), "steps": int(m.group(3)),
                         "pr": int(m.group(9)), "hwr": int(m.group(10))}
+        m = ARM_RE.search(line)
+        if m:  # the last line of an arm is the run's
+            n = ARM_COUNTS_RE.match(m.group(3))
+            if n:
+                f["arms"][m.group(1)] = (m.group(2), tuple(int(x) for x in n.groups()))
+            elif m.group(2) in ("NOT SUPPORTED", "not run"):
+                f["arms"][m.group(1)] = (m.group(2), None)
+            else:  # a verdict cut off before its counts is no verdict
+                f["arms"].pop(m.group(1), None)
+        m = ARMS_TOTAL_RE.search(line)
+        if m:
+            f["selected"] = m.group(1)
         if ATMAX_RE.search(line):
             f["atmax"] = True
         m = GROW_RE.search(line)
@@ -158,12 +190,43 @@ BAD_SIZE_RE = re.compile(r"stall: .*bad cmd_size=")
 PIXELS_RE = re.compile(r"gl_test: \w+: \d+ of \d+ pixels differ")
 
 
-def classify(text, f, cases):
+def arm_verdicts(f, arms):
+    """(lines, failure reasons) of case prvariants' arms; arms as --arms, or None."""
+    lines, bad = [], []
+    ran = f["selected"]
+    if arms and ran is not None and set(ran) != set(arms):
+        bad.append('image ran arms "%s", want "%s"' % (ran, arms))
+    for a in sorted(set(arms or ran or "abcd")):
+        verdict_, counts = f["arms"].get(a, ("MISSING", None))
+        line = "pr-verdict: arm %s %s" % (a, verdict_)
+        if counts:
+            line += " layers=%d partial_renders=%d recoveries=%d" % counts
+        lines.append(line)
+        want = 2 if a == "d" else 1
+        if verdict_ == "MISSING":
+            bad.append("arm %s is MISSING" % a)
+        elif verdict_ != "PASS":
+            bad.append("arm %s %s" % (a, verdict_))
+        elif counts[1] < want:
+            bad.append("arm %s partial renders %d (want >= %d)" % (a, counts[1], want))
+        elif counts[2] != 0:
+            bad.append("arm %s GPU recoveries %d (want 0)" % (a, counts[2]))
+    return lines, bad
+
+
+def has_arms(cases):
+    return "271" in cases or "prvariants" in cases
+
+
+def classify(text, f, cases, arms=None):
     """(class number, mode words) of the first matching row of the table."""
     lines = text.splitlines()
     done = all(f["cases"].get(c) == "PASS" for c in cases)
+    if has_arms(cases):
+        done = done and not arm_verdicts(f, arms)[1]
     differs = any(PIXELS_RE.search(ln) or DEPTH_RE.search(ln) for ln in lines)
     differs = differs or (f["fpr"] is not None and f["fpr"]["outcome"] in ("FAIL pixels", "FAIL depth"))
+    differs = differs or (has_arms(cases) and any(v == "FAIL pixels" for v, _ in f["arms"].values()))
     if done and f["pr"] and f["pr"] >= 1 and f["hwr"] == 0 and not differs and f["stop"] is None:
         return 1, "success"
     if f["pr"] is not None and differs and f["hwr"] == 0:
@@ -198,7 +261,7 @@ def fmt(v):
     return "?" if v is None else str(v)
 
 
-def verdict(text, cases, expect):
+def verdict(text, cases, expect, arms=None):
     """(lines, failure reasons) for a log."""
     f = parse(text)
     stop = "no" if f["stop"] is None else "cause%d" % f["stop"]
@@ -222,6 +285,11 @@ def verdict(text, cases, expect):
                 bad.append("forcedpr partial renders %d (want >= 1)" % q["pr"])
             elif q["hwr"] != 0:
                 bad.append("forcedpr GPU recoveries %d (want 0)" % q["hwr"])
+    if has_arms(cases):
+        arm_lines, arm_bad = arm_verdicts(f, arms)
+        lines += arm_lines
+        if expect == "pr":
+            bad += arm_bad
     if f["grow"] is not None:
         lines.append("pr-verdict: grow requests %d served %d unserved %d" % f["grow"])
     else:
@@ -264,12 +332,12 @@ def verdict(text, cases, expect):
     if expect == "stop" and f["atmax"]:
         bad.append("knob-off image printed the knob-on wait line")
     if bad or expect == "pr":
-        lines.append("pr-verdict: class %d %s" % classify(text, f, cases))
+        lines.append("pr-verdict: class %d %s" % classify(text, f, cases, arms))
     return lines, bad
 
 
-def run(text, cases, expect):
-    lines, bad = verdict(text, cases, expect)
+def run(text, cases, expect, arms=None):
+    lines, bad = verdict(text, cases, expect, arms)
     for ln in lines:
         print(ln)
     print("pr-verdict: OK" if not bad else "pr-verdict: FAIL " + "; ".join(bad))
@@ -358,6 +426,67 @@ FPR_PIXELS = ("gl_test: forcedpr: 5 of 65536 pixels differ; first at (0,0) from 
               "got 0x00000000 want 0xff0000ff\n")
 
 
+def arm_line(a, outcome="PASS", pr=None, hwr=0, what="RGBA8 800x600 x1"):
+    """An arm's verdict line, in gl_test.c's prv_run_arm()/case_prvariants() format."""
+    head = "gl_test: prvariants: arm %s (%s): %s: " % (a, what, outcome)
+    if outcome == "NOT SUPPORTED":
+        return head + "GL_MAX_SAMPLES is below 4: build with CONFIG_YAKOGL_MSAA_FBO\n"
+    if outcome == "not run":
+        return head + "an arm before it ended in a stop, a fence timeout or a GPU recovery\n"
+    want = 2 if a == "d" else 1
+    return head + ("1220 layers (1 step): requests 0 (served 0, refused 0), notices 1, stop 0, "
+                   "partial renders %d (want %d or more), GPU recoveries %d\n"
+                   % (want if pr is None else pr, want, hwr))
+
+
+def arms_log(arms="abcd", replace=None):
+    """A case 271 run of arms; replace maps an arm to its line ('' drops it)."""
+    replace = replace or {}
+    out = "".join(replace.get(a, arm_line(a)) for a in arms)
+    ok = all(a not in replace for a in arms)
+    out += 'gl_test: prvariants: %d of %d selected arms passed (arms "%s")\n' % (
+        len(arms) - sum(a in replace for a in arms), len(arms), arms)
+    out += "gl_test: case 271 prvariants: %s\n" % ("PASS" if ok else "FAIL")
+    return out + GROW_LINE + STATS_LINE.replace("partial renders 1", "partial renders 5")
+
+
+ARM_PIXELS = ("gl_test: prvariants: arm a: 3 of 480000 pixels differ; first at (1,2) from the bottom left: "
+              "got 0x00000000 want 0xff0000ff\n")
+
+
+def arm_tests():
+    """(name, log, --arms, wanted exit, wanted words)."""
+    d1 = arm_line("d", pr=1)
+    # the case line says PASS in the next logs: the arm lines alone must fail them
+    passing = lambda log: log.replace("case 271 prvariants: FAIL", "case 271 prvariants: PASS")
+    return [
+        ("all arms pass", arms_log(), None, 0, "pr-verdict: OK"),
+        ("all arms pass, line per arm", arms_log(), None, 0,
+         "pr-verdict: arm d PASS layers=1220 partial_renders=2 recoveries=0"),
+        ("legs' arms abd", arms_log("abd"), "abd", 0, "pr-verdict: OK"),
+        ("legs' arm c", arms_log("c"), "c", 0, "pr-verdict: OK"),
+        ("NOT EXERCISED", passing(arms_log(replace={"c": arm_line("c", "NOT EXERCISED", pr=0)})), None, 1,
+         "FAIL arm c NOT EXERCISED"),
+        ("NOT SUPPORTED", passing(arms_log(replace={"c": arm_line("c", "NOT SUPPORTED")})), None, 1,
+         "FAIL arm c NOT SUPPORTED"),
+        ("not run", passing(arms_log(replace={"b": arm_line("b", "not run")})), None, 1, "FAIL arm b not run"),
+        ("missing arm", passing(arms_log(replace={"b": ""})), None, 1, "FAIL arm b is MISSING"),
+        ("missing arm of the leg's", arms_log("ab"), "abd", 1, "arm d is MISSING"),
+        ("image ran other arms", arms_log("abcd"), "abd", 1, 'image ran arms "abcd", want "abd"'),
+        ("no total line, no --arms", "gl_test: case 271 prvariants: PASS\n" + arm_line("a") + GROW_LINE
+         + STATS_LINE, None, 1, "arm d is MISSING"),
+        ("verdict line cut off", passing(arms_log(replace={"a": arm_line("a")[:80] + "\n"})), None, 1,
+         "arm a is MISSING"),
+        ("arm d, one partial render", passing(arms_log(replace={"d": d1})), None, 1,
+         "FAIL arm d partial renders 1 (want >= 2)"),
+        ("arm with a recovery", passing(arms_log(replace={"a": arm_line("a", hwr=1)})), None, 1,
+         "arm a GPU recoveries 1 (want 0)"),
+        ("FAIL pixels is class 2", ARM_PIXELS + arms_log(replace={"a": arm_line("a", "FAIL pixels")}), None, 1,
+         "class 2 F8 corrupt frame"),
+    ] + [(w, passing(arms_log(replace={"a": arm_line("a", w)})), None, 1, "FAIL arm a " + w)
+         for w in ("FAIL stopped", "FAIL fence timeout", "FAIL GPU recovery", "FAIL GL error", "FAIL pixels")]
+
+
 def selftest():
     cases = [
         ("recoveries 0 is required for class 1", LOG_HWR, ["refusehang"], "pr", 1, "class 0"),
@@ -425,9 +554,11 @@ def selftest():
     ]
     cases += [("log for " + n, t, ["refusehang"], "pr", 0 if w.startswith("class 1 ") else 1, w)
               for n, t, w in class_tests()]
+    cases = [c + (None,) for c in cases]
+    cases += [("271: " + n, t, ["271"], "pr", rc, w, arms) for n, t, arms, rc, w in arm_tests()]
     failed = 0
-    for name, text, cs, expect, want_rc, want in cases:
-        lines, bad = verdict(text, cs, expect)
+    for name, text, cs, expect, want_rc, want, arms in cases:
+        lines, bad = verdict(text, cs, expect, arms)
         out = "\n".join(lines + ["pr-verdict: " + ("OK" if not bad else "FAIL " + "; ".join(bad))])
         rc = 1 if bad else 0
         if rc == want_rc and want in out:
@@ -444,9 +575,15 @@ def main(argv):
     args = argv[1:]
     if args == ["--selftest"]:
         return selftest()
-    if len(args) >= 2 and args[0] == "--expect":
-        expect, args = args[1], args[2:]
-    if expect not in ("pr", "stop", "none") or len(args) < 2:
+    arms = None
+    while len(args) >= 2 and args[0] in ("--expect", "--arms"):
+        if args[0] == "--expect":
+            expect = args[1]
+        else:
+            arms = args[1]
+        args = args[2:]
+    if (expect not in ("pr", "stop", "none") or len(args) < 2
+            or (arms is not None and not re.fullmatch("[a-z]+", arms))):
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
     try:
@@ -455,7 +592,7 @@ def main(argv):
     except OSError as e:
         print("pr-verdict: %s" % e, file=sys.stderr)
         return 2
-    return run(text, args[1:], expect)
+    return run(text, args[1:], expect, arms)
 
 
 if __name__ == "__main__":
