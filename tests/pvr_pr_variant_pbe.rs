@@ -44,6 +44,7 @@ use std::sync::{Mutex, MutexGuard, Once};
 
 use yakogl::gl::consts::*;
 use yakogl::gl::context::{self, GlContext};
+use yakogl::gl::es3::{glClearBufferiv, glClearBufferuiv};
 use yakogl::gl::framebuffer::*;
 use yakogl::gl::program::*;
 use yakogl::gl::state::*;
@@ -634,6 +635,31 @@ fn clear_all() -> Frame {
     })
 }
 
+/// Is `f` an integer colour format, and a signed one?
+fn integer_format(f: GLenum) -> Option<bool> {
+    match f {
+        GL_R32UI | GL_RG32UI | GL_RGBA16UI | GL_RGBA32UI => Some(false),
+        GL_R32I | GL_RG32I | GL_RGBA16I | GL_RGBA32I => Some(true),
+        _ => None,
+    }
+}
+
+/// [`clear_all`] for a frame whose draw buffer `i` is an integer one:
+/// glClear leaves such a buffer undefined, glClearBuffer{ui,i}v clears it.
+fn clear_integer(i: GLint, signed: bool) -> Frame {
+    frame_of(|| {
+        // SAFETY: plain GL calls; four values each.
+        unsafe {
+            if signed {
+                glClearBufferiv(GL_COLOR, i, [-1, 2, -3, 4].as_ptr());
+            } else {
+                glClearBufferuiv(GL_COLOR, i, [1, 2, 3, 4].as_ptr());
+            }
+            assert_eq!(glGetError(), GL_NO_ERROR);
+        }
+    })
+}
+
 /// Frame kinds of the guard. A cleared frame of each, through the GL core.
 fn kicks_of(formats: &[GLenum], samples: GLsizei, knob: u32) -> Vec<PvrRenderKick> {
     pvr_backend_set_option(PVR_BACKEND_OPT_PARTIAL_RENDER, knob);
@@ -656,7 +682,10 @@ fn kicks_of(formats: &[GLenum], samples: GLsizei, knob: u32) -> Vec<PvrRenderKic
         glDrawBuffers(formats.len() as GLsizei, ATT.as_ptr());
         assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE, "{:?}", logs());
     }
-    let f = clear_all();
+    let f = match integer_format(formats[0]) {
+        Some(signed) => clear_integer(0, signed),
+        None => clear_all(),
+    };
     pvr_backend_set_option(PVR_BACKEND_OPT_PARTIAL_RENDER, 0);
     assert!(!f.kicks.is_empty(), "{formats:x?} x{samples}: a kick: {:?}", logs());
     f.kicks
@@ -807,6 +836,22 @@ fn rgba16f_pr_words_follow_mesa() {
 #[test]
 fn msaa4_pr_words_follow_mesa() {
     check_against_mesa("4x RGBA8", GL_RGBA8, 4, 1, 7_680_000);
+}
+
+/// (c) The integer targets of two output dwords, 800x600: the words of (a),
+/// pack mode U32U32; the PBE moves raw dwords whatever the format.
+#[test]
+fn two_dword_integer_pr_words_follow_mesa() {
+    check_against_mesa("RGBA16UI", GL_RGBA16UI, 1, 2, 3_840_000);
+    check_against_mesa("RGBA16I", GL_RGBA16I, 1, 2, 3_840_000);
+    check_against_mesa("RG32UI", GL_RG32UI, 1, 2, 3_840_000);
+    check_against_mesa("RG32I", GL_RG32I, 1, 2, 3_840_000);
+}
+
+/// (d) R32UI, one output dword: RGBA8's words, pack mode U32.
+#[test]
+fn r32ui_pr_words_follow_mesa() {
+    check_against_mesa("R32UI", GL_R32UI, 1, 1, 1_920_000);
 }
 
 /// The hand-packed words themselves, against the values the existing
