@@ -18,7 +18,8 @@ Facts from board runs say so. What came from a measurement of another item
    `GL_EXT_color_buffer_float` moves no derivate row. The premise in
    `docs/es3-cts-failures.md:81` and `:120` is wrong.
 2. The ES 3.0 build **already claims `GL_EXT_color_buffer_half_float`**
-   (`src/gl/state.rs:111`, `:251`) and already answers NotSupported for the
+   (`ALL_EXTENSION_NAMES` and `base_extension_string!` in
+   `src/core/gl_extensions.rs`) and already answers NotSupported for the
    32-bit rows (183 "Format not supported" on the AM62P). It is not
    inconsistent in the way the plan assumed. Its one real defect is **R32F**:
    it is complete as a colour target without the extension
@@ -75,7 +76,9 @@ render target work, see the last part of this section.
 This is **not** a #339 defect and not a float problem. It is the documented
 capability-off state, because #339's code part has not landed:
 
-- `GL_MAX_SAMPLES` is the literal 1 (`src/gl/state.rs:1286`).
+- `GL_MAX_SAMPLES` was the literal 1 at the note's commit. `src/gl/state.rs`
+  now answers it with `msaa::max_samples_query(msaa::backend_max_samples())`:
+  the bound back end's `max_samples`, and never below 1.
 - `glRenderbufferStorageMultisample` answers `samples > 1` with
   `GL_INVALID_OPERATION` before it stores anything
   (`src/gl/framebuffer.rs:3484`). The Pi 4 log shows it: "GL error 0x502 in
@@ -192,10 +195,11 @@ GL core today (all in `src/gl/framebuffer.rs`):
 - A renderbuffer of them is `GL_INVALID_ENUM` at storage
   (`renderbuffer_storage_args_ok`, `:2622`; `is_renderable_format` false).
 - The extension string: both builds list `GL_EXT_color_buffer_half_float`
-  (`src/gl/state.rs:111`, in the base list `:251`), neither lists
-  `GL_EXT_color_buffer_float` (`src/core/gl_consts.rs:1175` defines only the
-  constant). The ES 2.0 report further gates the 16F renderbuffers on the
-  extension (`:2607-2608`).
+  (`ALL_EXTENSION_NAMES` and `base_extension_string!` in
+  `src/core/gl_extensions.rs`). At the note's commit neither listed
+  `GL_EXT_color_buffer_float`; now the same file lists it where
+  `COLOR_BUFFER_FLOAT_EXTENSION` is true (section 7). The ES 2.0 report
+  further gates the 16F renderbuffers on the extension (`:2607-2608`).
 - Mismatch: R32F needs `GL_EXT_color_buffer_float` in ES 3.0 (table 3.13: R32F,
   RG32F, RGBA32F, R11F_G11F_B10F need the extension, the 16F ones need it or
   the half-float one) yet it is complete. Pinned as complete by
@@ -222,8 +226,9 @@ R32F moved into the refused set.
   Plan owners: #335 and #339 hold `framebuffer.rs`; #330 holds
   `tests/es3_*_v3d.rs` that pin R32F as renderable.
 
-**B. Claim `GL_EXT_color_buffer_half_float` only.** That is today's state
-(`src/gl/state.rs:111`). Moves nothing now; keeping it is why the 16F rows
+**B. Claim `GL_EXT_color_buffer_half_float` only.** That is the state at the
+note's commit (the list is `ALL_EXTENSION_NAMES` in
+`src/core/gl_extensions.rs`). Moves nothing now; keeping it is why the 16F rows
 (`rgba16f`, `rg16f`, `r16f`, `rgb16f`, 378 names with no 32-bit token, upper
 bound) run. Files: none. Risk: those rows are real tests; their fails
 (`fbo.color.tex3d.*16f`, `texcube.*16f`, `blend.rg16f_src_over`, ...) are
@@ -235,7 +240,7 @@ back-end work of #325, #330 and #335, not of this plan.
   RGBA32F, GC7000UL RGBA32F, RG32F, plus R11F_G11F_B10F everywhere
   (nothing renders it; Mesa has the V3D and PowerVR formats, ours does not).
   Also `fbo.msaa` float rows, which wait for #339.
-- Files: `src/gl/state.rs` (extension), `src/core/backend.rs`/`backend.h`/
+- Files: `src/core/gl_extensions.rs` (extension), `src/core/backend.rs`/`backend.h`/
   `abi_layout*` (a capability field, which every `YakoglBackend {` literal
   of `tests/` and `src/` needs), `src/gl/framebuffer.rs`, per back end
   `src/pvr/**`, `src/shaderc/online/powervr/**`, `src/v3d/**`,
@@ -336,7 +341,8 @@ The rule and the per-GPU facts are in `docs/es3/sized-formats.md:103`
 Rules for every build:
 
 - `GL_EXT_color_buffer_half_float` stays claimed in every ES 3.0 build
-  (`src/gl/state.rs:112`, `:252`).
+  (`ALL_EXTENSION_NAMES` and `base_extension_string!` in
+  `src/core/gl_extensions.rs`).
 - Without `GL_EXT_color_buffer_float`, R32F is incomplete like RG32F, RGBA32F
   and R11F_G11F_B10F (today it is complete: `src/gl/framebuffer.rs:650`).
   Status `FRAMEBUFFER_INCOMPLETE_ATTACHMENT`, renderbuffer storage
