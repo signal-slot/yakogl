@@ -6,10 +6,14 @@
 //!
 //! Each stage of dEQP-GLES2 `uniform_api.random.3`, `.23` and `.79` (their
 //! sources under tools/mali/testdata/deqp_snir_scratch_r<n>.{vert,frag})
-//! is brought to where snir/product.rs `at_ssa_keyed` calls the pass: the
-//! front end, the translation with the other stage as its partner, and
-//! the shader packed above where the translation started
-//! (`Shader::compact`). The arena's peak is started again there
+//! is brought to where snir/product.rs `at_ssa_owned` calls the pass: the
+//! front end, the translation, and the shader packed above where the
+//! translation started (`Shader::compact`). The product translates with
+//! `from_ir::shader_of_owned`, which takes the program's places, owns the
+//! stage's module and packs over it; the test takes `from_ir::shader_of`
+//! with the other stage as its partner, so both front-end modules stay
+//! under the shader and count in what the arena held. The arena's peak is
+//! started again there
 //! (`Arena::restart_peak`); what the pass adds is the peak after it less
 //! what the arena held before it. The arena is 256 MiB, so that a run the
 //! product's scratch cannot hold is measured too.
@@ -59,7 +63,7 @@ struct Measure {
     added: usize,
 }
 
-/// Stage `stage` of the pair (`vs`, `fs`) at `at_ssa`'s call of the pass.
+/// Stage `stage` of the pair (`vs`, `fs`) at `at_ssa_owned`'s call of the pass.
 fn measure(stage: u32, vs: &str, fs: &str) -> Measure {
     let mut buf = vec![0u8; 256 << 20];
     let a = Arena::new(&mut buf);
@@ -73,8 +77,8 @@ fn measure(stage: u32, vs: &str, fs: &str) -> Measure {
     let fp16 = |n: &str| names.iter().any(|x| x == n);
     let mark = a.used();
     let mut sh = from_ir::shader_of(m, Some(partner), &fp16, &a).unwrap_or_else(|e| panic!("translation: {e:?}"));
-    // SAFETY: shader_of returns the shader alone (snir/product.rs
-    // `at_ssa_keyed`).
+    // SAFETY: shader_of returns the shader alone: nothing else it allocated
+    // from `mark` on is read again.
     unsafe { sh.compact(mark) }.expect("the shader packs");
     a.restart_peak();
     let held = a.peak();

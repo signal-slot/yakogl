@@ -5,10 +5,15 @@
 //!
 //! Each stage of dEQP-GLES2 `uniform_api.random.3`, `.23` and `.79` (their
 //! sources under tools/mali/testdata/deqp_snir_scratch_r<n>.{vert,frag})
-//! is brought to the pass's first call, in the link's first `gl_nir_opts`:
-//! the `ssa` point as snir/product.rs `at_ssa_keyed` makes it, then
+//! is brought to the pass's first call, in the link's first `gl_nir_opts`
+//! (pipeline/link.rs `link_opts_ahead` for the product's vertex shader,
+//! fs.rs `fs_link_head` for its fragment shader): the `ssa` point by the
+//! steps of snir/product.rs `at_ssa_owned`, then
 //! `nir_opt_find_array_copies`, the shader swept and packed after each step
-//! as the pipeline does. The arena's peak is started again there
+//! as the pipeline does. The translation here is `from_ir::shader_of`, not
+//! the product's `shader_of_owned`: both front-end modules stay under the
+//! shader, and neither stage has the other's shader beside it. The arena's
+//! peak is started again there
 //! (`Arena::restart_peak`); what the pass adds is the peak after it less
 //! what the arena held before it. The arena is 256 MiB, so that a run the
 //! product's scratch cannot hold is measured too. The runs' peak of each
@@ -76,8 +81,8 @@ fn measure(stage: u32, vs: &str, fs: &str) -> Measure {
     let fp16 = |n: &str| names.iter().any(|x| x == n);
     let mark = a.used();
     let mut sh = from_ir::shader_of(m, Some(partner), &fp16, &a).unwrap_or_else(|e| panic!("translation: {e:?}"));
-    // SAFETY: shader_of returns the shader alone (snir/product.rs
-    // `at_ssa_keyed`).
+    // SAFETY: shader_of returns the shader alone: nothing else it allocated
+    // from `mark` on is read again.
     unsafe { sh.compact(mark) }.expect("the shader packs");
     let mark = sh.compact_mark();
     lower_vars_to_ssa::lower_vars_to_ssa(&mut sh).unwrap_or_else(|e| panic!("nir_lower_vars_to_ssa: {e:?}"));

@@ -17,8 +17,10 @@
 //!   table grew by doubling while the walk allocated after it, so each
 //!   doubling moved it and left the old buffer behind. It now lives at
 //!   the arena's far end (`AVec::to_far_end`, `Shader::instrs_to_far_end`)
-//!   and grows in place there, until the product's `at_ssa` gives the far
-//!   end back;
+//!   and grows in place there. The product's `at_ssa_owned` leaves it
+//!   there: the vertex shader gives the far end back after its passes ahead
+//!   of the link (`ahead_of_link`), and the fragment shader's run drops the
+//!   table before its back end;
 //! - `nir_lower_vars_to_ssa`: the phi builder keeps a slot per value per
 //!   block (regs.rs `PhiBuilder::slots`). The table now has four-byte
 //!   slots, reserved once for the values the pass adds, instead of
