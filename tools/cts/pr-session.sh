@@ -10,7 +10,7 @@
 #
 #   tools/cts/pr-session.sh <name> --knob off|on [--cap-pages N] [--one-in-flight]
 #                           [--cases 'list'] [--glmark2] [--allow-local] [--dry-run]
-#   tools/cts/pr-session.sh <name> --leg 217-off|217-on|217-control|217-bgnd0-on|217-bgndA-on|217-bgndB-on|217-bgndC-on|217-bgndD-on [--allow-local] [--dry-run]
+#   tools/cts/pr-session.sh <name> --leg 217-off|217-on|217-control|217-bgnd0-on|217-bgndA-on|217-bgndB-on|217-bgndC-on|217-bgndD-on|268-off|268-on [--allow-local] [--dry-run]
 #
 # <name>         names the session: results go to the slice
 #                tools/cts/log/<YYYY-MM-DD>-am62p-gltest-<sha8>-pr-<name>/
@@ -28,7 +28,8 @@
 #                context (CONFIG_GL_TEST_CASES). Default 175 (refusehang).
 # --glmark2      after gl_test, build and run the glmark2 image too, with the
 #                same knob and cap (GLMARK2_SRC as tools/cts/common-images.sh).
-# --leg L        a case-217 leg of acceptance c2 (the forced partial render with
+# --leg L        a leg: its knob, case, fragment and expected verdict go together.
+#                The case-217 legs of acceptance c2 (the forced partial render with
 #                pixel read-back, 512-page cap): 217-off is knob off, cap 512,
 #                case 217, built with tools/cts/pr-configs/gl_test-217-off.conf
 #                (-DEXTRA_CONF_FILE) and judged `pr-verdict.py --expect stop`
@@ -56,6 +57,13 @@
 #                fragment's cap, no-reserve and the placement. Give each leg its own <name> (the log
 #                directory ends in -pr-<name>, and pr-c2-check.sh scans
 #                *-pr-*).
+#                The case-268 legs (prordinary: an ordinary frame keeps its
+#                clear and needs no partial render): 268-off is knob off and
+#                268-on knob on, both case 268, no free-list cap and the default
+#                grow reserve, built with tools/cts/pr-configs/gl_test-268-off.conf
+#                (-on.conf) and judged `pr-verdict.py --expect none` (PASS,
+#                partial renders 0, no recovery, no stop). --leg, its refusals
+#                and its exit status are as for the case-217 legs, with case 268.
 # --allow-local  build a HEAD that is not on origin/main (the log says so);
 #                without it the session refuses
 # --dry-run      print the build and run commands, build and run nothing; the
@@ -84,7 +92,7 @@ REPO=$(cd "$HERE/../.." && pwd)
 die() { echo "pr-session.sh: $1" >&2; exit "${2:-2}"; }
 usage() {
     echo "usage: tools/cts/pr-session.sh <name> --knob off|on [--cap-pages N] [--one-in-flight] [--cases 'list'] [--glmark2] [--allow-local] [--dry-run]
-       tools/cts/pr-session.sh <name> --leg 217-off|217-on|217-control|217-bgnd0-on|217-bgndA-on|217-bgndB-on|217-bgndC-on|217-bgndD-on [--allow-local] [--dry-run]" >&2
+       tools/cts/pr-session.sh <name> --leg 217-off|217-on|217-control|217-bgnd0-on|217-bgndA-on|217-bgndB-on|217-bgndC-on|217-bgndD-on|268-off|268-on [--allow-local] [--dry-run]" >&2
     exit 2
 }
 
@@ -191,23 +199,28 @@ done
 FRAG=
 PLACE=
 FLEG=
+LCASE=
+LEXPECT=
 if [ -n "$LEG" ]; then
     case "$LEG" in
-    217-off) LKNOB=off ;;
-    217-on | 217-control) LKNOB=on ;;
-    217-bgnd0-on) LKNOB=on PLACE=0 ;;
-    217-bgndA-on) LKNOB=on PLACE=1 ;;
-    217-bgndB-on) LKNOB=on PLACE=2 ;;
-    217-bgndC-on) LKNOB=on PLACE=3 ;;
-    217-bgndD-on) LKNOB=on PLACE=4 ;;
-    *) die "--leg takes 217-off, 217-on, 217-control, 217-bgnd0-on, 217-bgndA-on, 217-bgndB-on, 217-bgndC-on or 217-bgndD-on, not '$LEG'" ;;
+    # each leg: its knob, its case, what pr-verdict.py expects, its placement
+    217-off) LKNOB=off LCASE=217 LEXPECT=stop ;;
+    217-on | 217-control) LKNOB=on LCASE=217 LEXPECT=pr ;;
+    217-bgnd0-on) LKNOB=on LCASE=217 LEXPECT=pr PLACE=0 ;;
+    217-bgndA-on) LKNOB=on LCASE=217 LEXPECT=pr PLACE=1 ;;
+    217-bgndB-on) LKNOB=on LCASE=217 LEXPECT=pr PLACE=2 ;;
+    217-bgndC-on) LKNOB=on LCASE=217 LEXPECT=pr PLACE=3 ;;
+    217-bgndD-on) LKNOB=on LCASE=217 LEXPECT=pr PLACE=4 ;;
+    268-off) LKNOB=off LCASE=268 LEXPECT=none ;;
+    268-on) LKNOB=on LCASE=268 LEXPECT=none ;;
+    *) die "--leg takes 217-off, 217-on, 217-control, 217-bgnd0-on, 217-bgndA-on, 217-bgndB-on, 217-bgndC-on, 217-bgndD-on, 268-off or 268-on, not '$LEG'" ;;
     esac
     FLEG=$LEG
     [ "$LEG" != 217-control ] || FLEG=217-on
     [ -z "$KNOB" ] || [ "$KNOB" = "$LKNOB" ] || die "--leg $LEG is knob $LKNOB; --knob $KNOB disagrees"
-    [ "$CASES_SET" = 0 ] || die "--leg $LEG runs case 217 only; drop --cases"
+    [ "$CASES_SET" = 0 ] || die "--leg $LEG runs case $LCASE only; drop --cases"
     [ "$GLM" = 0 ] && [ "$ONE" = 0 ] || die "--leg $LEG is a gl_test leg; drop --glmark2/--one-in-flight"
-    KNOB=$LKNOB CASES=217
+    KNOB=$LKNOB CASES=$LCASE
     FRAG=${PR_CONFIGS_DIR:-$HERE/pr-configs}/gl_test-$FLEG.conf
     # the fragment is the only source of the leg's cap (it must state it) and
     # no-reserve (an absent line is Kconfig's default: reserve on)
@@ -301,8 +314,8 @@ run_cmd() { echo "tools/board.sh am62p run $BUILD/$1/zephyr/zephyr.bin $BUILD/ru
 echo "pr-session.sh: $ONMAIN"
 # the verdict's arguments: a leg names its case and what it expects
 PVEXP=()
-[ -z "$LEG" ] || { PVEXP=(--expect pr); [ "$KNOB" = on ] || PVEXP=(--expect stop); }
-pv_cmd() { echo "python3 tools/cts/pr-verdict.py ${PVEXP[*]} $1 ${LEG:+217}"; }
+[ -z "$LEG" ] || PVEXP=(--expect "$LEXPECT")
+pv_cmd() { echo "python3 tools/cts/pr-verdict.py ${PVEXP[*]} $1 $LCASE"; }
 echo "pr-session.sh: session $NAME at $H8, knob $KNOB, cap $CAP, cases $CASES, glmark2 $GLM, one-in-flight $ONE"
 if [ "$DRY" = 1 ]; then
     echo "pr-session.sh: dry run: nothing is built or run"
@@ -384,9 +397,9 @@ PV=
 if [ -f tools/cts/pr-verdict.py ]; then
     for l in "${LABELS[@]}"; do
         [ -f "$OUT/$l.log" ] || continue
-        PV+="### $l"$'\n'"$(python3 -I tools/cts/pr-verdict.py "${PVEXP[@]}" "$OUT/$l.log" ${LEG:+217} 2>&1)"$'\n'
+        PV+="### $l"$'\n'"$(python3 -I tools/cts/pr-verdict.py "${PVEXP[@]}" "$OUT/$l.log" $LCASE 2>&1)"$'\n'
         # a leg's exit status is the verdict's
-        if [ -n "$LEG" ]; then python3 -I tools/cts/pr-verdict.py "${PVEXP[@]}" "$OUT/$l.log" 217 > /dev/null 2>&1 || rc=1; fi
+        if [ -n "$LEG" ]; then python3 -I tools/cts/pr-verdict.py "${PVEXP[@]}" "$OUT/$l.log" "$LCASE" > /dev/null 2>&1 || rc=1; fi
     done
 else
     PV="tools/cts/pr-verdict.py is absent: no partial-render verdict lines"$'\n'
