@@ -177,6 +177,15 @@ fn varyings_read_in_another_order_are_mesa_s() {
     programs_are_mesa_s("varying_order");
 }
 
+/// tools/mali/testdata/v7/output_order: fragment shaders that write their
+/// mediump outputs in another order than they declare them. The outputs are
+/// converted in the order of the declarations (from_ir/inputs.rs).
+#[test]
+#[cfg(not(feature = "report-es2"))] // GLSL ES 3.00
+fn outputs_written_in_another_order_are_mesa_s() {
+    programs_are_mesa_s("output_order");
+}
+
 /// tools/mali/testdata/v7/returns: a `return` before the end of `main` or of
 /// the shader's own function: in a loop, in a loop of a loop, in a branch
 /// that returns on some paths only or on all, beside calls and other
