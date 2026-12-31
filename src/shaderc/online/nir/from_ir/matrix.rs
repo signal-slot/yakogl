@@ -449,8 +449,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let m = self.m;
         match *op {
             Op::LoadLocal { local, index: None, .. } => self.local_bits(local) == 16,
-            Op::LoadUniform { dword_off, .. } => uniform_at(m, dword_off)
-                .is_some_and(|(u, _)| matches!(m.uniform_word_of(u), Some(GlslPrecision::Medium | GlslPrecision::Low))),
+            /* an element at a run-time index is its array's width */
+            Op::LoadUniform { dword_off, .. } | Op::LoadUniformIdx { base_dw: dword_off, .. } => {
+                uniform_at(m, dword_off).is_some_and(|(u, _)| {
+                    matches!(m.uniform_word_of(u), Some(GlslPrecision::Medium | GlslPrecision::Low))
+                })
+            }
             _ => false,
         }
     }
