@@ -3388,6 +3388,23 @@ fn awaiting_refusal(
     link_error.or_else(|| refused.map(|(stage, e)| report(log, stage, mali(why.map_or(e, |w| w.after(e))))))
 }
 
+/// The link error [`link_rules`] give the pair of the vertex source
+/// `vs_text` and the fragment shader `fs`, its log written; None when they
+/// pass, or when there is no record to decide them from. For
+/// [`vs_for_fragment`], which the GL core calls before the link.
+#[cfg(feature = "gpu-mali")]
+#[inline(never)]
+fn link_rules_error(vs_text: &[u8], fs: &ShcShader, log: &mut CStrWriter) -> Option<i32> {
+    /* the vertex shader object's record, a cache hit */
+    let vs = compile_and_publish(SHC_STAGE_VERTEX, Glsl::of(vs_text), 0, store::KeepEnd::High, log).ok()?;
+    let err = match (base_of(&vs), base_of(fs)) {
+        (Some(vr), Some(fr)) => source_verdict(&vr, &fr, fs, log).and_then(Result::err),
+        _ => None,
+    };
+    release(&vs);
+    err
+}
+
 /// [`online_compile_vs_linked`]'s vertex shader for the program's fragment
 /// shader `fs`, at the attribute locations of `map` when the link decided
 /// them (`mali::compile_vs_mapped_blocks`), or 1 when its own code is the
@@ -3455,6 +3472,11 @@ fn vs_for_fragment(
     #[cfg(feature = "gpu-mali")]
     let reads = match linked {
         Some((Some(consts), fr)) => {
+            /* the recompile may be refused, and the GL core does not call
+             * the link after that: an invalid pair is decided first */
+            if let Some(rc) = link_rules_error(text, fs, log) {
+                return rc;
+            }
             let facts = Facts { consts, ..Facts::of(&fr) };
             let linked = match compile_and_publish_linked(
                 SHC_STAGE_FRAGMENT,
