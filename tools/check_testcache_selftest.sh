@@ -492,7 +492,9 @@ change tests/reference/blobs.rs "the committed Mesa table" '^(gen     tests/refe
 # table rows, the rows that read their artefacts, and the glmark2 PERF page
 # row, whose run.sh builds the decoder binary with cargo.
 moved "RUSTFLAGS" '^(gen     precompiled table|no |host    glmark2 PERF page)' "$(row_keys RUSTFLAGS=--cfg=testcache_probe)"
-moved "PYTHONPATH" '^tools ' "$(row_keys PYTHONPATH=/nonexistent)"
+# The interpreter's moves the tools rows, and the frame dump row, whose test
+# decodes with a Python script (key_host_cc_python_row).
+moved "PYTHONPATH" '^(tools |host    glmark2 frame dump rows)' "$(row_keys PYTHONPATH=/nonexistent)"
 moved "PCO_DEBUG" '^gen     tests/reference' "$(row_keys PCO_DEBUG=probe)"
 echo "check_testcache_selftest: $checks checks run (planned $checks), $fails failed"
 [ "$fails" -eq 0 ]
