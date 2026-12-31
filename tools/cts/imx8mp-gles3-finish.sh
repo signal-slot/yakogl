@@ -5,8 +5,10 @@
 #
 #   tools/cts/imx8mp-gles3-finish.sh [--partial] [--commit SHA8] [--date YYYY-MM-DD] OUTDIR
 #
-# Runs over tools/cts/log/*-imx8mp-gles3-<SHA8>-rows* and *-x2-gles3-<SHA8>-rows* (default SHA8: the commit declared in
-# tools/cts/imx8mp-gles3-campaign.txt, its first line that is neither blank nor a '#' comment; date 2026-11-14):
+# Runs over the slice directories imx8mp-gles3-acceptance.sh reads: tools/cts/log/*-imx8mp-gles3-<SHA8>*-rows*
+# (Verdin), *-imx8mp-gles3-x2-<SHA8>*-rows* and the older *-x2-gles3-<SHA8>*-rows* (Armadillo-X2); default SHA8: the
+# commit declared in tools/cts/imx8mp-gles3-campaign.txt, its first line that is neither blank nor a '#' comment;
+# date 2026-11-14:
 #   1 check     merge.py --check            -> check.txt (stdout), check-warnings.txt (stderr WARNING lines);
 #                                              stops on a non-zero exit unless --partial (entries without a record allowed)
 #   2 notpass   merge.py --notpass          -> notpass.tsv
@@ -48,8 +50,9 @@ OUT=$(cd "$OUT" && pwd)
 cd "$ROOT" || exit 2
 C=tools/cts
 HOST=docs/es3/host-gc-gles3-5454be1b/host-gc-gles3-notpass.tsv
-D=$(ls -d $C/log/*-imx8mp-gles3-"$SHA"-rows* $C/log/*-x2-gles3-"$SHA"-rows* 2>/dev/null)
-[ -n "$D" ] || { echo "no record directories $C/log/*-imx8mp-gles3-$SHA-rows* or $C/log/*-x2-gles3-$SHA-rows*" >&2; exit 2; }
+# the three name forms of imx8mp-gles3-acceptance.sh: keep the two in step
+D=$(ls -d $C/log/*-imx8mp-gles3-"$SHA"*-rows* $C/log/*-imx8mp-gles3-x2-"$SHA"*-rows* $C/log/*-x2-gles3-"$SHA"*-rows* 2>/dev/null)
+[ -n "$D" ] || { echo "no record directories $C/log/*-imx8mp-gles3-[x2-]$SHA*-rows* or $C/log/*-x2-gles3-$SHA*-rows*" >&2; exit 2; }
 py() { python3 -I "$@"; }
 spdx() { printf '# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.\n'; }
 

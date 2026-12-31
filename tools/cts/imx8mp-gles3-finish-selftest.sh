@@ -93,6 +93,33 @@ if [ "$got" = "$(printf 'e0\tdEQP-GLES3.a.1')" ]; then
 else
   echo "FAIL campaign commit's table: '$got'"; cat "$O/split.txt"; fail=1
 fi
+# the three directory forms imx8mp-gles3-acceptance.sh reads, one slice each, in a second scratch repository: every
+# slice's failing case reaches compare.tsv
+F=$O/forms
+mkdir -p "$F/tools/cts/log" "$F/${H%/*}" || exit 2
+cp "$R"/tools/cts/*.py "$R"/tools/cts/imx8mp-gles3-finish.sh "$R/tools/cts/imx8mp-gles3-causes.tsv" "$F/tools/cts/" || exit 2
+printf 'gpu\tcase\tstatus\n' >"$F/$H"
+printf 'dEQP-GLES3.a.*\ndEQP-GLES3.b.*\ndEQP-GLES3.c.*\n' >"$F/tools/cts/imx8mp-gles3-tree.txt"
+printf 'dEQP-GLES3.%s\n' a.0 a.1 b.0 b.1 c.0 c.1 >"$F/tools/cts/gles3-mustpass.txt"
+git -C "$F" init -q . && git -C "$F" add -A && git -C "$F" -c user.name=t -c user.email=t@t.invalid commit -q -m campaign || exit 2
+BUILT=$(git -C "$F" rev-parse HEAD)
+BUILT8=$(printf '%s' "$BUILT" | cut -c1-8)
+slice() {  # slice <name form> <board> <entry> <group>
+  D=$F/tools/cts/log/2026-11-12-$1-$BUILT8-rows0$(($3 + 1))-0$(($3 + 1))
+  mkdir "$D" || exit 2
+  printf 'commit %s\nmeasured on the %s\nboard.sh %s e0%s rc=0 verdict=done resets=0\n' "$BUILT" "$4" "$2" "$3" >"$D/README.md"
+  printf '%s\tdEQP-GLES3.%s.*\t2\t1\t1\t0\t0\t0\tdEQP-GLES3.%s.1\n' "$3" "$5" "$5" >"$D/results.tsv"
+}
+slice imx8mp-gles3 imx8mp 0 'Verdin iMX8M Plus' a
+slice imx8mp-gles3-x2 x2 1 Armadillo-X2 b
+slice x2-gles3 x2 2 Armadillo-X2 c
+sh "$F/tools/cts/imx8mp-gles3-finish.sh" --partial --commit "$BUILT8" "$O/forms-out" >"$O/forms.txt" 2>&1
+got=$(grep -v '^#' "$O/forms-out/compare.tsv" 2>/dev/null | cut -f5 | LC_ALL=C sort | tr '\n' ' ')
+if [ "$got" = "dEQP-GLES3.a.1 dEQP-GLES3.b.1 dEQP-GLES3.c.1 " ]; then
+  echo "ok   finds the imx8mp-gles3, imx8mp-gles3-x2 and x2-gles3 slice directories"
+else
+  echo "FAIL slice directory forms: '$got'"; cat "$O/forms.txt"; fail=1
+fi
 A=$(cd "$ROOT" && git status --porcelain docs 2>/dev/null | md5sum)
 AR=$(snap | md5sum)
 [ "$A" = "$B" ] && [ "$AR" = "$BR" ] && echo "ok   no committed file changed" || { echo "FAIL docs changed"; fail=1; }
