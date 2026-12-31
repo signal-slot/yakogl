@@ -96,3 +96,12 @@ fn an_index_stays_with_a_built_in_ahead_of_a_choice() {
 fn a_product_s_local_stays_outside_a_constant_choice() {
     crate::compare_order::programs_are_mesa_s("constant_choice");
 }
+
+/// `if (u[n].x > dot(vec2(a, b), v.xy))`: a condition's element at a
+/// run-time index is made at the `if`, after the statements of the
+/// constructor, the `?:` or the call on the other side (from_ir/cf.rs
+/// `defer_conds`); a look-up ahead of a call stays ahead of it.
+#[test]
+fn a_condition_s_element_is_made_at_the_if() {
+    crate::compare_order::programs_are_mesa_s("cond_index");
+}
