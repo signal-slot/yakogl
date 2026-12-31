@@ -1610,7 +1610,10 @@ pub(super) fn defer_rhs<'a>(
 ) -> Result<(), PassError> {
     let nodes = steps;
     let places = places(m, steps, arena)?;
-    let at = |id: u32| places.get(id as usize).filter(|p| **p != u32::MAX).map_or(usize::MAX, |p| *p as usize);
+    let at = |id: u32| match cf::picked(id) {
+        Some(x) => nodes.iter().position(|s| *s == Step::Pick(x)).unwrap_or(usize::MAX),
+        None => places.get(id as usize).filter(|p| **p != u32::MAX).map_or(usize::MAX, |p| *p as usize),
+    };
     let own = |chain: &[Chain], v: ValueId| {
         uses.get(v.0 as usize) == Some(&1)
             && chain[v.0 as usize] == Chain::No
@@ -1648,18 +1651,22 @@ pub(super) fn defer_rhs<'a>(
     }
     let mut prev = None;
     for (p, node) in nodes.iter().enumerate() {
-        let Step::Instr(id) = *node else {
-            prev = Some(p);
-            continue;
+        /* the statement, and the value it assigns */
+        let (id, src) = match *node {
+            Step::Edge | Step::Folded => {
+                prev = Some(p);
+                continue;
+            }
+            Step::Instr(id) => match m.instrs.get(id as usize) {
+                Some(&Op::StoreLocal { src, index: None, .. }) | Some(&Op::StoreOutput { src, .. })
+                    if !matches!(chain[id as usize], Chain::GraftStore | Chain::CtorConst) =>
+                {
+                    (IrInstr(id), src.val)
+                }
+                _ => continue,
+            },
+            Step::Pick(x) => (IrInstr(cf::pick_id(x)), ValueId(x)),
         };
-        let id = IrInstr(id);
-        let src = match m.instrs.get(id.0 as usize) {
-            Some(&Op::StoreLocal { src, index: None, .. }) | Some(&Op::StoreOutput { src, .. }) => src,
-            _ => continue,
-        };
-        if matches!(chain[id.0 as usize], Chain::GraftStore | Chain::CtorConst) {
-            continue;
-        }
         let mut tree = [ValueId(0); 64];
         let mut n = 0;
         let mut roots = 0;
@@ -1668,15 +1675,15 @@ pub(super) fn defer_rhs<'a>(
         let mut reads = [ValueId(0); 64];
         let mut nr = 0;
         let graft_read = |chain: &[Chain], v: ValueId| matches!(chain[v.0 as usize], Chain::GraftRead(_));
-        if graft_read(chain, src.val) {
-            reads[0] = src.val;
+        if graft_read(chain, src) {
+            reads[0] = src;
             nr = 1;
         }
-        if own(chain, src.val) {
-            tree[0] = src.val;
+        if own(chain, src) {
+            tree[0] = src;
             n = 1;
-        } else if root(chain, src.val) {
-            hold(holder, src.val.0 as usize, (id.0, id.0 << 2), arena)?;
+        } else if root(chain, src) {
+            hold(holder, src.0 as usize, (id.0, id.0 << 2), arena)?;
             roots += 1;
         }
         roots += operands_of(
@@ -1695,8 +1702,8 @@ pub(super) fn defer_rhs<'a>(
         let ahead = prev.is_some_and(|prev| tree[..n].iter().chain(&reads[..nr]).any(|v| at(v.0) < prev));
         /* a constructor's lane made with its last store ([`ctors`]): its
          * right-hand side goes with it, past the statements in between */
-        let (later, upto) = match chain[id.0 as usize] {
-            Chain::CtorLater { last, .. } | Chain::CtorTail(last) => (true, at(last)),
+        let (later, upto) = match chain.get(id.0 as usize) {
+            Some(&(Chain::CtorLater { last, .. } | Chain::CtorTail(last))) => (true, at(last)),
             /* the last lane, which the earlier ones are made ahead of */
             _ => (
                 matrix_scalar(m, chain, id.0).is_some()
@@ -1725,7 +1732,7 @@ pub(super) fn defer_rhs<'a>(
                     Step::Instr(x) => {
                         matches!(m.instr(IrInstr(x)), Some(&Op::StoreLocal { local: l, .. }) if l == local)
                     }
-                    Step::Edge | Step::Folded => false,
+                    Step::Edge | Step::Folded | Step::Pick(_) => false,
                 })
             };
             let graft_stored = reads[..nr]
@@ -1839,7 +1846,7 @@ pub(super) fn defer_rhs<'a>(
         let statement = {
             let of = |r: usize| holder.get(r).map(|h| h.0);
             let mut h = of(r);
-            while let Some(p) = h.filter(|&p| matches!(chain[p as usize], Chain::Root(_))) {
+            while let Some(p) = h.filter(|&p| matches!(chain.get(p as usize), Some(Chain::Root(_)))) {
                 h = of(p as usize);
             }
             h.map_or(0, at)

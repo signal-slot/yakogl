@@ -94,7 +94,9 @@ use crate::shaderc::online::ir::LocalId;
 const MAX_DEPTH: u32 = 64;
 
 /// One step of GLSL IR's walk in the order glsl_to_nir visits it, as
-/// [`steps`] gives it: an IR instruction, or the edge of a basic block.
+/// [`steps`] gives it: an IR instruction, the edge of a basic block, or an
+/// assignment the IR has no instruction for: a branch's of its operand,
+/// the value given, to a select's temporary ([`Tx::pick`]).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Step {
     Instr(u32),
@@ -102,6 +104,19 @@ pub(super) enum Step {
     /// The edge of an `if` GLSL folded before it grafts, which NIR folds
     /// later: a block of ours, none of GLSL's.
     Folded,
+    Pick(u32),
+}
+
+/// The statement [`Step::Pick`] of the value `x`, where a table has the id
+/// of a store ([`Chain::Defer`], [`Tx::holder`]): no instruction has it.
+pub(super) fn pick_id(x: u32) -> u32 {
+    x | 1 << 31
+}
+
+/// The value of the [`Step::Pick`] whose [`pick_id`] is `id`, None for an
+/// instruction's own id.
+pub(super) fn picked(id: u32) -> Option<u32> {
+    (id >> 31 != 0).then_some(id & !(1 << 31))
 }
 
 /// An `if`'s condition in GLSL IR after the passes ([`structure`]).
@@ -1391,6 +1406,13 @@ pub(super) fn ends_a_block(m: &Module<'_>, v: ValueId) -> bool {
     matches!(super::builtin_call::builtin_name(id), Some("refract" | "faceforward"))
 }
 
+fn pick_step<'a>(p: Pick, out: &mut AVec<'a, Step>, arena: &Arena<'a>) -> Result<(), PassError> {
+    match p {
+        Pick::Src(s) => out.push(arena, Step::Pick(s.val.0)).map_err(oom),
+        Pick::Bool(_) => Ok(()),
+    }
+}
+
 fn steps_of<'a>(m: &Module<'_>, list: &[L<'_>], out: &mut AVec<'a, Step>, arena: &Arena<'a>) -> Result<(), PassError> {
     for l in list {
         match *l {
@@ -1435,11 +1457,13 @@ fn steps_of<'a>(m: &Module<'_>, list: &[L<'_>], out: &mut AVec<'a, Step>, arena:
             /* made by lower_jumps and nir_lower_returns, after the
              * grafting */
             L::SetFlag(_) | L::RetSet | L::JumpFlag => {}
-            L::Select { then_, else_, .. } => {
+            L::Select { sel, then_, else_, .. } => {
                 out.push(arena, Step::Edge).map_err(oom)?;
                 steps_of(m, then_, out, arena)?;
+                pick_step(sel.picks[0], out, arena)?;
                 out.push(arena, Step::Edge).map_err(oom)?;
                 steps_of(m, else_, out, arena)?;
+                pick_step(sel.picks[1], out, arena)?;
                 out.push(arena, Step::Edge).map_err(oom)?;
             }
             /* a call ends its block (ir_basic_block.cpp:79-82), and the
@@ -1943,7 +1967,7 @@ fn defer_conds_of(
         let store =
             |x: u32| matches!(m.def(ValueId(x)), Some(Op::StoreLocal { .. } | Op::StoreOutput { .. } | Op::Discard));
         let prev = (0..at).rev().find(|&p| match steps[p] {
-            Step::Edge | Step::Folded => true,
+            Step::Edge | Step::Folded | Step::Pick(_) => true,
             Step::Instr(x) => store(x),
         });
         let Some(prev) = prev else { continue };
@@ -1978,7 +2002,7 @@ fn defer_conds_of(
         let kept = |v: ValueId| {
             let after = |p: usize| {
                 steps[p..at].iter().any(|s| match *s {
-                    Step::Edge => true,
+                    Step::Edge | Step::Pick(_) => true,
                     Step::Folded => false,
                     Step::Instr(x) => store(x),
                 })
@@ -2628,7 +2652,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// A select's assignment of one operand to its temporary.
     fn pick(&mut self, var: VarId, comps: u8, p: Pick) -> Result<(), PassError> {
         match p {
-            Pick::Src(s) => self.store(var, comps, s, (1 << comps) - 1, false),
+            Pick::Src(s) => {
+                let key = ValueId(pick_id(s.val.0));
+                self.held_products(key)?;
+                self.deferred(key)?;
+                self.store(var, comps, s, (1 << comps) - 1, false)
+            }
             /* `ir_constant(true)` or `(false)` */
             Pick::Bool(b) => {
                 let deref = self.lhs(var)?;

@@ -132,3 +132,13 @@ fn a_product_s_local_stays_outside_a_constant_choice() {
 fn a_condition_s_element_is_made_at_the_if() {
     crate::compare_order::programs_are_mesa_s("cond_index");
 }
+
+/// `if (q && h.x > dot(vec2(a, b), v.xy))`, and `||`, `?:`: the right side
+/// is made in the order of the source in its branch: the constructor, the
+/// built-in or the call, then what the branch's assignment reads
+/// (nir/from_ir/cf.rs `Step::Pick`). Without the step in glsl_ir.rs
+/// `defer_rhs` the first pair is refused.
+#[test]
+fn a_branch_s_value_is_made_in_the_order_of_the_source() {
+    crate::compare_order::programs_are_mesa_s("branch_order");
+}

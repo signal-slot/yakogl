@@ -463,7 +463,7 @@ pub(super) fn arguments_of_a_later_block<'a>(
                 n += u32::from(!own_if);
                 own_if = false;
             }
-            Step::Folded => {}
+            Step::Folded | Step::Pick(_) => {}
         }
     }
     for (x, c) in chain.iter().enumerate() {
