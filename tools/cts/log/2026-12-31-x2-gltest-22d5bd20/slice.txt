@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-31-x2-gltest-22d5bd20: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the Armadillo-X2
+board=x2
+set=gltest
+commit=22d5bd20856612c3d8865c8cd10df1be3c5914f7
+date=2026-12-31
+result=cases
+variant=cpudefault
+scope=gl_test cases 0-47 (prj_sweep.conf, SEL=256), no memory, alignment or optimisation option set, one boot; on the Armadillo-X2, not the Verdin i.MX8MP

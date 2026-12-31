@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-31-x2-glmark2-22d5bd20: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the Armadillo-X2
+board=x2
+set=glmark2
+commit=22d5bd20856612c3d8865c8cd10df1be3c5914f7
+date=2026-12-31
+result=cases
+value=ms
+variant=cpudefault
+scope=five glmark2 scenes at 800x600 (use-vbo=false, buffer map, buffer subdata, terrain, ideas), SCREEN_BUFFERS=3, no memory, alignment or optimisation option set, two boots; on the Armadillo-X2, not the Verdin i.MX8MP
