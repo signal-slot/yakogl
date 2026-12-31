@@ -6,6 +6,9 @@
 > (issue #24). What this note says of it, `tiled_copy::` names included, is
 > history: a depth texture is an owned D24S8 resource that is sampled in place
 > (`src/vivante/owned_desc.rs`; `gc-tiled-storage.md` section 6).
+> `src/vivante/depth_sample.rs`, the D24X8 view of a depth surface, is deleted
+> too: what this note says of it, its view and `depth_sample.rs` names
+> included, is history.
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca0186`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
@@ -25,9 +28,9 @@ does with those instructions was the board checks at the end of section 5,
 answered by the Armadillo-X2 sessions of sections 9 and 10. Section 9 is
 the format a compared depth texture is sampled through (D24X8), chosen
 after the X2 showed that the compare has no effect on `EXT_R32F` texels.
-Section 10 takes float depth off that route: its shadow look-ups compare in
-the shader, unclamped, as Mesa's do. Section 11 is the design as it stands
-and the quality families that remain.
+Section 10 takes float depth off the engine's compare: its shadow look-ups
+compare in the shader with the reference unclamped, as Mesa's do. Section 11
+is the design as it stands and the quality families that remain.
 
 ## 1. Sources
 
@@ -640,9 +643,15 @@ instruction only hands it the reference. `samp_ctrl0_word`
 GL_COMPARE_REF_TO_TEXTURE (`compare_op & 16 == 0`) and only for a depth
 binding (`compares_depth`); a LINEAR mip filter becomes NEAREST for it, as
 Mesa does for a depth view. With the compare off the word is bit for bit
-what it was before.
+what it was before. A float depth that the shader compares (section 10) gets
+no engine compare bits (`shader_compares_owned_depth`), though its LINEAR
+mip filter still becomes NEAREST.
 
-**Reconciled with 7c35f9fb0.** That commit makes the depth-view route
+**Reconciled with 7c35f9fb0 (history: `depth_sample.rs`, its view, the CPU
+resolve of an owned depth texture and the refusal described here are gone;
+`samples_rendered_depth` answers no on this GPU, `src/vivante/hooks.rs`, and
+an owned depth texture is sampled where it was rendered).** That commit makes
+the depth-view route
 (`depth_sample.rs` `view_binding`) refuse, with -ENOTSUP, a binding for
 which `exact_depth_reader` holds: COMPARE_REF_TO_TEXTURE with a function
 other than NEVER and ALWAYS. The reason stands: a D24X8 view may return fewer
@@ -678,7 +687,16 @@ alike. Mesa never asks the engine to compare on that format: it samples
 `Z32_FLOAT` rows are `EXT_R32F` "emulated" formats compared in the shader
 (section 2).
 
-**What the code does** (`src/vivante/tiled_copy.rs`, `src/vivante/texture.rs`):
+**What the code does now** (`src/vivante/owned_desc.rs`,
+`src/vivante/texture.rs`): a depth texture is owned D24S8 storage, sampled in
+place with and without a compare. `owned_descriptor` names
+`TEXTURE_FORMAT_D24X8`, TILED addressing and HALIGN SUPER_TILED,
+`descriptor_swizzle` gives (d, 0, 0, 1) or the luminance (d, d, d, 1), and no
+copy is made (`tests/gc_tiled_storage_depth_sample.rs`). SAMP_CTRL0 is section
+8's.
+
+**What the code did at first (history: `tiled_copy.rs`, its `depth24` copy and
+`depth_sample.rs` are deleted):**
 
 * `tiled_copy::depth24(t)`: a binding of the R32F class (where the GL
   core keeps every `DEPTH_COMPONENT*` and `DEPTH*_STENCIL8` texture) under
@@ -735,10 +753,12 @@ paragraph above is the record of the first cut.)
 
 **What is not known from the host.** The host checks the emitted words
 (`tests/es3_shadow_state_gc.rs`: the D24X8 descriptor, the compare bits
-for each function, the converted texel words, for `sampler2DShadow`,
-`samplerCubeShadow` and `sampler2DArrayShadow`, a sampler object's compare,
-and the plain depth sample left on `EXT_R32F` without compare bits), not
-what the engine returns. Board points for the rerun: that the engine
+for each function, the D24S8 words of the owned storage, for
+`sampler2DShadow`, `samplerCubeShadow` and `sampler2DArrayShadow`, a sampler
+object's compare, and the plain depth sample through the same D24X8 words
+without compare bits), not what the engine returns. The rest of this
+paragraph is history, written for the rerun of the copy. Board points for the
+rerun: that the engine
 compares on a TILED D24X8 copy for 2D, cube and 2D array; the PCF of the
 LINEAR cases; and the full 24 bits (gl_test `dtpu` verdict code 3 saw the
 D24X8 *view* of a PE surface return 16 of 24 bits; whether the engine's
@@ -762,7 +782,9 @@ failing. Two causes were named then; the first holds:
    grid texture whose texels reach exactly 0 and 1, and a gradient texture
    from -0.5 to 1.0; `tcuTexCompareVerifier.cpp` clamps only for a
    fixed-point format (`clampValues = isFixedPoint`). The copy also rounds
-   to 24 bits, finer than which a float depth is compared exactly.
+   to 24 bits, finer than which a float depth is compared exactly. (The
+   copy is gone, but the owned D24S8 storage still holds a float depth as a
+   clamped 24-bit word, `owned::z24_of`; only the reference stays unclamped.)
 2. **The GL core's upload clamp was not a defect.** This item took
    `src/gl/texture.rs` `depth_texel`'s [0, 1] clamp of a GL_FLOAT depth for
    a second cause and removed it. That was wrong: ES 3.0.6 3.8.3 says of
@@ -786,8 +808,7 @@ depth it returns. The sampler state keeps COMPARE_ENABLE and the function
 * One rule, both halves: `yakogl_core::gpu::vivante::float_depth_compare(t)`
   is a binding of the R32F class, `compare_op` bits 3 and 4 clear (float
   depth, GL_COMPARE_REF_TO_TEXTURE; the sampler object's mode where one is
-  bound), complete, and not the D24X8 view of a depth surface
-  (`depth_id` 0).
+  bound), complete, and with `depth_id` 0.
 * The key: the GL core (`src/gl/draw.rs`, `wide128_select`,
   `shadow_compares`) keys every shadow sampler binding of a stage
   (`shadow_units`, from the shader's sampler table, worked out once after
@@ -812,13 +833,14 @@ depth it returns. The sampler state keeps COMPARE_ENABLE and the function
   divides the comparator. NEVER and ALWAYS are the constants 0.0 and 1.0
   and sample nothing. The selected code is a `texld` with SRC2 unused,
   then a `cmp` and an `and` that makes its boolean 0.0 or 1.0.
-* The back end (`src/vivante/tiled_copy.rs` `depth24`): such a binding is
-  not given the D24X8 copy; its descriptor names `EXT_R32F` and points at
-  the float texels as stored (a 2D one linear, a cube or 2D array in the
-  usual tiled copy). SAMP_CTRL0 is unchanged from section 8 (compare bits
-  as bound, a LINEAR mip filter made NEAREST), as Mesa's is: the engine
-  does not compare on `EXT_R32F` (x2-gles3-rerun4), and the plain look-up
-  hands it no reference.
+* The back end (`src/vivante/owned_desc.rs`, `src/vivante/texture.rs`): such
+  a binding is sampled like any owned depth texture, D24X8 over its D24S8
+  storage, but SAMP_CTRL0 has no compare bits
+  (`shader_compares_owned_depth`), so that the shader gets the depth and not
+  the engine's 0/1; a LINEAR mip filter is still NEAREST. (History: the first
+  form, in the deleted `tiled_copy.rs`, sampled the float texels as
+  `EXT_R32F` and kept the compare bits, which the engine ignores on that
+  format, x2-gles3-rerun4.)
 * Filtering: the engine filters the depth (MIN and MAG as bound, mip
   NEAREST) and the compare is of the filtered value, as Mesa's lowering
   does. ES 3.0.6 3.8.15.1 leaves a non-NEAREST compare's details to the
@@ -826,16 +848,16 @@ depth it returns. The sampler state keeps COMPARE_ENABLE and the function
   footprint's compare results (`isBilinearAnyCompareValid`), which a
   filtered-then-compared result is.
 * Fixed-point depth (DEPTH_COMPONENT16/24, DEPTH24_STENCIL8) is not keyed
-  and keeps section 9's route, words and copy unchanged.
+  and keeps section 9's route.
 * A build without the in-process compiler (`shaderc-online`) has no
-  per-draw key: `depth24` keeps float depth on the D24X8 copy there, so
-  the two halves never disagree.
+  per-draw key: the engine compares a float depth there as it does a fixed
+  one (`shader_compares_owned_depth` is false), so the two halves never
+  disagree.
 
 **Limits.** A program whose fragment shader needs the GC7000's
 front-facing twin (a blend variant) and a compare key at once is refused
-by name, as for a 128-bit key (`wide128_select`). A float depth texture
-sampled in place from its depth surface (`depth_id`, section 8) keeps the
-D24X8 view. Neither occurs in texture.shadow.
+by name, as for a 128-bit key (`wide128_select`). It does not occur in
+texture.shadow.
 
 **Host tests.** `tests/es3_shadow32f_gc.rs` (its own gate row): the
 compiler's IR after the pass, run in the reference evaluator (`eval`)
@@ -845,19 +867,20 @@ outside [0, 1] and one float step either side of 0.5 (pairs the D24X8
 route gets wrong), and for `textureProj`, `textureLod` and
 `textureOffset`; the keyed variant's words have a `texld` without SRC2
 and a `cmp` after it (no look-up for NEVER and ALWAYS); and a draw
-through the GL API on a stand-in OSAL shows the key, the `EXT_R32F`
-descriptor and the float texels unclamped for DEPTH_COMPONENT32F (2D,
-cube, 2D array, every function), DEPTH32F_STENCIL8 and a sampler object's
-compare, while DEPTH_COMPONENT24 stays unkeyed on D24X8.
+through the GL API on a stand-in OSAL shows the key, the D24X8 descriptor
+and the owned storage's D24S8 words (the depths clamped by the store) for
+DEPTH_COMPONENT32F (2D, cube, 2D array, every function), DEPTH32F_STENCIL8
+and a sampler object's compare, while DEPTH_COMPONENT24 stays unkeyed with
+the engine's compare bits.
 `tests/es3_shadow_state_gc.rs` now draws its engine-compare cases on
 DEPTH_COMPONENT24, the format that route is for.
 
 **HOST-ONLY run.** `GPU=vivante MODULE=gles3 tools/cts/host-deqp-run.sh
 texture.shadow.` at this change: no compile or link refusal in the group;
 the host reads back black, so its render verdicts say nothing. What the
-engine returns for the plain `texld` of a float depth under COMPARE_ENABLE,
-and the dEQP verdicts, are the board's (target x2, the texture.shadow rows
-and row 52).
+engine returned for the plain `texld` of a float depth (under COMPARE_ENABLE
+in the first form), and the dEQP verdicts, are the board's (target x2, the
+texture.shadow rows and row 52).
 
 ## 11. The design as it stands
 
@@ -869,12 +892,12 @@ shadow case Fails for a wrong value. What code relies on:
 | Depth texture | Compare | Route |
 | --- | --- | --- |
 | DEPTH_COMPONENT16, DEPTH_COMPONENT24, DEPTH24_STENCIL8 (fixed point) | texture engine | sampled as D24X8 from its owned D24S8 resource (`src/vivante/owned_desc.rs`); reference and texel clamped to [0, 1], as ES 3.0.6 3.8.15.1 asks of fixed point |
-| DEPTH_COMPONENT32F, DEPTH32F_STENCIL8 (float) | shader | `EXT_R32F` plain `texld`, then a float compare of the unclamped reference (section 10, `src/shaderc/online/vivante/shadow_cmp.rs`, keyed per draw from `src/gl/draw.rs`; `float_depth_compare` in `src/core/gpu/vivante.rs`) |
+| DEPTH_COMPONENT32F, DEPTH32F_STENCIL8 (float) | shader | plain `texld` of the same D24X8 words with no engine compare, then a float compare of the unclamped reference (section 10, `src/shaderc/online/vivante/shadow_cmp.rs`, keyed per draw from `src/gl/draw.rs`; `float_depth_compare` in `src/core/gpu/vivante.rs`) |
 
-Why two routes: the engine's compare has no effect on `EXT_R32F` texels
-(x2-gles3-rerun4), and the D24X8 copy rounds to 24 bits and clamps, so it
-cannot compare a float depth exactly. Mesa's etnaviv makes the same split
-(section 2). The design commits are the depth-format route
+Why two routes: the engine's compare clamps the reference to [0, 1], which
+ES 3.0.6 does not allow for a float depth. The texel itself is the 24-bit
+word of the owned storage on both routes. Mesa's etnaviv makes the same split
+of the compare (section 2). The design commits are the depth-format route
 (`fix-gc-shadow-depth-format`) and `e3cde06c4` (the 32F shader compare).
 
 **MIP LINEAR runs as NEAREST for compared depth.** `samp_ctrl0_word`
@@ -896,7 +919,7 @@ here; the rule gc-shadow-mipmap-quality names it for the 16-bit and
   `*_mipmap_linear`, and those). Cause, traced on the host (plan #432 item
   float-quality-trace): the warnings come from the shader-side compare of
   `src/shaderc/online/vivante/shadow_cmp.rs` (the `Plan::Compare` arm that
-  samples the plain `EXT_R32F` texel and compares it once against the
+  samples the plain depth texel and compares it once against the
   reference). It compares one filtered texel instead of comparing the four
   neighbouring texels and blending the results (percentage-closer
   filtering), so a linear or mip-blended look-up lands outside dEQP's strict
