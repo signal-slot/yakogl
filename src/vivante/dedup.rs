@@ -52,9 +52,13 @@
 //!   it for the next kick at the earliest, `frame_open_to_osal`), so no
 //!   other shader takes that address inside one stream.
 //!
+//! The same rule keeps one thing that is no group: what each shader reads of
+//! uniform buffers ([`ubo_reads`]), found in its constant table once a stream.
+//!
 //! [`set_enabled`]`(false)` writes every group at every draw again, as the
 //! back end did before; the host tests compare the two.
 
+use crate::shaderc::ShcShader;
 use crate::util::Global;
 
 use super::cmd::GcCmd;
@@ -158,6 +162,12 @@ struct StateCache {
     /// Descriptors placed anew, and descriptors whose earlier copy was used.
     desc_placed: u32,
     desc_kept: u32,
+    /// What each shader seen in the open stream reads of uniform buffers
+    /// ([`ubo_reads`]), in the slot its code's address picks.
+    ubo: [UboSlot; UBO_SLOTS],
+    /// Constant tables searched, and answers taken from [`Self::ubo`].
+    ubo_found: u32,
+    ubo_kept: u32,
     /// Groups written into the stream, and groups skipped as equal (by
     /// their words or by their key).
     written: u32,
@@ -177,6 +187,9 @@ static CACHE: Global<StateCache> = Global::new(StateCache {
     desc_words: [[0; DESC_WORDS]; DESC_SLOTS],
     desc_placed: 0,
     desc_kept: 0,
+    ubo: [NO_UBO_SLOT; UBO_SLOTS],
+    ubo_found: 0,
+    ubo_kept: 0,
     written: 0,
     skipped: 0,
 });
@@ -194,6 +207,7 @@ pub fn invalidate() {
     c.len = [UNKNOWN; GROUPS];
     c.key_len = [UNKNOWN; GROUPS];
     c.desc_gpu = [0; DESC_SLOTS];
+    c.ubo = [NO_UBO_SLOT; UBO_SLOTS];
 }
 
 /// Skip equal groups (`true`, the default) or write every group at every
@@ -225,6 +239,54 @@ pub fn reset_counts() {
     c.skipped = 0;
     c.desc_placed = 0;
     c.desc_kept = 0;
+    c.ubo_found = 0;
+    c.ubo_kept = 0;
+}
+
+/// One kept answer of [`ubo_reads`].
+#[derive(Clone, Copy)]
+struct UboSlot {
+    /// The shader's address (0: the slot holds nothing) and its code's.
+    shader: usize,
+    code: u64,
+    reads: u8,
+}
+
+const NO_UBO_SLOT: UboSlot = UboSlot { shader: 0, code: 0, reads: 0 };
+const UBO_SLOTS: usize = 32;
+
+/// What `find` answers for the shader `sh` whose code is at `code`: searched
+/// once a stream, then kept until [`invalidate`]. A slot holds one shader,
+/// so two that share it are searched again in turn. With the skip off
+/// nothing is kept; with [`set_verify`] on a kept answer is searched again
+/// and checked.
+pub(super) fn ubo_reads(sh: &ShcShader, code: u64, find: impl Fn(&ShcShader) -> u8) -> u8 {
+    let c = cache();
+    if c.off {
+        return find(sh);
+    }
+    let shader = sh as *const ShcShader as usize;
+    /* the top five bits of the product, whatever the code's alignment */
+    let i = ((code as u32 >> 4).wrapping_mul(0x9e37_79b1) >> 27) as usize % UBO_SLOTS;
+    let slot = &mut c.ubo[i];
+    if slot.shader == shader && slot.code == code {
+        c.ubo_kept = c.ubo_kept.wrapping_add(1);
+        if c.verify && find(sh) != slot.reads {
+            panic!("vivante state dedup: a shader's address and its code's name another constant table");
+        }
+        return slot.reads;
+    }
+    let reads = find(sh);
+    *slot = UboSlot { shader, code, reads };
+    c.ubo_found = c.ubo_found.wrapping_add(1);
+    reads
+}
+
+/// (constant tables searched, answers taken from the kept ones) by
+/// [`ubo_reads`] since the last [`reset_counts`].
+pub fn ubo_counts() -> (u32, u32) {
+    let c = cache();
+    (c.ubo_found, c.ubo_kept)
 }
 
 /// (texture descriptors placed in the arena, descriptors whose copy the
