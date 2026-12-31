@@ -433,6 +433,14 @@ function(yakogl_add_rust_archive)
   if(A_RUSTUP_TOOLCHAIN)
     list(APPEND _env "RUSTUP_TOOLCHAIN=${A_RUSTUP_TOOLCHAIN}")
   endif()
+  # The draw step timer (src/core/draw_steps.rs) is compiled out where the
+  # caller set YAKOGL_DRAW_STEP_STATS to OFF (zephyr/CMakeLists.txt, from
+  # CONFIG_YAKOGL_DRAW_STEP_STATS); a caller that sets nothing has it.
+  if(DEFINED YAKOGL_DRAW_STEP_STATS AND NOT YAKOGL_DRAW_STEP_STATS)
+    list(APPEND _env "YAKOGL_DRAW_STEP_STATS=n")
+  else()
+    list(APPEND _env "--unset=YAKOGL_DRAW_STEP_STATS")
+  endif()
   # See "The caller's RUSTFLAGS" at the head of this file. After ${A_ENV}, so
   # nothing above puts one back.
   list(APPEND _env "--unset=RUSTFLAGS" "--unset=CARGO_ENCODED_RUSTFLAGS")

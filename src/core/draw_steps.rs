@@ -10,12 +10,17 @@
 //! raw counter is asked once and then timed with `osal::clock_ns`
 //! (OSAL_QUERY_CLOCK_NS), in nanoseconds throughout.
 //!
+//! A build with `YAKOGL_DRAW_STEP_STATS=n` in cargo's environment
+//! (CONFIG_YAKOGL_DRAW_STEP_STATS=n, capi/yakogl_capi.cmake) has no timer:
+//! [`Timer`]'s and [`Call`]'s functions are empty, so the laps compile to
+//! nothing.
+//!
 //! The question it answers: the i.MX8MP cluster's frame 2 spent about
 //! 2.75 s inside glDraw* with the online compiler, none of it compiling and
 //! about none of it waiting for the GPU (CHECK_RUN, 2026-10-05). The GL
-//! core's `build_common`, the GC7000 backend's `draw_one` and the PowerVR
-//! backend's `pvr_backend_draw` each cut their work into [`Step`]s with a
-//! [`Timer`]. When the outermost timer of a
+//! core's `build_common`, the GC7000 backend's `draw_one`, the PowerVR
+//! backend's `pvr_backend_draw` and the Mali backend's `mali_draw` each cut
+//! their work into [`Step`]s with a [`Timer`]. When the outermost timer of a
 //! scope ends, the scope's steps go to the OSAL in one
 //! OSAL_QUERY_DRAW_STATS ([`OsalDrawStats`]); the OSAL keeps the totals and
 //! an application reads them there (zephyr_timing.c `osal_draw_stats`), as
@@ -74,23 +79,27 @@ pub enum Step {
      * what it counts under them. One set keeps the steps within the
      * record's 4-bit step field (record.rs CHECK_RUN_STEP_MAX), which a set
      * per back end would not. */
-    /// The back end's checks and bookkeeping around its steps below. Mali
-    /// (arch 7, the one of its two paths that is timed): the programs' tables
-    /// for the draw.
+    /// The back end's checks and bookkeeping around its steps below. Mali:
+    /// the draw's checks and its programs' records (arch 10), or the
+    /// programs' tables for the draw (arch 7).
     BackRest,
     /// The depth/stencil surface chosen. GC7000: `ds_cache::select` (a
     /// plane moved on the CPU is here). PowerVR: the frame's depth/stencil
-    /// buffers made room for, resolved, seeded and refused. Mali: the frame
-    /// opened (one of another target ended), its clear and its depth/stencil
-    /// buffer.
+    /// buffers made room for, resolved, seeded and refused. Mali: the clear
+    /// and the depth/stencil buffer (the wait for the frames before depth
+    /// texels the CPU wrote are copied is here); on arch 7 also the frame
+    /// opened (one of another target ended).
     BackDs,
     /// The textures' data or state the draw needs. GC7000: the tiled copies
     /// of mipmapped layered textures. PowerVR: the texture descriptors of
-    /// both stages.
+    /// both stages. Mali arch 10: the textures of both stages staged and the
+    /// depth a sampled depth texture reads (the wait for the kick that
+    /// rendered a texture the draw copies is here).
     BackTextures,
     /// A frame submitted and the next opened (a wait for a kick is here),
     /// and, on the GC7000, memory for a draw too large for the arena. Mali: the
-    /// draw's programs found in the frame, or uploaded into it.
+    /// draw's programs found in the frame, or uploaded into it; on arch 10
+    /// also a frame ended and the next opened, with the wait for its slot.
     BackFrame,
     /// The uniforms and uniform blocks. GC7000: copied into the stream or
     /// memory. PowerVR: the snapshots, the block address pairs and the
@@ -99,7 +108,7 @@ pub enum Step {
     BackUniforms,
     /// The vertex input and the indices. PowerVR: the staged indices and
     /// arrays copied into the arena and the vertex-fetch PDS program. Mali: the
-    /// attributes, the indices and the textures staged.
+    /// attributes and the indices staged, and on arch 7 the textures.
     BackVertex,
     /// The draw's state and commands. GC7000: the clear and the draw
     /// written into the stream. PowerVR: the fragment kick and varying PDS
@@ -306,6 +315,13 @@ fn pmu_now() -> Option<OsalPmuRead> {
     r
 }
 
+/// `false` where the build's environment says
+/// `YAKOGL_DRAW_STEP_STATS=n` (the module's note).
+const COMPILED: bool = match option_env!("YAKOGL_DRAW_STEP_STATS") {
+    Some(v) => !matches!(v.as_bytes(), b"n"),
+    None => true,
+};
+
 /// Times consecutive steps: each [`Timer::lap`] counts the time since the
 /// previous lap (or [`Timer::start`]) under a step, less what nested timers
 /// counted meanwhile. The outermost timer reports the scope when it ends.
@@ -318,7 +334,16 @@ pub struct Timer {
 }
 
 impl Timer {
+    #[inline(always)]
     pub fn start() -> Timer {
+        if COMPILED {
+            Timer::start_timed()
+        } else {
+            Timer { at: None, counted: 0, pmu_at: None, pmu_counted: [0; PMU_COUNTERS] }
+        }
+    }
+
+    fn start_timed() -> Timer {
         let s = scope();
         s.depth += 1;
         let (at, pmu_at) = if off() { (None, None) } else { (now(), pmu_now()) };
@@ -330,7 +355,14 @@ impl Timer {
     }
 
     /// The time since the last lap, less any nested timer's, under `step`.
+    #[inline(always)]
     pub fn lap(&mut self, step: Step) {
+        if COMPILED {
+            self.lap_timed(step);
+        }
+    }
+
+    fn lap_timed(&mut self, step: Step) {
         if off() {
             return;
         }
@@ -397,7 +429,7 @@ impl Call {
     pub fn start(step: Step) -> Call {
         let timer = Timer::start();
         let s = scope();
-        if s.depth == 1 {
+        if COMPILED && s.depth == 1 {
             s.stats.upload = 1;
         }
         Call { timer, step }
@@ -412,7 +444,17 @@ impl Drop for Call {
 }
 
 impl Drop for Timer {
+    #[inline(always)]
     fn drop(&mut self) {
+        if COMPILED {
+            self.end();
+        }
+    }
+}
+
+impl Timer {
+    /// The end of a timer: the outermost one reports the scope.
+    fn end(&mut self) {
         let s = scope();
         s.depth -= 1;
         if s.depth != 0 {

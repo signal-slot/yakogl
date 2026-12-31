@@ -573,6 +573,7 @@ fn a_draw_submits_the_frame_the_builder_makes_at_the_osal_s_vas() {
                 &DepthViews::NONE,
                 &mut a,
                 &mut cs,
+                &mut None,
             )
             .unwrap();
             frame::end_frame(&open, &mut a.desc, &mut cs, &ctx, &target, d.clear_rgba, None).unwrap();

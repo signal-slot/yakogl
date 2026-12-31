@@ -2340,6 +2340,15 @@ unsafe fn slot_arenas<'m>(
     Ok((a, cs))
 }
 
+/// Lap the draw's step timer, if the recording is timed: an application's
+/// draw is ([`mali_draw`]); the passes of a mipmap chain and the unit tests
+/// record through [`record_in`], without one. The steps are draw_steps.rs's.
+fn lap(clock: &mut Option<Timer>, step: Step) {
+    if let Some(c) = clock {
+        c.lap(step);
+    }
+}
+
 /// The frame builder's draw of a GL draw: its programs and attributes
 /// uploaded into `a`. `shaders` are the draw's vertex and fragment
 /// programs; `vs_attributes` the vertex shader's (GL location, record)
@@ -2361,6 +2370,7 @@ fn add_gl_draw(
     views: &DepthViews,
     a: &mut Arenas,
     cs: &mut Stream,
+    clock: &mut Option<Timer>,
 ) -> Result<(), FrameError> {
     let mut attributes = [frame::VertexAttribute {
         buffer: frame::VertexBuffer { gpu: 0, size: 0 },
@@ -2374,11 +2384,13 @@ fn add_gl_draw(
     /* the data arena's order: the attributes, the indices, the fragment
      * textures, the vertex textures */
     let indices = indices(d, &mut a.data)?;
+    lap(clock, Step::BackVertex);
     // SAFETY: the back end's single-threaded contract; the slices end with
     // this draw.
     let [fs_room, vs_room] = unsafe { STAGE_TEXTURES.get() };
     let fs_tex = stage_textures(d, false, views, &mut a.data, fs_room)?;
     let vs_tex = stage_textures(d, true, views, &mut a.data, vs_room)?;
+    lap(clock, Step::BackTextures);
     let programs = (
         frame::Program {
             tls_size: vs.tls_size,
@@ -2389,6 +2401,7 @@ fn add_gl_draw(
             ..V10::upload_program_cached(open, &mut a.code, &mut a.spds, fs.code, fs.meta)?
         },
     );
+    lap(clock, Step::BackFrame);
     /* a true bool is ~0 in Mesa's upload (cause BW, mali-deqp-boolpix.md) */
     let mut vs_buf = [0u32; program::UNIFORM_WORDS_MAX];
     let mut fs_buf = [0u32; program::UNIFORM_WORDS_MAX];
@@ -2398,6 +2411,7 @@ fn add_gl_draw(
     let fs_words = uniform_words(d.fs_uniform_cpu, d.fs_uniform_dwords);
     let vs_uniforms = program::mali_uniform_words(vs_table, vs_words, &mut vs_buf);
     let fs_uniforms = program::mali_uniform_words(fs_table, fs_words, &mut fs_buf);
+    lap(clock, Step::BackUniforms);
     let draw = frame::DrawCall {
         vs: &programs.0,
         fs: &programs.1,
@@ -4210,9 +4224,10 @@ fn with_open<R>(
 
 /// Add one GL draw (or a clear quad) to the open frame: its depth/stencil
 /// needs first, then the draw.
-fn add_to_open(g: &mut MaliState, d: &GlesDraw, ctx: &frame::Context) -> Result<(), Fail> {
+fn add_to_open(g: &mut MaliState, d: &GlesDraw, ctx: &frame::Context, clock: &mut Option<Timer>) -> Result<(), Fail> {
     let mut metas = None;
     let (shaders, vs_attributes) = programs(d, &mut metas)?;
+    lap(clock, Step::BackRest);
     let zs = depth_stencil_state(d);
     let mut o = g.open.ok_or(FrameError::Invalid(frame::INVALID_OPEN_FRAME))?;
     /* the Z/S preload this draw starts, when it is the frame's first use of
@@ -4264,6 +4279,8 @@ fn add_to_open(g: &mut MaliState, d: &GlesDraw, ctx: &frame::Context) -> Result<
             }
         }
     }
+    /* a plane copied into this pair's buffer, and its wait, is here */
+    lap(clock, Step::BackDs);
     let has_zs = o.zs.is_some();
     let target = o.target;
     /* `check` refused a handle past the counters */
@@ -4271,6 +4288,10 @@ fn add_to_open(g: &mut MaliState, d: &GlesDraw, ctx: &frame::Context) -> Result<
     texture_ready(g, d)?;
     let mut room = core::mem::MaybeUninit::uninit();
     let views = depth_views(g, d, &o.key, &mut room)?;
+    /* the wait for the kick that rendered a texture the draw copies is
+     * here ([`texture_ready`]): the GL core and the other back ends count a
+     * wait for a texture with the textures */
+    lap(clock, Step::BackTextures);
     let copied = sampled_binds(d).any(|t| t.incomplete == 0 && needs_copy(t));
     /* the colour type the fragment program writes (Mesa's blend[0].type) */
     // SAFETY: `programs` found the fragment record non-null; it lives in
@@ -4302,9 +4323,13 @@ fn add_to_open(g: &mut MaliState, d: &GlesDraw, ctx: &frame::Context) -> Result<
             }
             None => None,
         };
-        add_gl_draw(fr, d, shaders, vs_attributes, ctx, &target, has_zs, occlusion, blend_shader, views, a, cs)
+        lap(clock, Step::BackFrame);
+        add_gl_draw(fr, d, shaders, vs_attributes, ctx, &target, has_zs, occlusion, blend_shader, views, a, cs, clock)
     };
-    match with_open(g, draw) {
+    let added = with_open(g, draw);
+    /* the descriptors and the jobs, written out ([`Arenas::tops`]) */
+    lap(clock, Step::BackEmit);
+    match added {
         Ok(()) => {
             if copied {
                 g.row_copies = g.row_copies.saturating_add(1);
@@ -4316,7 +4341,8 @@ fn add_to_open(g: &mut MaliState, d: &GlesDraw, ctx: &frame::Context) -> Result<
         Err(FrameError::Arena(ArenaError::Full { label, need, align, .. }))
             if label == REGIONS[1].0 && grow_data(g, need, align) =>
         {
-            return add_to_open(g, d, ctx);
+            lap(clock, Step::BackFrame);
+            return add_to_open(g, d, ctx, clock);
         }
         /* the frame's room is spent by its earlier draws: submit it and go
          * on in a second frame that starts from its image (the colour
@@ -4328,7 +4354,8 @@ fn add_to_open(g: &mut MaliState, d: &GlesDraw, ctx: &frame::Context) -> Result<
                 return Err(Fail::Errno(rc));
             }
             open_frame(g, o.key, target, None)?;
-            return add_to_open(g, d, ctx);
+            lap(clock, Step::BackFrame);
+            return add_to_open(g, d, ctx, clock);
         }
         Err(e) => return Err(e.into()),
     }
@@ -4445,8 +4472,13 @@ fn no_room(e: &FrameError) -> bool {
 }
 
 /// Record one draw's or clear's part of the open frame (see the module
-/// documentation).
+/// documentation), untimed.
 fn record_in(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
+    record_timed(g, d, &mut None)
+}
+
+/// [`record_in`], its parts timed under their steps on `clock`.
+fn record_timed(g: &mut MaliState, d: &GlesDraw, clock: &mut Option<Timer>) -> Result<(), Fail> {
     check(d)?;
     /* a draw's programs are checked before the frame is touched */
     if d.index_count != 0 {
@@ -4473,6 +4505,10 @@ fn record_in(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
         backend::draw_pitch(d).checked_mul(format.bytes()).ok_or(FrameError::Invalid(INVALID_ROW_STRIDE))?
     };
     let key = TargetKey::of(d, row_stride, format);
+    lap(clock, Step::BackRest);
+    /* ending a frame and opening the next, with the wait for the slot it
+     * takes, are BackFrame, as the other back ends' submits and their waits
+     * are: the lap after the frame is opened below */
     if g.open.is_some_and(|o| o.key != key) {
         let rc = end_open(g);
         if rc != 0 {
@@ -4487,7 +4523,11 @@ fn record_in(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
         if rc != 0 {
             return Err(Fail::Errno(rc));
         }
+        lap(clock, Step::BackFrame);
+        /* waits for every frame: the depth buffer's own wait, so BackDs,
+         * where the PowerVR and the GC7000 wait for theirs */
         seed_depth(g, &key, t)?;
+        lap(clock, Step::BackDs);
     }
     /* the clear's parts: a whole one is a start value while nothing of the
      * frame has used its buffer; any other is drawn */
@@ -4571,6 +4611,9 @@ fn record_in(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
          * src/mesa/state_tracker/st_cb_clear.c:224-240) */
         quad.colour = !no_colour && d.do_clear;
     }
+    /* the frame, opened above if the draw had none; the clear and the
+     * depth/stencil that follow are BackDs */
+    lap(clock, Step::BackFrame);
     /* the clear quad's program writes an fp32 colour, into every target
      * it reaches (the others' blends are off, [`clear_quad_draw`]) */
     if quad.colour && reached_formats(&key, format, reached).any(frame::TargetFormat::is_integer) {
@@ -4608,10 +4651,10 @@ fn record_in(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
         let colour = d.clear_rgba;
         let p = mrt_program.unwrap_or(g.clear_program);
         let q = clear_quad_draw(d, quad, &p, &vertices, &colour);
-        add_to_open(g, &q, &ctx)?;
+        add_to_open(g, &q, &ctx, clock)?;
     }
     if d.index_count != 0 {
-        add_to_open(g, d, &ctx)?;
+        add_to_open(g, d, &ctx, clock)?;
     }
     Ok(())
 }
@@ -4635,7 +4678,11 @@ pub unsafe extern "C" fn mali_draw(draw: *const GlesDraw) -> i32 {
         clock.lap(Step::BackDs);
         r
     } else {
-        record_in(g, d)
+        let mut clock = Some(Timer::start());
+        let r = record_timed(g, d, &mut clock);
+        /* what no lap above named */
+        lap(&mut clock, Step::BackRest);
+        r
     };
     match recorded {
         Ok(()) => {
