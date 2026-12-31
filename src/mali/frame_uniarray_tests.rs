@@ -349,7 +349,7 @@ fn vrow(dword: usize, word: usize, comps: usize) -> UboRow {
 /// `table` names the bool leaves, whose words `mali_uniform_words` turns
 /// into `~0` before the frame copies them (backend.rs `vs_buf`).
 fn vs_block(rows: &[UboRow], table: &[crate::shaderc::ShcUniform], gl: &[u32]) -> Result<Vec<u8>, FrameError> {
-    let mut buf = [0u32; super::program::UNIFORM_WORDS_MAX];
+    let mut buf = None;
     let words = super::program::mali_uniform_words(table, gl, &mut buf).to_vec();
     block_of(ShaderStage::VERTEX, rows, &words)
 }

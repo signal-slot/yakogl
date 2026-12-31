@@ -224,24 +224,25 @@ pub const UNIFORM_WORDS_MAX: usize = crate::gl::context::MAX_UNIFORM_DWORDS + cr
 /// compare is `ICMP_OR.v2u16.eq.m1 r, mask.h00, u.w.h00`, a 16-bit mask
 /// against the word's low half; docs/notes/mali-deqp-boolpix.md, cause BW).
 /// Every word of a `bool`, `bvecN`, array or struct member of them (the
-/// table's rows are the leaves) that is not 0 becomes `0xffffffff`, in
-/// `buf`; the other words, and the padding words (0), are as they were.
-/// Returns `words` itself when the table names no bool or `words` does not
-/// fit `buf`.
+/// table's rows are the leaves) that is not 0 becomes `0xffffffff`, in a
+/// copy made in `buf`; the other words, and the padding words (0), are as
+/// they were. Returns `words` itself, and leaves `buf` empty, when the table
+/// names no bool or `words` does not fit one: only a program with a bool pays
+/// for the room.
 pub fn mali_uniform_words<'a>(
     table: &[ShcUniform],
     words: &'a [u32],
-    buf: &'a mut [u32; UNIFORM_WORDS_MAX],
+    buf: &'a mut Option<[u32; UNIFORM_WORDS_MAX]>,
 ) -> &'a [u32] {
     use crate::gl::consts::{GL_BOOL, GL_BOOL_VEC2, GL_BOOL_VEC3, GL_BOOL_VEC4};
     let is_bool = |u: &ShcUniform| {
         matches!(u32::from(u.gl_type), GL_BOOL | GL_BOOL_VEC2 | GL_BOOL_VEC3 | GL_BOOL_VEC4)
             && u.dword_off != SHC_UNIFORM_NO_BLOCK
     };
-    if words.len() > buf.len() || !table.iter().any(is_bool) {
+    if words.len() > UNIFORM_WORDS_MAX || !table.iter().any(is_bool) {
         return words;
     }
-    let out = &mut buf[..words.len()];
+    let out = &mut buf.insert([0; UNIFORM_WORDS_MAX])[..words.len()];
     out.copy_from_slice(words);
     for u in table.iter().filter(|u| is_bool(u)) {
         let at = usize::from(u.dword_off);

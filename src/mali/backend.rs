@@ -2406,8 +2406,8 @@ fn add_gl_draw(
     );
     lap(clock, Step::BackFrame);
     /* a true bool is ~0 in Mesa's upload (cause BW, mali-deqp-boolpix.md) */
-    let mut vs_buf = [0u32; program::UNIFORM_WORDS_MAX];
-    let mut fs_buf = [0u32; program::UNIFORM_WORDS_MAX];
+    let mut vs_buf = None;
+    let mut fs_buf = None;
     // SAFETY: the GL core's contract: null or the program's live records.
     let (vs_table, fs_table) = unsafe { (program::uniform_table(d.vs), program::uniform_table(d.fs)) };
     let vs_words = uniform_words(d.vs_uniform_cpu, d.vs_uniform_dwords);
@@ -4226,10 +4226,16 @@ fn with_open<R>(
 }
 
 /// Add one GL draw (or a clear quad) to the open frame: its depth/stencil
-/// needs first, then the draw.
-fn add_to_open(g: &mut MaliState, d: &GlesDraw, ctx: &frame::Context, clock: &mut Option<Timer>) -> Result<(), Fail> {
-    let mut metas = None;
-    let (shaders, vs_attributes) = programs(d, &mut metas)?;
+/// needs first, then the draw. `prog` is [`programs`] of `d`, which the caller
+/// makes once for the draw: a draw made again (below) takes the same.
+fn add_to_open(
+    g: &mut MaliState,
+    d: &GlesDraw,
+    prog: &Programs,
+    ctx: &frame::Context,
+    clock: &mut Option<Timer>,
+) -> Result<(), Fail> {
+    let &(shaders, vs_attributes) = prog;
     lap(clock, Step::BackRest);
     let zs = depth_stencil_state(d);
     let mut o = g.open.ok_or(FrameError::Invalid(frame::INVALID_OPEN_FRAME))?;
@@ -4297,7 +4303,7 @@ fn add_to_open(g: &mut MaliState, d: &GlesDraw, ctx: &frame::Context, clock: &mu
     lap(clock, Step::BackTextures);
     let copied = sampled_binds(d).any(|t| t.incomplete == 0 && needs_copy(t));
     /* the colour type the fragment program writes (Mesa's blend[0].type) */
-    // SAFETY: `programs` found the fragment record non-null; it lives in
+    // SAFETY: `prog`'s maker found the fragment record non-null; it lives in
     // the compiler's keep arena past this draw.
     let colour_f16 = unsafe { MaliShader::of(&*d.fs) }.is_some_and(|r| r.colour_f16);
     let blend = draw_blend_shader(g, d, &target, colour_f16)?;
@@ -4345,7 +4351,7 @@ fn add_to_open(g: &mut MaliState, d: &GlesDraw, ctx: &frame::Context, clock: &mu
             if label == REGIONS[1].0 && grow_data(g, need, align) =>
         {
             lap(clock, Step::BackFrame);
-            return add_to_open(g, d, ctx, clock);
+            return add_to_open(g, d, prog, ctx, clock);
         }
         /* the frame's room is spent by its earlier draws: submit it and go
          * on in a second frame that starts from its image (the colour
@@ -4358,7 +4364,7 @@ fn add_to_open(g: &mut MaliState, d: &GlesDraw, ctx: &frame::Context, clock: &mu
             }
             open_frame(g, o.key, target, None)?;
             lap(clock, Step::BackFrame);
-            return add_to_open(g, d, ctx, clock);
+            return add_to_open(g, d, prog, ctx, clock);
         }
         Err(e) => return Err(e.into()),
     }
@@ -4483,15 +4489,14 @@ fn record_in(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
 /// [`record_in`], its parts timed under their steps on `clock`.
 fn record_timed(g: &mut MaliState, d: &GlesDraw, clock: &mut Option<Timer>) -> Result<(), Fail> {
     check(d)?;
-    /* a draw's programs are checked before the frame is touched */
-    if d.index_count != 0 {
-        let mut metas = None;
-        programs(d, &mut metas)?;
-        /* a program that uses thread-local storage needs the GPU's thread
-         * counts to size it at the frame's end */
-        if metas.is_some_and(|(v, f)| v.tls_size().max(f.tls_size()) != 0) && g.threads.is_none() {
-            return Err(Fail::Frame(FrameError::NotBuilt(NOT_BUILT_THREAD_COUNTS)));
-        }
+    /* a draw's programs are checked before the frame is touched; a clear
+     * has none */
+    let mut metas = None;
+    let drawn = if d.index_count != 0 { Some(programs(d, &mut metas)?) } else { None };
+    /* a program that uses thread-local storage needs the GPU's thread counts
+     * to size it at the frame's end */
+    if drawn.as_ref().is_some_and(|((v, f), _)| v.tls_size.max(f.tls_size) != 0) && g.threads.is_none() {
+        return Err(Fail::Frame(FrameError::NotBuilt(NOT_BUILT_THREAD_COUNTS)));
     }
     let Some(ctx) = g.ctx.filter(|_| g.up) else {
         glog_once!("{}", NO_MALI_OSAL);
@@ -4654,10 +4659,11 @@ fn record_timed(g: &mut MaliState, d: &GlesDraw, clock: &mut Option<Timer>) -> R
         let colour = d.clear_rgba;
         let p = mrt_program.unwrap_or(g.clear_program);
         let q = clear_quad_draw(d, quad, &p, &vertices, &colour);
-        add_to_open(g, &q, &ctx, clock)?;
+        let mut quad_metas = None;
+        add_to_open(g, &q, &programs(&q, &mut quad_metas)?, &ctx, clock)?;
     }
-    if d.index_count != 0 {
-        add_to_open(g, d, &ctx, clock)?;
+    if let Some(prog) = &drawn {
+        add_to_open(g, d, prog, &ctx, clock)?;
     }
     Ok(())
 }
