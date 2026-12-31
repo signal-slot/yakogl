@@ -198,12 +198,13 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         Ok(())
     }
 
-    /// The values deferred to the assignment `key` of a product's vector or
-    /// a constructor's argument ([`defer_rhs`], mat_ctor.rs `defer_scalars`),
-    /// in their order: an operation's own, a grafted local's right-hand
-    /// side, a held product's read from its `flattening_tmp`.
+    /// The values deferred to the assignment `key` of a product's vector, a
+    /// constructor's argument or a branch's operand ([`defer_rhs`],
+    /// mat_ctor.rs `defer_scalars`, cf.rs `pick_id`), in their order: an
+    /// operation's own, a grafted local's right-hand side, a held product's
+    /// read from its `flattening_tmp`.
     pub(super) fn deferred(&mut self, key: ValueId) -> Result<(), PassError> {
-        for k in 0..=key.0 as usize {
+        for k in 0..self.chain.len().min(key.0 as usize + 1) {
             match self.chain[k] {
                 Chain::DeferVec(r) | Chain::Defer(r) if r == key.0 => self.chain[k] = Chain::No,
                 Chain::DeferGraft { graft, store } if store == key.0 => self.chain[k] = Chain::GraftRead(graft.get()),

@@ -734,6 +734,17 @@ fn a_grafted_local_with_a_product_goes_to_its_built_in_whole() {
     programs_are_mesa_s("graft_crossed");
 }
 
+/// tools/mali/testdata/v7/branch_order:
+/// `if (q && h.x > dot(vec2(a, b), v.xy))`, and `||`, `?:`: the right side
+/// is made in the order of the source in its branch: the constructor, the
+/// built-in or the call, then what the branch's assignment reads
+/// (nir/from_ir/cf.rs `Step::Pick`). Without the step in glsl_ir.rs
+/// `defer_rhs` the first pair is refused.
+#[test]
+fn a_branch_s_value_is_made_in_the_order_of_the_source() {
+    programs_are_mesa_s("branch_order");
+}
+
 /// tools/mali/testdata/v7/graft_kept: `r = dot(v.x, u[n].x) * (q ? a : b)`:
 /// a built-in or a look-up that stays ahead of the `?:` keeps its element's
 /// index (from_ir/glsl_ir.rs `keep_place`).
