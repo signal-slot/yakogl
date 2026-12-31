@@ -35,7 +35,8 @@
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_nir mali_deqp_discard_dynloop::
 //! ```
 //!
-//! With the shader NIR path (feature `mali-shader-nir`) `never` has no loop
+//! With the shader NIR path (the default build, and `mali-shader-nir`)
+//! `never` has no loop
 //! left, as in Mesa's reference (`deqp_discard_dynloop_never`, byte-equal),
 //! and `dynamic`'s opcodes are Mesa's once the cap's are left out.
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]

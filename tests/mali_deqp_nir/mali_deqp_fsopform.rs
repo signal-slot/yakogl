@@ -30,7 +30,8 @@
 //! programs e23d15bcc started to refuse, drawn the same way from the
 //! `.qpa` of a `MALI_HOST_GPU=g310v2` host measure at aab6e4b96.
 //!
-//! A reference the compiler refuses is `#[ignore]`d. `contract` checks every
+//! A reference the old walks refuse or compile to other words has its test
+//! `#[ignore]`d on them. `contract` checks every
 //! `deqp_fsopform_*` reference on disk (`mali_ref::assert_contract`): each of
 //! [`LOWERED`] stays byte-equal, each of [`DIFFERS`] (compiles with other words
 //! than Mesa's) keeps compiling, and every other one compiles or is refused as
@@ -43,8 +44,8 @@
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_nir mali_deqp_fsopform::
 //! ```
 //!
-//! With the shader NIR path in the product (feature `mali-shader-nir`, the
-//! second gate row) each of [`SNIR_LOWERED`] compiles byte-equal as well:
+//! With the shader NIR path in the product (the default build, and feature
+//! `mali-shader-nir`) each of [`SNIR_LOWERED`] compiles byte-equal as well:
 //! its test runs, `contract` keeps it byte-equal, the refusal pins leave
 //! it out, and the two link twins the gate refused (`fragment.40`,
 //! `combined.4`) are byte-equal.
@@ -162,7 +163,11 @@ const STAYS_REFUSED: &[&str] = &[
 /// compile to other words ([`DIFFERS`]) and the shader NIR path
 /// (`mali-shader-nir`) compiles byte-equal to Mesa's.
 const SNIR_LOWERED: &[&str] = &[
+    "bm_conv_mat4",
+    "cn_rnd_expr5",
     "cn_rnd_expr59",
+    "ns_matsub_const_mat2",
+    "ns_matsub_const_mat3",
     "if_inter_21",
     "ma_rnd_swz0",
     "maob_rnd_cond40",
@@ -327,7 +332,7 @@ fn bm_conv_float_int_vec2() {
 /// float and vec2 values under `isOk` (67 words in Mesa). Shape BM, step FO6
 /// (`nir_fs.rs:14450`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "compiles with other words than Mesa's")]
 fn bm_conv_mat4() {
     assert_matches("bm_conv_mat4");
 }
@@ -337,7 +342,7 @@ fn bm_conv_mat4() {
 /// `vec2` as an FMA's multiplicand; with the gate off it stops at
 /// `ColourForm`. Shape CN, step FO4 (`nir_fs.rs:15454`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn cn_rnd_expr5() {
     assert_matches("cn_rnd_expr5");
 }
@@ -553,7 +558,7 @@ fn nf_rnd_expr40() {
 /// minus a lane: production `Splat@NegSrc`; with the gate off 13 words
 /// against Mesa's 11. Shape NS, step FO3 (`nir_fs.rs:15454`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn ns_matsub_const_mat2() {
     assert_matches("ns_matsub_const_mat2");
 }
@@ -562,7 +567,7 @@ fn ns_matsub_const_mat2() {
 /// minus a lane: productions `Splat@NegSrc`, `Op@AddB`; with the gate off 13
 /// words against Mesa's 14. Shape NS, step FO3 (`nir_fs.rs:15454`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn ns_matsub_const_mat3() {
     assert_matches("ns_matsub_const_mat3");
 }

@@ -6,7 +6,9 @@
 //! vertex-shader loops of the refusal "Valhall: a loop in a vertex shader is
 //! not lowered yet" that Mesa KEEPS as loops (step 2 of the VS loop lowering;
 //! step 1, unrolling, is `tests/mali_deqp_nir/mali_deqp_vsloop.rs`). The ones plan #402
-//! `lower-vsloop2` lowers run ([`MATCHED`]); the rest are `#[ignore]`d.
+//! `lower-vsloop2` lowers run ([`MATCHED`]); the rest are `#[ignore]`d on the
+//! old walks and run on the shader NIR path, which compiles them to Mesa's
+//! words but for the pass counter.
 //! `contract` checks every `deqp_vsloop2_*` reference on disk
 //! (`mali_ref::assert_contract`): each of [`MATCHED`] keeps compiling and every
 //! other one compiles or is refused as a gap, never a back-end defect or a
@@ -63,8 +65,8 @@
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_nir mali_deqp_vsloop2::
 //! ```
 //!
-//! With the shader NIR path in the product (feature `mali-shader-nir`, the
-//! second gate row) every one of [`MATCHED`] is compiled by that path with
+//! With the shader NIR path in the product (the default build, and feature
+//! `mali-shader-nir`) every one of [`MATCHED`] is compiled by that path with
 //! the same pass counter (`snir/loop_cap.rs`, the DELIBERATE deviation
 //! above), so `matched` pins the same word counts there.
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
@@ -113,19 +115,25 @@ fn matched() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "compiles with other words than Mesa's")]
 fn do_dyn_nested_tricky_dataflow_1() {
     mali_ref::assert_matches("deqp_vsloop2_do_dyn_nested_tricky_dataflow_1");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "compiles with other words than Mesa's")]
 fn wh_dyn_nested_tricky_dataflow_2() {
     mali_ref::assert_matches("deqp_vsloop2_wh_dyn_nested_tricky_dataflow_2");
 }
 
+/// Its struct-member uniforms are compared with the values gl_ref.py set
+/// (`differences_members_but_cap(.., true)`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn struct_dyn_nested_array() {
-    mali_ref::assert_matches("deqp_vsloop2_struct_dyn_nested_array");
+    let name = "deqp_vsloop2_struct_dyn_nested_array";
+    let r = mali_ref::Reference::load(name);
+    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
+    let d = mali_ref::differences_members_but_cap(&r, &pair, true);
+    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
 }

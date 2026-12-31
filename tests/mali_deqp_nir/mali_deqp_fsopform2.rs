@@ -19,8 +19,8 @@
 //! as a gap. The step that lowers one moves it from [`STAYS_REFUSED`] to
 //! [`LOWERED`] and drops its `#[ignore]`.
 //!
-//! With the shader NIR path in the product (feature `mali-shader-nir`, the
-//! second gate row) the program of each of [`SNIR_LOWERED`] is byte-equal
+//! With the shader NIR path in the product (the default build, and feature
+//! `mali-shader-nir`) the program of each of [`SNIR_LOWERED`] is byte-equal
 //! too: its test runs, `contract` keeps it byte-equal and `stays_refused`
 //! leaves it out.
 //!
@@ -90,7 +90,7 @@ fn abs_fmaa() {
 }
 
 #[test]
-#[ignore = "refused: operand form; pinned by stays_refused"]
+#[cfg_attr(not(mali_snir), ignore = "refused: operand form; pinned by stays_refused")]
 fn const_negsrc() {
     mali_ref::assert_matches("deqp_fsopform2_const_negsrc");
 }
@@ -102,7 +102,7 @@ fn mk_fmab() {
 }
 
 #[test]
-#[ignore = "refused: operand form; pinned by stays_refused"]
+#[cfg_attr(not(mali_snir), ignore = "refused: operand form; pinned by stays_refused")]
 fn mk_mulb() {
     mali_ref::assert_matches("deqp_fsopform2_mk_mulb");
 }

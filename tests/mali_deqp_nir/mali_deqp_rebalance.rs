@@ -24,8 +24,8 @@
 //!   source's order.
 //! - `random_vs84` (`shaders.random.all_features.vertex.84`, verbatim).
 //! - `random_vs54` (`shaders.random.all_features.vertex.54`, verbatim): no
-//!   longer refused for its chain; what refuses it now is another gap
-//!   (`contract`).
+//!   longer refused for its chain. The shader NIR path is byte-equal
+//!   ([`SNIR_MATCHED`]); the old walks compile it to other words.
 //! - `graft_cse_highp` (the first program of
 //!   `shaders.invariance.highp.common_subexpression_1`, its highp
 //!   arguments; item sf-rebalance-graft): `v_unrelated = a + b + c + d + e`
@@ -53,8 +53,9 @@
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_nir mali_deqp_rebalance::
 //! ```
 //!
-//! With the shader NIR path in the product (feature `mali-shader-nir`, the
-//! second gate row) every reference of [`MATCHED`] is byte-equal as well.
+//! With the shader NIR path in the product (the default build, and feature
+//! `mali-shader-nir`) every reference of [`MATCHED`] and [`SNIR_MATCHED`] is
+//! byte-equal.
 //! `param_arg_fs` is so because GLSL's passes on that path
 //! (glsl.rs `passes_nir`) take the argument's store to the expanded call's
 //! `param` (snir/from_ir/user_calls.rs) as the `ir_call` rvalue it is in
@@ -64,6 +65,9 @@ use crate::mali_ref;
 
 /// The `deqp_rebalance_*` references that are byte-equal.
 const MATCHED: [&str; 5] = ["param_sum_fs", "param_arg_fs", "random_vs84", "graft_cse_highp", "random_vs35"];
+
+/// Those the shader NIR path alone makes byte-equal.
+const SNIR_MATCHED: &[&str] = &["random_vs54"];
 
 #[test]
 fn rebalance_param_sum_fs() {
@@ -109,13 +113,13 @@ fn rebalance_random_vs35() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "compiles with other words than Mesa's")]
 fn rebalance_random_vs54() {
     mali_ref::assert_matches("deqp_rebalance_random_vs54");
 }
 
-/// `random_vs54` is refused by name for another gap, and not for its
-/// chain any more.
+/// `random_vs54` is not refused for its chain: it compiles, or is refused
+/// by name for another gap.
 #[test]
 fn random_vs54_is_not_refused_as_a_chain() {
     if let Err(e) = mali_ref::outcome("deqp_rebalance_random_vs54") {
@@ -125,5 +129,7 @@ fn random_vs54_is_not_refused_as_a_chain() {
 
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_rebalance_", &MATCHED, &[]);
+    let snir = if cfg!(mali_snir) { SNIR_MATCHED } else { &[] };
+    let matched: Vec<&str> = MATCHED.iter().chain(snir).copied().collect();
+    mali_ref::assert_contract("deqp_rebalance_", &matched, &[]);
 }

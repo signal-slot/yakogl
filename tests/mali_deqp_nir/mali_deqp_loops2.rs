@@ -28,8 +28,10 @@
 //! LP4 and LP5 left it with plan #402 `lower-vsloop` (19 in [`MATCHED`], one
 //! in [`DIFFERS`]). Their sources are the dEQP
 //! generators' output rebuilt line for line (each `.license` says which).
-//! `open_steps_compares` is the byte compare, `#[ignore]`d while they are
-//! refused. The step that lifts one moves it out of [`OPEN_STEPS`] (into
+//! `open_steps_compares` is the byte compare: the shader NIR path (the
+//! default build, and `mali-shader-nir`) compiles every one to Mesa's words,
+//! a kept loop's but for the pass counter, and it runs there; the old walks
+//! refuse them and it is `#[ignore]`d on them. The step that lifts one moves it out of [`OPEN_STEPS`] (into
 //! [`COMPILED`], or a `mali_ref::assert_matches` / `CapEdit` compare for a
 //! loop Mesa keeps) in the same commit.
 //!
@@ -430,11 +432,11 @@ const OPEN_STEPS: &[(&str, &str)] = &[
     ("vs_do_dyn_mixed_break_continue", "LP8"),
 ];
 
-/// The byte compares of [`OPEN_STEPS`] (`--ignored`). Each fails at the
-/// tip with its refusal; a loop Mesa keeps
-/// also needs `CapEdit` (see [`OPEN_STEPS`]).
+/// The byte compares of [`OPEN_STEPS`] on the shader NIR path, a kept
+/// loop's pass counter left out (`mali_ref::assert_matches`). On the old
+/// walks each fails with its refusal.
 #[test]
-#[ignore = "refused: steps LP2, LP3, LP6-LP8 and IDX of docs/notes/mali-loops2-lowering.md"]
+#[cfg_attr(not(mali_snir), ignore = "refused: steps LP2, LP3, LP6-LP8 and IDX of docs/notes/mali-loops2-lowering.md")]
 fn open_steps_compares() {
     for (name, _) in OPEN_STEPS {
         mali_ref::assert_matches(&format!("deqp_loops2_{name}"));

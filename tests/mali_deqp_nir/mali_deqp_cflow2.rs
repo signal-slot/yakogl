@@ -17,13 +17,14 @@
 //!   pair compiles and its one difference from the reference is the
 //!   fragment program's word count, ours by the cap's words longer: the
 //!   vertex regions, the FAU words and the facts are Mesa's. The
-//!   shader NIR path in the product (feature `mali-shader-nir`, the second
-//!   gate row) gives a kept loop the same pass counter
+//!   shader NIR path in the product (the default build, and feature
+//!   `mali-shader-nir`) gives a kept loop the same pass counter
 //!   (`snir/loop_cap.rs`), so the same counts are pinned there.
-//! - [`REFUSALS`]: the shapes still refused, each with the gap that
-//!   refused it when drawn; each is refused as a gap or compiles, and a move
-//!   is printed. [`compares`] holds their byte compares, `#[ignore]`d until
-//!   a lowering lifts them; the lowering that lifts one moves it.
+//! - [`REFUSALS`]: the shapes the old walks do not lower, each with the gap
+//!   that refused it when drawn; each is refused as a gap or compiles, and a
+//!   move is printed. The shader NIR path compiles each to Mesa's words, the
+//!   kept loops' but for the pass counter: [`compares`] holds their byte
+//!   compares, run there and `#[ignore]`d on the old walks.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_nir mali_deqp_cflow2::
@@ -64,8 +65,8 @@ const LINK_OFFSETS_B: &str =
 /// `MaliError::FsOperandForm`.
 const FS_OPERAND_FORM: &str =
     "a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first)";
-/// The shapes still refused (without the `deqp_cflow2_` prefix), with the
-/// first refusal of their pair, without the "Valhall: " prefix and the " is
+/// The shapes the old walks do not lower (without the `deqp_cflow2_`
+/// prefix), with the first refusal of their pair there, without the "Valhall: " prefix and the " is
 /// not lowered yet" suffix.
 const REFUSALS: &[(&str, &str)] = &[
     /* C, D, E, F: fp32 selects at the join, narrowed at the colour store
@@ -122,11 +123,10 @@ fn refusals_pinned() {
     assert!(broken.is_empty(), "{}", broken.join("\n"));
 }
 
-/// The byte compares that become the gate once a lowering lifts a refusal
-/// (`--ignored`): C to F with no loop compare here as they are; G and L
-/// keep a loop, so need `CapEdit` in `cflow2_tests.rs`.
+/// The byte compares of [`REFUSALS`] on the shader NIR path, a kept loop's
+/// pass counter left out (`mali_ref::assert_matches`).
 #[test]
-#[ignore = "refused: steps C-G and L of docs/notes/mali-cflow2-lowering.md"]
+#[cfg_attr(not(mali_snir), ignore = "refused: steps C-G and L of docs/notes/mali-cflow2-lowering.md")]
 fn compares() {
     for (name, _) in REFUSALS {
         mali_ref::assert_matches(&format!("deqp_cflow2_{name}"));

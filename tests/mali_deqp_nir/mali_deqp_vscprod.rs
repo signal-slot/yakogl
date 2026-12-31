@@ -13,7 +13,8 @@
 //! `tools/mali/deqp_ref.sh --instrument shim` (Mesa 26.2.1's G610 drm-shim,
 //! `--uniform-values`). `tests/mali_ref` does the compare.
 //!
-//! A reference the compiler refuses is `#[ignore]`d. `contract` checks every
+//! A reference the old walks refuse or compile to other words has its test
+//! `#[ignore]`d on them. `contract` checks every
 //! `deqp_vscprod_*` reference on disk (`mali_ref::assert_contract`): each of
 //! [`LOWERED`] stays byte-equal, each of [`DIFFERS`] keeps compiling, and every
 //! other one compiles or is refused as a gap, never a back-end defect or a
@@ -32,7 +33,8 @@
 //! a shader with a mediump tree, nir/alu_sized.rs). The old walks build no
 //! such tree, and no new shape goes into them (issue #11251): the shader NIR
 //! path (feature `mali-shader-nir`) is where they compile. [`SNIR_LOWERED`]
-//! holds the references it makes byte-equal, checked with the feature on;
+//! holds the references it makes byte-equal and the old walks do not,
+//! checked on that path (the default build, and the feature);
 //! [`LOWERED16`] the ones the old walks already make byte-equal.
 //!
 //! ```text
@@ -133,7 +135,7 @@ fn idx_tmp_float_static() {
 /// The same chain in a loop bounded by a uniform
 /// (`indexing.tmp_array.vec3_dynamic_loop_write_static_read_vertex`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn idx_tmp_vec3_dynwrite() {
     mali_ref::assert_matches("deqp_vscprod_idx_tmp_vec3_dynwrite");
 }
@@ -155,7 +157,7 @@ fn idx_varying_vec2_static() {
 /// `tmp[i] = coords.x; coords = coords.yzwx * 0.5` into a vec4
 /// (`indexing.vector_subscript.vec4_static_loop_subscript_write_direct_read_vertex`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "compiles with other words than Mesa's")]
 fn idx_vector_vec4_static() {
     mali_ref::assert_matches("deqp_vscprod_idx_vector_vec4_static");
 }
@@ -163,7 +165,7 @@ fn idx_vector_vec4_static() {
 /// `1.0e2 * (x + y)`, squared, `/ 1.0e2 / 1.0e2`, under `invariant
 /// gl_Position` (`invariance.mediump.common_subexpression_2`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn inv_cse2_mediump() {
     mali_ref::assert_matches("deqp_vscprod_inv_cse2_mediump");
 }
@@ -178,7 +180,7 @@ fn inv_loop0_mediump() {
 /// `value *= 1.1` 6 times, lowp, summed into gl_Position
 /// (`invariance.lowp.loop_3`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn inv_loop3_lowp() {
     mali_ref::assert_matches("deqp_vscprod_inv_loop3_lowp");
 }
@@ -194,7 +196,7 @@ fn radians_highp_float() {
 /// vertex fold refused in the fragment shader
 /// (`random.basic_expression.combined.0`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn rnd_comb0() {
     mali_ref::assert_matches("deqp_vscprod_rnd_comb0");
 }
@@ -202,7 +204,7 @@ fn rnd_comb0() {
 /// A random expression with products of constant vectors
 /// (`random.basic_expression.vertex.24`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn rnd_expr24() {
     mali_ref::assert_matches("deqp_vscprod_rnd_expr24");
 }
@@ -210,7 +212,7 @@ fn rnd_expr24() {
 /// A random scalar-conversion shader with products of constant vectors
 /// (`random.scalar_conversion.vertex.4`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn rnd_sconv4() {
     mali_ref::assert_matches("deqp_vscprod_rnd_sconv4");
 }
@@ -283,11 +285,16 @@ fn contract() {
     mali_ref::assert_contract("deqp_vscprod_", LOWERED, DIFFERS);
 }
 
-/// The references the shader NIR path makes byte-equal (feature
-/// `mali-shader-nir`), with or without the `deqp_` prefix: the old walks
-/// refuse each one in its vertex shader at the constant-product fold.
+/// The references the shader NIR path makes byte-equal (the default build,
+/// and feature `mali-shader-nir`) and the old walks do not: they refuse each
+/// one, or compile it to other words.
 #[cfg(mali_snir)]
 const SNIR_LOWERED: &[&str] = &[
+    "deqp_vscprod_idx_tmp_vec3_dynwrite",
+    "deqp_vscprod_idx_vector_vec4_static",
+    "deqp_vscprod_inv_cse2_mediump",
+    "deqp_vscprod_inv_loop3_lowp",
+    "deqp_vscprod_rnd_comb0",
     /* `f16(i * 0.75) * -0.75` as `FMA.v2f16` after an `MKVEC.v2i16` of a
      * constant half and the narrowed lane (random.scalar_conversion.vertex.4) */
     "deqp_vscprod_rnd_sconv4",

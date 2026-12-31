@@ -35,12 +35,12 @@
 //! fp16 with `MUX.v2i16`; that is a new shape, for the shader NIR path.
 //! Its position program and fragment shader are byte-equal.
 //!
-//! With `mali-shader-nir` the shader NIR path takes the pair and gives
+//! The shader NIR path (the default build, and `mali-shader-nir`) gives
 //! Mesa's words in every region, the varying program's fp16 sum included
 //! (`V2F32_TO_V2F16`, `FMA.v2f16`, `MUX.v2i16`, `F16_TO_F32`, as in
 //! expect.json): the 32-bit loop is a property of the old walks only, so
-//! `compiles_with_a_32_bit_loop` holds without the feature and
-//! `matches_mesa_with_the_shader_nir_path` with it.
+//! `compiles_with_a_32_bit_loop` holds on the old walks and
+//! `matches_mesa_with_the_shader_nir_path` on the shader NIR path.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_nir mali_deqp_regress_tmparr::

@@ -15,8 +15,9 @@
 //! the loops are unrolled with their jumps, each jump's condition folded
 //! in each pass, and the loop with no effect is removed.
 //!
-//! The G310 shapes at the bottom (`G310_SHAPES`) are not byte-equal yet and
-//! share the one `#[ignore]`d `g310_shapes_compare`: `Tip::Refused` ones are
+//! The G310 shapes at the bottom (`G310_SHAPES`) are not byte-equal on the
+//! old walks and share the one `g310_shapes_compare`, `#[ignore]`d there.
+//! On the old walks `Tip::Refused` ones are
 //! refused as a gap or compile (`g310_shapes_pinned` prints a move), and
 //! `Tip::Compiled` ones compile and differ from Mesa only by the cap's words
 //! (a tolerant compare in `g310_shapes_pinned`).
@@ -58,8 +59,8 @@
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_nir mali_deqp_vsloop::
 //! ```
 //!
-//! With the shader NIR path in the product (feature `mali-shader-nir`, the
-//! second gate row) the G310 shapes of `SNIR_EQUAL` are compiled by that
+//! With the shader NIR path in the product (the default build, and feature
+//! `mali-shader-nir`) the G310 shapes of `SNIR_EQUAL` are compiled by that
 //! path to Mesa's words, the kept loops among them with the pass counter
 //! of every kept loop of this back end (`snir/loop_cap.rs`, plan #185
 //! loop-cap). `g310_shapes_pinned` pins them there as Mesa's but for the
@@ -183,13 +184,13 @@ const G310_SHAPES: &[(&str, &str, Tip)] = &[
 ];
 
 /// The G310 shapes (without `deqp_vsloop_`) the shader NIR path
-/// (`mali-shader-nir`) compiles to Mesa's words but for the loop cap's:
-/// every `Tip::Compiled` one (kept loops) and the `Tip::Refused` ones it
-/// takes (all but `ret_dynamic_loop_always`).
+/// (the default build, and `mali-shader-nir`) compiles to Mesa's words but
+/// for the loop cap's: every one.
 const SNIR_EQUAL: &[&str] = &[
     "do_con_conditional_body",
     "fn_return_in_loop_if",
     "for_dyn_infinite_with_unconditional_break_last",
+    "ret_dynamic_loop_always",
     "for_con_101_iterations",
     "do_dyn_basic_mediump_float",
     "for_dyn_double_continue",
@@ -274,10 +275,13 @@ fn g310_same_words() {
     }
 }
 
-/// The byte compare of every new reference: the step that takes one turns
-/// its entry into a match (`Tip::Compiled` ones through `CapEdit`).
+/// The byte compare of every new reference on the shader NIR path, a kept
+/// loop's pass counter left out (`mali_ref::assert_matches`).
 #[test]
-#[ignore = "the vertex loop steps V1-V5 of docs/notes/mali-vsloop-lowering.md are not all lowered"]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "the vertex loop steps V1-V5 of docs/notes/mali-vsloop-lowering.md are not all lowered"
+)]
 fn g310_shapes_compare() {
     let failed: Vec<&str> = G310_SHAPES
         .iter()

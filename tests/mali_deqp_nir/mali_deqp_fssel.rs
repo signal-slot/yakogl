@@ -15,8 +15,8 @@
 //! every other one compiles or is refused as a gap; one that gets
 //! byte-equal is printed, not a failure.
 //!
-//! With the shader NIR path in the product (feature `mali-shader-nir`, the
-//! second gate row) the program of each of [`SNIR_LOWERED`] is byte-equal
+//! With the shader NIR path in the product (the default build, and feature
+//! `mali-shader-nir`) the program of each of [`SNIR_LOWERED`] is byte-equal
 //! too.
 //!
 //! ```text
