@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! glGenerateMipmap with `GL_TEXTURE_BASE_LEVEL` 1 on V3D (plan #382 item
-//! genmipbase, issue #1261). GLES 3.0 section 3.8.9: the levels base+1..q are
-//! derived from the image of level `base`; levels below the base, and the
-//! base level itself, are left as they are.
+//! glGenerateMipmap with `GL_TEXTURE_BASE_LEVEL` above 0 on V3D (plan #382
+//! item genmipbase, issue #1261). ES 3.0.6 section 3.8.10.5: the levels
+//! level_base + 1 through q are derived from the level_base array; "All other
+//! mipmap arrays, including the level_base array, are left unchanged".
+//! q = min(p, level_max), p the last level of the chain (3.8.10.4), and a
+//! base level nobody specified is GL_INVALID_OPERATION.
 //!
 //! What the harness observes: the GL core's glGenerateMipmap on a texture
 //! that no job rendered into (the CPU box filter, `generate_mipmap_3d` for a
@@ -11,23 +13,14 @@
 //! (glFramebufferTexture2D / glFramebufferTextureLayer + glReadPixels). The
 //! TFU path of `v3d_generate_mipmap` (a render target's chain, see
 //! tests/v3d_tfu_mipmap_nowait.rs) is NOT observed here: it needs the OSAL's
-//! TFU queue and a stored render image. By reading, it is the same today: the
-//! GL core hands the back end `texture_bind_2d` (no base level in it) and
-//! `chain_levels`, and the TFU job `v3d_tex_tfu_pack_mipmap` makes levels
-//! 1.. from level 0.
+//! TFU queue and a stored render image. It makes levels 1.. from level 0, so
+//! the GL core offers a chain to a back end at base level 0 alone, though the
+//! binding (`texture_bind_2d`) carries the base level.
 //!
 //! Texture: 8x8 (3D 8x8x4), four levels, level n filled with
 //! (n*60+40, 0, 0, 255): 40, 100, 160, 220 in red, so a generated level's
 //! red tells which source level it came from (box filters of a flat
-//! colour keep it). Today the GL core ignores GL_TEXTURE_BASE_LEVEL in
-//! glGenerateMipmap: it reads level 0 and rewrites levels 1.. (the base level
-//! 1 included), raising no error. The spec's result at BASE_LEVEL 1 is level 1
-//! kept (100) and levels 2, 3 made from it (100, 100): the tests that differ
-//! are named `_flip_when_generate_mipmap_follows_the_base_level` (a GL-core
-//! glGenerateMipmap fix, src/gl; the V3D back end's base level, item
-//! basefix, does not change them). BASE_LEVEL 0 and level 0
-//! staying untouched match the spec and are plain regression tests. Today's
-//! behaviour does NOT match section 3.8.9 for a base level above 0.
+//! colour keep it).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_genmip_base_level_v3d
@@ -517,7 +510,7 @@ fn generate(target: GLenum, base: GLint) -> (GLenum, [u8; 4]) {
     (e, reds)
 }
 
-/* ---- BASE_LEVEL 0: the controls, correct today and after the fix ---- */
+/* ---- BASE_LEVEL 0: the controls ---- */
 
 /// Control: a 2D texture at BASE_LEVEL 0: no error; levels 1..3 are made from
 /// level 0 (red 40) and level 0 is kept.
@@ -546,24 +539,21 @@ fn a_2d_texture_at_base_level_1_raises_no_error_and_keeps_level_0() {
     assert_eq!(reds[0], 40);
 }
 
-/// Pins today's behaviour: at BASE_LEVEL 1 the 2D chain is made from level 0:
-/// levels 2 and 3 have level 0's red (40). Spec (3.8.9): they derive from the
-/// base level, level 1 (red 100). After the fix: 100, 100.
+/// At BASE_LEVEL 1 the 2D chain is made from level 1: levels 2 and 3 have
+/// its red (100), not level 0's.
 #[test]
-fn a_2d_texture_at_base_level_1_makes_levels_2_and_3_from_level_0_flip_when_generate_mipmap_follows_the_base_level() {
+fn a_2d_texture_at_base_level_1_makes_levels_2_and_3_from_level_1() {
     let _g = rig();
     let (_, reds) = generate(GL_TEXTURE_2D, 1);
-    assert_eq!(&reds[2..], &[40, 40]);
+    assert_eq!(&reds[2..], &[100, 100]);
 }
 
-/// Pins today's behaviour: at BASE_LEVEL 1 the base level itself is
-/// overwritten (red 100 becomes level 0's 40). Spec: the base level is
-/// untouched, red 100. After the fix: 100.
+/// At BASE_LEVEL 1 the base level itself is left as uploaded (red 100).
 #[test]
-fn a_2d_texture_at_base_level_1_overwrites_the_base_level_flip_when_generate_mipmap_follows_the_base_level() {
+fn a_2d_texture_at_base_level_1_keeps_the_base_level() {
     let _g = rig();
     let (_, reds) = generate(GL_TEXTURE_2D, 1);
-    assert_eq!(reds[1], 40);
+    assert_eq!(reds[1], 100);
 }
 
 /// Matches the spec: the 3D texture at BASE_LEVEL 1 raises no error and keeps
@@ -576,12 +566,53 @@ fn a_3d_texture_at_base_level_1_raises_no_error_and_keeps_level_0() {
     assert_eq!(reds[0], 40);
 }
 
-/// Pins today's behaviour: the 3D chain at BASE_LEVEL 1 is made from level 0
-/// (levels 1, 2, 3 all red 40). Spec: level 1 untouched (100), levels 2 and 3
-/// from it (100, 100). After the fix: [40, 100, 100, 100].
+/// The 3D chain at BASE_LEVEL 1: level 1 is left as uploaded and levels 2 and
+/// 3 are made from it.
 #[test]
-fn a_3d_texture_at_base_level_1_generates_from_level_0_flip_when_generate_mipmap_follows_the_base_level() {
+fn a_3d_texture_at_base_level_1_generates_from_level_1() {
     let _g = rig();
     let (_, reds) = generate(GL_TEXTURE_3D, 1);
-    assert_eq!(reds, [40, 40, 40, 40]);
+    assert_eq!(reds, [40, 100, 100, 100]);
+}
+
+/* ---- the other ends of the range: q, and a base level with no image ---- */
+
+/// q = min(p, GL_TEXTURE_MAX_LEVEL): a level after it keeps its image, in
+/// both filters; a maximum level at or below the base level leaves nothing to
+/// make, and that is no error.
+#[test]
+fn levels_after_the_maximum_level_are_kept() {
+    let _g = rig();
+    for target in [GL_TEXTURE_2D, GL_TEXTURE_3D] {
+        for (base, max, want) in [
+            (0, 2, [40, 40, 40, 220]),
+            (1, 2, [40, 100, 100, 220]),
+            (1, 1, [40, 100, 160, 220]),
+            (2, 1, [40, 100, 160, 220]),
+            (3, 1000, [40, 100, 160, 220]),
+        ] {
+            let t = make(target, base);
+            // SAFETY: plain GL calls.
+            unsafe {
+                glTexParameteri(target, GL_TEXTURE_MAX_LEVEL, max);
+                glGenerateMipmap(target);
+            }
+            assert_eq!(err(), GL_NO_ERROR);
+            let reds = [0, 1, 2, 3].map(|l| read_level(target, t, l));
+            assert_eq!(reds, want, "target {target:#x} base {base} max {max}");
+            // SAFETY: plain GL call.
+            unsafe { glDeleteTextures(1, &t) };
+        }
+    }
+}
+
+/// A base level nobody specified: GL_INVALID_OPERATION, and nothing changes.
+#[test]
+fn a_base_level_without_an_image_is_invalid_operation() {
+    let _g = rig();
+    for target in [GL_TEXTURE_2D, GL_TEXTURE_3D] {
+        for base in [4, 1000] {
+            assert_eq!(generate(target, base), (GL_INVALID_OPERATION, [40, 100, 160, 220]), "{target:#x} base {base}");
+        }
+    }
 }

@@ -894,10 +894,11 @@ impl Textures {
             c.dead = true;
         }
         self.free_dead();
-        /* level 0 from the storage, levels 1.. by the TFU: a one-level key
-         * tiles level 0 alone into the chain's layout */
-        let level0 = Key { levels: 1, ..key };
-        let i = self.copy(level0, &layout, b.cpu as *mut u8, &[]).map_err(NoChain::Copy)?;
+        /* the levels up to the base level from the storage, those after it by
+         * the TFU, which reads the base level: a key of that many levels
+         * tiles them alone into the chain's layout */
+        let source = Key { levels: u32::from(b.base_level) + 1, ..key };
+        let i = self.copy(source, &layout, b.cpu as *mut u8, &[]).map_err(NoChain::Copy)?;
         self.copies[i].key = key;
         let gpu = self.copies[i].gpu;
         let plan = mip71::plan(&texture71::GlTex71 { bo_address: gpu, ..gl }).map_err(NoChain::Mip)?;

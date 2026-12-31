@@ -5790,8 +5790,9 @@ fn box_filtered(texfmt: u8) -> bool {
 /// caller's linear filter runs), 0 when the chain is made, -1 when the
 /// scratch could not be had. The caller checked the format
 /// ([`box_filtered`]): the filter here takes every one the linear filter
-/// does, which must never run over an owned texture's tiles.
-fn owned_generate_mipmap(c: &mut GlContext, ti: usize) -> i32 {
+/// does, which must never run over an owned texture's tiles. `range`: the
+/// levels it makes and the one it makes them from.
+fn owned_generate_mipmap(c: &mut GlContext, ti: usize, range: MipRange) -> i32 {
     let t = &c.objs_ref().textures[ti];
     let (srgb, narrow) = (t.texfmt == GLES_TEXFMT_SRGB8_A8, is_narrow(t.texfmt));
     let rgb10a2 = t.texfmt == GLES_TEXFMT_RGB10A2;
@@ -5812,20 +5813,21 @@ fn owned_generate_mipmap(c: &mut GlContext, ti: usize) -> i32 {
     };
     let csize = bpp / comps;
     let layers = t.layers.max(1) as usize;
-    let levels = (t.chain_levels as usize).min(CAP_MIP_LEVELS);
-    let (w0, h0) = level_size(t, 0);
-    let (w1, h1) = level_size(t, 1.min(levels as u32 - 1));
+    let levels = range.end(u32::from(t.chain_levels));
+    let (w0, h0) = level_size(t, range.base);
+    let (w1, h1) = level_size(t, range.base + 1);
     let (src_bytes, dst_bytes) = (layers * (w0 * h0) as usize * bpp, layers * (w1 * h1) as usize * bpp);
     // SAFETY: freed below.
     let buf = unsafe { util::malloc(src_bytes + dst_bytes) } as *mut u8;
     if buf.is_null() {
         return -1;
     }
-    for l in 1..levels {
-        let ((pw, ph), (dw, dh)) = (level_size(t, l as u32 - 1), level_size(t, l as u32));
+    for l in range.base + 1..levels {
+        let ((pw, ph), (dw, dh)) = (level_size(t, l - 1), level_size(t, l));
         let (pw, ph, dw, dh) = (pw as usize, ph as usize, dw as usize, dh as usize);
-        // SAFETY: `buf` holds level 0's layers (the largest source) and level
-        // 1's (the largest destination); this level's are no larger.
+        // SAFETY: `buf` holds the base level's layers (the largest source) and
+        // the next level's (the largest destination); this level's are no
+        // larger.
         let (src, dst) = unsafe {
             (
                 core::slice::from_raw_parts_mut(buf, layers * pw * ph * bpp),
@@ -5833,7 +5835,7 @@ fn owned_generate_mipmap(c: &mut GlContext, ti: usize) -> i32 {
             )
         };
         // SAFETY: `src` holds `layers * ph` rows of `pw * bpp` bytes.
-        unsafe { owned_level_out(t, l as u32 - 1, layers * ph, pw * bpp, src.as_mut_ptr()) };
+        unsafe { owned_level_out(t, l - 1, layers * ph, pw * bpp, src.as_mut_ptr()) };
         let (sx, sy) = (if pw > 1 { 2usize } else { 1 }, if ph > 1 { 2usize } else { 1 });
         let n = sx * sy;
         for k in 0..layers {
@@ -5894,7 +5896,7 @@ fn owned_generate_mipmap(c: &mut GlContext, ti: usize) -> i32 {
             }
         }
         // SAFETY: `dst` holds `layers * dh` rows of `dw * bpp` bytes.
-        unsafe { owned_level_in(t, l as u32, layers * dh, dw * bpp, dst.as_ptr()) };
+        unsafe { owned_level_in(t, l, layers * dh, dw * bpp, dst.as_ptr()) };
     }
     // SAFETY: from util::malloc above.
     unsafe { util::free(buf as *mut c_void) };
@@ -5902,12 +5904,85 @@ fn owned_generate_mipmap(c: &mut GlContext, ti: usize) -> i32 {
     // SAFETY: the whole CPU mapping of the allocation.
     unsafe { osal::cache_flush(t.mem.cpu, t.mem.size) };
     stamp_texels(t);
-    t.levels = t.chain_levels;
-    t.levels_written = t.chain_levels;
-    t.level_defined = ((1u32 << u32::from(super::context::gl_mip_levels(t.width, t.height).min(15))) - 1) as u16;
-    t.level_bad = 0;
-    t.level_faces = [0x3f; CAP_MIP_LEVELS];
+    chain_generated(t, range);
     0
+}
+
+/// The levels one glGenerateMipmap reads and makes ([`mip_range`]).
+#[derive(Clone, Copy)]
+struct MipRange {
+    /// the level the others derive from, left as it is
+    base: u32,
+    /// the last level made; none is when it is not above `base`
+    last: u32,
+}
+
+impl MipRange {
+    /// One past the last level made in a store that holds `held` levels.
+    fn end(self, held: u32) -> u32 {
+        (self.last + 1).min(held).min(CAP_MIP_LEVELS as u32)
+    }
+
+    /// The bits (one a level) of the levels made.
+    fn bits(self) -> u16 {
+        let below = |l: u32| (1u32 << l.min(16)) - 1;
+        (below(self.last + 1) & !below(self.base + 1)) as u16
+    }
+}
+
+/// The levels glGenerateMipmap makes of texture `t`, `None` when its base
+/// level has no image. ES 3.0.6 3.8.10.5: levels level_base + 1 through q
+/// are replaced by arrays derived from the level_base array, "All other
+/// mipmap arrays, including the level_base array, are left unchanged";
+/// q = min(p, level_max), p the chain's last level (3.8.10.4). An immutable
+/// texture clamps level_base to its levels, level_max to
+/// [level_base, levels - 1], and has p = levels - 1 (3.8.10, 3.8.10.4). A
+/// base array nobody specified was not specified with a format the command
+/// takes: GL_INVALID_OPERATION (3.8.10.5).
+///
+/// ES 2.0 has neither parameter (3.7.11): level 0 and the whole chain.
+fn mip_range(t: &GlTexture) -> Option<MipRange> {
+    let levels = if t.target == GL_TEXTURE_3D {
+        chain_levels_3d(t.width, t.height, u32::from(t.layers))
+    } else {
+        u32::from(context::gl_mip_levels(t.width, t.height))
+    };
+    let p = levels.clamp(1, 15) - 1;
+    if crate::REPORT_ES2 {
+        return Some(MipRange { base: 0, last: p });
+    }
+    let base = u32::try_from(t.base_level).unwrap_or(0);
+    let max = u32::try_from(t.max_level_set).unwrap_or(0);
+    if t.immutable && t.immutable_levels > 0 {
+        let last = u32::from(t.immutable_levels) - 1;
+        let base = base.min(last);
+        return Some(MipRange { base, last: max.clamp(base, last).min(p) });
+    }
+    if base >= 16 || (t.level_defined >> base) & 1 == 0 {
+        return None;
+    }
+    Some(MipRange { base, last: max.min(p) })
+}
+
+/// glGenerateMipmap made the levels of `range`: they exist as far as
+/// completeness goes, whether the store holds them or not (a chain it cannot
+/// hold is sampled from its base), and the back end is told of those it
+/// holds. The other levels' record stays as it was.
+fn chain_generated(t: &mut GlTexture, range: MipRange) {
+    let end = range.end(u32::from(t.chain_levels)) as u8;
+    t.levels = t.levels.max(end);
+    t.levels_written = t.levels_written.max(end);
+    if crate::REPORT_ES2 {
+        /* level 0 included, as it always was there */
+        t.level_defined = range.bits() | 1;
+        t.level_bad = 0;
+    } else {
+        t.level_defined |= range.bits();
+        t.level_bad &= !range.bits();
+    }
+    for f in t.level_faces.iter_mut().take(range.last as usize + 1).skip(range.base as usize + 1) {
+        *f = 0x3f;
+    }
 }
 
 /// Are the texels of texture `ti` still the cleared zeros of its allocation:
@@ -5933,7 +6008,8 @@ fn texels_unwritten(c: &mut GlContext, ti: usize) -> bool {
     framebuffer::texture_target_use(c, ti) == 0
 }
 
-/// Box-filter the chain down from level 0 (CPU; the chain is CPU-visible).
+/// Make the levels after the base level from it ([`mip_range`]): the back
+/// end's chain, or a box filter (CPU; the chain is CPU-visible).
 #[no_mangle]
 pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
     const FUNC: &str = "glGenerateMipmap";
@@ -5957,7 +6033,17 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
      * versions (ES 2.0 3.7.10): a face given a different size laid the
      * storage out again and cleared the record. */
     let t = &c.objs_ref().textures[ti];
-    if t.target == GL_TEXTURE_CUBE_MAP && t.faces_set != 0x3f {
+    let Some(range) = mip_range(t) else {
+        c.set_error(GL_INVALID_OPERATION, FUNC); /* the base level has no image */
+        return;
+    };
+    /* ES 3.0.6 3.8.13 asks it of the base level's faces: `faces_set` is
+     * level 0's record, `level_faces` the other levels' */
+    let faces = match range.base {
+        0 => t.faces_set,
+        l => t.level_faces.get(l as usize).copied().unwrap_or(0),
+    };
+    if t.target == GL_TEXTURE_CUBE_MAP && faces != 0x3f {
         c.set_error(GL_INVALID_OPERATION, FUNC);
         return;
     }
@@ -5989,6 +6075,12 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
             return;
         }
     }
+    if !crate::REPORT_ES2 && (range.last <= range.base || (t.level_bad >> range.base) & 1 != 0) {
+        /* no level after the base level up to GL_TEXTURE_MAX_LEVEL; or a
+         * base level that does not fit the store's chain, whose texels are
+         * held nowhere: the texture stays incomplete, as it is */
+        return;
+    }
     let filtered = !t.mem.cpu.is_null() && box_filtered(t.texfmt) && !t.external;
     let is_3d = t.target == GL_TEXTURE_3D;
     /* glmark2's terrain asks for the chain of two targets it has not drawn
@@ -5996,7 +6088,7 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
      * false, or their first render converts every texel (take_pe_order) */
     let unwritten = texels_unwritten(c, ti);
     if is_3d {
-        generate_mipmap_3d(c, ti, filtered, unwritten);
+        generate_mipmap_3d(c, ti, range, filtered, unwritten);
         return;
     }
     let t = &c.objs_ref().textures[ti];
@@ -6030,9 +6122,7 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
          * all the same (ES 2.0 3.7.11), so the texture is complete under a
          * mipmap filter and samples its base level. It was left incomplete,
          * and an ES 3.0 build sampled such a texture black. */
-        t.level_defined = ((1u32 << u32::from(context::gl_mip_levels(t.width, t.height).min(15))) - 1) as u16;
-        t.level_bad = 0;
-        t.level_faces = [0x3f; CAP_MIP_LEVELS];
+        chain_generated(t, range);
         return;
     }
     if !filtered {
@@ -6066,8 +6156,12 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
      * kick a level, src/pvr/backend.rs MIP_CPU_TAIL_TEXELS) and wait for
      * them; the levels after are filtered below from the last one it drew,
      * with its filter (mip_step_gpu_sample), so the chain is the one the GPU
-     * would have made. */
-    let mut first = 1usize;
+     * would have made. Every backend makes the whole chain from level 0:
+     * one whose base level is above 0, or that holds an image after the
+     * last level to make (GL_TEXTURE_MAX_LEVEL), which must stay, is
+     * filtered below. */
+    let mut first = range.base as usize + 1;
+    let mut gpu_sample = false;
     let t = &c.objs_ref().textures[ti];
     /* The V3D 7.1 table also makes a cube map's chain, one TFU job a face
      * (src/v3d/table71tex.rs `try_generate`); its bind says cube. Every
@@ -6077,6 +6171,8 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
         && t.texfmt == GLES_TEXFMT_RGBA8
         && t.es3_fmt == 0
         && t.chain_levels >= 2
+        && range.base == 0
+        && (crate::REPORT_ES2 || (t.level_defined & !t.level_bad) >> (range.last + 1) == 0)
         && !t.bgra
         && !framebuffer::level_above_zero_attached(c, ti)
     {
@@ -6096,16 +6192,12 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
             backend::MipChain::Whole => {
                 let t = &mut c.objs().textures[ti];
                 t.chain_in_backend = true;
-                t.levels = t.chain_levels;
-                t.levels_written = t.chain_levels;
-                t.level_defined = ((1u32 << u32::from(context::gl_mip_levels(t.width, t.height).min(15))) - 1) as u16;
-                t.level_bad = 0;
-                t.level_faces = [0x3f; CAP_MIP_LEVELS];
+                chain_generated(t, range);
                 return;
             }
             /* nothing of the chain is the backend's any more: no
              * chain_in_backend, and the CPU path below finds no kick */
-            backend::MipChain::Prefix(n) => first = n as usize + 1,
+            backend::MipChain::Prefix(n) => (first, gpu_sample) = (n as usize + 1, true),
             backend::MipChain::None => {}
         }
     }
@@ -6116,14 +6208,10 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
         let t = &mut c.objs().textures[ti];
         stamp_texels(t);
         t.cpu_wrote = false;
-        t.levels = t.chain_levels;
-        t.levels_written = t.chain_levels;
-        t.level_defined = ((1u32 << u32::from(context::gl_mip_levels(t.width, t.height).min(15))) - 1) as u16;
-        t.level_bad = 0;
-        t.level_faces = [0x3f; CAP_MIP_LEVELS];
+        chain_generated(t, range);
         return;
     }
-    match owned_generate_mipmap(c, ti) {
+    match owned_generate_mipmap(c, ti, range) {
         0 => return,
         1 => {}
         _ => {
@@ -6169,9 +6257,8 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
     let csize = bpp / comps; /* 1 (u8), 2 (half), 4 (float or the packed word) */
     let layers = t.layers.max(1) as usize;
     let (mut w, mut fh) = (t.width as usize, t.height as usize);
-    /* a prefix the backend drew: start from its last level (RGBA8, one
-     * layer, as the offer above asks) */
-    let gpu_sample = first > 1;
+    /* start from the base level, or from the last level of a prefix the
+     * backend drew (RGBA8, one layer, as the offer above asks) */
     for _ in 1..first {
         (w, fh) = ((w / 2).max(1), (fh / 2).max(1));
     }
@@ -6186,7 +6273,7 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
      * 250 miplevels, 800x600 levels 4..7 and 9): single-layer plain RGBA8
      * only; sRGB, float, narrow and layered chains keep the box. */
     let odd_step_gpu = t.texfmt == GLES_TEXFMT_RGBA8 && t.es3_fmt == 0 && layers == 1;
-    for l in first..(t.chain_levels as usize).min(CAP_MIP_LEVELS) {
+    for l in first..range.end(u32::from(t.chain_levels)) as usize {
         let src = t.level_off[l - 1] as usize;
         let dst = t.level_off[l] as usize;
         let (dw, dfh) = (if w > 1 { w / 2 } else { 1 }, if fh > 1 { fh / 2 } else { 1 });
@@ -6230,13 +6317,7 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
     }
     // SAFETY: as above.
     osal::cache_flush(t.mem.cpu, t.mem.size);
-    t.levels = t.chain_levels;
-    t.levels_written = t.chain_levels; /* glGenerateMipmap filled the chain */
-    /* GL's whole chain now exists as far as completeness goes; a NPOT
-     * chain this store cannot hold is sampled from its base */
-    t.level_defined = ((1u32 << u32::from(super::context::gl_mip_levels(t.width, t.height).min(15))) - 1) as u16;
-    t.level_bad = 0;
-    t.level_faces = [0x3f; CAP_MIP_LEVELS];
+    chain_generated(t, range);
 }
 
 /// glGenerateMipmap of a 3D texture (the caller checked the format): each
@@ -6248,17 +6329,19 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
 /// Without a CPU view or a format the box reads (`filtered` false) the chain
 /// is recorded as there and keeps what it held, as a 2D one does. `unwritten`
 /// ([`texels_unwritten`]): the levels hold the zeros the filter would make.
-fn generate_mipmap_3d(c: &mut GlContext, ti: usize, filtered: bool, unwritten: bool) {
+/// `range`: the levels to make and the one to make them from.
+fn generate_mipmap_3d(c: &mut GlContext, ti: usize, range: MipRange, filtered: bool, unwritten: bool) {
     const FUNC: &str = "glGenerateMipmap";
     let t = &c.objs_ref().textures[ti];
     let n = chain_levels_3d(t.width, t.height, u32::from(t.layers)).min(CAP_MIP_LEVELS as u32);
     let held = 1 + (1..n).take_while(|&l| level_held(t, l)).count() as u32;
-    if filtered && held > 1 && unwritten {
+    let (base, end) = (range.base, range.end(held));
+    if filtered && end > base + 1 && unwritten {
         /* a backend copy of level 0 alone is made again */
         let t = &mut c.objs().textures[ti];
         stamp_texels(t);
         t.cpu_wrote = false;
-    } else if filtered && held > 1 {
+    } else if filtered && end > base + 1 {
         /* the chain is rewritten in place: no kick may still read or write it */
         if !settle_texture(c, ti) {
             c.set_error(GL_OUT_OF_MEMORY, FUNC);
@@ -6270,11 +6353,12 @@ fn generate_mipmap_3d(c: &mut GlContext, ti: usize, filtered: bool, unwritten: b
         // slice lives (`t` is read for the layout only).
         let owned = owned_layout_of(t).is_some();
         /* an owned texture's levels are tiled: they are filtered in a linear
-         * copy of the whole chain and written back through the hooks */
+         * copy of the chain from the base level and written back through the
+         * hooks */
         let mut lin_off = [0usize; CAP_MIP_LEVELS];
         let mut lin_total = 0usize;
         if owned {
-            for l in 0..held {
+            for l in base..end {
                 lin_off[l as usize] = lin_total;
                 let (lw, lh) = level_size(t, l);
                 lin_total += lw as usize * lh as usize * depth_at(t, l) as usize * gles_texfmt_bytes(t.texfmt) as usize;
@@ -6324,12 +6408,13 @@ fn generate_mipmap_3d(c: &mut GlContext, ti: usize, filtered: bool, unwritten: b
         // SAFETY: the whole CPU mapping of the allocation.
         unsafe { osal::cache_invd(t.mem.cpu, t.mem.size) };
         if owned {
-            let (lw, lh) = level_size(t, 0);
+            let (lw, lh) = level_size(t, base);
             let row = lw as usize * bpp;
-            // SAFETY: level 0's slot in `texels` holds its rows of `row` bytes.
-            unsafe { owned_level_out(t, 0, lh as usize * depth_at(t, 0) as usize, row, lin_buf) };
+            // SAFETY: the base level's slot, the first in `texels`, holds its
+            // rows of `row` bytes.
+            unsafe { owned_level_out(t, base, lh as usize * depth_at(t, base) as usize, row, lin_buf) };
         }
-        for l in 1..held {
+        for l in base + 1..end {
             let (sw, sh, sd) = (pot_level_side(t.width, l - 1), pot_level_side(t.height, l - 1), depth_at(t, l - 1));
             let (dw, dh, dd) = (pot_level_side(t.width, l), pot_level_side(t.height, l), depth_at(t, l));
             /* the box's extent along each axis: 2 where the side halved */
@@ -6350,7 +6435,7 @@ fn generate_mipmap_3d(c: &mut GlContext, ti: usize, filtered: bool, unwritten: b
             }
         }
         if owned {
-            for l in 1..held {
+            for l in base + 1..end {
                 let (lw, lh) = level_size(t, l);
                 let row = lw as usize * bpp;
                 // SAFETY: level l's slot in `lin_buf` holds its rows of `row` bytes.
@@ -6366,13 +6451,13 @@ fn generate_mipmap_3d(c: &mut GlContext, ti: usize, filtered: bool, unwritten: b
     }
     let t = &mut c.objs().textures[ti];
     /* a grid's levels above 0 are not the backend's (`levels` stays 1) */
-    if filtered && held > 1 && t.grid_cols == 0 {
-        t.levels = held as u8;
-        t.levels_written = held as u8;
+    if filtered && end > base + 1 && t.grid_cols == 0 {
+        t.levels = t.levels.max(end as u8);
+        t.levels_written = t.levels_written.max(end as u8);
     }
-    /* GL's whole chain exists as far as completeness goes, held or not */
-    t.level_defined = ((1u32 << n.min(15)) - 1) as u16;
-    t.level_bad = 0;
+    /* the levels exist as far as completeness goes, held or not */
+    t.level_defined |= range.bits();
+    t.level_bad &= !range.bits();
 }
 
 /// The box filter of one texel of the RGB10A2 class (`GLES_TEXFMT_RGB10A2`:

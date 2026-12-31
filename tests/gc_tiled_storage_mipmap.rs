@@ -21,7 +21,10 @@
 //! - a narrow cube (L8) and an LA8 array, which the GPU chain refuses: the
 //!   answer is 1 with no draw and no allocation, and every level of every
 //!   layer read back through `read_texels` is the 2x2 box (round half up) of
-//!   the level before it, filtered by the back end in the resource.
+//!   the level before it, filtered by the back end in the resource;
+//! - through the GL core, with GL_TEXTURE_BASE_LEVEL 2 (ES 3.0.6 3.8.10.5): the
+//!   back end is not asked, levels 0 to 2 of every layer keep the uploaded
+//!   texels and the levels after follow level 2 (2D, cube, 2D array, 3D).
 //!
 //! The host OSAL renders nothing, so the GPU chain's pixels are the board's
 //! to say (x2-deqp-tex, x2-glmark2-terrain).
@@ -502,6 +505,86 @@ fn an_owned_chain_the_gpu_refuses_is_filtered_in_the_resource() {
                     assert_eq!(t.read(l, layer), want, "level {l} of layer {layer} is the box of level {}", l - 1);
                 }
             }
+        }
+    });
+}
+
+/// glGenerateMipmap at base level 2 of a 16x16 texture with one colour a
+/// level: the levels up to the base level stay as uploaded, those after it
+/// follow it, and no draw or RS operation is recorded (the GPU chain starts
+/// from level 0).
+#[cfg(not(feature = "report-es2"))]
+#[test]
+fn a_base_level_above_0_keeps_the_levels_up_to_it() {
+    use yakogl::backend::{GLES_TEXTYPE_2D, GLES_TEXTYPE_3D};
+    use yakogl::gl::{consts::*, state::glGetError, texture::*, types::*};
+    const LEVELS: usize = 5;
+    const BASE: usize = 2;
+    let texel = |l: usize| [40 + 40 * l as u8, 7, 200 - 30 * l as u8, 255];
+    on_gc7000(|| {
+        for (target, type_, depth) in [
+            (GL_TEXTURE_2D, GLES_TEXTYPE_2D, 1u32),
+            (GL_TEXTURE_CUBE_MAP, GLES_TEXTYPE_CUBE, 1),
+            (GL_TEXTURE_2D_ARRAY, GLES_TEXTYPE_2D_ARRAY, 3),
+            (GL_TEXTURE_3D, GLES_TEXTYPE_3D, 4),
+        ] {
+            let mut name: GLuint = 0;
+            // SAFETY: plain GL calls; each upload's texels outlive it.
+            unsafe {
+                glGenTextures(1, &mut name);
+                glBindTexture(target, name);
+                for l in 0..LEVELS {
+                    let w = (16 >> l) as GLsizei;
+                    let d = if target == GL_TEXTURE_3D { (depth >> l).max(1) } else { depth };
+                    let texels = texel(l).repeat((w * w) as usize * d as usize);
+                    let (l, p) = (l as GLint, texels.as_ptr() as *const c_void);
+                    let (ifmt, fmt, ty) = (GL_RGBA as GLint, GL_RGBA, GL_UNSIGNED_BYTE);
+                    match target {
+                        GL_TEXTURE_2D => glTexImage2D(target, l, ifmt, w, w, 0, fmt, ty, p),
+                        GL_TEXTURE_CUBE_MAP => (0..6).for_each(|f| {
+                            glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + f, l, ifmt, w, w, 0, fmt, ty, p);
+                        }),
+                        _ => glTexImage3D(target, l, ifmt, w, w, d as GLsizei, 0, fmt, ty, p),
+                    }
+                }
+                glTexParameteri(target, GL_TEXTURE_BASE_LEVEL, BASE as GLint);
+            }
+            let r = recorded(|| {
+                // SAFETY: plain GL calls.
+                unsafe {
+                    glGenerateMipmap(target);
+                    glGetError() as i32
+                }
+            });
+            assert_eq!(r.answer, GL_NO_ERROR as i32, "{target:#x}");
+            assert!(r.draws.is_empty() && r.rs_kicks == 0, "{target:#x}: the back end made no chain");
+            let c = yakogl::gl::context::current().expect("the context");
+            let t = &c.objs_ref().textures[name as usize];
+            let layers = u32::from(t.layers);
+            let layout = owned::layout_of(type_, t.texfmt, 16, 16, layers, LEVELS as u8).expect("an owned class");
+            let bind = GlesTextureBind {
+                type_,
+                layers: t.layers,
+                mip_levels: LEVELS as u8,
+                bytes: layout.bytes,
+                ..yakogl::gl::draw::texture_bind_2d(t)
+            };
+            assert_eq!(bind.owned, 1, "{target:#x}: the back end owns the storage");
+            let tex = Tex { bind, layout, bpp: 4 };
+            for l in 0..LEVELS {
+                let from = l.min(BASE);
+                for layer in 0..tex.layout.level[l].layers {
+                    let got = tex.read(l, layer);
+                    assert!(
+                        got.as_chunks::<4>().0.iter().all(|p| *p == texel(from)),
+                        "{target:#x} level {l} layer {layer}: {:?}, not level {from}'s {:?}",
+                        &got[..4],
+                        texel(from)
+                    );
+                }
+            }
+            // SAFETY: a plain GL call.
+            unsafe { glDeleteTextures(1, &name) };
         }
     });
 }

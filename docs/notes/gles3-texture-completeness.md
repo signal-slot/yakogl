@@ -106,7 +106,5 @@ left: a non-mipmapped draw samples a copy of level 0 alone).
   `basefield`), which is what the TMU base level and the size words need;
   the V3D back end applies both (`basefix`).
 * The base-level pins in `tests/` (`flipmap`, `flipmap2` list them) are
-  flipped. The ones left are glGenerateMipmap's
-  (`tests/es3_genmip_base_level_v3d.rs`,
-  `_flip_when_generate_mipmap_follows_the_base_level`): the GL core still
-  derives the chain from level 0.
+  flipped, glGenerateMipmap's too (`tests/es3_genmip_base_level_v3d.rs`): the
+  GL core derives levels B+1 to q from level B and keeps the others.
