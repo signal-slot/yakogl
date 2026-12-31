@@ -11,12 +11,16 @@
 //!
 //! Ten references are byte-equal ([`LOWERED`]): mechanisms A, B and D's
 //! `tex_coord_ramp` of `docs/notes/mali-fclane-lowering.md` (plan #387,
-//! item fclane-lower-1). Every other is refused, so its test is `#[ignore]`d:
+//! item fclane-lower-1). Those of [`SNIR_LOWERED`] are byte-equal on the
+//! shader NIR path (`cfg(mali_snir)`, the default Mali build) too; the old
+//! walks (`mali-old-walks`) refuse them, so their tests are ignored there
+//! alone. For a shape a build refuses,
 //! the lowering step that lifts a shape moves it to [`LOWERED`] (or [`DIFFERS`]
 //! when it compiles with other words than Mesa's) in the same commit, drops
 //! the `#[ignore]` and runs the compare.
 //! `contract` checks every `deqp_fclane_*` reference on disk
-//! (`mali_ref::assert_contract`): each of [`LOWERED`] stays byte-equal, each of
+//! (`mali_ref::assert_contract`): each of [`LOWERED`] (and on the shader
+//! NIR path [`SNIR_LOWERED`]) stays byte-equal, each of
 //! [`DIFFERS`] keeps compiling, and every other one compiles or is refused as a
 //! gap, never a back-end defect or a panic.
 //! Shapes whose reference `gl_ref.py`
@@ -69,6 +73,20 @@ const LOWERED: &[&str] = &[
 /// The references that compile with other words than Mesa's.
 const DIFFERS: &[&str] = &[];
 
+/// The references the shader NIR path (`cfg(mali_snir)`, the default Mali
+/// build) compiles byte-equal to Mesa's and the old walks
+/// (`mali-old-walks`) do not: their tests are ignored on the old walks only.
+const SNIR_LOWERED: &[&str] = &["op_pair_other", "op_pair_x", "rnd_vec4", "vec3_local"];
+
+/// [`LOWERED`], and [`SNIR_LOWERED`] on the shader NIR path.
+fn lowered() -> Vec<&'static str> {
+    let mut v = LOWERED.to_vec();
+    if cfg!(mali_snir) {
+        v.extend_from_slice(SNIR_LOWERED);
+    }
+    v
+}
+
 #[test]
 fn bcast_compare_array() {
     mali_ref::assert_matches("deqp_fclane_bcast_compare_array");
@@ -115,13 +133,13 @@ fn mat_vec_lanes() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn op_pair_other() {
     mali_ref::assert_matches("deqp_fclane_op_pair_other");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn op_pair_x() {
     mali_ref::assert_matches("deqp_fclane_op_pair_x");
 }
@@ -142,7 +160,7 @@ fn op_pair_yz() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn rnd_vec4() {
     mali_ref::assert_matches("deqp_fclane_rnd_vec4");
 }
@@ -168,7 +186,7 @@ fn varying_merged() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn vec3_local() {
     mali_ref::assert_matches("deqp_fclane_vec3_local");
 }
@@ -176,5 +194,5 @@ fn vec3_local() {
 /// The contract of every `deqp_fclane_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_fclane_", LOWERED, DIFFERS);
+    mali_ref::assert_contract("deqp_fclane_", &lowered(), DIFFERS);
 }

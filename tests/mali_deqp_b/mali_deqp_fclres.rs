@@ -20,6 +20,13 @@
 //! `#[ignore]` and updates the note. `references_parse` checks every file and
 //! the fragment word count the note quotes ([`FS_WORDS`]).
 //!
+//! On the shader NIR path (`cfg(mali_snir)`, the default Mali build) the
+//! references of [`SNIR_LOWERED`] compile byte-equal to Mesa's: their tests
+//! run there and `contract` keeps them byte-equal. What this file says of
+//! them as refused or as compiling to other words is the old walks'
+//! (`mali-old-walks`), which the ignores and lists under
+//! `cfg(not(mali_snir))` hold.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_b mali_deqp_fclres::
 //! ```
@@ -73,6 +80,20 @@ const LOWERED: &[&str] = &[
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
 
+/// The references the shader NIR path (`cfg(mali_snir)`, the default Mali
+/// build) compiles byte-equal to Mesa's and the old walks
+/// (`mali-old-walks`) do not: their tests are ignored on the old walks only.
+const SNIR_LOWERED: &[&str] = &["f2f32_swizzle", "link_dup_mat2", "matsub_loop", "vecsub_loop"];
+
+/// [`LOWERED`], and [`SNIR_LOWERED`] on the shader NIR path.
+fn lowered() -> Vec<&'static str> {
+    let mut v = LOWERED.to_vec();
+    if cfg!(mali_snir) {
+        v.extend_from_slice(SNIR_LOWERED);
+    }
+    v
+}
+
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
 const FS_WORDS: &[(&str, usize)] = &[
@@ -120,7 +141,7 @@ fn exp_vec4_mp() {
 
 /// shaders.random.swizzle.fragment.26: a pair of `F2f32` lanes of mediump arithmetic (S8).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn f2f32_swizzle() {
     mali_ref::assert_matches("deqp_fclres_f2f32_swizzle");
 }
@@ -162,7 +183,7 @@ fn link_conv_random() {
 /// res.x, 1.0)`, refused when the program relinks the fragment shader (S14a:
 /// Mesa loads the four lanes, two pair converts).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn link_dup_mat2() {
     mali_ref::assert_matches("deqp_fclres_link_dup_mat2");
 }
@@ -187,7 +208,7 @@ fn mat3_mul_const_mp() {
 
 /// indexing.matrix_subscript mat4 static loop write, static read: (y, z) of one load (S1).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn matsub_loop() {
     mali_ref::assert_matches("deqp_fclres_matsub_loop");
 }
@@ -236,7 +257,7 @@ fn vec2_mat2_mul_mp() {
 
 /// indexing.vector_subscript vec4 static write, static loop read: (y, z) of one load (S1).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn vecsub_loop() {
     mali_ref::assert_matches("deqp_fclres_vecsub_loop");
 }
@@ -296,5 +317,5 @@ fn references_parse() {
 /// The contract of every `deqp_fclres_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_fclres_", LOWERED, DIFFERS);
+    mali_ref::assert_contract("deqp_fclres_", &lowered(), DIFFERS);
 }

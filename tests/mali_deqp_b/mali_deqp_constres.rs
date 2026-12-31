@@ -22,6 +22,13 @@
 //! `#[ignore]` and updates the note. `references_parse` checks every file and
 //! the fragment word count the note quotes ([`FS_WORDS`]).
 //!
+//! On the shader NIR path (`cfg(mali_snir)`, the default Mali build) the
+//! references of [`SNIR_LOWERED`] compile byte-equal to Mesa's: their tests
+//! run there and `contract` keeps them byte-equal. What this file says of
+//! them as refused or as compiling to other words is the old walks'
+//! (`mali-old-walks`), which the ignores and lists under
+//! `cfg(not(mali_snir))` hold.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_b mali_deqp_constres::
 //! ```
@@ -49,12 +56,49 @@ const LOWERED: &[&str] = &[
     "n3_cond_combined_10",
 ];
 
-/// The references that compile with other words than Mesa's (hazards).
+/// The references the old walks compile with other words than Mesa's
+/// (hazards).
 /// CR-1's mediump case: its fragment program is byte-equal since
 /// lower-constop-fdot (tests/mali_deqp_a/mali_deqp_constfdot.rs `fragment`); its mediump
 /// vertex shader is built at fp32 where Mesa builds fp16 (`V2F32_TO_V2F16`,
 /// `FMA.v2f16`), the vertex precision work (M3), not this shape.
 const DIFFERS: &[&str] = &["cdot_cse3_mediump"];
+
+/// The references the shader NIR path (`cfg(mali_snir)`, the default Mali
+/// build) compiles byte-equal to Mesa's and the old walks
+/// (`mali-old-walks`) do not: their tests are ignored on the old walks only.
+const SNIR_LOWERED: &[&str] = &[
+    "bcd_cond_vertex_8",
+    "cdot_cse3_mediump",
+    "cfd_allfeat_fragment_40",
+    "cfd_trig_fragment_3",
+    "n3_allfeat_vertex_87",
+    "n3_cond_fragment_17",
+    "n3_cond_vertex_17",
+    "nzb_allfeat_fragment_5",
+    "nzb_allfeat_vertex_40",
+    "nzd_allfeat_fragment_71",
+    "rb_allfeat_vertex_14",
+    "rb_allfeat_vertex_54",
+    "rb_invariance_lowp_cse1",
+    "sf_mul_uniform_lowp_mat4",
+];
+
+/// [`LOWERED`], and [`SNIR_LOWERED`] on the shader NIR path.
+fn lowered() -> Vec<&'static str> {
+    let mut v = LOWERED.to_vec();
+    if cfg!(mali_snir) {
+        v.extend_from_slice(SNIR_LOWERED);
+    }
+    v
+}
+
+/// `list` without the references of [`SNIR_LOWERED`] when the shader NIR path is
+/// in the product: the old walks' verdicts.
+fn old_walks_only(list: &[&'static str]) -> Vec<&'static str> {
+    let snir: &[&str] = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
+    list.iter().copied().filter(|n| !snir.contains(n)).collect()
+}
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -86,7 +130,7 @@ const FS_WORDS: &[(&str, usize)] = &[
 /// to `e` (`conditionals.vertex.8`): Mesa distributes the `iadd` into the
 /// select of constants (`CSEL.u32.eq` of two FAU floats, no `S32_TO_F32`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn bcd_cond_vertex_8() {
     mali_ref::assert_matches("deqp_constres_bcd_cond_vertex_8");
 }
@@ -99,10 +143,10 @@ fn cdot_cse0_highp() {
     mali_ref::assert_matches("deqp_constres_cdot_cse0_highp");
 }
 
-/// CR-1, the mediump `common_subexpression_3`: compiles, the vertex shader
-/// differs ([`DIFFERS`]).
+/// CR-1, the mediump `common_subexpression_3`: the old walks compile it, the
+/// vertex shader differs ([`DIFFERS`]).
 #[test]
-#[ignore = "differs in the mediump vertex shader"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: differs in the mediump vertex shader")]
 fn cdot_cse3_mediump() {
     mali_ref::assert_matches("deqp_constres_cdot_cse3_mediump");
 }
@@ -110,7 +154,7 @@ fn cdot_cse3_mediump() {
 /// CF-D: a mediump `rcp` of a constant not exact in fp16 among live code
 /// (`random.all_features.fragment.40`, FS 39 words).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn cfd_allfeat_fragment_40() {
     mali_ref::assert_matches("deqp_constres_cfd_allfeat_fragment_40");
 }
@@ -123,14 +167,14 @@ fn cfd_div_highp_mat4() {
 
 /// CF-D: `random.trigonometric.fragment.3`, a constant colour.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn cfd_trig_fragment_3() {
     mali_ref::assert_matches("deqp_constres_cfd_trig_fragment_3");
 }
 
 /// N3: int/bool constant globals in a vertex compare (`all_features.vertex.87`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn n3_allfeat_vertex_87() {
     mali_ref::assert_matches("deqp_constres_n3_allfeat_vertex_87");
 }
@@ -144,14 +188,14 @@ fn n3_cond_combined_10() {
 /// N3: `vec3(b, 0, -1.25) * vec3(f, m, l)` with `m` an int global
 /// (`conditionals.fragment.17`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn n3_cond_fragment_17() {
     mali_ref::assert_matches("deqp_constres_n3_cond_fragment_17");
 }
 
 /// N3: the vertex twin (`conditionals.vertex.17`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: differs in vs.varying; checked by contract")]
 fn n3_cond_vertex_17() {
     mali_ref::assert_matches("deqp_constres_n3_cond_vertex_17");
 }
@@ -166,14 +210,14 @@ fn nsz_basic_expression_fragment_4() {
 /// CR-2: `atan`/`asin`/`tan` of constants beside a compare
 /// (`all_features.fragment.5`, FS 164 words).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn nzb_allfeat_fragment_5() {
     mali_ref::assert_matches("deqp_constres_nzb_allfeat_fragment_5");
 }
 
 /// CR-2: the vertex form (`all_features.vertex.40`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn nzb_allfeat_vertex_40() {
     mali_ref::assert_matches("deqp_constres_nzb_allfeat_vertex_40");
 }
@@ -181,28 +225,28 @@ fn nzb_allfeat_vertex_40() {
 /// CR-3: a constant tree deeper than the -0.0 fold's 12 levels
 /// (`all_features.fragment.71`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn nzd_allfeat_fragment_71() {
     mali_ref::assert_matches("deqp_constres_nzd_allfeat_fragment_71");
 }
 
 /// A8: a chain of one use (`all_features.vertex.14`, `glsl.rs` visit).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn rb_allfeat_vertex_14() {
     mali_ref::assert_matches("deqp_constres_rb_allfeat_vertex_14");
 }
 
 /// A8: a chain of several uses (`all_features.vertex.54`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: differs in vs.varying; checked by contract")]
 fn rb_allfeat_vertex_54() {
     mali_ref::assert_matches("deqp_constres_rb_allfeat_vertex_54");
 }
 
 /// A8: the lowp `invariance.lowp.common_subexpression_1`.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: differs in vs.position; checked by contract")]
 fn rb_invariance_lowp_cse1() {
     mali_ref::assert_matches("deqp_constres_rb_invariance_lowp_cse1");
 }
@@ -228,7 +272,7 @@ fn sf_mul_uniform_highp_mat3() {
 
 /// CR-4: `matrix.mul.uniform_lowp_mat4_float_fragment`.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn sf_mul_uniform_lowp_mat4() {
     mali_ref::assert_matches("deqp_constres_sf_mul_uniform_lowp_mat4");
 }
@@ -294,5 +338,5 @@ fn references_parse() {
 /// The contract of every `deqp_constres_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_constres_", LOWERED, DIFFERS);
+    mali_ref::assert_contract("deqp_constres_", &lowered(), &old_walks_only(DIFFERS));
 }

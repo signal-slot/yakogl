@@ -25,6 +25,13 @@
 //! the note. `references_parse` checks every file and the word counts the note
 //! quotes ([`WORDS`]).
 //!
+//! On the shader NIR path (`cfg(mali_snir)`, the default Mali build) the
+//! references of [`SNIR_LOWERED`] compile byte-equal to Mesa's: their tests
+//! run there and `contract` keeps them byte-equal. What this file says of
+//! them as refused or as compiling to other words is the old walks'
+//! (`mali-old-walks`), which the ignores and lists under
+//! `cfg(not(mali_snir))` hold.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_b mali_deqp_fmares::
 //! ```
@@ -55,6 +62,21 @@ const LOWERED: &[&str] = &[
 
 /// The references that compile with other words than Mesa's.
 const DIFFERS: &[&str] = &[];
+
+/// The references the shader NIR path (`cfg(mali_snir)`, the default Mali
+/// build) compiles byte-equal to Mesa's and the old walks
+/// (`mali-old-walks`) do not: their tests are ignored on the old walks only.
+const SNIR_LOWERED: &[&str] =
+    &["k7_inv_highp_lowp", "k7_inv_lowp_lowp", "k7_inv_mediump_mediump", "k7_refract_mediump_vec4"];
+
+/// [`LOWERED`], and [`SNIR_LOWERED`] on the shader NIR path.
+fn lowered() -> Vec<&'static str> {
+    let mut v = LOWERED.to_vec();
+    if cfg!(mali_snir) {
+        v.extend_from_slice(SNIR_LOWERED);
+    }
+    v
+}
 
 /// The words of each reference's `vs.varying` and `fs.fragment` regions
 /// (Mesa's varying program and fragment program, the tail and the blend
@@ -137,21 +159,21 @@ fn k6_mulassign_highp_mat4() {
 
 /// `invariance.highp.subexpression_precision_lowp`: lowp unrelated output, highp `gl_Position` chain (K7; Mesa: fp32 position, fp16 varying).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn k7_inv_highp_lowp() {
     mali_ref::assert_matches("deqp_fmares_k7_inv_highp_lowp");
 }
 
 /// `invariance.lowp.subexpression_precision_lowp`: lowp `refract`, `distance`, `fract` into an invariant `gl_Position` (K7; Mesa: fp16).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn k7_inv_lowp_lowp() {
     mali_ref::assert_matches("deqp_fmares_k7_inv_lowp_lowp");
 }
 
 /// `invariance.mediump.subexpression_precision_mediump` (K7; Mesa: fp16 with `FROUND.v2f16` for `fract`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn k7_inv_mediump_mediump() {
     mali_ref::assert_matches("deqp_fmares_k7_inv_mediump_mediump");
 }
@@ -170,7 +192,7 @@ fn k7_refract_highp_vec3() {
 
 /// `refract(vec4, vec4, float)` of mediump attribute lanes (K7; Mesa: fp16, `FMA.v2f16` x14).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn k7_refract_mediump_vec4() {
     mali_ref::assert_matches("deqp_fmares_k7_refract_mediump_vec4");
 }
@@ -230,5 +252,5 @@ fn references_parse() {
 /// The contract of every `deqp_fmares_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_fmares_", LOWERED, DIFFERS);
+    mali_ref::assert_contract("deqp_fmares_", &lowered(), DIFFERS);
 }

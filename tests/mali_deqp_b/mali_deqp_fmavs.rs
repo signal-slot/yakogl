@@ -16,7 +16,8 @@
 //! and `reflect` of floats (`is_reflect1`). The trigonometric forms are
 //! lowered by fmavs-trig-lower2 (nir/trig.rs, tests/mali_deqp_b/mali_deqp_fmavs_trig.rs):
 //! `acos`, `asin` and `random_allfeat51` byte-equal; the mediump `atan`
-//! and the `refract` forms stay refused. `atan2_highp_float` is byte-equal
+//! and `inv_hp_sub_lowp` stay refused by the old walks. `atan2_highp_float`
+//! is byte-equal
 //! since plan #336 diff-row3 (nir_atan2's order in the front end's Mali
 //! build, one `nir_opt_move` run of loads and compares, nir/opt_move.rs
 //! `move_all`).
@@ -27,6 +28,9 @@
 //! (tests/mali_ref/mod.rs `unlowered_change`), and prints either. The lowering step that lifts
 //! one moves it to [`LOWERED`] (byte-equal) or [`DIFFERS`] (compiles with
 //! other words than Mesa's) in the same commit and drops its `#[ignore]`.
+//! On the shader NIR path (`cfg(mali_snir)`, the default
+//! Mali build) the references of [`SNIR_LOWERED`] are byte-equal and their
+//! tests run.
 //! `references_parse` checks every file and one line of Mesa's disassembly
 //! for each form ([`MESA_WORDS`]).
 //!
@@ -64,8 +68,29 @@ const LOWERED: &[&str] = &[
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
 
-/// Every ignored reference with its whole `MaliError` message.
+/// Every reference the old walks refuse (their tests are ignored there) with
+/// its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[("atan_mediump_float", TEXT_ARITH), ("inv_hp_sub_lowp", TEXT_FMA)];
+
+/// The references the shader NIR path (`cfg(mali_snir)`, the default Mali
+/// build) compiles byte-equal to Mesa's and the old walks
+/// (`mali-old-walks`) do not: their tests are ignored on the old walks only.
+const SNIR_LOWERED: &[&str] = &["atan_mediump_float", "inv_hp_sub_lowp"];
+
+/// [`LOWERED`], and [`SNIR_LOWERED`] on the shader NIR path.
+fn lowered() -> Vec<&'static str> {
+    let mut v = LOWERED.to_vec();
+    if cfg!(mali_snir) {
+        v.extend_from_slice(SNIR_LOWERED);
+    }
+    v
+}
+
+/// The entries of [`REFUSED`] that hold for this build's path: without those
+/// of [`SNIR_LOWERED`] when the shader NIR path is in the product.
+fn refused_here() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
+    REFUSED.iter().filter(|(n, _)| !(cfg!(mali_snir) && SNIR_LOWERED.contains(n)))
+}
 
 const TEXT_ARITH: &str =
     "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
@@ -120,7 +145,7 @@ fn atan2_highp_float() {
 /// `atan(in0)` of a mediump float
 /// (`operator.angle_and_trigonometry.atan.mediump_float_vertex`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused; pinned by refusals_pinned")]
 fn atan_mediump_float() {
     mali_ref::assert_matches("deqp_fmavs_atan_mediump_float");
 }
@@ -128,7 +153,7 @@ fn atan_mediump_float() {
 /// `refract` and `distance` in lowp and highp under `invariant
 /// gl_Position` (`invariance.highp.subexpression_precision_lowp`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused; pinned by refusals_pinned")]
 fn inv_hp_sub_lowp() {
     mali_ref::assert_matches("deqp_fmavs_inv_hp_sub_lowp");
 }
@@ -240,17 +265,19 @@ fn references_parse() {
 /// Each refused reference of [`REFUSED`] is refused as a gap or compiles
 /// to Mesa's words, each of [`DIFFERS`] compiles or is refused as a gap
 /// (`mali_ref::unlowered_change`), each of [`LOWERED`] is
-/// byte-equal, and the three
-/// lists cover every `deqp_fmavs_*` reference on disk.
+/// byte-equal, and the
+/// lists ([`SNIR_LOWERED`] on the shader NIR path) cover every
+/// `deqp_fmavs_*` reference on disk.
 #[test]
 fn refusals_pinned() {
     let on_disk = on_disk();
-    let mut listed: Vec<&str> = LOWERED.iter().chain(DIFFERS).copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
+    let mut listed: Vec<&str> =
+        lowered().into_iter().chain(DIFFERS.iter().copied()).chain(refused_here().map(|(n, _)| *n)).collect();
     listed.sort_unstable();
     assert_eq!(on_disk, listed, "a deqp_fmavs_* reference has no outcome here");
     let mut changed = Vec::new();
     /* a refused reference is a gap's: refused as one, or compiling (printed) */
-    for (name, refused) in REFUSED {
+    for (name, refused) in refused_here() {
         let name = format!("deqp_fmavs_{name}");
         changed.extend(mali_ref::unlowered_change(&name, &mali_ref::outcome(&name), mali_ref::Product::Equal, refused));
     }
@@ -259,7 +286,7 @@ fn refusals_pinned() {
         let got = mali_ref::outcome(&name);
         changed.extend(mali_ref::unlowered_change(&name, &got, mali_ref::Product::Differs, "differs"));
     }
-    for name in LOWERED {
+    for name in lowered() {
         let r = mali_ref::Reference::load(&format!("deqp_fmavs_{name}"));
         match mali_ref::compile_pair(&r.vs, &r.fs) {
             Ok(pair) => {

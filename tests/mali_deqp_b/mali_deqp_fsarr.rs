@@ -8,14 +8,17 @@
 //! (`textureCube(u_var.m3[k])`, k != 0); since plan #494 item
 //! fix-tex-arrayelem the look-up reads Mesa's descriptor index, the
 //! elements of an array numbered together (`nir_fs/instr_tex.rs`
-//! `sampler_desc_index`), and the pairs meet the compare harness's
-//! `gl_FragColor` lane refusal. The pairs are verbatim from the program set of
+//! `sampler_desc_index`), and on the old walks the pairs meet the
+//! compare harness's `gl_FragColor` lane refusal. The pairs are verbatim
+//! from the program set of
 //! `tools/cts/deqp-es2-programs.sh` (`tools/mali/testdata/deqp_shapes/fsarr_*`);
 //! every reference was drawn with `tools/mali/deqp_ref.sh --instrument shim`
 //! (Mesa 26.2.1's G610 drm-shim, each struct-member sampler its own unit).
 //! `tests/mali_ref` does the compare.
 //!
-//! A reference the compiler refuses is `#[ignore]`d and listed in
+//! On the shader NIR path (`cfg(mali_snir)`, the default Mali build) the
+//! references of [`SNIR_LOWERED`] are byte-equal and their tests run. A
+//! reference the compiler refuses is `#[ignore]`d and listed in
 //! [`REFUSED`]; `refusals_pinned` holds it to a gap's refusal or Mesa's words.
 //! The lowering step that lifts one moves it to [`LOWERED`] (byte-equal) or
 //! [`DIFFERS`] in the same commit and drops its `#[ignore]`.
@@ -35,14 +38,34 @@ const LOWERED: &[&str] = &[];
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
 
-/// Every ignored reference with the `MaliError` message that refused it when
-/// written (printed only).
+/// Every reference the old walks refuse (their tests are ignored there) with
+/// the `MaliError` message that refused it when written (printed only).
 const REFUSED: &[(&str, &str)] = &[
     ("arrstruct_both", FRAG_LANE),
     ("init_arrstruct_both", FRAG_LANE),
     ("init_arrstruct_frag", FRAG_LANE),
     ("unused_both", FRAG_LANE),
 ];
+
+/// The references the shader NIR path (`cfg(mali_snir)`, the default Mali
+/// build) compiles byte-equal to Mesa's and the old walks
+/// (`mali-old-walks`) do not: their tests are ignored on the old walks only.
+const SNIR_LOWERED: &[&str] = &["arrstruct_both", "init_arrstruct_both", "init_arrstruct_frag", "unused_both"];
+
+/// [`LOWERED`], and [`SNIR_LOWERED`] on the shader NIR path.
+fn lowered() -> Vec<&'static str> {
+    let mut v = LOWERED.to_vec();
+    if cfg!(mali_snir) {
+        v.extend_from_slice(SNIR_LOWERED);
+    }
+    v
+}
+
+/// The entries of [`REFUSED`] that hold for this build's path: without those
+/// of [`SNIR_LOWERED`] when the shader NIR path is in the product.
+fn refused_here() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
+    REFUSED.iter().filter(|(n, _)| !(cfg!(mali_snir) && SNIR_LOWERED.contains(n)))
+}
 
 const FRAG_LANE: &str =
     "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
@@ -79,7 +102,11 @@ const MESA_WORDS: &[(&str, &str, &str, usize)] = &[
 /// `textureCube(u_var.m3[k])` of an array of samplerCube
 /// (`uniform_api.info_query.array_in_struct.sampler2D_samplerCube_both`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused; pinned by refusals_pinned")]
+#[cfg_attr(
+    all(mali_snir, feature = "report-es2"),
+    ignore = "ES 2.0 reads the vertex cube look-ups as array layers; refusals_pinned compares the fragment stage"
+)]
 fn arrstruct_both() {
     mali_ref::assert_matches("deqp_fsarr_arrstruct_both");
 }
@@ -87,7 +114,11 @@ fn arrstruct_both() {
 /// `textureCube(u_var.m3[k])` of an array of samplerCube
 /// (`uniform_api.value.initial.get_uniform.array_in_struct.sampler2D_samplerCube_both`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused; pinned by refusals_pinned")]
+#[cfg_attr(
+    all(mali_snir, feature = "report-es2"),
+    ignore = "ES 2.0 reads the vertex cube look-ups as array layers; refusals_pinned compares the fragment stage"
+)]
 fn init_arrstruct_both() {
     mali_ref::assert_matches("deqp_fsarr_init_arrstruct_both");
 }
@@ -95,7 +126,7 @@ fn init_arrstruct_both() {
 /// `textureCube(u_var.m3[k])` of an array of samplerCube
 /// (`uniform_api.value.initial.get_uniform.array_in_struct.sampler2D_samplerCube_fragment`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused; pinned by refusals_pinned")]
 fn init_arrstruct_frag() {
     mali_ref::assert_matches("deqp_fsarr_init_arrstruct_frag");
 }
@@ -103,7 +134,11 @@ fn init_arrstruct_frag() {
 /// `textureCube(u_var.m3[k])` of an array of samplerCube
 /// (`uniform_api.info_query.unused_uniforms.sampler2D_samplerCube_both`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused; pinned by refusals_pinned")]
+#[cfg_attr(
+    all(mali_snir, feature = "report-es2"),
+    ignore = "ES 2.0 reads the vertex cube look-ups as array layers; refusals_pinned compares the fragment stage"
+)]
 fn unused_both() {
     mali_ref::assert_matches("deqp_fsarr_unused_both");
 }
@@ -184,39 +219,43 @@ fn references_parse() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// The differences `d` of `name` that this build compares. A build that
+/// reports ES 2.0 reads the cube look-ups of a vertex shader (the `_both`
+/// programs') as six array layers (docs/notes/mali-cube-noseam.md): other
+/// vertex words than Mesa's, so the fragment stage alone is compared there.
+fn stages_compared(name: &str, d: Vec<String>) -> Vec<String> {
+    let layered = cfg!(feature = "report-es2") && mali_ref::Reference::load(name).vs.contains("textureCube");
+    d.into_iter().filter(|d| !layered || d.starts_with("fs")).collect()
+}
+
 /// Each reference of [`REFUSED`] is refused as a gap or compiles to Mesa's
 /// words (`mali_ref::unlowered_change`: printed), each of [`DIFFERS`]
 /// compiles or is a gap, each of [`LOWERED`] is
-/// byte-equal, and the three
-/// lists cover every `deqp_fsarr_*` reference on disk.
+/// byte-equal, and the lists ([`SNIR_LOWERED`] on the shader NIR path)
+/// cover every `deqp_fsarr_*` reference on disk.
 #[test]
 fn refusals_pinned() {
     let on_disk = on_disk();
-    let mut listed: Vec<&str> = LOWERED.iter().chain(DIFFERS).copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
+    let mut listed: Vec<&str> =
+        lowered().into_iter().chain(DIFFERS.iter().copied()).chain(refused_here().map(|(n, _)| *n)).collect();
     listed.sort_unstable();
     assert_eq!(on_disk, listed, "a deqp_fsarr_* reference has no outcome here");
     let mut changed = Vec::new();
     /* a refused reference is Mesa's words or a gap (printed) */
-    for (name, refused) in REFUSED {
+    for (name, refused) in refused_here() {
         let name = format!("deqp_fsarr_{name}");
-        /* a build that reports ES 2.0 reads the cube look-ups of a vertex
-         * shader (the `_both` programs') as six array layers
-         * (docs/notes/mali-cube-noseam.md): other vertex words than Mesa's,
-         * so the fragment stage alone is compared there */
-        let layered = cfg!(feature = "report-es2") && mali_ref::Reference::load(&name).vs.contains("textureCube");
-        let got = mali_ref::outcome(&name)
-            .map(|d| d.into_iter().filter(|d| !layered || d.starts_with("fs")).collect::<Vec<String>>());
+        let got = mali_ref::outcome(&name).map(|d| stages_compared(&name, d));
         changed.extend(mali_ref::unlowered_change(&name, &got, mali_ref::Product::Equal, refused));
     }
     for name in DIFFERS {
         let name = format!("deqp_fsarr_{name}");
         changed.extend(mali_ref::unlowered_change(&name, &mali_ref::outcome(&name), mali_ref::Product::Differs, ""));
     }
-    for name in LOWERED {
+    for name in lowered() {
         let r = mali_ref::Reference::load(&format!("deqp_fsarr_{name}"));
         match mali_ref::compile_pair(&r.vs, &r.fs) {
             Ok(pair) => {
-                let d = mali_ref::differences(&r, &pair);
+                let d = stages_compared(&format!("deqp_fsarr_{name}"), mali_ref::differences(&r, &pair));
                 if !d.is_empty() {
                     changed.push(format!("{name}: no longer byte-equal: {}", d[0]));
                 }
