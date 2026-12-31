@@ -83,6 +83,18 @@ fn an_index_goes_with_the_right_hand_side_it_is_in() {
     crate::compare_order::programs_are_mesa_s("graft_index");
 }
 
+/// tools/mali/testdata/v7/graft_crossed: a grafted local that holds a matrix
+/// product with an array's element in its vector (`m * (u[i] + v)`), in a
+/// built-in.
+///
+/// Revert checks:
+/// - `own` of `defer_rhs` (nir/from_ir/glsl_ir.rs) without `LoadUniformIdx`:
+///   `element_distance_h` is refused.
+#[test]
+fn a_grafted_local_with_a_product_goes_to_its_built_in_whole() {
+    crate::compare_order::programs_are_mesa_s("graft_crossed");
+}
+
 /// `r = dot(v.x, u[n].x) * (q ? a : b)`: a built-in or a look-up that stays
 /// ahead of the `?:` keeps its element's index.
 #[test]
