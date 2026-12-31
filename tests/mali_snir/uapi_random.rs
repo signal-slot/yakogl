@@ -8,8 +8,8 @@
 //! The slice's refusal text is the old path's (the product falls back to
 //! the old path once the shader NIR path refuses). The shader NIR path's
 //! own stop of each program was measured with tools/mali/snir_deqp.py
-//! against Mesa 26.2.1's words; [`PROGRAMS`] pins it, and the product's
-//! outcome beside it.
+//! against Mesa 26.2.1's words. Every program of [`PROGRAMS`] is Mesa's
+//! words now, on the path and in the product.
 //!
 //! The one stop lowered here: a load of the fp16 uniform block past the
 //! FAU's 128 words (`uniform_api.random.21`). Mesa's `bi_opt_push_ubo`
@@ -18,96 +18,57 @@
 //! NIR path's alone), and the record keeps the block for the frame to
 //! upload (snir/product.rs `loaded_block`, as the old path's `keep_block`).
 //!
-//! Two checks:
+//! Two checks, both required of every program:
 //!
 //! - the path (`product::compile_program` with the measure's 32 MiB
-//!   scratch): [`Path::Mesa`] is Mesa's words in every region but the FAU
-//!   words (the record fills them); [`Path::Refused`] stops at its text,
-//!   and one that becomes Mesa's words is printed (to move it).
+//!   scratch): Mesa's words in every region but the FAU words (the record
+//!   fills them);
 //! - the product (the GL core's compile and link, `mali_ref::compile_pair`,
-//!   at the store's scratch): [`Product::Mesa`] is Mesa's in every region,
-//!   the FAU words included. A [`Product::Gap`] is printed with its
-//!   reason, not asserted: the store's 4 MiB scratch, which the path's
-//!   runs pass on most of these programs (the old path then takes the
-//!   program and refuses it), a bool uniform's FAU word (Mesa's `~0`
-//!   for true) and other uniform values' FAU words (41, 82).
+//!   at the store's scratch): Mesa's in every region, the FAU words
+//!   included.
 //!
 //! The references: the ones of the same text drawn before under
 //! tools/mali/testdata (`mali_ref::Reference::load`, with the uniform
-//! values): `deqp_snir_suni_rnd<N>` (tests/mali_snir_struct_uniform.rs)
+//! values): `deqp_snir_suni_rnd<N>` (tests/mali_snir/struct_uniform.rs)
 //! and, for the other eight, the copy each earlier item drew
 //! (`deqp_snir_s1bcd_*`, `deqp_snsa_random_*`).
 //!
 //! ```text
 //! cargo test --no-default-features \
-//!     --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_snir_uapi_random
+//!     --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_snir uapi_random::
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", mali_snir))]
 use crate::{es2, mali_ref};
 
-/// The shader NIR path's outcome.
-#[derive(Clone, Copy)]
-enum Path {
-    /// Mesa's words.
-    Mesa,
-    /// Refused, with this text (a later item's step).
-    Refused(&'static str),
-}
-
-/// The product's outcome.
-#[derive(Clone, Copy)]
-enum Product {
-    /// Mesa's words and FAU words.
-    Mesa,
-    /// Not yet: why.
-    Gap(&'static str),
-}
-
-/// The store's scratch: the path's runs need more (the old path then
-/// takes the program).
-const SCRATCH: &str = "the path's runs need more than the store's scratch";
-/// A bool uniform's FAU word: Mesa's true is `ffffffff`, ours 0.
-const BOOL_WORD: &str = "a bool uniform's FAU word";
-/// The path refuses the program.
-const PATH: &str = "the path refuses it";
-/// Mesa's words on the path; the product's FAU words (the uniform
-/// values the record writes) differ from Mesa's.
-const FAU_VALUES: &str = "the product's FAU words of the uniform values";
-
-/// The path's stop of rnd23, whose samplers in nested arrays of structures
-/// are linked (tests/mali_snir_sampler_aoa.rs): it reads past the 512
-/// words of the uniform block arch 10's push takes (mali/fau.rs).
-const BLOCK_WORDS: &str = "a uniform block of more than 256 rows (uniforms and array elements) or 512 words";
-
-/// Each refused case of the slice: `uniform_api.random.<N>`, its
-/// reference, the path's outcome and the product's.
-const PROGRAMS: &[(u32, &str, Path, Product)] = &[
-    (3, "deqp_snir_suni_rnd3", Path::Mesa, Product::Gap(SCRATCH)),
-    (8, "deqp_snir_suni_rnd8", Path::Mesa, Product::Gap(SCRATCH)),
-    (13, "deqp_snir_suni_rnd13", Path::Mesa, Product::Gap(SCRATCH)),
+/// Each refused case of the slice: `uniform_api.random.<N>` and its
+/// reference.
+const PROGRAMS: &[(u32, &str)] = &[
+    (3, "deqp_snir_suni_rnd3"),
+    (8, "deqp_snir_suni_rnd8"),
+    (13, "deqp_snir_suni_rnd13"),
     /* lowered here: fp16 uniforms past the FAU, LD_PKA.i16 */
-    (21, "deqp_snir_suni_rnd21", Path::Mesa, Product::Gap(SCRATCH)),
-    (23, "deqp_snir_suni_rnd23", Path::Refused(BLOCK_WORDS), Product::Gap(PATH)),
+    (21, "deqp_snir_suni_rnd21"),
+    (23, "deqp_snir_suni_rnd23"),
     /* 24, 41: Mesa's words on the path before this change
-     * (tests/mali_snir_struct_sampler.rs) */
-    (24, "deqp_snir_suni_rnd24", Path::Mesa, Product::Gap(SCRATCH)),
-    (25, "deqp_snir_suni_rnd25", Path::Mesa, Product::Gap(SCRATCH)),
+     * (tests/mali_snir/struct_sampler.rs) */
+    (24, "deqp_snir_suni_rnd24"),
+    (25, "deqp_snir_suni_rnd25"),
     /* with gl_ref.py's struct member values the product is Mesa's
-     * words too (tests/mali_snir_ssv.rs) */
-    (29, "deqp_snir_s1bcd_c_rnd29", Path::Mesa, Product::Gap(FAU_VALUES)),
-    (33, "deqp_snir_s1bcd_b_rnd33", Path::Mesa, Product::Mesa),
-    (37, "deqp_snsa_random_37", Path::Mesa, Product::Gap(BOOL_WORD)),
-    (41, "deqp_snir_suni_rnd41", Path::Mesa, Product::Gap(FAU_VALUES)),
-    (51, "deqp_snsa_random_51", Path::Mesa, Product::Gap(BOOL_WORD)),
-    (72, "deqp_snir_s1bcd_c_rnd72", Path::Mesa, Product::Gap(BOOL_WORD)),
-    (75, "deqp_snir_suni_rnd75", Path::Mesa, Product::Gap(SCRATCH)),
-    (78, "deqp_snir_s1bcd_c_rnd78", Path::Mesa, Product::Mesa),
-    (79, "deqp_snir_suni_rnd79", Path::Mesa, Product::Gap(SCRATCH)),
-    (81, "deqp_snir_suni_rnd81", Path::Mesa, Product::Gap(SCRATCH)),
+     * words too (tests/mali_snir/ssv.rs) */
+    (29, "deqp_snir_s1bcd_c_rnd29"),
+    (33, "deqp_snir_s1bcd_b_rnd33"),
+    (37, "deqp_snsa_random_37"),
+    (41, "deqp_snir_suni_rnd41"),
+    (51, "deqp_snsa_random_51"),
+    (72, "deqp_snir_s1bcd_c_rnd72"),
+    (75, "deqp_snir_suni_rnd75"),
+    (78, "deqp_snir_s1bcd_c_rnd78"),
+    (79, "deqp_snir_suni_rnd79"),
+    (81, "deqp_snir_suni_rnd81"),
     /* Mesa's words on the path before this change
-     * (tests/mali_snir_sampler_struct.rs) */
-    (82, "deqp_snsa_random_82", Path::Mesa, Product::Gap(FAU_VALUES)),
-    (96, "deqp_snir_s1bcd_b_rnd96", Path::Mesa, Product::Mesa),
+     * (tests/mali_snir/sampler_struct.rs) */
+    (82, "deqp_snsa_random_82"),
+    (96, "deqp_snir_s1bcd_b_rnd96"),
 ];
 
 /// The compiler's scratch and record cache are process-wide; the harness
@@ -150,42 +111,30 @@ fn path_differences(r: &mali_ref::Reference) -> Result<Vec<String>, String> {
 }
 
 #[test]
-fn each_program_is_mesa_s_words_on_the_path_or_stops_where_pinned() {
+fn each_program_is_mesa_s_words_on_the_path() {
     let _one = serial();
     let mut bad = Vec::new();
-    for &(n, name, path, _) in PROGRAMS {
+    for &(n, name) in PROGRAMS {
         let r = mali_ref::Reference::load(name);
-        match (path, path_differences(&r)) {
-            (_, Ok(d)) if d.is_empty() => {
-                if let Path::Refused(_) = path {
-                    println!("random.{n}: Mesa's words on the path now; pin it as Path::Mesa");
-                }
-            }
-            (_, Ok(d)) => bad.push(format!("random.{n}: the path differs:\n  {}", d.join("\n  "))),
-            (Path::Mesa, Err(e)) => bad.push(format!("random.{n}: the path refuses: {e}")),
-            (Path::Refused(stop), Err(e)) if e.contains(stop) => println!("random.{n}: the path refuses: {e}"),
-            (Path::Refused(stop), Err(e)) => println!("random.{n}: the path stops elsewhere than {stop:?}: {e}"),
+        match path_differences(&r) {
+            Ok(d) if d.is_empty() => {}
+            Ok(d) => bad.push(format!("random.{n}: the path differs:\n  {}", d.join("\n  "))),
+            Err(e) => bad.push(format!("random.{n}: the path refuses: {e}")),
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
 #[test]
-fn the_product_gives_mesa_s_words_where_pinned() {
+fn the_product_gives_mesa_s_words() {
     let _one = serial();
     let mut bad = Vec::new();
-    for &(n, name, _, product) in PROGRAMS {
+    for &(n, name) in PROGRAMS {
         let r = mali_ref::Reference::load(name);
-        let got = mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| es2::compared(&r, mali_ref::differences(&r, &pair)));
-        match (product, got) {
-            (Product::Mesa, Ok(d)) if d.is_empty() => {}
-            (Product::Mesa, Ok(d)) => bad.push(format!("random.{n}: the product differs:\n  {}", d.join("\n  "))),
-            (Product::Mesa, Err(e)) => bad.push(format!("random.{n}: the product refuses: {e}")),
-            (Product::Gap(why), Ok(d)) if d.is_empty() => {
-                println!("random.{n}: the product gives Mesa's words now ({why} no longer); pin it as Product::Mesa")
-            }
-            (Product::Gap(why), Ok(d)) => println!("random.{n}: the product differs ({why}):\n  {}", d.join("\n  ")),
-            (Product::Gap(why), Err(e)) => println!("random.{n}: the product refuses ({why}): {e}"),
+        match mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| es2::compared(&r, mali_ref::differences(&r, &pair))) {
+            Ok(d) if d.is_empty() => {}
+            Ok(d) => bad.push(format!("random.{n}: the product differs:\n  {}", d.join("\n  "))),
+            Err(e) => bad.push(format!("random.{n}: the product refuses: {e}")),
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
