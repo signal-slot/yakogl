@@ -3527,35 +3527,55 @@ pub unsafe extern "C" fn gc_query_result(handle: u32, samples: *mut u64) -> i32 
  * a draw skip words that differ; a `host-test` build checks every hit
  * (`dedup::set_verify`). A shader is named by its address and its code's. */
 
+/// The two shaders' words of a key.
+fn shader_words(d: &GcDraw) -> [u32; 8] {
+    let (vs, fs) = (d.vs as *const ShcShader as usize as u64, d.fs as *const ShcShader as usize as u64);
+    let (vc, fc) = (d.vs_code_gpu, d.fs_code_gpu);
+    [
+        vs as u32,
+        (vs >> 32) as u32,
+        fs as u32,
+        (fs >> 32) as u32,
+        vc as u32,
+        (vc >> 32) as u32,
+        fc as u32,
+        (fc >> 32) as u32,
+    ]
+}
+
 pub(super) fn shaders_key(k: &mut dedup::Key, d: &GcDraw) {
-    k.ptr(d.vs);
-    k.ptr(d.fs);
-    k.u64(d.vs_code_gpu);
-    k.u64(d.fs_code_gpu);
+    k.array(&shader_words(d));
 }
 
 /// `emit_raster_state`'s inputs (and `clip_rect`'s, `clear_clip_rect`'s).
 fn raster_key(k: &mut dedup::Key, d: &GcDraw) -> bool {
     let gl = d.gl;
-    k.u32(
+    let [sx, sy, sw, sh] = gl.scissor_rect.map(|v| v as u32);
+    let [vx, vy, vw, vh] = gl.viewport.map(|v| v as u32);
+    k.array(&[
         u32::from(d.is_clear)
             | u32::from(gl.clear_quad) << 1
             | u32::from(gl.scissor) << 2
             | u32::from(mirrors(gl.flip_y)) << 3
             | u32::from(gl.polygon_offset) << 4,
-    );
-    for v in gl.scissor_rect.iter().chain(&gl.viewport) {
-        k.u32(*v as u32);
-    }
-    k.u32(gl.target_w);
-    k.u32(gl.target_h);
-    k.f32(gl.depth_range[0]);
-    k.f32(gl.depth_range[1]);
-    k.u32(vp_scale(gl));
-    k.f32(gl.line_width);
-    k.u32(gl.cull);
-    k.f32(gl.polygon_offset_factor);
-    k.f32(gl.polygon_offset_units);
+        sx,
+        sy,
+        sw,
+        sh,
+        vx,
+        vy,
+        vw,
+        vh,
+        gl.target_w,
+        gl.target_h,
+        gl.depth_range[0].to_bits(),
+        gl.depth_range[1].to_bits(),
+        vp_scale(gl),
+        gl.line_width.to_bits(),
+        gl.cull,
+        gl.polygon_offset_factor.to_bits(),
+        gl.polygon_offset_units.to_bits(),
+    ]);
     shaders_key(k, d);
     true
 }
@@ -3571,23 +3591,30 @@ fn pe_key(k: &mut dedup::Key, d: &GcDraw, depth_stride: u32, depth_addr: u32) ->
     /* the early-Z rule's inputs (emit_pe_state): the program's, and whether
      * the draw renders into a tiled shadow, which shadow, and with what
      * layout of depth */
-    k.u32(u32::from(d.fs.viv.ps_depth_out_reg != SHC_VIV_NO_REG));
     let trt = if ms_via_scratch(gl) { None } else { trt_takes(gl.target_gpu) };
-    k.u64(trt.unwrap_or(0));
+    let shadow = trt.unwrap_or(0);
     /* W7: the shadow's TS buffer; W8: whether it is valid, and its clear value */
-    k.u64(trt.and_then(tiled_rt::ts_of).unwrap_or(0));
+    let shadow_ts = trt.and_then(tiled_rt::ts_of).unwrap_or(0);
     let ts_clear = trt_ts_clear(trt);
-    k.u32(u32::from(ts_clear.is_some()));
-    k.u32(ts_clear.unwrap_or(0));
     /* W9: the depth surface's valid TS (its buffer) and clear word */
     let ds_ts = ds_ts_at(depth_addr);
-    k.u32(ds_ts.map_or(0, |d| d.ts as u32));
-    k.u32(ds_ts.map_or(0, |d| d.clear));
     let ez = draw_ez(d);
-    k.u32(ez.pe_bits);
-    k.u32(ez.ra_word);
-    k.u32(g().depth_layout as u32);
-    k.u32(
+    let [b0, b1, b2, b3] = gl.blend_color.map(f32::to_bits);
+    let [t0, t1, t2, t3] = &gl.targets;
+    let [l0, l1, l2, l3] = gl.target_layers;
+    k.array(&[
+        u32::from(d.fs.viv.ps_depth_out_reg != SHC_VIV_NO_REG),
+        shadow as u32,
+        (shadow >> 32) as u32,
+        shadow_ts as u32,
+        (shadow_ts >> 32) as u32,
+        u32::from(ts_clear.is_some()),
+        ts_clear.unwrap_or(0),
+        ds_ts.map_or(0, |d| d.ts as u32),
+        ds_ts.map_or(0, |d| d.clear),
+        ez.pe_bits,
+        ez.ra_word,
+        g().depth_layout as u32,
         u32::from(d.is_clear)
             | u32::from(d.clear_color) << 1
             | u32::from(d.clear_depth) << 2
@@ -3603,22 +3630,21 @@ fn pe_key(k: &mut dedup::Key, d: &GcDraw, depth_stride: u32, depth_addr: u32) ->
             | u32::from(msaa_extras(gl)) << 12
             | u32::from(gl.depth_id != 0) << 13
             | u32::from(gl.stencil_id != 0) << 14,
-    );
-    k.u32(gl.depth_func);
-    /* the channels each target's image lacks (`narrow_rt`), which take its
-     * mask: the address alone does not say the format */
-    k.u32(super::narrow_rt::lacks_of(gl));
-    k.u32(u32::from_le_bytes([gl.target_alpha_bits, gl.clear_color_mask, gl.clear_target_mask, gl.target_format]));
-    /* the other draw buffers' alpha widths (their masks and blend factors),
-     * and what a clear makes of them */
-    k.u32(u32::from_le_bytes(gl.target_alpha_bits_rt));
-    k.u32(u32::from(d.is_clear && clear_alpha_of(gl) == ClearAlpha::Apart));
-    k.u32(u32::from_le_bytes([gl.blend_src_rgb, gl.blend_dst_rgb, gl.blend_src_alpha, gl.blend_dst_alpha]));
-    k.u32(u32::from_le_bytes([gl.blend_eq_rgb, gl.blend_eq_alpha, gl.color_mask, gl.clear_stencil]));
-    for c in gl.blend_color {
-        k.f32(c);
-    }
-    for v in [
+        gl.depth_func,
+        /* the channels each target's image lacks (`narrow_rt`), which take its
+         * mask: the address alone does not say the format */
+        super::narrow_rt::lacks_of(gl),
+        u32::from_le_bytes([gl.target_alpha_bits, gl.clear_color_mask, gl.clear_target_mask, gl.target_format]),
+        /* the other draw buffers' alpha widths (their masks and blend factors),
+         * and what a clear makes of them */
+        u32::from_le_bytes(gl.target_alpha_bits_rt),
+        u32::from(d.is_clear && clear_alpha_of(gl) == ClearAlpha::Apart),
+        u32::from_le_bytes([gl.blend_src_rgb, gl.blend_dst_rgb, gl.blend_src_alpha, gl.blend_dst_alpha]),
+        u32::from_le_bytes([gl.blend_eq_rgb, gl.blend_eq_alpha, gl.color_mask, gl.clear_stencil]),
+        b0,
+        b1,
+        b2,
+        b3,
         gl.stencil_func,
         gl.stencil_sfail,
         gl.stencil_dpfail,
@@ -3627,38 +3653,44 @@ fn pe_key(k: &mut dedup::Key, d: &GcDraw, depth_stride: u32, depth_addr: u32) ->
         gl.stencil_back_sfail,
         gl.stencil_back_dpfail,
         gl.stencil_back_dppass,
-    ] {
-        k.u32(v);
-    }
-    k.u32(u32::from_le_bytes([
-        gl.stencil_ref,
-        gl.stencil_cmp_mask,
-        gl.stencil_write_mask,
-        gl.clear_stencil_write_mask,
-    ]));
-    k.u32(u32::from_le_bytes([gl.stencil_back_ref, gl.stencil_back_cmp_mask, gl.stencil_back_write_mask, 0]));
-    k.u64(gl.target_gpu);
-    k.u32(gl.target_w);
-    k.u32(gl.target_h);
-    k.u32(crate::backend::draw_pitch(gl));
-    k.u32(u32::from(gl.num_targets));
-    for t in gl.targets.iter().take(4) {
-        k.u64(t.gpu);
-        k.u32(t.w);
-        k.u32(u32::from(t.format));
-    }
-    k.u32(g().no_colour.gpu as u32);
-    k.u32(g().ms_dest_scratch as u32);
-    k.u32(depth_stride);
-    k.u32(depth_addr);
-    k.u32(single_buffer(gl, trt.is_some()));
-    /* an owned 128-bit target is drawn in place, not through a shadow
-     * (which `wide_any` keeps out of the cache): its B,A plane's address
-     * follows the level's layers, and its clear is two passes, one a plane */
-    k.u32(u32::from_le_bytes([gl.target_tiled, d.clear_planes, 0, 0]));
-    for l in gl.target_layers {
-        k.u32(l);
-    }
+        u32::from_le_bytes([gl.stencil_ref, gl.stencil_cmp_mask, gl.stencil_write_mask, gl.clear_stencil_write_mask]),
+        u32::from_le_bytes([gl.stencil_back_ref, gl.stencil_back_cmp_mask, gl.stencil_back_write_mask, 0]),
+        gl.target_gpu as u32,
+        (gl.target_gpu >> 32) as u32,
+        gl.target_w,
+        gl.target_h,
+        crate::backend::draw_pitch(gl),
+        u32::from(gl.num_targets),
+        t0.gpu as u32,
+        (t0.gpu >> 32) as u32,
+        t0.w,
+        u32::from(t0.format),
+        t1.gpu as u32,
+        (t1.gpu >> 32) as u32,
+        t1.w,
+        u32::from(t1.format),
+        t2.gpu as u32,
+        (t2.gpu >> 32) as u32,
+        t2.w,
+        u32::from(t2.format),
+        t3.gpu as u32,
+        (t3.gpu >> 32) as u32,
+        t3.w,
+        u32::from(t3.format),
+        g().no_colour.gpu as u32,
+        g().ms_dest_scratch as u32,
+        depth_stride,
+        depth_addr,
+        single_buffer(gl, trt.is_some()),
+        /* an owned 128-bit target is drawn in place, not through a shadow
+         * (which `wide_any` keeps out of the cache): its B,A plane's address
+         * follows the level's layers, and its clear is two passes, one a plane */
+        u32::from_le_bytes([gl.target_tiled, d.clear_planes, 0, 0]),
+        l0,
+        l1,
+        l2,
+        l3,
+    ]);
     true
 }
 
@@ -3667,37 +3699,39 @@ fn pe_key(k: &mut dedup::Key, d: &GcDraw, depth_stride: u32, depth_addr: u32) ->
 fn shader_key(k: &mut dedup::Key, d: &GcDraw) -> bool {
     shaders_key(k, d);
     let n = (d.num_elems as usize).min(GC_MAX_VERTEX_ELEMENTS);
-    k.u32(u32::from(d.num_elems));
-    for regs in d.elems[..n].chunks(4) {
-        let mut b = [0u8; 4];
-        for (dst, e) in b.iter_mut().zip(regs) {
-            *dst = e.vs_reg;
-        }
-        k.u32(u32::from_le_bytes(b));
+    /* each element's input register, four a word; 0 past the count */
+    let mut elems = [0u32; GC_MAX_VERTEX_ELEMENTS.div_ceil(4)];
+    for (i, e) in d.elems[..n].iter().enumerate() {
+        elems[i / 4] |= u32::from(e.vs_reg) << (i % 4 * 8);
     }
-    /* each hardware target's slot, its plane in bit 7 */
+    k.array(&elems);
+    /* each hardware target's slot, its plane in bit 7; and, past the first,
+     * its format (0 past the count) */
     let hw = hw_target_list(d.gl);
-    for half in hw.t.chunks(4) {
-        let mut b = [0u8; 4];
-        for (dst, t) in b.iter_mut().zip(half) {
-            *dst = t.slot | t.plane << 7;
-        }
-        k.u32(u32::from_le_bytes(b));
+    let mut slots = [0u32; GC_MAX_HW_TARGETS.div_ceil(4)];
+    for (i, t) in hw.t.iter().enumerate() {
+        slots[i / 4] |= u32::from(t.slot | t.plane << 7) << (i % 4 * 8);
     }
-    k.u32(hw.n as u32);
-    /* GC_PS_OUTPUT_REG names each target's fragment output, and the list's
-     * shift moves them: two draws of one stream that differ only in
-     * out_shift (dense from slot 0, dense from slot 1) write it apart. */
-    k.u32(u32::from(d.gl.targets[0].out_shift));
-    k.u32(u32::from(d.gl.target_format));
-    for t in &hw.list()[1..] {
-        k.u32(u32::from(attachment_format(d.gl, t.slot)));
+    k.array(&slots);
+    let mut formats = [0u32; GC_MAX_HW_TARGETS - 1];
+    for (f, t) in formats.iter_mut().zip(&hw.list()[1..]) {
+        *f = u32::from(attachment_format(d.gl, t.slot));
     }
-    k.u32(u32::from(msaa_extras(d.gl)));
-    k.u32(u32::from(g().component_use_marked));
-    /* GC_VS_HALTI5_UNK008A0 follows the test knob (false without
-     * `test-knobs`): a switch inside one stream writes the group again */
-    k.u32(u32::from(super::knob_vs_out_quarter::on()));
+    k.array(&formats);
+    k.array(&[
+        u32::from(d.num_elems),
+        hw.n as u32,
+        /* GC_PS_OUTPUT_REG names each target's fragment output, and the list's
+         * shift moves them: two draws of one stream that differ only in
+         * out_shift (dense from slot 0, dense from slot 1) write it apart. */
+        u32::from(d.gl.targets[0].out_shift),
+        u32::from(d.gl.target_format),
+        u32::from(msaa_extras(d.gl)),
+        u32::from(g().component_use_marked),
+        /* GC_VS_HALTI5_UNK008A0 follows the test knob (false without
+         * `test-knobs`): a switch inside one stream writes the group again */
+        u32::from(super::knob_vs_out_quarter::on()),
+    ]);
     true
 }
 
@@ -3706,22 +3740,31 @@ fn shader_key(k: &mut dedup::Key, d: &GcDraw) -> bool {
 /// and point-coord constants follow, and what a texture-size constant reads.
 fn program_key(k: &mut dedup::Key, d: &GcDraw) -> bool {
     shaders_key(k, d);
-    k.u32(d.vs_ubo_gpu as u32);
-    k.u32(d.fs_ubo_gpu as u32);
-    for b in d.vs_block_gpu.iter().chain(&d.fs_block_gpu) {
-        k.u32(*b as u32);
+    /* a block's address is nonzero only for a draw the GL core handed a
+     * block range (`block_addresses`); the flag says whether they follow */
+    let blocks = d.gl.num_vs_ubos != 0 || d.gl.num_fs_ubos != 0;
+    k.array(&[
+        d.vs_ubo_gpu as u32,
+        d.fs_ubo_gpu as u32,
+        u32::from(mirrors(d.gl.flip_y)),
+        d.gl.target_h,
+        d.textures.len() as u32,
+        d.vs_textures.len() as u32,
+        u32::from(blocks),
+    ]);
+    if blocks {
+        k.array(&d.vs_block_gpu.map(|b| b as u32));
+        k.array(&d.fs_block_gpu.map(|b| b as u32));
     }
-    k.u32(u32::from(mirrors(d.gl.flip_y)));
-    k.u32(d.gl.target_h);
     k.words(d.vs_uniforms);
     k.words(d.fs_uniforms);
-    k.u32(d.textures.len() as u32);
-    k.u32(d.vs_textures.len() as u32);
     for t in d.textures.iter().chain(d.vs_textures) {
-        k.u32(u32::from_le_bytes([t.unit, t.type_, t.mip_filter, t.mip_levels]));
-        k.u32(t.width);
-        k.u32(t.height);
-        k.u32(u32::from(t.layers));
+        k.array(&[
+            u32::from_le_bytes([t.unit, t.type_, t.mip_filter, t.mip_levels]),
+            t.width,
+            t.height,
+            u32::from(t.layers),
+        ]);
     }
     true
 }

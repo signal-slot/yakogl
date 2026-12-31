@@ -323,19 +323,19 @@ impl Key<'_> {
         }
     }
 
-    pub fn u64(&mut self, v: u64) {
-        self.u32(v as u32);
-        self.u32((v >> 32) as u32);
+    /// `a.len()` words whose count the key's earlier words fix: no length
+    /// word, one room check for all of them.
+    pub fn array<const N: usize>(&mut self, a: &[u32; N]) {
+        match self.buf.get_mut(self.n..).and_then(|b| b.first_chunk_mut::<N>()) {
+            Some(dst) => {
+                *dst = *a;
+                self.n += N;
+            }
+            None => self.over = true,
+        }
     }
 
-    pub fn f32(&mut self, v: f32) {
-        self.u32(v.to_bits());
-    }
-
-    pub fn ptr<T>(&mut self, p: *const T) {
-        self.u64(p as usize as u64);
-    }
-
+    /// A slice, behind its length.
     pub fn words(&mut self, s: &[u32]) {
         self.u32(s.len() as u32);
         match self.buf.get_mut(self.n..self.n + s.len()) {
