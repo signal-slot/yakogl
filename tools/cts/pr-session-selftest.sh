@@ -124,6 +124,29 @@ for lp in control:217-on:0 bgnd0-on:217-bgnd0-on:0 bgndA-on:217-bgndA-on:1 bgndB
             fail "217-$n: fragment lacks placement $pl"
     fi
 done
+# the case 268 legs, against the committed fragments: ordinary frames, judged
+# --expect none
+for k in off on; do
+    l=$(real t --leg 268-$k) || { fail "leg 268-$k failed"; continue; }
+    if [ $k = on ]; then K=y; else K=n; fi
+    f=$HERE/pr-configs/gl_test-268-$k.conf
+    lacks "$l" 'warning|is missing' "268-$k: fragment found"
+    has "$l" "CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER=$K" "268-$k: knob"
+    has "$l" "knob $k, cap 0, cases 268," "268-$k: the session line"
+    lacks "$l" '-DCONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE' "268-$k: no cap or reserve -D"
+    has "$l" 'CONFIG_GL_TEST_CASES="268"' "268-$k: case"
+    has "$l" "-DEXTRA_CONF_FILE=$f" "268-$k: fragment"
+    has "$l" 'tools/board.sh am62p run .*gltest' "268-$k: run"
+    has "$l" 'pr-verdict.py --expect none [^ ]*<label>[.]log 268 ' "268-$k: verdict command"
+    has "$l" "command: tools/cts/pr-session.sh t --leg 268-$k" "268-$k: command line"
+    has "$l" 'results: tools/cts/log/[0-9-]+-am62p-gltest-[0-9a-f]{8}-pr-t/' "268-$k: log directory"
+    lacks "$l" 'GLMARK2|secret|10[.]9[.]8[.]7' "268-$k: no glmark2/board address"
+    effective "$l" "$f" "268-$k"
+    ! grep -q '^CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_NO_RESERVE=' "$f" || fail "268-$k: the fragment sets the grow reserve"
+    real t --leg 268-$k --cases 217 > /dev/null && fail "268-$k: --cases was accepted"
+    real t --leg 268-$k --cap-pages 512 > /dev/null && fail "268-$k: a cap override was accepted"
+done
+real t --leg 268-on --knob off > /dev/null && fail "268-on with a disagreeing knob was accepted"
 [ -f "$HERE/pr-verdict.py" ] || fail "pr-verdict.py not found"
 diff -q <(real t --leg 217-on | grep -v 'command:\|session t\|^results') <(real t --leg 217-control | grep -v 'command:\|session t\|^results') > /dev/null || fail "217-control differs from 217-on"
 # a missing fragment: a clear refusal in a real run, a warning in a dry run
