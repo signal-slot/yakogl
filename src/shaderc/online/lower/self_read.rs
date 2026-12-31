@@ -220,7 +220,7 @@ fn any_expr<'a>(ast: &Ast<'a>, s: StmtId, f: &mut dyn FnMut(ExprId) -> bool) -> 
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
     /// The run of a vertex shader's IR on the attributes `v` (1, 2, 3, 4) and
@@ -291,7 +291,7 @@ mod tests {
         }
     }
 
-    fn position(src: &str) -> [f32; 4] {
+    pub(in super::super) fn position(src: &str) -> [f32; 4] {
         let mut buf = std::vec![0u8; 1 << 20];
         let a = Arena::new(&mut buf);
         let l = compile_to_ir(&a, Stage::Vertex, src).unwrap_or_else(|e| panic!("{src}: {} at {:?}", e.msg, e.tok));
