@@ -5571,6 +5571,7 @@ fn mip_step_gpu_sample(
      * 2 * MIP_CHUNK source texels of a level halved from `w` */
     let mut rows = [0u8; MIP_SCRATCH];
     let (above, below) = rows.split_at_mut(MIP_SCRATCH / 2);
+    let mut out = [0u8; MIP_OUT];
     for y in 0..dh {
         let (y0, y1, fy) = tap(y, h, dh);
         let mut p0 = 0;
@@ -5588,9 +5589,10 @@ fn mip_step_gpu_sample(
                     let top = at(above, x0) * (1.0 - fx) + at(above, x1) * fx;
                     let bottom = at(below, x0) * (1.0 - fx) + at(below, x1) * fx;
                     let v = top * (1.0 - fy) + bottom * fy;
-                    texels[dst + (y * dp + x) * 4 + ch] = (v + 0.5).min(255.0) as u8;
+                    out[(x - p0) * 4 + ch] = (v + 0.5).min(255.0) as u8;
                 }
             }
+            texels[dst + (y * dp + p0) * 4..][..n * 4].copy_from_slice(&out[..n * 4]);
             p0 += n;
         }
     }
@@ -5616,6 +5618,8 @@ pub fn gl_mip_cpu_counters() -> (u64, u64, u64) {
 /// Normal non-cacheable on the boards, where every load costs DRAM latency,
 /// and a row copy is a call of the image's `memcpy`
 /// (docs/notes/zephyr-memory-access.md), where indexed reads stay byte loads.
+/// A chunk's output is built on the stack too and stored by one copy: a
+/// store to that memory costs a bus write of its own.
 /// `MIP_CHUNK` is the output texels of one chunk of the 8-bit filter at 4
 /// bytes a texel.
 const MIP_CHUNK: usize = 128;
@@ -5623,14 +5627,23 @@ const MIP_CHUNK: usize = 128;
 /// The scratch's bytes: the source rows of one chunk, up to four of them.
 const MIP_SCRATCH: usize = 2 * (2 * MIP_CHUNK * 4);
 
+/// The bytes of one chunk's output on the stack.
+const MIP_OUT: usize = MIP_CHUNK * 4;
+
 /// One destination row of the 8-bit box filter for a source level that is
 /// halved across (`sx` 2): `dw` texels of `bpp` bytes (at `dst`, from the
 /// source row at `r0` and, when `two_rows`, the row below at `r1`). Each
-/// source row is copied once into a scratch; the sum and rounding are
-/// those of the per-byte filter, (sum + n / 2) / n.
+/// source row is copied once into a scratch and each output byte stored
+/// once; the sum and rounding are those of the per-byte filter,
+/// (sum + n / 2) / n. RGBA8 goes to [`mip_box_row_rgba8`].
 fn mip_box_row_u8(texels: &mut [u8], (r0, r1): (usize, usize), two_rows: bool, dst: usize, dw: usize, bpp: usize) {
+    if bpp == 4 {
+        mip_box_row_rgba8(texels, (r0, r1), two_rows, dst, dw);
+        return;
+    }
     let mut a = [0u8; MIP_CHUNK * 2 * 4];
     let mut b = [0u8; MIP_CHUNK * 2 * 4];
+    let mut out = [0u8; MIP_OUT];
     let mut p0 = 0;
     while p0 < dw {
         let n = MIP_CHUNK.min(dw - p0);
@@ -5639,7 +5652,6 @@ fn mip_box_row_u8(texels: &mut [u8], (r0, r1): (usize, usize), two_rows: bool, d
         if two_rows {
             b[..nb].copy_from_slice(&texels[r1 + 2 * p0 * bpp..][..nb]);
         }
-        let out = &mut texels[dst + p0 * bpp..dst + (p0 + n) * bpp];
         for p in 0..n {
             for ch in 0..bpp {
                 let i = 2 * p * bpp + ch;
@@ -5652,6 +5664,46 @@ fn mip_box_row_u8(texels: &mut [u8], (r0, r1): (usize, usize), two_rows: bool, d
                 }
             }
         }
+        texels[dst + p0 * bpp..][..n * bpp].copy_from_slice(&out[..n * bpp]);
+        p0 += n;
+    }
+}
+
+/// The bytes of `words`, in memory order.
+fn word_bytes(words: &mut [u32]) -> &mut [u8] {
+    // SAFETY: every bit pattern is a u8 and a u32, and a u8 has no
+    // alignment to miss: the middle part is all of `words`.
+    unsafe { words.align_to_mut::<u8>().1 }
+}
+
+/// [`mip_box_row_u8`] for 4 bytes a texel, a texel a word: the four words of
+/// a 2x2 box are summed two channels at a time, each in 16 bits of a u32
+/// (at most 4 * 255 + 2). A source row alone is taken twice, which is the
+/// two texels' mean rounded up: (2a + 2b + 2) / 4 = (a + b + 1) / 2. The
+/// channels do not mix, so the byte order of the words does not matter.
+fn mip_box_row_rgba8(texels: &mut [u8], (r0, r1): (usize, usize), two_rows: bool, dst: usize, dw: usize) {
+    const LANES: u32 = 0x00ff_00ff;
+    let mut a = [0u32; MIP_CHUNK * 2];
+    let mut b = [0u32; MIP_CHUNK * 2];
+    let mut out = [0u32; MIP_CHUNK];
+    let mut p0 = 0;
+    while p0 < dw {
+        let n = MIP_CHUNK.min(dw - p0);
+        word_bytes(&mut a[..2 * n]).copy_from_slice(&texels[r0 + 8 * p0..][..8 * n]);
+        if two_rows {
+            word_bytes(&mut b[..2 * n]).copy_from_slice(&texels[r1 + 8 * p0..][..8 * n]);
+        }
+        let below = if two_rows { &b } else { &a };
+        for ((o, t), u) in out[..n].iter_mut().zip(a.as_chunks::<2>().0).zip(below.as_chunks::<2>().0) {
+            let box4 = [t[0], t[1], u[0], u[1]];
+            let (mut even, mut odd) = (0x0002_0002u32, 0x0002_0002u32);
+            for w in box4 {
+                even += w & LANES;
+                odd += (w >> 8) & LANES;
+            }
+            *o = ((even >> 2) & LANES) | (((odd >> 2) & LANES) << 8);
+        }
+        texels[dst + 4 * p0..][..4 * n].copy_from_slice(word_bytes(&mut out[..n]));
         p0 += n;
     }
 }
@@ -5678,9 +5730,11 @@ fn mip_box_row(texels: &mut [u8], rows: &[usize], bx: usize, dst: usize, dw: usi
     let MipTexel { bpp, comps, srgb, rgb10a2 } = f;
     let csize = bpp / comps;
     let mut scratch = [0u8; MIP_SCRATCH];
-    /* each source row's part of the scratch, and the output texels it holds */
+    let mut out = [0u8; MIP_OUT];
+    /* each source row's part of the scratch, and the output texels a chunk
+     * of it and of `out` holds */
     let stride = MIP_SCRATCH / rows.len();
-    let chunk = stride / (bx * bpp);
+    let chunk = (stride / (bx * bpp)).min(MIP_OUT / bpp);
     let mut p0 = 0;
     while p0 < dw {
         let n = chunk.min(dw - p0);
@@ -5697,16 +5751,17 @@ fn mip_box_row(texels: &mut [u8], rows: &[usize], bx: usize, dst: usize, dw: usi
                     k += 1;
                 }
             }
-            let d = dst + (p0 + p) * bpp;
+            let d = p * bpp;
             if rgb10a2 {
-                texels[d..d + 4].copy_from_slice(&box_average_rgb10a2(&scratch, &srcs[..k]));
+                out[d..d + 4].copy_from_slice(&box_average_rgb10a2(&scratch, &srcs[..k]));
                 continue;
             }
             for ch in 0..comps {
-                let out = &mut texels[d + ch * csize..][..csize];
-                box_average(&scratch, out, &srcs[..k], ch * csize, srgb && ch < 3);
+                let channel = &mut out[d + ch * csize..][..csize];
+                box_average(&scratch, channel, &srcs[..k], ch * csize, srgb && ch < 3);
             }
         }
+        texels[dst + p0 * bpp..][..n * bpp].copy_from_slice(&out[..n * bpp]);
         p0 += n;
     }
 }

@@ -25,6 +25,7 @@ mod generate_mipmap;
 mod half_unorm;
 mod layout_arithmetic;
 mod mip_chain_layout;
+mod mip_filters;
 mod names_binding;
 mod negative_api_errors;
 mod no_cpu_view;
