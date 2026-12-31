@@ -14,21 +14,22 @@
 //! - `af76` `random.all_features.fragment.76`: `asin(vec4(-1.5, k, -2, j) - f)`
 //!
 //! The shader NIR path compiles all four byte-equal. What follows is the old
-//! walks': lower.rs `full_width_args` now keeps the class of a transcendental of a
+//! walks': lower.rs `full_width_args` keeps the class of a transcendental of a
 //! value that varies (`Lower::varies_through`): Mesa reads it as the value of
 //! its own tree (tv23: the `fsin` of each lane of `F16_TO_F32 u5.w1.h0` at
-//! fp32, then `asin` at fp32, no rounding between them). The two vertex
-//! cases then stop at the vertex walk's transcendental kernel (nir/walk.rs,
-//! a `sin` of four lanes that are not one attribute's load), and after it
-//! at the vertex FMA arm. The two fragment arguments are a subtraction of
-//! two operands, which NIR's algebra may fold (fifth review B-G), so they
-//! stayed `PrecisionUnknown`; af76's, a difference of two mediump locals
-//! (16-bit storage), keeps its class since nc-prec-unknown
-//! (tests/mali_prec_unknown_rest.rs) and stops at the fragment Fsqrt of
-//! asin's expansion; tf51's reads `gl_FragColor` back and stays. Mesa builds them at fp16 with the constant
+//! fp32, then `asin` at fp32, no rounding between them). They compile tv23 to
+//! Mesa's words. av87's `exp2` is read by an `asin`, so the vertex walk's
+//! kernel of an fp16 uniform refuses it as the vertex `asin` lowering's
+//! `FusedMultiplyAdd` (nir/kernel_uni16.rs). The two fragment arguments are a
+//! subtraction of two operands, which NIR's algebra may fold (fifth review
+//! B-G), so they stayed `PrecisionUnknown`; af76's, a difference of two
+//! mediump locals (16-bit storage), keeps its class since nc-prec-unknown
+//! (tests/mali_prec_unknown_rest.rs) and stops at the highp `sign` of asin's
+//! expansion, which takes no constant lane (nir_fs/sign32.rs); tf51's reads
+//! `gl_FragColor` back and stays. Mesa builds them at fp16 with the constant
 //! lanes folded at fp16 (tf51: `FADD.v2f16`, `0xBC00BC00`), then
-//! `F16_TO_F32` into `asin`. [`PINS`] names each case's refusal. The step
-//! that lifts one drops its `#[ignore]` and its pin.
+//! `F16_TO_F32` into `asin`. [`PINS`] names each refused case's refusal. The
+//! step that lifts one drops its `#[ignore]` and its pin.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_d mali_deqp_precunknown::
@@ -39,15 +40,13 @@ use crate::mali_ref;
 /// Each reference's refusal at this step (a part of its `MaliError`
 /// message).
 const PINS: &[(&str, &str)] = &[
-    /* the vertex walk's transcendental kernel: four `f2f32` lanes of one
-     * fp16 uniform, not one attribute's load (nir/walk.rs) */
-    ("deqp_precunknown_tv23", "arithmetic other than +, -, *"),
-    ("deqp_precunknown_av87", "arithmetic other than +, -, *"),
+    /* the vertex `asin` of an `exp2` (nir/kernel_uni16.rs) */
+    ("deqp_precunknown_av87", "a fused multiply-add other than a matrix product's"),
     /* a two-operand argument: still no class (lower.rs `varies_through`) */
     ("deqp_precunknown_tf51", "a value whose precision class the front end does not know"),
     /* a difference of two 16-bit locals keeps its class (lower.rs
-     * `rounded16`): the fragment Fsqrt of asin's expansion
-     * (nir_fs/instr_builtin.rs) */
+     * `rounded16`): the highp `sign` of asin's expansion with a constant
+     * lane (nir_fs/sign32.rs) */
     ("deqp_precunknown_af76", "arithmetic other than +, -, *"),
 ];
 
