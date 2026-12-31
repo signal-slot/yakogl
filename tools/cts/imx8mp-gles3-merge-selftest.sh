@@ -5,6 +5,7 @@
 # disjoint slices, board-form slices with '-' rows (M1), missing entries and --partial (M2), clean and
 # non-clean README verdict lines (M3), Armadillo-X2 three-word rows with begun and noresult "-" (w3 not stored).
 # (f): an accepted-shortfall row of the cause map, honoured only at its commit, for an entry with a record that stopped short.
+# (i)-(k): an entry recorded in parts, replaces= and variant= of slice.txt.
 # Then the CLI cases for Armadillo-X2 slice directory names (x2-<sha8>) and mixes with Verdin 9bc82915 slices.
 # Records are written under $TMPDIR (never /tmp) and removed.
 #
@@ -185,6 +186,116 @@ out=$(python3 "$MERGE" --table "$RT/table.txt" --mustpass "$RT/mustpass.txt" --t
 if grep -Eq '^e0 +4 +6 +2 +1 +0 +1 +0$' <<<"$out" && grep -Eq '^e1 +3 +2 +0 +1 +0 +0 +2$' <<<"$out"; then
     expect "(h) --totals counts a cases-only entry's mustpass split from cases.tsv" 0
 else expect "(h) --totals counts a cases-only entry's mustpass split from cases.tsv" 1; echo "$out"; fi
+
+# (i) an entry in parts: PTABLE's entry 0 has two patterns; part NAME FILTER BEGUN PASSED FAILED NAMES [RESETS]
+# is an input that ran entry 0 with FILTER. rest is entry 1, whole.
+PTABLE=$ROOT/ptable.txt PMUST=$ROOT/pmust.txt PL=$ROOT/parts
+printf 'dEQP-GLES3.a.*,dEQP-GLES3.b.*\ndEQP-GLES3.c.*\n' > "$PTABLE"
+printf 'dEQP-GLES3.%s\n' a.0 a.1 b.0 b.1 b.2 c.0 > "$PMUST"
+part() {
+    mkdir -p "$PL/$1"
+    local v=done rc=0; case ${7:-0} in 0|unread) ;; *) v=done_with_resets rc=4 ;; esac
+    printf '# slice at origin/main %s\nboard.sh x2 e00 rc=%s verdict=%s result=record:DEQP resets=%s record=x\n' \
+        "$COMMIT" $rc $v "${7:-0}" > "$PL/$1/README.md"
+    printf '0\t%s\t%s\t%s\t%s\t0\t0\t-\t%s\n' "$2" "$3" "$4" "$5" "$6" > "$PL/$1/results.tsv"
+}
+keys() { printf '%s\n' "${@:2}" > "$PL/$1/slice.txt"; }     # NAME key=value...
+pm() { (cd "$PL" && python3 -I "$MERGE" --table "$PTABLE" --mustpass "$PMUST" --causes "$PC" "$@" 2>&1); }
+# has WHAT RC TEXT...: the last run's exit code is RC and its output has each TEXT; hasnt WHAT TEXT: it has not.
+has() {
+    local what=$1 want=$2 ok=0 t; shift 2
+    [ "$rc" = "$want" ] || ok=1
+    for t in "$@"; do grep -qF -- "$t" <<<"$out" || ok=1; done
+    expect "$what" $ok; [ $ok = 0 ] || printf 'exit %s\n%s\n' "$rc" "$out"
+}
+hasnt() { if grep -qF -- "$2" <<<"$out"; then expect "$1" 1; echo "$out"; else expect "$1" 0; fi; }
+PC=$ROOT/pcauses.tsv
+printf 'gc-gpu-hang-fixture\tdEQP-GLES3.b.*\tfixture\n' > "$PC"
+A='dEQP-GLES3.a.*' B='dEQP-GLES3.b.*'
+part pa "$A" 2 1 1 dEQP-GLES3.a.1
+part pb "$B" 3 2 1 dEQP-GLES3.b.2
+mkdir -p "$PL/rest"
+printf '# slice at origin/main %s\nboard.sh x2 e01 rc=0 verdict=done result=record:DEQP resets=0 record=x\n' "$COMMIT" > "$PL/rest/README.md"
+printf '1\tdEQP-GLES3.c.*\t1\t1\t0\t0\t0\t-\t-\n' > "$PL/rest/results.tsv"
+out=$(pm --check pa pb rest); rc=$?
+has "(i) two complete parts are the entry" 0 '2 entries with a record: OK' 'e0 is recorded in 2 parts, together its 5 mustpass cases: pa (2) + pb (3)'
+out=$(pm --totals pa pb rest | tr -s ' '); rc=$?
+has "(i) the counts of the parts are summed" 0 'e0 5 5 3 2 0 0 0'
+out=$(pm --notpass pa pb rest); rc=$?
+has "(i) the not-pass lists of the parts are joined" 0 'e0:Fail dEQP-GLES3.a.1' 'e0:Fail dEQP-GLES3.b.2'
+out=$(pm --check --partial pa); rc=$?
+has "(i) a missing part is refused with --partial too, naming what no input has" 1 'pa: entry 0 filter differs from the table: missing part: no input has 3 of the' "$B"
+out=$(pm --check pa rest); rc=$?
+has "(i) an entry with a missing part has no record" 1 'no record: 1 of 2 entries (0)'
+part pab "$A,dEQP-GLES3.b.0" 3 3 0 -
+out=$(pm --check pab pb rest); rc=$?
+has "(i) overlapping parts are refused, naming the shared case" 1 'entry 0 is in both pab and pb: the parts overlap in 1 case(s) (first: dEQP-GLES3.b.0)'
+part pbc "$B,dEQP-GLES3.c.0" 4 4 0 -
+out=$(pm --check pa pbc rest); rc=$?
+has "(i) a part with another entry's case is refused, naming it" 1 'pbc: entry 0' '1 case(s) of other entries (first: dEQP-GLES3.c.0)'
+part pbz "$B,dEQP-GLES3.z.*" 4 4 0 -
+out=$(pm --check pa pbz rest); rc=$?
+has "(i) a part with a pattern foreign to the entry is refused, naming it" 1 'pbz: entry 0' 'matches dEQP-GLES3.z.*'
+part pbn "$B" 3 2 1 dEQP-GLES3.a.0
+out=$(pm --check pa pbn rest); rc=$?
+has "(i) a part whose record names the other part's case is refused" 1 'pbn: entry 0' 'its record names dEQP-GLES3.a.0'
+part pbd "$B" - - 0 -
+out=$(pm --check --partial pa pbd); rc=$?
+has "(i) a part without a usable tally is refused with --partial too" 1 'pbd: entry 0' 'no usable record'
+part re "$B,$A" 5 5 0 -
+out=$(pm --check re rest); rc=$?
+has "(i) one input alone still needs the table's filter" 1 're: entry 0 filter differs from the table'
+part whole "$A,$B" 5 5 0 -
+out=$(pm --check whole pb rest); rc=$?
+has "(i) a part beside the whole entry is refused" 1 'pb: entry 0 filter differs from the table, and whole has the whole entry'
+# the reset rules hold for each part, and the recoveries are summed
+part pbu "$B" 3 3 0 - unread
+out=$(pm --check pa pbu rest); rc=$?
+has "(i) an unread reset count in one part is refused" 1 'e0: verdict=done resets=unread' '(pbu)'
+part par "$A" 2 2 0 - 2; part pbr "$B" 3 3 0 - 3
+out=$(pm --check par pbr rest); rc=$?
+has "(i) the recoveries of the parts are summed" 0 'e0: GPU recovered 5 times'
+# a case part a began outside the mustpass does not stand in for one part b lacks
+part pax "$A" 3 3 0 -; part pbs "$B" 2 2 0 - 3
+out=$(pm --check pax pbs rest); rc=$?
+has "(i) an extra case of one part does not hide another part's missing one" 1 'not every case has a result (none=1)' 'e0: begun 2 of 3 mustpass (shortfall) in the part pbs'
+out=$(pm --totals pax pbs rest | tr -s ' '); rc=$?
+has "(i) --totals keeps that case under none" 0 'e0 5 5 4 0 0 0 1'
+
+# (j) replaces=: the slice that names another gives the entries both have; the named one keeps its others.
+O=2026-12-01-x2-gles3-c29a5ffe-old N=2026-12-02-x2-gles3-c29a5ffe-new
+part $O "$A,$B" 5 4 1 dEQP-GLES3.a.0 unread
+tail -n 1 "$PL/rest/README.md" >> "$PL/$O/README.md"; cat "$PL/rest/results.tsv" >> "$PL/$O/results.tsv"
+part $N "$A,$B" 5 5 0 -
+out=$(pm --check $O $N); rc=$?
+has "(j) two default inputs with one entry and no replaces= are refused" 1 "entry 0 is in both $O and $N"
+keys $N board=x2 "replaces=2026-12-01-x2-gles3-c29a5ffe-absent,$O"
+for order in "$O/ $N/" "$N/ $O/"; do
+    out=$(pm --check $order); rc=$?
+    has "(j) the replacing slice gives the entry ($order)" 0 '2 entries with a record: OK' "$N/ replaces $O/ for entries 0"
+done
+out=$(pm --notpass $O $N); rc=$?
+hasnt "(j) nothing of the replaced row is listed" dEQP-GLES3.a.0
+keys $O "replaces=$N"
+out=$(pm --check $O $N); rc=$?
+has "(j) slices that replace each other are refused" 1 'entry 0: replaces= forms a cycle' 'no record: 1 of 2 entries (0)'
+rm "$PL/$O/slice.txt" "$PL/$N/slice.txt"
+keys pa "replaces=$O"; keys pb "replaces=$O"
+out=$(pm --check $O pa pb); rc=$?
+has "(j) two parts replace a whole entry" 0 '2 entries with a record: OK' 'e0 is recorded in 2 parts'
+out=$(pm --check $O pa); rc=$?
+has "(j) one part that replaces the whole entry leaves it incomplete" 1 'pa: entry 0 filter differs from the table: missing part'
+rm "$PL/pa/slice.txt" "$PL/pb/slice.txt"
+
+# (k) variant=: the slice is left out and named, whatever its commit.
+cp -r "$PL/$O" "$PL/var"; sed -i "s/$COMMIT/$OLD/" "$PL/var/README.md"; keys var board=x2 variant=knob
+out=$(pm --check var $N rest); rc=$?
+has "(k) a variant input is left out of the campaign" 0 'checked 2 inputs, 2 entries with a record: OK'
+[ "$(grep -c '^variant knob: ignoring var ' <<<"$out")" = 1 ]; expect "(k) one line names the variant" $?
+out=$(pm --check var rest); rc=$?
+has "(k) an entry only a variant has is missing" 1 'no record: 1 of 2 entries (0)'
+out=$(pm --check --partial var); rc=$?
+has "(k) nothing but variants is an error" 2 'every input is a variant'
 
 echo "merge-selftest x2 names:$([ $FAILS = 0 ] && echo OK || echo "FAILED ($FAILS)")"
 [ $FAILS = 0 ]
