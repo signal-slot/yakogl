@@ -6557,6 +6557,7 @@ fn a_pds_program_the_frame_already_holds_is_pointed_at_not_uploaded() {
     /* a draw that put `a` and then failed: its transaction gives the bytes
      * back, and the next upload lands where `a` was */
     b.pds.bump = start;
+    pds_once_forget(b, start);
     assert_eq!(pds_put(b, &c, &mut oc), 0);
     assert_eq!(oc, oa, "`c` overwrote `a`'s bytes");
     assert_eq!(pds_put(b, &a, &mut oa3), 0);
@@ -6573,6 +6574,143 @@ fn a_pds_program_the_frame_already_holds_is_pointed_at_not_uploaded() {
     let mut o = 0u32;
     assert_eq!(pds_put(b, &a, &mut o), 0);
     assert!(b.pds.bump > before, "uploaded in the new frame");
+}
+
+/// [`pds_put`] as it compared before: a hash hit is confirmed by reading the
+/// arena back at the remembered offset. Same slots, same hash.
+struct ReadBackPut {
+    seen: [(u32, u32, u32); PDS_SEEN_SLOTS],
+    arena: Vec<u32>,
+    bump: u32,
+}
+
+impl ReadBackPut {
+    fn put(&mut self, words: &[u32]) -> u32 {
+        let (hash, bytes) = (pds_hash(words), 4 * words.len() as u32);
+        let at = |off: u32| off as usize / 4..(off + bytes) as usize / 4;
+        let seen = &mut self.seen[pds_slot(hash)];
+        if (seen.1, seen.2) == (bytes, hash) && seen.0 + bytes <= self.bump && self.arena[at(seen.0)] == *words {
+            return seen.0;
+        }
+        let off = self.bump.next_multiple_of(PDS_ALIGN);
+        self.arena[at(off)].copy_from_slice(words);
+        self.bump = off + bytes;
+        *seen = (off, bytes, hash);
+        off
+    }
+}
+
+/// Two programs of one length with one hash: the second word makes up for
+/// the first one's difference.
+fn colliding_pds_words() -> ([u32; 3], [u32; 3]) {
+    let (a, first) = ([0x1234_5678u32, 7, 9], 0x8765_4321u32);
+    let second = a[1] ^ pds_hash(&a[..1]).rotate_left(5) ^ pds_hash(&[first]).rotate_left(5);
+    let c = [first, second, a[2]];
+    assert!(a != c && pds_hash(&a) == pds_hash(&c));
+    (a, c)
+}
+
+/// Comparing with the cached copy gives every offset and every word that
+/// reading the arena back gave, over a frame with repeated programs, two
+/// programs of one hash, draws that give their bytes back, and more programs
+/// than the copy has slots.
+///
+/// Revert check: compare the hash alone, or leave `pds_seen` out of
+/// `pds_once_forget`, and an offset differs.
+#[test]
+fn the_cached_copy_shares_what_reading_the_arena_back_shared() {
+    let rig = Rig::new();
+    assert_eq!(draw(&rig.draw(3)), 0);
+    let b = rig.b();
+    /* the frame as it starts: an empty arena */
+    b.pds.bump = 0;
+    pds_once_forget(b, 0);
+    /* the same bytes to start from: neither writes the gaps between programs */
+    let base = heap_off_of(b.pds.mem.gpu);
+    let arena = pds_words_at(&rig, base, b.pds.mem.size / 4);
+    let mut old = ReadBackPut { seen: [(0, 0, 0); PDS_SEEN_SLOTS], arena, bump: 0 };
+    let (mut hits, mut puts) = (0, 0);
+    let mut both = |b: &mut Backend, old: &mut ReadBackPut, w: &[u32]| {
+        let (before, mut off) = (b.pds.bump, 0);
+        assert_eq!(pds_put(b, w, &mut off), 0);
+        assert_eq!((off - base, b.pds.bump), (old.put(w), old.bump), "{w:x?}");
+        assert_eq!(pds_words_at(&rig, off, w.len()), w);
+        (hits, puts) = (hits + u32::from(b.pds.bump == before), puts + 1);
+        off
+    };
+    let program = |i: u32| -> Vec<u32> { (0..2 + i % 17).map(|k| i << 16 | k).collect() };
+
+    /* repeats, and the longest segment a slot holds */
+    let longest = vec![0x55u32; PDS_SEEN_WORDS];
+    for i in [0, 1, 0, 2, 1, 0] {
+        both(b, &mut old, &program(i));
+        both(b, &mut old, &longest);
+    }
+    /* one hash, two programs: neither is taken for the other */
+    let (x, y) = colliding_pds_words();
+    let (ox, oy) = (both(b, &mut old, &x), both(b, &mut old, &y));
+    assert_ne!(ox, oy);
+    assert_eq!(both(b, &mut old, &y), oy);
+    assert_ne!(both(b, &mut old, &x), ox, "its slot was taken: uploaded again");
+    /* draws that put programs and fail; the next ones land on their bytes,
+     * then the same programs come again */
+    for round in 0..4u32 {
+        let keep = b.pds.bump;
+        for i in 0..4 {
+            both(b, &mut old, &program(100 + 10 * round + i));
+        }
+        b.pds.bump = keep;
+        pds_once_forget(b, keep);
+        old.bump = keep;
+        for i in [104, 0, 100, 101, 102, 103, 100] {
+            both(b, &mut old, &program(i + 10 * round));
+        }
+    }
+    /* more programs than slots, twice over, each put twice */
+    for i in (200..200 + 8 * PDS_SEEN_SLOTS as u32).chain(200..200 + 8 * PDS_SEEN_SLOTS as u32) {
+        both(b, &mut old, &program(i));
+        both(b, &mut old, &program(i));
+    }
+    assert!(b.pds_seen.iter().all(|s| s.bytes != 0), "every slot is taken");
+    assert!(hits > 0 && hits < puts, "{hits} of {puts}");
+    let words = old.arena.len();
+    assert!(pds_words_at(&rig, base, words) == old.arena, "the whole arena");
+}
+
+/// `pds_put` does not read the arena: a program put again is found although
+/// the test has overwritten its bytes there. One longer than a slot is
+/// uploaded each time, not refused; a failed draw's programs are forgotten,
+/// those put before it stay.
+#[test]
+fn a_pds_program_is_compared_without_reading_gpu_memory() {
+    let rig = Rig::new();
+    let d = rig.draw(3);
+    assert_eq!(draw(&d), 0);
+    let b = rig.b();
+    let base = heap_off_of(b.pds.mem.gpu);
+    let a = [0x1111_1111u32, 2, 3, 4];
+    let (mut first, mut again) = (0u32, 0u32);
+    assert_eq!(pds_put(b, &a, &mut first), 0);
+    // SAFETY: the arena is CPU-mapped and holds `a` at this offset.
+    unsafe { (b.pds.mem.cpu as *mut u8).add((first - base) as usize).cast::<[u32; 4]>().write([0; 4]) };
+    assert_eq!(pds_put(b, &a, &mut again), 0);
+    assert_eq!(again, first);
+
+    let long = [7u32; PDS_SEEN_WORDS + 1];
+    let (mut l1, mut l2) = (0u32, 0u32);
+    assert_eq!((pds_put(b, &long, &mut l1), pds_put(b, &long, &mut l2)), (0, 0));
+    assert_ne!(l1, l2);
+    assert_eq!(pds_words_at(&rig, l2, long.len()), long);
+
+    with_gen(|g| g.refuse_ppp_block = true);
+    let bump = rig.b().pds.bump;
+    assert_eq!(draw(&GlesDraw { do_clear: false, fs_usc_gpu: d.fs_usc_gpu + 0x1000, ..d }), -E2BIG);
+    with_gen(|g| g.refuse_ppp_block = false);
+    let b = rig.b();
+    assert_eq!(b.pds.bump, bump);
+    assert!(b.pds_seen.iter().all(|s| s.off + s.bytes <= bump), "the failed draw's programs are forgotten");
+    assert_eq!(pds_put(b, &a, &mut again), 0);
+    assert_eq!((again, b.pds.bump), (first, bump), "those before it are not");
 }
 
 /// The kick-USC words at PDS heap offset `off`: (fs code offset, the word
