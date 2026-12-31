@@ -337,6 +337,7 @@ static GLTEST: &[(&str, &str)] = sources![
     "tsf_fs.frag",
     "tsf_vs.vert",
     "uniform_color.frag",
+    "uniinplace_fs.frag",
     "unipad_fs.frag",
     "unipad_vs.vert",
     "usamp.frag",
@@ -1245,7 +1246,7 @@ static SETS: &[Set] = &[
         paired_with_main_vert: false,
         pin: pin(14, 42, 0, 0, 1),
     },
-    Set { name: "gltest", dir: "gltest", sources: GLTEST, paired_with_main_vert: false, pin: pin(56, 168, 7, 0, 12) },
+    Set { name: "gltest", dir: "gltest", sources: GLTEST, paired_with_main_vert: false, pin: pin(57, 171, 7, 0, 12) },
     Set { name: "femtovg", dir: "femtovg", sources: FEMTOVG, paired_with_main_vert: true, pin: pin(35, 105, 0, 0, 16) },
     Set { name: "loose", dir: "", sources: LOOSE, paired_with_main_vert: false, pin: pin(6, 18, 14, 0, 1) },
 ];
