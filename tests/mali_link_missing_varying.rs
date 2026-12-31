@@ -14,11 +14,20 @@
 //! link compiles the fragment shader with the constant folded in before it
 //! links, and a refusal of that compile does not come before the link error.
 //!
+//! Nor does a refusal that waited for the link: with no constant to fold,
+//! glCompileShader takes a fragment shader whose operand form the program
+//! may yet change, and the vertex shader's build refuses it. A pair the
+//! link rules reject is their link error there too.
+//!
+//! The old walks (`mali-old-walks`) refuse dEQP's dynamic-loop probe at
+//! glCompileShader: there that pair has no program.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_link_missing_varying
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 
 #![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-mali"))]
 
@@ -121,7 +130,8 @@ static OSAL: OsalOps = OsalOps {
     display_busy: None,
 };
 
-fn compile(ty: GLenum, text: &str) -> GLuint {
+/// The shader object, and its COMPILE_STATUS.
+fn try_compile(ty: GLenum, text: &str) -> (GLuint, bool) {
     let text = CString::new(text).unwrap();
     // SAFETY: plain GL calls; one NUL-terminated source.
     unsafe {
@@ -131,9 +141,14 @@ fn compile(ty: GLenum, text: &str) -> GLuint {
         glCompileShader(s);
         let mut ok: GLint = 0;
         glGetShaderiv(s, GL_COMPILE_STATUS, &mut ok);
-        assert_eq!(ok, 1, "compile of {text:?}");
-        s
+        (s, ok == 1)
     }
+}
+
+fn compile(ty: GLenum, text: &str) -> GLuint {
+    let (s, ok) = try_compile(ty, text);
+    assert!(ok, "compile of {text:?}");
+    s
 }
 
 /// LINK_STATUS and the info log of the pair.
@@ -219,6 +234,24 @@ void main (void) {
 }
 ";
 
+/* `f` is no constant and `v_color` is not declared: the fragment shader's
+ * sum, a lane alone first, is a form that waits for the link */
+const LANE_VS: &str = "attribute highp vec4 a_position;
+attribute mediump float a;
+varying mediump float f;
+void main (void) {
+    f = a;
+    gl_Position = a_position;
+}
+";
+const FORM_AT_LINK: &str = "precision mediump float;
+varying float f;
+varying vec4 v_color;
+void main (void) {
+    gl_FragColor = f + v_color;
+}
+";
+
 #[test]
 fn an_undeclared_varying_is_a_link_error_only_when_used() {
     // SAFETY: static tables and one context; this is the only test of the
@@ -237,7 +270,11 @@ fn an_undeclared_varying_is_a_link_error_only_when_used() {
         ("dynamic loops", VS, DYNAMIC_LOOPS),
         ("folded dot", CONSTANT_VS, FOLDED_DOT),
         ("folded sqrt", CONSTANT_VS, FOLDED_SQRT),
+        ("form at link", LANE_VS, FORM_AT_LINK),
     ] {
+        if cfg!(feature = "mali-old-walks") && fs == DYNAMIC_LOOPS && !try_compile(GL_FRAGMENT_SHADER, fs).1 {
+            continue;
+        }
         let (ok, log) = link(vs, fs);
         let named = log.contains("fragment varying 'v_color' is not declared in the vertex shader");
         if ok != 0 || !named || log.contains("not lowered") {

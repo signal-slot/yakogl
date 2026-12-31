@@ -465,6 +465,15 @@ impl CStrWriter {
         }
         CStrWriter { buf, cap, len: 0 }
     }
+
+    /// Drops what was written: the next write starts the string again.
+    pub fn clear(&mut self) {
+        if !self.buf.is_null() && self.cap > 0 {
+            // SAFETY: cap > 0 bytes at buf are valid (`new`).
+            unsafe { *self.buf = 0 };
+        }
+        self.len = 0;
+    }
 }
 
 impl fmt::Write for CStrWriter {
