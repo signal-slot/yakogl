@@ -60,6 +60,10 @@
 #   YAKOGL_GC_CARVEOUT_BYTES  the GC7000's GPU memory (src/osal/linux.c);
 #                    unset, the i.MX8MP glmark2 image's carve-out less the
 #                    board's window and screen (below; gc-settings.txt)
+#   CFLAGS           C flags appended to the harness's own -Os -g for the
+#                    library's C (the state generators, the OSAL), so a
+#                    later flag wins (CFLAGS=-O2, the Zephyr glmark2
+#                    image's level)
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
@@ -68,7 +72,7 @@ VERSION=2023.01 # meson.build's project version at that commit
 
 die() { echo "glmark2/run.sh: $*" >&2; exit 1; }
 
-[ $# -ge 1 ] || { sed -n '3,75p' "$0"; exit 2; }
+[ $# -ge 1 ] || { sed -n '3,78p' "$0"; exit 2; }
 # The physical path: the tree is often reached through a symlink (the
 # dependency layout's glmark2-src, tools/cts/deps-env.sh --layout, is one), and git reports its top level resolved, so the comparison below
 # must see the same spelling on both sides.
@@ -296,6 +300,14 @@ for d in "${path_dirs[@]}"; do
   if [ -x "$d/cargo" ] && [ -x "$d/rustc" ]; then CARGO_BIN="$d/cargo"; break; fi
 done
 [ -n "$CARGO_BIN" ] || die "no cargo on PATH with a rustc next to it (capi/yakogl_capi.cmake needs one)"
+# The C that CMake compiles into the library (the back ends' state generators,
+# the OSAL): optimised, with debug lines (no build type is set here, which
+# alone would leave it unoptimised). -Os is Zephyr's default level (gl_test
+# and images that set nothing); the glmark2 and deqp images are built with -O2
+# because of C++ exceptions, which CFLAGS=-O2 gives here. The caller's CFLAGS
+# come after. The C the crates compile themselves (cargo's cc) follows the
+# release profile.
+LIB_CFLAGS="-Os -g${CFLAGS:+ $CFLAGS}"
 # build_lib <gpu>: the GPU's library and program. The GPUs build at once,
 # each in its own CMake and cargo target directory: the release profile's
 # fat LTO with one codegen unit ends each build on one core for minutes, so
@@ -307,7 +319,7 @@ build_lib() {
   # archive comes from mali/CMakeLists.txt (the same crate and assembly,
   # MALI_CONFIG's features of tools/check.sh on the Linux OSAL)
   [ "$g" = mali ] && src="$HERE/mali" shim="$GMO/shim-mali.o"
-  cmake -S "$src" -B "$B" -DYAKOGL_OSAL=linux -DYAKOGL_GPU="$g" -DYAKOGL_SHADERC=online \
+  cmake -S "$src" -B "$B" -DCMAKE_C_FLAGS="$LIB_CFLAGS" -DYAKOGL_OSAL=linux -DYAKOGL_GPU="$g" -DYAKOGL_SHADERC=online \
     -DYAKOGL_REPORT_ES2=ON -DYAKOGL_TEST_KNOBS=OFF -DYAKOGL_CARGO_PROFILE=release -DYAKOGL_CARGO="$CARGO_BIN" \
     -DYAKOGL_MALI_SHADER_NIR="$([ "${GM2_MALI_SHADER_NIR:-1}" = 0 ] && echo OFF || echo ON)" > "$B.cmake.log" 2>&1 ||
     { tail -20 "$B.cmake.log"; die "cmake ($g) failed"; }
