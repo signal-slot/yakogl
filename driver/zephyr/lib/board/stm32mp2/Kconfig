@@ -156,19 +156,6 @@ config YAKOGL_STM32MP2_GC_SH_EU_CG_OFF
 	  the lane-z failures (docs/notes/stm32mp257f-dk-lane-z.md). The line
 	  "gc_power: sh-eu-cg-off on|off" says which way the image is built.
 
-config YAKOGL_STM32MP2_GC_HI_REORDER
-	bool "STM32MP257F-DK A35: set bit 6 of the GPU's HI register 0x90 in the init"
-	default n
-	depends on YAKOGL_STM32MP2_GPU
-	help
-	  gc_board_power_on calls yd_gc_hi_reorder(true): every later
-	  yd_gc_hw_init on the GCNANOULTRA31 (model 0x8000 revision 0x6205)
-	  sets bit 6 of the host interface's register 0x90 by
-	  read-modify-write, as ST's galcore 6.4.21 does on this part (issue
-	  #35143), and logs "hw init: HI 0x090 <before> -> <after>". Off by
-	  default until a board session has measured it. The line
-	  "gc_power: hi-reorder on|off" says which way the image is built.
-
 config YAKOGL_STM32MP2_GPU_LEVEL_KHZ
 	int "STM32MP257F-DK A35: the GPU's SCMI performance level set at power-on, kHz (0: the level found)"
 	default 0
