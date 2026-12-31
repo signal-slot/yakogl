@@ -75,12 +75,8 @@ const LOWERED: &[&str] = &[
      * to its first reader, as Mesa's `nir_opt_move` */
     "var_vec2_sloop",
     "var_vec3_static",
+    "struct_unif_loop",
 ];
-
-/// The references byte-equal when the compare sets the struct members'
-/// values as the draw did (`mali_ref::differences_members(.., true)`;
-/// `mali_ref::differences` compares struct uniforms against zeros).
-const LOWERED_MEMBERS: &[&str] = &["struct_unif_loop"];
 
 // The old walks give other words than Mesa's for some references, or refuse
 // them: no list of theirs names those (they only have to compile or be refused
@@ -98,6 +94,7 @@ const SNIR_LOWERED: &[&str] = &[
     "mat4_dyn",
     "mat4_sloop",
     "mat4_static",
+    "struct_unif_dloop",
     "tmp_float_dyn",
     "tmp_float_sloop",
     "tmp_float_static",
@@ -132,12 +129,6 @@ const SNIR_LOWERED: &[&str] = &[
 ];
 #[cfg(not(mali_snir))]
 const SNIR_LOWERED: &[&str] = &[];
-
-/// [`SNIR_LOWERED`]'s like for [`LOWERED_MEMBERS`].
-#[cfg(mali_snir)]
-const SNIR_LOWERED_MEMBERS: &[&str] = &["struct_unif_dloop"];
-#[cfg(not(mali_snir))]
-const SNIR_LOWERED_MEMBERS: &[&str] = &[];
 
 /// The words of each reference's `vs.varying` (0: Mesa makes no varying
 /// program) and `fs.fragment` regions (the tail and the blend branch
@@ -311,7 +302,7 @@ fn struct_local_loop() {
 fn struct_unif_dloop() {
     let r = mali_ref::Reference::load("deqp_posvaryres_struct_unif_dloop");
     let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("refused: {e}"));
-    let d = mali_ref::differences_members(&r, &pair, true);
+    let d = mali_ref::differences(&r, &pair);
     assert!(d.is_empty(), "differs from its reference:\n{}", d.join("\n"));
 }
 
@@ -320,7 +311,7 @@ fn struct_unif_dloop() {
 fn struct_unif_loop() {
     let r = mali_ref::Reference::load("deqp_posvaryres_struct_unif_loop");
     let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("refused: {e}"));
-    let d = mali_ref::differences_members(&r, &pair, true);
+    let d = mali_ref::differences(&r, &pair);
     assert!(d.is_empty(), "differs from its reference:\n{}", d.join("\n"));
 }
 
@@ -688,17 +679,9 @@ fn references_parse() {
 /// The contract of every `deqp_posvaryres_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    let members = [LOWERED_MEMBERS, SNIR_LOWERED_MEMBERS].concat();
-    let lowered = [LOWERED, SNIR_LOWERED, &members].concat();
+    let lowered = [LOWERED, SNIR_LOWERED].concat();
     mali_ref::assert_contract_with("deqp_posvaryres_", &lowered, &[], |name| {
         let r = mali_ref::Reference::load(name);
-        let members = members.iter().any(|n| name.strip_prefix("deqp_posvaryres_") == Some(n));
-        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| {
-            if members {
-                mali_ref::differences_members(&r, &pair, true)
-            } else {
-                mali_ref::differences(&r, &pair)
-            }
-        })
+        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences(&r, &pair))
     });
 }

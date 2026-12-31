@@ -130,8 +130,7 @@ fn mixm16odd_vertex_matches_shim() {
     assert_eq!(own.vs, shim.vs, "{SHIM_TWIN} is no longer mixm16odd's vertex shader");
     let pair =
         mali_ref::compile_pair(&own.vs, PLAIN_FS).unwrap_or_else(|e| panic!("the vertex shader is refused: {e}"));
-    let d: Vec<String> =
-        mali_ref::differences_members(&shim, &pair, true).into_iter().filter(|l| !l.starts_with("fs")).collect();
+    let d: Vec<String> = mali_ref::differences(&shim, &pair).into_iter().filter(|l| !l.starts_with("fs")).collect();
     assert!(d.is_empty(), "mixm16odd's vertex shader differs from {SHIM_TWIN}:\n{}", d.join("\n"));
 }
 

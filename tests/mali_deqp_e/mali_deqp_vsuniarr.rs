@@ -53,10 +53,7 @@ const MATCHED: &[&str] =
 /// The contract of every `deqp_vsuniarr_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract_with("deqp_vsuniarr_", MATCHED, &[], |name| {
-        let r = mali_ref::Reference::load(name);
-        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members(&r, &pair, true))
-    });
+    mali_ref::assert_contract("deqp_vsuniarr_", MATCHED, &[]);
 }
 
 /// `uniform bvec4 u_var[3]`: twelve 32-bit words, FAU 11 to 22. Mesa
@@ -94,28 +91,19 @@ fn multi() {
     mali_ref::assert_matches("deqp_vsuniarr_multi");
 }
 
-/// A reference drawn with its struct members set, compared with their
-/// values (as [`unused_bvec4`]).
-fn assert_matches_members(name: &str) {
-    let r = mali_ref::Reference::load(name);
-    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
-    let d = mali_ref::differences_members(&r, &pair, true);
-    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
-}
-
 /// A struct's `mat4 m2[3]` and `mat2 m3[3]` behind `mat4 m0` and `mat2 m1`:
 /// fp32 members, 80 words in declaration order (FAU 11 to 90), each pair
 /// narrowed with `V2F32_TO_V2F16` before the fp16 compare tree.
 #[test]
 fn struct_mat() {
-    assert_matches_members("deqp_vsuniarr_struct_mat");
+    mali_ref::assert_matches("deqp_vsuniarr_struct_mat");
 }
 
 /// The nested struct's `mat4 ms1[2]` and its struct array `ms2[2]` (a mat4
 /// and a mat2 each): 96 fp32 words in declaration order, FAU 11 to 106.
 #[test]
 fn nested_mat() {
-    assert_matches_members("deqp_vsuniarr_nested_mat");
+    mali_ref::assert_matches("deqp_vsuniarr_nested_mat");
 }
 
 /// `unused_uniforms.bool_bvec4`: of `bool m0; bvec4 m1; bool m2[3]; bvec4
@@ -124,12 +112,9 @@ fn nested_mat() {
 /// `m0` true and `m3[1]` true, false, true, false, so not `m0` first).
 #[test]
 fn unused_bvec4() {
-    /* drawn with its struct members set (the FAU words above): compared
-     * with their values, as `mali_ref::STRUCT_VALUES` does for the
-     * references it lists */
     let r = mali_ref::Reference::load("deqp_vsuniarr_unused_bvec4");
     let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("the pair is refused: {e}"));
-    let d = mali_ref::differences_members(&r, &pair, true);
+    let d = mali_ref::differences(&r, &pair);
     assert!(d.is_empty(), "deqp_vsuniarr_unused_bvec4: differs from its reference:\n{}", d.join("\n"));
 }
 
@@ -138,5 +123,5 @@ fn unused_bvec4() {
 /// `FMAX(FMAX(FMAX(m3c0, m3c1), c3), FMAX(c2, FMAX(c0, c1)))`.
 #[test]
 fn unused_mat2() {
-    assert_matches_members("deqp_vsuniarr_unused_mat2");
+    mali_ref::assert_matches("deqp_vsuniarr_unused_mat2");
 }

@@ -4,7 +4,7 @@
 //! references `tools/mali/testdata/deqp_fclane4_uapi_*` (plan #435, item
 //! fclane-uapi-samp-refs): dEQP-GLES2 `uniform_api` shapes with samplers.
 //! Each reference is compared with the members' values
-//! ([`mali_ref::differences_members`]).
+//! ([`mali_ref::differences`]).
 //!
 //! Each test the compiler does not make byte-equal is ignored with its
 //! refusal quoted. `contract` (which runs) checks every
@@ -27,21 +27,13 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 use crate::mali_ref;
 
-/// `name` compiles and is byte-equal to its reference in every region.
-fn assert_matches(name: &str) {
-    let r = mali_ref::Reference::load(name);
-    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
-    let d = mali_ref::differences_members(&r, &pair, true);
-    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
-}
-
 #[test]
 #[cfg_attr(
     not(mali_snir),
     ignore = "old walks: refused: Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet"
 )]
 fn uapi_basic_struct_samp() {
-    assert_matches("deqp_fclane4_uapi_basic_struct_samp");
+    mali_ref::assert_matches("deqp_fclane4_uapi_basic_struct_samp");
 }
 
 #[test]
@@ -50,7 +42,7 @@ fn uapi_basic_struct_samp() {
     ignore = "old walks: refused: Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet"
 )]
 fn uapi_nested_structs_samp() {
-    assert_matches("deqp_fclane4_uapi_nested_structs_samp");
+    mali_ref::assert_matches("deqp_fclane4_uapi_nested_structs_samp");
 }
 
 #[test]
@@ -59,7 +51,7 @@ fn uapi_nested_structs_samp() {
     ignore = "old walks: refused: Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet"
 )]
 fn uapi_struct_in_array_samp() {
-    assert_matches("deqp_fclane4_uapi_struct_in_array_samp");
+    mali_ref::assert_matches("deqp_fclane4_uapi_struct_in_array_samp");
 }
 
 #[test]
@@ -68,7 +60,7 @@ fn uapi_struct_in_array_samp() {
     ignore = "old walks: refused: Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet"
 )]
 fn uapi_random_13() {
-    assert_matches("deqp_fclane4_uapi_random_13");
+    mali_ref::assert_matches("deqp_fclane4_uapi_random_13");
 }
 
 /// The references the compiler makes byte-equal.
@@ -97,8 +89,5 @@ fn matched() -> Vec<&'static str> {
 /// members' values.
 #[test]
 fn contract() {
-    mali_ref::assert_contract_with("deqp_fclane4_uapi_", &matched(), &[], |name| {
-        let r = mali_ref::Reference::load(name);
-        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members(&r, &pair, true))
-    });
+    mali_ref::assert_contract("deqp_fclane4_uapi_", &matched(), &[]);
 }

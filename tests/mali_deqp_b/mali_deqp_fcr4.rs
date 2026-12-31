@@ -585,9 +585,8 @@ fn reads_every_lane(vs: &str) -> String {
 /// edit the vertex walk (FC-R4e, FC-R4f, and trains 5b and 5f, which edit
 /// `nir.rs` `walk`): the program's vertex shader of each of [`LINKED`],
 /// built for a fragment shader that reads every lane, has Mesa's
-/// `vs.position` and `vs.varying` words. Ignored: the stand-in fragment
-/// shader is not a dEQP shader and may meet another refusal as other
-/// families change; run it with `--ignored linked_vertex_layout`.
+/// `vs.position` and `vs.varying` words. The stand-in fragment shader is
+/// not a dEQP shader and may meet another refusal as other families change.
 #[test]
 fn linked_vertex_layout() {
     let _one = serial();

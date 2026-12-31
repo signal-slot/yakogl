@@ -149,44 +149,24 @@ fn init_multi() {
     mali_ref::assert_matches("deqp_vsuarr_init_multi");
 }
 
-/// A reference drawn with its struct members set (gl_ref.py
-/// `--uniform-values`, the FAU words 16 (k + 1) + c), compared with those
-/// values as `mali_ref::STRUCT_VALUES` does for the references it lists.
-fn assert_matches_members(name: &str) {
-    let r = mali_ref::Reference::load(name);
-    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
-    let d = mali_ref::differences_members(&r, &pair, true);
-    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
-}
-
 /// A struct's mat4/mat2 members and member arrays against zero: 80 fp32
 /// words (FAU 11 to 90), each pair `MOV.i32` + `V2F32_TO_V2F16`, then the
 /// zero-compare `FMAX.v2f16` tree of the eight statements, `compare_mat4`'s
 /// columns of the first taken apart and joined with the mat2's.
 #[test]
 fn init_struct_mat() {
-    assert_matches_members("deqp_vsuarr_init_struct_mat");
+    mali_ref::assert_matches("deqp_vsuarr_init_struct_mat");
 }
 
 /// The nested struct's mat4 array and struct array against zero: 96 fp32
 /// words (FAU 11 to 106), narrowed and reduced as `init_struct_mat`.
 #[test]
 fn init_nested_mat() {
-    assert_matches_members("deqp_vsuarr_init_nested_mat");
+    mali_ref::assert_matches("deqp_vsuarr_init_nested_mat");
 }
 
 /// The contract of every `deqp_vsuarr_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract_with("deqp_vsuarr_", MATCHED, DIFFERS, |name| {
-        let r = mali_ref::Reference::load(name);
-        let members = ["deqp_vsuarr_init_struct_mat", "deqp_vsuarr_init_nested_mat"].contains(&name);
-        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| {
-            if members {
-                mali_ref::differences_members(&r, &pair, true)
-            } else {
-                mali_ref::differences(&r, &pair)
-            }
-        })
-    });
+    mali_ref::assert_contract("deqp_vsuarr_", MATCHED, DIFFERS);
 }

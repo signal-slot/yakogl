@@ -155,12 +155,10 @@ fn vs16ref_uapi_ivec3() {
 /// umax(x, y))`, and the struct's `int` joins it last.
 #[test]
 fn vs16ref_uapi_struct_int_ivec4() {
-    /* drawn with its struct members set: compared with their values, as
-     * `mali_ref::STRUCT_VALUES` does for the references it lists */
     let name = "deqp_vs16ref_uapi_struct_int_ivec4";
     let r = mali_ref::Reference::load(name);
     let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
-    let d = mali_ref::differences_members(&r, &pair, true);
+    let d = mali_ref::differences(&r, &pair);
     assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
 }
 
@@ -233,10 +231,5 @@ fn lowered() -> Vec<&'static str> {
 /// The contract of every `deqp_vs16ref_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract_with("deqp_vs16ref_", &lowered(), DIFFERS, |name| {
-        /* drawn with its struct members set, as `vs16ref_uapi_struct_int_ivec4` compares it */
-        let members = name == "deqp_vs16ref_uapi_struct_int_ivec4";
-        let r = mali_ref::Reference::load(name);
-        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members(&r, &pair, members))
-    });
+    mali_ref::assert_contract("deqp_vs16ref_", &lowered(), DIFFERS);
 }

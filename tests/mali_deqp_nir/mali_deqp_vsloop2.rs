@@ -126,14 +126,13 @@ fn wh_dyn_nested_tricky_dataflow_2() {
     mali_ref::assert_matches("deqp_vsloop2_wh_dyn_nested_tricky_dataflow_2");
 }
 
-/// Its struct-member uniforms are compared with the values gl_ref.py set
-/// (`differences_members_but_cap(.., true)`).
+/// Its struct-member uniforms are compared with the values gl_ref.py set.
 #[test]
 #[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn struct_dyn_nested_array() {
     let name = "deqp_vsloop2_struct_dyn_nested_array";
     let r = mali_ref::Reference::load(name);
     let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
-    let d = mali_ref::differences_members_but_cap(&r, &pair, true);
+    let d = mali_ref::differences_but_cap(&r, &pair);
     assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
 }

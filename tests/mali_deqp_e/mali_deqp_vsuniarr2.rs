@@ -60,15 +60,15 @@ use crate::mali_ref;
 /// at an odd block word pairs across columns (`m1[1]` from word 17:
 /// `V2F32_TO_V2F16` of words 20 and 21), a word alone is `FADD.f32 .h0`,
 /// and `MKVEC.v2i16` rebuilds the column's pairs (nir.rs
-/// `rebuild_together`). Both are drawn with their struct members set
-/// (mali_ref `STRUCT_VALUES`). `bvec3_part` and `mat2_struct`, plan #377
+/// `rebuild_together`). Both are drawn with their struct members set.
+/// `bvec3_part` and `mat2_struct`, plan #377
 /// lower-vsuniarr2-rest: the fragment shader's product of 16-bit compares
 /// and 32-bit booleans is plan #387 F2C-5's mixed product (nir_fs.rs
 /// `Fs::mix_product`); their two arrangements (a `vec3` compare then two
 /// `bvec3` masks; two `mat2` and a `mat3` compared with zeros then a
 /// `bvec2` mask) are let through by `Fs::mix_measured`, measured on these
 /// two references only. `mat2_struct` was drawn with its struct members
-/// set ([`assert_matches_members`]).
+/// set.
 const MATCHED: &[&str] =
     &["bvec3_part", "mat2_struct", "mat3_part", "mat4_mixed", "struct_mat4_arr", "struct_vec3_mat2"];
 
@@ -92,16 +92,6 @@ fn lowered() -> Vec<&'static str> {
     [MATCHED, snir].concat()
 }
 
-/// [`mali_ref::assert_matches`] with the struct members set as gl_ref.py's
-/// `--uniform-values` set them (the reference was drawn so; it is not in
-/// `mali_ref::STRUCT_VALUES`).
-fn assert_matches_members(name: &str) {
-    let r = mali_ref::Reference::load(name);
-    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
-    let d = mali_ref::differences_members(&r, &pair, true);
-    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
-}
-
 /// `uniform mediump mat3 u_var0[5]`: only `u_var0[2]` is read.
 #[test]
 fn mat3_part() {
@@ -117,7 +107,7 @@ fn struct_mat4_arr() {
 /// `uniform mediump mat2 u_var0[4]`: elements 0 and 2 are read.
 #[test]
 fn mat2_struct() {
-    assert_matches_members("deqp_vsuniarr2_mat2_struct");
+    mali_ref::assert_matches("deqp_vsuniarr2_mat2_struct");
 }
 
 /// `uniform mediump mat4 u_var0[3]`, every element compared, beside scalars.
@@ -152,14 +142,11 @@ fn bvec3_part() {
 #[test]
 #[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn struct_nested() {
-    assert_matches_members("deqp_vsuniarr2_struct_nested");
+    mali_ref::assert_matches("deqp_vsuniarr2_struct_nested");
 }
 
 /// The contract of every `deqp_vsuniarr2_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract_with("deqp_vsuniarr2_", &lowered(), DIFFERS, |name| {
-        let r = mali_ref::Reference::load(name);
-        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members(&r, &pair, true))
-    });
+    mali_ref::assert_contract("deqp_vsuniarr2_", &lowered(), DIFFERS);
 }

@@ -23,8 +23,7 @@
 //! compare them with `CapEdit` as `tests/mali_deqp_d/mali_deqp_loops.rs` says; the other
 //! ten have no loop in Mesa's words and are plain
 //! [`mali_ref::assert_matches`]. `fs_struct_uni_nested_array` has
-//! struct-member uniforms: its compare needs its name in `mali_ref`'s
-//! `STRUCT_VALUES`.
+//! struct-member uniforms, compared with their values as `mali_ref` does.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c mali_deqp_idxloc::

@@ -57,27 +57,6 @@ fn lowered() -> Vec<&'static str> {
     v
 }
 
-/// The references whose struct uniform members the draw set, compared with
-/// those values ([`mali_ref::differences_members_but_cap`]; they are not in
-/// `mali_ref::STRUCT_VALUES`, so `mali_ref::assert_matches` would compare
-/// Mesa's member values with 0).
-const MEMBERS_SET: &[&str] = &["struct_unif_nsa_dyn"];
-
-/// `mali_ref::outcome` of `name`, with the members' values for [`MEMBERS_SET`].
-fn outcome(name: &str) -> mali_ref::Outcome {
-    if !name.strip_prefix("deqp_fr6u_").is_some_and(|n| MEMBERS_SET.contains(&n)) {
-        return mali_ref::outcome(name);
-    }
-    let r = mali_ref::Reference::load(name);
-    mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members_but_cap(&r, &pair, true))
-}
-
-/// [`MEMBERS_SET`]'s byte compare.
-fn assert_members_match(name: &str) {
-    let d = outcome(name).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
-    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
-}
-
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
 const FS_WORDS: &[(&str, usize)] =
@@ -102,7 +81,7 @@ fn struct_local_nsa_dyn() {
 #[test]
 #[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn struct_unif_nsa_dyn() {
-    assert_members_match("deqp_fr6u_struct_unif_nsa_dyn");
+    mali_ref::assert_matches("deqp_fr6u_struct_unif_nsa_dyn");
 }
 
 /// `random.trigonometric.fragment.70`: `sin` of a `gl_FragColor` of constants.
@@ -166,5 +145,5 @@ fn references_parse() {
 /// The contract of every `deqp_fr6u_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract_with("deqp_fr6u_", &lowered(), DIFFERS, outcome);
+    mali_ref::assert_contract_with("deqp_fr6u_", &lowered(), DIFFERS, mali_ref::outcome);
 }

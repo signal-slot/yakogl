@@ -18,15 +18,10 @@
 //! the struct members set (the default of `tools/mali/deqp_ref.sh`): the
 //! reference's FAU table holds the plain `bool u_var2`'s true
 //! (`ffffffff`) of `.37` and the member values of `u_var2.m2.*` of `.72`.
-//! Neither is in `mali_ref::STRUCT_VALUES`, so `mali_ref::differences`
-//! reads them against every uniform 0 and reports the uniform words of
-//! `vs.position` (the first FAU difference) although the program is
-//! Mesa's; `tools/mali/route.sh` (rule `either`) measures both `EQUAL`.
-//! The pins compare with the members set
-//! (`mali_ref::differences_members(.., true)`, as
-//! tests/mali_deqp_d/mali_deqp_pinned_refs.rs does), and
-//! [`zero_reading_differs_in_uniform_words_only`] keeps the cause in view:
-//! read against every uniform 0, only FAU words differ.
+//! `mali_ref::differences` compares them so (neither is in
+//! `mali_ref::DRAWN_WITHOUT_MEMBERS`), and
+//! [`zero_reading_differs_in_uniform_words_only`] keeps in view that the
+//! members are set: read against every uniform 0, only FAU words differ.
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -66,10 +61,8 @@ fn rand72_is_byte_equal() {
     assert_byte_equal("deqp_ivtex_rand72");
 }
 
-/// Read against every uniform 0 (what `mali_ref::differences` does for a
-/// reference with struct-member rows outside `STRUCT_VALUES`), each pair
-/// differs, and only in FAU words: the reference is a members-set draw,
-/// not a different program.
+/// Read against every uniform 0, each pair differs, and only in FAU words:
+/// the reference is a members-set draw, not a different program.
 #[test]
 #[cfg_attr(
     feature = "report-es2",

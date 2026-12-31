@@ -45,7 +45,7 @@
 //! gl_ref.py's values (`--uniform-values`); gl_ref.py leaves a top-level
 //! array unset (its location lookup is -1), and the three with struct
 //! members (`random_4`, `random_31`, `random_81`) compare their FAU words
-//! with the members' values (`mali_ref::differences_members`).
+//! with the members' values (`mali_ref::differences`).
 //!
 //! What the comments of this module say is refused, ignored or other words
 //! than Mesa's for a [`SNIR_LOWERED`] reference holds on the old walks
@@ -73,10 +73,6 @@ const DIFFERS: &[&str] = &["random_93"];
 #[cfg(mali_snir)]
 const DIFFERS: &[&str] = &[];
 
-/// Those of [`SNIR_LOWERED`] whose test compares them as
-/// `mali_ref::assert_matches` does, so `contract` does too.
-const AS_DRAWN: &[&str] = &["random_62", "random_80", "random_9", "random_93"];
-
 /// Mesa's words on the shader NIR path (the default build) only: the old
 /// walks refuse these pairs or compile them with other words, so their tests
 /// are ignored there.
@@ -86,26 +82,10 @@ const SNIR_LOWERED: &[&str] =
 #[cfg(not(mali_snir))]
 const SNIR_LOWERED: &[&str] = &[];
 
-/// [`mali_ref::assert_matches`] of a reference whose struct members
-/// gl_ref.py set (`--uniform-values`): its FAU words are compared with the
-/// members' values (`mali_ref::differences_members`).
-fn assert_matches_members(name: &str) {
-    let r = mali_ref::Reference::load(name);
-    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
-    let d = mali_ref::differences_members(&r, &pair, true);
-    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
-}
-
 /// The contract of every `deqp_fsunif3_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract_with("deqp_fsunif3_", &[MATCHED, SNIR_LOWERED].concat(), DIFFERS, |name| {
-        if AS_DRAWN.contains(&name.strip_prefix("deqp_fsunif3_").unwrap_or(name)) {
-            return mali_ref::outcome(name);
-        }
-        let r = mali_ref::Reference::load(name);
-        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members(&r, &pair, true))
-    });
+    mali_ref::assert_contract("deqp_fsunif3_", &[MATCHED, SNIR_LOWERED].concat(), DIFFERS);
 }
 
 /// `uniform_api.random.4`: a `bvec4[4]` and a `mat3[2]` read one element
@@ -113,7 +93,7 @@ fn contract() {
 #[test]
 #[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn random_4() {
-    assert_matches_members("deqp_fsunif3_random_4");
+    mali_ref::assert_matches("deqp_fsunif3_random_4");
 }
 
 /// `uniform_api.random.9`: nested structs with a `mat3[2]` and an array of
@@ -130,7 +110,7 @@ fn random_9() {
 #[test]
 #[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn random_31() {
-    assert_matches_members("deqp_fsunif3_random_31");
+    mali_ref::assert_matches("deqp_fsunif3_random_31");
 }
 
 /// `uniform_api.random.34`: `int[4]` and `ivec2[2]` (one element read each),
@@ -162,7 +142,7 @@ fn random_80() {
 #[test]
 #[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn random_81() {
-    assert_matches_members("deqp_fsunif3_random_81");
+    mali_ref::assert_matches("deqp_fsunif3_random_81");
 }
 
 /// `uniform_api.random.93`: a `bvec4[2]`, an `ivec3`, a struct of `bvec2`,

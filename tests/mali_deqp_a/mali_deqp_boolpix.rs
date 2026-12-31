@@ -24,8 +24,8 @@
 //! GL stores 1, Mesa's words read `~0`; not in the words, so a byte-equal
 //! shape still draws wrong), D1 the odd-lane `b2i32` miscompile (fixed at
 //! `d3876279`), LK a mediump struct member pushed as fp16 halves but read as
-//! an fp32 word (fixed at `9fa5bbe0`, which refuses the two `lk_*_vec4`
-//! shapes until their member read narrows as Mesa's does), and the
+//! an fp32 word (fixed at `9fa5bbe0`; the two `lk_*_vec4` shapes are
+//! byte-equal too), and the
 //! value-equal form differences next to them (V1, VL, A1, S1, FP, NF, CF, O;
 //! the note's section 4).
 //!
@@ -257,7 +257,7 @@ fn lk_uniform_struct() {
     mali_ref::assert_matches("deqp_boolpix_lk_uniform_struct");
 }
 
-/// `dEQP-GLES2.functional.shaders.linkage.uniform_struct_fragment_only_vec4` (LK+O): as `lk_uniform_struct_vec4`, the struct read in the fragment shader only: the `val.b.y + val.a.x` read, two struct members' words narrowed as a pair where Mesa narrows each alone. Refused since `9fa5bbe0`.
+/// `dEQP-GLES2.functional.shaders.linkage.uniform_struct_fragment_only_vec4` (LK+O): as `lk_uniform_struct_vec4`, the struct read in the fragment shader only: the `val.b.y + val.a.x` read, two struct members' words narrowed as a pair where Mesa narrows each alone.
 #[test]
 fn lk_uniform_struct_fragment_only_vec4() {
     mali_ref::assert_matches("deqp_boolpix_lk_uniform_struct_fragment_only_vec4");
@@ -275,7 +275,7 @@ fn lk_uniform_struct_use_case_rip() {
     mali_ref::assert_matches("deqp_boolpix_lk_uniform_struct_use_case_rip");
 }
 
-/// `dEQP-GLES2.functional.shaders.linkage.uniform_struct_vec4` (LK+O): LK, and the uniform-only varying form of the audit's `o_linkage_uniform_struct_vec4`: the `val.b.y + val.a.x` read, two struct members' words narrowed as a pair (`V2F32_TO_V2F16 r0, u2.w1, u2.w0`) where Mesa has `FADD.f32 r0.h0, u2.w0` and `FADD.f32 r1.h0, u2.w1`. Refused since `9fa5bbe0` until it draws Mesa's words.
+/// `dEQP-GLES2.functional.shaders.linkage.uniform_struct_vec4` (LK+O): LK, and the uniform-only varying form of the audit's `o_linkage_uniform_struct_vec4`: the `val.b.y + val.a.x` read, two struct members' words narrowed as a pair (`V2F32_TO_V2F16 r0, u2.w1, u2.w0`) where Mesa has `FADD.f32 r0.h0, u2.w0` and `FADD.f32 r1.h0, u2.w1`.
 #[test]
 fn lk_uniform_struct_vec4() {
     mali_ref::assert_matches("deqp_boolpix_lk_uniform_struct_vec4");

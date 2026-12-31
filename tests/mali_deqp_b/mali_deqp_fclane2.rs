@@ -40,10 +40,7 @@
 //! name (`u_var.m2[1]`, `u_var[2].m1`, `u_var.m1.ms2[0].mss1`), each member
 //! the next value index (`tools/mali/README-deqp_ref.md`, "Struct
 //! uniforms"). `struct_members_set` checks the FAU holds the first member's
-//! value. Note: `tests/mali_ref`'s `differences` still compares a program
-//! with a struct-member uniform row against every uniform 0 (the older
-//! struct references were drawn without values); these references need it
-//! to compute gl_ref.py's member values before a byte-compare can pass.
+//! value.
 //!
 //! `struct_basic_int` and `struct_basic_bool` are byte-equal since plans #402,
 //! and the four float ones since plan #435 item fclane-uapi-lower (nir_fs.rs

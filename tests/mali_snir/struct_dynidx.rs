@@ -152,7 +152,7 @@ fn assert_mesa_equal(list: &[(&str, &str)], cap: bool) {
             Err(e) => bad.push(format!("{name} ({case}): the path refuses: {e}")),
         }
         /* drawn with the members set (gl_ref.py), so compared with
-         * them (mali_ref `differences_members`, not `STRUCT_VALUES`) */
+         * them */
         match mali_ref::compile_pair(&r.vs, &r.fs).map(|p| mali_ref::differences_members_but_cap(&r, &p, true)) {
             Ok(d) if d.is_empty() => {}
             Ok(d) => bad.push(format!("{name} ({case}), the product:\n  {}", d.join("\n  "))),

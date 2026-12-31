@@ -6,8 +6,7 @@
 //! `tools/mali/testdata/deqp_*.expect.json` whose name (or, of a family a
 //! test compares by `mali_ref::assert_contract`, its suffix) appears
 //! nowhere in `tests/` was run through the comparator
-//! (`mali_ref::assert_matches`, and `differences_members(.., true)` where
-//! the reference's draw set its struct members); the references that match
+//! (`mali_ref::assert_matches`); the references that match
 //! at this tip are pinned here, one test each, so they stay so. A shape
 //! this file pins gains a test that names the cause of its refusal: that
 //! test takes the reference in the same commit and drops it from here.
@@ -17,17 +16,6 @@
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 use crate::mali_ref;
-
-/// [`mali_ref::assert_matches`] of a reference drawn with its struct
-/// members set (gl_ref.py's `--uniform-values`, the default of
-/// `tools/mali/deqp_ref.sh`): the same compare with `members_set` given to
-/// [`mali_ref::differences_members`] in place of its row in `STRUCT_VALUES`.
-fn assert_matches_members(name: &str) {
-    let r = mali_ref::Reference::load(name);
-    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
-    let d = mali_ref::differences_members(&r, &pair, true);
-    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
-}
 
 /// `dEQP-GLES2.functional.shaders.random.basic_expression.vertex.19`, the
 /// host refusal family `ATTR_FOLD` ("a vertex shader whose attribute
@@ -71,10 +59,8 @@ fn width_inversesqrt_vec3_fs() {
 /// `dEQP-GLES2.functional.uniform_api.info_query.struct_in_array.mat4_mat2_fragment`,
 /// the host refusal family `COLOUR_TOO_LARGE` ("a fragment colour of more
 /// than N vectorised operations"): the colour is the chain of `compare_*`
-/// products of the three elements' `mat4` and `mat2` struct members. The
-/// draw set every member (`--uniform-values`), so its compare takes the
-/// member values here; joining `STRUCT_VALUES` is a change of `mali_ref`.
+/// products of the three elements' `mat4` and `mat2` struct members.
 #[test]
 fn colbig_iq_struct_in_array() {
-    assert_matches_members("deqp_colbig_iq_struct_in_array");
+    mali_ref::assert_matches("deqp_colbig_iq_struct_in_array");
 }

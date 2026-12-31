@@ -90,12 +90,6 @@ fn lowered() -> Vec<&'static str> {
     [LOWERED, snir].concat()
 }
 
-/// The references whose struct members gl_ref.py set (`--uniform-values`):
-/// their FAU words are compared with the members' values
-/// (`mali_ref::differences_members(.., true)`; none is in
-/// `mali_ref::STRUCT_VALUES`).
-const MEMBERS_SET: &[&str] = &["struct_array", "struct_nested"];
-
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
 const FS_WORDS: &[(&str, usize)] = &[
@@ -113,32 +107,19 @@ const FS_WORDS: &[(&str, usize)] = &[
     ("vec4_mat4_mul", 27),
 ];
 
-/// The pair compiles and is byte-equal to its reference (members compared
-/// with their values for [`MEMBERS_SET`]).
-fn assert_matches(name: &str) {
-    let full = format!("deqp_unifmp_{name}");
-    if !MEMBERS_SET.contains(&name) {
-        return mali_ref::assert_matches(&full);
-    }
-    let r = mali_ref::Reference::load(&full);
-    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{full}: the pair is refused: {e}"));
-    let d = mali_ref::differences_members(&r, &pair, true);
-    assert!(d.is_empty(), "{full}: differs from its reference:\n{}", d.join("\n"));
-}
-
 /// `shaders.matrix.mul.uniform_highp_mat3_mat3_fragment`: two `highp mat3`
 /// uniforms multiplied, the colour mediump (fp32 words, a mat3's padded
 /// columns; site `nir_fs.rs:10318`).
 #[test]
 fn highp_mat3_mul() {
-    assert_matches("highp_mat3_mul");
+    mali_ref::assert_matches("deqp_unifmp_highp_mat3_mul");
 }
 
 /// `shaders.matrix.mul.uniform_highp_vec3_mat3_fragment`: a highp varying
 /// times a `highp mat3` (fp32 FMA chains, each lane narrowed alone).
 #[test]
 fn highp_vec3_mat3() {
-    assert_matches("highp_vec3_mat3");
+    mali_ref::assert_matches("deqp_unifmp_highp_vec3_mat3");
 }
 
 /// `fragment_ops.interaction.basic_shader.16`: `vec4(a, bool(d), float(d),
@@ -146,7 +127,7 @@ fn highp_vec3_mat3() {
 /// lane; site `nir_fs.rs:10805`).
 #[test]
 fn interaction_16() {
-    assert_matches("interaction_16");
+    mali_ref::assert_matches("deqp_unifmp_interaction_16");
 }
 
 /// `fragment_ops.interaction.basic_shader.88`: `vec4(a, 0, b, a).gbar` of a
@@ -154,7 +135,7 @@ fn interaction_16() {
 /// second word; nir_fs.rs `Leaf::IntSplat`, unifmp U7).
 #[test]
 fn interaction_88() {
-    assert_matches("interaction_88");
+    mali_ref::assert_matches("deqp_unifmp_interaction_88");
 }
 
 /// `shaders.invariance.mediump.common_subexpression_2`: `vec4(u_color.r,
@@ -165,7 +146,7 @@ fn interaction_88() {
     ignore = "old walks: refused: the vertex shader's exact mediump product of a product with a constant (Mesa's is fp16); the fragment program is byte-equal, inv_mediump_cse2_fragment"
 )]
 fn inv_mediump_cse2() {
-    assert_matches("inv_mediump_cse2");
+    mali_ref::assert_matches("deqp_unifmp_inv_mediump_cse2");
 }
 
 /// `inv_mediump_cse2`'s fragment program alone is byte-equal: the uniform's
@@ -189,21 +170,21 @@ fn inv_mediump_cse2_fragment() {
 /// `nir_fs.rs:10792`).
 #[test]
 fn mat4_sub_mat4() {
-    assert_matches("mat4_sub_mat4");
+    mali_ref::assert_matches("deqp_unifmp_mat4_sub_mat4");
 }
 
 /// `shaders.random.basic_expression.fragment.10`: a mediump float uniform's
 /// half beside a constant's and a varying's (`MKVEC.v2i16 u2.w0.h0, u2.w1.h0`).
 #[test]
 fn rsg_expr10() {
-    assert_matches("rsg_expr10");
+    mali_ref::assert_matches("deqp_unifmp_rsg_expr10");
 }
 
 /// `shaders.random.scalar_conversion.fragment.12`: `vec4(c, b, 0, a)` of two
 /// mediump float uniforms in swapped order (`MKVEC.v2i16 u2.w1.h0, u2.w0.h0`).
 #[test]
 fn rsg_sconv12() {
-    assert_matches("rsg_sconv12");
+    mali_ref::assert_matches("deqp_unifmp_rsg_sconv12");
 }
 
 /// `shaders.struct.uniform.struct_array_fragment`: `uniform S s[3]` of
@@ -211,7 +192,7 @@ fn rsg_sconv12() {
 #[test]
 #[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn struct_array() {
-    assert_matches("struct_array");
+    mali_ref::assert_matches("deqp_unifmp_struct_array");
 }
 
 /// `shaders.struct.uniform.nested_fragment`: a struct with a nested struct
@@ -219,7 +200,7 @@ fn struct_array() {
 #[test]
 #[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn struct_nested() {
-    assert_matches("struct_nested");
+    mali_ref::assert_matches("deqp_unifmp_struct_nested");
 }
 
 /// `shaders.struct.uniform.sampler_fragment`: a struct with a `sampler2D`
@@ -228,14 +209,14 @@ fn struct_nested() {
 #[test]
 #[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn struct_sampler() {
-    assert_matches("struct_sampler");
+    mali_ref::assert_matches("deqp_unifmp_struct_sampler");
 }
 
 /// `shaders.matrix.mul.uniform_mediump_vec4_mat4_fragment`: a varying times
 /// a mediump `mat4` (`FMA.v2f16` of single halves `.h00`/`.h11`).
 #[test]
 fn vec4_mat4_mul() {
-    assert_matches("vec4_mat4_mul");
+    mali_ref::assert_matches("deqp_unifmp_vec4_mat4_mul");
 }
 
 /// The words of `region` in an expect.json, or None when the region is
@@ -297,22 +278,11 @@ fn references_parse() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// The differences of a compiled pair from its reference, members compared
-/// with their values for [`MEMBERS_SET`].
-fn differences(name: &str, r: &mali_ref::Reference, pair: &mali_ref::Pair) -> Vec<String> {
-    if MEMBERS_SET.contains(&name) {
-        mali_ref::differences_members(r, pair, true)
-    } else {
-        mali_ref::differences(r, pair)
-    }
-}
-
 /// The contract of every `deqp_unifmp_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
     mali_ref::assert_contract_with("deqp_unifmp_", &lowered(), DIFFERS, |name| {
         let r = mali_ref::Reference::load(name);
-        let short = name.strip_prefix("deqp_unifmp_").unwrap_or(name);
-        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| differences(short, &r, &pair))
+        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences(&r, &pair))
     });
 }

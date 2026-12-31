@@ -14,8 +14,8 @@
 //! value on the board. Each pair is verbatim from a host run's `.qpa`; each
 //! reference was drawn with `tools/mali/deqp_ref.sh <vert> <frag>
 //! tools/mali/testdata/deqp_structmember_<case> --instrument shim`, which sets
-//! every member (`val.a` the first value index, `val.b` the next); they are
-//! in `tests/mali_ref`'s `STRUCT_VALUES`, so the FAU words are compared too.
+//! every member (`val.a` the first value index, `val.b` the next); the FAU
+//! words are compared with those values (`mali_ref`).
 //!
 //! - `uniform_struct`: `struct { mediump float a; mediump float b; }` read
 //!   by both stages: byte-equal, FAU words too.
@@ -62,6 +62,6 @@ fn structmember_uniform_struct_vec4() {
     let name = "deqp_audit_o_linkage_uniform_struct_vec4";
     let r = mali_ref::Reference::load(name);
     let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
-    let d = mali_ref::differences_members(&r, &pair, true);
+    let d = mali_ref::differences(&r, &pair);
     assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
 }

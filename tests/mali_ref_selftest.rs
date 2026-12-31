@@ -182,8 +182,7 @@ fn an_es3_uniform_word_is_gl_refs() {
     assert_eq!(ours.to_vec(), theirs, "gl_ref.py's values");
 }
 
-/// The `deqp_fclane2_*` references, drawn with their struct members set
-/// (`mali_ref::STRUCT_VALUES`).
+/// The `deqp_fclane2_*` references, drawn with their struct members set.
 const STRUCT_SHAPES: &[&str] = &[
     "deqp_fclane2_struct_basic_float",
     "deqp_fclane2_struct_basic_int",
@@ -237,7 +236,8 @@ fn fragment_fau(r: &mali_ref::Reference) -> Vec<u32> {
 /// mediump float member, 16, 32, ... for an int). Of `_basic_bool` Mesa
 /// pushes the same five words in another order (its program reads `m0`
 /// negated, `.not`), so there the run holds the same words. The references
-/// are in `STRUCT_VALUES`, so `differences` compares with these values.
+/// are not in `DRAWN_WITHOUT_MEMBERS`, so `differences` compares with these
+/// values.
 #[test]
 fn struct_member_values_are_mesas_fau_words() {
     let sorted = |w: &[u32]| {
@@ -246,7 +246,7 @@ fn struct_member_values_are_mesas_fau_words() {
         w
     };
     for name in STRUCT_SHAPES {
-        assert!(mali_ref::STRUCT_VALUES.contains(name), "{name}: not in STRUCT_VALUES");
+        assert!(!mali_ref::DRAWN_WITHOUT_MEMBERS.contains(name), "{name}: in DRAWN_WITHOUT_MEMBERS");
         let r = mali_ref::Reference::load(name);
         let ours = member_words(&r);
         let fau = fragment_fau(&r);
@@ -325,13 +325,13 @@ fn struct_member_values_match_gl_ref() {
     }
 }
 
-/// A reference with a struct-member row that is not in `STRUCT_VALUES` was
-/// drawn before gl_ref.py set members and keeps every uniform word 0:
+/// A reference in `DRAWN_WITHOUT_MEMBERS` was drawn without its members'
+/// values and keeps every uniform word 0:
 /// `deqp_unitype_vsstruct_partial` compiles and matches that way.
 #[test]
 fn an_older_struct_reference_keeps_zero_uniforms() {
     let r = mali_ref::Reference::load("deqp_unitype_vsstruct_partial");
-    assert!(!mali_ref::STRUCT_VALUES.contains(&r.name.as_str()));
+    assert!(mali_ref::DRAWN_WITHOUT_MEMBERS.contains(&r.name.as_str()));
     let pair = mali_ref::compile_pair(&r.vs, &r.fs).expect("the pair compiles");
     assert!(pair.vs.uniforms.iter().any(|u| u.0.contains('.')), "a struct-member row");
     let d = mali_ref::differences(&r, &pair);

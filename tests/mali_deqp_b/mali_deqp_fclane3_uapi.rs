@@ -30,7 +30,7 @@
 //! tools/mali/testdata/deqp_fclane3_uapi_<shape> --instrument shim`, that is
 //! `gl_ref.py --uniform-values` with every struct member set
 //! (`tools/mali/README-deqp_ref.md`), so each is compared with the members'
-//! values ([`mali_ref::differences_members`]).
+//! values ([`mali_ref::differences`]).
 //!
 //! The struct shapes (step A of the uniform_api lowering: a chain of
 //! checks of float struct members, nir_fs.rs `pair_members16`) are
@@ -54,15 +54,6 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 use crate::mali_ref;
 
-/// `name` compiles and is byte-equal to its reference in every region, its
-/// struct members compared with gl_ref.py's values.
-fn assert_matches(name: &str) {
-    let r = mali_ref::Reference::load(name);
-    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
-    let d = mali_ref::differences_members(&r, &pair, true);
-    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
-}
-
 /// 80 words: per element four columns, each two `FADD_IMM.v2f16` of a
 /// column's fp16 pairs and its constants then three `FMAX.v2f16` (the
 /// `.abs` halves, `fmax(fmax(w, z), fmax(x, y))`), the column joins
@@ -70,12 +61,12 @@ fn assert_matches(name: &str) {
 /// `fmax(fmax(e2, e1), e0)` and one `FCMP_OR.v2f16.lt.f1` against 0.05.
 #[test]
 fn uapi_mat_array() {
-    assert_matches("deqp_fclane3_uapi_mat_array");
+    mali_ref::assert_matches("deqp_fclane3_uapi_mat_array");
 }
 
 #[test]
 fn uapi_mat_struct() {
-    assert_matches("deqp_fclane3_uapi_mat_struct");
+    mali_ref::assert_matches("deqp_fclane3_uapi_mat_struct");
 }
 
 #[test]
@@ -84,7 +75,7 @@ fn uapi_mat_struct() {
     ignore = "old walks: refused: a gl_FragColor lane other than the varying's own lane or a constant; pinned by refusals_pinned"
 )]
 fn uapi_mixed_scalar_struct() {
-    assert_matches("deqp_fclane3_uapi_mixed_scalar_struct");
+    mali_ref::assert_matches("deqp_fclane3_uapi_mixed_scalar_struct");
 }
 
 #[test]
@@ -93,12 +84,12 @@ fn uapi_mixed_scalar_struct() {
     ignore = "old walks: refused: a gl_FragColor lane other than the varying's own lane or a constant; pinned by refusals_pinned"
 )]
 fn uapi_sampler_array_bvec() {
-    assert_matches("deqp_fclane3_uapi_sampler_array_bvec");
+    mali_ref::assert_matches("deqp_fclane3_uapi_sampler_array_bvec");
 }
 
 #[test]
 fn uapi_unused_elems() {
-    assert_matches("deqp_fclane3_uapi_unused_elems");
+    mali_ref::assert_matches("deqp_fclane3_uapi_unused_elems");
 }
 
 /// Byte-equal since plan #494 fix-cf2a-mixmask: the product's masks pair as
@@ -107,7 +98,7 @@ fn uapi_unused_elems() {
 /// (`Fs::mix_measured`; tests/mali_deqp_a/mali_deqp_cf2a_mixmask.rs `random34`).
 #[test]
 fn uapi_mat_int_array_elems() {
-    assert_matches("deqp_fclane3_uapi_mat_int_array_elems");
+    mali_ref::assert_matches("deqp_fclane3_uapi_mat_int_array_elems");
 }
 
 #[test]
@@ -116,7 +107,7 @@ fn uapi_mat_int_array_elems() {
     ignore = "old walks: refused: a gl_FragColor lane other than the varying's own lane or a constant; pinned by refusals_pinned"
 )]
 fn uapi_sampler_struct_bvec_arrays() {
-    assert_matches("deqp_fclane3_uapi_sampler_struct_bvec_arrays");
+    mali_ref::assert_matches("deqp_fclane3_uapi_sampler_struct_bvec_arrays");
 }
 
 #[test]
@@ -125,12 +116,12 @@ fn uapi_sampler_struct_bvec_arrays() {
     ignore = "old walks: refused: a gl_FragColor lane other than the varying's own lane or a constant; pinned by refusals_pinned"
 )]
 fn uapi_struct_bvec_mat_arrays() {
-    assert_matches("deqp_fclane3_uapi_struct_bvec_mat_arrays");
+    mali_ref::assert_matches("deqp_fclane3_uapi_struct_bvec_mat_arrays");
 }
 
 #[test]
 fn uapi_unused_mat4_mat2() {
-    assert_matches("deqp_fclane3_uapi_unused_mat4_mat2");
+    mali_ref::assert_matches("deqp_fclane3_uapi_unused_mat4_mat2");
 }
 
 const COLOUR_FORM: &str =
@@ -193,7 +184,7 @@ fn refusals_pinned() {
     for name in DIFFERS {
         let r = mali_ref::Reference::load(name);
         match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) if mali_ref::differences_members(&r, &pair, true).is_empty() => {
+            Ok(pair) if mali_ref::differences(&r, &pair).is_empty() => {
                 println!("{name}: now byte-equal; move it to MATCHED")
             }
             Ok(_) => {}

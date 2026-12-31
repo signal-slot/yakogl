@@ -99,18 +99,6 @@ const SNIR_LOWERED: &[&str] = &["rnd75", "rnd82", "rnd94"];
 #[cfg(not(mali_snir))]
 const SNIR_LOWERED: &[&str] = &[];
 
-/// Drawn with their struct members set (`--uniform-values`) and not in
-/// `mali_ref::STRUCT_VALUES`, so the tests and `contract` say so.
-const MEMBERS_SET: &[&str] = &["rnd75", "rnd94"];
-
-/// [`mali_ref::assert_matches`] of one of [`MEMBERS_SET`].
-fn assert_matches_members(name: &str) {
-    let r = mali_ref::Reference::load(name);
-    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
-    let d = mali_ref::differences_members_but_cap(&r, &pair, true);
-    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
-}
-
 /// The words of each reference's `vs.varying` region (Mesa's varying
 /// program, the one that holds the product of compares).
 const VARYING_WORDS: &[(&str, usize)] = &[
@@ -233,7 +221,7 @@ fn rnd71() {
 #[test]
 #[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn rnd75() {
-    assert_matches_members("deqp_intvalvs_rnd75");
+    mali_ref::assert_matches("deqp_intvalvs_rnd75");
 }
 
 /// `uniform_api.random.76`: `compare_bvec2`, `compare_int`, `compare_float`,
@@ -269,7 +257,7 @@ fn rnd90() {
 #[test]
 #[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn rnd94() {
-    assert_matches_members("deqp_intvalvs_rnd94");
+    mali_ref::assert_matches("deqp_intvalvs_rnd94");
 }
 
 /// `rnd94`'s vertex shader is byte-equal to Mesa's position and varying
@@ -284,9 +272,7 @@ fn rnd94_vertex_matches() {
     let fs = "varying mediump float v_vtxOut;\n\
         void main (void) { gl_FragColor = vec4(v_vtxOut, v_vtxOut, v_vtxOut, 1.0); }\n";
     let pair = mali_ref::compile_pair(&r.vs, fs).unwrap_or_else(|e| panic!("the vertex shader is refused: {e}"));
-    /* drawn with its struct members set (`--uniform-values`) */
-    let d: Vec<String> =
-        mali_ref::differences_members(&r, &pair, true).into_iter().filter(|l| !l.starts_with("fs")).collect();
+    let d: Vec<String> = mali_ref::differences(&r, &pair).into_iter().filter(|l| !l.starts_with("fs")).collect();
     assert!(d.is_empty(), "rnd94's vertex shader differs from its reference:\n{}", d.join("\n"));
 }
 
@@ -398,8 +384,7 @@ fn references_parse() {
 }
 
 /// The contract of every `deqp_intvalvs_*` reference
-/// (`mali_ref::assert_contract_with`), [`MEMBERS_SET`] compared with their
-/// struct members set.
+/// (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
     let mut lowered = [LOWERED, SNIR_LOWERED].concat();
@@ -408,12 +393,5 @@ fn contract() {
         differs.extend(lowered.iter().copied().filter(|n| VS_CUBE.contains(n)));
         lowered.retain(|n| !VS_CUBE.contains(n));
     }
-    mali_ref::assert_contract_with("deqp_intvalvs_", &lowered, &differs, |name| {
-        let short = name.strip_prefix("deqp_intvalvs_").unwrap_or(name);
-        if !MEMBERS_SET.contains(&short) {
-            return mali_ref::outcome(name);
-        }
-        let r = mali_ref::Reference::load(name);
-        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members_but_cap(&r, &pair, true))
-    });
+    mali_ref::assert_contract("deqp_intvalvs_", &lowered, &differs);
 }

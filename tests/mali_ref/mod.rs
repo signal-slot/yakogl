@@ -27,12 +27,12 @@
 //!   member by its dEQP name (`u.m2[1]`, `u[2].m1`, `u.m1.ms2[0].mss1`),
 //!   each the next value index ([`uniform_leaves`], `uniform_settings()`
 //!   in gl_ref.py), and Mesa uploads a mediump member as an fp32 word
-//!   ([`uniform_value`]). Only the references drawn since gl_ref.py could
-//!   do so carry those values; which ones is not in the expect.json, so it
-//!   is the explicit list [`STRUCT_VALUES`] ([`differences_members`]
-//!   takes it from the caller instead). Any other reference whose
-//!   program has a struct-member uniform row (`deqp_unitype_vsstruct_*`,
-//!   drawn before) is compared against every uniform word 0.
+//!   ([`uniform_value`]). [`differences`] compares a reference with those
+//!   values. Whether a draw set them is not in the expect.json, so the
+//!   references drawn without them are the explicit list
+//!   [`DRAWN_WITHOUT_MEMBERS`], compared against every uniform word 0
+//!   ([`differences_members`] takes it from the caller instead, for a
+//!   program that is not a reference on disk by its own name).
 //!   `tests/mali_ref_selftest.rs` checks the member values against
 //!   gl_ref.py's for the `deqp_fclane2_*` shapes.
 //! * [`assert_refused`]: the pair refuses by construction (a table's
@@ -138,9 +138,8 @@ impl Reference {
 
     /// [`Reference::load`] of a reference drawn without `--uniform-values`
     /// (`drm_shim_ref.sh run`, as the `gm2_*` families are). Not for a
-    /// `deqp_*` reference: those are all drawn with the option (a struct
-    /// uniform's members set only for those in [`STRUCT_VALUES`], which
-    /// [`differences`] sees by itself).
+    /// `deqp_*` reference: [`differences`] sees by itself what its draw set
+    /// ([`DRAWN_WITHOUT_MEMBERS`]).
     pub fn load_unset(name: &str) -> Reference {
         assert!(!name.starts_with("deqp_"), "{name}: a deqp_* reference is drawn with --uniform-values; use load");
         Reference { uniform_values: false, ..Reference::load(name) }
@@ -720,61 +719,68 @@ pub fn uniform_leaves(vs: &str, fs: &str) -> Vec<(String, String)> {
     out
 }
 
-/// The references drawn with their struct members set: gl_ref.py's
-/// `--uniform-values` since item fclane2-struct of plan #387. Every other
-/// reference with a struct-member uniform row was drawn before gl_ref.py
-/// could set one (`deqp_unitype_vsstruct_*`, `deqp_uniarray_struct*`,
-/// `deqp_unif2_*struct*`, ...): its words are compared against every
-/// uniform 0. A reference redrawn with the members set joins this list in
-/// the commit that redraws it.
-pub const STRUCT_VALUES: &[&str] = &[
-    "deqp_arithres_vsmixz_struct_ivec4",
-    "deqp_boolpix_lk_uniform_struct",
-    "deqp_boolpix_lk_uniform_struct_fragment_only_vec4",
-    "deqp_boolpix_lk_uniform_struct_partial",
-    "deqp_boolpix_lk_uniform_struct_use_case_rip",
-    "deqp_boolpix_lk_uniform_struct_vec4",
-    "deqp_fcf2c_nested_float_vec4_fs",
-    "deqp_fcf2c_sia_float_vec4_fs",
-    "deqp_fcf2c_struct_float_vec4_fs",
-    "deqp_fcf2c_struct_mat4_mat2_fs",
-    "deqp_fclane2_struct_arrmember_float",
-    "deqp_fclane2_struct_array_float",
-    "deqp_fclane2_struct_basic_bool",
-    "deqp_fclane2_struct_basic_float",
-    "deqp_fclane2_struct_basic_int",
-    "deqp_fclane2_struct_nested_float",
-    "deqp_fsunif7_initial_multi_nested_fs",
-    "deqp_intval5_light_amount_0_16",
-    "deqp_intval5_light_amount_2_2",
-    "deqp_intvalvs_bb_ais8",
-    "deqp_intvalvs_bb_nsa9",
-    "deqp_intvalvs_bb_sia6_fff",
-    "deqp_intvalvs_bb_sia6_tff",
-    "deqp_intvalvs_bb_struct2",
-    "deqp_intvalvs_fv_ais8",
-    "deqp_intvalvs_fv_nsa9",
-    "deqp_intvalvs_fv_sia6",
-    "deqp_intvalvs_multi_nsa27",
-    "deqp_intvalvs_rnd2",
-    "deqp_intvalvs_rnd64",
-    "deqp_intvalvs_rnd83",
-    "deqp_snir_fagg_uapi_random_81",
-    "deqp_snsx_light_16dir_vs",
-    "deqp_snsx_light_16omni_vs",
-    "deqp_snsx_light_4dir_vs",
-    "deqp_snsx_light_4omni_vs",
-    "deqp_snsy_light1omni",
-    "deqp_snsy_light4dir",
-    "deqp_snsy_light4omni",
-    "deqp_snsy_light6omni",
-    "deqp_snsy_light8dir",
-    "deqp_snsy_light8omni",
-    "deqp_structmember_uniform_struct",
-    "deqp_structmember_uniform_struct_partial",
-    "deqp_structmember_uniform_struct_partial_vec4",
-    "deqp_vsuniarr2_struct_mat4_arr",
-    "deqp_vsuniarr2_struct_vec3_mat2",
+/// The references whose program has struct-member uniform rows and whose
+/// draw did not set them: each uniform word of theirs is 0, and is compared
+/// so. Drawn before gl_ref.py could set a member (item fclane2-struct of
+/// plan #387), or without `--uniform-values`. Every other reference was drawn
+/// by `tools/mali/drm_shim_ref.sh ... --uniform-values` with its members
+/// set and needs no entry ([`differences`]). A reference's files do not say
+/// which it is: add one here only when it is drawn without the values, and
+/// take it out in the commit that redraws it with them.
+pub const DRAWN_WITHOUT_MEMBERS: &[&str] = &[
+    "deqp_fsunif2_random_13",
+    "deqp_fsunif3_random_62",
+    "deqp_fsunif3_random_9",
+    "deqp_fsunif3_random_93",
+    "deqp_fsunires_struct_sampler_array",
+    "deqp_intval_uniapi_mixm16",
+    "deqp_intval_uniapi_mixm16odd",
+    "deqp_intval_uniapi_mixvec",
+    "deqp_intval_uniapi_texmixed",
+    "deqp_intvalvs_rnd82",
+    "deqp_ivtex_rand21",
+    "deqp_ivtex_rand24",
+    "deqp_ivtex_rand25",
+    "deqp_ivtex_rand29",
+    "deqp_ivtex_rand6",
+    "deqp_ivtex_rand79",
+    "deqp_ivtex_rand82",
+    "deqp_ivtex_rand94",
+    "deqp_newtext_texlanes_struct_sampler_nested",
+    "deqp_newtext_values_random79",
+    "deqp_snir_optvu_rnd37",
+    "deqp_snir_sampar_after",
+    "deqp_snir_sampar_arrval",
+    "deqp_snir_sampar_nested",
+    "deqp_snir_sampar_nestedtrim",
+    "deqp_snir_sampar_structval",
+    "deqp_snir_sampar_unusedval",
+    "deqp_snir_smpstruct_rnd37",
+    "deqp_snir_smpstruct_rnd51",
+    "deqp_snir_smpstruct_rnd82",
+    "deqp_snir_smpstruct_struct_sampler_array_frag",
+    "deqp_snir_smpstruct_struct_sampler_frag",
+    "deqp_snir_ubo_r21",
+    "deqp_snsst_array_fs",
+    "deqp_snsst_array_vs",
+    "deqp_snsst_nested_fs",
+    "deqp_snsst_nested_vs",
+    "deqp_snsst_sampler_fs",
+    "deqp_snsst_sampler_vs",
+    "deqp_uniarray_struct",
+    "deqp_uniarray_struct_member_fs",
+    "deqp_uniarray_struct_member_vs",
+    "deqp_unifmp_struct_sampler",
+    "deqp_unitype_vsapi_struct",
+    "deqp_unitype_vsmat3_light",
+    "deqp_unitype_vsstruct_add",
+    "deqp_unitype_vsstruct_partial",
+    "deqp_unitype_vsstruct_rip",
+    "intuni_sharedint",
+    "varymerge_structsampler",
+    "vsfold_mvstruct",
+    "vsfold_xlink",
+    "xlink",
 ];
 
 /// Dwords of one element of an array row of GL type `ty` (the front end's
@@ -897,21 +903,26 @@ fn padded(words: usize) -> usize {
 /// Every difference of `pair` (built from `r`'s sources) against `r`'s
 /// expect.json, one entry each; empty when the words and facts are equal.
 pub fn differences(r: &Reference, pair: &Pair) -> Vec<String> {
-    differences_members(r, pair, STRUCT_VALUES.contains(&r.name.as_str()))
+    differences_members(r, pair, members_drawn(r))
+}
+
+/// Whether the draw of `r` set its program's struct members, if it has any
+/// ([`DRAWN_WITHOUT_MEMBERS`]).
+fn members_drawn(r: &Reference) -> bool {
+    !DRAWN_WITHOUT_MEMBERS.contains(&r.name.as_str())
 }
 
 /// [`differences`] of a reference whose draw is known by other means than
-/// [`STRUCT_VALUES`]: `members_set` says that gl_ref.py set its struct
-/// members (a draw with `--uniform-values` since gl_ref.py could, as
-/// tools/mali/corpus_diff.py makes every reference).
+/// its name ([`DRAWN_WITHOUT_MEMBERS`]): `members_set` says that gl_ref.py
+/// set its struct members (a draw with `--uniform-values` since gl_ref.py
+/// could, as tools/mali/corpus_diff.py makes every reference).
 pub fn differences_members(r: &Reference, pair: &Pair, members_set: bool) -> Vec<String> {
     let mut d = Vec::new();
     let names: Vec<String> = uniform_leaves(&r.vs, &r.fs).into_iter().map(|l| l.0).collect();
     /* a reference with a struct-member uniform row is compared with
-     * gl_ref.py's member values when `members_set` ([`differences`]: when
-     * it is in [`STRUCT_VALUES`]), else
-     * against every uniform 0 (drawn before gl_ref.py set members:
-     * deqp_unitype_vsstruct_*); so is one loaded with
+     * gl_ref.py's member values when `members_set` ([`differences`]: unless
+     * it is in [`DRAWN_WITHOUT_MEMBERS`]), else against every uniform 0; so
+     * is one loaded with
      * [`Reference::load_unset`] (`uniform_values` false) */
     let blocks = block_names(&r.vs, &r.fs);
     let size = draw_size(&r.json);
@@ -984,7 +995,7 @@ pub fn differences_members(r: &Reference, pair: &Pair, members_set: bool) -> Vec
 /// words are pinned where a test lists them (`CapEdit`, for example
 /// `tests/mali_fs_lone16_phi.rs`); [`assert_capped`] pins their number.
 pub fn differences_but_cap(r: &Reference, pair: &Pair) -> Vec<String> {
-    differences_members_but_cap(r, pair, STRUCT_VALUES.contains(&r.name.as_str()))
+    differences_members_but_cap(r, pair, members_drawn(r))
 }
 
 /// [`differences_but_cap`] with [`differences_members`]'s `members_set`.

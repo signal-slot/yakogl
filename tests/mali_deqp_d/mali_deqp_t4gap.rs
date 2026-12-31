@@ -68,7 +68,7 @@ fn reference(name: &str) -> mali_ref::Reference {
 fn differences(name: &str) -> Result<Vec<String>, String> {
     let r = reference(name);
     let pair = mali_ref::compile_pair(&r.vs, &r.fs)?;
-    Ok(mali_ref::differences_members(&r, &pair, false))
+    Ok(mali_ref::differences(&r, &pair))
 }
 
 fn assert_matches(name: &str) {

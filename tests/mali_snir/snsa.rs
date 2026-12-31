@@ -18,8 +18,7 @@
 //!
 //! The product (the GL core's compile and link) gives Mesa's words for all
 //! eight too, the FAU words included, with their struct members set as
-//! gl_ref.py sets them (tests/mali_ref `STRUCT_VALUES` does not list
-//! these, so the product is compared with `members_set` here). The old
+//! gl_ref.py sets them. The old
 //! walk's gaps the table named before (a gl_FragColor lane, and for
 //! `samparr_frag` a mediump fragment shader uniform other than a float or a
 //! vector) are not reached: the product takes the path's program.

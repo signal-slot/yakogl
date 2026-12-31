@@ -44,67 +44,57 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 use crate::mali_ref;
 
-/// `name` compiles and is byte-equal to its reference in every region, its
-/// struct members compared with gl_ref.py's values (the references are
-/// drawn with every struct member set, `tools/mali/README-deqp_ref.md`).
-fn assert_matches(name: &str) {
-    let r = mali_ref::Reference::load(name);
-    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
-    let d = mali_ref::differences_members(&r, &pair, true);
-    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
-}
-
 /// A `float` and a `vec4` member; the varying the link folds to 1.0. The
 /// `vec4`'s pairs fall in two conversions each (`MKVEC.v2i16`).
 #[test]
 fn basic_struct_float_vec4_fragment() {
-    assert_matches("deqp_cf1_uapi_basic_struct_float_vec4_fragment");
+    mali_ref::assert_matches("deqp_cf1_uapi_basic_struct_float_vec4_fragment");
 }
 
 /// The same checks in both stages: the select of the varying's lane.
 #[test]
 fn basic_struct_float_vec4_both() {
-    assert_matches("deqp_cf1_uapi_basic_struct_float_vec4_both");
+    mali_ref::assert_matches("deqp_cf1_uapi_basic_struct_float_vec4_both");
 }
 
 /// A `mat4` and a `mat2` member, every column an aligned pair of words.
 #[test]
 fn basic_struct_mat4_mat2_fragment() {
-    assert_matches("deqp_cf1_uapi_basic_struct_mat4_mat2_fragment");
+    mali_ref::assert_matches("deqp_cf1_uapi_basic_struct_mat4_mat2_fragment");
 }
 
 /// The same checks in both stages.
 #[test]
 fn basic_struct_mat4_mat2_both() {
-    assert_matches("deqp_cf1_uapi_basic_struct_mat4_mat2_both");
+    mali_ref::assert_matches("deqp_cf1_uapi_basic_struct_mat4_mat2_both");
 }
 
 /// Three structs of a `float` and a `vec4`: six links.
 #[test]
 fn struct_in_array_float_vec4_fragment() {
-    assert_matches("deqp_cf1_uapi_struct_in_array_float_vec4_fragment");
+    mali_ref::assert_matches("deqp_cf1_uapi_struct_in_array_float_vec4_fragment");
 }
 
 /// Three structs of a `mat4` and a `mat2`: six links.
 #[test]
 fn struct_in_array_mat4_mat2_fragment() {
-    assert_matches("deqp_cf1_uapi_struct_in_array_mat4_mat2_fragment");
+    mali_ref::assert_matches("deqp_cf1_uapi_struct_in_array_mat4_mat2_fragment");
 }
 
 /// The same checks in both stages.
 #[test]
 fn struct_in_array_mat4_mat2_both() {
-    assert_matches("deqp_cf1_uapi_struct_in_array_mat4_mat2_both");
+    mali_ref::assert_matches("deqp_cf1_uapi_struct_in_array_mat4_mat2_both");
 }
 
 /// Nested structs' `float` and `vec4` members, arrays of them included.
 #[test]
 fn nested_structs_arrays_float_vec4_fragment() {
-    assert_matches("deqp_cf1_uapi_nested_structs_arrays_float_vec4_fragment");
+    mali_ref::assert_matches("deqp_cf1_uapi_nested_structs_arrays_float_vec4_fragment");
 }
 
 /// A `float`, a `vec4` and an array of three of each: eight links.
 #[test]
 fn array_in_struct_float_vec4_fragment() {
-    assert_matches("deqp_cf1_uapi_array_in_struct_float_vec4_fragment");
+    mali_ref::assert_matches("deqp_cf1_uapi_array_in_struct_float_vec4_fragment");
 }

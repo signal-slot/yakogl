@@ -94,17 +94,6 @@ fn lowered() -> Vec<&'static str> {
     [LOWERED, snir].concat()
 }
 
-/// [`mali_ref::outcome`], and for `tv_rnd_cube_mixed`, whose draw set its
-/// struct members (`--uniform-values`) and which is not in
-/// `mali_ref::STRUCT_VALUES`, compared with the members' values.
-fn outcome(name: &str) -> mali_ref::Outcome {
-    if name != "deqp_texmiscres_tv_rnd_cube_mixed" {
-        return mali_ref::outcome(name);
-    }
-    let r = mali_ref::Reference::load(name);
-    mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members_but_cap(&r, &pair, true))
-}
-
 /// The references whose vertex shader a lowering step made byte-equal while
 /// the pair is still refused by its fragment shader: their
 /// `vs.position` and `vs.varying` regions are compared with the vertex
@@ -311,7 +300,7 @@ fn tv_rnd_cube_ivec2() {
 )]
 fn tv_rnd_cube_mixed() {
     let name = "deqp_texmiscres_tv_rnd_cube_mixed";
-    let d = outcome(name).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
+    let d = mali_ref::outcome(name).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
     assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
 }
 
@@ -429,7 +418,7 @@ fn contract() {
     let cube = ["tv_rnd_cube_ivec2", "tv_rnd_cube_mixed"];
     let es2_words = |n: &&str| cfg!(feature = "report-es2") && cube.contains(n);
     let (es2_differs, lowered): (Vec<&str>, Vec<&str>) = lowered().into_iter().partition(es2_words);
-    mali_ref::assert_contract_with("deqp_texmiscres_", &lowered, &[DIFFERS, &es2_differs].concat(), outcome);
+    mali_ref::assert_contract_with("deqp_texmiscres_", &lowered, &[DIFFERS, &es2_differs].concat(), mali_ref::outcome);
 }
 
 /* ---- fix-tex-bias: the references `tools/mali/testdata/deqp_texbias_*` ---- */
