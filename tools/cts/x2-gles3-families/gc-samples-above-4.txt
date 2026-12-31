@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-samples-above-4: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the b47e7498 slice (Armadillo-X2, same SoC and GPU as the Verdin).
+# Cause: each case asks for a sample count the GC7000UL back end does not offer. src/vivante/backend.rs has max_samples 4 (with msaa-fbo), so GL_MAX_SAMPLES answers 4 and glGetInternalformativ(GL_SAMPLES) lists 4 alone for a format that can be multisampled (src/gl/msaa.rs internalformat_sample_counts). multisample.fbo_8_samples.* and fbo.msaa.8_samples.* ask for 8. ES 3.0 requires GL_MAX_SAMPLES of at least 4, so 8 is optional.
+# fbo.msaa.2_samples.rgba16f: dEQP asks whether 2 is a listed count, because its minimum count for RGBA16F is 0 (es3fFboTestCase.cpp checkSampleCount). A 2-sample request is valid and is stored as 4 (ES 3.0 4.4.2 allows more samples than asked); 2 is not a listed count. The same check is explained for the V3D in docs/notes/v3d-msaa-es3.md section 9.
+# NotSupported, allowed by ES 3.0; no fix. The float cases of fbo.msaa that say 'Format not supported' are gc-color-buffer-float-absent.
+# issue: #24
+# No @commit scope: the limit holds at every commit of an image with msaa-fbo, and the rules match on case glob and message, so a Fail of the same case stays unclassified.
+dEQP-GLES3.functional.multisample.fbo_8_samples.*	^Maximum sample count returned by glGetInternalformativ\(\) for GL_RGBA8 is only 4$
+dEQP-GLES3.functional.fbo.msaa.8_samples.*	^Sample count not supported$
+dEQP-GLES3.functional.fbo.msaa.2_samples.rgba16f	^Sample count not supported$
