@@ -8,6 +8,7 @@
 /* the scope this code had in the one file: the parent's imports and items */
 use super::super::nir_builder::{channel, vec};
 use super::int_bool::{self, is_konst};
+use super::minmax::Forms;
 use super::*;
 
 /// The built-ins whose front-end expansion is one opcode, the opcode of
@@ -210,8 +211,7 @@ pub(super) fn calls<'a>(
             _ => builtins::Of::Int,
         };
         let none = builtins::Of::Float;
-        let mut plan_args =
-            [builtins::Arg { width: 0, of: none, konst: None, bits: None, product: false, minmax: false }; 4];
+        let mut plan_args = [builtins::Arg { width: 0, of: none, konst: None, product: false }; 4];
         let mut widths = [0u8; 4];
         for (k, a) in srcs.iter().enumerate() {
             let lanes = &a.swizzle[..usize::from(gw.clamp(1, 4))];
@@ -220,10 +220,6 @@ pub(super) fn calls<'a>(
                 || (one
                     && ((is_const(a.val) && builtins::takes_float(name)) || m.splat_of(a.val) == Some(Splat::Scalar)));
             let w = if scalar { 1 } else { gw };
-            let bits = match m.def(a.val) {
-                Some(&Op::ConstI32(b)) => Some(a.swizzle.map(|c| b[c as usize & 3] as u32)),
-                _ => None,
-            };
             let konst = match m.def(a.val) {
                 Some(&Op::ConstF32(bits)) => {
                     let mut f = [0f32; 4];
@@ -234,13 +230,11 @@ pub(super) fn calls<'a>(
                 }
                 _ => None,
             };
-            let (product, minmax) = match m.def(a.val) {
-                Some(&Op::Alu(AluOp::Fmul, _)) => (m.origin_of(a.val) == Some(Origin::Plain), false),
-                Some(&Op::Alu(AluOp::Fmin | AluOp::Fmax, _)) => (false, true),
-                Some(&Op::Alu(a, _)) if int_bool::int_minmax(a) => (false, true),
-                _ => (false, false),
+            let product = match m.def(a.val) {
+                Some(&Op::Alu(AluOp::Fmul, _)) => m.origin_of(a.val) == Some(Origin::Plain),
+                _ => false,
             };
-            plan_args[k] = builtins::Arg { width: w, of: of(a.val), konst, bits, product, minmax };
+            plan_args[k] = builtins::Arg { width: w, of: of(a.val), konst, product };
             widths[k] = w;
         }
         /* read by a GLSL product of a constant (`c * normalize(x)`) */
@@ -487,15 +481,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             self.own_arguments(c)?;
         }
         let mark = self.mark(self.b.cursor);
-        /* a lowered call's clamp reads its bounds through `f2fmp`, which
-         * GLSL's saturate rule does not see (precision.rs) */
-        let body =
-            match c.body {
-                Body::Clamp(
-                    builtins::clamp::Kind::Sat | builtins::clamp::Kind::SatMin | builtins::clamp::Kind::SatMax,
-                ) if self.medium(ValueId(c.r)) => Body::Clamp(builtins::clamp::Kind::MinMax),
-                b => b,
-            };
+        /* what GLSL's passes leave of a clamp (minmax.rs) */
+        let body = match (c.body, self.forms.get(c.r as usize)) {
+            (Body::Clamp(k), Some(Forms::Two(max, min))) => Body::Clamp(k.of(max, min)),
+            (b, _) => b,
+        };
         let mut site = CallSite { t: self, c, mark };
         let v = builtins::build(&mut site, body, c.width)?;
         let mark = site.mark;
@@ -883,6 +873,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         tree[..n].sort_unstable();
         for &w in &tree[..n] {
             let i = w as usize;
+            /* an operand GLSL dropped (minmax.rs) */
+            if self.forms.get(i) == Some(Forms::Gone) {
+                continue;
+            }
             let was = self.chain[i];
             /* a matrix product, flattened ahead of the statement
              * ([`Tx::held_products`]): each copy of the argument reads the

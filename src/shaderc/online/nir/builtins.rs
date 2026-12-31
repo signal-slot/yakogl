@@ -252,13 +252,8 @@ pub(super) struct Arg {
     pub of: Of,
     /// Its value, lane by lane over `width`, when it is a constant.
     pub konst: Option<[f32; 4]>,
-    /// The bits of its value, lane by lane over `width`, when it is an int
-    /// or uint constant.
-    pub bits: Option<[u32; 4]>,
     /// Its expression is a GLSL multiplication (`a * b`).
     pub product: bool,
-    /// Its expression is a GLSL `min` or `max`.
-    pub minmax: bool,
 }
 
 /// A value of the body: its source and its width (1 for a float, which an

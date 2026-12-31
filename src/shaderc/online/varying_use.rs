@@ -118,6 +118,7 @@ pub fn scan<'a>(
         cur: 0,
         funcs: AVec::new(),
         bounded: AVec::new(),
+        flows: AVec::new(),
         start: &[],
         items: &[],
         made: None,
@@ -274,6 +275,9 @@ struct Scan<'x, 'a> {
     funcs: AVec<'a, (DeclId, u32)>,
     /// The constant bounds of the stage's max and min calls.
     bounded: AVec<'a, Bounded>,
+    /// The variables whose value is another's or a min's or max's, whole
+    /// ([`Scan::whole`]): it, and what it is.
+    flows: AVec<'a, (u32, u32)>,
     /// The statements of each block, in order: `items[start[b]..start[b + 1]]`.
     start: &'a [u32],
     items: &'a [u32],
@@ -587,8 +591,10 @@ impl<'x, 'a> Scan<'x, 'a> {
     fn local(&mut self, d: DeclId) -> S<()> {
         let Decl::Var { storage, name, init, .. } = *self.ast.decl(d) else { return Ok(()) };
         let m = self.mark();
+        let mut from = None;
         if let Some(e) = init {
             self.expr(e)?;
+            from = self.whole(e);
         }
         let konst = init.filter(|_| storage == StorageQualifier::Const);
         let medium = self.precs.decl(d) == Prec::Medium;
@@ -600,6 +606,7 @@ impl<'x, 'a> Scan<'x, 'a> {
             self.stmt(Op::Assign(t), m)?;
             self.push(t)?;
             self.stmt(Op::Assign(v), m)?;
+            self.flow(v, from)?;
         }
         self.scope.push(self.a, (name, v))?;
         Ok(())
@@ -674,7 +681,7 @@ impl<'x, 'a> Scan<'x, 'a> {
                 self.expr(y)
             }
             Expr::ArrayCtor { args, .. } => self.filled(&self.ast.expr_ids[args.indices()], false),
-            Expr::Call { name, args } => self.call(name, &self.ast.expr_ids[args.indices()]),
+            Expr::Call { name, args } => self.call(e, name, &self.ast.expr_ids[args.indices()]),
         }
     }
 
@@ -700,6 +707,9 @@ impl<'x, 'a> Scan<'x, 'a> {
         let target = self.lvalue(l)?;
         let mr = self.mark();
         self.expr(r)?;
+        if op.is_none() && matches!(self.ast.expr(l), Expr::Ident(_)) {
+            self.flow(target, self.whole(r))?;
+        }
         if op.is_some() {
             /* `l = l op r` */
             self.push(target)?;
@@ -809,7 +819,7 @@ impl<'x, 'a> Scan<'x, 'a> {
         self.push(tmp)
     }
 
-    fn call(&mut self, name: &'a str, ids: &'a [ExprId]) -> S<()> {
+    fn call(&mut self, e: ExprId, name: &'a str, ids: &'a [ExprId]) -> S<()> {
         let is_struct = self.ast.decls.iter().any(|d| matches!(*d, Decl::Struct { name: n, .. } if n == name));
         if is_struct {
             return self.filled(ids, false);
@@ -832,7 +842,7 @@ impl<'x, 'a> Scan<'x, 'a> {
             };
             return self.user_call(f, ids);
         }
-        self.builtin(name, ids)
+        self.builtin(e, name, ids)
     }
 
     /// A constructor that is not a constant (`ast_function_expression::hir`,
@@ -960,18 +970,44 @@ impl<'x, 'a> Scan<'x, 'a> {
 
     /// A built-in's call that is not a constant: its inlined body assigns
     /// `<name>_retval` from the arguments.
-    fn builtin(&mut self, name: &'a str, ids: &'a [ExprId]) -> S<()> {
+    fn builtin(&mut self, e: ExprId, name: &'a str, ids: &'a [ExprId]) -> S<()> {
         if matches!(name, "modf" | "frexp" | "uaddCarry" | "usubBorrow" | "umulExtended" | "imulExtended") {
             return refuse("a call of a built-in with an out parameter");
         }
         let m = self.mark();
+        let t = self.temp()?;
         for &x in ids {
             self.expr(x)?;
+            if MINMAX.contains(&name) {
+                self.flow(t, self.whole(x))?;
+            }
         }
-        let t = self.temp()?;
         self.stmt(Op::Assign(t), m)?;
-        self.bounds(name, ids, t)?;
+        /* a lowered call reads its constants through a conversion: no
+         * constants to `do_minmax_prune` */
+        if self.precs.mesa_instr(e) != Prec::Medium {
+            self.bounds(name, ids, t)?;
+        }
         self.push(t)
+    }
+
+    /// The variable `e`'s value is, whole, `e` made just now: a variable's
+    /// read, or the result of a min, max or clamp. None for any other
+    /// expression, which ends a tree of mins and maxes.
+    fn whole(&self, e: ExprId) -> Option<u32> {
+        match *self.ast.expr(e) {
+            _ if self.precs.folds(e) => None,
+            Expr::Ident(_) => self.pending.as_slice().last().copied(),
+            Expr::Call { name, .. } if MINMAX.contains(&name) => self.pending.as_slice().last().copied(),
+            _ => None,
+        }
+    }
+
+    fn flow(&mut self, to: u32, from: Option<u32>) -> S<()> {
+        if let Some(from) = from {
+            self.flows.push(self.a, (to, from))?;
+        }
+        Ok(())
     }
 
     /// Records the constant bounds of the min, max or clamp call whose
@@ -998,7 +1034,7 @@ impl<'x, 'a> Scan<'x, 'a> {
         }
         /* a clamp's own bounds */
         if let [Some(lo), Some(hi)] = pair {
-            if !ascending(lo, hi) && self.reaches(args, |v| self.vars[v as usize].kind == Kind::Varying)? {
+            if !below(lo, hi) && self.reaches(args, |v| self.vars[v as usize].kind == Kind::Varying)? {
                 return refuse(CROSSING);
             }
         }
@@ -1033,28 +1069,31 @@ impl<'x, 'a> Scan<'x, 'a> {
         Ok(false)
     }
 
-    /// `do_minmax_prune` (opt_minmax.cpp:330-430) drops an operand of a min
+    /// `do_minmax_prune` (opt_minmax.cpp:356-487) drops an operand of a min
     /// whose lower limit is at or above the other operand's (or an
     /// enclosing min's) upper one, and of a max the other way round; a
     /// lower limit comes from a max's constant and an upper one from a
     /// min's. It sees the trees `do_tree_grafting` made, which join a min
     /// and a max of different statements (`float t = max(v.x, 2.0); ...
     /// min(t, 1.0)` drops `v`, drawn on the drm-shim). Refused: a max and a
-    /// min whose constants do not ascend in every component, one reading
-    /// the other's result (through any assignment) and the inner one
-    /// reading a varying.
+    /// min, one in the other's tree, with no component of the lower
+    /// constant below the upper one's, and the inner one reading a varying.
+    /// Another operation between the two (`min(max(v.x, 2.0) * k, 1.0)`)
+    /// ends the tree ([`Scan::whole`]). Not seen: a varying dropped beside
+    /// them (`max(max(v, 3.0), min(w, 2.0))` drops `w`), which keeps its
+    /// place in the link though nothing reads it.
     fn crossing(&self) -> S<()> {
         let all = self.bounded.as_slice();
         for m in all.iter().filter(|b| b.max) {
             for n in all.iter().filter(|b| !b.max && b.ret != m.ret) {
-                if ascending(m.bound, n.bound) {
+                if below(m.bound, n.bound) {
                     continue;
                 }
                 let varying = |v: u32| self.vars[v as usize].kind == Kind::Varying;
                 /* the max inside the min, or the min inside the max */
-                let inner = if self.reaches(n.args, |v| v == m.ret)? {
+                let inner = if self.inside(m.ret, n.ret)? {
                     m
-                } else if self.reaches(m.args, |v| v == n.ret)? {
+                } else if self.inside(n.ret, m.ret)? {
                     n
                 } else {
                     continue;
@@ -1065,6 +1104,24 @@ impl<'x, 'a> Scan<'x, 'a> {
             }
         }
         Ok(())
+    }
+
+    /// `x`'s value is in `y`'s, by [`Scan::flows`].
+    fn inside(&self, x: u32, y: u32) -> S<bool> {
+        let holds = self.a.alloc_filled(self.vars.len(), false)?;
+        holds[x as usize] = true;
+        loop {
+            let mut more = false;
+            for &(to, from) in self.flows.as_slice() {
+                if holds[from as usize] && !holds[to as usize] {
+                    holds[to as usize] = true;
+                    more = true;
+                }
+            }
+            if !more {
+                return Ok(holds[y as usize]);
+            }
+        }
     }
 
     /* ---- the passes ---------------------------------------------------- */
@@ -1622,6 +1679,9 @@ struct Bounded {
     args: (u32, u32),
 }
 
+/// The built-ins whose result is a tree of mins and maxes.
+const MINMAX: &[&str] = &["min", "max", "clamp"];
+
 const CROSSING: &str = "a max's constant at or above a min's it reaches (GLSL's do_minmax_prune may drop an operand)";
 
 /// One component of a constant.
@@ -1823,9 +1883,10 @@ fn binary(op: BinOp, x: Val, y: Val) -> S<Val> {
     Ok(out)
 }
 
-/// Every component of `lo` below `hi`'s (a scalar against each).
-fn ascending(lo: Val, hi: Val) -> bool {
-    (0..usize::from(lo.n.max(hi.n))).all(|k| match (lo.lane(k), hi.lane(k)) {
+/// A component of `lo` is below `hi`'s (a scalar against each): then
+/// neither makes the other's operand redundant.
+fn below(lo: Val, hi: Val) -> bool {
+    (0..usize::from(lo.n.max(hi.n))).any(|k| match (lo.lane(k), hi.lane(k)) {
         (L::F(a), L::F(b)) => a < b,
         (L::I(a), L::I(b)) => a < b,
         (L::U(a), L::U(b)) => a < b,

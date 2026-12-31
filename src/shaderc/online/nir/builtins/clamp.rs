@@ -14,104 +14,100 @@ use super::{gen, op, Arg, NirOp, Of, PassError, Site, Val, MINMAX, NO_OVERLOAD};
 
 pub(super) const NAME: &str = "clamp";
 
-/// Which of its two bodies.
+/// What is made of a `min` or `max`'s two operands.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(in super::super) enum Kind {
-    /// `clamp(x, 0.0, 1.0)`: a saturate after `do_algebraic`.
-    Sat,
-    /// `clamp(x, 0.0, b)`, `b` a constant below 1.0 in every lane:
-    /// `sat(min(x, b))` (opt_algebraic.cpp:331-335).
-    SatMin,
-    /// `clamp(x, b, 1.0)`, `b` a constant above 0.0 in every lane:
-    /// `sat(max(x, b))` (:349-353).
-    SatMax,
-    /// Other bounds, constants or not: `min(max(x, minVal), maxVal)`.
-    MinMax,
-    /// The same of ints or uints (ES 3.00); no saturate.
-    Ints { signed: bool },
+pub(in super::super) enum Keep {
+    /// The operation.
+    Both,
+    /// The operation with its operands the other way round.
+    Swapped,
+    /// This operand alone.
+    Operand(u8),
+}
+
+/// What GLSL's passes leave of a `min` or `max` (from_ir/minmax.rs).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(in super::super) struct Form {
+    pub keep: Keep,
+    /// A saturate of that.
+    pub sat: bool,
+}
+
+impl Form {
+    /// The operation as the source has it.
+    pub const MADE: Form = Form { keep: Keep::Both, sat: false };
+}
+
+/// Which body: the operations' type, and what is left of the two.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(in super::super) struct Kind {
+    max_op: NirOp,
+    min_op: NirOp,
+    ctrl: u8,
+    max: Form,
+    min: Form,
+}
+
+impl Kind {
+    fn new(max_op: NirOp, min_op: NirOp, ctrl: u8) -> Kind {
+        Kind { max_op, min_op, ctrl, max: Form::MADE, min: Form::MADE }
+    }
+
+    /// The body with this left of its `max` and its `min`.
+    pub(in super::super) fn of(self, max: Form, min: Form) -> Kind {
+        Kind { max, min, ..self }
+    }
 }
 
 /// The body of a call of `width` lanes with `args`, or the refusal's text.
 pub(super) fn plan(width: u8, args: &[Arg], _scaled: bool) -> Result<Kind, &'static str> {
     match args {
-        [x, lo, hi] if x.width == width && gen(lo, width) && hi.width == lo.width => {
-            if x.minmax {
-                return Err("a call to clamp of a min or max (GLSL's do_minmax_prune and do_rebalance_tree)");
-            }
-            if x.of != Of::Float {
-                let signed = x.of == Of::Int;
-                /* two constants meet in do_minmax_prune, which keeps the
-                 * tree where the low one is below the high one in every
-                 * lane (opt_minmax.cpp:401-426) */
-                if let (Some(l), Some(h)) = (lo.bits, hi.bits) {
-                    let n = usize::from(lo.width);
-                    let below = |(&l, &h): (&u32, &u32)| if signed { (l as i32) < h as i32 } else { l < h };
-                    if !l[..n].iter().zip(&h[..n]).all(below) {
-                        return Err("a call to clamp of ints whose constant bounds are not in order \
-                                    (GLSL's do_minmax_prune drops an operand)");
-                    }
-                }
-                return Ok(Kind::Ints { signed });
-            }
-            let all = |a: &Arg, v: f32| a.konst.is_some_and(|k| k[..a.width as usize].iter().all(|&c| c == v));
-            let n = usize::from(lo.width);
-            if let (Some(l), Some(h)) = (lo.konst, hi.konst) {
-                /* do_minmax_prune drops the `max` where the low bound is
-                 * below the high one in no lane (opt_minmax.cpp:341-346) */
-                if !l[..n].iter().zip(&h[..n]).any(|(l, h)| l < h) {
-                    return Err("a call to clamp whose constant bounds are not in order (GLSL's do_minmax_prune \
-                                drops an operand)");
-                }
-            }
-            let every = |a: &Arg, f: fn(f32) -> bool| a.konst.is_some_and(|k| k[..n].iter().all(|&c| f(c)));
-            /* is_zero and is_one compare as floats: -0.0 is zero */
-            Ok(match (all(lo, 0.0), all(hi, 1.0)) {
-                (true, true) => Kind::Sat,
-                (true, false) if every(hi, |c| c < 1.0) => Kind::SatMin,
-                (false, true) if every(lo, |c| c > 0.0) => Kind::SatMax,
-                _ => Kind::MinMax,
-            })
-        }
+        [x, lo, hi] if x.width == width && gen(lo, width) && hi.width == lo.width => Ok(match x.of {
+            Of::Float => Kind::new(NirOp::Fmax, NirOp::Fmin, MINMAX),
+            /* ES 3.00 */
+            Of::Int => Kind::new(NirOp::Imax, NirOp::Imin, 0),
+            _ => Kind::new(NirOp::Umax, NirOp::Umin, 0),
+        }),
         _ => Err(NO_OVERLOAD),
     }
 }
 
 /// How many times the body reads parameter `k`.
-pub(super) fn reads(kind: Kind, k: usize) -> u8 {
-    match (kind, k) {
-        (Kind::Sat, 1 | 2) | (Kind::SatMin, 1) | (Kind::SatMax, 2) => 0,
-        _ => 1,
+pub(super) fn reads(_kind: Kind, _k: usize) -> u8 {
+    1
+}
+
+/// The operation `o` with `form` left of it, over what `operand` makes.
+fn left<S: Site>(
+    s: &mut S,
+    o: NirOp,
+    ctrl: u8,
+    form: Form,
+    mut operand: impl FnMut(&mut S, u8) -> Result<Val, PassError>,
+) -> Result<Val, PassError> {
+    let v = match form.keep {
+        Keep::Operand(k) => operand(s, k)?,
+        k => {
+            let first = u8::from(k == Keep::Swapped);
+            let (a, b) = (operand(s, first)?, operand(s, 1 - first)?);
+            op(s, o, ctrl, &[a, b])?
+        }
+    };
+    if form.sat {
+        op(s, NirOp::Fsat, ctrl, &[v])
+    } else {
+        Ok(v)
     }
 }
 
 /// Build the body at `s`: the call's value.
 pub(super) fn build<S: Site>(s: &mut S, kind: Kind, _width: u8) -> Result<Val, PassError> {
     s.expression();
-    match kind {
-        Kind::Sat => {
-            let x = s.param(0)?;
-            op(s, NirOp::Fsat, MINMAX, &[x])
-        }
-        Kind::SatMin | Kind::SatMax => {
-            let (o, k) = if kind == Kind::SatMin { (NirOp::Fmin, 2) } else { (NirOp::Fmax, 1) };
-            let (x, bound) = (s.param(0)?, s.param(k)?);
-            let m = op(s, o, MINMAX, &[x, bound])?;
-            op(s, NirOp::Fsat, MINMAX, &[m])
-        }
-        Kind::MinMax => {
-            let (x, lo) = (s.param(0)?, s.param(1)?);
-            let m = op(s, NirOp::Fmax, MINMAX, &[x, lo])?;
-            let hi = s.param(2)?;
-            op(s, NirOp::Fmin, MINMAX, &[m, hi])
-        }
-        Kind::Ints { signed } => {
-            let (max, min) = if signed { (NirOp::Imax, NirOp::Imin) } else { (NirOp::Umax, NirOp::Umin) };
-            let (x, lo) = (s.param(0)?, s.param(1)?);
-            let m = op(s, max, 0, &[x, lo])?;
-            let hi = s.param(2)?;
-            op(s, min, 0, &[m, hi])
-        }
-    }
+    let Kind { max_op, min_op, ctrl, max, min } = kind;
+    left(s, min_op, ctrl, min, |s, k| match k {
+        0 => left(s, max_op, ctrl, max, |s, k| s.param(usize::from(k))),
+        _ => s.param(2),
+    })
 }
 
 #[cfg(test)]
@@ -119,14 +115,9 @@ mod tests {
     use super::super::super::from_ir_tests::{refused, vs};
     use crate::shaderc::SHC_STAGE_VERTEX;
 
-    /// The overloads and arguments refused by name.
+    /// Bounds that leave a constant alone, in a product (from_ir/minmax.rs).
     #[test]
-    fn shapes_outside_the_rules_are_refused_by_name() {
-        refused(SHC_STAGE_VERTEX, &vs("gl_Position = clamp(max(a, u), 0.0, 1.0);"), "a call to clamp of a min or max");
-        refused(
-            SHC_STAGE_VERTEX,
-            &vs("gl_Position = clamp(a, 2.0, 0.0);"),
-            "a call to clamp whose constant bounds are not in order",
-        );
+    fn bounds_out_of_order_are_refused_by_name() {
+        refused(SHC_STAGE_VERTEX, &vs("gl_Position = u * clamp(a, 2.0, 0.0);"), "leaves a constant");
     }
 }

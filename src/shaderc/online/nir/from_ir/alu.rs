@@ -5,8 +5,10 @@
 //! the `nir_op` of glsl_to_nir's case, its operands in glsl_to_nir's
 //! order.
 
+use super::super::builtins::clamp::{Form, Keep};
 use super::glsl_ir::through;
 use super::int_bool;
+use super::minmax::Forms;
 /* the scope this code had in the one file: the parent's imports and items */
 use super::*;
 
@@ -23,6 +25,10 @@ fn src_width(a: AluOp, comps: u8) -> u8 {
 impl<'a> Tx<'_, '_, '_, 'a> {
     pub(super) fn instr(&mut self, v: ValueId) -> Result<(), PassError> {
         let i = v.0 as usize;
+        /* an operand GLSL dropped (minmax.rs) */
+        if self.forms.get(i) == Some(Forms::Gone) {
+            return Ok(());
+        }
         /* a constructor's earlier lanes, made after its arguments'
          * statements ([`ctors`]) */
         if matches!(self.m.def(v), Some(Op::StoreLocal { .. })) {
@@ -186,7 +192,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             /* at its first use */
             Op::ConstF32(_) | Op::ConstI32(_) | Op::ConstBool(_) => {}
             Op::Alu(a, s) => {
-                if self.chain[i] == Chain::Inner || self.absorbed[i] || self.sat.get(i) == Some(Sat::Inner) {
+                if self.chain[i] == Chain::Inner || self.absorbed[i] {
                     return Ok(());
                 }
                 /* a vector's lane written at a run-time index (lanes.rs) */
@@ -209,7 +215,37 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                  * is a statement here (call.rs
                  * `arguments_of_a_later_block`), and so are its operands */
                 let ahead = call.is_none() && self.ahead.contains(&v.0);
-                if ahead || call.is_some_and(|c| c.body == builtins::Body::Opcode) {
+                let opcode = ahead || call.is_some_and(|c| c.body == builtins::Body::Opcode);
+                /* a min or max whose one operand GLSL keeps (minmax.rs) */
+                if let Some(Forms::One(Form { keep: Keep::Operand(k), sat: false }) | Forms::Lane { of: k, .. }) =
+                    self.forms.get(i)
+                {
+                    let (x, w) = (s[usize::from(k)], width(m, v));
+                    if opcode {
+                        self.opcode_operands(&[x])?;
+                    }
+                    let read = self.src(x, w)?;
+                    let read = self.param_src(v, x, w, read)?;
+                    /* a constant, a float or a vector of equal lanes: the
+                     * IR does not say which, and both are folded to one */
+                    let read = if w > 1 && int_bool::is_konst(m, x.val) {
+                        AluSrc::from(self.rhs(x.val, read.def, &read.swizzle[..usize::from(w)])?)
+                    } else {
+                        read
+                    };
+                    self.vals[i] = Val { def: read.def, swz: read.swizzle[..4].try_into().unwrap_or([0, 1, 2, 3]) };
+                    self.first[i] = self.first[x.val.0 as usize];
+                    /* its `<name>_retval` is assigned that operand */
+                    if matches!(self.chain[i], Chain::Kept { .. }) {
+                        let whole = (0..w).all(|l| read.swizzle[usize::from(l)] == l);
+                        let whole = whole && self.b.sh.def(read.def).comps == w;
+                        let made = if whole { read.def } else { self.swizzle(read, w)? };
+                        let made = self.kept_retval(v, made)?;
+                        self.vals[i] = Val { def: made, swz: [0, 1, 2, 3] };
+                    }
+                    return Ok(());
+                }
+                if opcode {
                     self.opcode_operands(&s[..a.arity()])?;
                 } else if let Some(c) = call {
                     let made = self.call(c)?;
@@ -403,14 +439,22 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
             _ => None,
         };
-        /* `fsat` of the inner operation's operand (glsl_to_nir.cpp
-         * :2165-2168) */
-        let sat = match self.sat.get(v.0 as usize) {
-            Some(Sat::Root(x)) => {
-                s = [x; 3];
+        /* a min or max GLSL drops an operand of, or makes a saturate of
+         * (minmax.rs): `fsat` of the operand left, or of the operation */
+        let form = match self.forms.get(v.0 as usize) {
+            Some(Forms::One(f)) => f,
+            _ => Form::MADE,
+        };
+        let one = match form.keep {
+            Keep::Operand(k) => {
+                s = [s[usize::from(k)]; 3];
                 true
             }
-            _ => false,
+            Keep::Swapped => {
+                s.swap(0, 1);
+                false
+            }
+            Keep::Both => false,
         };
         /* a conversion, any or all (int_bool.rs) */
         if let Some(d) = self.int_bool_whole(v, a, s)? {
@@ -419,7 +463,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let comps = width(m, v);
         let mut width = src_width(a, comps);
         let (op, ctrl) = match (lost, a) {
-            (_, AluOp::Fmin | AluOp::Fmax) if sat => (NirOp::Fsat, fp::PRESERVE_NAN | fp::PRESERVE_INF),
+            (_, AluOp::Fmin | AluOp::Fmax) if one => (NirOp::Fsat, fp::PRESERVE_NAN | fp::PRESERVE_INF),
             /* fast math, as fadd and fmul (glsl_to_nir.cpp:2382, :2423) */
             (Some(op), _) => (op, 0),
             (_, AluOp::Fadd) => (NirOp::Fadd, 0),
@@ -457,7 +501,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let mut srcs = [AluSrc::from(DefId::NONE); 3];
         /* the nir_op's sources: a reduction of a compare reads its two
          * operands (int_bool.rs) */
-        let n = if sat { 1 } else { usize::from(op.info().num_inputs) };
+        let n = if one { 1 } else { usize::from(op.info().num_inputs) };
         let mark = self.mark(self.b.cursor);
         let mut first = InstrId::NONE;
         /* a built-in's operation reads its parameters (precision.rs
@@ -538,7 +582,13 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         self.b.fp_math_ctrl = ctrl;
         let out = self.b.alu_comps(op, if op.info().output_size == 0 { comps } else { 0 }, &srcs[..n]);
         self.b.fp_math_ctrl = fp::FAST_MATH;
-        let out = out?;
+        let mut out = out?;
+        if form.sat && !one {
+            self.b.fp_math_ctrl = fp::PRESERVE_NAN | fp::PRESERVE_INF;
+            let sat = self.b.alu(NirOp::Fsat, &[AluSrc::from(out)]);
+            self.b.fp_math_ctrl = fp::FAST_MATH;
+            out = sat?;
+        }
         self.first[v.0 as usize] = if first.is_none() { self.made_since(mark) } else { first };
         Ok(out)
     }

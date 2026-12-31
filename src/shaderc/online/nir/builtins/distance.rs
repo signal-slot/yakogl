@@ -70,7 +70,7 @@ mod tests {
     /// is asked for all the same is refused, as a difference it would fold.
     #[test]
     fn two_constants_are_refused_and_one_is_taken() {
-        let arg = |konst| Arg { width: 2, of: Of::Float, konst, bits: None, product: false, minmax: false };
+        let arg = |konst| Arg { width: 2, of: Of::Float, konst, product: false };
         let (k, x) = (arg(Some([0.5, 1.0, 0.0, 0.0])), arg(None));
         assert_eq!(plan(1, &[k, k], false), Err(KONST_ARG));
         for args in [[k, x], [x, k], [x, x]] {
