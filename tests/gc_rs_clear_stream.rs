@@ -21,6 +21,9 @@
 //!   aligned (the depth plane of that clear stays the quad with it), a
 //!   multisampled draw (with `test-knobs`); and `gc_debug_rs_clear(false)`
 //!   gives the quad.
+//! * A depth clear value the 4x surface held follows its object into the
+//!   single-sampled one as a fill of its own, unless the draw clears that
+//!   plane whole itself (with `test-knobs`).
 //!
 //! The colour-only stream differs from the inline one of de5860b5 in four
 //! ways, all of them Mesa's: consecutive registers in one LOAD_STATE,
@@ -31,6 +34,8 @@
 //! How it runs: the real GL core and the real Vivante back end over a
 //! stand-in OSAL that keeps every submitted stream (as
 //! tests/gc_stream_divisor.rs).
+//!
+//! gate: test host-test,gpu-vivante,shaderc-online,test-knobs
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_rs_clear_stream
@@ -584,6 +589,51 @@ fn the_knob_off_gives_the_quad() {
     });
 }
 
+/// A 64x64 RGBA8 target with a D24S8 depth/stencil object, handed to the
+/// back end directly as a clear-only draw of `samples` samples: colour to
+/// blue when `colour`, depth to `depth` when there is one. The streams it
+/// submitted.
+#[cfg(feature = "test-knobs")]
+fn clear_draw(target: &OsalGpuMem, samples: u8, colour: bool, depth: Option<f32>) -> Vec<Vec<u32>> {
+    let mut d = GlesDraw::ZERO;
+    d.target_gpu = target.gpu;
+    (d.target_w, d.target_h) = (64, 64);
+    d.target_format = GLES_SURF_RGBA8888;
+    d.targets[0] = GlesDrawTarget { gpu: target.gpu, w: 64, h: 64, format: GLES_SURF_RGBA8888, out_shift: 0 };
+    d.samples = samples;
+    d.depth_id = 0x8000_0000 | (target.gpu >> 12) as u32;
+    d.stencil_id = d.depth_id;
+    (d.ds_w, d.ds_h) = (64, 64);
+    d.viewport = [0, 0, 64, 64];
+    d.depth_range = [0.0, 1.0];
+    d.color_mask = 0xf;
+    d.color_write = true;
+    d.do_clear = colour;
+    d.clear_rgba = [0.0, 0.0, 1.0, 1.0];
+    d.do_clear_depth = depth.is_some();
+    d.clear_depth = depth.unwrap_or(0.0);
+    with_platform(|p| p.kicks.clear());
+    // SAFETY: a live draw for the call.
+    assert_eq!(unsafe { gc_draw(&d) }, 0);
+    assert_eq!(gc_flush(), 0);
+    with_platform(|p| core::mem::take(&mut p.kicks))
+}
+
+/// The colour target [`clear_draw`] takes.
+#[cfg(feature = "test-knobs")]
+fn colour_target() -> OsalGpuMem {
+    let mut target = OsalGpuMem::ZERO;
+    // SAFETY: a descriptor on this stack frame.
+    assert_eq!(unsafe { p_gpu_alloc(0x4000_0000, 64 * 64 * 4, 0, &mut target) }, 0);
+    target
+}
+
+/// The values `kicks` write to `reg`, in order.
+#[cfg(feature = "test-knobs")]
+fn values_of(kicks: &[Vec<u32>], reg: u32) -> Vec<u32> {
+    kicks.iter().flat_map(|k| writes(k)).filter(|&(r, _)| r == reg).map(|(_, v)| v).collect()
+}
+
 /// A multisampled draw renders through the 4x scratch surface: its clear
 /// stays the quad. The GL core makes no 4x framebuffer yet
 /// (tests/es3_msaa_gc.rs), so the draw is handed to the back end directly;
@@ -593,41 +643,56 @@ fn the_knob_off_gives_the_quad() {
 fn a_multisampled_clear_keeps_the_quad() {
     with_backend(|| {
         gc_debug_set_msaa(1);
-        let mut target = OsalGpuMem::ZERO;
-        // SAFETY: a descriptor on this stack frame.
-        assert_eq!(unsafe { p_gpu_alloc(0x4000_0000, 64 * 64 * 4, 0, &mut target) }, 0);
-        let mut d = GlesDraw::ZERO;
-        d.target_gpu = target.gpu;
-        (d.target_w, d.target_h) = (64, 64);
-        d.target_format = GLES_SURF_RGBA8888;
-        d.targets[0] = GlesDrawTarget { gpu: target.gpu, w: 64, h: 64, format: GLES_SURF_RGBA8888, out_shift: 0 };
-        d.samples = 4;
-        d.depth_id = 0x8000_0000 | (target.gpu >> 12) as u32;
-        d.stencil_id = d.depth_id;
-        (d.ds_w, d.ds_h) = (64, 64);
-        d.viewport = [0, 0, 64, 64];
-        d.depth_range = [0.0, 1.0];
-        d.color_mask = 0xf;
-        d.color_write = true;
-        d.do_clear = true;
-        d.do_clear_depth = true;
-        d.clear_depth = 1.0;
-        with_platform(|p| p.kicks.clear());
-        // SAFETY: a live draw for the call.
-        assert_eq!(unsafe { gc_draw(&d) }, 0);
-        assert_eq!(gc_flush(), 0);
-        let kicks = with_platform(|p| core::mem::take(&mut p.kicks));
+        let target = colour_target();
+        let kicks = clear_draw(&target, 4, true, Some(0.5));
         assert_eq!(draws(&kicks), 1, "the clear quad");
-        /* the scratch surface's resolve is an RS copy, not a fill */
-        assert!(writes(&kicks.concat()).iter().all(|&(r, v)| r != GC_RS_CLEAR_CONTROL || v == 0));
+        /* the one RS kick is the scratch surface's resolve into the target:
+         * a copy, not a fill */
+        assert_eq!(kicks_of(&kicks, GC_RS_KICKER), 1);
+        assert_eq!(values_of(&kicks, GC_RS_CLEAR_CONTROL), [0]);
+        assert_eq!(values_of(&kicks, rs_pipe_dest_addr(0)), [target.gpu as u32]);
+        let scratch = values_of(&kicks, rs_pipe_source_addr(0));
+        assert_eq!(scratch.len(), 1);
+        assert_ne!(scratch[0], target.gpu as u32);
 
-        /* single-sampled, the same clear is two fills */
-        d.samples = 0;
-        // SAFETY: as above.
-        assert_eq!(unsafe { gc_draw(&d) }, 0);
-        assert_eq!(gc_flush(), 0);
-        let kicks = with_platform(|p| core::mem::take(&mut p.kicks));
+        /* single-sampled, the same clear is two fills: the colour target,
+         * then its depth surface. The 0.5 the 4x surface held is not written
+         * into the new surface first: this clear covers it */
+        let kicks = clear_draw(&target, 0, true, Some(1.0));
         assert_eq!(draws(&kicks), 0);
         assert_eq!(kicks_of(&kicks, GC_RS_KICKER), 2);
+        let (words, dests) = rs_clear_words(&kicks, 6 + 32 + 2 + 32 + 4);
+        assert_eq!(dests.len(), 2);
+        assert_eq!(dests[0], target.gpu as u32);
+        assert!(![target.gpu as u32, scratch[0]].contains(&dests[1]), "a depth surface of its own");
+        let mut want = flush();
+        want.extend(stall_ra_pe());
+        want.extend(fill(dests[0], 64 * 4, 64, 64, 0xffff, [0xff00_00ff; 4]));
+        want.extend(flush());
+        let z = d24s8(0xff_ffff, 0);
+        want.extend(fill(dests[1], DS_STRIDE, 64, 64, 0xeeee, [z, 0, z, 0]));
+        want.extend(stall_ra_pe());
+        assert_eq!(words, want);
+    });
+}
+
+/// A single-sampled draw that does not clear the depth itself still finds
+/// the value the 4x surface was cleared to: one depth fill of it, before the
+/// draw's own colour fill.
+#[cfg(feature = "test-knobs")]
+#[test]
+fn a_multisampled_depth_clear_follows_into_the_single_sampled_surface() {
+    with_backend(|| {
+        gc_debug_set_msaa(1);
+        let target = colour_target();
+        clear_draw(&target, 4, true, Some(0.5));
+        let kicks = clear_draw(&target, 0, true, None);
+        assert_eq!(draws(&kicks), 0);
+        assert_eq!(kicks_of(&kicks, GC_RS_KICKER), 2);
+        let dests = values_of(&kicks, rs_pipe_dest_addr(0));
+        assert_eq!(dests.len(), 2);
+        assert_eq!(dests[1], target.gpu as u32, "the colour fill is the second");
+        let (words, _) = rs_clear_words(&kicks, 6 + 32 + 4);
+        assert_eq!(words, ds_only(dests[0], 0xeeee, d24s8(0x80_0000, 0)));
     });
 }
