@@ -17,7 +17,14 @@ entries, counted from 0 as the selector is): its recoveries column separates a t
 GPU-driver cause, and its "NO FINISH (watchdog end)" is a watchdog end.
 
 --expected prints `entry<TAB>expected begun` for the table's entries (mustpass cases per entry, as
-check-imx8mp-gles3-tree.py matches them) and the sum, and nothing else.
+check-imx8mp-gles3-tree.py matches them) and the sum, and nothing else on stdout.
+
+The entry table: an image holds the table of the commit it was built from. Without --table, each SLICE_DIR is
+judged by the table of the commit it names (resolve_table of imx8mp-gles3-merge.py), so slices of different commits
+in one call are each judged by their own; a slice that names no commit, or one git cannot give here, is judged by the
+working tree's tools/cts/imx8mp-gles3-tree.txt. A `table: ...` line on stderr says which table a named commit got.
+--expected without SLICE_DIR prints the working tree's table; with slices, their table (exit 2 when their tables
+differ). --table wins and prints no such line.
 
 Output, one TSV line per entry in README order (slice dirs in the order given):
   entry  expected  counted  shortfall  back_after  seq  class  reason
@@ -34,7 +41,8 @@ Sequence byte (deqp_snvs.c): up to 32 cases the record is kind 9 and its low byt
 2 bits per case (0 = begun without an end); past 32 it is kind 8 with the low byte ++seq at every begin and end,
 counted from the 33rd case's begin, so seq = begun + ended - 64 (mod 256) and (seq - 2*ended + 64) mod 256 is
 0 on a clean end and 1 when a case began without an end. (The note's `seq - 2*ended` omits the 64.)
-Exit status: 0; 2 on unreadable input (no README, no verdict line, unreadable scan, missing table).
+Exit status: 0; 2 on unreadable input (no README, no verdict line, unreadable scan, missing table, --expected of
+slices whose tables differ).
 """
 import argparse, importlib.util, os, re, sys
 
@@ -51,9 +59,20 @@ def merge_mod():
     return m
 
 
-def expected_counts(table, mustpass):
+def expected_counts(path, mustpass, dirs):
+    """Per directory of `dirs`, the expected begun count of each entry of its table (`path`, else the table of the
+    commit it names); one list, of the working tree's table or `path`, when `dirs` is empty."""
     m = merge_mod()
-    return [len(c) for c in m.entry_cases(m.load_table(table), mustpass)]
+    out, cache, said = [], {}, set()
+    for group in [[d] for d in dirs] or [[]]:
+        table, note = m.resolve_table(path, group)
+        if note and note not in said:
+            said.add(note)
+            print(note, file=sys.stderr)
+        if tuple(table) not in cache:
+            cache[tuple(table)] = [len(c) for c in m.entry_cases(table, mustpass)]
+        out.append(cache[tuple(table)])
+    return out
 
 
 def read_slice(d):
@@ -140,7 +159,7 @@ def classify(exp, row, scan, early_below, wd_from):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('slices', nargs='*', metavar='SLICE_DIR')
-    ap.add_argument('--table', default=os.path.join(HERE, 'imx8mp-gles3-tree.txt'))
+    ap.add_argument('--table', help='default: the table of the commit each slice names')
     ap.add_argument('--mustpass', default=os.path.join(HERE, 'gles3-mustpass.txt'))
     ap.add_argument('--scan', action='append', default=[], help='imx8mp-console-scan.py output (repeatable)')
     ap.add_argument('--expected', action='store_true', help='print the expected begun count per entry and the sum')
@@ -148,8 +167,12 @@ def main():
     ap.add_argument('--watchdog-from', type=int, default=680)
     a = ap.parse_args()
     try:
-        exp = expected_counts(a.table, a.mustpass)
         if a.expected:
+            exps = expected_counts(a.table, a.mustpass, a.slices)
+            exp = exps[0]
+            if any(e != exp for e in exps):
+                print('x2class: the slices have different tables: --expected takes one commit or --table', file=sys.stderr)
+                return 2
             for i, n in enumerate(exp):
                 print('%d\t%d' % (i, n))
             print('sum\t%d' % sum(exp))
@@ -160,10 +183,11 @@ def main():
         for p in a.scan:
             scan.update(read_scan(p))
         slices = [read_slice(d) for d in a.slices]
+        exps = expected_counts(a.table, a.mustpass, a.slices)
     except (OSError, ValueError) as e:
         print('x2class: %s' % e, file=sys.stderr)
         return 2
-    for rows in slices:
+    for rows, exp in zip(slices, exps):
         for n, row in rows.items():
             if n >= len(exp):
                 print('x2class: entry %d is not in the table' % n, file=sys.stderr)

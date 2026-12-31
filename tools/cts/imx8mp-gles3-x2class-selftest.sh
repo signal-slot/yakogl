@@ -94,5 +94,39 @@ ok "expected begun: one line per entry of the synthetic table, summing to its 91
 python3 -I "$tool" --help >/dev/null 2>&1 && rc=0 || rc=$?
 ok "--help works" '[ "$rc" = 0 ]'
 
+# without --table: each slice is judged by the table of the commit it names, from the repository the script is in.
+# Entry 0 is 100 cases at commit A, 50 at commit B, 10 in the working tree
+unset GIT_DIR GIT_WORK_TREE
+repo=$tmp/repo
+cts=$repo/tools/cts
+mkdir -p "$cts"
+cp "$tool" "$here/imx8mp-gles3-merge.py" "$cts/"
+g() { git -C "$repo" -c user.name=t -c user.email=t@t.invalid -c commit.gpgsign=false "$@"; }
+table() { printf '%s\n' "$1" > "$cts/imx8mp-gles3-tree.txt"; }
+commit() { table "$1"; g add -A; g commit -q -m "$1"; g rev-parse HEAD; }
+g init -q
+ca=$(commit 't.a0.*')
+# (the table's patterns know '*' only, so 50 and 10 cases are named one by one)
+cb=$(commit "$(seq -s, -f 't.a0.c%g' 0 49)")
+table "$(seq -s, -f 't.a0.c%g' 0 9)"
+for s in "a $ca" "b $cb"; do
+    d=$tmp/at-${s% *}
+    mkdir "$d"
+    { printf '# slice\n\ncommit %s\n\n' "${s#* }"; grep '^board.sh x2 e00 ' "$tmp/s1/README.md"; } > "$d/README.md"
+done
+rtool() { python3 -I "$cts/imx8mp-gles3-x2class.py" --mustpass "$tmp/must.txt" "$@"; }
+expcol() { printf '%s\n' "$out" | awk -F'\t' '{ printf "%s ", $2 }'; }
+out=$(rtool "$tmp/at-a" "$tmp/at-b" 2> "$tmp/err.txt")
+ok "two commits in one call: each slice by its own commit's table" '[ "$(expcol)" = "100 50 " ]'
+ok "a table line per commit on stderr" '[ "$(grep -c "^table: .* of commit" "$tmp/err.txt")" = 2 ]'
+out=$(rtool --table "$cts/imx8mp-gles3-tree.txt" "$tmp/at-a" "$tmp/at-b" 2> "$tmp/err.txt")
+ok "--table wins over the commits' tables, no table line" '[ "$(expcol)" = "10 10 " ] && [ ! -s "$tmp/err.txt" ]'
+out=$(rtool --expected 2>/dev/null)
+ok "--expected without slices: the working tree's table" '[ "$(expcol)" = "10 10 " ]'
+out=$(rtool --expected "$tmp/at-a" 2>/dev/null)
+ok "--expected with a slice: its commit's table" '[ "$(expcol)" = "100 100 " ]'
+rtool --expected "$tmp/at-a" "$tmp/at-b" >/dev/null 2>&1 && rc=0 || rc=$?
+ok "--expected of slices with different tables exits 2" '[ "$rc" = 2 ]'
+
 [ "$fail" = 0 ] && echo "x2class selftest: all ok"
 exit "$fail"
