@@ -5090,6 +5090,33 @@ fn build_vertex_input(f: &mut GcFrame, d: &mut GcDraw, gl: &GlesDraw) -> i32 {
     }
     d.num_elems = n as u8;
     d.num_streams = ns as u8;
+
+    /* A vertex shader that reads no attribute (or only gl_VertexID): there is
+     * no way to disable every element on the hardware, so Mesa plugs in a
+     * dummy RGBA8 UNORM element on a buffer of stride 0 (Mesa 26.2.1
+     * etnaviv_state.c:710-720, :615-620) and sends it to the first register
+     * past the shader's temporaries (etnaviv_shader.c:357-376). The input and
+     * temporary counts follow from the element (shader.rs). */
+    if n == 0 {
+        let Some((dst, gpu)) = f.arena_alloc(4, 64) else {
+            return -1;
+        };
+        // SAFETY: the arena block holds four bytes.
+        unsafe { dst.write_bytes(0, 4) };
+        d.streams[0] = GcStream { gpu, stride: 0, divisor: 0 };
+        d.elems[0] = GcElem {
+            stream: 0,
+            type_: GC_DATA_TYPE_UNSIGNED_BYTE as u8,
+            components: 4,
+            normalize: GC_NORMALIZE_SIGN_EXTEND as u8, /* every UNORM format, as attrib_normalize_of */
+            start: 0,
+            end: 4,
+            nonconsecutive: true,
+            vs_reg: d.vs.temps as u8,
+        };
+        d.num_elems = 1;
+        d.num_streams = 1;
+    }
     0
 }
 
