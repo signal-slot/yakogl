@@ -627,7 +627,18 @@ def jog_reset(caught):
         c.sendall(JOGIMG)
         mode = "jog"
         return
-    c.sendall(JOGFULL)
+    if scen == "jogstopped":
+        # a key stopped the full U-Boot's autoboot: its own line, here cut by
+        # a read, and the prompt later (tools/cts/log/
+        # 2026-12-31-imx8mn-glmark2-f86a747c-shadow, run glmark2-shadowF)
+        head, tail = JOGFULL.split(b"Net:")
+        c.sendall(head + b"jog: stopp")
+        pause(0.5)
+        c.sendall(b"ed\r\n")
+        pause(0.5)
+        c.sendall(b"Net:" + tail)
+    else:
+        c.sendall(JOGFULL)
     pause(0.5)
     if 13 in pend or k == 13:
         log.write("a CR among the keys\n")
@@ -686,12 +697,12 @@ def arrive():
         kill_session()
     elif act != "n":
         jog_reset(act != "j")
-if scen in ("power", "jogcold", "jogmiss"):
+if scen in ("power", "jogcold", "jogmiss", "jogstopped"):
     power_cycle()
     if scen == "power":
         after_reset()
     else:
-        jog_reset(scen == "jogcold")
+        jog_reset(scen != "jogmiss")
 arrived = not JT
 while True:
     try:
@@ -1005,6 +1016,14 @@ check "fake jog chain, a cold start caught: nothing sent before U-Boot SPL, the 
 check "fake jog chain, the return to the jog image after the run's reset: rc 0, verdict=done, the event jog_back (no linux_back), back_to=jog" \
     eval '[ "$rc" = 0 ] && hs "$out" | grep -q " verdict=done " && grep -q " jog_back" "$jd/events.log" && ! grep -q " linux_back" "$jd/events.log" &&
           grep -qx "back=1" "$jd/meta.txt" && grep -qx "back_to=jog" "$jd/meta.txt" && ! hs "$out" | grep -q "back_after=?s" || { echo "$out" > "$S/why"; false; }'
+fake jogstopped
+out=$(IMX8MN_FROM=power real run "$S/img/imx8mn.bin" "$S/runs-j" stopped 2>&1)
+rc=$?
+fake_end
+jd=$(ls -d "$S"/runs-j/*-stopped-* 2> /dev/null | sed -n 1p)
+check "fake jog chain, a cold start whose full U-Boot prints 'jog: stopped' before its prompt: U-Boot's own line, not the jog image; rc 0, verdict=done, the image started at the prompt" \
+    eval '[ "$rc" = 0 ] && hs "$out" | grep -q " verdict=done " && grep -qx "uboot go 0x60000000" "$FB/typed.log" && grep -q "jog: stopped" "$jd/console.txt" &&
+          [ "$(grep -o " spl_seen\| prompt\| jog_started" "$jd/events.log" | tr -d "\n")" = " spl_seen prompt" ] || { echo "$out" > "$S/why"; false; }'
 # the jog image's own yk-record: lines, after the image's reset
 FAKE_REC=done; export FAKE_REC
 fake jogcold
