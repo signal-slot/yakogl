@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# rpi5_tfu: one V3D 7.1 TFU mip-chain job on the Raspberry Pi 5, read back
-# (roadmap P10; does the 7.1.10 TFU run though HUB_IDENT1 bit 17 is clear?).
+# rpi5_tfu: V3D 7.1 TFU jobs on the Raspberry Pi 5, read back: one mip chain
+# (roadmap P10; does the 7.1.10 TFU run though HUB_IDENT1 bit 17 is clear?),
+# then a tiled level 0 written from a raster image (issue #34069).
 # See README.md. rpi5_clear's configuration and board overlay, no copies.
 #
-#   west build -p always -b rpi_5 -DYAKOGL_WERROR=ON -d build/rpi5_tfu yakogl/tools/probes/rpi_5/rpi5_tfu
+#   west build -p always -b rpi_5 -d build/rpi5_tfu yakogl/tools/probes/rpi_5/rpi5_tfu -- -DYAKOGL_WERROR=ON
 cmake_minimum_required(VERSION 3.20.0)
 
 get_filename_component(RPI5_CLEAR_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../rpi5_clear" ABSOLUTE)
-# rpi5_clear's prj.conf first, then this directory's (empty) fragment; its
+# rpi5_clear's prj.conf first, then this directory's fragment; its
 # overlay (sram0: the 32 MiB low window the GPU's statics live in)
 set(CONF_FILE "${RPI5_CLEAR_DIR}/prj.conf;${CMAKE_CURRENT_SOURCE_DIR}/prj.conf")
 set(DTC_OVERLAY_FILE "${RPI5_CLEAR_DIR}/boards/rpi_5.overlay")
@@ -37,6 +38,7 @@ message(STATUS "rpi5_tfu build: ${RPI5_TFU_BUILD}")
 # The probe writes the 7.1 TFU registers itself (src/main.c).
 target_sources(app PRIVATE
   src/main.c
+  src/tile_core.c
   ${PVR_REPO}/src/v3d/v3d_hw.c
   ${PVR_REPO}/src/v3d/v3d_tex.c
   ${PVR_REPO}/src/v3d/v3d_tiling_mesa.c
