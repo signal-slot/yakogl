@@ -404,21 +404,30 @@ const VDM_STREAM_BYTES: u32 = 64 * 1024;
 const PDS_ALIGN: u32 = 128;
 const PPP_ALIGN: u32 = 16;
 const MAX_DRAWS_PER_FRAME: u32 = 1024;
-/// Slots of [`Backend::pds_seen`], direct-mapped by [`pds_hash`].
+/// Slots of [`Backend::pds_seen`], direct-mapped by the top bits of
+/// [`pds_hash`].
 const PDS_SEEN_SLOTS: usize = 32;
+/// The longest segment a slot holds: a vertex-fetch data segment, the longest
+/// a draw puts. The slots take 18 KB of the backend's own (cached) state.
+const PDS_SEEN_WORDS: usize = VDATA_DWORDS;
+const _: () = assert!(
+    PDS_SEEN_SLOTS.is_power_of_two()
+        && VCODE_DWORDS <= PDS_SEEN_WORDS
+        && CDATA_DWORDS + CCODE_DWORDS <= PDS_SEEN_WORDS
+        && DMA_DATA_DWORDS <= PDS_SEEN_WORDS
+        && DMA_CODE_DWORDS <= PDS_SEEN_WORDS
+);
 
 /// A PDS program (or one segment of one) the open frame's PDS arena already
 /// holds: at `off` in the arena, `bytes` long, its words hashing to `hash`
-/// ([`pds_put`]). `bytes` 0: an empty slot.
-#[derive(Clone, Copy)]
+/// ([`pds_put`]). `bytes` 0: an empty slot. `words` is a copy of what was put
+/// there, to compare with instead of the arena, which the boards map Normal
+/// non-cacheable.
 struct PdsSeen {
     off: u32,
     bytes: u32,
     hash: u32,
-}
-
-impl PdsSeen {
-    const ZERO: PdsSeen = PdsSeen { off: 0, bytes: 0, hash: 0 };
+    words: [u32; PDS_SEEN_WORDS],
 }
 
 /// Entries of each of [`Backend::kick_once`] and [`Backend::coeff_once`]:
@@ -3997,7 +4006,6 @@ fn frame_load(b: &mut Backend, f: &Frame) {
     b.frame_set_activate(f.set);
     b.pds.bump = f.pds_bump;
     b.gen.bump = f.gen_bump;
-    b.pds_seen = [PdsSeen::ZERO; PDS_SEEN_SLOTS];
     pds_once_forget(b, 0);
     b.varying_pairs = [(0, 0); VARYING_PAIR_SLOTS];
     b.varying_pairs_next = 0;
@@ -4526,11 +4534,16 @@ fn arena_put_words(
     unsafe { arena_put(a, words.as_ptr() as *const u8, bytes, align, heap_off_out, gpu_out) }
 }
 
-/// FNV-1a over a PDS program's words: [`pds_put`]'s slot and first check.
+/// A hash of a PDS program's words, one multiply a word: [`pds_put`]'s slot
+/// (the top bits, which every word reaches) and first check. The step and the
+/// multiplier are FxHash's (the low half of its 64-bit constant).
 fn pds_hash(words: &[u32]) -> u32 {
-    words
-        .iter()
-        .fold(0x811c_9dc5u32, |h, w| w.to_le_bytes().iter().fold(h, |h, &b| (h ^ b as u32).wrapping_mul(0x0100_0193)))
+    words.iter().fold(0, |h: u32, &w| (h.rotate_left(5) ^ w).wrapping_mul(0x2722_0a95))
+}
+
+/// The slot of [`Backend::pds_seen`] a hash maps to.
+fn pds_slot(hash: u32) -> usize {
+    (hash >> (u32::BITS - PDS_SEEN_SLOTS.trailing_zeros())) as usize
 }
 
 /// Put a PDS program, or one segment of one, into the open frame's PDS
@@ -4551,44 +4564,35 @@ fn pds_hash(words: &[u32]) -> u32 {
 /// (pvr_cmd_buffer_upload_pds_data): the hardware reads a program's code and
 /// data where its state words point, so two draws may point at one.
 ///
-/// The words are compared with what the arena holds at the remembered
-/// offset, below the bump: whatever happened since (a draw's transaction
-/// rolled back, the slot reused), equal words there are this program, and
-/// nothing below the bump is written again in this frame.
+/// The words are compared, all of them, with the slot's copy; the arena is
+/// never read. The copy is what the arena holds at the remembered offset:
+/// nothing below the bump is written again in the frame, and an entry goes
+/// when its bytes are given back ([`pds_once_forget`]). A taken slot is
+/// replaced by the next program that maps to it, and a segment longer than a
+/// slot (no draw makes one) is not remembered: either is uploaded again when
+/// it comes back, never refused.
 fn pds_put(b: &mut Backend, words: &[u32], heap_off: &mut u32) -> i32 {
-    let Ok(bytes) = u32::try_from(core::mem::size_of_val(words)) else {
-        return frame_full(FullCause::PdsArena);
-    };
-    if bytes == 0 {
+    if words.is_empty() || words.len() > PDS_SEEN_WORDS {
         return arena_put_words(&mut b.pds, words, PDS_ALIGN, Some(heap_off), None);
     }
+    let bytes = core::mem::size_of_val(words) as u32;
     let hash = pds_hash(words);
-    let slot = hash as usize % PDS_SEEN_SLOTS;
-    let seen = b.pds_seen[slot];
-    if seen.bytes == bytes
-        && seen.hash == hash
-        && seen.off.checked_add(bytes).is_some_and(|end| end <= b.pds.bump)
-        && !b.pds.mem.cpu.is_null()
-    {
-        // SAFETY: off..off + bytes lies below the bump of the live, CPU-mapped
-        // arena, and every offset `pds_put` remembers is PDS_ALIGN-aligned.
-        let held = unsafe {
-            core::slice::from_raw_parts((b.pds.mem.cpu as *const u8).add(seen.off as usize) as *const u32, words.len())
-        };
-        if held == words {
-            *heap_off = heap_off_of(b.pds.mem.gpu).wrapping_add(seen.off);
-            return 0;
-        }
+    let seen = &mut b.pds_seen[pds_slot(hash)];
+    if seen.bytes == bytes && seen.hash == hash && seen.words[..words.len()] == *words {
+        *heap_off = heap_off_of(b.pds.mem.gpu).wrapping_add(seen.off);
+        return 0;
     }
     let mut gpu = 0u64;
     let rc = arena_put_words(&mut b.pds, words, PDS_ALIGN, Some(heap_off), Some(&mut gpu));
     if rc == 0 {
-        b.pds_seen[slot] = PdsSeen { off: gpu.wrapping_sub(b.pds.mem.gpu) as u32, bytes, hash };
+        (seen.off, seen.bytes, seen.hash) = (gpu.wrapping_sub(b.pds.mem.gpu) as u32, bytes, hash);
+        seen.words[..words.len()].copy_from_slice(words);
     }
     rc
 }
 
-/// Forget the kick-USC and coefficient programs ([`Backend::kick_once`],
+/// Forget the segments [`pds_put`] remembers ([`Backend::pds_seen`]), the
+/// kick-USC and coefficient programs ([`Backend::kick_once`],
 /// [`Backend::coeff_once`]) and the vertex-fetch and common-store DMA code
 /// put in the frame ([`VtxLayout::code_end`], [`DmaShape::code_end`]) whose words reach past arena offset `bump`: all
 /// of them when a frame resets its PDS arena (`bump` 0), those a failed
@@ -4599,6 +4603,10 @@ fn pds_put(b: &mut Backend, words: &[u32], heap_off: &mut u32) -> i32 {
 /// either way.
 fn pds_once_forget(b: &mut Backend, bump: u32) {
     b.kept = KeptState::ZERO;
+    for s in b.pds_seen.iter_mut().filter(|s| s.off + s.bytes > bump) {
+        s.bytes = 0;
+        s.off = 0;
+    }
     for v in b.vtx_layouts.iter_mut().filter(|v| v.code_end > bump) {
         v.code_end = 0;
     }
@@ -8602,7 +8610,6 @@ fn frame_begin_with(p: &mut Pvr, d: &GlesDraw, (frame_ds, frame_s): (DsStore, Ds
     b.sets[b.cur].nids = 0;
     b.frame_set_activate(b.cur);
     b.pds.bump = 0;
-    b.pds_seen = [PdsSeen::ZERO; PDS_SEEN_SLOTS];
     pds_once_forget(b, 0);
     b.varying_pairs = [(0, 0); VARYING_PAIR_SLOTS];
     b.varying_pairs_next = 0;
