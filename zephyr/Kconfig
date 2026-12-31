@@ -311,8 +311,9 @@ config YAKOGL_GC_POOL_NO_REUSE
 	help
 	  A freed block never goes back to the pool: every allocation comes
 	  from the bump, at clean ascending addresses, as gcgpu.ko's
-	  pool_no_reuse does on Linux. The pool's block reuse has an open
-	  defect inside a single client's run (gc_render.c, above
+	  pool_no_reuse does on Linux. It takes block reuse out of a
+	  comparison: reuse once handed out memory a queued kick still
+	  read, and frees wait for their kick now (gc_render.c, above
 	  gc_render_pool_reset). It leaks everything freed;
 	  gc_osal_no_reuse_leaked_kib() says how much, so a run that ran the
 	  carveout dry is recognisable.

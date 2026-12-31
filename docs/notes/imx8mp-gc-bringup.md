@@ -586,6 +586,14 @@ Unlike the pool-capacity change, this one *is* measured as a fix rather than
 only as a no-regression gate: the knob reproduces the defect on demand, and the
 set gains a case.
 
-**Still open: case 20 has a second contributor.** With deferral on it fails in
-the full set but not in any pair; the minimal failing prefix is 19 cases whose
-last element is case 58, and removing 58 or replacing it with 59 makes it pass.
+**A second contributor to case 20, as seen then.** With deferral on it failed
+in the full set but not in any pair; the minimal failing prefix was 19 cases
+whose last element was case 58, and removing 58 or replacing it with 59 made it
+pass.
+
+**Since then:** case 20 passes in the X2's default-list gl_test records
+(`tools/cts/log/*-x2-gltest-*`). The block-reuse defect above is settled: a free
+waits for its kick, and every allocation is zeroed and aligned as asked, reused
+or not. Which change ended the second contributor was not identified. The cause
+of the failure between client processes (above, "Case 20 (etc)") was never
+proven; likely GPU register state.

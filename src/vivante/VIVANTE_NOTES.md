@@ -1277,10 +1277,15 @@ runs an arm and that rate, an arm with no failure has a chance of about
 | base | page | reuse0 | reading |
 |---|---|---|---|
 | ~5/10 fail | 0/10 | ~5/10 | (b): the alignment. Next: make page alignment the default for targets and re-measure dEQP color_clear (the same knob's other open question) |
-| ~5/10 | ~5/10 | 0/10 | (c): the pool's reuse. Next: the open reuse defect above `gc_render_pool_reset` |
+| ~5/10 | ~5/10 | 0/10 | (c): the pool's reuse. Next: the reuse defect then named above `gc_render_pool_reset` (settled, below) |
 | ~5/10 | 0/10 | 0/10 | (b) through (c): reuse moves a target off a page boundary. Fix (b) |
 | ~5/10 | ~5/10 | ~5/10 | neither. (a) is left, and the next step is the KICK_DIFF instrument with a second read-back about 10 ms after the fence. If the pixels then appear, the event fired before the PE's write-back landed. If they never appear, the PE dropped the dirty lines |
 | 0/10 | - | - | the rate fell. Run 30 more on base before reading the others |
+
+"The reuse defect" in the table is settled: inside one client it was a
+use-after-free, a freed block handed out again while a queued draw still read
+it. Frees now wait for their kick, and every allocation is zeroed and aligned
+as asked (docs/notes/imx8mp-gc-bringup.md, "The free that jumped its kick").
 
 The single-case form (`SEL=10`, the same images) ends with case 10's CASE
 record: the first failing check, what it read, and what it wanted. It costs

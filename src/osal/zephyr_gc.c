@@ -302,11 +302,12 @@ static int wait_pending(uint32_t fence, uint32_t *completed);
 /* CONFIG_YAKOGL_GC_POOL_NO_REUSE (a measurement, off by default): a freed
  * block never goes back to the pool, so every allocation comes from the bump
  * and gets clean, ascending addresses -- the Zephyr twin of gcgpu.ko's
- * pool_no_reuse. The pool's block reuse has an open defect that "still bites
- * inside a single client's run" (gc_render.c, above gc_render_pool_reset),
- * and dEQP's color_clear on the i.MX8MP changes result with the image,
- * deterministically. It leaks by design; what it leaked is counted so a run
- * that ran the carveout dry is told apart from one that did not. */
+ * pool_no_reuse. It takes block reuse out of a comparison, e.g. when a result
+ * such as dEQP's color_clear on the i.MX8MP changes with the image,
+ * deterministically. Reuse within a client once handed out memory a queued
+ * kick still read; frees wait for their kick now (gc_render.c, above
+ * gc_render_pool_reset). The knob leaks by design; what it leaked is counted
+ * so a run that ran the carveout dry is told apart from one that did not. */
 static uint32_t s_no_reuse_leaked_kib;
 
 uint32_t gc_osal_no_reuse_leaked_kib(void)

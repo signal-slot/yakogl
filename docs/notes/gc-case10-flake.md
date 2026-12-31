@@ -245,9 +245,11 @@ of the recipe tests it directly, because it moves this target to 0x58661000.
 For:
 
 - Placement after the first free depends on the cases before (best fit over
-  a free list, gc_render_pool.h:91-126). There is an open reuse defect
-  (gc_render.c:281-296). The failure rate does change with history: 14 of 30
-  after 8 cases, 8 of 70 alone (VIVANTE_NOTES.md:1154-1156).
+  a free list, gc_render_pool.h:91-126). The comment above
+  `gc_render_pool_reset` then named a reuse defect inside one client's run;
+  that was a use-after-free, settled by frees that wait for their kick
+  (imx8mp-gc-bringup.md, "The free that jumped its kick"). The failure rate
+  does change with history: 14 of 30 after 8 cases, 8 of 70 alone (VIVANTE_NOTES.md:1154-1156).
 
 Against:
 
@@ -367,7 +369,7 @@ rate does not change, an arm has 0 of 10 with chance 0.53^10 = 0.2 %.
 | base | page | reuse0 | reading | next |
 |---|---|---|---|---|
 | ~5/10 | 0/10 | ~5/10 | (b): alignment is the cause, or the precondition | make 4 KiB alignment the default for allocations of 4 KiB or more; run the second part on page to see if a1 remains |
-| ~5/10 | ~5/10 | 0/10 | (c) through a non-target buffer (shaders, vertex data) | the reuse defect above `gc_render_pool_reset`; the target is not the cause |
+| ~5/10 | ~5/10 | 0/10 | (c) through a non-target buffer (shaders, vertex data) | block reuse moving a non-target buffer (see (c) above); the target is not the cause |
 | ~5/10 | 0/10 | 0/10 | both change the rate | fix (b) first, then re-measure reuse |
 | ~5/10 | ~5/10 | ~5/10 | **predicted**: neither; (a) is left | the second part |
 | 0/10 | - | - | the rate fell in this session | run 20 more base before reading the others |
