@@ -60,3 +60,21 @@ pub(super) fn build<S: Site>(s: &mut S, _: Kind, _width: u8) -> Result<Val, Pass
     let d = dot(s, a, b)?;
     op(s, NirOp::Fsqrt, 0, &[d])
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::Of;
+    use super::*;
+
+    /// GLSL folds a call of constants before its body is asked for; one that
+    /// is asked for all the same is refused, as a difference it would fold.
+    #[test]
+    fn two_constants_are_refused_and_one_is_taken() {
+        let arg = |konst| Arg { width: 2, of: Of::Float, konst, bits: None, product: false, minmax: false };
+        let (k, x) = (arg(Some([0.5, 1.0, 0.0, 0.0])), arg(None));
+        assert_eq!(plan(1, &[k, k], false), Err(KONST_ARG));
+        for args in [[k, x], [x, k], [x, x]] {
+            assert_eq!(plan(1, &args, false), Ok(Kind));
+        }
+    }
+}
