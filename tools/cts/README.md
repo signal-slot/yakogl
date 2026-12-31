@@ -1306,13 +1306,12 @@ Armbian, the Verdin's U-Boot `go`); running the images is the board's run
 script, which has to provide (no `tools/board.sh` entry for the board yet):
 
 - the start: `zephyr.bin` loaded at 0xd0000000 (`zephyr,sram` of
-  `verdin_imx95_mimx9596_a55.dts`, 512 MiB) and entered there as
-  `docs/standalone-boot.md`, "Toradex Verdin iMX95", has it (U-Boot's
-  `dcache off; icache off; go 0xd0000000`); the image's RAM footprint (the
-  AArch64 header's `image_size`, at offset 16 of the file) must fit the
-  256 MiB: 88.8 MiB for gl_test, 191.0 MiB for a dEQP row (`zephyr.bin`
-  4.4 MiB and 12.1 MiB; rows T6S1R08, T6S4R01 and T6S1R06 built on
-  2026-11-21, the same size each);
+  `driver/boards/toradex/verdin_imx95/verdin_imx95_mimx9596_a55.dts`,
+  512 MiB) and entered there as `docs/standalone-boot.md`, "Toradex Verdin
+  iMX95", has it (U-Boot's `dcache off; icache off; go 0xd0000000`); the
+  image's RAM footprint (the AArch64 header's `image_size`, at offset 16 of
+  the file) must fit that 512 MiB (the linker's memory table, printed at the
+  end of each build, shows what an image takes);
 - the record: the console (LPUART1, 115200) carries every line, as on the
   T6. A run ends with `deqp: summary: ...`, `deqp: OK|FAILED (rc=N)`, then
   the board layer's `deqp: PASS|FAIL`, the `yk-record` line and
@@ -1346,7 +1345,9 @@ credentials, set by the session; never in a file, a log or a commit).
    stage 1 and the images as above: `tools/cts/deps-env.sh --build DEQP_WORK
    --board verdin_imx95`, then `tools/cts/imx95-deqp-images.sh
    tools/cts/mali-gles2-tree.txt <img-dir>` (76 rows, the 64 MiB GL carve-out,
-   about 191 MiB of the 256 MiB window). The lifetime is
+   in the 512 MiB window of the board's devicetree,
+   `driver/boards/toradex/verdin_imx95/verdin_imx95_mimx9596_a55.dts`). The
+   lifetime is
    `CONFIG_YAKOGL_BOARD_LIFETIME_S` of `deqp/verdin_imx95.conf`: 600 s per
    dEQP row, plus WDOG3's 60 s. The console line `verdin_imx95: WDOG3 armed:
    ... fed until N s of uptime` is the primary source of a row's lifetime;
