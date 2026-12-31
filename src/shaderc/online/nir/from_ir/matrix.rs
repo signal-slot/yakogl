@@ -326,6 +326,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// product ([`Tx::value`]), after every product it holds is
     /// flattened.
     fn mat_vec(&mut self, root: ValueId, n: u8) -> Result<VarId, PassError> {
+        if n == 0 {
+            return self.grafted_vec_mat(root);
+        }
         let m = self.m;
         /* the columns, by walking the chain again (mat_vec_chains checked it) */
         let mut cols = [ValueId(0); 4];

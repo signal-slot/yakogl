@@ -476,6 +476,7 @@ pub(super) fn grafts<'a>(
             let Some(&Op::StoreLocal { local, .. }) = m.instr(IrInstr(id)) else { return false };
             tree[..n].iter().any(|&v| {
                 reads_local(m, chain, nested, selects, v, local, 0)
+                    || super::vec_mat::reads_local(m, &locals, v, local)
                     || ((held_product(m, uses, chain, calls, v) || (whole && v == src.val))
                         && product_reads_local(m, chain, &locals, v, local))
             }) || indexed[..ni].iter().any(|&v| reads_local(m, chain, nested, selects, v, local, 0))

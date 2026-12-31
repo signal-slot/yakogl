@@ -795,6 +795,7 @@ fn translate_into<'r, 'a>(
     /* a vector times a matrix (vec_mat.rs) */
     vec_mat::chains(m, uses, chain);
     grafts(m, uses, chain, &mut nested, call_list, steps, conds, selects, user.roles, arena)?;
+    vec_mat::grafted(m, uses, chain, call_list);
     /* a matrix constructor's converted scalar (mat_ctor.rs) */
     mat_ctor::defer_scalars(m, uses, chain)?;
     reassoc::integer_trees(m, uses, chain, k)?;
@@ -1019,7 +1020,8 @@ enum Chain {
     /// A term, a column or the vector the root builds or reads again;
     /// nothing is made at its place.
     Inner,
-    /// The last `ffma` of the product, of `n` columns.
+    /// The last `ffma` of the product, of `n` columns; 0 for the read of a
+    /// grafted `v * m` (vec_mat.rs [`vec_mat::grafted`]).
     Root(u8),
     /// A value of the right-hand side of a grafted local's store, made at
     /// the local's read (the value id of that read).
