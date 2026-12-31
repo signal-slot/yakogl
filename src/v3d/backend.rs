@@ -42,7 +42,7 @@ use crate::shaderc::online::v3d::isa::Instr as QpuInstr;
 use crate::shaderc::online::v3d::select::{
     QUNIFORM_TEXTURE_ARRAY_SIZE, QUNIFORM_TEXTURE_DEPTH, QUNIFORM_TEXTURE_HEIGHT, QUNIFORM_TEXTURE_WIDTH,
 };
-use crate::shaderc::{ShcShader, ShcV3dVs, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX, SHC_V3D_NO_RECORD};
+use crate::shaderc::{ShcShader, ShcV3d, ShcV3dVs, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX, SHC_V3D_NO_RECORD};
 use crate::util::{Global, EBUSY, EINVAL, EIO, ENODEV, ENOMEM, ENOTSUP};
 
 /* the D24S8/S8 plane helpers of `v3d_ds_write` / `v3d_stencil_resolve`
@@ -1369,9 +1369,10 @@ struct V3dState {
     /// key when a depth is attached, and its contents with it) and at 4x.
     /// OSAL_QUERY_V3D_S8_STENCIL (CONFIG_YAKOGL_V3D_S8_STENCIL), read at init.
     s8_stencil: bool,
-    /// Programs whose code passed `check_program`, by their link's serial
-    /// (`ShcV3d::serial`; 0: an empty slot), and the slot given up next.
-    prog_ok: [u32; PROG_OK],
+    /// Programs whose code passed `check_program`, by their link's serial,
+    /// with what their streams say of the texture units, and the slot given
+    /// up next.
+    prog_ok: [Checked; PROG_OK],
     prog_next: usize,
     /// Tilings that wrote past their image (the canaries after each).
     overruns: u32,
@@ -1545,7 +1546,7 @@ impl V3dState {
         zs_bytes_peak: 0,
         split_zs: false,
         s8_stencil: false,
-        prog_ok: [0; PROG_OK],
+        prog_ok: [Checked::EMPTY; PROG_OK],
         prog_next: 0,
         overruns: 0,
         memory_retries: 0,
@@ -3844,6 +3845,104 @@ fn gpu32(a: u64) -> Option<u32> {
 /// The programs remembered as checked.
 const PROG_OK: usize = 32;
 
+/// A program that passed `check_program`.
+#[derive(Clone, Copy)]
+struct Checked {
+    /// `ShcV3d::serial` (0: an empty slot).
+    serial: u32,
+    units: ProgramUnits,
+}
+
+impl Checked {
+    const EMPTY: Checked = Checked { serial: 0, units: ProgramUnits { fs: StageUnits::NONE, vs: StageUnits::NONE } };
+}
+
+/// The texture units of a linked program's two tables: the fragment stage's,
+/// and the vertex stage's (the VS's and the CS's streams).
+#[derive(Clone, Copy)]
+struct ProgramUnits {
+    fs: StageUnits,
+    vs: StageUnits,
+}
+
+impl ProgramUnits {
+    /// Read off the streams of `p`, whose pointers hold their counts.
+    fn of(p: &ShcV3d) -> ProgramUnits {
+        let fs = (p.fs.uniforms as *const V3dUniform, p.fs.num_uniforms);
+        let vs = (p.vs.uniforms as *const V3dUniform, p.vs.num_uniforms);
+        let cs = (p.cs.uniforms as *const V3dUniform, p.cs.num_uniforms);
+        ProgramUnits { fs: StageUnits::of(&[fs]), vs: StageUnits::of(&[vs, cs]) }
+    }
+}
+
+/// What one stage's uniform streams say of the texture units: a unit is in a
+/// TMU P0/P1 word's data bits 24..31, or is the whole data of a size word
+/// (select.rs QUNIFORM_TEXTURE_WIDTH / _HEIGHT, Mesa's values).
+#[derive(Clone, Copy)]
+struct StageUnits {
+    /// The units named, each once, in the order the streams first name them:
+    /// the first `count`.
+    named: [u8; MAX_UNITS],
+    count: u8,
+    /// More units are named than a table holds, or one past 63.
+    over: bool,
+    /// A bit a unit: some look-up reads it (a P0 or P1 word), which a unit
+    /// only textureSize asks of (its size words alone) is not.
+    looked_up: u64,
+    /// A bit a unit: its look-ups were compiled for the 32-bit TMU output
+    /// (P1's bit 0; select.rs, LodKey::ret32).
+    ret32: u64,
+}
+
+impl StageUnits {
+    const NONE: StageUnits = StageUnits { named: [0; MAX_UNITS], count: 0, over: false, looked_up: 0, ret32: 0 };
+
+    fn of(streams: &[(*const V3dUniform, u32)]) -> StageUnits {
+        let mut s = StageUnits::NONE;
+        let mut seen = 0u64;
+        for &(u, count) in streams {
+            let words: &[V3dUniform] = if u.is_null() || count == 0 {
+                &[]
+            } else {
+                // SAFETY: a program's stream of `count` words, live for the draw.
+                unsafe { core::slice::from_raw_parts(u, count as usize) }
+            };
+            for w in words {
+                let (unit, look_up) = match w.contents {
+                    V3D_QUNIFORM_TMU_CONFIG_P0 | V3D_QUNIFORM_TMU_CONFIG_P1 => (w.data >> 24, true),
+                    QUNIFORM_TEXTURE_WIDTH
+                    | QUNIFORM_TEXTURE_HEIGHT
+                    | QUNIFORM_TEXTURE_DEPTH
+                    | QUNIFORM_TEXTURE_ARRAY_SIZE => (w.data, false),
+                    _ => continue,
+                };
+                if unit >= 64 {
+                    s.over = true;
+                    continue;
+                }
+                let bit = 1u64 << unit;
+                if look_up {
+                    s.looked_up |= bit;
+                    if w.contents == V3D_QUNIFORM_TMU_CONFIG_P1 && w.data & 1 != 0 {
+                        s.ret32 |= bit;
+                    }
+                }
+                if seen & bit != 0 {
+                    continue;
+                }
+                seen |= bit;
+                if (s.count as usize) < MAX_UNITS {
+                    s.named[s.count as usize] = unit as u8;
+                    s.count += 1;
+                } else {
+                    s.over = true;
+                }
+            }
+        }
+        s
+    }
+}
+
 /// What is wrong with one stage's code.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum CodeFault {
@@ -3930,12 +4029,15 @@ fn code_refusal(stage: usize, f: CodeFault) -> state::Refusal {
 /// stream holds, would stall the QPU or send the TMU to a wild address (the
 /// E runs' 1 s draws, 2026-09-24). Each code is decoded once: a program that
 /// passed is remembered by the serial its link gave it, which no other
-/// program has, and its code is not read again. A record without a serial
-/// (no link made it) is checked at every draw.
-fn check_program(g: &mut V3dState, sh: &ShcShader) -> Result<(), state::Refusal> {
+/// program has, and neither its code nor its streams are read again for what
+/// is returned, the texture units they name. A record without a serial (no
+/// link made it) is checked at every draw.
+fn check_program(g: &mut V3dState, sh: &ShcShader) -> Result<ProgramUnits, state::Refusal> {
     let p = &sh.v3d;
-    if p.serial != 0 && g.prog_ok.contains(&p.serial) {
-        return Ok(());
+    if p.serial != 0 {
+        if let Some(c) = g.prog_ok.iter().find(|c| c.serial == p.serial) {
+            return Ok(c.units);
+        }
     }
     if sh.usc.is_null() || sh.usc_dw == 0 {
         return Err("the program's code has no CPU copy to check");
@@ -3955,11 +4057,12 @@ fn check_program(g: &mut V3dState, sh: &ShcShader) -> Result<(), state::Refusal>
         }
         check_stage(&all[a..b], nu).map_err(|f| code_refusal(stage, f))?;
     }
+    let units = ProgramUnits::of(p);
     if p.serial != 0 {
-        g.prog_ok[g.prog_next % PROG_OK] = p.serial;
+        g.prog_ok[g.prog_next % PROG_OK] = Checked { serial: p.serial, units };
         g.prog_next = (g.prog_next + 1) % PROG_OK;
     }
-    Ok(())
+    Ok(units)
 }
 
 /// The three programs of the linked fragment shader, at their code addresses.
@@ -4075,7 +4178,7 @@ fn record(g: &mut V3dState, d: &GlesDraw, st: &V3dJobState, fs: &ShcShader, cloc
     }
     clock.lap(Step::BackRest);
     let (fsp, vsp, csp) = programs(d, fs).map_err(Attempt::Refused)?;
-    check_program(g, fs).map_err(Attempt::Refused)?;
+    let named = check_program(g, fs).map_err(Attempt::Refused)?;
     clock.lap(Step::BackFrame);
     /* remembered for the MMU-fault record */
     let prog = (d.fs_usc_gpu, fs.usc as usize, fs.usc_dw);
@@ -4087,16 +4190,14 @@ fn record(g: &mut V3dState, d: &GlesDraw, st: &V3dJobState, fs: &ShcShader, cloc
     let (mut fs_tmu, mut vs_tmu) = ([V3dJobTmu::default(); MAX_UNITS], [V3dJobTmu::default(); MAX_UNITS]);
     let fs_binds = &d.textures[..(d.num_textures as usize).min(GLES_MAX_TEX_BINDS)];
     let vs_binds = &d.vs_textures[..(d.num_vs_textures as usize).min(GLES_MAX_VS_TEX_BINDS)];
-    let fs_streams = [(fsp.uniforms, fsp.num_uniforms)];
-    let vs_streams = [(vsp.uniforms, vsp.num_uniforms), (csp.uniforms, csp.num_uniforms)];
     /* which units are cubes: the FS's from the linked program's uniform
      * table, the VS's (and so the CS's) from the vertex shader's reflection
      * (GlesDraw::vs), whose sampler bindings the VS streams' P0/P1 name */
     let fs_cubes = cube_units_of(fs);
     // SAFETY: the GL core's vertex-shader reflection, live for the draw, or null.
     let vs_cubes = unsafe { d.vs.as_ref() }.map_or(0, cube_units_of);
-    let units = texture_units(g, fs_binds, &fs_streams, fs_cubes, &mut fs_tmu)
-        .and_then(|nf| Ok((nf, texture_units(g, vs_binds, &vs_streams, vs_cubes, &mut vs_tmu)?)));
+    let units = texture_units(g, fs_binds, &named.fs, fs_cubes, &mut fs_tmu)
+        .and_then(|nf| Ok((nf, texture_units(g, vs_binds, &named.vs, vs_cubes, &mut vs_tmu)?)));
     clock.lap(Step::BackTextures);
     let result = units.and_then(|(nf, nv)| {
         record_arrays_and_draw(g, d, st, fs, (&fsp, &vsp, &csp), (&fs_tmu[..nf], &vs_tmu[..nv]), clock)
@@ -6371,12 +6472,13 @@ pub unsafe extern "C" fn v3d_sampler_counters(packed: *mut u32, reused: *mut u32
 /// twice keeps its first. GL's incomplete texture samples the backend's own
 /// (0, 0, 0, 1).
 ///
-/// A unit the stage's uniform streams sample (a TMU P0/P1 word, the unit in
-/// its data's bits 24..31) that no binding names also gets the stand-in: the
-/// GL core leaves a sampler with texture object 0 bound out of the draw
-/// (nothing to bind), and texture object 0 is incomplete, so GL ES 2.0 3.7.10
-/// says it samples (0, 0, 0, 1). Without it the job builder refuses the draw
-/// (a P0/P1 word for a unit it has no records for).
+/// A unit the stage's uniform streams sample (a TMU P0/P1 word) that no
+/// binding names also gets the stand-in: the GL core leaves a sampler with
+/// texture object 0 bound out of the draw (nothing to bind), and texture
+/// object 0 is incomplete, so GL ES 2.0 3.7.10 says it samples (0, 0, 0, 1).
+/// Without it the job builder refuses the draw (a P0/P1 word for a unit it
+/// has no records for). What the streams name is `units`, which
+/// `check_program` read off them.
 ///
 /// Each entry carries the base level's size the record samples from, which
 /// the stream's `QUNIFORM_TEXTURE_WIDTH` / `_HEIGHT` words read (textureSize,
@@ -6386,39 +6488,25 @@ pub unsafe extern "C" fn v3d_sampler_counters(packed: *mut u32, reused: *mut u32
 fn texture_units(
     g: &mut V3dState,
     binds: &[GlesTextureBind],
-    streams: &[(*const V3dUniform, u32)],
+    units: &StageUnits,
     cube_units: u32,
     out: &mut [V3dJobTmu; MAX_UNITS],
 ) -> Result<usize, Attempt> {
-    /* a unit whose look-ups the program compiled for the 32-bit TMU output:
-     * P1's bit 0 (select.rs, LodKey::ret32); and a unit some look-up reads
-     * at all (a P0 or P1 word), which a unit only textureSize asks of (its
-     * size words alone, QUNIFORM_TEXTURE_WIDTH / _HEIGHT) is not */
-    let (ret32_units, looked_up) = streams.iter().fold((0u64, 0u64), |(m, l), &(u, count)| {
-        let words: &[V3dUniform] = if u.is_null() || count == 0 {
-            &[]
-        } else {
-            // SAFETY: a program's stream of `count` words, live for the draw.
-            unsafe { core::slice::from_raw_parts(u, count as usize) }
-        };
-        words.iter().filter(|w| w.data >> 24 < 64).fold((m, l), |(m, l), w| match w.contents {
-            V3D_QUNIFORM_TMU_CONFIG_P1 if w.data & 1 != 0 => (m | 1 << (w.data >> 24), l | 1 << (w.data >> 24)),
-            V3D_QUNIFORM_TMU_CONFIG_P0 | V3D_QUNIFORM_TMU_CONFIG_P1 => (m, l | 1 << (w.data >> 24)),
-            _ => (m, l),
-        })
-    });
+    if binds.is_empty() && units.count == 0 && !units.over {
+        return Ok(0);
+    }
     let mut n = 0;
     for b in binds.iter().take(MAX_UNITS) {
         if out[..n].iter().any(|t| t.unit == b.unit as u32) {
             continue;
         }
-        let ret32 = b.unit < 64 && ret32_units & (1 << b.unit) != 0;
+        let ret32 = b.unit < 64 && units.ret32 & (1 << b.unit) != 0;
         let tex_state = if b.incomplete == 0 {
             /* a unit no look-up reads has no TMU output for the format's
              * return size to agree with (texture::refusal_for's
              * RET16_OF_32 / RET32_OF_16): only its size words, from the
              * width and height below. Every other refusal stands. */
-            let read = b.unit < 64 && looked_up & (1 << b.unit) != 0;
+            let read = b.unit < 64 && units.looked_up & (1 << b.unit) != 0;
             tex_state_for(g, b, if read { ret32 } else { texture::return_32(b) })?
         } else if ret32 || texture::format_is_integer(b.format) {
             black_typed_state(g, b, ret32)?
@@ -6434,56 +6522,34 @@ fn texture_units(
         n += 1;
     }
     let mut black_sampler = None;
-    for &(u, count) in streams {
-        let words: &[V3dUniform] = if u.is_null() || count == 0 {
-            &[]
-        } else {
-            // SAFETY: a program's stream of `count` words, live for the draw.
-            unsafe { core::slice::from_raw_parts(u, count as usize) }
-        };
-        for w in words {
-            /* the unit: P0/P1 carry it in bits 24..31, the size words
-             * (select.rs QUNIFORM_TEXTURE_WIDTH / _HEIGHT, Mesa's values)
-             * as their whole data */
-            let unit = match w.contents {
-                V3D_QUNIFORM_TMU_CONFIG_P0 | V3D_QUNIFORM_TMU_CONFIG_P1 => w.data >> 24,
-                QUNIFORM_TEXTURE_WIDTH
-                | QUNIFORM_TEXTURE_HEIGHT
-                | QUNIFORM_TEXTURE_DEPTH
-                | QUNIFORM_TEXTURE_ARRAY_SIZE => w.data,
-                _ => continue,
-            };
-            if out[..n].iter().any(|t| t.unit == unit) {
-                continue;
-            }
-            if unit < 64 && ret32_units & (1 << unit) != 0 {
-                return Err(Attempt::Unsupported(
-                    "an incomplete texture read by a look-up compiled for the 32-bit TMU output",
-                ));
-            }
-            if n == MAX_UNITS {
-                return Err(Attempt::Refused("a stage samples more units than the V3D's tables hold"));
-            }
-            let sampler = match black_sampler {
-                Some(s) => s,
-                None => {
-                    let s = sampler_for(g, &black_binding())?;
-                    black_sampler = Some(s);
-                    s
-                }
-            };
-            let cube = unit < 32 && cube_units & (1 << unit) != 0;
-            out[n] = V3dJobTmu {
-                unit,
-                tex_state: black_state(g, cube),
-                sampler,
-                width: 1,
-                height: 1,
-                depth: 1,
-                array_size: 1,
-            };
-            n += 1;
+    for &unit in &units.named[..units.count as usize] {
+        let unit = u32::from(unit);
+        if out[..n].iter().any(|t| t.unit == unit) {
+            continue;
         }
+        if units.ret32 & (1 << unit) != 0 {
+            return Err(Attempt::Unsupported(
+                "an incomplete texture read by a look-up compiled for the 32-bit TMU output",
+            ));
+        }
+        if n == MAX_UNITS {
+            return Err(Attempt::Refused("a stage samples more units than the V3D's tables hold"));
+        }
+        let sampler = match black_sampler {
+            Some(s) => s,
+            None => {
+                let s = sampler_for(g, &black_binding())?;
+                black_sampler = Some(s);
+                s
+            }
+        };
+        let cube = unit < 32 && cube_units & (1 << unit) != 0;
+        out[n] =
+            V3dJobTmu { unit, tex_state: black_state(g, cube), sampler, width: 1, height: 1, depth: 1, array_size: 1 };
+        n += 1;
+    }
+    if units.over {
+        return Err(Attempt::Refused("a stage samples more units than the V3D's tables hold"));
     }
     Ok(n)
 }
