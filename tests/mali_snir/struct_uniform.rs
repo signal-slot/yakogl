@@ -60,7 +60,7 @@
 //!
 //! ```text
 //! cargo test --no-default-features \
-//!     --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_snir_struct_uniform
+//!     --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_snir struct_uniform::
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", mali_snir))]
 use crate::{es2, mali_ref};
@@ -86,7 +86,7 @@ const MESA_IN_THE_PRODUCT: &[&str] = &[
     "deqp_snir_lstruct_rnd80",
     /* out of the store's scratch while the path's runs were given it
      * less a reserve for the record (plan #435, item route-gap;
-     * tests/mali_snir_routegap.rs) */
+     * tests/mali_snir/routegap.rs) */
     "deqp_snir_suni_rnd9",
     "deqp_snir_suni_rnd13",
     "deqp_snir_suni_rnd20",

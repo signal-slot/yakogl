@@ -28,11 +28,10 @@
 //! * `random23`: dEQP-GLES2 `uniform_api.random.23` verbatim, Mesa's words
 //!   drawn by `tools/mali/deqp_ref.sh <vert> <frag> <prefix> --instrument
 //!   shim --zero-uniforms` (a structure uniform holds a sampler, which
-//!   gl_ref.py cannot set: every uniform word is 0). It is compiled in a
-//!   64 MiB arena, as tests/mali_snir/struct_uniform.rs compiles it: in
-//!   the product's 4 MiB scratch it runs out (plan item snir-arena-pin2
-//!   and its causes). The path fills no FAU word; the product's record
-//!   does, so the FAU words are left out of its compare.
+//!   gl_ref.py cannot set: every uniform word is 0). It is compiled in the
+//!   product's scratch and in an arena of its size
+//!   (`store::SCRATCH_BYTES`). The path fills no FAU word; the product's
+//!   record does, so the FAU words are left out of its compare.
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -153,20 +152,20 @@ fn the_reduced_pair_is_mesa_s_words_on_the_path() {
 }
 
 /// dEQP-GLES2 uniform_api.random.23 on the path: Mesa's words in both
-/// stages, its 104 loads past the FAU `LD_PKA`s up to byte 0x810.
+/// stages, its 104 loads past the FAU `LD_PKA`s up to byte 0x810, compiled
+/// in the product's scratch size.
 #[test]
 fn random23_is_mesa_s_words_on_the_path() {
     let _one = one_at_a_time();
     let r = load("random23", false);
-    let pair = on_the_path(&r.vs, &r.fs, 64 << 20).unwrap_or_else(|e| panic!("random23: refused: {e}"));
+    match in_the_product_s_scratch(&r.vs, &r.fs) {
+        Ok(peak) => println!("random23: the runs' peak {peak} bytes of {} bytes", store::SCRATCH_BYTES),
+        Err(e) => panic!("random23: in the product's scratch: {e}"),
+    }
+    let pair = on_the_path(&r.vs, &r.fs, store::SCRATCH_BYTES).unwrap_or_else(|e| panic!("random23: refused: {e}"));
     let d: Vec<String> = mali_ref::differences_members(&r, &pair, true)
         .into_iter()
         .filter(|d| !d.contains(": FAU words ours"))
         .collect();
     assert!(d.is_empty(), "random23 differs from its reference:\n{}", d.join("\n"));
-    /* where the product's scratch stands, for the arena items */
-    match in_the_product_s_scratch(&r.vs, &r.fs) {
-        Ok(peak) => println!("random23: the runs' peak {peak} bytes of {} bytes", store::SCRATCH_BYTES),
-        Err(e) => println!("random23: in the product's scratch: {e}"),
-    }
 }
