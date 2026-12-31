@@ -395,16 +395,13 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         } else {
             let mvar = self.uniform_var(u, rows, mcols, BaseType::Float)?;
             match (self.var_bits(mvar), m.uniforms[u].array_len > 1) {
-                (16, true) if column_of(m, cols[0]).is_some_and(|x| x.1 == AT_INDEX) => {
-                    Some(self.convert_element(&cols[..n as usize], rows, 32)?)
-                }
-                (16, true) => return Err(shape("a matrix product of an element of a 16-bit matrix array (not built)")),
+                (16, true) => Some(self.convert_element(&cols[..n as usize], rows, 32)?),
                 (16, false) => Some(self.convert_matrix(mvar, 32)?),
                 _ => None,
             }
         };
         let vec_var = if let Some(t) = inner {
-            t
+            self.inner_product(t, 32)?
         } else if widened {
             let t = self.temp("mat_op_to_vec", self::width(m, vec), 0)?;
             self.convert_vector(t, vec_op, NirOp::F2f32)?;
@@ -480,10 +477,33 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         self.end_statement()
     }
 
+    /// The variable a product of `bits` reads its vector from when that is
+    /// another product, whose temporary is `t`: `t`, or, of the other width,
+    /// the conversion of it `lower_precision` puts between the two, which
+    /// `do_mat_op_to_vec` stores in a `mat_op_to_vec` temporary.
+    fn inner_product(&mut self, t: VarId, bits: u8) -> Result<VarId, PassError> {
+        if self.var_bits(t) == bits {
+            return Ok(t);
+        }
+        let comps = self.b.sh.var(t).ty.vec;
+        let (to, conv) = if bits == 16 {
+            (self.plain_half_temp("mat_op_to_vec", comps)?, NirOp::F2fmp)
+        } else {
+            (self.temp("mat_op_to_vec", comps, 0)?, NirOp::F2f32)
+        };
+        let lhs = self.b.deref_var(to)?;
+        let d = self.b.deref_var(t)?;
+        let v = self.load_deref(d, comps)?;
+        let c = self.b.alu(conv, &[AluSrc::from(v)])?;
+        self.store_deref(lhs, c, comps, (1 << comps) - 1)?;
+        self.end_statement()?;
+        Ok(to)
+    }
+
     /// [`Tx::mat_vec`] of a matrix variable read whole: a matrix local (a
     /// `const` global too), an input, an element of an array of matrices
-    /// among the inputs or, in a lowered tree, a uniform that is no array
-    /// element and no structure member. GLSL's `do_mul_mat_vec`
+    /// among the inputs or, in a lowered tree, a uniform, an element of a
+    /// uniform array or a structure's member. GLSL's `do_mul_mat_vec`
     /// reads the matrix by `get_column` and the vector by `get_element`
     /// for each term (lower_mat_op_to_vec.cpp:104-122, :156-178).
     ///
@@ -527,34 +547,41 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let expression = self.chain[vec.0 as usize] != Chain::Inner && !konst && inner.is_none();
         let vec_op = super::locals::grafted_vector(m, self.chain, vec)?;
         let half_vec = !konst && inner.is_none() && self.half_vector(&vec_op);
-        /* the matrix's variable; none for an array's element, whose
-         * columns are read by their chains */
+        /* the matrix's variable; none for an array's element or a
+         * structure's member, whose columns are read by their chains, and
+         * the bits of those: an input is a 32-bit variable
+         * (nir_lower_mediump_io narrows it later), as is a structure */
+        let mut element_bits = 32;
         let mvar: Option<Place> = match x {
             ColumnOf::Var(x) => Some(self.matrix_place(x)?),
             ColumnOf::Element(_) => None,
             ColumnOf::Uniform(u, _) => {
                 let d = m.uniforms[u];
-                if d.array_len > 1 || super::struct_uniforms::struct_root(d.name).is_some() {
-                    return Err(shape(
-                        "a 16-bit matrix product of a uniform array's element or a structure member (not built)",
-                    ));
+                if super::struct_uniforms::struct_root(d.name).is_some() {
+                    None
+                } else {
+                    let v = self.uniform_var(u, rows, mcols, BaseType::Float)?;
+                    if d.array_len > 1 {
+                        element_bits = self.var_bits(v);
+                        None
+                    } else {
+                        Some(v.into())
+                    }
                 }
-                Some(self.uniform_var(u, rows, mcols, BaseType::Float)?.into())
             }
         };
         if expression {
             self.held_products(root)?;
         }
         let mat: Option<Place> = match mvar {
-            /* an input is a 32-bit variable (nir_lower_mediump_io narrows
-             * it later) */
-            None if bits == 32 => None,
+            None if element_bits == bits => None,
             None => Some(self.convert_element(cols, rows, bits)?.into()),
             Some(x) if self.place_bits(x) == bits => Some(x),
             Some(x) => Some(self.convert_matrix(x, bits)?.into()),
         };
         let tmp = if let Some(k) = inner {
-            self.mat_vec(vec, k)?
+            let t = self.mat_vec(vec, k)?;
+            self.inner_product(t, bits)?
         } else if expression {
             self.expression_vector(root, vec, bits)?
         } else if konst {
@@ -586,7 +613,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let mut acc = DefId::NONE;
         for (j, &c) in cols.iter().enumerate() {
             let col = match mat {
-                None => self.load(*m.def(c).ok_or(shape("a matrix product"))?)?.def,
+                None => self.element_column(c)?,
                 Some(x) => self.column(x, j as u8)?,
             };
             let v = if tmp.is_none() {

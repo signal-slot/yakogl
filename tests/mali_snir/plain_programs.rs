@@ -84,6 +84,14 @@ fn a_call_in_a_projective_coordinate_is_made_once() {
     programs_are_mesa_s("proj_call");
 }
 
+/// A mediump product of a vector with an element of a uniform matrix array
+/// (a bone's matrix) or with a uniform structure's matrix, and products of
+/// two precisions one in the other (issue #36712).
+#[test]
+fn a_product_of_a_matrix_element_is_mesa_s() {
+    programs_are_mesa_s("element_product");
+}
+
 /// A built-in's call or a look-up inside an argument that a built-in's body
 /// reads twice (`length(max(d, 0.0))`, a rounded rectangle's distance): made
 /// once, ahead of the statement.
