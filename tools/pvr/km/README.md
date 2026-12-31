@@ -107,20 +107,23 @@ gate needs only the hashes, not the commit.
   from kick 5, for the kick four back: 1013 waits of 1000 us against the
   C's 1018. In section I the second pair holds a slot, so the recycles start
   one size sooner (8 against 7). 33,377 lines. Nothing else moves.
-- `render-pr` (Rust only, 15,914 lines; hashed after `rec_normalize.py`
+- `render-pr` (Rust only, 15,814 lines; hashed after `rec_normalize.py`
   like `render`): the render scenario's start with the partial-render knob
   on (`km_api.render_pr`, which sets `cfg.partial_render` as render.rs's
   host tests do in `rig()`; `record_c.c` leaves it NULL). The C of
   674ea1cf has no partial render, so there is nothing to compare against:
   the hash pins today's Rust, and a change to the partial-render words
   moves it. Four 1024x600 kicks, each followed by its client CCB commands
-  (`= geom ccb ...`, `= frag ccb ...`): (A) a zero `frag_pr`: the geometry
-  command's PR fence {timeline, seq - 1}, the second geometry UPDATE on the
-  timeline, the fragment FENCE_PR on the timeline, 3D_PR and UPDATE (on the
-  word after the fragment fence, `render::FUFO_PR_DONE`, never on the
-  timeline) before the frame's FENCE, 3D and UPDATE, and "3D_PR: a byte copy
-  of the 3D command"; (B) a filled `frag_pr` (the values of render.rs's
-  `filled_frag_pr`: PBE pairs 0xB0..0xB7, EOT data 0xC0): both commands
+  (`= geom ccb ...`, `= frag ccb ...`): (A) a zero `frag_pr` on a kick that
+  stores colour: the knob-off commands (the geometry command's fence words
+  {the kick's UFO slot, 0}; FENCE, 3D and UPDATE, no 3D_PR) and the second
+  geometry UPDATE, on the timeline, with the driver's once-per-boot line
+  "render: kick 1 has no partial-render state ..."; (B) a filled `frag_pr`
+  (the values of render.rs's test `kick`: PBE pairs 0xB0..0xB7, EOT data
+  0xC0): the geometry command's PR fence {timeline, seq - 1}, the fragment
+  FENCE_PR on the timeline, 3D_PR and UPDATE (on the word after the fragment
+  fence, `render::FUFO_PR_DONE`, never on the timeline) before the frame's
+  FENCE, 3D and UPDATE; both fragment commands
   carry the SPM scratch flag (flags 0x00080180) and the 3D_PR differs in
   11 dwords (dw15 the PR EOT data, dw30..44 of the PR PBE words dw30..45), each listed
   against the 3D's, and the driver's once-per-boot line "render: frag_pr
@@ -128,7 +131,7 @@ gate needs only the hashes, not the commit.
   stall dump (FENCE_PR unmet; with the knob on it ends in the pr_diag
   section, `pr_diag::fmt_pr_stall`: the FW assert and HWRT lines, the 80
   words of the 3D command and the HWRT buffer addresses), a refused grow of list 3, the dump again, then
-  released; (D) a zero block again, a byte copy. The firmware model
+  released; (D) a zero block again, as (A). The firmware model
   passes FENCE_PR without testing it (it only knows FENCE and UPDATE); it
   does not run a partial render. `km_check render-pr` reproduces the record;
   there is no C record to diff it against.

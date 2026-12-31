@@ -132,7 +132,7 @@ pub struct PvrRenderKick {
     pub ctx: u32,
     pub geom: PvrRenderGeomRegs,
     pub frag: PvrRenderFragRegs,
-    /// The partial-render block (zero today: nothing fills or reads it).
+    /// The partial-render block (zero: no partial-render state, [`submit`]).
     pub frag_pr: PvrRenderFragPr,
 }
 
@@ -172,8 +172,9 @@ pub struct PvrRenderFragRegs {
 /// `struct pvr_render_frag_pr`: what the 3D_PR (the firmware's partial-render
 /// fragment command) differs in from the 3D command (docs/notes/pvr-render-pool.md
 /// "Design: the firmware's partial render", part 2). All zero: no
-/// partial-render state, and [`submit`] builds the 3D_PR as a byte copy of
-/// the 3D command. Not all zero, with the knob: the 3D_PR takes its PBE
+/// partial-render state. With the knob [`submit`] then queues no 3D_PR for a
+/// kick that stores colour, and a byte copy of the 3D command for one that
+/// stores none. Not all zero, with the knob: the 3D_PR takes its PBE
 /// register words (the whole array) and its EOT PDS data (dword 15) from
 /// here, its ISP_ZLSCTL (dwords 24-25) from `isp_zlsctl` when that is not
 /// zero, and both commands carry `FRAG_FLAGS_SPMSCRATCHBUFFER`.
@@ -320,6 +321,11 @@ pub const fn pr_bgnd_dw(p: u32) -> PrBgndDw {
 /// board log shows that the back end's fill reached the driver.
 static FRAG_PR_FILLED_LOGGED: AtomicBool = AtomicBool::new(false);
 
+/// Set by the first kick with the knob on that queued no 3D_PR
+/// ([`stores_colour`] with a zero `frag_pr`): said once per boot, and again
+/// when the 10 s stop finds such a kick ([`kick_without_3d_pr`]).
+static NO_3D_PR_LOGGED: AtomicBool = AtomicBool::new(false);
+
 /// True the first time it is called on `flag`, false after (the submit path
 /// is serialised; a load and a store, no read-modify-write).
 fn first_time(flag: &AtomicBool) -> bool {
@@ -438,9 +444,11 @@ pub struct YdPvrRenderCfg {
     /// lists with no reserve).
     pub fl_grow_on_demand: u32,
     /// Hand the firmware its partial render: the geometry command's PR fence
-    /// words and, per kick, a FENCE_PR, a 3D_PR (a copy of the 3D command,
-    /// or built from the kick's `frag_pr` when that is filled) and an
-    /// UPDATE; the PR fences test a timeline word only the geometry writes
+    /// words and, per kick, a FENCE_PR, a 3D_PR (built from the kick's
+    /// `frag_pr` when that is filled, a copy of the 3D command when the kick
+    /// stores no colour) and an UPDATE; a kick that stores colour with a
+    /// zero `frag_pr` gets none of these, only the timeline's UPDATE
+    /// ([`submit`]). The PR fences test a timeline word only the geometry writes
     /// (`CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER`; docs/notes/pvr-render-pool.md,
     /// "Design: the firmware's partial render"). Without it every command
     /// and word is what it was without the knob.
@@ -1294,6 +1302,7 @@ pub fn hwrt_get(k: &mut YdPvrKm, r: &mut YdPvrRender, w: u32, h: u32, samples: u
 // ---- the client CCBs ------------------------------------------------------------------
 
 /// The bytes of a FENCE, a 3D (or 3D_PR) and an UPDATE in the fragment CCB.
+/// A kick writes one such trio, or two when it queues a 3D_PR.
 const FRAG_TRIO_BYTES: u32 = 16 + 16 + 16 + 320 + 16 + 16;
 
 /// Make room for `need` bytes at `*wo`; a command that would cross the end
@@ -1582,6 +1591,33 @@ fn mc_probe_after_kick(k: &mut YdPvrKm, r: &mut YdPvrRender) {
 
 // ---- submit -------------------------------------------------------------------------
 
+/// How many colour attachments the 3D command of `f` carries PBE words for.
+fn frag_num_rt(f: &PvrRenderFragRegs) -> usize {
+    (if f.num_rt != 0 { f.num_rt } else { 1 }).min(EOT_MAX_RT as u32) as usize
+}
+
+/// The kick's 3D stores colour: a PBE word it carries is not zero (the back
+/// end leaves them zero for a depth-only frame).
+fn stores_colour(f: &PvrRenderFragRegs) -> bool {
+    f.pbe_word[..frag_num_rt(f)].iter().flatten().any(|&w| w != 0)
+}
+
+/// What a 3D command's words (`dk`) tell about why its kick has no
+/// partial-render state: the colour stores (PBE pairs not zero) and the
+/// reason. Two stores with multisampling may be one attachment and its
+/// sample store, so only CR_ISP_AA 0 (dword 11) makes two of them two
+/// attachments. The back end's own reasons do not reach the driver.
+fn no_pr_state_reason(dk: &[u32; 80]) -> (usize, &'static str) {
+    let pair = |i: usize| 30 + i * PBE_STRIDE_DW;
+    let stores = (0..EOT_MAX_RT).filter(|&i| dk[pair(i)..pair(i) + 4].iter().any(|&w| w != 0)).count();
+    let why = if stores > 2 || (stores == 2 && dk[11] == 0) {
+        "several colour attachments"
+    } else {
+        "the back end gave none: its option off, a frame it does not cover, or no scratch"
+    };
+    (stores, why)
+}
+
 /// Kick one render (geometry then fragment) with the caller's register
 /// blocks; `fence_out` is the sequence `wait_for` waits on.
 /// Experiment only (feature `test-knobs`, gl_test case 254, issue #29907):
@@ -1652,11 +1688,23 @@ pub fn submit(k: &mut YdPvrKm, r: &mut YdPvrRender, kick: &PvrRenderKick, fence_
     // pvr-render-pool.md, "Design: the firmware's partial render".
     let pr = r.cfg.partial_render != 0;
     let timeline_fa = gufo_base + 4 * GEOM_UFO_SLOTS;
+    // Whether this kick offers the firmware a partial render. Not when it
+    // stores colour and the back end gave it no partial-render state (a zero
+    // `frag_pr`): its 3D_PR would be a copy of the 3D, and a partial render
+    // would go ahead without keeping the tiles' colour, a wrong picture with
+    // no word of it (tools/cts/log/2026-11-pr-217/, 217-on.log). Such a kick
+    // carries the fence words and the fragment commands of the knob off, and
+    // is named (below, and by the 10 s stop). A kick that stores no colour
+    // has none to lose and keeps the copy.
+    let pr_state = !kick.frag_pr.is_zero();
+    let pr_cmd = pr && (pr_state || !stores_colour(&kick.frag));
 
     // GEOM: RGXFWIF_CMDTA (16 dwords; past CMDTA3D_SHARED a value from DDK
-    // capture) + UPDATE (geometry UFO = seq); with the knob the PR fence
-    // words {timeline, seq - 1} in the command and a second UPDATE to the
-    // timeline (value = seq, once the GEOM command itself has run).
+    // capture) + UPDATE (geometry UFO = seq); with the knob a second UPDATE
+    // to the timeline (value = seq, once the GEOM command itself has run),
+    // of every kick, because the PR fences of the kicks after it count on
+    // it; and with `pr_cmd` the PR fence words {timeline, seq - 1} in the
+    // command.
     {
         let mut dk = [0u32; 16];
         dk[CMDTA3D_SHARED_HWRT_DATA / 4] = hrt_fwaddr;
@@ -1678,7 +1726,7 @@ pub fn submit(k: &mut YdPvrKm, r: &mut YdPvrRender, kick: &PvrRenderKick, fence_
         dk[12] = GEOM_FLAGS_FIRSTKICK | GEOM_FLAGS_LASTKICK;
         dk[13] = gufo_fa; // partial-render fence address
         dk[14] = 0; // ... and value, unwritten today
-        if pr {
+        if pr_cmd {
             // The words after the flags are the command's partial-render
             // fence (RGXFWIF_CMDTA.partial_render_ta_3d_fence, Mesa
             // pvr_rogue_fwif.h; dk[13] already carries the address today,
@@ -1699,7 +1747,7 @@ pub fn submit(k: &mut YdPvrKm, r: &mut YdPvrRender, kick: &PvrRenderKick, fence_
         r.gwo = gwo;
     }
 
-    // FRAG: with the knob the PR trio FENCE_PR (geometry timeline) + 3D_PR +
+    // FRAG: with `pr_cmd` the PR trio FENCE_PR (geometry timeline) + 3D_PR +
     // UPDATE (a word of its own), then FENCE (geometry UFO) + RGXFWIF_CMD3D
     // (80 dwords; past CMDTA3D_SHARED a value from DDK capture; the 3D_PR
     // body is a copy of it, or with a filled `frag_pr` that copy with the
@@ -1729,8 +1777,7 @@ pub fn submit(k: &mut YdPvrKm, r: &mut YdPvrRender, kick: &PvrRenderKick, fence_
         lohi(&mut dk, 26, f.isp_zload_store_base);
         lohi(&mut dk, 28, f.isp_stencil_load_store_base);
         // pbe_word[8][3] in the firmware's 3D registers, PBE_STRIDE_DW apart
-        let nrt = (if f.num_rt != 0 { f.num_rt } else { 1 }).min(EOT_MAX_RT as u32) as usize;
-        for (i, pbe) in f.pbe_word.iter().enumerate().take(nrt) {
+        for (i, pbe) in f.pbe_word.iter().enumerate().take(frag_num_rt(f)) {
             let o = 30 + i * PBE_STRIDE_DW;
             lohi(&mut dk, o, pbe[0]);
             lohi(&mut dk, o + 2, pbe[1]);
@@ -1758,7 +1805,7 @@ pub fn submit(k: &mut YdPvrKm, r: &mut YdPvrRender, kick: &PvrRenderKick, fence_
         // frame's 3D has off (docs/notes/pvr-pr-zs.md); the Z/S bases stay
         // the 3D's. A zero block, or the knob off, leaves every word as it
         // was.
-        let pr_block = pr && !kick.frag_pr.is_zero();
+        let pr_block = pr && pr_state;
         if pr_block {
             dk[76] |= FRAG_FLAGS_SPMSCRATCHBUFFER;
         }
@@ -1796,6 +1843,17 @@ pub fn submit(k: &mut YdPvrKm, r: &mut YdPvrRender, kick: &PvrRenderKick, fence_
                 km_log!(k, Inf, "render: frag_pr filled (placement {})", r.cfg.pr_bgnd_placement);
             }
         }
+        if pr && !pr_cmd && first_time(&NO_3D_PR_LOGGED) {
+            let (stores, why) = no_pr_state_reason(&dk);
+            km_log!(
+                k,
+                Wrn,
+                "render: kick {} has no partial-render state ({} colour store(s); {}): no 3D_PR queued (said once)",
+                seq,
+                stores,
+                why
+            );
+        }
         if r.cfg.verbose != 0 {
             let mut i = 0;
             while i < 80 {
@@ -1821,19 +1879,16 @@ pub fn submit(k: &mut YdPvrKm, r: &mut YdPvrRender, kick: &PvrRenderKick, fence_
         // equal amount (bodies padded to 16), whether its 3D_PR is the copy
         // or `dk_pr` (the same 80 dwords).
         let need = FRAG_TRIO_BYTES;
-        ring_reserve(k, fring, &mut fwo, if pr { 2 * need } else { need });
-        if pr {
+        ring_reserve(k, fring, &mut fwo, if pr_cmd { 2 * need } else { need });
+        if pr_cmd {
             // The partial-render trio first, the order of Linux
             // drm/imagination's fragment queue (pvr_queue.c:698-737):
             // FENCE_PR on the geometry timeline at seq (a ">=" test, met
             // once this kick's geometry UPDATE has run), the 3D_PR, and its
-            // UPDATE. Without a filled `frag_pr` the 3D_PR body is a byte
-            // copy of the 3D command below: for an ordinary single-pass
-            // render Mesa builds it exactly so - same attachments, same EOT
-            // data, same Z/S and background words (pvr_arch_cmd_buffer.c:
-            // 1736-1747, pvr_arch_job_render.c:1353-1407); with one it is
-            // `dk_pr` above. The firmware never executes it unless a partial
-            // render is pending.
+            // UPDATE. With a filled `frag_pr` the 3D_PR body is `dk_pr`
+            // above; without one (a kick that stores no colour) it is a byte
+            // copy of the 3D command below. The firmware never executes it
+            // unless a partial render is pending.
             //
             // The UPDATE behind it runs once per kick, after the geometry,
             // whether or not a partial render did; a partial render itself
@@ -2286,17 +2341,18 @@ fn pr_stall_dump(k: &YdPvrKm, r: &YdPvrRender) {
 
 /// The 80 words of kick `seq`'s command `ty` (3D or 3D_PR), read back from
 /// the fragment client CCB: a command stays there until the ring comes round
-/// (40 kicks with the knob on). Every knob-on kick writes two trios and the
-/// ring's end is padded, so each group starts at a multiple of their size.
+/// (40 kicks or more with the knob on). A kick writes one trio or two, a
+/// round starts at 0 and only the ring's end is padded, so every trio starts
+/// at a multiple of its size, whatever kicks came before it.
 fn frag_cmd_in_ring(k: &YdPvrKm, r: &YdPvrRender, seq: u32, ty: u32) -> Option<[u32; 80]> {
-    let group = 2 * FRAG_TRIO_BYTES;
-    for g in 0..CCCB_SIZE / group {
+    let trio = FRAG_TRIO_BYTES;
+    for g in 0..CCCB_SIZE / trio {
         let mut at = 0;
-        while at < group {
-            let word = |i: usize| hrd(k, r.fcccb_off + g * group + at, i);
+        while at < trio {
+            let word = |i: usize| hrd(k, r.fcccb_off + g * trio + at, i);
             let size = word(CCB_CMD_HEADER_SIZE_FIELD);
-            if word(CCB_CMD_HEADER_EXT_JOB_REF) != seq || size > group - at - CCB_CMD_HEADER_SIZE as u32 {
-                break; // another kick's group, or none
+            if word(CCB_CMD_HEADER_EXT_JOB_REF) != seq || size > trio - at - CCB_CMD_HEADER_SIZE as u32 {
+                break; // another kick's trio, or none
             }
             if word(CCB_CMD_HEADER_TYPE) == ty && size == 320 {
                 return Some(core::array::from_fn(|i| word(CCB_CMD_HEADER_SIZE + 4 * i)));
@@ -2305,6 +2361,36 @@ fn frag_cmd_in_ring(k: &YdPvrKm, r: &YdPvrRender, seq: u32, ty: u32) -> Option<[
         }
     }
     None
+}
+
+/// The 3D command of kick `seq` when that kick queued no 3D_PR because it
+/// stores colour without partial-render state ([`submit`]), read from the
+/// fragment client CCB. Only for the last [`GEOM_UFO_SLOTS`] kicks (every
+/// kick in flight is one): their commands are all still in the ring, so a
+/// 3D_PR not found was not queued. With the knob on.
+fn kick_without_3d_pr(k: &YdPvrKm, r: &YdPvrRender, seq: u32) -> Option<[u32; 80]> {
+    if seq == 0 || r.seq.wrapping_sub(seq) >= GEOM_UFO_SLOTS {
+        return None;
+    }
+    let dk = frag_cmd_in_ring(k, r, seq, CCB_CMD_TYPE_3D)?;
+    frag_cmd_in_ring(k, r, seq, CCB_CMD_TYPE_3D_PR).is_none().then_some(dk)
+}
+
+/// The 10 s stop with the knob on: the kick that did not complete is the
+/// oldest one in flight; when it queued no 3D_PR, name it with the reason.
+fn say_stopped_without_3d_pr(k: &YdPvrKm, r: &YdPvrRender) {
+    let seq = completed(k, r).wrapping_add(1);
+    if let Some(dk) = kick_without_3d_pr(k, r, seq) {
+        let (stores, why) = no_pr_state_reason(&dk);
+        km_log!(
+            k,
+            Err,
+            "render: kick {}, the oldest that did not complete, has no partial-render state ({} colour store(s); {}): it queued no 3D_PR",
+            seq,
+            stores,
+            why
+        );
+    }
 }
 
 /// With the partial-render knob on, once per boot: when the firmware has
@@ -2364,6 +2450,10 @@ fn pr_dump_poll(k: &YdPvrKm, r: &mut YdPvrRender) {
     }
     let mut w = LogLines { k, err: false, buf: [0; 320], len: 0 };
     for (what, ty) in [("3D", CCB_CMD_TYPE_3D), ("3D_PR", CCB_CMD_TYPE_3D_PR)] {
+        if ty == CCB_CMD_TYPE_3D_PR && kick_without_3d_pr(k, r, seq).is_some() {
+            km_log!(k, Inf, "render: pr: 3D_PR: the kick queued none");
+            continue;
+        }
         let c = frag_cmd_in_ring(k, r, seq, ty);
         let _ = pr_diag::fmt_pr_cmd(&mut w, what, c.as_ref().map(|c| &c[..]));
     }
@@ -2918,9 +3008,11 @@ fn wait_for_knobs(
         if i == STOP_WAIT_MS {
             super::freelist::stop(k, super::freelist::STOP_KICK_TIMEOUT, 0, 0);
             // The cause-4 stop returns below, before the timeout path's
-            // dump: with the knob on, say the full stall dump and the
-            // partial-render section once here (log only).
+            // dump: with the knob on, name the kick when it queued no 3D_PR,
+            // and say the full stall dump and the partial-render section
+            // once here (log only).
             if r.cfg.partial_render != 0 {
+                say_stopped_without_3d_pr(k, r);
                 stall_dump(k, r, fence);
                 pr_stall_dump(k, r);
             }
@@ -3678,7 +3770,9 @@ mod wait_tests {
     /// The geometry UFO slots (GEOM_UFO_SLOTS words).
     const GUFO: u32 = 0x300;
     const HWRINFO: u32 = 0x1000;
-    const CARVEOUT_WORDS: usize = 0x2000 / 4;
+    /// The fragment client CCB (empty), which the knob-on 10 s stop reads.
+    const FCCCB: u32 = 0x2000;
+    const CARVEOUT_WORDS: usize = (FCCCB + CCCB_SIZE) as usize / 4;
     /// The kick-times clock at the start of a rig (us).
     const T0: u64 = 1_000_000;
 
@@ -3849,6 +3943,7 @@ mod wait_tests {
         k.fwccb_cmds_off = FWCCB_CTL + 0x40;
         k.hwrinfobuf_off = HWRINFO;
         r.inited = 1;
+        r.fcccb_off = FCCCB;
         r.fufo_off = FUFO;
         r.gufo_off = GUFO;
         super::kick_times::test_clock::set(T0);
@@ -4869,9 +4964,11 @@ mod submit_tests {
     //! (docs/notes/pvr-render-pool.md, "Design: the firmware's partial
     //! render", host tests): with the knob, the fragment CCB of one kick
     //! holds, in this order, FENCE_PR {timeline, seq}, 3D_PR (the 3D
-    //! command's size and words), UPDATE (a word no fence tests), then
+    //! command's size), UPDATE (a word no fence tests), then
     //! FENCE, 3D, UPDATE, and the geometry command's PR fence words are
-    //! {timeline, seq - 1}. Without the knob, the bytes are today's (the km
+    //! {timeline, seq - 1}. A kick that stores colour with a zero `frag_pr`
+    //! ([`unfilled`]) has the knob-off commands and the timeline's UPDATE.
+    //! Without the knob, the bytes are today's (the km
     //! render record unchanged).
     //! Today's code fails the first test: it is the design's known negative.
     use super::*;
@@ -5023,7 +5120,30 @@ mod submit_tests {
     /// of the low bits of ISP CTL, PPP CTRL or the command flags (z-buffer
     /// bits, GETVISRESULTS), and a test value must not claim any of them,
     /// nor the scratch flag a filled `frag_pr` adds (bit 19).
+    /// One colour attachment with its partial-render state, as the back end
+    /// hands out an ordinary frame.
     fn kick(tag: u32) -> PvrRenderKick {
+        let mut c = unfilled(tag);
+        c.frag_pr.spm_scratch_gpu = GENERAL_HEAP_BASE + 0xA000;
+        c.frag_pr.spm_scratch_bytes = 1_920_000;
+        c.frag_pr.pbe_word = [[0xB0, 0xB1], [0xB2, 0xB3], [0xB4, 0xB5], [0xB6, 0xB7]];
+        c.frag_pr.eot_pds_data = 0xC0;
+        c.frag_pr.eot_pds_data_bytes = 44;
+        c.frag_pr.pds_pr_bgnd = [0xD0, 0xD1, 0xD2];
+        c
+    }
+
+    /// `kick(tag)` as a depth-only frame: no colour store, so no
+    /// partial-render state (a zero `frag_pr`).
+    fn depth_only(tag: u32) -> PvrRenderKick {
+        let mut c = unfilled(tag);
+        c.frag.pbe_word = [[0; 2]; EOT_MAX_RT];
+        c
+    }
+
+    /// `kick(tag)` with a zero `frag_pr`: it stores colour and the back end
+    /// gave it no partial-render state.
+    fn unfilled(tag: u32) -> PvrRenderKick {
         // SAFETY: every field is a plain integer or an array of them.
         let mut c: PvrRenderKick = unsafe { core::mem::zeroed() };
         let o = |x: u32| x * 0x1000 + tag; // heap offsets (u32)
@@ -5087,16 +5207,17 @@ mod submit_tests {
     /// With the knob: the fragment CCB gains FENCE_PR (on the geometry
     /// timeline) + 3D_PR + UPDATE (on a word of its own, FUFO_PR_DONE)
     /// before today's trio, and the geometry command carries
-    /// {timeline, seq - 1} and a second UPDATE to the timeline.
-    /// Today's code fails this test (the design's known negative).
+    /// {timeline, seq - 1} and a second UPDATE to the timeline. The kicks
+    /// store no colour and have no partial-render state: their 3D_PR is a
+    /// copy of the 3D command.
     #[test]
     fn with_the_knob_the_pr_trio_comes_first_on_both_ccbs() {
         let mut t = rig(1);
         let gufo_base = t.k.heap_fwaddr(GUFO);
         let timeline = gufo_base + 4 * GEOM_UFO_SLOTS;
         let (mut f1, mut f2) = (0u32, 0u32);
-        assert_eq!(submit(&mut t.k, &mut t.r, &kick(1), &mut f1), 0, "log:\n{}", t.log());
-        assert_eq!(submit(&mut t.k, &mut t.r, &kick(2), &mut f2), 0, "log:\n{}", t.log());
+        assert_eq!(submit(&mut t.k, &mut t.r, &depth_only(1), &mut f1), 0, "log:\n{}", t.log());
+        assert_eq!(submit(&mut t.k, &mut t.r, &depth_only(2), &mut f2), 0, "log:\n{}", t.log());
         assert_eq!((f1, f2), (1, 2));
         assert_eq!((t.r.gwo, t.r.fwo), (2 * GEOM_BYTES[1], 2 * FRAG_BYTES[1]));
 
@@ -5170,17 +5291,19 @@ mod submit_tests {
 
     type Cmd = (u32, u32, Vec<u32>);
 
-    /// `n` kicks queued with the knob on: each kick's commands in the
+    /// `kicks` queued with the knob on: each kick's commands in the
     /// geometry and in the fragment ring, and the words before any ran.
-    fn queued_kicks(n: u32) -> (Vec<Vec<Cmd>>, Vec<Vec<Cmd>>, FwWords) {
+    fn queued_kicks(kicks: &[PvrRenderKick]) -> (Vec<Vec<Cmd>>, Vec<Vec<Cmd>>, FwWords) {
         let mut t = rig(1);
-        for tag in 1..=n {
-            let mut f = 0u32;
-            assert_eq!(submit(&mut t.k, &mut t.r, &kick(tag), &mut f), 0, "log:\n{}", t.log());
-            assert_eq!(f, tag);
+        let (mut g, mut f) = (Vec::new(), Vec::new());
+        let (mut ng, mut nf) = (0, 0);
+        for (i, c) in kicks.iter().enumerate() {
+            assert_eq!(submit_ok(&mut t, c), i as u32 + 1);
+            let (gc, fc) = (t.cmds(GCCCB, t.r.gwo), t.cmds(FCCCB, t.r.fwo));
+            g.push(gc[ng..].to_vec());
+            f.push(fc[nf..].to_vec());
+            (ng, nf) = (gc.len(), fc.len());
         }
-        let per_kick = |cmds: Vec<Cmd>| cmds.chunks(cmds.len() / n as usize).map(<[Cmd]>::to_vec).collect::<Vec<_>>();
-        let (g, f) = (per_kick(t.cmds(GCCCB, t.r.gwo)), per_kick(t.cmds(FCCCB, t.r.fwo)));
         let mut tested = std::collections::BTreeSet::new();
         for c in g.iter().chain(&f).flatten() {
             if c.0 == CCB_CMD_TYPE_GEOM {
@@ -5234,7 +5357,7 @@ mod submit_tests {
     /// waited for ever.
     #[test]
     fn a_geometry_ahead_of_two_queued_fragments_keeps_its_fence_pr_met() {
-        let (g, f, mut w) = queued_kicks(3);
+        let (g, f, mut w) = queued_kicks(&[kick(1), kick(2), kick(3)]);
         assert_eq!(w.tested.len(), 1, "one timeline");
         let mut errors = Vec::new();
         for k in &g {
@@ -5250,7 +5373,9 @@ mod submit_tests {
     /// The same for every order the two queues allow for four kicks (a
     /// kick's fragments after its geometry): no tested word goes back, no
     /// fence is left unmet, and each geometry's own PR fence holds while it
-    /// runs, whichever fragments finish meanwhile.
+    /// runs, whichever fragments finish meanwhile. For every mix of kicks
+    /// with partial-render state, kicks that store colour without it (no
+    /// 3D_PR) and depth-only ones.
     #[test]
     fn no_order_of_the_two_queues_moves_the_timeline_back() {
         fn walk(g: &[Vec<Cmd>], f: &[Vec<Cmd>], w: &FwWords, at: (usize, usize), orders: &mut u32) {
@@ -5269,10 +5394,155 @@ mod submit_tests {
                 walk(g, f, &w, (at.0, at.1 + 1), orders);
             }
         }
-        let (g, f, w) = queued_kicks(4);
-        let mut orders = 0;
-        walk(&g, &f, &w, (0, 0), &mut orders);
-        assert!(orders > 1, "more than one order was tried");
+        let kinds = [kick, unfilled, depth_only];
+        for mix in 0..81usize {
+            let kicks: [PvrRenderKick; 4] =
+                core::array::from_fn(|i| kinds[mix / 3usize.pow(i as u32) % 3](i as u32 + 1));
+            let (g, f, w) = queued_kicks(&kicks);
+            let mut orders = 0;
+            walk(&g, &f, &w, (0, 0), &mut orders);
+            assert!(orders > 1, "more than one order was tried");
+        }
+    }
+
+    /// Knob on, a kick that stores colour with a zero `frag_pr`: the
+    /// fragment ring is the knob-off one byte for byte (FENCE, 3D, UPDATE:
+    /// no FENCE_PR, no 3D_PR, no UPDATE behind it), and so is the geometry
+    /// command, its fence words {the kick's UFO slot, 0} included. Only the
+    /// UPDATE of the geometry timeline is added. The same for a kick with
+    /// several attachments, and for one whose only store is not the first.
+    #[test]
+    fn a_colour_kick_without_pr_state_queues_the_knob_off_commands_and_the_timeline_update() {
+        let mut several = unfilled(1);
+        several.frag.num_rt = 3;
+        several.frag.pbe_word[1] = [0x61, 0x71];
+        several.frag.pbe_word[2] = [0x62, 0x72];
+        let mut second = several;
+        second.frag.pbe_word[0] = [0; 2];
+        for c in [unfilled(1), several, second] {
+            let (mut on, mut off) = (rig(1), rig(0));
+            submit_ok(&mut on, &c);
+            submit_ok(&mut off, &c);
+            assert_eq!((on.r.gwo, on.r.fwo), (GEOM_BYTES[1], FRAG_BYTES[0]));
+            assert_eq!(on.types(FCCCB, on.r.fwo), [CCB_CMD_TYPE_FENCE, CCB_CMD_TYPE_3D, CCB_CMD_TYPE_UPDATE]);
+            let ring = (FCCCB as usize, CCCB_SIZE as usize / 4);
+            assert_eq!(on.words(ring.0, ring.1), off.words(ring.0, ring.1), "the fragment ring");
+            let (g, h) = (on.cmds(GCCCB, on.r.gwo), off.cmds(GCCCB, off.r.gwo));
+            assert_eq!(g[..2], h[..], "GEOM and the UPDATE of the kick's slot");
+            let gufo_base = on.k.heap_fwaddr(GUFO);
+            assert_eq!((g[0].2[13], g[0].2[14]), (gufo_base + geom_ufo_slot(1) * 4, 0));
+            assert_eq!((g.len(), g[2].0), (3, CCB_CMD_TYPE_UPDATE));
+            assert_eq!(Rig::ufo(&g[2].2), (gufo_base + 4 * GEOM_UFO_SLOTS, 1));
+        }
+        // PBE words past `num_rt` go into no command: not a colour store.
+        let mut past = depth_only(1);
+        past.frag.pbe_word[1] = [0x61, 0x71];
+        let mut t = rig(1);
+        submit_ok(&mut t, &past);
+        assert_eq!(t.r.fwo, FRAG_BYTES[1]);
+    }
+
+    /// A kick with partial-render state right behind one without: its fences
+    /// are {timeline, 1} and {timeline, 2}, and the timeline holds 1 while
+    /// its geometry runs, because the first kick still updates it.
+    #[test]
+    fn a_filled_kick_after_one_without_pr_state_finds_the_timeline_at_its_value() {
+        let (g, f, mut w) = queued_kicks(&[unfilled(1), kick(2)]);
+        assert_eq!((f[0].len(), f[1].len()), (3, 6));
+        let (timeline, value) = Rig::ufo(&f[1][0].2);
+        assert_eq!((f[1][0].0, value), (CCB_CMD_TYPE_FENCE_PR, 2));
+        assert_eq!((g[1][0].2[13], g[1][0].2[14]), (timeline, 1));
+        assert_eq!(run_geometry(&mut w, &g[0]), Ok(()));
+        assert_eq!(w.get(timeline), 1);
+        assert_eq!(run_geometry(&mut w, &g[1]), Ok(()));
+        assert_eq!(w.get(timeline), 2);
+        for k in &f {
+            assert_eq!(run_fragment(&mut w, k), Ok(()));
+        }
+        assert_eq!(w.get(timeline), 2);
+    }
+
+    /// The log lines that name a kick without partial-render state.
+    fn no_state_lines(t: &Rig) -> Vec<String> {
+        t.log().lines().filter(|l| l.contains("has no partial-render state")).map(str::to_string).collect()
+    }
+
+    /// The 10 s stop (cause 4) names the kick that did not complete when it
+    /// queued no 3D_PR, after the stop line and before the stall dump; the
+    /// wait is on a later kick. A kick with a 3D_PR (filled, or depth-only)
+    /// is not named, nor is any with the knob off.
+    #[test]
+    fn the_cause_4_stop_names_a_kick_without_pr_state() {
+        let stop_at_2 = |knob: u32, second: PvrRenderKick| {
+            let mut t = pr_rig(knob);
+            submit_ok(&mut t, &kick(1));
+            submit_ok(&mut t, &second);
+            submit_ok(&mut t, &unfilled(3));
+            complete(&mut t, 1);
+            t.sim.lines.borrow_mut().clear();
+            assert_eq!(wait_for(&mut t.k, &mut t.r, 3, 20000, "test"), -errno::ESHUTDOWN, "log:\n{}", t.log());
+            assert_eq!(t.k.stop_cause, super::super::freelist::STOP_KICK_TIMEOUT);
+            t
+        };
+        let mut several = unfilled(2);
+        several.frag.num_rt = 2;
+        several.frag.pbe_word[1] = [0x61, 0x71];
+        let gave_none = "the back end gave none: its option off, a frame it does not cover, or no scratch";
+        for (c, stores, why) in [(unfilled(2), 1, gave_none), (several, 2, "several colour attachments")] {
+            let t = stop_at_2(1, c);
+            let want = format!(
+                "render: kick 2, the oldest that did not complete, has no partial-render state \
+                 ({stores} colour store(s); {why}): it queued no 3D_PR"
+            );
+            assert_eq!(no_state_lines(&t), [want.as_str()]);
+            let log = t.log();
+            let at = |p: &str| log.lines().position(|l| l.starts_with(p)).unwrap_or_else(|| panic!("no {p:?}:\n{log}"));
+            assert!(at("render: stopped: ") < at(&want) && at(&want) < at("render: stall: "), "log:\n{log}");
+        }
+        for (knob, c) in [(1, kick(2)), (1, depth_only(2)), (0, unfilled(2))] {
+            assert_eq!(no_state_lines(&stop_at_2(knob, c)), [""; 0], "knob {knob}");
+        }
+    }
+
+    /// The submit path says a kick without partial-render state at most once
+    /// per boot (the flag is the process's, as for "frag_pr filled"), and
+    /// never for another kick or with the knob off.
+    #[test]
+    fn a_kick_without_pr_state_is_said_at_most_once_at_submit() {
+        let mut t = rig(1);
+        submit_ok(&mut t, &unfilled(1));
+        submit_ok(&mut t, &unfilled(2));
+        assert!(NO_3D_PR_LOGGED.load(Ordering::Relaxed));
+        let said = no_state_lines(&t);
+        assert!(said.len() <= 1, "{said:?}");
+        for l in said {
+            assert!(l.starts_with("render: kick 1 has no partial-render state (1 colour store(s); "), "{l}");
+            assert!(l.ends_with(": no 3D_PR queued (said once)"), "{l}");
+        }
+        for (knob, c) in [(1, kick(1)), (1, depth_only(1)), (0, unfilled(1))] {
+            let mut t = rig(knob);
+            submit_ok(&mut t, &c);
+            assert_eq!(no_state_lines(&t), [""; 0], "knob {knob}");
+        }
+    }
+
+    /// Two stores of a multisampled kick may be one attachment and its
+    /// sample store: only without multisampling are they two attachments.
+    #[test]
+    fn the_reason_counts_attachments_only_where_the_words_tell() {
+        let words = |stores: usize, aa: u32| {
+            let mut dk = [0u32; 80];
+            dk[11] = aa;
+            // the low word of a pair may be zero
+            (0..stores).for_each(|i| dk[30 + i * PBE_STRIDE_DW + 3] = 1);
+            dk
+        };
+        for (stores, aa, several) in
+            [(1, 0, false), (1, 2, false), (2, 0, true), (2, 2, false), (3, 2, true), (4, 0, true)]
+        {
+            let (n, why) = no_pr_state_reason(&words(stores, aa));
+            assert_eq!((n, why == "several colour attachments"), (stores, several), "{stores} stores, aa {aa}");
+        }
     }
 
     /// Kicks of one size that have not completed (#42: the levels of a
@@ -5329,15 +5599,16 @@ mod submit_tests {
     /// The knob adds the PR commands and their geometry words, and nothing
     /// else: the 3D body, the FENCE and the trailing UPDATE, and every other
     /// geometry word, are byte-identical between knob on and knob off for
-    /// the same kick.
+    /// the same kick (one without partial-render state; a filled block also
+    /// sets the 3D's scratch flag, G3).
     #[test]
     fn the_knob_changes_only_the_pr_commands_and_the_geometry_fence_words() {
         // Both rigs start at seq 0, so the same kick sequence lines up.
         let (mut on, mut off) = (rig(1), rig(0));
         for tag in 1..=2u32 {
             let (mut a, mut b) = (0u32, 0u32);
-            assert_eq!(submit(&mut on.k, &mut on.r, &kick(tag), &mut a), 0, "log:\n{}", on.log());
-            assert_eq!(submit(&mut off.k, &mut off.r, &kick(tag), &mut b), 0, "log:\n{}", off.log());
+            assert_eq!(submit(&mut on.k, &mut on.r, &depth_only(tag), &mut a), 0, "log:\n{}", on.log());
+            assert_eq!(submit(&mut off.k, &mut off.r, &depth_only(tag), &mut b), 0, "log:\n{}", off.log());
             // GEOM: knob off writes 2 commands per kick, knob on 3.
             let g = on.cmds(GCCCB, on.r.gwo);
             let h = off.cmds(GCCCB, off.r.gwo);
@@ -5411,17 +5682,10 @@ mod submit_tests {
         dk
     }
 
-    /// A synthetic filled `frag_pr` (the shape bgload-pds hands out for a
-    /// scratch PR) on `kick(1)`.
+    /// `kick(1)`, for the tests of its filled `frag_pr` (the shape
+    /// bgload-pds hands out for a scratch PR).
     fn filled_frag_pr() -> PvrRenderKick {
-        let mut c = kick(1);
-        c.frag_pr.spm_scratch_gpu = GENERAL_HEAP_BASE + 0xA000;
-        c.frag_pr.spm_scratch_bytes = 1_920_000;
-        c.frag_pr.pbe_word = [[0xB0, 0xB1], [0xB2, 0xB3], [0xB4, 0xB5], [0xB6, 0xB7]];
-        c.frag_pr.eot_pds_data = 0xC0;
-        c.frag_pr.eot_pds_data_bytes = 44;
-        c.frag_pr.pds_pr_bgnd = [0xD0, 0xD1, 0xD2];
-        c
+        kick(1)
     }
 
     /// The 3D and (with the knob) the 3D_PR body of a rig's one kick.
@@ -5437,31 +5701,31 @@ mod submit_tests {
     }
 
     /// G1 (kick-abi): a kick whose `frag_pr` block is zero writes today's 3D
-    /// command words, knob off and (both the 3D and the 3D_PR) knob on; and
-    /// without the knob a filled block changes no command byte either. With
+    /// command words, knob off and on. With the knob it queues no 3D_PR when
+    /// it stores colour, and one with the 3D's words when it stores none.
+    /// Without the knob a filled block changes no command byte either. With
     /// the knob a filled block builds the 3D_PR (G3).
     #[test]
-    fn g1_a_zeroed_frag_pr_leaves_the_3d_command_words_as_todays() {
-        let zero = kick(1);
+    fn g1_a_zeroed_frag_pr_leaves_the_3d_words_as_todays_and_a_colour_kick_queues_no_3d_pr() {
+        let zero = unfilled(1);
         let bytes = |c: &PvrRenderKick| {
             // SAFETY: a repr(C) struct of integers, read as its own bytes.
             unsafe { core::slice::from_raw_parts(c as *const PvrRenderKick as *const u8, size_of::<PvrRenderKick>()) }
                 .to_vec()
         };
         let pr_at = offset_of!(PvrRenderKick, frag_pr);
-        assert!(bytes(&zero)[pr_at..].iter().all(|&b| b == 0), "kick() leaves the block zero");
+        assert!(bytes(&zero)[pr_at..].iter().all(|&b| b == 0), "unfilled() leaves the block zero");
         let filled = filled_frag_pr();
         assert_eq!(bytes(&filled)[..pr_at], bytes(&zero)[..pr_at], "the block is past every other field");
 
-        for knob in [0u32, 1] {
+        for (knob, c, n) in [(0u32, zero, 1), (1, zero, 1), (0, depth_only(1), 1), (1, depth_only(1), 2)] {
             let mut z = rig(knob);
-            let mut fz = 0u32;
-            assert_eq!(submit(&mut z.k, &mut z.r, &zero, &mut fz), 0, "log:\n{}", z.log());
-            let want = todays_3d_words(&z, HRT0, &zero);
+            submit_ok(&mut z, &c);
+            let want = todays_3d_words(&z, HRT0, &c);
             let zc = z.cmds(FCCCB, z.r.fwo);
             let threed: Vec<&(u32, u32, Vec<u32>)> =
                 zc.iter().filter(|c| c.0 == CCB_CMD_TYPE_3D || c.0 == CCB_CMD_TYPE_3D_PR).collect();
-            assert_eq!(threed.len(), if knob == 0 { 1 } else { 2 }, "knob {knob}");
+            assert_eq!(threed.len(), n, "knob {knob}");
             for c in threed {
                 assert_eq!((c.1, &c.2), (320, &want), "knob {knob}: command type {:#x}", c.0);
             }
@@ -5557,7 +5821,7 @@ mod submit_tests {
         assert_eq!(MAX_RT, EOT_MAX_RT);
         for knob in [0, 1] {
             for n in 1..=MAX_RT {
-                let mut c = kick(1);
+                let mut c = unfilled(1);
                 for (i, pair) in c.frag.pbe_word.iter_mut().enumerate() {
                     *pair = [0xF0_0000_0010 + i as u64, 0xF1_0000_0020 + i as u64];
                 }
@@ -5731,9 +5995,9 @@ mod submit_tests {
     /// lo/hi, at those dwords of the 3D command and of the 3D_PR (the final
     /// 3D is the render that resumes after a partial render); every other
     /// word of either command, the fragment ring's command types and sizes
-    /// and the geometry ring are as at placement none. A zero block (the
-    /// 3D_PR a byte copy of the 3D) and the knob off change no byte of
-    /// either ring at either placement.
+    /// and the geometry ring are as at placement none. A zero block (no
+    /// 3D_PR) and the knob off change no byte of either ring at either
+    /// placement.
     #[test]
     fn g7_placements_a_and_b_put_pds_pr_bgnd_at_their_dwords_of_the_3d_and_the_3d_pr() {
         let c = filled_frag_pr_bgnd();
@@ -5762,13 +6026,12 @@ mod submit_tests {
                     assert_eq!(a, b, "placement {p}: command type {:#x}", a.0);
                 }
             }
-            // A zero block: neither command changes, the 3D_PR stays the
-            // byte copy of the 3D.
-            let zero = kick(1);
+            // A zero block: the 3D does not change, and there is no 3D_PR.
+            let zero = unfilled(1);
             let (z3, zpr, zf, zg) = bgnd_run(1, p, &zero);
             let (zn3, _, zfn, zgn) = bgnd_run(1, PR_BGND_PLACEMENT_NONE, &zero);
             assert_eq!(z3, zn3, "placement {p}, zero block: the 3D");
-            assert_eq!(zpr.as_ref(), Some(&z3), "placement {p}, zero block: the 3D_PR is the 3D's copy");
+            assert!(zpr.is_none(), "placement {p}, zero block: no 3D_PR");
             assert_eq!((zf, zg), (zfn, zgn), "placement {p}, zero block: both rings");
             // The knob off: the option changes no byte either.
             let (o3, opr, of, og) = bgnd_run(0, p, &c);
@@ -5800,7 +6063,7 @@ mod submit_tests {
         let npr = npr.expect("a 3D_PR with the knob");
         assert_eq!(n3[62..76], span([0; 6], clear), "placement none: the 3D");
         assert_eq!(npr[62..76], span([0; 6], clear), "placement none: the 3D_PR");
-        let zero = PvrRenderKick { frag: c.frag, ..kick(1) };
+        let zero = PvrRenderKick { frag: c.frag, ..unfilled(1) };
         let zero_none = bgnd_run(1, PR_BGND_PLACEMENT_NONE, &zero);
         let off_none = bgnd_run(0, PR_BGND_PLACEMENT_NONE, &c);
 
@@ -5864,7 +6127,7 @@ mod submit_tests {
         for knob in [0, 1] {
             let mut z = rig(knob);
             let mut f = 0u32;
-            let k = if knob == 0 { filled_frag_pr_bgnd() } else { kick(1) };
+            let k = if knob == 0 { filled_frag_pr_bgnd() } else { unfilled(1) };
             assert_eq!(submit(&mut z.k, &mut z.r, &k, &mut f), 0, "log:\n{}", z.log());
             assert!(!z.log().contains(line), "knob {knob}:\n{}", z.log());
         }
@@ -6060,6 +6323,47 @@ mod submit_tests {
         assert_eq!(frag_cmd_in_ring(&t.k, &t.r, 10, CCB_CMD_TYPE_3D), None);
     }
 
+    /// The same with kicks of one trio and of two in the ring, in every
+    /// phase of the pattern at its wraps: after each kick, every kick that
+    /// can be in flight is read back with its own words, and the kicks
+    /// without a 3D_PR are the ones that queued none.
+    #[test]
+    fn the_commands_are_read_back_from_a_ring_of_mixed_groups() {
+        let mut t = pr_rig(1);
+        let filled = |seq: u32| seq % 5 < 2;
+        let isp_ctl = |seq: u32| 0x7000_0000 + seq * 0x100;
+        let mut wraps = 0;
+        for seq in 1..=400u32 {
+            let mut c = if filled(seq) { kick(1) } else { unfilled(1) };
+            c.frag.isp_ctl = isp_ctl(seq);
+            let was = t.r.fwo;
+            assert_eq!(submit_ok(&mut t, &c), seq);
+            wraps += u32::from(t.r.fwo < was);
+            complete(&mut t, seq);
+            for s in seq.saturating_sub(GEOM_UFO_SLOTS - 1).max(1)..=seq {
+                let dw12 = |ty: u32| frag_cmd_in_ring(&t.k, &t.r, s, ty).map(|c| c[12]);
+                assert_eq!(dw12(CCB_CMD_TYPE_3D), Some(isp_ctl(s)), "kick {s} after {seq}");
+                assert_eq!(dw12(CCB_CMD_TYPE_3D_PR), filled(s).then_some(isp_ctl(s)), "kick {s} after {seq}");
+                assert_eq!(kick_without_3d_pr(&t.k, &t.r, s).is_some(), !filled(s), "kick {s} after {seq}");
+            }
+        }
+        assert!(wraps > 3, "{wraps} wraps");
+    }
+
+    /// The partial-render dump of a kick that queued no 3D_PR says so.
+    #[test]
+    fn the_dump_of_a_kick_without_a_3d_pr_says_it_queued_none() {
+        let mut t = pr_rig(1);
+        let f = submit_ok(&mut t, &unfilled(1));
+        fw_reports_a_partial_render(&mut t);
+        fwccb_service_r(&mut t.k, &mut t.r);
+        complete(&mut t, f);
+        let log = t.log();
+        assert!(log.contains("render: pr: 3D: 80 words"), "{log}");
+        assert!(log.contains("render: pr: 3D_PR: the kick queued none"), "{log}");
+        assert!(!log.contains("no longer in the client CCB"), "{log}");
+    }
+
     /// Without the knob, none of that is written: the sRTACtl words and the
     /// two array regions stay zero, so a built HWRT data is byte-for-byte
     /// what it was before the feature existed.
@@ -6172,7 +6476,7 @@ mod submit_tests {
     /// preceded by a PADDING command that runs to the end of the ring (its
     /// size field the bytes after its header: rgxfwif's PADDING, "skip
     /// without action"), and the group starts at 0. Knob off the group is
-    /// today's 400 bytes, knob on 800.
+    /// today's 400 bytes, knob on 800, or 400 for a kick without a 3D_PR.
     #[test]
     fn a_fragment_group_at_the_ring_end_follows_a_padding_command() {
         let off_types = [CCB_CMD_TYPE_FENCE, CCB_CMD_TYPE_3D, CCB_CMD_TYPE_UPDATE];
@@ -6180,12 +6484,15 @@ mod submit_tests {
             .into_iter()
             .chain(off_types)
             .collect::<Vec<_>>();
-        for (knob, group, group_types) in [(0u32, FRAG_BYTES[0], &off_types[..]), (1, FRAG_BYTES[1], &on_types[..])] {
+        for (knob, c, group, group_types) in [
+            (0u32, kick(1), FRAG_BYTES[0], &off_types[..]),
+            (1, kick(1), FRAG_BYTES[1], &on_types[..]),
+            (1, unfilled(1), FRAG_BYTES[0], &off_types[..]),
+        ] {
             for room in [group - 16, group / 2, 16] {
                 let mut t = rig(knob);
                 t.r.fwo = CCCB_SIZE - room;
-                let mut f = 0u32;
-                assert_eq!(submit(&mut t.k, &mut t.r, &kick(1), &mut f), 0, "log:\n{}", t.log());
+                submit_ok(&mut t, &c);
                 assert_eq!(t.r.fwo, group, "knob {knob} room {room}: the group starts at 0");
                 let pad = ring_walk(&t, FCCCB, CCCB_SIZE - room, CCCB_SIZE);
                 assert_eq!(pad, [(CCCB_SIZE - room, CCB_CMD_TYPE_PADDING, room - 16)], "knob {knob} room {room}");
@@ -6297,17 +6604,20 @@ mod submit_tests {
 
     /// Apart from the `ui32ExtJobRef` dwords, the carveout after three kicks
     /// (knob off and on) is the bytes the code wrote before the field was
-    /// written: the hashes were taken from the parent of the commit that
-    /// added the write, where the field was zero. The knob-on one was taken
-    /// again when the UPDATE behind the 3D_PR moved from the timeline to
-    /// FUFO_PR_DONE.
+    /// written: the knob-off hash was taken from the parent of the commit
+    /// that added the write, where the field was zero. The knob-on ones, of
+    /// kicks with partial-render state and of depth-only kicks, were taken
+    /// from the parent of the commit that queues no 3D_PR for a kick that
+    /// stores colour without that state: these two kinds did not move.
     #[test]
     fn apart_from_the_ext_job_ref_every_byte_is_as_before() {
-        for (knob, before) in [(0u32, 5242436709775769920u64), (1, 5461868644123602061u64)] {
+        type Kind = fn(u32) -> PvrRenderKick;
+        let kinds: [(u32, Kind, u64); 3] =
+            [(0, kick, 5242436709775769920), (1, kick, 18423015104311082149), (1, depth_only, 11193434071246348301)];
+        for (knob, kind, before) in kinds {
             let mut t = rig(knob);
             for tag in 1..=3u32 {
-                let mut f = 0u32;
-                assert_eq!(submit(&mut t.k, &mut t.r, &kick(tag), &mut f), 0, "log:\n{}", t.log());
+                submit_ok(&mut t, &kind(tag));
             }
             assert_eq!(carveout_hash_without_ext_job_ref(&t), before, "knob {knob}");
         }
