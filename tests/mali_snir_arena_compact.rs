@@ -6,8 +6,12 @@
 //!
 //! Each stage of dEQP-GLES2 `uniform_api.random.3`, `.23` and `.79` (their
 //! sources under tools/mali/testdata/deqp_snir_scratch_r<n>.{vert,frag})
-//! is brought to the `ssa` point as snir/product.rs `at_ssa_keyed` makes
-//! it. Two things are bounded on every stage:
+//! is brought to the `ssa` point by the steps of snir/product.rs
+//! `at_ssa_owned`: the translation, the pack, `nir_lower_vars_to_ssa`,
+//! `nir_remove_dead_variables`, the sweep and the pack. The translation
+//! here is `from_ir::shader_of`, not the product's `shader_of_owned`, so
+//! both front-end modules stay under the shader; the packs move the shader
+//! alone, as the product's do. Two things are bounded on every stage:
 //!
 //! - [`LIST`]: what the pack after the translation adds on top of what the
 //!   translation left, which is the packer's list of what moves. The
@@ -97,8 +101,8 @@ fn measure(stage: u32, vs: &str, fs: &str) -> Measure {
     let before = listed(&sh);
     a.restart_peak();
     let held = a.peak();
-    // SAFETY: shader_of returns the shader alone (snir/product.rs
-    // `at_ssa_keyed`).
+    // SAFETY: shader_of returns the shader alone: nothing else it allocated
+    // from `mark` on is read again.
     unsafe { sh.compact(mark) }.expect("the shader packs");
     let list = a.peak() - held;
     assert!(listed(&sh) == before, "the pack changed a variable");

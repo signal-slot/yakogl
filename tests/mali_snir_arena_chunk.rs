@@ -44,13 +44,13 @@ use yakogl::shaderc::online::mali::snir::product;
 /// none for a figure that is printed alone (the small stage of a program
 /// whose other stage is the large one).
 const PEAK: [(&str, [Option<usize>; 2]); 7] = [
-    ("tools/mali/testdata/deqp_snir_scratch_r3", [Some(3_672_000), None]),
-    ("tools/mali/testdata/deqp_snir_scratch_r23", [None, Some(4_468_000)]),
-    ("tools/mali/testdata/deqp_snir_scratch_r79", [Some(2_866_000), Some(3_223_000)]),
-    ("tools/mali/testdata/deqp_snir_scratch_r24", [Some(667_500), Some(800_000)]),
-    ("tools/mali/testdata/deqp_snir_scratch_r25", [Some(575_000), Some(698_000)]),
-    ("tools/mali/testdata/deqp_glsv_phong", [Some(85_700), Some(97_900)]),
-    ("tools/mali/testdata/deqp_glsv_jellyfish", [Some(146_500), Some(147_000)]),
+    ("tools/mali/testdata/deqp_snir_scratch_r3", [Some(3_198_000), None]),
+    ("tools/mali/testdata/deqp_snir_scratch_r23", [None, Some(3_856_000)]),
+    ("tools/mali/testdata/deqp_snir_scratch_r79", [Some(2_453_000), Some(2_819_000)]),
+    ("tools/mali/testdata/deqp_snir_scratch_r24", [Some(579_000), Some(711_000)]),
+    ("tools/mali/testdata/deqp_snir_scratch_r25", [Some(506_500), Some(628_000)]),
+    ("tools/mali/testdata/deqp_glsv_phong", [Some(85_700), Some(97_600)]),
+    ("tools/mali/testdata/deqp_glsv_jellyfish", [Some(143_600), Some(144_200)]),
 ];
 
 /// The arena's size: larger than the product's scratch, so that a run that

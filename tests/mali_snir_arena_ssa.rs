@@ -52,9 +52,9 @@ use yakogl::shaderc::online::mali::snir::{from_ir, product};
 /// translation ends, in bytes: the vertex shader's, the fragment shader's;
 /// none for a figure that is printed alone.
 const PEAK: [(&str, [Option<usize>; 2]); 5] = [
-    ("tools/mali/testdata/deqp_snir_scratch_r3", [Some(6_220_000), None]),
-    ("tools/mali/testdata/deqp_snir_scratch_r23", [None, Some(6_730_000)]),
-    ("tools/mali/testdata/deqp_snir_scratch_r79", [Some(3_720_000), Some(4_130_000)]),
+    ("tools/mali/testdata/deqp_snir_scratch_r3", [Some(3_198_000), None]),
+    ("tools/mali/testdata/deqp_snir_scratch_r23", [None, Some(3_856_000)]),
+    ("tools/mali/testdata/deqp_snir_scratch_r79", [Some(2_453_000), Some(2_819_000)]),
     ("tools/mali/testdata/deqp_snir_scratch_r24", [None, None]),
     ("tools/mali/testdata/deqp_glsv_phong", [None, None]),
 ];
