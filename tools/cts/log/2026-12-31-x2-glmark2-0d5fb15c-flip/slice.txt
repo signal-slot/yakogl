@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-31-x2-glmark2-0d5fb15c-flip: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the Armadillo-X2
+board=x2
+set=glmark2
+commit=0d5fb15cb4e95438b295a85d98b70dbb07a9e4e2
+date=2026-12-31
+result=cases
+value=ms
+variant=flip
+scope=change 1 of docs/notes/window-show-without-copy.md: tools/probes/armadillo_x2/lcdif_flip twice, glmark2 build, ideas and terrain at 800x600 with one and three screen buffers, and one control at one buffer from the commit before; on the Armadillo-X2, not the Verdin i.MX8MP

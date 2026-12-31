@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-31-x2-glmark2-0d5fb15c-flip: ms a frame (the glmark2-frame line, frame us / 1000)
+case	status	value	detail
+glmark2 [build] duration=30:use-vbo=false screens=1 image=before=6f4667df	Pass	16.682	cpu 16681 us = frame - wait.ns/frames 1 us (1 waits, 2330000 ns); gl 733 us, swap 15943 us, show 3 us; 1800 frames; gm-before1.console.txt
+glmark2 [build] duration=30:use-vbo=false screens=1 image=flip	Pass	16.688	cpu 16687 us = frame - wait.ns/frames 1 us (1 waits, 2355000 ns); gl 737 us, swap 15946 us, show 3 us; 1800 frames; gm-screens1.console.txt
+glmark2 [build] duration=30:use-vbo=false screens=3 image=flip	Pass	15.248	cpu 15247 us = frame - wait.ns/frames 1 us (1 waits, 2332000 ns); gl 735 us, swap 14509 us, show 3 us; 1968 frames; gm-screens3.console.txt
+glmark2 [ideas] duration=30 screens=1 image=before=6f4667df	Pass	33.187	cpu 33179 us = frame - wait.ns/frames 8 us (1 waits, 6896000 ns); gl 5268 us, swap 27918 us, show 0 us; 905 frames; gm-before1.console.txt
+glmark2 [ideas] duration=30 screens=1 image=flip	Pass	33.316	cpu 33308 us = frame - wait.ns/frames 8 us (1 waits, 6870000 ns); gl 5279 us, swap 28036 us, show 0 us; 901 frames; gm-screens1.console.txt
+glmark2 [ideas] duration=30 screens=3 image=flip	Pass	20.076	cpu 20071 us = frame - wait.ns/frames 5 us (1 waits, 6910000 ns); gl 5168 us, swap 14907 us, show 0 us; 1495 frames; gm-screens3.console.txt
+glmark2 [terrain] duration=30 screens=1 image=before=6f4667df	Pass	99.494	cpu 29803 us = frame - wait.ns/frames 69691 us (2132 waits, 21046538000 ns); gl 71157 us, swap 28336 us, show 0 us; 302 frames; gm-before1.console.txt
+glmark2 [terrain] duration=30 screens=1 image=flip	Pass	99.622	cpu 29865 us = frame - wait.ns/frames 69757 us (2128 waits, 21066657000 ns); gl 71219 us, swap 28402 us, show 0 us; 302 frames; gm-screens1.console.txt
+glmark2 [terrain] duration=30 screens=3 image=flip	Pass	94.341	cpu 16849 us = frame - wait.ns/frames 77492 us (2552 waits, 24719930000 ns); gl 78952 us, swap 15389 us, show 0 us; 319 frames; gm-screens3.console.txt
