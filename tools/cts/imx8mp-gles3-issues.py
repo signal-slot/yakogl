@@ -23,9 +23,11 @@ gc-hang-*, gc-wdog1-*, gc-abort-*) name a run that ends without a result, so the
 (the src/vivante, driver and docs/notes references of its map titles, else a placeholder), the console scan's last
 case and the record (the slice directories with an Armadillo-X2 --slices, else a placeholder) and the campaign
 commit (--commit, else a placeholder). --events also drafts every event id of the map that has no case in the TSV
-(a predicted hang, or one whose cases went to another id), its table entries taken from --table
-(imx8mp-gles3-tree.txt, entry NN the NN-th non-comment line from 0: every entry with a glob that matches one of
-the id's globs as a name, or the other way round).
+(a predicted hang, or one whose cases went to another id), its table entries (entry NN the NN-th non-comment
+line from 0: every entry with a glob that matches one of the id's globs as a name, or the other way round) taken
+from --table, else from tools/cts/imx8mp-gles3-tree.txt as --commit has it, else (no --commit) as the one commit
+the --slices directories name has it, else (they name none or several) from the working tree's. When git cannot
+give the commit's table, the working tree's is used and stderr says so.
 Nothing but the TSV's case names, entry ids and outcomes and the map's globs and titles is printed (no address).
 """
 import argparse
@@ -51,21 +53,36 @@ def globs_meet(a, b):
     return fnmatch.fnmatchcase(a, b) or fnmatch.fnmatchcase(b, a)
 
 
-def table_entries(path, globs):
+def table_entries(rows, globs):
     ents = []
-    with open(path, encoding="utf-8") as f:
-        rows = [ln.strip() for ln in f if ln.strip() and not ln.startswith("#")]
     for i, row in enumerate(rows):
-        if any(globs_meet(g, t) for g in globs for t in row.split(",")):
+        if any(globs_meet(g, t) for g in globs for t in row.strip().split(",")):
             ents.append("e%d" % i)
     return ents
 
 
-def load_board_of(here):
+def load_merge(here):
     spec = importlib.util.spec_from_file_location("imx8mp_gles3_merge", os.path.join(here, "imx8mp-gles3-merge.py"))
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
-    return m.board_of
+    return m
+
+
+def entry_table(m, table, commit, dirs):
+    """The table's entries: --table, else --commit's, else the --slices' commit's (merge's resolve_table)."""
+    if table is not None:
+        return m.load_table(table)
+    if not commit:
+        rows, note = m.resolve_table(None, dirs)
+        if note and note.startswith("table: the working tree"):
+            print("imx8mp-gles3-issues: %s" % note, file=sys.stderr)
+        return rows
+    text = m.commit_file(commit, m.TABLE_NAME)
+    if text is None:
+        print("imx8mp-gles3-issues: table: the working tree's tools/cts/%s (commit %s of --commit is not "
+              "available here)" % (m.TABLE_NAME, commit[:8]), file=sys.stderr)
+        return m.load_table(os.path.join(m.HERE, m.TABLE_NAME))
+    return m.table_lines(text.splitlines())
 
 
 BOARD_NAME = {"x2": "Armadillo-X2", "verdin": "Verdin i.MX8MP"}
@@ -111,12 +128,12 @@ def main():
     ap.add_argument("--strict", action="store_true", help="exit 1 if a no-record/unexplained cause has cases")
     ap.add_argument("--slices", nargs="+", default=[], metavar="DIR", help="slice directories the TSV came from")
     ap.add_argument("--events", action="store_true", help="also draft the map's event ids that have no case")
-    ap.add_argument("--table", default=os.path.join(here, "imx8mp-gles3-tree.txt"))
+    ap.add_argument("--table", help="--events' entry table (default: the campaign commit's)")
     a = ap.parse_args()
 
     boards = {}
     if a.slices:
-        board_of = load_board_of(here)
+        board_of = load_merge(here).board_of
         boards = {d: board_of(d) for d in a.slices}
     x2 = "x2" in boards.values()
     entry_boards = {}
@@ -178,7 +195,8 @@ def main():
     if a.events:
         extra = [c for c in globs if event_kind(c) and c not in groups]
         try:
-            ent_of = {c: table_entries(a.table, globs[c]) for c in extra}
+            table = entry_table(load_merge(here), a.table, a.commit, a.slices) if extra else []
+            ent_of = {c: table_entries(table, globs[c]) for c in extra}
         except OSError as e:
             print("imx8mp-gles3-issues: cannot read table: %s" % e.strerror, file=sys.stderr)
             return 2
