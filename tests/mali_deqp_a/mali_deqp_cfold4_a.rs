@@ -15,8 +15,9 @@
 //! (nir_opt_algebraic.py:2406), and the lanes are joined by the narrowed
 //! pair they read, so the sums fuse.
 //!
-//! A group-A shape that is not byte-equal yet is not asserted here: its
-//! test is `#[ignore]`d and [`LEFT`] pins it to a gap's refusal or a
+//! A group-A shape that is not byte-equal on the old walks (`mali-old-walks`;
+//! the shader NIR path, the default, gives Mesa's words for [`SNIR_LOWERED`])
+//! is not asserted there: its test is `#[ignore]`d and [`LEFT`] pins it to a gap's refusal or a
 //! compile (`mali_ref::refusal_change`), never a back-end defect.
 //!
 //! ```text
@@ -25,7 +26,7 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 use crate::mali_ref;
 
-/// The group-A shapes not byte-equal yet, with the gap's text each is
+/// The group-A shapes not byte-equal on the old walks, with the gap's text each is
 /// refused with now, or was refused with before the vector chain (`a
 /// constant product ...`) for one that compiles.
 const LEFT: &[(&str, &str)] = &[
@@ -38,6 +39,11 @@ const LEFT: &[(&str, &str)] = &[
      * select the fragment walk has no form of (nir_fs/instr_int.rs) */
     ("idx_varying_vec2_static_dynloop", TEXT_ARITH),
 ];
+
+/// The references only the shader NIR path (`cfg(mali_snir)`, the default
+/// Mali build) compiles byte-equal; on the old walks (`mali-old-walks`) their
+/// tests are ignored.
+const SNIR_LOWERED: &[&str] = &["idx_tmp_vec2_static_dynloop", "idx_varying_vec2_static_dynloop"];
 
 const TEXT_CPROD: &str = "Valhall: a constant product in a shape Mesa's algebraic rules move or fold";
 
@@ -53,14 +59,14 @@ fn idx_tmp_vec4_dyn_staticloop() {
 
 /// (`indexing.tmp_array.vec2_static_loop_write_dynamic_loop_read_vertex`)
 #[test]
-#[ignore = "not byte-equal yet; pinned by left_pinned"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap; pinned by left_pinned")]
 fn idx_tmp_vec2_static_dynloop() {
     mali_ref::assert_matches("deqp_cfold4_idx_tmp_vec2_static_dynloop");
 }
 
 /// (`indexing.varying_array.vec2_static_loop_write_dynamic_loop_read`)
 #[test]
-#[ignore = "not byte-equal yet; pinned by left_pinned"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap; pinned by left_pinned")]
 fn idx_varying_vec2_static_dynloop() {
     mali_ref::assert_matches("deqp_cfold4_idx_varying_vec2_static_dynloop");
 }
@@ -78,7 +84,11 @@ fn idx_varying_vec4_dyn_staticloop() {
 /// printed), never a back-end defect.
 #[test]
 fn left_pinned() {
-    let changed: Vec<String> =
-        LEFT.iter().filter_map(|(n, gap)| mali_ref::refusal_change(&format!("deqp_cfold4_{n}"), gap)).collect();
+    let snir = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
+    let changed: Vec<String> = LEFT
+        .iter()
+        .filter(|(n, _)| !snir.contains(n))
+        .filter_map(|(n, gap)| mali_ref::refusal_change(&format!("deqp_cfold4_{n}"), gap))
+        .collect();
     assert!(changed.is_empty(), "{}", changed.join("\n"));
 }

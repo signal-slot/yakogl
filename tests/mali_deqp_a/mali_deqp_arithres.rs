@@ -26,6 +26,10 @@
 //! `#[ignore]` and updates the note. `references_parse` checks every file and
 //! the fragment word count the note quotes ([`FS_WORDS`]).
 //!
+//! The references of [`SNIR_LOWERED`] are byte-equal on the shader NIR path
+//! (`cfg(mali_snir)`, the default) alone: their tests are ignored on the old
+//! walks (`mali-old-walks`), and `contract` holds them byte-equal on the path.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_a mali_deqp_arithres::
 //! ```
@@ -73,6 +77,11 @@ const LOWERED: &[&str] = &[
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
+
+/// The references only the shader NIR path (`cfg(mali_snir)`, the default
+/// Mali build) compiles byte-equal; on the old walks (`mali-old-walks`) their
+/// tests are ignored.
+const SNIR_LOWERED: &[&str] = &["fsvec_tan_vec4", "vswide_tan_vec3"];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -150,7 +159,7 @@ fn fsvec_sin_vec2() {
 
 /// `tan` of a mediump `vec4`: four shared sin/cos reductions and `FRCP.f16` of each cosine.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn fsvec_tan_vec4() {
     mali_ref::assert_matches("deqp_arithres_fsvec_tan_vec4");
 }
@@ -223,7 +232,7 @@ fn vswide_sin_vec4() {
 
 /// vertex `tan` of a mediump `vec3`: three shared reductions, an `FRCP.f32` of each cosine.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn vswide_tan_vec3() {
     mali_ref::assert_matches("deqp_arithres_vswide_tan_vec3");
 }
@@ -283,5 +292,8 @@ fn references_parse() {
 /// The contract of every `deqp_arithres_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_arithres_", LOWERED, DIFFERS);
+    let snir = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
+    let lowered = [LOWERED, snir].concat();
+    let differs: Vec<&str> = DIFFERS.iter().copied().filter(|n| !snir.contains(n)).collect();
+    mali_ref::assert_contract("deqp_arithres_", &lowered, &differs);
 }

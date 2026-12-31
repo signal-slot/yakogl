@@ -8,7 +8,9 @@
 //! uniform word of the FAU is the value gl_ref.py set).
 //!
 //! Each reference is the shader pair of one dEQP-GLES2 case, verbatim, the
-//! smallest of the shape's cases. The refused ones stay `#[ignore]`d.
+//! smallest of the shape's cases. The ones the old walks (`mali-old-walks`) do
+//! not give Mesa's words for are `#[ignore]`d there; the shader NIR path, the
+//! default, gives them ([`SNIR_LOWERED`]).
 //! `contract` checks every `deqp_constprod_*` reference on disk
 //! (`mali_ref::assert_contract`): each of [`LOWERED`] stays byte-equal,
 //! each of [`DIFFERS`] keeps compiling, and every other one compiles or is
@@ -90,6 +92,11 @@ const LOWERED: &[&str] = &[
 /// ignored byte-compare test. None since diff-row8.
 const DIFFERS: &[&str] = &[];
 
+/// The references only the shader NIR path (`cfg(mali_snir)`, the default
+/// Mali build) compiles byte-equal; on the old walks (`mali-old-walks`) their
+/// tests are ignored.
+const SNIR_LOWERED: &[&str] = &["fma_invariance_vs", "reassoc_mixed_vs"];
+
 #[test]
 fn alg_constmat_fs() {
     mali_ref::assert_matches("deqp_constprod_alg_constmat_fs");
@@ -164,7 +171,7 @@ fn fma_geom_refract_vs() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks compile other words than Mesa's")]
 fn fma_invariance_vs() {
     mali_ref::assert_matches("deqp_constprod_fma_invariance_vs");
 }
@@ -246,7 +253,7 @@ fn neglit_pair_vs() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn reassoc_mixed_vs() {
     mali_ref::assert_matches("deqp_constprod_reassoc_mixed_vs");
 }
@@ -254,5 +261,8 @@ fn reassoc_mixed_vs() {
 /// The contract of every `deqp_constprod_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_constprod_", LOWERED, DIFFERS);
+    let snir = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
+    let lowered = [LOWERED, snir].concat();
+    let differs: Vec<&str> = DIFFERS.iter().copied().filter(|n| !snir.contains(n)).collect();
+    mali_ref::assert_contract("deqp_constprod_", &lowered, &differs);
 }

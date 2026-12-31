@@ -46,8 +46,11 @@
 //! and `_atan` are byte-equal since the fragment walk folds a libm call of
 //! constants once at fp32, as the GLSL front end does (`nir_fs.rs`
 //! `libm_call` and the `atan_sign` arm; `docs/notes/mali-deqp-constop.md`,
-//! "The libm calls of constants"). Every other test is ignored; the lowering
-//! removes the `ignore` and adds the name to `MATCHED` in the same commit.
+//! "The libm calls of constants"). What is said above of the refusals and of
+//! `zero_operand_icmp` is the old walks' (`mali-old-walks`): the shader NIR
+//! path, the default, gives Mesa's words for [`SNIR_LOWERED`] too. A lowering
+//! that makes one byte-equal on both removes its `ignore` and adds the name to
+//! `MATCHED` in the same commit.
 //! `contract` checks every `deqp_cfold2_*` reference on disk
 //! (`mali_ref::assert_contract`): each of `MATCHED` stays byte-equal, each
 //! of `DIFFERS` keeps compiling, and every other one compiles or is refused
@@ -86,7 +89,7 @@ fn cfold2_const_call_transcendental_atan() {
 /// fp16 and the vertex walk at fp32 (the compiled audit's cause V1, which
 /// the same shader with the loop written out already had).
 #[test]
-#[ignore = "differs: Mesa adds the mediump vertex lanes at fp16, the vertex walk at fp32 (audit cause V1)"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks compile other words than Mesa's")]
 fn cfold2_zero_operand_icmp() {
     mali_ref::assert_matches("deqp_cfold2_zero_operand_icmp");
 }
@@ -160,7 +163,7 @@ fn cfold2_random_mixed_f2i() {
 /// Its `rcp` of 0.0 is IEEE's infinity, which the select of the front end's
 /// `atan` drops (nir.rs `Nir::alu`): a fused multiply-add is next.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn cfold2_random_mixed_rcp_inf() {
     mali_ref::assert_matches("deqp_cfold2_random_mixed_rcp_inf");
 }
@@ -224,13 +227,21 @@ const MATCHED: &[&str] = &[
     "deqp_cfold2_const_other_inot",
 ];
 
-/// The references that compile with other words than Mesa's:
+/// The references that compile with other words than Mesa's on the old walks:
 /// `zero_operand_icmp` adds its mediump lanes at fp32 where Mesa narrows
 /// them to fp16 (the compiled audit's cause V1).
 const DIFFERS: &[&str] = &["deqp_cfold2_zero_operand_icmp"];
 
+/// The references only the shader NIR path (`cfg(mali_snir)`, the default
+/// Mali build) compiles byte-equal; on the old walks (`mali-old-walks`) their
+/// tests are ignored.
+const SNIR_LOWERED: &[&str] = &["deqp_cfold2_zero_operand_icmp", "deqp_cfold2_random_mixed_rcp_inf"];
+
 /// The contract of every `deqp_cfold2_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_cfold2_", MATCHED, DIFFERS);
+    let snir = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
+    let lowered = [MATCHED, snir].concat();
+    let differs: Vec<&str> = DIFFERS.iter().copied().filter(|n| !snir.contains(n)).collect();
+    mali_ref::assert_contract("deqp_cfold2_", &lowered, &differs);
 }

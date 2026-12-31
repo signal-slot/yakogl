@@ -16,7 +16,9 @@
 //! [`LOWERED`] stays byte-equal, [`DIFFERS`] keeps compiling, and every other
 //! one compiles or is refused as a gap, never a back-end defect or a panic. A
 //! fix that makes one byte-equal moves it to [`LOWERED`] and drops its
-//! `#[ignore]` in the same commit.
+//! `#[ignore]` in the same commit. The other words that the ignored tests'
+//! comments describe are the old walks' (`mali-old-walks`): the shader NIR
+//! path, the default, gives Mesa's words for [`SNIR_LOWERED`].
 //!
 //! The cause tags are the note's section 3: BW the bool uniform's word (our
 //! GL stores 1, Mesa's words read `~0`; not in the words, so a byte-equal
@@ -75,8 +77,22 @@ const LOWERED: &[&str] = &[
     "d1_conv_bvec3_float_to_ivec4_fs",
 ];
 
-/// The references that compile with other words or facts than Mesa's.
+/// The references that compile with other words or facts than Mesa's on the
+/// old walks; those in [`SNIR_LOWERED`] are byte-equal on the shader NIR
+/// path.
 const DIFFERS: &[&str] = &[
+    "bw_conv_bvec3_float_to_bvec4_fs",
+    "bw_conv_bvec4_to_bool_vs",
+    "bw_conv_vec2_bvec2_to_bvec4_vs",
+    "bw_fn_bool_bvec3_fs",
+    "bw_fn_in_bool_vs",
+    "bw_fn_out_bool_fs",
+];
+
+/// The references only the shader NIR path (`cfg(mali_snir)`, the default
+/// Mali build) compiles byte-equal; on the old walks (`mali-old-walks`) their
+/// tests are ignored.
+const SNIR_LOWERED: &[&str] = &[
     "bw_conv_bvec3_float_to_bvec4_fs",
     "bw_conv_bvec4_to_bool_vs",
     "bw_conv_vec2_bvec2_to_bvec4_vs",
@@ -99,7 +115,7 @@ fn bw_conv_bool_to_bool_vs() {
 
 /// `dEQP-GLES2.functional.shaders.conversions.vector_combine.bvec3_float_to_bvec4_fragment` (BW+FP): the four lanes paired otherwise (ours `.yz` + `.w`,`.x`; Mesa `.yx` + `.zw`), every lane compared against the same uniform word as Mesa's.
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks compile other words than Mesa's")]
 fn bw_conv_bvec3_float_to_bvec4_fs() {
     mali_ref::assert_matches("deqp_boolpix_bw_conv_bvec3_float_to_bvec4_fs");
 }
@@ -112,7 +128,7 @@ fn bw_conv_bvec3_to_bvec3_fs() {
 
 /// `dEQP-GLES2.functional.shaders.conversions.vector_to_scalar.bvec4_to_bool_vertex` (BW+VL): fragment equal; the vertex shader loads `a_in0.x` alone where Mesa loads the `vec4`.
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks compile other words than Mesa's")]
 fn bw_conv_bvec4_to_bool_vs() {
     mali_ref::assert_matches("deqp_boolpix_bw_conv_bvec4_to_bool_vs");
 }
@@ -143,7 +159,7 @@ fn bw_conv_ivec4_to_bvec4_vs() {
 
 /// `dEQP-GLES2.functional.shaders.conversions.vector_combine.vec2_bvec2_to_bvec4_vertex` (BW+A1): fragment equal; the vertex shader loads attribute index 2 first where Mesa loads index 1 (audit A1).
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks compile other words than Mesa's")]
 fn bw_conv_vec2_bvec2_to_bvec4_vs() {
     mali_ref::assert_matches("deqp_boolpix_bw_conv_vec2_bvec2_to_bvec4_vs");
 }
@@ -156,7 +172,7 @@ fn bw_conv_vec4_to_bool_fs() {
 
 /// `dEQP-GLES2.functional.shaders.functions.datatypes.bool_bvec3_fragment` (BW+S1): the same instructions as Mesa's, two in the other order (`ICMP_OR` of `a.x == a.y` before the `FCMP_OR` of `a.z`; audit S1).
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks compile other words than Mesa's")]
 fn bw_fn_bool_bvec3_fs() {
     mali_ref::assert_matches("deqp_boolpix_bw_fn_bool_bvec3_fs");
 }
@@ -169,14 +185,14 @@ fn bw_fn_global_in_bool_vs() {
 
 /// `dEQP-GLES2.functional.shaders.functions.qualifiers.in_bool_vertex` (BW+CF): `f != !f` is a constant `true`: Mesa folds it, its fragment shader reads the uniform (`MOV.i32.discard r0, u2.w0`) and keeps no varying; ours computes it in the vertex shader and compares the varying.
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks compile other words than Mesa's")]
 fn bw_fn_in_bool_vs() {
     mali_ref::assert_matches("deqp_boolpix_bw_fn_in_bool_vs");
 }
 
 /// `dEQP-GLES2.functional.shaders.functions.qualifiers.out_bool_fragment` (BW+NF): `in0 == false` as `FCMP_OR.v2f16.ne` and a 32-bit `ICMP_OR.u32.eq` against 0, where Mesa folds the `not` into `FCMP_OR.v2f16.eq`; then a 32-bit compare against the whole uniform word (Mesa: its low half).
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks compile other words than Mesa's")]
 fn bw_fn_out_bool_fs() {
     mali_ref::assert_matches("deqp_boolpix_bw_fn_out_bool_fs");
 }
@@ -330,5 +346,8 @@ fn references_parse() {
 /// The contract of every `deqp_boolpix_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_boolpix_", LOWERED, DIFFERS);
+    let snir = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
+    let lowered = [LOWERED, snir].concat();
+    let differs: Vec<&str> = DIFFERS.iter().copied().filter(|n| !snir.contains(n)).collect();
+    mali_ref::assert_contract("deqp_boolpix_", &lowered, &differs);
 }

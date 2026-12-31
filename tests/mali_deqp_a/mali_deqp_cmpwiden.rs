@@ -16,7 +16,7 @@
 //! lowered tree: `FADD.v2f16 r0, r0^.h00, u2.w1`, `F16_TO_F32 r0,
 //! r0^.h0`, `S32_TO_F32 r1, u2.w0`, `FCMP_OR.f32.ge.m1 r0, r0^, r1^`.
 //!
-//! | reference | shape | verdict at the tip |
+//! | reference | shape | verdict on the old walks (`mali-old-walks`) |
 //! |---|---|---|
 //! | `sel` | the compare alone, `vec4(float(l) <= j + 0.001 ? 1.0 : 0.0)` | byte-equal |
 //! | `cmp` | the compare as fragment.24's `if`, its side `gl_FragColor = i.zywx` | refused: control flow (`walk_if16` takes no if on a 32-bit compare mask; Mesa's `CSEL.u32.eq` of the fp32 varying lanes) |
@@ -28,6 +28,9 @@
 //! `if` as `cmp` (its sides `FMA.v2f16` products widened, `CSEL.u32.eq`,
 //! narrowed again).
 //!
+//! The shader NIR path, the default, gives Mesa's words for `cmp` and for
+//! `deqp_fsint3_rnd_cond24`.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_a mali_deqp_cmpwiden::
 //! ```
@@ -36,6 +39,11 @@ use crate::mali_ref;
 
 /// The references that are byte-equal: each has a plain test below.
 const MATCHED: &[&str] = &["sel"];
+
+/// The references only the shader NIR path (`cfg(mali_snir)`, the default
+/// Mali build) compiles byte-equal; on the old walks (`mali-old-walks`) their
+/// tests are ignored.
+const SNIR_LOWERED: &[&str] = &["cmp"];
 
 /// `vec4(float(l) <= j + 0.001 ? 1.0 : 0.0)`: the widened compare, then
 /// `MUX.v2i16` of the two constants.
@@ -46,14 +54,14 @@ fn sel() {
 
 /// `if (float(l) <= j + 0.001) gl_FragColor = i.zywx;`
 #[test]
-#[ignore = "refused as a gap (an if on a 32-bit compare mask); checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn cmp() {
     mali_ref::assert_matches("deqp_cmpwiden_cmp");
 }
 
 /// `random.conditionals.fragment.24`, the reference of `mali_deqp_fsint3`.
 #[test]
-#[ignore = "refused as a gap (an if on a 32-bit compare mask); checked by mali_deqp_fsint3's contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap")]
 fn cond24() {
     mali_ref::assert_matches("deqp_fsint3_rnd_cond24");
 }
@@ -61,5 +69,7 @@ fn cond24() {
 /// The contract of every `deqp_cmpwiden_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_cmpwiden_", MATCHED, &[]);
+    let snir = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
+    let lowered = [MATCHED, snir].concat();
+    mali_ref::assert_contract("deqp_cmpwiden_", &lowered, &[]);
 }

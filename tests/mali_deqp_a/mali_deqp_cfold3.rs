@@ -17,7 +17,9 @@
 //! (`fn_datatypes_mat3_vs`), G6 a constant mat3 minus a varying
 //! (`mat_sub_const_mat3`).
 //!
-//! A reference the compiler refuses is `#[ignore]`d and listed in
+//! A reference the old walks (`mali-old-walks`) refuse is `#[ignore]`d there
+//! (on the shader NIR path, the default, [`SNIR_LOWERED`] is byte-equal and
+//! its tests run) and listed in
 //! [`REFUSED`] with the gap that refused it when written (printed only);
 //! `refusals_pinned` holds it to a gap's refusal or Mesa's words. The lowering step that lifts
 //! one moves it to [`LOWERED`] (byte-equal) or [`DIFFERS`] (compiles with
@@ -60,7 +62,7 @@ const LOWERED: &[&str] = &[
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
 
-/// Every ignored reference with the `MaliError` message that refused it
+/// The references whose tests the old walks ignore, with the `MaliError` message that refused it
 /// when written (printed only).
 const REFUSED: &[(&str, &str)] = &[
     ("fn_datatypes_mat3_vs", TEXT_CPROD),
@@ -71,6 +73,12 @@ const REFUSED: &[(&str, &str)] = &[
      * link's varying offsets */
     ("rnd_basic_fs75", TEXT_VARYING_OFFSETS),
 ];
+
+/// The references only the shader NIR path (`cfg(mali_snir)`, the default
+/// Mali build) compiles byte-equal; on the old walks (`mali-old-walks`) their
+/// tests are ignored.
+const SNIR_LOWERED: &[&str] =
+    &["fn_datatypes_mat3_vs", "idx_tmp_vec3_dyn_dyn", "idx_varying_vec3_dyn_static", "idx_vecsub_vec3_direct"];
 
 const TEXT_VARYING_OFFSETS: &str =
     "online shaderc: a Mali link whose stages place a varying at different offsets is not lowered yet ('h')";
@@ -102,7 +110,7 @@ const MESA_WORDS: &[(&str, &str, &str, usize)] = &[
 
 /// `-2.0 * a` of a mat3 argument (`functions.datatypes.mat3_vertex`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap; pinned by refusals_pinned")]
 fn fn_datatypes_mat3_vs() {
     mali_ref::assert_matches("deqp_cfold3_fn_datatypes_mat3_vs");
 }
@@ -117,7 +125,7 @@ fn idx_mat3_static_static() {
 /// The chain into a vec3 array, written and read at run-time indices
 /// (`indexing.tmp_array.vec3_dynamic_loop_write_dynamic_read_vertex`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap; pinned by refusals_pinned")]
 fn idx_tmp_vec3_dyn_dyn() {
     mali_ref::assert_matches("deqp_cfold3_idx_tmp_vec3_dyn_dyn");
 }
@@ -132,7 +140,7 @@ fn idx_tmp_vec4_static_static() {
 /// The chain written to a varying vec3 array
 /// (`indexing.varying_array.vec3_dynamic_loop_write_static_read`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap; pinned by refusals_pinned")]
 fn idx_varying_vec3_dyn_static() {
     mali_ref::assert_matches("deqp_cfold3_idx_varying_vec3_dyn_static");
 }
@@ -140,7 +148,7 @@ fn idx_varying_vec3_dyn_static() {
 /// The chain's lanes written by subscript into a vec3
 /// (`indexing.vector_subscript.vec3_static_loop_subscript_write_direct_read_vertex`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse it as a gap; pinned by refusals_pinned")]
 fn idx_vecsub_vec3_direct() {
     mali_ref::assert_matches("deqp_cfold3_idx_vecsub_vec3_direct");
 }
@@ -261,8 +269,9 @@ fn refusals_pinned() {
     listed.sort_unstable();
     assert_eq!(on_disk, listed, "a deqp_cfold3_* reference has no outcome here");
     let mut changed = Vec::new();
+    let snir = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };
     /* a refused reference is a gap's: refused as one, or compiling (printed) */
-    for (name, refused) in REFUSED {
+    for (name, refused) in REFUSED.iter().filter(|(n, _)| !snir.contains(n)) {
         let name = format!("deqp_cfold3_{name}");
         changed.extend(mali_ref::unlowered_change(&name, &mali_ref::outcome(&name), mali_ref::Product::Equal, refused));
     }
@@ -270,7 +279,7 @@ fn refusals_pinned() {
         let name = format!("deqp_cfold3_{name}");
         changed.extend(mali_ref::unlowered_change(&name, &mali_ref::outcome(&name), mali_ref::Product::Differs, ""));
     }
-    for name in LOWERED {
+    for name in LOWERED.iter().chain(snir) {
         let r = mali_ref::Reference::load(&format!("deqp_cfold3_{name}"));
         match mali_ref::compile_pair(&r.vs, &r.fs) {
             Ok(pair) => {
