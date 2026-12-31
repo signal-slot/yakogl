@@ -844,7 +844,7 @@ fn an_fp16_uniform_word_rounds_to_nearest_even() {
 }
 
 #[test]
-fn the_clear_colour_packs_as_mesa_rounds() {
+fn the_clear_colour_is_rounded_once() {
     let b = build();
     assert_eq!(b.desc[0x80 + 0x30..0x80 + 0x34], 0xffff_0000u32.to_le_bytes());
     let mut desc_m = vec![0u8; 0x200];
@@ -879,10 +879,36 @@ fn the_clear_colour_packs_as_mesa_rounds() {
     };
     /* 0.5 * 255 = 127.5, a half, to the even 128; 0.25 * 255 = 63.75 to
      * 64; -1 saturates to 0 and 2 to 255; NaN to 0. (127.5 is the only
-     * half an f32 input gives exactly; the other side of a half is not
-     * reachable from a float that is a multiple of 1/255.) */
+     * half an f32 input gives exactly.) */
     assert_eq!(clear([0.5, 0.25, -1.0, 2.0]), 0xff00_4080);
     assert_eq!(clear([2.0, f32::NAN, 0.0, 1.0]), 0xff00_00ff);
+    /* close to a half: 76.500003, 229.499994, 25.5000004 and 178.499997,
+     * each of them the half itself as a 32-bit product; the clear quad of
+     * the same colours is 77, 229, 26 and 178 on the G31 */
+    assert_eq!(clear([0.3, 0.9, 0.1, 0.7]), 0xb21a_e54d);
+}
+
+/// [`unorm`](super::draw::unorm) against the same in integers, for the floats around every
+/// half of 5, 6 and 8 bits, and the multiples of the step.
+#[test]
+fn unorm_is_the_nearest_of_the_exact_product() {
+    for bits in [5, 6, 8] {
+        let max = (1u32 << bits) - 1;
+        let exact = |f: f32| {
+            /* f = m * 2^-s, so f * max = m * max / 2^s */
+            let (m, s) = (u64::from(f.to_bits() & 0x7f_ffff | 0x80_0000), 150 - (f.to_bits() >> 23));
+            let (p, half) = (m * u64::from(max), 1u64 << (s - 1));
+            let (t, rest) = (p >> s, p & ((1 << s) - 1));
+            (t + u64::from(rest > half || (rest == half && t & 1 == 1))) as u32
+        };
+        for k in 0..max {
+            let half = ((f64::from(k) + 0.5) / f64::from(max)) as f32;
+            for f in [half.next_down(), half, half.next_up()] {
+                assert_eq!(super::draw::unorm(f, bits), exact(f), "{f} in {bits} bits");
+            }
+            assert_eq!(super::draw::unorm(k as f32 / max as f32, bits), k);
+        }
+    }
 }
 
 /// Every block of a built frame, by name: its GPU address and bytes.

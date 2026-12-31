@@ -1108,15 +1108,17 @@ pub struct DrawCall<'a, P> {
     pub alpha_to_coverage: bool,
 }
 
-/// Mesa's `float_to_fixed(f, 8, 0, false)` for an RGBA8 tile buffer
-/// (src/panfrost/lib/pan_clear.c:61-73).
+/// [`unorm`] for an RGBA8 tile buffer.
 fn unorm8(f: f32) -> u32 {
     unorm(f, 8)
 }
 
 /// Mesa's `float_to_fixed(f, bits, 0, false)` (pan_clear.c:61-73), before
 /// the shift by the fraction bits: saturate, scale by 2^bits - 1, round
-/// half to even.
+/// half to even. The product is exact here (24 bits by 8 fit an f64):
+/// Mesa's 32-bit one is rounded before it is rounded to an integer, which
+/// makes 0.9 (0.89999998, 229.499994) 229.5 and then 230, where the blend
+/// unit gives a clear quad of the same colour 229 (measured on the G31).
 pub fn unorm(f: f32, bits: u32) -> u32 {
     /* SATURATE; NaN is not > 0, so it saturates to 0 */
     let f = if f > 0.0 {
@@ -1128,9 +1130,9 @@ pub fn unorm(f: f32, bits: u32) -> u32 {
     } else {
         0.0
     };
-    let v = f * ((1u32 << bits) - 1) as f32;
+    let v = f64::from(f) * f64::from((1u32 << bits) - 1);
     let t = v as u32;
-    let frac = v - t as f32;
+    let frac = v - f64::from(t);
     if frac > 0.5 || (frac == 0.5 && t & 1 == 1) {
         t + 1
     } else {
