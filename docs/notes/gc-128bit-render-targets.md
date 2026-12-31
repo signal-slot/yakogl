@@ -25,8 +25,6 @@ i.MX8MP.
 yakogl draws RGBA32I and RGBA32UI targets the same way (section 4 and
 "Implementation sequence"). The pixel engine has no 128-bit format, but that
 does not stop the target from being drawn: it is two 64-bit planes.
-`docs/es3/int-rt-gc.md` section 2 still describes the refusal that came
-before; on that point it is out of date.
 
 ## (1) Does Mesa offer RGBA32I/UI/F as render targets here? Yes
 

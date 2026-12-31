@@ -10,14 +10,15 @@ format a back end has not learned, `backend::rt_format_drawable`).
 ## 1. What the GC7000UL now draws
 
 `backend::INTEGER_RT_FORMATS` is `GC_INTEGER_RT_FORMATS` on the GC7000
-(`src/vivante/backend.rs`): **17 of the 19** integer surfaces, those of 1, 2,
-4 and 8 bytes a pixel. The four of 8 bytes (RGBA16I/UI, RG32I/UI,
-`GC_INT_RT_64BPP`) are drawn through the tiled shadow RGBA16F takes, as the
-only draw buffer (below the table); two (RGBA32I/UI) the hardware has no
-format for (section 2). Per surface, the pixel engine format (`pe_color_format`, written to `PE_COLOR_FORMAT`'s
-`FORMAT_EXT` with `FORMAT_MASK`, or to `PE_RT_CONFIG_8`'s format for draw
-buffers 1..3) and the fragment stage's output mode (`shader.rs`
-`ps_color_output_mode`, `PS_CONTROL_EXT.OUTPUT_MODEn`):
+(`src/core/gpu/vivante.rs`): **all 19** integer surfaces. The four of 8
+bytes a pixel (RGBA16I/UI, RG32I/UI, `GC_INT_RT_64BPP`) are always rendered
+TILED (below the table), and the two of 16 bytes (RGBA32I/UI,
+`GC_INT_RT_PLANES`), which the hardware has no format for, as two planes
+(section 2). Per surface, the pixel engine format (`pe_color_format`, written
+to `PE_COLOR_FORMAT`'s `FORMAT_EXT` with `FORMAT_MASK`, or to
+`PE_RT_CONFIG_8`'s format for the other hardware targets) and the fragment
+stage's output mode (`shader.rs` `ps_color_output_mode`,
+`PS_CONTROL_EXT.OUTPUT_MODEn`):
 
 | GL format | PE format (`state_3d.xml.h`) | output mode (`state_3d.xml.h`) | bytes |
 |---|---|---|---|
@@ -26,31 +27,24 @@ buffers 1..3) and the fragment stage's output mode (`shader.rs`
 | RGBA8I / RGBA8UI | `PE_FORMAT_A8B8G8R8I` 0x19 (`:106`) | `I8` / `U8` | 4 |
 | R16I / R16UI | `PE_FORMAT_R16I` 0x1a (`:107`) | `I16` 6 / `U16` 4 (`:136`, `:134`) | 2 |
 | RG16I / RG16UI | `PE_FORMAT_G16R16I` 0x1b (`:108`) | `I16` / `U16` | 4 |
-| RGBA16I / RGBA16UI (tiled shadow) | `PE_FORMAT_A16B16G16R16I` 0x1c (`:109`) | `I16` / `U16` | 8 |
+| RGBA16I / RGBA16UI | `PE_FORMAT_A16B16G16R16I` 0x1c (`:109`) | `I16` / `U16` | 8 |
 | R32I / R32UI | `PE_FORMAT_R32F` 0x14 (`:101`) | `UIF32` 2 (`:132`) | 4 |
-| RG32I / RG32UI (tiled shadow) | `PE_FORMAT_G32R32F` 0x15 (`:102`) | `UIF32` | 8 |
+| RG32I / RG32UI | `PE_FORMAT_G32R32F` 0x15 (`:102`) | `UIF32` | 8 |
 | RGB10_A2UI | `PE_FORMAT_A2B10G10R10UI` 0x1e (`:111`) | `A2B10G10R10UI` 1 (`:131`) | 4 |
-| **RGBA32I / RGBA32UI** | **none**: refused, section 2 | | 16 |
+| RGBA32I / RGBA32UI (two planes) | `PE_FORMAT_G32R32F` 0x15 (`:102`), each plane | `UIF32`, each plane | 16 |
 
-**The 64-bit ones: the tiled shadow.** They were held back (item
-int-rt-gc) while gl_test case 44 had the PE's 64-bit LINEAR write open. The
-probe settled it (`src/vivante/wide_target.rs`, module doc; #6, `cba8b199`,
-record `got 0x20000004 want 0x00c2073e`): the PE misplaces 64-bit pixels in a
-LINEAR target (16-byte pixel pairs move inside a row, at every pitch), so a
-draw into any 64-bit-pixel colour target renders into a 4x4-tiled shadow
-instead, as Mesa only ever renders tiled targets on this core. `wanted()`
-picks the shadow by pixel size (`gles_surf_bytes_per_pixel == 8`), not by
-format, and its copies move whole 8-byte pixels, so RGBA16I/UI and RG32I/UI
-take the path RGBA16F already draws through with nothing format-specific to
-add: the shadow's page-aligned address in `PE_PIPE_COLOR_ADDR`, a
-`PE_COLOR_STRIDE` of the width padded to 16 times 8, `PE_LOGIC_OP`
-`SINGLE_BUFFER(2)` (Mesa's value for a tiled target above 16 bits a pixel,
-`etnaviv_state.c:536-539`), no `SUPER_TILED` bit, the linear storage tiled in
-before the first draw of a kick and untiled back when the kick retires.
-`GC_INT_RT_64BPP` is now inside `GC_INTEGER_RT_FORMATS`.
+**The 64-bit ones: TILED, never LINEAR.** The PE misplaces 64-bit pixels in
+a LINEAR target (16-byte pixel pairs move inside a row, at every pitch;
+gl_test case 44, `src/vivante/wide_target.rs` module doc, #6), and Mesa only
+ever renders tiled targets on this core. So a 64-bit integer target is
+rendered TILED. An image the back end owns as TILED (`vivante::owned`, as
+every one-sample integer renderbuffer is) is rendered in place. A storage in
+linear rows is rendered into a 4x4-tiled shadow, chosen by pixel size, not
+format: the linear storage is tiled in before the first draw of a kick and
+untiled back when the kick retires.
 
-The words, pinned by `tests/es3_int_rt_gc.rs` for a full-mask draw and for
-`glClearBuffer{i,ui}v`: `PE_COLOR_FORMAT` `0x1c010f10` for RGBA16I/UI
+The words, pinned by `tests/es3_int_rt_gc.rs` for a full-mask draw:
+`PE_COLOR_FORMAT` `0x1c010f10` for RGBA16I/UI
 (`FORMAT_EXT` `A16B16G16R16I` 0x1c, `FORMAT_MASK` bit 4, `COMPONENTS` 0xf,
 `OVERWRITE`; bit 31, `FORMAT_EXT`'s own write mask, clear: the mask-bit
 lesson of `VIVANTE_NOTES.md`, "RGBA16F targets", `etnaviv_state.c:282-283`)
@@ -60,22 +54,24 @@ does). Output modes `I16`/`U16` (RGBA16I/UI) and `UIF32` (RG32I/UI); no
 saturate; `PE_ALPHA_CONFIG` 0 with `GL_BLEND` on (the GL core clears
 `GlesDraw::blend` for an integer attachment 0).
 
-The shadow has two limits (`wide_target.rs`, "Not covered"). A draw with
-**more than one colour target** cannot use it: the 8-RT bank's `RT_CONFIG`
-has no tiled bit of its own and `SINGLE_BUFFER` switches every target, so
-such a draw keeps the linear path, where case 44 measured the PE misplacing
-64-bit pixels. `draw_one` therefore refuses (`-ENOTSUP`, `GL_INVALID_OPERATION`
-from the draw, nothing reaching the PE) any draw that has one of the four
-64-bit integer surfaces beside another draw buffer, first or later
-(`a_64_bit_target_beside_another_refuses_the_draw`): a refusal, not misplaced
-pixels. RGBA16F there is still drawn linear, as before this item. Drawing
-them in an MRT draw takes a tiled multi-target path (every target tiled,
-section 5); whether the GL core should report such a framebuffer
-`GL_FRAMEBUFFER_UNSUPPORTED` instead of failing the draw is open for a
-person. The design for lifting that refusal (every target of the draw on a
-tiled shadow, the order of the steps, the questions only the board can
-answer) is `docs/notes/gc-int64-mixed-targets.md`; it is not implemented.
-And the **depth surface** of a draw into a shadow is switched by
+**Beside other draw buffers.** A 64-bit integer target is drawn beside other
+targets, 64-bit or narrower (RG32I + R8I + RGB8). `PE_LOGIC_OP`
+`SINGLE_BUFFER` is one switch for every target of a draw and the 8-RT bank's
+`RT_CONFIG` has no tiled bit, so every target of such a draw renders TILED:
+an owned image in place (`owned_mrt`), a linear storage in a shadow of its
+own pixel size (`wide_targets_of`; `docs/notes/gc-int64-mixed-targets.md`).
+Tests: `tests/es3_int64_mrt_gc.rs`, `tests/es3_int64_mrt_beside_gc.rs`,
+`tests/es3_int_rt_mrt_gc.rs`, `tests/gc_int64_mrt_mixed.rs`.
+
+What cannot render every target TILED is refused by `draw_one`
+(`src/vivante/backend.rs`; `-ENOTSUP`, `GL_INVALID_OPERATION`, nothing
+reaching the PE): a 64-bit integer target beside another draw buffer, or a
+RGBA32I/UI target, when a linear attachment has no CPU view, two targets are
+one storage, or the draw goes through the 4x scratch or bottom-up. The same
+shapes with an owned texture level are refused by `owned_target_refusal`,
+which `draw_one` asks first.
+
+The **depth surface** of a draw into a shadow is switched by
 `SINGLE_BUFFER(2)` too; its layout under (2) is unmeasured (logged once when
 a draw reaches it), for the board (section 5).
 
@@ -142,7 +138,7 @@ integer by `int()` is converted exactly once (the shader's own `f2i`), and that
 a uniform moved to the output is one `mov`. No compiler change was needed, so
 `src/vivante/internal.rs` is unchanged.
 
-## 2. What the hardware cannot render: RGBA32I and RGBA32UI
+## 2. RGBA32I and RGBA32UI: two planes
 
 The PE format enum has **no 128-bit format of any kind**
 (`state_3d.xml.h:89-113`: the widest are the 64-bit `A16B16G16R16F`,
@@ -152,66 +148,52 @@ planes, which is why it keeps half of the core's eight render targets back:
 quoted in `src/vivante/VIVANTE_NOTES.md`, "Draw buffers"; at 26.2.1 the same
 cap is `etnaviv_screen.c:299-304,774-782`, and `gpu_supports_render_format`
 gates 128-bit formats on `HALF_FLOAT`, `:500-505`, both as cited by the
-es3-caps item). That two-plane path (two PE targets per GL attachment, the
-shader's output split across two registers) is not implemented here.
+es3-caps item).
 
-So RGBA32I and RGBA32UI are **refused by name, never drawn as garbage**: their
-bits are not in `GC_INTEGER_RT_FORMATS`, the GL core's
-`refuse_undrawable_targets` (`src/gl/draw.rs`) logs `draw refused: this back
-end cannot render into a RGBA32UI colour attachment` once and the draw or
-clear sets `GL_INVALID_OPERATION`, and `draw_one` refuses such a target with
-`-ENOTSUP` as well should anything reach it. The test checks both: the error
-and that no `PE_COLOR_FORMAT` was written.
+RGBA32I and RGBA32UI colour attachments are drawn that way, at any draw
+buffer, alone or beside other targets:
 
-ES 3.0 lists RGBA32I/UI as required colour-renderable formats, so the
-conformant answer is `GL_FRAMEBUFFER_UNSUPPORTED` from
-`glCheckFramebufferStatus` (an implementation may refuse a combination of
-internal formats, ES 3.0 4.4.4.2), not an error at the draw;
-`glGetInternalformativ` cannot refuse a required format. The framebuffer is
-still reported complete today, because turning a non-drawable surface into
-`FRAMEBUFFER_UNSUPPORTED` is a GL-core change (`src/gl/framebuffer.rs`) that
-moves the V3D's and the GC7000's answers together. It is left to a GL-core
-item (handoff).
+* each attachment is two `G32R32F` hardware targets under `UIF32`, its R,G
+  plane in its own place in the target list and its B,A plane after every
+  ordinary target, up to eight (`hw_target_list`, `GC_MAX_HW_TARGETS`);
+* the fragment shader's colour output is split into two stores, in a variant
+  compiled at draw time (`rt_planes_key` in `src/gl/draw.rs`,
+  `rt_planes_variant`; `docs/notes/gc-128bit-rt-shader.md`);
+* the colour mask is split over the planes (`hw_target_mask`), and a clear is
+  two passes of the clear quad, one a plane pair (`emit_clear`,
+  `GcDraw::clear_planes`);
+* every target of the draw is TILED: an owned image renders both planes in
+  place, a linear storage a two-plane shadow that is joined back into its
+  16-byte pixels when the kick retires.
 
-The plane path is in the tree as inert code and notes; **no draw uses it, and
-RGBA32I/UI stay refused by name as above.** `src/vivante/wide_target.rs` has
-the pure parts: `split_planes` and `join_planes` (a linear image of 16-byte
-pixels into two 4x4-tiled 8-byte planes, R,G then B,A, and back, with
-`plane_offset` and `planes_bytes`), `plane_masks` and `plane_clears` (the two
-planes' colour write masks and 64-bit clear words), and a shadow that holds
-several targets (`wanted_targets`, `prepare_targets`, `bind_targets`), a
-128-bit one as two planes. `backend.rs` calls none of the new functions. The
-notes are `docs/notes/gc-128bit-render-targets.md` (the layout, the
-implementation sequence and the board probe),
-`docs/notes/gc-128bit-rt-shader.md` (the shader's colour-output split, the
-render-side analogue of the sampler join) and
-`docs/notes/gc-int64-mixed-targets.md` (the multi-target shadow's
-draw-side design). What is left, in the sequence's order: a board probe
-(one RGBA32UI attachment as two `G32R32F` tiled targets with `UIF32`; if the
-bits do not match, the refusal stays and the cause is the finding); then, in
-`backend.rs`, taking `GC_INT_RT_128BPP` out of the refusal and drawing the
-planes through the multi-target shadow; the shader output split in
-`src/shaderc/online/vivante/` and its draw key in `src/gl/draw.rs`; the plane
-masks and clears in the back end; the GL-core name lists
-(`refuse_undrawable_targets`, `rt_format_drawable`); tests that turn the
-refusal tests into draw tests; and a board run of dEQP `fbo.completeness`
-and `renderable.texture.*32*`.
+The GL core's `refuse_undrawable_targets` (`src/gl/draw.rs`) takes every
+integer format on this back end. What is still refused:
+
+* `draw_one`: the shapes of section 1 that cannot render every target TILED
+  (`-ENOTSUP`, `GL_INVALID_OPERATION`);
+* `wide128_select` (`src/gl/draw.rs`): a draw with a 128-bit target whose
+  fragment shader needs a front-facing twin, or whose plane variant cannot be
+  had. The draw is dropped with a log line and sets no GL error.
+
+Tests: `tests/es3_rgba32_int_rt_gc.rs`,
+`tests/es3_rgba32_int_draw_blit_gc.rs`, `tests/gc_rt128_targets.rs`. The
+layout and the board probe are in `docs/notes/gc-128bit-render-targets.md`.
 
 ## 3. The other ES 3.0 colour-renderable formats
 
 | GL format | how the GL core stores it | PE format used | PE format the hardware has |
 |---|---|---|---|
 | R8, RG8 | RGBA8 (`framebuffer.rs` `is_color_format`) | `A8R8G8B8` | `PE_FORMAT_R8` 0x23, `G8R8` 0x1f (`:113`, `:112`) |
-| RGB10_A2 | RGBA8 (ES 3.0 build) | `A8R8G8B8` | `PE_FORMAT_A2B10G10R10` 0x16 (`:103`) |
+| RGB10_A2 | its own 10/10/10/2 surface (ES 3.0 build) | `A2B10G10R10` | `PE_FORMAT_A2B10G10R10` 0x16 (`:103`) |
 | RG16F | RGBA16F | `A16B16G16R16F` | `PE_FORMAT_G16R16F` 0x12 (`:99`) |
 | R11F_G11F_B10F | not a colour-renderable name in the GL core | | `PE_FORMAT_B10G11R11F` 0x1d (`:110`) |
 | RG32F | not a colour-renderable name | | `PE_FORMAT_G32R32F` 0x15 (`:102`) |
-| RGBA32F | not a colour-renderable name | | none (128-bit, section 2) |
+| RGBA32F | not a colour-renderable name | | none (128-bit; section 2's planes are for the integer surfaces only, `is_128bpp_target`) |
 | SRGB8_ALPHA8 | `GLES_SURF_SRGB8_A8`, drawn: the A8R8G8B8 format with the PE sRGB bit | | docs/es3/srgb.md |
 
 ES 3.0 requires none of R11F_G11F_B10F, RG32F or RGBA32F to be
 colour-renderable (they are only with EXT_color_buffer_float). The narrow
-native formats (R8, G8R8, A2B10G10R10, G16R16F) would save memory but need
+native formats (R8, G8R8, G16R16F) would save memory but need
 `GLES_SURF_*` surfaces of their own in the GL core first; the wider storage
 draws the same values.
 
@@ -234,76 +216,44 @@ draws the same values.
 
 ## 5. For the board (i.MX8MP)
 
-Nothing here has run on the GPU. What a session should check, cheapest first:
+The host tests check the words the back end writes, not what the GPU stores.
+Board runs are recorded as the slices under `tools/cts/log/`. What a session
+checks, cheapest first:
 
 1. dEQP-GLES3 `functional.fragment_out.basic.int.*` / `.uint.*` for the 8-
    and 16-bit formats and RGB10_A2UI: the integer modes and PE formats.
 2. The same for `r32i`/`r32ui`: confirms or refutes the R32F + `UIF32`
    inference (section 1). A wrong answer shows as wrong values, not a hang;
-   if it fails, take the two bits out of `GC_INTEGER_RT_FORMATS` and they are
-   refused by name like RGBA32.
-3. The four 64-bit integer targets through the tiled shadow (section 1):
+   if it fails, take the two bits out of `GC_INTEGER_RT_FORMATS` and
+   `refuse_undrawable_targets` refuses them by name.
+3. The four 64-bit integer targets (section 1):
    a. `functional.fragment_out.basic.int.rgba16i_*`, `.uint.rgba16ui_*`,
-      `.int.rg32i_*`, `.uint.rg32ui_*` (one target: the shadow path);
+      `.int.rg32i_*`, `.uint.rg32ui_*` (one target);
    b. `functional.fragment_out.array.*` and `.random.*` cases that put one of
-      them beside another target: refused by `draw_one` (the linear
-      multi-target path misplaces 64-bit pixels, case 44), so they fail
-      with `GL_INVALID_OPERATION`, not wrong pixels; a tiled multi-target
-      path (every target of the draw tiled) is what would draw them;
+      them beside another target (every target of the draw TILED);
    c. `functional.color_clear.*` on an `rgba16ui`/`rg32i` renderbuffer, and
-      `fbo.color.clear.rgba16i`/`rg32ui` style cases: the clear quad into the
-      shadow, then read back after `glFinish` (the untile on retire);
+      `fbo.color.clear.rgba16i`/`rg32ui` style cases: the clear quad, then
+      read back after `glFinish`;
    d. one such draw with a depth buffer attached
       (`fbo.render.*` with depth on an `rgba16ui` target, or gl_test 44 with
       depth): the depth surface under `SINGLE_BUFFER(2)`;
-   e. `fbo.blit.conversion.*` into and out of the four (60 cases that drew
-      nothing before this item, below): the blit's draw into the shadow
-      and the read of a 64-bit integer source.
-
-   Host reach of item 3 (`tools/cts/host-deqp-run.sh --gpu=vivante
-   --module=gles3`, VK-GL-CTS `93bca018`, the `functional.fbo.` and
-   `functional.fragment_out.` filters; HOST-ONLY: the Linux OSAL reads
-   black, so only GL-error and incomplete-framebuffer failures count, never
-   an image verdict). Before is this tree with `GC_INT_RT_64BPP` taken out
-   of `GC_INTEGER_RT_FORMATS` again:
-
-   | filter (cases) | GL-error/incomplete failures, before → after | of them naming rgba16i/ui or rg32i/ui |
-   |---|---|---|
-   | `fbo` (2,028) | 390 → 294 | 128 → 32 |
-   | `fragment_out` (940) | 198 → 150 | 96 → 48 |
-
-   The 48 `fragment_out.basic.{int,uint}` cases of the four draw; the 48
-   `fragment_out.array.*` ones of them (several targets of the format) are
-   refused by `draw_one`, as item 3b says. Of `fbo`, 96 cases draw now
-   (`color`, `render`, `blit`, `completeness`, `invalidate` on the four);
-   the 32 left were the RGBA32I/UI blits (8) and RG32I/UI *texture*
-   attachments (24: the GL core had no RG32I/UI texture class then), not the
-   render target. The attachments have a class and surface rows since
-   `b5e04b14` and `6c5b004f` (R32I/UI and RG32I/UI; host test
-   `tests/es3_int32_rt_gc.rs`); the table was not re-measured. The RGBA32I/UI
-   blits stay refused (section 2).
+   e. `fbo.blit.conversion.*` into and out of the four: the blit and the read
+      of a 64-bit integer source.
 4. `functional.color_clear.*int*` and the `shaders.builtin_functions` groups
    that render into integer renderbuffers (es3-inventory's bucket for
    int-rt-gl): the clear quad's raw constants.
 4a. R32I/UI and RG32I/UI as **texture** colour attachments
    (`fbo.completeness.renderable.texture.color0.r32i` and the like,
    `renderable.texture.*32*`): the classes are in `GC_SAMPLED_TEXFMTS` and
-   `integer_texture_surface` has their rows, with the 64-bit RG32I/UI through
-   the tiled shadow; host-tested only (`tests/es3_int32_rt_gc.rs`).
-4b. A fourth colour target: `DRAW_TARGETS` stays 3, the back end's fourth
-   output is host-tested (`tests/es3_mrt4_gc.rs`), and the board check is
-   `docs/notes/gc-mrt4-board-check.md`. A 64-bit integer target beside any
-   other is still refused (item 3b); RGBA32I/UI would take two PE targets,
-   which makes a fourth target matter for them
+   `integer_texture_surface` has their rows (`tests/es3_int32_rt_gc.rs`).
+4b. A fourth colour target: `DRAW_TARGETS` is 4 (3 in the `report-es2`
+   build), host-tested in `tests/es3_mrt4_gc.rs`, and the board check is
+   `docs/notes/gc-mrt4-board-check.md`. RGBA32I/UI take two hardware targets
+   each, so four of them fill the 8-RT bank.
+5. `rgba32i`/`rgba32ui` cases (section 2): whether each `G32R32F` plane keeps
+   all 32 bits of each word under `UIF32`, on every target of the 8-RT bank,
+   TILED under `SINGLE_BUFFER(2)`. gl_test case 255 is the probe
    (`docs/notes/gc-128bit-render-targets.md`).
-5. `rgba32i`/`rgba32ui` cases: refused (`GL_INVALID_OPERATION`, the log line),
-   so they fail rather than pass; they stop failing only with section 2's
-   two-plane path or with `FRAMEBUFFER_UNSUPPORTED` (NotSupported). Lifting
-   the refusal by the plane path needs the board probe and the remaining
-   steps of `docs/notes/gc-128bit-render-targets.md` (implementation
-   sequence), the shader output split of `docs/notes/gc-128bit-rt-shader.md`,
-   and the multi-target shadow of `docs/notes/gc-int64-mixed-targets.md`;
-   section 2 lists them.
 
 ## 6. PowerVR (AM62P): fix designs for the fragment_out.array and fragment_out.random fails
 
