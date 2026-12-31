@@ -234,7 +234,7 @@ static int z_gpu_alloc(uint64_t heap_base, size_t size, uint32_t flags,
  * while the GPU is still reading it.
  */
 static struct gc_frees s_frees = { .frame_open = true };
-static uint32_t s_last_submitted;
+static uint32_t s_last_submitted; /* the last submit that succeeded; a failed one uses up a fence too */
 
 static void release_retired(const struct gc_frees_block *b)
 {
@@ -337,8 +337,12 @@ static int z_gpu_free(struct osal_gpu_mem *mem)
 	if (mem->impl && mem->cpu && mem->size) {
 		const struct gc_frees_block b = { .cpu = mem->cpu, .gpu = (uint32_t)mem->gpu,
 						  .phys = mem->phys, .size = mem->size };
+		/* completed before issued: a kick another caller submits between
+		 * the two reads then cannot make the open frame's stamp look done */
+		const uint32_t completed = gc_render_completed();
+		const uint32_t issued = gc_render_issued();
 
-		rc = gc_frees_free(&s_frees, &b, s_last_submitted, gc_render_completed(),
+		rc = gc_frees_free(&s_frees, &b, s_last_submitted, issued, completed,
 				   PF_WAIT(wait_pending), release_retired);
 		if (rc && s_frees.q.refused == 1)
 			report_pending("a free refused, memory kept (the first; the rest are counted): ");
