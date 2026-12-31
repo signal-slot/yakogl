@@ -13561,23 +13561,22 @@ fn flush_frame(p: &mut Pvr) -> i32 {
     /* The partial-render state, opt-in: only a frame a shipped load shader
      * can reload (super::spm::spm_load_for): one attachment -- with its 4x
      * sample store beside it, the second emit of the same output registers
-     * that the PR's one emit does not need -- of one output dword (the
-     * one-dword clear's) at one sample or 4x, or of two (an RGBA16F-class
-     * target, the two-dword clear's) at one sample; no tile buffer, not a
-     * chain level. */
+     * that the PR's one emit does not need -- of one output dword at one
+     * sample or 4x, or of two (an RGBA16F-class target, RG32UI/I,
+     * RGBA16UI/I) at one sample; no tile buffer, not a chain level. */
     if b.opt(PVR_BACKEND_OPT_PARTIAL_RENDER) != 0
         && b.target_gpu != 0
         && (nrt == 1 || store_slot.is_some() && nrt == 2)
         && !tb_emit
         && b.frame_clip == (0, 0)
     {
-        let dwords = if shader == b.bg_kick_off {
-            1
-        } else if shader == b.bg_kick2_off && mrt_clear_dwords(b) == 0 {
-            2
-        } else {
-            0
-        };
+        /* the pixel's dwords from the surface format, not from the clear
+         * program: an integer target of two or four dwords and an RGBA32F
+         * one start from the one-dword clear too. 0 (no state) for a list
+         * the several-attachment clear covers, one past draw buffer 0
+         * included: its output is not at register 0. */
+        let dwords =
+            if mrt_clear_dwords(b) == 0 && frame_out_base(b) == 0 { surf_out_dwords(b.target_format) } else { 0 };
         if let Some(load) = super::spm::spm_load_for(dwords, b.samples.max(1)) {
             let doutu = if b.st.eot_doutu_src0_n[1] != 0 { b.st.eot_doutu_src0_n[1] } else { b.st.eot_doutu_src0 };
             pr_fill(b, doutu, load);

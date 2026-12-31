@@ -10,7 +10,7 @@
 //! Three load shaders ship: Mesa 26.2.1's SPM load for {output_reg_count 1,
 //! tile_buffer_count 0, not multisampled} (`spm_load_blob.rs`), for
 //! {output_reg_count 2, 0, not multisampled} (`spm_load_2dw_blob.rs`, an
-//! RGBA16F target) and for {output_reg_count 1, 0, multisampled}
+//! RGBA16F, RG32UI/I or RGBA16UI/I target) and for {output_reg_count 1, 0, multisampled}
 //! (`spm_load_msaa4_blob.rs`, a 4x RGBA8 target); `spm::spm_load_for` selects
 //! one. What pr-wider-read found a frame needs, per kind, is in the comment of
 //! each case: Mesa picks the SPM load shader by output_reg_count (1, 2, 4, 8
@@ -56,6 +56,7 @@ use std::sync::{Mutex, MutexGuard, Once};
 
 use yakogl::gl::consts::*;
 use yakogl::gl::context::{self, GlContext};
+use yakogl::gl::es3::{glClearBufferiv, glClearBufferuiv};
 use yakogl::gl::framebuffer::*;
 use yakogl::gl::program::*;
 use yakogl::gl::state::*;
@@ -646,6 +647,31 @@ fn clear_all() -> Frame {
     })
 }
 
+/// Is `f` an integer colour format, and a signed one?
+fn integer_format(f: GLenum) -> Option<bool> {
+    match f {
+        GL_R32UI | GL_RG32UI | GL_RGBA16UI | GL_RGBA32UI => Some(false),
+        GL_R32I | GL_RG32I | GL_RGBA16I | GL_RGBA32I => Some(true),
+        _ => None,
+    }
+}
+
+/// [`clear_all`] for a frame whose draw buffer `i` is an integer one:
+/// glClear leaves such a buffer undefined, glClearBuffer{ui,i}v clears it.
+fn clear_integer(i: GLint, signed: bool) -> Frame {
+    frame_of(|| {
+        // SAFETY: plain GL calls; four values each.
+        unsafe {
+            if signed {
+                glClearBufferiv(GL_COLOR, i, [-1, 2, -3, 4].as_ptr());
+            } else {
+                glClearBufferuiv(GL_COLOR, i, [1, 2, 3, 4].as_ptr());
+            }
+            assert_eq!(glGetError(), GL_NO_ERROR);
+        }
+    })
+}
+
 /// Frame kinds of the guard. A cleared frame of each, through the GL core.
 fn kicks_of(formats: &[GLenum], samples: GLsizei, knob: u32) -> Vec<PvrRenderKick> {
     pvr_backend_set_option(PVR_BACKEND_OPT_PARTIAL_RENDER, knob);
@@ -668,7 +694,10 @@ fn kicks_of(formats: &[GLenum], samples: GLsizei, knob: u32) -> Vec<PvrRenderKic
         glDrawBuffers(formats.len() as GLsizei, ATT.as_ptr());
         assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE, "{:?}", logs());
     }
-    let f = clear_all();
+    let f = match integer_format(formats[0]) {
+        Some(signed) => clear_integer(0, signed),
+        None => clear_all(),
+    };
     pvr_backend_set_option(PVR_BACKEND_OPT_PARTIAL_RENDER, 0);
     assert!(!f.kicks.is_empty(), "{formats:x?} x{samples}: a kick: {:?}", logs());
     f.kicks
@@ -839,4 +868,99 @@ fn tile_buffer_frame_gets_no_block() {
     let _g = rig(4);
     zero_today("three RGBA16F", &[GL_RGBA16F; 3], 1);
     off_is_zero("three RGBA16F", &[GL_RGBA16F; 3], 1);
+}
+
+/// A lone integer target of two output dwords (RG32UI/I, RGBA16UI/I): the
+/// two-dword block, as RGBA16F's. Its background clear is the one-dword
+/// program, which the guard once took the pixel's size from, so half of
+/// each pixel was lost.
+#[test]
+fn two_dword_integer_targets_get_the_2dw_load() {
+    let _g = rig(4);
+    let hex = include_str!("../tools/pco_shc/spm_load_2dw/spm_load.hex");
+    let rgba16f = kicks_of(&[GL_RGBA16F], 1, 1).last().unwrap().frag_pr;
+    for (what, f) in [("RGBA16UI", GL_RGBA16UI), ("RGBA16I", GL_RGBA16I), ("RG32UI", GL_RG32UI), ("RG32I", GL_RG32I)] {
+        let k = filled_words(what, &[f], 1, 2, 3_840_000, hex);
+        /* the background load itself: RGBA16F's, the 2-dword one */
+        assert_eq!(k.frag_pr.pds_pr_bgnd, rgba16f.pds_pr_bgnd, "{what}");
+        off_is_zero(what, &[f], 1);
+    }
+}
+
+/// A lone integer target of four output dwords: no four-dword load shader
+/// ships, so no block.
+#[test]
+fn four_dword_integer_targets_get_no_block() {
+    let _g = rig(4);
+    for (what, f) in [("RGBA32UI", GL_RGBA32UI), ("RGBA32I", GL_RGBA32I)] {
+        zero_today(what, &[f], 1);
+        off_is_zero(what, &[f], 1);
+    }
+}
+
+/// RGBA32F, four output dwords too: no block. It is a colour target here
+/// under the host stand-ins for GL_EXT_color_buffer_float
+/// (tests/pvr_rgba32f_rt.rs).
+#[test]
+fn rgba32f_gets_no_block() {
+    use core::sync::atomic::Ordering::Relaxed;
+    use yakogl::backend::{GLES_SURF_FLOAT_FIRST, GLES_SURF_RGBA32F, HOST_FLOAT_RT_FORMATS};
+    let _g = rig(4);
+    HOST_R32F_RT.store(true, Relaxed);
+    HOST_FLOAT_RT_FORMATS.store(1 << (GLES_SURF_RGBA32F - GLES_SURF_FLOAT_FIRST), Relaxed);
+    zero_today("RGBA32F", &[GL_RGBA32F], 1);
+    off_is_zero("RGBA32F", &[GL_RGBA32F], 1);
+    HOST_FLOAT_RT_FORMATS.store(0, Relaxed);
+    HOST_R32F_RT.store(false, Relaxed);
+}
+
+/// The targets whose block was right before the count came from the surface
+/// format keep it: one dword for RGBA8 and R32UI/I, two for RGBA16F and the
+/// unsigned normalised formats held as halves.
+#[test]
+fn the_other_lone_targets_keep_their_block() {
+    let _g = rig(4);
+    let one = include_str!("../tools/pco_shc/spm_load/spm_load.hex");
+    let two = include_str!("../tools/pco_shc/spm_load_2dw/spm_load.hex");
+    let bgnd = |f| kicks_of(&[f], 1, 1).last().unwrap().frag_pr.pds_pr_bgnd;
+    let (bgnd1, bgnd2) = (bgnd(GL_RGBA8), bgnd(GL_RGBA16F));
+    assert_ne!(bgnd1, bgnd2);
+    for (what, f, dwords) in [
+        ("RGBA8", GL_RGBA8, 1),
+        ("R32UI", GL_R32UI, 1),
+        ("R32I", GL_R32I, 1),
+        ("RGBA16F", GL_RGBA16F, 2),
+        ("SRGB8_ALPHA8", GL_SRGB8_ALPHA8, 2),
+        ("RGB10_A2", GL_RGB10_A2, 2),
+    ] {
+        let (hex, load) = if dwords == 1 { (one, bgnd1) } else { (two, bgnd2) };
+        let k = filled_words(what, &[f], 1, dwords, 1_920_000 * dwords, hex);
+        assert_eq!(k.frag_pr.pds_pr_bgnd, load, "{what}");
+        off_is_zero(what, &[f], 1);
+    }
+}
+
+/// glDrawBuffers({NONE, ATT1}): the one attachment is output 1, at register
+/// 1, which neither the PR store nor the load reads. No block.
+#[test]
+fn a_list_past_draw_buffer_0_gets_no_block() {
+    let _g = rig(4);
+    pvr_backend_set_option(PVR_BACKEND_OPT_PARTIAL_RENDER, 1);
+    let (mut fbo, mut rb) = (0, 0);
+    // SAFETY: plain GL calls; room for the names.
+    unsafe {
+        glGenFramebuffers(1, &mut fbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glGenRenderbuffers(1, &mut rb);
+        glBindRenderbuffer(GL_RENDERBUFFER, rb);
+        glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, SIZE, HEIGHT);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_RENDERBUFFER, rb);
+        glDrawBuffers(2, [GL_NONE, GL_COLOR_ATTACHMENT1].as_ptr());
+        assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE, "{:?}", logs());
+    }
+    let f = clear_all();
+    pvr_backend_set_option(PVR_BACKEND_OPT_PARTIAL_RENDER, 0);
+    assert_eq!(f.kicks.len(), 1, "{:?}", logs());
+    assert_eq!(f.kicks[0].frag.num_rt, 1, "one target stored");
+    assert!(is_zero(&f.kicks[0].frag_pr), "{:?}", f.kicks[0].frag_pr);
 }
