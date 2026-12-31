@@ -603,6 +603,14 @@ fn rewritten<'r, 'a>(
     if !sh.computed_in_order() {
         return Err(shape("a value read ahead of the place it is made in"));
     }
+    /* a call's result is a local of the module, stored once (user_calls.rs) */
+    let declared = |name: &str| {
+        let of_source = |l: usize| user.roles.get(l) != Some(&Role::Retval);
+        m.locals.iter().enumerate().any(|(l, d)| d.name == name && of_source(l))
+    };
+    if !sh.temporaries_in_order(declared).map_err(|_| PassError::Mali(MaliError::OutOfScratch))? {
+        return Err(shape("a compiler temporary read ahead of its store"));
+    }
     sh.validate("the translation to NIR");
     Ok(sh)
 }

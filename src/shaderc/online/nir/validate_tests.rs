@@ -71,6 +71,59 @@ fn a_value_moved_below_its_reader_is_out_of_order() {
     }
 }
 
+/// A temporary's store moved below its read (order.rs); a variable of the
+/// source can be stored after a read.
+#[test]
+fn a_temporary_read_ahead_of_its_store_is_out_of_order() {
+    let ordered = |moved: bool, declared: bool| {
+        let mut buf = vec![0u8; 1 << 20];
+        let arena = Arena::new(&mut buf);
+        let mut sh = Shader::new(&arena, Stage::Fragment).unwrap();
+        let t = super::tests::var(&mut sh, super::mode::FUNCTION_TEMP, 1, 1, "tmp");
+        let mut b = at_end(&mut sh);
+        let x = b.imm_f32(1.0).unwrap();
+        let d = b.deref_var(t).unwrap();
+        let d = sh.def_instr(d);
+        let mut b = at_end(&mut sh);
+        super::deref::build_store(&mut b, d, x, 1).unwrap();
+        let end = b.cursor;
+        let read = super::deref::build_load(&mut b, d).unwrap();
+        if moved {
+            let Cursor::AfterInstr(store) = end else { panic!("no store") };
+            let read = sh.def_instr(read);
+            assert!(sh.instr_move(Cursor::AfterInstr(read), store).unwrap());
+        }
+        sh.temporaries_in_order(|name| declared && name == "tmp").unwrap()
+    };
+    assert!(ordered(false, false));
+    assert!(!ordered(true, false));
+    assert!(ordered(true, true));
+}
+
+/// A temporary stored again after a read is in order (a loop's flag), a lane
+/// stored for the first time after it is not.
+#[test]
+fn a_second_store_of_a_temporary_is_in_order() {
+    let ordered = |second: u32| {
+        let mut buf = vec![0u8; 1 << 20];
+        let arena = Arena::new(&mut buf);
+        let mut sh = Shader::new(&arena, Stage::Fragment).unwrap();
+        let t = super::tests::var(&mut sh, super::mode::FUNCTION_TEMP, 2, 1, "tmp");
+        let mut b = at_end(&mut sh);
+        let x = b.imm_f32(1.0).unwrap();
+        let x = b.alu(NirOp::Vec2, &[x.into(), x.into()]).unwrap();
+        let d = b.deref_var(t).unwrap();
+        let d = sh.def_instr(d);
+        let mut b = at_end(&mut sh);
+        super::deref::build_store(&mut b, d, x, 1).unwrap();
+        super::deref::build_load(&mut b, d).unwrap();
+        super::deref::build_store(&mut b, d, x, second).unwrap();
+        sh.temporaries_in_order(|_| false).unwrap()
+    };
+    assert!(ordered(1));
+    assert!(!ordered(2));
+}
+
 /// A value of one side of an `if`, read after it: not computed when the
 /// other side ran, unless that side left the loop.
 #[test]
