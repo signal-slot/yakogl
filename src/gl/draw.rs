@@ -1613,7 +1613,7 @@ fn attrib_fetched_in_place(ga: &GlVertexAttrib, input_components: u8) -> bool {
 
 /// May array `ga`, narrower than its input, be fetched in place with its own
 /// component count? Only where the backend's fetch fills the rest with GL's
-/// (0, 0, 0, 1) (`GLES_ATTRIBF_NARROW`, the GC7000), and never for a
+/// (0, 0, 0, 1) (`GLES_ATTRIBF_NARROW`, the GC7000 and Mali), and never for a
 /// glVertexAttribIPointer array, whose `w` is the integer 1: the GL core
 /// widens that one (`attrib_row`). A vector map's packed colour (two floats
 /// into a vec4) is such an array; converting it read the whole vertex range

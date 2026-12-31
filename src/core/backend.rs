@@ -88,7 +88,8 @@ pub const GLES_ATTRIBF_RAW: GlesAttribFormat = 16;
  * `w` of an integer input is the integer 1, which no backend claims to
  * fill (the GL core converts those, docs/notes/es3-draw-random.md class B).
  * The GC7000 sets it, as Mesa programs the element's NUM from the source
- * format and nothing else (etnaviv_state.c, the vertex elements). */
+ * format and nothing else (etnaviv_state.c, the vertex elements), and the
+ * Mali, whose attribute record's component order (RGB1) has the fill. */
 pub const GLES_ATTRIBF_NARROW: GlesAttribFormat = 17;
 /* Not a source format either: the back end takes what the GL core stages for
  * a draw (converted and client arrays, constants, staged indices) from its
