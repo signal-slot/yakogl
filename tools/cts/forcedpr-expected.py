@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-"""forcedpr-expected.py - host cross-check of gl_test case 217's expected image.
+"""forcedpr-expected.py - host cross-check of gl_test case 217's expected image
+(and of case 271's, --arm).
 
 Case 217 (driver/tools/pvrlab/gl_test.c, "a forced partial render") draws N
 layers of 512x512 rectangles into a 1024x1024 target, depth LESS, and
@@ -16,6 +17,8 @@ up from it by a quarter a step, so --layers names any step it may end at.
   forcedpr-expected.py [--layers N]       sha256, histogram, checks
   forcedpr-expected.py --pixel X Y        the covering layers at a pixel
   forcedpr-expected.py --dump FILE        the RGBA bytes (bottom row first)
+  forcedpr-expected.py --arm a|b|c|d [--layers N] [--size S] [--dump FILE]
+                                          case 271 (prvariants)'s image of an arm
   forcedpr-expected.py --explain TEXT     TEXT holds 'got 0x%08x want 0x%08x'
                                           and optionally '(x,y)' (the FAIL line)
 
@@ -23,6 +26,15 @@ Layer k: x0 = 173k mod 512, y0 = 97k mod 512, size 512, colour
 (53k+17, 97k+101, 193k+7) & 255 with alpha 255, depth rank 2579k mod 4093 (LESS:
 the least rank wins); a pixel no layer covers is the clear, 0xff000000. Pixel
 words are the read-back's: R | G << 8 | B << 16 | A << 24, y from the bottom.
+
+Case 271 (prvariants) draws the same layers on other targets: x0 = 173k mod
+(width - 512), y0 = 97k mod (height - 512), the same ranks. Arm a is RGBA8
+800x600, b RGBA16F 1024x1024, c RGBA8 1024x1024 at 4 samples (resolved; --size:
+CONFIG_GL_TEST_PRVARIANTS_MSAA_SIZE), d RGBA8 1024x1024 with three times the
+layers. Arm b's pixel is four halves, R G B A from the low address: R = 1 +
+r/1024, G = 2 (1 + g/1024), B = 4 (1 + b/1024), A = (1 + a/1024) / 2, with r, g,
+b, a = 53k+17, 97k+101, 193k+7, 389k+11 mod 1024, over the clear (0.375, 0.1875,
+0.09375, 0.75).
 
 Exit status: 0, or 1 when a check fails (coverage, ranks, depth order).
 """
@@ -148,6 +160,72 @@ def report(n):
     return fail
 
 
+# case 271: width, height, samples, half floats, default layers
+ARMS = {
+    "a": (800, 600, 1, False, DEFAULT_LAYERS),
+    "b": (1024, 1024, 1, True, DEFAULT_LAYERS),
+    "c": (1024, 1024, 4, False, DEFAULT_LAYERS),
+    "d": (1024, 1024, 1, False, 3 * DEFAULT_LAYERS),
+}
+
+
+def half_pixel(k):
+    """Arm b's pixel: the values as fractions, packed by Python's own half."""
+    if k is None:
+        return struct.pack("<4e", 0.375, 0.1875, 0.09375, 0.75)
+    m = [((a * k + b) % 1024) / 1024 for a, b in ((53, 17), (97, 101), (193, 7), (389, 11))]
+    return struct.pack("<4e", 1 + m[0], 2 * (1 + m[1]), 4 * (1 + m[2]), (1 + m[3]) / 2)
+
+
+def arm_edges(n, size, step):
+    """The farthest a vertex lands from its whole pixel, in pixels, through
+    the case's float32 arithmetic and a viewport of `size`."""
+    worst = 0.0
+    for k in range(n):
+        lo = (k * step) % (size - RECT)
+        for edge in (lo, lo + RECT):
+            ndc = f32(f32(f32(edge) / f32(size / 2)) - 1.0)
+            worst = max(worst, abs((ndc + 1.0) * size / 2 - edge))
+    return worst
+
+
+def arm_report(arm, n, size, dump):
+    w, h, samples, half, layers = ARMS[arm]
+    n = layers if n is None else n
+    if size is not None:
+        w = h = size
+    order = sorted(range(n), key=rank, reverse=True)  # least rank painted last
+    pix = {k: half_pixel(k) if half else struct.pack("<I", CLEAR if k is None else rgba(k)) for k in [None, *range(n)]}
+    sha, hist, data = hashlib.sha256(), {}, []
+    for y in range(h):
+        row = [None] * w
+        for k in order:
+            yk = (k * 97) % (h - RECT)
+            if yk <= y < yk + RECT:
+                xk = (k * 173) % (w - RECT)
+                row[xk:xk + RECT] = [k] * RECT
+        assert len(row) == w
+        for k in set(row):
+            hist[k] = hist.get(k, 0) + row.count(k)
+        line = b"".join(pix[k] for k in row)
+        sha.update(line)
+        data.append(line)
+    if dump:
+        with open(dump, "wb") as f:
+            f.write(b"".join(data))
+    clear = hist.pop(None, 0)
+    print("forcedpr-expected: arm %s: %d layers, %dx%d x%d %s" % (arm, n, w, h, samples, "RGBA16F" if half else "RGBA8"))
+    print("sha256 %s" % sha.hexdigest())
+    print("clear (no layer): %d pixels; %d layers win a pixel, the last of them layer %d" % (clear, len(hist), max(hist)))
+    # a sample is at least 1/8 pixel from a whole-pixel edge (4x), so an edge
+    # this near its whole pixel covers exactly the rectangle's samples
+    worst = max(arm_edges(n, w, 173), arm_edges(n, h, 97))
+    low = [s for s in depth_steps(n) if s[2] < 1]
+    print("edges: at most %.6f pixels from a whole pixel: %s" % (worst, "exact coverage" if worst < 1 / 64 else "NOT EXACT"))
+    print("depth: 16-bit order %s" % ("kept" if not low else "BROKEN, first %s" % (low[0],)))
+    return 1 if worst >= 1 / 64 or low else 0
+
+
 def fmt(w):
     return "0x%08x" % w
 
@@ -219,14 +297,22 @@ def explain(text, n):
 
 def main():
     ap = argparse.ArgumentParser(description="host cross-check of gl_test case 217's expected image")
-    ap.add_argument("--layers", type=int, default=DEFAULT_LAYERS)
+    ap.add_argument("--layers", type=int)
+    ap.add_argument("--arm", choices=sorted(ARMS), help="case 271's arm instead of case 217")
+    ap.add_argument("--size", type=int, help="with --arm c: the target's width and height")
     ap.add_argument("--pixel", nargs=2, type=int, metavar=("X", "Y"))
     ap.add_argument("--dump", metavar="FILE")
     ap.add_argument("--explain", metavar="TEXT")
     a = ap.parse_args()
-    n = a.layers
+    n = DEFAULT_LAYERS if a.layers is None else a.layers
     if not 1 <= n <= P:
         sys.exit("forcedpr-expected: --layers must be 1..%d" % P)
+    if a.size is not None and (a.arm != "c" or not 640 <= a.size <= 1024):
+        sys.exit("forcedpr-expected: --size is arm c's, 640..1024")
+    if a.arm:
+        if a.pixel or a.explain is not None:
+            sys.exit("forcedpr-expected: --pixel and --explain are case 217's, not --arm's")
+        return arm_report(a.arm, a.layers, a.size, a.dump)
     if a.explain is not None:
         explain(a.explain, n)
         return 0

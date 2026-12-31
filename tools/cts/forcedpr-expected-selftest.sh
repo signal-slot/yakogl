@@ -6,7 +6,7 @@
 # 217 at its default layer count (CONFIG_GL_TEST_FORCEDPR_LAYERS, the tool's
 # default) and at the 256 layers of the first board run, each with a pinned
 # sha256 of its expected image, and the explain mode past 256 layers (where a
-# colour names every 256th layer).
+# colour names every 256th layer). Case 271's arms (--arm), a pinned sha256 each.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 tool="$here/forcedpr-expected.py"
@@ -54,6 +54,22 @@ expect "256 sha" "$out" "sha256 b33c2dbdfda636dd6df7ecc7b9e5db60ad0780b4575b7cb1
 expect "256 coverage" "$out" "exact whole-pixel coverage for all 256 layers"
 expect "256 ranks" "$out" "ranks distinct: yes"
 expect "256 depth" "$out" "ordered in 16-bit unorm"
+
+# case 271 (prvariants), an arm each at its default layers. The pinned images
+# are also what a rasteriser of the case's own vertices gave on 2026-12-31.
+arm() { # letter sha256 [option...]
+	local a=$1 sha=$2
+	shift 2
+	out=$(run --arm "$a" "$@") || fail "arm $a $*: report exited non-zero"
+	expect "arm $a $* sha" "$out" "sha256 $sha"
+	expect "arm $a $* edges" "$out" "exact coverage"
+	expect "arm $a $* depth" "$out" "16-bit order kept"
+}
+arm a 29dd3c267e5c1de48c2e5428b56f4f470134cbc3730c43dc119ecdcd91f66589
+arm b 6cb3b4878fa5673c34ccdc81e93f73ad3795f3f6d36c33261e25e9dbf778d7cd
+arm c 8a0aee698cbd38f3c83f576b7612d37374c74da63bf67f299efa0bf724794ccf # case 217's picture
+arm c 33e3d69b95ea078bae57c9f878185d8282d91a1a3f6507e540998b907ec6b137 --size 704
+arm d fd514e11cc5fd58c3c736c49b143c5a882de32051c75af05337ec397df8eacf8
 
 # explain: a FAIL line's pair
 e=$(run --layers 4 --explain "FAIL (600,600): got 0x89277b00 want 0xff89277b")

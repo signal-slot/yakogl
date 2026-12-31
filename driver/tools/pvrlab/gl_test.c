@@ -553,6 +553,15 @@
  *               pixels counted apart in touched and untouched tiles, then the
  *               partial-render count (expected 0) and the scratch. Not in the
  *               set; by number
+ * 271 prvariants case 217's forced partial render on the targets it does not
+ *               have (PowerVR, #2): (a) RGBA8 800x600, (b) RGBA16F 1024x1024
+ *               with colours of 11 significant bits, (c) RGBA8 1024x1024 at 4
+ *               samples, resolved, (d) RGBA8 1024x1024 with three times the
+ *               layers, two or more partial renders in one kick. Each arm is
+ *               swept as case 217 is, read back whole and has its own verdict
+ *               line; CONFIG_GL_TEST_PRVARIANTS_ARMS picks the arms. Needs what
+ *               case 217 needs, and CONFIG_YAKOGL_MSAA_FBO for (c). Not in the
+ *               set; by number (README.md, "Case 271")
  * 217 forcedpr  a forced partial render read back whole (PowerVR, #3):
  *               overlapping 512x512 rectangles of known colour and scrambled
  *               depth in a 1024x1024 target, one kick in flight, the free
@@ -8867,6 +8876,7 @@ static const char *const case_names[] = {
 	[264] = "dual16zw", [265] = "ptcost", [266] = "offscreen800", [267] = "ta3d",
 	[268] = "prordinary", [269] = "texstream",
 	[270] = "uniinplace",
+	[271] = "prvariants",
 };
 
 /* ---- case 67: what a framebuffer object does NOT have -----------------------
@@ -25051,6 +25061,47 @@ static void fpr_scratch_line(void)
 		s.dwords, s.zero, clear, s.clear, s.other, s.first_other_index, s.first_other_value);
 }
 
+/* Layer k's two triangles, its lower left corner at pixel (x0, y0) of a viewport
+ * of 2 hw x 2 hh pixels, at the depth of its rank (cases 217 and 271). */
+static void fpr_layer_quad(uint32_t k, uint32_t x0, uint32_t y0, float hw, float hh, float r, float g, float b)
+{
+	struct cuv_vertex *v = &fwl_vtx[k * 6u];
+	/* whole pixels of a 1024-wide viewport: x / 512 - 1 is exact in a float */
+	float xa = (float)x0 / hw - 1.0f, xb = (float)(x0 + FPR_RECT) / hw - 1.0f;
+	float ya = (float)y0 / hh - 1.0f, yb = (float)(y0 + FPR_RECT) / hh - 1.0f;
+	float z = -0.9f + 1.8f * (float)fpr_rank(k) / (float)FPR_P;
+
+	cuv_set(&v[0], xa, ya, z, r, g, b);
+	cuv_set(&v[1], xb, ya, z, r, g, b);
+	cuv_set(&v[2], xa, yb, z, r, g, b);
+	cuv_set(&v[3], xb, ya, z, r, g, b);
+	cuv_set(&v[4], xb, yb, z, r, g, b);
+	cuv_set(&v[5], xa, yb, z, r, g, b);
+}
+
+/* Serve the FWCCB in 10 ms steps, for up to 1 s, until the partial-render
+ * counter c[8] is `want` past `base` (cases 217 and 271; why: case 217's
+ * comment at the call). */
+static void fpr_poll_partial(uint32_t c[9], uint32_t base, uint32_t want)
+{
+	const uint32_t t_wait = now_ms();
+
+	while (c[8] - base < want && now_ms() - t_wait < 1000u) {
+#if defined(GL_TEST_HOST) || defined(GL_TEST_USER)
+		struct timespec ts10 = { .tv_sec = 0, .tv_nsec = 10000000L };
+
+		nanosleep(&ts10, NULL);
+#else
+		k_msleep(10);
+#endif
+		const int src = pvr_render_service();
+
+		pvr_render_fl_counters(c);
+		if (src < 0)
+			break; /* stopped, or no firmware: nothing more comes */
+	}
+}
+
 static int case_forcedpr(void)
 {
 	GLuint prog = link_program(gl_test_vs_src, gl_test_fs_src), tprog = 0, tex, rb = 0, dtx = 0, fbo, vbo;
@@ -25077,21 +25128,11 @@ static int case_forcedpr(void)
 	}
 	/* every layer is built once: a step draws the first n of them */
 	for (uint32_t k = 0; k < FPR_P; k++) {
-		struct cuv_vertex *v = &fwl_vtx[k * 6u];
 		uint32_t rgba = fpr_rgba(k);
 		float r = (float)(rgba & 255u) / 255.0f, g = (float)((rgba >> 8) & 255u) / 255.0f,
 		      b = (float)((rgba >> 16) & 255u) / 255.0f;
-		/* whole pixels of a 1024-wide viewport: x / 512 - 1 is exact in a float */
-		float xa = (float)fpr_x0(k) / 512.0f - 1.0f, xb = (float)(fpr_x0(k) + FPR_RECT) / 512.0f - 1.0f;
-		float ya = (float)fpr_y0(k) / 512.0f - 1.0f, yb = (float)(fpr_y0(k) + FPR_RECT) / 512.0f - 1.0f;
-		float z = -0.9f + 1.8f * (float)fpr_rank(k) / (float)FPR_P;
 
-		cuv_set(&v[0], xa, ya, z, r, g, b);
-		cuv_set(&v[1], xb, ya, z, r, g, b);
-		cuv_set(&v[2], xa, yb, z, r, g, b);
-		cuv_set(&v[3], xb, ya, z, r, g, b);
-		cuv_set(&v[4], xb, yb, z, r, g, b);
-		cuv_set(&v[5], xa, yb, z, r, g, b);
+		fpr_layer_quad(k, fpr_x0(k), fpr_y0(k), 512.0f, 512.0f, r, g, b);
 	}
 	glGenTextures(1, &tex);
 	glBindTexture(GL_TEXTURE_2D, tex);
@@ -25166,24 +25207,8 @@ static int case_forcedpr(void)
 	 * verdict. The counter moves only when the driver reads the FWCCB, which outside a fence
 	 * wait nobody does, so each step serves it first (pvr_render_service). On a timeout the
 	 * counter is read as it is, as before. */
-	if (c[7] == 0 && !timed_out && pvr_render_hwr_recoveries() == hwr0 && c[8] == c0[8]) {
-		const uint32_t t_wait = now_ms();
-
-		while (c[8] == c0[8] && now_ms() - t_wait < 1000u) {
-#if defined(GL_TEST_HOST) || defined(GL_TEST_USER)
-			struct timespec ts10 = { .tv_sec = 0, .tv_nsec = 10000000L };
-
-			nanosleep(&ts10, NULL);
-#else
-			k_msleep(10);
-#endif
-			const int src = pvr_render_service();
-
-			pvr_render_fl_counters(c);
-			if (src < 0)
-				break; /* stopped, or no firmware: nothing more comes */
-		}
-	}
+	if (c[7] == 0 && !timed_out && pvr_render_hwr_recoveries() == hwr0 && c[8] == c0[8])
+		fpr_poll_partial(c, c0[8], 1);
 	fpr_scratch_line();
 	/* a stopped service, a recovery or a timeout leaves nothing worth reading */
 	ok = c[7] == 0 && !timed_out && pvr_render_hwr_recoveries() == hwr0;
@@ -26168,6 +26193,423 @@ static int case_uniinplace(void)
 	glViewport(0, 0, TW, TH);
 	return ok && !trouble && !failed ? 0 : -1;
 }
+
+/* ---- case 271: forced partial renders on other targets (prvariants, PowerVR) --
+ *
+ * Case 217 forces a partial render on one target: 1024x1024, RGBA8, one
+ * sample. The back end has a scratch-load shader for two output dwords
+ * (RGBA16F) and one for 4 samples too (src/pvr/spm.rs, spm_load_for), and its
+ * scratch and PBE words depend on the size. This case runs case 217's
+ * layers on those targets, an arm each, with a depth buffer and depth test
+ * LESS:
+ *
+ *   a  RGBA8, 800x600, one sample
+ *   b  RGBA16F, 1024x1024, one sample
+ *   c  RGBA8, 1024x1024, 4 samples, resolved by glBlitFramebuffer
+ *   d  RGBA8, 1024x1024, one sample, three times the layers: two or more
+ *      partial renders in the one kick
+ *
+ * Layer k is a 512x512 rectangle at x = 173k mod (width - 512), y = 97k mod
+ * (height - 512), at case 217's depth rank (at 1024x1024 these are case 217's
+ * layers). All edges are whole pixels, so all 4 samples of a pixel have one
+ * colour and the resolved picture is exact. The colours are case 217's, but
+ * arm b's (prv_half) have 11 significant bits a channel, each channel in its
+ * own power of two: a lost or swapped half, or an 8-bit store, shows.
+ *
+ * An arm first draws one layer and asks the back end whether that kick got
+ * partial-render state (its SPM scratch, by its size). Without it (no room in
+ * the render pool, a frame the back end does not take) the exhausting frame
+ * would only stop the driver, so the arm is NOT EXERCISED and the next one
+ * runs. Then the sweep of case 217, one kick and one glFinish a step, from
+ * CONFIG_GL_TEST_FORCEDPR_LAYERS (arm d: three times that), up by a quarter a
+ * step to 4093, ending at the first step that ran out of parameter memory.
+ * The partial renders are counted as case 217 counts them, before the
+ * read-back. The whole target is compared, a channel within 1 (arm b: 1 in the
+ * last place of the half).
+ *
+ * PASS: the picture equal, at least one partial render (arm d: two), no stop,
+ * fence timeout, GPU recovery or GL error. A stop, a timeout or a recovery ends
+ * the case, which then names the arms it did not run; so does PRV_BUDGET_MS, as
+ * the board's watchdog is fed for a bounded time only. The case passes when
+ * every arm of CONFIG_GL_TEST_PRVARIANTS_ARMS passed. The depth is not read
+ * back: a lost depth shows as a wrong winner. tools/cts/forcedpr-expected.py
+ * --arm computes each expected image on the host. Not in the set; by number
+ * (README.md, "Case 271").
+ * ------------------------------------------------------------------------- */
+#ifndef CONFIG_GL_TEST_PRVARIANTS_ARMS
+#define CONFIG_GL_TEST_PRVARIANTS_ARMS "abcd"
+#endif
+#ifndef CONFIG_GL_TEST_PRVARIANTS_MSAA_SIZE
+#define CONFIG_GL_TEST_PRVARIANTS_MSAA_SIZE 1024
+#endif
+#define PRV_ARMS      4u
+/* No arm starts later than this into the case: with one 20 s fence wait and the
+ * sample's 20 s hold after it, the run ends inside the 150 s the AM62P image
+ * feeds its watchdog for (CONFIG_YAKOGL_AM62P_WDT_SECONDS). */
+#define PRV_BUDGET_MS 80000u
+#define PRV_BAND      256u /* rows of a float read-back at once: 16 bytes a pixel fill fpr_px */
+
+struct prv_arm {
+	char id;
+	const char *what;
+	uint32_t w, h, samples, dwords; /* dwords: output dwords a pixel */
+	uint32_t start;                 /* the sweep's first layer count */
+	uint32_t want;                  /* partial renders the arm is about */
+};
+
+enum prv_result { PRV_PASS, PRV_NOT_PASS, PRV_END };
+
+/* Arm b's colour of layer k (FPR_NONE: its clear), four halves R, G, B, A:
+ * R in [1, 2), G in [2, 4), B in [4, 8), A in [0.5, 1), 10 mantissa bits each. */
+static void prv_half(uint32_t k, uint16_t h[4])
+{
+	const bool none = k == FPR_NONE;
+
+	h[0] = (uint16_t)(none ? 0x3600u : 0x3c00u | ((53u * k + 17u) & 1023u));  /* clear 0.375 */
+	h[1] = (uint16_t)(none ? 0x3200u : 0x4000u | ((97u * k + 101u) & 1023u)); /* 0.1875 */
+	h[2] = (uint16_t)(none ? 0x2e00u : 0x4400u | ((193u * k + 7u) & 1023u));  /* 0.09375 */
+	h[3] = (uint16_t)(none ? 0x3a00u : 0x3800u | ((389u * k + 11u) & 1023u)); /* 0.75 */
+}
+
+/* A normal half as a float, exact */
+static float prv_half_float(uint16_t h)
+{
+	const uint32_t bits = ((uint32_t)(h & 0x8000u) << 16) | (((h & 0x7fffu) + ((127u - 15u) << 10)) << 13);
+	float f;
+
+	memcpy(&f, &bits, sizeof(f));
+	return f;
+}
+
+/* The half a read-back float came from: glReadPixels widens the target's
+ * halves, so this is exact (a half's infinity and NaN too) */
+static uint16_t prv_float_half(float f)
+{
+	uint32_t bits;
+
+	memcpy(&bits, &f, sizeof(bits));
+	const uint32_t sign = (bits >> 16) & 0x8000u, mag = bits & 0x7fffffffu;
+
+	if (mag >= 0x7f800000u)
+		return (uint16_t)(sign | 0x7c00u | ((mag >> 13) & 1023u));
+	if (mag < 0x38800000u) /* below the least normal half: a multiple of 2^-24 */
+		return (uint16_t)(sign | (uint32_t)((f < 0 ? -f : f) * 16777216.0f));
+	return (uint16_t)(sign | ((mag >> 13) - ((127u - 15u) << 10)));
+}
+
+/* fpr_win for the first n layers on a w x h target, w pixels a row: painted
+ * from the farthest rank to the nearest */
+static void prv_winners(uint32_t w, uint32_t h, uint32_t n)
+{
+	static uint16_t by_rank[FPR_P];
+
+	memset(by_rank, 0xff, sizeof(by_rank));
+	for (uint32_t k = 0; k < n; k++)
+		by_rank[fpr_rank(k)] = (uint16_t)k;
+	memset(fpr_win, 0xff, (size_t)w * h * sizeof(fpr_win[0]));
+	for (uint32_t r = FPR_P; r-- > 0;) {
+		const uint32_t k = by_rank[r];
+
+		if (k == FPR_NONE)
+			continue;
+		const uint32_t x0 = (k * 173u) % (w - FPR_RECT), y0 = (k * 97u) % (h - FPR_RECT);
+
+		for (uint32_t y = y0; y < y0 + FPR_RECT; y++)
+			for (uint32_t x = x0; x < x0 + FPR_RECT; x++)
+				fpr_win[y * w + x] = (uint16_t)k;
+	}
+}
+
+/* Reads the bound framebuffer whole and compares it with the first n layers.
+ * Prints the mismatch, if any; true when every pixel is right. */
+static bool prv_compare(const struct prv_arm *a, uint32_t n)
+{
+	const uint32_t total = a->w * a->h;
+	uint32_t bad = 0, first = 0, got0[2] = { 0, 0 }, want0[2] = { 0, 0 }, bad_dw[2] = { 0, 0 };
+
+	prv_winners(a->w, a->h, n);
+	memset(fpr_px, 0, sizeof(fpr_px)); /* a read-back that fails leaves zeros, not the arm before */
+	if (a->dwords == 1u) {
+		glReadPixels(0, 0, (GLsizei)a->w, (GLsizei)a->h, GL_RGBA, GL_UNSIGNED_BYTE, fpr_px);
+		for (uint32_t i = 0; i < total; i++) {
+			const uint32_t want = fpr_win[i] == FPR_NONE ? 0xff000000u : fpr_rgba(fpr_win[i]);
+
+			if (chan_diff(fpr_px[i], want) > 1 && !bad++) {
+				first = i;
+				got0[0] = fpr_px[i];
+				want0[0] = want;
+			}
+		}
+		if (bad)
+			pr_info("gl_test: prvariants: arm %c: %u of %u pixels differ; first at (%u,%u) from the bottom left: got 0x%08x want 0x%08x\n",
+				a->id, bad, total, first % a->w, first / a->w, got0[0], want0[0]);
+		return bad == 0;
+	}
+	for (uint32_t y0 = 0; y0 < a->h; y0 += PRV_BAND) {
+		const uint32_t rows = a->h - y0 < PRV_BAND ? a->h - y0 : PRV_BAND;
+
+		memset(fpr_px, 0, sizeof(fpr_px));
+		glReadPixels(0, (GLint)y0, (GLsizei)a->w, (GLsizei)rows, GL_RGBA, GL_FLOAT, fpr_px);
+		for (uint32_t i = 0; i < a->w * rows; i++) {
+			uint16_t want[4], got[4];
+			float f[4];
+			bool dw[2] = { false, false };
+
+			prv_half(fpr_win[y0 * a->w + i], want);
+			memcpy(f, &fpr_px[i * 4u], sizeof(f));
+			for (uint32_t ch = 0; ch < 4u; ch++) {
+				got[ch] = prv_float_half(f[ch]);
+				const int d = (int)got[ch] - (int)want[ch];
+
+				if (d < -1 || d > 1)
+					dw[ch / 2u] = true;
+			}
+			bad_dw[0] += dw[0];
+			bad_dw[1] += dw[1];
+			if ((dw[0] || dw[1]) && !bad++) {
+				first = y0 * a->w + i;
+				for (uint32_t j = 0; j < 2u; j++) {
+					got0[j] = got[2u * j] | ((uint32_t)got[2u * j + 1u] << 16);
+					want0[j] = want[2u * j] | ((uint32_t)want[2u * j + 1u] << 16);
+				}
+			}
+		}
+	}
+	if (bad)
+		pr_info("gl_test: prvariants: arm %c: %u of %u pixels differ (dword 0, RG: %u; dword 1, BA: %u); first at (%u,%u) from the bottom left: got 0x%08x 0x%08x want 0x%08x 0x%08x\n",
+			a->id, bad, total, bad_dw[0], bad_dw[1], first % a->w, first / a->w, got0[0], got0[1], want0[0],
+			want0[1]);
+	return bad == 0;
+}
+
+/* Why this library cannot do the arm, or NULL */
+static const char *prv_unsupported(const struct prv_arm *a)
+{
+	const char *ver = (const char *)glGetString(GL_VERSION);
+	const bool es2 = !ver || strncmp(ver, "OpenGL ES 2.", 12) == 0;
+	GLint max_samples = 0;
+
+	if (a->dwords == 2u && es2)
+		return "an ES 2.0 library has no GL_RGBA16F render target";
+	if (a->samples == 1u)
+		return NULL;
+	if (es2)
+		return "an ES 2.0 library has no multisample renderbuffers";
+	glGetIntegerv(GL_MAX_SAMPLES, &max_samples);
+	return max_samples < 4 ? "GL_MAX_SAMPLES is below 4: build with CONFIG_YAKOGL_MSAA_FBO" : NULL;
+}
+
+/* The dwords of the arm's SPM scratch as the back end sizes it (src/pvr/spm.rs,
+ * scratch_size): a row is the width rounded up to the PBE's line-stride
+ * alignment, 2 pixels (PBE_LINESTRIDE_ALIGNMENT). */
+static uint32_t prv_scratch_dwords(const struct prv_arm *a)
+{
+	return ((a->w + 1u) & ~1u) * a->h * a->samples * a->dwords;
+}
+
+static enum prv_result prv_run_arm(const struct prv_arm *a, GLuint prog)
+{
+	GLuint tex = 0, rb[2] = { 0, 0 }, fbo[2] = { 0, 0 }, vbo = 0;
+	uint32_t c0[9], c[9], cs[9], n = a->start, steps = 0;
+	const uint32_t tmo0 = pvr_backend_wait_timeouts(), hwr0 = pvr_render_hwr_recoveries();
+	const char *why = prv_unsupported(a), *verdict;
+	bool timed_out = false, gl_ok, equal = false, state = true, asked;
+
+	if (why) {
+		pr_info("gl_test: prvariants: arm %c (%s): NOT SUPPORTED: %s\n", a->id, a->what, why);
+		return PRV_NOT_PASS;
+	}
+	for (uint32_t k = 0; k < FPR_P; k++) {
+		const uint32_t rgba = fpr_rgba(k);
+		float col[4] = { (float)(rgba & 255u) / 255.0f, (float)((rgba >> 8) & 255u) / 255.0f,
+				 (float)((rgba >> 16) & 255u) / 255.0f, 1.0f };
+
+		if (a->dwords == 2u) {
+			uint16_t h[4];
+
+			prv_half(k, h);
+			for (uint32_t ch = 0; ch < 4u; ch++)
+				col[ch] = prv_half_float(h[ch]);
+		}
+		fpr_layer_quad(k, (k * 173u) % (a->w - FPR_RECT), (k * 97u) % (a->h - FPR_RECT), (float)a->w / 2.0f,
+			       (float)a->h / 2.0f, col[0], col[1], col[2]);
+		for (uint32_t i = 0; i < 6u; i++)
+			fwl_vtx[k * 6u + i].color[3] = col[3];
+	}
+	/* the texture is what is read back: the target itself, or the resolve's */
+	glGenTextures(1, &tex);
+	glBindTexture(GL_TEXTURE_2D, tex);
+	if (a->dwords == 2u)
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, (GLsizei)a->w, (GLsizei)a->h, 0, GL_RGBA, GL_HALF_FLOAT, NULL);
+	else
+		glTexImage2D(GL_TEXTURE_2D, 0, a->samples > 1u ? GL_RGBA8 : GL_RGBA, (GLsizei)a->w, (GLsizei)a->h, 0,
+			     GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+	glGenFramebuffers(2, fbo);
+	glGenRenderbuffers(2, rb);
+	glBindFramebuffer(GL_FRAMEBUFFER, fbo[1]);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+	gl_ok = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+	glBindFramebuffer(GL_FRAMEBUFFER, fbo[0]);
+	glBindRenderbuffer(GL_RENDERBUFFER, rb[0]);
+	if (a->samples > 1u) {
+		glRenderbufferStorageMultisample(GL_RENDERBUFFER, (GLsizei)a->samples, GL_DEPTH_COMPONENT16,
+						 (GLsizei)a->w, (GLsizei)a->h);
+		glBindRenderbuffer(GL_RENDERBUFFER, rb[1]);
+		glRenderbufferStorageMultisample(GL_RENDERBUFFER, (GLsizei)a->samples, GL_RGBA8, (GLsizei)a->w,
+						 (GLsizei)a->h);
+		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb[1]);
+	} else {
+		glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, (GLsizei)a->w, (GLsizei)a->h);
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+	}
+	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, rb[0]);
+	gl_ok = gl_ok && glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+	glViewport(0, 0, (GLsizei)a->w, (GLsizei)a->h);
+	vbo = upload_vbo(fwl_vtx, FPR_P * 6u * sizeof(fwl_vtx[0]));
+	glUseProgram(prog);
+	cuv_attribs();
+	glEnable(GL_DEPTH_TEST);
+	glDepthFunc(GL_LESS);
+	glDepthMask(GL_TRUE);
+	glDisable(GL_BLEND);
+	glDisable(GL_CULL_FACE);
+	glDisable(GL_SCISSOR_TEST);
+	if (a->dwords == 2u) {
+		uint16_t h[4];
+
+		prv_half(FPR_NONE, h);
+		glClearColor(prv_half_float(h[0]), prv_half_float(h[1]), prv_half_float(h[2]), prv_half_float(h[3]));
+	} else {
+		glClearColor(0, 0, 0, 1);
+	}
+	glClearDepthf(1.0f);
+	gl_ok = check_gl_error("prvariants setup") && gl_ok;
+	if (gl_ok) {
+		/* one layer: does a kick into this target get partial-render state? Its glFinish also
+		 * takes what the firmware still had to say about the arm before. */
+		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+		glDrawArrays(GL_TRIANGLES, 0, 6);
+		glFinish();
+		gl_ok = check_gl_error("prvariants first layer");
+		if (pvr_render_partial_render) {
+			struct pvr_backend_pr_scratch s;
+
+			state = pvr_backend_pr_scratch_peek(0xff000000u, &s) == 0 &&
+				s.dwords == prv_scratch_dwords(a);
+		}
+	}
+	pvr_render_fl_counters(c0);
+	memcpy(c, c0, sizeof(c));
+	timed_out = pvr_backend_wait_timeouts() != tmo0;
+	while (gl_ok && state && c[7] == 0 && !timed_out && pvr_render_hwr_recoveries() == hwr0) {
+		memcpy(cs, c, sizeof(cs));
+		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+		glDrawArrays(GL_TRIANGLES, 0, (GLsizei)(n * 6u));
+		glFinish();
+		steps++;
+		pvr_render_fl_counters(c);
+		asked = c[0] != cs[0] || c[3] != cs[3];
+		timed_out = pvr_backend_wait_timeouts() != tmo0;
+		gl_ok = check_gl_error("prvariants sweep");
+		pr_info("gl_test: prvariants: arm %c: step %u: %u layers: %s\n", a->id, steps, n,
+			c[0] != cs[0] ? "asked for a grow" :
+			c[3] != cs[3] ? "out of memory at the list's maximum (no grow request)" : "no grow request");
+		if (asked || n >= FPR_P)
+			break;
+		n = n + n / 4u + (n < 4u) > FPR_P ? FPR_P : n + n / 4u + (n < 4u);
+	}
+	if (steps && c[7] == 0 && !timed_out && pvr_render_hwr_recoveries() == hwr0)
+		fpr_poll_partial(c, c0[8], a->want);
+	/* a stopped service, a recovery or a timeout leaves nothing worth reading */
+	if (steps && gl_ok && c[7] == 0 && !timed_out && pvr_render_hwr_recoveries() == hwr0) {
+		if (a->samples > 1u) {
+			glBindFramebuffer(GL_READ_FRAMEBUFFER, fbo[0]);
+			glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo[1]);
+			glBlitFramebuffer(0, 0, (GLint)a->w, (GLint)a->h, 0, 0, (GLint)a->w, (GLint)a->h,
+					  GL_COLOR_BUFFER_BIT, GL_NEAREST);
+			glBindFramebuffer(GL_FRAMEBUFFER, fbo[1]);
+		}
+		equal = prv_compare(a, n);
+		gl_ok = check_gl_error("prvariants read-back");
+		/* the resolve and the read-back wait too */
+		timed_out = pvr_backend_wait_timeouts() != tmo0;
+		const uint32_t pr = c[8];
+
+		pvr_render_fl_counters(c);
+		c[8] = pr; /* as counted before the read-back */
+	}
+	const uint32_t hwr = pvr_render_hwr_recoveries() - hwr0;
+	const bool ended = c[7] != 0 || timed_out || hwr;
+
+	verdict = c[7] != 0 ? "FAIL stopped" : timed_out ? "FAIL fence timeout" : hwr ? "FAIL GPU recovery" :
+		  !gl_ok ? "FAIL GL error" : !state ? "NOT EXERCISED" : !equal ? "FAIL pixels" :
+		  c[8] - c0[8] < a->want ? "NOT EXERCISED" : "PASS";
+	if (!ended && gl_ok && !state)
+		pr_info("gl_test: prvariants: arm %c: the kick got no partial-render state (no SPM scratch of %u bytes: no room in the render pool?); the sweep was not run\n",
+			a->id, prv_scratch_dwords(a) * 4u);
+	pr_info("gl_test: prvariants: arm %c (%s): %s: %u layers (%u step%s): requests %u (served %u, refused %u), notices %u, stop %u, "
+		"partial renders %u (want %u or more), GPU recoveries %u\n",
+		a->id, a->what, verdict, steps ? n : 0u, steps, steps == 1u ? "" : "s", c[0] - c0[0], c[1] - c0[1],
+		c[2] - c0[2], c[3] - c0[3], c[7], c[8] - c0[8], a->want, hwr);
+	glDisableVertexAttribArray(0);
+	glDisableVertexAttribArray(1);
+	glDisableVertexAttribArray(2);
+	glBindBuffer(GL_ARRAY_BUFFER, 0);
+	glDeleteBuffers(1, &vbo);
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glDeleteFramebuffers(2, fbo);
+	glDeleteRenderbuffers(2, rb);
+	glDeleteTextures(1, &tex);
+	glDisable(GL_DEPTH_TEST);
+	glViewport(0, 0, TW, TH);
+	return ended ? PRV_END : strcmp(verdict, "PASS") == 0 ? PRV_PASS : PRV_NOT_PASS;
+}
+
+static int case_prvariants(void)
+{
+	const uint32_t start = CONFIG_GL_TEST_FORCEDPR_LAYERS, ms = CONFIG_GL_TEST_PRVARIANTS_MSAA_SIZE;
+	const struct prv_arm arms[PRV_ARMS] = {
+		{ 'a', "RGBA8 800x600 x1", 800, 600, 1, 1, start, 1 },
+		{ 'b', "RGBA16F 1024x1024 x1", FPR_SIZE, FPR_SIZE, 1, 2, start, 1 },
+		{ 'c', ms == FPR_SIZE ? "RGBA8 1024x1024 x4" : "RGBA8 x4, reduced size", ms, ms, 4, 1, start, 1 },
+		{ 'd', "RGBA8 1024x1024 x1, many layers", FPR_SIZE, FPR_SIZE, 1, 1,
+		  start * 3u > FPR_P ? FPR_P : start * 3u, 2 },
+	};
+	const char *sel = CONFIG_GL_TEST_PRVARIANTS_ARMS;
+	const uint32_t t0 = now_ms();
+	GLuint prog = link_program(gl_test_vs_src, gl_test_fs_src);
+	uint32_t selected = 0, passed = 0;
+	const char *ended = NULL;
+
+	if (!prog)
+		return -1;
+	for (const char *p = sel; *p; p++)
+		if (*p < 'a' || *p >= 'a' + (char)PRV_ARMS) {
+			pr_err("gl_test: prvariants: CONFIG_GL_TEST_PRVARIANTS_ARMS \"%s\": '%c' is no arm (a to d)\n", sel, *p);
+			return -1;
+		}
+	for (uint32_t i = 0; i < PRV_ARMS; i++) {
+		const struct prv_arm *a = &arms[i];
+
+		if (!strchr(sel, a->id))
+			continue;
+		selected++;
+		if (!ended && now_ms() - t0 > PRV_BUDGET_MS)
+			ended = "the case's time is used up";
+		if (ended) {
+			pr_info("gl_test: prvariants: arm %c (%s): not run: %s\n", a->id, a->what, ended);
+			continue;
+		}
+		const enum prv_result r = prv_run_arm(a, prog);
+
+		passed += r == PRV_PASS;
+		if (r == PRV_END)
+			ended = "an arm before it ended in a stop, a fence timeout or a GPU recovery";
+	}
+	pr_info("gl_test: prvariants: %u of %u selected arms passed (arms \"%s\")\n", passed, selected, sel);
+	glDeleteProgram(prog);
+	return selected && passed == selected ? 0 : -1;
+}
 #endif
 
 /* ---- cases 256..259: does the TA reuse shaded vertices? (tar_*) -----------
@@ -26662,6 +27104,7 @@ static int run_case(int c, int pretransform, int debug, int *ended)
 	case 175: rc = case_refusehang(); break;
 	case 217: rc = case_forcedpr(); break;
 	case 268: rc = case_prordinary(); break;
+	case 271: rc = case_prvariants(); break;
 	case 219: rc = case_kickpair(); break;
 	case 270: rc = case_uniinplace(); break;
 	case 253: rc = case_pboom(); break;
