@@ -473,6 +473,18 @@ fn unmipped(target: GLenum, base: i32) {
     assert_eq!(err(), GL_NO_ERROR);
 }
 
+/// glGenerateMipmap from level 0, the one image the texture has, with the base
+/// level `base` for the draw alone (a base level with no image is
+/// GL_INVALID_OPERATION there, ES 3.0.6 3.8.10.5).
+fn generate_from_level_0(target: GLenum, base: i32) {
+    // SAFETY: plain GL calls.
+    unsafe {
+        glTexParameteri(target, GL_TEXTURE_BASE_LEVEL, 0);
+        glGenerateMipmap(target);
+        glTexParameteri(target, GL_TEXTURE_BASE_LEVEL, base);
+    }
+}
+
 /// A draw with the texture bound: every texel the Mali's descriptor names
 /// lies in the texture's allocation, in place or in the copy made of it.
 fn described_inside(what: &str) -> (GlesTextureBind, SampledTexture) {
@@ -524,8 +536,7 @@ fn a_base_level_the_storage_does_not_hold_reads_the_image() {
             let what = format!("{w}x{h} imported, glGenerateMipmap, base level {base}");
             unmipped(GL_TEXTURE_2D, base);
             import(w, h);
-            // SAFETY: plain GL call.
-            unsafe { glGenerateMipmap(GL_TEXTURE_2D) };
+            generate_from_level_0(GL_TEXTURE_2D, base);
             assert_eq!(err(), GL_NO_ERROR, "{what}");
             let (bind, t) = described_inside(&what);
             if base < 32 - w.max(h).leading_zeros() as i32 {
@@ -562,8 +573,7 @@ fn a_1x1_texture_s_base_level_above_0_is_no_level() {
             // SAFETY: one texel.
             unsafe { glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA as GLint, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, t) };
         }
-        // SAFETY: plain GL call.
-        unsafe { glGenerateMipmap(GL_TEXTURE_2D) };
+        generate_from_level_0(GL_TEXTURE_2D, base);
         assert_eq!(err(), GL_NO_ERROR, "{what}");
         let (bind, t) = described_inside(&what);
         assert_eq!((bind.incomplete, t.width, t.height, t.levels), (u8::from(base > 0), 1, 1, 1), "{what}");
@@ -609,7 +619,7 @@ fn a_base_level_the_storage_holds_is_the_one_described() {
                     }
                 }
                 if !immutable {
-                    glGenerateMipmap(target);
+                    generate_from_level_0(target, base);
                 }
             }
             assert_eq!(err(), GL_NO_ERROR, "{what}");

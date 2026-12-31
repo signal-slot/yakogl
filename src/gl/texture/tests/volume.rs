@@ -599,7 +599,7 @@ fn generate_mipmap_fills_the_chain_of_a_cube_map_and_of_a_float_array() {
     let gl = TestGl::new(4, 4);
     let cube = bind_new(GL_TEXTURE_CUBE_MAP);
     // SAFETY: plain GL calls.
-    unsafe { glTexStorage2D(GL_TEXTURE_CUBE_MAP, 1, GL_RGBA8, 2, 2) };
+    unsafe { glTexStorage2D(GL_TEXTURE_CUBE_MAP, 2, GL_RGBA8, 2, 2) };
     for f in 0..6u32 {
         let px = solid(4, 20 * f as u8);
         // SAFETY: the 2x2 face image.
@@ -625,7 +625,7 @@ fn generate_mipmap_fills_the_chain_of_a_cube_map_and_of_a_float_array() {
     let arr = bind_new(GL_TEXTURE_2D_ARRAY);
     // SAFETY: plain GL calls.
     unsafe {
-        glTexStorage3D(GL_TEXTURE_2D_ARRAY, 1, GL_RGBA16F, 2, 2, 2);
+        glTexStorage3D(GL_TEXTURE_2D_ARRAY, 2, GL_RGBA16F, 2, 2, 2);
         glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
     }
     assert_eq!(gl.error(), GL_NO_ERROR);
@@ -1037,7 +1037,7 @@ fn generate_mipmap_averages_rgba16f_texels_as_floats() {
     }
     // SAFETY: px holds the 2x2 RGBA16F image.
     unsafe {
-        glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA16F, 2, 2);
+        glTexStorage2D(GL_TEXTURE_2D, 2, GL_RGBA16F, 2, 2);
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 2, 2, GL_RGBA, GL_HALF_FLOAT, ptr(&px));
         glGenerateMipmap(GL_TEXTURE_2D);
     }
@@ -1057,7 +1057,7 @@ fn generate_mipmap_averages_r32f_rows_at_the_padded_pitch() {
     let px: [u8; 16] = core::array::from_fn(|i| [1.0f32, 3.0, 10.0, 20.0][i / 4].to_le_bytes()[i % 4]);
     // SAFETY: px holds the 4x1 R32F image.
     unsafe {
-        glTexStorage2D(GL_TEXTURE_2D, 1, GL_R32F, 4, 1);
+        glTexStorage2D(GL_TEXTURE_2D, 3, GL_R32F, 4, 1);
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 4, 1, GL_RED, GL_FLOAT, ptr(&px));
         glGenerateMipmap(GL_TEXTURE_2D);
     }
