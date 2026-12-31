@@ -201,7 +201,7 @@ gpu-mali = [
     "dep:yakogl-mali",
     "yakogl-mali?/gpu-mali",
     "dep:yakogl-shaderc-mali",
-    "yakogl-shaderc-mali/gpu-mali",
+    "yakogl-shaderc-mali?/gpu-mali",
 ]
 # The Mali's second compile path, the shader NIR (src/shaderc/online/mali/
 # snir/, docs/notes/mali-shader-nir.md sections 7.3 and 7.4): Mesa's NIR
