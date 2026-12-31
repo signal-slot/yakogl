@@ -30,8 +30,9 @@
 //! [`write_rect`] and [`read_rect`] move a rectangle of one layer (cube
 //! face, array layer or 3D slice) of one level between a linear buffer and
 //! the storage, through [`super::tiled_texels`]; the bytes outside the
-//! rectangle stay as they are. Pure functions over byte slices, no `unsafe`;
-//! a rectangle or a buffer out of bounds panics.
+//! rectangle stay as they are. Pure functions over byte slices;
+//! a rectangle or a buffer out of bounds panics. The one `unsafe` is the
+//! word load of the depth functions ([`load_word`]).
 //!
 //! [`layout_of`] says which textures are owned (steps A and B of the
 //! note's section 1) and lays one out at [`PAD_X`]; the GL core asks it through
@@ -520,6 +521,21 @@ fn check_depth(layout: &Layout, storage_len: usize, level: u8, layer: u32, rect:
     *check(layout, storage_len, level, layer, rect)
 }
 
+/// The D24S8 word at byte `at` of `storage`, loaded with one 32-bit read:
+/// the storage is GPU memory the CPU does not cache, where each load is a
+/// bus read, and a word put together from the slice's bytes is four of them
+/// on a strict-alignment target. Panics when the word is not inside
+/// `storage` or not on 4 bytes (the storage and every level, layer and
+/// texel offset in it are, [`depth_layout`]).
+#[inline(always)]
+fn load_word(storage: &[u8], at: usize) -> u32 {
+    let word = storage[at..at + 4].as_ptr().cast::<u32>();
+    assert!(word.is_aligned(), "a D24S8 word off a 4-byte boundary");
+    // SAFETY: the 4 bytes are inside `storage` (the slice above), borrowed
+    // for the read, and `word` is aligned for a `u32`.
+    u32::from_le(unsafe { word.read() })
+}
+
 /// Write the rectangle (`x`, `y`, `w`, `h`) of layer `layer` of level
 /// `level` of a depth texture ([`depth_layout`]) from `src`, row `r` at
 /// `r * src_pitch`, `w` texels of [`depth_texel_bytes`]`(aspect)` bytes in
@@ -548,7 +564,7 @@ pub fn write_depth_rect(
     for_super_texels(layout, &lv, x, y, w, h, |at, i, j| {
         let from = j as usize * src_pitch + i as usize * tb;
         let t = &src[from..from + tb];
-        let word = u32::from_le_bytes([dst[at], dst[at + 1], dst[at + 2], dst[at + 3]]);
+        let word = load_word(dst, at);
         let f = |b: &[u8]| f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
         let word = match aspect {
             TexelAspect::Depth => z24_of(f(t)) << 8 | (word & 0xff),
@@ -585,7 +601,7 @@ pub fn read_depth_rect(
     let src = &storage[start..layout.bytes as usize];
     for_super_texels(layout, &lv, x, y, w, h, |at, i, j| {
         let to = j as usize * dst_pitch + i as usize * tb;
-        let word = u32::from_le_bytes([src[at], src[at + 1], src[at + 2], src[at + 3]]);
+        let word = load_word(src, at);
         let t = &mut dst[to..to + tb];
         match aspect {
             TexelAspect::Depth => t.copy_from_slice(&z32_of(word >> 8).to_le_bytes()),
@@ -649,7 +665,7 @@ pub fn write_window_depth_rect(
             let at = window_depth_offset(layout, x + i, y + j);
             let from = j as usize * src_pitch + i as usize * tb;
             let t = &src[from..from + tb];
-            let word = u32::from_le_bytes([storage[at], storage[at + 1], storage[at + 2], storage[at + 3]]);
+            let word = load_word(storage, at);
             let f = |b: &[u8]| f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
             let word = match aspect {
                 TexelAspect::Depth => z24_of(f(t)) << 8 | (word & 0xff),
@@ -681,7 +697,7 @@ pub fn read_window_depth_rect(
         for i in 0..w {
             let at = window_depth_offset(layout, x + i, y + j);
             let to = j as usize * dst_pitch + i as usize * tb;
-            let word = u32::from_le_bytes([storage[at], storage[at + 1], storage[at + 2], storage[at + 3]]);
+            let word = load_word(storage, at);
             let t = &mut dst[to..to + tb];
             match aspect {
                 TexelAspect::Depth => t.copy_from_slice(&z32_of(word >> 8).to_le_bytes()),
