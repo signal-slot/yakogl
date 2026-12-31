@@ -1295,10 +1295,10 @@ Zephyr's is built in.
 ### Stage, arm and disarm
 
 The `stage`, `arm`, `disarm` and `tree` verbs of `tools/board.sh imx8mn` work
-from NXP's root shell on the console (`BOARD_UART`); they type nothing at
-U-Boot's prompt (`probe`, `run` and `tree --jog` do). Each file is written as `.part`,
-synced, renamed and read back by sha256, with an `UNDO:` line printed before
-each write. Nothing runs `saveenv` or `fw_setenv`, and nothing outside
+from NXP's root shell on the console (`BOARD_UART`); except for `tree --jog`,
+they type nothing at U-Boot's prompt (`probe`, `run` and `linux` do). Each
+file is written as `.part`, synced, renamed and read back by sha256, with an
+`UNDO:` line printed before each write. Nothing runs `saveenv` or `fw_setenv`, and nothing outside
 `/yakogl` and `/boot.scr` is written.
 
 - `stage <zephyr.bin> [N]` writes the image, then `left` for N boots (1 to
@@ -1308,7 +1308,8 @@ each write. Nothing runs `saveenv` or `fw_setenv`, and nothing outside
   a script without its image. With N it first checks that the staged count is
   N and untouched.
 - `disarm` removes `/boot.scr`, `left`, `zephyr.bin` and `/yakogl`, in that
-  order. This is the undo.
+  order. This is the undo. It needs NXP's Linux ("Getting back from an armed
+  state", below).
 
 `arm` reboots nothing: the image starts at the next boot that reaches the
 scan. With nothing typed, today's chain does not reach an armed `/boot.scr`
@@ -1319,6 +1320,33 @@ Linux boots, and `disarm` removes the rest.
 `TREE_IMAGE=<zephyr.bin> tools/board.sh imx8mn tree <table> <outdir>` does all
 of it for a table image: stage, arm, `reboot` from Linux, one console capture
 over every boot, disarm.
+
+No runner verb starts an armed `/boot.scr` from U-Boot's prompt. Under NXP's
+chain as surveyed, `arm` and then `reboot` from Linux, or `tree`, start it.
+Under the chain found on 2026-12-28, type `run linux_bootcmd` by hand at the
+full U-Boot's prompt.
+
+#### Getting back from an armed state
+
+`tools/board.sh imx8mn linux`, then `tools/board.sh imx8mn disarm`. After a
+power cycle, give `linux` `IMX8MN_FROM=power`: start the command first, then
+switch the power. When the jog image starts instead of the prompt, do the same
+again.
+
+At a Linux login or root shell `linux` types nothing. From U-Boot's prompt it
+first lists the FAT partition (`fatls mmc 2:1`). With `/boot.scr` there it
+does not run `linux_bootcmd` or `boot`, whose boot scan would start our image.
+It reads `bsp_bootcmd` and, when that is the known way to NXP's Linux, types
+`run sr_ir_v2_cmd` and `run bsp_bootcmd`, which skip the scan. `/boot.scr` and
+`/yakogl/left` stay as they are until `disarm`. (With no `/boot.scr` it types
+`run linux_bootcmd`, or `boot` where U-Boot has no `linux_bootcmd`.)
+
+When the list does not come whole, or `bsp_bootcmd` is not the known one, the
+runner starts nothing (event `linux_refused`) and the board stays at the
+prompt. For the list, ask again. For another `bsp_bootcmd`, type
+`fatrm mmc 2:1 /boot.scr` by hand, then use `linux` and `disarm`.
+
+This way out has not been run on the board while `/boot.scr` was armed.
 
 ### The tree on the jog chain: `tree --jog`
 
@@ -1334,8 +1362,9 @@ cycle and one `run --staged --selector N`, which loads the staged file at
 U-Boot's prompt, gives the image its entry number and starts it. After the
 last entry it brings NXP's Linux up, disarms and reboots to the jog image.
 The stage and the disarm may need power cycles too.
-`stage` (the single-image form) and `run --staged` without a selector have run
-on this chain
+`tree --jog` has run a whole dEQP-GLES2 tree on this chain
+(`tools/cts/log/2026-12-30-imx8mn-gles2-a2aabda8`), and `stage` (the
+single-image form) with `run --staged` without a selector has run on it too
 (`tools/cts/log/2026-12-30-imx8mn-glmark2-59b844ac`).
 
 The runner does not switch the power. The session that holds the lease calls
@@ -1356,6 +1385,10 @@ details.
   reboot found no boot flow and booted NXP's image.
 - The table form through the `tree` verb, with the selector read by the image
   at every boot (`tools/cts/log/2026-12-27-imx8mn-gles2-6a32cc26`).
+- `tree --jog` on the chain found on 2026-12-28: `stage --table`, one
+  `run --staged --selector N` after a power cycle for every entry, then disarm
+  and a reboot to the jog image, with no `boot.scr`
+  (`tools/cts/log/2026-12-30-imx8mn-gles2-a2aabda8`).
 - The one-shot without storage (`run`: `loady` into RAM, then `go`;
   `tools/cts/log/2026-12-25-imx8mn-gltest-9c390ea8`, and from the full
   U-Boot's prompt of the later chain,
@@ -1371,12 +1404,15 @@ Not run:
   never by itself). Neither the script, which needs a count, nor the runner
   has it. It asks for a person to be present when it is set, as on the other
   boards.
-- The undo from U-Boot's prompt: stop autoboot, `fatrm mmc 2:1 /boot.scr`,
-  then, for NXP's Linux, `boot` under NXP's chain and `run linux_bootcmd` under
-  the chain found on 2026-12-28, where `boot` runs a stored `bootcmd` that
-  starts with the jog image (survey section 2.2). The script's own `fatrm`
-  worked (`tools/cts/log/2026-12-26-imx8mn-standalone-bf40577f`); typing it at
-  the prompt has not been done. Deleting `boot.scr` removes our image from the
+- `linux` while `/boot.scr` is armed, that is `run bsp_bootcmd` from U-Boot's
+  prompt ("Getting back from an armed state").
+- The undo typed by hand at U-Boot's prompt: stop autoboot,
+  `fatrm mmc 2:1 /boot.scr`, then, for NXP's Linux, `boot` under NXP's chain
+  and `run linux_bootcmd` under the chain found on 2026-12-28, where `boot`
+  runs a stored `bootcmd` that starts with the jog image (survey section 2.2).
+  The script's own `fatrm` worked
+  (`tools/cts/log/2026-12-26-imx8mn-standalone-bf40577f`); typing it at the
+  prompt has not been done. Deleting `boot.scr` removes our image from the
   scan; under today's chain it does not by itself make a power cycle boot
   NXP's Linux.
 - Starting the image with Linux's `kexec`.
