@@ -57,10 +57,14 @@
 #       imx8mp-gles3-x2-), the older *-x2-gles3-* and *-imx8mp-es2-*; and imx8mp-gles3-redact.py --check over those
 #       directories exits 0 (its rules are the stronger ones). c8 reads every
 #       such directory, of any commit: no record may carry them.
-#   p1  (not a c-check) git diff --stat of the protected paths since
-#       38132404 (--since REV): third_party, driver/src/v3d/generated,
-#       driver/src/pvr/generated, driver/src/fw/pvr_fw_blob.h. FAIL when any
-#       is touched, or when git cannot tell.
+#   p1  (not a c-check) the campaign's own commits leave the protected paths
+#       alone: third_party, driver/src/v3d/generated, driver/src/pvr/generated,
+#       driver/src/fw/pvr_fw_blob.h. A campaign commit is one since 38132404
+#       (--since REV) that changes tools/cts/log/*imx8mp-gles3*,
+#       tools/cts/imx8mp-gles3* or tools/cts/check-imx8mp-gles3*; other commits
+#       may change protected paths. FAIL when a campaign commit changes one
+#       (the line names commit and path), on an uncommitted edit of one, or
+#       when git cannot tell (no base commit, a shallow clone cut since it).
 #
 # One line per check on stdout, 'c<N> ok|FAIL <detail>', then the final line
 # 'summary: <ok> ok, <fail> FAIL of 8': issue #24's c2 expects exactly that
@@ -336,17 +340,45 @@ else
 	fi
 fi
 
-# p1
+# p1: the campaign's own commits (and uncommitted edits) leave the protected paths alone; other
+# plans' commits are not this campaign's business
 prot=(third_party driver/src/v3d/generated driver/src/pvr/generated driver/src/fw/pvr_fw_blob.h)
+# p1log: every commit of SINCE..HEAD as '@<hash>' and the paths it changes (a merge: its own changes)
+p1log() {
+	git -C "$ROOT" -c core.quotepath=false log --no-show-signature --no-renames --diff-merges=combined \
+		--name-only --format='@%h' "$SINCE..HEAD"
+}
+shallow=$(git -C "$ROOT" rev-parse --is-shallow-repository 2>/dev/null)
 if ! git -C "$ROOT" rev-parse -q --verify "$SINCE^{commit}" >/dev/null 2>&1; then
-	pres FAIL "cannot tell: no commit $SINCE in $ROOT"
-elif ! stat=$(git -C "$ROOT" diff --stat "$SINCE" -- "${prot[@]}" 2>&1); then
+	why=
+	[ "$shallow" = true ] && why=" (a shallow clone)"
+	pres FAIL "cannot tell: no commit $SINCE in $ROOT$why"
+elif [ "$shallow" = true ] &&
+	git -C "$ROOT" rev-list "$SINCE..HEAD" | grep -qxFf "$(git -C "$ROOT" rev-parse --path-format=absolute --git-path shallow)"; then
+	pres FAIL "cannot tell: a shallow clone whose history is cut since $SINCE"
+elif ! stat=$(git -C "$ROOT" diff --stat HEAD -- "${prot[@]}" 2>&1); then
 	pres FAIL "git diff failed: $(printf '%s\n' "$stat" | tail -1)"
-elif [ -n "$stat" ]; then
-	printf '%s\n' "$stat" >&2
-	pres FAIL "protected paths touched since $SINCE: $(printf '%s\n' "$stat" | tail -1)"
+elif ! log=$(p1log 2>&1); then
+	pres FAIL "git log failed: $(printf '%s\n' "$log" | tail -1)"
 else
-	pres ok "protected paths untouched since $SINCE"
+	# '<hash> <path>' for every protected path a campaign commit changes
+	bad=$(awk -v prot="${prot[*]}" '
+		function flush(  i) { if (own) for (i = 1; i <= n; i++) print commit, hit[i]; own = n = 0 }
+		BEGIN { np = split(prot, p, " ") }
+		/^@/ { flush(); commit = substr($0, 2); next }
+		{ sub(/^"/, "") }
+		/^tools\/cts\/(log\/[^\/]*imx8mp-gles3|(check-)?imx8mp-gles3)/ { own = 1 }
+		{ for (i = 1; i <= np; i++) if ($0 == p[i] || index($0, p[i] "/") == 1) hit[++n] = $0 }
+		END { flush() }' <<<"$log")
+	if [ -n "$bad" ]; then
+		printf '%s\n' "$bad" >&2
+		pres FAIL "campaign commit(s) touched protected paths since $SINCE: $(head -1 <<<"$bad") ($(wc -l <<<"$bad") commit/path pair(s))"
+	elif [ -n "$stat" ]; then
+		printf '%s\n' "$stat" >&2
+		pres FAIL "uncommitted edits of protected paths: $(printf '%s\n' "$stat" | tail -1)"
+	else
+		pres ok "no campaign commit since $SINCE and no uncommitted edit touches a protected path"
+	fi
 fi
 
 # 'summary: <ok> ok, <fail> FAIL of 8': the exact final line issue #24's c2
