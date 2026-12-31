@@ -74,6 +74,22 @@ pub(crate) struct Mock {
     frame_open: Vec<bool>,
     /// The device answer when it is not the T6's ([`GPU`]): [`Rig::on_gpu`].
     gpu: Option<OsalMaliGpu>,
+    /// Keep what each submit's descriptors hold when it is made
+    /// ([`Mock::seen`]).
+    watch: bool,
+    seen: Vec<Seen>,
+}
+
+/// What the GPU would find at the descriptors a stream names, read from the
+/// buffers inside the submit: a write that reaches them only later is not
+/// in it.
+#[derive(Default)]
+struct Seen {
+    /// Each draw's fragment push words, and the entries of its fragment
+    /// resource table: the block a draw allocates last.
+    draws: Vec<(Vec<u32>, Vec<Resource>)>,
+    /// The bytes of each fragment job's framebuffer descriptor.
+    fbds: Vec<Vec<u8>>,
 }
 
 static MOCK: Mutex<Option<Mock>> = Mutex::new(None);
@@ -83,6 +99,20 @@ pub(crate) fn with<R>(f: impl FnOnce(&mut Mock) -> R) -> R {
 }
 
 impl Mock {
+    fn look(&self, words: &[u64]) -> Seen {
+        let pair = |r: &std::collections::BTreeMap<u32, u32>, k: u32| u64::from(r[&k]) | u64::from(r[&(k + 1)]) << 32;
+        let draws = regs_at_each_idvs(words).into_iter().map(|r| {
+            /* the fragment stage's FAU and SRT registers */
+            let (fau, srt) = (pair(&r, 12), pair(&r, 4));
+            let push = self.read(fau & 0x00ff_ffff_ffff_ffff, 8 * (fau >> 56) as usize);
+            let table = self.read(srt & !63, (srt & 63) as usize * Resource::LENGTH);
+            (
+                push.chunks(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect(),
+                table.chunks(Resource::LENGTH).map(|c| Resource::unpack(c.try_into().unwrap()).unwrap()).collect(),
+            )
+        });
+        Seen { draws: draws.collect(), fbds: fbds_at_fragments(words).iter().map(|&f| self.read(f, 64)).collect() }
+    }
     pub(crate) fn find(&self, gpu: u64, len: usize) -> Option<&Buf> {
         self.bufs.iter().find(|b| gpu >= b.gpu && gpu + len as u64 <= b.gpu + b.size as u64)
     }
@@ -147,7 +177,11 @@ unsafe extern "C" fn m_submit(kick: *const c_void, len: usize) -> i64 {
     with(|m| {
         assert!(k.stream_gpu.is_multiple_of(64) && k.stream_bytes > 0 && k.stream_bytes.is_multiple_of(8));
         let bytes = m.read(k.stream_gpu, k.stream_bytes as usize);
-        let words = bytes.chunks(8).map(|c| u64::from_le_bytes(c.try_into().unwrap())).collect();
+        let words: Vec<u64> = bytes.chunks(8).map(|c| u64::from_le_bytes(c.try_into().unwrap())).collect();
+        if m.watch {
+            let seen = m.look(&words);
+            m.seen.push(seen);
+        }
         m.submits.push((k.stream_gpu, words));
         m.fences += 1;
         let f = m.fences;
@@ -2933,6 +2967,123 @@ fn many_draws_of_one_program_upload_it_once_and_go_on_in_a_second_frame() {
             .collect();
         assert_eq!(modes, [PrePostFrameShaderMode::NEVER, PrePostFrameShaderMode::INTERSECT], "the second preloads");
     });
+}
+
+/// Arch 10 composes a draw's descriptors and uniform words in cached memory
+/// ([`Arena::with_stage`]): whatever ends a frame, they are in the slot's
+/// memory when the kick is submitted. Each draw pushes a colour no other
+/// draw does, so one read before its commit shows as another draw's words
+/// or zero. The ways to a submit: a flush, a finish, a draw into another
+/// target, frames held for one kick, a frame whose room is spent (the draw
+/// that did not fit is undone and made again in the next), and a frame that
+/// goes on after a refused draw, one that composed more than the stage
+/// holds.
+#[test]
+fn every_submit_finds_its_descriptors_written_out() {
+    use crate::mali::genxml::v10::FramebufferParameters;
+    const FS: &str =
+        "precision highp float;\nuniform highp vec4 u_color;\nvoid main() { gl_FragColor = u_color * u_color.w; }\n";
+    let _rig = Rig::new(true);
+    assert_eq!(mali_init(), 0);
+    let t0 = target();
+    let mut second = OsalGpuMem::ZERO;
+    // SAFETY: a valid out-parameter.
+    assert_eq!(unsafe { m_alloc(0, 64 * 64 * 4, OSAL_MEM_DATA, &mut second) }, 0);
+    with_programs(TRI_VS, FS, |vs, fs| {
+        let mut next = 0u32;
+        /* a draw into `t`, and the colour bits only it pushes */
+        let mut draw = |t: u64, clear: bool| -> u32 {
+            next += 1;
+            let colour = [next as f32, 0.25, 0.5, 1.0];
+            let mut d = triangle(t, &VERTICES);
+            (d.vs, d.fs, d.do_clear) = (vs, fs, clear);
+            (d.fs_uniform_cpu, d.fs_uniform_dwords) = (colour.as_ptr().cast(), 4);
+            // SAFETY: a valid draw whose records keep holds.
+            assert_eq!(unsafe { mali_draw(&d) }, 0, "draw {next}");
+            colour[0].to_bits()
+        };
+        /* the kicks since the last look: each draw's words and table, and
+         * each frame's descriptor, as the submit found them */
+        let check = |what: &str, kicks: &[&[u32]], frames: usize| {
+            let seen = with(|m| core::mem::take(&mut m.seen));
+            assert_eq!(seen.len(), kicks.len(), "{what}: kicks");
+            assert_eq!(seen.iter().map(|s| s.fbds.len()).sum::<usize>(), frames, "{what}: frames");
+            for (s, want) in seen.iter().zip(kicks) {
+                assert_eq!(s.draws.len(), want.len(), "{what}: draws");
+                for (i, ((push, table), colour)) in s.draws.iter().zip(*want).enumerate() {
+                    assert!(push.contains(colour), "{what}: draw {i} pushes {push:x?}, not {colour:#x}");
+                    /* the workaround sampler, every draw's */
+                    assert!(table.iter().any(|r| r.address != 0 && r.size != 0), "{what}: draw {i}'s table is empty");
+                }
+                for f in &s.fbds {
+                    let p = FramebufferParameters::unpack(f[..].try_into().unwrap()).unwrap();
+                    assert_eq!((p.width, p.height), (64, 64), "{what}: the framebuffer descriptor");
+                }
+            }
+        };
+        with(|m| m.watch = true);
+
+        let a = [draw(t0, true), draw(t0, false)];
+        assert_eq!(mali_flush(), 0);
+        check("a flush", &[&a], 1);
+
+        let a = [draw(t0, true)];
+        assert_eq!(mali_finish(), 0);
+        check("a finish", &[&a], 1);
+
+        let a = [draw(t0, true)];
+        let b = [draw(second.gpu, true)];
+        check("another target", &[&a], 1);
+        assert_eq!(mali_flush(), 0);
+        check("the other target's flush", &[&b], 1);
+
+        /* two frames in one kick, as a mipmap chain's */
+        let held = |on: bool| {
+            // SAFETY: the rig serialises the backend; one short-lived reference.
+            let g = unsafe { STATE.get() };
+            g.hold = on;
+            end_open(g)
+        };
+        let a = draw(t0, true);
+        assert_eq!(held(true), 0);
+        let b = draw(second.gpu, true);
+        assert_eq!(held(true), 0);
+        check("held", &[], 0);
+        assert_eq!(held(false), 0);
+        check("the kick of the frames held", &[&[a, b]], 2);
+
+        /* a draw refused after it composed more than the stage holds */
+        let a = draw(t0, true);
+        // SAFETY: as above.
+        let g = unsafe { STATE.get() };
+        let tops = g.open.expect("a frame").tops;
+        let refused = with_open(g, |_, a, _| {
+            for _ in 0..3 {
+                a.desc.upload(&[0xee; STAGE_BYTES / 2], 64)?;
+            }
+            Err::<(), _>(FrameError::Invalid(frame::INVALID_OPEN_FRAME))
+        });
+        assert!(refused.is_err());
+        assert_eq!(g.open.expect("the frame goes on").tops, tops, "as before the refused draw");
+        let b = draw(t0, false);
+        assert_eq!(mali_flush(), 0);
+        check("after a refused draw", &[&[a, b]], 1);
+
+        /* the frame's room is spent within a draw */
+        let mut all = vec![draw(t0, true)];
+        while with(|m| m.seen.is_empty()) {
+            all.push(draw(t0, false));
+        }
+        let last = all.pop().expect("the draw that did not fit");
+        assert!(all.len() > 1);
+        check("a full frame", &[&all], 1);
+        assert_eq!(mali_flush(), 0);
+        check("the draw that did not fit", &[&[last]], 1);
+    });
+    assert_eq!(mali_finish(), 0);
+    /* the rig allows the test one target of its own after shutdown */
+    // SAFETY: the buffer allocated above, no longer used.
+    unsafe { m_free(&mut second) };
 }
 
 /// gl_test case 198 (a2cconst) on the mock: 1024 draws with

@@ -2867,22 +2867,23 @@ fn emit_stage_uniforms(
     }
     /* the sysval block, 16 bytes a slot, then the UBO table: user UBOs
      * (none) plus the sysval block as the last (pan_cmdstream.c:1397-1432) */
-    let sysvals = desc.alloc(16 * m.info.sysvals.len(), 16)?;
-    for (i, s) in m.info.sysvals.iter().enumerate() {
-        for c in 0..4 {
-            desc.write(sysvals, 16 * i + 4 * c, &sysval(*s, c, v, flip, blend, textures).to_le_bytes())?;
+    let sysvals = desc.alloc_words(4 * m.info.sysvals.len(), 16, |out| {
+        for (four, s) in out.as_chunks_mut::<4>().0.iter_mut().zip(m.info.sysvals) {
+            for (c, w) in four.iter_mut().enumerate() {
+                *w = sysval(*s, c, v, flip, blend, textures).to_le_bytes();
+            }
         }
-    }
+    })?;
     /* the uniform block the shader loads (`check_draw` checked its rows) */
     let block_bytes = ubo_block_bytes(m.info.ubo);
     let block = if block_bytes > 0 {
-        let b = desc.alloc(block_bytes, 16)?;
-        for r in m.info.ubo {
-            for k in 0..r.words() {
-                desc.write(b, 4 * (r.word() + k), &r.value(k, uniforms).to_le_bytes())?;
+        Some(desc.alloc_words(block_bytes / 4, 16, |out| {
+            for r in m.info.ubo {
+                for (k, w) in out[r.word()..][..r.words()].iter_mut().enumerate() {
+                    *w = r.value(k, uniforms).to_le_bytes();
+                }
             }
-        }
-        Some(b)
+        })?)
     } else {
         None
     };
@@ -2910,14 +2911,14 @@ fn emit_stage_uniforms(
     let push = if m.info.push.is_empty() {
         None
     } else {
-        let b = desc.alloc(4 * m.info.push.len().div_ceil(2) * 2, 16)?;
+        let b = desc.alloc_words(m.info.push.len().next_multiple_of(2), 16, |out| {
+            for (o, w) in out.iter_mut().zip(m.info.push) {
+                /* `check_draw` checked the dwords */
+                *o = push_word(*w, m.info.sysvals, d, target_height, uniforms, textures).to_le_bytes();
+            }
+        })?;
         if b.gpu >> 56 != 0 {
             return Err(FrameError::Invalid(INVALID_FAU_ADDRESS));
-        }
-        for (i, w) in m.info.push.iter().enumerate() {
-            /* `check_draw` checked the dwords */
-            let value = push_word(*w, m.info.sysvals, d, target_height, uniforms, textures);
-            desc.write(b, 4 * i, &value.to_le_bytes())?;
         }
         Some(b)
     };
