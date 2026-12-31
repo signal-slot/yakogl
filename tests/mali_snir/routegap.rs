@@ -22,14 +22,10 @@
 //! the six: [`the_runs_fit_the_product_s_scratch`]. random.3, 23 and 79
 //! fitted only because the translation stopped them at their samplers in
 //! nested arrays of structures; linked as Mesa does
-//! (tests/mali_snir_sampler_aoa.rs), their runs go on and hold more than
-//! the scratch has before their next stop, the vectorizer's 256 accesses
-//! of a block (in a 64 MiB arena: random.3 and 79 reach it in 16 MiB and
-//! not in 8, random.23 in 32 MiB and not in 16). That is the scratch
-//! arena's own work (plan #543 item snir-scratch-arena), so [`SCRATCH`]
-//! pins their verdict, the scratch, until it lands. random.3 and 79 compile
-//! since the translation takes each call's variables to SSA as it builds
-//! the call (plan #630 item arena-ssa, tests/mali_snir_arena_ssa.rs), to
+//! (tests/mali_snir_sampler_aoa.rs), their runs went on and held more than
+//! the scratch has. They compile since the scratch arena's items (the
+//! first: the translation takes each call's variables to SSA as it builds
+//! the call, plan #630 item arena-ssa, tests/mali_snir_arena_ssa.rs), to
 //! Mesa's words: they are in [`PROGRAMS`] as well.
 //!
 //! Each program of [`PROGRAMS`] (references under tools/mali/testdata,
@@ -75,29 +71,22 @@ const PROGRAMS: &[&str] = &[
     "deqp_snir_scratch_r79",
     /* uniform_api.random.3: ran out of the scratch before (SCRATCH) */
     "deqp_snir_scratch_r3",
+    /* uniform_api.random.23: the same, a sampler in an array of
+     * structures inside an array of structures */
+    "deqp_snir_scratch_r23",
 ];
-
-/// What the path gives a program of [`SCRATCH`] in the product's scratch.
-#[derive(Clone, Copy, PartialEq)]
-enum Verdict {
-    /// Both stages compile.
-    Compiles,
-    /// Both stages run out of the scratch: the scratch arena's item
-    /// (plan #543 snir-scratch-arena), pinned until it lands.
-    OutOfScratch,
-}
 
 /// The dEQP-GLES2 uniform_api.random programs whose runs ran out of the
 /// product's scratch on the path, by their sources under
-/// tools/mali/testdata (`<name>.vert`, `<name>.frag`, as dEQP logs them),
-/// and what the path gives each today.
-const SCRATCH: &[(&str, Verdict)] = &[
-    ("deqp_snir_scratch_r3", Verdict::Compiles),
-    ("deqp_snir_ubo_r21", Verdict::Compiles),
-    ("deqp_snir_scratch_r23", Verdict::OutOfScratch),
-    ("deqp_snir_scratch_r24", Verdict::Compiles),
-    ("deqp_snir_scratch_r25", Verdict::Compiles),
-    ("deqp_snir_scratch_r79", Verdict::Compiles),
+/// tools/mali/testdata (`<name>.vert`, `<name>.frag`, as dEQP logs them):
+/// the path compiles each in that scratch today.
+const SCRATCH: &[&str] = &[
+    "deqp_snir_scratch_r3",
+    "deqp_snir_ubo_r21",
+    "deqp_snir_scratch_r23",
+    "deqp_snir_scratch_r24",
+    "deqp_snir_scratch_r25",
+    "deqp_snir_scratch_r79",
 ];
 
 /// One program at a time: the compiler's scratch, keep arena and record
@@ -208,29 +197,22 @@ fn compile_program_stage_takes_the_programs() {
     assert!(broken.is_empty(), "{}", broken.join("\n"));
 }
 
-/// Each program of [`SCRATCH`] in the product's scratch
-/// (`store::SCRATCH_BYTES`, which `program_stages` compiles in) gives its
-/// verdict in both stages: the programs the path compiles compile, and
-/// the scratch is the stop of no other program.
+/// Each program of [`SCRATCH`] compiles, in both stages, in the product's
+/// scratch (`store::SCRATCH_BYTES`, which `program_stages` compiles in).
 #[test]
 fn the_runs_fit_the_product_s_scratch() {
     let _one = one_at_a_time();
-    let out_of_scratch = yakogl::shaderc::online::mali::MaliError::OutOfScratch.message();
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
     let read = |name: &str, ext: &str| {
         let p = dir.join(format!("{name}.{ext}"));
         std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
     };
     let mut broken = Vec::new();
-    for &(name, want) in SCRATCH {
+    for name in SCRATCH {
         let [v, f] = program_stages(&read(name, "vert"), &read(name, "frag"));
         println!("{name}: vertex {v}; fragment {f}");
-        let expected = match want {
-            Verdict::Compiles => "ok",
-            Verdict::OutOfScratch => out_of_scratch,
-        };
-        if v != expected || f != expected {
-            broken.push(format!("{name}: vertex {v}; fragment {f} (pinned: {expected} in both)"));
+        if v != "ok" || f != "ok" {
+            broken.push(format!("{name}: vertex {v}; fragment {f}"));
         }
     }
     assert!(broken.is_empty(), "{}", broken.join("\n"));

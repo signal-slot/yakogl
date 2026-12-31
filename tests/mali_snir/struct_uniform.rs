@@ -41,18 +41,12 @@
 //! - `shape_depthrange`: the built-in structure `gl_DepthRange`, each
 //!   member read.
 //!
-//! Three checks:
+//! Two checks:
 //!
-//! - [`MESA_IN_THE_PRODUCT`]: the program through the shader NIR path's
-//!   product (`compile_program_stage` of each stage, the record's words,
-//!   facts and uniform words) is Mesa's.
-//! - [`MESA_ON_THE_PATH`]: the path's words are Mesa's (all but the FAU
-//!   words, which the record fills), but the product's stage runs out of
-//!   the compiler's scratch arena (each needs more than the store's
-//!   scratch; the old walks then take the program as before). `.48`
-//!   and `.8` showed it as the vertex link's "the fragment shader is not
-//!   known" and the product's own front end run, until the path's runs
-//!   were given the whole scratch (item route-gap).
+//! - [`MESA_IN_THE_PRODUCT`]: the program's words on the path are Mesa's
+//!   (all but the FAU words, which the record fills), and the program
+//!   through the shader NIR path's product (`compile_program_stage` of
+//!   each stage, the record's words, facts and uniform words) is Mesa's.
 //! - every other `deqp_snir_suni_*` reference: Mesa's words or a refusal as
 //!   a gap, on the path and in its product (`mali_ref::unlisted_changes`,
 //!   which prints it).
@@ -114,19 +108,9 @@ const MESA_IN_THE_PRODUCT: &[&str] = &[
      * built (tests/mali_snir_arena_ssa.rs) */
     "deqp_snir_suni_rnd79",
     "deqp_snir_suni_rnd3",
-];
-
-/// The product's stage's refusal of a program larger than the store's
-/// scratch arena.
-const OUT_OF_SCRATCH: &str = "the scratch arena ran out";
-
-/// Mesa's words on the path; the product's stage runs out of scratch
-/// (each program's peak is above the store's 4 MiB), or stops otherwise,
-/// with this refusal.
-const MESA_ON_THE_PATH: &[(&str, &str)] = &[
     /* a sampler in an array of structures inside an array of structures,
-     * linked */
-    ("deqp_snir_suni_rnd23", OUT_OF_SCRATCH),
+     * linked; the last of these to fit the scratch */
+    "deqp_snir_suni_rnd23",
 ];
 
 /// The compiler's scratch and record cache are process-wide; the harness
@@ -210,21 +194,14 @@ fn the_product_of_the_path_is_mesa_s_words() {
 }
 
 #[test]
-fn the_large_programs_are_mesa_s_words_on_the_path() {
+fn the_listed_programs_are_mesa_s_words_on_the_path() {
     let _one = serial();
     let mut bad = Vec::new();
-    for name in MESA_ON_THE_PATH.iter().map(|p| p.0).chain(MESA_IN_THE_PRODUCT.iter().copied()) {
+    for &name in MESA_IN_THE_PRODUCT {
         match path_differences(name) {
             Ok(d) if d.is_empty() => {}
             Ok(d) => bad.push(format!("{name}: the path differs:\n  {}", d.join("\n  "))),
             Err(e) => bad.push(format!("{name}: the path refuses: {e}")),
-        }
-    }
-    for &(name, stop) in MESA_ON_THE_PATH {
-        match product_pair(name) {
-            Err(e) if e.contains(stop) => {}
-            Err(e) => bad.push(format!("{name}: the product stops elsewhere: {e}")),
-            Ok(_) => println!("{name}: the product's stages fit the scratch now; move it to MESA_IN_THE_PRODUCT"),
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
@@ -242,9 +219,8 @@ fn product_differences(name: &str) -> mali_ref::Outcome {
 #[test]
 fn each_unlisted_reference_is_mesa_s_words_or_a_gap() {
     let _one = serial();
-    let listed: Vec<&str> =
-        MESA_IN_THE_PRODUCT.iter().copied().chain(MESA_ON_THE_PATH.iter().map(|&(name, _)| name)).collect();
-    let bad = mali_ref::unlisted_changes("deqp_snir_suni_", &listed, &[], path_differences, product_differences);
+    let bad =
+        mali_ref::unlisted_changes("deqp_snir_suni_", MESA_IN_THE_PRODUCT, &[], path_differences, product_differences);
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
