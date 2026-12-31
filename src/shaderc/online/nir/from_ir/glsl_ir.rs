@@ -1414,7 +1414,11 @@ fn argument_statement(
             Chain::Arg { call, k } => {
                 let c = calls.iter().find(|c| c.r == call);
                 let lowerp = c.is_some_and(|c| super::lowerp_args::takes_lowerp(m, c, usize::from(k)));
-                if is_built_in(m, ValueId(x)) {
+                /* one that is made again at each read is no statement
+                 * ([`Tx::calls_of`]) */
+                let made_once = calls.iter().any(|c| c.r == x)
+                    || matches!(m.def(ValueId(x)), Some(Op::Tex { .. } | Op::TexSize { .. }));
+                if made_once && is_built_in(m, ValueId(x)) {
                     let each = match c {
                         Some(c) => !lowerp && builtins::holds_calls(c.body, usize::from(k)),
                         None => k == 0 && looks.iter().any(|l| l.r == call && l.reads_twice()),
@@ -1441,6 +1445,19 @@ fn argument_statement(
         };
     }
     None
+}
+
+/// The value of an argument of the look-up `v` that reads the product `r`:
+/// the look-up is the place of every product in its arguments
+/// ([`operands_of`]). None when `v` is no look-up, or reads `r` itself.
+fn look_up_reader(m: &Module<'_>, chain: &[Chain], v: u32, r: usize) -> Option<u32> {
+    if !matches!(m.def(ValueId(v)), Some(Op::Tex { .. } | Op::TexSize { .. })) {
+        return None;
+    }
+    (r as u32 + 1..v).find(|&i| {
+        matches!(chain.get(i as usize), Some(&Chain::Arg { call, .. }) if call == v)
+            && matches!(m.def(ValueId(i)), Some(&Op::Alu(a, srcs)) if srcs[..a.arity()].iter().any(|x| x.val.0 as usize == r))
+    })
 }
 
 /// GLSL IR evaluates an assignment's right-hand side, a tree, inside the
@@ -1770,7 +1787,8 @@ pub(super) fn defer_rhs<'a>(
         /* one in no assignment's tree (a condition's) may have such a
          * statement too */
         let Some(place) = holder.get(r).map(|h| h.1).or_else(|| grafted_place(m, uses, chain, r)) else { continue };
-        if let Some(x) = argument_statement(m, chain, calls, looks, place >> 2) {
+        let reader = look_up_reader(m, chain, place >> 2, r).unwrap_or(place >> 2);
+        if let Some(x) = argument_statement(m, chain, calls, looks, reader) {
             hold(holder, r, (x, place), arena)?;
         }
     }

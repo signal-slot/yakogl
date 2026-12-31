@@ -680,6 +680,26 @@ fn a_matrix_product_in_a_coordinate_is_mesa_s() {
     programs_are_mesa_s("look_up_product");
 }
 
+/// tools/mali/testdata/v7/look_up_retval: a projective look-up reads its
+/// coordinate twice, so a built-in in it is a statement of its own, and the
+/// matrix product that one reads goes ahead of it (from_ir/glsl_ir.rs
+/// `look_up_reader`).
+#[test]
+fn a_product_in_a_built_in_of_a_coordinate_read_twice_is_mesa_s() {
+    programs_are_mesa_s("look_up_retval");
+}
+
+/// The same with the look-ups of GLSL ES 3.00
+/// (tools/mali/testdata/v7/look_up_retval_es3, and look_up_retval_g31 for
+/// those the G310's path refuses: a shadow look-up, a texel offset, gradients,
+/// a 3D texture).
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn a_product_in_a_built_in_of_a_coordinate_of_es3_is_mesa_s() {
+    programs_are_mesa_s("look_up_retval_es3");
+    programs_are_mesa_s("look_up_retval_g31");
+}
+
 /// tools/mali/testdata/v7/column: a matrix uniform's column at a run-time
 /// index, and its component at one; `mvp` is jm_ref/uniforms.{vert,frag},
 /// which reads `mvp[int(col.w)]`.
