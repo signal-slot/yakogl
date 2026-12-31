@@ -46,6 +46,20 @@ fn a_product_in_an_argument_goes_ahead_of_that_argument() {
     crate::compare_order::programs_are_mesa_s("argument_product");
 }
 
+/// `texture2DProj(s, normalize(m * v))`: the coordinate is read twice, so
+/// `normalize` is a statement of its own, the product ahead of it.
+#[test]
+fn a_product_in_a_coordinate_read_twice_goes_ahead_of_its_built_in() {
+    crate::compare_order::programs_are_mesa_s("look_up_retval");
+}
+
+/// The same with the projective look-ups of GLSL ES 3.00.
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn a_product_in_a_coordinate_of_es3_goes_ahead_of_its_built_in() {
+    crate::compare_order::programs_are_mesa_s("look_up_retval_es3");
+}
+
 /// The programs of testdata/g310/half_argument: a mediump variable, or
 /// a mediump call's value, passed to a built-in that computes at 32 bits and
 /// reads it more than once or inside its `if`: converted once, ahead of the
