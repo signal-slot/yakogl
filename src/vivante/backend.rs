@@ -5614,16 +5614,24 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
     /* A plane that comes back from a whole clear's value only (ds_cache.rs)
      * is written back by a clear of just that plane, before the draw: the
      * surface holds nothing of it yet. Recorded with the draw, so a draw
-     * recorded again in a new frame records it again (it is idempotent). */
-    let restore = (selected.restore != [None, None]).then(|| GlesDraw {
+     * recorded again in a new frame records it again (it is idempotent).
+     * A plane this draw itself clears whole needs no old value first: Mesa's
+     * clear is one fill a plane (etnaviv_rs.c `etna_clear_rs`). */
+    let mut back = selected.restore;
+    if !gl.scissor && gl.ds_w <= gl.target_w && gl.ds_h <= gl.target_h {
+        for (old, new) in back.iter_mut().zip(ds_retention::draw_clears(gl)) {
+            *old = old.filter(|_| new.is_none());
+        }
+    }
+    let restore = (back != [None, None]).then(|| GlesDraw {
         index_count: 0,
         do_clear: false,
         clear_quad: false,
         scissor: false,
-        do_clear_depth: selected.restore[0].is_some(),
-        clear_depth: selected.restore[0].map_or(1.0, f32::from_bits),
-        do_clear_stencil: selected.restore[1].is_some(),
-        clear_stencil: selected.restore[1].map_or(0, |v| v as u8),
+        do_clear_depth: back[0].is_some(),
+        clear_depth: back[0].map_or(1.0, f32::from_bits),
+        do_clear_stencil: back[1].is_some(),
+        clear_stencil: back[1].map_or(0, |v| v as u8),
         clear_stencil_write_mask: 0xff,
         ..*gl
     });
