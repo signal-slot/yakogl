@@ -828,24 +828,3 @@ fixtures it writes at run time: a double claim, adjacent ranges that do not
 overlap, a 2/2-cells chain, the go window clear of / one byte into a reserved
 region, two overlapping extras, a bad `--range`, a missing file. No board,
 python3 standard library only.
-
-## land.sh — land one branch tip on main
-
-main moves through pull requests: a pull request, the full gate on it
-(`.github/workflows/gate.yml` runs `tools/check.sh --no-clippy --changed
-<merge base>` on every pull request from a branch of this repository, and
-every row nightly on main), a review, a merge. Locally
-an agent runs only the tests it added or changed (`CONTRIBUTING.md`); the
-gate is the CI's job.
-
-`tools/land.sh <name> <tip> <message-file>` is the older direct path, and it
-pushes to main itself. It merges the tip `--no-ff` into a detached worktree of
-`origin/main`, asserts `HEAD^2 == <tip>` (a merge that did not take the tip is a
-refusal, not a landing), and runs `tools/check.sh --local HEAD^1` there: the
-rows the merge can reach, or the local set when it reaches a shared layer.
-`LAND_GATE=changed` runs `--changed HEAD^1` instead and `LAND_GATE=full` every
-row. It pushes only on gate rc 0, then proves the *tip* is an ancestor of
-`origin/main` before removing the worktree. Exit codes name what stopped it:
-1 gate red, 8 the merge did not take, 2 pushed but not proven, 9 a
-precondition. The merge message is a file because `git merge -F -` cannot read
-stdin.
