@@ -17,8 +17,8 @@
 //!
 //! A group-A shape that is not byte-equal on the old walks (`mali-old-walks`;
 //! the shader NIR path, the default, gives Mesa's words for [`SNIR_LOWERED`])
-//! is not asserted there: its test is `#[ignore]`d and [`LEFT`] pins it to a gap's refusal or a
-//! compile (`mali_ref::refusal_change`), never a back-end defect.
+//! is not asserted there: its test is `#[ignore]`d and [`LEFT`] pins it to the gap's refusal
+//! (`mali_ref::refusal_change`), never a back-end defect.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_a mali_deqp_cfold4_a::
@@ -26,9 +26,8 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 use crate::mali_ref;
 
-/// The group-A shapes not byte-equal on the old walks, with the gap's text each is
-/// refused with now, or was refused with before the vector chain (`a
-/// constant product ...`) for one that compiles.
+/// The group-A shapes the old walks refuse, with the gap's text each is
+/// refused with there.
 const LEFT: &[(&str, &str)] = &[
     /* refused: the read loop over `ui_four` keeps its run-time index's
      * selects, more than the chain's own forms (nir/walk.rs at
@@ -80,8 +79,8 @@ fn idx_varying_vec4_dyn_staticloop() {
     mali_ref::assert_matches("deqp_cfold4_idx_varying_vec4_dyn_staticloop");
 }
 
-/// Each shape of [`LEFT`] is refused as a gap or compiles (a change is
-/// printed), never a back-end defect.
+/// On the old walks each shape of [`LEFT`] is refused as a gap or compiles
+/// (a change is printed), never a back-end defect.
 #[test]
 fn left_pinned() {
     let snir = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };

@@ -34,7 +34,9 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 use crate::mali_ref;
 
-/// The gap that refuses the pair: `MaliError::Arithmetic`'s message.
+/// The gap that refuses the pair on the old walks: `MaliError::Arithmetic`'s
+/// message.
+#[cfg(not(mali_snir))]
 const GAP: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product";
 
 /// The reference the shader NIR path (`cfg(mali_snir)`, the default Mali
@@ -50,8 +52,9 @@ fn contract() {
 }
 
 /// The old walks refuse the pair by name at the fp16 `sin`, not
-/// `Defect(IrIndex)`; a path that compiles it is printed with its verdict, not
-/// a failure.
+/// `Defect(IrIndex)`; old walks that compile it are printed with their
+/// verdict, not a failure.
+#[cfg(not(mali_snir))]
 #[test]
 fn refused_by_name() {
     mali_ref::assert_gap_or_compiles_ref("fs55", GAP);
