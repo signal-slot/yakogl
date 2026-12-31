@@ -3391,7 +3391,8 @@ fn awaiting_refusal(
 /// The link error [`link_rules`] give the pair of the vertex source
 /// `vs_text` and the fragment shader `fs`, its log written; None when they
 /// pass, or when there is no record to decide them from. For
-/// [`vs_for_fragment`], which the GL core calls before the link.
+/// [`vs_for_fragment`], which the GL core calls before the link: whatever
+/// it would refuse an invalid pair with, the link error is the answer.
 #[cfg(feature = "gpu-mali")]
 #[inline(never)]
 fn link_rules_error(vs_text: &[u8], fs: &ShcShader, log: &mut CStrWriter) -> Option<i32> {
@@ -3505,12 +3506,19 @@ fn vs_for_fragment(
     };
     #[cfg(feature = "gpu-mali")]
     if let Some(pr) = reads {
+        /* the GL core does not call the link after a refusal: each one
+         * below asks the link rules first. A vertex shader that is built
+         * costs no second front-end run */
+        let refuse = |e, log: &mut CStrWriter| {
+            link_rules_error(text, fs, log).unwrap_or_else(|| report(log, SHC_STAGE_VERTEX, e))
+        };
         let pr = match pr {
             Ok(pr) => pr,
-            /* the record's moved expressions do not encode (the back end's
+            /* the fragment shader's refusal waited for the link, the
+             * record's moved expressions do not encode (the back end's
              * defect), or its source does not lower again: reported, never
              * the plain vertex shader */
-            Err(e) => return report(log, SHC_STAGE_VERTEX, e),
+            Err(e) => return refuse(e, log),
         };
         /* the record's reads are at the fragment shader's varying
          * locations; the vertex shader is built at its own, paired by name
@@ -3522,11 +3530,11 @@ fn vs_for_fragment(
             Some(Ok(Some(pr))) => pr,
             /* a read the vertex shader does not write: the link refuses it */
             Some(Ok(None)) => return 1,
-            Some(Err(e)) => return report(log, SHC_STAGE_VERTEX, e),
+            Some(Err(e)) => return refuse(e, log),
             /* another compile took the scratch arena since the reads were
              * made: reported, never a vertex shader built at the fragment
              * shader's locations */
-            None => return report(log, SHC_STAGE_VERTEX, CompileError::Reentered),
+            None => return refuse(CompileError::Reentered, log),
         };
         /* the moved bytes are borrowed from `pr` for the compile; the record
          * gets its own copy (`publish_as`) */
@@ -3551,7 +3559,17 @@ fn vs_for_fragment(
                 unsafe { out.write(sh) };
                 0
             }
-            Err(rc) => rc,
+            /* the refused compile has written its text already: a link
+             * error takes its place. A writer of no buffer asks first */
+            Err(rc) => {
+                // SAFETY: a null buffer is written nowhere.
+                let mut none = unsafe { CStrWriter::new(core::ptr::null_mut(), 0) };
+                if link_rules_error(text, fs, &mut none).is_none() {
+                    return rc;
+                }
+                log.clear();
+                link_rules_error(text, fs, log).unwrap_or(rc)
+            }
         };
     }
     #[cfg(not(feature = "gpu-powervr"))]
