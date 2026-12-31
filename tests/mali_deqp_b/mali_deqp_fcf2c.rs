@@ -21,6 +21,13 @@
 //! `#[ignore]` and updates the note. `references_parse` checks every file and
 //! the fragment word count the note quotes ([`FS_WORDS`]).
 //!
+//! On the shader NIR path (`cfg(mali_snir)`, the default Mali build) the
+//! references of [`SNIR_LOWERED`] compile byte-equal to Mesa's: their tests
+//! run there and `contract` keeps them byte-equal. What this file says of
+//! them as refused or as compiling to other words is the old walks'
+//! (`mali-old-walks`), which the ignores and lists under
+//! `cfg(not(mali_snir))` hold.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_b mali_deqp_fcf2c::
 //! ```
@@ -76,6 +83,41 @@ const LOWERED: &[&str] = &[
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
+
+/// The references the shader NIR path (`cfg(mali_snir)`, the default Mali
+/// build) compiles byte-equal to Mesa's and the old walks
+/// (`mali-old-walks`) do not: their tests are ignored on the old walks only.
+const SNIR_LOWERED: &[&str] = &["random_47", "random_50", "random_89"];
+
+/// [`LOWERED`], and [`SNIR_LOWERED`] on the shader NIR path.
+fn lowered() -> Vec<&'static str> {
+    let mut v = LOWERED.to_vec();
+    if cfg!(mali_snir) {
+        v.extend_from_slice(SNIR_LOWERED);
+    }
+    v
+}
+
+/// The references whose struct uniform members the draw set, compared with
+/// those values ([`mali_ref::differences_members_but_cap`]; they are not in
+/// `mali_ref::STRUCT_VALUES`, so `mali_ref::assert_matches` would compare
+/// Mesa's member values with 0).
+const MEMBERS_SET: &[&str] = &["random_47", "random_50", "random_89"];
+
+/// `mali_ref::outcome` of `name`, with the members' values for [`MEMBERS_SET`].
+fn outcome(name: &str) -> mali_ref::Outcome {
+    if !name.strip_prefix("deqp_fcf2c_").is_some_and(|n| MEMBERS_SET.contains(&n)) {
+        return mali_ref::outcome(name);
+    }
+    let r = mali_ref::Reference::load(name);
+    mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members_but_cap(&r, &pair, true))
+}
+
+/// [`MEMBERS_SET`]'s byte compare.
+fn assert_members_match(name: &str) {
+    let d = outcome(name).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
+    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
+}
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -153,23 +195,22 @@ fn random_42() {
 
 /// F2C-6: uniform_api.random.47: `bvec` equalities as `LSHIFT_OR.i32` chains with `.not`, a texture compare.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn random_47() {
-    mali_ref::assert_matches("deqp_fcf2c_random_47");
+    assert_members_match("deqp_fcf2c_random_47");
 }
 
 /// F2C-6: uniform_api.random.50: `ior` chains of bool words, `.not`, two fp16 compares ANDed by `LSHIFT_AND.v2i16`.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn random_50() {
-    mali_ref::assert_matches("deqp_fcf2c_random_50");
+    assert_members_match("deqp_fcf2c_random_50");
 }
 
 /// F2C-6: uniform_api.random.89: `iand(b, inot(c))` of bool words with two fp16 compares widened by `S16_TO_S32`.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn random_89() {
-    mali_ref::assert_matches("deqp_fcf2c_random_89");
+    assert_members_match("deqp_fcf2c_random_89");
 }
 
 /// F2C-3: uniform_api.value.assigned.by_pointer.render.struct_in_array.float_vec4_fragment: a struct array, six links.
@@ -245,5 +286,5 @@ fn references_parse() {
 /// The contract of every `deqp_fcf2c_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_fcf2c_", LOWERED, DIFFERS);
+    mali_ref::assert_contract_with("deqp_fcf2c_", &lowered(), DIFFERS, outcome);
 }

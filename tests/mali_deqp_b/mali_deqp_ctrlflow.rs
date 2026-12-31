@@ -58,10 +58,12 @@
 //! condition), and so does `fs_int_cond`: its `if` sets the dead `bvec4 h` or
 //! stores the colour unchanged, so with the dead values left out of the walk
 //! (`nir_fs.rs` `ir_live`) the colour's last store is all that is left, as
-//! after Mesa's `nir_opt_dce` and `nir_opt_dead_cf`. Every other test is
-//! ignored; the lowering removes the `ignore` and lists the reference in
-//! [`MATCHED`]. `contract` checks every `deqp_ctrlflow_*` reference on disk
-//! (`mali_ref::assert_contract`): [`MATCHED`] stays byte-equal, and every other
+//! after Mesa's `nir_opt_dce` and `nir_opt_dead_cf`. A test the old walks
+//! do not pass is ignored on them alone (`cfg(not(mali_snir))`); the
+//! references only the shader NIR path makes byte-equal are
+//! [`SNIR_MATCHED`]. `contract` checks every `deqp_ctrlflow_*` reference on
+//! disk (`mali_ref::assert_contract`): [`MATCHED`] (and on the shader NIR
+//! path [`SNIR_MATCHED`]) stays byte-equal, and every other
 //! one compiles or is refused as a gap, never a back-end defect or a panic.
 //!
 //! Plan #494 ctrl-fs-select32 joins a mediump fragment `if` on an fp16
@@ -69,8 +71,8 @@
 //! colour at 32 bits (walk_if.rs `sel32`: `S16_TO_S32` of the mask, a
 //! `CSEL.u32.eq` per lane, each narrowed at the store). `fs_cond28_link`
 //! (`fs_vec_cond`'s fragment shader beside a vertex shader of constants)
-//! folds its `if` at the link and is byte-equal; `fs_vec_cond` reaches the
-//! link's refusal (its `bool(e == e)` of a vec3 is no one compare),
+//! folds its `if` at the link and is byte-equal; on the old walks
+//! `fs_vec_cond` reaches the link's refusal (its `bool(e == e)` of a vec3 is no one compare),
 //! `fs_float_cond_varying` the algebraic rules' (`d + 0.001 >= 1.25`), and
 //! `fs_cond14` (drawn for this item) the pair path's operand refusal (the
 //! join is read by fp16 arithmetic after the `if`).
@@ -132,7 +134,7 @@ fn ctrlflow_disc_static_loop_uniform() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn ctrlflow_fs_cond14() {
     mali_ref::assert_matches("deqp_ctrlflow_fs_cond14");
 }
@@ -150,7 +152,7 @@ fn ctrlflow_fs_float_cond_colour_read() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn ctrlflow_fs_float_cond_varying() {
     mali_ref::assert_matches("deqp_ctrlflow_fs_float_cond_varying");
 }
@@ -168,7 +170,7 @@ fn ctrlflow_fs_int_cond() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn ctrlflow_fs_int_cond_colour() {
     mali_ref::assert_matches("deqp_ctrlflow_fs_int_cond_colour");
 }
@@ -188,37 +190,37 @@ fn ctrlflow_fs_ivec_ne_comb12() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: differs in fs.fragment; checked by contract")]
 fn ctrlflow_fs_loop_break_continue() {
     mali_ref::assert_matches("deqp_ctrlflow_fs_loop_break_continue");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn ctrlflow_fs_return_static_loop() {
     mali_ref::assert_matches("deqp_ctrlflow_fs_return_static_loop");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: differs in vs.varying; checked by contract")]
 fn ctrlflow_fs_shaderlib_and() {
     mali_ref::assert_matches("deqp_ctrlflow_fs_shaderlib_and");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn ctrlflow_fs_side_effect_or() {
     mali_ref::assert_matches("deqp_ctrlflow_fs_side_effect_or");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn ctrlflow_fs_side_effect_ternary() {
     mali_ref::assert_matches("deqp_ctrlflow_fs_side_effect_ternary");
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn ctrlflow_fs_struct_select() {
     mali_ref::assert_matches("deqp_ctrlflow_fs_struct_select");
 }
@@ -229,7 +231,7 @@ fn ctrlflow_fs_vec_cond() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn ctrlflow_vs_elseif() {
     mali_ref::assert_matches("deqp_ctrlflow_vs_elseif");
 }
@@ -247,7 +249,7 @@ fn ctrlflow_vs_nested_combined() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn ctrlflow_vs_nested_hsl() {
     mali_ref::assert_matches("deqp_ctrlflow_vs_nested_hsl");
 }
@@ -317,8 +319,34 @@ const MATCHED: &[&str] = &[
     "deqp_ctrlflow_fs_ivec_ne_comb12",
 ];
 
+/// The references the shader NIR path (`cfg(mali_snir)`, the default Mali
+/// build) compiles byte-equal to Mesa's and the old walks
+/// (`mali-old-walks`) do not: their tests are ignored on the old walks only.
+const SNIR_MATCHED: &[&str] = &[
+    "deqp_ctrlflow_fs_cond14",
+    "deqp_ctrlflow_fs_float_cond_varying",
+    "deqp_ctrlflow_fs_int_cond_colour",
+    "deqp_ctrlflow_fs_loop_break_continue",
+    "deqp_ctrlflow_fs_return_static_loop",
+    "deqp_ctrlflow_fs_shaderlib_and",
+    "deqp_ctrlflow_fs_side_effect_or",
+    "deqp_ctrlflow_fs_side_effect_ternary",
+    "deqp_ctrlflow_fs_struct_select",
+    "deqp_ctrlflow_vs_elseif",
+    "deqp_ctrlflow_vs_nested_hsl",
+];
+
+/// [`MATCHED`], and [`SNIR_MATCHED`] on the shader NIR path.
+fn matched() -> Vec<&'static str> {
+    let mut v = MATCHED.to_vec();
+    if cfg!(mali_snir) {
+        v.extend_from_slice(SNIR_MATCHED);
+    }
+    v
+}
+
 /// The contract of every `deqp_ctrlflow_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_ctrlflow_", MATCHED, &[]);
+    mali_ref::assert_contract("deqp_ctrlflow_", &matched(), &[]);
 }

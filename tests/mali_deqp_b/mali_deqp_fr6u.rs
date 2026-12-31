@@ -22,6 +22,13 @@
 //! `#[ignore]` and updates the note. `references_parse` checks every file and
 //! the fragment word count the note quotes ([`FS_WORDS`]).
 //!
+//! On the shader NIR path (`cfg(mali_snir)`, the default Mali build) the
+//! references of [`SNIR_LOWERED`] compile byte-equal to Mesa's: their tests
+//! run there and `contract` keeps them byte-equal. What this file says of
+//! them as refused or as compiling to other words is the old walks'
+//! (`mali-old-walks`), which the ignores and lists under
+//! `cfg(not(mali_snir))` hold.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_b mali_deqp_fr6u::
 //! ```
@@ -35,6 +42,41 @@ const LOWERED: &[&str] = &["cond_frag70"];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
+
+/// The references the shader NIR path (`cfg(mali_snir)`, the default Mali
+/// build) compiles byte-equal to Mesa's and the old walks
+/// (`mali-old-walks`) do not: their tests are ignored on the old walks only.
+const SNIR_LOWERED: &[&str] = &["struct_local_nsa_dyn", "struct_unif_nsa_dyn"];
+
+/// [`LOWERED`], and [`SNIR_LOWERED`] on the shader NIR path.
+fn lowered() -> Vec<&'static str> {
+    let mut v = LOWERED.to_vec();
+    if cfg!(mali_snir) {
+        v.extend_from_slice(SNIR_LOWERED);
+    }
+    v
+}
+
+/// The references whose struct uniform members the draw set, compared with
+/// those values ([`mali_ref::differences_members_but_cap`]; they are not in
+/// `mali_ref::STRUCT_VALUES`, so `mali_ref::assert_matches` would compare
+/// Mesa's member values with 0).
+const MEMBERS_SET: &[&str] = &["struct_unif_nsa_dyn"];
+
+/// `mali_ref::outcome` of `name`, with the members' values for [`MEMBERS_SET`].
+fn outcome(name: &str) -> mali_ref::Outcome {
+    if !name.strip_prefix("deqp_fr6u_").is_some_and(|n| MEMBERS_SET.contains(&n)) {
+        return mali_ref::outcome(name);
+    }
+    let r = mali_ref::Reference::load(name);
+    mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members_but_cap(&r, &pair, true))
+}
+
+/// [`MEMBERS_SET`]'s byte compare.
+fn assert_members_match(name: &str) {
+    let d = outcome(name).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
+    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
+}
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -50,7 +92,7 @@ fn cond_frag70() {
 /// `struct.local.nested_struct_array_dynamic_index_fragment`: a local `S[2]` of
 /// nested struct arrays, read at `uniform int` indices.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn struct_local_nsa_dyn() {
     mali_ref::assert_matches("deqp_fr6u_struct_local_nsa_dyn");
 }
@@ -58,9 +100,9 @@ fn struct_local_nsa_dyn() {
 /// `struct.uniform.nested_struct_array_dynamic_index_fragment`: the same read
 /// from a `uniform S s[2]`.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn struct_unif_nsa_dyn() {
-    mali_ref::assert_matches("deqp_fr6u_struct_unif_nsa_dyn");
+    assert_members_match("deqp_fr6u_struct_unif_nsa_dyn");
 }
 
 /// `random.trigonometric.fragment.70`: `sin` of a `gl_FragColor` of constants.
@@ -124,5 +166,5 @@ fn references_parse() {
 /// The contract of every `deqp_fr6u_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_fr6u_", LOWERED, DIFFERS);
+    mali_ref::assert_contract_with("deqp_fr6u_", &lowered(), DIFFERS, outcome);
 }

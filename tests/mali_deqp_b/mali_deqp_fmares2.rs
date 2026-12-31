@@ -24,6 +24,13 @@
 //! `#[ignore]` and updates the note. `references_parse` checks every file and
 //! the word counts the note quotes ([`WORDS`]).
 //!
+//! On the shader NIR path (`cfg(mali_snir)`, the default Mali build) the
+//! references of [`SNIR_LOWERED`] compile byte-equal to Mesa's: their tests
+//! run there and `contract` keeps them byte-equal. What this file says of
+//! them as refused or as compiling to other words is the old walks'
+//! (`mali-old-walks`), which the ignores and lists under
+//! `cfg(not(mali_snir))` hold.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_b mali_deqp_fmares2::
 //! ```
@@ -36,6 +43,21 @@ const LOWERED: &[&str] = &[];
 
 /// The references that compile with other words than Mesa's.
 const DIFFERS: &[&str] = &[];
+
+/// The references the shader NIR path (`cfg(mali_snir)`, the default Mali
+/// build) compiles byte-equal to Mesa's and the old walks
+/// (`mali-old-walks`) do not: their tests are ignored on the old walks only.
+const SNIR_LOWERED: &[&str] =
+    &["k11_atan2_mediump_vec3", "k11_atan_mediump_vec4", "k11_random_trig94", "k12_random_trig4"];
+
+/// [`LOWERED`], and [`SNIR_LOWERED`] on the shader NIR path.
+fn lowered() -> Vec<&'static str> {
+    let mut v = LOWERED.to_vec();
+    if cfg!(mali_snir) {
+        v.extend_from_slice(SNIR_LOWERED);
+    }
+    v
+}
 
 /// The words of each reference's `vs.varying` and `fs.fragment` regions
 /// (Mesa's varying program and fragment program, the tail and the blend
@@ -75,21 +97,21 @@ fn k10_random_allfeat95() {
 
 /// `atan(y, x)` of mediump attribute `vec3`s (K11; Mesa: fp16, 24 `FMA.v2f16`, 6 `FRCP.f16`, 16 `MUX.v2i16`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn k11_atan2_mediump_vec3() {
     mali_ref::assert_matches("deqp_fmares2_k11_atan2_mediump_vec3");
 }
 
 /// `atan(vec4)` of a mediump attribute (K11; Mesa: fp16, 16 `FMA.v2f16`, 4 `FRCP.f16`, 6 `MUX.v2i16`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn k11_atan_mediump_vec4() {
     mali_ref::assert_matches("deqp_fmares2_k11_atan_mediump_vec4");
 }
 
 /// `random.trigonometric.vertex.94`: `atan` of a mediump expression (K11; Mesa: fp16 chain, 14 `FMA.v2f16`, 1 `FRCP.f16`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn k11_random_trig94() {
     mali_ref::assert_matches("deqp_fmares2_k11_random_trig94");
 }
@@ -102,7 +124,7 @@ fn k12_random_trig19() {
 
 /// `random.trigonometric.vertex.4`: two `asin`, three `atan` and a mediump `FRCP.f16` (K12; Mesa: 55 `FMA.f32`, 4 `FRCP.f16`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
 fn k12_random_trig4() {
     mali_ref::assert_matches("deqp_fmares2_k12_random_trig4");
 }
@@ -186,5 +208,5 @@ fn references_parse() {
 /// The contract of every `deqp_fmares2_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_fmares2_", LOWERED, DIFFERS);
+    mali_ref::assert_contract("deqp_fmares2_", &lowered(), DIFFERS);
 }
