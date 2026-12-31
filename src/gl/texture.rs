@@ -6021,8 +6021,13 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
         && !framebuffer::level_above_zero_attached(c, ti)
     {
         flush_clear_into(c, ti);
+        /* the stamp the next draw's binding will carry: a backend that
+         * keys its copy of level 0 on it (the V3D 7.1's) finds the one the
+         * chain was made in. Read after the clear above, which renders. */
+        let rendered = framebuffer::texture_target_use(c, ti);
         let t = &c.objs_ref().textures[ti];
         let mut bind = draw::texture_bind_2d(t);
+        bind.target_kick = rendered;
         if cube {
             bind.type_ = backend::GLES_TEXTYPE_CUBE;
             bind.layers = 6;
