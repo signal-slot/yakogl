@@ -88,9 +88,11 @@ struct pvr_backend_pr_scratch {
 /* A diagnostic for the partial render (PVR_BACKEND_OPT_PARTIAL_RENDER), after
  * glFinish: what is in the SPM scratch of the last kick that got a filled
  * frag_pr block. Invalidates the CPU cache over it and reads it; no command
- * word changes. A new scratch is all zero and is never cleared again, so it
- * holds what the partial renders since its allocation stored. Returns 0,
- * -EINVAL (out NULL), -ENOENT (no kick was filled) or -EIO (no CPU mapping). */
+ * word changes. A scratch is all zero when it is made for a render size,
+ * sample count and load shader (also in a slot another one had), and is not
+ * cleared after that, so it holds what the partial renders since then stored.
+ * Returns 0, -EINVAL (out NULL), -ENOENT (no kick was filled, or its scratch
+ * was given up) or -EIO (no CPU mapping). */
 int pvr_backend_pr_scratch_peek(uint32_t clear_value, struct pvr_backend_pr_scratch *out);
 /* Draws and clears refused (GL_OUT_OF_MEMORY) because their depth/stencil
  * buffer could not be allocated, or its contents were lost that way. */
