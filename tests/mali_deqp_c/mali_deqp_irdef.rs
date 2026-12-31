@@ -33,6 +33,11 @@
 //! `#[ignore]` and updates the note. `references_parse` checks every file and
 //! the fragment word count the note quotes ([`FS_WORDS`]).
 //!
+//! What the comments of this module say is refused, ignored or other words
+//! than Mesa's for a [`SNIR_LOWERED`] reference holds on the old walks
+//! (`mali-old-walks`) only. On the default build, the shader NIR path, it is
+//! Mesa's words and its test runs.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c mali_deqp_irdef::
 //! ```
@@ -68,6 +73,14 @@ const LOWERED: &[&str] = &[
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
+
+/// Mesa's words on the shader NIR path (the default build) only: the old
+/// walks refuse these pairs or compile them with other words, so their tests
+/// are ignored there.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &["mat4_float_lowp"];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -143,7 +156,7 @@ fn mat4_postdec() {
 /// (`matrix.add.dynamic_lowp_mat4_float_fragment`; the mediump sibling is
 /// `deqp_irindex_mat4_pair_unread`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn mat4_float_lowp() {
     mali_ref::assert_matches("deqp_irdef_mat4_float_lowp");
 }
@@ -215,5 +228,5 @@ fn references_parse() {
 /// The contract of every `deqp_irdef_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_irdef_", LOWERED, DIFFERS);
+    mali_ref::assert_contract("deqp_irdef_", &[LOWERED, SNIR_LOWERED].concat(), DIFFERS);
 }

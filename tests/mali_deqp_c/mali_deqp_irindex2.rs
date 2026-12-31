@@ -49,6 +49,11 @@
 //! (plan #402 item fix-irindex) moves a shape to [`LOWERED`] (or [`DIFFERS`])
 //! in the same commit and drops the `#[ignore]`.
 //!
+//! What the comments of this module say is refused, ignored or other words
+//! than Mesa's for a [`SNIR_LOWERED`] reference holds on the old walks
+//! (`mali-old-walks`) only. On the default build, the shader NIR path, it is
+//! Mesa's words and its test runs.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c mali_deqp_irindex2::
 //! ```
@@ -65,10 +70,21 @@ const LOWERED: &[&str] = &[];
 /// arm, `int_wide`). Mesa subtracts at fp32 and narrows each lane
 /// (`FADD.f32 r0, u3.w0, r0^.neg`; ours `S32_TO_F32` of both words, one
 /// `V2F32_TO_V2F16`, then `FADD.v2f16`: 10 `fs.fragment` words, Mesa's 12).
+#[cfg(not(mali_snir))]
 const DIFFERS: &[&str] = &["op_val"];
+#[cfg(mali_snir)]
+const DIFFERS: &[&str] = &[];
+
+/// Mesa's words on the shader NIR path (the default build) only: the old
+/// walks refuse these pairs or compile them with other words, so their tests
+/// are ignored there.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &["op_val"];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
 
 #[test]
-#[ignore = "differs: the int uniform pair has its value now (nir_fs.rs op, Leaf::IntWide), Mesa subtracts at fp32 and narrows each lane"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks compile it with other words than Mesa's")]
 fn op_val() {
     mali_ref::assert_matches("deqp_irindex2_op_val");
 }
@@ -76,5 +92,5 @@ fn op_val() {
 /// The contract of every `deqp_irindex2_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_irindex2_", LOWERED, DIFFERS);
+    mali_ref::assert_contract("deqp_irindex2_", &[LOWERED, SNIR_LOWERED].concat(), DIFFERS);
 }

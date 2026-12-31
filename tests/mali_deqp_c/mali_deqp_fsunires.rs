@@ -28,6 +28,11 @@
 //! the note. `references_parse` checks every file and the fragment word count
 //! the note quotes ([`FS_WORDS`]).
 //!
+//! What the comments of this module say is refused, ignored or other words
+//! than Mesa's for a [`SNIR_LOWERED`] reference holds on the old walks
+//! (`mali-old-walks`) only. On the default build, the shader NIR path, it is
+//! Mesa's words and its test runs.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c mali_deqp_fsunires::
 //! ```
@@ -70,6 +75,22 @@ const LOWERED: &[&str] = &[
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
+
+/// Mesa's words on the shader NIR path (the default build) only: the old
+/// walks refuse these pairs or compile them with other words, so their tests
+/// are ignored there.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &[
+    "mat4_compmult_dyn",
+    "mat4_div_mat4",
+    "rsg_cmp40",
+    "rsg_cond61",
+    "rsg_tex65",
+    "struct_loop_array",
+    "struct_sampler_array",
+];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
 
 /// The references drawn with `--uniform-values` whose struct members the
 /// compare must set (`mali_ref::differences_members(.., true)`).
@@ -203,7 +224,7 @@ fn mat4_add_mat4() {
 /// `matrixCompMult` of a varying-built `mat4` and a `uniform mediump mat4`.
 /// Shape B1, step FR4 (`nir_fs.rs:12375`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn mat4_compmult_dyn() {
     assert_matches("mat4_compmult_dyn");
 }
@@ -213,7 +234,7 @@ fn mat4_compmult_dyn() {
 /// Shape B1, step FR4 (`nir_fs.rs:12375`). The products are lanes alone
 /// and the refusal is the column sums' operand form.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn mat4_div_mat4() {
     assert_matches("mat4_div_mat4");
 }
@@ -235,7 +256,7 @@ fn rsg_cmp4() {
 /// lanes beside the halves are narrowed `FROUND.f32.rtz` results and a
 /// narrowed varying, which no arm makes a lane alone yet.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn rsg_cmp40() {
     assert_matches("rsg_cmp40");
 }
@@ -245,7 +266,7 @@ fn rsg_cmp40() {
 /// `FMA.v2f16 r3, u2.w0.h10, ...`, then `MKVEC.v2i16` of the results'
 /// halves). Shape B4, step FR4 (`nir_fs.rs:12375`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn rsg_cond61() {
     assert_matches("rsg_cond61");
 }
@@ -270,7 +291,7 @@ fn rsg_expr12() {
 /// q`, and the IR does not say whether an int variable is `const`
 /// (nir_fs.rs `glsl_constant`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn rsg_tex65() {
     assert_matches("rsg_tex65");
 }
@@ -280,7 +301,7 @@ fn rsg_tex65() {
 /// member words narrowed alone, `IADD.s32` of the ints, `S32_TO_F32`).
 /// Shape C2, step FR5 (`nir_fs.rs:11835`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn struct_loop_array() {
     assert_matches("struct_loop_array");
 }
@@ -290,7 +311,7 @@ fn struct_loop_array() {
 /// member (fp32 members narrowed as a swapped pair and alone, then one
 /// `FMA.v2f16`). Shape D, step FR6 (`nir_fs.rs:11852`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn struct_sampler_array() {
     assert_matches("struct_sampler_array");
 }
@@ -360,7 +381,7 @@ fn references_parse() {
 /// The contract of every `deqp_fsunires_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract_with("deqp_fsunires_", LOWERED, DIFFERS, |name| {
+    mali_ref::assert_contract_with("deqp_fsunires_", &[LOWERED, SNIR_LOWERED].concat(), DIFFERS, |name| {
         let r = mali_ref::Reference::load(name);
         let short = name.strip_prefix("deqp_fsunires_").unwrap_or(name);
         mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| differences(short, &r, &pair))

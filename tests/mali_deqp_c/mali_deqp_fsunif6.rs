@@ -11,8 +11,8 @@
 //! (`Fs::mask_words`), and the `b2f` of an `inot` is the select with its arms
 //! swapped). Plan #402 item `lower-fsunif-old` takes the two M1 references
 //! (a uniform `mat2` column takes the column path of a varying one,
-//! `nir_fs.rs` `column_lanes`). The other three are `#[ignore]`d. `contract`
-//! checks every `deqp_fsunif6_*` reference on disk
+//! `nir_fs.rs` `column_lanes`). The old walks refuse the other three.
+//! `contract` checks every `deqp_fsunif6_*` reference on disk
 //! (`mali_ref::assert_contract_with`): each of [`MATCHED`] stays byte-equal,
 //! and every other one compiles or is refused as a gap, never a back-end
 //! defect or a panic.
@@ -35,6 +35,11 @@
 //! | `mat4_div_mat4_lowp` | M3 | `shaders.matrix.div.uniform_lowp_mat4_mat4_fragment` | 1 | lowp mat4 / mat4 |
 //! | `rsg_basic_expr14` | R1 | `shaders.random.basic_expression.fragment.14` | 2 | random expression, a uniform half beside a constant |
 //!
+//! What the comments of this module say is refused, ignored or other words
+//! than Mesa's for a [`SNIR_LOWERED`] reference holds on the old walks
+//! (`mali-old-walks`) only. On the default build, the shader NIR path, it is
+//! Mesa's words and its test runs.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c mali_deqp_fsunif6::
 //! ```
@@ -51,6 +56,14 @@ const MATCHED: &[&str] = &[
     "mat2_add_float_lowp",
     "mat2_sub_float",
 ];
+
+/// Mesa's words on the shader NIR path (the default build) only: the old
+/// walks refuse these pairs or compile them with other words, so their tests
+/// are ignored there.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &["mat4_div_mat4_lowp", "mat4_mul_float", "rsg_basic_expr14"];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
 
 /// [`mali_ref::assert_matches`] of a reference whose struct members
 /// gl_ref.py set (`--uniform-values`): its FAU words are compared with the
@@ -89,7 +102,7 @@ fn mat2_sub_float() {
 
 /// M2: mediump mat4 * float.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn mat4_mul_float() {
     mali_ref::assert_matches("deqp_fsunif6_mat4_mul_float");
 }
@@ -102,14 +115,14 @@ fn mat2_div_float_lowp() {
 
 /// M3: lowp mat4 / mat4.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn mat4_div_mat4_lowp() {
     mali_ref::assert_matches("deqp_fsunif6_mat4_div_mat4_lowp");
 }
 
 /// R1: random expression, a uniform half beside a constant.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn rsg_basic_expr14() {
     mali_ref::assert_matches("deqp_fsunif6_rsg_basic_expr14");
 }
@@ -117,7 +130,7 @@ fn rsg_basic_expr14() {
 /// The contract of every `deqp_fsunif6_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract_with("deqp_fsunif6_", MATCHED, &[], |name| {
+    mali_ref::assert_contract_with("deqp_fsunif6_", &[MATCHED, SNIR_LOWERED].concat(), &[], |name| {
         let r = mali_ref::Reference::load(name);
         mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members(&r, &pair, true))
     });

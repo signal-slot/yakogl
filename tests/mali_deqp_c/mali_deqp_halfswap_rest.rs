@@ -42,6 +42,11 @@
 //! fragment.63 is refused next at the link ('a varying at different
 //! offsets', 'b').
 //!
+//! What the comments of this module say is refused, ignored or other words
+//! than Mesa's for a [`SNIR_LOWERED`] reference holds on the old walks
+//! (`mali-old-walks`) only. On the default build, the shader NIR path, it is
+//! Mesa's words and its test runs.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c mali_deqp_halfswap_rest::
 //! ```
@@ -55,6 +60,14 @@ const MATCHED: &[&str] =
 /// The references that compile with other words than Mesa's, each for a
 /// cause outside C7 and C8 (the table above).
 const DIFFERS: &[&str] = &["c8_bexpr_combined_16", "c8_bexpr_combined_4", "c8_cmp_fragment_1", "c8_cond_combined_63"];
+
+/// Mesa's words on the shader NIR path (the default build) only: the old
+/// walks refuse these pairs or compile them with other words, so their tests
+/// are ignored there.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &["c7_div_const_mediump_mat4"];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
 
 #[test]
 fn uniform_lowp_mat3() {
@@ -92,7 +105,7 @@ fn const_mat3() {
 }
 
 #[test]
-#[ignore = "refused as a gap (Mesa's per-column products of a swizzled constant mat4); checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks compile it with other words than Mesa's")]
 fn const_mat4() {
     mali_ref::assert_matches("deqp_halfswap_rest_c7_div_const_mediump_mat4");
 }
@@ -101,5 +114,5 @@ fn const_mat4() {
 /// (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_halfswap_rest_", MATCHED, DIFFERS);
+    mali_ref::assert_contract("deqp_halfswap_rest_", &[MATCHED, SNIR_LOWERED].concat(), DIFFERS);
 }

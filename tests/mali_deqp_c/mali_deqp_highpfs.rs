@@ -22,6 +22,11 @@
 //! `#[ignore]` and updates the note. `references_parse` checks every file and
 //! the fragment word count the note quotes ([`FS_WORDS`]).
 //!
+//! What the comments of this module say is refused, ignored or other words
+//! than Mesa's for a [`SNIR_LOWERED`] reference holds on the old walks
+//! (`mali-old-walks`) only. On the default build, the shader NIR path, it is
+//! Mesa's words and its test runs.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c mali_deqp_highpfs::
 //! ```
@@ -98,6 +103,7 @@ const LOWERED: &[&str] = &[
      * one vector operation paired whatever their sources (nir_fs/vector16.rs
      * `lane_const16`) */
     "l3_mat3_to_mat4_fs",
+    "hp_exp2_float",
 ];
 
 /// The references that compile with other words than Mesa's (hazards):
@@ -111,6 +117,15 @@ const LOWERED: &[&str] = &[
 /// ([`LOWERED`]); `l3_mat3_to_mat4_fs` since plan #336 mat3mat4-zlane
 /// ([`LOWERED`]). None is left.
 const DIFFERS: &[&str] = &[];
+
+/// Mesa's words on the shader NIR path (the default build) only: the old
+/// walks refuse these pairs or compile them with other words, so their tests
+/// are ignored there.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] =
+    &["hp_exp2_vec2", "hp_exp_float", "hp_exp_vec3", "m4_add_lowp_float", "m4_mul_float", "m4_sub_float"];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -175,28 +190,27 @@ fn hp_cos_vec3() {
 
 /// `dEQP-GLES2.functional.shaders.operator.exponential.exp2.highp_float_fragment` (step HF2).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
 fn hp_exp2_float() {
     mali_ref::assert_matches("deqp_highpfs_hp_exp2_float");
 }
 
 /// `dEQP-GLES2.functional.shaders.operator.exponential.exp2.highp_vec2_fragment` (step HF2).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn hp_exp2_vec2() {
     mali_ref::assert_matches("deqp_highpfs_hp_exp2_vec2");
 }
 
 /// `dEQP-GLES2.functional.shaders.operator.exponential.exp.highp_float_fragment` (step HF1).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn hp_exp_float() {
     mali_ref::assert_matches("deqp_highpfs_hp_exp_float");
 }
 
 /// `dEQP-GLES2.functional.shaders.operator.exponential.exp.highp_vec3_fragment` (step HF1).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn hp_exp_vec3() {
     mali_ref::assert_matches("deqp_highpfs_hp_exp_vec3");
 }
@@ -317,14 +331,14 @@ fn l3_vec3x3_to_mat3_vs() {
 
 /// `dEQP-GLES2.functional.shaders.matrix.add.dynamic_lowp_mat4_float_fragment` (step M4).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn m4_add_lowp_float() {
     mali_ref::assert_matches("deqp_highpfs_m4_add_lowp_float");
 }
 
 /// `dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat4_float_fragment` (step M4; constprod K8 factored, then `Defect(LaneCycle)`).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn m4_mul_float() {
     mali_ref::assert_matches("deqp_highpfs_m4_mul_float");
 }
@@ -343,7 +357,7 @@ fn m4_postinc() {
 
 /// `dEQP-GLES2.functional.shaders.matrix.sub.dynamic_mediump_mat4_float_fragment` (step M4).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn m4_sub_float() {
     mali_ref::assert_matches("deqp_highpfs_m4_sub_float");
 }
@@ -529,5 +543,5 @@ fn references_parse() {
 /// The contract of every `deqp_highpfs_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_highpfs_", LOWERED, DIFFERS);
+    mali_ref::assert_contract("deqp_highpfs_", &[LOWERED, SNIR_LOWERED].concat(), DIFFERS);
 }

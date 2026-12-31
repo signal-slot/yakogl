@@ -29,14 +29,19 @@
 //! varyings' lanes and the `bvec4` of an fp16 pair beside int lanes, the 16-bit
 //! masks widened by `S16_TO_S32` into the 32-bit `LSHIFT_AND` chain, and
 //! `conv_bool_float_int_to_bvec3`, its two scalar varyings converted as one
-//! pair and their compares paired lanes swapped, as Mesa's). The others are
-//! `#[ignore]`d. `contract` checks every `deqp_fsint_*` reference on disk
+//! pair and their compares paired lanes swapped, as Mesa's). The old walks
+//! refuse the others. `contract` checks every `deqp_fsint_*` reference on disk
 //! (`mali_ref::assert_contract`): [`MATCHED`] stays byte-equal, [`DIFFERS`]
 //! (compiles with other words than Mesa's) keeps compiling, and every other one
 //! compiles or is refused as a gap, never a back-end defect or a panic. The
 //! lowering that lifts one moves it to [`MATCHED`] or [`DIFFERS`] in the same
 //! commit and drops its `#[ignore]`. `fs_words_pinned` checks each reference's
 //! `fs.fragment` word count ([`FS_WORDS`]).
+//!
+//! What the comments of this module say is refused, ignored or other words
+//! than Mesa's for a [`SNIR_LOWERED`] reference holds on the old walks
+//! (`mali-old-walks`) only. On the default build, the shader NIR path, it is
+//! Mesa's words and its test runs.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c mali_deqp_fsint::
@@ -58,6 +63,14 @@ const MATCHED: &[&str] = &[
 
 /// The references that compile with other words than Mesa's.
 const DIFFERS: &[&str] = &[];
+
+/// Mesa's words on the shader NIR path (the default build) only: the old
+/// walks refuse these pairs or compile them with other words, so their tests
+/// are ignored there.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &["sequence_bool_vec2_highp"];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -111,7 +124,7 @@ fn postdec_result_ivec3_mediump() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn sequence_bool_vec2_highp() {
     mali_ref::assert_matches("deqp_fsint_sequence_bool_vec2_highp");
 }
@@ -138,5 +151,5 @@ fn conv_bool_float_int_to_bvec3() {
 /// The contract of every `deqp_fsint_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_fsint_", MATCHED, DIFFERS);
+    mali_ref::assert_contract("deqp_fsint_", &[MATCHED, SNIR_LOWERED].concat(), DIFFERS);
 }

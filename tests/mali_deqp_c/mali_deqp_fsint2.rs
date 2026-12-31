@@ -35,6 +35,11 @@
 //! pair is byte for byte `deqp_intval4_logical_or_fs` (pinned refused, "an
 //! integer or boolean value", in `tests/mali_deqp_c/mali_deqp_intval4.rs`).
 //!
+//! What the comments of this module say is refused, ignored or other words
+//! than Mesa's for a [`SNIR_LOWERED`] reference holds on the old walks
+//! (`mali-old-walks`) only. On the default build, the shader NIR path, it is
+//! Mesa's words and its test runs.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c mali_deqp_fsint2::
 //! ```
@@ -44,10 +49,18 @@ use crate::mali_ref;
 /// The references the compiler makes byte-equal.
 const MATCHED: &[&str] = &["fn_bvec2_ne", "step_lowp_float", "step_lowp_vec2", "rnd_cond9"];
 
+/// Mesa's words on the shader NIR path (the default build) only: the old
+/// walks refuse these pairs or compile them with other words, so their tests
+/// are ignored there.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &["rnd_trig93"];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
+
 /// The contract of every `deqp_fsint2_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_fsint2_", MATCHED, &[]);
+    mali_ref::assert_contract("deqp_fsint2_", &[MATCHED, SNIR_LOWERED].concat(), &[]);
 }
 
 #[test]
@@ -56,7 +69,7 @@ fn rnd_cond9() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn rnd_trig93() {
     mali_ref::assert_matches("deqp_fsint2_rnd_trig93");
 }

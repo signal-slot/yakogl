@@ -6,8 +6,8 @@
 //! shapes of the mediump fragment-shader uniform refusal (`MaliError::
 //! FsUniform`) that neither `deqp_fsunif5` nor `deqp_fsunif6` (nor an older
 //! reference) covers. Plan #377 item `lower-res3-select` made G4 and G8
-//! byte-equal ([`MATCHED`], `docs/notes/mali-deqp-misc.md`); every other
-//! reference is `#[ignore]`d. `contract` checks every `deqp_fsunif7_*`
+//! byte-equal ([`MATCHED`], `docs/notes/mali-deqp-misc.md`); the old walks
+//! refuse every other reference. `contract` checks every `deqp_fsunif7_*`
 //! reference on disk (`mali_ref::assert_contract`): each of [`MATCHED`] stays
 //! byte-equal, and every other one compiles or is refused as a gap, never a
 //! back-end defect or a panic.
@@ -47,6 +47,11 @@
 //! (`--uniform-values`). A `_fragment` case and its `_combined` twin share
 //! the fragment shader.
 //!
+//! What the comments of this module say is refused, ignored or other words
+//! than Mesa's for a [`SNIR_LOWERED`] reference holds on the old walks
+//! (`mali-old-walks`) only. On the default build, the shader NIR path, it is
+//! Mesa's words and its test runs.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c mali_deqp_fsunif7::
 //! ```
@@ -64,10 +69,19 @@ const MATCHED: &[&str] = &[
     "initial_multi_nested_fs",
 ];
 
+/// Mesa's words on the shader NIR path (the default build) only: the old
+/// walks refuse these pairs or compile them with other words, so their tests
+/// are ignored there.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] =
+    &["add_const_sconv34", "add_lane_cond78", "add_pack_bexpr34", "mul_const_bexpr26", "mul_tree_bexpr24"];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
+
 /// The contract of every `deqp_fsunif7_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_fsunif7_", MATCHED, &[]);
+    mali_ref::assert_contract("deqp_fsunif7_", &[MATCHED, SNIR_LOWERED].concat(), &[]);
 }
 
 /// G1: a uniform's half times a constant pair, the constant second
@@ -75,7 +89,7 @@ fn contract() {
 /// `basic_expression.{fragment,combined}.{26,29}`,
 /// `scalar_conversion.*.48`, `swizzle.fragment.48` (7 cases).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn mul_const_bexpr26() {
     mali_ref::assert_matches("deqp_fsunif7_mul_const_bexpr26");
 }
@@ -83,7 +97,7 @@ fn mul_const_bexpr26() {
 /// G2: a uniform's half plus a constant pair, the constant first; stands
 /// for `scalar_conversion.*.{34,99}`, `basic_expression.*.44` (6 cases).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn add_const_sconv34() {
     mali_ref::assert_matches("deqp_fsunif7_add_const_sconv34");
 }
@@ -107,7 +121,7 @@ fn mul_mk_bexpr80() {
 /// G5: a uniform's half plus a lane (a converted lane, a varying's half);
 /// stands for `conditionals.*.78`, `scalar_conversion.*.13` (4 cases).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn add_lane_cond78() {
     mali_ref::assert_matches("deqp_fsunif7_add_lane_cond78");
 }
@@ -116,7 +130,7 @@ fn add_lane_cond78() {
 /// (`Pairs::half_lane`, drawn only in a product); stands for
 /// `basic_expression.*.34`, `scalar_conversion.*.45` (4 cases).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn add_pack_bexpr34() {
     mali_ref::assert_matches("deqp_fsunif7_add_pack_bexpr34");
 }
@@ -125,7 +139,7 @@ fn add_pack_bexpr34() {
 /// `basic_expression.*.24`, `fragment_ops.interaction.basic_shader.99`
 /// (3 cases).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn mul_tree_bexpr24() {
     mali_ref::assert_matches("deqp_fsunif7_mul_tree_bexpr24");
 }

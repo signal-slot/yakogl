@@ -33,6 +33,11 @@
 //! | `rnd_cond24` | `shaders.random.conditionals.fragment.24` | random conditionals; the `combined.24` fragment source is byte-equal | 26 | refused: an integer or boolean value |
 //! | `rnd_cond76` | `shaders.random.conditionals.fragment.76` | random conditionals; the `combined.76` fragment source is byte-equal | 7 | byte-equal (`lower-fsint3`) |
 //!
+//! What the comments of this module say is refused, ignored or other words
+//! than Mesa's for a [`SNIR_LOWERED`] reference holds on the old walks
+//! (`mali-old-walks`) only. On the default build, the shader NIR path, it is
+//! Mesa's words and its test runs.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c mali_deqp_fsint3::
 //! ```
@@ -44,8 +49,16 @@ use crate::mali_ref;
 /// test below.
 const MATCHED: &[&str] = &["rnd_cond76", "seqcond", "seqstmt", "vc_bfib_bvec4", "vc_bfiv2_bvec4", "fn_arr_local_bool"];
 
+/// Mesa's words on the shader NIR path (the default build) only: the old
+/// walks refuse these pairs or compile them with other words, so their tests
+/// are ignored there.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &["basic91", "rnd_cond24"];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
+
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks compile it with other words than Mesa's")]
 fn basic91() {
     mali_ref::assert_matches("deqp_fsint3_basic91");
 }
@@ -76,7 +89,7 @@ fn fn_arr_local_bool() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn rnd_cond24() {
     mali_ref::assert_matches("deqp_fsint3_rnd_cond24");
 }
@@ -89,5 +102,5 @@ fn rnd_cond76() {
 /// The contract of every `deqp_fsint3_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_fsint3_", MATCHED, &[]);
+    mali_ref::assert_contract("deqp_fsint3_", &[MATCHED, SNIR_LOWERED].concat(), &[]);
 }

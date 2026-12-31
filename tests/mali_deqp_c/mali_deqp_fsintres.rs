@@ -24,6 +24,11 @@
 //! checks every file and the fragment word count the note quotes
 //! ([`FS_WORDS`]).
 //!
+//! What the comments of this module say is refused, ignored or other words
+//! than Mesa's for a [`SNIR_LOWERED`] reference holds on the old walks
+//! (`mali-old-walks`) only. On the default build, the shader NIR path, it is
+//! Mesa's words and its test runs.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c mali_deqp_fsintres::
 //! ```
@@ -41,6 +46,22 @@ const LOWERED: &[&str] = &["fn_arr_bool", "fn_arr_int", "inter_96", "vcomb_int_b
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
+
+/// Mesa's words on the shader NIR path (the default build) only: the old
+/// walks refuse these pairs or compile them with other words, so their tests
+/// are ignored there.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &[
+    "idx_float_dyn_dyn",
+    "idx_mat4_dyn_static",
+    "idx_vec2_static_loop",
+    "idx_vec4_dyn_dyn",
+    "idx_vec4_dyn_loop",
+    "inter_85",
+    "rnd_sconv68",
+];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -76,7 +97,7 @@ fn fn_arr_int() {
 /// `indexing.tmp_array.float_dynamic_write_dynamic_read_fragment`: a local
 /// `float[4]` written and read at `uniform int` indices.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn idx_float_dyn_dyn() {
     mali_ref::assert_matches("deqp_fsintres_idx_float_dyn_dyn");
 }
@@ -84,7 +105,7 @@ fn idx_float_dyn_dyn() {
 /// `indexing.matrix_subscript.mat4_dynamic_write_static_read_fragment`: the
 /// columns of a local `mat4` written at `uniform int` indices, read at 0..3.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn idx_mat4_dyn_static() {
     mali_ref::assert_matches("deqp_fsintres_idx_mat4_dyn_static");
 }
@@ -93,7 +114,7 @@ fn idx_mat4_dyn_static() {
 /// local `vec2[4]` written at `uniform int` indices, read by a `for` loop of
 /// four iterations.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn idx_vec2_static_loop() {
     mali_ref::assert_matches("deqp_fsintres_idx_vec2_static_loop");
 }
@@ -101,7 +122,7 @@ fn idx_vec2_static_loop() {
 /// `indexing.tmp_array.vec4_dynamic_write_dynamic_read_fragment`: a local
 /// `vec4[4]` written and read at `uniform int` indices.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn idx_vec4_dyn_dyn() {
     mali_ref::assert_matches("deqp_fsintres_idx_vec4_dyn_dyn");
 }
@@ -110,7 +131,7 @@ fn idx_vec4_dyn_dyn() {
 /// local `vec4[4]` written at `uniform int` indices, read by a loop to
 /// `uniform int ui_four` (Mesa unrolls it to the array's four elements).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn idx_vec4_dyn_loop() {
     mali_ref::assert_matches("deqp_fsintres_idx_vec4_dyn_loop");
 }
@@ -119,7 +140,7 @@ fn idx_vec4_dyn_loop() {
 /// varyings and an int global (Mesa folds it: lane x is 1 against 0), so the
 /// colour is `vec4(0, 0, 1, int(e))` of a mediump uniform.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn inter_85() {
     mali_ref::assert_matches("deqp_fsintres_inter_85");
 }
@@ -134,7 +155,7 @@ fn inter_96() {
 /// `random.scalar_conversion.fragment.68`: `float(b)` of an int uniform
 /// sum and `bool(a)` of an int uniform in colour lanes.
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn rnd_sconv68() {
     mali_ref::assert_matches("deqp_fsintres_rnd_sconv68");
 }
@@ -201,5 +222,5 @@ fn references_parse() {
 /// The contract of every `deqp_fsintres_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_fsintres_", LOWERED, DIFFERS);
+    mali_ref::assert_contract("deqp_fsintres_", &[LOWERED, SNIR_LOWERED].concat(), DIFFERS);
 }

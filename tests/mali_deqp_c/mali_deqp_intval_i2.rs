@@ -16,8 +16,8 @@
 //! pair after that reader (`uniform_api.random.3` at its 32nd statement: an
 //! `FABS` read the two-lane `fadd` before it stood, a back-end defect).
 //!
-//! What is measured, cutting each case's `main` after its first k
-//! statements and drawing the cut pair on Mesa's drm-shim
+//! What was measured on the old walks, cutting each case's `main` after its
+//! first k statements and drawing the cut pair on Mesa's drm-shim
 //! (`tools/mali/deqp_ref.sh`, the case's plain fragment shader):
 //!
 //! * `random.3` is byte-equal up to k = 30 and `random.79` up to k = 24.
@@ -36,15 +36,19 @@
 //!   `random.79`'s own fragment shader (825 instructions) is refused at
 //!   the fragment walk's table too.
 //!
-//! So neither whole reference compiles yet: [`rand3_matches`] and
-//! [`rand79_matches`] are ignored, and [`refusals_pinned`] holds each to
-//! the table that refuses it. [`long_chains_compile`] pins what this step
+//! So the old walks compile neither whole reference, and
+//! [`refusals_pinned`] holds each to the table that refuses it. The shader
+//! NIR path (the default build) compiles both: [`rand3_matches`] runs
+//! there, and [`rand79_matches`] stays ignored for its reference's FAU
+//! words (below). [`long_chains_compile`] pins what this step
 //! lifted: cuts of more than 32 factors compile.
 //!
-//! The references were drawn with `--uniform-values` and every struct
-//! member set (redrawn byte-identical on the shim at this commit), so the
-//! FAU words are compared with the members' values
-//! (`mali_ref::differences_members`).
+//! The references were drawn with `--uniform-values`. `random.3`'s has
+//! every struct member set, so its FAU words are compared with the members'
+//! values (`mali_ref::differences_members`). `random.79`'s holds 0 in those
+//! words, and `tests/mali_deqp_nir/mali_deqp_intval_i1.rs` compares it so;
+//! [`rand79_matches`] compares with the values set, so it differs in the
+//! FAU words alone.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c mali_deqp_intval_i2::
@@ -93,7 +97,11 @@ fn assert_matches_members(name: &str) {
 /// `uniform_api.random.3`: 144 factors, Mesa's varying program one block
 /// of 1474 instructions.
 #[test]
-#[ignore = "refused at the vertex node table (nir/types.rs MAX_NODES) and behind it the back end's instruction table and the scheduler's block limit; pinned by refusals_pinned"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
+#[cfg_attr(
+    all(feature = "report-es2", mali_snir),
+    ignore = "a build that reports ES 2.0 compiles the cube look-ups of this vertex shader with other words than the ES 3.0 build's, whose reference this test pins; the ES 3.0 rows pin it"
+)]
 fn rand3_matches() {
     assert_matches_members("deqp_ivtex_rand3");
 }
@@ -101,7 +109,7 @@ fn rand3_matches() {
 /// `uniform_api.random.79`: 69 factors in the vertex shader (860
 /// instructions), the same chain in the fragment shader (825).
 #[test]
-#[ignore = "refused at the vertex node table (nir/types.rs MAX_NODES) and at the fragment walk's table; pinned by refusals_pinned"]
+#[ignore = "the reference's struct-member uniform words are 0 and this test compares them set (the code words are equal; mali_deqp_nir intval_i1 compares it as drawn); the old walks refuse the pair"]
 fn rand79_matches() {
     assert_matches_members("deqp_ivtex_rand79");
 }

@@ -30,6 +30,11 @@
 //! `#[ignore]` and updates the note. `references_parse` checks every file and
 //! the word count of the varying program the note quotes ([`VARYING_WORDS`]).
 //!
+//! What the comments of this module say is refused, ignored or other words
+//! than Mesa's for a [`SNIR_LOWERED`] reference holds on the old walks
+//! (`mali-old-walks`) only. On the default build, the shader NIR path, it is
+//! Mesa's words and its test runs.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c mali_deqp_intvalvs::
 //! ```
@@ -75,15 +80,36 @@ const LOWERED: &[&str] = &[
     "rnd2",
 ];
 
-/// The [`LOWERED`] references whose vertex shader reads a cube: a build
+/// The [`LOWERED`] and [`SNIR_LOWERED`] references whose vertex shader reads
+/// a cube: a build
 /// that reports ES 2.0 reads it as the 2D array of its faces
 /// (`cube_noseam`), other words than the reference's, so their tests are
 /// ignored there, `contract` only checks that they compile, and the ES 3.0
 /// rows pin them.
-const VS_CUBE: &[&str] = &["tex_ais8", "tex_nsa9", "tex_sia6"];
+const VS_CUBE: &[&str] = &["tex_ais8", "tex_nsa9", "tex_sia6", "rnd82"];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
+
+/// Mesa's words on the shader NIR path (the default build) only: the old
+/// walks refuse these pairs or compile them with other words, so their tests
+/// are ignored there.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &["rnd75", "rnd82", "rnd94"];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
+
+/// Drawn with their struct members set (`--uniform-values`) and not in
+/// `mali_ref::STRUCT_VALUES`, so the tests and `contract` say so.
+const MEMBERS_SET: &[&str] = &["rnd75", "rnd94"];
+
+/// [`mali_ref::assert_matches`] of one of [`MEMBERS_SET`].
+fn assert_matches_members(name: &str) {
+    let r = mali_ref::Reference::load(name);
+    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
+    let d = mali_ref::differences_members_but_cap(&r, &pair, true);
+    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
+}
 
 /// The words of each reference's `vs.varying` region (Mesa's varying
 /// program, the one that holds the product of compares).
@@ -205,9 +231,9 @@ fn rnd71() {
 /// `uniform_api.random.75`: `compare_vec3`, two `compare_mat4`, three
 /// `compare_vec4`: products only, more than four (NP).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn rnd75() {
-    mali_ref::assert_matches("deqp_intvalvs_rnd75");
+    assert_matches_members("deqp_intvalvs_rnd75");
 }
 
 /// `uniform_api.random.76`: `compare_bvec2`, `compare_int`, `compare_float`,
@@ -222,7 +248,11 @@ fn rnd76() {
 /// `compare_bool(.., true)`, a cube look-up and `compare_int` (MV). Drawn with
 /// `--zero-uniforms` (a sampler array in a struct).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
+#[cfg_attr(
+    all(feature = "report-es2", mali_snir),
+    ignore = "a build that reports ES 2.0 compiles the cube look-ups of this vertex shader with other words than the ES 3.0 build's, whose reference this test pins; the ES 3.0 rows pin it"
+)]
 fn rnd82() {
     mali_ref::assert_matches("deqp_intvalvs_rnd82");
 }
@@ -237,14 +267,14 @@ fn rnd90() {
 /// `uniform_api.random.94`: `compare_ivec2`, `compare_mat4`, `compare_mat2`
 /// and a `compare_vec4` of a look-up (MV).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
 fn rnd94() {
-    mali_ref::assert_matches("deqp_intvalvs_rnd94");
+    assert_matches_members("deqp_intvalvs_rnd94");
 }
 
 /// `rnd94`'s vertex shader is byte-equal to Mesa's position and varying
-/// programs, their facts and FAU words; its fragment shader is still
-/// refused (the gl_FragColor lane text), so a plain one stands in. The
+/// programs, their facts and FAU words; the old walks refuse its fragment
+/// shader (the gl_FragColor lane text), so a plain one stands in. The
 /// `ivec2`'s `ICMP_OR.u32.eq` stands before the products'
 /// `FCMP_OR.v2f16.lt` that the `LSHIFT_AND.v2i16` reads first
 /// (nir/model_mixed.rs `move_compares16_late`).
@@ -367,14 +397,23 @@ fn references_parse() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// The contract of every `deqp_intvalvs_*` reference (`mali_ref::assert_contract`).
+/// The contract of every `deqp_intvalvs_*` reference
+/// (`mali_ref::assert_contract_with`), [`MEMBERS_SET`] compared with their
+/// struct members set.
 #[test]
 fn contract() {
+    let mut lowered = [LOWERED, SNIR_LOWERED].concat();
+    let mut differs = DIFFERS.to_vec();
     if cfg!(feature = "report-es2") {
-        let lowered: Vec<&str> = LOWERED.iter().copied().filter(|n| !VS_CUBE.contains(n)).collect();
-        let differs: Vec<&str> = DIFFERS.iter().chain(VS_CUBE).copied().collect();
-        mali_ref::assert_contract("deqp_intvalvs_", &lowered, &differs);
-    } else {
-        mali_ref::assert_contract("deqp_intvalvs_", LOWERED, DIFFERS);
+        differs.extend(lowered.iter().copied().filter(|n| VS_CUBE.contains(n)));
+        lowered.retain(|n| !VS_CUBE.contains(n));
     }
+    mali_ref::assert_contract_with("deqp_intvalvs_", &lowered, &differs, |name| {
+        let short = name.strip_prefix("deqp_intvalvs_").unwrap_or(name);
+        if !MEMBERS_SET.contains(&short) {
+            return mali_ref::outcome(name);
+        }
+        let r = mali_ref::Reference::load(name);
+        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members_but_cap(&r, &pair, true))
+    });
 }
