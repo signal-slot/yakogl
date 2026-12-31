@@ -1260,6 +1260,14 @@ fn samplers_in_parameters_and_nested_arrays_are_mesa_s() {
     programs_are_mesa_s("samplers");
 }
 
+/// A mediump product of a vector with an element of a uniform matrix array
+/// (a bone's matrix) or with a uniform structure's matrix, and products of
+/// two precisions one in the other (issue #36712).
+#[test]
+fn products_of_a_matrix_element_are_mesa_s() {
+    programs_are_mesa_s("element_product");
+}
+
 /// A directory of pairs outside the tree (`YAKOGL_V7_SWEEP`) with Mesa's
 /// programs in the form of `tools/mali/testdata/v7/<dir>` (dEQP's own
 /// shaders, say, drawn with tools/mali/texc_refs.py): one line per pair to
