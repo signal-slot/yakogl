@@ -743,7 +743,7 @@ pub const FLOAT_RT_FORMATS: u32 = {
 /// `GL_EXT_color_buffer_float` makes renderable: R16F, RGBA16F (RG16F has no
 /// surface of its own), R32F and the three [`FLOAT_RT_FORMATS`] surfaces?
 /// True on the V3D with the `color-buffer-float` feature alone; the GL core lists the extension only where this
-/// is true (`gl/state.rs`, under the `color-buffer-float` feature).
+/// is true (`COLOR_BUFFER_FLOAT_EXTENSION` in `core/gl_extensions.rs`, under the `color-buffer-float` feature).
 pub const fn color_buffer_float_capable() -> bool {
     const ALL: u32 = (1 << (GLES_SURF_FLOAT_LAST - GLES_SURF_FLOAT_FIRST + 1)) - 1;
     FLOAT_RT_FORMATS & ALL == ALL
