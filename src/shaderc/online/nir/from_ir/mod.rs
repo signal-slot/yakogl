@@ -68,9 +68,8 @@
 //!   declaration's constant initializer is stored at the top
 //!   ([`Tx::initializers`]). Any other operation of constants is GLSL's
 //!   operation, built as any other (`x * -2.0` is `fneg` of the literal).
-//! - GLSL's opt_algebraic makes `min(max(x, 0.0), 1.0)` and `max(min(x,
-//!   1.0), 0.0)` a saturate ([`saturates`]); its other rules on a min of a
-//!   max with constants are refused.
+//! - A tree of mins and maxes with constants: what GLSL drops of it and
+//!   makes a saturate of (minmax.rs).
 //! - Refused: a variable read once for
 //!   several users (a built-in's expansion, which Mesa inlines with a read
 //!   per use), a local stored whole with a constant other than by its
@@ -129,7 +128,7 @@
 //! The files of the translation:
 //!
 //! - mod.rs (this file): [`shader_of`], [`translate`], the state of the
-//!   walk ([`Tx`], [`Val`], [`Chain`], [`Sat`]) and its core: the sources
+//!   walk ([`Tx`], [`Val`], [`Chain`]) and its core: the sources
 //!   and their swizzles ([`Tx::src`], [`Tx::rhs`], [`Tx::value`]), the
 //!   builder's place ([`Tx::at`], [`Tx::mark`]), `load_deref` and
 //!   `store_deref`.
@@ -149,7 +148,9 @@
 //!   [`origins`]), their plan ([`calls`]) and their bodies ([`Tx::call`]).
 //! - glsl_ir.rs: what GLSL IR does before glsl_to_nir and the IR does not
 //!   keep: [`operators`], [`named_locals`], [`grafts`], [`ctors`],
-//!   [`defer_rhs`], [`saturates`].
+//!   [`defer_rhs`].
+//! - minmax.rs: the trees of mins and maxes with constants
+//!   ([`minmax::trees`]).
 //! - matrix.rs: a matrix times a vector ([`mat_vec_chains`],
 //!   [`Tx::mat_vec`]).
 //! - tex.rs: the texture look-ups ([`tex::look_ups`], [`Tx::look_up`]).
@@ -279,6 +280,7 @@ mod mat_ctor;
 mod matrix;
 mod matrix_arg;
 mod matrix_params;
+mod minmax;
 mod precision;
 mod reassoc;
 mod statements;
@@ -296,7 +298,7 @@ pub(super) use call::ONE_OPCODE;
 use call::{calls, origins, Call};
 #[cfg(any(test, feature = "host-test"))]
 pub use cf::HELD as CONTROL_FLOW_HELD;
-use glsl_ir::{ctors, defer_rhs, grafts, named_locals, operators, saturates};
+use glsl_ir::{ctors, defer_rhs, grafts, named_locals, operators};
 pub use int_bool::int_or_bool;
 pub(super) use int_bool::{const_op, constant_value, conversion, is_konst};
 #[cfg(any(test, feature = "host-test"))]
@@ -739,7 +741,7 @@ fn translate_into<'r, 'a>(
     let uses = arena.alloc_filled(n, 0u16).map_err(oom)?;
     let chain = arena.alloc_filled(n, Chain::No).map_err(oom)?;
     let first = arena.alloc_filled(n, InstrId::NONE).map_err(oom)?;
-    let (mut holder, mut nested, mut sat) = (ByValue::new(), ByValue::new(), ByValue::new());
+    let (mut holder, mut nested, mut forms) = (ByValue::new(), ByValue::new(), ByValue::new());
     let locals = arena.alloc_filled(m.locals.len(), VarId::NONE).map_err(oom)?;
     let uniforms = arena.alloc_filled(m.uniforms.len(), VarId::NONE).map_err(oom)?;
     let inputs = arena.alloc_filled(m.inputs.len(), VarId::NONE).map_err(oom)?;
@@ -818,8 +820,7 @@ fn translate_into<'r, 'a>(
     defer_rhs(m, uses, chain, &mut holder, steps, selects, (call_list, looks, ahead), arena)?;
     cf::defer_conds(m, uses, chain, steps, tree, selects)?;
     let tree = cf::lower_jumps(tree, arena)?;
-    saturates(m, uses, chain, call_list, &mut sat, arena)?;
-    int_bool::minmax_trees(m, chain)?;
+    minmax::trees(m, uses, chain, call_list, &mut forms, arena)?;
     statements::assign_values(m, chain)?;
     /* the constant initializers of the source's locals, last declared
      * first ([`Tx::initializers`]), of the source's values: a swap of
@@ -893,7 +894,7 @@ fn translate_into<'r, 'a>(
             chain,
             uses,
             absorbed,
-            sat,
+            forms,
             flat: ByValue::new(),
             first,
             holder,
@@ -1137,16 +1138,6 @@ enum Chain {
 /// [`Tx::nested`] of a read whose right-hand side is made: nested no more.
 const NOT_NESTED: u32 = u32::MAX;
 
-/// A value's part in a saturate GLSL's opt_algebraic makes of a min of a
-/// max ([`saturates`]).
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum Sat {
-    /// The inner `min` or `max`: not made.
-    Inner,
-    /// The outer one: `fsat` of this source (the inner one's operand).
-    Root(Src),
-}
-
 struct Tx<'m, 's, 'r, 'a> {
     m: &'m Module<'a>,
     arena: &'r Arena<'a>,
@@ -1158,8 +1149,8 @@ struct Tx<'m, 's, 'r, 'a> {
     /// The `fneg` of a subtraction and the `frcp` of a division
     /// ([`operators`]): not made, their user reads their operand.
     absorbed: &'a [bool],
-    /// The saturates GLSL makes ([`saturates`]).
-    sat: ByValue<'a, Sat>,
+    /// What GLSL makes of the mins and maxes ([`minmax::trees`]).
+    forms: ByValue<'a, minmax::Forms>,
     /// The `flattening_tmp` of each matrix product ([`Tx::mat_vec`]), and
     /// the `assignment_tmp` of each assignment whose value is read
     /// ([`Tx::assign_tmp`]).
@@ -1286,7 +1277,7 @@ struct Const {
 /// What the last translation of each stage (the vertex shader's, the
 /// fragment shader's) held by value under its walk: the module's values,
 /// the bytes of the tables of an entry each, and of the lists of some
-/// ([`ByValue`]) with the rows of each: [`Tx::sat`], [`Tx::flat`],
+/// ([`ByValue`]) with the rows of each: [`Tx::forms`], [`Tx::flat`],
 /// [`Tx::holder`], [`Tx::nested`]. For the test that bounds the bytes
 /// (tests/mali_snir_arena_values.rs).
 #[cfg(any(test, feature = "host-test"))]
@@ -1350,8 +1341,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             + size_of_val(self.absorbed)
             + size_of_val(&*self.first)
             + size_of_val(self.conds);
-        let some = self.sat.bytes() + self.flat.bytes() + self.holder.bytes() + self.nested.bytes();
-        let rows = [self.sat.rows().len(), self.flat.rows().len(), self.holder.rows().len(), self.nested.rows().len()];
+        let some = self.forms.bytes() + self.flat.bytes() + self.holder.bytes() + self.nested.bytes();
+        let rows =
+            [self.forms.rows().len(), self.flat.rows().len(), self.holder.rows().len(), self.nested.rows().len()];
         let m = self.m;
         let stage = usize::from(m.stage == SHC_STAGE_FRAGMENT);
         let of = [self.vals.len(), each, some, rows[0], rows[1], rows[2], rows[3]];
@@ -1399,7 +1391,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let comps = self.b.sh.def(def).comps;
         let broadcast = width > 1 && (comps == 1 || swz[..width as usize].iter().all(|&l| l == swz[0]));
         if broadcast && !int_bool::is_konst(self.m, s.val) {
-            match self.m.splat_of(s.val) {
+            match self.splat(s.val) {
                 Some(Splat::Scalar) => {}
                 /* a chain's lane read as a scalar operand: its own mov,
                  * then nir_build_alu's broadcast (below) */
@@ -1560,6 +1552,16 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         Ok(nir_builder::swizzle(&mut self.b, s.def, &s.swizzle[..comps as usize])?)
     }
 
+    /// How the source reads `v` in one lane into several, where GLSL's
+    /// passes make it so too (minmax.rs).
+    fn splat(&self, v: ValueId) -> Option<Splat> {
+        match self.forms.get(v.0 as usize) {
+            Some(minmax::Forms::Lane { root: false, .. }) => Some(Splat::Scalar),
+            Some(minmax::Forms::Lane { root: true, .. }) => Some(Splat::Swizzle),
+            _ => self.m.splat_of(v),
+        }
+    }
+
     /// The value of `v` (of def `def`) as the vector of `lanes` the
     /// source wrote: GLSL's `ir_swizzle`, a `mov` placed as
     /// [`Tx::operand_swizzle`] places it. One lane named into several is
@@ -1574,7 +1576,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let comps = self.b.sh.def(def).comps;
         let one = n > 1 && lanes.iter().all(|&l| l == lanes[0]);
         if one && !int_bool::is_konst(self.m, v) {
-            match self.m.splat_of(v) {
+            match self.splat(v) {
                 Some(Splat::Swizzle) => {}
                 Some(Splat::Ctor) => {
                     let x = if comps == 1 { def } else { self.operand_swizzle(v, AluSrc::swz(def, &lanes[..1]), 1)? };

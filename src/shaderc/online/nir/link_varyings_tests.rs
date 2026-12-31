@@ -341,6 +341,12 @@ fn the_pairs_and_the_refusals() {
         ("void main() { if (sin(1.0) < 0.84) gl_FragColor = v; else gl_FragColor = w; }", w_only),
         ("void main() { if (atan(1.0, -1.0) > 2.0) gl_FragColor = v; else gl_FragColor = w; }", v_only),
         ("void main() { if (atan(-1.0, -1.0) > -2.0) gl_FragColor = v; else gl_FragColor = w; }", w_only),
+        /* a max above a min's constant, with another operation between
+         * the two: no tree of do_minmax_prune's */
+        ("void main() { gl_FragColor = w * min(max(v.x, 2.0) * w.y, 1.0); }", both),
+        /* not Mesa's places: a tree whose limits leave -1.0 alone, so GLSL
+         * names neither varying at the link. Both keep a place here */
+        ("uniform vec4 r; void main() { gl_FragColor = max(min(max(v, w), min(r, -1.0)), -1.0); }", both),
         /* an if with nothing in it goes, its condition with it */
         ("void main() { if (v.x > 0.5) {} gl_FragColor = w; }", w_only),
         /* an initializer's read stays (its assignment_tmp is read) */

@@ -210,6 +210,14 @@ fn a_matrix_product_of_a_parameter_is_mesa_s() {
     programs_are_mesa_s("helperproduct");
 }
 
+/// tools/mali/testdata/v7/min_max: mins, maxes and clamps in each other,
+/// which GLSL's `do_minmax_prune` and its saturate rules shorten
+/// (from_ir/minmax.rs).
+#[test]
+fn nested_mins_and_maxes_are_mesa_s() {
+    programs_are_mesa_s("min_max");
+}
+
 /// A constant argument swizzled from past x beside an equal literal of the body or of the
 /// caller (`f(vec4(a, b, c, d).zyx) + vec4(a, b, c, d)`): the parameter's read has the
 /// argument's lanes and the literal its own. Then every kind of reader of a constant argument

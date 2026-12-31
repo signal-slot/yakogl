@@ -83,8 +83,6 @@
 //!   declaration's mark (an assignment): GLSL folds a `const`'s where it
 //!   is read, and the IR does not say the variable is no `const`. A
 //!   global's initializer is marked (statements.rs).
-//! - A tree of int `min` and `max` GLSL's `do_minmax_prune` or
-//!   `do_rebalance_tree` may change ([`minmax_trees`]).
 
 use super::super::glsl_const::K;
 use super::*;
@@ -324,71 +322,6 @@ pub(super) fn conversions_folded(m: &Module<'_>) -> Result<(), PassError> {
         }
     }
     Ok(())
-}
-
-/// The int `min`s and `max`s GLSL's passes would change: a tree of three or
-/// more of one operation is `do_rebalance_tree`'s (opt_rebalance_tree.cpp
-/// :170-188), and one with two constants or more `do_minmax_prune`'s, which
-/// compares the ranges they give the operands (opt_minmax.cpp:356-487; with
-/// one constant no two limits meet). Neither is modelled: such a tree is
-/// refused. A `clamp` in it is its two operations; one alone is
-/// builtins/clamp.rs's.
-pub(super) fn minmax_trees(m: &Module<'_>, chain: &[super::Chain]) -> Result<(), PassError> {
-    /* operations and constants of the tree at `v`; a grafted local's read
-     * is its right-hand side */
-    fn walk(m: &Module<'_>, chain: &[super::Chain], v: ValueId, n: &mut (usize, usize), depth: u32) {
-        if depth > 32 {
-            n.0 += 3;
-            return;
-        }
-        if let Some(super::Chain::GraftRead(st)) = chain.get(v.0 as usize) {
-            if let Some(&Op::StoreLocal { src, .. }) = m.instr(IrInstr(*st)) {
-                return walk(m, chain, src.val, n, depth + 1);
-            }
-        }
-        match m.def(v) {
-            Some(&Op::Alu(a, s)) if int_minmax(a) => {
-                n.0 += 1;
-                walk(m, chain, s[0].val, n, depth + 1);
-                walk(m, chain, s[1].val, n, depth + 1);
-            }
-            Some(Op::ConstI32(_)) => n.1 += 1,
-            _ => {}
-        }
-    }
-    for (i, op) in m.instrs.iter().enumerate() {
-        let Op::Alu(a, s) = *op else { continue };
-        let v = ValueId(i as u32);
-        if !int_minmax(a) || chain.get(i) == Some(&super::Chain::Step) {
-            continue;
-        }
-        /* `abs` and `sign` are no min or max to GLSL; a `clamp`'s own two
-         * operations and bounds are its body's */
-        let name = match m.origin_of(v) {
-            Some(Origin::Builtin { id, .. }) => crate::shaderc::online::builtin_call::builtin_name(id).unwrap_or(""),
-            _ => "",
-        };
-        let args: &[Src] = match (name, m.origin_of(v)) {
-            ("abs" | "sign", _) => continue,
-            ("clamp", Some(Origin::Builtin { args, .. })) => m.origin_args_of(args),
-            _ => &s[..2],
-        };
-        let mut n = (1, 0);
-        for x in args {
-            walk(m, chain, x.val, &mut n, 0);
-        }
-        if n.0 >= 3 || (n.0 == 2 && n.1 >= 2) {
-            return Err(shape(
-                "a tree of int mins and maxes (GLSL's do_minmax_prune or do_rebalance_tree may change it; not modelled)",
-            ));
-        }
-    }
-    Ok(())
-}
-
-/// An int or uint `min` or `max`.
-pub(super) fn int_minmax(a: AluOp) -> bool {
-    matches!(a, AluOp::Imin | AluOp::Imax | AluOp::Umin | AluOp::Umax)
 }
 
 /// The value `v` is the `&&` the front end folds a structure's `==` with

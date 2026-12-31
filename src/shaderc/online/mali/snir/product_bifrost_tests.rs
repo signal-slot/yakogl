@@ -1000,16 +1000,14 @@ fn es3_several_outputs_are_mesa_s() {
     }
 }
 
-/// Trees of int `min` and `max` GLSL's own passes change
-/// (opt_minmax.cpp, opt_rebalance_tree.cpp), which are not modelled, are
-/// refused by name, and the constants C leaves undefined.
+/// A tree of int `min` GLSL's `do_rebalance_tree` turns round is refused by
+/// name, and the constants C leaves undefined.
 #[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 #[test]
 fn es3_integer_shapes_not_modelled_are_refused_by_name() {
     let vs = "#version 300 es\nin vec4 a; out vec4 v; void main() { gl_Position = a; v = a; }";
     for (e, want) in [
-        ("max(min(max(i, 1), u), 3)", "a tree of int mins and maxes"),
-        ("min(min(min(i, u), i >> 1), u + 1)", "a tree of int mins and maxes"),
+        ("min(min(min(i, u), i), u)", "a tree of three or more mins or maxes of one kind"),
         ("clamp(i, 5, 2)", "a max's constant at or above a min's it reaches"),
         ("i + int(1u << 33)", "a constant shift by 32 bits or more"),
     ] {
@@ -1216,6 +1214,19 @@ fn a_half_argument_is_converted_once() {
 #[test]
 fn matrix_elements_in_expressions_are_mesa_s() {
     programs_are_mesa_s("matrix_element");
+}
+
+/// tools/mali/testdata/v7/min_max: mins, maxes and clamps in each other with
+/// constants and uniforms. `limits_*`: a value between two constants keeps
+/// both; `dropped_*`: an operand that changes nothing is dropped; `saturate_*`:
+/// what is left is a saturate, alone or with one limit; `uniform_*`,
+/// `local_*`: a limit that is no constant, a local between the two; `float_*`:
+/// a vector operation left with a float; `ahead_*`: an operation left with one
+/// operand, whose value a later call or `?:` leaves in its own statement
+/// (from_ir/minmax.rs).
+#[test]
+fn nested_mins_and_maxes_are_pruned_as_mesa_prunes_them() {
+    programs_are_mesa_s("min_max");
 }
 
 /// The dEQP-GLES2 programs of a user function whose value is a structure,
