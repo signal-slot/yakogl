@@ -519,6 +519,41 @@ rs_run rsab; rc=$?
 rs_line rsab 'GPU recoveries in 1 entry, 1 in all (e50 1); no reset field, not a measured 0, in 132 entries (0-49, 51-132); every entry run is `verdict=done`'
 expect "a Recovery line alone: counted, the other entries not called 0 resets" $?
 
+echo "== an accepted shortfall is named as one, not as a reset or hang (made-up data)"
+# sf_copy NAME: rs_copy's slices with entry 3 ended early (done_stopped, one case never begun)
+sf_copy() {
+	rs_copy "$1"
+	sed -i 's/board\.sh x2 e03 rc=0 verdict=done resets=0/board.sh x2 e03 rc=0 verdict=done_stopped resets=0/' "$work/$1"/*/README.md
+	python3 - "$work/$1/$(basename "${S[0]}")/results.tsv" <<'PY'
+import sys
+rows = open(sys.argv[1]).read().split('\n')
+for k, l in enumerate(rows):
+    f = l.split('\t')
+    if f[0] == '3':
+        f[2], f[3] = str(int(f[2]) - 1), str(int(f[3]) - 1)
+        rows[k] = '\t'.join(f)
+open(sys.argv[1], 'w').write('\n'.join(rows))
+PY
+}
+printf 'accepted-shortfall\te3\tmade-up-oom\t%s\tmade-up reason\n' "${C1:0:8}" > "$work/causes-sf.tsv"
+printf '# no rows\n' > "$work/causes-nosf.tsv"
+sf_copy sfok
+rs_run sfok --causes "$work/causes-sf.tsv"; rc=$?
+expect "accepted shortfall without a reset: exit 0" "$rc"
+rs_line sfok '0 resets (verdicts other than done: e3 done_stopped, reset count read as 0 in 133 entries); accepted shortfall, not a reset or hang and not counted: e3 (made-up-oom)'
+expect "accepted shortfall without a reset: named with its cause id, no reset or hang counted" $?
+sf_copy sfrec
+sed -i 's/\(e03 rc=0 verdict=done_stopped\) resets=0/\1 resets=1/' "$work"/sfrec/*/README.md
+rs_run sfrec --causes "$work/causes-sf.tsv"; rc=$?
+expect "accepted shortfall with a recovery: exit 1 (merge accepts it with 0 resets only)" "$([ "$rc" = 1 ] && echo 0 || echo 1)"
+rs_line sfrec 'reset verdicts NOT CLEAN, see the problems; 1 resets or hangs counted from the records (1 shortfall entry no README line names (3); entries begun short: 3); reset count read as 0 in 132 entries; GPU recoveries in 1 entry, 1 in all (e3 1); accepted shortfall whose record shows a reset, hang or recovery too: e3 (made-up-oom)'
+expect "accepted shortfall with a recovery: counted as before and named with its cause id" $?
+sf_copy sfno
+rs_run sfno --causes "$work/causes-nosf.tsv"; rc=$?
+expect "shortfall that is not accepted: exit 1" "$([ "$rc" = 1 ] && echo 0 || echo 1)"
+rs_line sfno 'reset verdicts NOT CLEAN, see the problems; 1 resets or hangs counted from the records (1 shortfall entry no README line names (3); entries begun short: 3); reset count read as 0 in 133 entries'
+expect "shortfall that is not accepted: counted, not named as accepted" $?
+
 echo "== a refused X2 jump and a ping-less return (made-up data)"
 rf="$work/refused"; mkdir "$rf"
 for i in 0 1 2; do cp -r "${S[$i]}" "$rf/"; done
