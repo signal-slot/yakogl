@@ -1275,7 +1275,7 @@ fn inner_call(m: &Module<'_>, chain: &[Chain], r: usize) -> usize {
 
 /// The value `v` is a call to a built-in or a look-up: a statement of its
 /// own in ast_to_hir (`<name>_retval`), whatever it is inlined to.
-fn is_built_in(m: &Module<'_>, v: ValueId) -> bool {
+pub(super) fn is_built_in(m: &Module<'_>, v: ValueId) -> bool {
     matches!(m.def(v), Some(Op::Tex { .. } | Op::TexSize { .. }))
         || matches!(m.origin_of(v), Some(Origin::Builtin { .. }))
 }
@@ -1510,8 +1510,7 @@ fn held_by_call<'a>(
 fn argument_statement(
     m: &Module<'_>,
     chain: &[Chain],
-    calls: &[Call],
-    looks: &[super::tex::LookUp],
+    (calls, looks, ahead): (&[Call], &[super::tex::LookUp], &[u32]),
     v: u32,
 ) -> Option<u32> {
     let mut x = v;
@@ -1519,6 +1518,8 @@ fn argument_statement(
      * stands for */
     for _ in 0..chain.len() {
         x = match *chain.get(x as usize)? {
+            /* made at its own place ([`arguments_of_a_later_block`]) */
+            Chain::Arg { .. } if ahead.contains(&x) => return Some(x),
             Chain::Arg { call, k } => {
                 let c = calls.iter().find(|c| c.r == call);
                 let lowerp = c.is_some_and(|c| super::lowerp_args::takes_lowerp(m, c, usize::from(k)));
@@ -1603,7 +1604,7 @@ pub(super) fn defer_rhs<'a>(
     holder: &mut ByValue<'a, (u32, u32)>,
     steps: &[Step],
     selects: &[u32],
-    (calls, looks): (&[Call], &[super::tex::LookUp]),
+    (calls, looks, ahead): (&[Call], &[super::tex::LookUp], &[u32]),
     arena: &Arena<'a>,
 ) -> Result<(), PassError> {
     let nodes = steps;
@@ -1895,7 +1896,7 @@ pub(super) fn defer_rhs<'a>(
          * statement too */
         let Some(place) = holder.get(r).map(|h| h.1).or_else(|| grafted_place(m, uses, chain, r)) else { continue };
         let reader = look_up_reader(m, chain, place >> 2, r).unwrap_or(place >> 2);
-        if let Some(x) = argument_statement(m, chain, calls, looks, reader) {
+        if let Some(x) = argument_statement(m, chain, (calls, looks, ahead), reader) {
             hold(holder, r, (x, place), arena)?;
         }
     }

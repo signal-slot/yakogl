@@ -84,15 +84,23 @@ fn an_index_goes_with_the_right_hand_side_it_is_in() {
 }
 
 /// tools/mali/testdata/v7/graft_crossed: a grafted local that holds a matrix
-/// product (`m * (u[i] + v)`), or a look-up with one in its coordinate, in a
-/// built-in, in an `if`'s condition too.
+/// product (`m * v`, `m * (u[i] + v)`), or a look-up with one in its
+/// coordinate, in a built-in, in an `if`'s condition too, alone and beside a
+/// call whose body has an `if`.
 ///
 /// Revert checks:
 /// - `own` of `defer_rhs` (nir/from_ir/glsl_ir.rs) without `LoadUniformIdx`:
-///   `element_distance_h` is refused.
+///   `element_call_h` is refused.
 /// - `graft_held_products` (glsl_ir.rs) without `look_up_products`:
 ///   the `look_up_times_` pairs are refused; `grafted_place` without its
 ///   look-up's arm: `look_up_condition_m` is; without both `look_up_step_m`.
+/// - `arguments_of_a_later_block` (nir/from_ir/call.rs) that finds nothing:
+///   `look_up_call_h` has other words than Mesa's.
+/// - `Tx::instr` (nir/from_ir/alu.rs) without `ahead`: `opcode_call_h` is
+///   refused.
+/// - `Tx::instr` that places that statement after the previous one, as
+///   `retval_statement` does, and not where the built-in stands: the
+///   `index_choice_` pairs are refused.
 #[test]
 fn a_grafted_local_with_a_product_goes_to_its_built_in_whole() {
     crate::compare_order::programs_are_mesa_s("graft_crossed");

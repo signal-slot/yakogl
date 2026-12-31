@@ -59,6 +59,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if matches!(self.chain[i], Chain::Defer(_) | Chain::DeferVec(_) | Chain::Graft(_)) && self.is_call(v) {
             self.arguments_ahead(v)?;
         }
+        if matches!(self.chain[i], Chain::Arg { .. }) && self.ahead.contains(&v.0) {
+            return self.retval_statement_at(v.0, self.b.cursor);
+        }
         let mark = self.mark(self.b.cursor);
         match self.chain[i] {
             Chain::Graft(_)
@@ -202,7 +205,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     return Ok(());
                 }
                 let call = self.calls.iter().find(|c| c.r == v.0).copied();
-                if call.is_some_and(|c| c.body == builtins::Body::Opcode) {
+                /* a built-in of one opcode that a later block's call takes
+                 * is a statement here (call.rs
+                 * `arguments_of_a_later_block`), and so are its operands */
+                let ahead = call.is_none() && self.ahead.contains(&v.0);
+                if ahead || call.is_some_and(|c| c.body == builtins::Body::Opcode) {
                     self.opcode_operands(&s[..a.arity()])?;
                 } else if let Some(c) = call {
                     let made = self.call(c)?;

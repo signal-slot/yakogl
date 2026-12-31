@@ -813,7 +813,8 @@ fn translate_into<'r, 'a>(
     };
     ctors(m, chain, call_list);
     aggregates::record_ctor_fields(m, chain);
-    defer_rhs(m, uses, chain, &mut holder, steps, selects, (call_list, looks), arena)?;
+    let ahead = call::arguments_of_a_later_block(m, chain, steps, arena)?;
+    defer_rhs(m, uses, chain, &mut holder, steps, selects, (call_list, looks, ahead), arena)?;
     cf::defer_conds(m, uses, chain, steps, tree, selects)?;
     let tree = cf::lower_jumps(tree, arena)?;
     saturates(m, uses, chain, call_list, &mut sat, arena)?;
@@ -912,6 +913,7 @@ fn translate_into<'r, 'a>(
             conds,
             calls: call_list,
             looks,
+            ahead,
             place,
             start,
             block: start,
@@ -1208,6 +1210,9 @@ struct Tx<'m, 's, 'r, 'a> {
     calls: &'a [Call],
     /// The texture look-ups ([`tex::look_ups`]).
     looks: &'a [LookUp],
+    /// The arguments that are statements at their own place
+    /// ([`call::arguments_of_a_later_block`]).
+    ahead: &'a [u32],
     /// The program's varyings ([`Placement::of`]).
     place: Option<Placement<'a>>,
     start: BlockId,
