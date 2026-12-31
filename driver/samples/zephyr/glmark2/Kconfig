@@ -221,9 +221,10 @@ config GLMARK2_FRAME_DUMP
 	bool "Print each scene's last frame as text on the console"
 	help
 	  After a scene's last frame is read back for the picture value, prints
-	  the whole window as "glmark2-fb:" lines (one base64 RGB888 row per
-	  line, with the row number and a crc16, then a crc32 of the frame):
-	  800x600 is about 1.9 MB, minutes of UART. tools/cts/glmark2-fb.py
+	  the whole window as "glmark2-fb:" lines (one RGB888 row per line, in
+	  runs of equal pixels or as it is, whichever is shorter, with the row
+	  number and a crc16, then a crc32 of the frame): 800x600 is 1.9 MB at
+	  most, minutes of UART. tools/cts/glmark2-fb.py
 	  turns the console log into a PNG (driver/docs/glmark2.md, "The frame
 	  dump"). For a picture of one scene (GLMARK2_ARGS names it); off in every
 	  gate and common-set image.
