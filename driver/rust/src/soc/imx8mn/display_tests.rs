@@ -11,11 +11,14 @@
 //! ADV7535 inverts both syncs for a -h -v sink; the CTA-861 extension's
 //! byte 3 is 0x70, whose HDMI vendor block makes it HDMI). The PHYTIMING
 //! words are left out.
+//!
+//! At the end: the C entries of the flip, on an eLCDIF of plain memory.
 use super::*;
-use crate::env::Level;
+use crate::env::{Level, YdEnv};
 use crate::errno::ENODEV;
 use crate::ip::adv7535::{reg, BUS_MAIN};
 use crate::ip::edid::wsd034;
+use crate::ip::elcdif::r as lr;
 use crate::ip::samsung_dsim::{attach_for, programmed_pms};
 use crate::model::TestEnv;
 use crate::soc::imx8mp::regs::mipi_dsi as dr;
@@ -204,4 +207,91 @@ fn the_same_panel_without_its_extension_is_dvi() {
     let adv = Adv::default();
     Bridge::new(&adv).start_nxp(&Config::as_wired(4), &c.mode, &sink_for(&c.mode), c.caps).unwrap();
     assert!(adv.lines.borrow().last().unwrap().1.ends_with(", 4 lanes, dvi"));
+}
+
+mod c_flip {
+    use super::ffi::entry::{yd_imx8mn_display_flip, yd_imx8mn_display_flip_done, yd_imx8mn_display_start_format};
+    use super::*;
+    use core::ffi::c_void;
+    use std::cell::UnsafeCell;
+
+    extern "C" fn wait(_: *mut c_void, _: u32) {}
+    extern "C" fn log(_: *mut c_void, _: u32, _: *const u8, _: usize) {}
+    extern "C" fn i2c_w(_: *mut c_void, _: u32, _: *const u8, _: usize) -> i32 {
+        -ENODEV
+    }
+    extern "C" fn i2c_wr(_: *mut c_void, _: u32, _: *const u8, _: usize, _: *mut u8, _: usize) -> i32 {
+        -ENODEV
+    }
+    extern "C" fn gpio(_: *mut c_void, _: u32, _: u32) -> i32 {
+        -ENODEV
+    }
+
+    const ENV: YdEnv = YdEnv {
+        ctx: core::ptr::null_mut(),
+        busy_wait_us: wait,
+        sleep_ms: wait,
+        log,
+        i2c_write: i2c_w,
+        i2c_write_read: i2c_wr,
+        gpio_set: gpio,
+    };
+
+    /// The eLCDIF's first registers as memory the C entries can reach.
+    struct Lcdif(UnsafeCell<[u32; 64]>);
+
+    impl Lcdif {
+        fn bases(&self) -> Bases {
+            Bases { lcdif: self.0.get() as usize, ..PHYS }
+        }
+        fn all(&self) -> [u32; 64] {
+            // SAFETY: one thread, no reference into the cell is held.
+            unsafe { *self.0.get() }
+        }
+        fn set(&self, off: usize, v: u32) {
+            // SAFETY: as above.
+            unsafe { (*self.0.get())[off / 4] = v }
+        }
+    }
+
+    #[test]
+    fn a_flip_changes_next_buf_alone_and_is_done_when_the_controller_takes_it() {
+        let (l, old, new) = (Lcdif(UnsafeCell::new([0; 64])), 0x6800_0000, 0x6900_0000);
+        l.set(lr::CTRL, lr::ctrl::RUN | lr::ctrl::DOTCLK_MODE);
+        l.set(lr::CUR_BUF, old);
+        l.set(lr::NEXT_BUF, old);
+        let b = l.bases();
+        // SAFETY: the env and bases are live; only the eLCDIF's memory is used.
+        let flip = |fb| unsafe { yd_imx8mn_display_flip(&ENV, &b, fb) };
+        // SAFETY: as above.
+        let done = || unsafe { yd_imx8mn_display_flip_done(&ENV, &b) };
+        assert_eq!(done(), 1, "the start's buffer");
+        let mut want = l.all();
+        assert_eq!(flip(u64::from(new)), 0);
+        want[lr::NEXT_BUF / 4] = new;
+        assert_eq!(l.all(), want, "NEXT_BUF and no other register");
+        assert_eq!(done(), 0);
+        // the frame ends
+        l.set(lr::CUR_BUF, new);
+        assert_eq!(done(), 1);
+        let before = l.all();
+        assert_eq!((flip(1 << 32), flip(0x6800_0001)), (-EINVAL, -EINVAL));
+        l.set(lr::CTRL, 0);
+        assert_eq!((flip(u64::from(old)), done()), (-ENODEV, -ENODEV));
+        assert_eq!(l.all()[1..], before[1..]);
+    }
+
+    #[test]
+    fn null_pointers_and_an_unknown_format_are_refused() {
+        let mut mode = ffi::YdImx8mnMode::default();
+        // SAFETY: null pointers and a bad format return before any access.
+        unsafe {
+            assert_eq!(yd_imx8mn_display_flip(core::ptr::null(), &PHYS, 0), -EINVAL);
+            assert_eq!(yd_imx8mn_display_flip(&ENV, core::ptr::null(), 0), -EINVAL);
+            assert_eq!(yd_imx8mn_display_flip_done(&ENV, core::ptr::null()), -EINVAL);
+            assert_eq!(yd_imx8mn_display_start_format(&ENV, &PHYS, &mut mode, 0, 2), -EINVAL);
+        }
+        assert_eq!(ffi::format_from_c(0), Some(Format::Xrgb8888));
+        assert_eq!(ffi::format_from_c(1), Some(Format::Xbgr8888));
+    }
 }
