@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! A glDrawElements or glDrawArrays that is the one before it over again, in
-//! all but where its indices and arrays lie, how many vertices it has and
-//! what its uniforms hold: the usual draw of a scene of many objects. The
-//! draw's state is compared with the last draw's, and one that is the same
-//! goes to the back end as "the last draw again" ([`super::super::hooks::repeat_draw`]) without being built.
-//! Building each anew walks through more code than the Cortex-A53's
-//! instruction cache holds, so nearly every line of it misses (issue
-//! #33058). Mesa has a dirty bit for each state instead, which every setter
-//! sets; here no setter knows about this, so none can forget it.
+//! all but where its indices and arrays lie, how many vertices it has, what
+//! it samples and what its uniforms hold: the usual draw of a scene of many
+//! objects. The draw's state is compared with the last draw's, and one that
+//! is the same goes to the back end as "the last draw again"
+//! ([`super::super::hooks::repeat_draw`]) without being built. Building each
+//! anew walks through more code than the Cortex-A53's instruction cache
+//! holds, so nearly every line of it misses (issue #33058). Mesa has a dirty
+//! bit for each state instead, which every setter sets; here no setter knows
+//! about this, so none can forget it.
 //!
 //! What makes two draws the same:
 //!
@@ -29,8 +30,10 @@
 //! from a table beside it has to be covered by hand, as these are: the
 //! window's draw buffer and depth storage move the target stamp; the
 //! occlusion query, transform feedback and pending and parked clears are
-//! asked by [`draw`]; samplers and uniform block bindings are read only by
-//! programs with them, whose draws are not kept.
+//! asked by [`draw`]; textures and sampler objects, which another context of
+//! the share group may change too, are read again at every draw
+//! ([`textures`]); uniform block bindings are read only by programs with
+//! them, whose draws are not kept.
 //!
 //! What may be another value in the same draw, each condition under which
 //! the long way (`draw_elements`, `build_common`, the back end's `record_in`
@@ -52,8 +55,19 @@
 //! | primitive: triangles, strip or fan | both faces culled, the same for the three | [`alike`] |
 //! | indices: values | the smallest and the largest are known | [`in_place_index_bounds`] |
 //! | | the vertices between them, or `count`, have room | the back end, which answers no |
+//! | textures: units, storage, levels, filters, sampler object | what each sampler reads, black if incomplete; a parked frame that drew it is submitted | [`bind_sampler`] |
+//! | | a depth texture, whose depth may lie elsewhere | none is taken ([`holds_depth`]) |
+//! | | read in place: no copy of rows or slices | the back end (`read_in_place`) |
+//! | | the shader compiled for the filters (\*) | [`keep`]: no draw of such a program is kept |
+//! | | its size, when the shader asks for it | the back end keeps no job of such a program |
 //! | uniforms: values | none on this back end: no variant, no cull | |
 //! | vertices: values | none: the CPU does not read them | |
+//!
+//! (\*) In an ES 2.0 build a program that looks a texture up at a level that
+//! is no constant has another shader for some filters: where the filter
+//! changes between magnified and minified depends on them (GL_LINEAR with
+//! GL_NEAREST_MIPMAP_*, [`draw_lod_key`]). A repeat names the last
+//! draw's shader, so it would draw with the one for the filters before.
 //!
 //! A draw that this does not take, for whatever reason, an error included,
 //! is built as ever.
@@ -62,6 +76,7 @@
 //! else since, or whose frame ended, answers no.
 
 use super::*;
+use crate::gl::hooks::Other;
 
 /// Fields compared as the bytes that a descriptor would hold: a float by its
 /// bits, so that -0.0 is not 0.0 and a NaN is itself.
@@ -191,11 +206,13 @@ draw_state! {
         default_surface_owned,
         default_y_up,
     }
-    "read through a sampler, a uniform block or a disabled array: no draw of a program with one is kept" {
+    "read by every draw of a program with samplers ([`textures`])" {
         bound_texture_2d,
         bound_texture_cube,
         bound_texture_2d_array,
         bound_texture_3d,
+    }
+    "read through a uniform block or a disabled array: no draw of a program with one is kept" {
         bound_uniform_buffer,
         current_attrib,
         current_attrib_type,
@@ -342,12 +359,17 @@ pub(super) fn draw(
     d.prim = prim;
     let vertices = if type_ == NO_INDICES { (at as u32, count as u32) } else { (0, 1) };
     let ready = arrays(c, d, &l.inputs[..usize::from(l.n)], vertices)
-        .filter(|_| type_ == NO_INDICES || indices(c, d, count, type_, at).is_some());
+        .filter(|_| type_ == NO_INDICES || indices(c, d, count, type_, at).is_some())
+        .and_then(|arrays| Some(Other { arrays, textures: textures(c, d)? }));
     d.index_count = count as u32;
-    let drawn = ready.is_some_and(|moved| repeat(d, moved));
+    let drawn = ready.is_some_and(|other| repeat(d, other));
     if drawn {
         (l.kept, l.in_vain, l.prim) = (true, 0, prim);
         l.repeated = l.repeated.wrapping_add(1);
+        let black = |binds: &[GlesTextureBind], n: u8| binds.iter().take(usize::from(n)).any(|t| t.incomplete != 0);
+        if black(&d.textures, d.num_textures) || black(&d.vs_textures, d.num_vs_textures) {
+            context::count_saturating(&INCOMPLETE_TEXTURE_DRAWS);
+        }
     }
     drawn
 }
@@ -399,10 +421,59 @@ fn indices(c: &GlContext, d: &mut GlesDraw, count: GLsizei, type_: GLenum, off: 
     Some(())
 }
 
+/// `d`, the last draw, with what its program's samplers read now: whether the
+/// vertex and the fragment stage sample anything else than they did. None as
+/// [`arrays`].
+#[inline(always)]
+fn textures(c: &GlContext, d: &mut GlesDraw) -> Option<[bool; 2]> {
+    let p = c.program_ref(c.cur_program)?;
+    if !p.has_samplers {
+        return Some([false; 2]);
+    }
+    let vertex = stage_textures(c, d, &p.rvs, &p.vs_sampler_unit, true)?;
+    Some([vertex, stage_textures(c, d, &p.rfs, &p.fs_sampler_unit, false)?])
+}
+
+/// [`textures`] of one stage, in the order of `build_common`.
+fn stage_textures(
+    c: &GlContext,
+    d: &mut GlesDraw,
+    sh: &ShcShader,
+    units: &[u8; CAP_SAMPLERS],
+    vertex: bool,
+) -> Option<bool> {
+    let binds =
+        |d: &GlesDraw, k: usize| if vertex { d.vs_textures.get(k).copied() } else { d.textures.get(k).copied() };
+    let n = if vertex { core::mem::take(&mut d.num_vs_textures) } else { core::mem::take(&mut d.num_textures) };
+    let (mut changed, mut k) = (false, 0);
+    for (binding, gl_type) in sh.sampler_bindings() {
+        let unit = usize::from(*units.get(usize::from(binding))?);
+        let was = binds(d, k);
+        /* one with no texels has no binding, in the last draw as in this */
+        let Some(b) = bind_sampler(c, d, sh, vertex, (binding, gl_type), unit, |_| 0) else { continue };
+        if holds_depth(c, b.ti) {
+            return None;
+        }
+        changed |= was != binds(d, k);
+        k += 1;
+    }
+    Some(changed || k != usize::from(n))
+}
+
+/// Texture slot `ti` is a depth texture: what a draw samples of it is asked
+/// of the frames that drew into it (`resolve_sampled_depth`), at every draw.
+fn holds_depth(c: &GlContext, ti: usize) -> bool {
+    let t = context::objects(c.group).textures.get(ti);
+    t.is_none_or(|t| matches!(t.format, GL_DEPTH_COMPONENT | GL_DEPTH_STENCIL))
+}
+
 /// `d`, a draw of `prim` and `type_` (as [`draw`]'s) that it did not take, is
-/// recorded: the next one may repeat it, if it reads its indices and arrays where they
-/// lie and nothing that the next one would have to be asked about.
-pub(super) fn keep(c: &GlContext, d: &GlesDraw, prim: GlesPrim, type_: GLenum) {
+/// recorded: the next one may repeat it, if it reads its indices, arrays and
+/// textures where they lie and nothing that the next one would have to be
+/// asked about. `lod_sense` is the program's ([`ProgGpu::lod_sense`]): with
+/// any, which shader a draw has depends on what its samplers read
+/// ([`draw_lod_key`]).
+pub(super) fn keep(c: &GlContext, d: &GlesDraw, prim: GlesPrim, type_: GLenum, lod_sense: [u64; 2]) {
     // SAFETY: as in `forget`.
     let l = unsafe { LAST.get() };
     if l.in_vain >= IN_VAIN {
@@ -425,14 +496,19 @@ pub(super) fn keep(c: &GlContext, d: &GlesDraw, prim: GlesPrim, type_: GLenum) {
         || !d.depth_texels.is_null()
         || (d.instance_count, d.instance_id) != (1, 0)
         || tf::capturing(c)
-        || (d.num_textures, d.num_vs_textures, d.num_vs_ubos, d.num_fs_ubos) != (0, 0, 0, 0)
+        || (d.num_vs_ubos, d.num_fs_ubos) != (0, 0)
+        || lod_sense != [0; 2]
         || n > INPUTS
     {
         return;
     }
     let Some(p) = c.program_ref(c.cur_program) else { return };
+    let reads_depth = |binds: &[GlesTextureBind], n: u8| binds.iter().take(usize::from(n)).any(|t| t.depth_id != 0);
+    if reads_depth(&d.vs_textures, d.num_vs_textures) || reads_depth(&d.textures, d.num_textures) {
+        return;
+    }
     /* also those this draw had no use for */
-    if p.has_samplers || crate::gl::program::program_blocks(c.group, c.cur_program).count != 0 {
+    if crate::gl::program::program_blocks(c.group, c.cur_program).count != 0 {
         return;
     }
     let mut k = 0;

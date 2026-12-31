@@ -110,14 +110,25 @@ pub struct BackendHooks {
 
 /// The answer to [`repeat_draw`]: record the draw handed over last once
 /// more, which is `d` with other indices (`index_count`, `index_buf_gpu`,
-/// `index_min`, `index_max`), other values of its uniforms, and, when the
-/// second argument says so, arrays elsewhere (`offset`, `buffer_gpu`,
-/// `buffer_bytes`). `d` is the very record of that draw: the back end knows
-/// it by its address. False, with nothing recorded: the last draw was
-/// another, its frame has ended, or it is none to repeat; the draw then
-/// comes the usual way.
+/// `index_min`, `index_max`), other values of its uniforms, and what
+/// [`Other`] says: arrays elsewhere (`offset`, `buffer_gpu`,
+/// `buffer_bytes`), other bindings of a stage's textures. `d` is the very
+/// record of that draw: the back end knows it by its address. False, with
+/// nothing recorded: the last draw was another, its frame has ended, or it
+/// is none to repeat; the draw then comes the usual way.
 #[cfg(feature = "gpu-mali")]
-pub type RepeatDraw = fn(d: &crate::backend::GlesDraw, arrays_moved: bool) -> bool;
+pub type RepeatDraw = fn(d: &crate::backend::GlesDraw, other: Other) -> bool;
+
+/// What a repeated draw has of its own beside its indices or vertices and
+/// its uniforms.
+#[cfg(feature = "gpu-mali")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Other {
+    /// Where its arrays lie.
+    pub arrays: bool,
+    /// What the vertex and the fragment stage sample.
+    pub textures: [bool; 2],
+}
 
 /// What the GL core asks a back end that can set an open frame aside at
 /// `eglMakeCurrent` and submit it when something depends on it

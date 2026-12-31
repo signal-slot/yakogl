@@ -18,7 +18,7 @@ use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 use yakogl::gl::buffer::*;
 use yakogl::gl::consts::*;
-use yakogl::gl::draw::{draw_repeats, glDrawArrays, glDrawElements, DRAW_STATE};
+use yakogl::gl::draw::{draw_repeats, glDrawArrays, glDrawElements, incomplete_texture_draws, DRAW_STATE};
 use yakogl::gl::egl::*;
 use yakogl::gl::egl_consts::*;
 use yakogl::gl::framebuffer::*;
@@ -107,7 +107,8 @@ const TYPES_ES3: &[(&str, &str, Set)] = &[
 /// The bytes of every buffer, as a line a page that is not zero.
 fn memory() -> String {
     mock_g31::with(|m| {
-        let mut out = format!("{} kicks\n", m.kicks.len());
+        let mut out =
+            format!("{} kicks, {} draws of an incomplete texture\n", m.kicks.len(), incomplete_texture_draws());
         for (gpu, bytes, _) in &m.bufs {
             for (k, page) in bytes.chunks(4096).enumerate() {
                 let words = page.as_chunks::<8>().0.iter().map(|w| u64::from_le_bytes(*w));
@@ -314,15 +315,16 @@ fn numbers(first: f32) -> Vec<f32> {
 
 const INDICES: [u16; 24] = [0, 1, 2, 2, 1, 3, 4, 5, 6, 6, 5, 7, 9, 8, 7, 1, 2, 3, 0, 1, 2, 3, 4, 5];
 
-/// A context, not yet current, and its surface.
-unsafe fn context(version: i32) -> (*mut c_void, *mut c_void) {
+/// A context, not yet current, of `share`'s group unless that is null, and
+/// its surface.
+unsafe fn context(version: i32, share: *mut c_void) -> (*mut c_void, *mut c_void) {
     let dpy = eglGetDisplay(null_mut());
     assert_eq!(eglInitialize(dpy, null_mut(), null_mut()), 1);
     let attribs = [EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT, EGL_NONE];
     let (mut cfg, mut n) = (null_mut(), 0);
     assert!(eglChooseConfig(dpy, attribs.as_ptr(), &mut cfg, 1, &mut n) == 1 && n == 1);
     let surf = eglCreatePbufferSurface(dpy, cfg, [EGL_WIDTH, 64, EGL_HEIGHT, 64, EGL_NONE].as_ptr());
-    let ctx = eglCreateContext(dpy, cfg, null_mut(), [EGL_CONTEXT_CLIENT_VERSION, version, EGL_NONE].as_ptr());
+    let ctx = eglCreateContext(dpy, cfg, share, [EGL_CONTEXT_CLIENT_VERSION, version, EGL_NONE].as_ptr());
     (ctx, surf)
 }
 
@@ -1120,51 +1122,307 @@ unsafe fn image(size: i32, first: u8) {
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA as i32, size, size, 0, GL_RGBA, GL_UNSIGNED_BYTE, at);
 }
 
-/// What a draw samples: no draw of a program with a sampler is repeated.
-unsafe fn texture_steps(r: &mut Run, [p, ..]: [u32; 4]) {
+/// The level a vertex shader reads is an attribute's.
+const VS_LEVEL: &str = "attribute vec4 p;\nattribute vec4 a;\nuniform vec4 off;\nuniform float scale[2];\n\
+    uniform sampler2D m;\nvarying vec4 v;\nvoid main() { gl_Position = p * scale[1] + off; \
+    v = a + texture2DLod(m, p.xy, a.x); }\n";
+/// Two samplers in the fragment stage and one in the vertex stage.
+const VS_LOOK_UP: &str = "attribute vec4 p;\nattribute vec4 a;\nuniform vec4 off;\nuniform float scale[2];\n\
+                          uniform sampler2D m;\nvarying vec4 v;\n\
+                          void main() { gl_Position = p * scale[1] + off + texture2D(m, a.xy); v = a; }\n";
+const FS_TEXTURES: &str = "precision highp float;\nvarying vec4 v;\nuniform vec4 tint;\nuniform sampler2D t;\n\
+                           uniform sampler2D u;\n\
+                           void main() { gl_FragColor = texture2D(t, v.xy) * tint + texture2D(u, v.zw); }\n";
+const FS_CUBE: &str = "precision highp float;\nvarying vec4 v;\nuniform vec4 tint;\nuniform samplerCube t;\n\
+                       void main() { gl_FragColor = textureCube(t, v.xyz) * tint; }\n";
+
+unsafe fn sampler(p: u32, name: &std::ffi::CStr, unit: i32) {
+    glUniform1i(glGetUniformLocation(p, name.as_ptr()), unit);
+}
+
+/// A texture whose image has no texel, which makes it incomplete.
+unsafe fn image_of_no_texel() -> u32 {
+    let mut t = 0;
+    glGenTextures(1, &mut t);
+    glBindTexture(GL_TEXTURE_2D, t);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA as i32, 0, 0, 0, GL_RGBA, GL_UNSIGNED_BYTE, null());
+    t
+}
+
+/// What a draw samples.
+unsafe fn texture_steps(r: &mut Run, [p, vbo, ibo, fbo]: [u32; 4]) {
     let q = program(VS, FS_TEXTURE);
     let other = texture(90);
     let t = texture(1);
-    r.step("a texture", Always, || ());
-    r.step("glTexSubImage2D", Always, || {
+    r.step("a texture", Repeated, || ());
+    /* draws that leave nothing, with a texture, without one and with an
+     * incomplete one, and the three in turn */
+    let empty = image_of_no_texel();
+    for bound in [t, 0, empty] {
+        glBindTexture(GL_TEXTURE_2D, bound);
+        gone_steps(r, [q, vbo, ibo, fbo]);
+        for then in [t, 0, empty].into_iter().filter(|then| *then != bound) {
+            let set = || {
+                glViewport(64, 64, 8, 8);
+                glBindTexture(GL_TEXTURE_2D, then);
+            };
+            let plain = r.plain;
+            r.gone(&[], &format!("no pixel and texture {then} after {bound}"), [Always, Built], set, plain, || {
+                glViewport(0, 0, 64, 64);
+            });
+            glBindTexture(GL_TEXTURE_2D, bound);
+        }
+    }
+    glBindTexture(GL_TEXTURE_2D, t);
+    r.step("a uniform beside a texture", Repeated, || uniforms(q, 3.0));
+    r.write("glTexSubImage2D", || {
         glTexSubImage2D(GL_TEXTURE_2D, 0, 1, 1, 1, 2, GL_RGBA, GL_UNSIGNED_BYTE, [7u8; 8].as_ptr().cast());
     });
-    r.step("glTexImage2D of the same size", Always, || image(4, 50));
-    r.step("glTexImage2D of another size", Always, || image(8, 60));
-    r.step("glGenerateMipmap", Always, || glGenerateMipmap(GL_TEXTURE_2D));
+    r.write("glTexImage2D of the same size", || image(4, 50));
+    r.write("glTexImage2D of another size", || image(8, 60));
+    r.write("glGenerateMipmap", || glGenerateMipmap(GL_TEXTURE_2D));
+    for k in 0..2 {
+        /* a texture that only a repeated draw of the kick reads; its image
+         * is given before, as a new one may be the target's */
+        let own = [33, 43, 53, 63].map(|texels| texture(texels + k));
+        glBindTexture(GL_TEXTURE_2D, t);
+        let bind = |t: u32| glBindTexture(GL_TEXTURE_2D, t);
+        r.write_after(
+            &format!("glTexSubImage2D on the texture of a repeated draw, {k}"),
+            || bind(own[0]),
+            || glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 2, GL_RGBA, GL_UNSIGNED_BYTE, [8u8; 8].as_ptr().cast()),
+        );
+        r.write_after(
+            &format!("glTexImage2D on the texture of a repeated draw, {k}"),
+            || bind(own[1]),
+            || image(4, 71 + k),
+        );
+        r.write_after(
+            &format!("glGenerateMipmap on the texture of a repeated draw, {k}"),
+            || bind(own[2]),
+            || glGenerateMipmap(GL_TEXTURE_2D),
+        );
+        r.write_after(
+            &format!("glDeleteTextures and its name again, {k}"),
+            || bind(own[3]),
+            || {
+                glDeleteTextures(1, &own[3]);
+                assert_eq!(texture(99 + k), own[3]);
+            },
+        );
+    }
+    glBindTexture(GL_TEXTURE_2D, t);
     for (name, value) in [
         (GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR),
+        (GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_NEAREST),
+        (GL_TEXTURE_MIN_FILTER, GL_LINEAR),
         (GL_TEXTURE_MAG_FILTER, GL_NEAREST),
         (GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE),
         (GL_TEXTURE_WRAP_T, GL_MIRRORED_REPEAT),
     ] {
-        r.step(&format!("glTexParameteri {name:#x}"), Always, || {
+        r.step(&format!("glTexParameteri {name:#x} {value:#x}"), Repeated, || {
             glTexParameteri(GL_TEXTURE_2D, name, value as i32);
         });
     }
-    r.step("another texture bound", Always, || glBindTexture(GL_TEXTURE_2D, other));
-    r.step("the sampler on another unit", Always, || {
-        glActiveTexture(GL_TEXTURE1);
+    r.step("another texture bound", Repeated, || glBindTexture(GL_TEXTURE_2D, other));
+    glBindTexture(GL_TEXTURE_2D, t);
+    let plain = r.plain;
+    r.step("another texture for one draw, then the first again", Repeated, || {
+        glBindTexture(GL_TEXTURE_2D, other);
+        plain();
         glBindTexture(GL_TEXTURE_2D, t);
-        glActiveTexture(GL_TEXTURE0);
-        glUniform1i(glGetUniformLocation(q, c"t".as_ptr()), 1);
     });
-    r.step("a texture's name again", Always, || {
-        glDeleteTextures(1, &t);
+    glBindTexture(GL_TEXTURE_2D, other);
+    r.step("another texture and arrays elsewhere", Repeated, || {
+        glBindTexture(GL_TEXTURE_2D, t);
+        arrays(32);
+    });
+    arrays(0);
+    r.step("the sampler on another unit", Repeated, || {
         glActiveTexture(GL_TEXTURE1);
-        assert_eq!(texture(30), t);
+        glBindTexture(GL_TEXTURE_2D, other);
         glActiveTexture(GL_TEXTURE0);
+        sampler(q, c"t", 1);
     });
+    r.step("a texture on the unit no sampler reads", Repeated, || glBindTexture(GL_TEXTURE_2D, other));
+    glBindTexture(GL_TEXTURE_2D, t);
+    sampler(q, c"t", 0);
+    r.step("no texture", Repeated, || glBindTexture(GL_TEXTURE_2D, 0));
+    let mut empty = 0;
+    glGenTextures(1, &mut empty);
+    r.step("a texture with no image", Repeated, || glBindTexture(GL_TEXTURE_2D, empty));
+    r.step("a texture after none", Repeated, || glBindTexture(GL_TEXTURE_2D, t));
+    r.step("an incomplete texture", Repeated, || {
+        glBindTexture(GL_TEXTURE_2D, other);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR as i32);
+    });
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST as i32);
+    for (k, format) in [GL_ALPHA, GL_LUMINANCE, GL_LUMINANCE_ALPHA, GL_RGB].into_iter().enumerate() {
+        let mut one = 0;
+        glGenTextures(1, &mut one);
+        let old = [t, other][k % 2];
+        glBindTexture(GL_TEXTURE_2D, one);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST as i32);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE as i32);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE as i32);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        let texels = [k as u8 + 5; 5 * 3 * 4];
+        glTexImage2D(GL_TEXTURE_2D, 0, format as i32, 5, 3, 0, format, GL_UNSIGNED_BYTE, texels.as_ptr().cast());
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glBindTexture(GL_TEXTURE_2D, old);
+        r.step(&format!("a texture of format {format:#x}"), Repeated, || glBindTexture(GL_TEXTURE_2D, one));
+        r.step(&format!("a texture after one of format {format:#x}"), Repeated, || glBindTexture(GL_TEXTURE_2D, old));
+    }
+    glBindTexture(GL_TEXTURE_2D, t);
     #[cfg(not(feature = "report-es2"))]
     {
         use yakogl::gl::es3::{glBindSampler, glGenSamplers, glSamplerParameteri};
         let mut o = 0;
         glGenSamplers(1, &mut o);
-        r.step("a sampler object", Always, || glBindSampler(1, o));
-        r.step("glSamplerParameteri", Always, || {
+        r.step("a sampler object with a mipmap filter", Repeated, || glBindSampler(0, o));
+        glBindSampler(0, 0);
+        /* one level, which that filter makes incomplete */
+        glBindTexture(GL_TEXTURE_2D, other);
+        r.step("a sampler object", Repeated, || glBindSampler(0, o));
+        r.step("its filter, for a texture of one level", Repeated, || {
             glSamplerParameteri(o, GL_TEXTURE_MIN_FILTER, GL_NEAREST as i32);
         });
-        glBindSampler(1, 0);
+        r.step("glSamplerParameteri", Repeated, || {
+            glSamplerParameteri(o, GL_TEXTURE_WRAP_S, GL_MIRRORED_REPEAT as i32);
+        });
+        r.step("no sampler object", Repeated, || glBindSampler(0, 0));
+        glBindTexture(GL_TEXTURE_2D, t);
+        for (name, value) in [
+            (GL_TEXTURE_SWIZZLE_R, GL_BLUE),
+            (GL_TEXTURE_BASE_LEVEL, 0),
+            (GL_TEXTURE_MAX_LEVEL, 0),
+            (GL_TEXTURE_MIN_LOD, 1),
+            (GL_TEXTURE_MAX_LOD, 2),
+        ] {
+            r.step(&format!("glTexParameteri {name:#x}"), Repeated, || {
+                glTexParameteri(GL_TEXTURE_2D, name, value as i32);
+            });
+        }
+        r.step("a depth texture", Always, || {
+            let mut one = 0;
+            glGenTextures(1, &mut one);
+            glBindTexture(GL_TEXTURE_2D, one);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST as i32);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST as i32);
+            let (format, kind) = (GL_DEPTH_COMPONENT, GL_UNSIGNED_INT);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24 as i32, 4, 4, 0, format, kind, null());
+        });
+        glBindTexture(GL_TEXTURE_2D, t);
+    }
+    /* a texture some frame drew into, then as the source */
+    let fbo = framebuffer();
+    let layer = texture(0);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, layer, 0);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, 0);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glBindTexture(GL_TEXTURE_2D, t);
+    let draw_into = |target: u32| {
+        glBindFramebuffer(GL_FRAMEBUFFER, target);
+        glClearColor(0.5, 0.25, 0.0, 1.0);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glUseProgram(p);
+        sequence();
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glUseProgram(q);
+    };
+    draw_into(fbo);
+    r.step("a texture that was drawn into", Repeated, || glBindTexture(GL_TEXTURE_2D, layer));
+    r.step("the texture drawn into between two draws", Built, || draw_into(fbo));
+    r.step("a texture that is the target", Built, || {
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glBindTexture(GL_TEXTURE_2D, layer);
+    });
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glDeleteFramebuffers(1, &fbo);
+    glBindTexture(GL_TEXTURE_2D, t);
+
+    let two = program(VS_LOOK_UP, FS_TEXTURES);
+    for (unit, name, texels) in [(0, c"m", 14), (1, c"t", 24), (2, c"u", 34)] {
+        glActiveTexture(GL_TEXTURE0 + unit);
+        texture(texels);
+        sampler(two, name, unit as i32);
+    }
+    r.step("three samplers", Repeated, || ());
+    for (unit, name) in [(0, "the vertex stage's"), (1, "the first of two"), (2, "the second of two")] {
+        glActiveTexture(GL_TEXTURE0 + unit);
+        let mut was = 0;
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &mut was);
+        let next = texture(44 + unit as u8);
+        glBindTexture(GL_TEXTURE_2D, was as u32);
+        r.step(&format!("{name} texture"), Repeated, || glBindTexture(GL_TEXTURE_2D, next));
+        r.step(&format!("none for {name}"), Repeated, || glBindTexture(GL_TEXTURE_2D, 0));
+        r.step(&format!("{name} texture after none"), Repeated, || glBindTexture(GL_TEXTURE_2D, next));
+    }
+    r.step("two samplers of one texture", Repeated, || sampler(two, c"t", 2));
+    r.step("the units exchanged", Repeated, || {
+        sampler(two, c"t", 0);
+        sampler(two, c"m", 1);
+    });
+    glActiveTexture(GL_TEXTURE0);
+
+    /* a look-up at a level that is not constant: an ES 2.0 build has another
+     * shader for a texture magnified with GL_LINEAR and minified with
+     * GL_NEAREST_MIPMAP_* (`draw_lod_key`) */
+    let level = program(VS_LEVEL, FS);
+    texture(14);
+    glGenerateMipmap(GL_TEXTURE_2D);
+    sampler(level, c"m", 0);
+    let then = if cfg!(feature = "report-es2") { Always } else { Repeated };
+    for (min, mag) in [(GL_NEAREST_MIPMAP_NEAREST, GL_LINEAR), (GL_NEAREST_MIPMAP_NEAREST, GL_NEAREST)] {
+        r.step(&format!("a level's filters {min:#x} {mag:#x}"), then, || {
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, min as i32);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, mag as i32);
+        });
+    }
+
+    let cube = program(VS, FS_CUBE);
+    let cubes = [20u8, 120].map(|first| {
+        let mut c = 0;
+        glGenTextures(1, &mut c);
+        glBindTexture(GL_TEXTURE_CUBE_MAP, c);
+        for face in 0..6 {
+            let texels = [first + face as u8; 4 * 4 * 4];
+            let face = GL_TEXTURE_CUBE_MAP_POSITIVE_X + face;
+            glTexImage2D(face, 0, GL_RGBA as i32, 4, 4, 0, GL_RGBA, GL_UNSIGNED_BYTE, texels.as_ptr().cast());
+        }
+        glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_NEAREST as i32);
+        c
+    });
+    sampler(cube, c"t", 0);
+    r.step("another cube map", Repeated, || glBindTexture(GL_TEXTURE_CUBE_MAP, cubes[0]));
+    r.step("no cube map", Repeated, || glBindTexture(GL_TEXTURE_CUBE_MAP, 0));
+    r.step("a cube map after none", Repeated, || glBindTexture(GL_TEXTURE_CUBE_MAP, cubes[1]));
+    #[cfg(not(feature = "report-es2"))]
+    for (name, target, kind) in
+        [("2D array", GL_TEXTURE_2D_ARRAY, "sampler2DArray"), ("3D", GL_TEXTURE_3D, "sampler3D")]
+    {
+        let vs = format!("#version 300 es\n{}", VS.replace("attribute", "in").replace("varying", "out"));
+        let fs = format!(
+            "#version 300 es\nprecision highp float;\nprecision highp {kind};\nin vec4 v;\nuniform vec4 tint;\n\
+             uniform {kind} t;\nout vec4 c;\nvoid main() {{ c = texture(t, v.xyz) * tint; }}\n"
+        );
+        program(&vs, &fs);
+        let [first, _] = [5u8, 77].map(|first| {
+            let mut c = 0;
+            glGenTextures(1, &mut c);
+            glBindTexture(target, c);
+            let texels = [first; 4 * 4 * 4 * 3];
+            glTexImage3D(target, 0, GL_RGBA8 as i32, 4, 4, 3, 0, GL_RGBA, GL_UNSIGNED_BYTE, texels.as_ptr().cast());
+            glTexParameteri(target, GL_TEXTURE_MIN_FILTER, GL_NEAREST as i32);
+            c
+        });
+        /* the slices of a 3D texture are copied for every draw */
+        let then = if target == GL_TEXTURE_3D { Always } else { Repeated };
+        r.step(&format!("another {name} texture"), then, || glBindTexture(target, first));
+        let none = if target == GL_TEXTURE_3D { Built } else { Repeated };
+        r.step(&format!("no {name} texture"), none, || glBindTexture(target, 0));
+        r.step(&format!("a {name} texture after none"), then, || glBindTexture(target, first));
     }
     /* the textures say nothing of a program that samples none; what it draws
      * into may be one */
@@ -1654,11 +1912,166 @@ unsafe fn long_sequence(r: &mut Run, [p, ..]: [u32; 4]) {
     writeln!(r.out, "== long frames in turn: error {:#x}\n{}", glGetError(), memory()).unwrap();
 }
 
+/// What a context's draws read, changed or deleted by another context of its
+/// group between two equal draws. eglMakeCurrent ends the frame, so the draw
+/// after it is a built one.
+unsafe fn group_steps(
+    r: &mut Run,
+    [p, ..]: [u32; 4],
+    first: (*mut c_void, *mut c_void),
+    beside: (*mut c_void, *mut c_void),
+) {
+    /* `set` in the other context, where the draws' objects are not bound */
+    let there = |set: &dyn Fn()| {
+        current(beside);
+        set();
+        assert_eq!(glGetError(), GL_NO_ERROR);
+        current(first);
+    };
+    glUseProgram(p);
+    let (vbo, ibo) = (buffer(GL_ARRAY_BUFFER, &numbers(7.0)), buffer(GL_ELEMENT_ARRAY_BUFFER, &INDICES));
+    arrays(0);
+    r.step("the other context made current and back", Built, || there(&|| ()));
+    for (target, name, b) in [(GL_ARRAY_BUFFER, "the array", vbo), (GL_ELEMENT_ARRAY_BUFFER, "the indices", ibo)] {
+        for (call, k) in [("glBufferSubData", 0), ("a larger glBufferData", 1), ("glDeleteBuffers", 2)] {
+            r.step(&format!("{call} on {name} in the other context"), Built, || {
+                there(&|| {
+                    glBindBuffer(target, b);
+                    let (floats, words) = (numbers(-3.0).repeat(3), INDICES.map(|i| i ^ 1).repeat(3));
+                    let (n, at) = if target == GL_ARRAY_BUFFER { data(&floats) } else { data(&words) };
+                    match k {
+                        0 => glBufferSubData(target, 0, 32, at),
+                        1 => glBufferData(target, n, at, GL_STATIC_DRAW),
+                        _ => glDeleteBuffers(1, &b),
+                    }
+                });
+            });
+        }
+    }
+    buffer(GL_ARRAY_BUFFER, &numbers(8.0));
+    buffer(GL_ELEMENT_ARRAY_BUFFER, &INDICES);
+    arrays(0);
+
+    let q = program(VS, FS_TEXTURE);
+    let t = texture(5);
+    let bind = || glBindTexture(GL_TEXTURE_2D, t);
+    r.step("a texture of the group", Repeated, || ());
+    let min = |v: u32| glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, v as i32);
+    let calls: [(&str, &dyn Fn()); 8] = [
+        ("glTexParameteri, a filter,", &|| min(GL_LINEAR)),
+        ("glTexParameteri, a wrap,", &|| {
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE as i32);
+        }),
+        ("glTexParameteri that makes it incomplete", &|| min(GL_LINEAR_MIPMAP_LINEAR)),
+        ("glGenerateMipmap", &|| glGenerateMipmap(GL_TEXTURE_2D)),
+        ("glTexSubImage2D", &|| {
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 1, 1, 1, 2, GL_RGBA, GL_UNSIGNED_BYTE, [9u8; 8].as_ptr().cast());
+        }),
+        ("glTexImage2D of the same size", &|| image(4, 21)),
+        ("glTexImage2D of another size", &|| image(8, 31)),
+        ("glDeleteTextures", &|| glDeleteTextures(1, &t)),
+    ];
+    for (name, call) in calls {
+        r.step(&format!("{name} in the other context"), Built, || {
+            there(&|| {
+                bind();
+                call();
+            });
+        });
+    }
+    glBindTexture(GL_TEXTURE_2D, texture(6));
+
+    r.step("glUniform in the other context", Built, || {
+        there(&|| {
+            glUseProgram(q);
+            uniforms(q, 6.0);
+        });
+    });
+    r.step("glLinkProgram in the other context", Built, || there(&|| link(q)));
+    r.step("glDeleteProgram in the other context", Built, || {
+        there(&|| {
+            glUseProgram(0);
+            glDeleteProgram(q);
+        });
+    });
+
+    glUseProgram(p);
+    let fbo = framebuffer();
+    let mut colour = 0;
+    glGetFramebufferAttachmentParameteriv(
+        GL_FRAMEBUFFER,
+        GL_COLOR_ATTACHMENT0,
+        GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME,
+        &mut colour,
+    );
+    r.step("glRenderbufferStorage of the target in the other context", Built, || {
+        there(&|| {
+            glBindRenderbuffer(GL_RENDERBUFFER, colour as u32);
+            glRenderbufferStorage(GL_RENDERBUFFER, GL_RGB565, 64, 64);
+        });
+    });
+    r.step("glDeleteRenderbuffers of the target in the other context", Built, || {
+        there(&|| glDeleteRenderbuffers(1, &(colour as u32)));
+    });
+    glDeleteFramebuffers(1, &fbo);
+
+    #[cfg(not(feature = "report-es2"))]
+    group_es3_steps(r, &there);
+}
+
+/// The same for the objects that ES 3.0 adds.
+#[cfg(not(feature = "report-es2"))]
+unsafe fn group_es3_steps(r: &mut Run, there: &dyn Fn(&dyn Fn())) {
+    use yakogl::gl::es3::*;
+    framebuffer();
+    program(VS, FS_TEXTURE);
+    texture(11);
+    let mut s = 0;
+    glGenSamplers(1, &mut s);
+    glBindSampler(0, s);
+    glSamplerParameteri(s, GL_TEXTURE_MIN_FILTER, GL_LINEAR as i32);
+    r.step("a sampler object of the group", Repeated, || ());
+    for (name, value) in [
+        (GL_TEXTURE_MAG_FILTER, GL_NEAREST),
+        (GL_TEXTURE_WRAP_T, GL_MIRRORED_REPEAT),
+        (GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_NEAREST),
+    ] {
+        r.step(&format!("glSamplerParameteri {name:#x} in the other context"), Built, || {
+            there(&|| glSamplerParameteri(s, name, value as i32));
+        });
+    }
+    r.step("glDeleteSamplers in the other context", Built, || there(&|| glDeleteSamplers(1, &s)));
+    glBindSampler(0, 0);
+
+    let q = program(
+        "#version 300 es\nin vec4 p;\nin vec4 a;\nout vec4 v;\nvoid main() { gl_Position = p; v = a; }\n",
+        "#version 300 es\nprecision highp float;\nin vec4 v;\nout vec4 c;\nuniform B { vec4 k; };\n\
+         void main() { c = v * k; }\n",
+    );
+    glUniformBlockBinding(q, glGetUniformBlockIndex(q, c"B".as_ptr()), 0);
+    let block = buffer(GL_UNIFORM_BUFFER, &numbers(4.0));
+    glBindBufferBase(GL_UNIFORM_BUFFER, 0, block);
+    for (call, k) in [("glBufferSubData", 0), ("glBufferData", 1), ("glDeleteBuffers", 2)] {
+        r.step(&format!("{call} on a uniform block in the other context"), Always, || {
+            there(&|| {
+                glBindBuffer(GL_UNIFORM_BUFFER, block);
+                let floats = numbers(-9.0);
+                let (n, at) = data(&floats);
+                match k {
+                    0 => glBufferSubData(GL_UNIFORM_BUFFER, 0, 16, at),
+                    1 => glBufferData(GL_UNIFORM_BUFFER, n, at, GL_STATIC_DRAW),
+                    _ => glDeleteBuffers(1, &block),
+                }
+            });
+        });
+    }
+}
+
 /// Every step, with one of the two calls.
 unsafe fn steps(r: &mut Run) {
     let plain = r.plain;
     let version = if cfg!(feature = "report-es2") { 2 } else { 3 };
-    let (first, second) = (context(version), context(version));
+    let (first, second) = (context(version, null_mut()), context(version, null_mut()));
     current(first);
     let s = scene();
     state_steps(r, s);
@@ -1728,10 +2141,14 @@ unsafe fn steps(r: &mut Run) {
         long_sequence(r, s);
     }
     let dpy = eglGetDisplay(null_mut());
+    let gone = |(ctx, surf)| assert_eq!((eglDestroyContext(dpy, ctx), eglDestroySurface(dpy, surf)), (1, 1));
+    /* the library has room for two contexts */
+    gone(second);
+    let beside = context(version, first.0);
+    group_steps(r, s, first, beside);
     assert_eq!(eglMakeCurrent(dpy, null_mut(), null_mut(), null_mut()), 1);
-    for (ctx, surf) in [first, second] {
-        assert_eq!((eglDestroyContext(dpy, ctx), eglDestroySurface(dpy, surf)), (1, 1));
-    }
+    gone(first);
+    gone(beside);
     let left: Vec<_> = DRAW_STATE.iter().filter(|f| !r.changed.contains(f)).copied().collect();
     /* an arch-7 window has one sample; the ES 2.0 report has no ES 3.0 enables */
     let expected: &[&str] = if cfg!(feature = "report-es2") {

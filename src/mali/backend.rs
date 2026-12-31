@@ -377,9 +377,9 @@ pub fn needs_index_bounds() -> bool {
 /// The arch-7 path records the last draw again without its state
 /// ([`jm_path::repeat`]); arch 10's frame has no such way.
 pub fn repeat_draw() -> Option<crate::gl::hooks::RepeatDraw> {
-    fn repeat(d: &GlesDraw, arrays_moved: bool) -> bool {
+    fn repeat(d: &GlesDraw, other: crate::gl::hooks::Other) -> bool {
         // SAFETY: as in `mali_init`.
-        jm_path::repeat(unsafe { STATE.get() }, d, arrays_moved)
+        jm_path::repeat(unsafe { STATE.get() }, d, other)
     }
     needs_index_bounds().then_some(repeat)
 }
@@ -2449,8 +2449,8 @@ fn add_gl_draw(
     // SAFETY: the back end's single-threaded contract; the slices end with
     // this draw.
     let [fs_room, vs_room] = unsafe { STAGE_TEXTURES.get() };
-    let fs_tex = stage_textures(d, false, views, &mut a.data, fs_room)?;
-    let vs_tex = stage_textures(d, true, views, &mut a.data, vs_room)?;
+    let fs_tex = stage_textures(d, false, views, None, &mut a.data, fs_room)?;
+    let vs_tex = stage_textures(d, true, views, None, &mut a.data, vs_room)?;
     lap(clock, Step::BackTextures);
     let programs = (
         frame::Program {
@@ -2860,6 +2860,12 @@ fn needs_copy(t: &backend::GlesTextureBind) -> bool {
     (0..levels_of(t)).any(|l| level_at(t, &f, l).is_none_or(|a| a.pitch % TEXTURE_ROW_ALIGN as usize != 0))
 }
 
+/// Whether a draw reads every texture of these bindings where it lies, or as
+/// black: no draw copies one or asks for its depth.
+fn read_in_place(binds: &[backend::GlesTextureBind], n: u8) -> bool {
+    binds.iter().take(usize::from(n)).all(|t| t.incomplete != 0 || t.depth_id == 0 && !needs_copy(t))
+}
+
 /// Whether a job manager's GPU reads `t` through a compare as a float depth:
 /// the GL core's R32F words of a DEPTH_COMPONENT32F texture, described in
 /// place as Z32 (Mesa 26.2.1 pan_format.c:588), whose compare leaves the
@@ -2922,7 +2928,8 @@ const BLACK_TEXEL: [u8; 4] = [0, 0, 0, 0xff];
 /// The textures the draw's fragment shader (or, `vertex`, its vertex
 /// shader) reads, texture i of sampler binding [`MaliShader::samplers`]`[i]`
 /// ([`stage_texture`]: a cube's own dimension and sampler, its black
-/// fallback), in `room`; none for a shader that samples nothing.
+/// fallback, at `black` or uploaded with each draw), in `room`; none for a
+/// shader that samples nothing.
 /// Both stages build one descriptor array a stage, texture i at index i
 /// (`panfrost_emit_texture_descriptors` and
 /// `panfrost_emit_sampler_descriptors`, Mesa 26.2.1
@@ -2931,13 +2938,14 @@ fn stage_textures<'r>(
     d: &GlesDraw,
     vertex: bool,
     views: &DepthViews,
+    black: Option<u64>,
     data: &mut Pool,
     room: &'r mut StageTextures,
 ) -> Result<&'r [frame::SampledTexture], FrameError> {
     let bindings = sampler_bindings(d, vertex);
     let out = room.get_mut(..bindings.len()).ok_or(FrameError::NotBuilt(frame::NOT_BUILT_TEXTURE_SIZE))?;
     for (i, (slot, &b)) in out.iter_mut().zip(bindings).enumerate() {
-        *slot = stage_texture(d, vertex, i, b, views, data)?;
+        *slot = stage_texture(d, vertex, i, b, views, black, data)?;
     }
     Ok(out)
 }
@@ -2965,6 +2973,7 @@ fn stage_texture(
     index: usize,
     binding: u8,
     views: &DepthViews,
+    black: Option<u64>,
     data: &mut Pool,
 ) -> Result<frame::SampledTexture, FrameError> {
     let bind = sampled_bind(d, vertex, binding);
@@ -2986,12 +2995,15 @@ fn stage_texture(
     };
     let bit = |m: u64| m.checked_shr(index as u32).is_some_and(|c| c & 1 != 0);
     let no_texels = bind.is_none_or(|t| t.incomplete != 0);
-    let tex = if bit(cubes) && no_texels {
-        black_texture(bind, true, data)?
-    } else if bit(volumes) && no_texels {
+    let tex = if no_texels {
+        let cube = bit(cubes);
+        let tex = match black {
+            Some(gpu) => black_at(bind, cube, gpu)?,
+            None => black_texture(bind, cube, data)?,
+        };
         /* the black texel as a 3D texture of one slice: a Bifrost look-up
          * names its dimension, which the descriptor's must be */
-        frame::SampledTexture { volume: true, ..black_texture(bind, false, data)? }
+        frame::SampledTexture { volume: bit(volumes) && !cube, ..tex }
     } else {
         texture_of(bind, data)?
     };
@@ -3028,31 +3040,46 @@ pub(super) fn cube_as_layers(t: frame::SampledTexture) -> frame::SampledTexture 
     frame::SampledTexture { array: true, wrap_s, wrap_t, ..t }
 }
 
-/// The texture of a sampler with no texels: one opaque black texel, as a 2D
-/// image, or, `cube`, six faces of it stacked at the row pitch
-/// ([`frame::SampledTexture::face_gpu`]), with the GL state's wraps and
-/// filters when `bind` is an incomplete texture.
+/// Six faces of one [`BLACK_TEXEL`], stacked at the row pitch
+/// ([`frame::SampledTexture::face_gpu`]).
+const fn black_faces() -> [u8; 6 * TEXTURE_ROW_ALIGN as usize] {
+    let mut texels = [0; 6 * TEXTURE_ROW_ALIGN as usize];
+    let mut k = 0;
+    while k < 6 * BLACK_TEXEL.len() {
+        texels[k / 4 * TEXTURE_ROW_ALIGN as usize + k % 4] = BLACK_TEXEL[k % 4];
+        k += 1;
+    }
+    texels
+}
+
+/// [`black_at`] a copy of the texels in `data`.
 fn black_texture(
     bind: Option<&backend::GlesTextureBind>,
     cube: bool,
     data: &mut Pool,
 ) -> Result<frame::SampledTexture, FrameError> {
-    let faces = if cube { 6 } else { 1 };
-    let mut texels = [0u8; 6 * TEXTURE_ROW_ALIGN as usize];
-    for face in 0..6 {
-        let at = face * TEXTURE_ROW_ALIGN as usize;
-        texels[at..at + 4].copy_from_slice(&BLACK_TEXEL);
-    }
-    let b = data.upload(&texels[..faces * TEXTURE_ROW_ALIGN as usize], u64::from(TEXTURE_ROW_ALIGN))?;
+    let n = if cube { 6 } else { 1 } * TEXTURE_ROW_ALIGN as usize;
+    let b = data.upload(&black_faces()[..n], u64::from(TEXTURE_ROW_ALIGN))?;
+    black_at(bind, cube, b.gpu)
+}
+
+/// The texture of a sampler with no texels: one opaque black texel, as a 2D
+/// image, or, `cube`, its six faces ([`black_faces`], at `gpu`), with the GL
+/// state's wraps and filters when `bind` is an incomplete texture.
+fn black_at(
+    bind: Option<&backend::GlesTextureBind>,
+    cube: bool,
+    gpu: u64,
+) -> Result<frame::SampledTexture, FrameError> {
     let mut level = [frame::TextureLevel::default(); frame::MAX_TEXTURE_LEVELS];
-    level[0] = frame::TextureLevel { gpu: b.gpu, row_stride: TEXTURE_ROW_ALIGN };
+    level[0] = frame::TextureLevel { gpu, row_stride: TEXTURE_ROW_ALIGN };
     let f = texel_format(backend::GLES_TEXFMT_RGBA8).ok_or(FrameError::Invalid(INVALID_TEXTURE_STORAGE))?;
     Ok(frame::SampledTexture {
         width: 1,
         height: 1,
         level,
         levels: 1,
-        faces: faces as u32,
+        faces: if cube { 6 } else { 1 },
         array: false,
         volume: false,
         format: f.format,
