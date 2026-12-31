@@ -8,22 +8,34 @@ debugfs reads as `TFU: no` (`tools/v3d/pi5/v3d_ident.txt`). The Pi 4's word,
 `0x000e1124`, has the bit set, and its TFU works. Nothing in the tree says
 whether the bit means "TFU present" on 7.x. `driver/src/v3d/v3d_hw.c`
 (`v3d_tfu_run`) and `src/osal/zephyr_v3d.c` refuse a TFU job on it. This
-probe runs one 7.1 TFU mip-chain job and reads the result back. Roadmap P10,
-ROADMAP stage 5 (issue #7).
+probe runs one 7.1 TFU mip-chain job and reads the result back (case T).
+Roadmap P10, ROADMAP stage 5 (issue #7).
+
+The TFU runs. Case T gives it a level 0 that the CPU tiled, so it does not
+say whether the TFU can write level 0 itself. Cases A1 to A7 and B1 ask that
+(issue #34069): a render target is raster on 7.1, and today the CPU tiles it
+before a draw samples it.
 
 ```sh
-west build -p always -b rpi_5 -DYAKOGL_WERROR=ON -d build/rpi5_tfu yakogl/tools/probes/rpi_5/rpi5_tfu
+west build -p always -b rpi_5 -d build/rpi5_tfu yakogl/tools/probes/rpi_5/rpi5_tfu -- -DYAKOGL_WERROR=ON
 ```
 
-The image has no sources of its own besides `src/main.c`. Its
-configuration and board overlay are `rpi5_clear`'s: `CMakeLists.txt` merges
-`../rpi5_clear/prj.conf` before this directory's empty `prj.conf`, and uses
-`../rpi5_clear/boards/rpi_5.overlay`. The driver files it compiles are
-`v3d_hw.c` (power-on, identity, MMU), `v3d_tex.c` with `v3d_tiling_mesa.c`
+Run it with `tools/board.sh pi5 run build/rpi5_tfu/zephyr/zephyr.bin <logs>`.
+
+`src/main.c` has the board's side and case T. `src/tile_core.c` has the other
+cases: the job words, the expected bytes, the comparison and the verdicts.
+`test/run.sh` runs that file on the host against a model TFU that fails in
+different ways.
+
+The configuration and the board overlay are `rpi5_clear`'s: `CMakeLists.txt`
+merges `../rpi5_clear/prj.conf` before this directory's `prj.conf` (room for
+the larger buffers), and uses `../rpi5_clear/boards/rpi_5.overlay`.
+
+The driver files it compiles are `v3d_hw.c` (power-on, identity, MMU), `v3d_tex.c` with `v3d_tiling_mesa.c`
 (Mesa's level layout and texel tiling) and `v3d_tfu71.c` (the 7.1 TFU fill).
 It uses them without changing them.
 
-## What it does
+## Case T: the mip chain
 
 - **M1** (as `rpi5_clear`): the mailbox switches the V3D clock, then
   `v3d_power_on` and `v3d_identify` run. The probe prints `HUB_IDENT0..3`,
@@ -61,13 +73,12 @@ It uses them without changing them.
   The registers are written in the order of
   `driver/docs/rpi5-v3d71-facts.md` section 7 (Linux's `v3d_tfu_job_run`):
   `IIA`, `IIS`, `ICA`, `IUA`, `IOA`, `IOC`, `IOS`, `COEF0..3`, and `ICFG`
-  last, with its IOC bit (bit 0). The `ICFG` write starts the job. Before
-  that write, the probe reads back `IIA`, `IIS`, `IOA`, `IOC` and `IOS`.
+  last, with its IOC bit (bit 0). The `ICFG` write starts the job.
 
-  The probe then polls the hub's `INT_STS` and `TFU_CS` every 10 us, for 1 s
-  at most. The job is done on `TFUC` (hub bit 1), or when `CS`'s conversion
-  counter has moved and `BUSY` is clear. A hub MMU bit ends the wait as a
-  fault.
+  The probe then polls the hub's `INT_STS` and `TFU_CS` without a pause, for
+  200 ms at most, and takes the time from the CPU's 54 MHz counter. The job is
+  done on `TFUC` (hub bit 1), or when `CS`'s conversion counter has moved and
+  `BUSY` is clear. A hub MMU bit ends the wait as a fault.
 - **T3**: the texture is invalidated in the CPU's cache, then each level is
   untiled with the same layout (`v3d_tex_load_box`) and checked:
   - Level 0 must equal the pattern. DIMTW tells the TFU not to write the
@@ -82,69 +93,112 @@ It uses them without changing them.
   Each level's line also counts the pixels that still hold the sentinel,
   which shows a level the TFU did not write at all.
 
+## Cases A1 to A7: level 0 from a raster image
+
+Each case fills the whole destination buffer with a sentinel, runs one TFU job
+from a raster source with no mip levels (`NUMMM` 0, `DIMTW` clear), and checks
+every word of the buffer. It does this twice: with the data type R32F, which
+Mesa uses to copy any 4-byte texel, and with RGBA8.
+
+| Case | Size | What it adds |
+|---|---|---|
+| A1 | 64x64 | the plain case, UIF_NO_XOR |
+| A2 | 256x256 | UIF_XOR |
+| A3 | 800x600 | the time at a screen's size |
+| A4 | 95x211 | sides that are no multiple of a block, and a padded height |
+| A5 | 33x32, rows 34 texels apart | a pitch larger than the width |
+| A6 | 16x4 | LINEARTILE |
+| A7 | 64x64, source 4 bytes past a page | a source that is not aligned |
+
+- **Expected bytes.** Mesa's `v3d_store_tiled_image` writes the same source
+  into a second buffer with the same sentinel. Every texel must be equal.
+- **Padding.** The slice also has words that hold no texel (A4 and A5). A
+  TFU that writes whole blocks may change them. They belong to the texture and
+  are never sampled, so they are counted and printed but are not a failure.
+- **Outside the slice** nothing may change. 64 KiB before the image and at
+  least 64 KiB after it are watched.
+- **Pattern.** A texel's R, G and low B bits are its position. A and the high
+  B bits make R32F's special values: signalling and quiet NaNs (among them
+  alpha 255 with blue 128 or more) and denormals, in every case. The result
+  line counts how many of the wrong texels are of these kinds.
+- **Time.** Each case is timed. `CPU` is `v3d_tex_store_level`, which the
+  driver uses; Mesa's tiler is beside it. Both read and write a Normal
+  non-cacheable mapping, as the driver's images have (`src/osal/zephyr_v3d71.c`).
+  The TFU's time runs from the `ICFG` write to the end of the job.
+
+## Case B1: level 0 and the mips in one job
+
+RGBA8, 64x64 and 800x600, with the whole mip chain. A reference job runs
+first, in the form of case T: the CPU tiles level 0 and a `DIMTW` job makes the
+levels after it. Then one job from the same raster source has `DIMTW` clear,
+so it should write level 0 too. `v3d_tfu71_pack` always sets `DIMTW` when there
+are mips, so the probe clears the bit in the packed `IOC`.
+
+Level 0 must equal the CPU tiler's, every texel of the other levels must equal
+the reference's, and nothing outside the levels may change. The two runs start
+from different sentinels, so a level that neither job writes counts as wrong.
+
+## What the answers mean
+
+- **A1 to A7 pass as R32F:** the driver can copy level 0 as R32F, whatever the
+  texel's format.
+- **They pass as RGBA8 only:** the driver must use RGBA8.
+- **A case from A4 to A7 fails:** that shape stays on the CPU.
+- **A case from A1 to A3 fails in both types:** the TFU is not usable for
+  this copy.
+- **B1 passes:** a render target can get its level 0 and its mips from one job.
+  If it fails, that takes two jobs.
+
+The last line draws the first four conclusions itself (`level 0 copy: ...`).
+
+Not covered: the UBLINEAR layouts, texels that are not 4 bytes, and sizes
+above 800x600 (the page table maps 16 MiB).
+
+## The caches and the resets
+
 The caches are handled as in `rpi5_clear`. `CONFIG_CACHE_MANAGEMENT` is on,
-the source and the texture are cleaned before the job, and the texture is
-invalidated before the CPU reads it back. A cache call that fails ends the
-run.
+the source and the destination are cleaned before a job, and the destination
+is invalidated before the CPU reads it back.
+
+A failed case does not stop the next one. After a timeout or an MMU fault the
+job's registers are printed and `v3d_reset` turns the GPU off and on. If that
+reset fails, no more jobs are started, and each case left says so.
 
 ## The console
 
-The probe prints `v3d_tfu: build ...`, `v3d_tfu: cache: ...` and
-`v3d_tfu: rpi_5, ...`. Then it prints one line per step with its raw
-values: `M1 mailbox`, `M1 power_on`, `M1 V3D clock`, three `M1 identity`
-lines, `M1 TFU 7.1 block before the job: CS ... SU ...`, `M2 page table`,
-`M2 mmu_init`, one `T1 level N` line per level, `T2 job` (every register
-value), `T2 job: IOC equals|differs from Mesa's gl_mipgen 0x00086061`,
-`T2 read back before ICFG`, `T2 wait: <TFUC|CS ...|a hub MMU fault|nothing> after N us:
-hub INT_STS ... CS ... SU ...`, `T2 caches_clean`, `T3 level 0`, six
-`T3 level N` lines and `T3 outside the levels`.
+First come the raw values of each step: `M1 ...`, `M2 ...`, `T1 ...` to
+`T3 ...`, then for each job of the other cases a line `A1/R32F job: ...` with
+its registers and a line with its counts. Each case has one verdict line. These
+show the form; the numbers are made up:
 
-The last line is the verdict, which `tools/board.sh pi5` ends the run on.
-It is printed exactly once on every path; `main()` ends through one
-`verdict()`, which keeps a flag.
+```
+v3d_tfu: T PASS (levels 0-6 checked, 0 px wrong: ...)
+v3d_tfu: A1 64x64 pitch 64 source +0 UIF_NO_XOR: R32F PASS 1.000 us, RGBA8 PASS 1.000 us; CPU 1.000 us (Mesa's tiler 1.000 us)
+v3d_tfu: A4 95x211 pitch 95 source +0 UIF_XOR: R32F FAIL (texels wrong), RGBA8 FAIL (timeout); CPU 1.000 us (Mesa's tiler 1.000 us)
+v3d_tfu: B1 RGBA8 level 0 and mips in one job: 64x64 PASS 1.000 us, 800x600 FAIL (mips differ)
+```
 
-- `v3d_tfu: PASS (levels 0-6 checked, 0 px wrong: level 0 exact, levels 1-6
-  (1365 px) within 2 of the 2x2 box (max M); done by TFUC in N us; IOC
-  0x00086061; HUB_IDENT1 0x00081117 bit 17 0)`
-- `v3d_tfu: FAIL (<reason>)`. The reasons that answer the question are:
-  - `TFU registers read all-ones: CS ... SU ... before the job`
-  - `TFU registers read 0|all-ones: the job's 5 read back so, not done in N
-    us, CS ... SU ...` (no completion, and every register read back as 0, or
-    every one as all-ones)
-  - `timeout: no TFUC and no CS count in N us, CS ... SU ... hub INT_STS ...`
-  - `MMU fault: hub INT_STS ... VIO_ADDR ... VIO_ID ... CS ... SU ...` (on 7.1
-    the TFU's AXI ids are 0x7c and 0x7d, facts file section 8)
-  - `level 0 wrong: N of 4096 px differ; mips ...`
-  - `mips wrong: N of 1365 px of levels 1-6 off by more than 2 (first level
-    L, max M, S still the sentinel); level 0 exact; ...`
-  - `writes outside the levels: N bytes changed; levels 0-6 right; ...`
+A case fails with `texels wrong`, `wrote outside`, `timeout`, `MMU fault`,
+`level 0 wrong`, `mips differ` or `no reference chain`, or with the step that
+went wrong (`layout`, `job refused`, `cache clean`, `cache invalidate`,
+`the CPU tilers differ`, `not run: ...`).
 
-  The other reasons name the step that failed: `M1 mailbox`, `M1 power-on`,
-  `M1 identity`, `TFU busy before the job`, `M2 page table`,
-  `M2 cache clean`, `M2 MMU`, `T1 layout`, `T1 cache clean`,
-  `T2 v3d_tfu71_pack refused the job`, `T3 cache invalidate`,
-  `T3 level N untile refused`.
+The last line ends the run of `tools/board.sh pi5`, and is printed once:
 
-  Every reason after M1 ends with `HUB_IDENT1 0x...`.
+```
+v3d_tfu: PASS|FAIL (T PASS; A as R32F 6 of 7, as RGBA8 6 of 7; B1 1 of 2; level 0 copy: R32F, on the CPU: A4; HUB_IDENT1 0x00081117 bit 17 0)
+```
+
+It says PASS only when every case passed in every form. A FAIL may still be a
+usable answer: read `level 0 copy`. When a step before the cases fails (`M1`,
+`M2`), every case says `not run`, and the last line names the step.
 
 Nothing runs afterwards. The board layer's PM watchdog
 (`CONFIG_YAKOGL_RPI5_WDOG`, armed in the first `PRE_KERNEL_1` hook) resets
 the SoC, and tryboot brings Linux back. A hang ends the same way, with the
 last step line on the console.
 
-## On the board
-
-Not run yet. The board session is its own plan item (`boardtfu71`):
-
-```sh
-tools/board.sh pi5 run build/rpi5_tfu/zephyr/zephyr.bin <logs>
-```
-
-That session's result is its run record (`records/`, committed as a slice
-under `tools/cts/log/`); what it found goes into the commit message, the
-issue, and `docs/notes/pre-study-rpi5.md` where it answers a question there.
-
-## On the board (2026-11-21)
+## On the board (2026-11-21, case T only)
 
 Built from origin/main `5857cc88` (image sha256 `0e963ee6`), run once with
 `tools/board.sh pi5 run`: `rc=0 verdict=done boot_verdict=complete
@@ -166,9 +220,6 @@ exact, 0 of 10816 bytes outside the levels changed.
 
 ## Limits
 
-- One format (RGBA8) and one size (64x64), from a raster source. Mesa's
-  in-place UIF source (`ICFG` input format 6) is not tried.
+- Mesa's in-place UIF source (`ICFG` input format 6) is not tried.
 - `ICA`, `IUA` and `COEF0..3` are 0, as Mesa's 7.1 fill leaves them.
-- The TFU is not reset after a timeout or a fault (`TFU_CS.TFURST` is never
-  written); the watchdog's reset follows.
 - `get_throttled` is recorded by `tools/board.sh` in `meta.txt`.

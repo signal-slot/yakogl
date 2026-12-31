@@ -3,7 +3,7 @@
 /*
  * rpi5_tfu: does the Raspberry Pi 5's V3D 7.1.10 run a TFU job, though its
  * HUB_IDENT1 bit 17 ("TFU: no" in Linux's debugfs v3d_ident,
- * tools/v3d/pi5/v3d_ident.txt) is clear? Roadmap P10, one job:
+ * tools/v3d/pi5/v3d_ident.txt) is clear? Roadmap P10, first one job:
  *
  *   M1  as rpi5_clear: the V3D clock through the mailbox, the power-on, the
  *       identity, with the raw HUB_IDENT1 and HUB_IDENT3 words and bit 17;
@@ -32,23 +32,26 @@
  *       otherwise at each level), and the bytes of the buffer outside the
  *       levels still the sentinel.
  *
- * One line per step with its raw values, then exactly one verdict line,
- * which tools/board.sh pi5 ends the run on:
+ * Then the cases A1 to A7 and B1 (tile_core.c): the TFU writes a tiled level
+ * 0 from a raster image. The mip chain above is case T.
  *
- *   v3d_tfu: PASS (levels 0-6 checked, 0 px wrong: ...)
- *   v3d_tfu: FAIL (<reason>)
+ * One line per step with its raw values, one verdict line per case, then
+ * exactly one last line, which tools/board.sh pi5 ends the run on:
  *
- * with the reasons, each its own words: the M1/M2 steps; "TFU registers
- * read all-ones" (CS before the job) or "TFU registers read 0" (the job's
- * registers read back after the writes, the job then not done);
- * "MMU fault"; "timeout ... CS ... SU ..."; "level 0 wrong"; "mips wrong";
- * "writes outside the levels". Nothing runs afterwards: the board layer's
- * PM watchdog (armed in the first PRE_KERNEL_1 hook, before main) resets the
- * SoC and tryboot brings Linux back.
+ *   v3d_tfu: T PASS|FAIL (...)
+ *   v3d_tfu: A1 ... to A7 ..., v3d_tfu: B1 ...
+ *   v3d_tfu: PASS|FAIL (<summary>)
+ *
+ * A case that fails does not stop the next one: after a timeout or an MMU
+ * fault the GPU is reset (v3d_reset). Only a step before the cases (M1, M2)
+ * that fails leaves them out, and each then says so on its line. Nothing
+ * runs afterwards: the board layer's PM watchdog (armed in the first
+ * PRE_KERNEL_1 hook, before main) resets the SoC and tryboot brings Linux
+ * back.
  *
  * The caches as rpi5_clear: every buffer the GPU reads or writes is a
- * static cleaned and invalidated before the job, the texture invalidated
- * again before the CPU reads it back.
+ * static cleaned and invalidated before the job, and what the job wrote is
+ * invalidated again before the CPU reads it back.
  */
 #include <zephyr/kernel.h>
 #include <zephyr/cache.h>
@@ -64,6 +67,7 @@
 #include "v3d_tex.h"
 #include "v3d_tfu71.h"
 #include "rpi_mbox.h"
+#include "tile_core.h"
 
 #define PAGE 4096u
 
@@ -84,8 +88,9 @@
 #define SENTINEL_BYTE 0xa5u
 #define SENTINEL      0xa5a5a5a5u
 #define MIP_TOL       2u
-#define WAIT_US       1000000u
-#define POLL_US       10u
+/* Every job's bound. All of them running into it, with the resets, must end
+ * well before the watchdog (CONFIG_YAKOGL_RPI5_WDOG_HOLD_S). */
+#define WAIT_US       200000u
 
 /* Mesa's own job for the same texture (gl_mipgen.stdout, in place from a
  * UIF level 0): only for the comparison line. */
@@ -100,22 +105,20 @@ static uint32_t got[TEX_W * TEX_H];
 static uint32_t want[TEX_W * TEX_H];
 static uint32_t prev[TEX_W * TEX_H];
 
+/* The cases A and B1 (tile_core.h) */
+static uint32_t tile_src[TILE_SRC_BYTES / 4u] __aligned(PAGE);
+static uint32_t tile_dst[TILE_DST_BYTES / 4u] __aligned(PAGE);
+static uint32_t tile_want[TILE_DST_BYTES / 4u] __aligned(PAGE);
+static uint32_t tile_mask[TILE_DST_BYTES / 4u] __aligned(PAGE);
+
 static uint32_t va_next = VA_FIRST;
+
+static struct v3d_regs r = { .soc = V3D_SOC_BCM2712 };
+static uint64_t pt_pa, scratch_pa;
 
 #define CACHE_OPT                                                                                  \
 	"CONFIG_CACHE_MANAGEMENT=" STRINGIFY(IS_ENABLED(CONFIG_CACHE_MANAGEMENT)) " CONFIG_DCACHE="  \
 	STRINGIFY(IS_ENABLED(CONFIG_DCACHE)) " sys_cache_data_flush_and_invd_range"
-
-/* The one end line. Every path of main() ends here once. */
-static bool ended;
-
-static void verdict(bool pass, const char *what)
-{
-	if (ended)
-		return;
-	ended = true;
-	printk("v3d_tfu: %s (%s)\n", pass ? "PASS" : "FAIL", what);
-}
 
 static uint32_t gpu_map(void *cpu, uint32_t bytes)
 {
@@ -147,15 +150,92 @@ static int clock_set(void *ctx, bool on)
 	return rpi_clock_state(RPI_FW_CLK_V3D, on);
 }
 
-static uint32_t hub_rd(const struct v3d_regs *r, uint32_t off)
+static const struct v3d_clock_ops clk = { .set = clock_set, .ctx = NULL };
+
+static uint32_t hub_rd(uint32_t off)
 {
-	return sys_read32(r->hub + off);
+	return sys_read32(r.hub + off);
 }
 
-static void hub_wr(const struct v3d_regs *r, uint32_t off, uint32_t v)
+static void hub_wr(uint32_t off, uint32_t v)
 {
-	sys_write32(v, r->hub + off);
+	sys_write32(v, r.hub + off);
 }
+
+/* ---- one job ------------------------------------------------------------- */
+
+static uint32_t now_ns(void)
+{
+	return (uint32_t)k_cyc_to_ns_floor64(k_cycle_get_64());
+}
+
+/* A reset failed: the GPU may be without power, where a register access
+ * need not return. No job is started any more. */
+static bool gpu_dead;
+
+/* The registers in the order of driver/docs/rpi5-v3d71-facts.md section 7
+ * (Linux's v3d_tfu_job_run), ICFG last: its write starts the job. The end is
+ * polled without a pause and timed with the CPU's counter (54 MHz): TFUC, or
+ * CVTCT moved with BUSY clear. */
+static void run_job(const struct v3d_tfu71_job *j, struct tile_done *d)
+{
+	const uint32_t hub_mmu = V3D_HUB_CTL_INT_STS_INT_MMU_WRV_SET | V3D_HUB_CTL_INT_STS_INT_MMU_PTI_SET |
+				 V3D_HUB_CTL_INT_STS_INT_MMU_CAP_SET;
+	const uint32_t tfu_ints = V3D_HUB_CTL_INT_STS_INT_TFUC_SET | V3D_HUB_CTL_INT_STS_INT_TFUF_SET;
+
+	*d = (struct tile_done){ .end = TILE_END_DEAD };
+	if (gpu_dead)
+		return;
+	/* a stale completion must not end this wait */
+	hub_wr(V3D_HUB_CTL_INT_CLR, tfu_ints);
+	d->cs_before = hub_rd(V3D71_TFU_CS);
+	hub_wr(V3D71_TFU_IIA, j->iia);
+	hub_wr(V3D71_TFU_IIS, j->iis);
+	hub_wr(V3D71_TFU_ICA, j->ica);
+	hub_wr(V3D71_TFU_IUA, j->iua);
+	hub_wr(V3D71_TFU_IOA, j->ioa);
+	hub_wr(V3D71_TFU_IOC, j->ioc);
+	hub_wr(V3D71_TFU_IOS, j->ios);
+	hub_wr(V3D71_TFU_COEF0, j->coef[0]);
+	hub_wr(V3D71_TFU_COEF1, j->coef[1]);
+	hub_wr(V3D71_TFU_COEF2, j->coef[2]);
+	hub_wr(V3D71_TFU_COEF3, j->coef[3]);
+	const uint32_t start = now_ns();
+	hub_wr(V3D71_TFU_ICFG, j->icfg | V3D_TFU_ICFG_IOC_SET);
+	for (;;) {
+		d->int_sts = hub_rd(V3D_HUB_CTL_INT_STS);
+		d->cs = hub_rd(V3D71_TFU_CS);
+		d->ns = now_ns() - start;
+		if (d->int_sts & hub_mmu) {
+			d->end = TILE_END_FAULT;
+			break;
+		}
+		if ((d->int_sts & V3D_HUB_CTL_INT_STS_INT_TFUC_SET) ||
+		    (V3D_TFU_CS_CVTCT_GET(d->cs) != V3D_TFU_CS_CVTCT_GET(d->cs_before) &&
+		     !(d->cs & V3D_TFU_CS_BUSY_SET))) {
+			d->end = TILE_END_DONE;
+			break;
+		}
+		if (d->ns >= WAIT_US * 1000u) {
+			d->end = TILE_END_TIMEOUT;
+			break;
+		}
+	}
+	d->su = hub_rd(V3D71_TFU_SU);
+	if (d->end == TILE_END_DONE) {
+		hub_wr(V3D_HUB_CTL_INT_CLR, tfu_ints);
+		(void)v3d_caches_clean(&r); /* reports its own timeout */
+		return;
+	}
+	d->vio_addr = hub_rd(V3D_MMU0_VIO_ADDR);
+	d->vio_id = hub_rd(V3D_MMU0_VIO_ID);
+	/* the job may still be running or the MMU stopped: a power cycle, the
+	 * MMU on the same page table */
+	d->reset = v3d_reset(&r, &clk, pt_pa, scratch_pa);
+	gpu_dead = d->reset != 0;
+}
+
+/* ---- T: the mip chain ---------------------------------------------------- */
 
 /* The source pattern: every channel moves with x or y, so a transposed,
  * shifted or channel-swapped level shows. R in the low byte (RGBA8). */
@@ -235,107 +315,26 @@ static enum v3d_tfu71_tiling tfu_tiling(enum v3d_tex_tiling t)
 	return V3D_TFU71_TILING_RASTER; /* not a texture layout: the pack refuses it */
 }
 
-/* The verdict line's text. */
+/* The text of T's verdict, and of the last line. */
 static char why[320];
 
-int main(void)
+static bool failed(const char *what)
 {
-	struct v3d_regs r = { .soc = V3D_SOC_BCM2712 };
-	struct v3d_clock_ops clk = { .set = clock_set, .ctx = NULL };
-	struct v3d_identity id;
+	snprintk(why, sizeof(why), "%s", what);
+	return false;
+}
+
+/* True when the chain is right; `why` says what was found. */
+static bool chain_case(uint32_t va_src, uint32_t va_img)
+{
 	struct v3d_tex_layout l;
-	uint32_t hz = 0;
 	int rc;
-
-	printk("v3d_tfu: build %s\n", RPI5_TFU_BUILD);
-	printk("v3d_tfu: cache: %s, data line %u bytes\n", CACHE_OPT,
-	       (unsigned int)sys_cache_data_line_size_get());
-	printk("v3d_tfu: %s, V3D 7.1, one TFU job: %ux%u RGBA8 raster to Mesa's tiled layout, %u levels, "
-	       "watchdog armed at boot\n",
-	       CONFIG_BOARD, TEX_W, TEX_H, TEX_LEVELS);
-
-	/* M1 */
-	rc = rpi_mbox_init();
-	printk("M1 mailbox: %d\n", rc);
-	if (rc) {
-		verdict(false, "M1 mailbox");
-		goto out;
-	}
-	device_map(&r.hub, BCM2712_V3D_HUB_BASE, 0x4000, K_MEM_CACHE_NONE);
-	device_map(&r.core, BCM2712_V3D_CORE0_BASE, 0x6000, K_MEM_CACHE_NONE);
-	device_map(&r.pm, BCM2712_PM_BASE, 0x1000, K_MEM_CACHE_NONE);
-	device_map(&r.sms, BCM2712_V3D_SMS_BASE, 0x700, K_MEM_CACHE_NONE);
-
-	rc = v3d_power_on(&r, &clk);
-	printk("M1 power_on: %d, PM_GRAFX 0x%08x\n", rc, sys_read32(r.pm + BCM2712_PM_GRAFX));
-	if (rc) {
-		verdict(false, "M1 power-on");
-		goto out;
-	}
-	rc = rpi_clock_rate(RPI_FW_CLK_V3D, &hz);
-	printk("M1 V3D clock: rate %d (%u Hz)\n", rc, hz);
-
-	rc = v3d_identify(&r, &id);
-	printk("M1 identity: HUB_IDENT0..3 0x%08x 0x%08x 0x%08x 0x%08x\n", id.hub_ident[0], id.hub_ident[1],
-	       id.hub_ident[2], id.hub_ident[3]);
-	printk("M1 identity: CTL_IDENT0..2 0x%08x 0x%08x 0x%08x MMU_DEBUG_INFO 0x%08x\n", id.ctl_ident[0],
-	       id.ctl_ident[1], id.ctl_ident[2], id.mmu_debug_info);
-	const uint32_t ident1 = id.hub_ident[1];
-	const unsigned int tfu_bit = (ident1 & V3D_HUB_CTL_IDENT1_WITH_TFU_SET) ? 1u : 0u;
-	printk("M1 identity: HUB_IDENT1 0x%08x (bit 17, WITH_TFU: %u) HUB_IDENT3 0x%08x; V3D %u.%u: %d\n",
-	       ident1, tfu_bit, id.hub_ident[3], id.ver / 10, id.ver % 10, rc);
-	if (rc) {
-		verdict(false, "M1 identity");
-		goto out;
-	}
-	const uint32_t cs0 = hub_rd(&r, V3D71_TFU_CS), su0 = hub_rd(&r, V3D71_TFU_SU);
-	printk("M1 TFU 7.1 block before the job: CS 0x%08x (CVTCT %u, NFREE %u, BUSY %u) SU 0x%08x\n", cs0,
-	       V3D_TFU_CS_CVTCT_GET(cs0), V3D_TFU_CS_NFREE_GET(cs0), cs0 & V3D_TFU_CS_BUSY_SET, su0);
-	if (cs0 == 0xffffffffu) {
-		snprintk(why, sizeof(why),
-			 "TFU registers read all-ones: CS 0x%08x SU 0x%08x before the job; HUB_IDENT1 0x%08x",
-			 cs0, su0, ident1);
-		verdict(false, why);
-		goto out;
-	}
-	if (cs0 & V3D_TFU_CS_BUSY_SET) {
-		snprintk(why, sizeof(why), "TFU busy before the job: CS 0x%08x SU 0x%08x; HUB_IDENT1 0x%08x",
-			 cs0, su0, ident1);
-		verdict(false, why);
-		goto out;
-	}
-
-	/* M2 */
-	memset(pt, 0, sizeof(pt));
-	memset(scratch, 0, sizeof(scratch));
-	const uint32_t va_src = gpu_map(src, sizeof(src));
-	const uint32_t va_img = gpu_map(img, sizeof(img));
-	if (!va_src || !va_img) {
-		verdict(false, "M2 page table");
-		goto out;
-	}
-	uint64_t pt_pa = k_mem_phys_addr(pt), scratch_pa = k_mem_phys_addr(scratch);
-	printk("M2 page table: PA 0x%llx, source VA 0x%08x, texture VA 0x%08x\n", (unsigned long long)pt_pa,
-	       va_src, va_img);
-	if (clean(pt, sizeof(pt), "page table") || clean(scratch, sizeof(scratch), "scratch page")) {
-		verdict(false, "M2 cache clean");
-		goto out;
-	}
-	v3d_irq_quiesce(&r);
-	v3d_caches_init(&r);
-	rc = v3d_mmu_init(&r, pt_pa, scratch_pa);
-	printk("M2 mmu_init: %d\n", rc);
-	if (rc) {
-		verdict(false, "M2 MMU");
-		goto out;
-	}
 
 	/* T1 */
 	if (!v3d_tex_layout(TEX_W, TEX_H, TEX_LEVELS, TEX_CPP, &l) || l.size > IMG_BYTES) {
 		printk("T1 layout: %ux%u, %u levels: size %u of %u bytes\n", TEX_W, TEX_H, TEX_LEVELS, l.size,
 		       IMG_BYTES);
-		verdict(false, "T1 layout");
-		goto out;
+		return failed("T1 layout");
 	}
 	uint32_t lo = l.slices[0].offset;
 	for (uint32_t i = 0; i < l.levels; i++) {
@@ -351,10 +350,8 @@ int main(void)
 			src[y * TEX_W + x] = pattern(x, y);
 	memset(img, SENTINEL_BYTE, sizeof(img));
 	v3d_tex_store_level(img, &l, 0, (const uint8_t *)src, SRC_STRIDE);
-	if (clean(src, sizeof(src), "source") || clean(img, sizeof(img), "texture")) {
-		verdict(false, "T1 cache clean");
-		goto out;
-	}
+	if (clean(src, sizeof(src), "source") || clean(img, sizeof(img), "texture"))
+		return failed("T1 cache clean");
 
 	/* T2 */
 	const struct v3d_tfu71_args a = {
@@ -369,10 +366,8 @@ int main(void)
 			 .stride_or_padded_height = l.slices[0].padded_height },
 	};
 	struct v3d_tfu71_job j;
-	if (!v3d_tfu71_pack(&a, &j)) {
-		verdict(false, "T2 v3d_tfu71_pack refused the job");
-		goto out;
-	}
+	if (!v3d_tfu71_pack(&a, &j))
+		return failed("T2 v3d_tfu71_pack refused the job");
 	printk("T2 job: ICFG 0x%08x IIA 0x%08x IIS 0x%08x ICA 0x%08x IUA 0x%08x IOC 0x%08x IOA 0x%08x "
 	       "IOS 0x%08x COEF 0x%08x 0x%08x 0x%08x 0x%08x\n",
 	       j.icfg, j.iia, j.iis, j.ica, j.iua, j.ioc, j.ioa, j.ios, j.coef[0], j.coef[1], j.coef[2],
@@ -381,105 +376,31 @@ int main(void)
 	       "IIS differ)\n",
 	       j.ioc == MESA_IOC ? "equals" : "differs from", MESA_IOC);
 
-	const uint32_t hub_mmu = V3D_HUB_CTL_INT_STS_INT_MMU_WRV_SET | V3D_HUB_CTL_INT_STS_INT_MMU_PTI_SET |
-				 V3D_HUB_CTL_INT_STS_INT_MMU_CAP_SET;
-	/* a stale completion must not end this wait */
-	hub_wr(&r, V3D_HUB_CTL_INT_CLR, V3D_HUB_CTL_INT_STS_INT_TFUC_SET | V3D_HUB_CTL_INT_STS_INT_TFUF_SET);
-	/* facts file section 7 (Linux's v3d_tfu_job_run): ICFG last, its
-	 * write starts the job */
-	hub_wr(&r, V3D71_TFU_IIA, j.iia);
-	hub_wr(&r, V3D71_TFU_IIS, j.iis);
-	hub_wr(&r, V3D71_TFU_ICA, j.ica);
-	hub_wr(&r, V3D71_TFU_IUA, j.iua);
-	hub_wr(&r, V3D71_TFU_IOA, j.ioa);
-	hub_wr(&r, V3D71_TFU_IOC, j.ioc);
-	hub_wr(&r, V3D71_TFU_IOS, j.ios);
-	hub_wr(&r, V3D71_TFU_COEF0, j.coef[0]);
-	hub_wr(&r, V3D71_TFU_COEF1, j.coef[1]);
-	hub_wr(&r, V3D71_TFU_COEF2, j.coef[2]);
-	hub_wr(&r, V3D71_TFU_COEF3, j.coef[3]);
-	/* what the registers hold before the start (whether they read back
-	 * is itself the finding: a missing block reads 0 or all-ones) */
-	const uint32_t rb[5] = { hub_rd(&r, V3D71_TFU_IIA), hub_rd(&r, V3D71_TFU_IIS), hub_rd(&r, V3D71_TFU_IOA),
-				 hub_rd(&r, V3D71_TFU_IOC), hub_rd(&r, V3D71_TFU_IOS) };
-	const uint32_t wr[5] = { j.iia, j.iis, j.ioa, j.ioc, j.ios };
-	unsigned int rb_same = 0, rb_zero = 0, rb_ones = 0;
-	for (unsigned int i = 0; i < 5u; i++) {
-		rb_same += rb[i] == wr[i];
-		rb_zero += rb[i] == 0u;
-		rb_ones += rb[i] == 0xffffffffu;
-	}
-	printk("T2 read back before ICFG: IIA 0x%08x IIS 0x%08x IOA 0x%08x IOC 0x%08x IOS 0x%08x "
-	       "(%u of 5 as written, %u zero, %u all-ones)\n",
-	       rb[0], rb[1], rb[2], rb[3], rb[4], rb_same, rb_zero, rb_ones);
-	hub_wr(&r, V3D71_TFU_ICFG, j.icfg | V3D_TFU_ICFG_IOC_SET);
-
-	uint32_t sts = 0, cs = cs0, t = 0;
-	const char *by = NULL;
-	bool fault = false;
-	for (;; t += POLL_US) {
-		sts = hub_rd(&r, V3D_HUB_CTL_INT_STS);
-		cs = hub_rd(&r, V3D71_TFU_CS);
-		if (sts & hub_mmu) {
-			by = "a hub MMU fault";
-			fault = true;
-			break;
-		}
-		if (sts & V3D_HUB_CTL_INT_STS_INT_TFUC_SET) {
-			by = "TFUC";
-			break;
-		}
-		if (V3D_TFU_CS_CVTCT_GET(cs) != V3D_TFU_CS_CVTCT_GET(cs0) && !(cs & V3D_TFU_CS_BUSY_SET)) {
-			by = "CS (CVTCT moved, not busy; no TFUC)";
-			break;
-		}
-		if (t >= WAIT_US)
-			break;
-		k_busy_wait(POLL_US);
-	}
-	const uint32_t su = hub_rd(&r, V3D71_TFU_SU);
-	printk("T2 wait: %s after %u us: hub INT_STS 0x%08x CS 0x%08x (CVTCT %u -> %u, BUSY %u) SU 0x%08x\n",
-	       by ? by : "nothing", t, sts, cs, V3D_TFU_CS_CVTCT_GET(cs0), V3D_TFU_CS_CVTCT_GET(cs),
-	       cs & V3D_TFU_CS_BUSY_SET, su);
-	if (fault) {
-		const uint32_t vio_addr = hub_rd(&r, V3D_MMU0_VIO_ADDR), vio_id = hub_rd(&r, V3D_MMU0_VIO_ID);
+	struct tile_done d;
+	run_job(&j, &d);
+	const uint32_t us = d.ns / 1000u;
+	const char *by = d.int_sts & V3D_HUB_CTL_INT_STS_INT_TFUC_SET ? "TFUC" : "CS (CVTCT moved, not busy; no TFUC)";
+	printk("T2 wait: %s after %u.%03u us: hub INT_STS 0x%08x CS 0x%08x -> 0x%08x SU 0x%08x\n",
+	       d.end == TILE_END_DONE ? by : d.end == TILE_END_FAULT ? "a hub MMU fault" : "nothing", us,
+	       d.ns % 1000u, d.int_sts, d.cs_before, d.cs, d.su);
+	if (d.end != TILE_END_DONE) {
 		snprintk(why, sizeof(why),
-			 "MMU fault: hub INT_STS 0x%08x VIO_ADDR 0x%08x VIO_ID 0x%08x CS 0x%08x SU 0x%08x; "
-			 "HUB_IDENT1 0x%08x",
-			 sts, vio_addr, vio_id, cs, su, ident1);
-		verdict(false, why);
-		goto out;
+			 "%s after %u us: hub INT_STS 0x%08x CS 0x%08x SU 0x%08x VIO_ADDR 0x%08x VIO_ID 0x%08x; "
+			 "GPU reset: %d",
+			 d.end == TILE_END_FAULT ? "MMU fault" : "timeout", us, d.int_sts, d.cs, d.su, d.vio_addr,
+			 d.vio_id, d.reset);
+		return false;
 	}
-	if (!by) {
-		if (rb_zero == 5u || rb_ones == 5u)
-			snprintk(why, sizeof(why),
-				 "TFU registers read %s: the job's 5 read back so, not done in %u us, CS 0x%08x "
-				 "SU 0x%08x; HUB_IDENT1 0x%08x",
-				 rb_zero == 5u ? "0" : "all-ones", t, cs, su, ident1);
-		else
-			snprintk(why, sizeof(why),
-				 "timeout: no TFUC and no CS count in %u us, CS 0x%08x SU 0x%08x hub INT_STS "
-				 "0x%08x; HUB_IDENT1 0x%08x",
-				 t, cs, su, sts, ident1);
-		verdict(false, why);
-		goto out;
-	}
-	hub_wr(&r, V3D_HUB_CTL_INT_CLR, V3D_HUB_CTL_INT_STS_INT_TFUC_SET | V3D_HUB_CTL_INT_STS_INT_TFUF_SET);
-	rc = v3d_caches_clean(&r);
-	printk("T2 caches_clean: %d\n", rc);
 
 	/* T3: what the TFU wrote, not a line the CPU still holds */
 	rc = sys_cache_data_invd_range(img, sizeof(img));
 	if (rc) {
 		printk("cache invalidate of the texture: %d\n", rc);
-		verdict(false, "T3 cache invalidate");
-		goto out;
+		return failed("T3 cache invalidate");
 	}
 	uint32_t l0_bad = 0, l0_first = 0;
-	if (!v3d_tex_load_box(img, &l, 0, 0, 0, TEX_W, TEX_H, (uint8_t *)got, SRC_STRIDE)) {
-		verdict(false, "T3 level 0 untile refused");
-		goto out;
-	}
+	if (!v3d_tex_load_box(img, &l, 0, 0, 0, TEX_W, TEX_H, (uint8_t *)got, SRC_STRIDE))
+		return failed("T3 level 0 untile refused");
 	for (uint32_t i = 0; i < TEX_W * TEX_H; i++) {
 		if (got[i] != src[i] && l0_bad++ == 0)
 			l0_first = i;
@@ -498,8 +419,7 @@ int main(void)
 
 		if (!v3d_tex_load_box(img, &l, lv, 0, 0, w, h, (uint8_t *)got, w * TEX_CPP)) {
 			snprintk(why, sizeof(why), "T3 level %u untile refused", lv);
-			verdict(false, why);
-			goto out;
+			return false;
 		}
 		for (uint32_t y = 0; y < h; y++) {
 			for (uint32_t x = 0; x < w; x++) {
@@ -538,31 +458,162 @@ int main(void)
 	if (l0_bad)
 		snprintk(why, sizeof(why),
 			 "level 0 wrong: %u of %u px differ; mips %u of %u px off by more than %u; done by %s "
-			 "in %u us; HUB_IDENT1 0x%08x",
-			 l0_bad, TEX_W * TEX_H, mip_bad, mip_px, MIP_TOL, by, t, ident1);
+			 "in %u us",
+			 l0_bad, TEX_W * TEX_H, mip_bad, mip_px, MIP_TOL, by, us);
 	else if (mip_bad)
 		snprintk(why, sizeof(why),
 			 "mips wrong: %u of %u px of levels 1-%u off by more than %u (first level %u, max %u, "
-			 "%u still the sentinel); level 0 exact; done by %s in %u us; HUB_IDENT1 0x%08x",
-			 mip_bad, mip_px, TEX_LEVELS - 1u, MIP_TOL, bad_level, mip_max, mip_untouched, by, t,
-			 ident1);
+			 "%u still the sentinel); level 0 exact; done by %s in %u us",
+			 mip_bad, mip_px, TEX_LEVELS - 1u, MIP_TOL, bad_level, mip_max, mip_untouched, by, us);
 	else if (guard_bad)
 		snprintk(why, sizeof(why),
-			 "writes outside the levels: %u bytes changed; levels 0-%u right; done by %s in %u us; "
-			 "HUB_IDENT1 0x%08x",
-			 guard_bad, TEX_LEVELS - 1u, by, t, ident1);
+			 "writes outside the levels: %u bytes changed; levels 0-%u right; done by %s in %u us",
+			 guard_bad, TEX_LEVELS - 1u, by, us);
 	else
 		snprintk(why, sizeof(why),
 			 "levels 0-%u checked, 0 px wrong: level 0 exact, levels 1-%u (%u px) within %u of the "
-			 "2x2 box (max %u); done by %s in %u us; IOC 0x%08x; HUB_IDENT1 0x%08x bit 17 %u",
-			 TEX_LEVELS - 1u, TEX_LEVELS - 1u, mip_px, MIP_TOL, mip_max, by, t, j.ioc, ident1,
-			 tfu_bit);
-	verdict(!l0_bad && !mip_bad && !guard_bad, why);
+			 "2x2 box (max %u); done by %s in %u us; IOC 0x%08x",
+			 TEX_LEVELS - 1u, TEX_LEVELS - 1u, mip_px, MIP_TOL, mip_max, by, us, j.ioc);
+	return !l0_bad && !mip_bad && !guard_bad;
+}
 
-out:
-	/* every path above has printed its verdict; one more is a probe bug */
-	if (!ended)
-		verdict(false, "probe: no verdict");
+/* ---- the steps before the cases ------------------------------------------ */
+
+static uint32_t ident1;
+static uint32_t va_src, va_img;
+static struct tile_mem tile;
+
+/* A second, Normal non-cacheable mapping, as the OSAL makes for the driver's
+ * images (src/osal/zephyr_v3d71.c). The cached one is cleaned and dropped
+ * around every use of this one. */
+static uint32_t *nc_map(void *p, size_t bytes)
+{
+	uint8_t *nc = NULL;
+
+	k_mem_map_phys_bare(&nc, k_mem_phys_addr(p), bytes, K_MEM_PERM_RW | K_MEM_ARM_NORMAL_NC);
+	return (uint32_t *)nc;
+}
+
+/* M1 and M2. False with the reason in `why`. */
+static bool setup(void)
+{
+	struct v3d_identity id;
+	uint32_t hz = 0;
+	int rc;
+
+	printk("v3d_tfu: build %s\n", RPI5_TFU_BUILD);
+	printk("v3d_tfu: cache: %s, data line %u bytes\n", CACHE_OPT,
+	       (unsigned int)sys_cache_data_line_size_get());
+	printk("v3d_tfu: %s, V3D 7.1, T: %ux%u RGBA8 raster to Mesa's tiled layout, %u levels; then A1 to A7 and B1; "
+	       "watchdog armed at boot\n",
+	       CONFIG_BOARD, TEX_W, TEX_H, TEX_LEVELS);
+
+	/* M1 */
+	rc = rpi_mbox_init();
+	printk("M1 mailbox: %d\n", rc);
+	if (rc)
+		return failed("M1 mailbox");
+	device_map(&r.hub, BCM2712_V3D_HUB_BASE, 0x4000, K_MEM_CACHE_NONE);
+	device_map(&r.core, BCM2712_V3D_CORE0_BASE, 0x6000, K_MEM_CACHE_NONE);
+	device_map(&r.pm, BCM2712_PM_BASE, 0x1000, K_MEM_CACHE_NONE);
+	device_map(&r.sms, BCM2712_V3D_SMS_BASE, 0x700, K_MEM_CACHE_NONE);
+
+	rc = v3d_power_on(&r, &clk);
+	printk("M1 power_on: %d, PM_GRAFX 0x%08x\n", rc, sys_read32(r.pm + BCM2712_PM_GRAFX));
+	if (rc)
+		return failed("M1 power-on");
+	rc = rpi_clock_rate(RPI_FW_CLK_V3D, &hz);
+	printk("M1 V3D clock: rate %d (%u Hz)\n", rc, hz);
+
+	rc = v3d_identify(&r, &id);
+	printk("M1 identity: HUB_IDENT0..3 0x%08x 0x%08x 0x%08x 0x%08x\n", id.hub_ident[0], id.hub_ident[1],
+	       id.hub_ident[2], id.hub_ident[3]);
+	printk("M1 identity: CTL_IDENT0..2 0x%08x 0x%08x 0x%08x MMU_DEBUG_INFO 0x%08x\n", id.ctl_ident[0],
+	       id.ctl_ident[1], id.ctl_ident[2], id.mmu_debug_info);
+	ident1 = id.hub_ident[1];
+	const unsigned int tfu_bit = (ident1 & V3D_HUB_CTL_IDENT1_WITH_TFU_SET) ? 1u : 0u;
+	printk("M1 identity: HUB_IDENT1 0x%08x (bit 17, WITH_TFU: %u) HUB_IDENT3 0x%08x; V3D %u.%u: %d\n",
+	       ident1, tfu_bit, id.hub_ident[3], id.ver / 10, id.ver % 10, rc);
+	if (rc)
+		return failed("M1 identity");
+	const uint32_t cs0 = hub_rd(V3D71_TFU_CS), su0 = hub_rd(V3D71_TFU_SU);
+	printk("M1 TFU 7.1 block before the job: CS 0x%08x (CVTCT %u, NFREE %u, BUSY %u) SU 0x%08x\n", cs0,
+	       V3D_TFU_CS_CVTCT_GET(cs0), V3D_TFU_CS_NFREE_GET(cs0), cs0 & V3D_TFU_CS_BUSY_SET, su0);
+	if (cs0 == 0xffffffffu) {
+		snprintk(why, sizeof(why),
+			 "TFU registers read all-ones: CS 0x%08x SU 0x%08x before the job", cs0, su0);
+		return false;
+	}
+	if (cs0 & V3D_TFU_CS_BUSY_SET) {
+		snprintk(why, sizeof(why), "TFU busy before the job: CS 0x%08x SU 0x%08x", cs0, su0);
+		return false;
+	}
+
+	/* M2 */
+	memset(pt, 0, sizeof(pt));
+	memset(scratch, 0, sizeof(scratch));
+	va_src = gpu_map(src, sizeof(src));
+	va_img = gpu_map(img, sizeof(img));
+	tile = (struct tile_mem){
+		.src = tile_src, .dst = tile_dst, .want = tile_want, .mask = tile_mask,
+		.nc_src = nc_map(tile_src, sizeof(tile_src)),
+		.nc_dst = nc_map(tile_dst, sizeof(tile_dst)),
+		.nc_want = nc_map(tile_want, sizeof(tile_want)),
+		.va_src = gpu_map(tile_src, sizeof(tile_src)),
+		.va_dst = gpu_map(tile_dst, sizeof(tile_dst)),
+	};
+	if (!va_src || !va_img || !tile.va_src || !tile.va_dst)
+		return failed("M2 page table");
+	pt_pa = k_mem_phys_addr(pt);
+	scratch_pa = k_mem_phys_addr(scratch);
+	printk("M2 page table: PA 0x%llx, T source VA 0x%08x, texture VA 0x%08x; A and B1 0x%08x, 0x%08x\n",
+	       (unsigned long long)pt_pa, va_src, va_img, tile.va_src, tile.va_dst);
+	if (clean(pt, sizeof(pt), "page table") || clean(scratch, sizeof(scratch), "scratch page"))
+		return failed("M2 cache clean");
+	v3d_irq_quiesce(&r);
+	v3d_caches_init(&r);
+	rc = v3d_mmu_init(&r, pt_pa, scratch_pa);
+	printk("M2 mmu_init: %d\n", rc);
+	if (rc)
+		return failed("M2 MMU");
+	return true;
+}
+
+static int tile_clean(void *p, size_t bytes)
+{
+	return clean(p, bytes, "a tile buffer");
+}
+
+static int tile_inval(void *p, size_t bytes)
+{
+	int rc = sys_cache_data_invd_range(p, bytes);
+
+	if (rc)
+		printk("cache invalidate of a tile buffer: %d\n", rc);
+	return rc;
+}
+
+int main(void)
+{
+	static const struct tile_ops ops = {
+		.clean = tile_clean, .inval = tile_inval, .now_ns = now_ns, .run = run_job,
+	};
+	static struct tile_report rep;
+	static char said[200];
+
+	if (setup()) {
+		const bool chain = chain_case(va_src, va_img);
+
+		printk("v3d_tfu: T %s (%s)\n", chain ? "PASS" : "FAIL", why);
+		tile_run_all(&ops, &tile, &rep);
+		const bool all = tile_summary(&rep, said, sizeof(said));
+		printk("v3d_tfu: %s (T %s; %s; HUB_IDENT1 0x%08x bit 17 %u)\n", chain && all ? "PASS" : "FAIL",
+		       chain ? "PASS" : "FAIL", said, ident1, ident1 & V3D_HUB_CTL_IDENT1_WITH_TFU_SET ? 1u : 0u);
+	} else {
+		printk("v3d_tfu: T FAIL (not run: %s)\n", why);
+		tile_not_run(why);
+		printk("v3d_tfu: FAIL (%s)\n", why);
+	}
 	/* nothing more: the watchdog resets the SoC, tryboot brings Linux back */
 	for (;;)
 		k_sleep(K_SECONDS(10));
