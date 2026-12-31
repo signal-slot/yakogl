@@ -29,10 +29,10 @@
 //!
 //! ```text
 //! cargo test --no-default-features \
-//!     --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_snir_arena_compact -- --nocapture
+//!     --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_snir_arena_compact -- --nocapture
 //! ```
 //!
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", mali_snir))]
 
 use yakogl::shaderc::online::arena::Arena;
