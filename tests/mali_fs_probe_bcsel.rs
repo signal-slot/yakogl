@@ -25,10 +25,11 @@
 //! The reference's vertex shader declares and writes `v_color` so that the
 //! pair links. dEQP pairs the probe with its default vertex shader, which
 //! does not declare it: Mesa's link fails there (`gl_nir_link_varyings`),
-//! the shader NIR path refuses the pair for that reason and the old walks
-//! refuse the select, so the probe answers "not supported" as it does on
-//! Mesa, and a dynamic-loop case is NotSupported only when its own program
-//! fails. `deqp_pairing_does_not_link` holds that pair as refused.
+//! the shader NIR path gives the link error that names `v_color`
+//! (tests/mali_link_missing_varying.rs) and the old walks refuse the
+//! select, so the probe answers "not supported" as it does on Mesa, and a
+//! dynamic-loop case is NotSupported only when its own program fails.
+//! `deqp_pairing_does_not_link` holds that pair as refused.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_fs_probe_bcsel
@@ -54,10 +55,16 @@ fn probe_is_a_gap_of_the_old_walks() {
 }
 
 /// dEQP's own pairing of the probe (`s_defaultVertexShader`, no `v_color`)
-/// is refused, as Mesa's link refuses it.
+/// is refused, as Mesa's link refuses it: the link error that names the
+/// varying, or the old walks' gap at the select, which comes before the link.
 #[test]
 fn deqp_pairing_does_not_link() {
     let vs = "attribute highp vec4 a_position;\nvoid main (void) {\n    gl_Position = a_position;\n}\n";
     let r = mali_ref::Reference::load("deqp_probe_bcsel");
-    mali_ref::assert_refused(vs, &r.fs, "is not lowered yet");
+    let text = if cfg!(mali_snir) {
+        "fragment varying 'v_color' is not declared in the vertex shader"
+    } else {
+        "is not lowered yet"
+    };
+    mali_ref::assert_refused(vs, &r.fs, text);
 }
