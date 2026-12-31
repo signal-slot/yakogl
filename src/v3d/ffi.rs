@@ -691,6 +691,14 @@ pub struct V3dJobPackCounts {
     pub mismatched: u32,
 }
 
+/// `struct v3d_job_shader_state`: what the shader state the job's list holds
+/// was written from. Room only: the C job builder alone reads and writes it.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct V3dJobShaderState {
+    pub room: [u32; 527],
+}
+
 /// `struct v3d_job_pack`: the packet skip's record of what a job's BCL
 /// holds. Only the C job builder reads or writes it; `v3d_job_begin` sets it.
 #[repr(C)]
@@ -700,6 +708,7 @@ pub struct V3dJobPack {
     pub valid: u32,
     pub key: [[u32; V3D_PACK_KEY_MAX]; V3D_PACK_GROUPS],
     pub n: V3dJobPackCounts,
+    pub shader: V3dJobShaderState,
 }
 
 impl V3dJobPack {
@@ -708,6 +717,7 @@ impl V3dJobPack {
         valid: 0,
         key: [[0; V3D_PACK_KEY_MAX]; V3D_PACK_GROUPS],
         n: V3dJobPackCounts { emitted: 0, skipped: 0, compared: 0, mismatched: 0 },
+        shader: V3dJobShaderState { room: [0; 527] },
     };
 }
 
@@ -1028,12 +1038,14 @@ const _: () = assert!(offset_of!(V3dJobClear, s_address) == 32);
 const _: () = assert!(offset_of!(V3dJobClear, s_height_in_ub) == 40);
 const _: () = assert!(offset_of!(V3dJobClear, s_load) == 44);
 const _: () = assert!(offset_of!(V3dJobClear, s_store) == 45);
-const _: () = assert!(size_of::<V3dJob>() == 904);
+const _: () = assert!(size_of::<V3dJob>() == 3008);
 const _: () = assert!(offset_of!(V3dJob, pack) == 172);
-const _: () = assert!(size_of::<V3dJobPack>() == 728);
+const _: () = assert!(size_of::<V3dJobPack>() == 2836);
 const _: () = assert!(offset_of!(V3dJobPack, valid) == 4);
 const _: () = assert!(offset_of!(V3dJobPack, key) == 8);
 const _: () = assert!(offset_of!(V3dJobPack, n) == 712);
+const _: () = assert!(offset_of!(V3dJobPack, shader) == 728);
+const _: () = assert!(size_of::<V3dJobShaderState>() == 2108);
 const _: () = assert!(offset_of!(V3dJob, t) == 24);
 const _: () = assert!(offset_of!(V3dJob, draws) == 160);
 const _: () = assert!(offset_of!(V3dJob, broken) == 168);

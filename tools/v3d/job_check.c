@@ -67,13 +67,15 @@
  *     for an FBO; data 1 and a zeroed transform are REFUSED.
  * 15. Packet skip (v3d_job.h): with the knob off, a 48-draw job whose every
  *     state input changes (pack_seq.h) is byte for byte what origin/main
- *     6ee82953 wrote (a pinned hash); with it on, the RCL and the indirect
- *     buffer are the same, the BCL is shorter, and the state the BCL holds
+ *     6ee82953 wrote (a pinned hash); with it on, the BCL and the indirect
+ *     buffer are shorter, the RCL and the tile list are the same but for
+ *     where the tile list lies, and the state the lists hold
  *     at each draw (every packet kind's last packet, walked with Mesa's
- *     packet lengths) is the same as with it off. Two identical draws write
- *     the state packets once and the draw packets twice; a new depth range
- *     writes exactly the viewport group again, a new viewport x the clip
- *     window too; a draw refused after its state was packed leaves the last
+ *     packet lengths, a GL_SHADER_STATE as the record, streams and attribute
+ *     records it leads to) is the same as with it off. Two identical draws
+ *     write the state packets and the shader state once, POINT_SIZE and the
+ *     primitive twice; a new depth range writes the viewport group and the
+ *     shader state again, a new viewport x the clip window too; a draw refused after its state was packed leaves the last
  *     written inputs as they were; each of the 55 inputs the groups are
  *     packed from, changed alone, is written again; a new job writes every
  *     group.
@@ -83,6 +85,16 @@
  *     words its data names in the indirect buffer; a second entry of the
  *     same range reads the same copy; a range past the storage or an empty
  *     one is REFUSED, with the lists as they were.
+ * 23. The shared shader state (v3d_job.h "Packet skip"): a draw equal to the
+ *     last recorded one adds POINT_SIZE and the primitive (and the index
+ *     buffer) to the BCL, nothing to the indirect buffer, and its layout is
+ *     that one's; every input of the shader state, changed alone, gets a new
+ *     record that holds what the knob-off job's holds; what the shader state
+ *     does not read (the primitive, the indices, blending), changed alone,
+ *     does not; a new job, a draw after a change and back, and the knob off
+ *     write a new one; a refused draw between two equal ones changes nothing;
+ *     a draw with more uniform storage or texture bindings than the key holds
+ *     is written in full, and so is the one after it.
  *
  * Built against a Mesa 26.2.1 tree with build-v3d (tools/v3d/README.md):
  *
@@ -99,6 +111,7 @@
  * the number planned.
  */
 #include <stdio.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -2274,7 +2287,9 @@ static void part_rt_image(void)
  * at every primitive a hash of the state the list holds then. The state is
  * the last packet of each kind (sticky, v3d_job.h), keyed by opcode, except
  * that STENCIL_CFG is keyed by the faces it sets and a ZERO_ALL_*_FLAGS
- * packet shares the key of the flags packet it zeroes. */
+ * packet shares the key of the flags packet it zeroes. GL_SHADER_STATE
+ * stands for what it leads to in `ind`, not for where that lies: two draws
+ * that share a record hold the same state as two with a copy each. */
 #define WALK_PRIMS 64
 struct walk {
 	bool ok;         /* every packet known to the spec, none longer than 16 */
@@ -2286,7 +2301,44 @@ struct walk {
 
 static struct v3d_spec *walk_spec;
 
-static void walk(const struct v3d_cl *bcl, struct walk *w)
+static uint64_t fnv(uint64_t h, const uint8_t *p, uint32_t n)
+{
+	for (uint32_t i = 0; i < n; i++)
+		h = (h ^ p[i]) * 0x100000001b3ull;
+	return h;
+}
+
+/* A hash of the shader state a packed GL_SHADER_STATE leads to: the record
+ * less its three stream addresses, the attribute records, and the streams,
+ * of `streams` words (FS, VS, CS). 0 when any of it lies outside `ind`. */
+#define RECORD_BYTES 36u
+#define ATTR_RECORD_BYTES 16u
+static uint64_t shader_state_hash(const struct v3d_cl *ind, const uint8_t *packet, const uint32_t streams[3])
+{
+	static const uint32_t stream_at[3] = { 16, 24, 32 }; /* the record's uniforms addresses */
+	uint32_t address;
+	memcpy(&address, packet + 1, 4);
+	const uint32_t arrays = address & 0x1f, at = (address & ~0x1fu) - ind->gpu;
+	const uint32_t bytes = RECORD_BYTES + arrays * ATTR_RECORD_BYTES;
+	if (at > ind->used || bytes > ind->used - at)
+		return 0;
+	uint8_t rec[RECORD_BYTES + 31 * ATTR_RECORD_BYTES];
+	memcpy(rec, ind->buf + at, bytes);
+	uint64_t h = 0xcbf29ce484222325ull;
+	for (int s = 0; s < 3; s++) {
+		uint32_t stream;
+		memcpy(&stream, rec + stream_at[s], 4);
+		memset(rec + stream_at[s], 0, 4);
+		stream -= ind->gpu;
+		if (stream > ind->used || streams[s] * 4 > ind->used - stream)
+			return 0;
+		h = fnv(h, ind->buf + stream, streams[s] * 4);
+	}
+	return fnv(h, rec, bytes);
+}
+
+/* `streams`: the words of the FS, VS and CS streams of every draw. */
+static void walk(const struct v3d_cl *bcl, const struct v3d_cl *ind, const uint32_t streams[3], struct walk *w)
 {
 	static uint8_t last[256 + 4][16];
 	static uint8_t last_len[256 + 4];
@@ -2344,6 +2396,12 @@ static void walk(const struct v3d_cl *bcl, struct walk *w)
 				key = V3D42_CENTROID_FLAGS_opcode;
 			memcpy(last[key], p, (size_t)len);
 			last_len[key] = (uint8_t)len;
+			if (p[0] == V3D42_GL_SHADER_STATE_opcode) {
+				const uint64_t h = shader_state_hash(ind, p, streams);
+				w->ok = w->ok && h;
+				memcpy(last[key], &h, sizeof(h));
+				last_len[key] = sizeof(h);
+			}
 		}
 		at += (uint32_t)len;
 	}
@@ -2363,8 +2421,8 @@ static uint32_t wcount(const struct walk *w, const char *name)
  * START_TILE_BINNING, and FLUSH. */
 #define JOB_FRAME_PACKETS 5
 
-/* The state packets of an m5_state() triangle draw, each once, and the
- * packets written on every draw. */
+/* The state packets of an m5_state() triangle draw, each once, the shader
+ * state's packets, and the packets written on every draw. */
 static const char *const m5_state_packets[] = {
 	"CLIP", "CFG_BITS", "LINE_WIDTH", "CLIPPER_XY",
 	"CLIPPER_Z", "CLIPZ", "VIEWPORT_OFFSET",
@@ -2372,9 +2430,39 @@ static const char *const m5_state_packets[] = {
 	"ZERO_ALL_NOPERSPECTIVE_FLAGS", "ZERO_ALL_CENTROID_FLAGS", "TRANSFORM_FEEDBACK_SPECS",
 	"SAMPLE_STATE",
 };
-static const char *const draw_packets[] = {
-	"POINT_SIZE", "VCM_CACHE_SIZE", "GL_SHADER", "VERTEX_ARRAY_PRIMS",
-};
+static const char *const shader_packets[] = { "VCM_CACHE_SIZE", "GL_SHADER" };
+static const char *const draw_packets[] = { "POINT_SIZE", "VERTEX_ARRAY_PRIMS" };
+
+/* The streams of fs_u, vs_u and cs_u, and of pack_seq.h's programs. */
+static const uint32_t m5_streams[3] = { 2, 5, 3 };
+static const uint32_t pack_seq_streams[3] = { 1, 2, 2 };
+
+/* Whether two RCLs differ only in where the tile list lies (the operands of
+ * START_ADDRESS_OF_GENERIC_TILE_LIST): its GPU address in each, and its
+ * length, the same in both. */
+static bool rcl_same_but_tile_list(const struct v3d_cl *a, const struct v3d_cl *b, uint32_t *start_a,
+				   uint32_t *start_b, uint32_t *bytes)
+{
+	if (a->used != b->used)
+		return false;
+	uint32_t i = 0;
+	while (i < a->used && a->buf[i] == b->buf[i])
+		i++;
+	/* the first differing byte is one of the start address's four */
+	uint32_t op = i;
+	while (op && i - op < 4 && a->buf[op] != V3D42_START_ADDRESS_OF_GENERIC_TILE_LIST_opcode)
+		op--;
+	if (i == a->used || a->buf[op] != V3D42_START_ADDRESS_OF_GENERIC_TILE_LIST_opcode ||
+	    op + 9 > a->used || memcmp(a->buf + op + 9, b->buf + op + 9, a->used - op - 9) != 0)
+		return false;
+	uint32_t end_a, end_b;
+	memcpy(start_a, a->buf + op + 1, 4);
+	memcpy(&end_a, a->buf + op + 5, 4);
+	memcpy(start_b, b->buf + op + 1, 4);
+	memcpy(&end_b, b->buf + op + 5, 4);
+	*bytes = end_a - *start_a;
+	return end_b - *start_b == *bytes;
+}
 
 /* Every name in `names` seen exactly n times; the first that is not goes
  * into `bad`. */
@@ -2558,7 +2646,7 @@ static void one_input_job(int k, struct walk *w, struct v3d_job_pack_counts *n)
 		};
 		ok = ok && v3d_job_draw(&j, &d, NULL) == V3D_JOB_OK;
 	}
-	walk(&l.bcl, w);
+	walk(&l.bcl, &l.ind, m5_streams, w);
 	w->ok = w->ok && ok;
 	*n = j.pack.n;
 }
@@ -2597,7 +2685,7 @@ static void part_pack_skip(void)
 	      "knob off: the lists are origin/main 6ee82953's with v3d-frame4's blend mask, byte for byte (pinned hash)");
 	struct v3d_job_pack_counts c_off = j.pack.n;
 	struct walk w_off;
-	walk(&bcl, &w_off);
+	walk(&bcl, &ind, pack_seq_streams, &w_off);
 	check(w_off.ok && c_off.skipped == 0 && c_off.compared == 0 && c_off.mismatched == 0 &&
 		      c_off.emitted == w_off.packets - JOB_FRAME_PACKETS,
 	      "knob off: every packet counted as emitted, nothing compared or skipped");
@@ -2611,11 +2699,14 @@ static void part_pack_skip(void)
 	v3d_job_pack_skip = true;
 	check(pack_seq_build(&j, &t, &bcl_on, &rcl_on, &ind_on), "knob on: the sequence builds");
 	struct v3d_job_pack_counts c_on = j.pack.n;
-	check(rcl_on.used == rcl.used && memcmp(rcl_on.buf, rcl.buf, rcl.used) == 0 &&
-		      ind_on.used == ind.used && memcmp(ind_on.buf, ind.buf, ind.used) == 0,
-	      "knob on: the RCL and the indirect buffer are the knob-off job's");
+	uint32_t list_off = 0, list_on = 0, list_bytes = 0;
+	check(rcl_same_but_tile_list(&rcl, &rcl_on, &list_off, &list_on, &list_bytes) &&
+		      ind_on.used < ind.used && list_bytes > 0 &&
+		      memcmp(ind.buf + (list_off - ind.gpu), ind_on.buf + (list_on - ind_on.gpu),
+			     list_bytes) == 0,
+	      "knob on: a shorter indirect buffer; the RCL and the tile list are the knob-off job's");
 	struct walk w_on;
-	walk(&bcl_on, &w_on);
+	walk(&bcl_on, &ind_on, pack_seq_streams, &w_on);
 	check(w_on.ok && bcl_on.used < bcl.used && c_on.emitted == w_on.packets - JOB_FRAME_PACKETS &&
 		      c_on.emitted + c_on.skipped == c_off.emitted,
 	      "knob on: a shorter BCL; emitted is what it holds, emitted + skipped the knob-off count");
@@ -2626,7 +2717,7 @@ static void part_pack_skip(void)
 	int same = w_off.prims == w_on.prims;
 	for (uint32_t i = 0; same && i < w_on.prims && i < WALK_PRIMS; i++)
 		same = w_off.state[i] == w_on.state[i];
-	check(same, "the state the BCL holds at each of the 48 draws is the same in both arms");
+	check(same, "the state the lists hold at each of the 48 draws is the same in both arms");
 	if (getenv("JOB_CHECK_DUMP"))
 		printf("job_check: pack seq: BCL %u -> %u bytes, packets %u -> %u; "
 		       "emitted %u skipped %u compared %u mismatched %u\n", bcl.used, bcl_on.used,
@@ -2646,7 +2737,8 @@ static void part_pack_skip(void)
 		      tot1.compared == tot0.compared + 2 * c_on.compared,
 	      "the totals add the three ended jobs' counts");
 
-	/* (c) two identical draws: the state packets once, the draw packets twice */
+	/* (c) two identical draws: the state packets and the shader state once,
+	 * the draw packets twice */
 	struct v3d_fs_prog fs = fs_prog();
 	struct v3d_vs_prog vs = vs_prog(0x00201000u, vs_u, 5), cs = vs_prog(0x00202000u, cs_u, 3);
 	struct v3d_vertex_attr attrs[2] = { { 0x00300000u, 32, 4 }, { 0x00300010u, 32, 4 } };
@@ -2662,10 +2754,11 @@ static void part_pack_skip(void)
 	check(v3d_job_begin(&j, &t, &l.bcl, &l.rcl, &l.ind) && v3d_job_draw(&j, &d, NULL) == V3D_JOB_OK &&
 		      v3d_job_draw(&j, &d, NULL) == V3D_JOB_OK,
 	      "knob on: two identical draws go in");
-	/* the first: 16 state packets + POINT_SIZE + 3 draw packets; the
-	 * second: POINT_SIZE + 3, the 16 skipped, its 9 groups compared */
-	check(counts_are(&j.pack.n, 24, 16, 9, 0), "two identical draws: counts 24/16/9/0");
-	walk(&l.bcl, &w);
+	/* the first: 16 state packets, POINT_SIZE, 2 for the shader state and
+	 * the primitive; the second: POINT_SIZE and the primitive, the other 18
+	 * skipped, its 9 groups and its shader state compared */
+	check(counts_are(&j.pack.n, 22, 18, 10, 0), "two identical draws: counts 22/18/10/0");
+	walk(&l.bcl, &l.ind, m5_streams, &w);
 	check(w.ok && all_n(&w, m5_state_packets, 15, 1, &bad) &&
 		      wcount(&w, "OCCLUSION_QUERY_COUNTER_ENABLE") == 2 /* the prologue's and the draw's */,
 	      "two identical draws: every state packet once");
@@ -2676,29 +2769,31 @@ static void part_pack_skip(void)
 				printf(" %s(%d)x%u", w.name[op], op, w.count[op]);
 		printf("\n");
 	}
-	check(all_n(&w, draw_packets, 4, 2, &bad), "two identical draws: the draw packets twice");
+	check(all_n(&w, draw_packets, 2, 2, &bad) && all_n(&w, shader_packets, 2, 1, &bad),
+	      "two identical draws: the draw packets twice, the shader state's once");
 
-	/* (d) the depth range alone changes: the viewport group again, alone */
+	/* (d) the depth range alone changes: the viewport group again, and the
+	 * shader state, whose streams read the viewport */
 	struct v3d_job_state st3 = st;
 	v3d_viewport_gl(0, 0, (float)W, (float)H, 0.25f, 1.0f, true, H, &st3.vp);
 	d.st = &st3;
 	check(v3d_job_draw(&j, &d, NULL) == V3D_JOB_OK, "a draw with another depth range goes in");
-	check(counts_are(&j.pack.n, 24 + 8, 16 + 12, 18, 1),
-	      "a new depth range: the 4 viewport packets written, 12 skipped, 1 group of 9 differed");
-	walk(&l.bcl, &w);
+	check(counts_are(&j.pack.n, 22 + 8, 18 + 12, 20, 2),
+	      "a new depth range: the 4 viewport packets and the shader state written, 12 skipped");
+	walk(&l.bcl, &l.ind, m5_streams, &w);
 	check(wcount(&w, "CLIPPER_XY") == 2 && wcount(&w, "CLIPPER_Z") == 2 &&
 		      wcount(&w, "CLIPZ") == 2 &&
 		      wcount(&w, "VIEWPORT_OFFSET") == 2 && wcount(&w, "CLIP") == 1 &&
 		      wcount(&w, "CFG_BITS") == 1 && wcount(&w, "SAMPLE_STATE") == 1,
-	      "a new depth range: exactly the viewport group written again");
+	      "a new depth range: of the groups, exactly the viewport written again");
 
 	/* (e) the viewport's x changes: the clip window and the viewport */
 	struct v3d_job_state st4 = st;
 	v3d_viewport_gl(8, 0, (float)W - 8, (float)H, 0.25f, 1.0f, true, H, &st4.vp);
 	d.st = &st4;
 	check(v3d_job_draw(&j, &d, NULL) == V3D_JOB_OK &&
-		      counts_are(&j.pack.n, 32 + 9, 28 + 11, 27, 3),
-	      "a new viewport x: the clip window and the viewport written, 2 groups differed");
+		      counts_are(&j.pack.n, 30 + 9, 30 + 11, 30, 5),
+	      "a new viewport x: the clip window, the viewport and the shader state written");
 
 	/* (f) a refused draw leaves the last written inputs as they were: blend
 	 * turned on in a draw that fails after its state was packed (a
@@ -2725,10 +2820,10 @@ static void part_pack_skip(void)
 	      "a refused draw: the list, the last inputs and the counts as they were");
 	d.st = &st5;
 	check(v3d_job_draw(&j, &d, NULL) == V3D_JOB_OK, "the blended draw goes in");
-	walk(&l.bcl, &w);
+	walk(&l.bcl, &l.ind, m5_streams, &w);
 	check(wcount(&w, "BLEND_CFG") == 1 && wcount(&w, "BLEND_ENABLES") == 2 &&
-		      wcount(&w, "CFG_BITS") == 2 && counts_are(&j.pack.n, 41 + 7, 39 + 14, 36, 5),
-	      "after the refusal, blending is written: BLEND_ENABLES, BLEND_CFG and CFG_BITS");
+		      wcount(&w, "CFG_BITS") == 2 && counts_are(&j.pack.n, 39 + 5, 41 + 16, 40, 7),
+	      "after the refusal, blending is written, BLEND_ENABLES, BLEND_CFG and CFG_BITS, and no shader state");
 	struct v3d_job_clear c = { .rgba8 = 0xff202020u, .z = 1.0f };
 	check(v3d_job_end(&j, &c, NULL, NULL), "the job ends");
 
@@ -2930,6 +3025,334 @@ static void part_flag_words(void)
 	free(text);
 }
 
+/* ---- 23. the shared shader state ----------------------------------------- */
+
+/* A draw with everything its shader state is written from in one place, so
+ * that a check can change any one field of it. sd_init sets the pointers. */
+#define SD_ATTRS 16u
+struct sd {
+	struct v3d_job_state st;
+	struct v3d_fs_prog fs;
+	struct v3d_vs_prog vs, cs;
+	struct v3d_uniform fs_u[2][3], vs_u[2][5], cs_u[2][3]; /* [1]: the same words elsewhere */
+	uint32_t vs_words[V3D_STATE_STORAGE_MAX + 1], fs_words[V3D_STATE_STORAGE_MAX + 1];
+	struct v3d_vertex_attr attrs[SD_ATTRS];
+	struct v3d_job_tmu tmu[20], vs_tmu[20];
+	struct v3d_job_draw d;
+	struct v3d_job j; /* the job it is drawn into: its target's height and defaults */
+};
+
+static void sd_init(struct sd *s)
+{
+	memset(s, 0, sizeof(*s));
+	s->st = m5_state();
+	s->st.wpos = (struct v3d_wpos){ -1.0f, (float)H };
+	for (int c = 0; c < 2; c++) {
+		memcpy(s->vs_u[c], vs_u, sizeof(vs_u));
+		memcpy(s->cs_u[c], cs_u, sizeof(cs_u));
+		s->fs_u[c][0] = (struct v3d_uniform){ V3D_QUNIFORM_UNIFORM, 1 };
+		s->fs_u[c][1] = (struct v3d_uniform){ V3D_QUNIFORM_TMU_CONFIG_P0, 3 };
+		s->fs_u[c][2] = (struct v3d_uniform){ V3D_QUNIFORM_TMU_CONFIG_P1, 1u << 24 };
+	}
+	s->fs = fs_prog();
+	s->fs.uniforms = s->fs_u[0];
+	s->vs = vs_prog(0x00201000u, s->vs_u[0], 5);
+	s->cs = vs_prog(0x00202000u, s->cs_u[0], 3);
+	for (uint32_t i = 0; i < SD_ATTRS; i++) {
+		/* the last record is read by neither program, so it can go */
+		s->vs.vattr_sizes[i] = s->cs.vattr_sizes[i] = i + 1 < SD_ATTRS ? 2 : 0;
+		s->attrs[i] = (struct v3d_vertex_attr){ 0x00300000u + i * 0x100, 32, 3, 0 };
+	}
+	for (uint32_t i = 0; i < V3D_STATE_STORAGE_MAX + 1; i++) {
+		s->vs_words[i] = 0x3f800000u + i;
+		s->fs_words[i] = 0x40000000u + i;
+	}
+	for (uint32_t i = 0; i < 20; i++) {
+		s->tmu[i] = (struct v3d_job_tmu){ i, 0x00500000u + i * 64, 0x00510000u + i * 64, 64, 32, 1, 1 };
+		s->vs_tmu[i] = (struct v3d_job_tmu){ i, 0x00520000u + i * 64, 0x00530000u + i * 64, 16, 8, 1, 1 };
+	}
+	s->d = (struct v3d_job_draw){
+		.st = &s->st, .fs = &s->fs, .vs = &s->vs, .cs = &s->cs,
+		.vs_storage = { s->vs_words, 8 }, .fs_storage = { s->fs_words, 4 },
+		.attrs = s->attrs, .num_attrs = SD_ATTRS, .prim = V3D_PRIM_POINTS, .count = 6,
+		.index_type = V3D_INDEX_TYPE_16, .index_buffer = 0x00310000u, .index_buffer_bytes = 64,
+		.tmu = s->tmu, .num_tmu = 2, .vs_tmu = s->vs_tmu, .num_vs_tmu = 2,
+	};
+}
+
+/* One field of struct sd and the bits a change flips in its first word (or
+ * its only byte): a value the builder takes becomes another it takes. */
+struct sd_field {
+	const char *name;
+	size_t at, size;
+	uint32_t flip;
+};
+#define F(field, flip) { #field, offsetof(struct sd, field), sizeof(((struct sd *)0)->field), flip }
+#define F_VS(p)                                                                                     \
+	F(p.code, 0x1000), F(p.num_uniforms, 1), F(p.threads, 6), F(p.single_seg, 1),               \
+	F(p.vpm_input_size, 1), F(p.vpm_output_size, 1), F(p.separate_segments, 1),                 \
+	F(p.vcm_cache_size, 1), F(p.uses_vid, 1), F(p.uses_iid, 1), F(p.uses_biid, 1),              \
+	F(p.vattr_sizes[0], 1), F(p.vattr_sizes[5], 1), F(p.vattr_sizes[10], 1), F(p.vattr_sizes[14], 1)
+#define F_TMU(t)                                                                                    \
+	F(t.tex_state, 0x1000), F(t.sampler, 0x1000), F(t.width, 1), F(t.height, 1), F(t.depth, 2), \
+	F(t.array_size, 2)
+
+/* Everything the shader state is written from. */
+static const struct sd_field state_fields[] = {
+	F(fs.code, 0x1000), F(fs.num_uniforms, 3), F(fs.num_inputs, 1), F(fs.threads, 6),
+	F(fs.single_seg, 1), F(fs.writes_z, 1), F(fs.disable_ez, 1), F(fs.uses_center_w, 1),
+	F(fs.lock_scoreboard_on_first_thrsw, 1), F(fs.uses_implicit_point_line_varyings, 1),
+	F(fs.uses_pid, 1), F(d.vs_writes_psiz, 1),
+	F_VS(vs), F_VS(cs),
+	F(vs_words[0], 1), F(vs_words[7], 1), F(fs_words[0], 1), F(fs_words[3], 1),
+	F(d.vs_storage.count, 1), F(d.fs_storage.count, 1),
+	F(st.vp.scale[0], 1), F(st.vp.scale[1], 1), F(st.vp.scale[2], 1),
+	F(st.vp.translate[0], 1), F(st.vp.translate[1], 1), F(st.vp.translate[2], 1),
+	F(st.wpos.y_scale, 1), F(st.wpos.y_offset, 1),
+	F(attrs[0].address, 16), F(attrs[0].stride, 4), F(attrs[0].components, 1), F(attrs[0].divisor, 1),
+	F(attrs[15].address, 16), F(attrs[15].stride, 4), F(attrs[15].components, 1), F(attrs[15].divisor, 1),
+	F(d.num_attrs, 31),
+	/* binding 1's unit is flipped to 9 where no stream reads it (the VS's) */
+	F_TMU(tmu[0]), F_TMU(tmu[1]), F(d.num_tmu, 1), F_TMU(vs_tmu[0]), F(vs_tmu[1].unit, 8),
+	F_TMU(vs_tmu[1]), F(d.num_vs_tmu, 1),
+	F(j.t.height, 1), F(j.defaults, 0x100),
+};
+/* What it is not written from. */
+static const struct sd_field other_fields[] = {
+	F(d.prim, V3D_PRIM_TRIANGLES), F(d.count, 1), F(d.first, 1), F(d.indexed, 1), F(d.instances, 2),
+	F(st.blend_enabled, 1), F(st.cull_back, 1), F(st.depth_enabled, 1), F(st.stencil_enabled, 1),
+	F(st.line_width, 1), F(st.colormask, 1), F(st.oq_addr, 0x40), F(st.scissor, 1),
+	F(fs.flat_shade_flags, 1), F(fs.noperspective_flags, 1), F(fs.centroid_flags, 1),
+};
+#define COUNT(a) (sizeof(a) / sizeof((a)[0]))
+
+static void sd_flip(struct sd *s, const struct sd_field *f)
+{
+	uint8_t *p = (uint8_t *)s + f->at;
+	for (size_t b = 0; b < f->size && b < 4; b++)
+		p[b] ^= (uint8_t)(f->flip >> (8 * b));
+}
+
+static bool sd_begin(struct sd *s, struct lists *l)
+{
+	struct v3d_job_target t = { W, H, TARGET, W * 4, TILE_ALLOC };
+	lists_init(l, RCL_OFF - BCL_OFF);
+	return v3d_job_begin(&s->j, &t, &l->bcl, &l->rcl, &l->ind);
+}
+
+/* Draw `s` and say whether it went in; `fresh`: whether it wrote a shader
+ * state of its own: one more GL_SHADER_STATE, and a record past everything
+ * the indirect buffer held. A draw that shares one adds neither. */
+static bool sd_draw(struct sd *s, struct lists *l, struct v3d_job_draw_layout *lo, bool *fresh)
+{
+	static struct walk w;
+	const uint32_t streams[3] = { 0, 0, 0 };
+	const uint32_t ind = l->ind.used;
+	walk(&l->bcl, &l->ind, streams, &w);
+	const uint32_t before = wcount(&w, "GL_SHADER");
+	memset(lo, 0, sizeof(*lo));
+	if (v3d_job_draw(&s->j, &s->d, lo) != V3D_JOB_OK)
+		return false;
+	walk(&l->bcl, &l->ind, streams, &w);
+	const uint32_t wrote = wcount(&w, "GL_SHADER") - before;
+	*fresh = wrote == 1;
+	return *fresh ? lo->record >= l->ind.gpu + ind : wrote == 0 && l->ind.used == ind;
+}
+
+/* Two draws, the second with `f` flipped, in a job with the knob `on`:
+ * whether the second wrote its own shader state, and the state it is drawn
+ * with. */
+static bool sd_pair(struct sd *s, const struct sd_field *f, bool on, bool *fresh, uint64_t *state)
+{
+	static struct lists l;
+	static struct walk w;
+	struct v3d_job_draw_layout a, b;
+	bool first;
+	v3d_job_pack_skip = on;
+	sd_init(s);
+	bool ok = sd_begin(s, &l) && sd_draw(s, &l, &a, &first) && first;
+	sd_flip(s, f);
+	ok = ok && sd_draw(s, &l, &b, fresh);
+	ok = ok && (*fresh ? b.record != a.record : memcmp(&a, &b, sizeof(a)) == 0);
+	const uint32_t streams[3] = { s->fs.num_uniforms, s->vs.num_uniforms, s->cs.num_uniforms };
+	/* the first draw's streams are read with the second's lengths: both lie
+	 * inside the buffer */
+	walk(&l.bcl, &l.ind, streams, &w);
+	*state = w.state[1];
+	v3d_job_pack_skip = false;
+	return ok && w.ok && w.prims == 2;
+}
+
+static void part_shared_state(void)
+{
+	static struct sd s;
+	static struct lists l;
+	struct v3d_job_draw_layout a, b, c;
+	bool fa, fb, fc;
+
+	/* (a) an identical pair, arrays and indexed */
+	for (int indexed = 0; indexed < 2; indexed++) {
+		v3d_job_pack_skip = true;
+		sd_init(&s);
+		s.d.indexed = indexed;
+		check(sd_begin(&s, &l) && sd_draw(&s, &l, &a, &fa) && fa, "shared state: the first draw writes its own");
+		const uint32_t bcl = l.bcl.used, ind = l.ind.used;
+		check(sd_draw(&s, &l, &b, &fb) && !fb && memcmp(&a, &b, sizeof(a)) == 0,
+		      "shared state: an equal draw shares it, and its layout names it");
+		const uint32_t want = indexed ? V3D42_POINT_SIZE_length + V3D42_INDEX_BUFFER_SETUP_length +
+							V3D42_INDEXED_PRIM_LIST_length
+					      : V3D42_POINT_SIZE_length + V3D42_VERTEX_ARRAY_PRIMS_length;
+		check(l.ind.used == ind && l.bcl.used - bcl == want && l.bcl.buf[bcl] == V3D42_POINT_SIZE_opcode &&
+			      l.bcl.buf[bcl + V3D42_POINT_SIZE_length] ==
+				      (indexed ? V3D42_INDEX_BUFFER_SETUP_opcode : V3D42_VERTEX_ARRAY_PRIMS_opcode),
+		      "shared state: the equal draw adds POINT_SIZE, the index buffer and the primitive alone");
+	}
+
+	/* (b) each input changed alone */
+	uint32_t good = 0;
+	for (size_t k = 0; k < COUNT(state_fields); k++) {
+		bool on = false, off = false;
+		uint64_t s_on = 0, s_off = 1;
+		const bool ok = sd_pair(&s, &state_fields[k], true, &on, &s_on) &&
+				sd_pair(&s, &state_fields[k], false, &off, &s_off) && on && off && s_on == s_off;
+		good += ok;
+		if (!ok)
+			printf("job_check: shared state: input %s changed alone: no new record, or a wrong one\n",
+			       state_fields[k].name);
+	}
+	check(good == COUNT(state_fields), "shared state: every input changed alone gets a new, right record");
+	/* a stage's stream table at another address, the same words in it */
+	good = 0;
+	for (int k = 0; k < 3; k++) {
+		v3d_job_pack_skip = true;
+		sd_init(&s);
+		bool ok = sd_begin(&s, &l) && sd_draw(&s, &l, &a, &fa);
+		if (k == 0)
+			s.fs.uniforms = s.fs_u[1];
+		else if (k == 1)
+			s.vs.uniforms = s.vs_u[1];
+		else
+			s.cs.uniforms = s.cs_u[1];
+		good += ok && sd_draw(&s, &l, &b, &fb) && fb;
+	}
+	check(good == 3, "shared state: another stream table of any stage gets a new record");
+	good = 0;
+	for (size_t k = 0; k < COUNT(other_fields); k++) {
+		bool on = true, off = false;
+		uint64_t s_on = 0, s_off = 1;
+		const bool ok = sd_pair(&s, &other_fields[k], true, &on, &s_on) &&
+				sd_pair(&s, &other_fields[k], false, &off, &s_off) && !on && off && s_on == s_off;
+		good += ok;
+		if (!ok)
+			printf("job_check: shared state: %s changed alone: a new record, or a wrong state\n",
+			       other_fields[k].name);
+	}
+	check(good == COUNT(other_fields), "shared state: what the shader state does not read shares the record");
+
+	/* (c) only the last draw's is kept: a change and back is two records */
+	v3d_job_pack_skip = true;
+	sd_init(&s);
+	bool ok = sd_begin(&s, &l) && sd_draw(&s, &l, &a, &fa);
+	s.vs_words[0] ^= 1;
+	ok = ok && sd_draw(&s, &l, &b, &fb);
+	s.vs_words[0] ^= 1;
+	check(ok && sd_draw(&s, &l, &c, &fc) && fa && fb && fc,
+	      "shared state: a change and back writes a record each time");
+
+	/* (d) a new job on the same lists' memory, the same draw */
+	check(sd_begin(&s, &l) && sd_draw(&s, &l, &a, &fa) && fa, "shared state: a new job's first draw writes its own");
+
+	/* (e) refused draws between two equal ones: one that fails with its
+	 * shader state half written, one the full indirect buffer stops */
+	snap_b = l.bcl, snap_i = l.ind;
+	const struct v3d_uniform good_u = s.cs_u[0][2];
+	s.cs_u[0][2] = (struct v3d_uniform){ V3D_QUNIFORM_UNIFORM, 0xffff };
+	s.vs_words[3] ^= 1;
+	check(v3d_job_draw(&s.j, &s.d, NULL) == V3D_JOB_BAD_FIELD && l.bcl.used == snap_b.used &&
+		      l.ind.used == snap_i.used,
+	      "shared state: a draw with a bad coordinate stream is refused");
+	s.cs_u[0][2] = good_u;
+	l.ind.size = l.ind.used + 64;
+	check(v3d_job_draw(&s.j, &s.d, NULL) == V3D_JOB_FULL && l.ind.used == snap_i.used,
+	      "shared state: a changed draw does not fit the indirect buffer");
+	l.ind.size = snap_i.size;
+	s.vs_words[3] ^= 1;
+	check(sd_draw(&s, &l, &b, &fb) && !fb && memcmp(&a, &b, sizeof(a)) == 0,
+	      "shared state: the draw after them still shares the one before them");
+	s.vs_words[3] ^= 1;
+	check(sd_draw(&s, &l, &b, &fb) && fb, "shared state: the refused draw, once it fits, writes its own");
+
+	/* (f) the most storage the key holds, both stages together: the last word
+	 * of each tells */
+	sd_init(&s);
+	s.d.vs_storage.count = V3D_STATE_STORAGE_MAX - 4;
+	check(sd_begin(&s, &l) && sd_draw(&s, &l, &a, &fa) && fa && sd_draw(&s, &l, &b, &fb) && !fb,
+	      "shared state: storage that just fits is shared");
+	s.vs_words[V3D_STATE_STORAGE_MAX - 5] ^= 1;
+	ok = sd_draw(&s, &l, &b, &fb) && fb;
+	s.fs_words[3] ^= 1;
+	check(ok && sd_draw(&s, &l, &b, &fb) && fb, "shared state: its last word of either stage gets a new record");
+
+	/* the same words split elsewhere between the stages: storage 8 + 4 and
+	 * then 9 + 3, bindings 2 + 2 and then 1 + 3 */
+	sd_init(&s);
+	s.vs_words[8] = s.fs_words[0];
+	ok = sd_begin(&s, &l) && sd_draw(&s, &l, &a, &fa);
+	s.d.vs_storage.count = 9;
+	s.d.fs_storage = (struct v3d_uniform_storage){ s.fs_words + 1, 3 };
+	check(ok && sd_draw(&s, &l, &b, &fb) && fb, "shared state: storage split elsewhere gets a new record");
+	sd_init(&s);
+	s.fs_u[0][2].data = 0; /* binding 0, which both draws give the FS */
+	for (int i = 0; i < 3; i++)
+		s.tmu[i] = s.vs_tmu[i] = s.tmu[0];
+	ok = sd_begin(&s, &l) && sd_draw(&s, &l, &a, &fa);
+	s.d.num_tmu = 1;
+	s.d.num_vs_tmu = 3;
+	check(ok && sd_draw(&s, &l, &b, &fb) && fb, "shared state: bindings split elsewhere get a new record");
+
+	/* every word the same, those a longer draw before left behind too: only
+	 * a stage's count tells */
+	good = 0;
+	for (int k = 0; k < 2; k++) {
+		sd_init(&s);
+		for (uint32_t i = 0; i < 16; i++)
+			s.vs_words[i] = s.fs_words[i] = 0x3f800000u;
+		uint32_t *count = k ? &s.d.fs_storage.count : &s.d.vs_storage.count;
+		*count += 2;
+		ok = sd_begin(&s, &l) && sd_draw(&s, &l, &a, &fa);
+		*count -= 2;
+		ok = ok && sd_draw(&s, &l, &b, &fb) && fb;
+		*count += 1;
+		good += ok && sd_draw(&s, &l, &c, &fc) && fc;
+	}
+	check(good == 2, "shared state: another count of either stage's storage gets a new record");
+
+	/* (g) one word more, or more bindings than fit: never shared, and the
+	 * draw after it, equal to the one before it, writes its own again */
+	for (int k = 0; k < 2; k++) {
+		sd_init(&s);
+		ok = sd_begin(&s, &l) && sd_draw(&s, &l, &a, &fa);
+		if (k == 0)
+			s.d.vs_storage.count = V3D_STATE_STORAGE_MAX - 3;
+		else
+			s.d.num_tmu = s.d.num_vs_tmu = 20;
+		check(ok && sd_draw(&s, &l, &b, &fb) && fb && !s.j.pack.shader.valid &&
+			      sd_draw(&s, &l, &c, &fc) && fc,
+		      k ? "shared state: too many bindings are never shared"
+			: "shared state: storage one word too large is never shared");
+		s.d.vs_storage.count = 8;
+		s.d.num_tmu = s.d.num_vs_tmu = 2;
+		check(sd_draw(&s, &l, &b, &fb) && fb && b.record != a.record,
+		      "shared state: the small draw after it writes its own");
+	}
+
+	/* (h) the knob off: nothing is shared */
+	v3d_job_pack_skip = false;
+	sd_init(&s);
+	check(sd_begin(&s, &l) && sd_draw(&s, &l, &a, &fa) && fa && sd_draw(&s, &l, &b, &fb) && fb,
+	      "shared state: with the knob off an equal draw writes its own");
+}
+
 int main(void)
 {
 	/* part 1: 14 checks; part 2: 11; part 3: 6 + 51 census + 2 + 47 fields;
@@ -2951,9 +3374,12 @@ int main(void)
 	 * part 19 (occlusion queries): 2 builds + 4;
 	 * part 20 (the render image): 1 build + 5 + 3 refusals;
 	 * part 21 (varying flag words 1 and 2): 1 build + 7 + 1 refusal;
-	 * part 22 (uniform storage copies): 2 builds + 3 + 2 refusals + 1 */
+	 * part 22 (uniform storage copies): 2 builds + 3 + 2 refusals + 1;
+	 * part 23 (the shared shader state): 2 * 3 an equal pair + 3 one input +
+	 * 1 back + 1 new job + 4 refusals + 2 just fits +
+	 * 2 split elsewhere + 1 count + 2 * 2 too large + 1 */
 	const int planned = 14 + 11 + 6 + 51 + 2 + 47 + 3 + 3 + 19 + 63 + 21 + 31 + 13 + 10 + 8 + 7 + 15 + 11 + 28 +
-			    28 + 8 + 6 + 17 + 6 + 9 + 9 + 8;
+			    28 + 8 + 6 + 17 + 6 + 9 + 9 + 8 + 25;
 	part_identity();
 	part_rollback();
 	part_decode();
@@ -2976,6 +3402,7 @@ int main(void)
 	part_occlusion();
 	part_flag_words();
 	part_storage_addr();
+	part_shared_state();
 	printf("job_check: %d checks run (planned %d), %d failed\n", checks, planned, failures);
 	return (failures == 0 && checks == planned) ? 0 : 1;
 }

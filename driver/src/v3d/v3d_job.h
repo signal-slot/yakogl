@@ -388,11 +388,18 @@ struct v3d_job_clear {
  * (V3D_PACK_*), each packed from a few inputs, and a group is packed and
  * written only when it was not written yet in this job or its inputs differ
  * from the ones it was last written with. POINT_SIZE (the 4.2 binner FIFO
- * workaround, v3dx_emit.c:422-437) and the draw's own packets (VCM_CACHE_SIZE,
- * GL_SHADER_STATE, INDEX_BUFFER_SETUP, the primitive) are written on every
- * draw. A draw that is not recorded leaves the groups' last inputs as they
- * were, as it leaves the lists. With the knob off every group is written on
- * every draw, as before, and nothing is compared.
+ * workaround, v3dx_emit.c:422-437), INDEX_BUFFER_SETUP and the primitive are
+ * written on every draw. A draw that is not recorded leaves the groups' last
+ * inputs as they were, as it leaves the lists. With the knob off every group
+ * is written on every draw, as before, and nothing is compared.
+ *
+ * The shader state is sticky too: the hardware keeps the last GL_SHADER_STATE
+ * (and VCM_CACHE_SIZE), and gallium emits them, with the uniform streams, the
+ * record and the attribute records they lead to, only when a dirty bit one of
+ * them depends on is set (v3dx_draw.c:1250-1269; v3dv the same way,
+ * v3dv_cmd_buffer.c:3015). So with the knob on a draw whose shader state
+ * inputs all equal the last recorded draw's (struct v3d_job_shader_state)
+ * writes none of these, and its layout is the last draw's.
  */
 enum {
 	V3D_PACK_CLIP,         /* CLIP_WINDOW */
@@ -413,11 +420,38 @@ enum {
 #define V3D_PACK_KEY_MAX 16
 
 /* Packet counts. emitted: the BCL packets the draws wrote (state and draw
- * packets); skipped: the state packets they left out; compared: the groups
- * compared with their last written inputs; mismatched: those that differed
- * (and were written). */
+ * packets); skipped: the packets they left out; compared: the groups, and the
+ * shader states, compared with their last written inputs; mismatched: those
+ * that differed (and were written). */
 struct v3d_job_pack_counts {
 	uint32_t emitted, skipped, compared, mismatched;
+};
+
+/* Where the job put what one draw reads, for a checker and the fault report
+ * (GPU addresses): what the draw wrote, or, when it shares the last draw's
+ * shader state, what that one did. */
+struct v3d_job_draw_layout {
+	uint32_t fs_uniforms, vs_uniforms, cs_uniforms;
+	uint32_t record, attr_records;
+	struct V3D42_GL_SHADER_STATE_RECORD rec;
+};
+
+/* The most a job keeps of a draw's shader state inputs: the words besides the
+ * uniform storage (V3D_MAX_ATTRS attribute records and 16 texture bindings
+ * always fit), and the words of both stages' uniform storage together. A draw
+ * with more is written in full and never shared. */
+#define V3D_STATE_INPUTS_MAX  240
+#define V3D_STATE_STORAGE_MAX 256
+
+/* What the shader state the list holds was written from: every input of the
+ * last recorded draw's uniform streams, record, attribute records,
+ * VCM_CACHE_SIZE and GL_SHADER_STATE (v3d_job.c state_inputs). */
+struct v3d_job_shader_state {
+	bool valid;           /* the last recorded draw's inputs are kept here */
+	uint32_t inputs;      /* words of `input` in use */
+	uint32_t input[V3D_STATE_INPUTS_MAX];
+	uint32_t storage[V3D_STATE_STORAGE_MAX]; /* the VS's words, then the FS's */
+	struct v3d_job_draw_layout layout;       /* where that draw put them */
 };
 
 struct v3d_job_pack {
@@ -425,6 +459,7 @@ struct v3d_job_pack {
 	uint32_t valid;       /* bit g: group g was written in this job */
 	uint32_t key[V3D_PACK_GROUPS][V3D_PACK_KEY_MAX]; /* group g's inputs, as last written */
 	struct v3d_job_pack_counts n; /* this job's draws */
+	struct v3d_job_shader_state shader;
 };
 
 /* The knob. v3d_job_begin reads it, so one job is built one way. */
@@ -441,13 +476,6 @@ struct v3d_job {
 	uint32_t defaults;    /* GPU address of the default attribute values */
 	bool broken;          /* a step failed: the job must not be submitted */
 	struct v3d_job_pack pack;
-};
-
-/* Where the job put what one draw wrote, for a checker (GPU addresses). */
-struct v3d_job_draw_layout {
-	uint32_t fs_uniforms, vs_uniforms, cs_uniforms;
-	uint32_t record, attr_records;
-	struct V3D42_GL_SHADER_STATE_RECORD rec;
 };
 
 /* Begin a job: the BCL prologue and the default attribute values. Returns
