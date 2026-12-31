@@ -14,8 +14,7 @@ that every symbol a fragment sets is declared in `driver/zephyr/Kconfig`,
 `pr-session.sh --dry-run` prints for the matching options.
 `pr-session.sh --leg 217-off|217-on` builds the `gl_test-217-off/on` pair
 from these fragments (`-DEXTRA_CONF_FILE`), and `selftest.sh` checks the leg
-names exactly these files. `--leg 268-off|268-on` does the same with the
-`gl_test-268-off/on` pair.
+names exactly these files.
 
 | fragment | sample | what it is for | record it reproduces |
 |---|---|---|---|
@@ -30,8 +29,6 @@ names exactly these files. `--leg 268-off|268-on` does the same with the
 | `gl_test-217-bgndB-on.conf` | gl_test | the placement probe B: the same with `CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT=2`, dwords 62..67 | `tools/cts/log/2026-12-29-am62p-gltest-951d4314-pr-217` (as probe A, placement 2) |
 | `gl_test-217-bgndC-on.conf` | gl_test | the placement probe C, a diagnostic only: the same with `CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT=3`, the scratch load program in the final 3D's own background slot (dwords 70..75); the 3D_PR keeps the clear there. A kick without a partial render would load stale scratch contents | `tools/cts/log/2026-12-30-am62p-gltest-08ae0984-pr-217` (`pr-session.sh <name> --leg 217-bgndC-on`) |
 | `gl_test-217-bgndD-on.conf` | gl_test | the placement probe D: the same with `CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT=4`, the two background triples swapped in both commands (`pds_bgnd` at 64..69, `pds_pr_bgnd` at 70..75), which is also the option's default | `tools/cts/log/2026-12-30-am62p-gltest-08ae0984-pr-217` (`pr-session.sh <name> --leg 217-bgndD-on`) |
-| `gl_test-268-off.conf` | gl_test | case 268 (prordinary), the knob off, no free-list cap, the default grow reserve: ordinary frames, judged `pr-verdict.py --expect none` (every case PASS, no partial render, no recovery, no stop) | `tools/cts/log/2026-12-30-am62p-gltest-7b443bde-pr-final217` `268-off.log` (`pr-session.sh <name> --leg 268-off`; the record was built with `--knob off --cases 268`) |
-| `gl_test-268-on.conf` | gl_test | case 268, the knob on, otherwise the same: an ordinary frame keeps its clear with `frag_pr` filled, and needs no partial render | the same record's `268-on.log` (`pr-session.sh <name> --leg 268-on`; recorded with `--knob on --cases 268`) |
 | `glmark2-d320c8a5-off.conf` | glmark2 | d320c8a5's configuration (one kick in flight), the knob off: the stop of 2026-10-04 | image d320c8a5, docs/notes/pvr-render-pool.md "The one-kick-in-flight run: d320c8a5" (`pr-session.sh <name> --knob off --glmark2 --one-in-flight`) |
 | `glmark2-d320c8a5-on.conf` | glmark2 | d320c8a5's configuration, the knob on: the refused grow must complete, partial renders >= 1, no stop | the note's "first board measurement" step 2 (`pr-session.sh <name> --knob on --glmark2 --one-in-flight`) |
 
@@ -73,19 +70,13 @@ it, so `selftest.sh` accepts the placement and no-reserve lines only in the
 probes, and checks that each differs from `gl_test-217-on.conf` in the
 no-reserve and that one placement line.
 
-The two `gl_test-268-{off,on}` fragments have no cap
-(`FL_PROBE_MAX_PAGES=0`, which a `--leg` fragment must state) and no
-`FL_PROBE_NO_RESERVE` line, so the grow reserve is Kconfig's default.
-`selftest.sh` compares them against their `--leg` dry runs.
-
 ## Building with a fragment
 
 The 217 pair has the short route: `tools/cts/pr-session.sh <name> --leg
 217-off` (or `--leg 217-on`) builds the gl_test image with exactly the
 pair's fragment as `-DEXTRA_CONF_FILE`, runs it on the board and judges the
-log with `pr-verdict.py --expect stop` (`--expect pr`), case 217. The 268
-pair has it too: `--leg 268-off` (or `--leg 268-on`), judged `pr-verdict.py
---expect none`, case 268. Every fragment, those pairs included, can also be built by hand. From the west
+log with `pr-verdict.py --expect stop` (`--expect pr`), case 217. Every
+fragment, that pair included, can also be built by hand. From the west
 workspace (`ZEPHYR_WS`), with the modules list and the
 AM62P's watchdog arguments of `tools/cts/common-images.sh`, exactly as
 `pr-session.sh --dry-run` prints them, the fragment taking the place of

@@ -13,7 +13,7 @@
 #      driver/samples/zephyr/gl_test/Kconfig;
 #   3. the values equal the -DCONFIG_... options of the image's west line in
 #      `pr-session.sh <name> --knob off|on [--glmark2 --one-in-flight] --dry-run`
-#      or `pr-session.sh <name> --leg 217-off|217-on|268-off|268-on --dry-run` (the gltest
+#      or `pr-session.sh <name> --leg 217-off|217-on --dry-run` (the gltest
 #      line for gl_test-*.conf, the glmark2 line for glmark2-*.conf), and each
 #      -DCONFIG_ option of that line is in the fragment, so neither side can
 #      gain a setting the other lacks -- except case 217's own settings
@@ -21,13 +21,11 @@
 #      FL_PROBE_NO_RESERVE=y in the gl_test-217-runC-* pair and the
 #      gl_test-217-bgnd{0,A,B,C,D}-on probes, PR_BGND_PLACEMENT in those probes), which
 #      pr-session.sh has no -D option for and which only these fragments may
-#      carry; the 268 pair's cap (0) is likewise its own. The dry run reads no board or toolchain environment
+#      carry. The dry run reads no board or toolchain environment
 #      (GLMARK2_SRC only names a path in the printed line); --allow-local lets
 #      it print on a topic branch. A --leg line builds with a fragment file:
 #      the check keeps that it names exactly the pair's committed file.
 # The knob differs only between each -off/-on pair (every other setting equal).
-# The 268 pair sets no cap (FL_PROBE_MAX_PAGES=0) and no no-reserve line, and
-# its --leg verdict command is `pr-verdict.py --expect none` with case 268.
 # gl_test-217-on.conf sets no placement and means Kconfig's default, which must
 # be D (4); the placement-0 control gl_test-217-bgnd0-on.conf sets 0 itself.
 # Each gl_test-217-bgnd{0,A,B,C,D}-on.conf is gl_test-217-on.conf plus
@@ -45,8 +43,7 @@ KCONFIGS=(driver/zephyr/Kconfig driver/samples/zephyr/glmark2/Kconfig driver/sam
 EXPECTED=(gl_test-175-off.conf gl_test-175-on.conf gl_test-217-bgnd0-on.conf gl_test-217-bgndA-on.conf gl_test-217-bgndB-on.conf
     gl_test-217-bgndC-on.conf gl_test-217-bgndD-on.conf
     gl_test-217-off.conf gl_test-217-on.conf
-    gl_test-217-runC-off.conf gl_test-217-runC-on.conf gl_test-268-off.conf gl_test-268-on.conf
-    glmark2-d320c8a5-off.conf glmark2-d320c8a5-on.conf)
+    gl_test-217-runC-off.conf gl_test-217-runC-on.conf glmark2-d320c8a5-off.conf glmark2-d320c8a5-on.conf)
 KNOB=YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER
 PLACEMENT=YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT
 
@@ -127,8 +124,6 @@ for f in "${EXPECTED[@]}"; do
     gl_test-217-bgndB-on.conf) image=gltest opts=(--leg 217-bgndB-on) leg=217-bgndB-on ;;
     gl_test-217-bgndC-on.conf) image=gltest opts=(--leg 217-bgndC-on) leg=217-bgndC-on ;;
     gl_test-217-bgndD-on.conf) image=gltest opts=(--leg 217-bgndD-on) leg=217-bgndD-on ;;
-    gl_test-268-off.conf) image=gltest opts=(--leg 268-off) leg=268-off ;;
-    gl_test-268-on.conf) image=gltest opts=(--leg 268-on) leg=268-on ;;
     glmark2-d320c8a5-off.conf) image=glmark2 opts=(--knob off --glmark2 --one-in-flight) ;;
     glmark2-d320c8a5-on.conf) image=glmark2 opts=(--knob on --glmark2 --one-in-flight) ;;
     esac
@@ -150,12 +145,11 @@ for f in "${EXPECTED[@]}"; do
     board_arg() { case "$1" in YAKOGL_AM62P_RTI_SELF_ARM | SOC_AM62PX_A53_FEED_INHERITED_WDT) return 0 ;; esac; return 1; }
     # case 217's own settings, which pr-session.sh has no option for
     # (a leg's cap is its fragment's own: pr-session.sh passes no -D for it)
-    extra_ok() { case "$f:$1" in gl_test-268-o*:YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES | gl_test-217-*:GL_TEST_FORCEDPR_LAYERS | gl_test-217-off.conf:YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES | gl_test-217-on.conf:YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES | gl_test-217-bgnd[0ABCD]-on.conf:YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES | gl_test-217-runC-*:YAKOGL_DRV_GPU_PVR_FL_PROBE_NO_RESERVE) return 0 ;;
+    extra_ok() { case "$f:$1" in gl_test-217-*:GL_TEST_FORCEDPR_LAYERS | gl_test-217-off.conf:YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES | gl_test-217-on.conf:YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES | gl_test-217-bgnd[0ABCD]-on.conf:YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES | gl_test-217-runC-*:YAKOGL_DRV_GPU_PVR_FL_PROBE_NO_RESERVE) return 0 ;;
         gl_test-217-bgnd[0ABCD]-on.conf:YAKOGL_DRV_GPU_PVR_FL_PROBE_NO_RESERVE | gl_test-217-bgnd[0ABCD]-on.conf:$PLACEMENT) return 0 ;; esac; return 1; }
     for sym in "${!frag[@]}"; do
         if [ -z "${want[$sym]+x}" ] && extra_ok "$sym"; then
-            case "$f" in gl_test-268-*) whose="the fragment's own cap" ;; *) whose="case 217's own setting" ;; esac
-            ok "$f: CONFIG_$sym=${frag[$sym]} ($whose)"
+            ok "$f: CONFIG_$sym=${frag[$sym]} (case 217's own setting)"
         elif [ -z "${want[$sym]+x}" ]; then
             bad "$f: CONFIG_$sym=${frag[$sym]} is not among pr-session.sh ${opts[*]}'s -D options"
         elif [ "${want[$sym]}" = "${frag[$sym]}" ]; then
@@ -186,21 +180,11 @@ for f in "${EXPECTED[@]}"; do
     *) [ -z "${frag[$PLACEMENT]+x}" ] || bad "$f: sets CONFIG_$PLACEMENT (only the bgnd probes may)" ;;
     esac
     case "$f" in gl_test-217-*) [ "${frag[GL_TEST_FORCEDPR_LAYERS]:-}" = 1220 ] || bad "$f: layers are not 1220" ;; esac
-    case "$f" in
-    gl_test-268-*)
-        [ "${frag[YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES]:-}" = 0 ] && [ -z "${frag[YAKOGL_DRV_GPU_PVR_FL_PROBE_NO_RESERVE]+x}" ] &&
-            ok "$f: no cap, the default grow reserve" || bad "$f: needs cap 0 and no FL_PROBE_NO_RESERVE line"
-        out=$(PR_CONFIGS_DIR="$HERE" "$SESSION" selftest --leg "$leg" --allow-local --dry-run 2>&1)
-        grep -qE 'pr-verdict[.]py --expect none [^ ]*<label>[.]log 268 ' <<< "$out" &&
-            ok "$f: --leg $leg is judged --expect none, case 268" ||
-            bad "$f: --leg $leg's verdict command is not --expect none with case 268"
-        ;;
-    esac
     unset frag want
 done
 
 # the knob differs only between the off and on pairs: every other line equal
-for pair in gl_test-175 gl_test-217 gl_test-217-runC gl_test-268 glmark2-d320c8a5; do
+for pair in gl_test-175 gl_test-217 gl_test-217-runC glmark2-d320c8a5; do
     a=$HERE/${pair}-off.conf
     b=$HERE/${pair}-on.conf
     [ -f "$a" ] && [ -f "$b" ] || continue
