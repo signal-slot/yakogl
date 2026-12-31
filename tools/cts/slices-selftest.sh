@@ -22,8 +22,11 @@ fail=0
 ok() { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fail=1; }
 
-A=$(git rev-parse HEAD~2)  # older commit
 B=$(git rev-parse HEAD~1)  # newer commit
+# older commit: slices.py orders by committer second, so it must be strictly older than B
+Bt=$(git log -1 --format=%ct "$B")
+A=$(git log --format='%H %ct' "$B" | awk -v t="$Bt" '$2 < t && !a { a = $1 } END { print a }')
+[ -n "$A" ] || { echo "slices-selftest: no ancestor of HEAD~1 has an earlier committer time (shallow clone?)" >&2; exit 1; }
 spdx='# SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.'
 
