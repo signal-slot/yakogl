@@ -1757,6 +1757,12 @@ pub(super) fn check_status(c: &GlContext, fb: &GlFramebuffer) -> GLenum {
     if !pvr_output_budget_ok(c, fb) {
         return GL_FRAMEBUFFER_UNSUPPORTED;
     }
+    /* GC7000UL: every colour target a draw writes has one layout, and a 4x
+     * list with a 16F target is one the core draws (gc_colour_list_ok) */
+    #[cfg(feature = "gpu-vivante")]
+    if !gc_colour_list_ok(c, fb) {
+        return GL_FRAMEBUFFER_UNSUPPORTED;
+    }
     GL_FRAMEBUFFER_COMPLETE
 }
 
@@ -1846,6 +1852,65 @@ fn pvr_output_budget_ok(c: &GlContext, fb: &GlFramebuffer) -> bool {
     /* past the registers: complete where the back end draws the list with
      * its last targets through tile buffers */
     crate::pvr::target_keys::spilled_slots_drawn(&surfs)
+}
+
+/// Can the GC7000UL draw the colour targets the CURRENT draw-buffer list of
+/// `fb` names (the attachments that count are those of
+/// `pvr_output_budget_ok`: the answer changes with glDrawBuffers, and a draw
+/// or clear asks again when it runs)? Two lists it cannot
+/// (issue #24, docs/notes/gc-tiled-storage.md):
+///
+/// 1. A linear external image (an EGLImage of an application's or a native
+///    buffer, not one that shares an owned texture's tiles) beside a target
+///    whose tiled layout the back end owns ([`owned_attachment`]). The pixel
+///    engine has one layout switch for every target of a draw (PE_LOGIC_OP
+///    SINGLE_BUFFER), and the external image's rows are its owner's: they
+///    cannot be made tiles.
+/// 2. A multisampled list with a half-float target, unless there is no depth
+///    or stencil image and the targets are all of the RGBA16F surface
+///    (RGBA16F, RGB16F, RG16F) or all R16F. The resolve engine averages no
+///    half-float format, so such a list is drawn single-sampled: a
+///    multisampled depth image cannot be beside it, RGBA16F targets are
+///    owned tiles ([`rb_ms_colour_owned`]), and every narrower target,
+///    R16F too, has linear rows, which rule 1's one switch keeps apart.
+///
+/// GL_FRAMEBUFFER_UNSUPPORTED is the answer for a combination of images the
+/// implementation does not draw (ES 3.0.6 4.4.4.2); the combinations 4.4.4
+/// and 4.4.4.3 require are of the required renderable formats, which the
+/// half floats are not, in storage GL made itself. A multisampled list
+/// without a half-float target, one with the required RGB10_A2 included, is
+/// never refused here.
+#[cfg(feature = "gpu-vivante")]
+fn gc_colour_list_ok(c: &GlContext, fb: &GlFramebuffer) -> bool {
+    let listed = || {
+        (0..CAP_COLOR_ATTACHMENTS.min(fb.num_draw_buf as usize))
+            .filter(|&i| fb.draw_buf[i] >= 0)
+            .filter_map(|i| color_attachment(fb, i as u8))
+            .filter(|a| a.type_ != GL_NONE)
+    };
+    if listed().any(|a| linear_external(c, a)) && listed().any(|a| owned_attachment(c, a).is_some()) {
+        return false;
+    }
+    if attached_samples(c, fb).unwrap_or(0) <= 1 {
+        return true;
+    }
+    let surf = |a: &GlAttachment| attachment_storage(c, a).map(|s| renderbuffer_surf_format(s.internalformat));
+    let Some(half) = listed().filter_map(surf).find(|&s| matches!(s, GLES_SURF_RGBA16F | GLES_SURF_R16F)) else {
+        return true;
+    };
+    fb.depth.type_ == GL_NONE && fb.stencil.type_ == GL_NONE && listed().filter_map(surf).all(|s| s == half)
+}
+
+/// Is attachment `a` an external image (an EGLImage's storage) in linear
+/// rows, not one that shares an owned texture's tiled resource
+/// (`GlTexture::external_tiled`)?
+#[cfg(feature = "gpu-vivante")]
+fn linear_external(c: &GlContext, a: &GlAttachment) -> bool {
+    match a.type_ {
+        GL_TEXTURE => c.texture_ref(a.name).is_some_and(|t| t.external && !t.external_tiled),
+        GL_RENDERBUFFER => c.renderbuffer_ref(a.name).is_some_and(|rb| rb.external),
+        _ => false,
+    }
 }
 
 /// The one sample count of `fb`'s attached images (a texture's is 0, a
