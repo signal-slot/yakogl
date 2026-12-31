@@ -155,12 +155,13 @@ tells EGL which window buffers a display whose show does not wait may still
 scan; without it EGL keeps its ring of three buffers.
 
 A board whose display cannot scan the buffers EGL allocates can lend EGL
-buffers it does scan: `scanout_acquire` and `scanout_release`
-(`struct osal_scanout_ops`, `include/gles_osal.h`). The OSAL's `query` hands
-the pair out as `OSAL_QUERY_SCANOUT`; an OSAL that does not know the id
-answers `-ENOTSUP` and nothing changes. EGL then draws every frame of a
-double-buffered window into the lent buffers and `present` is a flip
-(`docs/notes/window-show-without-copy.md`).
+buffers it does scan: `scanout_acquire` and `scanout_release` (`struct
+osal_scanout_ops`, `include/gles_osal.h`). The OSAL's `query` hands the
+pair out as `OSAL_QUERY_SCANOUT` (28; every `OSAL_QUERY_*` number is its
+own across both headers, `tests/osal_query_ids.rs`); an OSAL that does not
+know the id answers `-ENOTSUP` and nothing changes. EGL then draws every
+frame of a double-buffered window into the lent buffers and `present` is a
+flip (`docs/notes/window-show-without-copy.md`).
 
 ## The counters at the end of a run: the report is not shutdown
 

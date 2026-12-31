@@ -349,7 +349,7 @@ pub struct OsalOps {
 /// `out` = [`OsalScanoutOps`]: the board's pair that lends window buffers
 /// (`include/gles_osal.h`). An OSAL without it answers -ENOTSUP, as to any
 /// query it does not know.
-pub const OSAL_QUERY_SCANOUT: u32 = 27;
+pub const OSAL_QUERY_SCANOUT: u32 = 28;
 /// The buffers a board lends, at most (`OSAL_SCANOUT_MAX`).
 pub const OSAL_SCANOUT_MAX: usize = 4;
 
