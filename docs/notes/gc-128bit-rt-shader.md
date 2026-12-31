@@ -10,18 +10,20 @@
 
 The shader and draw-key half of drawing RGBA32I/UI (and F) colour
 attachments as two G32R32F planes: the render-side analogue of the sampler
-join already in the tree. The plane layout, the framebuffer expansion and the
-board questions are in `docs/notes/gc-128bit-render-targets.md` (its section 4
-item 3 is this note); the sampler half is `docs/notes/gc-128bit-texture-sampling.md`
+join already in the tree. The plane layout and the framebuffer expansion are
+in `docs/notes/gc-128bit-render-targets.md` (section 2; the shader split is
+item 3 of its section 4), and so is the board probe ("The board probe:
+gl_test case 255"); the sampler half is `docs/notes/gc-128bit-texture-sampling.md`
 and `src/shaderc/online/vivante/wide128.rs`. Mesa 26.2.1 etnaviv, read only
 (tag `mesa-26.2.1`, commit `da14d65e4499e66468094be52bff9ea0915a695e`; Mesa is
 MIT, cited here and not copied). Paths are `src/gallium/drivers/etnaviv/`.
 
-**Nothing here is measured and nothing runs on a board.** It is Mesa's source
-read against our tree at `b156c874`; no i.MX8MP draw of a 128-bit target has
-been made, and `docs/notes/gc-128bit-render-targets.md` section 4 says a board
-probe comes before any code. Every file:line below is Mesa's or ours at that
-commit.
+**This design is implemented for RGBA32I and RGBA32UI**: such targets are
+drawn on the GC7000UL; RGBA32F targets are not. What is drawn and what is
+still refused is in `docs/es3/int-rt-gc.md` section 2. The text below is the
+design as it was written, from Mesa's source read against our tree at
+`b156c874` and before any code: every file:line, "today" and "ours" is of
+that tree or Mesa's.
 
 ## (1) The pass
 
@@ -171,18 +173,15 @@ Today's code stops at 4 in three places, each separate:
   order: user slots first, planes appended (`etnaviv_state.c:140,156-160`).
 - `GlesDraw::num_targets`, `DRAW_TARGETS` and the GL core's arrays count
   **attachments**, not hardware targets, and need not change for 128-bit
-  support: `DRAW_TARGETS` stays 3 until a board draws four (plan #335 item 5
-  keeps it; this note does not move it). A 128-bit attachment's two hardware
-  targets are a back-end fact. Consequence: with `DRAW_TARGETS` at 3, the
-  most the GL core hands over is three attachments, i.e. up to six hardware
-  targets, and four attachments (eight) wait for the same board check as the
-  fourth plain target.
+  support. A 128-bit attachment's two hardware targets are a back-end fact.
+  `DRAW_TARGETS` was 3 when this was written; it is 4 now (3 in the
+  `report-es2` build), so four attachments are up to eight hardware targets.
 - `GC_PS_OUTPUT_REG` and the bank writes in `shader.rs:310-360` index
   `slots[..targets]` with `rt` as the byte index; beyond 4, byte `rt - 4` of
   the second word.
 
 The PE's own limits (8 targets in the 8-RT bank, `pe_rt_addr_8_pipe`,
-`pe_rt_config_8`) are in the render-targets note section 4 item 1; this note
+`pe_rt_config_8`) are in the render-targets note section 4; this note
 adds nothing to them. What is **not** known without a board: that the bank
 accepts RT4-RT7 on the GC7000UL as it does RT1-RT3 (Mesa's `num_rts` is 8 on
 HALTI2+, `etnaviv_screen.c:774-777`, a statement about the database and not a
@@ -233,12 +232,14 @@ two registers is a clear shader writing both outputs. Two ways:
    splits as the colour mask does. One mechanism for clear and draw.
 2. A CPU/shadow clear of the tiled shadow (`wide_target.rs`), as the shadow
    already holds the pixels; no second variant of the clear shader. That is
-   what `docs/notes/gc-128bit-render-targets.md` item 2 plans for the shadow's
-   16-byte split and join, and it covers `glClearBuffer*` for free.
+   what `docs/notes/gc-128bit-render-targets.md` ("Implementation sequence"
+   step 2) describes for the shadow's 16-byte split and join, and it covers
+   `glClearBuffer*` for free.
 
-Recommendation: 2 for the first working draw (smaller, host-testable), 1
-when the clear must be a GPU operation (a clear fused into the frame). The
-choice does not touch the shader pass.
+Implemented: neither as written. The clear is a GPU operation, the clear quad
+drawn in two passes, `(R,G,B,A)` then `(B,A,B,A)` into the B,A planes alone,
+with no second variant of the clear shader (`emit_clear`,
+`GcDraw::clear_planes`).
 
 ## (5) The host tests each step needs
 
@@ -280,65 +281,29 @@ PS_OUTPUT_REG tests at `:3689-3808`) and `tests/es3_int_rt_gc.rs`.
    clears planes `1` and its companion and nothing else (`clear_target_mask`);
    the tiled-shadow 16-byte split and join round trip
    (`wide_target.rs`, plan #335 gc-rt128-planes).
-6. **End to end on the host back end** (`tests/es3_int_rt_gc.rs`): the
-   refusal tests of RGBA32I/UI become draws whose expected words are the
-   register writes above. This test is the one that flips the refusal and so
-   waits for the board probe.
-
-## (6) Who owns each file today
-
-Per the plan #335 text of this item's assignment; ownership moves and
-connected keeps overlapping files apart, so a later item reads it again.
-
-| File | Owner today | For this design |
-|---|---|---|
-| `src/shaderc/online/vivante/**` | #328 | the pass beside `wide128.rs`, its key |
-| `src/shaderc/online/backend.rs`, `src/shaderc/mod.rs` | free of the plans named in the assignment; check at the time | the variant entry and the record-key chain |
-| `src/vivante/backend.rs` | #328 and #333 | `mrt_targets`, `hw_targets`, `clear_takes`, plane programming |
-| `src/vivante/shader.rs` | #328 | `PS_OUTPUT_REG` second word, `RT_COUNT`, output mode |
-| `src/vivante/wide_target.rs` | gc-rt128-planes (#335) | the shadow's split and join |
-| `src/gl/draw.rs` | no plan named; `wide128_select` was the 313 file | the render key, the cache field, `refuse_undrawable_targets` |
-| `src/core/backend.rs` | #328, gc-flip-* items | `rt_format_drawable`, `DRAW_TARGETS` (stays 3) |
-| `tests/es3_int_rt_gc.rs` | not listed; the other `tests/**` are gc-flip-survey's | the flip test |
-| `docs/es3/int-rt-gc.md` | gc-docs (#335) | the line "no plane path" |
-| `docs/notes/gc-128bit-render-targets.md` | gc-rt128-planes | not touched here |
+6. **End to end on the host back end** (`tests/es3_int_rt_gc.rs`,
+   `tests/es3_rgba32_int_rt_gc.rs`): draws into RGBA32I/UI, their register
+   words and what is read back.
 
 ## Sequence of reviewable items
 
-Each is one commit with its host test and the CI
-gate green; none changes behaviour until the last, because the empty
-key and the unchanged `rt_format_drawable` keep every existing draw
-byte-identical (the gate compares generated shader bytes).
+All are done; the numbers are kept because code and other notes cite them.
 
-1. **The pass, inert** (`src/shaderc/online/vivante/`, a new `wide128_rt.rs`
-   beside `wide128.rs`): the colour-output split under `RtPlanes`, set per
-   compile like `set_compile_planes`, test 1. Also reads the output-table
-   and allocator limits at 8 outputs; if they bind, that is its own item.
+1. **The pass** (`src/shaderc/online/vivante/wide128_rt.rs`): the
+   colour-output split under `RtPlanes`, set per compile like
+   `set_compile_planes`; test 1.
 2. **The compiler entry and record key** (`src/shaderc/online/backend.rs`,
    `src/shaderc/mod.rs`): `rt_planes_variant`, the key chained into the record
-   key, an empty key identical to today's; test: the same source, two keys,
-   two distinct records, the empty key the original bytes.
-3. **The GL core's key** (`src/gl/draw.rs`): the render key from
-   `d.targets`, the `rt` field in `ProgW128Variant`, the eviction and the
-   refusals; test 3. Inert while `rt_format_drawable` refuses the format:
-   the host test sets the key through a test hook, as
-   `wide128_draw_state` does for the sampler key.
+   key, an empty key identical to the unkeyed compile.
+3. **The GL core's key** (`src/gl/draw.rs`): `rt_planes_key` from
+   `d.targets`, the key in the plane variant cache and the refusals of
+   `wide128_select`; test 3.
 4. **The back end's target list** (`src/vivante/backend.rs`, `shader.rs`):
-   `hw_targets` with eight slots and plane tags, the second `PS_OUTPUT_REG`
-   word, `RT_COUNT`, output mode, the plane colour mask; tests 2, 4, 5.
-   Behind the same refusal; the host test hands the back end a `GlesDraw`
-   with the format and reads the words.
-5. **Clear** (item 4 option 2 first): the shadow's join and split from
-   `gc-rt128-planes`, the clear through the shadow; test 5.
-6. **The board probe** (plan #316, not an agent task): one RGBA32UI
-   attachment, constant colour above 2^24 and negative, read back untiled
-   (the render-targets note, "Suggested first step"). Its outcome decides item 7.
+   `hw_target_list` with plane tags, the second `PS_OUTPUT_REG` word,
+   `RT_COUNT`, output mode, the plane colour mask; tests 2, 4, 5.
+5. **Clear** (section 4): two passes of the clear quad, and the shadow's split
+   and join for a linear storage; test 5.
+6. **The board probe**: gl_test case 255
+   (`docs/notes/gc-128bit-render-targets.md`, "The board probe").
 7. **The flip**: `rt_format_drawable` and `refuse_undrawable_targets` let
-   RGBA32I/UI through, `int-rt-gc.md` and the RESULTS row change, test 6.
-   Only after 6 is recorded on the issue.
-
-Items 1-5 can be written without the board and reviewed on the host; items
-1 and 2 touch only the compiler, item 3 only the GL core, item 4 only the GC
-back end, so they can land in any order that their file owners allow. If the
-probe fails the refusal stays and items 1-5 remain inert code with their
-tests, the state `67b27e26` leaves the texture planes in.
+   RGBA32I/UI through; test 6.
