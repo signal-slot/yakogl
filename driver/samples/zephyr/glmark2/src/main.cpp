@@ -224,9 +224,6 @@ int yakogl_zephyr_wait_vblank(int64_t timeout_us);
 #if defined(CONFIG_GLMARK2_FRAME_SERIES)
 #include "gm_frame_series.h"
 #endif
-#if defined(CONFIG_GLMARK2_FRAME_DUMP)
-#include "gm_fb_row.h"
-#endif
 
 #ifndef __cpp_exceptions
 #error "glmark2 is built with USE_EXCEPTIONS: CONFIG_CPP_EXCEPTIONS=y"
@@ -588,7 +585,7 @@ Picture capture_picture(int w, int h, RowReader picture_row)
  * board drew (driver/docs/glmark2.md, "The frame dump"; decoded by
  * tools/cts/glmark2-fb.py):
  *   glmark2-fb: <scene> <w>x<h> begin
- *   glmark2-fb: <y> <crc16 of the row's RGB, hex> <the row's RGB888 (gm_fb_row.h)>
+ *   glmark2-fb: <y> <crc16 of the row's RGB, hex> <base64 of the row's RGB888>
  *   glmark2-fb: end crc32 <hex>
  * the crc32 (IEEE) runs over all rows' RGB bytes, top row first. A row has its
  * own number and crc16, so a UART that lost or garbled a line costs that row. */
@@ -605,8 +602,9 @@ uint32_t crc32_update(uint32_t crc, const uint8_t *p, size_t n)
 
 void frame_dump(const char *scene, int w, int h)
 {
+    static const char b64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     std::vector<uint8_t> row, rgb(static_cast<size_t>(w) * 3u);
-    std::vector<char> text(GM_FB_ROW_TEXT_MAX(w));
+    std::string text;
     uint32_t crc = 0xffffffffu;
     printk("glmark2-fb: %s %dx%d begin\n", scene, w, h);
     for (int y = 0; y < h; y++) {
@@ -628,8 +626,18 @@ void frame_dump(const char *scene, int w, int h)
             c16 = crc16_byte(c16, b);
         }
         crc = crc32_update(crc, rgb.data(), rgb.size());
-        gm_fb_row_text(rgb.data(), static_cast<size_t>(w), text.data());
-        printk("glmark2-fb: %d %04x %s\n", y, static_cast<unsigned>(c16), text.data());
+        text.clear();
+        for (size_t i = 0; i < rgb.size(); i += 3) {
+            const size_t left = rgb.size() - i;
+            const uint32_t v = static_cast<uint32_t>(rgb[i]) << 16 |
+                               (left > 1 ? static_cast<uint32_t>(rgb[i + 1]) << 8 : 0u) |
+                               (left > 2 ? rgb[i + 2] : 0u);
+            text += b64[v >> 18 & 63u];
+            text += b64[v >> 12 & 63u];
+            text += left > 1 ? b64[v >> 6 & 63u] : '=';
+            text += left > 2 ? b64[v & 63u] : '=';
+        }
+        printk("glmark2-fb: %d %04x %s\n", y, static_cast<unsigned>(c16), text.c_str());
     }
     printk("glmark2-fb: end crc32 %08x\n", static_cast<unsigned>(~crc));
 }

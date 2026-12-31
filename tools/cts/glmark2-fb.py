@@ -6,40 +6,20 @@
 """Decode a glmark2 image's frame dump (CONFIG_GLMARK2_FRAME_DUMP) to a PNG.
 
     tools/cts/glmark2-fb.py <console log> <out.png> [--scene SUBSTRING]
-    tools/cts/glmark2-fb.py --all <console log> <png directory>
     tools/cts/glmark2-fb.py --rundir <run directory> <png directory>
     tools/cts/glmark2-fb.py --self-test
 
 The log has, per scene (driver/docs/glmark2.md, "The frame dump"):
 
     glmark2-fb: <scene> <w>x<h> begin
-    glmark2-fb: <y> <crc16 hex> <row>                              (one per row)
+    glmark2-fb: <y> <crc16 hex> <base64 of the row's RGB888>      (one per row)
     glmark2-fb: end crc32 <hex>
-
-<row> is the row's RGB888 in base64, or "r:" and base64 of its pixels in runs
-(driver/samples/zephyr/glmark2/src/gm_fb_row.h): a control byte c, then for
-c < 128 c + 1 pixels as they are, for c >= 128 one pixel that stands c - 126
-times. The crc16 is of the RGB888, whichever form the line has.
-
-A lossy console can take a begin or an end line. A dump then ends where the
-next one begins, where the row numbers start again, or at one of the lines the
-image prints only between dumps (glmark2-picture:, -result:, -frame:, -steps:,
--counters:, -mem:, FPS:); one without its begin line is named by those lines.
-Only a loss that takes all of them and leaves the row numbers still rising
-joins two dumps; the frame crc32 then differs.
 
 A row whose line is missing, garbled, of the wrong length or whose crc16 does
 not match is reported and drawn magenta; the frame crc32 and the scene's
 `glmark2-picture:` line (probes, crc16 grid) are checked when every row is
 good. Exit 0: a complete picture that agrees; 1: damaged or missing rows or a
 disagreement (rerun the board, never patch pixels); 2: no dump in the log.
-
---all: every dump found in one console log is written to
-<png directory>/<NN>-<slug>.png (NN: the dump's place in the log) and prints
-one line: `glmark2-fb: <NN> <scene>: <w>x<h> crc32 <hex> ok` or `... damaged
-(<reason>)`, with "(begin line lost)" or "(end line lost)" behind it. A
-glmark2-picture: line of a scene with no dump at all is listed too. Exit 0
-when every dump is good, 1 when one is damaged or missing, 2 with none.
 
 --rundir: a mali-glmark2-run.sh run directory (log/<n>.out and .err, scenes.tsv).
 Every scene whose log holds a dump is written to <png directory>/<NN>-<slug>.png
@@ -82,211 +62,73 @@ def write_png(path, w, h, rows):
         f.write(png)
 
 
-BEGIN = re.compile(r"glmark2-fb: (.*) (\d+)x(\d+) begin\s*$")
-END = re.compile(r"glmark2-fb: end crc32 ([0-9a-f]{8})\s*$")
-ROW = re.compile(r"glmark2-fb: (\d+) ([0-9a-f]{4}) (\S+)\s*$")
-# the lines the image prints after or before a dump, never inside one
-BETWEEN = re.compile(r"glmark2-(?:picture|result|frame|steps|counters|mem): | FPS: \d+ FrameTime: ")
-NAMES = re.compile(r"glmark2-(?:picture|frame|steps|counters): (.*?): ")
-
-
-def events(text):
-    """The log's lines that matter, in order: (kind, values...)."""
-    out = []
+def decode(text, scene=None):
+    """-> (scene, w, h, rows (None where bad), problems, end crc32 or None, picture text or None)"""
+    begin = re.compile(r"glmark2-fb: (.*) (\d+)x(\d+) begin\s*$")
+    cur = None
+    dumps = []
     for line in text.splitlines():
+        j = line.find("glmark2-picture: ")
+        if j >= 0 and cur is not None:
+            cur["pics"].append(line[j + len("glmark2-picture: "):])
         i = line.find("glmark2-fb: ")
         if i < 0:
-            if BETWEEN.search(line):
-                out.append(("between", line))
             continue
         line = line[i:]
-        m = BEGIN.match(line)
+        m = begin.match(line)
         if m:
-            out.append(("begin", m.group(1), int(m.group(2)), int(m.group(3))))
-            continue
-        m = END.match(line)
-        if m:
-            out.append(("end", int(m.group(1), 16)))
-            continue
-        m = ROW.match(line)
-        if m:
-            out.append(("row", int(m.group(1)), int(m.group(2), 16), m.group(3), line))
-        elif line.startswith("glmark2-fb: end absent"):
-            out.append(("absent", line))
-        else:
-            out.append(("bad", line))
-    return out
-
-
-def drop_garbled_numbers(ev):
-    """A row number is under no crc16. One that the rows on both sides of it
-    pass over is a garbled line, not the start of another dump."""
-    at = [i for i, e in enumerate(ev) if e[0] != "bad"]
-    for p, i, n in zip(at, at[1:], at[2:]):
-        if ev[p][0] == ev[i][0] == ev[n][0] == "row":
-            before, y, after = ev[p][1], ev[i][1], ev[n][1]
-            if (before < after <= before + 4 and not before < y < after
-                    and after != y + 1 and y != before + 1):
-                ev[i] = ("bad", ev[i][4])
-    return ev
-
-
-def split(text):
-    """-> (the log's dumps in order, picture lines of no dump's scene)"""
-    dumps, waiting, orphans = [], [], []
-    cur = None
-
-    def new(name, w, h):
-        d = {"scene": name, "w": w, "h": h, "begin": w is not None, "lines": {},
-             "last": -1, "end": None, "bad": waiting[:], "pics": []}
-        del waiting[:]
-        dumps.append(d)
-        return d
-
-    for e in drop_garbled_numbers(events(text)):
-        if e[0] == "begin":
-            cur = new(*e[1:])
-        elif e[0] == "row":
-            y = e[1]
-            if cur is None or y <= cur["last"]:
-                cur = new(None, None, None)
-            cur["lines"][y] = (e[2], e[3])
-            if cur["h"] is None or y < cur["h"]:
-                cur["last"] = y
-        elif e[0] == "end":
-            if cur is None:
-                cur = new(None, None, None)
-            cur["end"] = e[1]
-            cur = None
-        elif e[0] == "between":
-            cur = None
-            if dumps:
-                d = dumps[-1]
-                m = NAMES.search(e[1])
-                if m and d["scene"] is None:
-                    d["scene"] = m.group(1)
-                j = e[1].find("glmark2-picture: ")
-                if j >= 0:
-                    d["pics"].append(e[1][j + len("glmark2-picture: "):])
-            elif "glmark2-picture: " in e[1]:
-                m = NAMES.search(e[1])
-                if m:
-                    orphans.append(m.group(1))
-        else:  # "bad", "absent": of the open dump, else of the next one
-            (waiting if cur is None else cur["bad"]).append(e[1][:60])
-            if e[0] == "absent":
-                cur = None
-    if dumps:
-        dumps[-1]["bad"] += waiting
-    for d in dumps:
-        for line in d["pics"]:
-            if d["scene"] is not None and not line.startswith(d["scene"] + ": "):
-                orphans.append(line.split(": ")[0])
-    return dumps, orphans
-
-
-def row_bytes(text):
-    """The RGB888 of one row's text, either form; ValueError when it is none."""
-    packed = text.startswith("r:")
-    data = base64.b64decode(text[2:] if packed else text, validate=True)
-    if not packed:
-        return data
-    out, i = [], 0
-    while i < len(data):
-        c = data[i]
-        n = 3 * (c + 1) if c < 128 else 3
-        if i + 1 + n > len(data):
-            raise ValueError("a run is cut short")
-        chunk = data[i + 1:i + 1 + n]
-        out.append(chunk if c < 128 else chunk * (c - 126))
-        i += 1 + n
-    return b"".join(out)
-
-
-def rows_of(d, size):
-    """One dump of split() -> (w, h, rows (None where bad), problems). size:
-    (w, h) of the log's other dumps, for one without its begin line."""
+            cur = {"scene": m.group(1), "w": int(m.group(2)), "h": int(m.group(3)),
+                   "lines": {}, "end": None, "bad": [], "pics": []}
+            dumps.append(cur)
+        elif cur is not None:
+            m = re.match(r"glmark2-fb: end crc32 ([0-9a-f]{8})\s*$", line)
+            if m:
+                cur["end"] = int(m.group(1), 16)
+                continue
+            m = re.match(r"glmark2-fb: (\d+) ([0-9a-f]{4}) (\S+)\s*$", line)
+            if m:
+                cur["lines"][int(m.group(1))] = (int(m.group(2), 16), m.group(3))
+            else:
+                cur["bad"].append(line[:60])
+    if scene is not None:
+        # the full scene string (name and options) picks its own dump; a
+        # shorter text is a substring match, as before
+        exact = [d for d in dumps if d["scene"] == scene]
+        dumps = exact or [d for d in dumps if scene in d["scene"]]
+    if not dumps:
+        return None
+    d = dumps[-1]
     w, h = d["w"], d["h"]
-    decoded, why = {}, {}
-    for y, (_, text) in d["lines"].items():
-        try:
-            decoded[y] = row_bytes(text)
-        except (binascii.Error, ValueError):
-            why[y] = "row %d not base64 or runs" % y
-    if w is None:
-        if size is None:
-            lengths = [len(r) // 3 for r in decoded.values()]
-            size = (max(set(lengths), key=lengths.count) if lengths else 1,
-                    max(d["lines"], default=0) + 1)
-        w, h = size
     rows, problems = [], []
     for y in range(h):
         got = d["lines"].get(y)
-        row = decoded.get(y)
+        row = None
         if got is None:
             problems.append("row %d missing" % y)
-        elif row is None:
-            problems.append(why[y])
-        elif len(row) != w * 3:
-            problems.append("row %d has %d bytes, not %d" % (y, len(row), w * 3))
-            row = None
-        elif crc16(row) != got[0]:
-            problems.append("row %d crc16 differs" % y)
-            row = None
+        else:
+            try:
+                row = base64.b64decode(got[1], validate=True)
+            except (binascii.Error, ValueError):
+                problems.append("row %d not base64" % y)
+            else:
+                if len(row) != w * 3:
+                    problems.append("row %d has %d bytes, not %d" % (y, len(row), w * 3))
+                    row = None
+                elif crc16(row) != got[0]:
+                    problems.append("row %d crc16 differs" % y)
+                    row = None
         rows.append(row)
     for y in sorted(d["lines"]):
         if y >= h:
             problems.append("row %d is outside the %d rows" % (y, h))
     if d["bad"]:
         problems.append("%d unreadable fb line(s), first: %r" % (len(d["bad"]), d["bad"][0]))
-    return w, h, rows, problems
-
-
-def picture_of(d):
-    key = "%s: " % d["scene"]
     pic = None
+    key = d["scene"] + ": "
     for line in d["pics"]:
         if line.startswith(key):
             pic = line[len(key):].strip()
-    return pic
-
-
-def common_size(dumps):
-    sizes = [(d["w"], d["h"]) for d in dumps if d["begin"]]
-    return max(set(sizes), key=sizes.count) if sizes else None
-
-
-def decode(text, scene=None):
-    """-> (scene, w, h, rows (None where bad), problems, end crc32 or None, picture text or None)"""
-    dumps = split(text)[0]
-    size = common_size(dumps)
-    if scene is not None:
-        # the full scene string (name and options) picks its own dump; a
-        # shorter text is a substring match, as before
-        exact = [d for d in dumps if d["scene"] == scene]
-        dumps = exact or [d for d in dumps if scene in (d["scene"] or "")]
-    if not dumps:
-        return None
-    d = dumps[-1]
-    w, h, rows, problems = rows_of(d, size)
-    return d["scene"] or "(unnamed)", w, h, rows, problems, d["end"], picture_of(d)
-
-
-def judge(w, h, rows, problems, end, pic):
-    """-> (why the dump is damaged or None, frame crc32 of good rows or None)"""
-    if problems:
-        more = "" if len(problems) == 1 else " and %d more" % (len(problems) - 1)
-        return problems[0] + more, None
-    if end is None:
-        return "no end line", None
-    crc = binascii.crc32(b"".join(rows)) & 0xFFFFFFFF
-    if crc != end:
-        return "frame crc32 %08x, board %08x" % (crc, end), crc
-    if pic is not None:
-        diff = check_picture(w, h, rows, pic)
-        if diff:
-            return "picture value differs: " + diff[0], crc
-    return None, crc
+    return d["scene"], w, h, rows, problems, d["end"], pic
 
 
 def picture_value(w, h, rows):
@@ -403,7 +245,19 @@ def run_dir(rundir, pngdir):
             print("glmark2-fb: %s: no dump" % name)
             continue
         _, w, h, rows, problems, end, pic = r
-        reason = judge(w, h, rows, problems, end, pic)[0]
+        reason = None
+        if problems:
+            reason = problems[0] + ("" if len(problems) == 1 else " and %d more" % (len(problems) - 1))
+        elif end is None:
+            reason = "no end line"
+        else:
+            crc = binascii.crc32(b"".join(rows)) & 0xFFFFFFFF
+            if crc != end:
+                reason = "frame crc32 %08x, board %08x" % (crc, end)
+            elif pic is not None:
+                diff = check_picture(w, h, rows, pic)
+                if diff:
+                    reason = "picture value differs: " + diff[0]
         s = slug(scenes.get(n, ""))
         png = os.path.join(pngdir, "%02d%s.png" % (n, "-" + s if s else ""))
         write_png(png, w, h, [x if x is not None else bytes(DAMAGED) * w for x in rows])
@@ -412,36 +266,6 @@ def run_dir(rundir, pngdir):
             rc = 1
         else:
             print("glmark2-fb: %s: %dx%d crc32 %08x ok" % (name, w, h, end))
-    return rc
-
-
-def run_all(log, pngdir):
-    import os
-    with open(log, errors="replace") as f:
-        dumps, orphans = split(f.read())
-    if not dumps:
-        print("no glmark2-fb dump in " + log)
-        return 2
-    size = common_size(dumps)
-    os.makedirs(pngdir, exist_ok=True)
-    rc = 0
-    for n, d in enumerate(dumps, 1):
-        w, h, rows, problems = rows_of(d, size)
-        reason, crc = judge(w, h, rows, problems, d["end"], picture_of(d))
-        lost = [what for what, gone in (("begin", not d["begin"]), ("end", d["end"] is None)) if gone]
-        note = " (%s line lost)" % " and ".join(lost) if lost else ""
-        s = slug(d["scene"] or "unnamed")
-        write_png(os.path.join(pngdir, "%02d-%s.png" % (n, s)), w, h,
-                  [x if x is not None else bytes(DAMAGED) * w for x in rows])
-        what = "glmark2-fb: %02d %s: " % (n, d["scene"] or "(unnamed)")
-        if reason:
-            print(what + "damaged (%s)%s" % (reason, note))
-            rc = 1
-        else:
-            print(what + "%dx%d crc32 %08x ok%s" % (w, h, crc, note))
-    for name in orphans:
-        print("glmark2-fb: %s: picture line, no dump" % name)
-        rc = 1
     return rc
 
 
@@ -572,76 +396,6 @@ def self_test():
     with contextlib.redirect_stdout(io.StringIO()):
         expect("rundir exit (none damaged, one no dump)", run_dir(rd, pd), 0)
         expect("rundir bad directory", run_dir(os.path.join(d, "nope"), pd), 2)
-    # the runs form: the same picture, and a damaged line costs its own row
-    def packed(r):
-        out = bytearray()
-        for x in range(0, len(r), 3 * 128):
-            chunk = r[x:x + 3 * 128]
-            out += bytes([len(chunk) // 3 - 1]) + chunk
-        return "r:" + base64.b64encode(bytes(out)).decode()
-
-    def dump(name, rs, form):
-        return (["glmark2-fb: %s %dx%d begin" % (name, w, h)]
-                + ["glmark2-fb: %d %04x %s" % (y, crc16(r), form(r)) for y, r in enumerate(rs)]
-                + ["glmark2-fb: end crc32 %08x" % (binascii.crc32(b"".join(rs)) & 0xFFFFFFFF)])
-
-    def raw(r):
-        return base64.b64encode(r).decode()
-
-    flat = [bytes((y, 9, 200)) * w for y in range(h)]
-    runs = lambda r: "r:" + base64.b64encode(bytes((126 + w,)) + r[:3]).decode()
-    expect("runs of a flat row", decode("\n".join(dump("[f] x", flat, runs)))[3:5], (flat, []))
-    expect("literal runs", decode("\n".join(dump("[r] x", rows, packed)))[3:5], (rows, []))
-    bad = dump("[f] x", flat, runs)
-    bad[5] = bad[5][:-4]
-    expect("a cut runs row costs itself",
-           [y for y, x in enumerate(decode("\n".join(bad))[3]) if x is None], [4])
-
-    # --all: two scenes, the first's end and the second's begin and first rows lost
-    pics = lambda name, rs: "glmark2-picture: %s: %dx%d; probes c %s00, tl %s00, tr %s00, bl %s00, br %s00; crc16 %04x, crc16q %04x; mean %d %d %d; black no" % (
-        (name, w, h) + tuple(p.hex() for p in picture_value(w, h, rs)[0]) + picture_value(w, h, rs)[1:3]
-        + tuple(picture_value(w, h, rs)[3]))
-    a, b = dump("[a] x", rows, raw), dump("[b] y", flat, runs)
-    tail = ["[b] y: FPS: 1 FrameTime: 1.000 ms", pics("[b] y", flat)]
-    joined = a[:-4] + b[4:] + tail
-    got, orphans = split("\n".join(joined))
-    expect("two dumps without the boundary", [(x["scene"], x["begin"], x["end"] is None) for x in got],
-           [("[a] x", True, True), ("[b] y", False, False)])
-    expect("no row goes to the neighbour",
-           [sorted(x["lines"]) for x in got], [list(range(h - 3)), list(range(3, h))])
-    put(joined)
-    pd = os.path.join(d, "all")
-    buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
-        rc = run_all(log, pd)
-    expect("--all exit", rc, 1)
-    expect("--all lines", buf.getvalue().splitlines(),
-           ["glmark2-fb: 01 [a] x: damaged (row %d missing and 2 more) (end line lost)" % (h - 3),
-            "glmark2-fb: 02 [b] y: damaged (row 0 missing and 2 more) (begin line lost)"])
-    expect("--all pngs", sorted(os.listdir(pd)), ["01-a-x.png", "02-b-y.png"])
-    # only the boundary lines lost, every row there: named, and both good
-    joined = a[:-1] + [pics("[a] x", rows)] + b[1:] + tail
-    put(joined)
-    buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
-        run_all(log, pd)
-    expect("--all with whole rows", [x.split(" crc32")[0] for x in buf.getvalue().splitlines()],
-           ["glmark2-fb: 01 [a] x: damaged (no end line) (end line lost)",
-            "glmark2-fb: 02 [b] y: %dx%d" % (w, h)])
-    # a whole dump lost, its picture line left
-    put(a + [pics("[a] x", rows)] + tail)
-    buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
-        rc = run_all(log, pd)
-    expect("--all lost dump", (rc, buf.getvalue().splitlines()[-1]),
-           (1, "glmark2-fb: [b] y: picture line, no dump"))
-    # a garbled row number is one bad line, not a new dump
-    for number in ("1", "1112"):
-        bad = list(a)
-        bad[13] = bad[13].replace("glmark2-fb: 12 ", "glmark2-fb: %s " % number)
-        got = split("\n".join(bad))[0]
-        expect("garbled number " + number, (len(got), sorted(got[0]["lines"])),
-               (1, [y for y in range(h) if y != 12]))
     print("self-test: " + ("ok" if ok else "FAILED"))
     return 0 if ok else 1
 
@@ -649,8 +403,6 @@ def self_test():
 def main(argv):
     if argv[1:] == ["--self-test"]:
         return self_test()
-    if len(argv) == 4 and argv[1] == "--all":
-        return run_all(argv[2], argv[3])
     if len(argv) == 4 and argv[1] == "--rundir":
         return run_dir(argv[2], argv[3])
     scene = None

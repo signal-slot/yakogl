@@ -437,20 +437,15 @@ before its last swap, and only when the readback worked) the image prints
 
 ```text
 glmark2-fb: <scene info string> 800x600 begin
-glmark2-fb: <y> <crc16 of the row's RGB, hex> <row>   (y = 0 is the top row)
+glmark2-fb: <y> <crc16 of the row's RGB, hex> <base64 of the row's RGB888>   (y = 0 is the top row)
 glmark2-fb: end crc32 <hex>
 ```
 
-`<row>` is the row's RGB888, losslessly, in the shorter of two forms
-(`src/gm_fb_row.h`): base64 of its bytes, or `r:` and base64 of its pixels in
-runs (a control byte c, then c + 1 pixels as they are for c < 128, or one pixel
-that stands c - 126 times). No row refers to another. 800x600 is 1.9 MB of text
-at most (a few minutes at 115200 baud), much less where rows have runs of equal
-pixels, and the scene waits for it (the readback is outside the score either way). Every row has its
+800x600 is about 1.9 MB of text: a few minutes at 115200 baud, and the scene
+waits for it (the readback is outside the score either way). Every row has its
 number and a CRC-16/CCITT-FALSE (the picture value's), and the end line has
 the CRC-32 of all rows, so a lossy UART costs the rows it touched and says
 which. `tools/cts/glmark2-fb.py <console log> <out.png> [--scene SUBSTRING]` (or
-`--all <console log> <png directory>` for every scene of one log, or
 `--rundir <run directory> <png directory>`) writes the
 PNG (damaged or missing rows magenta), lists those rows and exits 1; rerun the
 board then, pixels are never patched. With every row good it checks the crc32,
