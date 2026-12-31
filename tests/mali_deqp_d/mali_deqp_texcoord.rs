@@ -212,10 +212,45 @@ fn uapi_struct_cube() {
 }
 
 /// `uapi_struct_cube` with the same look-ups in the vertex shader too (`..._both`; the fragment shader reads the vertex result through `v_vtxOut`).
+/// A build that reports ES 2.0 reads that vertex cube as six array layers
+/// (`vertex_cubes_as_layers`, docs/notes/mali-cube-noseam.md): its vertex
+/// stage is that read, not Mesa's, and its fragment stage is Mesa's.
 #[test]
 #[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn uapi_struct_cube_both() {
-    mali_ref::assert_matches("deqp_texcoord_uapi_struct_cube_both");
+    let name = "deqp_texcoord_uapi_struct_cube_both";
+    let r = mali_ref::Reference::load(name);
+    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
+    let d = stages_compared(&r, mali_ref::differences_but_cap(&r, &pair));
+    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
+    if layered_cube(&r) {
+        let code: String = pair
+            .vs
+            .code
+            .iter()
+            .map(|w| {
+                let mut s = String::new();
+                yakogl::shaderc::online::mali::isa::describe_word(*w, &mut s).expect("a word of the vertex stage");
+                s + "\n"
+            })
+            .collect();
+        for op in ["CUBEFACE1", "CUBEFACE2", "CUBE_SSEL", "CUBE_TSEL", "RSHIFT_OR", "U32_TO_F32", ".2d.array_enable"] {
+            assert!(code.contains(op), "{name}: no {op} in the layered vertex cube read:\n{code}");
+        }
+        assert!(!code.contains("MUX"), "{name}: the face is still packed above S:\n{code}");
+    }
+}
+
+/// Whether this build reads a cube of `r`'s vertex shader as six layers.
+fn layered_cube(r: &mali_ref::Reference) -> bool {
+    cfg!(feature = "report-es2") && r.vs.contains("textureCube")
+}
+
+/// The differences `d` from `r` that this build compares: the fragment
+/// stage's alone for a program of [`layered_cube`], every one otherwise.
+fn stages_compared(r: &mali_ref::Reference, d: Vec<String>) -> Vec<String> {
+    let layered = layered_cube(r);
+    d.into_iter().filter(|d| !layered || d.starts_with("fs")).collect()
 }
 
 /// The compare harness over `structType u_var[3]`, a 2D and a cube look-up per element (`uniform_api.info_query.struct_in_array.sampler2D_samplerCube_fragment`).
@@ -391,5 +426,6 @@ fn references_parse() {
 /// The contract of every `deqp_texcoord_*` reference (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    mali_ref::assert_contract("deqp_texcoord_", &[LOWERED, SNIR_LOWERED].concat(), DIFFERS);
+    let outcome = |name: &str| mali_ref::outcome(name).map(|d| stages_compared(&mali_ref::Reference::load(name), d));
+    mali_ref::assert_contract_with("deqp_texcoord_", &[LOWERED, SNIR_LOWERED].concat(), DIFFERS, outcome);
 }
