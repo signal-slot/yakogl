@@ -690,6 +690,14 @@ fn an_index_in_a_coordinate_of_es3_is_made_with_the_look_up() {
     programs_are_mesa_s("look_up_index_g31");
 }
 
+/// tools/mali/testdata/v7/index_lowerp: a 16-bit `u[i]` compared with a
+/// 32-bit value: the index is in the `lowerp` statement with the element
+/// (issue #36030; from_ir/precision.rs `lowerp_read`).
+#[test]
+fn an_index_goes_with_the_element_into_its_temporary() {
+    programs_are_mesa_s("index_lowerp");
+}
+
 /// A matrix product in a look-up's coordinate, alone, scaled, and inside a
 /// built-in's argument there (drawn by tools/mali/texc_refs.py --dir
 /// look_up_product).

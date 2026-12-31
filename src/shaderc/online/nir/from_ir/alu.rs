@@ -315,7 +315,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 }
                 self.first[i] = match self.lowerps.as_slice().last() {
                     Some(l) if lowerp.is_some() => l.read,
-                    _ => self.made_since(mark),
+                    _ => self.read_start(v, mark),
                 };
                 /* `_post_incdec_tmp = m` of `m++`, a statement of its own
                  * (locals.rs `post_step_value`) */

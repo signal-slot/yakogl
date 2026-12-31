@@ -77,6 +77,13 @@ fn a_look_up_of_es3_beside_a_comparison_keeps_its_index() {
     programs_are_mesa_s("look_up_index_es3");
 }
 
+/// `v.x > u[n]` of a 16-bit array and a 32-bit `v`: the element's 32-bit
+/// temporary is assigned ahead of the comparison, its index with it.
+#[test]
+fn an_index_goes_with_the_element_into_its_temporary() {
+    programs_are_mesa_s("index_lowerp");
+}
+
 /// GLSL's operand order of `a > b` and `a <= b` is `b`, `a`, and the
 /// 32-bit temporaries of the operands are assigned in it, each before it is
 /// read: `int(n) > int(m)` compared `n` with an undefined value.
