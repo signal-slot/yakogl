@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-31-reterminal-glmark2-b4639cc2: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the reTerminal (CM4)
+board=reterminal
+set=glmark2
+commit=b4639cc2ee3bf1499d0143c9ee1982407542759b
+date=2026-12-31
+result=cases
+value=ms
+variant=draw
+scope=seven glmark2 scenes, 800x600, default build (CONFIG_YAKOGL_RUST_UNALIGNED off): two boots with ideas last and two with ideas first, one boot of four scenes at nframes=1 (arm frame1, a picture check) and one boot of ideas ten times in a row (arm ideas-x10); on the reTerminal (CM4), not the Pi 4
