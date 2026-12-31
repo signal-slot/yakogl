@@ -69,14 +69,26 @@
 # session does the same again. This runner never switches power itself.
 #
 # Going to Linux from the prompt (the probe's end, a transfer that failed, the
-# verb linux): the read-only "printenv linux_bootcmd"; when it shows the
-# variable, "run linux_bootcmd", otherwise "boot".
+# verb linux). Both ways NXP's Linux normally starts, "run linux_bootcmd" and the
+# old chain's "boot", run U-Boot's boot scan, which takes an armed /boot.scr and
+# so starts our image (docs/notes/pre-study-imx8mn-evk.md, section 2.2). So the
+# read-only "fatls mmc 2:1" comes first (event boot_scr):
+#   no /boot.scr    "printenv linux_bootcmd"; when it shows the variable, "run
+#                   linux_bootcmd", otherwise "boot";
+#   /boot.scr       the same boot without its scan: "printenv bsp_bootcmd", which
+#                   must load NXP's kernel and name no script or scan, then "run
+#                   sr_ir_v2_cmd" and "run bsp_bootcmd". /boot.scr and its count
+#                   stay as they are: disarm removes them from that Linux;
+#   no whole list, or another bsp_bootcmd: nothing is started (event
+#                   linux_refused), the board stays at the prompt.
+# A counted table's boots start from `reboot` (tree), not from here.
 #
 # linux: NXP's Linux at its login, which stage, arm, disarm and tree need. At a
 # login or a root shell it is there already and nothing is typed (a reboot
 # would lose it on the jog chain); otherwise the prompt is reached as above,
 # Linux started and its login awaited (RETURN_BOUND). Writes nothing and keeps
-# no record; rc 0 only with Linux up, 5 when the power must be cycled (again).
+# no record; rc 0 only with Linux up, 5 when the power must be cycled (again), 3
+# when it was not started (the jog image runs, or linux_refused above).
 #
 # probe <logdir>: read-only. At the prompt it types version, bdinfo, printenv,
 # mmc list, "mmc dev 2" (the eMMC, U-Boot's mmc 2) and mmc part, saves each
@@ -455,7 +467,7 @@ imx8mn_linux() {
     imx8mn_py linux "$BOARD_UART" --from "$from" --wait "$wait_s" --return-bound "$RETURN_BOUND" || rc=$?
     case $rc in
     0) return 0 ;;
-    3) die "linux: stopped, nothing was typed that changes the board (the event above says why; state=jog takes a power_cycle with IMX8MN_FROM=power)" 3 ;;
+    3) die "linux: stopped, nothing was typed that changes the board (the event above says why; state=jog takes a power_cycle with IMX8MN_FROM=power; linux_refused leaves the board at U-Boot's prompt)" 3 ;;
     4) die "the console is busy or unreachable: nothing was typed" 3 ;;
     5) die "the console is silent: power_cycle the board through the lease's power tool (imx8m-nano-evk-power), starting this command with IMX8MN_FROM=power first" 5 ;;
     8) die "the jog image started instead of U-Boot's prompt: power_cycle again through the lease's power tool (imx8m-nano-evk-power), starting this command with IMX8MN_FROM=power first" 5 ;;
@@ -625,6 +637,8 @@ imx8mn_run() {
         meta rc_cycle 5
         if [ "$rc" = 8 ]; then
             note "the jog image started instead of U-Boot's prompt: nothing was run; power_cycle again through the lease's power tool (imx8m-nano-evk-power), starting the same command with IMX8MN_FROM=power first" >&2
+        elif grep -q '^imx8mn: [0-9.]* linux_refused ' "$RD/events.log"; then
+            note "NXP's Linux was not started, the board is at U-Boot's prompt: $(sed -n 's/^imx8mn: [0-9.]* linux_refused //p' "$RD/events.log" | tail -1)" >&2
         elif [ "$rc" = 5 ]; then
             note "the board does not answer on its console: power_cycle it through the lease's power tool (imx8m-nano-evk-power), starting the same command with IMX8MN_FROM=power first" >&2
         else
@@ -648,7 +662,7 @@ imx8mn_step() {
 imx8mn_tree_undo() {
     note "tree: $1: disarming"
     imx8mn_step disarm && return 0
-    note "tree: the disarm did not finish: once NXP's Linux shows its login on the console, run tools/board.sh imx8mn disarm (boot.scr counts itself down to Linux in at most the entries left; a board that stays silent is power_cycle'd through the lease's power tool, imx8m-nano-evk-power)" >&2
+    note "tree: the disarm did not finish: bring NXP's Linux up (tools/board.sh imx8mn linux, which does not run an armed boot.scr) and run tools/board.sh imx8mn disarm (left alone on the old chain, boot.scr counts itself down to Linux in at most the entries left; a board that stays silent is power_cycle'd through the lease's power tool, imx8m-nano-evk-power)" >&2
     return 1
 }
 
@@ -752,7 +766,8 @@ imx8mn_tree_missed() {
 }
 
 # imx8mn_tree_linux WHY: NXP's Linux at its login: there already, or by power
-# cycles (entry=WHY in the lines). 0; 3 no console; 7 the limit.
+# cycles (entry=WHY in the lines). 0; 3 no console, or Linux refused at the
+# prompt (no power cycle changes what is on the eMMC); 7 the limit.
 imx8mn_tree_linux() {
     local c log rc how
     for ((c = 0; c <= IMX8MN_CYCLES; c++)); do
@@ -768,6 +783,7 @@ imx8mn_tree_linux() {
         if [ "$rc" = 0 ]; then imx8mn_tree_ev linux_up "$1 cycle $c/$IMX8MN_CYCLES"; return 0; fi
         how=$(sed -n 's/^imx8mn: [0-9.]* //p' "$log" | tail -1)
         if grep -q '^imx8mn: [0-9.]* console_failed ' "$log"; then imx8mn_tree_ev no_console "$1 $how"; return 3; fi
+        if grep -q '^imx8mn: [0-9.]* linux_refused ' "$log"; then imx8mn_tree_ev linux_refused "$1 $how"; return 3; fi
         [ "$c" = 0 ] || imx8mn_tree_ev cycle_missed "$1 $c/$IMX8MN_CYCLES $how"
     done
     imx8mn_tree_ev cycle_limit "$1"
@@ -1167,6 +1183,8 @@ ALLOW = [re.compile("^" + p + "$") for p in (
     "version", "bdinfo", "printenv", "mmc list", "mmc dev [0-9]", "mmc part",
     "loady " + HEX, "crc32 " + HEX + " " + HEX, "dcache off", "icache off", "go " + HEX, "boot",
     "printenv linux_bootcmd", "run linux_bootcmd",
+    # is /boot.scr there, and Linux without the scan that takes it (linux_way)
+    "fatls mmc 2:1", "printenv bsp_bootcmd", "run sr_ir_v2_cmd", "run bsp_bootcmd",
     # run --staged: the one file, and the selector's two words (entries 0..98)
     "fatload mmc 2:1 " + HEX + " " + re.escape(STAGED), r"mw\.l 0x30370094 0",
     r"mw\.l 0x30370098 0x534500(?:[0-5][0-9a-f]|6[0-2])", r"md\.l 0x3037009[48] 1")]
@@ -1215,11 +1233,15 @@ def run_lines(addr, size, staged=False, sel=None):
             ["md.l 0x%x 1" % r for r, _ in words] + ["dcache off", "icache off", "go " + addr])
 
 
-def linux_lines():
-    """From the prompt to NXP's Linux (boot_linux): the question, the line when
-    it shows the variable (the jog chain, whose `boot` starts the jog image),
-    the line when it does not."""
-    return ["printenv linux_bootcmd", "run linux_bootcmd", "boot"]
+# from the prompt to NXP's Linux (linux_way), each line with when it is typed
+LINUX_WAY = (
+    ("fatls mmc 2:1", ""),
+    ("printenv linux_bootcmd", "no /boot.scr there"),
+    ("run linux_bootcmd", "when it shows the variable"),
+    ("boot", "when it does not"),
+    ("printenv bsp_bootcmd", "/boot.scr there: Linux without the scan that runs it"),
+    ("run sr_ir_v2_cmd", "then"),
+    ("run bsp_bootcmd", "then"))
 
 
 class Gone(Exception):
@@ -1557,12 +1579,49 @@ def ymodem(con, pend, name, data, bound):
     return True
 
 
-def boot_linux(con, a):
-    """From the prompt to NXP's Linux (linux_lines()) and its login."""
-    ask, run, line = linux_lines()
-    good, text = command(con, ask)
-    if good and re.search(r"^linux_bootcmd=\S", text, re.M):
-        line = run
+def boot_scr(con):
+    """Whether /boot.scr is on the eMMC's FAT partition: True, False, or None
+    when U-Boot's list did not come whole (its own count of files is checked)."""
+    good, text = command(con, "fatls mmc 2:1")
+    names = re.findall(r"^ *(?:\d+|<SYM>)   (\S.*?) *$", text, re.M)
+    total = re.search(r"^(\d+) file\(s\), \d+ dir\(s\)", text, re.M)
+    if any(n.lower() == "boot.scr" for n in names):
+        found = True
+    else:
+        found = False if good and total and int(total.group(1)) == len(names) else None
+    ev("boot_scr", {True: "present", False: "absent", None: "unknown"}[found])
+    return found
+
+
+def linux_way(con):
+    """The lines that start NXP's Linux from the prompt and never an armed
+    /boot.scr (LINUX_WAY), or None: refused, the event says why. With /boot.scr
+    there they are linux_bootcmd's own steps without its `bootflow scan`."""
+    armed = boot_scr(con)
+    if armed is None:
+        ev("linux_refused", "U-Boot did not list the eMMC's FAT partition (fatls mmc 2:1), so /boot.scr may be armed and starting Linux could start its image: "
+           "nothing was started. Ask again; if the list never comes whole, read it by hand at the prompt")
+        return None
+    if not armed:
+        good, text = command(con, "printenv linux_bootcmd")
+        # the jog chain has the variable, and its `boot` starts the jog image
+        return ["run linux_bootcmd" if good and re.search(r"^linux_bootcmd=\S", text, re.M) else "boot"]
+    good, text = command(con, "printenv bsp_bootcmd")
+    m = re.search(r"^bsp_bootcmd=(.*)$", text, re.M)
+    if not good or not m or "run loadimage" not in m.group(1) or re.search(r"script|bootflow|source|jog|linux_bootcmd|run bootcmd", m.group(1)):
+        ev("linux_refused", "/boot.scr is armed on the eMMC's FAT partition, and bsp_bootcmd is not the known way to NXP's Linux without it: nothing was started. "
+           "The way out: at this prompt 'fatrm mmc 2:1 /boot.scr' by hand, then tools/board.sh imx8mn linux and disarm")
+        return None
+    return ["run sr_ir_v2_cmd", "run bsp_bootcmd"]
+
+
+def start_linux(con, a, way):
+    """Types linux_way()'s lines and waits for the login."""
+    for line in way[:-1]:
+        if not command(con, line)[0]:
+            ev("step_failed", line)
+            return False
+    line = way[-1]
     at = typed(con, line)
     if at is None:
         con.send(b"\x03")
@@ -1572,6 +1631,12 @@ def boot_linux(con, a):
         ev("typed_blind", line)
     ev("boot_typed", line)
     return linux_back(con, a, at)
+
+
+def boot_linux(con, a):
+    """From the prompt to NXP's Linux and its login; False also when refused."""
+    way = linux_way(con)
+    return way is not None and start_linux(con, a, way)
 
 
 def came_back(con, a, at):
@@ -1677,8 +1742,9 @@ def session(a):
                 with open(f, "w") as o:
                     o.write(text)
                 out.append("imx8mn-read: %d %s %s" % (i, line, "answered" if good else "unanswered"))
-            back = boot_linux(con, a)
-            out.append("imx8mn-reads: verdict=%s boot=typed linux=%s" % ("answered" if ok else "unanswered", "back" if back else "not_back"))
+            way = linux_way(con)
+            back = way is not None and start_linux(con, a, way)
+            out.append("imx8mn-reads: verdict=%s boot=%s linux=%s" % ("answered" if ok else "unanswered", "typed" if way else "refused", "back" if back else "not_back"))
             with open(os.path.join(a.reads_dir, "uboot-reads.txt"), "w") as o:
                 o.write("\n".join(out) + "\n")
             if not back:
@@ -1863,7 +1929,10 @@ def linux(a):
             rc = reach_prompt(con, a, st)
             if rc:
                 return rc
-            if not boot_linux(con, a):
+            way = linux_way(con)
+            if way is None:
+                return 3
+            if not start_linux(con, a, way):
                 return 7
             st = "login"
         print("imx8mn-linux: state=%s" % st)
@@ -2287,7 +2356,7 @@ def main(argv):
             print("refused: the image's %d bytes do not fit the window %s" % (a.size, a.window), file=sys.stderr)
             return 2
         lines = {"probe": reads(a.mmc_dev), "run": run_lines(a.addr, a.size, a.staged, a.selector), "linux": []}[a.mode]
-        for l in lines + linux_lines():
+        for l in lines + [w for w, _ in LINUX_WAY]:
             if not check(l):
                 print("refused: %r" % l, file=sys.stderr)
                 return 2
@@ -2299,11 +2368,12 @@ def main(argv):
             elif l.startswith("md.l "):
                 l += "   (must answer %08x)" % dict(sel_words(a.selector))[int(l.split()[1], 16)]
             print(l)
-        ask, run, boot = linux_lines()
-        print(ask + ("   (instead of the go, when %sthe size or the CRC-32 is not the host's%s)" % (
-            "the file is missing, " if a.staged else "", ", or the selector does not read back" if a.selector is not None else "") if a.mode == "run" else ""))
-        print(run + "   (when it shows the variable)")
-        print(boot + "   (when it does not)")
+        way = list(LINUX_WAY)
+        if a.mode == "run":
+            way[0] = (way[0][0], "instead of the go, when %sthe size or the CRC-32 is not the host's%s" % (
+                "the file is missing, " if a.staged else "", ", or the selector does not read back" if a.selector is not None else ""))
+        for l, when in way:
+            print(l + ("   (%s)" % when if when else ""))
         return 0
     if a.cmd == "status":
         return status(a)
