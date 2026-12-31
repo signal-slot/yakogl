@@ -97,7 +97,7 @@ pub struct Program<'s> {
 pub fn owns_alone(stage: u32, glsl: &[u8], scratch: &Arena<'_>) -> bool {
     let Ok(l) = codegen::lower_source_nir(stage, glsl, &[], scratch) else { return false };
     let fp16 = Fp16::of(&l.reflection);
-    es3_look_ups(&l.module).is_none() && super::scope::owns(&l.module, &|n: &str| fp16.has(n)).is_ok()
+    es3_look_ups(&l.module).is_none() && super::scope::owns(&l.module, &|n: &str| fp16.has(n), scratch).is_ok()
 }
 
 /// The first look-up of `m` in a form only GLSL ES 3.00 has, by its name.

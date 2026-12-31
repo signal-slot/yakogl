@@ -351,7 +351,7 @@ use matrix::mat_vec_chains;
  * (scope.rs `owns`, since 40f533d53) */
 pub use precision::mesa_classes;
 use tex::LookUp;
-pub use user_calls::{is_param_slot, same_body};
+pub use user_calls::{declaring_calls, is_param_slot};
 pub(super) use user_calls::{Body as CallBody, Role};
 pub use vars::UNPLACED_ATTRIB;
 
@@ -417,7 +417,7 @@ pub fn shader_of_keyed<'r, 'a>(
      * builds (precision.rs `mesa_classes`) */
     let mesa = precision::mesa_classes(m)?;
     let m = &mesa;
-    scope::owns(m, fp16)?;
+    scope::owns(m, fp16, arena)?;
     /* the varyings' places, from the front end's modules as Mesa's link
      * sees the stages after glsl_to_nir */
     let place = match partner {
@@ -525,7 +525,7 @@ pub unsafe fn shader_of_owned<'r, 'a>(
     arena: &'r Arena<'a>,
 ) -> Result<Shader<'r, 'a>, PassError> {
     let mesa = precision::mesa_classes(m)?;
-    scope::owns(&mesa, fp16)?;
+    scope::owns(&mesa, fp16, arena)?;
     rewritten(&mesa, own, Some(place), fp16, bound, mag_switch, pieces, arena)
 }
 

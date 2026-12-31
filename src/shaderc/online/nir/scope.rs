@@ -54,21 +54,64 @@
 //! classes (`Module::mesa_prec`), mediump matrix locals among them
 //! (from_ir/locals.rs).
 
+use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::ir::{
     AluOp, GlslPrecision, IoSlot, Module, Node, Op, Prec, ScalarType, TexDim, TexLod, ValueId, ValueKind,
 };
 use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
 use super::from_ir::int_or_bool;
-use super::PassError;
+use super::{MaliError, PassError};
 
 /// The pass name of the classifier's refusals.
 pub const PASS: &str = "scope::owns";
 
 /// Whether step 1 takes the stage `m` (the front end's module, before
 /// `glsl::passes_nir`); `fp16` says whether a uniform is declared mediump
-/// or lowp.
-pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError> {
+/// or lowp. What it takes of `arena` it gives back.
+pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool, arena: &Arena<'_>) -> Result<(), PassError> {
+    let several = several_slots(m, arena)?;
+    let owned = owns_with(m, fp16, several);
+    // SAFETY: the answer refers to nothing of it.
+    unsafe { arena.give_back(several) };
+    owned
+}
+
+/// Whether each local shares its name with another of the same body: a slot
+/// of an array or a structure, or a matrix's column. Worked out once for
+/// all: each local looked for among all took time with the square of the
+/// inlined calls (issue #36500).
+pub(super) fn several_slots<'a>(m: &Module<'_>, arena: &Arena<'a>) -> Result<&'a [bool], PassError> {
+    let oom = |_| PassError::Mali(MaliError::OutOfScratch);
+    let n = m.locals.len();
+    let several = arena.alloc_filled(n, false).map_err(oom)?;
+    let body = super::from_ir::declaring_calls(m, arena)?;
+    let order = arena.alloc_filled(n, 0u32).map_err(oom)?;
+    for (l, o) in order.iter_mut().enumerate() {
+        *o = l as u32;
+    }
+    /* one name is one text of the source: the same place of it */
+    let key = |l: u32| {
+        let name = m.locals[l as usize].name;
+        (body[l as usize], name.as_ptr() as usize, name.len())
+    };
+    order.sort_unstable_by_key(|&l| key(l));
+    for w in order.windows(2) {
+        if key(w[0]) == key(w[1]) {
+            several[w[0] as usize] = true;
+            several[w[1] as usize] = true;
+        }
+    }
+    // SAFETY: nothing refers to them after this.
+    unsafe {
+        arena.give_back(order);
+        arena.give_back(body);
+    }
+    Ok(several)
+}
+
+/// [`owns`] with each local's [`several_slots`].
+fn owns_with(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool, several: &[bool]) -> Result<(), PassError> {
     let out = |what| Err(PassError::Refused { pass: PASS, shape: what });
     if m.stage != SHC_STAGE_VERTEX && m.stage != SHC_STAGE_FRAGMENT {
         return out("a stage other than vertex or fragment");
@@ -138,15 +181,10 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
         }
         /* an array or a struct: several locals of one name; a matrix
          * written whole is one variable (from_ir/locals.rs) */
-        let several = m
-            .locals
-            .iter()
-            .enumerate()
-            .any(|(k, e)| k != l && core::ptr::eq(e.name, d.name) && super::from_ir::same_body(m, k, l));
         /* a call's parameter: each call's local is a variable of its own
          * (from_ir/user_calls.rs) */
         if !d.name.is_empty()
-            && several
+            && several[l]
             && !super::from_ir::is_matrix_local(m, l)
             && !super::from_ir::is_aggregate_slot(m, l)
             && !super::from_ir::is_param_slot(m, l)

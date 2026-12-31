@@ -217,23 +217,27 @@ pub fn is_param_slot(m: &Module<'_>, l: usize) -> bool {
         || super::local_arrays::is_run_param(m, l)
 }
 
-/// The innermost call whose body declares the local `l` ([`UserCall::locals`]).
-fn call_of_local(m: &Module<'_>, l: usize) -> Option<usize> {
-    let l = l as u32;
-    m.user_calls
-        .iter()
-        .enumerate()
-        .filter(|(_, c)| (c.locals[0]..c.locals[1]).contains(&l))
-        .max_by_key(|(_, c)| c.locals[0])
-        .map(|(k, _)| k)
+/// For each local, the innermost call whose body declares it
+/// ([`UserCall::locals`]), or [`NO_CALL`] for one of `main`'s body: two
+/// locals of one entry are declared in one function's copy, not in two
+/// calls' copies of the callee's variables, which share its names.
+pub fn declaring_calls<'a>(m: &Module<'_>, arena: &Arena<'a>) -> Result<&'a mut [u32], PassError> {
+    let owner = arena.alloc_filled(m.locals.len(), NO_CALL).map_err(oom)?;
+    for (k, c) in m.user_calls.iter().enumerate() {
+        let end = (c.locals[1] as usize).min(owner.len());
+        let Some(own) = owner.get_mut(c.locals[0] as usize..end) else { continue };
+        for o in own {
+            /* of the calls that hold it, the one whose locals start last */
+            if m.user_calls.get(*o as usize).is_none_or(|x| x.locals[0] <= c.locals[0]) {
+                *o = k as u32;
+            }
+        }
+    }
+    Ok(owner)
 }
 
-/// The locals `a` and `b` are declared in one function's copy: `main`'s
-/// body or one call's body, not two calls' copies of the callee's
-/// variables, which share its names.
-pub fn same_body(m: &Module<'_>, a: usize, b: usize) -> bool {
-    call_of_local(m, a) == call_of_local(m, b)
-}
+/// No call, in the tables by call.
+const NO_CALL: u32 = u32::MAX;
 
 fn oom<E>(_: E) -> PassError {
     PassError::Mali(MaliError::OutOfScratch)
@@ -308,6 +312,155 @@ impl<'a> Pieces<'a> {
         // SAFETY: the latest allocation, which nothing refers to.
         unsafe { arena.give_back(outer) };
         Ok(Pieces { bodies, owner, ..none })
+    }
+}
+
+/// What [`expand`] asks of the module for every call, worked out once from
+/// the module it is given, which it only reads: walked again for each call,
+/// they took time with the square of the calls (issue #36500).
+struct Facts<'a> {
+    /// By value: [`Facts::COND`], [`Facts::ARG`], [`Facts::ZERO`].
+    is: &'a mut [u8],
+    /// The calls with a value: the value and the call, in order.
+    valued: &'a [(u32, u32)],
+}
+
+/// The facts only the plan of the calls asks for, given back before the
+/// new module is made.
+struct PlanFacts<'a> {
+    /// By node ([`Module::nodes`]), of the nodes under the body: the least
+    /// and greatest value the node holds ([`span`]), and how many
+    /// instructions.
+    span: &'a mut [(u32, u32)],
+    count: &'a mut [u32],
+    /// By value: the first and the last instruction that reads it, (MAX, 0)
+    /// for none.
+    readers: &'a mut [(u32, u32)],
+}
+
+impl PlanFacts<'_> {
+    /// Whether the caller reads the value `v` of the call `c` after it.
+    fn read_after(&self, facts: &Facts<'_>, c: &UserCall<'_>, v: ValueId) -> bool {
+        let (first, last) = self.readers.get(v.0 as usize).copied().unwrap_or((u32::MAX, 0));
+        let read = first <= last && (first < c.start || last >= c.end);
+        read || facts.marked(v, Facts::ARG | Facts::COND)
+    }
+}
+
+impl<'a> Facts<'a> {
+    /// The value is an `if`'s condition.
+    const COND: u8 = 1;
+    /// The origin table's arguments name the value.
+    const ARG: u8 = 2;
+    /// The value is a result slot's zero ([`Facts::unreturned_zero`]).
+    const ZERO: u8 = 4;
+
+    /// The facts of `m`, whose instructions are each in one node: refused
+    /// otherwise.
+    fn new(m: &Module<'_>, arena: &Arena<'a>) -> Result<(Facts<'a>, PlanFacts<'a>), PassError> {
+        let n = m.instrs.len();
+        let mut valued = AVec::new();
+        for (k, c) in m.user_calls.iter().enumerate() {
+            if let Some(r) = c.ret {
+                valued.push(arena, (r.val.0, k as u32)).map_err(oom)?;
+            }
+        }
+        valued.as_mut_slice().sort_unstable();
+        let mut f = Facts { is: arena.alloc_filled(n, 0).map_err(oom)?, valued: valued.into_slice() };
+        let mut plan = PlanFacts {
+            span: arena.alloc_filled(m.nodes.len(), (u32::MAX, 0)).map_err(oom)?,
+            count: arena.alloc_filled(m.nodes.len(), 0).map_err(oom)?,
+            readers: arena.alloc_filled(n, (u32::MAX, 0)).map_err(oom)?,
+        };
+        let seen = arena.alloc_filled(n, 0u8).map_err(oom)?;
+        f.nodes(m, m.body, &mut plan, seen, 0)?;
+        if seen.iter().any(|&s| s != 1) {
+            return Err(shape("a call in a module whose instructions are not each in one node"));
+        }
+        // SAFETY: nothing refers to it after this.
+        unsafe { arena.give_back(seen) };
+        for (i, op) in m.instrs.iter().enumerate() {
+            let zero = m.origin_of(ValueId(i as u32)) == Some(Origin::NoReturn);
+            if zero && matches!(op, Op::StoreLocal { .. }) {
+                f.is[i] |= Self::ZERO;
+            }
+            op.for_each_src(|s| {
+                let v = s.val.0 as usize;
+                if let Some(r) = plan.readers.get_mut(v) {
+                    *r = join(*r, (i as u32, i as u32));
+                    if zero && matches!(m.instrs[v], Op::ConstF32(_)) {
+                        f.is[v] |= Self::ZERO;
+                    }
+                }
+            });
+        }
+        for a in m.origin_args {
+            f.mark(a.val, Self::ARG);
+        }
+        Ok((f, plan))
+    }
+
+    fn mark(&mut self, v: ValueId, what: u8) {
+        if let Some(x) = self.is.get_mut(v.0 as usize) {
+            *x |= what;
+        }
+    }
+
+    fn marked(&self, v: ValueId, what: u8) -> bool {
+        self.is.get(v.0 as usize).is_some_and(|x| x & what != 0)
+    }
+
+    /// The facts of the nodes of the list `r` and those under them, and how
+    /// often each instruction is in one (`seen`); the list's own span and
+    /// count.
+    fn nodes(
+        &mut self,
+        m: &Module<'_>,
+        r: Range,
+        plan: &mut PlanFacts<'_>,
+        seen: &mut [u8],
+        depth: u32,
+    ) -> Result<((u32, u32), u32), PassError> {
+        if depth > 64 {
+            return Err(shape("control flow nested deeper than 64"));
+        }
+        let mut all = ((u32::MAX, 0), 0);
+        for (k, node) in m.nodes_of(r).iter().enumerate() {
+            let (span, count) = match *node {
+                Node::Instr(i) => {
+                    if let Some(s) = seen.get_mut(i.0 as usize) {
+                        *s = s.saturating_add(1);
+                    }
+                    ((i.0, i.0), 1)
+                }
+                Node::If { cond, then_, else_ } => {
+                    self.mark(cond.val, Self::COND);
+                    let t = self.nodes(m, then_, plan, seen, depth + 1)?;
+                    let e = self.nodes(m, else_, plan, seen, depth + 1)?;
+                    (join(t.0, e.0), t.1 + e.1)
+                }
+                Node::Loop { body, .. } => self.nodes(m, body, plan, seen, depth + 1)?,
+                Node::Break | Node::Continue | Node::Return => ((u32::MAX, 0), 0),
+            };
+            let at = r.first as usize + k;
+            (plan.span[at], plan.count[at]) = (span, count);
+            all = (join(all.0, span), all.1 + count);
+        }
+        Ok(all)
+    }
+
+    /// Whether `node` is the front end's zero of a result slot a path
+    /// leaves unwritten ([`Origin::NoReturn`]) or the constant made for it
+    /// (a later statement of the list may read that constant too): made
+    /// after the body and put before it (lower.rs `inline_with_slot`).
+    fn unreturned_zero(&self, node: &Node) -> bool {
+        matches!(*node, Node::Instr(i) if self.marked(ValueId(i.0), Self::ZERO))
+    }
+
+    /// The calls whose value is `v`, in their order.
+    fn calls_of(&self, v: ValueId) -> impl Iterator<Item = usize> + '_ {
+        let first = self.valued.partition_point(|x| x.0 < v.0);
+        self.valued[first..].iter().take_while(move |x| x.0 == v.0).map(|x| x.1 as usize)
     }
 }
 
@@ -396,12 +549,8 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         }
     }
     /* every instruction in one node, once */
-    let seen = arena.alloc_filled(n, 0u8).map_err(oom)?;
-    count_nodes(m, m.body, seen, 0)?;
-    if seen.iter().any(|&s| s != 1) {
-        return Err(shape("a call in a module whose instructions are not each in one node"));
-    }
-    check_values(m, arena)?;
+    let (facts, plan_facts) = &Facts::new(m, arena)?;
+    check_values(m, facts, arena)?;
     /* the new locals: each value parameter's `param`, each function's
      * `return_tmp` and `<name>_retval` */
     let mut locals = AVec::new();
@@ -423,7 +572,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
     let mut words: AVec<'a, (u32, crate::shaderc::online::ir::GlslPrecision)> = AVec::new();
     let half = |l: LocalId| m.local_prec_of(l) == Prec::Medium && m.locals[l.0 as usize].ty.scalar == ScalarType::F32;
     for (k, c) in calls.iter().enumerate() {
-        let (list, at_body, at_tail, at_end) = place(m, calls, c)?;
+        let (list, at_body, at_tail, at_end) = place(m, facts, plan_facts, calls, c)?;
         let params = locals.len() as u32;
         for p in c.params {
             match *p {
@@ -547,7 +696,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
             roles.as_mut_slice()[l.0 as usize] = Role::Return;
             moved[v.val.0 as usize] = true;
         }
-        let read = c.ret.is_some_and(|v| read_after(m, c, v.val));
+        let read = c.ret.is_some_and(|v| plan_facts.read_after(facts, c, v.val));
         let (ret, retval, lowerp) = match c.ret {
             Some(_) => {
                 let r = match c.slot {
@@ -586,8 +735,8 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         /* `return t` of a 16-bit local: through a 32-bit `lowerp`, which
          * no graft takes (a bare return value is no graft's place) */
         let ret_low = match c.ret.filter(|_| c.slot.is_none()).and_then(|v| Some((v, m.def(v.val)?))) {
-            Some((v, _)) if returned_call(m, c, v).is_some() => {
-                if returned_call(m, c, v) == Some(true) {
+            Some((v, _)) if returned_call(m, facts, c, v).is_some() => {
+                if returned_call(m, facts, c, v) == Some(true) {
                     let l = locals.len() as u32;
                     push_local(arena, &mut locals, &mut roles, "lowerp", c.ret_ty, Role::None)?;
                     l
@@ -605,7 +754,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
                 l
             }
             /* a 16-bit `vec_ctor` returned whole, the same ([`half_ctor`]) */
-            Some((v, _)) if half_ctor(m, v, c.ret_ty) || bare_half(m, c, v) => {
+            Some((v, _)) if half_ctor(m, v, c.ret_ty) || bare_half(m, facts, c, v) => {
                 let l = locals.len() as u32;
                 push_local(arena, &mut locals, &mut roles, "lowerp", c.ret_ty, Role::None)?;
                 l
@@ -613,11 +762,11 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
             _ => u32::MAX,
         };
         let bare = match c.ret.filter(|_| c.slot.is_none()) {
-            Some(v) if bare_retval(m, c, v) => {
+            Some(v) if bare_retval(m, facts, c, v) => {
                 let l = locals.len() as u32;
                 push_local(arena, &mut locals, &mut roles, "retval", c.ret_ty, Role::None)?;
                 /* of a mediump value a mediump temporary, 16-bit */
-                if bare_half(m, c, v) {
+                if bare_half(m, facts, c, v) {
                     medium.push(arena, l).map_err(oom)?;
                 }
                 l
@@ -680,21 +829,29 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
     }
     /* each call's copy of the callee's variables a name of its own, one
      * for each run of slots (glsl.rs `same_run`) */
-    let mut last = (u32::MAX, "", "");
-    for l in 0..m.locals.len() {
-        let Some(k) = call_of_local(m, l) else { continue };
+    // SAFETY: the plans are made, and nothing else asks for these.
+    unsafe {
+        arena.give_back(plan_facts.readers);
+        arena.give_back(plan_facts.count);
+        arena.give_back(plan_facts.span);
+    }
+    let owner = declaring_calls(m, arena)?;
+    let mut last = (NO_CALL, "", "");
+    for (l, &k) in owner.iter().enumerate() {
+        if k == NO_CALL {
+            continue;
+        }
         let d = locals.as_slice()[l];
         if d.name.is_empty() || roles.as_slice()[l] != Role::None {
             continue;
         }
-        let name = if last.0 == k as u32 && core::ptr::eq(last.1, d.name) {
-            last.2
-        } else {
-            arena.alloc_str(d.name).map_err(oom)?
-        };
-        last = (k as u32, d.name, name);
+        let name =
+            if last.0 == k && core::ptr::eq(last.1, d.name) { last.2 } else { arena.alloc_str(d.name).map_err(oom)? };
+        last = (k, d.name, name);
         locals.as_mut_slice()[l].name = name;
     }
+    // SAFETY: read by the loop above alone.
+    unsafe { arena.give_back(owner) };
     /* the variables the calls copy `out` parameters back to (a 16-bit
      * one is an assignment's, of its `lowerp`) */
     for c in calls {
@@ -756,13 +913,13 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
             if local != l {
                 continue;
             }
-            if bare_retval(m, c, src) {
-                if bare_half(m, c, src) {
+            if bare_retval(m, facts, c, src) {
+                if bare_half(m, facts, c, src) {
                     medium.push(arena, locals.len() as u32).map_err(oom)?;
                 }
                 push_local(arena, &mut locals, &mut roles, "retval", c.ret_ty, Role::None)?;
             }
-            if low_return(m, c, src) {
+            if low_return(m, facts, c, src) {
                 push_local(arena, &mut locals, &mut roles, "lowerp", c.ret_ty, Role::None)?;
             }
         }
@@ -774,24 +931,21 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
     let mut local_word = AVec::new();
     for l in 0..locals.len() {
         let old = l < m.locals.len();
-        /* a lowered `<name>_retval`: a mediump temporary, 16-bit */
-        let low = medium.as_slice().contains(&(l as u32));
         /* glsl_to_nir's `return_tmp` is of the function's 32-bit type,
          * the front end's result slot of the shader's class */
-        let p = if roles[l] == Role::Return {
-            Prec::High
-        } else if old {
-            m.local_prec_of(LocalId(l as u32))
-        } else if low {
-            Prec::Medium
-        } else {
-            Prec::High
-        };
+        let p = if old && roles[l] != Role::Return { m.local_prec_of(LocalId(l as u32)) } else { Prec::High };
         local_prec.push(arena, p).map_err(oom)?;
         let word = if old { m.local_word_of(LocalId(l as u32)) } else { None };
-        let word = words.as_slice().iter().find(|w| w.0 == l as u32).map(|w| w.1).or(word);
-        let word = if low { Some(crate::shaderc::online::ir::GlslPrecision::Medium) } else { word };
         local_word.push(arena, word.unwrap_or(crate::shaderc::online::ir::GlslPrecision::None)).map_err(oom)?;
+    }
+    /* the first of a local named twice */
+    for &(l, word) in words.as_slice().iter().rev() {
+        local_word.as_mut_slice()[l as usize] = word;
+    }
+    /* a lowered `<name>_retval`: a mediump temporary, 16-bit */
+    for &l in medium.as_slice() {
+        local_prec.as_mut_slice()[l as usize] = Prec::Medium;
+        local_word.as_mut_slice()[l as usize] = crate::shaderc::online::ir::GlslPrecision::Medium;
     }
     /* every parameter's read, in the front end's order */
     let mut reads = AVec::new();
@@ -801,14 +955,24 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         }
     }
     reads.as_mut_slice().sort_unstable_by_key(|r: &(u32, CallRead)| r.1.seq);
+    let mut by_list = AVec::new();
+    for (k, p) in plans.iter().enumerate() {
+        if let Some(p) = p {
+            by_list.push(arena, (p.list.first, k as u32)).map_err(oom)?;
+        }
+    }
+    by_list.as_mut_slice().sort_unstable();
     let mut e = Emit {
         m,
+        facts,
+        by_list: by_list.as_slice(),
         arena,
         calls,
         plans,
         moved,
         outs: outs.as_slice(),
         lows: lows.as_slice(),
+        roles,
         map: arena.alloc_filled(n, u32::MAX).map_err(oom)?,
         instrs: AVec::new(),
         comps: AVec::new(),
@@ -942,7 +1106,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
                 continue;
             }
             let x = e.map[src.val.0 as usize] as usize;
-            if readers.as_slice().get(x) != Some(&1) || conds_read(m, m.body, src.val) {
+            if readers.as_slice().get(x) != Some(&1) || facts.marked(src.val, Facts::COND) {
                 continue;
             }
             let lanes = &src.swizzle[..usize::from(ty.comps.clamp(1, 4))];
@@ -995,49 +1159,28 @@ fn push_local<'a>(
     roles.push(arena, role).map_err(oom)
 }
 
-/// Count each instruction's nodes under the list `r`.
-fn count_nodes(m: &Module<'_>, r: Range, seen: &mut [u8], depth: u32) -> Result<(), PassError> {
-    if depth > 64 {
-        return Err(shape("control flow nested deeper than 64"));
-    }
-    for node in m.nodes_of(r) {
-        match *node {
-            Node::Instr(i) => {
-                if let Some(s) = seen.get_mut(i.0 as usize) {
-                    *s = s.saturating_add(1);
-                }
-            }
-            Node::If { then_, else_, .. } => {
-                count_nodes(m, then_, seen, depth + 1)?;
-                count_nodes(m, else_, seen, depth + 1)?;
-            }
-            Node::Loop { body, .. } => count_nodes(m, body, seen, depth + 1)?,
-            Node::Break | Node::Continue | Node::Return => {}
-        }
-    }
-    Ok(())
-}
-
 /// The values the record names, checked: a value parameter's argument is
 /// made by its call's arguments, or is a parameter of a call whose body
 /// holds this call (`g(x)` in `f`'s body), and is no other parameter of
 /// its call; a call's value is made by its body, or is its own
-/// parameter's, and is no other call's. For each value, the call whose
-/// argument made it, plus one (0: none).
-fn check_values<'a>(m: &Module<'_>, arena: &Arena<'a>) -> Result<&'a [u32], PassError> {
+/// parameter's, and is no other call's.
+fn check_values(m: &Module<'_>, facts: &Facts<'_>, arena: &Arena<'_>) -> Result<(), PassError> {
     let calls = m.user_calls;
+    /* for each value, the call whose argument made it, plus one (0: none) */
     let owner = arena.alloc_filled(m.instrs.len(), 0u32).map_err(oom)?;
     for (k, c) in calls.iter().enumerate() {
         for (j, p) in c.params.iter().enumerate() {
             let CallParam::Value { src, .. } = *p else { continue };
             let v = src.val.0;
             let own = (c.start..c.body).contains(&v);
-            let outer = calls.iter().any(|o| {
-                o.body <= c.start
-                    && c.end <= o.tail
-                    && o.params.iter().any(|q| matches!(*q, CallParam::Value { src: s, .. } if s.val == src.val))
-            });
-            if !own && !outer {
+            let outer = || {
+                calls.iter().any(|o| {
+                    o.body <= c.start
+                        && c.end <= o.tail
+                        && o.params.iter().any(|q| matches!(*q, CallParam::Value { src: s, .. } if s.val == src.val))
+                })
+            };
+            if !own && !outer() {
                 return Err(shape("a call's argument the IR shares with a value made before the call"));
             }
             let twice =
@@ -1067,41 +1210,24 @@ fn check_values<'a>(m: &Module<'_>, arena: &Arena<'a>) -> Result<&'a [u32], Pass
             /* `return g(x)`: the inner call's value is what the outer one
              * returns, read before the outer call ends */
             let returned = |o: &UserCall<'_>, i: &UserCall<'_>| o.body <= i.start && i.end <= o.tail;
-            let shared = calls
-                .iter()
-                .enumerate()
-                .filter(|&(o, x)| o != k && x.ret.is_some_and(|y| y.val == r.val))
-                .any(|(_, x)| ![nested(x, c), nested(c, x), returned(x, c), returned(c, x)].contains(&true));
+            let shared = facts
+                .calls_of(r.val)
+                .filter(|&o| o != k)
+                .map(|o| &calls[o])
+                .any(|x| ![nested(x, c), nested(c, x), returned(x, c), returned(c, x)].contains(&true));
             if shared {
                 return Err(shape("two calls whose values the IR has as one"));
             }
         }
     }
-    Ok(owner)
+    // SAFETY: nothing refers to it after this.
+    unsafe { arena.give_back(owner) };
+    Ok(())
 }
 
 /// `v` is a constant of the IR (a float, an int or a bool one).
 fn is_constant(m: &Module<'_>, v: ValueId) -> bool {
     matches!(m.def(v), Some(Op::ConstF32(_) | Op::ConstI32(_) | Op::ConstBool(_)))
-}
-
-/// Whether `node` is the front end's zero of a result slot a path leaves
-/// unwritten ([`Origin::NoReturn`]) or the constant made for it (a later
-/// statement of the list may read that constant too): made after the body
-/// and put before it (lower.rs `inline_with_slot`).
-fn unreturned_zero(m: &Module<'_>, node: &Node) -> bool {
-    let Node::Instr(i) = *node else { return false };
-    let v = ValueId(i.0);
-    let zero_store = |k: usize| m.origin_of(ValueId(k as u32)) == Some(Origin::NoReturn);
-    match m.def(v) {
-        Some(Op::StoreLocal { .. }) => zero_store(i.0 as usize),
-        Some(Op::ConstF32(_)) => m.instrs.iter().enumerate().any(|(k, op)| {
-            let mut here = false;
-            op.for_each_src(|s| here |= s.val == v);
-            here && zero_store(k)
-        }),
-        _ => false,
-    }
 }
 
 /// The front end's zeros of result slots ([`Origin::NoReturn`]): GLSL has
@@ -1122,24 +1248,30 @@ pub(super) fn unreturned(m: &Module<'_>, uses: &mut [u16], chain: &mut [Chain]) 
 
 /// The place of the call `c`'s nodes: the list that holds them and, in
 /// it, the first node of the body, of the copy back and one past the last.
-fn place(m: &Module<'_>, calls: &[UserCall<'_>], c: &UserCall<'_>) -> Result<(Range, usize, usize, usize), PassError> {
+fn place(
+    m: &Module<'_>,
+    facts: &Facts<'_>,
+    plan: &PlanFacts<'_>,
+    calls: &[UserCall<'_>],
+    c: &UserCall<'_>,
+) -> Result<(Range, usize, usize, usize), PassError> {
     let mut list = m.body;
     for _ in 0..64 {
         let nodes = m.nodes_of(list);
-        let hit = hits(m, nodes, c.start, c.end);
+        let hit = hits(m, plan, list, c.start, c.end);
         let Some((k0, k1)) = hit.range else {
             return Err(shape("a call the IR has no instruction of"));
         };
         /* the whole call inside one if or loop: its list */
         if k0 == k1 {
-            let (lo, hi) = span(m, &nodes[k0]);
+            let (lo, hi) = plan.span[list.first as usize + k0];
             /* the call's values may be all an `if` or loop of the
              * caller holds, beside a jump of the caller's */
-            let inside = !(c.start <= lo && hi < c.end) || callers(m, calls, c, &nodes[k0]);
+            let inside = !(c.start <= lo && hi < c.end) || callers(m, plan, calls, c, list.first as usize + k0);
             match nodes[k0] {
                 Node::If { then_, else_, .. } if inside => {
-                    let t = hits(m, m.nodes_of(then_), c.start, c.end).range.is_some();
-                    let e = hits(m, m.nodes_of(else_), c.start, c.end).range.is_some();
+                    let t = hits(m, plan, then_, c.start, c.end).range.is_some();
+                    let e = hits(m, plan, else_, c.start, c.end).range.is_some();
                     list = match (t, e) {
                         (true, false) => then_,
                         (false, true) => else_,
@@ -1161,12 +1293,12 @@ fn place(m: &Module<'_>, calls: &[UserCall<'_>], c: &UserCall<'_>) -> Result<(Ra
         let mut at_tail = None;
         let mut last = 0;
         for (k, node) in nodes.iter().enumerate().take(k1 + 1).skip(k0) {
-            let (lo, hi) = span(m, node);
+            let (lo, hi) = plan.span[list.first as usize + k];
             if lo > hi {
                 continue;
             }
             /* a result slot's zero: before the body, of later values */
-            let zero = unreturned_zero(m, node);
+            let zero = facts.unreturned_zero(node);
             if lo < c.start || hi >= c.end || (lo < last && !zero) {
                 return Err(shape("a call whose instructions the IR mixes with others"));
             }
@@ -1180,9 +1312,9 @@ fn place(m: &Module<'_>, calls: &[UserCall<'_>], c: &UserCall<'_>) -> Result<(Ra
             if !zero {
                 last = hi;
             }
-            count += instrs_under(m, node);
+            count += plan.count[list.first as usize + k];
         }
-        if count != (c.end - c.start) as usize {
+        if count != c.end - c.start {
             return Err(shape("a call whose instructions the IR spreads over several lists"));
         }
         let at_end = k1 + 1;
@@ -1191,20 +1323,20 @@ fn place(m: &Module<'_>, calls: &[UserCall<'_>], c: &UserCall<'_>) -> Result<(Ra
     Err(shape("control flow nested deeper than 64"))
 }
 
-/// Whether the `if` or loop `node`, which holds values of the call `c`
+/// Whether the `if` or loop `node` ([`Module::nodes`]), which holds values of the call `c`
 /// alone, is the caller's and not the body's: it holds the start of a body
 /// that keeps its returns ([`Origin::BodyEdge`], which stands in the
 /// body's own list); of a body that keeps none, it holds a jump that
 /// leaves it, which is then not the body's (cf.rs `callers` is this of
 /// the control flow's items).
-fn callers(m: &Module<'_>, calls: &[UserCall<'_>], c: &UserCall<'_>, node: &Node) -> bool {
+fn callers(m: &Module<'_>, plan: &PlanFacts<'_>, calls: &[UserCall<'_>], c: &UserCall<'_>, node: usize) -> bool {
     /* a body that starts with a nested call shares its start, and the
      * edge there is the nested body's, which opens after it */
     let inner = calls.iter().any(|k| k.body == c.body && k.body < k.tail && k.seq[0] > c.seq[0]);
     if c.body < c.tail && m.origin_of(ValueId(c.body)) == Some(Origin::BodyEdge) && !inner {
-        has_in(m, node, c.body, c.body + 1)
+        has_in(m, plan, node, c.body, c.body + 1)
     } else {
-        jumps_out(m, calls, node, false)
+        jumps_out(m, calls, &m.nodes[node], false)
     }
 }
 
@@ -1241,11 +1373,10 @@ struct Hits {
     range: Option<(usize, usize)>,
 }
 
-fn hits(m: &Module<'_>, nodes: &[Node], start: u32, end: u32) -> Hits {
+fn hits(m: &Module<'_>, plan: &PlanFacts<'_>, list: Range, start: u32, end: u32) -> Hits {
     let mut range = None;
-    for (k, node) in nodes.iter().enumerate() {
-        let (lo, hi) = span(m, node);
-        if lo <= hi && lo < end && hi >= start && has_in(m, node, start, end) {
+    for k in 0..m.nodes_of(list).len() {
+        if has_in(m, plan, list.first as usize + k, start, end) {
             range = Some(match range {
                 None => (k, k),
                 Some((a, _)) => (a, k),
@@ -1255,44 +1386,38 @@ fn hits(m: &Module<'_>, nodes: &[Node], start: u32, end: u32) -> Hits {
     Hits { range }
 }
 
-/// Whether the node holds a value of `start..end`.
-fn has_in(m: &Module<'_>, node: &Node, start: u32, end: u32) -> bool {
-    match *node {
-        Node::Instr(i) => (start..end).contains(&i.0),
-        Node::If { then_, else_, .. } => {
-            m.nodes_of(then_).iter().chain(m.nodes_of(else_)).any(|x| has_in(m, x, start, end))
-        }
-        Node::Loop { body, .. } => m.nodes_of(body).iter().any(|x| has_in(m, x, start, end)),
+/// Whether the node `node` ([`Module::nodes`]) holds a value of
+/// `start..end`.
+fn has_in(m: &Module<'_>, plan: &PlanFacts<'_>, node: usize, start: u32, end: u32) -> bool {
+    let (lo, hi) = plan.span[node];
+    if lo > hi || lo >= end || hi < start {
+        return false;
+    }
+    /* its least or greatest value is one */
+    if lo >= start || hi < end {
+        return true;
+    }
+    let any = |r: Range| (0..m.nodes_of(r).len()).any(|k| has_in(m, plan, r.first as usize + k, start, end));
+    match m.nodes[node] {
+        Node::If { then_, else_, .. } => any(then_) || any(else_),
+        Node::Loop { body, .. } => any(body),
         _ => false,
     }
 }
 
 /// The least and greatest value a node holds; (MAX, 0) for none.
 fn span(m: &Module<'_>, node: &Node) -> (u32, u32) {
+    let of = |r: Range| m.nodes_of(r).iter().map(|x| span(m, x)).fold((u32::MAX, 0), join);
     match *node {
         Node::Instr(i) => (i.0, i.0),
-        Node::If { then_, else_, .. } => {
-            m.nodes_of(then_).iter().chain(m.nodes_of(else_)).map(|x| span(m, x)).fold((u32::MAX, 0), join)
-        }
-        Node::Loop { body, .. } => m.nodes_of(body).iter().map(|x| span(m, x)).fold((u32::MAX, 0), join),
+        Node::If { then_, else_, .. } => join(of(then_), of(else_)),
+        Node::Loop { body, .. } => of(body),
         _ => (u32::MAX, 0),
     }
 }
 
 fn join(a: (u32, u32), b: (u32, u32)) -> (u32, u32) {
     (a.0.min(b.0), a.1.max(b.1))
-}
-
-/// How many instructions a node holds.
-fn instrs_under(m: &Module<'_>, node: &Node) -> usize {
-    match *node {
-        Node::Instr(_) => 1,
-        Node::If { then_, else_, .. } => {
-            m.nodes_of(then_).iter().chain(m.nodes_of(else_)).map(|x| instrs_under(m, x)).sum()
-        }
-        Node::Loop { body, .. } => m.nodes_of(body).iter().map(|x| instrs_under(m, x)).sum(),
-        _ => 0,
-    }
 }
 
 /// The store of an `in` or `inout` parameter's argument to its local: the
@@ -1314,30 +1439,13 @@ fn arg_store(m: &Module<'_>, c: &UserCall<'_>, list: Range, at_body: usize, loca
         .ok_or(shape("a parameter whose argument's store the IR does not have at the call"))
 }
 
-/// Whether the caller reads the value `v` of the call `c` after it.
-fn read_after(m: &Module<'_>, c: &UserCall<'_>, v: ValueId) -> bool {
-    let after = |i: usize| !(c.start as usize..c.end as usize).contains(&i);
-    let mut read = false;
-    for (i, op) in m.instrs.iter().enumerate() {
-        if after(i) {
-            op.for_each_src(|s| read |= s.val == v);
-        }
-    }
-    read || m.origin_args.iter().any(|a| a.val == v) || conds_read(m, m.body, v)
-}
-
-/// Whether an `if` under the list `r` has the condition `v`.
-fn conds_read(m: &Module<'_>, r: Range, v: ValueId) -> bool {
-    m.nodes_of(r).iter().any(|node| match *node {
-        Node::If { cond, then_, else_ } => cond.val == v || conds_read(m, then_, v) || conds_read(m, else_, v),
-        Node::Loop { body, .. } => conds_read(m, body, v),
-        _ => false,
-    })
-}
-
 /// The new module being made ([`expand`]).
 struct Emit<'m, 'a> {
     m: &'m Module<'a>,
+    facts: &'m Facts<'a>,
+    /// The planned calls by the list that holds them ([`Plan::list`]): the
+    /// list's first node and the call, in order.
+    by_list: &'m [(u32, u32)],
     arena: &'m Arena<'a>,
     calls: &'a [UserCall<'a>],
     plans: &'m [Option<Plan>],
@@ -1347,6 +1455,8 @@ struct Emit<'m, 'a> {
     outs: &'m [Out],
     /// The array arguments of 16-bit locals (local_arrays.rs).
     lows: &'m [super::local_arrays::LowRun<'a>],
+    /// Each new local's role.
+    roles: &'m [Role],
     /// Each old value's new one.
     map: &'m mut [u32],
     instrs: AVec<'a, Op>,
@@ -1499,13 +1609,10 @@ impl<'a> Emit<'_, 'a> {
         /* the events of this list at each place, in the front end's
          * order of steps ([`UserCall::seq`]) */
         let mut events: AVec<'a, (usize, u32, Event)> = AVec::new();
-        for (k, p) in self.plans.iter().enumerate() {
-            let Some(p) = p else { continue };
-            if p.list != r {
-                continue;
-            }
-            let c = self.calls[k];
-            let k = k as u32;
+        let here = self.by_list.partition_point(|x| x.0 < r.first);
+        for &(_, k) in self.by_list[here..].iter().take_while(|x| x.0 == r.first) {
+            let Some(p) = self.plans[k as usize].filter(|p| p.list == r) else { continue };
+            let c = self.calls[k as usize];
             events.push(self.arena, (p.at_body, c.seq[0], Event::Body(k))).map_err(oom)?;
             events.push(self.arena, (p.at_tail, c.seq[1], Event::Tail(k))).map_err(oom)?;
             events.push(self.arena, (p.at_end, c.seq[2], Event::End(k))).map_err(oom)?;
@@ -1523,7 +1630,7 @@ impl<'a> Emit<'_, 'a> {
                  * the body and put before it, so the reads of the body
                  * have lower values than it; they go before their own
                  * readers, not all here ahead of the zero */
-                Some((_, n)) if unreturned_zero(self.m, n) => (0, false),
+                Some((_, n)) if self.facts.unreturned_zero(n) => (0, false),
                 /* a node of no value (an `if` of jumps alone): none */
                 Some(((lo, hi), n)) if lo <= hi => (lo, matches!(n, Node::Instr(_))),
                 _ => (0, false),
@@ -2129,12 +2236,7 @@ impl<'a> Emit<'_, 'a> {
 
     /// The call made whose value `v` is ([`Emit::call_value`]).
     fn value_call(&self, v: ValueId) -> Option<usize> {
-        let made = self
-            .calls
-            .iter()
-            .enumerate()
-            .filter(|&(k, c)| c.ret.is_some_and(|r| r.val == v) && self.closed[k] != u32::MAX);
-        made.max_by_key(|&(k, _)| self.closed[k]).map(|(k, _)| k)
+        self.facts.calls_of(v).filter(|&k| self.closed[k] != u32::MAX).max_by_key(|&k| self.closed[k])
     }
 
     /// The form ([`Splat`]) of the new read `x` of a call's variable
@@ -2237,12 +2339,13 @@ impl<'a> Emit<'_, 'a> {
         let mut op = m.instrs[i as usize];
         /* a return's store to the result slot of a constructor's value */
         if let Op::StoreLocal { local, src, index: None, .. } = op {
-            if let Some(&c) = self.calls.iter().find(|c| c.slot == Some(local)) {
+            let slot = self.roles[local.0 as usize] == Role::Return;
+            if let Some(&c) = self.calls.iter().find(|c| slot && c.slot == Some(local)) {
                 let ty = self.m.locals[local.0 as usize].ty;
                 let x = self.operands(&[src], out)?[0];
                 let x = self.ctor_of_return(src, x, ty, out)?;
                 /* a built-in's value through its `<b>_retval` */
-                let x = if bare_retval(self.m, &c, src) {
+                let x = if bare_retval(self.m, self.facts, &c, src) {
                     let l = self.return_temp()?;
                     self.store(l, ty, x, src.val, out)?;
                     Src::id(ValueId(self.load(l, ty, src.val, out)?))
@@ -2250,7 +2353,7 @@ impl<'a> Emit<'_, 'a> {
                     x
                 };
                 /* a 16-bit local returned through a `lowerp` */
-                let x = if low_return(self.m, &c, src) {
+                let x = if low_return(self.m, self.facts, &c, src) {
                     let l = self.return_temp()?;
                     self.store(l, ty, x, src.val, out)?;
                     Src::id(ValueId(self.load_as(l, ty, Prec::High, src.val, out)?))
@@ -2878,32 +2981,32 @@ impl<'a> Tx<'_, '_, '_, 'a> {
 /// 16-bit temporary ([`bare_half`]) that lower_precision returns through
 /// a 32-bit `lowerp` (lower_precision.cpp:1173-1199), as it does a 16-bit
 /// local returned whole.
-fn bare_retval(m: &Module<'_>, c: &UserCall<'_>, v: Src) -> bool {
-    matches!(m.origin_of(v.val), Some(Origin::Builtin { .. })) && returned_call(m, c, v).is_none()
+fn bare_retval(m: &Module<'_>, facts: &Facts<'_>, c: &UserCall<'_>, v: Src) -> bool {
+    matches!(m.origin_of(v.val), Some(Origin::Builtin { .. })) && returned_call(m, facts, c, v).is_none()
 }
 
 /// The built-in's call `v` the function of the call `c` returns bare
 /// ([`bare_retval`]) has a mediump or lowp float value: its `<b>_retval`
 /// is stored at 16 bits.
-fn bare_half(m: &Module<'_>, c: &UserCall<'_>, v: Src) -> bool {
-    bare_retval(m, c, v) && m.prec_of(v.val) == Prec::Medium && !super::int_bool::int_or_bool(m, v.val)
+fn bare_half(m: &Module<'_>, facts: &Facts<'_>, c: &UserCall<'_>, v: Src) -> bool {
+    bare_retval(m, facts, c, v) && m.prec_of(v.val) == Prec::Medium && !super::int_bool::int_or_bool(m, v.val)
 }
 
 /// `return g(x)`: the value `v` the function of the call `c` returns is a
 /// call's inside its body, whose `<g>_retval` the return reads; whether
 /// that is a 16-bit temporary.
-fn returned_call(m: &Module<'_>, c: &UserCall<'_>, v: Src) -> Option<bool> {
-    let g = m
-        .user_calls
-        .iter()
-        .filter(|g| c.body <= g.start && g.end <= c.tail && g.ret.is_some_and(|r| r.val == v.val))
+fn returned_call(m: &Module<'_>, facts: &Facts<'_>, c: &UserCall<'_>, v: Src) -> Option<bool> {
+    let g = facts
+        .calls_of(v.val)
+        .map(|k| &m.user_calls[k])
+        .filter(|g| c.body <= g.start && g.end <= c.tail)
         .max_by_key(|g| g.end)?;
     Some(g.ret_prec == Prec::Medium && g.ret_ty.scalar == ScalarType::F32)
 }
 
 /// The value `v` the function of the call `c` returns into its result slot
 /// is a 16-bit variable of GLSL's read whole: returned through a `lowerp`.
-fn low_return(m: &Module<'_>, c: &UserCall<'_>, v: Src) -> bool {
-    returned_call(m, c, v)
-        .unwrap_or_else(|| half_read(m, v, c.ret_ty.comps) || half_ctor(m, v, c.ret_ty) || bare_half(m, c, v))
+fn low_return(m: &Module<'_>, facts: &Facts<'_>, c: &UserCall<'_>, v: Src) -> bool {
+    returned_call(m, facts, c, v)
+        .unwrap_or_else(|| half_read(m, v, c.ret_ty.comps) || half_ctor(m, v, c.ret_ty) || bare_half(m, facts, c, v))
 }
