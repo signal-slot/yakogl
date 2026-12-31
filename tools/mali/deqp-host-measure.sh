@@ -177,7 +177,10 @@ while [ $# -gt 0 ]; do
 	--cases) caselist=$(realpath "${2:?--cases needs a file}"); shift 2 ;;
 	--refusals) refusals=$(realpath -m "${2:?--refusals needs a file}"); shift 2 ;;
 	--stage) stage=${2:?--stage needs all|build|run|extract}; shift 2 ;;
-	-h | --help) sed -n '5,108p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+	-h | --help) # the header comment to its end, the shebang and SPDX lines left out
+		awk 'NR == 1 || /^# SPDX-/ {next} !/^#/ {exit} !seen && /^#$/ {next}
+		     {seen = 1; sub(/^# ?/, ""); print}' "$0"
+		exit 0 ;;
 	*) echo "$me: unknown argument '$1'" >&2; usage ;;
 	esac
 done
