@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# gate-row: row: tools   deqp-host-measure.sh crash resume, programs.tsv and --cases self-test (fake deqp-gles2)
+# gate-row: run: python3 -I tools/mali/test_deqp_host_measure.py
 """Self-test of deqp-host-measure.sh's crash resume, without the CTS.
 
 DEQP_RUNNER is a fake deqp-gles2 that writes a .qpa block per case of the
