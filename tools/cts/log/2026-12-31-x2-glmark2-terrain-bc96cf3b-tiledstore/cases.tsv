@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-31-x2-glmark2-terrain-bc96cf3b-tiledstore: one line per run, ms a frame (the glmark2-frame line, frame us / 1000)
+case	status	value	detail
+glmark2 [terrain] <default> screens=1 run=1	Pass	99.433	gl 72046 us, swap 27330 us; 101 frames, FPS 11; shown yes, GPU resets 0, GL errors recorded 0; picture 800x600; probes c 697217ff, tl 505111ff, tr 758c22ff, bl 667719ff, br 6a8a1cff; crc16 e2de, crc16q 3d47; mean 120 130 45; black no
+glmark2 [terrain] <default> screens=1 run=2	Pass	99.790	gl 71785 us, swap 27948 us; 101 frames, FPS 10; shown yes, GPU resets 0, GL errors recorded 0; picture 800x600; probes c bbc430ff, tl 535511ff, tr 799026ff, bl 536116ff, br 637f1cff; crc16 28cf, crc16q d313; mean 119 129 45; black no
+glmark2 [terrain] <default> screens=3 run=1	Pass	94.975	gl 79323 us, swap 15598 us; 106 frames, FPS 11; shown yes, GPU resets 0, GL errors recorded 0; picture 800x600; probes c a8b02aff, tl 535511ff, tr 788e26ff, bl 505c16ff, br 6c8920ff; crc16 eb47, crc16q a85f; mean 119 129 45; black no
+glmark2 [terrain] <default> screens=3 run=2	Pass	94.785	gl 79264 us, swap 15468 us; 106 frames, FPS 11; shown yes, GPU resets 0, GL errors recorded 0; picture 800x600; probes c 585d12ff, tl 505211ff, tr 758b24ff, bl 4d5b13ff, br 67871bff; crc16 e5e3, crc16q 933d; mean 119 129 45; black no
