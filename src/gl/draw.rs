@@ -3603,6 +3603,122 @@ fn resolve_target_identity(c: &GlContext, d: &mut GlesDraw, lead: usize) {
     (d.target_id, d.target_gen) = (d.target_ids[0], d.target_gens[0]);
 }
 
+/// The kept records of [`TargetRecord`]: a framebuffer has the slot of its
+/// name modulo the count, so a frame that goes back and forth between a few
+/// framebuffers keeps one each.
+const KEPT_TARGETS: usize = 4;
+
+macro_rules! target_record {
+    ($($field:ident: $ty:ty),* $(,)?) => {
+        /// What a draw takes from the bound framebuffer alone, resolved once
+        /// and reused by the draws after it while the target stamp stands
+        /// ([`resolve_draw_target`]): the fields of `GlesDraw` that
+        /// [`resolve_target`], [`set_target_format`], [`resolve_targets`] and
+        /// [`resolve_ds_identity`] fill, and the sample count.
+        struct TargetRecord {
+            /// The framebuffer, the context's pool slot and the stamp
+            /// ([`context::target_stamp`]) the record holds for.
+            fb: GLuint,
+            ctx: u8,
+            stamp: u64,
+            /// The storage each target renders into, which every draw stamps
+            /// ([`framebuffer::stamp_target_use`]).
+            storage: [Option<framebuffer::MemLoc>; GLES_MAX_TARGETS],
+            $($field: $ty,)*
+        }
+
+        impl TargetRecord {
+            fn of(c: &GlContext, stamp: u64, d: &GlesDraw) -> TargetRecord {
+                let lead = d.targets[0].out_shift;
+                TargetRecord {
+                    fb: c.bound_framebuffer,
+                    ctx: c.index,
+                    stamp,
+                    /* slot 0 is the frame's own target, stamped also where the
+                     * draw does not write it (`gpu` 0) */
+                    storage: core::array::from_fn(|k| {
+                        let resolved = k == 0 || d.targets[k].gpu != 0;
+                        resolved.then(|| framebuffer::target_storage_n(c, lead + k as u8)).flatten()
+                    }),
+                    $($field: d.$field,)*
+                }
+            }
+
+            fn put(&self, d: &mut GlesDraw) {
+                $(d.$field = self.$field;)*
+            }
+        }
+    };
+}
+
+target_record! {
+    target_gpu: u64,
+    target_w: u32,
+    target_h: u32,
+    target_pitch: u32,
+    target_cpu: *mut c_void,
+    target_format: u8,
+    target_alpha_bits: u8,
+    samples: u8,
+    num_targets: u8,
+    targets: [GlesDrawTarget; GLES_MAX_TARGETS],
+    target_cpus: [*mut c_void; GLES_MAX_TARGETS],
+    target_pitches: [u32; GLES_MAX_TARGETS],
+    target_tiled: u8,
+    target_layers: [u32; GLES_MAX_TARGETS],
+    target_id: u32,
+    target_gen: u32,
+    target_ids: [u32; GLES_MAX_TARGETS],
+    target_gens: [u32; GLES_MAX_TARGETS],
+    target_alpha_bits_rt: [u8; GLES_MAX_TARGETS],
+    ds_persist: bool,
+    ds_id: u32,
+    depth_id: u32,
+    depth_gen: u32,
+    stencil_id: u32,
+    stencil_gen: u32,
+    ds_w: u32,
+    ds_h: u32,
+    depth_owned_gpu: u64,
+    depth_owned_pitch: u32,
+}
+
+static KEPT: Global<[Option<TargetRecord>; KEPT_TARGETS]> = Global::new([const { None }; KEPT_TARGETS]);
+
+/// The targets of an application's draw into the bound framebuffer: the
+/// record kept for it while nothing it was resolved from has changed
+/// ([`context::targets_changed`] lists what can), else resolved and kept.
+/// A framebuffer that is incomplete or that the back end cannot render into
+/// is never kept, so its error is found by every draw. What belongs to the
+/// draw and not to the framebuffer is done either way: the attachments take
+/// the pixel engine's order, and their storage is stamped with the kick.
+/// (Depth's part of that is [`prepare_ds_images`], later in the build.)
+fn resolve_draw_target(c: &mut GlContext, d: &mut GlesDraw) -> Result<(), DrawError> {
+    let stamp = context::target_stamp();
+    // SAFETY: single-threaded by contract; no other reference is live.
+    let slot = unsafe { &mut KEPT.get()[c.bound_framebuffer as usize % KEPT_TARGETS] };
+    if let Some(r) = slot.as_ref().filter(|r| (r.stamp, r.fb, r.ctx) == (stamp, c.bound_framebuffer, c.index)) {
+        framebuffer::take_pe_order_targets(c);
+        for loc in r.storage.into_iter().flatten() {
+            framebuffer::stamp_target_use(c, loc);
+        }
+        r.put(d);
+        if c.bound_framebuffer == 0 {
+            /* the window's is a field of the context, no walk to save */
+            d.samples = c.default_samples;
+        }
+        return Ok(());
+    }
+    resolve_target(c, d)?;
+    set_target_format(c, d);
+    d.samples = framebuffer::draw_samples(c);
+    resolve_targets(c, d);
+    refuse_undrawable_targets(d, 0)?;
+    resolve_ds_identity(c, d);
+    *slot = Some(TargetRecord::of(c, stamp, d));
+    Ok(())
+}
+
 /// A clear's target mask (bit k = draw buffer k, [`clear_target_mask`]) as
 /// the targets of the draw list it: the bits move down by the leading draw
 /// buffers the list dropped (`GlesDrawTarget::out_shift`). A mask that names
@@ -3886,12 +4002,13 @@ fn take_pending_ds_clears(d: &mut GlesDraw, pc: &mut PendingClear, (has_depth, h
 /// never collides with an FBO id: an application double-buffering through two
 /// window surfaces must not share one depth/stencil between them); an FBO has
 /// one when a depth or stencil renderbuffer is attached (named by those
-/// renderbuffers, so FBOs sharing them share it).
-fn resolve_ds_storage(c: &mut GlContext, d: &mut GlesDraw) {
+/// renderbuffers, so FBOs sharing them share it). A function of the
+/// framebuffer alone; what each draw does to the images is
+/// [`prepare_ds_images`].
+fn resolve_ds_identity(c: &GlContext, d: &mut GlesDraw) {
     d.ds_persist = false;
     d.ds_id = 0;
     (d.depth_id, d.depth_gen, d.stencil_id, d.stencil_gen, d.ds_w, d.ds_h) = (0, 0, 0, 0, 0, 0);
-    (d.depth_texels, d.depth_texels_pitch, d.depth_texels_unorm24) = (core::ptr::null(), 0, false);
     (d.depth_owned_gpu, d.depth_owned_pitch) = (0, 0);
     if c.bound_framebuffer == 0 {
         d.ds_persist = true;
@@ -3921,6 +4038,30 @@ fn resolve_ds_storage(c: &mut GlContext, d: &mut GlesDraw) {
             d.ds_persist = true;
             d.ds_id = ds_pair_id(&depth, &stencil);
         }
+        let image = if has_depth { depth } else { stencil };
+        if let Some((gpu, pitch)) = framebuffer::depth_owned_place(c, &image) {
+            (d.depth_owned_gpu, d.depth_owned_pitch) = (gpu, pitch);
+        }
+    }
+}
+
+/// [`resolve_ds_identity`] and [`prepare_ds_images`], for a clear.
+fn resolve_ds_storage(c: &mut GlContext, d: &mut GlesDraw) {
+    resolve_ds_identity(c, d);
+    prepare_ds_images(c, d);
+}
+
+/// Before each draw or clear into the depth and stencil attachments that
+/// [`resolve_ds_identity`] named in `d`: their images are stamped, and a
+/// depth texture's plane made to hold the image drawn. Nothing for the
+/// window.
+fn prepare_ds_images(c: &mut GlContext, d: &mut GlesDraw) {
+    (d.depth_texels, d.depth_texels_pitch, d.depth_texels_unorm24) = (core::ptr::null(), 0, false);
+    if c.bound_framebuffer == 0 {
+        return;
+    }
+    let (has_depth, _) = framebuffer::fb_target_depth_stencil(c);
+    if let Some((depth, stencil)) = c.framebuffer_ref(c.bound_framebuffer).map(|fb| (fb.depth, fb.stencil)) {
         /* a depth texture's depth reaches its texels only when it is next
          * read (texture::resolve_depth), from this stamp */
         /* an image of a depth texture whose layout the back end owns is
@@ -3932,8 +4073,7 @@ fn resolve_ds_storage(c: &mut GlContext, d: &mut GlesDraw) {
          * surface is the stencil attachment's (a D24S8 image whose depth no
          * draw tests or writes) */
         let image = if has_depth { depth } else { stencil };
-        if let Some((gpu, pitch)) = framebuffer::depth_owned_place(c, &image) {
-            (d.depth_owned_gpu, d.depth_owned_pitch) = (gpu, pitch);
+        if d.depth_owned_gpu != 0 {
             framebuffer::stamp_depth_target(c, &image);
             super::texture::stamp_depth_layer(c, &image);
         } else if has_depth {
@@ -5232,12 +5372,8 @@ fn build_common(
      * kick when the backend samples the buffer itself) is the textures'
      * time, not the program's */
     clock.lap(Step::GlTextures);
-    resolve_target(c, d)?;
-    set_target_format(c, d);
-    d.samples = super::framebuffer::draw_samples(c);
+    resolve_draw_target(c, d)?;
     set_sample_state(c, d);
-    resolve_targets(c, d);
-    refuse_undrawable_targets(d, 0)?;
     d.instance_count = draw_instances();
     d.instance_id = DRAW_INSTANCE_ID.load(Ordering::Relaxed);
     /* the active occlusion query counts this draw (the pending clear, the
@@ -5446,7 +5582,7 @@ fn build_common(
     } else {
         take_pending_ds_clears(d, pc, framebuffer::fb_target_depth_stencil(c));
     }
-    resolve_ds_storage(c, d);
+    prepare_ds_images(c, d);
 
     clock.lap(Step::GlProgram);
 

@@ -303,3 +303,80 @@ fn fbos_sharing_a_depth_renderbuffer_share_the_ds_id() {
     }
     assert_eq!(ids[0], ids[1]);
 }
+
+/// Does the bound framebuffer have targets for a draw, asked of the kept
+/// record as a draw asks it but without the draw's own completeness check
+/// before it (`framebuffer::fb_target_drawable`)?
+fn has_targets(gl: &Gl) -> bool {
+    let mut d = GlesDraw::ZERO;
+    resolve_draw_target(gl.ctx(), &mut d).is_ok()
+}
+
+/// A framebuffer object with a new 8x8 RGB565 renderbuffer, both left bound.
+fn renderbuffer_target() {
+    let (mut rb, mut fbo): (GLuint, GLuint) = (0, 0);
+    // SAFETY: valid out pointers, plain GL calls.
+    unsafe {
+        glGenRenderbuffers(1, &mut rb);
+        glBindRenderbuffer(GL_RENDERBUFFER, rb);
+        glRenderbufferStorage(GL_RENDERBUFFER, GL_RGB565, 8, 8);
+        glGenFramebuffers(1, &mut fbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb);
+    }
+}
+
+/// Storage let go and not replaced (the platform has no memory for the new
+/// one): the kept targets name freed memory and are not used.
+#[test]
+fn kept_targets_go_with_the_storage() {
+    let gl = Gl::new(16, 16);
+    renderbuffer_target();
+    assert_eq!(gl.error(), GL_NO_ERROR);
+    assert!(has_targets(&gl) && has_targets(&gl));
+    gl.fail_alloc_in(1);
+    // SAFETY: plain GL call.
+    unsafe { glRenderbufferStorage(GL_RENDERBUFFER, GL_RGB565, 32, 32) };
+    assert_eq!(gl.error(), GL_OUT_OF_MEMORY);
+    assert!(!has_targets(&gl));
+}
+
+/// An image call that keeps the storage and makes the framebuffer
+/// incomplete: an unsized depth format is not depth-renderable (ES 3.0
+/// 4.4.4.2).
+#[cfg(not(feature = "report-es2"))]
+#[test]
+fn kept_targets_go_with_the_format() {
+    let gl = Gl::new(16, 16);
+    renderbuffer_target();
+    let mut tex: GLuint = 0;
+    let image = |internal: GLenum| {
+        // SAFETY: plain GL call; null pixels only allocate.
+        unsafe {
+            glTexImage2D(
+                GL_TEXTURE_2D,
+                0,
+                internal as GLint,
+                8,
+                8,
+                0,
+                GL_DEPTH_COMPONENT,
+                GL_UNSIGNED_INT,
+                core::ptr::null(),
+            )
+        };
+    };
+    // SAFETY: valid out pointer, plain GL calls.
+    unsafe {
+        glGenTextures(1, &mut tex);
+        glBindTexture(GL_TEXTURE_2D, tex);
+        image(GL_DEPTH_COMPONENT24);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, tex, 0);
+    }
+    assert_eq!(gl.error(), GL_NO_ERROR);
+    assert!(has_targets(&gl) && has_targets(&gl));
+    let gen = gl.ctx().objs_ref().textures[tex as usize].storage_gen;
+    image(GL_DEPTH_COMPONENT);
+    assert_eq!(gl.ctx().objs_ref().textures[tex as usize].storage_gen, gen, "the storage is kept");
+    assert!(!has_targets(&gl));
+}
