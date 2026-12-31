@@ -253,7 +253,7 @@ struct osal_ops {
  * and test: one that has no such buffers needs no line for it. It answers
  * the same pair every time. The library asks only where the table has
  * `present`, `map_phys` and `display_busy`. */
-#define OSAL_QUERY_SCANOUT 27u /* out = struct osal_scanout_ops */
+#define OSAL_QUERY_SCANOUT 28u /* out = struct osal_scanout_ops */
 
 #define OSAL_SCANOUT_MAX 4
 struct osal_scanout {

@@ -193,7 +193,7 @@ struct osal_v3d_cpu_of {
  * HUB_IDENT3, as read at init. Only the 7.1 OSAL answers; -ENOTSUP elsewhere.
  * The Rust side is OSAL_QUERY_V3D_HUB_IDENT in src/core/osal/mod.rs. */
 #define OSAL_QUERY_V3D_HUB_IDENT 20u
-/* 27 is OSAL_QUERY_SCANOUT: gles_osal.h, beside the ops it hands out. */
+/* 28 is OSAL_QUERY_SCANOUT: gles_osal.h, beside the ops it hands out. */
 /* in = uint32_t (out pointer, 4 bytes): the site of the next wait(), one of
  * OSAL_WAIT_SITE_*: the render service's 20 ms re-post line names it. Only the
  * log differs. The Rust side is OSAL_WAIT_SITE_* in src/core/osal/mod.rs. */
