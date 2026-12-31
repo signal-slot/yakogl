@@ -30,7 +30,9 @@ memory). The ranking carries over; the figures do not.
   `ideas:speed=duration`, 200 frames (199 counted), x86-64 host, shared with
   other jobs (the same scene on the PowerVR measures 4.5 us a draw today and
   1.9 us in `FINDINGS-pvr-allscenes.md` at `b9130d64d878`: read ratios, not
-  absolute figures; repeat runs of one build differ by about 5%).
+  absolute figures; repeat runs of one build differ by about 5%). The harness
+  then built the library's C unoptimised, so the PowerVR figures here (and the
+  V3D's) come from unoptimised C state generators.
 
 ```sh
 GM2_WRITE=0 GM2_PROFILE=1 GM2_FRAMES=200 GM2_ENTRIES='^ideas:speed=duration$' \

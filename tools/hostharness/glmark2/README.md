@@ -77,6 +77,19 @@ bytes, kicks and their targets; GC7000 costs, below), the V3D's settings `YAKOGL
 (below). It needs
 gcc, g++, cmake, cargo, objcopy and python3, and no network.
 
+### The C flags
+
+The C that CMake compiles into the library (the back ends' state generators,
+such as the PowerVR's and the V3D's under `driver/src/`, and `linux.c`) is
+built with `-Os -g` for every GPU, so a profile does not measure unoptimised
+C; `-g` is for perf's lines. `-Os` is Zephyr's default level, used by
+`gl_test` and the images that set nothing. The glmark2 and deqp images are
+built with `-O2`, because they enable C++ exceptions: `CFLAGS=-O2` gives that
+level here. `run.sh` appends the environment's `CFLAGS` after `-Os -g`, so a
+later flag wins. The C the crates compile themselves (cargo's `cc`: the
+PowerVR's csbgen packers, the V3D's QPU packer) takes the release profile's
+level and `CFLAGS`.
+
 ### The V3D's settings
 
 linux.c reads the settings the Zephyr V3D OSAL takes from Kconfig from the
