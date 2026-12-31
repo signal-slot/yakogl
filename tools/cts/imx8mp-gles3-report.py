@@ -37,7 +37,10 @@ Pass, one per line with their status, for the #24 status comments and the not-pa
 exit status does not change with it.
 
 The reset sentence follows the verdict lines of the slices that hold the records (imx8mp-gles3-merge.py's
-docstring has the values). When every entry run says resets=absent and no README has a Recovery line it reads as
+docstring has the values). A table entry that ended short of its mustpass count and that --causes declares as an
+accepted-shortfall of the campaign commit is named on its own with its cause id (accepted_shortfalls): an early end
+is neither a reset nor a hang, so it is left out of that number, unless its record also shows a GPU recovery, a
+reset or a watchdog stop. When every entry run says resets=absent and no README has a Recovery line it reads as
 for the Verdin records. Otherwise it gives the entries whose count was read as 0, the entries that recovered and
 how often, the unread ones and the ones with no reset field, each as its own number (reset_counts).
 
@@ -273,6 +276,24 @@ def reset_counts(lines, recovered):
         else:
             unread.append(e)
     return zero, rec, unread, absent
+
+
+def accepted_shortfalls(args, commit, short, unnamed, lines, recovered):
+    """{entry: (cause id, alone)} of the entries begun short (fault_events' `short`) that --causes declares as an
+    accepted shortfall of `commit` (merge's reader of those rows). `alone`: the record shows no reset of any
+    kind, so the early end is no reset or hang: no README line names the entry (it is in `unnamed`), it has no
+    GPU recovery (`recovered`, reset_counts' group) and its verdict line reads as merge accepts it."""
+    if not commit:
+        return {}
+    mod = load_merge()
+    path = args.causes if args.causes is not None else os.path.join(HERE, 'imx8mp-gles3-causes.tsv')
+    declared = mod.shortfalls_of(mod.load_shortfalls(path, []), commit)   # merge --check reports the malformed rows
+    out = {}
+    for e in sorted(set(short) & set(declared)):
+        v = lines[e][1] if e in lines else None
+        clean = v is not None and v[0] == mod.SHORTFALL_VERDICT and v[1] in ('absent', '0')
+        out[e] = (declared[e][0], clean and e in unnamed and e not in recovered)
+    return out
 
 
 def entries_of(es):
@@ -533,6 +554,12 @@ def main():
     bad_verdict = any('verdict' in p and 'verdict=refused' not in p for p in problems)
     ev_recovered = []
     ev_resets, ev_hangs, ev_short, ev_unnamed = fault_events(args.dirs, rows, ev_recovered)
+    counts = reset_counts(verdict_lines, ev_recovered)
+    accepted = accepted_shortfalls(args, commits[0] if commits else None, ev_short, ev_unnamed, verdict_lines,
+                                   counts[1] if counts else {})
+    alone = {e for e, (_, a) in accepted.items() if a}
+    ev_short = [e for e in ev_short if e not in alone]
+    ev_unnamed = [e for e in ev_unnamed if e not in alone]
     n_res, n_hang = len(ev_resets), len(ev_hangs) + len(ev_unnamed)
     n_ev = n_res + n_hang
     ev_parts = []
@@ -543,10 +570,9 @@ def main():
     if ev_unnamed:
         ev_parts.append('%d shortfall entr%s no README line names (%s)' % (
             len(ev_unnamed), 'y' if len(ev_unnamed) == 1 else 'ies', mod_span(ev_unnamed)))
-    counts = reset_counts(verdict_lines, ev_recovered)
     # "every entry run is `verdict=done`" only when the records say so
     others = ['e%d %s' % (e, v[0]) for e, (_, v) in sorted(verdict_lines.items()) if v and v[0] != 'done']
-    done_txt = ('verdicts other than done: %s' % ', '.join(others) if counts and others else
+    done_txt = ('verdicts other than done: %s' % ', '.join(others) if others else
                 'every entry run is `verdict=done`')
     ev_txt = ('%d resets or hangs counted from the records (%s; entries begun short: %s)' % (
         n_ev, ', '.join(ev_parts), mod_span(ev_short) if ev_short else 'none')) if n_ev else ''
@@ -556,11 +582,17 @@ def main():
             reset_txt = '; '.join(x for x in (reset_txt, ev_txt, reset_clauses(*counts)) if x)
     elif counts is None:
         reset_txt = ('%s; %s' % (ev_txt, done_txt) if n_ev else
-                     '0 resets (every entry run is `verdict=done`, `resets=absent`)')
+                     '0 resets (%s, `resets=absent`)' % done_txt)
     elif not n_ev and not any(counts[1:]):
         reset_txt = '0 resets (%s, %s)' % (done_txt, reset_clauses(*counts))
     else:
         reset_txt = '; '.join(x for x in (ev_txt, reset_clauses(*counts), done_txt) if x)
+    if alone:
+        reset_txt += '; accepted shortfall, not a reset or hang and not counted: %s' % ', '.join(
+            'e%d (%s)' % (e, accepted[e][0]) for e in sorted(alone))
+    if set(accepted) - alone:
+        reset_txt += '; accepted shortfall whose record shows a reset, hang or recovery too: %s' % ', '.join(
+            'e%d (%s)' % (e, accepted[e][0]) for e in sorted(set(accepted) - alone))
     if refused and not bad_verdict:
         reset_txt += '; refused, not a reset or hang and not counted: %s' % '; '.join(
             'e%d%s' % (e, ' (%s)' % c if c else '') for e, (_, c) in sorted(refused.items()))
