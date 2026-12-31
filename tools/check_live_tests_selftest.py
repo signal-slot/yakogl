@@ -133,6 +133,15 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR") or None) as tmp:
     check("a feature of an optional dependency",
           empty_of(tree(tmp, MANIFEST + 'dep = ["a", "x/y"]\n[dependencies]\nx = { path = "x", optional = true }\n'),
                    "dep"), [])
+    # the same beside `dep:x`, which switches x on by itself: cargo builds the
+    # same with or without the `?`, but the tool reads only `x?/y`. Without it
+    # every target of the set is built (issue #36049: the root's gpu-mali)
+    opt = '[dependencies]\nx = { path = "x", optional = true }\n'
+    check("`x/y` without `?` beside `dep:x`",
+          empty_of(tree(tmp, MANIFEST + 'dep = ["a", "dep:x", "x/y"]\n' + opt), "dep"), [])
+    check("`x?/y` beside `dep:x`",
+          sorted(empty_of(tree(tmp, MANIFEST + 'dep = ["a", "dep:x", "x?/y"]\n' + opt), "dep")),
+          sorted(empty_of(root, "a")))
     # `x?/y` turns on y in x if the build has x, and never x: `dep` is `a`
     # and nothing else, whether x is optional or not
     for spec in ('x = "1"', 'x = { path = "x", optional = true }'):
