@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-31-pi5-glmark2-4e8df3a3-cpudefault: glmark2, six scenes, the landed defaults of issue #34069, ms a frame (tools/cts/log/README.md, "The slice format")
+board=pi5
+set=glmark2
+commit=4e8df3a3ee7a559f427979ce98d21b98aedc209a
+date=2026-12-31
+result=cases
+value=ms
+variant=cpudefault
+scope=six scenes, --off-screen 800x600, V3D 7.1 (gpu-v3d71); arm=default (no memory-access option set by hand), two boots
