@@ -98,7 +98,7 @@ pull request (step 1 above).
     "left to the nightly", never as gaps. `YAKOGL_CHECK_NO_CLIPPY=1` does
     the same.
   - `--local <base>`: like `--changed`, but a diff that reaches everything
-    runs the local set only (what `tools/land.sh` runs).
+    runs the local set only.
   - `--quick`: most of the full plan's rows, for a tight edit loop; it
     leaves out the other feature configurations, the Zephyr images and the
     glmark2 corpus.

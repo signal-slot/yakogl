@@ -12,8 +12,7 @@
 #   tools/check.sh                   every row: what CI runs
 #   tools/check.sh --changed <base>  the rows the diff from <base> can reach
 #   tools/check.sh --local <base>    the same, but a diff that reaches everything
-#                                    runs the local set only (what tools/land.sh
-#                                    runs before a push)
+#                                    runs the local set only
 #   tools/check.sh --quick           most of the full plan's rows, for a tight
 #                                    edit loop (its rows: YAKOGL_CHECK_PLAN=1
 #                                    tools/check.sh --quick prints the plan and

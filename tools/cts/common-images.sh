@@ -101,8 +101,8 @@
 #   GLMARK2_SRC      the glmark2 checkout the glmark2 sample pins (its CMakeLists)
 #   am62p: driver/src/fw/pvr_fw_blob.h in this checkout (driver/tools/mkfwblob.sh,
 #          gitignored, never committed). When it is missing and PVR_FW_BLOB names
-#          a readable file, that file is copied there before the first build
-#          (as tools/land.sh does); an existing header is never overwritten.
+#          a readable file, that file is copied there before the first build;
+#          an existing header is never overwritten.
 #          With neither, the AM62P run stops before any build with one error
 #          naming PVR_FW_BLOB. Other boards ignore both.
 #   PVR_FW_BLOB      am62p: path of a generated pvr_fw_blob.h (see above)
