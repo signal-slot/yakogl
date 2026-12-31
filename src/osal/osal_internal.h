@@ -384,6 +384,10 @@ void osal_gc_wait_stats(uint32_t *waits, uint32_t *timeouts, uint64_t *wait_us, 
  * pointer may be NULL. */
 void osal_v3d71_wait_stats(uint32_t *waits, uint64_t *wait_ns);
 void osal_mali_wait_stats(uint32_t *waits, uint64_t *wait_ns);
+/* The time of the CPU's waits for the GPU since boot, of the PowerVR OSAL
+ * (zephyr.c, which says what it counts). The waits are counted by the back
+ * end (pvr_backend_counters). */
+uint64_t osal_pvr_wait_ns(void);
 /* The GC7000 OSAL's time inside submits (which block while every event is in
  * flight), and the driver's GPU busy time and completed kicks
  * (gc_render_perf), so far. */

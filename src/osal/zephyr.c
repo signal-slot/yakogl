@@ -275,6 +275,42 @@ static uint32_t s_last_submitted;
 
 static void kt_completed(uint32_t done);
 
+/* The time the CPU has spent in its waits for the GPU since boot, in cycles
+ * (osal_pvr_wait_ns). Every fence wait of this OSAL goes through
+ * counted_render_wait: the back end's (z_wait), a full pending-free queue's
+ * and a refused allocation's. */
+static uint64_t s_wait_cycles;
+
+static int counted_render_wait(uint32_t fence, uint32_t timeout_ms)
+{
+	const uint64_t c0 = k_cycle_get_64();
+	const int rc = pvr_render_wait(fence, timeout_ms);
+
+	s_wait_cycles += k_cycle_get_64() - c0;
+	return rc;
+}
+
+#ifdef CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP
+/* The transfer queue's chain: a wait with a timeout is counted with the
+ * render waits, a look (timeout 0) is not a wait. */
+static int counted_tq_wait(struct pvr_tq_mip_wait *w)
+{
+	if (w->timeout_us == 0u)
+		return pvr_tq_mip_wait(w);
+
+	const uint64_t c0 = k_cycle_get_64();
+	const int rc = pvr_tq_mip_wait(w);
+
+	s_wait_cycles += k_cycle_get_64() - c0;
+	return rc;
+}
+#endif
+
+uint64_t osal_pvr_wait_ns(void)
+{
+	return k_cyc_to_ns_floor64(s_wait_cycles);
+}
+
 /* The queue's counters, every run: at close and at the first refusal.
  * printk, not LOG_*, so no log level makes a refusal silent. */
 static void report_pending(const char *what)
@@ -422,7 +458,7 @@ static int wait_pending(uint32_t fence, uint32_t *completed)
 	int rc;
 
 	pvr_render_wait_site(OSAL_WAIT_SITE_PENDING);
-	rc = pvr_render_wait(fence, PENDING_FREES_WAIT_MS);
+	rc = counted_render_wait(fence, PENDING_FREES_WAIT_MS);
 
 	if (rc == -ETIMEDOUT)
 		return 1;
@@ -484,7 +520,7 @@ static int reclaim_and_retry(enum pvr_render_heap heap, uint32_t size, struct pv
 	before = pending_kib();
 	t0 = k_uptime_get();
 	pvr_render_wait_site(OSAL_WAIT_SITE_RECLAIM);
-	wrc = pvr_render_wait(s_last_submitted, PENDING_FREES_WAIT_MS);
+	wrc = counted_render_wait(s_last_submitted, PENDING_FREES_WAIT_MS);
 	if (wrc == 0)
 		kt_completed(s_last_submitted);
 	drain_pending_frees(pvr_render_completed());
@@ -738,7 +774,7 @@ static int z_wait(int64_t fence, int64_t timeout_us)
 	if (!s.inited || fence <= 0)
 		return -EINVAL;
 	ms = timeout_us < 0 ? 0xFFFFFFFFu : (uint32_t)((timeout_us + 999) / 1000);
-	rc = pvr_render_wait((uint32_t)fence, ms);
+	rc = counted_render_wait((uint32_t)fence, ms);
 	if (rc == -ETIMEDOUT)
 		return 1;
 	if (rc == 0) {
@@ -777,7 +813,7 @@ static int z_query(uint32_t what, void *out, size_t out_sz)
 	case OSAL_QUERY_PVR_TQ_WAIT:
 		if (out_sz < sizeof(struct pvr_tq_mip_wait))
 			return -EINVAL;
-		return pvr_tq_mip_wait((struct pvr_tq_mip_wait *)out);
+		return counted_tq_wait((struct pvr_tq_mip_wait *)out);
 #endif
 	default:
 		return -ENOTSUP;
