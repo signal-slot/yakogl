@@ -16,9 +16,10 @@
 //! ([`compile_bound`]), as `tests/mali_deqp_b/mali_deqp_defects.rs` does for its
 //! aliasing references.
 //!
-//! All compile. dEQP's mediump ones match with `mali-shader-nir` alone: the
-//! old path does the mediump vertex arithmetic at fp32 (#4536), so without the
-//! feature they are ignored with the difference quoted. The highp ones match
+//! All compile. dEQP's mediump ones match on the shader NIR path alone (the
+//! default build, and `mali-shader-nir`): the old walks do the mediump vertex
+//! arithmetic at fp32 (#4536), so on them (`mali-old-walks`) they are ignored
+//! with the difference quoted. The highp ones match
 //! on both paths: a flattened `if`'s compare stands before its side's
 //! `LD_ATTR_IMM`, as Mesa's two `nir_opt_move` runs put it (nir/opt_move.rs
 //! `vs_move_postprocess`, `vs_move_late`). `contract` checks every

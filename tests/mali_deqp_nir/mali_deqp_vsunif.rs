@@ -6,8 +6,9 @@
 //! the form of `tests/mali_deqp_e/mali_deqp_unitype.rs`. They are the shapes behind the
 //! vertex-shader refusal "a uniform other than a float, vec2, vec3, vec4 or
 //! mat4" (`MaliError::UniformType`) that no earlier `deqp_*` reference
-//! covers. The ones the compiler makes byte-equal run ([`MATCHED`]); every
-//! refused one is `#[ignore]`d with the family that lowers it. `contract`
+//! covers. The ones the compiler makes byte-equal run ([`MATCHED`], and on
+//! the shader NIR path [`SNIR_EQUAL`]); the latter are `#[ignore]`d on the
+//! old walks, with what those give. `contract`
 //! checks every `deqp_vsunif_*` reference on disk
 //! (`mali_ref::assert_contract`): [`MATCHED`] stays byte-equal, [`DIFFERS`]
 //! keeps compiling, and every other one compiles or is refused as a gap,
@@ -89,8 +90,8 @@
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_nir mali_deqp_vsunif::
 //! ```
 //!
-//! With the shader NIR path in the product (feature `mali-shader-nir`, the
-//! second gate row) the references of [`SNIR_EQUAL`] compile
+//! With the shader NIR path in the product (the default build, and feature
+//! `mali-shader-nir`) the references of [`SNIR_EQUAL`] compile
 //! byte-equal to Mesa's words: [`contract`] keeps them byte-equal and
 //! their tests run.
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
@@ -130,8 +131,8 @@ const STRUCT: &[&str] = &["struct_cmp", "struct_dynidx", "struct_int", "unif_str
 /// (`docs/notes/mali-vsunif-lowering.md`). Their state is [`contract`]'s:
 /// byte-equal ones are in [`MATCHED`], differing ones in [`DIFFERS`], and
 /// `local_equal`, `local_nested_equal` (a vertex `==` of mediump vec3s and
-/// of ints) are refused as a gap. The step of the note that lowers one
-/// moves it to [`MATCHED`] and drops its test's `#[ignore]`.
+/// of ints) are refused as a gap by the old walks and byte-equal on the
+/// shader NIR path ([`SNIR_EQUAL`]).
 const DESIGN: &[&str] = &[
     "local_array_member",
     "local_cond_assign",
@@ -147,8 +148,10 @@ const DESIGN: &[&str] = &[
     "vec2_subscript",
 ];
 
-/// The [`DIFFERS`] references the shader NIR path (`mali-shader-nir`)
-/// compiles byte-equal: Mesa's fp16 `MUX.v2i16` trees and `lt` masks that
+/// The references the shader NIR path (the default build, and
+/// `mali-shader-nir`) compiles byte-equal and the old walks do not. Those
+/// they refuse: `local_equal`, `local_nested_equal`, `struct_cmp`. Those of
+/// [`DIFFERS`]: Mesa's fp16 `MUX.v2i16` trees and `lt` masks that
 /// the old walks give at 32 bits (steps V2, V3 of
 /// `docs/notes/mali-vsunif-lowering.md`), and the vector's lane at a
 /// run-time index, GLSL's `vector_insert` and `vector_extract`
@@ -156,6 +159,9 @@ const DESIGN: &[&str] = &[
 /// a run-time index in scratch memory
 /// (src/shaderc/online/nir/lower_explicit_io.rs).
 const SNIR_EQUAL: &[&str] = &[
+    "local_equal",
+    "local_nested_equal",
+    "struct_cmp",
     "mat2_dynwrite",
     "mat2_subscript",
     "tmp_array",
@@ -237,23 +243,29 @@ fn struct_local() {
     assert_matches("struct_local");
 }
 
-/// Compiles. The last FAU word of `vs.position` differs (`0x3e000000` ours,
+/// On the old walks: compiles, the last FAU word of `vs.position` differs (`0x3e000000` ours,
 /// `0x30003000` Mesa's fp16 pair). The first differing instruction is `[0]`:
 /// ours `LD_ATTR_IMM` lacks the `.wait0` Mesa's has; then Mesa narrows with
 /// `V2F32_TO_V2F16` and an fp16 `MUX.v2i16` tree where ours is an f32
 /// `ICMP_OR.u32.eq` / `CSEL.u32.eq` tree.
 #[test]
-#[ignore = "compiles but differs: vs.position FAU word 15, instruction 0 (LD_ATTR_IMM without .wait0; fp16 MUX.v2i16 tree against our f32 CSEL tree)"]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "compiles but differs: vs.position FAU word 15, instruction 0 (LD_ATTR_IMM without .wait0; fp16 MUX.v2i16 tree against our f32 CSEL tree)"
+)]
 fn tmp_array() {
     assert_matches("tmp_array");
 }
 
-/// Compiles. The FAU words of `vs.position` differ. The first differing
+/// On the old walks: compiles, the FAU words of `vs.position` differ. The first differing
 /// instruction is `[1]`: ours `FMA.f32` of the attribute, Mesa's
 /// `V2F32_TO_V2F16` and a `MUX.v2i16` tree on `ICMP_OR.s32.lt`. The varying
 /// is 34 words ours, 44 Mesa's.
 #[test]
-#[ignore = "compiles but differs: vs.position FAU words, instruction 1 (FMA.f32 against V2F32_TO_V2F16 and a MUX.v2i16 tree)"]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "compiles but differs: vs.position FAU words, instruction 1 (FMA.f32 against V2F32_TO_V2F16 and a MUX.v2i16 tree)"
+)]
 fn vec_subscript() {
     assert_matches("vec_subscript");
 }
@@ -269,7 +281,7 @@ fn struct_dynidx() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn struct_cmp() {
     assert_matches("struct_cmp");
 }
@@ -305,7 +317,7 @@ fn local_cond_assign() {
 /// `shaders.struct.local.basic_equal_vertex`: `a == b` of local structs
 /// `{mediump float; mediump vec3; int}` (step V1).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn local_equal() {
     assert_matches("local_equal");
 }
@@ -313,7 +325,7 @@ fn local_equal() {
 /// `shaders.struct.local.nested_equal_vertex`: `==` of nested local
 /// structs (step V1).
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn local_nested_equal() {
     assert_matches("local_nested_equal");
 }
@@ -337,7 +349,7 @@ fn mat2_dynwrite() {
 }
 
 /// `shaders.indexing.matrix_subscript.mat2_static_write_dynamic_read_vertex`.
-/// Compiles. The first differing instruction of `vs.varying` is `[1]`: ours
+/// On the old walks: compiles, the first differing instruction of `vs.varying` is `[1]`: ours
 /// `FMA.f32`, Mesa's `V2F32_TO_V2F16` and a `MUX.v2i16` tree on
 /// `ICMP_OR.s32.lt.m1` (step V3); 27 words ours, 30 Mesa's.
 #[test]
@@ -361,7 +373,7 @@ fn tmp_dynwrite() {
 }
 
 /// `shaders.indexing.tmp_array.float_const_write_dynamic_read_vertex`.
-/// Compiles. Mesa keeps the 40-element `mediump float` array in thread-local
+/// On the old walks: compiles. Mesa keeps the 40-element `mediump float` array in thread-local
 /// storage (`STORE.i16` to `thread_local_pointer`, loads at run-time
 /// offsets; secondary offset 896): `vs.position` is 24 words ours, 104
 /// Mesa's (step V4). The shader NIR path keeps it in scratch memory as
@@ -395,7 +407,7 @@ fn vec2_dynwrite() {
 }
 
 /// `shaders.indexing.vector_subscript.vec2_component_write_dynamic_subscript_read_vertex`.
-/// Compiles. The first differing instruction of `vs.varying` is `[1]`: ours
+/// On the old walks: compiles, the first differing instruction of `vs.varying` is `[1]`: ours
 /// `FMA.f32`, Mesa's `V2F32_TO_V2F16` and the fp16 select (step V3); 9
 /// words ours, 20 Mesa's.
 #[test]

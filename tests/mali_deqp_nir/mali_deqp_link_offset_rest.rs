@@ -42,10 +42,10 @@
 //!   read only by lanes of `bvec4(0, 0.0, i, g).y` and `vec4(h, g, a,
 //!   f).x` that nothing takes (a value-level liveness, not a lane one), and
 //!   the fragment walk folds `0.0 * a` and loads no `a` (its record lays
-//!   `b` at 0, `k` at 4). The shader NIR path (feature `mali-shader-nir`)
-//!   takes the pair as Mesa's pipeline does and gives Mesa's program to the
-//!   byte, both stages: with the feature it is pinned byte-equal, without
-//!   it the old walks' refusal stays pinned.
+//!   `b` at 0, `k` at 4). The shader NIR path (the default build, and
+//!   feature `mali-shader-nir`) takes the pair as Mesa's pipeline does and
+//!   gives Mesa's program to the byte, both stages: there it is pinned
+//!   byte-equal, and on the old walks their refusal stays pinned.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_nir mali_deqp_link_offset_rest::

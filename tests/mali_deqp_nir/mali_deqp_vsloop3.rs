@@ -50,8 +50,8 @@
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_nir mali_deqp_vsloop3::
 //! ```
 //!
-//! With the shader NIR path in the product (feature `mali-shader-nir`, the
-//! second gate row) every one of [`MATCHED`] is compiled by that path with
+//! With the shader NIR path in the product (the default build, and feature
+//! `mali-shader-nir`) every one of [`MATCHED`] is compiled by that path with
 //! the same pass counter (`snir/loop_cap.rs`, the DELIBERATE deviation
 //! above), so `matched` pins the same word counts there.
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]

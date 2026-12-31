@@ -29,8 +29,9 @@
 //! mediump matrix member into nir/chain_step.rs's mixed worklist model
 //! (`vs_model_mixed`) whatever their leaf order: `rand25`'s and `rand94`'s
 //! vertex shaders are byte-equal to Mesa's (their fragment shaders refuse),
-//! `rand6` compiles with other words (Mesa pushes the `mat4` member's first
-//! word in another FAU slot, so its narrowings pair otherwise), and
+//! `rand6` compiles on the old walks with other words (Mesa pushes the `mat4`
+//! member's first word in another FAU slot, so its narrowings pair
+//! otherwise), and
 //! `rand21` and `rand79` stopped at the vertex NIR's node table (nir/nodes.rs
 //! `MAX_NODES`: every statement's tree stayed in it).
 //!
@@ -243,13 +244,18 @@ fn node_table_not_met() {
     }
 }
 
-/// `uniform_api.random.6` compiles with other words than Mesa's
+/// `uniform_api.random.6`. The shader NIR path is byte-equal
+/// ([`SNIR_LOWERED`]). The old walks compile it with other words than Mesa's
 /// ([`DIFFERS`]): Mesa pushes the first word of `u_var4[0].m0[1]` (a
 /// struct's `mat4`) in a later FAU slot (`FADD.f32 r1.h0, u23.w0, 0x0.neg`)
 /// and pairs the column's words around it, where this build pushes the
 /// member's words in order.
 #[test]
-#[ignore = "compiles with other words than Mesa's"]
+#[cfg_attr(
+    feature = "report-es2",
+    ignore = "a build that reports ES 2.0 compiles the cube look-ups of this vertex shader with other words than the ES 3.0 build's, whose reference this test pins; the ES 3.0 rows pin it"
+)]
+#[cfg_attr(all(not(mali_snir), not(feature = "report-es2")), ignore = "compiles with other words than Mesa's")]
 fn rand6() {
     mali_ref::assert_matches("deqp_ivtex_rand6");
 }
@@ -290,7 +296,9 @@ fn snir_byte_equal_members() {
     }
 }
 
-/// Refused today (see [`REFUSED`]); the lowering that lifts it removes the `ignore`.
+/// Refused by the old walks (see [`REFUSED`]); the shader NIR path has no
+/// such reference, so the test is not built there.
+#[cfg(not(mali_snir))]
 #[test]
 #[ignore = "refused; pinned by refusals_pinned"]
 fn refused_assert_matches() {
