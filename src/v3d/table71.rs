@@ -28,7 +28,8 @@
 //!   more than the queue alone (a whole clear after queued draws), the queue
 //!   is flushed first, so `kick_id` after the call names the kick holding
 //!   the draw (src/core/backend.rs, `YakoglBackend::kick_id`).
-//! * **flush**: `fill71::fill_each` for real, each job it hands assembled by
+//! * **flush**: the fill for real, one walk over the queue (`fill71::Walk`),
+//!   each job assembled as it closes by
 //!   `backend71::assemble_view` with the C builder
 //!   `driver/src/v3d/v3d_job71.c` (`backend71::CBuilder71` through `ffi71`),
 //!   which checks what the builder wrote against the pure modules, then the
@@ -161,7 +162,7 @@
 //! a textured draw's bindings are kept in [`TEX_BINDS`] fixed slots, its
 //! program's own lists beside the masked ones in the list pool, and a job
 //! with a textured draw is assembled by `backend71tex::assemble_view_tex`
-//! in the store's lent storage, inside the same `fill71::fill_each` sink as
+//! in the store's lent storage, in the flush's same walk over the queue as
 //! an untextured one. A queue whose draws bind more than [`TEX_BINDS`]
 //! units is submitted before the draw that does not fit, as for the
 //! uniform pools.
@@ -271,6 +272,11 @@ static REFUSED: AtomicU32 = AtomicU32::new(0);
 /// tests/v3d71_open_job_tally.rs (`rec::check`).
 #[cfg(feature = "host-test")]
 pub use rec::check as admission_check;
+
+/// The flush's walk over the queue against the route it replaced, for
+/// tests/v3d71_flush_once.rs (`rec::flush_check`).
+#[cfg(feature = "host-test")]
+pub use rec::flush_check;
 
 /// The draws and clears refused since init.
 pub fn refused_draws() -> u32 {
@@ -2006,10 +2012,6 @@ mod rec {
     /// built. Never logged: the caller builds the program and fills again.
     const NEEDS_CLEAR_PROGRAM: &str = "the clear program is not built yet";
 
-    /// The module of the refusal a flush's sink stops `fill_each` with once
-    /// it holds the job it wants (never a draw's refusal).
-    const STOP: &str = "table71: the job wanted";
-
     /// The refusal of a clear quad while the clear program is not built.
     fn no_clear_program(g: &State) -> fill71::Refusal {
         let reason = match g.clear_program {
@@ -2825,53 +2827,155 @@ mod rec {
         0
     }
 
-    /// Fill, build and submit `queue[..n]` of the open frame: job by job,
-    /// each through `fill71::fill_each` and `backend71::assemble_view` (a
-    /// job with a textured draw: `backend71tex::assemble_view_tex`) in the
-    /// store's lent storage. 0, or the error of a job that was not
-    /// submitted.
+    /// The flush's queue walked the old way, for the tests only: what the
+    /// one walk of [`flush_lent`] must submit, and how often a flush fills
+    /// each operation (tests/v3d71_flush_once.rs).
+    #[cfg(feature = "host-test")]
+    pub mod flush_check {
+        use super::*;
+        use std::sync::Mutex;
+
+        /// How the flushes run while the check is switched on.
+        #[derive(Clone, Copy, Debug, Default, PartialEq)]
+        pub struct Mode {
+            /// The old route: job k is a fill of the whole queue from its
+            /// start, stopped once it is handed, and one more finds the end.
+            pub replay: bool,
+            /// A whole clear behind queued draws joins the queue, where the
+            /// draw path submits the queue first: a flush of several jobs.
+            pub join: bool,
+        }
+
+        /// One flush: the queue's entries, their fill71 operations, the jobs
+        /// handed and the operations filled for them.
+        #[derive(Clone, Copy, Debug, PartialEq)]
+        pub struct Flush {
+            pub entries: usize,
+            pub ops: usize,
+            pub jobs: usize,
+            pub visits: usize,
+        }
+
+        static ON: Mutex<Option<(Mode, Vec<Flush>)>> = Mutex::new(None);
+
+        fn on<R>(f: impl FnOnce(&mut Option<(Mode, Vec<Flush>)>) -> R) -> R {
+            f(&mut ON.lock().unwrap_or_else(|e| e.into_inner()))
+        }
+
+        /// Switch the check on in `mode` (and forget the flushes), or off.
+        pub fn switch(mode: Option<Mode>) {
+            on(|o| *o = mode.map(|m| (m, Vec::new())));
+        }
+
+        /// The flushes since the check was switched on.
+        pub fn flushes() -> Vec<Flush> {
+            on(|o| o.as_ref().map_or_else(Vec::new, |o| o.1.clone()))
+        }
+
+        fn mode() -> Mode {
+            on(|o| o.as_ref().map_or_else(Mode::default, |o| o.0))
+        }
+
+        pub(super) fn joins() -> bool {
+            mode().join
+        }
+
+        /// The flush running, noted when it ends.
+        pub(super) struct Running {
+            replay: bool,
+            before: usize,
+            flush: Flush,
+        }
+
+        impl Running {
+            pub(super) fn begin(entries: usize, ops: usize) -> Running {
+                let flush = Flush { entries, ops, jobs: 0, visits: 0 };
+                Running { replay: mode().replay, before: fill71::visits(), flush }
+            }
+
+            /// `walk`'s next job, or the old route's.
+            #[allow(clippy::too_many_arguments)]
+            pub(super) fn next_job<'a>(
+                &mut self,
+                walk: &mut fill71::Walk,
+                hist: &fill71::History,
+                fb: &fill71::Framebuffer<'_>,
+                rev: record71::Revision,
+                quad: &fill71::ClearQuad<'a>,
+                ops: &'a [fill71::Op<'a>],
+                views: &mut [fill71::DrawView<'a>],
+            ) -> Result<Option<fill71::ClosedJob>, fill71::FillEach> {
+                let job = if self.replay {
+                    let (mut seen, mut got) = (0, None);
+                    let r = fill71::fill_each(fb, rev, hist, quad, ops, views, |j| {
+                        if seen < self.flush.jobs {
+                            seen += 1;
+                            return Ok(());
+                        }
+                        let (target, clear, after) = (j.target, j.clear, j.after);
+                        got = Some(fill71::ClosedJob { target, clear, after, draws: j.draws.len() });
+                        Err(fill71::Refusal { module: "flush_check", reason: admit71::reason(format_args!("")) })
+                    });
+                    if got.is_none() {
+                        r?;
+                    }
+                    got
+                } else {
+                    walk.next_job(fb, rev, quad, ops, views)?
+                };
+                self.flush.jobs += job.is_some() as usize;
+                Ok(job)
+            }
+        }
+
+        impl Drop for Running {
+            fn drop(&mut self) {
+                self.flush.visits = fill71::visits() - self.before;
+                on(|o| o.iter_mut().for_each(|o| o.1.push(self.flush)));
+            }
+        }
+    }
+
+    /// Fill, build and submit `queue[..n]` of the open frame: one walk over
+    /// the queue (`fill71::Walk`), each job through
+    /// `backend71::assemble_view` as it closes (a job with a textured draw:
+    /// `backend71tex::assemble_view_tex`) in the store's lent storage. 0, or
+    /// the error of a job that was not submitted.
     fn flush_lent(g: &mut State, s: &mut Store, frame: &glue71::Frame71, keys: DsKeys, n: usize) -> i32 {
         let Some(table) = g.table else {
             return -ENODEV;
         };
         let dummy = g.data.gpu as u32;
-        /* every job's fill starts from the history before the flush; the
-         * submits move g's */
+        /* the walk starts from the history before the flush and carries it
+         * from job to job; the submits move g's */
         let hist = history(g, frame, keys);
+        /* a flush never moves the binner's memory (`tile_memory` is a draw's) */
+        let fb = frame.framebuffer(g.tile_alloc.gpu as u32);
         lend_clear_program(g, s);
         let r = with_ops(s, frame, 0, n, dummy, |ops, quad, views, lent, tc| {
             let mut rc = 0;
-            /* job k: fill_each stops once it is handed, its draws the first
-             * slots of `views`, and the quads are placed in them */
-            for k in 0.. {
-                let fb = frame.framebuffer(g.tile_alloc.gpu as u32);
-                let mut seen = 0usize;
-                /* the GL draws of the jobs before k (their textured draws) */
-                let mut drawn = 0usize;
-                let mut got = None;
-                let r = fill71::fill_each(&fb, table.rev, &hist, quad, ops, views, |j| {
-                    if seen < k {
-                        seen += 1;
-                        drawn += j.draws.iter().filter(|d| !d.is_clear).count();
-                        return Ok(());
-                    }
-                    got = Some((j.target, j.clear, j.after, j.draws.len()));
-                    Err(fill71::Refusal { module: STOP, reason: admit71::reason(format_args!("")) })
-                });
-                match r {
-                    Ok(()) => break,
-                    Err(fill71::FillEach::Refused(r)) if r.module == STOP => {}
-                    Err(fill71::FillEach::Refused(r)) => {
-                        /* the dry run admitted every draw of it */
-                        glog!("yakogl/v3d71: flush: the queued draws are refused ({}): not submitted", r);
-                        return -EIO;
-                    }
+            /* the GL draws of the jobs before (their textured draws) */
+            let mut drawn = 0usize;
+            let mut walk = fill71::Walk::begin(&fb, &hist)?;
+            #[cfg(feature = "host-test")]
+            let mut check = flush_check::Running::begin(n, ops.len());
+            /* a job's draws are the first slots of `views`, the quads are
+             * placed in them, and the next job's are written over them */
+            loop {
+                #[cfg(not(feature = "host-test"))]
+                let next = walk.next_job(&fb, table.rev, quad, ops, views);
+                #[cfg(feature = "host-test")]
+                let next = check.next_job(&mut walk, &hist, &fb, table.rev, quad, ops, views);
+                let fill71::ClosedJob { target, clear, after, draws: nd } = match next {
+                    Ok(Some(j)) => j,
+                    Ok(None) => break,
+                    /* the dry run admitted every draw of it */
+                    Err(fill71::FillEach::Refused(r)) => return Err(r),
                     Err(fill71::FillEach::Full { .. }) => {
                         glog!("yakogl/v3d71: flush: the queued draws do not fit the fill's scratch: not submitted");
-                        return -EIO;
+                        return Ok(-EIO);
                     }
-                }
-                let Some((target, clear, after, nd)) = got else { break };
+                };
                 /* one arena set: the job in flight reads the lists */
                 let waited = wait_in_flight(g);
                 if waited < 0 {
@@ -2880,7 +2984,7 @@ mod rec {
                 let draws = &mut views[..nd];
                 if !place_quads(g, draws) {
                     glog!("yakogl/v3d71: flush: the clear quads do not fit the job's data arena: not submitted");
-                    return -ENOMEM;
+                    return Ok(-ENOMEM);
                 }
                 let job = fill71::JobView { target, draws: &*draws, clear, after };
                 let textured = tex::job_tex(tc, job.draws, &mut drawn);
@@ -2919,18 +3023,18 @@ mod rec {
                     Ok(a) => a,
                     Err(r) => {
                         glog!("yakogl/v3d71: flush: the job does not assemble ({}): not submitted", r);
-                        return -EIO;
+                        return Ok(-EIO);
                     }
                 };
                 let sub = submit_job(g, built, used, recs_used, frame, keys, &after);
                 if sub < 0 {
-                    return sub;
+                    return Ok(sub);
                 }
                 tex::note_job(g, tc, job.draws.len());
             }
-            rc
+            Ok(rc)
         });
-        match r {
+        match r.and_then(|r| r) {
             Ok(rc) => rc,
             Err(r) => {
                 glog!("yakogl/v3d71: flush: the queued draws are refused ({}): not submitted", r);
@@ -3217,7 +3321,10 @@ mod rec {
              * after this call holds the draw. The same when the lists or
              * the pools cannot take the draw with the queue. */
             let open_jobs = g.open.as_ref().map_or(0, |o| o.jobs);
-            let split = at != 0 && (t.jobs > open_jobs.max(1) || !fits);
+            let opens_job = t.jobs > open_jobs.max(1);
+            #[cfg(feature = "host-test")]
+            let opens_job = opens_job && !flush_check::joins();
+            let split = at != 0 && (opens_job || !fits);
             if split && tries == 0 {
                 tries = 1;
                 /* the dry run so far, then the submit (and its wait) */

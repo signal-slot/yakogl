@@ -26,8 +26,10 @@
 //! borrow the programs' uniform lists and the draws' GL uniform blocks; no
 //! allocation is made (docs/notes/v3d71-nostd.md, item N5). A job with
 //! more draws than the scratch has slots ends the fill with
-//! [`FillEach::Full`]. Under host-test, [`fill`] collects the same jobs as
-//! owned [`FilledJob`]s. Every decision is a merged module's:
+//! [`FillEach::Full`]. [`Walk`] is the same fill for a caller that takes the
+//! jobs one at a time (the table's flush, src/v3d/table71.rs). Under
+//! host-test, [`fill`] collects the same jobs as owned [`FilledJob`]s. Every
+//! decision is a merged module's:
 //!
 //! | decision | module |
 //! |---|---|
@@ -1506,7 +1508,8 @@ where
 /// is [`Running::begin`], a [`Running::step`] per operation and
 /// [`Running::end`]; a caller that keeps the value between two calls
 /// continues the same fill with the operations that came since, without the
-/// earlier ones (the table's admission check, src/v3d/table71.rs). Only the
+/// earlier ones (the table's admission check, src/v3d/table71.rs; [`Walk`]).
+/// Only the
 /// draw slots a call wrote are read by it: the sink of a job that began in an
 /// earlier call is handed the scratch's first slots as they are.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1548,6 +1551,8 @@ impl Running {
     where
         F: FnMut(&JobView<'_, 'a>) -> Result<(), Refusal>,
     {
+        #[cfg(feature = "host-test")]
+        VISITS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         let nt = fb.colors.len();
         match op {
             Op::Draw(d) => {
@@ -1679,6 +1684,102 @@ impl Running {
             hand(&self.fr, &self.hist, &self.open, draws, sink)?;
         }
         Ok(())
+    }
+}
+
+/// The operations filled since the process started ([`Running::step`]'s
+/// calls), for a test that counts what a flush visits
+/// (tests/v3d71_flush_once.rs).
+#[cfg(feature = "host-test")]
+static VISITS: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+#[cfg(feature = "host-test")]
+pub fn visits() -> usize {
+    VISITS.load(core::sync::atomic::Ordering::Relaxed)
+}
+
+/// A job [`Walk::next_job`] hands: [`JobView`]'s values, its draws the first
+/// `draws` slots of the scratch.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ClosedJob {
+    pub target: V3dJob71Target,
+    pub clear: V3dJob71Clear,
+    pub after: History,
+    pub draws: usize,
+}
+
+impl ClosedJob {
+    /// The job with its draws in `scratch`, the slots the walk filled.
+    pub fn view<'v, 'a>(&self, scratch: &'v [DrawView<'a>]) -> JobView<'v, 'a> {
+        JobView { target: self.target, draws: &scratch[..self.draws], clear: self.clear, after: self.after }
+    }
+}
+
+/// [`fill_each`] a job at a time: each [`Walk::next_job`] goes on from the
+/// operation after the one that closed the job before, so a flush fills
+/// every operation once, however many jobs it has. The jobs, their order and
+/// the end (all handed, a refusal, a full scratch) are [`fill_each`]'s.
+///
+/// Between two calls the job's slots are the caller's, to read and to write:
+/// the operation that closes a job is a clear of the tile buffer and fills
+/// no slot, and the next job's draws are written over them.
+#[derive(Clone, Debug)]
+pub struct Walk {
+    run: Running,
+    /// The next operation.
+    next: usize,
+    /// The fill's end was reached.
+    ended: bool,
+    /// What the operation that closed the job handed last was refused for:
+    /// the job before it stands, so it is the next call's answer.
+    late: Option<FillEach>,
+}
+
+impl Walk {
+    /// The fill of `fb` before its first operation; `hist` is what the
+    /// buffers hold.
+    pub fn begin(fb: &Framebuffer<'_>, hist: &History) -> Result<Walk, Refusal> {
+        Ok(Walk { run: Running::begin(fb, hist)?, next: 0, ended: false, late: None })
+    }
+
+    /// The next job, or `None` behind the last. The arguments are the same
+    /// at every call (`fb` [`Walk::begin`]'s). After an error the walk is
+    /// over.
+    pub fn next_job<'a>(
+        &mut self,
+        fb: &Framebuffer<'_>,
+        rev: record71::Revision,
+        quad: &ClearQuad<'a>,
+        ops: &'a [Op<'a>],
+        draws: &mut [DrawView<'a>],
+    ) -> Result<Option<ClosedJob>, FillEach> {
+        if let Some(e) = self.late.take() {
+            return Err(e);
+        }
+        while !self.ended {
+            let mut job = None;
+            let mut sink = |j: &JobView<'_, 'a>| {
+                job = Some(ClosedJob { target: j.target, clear: j.clear, after: j.after, draws: j.draws.len() });
+                Ok(())
+            };
+            let n = self.next;
+            let r = match ops.get(n) {
+                Some(op) => {
+                    self.next += 1;
+                    self.run.step(fb, rev, quad, n, op, None, draws, &mut sink)
+                }
+                None => {
+                    self.ended = true;
+                    self.run.end(None, draws, &mut sink)
+                }
+            };
+            if job.is_some() {
+                self.late = r.err();
+                return Ok(job);
+            }
+            r?;
+        }
+        Ok(None)
     }
 }
 
