@@ -75,8 +75,16 @@
 # smaller part of them, is a warning as before. Not with --stamp (the image job
 # builds the entries itself).
 #
+# A board's tree a gate row names (deps_env.image_entries: DEQP_STAGE1) is in
+# the image too, made by the image job (`deps-env.sh --build-image`). A job
+# builds none of them: a missing one is a `::warning::` line naming it, and
+# the job goes ahead (the row is a gap; an image older than the tree is not
+# the change's fault). With --stamp it is an `::error::`, exit 1 and no
+# stamp: the image job must not leave a machine without it to be captured.
+#
 # Exit 0 (one line when every entry is present), 1 when an entry nothing
-# builds is missing or the machine is cold, 2 when deps.toml or the --base-toml
+# builds is missing or the machine is cold (with --stamp, also a board's tree
+# the image holds), 2 when deps.toml or the --base-toml
 # cannot be read or an ENTRY is not one of the board-less entries.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -162,6 +170,20 @@ for d in counted:
         else:
             refused.append((d["name"], marker))
 
+rows_lack = []
+for d in deps_env.image_entries(all_deps):
+    _, marker = deps_env.resolve(d, deps, d["board"])
+    if not os.path.exists(marker):
+        rows_lack.append((d["name"], marker))
+for name, marker in rows_lack:
+    print(f"::{'error' if stamp else 'warning'} title=gate image lacks a row's tree::{name} is "
+          f"missing ({marker}): the gate rows that name ${name} are a gap on this machine. "
+          f"gate.yml's job `image` makes it (tools/cts/deps-env.sh --build-image).")
+if rows_lack and os.environ.get("GITHUB_STEP_SUMMARY"):
+    with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+        f.write("### The gate image lacks a tree a row names\n\n")
+        f.writelines(f"- `{n}`: `{m}`\n" for n, m in rows_lack)
+
 STAMP = deps / ".gate-generation"
 # the stamp found: "<commit> deps.toml=<sha256>", or one field (older images)
 try:
@@ -170,6 +192,8 @@ except OSError:
     found = []
 have = found[0] if found else None
 if not built and not added and not refused:
+    if stamp and rows_lack:
+        sys.exit(1)
     print(f"gate-warm-check: warm: all {len(counted)} entries the image prepares are in {deps}")
     if stamp:
         with open(deps_env.TOML, "rb") as f:
@@ -247,5 +271,5 @@ summary = os.environ.get("GITHUB_STEP_SUMMARY")
 if summary:
     with open(summary, "a") as f:
         f.writelines(lines)
-sys.exit(1 if added or refused else 0)
+sys.exit(1 if added or refused or (stamp and rows_lack) else 0)
 PY

@@ -71,6 +71,11 @@
 # commits). The marks are the one list of them: the gate's build step and
 # its warm check both read it from the tree being tested.
 #
+# An entry of one board that a gate row names as `$NAME` (check.sh's
+# ROW_PATHS) is part of the gate image too: `deps-env.sh --build-image` makes
+# it, in build-gate-image.sh and in gate.yml's job `image`, and
+# gate-warm-check.sh names it when a machine lacks it.
+#
 # A new board-less entry the gate needs is marked job_built, unless the
 # image already carries it. The gate image is captured only from a green job
 # on main (tools/env/yakogl-gate.yaml, refresh: main), so an unmarked entry
@@ -758,10 +763,10 @@ mkdir -p "$DEPS/imx8mp-out"
 [[dep]]
 name = "DEQP_STAGE1"
 path = "deqp-stage1-imx8mp"
-marker = "deqp-stage1-imx8mp/build"
+marker = "deqp-stage1-imx8mp/build/modules/gles2/libdeqp-gles2-package.a"
 board = "imx8mp"
 requires = ["DEQP_WORK"]
-note = "the i.MX8MP dEQP stage-1 tree, the same directory as DEQP_WORK of that board (tools/cts/imx8mp-deqp-stage1.sh builds it too)"
+note = "the i.MX8MP dEQP stage-1 tree, the same directory as DEQP_WORK of that board (tools/cts/imx8mp-deqp-stage1.sh builds it too). The imx8m_nano_evk deqp image row of the gate links it, so the gate image holds it (--build-image); the marker is the library that row needs"
 build = 'true'
 
 [[dep]]

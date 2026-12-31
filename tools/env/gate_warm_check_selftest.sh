@@ -10,7 +10,9 @@
 # no board-less entry and no deps.toml (exit 2); with --base-toml, an entry
 # the change adds or moves told from the image's fault; gate.yml reading
 # the marks from the tree, never a list of its own; and a merge to main that
-# changes deps.toml starting the image job; and a cold machine.
+# changes deps.toml starting the image job; and a cold machine; and a board's
+# tree a gate row names (DEQP_STAGE1): a warning in a job, an error without a
+# stamp in the image job, built by the image job and build-gate-image.sh.
 #
 # gate-row: row: tools   gate-warm-check.sh (warm, cold, a base's own entries; fixtures)
 # gate-row: run: bash tools/env/gate_warm_check_selftest.sh
@@ -233,6 +235,72 @@ has "one of three missing: a warning" "::warning title=gate image older than its
 layout all3
 run "$tmp/all3" "$fix/deps.toml" ALPHA BETA GAMMA
 [ "$rc" = 0 ] && ok "none missing: allowed" || bad "none missing: exit $rc, wanted 0" "$out"
+
+# 12. a board's tree a gate row names: DEQP_STAGE1 is one of check.sh's
+# ROW_PATHS, and is in the image beside the board-less entries. A job warns
+# and goes ahead; the image job (--stamp) fails and stamps nothing.
+cp "$fix/deps.toml" "$tmp/rows.toml"
+cat >> "$tmp/rows.toml" <<'EOF'
+
+[[dep]]
+name = "DEQP_STAGE1"
+path = "stage1"
+marker = "stage1/lib.a"
+board = "imx8mp"
+EOF
+layout rows
+run "$tmp/rows" "$tmp/rows.toml"
+[ "$rc" = 0 ] && ok "row's tree missing, a job: exit 0" || bad "row's tree missing: exit $rc, wanted 0" "$out"
+has "row's tree missing: a warning names it" \
+  "::warning title=gate image lacks a row's tree::DEQP_STAGE1 is missing ($tmp/rows/stage1/lib.a)" "$out"
+has "row's tree missing: in the step summary" "- \`DEQP_STAGE1\`: \`$tmp/rows/stage1/lib.a\`" "$sum"
+hasnt "row's tree missing: a board entry no row names is not" "BOARD_ONLY" "$out"
+run "$tmp/rows" "$tmp/rows.toml" --stamp c0ffee
+[ "$rc" = 1 ] && ok "row's tree missing, the image job: exit 1" || bad "row's tree, --stamp: exit $rc, wanted 1" "$out"
+has "row's tree missing, the image job: an error" "::error title=gate image lacks a row's tree::DEQP_STAGE1" "$out"
+[ ! -e "$tmp/rows/.gate-generation" ] && ok "row's tree missing: no stamp" || bad "row's tree missing: stamped"
+mkdir -p "$tmp/rows/stage1" && touch "$tmp/rows/stage1/lib.a"
+run "$tmp/rows" "$tmp/rows.toml" --stamp c0ffee
+[ "$rc" = 0 ] && [ -e "$tmp/rows/.gate-generation" ] && ok "row's tree there: stamped" ||
+  bad "row's tree there, --stamp: exit $rc" "$out"
+hasnt "row's tree there: nothing named" "DEQP_STAGE1" "$out"
+
+# 13. the image makes the row's tree: the image job (the action, before its
+# warm check) and build-gate-image.sh, which fails when it cannot
+act=$here/../../.github/actions/gate-env/action.yml
+out=$(python3 -I - "$act" 2>&1 <<'PY'
+import re, sys
+steps = re.split(r"^    - name: ", open(sys.argv[1]).read(), flags=re.M)[1:]
+build = [i for i, s in enumerate(steps) if re.search(r"tools/cts/deps-env\.sh --build-image$", s, re.M)]
+stamp = [i for i, s in enumerate(steps) if "gate-warm-check.sh --stamp" in s]
+assert len(build) == 1 and len(stamp) == 1 and build[0] < stamp[0], "no --build-image step before the stamp"
+assert "if: inputs.warm-check == 'after'" in steps[build[0]], "--build-image is not the image job's alone"
+PY
+) && ok "the image job builds the rows' trees before it stamps, and no other job does" ||
+  bad "gate-env: --build-image" "$out"
+# build-gate-image.sh on a tree of stand-ins: its calls, and a failed
+# --build-image failing it
+img=$tmp/image
+mkdir -p "$img/tools/env" "$img/tools/cts"
+cp "$here/build-gate-image.sh" "$img/tools/env/"
+printf '#!/bin/sh\nexit 0\n' > "$img/tools/setup-gate-host.sh"
+cat > "$img/tools/cts/deps-env.sh" <<'EOF'
+#!/bin/sh
+echo "$*" >> "$IMG/calls"
+case ${1-} in
+  --layout) echo "$IMG/layout" ;;
+  "") echo "PVR_FW_BLOB=$IMG/layout/blob.h" ;;
+  --build-image) exit "${STAGE_RC:-0}" ;;
+esac
+EOF
+chmod +x "$img/tools/setup-gate-host.sh" "$img/tools/cts/deps-env.sh"
+: > "$img/blob"
+out=$(IMG=$img "$img/tools/env/build-gate-image.sh" --pvr-fw-blob "$img/blob" 2>&1); rc=$?
+[ "$rc" = 0 ] && grep -qx -- --build-image "$img/calls" && ok "build-gate-image.sh builds the rows' trees" ||
+  bad "build-gate-image.sh: exit $rc, calls: $(cat "$img/calls")" "$out"
+out=$(IMG=$img STAGE_RC=1 "$img/tools/env/build-gate-image.sh" --pvr-fw-blob "$img/blob" 2>&1); rc=$?
+[ "$rc" != 0 ] && ok "build-gate-image.sh fails when a row's tree is not made" ||
+  bad "build-gate-image.sh passed without the row's tree" "$out"
 
 if [ "$fail" = 0 ]; then echo "gate_warm_check_selftest: PASS"; else echo "gate_warm_check_selftest: FAIL"; fi
 exit "$fail"

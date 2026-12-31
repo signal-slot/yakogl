@@ -1705,6 +1705,11 @@ check.
 - **The image.** The job `push-range` (GitHub-hosted, seconds) says whether
   `tools/cts/deps.toml` or `tools/env/runner-update.sh` changed in the same
   range; the job `image` runs only then. It waits for the push run before it, as the rows do.
+  Beside the job-built entries it makes the boards' trees that gate rows
+  name (`deps-env.sh --build-image`: the i.MX8M Nano deqp image row's
+  `DEQP_STAGE1`), and it fails, so that its machine is not captured, when one
+  is not made. A job that checks builds none of them: its warm check names a
+  missing one in a warning, and the row is a gap.
 - **Readers of the run list.** Most push runs end as cancelled, many a day.
   A script that looks for the nightly among the newest runs of `gate.yml`
   asks by event (`fetch_reads_record.py`, `red_main_issue.py`), or the
