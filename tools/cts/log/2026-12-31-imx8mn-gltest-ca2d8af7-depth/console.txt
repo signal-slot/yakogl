@@ -1,0 +1,371 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-31-imx8mn-gltest-ca2d8af7-depth: the i.MX 8M Nano EVK console (UART2) of gltest-depth (cases 169, 177, 178, 179, 182, 189, 215), from U-Boot SPL to the jog image's first line after the reset
+14:56:08 U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+14:56:08 DDRINFO: start DRAM init
+14:56:08 DDRINFO: DRAM rate 3200MTS
+14:56:08 DDRINFO:ddrphy calibration done
+14:56:08 DDRINFO: ddrmix config done
+14:56:08 SEC0:  RNG instantiated
+14:56:08 Normal Boot
+14:56:08 Trying to boot from BOOTROM
+14:56:08 Boot Stage: Primary boot
+14:56:08 image offset 0x0, pagesize 0x200, ivt offset 0x0
+14:56:08 Failed to find node!, err: -1!
+14:56:08 Failed to find node!, err: -1!
+14:56:08 jog: full U-Boot
+14:56:08
+14:56:08
+14:56:08 U-Boot 2026.04-g35ccdb119a1d-dirty (Dec 28 2026 - 09:30:09 +0900)
+14:56:08
+14:56:08 Reset cause: POR
+14:56:08
+14:56:08 CPU:   NXP i.MX8MNano Quad Rev1.0 A53 at 1200 MHz
+14:56:08 CPU:   Consumer temperature grade (0C to 95C) at 43C
+14:56:08 Model: NXP i.MX8MNano EVK board
+14:56:08 DRAM:  2 GiB
+14:56:08 optee optee: OP-TEE api uid mismatch
+14:56:08 Core:  216 devices, 31 uclasses, devicetree: separate
+14:56:08 MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+14:56:08 Loading Environment from MMC... Reading from MMC(2)... OK
+14:56:08 In:    serial
+14:56:08 Out:   serial
+14:56:08 Err:   serial
+14:56:08 SEC0:  RNG instantiated
+14:56:08 switch to partitions #0, OK
+14:56:08 mmc2(part 0) is current device
+14:56:08 flash target is MMC:2
+14:56:08 Fastboot: Normal
+14:56:09 Normal Boot
+14:56:09 Hit any key to stop autoboot: 0
+14:56:09 jog: stopped
+14:56:09 Net:   eth0: ethernet@30be0000
+14:56:09
+14:56:09 u-boot=>  <INTERRUPT>
+14:56:12 u-boot=> fatload mmc 2:1 0x60000000 /yakogl/zephyr.bin
+14:56:12 3369864 bytes read in 18 ms (178.5 MiB/s)
+14:56:13 u-boot=> crc32 0x60000000 0x336b88
+14:56:13 crc32 for 60000000 ... 60336b87 ==> 2689a8ed
+14:56:14 u-boot=> dcache off
+14:56:15 u-boot=> icache off
+14:56:17 u-boot=> go 0x60000000
+14:56:17 ## Starting application at 0x60000000 ...
+14:56:17 gc_power: imx8mn gpu at 0x38000000, ccm 0x30380000, gpc 0x303a0000, src pulsed
+14:56:17 gc_power: step 1 pll, roots
+14:56:17 gc_power: GPU PLL: 1200000000 Hz (programmed)
+14:56:17 gc_power: step 2 gates
+14:56:17 gc_power: step 3 gpumix
+14:56:17 gc_power: step 4 src reset
+14:56:17 gc_power: step 5 handshake
+14:56:17 gc_power: GPC: gpumix on
+14:56:17 gc_power: step 6 settle
+14:56:17 gc_power: clk 30360064=0xa0000a00 30360068=0x0012c031 30388180=0x11000001 30388200=0x11000001
+14:56:17 gc_power: imx8mn gpu power: roots 0xf gates 0x3 was_down 0x0 adb_no_ack false reset true
+14:56:17 gc_power: imx8mn power-up rc=0
+14:56:17 I: identity 0x14010000: GC7000 rev 0x6203 product 0x70003 customer 0x4 eco 0 (built 20180816 09364500)
+14:56:17 I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+14:56:17 I: gc_specs: 048=0xa2210960 09c=0x00008149 streams=8
+14:56:17 I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+14:56:17 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+14:56:17 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+14:56:17 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+14:56:19 I: GC7000 bring-up milestone 1 complete (Rust; core clock 600000000 Hz, carveout 0x80000000+128M)
+14:56:19 *** Booting Zephyr OS build af17c0c8aa2a ***
+14:56:19 yk-record: 594b0502 000000a1 00000065 00000002
+14:56:19 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+14:56:19 Secondary CPU core 1 (MPID:0x1) is up
+14:56:19 Secondary CPU core 2 (MPID:0x2) is up
+14:56:19 Secondary CPU core 3 (MPID:0x3) is up
+14:56:19 I: gc_gl_test: case 7 on the GC7000UL, skipping 170,171,172,173,174,175,176,180,181,183,184,185,186,187,188,190,191,192,193,194,195,196,197,198,199,200,201,202,203,204,205,206,207,208,209,210,211,212,213,214,216
+14:56:19 yk-record: 594b0503 00000101 0000008b 00000003
+14:56:19 yk-record: 594b0504 00000101 00000090 00000004
+14:56:19 yk-record: 594b0505 00000102 00000094 00000005
+14:56:19 I: carveout: 0x80000000 (128 MiB) at 0x68000000
+14:56:19 yk-record: 594b0506 00000103 0000009c 00000006
+14:56:19 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+14:56:19 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+14:56:19 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+14:56:19 yk-record: 594b0507 00000104 000000bd 00000007
+14:56:19 I: mmu: MTLB at 0x80000000, carveout 0x80000000+131072K identity-mapped in 32 slave tables
+14:56:19 yk-record: 594b0508 00000105 000000cd 00000008
+14:56:19 I: irq 35 connected
+14:56:19 yk-record: 594b0509 00000106 000000d3 00000009
+14:56:19 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+14:56:19 yk-record: 594b050a 00000107 000000de 0000000a
+14:56:19 I: fe: running the idle loop at 0x80044000 (WAIT 18310 cycles)
+14:56:19 yk-record: 594b050b 00000108 000000e8 0000000b
+14:56:19 I: render service up: 30 events, pool 130688 KiB free
+14:56:19 gl_test: start (case=-1 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+14:56:19 yk-record: 594b050c 00000101 000000f7 0000000c
+14:56:19 yk-record: 594b050d 00000101 000000fb 0000000d
+14:56:19 I: osal(gc): ready
+14:56:19 gl_test:   dstex: ramp column 0         ( 8,32) = 0xff000000  want 0xff000000  ok  [check 1]
+14:56:19 gl_test:   dstex: ramp column 1         (24,32) = 0xff000055  want 0xff000055  ok  [check 2]
+14:56:19 gl_test:   dstex: ramp column 2         (40,32) = 0xff0000aa  want 0xff0000aa  ok  [check 3]
+14:56:19 gl_test:   dstex: ramp column 3         (56,32) = 0xff0000ff  want 0xff0000ff  ok  [check 4]
+14:56:19 gl_test:   dstex: fbo top quarter       (32, 4) = 0xff00ff00  want 0xff00ff00  ok  [check 5]
+14:56:19 gl_test:   dstex: fbo left              ( 4,32) = 0xffff0000  want 0xffff0000  ok  [check 6]
+14:56:19 gl_test:   dstex: fbo bottom            (32,59) = 0xffff0000  want 0xffff0000  ok  [check 7]
+14:56:19 gl_test:   dstex: fbo right             (59,32) = 0xffff0000  want 0xffff0000  ok  [check 8]
+14:56:19 gl_test:   dstex: depth top quarter     (32, 4) = 0xff000080  want 0xff000080  ok  [check 9]
+14:56:19 gl_test:   dstex: depth left            ( 4,32) = 0xff000048  want 0xff000048  ok  [check 10]
+14:56:19 gl_test:   dstex: depth bottom          (32,59) = 0xff00004a  want 0xff00004a  ok  [check 11]
+14:56:19 gl_test:   dstex: depth right           (59,32) = 0xff0000b5  want 0xff0000b5  ok  [check 12]
+14:56:19 gl_test: case 169 dstex: PASS
+14:56:19 yk-record: 594b0701 00000001 00000000 00000000
+14:56:19 gl_test: case 170 skipped
+14:56:19 yk-record: 594b0702 0000000d 00000000 00000000
+14:56:19 gl_test: case 171 skipped
+14:56:19 yk-record: 594b0703 0000003d 00000000 00000000
+14:56:19 gl_test: case 172 skipped
+14:56:19 yk-record: 594b0704 000000fd 00000000 00000000
+14:56:19 gl_test: case 173 skipped
+14:56:19 yk-record: 594b0705 000003fd 00000000 00000000
+14:56:19 gl_test: case 174 skipped
+14:56:19 yk-record: 594b0706 00000ffd 00000000 00000000
+14:56:19 gl_test: case 175 skipped
+14:56:19 yk-record: 594b0707 00003ffd 00000000 00000000
+14:56:19 gl_test: case 176 skipped
+14:56:19 yk-record: 594b0708 0000fffd 00000000 00000000
+14:56:19 gl_test:   zonly: programs linked       = 0x00000003  want 0x00000003  ok  [check 1]
+14:56:19 gl_test:   zonly: error after setup     = 0x00000000  want 0x00000000  ok  [check 2]
+14:56:19 gl_test:   zonly: status                = 0x00008cd5  want 0x00008cd5  ok  [check 3]
+14:56:19 gl_test:   zonly: error after the draw  = 0x00000000  want 0x00000000  ok  [check 4]
+14:56:19 gl_test:   zonly: error after sampling  = 0x00000000  want 0x00000000  ok  [check 5]
+14:56:19 gl_test:   zonly: pass 1 top            (32, 4) = 0xff0000b8  want 0xff0000b7  ok  [check 6]
+14:56:19 gl_test:   zonly: pass 1 left           ( 4,32) = 0xff000049  want 0xff000048  ok  [check 7]
+14:56:19 gl_test:   zonly: pass 1 bottom         (32,59) = 0xff00004b  want 0xff00004a  ok  [check 8]
+14:56:19 gl_test:   zonly: pass 1 right          (59,32) = 0xff0000b6  want 0xff0000b5  ok  [check 9]
+14:56:19 gl_test:   zonly: pass 2 target         = 0x00008cd5  want 0x00008cd5  ok  [check 10]
+14:56:19 gl_test:   zonly: pass 2 top            (32, 4) = 0xff000043  want 0xff000044  ok  [check 11]
+14:56:19 gl_test:   zonly: pass 2 left           ( 4,32) = 0xff00007b  want 0xff00007c  ok  [check 12]
+14:56:19 gl_test:   zonly: pass 2 bottom         (32,59) = 0xff00007a  want 0xff00007b  ok  [check 13]
+14:56:19 gl_test:   zonly: pass 2 right          (59,32) = 0xff000044  want 0xff000045  ok  [check 14]
+14:56:19 gl_test: case 177 zonly: PASS
+14:56:19 yk-record: 594b0709 0001fffd 00000000 00000000
+14:56:19 gl_test:   heldfree: programs linked    = 0x00000003  want 0x00000003  ok  [check 1]
+14:56:19 gl_test:   heldfree: 96 MiB allocated, then deleted with no frame open
+14:56:19 gl_test:   heldfree: filled MiB >= 8    = 0x00000008  want 0x00000008  ok  [check 2]
+14:56:19 gl_test:   heldfree: error after setup  = 0x00000000  want 0x00000000  ok  [check 3]
+14:56:19 gl_test:   heldfree: status             = 0x00008cd5  want 0x00008cd5  ok  [check 4]
+14:56:19 gl_test:   heldfree: error after the draw = 0x00000000  want 0x00000000  ok  [check 5]
+14:56:19 gl_test:   heldfree: error after sampling = 0x00000000  want 0x00000000  ok  [check 6]
+14:56:19 gl_test:   heldfree: depth top          (32, 4) = 0xff0000b7  want 0xff0000b7  ok  [check 7]
+14:56:19 gl_test:   heldfree: depth left         ( 4,32) = 0xff000048  want 0xff000048  ok  [check 8]
+14:56:19 gl_test:   heldfree: depth bottom       (32,59) = 0xff00004a  want 0xff00004a  ok  [check 9]
+14:56:19 gl_test:   heldfree: depth right        (59,32) = 0xff0000b5  want 0xff0000b5  ok  [check 10]
+14:56:19 gl_test: case 178 heldfree: PASS
+14:56:19 yk-record: 594b070a 0005fffd 00000000 00000000
+14:56:19 gl_test:   retile: programs linked      = 0x00000003  want 0x00000003  ok  [check 1]
+14:56:19 gl_test:   retile: status               = 0x00008cd5  want 0x00008cd5  ok  [check 2]
+14:56:19 gl_test:   retile: frame 1 (32,32)      (32,32) = 0xff000040  want 0xff000040  ok  [check 3]
+14:56:19 gl_test:   retile: frame 1 (4,4)        ( 4, 4) = 0xff000040  want 0xff000040  ok  [check 4]
+14:56:19 gl_test:   retile: frame 2 (32,32)      (32,32) = 0xff0000bf  want 0xff0000bf  ok  [check 5]
+14:56:19 gl_test:   retile: frame 2 (4,4)        ( 4, 4) = 0xff0000bf  want 0xff0000bf  ok  [check 6]
+14:56:19 gl_test:   retile: GL error             = 0x00000000  want 0x00000000  ok  [check 7]
+14:56:19 gl_test: case 179 retile: PASS
+14:56:19 yk-record: 594b070b 0015fffd 00000000 00000000
+14:56:19 gl_test: case 180 skipped
+14:56:19 yk-record: 594b070c 00d5fffd 00000000 00000000
+14:56:19 gl_test: case 181 skipped
+14:56:19 yk-record: 594b070d 03d5fffd 00000000 00000000
+14:56:19 I: yakogl: program 2 has no uniform 'u_b'
+14:56:19 I: yakogl: program 4 has no uniform 'u_b'
+14:56:19 I: yakogl: program 6 has no uniform 'u_b'
+14:56:19 I: yakogl: program 8 has no uniform 'u_b'
+14:56:19 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+14:56:19 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+14:56:19 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+14:56:19 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+14:56:19 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+14:56:19 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+14:56:19 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+14:56:19 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+14:56:19 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+14:56:19 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+14:56:19 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+14:56:19 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+14:56:19 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+14:56:19 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+14:56:19 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+14:56:19 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+14:56:19 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+14:56:19 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+14:56:19 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+14:56:19 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+14:56:19 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+14:56:19 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+14:56:19 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+14:56:19 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+14:56:19 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+14:56:20 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+14:56:20 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+14:56:20 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+14:56:20 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+14:56:20 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+14:56:20 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+14:56:20 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+14:56:20 gl_test:   folded clamps, fragment      (16,16) = 0x73bf7340  want 0x73bf7340  ok  [check 1]
+14:56:20 gl_test:   folded clamps, vertex        (48,16) = 0x73bf7340  want 0x73bf7340  ok  [check 2]
+14:56:20 gl_test:   controls, fragment           (16,48) = 0x59a63373  want 0x59a63373  ok  [check 3]
+14:56:20 gl_test:   controls, vertex             (48,48) = 0x59a63373  want 0x59a63373  ok  [check 4]
+14:56:20 gl_test: case 182 fsat: PASS
+14:56:20 yk-record: 594b070e 07d5fffd 00000000 00000000
+14:56:20 gl_test: case 183 skipped
+14:56:20 yk-record: 594b070f 37d5fffd 00000000 00000000
+14:56:20 gl_test: case 184 skipped
+14:56:20 yk-record: 594b0710 f7d5fffd 00000000 00000000
+14:56:20 gl_test: case 185 skipped
+14:56:20 yk-record: 594b0711 f7d5fffd 00000003 00000000
+14:56:20 gl_test: case 186 skipped
+14:56:20 yk-record: 594b0712 f7d5fffd 0000000f 00000000
+14:56:20 gl_test: case 187 skipped
+14:56:20 yk-record: 594b0713 f7d5fffd 0000003f 00000000
+14:56:20 gl_test: case 188 skipped
+14:56:20 yk-record: 594b0714 f7d5fffd 000000ff 00000000
+14:56:20 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+14:56:20 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+14:56:20 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+14:56:20 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+14:56:20 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+14:56:20 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+14:56:20 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+14:56:20 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+14:56:20 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+14:56:20 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+14:56:20 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+14:56:20 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+14:56:20 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+14:56:20 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+14:56:20 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+14:56:20 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+14:56:20 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+14:56:20 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+14:56:20 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+14:56:20 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+14:56:20 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+14:56:20 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+14:56:20 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+14:56:20 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+14:56:20 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+14:56:20 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+14:56:20 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+14:56:20 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+14:56:20 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+14:56:20 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+14:56:20 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+14:56:20 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+14:56:20 gl_test:   M * vec3(0.5, 0.5, 1.0)      (32,10) = 0xff502070  want 0xff502070  ok  [check 1]
+14:56:20 gl_test:   M * vec3(0.5), no lane 1.0   (32,32) = 0xff303050  want 0xff303050  ok  [check 2]
+14:56:20 gl_test:   abs, negation, uniform, each * 1.0 (32,53) = 0xff402040  want 0xff402040  ok  [check 3]
+14:56:20 gl_test: case 189 mulone: PASS
+14:56:20 yk-record: 594b0715 f7d5fffd 000001ff 00000000
+14:56:20 gl_test: case 190 skipped
+14:56:20 yk-record: 594b0716 f7d5fffd 00000dff 00000000
+14:56:20 gl_test: case 191 skipped
+14:56:20 yk-record: 594b0717 f7d5fffd 00003dff 00000000
+14:56:20 gl_test: case 192 skipped
+14:56:20 yk-record: 594b0718 f7d5fffd 0000fdff 00000000
+14:56:20 gl_test: case 193 skipped
+14:56:20 yk-record: 594b0719 f7d5fffd 0003fdff 00000000
+14:56:20 gl_test: case 194 skipped
+14:56:20 yk-record: 594b071a f7d5fffd 000ffdff 00000000
+14:56:20 gl_test: case 195 skipped
+14:56:20 yk-record: 594b071b f7d5fffd 003ffdff 00000000
+14:56:20 gl_test: case 196 skipped
+14:56:20 yk-record: 594b071c f7d5fffd 00fffdff 00000000
+14:56:20 gl_test: case 197 skipped
+14:56:20 yk-record: 594b071d f7d5fffd 03fffdff 00000000
+14:56:20 gl_test: case 198 skipped
+14:56:20 yk-record: 594b071e f7d5fffd 0ffffdff 00000000
+14:56:20 gl_test: case 199 skipped
+14:56:20 yk-record: 594b071f f7d5fffd 3ffffdff 00000000
+14:56:20 gl_test: case 200 skipped
+14:56:20 yk-record: 594b0720 f7d5fffd fffffdff 00000000
+14:56:20 gl_test: case 201 skipped
+14:56:20 yk-record: 594b0721 f7d5fffd fffffdff 00000003
+14:56:20 gl_test: case 202 skipped
+14:56:20 yk-record: 594b0722 f7d5fffd fffffdff 0000000f
+14:56:20 gl_test: case 203 skipped
+14:56:20 yk-record: 594b0723 f7d5fffd fffffdff 0000003f
+14:56:20 gl_test: case 204 skipped
+14:56:20 yk-record: 594b0724 f7d5fffd fffffdff 000000ff
+14:56:20 gl_test: case 205 skipped
+14:56:20 yk-record: 594b0725 f7d5fffd fffffdff 000003ff
+14:56:20 gl_test: case 206 skipped
+14:56:20 yk-record: 594b0726 f7d5fffd fffffdff 00000fff
+14:56:20 gl_test: case 207 skipped
+14:56:20 yk-record: 594b0727 f7d5fffd fffffdff 00003fff
+14:56:20 gl_test: case 208 skipped
+14:56:20 yk-record: 594b0728 f7d5fffd fffffdff 0000ffff
+14:56:20 gl_test: case 209 skipped
+14:56:20 yk-record: 594b0729 f7d5fffd fffffdff 0003ffff
+14:56:20 gl_test: case 210 skipped
+14:56:20 yk-record: 594b072a f7d5fffd fffffdff 000fffff
+14:56:20 gl_test: case 211 skipped
+14:56:20 yk-record: 594b072b f7d5fffd fffffdff 003fffff
+14:56:20 gl_test: case 212 skipped
+14:56:20 yk-record: 594b072c f7d5fffd fffffdff 00ffffff
+14:56:20 gl_test: case 213 skipped
+14:56:20 yk-record: 594b072d f7d5fffd fffffdff 03ffffff
+14:56:20 gl_test: case 214 skipped
+14:56:20 yk-record: 594b072e f7d5fffd fffffdff 0fffffff
+14:56:20 gl_test:   shadowmap: programs linked   = 0x00000003  want 0x00000003  ok  [check 1]
+14:56:20 gl_test:   shadowmap: error after setup = 0x00000000  want 0x00000000  ok  [check 2]
+14:56:20 gl_test:   shadowmap: status            = 0x00008cd5  want 0x00008cd5  ok  [check 3]
+14:56:20 gl_test:   shadowmap: error after the frames = 0x00000000  want 0x00000000  ok  [check 4]
+14:56:20 gl_test: shadowmap: 20 frames, 8.30 ms a frame (1600x1200 depth map, 231.3 Mpx/s)
+14:56:20 gl_test:   per frame: TA busy 0 us, 3D busy 0 us, TA|3D 0 us, wall 0 us
+14:56:20 gl_test:   shadowmap: depth top         (32, 4) = 0xff0000b7  want 0xff0000b7  ok  [check 5]
+14:56:20 gl_test:   shadowmap: depth left        ( 4,32) = 0xff000048  want 0xff000048  ok  [check 6]
+14:56:20 gl_test:   shadowmap: depth bottom      (32,59) = 0xff00004a  want 0xff00004a  ok  [check 7]
+14:56:20 gl_test:   shadowmap: depth right       (59,32) = 0xff0000b5  want 0xff0000b5  ok  [check 8]
+14:56:20 gl_test: case 215 shadowmap: PASS
+14:56:20 yk-record: 594b072f f7d5fffd fffffdff 1fffffff
+14:56:20 gl_test: case 216 skipped
+14:56:20 yk-record: 594b0730 f7d5fffd fffffdff dfffffff
+14:56:20 gl_test: all: 0 of 7 cases failed (7 passed; 0 timed out; first failure case -1 at index -1; second failure case -1; 41 skipped, first skip case 170); precompiled hits 0, compiler runs 56
+14:56:20 gl_test: done
+14:56:20 I: gc_gl_test: the suite took 1 s
+14:56:20 osal(gc): pending frees: high-water 0/128, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept), held peak 0 KiB
+14:56:20 osal(gc): ds surfaces: none allocated, ds given up 0, ds refused 0 (all live 0, no surface 0)
+14:56:20 osal(gc): log: 0 causes logged once, 0 repeats not printed
+14:56:20 I: gc_gl_test: 7 of 7 cases passed; failures: first case -1, second case -1; 41 skipped, the first case 170
+14:56:20 I: gc_gl_test: PASS
+14:56:20 I: resetting the SoC
+14:56:20 U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+14:56:20 DDRINFO: start DRAM init
+14:56:20 DDRINFO: DRAM rate 3200MTS
+14:56:20 DDRINFO:ddrphy calibration done
+14:56:20 DDRINFO: ddrmix config done
+14:56:20 SEC0:  RNG instantiated
+14:56:20 Normal Boot
+14:56:20 Trying to boot from BOOTROM
+14:56:20 Boot Stage: Primary boot
+14:56:20 image offset 0x0, pagesize 0x200, ivt offset 0x0
+14:56:20 Failed to find node!, err: -1!
+14:56:20 Failed to find node!, err: -1!
+14:56:20 gc_power: imx8mn gpu at 0x38000000, ccm 0x30380000, gpc 0x303a0000, src pulsed
+14:56:20 gc_power: step 1 roots
+14:56:20 gc_power: step 2 gates
+14:56:20 gc_power: step 3 gpumix
+14:56:20 gc_power: step 4 src reset
+14:56:20 gc_power: step 5 handshake
+14:56:20 gc_power: GPC: gpumix on
+14:56:20 gc_power: step 6 settle
+14:56:20 gc_power: imx8mn gpu power: roots 0xf gates 0x3 was_down 0x0 adb_no_ack false reset true
+14:56:20 gc_power: imx8mn power-up rc=0
+14:56:20 I: identity 0x14010000: GC7000 rev 0x6203 product 0x70003 customer 0x4 eco 0 (built 20180816 09364500)
+14:56:20 I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+14:56:20 I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+14:56:20 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+14:56:20 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+14:56:20 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+14:56:20 I: GC7000 bring-up milestone 1 complete (Rust; core clock 600000000 Hz, carveout 0x80000000+128M)
+14:56:20 *** Booting Zephyr OS build v4.4.0-9848-gaf17c0c8aa2a ***
+14:56:20 yk-record: 594b0502 000000a1 00000001 00000002
+14:56:20 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+14:56:20 Secondary CPU core 1 (MPID:0x1) is up
+14:56:20 Secondary CPU core 2 (MPID:0x2) is up
+14:56:21 Secondary CPU core 3 (MPID:0x3) is up
+14:56:21 jog: the Jog Display at 800x800
