@@ -1009,9 +1009,13 @@ fn check_core(
     let addrs = [lo.fs_uniforms, lo.vs_uniforms, lo.cs_uniforms];
     for s in 0..3 {
         let want = streams[s];
-        let same = at(ind, ind_gpu, addrs[s], 4 * want.len())
-            .is_some_and(|b| b.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes(*c)).eq(want.iter().copied()));
-        if !same {
+        // Compared as bytes, a slice comparison: the C library's memcmp, not
+        // a load per word of the non-cacheable buffer. The builder stores
+        // little-endian words.
+        const { assert!(cfg!(target_endian = "little")) };
+        // SAFETY: `want`'s own bytes: a u32 has no padding and u8 no alignment.
+        let want_bytes = unsafe { core::slice::from_raw_parts(want.as_ptr().cast::<u8>(), size_of_val(want)) };
+        if at(ind, ind_gpu, addrs[s], want_bytes.len()) != Some(want_bytes) {
             return Err(own(format_args!(
                 "draw {index}: v3d_job71 wrote a {} uniform stream other than uniform71's",
                 names[s]
