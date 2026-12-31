@@ -750,6 +750,11 @@ byte given to GL (`inputs`), equal in both.
 one slot with a mediump one. It is green where the varying is read at 32 bits
 and red where it is read at 16.
 
+Two pictures have shaders of their own (`src/pictures/targets.rs`): a pass
+into four render targets of four formats, `targets_sheet` with the four side
+by side, and `targets_ids`, put together from them with a line where the
+integer target says that one object ends.
+
 Each picture is drawn in a child process, so a refused shader, a crash or a
 hang costs that picture only; its line in `results.tsv` says which it was
 and why (`src/pictures/run.rs` has the columns and the statuses), and
