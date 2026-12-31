@@ -258,7 +258,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                         _ => d,
                     });
                     let cols = &cols[..n];
-                    if dots[..n].iter().any(|&d| grafted_product(m, self.chain, self.calls, d)) {
+                    if dots[..n].iter().any(|&d| grafted_product(m, self.chain, self.calls, d).is_some()) {
                         return Err(shape(
                             "a v * m whose value is a grafted local's (GLSL lowers the product where the graft puts \
                              it; not built)",
@@ -628,7 +628,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
 /// The variable's read `v`, of `uses` readers, is the vector of `v * m`
 /// alone: every reader a front-end dot product (lower.rs `vec_times_mat`)
 /// that reads it as its first operand only.
-fn dot_vector(m: &Module<'_>, v: ValueId, uses: u16) -> bool {
+pub(super) fn dot_vector(m: &Module<'_>, v: ValueId, uses: u16) -> bool {
     let mut n = 0u16;
     for (k, op) in m.instrs.iter().enumerate() {
         let &Op::Alu(a, s) = op else { continue };
@@ -646,7 +646,7 @@ fn dot_vector(m: &Module<'_>, v: ValueId, uses: u16) -> bool {
 
 /// The dot products that read the vector `v` of `v * m` ([`dot_vector`]),
 /// in order, and how many.
-fn dot_users(m: &Module<'_>, v: ValueId) -> ([ValueId; 4], usize) {
+pub(super) fn dot_users(m: &Module<'_>, v: ValueId) -> ([ValueId; 4], usize) {
     let mut out = [v; 4];
     let mut n = 0;
     for (k, op) in m.instrs.iter().enumerate() {
@@ -661,19 +661,18 @@ fn dot_users(m: &Module<'_>, v: ValueId) -> ([ValueId; 4], usize) {
 }
 
 /// The dot product `d` of `v * m` is stored to the lane temporary that a
-/// grafted local's right-hand side reads ([`Chain::Graft`]): GLSL grafts
-/// the whole `v * m` into the local's reader and lower_mat_op_to_vec
-/// lowers it there, after that statement's earlier assignments. Not so a
+/// grafted local's right-hand side reads ([`Chain::Graft`]): that read. GLSL
+/// grafts the whole `v * m` into the local's reader and lower_mat_op_to_vec
+/// lowers it there, after that statement's earlier assignments
+/// ([`super::vec_mat::grafted`]). Not so a
 /// local that a built-in's `lowerp` takes (lowerp_args.rs): that assignment
 /// is ahead of the built-in's statement and holds nothing else, so the
 /// product stands ahead of it where it is.
-fn grafted_product(m: &Module<'_>, chain: &[Chain], calls: &[super::Call], d: ValueId) -> bool {
-    let Some(t) = m.instrs.iter().find_map(|op| match *op {
+pub(super) fn grafted_product(m: &Module<'_>, chain: &[Chain], calls: &[super::Call], d: ValueId) -> Option<usize> {
+    let t = m.instrs.iter().find_map(|op| match *op {
         Op::StoreLocal { local, index: None, src, .. } if src.val == d => Some(local),
         _ => None,
-    }) else {
-        return false;
-    };
+    })?;
     let lowerp = |mut read: u32| loop {
         let taken = |c: &super::Call| {
             let args = m.origin_args_of(c.args).iter().enumerate();
@@ -687,8 +686,8 @@ fn grafted_product(m: &Module<'_>, chain: &[Chain], calls: &[super::Call], d: Va
             _ => break false,
         }
     };
-    m.instrs.iter().enumerate().any(|(k, op)| {
-        matches!(*op, Op::LoadLocal { local, index: None, .. } if local == t)
+    (0..m.instrs.len()).find(|&k| {
+        matches!(m.instrs[k], Op::LoadLocal { local, index: None, .. } if local == t)
             && match chain.get(k) {
                 Some(&Chain::Graft(read)) => !lowerp(read),
                 Some(Chain::GraftRead(_)) => true,
