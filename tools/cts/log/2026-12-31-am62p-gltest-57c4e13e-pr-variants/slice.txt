@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-31-am62p-gltest-57c4e13e-pr-variants: AM62P forced partial renders at 800x600, into RGBA16F, at 4x MSAA and three in one kick (gl_test case 271), with case 217 as the control
+board=am62p
+set=gltest
+commit=57c4e13e38925efabf94a863fcfd7c73a5b8303d
+date=2026-12-31
+result=none
