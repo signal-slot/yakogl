@@ -31,7 +31,11 @@
 //! - Block control `TX_STATUS0` mirrors the PHY lock/ready and HPD
 //!   (13.11.3.1.15).
 //! - LCDIF `SHADOW_LOAD_EN` clears a read after it is set while the pixel
-//!   clock runs (the PHY locked, `LCDIF_PIX_CLK_EN`, `DISP_ON`).
+//!   clock runs (the PHY locked, `LCDIF_PIX_CLK_EN`, `DISP_ON`). After
+//!   [`HdmiModel::manual_vsync`] it clears only at a VSYNC the test places,
+//!   which also loads the address register into the scanned address: the
+//!   address written last before the VSYNC is the one loaded (measured on the
+//!   Armadillo-X2, tools/cts/log/2026-12-30-x2-probe-0cee9c6b-lcdif-flip/).
 //! - Controller `phy_stat0` lock/HPD/RX_SENSE and the `mc_lockonclock_1`
 //!   clock-present flags (write 1 clears; set again while the clocks run).
 //! - PVI FIFO underflow on request.
@@ -101,6 +105,8 @@ const L_CTRL: u32 = 0x0;
 const L_DISP_PARA: u32 = 0x10;
 const L_INT_STATUS_D0: u32 = 0x24;
 const L_DESC5: u32 = 0x214;
+const L_ADDR_LOW: u32 = 0x20c;
+const L_ADDR_HIGH: u32 = 0x210;
 
 const P_CTRL: u32 = 0x0;
 const P_STATUS: u32 = 0x8;
@@ -183,6 +189,12 @@ struct State {
     phy_lock_reads: u32,
     phy_locked: bool,
     shadow_reads: u32,
+    /// The test places the LCDIF's VSYNCs itself ([`HdmiModel::manual_vsync`]).
+    manual_vsync: bool,
+    /// Manual VSYNC: the address the LCDIF loaded last, the one it scans.
+    scanned: u64,
+    /// Manual VSYNC: LCDIF accesses left before one comes by itself.
+    vsync_in: Option<u32>,
 }
 
 #[derive(Default)]
@@ -235,6 +247,56 @@ impl HdmiModel {
     }
     pub fn hdmi_only() -> HdmiModel {
         HdmiModel::ungated(HdmiFaults::default())
+    }
+
+    /// From here on a shadow load completes only at a VSYNC the test places
+    /// ([`HdmiModel::vsync`], [`HdmiModel::vsync_before`]), not after a read.
+    /// What the registers hold now is what the LCDIF scans.
+    pub fn manual_vsync(&self) {
+        let mut s = self.0.borrow_mut();
+        s.manual_vsync = true;
+        s.scanned = HdmiModel::lcdif_addr(&s);
+        *s.regs.entry((LCDIF, L_DESC5)).or_insert(0) &= !(1 << 30);
+    }
+
+    /// A VSYNC now: with `SHADOW_LOAD_EN` set and the pixel clock running the
+    /// LCDIF loads the address register as it stands and clears the bit.
+    pub fn vsync(&self) {
+        HdmiModel::lcdif_vsync(&mut self.0.borrow_mut());
+    }
+
+    /// A VSYNC just before the LCDIF access after the next `n` (0: before
+    /// the next one).
+    pub fn vsync_before(&self, n: u32) {
+        self.0.borrow_mut().vsync_in = Some(n);
+    }
+
+    /// Manual VSYNC: the address the LCDIF scans.
+    pub fn scanned(&self) -> u64 {
+        self.0.borrow().scanned
+    }
+
+    fn lcdif_addr(s: &State) -> u64 {
+        (u64::from(HdmiModel::raw(s, LCDIF, L_ADDR_HIGH) & 0xf) << 32) | u64::from(HdmiModel::raw(s, LCDIF, L_ADDR_LOW))
+    }
+
+    fn lcdif_vsync(s: &mut State) {
+        if HdmiModel::raw(s, LCDIF, L_DESC5) & (1 << 30) != 0 && HdmiModel::pixel_clock_runs(s) {
+            s.scanned = HdmiModel::lcdif_addr(s);
+            *s.regs.entry((LCDIF, L_DESC5)).or_insert(0) &= !(1 << 30);
+        }
+    }
+
+    /// Manual VSYNC: count an LCDIF access, and let the placed VSYNC come.
+    fn lcdif_access(s: &mut State) {
+        match s.vsync_in {
+            Some(0) => {
+                s.vsync_in = None;
+                HdmiModel::lcdif_vsync(s);
+            }
+            Some(n) => s.vsync_in = Some(n - 1),
+            None => {}
+        }
     }
 
     pub fn base(&self, block: &str) -> usize {
@@ -436,6 +498,9 @@ impl HdmiModel {
         let (blk, off) = HdmiModel::decode(addr, width);
         let mut s = self.0.borrow_mut();
         HdmiModel::check(&s, blk, "read", off);
+        if blk == LCDIF {
+            HdmiModel::lcdif_access(&mut s);
+        }
         if blk == GPC {
             HdmiModel::gpc_read(&mut s, off);
         }
@@ -448,6 +513,7 @@ impl HdmiModel {
         }
         if blk == LCDIF
             && off == L_DESC5
+            && !s.manual_vsync
             && HdmiModel::raw(&s, LCDIF, L_DESC5) & (1 << 30) != 0
             && HdmiModel::pixel_clock_runs(&s)
         {
@@ -467,6 +533,9 @@ impl HdmiModel {
         let mut s = self.0.borrow_mut();
         s.log.push(Access::W(blk, off, val));
         HdmiModel::check(&s, blk, "write", off);
+        if blk == LCDIF {
+            HdmiModel::lcdif_access(&mut s);
+        }
         let alias = off & 0xf;
         match blk {
             CCM if off >= 0x4000 && alias != 0 => {

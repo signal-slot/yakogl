@@ -81,6 +81,28 @@ void imx8mp_display_backlight_on(void);
 int imx8mp_display_set_fb(uintptr_t fb_phys);
 
 /*
+ * Re-point the scan-out at another buffer without waiting: the address and
+ * SHADOW_LOAD_EN are written and the call returns. The LCDIF loads the
+ * address at its next VSYNC; a flip before that VSYNC replaces this one,
+ * whose buffer is then never scanned. -EAGAIN (nothing written): the address
+ * is in another 4 GiB than the one still pending; flip again once
+ * imx8mp_display_busy() says nothing is. -ENODEV before imx8mp_display_on().
+ *
+ * imx8mp_display_busy() says what the LCDIF may still scan: *shown, and
+ * *pending (0 for none) while it returns true. A buffer that is neither is
+ * free to draw into. It may name a buffer the LCDIF has just left, never
+ * miss one it scans. One register read, no wait; both 0 before
+ * imx8mp_display_on().
+ *
+ * Both are for one caller at a time (the board layer calls them under its
+ * lock). imx8mp_display_set_fb() may be mixed with them: it waits, and the
+ * next call here starts from what it left. The rule is
+ * driver/rust/src/ip/lcdifv3.rs (flip, busy).
+ */
+int imx8mp_display_flip(uintptr_t fb_phys);
+bool imx8mp_display_busy(uintptr_t *shown, uintptr_t *pending);
+
+/*
  * The address the LCDIF is scanning right now, read back out of the
  * controller; 0 when it is not scanning or its layout cannot be read.
  *
