@@ -9995,6 +9995,223 @@ fn pr_scratch_peek_counts_what_the_scratch_holds() {
     assert_eq!(peek(clear).0, -ENOENT);
 }
 
+/// Record a triangle into a `w` x `h` target of `fmt` at `samples` with the
+/// partial-render option on; the frame stays open.
+fn pr_open(rig: &Rig, (w, h, fmt, samples): (u32, u32, u8, u8)) {
+    pvr_backend_set_option(PVR_BACKEND_OPT_PARTIAL_RENDER, 1);
+    let mut d = rig.draw(3);
+    (d.target_w, d.target_h, d.target_format, d.samples) = (w, h, fmt, samples);
+    d.viewport = [0, 0, w as i32, h as i32];
+    assert_eq!(draw(&d), 0);
+}
+
+/// [`pr_open`], flushed; its kick's frag_pr block.
+fn pr_of(rig: &Rig, c: (u32, u32, u8, u8)) -> PvrRenderFragPr {
+    pr_open(rig, c);
+    assert_eq!(pvr_backend_flush(), 0);
+    rig.kicks().last().expect("a kick").0.frag_pr
+}
+
+/// A `w` x `h` RGBA8 target at one sample.
+fn rgba8(w: u32, h: u32) -> (u32, u32, u8, u8) {
+    (w, h, GLES_SURF_RGBA8888, 1)
+}
+
+/// What the backend's scratches hold of the pool now.
+fn pr_scratch_held(rig: &Rig) -> usize {
+    rig.b().pr.scratch.iter().map(|s| s.mem.size + s.consts.size).sum()
+}
+
+/// The slot whose memory `p` names, after checking that everything the load
+/// reads through it is this render's: the constants buffer's image words, the
+/// DMA data that copies them, the background words and the PBE pair.
+fn pr_check_slot(rig: &Rig, (w, h, fmt, samples): (u32, u32, u8, u8), p: &PvrRenderFragPr) -> usize {
+    let what = format!("{w}x{h} fmt {fmt} x{samples}");
+    assert!(!frag_pr_is_zero(p), "{what}: no partial-render state");
+    let (dwords, s) = (if fmt == GLES_SURF_RGBA16F { 2 } else { 1 }, u32::from(samples));
+    let pr = &rig.b().pr;
+    let i = pr.scratch.iter().position(|x| x.mem.gpu == p.spm_scratch_gpu).expect("the block names a slot");
+    let slot = pr.scratch[i];
+    assert_eq!((slot.w, slot.h, slot.samples), (w, h, s), "{what}");
+    assert_eq!(u64::from(p.spm_scratch_bytes), crate::pvr::spm::scratch_size(w, h, s, dwords, 0), "{what}");
+    let live = with_platform(|pl| pl.allocs.get(&slot.mem.gpu).map(|a| a.size)).expect("a live allocation");
+    assert!(live >= p.spm_scratch_bytes as usize, "{what}: {live} bytes hold the scratch");
+    assert_eq!(platform_words(slot.consts.gpu, 8), pr_load_consts(w, h, s, dwords, slot.mem.gpu), "{what}");
+    assert_eq!(platform_words(HEAP_PDS_BASE + u64::from(slot.dma_data_off), 2), [slot.consts.gpu as u32, 8], "{what}");
+    assert_eq!(p.pds_pr_bgnd, pr_bgnd_words(pr, i), "{what}");
+    let pbe = crate::pvr::spm::pbe_state(w, h, dwords, 0, s, slot.mem.gpu).unwrap();
+    assert_eq!(p.pbe_word[0], [pbe.reg[0], pbe.reg[1]], "{what}");
+    i
+}
+
+/// More combinations than slots, one after another and twice over: every
+/// frame has partial-render state of its own size, samples and load shader,
+/// and the scratches hold no more than the slots' worth of the largest one.
+#[test]
+fn pr_scratch_every_combination_gets_state_in_bounded_memory() {
+    let rig = Rig::new();
+    let combos = [
+        rgba8(800, 600),
+        rgba8(400, 300),
+        rgba8(200, 150),
+        rgba8(100, 75),
+        (400, 300, GLES_SURF_RGBA16F, 1),
+        (400, 300, GLES_SURF_RGBA8888, 4),
+        rgba8(50, 37),
+        rgba8(1024, 512),
+    ];
+    let largest = combos.iter().map(|&(w, h, f, s)| {
+        let dwords = if f == GLES_SURF_RGBA16F { 2 } else { 1 };
+        crate::pvr::spm::scratch_size(w, h, u32::from(s), dwords, 0) as usize
+    });
+    let bound = PR_SCRATCH_SLOTS * (largest.max().unwrap() + PR_CONSTS_BYTES);
+    for _ in 0..2 {
+        for c in combos {
+            pr_check_slot(&rig, c, &pr_of(&rig, c));
+            assert!(pr_scratch_held(&rig) <= bound, "{} of {bound} bytes", pr_scratch_held(&rig));
+        }
+    }
+    assert_eq!(rig.b().pr.no_scratch, 0);
+    pvr_backend_shutdown();
+    assert_eq!(with_platform(|p| p.allocs.len()), 0, "every block back: {:?}", rig.logs());
+}
+
+/// Combinations that fit in the memory of the slots they take over allocate
+/// nothing and free nothing, however many there are.
+#[test]
+fn pr_scratch_memory_does_not_grow_with_the_combinations() {
+    let rig = Rig::new();
+    for k in 0..PR_SCRATCH_SLOTS as u32 {
+        pr_of(&rig, rgba8(256, 256 - k));
+    }
+    let seen = || (pr_scratch_held(&rig), with_platform(|p| (p.allocations, p.frees.len(), p.allocs.len())));
+    let four = seen();
+    for k in 0..20 {
+        let c = rgba8(200 - 2 * k, 100 + k);
+        pr_check_slot(&rig, c, &pr_of(&rig, c));
+        assert_eq!(seen(), four, "combination {k}");
+    }
+}
+
+/// The slot taken over is the least recently used one, by its last kick: a
+/// combination drawn again moves to the back.
+#[test]
+fn pr_scratch_reuses_the_least_recently_used_slot() {
+    let rig = Rig::new();
+    let c: Vec<_> = (0..6).map(|k| rgba8(128, 128 - k)).collect();
+    let slots: Vec<usize> = c[..4].iter().map(|&c| pr_check_slot(&rig, c, &pr_of(&rig, c))).collect();
+    assert_eq!(slots, [0, 1, 2, 3]);
+    assert_eq!(pr_check_slot(&rig, c[0], &pr_of(&rig, c[0])), 0, "found again");
+    assert_eq!(pr_check_slot(&rig, c[4], &pr_of(&rig, c[4])), 1);
+    assert_eq!(pr_check_slot(&rig, c[5], &pr_of(&rig, c[5])), 2);
+    assert_eq!(pr_check_slot(&rig, c[0], &pr_of(&rig, c[0])), 0, "still there");
+}
+
+/// A slot whose last kick has not completed is not taken over: another one
+/// that is idle is, and with none the frame has no partial-render state, waits
+/// for nothing and leaves every slot as it was.
+#[test]
+fn pr_scratch_with_an_unfinished_kick_is_not_reused() {
+    let rig = Rig::new();
+    let c: Vec<_> = (0..7).map(|k| rgba8(128, 128 - k)).collect();
+    with_platform(|p| p.hold_completion = true);
+    for &c in &c[..4] {
+        pr_of(&rig, c); /* kicks 1..4, slots 0..3 */
+    }
+    pr_of(&rig, c[0]); /* kick 5: slot 0 is in flight again */
+    /* what the GPU has completed when the open frame is flushed: set after
+     * the draw, whose wait for a free frame set completes older kicks */
+    let flush_at = |c, done: i64| {
+        pr_open(&rig, c);
+        with_platform(|p| {
+            p.completed_to = done;
+            p.waits.clear();
+        });
+        assert_eq!(pvr_backend_flush(), 0);
+        assert_eq!(with_platform(|p| p.waits.clone()), [0i64; 0], "nothing waited for");
+        rig.kicks().last().unwrap().0.frag_pr
+    };
+    /* the bytes a kick in flight reads through each slot */
+    let state = |i: usize| {
+        let s = rig.b().pr.scratch[i];
+        let dma = platform_words(HEAP_PDS_BASE + u64::from(s.dma_data_off), 4);
+        let mem = platform_words(s.mem.gpu, (s.bytes / 4) as u32);
+        (s.mem.gpu, s.h, s.fence, platform_words(s.consts.gpu, 8), dma, mem)
+    };
+    let all = || (0..PR_SCRATCH_SLOTS).map(state).collect::<Vec<_>>();
+
+    /* none completed (a wait that timed out leaves it so) */
+    let before = all();
+    let allocs = with_platform(|p| (p.allocations, p.frees.len()));
+    assert!(frag_pr_is_zero(&flush_at(c[4], 0)), "every slot has a kick in flight");
+    assert_eq!(rig.b().pr.no_scratch, 1);
+    assert_eq!(all(), before);
+    assert_eq!(with_platform(|p| (p.allocations, p.frees.len())), allocs);
+
+    /* kick 1 completed, but slot 0's newest kick is 5: still none */
+    assert!(frag_pr_is_zero(&flush_at(c[4], 1)));
+    assert_eq!(all(), before);
+
+    /* kick 2 completed: slot 1, and only it */
+    let p = flush_at(c[5], 2);
+    assert_eq!(pr_check_slot(&rig, c[5], &p), 1);
+    let after = all();
+    for i in [0, 2, 3] {
+        assert_eq!(after[i], before[i], "slot {i} is in flight");
+    }
+    /* and slot 1 is in flight now */
+    assert!(frag_pr_is_zero(&flush_at(c[6], 2)));
+    assert_eq!(all(), after);
+}
+
+/// The scratch query after a slot was taken over reads the new combination's
+/// scratch: its size, and all zero as a fresh one, not the old contents.
+/// After a takeover that got no memory it has nothing to read when the last
+/// filled kick's scratch was the one given up.
+#[test]
+fn pr_scratch_peek_after_a_slot_was_reused() {
+    let rig = Rig::new();
+    let peek = || {
+        let mut r = PvrBackendPrScratch::default();
+        // SAFETY: a local.
+        let rc = unsafe { pvr_backend_pr_scratch_peek(0, &mut r) };
+        (rc, r)
+    };
+    let zeros = |dwords| (0, PvrBackendPrScratch { dwords, zero: dwords, ..Default::default() });
+    for k in 0..4 {
+        pr_of(&rig, rgba8(128, 128 - k));
+    }
+    assert_eq!(peek().1.other, 128 * 125, "the rig fills an allocation");
+    /* in place: slot 0's memory, less of it */
+    let kept = rig.b().pr.scratch[0].mem;
+    let flushed = with_platform(|p| p.flushed_bytes);
+    pr_of(&rig, rgba8(64, 32));
+    assert_eq!(rig.b().pr.scratch[0].mem.gpu, kept.gpu);
+    assert_eq!(peek(), zeros(64 * 32));
+    assert!(with_platform(|p| p.flushed_bytes) - flushed >= 64 * 32 * 4, "the zeros are cleaned to memory");
+
+    /* larger than slot 1's memory, and no memory: that slot is empty, the
+     * last filled kick's scratch is still there */
+    pr_open(&rig, rgba8(256, 256));
+    with_platform(|p| p.fail_alloc_in = 1);
+    assert_eq!(pvr_backend_flush(), 0);
+    assert!(frag_pr_is_zero(&rig.kicks().last().unwrap().0.frag_pr));
+    assert_eq!((rig.b().pr.scratch[1].bytes, rig.b().pr.no_scratch), (0, 1));
+    assert_eq!(peek(), zeros(64 * 32));
+    /* the next frame of the size takes the empty slot */
+    let p = pr_of(&rig, rgba8(256, 256));
+    assert_eq!(pr_check_slot(&rig, rgba8(256, 256), &p), 1);
+
+    /* the last filled one is given up itself: nothing to read, no stale slot */
+    rig.b().pr.scratch[1].fence = 0;
+    pr_open(&rig, rgba8(512, 512));
+    with_platform(|p| p.fail_alloc_in = 1);
+    assert_eq!(pvr_backend_flush(), 0);
+    assert_eq!(peek(), (-ENOENT, PvrBackendPrScratch::default()));
+    pvr_backend_shutdown();
+    assert_eq!(with_platform(|p| p.allocs.len()), 0, "every block back: {:?}", rig.logs());
+}
+
 /// The partial render's blocks are claimed by the owner lines and given
 /// back at shutdown.
 #[test]

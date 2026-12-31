@@ -5029,9 +5029,11 @@ fn spm_load_blob(l: SpmLoad) -> (&'static [u32], u32, u32, u32) {
     }
 }
 
-/// Sizes one backend keeps an SPM scratch for (the window's, an FBO's...): a
-/// kick of a further size carries no partial-render state, says so once and
-/// is counted ([`PrLoad::no_scratch`]), which is today's behaviour.
+/// Render sizes, sample counts and load shaders one backend keeps an SPM
+/// scratch for at once (the window's, an FBO's...). A further combination
+/// takes over the least recently used slot no kick in flight reads
+/// ([`pr_scratch_for`]); with none, its kick carries no partial-render state,
+/// says so once and is counted ([`PrLoad::no_scratch`]).
 const PR_SCRATCH_SLOTS: usize = 4;
 /// The partial render's PDS page: the load kick at 0, the constants DMA's
 /// code at [`PDS_ALIGN`], then one DMA data segment per scratch, then the
@@ -5060,6 +5062,10 @@ struct PrScratch {
     consts: OsalGpuMem,
     /// PDS heap offset of the constants DMA's data segment.
     dma_data_off: u32,
+    /// The newest kick submitted with this scratch (0: none). The slot may
+    /// be taken over once it has completed; the smallest is the least
+    /// recently used slot.
+    fence: i64,
 }
 
 impl PrScratch {
@@ -5072,6 +5078,7 @@ impl PrScratch {
         bytes: 0,
         consts: OsalGpuMem::ZERO,
         dma_data_off: 0,
+        fence: 0,
     };
 }
 
@@ -5298,25 +5305,60 @@ fn pr_variant_kick(b: &mut Backend, l: SpmLoad) -> bool {
 
 /// The scratch slot for a `w` x `h` render at `samples` samples reloaded by
 /// load shader `load`: the one built for that, or a new one (the scratch,
-/// its constants buffer and its DMA data). `None` when no slot or no memory
-/// is left.
+/// its constants buffer and its DMA data) in an empty slot, else in the least
+/// recently used slot whose kicks have all completed. `None` when every slot
+/// has a kick in flight (nothing is waited for) or no memory is left.
+///
+/// A slot taken over keeps its memory when the new scratch fits in it: no
+/// kick reads it any more, so it is written in place. A scratch too small
+/// goes back ([`held_free`]: the OSAL holds it until the frame's kick has
+/// completed) and a larger one is allocated.
+///
+/// The render does not need the old contents cleared: the scratch is loaded
+/// only by a render the firmware resumes after a partial render of the same
+/// kick, which stored the tiles first, and kicks render in submit order. (A
+/// later frame of the same combination finds the last one's contents too.)
+/// It is zeroed all the same, as a fresh allocation is, because
+/// [`pvr_backend_pr_scratch_peek`] tells an unwritten scratch by its zeros.
 fn pr_scratch_for(b: &mut Backend, w: u32, h: u32, samples: u32, load: SpmLoad) -> Option<usize> {
     if let Some(i) =
         b.pr.scratch.iter().position(|s| s.bytes != 0 && (s.w, s.h, s.samples, s.load) == (w, h, samples, load))
     {
         return Some(i);
     }
-    let i = b.pr.scratch.iter().position(|s| s.bytes == 0)?;
     /* the load shader's output dwords a pixel, no tile buffer (Mesa's size
      * for that configuration) */
     let bytes = super::spm::scratch_size(w, h, samples, load.output_dwords(), 0);
-    let mut s = PrScratch { w, h, samples, load, bytes, ..PrScratch::ZERO };
-    let mut rc = if bytes > u32::MAX as u64 {
-        -ENOMEM
-    } else {
-        osal::gpu_alloc_now(HEAP_GENERAL_BASE, bytes as usize, OSAL_MEM_DATA, &mut s.mem)
+    if bytes > u32::MAX as u64 {
+        return None; /* before a slot is given up for it */
+    }
+    let i = match b.pr.scratch.iter().position(|s| s.bytes == 0) {
+        Some(i) => i,
+        None => {
+            let done = b.completed_fence();
+            let idle = b.pr.scratch.iter().enumerate().filter(|(_, s)| s.fence <= done);
+            idle.min_by_key(|(_, s)| s.fence)?.0
+        }
     };
-    if rc == 0 {
+    let old = core::mem::replace(&mut b.pr.scratch[i], PrScratch::ZERO);
+    if b.pr.last_filled == Some(i) {
+        b.pr.last_filled = None; /* what that kick left is given up */
+    }
+    let mut s = PrScratch { w, h, samples, load, bytes, mem: old.mem, consts: old.consts, ..PrScratch::ZERO };
+    if !s.mem.impl_.is_null() && (s.mem.size as u64) < bytes {
+        held_free(&mut s.mem);
+        s.mem = OsalGpuMem::ZERO;
+    }
+    let mut rc = 0;
+    if s.mem.impl_.is_null() {
+        rc = osal::gpu_alloc_now(HEAP_GENERAL_BASE, bytes as usize, OSAL_MEM_DATA, &mut s.mem);
+    } else if !s.mem.cpu.is_null() {
+        // SAFETY: the live CPU mapping, `bytes` <= its size (checked above);
+        // no kick in flight names it.
+        unsafe { core::ptr::write_bytes(s.mem.cpu as *mut u8, 0, bytes as usize) };
+        cache_flush(&s.mem, 0, bytes as u32);
+    }
+    if rc == 0 && s.consts.impl_.is_null() {
         rc = alloc_mapped(HEAP_GENERAL_BASE, PR_CONSTS_BYTES, &mut s.consts);
     }
     let mut ci = PvrPdsRenderColorUploadInfo::default();
@@ -5407,23 +5449,24 @@ fn pr_bgnd_words(pr: &PrLoad, i: usize) -> [u64; 3] {
 /// off (`swap_drops_zs`). The Z/S bases, the background depth and the flags
 /// are the 3D's, which the driver copies (docs/notes/pvr-pr-zs.md). It reads
 /// the 3D's words, so it runs after `flush` has built them.
-fn pr_fill(b: &mut Backend, doutu: u64, load: SpmLoad) {
+///
+/// Returns the scratch slot the block names, for its [`PrScratch::fence`]
+/// once the kick is submitted; `None` with the block zero.
+fn pr_fill(b: &mut Backend, doutu: u64, load: SpmLoad) -> Option<usize> {
     if !pr_load_init(b) || !pr_variant_kick(b, load) {
-        return;
+        return None;
     }
     let (w, h, samples) = (b.target_w, b.target_h, b.samples.max(1));
     let Some(i) = pr_scratch_for(b, w, h, samples, load) else {
         b.pr.no_scratch = b.pr.no_scratch.wrapping_add(1);
         glog_once!("pvr_backend: no SPM scratch for a {}x{} render: its kicks carry no PR state", w, h);
-        return;
+        return None;
     };
     let s = b.pr.scratch[i];
-    let Some(pbe) = super::spm::pbe_state(w, h, load.output_dwords(), 0, samples, s.mem.gpu) else {
-        return;
-    };
+    let pbe = super::spm::pbe_state(w, h, load.output_dwords(), 0, samples, s.mem.gpu)?;
     let Ok(n) = pr_eot_data_write(b, doutu, pbe.state) else {
         glog_once!("pvr_backend: the partial render's end-of-tile program was refused: kicks carry no PR state");
-        return;
+        return None;
     };
     let pr = &mut b.kick.frag_pr;
     pr.spm_scratch_gpu = s.mem.gpu;
@@ -5444,6 +5487,7 @@ fn pr_fill(b: &mut Backend, doutu: u64, load: SpmLoad) {
         b.kick.frag_pr.isp_zlsctl = zs.isp_zlsctl;
     }
     b.pr.last_filled = Some(i);
+    Some(i)
 }
 
 /// Upload one program's words into `mem` (USC heap).
@@ -13578,6 +13622,7 @@ fn flush_frame(p: &mut Pvr) -> i32 {
      * that the PR's one emit does not need -- of one output dword at one
      * sample or 4x, or of two (an RGBA16F-class target, RG32UI/I,
      * RGBA16UI/I) at one sample; no tile buffer, not a chain level. */
+    let mut pr_slot = None;
     if b.opt(PVR_BACKEND_OPT_PARTIAL_RENDER) != 0
         && b.target_gpu != 0
         && (nrt == 1 || store_slot.is_some() && nrt == 2)
@@ -13593,7 +13638,7 @@ fn flush_frame(p: &mut Pvr) -> i32 {
             if mrt_clear_dwords(b) == 0 && frame_out_base(b) == 0 { surf_out_dwords(b.target_format) } else { 0 };
         if let Some(load) = super::spm::spm_load_for(dwords, b.samples.max(1)) {
             let doutu = if b.st.eot_doutu_src0_n[1] != 0 { b.st.eot_doutu_src0_n[1] } else { b.st.eot_doutu_src0 };
-            pr_fill(b, doutu, load);
+            pr_slot = pr_fill(b, doutu, load);
         }
     }
 
@@ -13677,6 +13722,9 @@ fn flush_frame(p: &mut Pvr) -> i32 {
     }
     if let Some(i) = vis_slot {
         (b.vis_fence[i], b.vis_mask[i]) = (fence, vis_frame);
+    }
+    if let Some(i) = pr_slot {
+        b.pr.scratch[i].fence = fence;
     }
     /* The kick runs while the application records the next frame; the GPU
      * executes kicks in order, so a later kick that samples this target or
@@ -14019,12 +14067,14 @@ const _: () = assert!(size_of::<PvrBackendPrScratch>() == 24);
 /// back end runs on zero an allocation (the driver's pool on Zephyr,
 /// linux.c, baremetal.c), so a scratch no partial render has stored into
 /// counts as all `zero`. The back end reuses the scratch for each later kick of the same
-/// size, samples and load shader and never clears it, so it holds what every
-/// partial render since its allocation left there. With `clear_value` 0 those
+/// size, samples and load shader without clearing it, so it holds what every
+/// partial render of that combination left there; it is zeroed when another
+/// combination takes its slot over ([`pr_scratch_for`]). With `clear_value` 0 those
 /// dwords count as `zero`, not `clear`.
 ///
 /// Returns 0; -EINVAL for a null `out`; -ENOENT when no kick has been filled
-/// since the back end started; -EIO when the scratch has no CPU mapping. On an
+/// since the back end started, or the last one's scratch was given up for a
+/// combination that then got none; -EIO when the scratch has no CPU mapping. On an
 /// error `out` is left as it was.
 ///
 /// # Safety
