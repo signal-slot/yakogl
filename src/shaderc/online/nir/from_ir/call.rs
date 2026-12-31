@@ -434,6 +434,50 @@ fn builtin_shape(name: &str) -> &'static str {
     )
 }
 
+/// The built-ins and look-ups in an argument that a later block's call takes
+/// (`step(clamp(x, 0.0, 1.0), f(y))`, `f` a function with an `if`): the
+/// `<name>_retval` is assigned in the block that ends between them, and
+/// do_tree_grafting stays inside a block, so each is a statement at its own
+/// place ([`Tx::instr`]), not one ahead of the call ([`Tx::retval_args`]).
+/// The end of a block that a built-in's own `if` makes is not looked at
+/// here ([`super::cf::ends_a_block`]): that `if` is made with the call.
+pub(super) fn arguments_of_a_later_block<'a>(
+    m: &Module<'_>,
+    chain: &[Chain],
+    steps: &[super::cf::Step],
+    arena: &Arena<'a>,
+) -> Result<&'a [u32], PassError> {
+    use super::cf::Step;
+    let oom = |_| PassError::Mali(MaliError::OutOfScratch);
+    let mut out = AVec::new();
+    let block = arena.alloc_filled(m.instrs.len(), u32::MAX).map_err(oom)?;
+    let mut n = 0;
+    let mut own_if = false;
+    for s in steps {
+        match *s {
+            Step::Instr(i) => {
+                block[i as usize] = n;
+                own_if = super::cf::ends_a_block(m, ValueId(i));
+            }
+            Step::Edge => {
+                n += u32::from(!own_if);
+                own_if = false;
+            }
+            Step::Folded => {}
+        }
+    }
+    for (x, c) in chain.iter().enumerate() {
+        let Chain::Arg { call, .. } = *c else { continue };
+        let (from, to) = (block[x], block[call as usize]);
+        if from < to && to != u32::MAX && super::glsl_ir::is_built_in(m, ValueId(x as u32)) {
+            out.push(arena, x as u32).map_err(oom)?;
+        }
+    }
+    // SAFETY: `block` was made here and `out` holds plain numbers.
+    unsafe { arena.give_back(block) };
+    Ok(out.into_slice())
+}
+
 impl<'a> Tx<'_, '_, '_, 'a> {
     /// The body of the call `c` (builtins.rs), built here: its value. Where
     /// its expression starts is the value's first instruction (a
@@ -588,6 +632,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     fn retvals_where(&mut self, a: Src, stays: &dyn Fn(u32) -> bool) -> Result<(), PassError> {
         let (found, n) = self.calls_of(a)?;
         for &x in found[..n].iter().filter(|&&x| stays(x)) {
+            if self.ahead.contains(&x) && self.retvals.as_slice().iter().any(|e| e.0 == x) {
+                continue;
+            }
             self.retval_statement(x)?;
         }
         Ok(())
@@ -636,6 +683,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// its `<name>_retval` ([`Tx::retval_args`]); [`Tx::remake`] reads
     /// the variable.
     fn retval_statement(&mut self, x: u32) -> Result<(), PassError> {
+        /* after the previous statement, as `Site::temp` places one */
+        self.retval_statement_at(x, self.statement_start())
+    }
+
+    /// [`Tx::retval_statement`] at the place `at`.
+    pub(super) fn retval_statement_at(&mut self, x: u32, at: Cursor) -> Result<(), PassError> {
         let i = x as usize;
         let Some(Origin::Builtin { id, .. }) = self.m.origin_of(ValueId(x)) else {
             return Err(shape("a built-in's call of no origin"));
@@ -650,8 +703,6 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         full[name.len()..name.len() + tail.len()].copy_from_slice(tail);
         let text = core::str::from_utf8(&full[..name.len() + tail.len()]).map_err(|_| shape("a built-in's name"))?;
         let text = self.arena.alloc_str(text).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
-        /* after the previous statement, as `Site::temp` places one */
-        let at = self.statement_start();
         let was = self.b.cursor;
         let unmade = self.same_place(was, at);
         self.b.cursor = at;
