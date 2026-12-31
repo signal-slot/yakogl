@@ -26,10 +26,10 @@
 #      (GLMARK2_SRC only names a path in the printed line); --allow-local lets
 #      it print on a topic branch. A --leg line builds with a fragment file:
 #      the check keeps that it names exactly the pair's committed file.
-# gl_test-270-{abd,c}-on.conf (case 271, prvariants) carry their arms, the
+# gl_test-270-{abd,c,e,f}-on.conf (case 271, prvariants) carry their arms, the
 # 512-page cap and, for arm c, size 704 and MSAA FBOs: these are pinned, no
 # layers or no-reserve line, and the leg is judged `--expect pr --arms <arms>`
-# on case 271.
+# on case 271 (arm f, a frame without partial-render state: `--expect stop`).
 # The knob differs only between each -off/-on pair (every other setting equal).
 # gl_test-217-on.conf sets no placement and means Kconfig's default, which must
 # be D (4); the placement-0 control gl_test-217-bgnd0-on.conf sets 0 itself.
@@ -49,6 +49,7 @@ EXPECTED=(gl_test-175-off.conf gl_test-175-on.conf gl_test-217-bgnd0-on.conf gl_
     gl_test-217-bgndC-on.conf gl_test-217-bgndD-on.conf
     gl_test-217-off.conf gl_test-217-on.conf
     gl_test-217-runC-off.conf gl_test-217-runC-on.conf gl_test-270-abd-on.conf gl_test-270-c-on.conf
+    gl_test-270-e-on.conf gl_test-270-f-on.conf
     glmark2-d320c8a5-off.conf glmark2-d320c8a5-on.conf)
 KNOB=YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER
 PLACEMENT=YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT
@@ -132,6 +133,8 @@ for f in "${EXPECTED[@]}"; do
     gl_test-217-bgndD-on.conf) image=gltest opts=(--leg 217-bgndD-on) leg=217-bgndD-on ;;
     gl_test-270-abd-on.conf) image=gltest opts=(--leg 270-abd-on) leg=270-abd-on ;;
     gl_test-270-c-on.conf) image=gltest opts=(--leg 270-c-on) leg=270-c-on ;;
+    gl_test-270-e-on.conf) image=gltest opts=(--leg 270-e-on) leg=270-e-on ;;
+    gl_test-270-f-on.conf) image=gltest opts=(--leg 270-f-on) leg=270-f-on ;;
     glmark2-d320c8a5-off.conf) image=glmark2 opts=(--knob off --glmark2 --one-in-flight) ;;
     glmark2-d320c8a5-on.conf) image=glmark2 opts=(--knob on --glmark2 --one-in-flight) ;;
     esac
@@ -191,8 +194,11 @@ for f in "${EXPECTED[@]}"; do
     case "$f" in gl_test-217-*) [ "${frag[GL_TEST_FORCEDPR_LAYERS]:-}" = 1220 ] || bad "$f: layers are not 1220" ;; esac
     case "$f" in
     gl_test-270-*)
+        ex=pr
         case "$f" in
         gl_test-270-abd-on.conf) arms=abd size= fbo= ;;
+        gl_test-270-e-on.conf) arms=e size= fbo= ;;
+        gl_test-270-f-on.conf) arms=f size= fbo= ex=stop ;;
         *) arms=c size=704 fbo=y ;;
         esac
         [ "${frag[GL_TEST_PRVARIANTS_ARMS]:-}" = "\"$arms\"" ] && [ "${frag[GL_TEST_PRVARIANTS_MSAA_SIZE]:-}" = "$size" ] &&
@@ -205,9 +211,9 @@ for f in "${EXPECTED[@]}"; do
             ok "$f: case 271, knob on, cap 512, default layers and reserve" ||
             bad "$f: wants case 271, knob on, cap 512, no layers and no no-reserve line"
         out=$(PR_CONFIGS_DIR="$HERE" "$SESSION" selftest --leg "$leg" --allow-local --dry-run 2>&1)
-        grep -qE "pr-verdict[.]py --expect pr --arms $arms [^ ]*<label>[.]log 271 " <<< "$out" &&
-            ok "$f: --leg $leg is judged --expect pr --arms $arms, case 271" ||
-            bad "$f: --leg $leg's verdict command is not --expect pr --arms $arms with case 271"
+        grep -qE "pr-verdict[.]py --expect $ex --arms $arms [^ ]*<label>[.]log 271 " <<< "$out" &&
+            ok "$f: --leg $leg is judged --expect $ex --arms $arms, case 271" ||
+            bad "$f: --leg $leg's verdict command is not --expect $ex --arms $arms with case 271"
         ;;
     esac
     unset frag want

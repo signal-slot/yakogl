@@ -10,7 +10,7 @@
 #
 #   tools/cts/pr-session.sh <name> --knob off|on [--cap-pages N] [--one-in-flight]
 #                           [--cases 'list'] [--glmark2] [--allow-local] [--dry-run]
-#   tools/cts/pr-session.sh <name> --leg 217-off|217-on|217-control|217-bgnd0-on|217-bgndA-on|217-bgndB-on|217-bgndC-on|217-bgndD-on|270-abd-on|270-c-on [--allow-local] [--dry-run]
+#   tools/cts/pr-session.sh <name> --leg 217-off|217-on|217-control|217-bgnd0-on|217-bgndA-on|217-bgndB-on|217-bgndC-on|217-bgndD-on|270-abd-on|270-c-on|270-e-on|270-f-on [--allow-local] [--dry-run]
 #
 # <name>         names the session: results go to the slice
 #                tools/cts/log/<YYYY-MM-DD>-am62p-gltest-<sha8>-pr-<name>/
@@ -64,7 +64,12 @@
 #                with gl_test-270-abd-on.conf (-c-on.conf) and judged
 #                `pr-verdict.py --expect pr --arms abd` (`--arms c`): each arm
 #                of the leg must PASS. The image's .config is checked for the
-#                fragment's arms, size and MSAA FBO lines. --leg, its refusals
+#                fragment's arms, size and MSAA FBO lines. 270-e-on runs arm
+#                "e" (RGBA16UI) alone, built and judged the same way (`--arms
+#                e`). 270-f-on runs arm "f" alone: two colour attachments, a
+#                frame without partial-render state, so the knob is on and the
+#                expected outcome is a stop that names the kick, judged
+#                `pr-verdict.py --expect stop --arms f`. --leg, its refusals
 #                and its exit status are as for the case-217 legs, with case 271.
 # --allow-local  build a HEAD that is not on origin/main (the log says so);
 #                without it the session refuses
@@ -94,7 +99,7 @@ REPO=$(cd "$HERE/../.." && pwd)
 die() { echo "pr-session.sh: $1" >&2; exit "${2:-2}"; }
 usage() {
     echo "usage: tools/cts/pr-session.sh <name> --knob off|on [--cap-pages N] [--one-in-flight] [--cases 'list'] [--glmark2] [--allow-local] [--dry-run]
-       tools/cts/pr-session.sh <name> --leg 217-off|217-on|217-control|217-bgnd0-on|217-bgndA-on|217-bgndB-on|217-bgndC-on|217-bgndD-on|270-abd-on|270-c-on [--allow-local] [--dry-run]" >&2
+       tools/cts/pr-session.sh <name> --leg 217-off|217-on|217-control|217-bgnd0-on|217-bgndA-on|217-bgndB-on|217-bgndC-on|217-bgndD-on|270-abd-on|270-c-on|270-e-on|270-f-on [--allow-local] [--dry-run]" >&2
     exit 2
 }
 
@@ -203,6 +208,7 @@ PLACE=
 FLEG=
 LCASE=
 LARMS=
+LEXP=
 if [ -n "$LEG" ]; then
     case "$LEG" in
     217-off) LKNOB=off ;;
@@ -214,7 +220,9 @@ if [ -n "$LEG" ]; then
     217-bgndD-on) LKNOB=on PLACE=4 ;;
     270-abd-on) LKNOB=on LCASE=271 LARMS=abd ;;
     270-c-on) LKNOB=on LCASE=271 LARMS=c ;;
-    *) die "--leg takes 217-off, 217-on, 217-control, 217-bgnd0-on, 217-bgndA-on, 217-bgndB-on, 217-bgndC-on, 217-bgndD-on, 270-abd-on or 270-c-on, not '$LEG'" ;;
+    270-e-on) LKNOB=on LCASE=271 LARMS=e ;;
+    270-f-on) LKNOB=on LCASE=271 LARMS=f LEXP=stop ;;
+    *) die "--leg takes 217-off, 217-on, 217-control, 217-bgnd0-on, 217-bgndA-on, 217-bgndB-on, 217-bgndC-on, 217-bgndD-on, 270-abd-on, 270-c-on, 270-e-on or 270-f-on, not '$LEG'" ;;
     esac
     LCASE=${LCASE:-217}
     FLEG=$LEG
@@ -314,9 +322,12 @@ build_cmd() { # build_cmd I: the west command of image I
 run_cmd() { echo "tools/board.sh am62p run $BUILD/$1/zephyr/zephyr.bin $BUILD/run-$1 pr-$NAME-$1"; }
 
 echo "pr-session.sh: $ONMAIN"
-# the verdict's arguments: a leg names its case and what it expects
+# the verdict's arguments: a leg names its case and what it expects (a stop
+# with the knob off, a partial render with it on, unless the leg says so)
 PVEXP=()
-[ -z "$LEG" ] || { PVEXP=(--expect pr); [ "$KNOB" = on ] || PVEXP=(--expect stop); }
+if [ -n "$LEG" ]; then
+    if [ "$KNOB" = on ]; then PVEXP=(--expect "${LEXP:-pr}"); else PVEXP=(--expect stop); fi
+fi
 [ -z "$LARMS" ] || PVEXP+=(--arms "$LARMS")
 pv_cmd() { echo "python3 tools/cts/pr-verdict.py ${PVEXP[*]} $1 $LCASE"; }
 echo "pr-session.sh: session $NAME at $H8, knob $KNOB, cap $CAP, cases $CASES, glmark2 $GLM, one-in-flight $ONE"

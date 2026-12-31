@@ -22,7 +22,8 @@
 #   fpr-hwr.log        case 217's verdict after a GPU recovery, 'FAIL GPU
 #                      recovery': read as case 217's line, and FAIL
 #
-# The case 271 (prvariants) arm lines are checked by --selftest.
+# The case 271 (prvariants) arm lines, arm f's stop included, are checked by
+# --selftest.
 set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)

@@ -52,6 +52,14 @@ partial render (arm d: two) and no GPU recovery. NOT EXERCISED, NOT SUPPORTED,
 
     pr-verdict: arm a PASS layers=1220 partial_renders=1 recoveries=0
 
+Arm f is a frame without partial-render state: it runs alone, with the knob
+on, and is judged by --expect stop. Its line says STOPPED, COMPLETED with right
+pixels or COMPLETED with wrong pixels. Only STOPPED is OK, beside the stop
+itself and the driver's line that names the kick ('render: kick N, the oldest
+that did not complete, has no partial-render state (S colour store(s); ...)')
+with two colour stores or more. The at-maximum wait line belongs to such a run
+and does not fail it.
+
 The selected arms are --arms (the leg's; the case's 'selected arms passed' line
 must then name the same ones), else those of that line, else abcd.
 
@@ -98,13 +106,20 @@ DEPTH_RE = re.compile(r"gl_test: forcedpr: \d+ of \d+ depth samples differ; firs
 # 'gl_test: prvariants: arm A (TARGET): VERDICT: ...' - gl_test.c, prv_run_arm() and
 # case_prvariants(): the arm's verdict line. VERDICT is PASS, NOT EXERCISED, FAIL stopped, FAIL
 # fence timeout, FAIL GPU recovery, FAIL GL error or FAIL pixels, followed by the counts below;
-# or NOT SUPPORTED / not run, followed by a reason.
+# or NOT SUPPORTED / not run, followed by a reason. Arm f has STOPPED and COMPLETED with
+# right|wrong pixels in the place of FAIL stopped, PASS and FAIL pixels.
 ARM_RE = re.compile(r"gl_test: prvariants: arm ([a-z]) \([^)]*\): "
-                    r"(PASS|NOT EXERCISED|NOT SUPPORTED|not run|FAIL[^:]*): (.*)")
+                    r"(PASS|NOT EXERCISED|NOT SUPPORTED|not run|STOPPED|COMPLETED with (?:right|wrong) pixels|"
+                    r"FAIL[^:]*): (.*)")
 ARM_COUNTS_RE = re.compile(r"(\d+) layers \(\d+ steps?\): .*partial renders (\d+) \(want \d+ or more\), "
                            r"GPU recoveries (\d+)")
 # 'gl_test: prvariants: P of S selected arms passed (arms "abcd")' - case_prvariants()
 ARMS_TOTAL_RE = re.compile(r'gl_test: prvariants: \d+ of \d+ selected arms passed \(arms "([a-z]*)"\)')
+# 'render: kick N, the oldest that did not complete, has no partial-render state (S colour
+# store(s); WHY): it queued no 3D_PR' - render.rs, say_stopped_without_3d_pr(), after the
+# cause 4 stop line with the knob on.
+NO_STATE_RE = re.compile(r"render: kick (\d+), the oldest that did not complete, has no partial-render state "
+                         r"\((\d+) colour store\(s\); (.*?)\): it queued no 3D_PR")
 # The cause numbers are board::record GPU_STOP_* (driver/rust/src/board/record.rs).
 STOP_CAUSES = (
     ("the parameter manager out of memory with its freelist at the maximum", 2),
@@ -121,7 +136,7 @@ def parse(text):
     """The log's facts: case verdicts, run-end figures, stop cause."""
     f = {"cases": {}, "pr": None, "oom": None, "hwr": None, "grow": None, "stop": None,
          "hwr_counter": None,
-         "atmax": False, "fpr": None, "arms": {}, "selected": None}
+         "atmax": False, "fpr": None, "arms": {}, "selected": None, "no_state": None}
     for line in text.splitlines():
         m = CASE_RE.search(line)
         if m:
@@ -142,6 +157,9 @@ def parse(text):
         m = ARMS_TOTAL_RE.search(line)
         if m:
             f["selected"] = m.group(1)
+        m = NO_STATE_RE.search(line)
+        if m:
+            f["no_state"] = (int(m.group(1)), int(m.group(2)), m.group(3))
         if ATMAX_RE.search(line):
             f["atmax"] = True
         m = GROW_RE.search(line)
@@ -190,13 +208,38 @@ BAD_SIZE_RE = re.compile(r"stall: .*bad cmd_size=")
 PIXELS_RE = re.compile(r"gl_test: \w+: \d+ of \d+ pixels differ")
 
 
+def selected_arms(f, arms):
+    return sorted(set(arms or f["selected"] or "abcd"))
+
+
+def stop_arm(f, arms):
+    """(lines, failure reasons) of arm f under --expect stop: the kick that ran out of memory
+    is stopped and named. The stop line itself is judged with the other stops."""
+    lines, bad = [], []
+    ran, want = f["selected"], selected_arms(f, arms)
+    if want != ["f"]:
+        bad.append("arm f runs alone, not with %s" % "".join(a for a in want if a != "f"))
+    if arms and ran is not None and set(ran) != set(arms):
+        bad.append('image ran arms "%s", want "%s"' % (ran, arms))
+    verdict_ = f["arms"].get("f", ("MISSING", None))[0]
+    if verdict_ != "STOPPED":
+        bad.append("arm f %s (want STOPPED)" % verdict_)
+    if f["no_state"] is None:
+        bad.append("the driver named no kick without partial-render state")
+    else:
+        lines.append("pr-verdict: stopped kick %d has no partial-render state: %d colour stores, %s" % f["no_state"])
+        if f["no_state"][1] < 2:
+            bad.append("the named kick stores %d colour (want 2 or more: arm f's)" % f["no_state"][1])
+    return lines, bad
+
+
 def arm_verdicts(f, arms):
     """(lines, failure reasons) of case prvariants' arms; arms as --arms, or None."""
     lines, bad = [], []
     ran = f["selected"]
     if arms and ran is not None and set(ran) != set(arms):
         bad.append('image ran arms "%s", want "%s"' % (ran, arms))
-    for a in sorted(set(arms or ran or "abcd")):
+    for a in selected_arms(f, arms):
         verdict_, counts = f["arms"].get(a, ("MISSING", None))
         line = "pr-verdict: arm %s %s" % (a, verdict_)
         if counts:
@@ -226,7 +269,8 @@ def classify(text, f, cases, arms=None):
         done = done and not arm_verdicts(f, arms)[1]
     differs = any(PIXELS_RE.search(ln) or DEPTH_RE.search(ln) for ln in lines)
     differs = differs or (f["fpr"] is not None and f["fpr"]["outcome"] in ("FAIL pixels", "FAIL depth"))
-    differs = differs or (has_arms(cases) and any(v == "FAIL pixels" for v, _ in f["arms"].values()))
+    differs = differs or (has_arms(cases) and any(
+        v in ("FAIL pixels", "COMPLETED with wrong pixels") for v, _ in f["arms"].values()))
     if done and f["pr"] and f["pr"] >= 1 and f["hwr"] == 0 and not differs and f["stop"] is None:
         return 1, "success"
     if f["pr"] is not None and differs and f["hwr"] == 0:
@@ -285,11 +329,16 @@ def verdict(text, cases, expect, arms=None):
                 bad.append("forcedpr partial renders %d (want >= 1)" % q["pr"])
             elif q["hwr"] != 0:
                 bad.append("forcedpr GPU recoveries %d (want 0)" % q["hwr"])
+    stateless = has_arms(cases) and "f" in selected_arms(f, arms)
     if has_arms(cases):
         arm_lines, arm_bad = arm_verdicts(f, arms)
         lines += arm_lines
         if expect == "pr":
             bad += arm_bad
+        elif expect == "stop" and stateless:
+            stop_lines, stop_bad = stop_arm(f, arms)
+            lines += stop_lines
+            bad += stop_bad
     if f["grow"] is not None:
         lines.append("pr-verdict: grow requests %d served %d unserved %d" % f["grow"])
     else:
@@ -329,7 +378,7 @@ def verdict(text, cases, expect, arms=None):
         bad.append("no 'render: stopped' line (want cause 2 or 4)")
     elif f["stop"] not in (2, 4):
         bad.append("stop cause %d (want 2 or 4)" % f["stop"])
-    if expect == "stop" and f["atmax"]:
+    if expect == "stop" and f["atmax"] and not stateless:
         bad.append("knob-off image printed the knob-on wait line")
     if bad or expect == "pr":
         lines.append("pr-verdict: class %d %s" % classify(text, f, cases, arms))
@@ -450,6 +499,45 @@ def arms_log(arms="abcd", replace=None):
     return out + GROW_LINE + STATS_LINE.replace("partial renders 1", "partial renders 5")
 
 
+NO_STATE_LINE = (SERIAL + "render: kick 7, the oldest that did not complete, has no partial-render state "
+                 "(2 colour store(s); several colour attachments): it queued no 3D_PR\n")
+
+
+def arm_f_log(outcome="STOPPED", stop=True, named=NO_STATE_LINE, arms="f"):
+    """A run of arm f, knob on: the at-maximum wait, the stop, the named kick, the arm's line."""
+    return (ATMAX_LINE + (STOP_LINE % STOP_WORDS + named if stop else "")
+            + arm_line("f", outcome, pr=0, what="two RGBA8 1024x1024 x1").replace("want 1 or", "want 0 or")
+            + 'gl_test: prvariants: 0 of 1 selected arms passed (arms "%s")\n' % arms
+            + "gl_test: case 271 prvariants: FAIL\n" + GROW_LINE
+            + STATS_LINE.replace("partial renders 1", "partial renders 0"))
+
+
+def stop_arm_tests():
+    """(name, log, --arms, --expect, wanted exit, wanted words)."""
+    right, wrong = "COMPLETED with right pixels", "COMPLETED with wrong pixels"
+    return [
+        ("arm f stopped", arm_f_log(), "f", "stop", 0, "pr-verdict: arm f STOPPED layers=1220"),
+        ("arm f stopped, arms from the log", arm_f_log(), None, "stop", 0, "pr-verdict: OK"),
+        ("arm f, the kick", arm_f_log(), "f", "stop", 0,
+         "stopped kick 7 has no partial-render state: 2 colour stores, several colour attachments"),
+        ("arm f stopped, no kick named", arm_f_log(named=""), "f", "stop", 1, "the driver named no kick"),
+        ("arm f stopped, a one-store kick named", arm_f_log(named=NO_STATE_LINE.replace("(2 col", "(1 col")), "f",
+         "stop", 1, "the named kick stores 1 colour"),
+        ("arm f completed, right", arm_f_log(right, stop=False), "f", "stop", 1,
+         "FAIL arm f COMPLETED with right pixels (want STOPPED)"),
+        ("arm f completed, wrong", arm_f_log(wrong, stop=False), "f", "stop", 1,
+         "FAIL arm f COMPLETED with wrong pixels (want STOPPED)"),
+        ("arm f completed wrong is class 2", arm_f_log(wrong, stop=False), "f", "stop", 1, "class 2 F8 corrupt"),
+        ("arm f not exercised", arm_f_log("NOT EXERCISED", stop=False), "f", "stop", 1, "FAIL arm f NOT EXERCISED"),
+        ("arm f beside another", arm_f_log(arms="df"), "f", "stop", 1, "image ran arms"),
+        ("arm f missing", arms_log("d"), "f", "stop", 1, "arm f MISSING"),
+        ("arm f stopped is no pass", arm_f_log(), "f", "pr", 1, "FAIL case 271 is FAIL; arm f STOPPED"),
+        ("arm f completed right is no pass", arm_f_log(right, stop=False), "f", "pr", 1, "arm f " + right),
+        ("the wait line without arm f", ATMAX_LINE + STOP_LINE % STOP_WORDS + arms_log("a"), "a", "stop", 1,
+         "knob-off image printed the knob-on wait line"),
+    ]
+
+
 ARM_PIXELS = ("gl_test: prvariants: arm a: 3 of 480000 pixels differ; first at (1,2) from the bottom left: "
               "got 0x00000000 want 0xff0000ff\n")
 
@@ -465,6 +553,7 @@ def arm_tests():
          "pr-verdict: arm d PASS layers=1220 partial_renders=2 recoveries=0"),
         ("legs' arms abd", arms_log("abd"), "abd", 0, "pr-verdict: OK"),
         ("legs' arm c", arms_log("c"), "c", 0, "pr-verdict: OK"),
+        ("legs' arm e", arms_log("e"), "e", 0, "pr-verdict: arm e PASS layers=1220 partial_renders=1 recoveries=0"),
         ("NOT EXERCISED", passing(arms_log(replace={"c": arm_line("c", "NOT EXERCISED", pr=0)})), None, 1,
          "FAIL arm c NOT EXERCISED"),
         ("NOT SUPPORTED", passing(arms_log(replace={"c": arm_line("c", "NOT SUPPORTED")})), None, 1,
@@ -556,6 +645,7 @@ def selftest():
               for n, t, w in class_tests()]
     cases = [c + (None,) for c in cases]
     cases += [("271: " + n, t, ["271"], "pr", rc, w, arms) for n, t, arms, rc, w in arm_tests()]
+    cases += [("271: " + n, t, ["271"], ex, rc, w, arms) for n, t, arms, ex, rc, w in stop_arm_tests()]
     failed = 0
     for name, text, cs, expect, want_rc, want, arms in cases:
         lines, bad = verdict(text, cs, expect, arms)
