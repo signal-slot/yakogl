@@ -202,13 +202,20 @@ pub fn index_type(gl_type: u32) -> Result<(u8, u64), Refusal71> {
     }
 }
 
-/// Set `size` bits of `v` at bit `start` of `buf` (little endian).
-fn put(buf: &mut [u8], start: u32, size: u32, v: u64) {
-    for i in 0..size {
-        if (v >> i) & 1 != 0 {
-            let b = start + i;
-            buf[(b / 8) as usize] |= 1 << (b % 8);
-        }
+/// OR the low `size` bits (0..=64) of `v` into `buf` at bit `start` (little
+/// endian). By the field's bytes, not by its bits: with a constant `start` and
+/// `size` it compiles to a few loads and stores (issue #34069). `pub(crate)`
+/// for tests/v3d71_prim.rs.
+#[inline]
+pub(crate) fn put(buf: &mut [u8], start: u32, size: u32, v: u64) {
+    let v = if size < 64 { v & ((1u64 << size) - 1) } else { v };
+    let shift = start % 8;
+    let first = (start / 8) as usize;
+    let bytes = (shift + size).div_ceil(8) as usize;
+    // a 64-bit field off a byte boundary spans 9 bytes
+    let wide = (u128::from(v) << shift).to_le_bytes();
+    for (d, s) in buf[first..first + bytes].iter_mut().zip(wide) {
+        *d |= s;
     }
 }
 
