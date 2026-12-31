@@ -1292,6 +1292,7 @@ fn lower_ordered<'a>(
 }
 
 mod self_read;
+mod struct_value;
 
 struct Lower<'x, 'a> {
     a: &'x Arena<'a>,
@@ -4104,6 +4105,10 @@ impl<'a> Lower<'_, 'a> {
                         return Ok(v);
                     }
                 }
+                /* a member's name is no swizzle, whatever its letters */
+                if matches!(self.types.of(base).base, BaseType::Struct(_)) {
+                    return Err(self.err(field, "a member of this structure value is not lowered yet"));
+                }
                 let inner = self.value(base, 4, out)?;
                 let s = self.swizzle(inner, field)?;
                 /* `u.zz`: one lane named more than once. Of a value read
@@ -4219,29 +4224,10 @@ impl<'a> Lower<'_, 'a> {
     fn struct_field(&mut self, base: ExprId, field: &'a str, out: &mut AVec<'a, Node>) -> R<'a, Option<Src>> {
         let m = match self.struct_member_of(base, field)? {
             Some(m) => m,
-            None => {
-                /* `S(in0).val` and `f(x).val`: a member of a struct VALUE
-                 * that is not a variable (dEQP scoping.valid.local_int_
-                 * variable_hides_struct_type). It is filled into a temporary
-                 * run by `struct_fill` -- the one place that knows a
-                 * constructor from a call -- and the member read from it. */
-                let ty = self.types.of(base);
-                let (BaseType::Struct(sname), false, Expr::Call { .. }) =
-                    (ty.base, ty.is_array(), *self.ast.expr(base))
-                else {
-                    return Ok(None);
-                };
-                let line = self.line;
-                let run = self.struct_run(sname, sname, line)?;
-                let id = ir::LocalId(self.locals.len() as u32);
-                self.push_struct_slots(sname, sname, line, 0)?;
-                let tmp = Local { name: "", id, comps: 1, run, value: None };
-                self.struct_fill(base, tmp, ty.base, sname, out)?;
-                match self.struct_member(tmp, ty.base, field) {
-                    Some(m) => m,
-                    None => return Err(self.err(field, "this struct has no such member")),
-                }
-            }
+            None => match self.struct_value_member(base, field, out)? {
+                Some(m) => m,
+                None => return Ok(None),
+            },
         };
         let v = self.push_instr(Op::LoadLocal { local: m.id, index: None, comps: m.comps })?;
         out.push(self.a, Node::Instr(ir::InstrId(v.0)))?;
@@ -10371,6 +10357,10 @@ impl<'a> Lower<'_, 'a> {
                 self.evaluate_and_discard(a, out)?;
                 return self.struct_fill(b, l, base, name, out);
             }
+            Expr::Assign(_, lhs, _) => {
+                self.assign_whole(e, lhs, out)?;
+                return self.struct_fill(lhs, l, base, name, out);
+            }
             _ => {}
         }
         /* Either the struct's own constructor, or a value of that type --
@@ -11055,6 +11045,9 @@ impl<'a> Lower<'_, 'a> {
              * copies between them leave no trace (nir_lower_vars_to_ssa,
              * deqp_snfr_struct_return_*, Mesa's words) */
             Expr::Call { .. } => return,
+            /* the value of `a, b` is `b`'s and that of an assignment its
+             * left-hand side's, each marked as it was filled */
+            Expr::Comma(..) | Expr::Assign(..) => return,
             _ => ir::MatRhs::Expression,
         };
         self.mark_run_stores(start, dst.id.0..dst.id.0 + u32::from(dst.run.slots()), kind);

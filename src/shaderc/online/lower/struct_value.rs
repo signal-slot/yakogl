@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! A member of a structure value that is no variable: `S(x, y).b`,
+//! `f(x).b`, `(s = t).b`, `(c ? s : t).b`, `(x, s).b`, and a member of such a
+//! member (`f(x).t.b`).
+//!
+//! The value fills a run of slots of its own ([`Lower::struct_fill`]), as
+//! GLSL's `<name>_retval` and `assignment_tmp` do, and the member is read
+//! from it. `value.b` is the syntax of a swizzle too, so a structure must
+//! not reach the swizzle's reading: a member named `x` would be the first
+//! member's value.
+
+use super::*;
+
+impl<'a> Lower<'_, 'a> {
+    /// The slots of the member `field` of the structure value `base`, filled
+    /// here; `None` when `base` is no such value.
+    pub(super) fn struct_value_member(
+        &mut self,
+        base: ExprId,
+        field: &'a str,
+        out: &mut AVec<'a, Node>,
+    ) -> R<'a, Option<Local<'a>>> {
+        let ty = self.types.of(base);
+        let (BaseType::Struct(sname), false) = (ty.base, ty.is_array()) else { return Ok(None) };
+        let run = match *self.ast.expr(base) {
+            Expr::Call { .. } | Expr::Assign(..) | Expr::Select(..) | Expr::Comma(..) => {
+                let line = self.line;
+                let run = self.struct_run(sname, sname, line)?;
+                let id = ir::LocalId(self.locals.len() as u32);
+                self.push_struct_slots(sname, sname, line, 0)?;
+                let tmp = Local { name: "", id, comps: 1, run, value: None };
+                self.struct_fill(base, tmp, ty.base, sname, out)?;
+                tmp
+            }
+            Expr::Field(b, f) => match self.struct_value_member(b, f, out)? {
+                Some(m) => m,
+                None => return Ok(None),
+            },
+            _ => return Ok(None),
+        };
+        match self.struct_member(run, ty.base, field) {
+            Some(m) => Ok(Some(m)),
+            None => Err(self.err(field, "this struct has no such member")),
+        }
+    }
+
+    /// The assignment `e` of a structure whose value is read: made, and its
+    /// left-hand side `lhs` left to be read as the value. That is the value
+    /// assigned as long as `lhs` names the same slots after the assignment as
+    /// before it, so a run-time index in it is refused.
+    pub(super) fn assign_whole(&mut self, e: ExprId, lhs: ExprId, out: &mut AVec<'a, Node>) -> R<'a, ()> {
+        if self.local_chain(lhs, &[])?.is_none() {
+            return Err(self.err("=", "an assignment to this used as a value is not lowered yet"));
+        }
+        self.expr_statement(e, out)
+    }
+}
+
+/// Each value is worked out from the source by hand: a test that compares
+/// the IR with what is made of it does not see a wrong IR.
+#[cfg(test)]
+mod tests {
+    use super::super::self_read::tests::position;
+
+    const HEAD: &str = "attribute vec4 v; attribute vec4 w;";
+
+    /// `v` is (1, 2, 3, 4) and `w` (5, 6, 7, 8).
+    fn check(decls: &str, body: &str, want: [f32; 4]) {
+        assert_eq!(position(&std::format!("{HEAD} {decls} void main() {{ {body} }}")), want, "{decls} {body}");
+    }
+
+    /// The members' names: letters of a swizzle in and out of its order, and
+    /// none.
+    const NAMES: [[&str; 2]; 5] = [["x", "y"], ["y", "x"], ["a", "b"], ["b", "r"], ["num", "val"]];
+
+    /// Both members of a structure value, whatever they are called.
+    #[test]
+    fn a_member_of_a_structure_value_is_read_by_its_name() {
+        for [p, q] in NAMES {
+            let decls = std::format!(
+                "struct S {{ float {p}; float {q}; }}; S f(float k) {{ return S(k, k + 1.0); }} \
+                 S g(S s) {{ s.{p} = 9.0; return s; }}"
+            );
+            let s = "S s = S(v.x, v.y); S t = S(v.z, v.w);";
+            for (value, want) in [
+                ("S(v.w, w.x)", [4.0, 5.0]),
+                ("f(w.y)", [6.0, 7.0]),
+                ("g(t)", [9.0, 4.0]),
+                ("(s = S(v.w, w.x))", [4.0, 5.0]),
+                ("(s = t)", [3.0, 4.0]),
+                ("(s = f(w.y))", [6.0, 7.0]),
+                ("(s = t = S(w.z, w.w))", [7.0, 8.0]),
+                ("(v.x < v.y ? s : t)", [1.0, 2.0]),
+                ("(v.y < v.x ? s : S(w.x, v.x))", [5.0, 1.0]),
+                ("(s = v.y < v.x ? s : t)", [3.0, 4.0]),
+                ("(v.x, t)", [3.0, 4.0]),
+                ("(s.{p} = 8.0, s)", [8.0, 2.0]),
+            ] {
+                let value = value.replace("{p}", p);
+                check(
+                    &decls,
+                    &std::format!(
+                        "{s} float i = {value}.{p}; float j = {value}.{q}; gl_Position = vec4(i, j, w.x, w.y);"
+                    ),
+                    [want[0], want[1], 5.0, 6.0],
+                );
+            }
+        }
+    }
+
+    /// The variable assigned has the whole value afterwards, and a later
+    /// assignment does not change the value read.
+    #[test]
+    fn an_assignment_read_as_a_value_is_made_whole() {
+        for [p, q] in NAMES {
+            let decls = std::format!("struct S {{ float {p}; float {q}; }};");
+            for (body, want) in [
+                ("float r = (s = S(v.z, v.x)).{q}; gl_Position = vec4(r, s.{p}, s.{q}, w.x);", [1.0, 3.0, 1.0, 5.0]),
+                ("float r = (s = S(s.{q}, s.{p})).{p}; gl_Position = vec4(r, s.{p}, s.{q}, w.x);", [2.0, 2.0, 1.0, 5.0]),
+                (
+                    "float r = (s = S(v.z, v.w)).{p} + (s = S(w.x, w.y)).{q}; gl_Position = vec4(r, s.{p}, s.{q}, w.x);",
+                    [9.0, 5.0, 6.0, 5.0],
+                ),
+                ("S t = s = S(v.z, v.w); s.{p} = 0.0; gl_Position = vec4(t.{p}, t.{q}, s.{p}, s.{q});", [3.0, 4.0, 0.0, 4.0]),
+                ("S e[2]; float r = (e[1] = S(v.z, v.w)).{q}; gl_Position = vec4(r, e[1].{p}, e[1].{q}, w.x);", [4.0, 3.0, 4.0, 5.0]),
+            ] {
+                let body = body.replace("{p}", p).replace("{q}", q);
+                check(&decls, &std::format!("S s = S(v.x, v.y); {body}"), want);
+            }
+        }
+    }
+
+    /// A member of a member, a vector member and a swizzle of it, and an
+    /// element of an array of structures.
+    #[test]
+    fn a_member_of_a_member_of_a_structure_value() {
+        let d = "struct T { float y; vec2 x; }; struct S { float x; T y; }; \
+                 S f(vec4 k) { return S(k.x, T(k.y, k.zw)); }";
+        let put = "gl_Position = vec4(r, w.x, w.y);";
+        check(d, &std::format!("vec2 r = f(v).y.x; {put}"), [3.0, 4.0, 5.0, 6.0]);
+        check(d, &std::format!("vec2 r = f(v).y.x.yx; {put}"), [4.0, 3.0, 5.0, 6.0]);
+        check(d, &std::format!("vec2 r = vec2(f(v).y.y, f(v).x); {put}"), [2.0, 1.0, 5.0, 6.0]);
+        check(d, "S s; vec2 r = (s = f(w)).y.x; gl_Position = vec4(r, s.x, s.y.y);", [7.0, 8.0, 5.0, 6.0]);
+        check(
+            d,
+            "S s = f(v); vec2 r = (s.y = T(w.x, w.zw)).x; gl_Position = vec4(r, s.x, s.y.y);",
+            [7.0, 8.0, 1.0, 5.0],
+        );
+        check(
+            "struct S { float y; float x; };",
+            "S e[2]; e[0] = S(v.x, v.y); e[1] = S(v.z, v.w); \
+             gl_Position = vec4(e[1].x, e[1].y, e[0].x, (v.x, e[1]).x);",
+            [4.0, 3.0, 2.0, 4.0],
+        );
+    }
+}
