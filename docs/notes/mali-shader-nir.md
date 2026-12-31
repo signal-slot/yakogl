@@ -1628,10 +1628,11 @@ section records designs, not results.
   largest phase of the link and the three runs of 7.4. The size of `store::SCRATCH_BYTES`
   was not changed; a new lowering that holds a value per use or per
   inlined call has to give it back at its step as the others do.
-- **A program that fits now.** The programs that stopped at the arena
-  compile byte-equal through the product's scratch. The ones that stop at
-  a sampler in a nested array of structures are not an arena question;
-  once that lowering lands their peak is to be checked again.
+- **A program that fits now.** A sampler in a nested array of structures
+  was a missing lowering, but those programs are large as well: once
+  `uniform_api.random.3` and `.23` were lowered, the arena stopped them.
+  Both fit now; 7.5 gives the rules that hold them in the scratch and the
+  test that pins them.
 
 #### 6.6.7 Constant `all()` and `any()` of a `bvec2`
 
@@ -1963,14 +1964,41 @@ and `from_ir/` and `glsl_const.rs` are in `nir/`.
   allocated, captures only what was made before it, and changes no other
   shader. Work on the shader goes through one of those four, not beside
   them.
-- **A table that grows leaves its old buffer.** While the shader is at the
+- **A table that grows by doubling leaves its old buffer, so the large
+  ones grow in chunks.** A translation grows the shader's tables to their
+  end with other things allocated after them, and a buffer left behind
+  is often not taken again. The def, source, variable, block,
+  control-flow node, constant and const-index tables are therefore
+  `ChunkVec`s (`arena/chunked.rs`; the chunk sizes are
+  `DEF_CHUNK_SHIFT` and its neighbours in `nir/mod.rs`). The first chunk
+  grows as a vector does, so a small shader takes what a vector would;
+  every later chunk is allocated whole and does not move when the table
+  grows. The packer takes each chunk and the directory on its own
+  (`ChunkVec::blocks`, `ChunkVec::relocated`). A run read as a slice (a
+  `load_const`'s values, an intrinsic's slots) lies in one chunk
+  (`ChunkVec::push_run`); an instruction's sources may cross two and are
+  read entry by entry. Rule: no such table is taken as one slice, and
+  only a run made by `push_run` is read as one. `preds` still doubles: a
+  block's predecessors are one range with no bound on its length, which a
+  chunk might not hold.
+- **The next compact takes the holes back.** While the shader is at the
   top of the arena where the last compact packed it
   (`Shader::compact_mark`), the next compact packs from the start of that
-  region and takes the holes back. A packed table keeps a little room
-  (`AVec::block`), so a pass that adds a few instructions grows it in
-  place. In the translation and in the vertex shader's common passes the
-  instruction table is at the arena's far end, where it grows in place
-  (`Shader::instrs_to_far_end`, `instrs_from_far_end`).
+  region. A packed table keeps a little room (`AVec::block`), so a pass
+  that adds a few instructions grows it in place.
+- **The instruction table grows at the far end.** It is read as one
+  slice, so it is not chunked. In the translation and in the vertex
+  shader's common passes it is at the arena's far end
+  (`Shader::instrs_to_far_end`, `instrs_from_far_end`), where it grows
+  without leaving a buffer behind. It grows by a quarter and by `FAR_ROOM`
+  at most (`AVec::far_cap` in `arena.rs`), because a fraction alone puts
+  no bound on the unused room of a large table.
+- **An instruction's entry holds no pass's scratch number.** Only a few
+  passes number instructions (Mesa's `nir_instr::index`), and a field for
+  it would be paid by every instruction of every shader. Such a pass takes
+  an `InstrNumbers` table (`nir/shader/index.rs`) and gives it back at its
+  end. Rule: what one pass alone reads goes into the pass's table, not
+  into `Instr`.
 - **Dead entries.** `nir_instr_remove` leaves an instruction's entry and
   those of its def and sources in the tables, and every later pass sizes
   its work from the tables' lengths. `Shader::sweep` drops them at the end
@@ -2060,23 +2088,51 @@ lies under it counts as much as what it makes.
   which keeps every item small. Lists built by doubling give their slack
   back (`AVec::into_fit`), and a pass over the tree allocates only the lists
   it changes (`Rw`).
-- **The walk reuses its tables.** The table of a function's `const_temp`s is
-  one for all calls (`Tx::init_slots`, `Tx::init_order`).
+- **The walk holds what few values say as lists.** The front end's origin
+  and splat tables have one entry a value, most at the default. Before the
+  walk they become lists by value id (`ir.rs` `Sparse`, `from_ir/mod.rs`
+  `listed`) and the tables go back. Rule: a reader asks
+  `Module::origin_of` and `Module::splat_of`, which answer from either; the
+  `origin` and `splat` fields are empty during the walk when the list was
+  taken.
+- **The walk reuses its tables.** The work tables of a function's
+  initializers are one pair for all calls (`Tx::init_slots`,
+  `Tx::init_order`). The records of a call's `const_temp`s are dropped
+  once its initializers are stored (`from_ir/user_calls.rs`
+  `Tx::drop_consts`), and the next call's take their room. Rule: only the
+  `initializers_of` of the function that made a record reads it.
 - **A call's variables go to SSA when the call is built.** Every call is
   inlined, and its parameters' copies, locals and temporaries would stay
   derefs, loads and stores until the translation ends. So
   `from_ir/user_calls.rs` `Tx::close_piece` has
   `nir/lower_vars_to_ssa.rs` `lower_closed` lower those of each call `main`
-  makes, and what the walk makes next takes their entries. It takes only a
-  variable for which the whole pass makes no phi and no undef; every other
-  one is left to the whole `nir_lower_vars_to_ssa`, which still runs once
-  and leaves the same shader, numbering included. It is never a refusal.
-  Rules: a local that code outside the call's body names must be left
-  (`Pieces::owner` finds them from `LoadLocal` and `StoreLocal`; another
-  way to name a local has to be added there), and an instruction the walk
-  still holds must be protected. If the walk does name a lowered variable
-  again, the stage is translated once more without pieces
-  (`from_ir::reopened`).
+  makes, and what the walk makes next takes their entries. The piece runs
+  from the first store of the call's parameters to the store of
+  `<name>_retval` (of a call without a value, to its last copy back). In
+  the body its variables are all but the locals named outside the call.
+  Around the body stand `main`'s own statements, so there they are only
+  the call's parameters and `return_tmp`, and only those that no value
+  outside the call reads or stores. Of these it takes only a variable for
+  which the whole pass makes no phi and no undef; every other one is left
+  to the whole `nir_lower_vars_to_ssa`, which still runs once and leaves
+  the same shader, numbering included. It is never a refusal. Rules: a
+  local that code outside the call names must be left (`Pieces::owner`
+  finds them from `LoadLocal` and `StoreLocal`; another way to name a
+  local has to be added there), and an instruction the walk still holds
+  must be protected. If the walk does name a lowered variable again, the
+  stage is translated once more without pieces (`from_ir::reopened`).
+- **A lowered variable gives its place to the next one.** A variable of
+  which a piece took every `deref_var` out is named by nothing, but would
+  keep its entry in the variable table to the end of the walk. Its place
+  goes to the next function temporary (`nir/lower_vars_to_ssa.rs`
+  `give_slots`, `Shader::var_create`). A place therefore no longer says
+  when a variable was made: during the translation each has a creation
+  number (`Shader::var_number`), a piece is a range of those numbers, and
+  `Shader::vars_to_creation_order` puts the table in that order at the
+  walk's end. A variable that one of the walk's tables names keeps its
+  place; a local whose variable went is marked (`GAVE`), and naming it
+  again leads to the translation without pieces. Rule: a new walk table
+  that holds a `VarId` is added to what `Tx::give_slots` keeps.
 
 #### Between the link and the runs
 
@@ -2119,7 +2175,7 @@ that they see the same pairs, and the pairs must not depend on the
 register file, since the full file's try reads the rows the split file's
 try made.
 
-#### What holds these rules, and what does not fit
+#### What holds these rules, and what fits
 
 `tests/mali_snir_arena_*.rs` bound what single steps hold.
 `tests/mali_snir_scratch_arena.rs`, `tests/mali_snir_aoa_arena.rs`,
@@ -2127,12 +2183,11 @@ try made.
 programs in the product's scratch. A change that holds more can push a
 program that fits with little to spare out of it.
 
-dEQP-GLES2 `uniform_api.random.3` and `.23` do not fit yet. The step that
-stops them is the translation (`from_ir`'s walk and what it leaves): of the
-vertex shader for `.3`, of the fragment shader for `.23`. The shader's def
-and source tables still grow by doubling there and leave their old buffers
-behind. `uniform_api.random.79` fits. The size of the scratch was not
-changed to fit any of these programs.
+Among the largest committed programs are dEQP-GLES2's
+`uniform_api.random.3`, `.23` and `.79`. `tests/mali_snir_aoa_arena.rs`
+requires that all three fit the product's scratch and compares their words
+with Mesa's, so the scratch stops none of them. The size of the scratch was
+not changed to fit them.
 
 ## 8. The cut into steps
 
