@@ -21,9 +21,9 @@
 //!   glInvalidateFramebuffer leave the texels as they were;
 //! - R8 beside RGBA8, and RGBA8 beside RGBA16F, as two draw buffers, each in
 //!   place;
-//! - a depth or stencil renderbuffer that stores one sample, which the back
-//!   end still keeps a surface for, beside them: draws without colour, with
-//!   one and with two colour targets share it, none refused;
+//! - a depth or stencil renderbuffer that stores one sample beside them
+//!   (tests/gc_owned_rb_ds_one_sample.rs has its own cases): draws without
+//!   colour, with one and with two colour targets share it, none refused;
 //! - a draw without colour into that surface or into an owned depth or
 //!   stencil renderbuffer: SINGLE_BUFFER(2) with SUPER_TILED depth.
 //!
@@ -661,11 +661,10 @@ fn two_multisampled_draw_buffers_are_rendered_in_place() {
     }
 }
 
-/// A depth or stencil renderbuffer of one sample keeps a surface of the back
-/// end's, super-tiled beside an owned target: a draw without colour and one
-/// of two targets lay it out so too, or the next draw could not use it. Each
-/// is drawn under SINGLE_BUFFER(2): under 1 the pixel engine writes depth
-/// row-linear whatever PE_DEPTH_CONFIG says (`owned::window_depth_offset`).
+/// A depth or stencil renderbuffer of one sample is one super-tiled image
+/// beside no, one and two owned targets. Each draw is under
+/// SINGLE_BUFFER(2): under 1 the pixel engine writes depth row-linear
+/// whatever PE_DEPTH_CONFIG says (`owned::window_depth_offset`).
 #[cfg(not(feature = "msaa-fbo"))]
 #[test]
 fn a_one_sample_depth_renderbuffer_serves_every_draw_beside_them() {

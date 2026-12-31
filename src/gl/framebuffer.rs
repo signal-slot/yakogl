@@ -624,13 +624,12 @@ fn rb_depth_question(internalformat: GLenum) -> Option<u8> {
 /// and so does the GC7000 while `vivante::owned` is off. A multisampled
 /// depth or stencil renderbuffer (more than one sample stored) is asked
 /// about at [`ms_depth_scale`] times its size each way: its samples are in
-/// its own storage. A colour renderbuffer that stores one sample
+/// its own storage. A renderbuffer that stores one sample
 /// (`GL_RENDERBUFFER_SAMPLES` 1: every multisampled one where the back end
 /// keeps no samples) is one pixel a texel, asked about as one with samples 0
-/// is. One of more samples ([`rb_ms_colour_owned`]) is asked about at its own
-/// size when its pixels are wider than 32 bits, else not at all. Never asked
-/// either: a depth or stencil renderbuffer that stores one sample and an
-/// EGLImage's storage (`external`).
+/// is. A colour one of more samples ([`rb_ms_colour_owned`]) is asked about
+/// at its own size when its pixels are wider than 32 bits, else not at all.
+/// Never asked either: an EGLImage's storage (`external`).
 /// Asked again whenever needed, as for a texture: the answer reads only
 /// what the storage fixes.
 pub(super) fn rb_owned_layout(rb: &GlRenderbuffer) -> Option<super::hooks::OwnedLayout> {
@@ -661,7 +660,7 @@ fn rb_owned_scale(f: GLenum, samples: u8) -> u32 {
 
 fn rb_owned_layout_of(f: GLenum, w: u32, h: u32, samples: u8, external: bool) -> Option<super::hooks::OwnedLayout> {
     let colour = is_color_format(f);
-    let asked = if colour { samples <= 1 || rb_ms_colour_owned(f) } else { samples != 1 };
+    let asked = !colour || samples <= 1 || rb_ms_colour_owned(f);
     if external || w == 0 || h == 0 || !asked {
         return None;
     }

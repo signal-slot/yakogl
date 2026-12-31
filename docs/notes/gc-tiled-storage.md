@@ -413,9 +413,8 @@ only while the installed `g_backend` table is the GC7000's):
 - a colour renderbuffer that stores one sample a pixel and whose texel is its
   surface's pixel: every multisampled one of a default build, and with
   `msaa-fbo` one of 8 bytes a pixel or more, which the resolve engine cannot
-  average; and a depth or stencil renderbuffer, a 4x one at twice its size
-  each way, but for a multisampled one that stores one sample, whose surface
-  `ds_cache` keeps (`framebuffer::rb_owned_layout`);
+  average; and every depth or stencil renderbuffer, a 4x one at twice its
+  size each way (`framebuffer::rb_owned_layout`);
 - the depth and stencil of a single-sampled window or pbuffer
   (`framebuffer::window_depth_layout`, allocated by `egl::surface_depth`).
 
