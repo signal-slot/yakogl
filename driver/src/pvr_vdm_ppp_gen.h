@@ -126,6 +126,21 @@ enum pvr_ppp_passtype {
    PVR_PPP_PASSTYPE_PUNCH_THROUGH = 2,
 };
 
+
+/* Where a builder below wrote its draw's PDS data segment offset, the one
+ * input that moves with every draw, so that a caller can keep the packed
+ * words and set the next draw's offset itself:
+ *   out[dw] = (out[dw] & ~mask) | (offset & mask)
+ * for an offset without bits outside `mask` (those bits are refused). `mask`
+ * is what csbgen's packer writes for an address of all ones; the field's
+ * position is its shift, so the offset's bits are the word's. Filled only
+ * when the words are written; mask 0 (what the caller sets before the call):
+ * the builder names no place, and the words cannot be kept. */
+struct pvr_offset_word {
+   uint32_t dw;
+   uint32_t mask;
+};
+
 struct pvr_ppp_frag_inputs {
    uint32_t pixel_program_code_offset;
    uint32_t texture_program_code_offset;
@@ -136,6 +151,8 @@ struct pvr_ppp_frag_inputs {
    uint32_t isp_userpass;          /* TA_STATE_ISPCTL.upass; 0 for bring-up */
    uint8_t  passtype;              /* enum pvr_ppp_passtype (ISPA.passtype) */
    uint32_t varying_program_code_offset;
+   /* Out, may be NULL: the word that holds texture_program_data_offset. */
+   struct pvr_offset_word *data_word;
 };
 
 /*
@@ -289,6 +306,8 @@ struct pvr_vdm_vs_state {
     * output size (the bring-up quads, where the two coincide). */
    uint32_t vs_input_size_bytes;
    uint32_t flatshade_control;      /* VDM_STATE0.flatshade_control (0 = VERTEX_0) */
+   /* Out, may be NULL: the word that holds vs_pds_data_offset. */
+   struct pvr_offset_word *data_word;
 };
 
 /* Each emitter writes at `dw` and returns the number of dwords written. */
@@ -301,6 +320,8 @@ struct pvr_vdm_pds_state {
    uint32_t pds_data_size_bytes;
    uint32_t pds_temps;              /* PDS temps the program uses (dwords) */
    uint32_t usc_common_size_bytes;  /* shared registers the DMA fills (bytes) */
+   /* Out, may be NULL: the word that holds pds_data_offset. */
+   struct pvr_offset_word *data_word;
 };
 
 /* Why an emitter refused: the first field whose value does not fit its
