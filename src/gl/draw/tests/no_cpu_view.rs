@@ -65,7 +65,7 @@ fn a_vbo_without_a_cpu_view_is_converted_through_gpu_read() {
     assert_eq!(gl.error(), GL_NO_ERROR);
     assert_eq!(f32s(&one(&gl).attrib_data[1]), [1.0, 0.0, 0.0, 1.0, 0.0, 0.2, 0.0, 1.0]);
     /* a failing read: the draw is refused */
-    gl.fail_gpu_read_in(2);
+    gl.fail_gpu_read_in(1); /* both vertices come with one read */
     // SAFETY: plain GL call.
     unsafe { glDrawArrays(GL_TRIANGLES, 0, 2) };
     assert_eq!(gl.error(), GL_OUT_OF_MEMORY);
