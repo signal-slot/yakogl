@@ -1382,7 +1382,7 @@ fn depth_only_arm(gl: &GlesDraw) -> bool {
 /// Has the draw being recorded no colour surface in any slot and a
 /// super-tiled depth surface, whoever laid that out (an owned depth image in
 /// place, [`OwnedDepth`], or a surface of `ds_cache`)? Its `PE_LOGIC_OP`
-/// SINGLE_BUFFER is then 2, Mesa's value for a framebuffer without a colour
+/// SINGLE_BUFFER is then 2 ([`single_buffer`]), Mesa's value for a framebuffer without a colour
 /// buffer (etnaviv_state.c, "Single buffer setup"): the field is the pixel
 /// engine's one layout switch for both surfaces, and under 1 it writes the
 /// depth row-linear whatever `PE_DEPTH_CONFIG` says
@@ -1452,9 +1452,10 @@ fn tiled_ez(d: &GcDraw) -> Option<EarlyZ> {
 /// The depth surface must be super-tiled as well, as every depth surface
 /// is beside a TILED colour target in Mesa and as a single owned target's
 /// always is (`owned_ds` in [`draw_one`]): an owned depth texture's or
-/// renderbuffer's image in place. An owned MRT draw beside a depth surface of `ds_cache` keeps it
-/// row-linear (`draw_one`), a state Mesa never has and no board has run with
-/// early depth, so that draw stays at "never".
+/// renderbuffer's image in place, or `ds_cache`'s surface of a one-sample
+/// renderbuffer (`ds_beside` there). Beside a surface that could not leave
+/// row-linear, a state Mesa never has and no board has run with early depth,
+/// the draw stays at "never".
 fn owned_mrt_ez(gl: &GlesDraw) -> bool {
     g().depth_layout == Layout::SuperTiled
         && owned_mrt(gl).is_some()
@@ -1587,6 +1588,11 @@ fn fs_discards(fs: &ShcShader) -> bool {
 /// PE_LOGIC_OP's SINGLE_BUFFER field for this draw. 2 for a draw into a
 /// tiled 64-bit shadow (`wide`): Mesa's value for a tiled target of more
 /// than 16 bits a pixel on a SINGLE_BUFFER core (etnaviv_state.c:536-539).
+/// 2 as well with no colour target in any slot and a super-tiled depth surface
+/// ([`depth_only_super`]), as Mesa, whose dummy target is not linear
+/// (etnaviv_state.c:397-407): under 1 the PE writes depth row-linear whatever
+/// PE_DEPTH_CONFIG says (`owned::window_depth_offset`, measured on the
+/// Armadillo-X2), and every reader of the surface takes it as super-tiled.
 /// Else 1, the linear-surface value; with `gc_debug_msaa` bit 4 (a value of 16), a 4x
 /// draw into the supertiled scratch takes the value Mesa's etnaviv gives a
 /// target that is not linear on a SINGLE_BUFFER core: 2, or 3 for a 16-bit
@@ -1596,6 +1602,9 @@ fn fs_discards(fs: &ShcShader) -> bool {
 /// SUPER_TILED colour format, a pair Mesa never emits. Issue #4; opt-in
 /// until the board has run it.
 fn single_buffer(gl: &GlesDraw, wide: bool) -> u32 {
+    if depth_only_super(gl) {
+        return 2;
+    }
     if wide && owned_target(gl) && gles_surf_bytes_per_pixel(gl.target_format) <= 2 {
         3
     } else if wide {
@@ -2902,8 +2911,8 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
      * every depth surface (`ds_cache::select_in`) */
     if g().depth_layout == Layout::SuperTiled {
         debug_assert!(
-            trt.is_some() || depth_only_arm(gl) || gl.depth_owned_gpu != 0 || owned_any(gl) || ms_scale(gl) > 1,
-            "a super-tiled depth surface is for the draws into a shadow, depth-only passes, owned targets, owned depth and 4x draws"
+            trt.is_some() || gl.target_gpu == 0 || gl.depth_owned_gpu != 0 || owned_any(gl) || ms_scale(gl) > 1,
+            "a super-tiled depth surface is for the draws into a shadow, those without a colour target, owned targets, owned depth and 4x draws"
         );
         pe_depth |= GC_PE_DEPTH_SUPER_TILED;
     }
@@ -3209,15 +3218,15 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
     c.state(pe_pipe_depth_addr(1), depth_addr);
 
     c.state(GC_PE_STENCIL_CONFIG_EXT, pe_stencil_ref_back(ref_back));
-    /* SINGLE_BUFFER(1) is what a linear colour surface needs; every surface
-     * YakoGL renders to is linear, except the 4x scratch and a 64-bit
-     * target's tiled shadow ([`single_buffer`]). A draw of several shadows
+    /* SINGLE_BUFFER(1) is what a linear colour surface needs; the 4x
+     * scratch, a tiled shadow, an owned target and a super-tiled depth
+     * surface with no colour target need another ([`single_buffer`]). A draw of several shadows
      * with a 16-bit-or-narrower target among them takes Mesa's 3
      * (`wide_target::single_buffer_of`). */
     let single = match (&wide_n, &bound) {
         (Some(w), Some(_)) => super::wide_target::single_buffer_of(w.list()),
         (None, Some(_)) if owned_n.is_some() => owned_n.map_or(2, |o| o.single),
-        _ => single_buffer(gl, shadow.is_some() || trt.is_some() || depth_only_super(gl)),
+        _ => single_buffer(gl, shadow.is_some() || trt.is_some()),
     };
     let unk24 = if msaa_extras(gl) { pe_logic_op_unk24(5) } else { 0 };
     c.state(
@@ -3616,7 +3625,7 @@ fn pe_key(k: &mut dedup::Key, d: &GcDraw, depth_stride: u32, depth_addr: u32) ->
     k.u32(g().ms_dest_scratch as u32);
     k.u32(depth_stride);
     k.u32(depth_addr);
-    k.u32(single_buffer(gl, trt.is_some() || depth_only_super(gl)));
+    k.u32(single_buffer(gl, trt.is_some()));
     /* an owned 128-bit target is drawn in place, not through a shadow
      * (which `wide_any` keeps out of the cache): its B,A plane's address
      * follows the level's layers, and its clear is two passes, one a plane */
@@ -5324,9 +5333,16 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
      * super-tiled, as Mesa describes every depth surface beside a TILED
      * colour one; with none, the surface is never read or written and
      * stays as it is, as for a tiled mip chain's level draws (mipmap.rs).
-     * A draw of several targets keeps the depth of the shadows' path
-     * ([`owned_mrt`], as `wide_targets`) */
-    let owned_ds = owned_one(gl) && (gl.depth_id != 0 || gl.stencil_id != 0);
+     * A depth or stencil renderbuffer that stores one sample is the one
+     * image a surface of ds_cache's still serves beside owned targets: a
+     * draw of several targets with an owned one, or of no colour target,
+     * lays it out super-tiled too where it can, or the next draw of one
+     * owned target would find it linear with contents and be refused. Not
+     * beside a linear target in a later slot: that draw is under
+     * SINGLE_BUFFER(1), which writes the depth row-linear ([`single_buffer`]) */
+    let has_ds = gl.depth_id != 0 || gl.stencil_id != 0;
+    let owned_ds = owned_one(gl) && has_ds;
+    let ds_beside = owned_ds || has_ds && (gl.target_gpu == 0 && (n == 1 || multi_wide) || owned_any(gl));
     /* an owned depth texture's image is the surface itself, super-tiled
      * ([`owned_depth`]): no surface of ds_cache's is selected for it */
     let in_place = owned_depth(gl);
@@ -5335,9 +5351,9 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         return -crate::util::ENOTSUP; /* `owned_depth` named the shape */
     }
     let ds_layout = if in_place.is_some()
-        || (shadow_want.is_some() || depth_only || owned_ds)
+        || (shadow_want.is_some() || depth_only || ds_beside)
             && super::ds_cache::layout_free(key, Layout::SuperTiled)
-            && (!owned_ds || super::ds_cache::owned_ds_tiled_ok(gl, 1))
+            && (!ds_beside || super::ds_cache::owned_ds_tiled_ok(gl, 1))
     {
         Layout::SuperTiled
     } else {

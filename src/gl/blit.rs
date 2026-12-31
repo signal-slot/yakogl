@@ -254,8 +254,15 @@ fn attachment_image(c: &GlContext, a: &GlAttachment) -> Option<Image> {
                     (GL_RGBA, GL_UNSIGNED_SHORT_5_5_5_1) => Some(GL_RGB5_A1),
                     (GL_RGB, GL_UNSIGNED_SHORT_5_6_5) => Some(GL_RGB565),
                     (GL_RGB, _) => Some(GL_RGB8),
+                    /* R8 and RG8 are held as RGBA8 too */
+                    (GL_RED, _) => Some(GL_R8),
+                    (GL_RG, _) => Some(GL_RG8),
                     _ => None,
                 })
+            })
+            /* and RG16F as RGBA16F */
+            .or_else(|| {
+                c.texture_ref(a.name).filter(|t| t.texfmt == GLES_TEXFMT_RGBA16F && t.format == GL_RG).map(|_| GL_RG16F)
             })
             .unwrap_or(s.internalformat),
         _ => s.internalformat,
