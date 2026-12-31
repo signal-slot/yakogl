@@ -247,6 +247,40 @@ for g in "2026-11-04-pi4-gles3-${A:0:8}-gt" "2026-11-05-pi4-gles3-${B:0:8}-gt"; 
 out=$(python3 -I "$tool" state --log "$t/log" --board pi4 --set gltest --cases)
 case "$out" in *"pi4 gltest: 1 cases"*"Pass	gl_test.5	${B:0:8}"*) ok "state: gl_test.N and gl_test.N.name are one case";; *) bad "gl_test names: $out";; esac
 
+# variant=snir is no current state once a later default slice built with
+# mali-shader-nir has every case of it
+nir="lib=libGLESv2.so.2:0,features=report-es2+mali-shader-nir"
+sv="2026-11-02-pi4-gles3-${A:0:8}-snir" dv="2026-11-03-pi4-gles3-${B:0:8}"
+superseded() {  # superseded <dir> <variant commit> <default commit> <meta.txt line> <default cases>
+  t="$t0/$1"
+  printf 'dEQP-GLES3.a\tFail\t-\t\ndEQP-GLES3.b\tPass\t-\t\n' | mk "$sv" "$2" 2026-11-02 cases "variant=snir"
+  printf '%b' "$5" | mk "$dv" "$3" 2026-11-03 cases
+  echo "$4" > "$t/log/$dv/meta.txt"
+  out=$(python3 -I "$tool" state --log "$t/log" --cases 2>&1); t=$t0
+}
+both='dEQP-GLES3.a\tPass\t-\t\ndEQP-GLES3.b\tPass\t-\t\n'
+shown() {  # shown <what>: the variant stays a state of its own
+  case "$out" in *superseded*) bad "$1: $out";;
+    *"pi4 gles3 variant=snir: 2 cases"*) ok "$1";; *) bad "$1: $out";; esac
+}
+superseded sup "$A" "$B" "$nir" "$both"
+case "$out" in *"variant=snir: "*) bad "state: a covered snir is not current: $out";;
+  *"superseded variant=snir, not a current state: ${A:0:8} in $sv"*) ok "state: a covered snir is not current, a line names it";;
+  *) bad "superseded line: $out";; esac
+case "$out" in *"Fail	dEQP-GLES3.a"*) bad "state: superseded cases are mixed in: $out";; *) ok "state: no case of a superseded snir is listed";; esac
+out=$(python3 -I "$tool" state --log "$t0/sup/log" --variant snir 2>&1)
+shown "state: --variant snir prints a superseded snir"
+superseded nofeat "$A" "$B" "lib=libGLESv2.so.2:0,features=report-es2" "$both"
+shown "state: a default record without the feature leaves snir apart"
+superseded oldw "$A" "$B" "lib=libGLESv2.so.2:0,features=report-es2+mali-old-walks" "$both"
+shown "state: an old-walks default record leaves snir apart"
+superseded miss "$A" "$B" "$nir" 'dEQP-GLES3.a\tPass\t-\t\n'
+shown "state: a default record that misses a case leaves snir apart"
+superseded nores "$A" "$B" "$nir" 'dEQP-GLES3.a\tPass\t-\t\ndEQP-GLES3.b\tNoResult\t-\t\n'
+shown "state: a case the default record has no result for leaves snir apart"
+superseded older "$B" "$A" "$nir" "$both"
+shown "state: a default record older than snir leaves it apart"
+
 # --- families --------------------------------------------------------------
 printf '# rules\nimage\tdEQP-GLES3.*\tImage comparison\nlate\tdEQP-GLES3.a\n' > "$t/rules.txt"
 out=$(python3 -I "$tool" families --log "$t/log" --board pi4 --set gles3 --rules "$t/rules.txt" --cases)

@@ -68,6 +68,19 @@ state     The current result per board, set and variant: every case takes its
           list that no slice names, as `Unnamed	case	-	-`: the cases of
           a row that aborted and wrote no slice, to be rerun. Unresolved
           is another thing: a slice ran the case and did not name it.
+          Without --variant, variant=snir is not printed as a current state
+          when the default record of the same compile path has replaced it:
+          every case of the snir state has a result in the default state of
+          the same board and set, from a slice of that board that is later in
+          the order above than the snir slice giving the case and whose
+          meta.txt says it is a mali-shader-nir build (features= of its lib=
+          line). A line under the default state names the superseded
+          variant, its commit and its slice. Otherwise the variant stays
+          apart: a case the default state lacks, holds as NoResult or
+          Unresolved, or takes from an older slice, from an old-walks build
+          or from one that does not say; or snir slices that do not list
+          every case. Cases of the two are never mixed. --variant snir
+          prints the snir state either way.
 families  The not-pass cases of the current state, grouped by cause family.
           The rules are triage (causes), never counts, in one of two forms:
           - a directory (tools/cts/<board>-<set>-families/): one file per
@@ -132,6 +145,9 @@ STATUSES = ("Pass", "Fail", "NotSupported", "QualityWarning", "CompatibilityWarn
 # a view's word, never a cases.tsv status: the slice ran the case, counted
 # not-pass results of its row without naming them, and does not name this case
 UNRESOLVED = "Unresolved"
+# (variant, meta.txt feature): the variant that a newer default record saying it
+# was built with the feature supersedes in the state view
+SUPERSEDABLE = ("snir", "mali-shader-nir")
 REQUIRED = ("board", "set", "commit", "date", "result")
 OPTIONAL = ("listed", "value", "variant", "replaces", "scope")
 CASES_HEADER = "case\tstatus\tvalue\tdetail"
@@ -1012,6 +1028,50 @@ def read_mustpass(path):
     return {l.strip() for l in open(path, encoding="utf-8") if l.strip() and not l.startswith("#")}
 
 
+def build_features(s):
+    """the words of features= in the lib= line of the slice's meta.txt"""
+    try:
+        with open(os.path.join(s.path, "meta.txt"), encoding="utf-8", errors="replace") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return set()
+    for l in lines:
+        if l.startswith("lib="):
+            for w in l.split(","):
+                if w.startswith("features="):
+                    return set(w[len("features="):].split("+"))
+    return set()
+
+
+def superseded(g, times, mp):
+    """{default group key: (variant group key, [slices giving its cases])} of
+    the SUPERSEDABLE variant groups whose every case a later default slice
+    built with the feature has a result for (the module docstring, state)"""
+    variant, feature = SUPERSEDABLE
+    out = {}
+    for key, ss in g.items():
+        bnames, set_, v, listed = key
+        base = next((k for k in g if k[:3] == (bnames, set_, "")), None)
+        # a group that does not list every case has cases nothing here can name
+        if v != variant or listed != "all" or base is None:
+            continue
+        rank = {s.name: i for i, s in enumerate(ordered(ss + g[base], times))}
+        has = {s.name for s in g[base] if feature in build_features(s)}
+        new = current(g[base], times)
+        old = {c: s for c, (_, _, _, s) in current(ss, times).items() if mp is None or c in mp}
+
+        def covered(case, s):
+            if case not in new:
+                return False
+            st, _, _, d = new[case]
+            return (st not in ("NoResult", UNRESOLVED) and d.name in has and d.board == s.board
+                    and rank[d.name] > rank[s.name])
+
+        if old and all(covered(c, s) for c, s in old.items()):
+            out[base] = (key, sorted(set(old.values()), key=lambda s: rank[s.name]))
+    return out
+
+
 def cmd_state(a):
     slices = load(a.log)
     boards = set(a.board.split(",")) if a.board else None
@@ -1025,7 +1085,9 @@ def cmd_state(a):
     if not g:
         print("no slice with cases matches")
         return 0
-    for key in sorted(g):
+    gone = superseded(g, times, mp) if a.variant is None else {}
+    hidden = {v for v, _ in gone.values()}
+    for key in sorted(k for k in g if k not in hidden):
         bnames, set_, variant, listed = key
         ss = g[key]
         state = current(ss, times)
@@ -1078,6 +1140,10 @@ def cmd_state(a):
                 print("  %s: the cases of rows %s it does not name are Unresolved, not Pass: its results.tsv counts more "
                       "not-pass results in each of them than cases.tsv names (or has no count for the row)."
                       % (s.name, ",".join(map(str, s.unresolved))))
+        if key in gone:
+            vkey, vslices = gone[key]
+            print("  superseded variant=%s, not a current state: %s"
+                  % (vkey[2], ", ".join("%s in %s" % (s.commit[:8], s.name) for s in vslices)))
         if a.cases is not None:
             if want and "Unnamed" in want and mp is not None:
                 # a row that aborted wrote no slice: its cases are in no cases.tsv

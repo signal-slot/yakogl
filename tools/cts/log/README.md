@@ -95,7 +95,10 @@ line:
   `ms` (glmark2: milliseconds a frame).
 - `variant` (optional): a word for a run that is not the default build (a
   knob on, a prediction commit on top of main). The views show a variant
-  apart, never mixed into the default state.
+  apart, never mixed into the default state. `snir` marks the Mali shader NIR
+  path from when it was opt-in; it is now the default build, which writes no
+  variant, so `state` stops showing `snir` as current once the default record
+  covers it ("Reading the results").
 - `replaces` (optional): slice directory names, comma-separated, that this
   slice reruns at the same commit. It orders the slice after them.
 - `scope` (optional): free text, the rows of the tree file the slice ran.
@@ -155,6 +158,17 @@ the case is `gl_test.<N>`); then `slices.py check`. The slice is
   the commits and slices each case came from. With `--mustpass FILE`,
   `--cases Unnamed` lists the cases of the list that no slice names (the
   rows that aborted and wrote no slice), as `Unnamed`, case, `-`, `-`.
+  Without `--variant`, `variant=snir` is not printed as a current state when
+  every case of it has a result in the default state of the same board and
+  set, each from a slice of that board that is later in the order above than
+  the `snir` slice giving the case and whose `meta.txt` says it is a
+  `mali-shader-nir` build (`features=` of its `lib=` line). One line under the
+  default state then names the superseded variant, its commit and its slice.
+  The variant stays apart when the default state lacks a case, holds it as
+  `NoResult` or `Unresolved`, or takes it from an older slice, from an
+  old-walks build or from a slice that does not say, and when the `snir`
+  slices do not list every case. No state mixes cases of the two. `--variant
+  snir` prints the `snir` state either way, and `families` is not affected.
 - `python3 -I tools/cts/slices.py families --board B --set S --rules
   tools/cts/<board>-<set>-families[.txt] [--cases | --tsv]`: the not-pass
   cases of the current state grouped by cause family; `--tsv` prints the
