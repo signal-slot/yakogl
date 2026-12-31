@@ -30,12 +30,6 @@
 # PSCI SYSTEM_RESET, board fatal error). The rule syntax cannot read a status, so a row the
 # runner wrote with another text is unclassified until a rule names its words.
 #
-# ---- causes by case (the refusal is in refusals.tsv or, without one, the console's 'yakogl-refusal:' line) ----
-# CONSOLE_SCRATCH_ARENA: the compile runs out of the 4 MiB scratch arena. The cases are named
-# because a slice without refusals.tsv says only that the compile failed. Another case that runs
-# out stays unclassified until it is added here.
-CONSOLE_SCRATCH_ARENA	dEQP-GLES2.functional.uniform_api.random.23,dEQP-GLES2.functional.uniform_api.random.3,dEQP-GLES2.functional.uniform_api.random.79	the scratch arena ran out|[Cc]ompile failed|[Ff]ailed to compile|compilation failed|could not build program|failed to link|[Ll]ink failed|unable to compile
-#
 # ---- MaliError texts (src/shaderc/online/mali_codegen.rs) ----
 # A shader NIR refusal carries the old path's refusal after its own text, so a rule that reads
 # one old-path text would file it under the wrong cause; every "is not lowered yet" is one family.

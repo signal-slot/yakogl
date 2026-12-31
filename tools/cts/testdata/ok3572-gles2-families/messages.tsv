@@ -31,9 +31,5 @@ dEQP-GLES2.functional.shaders.c	console lost	CONSOLE_LOST
 dEQP-GLES2.functional.shaders.invariance.highp.common_subexpression_2	Detected variance between two invariant values	INVARIANCE_VARIANCE
 # A case name ending _unnamed is one no rule names by case (the *-text-missing families).
 dEQP-GLES2.functional.shaders.indexing.tmp_array.vec2_static_write_dynamic_loop_read_vertex		fail-no-message-no-refusal
-# CONSOLE_SCRATCH_ARENA: the refusal of refusals.tsv, or the named case's compile failure without one.
-dEQP-GLES2.functional.uniform_api.random.3	link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: the scratch arena ran out)	CONSOLE_SCRATCH_ARENA
-dEQP-GLES2.functional.uniform_api.random.23	Compile failed	CONSOLE_SCRATCH_ARENA
-dEQP-GLES2.functional.uniform_api.random.79	Compile failed	CONSOLE_SCRATCH_ARENA
 # A shader NIR refusal with the old path's refusal after it.
 dEQP-GLES2.functional.shaders.d	link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a shape the shader NIR path refuses is not lowered yet (a pass: a shape); the old path's refusal: Valhall: a uniform array is not lowered yet)	MALI_REFUSAL_OTHER
