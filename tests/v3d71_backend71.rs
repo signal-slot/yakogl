@@ -1105,3 +1105,76 @@ fn draw_refusals_are_named() {
     assert_eq!(e.module, "backend71");
     assert!(e.reason.contains("clear draw"), "{e}");
 }
+
+// ---- step 6: the read-back of a draw's data -----------------------------------
+
+#[test]
+fn a_wrong_word_anywhere_in_a_stream_is_reported() {
+    // Stream lengths around the 16-byte blocks a wide compare takes: no
+    // word, shorter than one block, whole blocks, blocks and a tail.
+    const LENS: [[usize; 3]; 4] = [[11, 8, 3], [1, 2, 0], [4, 5, 7], [64, 67, 66]];
+    const GPU: u32 = 0x1000;
+    let t = table();
+    for lens in LENS {
+        let mut next = 0u32;
+        let streams = lens.map(|n| {
+            (0..n)
+                .map(|_| {
+                    next += 1;
+                    0x0102_0304u32.wrapping_mul(next)
+                })
+                .collect::<Vec<u32>>()
+        });
+        let mut programs = record71::DrawDesc::default();
+        programs.fs.prog.threads = 4;
+        programs.vs.prog.threads = 4;
+        programs.cs.prog.threads = 4;
+        programs.vs.min_input_segments = 1;
+        programs.cs.min_input_segments = 1;
+        let plan = backend71::DrawPlan71 { streams, attrs: backend71::LentPlan71::empty().attrs, desc: programs };
+        // the record, then the three streams one after the other
+        let mut at = [0usize; 3];
+        let mut end = 256;
+        for s in 0..3 {
+            at[s] = end;
+            end += 4 * lens[s];
+        }
+        let lo = backend71::DrawLayout71 {
+            record: GPU,
+            fs_uniforms: GPU + at[0] as u32,
+            vs_uniforms: GPU + at[1] as u32,
+            cs_uniforms: GPU + at[2] as u32,
+            attr_records: 0,
+        };
+        let mut desc = plan.desc;
+        desc.fs.prog.uniforms = lo.fs_uniforms;
+        desc.vs.prog.uniforms = lo.vs_uniforms;
+        desc.cs.prog.uniforms = lo.cs_uniforms;
+        let rec = record71::pack_draw(t.rev, &desc).expect("a record");
+        let mut ind = vec![0u8; end];
+        ind[..rec.len()].copy_from_slice(&rec);
+        for s in 0..3 {
+            for (i, w) in plan.streams[s].iter().enumerate() {
+                ind[at[s] + 4 * i..][..4].copy_from_slice(&w.to_le_bytes());
+            }
+        }
+        let check = |ind: &[u8]| backend71::check_draw(&t, 5, &plan, &lo, ind, GPU).map_err(|e| e.to_string());
+        assert_eq!(check(&ind), Ok(()), "{lens:?}");
+        let report = |name: &str| {
+            Err(format!("backend71: draw 5: v3d_job71 wrote a {name} uniform stream other than uniform71's"))
+        };
+        for (s, name) in ["fragment", "vertex", "coordinate"].into_iter().enumerate() {
+            // every byte of every word: the first, the middle ones, the
+            // last and the tail's
+            for off in at[s]..at[s] + 4 * lens[s] {
+                ind[off] ^= 1;
+                assert_eq!(check(&ind), report(name), "{lens:?}: byte {} of stream {s}", off - at[s]);
+                ind[off] ^= 1;
+            }
+        }
+        // the indirect buffer ends inside the last stream that has words
+        let last = (0..3).rev().find(|&s| lens[s] != 0).expect("a stream");
+        let name = ["fragment", "vertex", "coordinate"][last];
+        assert_eq!(check(&ind[..end - 1]), report(name), "{lens:?}: cut short");
+    }
+}
