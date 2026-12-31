@@ -79,10 +79,6 @@ void yd_gc_ahb_reset_release(bool on);
 void yd_gc_flop_reset(bool on);
 void yd_gc_sh_eu_cg_off(bool on);
 
-/* ffi/vivante.rs: the opt-in that sets HI register 0x90 bit 6 in every later
- * yd_gc_hw_init, as ST's galcore 6.4.21 does. */
-void yd_gc_hi_reorder(bool on);
-
 int gc_board_power_on(mm_reg_t regs);
 int gc_board_power_on(mm_reg_t regs)
 {
@@ -161,12 +157,6 @@ int gc_board_power_on(mm_reg_t regs)
 		printk("gc_power: sh-eu-cg-off on\n");
 	} else {
 		printk("gc_power: sh-eu-cg-off off\n");
-	}
-	yd_gc_hi_reorder(IS_ENABLED(CONFIG_YAKOGL_STM32MP2_GC_HI_REORDER));
-	if (IS_ENABLED(CONFIG_YAKOGL_STM32MP2_GC_HI_REORDER)) {
-		printk("gc_power: hi-reorder on\n");
-	} else {
-		printk("gc_power: hi-reorder off\n");
 	}
 	return 0;
 }

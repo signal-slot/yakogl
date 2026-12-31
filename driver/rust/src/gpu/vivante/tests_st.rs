@@ -308,20 +308,10 @@ fn a_submit_outside_the_carveout_is_refused_on_the_st_identity() {
 
 /* ---- the PPU flop reset at every ring init (hw::HwOptions::flop_reset) ---- */
 
-const OFF: hw::HwOptions = hw::HwOptions {
-    ahb_reset_release: false,
-    flop_reset: false,
-    sh_eu_cg_off: false,
-    hi_reorder: false,
-    clock_gate_part: None,
-};
-const ON: hw::HwOptions = hw::HwOptions {
-    ahb_reset_release: false,
-    flop_reset: true,
-    sh_eu_cg_off: false,
-    hi_reorder: false,
-    clock_gate_part: None,
-};
+const OFF: hw::HwOptions =
+    hw::HwOptions { ahb_reset_release: false, flop_reset: false, sh_eu_cg_off: false, clock_gate_part: None };
+const ON: hw::HwOptions =
+    hw::HwOptions { ahb_reset_release: false, flop_reset: true, sh_eu_cg_off: false, clock_gate_part: None };
 
 /// The words of the ring where the job's segment starts (right after the
 /// first idle loop) and where its new idle loop is.
@@ -844,107 +834,4 @@ fn sh_eu_cg_off_option_on_adds_bit_10_on_the_st_identity_only() {
         .cloned()
         .collect();
     assert_eq!(ul_rest, ul_base);
-}
-
-/* ---- HI register 0x90 bit 6 (hw::HwOptions::hi_reorder) ---- */
-
-const HI_REORDER: hw::HwOptions = hw::HwOptions { hi_reorder: true, ..OFF };
-
-/// The register's value before the init: other bits set, bit 6 clear.
-const HI_90: u32 = 0x8000_0a05;
-
-/// [`init_log`] with register 0x90 holding [`HI_90`], and the lines logged.
-fn hi_init_log(st: bool, opts: hw::HwOptions) -> (Vec<Access>, Vec<String>, u32) {
-    let m = Model::new();
-    let e = TestEnv::default();
-    if st {
-        poke_st_identity(&m);
-    } else {
-        super::tests::poke_identity(&m);
-    }
-    m.poke(GC, VIVS_HI_COMPRESSION_FLAGS, HI_90);
-    m.clear_log();
-    hw::init_with(&m, m.base(GC), &e, opts);
-    let log = gc_only(m.accesses());
-    let lines = e.lines.borrow().iter().filter(|l| l.1.starts_with("hw init: HI 0x090")).map(|l| l.1.clone()).collect();
-    let after = m.read32(m.base(GC) + VIVS_HI_COMPRESSION_FLAGS as usize);
-    (log, lines, after)
-}
-
-fn touches_hi_90(a: &Access) -> bool {
-    matches!(a, Access::R(GC, VIVS_HI_COMPRESSION_FLAGS, _) | Access::W(GC, VIVS_HI_COMPRESSION_FLAGS, _))
-}
-
-#[test]
-fn hi_reorder_option_off_neither_reads_nor_writes_the_register() {
-    for st in [true, false] {
-        let (log, lines, after) = hi_init_log(st, OFF);
-        assert!(!log.iter().any(touches_hi_90), "st {st}");
-        assert_eq!(log, init_log(st, hw::HwOptions::default()), "st {st}");
-        assert!(lines.is_empty(), "{lines:?}");
-        assert_eq!(after, HI_90, "st {st}");
-    }
-}
-
-#[test]
-fn hi_reorder_option_on_sets_bit_6_alone_on_the_st_identity() {
-    let (base, _, _) = hi_init_log(true, OFF);
-    let (on, lines, after) = hi_init_log(true, HI_REORDER);
-    assert_eq!(after, HI_90 | 0x40);
-    let hi: Vec<Access> = on.iter().filter(|a| touches_hi_90(a)).cloned().collect();
-    assert_eq!(
-        hi,
-        [
-            Access::R(GC, VIVS_HI_COMPRESSION_FLAGS, HI_90),
-            Access::W(GC, VIVS_HI_COMPRESSION_FLAGS, HI_90 | 0x40),
-            Access::R(GC, VIVS_HI_COMPRESSION_FLAGS, HI_90 | 0x40),
-        ]
-    );
-    assert_eq!(lines, ["hw init: HI 0x090 0x80000a05 -> 0x80000a45 (hi-reorder opt-in)"]);
-    // Without the identity's two reads and the register's three accesses, the
-    // sequence is the default's.
-    let rest: Vec<Access> = on
-        .iter()
-        .filter(|a| !touches_hi_90(a) && !matches!(a, Access::R(GC, VIVS_HI_CHIP_MODEL | VIVS_HI_CHIP_REV, _)))
-        .cloned()
-        .collect();
-    assert_eq!(rest, base);
-    // galcore's place for it: after the pulse eater, before INTR_ENBL.
-    let at = |f: &dyn Fn(&Access) -> bool| on.iter().position(f).unwrap();
-    let first = at(&touches_hi_90);
-    assert!(at(&|a| matches!(a, Access::W(GC, VIVS_PM_PULSE_EATER, _))) < first);
-    assert!(first < at(&|a| matches!(a, Access::W(GC, VIVS_HI_INTR_ENBL, _))));
-}
-
-#[test]
-fn hi_reorder_option_on_does_not_touch_the_register_on_the_nxp_identity() {
-    let (base, _, _) = hi_init_log(false, OFF);
-    let (on, lines, after) = hi_init_log(false, HI_REORDER);
-    assert!(!on.iter().any(touches_hi_90));
-    assert!(lines.is_empty(), "{lines:?}");
-    assert_eq!(after, HI_90);
-    // the identity's reads and nothing else
-    let rest: Vec<Access> =
-        on.iter().filter(|a| !matches!(a, Access::R(GC, VIVS_HI_CHIP_MODEL | VIVS_HI_CHIP_REV, _))).cloned().collect();
-    assert_eq!(rest, base);
-}
-
-/// A recovery and a power cycle repeat reset and init: the bit is set again
-/// each time.
-#[test]
-fn hi_reorder_is_repeated_by_every_reset_and_init() {
-    let m = Model::new();
-    let e = TestEnv::default();
-    poke_st_identity(&m);
-    let regs = m.base(GC);
-    let id = Box::new(hw::identify(&m, regs, &e).unwrap());
-    for _ in 0..2 {
-        // what a reset leaves in the register on the model
-        m.poke(GC, VIVS_HI_COMPRESSION_FLAGS, 0);
-        m.clear_log();
-        hw::reset_with(&m, regs, &e, &id, HI_REORDER).unwrap();
-        assert!(!gc_only(m.accesses()).iter().any(touches_hi_90), "the reset itself leaves it alone");
-        hw::init_with(&m, regs, &e, HI_REORDER);
-        assert!(gc_only(m.accesses()).contains(&Access::W(GC, VIVS_HI_COMPRESSION_FLAGS, 0x40)));
-    }
 }
