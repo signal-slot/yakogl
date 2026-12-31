@@ -437,6 +437,14 @@ pub(super) fn grafts<'a>(
         if nodes[ps + 1..pr].contains(&Step::Edge) {
             continue;
         }
+        /* an `if` or a `?:` of constants, whose branch the IR has still
+         * when the products are flattened: a product of the right-hand side,
+         * or one that reads the local, stays outside */
+        if nodes[ps + 1..pr].contains(&Step::Folded)
+            && (read_by_product(m, uses, chain, r) || tree[..n].iter().any(|&v| holds_product(m, &locals, chain, v)))
+        {
+            continue;
+        }
         /* a built-in whose value the right-hand side reads in a later block
          * (`refract(i, n, e) * k`): the call is no part of the tree, which
          * reads its `<name>_retval` ([`Chain::Kept`]) */
@@ -854,6 +862,34 @@ fn rhs_reads_local(
         }
     }
     false
+}
+
+/// The value `v` is a matrix product, or the temporary of a `v * m` that
+/// each column's dot product is stored to (lower.rs `vec_times_mat`).
+fn holds_product(m: &Module<'_>, locals: &Locals<'_>, chain: &[Chain], v: ValueId) -> bool {
+    let dot = |s: usize| match m.instrs[s] {
+        Op::StoreLocal { src, .. } => {
+            matches!(m.def(src.val), Some(Op::Alu(AluOp::Fdot2 | AluOp::Fdot3 | AluOp::Fdot4, _)))
+                && matches!(m.origin_of(src.val), None | Some(Origin::Plain))
+        }
+        _ => false,
+    };
+    match m.def(v) {
+        Some(Op::LoadLocal { local, index: None, .. }) if m.locals[local.0 as usize].name.is_empty() => {
+            locals.stores(local.0).any(dot)
+        }
+        _ => matches!(chain[v.0 as usize], Chain::Root(_)),
+    }
+}
+
+/// The read `r` of a local is a matrix product's vector: the one of a
+/// `m * v`, or the one each column's dot product of a `v * m` reads.
+fn read_by_product(m: &Module<'_>, uses: &[u16], chain: &[Chain], r: usize) -> bool {
+    uses[r] > 1
+        || (r + 1..chain.len()).any(|k| {
+            matches!(chain[k], Chain::Root(_))
+                && matches!(m.def(ValueId(k as u32)), Some(&Op::Alu(_, [_, v, _])) if v.val.0 as usize == r)
+        })
 }
 
 /// The index of the read `v` of a uniform array's element (`u[i]`), when it

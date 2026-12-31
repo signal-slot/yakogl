@@ -89,3 +89,10 @@ fn an_index_goes_with_the_right_hand_side_it_is_in() {
 fn an_index_stays_with_a_built_in_ahead_of_a_choice() {
     crate::compare_order::programs_are_mesa_s("graft_kept");
 }
+
+/// `t = m * v; .. (0.5 > 0.25 ? t : v) * k`: a product's local is not
+/// grafted into the branch of a constant condition.
+#[test]
+fn a_product_s_local_stays_outside_a_constant_choice() {
+    crate::compare_order::programs_are_mesa_s("constant_choice");
+}
