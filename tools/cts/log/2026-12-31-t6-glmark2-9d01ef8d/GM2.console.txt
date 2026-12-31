@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# GM2: glmark2, boot 2: the text decoded from the result region (the kept lines only)
+t6: console paced: 5000 bytes/s, paid after each line (at most 512 bytes)
+T6:B console up (uart2 through the ns16550 driver)
+t6: GICv3 CPU interface: ICC_CTLR_EL1 0x8402 had EOImode 1 (the kernel before us), now 0
+t6: GICv3 CPU interface: ICC_AP1R0_EL1 0x00000000 ICC_BPR1_EL1 0x3 as found, 1 ICC_AP1Rn_EL1 and ICC_BPR1_EL1 now 0
+t6: GIC active state: GICD_TYPER 0x007b040f GICR_TYPER 0x0000000000000021 GICR_ISACTIVER0 0x00000000 as found, 0 INTID(s) active (none), 16 word(s) written ICACTIVER, 0 still active
+t6: WDT0 armed: CR 0x00000009 -> 0x00000009 (was running), TORR 0x0000000e -> 0x0000000d, CCVR 0x1ffffff5, PARAM_1 0x10000ac0, version 0x3131302a, flags 0x1: period 22369 ms (TOP 13), fed until 900 s of uptime, alive window 20 s
+T6:C WDT0 armed, period 22369 ms
+board: watchdog armed
+t6: vbus5v0_usb rc 0, GPIO4_B0 level 1
+t6: vbus5v0_usb words: 0xfd5f8088 0x00000000 -> 0x00000000 0xfd5fc144 0x0000173c -> 0x0000173c 0xfec50000 0x00004934 -> 0x00004934 0xfec50008 0x000049f4 -> 0x000049f4
+t6: HDMI0 pins rc 0
+t6: HDMI0 pins words: 0xfd5f8090 0x00000055 -> 0x00000055 0xfd5fc148 0x00001550 -> 0x00001550 0xfd5f8024 0x00000550 -> 0x00000550 0xfd5f9110 0x0000c155 -> 0x0000c155
+t6: HDMI0 pins words: 0xfd5f808c 0x00005000 -> 0x00005000 0xfd5fc144 0x0000173c -> 0x0000173c 0xfd5fc08c 0x00005666 -> 0x00005666 0xfd5fc244 0x00000080 -> 0x00000080
+t6: HDMI0 pins words: 0xfd5fc090 0x00000061 -> 0x00000061 0xfd5fc248 0x00000001 -> 0x00000001
+t6: result region 0xe0000@0x118000 armed (nonce 0x29e1c5ff): result lines kept across the reset from 0x118100
+*** Booting Zephyr OS build af17c0c8aa2a ***
+t6: CSF firmware 282624 bytes embedded, built from a file with sha256 a27847ea11f8efb3136340c3ba8aab413ae25145eeb4a7f64ff5edd829a2405b (mkmalifw.sh's digest, not computed at run time)
+glmark2: upstream 22c527cb0556f3a1ac4445aaa52cc532760928d5 (2023.01), size 800x600, args "-b build:use-vbo=false -b buffer:update-method=map:interleave=false:update-dispersion=0.9:update-fraction=0.5:columns=200 -b ideas -b terrain -b shadow -b refract"
+glmark2: window 800x600, stride 3200, 4 bytes a pixel
+E: invalid file name!!
+osal(mali): ready: gpu_id 0xa8670005, heap ctx 0x800000015000, 5 of 5 chunk(s) of 0x200000, carve-out 98304 KiB at 0x4000000000 (1876 KiB of it the board window), csg ack 48 us
+E: ELR_ELn: 0x00000000e543d484
+E: ESR_ELn: 0x0000000086000006
+E:   EC:  0x21 (Instruction Abort taken without a change in Exception level.)
+E:   IL:  0x1
+E:   ISS: 0x6
+E: FAR_ELn: 0x00000000e543d484
+E: PTE walk for 0xe543d484 (TTBR0=0x0000000011301000):
+E:   L1[003] @ 0x11301018 = 0x0000000011306003
+E:   L2[298] @ 0x11306950 = 0x0000000000000000
+E: TPIDRRO: 0x01000000118e5188
+E: x0:  0x0000000000000320  x1:  0x0000000000000258
+E: x2:  0x0000000000000002  x3:  0x00000000193015d0
+E: x4:  0x000000001110da00  x5:  0x00000000112f0190
+E: x6:  0x0000000000000000  x7:  0x0000000000000000
+E: x8:  0x00000000e543d484  x9:  0x0000000010024f70
+E: x10: 0x0000000000000002  x11: 0x00000000000000ff
+E: x12: 0x0000000000000000  x13: 0x0000000000000000
+E: x14: 0x0000000000000000  x15: 0x0000000000000000
+E: x16: 0x000000001110eb08  x17: 0x3034783020202030
+E: x18: 0x0000000000000000  lr:  0x000000001012a220
+E: >>> ZEPHYR FATAL ERROR 0: CPU exception on CPU 0
+E: Current thread: 0x1136f8c0 (unknown)
+board: fatal error 0: halted, WDT0 resets the SoC within 22369 ms
+board: no record screen: nothing is shown (rc 0)
