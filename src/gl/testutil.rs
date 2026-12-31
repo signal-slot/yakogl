@@ -689,7 +689,8 @@ impl Mock {
                 crate::backend::GLES_ATTRIBF_SHORT
                 | crate::backend::GLES_ATTRIBF_USHORT
                 | crate::backend::GLES_ATTRIBF_ISHORT
-                | crate::backend::GLES_ATTRIBF_IUSHORT => 2,
+                | crate::backend::GLES_ATTRIBF_IUSHORT
+                | crate::backend::GLES_ATTRIBF_HALF => 2,
                 _ => 4,
             };
             let last = a.components as usize * tsz;
@@ -1535,11 +1536,12 @@ static MOCK_BACKEND: YakoglBackend = YakoglBackend {
 };
 
 /// [`MOCK_BACKEND`] with the capabilities of the GC7000: a vertex fetch that
-/// reads every source format and fills the components a narrower array
+/// reads every source format but half floats and fills the components a narrower array
 /// lacks, an RGBA8888 target stored B,G,R,A, and a mip chain at one row
 /// pitch with every level on a 64-byte boundary.
 static MOCK_BACKEND_GC7000: YakoglBackend = YakoglBackend {
-    native_attrib_formats: ((1u32 << crate::backend::GLES_ATTRIBF_COUNT) - 1)
+    native_attrib_formats: (((1u32 << crate::backend::GLES_ATTRIBF_COUNT) - 1)
+        & !crate::backend::gles_attribf_bit(crate::backend::GLES_ATTRIBF_HALF))
         | crate::backend::gles_attribf_bit(crate::backend::GLES_ATTRIBF_NARROW),
     rt_rgba8888_is_bgra: true,
     mip_level_align: 64,

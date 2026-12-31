@@ -94,6 +94,7 @@ fn build(flip_y: bool, front_cw: bool, cull: Cull, primitive: Topology) -> u32 {
             offset: 0,
             stride: 8,
             components: 2,
+            component: Default::default(),
             instance_divisor: 0,
         }];
         let input = FrameInput {

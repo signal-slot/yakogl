@@ -120,6 +120,7 @@ fn try_build(counter: Option<u64>) -> Result<Vec<u64>, FrameError> {
             offset: 0,
             stride: 40,
             components: 4,
+            component: Default::default(),
             instance_divisor: 0,
         }];
         let draw = DrawCall {

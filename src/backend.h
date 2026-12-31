@@ -36,7 +36,9 @@ enum gles_attrib_format { GLES_ATTRIBF_FLOAT32 = 0, GLES_ATTRIBF_BYTE, GLES_ATTR
 			 GLES_ATTRIBF_SHORT, GLES_ATTRIBF_USHORT, GLES_ATTRIBF_FIXED,
 			 /* glVertexAttribIPointer 8/16-bit integers: read as int/uint */
 			 GLES_ATTRIBF_IBYTE, GLES_ATTRIBF_IUBYTE, GLES_ATTRIBF_ISHORT,
-			 GLES_ATTRIBF_IUSHORT, GLES_ATTRIBF_COUNT,
+			 GLES_ATTRIBF_IUSHORT,
+			 /* GL_HALF_FLOAT */
+			 GLES_ATTRIBF_HALF, GLES_ATTRIBF_COUNT,
 			 /* not a source format: `components` dwords of each element
 			  * moved as they lie, the vertex shader decodes them (the
 			  * program's variant for its vertex-input key, shc_backend
@@ -54,7 +56,12 @@ enum gles_attrib_format { GLES_ATTRIBF_FLOAT32 = 0, GLES_ATTRIBF_BYTE, GLES_ATTR
 			  * in cached heap memory; buffer_gpu / index_buf_gpu of
 			  * staged data are then 0
 			  * (core/backend.rs GLES_ATTRIBF_STAGED_ON_HEAP) */
-			 GLES_ATTRIBF_STAGED_ON_HEAP = 18 };
+			 GLES_ATTRIBF_STAGED_ON_HEAP = 18,
+			 /* not a source format: the fetch reads only arrays whose
+			  * components lie at multiples of their size; the GL core
+			  * converts the others (core/backend.rs
+			  * GLES_ATTRIBF_ALIGNED) */
+			 GLES_ATTRIBF_ALIGNED = 19 };
 #define GLES_ATTRIBF_BIT(f) (1u << (unsigned)(f))
 /* Stencil operations, in the ISPB encoding order (= Vulkan's). */
 enum gles_stencil_op { GLES_SOP_KEEP=0, GLES_SOP_ZERO, GLES_SOP_REPLACE, GLES_SOP_INCR_SAT,

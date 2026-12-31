@@ -175,6 +175,7 @@ fn build_textures(textures: &[SampledTexture], vs_textures: &[SampledTexture], f
             offset: 0,
             stride: 16,
             components: 4,
+            component: Default::default(),
             instance_divisor: 0,
         }];
         let draw = DrawCall {
@@ -392,6 +393,7 @@ fn a_texture_and_its_shader_must_agree() {
         offset: 0,
         stride: 16,
         components: 4,
+        component: Default::default(),
         instance_divisor: 0,
     }];
     let ctx = Context {
@@ -1127,6 +1129,7 @@ fn a_vertex_texture_and_its_shader_must_agree() {
         offset: 0,
         stride: 16,
         components: 4,
+        component: Default::default(),
         instance_divisor: 0,
     }];
     let ctx = Context {

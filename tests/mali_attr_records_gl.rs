@@ -17,7 +17,7 @@
 //!   two components, which the back end builds as the same RGBA32F element;
 //! - the refusals the records keep (`NOT_BUILT_ATTRIBUTE`,
 //!   `INVALID_ATTRIBUTE_RECORDS`, `NOT_BUILT_ATTRIBUTES`) are not reachable
-//!   through GL (the core converts every array to float32 and has 16
+//!   through GL (the core converts what the back end does not name and has 16
 //!   locations), so their texts are pinned.
 //!
 //! The expected words are v10.xml's (Mesa 26.2.1 src/panfrost/genxml/v10.xml:
@@ -286,10 +286,6 @@ fn vertex_stage(label: &str) -> (Vec<[u32; 8]>, Vec<[u32; 8]>) {
 const ATTR_RGBA32F_1D: u32 = 5 | 1 << 4 | 1 << 8 | ((0xbf << 12) << 10);
 /// RG32F 0xaf with component order RGB1 0x10.
 const ATTR_RG32F_1D: u32 = 5 | 1 << 4 | 1 << 8 | ((0xaf << 12 | 0x10) << 10);
-/// R32F 0xa7 and RGB32F 0xb7, the same component order: Mesa's R001 is
-/// RGB1 from v7 on (pan_format.h:305-307).
-const ATTR_R32F_1D: u32 = 5 | 1 << 4 | 1 << 8 | ((0xa7 << 12 | 0x10) << 10);
-const ATTR_RGB32F_1D: u32 = 5 | 1 << 4 | 1 << 8 | ((0xb7 << 12 | 0x10) << 10);
 /// Descriptor Type Buffer 9, Buffer Type Simple 1.
 const BUFFER_SIMPLE: u32 = 9 | 1 << 4;
 
@@ -560,11 +556,12 @@ unsafe extern "C" fn watched(d: *const backend::GlesDraw) -> i32 {
 /// A float array of one, two or three components in a buffer object, under a
 /// vec4, is read where it lies: nothing of it is converted and no index is
 /// read, and the Attribute has the array's own format in the component order
-/// RGB1, whose missing components are GL's (0, 0, 1). A byte array of the
-/// same widths is converted, as [`a_byte_array_reaches_the_back_end_as_float32`]
-/// has it, with GL's fill.
+/// RGB1, whose missing components are GL's (0, 0, 1). So is an array of every
+/// other type a pixel format names, the formats those of Mesa's records
+/// (26.2.1 run as a G610 for each type and count). Shorts at an odd offset
+/// are converted.
 #[test]
-fn a_float_array_narrower_than_its_vec4_is_fetched_where_it_lies() {
+fn an_array_is_fetched_where_it_lies_in_its_own_format() {
     let _g = context();
     let p = link("narrow", VS4, &[("a_pos", 0), ("a_uv", 1), ("a_extra", 2)]);
     static DATA: [f32; 16] = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0];
@@ -588,8 +585,8 @@ fn a_float_array_narrower_than_its_vec4_is_fetched_where_it_lies() {
             glVertexAttribPointer(l, 4, GL_FLOAT, 0, 0, core::ptr::null());
             glEnableVertexAttribArray(l);
         }
-        let mut draw = |n: GLint, ty: GLenum| {
-            glVertexAttribPointer(1, n, ty, 0, 20, 4 as *const c_void);
+        let mut draw = |n: GLint, ty: GLenum, normalized: u8, offset: usize| {
+            glVertexAttribPointer(1, n, ty, normalized, 20, offset as *const c_void);
             tables(true);
             COPIES.lock().unwrap().clear();
             for _ in 0..2 {
@@ -600,21 +597,38 @@ fn a_float_array_narrower_than_its_vec4_is_fetched_where_it_lies() {
             let copies = core::mem::take(&mut *COPIES.lock().unwrap());
             (copies, tables(false).last().map(|t| (words(t[ENTRY_ATTRIBUTE])[1], words(t[ENTRY_BUFFER])[1])))
         };
-        let formats = [ATTR_R32F_1D, ATTR_RG32F_1D, ATTR_RGB32F_1D, ATTR_RGBA32F_1D];
-        for (n, format) in (1..).zip(formats) {
-            let (copies, words) = draw(n, GL_FLOAT);
-            assert_eq!(copies, [(false, false); 2], "{n} floats: nothing converted, no index read");
-            let mut attribute = attr_words(format, 1, 20);
-            attribute[2] = 4;
-            assert_eq!(words, Some((attribute, buffer_words(64, array))), "{n} floats");
+        /* the pixel format of one component, and what each more adds */
+        for (ty, normalized, one, step) in [
+            (GL_FLOAT, 0, 0xa7, 8),
+            (GL_HALF_FLOAT, 0, 0xc7, 8),
+            (GL_FIXED, 0, 0x51, 1),
+            (GL_BYTE, 0, 0xc3, 8),
+            (GL_BYTE, 1, 0x63, 8),
+            (GL_UNSIGNED_BYTE, 0, 0x83, 8),
+            (GL_UNSIGNED_BYTE, 1, 0xa3, 8),
+            (GL_SHORT, 0, 0xc4, 8),
+            (GL_SHORT, 1, 0x64, 8),
+            (GL_UNSIGNED_SHORT, 0, 0x84, 8),
+            (GL_UNSIGNED_SHORT, 1, 0xa4, 8),
+        ] {
+            for n in 1..=4 {
+                let what = format!("{n} of type {ty:#x}, normalized {normalized}");
+                let (copies, words) = draw(n, ty, normalized, 4);
+                assert_eq!(copies, [(false, false); 2], "{what}: nothing converted, no index read");
+                let order = if n < 4 { 0x10 } else { 0 };
+                let format = (one + step * (n as u32 - 1)) << 12 | order;
+                let mut attribute = attr_words(5 | 1 << 4 | 1 << 8 | format << 10, 1, 20);
+                attribute[2] = 4;
+                assert_eq!(words, Some((attribute, buffer_words(64, array))), "{what}");
+            }
         }
         for n in 1..=3 {
-            let (copies, words) = draw(n, GL_UNSIGNED_BYTE);
-            assert_eq!(copies, [(true, true); 2], "{n} bytes: converted");
+            let (copies, words) = draw(n, GL_SHORT, 0, 1);
+            assert_eq!(copies, [(true, true); 2], "{n} shorts at an odd offset: converted");
             let (attribute, buffer) = words.unwrap();
-            assert_eq!(attribute, attr_words(ATTR_RGBA32F_1D, 1, 16), "{n} bytes");
+            assert_eq!(attribute, attr_words(ATTR_RGBA32F_1D, 1, 16), "{n} shorts");
             for row in floats(&contents(&buffer)).chunks(4) {
-                assert_eq!(row[n as usize..], [0.0, 0.0, 0.0, 1.0][n as usize..], "{n} bytes");
+                assert_eq!(row[n as usize..], [0.0, 0.0, 0.0, 1.0][n as usize..], "{n} shorts");
             }
         }
         backend::g_backend = own;
@@ -624,12 +638,10 @@ fn a_float_array_narrower_than_its_vec4_is_fetched_where_it_lies() {
     }
 }
 
-/// A byte array is converted to float32 by the core (the back end reports no
-/// native attribute format), so the draw is built with the float32 words of
-/// the converted data: the back end's `NOT_BUILT_ATTRIBUTE` is not reached
-/// through GL.
+/// A byte array in client memory is converted to float32 by the core, so the
+/// draw is built with the float32 words of the converted data.
 #[test]
-fn a_byte_array_reaches_the_back_end_as_float32() {
+fn a_client_byte_array_reaches_the_back_end_as_float32() {
     let _g = context();
     let p = link("bytes", VS, &[("a_pos", 0), ("a_uv", 1), ("a_extra", 2)]);
     let bytes = Array { loc: 2, size: 4, ty: GL_UNSIGNED_BYTE, stride: 0, data: BYTES.as_ptr().cast() };
@@ -674,7 +686,7 @@ fn a_mat2_attribute_builds_a_record_per_column() {
 fn the_attribute_refusal_texts_are_kept() {
     assert_eq!(
         NOT_BUILT_ATTRIBUTE,
-        "mali: a vertex attribute other than float32 data (staged by the GL core, or in a buffer object) is not built yet"
+        "mali: a vertex attribute of a type without a pixel format here, or with no data, is not built yet"
     );
     assert_eq!(
         yakogl::mali::backend::INVALID_ATTRIBUTE_RECORDS,

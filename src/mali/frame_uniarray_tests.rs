@@ -126,6 +126,7 @@ fn block_of(stage: ShaderStage, ubo: &[UboRow], uniforms: &[u32]) -> Result<Vec<
             offset: 0,
             stride: 32,
             components: 4,
+            component: Default::default(),
             instance_divisor: 0,
         }];
         let none: &[u32] = &[];

@@ -159,6 +159,7 @@ fn try_build(ubo: &'static [UboRow], fs_uniforms: &[u32]) -> Result<Built, Frame
             offset: 0,
             stride: 32,
             components: 4,
+            component: Default::default(),
             instance_divisor: 0,
         }];
         let draw = DrawCall {

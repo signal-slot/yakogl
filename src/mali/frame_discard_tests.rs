@@ -125,6 +125,7 @@ fn build(s: State) -> (Vec<u8>, BTreeMap<u32, u32>) {
             offset: 0,
             stride: 24,
             components: 4,
+            component: Default::default(),
             instance_divisor: 0,
         }];
         let draw = DrawCall {

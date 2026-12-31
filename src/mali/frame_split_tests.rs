@@ -188,6 +188,7 @@ fn build_on(pool: u64, kick: Kick, budget: TileBudget) -> Built {
             offset: 0,
             stride: 16,
             components: 4,
+            component: Default::default(),
             instance_divisor: 0,
         }];
         let draw = DrawCall {

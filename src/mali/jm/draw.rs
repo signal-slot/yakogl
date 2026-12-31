@@ -25,8 +25,8 @@
 use super::super::arena::{Arena, Block, Pool};
 use super::super::blend;
 use super::super::draw::{
-    draw_box, push_word, sysval, ubo_block_bytes, Cull, DrawCall, PushWord, StencilFace, Sysval, TargetFormat,
-    Topology, VertexAttribute,
+    draw_box, push_word, sysval, ubo_block_bytes, ComponentType, Cull, DrawCall, PushWord, StencilFace, Sysval,
+    TargetFormat, Topology, VertexAttribute,
 };
 use super::super::frame::{npot_divisor, FrameError, FIXED_POINT_SIZE};
 use super::super::genxml::v7::{
@@ -763,24 +763,16 @@ fn attribute_tables(
          * R32F, RG32F, RGB32F, RGBA32F; the component order RGB1 below four),
          * or of 32-bit integers for an int or uint input, whose load
          * converts nothing (:435-443, :537-547: the same orders), which the
-         * GL core widened glVertexAttribIPointer's array to */
+         * GL core widened glVertexAttribIPointer's array to; or the format
+         * of the array's own narrower type */
         let order = if a.components < 4 { RgbComponentOrder::RGB1 } else { RgbComponentOrder::RGBA };
         let base = vs.attribute_types.get(i).copied().unwrap_or(AttributeBase::Float);
-        let f = match (base, a.components) {
-            (AttributeBase::Float, 1) => Format::R32F,
-            (AttributeBase::Float, 2) => Format::RG32F,
-            (AttributeBase::Float, 3) => Format::RGB32F,
-            (AttributeBase::Float, _) => Format::RGBA32F,
-            (AttributeBase::Int, 1) => Format::R32I,
-            (AttributeBase::Int, 2) => Format::RG32I,
-            (AttributeBase::Int, 3) => Format::RGB32I,
-            (AttributeBase::Int, _) => Format::RGBA32I,
-            (AttributeBase::Uint, 1) => Format::R32UI,
-            (AttributeBase::Uint, 2) => Format::RG32UI,
-            (AttributeBase::Uint, 3) => Format::RGB32UI,
-            (AttributeBase::Uint, _) => Format::RGBA32UI,
+        let f = match (a.component, base) {
+            (ComponentType::Word32, AttributeBase::Int) => Format::R32I.0 + 8 * (a.components - 1),
+            (ComponentType::Word32, AttributeBase::Uint) => Format::R32UI.0 + 8 * (a.components - 1),
+            (c, _) => c.format(a.components),
         };
-        let rec = Attribute { buffer_index, offset_enable: true, format: f.0 << 12 | order.0, offset };
+        let rec = Attribute { buffer_index, offset_enable: true, format: f << 12 | order.0, offset };
         if let Some(at) = attributes {
             desc.put(at, i * Attribute::LENGTH, &rec.pack()?)?;
         }

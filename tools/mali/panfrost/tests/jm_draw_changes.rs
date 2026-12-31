@@ -558,7 +558,7 @@ fn a_change_between_two_draws_reaches_the_gpu() {
         assert!(s[values].starts_with(&hex(105.0)), "{}", s[values]);
         check("an array's stride", &["vs attribute 1 stride", values], |k| array(4, [32, 48][k], 16), triangle);
         /* the fetch fills the two components it lacks
-         * (an_array_narrower_than_its_input_is_fetched_where_it_lies) */
+         * (an_array_is_fetched_where_it_lies_in_its_own_format) */
         let record = ["vs attribute 1 format", "vs attribute 1 order"];
         let s = check("an array's size", &record, |k| array([4, 2][k], 32, 16), triangle);
         assert_eq!(s[record[0]], format!("{:?}", Format::RG32F));
@@ -1304,12 +1304,16 @@ struct Handed {
 }
 
 static HANDED: Mutex<Vec<Handed>> = Mutex::new(Vec::new());
+/// The arrays the draws had converted, of every attribute.
+static CONVERTED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 /// The installed back end's own `draw`.
 static DRAW: Mutex<Option<unsafe extern "C" fn(*const yakogl::backend::GlesDraw) -> i32>> = Mutex::new(None);
 
 unsafe extern "C" fn handed(d: *const yakogl::backend::GlesDraw) -> i32 {
     let draw = &*d;
-    let a = draw.attribs[..usize::from(draw.num_attribs)].iter().find(|a| a.vi_reg == 1).expect("attribute 1");
+    let all = &draw.attribs[..usize::from(draw.num_attribs)];
+    CONVERTED.fetch_add(all.iter().filter(|a| !a.cpu.is_null()).count(), std::sync::atomic::Ordering::Relaxed);
+    let a = all.iter().find(|a| a.vi_reg == 1).expect("attribute 1");
     HANDED.lock().unwrap().push(Handed {
         converted: !a.cpu.is_null(),
         indices_copied: !draw.index_cpu.is_null(),
@@ -1351,104 +1355,185 @@ fn address(b: u32) -> u64 {
     yakogl::gl::buffer_table::live(group, b).expect("a buffer").mem.gpu
 }
 
-/// A float array of one, two or three components under a `vec4` is read where
-/// it lies, at every such draw, and so are the indices: the record has the
-/// array's own format in the component order RGB1, whose missing components
-/// are GL's (0, 0, 1) (Mesa pan_format.c:451-453; pan_format.h:305-306 for
-/// R001 and RG01 on arch 7). The kinds of array the record's 32-bit floats do
-/// not read are converted as before, with GL's fill.
+/// A `glVertexAttribPointer` or `glVertexAttribIPointer` array of attribute 1
+/// from the 64 floats `array` names, drawn twice with the indices of
+/// `elements`: what the GL core handed over and what the GPU gets.
+unsafe fn with_array(set: impl Fn()) -> (Vec<Seen>, Vec<Handed>) {
+    HANDED.lock().unwrap().clear();
+    let seen = frame(|| {
+        set();
+        for _ in 0..2 {
+            glDrawElements(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, null());
+        }
+    });
+    (seen, std::mem::take(&mut *HANDED.lock().unwrap()))
+}
+
+/// Three indices, bound.
+unsafe fn elements() -> u32 {
+    let mut b = 0;
+    glGenBuffers(1, &mut b);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, b);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, 6, [2u16, 0, 1].as_ptr().cast(), GL_STATIC_DRAW);
+    b
+}
+
+/// The draws of [`with_array`] read the array and the indices where they
+/// lie, as `n` components of `format` (a one-component one), `stride` bytes
+/// apart, the order RGB1 below four.
+fn in_place(what: &str, (seen, handed): (Vec<Seen>, Vec<Handed>), from: [u32; 2], format: u32, n: i32, stride: i32) {
+    let want = Handed { converted: false, indices_copied: false, array: address(from[0]), indices: address(from[1]) };
+    assert_eq!(handed, [want; 2], "{what}");
+    for s in seen {
+        assert_eq!(s["vs attribute 1 format"], format!("{:?}", Format(format)), "{what}");
+        /* the component order RGB1 is 16, RGBA 0 */
+        assert_eq!(s["vs attribute 1 order"], ["16", "0"][usize::from(n == 4)], "{what}");
+        assert_eq!(s["vs attribute 1 stride"], stride.to_string(), "{what}");
+    }
+}
+
+/// The draws of [`with_array`] read a converted copy of `format`, whose
+/// components from the array's `n` on are `fill`'s.
+fn converted(what: &str, (seen, handed): (Vec<Seen>, Vec<Handed>), format: Format, n: i32, fill: [String; 4]) {
+    assert!(handed.len() == 2 && handed.iter().all(|h| h.converted), "{what}: {handed:?}");
+    for s in seen {
+        assert_eq!(s["vs attribute 1 format"], format!("{format:?}"), "{what}");
+        for row in s["vs attribute 1 values"].split(' ').collect::<Vec<_>>().chunks(4) {
+            assert_eq!(row[n as usize..], fill[n as usize..], "{what}");
+        }
+    }
+}
+
+/// An array of one to four components under a `vec4` is read where it lies,
+/// at every such draw, and so are the indices: the record has the array's own
+/// format in the component order RGB1, whose missing components are GL's
+/// (0, 0, 1). The formats are those of Mesa's records (26.2.1 run as a G31
+/// for each type and count, pan_format.c:356-548; pan_format.h:305-306 for
+/// R001 and RG01 on arch 7). An array whose components do not lie at
+/// multiples of their size is converted, as Mesa's u_vbuf does it.
 #[test]
-fn an_array_narrower_than_its_input_is_fetched_where_it_lies() {
+fn an_array_is_fetched_where_it_lies_in_its_own_format() {
     let _turn = Turn::take();
     context(2);
     // SAFETY: as above.
     unsafe {
         scene();
-        let array = floats(1.0, 64);
-        let mut elements = 0;
-        glGenBuffers(1, &mut elements);
-        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, elements);
-        glBufferData(GL_ELEMENT_ARRAY_BUFFER, 6, [2u16, 0, 1].as_ptr().cast(), GL_STATIC_DRAW);
-        let watch = Watch::start();
-        let draws = |n: i32, kind: u32, normalized: u8| {
-            HANDED.lock().unwrap().clear();
-            let seen = frame(|| {
-                glVertexAttribPointer(1, n, kind, normalized, 20, 4 as *const c_void);
-                for _ in 0..2 {
-                    glDrawElements(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, null());
-                }
-            });
-            (seen, std::mem::take(&mut *HANDED.lock().unwrap()))
-        };
-        let formats = [Format::R32F, Format::RG32F, Format::RGB32F, Format::RGBA32F];
-        for (n, format) in (1..).zip(formats) {
-            let (seen, handed) = draws(n, GL_FLOAT, 0);
-            let want =
-                Handed { converted: false, indices_copied: false, array: address(array), indices: address(elements) };
-            assert_eq!(handed, [want; 2], "{n} floats");
-            for s in seen {
-                assert_eq!(s["vs attribute 1 format"], format!("{format:?}"), "{n} floats");
-                /* RGB1 is 16, RGBA 0 */
-                assert_eq!(s["vs attribute 1 order"], ["16", "0"][usize::from(n == 4)], "{n} floats");
-                assert_eq!(s["vs attribute 1 stride"], "20", "{n} floats");
-                assert!(s["vs attribute 1 values"].starts_with(&hex(2.0)), "{}", s["vs attribute 1 values"]);
-            }
-        }
-        for (kind, normalized) in [
-            (GL_BYTE, 0),
-            (GL_BYTE, 1),
-            (GL_UNSIGNED_BYTE, 0),
-            (GL_UNSIGNED_BYTE, 1),
-            (GL_SHORT, 0),
-            (GL_SHORT, 1),
-            (GL_UNSIGNED_SHORT, 0),
-            (GL_UNSIGNED_SHORT, 1),
-            (GL_FIXED, 0),
+        let from = [floats(1.0, 64), elements()];
+        let _watch = Watch::start();
+        for (kind, normalized, size, step, one) in [
+            (GL_FLOAT, 0, 4, 8, Format::R32F),
+            (GL_FIXED, 0, 4, 1, Format::R32_FIXED),
+            (GL_BYTE, 0, 1, 8, Format::R8I),
+            (GL_BYTE, 1, 1, 8, Format::R8_SNORM),
+            (GL_UNSIGNED_BYTE, 0, 1, 8, Format::R8UI),
+            (GL_UNSIGNED_BYTE, 1, 1, 8, Format::R8_UNORM),
+            (GL_SHORT, 0, 2, 8, Format::R16I),
+            (GL_SHORT, 1, 2, 8, Format::R16_SNORM),
+            (GL_UNSIGNED_SHORT, 0, 2, 8, Format::R16UI),
+            (GL_UNSIGNED_SHORT, 1, 2, 8, Format::R16_UNORM),
         ] {
-            for n in 1..=3 {
+            for n in 1..=4 {
                 let what = format!("{n} of type {kind:#x}, normalized {normalized}");
-                let (seen, handed) = draws(n, kind, normalized);
-                assert!(handed.len() == 2 && handed.iter().all(|h| h.converted), "{what}: {handed:?}");
-                for s in seen {
-                    assert_eq!(s["vs attribute 1 format"], format!("{:?}", Format::RGBA32F), "{what}");
-                    let rows = s["vs attribute 1 values"].split(' ').collect::<Vec<_>>();
-                    for row in rows.chunks(4) {
-                        let fill = [0.0, 0.0, 0.0, 1.0].map(hex);
-                        assert_eq!(row[n as usize..], fill[n as usize..], "{what}");
-                    }
+                let draws = |stride: i32, offset: usize| {
+                    with_array(|| glVertexAttribPointer(1, n, kind, normalized, stride, offset as *const c_void))
+                };
+                let format = one.0 + step * (n as u32 - 1);
+                in_place(&what, draws(0, 4), from, format, n, n * size);
+                let stride = n * size + 3 * size;
+                in_place(&what, draws(stride, 5 * size as usize), from, format, n, stride);
+                if size > 1 {
+                    let fill = [0.0, 0.0, 0.0, 1.0].map(hex);
+                    converted(&what, draws(20, 1), Format::RGBA32F, n, fill.clone());
+                    converted(&what, draws(21, 0), Format::RGBA32F, n, fill);
                 }
             }
         }
-        drop(watch);
     }
 }
 
-/// An integer input's array (glVertexAttribIPointer) narrower than the input
-/// is still widened by the GL core, `w` the integer 1.
+/// ES 3.0's arrays: half floats and 8 and 16-bit integers under an integer
+/// input are read where they lie. The packed types and the 32-bit integers
+/// under a float input are converted, and so is an integer array narrower
+/// than its input, `w` the integer 1.
 #[cfg(not(feature = "report-es2"))]
 #[test]
-fn an_integer_array_narrower_than_its_input_is_widened() {
+fn es_3_arrays_are_fetched_where_they_lie() {
     use yakogl::gl::vertex::glVertexAttribIPointer;
     let _turn = Turn::take();
     context(3);
-    let vs = "#version 300 es\nin vec4 p;\nin ivec4 a;\nout vec4 v;\nvoid main() { gl_Position = p; v = vec4(a); }\n";
-    let fs = "#version 300 es\nprecision highp float;\nin vec4 v;\nout vec4 c;\nvoid main() { c = v; }\n";
     // SAFETY: as above.
     unsafe {
-        program(vs, fs);
-        floats(1.0, 64);
-        for l in 0..2 {
-            glEnableVertexAttribArray(l);
-        }
-        glVertexAttribPointer(0, 4, GL_FLOAT, 0, 32, null());
-        for n in 1..=3 {
-            glVertexAttribIPointer(1, n, GL_INT, 32, null());
-            let seen = frame(|| triangle());
-            assert_eq!(seen[0]["vs attribute 1 format"], format!("{:?}", Format::RGBA32I));
-            let rows = seen[0]["vs attribute 1 values"].split(' ').collect::<Vec<_>>();
-            for row in rows.chunks(4) {
-                assert_eq!(row[n as usize..], ["00000000", "00000000", "00000000", "00000001"][n as usize..], "{n}");
+        scene();
+        let from = [floats(1.0, 64), elements()];
+        let _watch = Watch::start();
+        let floats = |n: i32, kind: u32, normalized: u8| {
+            with_array(|| glVertexAttribPointer(1, n, kind, normalized, 12, 4 as *const c_void))
+        };
+        let fill = [0.0, 0.0, 0.0, 1.0].map(hex);
+        for n in 1..=4 {
+            in_place("half floats", floats(n, GL_HALF_FLOAT, 0), from, Format::R16F.0 + 8 * (n as u32 - 1), n, 12);
+            for (kind, normalized) in [(GL_INT, 0), (GL_INT, 1), (GL_UNSIGNED_INT, 0), (GL_UNSIGNED_INT, 1)] {
+                converted("32-bit integers", floats(n, kind, normalized), Format::RGBA32F, n, fill.clone());
             }
+        }
+        for kind in [GL_INT_2_10_10_10_REV, GL_UNSIGNED_INT_2_10_10_10_REV] {
+            converted("a packed type", floats(4, kind, 0), Format::RGBA32F, 4, fill.clone());
+        }
+        let fs = "#version 300 es\nprecision highp float;\nin vec4 v;\nout vec4 c;\nvoid main() { c = v; }\n";
+        for (t, wide, kinds) in [
+            ("i", Format::RGBA32I, [(GL_BYTE, Format::R8I), (GL_SHORT, Format::R16I), (GL_INT, Format::R32I)]),
+            (
+                "u",
+                Format::RGBA32UI,
+                [
+                    (GL_UNSIGNED_BYTE, Format::R8UI),
+                    (GL_UNSIGNED_SHORT, Format::R16UI),
+                    (GL_UNSIGNED_INT, Format::R32UI),
+                ],
+            ),
+        ] {
+            program(
+                &format!(
+                    "#version 300 es\nin vec4 p;\nin {t}vec4 a;\nout vec4 v;\nvoid main() {{ gl_Position = p; v = vec4(a); }}\n"
+                ),
+                fs,
+            );
+            for (kind, one) in kinds {
+                let ints = |n: i32| with_array(|| glVertexAttribIPointer(1, n, kind, 16, 4 as *const c_void));
+                in_place("integers", ints(4), from, one.0 + 24, 4, 16);
+                for n in 1..=3 {
+                    let fill = ["00000000", "00000000", "00000000", "00000001"].map(String::from);
+                    converted("narrow integers", ints(n), wide, n, fill);
+                }
+            }
+        }
+    }
+}
+
+/// A coloured rectangle as Qt Quick draws it, two floats and four ubytes a
+/// corner in one buffer, both under a `vec4`, one draw a rectangle: no draw
+/// has an array converted or an index read.
+#[test]
+fn an_interleaved_position_and_colour_cost_no_conversion() {
+    let _turn = Turn::take();
+    context(2);
+    // SAFETY: as above.
+    unsafe {
+        scene();
+        let from = [floats(1.0, 64), elements()];
+        let _watch = Watch::start();
+        CONVERTED.store(0, std::sync::atomic::Ordering::Relaxed);
+        for k in 0..4 {
+            let at = 12 * k;
+            let drawn = with_array(|| {
+                glVertexAttribPointer(0, 2, GL_FLOAT, 0, 12, at as *const c_void);
+                glVertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, 1, 12, (at + 8) as *const c_void);
+            });
+            for s in &drawn.0 {
+                assert_eq!(s["vs attribute 0 format"], format!("{:?}", Format::RG32F));
+            }
+            assert_eq!(CONVERTED.swap(0, std::sync::atomic::Ordering::Relaxed), 0, "no array of any attribute");
+            in_place("a rectangle", drawn, from, Format::RGBA8_UNORM.0, 4, 12);
         }
     }
 }

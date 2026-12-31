@@ -78,7 +78,7 @@ listed.
 | Z/S drawn by an earlier frame and not cleared, and no Z/S preload program (`add_to_open()`) | `NOT_BUILT_ZS_PRELOAD` | `src/mali/backend.rs:237` | `src/mali/backend.rs:3114` |
 | a depth or stencil object drawn in another framebuffer's pair whose buffer no longer holds it (`take_plane()`) | `NOT_BUILT_ZS_ELSEWHERE` | `src/mali/backend.rs:244` | `src/mali/backend.rs:2754` |
 | clear that needs the quad, whose program did not build at init (`record_in()`) | `NOT_BUILT_CLEAR_PROGRAM` | `src/mali/backend.rs:248` | `src/mali/backend.rs:3365` |
-| vertex attribute other than float32 data (`vertex_attributes()`) | `NOT_BUILT_ATTRIBUTE` | `src/mali/backend.rs:250` | `src/mali/backend.rs:2546`, `src/mali/backend.rs:2559` |
+| vertex attribute of a type `component_type` does not name, or with no data (`vertex_attributes()`) | `NOT_BUILT_ATTRIBUTE` | `src/mali/backend.rs:250` | `src/mali/backend.rs:2546`, `src/mali/backend.rs:2559` |
 | attribute in a buffer object of 4 GiB or more | `NOT_BUILT_ATTRIBUTE_BUFFER_SIZE` | `src/mali/backend.rs:253` | `src/mali/backend.rs:2556` |
 | texture stored in a class without a row in `texel_format()` | `NOT_BUILT_TEXTURE_FORMAT` | `src/mali/backend.rs:261` | `src/mali/backend.rs:2299`, `src/mali/backend.rs:2306`, `src/mali/backend.rs:2316` |
 | texture type other than 2D, cube, 2D array or 3D | `NOT_BUILT_TEXTURE_TYPE` | `src/mali/backend.rs:263` | `src/mali/backend.rs:2305` |

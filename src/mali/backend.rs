@@ -86,12 +86,15 @@ use super::arch::{Arch, ArchKind, Heap, V10};
 use super::arena::{Arena, ArenaError, Pool, PoolTop, POOL_CHUNKS};
 use super::blend;
 use super::cs::Stream;
+use super::draw::ComponentType;
 use super::frame::{self, DepthStencilState, FrameError, ShaderMeta, StencilFace, TexelLayout};
 use super::genxml::v10::{Format, Func, MipmapMode, RgbComponentOrder, StencilOp, WrapMode};
 use super::program::{self, StageMeta};
 use crate::backend::{
-    self, gles_attribf_bit, GlesAttrib, GlesDraw, YakoglBackend, GLES_ATTRIBF_FLOAT32, GLES_ATTRIBF_NARROW,
-    GLES_ATTRIBF_STAGED_ON_HEAP,
+    self, gles_attribf_bit, GlesAttrib, GlesDraw, YakoglBackend, GLES_ATTRIBF_ALIGNED, GLES_ATTRIBF_BYTE,
+    GLES_ATTRIBF_FIXED, GLES_ATTRIBF_FLOAT32, GLES_ATTRIBF_HALF, GLES_ATTRIBF_IBYTE, GLES_ATTRIBF_ISHORT,
+    GLES_ATTRIBF_IUBYTE, GLES_ATTRIBF_IUSHORT, GLES_ATTRIBF_NARROW, GLES_ATTRIBF_SHORT, GLES_ATTRIBF_STAGED_ON_HEAP,
+    GLES_ATTRIBF_UBYTE, GLES_ATTRIBF_USHORT,
 };
 use crate::draw_steps::{Step, Timer};
 use crate::ds_retention::{self, Plane};
@@ -256,7 +259,7 @@ pub const NOT_BUILT_ZS_ELSEWHERE: &str =
 pub const NOT_BUILT_CLEAR_PROGRAM: &str =
     "mali: a clear that needs the clear quad, whose program did not build at init (see its log line)";
 pub const NOT_BUILT_ATTRIBUTE: &str =
-    "mali: a vertex attribute other than float32 data (staged by the GL core, or in a buffer object) is not built yet";
+    "mali: a vertex attribute of a type without a pixel format here, or with no data, is not built yet";
 /// A buffer object above the Buffer descriptor's 32-bit size.
 pub const NOT_BUILT_ATTRIBUTE_BUFFER_SIZE: &str =
     "mali: a vertex attribute in a buffer object of 4 GiB or more (the Buffer descriptor's size is 32 bits) is not built yet";
@@ -2381,6 +2384,7 @@ fn add_gl_draw(
         offset: 0,
         stride: 0,
         components: 0,
+        component: Default::default(),
         instance_divisor: 0,
     }; 16];
     let (vs, fs) = shaders;
@@ -3343,9 +3347,7 @@ pub(super) fn vertex_attributes(
             out[rec] = c;
             continue;
         };
-        if a.format != GLES_ATTRIBF_FLOAT32 {
-            return Err(FrameError::NotBuilt(NOT_BUILT_ATTRIBUTE));
-        }
+        let component = component_type(a).ok_or(FrameError::NotBuilt(NOT_BUILT_ATTRIBUTE))?;
         if !a.cpu.is_null() && a.cpu_bytes != 0 && a.stride == 0 && a.per_instance == 0 {
             /* a disabled array's current value, staged by the core at
              * stride 0 with the shader input's component count (an RG32F
@@ -3383,10 +3385,31 @@ pub(super) fn vertex_attributes(
             offset,
             stride: a.stride,
             components: u32::from(a.components),
+            component,
             instance_divisor,
         };
     }
     Ok(n)
+}
+
+/// What an attribute's array is made of ([`V10_TABLE`]'s
+/// `native_attrib_formats`); `None` for a format it does not name.
+fn component_type(a: &GlesAttrib) -> Option<ComponentType> {
+    let normalized = a.normalized != 0;
+    Some(match a.format {
+        GLES_ATTRIBF_FLOAT32 => ComponentType::Word32,
+        GLES_ATTRIBF_HALF => ComponentType::Half,
+        GLES_ATTRIBF_FIXED => ComponentType::Fixed,
+        GLES_ATTRIBF_BYTE if normalized => ComponentType::Snorm8,
+        GLES_ATTRIBF_UBYTE if normalized => ComponentType::Unorm8,
+        GLES_ATTRIBF_SHORT if normalized => ComponentType::Snorm16,
+        GLES_ATTRIBF_USHORT if normalized => ComponentType::Unorm16,
+        GLES_ATTRIBF_BYTE | GLES_ATTRIBF_IBYTE => ComponentType::Sint8,
+        GLES_ATTRIBF_UBYTE | GLES_ATTRIBF_IUBYTE => ComponentType::Uint8,
+        GLES_ATTRIBF_SHORT | GLES_ATTRIBF_ISHORT => ComponentType::Sint16,
+        GLES_ATTRIBF_USHORT | GLES_ATTRIBF_IUSHORT => ComponentType::Uint16,
+        _ => return None,
+    })
 }
 
 /// Mesa's current-value element: the first floats of `bytes` (at most four;
@@ -3409,6 +3432,7 @@ pub(super) fn current_value_element(bytes: &[u8], data: &mut Pool) -> Result<fra
         offset: 0,
         stride: 0,
         components: 4,
+        component: Default::default(),
         instance_divisor: 0,
     })
 }
@@ -5465,9 +5489,21 @@ const V10_TABLE: YakoglBackend = YakoglBackend {
      * `super::model::MODELS`, and the one at hand is GL_RENDERER's
      * ([`renderer`]) */
     name: c"Arm Mali Valhall (arch 10)".as_ptr(),
-    /* float32 is always included (the field's contract); the GL core
-     * converts the rest, as for the other GPUs before their fetch formats */
+    /* every type of the pixel formats the attribute records name
+     * (`component_type`); the GL core converts the packed and the
+     * normalized or scaled 32-bit integers */
     native_attrib_formats: gles_attribf_bit(GLES_ATTRIBF_FLOAT32)
+        | gles_attribf_bit(GLES_ATTRIBF_HALF)
+        | gles_attribf_bit(GLES_ATTRIBF_FIXED)
+        | gles_attribf_bit(GLES_ATTRIBF_BYTE)
+        | gles_attribf_bit(GLES_ATTRIBF_UBYTE)
+        | gles_attribf_bit(GLES_ATTRIBF_SHORT)
+        | gles_attribf_bit(GLES_ATTRIBF_USHORT)
+        | gles_attribf_bit(GLES_ATTRIBF_IBYTE)
+        | gles_attribf_bit(GLES_ATTRIBF_IUBYTE)
+        | gles_attribf_bit(GLES_ATTRIBF_ISHORT)
+        | gles_attribf_bit(GLES_ATTRIBF_IUSHORT)
+        | gles_attribf_bit(GLES_ATTRIBF_ALIGNED)
         /* an array narrower than its input: the Attribute's format is the
          * array's own and its component order RGB1, whose missing components
          * are (0, 0, 1), as Mesa's, which keys no shader on the array's

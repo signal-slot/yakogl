@@ -94,10 +94,25 @@ fn attributes(divisor: u32) -> [VertexAttribute; 3] {
             offset: 0,
             stride: 16,
             components: 4,
+            component: Default::default(),
             instance_divisor: 0,
         },
-        VertexAttribute { buffer: instances, offset: 0, stride: 24, components: 2, instance_divisor: divisor },
-        VertexAttribute { buffer: instances, offset: 8, stride: 24, components: 4, instance_divisor: divisor },
+        VertexAttribute {
+            buffer: instances,
+            offset: 0,
+            stride: 24,
+            components: 2,
+            component: Default::default(),
+            instance_divisor: divisor,
+        },
+        VertexAttribute {
+            buffer: instances,
+            offset: 8,
+            stride: 24,
+            components: 4,
+            component: Default::default(),
+            instance_divisor: divisor,
+        },
     ]
 }
 
@@ -253,10 +268,25 @@ fn a_divisor_of_two_is_case_141_s() {
             offset: 0,
             stride: 16,
             components: 4,
+            component: Default::default(),
             instance_divisor: 0,
         },
-        VertexAttribute { buffer: instances, offset: 0, stride: 24, components: 2, instance_divisor: 2 },
-        VertexAttribute { buffer: instances, offset: 8, stride: 24, components: 4, instance_divisor: 2 },
+        VertexAttribute {
+            buffer: instances,
+            offset: 0,
+            stride: 24,
+            components: 2,
+            component: Default::default(),
+            instance_divisor: 2,
+        },
+        VertexAttribute {
+            buffer: instances,
+            offset: 8,
+            stride: 24,
+            components: 4,
+            component: Default::default(),
+            instance_divisor: 2,
+        },
     ];
     let (words, desc) = build(4, &attrs).unwrap();
     let mesa = le(&[
@@ -310,6 +340,7 @@ fn every_divisor_is_mesa_s() {
         offset: 0,
         stride: 16,
         components: 4,
+        component: Default::default(),
         instance_divisor: 0,
     };
     /* (divisor, stride, attribute type, Divisor R, E, D) */
@@ -323,7 +354,14 @@ fn every_divisor_is_mesa_s() {
         if attribute_type == AttributeType::_1D_NPOT_DIVISOR {
             assert_eq!(npot_divisor(k), (divisor_r, divisor_e, divisor_d), "divisor {k}");
         }
-        let a = VertexAttribute { buffer: instances, offset: 0, stride, components: 1, instance_divisor: k };
+        let a = VertexAttribute {
+            buffer: instances,
+            offset: 0,
+            stride,
+            components: 1,
+            component: Default::default(),
+            instance_divisor: k,
+        };
         let (_, desc) = build(4, &[pos, a]).unwrap();
         let want = Attribute {
             attribute_type,

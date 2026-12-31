@@ -201,6 +201,7 @@ fn one_attribute_still_fills_both_entries() {
         offset: 0,
         stride: 16,
         components: 4,
+        component: Default::default(),
         instance_divisor: 0,
     }];
     let (frame, _, desc) = build(&one).unwrap();
@@ -217,6 +218,7 @@ fn more_than_sixteen_and_other_widths_are_still_refused() {
         offset: 0,
         stride: 16,
         components: 4,
+        component: Default::default(),
         instance_divisor: 0,
     };
     for bad in [&[a; 17][..], &[VertexAttribute { components: 5, ..a }], &[VertexAttribute { components: 0, ..a }]] {
