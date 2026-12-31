@@ -49,7 +49,7 @@ fn reswizzle_alu_uses(sh: &mut Shader, d: DefId, reswizzle: &[u8; 16]) -> Result
     while !s.is_none() {
         let next = sh.next_use(s);
         if !sh.src_is_if(s) {
-            let mut swizzle = sh.src(s).swizzle;
+            let mut swizzle = sh.src_swizzle(s);
             for c in swizzle.iter_mut() {
                 *c = reswizzle[*c as usize];
             }
@@ -116,11 +116,11 @@ pub(super) fn scalar_resolved(sh: &Shader, mut d: DefId, mut comp: u8) -> (DefId
         let Kind::Alu { op, .. } = sh.instr(i).kind else { break };
         if op == NirOp::Mov {
             let s = sh.instr_src(i, 0);
-            comp = sh.src(s).swizzle[comp as usize];
+            comp = sh.src_channel(s, comp as usize);
             d = sh.src_def(s);
         } else if op_is_vec(op) {
             let s = sh.instr_src(i, comp as u32);
-            comp = sh.src(s).swizzle[0];
+            comp = sh.src_channel(s, 0);
             d = sh.src_def(s);
         } else {
             break;
@@ -253,7 +253,7 @@ fn opt_shrink_vectors_alu(b: &mut Builder, i: InstrId) -> Result<bool, MaliError
         let mut j = 0;
         while j < num_components {
             let duplicate = (0..num_inputs).all(|k| {
-                let swz = b.sh.src(b.sh.instr_src(i, k)).swizzle;
+                let swz = b.sh.src_swizzle(b.sh.instr_src(i, k));
                 info.input_sizes[k as usize] == 0 && swz[i_lane] == swz[j]
             });
             if duplicate {
@@ -266,7 +266,7 @@ fn opt_shrink_vectors_alu(b: &mut Builder, i: InstrId) -> Result<bool, MaliError
         if j == num_components {
             for k in 0..num_inputs {
                 let s = b.sh.instr_src(i, k);
-                let mut swizzle = b.sh.src(s).swizzle;
+                let mut swizzle = b.sh.src_swizzle(s);
                 swizzle[num_components] = swizzle[i_lane];
                 b.sh.set_src_swizzle(s, swizzle)?;
             }
@@ -385,7 +385,7 @@ fn opt_shrink_vectors_phi(sh: &mut Shader, i: InstrId) -> Result<bool, MaliError
             mask |= src_read_mask;
         }
         /* Even so, the swizzles must be trivial. */
-        let swz = sh.src(s).swizzle;
+        let swz = sh.src_swizzle(s);
         if op_is_vec(op) {
             if src_idx != swz[0] as u32 {
                 mask |= src_read_mask;

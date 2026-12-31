@@ -102,15 +102,15 @@ fn a_shader_s_sources_keep_their_swizzles() {
     sh.instr_insert(super::Cursor::AfterBlock(start), add).unwrap();
     let (s0, s1) = (sh.instr_src(add, 0), sh.instr_src(add, 1));
     /* the channels past the vec4's become its last (`alu_create`) */
-    assert_eq!(sh.src(s0).swizzle, [3, 2, 1, 0, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3]);
-    assert_eq!(sh.src(s1).swizzle, [0, 1, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3]);
+    assert_eq!(sh.src_swizzle(s0), [3, 2, 1, 0, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3]);
+    assert_eq!(sh.src_swizzle(s1), [0, 1, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3]);
     assert_eq!(sh.instr_num_srcs(add), 2);
     let uses = |sh: &Shader| [sh.first_use(d), sh.next_use(s0), sh.next_use(s1)];
     assert_eq!(uses(&sh), [s0, s1, SrcId::NONE]);
     let mut swz = IDENTITY;
     swz[..4].copy_from_slice(&[1, 1, 0, 2]);
     sh.set_src_swizzle(s1, swz).unwrap();
-    assert_eq!((sh.src(s1).swizzle, sh.src_def(s1), sh.src_parent(s1)), (swz, d, Parent::Instr(add)));
+    assert_eq!((sh.src_swizzle(s1), sh.src_def(s1), sh.src_parent(s1)), (swz, d, Parent::Instr(add)));
     assert_eq!(uses(&sh), [s0, s1, SrcId::NONE]);
     swz[0] = 16;
     assert!(sh.set_src_swizzle(s1, swz).is_err());

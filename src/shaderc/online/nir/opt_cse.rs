@@ -111,7 +111,7 @@ fn hash_alu_src(sh: &Shader, h: Hash, alu: InstrId, n: u32) -> Hash {
     let s = sh.instr_src(alu, n);
     let mut h = h;
     for c in 0..sh.ssa_alu_instr_src_components(alu, n) as usize {
-        h = h.add(sh.src(s).swizzle[c] as u64);
+        h = h.add(sh.src_channel(s, c) as u64);
     }
     h.add(sh.src_def(s).0 as u64)
 }
@@ -169,7 +169,7 @@ fn hash_instr(sh: &Shader, i: InstrId) -> u64 {
         Kind::Phi => {
             let mut p = h.add(ins.block.0 as u64).0;
             for s in sh.instr_srcs(i) {
-                p = p.wrapping_mul(Hash::START.add(sh.src_def(s).0 as u64).add(sh.src(s).pred.0 as u64).0);
+                p = p.wrapping_mul(Hash::START.add(sh.src_def(s).0 as u64).add(sh.src_pred(s).0 as u64).0);
             }
             Hash(p)
         }
@@ -211,7 +211,7 @@ fn hash_instr(sh: &Shader, i: InstrId) -> u64 {
 /// `nir_alu_srcs_equal` (:570-580).
 fn alu_srcs_equal(sh: &Shader, a1: InstrId, a2: InstrId, s1: u32, s2: u32) -> bool {
     let (x, y) = (sh.instr_src(a1, s1), sh.instr_src(a2, s2));
-    (0..sh.ssa_alu_instr_src_components(a1, s1) as usize).all(|c| sh.src(x).swizzle[c] == sh.src(y).swizzle[c])
+    (0..sh.ssa_alu_instr_src_components(a1, s1) as usize).all(|c| sh.src_channel(x, c) == sh.src_channel(y, c))
         && sh.src_def(x) == sh.src_def(y)
 }
 
@@ -279,7 +279,7 @@ pub(super) fn instrs_equal(sh: &Shader, i1: InstrId, i2: InstrId) -> bool {
             if !sh
                 .instr_srcs(i1)
                 .zip(sh.instr_srcs(i2))
-                .all(|(s, t)| sh.src(s).tex_src_type == sh.src(t).tex_src_type && sh.src_def(s) == sh.src_def(t))
+                .all(|(s, t)| sh.src_tex_type(s) == sh.src_tex_type(t) && sh.src_def(s) == sh.src_def(t))
             {
                 return false;
             }
@@ -302,7 +302,7 @@ pub(super) fn instrs_equal(sh: &Shader, i1: InstrId, i2: InstrId) -> bool {
             if d1.comps != d2.comps || d1.bits != d2.bits {
                 return false;
             }
-            sh.instr_srcs(i1).all(|s| match sh.instr_srcs(i2).find(|&t| sh.src(t).pred == sh.src(s).pred) {
+            sh.instr_srcs(i1).all(|s| match sh.instr_srcs(i2).find(|&t| sh.src_pred(t) == sh.src_pred(s)) {
                 Some(t) => sh.src_def(s) == sh.src_def(t),
                 None => true,
             })

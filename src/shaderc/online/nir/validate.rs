@@ -121,7 +121,7 @@ pub fn read_before_computed(sh: &Shader) -> Option<std::string::String> {
         for i in sh.block_instrs(b) {
             let phi = matches!(sh.instr(i).kind, Kind::Phi);
             for s in sh.instr_srcs(i) {
-                let at = if phi { sh.src(s).pred } else { b };
+                let at = if phi { sh.src_pred(s) } else { b };
                 if !computed(s, at, (!phi).then_some(i)) {
                     return Some(std::format!("{:?} reads %{}", sh.instr(i).kind, index(s)));
                 }

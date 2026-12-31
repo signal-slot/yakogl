@@ -38,7 +38,7 @@ impl<'r, 'a> Shader<'r, 'a> {
     /// `nir_tex_instr_src_index`: the number of the texture instruction
     /// `i`'s source of type `t`.
     pub fn tex_src_index(&self, i: InstrId, t: TexSrcType) -> Option<u32> {
-        self.instr_srcs(i).position(|s| self.src(s).tex_src_type == t).map(|n| n as u32)
+        self.instr_srcs(i).position(|s| self.src_tex_type(s) == t).map(|n| n as u32)
     }
 
     /// `nir_instr_move_src` (nir.c:1704-1714) from source `from` to `to`
@@ -134,7 +134,7 @@ impl<'r, 'a> Shader<'r, 'a> {
             if self.src(s).linked {
                 self.use_unlink(s);
             }
-            *o = (self.src(s).tex_src_type, self.src(s).def);
+            *o = (self.src_tex_type(s), self.src(s).def);
         }
         let ins = &mut self.instrs[i.ix()];
         ins.first_src = SrcId::NONE;

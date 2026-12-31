@@ -144,7 +144,7 @@ fn alu_is_swizzled_in_bounds(sh: &Shader, alu: InstrId, width: u32) -> bool {
             continue;
         }
         let mask = !(width - 1);
-        let swz = sh.src(sh.instr_src(alu, i)).swizzle;
+        let swz = sh.src_swizzle(sh.instr_src(alu, i));
         for j in 1..comps {
             if (swz[0] as u32 & mask) != (swz[j] as u32 & mask) {
                 return false;
@@ -168,7 +168,7 @@ fn insert_alu(b: &mut Builder, op: NirOp, srcs: &[AluSrc], comps: u8, bits: u8, 
 /// The source `n` of `alu` with its swizzle (`nir_alu_src_copy`).
 fn alu_src(sh: &Shader, alu: InstrId, n: u32) -> AluSrc {
     let s = sh.instr_src(alu, n);
-    AluSrc { def: sh.src_def(s), swizzle: sh.src(s).swizzle }
+    AluSrc { def: sh.src_def(s), swizzle: sh.src_swizzle(s) }
 }
 
 /// `lower_fdot` (:153-197) with `ffma` preferred: a chain over the lanes,

@@ -249,13 +249,13 @@ fn tex_sources_move_to_the_tails_as_mesa_moves_them() {
     assert_eq!(uses(&sh, c.b), [(xi, 1), (zi, 0)]);
     assert_eq!(uses(&sh, c.a), [(xi, 0), (yi, 0), (yi, 1), (zi, 1), (t, 0), (t, 1)]);
     assert_eq!(sh.instr_num_srcs(t), 2);
-    assert_eq!(sh.src(sh.instr_src(t, 1)).tex_src_type, TexSrcType::Bias);
+    assert_eq!(sh.src_tex_type(sh.instr_src(t, 1)), TexSrcType::Bias);
     assert_eq!(sh.tex_steal_src(t, TexSrcType::Projector), None);
 
     /* a new lod: the coordinate and the bias move again, in order */
     sh.tex_add_src(t, TexSrcType::Lod, c.x).unwrap();
     assert_eq!(
-        sh.instr_srcs(t).map(|s| sh.src(s).tex_src_type).collect::<Vec<_>>(),
+        sh.instr_srcs(t).map(|s| sh.src_tex_type(s)).collect::<Vec<_>>(),
         [TexSrcType::Coord, TexSrcType::Bias, TexSrcType::Lod]
     );
     assert_eq!(uses(&sh, c.a), [(xi, 0), (yi, 0), (yi, 1), (zi, 1), (t, 0), (t, 1)]);
@@ -712,7 +712,7 @@ fn alu_create_keeps_a_swizzle_inside_the_source() {
     let v = b.load_const(32, &[0, 1]).unwrap();
     let m = b.alu_comps(NirOp::Mov, 4, &[AluSrc::swz(v, &[0, 1, 0, 0])]).unwrap();
     let n = b.alu_comps(NirOp::Mov, 4, &[v.into()]).unwrap();
-    let swz = |sh: &Shader, d: DefId| sh.src(sh.instr_src(sh.def_instr(d), 0)).swizzle;
+    let swz = |sh: &Shader, d: DefId| sh.src_swizzle(sh.instr_src(sh.def_instr(d), 0));
     assert_eq!(swz(&sh, m)[..4], [0, 1, 0, 0]);
     assert_eq!(swz(&sh, n)[..4], [0, 1, 1, 1]);
 }

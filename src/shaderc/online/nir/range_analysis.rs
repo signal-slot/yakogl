@@ -110,7 +110,7 @@ fn chase_alu_src(sh: &Shader, (d, c): Scalar, k: u32) -> Scalar {
     let Kind::Alu { op, .. } = sh.instr(i).kind else { unreachable!("an ALU scalar") };
     let s = sh.instr_src(i, k);
     let comp =
-        if op.info().input_sizes[k as usize] == 0 { sh.src(s).swizzle[c as usize] } else { sh.src(s).swizzle[0] };
+        if op.info().input_sizes[k as usize] == 0 { sh.src_channel(s, c as usize) } else { sh.src_channel(s, 0) };
     (sh.src_def(s), comp)
 }
 
@@ -592,7 +592,7 @@ fn get_phi_query<'a>(sh: &Shader<'_, 'a>, st: &mut State<'_, 'a>, q: Query, resu
 /// component `comp` of ALU source `k` of `alu`, through movs and vectors.
 fn alu_src_comp_get_uint(sh: &Shader, alu: super::InstrId, k: u32, comp: u8) -> Option<u64> {
     let s = sh.instr_src(alu, k);
-    let scalar = super::nir_builder::scalar_chase_movs(sh, sh.src_def(s), sh.src(s).swizzle[comp as usize]);
+    let scalar = super::nir_builder::scalar_chase_movs(sh, sh.src_def(s), sh.src_channel(s, comp as usize));
     is_const(sh, scalar).then(|| as_uint(sh, scalar))
 }
 
@@ -623,7 +623,7 @@ fn ssa_def_bits_used(sh: &Shader, d: DefId, comp: u8, recur: i32) -> u64 {
             Kind::Alu { op, .. } => {
                 let src_idx = sh.instr_srcs(user).position(|x| x == s).unwrap_or(0) as u32;
                 let user_def = sh.instr(user).def;
-                let swz = sh.src(s).swizzle;
+                let swz = sh.src_swizzle(s);
                 /* Only look at scalar or trivial ALU. */
                 if sh.def(user_def).comps == 1 && swz[0] == comp {
                     comp = 0;

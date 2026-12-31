@@ -194,7 +194,7 @@ fn project_src(sh: &mut Shader, i: InstrId, n: u32) -> R<bool> {
     let inv_proj = b.alu(NirOp::Frcp, &[proj.into()])?;
     for k in 0..b.sh.instr_num_srcs(i) {
         let s = b.sh.instr_src(i, k);
-        let t = b.sh.src(s).tex_src_type;
+        let t = b.sh.src_tex_type(s);
         if !matches!(t, TexSrcType::Coord | TexSrcType::Comparator) {
             continue;
         }
@@ -264,7 +264,7 @@ fn texture_size(b: &mut Builder, i: InstrId, n: u32) -> R<DefId> {
     let mut srcs = [(TexSrcType::None, DefId::NONE); 7];
     let mut count = 0;
     for s in b.sh.instr_srcs(i) {
-        let ty = b.sh.src(s).tex_src_type;
+        let ty = b.sh.src_tex_type(s);
         if matches!(
             ty,
             TexSrcType::TextureDeref

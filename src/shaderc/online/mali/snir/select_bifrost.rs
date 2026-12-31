@@ -672,7 +672,7 @@ fn emit_phis_deferred(b: &mut B) -> R<()> {
                 .position(|x| x.op == op("PHI") && x.dest[0] == dst)
                 .expect("the phi emitted");
             for s in sh.instr_srcs(i) {
-                let pred = bir_block(sh, sh.src(s).pred);
+                let pred = bir_block(sh, sh.src_pred(s));
                 let at = bi::early::predecessor_index(&b.ctx.shader, block, pred as usize);
                 b.ctx.shader.blocks[block].instrs[k].src[at] = src_index(sh, s);
             }
@@ -1258,7 +1258,7 @@ fn alu_src_index(b: &mut B, i: InstrId, n: u32, comps: usize) -> R<Index> {
     let sh = b.sh;
     let s = sh.instr_src(i, n);
     let bitsize = u32::from(sh.def(sh.src_def(s)).bits);
-    let swz = sh.src(s).swizzle;
+    let swz = sh.src_swizzle(s);
     if !matches!(bitsize, 8 | 16 | 32 | 64) {
         return refuse("a 1-bit ALU source");
     }
@@ -1334,7 +1334,7 @@ fn emit_alu(b: &mut B, i: InstrId, nop: NirOp) -> R<()> {
     let sz = sh.def(d).bits;
     let comps = sh.def(d).comps as usize;
     let src_sz = if srcs > 0 { sh.def(sh.src_def(sh.instr_src(i, 0))).bits } else { 0 };
-    let swizzle = |n: u32| sh.src(sh.instr_src(i, n)).swizzle;
+    let swizzle = |n: u32| sh.src_swizzle(sh.instr_src(i, n));
 
     /* Indicate scalarness */
     if sz == 16 && comps == 1 {
@@ -1766,7 +1766,7 @@ fn imm_f32(f: f32) -> Index {
 /// `nir_alu_src_comp_as_uint` of source `n`, component `c`.
 fn alu_src_as_uint(sh: &Shader, i: InstrId, n: u32, c: usize) -> R<u64> {
     let s = sh.instr_src(i, n);
-    let chan = usize::from(sh.src(s).swizzle[c]);
+    let chan = usize::from(sh.src_channel(s, c));
     comp_as_uint(sh, s, chan).map_or(refuse("a constant ALU source that is not constant"), Ok)
 }
 

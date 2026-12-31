@@ -94,7 +94,7 @@ fn phi_srcs(sh: &Shader, phi: InstrId) -> R<([(DefId, super::BlockId); 16], usiz
         if n == a.len() {
             return Err(PassError::Refused { pass: PASS, shape: "a phi of more than 16 sources" });
         }
-        a[n] = (sh.src_def(s), sh.src(s).pred);
+        a[n] = (sh.src_def(s), sh.src_pred(s));
         n += 1;
     }
     Ok((a, n))
@@ -215,7 +215,7 @@ fn try_move_widening_src(sh: &mut Shader, phi: InstrId) -> R<bool> {
             Builder::at(sh, at).alu(narrow, &[old.into()])?
         } else {
             let s = sh.instr_src(i, 0);
-            let src = AluSrc { def: sh.src_def(s), swizzle: sh.src(s).swizzle };
+            let src = AluSrc { def: sh.src_def(s), swizzle: sh.src_swizzle(s) };
             let comps = sh.def(old).comps;
             let mut b = Builder::at(sh, at);
             super::nir_builder::mov_alu(&mut b, src, comps)?

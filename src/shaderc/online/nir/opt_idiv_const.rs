@@ -105,8 +105,8 @@ fn opt_idiv_const_instr(sh: &mut Shader, alu: InstrId, min_bit_size: u8) -> R<bo
     }
     let bit_size = sh.def(sh.src_def(s1)).bits as u32;
     let comps = sh.def(def).comps as usize;
-    let (n_def, n_swizzle) = (sh.src_def(s0), sh.src(s0).swizzle);
-    let d_swizzle = sh.src(s1).swizzle;
+    let (n_def, n_swizzle) = (sh.src_def(s0), sh.src_swizzle(s0));
+    let d_swizzle = sh.src_swizzle(s1);
     let mut ds = [0u64; 16];
     for (c, d) in ds.iter_mut().enumerate().take(comps) {
         /* nir_src_comp_as_int sign-extends; the unsigned ops mask it back

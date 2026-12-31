@@ -57,7 +57,7 @@ fn clone_alu_or_const(sh: &mut Shader, i: InstrId) -> Result<InstrId, MaliError>
             let mut srcs = [super::AluSrc { def: DefId::NONE, swizzle: [0; 16] }; 16];
             let n = sh.instr_num_srcs(i) as usize;
             for (k, s) in sh.instr_srcs(i).enumerate() {
-                srcs[k] = super::AluSrc { def: sh.src_def(s), swizzle: sh.src(s).swizzle };
+                srcs[k] = super::AluSrc { def: sh.src_def(s), swizzle: sh.src_swizzle(s) };
             }
             let c = sh.alu_create(op, &srcs[..n], comps, bits)?;
             sh.instr_mut(c).kind = Kind::Alu { op, fp_math_ctrl, nsw, nuw };
@@ -92,7 +92,7 @@ fn remove_phis_instr(sh: &mut Shader, phi: InstrId) -> R<bool> {
             return Err(PassError::Refused { pass: "nir_opt_remove_phis", shape: "a phi of more than 64 sources" });
         }
         for (k, s) in sh.instr_srcs(phi).enumerate() {
-            a[k] = Some((sh.src_def(s), sh.src(s).pred));
+            a[k] = Some((sh.src_def(s), sh.src_pred(s)));
         }
         a
     };

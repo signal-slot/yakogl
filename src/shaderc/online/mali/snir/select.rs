@@ -453,7 +453,7 @@ fn alu_src_index(cx: &Ctx<'_>, sh: &Shader, i: InstrId, n: u32, comps: usize) ->
     if bits != 32 && bits != 16 {
         return refuse("an ALU source of 1 or 8 bits");
     }
-    let swz = sh.src(s).swizzle;
+    let swz = sh.src_swizzle(s);
     let offset = usize::from(swz[0]) * bits as usize / 32;
     if swz[..comps].iter().any(|&c| usize::from(c) * bits as usize / 32 != offset) {
         return defect();
@@ -500,7 +500,7 @@ fn emit_alu_to(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, op: 
     let (sz, comps) = (sh.def(d).bits, usize::from(sh.def(d).comps));
     let nsrc = op.info().num_inputs as u32;
     let src_sz = if nsrc > 0 { sh.def(sh.src_def(sh.instr_src(i, 0))).bits } else { 0 };
-    let swizzle = |n: u32| sh.src(sh.instr_src(i, n)).swizzle;
+    let swizzle = |n: u32| sh.src_swizzle(sh.instr_src(i, n));
     match op {
         /* the moves and packs, which read their source's words themselves
          * (:2642-2700) */
@@ -1136,7 +1136,7 @@ pub(super) fn all_uses_ignore_sign_bit(sh: &Shader, d: DefId) -> bool {
 fn alu_srcs_equal(sh: &Shader, alu: InstrId, a: u32, b: u32) -> bool {
     let (sa, sb) = (sh.instr_src(alu, a), sh.instr_src(alu, b));
     let n = sh.ssa_alu_instr_src_components(alu, a) as usize;
-    sh.src_def(sa) == sh.src_def(sb) && sh.src(sa).swizzle[..n] == sh.src(sb).swizzle[..n]
+    sh.src_def(sa) == sh.src_def(sb) && sh.src_swizzle(sa)[..n] == sh.src_swizzle(sb)[..n]
 }
 
 /// `blend_pan` (:1658-1709): `BLEND` of the colour, the coverage `ATEST`
@@ -1275,7 +1275,7 @@ fn emit_tex(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, n: u32)
     let (mut tex_h, mut sr0, mut sr1) = (None, None, None);
     for s in sh.instr_srcs(i) {
         let d = sh.src_def(s);
-        match sh.src(s).tex_src_type {
+        match sh.src_tex_type(s) {
             TexSrcType::TextureHandle => tex_h = Some(d),
             TexSrcType::Backend1 => sr0 = Some(d),
             TexSrcType::Backend2 => sr1 = Some(d),
@@ -1814,7 +1814,7 @@ fn emit_phis_deferred(p: &mut Prog<'_>, sh: &Shader) -> R<()> {
                 return defect();
             };
             for s in sh.instr_srcs(i) {
-                let pred = bir_block(sh, sh.src(s).pred);
+                let pred = bir_block(sh, sh.src_pred(s));
                 match p.blocks[block as usize].pred_index(pred) {
                     Some(at) if at < p.ins[k].ns as usize => p.ins[k].src[at] = src_index(sh, s)?,
                     _ => return defect(),

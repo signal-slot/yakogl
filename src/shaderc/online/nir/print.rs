@@ -521,7 +521,7 @@ fn print_tex(sh: &Shader, st: &mut State, i: InstrId) -> R {
         if k > 0 {
             st.out.write_str(", ")?;
         }
-        let t = sh.src(s).tex_src_type;
+        let t = sh.src_tex_type(s);
         print_src(sh, st, s, tex_src_type(tex.op, t))?;
         write!(st.out, " ({})", tex_src_name(t)?)?;
         has_texture_deref |= t == TexSrcType::TextureDeref;
@@ -576,7 +576,7 @@ fn print_phi_srcs(sh: &Shader, st: &mut State, i: InstrId) -> R {
         let next = preds.iter().map(|&p| sh.block(p).index).filter(|&x| last.is_none_or(|l| x > l)).min();
         let Some(x) = next else { break };
         for &p in preds.iter().filter(|&&p| sh.block(p).index == x) {
-            let Some(s) = sh.instr_srcs(i).find(|&s| sh.src(s).pred == p) else {
+            let Some(s) = sh.instr_srcs(i).find(|&s| sh.src_pred(s) == p) else {
                 return Err(PrintError::Unsupported("a phi without a source for a predecessor"));
             };
             if !first {
@@ -637,7 +637,7 @@ fn print_alu_src(sh: &Shader, st: &mut State, i: InstrId, n: u32) -> R {
     } else {
         sh.def(sh.instr(i).def).comps as usize
     };
-    let swz = sh.src(s).swizzle;
+    let swz = sh.src_swizzle(s);
     let mut print_swizzle = false;
     let mut used_channels = 0;
     for (c, &w) in swz.iter().enumerate().take(used) {
@@ -1884,7 +1884,7 @@ fn gather_block(sh: &Shader, b: BlockId, ft: &mut [u64], it: &mut [u64], progres
                 let tex = sh.tex(n);
                 for s in sh.instr_srcs(i) {
                     let si = sh.def(sh.src_def(s)).index;
-                    set_type(si, tex_src_type(tex.op, sh.src(s).tex_src_type), ft, it, progress);
+                    set_type(si, tex_src_type(tex.op, sh.src_tex_type(s)), ft, it, progress);
                 }
                 set_type(sh.def(ins.def).index, tex.dest_type, ft, it, progress);
             }

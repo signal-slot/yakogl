@@ -60,7 +60,7 @@ fn opt_undef_csel(sh: &mut Shader, alu: InstrId, op: NirOp) -> R<bool> {
             continue;
         }
         let other = sh.instr_src(alu, if i == 1 { 2 } else { 1 });
-        let src = AluSrc { def: sh.src_def(other), swizzle: sh.src(other).swizzle };
+        let src = AluSrc { def: sh.src_def(other), swizzle: sh.src_swizzle(other) };
         let def = sh.instr(alu).def;
         let comps = sh.def(def).comps;
         let c = remove_cursor(sh, alu);

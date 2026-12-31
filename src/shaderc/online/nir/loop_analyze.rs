@@ -151,7 +151,7 @@ fn chase_alu_src(sh: &Shader, (d, c): Scalar, k: u32) -> Scalar {
     let Kind::Alu { op, .. } = sh.instr(i).kind else { unreachable!("an ALU scalar") };
     let s = sh.instr_src(i, k);
     let comp =
-        if op.info().input_sizes[k as usize] == 0 { sh.src(s).swizzle[c as usize] } else { sh.src(s).swizzle[0] };
+        if op.info().input_sizes[k as usize] == 0 { sh.src_channel(s, c as usize) } else { sh.src_channel(s, 0) };
     (sh.src_def(s), comp)
 }
 
@@ -292,7 +292,7 @@ fn phi_instr_as_alu(sh: &Shader, phi: InstrId) -> Option<InstrId> {
 /// `alu_src_has_identity_swizzle` (:185-195).
 fn identity_swizzle(sh: &Shader, alu: InstrId, k: u32) -> bool {
     let s = sh.instr_src(alu, k);
-    (0..sh.def(sh.instr(alu).def).comps as usize).all(|c| sh.src(s).swizzle[c] as usize == c)
+    (0..sh.def(sh.instr(alu).def).comps as usize).all(|c| sh.src_channel(s, c) as usize == c)
 }
 
 /// `is_only_uniform_src` (:197-243), memoized in `pass_flags`.
@@ -339,7 +339,7 @@ fn compute_induction_information<'a>(sh: &mut Shader<'_, 'a>, st: &mut State<'_,
         while let Some(ps) = s {
             s = sh.instr_srcs_after(ps);
             let mut src = sh.src_def(ps);
-            if sh.src(ps).pred == preheader {
+            if sh.src_pred(ps) == preheader {
                 init = src;
                 continue;
             }
@@ -930,7 +930,7 @@ fn find_trip_count(sh: &Shader, st: &mut State) -> R<()> {
         let initial_s: Scalar = (lv.init, basic_ind.1);
         let (step_alu, uk) = lv.update;
         let us = sh.instr_src(step_alu, uk);
-        let alu_s: Scalar = (sh.src_def(us), sh.src(us).swizzle[basic_ind.1 as usize]);
+        let alu_s: Scalar = (sh.src_def(us), sh.src_channel(us, basic_ind.1 as usize));
         let Kind::Alu { op: step_op, .. } = sh.instr(step_alu).kind else { unreachable!("an ALU step") };
         let mut can_find_max_trip_count = step_op == NirOp::Iadd
             && ((alu_op == NirOp::Uge && !invert_cond && limit_rhs)
@@ -1037,7 +1037,7 @@ fn force_unroll_array_access(sh: &Shader, st: &State, deref: InstrId, contains_s
 fn force_unroll_heuristics(sh: &Shader, st: &State, block: BlockId) -> bool {
     for i in sh.block_instrs(block) {
         if let Kind::Tex(_) = sh.instr(i).kind {
-            if let Some(s) = sh.instr_srcs(i).find(|&s| sh.src(s).tex_src_type == TexSrcType::SamplerDeref) {
+            if let Some(s) = sh.instr_srcs(i).find(|&s| sh.src_tex_type(s) == TexSrcType::SamplerDeref) {
                 let d = sh.def_instr(sh.src_def(s));
                 if force_unroll_array_access(sh, st, d, true) {
                     return true;

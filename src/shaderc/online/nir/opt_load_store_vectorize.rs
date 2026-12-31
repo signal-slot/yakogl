@@ -148,7 +148,7 @@ fn scalar_const(sh: &Shader, def: DefId, comp: u8) -> Option<u64> {
 /// (the ops chased here have per-component sources).
 fn chase(sh: &Shader, def: DefId, comp: u8, n: u32) -> (DefId, u8) {
     let s = sh.instr_src(sh.def_instr(def), n);
-    (sh.src_def(s), sh.src(s).swizzle[comp as usize])
+    (sh.src_def(s), sh.src_channel(s, comp as usize))
 }
 
 /// `parse_alu` (:382-404) for `op` (`imul`, `ishl` or `iadd`; no `nuw`

@@ -68,7 +68,7 @@ fn counted_derefs(sh: &Shader, i: InstrId) -> [Option<InstrId>; 2] {
             [deref(sh.instr_src(i, 0)), None]
         }
         Kind::Tex(_) => [TexSrcType::SamplerDeref, TexSrcType::TextureDeref]
-            .map(|t| sh.instr_srcs(i).find(|&s| sh.src(s).tex_src_type == t).and_then(deref)),
+            .map(|t| sh.instr_srcs(i).find(|&s| sh.src_tex_type(s) == t).and_then(deref)),
         _ => [None, None],
     }
 }

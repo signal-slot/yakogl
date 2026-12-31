@@ -158,7 +158,7 @@ impl<'r, 'a> Shader<'r, 'a> {
         while !phi.is_none() && matches!(self.instr(phi).kind, Kind::Phi) {
             let mut s = self.instr(phi).first_src;
             while !s.is_none() {
-                if self.src(s).pred == old_pred {
+                if self.src_pred(s) == old_pred {
                     /* a phi's source has the identity swizzle: the
                      * predecessor has its place */
                     let set = self.srcs[s.ix()].set_pred(new_pred);
@@ -179,7 +179,7 @@ impl<'r, 'a> Shader<'r, 'a> {
             let (mut prev, mut s) = (SrcId::NONE, self.instr(phi).first_src);
             while !s.is_none() {
                 let next = self.src(s).next_src;
-                if self.src(s).pred != pred {
+                if self.src_pred(s) != pred {
                     prev = s;
                     s = next;
                     continue;

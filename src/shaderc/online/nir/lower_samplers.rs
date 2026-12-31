@@ -567,7 +567,7 @@ fn chain(sh: &Shader, d: InstrId) -> R<(VarId, Option<InstrId>)> {
 /// the source goes.
 fn lower_tex_src_to_offset(sh: &mut Shader, i: InstrId, n: u32, k: u32, bindings: &Bindings) -> R<()> {
     let s = sh.instr_src(i, k);
-    let is_sampler = sh.src(s).tex_src_type == TexSrcType::SamplerDeref;
+    let is_sampler = sh.src_tex_type(s) == TexSrcType::SamplerDeref;
     /* `check` made sure of the chain, the index and the binding */
     let (var, element) = chain(sh, sh.def_instr(sh.src_def(s)))?;
     let mut base_index = 0u32;
@@ -596,7 +596,7 @@ fn check(sh: &Shader, bindings: &Bindings) -> R<()> {
                 continue;
             }
             for s in sh.instr_srcs(i) {
-                if !matches!(sh.src(s).tex_src_type, TexSrcType::TextureDeref | TexSrcType::SamplerDeref) {
+                if !matches!(sh.src_tex_type(s), TexSrcType::TextureDeref | TexSrcType::SamplerDeref) {
                     continue;
                 }
                 let (var, element) = chain(sh, sh.def_instr(sh.src_def(s)))?;

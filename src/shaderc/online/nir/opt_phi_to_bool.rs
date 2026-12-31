@@ -119,7 +119,7 @@ fn phi_to_bool(sh: &mut Shader, phi: InstrId, types: u8) -> R<bool> {
         if src == pdef {
             continue;
         }
-        let at = sh.after_block_before_jump(sh.src(s).pred);
+        let at = sh.after_block_before_jump(sh.src_pred(s));
         let undef = matches!(sh.instr(sh.def_instr(src)).kind, Kind::Undef);
         let mut b = Builder::at(sh, at);
         let new = if undef {
@@ -173,7 +173,7 @@ pub fn opt_phi_to_bool(sh: &mut Shader) -> R<bool> {
         let preheader = loop_preheader(sh, b);
         for i in sh.block_instrs(b) {
             if matches!(sh.instr(i).kind, Kind::Phi) && !preheader.is_none() {
-                let s = sh.instr_srcs(i).find(|&s| sh.src(s).pred == preheader);
+                let s = sh.instr_srcs(i).find(|&s| sh.src_pred(s) == preheader);
                 flags[i.ix()] = s.map_or(0, |s| flags[sh.def_instr(sh.src_def(s)).ix()]);
                 if flags[i.ix()] != 0 {
                     work.push(sh.arena, i).map_err(|_| MaliError::OutOfScratch)?;

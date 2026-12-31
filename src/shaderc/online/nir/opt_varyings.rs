@@ -280,11 +280,11 @@ fn scalar_resolved(sh: &Shader, d: DefId, c: u8) -> (DefId, u8) {
         let Kind::Alu { op, .. } = sh.instr(i).kind else { return (d, c) };
         if op == NirOp::Mov {
             let s = sh.instr_src(i, 0);
-            c = sh.src(s).swizzle[c as usize];
+            c = sh.src_channel(s, c as usize);
             d = sh.src_def(s);
         } else if super::op_is_vec(op) {
             let s = sh.instr_src(i, c as u32);
-            c = sh.src(s).swizzle[0];
+            c = sh.src_channel(s, 0);
             d = sh.src_def(s);
         } else {
             return (d, c);
@@ -1400,7 +1400,7 @@ fn clone_into_producer(
             for (m, src) in srcs.iter_mut().enumerate().take(k) {
                 let s = fs.instr_src(i, m as u32);
                 let def = clone_into_producer(fs, b, lk, fs.src_def(s), memo, n)?;
-                *src = super::AluSrc { def, swizzle: fs.src(s).swizzle };
+                *src = super::AluSrc { def, swizzle: fs.src_swizzle(s) };
             }
             let ni = b.sh.alu_create(op, &srcs[..k], comps, bits)?;
             b.insert(ni)?;
