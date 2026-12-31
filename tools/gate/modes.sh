@@ -62,11 +62,18 @@ if [ "${1-}" = "--cargo-test" ]; then
 fi
 # --order-cargo-test "<target>..." <cargo test arguments>: as --cargo-test,
 # with those targets as the ones the change edits (ORDER_TARGETS: they run
-# in other orders too; tools/check_order_selftest.sh).
+# in other orders too; tools/check_order_selftest.sh). An argument `--and`
+# starts the arguments of another row. With YAKOGL_CHECK_ORDER_BASE set, the
+# binaries are picked as the nightly does (order_row).
 if [ "${1-}" = "--order-cargo-test" ]; then
   ORDER_TARGETS=" ${2?usage: tools/check.sh --order-cargo-test \"<target>...\" <cargo test arguments>} "
   shift 2
-  step "test    $*" cargo_test "$@"
+  order_args=()
+  for a in "$@" --and; do
+    if [ "$a" != --and ]; then order_args+=("$a"); continue; fi
+    step "test    ${order_args[*]}" cargo_test "${order_args[@]}"
+    order_args=()
+  done
   summary
 fi
 # --keyed-row <key function> [args] -- <command...>: one row with that input

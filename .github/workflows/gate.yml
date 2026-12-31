@@ -427,14 +427,16 @@ jobs:
           # shellcheck disable=SC2086
           "$RUNNER_TEMP/gate-run.sh" "$RUNNER_TEMP/gate.pgid" tools/check.sh $push_args 2>&1 | tee build/gate-ci.log
           test "${PIPESTATUS[0]}" -eq 0
-      # What makes this run the base of the next one: check.sh's summary is at
-      # the end of its log, whatever the rows' verdicts. A run cut before it
-      # leaves its landings to the next run. push_range.py finds this step by
-      # its name (RAN_STEP).
-      - name: every picked row has a verdict (the next push run starts from here)
-        if: always() && steps.seen.outputs.run == 'true' && github.event_name == 'push'
-        run: |
-          tail -n 2 build/gate-ci.log | grep -E '^check\.sh: [0-9]+ ok, [0-9]+ failed, '
+      # The commit of the last finished run of every row on main: the next
+      # step runs the test targets edited since it in other orders, in the
+      # feature sets the push runs left (tools/gate/order.sh). Not known: an
+      # empty value, and check.sh takes the last days' edits and says so.
+      - id: nightly
+        name: the last finished run of every row (the test targets edited since it)
+        if: steps.seen.outputs.run == 'true' && github.event_name != 'pull_request' && github.event_name != 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I tools/ci/push_range.py --nightly >> "$GITHUB_OUTPUT"
       # A test row uses cargo-nextest when the runner has it (~/.cargo/bin,
       # on PATH above) and runs the binaries itself otherwise.
       # A run on main records the test binaries that passed
@@ -456,10 +458,19 @@ jobs:
           YAKOGL_CHECK_RECORD: ${{ github.ref == 'refs/heads/main' && github.sha || '' }}
           YAKOGL_CHECK_READS_RECORD: ${{ github.ref == 'refs/heads/main' && 'build/reads' || '' }}
           YAKOGL_CHECK_EMPTY_TARGETS: prove
+          YAKOGL_CHECK_ORDER_BASE: ${{ steps.nightly.outputs.base }}
         run: |
           mkdir -p build
           "$RUNNER_TEMP/gate-run.sh" "$RUNNER_TEMP/gate.pgid" tools/check.sh 2>&1 | tee build/gate-ci.log
           test "${PIPESTATUS[0]}" -eq 0
+      # What makes this run the base of the next one of its kind (a push run;
+      # a run of every row): check.sh's summary is at the end of its log,
+      # whatever the rows' verdicts. A run cut before it leaves its landings
+      # to the next run. push_range.py finds this step by its name (RAN_STEP).
+      - name: every picked row has a verdict (the next push run starts from here)
+        if: always() && steps.seen.outputs.run == 'true' && github.event_name != 'pull_request'
+        run: |
+          tail -n 2 build/gate-ci.log | grep -E '^check\.sh: [0-9]+ ok, [0-9]+ failed, '
       # The run's scope line, failed rows and ten slowest rows as three
       # check-run notices (annotations), which can be read through the API
       # without a token, unlike the job log (tools/ci/gate_notices.py). It

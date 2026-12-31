@@ -500,28 +500,10 @@ for line in sys.stdin:
   if [ "$runner" = nextest ] && [ "$ran" -gt 0 ]; then
     nextest_run "$logs" || return 1
   fi
-  # The targets the change edits, once they passed: their tests in other
-  # orders (order_runs). One binary's order runs are up to ORDER_ONE +
-  # ORDER_THREADS + 1 processes at once, so as many binaries run at once as
-  # keep that near YAKOGL_CHECK_TEST_JOBS processes (one at least): the
-  # cores. Their memory is booked from the budget by each run (order_runs).
-  local t_order=${EPOCHREALTIME/,/.} ordered=0 order_slots
-  order_slots=$((TEST_JOBS / (ORDER_ONE + ORDER_THREADS + 1)))
-  [ "$order_slots" -ge 1 ] || order_slots=1
+  # The binaries of the targets the change edits are noted for the order runs,
+  # a row of its own at the end of the run (order_row).
   if [ -n "$ORDER_TARGETS" ]; then
-    i=0
-    while IFS=$'\t' read -r exe dir name kind src; do
-      i=$((i + 1))
-      [ "${states[i - 1]}" = run ] && [ "$kind" = test ] && [ "$(cat "$logs/$i.rc" 2>/dev/null)" = 0 ] || continue
-      case " $ORDER_TARGETS " in *" $name "*) ;; *) continue ;; esac
-      ordered=$((ordered + 1))
-      while [ "$(jobs -rp | wc -l)" -ge "$order_slots" ]; do wait -n; done
-      (
-        order_runs "$exe" "$dir" "$alogs/$i.order" "${filter[@]}" > "$alogs/$i.order.txt" 2>&1
-        echo $? > "$alogs/$i.order.rc"
-      ) &
-    done <<< "$bins"
-    wait
+    order_register || { echo "cargo_test: the binaries for the order runs could not be noted"; return 1; }
   fi
   local rc_i
   for ((i = 1; i <= ${#labels[@]}; i++)); do
@@ -533,19 +515,8 @@ for line in sys.stdin:
       cat "$logs/$i.log" 2>/dev/null
     fi
     rc_i=$(cat "$logs/$i.rc" 2>/dev/null || echo none)
-    # a passed binary's order line goes to the log beside the row, as a skip
-    # does; a failed one's lines are the row's output
-    if [ -e "$logs/$i.order.rc" ]; then
-      if [ "$(cat "$logs/$i.order.rc")" = 0 ]; then
-        sed "s/^order:/order  ${labels[i - 1]}:/" "$logs/$i.order.txt" >&3
-      else
-        sed "s/^order:/order  ${labels[i - 1]}:/" "$logs/$i.order.txt"
-      fi
-    fi
     if [ "$rc_i" != 0 ]; then
       failed+=("${labels[i - 1]}: exit $rc_i, log $logs/$i.log")
-    elif [ -e "$logs/$i.order.rc" ] && [ "$(cat "$logs/$i.order.rc")" != 0 ]; then
-      failed+=("${labels[i - 1]}: passed in the row's order, failed in another (the order lines above)")
     elif [[ ${labels[i - 1]} == *" (test)" && " $empty_targets" == *" ${labels[i - 1]% (test)} "* ]] &&
       ! grep -qE '^running 0 tests$|^no tests selected in ' "$logs/$i.log"; then
       # YAKOGL_CHECK_EMPTY_TARGETS=prove: the target was called empty
@@ -563,8 +534,6 @@ for line in sys.stdin:
     fi
   done
   [ "$runner" = nextest ] && [ "$ran" -gt 0 ] && cat "$logs/nextest.log"
-  [ "$ordered" -eq 0 ] ||
-    awk -v a="$t_order" -v b="${EPOCHREALTIME/,/.}" -v n="$ordered" 'BEGIN { printf "order  %d binaries in other orders: %.1fs\n", n, b - a }' >&3
   row_phase tests "$t_tests"
   if [ "${#failed[@]}" -gt 0 ]; then
     printf 'cargo_test: %d of %d test binaries failed:\n' "${#failed[@]}" "$((${#labels[@]} + proved))"

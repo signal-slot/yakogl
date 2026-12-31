@@ -98,9 +98,11 @@ lockwait_summary() {
 
 # The summary line and the verdict; the end of every run.
 summary() {
-  [ -z "${YAKOGL_CHECK_ROW_DEFS-}" ] || row_defs_end
+  [ -z "${YAKOGL_CHECK_ROW_DEFS-}" ] || { order_step; row_defs_end; }
   [ -z "$CARRY_FILE" ] || carry_replay
   [ "$FIRST_PHASE" -eq 0 ] || first_replay
+  # after every row it takes a binary from (order.sh)
+  order_step
   drain_entries
   stop_watch
   [ -z "$READS_DIR" ] || reads_reduce

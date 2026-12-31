@@ -30,6 +30,9 @@ sees the diff of the three landings.
 - gate.yml: the push trigger has no path filter, the check job runs on a
   push, the step's name is RAN_STEP, the push runs are one group nothing
   cancels, and the pull request's step and group are as they were;
+- --nightly: the newest finished run of every row, a schedule's or a
+  dispatch's, never a push's; an empty base when it is not known; gate.yml
+  hands it to check.sh in the run of every row, which has RAN_STEP too;
 - the push step's shell, run with a stand-in for check.sh: check.sh gets the
   script's words, and of the step's env only the YAKOGL_* names, never ARGS.
 """
@@ -104,7 +107,7 @@ def run(number, sha, conclusion="success", steps=RAN, event="push", branch="main
             "event": event, "head_branch": branch, "steps": steps}
 
 
-def ask(runs, head, own="1999"):
+def ask(runs, head, own="1999", *opts):
     """The script's two outputs for the API's `runs` (None: it cannot be read)."""
     def fake_get(path):
         if runs is None:
@@ -114,14 +117,14 @@ def ask(runs, head, own="1999"):
             steps = next(r for r in runs if r["id"] == int(m.group(1)))["steps"]
             return {"jobs": [{"name": "image", "steps": RAN}, {"name": "check", "steps": steps}]}
         m = re.fullmatch(r"/repos/o/r/actions/workflows/gate\.yml/runs"
-                         r"\?branch=main&event=push&status=(success|failure)&per_page=30", path)
+                         r"\?branch=main&event=(push|schedule|workflow_dispatch)&status=(success|failure)&per_page=30", path)
         assert m, path
-        return {"workflow_runs": [r for r in runs if r["conclusion"] == m.group(1)]}
+        return {"workflow_runs": [r for r in runs if r["conclusion"] == m.group(2)]}
     pr.get = fake_get
     os.environ.update(GITHUB_REPOSITORY="o/r", GITHUB_RUN_ID=own)
     out = io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
-        rc = pr.main(["--head", head])
+        rc = pr.main(["--head", head, *opts])
     assert rc == 0
     return dict(line.split("=", 1) for line in out.getvalue().splitlines())
 
@@ -152,6 +155,21 @@ def base_cases(c):
     check("the API fails: every row", ask(None, three), EVERY)
     check("not an ancestor: every row", ask([run(1, base), run(2, c["fork"])], three), EVERY)
     check("not in the clone: every row", ask([run(1, base), run(2, "1" * 40)], three), EVERY)
+
+
+def nightly_cases(c):
+    def base(runs, own="1999"):
+        return ask(runs, c["three"], own, "--nightly")
+
+    night = [run(1, c["base"], event="schedule"), run(2, c["one"], "failure", RED, "workflow_dispatch"),
+             run(3, c["two"])]
+    check("--nightly: the newest finished run of every row, no push run", base(night), {"base": c["one"]})
+    check("--nightly: not this run", base(night, own="1002"), {"base": c["base"]})
+    check("--nightly: not one that was cut", base(night[:1] + [run(4, c["two"], "failure", CUT, "schedule")]),
+          {"base": c["base"]})
+    check("--nightly: none finished: an empty base", base(night[2:]), {"base": ""})
+    check("--nightly: the API fails: an empty base", base(None), {"base": ""})
+    check("--nightly: not an ancestor: an empty base", base([run(1, c["fork"], event="schedule")]), {"base": ""})
 
 
 def plan_cases(c, tmp):
@@ -227,6 +245,15 @@ def workflow_cases():
     check("one step runs the rows of a push, on a push only, and starts every row",
           (len(push), "github.event_name == 'push'" in "".join(push), "--stop-at-failure" in "".join(push)),
           (1, True, False))
+    ran = "".join(steps_with("- name: %s\n" % pr.RAN_STEP))
+    check("that step runs on a push and in the run of every row, after both", (
+        "if: always() && steps.seen.outputs.run == 'true' && github.event_name != 'pull_request'\n" in ran,
+        text.index(pr.RAN_STEP) > text.index("YAKOGL_CHECK_EMPTY_TARGETS: prove")), (True, True))
+    full = "".join(steps_with("YAKOGL_CHECK_EMPTY_TARGETS: prove"))
+    asks = steps_with("tools/ci/push_range.py --nightly >>")
+    check("the run of every row gets the last such run's commit",
+          (len(asks), "      id: nightly\n" in "      " + "".join(asks)[2:],
+           "YAKOGL_CHECK_ORDER_BASE: ${{ steps.nightly.outputs.base }}\n" in full), (1, True, True))
     mine = steps_with('tools/check.sh --no-clippy --stop-at-failure --changed "$base"')
     check("a pull request's rows are picked from its merge base, by its own step",
           (len(mine), "github.event_name == 'pull_request'\n" in "".join(mine),
@@ -276,6 +303,7 @@ with tempfile.TemporaryDirectory() as tmp:
     workflow_cases()
     push_step_cases(tmp)
     base_cases(commits)
+    nightly_cases(commits)
     plan_cases(commits, tmp)
 print("push_range_selftest: %d failed" % len(FAILS))
 sys.exit(1 if FAILS else 0)

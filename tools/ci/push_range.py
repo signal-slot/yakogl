@@ -4,7 +4,7 @@
 """What a push run of the gate on main checks: the landings since the last
 push run that finished (docs/ci.md, section 10).
 
-usage: python3 -I tools/ci/push_range.py [--head <sha>]
+usage: python3 -I tools/ci/push_range.py [--nightly] [--head <sha>]
 
 One push run covers several landings: the push runs share one concurrency
 group, a running run is never cancelled, and GitHub cancels the waiting one
@@ -31,6 +31,12 @@ ancestor of the pushed commit in this clone. Clippy is the nightly's
 tools/env/runner-update.sh changed in the same range (the job `image`); true
 when the range is not known.
 
+--nightly is for the run of every row on main (the schedule, a dispatch):
+one line, `base=<commit>`, that of the newest such run that finished by the
+same two rules, or `base=` when it is not known. That run then puts the test
+targets edited since it in other orders in the feature sets the push runs
+left (YAKOGL_CHECK_ORDER_BASE, tools/gate/change.sh).
+
 --head is the pushed commit, $GITHUB_SHA by default. Reads GITHUB_API_URL,
 GITHUB_REPOSITORY, GITHUB_RUN_ID and GH_TOKEN (`actions: read`). get() is the
 only function that reaches the network; the self-test replaces it
@@ -50,6 +56,8 @@ IMAGE = (DEPS, "tools/env/runner-update.sh")
 JOB = "check"
 # the step of gate.yml that succeeds when check.sh reached its summary
 RAN_STEP = "every picked row has a verdict (the next push run starts from here)"
+PUSH = ("push",)
+NIGHTLY = ("schedule", "workflow_dispatch")
 
 
 def get(path):
@@ -61,17 +69,19 @@ def get(path):
         return json.load(r)
 
 
-def finished_runs(repo, own_id):
-    """The push runs of gate.yml on main that ended in success or failure,
-    newest first, without this run. One question per conclusion: most push
-    runs are cancelled while they wait, and would fill a list of all."""
+def finished_runs(repo, own_id, events):
+    """The runs of gate.yml on main of these events that ended in success or
+    failure, newest first, without this run. One question per event and
+    conclusion: most push runs are cancelled while they wait, and would fill
+    a list of all."""
     runs = []
-    for conclusion in ("success", "failure"):
-        got = get("/repos/%s/actions/workflows/gate.yml/runs?branch=main&event=push&status=%s&per_page=30"
-                  % (repo, conclusion))
-        runs += [r for r in got["workflow" "_runs"]
-                 if r["event"] == "push" and r["head_branch"] == "main"
-                 and r["conclusion"] == conclusion and str(r["id"]) != own_id]
+    for event in events:
+        for conclusion in ("success", "failure"):
+            got = get("/repos/%s/actions/workflows/gate.yml/runs?branch=main&event=%s&status=%s&per_page=30"
+                      % (repo, event, conclusion))
+            runs += [r for r in got["workflow" "_runs"]
+                     if r["event"] == event and r["head_branch"] == "main"
+                     and r["conclusion"] == conclusion and str(r["id"]) != own_id]
     return sorted(runs, key=lambda r: r["run_number"], reverse=True)
 
 
@@ -91,28 +101,36 @@ def blobs(commit):
     return [git("rev-parse", "--verify", "--quiet", "%s:%s" % (commit, f)).stdout for f in IMAGE]
 
 
-def find_base(head):
+def find_base(head, events=PUSH, kind="push run"):
     """(the base commit or None, why)."""
     try:
         repo = os.environ["GITHUB_REPOSITORY"]
-        run = next((r for r in finished_runs(repo, os.environ.get("GITHUB_RUN_ID", "")) if rows_ran(repo, r)), None)
+        run = next((r for r in finished_runs(repo, os.environ.get("GITHUB_RUN_ID", ""), events) if rows_ran(repo, r)), None)
     except (OSError, ValueError, KeyError, TypeError) as e:
-        return None, "the earlier push runs cannot be read (%s: %s)" % (type(e).__name__, e)
+        return None, "the earlier runs cannot be read (%s: %s)" % (type(e).__name__, e)
     if run is None:
-        return None, "no push run of the gate on main has finished yet"
+        return None, "no %s of the gate on main has finished yet" % kind
     base = run["head_sha"]
     if git("merge-base", "--is-ancestor", base, head).returncode != 0:
-        return None, "%s, the commit of the last finished push run %d, is not an ancestor of %s here" % (
-            base[:10], run["id"], head[:10])
+        return None, "%s, the commit of the last finished %s %d, is not an ancestor of %s here" % (
+            base[:10], kind, run["id"], head[:10])
     n = git("rev-list", "--count", "--first-parent", "%s..%s" % (base, head)).stdout.strip()
-    return base, "%s landing(s) since %s, the commit of the last finished push run %d (%s)" % (
-        n, base[:10], run["id"], run["conclusion"])
+    return base, "%s landing(s) since %s, the commit of the last finished %s %d (%s)" % (
+        n, base[:10], kind, run["id"], run["conclusion"])
 
 
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--head", default=os.environ.get("GITHUB_SHA", "HEAD"))
-    head = ap.parse_args(argv).head
+    ap.add_argument("--nightly", action="store_true")
+    a = ap.parse_args(argv)
+    head = a.head
+    if a.nightly:
+        base, why = find_base(head, NIGHTLY, "run of every row")
+        print("::notice title=the nightly's order runs::%s%s" % (
+            why, "" if base else ": the test targets edited in the last days instead"), file=sys.stderr)
+        print("base=" + (base or ""))
+        return 0
     base, why = find_base(head)
     # the files' blob ids: the job `push-range` has a clone without contents
     deps = base is None or blobs(base) != blobs(head)
