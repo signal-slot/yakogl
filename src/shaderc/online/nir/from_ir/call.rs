@@ -705,11 +705,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
 
     /// What the value `w` of an argument reads that is evaluated with it: an
     /// operation's operands, the index of `u[i]` when it is this argument's
-    /// alone ([`mark_arg`]). How many of them there are.
+    /// alone ([`mark_arg`]), or a grafted right-hand side's in it
+    /// (glsl_ir.rs `own_index`). How many of them there are.
     fn arg_operands(&self, w: ValueId) -> Option<([Src; 3], usize)> {
         match self.m.def(w) {
             Some(&Op::LoadUniformIdx { index, .. })
-                if matches!(self.chain[index.val.0 as usize], Chain::Arg { .. }) =>
+                if matches!(self.chain[index.val.0 as usize], Chain::Arg { .. } | Chain::Graft(_)) =>
             {
                 Some(([index; 3], 1))
             }

@@ -698,6 +698,23 @@ fn an_index_goes_with_the_element_into_its_temporary() {
     programs_are_mesa_s("index_lowerp");
 }
 
+/// tools/mali/testdata/v7/graft_index: `t = u[i] - v; .. reflect(t, w)`: a
+/// local's right-hand side made ahead of its reader (a `lowerp`, the first
+/// statement of a built-in's body, a `<name>_retval`) takes the index with
+/// the element (from_ir/glsl_ir.rs `own_index`).
+#[test]
+fn an_index_goes_with_the_right_hand_side_it_is_in() {
+    programs_are_mesa_s("graft_index");
+}
+
+/// tools/mali/testdata/v7/graft_kept: `r = dot(v.x, u[n].x) * (q ? a : b)`:
+/// a built-in or a look-up that stays ahead of the `?:` keeps its element's
+/// index (from_ir/glsl_ir.rs `keep_place`).
+#[test]
+fn an_index_stays_with_a_built_in_ahead_of_a_choice() {
+    programs_are_mesa_s("graft_kept");
+}
+
 /// A matrix product in a look-up's coordinate, alone, scaled, and inside a
 /// built-in's argument there (drawn by tools/mali/texc_refs.py --dir
 /// look_up_product).
