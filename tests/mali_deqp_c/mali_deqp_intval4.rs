@@ -14,8 +14,8 @@
 //! A reference that is Mesa's words is in [`LOWERED`] (both paths) or
 //! [`SNIR_LOWERED`] (the shader NIR path only, its test ignored on the old
 //! walks) and its test runs; one that is not listed there or in [`DIFFERS`]
-//! is in [`REFUSED`] with the message that refused it when written, and
-//! `refusals_pinned` holds it to a gap's refusal or Mesa's words. The
+//! is in [`REFUSED`] with the message that refuses it, and
+//! `refusals_pinned` holds it to that refusal or Mesa's words. The
 //! lowering step that lifts one moves it to [`LOWERED`] or [`DIFFERS`] in the
 //! same commit and updates the note. `references_parse` checks every file and
 //! the fragment word count the note quotes ([`FS_WORDS`]).
@@ -36,6 +36,8 @@ const LOWERED: &[&str] = &[
     "ne_int_fs",
     "ne_ivec2_fs",
     "not_eq_int_fs",
+    "sel_int_fs",
+    "sel_ivec2_fs",
     "uapi_bool_fs",
     "uapi_bvec2_fs",
     "uapi_bvec3_fs",
@@ -60,17 +62,15 @@ const SNIR_LOWERED: &[&str] = &["bvec4_cmp_fs"];
 #[cfg(not(mali_snir))]
 const SNIR_LOWERED: &[&str] = &[];
 
-/// A known defect, issue #8234 (the old fragment walk's IrIndex), not a gap.
+/// A known defect of the old fragment walk, issue #8234 (IrIndex), not a gap.
 #[cfg(not(mali_snir))]
 const TEXT0: &str = "Valhall back end defect: an invariant of the pipeline did not hold (IrIndex)";
-const TEXT3: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
 
-/// The references in no list above, each with the `MaliError` message that
-/// refused it when written (printed only, except the defect's).
+/// The references the old walks refuse, each with its `MaliError` message.
 #[cfg(not(mali_snir))]
-const REFUSED: &[(&str, &str)] = &[("bvec4_cmp_fs", TEXT0), ("sel_int_fs", TEXT3), ("sel_ivec2_fs", TEXT3)];
+const REFUSED: &[(&str, &str)] = &[("bvec4_cmp_fs", TEXT0)];
 #[cfg(mali_snir)]
-const REFUSED: &[(&str, &str)] = &[("sel_int_fs", TEXT3), ("sel_ivec2_fs", TEXT3)];
+const REFUSED: &[(&str, &str)] = &[];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -280,8 +280,8 @@ fn references_parse() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// Each reference of [`REFUSED`] is refused as a gap or compiles to Mesa's
-/// words, each of [`DIFFERS`] may compile to other words too
+/// Each reference of [`REFUSED`] is refused with its text or compiles to
+/// Mesa's words, each of [`DIFFERS`] may compile to other words too
 /// (`mali_ref::unlowered_change`, the text printed), each of [`LOWERED`] is
 /// byte-equal, and the three
 /// lists cover every `deqp_intval4_*` reference on disk.
@@ -293,16 +293,9 @@ fn refusals_pinned() {
     listed.sort_unstable();
     assert_eq!(on_disk, listed, "a deqp_intval4_* reference has no outcome here");
     let mut changed = Vec::new();
-    /* a refused reference is a gap's: refused as one, or compiling (printed) */
+    /* a known defect is pinned by its text and issue */
     for (name, refused) in REFUSED {
-        let name = format!("deqp_intval4_{name}");
-        /* a known defect is pinned by its text and issue; a gap's text is
-         * printed only */
-        if !mali_ref::is_gap(refused) {
-            changed.extend(mali_ref::refusal_change(&name, refused));
-            continue;
-        }
-        changed.extend(mali_ref::unlowered_change(&name, &mali_ref::outcome(&name), mali_ref::Product::Equal, refused));
+        changed.extend(mali_ref::refusal_change(&format!("deqp_intval4_{name}"), refused));
     }
     for name in DIFFERS {
         let name = format!("deqp_intval4_{name}");
