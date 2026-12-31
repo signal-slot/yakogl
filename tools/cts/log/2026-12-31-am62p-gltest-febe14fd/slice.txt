@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-31-am62p-gltest-febe14fd: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=gltest
+commit=febe14fd4938a796b2803b3fd7fc3f3d94a702fb
+date=2026-12-31
+result=cases
+scope=gl_test all (50 cases), standalone boot from the board's eMMC (BOARD_BOOT=uboot-mmc), board-common-am62p stage; GPU resets in the run: 0
