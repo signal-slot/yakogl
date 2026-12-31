@@ -32,11 +32,11 @@
 //! locals table's.
 //! random.3 had no pair and no reference when this file was made
 //! (spike-res2-3); both are now `tools/mali/testdata/deqp_snir_scratch_r3`.
-//! The shader NIR path does not byte-compare it yet: it does not fit the
-//! product's scratch (`tests/mali_snir/routegap.rs` pins that). So the
-//! tables themselves are checked here with made shaders
-//! that need more than the old ones and compile: [`many_values_compile`],
-//! [`many_locals_compile`], and the new caps.
+//! It is byte-equal on the shader NIR path in the product's scratch
+//! (`tests/mali_snir_aoa_arena.rs`). The old walks' tables themselves are
+//! checked here with made shaders that need more than the old ones and
+//! compile: [`many_values_compile`], [`many_locals_compile`], and the new
+//! caps.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c mali_deqp_irvalues::
