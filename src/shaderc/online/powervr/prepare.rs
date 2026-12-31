@@ -625,6 +625,24 @@ fn prepare_one(p: &mut Prep<'_>, g: SelGroup) -> Result<(), PrepareError> {
             return prepare_one(p, SelGroup { op: SelOp::Alu(op), srcs, ..g });
         }
     }
+    /* A stored floor (`x = floor(y)`) is the `fmul` by 1.0 that computes it
+     * ([`Prep::copy`]), written to the variable itself: `mbyp` has no floor,
+     * so as a move it was computed into a register and copied from there. */
+    if let (SelOp::Copy, Some(s)) = (g.op, g.srcs[0]) {
+        if mods_of(&g.srcs[0]) == (Mods { flr: true, ..Mods::default() }) {
+            let s = if matches!(s, SelSrc::Virtual { .. }) {
+                s
+            } else {
+                p.stats.plain_first += 1;
+                with_mods(p.copy(strip(s))?, mods_of(&g.srcs[0]))
+            };
+            let one = Some(SelSrc::Imm(1.0f32.to_bits()));
+            return prepare_one(
+                p,
+                SelGroup { op: SelOp::Alu(AluOp::Fmul), ty: OpType::F32, srcs: [Some(s), one, None], ..g },
+            );
+        }
+    }
     /* A uniform-block load (`docs/notes/pvr-ubo-memory-load.md` §2): each
      * operand a plain register in a file the slot encodes
      * (`legalise::mem_src_banks`). An immediate offset becomes its constant
@@ -1161,7 +1179,12 @@ fn coalesce_run_words(groups: &mut [SelGroup], side: &dyn Fn(VReg) -> bool) -> u
 /// [`prepare_fused`] had made one `fsat` was computed again (issue #29129).
 fn pure_machine(op: SelOp) -> bool {
     use super::sel::MachineOp as M;
-    matches!(op, SelOp::Machine(M::Ubfe | M::Ushr | M::Tstz | M::Iabs | M::Fsat | M::U2f | M::F2u | M::Uge | M::UmulHi))
+    matches!(
+        op,
+        SelOp::Machine(
+            M::Ubfe | M::Ushr | M::Tstz | M::Iabs | M::Fsat | M::U2f | M::F2u | M::Uge | M::UmulHi | M::Scmp(_)
+        )
+    )
 }
 
 /// `sel` with each `fadd` of a product it alone reads made one `fmad`:
@@ -1377,8 +1400,14 @@ pub fn fusion_pairs<'a>(
         SelSrc::Imm(_) => true,
     };
     /* a predicated `if` arm's edges too: a pair across one would compute
-     * in one place what the arm computes only where it runs */
-    let barrier = |g: &SelGroup| matches!(g.op, SelOp::LoopBegin | SelOp::LoopEnd | SelOp::Machine(_) | SelOp::Pred(_));
+     * in one place what the arm computes only where it runs. Not an `scmp`:
+     * it is a compare like `Flt`, which is none either, so a `step` between
+     * a product and its sum leaves them the pair they were. */
+    let barrier = |g: &SelGroup| match g.op {
+        SelOp::Machine(MachineOp::Scmp(_)) => false,
+        SelOp::LoopBegin | SelOp::LoopEnd | SelOp::Machine(_) | SelOp::Pred(_) => true,
+        _ => false,
+    };
     /* `fmax(x, 0.0)` or `fmin(x, 1.0)`, either operand order: the bound
      * (+0.0 or 1.0 exactly, as bits) and `x`. */
     let bounded = |g: &SelGroup| -> Option<(u32, SelSrc)> {

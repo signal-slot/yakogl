@@ -17,7 +17,7 @@ use super::alloc::{allocate, boundary_of, AllocError, Limits};
 use super::assemble::{build_shader, vertex_output_writes, BuildError, OutWrite};
 use super::prepare::{index_high_shared, prepare_fused, share_common, PrepareError, PrepareStats};
 use super::sel::{SelGroup, VReg};
-use super::select::{select_in, SelectError, Selected, SharedLayout};
+use super::select::{select_in, select_unorm, SelectError, Selected, SharedLayout};
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::ir;
 use crate::shaderc::SHC_STAGE_VERTEX;
@@ -791,6 +791,15 @@ fn replace_class(blend_key: u32) -> Option<u32> {
         .find(|&c| blend_key == SHC_BLEND_KEY_REPLACE | shc_blend_key_rt(c))
 }
 
+/// Whether `blend_key` names an RGBA8 target: the default program (key 0,
+/// whose tail packs `u8888`) or a blend variant of that class.
+fn unorm_key(blend_key: u32) -> bool {
+    blend_key == 0
+        || crate::shaderc::ShcIntRt::of_key(blend_key).is_none()
+            && matches!(super::blend::Blend::from_key(blend_key),
+                Ok(Some(b)) if b.class == crate::shaderc::SHC_RT_RGBA8)
+}
+
 /// [`build_fragment_for`]'s body, and [`build_fragment_targets`]'s when
 /// `targets` is given (`blend_key` is then 0), and [`build_fragment_multi`]'s
 /// when `multi` is (`blend_key` 0, `targets` `None`: the key's present draw
@@ -834,7 +843,8 @@ fn build_fragment_with<'a>(
     if m.stage != crate::shaderc::SHC_STAGE_FRAGMENT {
         return Err(ChainError::WrongStage);
     }
-    let sel = select_in(m, a, layout).map_err(ChainError::Select)?;
+    let unorm = targets.is_none() && rewrite.is_none() && unorm_key(blend_key);
+    let sel = if unorm { select_unorm(m, a, layout) } else { select_in(m, a, layout) }.map_err(ChainError::Select)?;
     /* An internal program's change to what selection made, before anything
      * reads it ([`compile_fragment_rewritten`]). */
     let sel = match rewrite {
