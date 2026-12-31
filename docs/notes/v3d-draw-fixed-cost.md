@@ -190,14 +190,21 @@ Read in Mesa 26.2.1, `src/gallium/drivers/v3d/`:
   key hash and `_mesa_hash_table_search` (`v3d_program.c:472`) and only
   when a dirty bit says the key may have changed. Nothing hashes the shader
   code per draw: the code is checked once when compiled.
-* **Uniform streams are *not* reused**: `v3dx_draw.c:697-715` calls
-  `v3d_write_uniforms` for the FS, VS and CS at every draw, and
-  `v3d_uniforms.c` (236-255) reserves `count + 1` words in `job->indirect`
-  and fills them word by word. So the repository's three-stream write per
-  draw (`write_uniforms`) is what Mesa does; any reuse is beyond Mesa.
-* The **shader-state record** is rebuilt at every draw in Mesa too
-  (`v3dx_draw.c` `emit_shader_state_record`, ~553-682), and so are the
-  attribute records (798-864). Mesa packs them with the same field-by-field
+* **The uniform streams, the shader-state record and the attribute records
+  are written only when something they depend on changed.** `v3d_draw_vbo`
+  calls `v3d_emit_gl_shader_state` (`v3dx_draw.c:1250-1269`) only when a
+  dirty bit of the vertex buffers or elements, the primitive mode, the
+  rasterizer, a compiled program, or a program's `uniform_dirty_bits` is
+  set; otherwise the draw is its primitive after the last `GL_SHADER_STATE`,
+  which the hardware keeps. v3dv does the same (`v3dv_cmd_buffer.c:3015`).
+  When it does run, it writes all of it: `v3d_write_uniforms` for the FS, VS
+  and CS (697-715; `v3d_uniforms.c` 236-255 fills `count + 1` words in
+  `job->indirect` word by word), `emit_shader_state_record` (~553-682) and
+  the attribute records (798-864).
+  The job builder does the same by value, with the packet skip on: a draw
+  whose inputs equal the last recorded draw's shares its shader state
+  (`v3d_job.h` "Packet skip"). The laps above were taken before that.
+* Mesa packs the records with the same field-by-field
   `cl_emit` macros as the repository's `v3d_cl_emit` (this code is a port).
   The compiler-side facts (`vattr_sizes`, VPM sizes) are in the compiled
   program, so Mesa also reads them from there.
@@ -212,9 +219,9 @@ Read in Mesa 26.2.1, `src/gallium/drivers/v3d/`:
 | # | Fix | Where | Expected gain a draw | Risk and test |
 |---|---|---|---|---|
 | V1 | **Check a program's code once per link, not once per draw.** Key `prog_ok` by something the GL core bumps at link (a link serial in `ShcShader`, or the pointer plus a serial), never by a hash of the code; keep the decode and uniform-count check for the first draw after a link. | `src/v3d/backend.rs` `check_program` (and `ProgKey`, `prog_ok`); a serial field in `src/shaderc` / `src/gl/program.rs` | **1.1 us (22% of the back end)** on the quiet run, 1.7 to 2.2 on the loaded ones | Low to medium. A relink or a `glProgramBinary` that reuses the same address must change the key; a test that relinks a different program into the same code buffer and expects the refusal of a bad stream. |
-| V2 | **Reuse an unchanged uniform stream within a job.** Keep the last (FS, VS, CS) stream's address with the uniform words' identity (the host arrays, the viewport, the TMU config); on an equal draw reuse the address and skip the write. | `src/v3d/backend.rs` `record_arrays_and_draw`; `driver/src/v3d/v3d_job.c` `write_uniforms` | up to the 1.16 us of the three streams, about 0.6 to 0.8 us in `ideas` (the scene updates ~54 matrices for ~193 draws, so most draws reuse); none for one-draw jobs | Medium. Beyond Mesa. The MMU-fault record keeps the stream list (`g.j.streams`); a stream reused must stay inside the job. Golden tests of the job lists (`tests/v3d_*`). |
-| V3 | **Make a program's invariants per link, not per draw**: the `ret32` unit mask and the unit list that `texture_units` rebuilds by scanning the VS/CS/FS streams (0.25 us), `programs()` (0.04), and the fixed fields of the shader-state record (`v3d_fs_prog`, the 20 or so fields that come from the program alone). | `src/v3d/backend.rs` `texture_units`, `programs`; `v3d_job.c` `record_draw` | 0.25 us (`texture_units`) + 0.04 + 0.2 to 0.3 of the record's 0.58 | Low for the scans, medium for a record template (the packed record must still be golden-equal). |
-| V4 | **Pack the shader-state and attribute records from a per-program template** and patch the three uniform addresses and the attribute addresses, strides. | `driver/src/v3d/v3d_job.c` `record_draw` | 0.3 to 0.6 us of the 1.14 us the two packers cost | Medium: the generated pack functions (`driver/src/v3d/generated/`) must not be edited; build the template with them once. Golden streams. |
+| V2 | *Done for a draw whose whole shader state repeats (`v3d_job.c` `state_is_kept`); a draw that changes one stream still writes all three.* **Reuse an unchanged uniform stream within a job.** Keep the last (FS, VS, CS) stream's address with the uniform words' identity (the host arrays, the viewport, the TMU config); on an equal draw reuse the address and skip the write. | `src/v3d/backend.rs` `record_arrays_and_draw`; `driver/src/v3d/v3d_job.c` `write_uniforms` | up to the 1.16 us of the three streams, about 0.6 to 0.8 us in `ideas` (the scene updates ~54 matrices for ~193 draws, so most draws reuse); none for one-draw jobs | Medium. Mesa reuses all of the shader state or none of it. The MMU-fault record keeps the stream list (`g.j.streams`); a stream reused must stay inside the job. Golden tests of the job lists (`tests/v3d_*`). |
+| V3 | **Make a program's invariants per link, not per draw**: the `ret32` unit mask and the unit list that `texture_units` rebuilds by scanning the VS/CS/FS streams (0.25 us), `programs()` (0.04), and the fixed fields of the shader-state record (`v3d_fs_prog`, the 20 or so fields that come from the program alone). | `src/v3d/backend.rs` `texture_units`, `programs`; `v3d_job.c` `emit_shader_state` | 0.25 us (`texture_units`) + 0.04 + 0.2 to 0.3 of the record's 0.58 | Low for the scans, medium for a record template (the packed record must still be golden-equal). |
+| V4 | **Pack the shader-state and attribute records from a per-program template** and patch the three uniform addresses and the attribute addresses, strides. | `driver/src/v3d/v3d_job.c` `emit_shader_state` | 0.3 to 0.6 us of the 1.14 us the two packers cost | Medium: the generated pack functions (`driver/src/v3d/generated/`) must not be edited; build the template with them once. Golden streams. |
 | V5 | **No CS uniform stream when it equals the VS stream's words** (a coordinate shader is the vertex shader with only position outputs, and the two often read the same uniforms). | `v3d_job.c` `write_uniforms` call for the CS | 0.1 to 0.5 us (the CS stream is 0.52 us here, as dear as the VS) | Medium: only if the stream *contents* match, including the P0/P1 words; Mesa writes both. Subsumed by V2 where V2 applies. |
 | - | `state::job_state` (0.09), `programs` (0.04), `flush_job` on `ideas` (0.09), the attribute and index preparation (0.03): each under 2%, none worth a change for this scene. | | | |
 

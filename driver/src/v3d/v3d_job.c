@@ -53,6 +53,10 @@ struct pack_draw {
 	uint32_t written; /* bit g: group g written by this draw */
 	uint32_t key[V3D_PACK_GROUPS][V3D_PACK_KEY_MAX];
 	struct v3d_job_pack_counts n;
+	/* the shader state (struct v3d_job_shader_state) */
+	bool state_written;     /* this draw wrote its own */
+	uint32_t inputs;        /* words of `input`; 0: too many to keep */
+	uint32_t input[V3D_STATE_INPUTS_MAX];
 };
 
 /* With the knob on: whether group g, `packets` packets, must be written,
@@ -324,8 +328,19 @@ static uint32_t job_max_bpp(const struct v3d_job_target *t)
 bool v3d_job_begin(struct v3d_job *j, const struct v3d_job_target *t, struct v3d_cl *bcl,
 		   struct v3d_cl *rcl, struct v3d_cl *ind)
 {
-	*j = (struct v3d_job){ .bcl = bcl, .rcl = rcl, .ind = ind, .t = *t };
+	/* the kept inputs themselves are read only once valid, so they are not
+	 * cleared: a job of one draw would pay for that */
+	j->bcl = bcl;
+	j->rcl = rcl;
+	j->ind = ind;
+	j->t = *t;
+	j->draws = 0;
+	j->defaults = 0;
+	j->broken = false;
 	j->pack.on = v3d_job_pack_skip;
+	j->pack.valid = 0;
+	j->pack.n = (struct v3d_job_pack_counts){ 0 };
+	j->pack.shader.valid = false;
 	/* Each RT at 4x keeps its samples in its own buffer (v3d_job.h msaa).
 	 * 4x with no colour buffer (address 0, a depth/stencil-only 4x
 	 * framebuffer) is Mesa's job with nr_cbufs 0 and msaa: RT 0 configured
@@ -928,25 +943,153 @@ static int draw_is_supported(const struct v3d_job_draw *d)
 	return V3D_JOB_OK;
 }
 
-/* v3dx_draw.c v3d_draw_vbo for one draw: the state, the shader state (the
- * uniform streams, the record and the attribute records in the indirect
- * buffer, v3d_emit_gl_shader_state), then the primitive. */
-static bool record_draw(struct v3d_job *j, const struct v3d_job_draw *d,
-			struct v3d_job_draw_layout *lo, struct pack_draw *pd)
+/* A stage's storage words the shader state can read: none without a table. */
+static uint32_t storage_words(const struct v3d_uniform_storage *st)
+{
+	return st->words ? st->count : 0;
+}
+
+static uint32_t *put_ptr(uint32_t *k, const void *p)
+{
+	const uint64_t v = (uint64_t)(uintptr_t)p;
+	k[0] = (uint32_t)v;
+	k[1] = (uint32_t)(v >> 32);
+	return k + 2;
+}
+
+static uint32_t *put_vs(uint32_t *k, const struct v3d_vs_prog *p)
+{
+	*k++ = p->code;
+	k = put_ptr(k, p->uniforms);
+	*k++ = p->num_uniforms;
+	*k++ = p->threads | (uint32_t)p->single_seg << 8 | (uint32_t)p->separate_segments << 9 |
+	       (uint32_t)p->uses_vid << 10 | (uint32_t)p->uses_iid << 11 | (uint32_t)p->uses_biid << 12;
+	*k++ = p->vpm_input_size;
+	*k++ = p->vpm_output_size;
+	*k++ = p->vcm_cache_size;
+	_Static_assert(sizeof(p->vattr_sizes) == 16, "four words");
+	memcpy(k, p->vattr_sizes, 16);
+	return k + 4;
+}
+
+static uint32_t *put_tmu(uint32_t *k, const struct v3d_job_tmu *t, uint32_t n)
+{
+	for (uint32_t i = 0; i < n; i++, t++) {
+		*k++ = t->unit;
+		*k++ = t->tex_state;
+		*k++ = t->sampler;
+		*k++ = t->width;
+		*k++ = t->height;
+		*k++ = t->depth;
+		*k++ = t->array_size;
+	}
+	return k;
+}
+
+/* The words state_inputs() writes besides the 4 an attribute and the 7 a
+ * texture binding: the FS 6, the VS and the CS 12 each, 6 for the viewport,
+ * 2 for gl_FragCoord.y's transform, 2 for the job, 3 of counts. */
+#define STATE_FIXED_INPUTS (6u + 2u * 12u + 6u + 2u + 2u + 3u)
+_Static_assert(STATE_FIXED_INPUTS + 4 * V3D_MAX_ATTRS + 7 * 16 <= V3D_STATE_INPUTS_MAX,
+	       "every attribute and 16 texture bindings fit");
+
+/* Every input emit_shader_state() packs from, each as whole words (a float as
+ * its bits, so the compare is exact), except the uniform storage's words:
+ * an input missing here would leave a stale record in use. The number of
+ * words, or 0 when this draw's do not fit. A stream is named by its table's
+ * address: the table belongs to the program's code, whose GPU memory is not
+ * given to another program while a job that runs it is open. */
+static uint32_t state_inputs(const struct v3d_job *j, const struct v3d_job_draw *d, uint32_t *k)
+{
+	const struct v3d_fs_prog *fs = d->fs;
+	const struct v3d_viewport *vp = &d->st->vp;
+	const uint32_t *const start = k;
+	const uint32_t nv = storage_words(&d->vs_storage), nf = storage_words(&d->fs_storage);
+
+	/* 64-bit: a caller's counts cannot wrap the sums */
+	if ((uint64_t)nv + nf > V3D_STATE_STORAGE_MAX ||
+	    ((uint64_t)d->num_tmu + d->num_vs_tmu) * 7 >
+		    V3D_STATE_INPUTS_MAX - STATE_FIXED_INPUTS - 4 * V3D_MAX_ATTRS)
+		return 0;
+	const uint32_t tmus = d->tmu ? d->num_tmu : 0, vs_tmus = d->vs_tmu ? d->num_vs_tmu : 0;
+
+	*k++ = fs->code;
+	k = put_ptr(k, fs->uniforms);
+	*k++ = fs->num_uniforms;
+	*k++ = fs->num_inputs;
+	*k++ = fs->threads | (uint32_t)fs->single_seg << 8 | (uint32_t)fs->writes_z << 9 |
+	       (uint32_t)fs->disable_ez << 10 | (uint32_t)fs->uses_center_w << 11 |
+	       (uint32_t)fs->lock_scoreboard_on_first_thrsw << 12 |
+	       (uint32_t)fs->uses_implicit_point_line_varyings << 13 | (uint32_t)fs->uses_pid << 14 |
+	       (uint32_t)d->vs_writes_psiz << 15;
+	k = put_vs(k, d->vs);
+	k = put_vs(k, d->cs);
+	for (int i = 0; i < 3; i++) {
+		*k++ = fb(vp->scale[i]);
+		*k++ = fb(vp->translate[i]);
+	}
+	*k++ = fb(d->st->wpos.y_scale);
+	*k++ = fb(d->st->wpos.y_offset);
+	*k++ = j->t.height;
+	*k++ = j->defaults;
+	*k++ = d->num_attrs | tmus << 8 | vs_tmus << 16;
+	*k++ = nv;
+	*k++ = nf;
+	for (uint32_t i = 0; i < d->num_attrs; i++) {
+		*k++ = d->attrs[i].address;
+		*k++ = d->attrs[i].stride;
+		*k++ = d->attrs[i].components;
+		*k++ = d->attrs[i].divisor;
+	}
+	k = put_tmu(k, d->tmu, tmus);
+	k = put_tmu(k, d->vs_tmu, vs_tmus);
+	return (uint32_t)(k - start);
+}
+
+static bool words_equal(const uint32_t *a, const uint32_t *b, uint32_t n)
+{
+	return n == 0 || memcmp(a, b, n * sizeof(*a)) == 0;
+}
+
+/* Whether the shader state the list holds is this draw's: the inputs and the
+ * storage words of the last recorded draw equal this one's. */
+static bool state_is_kept(const struct v3d_job_shader_state *s, const struct v3d_job_draw *d,
+			  const struct pack_draw *pd)
+{
+	/* equal inputs have equal storage counts */
+	const uint32_t nv = storage_words(&d->vs_storage);
+	return s->inputs == pd->inputs && words_equal(s->input, pd->input, pd->inputs) &&
+	       words_equal(s->storage, d->vs_storage.words, nv) &&
+	       words_equal(s->storage + nv, d->fs_storage.words, storage_words(&d->fs_storage));
+}
+
+/* The recorded draw's inputs become the kept ones; one whose inputs do not
+ * fit leaves none, as the list no longer holds the ones before it. */
+static void keep_state(struct v3d_job_shader_state *s, const struct v3d_job_draw *d,
+		       const struct pack_draw *pd, const struct v3d_job_draw_layout *lo)
+{
+	s->valid = pd->inputs != 0;
+	if (!s->valid)
+		return;
+	const uint32_t nv = storage_words(&d->vs_storage), nf = storage_words(&d->fs_storage);
+	s->inputs = pd->inputs;
+	memcpy(s->input, pd->input, pd->inputs * sizeof(s->input[0]));
+	if (nv)
+		memcpy(s->storage, d->vs_storage.words, nv * sizeof(s->storage[0]));
+	if (nf)
+		memcpy(s->storage + nv, d->fs_storage.words, nf * sizeof(s->storage[0]));
+	s->layout = *lo;
+}
+
+/* v3d_emit_gl_shader_state (v3dx_draw.c): the uniform streams, the record and
+ * the attribute records in the indirect buffer, and the two BCL packets that
+ * lead to them. What it reads of `d` and `j` is listed in state_inputs(). */
+static bool emit_shader_state(struct v3d_job *j, const struct v3d_job_draw *d,
+			      struct v3d_job_draw_layout *lo)
 {
 	const struct v3d_fs_prog *fs = d->fs;
 	const struct v3d_vs_prog *vs = d->vs, *cs = d->cs;
 	struct v3d_cl *ind = j->ind, *bcl = j->bcl;
-
-	/* the implicit point varyings (gl_PointCoord) exist for points only:
-	 * any other primitive would read every declared varying two slots off
-	 * (the backend refuses it by name first) */
-	if (fs->uses_implicit_point_line_varyings && d->prim != V3D_PRIM_POINTS) {
-		ind->bad_field = true;
-		return false;
-	}
-	if (!emit_state(j, d, pd))
-		return false;
 
 	/* the uniform streams, FS first, then VS, then CS (v3dx_draw.c:695-716) */
 	if (!write_uniforms(ind, fs->uniforms, fs->num_uniforms, &d->st->vp, &d->fs_storage,
@@ -1053,10 +1196,7 @@ static bool record_draw(struct v3d_job *j, const struct v3d_job_draw *d,
 		records = 1;
 	}
 
-	/* back in the BCL (v3dx_draw.c:868-884, 1290-1378): no base vertex or
-	 * base instance (ES 3.0 has neither: no BASE_VERTEX_BASE_INSTANCE), no
-	 * primitive restart; more than one instance is the instanced packet of
-	 * the same kind, which walks the instances itself */
+	/* back in the BCL (v3dx_draw.c:868-884) */
 	v3d_cl_emit(bcl, VCM_CACHE_SIZE, vcm) {
 		vcm.number_of_16_vertex_batches_for_binning = cs->vcm_cache_size;
 		vcm.number_of_16_vertex_batches_for_rendering = vs->vcm_cache_size;
@@ -1065,8 +1205,48 @@ static bool record_draw(struct v3d_job *j, const struct v3d_job_draw *d,
 		state.address = lo->record;
 		state.number_of_attribute_arrays = records;
 	}
-	/* VCM_CACHE_SIZE, GL_SHADER_STATE, the primitive, and the index buffer */
-	pd->n.emitted += d->indexed ? 4 : 3;
+	return true;
+}
+
+/* v3dx_draw.c v3d_draw_vbo for one draw: the state, the shader state unless
+ * it is the one the list holds (v3d_job.h "Packet skip"), then the
+ * primitive. */
+static bool record_draw(struct v3d_job *j, const struct v3d_job_draw *d,
+			struct v3d_job_draw_layout *lo, struct pack_draw *pd)
+{
+	struct v3d_cl *bcl = j->bcl;
+
+	/* the implicit point varyings (gl_PointCoord) exist for points only:
+	 * any other primitive would read every declared varying two slots off
+	 * (the backend refuses it by name first) */
+	if (d->fs->uses_implicit_point_line_varyings && d->prim != V3D_PRIM_POINTS) {
+		j->ind->bad_field = true;
+		return false;
+	}
+	if (!emit_state(j, d, pd))
+		return false;
+
+	/* VCM_CACHE_SIZE and GL_SHADER_STATE count as one group */
+	pd->inputs = j->pack.on ? state_inputs(j, d, pd->input) : 0;
+	if (pd->inputs && j->pack.shader.valid) {
+		pd->n.compared++;
+		pd->state_written = !state_is_kept(&j->pack.shader, d, pd);
+		pd->n.mismatched += pd->state_written;
+	}
+	if (pd->state_written) {
+		if (!emit_shader_state(j, d, lo))
+			return false;
+		pd->n.emitted += 2;
+	} else {
+		*lo = j->pack.shader.layout;
+		pd->n.skipped += 2;
+	}
+
+	/* the primitive (v3dx_draw.c:1290-1378): no base vertex or base
+	 * instance (ES 3.0 has neither: no BASE_VERTEX_BASE_INSTANCE), no
+	 * primitive restart; more than one instance is the instanced packet of
+	 * the same kind, which walks the instances itself */
+	pd->n.emitted += d->indexed ? 2 : 1;
 	if (d->indexed) {
 		v3d_cl_emit(bcl, INDEX_BUFFER_SETUP, ib) {
 			ib.address = d->index_buffer;
@@ -1123,6 +1303,7 @@ int v3d_job_draw(struct v3d_job *j, const struct v3d_job_draw *d, struct v3d_job
 	struct pack_draw pd; /* the key rows are written before they are read */
 	pd.written = 0;
 	pd.n = (struct v3d_job_pack_counts){ 0 };
+	pd.state_written = true;
 	bool ok = record_draw(j, d, lo, &pd);
 	bool bad = j->bcl->bad_field || j->ind->bad_field;
 	bool full = j->bcl->overflow || j->ind->overflow ||
@@ -1141,6 +1322,8 @@ int v3d_job_draw(struct v3d_job *j, const struct v3d_job_draw *d, struct v3d_job
 		if (pd.written & (1u << g))
 			memcpy(j->pack.key[g], pd.key[g], sizeof(pd.key[g]));
 	j->pack.valid |= pd.written;
+	if (j->pack.on && pd.state_written)
+		keep_state(&j->pack.shader, d, &pd, lo);
 	j->pack.n.emitted += pd.n.emitted;
 	j->pack.n.skipped += pd.n.skipped;
 	j->pack.n.compared += pd.n.compared;
