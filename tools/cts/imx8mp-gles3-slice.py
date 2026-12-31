@@ -81,8 +81,11 @@ Besides the README (and the eNN.meta.txt copies) it writes:
                      console (the console.txt of its run directory under --records, the last by name), with the
                      message of its `  <Status> (<message>)` line, and NoResult for each mustpass case of the entry
                      with no such line (not begun, or begun without a result). An entry's cases are those of
-                     --table (default tools/cts/imx8mp-gles3-tree.txt) in --mustpass (default
-                     tools/cts/gles3-mustpass.txt). listed=all, so a Pass here replaces
+                     its filter in the entry table, matched in --mustpass (default tools/cts/gles3-mustpass.txt).
+                     The table is --table when given; else tools/cts/imx8mp-gles3-tree.txt as --commit has it
+                     (git show <commit>:tools/cts/imx8mp-gles3-tree.txt), since the table changes and the slice may
+                     be of an older image; when git cannot give that, the working tree's file, with one
+                     `slice: table: ...` line on stderr. listed=all, so a Pass here replaces
                      an older listed=notpass slice's Fail of the case.
   tally-results.tsv  --results verbatim (board.sh tally's count table; slices.py check refuses a count table named
                      results.tsv in a listed=all slice, and imx8mp-gles3-merge.py reads the one *results.tsv),
@@ -385,10 +388,23 @@ def console_of(records, e):
     return found[1] if found else None
 
 
-def campaign_cases(want, records, results_path, table_path, mustpass_path):
+def campaign_table(merge, commit, path):
+    """The entry table of a --campaign slice: `path` (--table) when given, else the table as `commit` has it, else (git
+    cannot give it) the working tree's file, said on stderr."""
+    if path:
+        return merge.load_table(path)
+    text = merge.commit_file(commit, merge.TABLE_NAME)
+    if text is not None:
+        return merge.table_lines(text.splitlines())
+    print('slice: table: the working tree\'s tools/cts/%s (git cannot give commit %s\'s here)'
+          % (merge.TABLE_NAME, commit[:8]), file=sys.stderr)
+    return merge.load_table(os.path.join(HERE, merge.TABLE_NAME))
+
+
+def campaign_cases(want, records, results_path, commit, table_path, mustpass_path):
     """-> ({case: (status, '-', message)}, [problems]): each entry's console checked against its record."""
     merge = load('imx8mp-gles3-merge.py', 'merge_for_slice')
-    table = merge.load_table(table_path)
+    table = campaign_table(merge, commit, table_path)
     ents = [e for e in want if e < len(table)]
     per = dict(zip(ents, merge.entry_cases([table[e] for e in ents], mustpass_path)))
     rows = {r[0]: r for r in merge.read_rows(results_path)}
@@ -788,7 +804,7 @@ def campaign_prepare(a, board):
     if os.path.exists(os.path.join(a.out, 'results.tsv')):
         raise Refuse('--campaign: %s holds a results.tsv; a listed=all slice keeps the count table as %s only'
                      % (name, CAMPAIGN_RESULTS))
-    cases, probs = campaign_cases(rw.entries, a.records, a.results, a.table, a.mustpass)
+    cases, probs = campaign_cases(rw.entries, a.records, a.results, a.commit, a.table, a.mustpass)
     if probs:
         raise Refuse('--campaign: the consoles do not make a complete slice (rerun the entry with the console, or '
                      'leave it to a later slice):\n  ' + '\n  '.join(probs))
@@ -863,8 +879,8 @@ def main():
     ap.add_argument('--run-date', metavar='YYYY-MM-DD')
     ap.add_argument('--campaign', action='store_true',
                     help='also write slice.txt, cases.tsv (listed=all) and tally-results.tsv: a one-commit X2 campaign slice')
-    ap.add_argument('--table', default=os.path.join(HERE, 'imx8mp-gles3-tree.txt'),
-                    help="--campaign: the table whose entries give cases.tsv's cases")
+    ap.add_argument('--table', help="--campaign: the table whose entries give cases.tsv's cases (default: "
+                                    "--commit's imx8mp-gles3-tree.txt)")
     ap.add_argument('--mustpass', default=os.path.join(HERE, 'gles3-mustpass.txt'),
                     help="--campaign: the mustpass list those cases come from")
     a = ap.parse_args()

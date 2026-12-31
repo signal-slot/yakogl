@@ -22,6 +22,8 @@
 # Reset and hang rows (--scan, x2-faults-*.txt): marker-led README lines, counted by report.py's fault_events.
 # A record's meta.txt (case 7: fake X2 records, a ping-less return and a refused jump) is copied as eNN.meta.txt
 # with the reader keys only, redacted; times.py's fallback then times the ping-less entry from the copy.
+# --campaign's entry table (case 10, in a scratch git repository holding copies of the tools): without --table it is
+# --commit's, for a commit git cannot give the working tree's with one message, and an explicit --table wins.
 # The table and the mustpass list the tools read are the frozen copies under tools/cts/testdata/imx8mp-gles3-e2e/
 # tools/cts/ (the ones the fixture slices ran against), never the live ones.
 # Host only, no argument; scratch under $TMPDIR (else the current directory), never /tmp.
@@ -661,6 +663,54 @@ nrun "$nl/r/$nname" 53-54,55 > /dev/null 2> "$tmp/e9.txt"
 [ $? = 2 ] && grep -q 'ranges must rise' "$tmp/e9.txt" && ok "rows list: touching ranges refused" || bad "rows list: touching: $(cat "$tmp/e9.txt")"
 nrun "$nl/r/$nname" 53,,55 > /dev/null 2> "$tmp/e9.txt"
 [ $? = 2 ] && grep -q 'comma list' "$tmp/e9.txt" && ok "rows list: an empty part refused" || bad "rows list: empty: $(cat "$tmp/e9.txt")"
+
+# 10. --campaign without --table takes the entry table of --commit, not the working tree's. A scratch repository holds
+# copies of the tools and two commits of the table: `ran` has the frozen table (the one the records ran), `moved` has
+# entries 52 and 53 swapped. The inputs are section 8's rows53-54.
+r=$tmp/repo
+rt=$r/tools/cts
+mkdir -p "$rt"
+cp "$here"/*.py "$rt/"
+awk '/^[[:space:]]*(#|$)/ { print; next } { n++ } n == 53 { held = $0; next } n == 54 { print; print held; next } { print }' \
+	"$TABLE" > "$tmp/moved.txt"
+g10() { env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE git -C "$r" -c user.name=selftest -c user.email=selftest \
+	-c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"; }
+table_commit() { # table file: commit it as the tree's table, print the hash
+	cp "$1" "$rt/imx8mp-gles3-tree.txt" && g10 add -A && g10 commit -qm table && g10 rev-parse HEAD
+}
+g10 init -q && ran=$(table_commit "$TABLE") && moved=$(table_commit "$tmp/moved.txt") \
+	|| bad "table: the scratch repository was not made"
+good
+t10() { # name commit args...: the campaign form with the scratch repository's tool; sets ts (the slice), trc
+	local n=$1 c=$2
+	shift 2
+	ts=$tmp/t10/$n/2026-12-10-imx8mp-gles3-x2-${c:0:8}-rows53-54
+	python3 -I "$rt/imx8mp-gles3-slice.py" --mustpass "$MUST" --campaign --commit "$c" --rows 53-54 --date 2026-12-10 \
+		--lines "$slice/x2-lines.txt" --records "$cg/runs" --results "$cg/tally/results.tsv" --out "$ts" "$@" \
+		> "$tmp/t10.log" 2> "$tmp/t10.err"
+	trc=$?
+}
+ncases() { grep -c '^dEQP-GLES3\.' "$ts/cases.tsv" 2>/dev/null; }
+# the working tree has the moved table, the commit the frozen one
+t10 older "$ran"
+[ "$trc" = 0 ] && [ "$(ncases)" = "$want" ] && [ ! -s "$tmp/t10.err" ] \
+	&& ok "table: --commit's table is taken, not the working tree's that differs" \
+	|| bad "table: commit's table: rc $trc, $(cat "$tmp/t10.err")"
+# the working tree has the frozen table, the commit the moved one: the record is not of that table
+cp "$TABLE" "$rt/imx8mp-gles3-tree.txt"
+t10 moved "$moved"
+[ "$trc" = 2 ] && grep -q "filter is not the table's" "$tmp/t10.err" && [ ! -e "$ts/cases.tsv" ] \
+	&& ok "table: a commit whose table does not fit the record is refused, whatever the working tree holds" \
+	|| bad "table: moved commit: rc $trc, $(cat "$tmp/t10.err")"
+t10 explicit "$moved" --table "$TABLE"
+[ "$trc" = 0 ] && [ "$(ncases)" = "$want" ] && [ ! -s "$tmp/t10.err" ] \
+	&& ok "table: an explicit --table wins over the commit's" || bad "table: --table: rc $trc, $(cat "$tmp/t10.err")"
+unknown=$(printf 'a%.0s' $(seq 40))
+t10 unknown "$unknown"
+[ "$trc" = 0 ] && [ "$(ncases)" = "$want" ] && [ "$(wc -l < "$tmp/t10.err")" = 1 ] \
+	&& grep -q "^slice: table: the working tree's tools/cts/imx8mp-gles3-tree.txt .*${unknown:0:8}" "$tmp/t10.err" \
+	&& ok "table: an unknown commit takes the working tree's table, with one message" \
+	|| bad "table: unknown commit: rc $trc, $(cat "$tmp/t10.err")"
 
 echo "slice-selftest: $nok ok, $nfail failed"
 [ "$nfail" = 0 ]
