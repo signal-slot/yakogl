@@ -17,8 +17,11 @@
 //!   with the values the callers and the function's own check allow;
 //! - CMakeLists.txt and zephyr/CMakeLists.txt: every "the crate's `<name>`
 //!   feature" their comments and option texts name, and the Zephyr file's
-//!   `set(YAKOGL_<X> ON)` switches (the Kconfig-to-feature mapping), each of
-//!   which must be a switch yakogl_capi.cmake turns into a feature;
+//!   `set(YAKOGL_<X> ON)` switches (the Kconfig mapping), each of which
+//!   yakogl_capi.cmake must consume: an `if()` on it that turns it into a
+//!   feature, or one in yakogl_add_rust_archive() that puts a variable in the
+//!   environment cargo is run with (a build setting src/ reads with
+//!   `option_env!`);
 //! - baremetal.mk: every `CARGO_FEATURES :=` line;
 //! - tools/hostharness/glmark2/mali/CMakeLists.txt: its literal `FEATURES`.
 //!
@@ -100,16 +103,39 @@ struct CapiCmake {
     appended: BTreeSet<String>,
     /// `if(<VARIABLE>)` -> the feature appended directly under it.
     switches: BTreeMap<String, String>,
+    /// The variables whose value an `if()` of yakogl_add_rust_archive() tests
+    /// to append to the environment cargo is run with (empty if the cargo
+    /// command line no longer takes that environment).
+    env_switches: BTreeSet<String>,
 }
 
 fn scan_capi_cmake(text: &str) -> CapiCmake {
     const APPEND: &str = "list(APPEND _features \"";
-    let mut scan = CapiCmake { appended: BTreeSet::new(), switches: BTreeMap::new() };
+    const APPEND_ENV: &str = "list(APPEND _env ";
+    const CARGO_WITH_ENV: &str = "-E env ${_env} \"${_cargo}\" ${_args}";
+    let mut scan = CapiCmake { appended: BTreeSet::new(), switches: BTreeMap::new(), env_switches: BTreeSet::new() };
+    let env_reaches_cargo = text.lines().map(str::trim).any(|l| !l.starts_with('#') && l.contains(CARGO_WITH_ENV));
+    let mut in_rust_archive = false;
     // The conditions of the open if() blocks, innermost last ("" once an
     // else/elseif has been passed: the branch is no longer the bare switch).
     let mut open: Vec<String> = Vec::new();
     for line in text.lines().map(str::trim) {
-        if let Some(cond) = line.strip_prefix("if(") {
+        if let Some(function) = line.strip_prefix("function(") {
+            in_rust_archive = function.starts_with("yakogl_add_rust_archive");
+        } else if line.starts_with("endfunction(") {
+            in_rust_archive = false;
+        } else if line.starts_with(APPEND_ENV) {
+            if let Some(cond) = open.last().filter(|_| in_rust_archive && env_reaches_cargo) {
+                // `DEFINED <X>` alone does not tell ON from OFF.
+                let mut previous = "";
+                for word in cond.split(|c: char| c.is_whitespace() || "()\"".contains(c)).filter(|w| !w.is_empty()) {
+                    if previous != "DEFINED" {
+                        scan.env_switches.insert(word.to_string());
+                    }
+                    previous = word;
+                }
+            }
+        } else if let Some(cond) = line.strip_prefix("if(") {
             open.push(cond.trim_end_matches(')').to_string());
         } else if line.starts_with("elseif(") || line.starts_with("else(") {
             if let Some(top) = open.last_mut() {
@@ -237,31 +263,89 @@ fn every_feature_a_build_path_passes_is_forwarded() {
     );
 }
 
-/// The Kconfig-to-feature mapping: zephyr/CMakeLists.txt turns a Kconfig
-/// symbol into `set(YAKOGL_<X> ON)`, and that only reaches cargo when
-/// yakogl_add_capi_archive() has an `if(YAKOGL_<X>)` (or, for the one passed
-/// as an argument, `if(A_<X>)`) that appends a forwarded feature.
-#[test]
-fn every_zephyr_switch_reaches_a_forwarded_feature() {
-    let capi = features_table(CAPI_MANIFEST);
-    let switches = scan_capi_cmake(CAPI_CMAKE).switches;
-    let zephyr = ZEPHYR_CMAKE;
+/// The `set(YAKOGL_<X> ON)` switches of `zephyr`, and what is wrong with each
+/// that does not reach cargo through `capi_cmake`: as a forwarded feature, or
+/// as a variable of cargo's environment.
+fn zephyr_switches(zephyr: &str, capi_cmake: &str, capi: &BTreeMap<String, String>) -> (BTreeSet<String>, Vec<String>) {
+    let scan = scan_capi_cmake(capi_cmake);
     let mut seen = BTreeSet::new();
+    let mut faults = Vec::new();
     for line in zephyr.lines().map(str::trim) {
         let Some(var) = line.strip_prefix("set(YAKOGL_").and_then(|r| r.strip_suffix(" ON)")) else { continue };
         seen.insert(var.to_string());
-        let feature = switches
-            .get(&format!("YAKOGL_{var}"))
-            .or_else(|| switches.get(&format!("A_{var}")))
-            .unwrap_or_else(|| panic!("zephyr/CMakeLists.txt sets YAKOGL_{var}, which yakogl_add_capi_archive() does not turn into a feature"));
-        assert!(
-            capi.contains_key(feature),
-            "YAKOGL_{var} passes `{feature}`, which capi/Cargo.toml's [features] does not have"
-        );
+        let global = format!("YAKOGL_{var}");
+        match scan.switches.get(&global).or_else(|| scan.switches.get(&format!("A_{var}"))) {
+            Some(feature) if !capi.contains_key(feature) => {
+                faults.push(format!("{global} passes `{feature}`, which capi/Cargo.toml's [features] does not have"))
+            }
+            Some(_) => {}
+            None if scan.env_switches.contains(&global) => {}
+            None => faults.push(format!(
+                "zephyr/CMakeLists.txt sets {global}, which yakogl_capi.cmake turns into neither a feature \
+                 nor a variable of cargo's environment"
+            )),
+        }
     }
+    (seen, faults)
+}
+
+/// The Kconfig mapping: zephyr/CMakeLists.txt turns a Kconfig symbol into
+/// `set(YAKOGL_<X> ON)`, and that only reaches cargo when yakogl_capi.cmake
+/// has an `if()` on it (or, for the one passed as an argument, `if(A_<X>)`)
+/// that appends a forwarded feature or a variable of cargo's environment.
+#[test]
+fn every_zephyr_switch_reaches_cargo() {
+    let (seen, faults) = zephyr_switches(ZEPHYR_CMAKE, CAPI_CMAKE, &features_table(CAPI_MANIFEST));
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
     for var in ["NO_SHADER_TABLE", "REPORT_ES2", "TEST_KNOBS", "GL_TEST_RUNNER", "PVR_INSTANCE_DIVISOR", "VIVANTE_ST"] {
         assert!(seen.contains(var), "zephyr/CMakeLists.txt no longer sets YAKOGL_{var}: {seen:?}");
     }
+}
+
+/// A switch yakogl_capi.cmake does not consume is a fault.
+#[test]
+fn a_zephyr_switch_nothing_consumes_is_found() {
+    let zephyr = "
+        set(YAKOGL_AS_FEATURE ON)
+        set(YAKOGL_AS_ENV ON)
+        set(YAKOGL_NOTHING ON)
+        set(YAKOGL_ONLY_DEFINED ON)
+        set(YAKOGL_LOST_ENV ON)
+    ";
+    let cmake = "
+        function(yakogl_add_capi_archive)
+          if(YAKOGL_AS_FEATURE)
+            list(APPEND _features \"as-feature\")
+          endif()
+          # not in the function that runs cargo
+          if(YAKOGL_LOST_ENV)
+            list(APPEND _env \"LOST=y\")
+          endif()
+        endfunction()
+        function(yakogl_add_rust_archive)
+          # if(YAKOGL_NOTHING)
+          if(DEFINED YAKOGL_AS_ENV AND NOT YAKOGL_AS_ENV)
+            list(APPEND _env \"AS_ENV=n\")
+          endif()
+          if(DEFINED YAKOGL_ONLY_DEFINED)
+            list(APPEND _env \"ONLY_DEFINED=y\")
+          endif()
+          add_custom_command(COMMAND ${CMAKE_COMMAND} -E env ${_env} \"${_cargo}\" ${_args})
+        endfunction()
+    ";
+    let capi = features_table("[features]\nas-feature = [\"yakogl/as-feature\"]\n");
+    let unconsumed = |cmake: &str| -> Vec<String> {
+        let (_, faults) = zephyr_switches(zephyr, cmake, &capi);
+        faults
+            .iter()
+            .filter_map(|f| f.split_whitespace().find(|w| w.starts_with("YAKOGL_")))
+            .map(|w| w.trim_end_matches(',').to_string())
+            .collect()
+    };
+    assert_eq!(unconsumed(cmake), ["YAKOGL_NOTHING", "YAKOGL_ONLY_DEFINED", "YAKOGL_LOST_ENV"]);
+    // cargo run without that environment: the variable does not reach it.
+    let dropped = cmake.replace("-E env ${_env} ", "");
+    assert_eq!(unconsumed(&dropped), ["YAKOGL_AS_ENV", "YAKOGL_NOTHING", "YAKOGL_ONLY_DEFINED", "YAKOGL_LOST_ENV"]);
 }
 
 /// The opt-in ES 3.0 features by name: each has a CMake option and none is
