@@ -263,7 +263,8 @@ script_row_wanted() {
 TEST_TARGETS=
 TESTS_NARROW=0
 # The targets of tests/ whose test code the change adds or edits (issue
-# #25448): cargo_test runs each of them again in other orders (order_runs).
+# #25448): the row order_row runs each of them again in other orders
+# (tools/gate/order.sh).
 # A test's outcome can depend on the tests that ran before it in the same
 # process, or beside it on other threads; the row's own run tries one
 # order. Issue #25433: a
@@ -274,6 +275,7 @@ TESTS_NARROW=0
 # files the change edits. Paths of tests/ in other crates of the workspace
 # are not looked at.
 ORDER_TARGETS=
+ORDER_MODE=once
 order_targets_of_change() {
   local paths p t
   paths=$(for p in $changed_paths; do case "$p" in tests/*.rs) [ -f "$p" ] && echo "$p" ;; esac; done)
@@ -328,7 +330,7 @@ if [ -n "$CHANGED_BASE" ]; then
   fi
   order_targets_of_change
   echo "check.sh: --changed $CHANGED_BASE: $(printf '%s\n' "$changed_paths" | grep -c .) path(s)"
-  [ -n "$ORDER_TARGETS" ] && echo "check.sh: order runs (cargo_test, order_runs) for the targets of tests/ the change edits: ${ORDER_TARGETS% }"
+  [ -n "$ORDER_TARGETS" ] && echo "check.sh: order runs (order_row, one binary a target) for the targets of tests/ the change edits: ${ORDER_TARGETS% }"
   [ -n "$TEST_TARGETS" ] && echo "check.sh: tests/ targets the change reaches: ${TEST_TARGETS% }"
   if [ -n "$SCRIPT_ROWS" ]; then
     # why: the change's paths of the gate, none of them outside the rows'
@@ -342,6 +344,36 @@ if [ -n "$CHANGED_BASE" ]; then
     reads_plan
   fi
 fi
+# YAKOGL_CHECK_ORDER_BASE=<commit> (gate.yml's run of every row on main, from
+# tools/ci/push_range.py --nightly): the commit of the last finished such run.
+# A --changed run orders an edited target in one feature set; this run does
+# it in the others, for the targets edited since that commit. Set but empty,
+# or no ancestor of HEAD here: which run was the last is not known, and the
+# targets edited on main in the ORDER_BACK_DAYS days before HEAD are taken,
+# with a line that says so. Unset (a run by hand): no order run.
+ORDER_BACK_DAYS=2
+order_targets_since_nightly() {
+  local base=$1 t
+  if [ -z "$base" ] || ! git merge-base --is-ancestor "$base" HEAD 2>/dev/null; then
+    t=$(git show -s --format=%ct HEAD)
+    base=$(git rev-list -1 --first-parent --before="$((t - ORDER_BACK_DAYS * 86400))" HEAD)
+    # a history shorter than that: its first commit
+    [ -n "$base" ] || base=$(git rev-list --max-parents=0 HEAD | tail -1)
+    echo "check.sh: order runs: the last finished run of every row on main is not known ('$1'): the targets edited in the last $ORDER_BACK_DAYS days (since ${base:0:10}) are taken; one edited before that, after that run, is NOT run in other orders in its other feature sets"
+  fi
+  if [ -n "${YAKOGL_CHECK_PATHS-}" ]; then
+    changed_paths=$(printf '%s\n' $YAKOGL_CHECK_PATHS)
+  else
+    changed_paths=$(paths_since "$base")
+  fi
+  order_targets_of_change
+  echo "check.sh: order runs (order_row, the binaries the push runs left) for the targets of tests/ edited since ${base:0:10}: ${ORDER_TARGETS:-none}"
+}
+if [ -z "$CHANGED_BASE" ] && [ -n "${YAKOGL_CHECK_ORDER_BASE+x}" ]; then
+  ORDER_MODE=others
+  order_targets_since_nightly "$YAKOGL_CHECK_ORDER_BASE"
+fi
+unset YAKOGL_CHECK_ORDER_BASE
 # The record chose this run's rows, above. A check.sh that a row starts (a
 # self-test, on a tree and a change of its own) reads one only when its row
 # gives it one.

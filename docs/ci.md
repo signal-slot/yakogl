@@ -1222,13 +1222,17 @@ that order and fail in another: it reads a static that an earlier test of
 the process changed, it needs a test that ran before it, or the product
 leaks state from one GL context to the next one (issue #25433: a new context
 took the render-target marks of the context that had its slot, and a test
-pinned the value the leak gave in libtest's order). So in a pull request,
-`cargo_test` runs each binary of a target the change edits
-(`tools/check_tests_reach.py`) again after it passed: shuffled in one thread
-(an order is a seed, and the failure line prints the command that runs the
-same order again), shuffled on libtest's threads, and with each test alone
-in a fresh process (`order_runs` in `tools/check.sh`;
-`tools/check_order_selftest.sh`). The runs book their memory from the
+pinned the value the leak gave in libtest's order). So on a pull request and
+on a push, each target the change edits (`tools/check_tests_reach.py`) runs
+again after it passed: shuffled in one thread (an order is a seed, and the
+failure line prints the command that runs the same order again), shuffled on
+libtest's threads, and, when the row's own run was not nextest, which does
+that already, with each test alone in a fresh process (`order_runs` in
+`tools/gate/order.sh`; `tools/check_order_selftest.sh`). This is a row of
+its own, the last of the run, and it takes one binary per target, not one
+per feature set: of those the run's rows ran and that passed, the one with
+the most tests. The nightly runs the other feature sets' binaries (section
+8). The runs book their memory from the
 compilers' budget (`tools/check_rustc_slot.py --run`): the first run on
 threads runs alone and is measured, and every other run books its peak with
 a quarter on top, so they start as the budget has room. A test that needs another one fails alone
@@ -1603,6 +1607,7 @@ it. No run's count or id is written here; the mechanisms are named.
 |---|---|---|
 | A row the diff does not reach (the reads record names no path of the diff for it, section 3.1) | `--changed` | the nightly full run of `gate.yml` on main (schedule and `workflow_dispatch`, every row); in between, the push run of `gate.yml` runs the rows the landings reach by the same rule (section 10), and `main-watch.yml` runs the rows main's change since the record's commit reaches, and every row when there is no record, less the rows whose pass in an earlier main-watch run still holds; the rows one run did not start are the first of the next (section 7) |
 | A row that read an existing file only through a change main made since the record | the record's commit is the base of the comparison (section 3.1) | the next `main-watch.yml` runs, which take the record's commit as their base, and the nightly, which makes the next record |
+| The order runs of an edited test target in its other feature sets (`order_row` in `tools/gate/order.sh`, section 3.9) | a `--changed` run orders one binary per target, the one with the most tests; the row's log names the rows it leaves | the nightly, for the targets edited since the last finished run of every row on main (`tools/ci/push_range.py --nightly`, `YAKOGL_CHECK_ORDER_BASE`): every binary but the one a `--changed` run picks, which the push run that covers the edit ran. When that last run is not known, the targets edited in the last days of main, and the log says so. A nightly that is cut leaves its targets to the next one. `main-watch.yml` orders one binary per target, as a push run does |
 | A `clippy` row | the pull request passes `--no-clippy` (section 3.1a); counted as "clippy rows left to the nightly", not as a `--changed` skip | the nightly full run only: `main-watch.yml` passes `--no-clippy` too |
 | A test target of a whole-suite row left out by `@same-ran` or `--leave` (section 6.1, 6.4) | the same target is built and run once by another row of the same run | every such row in the nightly (`YAKOGL_CHECK_EMPTY_TARGETS=prove` runs them all in every row); `main-watch.yml` does not use the prove mode |
 | Integration test targets outside the ones a `tests/`-only diff reaches | `tools/check_tests_reach.py` | the nightly, and `main-watch.yml` when it reaches the row through other paths |
@@ -1710,7 +1715,8 @@ check.
   asks by event (`fetch_reads_record.py`, `red_main_issue.py`), or the
   nightly is out of its page within hours.
 - **Beside it.** The nightly keeps the clippy rows, the prove mode, the reads
-  record and the rows that no landing reaches by the record.
+  record, the rows that no landing reaches by the record and the order runs of
+  an edited test target in the feature sets this run leaves (section 8).
 
 `tools/ci/push_range_selftest.py` pins it on fixtures of the API's answers,
 with check.sh's own plans for the arguments the script gives.
