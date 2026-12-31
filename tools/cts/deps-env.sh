@@ -56,6 +56,12 @@
 #     .github/workflows/gate.yml runs this, and tools/env/gate-warm-check.sh
 #     reads the same marks, both from the tree being tested, so a workflow
 #     file older than the tree cannot disagree with it.
+#   tools/cts/deps-env.sh --build-image
+#     --build of the entries of one board that the gate image holds beside
+#     the board-less ones: those a gate row names as `$NAME` (check.sh's
+#     ROW_PATHS; today DEQP_STAGE1 of imx8mp), each with its own board. Run
+#     by tools/env/build-gate-image.sh and gate.yml's job `image`, never by a
+#     job that checks. Exit 1 when one is not made.
 #   tools/cts/deps-env.sh --packages <apt|portage|brew>
 #     The distribution packages of all entries, one per line, for a host or
 #     image recipe (tools/setup-gate-host.sh uses it).
@@ -91,7 +97,7 @@ for a in "$@"; do
     python3 -I "$HERE/deps_env.py" "$@" || rc=$?
     etna_check_line
     exit "$rc" ;;
-  --layout | --build | --build-missing | --build-job | --packages)
+  --layout | --build | --build-missing | --build-job | --build-image | --packages)
     exec python3 -I "$HERE/deps_env.py" "$@" ;;
   esac
 done

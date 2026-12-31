@@ -13,7 +13,11 @@
 #   1. tools/setup-gate-host.sh --install     packages, rustup components, targets
 #   2. copy pvr_fw_blob.h into the layout      never committed: the one hand step
 #   3. tools/cts/deps-env.sh --build-missing   every tree tools/cts/deps.toml pins
-#   4. tools/cts/deps-env.sh --check           the verdict the gate also uses
+#   4. tools/cts/deps-env.sh --build-image     the boards' trees gate rows name
+#   5. tools/cts/deps-env.sh --check           the verdict the gate also uses
+#
+# Step 4 fails this script when such a tree is not made: an image without it
+# would leave its row a gap on every machine.
 #
 # Step 2 runs before step 3 because the blob entry has no build, so
 # --build-missing would fail on it. The packages need passwordless sudo
@@ -43,4 +47,5 @@ mkdir -p "$(dirname "$fw")"
 cp "$blob" "$fw"
 
 "$root/tools/cts/deps-env.sh" --build-missing
+"$root/tools/cts/deps-env.sh" --build-image
 "$root/tools/cts/deps-env.sh" --check

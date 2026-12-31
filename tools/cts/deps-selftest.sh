@@ -530,6 +530,51 @@ rm "$SL/slow-cts/done"; printf 'c0ffee0\n' > "$SL/.gate-generation"
 warm_check --stamp c0ffee3
 [ "$(cat "$SL/.gate-generation")" = c0ffee0 ] && ok "--stamp leaves a layout that is not warm unstamped" || bad "--stamp stamped a layout with an entry missing"
 
+# --- --build-image: the board entries a gate row names -----------------------
+# DEQP_STAGE1 is one of tools/check.sh's ROW_PATHS; OTHER_TREE is a board's
+# entry no row names. Each is made with its own entry's board.
+cat > "$T/image.toml" <<'EOF'
+[[dep]]
+name = "DEQP_WORK"
+path = "stage1-{board}"
+marker = "stage1-{board}/build"
+board = "*"
+build = 'mkdir -p "$DEPS/stage1-$BOARD_NAME/build"'
+[[dep]]
+name = "DEQP_STAGE1"
+path = "stage1-imx8mp"
+marker = "stage1-imx8mp/build/lib.a"
+board = "imx8mp"
+requires = ["DEQP_WORK"]
+build = ': > "$DEPS/stage1-$BOARD_NAME/build/lib.a"'
+[[dep]]
+name = "OTHER_TREE"
+path = "other"
+marker = "other"
+board = "imx8mp"
+build = 'mkdir "$DEPS/other"'
+EOF
+IL=$T/image-layout
+out=$(CONNECTED_DEPS_DIR="$IL" DEPS_TOML="$T/image.toml" "$ENV_SH" --build-image 2>&1); rc=$?
+[ "$rc" -eq 0 ] && [ -f "$IL/stage1-imx8mp/build/lib.a" ] && ok "--build-image makes the named tree and what it requires" || bad "--build-image: rc $rc: $out"
+[ ! -e "$IL/other" ] && ok "--build-image leaves a board entry no row names" || bad "--build-image made OTHER_TREE"
+rm -rf "$IL"
+sed 's|^build = .: > .*|build = "true"|' "$T/image.toml" > "$T/image-bad.toml"
+out=$(CONNECTED_DEPS_DIR="$IL" DEPS_TOML="$T/image-bad.toml" "$ENV_SH" --build-image 2>&1); rc=$?
+[ "$rc" -eq 1 ] && ok "--build-image exits 1 when the marker is not made" || bad "--build-image without the library: rc $rc"
+check "--build-image names what was not made" "not made: DEQP_STAGE1" "$out"
+out=$(CONNECTED_DEPS_DIR="$IL" DEPS_TOML="$T/image.toml" "$ENV_SH" --build-image --board imx8mp 2>&1); rc=$?
+[ "$rc" -eq 2 ] && ok "--build-image takes no board" || bad "--build-image --board: rc $rc"
+# the real deps.toml: the imx8m_nano_evk deqp image row's tree is in the set
+out=$(env -u DEPS_TOML python3 -I - "$HERE" 2>&1 <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+import deps_env
+print(" ".join(d["name"] for d in deps_env.image_entries(deps_env.load()[0])))
+PY
+)
+check "the gate image holds the deqp image row's stage 1" "DEQP_STAGE1" "$out"
+
 echo
 checks_end || fail=$((fail + 1))
 if [ "$fail" -eq 0 ]; then

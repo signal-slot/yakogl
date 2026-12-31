@@ -612,6 +612,10 @@ jobs:
   # request's job still builds such an entry while no generation holds it
   # (gate-warm-check.sh: a warning, not a failure, since the image's age is
   # not the change's fault).
+  #
+  # It alone also builds the boards' trees that gate rows name (the action's
+  # `deps-env.sh --build-image` step, DEQP_STAGE1 today: tens of minutes on a
+  # generation that lacks it, nothing on one that holds it).
   image:
     needs: push-range
     # `push-range` is skipped on the nightly and a dispatch, hence

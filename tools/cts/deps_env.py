@@ -9,6 +9,7 @@ the self-test). Run through deps-env.sh, which supplies python3 -I.
 import hashlib
 import http.client
 import os
+import re
 import shutil
 import socket
 import ssl
@@ -113,6 +114,16 @@ def job_built(deps):
     """The entries the gate job builds when its machine lacks them (`job_built
     = true`): `--build-job`'s set and the warm check's (gate-warm-check.sh)."""
     return [d for d in deps if d.get("job_built")]
+
+
+def image_entries(deps):
+    """The entries of one board that the gate image holds too (--build-image,
+    and gate-warm-check.sh): those a gate row names as `$NAME`. The names a
+    row may write are tools/check.sh's ROW_PATHS lines (tools/check_rows.py
+    refuses another), so no second list is kept."""
+    rows = (ROOT / "tools" / "check.sh").read_text()
+    named = set(re.findall(r"^ROW_PATHS\[(\w+)\]=", rows, re.M))
+    return [d for d in deps if d["name"] in named and d.get("board", "*") != "*"]
 
 
 def in_set(d, board):
@@ -309,6 +320,8 @@ def main(argv):
             mode = "build-missing"
         elif a == "--build-job":
             mode = "build-job"
+        elif a == "--build-image":
+            mode = "build-image"
         elif a == "--packages":
             mode = "packages"
             if not args:
@@ -351,7 +364,7 @@ def main(argv):
     if mode == "layout":
         print(deps)
         return 0
-    if mode in ("build", "build-missing", "build-job"):
+    if mode in ("build", "build-missing", "build-job", "build-image"):
         deps.mkdir(parents=True, exist_ok=True)
     elif not deps.is_dir():
         die(f"no dependency layout at {deps} on {socket.gethostname()}", 1)
@@ -366,6 +379,18 @@ def main(argv):
         if board:
             die("--build-job takes no board: its entries are board-less")
         sel = job_built(all_deps)
+    if mode == "build-image":
+        if board:
+            die("--build-image takes no board: each entry names its own")
+        dones, bad = {}, []
+        for d in image_entries(all_deps):
+            b = d["board"]
+            if not build(d, by_name, deps, b, dones.setdefault(b, {})):
+                bad.append(d["name"])
+        if bad:
+            print(f"deps-env.sh: not made: {' '.join(bad)}")
+            return 1
+        return 0
     if mode in ("build", "build-missing", "build-job"):
         done = {}
         bad = [d["name"] for d in sel if not build(d, by_name, deps, board, done)]
