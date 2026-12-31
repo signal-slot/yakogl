@@ -9217,6 +9217,59 @@ fn a_program_that_does_not_end_or_reads_past_its_stream_is_refused() {
     assert_eq!(draws(&unnumbered), -EINVAL, "checked at every draw: {:?}", rig.gl.logs());
 }
 
+/// What a program's streams say of the texture units is read once, with its
+/// code, and kept by its link's serial: two programs in the same code buffer
+/// whose streams differ only in the units they name each get their own
+/// tables, draw after draw, and a relink gets the new streams'. Revert
+/// checks: a key of the code's address and length gives the second program
+/// the first's units; scanning the streams at every draw shows the unit
+/// written after the last relink without a new serial.
+#[test]
+fn each_programs_texture_units_are_kept_by_its_serial() {
+    let rig = Rig::new();
+    rig.init();
+    let streams = |fs_unit: u32, vs_unit: u32| {
+        let word = |contents, unit: u32| ShcV3dUniform { contents, data: unit << 24 };
+        let fs = [word(V3D_QUNIFORM_TMU_CONFIG_P0, fs_unit), word(V3D_QUNIFORM_TMU_CONFIG_P1, fs_unit)];
+        let vs = Box::leak(Box::new(word(V3D_QUNIFORM_TMU_CONFIG_P0, vs_unit)));
+        (Box::leak(Box::new(fs)).as_mut_ptr(), vs as *const ShcV3dUniform)
+    };
+    let link = |sh: &mut ShcShader, fs_unit: u32, vs_unit: u32| {
+        let (fs, vs) = streams(fs_unit, vs_unit);
+        sh.v3d.fs.uniforms = fs;
+        (sh.v3d.vs.uniforms, sh.v3d.cs.uniforms) = (vs, vs);
+        sh.v3d.serial = crate::shaderc::online::v3d_abi::next_serial();
+        fs
+    };
+    let mut a = program();
+    link(&mut a, 1, 3);
+    let mut b = a;
+    link(&mut b, 2, 4);
+    assert_eq!((a.usc, a.usc_dw), (b.usc, b.usc_dw), "one code buffer");
+    let mut clear = true;
+    let mut units = |p: &ShcShader| {
+        let mut d = rig.draw();
+        (d.fs, d.do_clear) = (p, std::mem::take(&mut clear));
+        assert_eq!(draw(&d), 0, "{:?}", rig.gl.logs());
+        assert_eq!(v3d_flush(), 0);
+        let dr = rig.draws().pop().expect("a draw was recorded");
+        let of = |t: &[V3dJobTmu]| t.iter().map(|t| t.unit).collect::<Vec<_>>();
+        (of(&dr.tmu), of(&dr.vs_tmu))
+    };
+    for _ in 0..2 {
+        assert_eq!(units(&a), (vec![1], vec![3]));
+        assert_eq!(units(&b), (vec![2], vec![4]));
+    }
+    let fs = link(&mut a, 5, 6);
+    assert_eq!(units(&a), (vec![5], vec![6]), "the relinked streams");
+    assert_eq!(units(&b), (vec![2], vec![4]), "the other program's are its own");
+    /* the streams of a link do not change; written here to see that they are
+     * not read again */
+    // SAFETY: the two words `streams` leaked, which no draw is reading.
+    unsafe { ((*fs).data, (*fs.add(1)).data) = (7 << 24, 7 << 24) };
+    assert_eq!(units(&a), (vec![5], vec![6]), "read once a link");
+}
+
 /// The words `with_code` leaked for `p`, to break on purpose.
 #[allow(clippy::mut_from_ref)]
 fn rig_code(p: &ShcShader) -> &mut [u32] {
