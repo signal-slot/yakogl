@@ -21,15 +21,18 @@ Facts from board runs say so. What came from a measurement of another item
    (`ALL_EXTENSION_NAMES` and `base_extension_string!` in
    `src/core/gl_extensions.rs`) and already answers NotSupported for the
    32-bit rows (183 "Format not supported" on the AM62P). It is not
-   inconsistent in the way the plan assumed. Its one real defect is **R32F**:
-   it is complete as a colour target without the extension
-   (`src/gl/framebuffer.rs:646`), and dEQP
+   inconsistent in the way the plan assumed. Its one real defect was **R32F**:
+   before the fix it was complete as a colour target without the extension
+   (`is_color_format` in `src/gl/framebuffer.rs`), and dEQP
    `fbo.completeness.renderable.{renderbuffer,texture}.color0.r32f` fail
    "Framebuffer checked as complete, expected incomplete" on the AM62P
    (`fda14025b:docs/es3/am62p-gles3-notpass.tsv`) and the Pi 4 (image FB1).
+   Today an ES 3.0 build has R32F colour-renderable only when
+   `GL_EXT_color_buffer_float` is listed (`r32f_color_renderable`).
 3. Chosen: option **A+B**, i.e. keep not claiming `GL_EXT_color_buffer_float`,
    keep claiming the half-float extension, and make R32F follow the same rule
-   as RG32F and RGBA32F (section 6). No back end work.
+   as RG32F and RGBA32F (section 5). No back end work. Section 7 later
+   replaced the "not claiming" part for the V3D.
 
 ## 1. The derivate rows, by sub-group and real class
 
@@ -71,28 +74,34 @@ on the host V3D they fail at the compare, not on a framebuffer.
 `GL_RGBA32UI` (`fbo_float`, 88 names per item `float-rows`) is the integer
 render target work, see the last part of this section.
 
-### Why the msaa4 target is incomplete on main
+### Why the msaa4 target was incomplete at the note's commit
 
-This is **not** a #339 defect and not a float problem. It is the documented
-capability-off state, because #339's code part has not landed:
+**Today:** `YakoglBackend` has a `max_samples` field (`src/core/backend.rs`)
+and `Cargo.toml` has the `msaa-fbo` feature, off by default. With it the
+PowerVR, V3D 4.2, GC7000UL and Mali tables say 4 and the GL core stores 4x
+renderbuffers (`stored_samples` in `src/gl/msaa.rs`); without it, and on the
+V3D 7.1, they say 0, and `glRenderbufferStorageMultisample` still refuses
+`samples > 1` with `GL_INVALID_OPERATION`. The rest of this part describes the
+state at the note's commit, before #339's code landed.
 
-- `GL_MAX_SAMPLES` was the literal 1 at the note's commit. `src/gl/state.rs`
-  now answers it with `msaa::max_samples_query(msaa::backend_max_samples())`:
-  the bound back end's `max_samples`, and never below 1.
-- `glRenderbufferStorageMultisample` answers `samples > 1` with
-  `GL_INVALID_OPERATION` before it stores anything
-  (`src/gl/framebuffer.rs:3484`). The Pi 4 log shows it: "GL error 0x502 in
-  glRenderbufferStorageMultisample" for the `fbo_msaa4` cases of S10.
-- The renderbuffer then has no storage, so `attachment_storage` returns
-  `None` for it and `check_status` answers `GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT`
-  (`src/gl/framebuffer.rs:772-778`). dEQP does not look at `GL_MAX_SAMPLES`
-  for these cases, so it fails at `:757` instead of NotSupported. (The
-  `fbo.msaa` cases do look, and are NotSupported: "Maximum sample count ...
-  is only 1", 32 rows on the AM62P.)
-- What main has of #339 is the design (`docs/notes/es3-msaa-renderbuffers.md`),
+This was **not** a #339 defect and not a float problem. It was the documented
+capability-off state, because #339's code part had not landed:
+
+- `GL_MAX_SAMPLES` was the literal 1.
+- `glRenderbufferStorageMultisample` answered `samples > 1` with
+  `GL_INVALID_OPERATION` before it stored anything. The Pi 4 log shows it:
+  "GL error 0x502 in glRenderbufferStorageMultisample" for the `fbo_msaa4`
+  cases of S10.
+- The renderbuffer then had no storage, so `attachment_storage` returned
+  `None` for it and `check_status` answered
+  `GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT`. dEQP does not look at
+  `GL_MAX_SAMPLES` for these cases, so it failed at `:757` instead of
+  NotSupported. (The `fbo.msaa` cases do look, and were NotSupported:
+  "Maximum sample count ... is only 1", 32 rows on the AM62P.)
+- What main had of #339 was the design (`docs/notes/es3-msaa-renderbuffers.md`),
   the pure rules (`src/gl/msaa.rs`, "not wired yet") and the `es3_msaa_*`
-  pins. `YakoglBackend` has no `max_samples` field and `Cargo.toml` has no
-  `msaa-fbo` feature at this commit (`grep max_samples src/core/backend.rs`: none).
+  pins. `YakoglBackend` had no `max_samples` field and `Cargo.toml` had no
+  `msaa-fbo` feature.
 
 How c4 ("no `shaders.derivate` case log contains a framebuffer-incomplete
 failure on the host for any GPU") is met: **only by #339's items**
@@ -182,7 +191,8 @@ The V3D line numbers of Mesa are for the table rows, read here; the
 two-plane GC path and the PowerVR costs are the estimates of items
 `float-caps-gc` and `float-caps-pvr`.
 
-GL core today (all in `src/gl/framebuffer.rs`):
+GL core at the note's commit, before the R32F fix (all in
+`src/gl/framebuffer.rs`; today's rule is in section 7):
 
 - `is_color_format` (`:622`) lists the colour attachment formats. It has
   RGBA16F, RGB16F, RG16F, R16F **and R32F** (`:646`). It has no RG32F, RGBA32F,
@@ -207,6 +217,12 @@ GL core today (all in `src/gl/framebuffer.rs`):
   `tests/es3_*_v3d.rs`.
 
 ## 4. Options
+
+Sections 4 and 5 are the record of the problem and the decision, written
+before the fix. In today's code R32F is colour-renderable in an ES 3.0 build
+only when `r32f_color_renderable` is true, and RG32F, RGBA32F and
+R11F_G11F_B10F follow `ext_float_color_renderable` (both in
+`src/gl/framebuffer.rs`); RGB32F is not a colour target.
 
 The row groups are those of section 2.
 
@@ -344,7 +360,10 @@ Rules for every build:
   (`ALL_EXTENSION_NAMES` and `base_extension_string!` in
   `src/core/gl_extensions.rs`).
 - Without `GL_EXT_color_buffer_float`, R32F is incomplete like RG32F, RGBA32F
-  and R11F_G11F_B10F (today it is complete: `src/gl/framebuffer.rs:650`).
+  and R11F_G11F_B10F. This is what the code does today: R32F is
+  colour-renderable only when `GL_EXT_color_buffer_float` is listed
+  (`r32f_color_renderable` in `src/gl/framebuffer.rs`, asked by
+  `is_color_format`; a host-test switch stands in for the extension).
   Status `FRAMEBUFFER_INCOMPLETE_ATTACHMENT`, renderbuffer storage
   `GL_INVALID_ENUM` (section 3).
 - `report-es2` builds claim nothing new (`tests/es2_report_guard.rs`).
