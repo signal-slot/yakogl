@@ -90,8 +90,8 @@ fn idx_vecsub_vec4_dynloop_sub() {
     mali_ref::assert_matches("deqp_cfold4_idx_vecsub_vec4_dynloop_sub");
 }
 
-/// Each shape of [`LEFT`] is refused as a gap or compiles (a change is
-/// printed), never a back-end defect.
+/// On the old walks each shape of [`LEFT`] is refused as a gap or compiles
+/// (a change is printed), never a back-end defect.
 #[test]
 fn left_pinned() {
     let snir = if cfg!(mali_snir) { SNIR_LOWERED } else { &[] };

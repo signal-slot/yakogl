@@ -26,8 +26,10 @@
 //!   `exp2(0.5 * x)` (`fsqrt(contract)`, :1889).
 //! - `deqp_foldvs_exact_pow2`: `pow(x, 2.0)` is not `x * x`
 //!   (`fexp2(contract)`, :1876). Mesa keeps the `FEXP` with the exponent
-//!   as an `FMA_RSCALE` factor, which this walk does not make: it stays
-//!   refused by name, as it was before the guard.
+//!   as an `FMA_RSCALE` factor, which the old walks (`mali-old-walks`) do
+//!   not make: there it stays refused by name, as it was before the guard.
+//!   The shader NIR path (`cfg(mali_snir)`, the default Mali build) gives
+//!   Mesa's words.
 //!
 //! A matrix product's terms are inexact even in an invariant tree: Mesa
 //! splits the product into `ir_var_temporary` columns after the last
@@ -78,6 +80,13 @@ fn sqrt_of_exp_is_kept() {
     mali_ref::assert_matches("deqp_foldvs_exact_sqrtexp");
 }
 
+#[test]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused; pinned by pow_two_stays_refused")]
+fn pow_two_matches_on_the_path() {
+    mali_ref::assert_matches("deqp_foldvs_exact_pow2");
+}
+
+#[cfg(not(mali_snir))]
 #[test]
 fn pow_two_stays_refused() {
     mali_ref::assert_gap_or_compiles_ref("deqp_foldvs_exact_pow2", "a shape Mesa's algebraic rules rewrite");

@@ -28,8 +28,10 @@
 //! - `fmafuse_vs_s`: the lanes `float(in0 + in1)` and `float(in0 - in1)`,
 //!   the int-to-float shape of dEQP's operator tests.
 //! - `fmafuse_vs_v`: literals in place of the `const`s, packed the same way.
-//! - `fmafuse_vs_u`: the constructor as the second operand. Refused by
-//!   name before and after the fix, with the same text.
+//! - `fmafuse_vs_u`: the constructor as the second operand. The old walks
+//!   (`mali-old-walks`) refuse it by name before and after the fix, with the
+//!   same text; the shader NIR path (`cfg(mali_snir)`, the default Mali
+//!   build) gives Mesa's words.
 //! - `fmafuse_vs_t`: `vec4(color.z, color.w, c1, c2)`, whose constants
 //!   stay inside one pair (`k.xy`): Mesa fuses, `FMA.v2f16 r0, u5.w1, r0^,
 //!   0x38000000.h11` with both constants in one word, and so does the walk.
@@ -66,9 +68,16 @@ fn crossed_pair_of_literals_is_unfused() {
     mali_ref::assert_matches("fmafuse_vs_v");
 }
 
+#[cfg(not(mali_snir))]
 #[test]
 fn constructor_second_stays_refused() {
     mali_ref::assert_gap_or_compiles_ref("fmafuse_vs_u", "a constant fp16 does not hold");
+}
+
+#[test]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused; pinned by constructor_second_stays_refused")]
+fn constructor_second_matches_on_the_path() {
+    mali_ref::assert_matches("fmafuse_vs_u");
 }
 
 #[test]

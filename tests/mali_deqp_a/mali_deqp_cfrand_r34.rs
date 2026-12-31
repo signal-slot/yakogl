@@ -27,12 +27,12 @@
 //!   for `tan`'s `sin / cos`), as it folds an `asin` of a negated literal
 //!   (cfrand R2) once every lane folds.
 //!
-//! Past those sites the references compile with other words than Mesa's
-//! ([`DIFFERS`]) or stop at a later gap ([`REFUSED`];
-//! `mali_ref::refusal_change` prints a refusal that moves or a compile).
-//! None is byte-equal yet; when one becomes byte-equal,
-//! [`differs_pinned`] prints that it should move to an `assert_matches`
-//! test.
+//! Past those sites the shader NIR path (`cfg(mali_snir)`, the default
+//! Mali build) gives Mesa's words for every reference and their tests run
+//! there. The old walks (`mali-old-walks`) do not, and the tests are ignored
+//! there: [`REFUSED`] pins the ones the old walks refuse at a later gap
+//! (`mali_ref::refusal_change` prints a refusal that moves or a compile),
+//! and `r4_all_features_vertex_77` compiles to other words.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_a mali_deqp_cfrand_r34::
@@ -40,20 +40,18 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 use crate::mali_ref;
 
-/// The references that compile with other words than Mesa's, without the
-/// `deqp_cfrand_` prefix, and what differs first.
-const DIFFERS: &[(&str, &str)] = &[
-    /* two vertex-walk folds, not glsl.rs shapes: `exp(float(ae) * -0.5)`
-     * of the folded global is folded as `exp2(x * log2(e))` (one ulp from
-     * Mesa's `expf`, 0x3E845CB2 against 0x3E845CB3), and `exp` of a
-     * `float()` of a compare stays a select, then an `FEXP`, where Mesa
-     * moves the `exp` into the select's constant arms (`CSEL .., 1.0, e`,
-     * the FAU's 0x402df854) */
-    ("r4_all_features_vertex_77", "vs.position: FAU words ours"),
+/// The references, without the `deqp_cfrand_` prefix: the shader NIR path
+/// (`cfg(mali_snir)`) compiles each byte-equal to Mesa's, the old walks
+/// none.
+const SNIR_LOWERED: &[&str] = &[
+    "r3_all_features_vertex_17",
+    "r3_all_features_vertex_94",
+    "r4_all_features_fragment_48",
+    "r4_all_features_vertex_77",
 ];
 
-/// Every reference still refused past the R3/R4 site, with its whole
-/// `MaliError` message.
+/// The references the old walks refuse past the R3/R4 site, with their
+/// whole `MaliError` message there. The shader NIR path compiles them.
 const REFUSED: &[(&str, &str)] = &[
     /* the nested `if`s around the kept stores */
     ("r3_all_features_vertex_17", TEXT_CFLOW),
@@ -72,17 +70,34 @@ const TEXT_CFLOW: &str = "Valhall: control flow (if, a loop, a return before the
 const TEXT_FRAGCOLOR: &str =
     "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
-/// Each of [`DIFFERS`] compiles, and its first difference is the one named
-/// there (byte-equal: printed, to be moved to an `assert_matches` test).
+/// `random.all_features.vertex.17`: nested `if`s around the kept stores.
 #[test]
-fn differs_pinned() {
-    for (name, first) in DIFFERS {
-        match mali_ref::outcome(&format!("deqp_cfrand_{name}")) {
-            Ok(d) if d.is_empty() => println!("{name}: byte-equal now; give it an assert_matches test"),
-            Ok(d) => assert!(d[0].starts_with(first), "{name}: differs otherwise now: {}", d[0]),
-            Err(e) => panic!("{name}: refused: {e}"),
-        }
-    }
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused; pinned by refusals_pinned")]
+fn r3_all_features_vertex_17() {
+    mali_ref::assert_matches("deqp_cfrand_r3_all_features_vertex_17");
+}
+
+/// `random.all_features.vertex.94`: `tan(asin(v_color))`, `log2(s)` and `if`s.
+#[test]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused; pinned by refusals_pinned")]
+fn r3_all_features_vertex_94() {
+    mali_ref::assert_matches("deqp_cfrand_r3_all_features_vertex_94");
+}
+
+/// `random.all_features.fragment.48`: the colour's lanes from a `texture2DProj`
+/// and computed values.
+#[test]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused; pinned by refusals_pinned")]
+fn r4_all_features_fragment_48() {
+    mali_ref::assert_matches("deqp_cfrand_r4_all_features_fragment_48");
+}
+
+/// `random.all_features.vertex.77`; the old walks fold `exp(float(ae) * -0.5)`
+/// one ulp apart and leave `exp` of a `float()` of a compare a select.
+#[test]
+#[cfg_attr(not(mali_snir), ignore = "old walks: compiles to other words than Mesa's")]
+fn r4_all_features_vertex_77() {
+    mali_ref::assert_matches("deqp_cfrand_r4_all_features_vertex_77");
 }
 
 /// The `deqp_cfrand_r3_*` and `deqp_cfrand_r4_*` references on disk,
@@ -100,11 +115,11 @@ fn on_disk() -> Vec<String> {
 
 /// Every `deqp_cfrand_r3_*` and `deqp_cfrand_r4_*` reference has an
 /// outcome here, its trace is its own and its pair is the
-/// `deqp_shapes/cfrand_*` pair; each of [`REFUSED`] is refused with its
-/// text or compiles (printed).
+/// `deqp_shapes/cfrand_*` pair; on the old walks each of [`REFUSED`] is
+/// refused with its text or compiles (printed).
 #[test]
 fn refusals_pinned() {
-    let mut listed: Vec<&str> = DIFFERS.iter().map(|(n, _)| *n).chain(REFUSED.iter().map(|(n, _)| *n)).collect();
+    let mut listed = SNIR_LOWERED.to_vec();
     listed.sort_unstable();
     assert_eq!(on_disk(), listed, "a deqp_cfrand_r3_*/r4_* reference has no outcome here");
     let mut bad = Vec::new();
@@ -122,7 +137,7 @@ fn refusals_pinned() {
             }
         }
     }
-    for (name, text) in REFUSED {
+    for (name, text) in REFUSED.iter().filter(|_| !cfg!(mali_snir)) {
         bad.extend(mali_ref::refusal_change(&format!("deqp_cfrand_{name}"), text));
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
