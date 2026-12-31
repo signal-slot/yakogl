@@ -19,8 +19,9 @@
 //! 2.75 s inside glDraw* with the online compiler, none of it compiling and
 //! about none of it waiting for the GPU (CHECK_RUN, 2026-10-05). The GL
 //! core's `build_common`, the GC7000 backend's `draw_one`, the PowerVR
-//! backend's `pvr_backend_draw` and the Mali backend's `mali_draw` each cut
-//! their work into [`Step`]s with a [`Timer`]. When the outermost timer of a
+//! backend's `pvr_backend_draw`, the Mali backend's `mali_draw` and the V3D
+//! 4.2 backend's `v3d_draw` each cut their work into [`Step`]s with a
+//! [`Timer`]. When the outermost timer of a
 //! scope ends, the scope's steps go to the OSAL in one
 //! OSAL_QUERY_DRAW_STATS ([`OsalDrawStats`]); the OSAL keeps the totals and
 //! an application reads them there (zephyr_timing.c `osal_draw_stats`), as
@@ -81,39 +82,49 @@ pub enum Step {
      * per back end would not. */
     /// The back end's checks and bookkeeping around its steps below. Mali:
     /// the draw's checks and its programs' records (arch 10), or the
-    /// programs' tables for the draw (arch 7).
+    /// programs' tables for the draw (arch 7). V3D 4.2: the draw's checks,
+    /// the job's target and the draw's job state.
     BackRest,
     /// The depth/stencil surface chosen. GC7000: `ds_cache::select` (a
     /// plane moved on the CPU is here). PowerVR: the frame's depth/stencil
     /// buffers made room for, resolved, seeded and refused. Mali: the clear
     /// and the depth/stencil buffer (the wait for the frames before depth
     /// texels the CPU wrote are copied is here); on arch 7 also the frame
-    /// opened (one of another target ended).
+    /// opened (one of another target ended). V3D 4.2: a job ended and
+    /// submitted (a wait for a kick is here) or begun, with its depth/stencil
+    /// buffers, the depth texels seeded and the clears.
     BackDs,
     /// The textures' data or state the draw needs. GC7000: the tiled copies
     /// of mipmapped layered textures. PowerVR: the texture descriptors of
     /// both stages. Mali arch 10: the textures of both stages staged and the
     /// depth a sampled depth texture reads (the wait for the kick that
-    /// rendered a texture the draw copies is here).
+    /// rendered a texture the draw copies is here). V3D 4.2: the stale tiled
+    /// copies dropped, and the texture units of both stages: their images,
+    /// states and samplers.
     BackTextures,
     /// A frame submitted and the next opened (a wait for a kick is here),
     /// and, on the GC7000, memory for a draw too large for the arena. Mali: the
     /// draw's programs found in the frame, or uploaded into it; on arch 10
     /// also a frame ended and the next opened, with the wait for its slot.
+    /// V3D 4.2: the program's three stages found and checked, or its
+    /// render-target variant built; a submit is not here but under BackDs.
     BackFrame,
     /// The uniforms and uniform blocks. GC7000: copied into the stream or
     /// memory. PowerVR: the snapshots, the block address pairs and the
     /// common-store DMA programs that fill the shared registers. Mali: the two
-    /// stages' words put together.
+    /// stages' words put together. V3D 4.2 counts nothing here: its job
+    /// builder writes the uniform streams (BackEmit).
     BackUniforms,
     /// The vertex input and the indices. PowerVR: the staged indices and
     /// arrays copied into the arena and the vertex-fetch PDS program. Mali: the
-    /// attributes and the indices staged, and on arch 7 the textures.
+    /// attributes and the indices staged, and on arch 7 the textures. V3D
+    /// 4.2: the client arrays and indices staged.
     BackVertex,
     /// The draw's state and commands. GC7000: the clear and the draw
     /// written into the stream. PowerVR: the fragment kick and varying PDS
     /// programs, the PPP state block, the depth-bias and scissor tables and
-    /// the VDM words. Mali: the descriptors and the jobs.
+    /// the VDM words. Mali: the descriptors and the jobs. V3D 4.2: the C job
+    /// builder `v3d_job_draw` (uniform streams, records and packets).
     BackEmit,
     /* The upload calls' steps, after the draw's: the record numbers the
      * draw's only and counts these calls with its other timed GL calls
