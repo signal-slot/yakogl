@@ -341,6 +341,66 @@ impl Cx<'_> {
         (f, t)
     }
 
+    /// A framebuffer of `w` a side with a depth buffer and a texture a
+    /// colour target, of each (internal format, format, type) given, drawn
+    /// into together. The textures are not filtered.
+    pub fn targets(&self, w: usize, of: &[(u32, u32, u32)]) -> (u32, Vec<u32>) {
+        let gl = self.gl;
+        let s = w as i32;
+        let (mut f, mut r) = (0, 0);
+        // SAFETY: plain GL calls; no texel data is given, and the draw
+        // buffers' list lives across its call.
+        unsafe {
+            (gl.glGenFramebuffers)(1, &mut f);
+            (gl.glBindFramebuffer)(FRAMEBUFFER, f);
+            (gl.glActiveTexture)(TEXTURE0);
+            let all: Vec<u32> = (0..of.len() as u32).map(|k| COLOR0 + k).collect();
+            let textures = of.iter().zip(&all).map(|(&(inner, format, ty), &at)| {
+                let mut t = 0;
+                (gl.glGenTextures)(1, &mut t);
+                (gl.glBindTexture)(TEXTURE_2D, t);
+                (gl.glTexImage2D)(TEXTURE_2D, 0, inner as i32, s, s, 0, format, ty, std::ptr::null());
+                for (what, v) in [(MIN_FILTER, NEAREST), (MAG_FILTER, NEAREST), (WRAP_S, CLAMP), (WRAP_T, CLAMP)] {
+                    (gl.glTexParameteri)(TEXTURE_2D, what, v);
+                }
+                (gl.glFramebufferTexture2D)(FRAMEBUFFER, at, TEXTURE_2D, t, 0);
+                t
+            });
+            let textures = textures.collect();
+            (gl.glDrawBuffers)(all.len() as i32, all.as_ptr());
+            (gl.glGenRenderbuffers)(1, &mut r);
+            (gl.glBindRenderbuffer)(RENDERBUFFER, r);
+            (gl.glRenderbufferStorage)(RENDERBUFFER, DEPTH_COMPONENT24, s, s);
+            (gl.glFramebufferRenderbuffer)(FRAMEBUFFER, DEPTH_ATTACHMENT, RENDERBUFFER, r);
+            let st = (gl.glCheckFramebufferStatus)(FRAMEBUFFER);
+            if st != COMPLETE {
+                self.note(format!("framebuffer of {} targets: status {st:#x}", of.len()));
+            }
+            (f, textures)
+        }
+    }
+
+    /// Start drawing into `fbo` as [`Cx::pass`] does, with each colour target
+    /// cleared by itself: to floats, or an integer one to an integer.
+    pub fn pass_targets(&self, fbo: u32, w: usize, clear: &[Result<[f32; 4], [u32; 4]>]) {
+        let gl = self.gl;
+        // SAFETY: plain GL calls; each value lives across its call.
+        unsafe {
+            (gl.glBindFramebuffer)(FRAMEBUFFER, fbo);
+            (gl.glViewport)(0, 0, w as i32, w as i32);
+            (gl.glEnable)(DEPTH_TEST);
+            (gl.glDepthFunc)(LEQUAL);
+            (gl.glDisable)(BLEND);
+            for (k, c) in clear.iter().enumerate() {
+                match c {
+                    Ok(v) => (gl.glClearBufferfv)(COLOR, k as i32, v.as_ptr()),
+                    Err(v) => (gl.glClearBufferuiv)(COLOR, k as i32, v.as_ptr()),
+                }
+            }
+            (gl.glClearBufferfv)(DEPTH, 0, [1.0f32].as_ptr());
+        }
+    }
+
     /// Bind texture `t` (0: none, for a pass that draws into it) to `unit`.
     pub fn bind(&self, unit: u32, t: u32) {
         // SAFETY: plain GL calls.
