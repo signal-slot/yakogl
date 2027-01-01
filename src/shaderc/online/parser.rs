@@ -102,6 +102,8 @@ pub fn parse<'a>(a: &Arena<'a>, toks: &'a [Token<'a>]) -> R<'a, Ast<'a>> {
         expr_lines: AVec::new(),
         stmt_lines: AVec::new(),
         decls: AVec::new(),
+        consts: AVec::new(),
+        scope: AVec::new(),
         members: AVec::new(),
         params: AVec::new(),
         stmt_ids: AVec::new(),
@@ -119,6 +121,7 @@ pub fn parse<'a>(a: &Arena<'a>, toks: &'a [Token<'a>]) -> R<'a, Ast<'a>> {
         exprs: p.exprs.into_slice(),
         stmts: p.stmts.into_slice(),
         decls: p.decls.into_slice(),
+        consts: p.consts.into_slice(),
         members: p.members.into_slice(),
         params: p.params.into_slice(),
         stmt_ids: p.stmt_ids.into_slice(),
@@ -201,6 +204,11 @@ struct Parser<'x, 'a> {
     expr_lines: AVec<'a, u32>,
     stmt_lines: AVec<'a, u32>,
     decls: AVec<'a, Decl<'a>>,
+    /// See [`Ast::consts`].
+    consts: AVec<'a, (ExprId, DeclId)>,
+    /// The `const` variables in scope, the innermost last, and the variables
+    /// that hide one. A scope's end cuts it back to where the scope began.
+    scope: AVec<'a, (&'a str, Option<DeclId>)>,
     members: AVec<'a, Member<'a>>,
     params: AVec<'a, Param<'a>>,
     stmt_ids: AVec<'a, StmtId>,
@@ -345,6 +353,32 @@ impl<'a> Parser<'_, 'a> {
     fn push_decl(&mut self, d: Decl<'a>) -> R<'a, DeclId> {
         let id = DeclId(self.decls.len() as u32);
         self.decls.push(self.a, d)?;
+        if let Decl::Var { storage, name, init, .. } = d {
+            self.declare(name, (storage == StorageQualifier::Const && init.is_some()).then_some(id))?;
+        }
+        Ok(id)
+    }
+
+    /// `name` is in scope from here on: the `const` variable `konst`, or a
+    /// variable that is none.
+    fn declare(&mut self, name: &'a str, konst: Option<DeclId>) -> R<'a, ()> {
+        if konst.is_some() || self.const_named(name).is_some() {
+            self.scope.push(self.a, (name, konst))?;
+        }
+        Ok(())
+    }
+
+    /// The `const` variable `name` refers to here, if it refers to one.
+    fn const_named(&self, name: &str) -> Option<DeclId> {
+        self.scope.as_slice().iter().rev().find(|(n, _)| *n == name)?.1
+    }
+
+    /// The use of a name in an expression.
+    fn push_name(&mut self, name: &'a str) -> R<'a, ExprId> {
+        let id = self.push_leaf(Expr::Ident(name))?;
+        if let Some(d) = self.const_named(name) {
+            self.consts.push(self.a, (id, d))?;
+        }
         Ok(id)
     }
 
@@ -663,6 +697,7 @@ impl<'a> Parser<'_, 'a> {
         line: u32,
     ) -> R<'a, Range> {
         self.expect(Tok::LParen, "expected '('")?;
+        let outer = self.scope.len();
         let pstart = self.params.len() as u32;
         /* `void` alone is an empty parameter list, not a parameter. */
         if self.peek().kw() == Some(Kw::Void) && self.peek_at(1).kind == Tok::RParen {
@@ -683,6 +718,7 @@ impl<'a> Parser<'_, 'a> {
         if body.is_none() {
             self.expect(Tok::Semi, "expected ';' or a function body")?;
         }
+        self.scope.truncate(outer);
         let id = self.push_decl(Decl::Function { name, ret, params, body, line })?;
         ids.push(self.a, id)?;
         self.append_decl_ids(ids)
@@ -723,6 +759,9 @@ impl<'a> Parser<'_, 'a> {
              * the return type. In both cases, the array must be explicitly
              * sized." */
             return Err(self.err("an array parameter must be sized"));
+        }
+        if let Some(n) = name {
+            self.declare(n, None)?;
         }
         Ok(Param { ty: TypeSpec { base, precision, array_len, implicit_size }, name, direction, is_const })
     }
@@ -1084,6 +1123,7 @@ impl<'a> Parser<'_, 'a> {
          * range taken across this loop would contain the inner block's
          * statements as well as this one's. */
         let mut items: AVec<StmtId> = AVec::new();
+        let outer = self.scope.len();
         while !self.at(Tok::RBrace) {
             if self.at(Tok::Eof) {
                 return Err(self.err("expected '}'"));
@@ -1092,6 +1132,7 @@ impl<'a> Parser<'_, 'a> {
             items.push(self.a, s)?;
         }
         self.i += 1; // `}`
+        self.scope.truncate(outer);
         let start = self.stmt_ids.len() as u32;
         let src = self.a.alloc_copy(items.as_slice())?;
         self.stmt_ids.extend_from_slice(self.a, src)?;
@@ -1320,22 +1361,27 @@ impl<'a> Parser<'_, 'a> {
         self.expect(Tok::LParen, "expected '(' after 'if'")?;
         let cond = self.expression()?;
         self.expect(Tok::RParen, "expected ')'")?;
+        let outer = self.scope.len();
         let then_s = self.statement()?;
+        self.scope.truncate(outer);
         let else_s = if self.peek().kw() == Some(Kw::Else) {
             self.i += 1;
             Some(self.statement()?)
         } else {
             None
         };
+        self.scope.truncate(outer);
         self.push_stmt(Stmt::If { cond, then_s, else_s })
     }
 
     fn while_statement(&mut self) -> R<'a, StmtId> {
         self.i += 1;
         self.expect(Tok::LParen, "expected '(' after 'while'")?;
+        let outer = self.scope.len();
         let cond = self.condition()?;
         self.expect(Tok::RParen, "expected ')'")?;
         let body = self.statement()?;
+        self.scope.truncate(outer);
         self.push_stmt(Stmt::While { cond, body })
     }
 
@@ -1385,7 +1431,9 @@ impl<'a> Parser<'_, 'a> {
 
     fn do_statement(&mut self) -> R<'a, StmtId> {
         self.i += 1;
+        let outer = self.scope.len();
         let body = self.statement()?;
+        self.scope.truncate(outer);
         if self.peek().kw() != Some(Kw::While) {
             return Err(self.err("expected 'while' after the body of a 'do'"));
         }
@@ -1400,6 +1448,7 @@ impl<'a> Parser<'_, 'a> {
     fn for_statement(&mut self) -> R<'a, StmtId> {
         self.i += 1;
         self.expect(Tok::LParen, "expected '(' after 'for'")?;
+        let outer = self.scope.len();
         let init = if self.eat(Tok::Semi) {
             None
         } else {
@@ -1412,6 +1461,7 @@ impl<'a> Parser<'_, 'a> {
         let step = if self.at(Tok::RParen) { None } else { Some(self.expression()?) };
         self.expect(Tok::RParen, "expected ')'")?;
         let body = self.statement()?;
+        self.scope.truncate(outer);
         self.push_stmt(Stmt::For { init, cond, step, body })
     }
 
@@ -1605,7 +1655,7 @@ impl<'a> Parser<'_, 'a> {
                 None if self.is_struct_name(t.text) && self.array_ctor_ahead() => self.array_ctor(),
                 None => {
                     self.i += 1;
-                    self.push_leaf(Expr::Ident(t.text))
+                    self.push_name(t.text)
                 }
             },
             _ => Err(self.err("expected an expression")),

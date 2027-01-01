@@ -589,6 +589,11 @@ pub struct Ast<'a> {
     pub expr_lines: &'a [u32],
     pub stmt_lines: &'a [u32],
     pub top: &'a [DeclId],
+    /// Each [`Expr::Ident`] that names a `const` variable with an
+    /// initialiser, and its declaration, in the order of the expressions.
+    /// The parser resolves them, which knows what is in scope where the name
+    /// stands: see [`Ast::const_init`].
+    pub consts: &'a [(ExprId, DeclId)],
     /// Parsed as GLSL ES 3.00 (`#version 300 es`).
     pub es3: bool,
     /// ES 3.00's uniform blocks, in source order. Each is ALSO in `decls`,
@@ -689,6 +694,18 @@ impl<'a> Ast<'a> {
 
     pub fn decl(&self, id: DeclId) -> &Decl<'a> {
         &self.decls[id.0 as usize]
+    }
+
+    /// The initialiser of the `const` variable the name `e` refers to, if it
+    /// refers to one. Not to be looked for by name: two functions may each
+    /// have a `const int N`, and a parameter, a local or a loop variable
+    /// hides an outer one (section 4.2.3).
+    pub fn const_init(&self, e: ExprId) -> Option<ExprId> {
+        let i = self.consts.binary_search_by_key(&e.0, |&(x, _)| x.0).ok()?;
+        match *self.decl(self.consts[i].1) {
+            Decl::Var { init, .. } => init,
+            _ => None,
+        }
     }
 
     /// The unit's top-level declarations, in source order.

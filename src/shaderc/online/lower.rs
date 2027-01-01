@@ -16312,6 +16312,81 @@ mod matrix_from_vector_tests {
 
     const U: [f32; 4] = [1.5, 2.25, -3.0, 4.75];
 
+    /// A name is the constant that is in scope where it stands (section
+    /// 4.2.3): each function its own, a parameter or a loop variable none,
+    /// and the outer one again after the block that hid it. In array sizes,
+    /// indices, loop bounds and the initialisers of other constants.
+    ///
+    /// Revert check: look a constant up by name among the unit's
+    /// declarations (`Ast::const_init`) and `g`'s array has two elements,
+    /// the loop reads `a[2]` three times, and so on: every row but the last
+    /// fails.
+    #[test]
+    fn a_constant_is_the_one_in_scope() {
+        const A: &str = "float a[4]; a[0] = 1.0; a[1] = 2.0; a[2] = 4.0; a[3] = 8.0;";
+        for (src, want) in [
+            (
+                "float f() { const int N = 2; float a[N]; a[0] = 1.0; a[1] = 2.0; return a[0] + a[1]; }\n\
+                 float g() { const int N = 4; float a[N]; for (int i = 0; i < N; i++) a[i] = 1.0 + float(i);\n\
+                 return a[N - 1] + a[0]; }\n\
+                 void main() { gl_FragColor = vec4(f(), g(), 1.0, 1.0); }",
+                [3.0, 5.0, 1.0, 1.0],
+            ),
+            (
+                "const int i = 2;\n\
+                 void main() { @ float r = 0.0; for (int i = 0; i < 3; i++) r = r * 10.0 + a[i];\n\
+                 gl_FragColor = vec4(r, a[i], 1.0, 1.0); }",
+                [124.0, 4.0, 1.0, 1.0],
+            ),
+            (
+                "const int N = 1;\nfloat f(const int N, float a[4]) { return a[N] + a[N + 1]; }\nfloat g(int N);\n\
+                 void main() { @ gl_FragColor = vec4(f(0, a), f(2, a), g(3), a[N]); }\n\
+                 float g(int N) { @ return a[N]; }",
+                [3.0, 12.0, 8.0, 2.0],
+            ),
+            (
+                "const int N = 0;\n\
+                 void main() { @ float r = a[N]; { const int N = 1; r = r * 10.0 + a[N]; { int N = 3; r = r * 10.0 + a[N]; }\n\
+                 r = r * 10.0 + a[N]; } gl_FragColor = vec4(r, a[N], 1.0, 1.0); }",
+                [1282.0, 1.0, 1.0, 1.0],
+            ),
+            (
+                "const int N = 2;\n\
+                 void main() { @ float r; { int N = N - 1; r = a[N]; } { const int N = N + 1, M = N - 3; r += a[N] + a[M]; }\n\
+                 gl_FragColor = vec4(r, a[N], 1.0, 1.0); }",
+                [11.0, 4.0, 1.0, 1.0],
+            ),
+            (
+                "const int N = 1;\nuniform vec4 u;\n\
+                 void main() { @ if (u.x > 1.0) int N = 3; if (u.x < 1.0) a[0] = 5.0; else int N = 2;\n\
+                 gl_FragColor = vec4(a[N], a[0], 1.0, 1.0); }",
+                [2.0, 1.0, 1.0, 1.0],
+            ),
+            (
+                "const int N = 2;\nconst int M = N + 1;\nvoid main() { @ gl_FragColor = vec4(a[M], a[N], 1.0, 1.0); }",
+                [8.0, 4.0, 1.0, 1.0],
+            ),
+        ] {
+            let src = format!("precision highp float;\n{}", src.replace('@', A));
+            assert_eq!(colour_of(&src, U), want, "{src}");
+        }
+    }
+
+    /// The same in ES 3.00's own places: a case label, and the size of an
+    /// array constructor.
+    ///
+    /// Revert check: as above, `f(1)` is the default's 7.
+    #[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+    #[test]
+    fn an_es3_constant_is_the_one_in_scope() {
+        let src = "#version 300 es\nprecision highp float;\nlayout(location = 0) out vec4 o;\nconst int N = 2;\n\
+                   float f(int k) { const int N = 1; switch (k) { case N: return 5.0; case N + 1: return 6.0;\n\
+                   default: return 7.0; } }\n\
+                   float g() { const int N = 3; float a[N] = float[N](1.0, 2.0, 3.0); return a[N - 1] + float(a.length()); }\n\
+                   void main() { float r = 2.0; switch (2) { case N: r = 1.0; } o = vec4(f(1), f(2), g(), r); }";
+        assert_eq!(colour_of(src, U), [5.0, 6.0, 6.0, 1.0]);
+    }
+
     /// The message of a constructor with too few components.
     const SHORT: &str = "not enough arguments for this constructor";
 

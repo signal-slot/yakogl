@@ -1370,17 +1370,8 @@ fn const_eval(ast: &Ast<'_>, e: ExprId, depth: u32) -> Option<Const> {
         Expr::Ident(name) if builtin_constant(name, ast.es3).is_some() => {
             builtin_constant(name, ast.es3).map(Const::Int)
         }
-        Expr::Ident(name) => {
-            /* A `const` initialised by another constant expression. ES 1.00
-             * requires a name to be declared before use and the parser
-             * accepted the shader, so searching every declaration cannot find
-             * a later one that shadows this. */
-            let init = ast.decls.iter().find_map(|d| match d {
-                Decl::Var { storage: StorageQualifier::Const, name: n, init: Some(i), .. } if n == name => Some(*i),
-                _ => None,
-            })?;
-            const_eval(ast, init, depth + 1)
-        }
+        /* A `const` initialised by another constant expression. */
+        Expr::Ident(_) => const_eval(ast, ast.const_init(e)?, depth + 1),
         Expr::Unary(op, x) => {
             let v = const_eval(ast, *x, depth + 1)?;
             match (op, v) {
