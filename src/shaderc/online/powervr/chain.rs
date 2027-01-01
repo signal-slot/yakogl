@@ -1330,6 +1330,9 @@ fn build_fragment_once<'a>(
     }
     let discard = sel.discard.map(rewrite);
     let alpha_to_one = sel.alpha_to_one.map(|(x, f)| (rewrite(x), rewrite(f)));
+    /* Every read names its register now: what is left of the list is the
+     * iterations to issue, the first run of smooth varyings as one. */
+    let iterated = super::fragment::widen_first_run(a.alloc_copy(iterated).map_err(oom)?);
     /* before the samples expand: a native 3D sample is told from a cube's by
      * the coordinate group in front of it, which the expansion consumes */
     let native_cube = native_flags(groups);

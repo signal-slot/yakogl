@@ -18,6 +18,8 @@
 //! and a `wdf` on data-return channel 0 after (`pco_schedule.c`). Every group
 //! here is transcribed from those passes and `pco_map.py`'s `group_map`s
 //! (Mesa, MIT, read and transcribed) and checked against pco's bytes.
+//! Where pco gives every varying a `ditrp` of its own, a run of smooth
+//! varyings at the head of the program shares one here ([`widen_first_run`]).
 //!
 //! The layout, measured with pco_shc on a three-varying shader (vec2, vec4,
 //! float): W at coefficients 0..3, then each varying the program reads, in
@@ -136,8 +138,9 @@ pub fn branch_back(offset: i64) -> Result<Group, BuildError> {
     control("br.next", &[("offset", off as u32)], "if(p0)", "b")
 }
 
-/// One read varying: its components land in temporaries `dest..dest+count`
-/// from coefficient `coff`.
+/// One read varying, or a run of them iterated together
+/// ([`widen_first_run`]): its components land in temporaries
+/// `dest..dest+count` from coefficient `coff`.
 ///
 /// [`IterMode::Flat`]: the varying is not iterated. Its plane's constant term is the
 /// value, and pco reads it with one `mbyp` per component from coefficient
@@ -189,7 +192,67 @@ pub fn flat_group(v: Iterated, c: u8) -> Result<Group, BuildError> {
     })
 }
 
-/// How many groups [`iterate_group`] builds for one varying.
+/// The most components one `ditrp` iterates: its count field has four bits,
+/// 16 written as 0 (Mesa pco_isa.py `F_UINT4_POS_WRAP`).
+pub const MAX_ITERATED: u8 = 16;
+
+#[cfg(feature = "host-test")]
+static NARROW: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// Host tests: give every varying a `ditrp` of its own (`false`) or share
+/// one again, so that one test can compile a shader both ways. Returns what
+/// it was.
+#[cfg(feature = "host-test")]
+pub fn set_wide(on: bool) -> bool {
+    !NARROW.swap(!on, core::sync::atomic::Ordering::SeqCst)
+}
+
+fn wide() -> bool {
+    #[cfg(feature = "host-test")]
+    {
+        !NARROW.load(core::sync::atomic::Ordering::SeqCst)
+    }
+    #[cfg(not(feature = "host-test"))]
+    {
+        true
+    }
+}
+
+/// `inputs` with the run of smooth varyings its varyings start with as one
+/// entry, which one `ditrp` iterates: [`GROUPS_PER_VARYING`] groups fewer
+/// for each varying after the first. The components stay where they were, in
+/// the temporaries and in the coefficient file, so nothing that reads them
+/// changes and the program needs no more temporaries.
+///
+/// The form gl_test case 272 ran on the AM62P (issue #1199): whole varyings
+/// at consecutive coefficients and temporaries, [`MAX_ITERATED`] components
+/// at most, W's plane at coefficient 0 and the first varying's at 4. Only a
+/// program's first varying is there, and only when it reads neither
+/// gl_FragCoord.z nor gl_PointCoord, whose planes come before the varyings;
+/// a centroid or flat varying ends the run. gl_FragCoord.w, which the level
+/// of a mipmapped look-up reads too, is W's own plane: it moves no
+/// coefficient, and the run lands from temporary 1 (the case's landed from
+/// temporary 0).
+pub fn widen_first_run(inputs: &mut [Iterated]) -> &[Iterated] {
+    let starts = |v: &Iterated| v.mode == IterMode::Perspective && v.woff == 0 && v.coff == 4;
+    let Some(at) = inputs.iter().position(starts).filter(|_| wide()) else { return inputs };
+    let first = inputs[at];
+    let (mut joined, mut count) = (0, first.count);
+    for v in &inputs[at + 1..] {
+        let comps = u16::from(count);
+        let next = Iterated { dest: first.dest + comps, coff: first.coff + 4 * comps, count: v.count, ..first };
+        if *v != next || count + v.count > MAX_ITERATED {
+            break;
+        }
+        (joined, count) = (joined + 1, count + v.count);
+    }
+    /* what comes before the run moves up to it */
+    inputs.copy_within(..at, joined);
+    inputs[at + joined] = Iterated { count, ..first };
+    &inputs[joined..]
+}
+
+/// How many groups [`iterate_group`] builds for one [`Iterated`].
 pub const GROUPS_PER_VARYING: usize = 8;
 
 /// Group `k` of the sequence that evaluates `v`: a fence (`flush_p0`,
