@@ -8,13 +8,17 @@
 //! `backend.rs` (`ensure_msaa`), behind the `gc_debug_msaa` knob as before.
 //! This store serves the draws [`super::backend`] calls FBO draws: a draw
 //! with `samples > 1` that is not mirrored (`flip_y` false: a framebuffer
-//! object, never the window), in a `msaa-fbo` build ([`ON`]).
+//! object, or a surface stored y-up as one is, a 4x pbuffer above all; never
+//! a top-down window), in a `msaa-fbo` build ([`ON`]).
 //!
 //! **Keying.** A slot is keyed on the colour attachment's identity,
 //! `GlesDraw::target_id` at generation `target_gen` (note (b)5): the GL core
 //! bumps the generation when the renderbuffer is specified again, and
 //! `attachment_gone` ([`gone`]) frees the slot when it is deleted or
-//! respecified. A draw with `target_id` 0 keeps no samples. The slot also
+//! respecified. An EGL surface has no GL object (`target_id` 0): its slot is
+//! keyed on the id EGL names it by, `0x8000_0000 | page` of its colour buffer
+//! ([`key_of`]), which eglDestroySurface hands to `attachment_gone` before
+//! the buffer is freed. No renderbuffer or texture id has bit 31. The slot also
 //! records the target address (`Scratch::target`) for [`stored`],
 //! [`touched`] and the [`released`] backstop. The store's size check (`SampleSize`: extent and bytes a
 //! pixel) runs on every lookup, and the stored surface format is checked
@@ -111,15 +115,25 @@ pub fn needs_pad(gl: &GlesDraw) -> bool {
     !hw::rs_resolvable(gl.target_w, gl.target_h) && !super::backend::owned_target(gl)
 }
 
+/// The store's key of `gl`'s colour target: its GL object's id, or for an EGL
+/// surface (`target_id` 0) the id gl/egl.rs `destroy_surface` passes to
+/// `attachment_gone`. The store itself never keeps id 0.
+fn key_of(gl: &GlesDraw) -> u64 {
+    u64::from(match gl.target_id {
+        0 => 0x8000_0000 | (gl.target_gpu >> 12) as u32,
+        id => id,
+    })
+}
+
 /// The scratch of the 4x target of `gl`, made now when there is none, and
 /// whether it holds the samples of the jobs before (`needs_load`). Keyed on
-/// `target_id` at generation `target_gen` (module doc); a slot of another surface
+/// [`key_of`] at generation `target_gen` (module doc); a slot of another surface
 /// format is freed first, one of another extent or pixel size by the store
 /// itself. `None` when there is no memory for it: the caller draws into a
 /// scratch of this job only (`SampleLoad::Broadcast` with no slot).
 pub(super) fn slot(gl: &GlesDraw, heap: u64) -> Option<(u64, bool)> {
     let st = store();
-    let key = u64::from(gl.target_id);
+    let key = key_of(gl);
     if st.get(key).is_some_and(|s| s.handle.format != gl.target_format) {
         st.gone(key, free);
     }
@@ -163,7 +177,8 @@ pub(super) fn touched(target_gpu: u64) {
 }
 
 /// The colour attachment `id` is gone (`YakoglBackend::attachment_gone`:
-/// deleted or specified again): its slot is freed.
+/// deleted or specified again, or a destroyed surface's `0x8000_0000 | page`):
+/// its slot is freed.
 pub(super) fn gone(id: u32) {
     store().gone(u64::from(id), free);
 }
