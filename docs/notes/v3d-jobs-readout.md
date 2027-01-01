@@ -51,6 +51,34 @@ same reason (`main.cpp:645-650`).
 So `4394~` is a render the OSAL looked at late: 4.394 ms is not the GPU's
 render time, only an upper bound.
 
+## `idle` of a job with a `tfu` field (option off)
+
+`idle` is 0 for a job that has TFU jobs queued behind it (a
+`glGenerateMipmap` of what it draws). The field is not measuring the GPU
+there (`src/osal/zephyr_v3d.c`, the option off):
+
+1. `start_job` stamps the job's bin submit, `s.if_c_bin`.
+2. After its render and clean, `finish_inflight` runs the queued TFU jobs
+   (`tfu_queue_run`) **before** it calls `note_job_done` for this job.
+3. Each of them passes `tfu_now`, which sets `recent_prev_end` to the TFU
+   job's end: later than this job's own bin submit.
+4. `note_job_done` computes `s.if_c_bin - recent_prev_end`. The gap is
+   negative, and a negative gap is written as 0.
+
+So the 0 says nothing about whether the GPU waited before this job. The
+next job's `idle` is not affected in this way: `note_job_done` then sets
+`recent_prev_end` to this job's `c_end`, taken after the TFU jobs.
+
+A `tfu` field can also come from TFU jobs that the thread ran on the idle
+GPU before the job started (`osal_v3d_tfu`, which finishes the jobs in
+flight first). Those end before the job's bin submit, so its `idle` is
+counted from the last of them and is not forced to 0, unless the job also
+has TFU jobs queued behind it. The line does not tell the two kinds apart.
+
+`idle` also does not show how long a parked job waited for the CPU to look:
+`recent_prev_end` is then the look's stamp (`c_end`), so that wait is in the
+previous job's `render~`, not here (`v3d-pending-start.md` (e)).
+
 ## 23.49 vs 27.26 ms
 
 The two sums are of different quantities. In the earlier images the frame-10
@@ -91,7 +119,7 @@ describes the option off. With it on:
 | `~` | never printed: `render_late` is always 0 | the mark keeps its meaning, no job has it |
 | `bin` | unchanged (both stamps were the interrupt's already) | yes |
 | `prep` | the submit call to the bin's start. For a parked job this is the time parked plus the tile-state clear, as before, but the parked time now ends when the GPU ends the job in front, not when the CPU looks | yes |
-| `idle` | measured when the job starts: the end of the GPU's last work (the previous job's last TFU job included, or a TFU job the thread ran on the idle GPU) to this job's bin. For a parked job the interrupt starts it is the clear's time | yes, and now also right for a job behind one with a `tfu` field, where it is always 0 with the option off (`v3d-pending-start.md` (e)). Do not compare it across the two settings for such jobs |
+| `idle` | measured when the job starts: the end of the GPU's last work (the previous job's last TFU job included, or a TFU job the thread ran on the idle GPU) to this job's bin. For a parked job the interrupt starts it is the clear's time | yes, and now also right for a job with TFU jobs queued behind it, where it is always 0 with the option off (above). Do not compare it across the two settings for such jobs |
 | `tfu K/Tus` | K and T of the TFU jobs the interrupt ran behind this job (start to the TFUC interrupt), plus those the thread ran on the idle GPU since the previous job completed | yes; T no longer holds the CPU's 1 us poll steps |
 
 `glmark2-counters` (`v3d_counters`, `v3d_wait_time`, `v3d_mip_counters`,
