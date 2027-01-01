@@ -6,7 +6,7 @@
   imx8mp-gles3-slice.py --commit HASH40 --rows AA-BB|LIST --date YYYY-MM-DD --lines FILE [--lines FILE...]
                         [--records DIR...] [--results results.tsv] [--out DIR]
                         [--artefacts FILE] [--preflight FILE] [--window START/END] [--run-date YYYY-MM-DD]
-                        [--campaign [--table FILE] [--mustpass FILE]]
+                        [--campaign [--table FILE] [--mustpass FILE]] [--variant WORD]
 
 --rows is the slice's table rows (one range AA-BB, or a comma list of rows and ranges in rising order, e.g.
 67,69-80,85-90: the directory suffix is then rows67p69-80p85-90, the scope= line and the README name the exact rows,
@@ -98,6 +98,14 @@ the record's, a failing name the record holds that the console has as Pass or No
 the entry's filter, a damaged `deqp: ... dEQP-` line, or one case with two statuses. The messages are scrubbed
 with imx8mp-gles3-redact.py --fix, every written file must pass its --check, and the slice must pass slices.py
 check before it leaves the scratch directory under --out.
+
+--variant WORD marks an image that is not the default build (tools/cts/log/README.md, "The slice format";
+slices.py keeps such a slice apart from the default state): slice.txt gets variant=WORD and the README says the image
+was not the default build. WORD is what slices.py takes (lower case letters, digits and '-', not starting with '-').
+It needs a form that writes slice.txt (--campaign, or --out with the `<YYYY-MM-DD>-x2-gles3-...` name); any other
+form is refused (exit 2). Since commit 1f65d274a tools/cts/imx8mp-deqp-build.sh builds the X2's GLES3 image with 4x
+framebuffer objects (msaa-fbo) by default: a default image gets no --variant, while MSAA_FBO=0 at such a commit, or
+MSAA_FBO=1 at an older one, is a variant (--variant msaa-fbo for the latter).
 """
 import argparse, os, re, shutil, subprocess, sys, tempfile, importlib.util
 
@@ -470,6 +478,8 @@ def campaign_files(a, name, rw, cases, h8, new=False):
         'board=x2', 'set=gles3', 'commit=%s' % a.commit, 'date=%s' % a.date, 'result=cases', 'listed=all',
         'scope=%s of tools/cts/imx8mp-gles3-tree.txt (%s), measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL)'
         % (span, ent)]
+    if a.variant is not None:
+        st.insert(-1, 'variant=%s' % a.variant)
     ct = list(lic) + ['# %s: one line per case, from each entry\'s console (deqp: <Status> <case>) checked against '
                       'its record, NoResult for a mustpass case without a result line; measured on the Armadillo-X2'
                       % name, 'case\tstatus\tvalue\tdetail']
@@ -672,12 +682,13 @@ def x2_new_name(a, h8, rw):
     return None
 
 
-def slice_txt(name, commit, rw):
+def slice_txt(name, commit, rw, variant=None):
+    var = '' if variant is None else 'variant=%s\n' % variant
     return ('# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.\n'
             '# %s: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")\n'
-            'board=x2\nset=gles3\ncommit=%s\ndate=%s\nresult=cases\nlisted=notpass\n'
+            'board=x2\nset=gles3\ncommit=%s\ndate=%s\nresult=cases\nlisted=notpass\n%s'
             'scope=%s of tools/cts/imx8mp-gles3-tree.txt (%s), measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL)\n'
-            % (name, commit, name[:10], rw.text(), rw.ent()))
+            % (name, commit, name[:10], var, rw.text(), rw.ent()))
 
 
 def x2_name(a, h8, rw):
@@ -698,6 +709,13 @@ def build(a):
         if v is not None and not re.fullmatch(r'\d{4}-\d{2}-\d{2}', v):
             raise Refuse('%s must be YYYY-MM-DD, got %r' % (k, v))
     rw = parse_rows(a.rows)
+    if a.variant is not None:
+        if not load('slices.py', 'slices_for_slice').WORD.fullmatch(a.variant):
+            raise Refuse('--variant must be a word as slices.py takes it (lower case letters, digits and \'-\'), got %r'
+                         % a.variant)
+        if not (a.campaign or x2_new_name(a, a.commit[:8], rw)):
+            raise Refuse('--variant goes into slice.txt: it needs --campaign, or --out <YYYY-MM-DD>-x2-gles3-%s-%s'
+                         % (a.commit[:8], rw.tag()))
     want = rw.entries
     rows, pages, board = read_lines(a.lines)
     extra = sorted(set(rows) - set(want))
@@ -723,6 +741,8 @@ def build(a):
          '# i.MX8MP dEQP-GLES3 table image es3-%s, %s (%s)' % (h8, span, ent), '',
          'commit %s' % a.commit, '',
          ]
+    if a.variant is not None:
+        o += ['The image was not the default build: `variant=%s` in `slice.txt`.' % a.variant, '']
     if board == 'x2':
         o += [X2_NOT_VERDIN, '',
               'Run %s, %s: the slice' % (a.run_date or a.date, X2_MEASURED),
@@ -883,6 +903,7 @@ def main():
                                     "--commit's imx8mp-gles3-tree.txt)")
     ap.add_argument('--mustpass', default=os.path.join(HERE, 'gles3-mustpass.txt'),
                     help="--campaign: the mustpass list those cases come from")
+    ap.add_argument('--variant', metavar='WORD', help='the image was not the default build: slice.txt gets variant=WORD')
     a = ap.parse_args()
     camp = None
     try:
@@ -921,7 +942,7 @@ def main():
         if nn:
             q = os.path.join(a.out, 'slice.txt')
             with open(q + '.part', 'w') as f:
-                f.write(slice_txt(nn, a.commit, rw))
+                f.write(slice_txt(nn, a.commit, rw, a.variant))
             os.replace(q + '.part', q)
     else:
         sys.stdout.write(text)
