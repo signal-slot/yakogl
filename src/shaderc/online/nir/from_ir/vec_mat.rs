@@ -250,7 +250,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         /* the matrix: a 16-bit variable as it is, any other `f2fmp` of it
          * flattened (precision.rs) */
         let mvar = self.matrix_var(p.x)?;
-        let mat = if self.var_bits(mvar) == 16 { mvar } else { self.convert_matrix(mvar, p.n, 16)? };
+        let mat = if self.var_bits(mvar) == 16 { mvar } else { self.convert_matrix(mvar, 16)? };
         /* the vector: a 16-bit variable read again for each column, a
          * 32-bit one's `f2fmp` stored in `mat_op_to_vec` */
         let vop = *m.def(p.vec).ok_or(shape("a vector times a matrix"))?;

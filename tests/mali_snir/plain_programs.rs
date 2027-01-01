@@ -154,6 +154,17 @@ fn a_look_up_in_a_branch_stays_in_it() {
     programs_are_mesa_s("branchtex");
 }
 
+/// The six non-square matrix types of GLSL ES 3.00 as uniforms, array
+/// elements (`arri`), structure members (`st`), attributes and varyings
+/// (`io`), constants and locals: their products with a vector from both
+/// sides and with each other, operations by column, constructors, and
+/// columns and elements at constant and run-time indices.
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn every_non_square_matrix_type_is_mesa_s() {
+    programs_are_mesa_s("matrix_types");
+}
+
 /// A matrix constructor of swizzled, negated and constant arguments.
 #[test]
 fn swizzles_and_constants_in_a_matrix_constructor_are_mesa_s() {
