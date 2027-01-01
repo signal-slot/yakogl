@@ -45,6 +45,13 @@ pub use yakogl_core::gpu::pvr::mrt_layout;
 /// `pvr-lazy-chain`, off by default, beside `pvr-tq-mipmap`).
 #[cfg(all(feature = "pvr-lazy-chain", feature = "pvr-tq-mipmap"))]
 pub mod lazy_chain;
+/// The per-draw bound on the highest mipmap level a sampler can read, which
+/// the lazy chain asks with `pvr-chain-levels` (the GL front end's file
+/// too; it reads `mag_proof`'s types through `super`, so it is declared
+/// beside it and nowhere else in this crate).
+#[cfg(all(feature = "pvr-chain-levels", feature = "pvr-lazy-chain", feature = "pvr-tq-mipmap"))]
+#[path = "../gl/lod_bound.rs"]
+pub mod lod_bound;
 /// The per-draw magnification proof the lazy chain asks (the GL front end's
 /// file, which depends on nothing of it; declared here, where it is used).
 #[cfg(all(feature = "pvr-lazy-chain", feature = "pvr-tq-mipmap"))]

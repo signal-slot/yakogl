@@ -410,6 +410,29 @@ config YAKOGL_DRV_GPU_PVR_LAZY_CHAIN
 	  measured it yet.
 	  The default is tests/pvr_lazy_chain.rs's contract.
 
+config YAKOGL_DRV_GPU_PVR_CHAIN_LEVELS
+	bool "A pending mipmap chain is built only up to the highest level a draw can read"
+	depends on YAKOGL_DRV_GPU_PVR_LAZY_CHAIN
+	help
+	  With the lazy chain alone, a draw that is not proven to read level
+	  0 alone queues every level of the chain. With this option the
+	  library bounds, per draw, the highest level a look-up of the
+	  texture can read and queues the levels up to it; the chain stays
+	  pending with them. A later draw that can read a higher level
+	  queues the levels between, made from the highest one built; every
+	  other use of the chain (a draw nothing bounds, the submit of a
+	  render into the texture, a CPU read or write of it) queues all
+	  that are missing. The texture's next glGenerateMipmap starts
+	  again. glmark2's terrain then queues five level blits a frame
+	  instead of 43. The library's side alone (its feature
+	  pvr-chain-levels, src/pvr/lazy_chain.rs and src/gl/lod_bound.rs);
+	  the driver is the same. Issue #1199. Off by default: the bound
+	  assumes that the GPU's LOD unit takes rho no larger than the
+	  longer axis' |du| + |dv| and keeps at least 4 fractional LOD bits,
+	  which a gl_test case checks on the board, and no board run has
+	  measured the gain yet.
+	  The default is tests/pvr_chain_levels.rs's contract.
+
 config YAKOGL_DRV_GPU_PVR_KICK_TIMES
 	bool "Keep per-kick timestamps (instrument)"
 	help

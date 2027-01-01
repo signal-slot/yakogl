@@ -88,6 +88,41 @@
 //!
 //! Needs an allocator (`mag_proof` and the converter use `alloc`): the C
 //! archive has one with this feature (capi/src/lib.rs).
+//!
+//! # Only the levels a draw can read (feature `pvr-chain-levels`)
+//!
+//! Off by default, read only beside this file's feature; Kconfig
+//! `YAKOGL_DRV_GPU_PVR_CHAIN_LEVELS`; issue #1199. With it a draw whose
+//! look-ups of a pending texture are not all proven magnified asks
+//! `gl/lod_bound.rs` for the highest level any of them can read, and
+//! [`draw_needs`] answers that level: the back end builds levels up to it
+//! and no further, and the chain **stays pending** with the level it is
+//! built to ([`take`]). glmark2 terrain's five chains at 800x600 are then
+//! built to levels 2, 1, 0, 1 and 1: five blits a frame, not 43.
+//!
+//! - Level 0 stays what it was at the call for as long as a level is
+//!   missing, by the rule above: every missing level is made from the
+//!   highest level built, which was made from the level 0 of the call.
+//! - A later draw that can read a higher level builds the levels between.
+//! - Every other use that builds a pending chain (the list above) builds
+//!   all the levels still missing, and the chain is pending no more.
+//! - The texture's next glGenerateMipmap drops the levels not built and
+//!   starts again; so does the release of its storage.
+//! - Unknown from the bound is every level, as an unproven draw is without
+//!   the feature.
+//!
+//! The level is cached as the verdict is, under the same key and the
+//! texture's filters. The bound reads the min filter of the draw's binding
+//! (which is the call's: any other sampling state builds every level), no
+//! anisotropy (the back end has none), and `lod_bound::RhoModel::AxisLength`
+//! with its `LOD_MARGIN`: what that assumes of the GPU's LOD unit is not
+//! shown by a host test, which is why the feature is off.
+//!
+//! With the feature the converter also keeps `abs` of a float value as the
+//! one-argument `Expr::Other("abs", ..)` the bound sees through, with its
+//! width, and turns a division by a constant expression (`abs(1.0 - c)`)
+//! into a scale: glmark2's blur steps are written so. The magnification
+//! proof still refuses a coordinate with an `abs` in it.
 
 extern crate alloc;
 
@@ -112,6 +147,10 @@ pub const VERDICTS: usize = 16;
 /// Pairs of shader records whose converted programs are kept, the oldest
 /// forgotten first.
 pub const PROGRAMS: usize = 8;
+
+/// Every level of a chain: what a draw needs when nothing bounds the level
+/// it reads, and what every other use of a pending chain asks for.
+pub const ALL: u32 = u32::MAX;
 
 /// One level of a chain for [`filter_cpu`]: its byte offset in the storage,
 /// its size and its row pitch in texels.
@@ -150,20 +189,25 @@ struct Chain {
     levels: u32,
     /// The context that asked for the chain (`gl::context::current_id`).
     ctx: u32,
+    /// The highest level built so far (0: none). Above 0 only with
+    /// `pvr-chain-levels`: without it a chain built is pending no more.
+    built: u32,
 }
 
 struct State {
     chains: Vec<Chain>,
     /// The verdicts of the draws asked about the texture at an address, by
-    /// their keys ([`draw_key`]): true, every look-up of it reads level 0
-    /// alone.
-    verdicts: Vec<(u64, Vec<u8>, bool)>,
+    /// their keys ([`draw_key`]): the highest level a look-up of it can read
+    /// (0: level 0 alone; [`ALL`]: not known).
+    verdicts: Vec<(u64, Vec<u8>, u32)>,
     /// The programs converted, by their two record keys (`None`: a program
     /// [`convert`] cannot express).
     programs: Vec<([u8; 32], [u8; 32], Option<mp::Program>)>,
     /// The transfer queue has taken a chain: the platform has one.
     tq_seen: bool,
     counters: Counters,
+    /// Levels above 0 given out to be built ([`take`]).
+    levels: u32,
 }
 
 static STATE: Global<State> = Global::new(State {
@@ -172,6 +216,7 @@ static STATE: Global<State> = Global::new(State {
     programs: Vec::new(),
     tq_seen: false,
     counters: Counters::ZERO,
+    levels: 0,
 });
 
 fn state() -> &'static mut State {
@@ -210,6 +255,12 @@ pub fn pending() -> usize {
     state().chains.len()
 }
 
+/// Levels above 0 given out to be built since the back end started (or
+/// [`reset`]): every level of each chain built without `pvr-chain-levels`.
+pub fn levels_built() -> u32 {
+    state().levels
+}
+
 /// Forget everything (the back end stops).
 pub fn reset() {
     *state() = State {
@@ -218,6 +269,7 @@ pub fn reset() {
         programs: Vec::new(),
         tq_seen: false,
         counters: Counters::default(),
+        levels: 0,
     };
 }
 
@@ -250,29 +302,62 @@ pub fn record(t: &GlesTextureBind, levels: u32) -> bool {
     if st.chains.len() >= SLOTS || t.base_gpu == 0 {
         return false;
     }
-    st.chains.push(Chain { bind: *t, levels, ctx: crate::gl::context::current_id() });
+    st.chains.push(Chain { bind: *t, levels, ctx: crate::gl::context::current_id(), built: 0 });
     st.counters.recorded = st.counters.recorded.wrapping_add(1);
     true
 }
 
-/// Take the pending chain of the texture whose storage holds `gpu` out, to
-/// be built: the texture as its glGenerateMipmap had it, and the levels.
-pub fn take(gpu: u64) -> Option<(GlesTextureBind, u32)> {
+/// Levels of the pending chain of the texture whose storage holds `gpu`
+/// are to be built, up to level `upto` ([`ALL`]: every one): the texture as
+/// its glGenerateMipmap had it, its levels, the highest level built before
+/// (`from`, the source of the first new one) and the highest to build now
+/// (`to`, above `from`). With its last level the chain is taken out;
+/// before that it stays pending, built to `to`. `None`: no chain is pending
+/// there, or it is built that far already.
+pub fn take(gpu: u64, upto: u32) -> Option<(GlesTextureBind, u32, u32, u32)> {
     let st = state();
     let i = st.chains.iter().position(|c| {
         let (b, e) = range(&c.bind);
         (b..e).contains(&gpu)
     })?;
-    let c = st.chains.remove(i);
-    st.counters.built = st.counters.built.wrapping_add(1);
-    Some((c.bind, c.levels))
+    let c = &mut st.chains[i];
+    let (bind, levels, from) = (c.bind, c.levels, c.built);
+    let last = levels.saturating_sub(1);
+    let to = upto.min(last);
+    if to >= last {
+        st.chains.remove(i);
+        st.counters.built = st.counters.built.wrapping_add(1);
+    } else if to > from {
+        c.built = to;
+    }
+    if to <= from {
+        return None;
+    }
+    st.levels = st.levels.wrapping_add(to - from);
+    Some((bind, levels, from, to))
+}
+
+/// The chain of the texture at `base_gpu` that [`take`] left pending is
+/// made whole after all (the transfer queue refused the levels asked, and
+/// the back end makes every missing one another way): it is pending no
+/// more. `more` is how many levels that adds to the `to` [`take`] gave.
+pub fn finish(base_gpu: u64, more: u32) {
+    let st = state();
+    let before = st.chains.len();
+    st.chains.retain(|c| c.bind.base_gpu != base_gpu);
+    if st.chains.len() != before {
+        st.counters.built = st.counters.built.wrapping_add(1);
+        st.levels = st.levels.wrapping_add(more);
+    }
 }
 
 /// The draw `d` arrives. The address of a texture whose pending chain must
-/// be built before it is recorded, or `None`: it samples no pending
-/// texture, or only in look-ups proven to read level 0 alone. The caller
-/// builds the chain (which takes it out) and asks again.
-pub fn draw_needs(d: &GlesDraw) -> Option<u64> {
+/// be built before it is recorded and the level to build it to ([`ALL`]
+/// without `pvr-chain-levels`, or when nothing bounds the level), or
+/// `None`: it samples no pending texture, or only in look-ups proven to
+/// read no level that is not built (level 0 alone, without the feature).
+/// The caller builds the levels ([`take`]) and asks again.
+pub fn draw_needs(d: &GlesDraw) -> Option<(u64, u32)> {
     let st = state();
     if st.chains.is_empty() {
         return None;
@@ -285,7 +370,7 @@ pub fn draw_needs(d: &GlesDraw) -> Option<u64> {
         let hit = |t: &GlesTextureBind| (base..end).contains(&t.base_gpu);
         /* a look-up in the vertex stage has no derivative: an explicit LOD */
         if d.vs_textures[..nv].iter().any(hit) {
-            return Some(base);
+            return Some((base, ALL));
         }
         let mut uses = d.textures[..nf].iter().filter(|t| hit(t)).peekable();
         if uses.peek().is_none() {
@@ -294,13 +379,13 @@ pub fn draw_needs(d: &GlesDraw) -> Option<u64> {
         /* the sampling state the chain was asked under, in the context
          * that asked, and no other */
         if c.ctx != crate::gl::context::current_id() || uses.any(|t| !same_sampling(t, &c.bind)) {
-            return Some(base);
+            return Some((base, ALL));
         }
         let Some(k) = key.get_or_insert_with(|| draw_key(d)) else {
-            return Some(base);
+            return Some((base, ALL));
         };
         let known = st.verdicts.iter().find(|(b, v, _)| *b == base && v == k).map(|v| v.2);
-        let proven = match known {
+        let level = match known {
             Some(v) => v,
             None => {
                 st.counters.proofs = st.counters.proofs.wrapping_add(1);
@@ -312,8 +397,8 @@ pub fn draw_needs(d: &GlesDraw) -> Option<u64> {
                 v
             }
         };
-        if !proven {
-            return Some(base);
+        if level > c.built {
+            return Some((base, level));
         }
         st.counters.draws_proven = st.counters.draws_proven.wrapping_add(1);
     }
@@ -406,6 +491,10 @@ fn draw_key(d: &GlesDraw) -> Option<Vec<u8>> {
         k.extend_from_slice(&t.base_gpu.to_le_bytes());
         k.extend_from_slice(&t.width.to_le_bytes());
         k.extend_from_slice(&t.height.to_le_bytes());
+        /* the level bound reads the min filter too */
+        if cfg!(feature = "pvr-chain-levels") {
+            k.extend_from_slice(&[t.min_linear, t.mip_filter]);
+        }
     }
     Some(k)
 }
@@ -454,24 +543,53 @@ fn uniforms_into(
     }
 }
 
-/// Is every look-up of the texture at `[base, end)` in the draw `d` proven
-/// to read level 0 alone? The caller found no look-up of it in the vertex
-/// stage and the sampling state unchanged.
-fn prove_draw(
-    programs: &mut Vec<([u8; 32], [u8; 32], Option<mp::Program>)>,
-    d: &GlesDraw,
-    base: u64,
-    end: u64,
-) -> bool {
+/// The highest level a look-up of `sampler` in `program` can read over the
+/// draw `state` describes, with the filters of the binding `t`
+/// (`gl/lod_bound.rs`; feature `pvr-chain-levels`), or [`ALL`]. The caller
+/// found the binding's sampling state to be the call's: level 0 its base,
+/// no LOD clamp above level 0. The back end has no anisotropic filter.
+#[cfg(feature = "pvr-chain-levels")]
+fn highest_level(program: &mp::Program, sampler: &str, state: &mp::DrawState, t: &GlesTextureBind) -> u32 {
+    use super::lod_bound::{bound_highest_level, LodState, MinFilter, RhoModel};
+    let min_filter = match (t.mip_filter, t.min_linear != 0) {
+        (0, false) => MinFilter::Nearest,
+        (0, true) => MinFilter::Linear,
+        (1, false) => MinFilter::NearestMipmapNearest,
+        (1, true) => MinFilter::LinearMipmapNearest,
+        (_, false) => MinFilter::NearestMipmapLinear,
+        (_, true) => MinFilter::LinearMipmapLinear,
+    };
+    let lod = LodState {
+        min_filter,
+        max_anisotropy: 1.0,
+        base_level: u32::from(t.base_level),
+        min_lod: f64::from(t.lod_range().0),
+        rho_model: RhoModel::AxisLength,
+        triangles: true,
+    };
+    bound_highest_level(program, sampler, state, &lod).level().unwrap_or(ALL)
+}
+
+#[cfg(not(feature = "pvr-chain-levels"))]
+fn highest_level(_: &mp::Program, _: &str, _: &mp::DrawState, _: &GlesTextureBind) -> u32 {
+    ALL
+}
+
+/// The highest level a look-up of the texture at `[base, end)` in the draw
+/// `d` can read: 0 when every one is proven to read level 0 alone, a level
+/// the bound gives (with `pvr-chain-levels`), else [`ALL`]. The caller
+/// found no look-up of it in the vertex stage and the sampling state
+/// unchanged.
+fn prove_draw(programs: &mut Vec<([u8; 32], [u8; 32], Option<mp::Program>)>, d: &GlesDraw, base: u64, end: u64) -> u32 {
     if ![GLES_PRIM_TRIANGLES, GLES_PRIM_TRI_STRIP, GLES_PRIM_TRI_FAN].contains(&d.prim) {
-        return false; /* a line's or a point's derivatives are another rule */
+        return ALL; /* a line's or a point's derivatives are another rule */
     }
     // SAFETY: a draw's shaders are null or descriptors that outlive it.
     let (Some(vs), Some(fs)) = (unsafe { d.vs.as_ref() }, unsafe { d.fs.as_ref() }) else {
-        return false;
+        return ALL;
     };
     let (Some((vk, vtext)), Some((fk, ftext))) = (text_of(vs), text_of(fs)) else {
-        return false;
+        return ALL;
     };
     let at = match programs.iter().position(|p| p.0 == vk && p.1 == fk) {
         Some(i) => i,
@@ -484,10 +602,10 @@ fn prove_draw(
         }
     };
     let Some(program) = &programs[at].2 else {
-        return false;
+        return ALL;
     };
     let (Ok(vw), Ok(vh)) = (u32::try_from(d.viewport[2]), u32::try_from(d.viewport[3])) else {
-        return false;
+        return ALL;
     };
     let mut state = mp::DrawState {
         viewport: mp::Viewport { width: vw, height: vh },
@@ -512,7 +630,7 @@ fn prove_draw(
 
     /* every sampler of the fragment stage that reads the texture */
     let nf = (d.num_textures as usize).min(d.textures.len());
-    let mut proven = 0;
+    let mut highest = None;
     for (k, u) in fs.uniform_table().iter().enumerate() {
         if u.dword_off != crate::shaderc::SHC_UNIFORM_NO_BLOCK {
             continue;
@@ -527,19 +645,24 @@ fn prove_draw(
                 continue;
             }
             if u.array_len > 1 || u.gl_type != GL_SAMPLER_2D {
-                return false;
+                return ALL;
             }
             let Some(name) = name_of(crate::shaderc::uniform_row_name(fs, k)) else {
-                return false;
+                return ALL;
             };
             state.texture = mp::TextureSize { width: t.width, height: t.height };
-            if !mp::prove_magnified(program, &name, &state).is_proven() {
-                return false;
+            let level = if mp::prove_magnified(program, &name, &state).is_proven() {
+                0
+            } else {
+                highest_level(program, &name, &state, t)
+            };
+            if level == ALL {
+                return ALL;
             }
-            proven += 1;
+            highest = Some(highest.unwrap_or(0).max(level));
         }
     }
-    proven != 0
+    highest.unwrap_or(ALL)
 }
 
 /* ---- GLSL to the proof's expressions ---------------------------------------- */
@@ -667,6 +790,42 @@ mod glsl {
             mp::Expr::Swizzle(a, _) => has_fetch(a),
             mp::Expr::Construct(v) | mp::Expr::Other(_, v) => v.iter().any(has_fetch),
             mp::Expr::Texture2D { .. } => true,
+        }
+    }
+
+    /// The value of an expression made of constants alone (sums, products,
+    /// swizzles, constructors, `abs`), component by component; `None` for
+    /// anything else. For a divisor (`Cx::arith`, with `pvr-chain-levels`);
+    /// the tree is no deeper than [`MAX_DEPTH`].
+    fn constant(e: &mp::Expr) -> Option<Vec<f64>> {
+        let both = |a: &mp::Expr, b: &mp::Expr, f: fn(f64, f64) -> f64| -> Option<Vec<f64>> {
+            let (a, b) = (constant(a)?, constant(b)?);
+            match (a.len(), b.len()) {
+                (x, y) if x == y => Some(a.iter().zip(&b).map(|(p, q)| f(*p, *q)).collect()),
+                (1, _) => Some(b.iter().map(|q| f(a[0], *q)).collect()),
+                (_, 1) => Some(a.iter().map(|p| f(*p, b[0])).collect()),
+                _ => None,
+            }
+        };
+        match e {
+            mp::Expr::Const(c) => Some(c.clone()),
+            mp::Expr::Add(a, b) => both(a, b, |p, q| p + q),
+            mp::Expr::Mul(a, b) => both(a, b, |p, q| p * q),
+            mp::Expr::Swizzle(a, idx) => {
+                let a = constant(a)?;
+                idx.iter().map(|&i| a.get(i).copied()).collect()
+            }
+            mp::Expr::Construct(v) => {
+                let mut out = Vec::new();
+                for p in v {
+                    out.extend(constant(p)?);
+                }
+                Some(out)
+            }
+            mp::Expr::Other(label, v) if label == "abs" && v.len() == 1 => {
+                Some(constant(&v[0])?.into_iter().map(f64::abs).collect())
+            }
+            _ => None,
         }
     }
 
@@ -839,9 +998,15 @@ mod glsl {
                 _ => return self.other(label, vec![a, b]),
             };
             /* a division by a constant that is not 0 is a scale */
-            let inv = match (op, &b.e) {
+            let divisor = match (op, &b.e) {
                 (BinOp::Add | BinOp::Sub | BinOp::Mul, _) => None,
-                (_, mp::Expr::Const(c)) if c.iter().all(|x| *x != 0.0 && x.is_finite()) => {
+                (_, mp::Expr::Const(c)) => Some(c.clone()),
+                (_, e) if cfg!(feature = "pvr-chain-levels") => constant(e),
+                _ => None,
+            };
+            let inv = match (op, divisor) {
+                (BinOp::Add | BinOp::Sub | BinOp::Mul, _) => None,
+                (_, Some(c)) if c.iter().all(|x| *x != 0.0 && x.is_finite()) => {
                     Some(mp::Expr::Const(c.iter().map(|x| 1.0 / x).collect()))
                 }
                 _ => return self.other(label, vec![a, b]),
@@ -915,6 +1080,22 @@ mod glsl {
             let mut args = Vec::with_capacity(ids.len());
             for &e in ids {
                 args.push(self.expr(e)?);
+            }
+            /* GLSL's abs of a float value, component by component: the one
+             * function the level bound sees through, under this label and
+             * with one argument (`lod_bound.rs`; no other function can have
+             * the name: a stage that declares one is not expressed) */
+            if cfg!(feature = "pvr-chain-levels")
+                && name == "abs"
+                && args.len() == 1
+                && args[0].w != 0
+                && !args[0].int
+                && args[0].mat == 0
+            {
+                let w = args[0].w;
+                let (n, d) = self.grown(args.iter(), 1, 1)?;
+                let e = mp::Expr::Other(String::from("abs"), args.into_iter().map(|a| a.e).collect());
+                return Ok(Val { e, w, int: false, mat: 0, n, d });
             }
             match name {
                 "float" => self.construct(1, args),
