@@ -96,6 +96,14 @@ fn a_product_of_a_matrix_element_is_mesa_s() {
     programs_are_mesa_s("element_product");
 }
 
+/// A local vector, read once, that is the left operand of a `v * m`, whose
+/// right-hand side GLSL moves into the product: of a matrix variable, an
+/// array's element and a structure's member.
+#[test]
+fn a_row_product_of_a_local_is_mesa_s() {
+    programs_are_mesa_s("row_local");
+}
+
 /// A built-in's call or a look-up inside an argument that a built-in's body
 /// reads twice (`length(max(d, 0.0))`, a rounded rectangle's distance): made
 /// once, ahead of the statement.

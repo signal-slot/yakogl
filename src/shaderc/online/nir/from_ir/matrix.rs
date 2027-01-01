@@ -30,6 +30,16 @@ pub(in super::super) fn column_of(m: &Module<'_>, v: ValueId) -> Option<(usize, 
     (cols > 1 && at.lane == 0 && comps == rows).then_some((u, at.elem, at.col))
 }
 
+/// The uniform, the element, the column and the matrix's columns when `v` is a
+/// column of a uniform matrix that has no variable of its own: an array's
+/// element or a structure's member.
+pub(super) fn element_of(m: &Module<'_>, v: ValueId) -> Option<(usize, u16, u8, u8)> {
+    let (u, elem, j) = column_of(m, v)?;
+    let (_, _, cols) = float_type(m.uniforms[u].gl_type)?;
+    let own = m.uniforms[u].array_len <= 1 && super::struct_uniforms::struct_root(m.uniforms[u].name).is_none();
+    (!own).then_some((u, elem, j, cols))
+}
+
 /// Whether `cols` are the columns, in order, of one matrix that is a member of
 /// a structure uniform: no variable of its own, and 32-bit whatever its
 /// precision.
@@ -243,7 +253,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// them whole, a grafted local's, is its `flattening_tmp`, a variable;
     /// any other is stored in a
     /// `mat_op_to_vec` (lower_mat_op_to_vec.cpp:329-354).
-    fn expression_vector(&mut self, root: ValueId, vec: ValueId, bits: u8) -> Result<VarId, PassError> {
+    pub(super) fn expression_vector(&mut self, root: ValueId, vec: ValueId, bits: u8) -> Result<VarId, PassError> {
         let m = self.m;
         let comps = self::width(m, vec);
         if let Chain::DeferGraft { graft, .. } = self.chain[vec.0 as usize] {
@@ -458,7 +468,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
 
     /// Whether the variable the read `op` of a product's vector names is a
     /// 16-bit one.
-    fn half_vector(&self, op: &Op) -> bool {
+    pub(super) fn half_vector(&self, op: &Op) -> bool {
         let m = self.m;
         match *op {
             Op::LoadLocal { local, index: None, .. } => self.local_bits(local) == 16,
@@ -475,7 +485,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// `t = conv(read)`, `do_mat_op_to_vec`'s `mat_op_to_vec` assignment of
     /// a product's vector that `lower_precision` converts: `conv` is
     /// `F2fmp` of a 32-bit variable or `F2f32` of a 16-bit one.
-    fn convert_vector(&mut self, t: VarId, read: Op, conv: NirOp) -> Result<(), PassError> {
+    pub(super) fn convert_vector(&mut self, t: VarId, read: Op, conv: NirOp) -> Result<(), PassError> {
         let lhs = self.b.deref_var(t)?;
         let v = self.load(read)?;
         let comps = self.b.sh.var(t).ty.vec;

@@ -1329,6 +1329,14 @@ fn products_of_a_matrix_element_are_mesa_s() {
     programs_are_mesa_s("element_product");
 }
 
+/// A local vector, read once, that is the left operand of a `v * m`, whose
+/// right-hand side GLSL moves into the product: of a matrix variable, an
+/// array's element and a structure's member.
+#[test]
+fn row_products_of_a_local_are_mesa_s() {
+    programs_are_mesa_s("row_local");
+}
+
 /// A directory of pairs outside the tree (`YAKOGL_V7_SWEEP`) with Mesa's
 /// programs in the form of `tools/mali/testdata/v7/<dir>` (dEQP's own
 /// shaders, say, drawn with tools/mali/texc_refs.py): one line per pair to
