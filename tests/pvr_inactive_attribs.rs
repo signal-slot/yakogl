@@ -49,7 +49,7 @@ use yakogl::gl::state::*;
 use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
-use yakogl::shaderc::ShcShader;
+use yakogl::shaderc::{compiler_constants, ShcShader};
 
 /// The generic attribute locations (GL_MAX_VERTEX_ATTRIBS).
 const LOCATIONS: usize = 16;
@@ -419,6 +419,10 @@ fn v_color(d: &Drawn, u_a: f32) -> [f32; 4] {
     if let Some(u) = rows.iter().find(|u| name(&u.name) == "u_A") {
         inp.shared[u.dword_off as usize] = u_a.to_bits();
     }
+    /* the numbers the code reads behind the uniforms, as the draw appends them */
+    let end = sh.uniform_dwords as usize;
+    let consts = compiler_constants(sh);
+    inp.shared[end..end + consts.len()].copy_from_slice(consts);
     for a in d.attribs.iter().flatten() {
         for c in 0..a.components as usize {
             inp.vtxin[a.vi_reg as usize + c] = a.value[c];

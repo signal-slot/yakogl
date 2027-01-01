@@ -2862,14 +2862,16 @@ pub(super) unsafe fn link_with(c: &mut GlContext, program: GLuint, inputs: &Link
     /* the two blocks, as large as the stages' layouts */
     let vdw = block_dwords(&p.rvs);
     let fdw = block_dwords(&p.rfs);
+    let fs_tail = context::BLEND_CONSTS_DWORDS + shaderc::COMPILER_CONSTANTS_MAX;
     // SAFETY: plain C heap allocations (at least one dword each, like the C);
     // the program owns them until free_uniforms. Zeroed f32s are 0.0.
     unsafe {
-        p.vs_uniforms = util::calloc(vdw.max(1), 4) as *mut f32;
+        /* + COMPILER_CONSTANTS_MAX: GlProgram::append_constants */
+        p.vs_uniforms = util::calloc(vdw.max(1) + shaderc::COMPILER_CONSTANTS_MAX, 4) as *mut f32;
         /* + BLEND_CONSTS_DWORDS: a blend variant's block is the shader's
          * uniforms followed by glBlendColor, and the backend snapshots the
          * whole variant block out of this array (see GlProgram). */
-        p.fs_uniforms = util::calloc(fdw + context::BLEND_CONSTS_DWORDS, 4) as *mut f32;
+        p.fs_uniforms = util::calloc(fdw + fs_tail, 4) as *mut f32;
     }
     if p.vs_uniforms.is_null() || p.fs_uniforms.is_null() {
         p.free_uniforms();
@@ -2879,7 +2881,7 @@ pub(super) unsafe fn link_with(c: &mut GlContext, program: GLuint, inputs: &Link
     }
     p.vs_uniform_cap = vdw as u16;
     p.fs_uniform_cap = fdw as u16;
-    p.fs_uniform_alloc = (fdw + context::BLEND_CONSTS_DWORDS) as u16;
+    p.fs_uniform_alloc = (fdw + fs_tail) as u16;
 
     if let Some(link) = shaderc::backend().and_then(|b| b.link) {
         let note = super::compile_note::start();

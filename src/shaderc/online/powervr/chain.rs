@@ -15,7 +15,9 @@
 
 use super::alloc::{allocate, boundary_of, AllocError, Limits};
 use super::assemble::{build_shader, vertex_output_writes, BuildError, OutWrite};
-use super::prepare::{index_high_shared, prepare_fused, share_common_with, PrepareError, PrepareStats};
+use super::prepare::{
+    constants_in_place, index_high_shared, prepare_fused, share_common_with, ConstRoom, PrepareError, PrepareStats,
+};
 use super::scalar_share::share_scalars;
 use super::sel::{SelGroup, VReg};
 use super::select::{select_in, select_unorm, SelectError, Selected, SharedLayout};
@@ -75,6 +77,44 @@ pub struct Built<'a> {
     /// address pair for its `ld` reads ([`UboPlace`]), whether or not a
     /// member read survives.
     pub ubo: Option<UboPlace>,
+    /// The constants the program reads from the shared registers right past
+    /// its uniforms ([`constants_to_shared`]).
+    pub consts: &'a [u32],
+}
+
+/// Move `sel`'s constants to the shared registers right past the stage's
+/// uniform array, `array` dwords from `base` (the descriptors' size), for
+/// the reads that can name them there (`prepare::constants_in_place`).
+/// Returns their values, which the draw appends to the array
+/// (`shaderc::compiler_constants`); none when
+///
+/// - nobody has promised to append them (`shaderc::constants_appended`);
+/// - the stage has no uniform and no texture: its draw uploads nothing, and
+///   a few groups less would cost it a transfer program;
+/// - the stage declares a uniform block (`blocks`), whose address pairs
+///   follow the array's prefix, or reads one of the driver's words, which
+///   sit where the constants would.
+fn constants_to_shared<'a>(
+    sel: Selected<'a>,
+    a: &'a Arena<'a>,
+    base: u16,
+    array: u16,
+    blocks: bool,
+) -> Result<(Selected<'a>, &'a [u32]), ChainError> {
+    use super::sel::{Bank, SelSrc};
+    let end = u32::from(base) + u32::from(array);
+    let past = |s: &SelSrc| matches!(s, SelSrc::Fixed { bank: Bank::Shared, reg, .. } if u32::from(*reg) >= end);
+    if !crate::shaderc::constants_appended()
+        || end == 0
+        || blocks
+        || end >= u32::from(super::prepare::SHARED_DIRECT_LIMIT)
+        || sel.discard.is_some()
+        || sel.groups.iter().any(|g| g.srcs.iter().flatten().any(past))
+    {
+        return Ok((sel, &[]));
+    }
+    let room = ConstRoom { first: end as u16, max: crate::shaderc::COMPILER_CONSTANTS_MAX as u16 };
+    constants_in_place(sel, a, room).map_err(ChainError::Prepare)
 }
 
 /// Where a stage that declares a uniform block keeps what the back end
@@ -115,6 +155,18 @@ pub struct UboRecord {
     pub ubo_addr_off1: u16,
     pub blocks: u16,
     pub array_dwords: u16,
+}
+
+/// What the chain leaves behind a record's `priv_`
+/// (`backend::codegen_priv`), for a stage that has any of it.
+#[derive(Clone, Copy, Debug)]
+pub struct PrivRecord {
+    /// A stage that declares a uniform block (`backend::pvr_ubo_record`).
+    pub ubo: Option<UboRecord>,
+    /// The numbers the code reads from the shared registers right past the
+    /// `ShcShader::uniform_dwords` dwords of its array
+    /// (`shaderc::compiler_constants`).
+    pub consts: &'static [u32],
 }
 
 /// The shared layout of a stage that declares a uniform block
@@ -294,6 +346,8 @@ fn build_vertex_once<'a>(
     let invariant = invariant_slots(m, a)?;
     let (sel, prep): (Selected<'a>, PrepareStats) = prepare_fused(&sel, a, invariant).map_err(ChainError::Prepare)?;
     let sel = share_common_with(&sel, a, blocks).map_err(ChainError::Prepare)?;
+    let base = TEX_DESC_DWORDS * sampled.len() as u16;
+    let (sel, consts) = constants_to_shared(sel, a, base, m.uniform_dwords, layout.is_some())?;
     let sel = index_high_shared(&sel, a).map_err(ChainError::Prepare)?;
     /* the default's branch-or-predicate, on the arms' final groups */
     let sel = super::select::choose_if_lowering(sel, a).map_err(ChainError::Select)?;
@@ -326,6 +380,7 @@ fn build_vertex_once<'a>(
         sampled,
         native_cube,
         ubo,
+        consts,
     })
 }
 
@@ -425,7 +480,7 @@ pub fn compile_vertex_named<'a>(
         /* a vertex shader that samples a cube as the TPU's own, or a 2D
          * array by its layer address */
         sh.native_cube = b.native_cube;
-        record_ubo(&mut sh, b.ubo)?;
+        record_priv(&mut sh, b.ubo, b.consts)?;
         Ok((sh, names))
     })
 }
@@ -434,18 +489,20 @@ pub fn compile_vertex_named<'a>(
 /// `uniform_sh_dwords`, the prefix the back end DMAs to the shared
 /// registers, and its `ubo_addr_off1` ([`UboRecord`]). Every other record
 /// (declares no block) keeps both as they were (0: the whole array, and no
-/// pair).
-fn record_ubo(sh: &mut crate::shaderc::ShcShader, ubo: Option<UboPlace>) -> Result<(), ChainError> {
-    let Some(u) = ubo else { return Ok(()) };
-    sh.uniform_sh_dwords = u.prefix;
+/// pair). And the constants the stage reads from the shared registers
+/// ([`constants_to_shared`]). A stage with neither has no [`PrivRecord`].
+fn record_priv(sh: &mut crate::shaderc::ShcShader, ubo: Option<UboPlace>, consts: &[u32]) -> Result<(), ChainError> {
+    if ubo.is_none() && consts.is_empty() {
+        return Ok(());
+    }
+    if let Some(u) = ubo {
+        sh.uniform_sh_dwords = u.prefix;
+    }
     let keep = crate::shaderc::online::store::keep();
-    let rec = keep
-        .alloc_copy(&[UboRecord { ubo_addr_off1: u.pair + 1, blocks: u.blocks, array_dwords: u.array_dwords }])
-        .map_err(|_| {
-            ChainError::Record(super::abi::UscAbiError::OutOfMemory {
-                left: crate::shaderc::online::store::keep().left(),
-            })
-        })?;
+    let full = |_| ChainError::Record(super::abi::UscAbiError::OutOfMemory { left: keep.left() });
+    let ubo = ubo.map(|u| UboRecord { ubo_addr_off1: u.pair + 1, blocks: u.blocks, array_dwords: u.array_dwords });
+    let consts: &'static [u32] = if consts.is_empty() { &[] } else { keep.alloc_copy(consts).map_err(full)? };
+    let rec = keep.alloc_copy(&[PrivRecord { ubo, consts }]).map_err(full)?;
     sh.priv_ = crate::shaderc::online::backend::codegen_priv(rec.as_ptr().cast());
     Ok(())
 }
@@ -606,6 +663,8 @@ pub struct BuiltFragment<'a> {
     /// or a colour mask that needs it, [`build_fragment_multi`]): the
     /// record's `uses_fbfetch`.
     pub multi_reads_pixel: bool,
+    /// As [`Built::consts`], past the blend colour when the program reads it.
+    pub consts: &'a [u32],
 }
 
 /// A fragment shader that writes one `gl_FragColor` and reads smooth
@@ -1235,6 +1294,12 @@ fn build_fragment_once<'a>(
     /* gl_FragCoord's y pair likewise: a shader reading only .z or .w reads
      * no pair. */
     let ytf_live = super::select::ytf_dword_at(m, top).filter(|&d| read_at(d));
+    /* The blend colour takes the four dwords past the uniforms. */
+    let blend_colour = super::blend::Blend::from_key(blend_key).ok().flatten().is_some_and(|b| b.reads_constants())
+        || multi.is_some_and(MultiKey::reads_constants);
+    let array = m.uniform_dwords + if blend_colour { 4 } else { 0 };
+    let base = TEX_DESC_DWORDS * sampled.len() as u16;
+    let (sel, consts) = constants_to_shared(sel, a, base, array, layout.is_some())?;
     /* After the two scans above: they look for direct reads of those words. */
     let sel = index_high_shared(&sel, a).map_err(ChainError::Prepare)?;
     /* the default's branch-or-predicate, on the arms' final groups */
@@ -1265,6 +1330,7 @@ fn build_fragment_once<'a>(
             tile_buffers: None,
             ubo: None,
             multi_reads_pixel: false,
+            consts: &[],
         });
     }
     /* One gl_FragColor, or several outputs (`layout(location = n) out`,
@@ -1595,6 +1661,7 @@ fn build_fragment_once<'a>(
         tile_buffers,
         ubo,
         multi_reads_pixel,
+        consts,
     })
 }
 
@@ -2557,6 +2624,7 @@ fn compile_fragment_with<'a>(
         tile_buffers,
         ubo,
         multi_reads_pixel,
+        consts,
     } = build_fragment_with(
         m,
         LIMITS,
@@ -2675,7 +2743,7 @@ fn compile_fragment_with<'a>(
         (sh, names)
     })
     .and_then(|(mut sh, names)| {
-        record_ubo(&mut sh, ubo)?;
+        record_priv(&mut sh, ubo, consts)?;
         Ok((sh, names))
     })
 }

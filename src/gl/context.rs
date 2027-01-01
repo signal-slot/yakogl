@@ -776,6 +776,10 @@ pub struct GlProgram {
     /// the stages' layouts (`*_uniform_cap` dwords; a fixed 1536-dword pair
     /// made the program pool 15 KB a slot); null before a link.
     ///
+    /// Both allocations end with `shaderc::COMPILER_CONSTANTS_MAX` dwords for
+    /// the numbers a stage's code reads past its array
+    /// ([`GlProgram::append_constants`]).
+    ///
     /// The fragment allocation keeps [`BLEND_CONSTS_DWORDS`] dwords past the
     /// block: a blend variant's shader reads `glBlendColor` from four dwords
     /// after the application's uniforms, and the backend snapshots the whole
@@ -786,7 +790,8 @@ pub struct GlProgram {
     pub fs_uniform_cap: u16,
     /// Dwords the fragment array really holds: `fs_uniform_cap`, the block
     /// the application may write, plus the [`BLEND_CONSTS_DWORDS`] a
-    /// CONSTANT_\* blend variant reads `glBlendColor` from.
+    /// CONSTANT_\* blend variant reads `glBlendColor` from and the
+    /// compiler's constants.
     pub fs_uniform_alloc: u16,
     /// Texture unit each FS sampler binding reads (glUniform1i).
     pub fs_sampler_unit: [u8; CAP_SAMPLERS],
@@ -829,6 +834,31 @@ impl GlProgram {
     /// is what its uniforms are bounded by.
     pub fn fs_block_with_blend_mut(&mut self) -> &mut [f32] {
         block_mut(self.fs_uniforms, self.fs_uniform_alloc)
+    }
+
+    /// Write `sh`'s constants ([`compiler_constants`](crate::shaderc::compiler_constants))
+    /// behind its `uniform_dwords` dwords of the stage's array, and return
+    /// the dwords the array then has; `None` when it has no constants. At
+    /// every draw: the variants of a program share the array and need not
+    /// have the same ones.
+    pub fn append_constants(&mut self, stage: GLenum, sh: &ShcShader) -> Option<u16> {
+        let consts = crate::shaderc::compiler_constants(sh);
+        if consts.is_empty() {
+            return None;
+        }
+        let (array, len) = if stage == GL_VERTEX_SHADER {
+            let room = crate::shaderc::COMPILER_CONSTANTS_MAX as u16;
+            (self.vs_uniforms, self.vs_uniform_cap.max(1) + room)
+        } else {
+            (self.fs_uniforms, self.fs_uniform_alloc)
+        };
+        let at = usize::from(sh.uniform_dwords);
+        let end = at + consts.len();
+        let words = block_mut(array, len).get_mut(at..end)?;
+        for (w, v) in words.iter_mut().zip(consts) {
+            *w = f32::from_bits(*v);
+        }
+        Some(end as u16)
     }
 
     /// Both blocks, writable.
@@ -2173,6 +2203,8 @@ fn alloc_context(w: u32, h: u32, group: u8) -> Option<&'static mut GlContext> {
     super::framebuffer::reset_window_depth(c.index);
     super::draw::reset_pending_clear(c.index);
     super::vao::reset_context(c.index);
+    /* every draw hands a stage's constants over (GlProgram::append_constants) */
+    crate::shaderc::set_constants_appended(true);
     Some(c)
 }
 
