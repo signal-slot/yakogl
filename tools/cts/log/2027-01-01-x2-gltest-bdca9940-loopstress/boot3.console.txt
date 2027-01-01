@@ -1,0 +1,150 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-x2-gltest-bdca9940-loopstress: boot 3 on the Armadillo-X2, the console from the image's first line to U-Boot's reset cause
+x2 display: adopt (LCDIF3 scanning a frame buffer), 1920x1080 32 bpp pitch 7680 at 0xb0100000
+I: GPC: gpu-share-logic on
+I: GPC: gpu-3d on
+gc_power: rev6204 gating diagnosis: gpipe-cg-off off
+I: identity 0x14010000: GC7000 rev 0x6204 product 0x70003 customer 0x11 eco 0 (built 20181228 13363800)
+I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+I: GC7000 bring-up milestone 1 complete (Rust; core clock 800000000 Hz, carveout 0x80000000+128M)
+*** Booting Zephyr OS build af17c0c8aa2a ***
+yk-record: 594b0502 000000a1 00000044 00000002
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+Secondary CPU core 1 (MPID:0x1) is up
+Secondary CPU core 2 (MPID:0x2) is up
+Secondary CPU core 3 (MPID:0x3) is up
+I: the LCDIF runs 1920x1080 inside the 1920x1200 buffer: cropped
+I: adopting the LCDIF: 1920x1080, 32 bpp, pitch 7680 at 0xb0100000, scan-out kept
+I: gc_gl_test: case 281 on the GC7000UL, skipping 25,26,39
+yk-record: 594b0503 00000101 0000006a 00000003
+yk-record: 594b0504 00000101 0000006e 00000004
+yk-record: 594b0505 00000102 00000072 00000005
+I: carveout: 0x80000000 (128 MiB) at 0x68000000
+yk-record: 594b0506 00000103 0000007b 00000006
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+yk-record: 594b0507 00000104 0000009b 00000007
+I: mmu: MTLB at 0x80000000, carveout 0x80000000+131072K identity-mapped in 32 slave tables
+yk-record: 594b0508 00000105 000000ab 00000008
+I: irq 35 connected
+yk-record: 594b0509 00000106 000000b1 00000009
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+yk-record: 594b050a 00000107 000000bc 0000000a
+I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+yk-record: 594b050b 00000108 000000c6 0000000b
+I: render service up: 30 events, pool 130688 KiB free
+gl_test: start (case=281 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+yk-record: 594b050c 00000101 000000d6 0000000c
+yk-record: 594b050d 00000101 000000da 0000000d
+I: osal(gc): ready
+gl_test:   loopstress: framebuffer complete = 0x00008cd5  want 0x00008cd5  ok  [check 1]
+gl_test:   loopstress: framebuffer complete = 0x00008cd5  want 0x00008cd5  ok  [check 2]
+gl_test:   loopstress: program linked   = 0x00000001  want 0x00000001  ok  [check 3]
+I: counter check: no stall, 30 submits between the reads
+I: counter: vertex shader instructions 0 then 0 after 125671 us: not counting
+I: counter: rasterizer pixels 5802051 then 12011510 after 125671 us: rising
+I: counter: pixel shader instructions 0 then 0 after 116888 us: not counting
+I: counter: pixels drawn 2882 then 2882 after 116888 us: constant
+I: counter: rasterizer quads 4043645 then 5922823 after 116888 us: rising
+I: counter: rasterizer primitives 183996 then 240519 after 116165 us: rising
+gl_test: loopstress: loop: frame 1000 of 20000, GPU resets 0, lost work 0, 4172 ms
+gl_test: loopstress: loop: frame 2000 of 20000, GPU resets 0, lost work 0, 8323 ms
+gl_test: loopstress: loop: frame 3000 of 20000, GPU resets 0, lost work 0, 12476 ms
+gl_test: loopstress: loop: frame 4000 of 20000, GPU resets 0, lost work 0, 16625 ms
+gl_test: loopstress: loop: frame 5000 of 20000, GPU resets 0, lost work 0, 20773 ms
+gl_test: loopstress: loop: frame 6000 of 20000, GPU resets 0, lost work 0, 24922 ms
+gl_test: loopstress: loop: frame 7000 of 20000, GPU resets 0, lost work 0, 29076 ms
+gl_test: loopstress: loop: frame 8000 of 20000, GPU resets 0, lost work 0, 33227 ms
+gl_test: loopstress: loop: frame 9000 of 20000, GPU resets 0, lost work 0, 37375 ms
+gl_test: loopstress: loop: frame 10000 of 20000, GPU resets 0, lost work 0, 41522 ms
+gl_test: loopstress: loop: frame 11000 of 20000, GPU resets 0, lost work 0, 45674 ms
+gl_test: loopstress: loop: frame 12000 of 20000, GPU resets 0, lost work 0, 49828 ms
+gl_test: loopstress: loop: frame 13000 of 20000, GPU resets 0, lost work 0, 53976 ms
+gl_test: loopstress: loop: frame 14000 of 20000, GPU resets 0, lost work 0, 58125 ms
+gl_test: loopstress: loop: frame 15000 of 20000, GPU resets 0, lost work 0, 62273 ms
+gl_test: loopstress: loop: frame 16000 of 20000, GPU resets 0, lost work 0, 66427 ms
+gl_test: loopstress: loop: frame 17000 of 20000, GPU resets 0, lost work 0, 70579 ms
+gl_test: loopstress: loop: frame 18000 of 20000, GPU resets 0, lost work 0, 74726 ms
+gl_test: loopstress: loop: frame 19000 of 20000, GPU resets 0, lost work 0, 78874 ms
+gl_test: loopstress: loop: frame 20000 of 20000, GPU resets 0, lost work 0, 83030 ms
+gl_test: loopstress: loop: VERDICT clean: 20000 frames, GPU resets 0, lost work 0, 0 px differ from frame 1 (207168 px drawn), 83037 ms
+gl_test:   loopstress: GPU resets       = 0x00000000  want 0x00000000  ok  [check 4]
+gl_test:   loopstress: lost work        = 0x00000000  want 0x00000000  ok  [check 5]
+gl_test:   loopstress: frames drawn     = 0x00004e20  want 0x00004e20  ok  [check 6]
+gl_test:   loopstress: pixels that differ = 0x00000000  want 0x00000000  ok  [check 7]
+gl_test:   loopstress: something drawn  = 0x00000001  want 0x00000001  ok  [check 8]
+gl_test:   loopstress: GL error         = 0x00000000  want 0x00000000  ok  [check 9]
+gl_test:   loopstress: program linked   = 0x00000001  want 0x00000001  ok  [check 10]
+I: yakogl: program 2 has no uniform 'u_passes'
+gl_test: loopstress: control: frame 1000 of 20000, GPU resets 0, lost work 0, 3971 ms
+gl_test: loopstress: control: frame 2000 of 20000, GPU resets 0, lost work 0, 7938 ms
+gl_test: loopstress: control: frame 3000 of 20000, GPU resets 0, lost work 0, 11907 ms
+gl_test: loopstress: control: frame 4000 of 20000, GPU resets 0, lost work 0, 15873 ms
+gl_test: loopstress: control: frame 5000 of 20000, GPU resets 0, lost work 0, 19836 ms
+gl_test: loopstress: control: frame 6000 of 20000, GPU resets 0, lost work 0, 23801 ms
+gl_test: loopstress: control: frame 7000 of 20000, GPU resets 0, lost work 0, 27771 ms
+gl_test: loopstress: control: frame 8000 of 20000, GPU resets 0, lost work 0, 31739 ms
+gl_test: loopstress: control: frame 9000 of 20000, GPU resets 0, lost work 0, 35702 ms
+gl_test: loopstress: control: frame 10000 of 20000, GPU resets 0, lost work 0, 39666 ms
+gl_test: loopstress: control: frame 11000 of 20000, GPU resets 0, lost work 0, 43634 ms
+gl_test: loopstress: control: frame 12000 of 20000, GPU resets 0, lost work 0, 47604 ms
+gl_test: loopstress: control: frame 13000 of 20000, GPU resets 0, lost work 0, 51569 ms
+gl_test: loopstress: control: frame 14000 of 20000, GPU resets 0, lost work 0, 55533 ms
+gl_test: loopstress: control: frame 15000 of 20000, GPU resets 0, lost work 0, 59498 ms
+gl_test: loopstress: control: frame 16000 of 20000, GPU resets 0, lost work 0, 63468 ms
+gl_test: loopstress: control: frame 17000 of 20000, GPU resets 0, lost work 0, 67436 ms
+gl_test: loopstress: control: frame 18000 of 20000, GPU resets 0, lost work 0, 71399 ms
+gl_test: loopstress: control: frame 19000 of 20000, GPU resets 0, lost work 0, 75364 ms
+gl_test: loopstress: control: frame 20000 of 20000, GPU resets 0, lost work 0, 79336 ms
+gl_test: loopstress: control: VERDICT clean: 20000 frames, GPU resets 0, lost work 0, 0 px differ from frame 1 (207168 px drawn), 79343 ms
+gl_test:   loopstress: GPU resets       = 0x00000000  want 0x00000000  ok  [check 11]
+gl_test:   loopstress: lost work        = 0x00000000  want 0x00000000  ok  [check 12]
+gl_test:   loopstress: frames drawn     = 0x00004e20  want 0x00004e20  ok  [check 13]
+gl_test:   loopstress: pixels that differ = 0x00000000  want 0x00000000  ok  [check 14]
+gl_test:   loopstress: something drawn  = 0x00000001  want 0x00000001  ok  [check 15]
+gl_test:   loopstress: GL error         = 0x00000000  want 0x00000000  ok  [check 16]
+gl_test: case 281 loopstress: PASS
+gl_test: done
+I: gc_gl_test: the suite took 162 s
+osal(gc): pending frees: high-water 2/128, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept), held peak 32 KiB
+osal(gc): log: 0 causes logged once, 0 repeats not printed
+yk-record: 594b010e 0119ff01 00000010 00000000
+I: gc_gl_test: PASS
+I: resetting the SoC
+U-Boot SPL 2020.04-at30 (Jun 19 2026 - 02:09:15 +0000)
+DDRINFO: start DRAM init
+DDRINFO: DRAM rate 4000MTS
+DDRINFO:ddrphy calibration done
+DDRINFO: ddrmix config done
+Normal Boot
+Trying to boot from BOOTROM
+image offset 0x0, pagesize 0x200, ivt offset 0x0
+NOTICE:  BL31: v2.4(release):2020.04-at28
+NOTICE:  BL31: Built : 05:54:19, Oct 10 2025
+
+
+U-Boot 2020.04-at30 (Jun 19 2026 - 02:09:15 +0000)
+
+CPU:   i.MX8MP[8] rev1.1 1600 MHz (running at 1200 MHz)
+CPU:   Industrial temperature grade (-40C to 105C) at 52C
+Model: Atmark-Techno Armadillo X2 Series
+DRAM:    Hold key pressed for tests: t (fast) / T (slow)
+2 GiB
+WDT:   Started with servicing (10s timeout)
+MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+Loading Environment from MMC... OK
+In:    serial
+Out:   serial
+Err:   serial
+
+ BuildInfo:
+  - ATF 2020.04
+  - U-Boot 2020.04-at30
+
+reset cause: watchdog
