@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-imx8mn-gltest-884a8bc7: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=imx8mn
+set=gltest
+commit=884a8bc7c1b36962cabaa8a73ea591ba59cf49f2
+date=2027-01-01
+result=cases
+scope=gl_test case 7, the built-in regression set (50 cases), in one boot, staged on the eMMC and started from U-Boot's prompt, on the NXP i.MX 8M Nano EVK (GC7000UL rev 0x6203)
