@@ -2131,6 +2131,15 @@ impl TestGl {
         with_mock(|m| m.last_fence)
     }
 
+    /// Count on from `last` as the last kick submitted, all of them complete
+    /// (a test that crosses the wrap of the ids).
+    pub fn set_last_kick(&self, last: u32) {
+        with_mock(|m| {
+            assert!(!m.frame_open && m.frames.is_empty(), "a kick is open or outstanding");
+            (m.last_fence, m.completed) = (last, last);
+        });
+    }
+
     /// The GPU completes every submitted kick up to `through`.
     pub fn complete_kicks(&self, through: u32) {
         with_mock(|m| m.complete(through));

@@ -105,6 +105,8 @@ pub mod gl_limits;
 /// The Khronos scalar types (`yakogl::gl::types`).
 pub mod gl_types;
 pub mod gpu;
+/// The order of kick ids across the wrap of their counter.
+pub mod kick_order;
 /// Each back end's pure 4x multisample framebuffer words (no backend uses
 /// them yet).
 pub mod msaa_hw;

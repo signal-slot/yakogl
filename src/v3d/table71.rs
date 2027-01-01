@@ -326,6 +326,7 @@ mod rec {
         REFUSAL_PREFIX, REFUSED, REF_CLEAR_PROGRAM, REF_POOLS, STREAM_POOL, TEX_BINDS, WORD_POOL, ZS_BUFS,
     };
     use crate::backend::{GlesDraw, GlesTextureBind};
+    use crate::kick_order;
     use crate::osal::{
         self, OsalGpuMem, OSAL_MEM_DATA, OSAL_QUERY_V3D_DRAWS_PER_JOB, OSAL_QUERY_V3D_HUB_IDENT,
         OSAL_QUERY_V3D_JOB_OPEN, OSAL_QUERY_V3D_VPM_BYTES,
@@ -2821,7 +2822,7 @@ mod rec {
             glog!("yakogl/v3d71: submit failed ({})", fence);
             return -EIO;
         }
-        g.kicks += 1;
+        g.kicks = kick_order::next(g.kicks);
         g.in_flight = Some(InFlight { kick: g.kicks, fence, alias: core::mem::take(&mut g.open_alias) });
         record_history(g, frame, keys, after);
         0
@@ -3089,7 +3090,7 @@ mod rec {
             return -EINVAL;
         };
         /* the id the GL core stamped this draw's target and buffers with */
-        let stamped = g.kicks.wrapping_add(1);
+        let stamped = kick_order::next(g.kicks);
         /* each part below is a step of draw_steps.rs; draw_call and
          * stage_entry lap their own, and what no lap names is BackRest */
         let mut clock = Timer::start();
@@ -3110,7 +3111,7 @@ mod rec {
             }
             Err(Fail::Lost(rc)) => rc,
         };
-        if g.open.as_ref().is_some_and(|o| o.queued != 0) && g.kicks.wrapping_add(1) != stamped {
+        if g.open.as_ref().is_some_and(|o| o.queued != 0) && !kick_order::is_recording(stamped, g.kicks) {
             /* the draw ended the frame it was stamped for and is in this
              * one: what it uses stays pending until this job has run (the
              * 4.2 table's `open_alias`) */
@@ -3144,7 +3145,9 @@ mod rec {
         fs.iter().chain(vs).any(|b| {
             let k = b.target_kick;
             k != 0
-                && (k > g.kicks || g.in_flight.is_some_and(|f| (k >= f.kick || k == f.alias) && !fence_done(f.fence)))
+                && (kick_order::is_recording(k, g.kicks)
+                    || g.in_flight
+                        .is_some_and(|f| (kick_order::at_or_before(f.kick, k) || k == f.alias) && !fence_done(f.fence)))
         })
     }
 
@@ -3415,15 +3418,26 @@ mod rec {
     }
 
     pub fn kick_id() -> u32 {
-        g().kicks.wrapping_add(1)
+        kick_order::next(g().kicks)
+    }
+
+    /// Count on from `last` as the last kick submitted, for a test
+    /// ([`super::set_last_kick`]).
+    #[cfg(feature = "host-test")]
+    pub fn set_last_kick(last: u32) {
+        let g = g();
+        assert!(queued(g) == 0 && g.in_flight.is_none(), "a job is open or outstanding");
+        g.kicks = last;
     }
 
     pub fn kick_pending(kick_id: u32) -> bool {
         let g = g();
         kick_id != 0
-            && (kick_id > g.kicks
+            && (kick_order::is_recording(kick_id, g.kicks)
                 || (queued(g) != 0 && kick_id == g.open_alias)
-                || g.in_flight.is_some_and(|f| (kick_id >= f.kick || kick_id == f.alias) && !fence_done(f.fence)))
+                || g.in_flight.is_some_and(|f| {
+                    (kick_order::at_or_before(f.kick, kick_id) || kick_id == f.alias) && !fence_done(f.fence)
+                }))
     }
 
     /// The jobs that keep `kick_pending(kick_id)` true, waited for: the
@@ -3440,7 +3454,7 @@ mod rec {
         if kick_id == 0 {
             return 0;
         }
-        if kick_id > g.kicks || (queued(g) != 0 && kick_id == g.open_alias) {
+        if kick_order::is_recording(kick_id, g.kicks) || (queued(g) != 0 && kick_id == g.open_alias) {
             let rc = flush_queue(g, store());
             let waited = wait_in_flight(g);
             if waited == 0 {
@@ -3448,7 +3462,7 @@ mod rec {
             }
             return if rc < 0 { rc } else { waited };
         }
-        if g.in_flight.is_some_and(|f| kick_id >= f.kick || f.alias == kick_id) {
+        if g.in_flight.is_some_and(|f| kick_order::at_or_before(f.kick, kick_id) || f.alias == kick_id) {
             let waited = wait_in_flight(g);
             if waited == 0 {
                 retire_spills(g);
@@ -4160,6 +4174,14 @@ pub extern "C" fn v3d71_kick_id() -> u32 {
 /// the job in flight until the OSAL completed it.
 pub extern "C" fn v3d71_kick_pending(kick_id: u32) -> bool {
     inited() && rec::kick_pending(kick_id)
+}
+
+/// Count on from `last` as the last kick submitted, for a test that crosses
+/// the wrap of the counter (tests/v3d_kick_wrap.rs). Every job submitted has
+/// been waited for and none is open.
+#[cfg(feature = "host-test")]
+pub fn set_last_kick(last: u32) {
+    rec::set_last_kick(last);
 }
 
 /// Wait for `kick_id`: submits it first when it is the open frame.
