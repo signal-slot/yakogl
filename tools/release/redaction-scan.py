@@ -1142,6 +1142,41 @@ def self_test():
                       left(key, pad, line))
         check("allow: the etnaviv header rule is limited to .xml.h files",
               left("email", "driver/src/vivante/hw/state.h", "dev" + "@example.org"))
+        # The V3D frame counter in a slice's console: dropped in the forms
+        # the driver prints; the same number in any other place stays a
+        # finding.
+        num = j(["3593", "5"])
+        console = "tools/cts/log/2000-01-01-pi4-glmark2-0/GM1.console.txt"
+        counters = ["%s at frame %s%s x" % (what, num, sep) for what, sep in (
+            ("job arenas high-water", ":"),
+            ("binner tile pool high-water", ":"),
+            ("sampler variants high-water", ":"),
+            ("TFU mipmap", ":"),
+            ("tiled copies for draws", ","),
+            ("other copies", ":"))]
+        for line in counters:
+            for prefix in ("", "[00:00:01.000,000] ",
+                           "[00:00:01.000,000] [refract] <default>:"):
+                full = prefix + "yakogl/v3d: " + line
+                check("allow: frame counter dropped: %s" % full.replace(num, "N"),
+                      dropped("bridge-port", console, full))
+        counter = "yakogl/v3d: " + counters[0]
+        for line in ("ssh somehost:%s" % num,
+                     "connect 192.0.2.1:%s failed" % num,
+                     "port %s" % num,
+                     "at frame %s: x" % num,
+                     "yakogl/v3d: listening at somehost:%s, x" % num,
+                     "yakogl/v3d: TFU mipmap at frame 1: port %s" % num):
+            check("allow: %s in a slice's console stays a finding"
+                  % line.replace(num, "N"),
+                  outcome("bridge-port", console, line) == [False])
+        check("allow: a port beside a frame counter stays a finding",
+              outcome("bridge-port", console,
+                      counter + " somehost:" + num) == [True, False])
+        for path in ("tools/cts/log/2000-01-01-pi4-glmark2-0/README.md",
+                     "docs/notes/x.console.txt", other):
+            check("allow: a frame counter line in %s stays a finding" % path,
+                  kept("bridge-port", path, counter))
         check("a comparison (`==`) is no password value",
               not rxs["password"].search("CHECK(bad_" + j(["pass", "word == 0"])
                                           + " && PM_" + j(["PASS", "WORD == 0x5a"])

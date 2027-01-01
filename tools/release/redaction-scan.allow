@@ -25,6 +25,11 @@ drop | private-ipv4 | driver/tools/mp2-standalone/st-env/stm32mp25-dk-initial-en
 drop | private-ipv4 | tools/testdata/mp2s-st-env/stm32mp25-dk-initial-env.txt | ^serverip=192\.168\.1\.1$ | fixture copy of ST's default serverip in the stm32mp25 initial env
 # The preflight selftest's fake BOARD_UART canary (a look-alike, never a real value).
 drop | password | tools/cts/imx8mp-gles3-preflight-selftest.sh | SECRET\=ttyUSB | selftest fixture: the fake UART string the test asserts the preflight never prints
+# The V3D driver's frame counter in a board console of a result slice
+# ("yakogl/v3d: <what> at frame <n>:" or ","): a long run reaches numbers
+# that have the shape of a bridge port.  Only after that prefix; the same
+# number anywhere else in the console stays a finding.
+drop | bridge-port | tools/cts/log/*/*.console.txt | \byakogl/v3d: [A-Za-z -]+ at frame 3593\d[:,]  | V3D frame counter, not a port
 # Product defaults and keywords.
 drop | som-serial | * | verdin-(am62p|imx8mp)-00000000 | zeroed serial: the product's default host name
 drop | password | * | NOPASSWD: | sudoers keyword, not a password
