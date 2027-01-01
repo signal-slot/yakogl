@@ -56,7 +56,9 @@
 //! mediump parameter ([`Tx::proj_lanes`]).
 
 use super::*;
-use crate::shaderc::online::ir::{GlslPrecision, LocalId, ScalarType, MATRIX_ARG, MATRIX_OPERAND, MATRIX_SCALAR};
+use crate::shaderc::online::ir::{
+    GlslPrecision, LocalId, ScalarType, BUILTIN_LOCAL, MATRIX_ARG, MATRIX_OPERAND, MATRIX_SCALAR,
+};
 
 /// `m` with Mesa's own classes as its precision table
 /// (`Module::mesa_prec`): the old Mali walk's table records a lowered
@@ -627,15 +629,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
             return Ok(None);
         }
-        let precision = match word {
-            GlslPrecision::None
-                if d.name.is_empty() || [MATRIX_OPERAND, MATRIX_SCALAR, MATRIX_ARG].contains(&d.name) =>
-            {
-                MEDIUMP
-            }
-            GlslPrecision::Medium | GlslPrecision::Low => word as u8,
-            _ => return Err(shape("a 16-bit local of no mediump or lowp qualifier")),
-        };
+        let precision = half_word(word, d.name).ok_or(shape(NO_HALF_WORD))?;
         Ok(Some(self.b.sh.var_create(Var {
             mode: mode::FUNCTION_TEMP,
             ty: Type { cols, ..Type::vec(BaseType::Float16, d.ty.comps) },
@@ -932,3 +926,19 @@ const MEDIUMP: u8 = 2;
 
 /// `GLSL_PRECISION_HIGH`.
 const HIGHP_WORD: u8 = 1;
+
+pub(super) const NO_HALF_WORD: &str = "a 16-bit local of no mediump or lowp qualifier";
+
+/// The precision of a local stored at 16 bits whose qualifier is `word`:
+/// lower_precision gives a compiler temporary, which has none, mediump.
+pub(super) fn half_word(word: GlslPrecision, name: &str) -> Option<u8> {
+    match word {
+        GlslPrecision::None
+            if name.is_empty() || [MATRIX_OPERAND, MATRIX_ARG, MATRIX_SCALAR, BUILTIN_LOCAL].contains(&name) =>
+        {
+            Some(MEDIUMP)
+        }
+        GlslPrecision::Medium | GlslPrecision::Low => Some(word as u8),
+        _ => None,
+    }
+}

@@ -142,12 +142,41 @@ pub(super) fn matrix_local(m: &Module<'_>, l: usize) -> Option<MatLocal> {
         }
         found = Some(x);
     }
-    let x = found?;
+    let x = match found {
+        Some(x) => x,
+        None => column_stored(m, l)?,
+    };
     let group = m.locals.get(x.base..x.base + usize::from(x.cols))?;
     if group.iter().any(|e| !core::ptr::eq(e.name, d.name) || e.ty != d.ty || e.array_len != 1) {
         return None;
     }
     Some(x)
+}
+
+/// The matrix local `l` is a column of when no assignment writes the
+/// matrix whole: the declaration says it is one ([`ir::Aggregate`]), and
+/// every store to it is a column's or an element's ([`column_store`]), as
+/// the bodies of GLSL's `transpose` and `inverse` write theirs. `None`
+/// for a matrix nothing stores, or one of whose columns is stepped alone.
+fn column_stored(m: &Module<'_>, l: usize) -> Option<MatLocal> {
+    let x = m.aggregates.iter().find_map(|a| {
+        let ir::Aggregate::Decl { first, ty } = *a else { return None };
+        let &ir::Aggregate::Leaf { cols, .. } = m.aggregates.get(usize::from(ty))? else { return None };
+        let col = l.checked_sub(first.0 as usize)?;
+        (cols > 1 && col < usize::from(cols)).then_some(MatLocal { base: first.0 as usize, col: col as u8, cols })
+    })?;
+    let mut stored = false;
+    for (i, op) in m.instrs.iter().enumerate() {
+        let Op::StoreLocal { local, index, .. } = *op else { continue };
+        if !(x.base..x.base + usize::from(x.cols)).contains(&(local.0 as usize)) {
+            continue;
+        }
+        if index.is_some() || m.origin_of(ValueId(i as u32)) != Some(Origin::Plain) || step_triple(m, i).is_some() {
+            return None;
+        }
+        stored = true;
+    }
+    stored.then_some(x)
 }
 
 /// The matrix local column the store `v` assigns alone: `m[j] = v`, or
