@@ -455,3 +455,111 @@ fn an_indexed_element_is_assigned_from_itself() {
         )],
     );
 }
+
+/// The array of structures the next tests assign to; `i` is 1, and not
+/// constant.
+#[cfg(not(feature = "report-es2"))]
+const X: &str = "S x[2] = S[2](S(v.x, v.y), S(v.z, v.w)); int i = int(v.y > v.x);";
+
+/// An element of an array of structures, named by an index that is not
+/// constant, assigned whole: from a constructor that reads it, a variable,
+/// an element, a function's result and a choice.
+#[cfg(not(feature = "report-es2"))] // a report-es2 build refuses GLSL ES 3.00
+#[test]
+fn an_indexed_structure_is_assigned_whole() {
+    const D: &str = "struct S { float a; float b; };\nS f(S s) { return S(s.b, s.a); }";
+    const R: &str = "r = vec4(x[0].a, x[0].b, x[1].a, x[1].b);";
+    let rows = [
+        ("x[i] = S(x[i].b, x[i].a);", [1.0, 2.0, 4.0, 3.0]),
+        ("x[1 - i] = S(x[i].b, x[1 - i].a);", [4.0, 1.0, 3.0, 4.0]),
+        ("x[i] = S(v.x, v.y);", [1.0, 2.0, 1.0, 2.0]),
+        ("x[i] = x[0];", [1.0, 2.0, 1.0, 2.0]),
+        ("x[0] = x[i];", [3.0, 4.0, 3.0, 4.0]),
+        ("x[1 - i] = x[i];", [3.0, 4.0, 3.0, 4.0]),
+        ("S t = S(v.w, v.y); x[i] = t;", [1.0, 2.0, 4.0, 2.0]),
+        ("S t = x[i]; x[i] = x[1 - i]; x[1 - i] = t;", [3.0, 4.0, 1.0, 2.0]),
+        ("x[i] = f(x[i]);", [1.0, 2.0, 4.0, 3.0]),
+        ("x[i] = v.x < v.y ? S(x[i].b, x[0].a) : x[0];", [1.0, 2.0, 4.0, 1.0]),
+        ("x[i] = (x[i].a = v.x, S(x[i].b, x[i].a));", [1.0, 2.0, 4.0, 1.0]),
+    ];
+    let bodies = rows.map(|(body, want)| (format!("{X} {body} {R}"), want));
+    check("#version 300 es\nin vec4 v;\nout vec4 r;\n", &bodies.each_ref().map(|(body, want)| (D, &**body, *want)));
+}
+
+/// The index is evaluated once, and before the right side (GLSL ES 3.00,
+/// section 5.8).
+#[cfg(not(feature = "report-es2"))] // a report-es2 build refuses GLSL ES 3.00
+#[test]
+fn the_index_of_an_assigned_structure_is_evaluated_once() {
+    const D: &str = "struct S { float a; float b; };";
+    let rows = [
+        ("x[i--] = S(v.w, v.z); r = vec4(x[0].a, x[1].a, x[1].b, float(i));", [1.0, 4.0, 3.0, 0.0]),
+        ("x[i] = S(v.w, float(i = 0)); r = vec4(x[0].a, x[0].b, x[1].a, x[1].b);", [1.0, 2.0, 4.0, 0.0]),
+        ("S t = x[i--]; r = vec4(t.a, t.b, x[0].a, float(i));", [3.0, 4.0, 1.0, 0.0]),
+    ];
+    let bodies = rows.map(|(body, want)| (format!("{X} {body}"), want));
+    check("#version 300 es\nin vec4 v;\nout vec4 r;\n", &bodies.each_ref().map(|(body, want)| (D, &**body, *want)));
+}
+
+/// Structures with structure, array, matrix, integer and boolean members,
+/// and an element below two indices that are not constant.
+#[cfg(not(feature = "report-es2"))] // a report-es2 build refuses GLSL ES 3.00
+#[test]
+fn an_indexed_structure_of_other_members_is_assigned_whole() {
+    const T: &str = "struct T { float x; float y; };";
+    let rows = [
+        (
+            "struct S { T t; float c[2]; };",
+            "S x[2]; x[0].t = T(v.x, v.y); x[0].c[0] = v.z; x[0].c[1] = v.w; x[1].t = T(v.w, v.w); x[1].c = x[0].c; \
+             x[i] = x[0]; r = vec4(x[1].t.x, x[1].t.y, x[1].c[0], x[1].c[1]);",
+            [1.0, 2.0, 3.0, 4.0],
+        ),
+        (
+            "struct S { T t; float c; };",
+            "S x[2] = S[2](S(T(v.x, v.y), v.z), S(T(v.y, v.z), v.w)); x[i] = S(T(x[i].c, x[i].t.x), x[i].t.y); \
+             r = vec4(x[1].t.x, x[1].t.y, x[1].c, x[0].t.x);",
+            [4.0, 2.0, 3.0, 1.0],
+        ),
+        (
+            "struct S { T t; float c; };",
+            "S x[2] = S[2](S(T(v.x, v.y), v.z), S(T(v.y, v.z), v.w)); x[i].t = T(x[i].t.y, x[i].t.x); \
+             r = vec4(x[1].t.x, x[1].t.y, x[1].c, x[0].t.x);",
+            [3.0, 2.0, 4.0, 1.0],
+        ),
+        (
+            "struct S { mat2 m; };",
+            "S x[2] = S[2](S(mat2(v)), S(mat2(v.wzyx))); x[i] = S(mat2(x[i].m[1], x[0].m[1])); \
+             r = vec4(x[1].m[0], x[1].m[1]);",
+            [2.0, 1.0, 3.0, 4.0],
+        ),
+        (
+            "struct S { int n; vec2 p; bool q; };",
+            "S x[2] = S[2](S(5, v.xy, true), S(2, v.zw, false)); x[i] = S(x[i].n + 1, x[i].p.yx, x[0].q); \
+             r = vec4(x[1].n == 3 ? v.z : v.y, x[1].p, x[1].q ? v.x : v.y);",
+            [3.0, 4.0, 3.0, 1.0],
+        ),
+        (
+            "struct S { T t[2]; };",
+            "S x[2]; x[0].t[0] = T(v.x, v.x); x[0].t[1] = T(v.y, v.y); x[1].t[0] = T(v.z, v.z); x[1].t[1] = T(v.z, v.w); \
+             x[i].t[1 - i] = T(x[i].t[i].y, x[i].t[1 - i].x); \
+             r = vec4(x[1].t[0].x, x[1].t[0].y, x[0].t[1].x, x[0].t[0].x);",
+            [4.0, 3.0, 2.0, 1.0],
+        ),
+    ];
+    let rows = rows.map(|(s, body, want)| (format!("{T} {s}"), format!("int i = int(v.y > v.x); {body}"), want));
+    check("#version 300 es\nin vec4 v;\nout vec4 r;\n", &rows.each_ref().map(|(d, body, want)| (&**d, &**body, *want)));
+}
+
+/// GLSL ES 1.00: the index is a loop's.
+#[test]
+fn a_structure_indexed_by_a_loop_is_assigned_whole() {
+    check(
+        ES2,
+        &[(
+            "struct S { float a; float b; };",
+            "S x[2]; S t = S(v.x, v.y); for (int k = 0; k < 2; k++) { x[k] = t; t = S(v.z, x[k].b + v.y); } \
+             r = vec4(x[0].a, x[0].b, x[1].a, x[1].b);",
+            [1.0, 2.0, 3.0, 4.0],
+        )],
+    );
+}
