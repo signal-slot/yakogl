@@ -5464,6 +5464,11 @@ pub unsafe extern "C" fn glDrawBuffers(n: GLsizei, bufs: *const GLenum) {
         }
         // SAFETY: as above.
         unsafe { DEFAULT_DRAW_NONE.get()[c.index as usize % MAX_CONTEXTS] = buf(0) == GL_NONE };
+        if none != (buf(0) == GL_NONE) {
+            /* kept outside `GlContext`: the stamp says the draw's target
+             * changed, as a framebuffer object's list does */
+            context::targets_changed();
+        }
         return;
     }
     if c.framebuffer_ref(c.bound_framebuffer).is_none() {

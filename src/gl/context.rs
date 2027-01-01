@@ -657,6 +657,7 @@ static TARGET_STAMP: Global<u64> = Global::new(0);
 /// - an attachment point, a draw buffer list, a framebuffer object deleted,
 ///   an orphan moved to another slot: [`GlContext::framebuffers_mut`], the
 ///   way to the table for every such write;
+/// - the default framebuffer's draw buffer: `glDrawBuffers`;
 /// - storage specified again (textures, renderbuffers, EGLImages):
 ///   [`respecified`];
 /// - storage let go or replaced (a delete, a texture widened to be
