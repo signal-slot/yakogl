@@ -334,8 +334,8 @@ config YAKOGL_DRV_GPU_PVR_IRQ_WAIT
 	  tests/pvr_irq_wait.rs's contract.
 
 config YAKOGL_DRV_GPU_PVR_TQ_MIPMAP
-	bool "glGenerateMipmap makes its chain with transfer-queue blits (experiment)"
-	default n
+	bool "glGenerateMipmap makes its chain with transfer-queue blits"
+	default y if SOC_AM62P54_A53
 	help
 	  The PowerVR backend draws each level of a glGenerateMipmap chain
 	  with one render kick. With this option a plain RGBA8 2D chain goes
@@ -347,8 +347,11 @@ config YAKOGL_DRV_GPU_PVR_TQ_MIPMAP
 	  chain has completed. A chain the transfer path cannot take, and
 	  every chain after a transfer job that did not complete, is drawn
 	  with render kicks as before. Candidate 8 (path A) of
-	  docs/notes/am62p-slow-terrain.md, docs/notes/pvr-tq-mipmap.md; off
-	  until a board run has shown the pictures and the mipmap cases hold.
+	  docs/notes/am62p-slow-terrain.md, docs/notes/pvr-tq-mipmap.md. On
+	  by default on the AM62P (SOC_AM62P54_A53), because in the board
+	  runs tools/cts/log/2026-12-27-am62p-*-tqmip-* glmark2's terrain and
+	  refract were faster with it and the mipmap cases unchanged; on other
+	  SoCs it is off unless an image selects it.
 	  The default is tests/pvr_tq_mipmap.rs's contract.
 
 config YAKOGL_DRV_GPU_PVR_KICK_TIMES

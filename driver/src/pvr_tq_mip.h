@@ -10,8 +10,8 @@
  * mirrors them (src/core/osal/mod.rs).
  *
  * The two functions exist only with CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP
- * (default n, driver/zephyr/Kconfig); without it pvr_tq_mip.c is empty and
- * nothing may call them.
+ * (default y on the AM62P, n elsewhere; driver/zephyr/Kconfig); without it
+ * pvr_tq_mip.c is empty and nothing may call them.
  */
 #ifndef PVR_TQ_MIP_H
 #define PVR_TQ_MIP_H

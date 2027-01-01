@@ -3,13 +3,14 @@
 //! glGenerateMipmap's chain on the PowerVR transfer queue,
 //! `CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP` (the crate feature `pvr-tq-mipmap`
 //! here and in yakogl-drivers; candidate 8, path A, of
-//! docs/notes/am62p-slow-terrain.md and docs/notes/pvr-tq-mipmap.md), is off
-//! by default, and a build without it makes a chain exactly as before.
+//! docs/notes/am62p-slow-terrain.md and docs/notes/pvr-tq-mipmap.md), is on
+//! by default on the AM62P's SoC and off elsewhere (no Cargo default
+//! feature), and a build without it makes a chain with render kicks.
 //!
 //! Two contracts:
 //!
 //! - the build: the Kconfig entry is a bool inside `if YAKOGL_DRV_GPU_PVR`
-//!   whose one default is `n`; the two CMake lists and the C archive's turn
+//!   whose one default is `y if SOC_AM62P54_A53`; the two CMake lists and the C archive's turn
 //!   that one symbol into the two crate features, and no manifest names the
 //!   feature among its defaults. The driver's C file and the OSAL's two
 //!   query cases are behind the symbol. (The Kconfig, the CMake lists and
@@ -136,10 +137,10 @@ fn default_features(manifest: &str) -> String {
 }
 
 #[test]
-fn the_knob_is_a_bool_off_by_default_with_the_powervr_driver() {
+fn the_knob_is_a_bool_on_by_default_on_the_am62p_with_the_powervr_driver() {
     let e = entry(SYMBOL);
     assert!(e.iter().any(|l| l.trim().starts_with("bool ")), "{SYMBOL} is a bool: {e:?}");
-    assert_eq!(attrs(&e, "default "), ["n"], "{SYMBOL} is off by default");
+    assert_eq!(attrs(&e, "default "), ["y if SOC_AM62P54_A53"], "{SYMBOL} is on by default on the AM62P only");
     assert!(attrs(&e, "select ").is_empty() && attrs(&e, "imply ").is_empty(), "{e:?}");
     assert_eq!(open_ifs(SYMBOL), ["YAKOGL_DRV_GPU_PVR"], "{SYMBOL} is visible only with the PowerVR driver");
     // Nothing else in the Kconfig turns it on.

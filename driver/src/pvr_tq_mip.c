@@ -14,8 +14,8 @@
 /*
  * pvr_tq_mip.c -- a glGenerateMipmap chain as TQ_3D blits (pvr_tq_mip.h;
  * issue #1199 candidate 8, path A of docs/notes/pvr-tq-mipmap.md). Built
- * into the driver only with CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP (default n):
- * without it this file is declarations alone.
+ * into the driver only with CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP (default y on
+ * the AM62P, n elsewhere): without it this file is declarations alone.
  *
  * Each level is the blit gl_test's case 252 timed on the AM62P
  * (driver/tools/pvrlab/gl_test_pvr_tq.c, which stays as the probe it is, so
