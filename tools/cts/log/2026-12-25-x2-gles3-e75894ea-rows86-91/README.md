@@ -49,8 +49,8 @@ tools/cts/imx8mp-deqp-build.sh --gles3 es3-e75894ea 'dEQP-GLES3.info.*' --table
 tools/cts/imx8mp-gles3-tree.txt`, rc=0, `check-deqp-images: the dEQP image recipes build what conformance
 needs`). The loader and the record tool (`X2_TOOLS`, outside the tree) were compiled with clang
 (`--target=aarch64-linux-gnu`, the README's flags) and linked with the Zephyr SDK's
-`aarch64-zephyr-elf-ld.bfd -m aarch64elf`. `variant=rerun-e75894ea` in `slice.txt` follows the other
-post-campaign X2 reruns (`rerun-<sha8>`).
+`aarch64-zephyr-elf-ld.bfd -m aarch64elf`. The image is the default build, so `slice.txt` has no
+`variant=` key.
 
 The run, knob names only (values come from the environment; `$REC` is
 `records/x2/20261225-0139-es3-e75894ea-rerun5-67668ce6`, gitignored), one call per entry (`N` = 85, 86,
