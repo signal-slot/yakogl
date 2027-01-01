@@ -13,9 +13,10 @@
 //! random.79's reference
 //! (`tools/mali/testdata/deqp_newtext_values_random79`, Mesa 26.2.1's G610
 //! drm-shim, `--zero-uniforms`; `tests/mali_deqp_d/mali_deqp_newtext.rs` keeps it)
-//! is byte-equal on the shader NIR path (its `values_random79`). The old walks
-//! (`mali-old-walks`) still refuse it, with `TooManyValues`' text; this file
-//! has no byte-compare of its own.
+//! is byte-equal on the shader NIR path: `mali_deqp_newtext::values_random79`
+//! (target `mali_deqp_d`) compares it, so this file has no byte-compare of its
+//! own. The old walks (`mali-old-walks`) still refuse it, with
+//! `TooManyValues`' text.
 //!
 //! The old walks' history: past the two tables it was
 //! refused next with "an integer or boolean value" (the vsuniarr2
@@ -28,8 +29,8 @@
 //! the tree a statement replaces leaves that table (nir/nodes.rs
 //! `Nir::leave`), and the shader stopped behind it at "an integer or boolean
 //! value" again (a vertex bool chain no model took).
-//! [`random79_is_past_the_tables`] pins that the refusal is a gap and not the
-//! locals table's.
+//! On the old walks `random79_is_past_the_tables` pins that the refusal is a
+//! gap and not the locals table's.
 //! random.3 had no pair and no reference when this file was made
 //! (spike-res2-3); both are now `tools/mali/testdata/deqp_snir_scratch_r3`.
 //! It is byte-equal on the shader NIR path in the product's scratch
@@ -61,13 +62,16 @@ fn vs(n: usize) -> String {
     format!("attribute vec4 p; void main() {{ {} gl_Position = p; }}", dead(n))
 }
 
-/// `uniform_api.random.79`: past `MAX_VALUES` and `MAX_LOCALS`, it never
+/// `uniform_api.random.79` on the old walks (the shader NIR path's words are
+/// `mali_deqp_newtext::values_random79`'s to compare, target `mali_deqp_d`):
+/// past `MAX_VALUES` and `MAX_LOCALS`, it never
 /// meets either table again; its next refusal is a gap (printed), or it
 /// compiles (printed). It was past the vertex NIR's node table too while
 /// its chain stopped at the 33rd compare factor; with chains of more than
 /// 32 factors taken (plan #435 intval-i2-nir) its vertex shader walks on
 /// and meets that table at its 38th statement (tests/mali_deqp_c/mali_deqp_intval_i2.rs),
 /// which is a gap.
+#[cfg(not(mali_snir))]
 #[test]
 fn random79_is_past_the_tables() {
     let r = mali_ref::Reference::load("deqp_newtext_values_random79");
