@@ -95,6 +95,10 @@ pvr-twiddled-maps = ["yakogl/pvr-twiddled-maps"]
 # the GPU (the yakogl crate's own feature; CMake YAKOGL_PVR_TQ_FENCE, Kconfig
 # YAKOGL_DRV_GPU_PVR_TQ_FENCE). Off by default.
 pvr-tq-fence = ["yakogl/pvr-tq-fence"]
+# The V3D 4.2 fragment programs' work before the last thread switch (the
+# yakogl crate's own feature; CMake and Kconfig YAKOGL_V3D_TAIL_ORDER). Off
+# by default.
+v3d-tail-order = ["yakogl/v3d-tail-order"]
 # The Mali's shader NIR compile path by name (the yakogl crate's own feature;
 # CMake YAKOGL_MALI_SHADER_NIR, Kconfig YAKOGL_MALI_SHADER_NIR, both on by
 # default for a Mali archive, which takes the path without it too).

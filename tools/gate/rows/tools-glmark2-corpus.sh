@@ -64,6 +64,7 @@
 # gate-row: weight: 2
 # gate-row: tests: glmark2_corpus gc_noise_folds gc_sr_shader_count gc_terrain_shader_count gc_terrain_values
 # gate-row:   v3d_glmark2_words v3d_terrain_sched_words v3d_terrain_noise_sim pvr_step_zero
+# gate-row:   v3d_tail_order
 # gate-row:   mali_glmark2_bump_draw mali_glmark2_corpus mali_glmark2_ideas_draw mali_glmark2_refract_draw
 # gate-row:   mali_glmark2_shading_draw mali_glmark2_terrain_draw mali_gm2_ideas_finish mali_gm2_terrain_arena
 # gate-row:   mali_gm2_terrain_minmax mali_gm2_terrain_nodes mali_gm2_terrain_scratch mali_gm2_terrain_values
@@ -106,7 +107,8 @@ CORPUS_TESTS=(
   "host-test,gpu-powervr,shaderc-online glmark2_corpus pvr_step_zero"
   "host-test,gpu-vivante,shaderc-online glmark2_corpus gc_noise_folds gc_sr_shader_count gc_terrain_shader_count gc_terrain_values"
   "host-test,gpu-v3d,shaderc-online v3d_glmark2_words v3d_terrain_sched_words"
-  "host-test,gpu-v3d,shaderc-online,no-shader-table glmark2_corpus v3d_terrain_noise_sim"
+  "host-test,gpu-v3d,shaderc-online,no-shader-table glmark2_corpus v3d_terrain_noise_sim v3d_tail_order"
+  "host-test,gpu-v3d,shaderc-online,no-shader-table,v3d-tail-order v3d_tail_order"
   "host-test,gpu-mali,shaderc-online,no-shader-table mali_glmark2_bump_draw mali_glmark2_corpus mali_glmark2_ideas_draw
     mali_glmark2_refract_draw mali_glmark2_shading_draw mali_glmark2_terrain_draw mali_gm2_ideas_finish
     mali_gm2_terrain_arena mali_gm2_terrain_minmax mali_gm2_terrain_nodes mali_gm2_terrain_scratch

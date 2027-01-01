@@ -555,6 +555,9 @@ struct Sel<'a> {
     fixed_depth: u32,
     /// Look-ups share a switch ([`Pressure::Serial`] turns it off).
     pipelined: bool,
+    /// The operations after the last thread switch that need none of its
+    /// results are selected before it ([`before_last_switch`]).
+    early_tail: bool,
     /// The counted loops open at this point, innermost last.
     loop_counters: AVec<'a, LoopFrame>,
     /// At the end of a counted loop's pass, from its first
@@ -1036,7 +1039,7 @@ impl<'a> Sel<'a> {
                 }
             }
         }
-        for &k in issue_order(p, a)? {
+        for &k in issue_order(p, self.early_tail.then_some(self.ret32), a)? {
             let i = k as usize;
             let op = &p.ops[i];
             /* Pending look-ups are read in the stretch that made them: a
@@ -2190,7 +2193,10 @@ fn ends_stretch(op: &SOp) -> bool {
 /// it: [`ends_stretch`]), each after its operands, so every operand is
 /// still selected before its reader. The results' readers keep their
 /// order, so the first of them flushes the group.
-fn issue_order<'a>(p: &Prepared<'_>, a: &Arena<'a>) -> Result<&'a [u32], SelectError> {
+///
+/// `early_tail`: with the stage's `ret32` mask ([`Sel::ret32`]), the order is
+/// then [`before_last_switch`]'s; `None` leaves it as it is.
+fn issue_order<'a>(p: &Prepared<'_>, early_tail: Option<u32>, a: &Arena<'a>) -> Result<&'a [u32], SelectError> {
     let n = p.ops.len();
     let out = a.alloc_filled(n, 0u32)?;
     for (k, o) in out.iter_mut().enumerate() {
@@ -2302,7 +2308,88 @@ fn issue_order<'a>(p: &Prepared<'_>, a: &Arena<'a>) -> Result<&'a [u32], SelectE
         }
         start = end + 1;
     }
+    if let Some(ret32) = early_tail {
+        before_last_switch(p, out, ret32, a)?;
+    }
     Ok(out)
+}
+
+/// Move the operations of `out` (an [`issue_order`]) that follow the last
+/// thread switch and need no result it waits for to before it, in their
+/// order. A fragment thread takes the scoreboard at its last switch and holds
+/// it to its end, so what runs after it may keep the threads of overlapping
+/// pixels waiting (issue #1209).
+///
+/// Only the last straight-line stretch is looked at ([`ends_stretch`]), and
+/// only when the last switch is the one of a look-up group read in it: the
+/// walk below queues and flushes the look-ups as [`Sel::body`] does (`ret32`
+/// for their result words), and the first operation that reads the last
+/// group is where [`Sel::flush_tmu`] puts the switch. From there on, what
+/// reads none of the group's lanes, directly or through another operation,
+/// goes to just before that reader. Every operation of a stretch is pure but
+/// for the look-ups, and those stay; the discard's flags, the sample mask and
+/// the depth and colour writes are not in the order at all
+/// ([`select_fragment_ordered`] emits them after the body).
+fn before_last_switch(p: &Prepared<'_>, out: &mut [u32], ret32: u32, a: &Arena<'_>) -> Result<(), SelectError> {
+    let n = p.ops.len();
+    /* per look-up, its result words (Sel::body's P0 mask) */
+    let words = a.alloc_filled(n, 0u32)?;
+    for op in p.ops {
+        if let SOp::TexLane { tex, lane, .. } = *op {
+            let t = tex[0].0 as usize;
+            let wide = match p.ops[t] {
+                SOp::Tex { sampler, .. } => sampler < 16 && ret32 & (1 << sampler) != 0,
+                _ => true,
+            };
+            words[t] |= if wide { 1 << lane } else { 1 << (lane / 2) };
+        }
+    }
+    let start = out.iter().rposition(|&x| ends_stretch(&p.ops[x as usize])).map_or(0, |k| k + 1);
+    /* per look-up, the number of the group it is flushed with, from 1 */
+    let group = a.alloc_filled(n, 0u32)?;
+    let (mut open, mut queued, mut count) = (1u32, 0u32, 0usize);
+    /* the last group flushed by a read, and where */
+    let mut last: Option<(u32, usize)> = None;
+    for (k, &x) in out.iter().enumerate().skip(start) {
+        let x = x as usize;
+        let flushed = match p.ops[x] {
+            SOp::Tex { .. } | SOp::MemLoad { .. } if words[x] != 0 => {
+                let w = words[x].count_ones();
+                if queued + w > TMU_OUTPUT_WORDS || count >= MAX_TMU_QUEUE {
+                    (open, queued, count) = (open + 1, 0, 0);
+                }
+                group[x] = open;
+                queued += w;
+                count += 1;
+                false
+            }
+            SOp::TexLane { tex, .. } => group[tex[0].0 as usize] == open,
+            _ => false,
+        };
+        if flushed {
+            last = Some((open, k));
+            (open, queued, count) = (open + 1, 0, 0);
+        }
+    }
+    let Some((g, at)) = last else { return Ok(()) };
+    /* per operation from `at` on: it stays after the switch */
+    let stays = a.alloc_filled(n, false)?;
+    for &x in &out[at..] {
+        let op = &p.ops[x as usize];
+        stays[x as usize] = match *op {
+            SOp::Tex { .. } | SOp::MemLoad { .. } => true,
+            SOp::TexLane { tex, .. } => group[tex[0].0 as usize] == g,
+            _ => op.operands().iter().any(|y| stays[y.0 as usize]),
+        };
+    }
+    let tail = a.alloc_filled(out.len() - at, 0u32)?;
+    let order =
+        out[at..].iter().filter(|&&x| !stays[x as usize]).chain(out[at..].iter().filter(|&&x| stays[x as usize]));
+    for (t, &x) in tail.iter_mut().zip(order) {
+        *t = x;
+    }
+    out[at..].copy_from_slice(tail);
+    Ok(())
 }
 
 /// Per prepared scalar of `p`, the uniform word of a value that is only a
@@ -2463,6 +2550,26 @@ pub fn select_fragment_keyed<'a>(
     pressure: Pressure,
     a: &Arena<'a>,
 ) -> Result<Selected<'a>, SelectError> {
+    select_fragment_ordered(p, inputs, flat, centroid, key, pressure, false, a)
+}
+
+/// [`select_fragment_keyed`], and with `early_tail` the operations after the
+/// last thread switch that need none of its results go before it
+/// ([`before_last_switch`]). Only the V3D 4.2 chain asks for it
+/// (`chain::compile_program_rts`, feature `v3d-tail-order`). Under
+/// [`Pressure::Serial`] it changes nothing: every look-up is read right
+/// after its request there, so there is no reader to go before.
+#[allow(clippy::too_many_arguments)]
+pub fn select_fragment_ordered<'a>(
+    p: &Prepared<'_>,
+    inputs: &[(u8, u8)],
+    flat: u64,
+    centroid: u64,
+    key: crate::shaderc::LodKey,
+    pressure: Pressure,
+    early_tail: bool,
+    a: &Arena<'a>,
+) -> Result<Selected<'a>, SelectError> {
     for op in p.ops {
         if let SOp::Varying { loc, comp } = *op {
             if !inputs.contains(&(loc, comp)) {
@@ -2479,6 +2586,7 @@ pub fn select_fragment_keyed<'a>(
         ret32: key.ret32,
         fixed_depth: key.fixed_depth,
         pipelined: pressure < Pressure::Serial,
+        early_tail: early_tail && pressure < Pressure::Serial,
         attr_rows: &mut [],
         loop_counters: AVec::new(),
         phi_saved: AVec::new(),
@@ -2789,6 +2897,7 @@ pub fn select_vertex_keyed<'a>(
         ret32: key.ret32,
         fixed_depth: key.fixed_depth,
         pipelined: pressure < Pressure::Serial,
+        early_tail: false,
         attr_rows: &mut [],
         loop_counters: AVec::new(),
         phi_saved: AVec::new(),

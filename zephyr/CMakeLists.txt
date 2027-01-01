@@ -259,6 +259,14 @@ if(CONFIG_YAKOGL)
   else()
     set(YAKOGL_PVR_TQ_FENCE OFF)
   endif()
+  # The V3D 4.2 compiler's shorter fragment tail (the crate's
+  # `v3d-tail-order` feature), off unless the image selects it;
+  # yakogl_add_capi_archive() reads this variable too.
+  if(CONFIG_YAKOGL_V3D_TAIL_ORDER)
+    set(YAKOGL_V3D_TAIL_ORDER ON)
+  else()
+    set(YAKOGL_V3D_TAIL_ORDER OFF)
+  endif()
   # The Mali's shader NIR compile path (the crate's `mali-shader-nir`
   # feature), on unless the image deselects it (then `mali-old-walks`).
   if(CONFIG_YAKOGL_MALI_SHADER_NIR)

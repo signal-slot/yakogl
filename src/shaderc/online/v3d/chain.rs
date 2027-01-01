@@ -26,7 +26,7 @@ use super::encode::{encode_program, ProgramEncodeError};
 use super::isa::Instr;
 use super::prepare::{fragment_inputs, prepare_fragment_keyed, prepare_vertex_with, PrepError, SOp};
 use super::sched::{schedule, SchedError};
-use super::select::{select_fragment_keyed, select_vertex_keyed, Pressure, SelectError, Selected, Uniform, VOp};
+use super::select::{select_fragment_ordered, select_vertex_keyed, Pressure, SelectError, Selected, Uniform, VOp};
 use super::verify::{branches_are_structured, registers_fit_threads, verify, VerifyError};
 use crate::shaderc::online::arena::{AVec, Arena, ArenaError};
 use crate::shaderc::online::ir::{self, IoKind};
@@ -300,6 +300,71 @@ fn vertex<'a>(
     a: &Arena<'a>,
 ) -> Result<(Selected<'a>, (Code<'a>, u32)), V3dError> {
     under_pressure(&PRESSURES, |pr| select_vertex_keyed(p, records, coord, key, pr, a), true, a)
+}
+
+/// The words a program runs after its last thread switch (the second word of
+/// the last pair of THRSWs), the thread end's included; all of them without
+/// a pair.
+fn tail_words(instrs: &[Instr]) -> usize {
+    let switches = |i: &Instr| matches!(i, Instr::Alu(w) if w.sig.thrsw);
+    let pair = instrs.windows(2).rposition(|w| switches(&w[0]) && switches(&w[1]));
+    instrs.len() - pair.map_or(0, |k| k + 2)
+}
+
+/// A fragment shader all the way to its words; `select` takes the pressure
+/// and whether the work after the last thread switch that needs none of its
+/// results goes before it (select.rs [`select_fragment_ordered`]).
+///
+/// That order is asked for with the feature `v3d-tail-order` alone. It is
+/// kept only when the program built on it has at least as many threads, no
+/// more words and fewer words after the last switch than the plain order's;
+/// an error of it is not the program's. One build is in the scratch at a
+/// time: the plain one is dropped before the other is made, and made again
+/// when that one is not kept, so the vertex stages find the scratch they
+/// would without the feature.
+fn fragment<'a>(
+    select: impl Fn(Pressure, bool) -> Result<Selected<'a>, SelectError>,
+    a: &Arena<'a>,
+) -> Result<(Selected<'a>, (Code<'a>, u32)), V3dError> {
+    /* LazyAttributes changes nothing in a fragment shader. */
+    const STAGES: [Pressure; 3] = [Pressure::None, Pressure::Remat, Pressure::Serial];
+    let mark = a.used();
+    let fits = core::cell::Cell::new(Pressure::None);
+    let plain = || {
+        under_pressure(
+            &STAGES,
+            |pr| {
+                fits.set(pr);
+                select(pr, false)
+            },
+            false,
+            a,
+        )
+    };
+    let built = plain()?;
+    if !cfg!(feature = "v3d-tail-order") {
+        return Ok(built);
+    }
+    let (sel, (code, threads)) = &built;
+    let (words, threads, tail) = (code.words.len(), *threads, tail_words(code.instrs));
+    let above = a.used();
+    let moved = select(fits.get(), true).is_ok_and(|early| early.ops != sel.ops);
+    if !moved {
+        // SAFETY: the second selection was only compared; `built` is below.
+        unsafe { a.reset_to(above) };
+        return Ok(built);
+    }
+    // SAFETY: of the plain build only the three numbers above are read again.
+    unsafe { a.reset_to(mark) };
+    if let Ok(early) = under_pressure(&[fits.get()], |pr| select(pr, true), false, a) {
+        let (code, t) = &early.1;
+        if *t >= threads && code.words.len() <= words && tail_words(code.instrs) < tail {
+            return Ok(early);
+        }
+    }
+    // SAFETY: the build that was not kept is read by no one.
+    unsafe { a.reset_to(mark) };
+    plain()
 }
 
 /// A program all the way to its words, and the thread count it runs at: 4
@@ -901,13 +966,8 @@ pub fn compile_program_rts<'a>(
         return Err(V3dError::NotYet("an attribute location with no declaration"));
     }
 
-    /* LazyAttributes changes nothing in a fragment shader. */
-    let (fsel, (fs_code, fs_threads)) = under_pressure(
-        &[Pressure::None, Pressure::Remat, Pressure::Serial],
-        |pr| select_fragment_keyed(&fsp, inputs, flat, centroid, fs_key, pr, a),
-        false,
-        a,
-    )?;
+    let (fsel, (fs_code, fs_threads)) =
+        fragment(|pr, early| select_fragment_ordered(&fsp, inputs, flat, centroid, fs_key, pr, early, a), a)?;
     /* both with the vertex key (ret32, fixed_depth): the driver loads one set of
      * texture records for the vertex and the coordinate shader */
     let (vsel, vs_code) = vertex(&vsp, records, false, vs_key, a)?;
