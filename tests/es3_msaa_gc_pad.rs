@@ -45,96 +45,25 @@
 ))]
 #![allow(dead_code)]
 
-use core::ffi::{c_char, c_void};
-use std::ffi::CString;
-use yakogl::backend::*;
+use core::ffi::c_void;
 use yakogl::gl::consts::*;
 use yakogl::gl::draw::*;
 use yakogl::gl::framebuffer::*;
-use yakogl::gl::program::*;
-use yakogl::gl::shader::*;
 use yakogl::gl::state::*;
 use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
-use yakogl::vivante::layout::{self, Layout};
-use yakogl::vivante::owned;
 
 #[path = "common/gc_msaa_model.rs"]
 mod gc_msaa_model;
 use gc_msaa_model::*;
-
-/* ---- GL helpers ------------------------------------------------------------ */
-
-fn err() -> GLenum {
-    // SAFETY: a plain GL call.
-    unsafe { glGetError() }
-}
-
-fn clear_errors() {
-    while err() != GL_NO_ERROR {}
-}
-
-fn geti(pname: GLenum) -> GLint {
-    let mut v = -1;
-    // SAFETY: one value.
-    unsafe { glGetIntegerv(pname, &mut v) };
-    v
-}
-fn shader(ty: GLenum, text: &str) -> GLuint {
-    let text = CString::new(text).unwrap();
-    // SAFETY: plain GL calls; one NUL-terminated source.
-    unsafe {
-        let s = glCreateShader(ty);
-        let p: [*const c_char; 1] = [text.as_ptr()];
-        glShaderSource(s, 1, p.as_ptr(), core::ptr::null());
-        glCompileShader(s);
-        let mut ok: GLint = 0;
-        glGetShaderiv(s, GL_COMPILE_STATUS, &mut ok);
-        assert_eq!(ok, 1, "{text:?} did not compile");
-        s
-    }
-}
-
-/// Use a program writing the constant `rgba`.
-fn colour_program(rgba: [f32; 4]) {
-    const VS: &str = "#version 300 es\nin vec4 p;\nvoid main() { gl_Position = p; }\n";
-    let fs = format!(
-        "#version 300 es\nprecision highp float;\nlayout(location = 0) out vec4 o;\nvoid main() {{ o = vec4({:?}, {:?}, {:?}, {:?}); }}\n",
-        rgba[0], rgba[1], rgba[2], rgba[3]
-    );
-    // SAFETY: plain GL calls.
-    unsafe {
-        let p = glCreateProgram();
-        glAttachShader(p, shader(GL_VERTEX_SHADER, VS));
-        glAttachShader(p, shader(GL_FRAGMENT_SHADER, &fs));
-        glBindAttribLocation(p, 0, c"p".as_ptr());
-        glLinkProgram(p);
-        let mut ok: GLint = 0;
-        glGetProgramiv(p, GL_LINK_STATUS, &mut ok);
-        assert_eq!(ok, 1, "link failed");
-        glUseProgram(p);
-    }
-}
-
-/// The error of `glRenderbufferStorageMultisample(.., samples, format, SIZE, SIZE)`
-/// on a fresh renderbuffer, and the renderbuffer.
+#[path = "common/gc_msaa_gl.rs"]
+mod gc_msaa_gl;
+use gc_msaa_gl::*;
 
 /* ---- the cases -------------------------------------------------------------- */
 
-const RED: [f32; 4] = [1.0, 0.0, 0.0, 1.0];
-const GREEN: [f32; 4] = [0.0, 1.0, 0.0, 1.0];
-const RED8: [u8; 4] = [255, 0, 0, 255];
-const BLUE8: [u8; 4] = [0, 0, 255, 255];
-const BLACK8: [u8; 4] = [0, 0, 0, 255];
-/// What a test fills the destination's whole allocation with before the
-/// blit: the bytes outside the blitted rectangle must keep it.
-const SENTINEL: u8 = 0x5a;
 /// What the model writes into the padding of a 4x scratch.
 const GARBAGE8: [u8; 4] = [0x11, 0x22, 0x33, 0x44];
-
-fn near(got: [u8; 4], want: [u8; 4]) -> bool {
-    got.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 1)
-}
 
 /// A bound `w` x `h` framebuffer with a `samples` RGBA8 colour renderbuffer.
 fn framebuffer_sized(samples: GLsizei, w: u32, h: u32) -> GLuint {
@@ -207,46 +136,6 @@ fn pattern(w: u32, h: u32) -> Layer {
     ))
 }
 
-/// Where a single-sampled `w` x `h` RGBA8 colour renderbuffer's pixels lie in
-/// its storage, as the draw `t` into it was told (`GlesDraw::target_tiled`,
-/// `target_pitch`): the layout, its row in bytes and the storage's bytes.
-/// It is one TILED level of `vivante::owned`; anything else fails.
-fn storage_of(t: &Seen, (w, h): (u32, u32)) -> (Layout, u32, u32) {
-    let packed = (w + 1) & !1;
-    let l = owned::layout_of(GLES_TEXTYPE_2D, GLES_TEXFMT_RGBA8, w, h, 1, 1).expect("an owned layout");
-    let (layout, stride, bytes) = (Layout::Tiled, l.level[0].pitch, l.bytes);
-    let row = if t.pitch == 0 { packed } else { t.pitch };
-    assert_eq!((t.tiled, row * 4), (layout == Layout::Tiled, stride), "{w}x{h}: the draw's layout and row");
-    (layout, stride, bytes)
-}
-
-/// The bytes of an allocation that are not what they must be, as (offset in
-/// the allocation, the pixel whose byte it is, got, want), the first 8. The
-/// `w` x `h` image starts `start` bytes in, laid out by `layout` at `stride`;
-/// `want` gives a pixel's bytes as they lie, `None` for one that must keep
-/// [`SENTINEL`], as must every byte that is no pixel's (padding included).
-#[allow(clippy::type_complexity)]
-fn wrong_bytes(
-    all: &[u8],
-    start: usize,
-    (layout, stride): (Layout, u32),
-    (w, h): (u32, u32),
-    want: impl Fn(u32, u32) -> Option<[u8; 4]>,
-) -> Vec<(usize, Option<(u32, u32)>, u8, u8)> {
-    let mut must = vec![(None, SENTINEL); all.len()];
-    for y in 0..h {
-        for x in 0..w {
-            let at = start + layout::offset(layout, x, y, 4, stride);
-            for (m, v) in must[at..at + 4].iter_mut().zip(want(x, y).unwrap_or([SENTINEL; 4])) {
-                assert!(m.0.is_none(), "two pixels share a byte");
-                *m = (Some((x, y)), v);
-            }
-        }
-    }
-    let bytes = all.iter().zip(must).enumerate();
-    bytes.filter(|(_, (b, m))| b.abs_diff(m.1) > 1).map(|(i, (b, m))| (i, m.0, *b, m.1)).take(8).collect()
-}
-
 /// A `w` x `h` 4x FBO, drawn (a black clear, then [`pattern`] over it) and
 /// resolved with `glBlitFramebuffer(rect)` into a single-sample FBO of the
 /// same size whose allocation was filled with [`SENTINEL`]: the pixels read
@@ -254,7 +143,7 @@ fn wrong_bytes(
 /// `(x0, y0, x1, y1)`, the same on both sides.
 fn pad_case(w: u32, h: u32, rect: (u32, u32, u32, u32)) {
     use yakogl::msaa_hw::gc::rs_resolvable;
-    assert_eq!(rs_resolvable(w, h), w % 16 == 0 && h % 4 == 0);
+    assert_eq!(rs_resolvable(w, h), w.is_multiple_of(16) && h.is_multiple_of(4));
     on_gc7000(|| {
         with_platform(|p| {
             p.extent = Some((w, h));
