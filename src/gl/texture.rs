@@ -4858,11 +4858,14 @@ fn decode_block_texels(d: &DecodeClass, block: &[u8]) -> [u8; 128] {
 
 /// Decode the w x h image `data` (rows of ceil(w/4) blocks of `d`) into the
 /// texels at (x, y) of a level of `t` whose rows are `rw` texels wide
-/// ([`slice_origin`] for a layer). False when the platform failed a write.
+/// ([`slice_origin`] for a layer). A texture whose layout the back end owns
+/// ([`owned_layout_of`]) has no such rows: each block is handed to
+/// [`hooks::write_texels`] ([`texture_write_decoded_owned`]). False when the
+/// platform failed a write.
 ///
 /// # Safety
-/// `data` holds the image's blocks; the level holds the rectangle, in a
-/// texture of the class `d` names ([`texels_writable`]).
+/// `data` holds the image's blocks; the level holds the rectangle, inside one
+/// layer of it, in a texture of the class `d` names ([`texels_writable`]).
 unsafe fn texture_write_decoded(
     t: &mut GlTexture,
     level: u32,
@@ -4873,13 +4876,17 @@ unsafe fn texture_write_decoded(
     data: *const u8,
 ) -> bool {
     t.cpu_wrote = true;
-    let pitch = level_row_pitch(t, level, rw) as usize; /* texels */
-    let off = t.level_off[level as usize] as usize;
     let bpp = d.bpp as usize;
     let bb = d.block as usize;
     let (bw, bh) = (w.div_ceil(4), h.div_ceil(4));
     // SAFETY: data holds bw * bh blocks (the caller checked imageSize against it).
     let blocks = core::slice::from_raw_parts(data, bw as usize * bh as usize * bb);
+    if owned_layout_of(t).is_some() {
+        texture_write_decoded_owned(t, level, (x, y), (w, h), d, blocks);
+        return true;
+    }
+    let pitch = level_row_pitch(t, level, rw) as usize; /* texels */
+    let off = t.level_off[level as usize] as usize;
     let gpu_write = osal::ops().and_then(|o| o.gpu_write);
     let mut ok = true;
 
@@ -4912,6 +4919,56 @@ unsafe fn texture_write_decoded(
         );
     }
     ok
+}
+
+/// [`texture_write_decoded`] of a texture whose layout the back end owns:
+/// each decoded block, cut at the image's edge, handed to
+/// [`hooks::write_texels`] at its level, layer and place, in the storage's
+/// B,G,R,A order as [`texture_write_rect_owned`] converts an upload. `y`
+/// counts rows of the stack of layers, as there. The hook does the cache
+/// maintenance.
+///
+/// A texture whose storage is not the class the decode lands in is left as
+/// it is: the hook sizes its read by the storage's format, so a wider one
+/// would read past the decoded block. A level above 0 can name such a
+/// storage (level 0 of another format, or none yet).
+///
+/// # Safety
+/// As [`texture_write_decoded`]; `blocks` holds the image's blocks.
+unsafe fn texture_write_decoded_owned(
+    t: &GlTexture,
+    level: u32,
+    (x, y): (u32, u32),
+    (w, h): (u32, u32),
+    d: &DecodeClass,
+    blocks: &[u8],
+) {
+    if t.texfmt != d.texfmt {
+        return;
+    }
+    let bpp = u32::from(d.bpp);
+    let lh = level_size(t, level).1.max(1);
+    let (layer, y) = (y / lh, y % lh);
+    let b = owned_bind(t);
+    let bw = w.div_ceil(4);
+    for (i, block) in blocks.chunks_exact(d.block as usize).enumerate() {
+        let (bx, by) = (i as u32 % bw, i as u32 / bw);
+        let mut texels = decode_block_texels(d, block);
+        if backend::gles_texfmt_is_rgba8_bytes(d.texfmt) && (t.bgra || t.pe_order) {
+            swap_red_blue(&mut texels[..16 * 4]);
+        }
+        let r = TexelRect {
+            level: level as u8,
+            layer,
+            x: x + bx * 4,
+            y: y + by * 4,
+            w: (w - bx * 4).min(4),
+            h: (h - by * 4).min(4),
+            ..Default::default()
+        };
+        // SAFETY: `texels` holds the block's 4 rows of 4 texels, `r` at most those.
+        hooks::write_texels(&b, &r, texels.as_ptr(), 4 * bpp);
+    }
 }
 
 /// glCompressedTexImage2D of one of the six decoded formats: the level is
