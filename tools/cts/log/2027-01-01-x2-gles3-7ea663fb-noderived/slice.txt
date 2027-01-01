@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-x2-gles3-7ea663fb-noderived: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=x2
+set=gles3
+commit=7ea663fb0377cb9c3474428ead22c1bef4e25f27
+date=2027-01-01
+result=cases
+listed=all
+scope=rows 8-10, 19-21, 25, 58-68, 84-85, 93-94, 105-107 of tools/cts/imx8mp-gles3-tree.txt (entries 7-9, 18-20, 24, 57-67, 83-84, 92-93, 104-106), measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL) in place of the Verdin i.MX8MP: texture.units, texture.size.cube, texture.mipmap and texture.filtering (cube, 2d_array, 3d), fbo, fragment_out, read_pixels and the other cases of those rows, without src/vivante/wide_target.rs, tiled_rt.rs, depth_sample.rs and ds_cache.rs (issue #24)
