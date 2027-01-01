@@ -27,6 +27,7 @@ use core::ffi::c_void;
 
 use crate::backend::*;
 use crate::draw_steps::{Step, Timer};
+use crate::kick_order;
 use crate::msaa_hw;
 use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA};
 use crate::shaderc::{
@@ -3701,9 +3702,9 @@ fn frame_submit() -> i32 {
         return -1;
     }
     f.fence = fence;
-    g.kick_id += 1;
+    g.kick_id = kick_order::next(g.kick_id);
     g.frames[g.cur].kick_id = g.kick_id;
-    g.kicks += 1;
+    g.kicks = g.kicks.wrapping_add(1);
     #[cfg(feature = "test-knobs")]
     super::kick_log::submitted(g.cur, &g.frames[g.cur]);
     g.cur = (g.cur + 1) % GC_FRAMES;
@@ -5209,8 +5210,8 @@ pub extern "C" fn gc_finish_previous() -> i32 {
 }
 
 /// The kick being recorded: the id the frame now open will be submitted
-/// under (`frame_submit` numbers them 1, 2, ...). The GL core stamps what a
-/// draw reads and writes with it (`last_use`, `texture_target_use`, the
+/// under (`frame_submit` numbers them by [`kick_order::next`]). The GL core
+/// stamps what a draw reads and writes with it (`last_use`, `texture_target_use`, the
 /// staging blocks) and a fence sync takes `kick_id() - 1` as the last kick
 /// submitted, the PowerVR backend's contract. Answering the last SUBMITTED
 /// kick instead stamped everything the open frame used with the frame
@@ -5218,7 +5219,16 @@ pub extern "C" fn gc_finish_previous() -> i32 {
 /// place under a draw not yet submitted, and a fence signalled one kick
 /// early.
 pub extern "C" fn gc_kick_id() -> u32 {
-    g().kick_id.wrapping_add(1)
+    kick_order::next(g().kick_id)
+}
+
+/// A test's counter, `last` the last kick submitted (nothing in flight and no
+/// frame open): no slot keeps an id.
+#[cfg(feature = "host-test")]
+pub fn set_last_kick(last: u32) {
+    let g = g();
+    g.kick_id = last;
+    g.frames.iter_mut().for_each(|f| f.kick_id = 0);
 }
 
 /// Is kick `kick_id` still to complete? The kick being recorded is, while
@@ -5234,10 +5244,31 @@ pub(super) fn kick_pending_retired(kick_id: u32) -> bool {
     kick_pending(kick_id)
 }
 
+/// The stream slot that stands for submitted kick `kick_id`: of the kicks a
+/// slot holds, the newest that is `kick_id` or before it ([`kick_order`]).
+/// That is the kick's own slot while one holds it. The GL core's id of the
+/// last kick, `kick_id() - 1`, is 1 for `u32::MAX`, which no slot holds, and
+/// takes the slot of `u32::MAX`. None for 0, for the kick being recorded, for
+/// an id after it (none was handed out) and for a kick older than every
+/// slot's (its slot was waited for and reused).
+fn kick_slot(kick_id: u32) -> Option<&'static GcFrame> {
+    let g = g();
+    let recording = kick_order::next(g.kick_id);
+    /* bounded by the next id, not the last: after `u32::MAX` the id 1 lies
+     * before 2 and after `u32::MAX` */
+    if kick_id == 0 || !kick_order::before(kick_id, recording) {
+        return None;
+    }
+    g.frames
+        .iter()
+        .filter(|f| f.kick_id != 0 && kick_order::at_or_before(f.kick_id, kick_id))
+        .min_by_key(|f| kick_id.wrapping_sub(f.kick_id))
+}
+
 /// The fence kick `kick_id` was submitted under, while its stream slot
 /// still holds it; 0 otherwise (not submitted, or too old).
 pub(super) fn kick_fence(kick_id: u32) -> i64 {
-    g().frames.iter().find(|f| kick_id != 0 && f.kick_id == kick_id).map_or(0, |f| f.fence)
+    kick_slot(kick_id).map_or(0, |f| f.fence)
 }
 
 /// [`kick::wait_kick`](super::kick::wait_kick) for the GL core
@@ -5256,22 +5287,11 @@ pub extern "C" fn gc_wait_kick(kick_id: u32) -> i32 {
 fn kick_pending(kick_id: u32) -> bool {
     let g = g();
 
-    if kick_id == 0 {
-        return false;
-    }
-    if kick_id == g.kick_id.wrapping_add(1) {
+    if kick_order::is_recording(kick_id, g.kick_id) {
         return g.recording;
     }
-    if kick_id > g.kick_id {
-        return false;
-    }
-    for f in g.frames.iter() {
-        if f.kick_id != kick_id || f.fence <= 0 {
-            continue;
-        }
-        return completed_fence() < f.fence;
-    }
-    false /* too old to still be in flight */
+    /* no slot: 0, or too old to still be in flight */
+    kick_slot(kick_id).is_some_and(|f| f.fence > 0 && completed_fence() < f.fence)
 }
 
 /// The GL core drops the storage `[base, base + bytes)`: what the back end
