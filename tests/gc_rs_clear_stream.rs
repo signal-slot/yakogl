@@ -591,10 +591,11 @@ fn the_knob_off_gives_the_quad() {
 
 /// A 64x64 RGBA8 target with a D24S8 depth/stencil object, handed to the
 /// back end directly as a clear-only draw of `samples` samples: colour to
-/// blue when `colour`, depth to `depth` when there is one. The streams it
-/// submitted.
+/// blue when `colour`, depth to `depth` when there is one. `ds` is the
+/// depth/stencil object's image ([`depth_image`], twice the size for 4x).
+/// The streams it submitted.
 #[cfg(feature = "test-knobs")]
-fn clear_draw(target: &OsalGpuMem, samples: u8, colour: bool, depth: Option<f32>) -> Vec<Vec<u32>> {
+fn clear_draw(target: &OsalGpuMem, ds: &OsalGpuMem, samples: u8, colour: bool, depth: Option<f32>) -> Vec<Vec<u32>> {
     let mut d = GlesDraw::ZERO;
     d.target_gpu = target.gpu;
     (d.target_w, d.target_h) = (64, 64);
@@ -603,6 +604,7 @@ fn clear_draw(target: &OsalGpuMem, samples: u8, colour: bool, depth: Option<f32>
     d.samples = samples;
     d.depth_id = 0x8000_0000 | (target.gpu >> 12) as u32;
     d.stencil_id = d.depth_id;
+    (d.depth_owned_gpu, d.depth_owned_pitch) = (ds.gpu, if samples > 1 { 2 * DS_STRIDE } else { DS_STRIDE });
     (d.ds_w, d.ds_h) = (64, 64);
     d.viewport = [0, 0, 64, 64];
     d.depth_range = [0.0, 1.0];
@@ -628,6 +630,16 @@ fn colour_target() -> OsalGpuMem {
     target
 }
 
+/// A depth/stencil image [`clear_draw`] takes as the target's own: `k` times
+/// 64 pixels a side.
+#[cfg(feature = "test-knobs")]
+fn depth_image(k: usize) -> OsalGpuMem {
+    let mut image = OsalGpuMem::ZERO;
+    // SAFETY: a descriptor on this stack frame.
+    assert_eq!(unsafe { p_gpu_alloc(0x4000_0000, 64 * k * 64 * k * 4, 0, &mut image) }, 0);
+    image
+}
+
 /// The values `kicks` write to `reg`, in order.
 #[cfg(feature = "test-knobs")]
 fn values_of(kicks: &[Vec<u32>], reg: u32) -> Vec<u32> {
@@ -644,7 +656,8 @@ fn a_multisampled_clear_keeps_the_quad() {
     with_backend(|| {
         gc_debug_set_msaa(1);
         let target = colour_target();
-        let kicks = clear_draw(&target, 4, true, Some(0.5));
+        let (ds4, ds1) = (depth_image(2), depth_image(1));
+        let kicks = clear_draw(&target, &ds4, 4, true, Some(0.5));
         assert_eq!(draws(&kicks), 1, "the clear quad");
         /* the one RS kick is the scratch surface's resolve into the target:
          * a copy, not a fill */
@@ -656,15 +669,15 @@ fn a_multisampled_clear_keeps_the_quad() {
         assert_ne!(scratch[0], target.gpu as u32);
 
         /* single-sampled, the same clear is two fills: the colour target,
-         * then its depth surface. The 0.5 the 4x surface held is not written
-         * into the new surface first: this clear covers it */
-        let kicks = clear_draw(&target, 0, true, Some(1.0));
+         * then its depth image, which is one of its own (an image holds one
+         * sample count) */
+        let kicks = clear_draw(&target, &ds1, 0, true, Some(1.0));
         assert_eq!(draws(&kicks), 0);
         assert_eq!(kicks_of(&kicks, GC_RS_KICKER), 2);
         let (words, dests) = rs_clear_words(&kicks, 6 + 32 + 2 + 32 + 4);
         assert_eq!(dests.len(), 2);
         assert_eq!(dests[0], target.gpu as u32);
-        assert!(![target.gpu as u32, scratch[0]].contains(&dests[1]), "a depth surface of its own");
+        assert_eq!(dests[1], ds1.gpu as u32, "the single-sampled depth image");
         let mut want = flush();
         want.extend(stall_ra_pe());
         want.extend(fill(dests[0], 64 * 4, 64, 64, 0xffff, [0xff00_00ff; 4]));
@@ -678,15 +691,19 @@ fn a_multisampled_clear_keeps_the_quad() {
 
 /// A single-sampled draw that does not clear the depth itself still finds
 /// the value the 4x surface was cleared to: one depth fill of it, before the
-/// draw's own colour fill.
+/// draw's own colour fill. This is the depth table's following between its
+/// surfaces of two scales (`ds_cache`): the draws name no depth image of
+/// their own, and the case goes with the table.
 #[cfg(feature = "test-knobs")]
 #[test]
 fn a_multisampled_depth_clear_follows_into_the_single_sampled_surface() {
     with_backend(|| {
         gc_debug_set_msaa(1);
         let target = colour_target();
-        clear_draw(&target, 4, true, Some(0.5));
-        let kicks = clear_draw(&target, 0, true, None);
+        /* no image: the depth table's surfaces */
+        let none = OsalGpuMem::ZERO;
+        clear_draw(&target, &none, 4, true, Some(0.5));
+        let kicks = clear_draw(&target, &none, 0, true, None);
         assert_eq!(draws(&kicks), 0);
         assert_eq!(kicks_of(&kicks, GC_RS_KICKER), 2);
         let dests = values_of(&kicks, rs_pipe_dest_addr(0));

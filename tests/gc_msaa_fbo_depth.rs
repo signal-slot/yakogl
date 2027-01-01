@@ -20,7 +20,7 @@
 //! - PE_DEPTH_CONFIG of that 4x draw carries SUPER_TILED and its depth
 //!   surface is the renderbuffer's own storage, the owned SUPER_TILED D24S8
 //!   level of its samples (twice the width and height; plan #583 item
-//!   owned-ms-depth), with no surface of `ds_cache`'s;
+//!   owned-ms-depth), named by every write of the depth address;
 //! - the depth and stencil read (a resolve blit) returns the word at the
 //!   super-tiled place of grid position (2x, 2y), a pixel's first sample.
 //!
@@ -59,7 +59,6 @@ use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::backend::{gc_draw, yakogl_backend_vivante};
-use yakogl::vivante::ds_cache::{self, DsKey};
 use yakogl::vivante::early_z::RA_EARLY_DEPTH_LATE_DEPTH_MSAA;
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::layout::{self, Layout};
@@ -218,14 +217,13 @@ fn on_gc7000(case: impl FnOnce()) {
 
 /* ---- the recorder: the depth/stencil identity of each draw ------------------ */
 
-/// `GlesDraw`'s depth and stencil identity and sample count of each draw.
-static DRAWS: Mutex<Vec<(DsKey, u8)>> = Mutex::new(Vec::new());
+/// `GlesDraw`'s depth object (`depth_id`) and sample count of each draw.
+static DRAWS: Mutex<Vec<(u32, u8)>> = Mutex::new(Vec::new());
 
 unsafe extern "C" fn rec_draw(d: *const GlesDraw) -> i32 {
     // SAFETY: the GL core passes a live draw.
     let g = unsafe { &*d };
-    let key = ds_cache::key_of(g, 2);
-    DRAWS.lock().unwrap().push((key, g.samples));
+    DRAWS.lock().unwrap().push((g.depth_id, g.samples));
     // SAFETY: as above.
     unsafe { gc_draw(d) }
 }
@@ -250,8 +248,6 @@ fn table() -> &'static YakoglBackend {
 
 const CLEAR_D: f32 = 0.375;
 const CLEAR_S: u8 = 0x2a;
-const SENTINEL_F: f32 = -7.5;
-const SENTINEL_S: u8 = 0xa5;
 
 fn err() -> GLenum {
     // SAFETY: a plain GL call.
@@ -321,16 +317,9 @@ fn framebuffer(samples: GLsizei, w: u32, h: u32) -> Fbo {
     Fbo { fb, ds: rbs[1] }
 }
 
-/// The id the back end keeps renderbuffer `rb`'s depth and stencil under.
-fn ds_id(rb: GLuint) -> u32 {
-    let c = context::current().expect("a current context");
-    let slot = names::slot_of(c, Kind::Renderbuffer, rb).expect("a renderbuffer name");
-    context::ds_object_id(c.renderbuffer_object(slot).expect("a renderbuffer").serial, false)
-}
-
 /// Draw a whole-target quad with the depth and stencil tests on (both
-/// written) and return the draw's depth/stencil key and sample count.
-fn draw_with_ds(w: u32, h: u32) -> (DsKey, u8) {
+/// written) and return the draw's depth object and sample count.
+fn draw_with_ds(w: u32, h: u32) -> (u32, u8) {
     let quad = [-1.0f32, -1.0, 0.5, 1.0, 1.0, -1.0, 0.5, 1.0, -1.0, 1.0, 0.5, 1.0, 1.0, 1.0, 0.5, 1.0];
     colour_program();
     DRAWS.lock().unwrap().clear();
@@ -363,23 +352,6 @@ fn clear_ds() {
         glFinish();
     }
     assert_eq!(err(), GL_NO_ERROR);
-}
-
-/// The depth plane of `rb` through the table, `w` x `h` at pitch `pitch`.
-fn read_depth(rb: GLuint, w: u32, h: u32, pitch: u32) -> (i32, Vec<f32>) {
-    let mut v = vec![SENTINEL_F; (h * pitch) as usize];
-    let f = yakogl_backend_vivante.depth_resolve.expect("depth_resolve");
-    // SAFETY: `h` rows of `pitch` floats.
-    let r = unsafe { f(ds_id(rb), v.as_mut_ptr(), w, h, pitch) };
-    (r, v)
-}
-
-fn read_stencil(rb: GLuint, w: u32, h: u32, pitch: u32) -> (i32, Vec<u8>) {
-    let mut v = vec![SENTINEL_S; (h * pitch) as usize];
-    let f = yakogl_backend_vivante.stencil_resolve.expect("stencil_resolve");
-    // SAFETY: `h` rows of `pitch` bytes.
-    let r = unsafe { f(ds_id(rb), v.as_mut_ptr(), w, h, pitch) };
-    (r, v)
 }
 
 /* ---- the stream reading ------------------------------------------------------ */
@@ -581,7 +553,7 @@ fn late_depth_msaa_is_only_for_4x_draws_with_a_stage() {
 /// The 4x depth surface is super-tiled for the GPU (PE_DEPTH_CONFIG) and for
 /// the CPU (the owned layout of the renderbuffer's samples): it is never
 /// row-linear on this core. The PE is given the renderbuffer's own storage
-/// at that layout's pitch, and `ds_cache` holds no surface of the draw's.
+/// at that layout's pitch, in every draw of the stream.
 #[test]
 fn a_4x_depth_surface_is_super_tiled_for_the_gpu_and_the_cpu() {
     on_gc7000(|| {
@@ -589,14 +561,14 @@ fn a_4x_depth_surface_is_super_tiled_for_the_gpu_and_the_cpu() {
         clear_ds();
         let d = quad(W, H, true, true);
         assert!(d.iter().all(|w| w.pe & GC_PE_DEPTH_SUPER_TILED != 0), "{d:x?}");
-        let (key, samples) = DRAWS.lock().unwrap().last().copied().expect("a draw");
+        let (_, samples) = DRAWS.lock().unwrap().last().copied().expect("a draw");
         assert_eq!(samples, 4);
         let (l, m, _) = owned_storage(f.ds, 2 * W, 2 * H);
         assert!(l.is_super_tiled());
-        assert!(d.iter().all(|w| u64::from(w.addr) == m.gpu && w.stride == l.level[0].pitch), "{d:x?}");
-        for scale in [1, 2] {
-            assert!(ds_cache::memory_of(DsKey { scale, ..key }).is_none(), "no scale-{scale} ds_cache surface");
-        }
+        assert!(
+            !d.is_empty() && d.iter().all(|w| u64::from(w.addr) == m.gpu && w.stride == l.level[0].pitch),
+            "{d:x?}"
+        );
     });
 }
 
@@ -605,7 +577,7 @@ fn a_4x_depth_surface_is_super_tiled_for_the_gpu_and_the_cpu() {
 /// of the storage is seeded with its own grid position, so a row-linear or a
 /// 4x4-tiled reading returns other positions. The read is the resolve blit
 /// into a single-sampled renderbuffer, whose words are read at their own
-/// super-tiled places; the back end's table keeps no plane of either.
+/// super-tiled places.
 #[test]
 fn the_plane_reads_take_sample_0_at_its_super_tiled_place() {
     on_gc7000(|| {
@@ -624,8 +596,6 @@ fn the_plane_reads_take_sample_0_at_its_super_tiled_place() {
                 st[at..at + 4].copy_from_slice(&word(r, c).to_le_bytes());
             }
         }
-        assert_eq!(read_depth(f.ds, W, H, W).0, 1, "depth_resolve keeps nothing of an owned renderbuffer");
-        assert_eq!(read_stencil(f.ds, W, H, W).0, 1, "stencil_resolve keeps nothing of an owned renderbuffer");
         let dst = framebuffer(0, W, H);
         // SAFETY: plain GL calls on names this test made.
         unsafe {

@@ -43,8 +43,9 @@ use std::collections::BTreeMap;
 use std::ffi::CString;
 use std::sync::Mutex;
 use yakogl::backend::{
-    GlesDraw, GlesTextureBind, GLES_SWIZZLE_ONE, GLES_TEXFMT_ETC2_RGB, GLES_TEXFMT_R32F, GLES_TEXFMT_RGB565,
-    GLES_TEXFMT_RGBA32F, GLES_TEXFMT_RGBA8, GLES_TEXTYPE_3D, GLES_TEXTYPE_CUBE, GLES_WRAP_CLAMP_TO_EDGE,
+    read_texels, GlesDraw, GlesTextureBind, TexelAspect, TexelRect, GLES_SWIZZLE_ONE, GLES_TEXBIND_OWNED_DEPTH,
+    GLES_TEXFMT_D24S8, GLES_TEXFMT_ETC2_RGB, GLES_TEXFMT_R32F, GLES_TEXFMT_RGB565, GLES_TEXFMT_RGBA32F,
+    GLES_TEXFMT_RGBA8, GLES_TEXTYPE_3D, GLES_TEXTYPE_CUBE, GLES_WRAP_CLAMP_TO_EDGE,
 };
 use yakogl::gl::buffer::{glBindBuffer, glBufferData, glGenBuffers};
 use yakogl::gl::consts::*;
@@ -68,10 +69,11 @@ use yakogl::gl::types::*;
 use yakogl::gl::vertex::{glDisableVertexAttribArray, glEnableVertexAttribArray, glVertexAttribPointer};
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::shaderc::{ShcShader, ShcUniform, SHC_UNIFORM_NO_BLOCK};
-use yakogl::vivante::backend::{gc_depth_resolve, gc_init, gc_shutdown, yakogl_backend_vivante};
+use yakogl::vivante::backend::{gc_init, gc_kick_id, gc_shutdown, yakogl_backend_vivante};
 use yakogl::vivante::cmd::GcCmd;
 use yakogl::vivante::dedup::{self, Group, GROUPS};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
+use yakogl::vivante::owned;
 use yakogl::vivante::regs::*;
 use yakogl::vivante::state::{GcDraw, GcFrame};
 use yakogl::vivante::texture::emit_textures;
@@ -940,21 +942,44 @@ fn each_invalidating_path_writes_every_group_again() {
             assert_eq!(group_writes(s), every_group(1), "stream {k}: every group");
         }
     });
-    /* the depth resolve, inside one stream */
+    /* a CPU read of an owned depth image the frame being recorded writes
+     * (`read_texels`; the binding names that kick): the read waits for the
+     * kick, which ends the stream, so the draw after it is the first of a
+     * new one */
     with_backend(|| {
         flat_setup();
         draw();
-        let mut texel = 0.0f32;
-        // SAFETY: one float at `texel`; an object with no depth surface.
-        let _ = unsafe { gc_depth_resolve(0x4000_1234, &mut texel, 1, 1, 1) };
+        let layout = owned::depth_layout(owned::Kind::Tex2D, 64, 64, 1, 1).expect("a depth layout");
+        let mut storage = vec![0u32; layout.bytes as usize / 4];
+        let image = GlesTextureBind {
+            format: GLES_TEXFMT_D24S8,
+            owned: GLES_TEXBIND_OWNED_DEPTH,
+            base_gpu: 0x7f00_0000,
+            cpu: storage.as_mut_ptr().cast(),
+            bytes: layout.bytes,
+            width: 64,
+            height: 64,
+            stride_texels: 64,
+            mip_levels: 1,
+            layers: 1,
+            target_kick: gc_kick_id(),
+            ..GlesTextureBind::ZERO
+        };
+        let r = TexelRect { level: 0, layer: 0, x: 0, y: 0, w: 64, h: 64, aspect: TexelAspect::Depth };
+        let mut texels = vec![-1.0f32; 64 * 64];
+        // SAFETY: 64 rows of 64 floats; the binding's storage is `storage`.
+        unsafe { read_texels(&image, &r, texels.as_mut_ptr().cast(), 64 * 4) };
+        assert!(texels.iter().all(|z| *z == 0.0), "the image's words were read");
         dedup::reset_counts();
         draw();
-        assert_eq!(dedup::counts(), (GROUPS as u32, 0), "after the depth resolve: every group written");
+        assert_eq!(dedup::counts(), (GROUPS as u32, 0), "after the depth read: every group written");
         // SAFETY: a plain GL call.
         unsafe { glFinish() };
         let kicks = take_kicks();
-        assert_eq!(kicks.len(), 1, "one stream");
-        assert_eq!(group_writes(&kicks[0]), every_group(2), "every group at both draws");
+        assert_eq!(kicks.len(), 2, "two streams: the read ended the first");
+        for (k, s) in kicks.iter().enumerate() {
+            assert_eq!(group_writes(s), every_group(1), "stream {k}: every group");
+        }
     });
     /* the skip switched off and back on, inside one stream */
     with_backend(|| {

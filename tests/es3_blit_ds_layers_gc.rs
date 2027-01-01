@@ -66,7 +66,7 @@ use yakogl::gl::state::*;
 use yakogl::gl::texture::{glBindTexture, glDeleteTextures, glGenTextures, glTexImage2D, glTexImage3D};
 use yakogl::gl::types::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
-use yakogl::vivante::backend::{gc_depth_resolve, yakogl_backend_vivante};
+use yakogl::vivante::backend::yakogl_backend_vivante;
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::owned;
 
@@ -282,13 +282,6 @@ fn tex_fbo(w: i32, h: i32, depth: f32) -> (GLuint, GLuint) {
     (fb, tex)
 }
 
-/// A `w` x `h` RGBA8 renderbuffer in a new framebuffer, cleared to red.
-fn ds_id(rb: GLuint) -> u32 {
-    let c = context::current().expect("a current context");
-    let slot = names::slot_of(c, Kind::Renderbuffer, rb).expect("a renderbuffer name");
-    context::ds_object_id(c.renderbuffer_object(slot).expect("a renderbuffer").serial, false)
-}
-
 fn bind(read: GLuint, draw: GLuint) {
     // SAFETY: plain GL calls.
     unsafe {
@@ -311,15 +304,6 @@ fn release(fbs: &[GLuint], texs: &[GLuint], rbs: &[GLuint]) {
         glDeleteTextures(texs.len() as i32, texs.as_ptr());
         glDeleteRenderbuffers(rbs.len() as i32, rbs.as_ptr());
     }
-}
-
-/// Depth plane `id` (`w` x `h`, memory order) through the table's
-/// `depth_resolve`; None when the back end holds nothing under that id.
-fn try_depth(id: u32, w: i32, h: i32) -> Option<Vec<f32>> {
-    let mut v = vec![-1.0f32; (w * h) as usize];
-    // SAFETY: `h` rows of `w` floats.
-    let r = unsafe { gc_depth_resolve(id, v.as_mut_ptr(), w as u32, h as u32, w as u32) };
-    (r == 0).then_some(v)
 }
 
 /// The owned storage of depth or stencil renderbuffer `rb`:
@@ -367,7 +351,6 @@ fn clear_owned_rb(rb: GLuint, w: i32, h: i32, clear: (f32, i32)) {
 
 /// The depth of renderbuffer `rb`: of its owned storage.
 fn rb_depth(rb: GLuint, w: i32, h: i32) -> Vec<f32> {
-    assert!(try_depth(ds_id(rb), w, h).is_none(), "the back end keeps no plane of an owned renderbuffer");
     let mut v = vec![-1.0f32; (w * h) as usize];
     // SAFETY: `h` rows of `w` floats; the rectangle is the level.
     unsafe { read_texels(&owned_rb(rb), &whole(w, h, TexelAspect::Depth), v.as_mut_ptr() as *mut u8, w as u32 * 4) };

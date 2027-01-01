@@ -20,8 +20,7 @@
 //!   D16, `resolve_target`) and, where the formats match, into the window
 //!   moves the planes of the mask and keeps the other;
 //! - deleted with its kick in flight or still being recorded, the storage
-//!   stays memory until that kick is done;
-//! - `ds_cache` never makes a surface.
+//!   stays memory until that kick is done.
 //!
 //! The stand-in GPU executes nothing: the tests put the words in the storage
 //! themselves, and what the pixel engine writes there is the X2 run's to
@@ -58,7 +57,6 @@ use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::backend::gc_refused_draws;
-use yakogl::vivante::ds_cache;
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::owned::{self, Kind};
 use yakogl::vivante::regs::*;
@@ -383,17 +381,13 @@ fn layout() -> owned::Layout {
     owned::depth_layout(Kind::Tex2D, W, H, 1, 1).expect("an owned depth layout")
 }
 
-/// [`on_gc7000`] with a W x H context, and `ds_cache` empty after it: its
-/// report says whether it ever made a surface.
+/// [`on_gc7000`] with a W x H context.
 fn case(f: impl FnOnce()) {
     on_gc7000(|| {
         // SAFETY: a plain call; the back end is up.
         assert!(!unsafe { context::gl_context_create(W, H) }.is_null(), "a context");
         f();
         assert_eq!(err(), GL_NO_ERROR);
-        let mut line = String::new();
-        ds_cache::report(&mut line).unwrap();
-        assert!(line.starts_with("ds surfaces: none allocated"), "{line}");
     });
 }
 

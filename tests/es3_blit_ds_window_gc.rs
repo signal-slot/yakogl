@@ -67,7 +67,7 @@ use yakogl::gl::state::*;
 use yakogl::gl::texture::{glBindTexture, glDeleteTextures, glGenTextures, glTexImage2D, glTexSubImage2D};
 use yakogl::gl::types::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
-use yakogl::vivante::backend::{gc_depth_resolve, yakogl_backend_vivante};
+use yakogl::vivante::backend::yakogl_backend_vivante;
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::owned;
 
@@ -249,14 +249,6 @@ fn window_y_up(up: bool) {
     c.default_y_up = up;
 }
 
-/// The id the back end keeps the window's depth and stencil under (the
-/// formula of gl/draw.rs).
-fn window_id() -> u32 {
-    let c = context::current().expect("a current context");
-    assert!(c.default_surface_valid, "the context has a window");
-    0x8000_0000 | (c.default_surface.gpu >> 12) as u32
-}
-
 /// The memory row of the window's GL row `g` (the mirror is an involution).
 fn mem_row(g: u32, y_up: bool) -> u32 {
     if y_up {
@@ -290,9 +282,8 @@ fn window_bind() -> GlesTextureBind {
     }
 }
 
-/// The window's depth, memory order. The back end keeps no plane of it.
+/// The window's depth, memory order: of its owned storage.
 fn win_depth() -> Vec<f32> {
-    assert!(try_depth(window_id(), WIN, WIN).is_none(), "the back end keeps no plane of the window");
     let mut v = vec![-1.0f32; (WIN * WIN) as usize];
     let r = whole(WIN, WIN, TexelAspect::Depth);
     // SAFETY: `WIN` rows of `WIN` floats; the rectangle is the level.
@@ -427,12 +418,6 @@ fn colour_fbo(w: i32, h: i32) -> (GLuint, GLuint) {
     (fb, rb)
 }
 
-fn ds_id(rb: GLuint) -> u32 {
-    let c = context::current().expect("a current context");
-    let slot = names::slot_of(c, Kind::Renderbuffer, rb).expect("a renderbuffer name");
-    context::ds_object_id(c.renderbuffer_object(slot).expect("a renderbuffer").serial, false)
-}
-
 fn bind(read: GLuint, draw: GLuint) {
     // SAFETY: plain GL calls.
     unsafe {
@@ -467,15 +452,6 @@ fn release(fbs: &[GLuint], texs: &[GLuint], rbs: &[GLuint]) {
         glDeleteTextures(texs.len() as i32, texs.as_ptr());
         glDeleteRenderbuffers(rbs.len() as i32, rbs.as_ptr());
     }
-}
-
-/// Depth plane `id` (`w` x `h`) through the table's `depth_resolve`; None
-/// when the back end holds nothing under that id.
-fn try_depth(id: u32, w: i32, h: i32) -> Option<Vec<f32>> {
-    let mut v = vec![-1.0f32; (w * h) as usize];
-    // SAFETY: `h` rows of `w` floats.
-    let r = unsafe { gc_depth_resolve(id, v.as_mut_ptr(), w as u32, h as u32, w as u32) };
-    (r == 0).then_some(v)
 }
 
 /// The owned storage of depth or stencil renderbuffer `rb`:
@@ -527,7 +503,6 @@ fn fill(b: &GlesTextureBind, w: i32, h: i32, clear: (f32, i32)) {
 
 /// The depth of renderbuffer `rb`: of its owned storage.
 fn rb_depth(rb: GLuint, w: i32, h: i32) -> Vec<f32> {
-    assert!(try_depth(ds_id(rb), w, h).is_none(), "the back end keeps no plane of an owned renderbuffer");
     let mut v = vec![-1.0f32; (w * h) as usize];
     // SAFETY: `h` rows of `w` floats; the rectangle is the level.
     unsafe { read_texels(&owned_rb(rb), &whole(w, h, TexelAspect::Depth), v.as_mut_ptr() as *mut u8, w as u32 * 4) };

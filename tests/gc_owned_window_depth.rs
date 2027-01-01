@@ -23,7 +23,7 @@
 //! - glBlitFramebuffer of depth and of stencil from the window into a
 //!   depth-stencil texture and back: whole, scaled, flipped, in part, for a
 //!   window stored top row first and bottom row first and for a pbuffer;
-//! - none of it makes a `ds_cache` surface.
+//! - no draw names another depth surface than that storage.
 //!
 //! The stand-in GPU executes nothing: the tests put the words in the storage
 //! themselves, where the pixel engine keeps them: the storage is sized as a
@@ -57,7 +57,6 @@ use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::backend::gc_refused_draws;
-use yakogl::vivante::ds_cache::{self, DsKey};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::owned::{self, Kind};
 use yakogl::vivante::regs::*;
@@ -407,13 +406,6 @@ fn colour() -> u64 {
     context::current().expect("a current context").default_surface.gpu
 }
 
-/// Does `ds_cache` hold a surface for the current window (the id of
-/// gl/draw.rs)?
-fn cached() -> bool {
-    let id = 0x8000_0000 | (colour() >> 12) as u32;
-    ds_cache::memory_of(DsKey { depth_id: id, depth_gen: 0, stencil_id: id, stencil_gen: 0, scale: 1 }).is_some()
-}
-
 impl Surface {
     fn storage(&self) -> u64 {
         self.depth.expect("the surface holds its depth")
@@ -567,7 +559,6 @@ fn frame(s: &Surface, prog: GLuint, what: &str) {
     let tiled = GC_PE_COLOR_FORMAT_SUPER_TILED | GC_PE_COLOR_FORMAT_SUPER_TILED_NEW;
     assert_eq!(format & tiled, 0, "{what}: the colour stays linear");
     assert!(all(&w, GC_RS_KICKER).is_empty(), "{what}: no resolve-engine job");
-    assert!(!cached(), "{what}: ds_cache holds no surface of it");
 }
 
 /// The addresses of the current colour buffer.
@@ -800,7 +791,6 @@ fn blits_between_the_window_and_a_depth_texture_move_the_values() {
                     assert_words(&texture_words(gpu), &pt, &format!("{what}: the texture is only read"));
                 }
             }
-            assert!(!cached(), "{what:?}: ds_cache holds no surface of the window");
         });
     }
 }

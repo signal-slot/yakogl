@@ -30,8 +30,7 @@
 //! - no copy before or after the draw: the streams start no resolve-engine
 //!   job, the owned storage holds the same bytes after the draw as before
 //!   (the stand-in GPU executes nothing, so a CPU seed or copy back would be
-//!   the only writer), the back end keeps no plane of the texture
-//!   (`gc_depth_resolve` answers 1), and a later 1x1 glTexSubImage (which
+//!   the only writer), and a later 1x1 glTexSubImage (which
 //!   settles the texture's rendered depth first) changes one texel's word
 //!   and nothing else;
 //! - for the 2D texture, a glClear of the depth buffer writes only that
@@ -64,7 +63,7 @@ use yakogl::gl::texture::*;
 use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
-use yakogl::vivante::backend::{gc_depth_resolve, gc_refused_draws};
+use yakogl::vivante::backend::gc_refused_draws;
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::owned::{self, Kind};
 use yakogl::vivante::regs::*;
@@ -487,15 +486,6 @@ fn draw(a: Attach) -> (GLenum, Vec<(u32, u32)>) {
     }
 }
 
-/// Does the back end keep a depth plane of its own for GL object `id`?
-fn backend_plane(id: u32, (w, h): (u32, u32)) -> bool {
-    let mut v = vec![0f32; (w * h) as usize];
-    // SAFETY: `h` rows of `w` floats.
-    let rc = unsafe { gc_depth_resolve(id, v.as_mut_ptr(), w, h, w) };
-    assert!(rc == 0 || rc == 1, "gc_depth_resolve: {rc}");
-    rc == 0
-}
-
 /// An owned depth texture's image is the PE's depth surface: the depth
 /// address is the image's place in the owned allocation, super-tiled at the
 /// level's pitch, with no copy before or after the draw.
@@ -506,7 +496,7 @@ fn an_owned_depth_image_is_the_depth_attachment_in_place() {
             let what = format!("{a:?}");
             let (tex, status) = attach(a);
             assert_eq!(status, GL_FRAMEBUFFER_COMPLETE, "{what}: status 0x{status:x}");
-            let (base, bytes, id) = storage_of(tex);
+            let (base, bytes, _) = storage_of(tex);
             let l = layout(a);
             assert!(l.is_super_tiled(), "{what}: the depth layout is SUPER_TILED");
             assert!(bytes >= l.bytes as usize, "{what}: storage of the owned layout's size");
@@ -545,7 +535,6 @@ fn an_owned_depth_image_is_the_depth_attachment_in_place() {
                 assert!(all(&w, r).is_empty(), "{what}: no resolve-engine destination");
             }
             assert!(read_gpu(base, bytes) == before, "{what}: the owned storage is not written by the CPU");
-            assert!(!backend_plane(id, (lw, lh)), "{what}: the back end keeps no plane of the texture");
 
             /* the CPU write settles the rendered depth first: nothing is
              * resolved over the texels, one texel's word changes */
@@ -565,17 +554,18 @@ fn an_owned_depth_image_is_the_depth_attachment_in_place() {
 
 /// A depth clear of an owned 2D level writes the level's image in place:
 /// the clear quad's depth address or the resolve engine's fill, nothing
-/// else, and the back end keeps no plane of it.
+/// else, and the CPU writes none of the owned storage for it.
 #[test]
 fn a_depth_clear_of_an_owned_level_writes_it_in_place() {
     let a = Attach::Level2D;
     on_gc7000(|| {
         let (tex, status) = attach(a);
         assert_eq!(status, GL_FRAMEBUFFER_COMPLETE, "status 0x{status:x}");
-        let (base, _, id) = storage_of(tex);
+        let (base, bytes, _) = storage_of(tex);
         let (_, _, _, _, _, level, layer) = a.shape();
         let place = base + layout(a).layer_offset(level, layer) as u64;
         let (w, h) = a.size();
+        let before = read_gpu(base, bytes);
         let refused0 = (gc_refused_draws(), yakogl::backend::draws_refused());
         let kicks0 = kicks();
         // SAFETY: plain GL calls.
@@ -602,6 +592,6 @@ fn a_depth_clear_of_an_owned_level_writes_it_in_place() {
             .flat_map(|&r| all(&c, r))
             .collect();
         assert!(src.iter().all(|&v| u64::from(v) != place), "nothing is copied out of it: {src:x?}");
-        assert!(!backend_plane(id, (w, h)), "the back end keeps no plane of the texture");
+        assert!(read_gpu(base, bytes) == before, "the owned storage is not written by the CPU");
     });
 }
