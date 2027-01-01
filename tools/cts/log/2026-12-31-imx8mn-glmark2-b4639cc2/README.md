@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
-# i.MX 8M Nano EVK: glmark2-es2, 800x600, 33 scenes, at b4639cc2: the GPU hangs once a run, in `[loop] fragment-loop=false`
+# i.MX 8M Nano EVK: glmark2-es2, 800x600, 33 scenes, at b4639cc2: the GPU hung once in each of two boots, in `[loop] fragment-loop=false`
 
 Plan #598 item glmark2-onecommit-session, issue #7 (ROADMAP stage 5). Measured
 on the NXP i.MX 8M Nano EVK (8MNANOD4-EVK, i.MX8MN, Vivante GC7000UL rev
@@ -12,7 +12,9 @@ by the image's count, and there was no GL error. But the GPU stopped once,
 in `[loop] fragment-loop=false:fragment-steps=5:vertex-steps=5`; the driver
 reset it and went on, and the image ends with `FAIL`. The same image was
 started a second time to see whether that repeats: it hung in the same scene
-again. The run of `2026-12-30-imx8mn-glmark2-59b844ac` had no reset.
+again. A third boot of all 33 scenes at this commit, by the frame-dump image of
+the pictures slice, did not hang there (GPU resets 0), so the hang is frequent
+but not certain. The run of `2026-12-30-imx8mn-glmark2-59b844ac` had no reset.
 
 Boot 1 (`console.txt`, the run `cases.tsv` is read from):
 
@@ -54,8 +56,10 @@ after it ran on; the result of the frame the image reads back was withheld
 (`GPU work lost`), so the scene's picture line (probe c `00000000`) is not a
 picture of a finished frame. The whole stall dumps are in the consoles.
 
-The scene ran without a hang at 59b844ac, so something between 59b844ac and
-b4639cc2 brought it. Which change did is not looked into here. The other two
+The scene ran without a hang in the one recorded run at 59b844ac, and in one of
+three boots at b4639cc2. So a change between the two commits may have brought
+it, or it was there before and did not strike in that one run; not looked into
+here. The other two
 `[loop]` scenes, with the same shader steps, do not hang.
 
 ## What ran, against what
