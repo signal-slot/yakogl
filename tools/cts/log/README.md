@@ -95,7 +95,10 @@ line:
   `ms` (glmark2: milliseconds a frame).
 - `variant` (optional): a word for a run that is not the default build (a
   knob on, a prediction commit on top of main). The views show a variant
-  apart, never mixed into the default state. `snir` marks the Mali shader NIR
+  apart, never mixed into the default state. A rerun of the default build at
+  a later commit is not a variant: the newest result is the default state,
+  and a campaign of one commit is read with `--commit` ("Reading the
+  results"). `snir` marks the Mali shader NIR
   path from when it was opt-in; it is now the default build, which writes no
   variant, so `state` stops showing `snir` as current once the default record
   covers it ("Reading the results").
@@ -172,6 +175,14 @@ the case is `gl_test.<N>`); then `slices.py check`. The slice is
   old-walks build or from a slice that does not say, and when the `snir`
   slices do not list every case. No state mixes cases of the two. `--variant
   snir` prints the `snir` state either way, and `families` is not affected.
+- `--commit SHA[,SHA...]` (`state` and `families`; lower-case hex prefixes of
+  8 to 40 digits) reads only the slices whose `commit=` starts with one of
+  them, so a campaign is read at its own commit while the default view keeps
+  taking the newest result. The order, `replaces=` (a slice it names outside
+  these is no error), the variant groups and the `listed=notpass` rules then
+  hold on those slices alone. A prefix that matches no slice with cases of the
+  board, set and variant asked for exits 1 instead of printing an empty
+  result.
 - `python3 -I tools/cts/slices.py families --board B --set S --rules
   tools/cts/<board>-<set>-families[.txt] [--cases | --tsv]`: the not-pass
   cases of the current state grouped by cause family; `--tsv` prints the
