@@ -200,8 +200,8 @@ framebuffer objects can have four samples. Unset, it is 1 for the X2's GLES3 ima
 `DEQP_MODULE=gles3`, which `--gles3` sets) and off for every other board and module, so the command above, without
 `IMX8MP_BOARD=x2`, builds without it. `MSAA_FBO=1` or `MSAA_FBO=0` overrides the default: build the X2 image
 without the feature with `MSAA_FBO=0`. The script of a commit older than `1f65d274a` has no such default, so an X2
-build from one needs `MSAA_FBO=1` given explicitly (a commit older than `d9f15d304`, `9bc82915` for one, does not
-read the variable at all). A slice from an image that is not the default build carries `variant=` in its
+build from one needs `MSAA_FBO=1` given explicitly (a commit older than `d9f15d304` does not read
+the variable at all). A slice from an image that is not the default build carries `variant=` in its
 `slice.txt` (`tools/cts/log/README.md`).
 
 **Footprint.** The gles2 table image was 221,282,304 bytes in the 256 MiB `a53_ddr_section`
@@ -1228,7 +1228,7 @@ date); the rest of this campaign runs on the Armadillo-X2**, which has the same 
 runs are `tools/board.sh x2` crash-route kexec runs (`boot=kexec-dev`), which `board.sh` labels `DEV` and
 "(kexec-dev: a development run, never a row)"; **for this campaign they are rows**, and every record of them
 says it was measured on the Armadillo-X2. Everything else stays: the campaign commit `9bc82915` ("Why the 9bc82915
-campaign was finished and not restarted"), the table `tools/cts/imx8mp-gles3-tree.txt` as that commit has it (the wrapper takes it from the image's `es3-9bc82915`), the slice names
+campaign was finished and not restarted"), the table `tools/cts/imx8mp-gles3-tree.txt` as that commit has it (the wrapper takes it from the image's `es3-<hash8>` directory name), the slice names
 `<date>-x2-gles3-<sha8>-rowsAA-BB` (the day a session ran goes into `--run-date`), the stop rule, and steps 11-16 of "Running a GLES3 slice session". A tree may mix
 Verdin and X2 slices at one commit (`imx8mp-gles3-merge.py --check` and `imx8mp-gles3-acceptance.sh` accept a
 campaign recorded on both boards and name each slice's board); one slice is one board's session
@@ -1342,10 +1342,10 @@ resource's environment; never write their values):
    REC=records/x2/$(date -u +%Y%m%d-%H%M)-es3-$HEAD8-rows$AA-$BB-$S8
    TREE_ROWS=$ROWS TREE_IMAGE=$IMG tools/cts/imx8mp-gles3-board.sh --dry-run --board x2 tree "$REC"
    ```
-   For an image of an older commit (`9bc82915`, say) the wrapper prints `imx8mp-gles3-board: table:
+   For an image of an older commit the wrapper prints `imx8mp-gles3-board: table:
    tools/cts/imx8mp-gles3-tree.txt of commit <hash8>, <n> entries (the commit the image directory names)`,
    `imx8mp-gles3-board: tools/board.sh --dry-run x2 tree <temporary copy of that table> <dir>` and `board.sh x2:
-   tree: <n> rows ...` (133 rows for `9bc82915`); each row's plan ends with
+   tree: <n> rows ...` (`<n>` is that table's entry count); each row's plan ends with
    `/tmp/yakogl-kexec/kexec_zephyr /tmp/yakogl-kexec/zephyr.bin 0x60000000 --crash`.
    Optional, read-only: `tools/board.sh x2 status`.
 6. **Run the slice** (two passes, as on the Verdin; `RUN_BOUND` is not read on `kexec-dev`, whose bound to Linux

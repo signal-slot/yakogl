@@ -849,8 +849,8 @@ RC8, plan #288's work, and four targets neither cause nor change them.
 
 **Flip: go, and landed.** The reTerminal backed V3D answering 4 draw buffers,
 and `fef857bc7` raised the V3D arm of `DRAW_TARGETS` from 3 to 4 (the ES2
-reporting stays 3). The run without the knob is the slices
-`tools/cts/log/2026-12-24-reterminal-gles3-55c2211e-mrt4flip-*/`,
+reporting stays 3). The run without the knob is the the `mrt4flip` slices
+under `tools/cts/log/`,
 measured on the reTerminal (CM4), not on the Raspberry Pi 4.
 
 Gaps: `docs/es3/mrt4-expected.tsv` has no V3D `fbo.*` rows, so the verdict
