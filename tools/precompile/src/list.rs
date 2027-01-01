@@ -300,11 +300,16 @@ pub fn spill_key(spec: &str) -> Result<u32, SpecError> {
     yakogl::target_key::shc_blend_key_mixed(&[first, target]).ok_or(SpecError::RtClass { rt: rt.to_string() })
 }
 
+/// The SPEC of the PowerVR's short frame load: the plain record of the source
+/// with the code of `powervr::fb_load::build_fb_load`.
+pub const OWN_TEXEL: &str = "own-texel";
+
 /// What an `internal` program is made from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum InternalFrom {
     /// A source under an `internal` directory, and for a fragment shader the
-    /// variant (`SPEC`'s blend key) the back end binds, 0 for the plain one.
+    /// variant (`SPEC`'s blend key) the back end binds, 0 for the plain one
+    /// and for [`OWN_TEXEL`].
     Source { path: String, blend_key: u32, spec: Option<String> },
     /// `attach:N`: the PowerVR's clear-attach program of N dwords
     /// (`powervr::assemble::build_clear_attach`).
@@ -536,6 +541,12 @@ impl List {
                                     return Err(format!("{n}: {s}: a tile-buffer spill is the PowerVR's"));
                                 }
                                 spill_key(s).map_err(|e| format!("{n}: internal {}", spec_message(s, &e)))?
+                            }
+                            Some(s) if s == OWN_TEXEL => {
+                                if gpu != Gpu::Powervr {
+                                    return Err(format!("{n}: {s}: the PowerVR's frame load"));
+                                }
+                                0
                             }
                             Some(s) => blend_key(s).map_err(|e| format!("{n}: internal {}", spec_message(s, &e)))?,
                             None => 0,
@@ -798,6 +809,7 @@ mod tests {
         refused("internal powervr x int/c.frag replace\n", "the plain replace");
         refused("internal gc7000 x attach:1\n", "the PowerVR's clear-attach program");
         refused("internal powervr x attach:5\n", "1 to 4 dwords");
+        refused("internal gc7000 x int/c.frag own-texel\n", "own-texel: the PowerVR's frame load");
         refused("internal gc7000 x vs_nop\n", "vs_nop is the PowerVR's");
         refused("internal powervr x eot:4\n", "1 to 3 surfaces");
         refused("internal powervr x\n", "takes 3 or 4 fields");

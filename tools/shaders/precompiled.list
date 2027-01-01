@@ -69,7 +69,9 @@
 #                         binds (the `blend` syntax), or on the PowerVR
 #                         `spill@RT`: the source's one `layout(location = 0)
 #                         out` moved to location 1 and compiled for the list
-#                         (RGBA32I, RT), which spills it to tile buffer 0.
+#                         (RGBA32I, RT), which spills it to tile buffer 0,
+#                         or `own-texel`: the plain program of a source that is
+#                         one texelFetch, made to fetch the pixel's own texel.
 #                         `yakogl-precompile --internal`
 #                         compiles a GPU's lines with our compiler into its
 #                         committed table, src/pvr/internal.rs or
@@ -124,10 +126,12 @@ dir internal/es    internal   # their GLSL ES twins: the `internal` lines
 # load (a frame that does not clear its target copies what is there), one per
 # render-target class; the masked clears (glColorMask lowered into the shader:
 # M, bit 0 R .. 3 A, the channels written), RGBA8 and RGBA16F; the
-# background object's clear-attach programs for 1, 2 and 3 dwords.
+# background object's clear-attach programs for 1, 2 and 3 dwords. `own-texel`:
+# the plain load with its fetch at the pixel centre's own registers, which GLSL
+# cannot name (src/shaderc/online/powervr/fb_load.rs).
 
 internal powervr quad_vs        internal/es/quad.vert
-internal powervr fbload         internal/es/fbload.frag
+internal powervr fbload         internal/es/fbload.frag own-texel
 internal powervr fbload_f16x4   internal/es/fbload.frag replace@f16x4
 internal powervr fbload_f16     internal/es/fbload.frag replace@f16
 internal powervr fbload_f32     internal/es/fbload.frag replace@f32

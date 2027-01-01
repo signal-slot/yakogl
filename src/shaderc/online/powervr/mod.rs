@@ -49,6 +49,8 @@ pub mod decode;
 #[cfg(feature = "gpu-powervr")]
 pub mod encode;
 #[cfg(feature = "gpu-powervr")]
+pub mod fb_load;
+#[cfg(feature = "gpu-powervr")]
 pub mod fragment;
 #[cfg(feature = "gpu-powervr")]
 pub mod instr;

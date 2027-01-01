@@ -14,7 +14,7 @@
 //
 // name, source, variant, row:
 //   quad_vs: internal/es/quad.vert plain R_2B0A1D63276E3EEE_VS_00000000
-//   fbload: internal/es/fbload.frag plain R_6B12792920CC8AE1_FS_00000000
+//   fbload: internal/es/fbload.frag own-texel R_6B12792920CC8AE1_FS_00000000
 //   fbload_f16x4: internal/es/fbload.frag replace@f16x4 R_6B12792920CC8AE1_FS_40088621
 //   fbload_f16: internal/es/fbload.frag replace@f16 R_6B12792920CC8AE1_FS_80088621
 //   fbload_f32: internal/es/fbload.frag replace@f32 R_6B12792920CC8AE1_FS_C0088621
@@ -85,17 +85,10 @@ use crate::util::cname;
 static R_2B0A1D63276E3EEE_VS_00000000_USC: [u32; 6] = [
     0x0806a058, 0x00048000, 0xfff33000, 0xffffffff, 0x0580a044, 0xff000000,
 ];
-static R_6B12792920CC8AE1_FS_00000000_USC: [u32; 66] = [
-    0x9c009257, 0xa0408010, 0x2c003000, 0xd255ff40, 0x80020140, 0x418180a0, 0xd300c299,
-    0x9ca0f03c, 0xcfc1871e, 0x20001180, 0x9256ff40, 0x803fd300, 0x001083c1, 0x92564130,
-    0x803fd300, 0x001083c2, 0xd2784230, 0xf03cd100, 0xc18787b0, 0x421080e0, 0x92564301,
-    0x803fd300, 0x001083c4, 0x92564130, 0x803fd300, 0x001083c5, 0xd2784230, 0xf03cd100,
-    0xc18787b0, 0x421080e0, 0x82364401, 0x6496c000, 0x00881780, 0x82364000, 0x6094c000,
-    0x00881580, 0x92574100, 0x80479c00, 0x1043a040, 0xff402c00, 0x9c009257, 0xa0408047,
-    0x2c001041, 0x8235ff42, 0x40079c00, 0xff410000, 0x00008235, 0x0002cbc1, 0x82354300,
-    0x42079c00, 0xff400000, 0x00008235, 0x0002cbc0, 0x82354400, 0x00079c00, 0xff450000,
-    0xf400a067, 0x6380885e, 0x80880880, 0x800200a6, 0x9257ff6a, 0x80209c06, 0x1046a040,
-    0xff4a2c00, 0x87808a34, 0x2000004a,
+static R_6B12792920CC8AE1_FS_00000000_USC: [u32; 16] = [
+    0xd3009256, 0x83c1803f, 0x40300010, 0xd3009256, 0x83c4803f, 0x41300010, 0xf400a067,
+    0x6080085c, 0x80880880, 0x800200a2, 0x9257ff6a, 0x80209c06, 0x1042a040, 0xff462c00,
+    0x87808a34, 0x20000046,
 ];
 static R_6B12792920CC8AE1_FS_00000000_UNIFORMS: [ShcUniform; 2] = [
     ShcUniform { name: cname("u_flip"), dword_off: 0, dwords: 2, gl_type: 0x8b50, array_len: 1, binding: 0, inner: 1 },
@@ -996,8 +989,8 @@ pub static PVR_INTERNAL_TABLE: [ShcBlob; 45] = [
         blend_key: 0x0,
         shader: ShcShader {
             usc: R_6B12792920CC8AE1_FS_00000000_USC.as_ptr(),
-            usc_dw: 66,
-            temps: 11,
+            usc_dw: 16,
+            temps: 7,
             varyings: [ShcVarying::ZERO; 16],
             num_varyings: 0,
             uses_w: 0,
@@ -2885,7 +2878,7 @@ pub static PVR_INTERNAL_TABLE: [ShcBlob; 45] = [
 
 /// `quad_vs`: internal/es/quad.vert.
 pub const PVR_INTERNAL_QUAD_VS: usize = 0;
-/// `fbload`: internal/es/fbload.frag.
+/// `fbload`: internal/es/fbload.frag, variant own-texel (blend key 0x0).
 pub const PVR_INTERNAL_FBLOAD: usize = 1;
 /// `fbload_f16x4`: internal/es/fbload.frag, variant replace@f16x4 (blend key 0x40088621).
 pub const PVR_INTERNAL_FBLOAD_F16X4: usize = 2;

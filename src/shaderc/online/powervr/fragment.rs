@@ -377,7 +377,10 @@ pub fn build_smp(image: Operand, data: u16, sampler: Operand, dest: u16, form: S
     if ms && (proj || lod != super::sel::SmpLod::Implicit || cube || layer || gather) {
         return Err(BuildError::Unsupported("a multisample load with a divisor, a level, a cube, a layer or a gather"));
     }
-    let extra: &[(&str, u32)] = if proj || lod.in_block() || offset || layer || gather || ms { &exta } else { &brief };
+    /* a fetch without a level word (`fb_load`) too: the brief form has no
+     * `nncoords`, and would read the texel coordinate as a normalised one */
+    let extended = proj || lod.in_block() || fetch || offset || layer || gather || ms;
+    let extra: &[(&str, u32)] = if extended { &exta } else { &brief };
     let r = instr_region("smp", PH_BACKEND, &[Mods::default(); 3], extra).map_err(BuildError::Form)?;
     let slot = super::pack::slot_of(PH_BACKEND)
         .ok_or(BuildError::Phases(super::pack::NotPackable::UnknownPhase { phase: PH_BACKEND }))?;
@@ -477,6 +480,19 @@ mod tests {
         assert!(it.next().is_none());
         assert!(ops_for(r, ph).any(|o| o.name == "smp"));
         *r
+    }
+
+    /// A fetch keeps `nncoords` without a level word or `sno` beside it: the
+    /// brief form, which a plain look-up takes, has no such field.
+    #[test]
+    fn a_fetch_without_a_level_word_is_in_texels() {
+        for (fetch, name) in [(true, "smp_exta"), (false, "smp_brief")] {
+            let (b, _) = bytes(form(fetch, false, false));
+            let r = smp_region(&decode_group(&b, 0).expect("decodes"));
+            assert_eq!(r.variant().name, name);
+            assert_eq!(r.get("nncoords").unwrap_or(0), u32::from(fetch));
+            assert_eq!(r.get("pplod").unwrap_or(0), 0);
+        }
     }
 
     /// The multisample form encodes as the extended `smp` with `sno`, decodes

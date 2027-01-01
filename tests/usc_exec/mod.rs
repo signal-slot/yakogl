@@ -1269,6 +1269,10 @@ fn run_binary_decoded(
                     for (k, tap) in taps.into_iter().enumerate() {
                         temp.insert(dest.index + k as u32, tap);
                     }
+                } else if let Some(px) = rgba8_texel(r.get("nncoords") == Some(1), u, v) {
+                    for (k, b) in px?.to_le_bytes().into_iter().enumerate() {
+                        temp.insert(dest.index + k as u32, (f32::from(b) / 255.0).to_bits());
+                    }
                 } else {
                     for k in 0..4 {
                         temp.insert(dest.index + k, sample_model_at(marker, u, v, offset, k));
@@ -1928,6 +1932,34 @@ pub fn array_uv(state: [u32; 4], layers: u32, c: [u32; 3]) -> (u32, u32) {
     let hi = 1.0 + -lo;
     let v = y.max(lo).min(hi);
     (x.to_bits(), ((v + l) * rl).to_bits())
+}
+
+/// An RGBA8 image: its size and the pixel, R in the low byte, at (x, y).
+pub type Rgba8Image = (u32, u32, Box<dyn Fn(u32, u32) -> u32>);
+
+thread_local! {
+    static RGBA8: std::cell::RefCell<Option<Rgba8Image>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Until the next call on this thread, every `smp` fetches from `image`
+/// instead of the hashed texels of [`sample_model`]: for a test that needs
+/// given bytes at given texels. Only unnormalised fetches inside the image.
+pub fn set_rgba8_image(image: Option<Rgba8Image>) {
+    RGBA8.with(|c| *c.borrow_mut() = image);
+}
+
+/// The texel of [`set_rgba8_image`]'s image at ([`texel_coord`]`(x)`, `(y)`).
+fn rgba8_texel(nncoords: bool, u: u32, v: u32) -> Option<Result<u32, String>> {
+    RGBA8.with(|c| {
+        let image = c.borrow();
+        let (w, h, texel) = image.as_ref()?;
+        let (x, y) = (f32::from_bits(u) * 64.0, f32::from_bits(v) * 64.0);
+        Some(if nncoords && x >= 0.0 && y >= 0.0 && x < *w as f32 && y < *h as f32 {
+            Ok(texel(x as u32, y as u32))
+        } else {
+            Err(format!("a fetch at ({x}, {y}), nncoords {nncoords}, of a {w}x{h} image"))
+        })
+    })
 }
 
 /// A `texelFetch` coordinate in texels (an unnormalised sample's), as the
