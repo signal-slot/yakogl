@@ -7,8 +7,10 @@
                                           matched text); exit 1 on any hit, else print 'redact: <n> files clean'
   imx8mp-gles3-redact.py --fix DIR...     rewrite the hits in place to <tty>, <addr> and <login>
 
-The first three patterns are those of the plan's acceptance grep (grep -rEIn on tools/cts/log/*-imx8mp-gles3-* and
-*-imx8mp-es2-*). Dotted version strings such as 1.2.3.4 also match the address pattern: --check reports them
+The first three patterns are those of the plan's acceptance grep (grep -rEIn on tools/cts/log/*-imx8mp-gles3-*,
+*-x2-gles3-*, *-imx8mp-es2-*, *-x2-gles2-* and *-x2-es2-*). Two harmless forms (ACCEPT) are not hits and --fix
+keeps them: the four dotted numbers of dEQP's version directly after 'vulkan-cts-', and the placeholders
+'<user@board>' and '<user@host>'. Dotted version strings such as 1.2.3.4 also match the address pattern: --check reports them
 and --fix replaces them too, so the writer of a summary rewords them.
 Armadillo-X2 patterns (EXTRA) also cover /dev/ttymxc paths, container names, host-name prompts, user@host without a dot, *.ts.net, IPv6, MAC addresses, USB serial
 numbers, /dev/serial/ paths and rfc2217:// (socket, telnet, ssh, tcp) URLs. Binary files (a NUL byte) are skipped,
@@ -55,6 +57,27 @@ EXTRA = [
     ("prompt", LOGINP, "<host>"),
 ]
 COMPILED = [(n, re.compile(p.encode()), r.encode()) for n, p, r in PATTERNS + EXTRA]
+
+# Harmless forms, taken out of the text before the patterns see it: only the span itself, so the rest of the line is
+# still searched. Group 1 is what stays in front. The version is not taken when a digit, '.<digit>' or a port
+# follows. Only the version has a dot the acceptance grep would match; keep its sed expression equal to the first.
+ACCEPT = [
+    re.compile(rb"(vulkan-cts-)(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![0-9]|\.[0-9]|:[0-9])"),
+    re.compile(rb"()<user@(?:board|host)>"),
+]
+
+
+def hold(data):
+    """(data with every accepted span replaced by a NUL mark, the spans). A file with a NUL byte is never read as
+    text, so the mark cannot occur in the data and no pattern's character class holds it."""
+    held = []
+
+    def mark(m):
+        held.append(m.group()[len(m.group(1)):])
+        return m.group(1) + b"\0%d\0" % (len(held) - 1)
+    for rx in ACCEPT:
+        data = rx.sub(mark, data)
+    return data, held
 
 
 # NEEDLE: per COMPILED pattern, a literal that every match of it contains (None: none known). --check searches a
@@ -121,6 +144,7 @@ def check(paths):
             continue
         nfiles += 1
         for ln, line in enumerate(data.split(b"\n"), 1):
+            line = hold(line)[0]
             for (name, rx, _), lit in zip(COMPILED, NEEDLE):
                 if (lit is None or lit in line) and rx.search(line):
                     print(f"{path}:{ln}: {name}")
@@ -150,9 +174,10 @@ def fix(paths):
         if data is None:
             continue
         nfiles += 1
-        out = data
+        out, held = hold(data)
         for rx, rep in FIX:
             out = sub(rx, rep, out)
+        out = re.sub(rb"\0([0-9]+)\0", lambda m: held[int(m.group(1))], out)
         if out != data:
             with open(path, "wb") as f:
                 f.write(out)

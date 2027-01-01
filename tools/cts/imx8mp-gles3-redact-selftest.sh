@@ -168,6 +168,28 @@ c8case none none "user$at and ${at}host and 1$at and $at"
 c8case none none "$doc and $doc.x and 1.2.3."
 c8case none none "commit 6dd73c16f029 sha 0123456789abcdef"
 
+# the two accepted forms: the dEQP version after 'vulkan-cts-' and the <user@board> / <user@host> placeholders.
+# --check passes them and --fix keeps them; anything else on the same line is still reported and fixed.
+mkdir -p "$tmp/acc" "$tmp/accbad"
+ver="vulkan-cts-1.3.4"".0"
+ph="<user${at}board> <user${at}host>"
+printf 'dEQP Core %s-555-g93bca018 started\n%s.\nBOARD_HOST=%s \\\n' "$ver" "$ver" "$ph" > "$tmp/acc/s.txt"
+cp "$tmp/acc/s.txt" "$tmp/acc.orig"
+if python3 -I "$tool" --check "$tmp/acc" >/dev/null 2>&1; then ok "dEQP version and placeholders pass"; else bad "version or placeholder flagged"; fi
+python3 -I "$tool" --fix "$tmp/acc" >/dev/null 2>&1
+if cmp -s "$tmp/acc/s.txt" "$tmp/acc.orig"; then ok "--fix keeps them"; else bad "--fix changed an accepted form"; fi
+printf '%s-555 peer %s.7\n%s me%sexample.invalid\n' "$ver" "$doc" "$ph" "$at" > "$tmp/accbad/s.txt"
+out=$(python3 -I "$tool" --check "$tmp/accbad" 2>&1)
+if grep -q ':1: addr$' <<<"$out" && grep -q ':2: login$' <<<"$out"; then ok "a hit beside an accepted form is reported"; else bad "hit beside an accepted form lost: $out"; fi
+python3 -I "$tool" --fix "$tmp/accbad" >/dev/null 2>&1
+if [ "$(cat "$tmp/accbad/s.txt")" = "$ver-555 peer <addr>
+$ph <login>" ]; then ok "--fix rewrites the hit and keeps the accepted form"; else bad "--fix beside an accepted form"; fi
+for s in "$ver:22" "$ver.5" "vulkan-cts $doc.7" "opengl-cts-$doc.7" "<user${at}t6>" "<me${at}board>" "user${at}board" \
+        "<user${at}board.example.invalid>" "<user${at}board"; do
+    printf '%s\n' "$s" > "$tmp/accbad/s.txt"
+    if python3 -I "$tool" --check "$tmp/accbad" >/dev/null 2>&1; then bad "accepted: $s"; else ok "still reported: $s"; fi
+done
+
 # a glmark2 frame dump: 600 rows of 1600 base64 characters are checked in seconds (they were quadratic in the
 # row's length: 0.17 s a row), and a hit beside or after such rows is still found
 mkdir -p "$tmp/dump" "$tmp/dumphit"

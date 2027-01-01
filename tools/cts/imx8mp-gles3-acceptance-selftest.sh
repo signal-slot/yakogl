@@ -258,6 +258,33 @@ fresh c8b
 printf 'host %s.%s.%s.%s:22\n' 192 168 1 5 >"$R/tools/cts/log/2026-11-12-imx8mp-es2-0123abcd/x.txt"
 run_case "c8 address in an es2 log" 1 "c8"
 
+# c8 reads the Armadillo-X2's ES 2.0 slices under both names (documentation range, joined at run time)
+doc=$(printf '%s.%s.%s.%s' 192 0 2 7)
+ver="dEQP Core vulkan-cts-$(printf '%s.%s.%s.%s' 1 3 4 0)-555-g93bca01861b0 (0x93bca018)"
+for name in x2-gles2 x2-es2; do
+	fresh "c8-$name"
+	d="$R/tools/cts/log/2026-12-09-$name-4567cdef"
+	mkdir -p "$d" && printf 'host %s up\n' "$doc" >"$d/e00.console.txt"
+	run_case "c8 address in an $name slice" 1 "c8"
+	printf '%s\nBOARD_HOST=<user@%s>\n' "$ver" board >"$d/e00.console.txt"
+	run_case "c8 the dEQP version and a placeholder in an $name slice pass" 0 ""
+	printf '%s peer %s\n' "$ver" "$doc" >"$d/e00.console.txt"
+	run_case "c8 an address on the version's line in an $name slice" 1 "c8"
+done
+# the grep alone (the redact tool is the stub): the FAIL line names the file and the line, and only that one
+printf '%s\n%s peer %s\n' "$ver" "$ver" "$doc" >"$d/e00.console.txt"
+out=$(sh "$ACC" --since base "$R" 2>/dev/null)
+if grep -qx "c8 FAIL 1 line(s) match (first: $d/e00.console.txt:2)" <<<"$out"; then
+	echo "ok   c8 names the file and line beside the version"
+else
+	echo "FAIL c8 hit line"; printf '%s\n' "$out"; BAD=$((BAD + 1))
+fi
+# anything else stays a hit: a port, a fifth number, another prefix
+for s in "vulkan-cts-$doc:22" "vulkan-cts-$doc.5" "vulkan-cts $doc" "opengl-cts-$doc"; do
+	printf '%s\n' "$s" >"$d/e00.console.txt"
+	run_case "c8 not the version: ${s%%192*}" 1 "c8"
+done
+
 fresh c8c
 touch "$R/fail-imx8mp-gles3-redact.py"
 run_case "c8 redact --check fails" 1 "c8"
