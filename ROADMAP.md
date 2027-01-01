@@ -251,9 +251,7 @@ Vivante one, selected by the one Cargo feature `vivante-imx8mn` (profile
 hardware differs from the i.MX8MP's GC7000UL in the ids and four feature bits
 the back end does not read; each difference and its evidence are in
 `docs/notes/imx8mn-gc-differences.md`, which also records the lane and line
-behaviours as measured on the board; among what it still leaves to be read
-there are the GPU's own feature words for the vertex streams (section 4.2)
-and the 600 MHz clock's registers (section 6.4). The runner is
+behaviours as measured on the board. The runner is
 `tools/board.sh imx8mn` (serial console only; `tools/board/imx8mn.sh`), the
 standalone boot is the i.MX 8M Nano section of `docs/standalone-boot.md`,
 and the display path is in `docs/notes/imx8mn-display-path.md`. Since
