@@ -26,6 +26,14 @@ case 247 says the PE writes a SUPER_TILED D24S8 surface in the `Interleaved`
 super-tile order, not `layout::SUPER_ORDER`'s `Drm`. See "Result (item
 x2-ts-probe-d)" at the end.
 
+**Case 247 is retired** (item dlayout-out): its question is answered (depth is
+`Interleaved`, `layout::DEPTH_SUPER_ORDER`). The case now SKIPs by name on
+every GPU. The hook `gc_debug_depth_dump`, `src/vivante/depth_dump.rs`,
+`layout::dlayout_*` and the C twin's `pd_decode` and `pd_pack_a/b/c` are
+removed, and the selectors `0xc0..0xcb` are no longer probe pages. What this
+note says about them, its session commands included, is the record of what was
+built and run, not of the tree. Case 246 stays.
+
 Why it is needed. W1 to W5 of `gc-tiled-wire.md` program no tile status (TS),
 so session A cannot say whether the TS works on this board. W7 to W9 (TS
 buffers, the colour and depth fast clears, the TS-sourced resolve) are gated on

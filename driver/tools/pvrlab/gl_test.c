@@ -697,11 +697,9 @@
  *               picture. GC7000 with the test knobs and the sample option
  *               CONFIG_GL_TEST_GC_TS_PROBE only, SKIP by name elsewhere.
  *               Opt-in, by number
- * 247 dlayout   where the PE writes each pixel of a 64x64 D24S8 surface, one
- *               mode a boot (the note's "Part (ii)", designed as 244): a depth
- *               ramp drawn, the surface read by the hook gc_debug_depth_dump
- *               and decoded (PERF pages 0xc0..0xcb). Modes 1 and 3 run, 0 and
- *               2 SKIP by name. As 246 for GPUs and options. Opt-in, by number
+ * 247 dlayout   retired: SKIP by name on every GPU. It measured where the
+ *               GC7000UL's PE writes each pixel of a super-tiled D24S8
+ *               surface; the answer is in docs/notes/gc-ts-probe.md.
  * 249 linewidth  the drawn width of an axis-aligned line per requested
  *               glLineWidth (1..16): one horizontal and one vertical GL_LINES
  *               segment each, the covered run read back and printed as
@@ -28612,10 +28610,8 @@ static int run_case(int c, int pretransform, int debug, int *ended)
 			return -3; /* skipped by name: no window buffer */
 		break;
 	case 247:
-		rc = case_dlayout();
-		if (rc == -3)
-			return -3; /* skipped by name: as 246, or a mode no draw reaches */
-		break;
+		pr_info("gl_test: case 247 dlayout: SKIP (retired: the depth surface's layout is measured)\n");
+		return -3; /* skipped by name, on every GPU */
 	case 222:
 		pr_info("gl_test: case 222 dtpu: SKIP (retired: depth is sampled from owned storage)\n");
 		return -3; /* skipped by name, on every GPU */

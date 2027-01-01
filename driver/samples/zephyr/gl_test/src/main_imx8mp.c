@@ -179,11 +179,10 @@ int gl_test_msaa_page(unsigned int tag, uint32_t *w);
 int gl_test_kick_diff_page(unsigned int tag, uint32_t *w);
 extern unsigned int gl_test_kick_diff_cases;
 #ifdef CONFIG_GL_TEST_GC_TS_PROBE
-/* cases 246 tsprobe and 247 dlayout (gl_test_tsprobe.inc) */
+/* case 246 tsprobe (gl_test_tsprobe.inc) */
 int gl_test_tsprobe_page(unsigned int tag, uint32_t *w);
 extern unsigned int gl_test_tsprobe_arm;
 extern void (*gl_test_probe_progress)(uint32_t where);
-extern uint32_t (*gl_test_probe_timeouts)(void);
 #endif
 /* A colour as six bits: the marker, then one bit per channel at half scale.
  * Enough to tell red from green from blue, which is what a texture or a mip
@@ -361,9 +360,8 @@ static int kick_diff_tag(int *list)
 
 #ifdef CONFIG_GL_TEST_GC_TS_PROBE
 /*
- * Cases 246 tsprobe and 247 dlayout (gl_test_tsprobe.inc,
- * docs/notes/gc-ts-probe.md): the selector GC_RESULT_PERF_SEL | tag, tag
- * 0xd0..0xdb (246, arm tag & 3) or 0xc0..0xcb (247, mode tag & 3), runs that
+ * Case 246 tsprobe (gl_test_tsprobe.inc, docs/notes/gc-ts-probe.md): the
+ * selector GC_RESULT_PERF_SEL | tag, tag 0xd0..0xdb (arm tag & 3), runs that
  * case alone and ends with that page as a PERF record, w0's low byte = the
  * tag. The tag, or -1 when the selector is not one; *the_case gets the case.
  */
@@ -377,8 +375,6 @@ static int ts_probe_tag(int *the_case)
 	}
 	if (tag >= 0xd0 && tag <= 0xdb) {
 		*the_case = 246;
-	} else if (tag >= 0xc0 && tag <= 0xcb) {
-		*the_case = 247;
 	} else {
 		return -1;
 	}
@@ -392,28 +388,18 @@ static void ts_probe_progress(uint32_t where)
 	gc_sample_service_wdog();
 }
 
-static uint32_t ts_probe_timeouts(void)
-{
-	uint32_t timeouts = 0;
-
-	gc_render_counters(&timeouts, NULL, NULL);
-	return timeouts;
-}
-
-/* Arm the case for the selector's tag: its arm or mode and the two hooks.
+/* Arm the case for the selector's tag: its arm and the hook.
  * The case number, or -1 when the selector is not a probe page. */
 static int ts_probe_arm(void)
 {
 	int c, tag = ts_probe_tag(&c);
 
 	gl_test_probe_progress = ts_probe_progress;
-	gl_test_probe_timeouts = ts_probe_timeouts;
 	if (tag < 0) {
 		return -1;
 	}
 	gl_test_tsprobe_arm = (unsigned int)tag & 3u;
-	LOG_INF("gc_gl_test: case %d alone, %s %u, page 0x%02x", c, c == 246 ? "arm" : "mode",
-		gl_test_tsprobe_arm, tag);
+	LOG_INF("gc_gl_test: case %d alone, arm %u, page 0x%02x", c, gl_test_tsprobe_arm, tag);
 	return c;
 }
 #endif
@@ -676,7 +662,7 @@ int main(void)
 			}
 #ifdef CONFIG_GL_TEST_GC_TS_PROBE
 			{
-				/* a tsprobe or dlayout page: that case alone */
+				/* a tsprobe page: that case alone */
 				int pc = ts_probe_arm();
 
 				if (pc >= CONFIG_GC_GL_TEST_SWEEP_FIRST &&
@@ -731,7 +717,7 @@ int main(void)
 		{
 			int the_case = CONFIG_GC_GL_TEST_CASE;
 #ifdef CONFIG_GL_TEST_GC_TS_PROBE
-			/* a tsprobe or dlayout page: that case alone */
+			/* a tsprobe page: that case alone */
 			int pc = ts_probe_arm();
 
 			if (pc >= 0) {
