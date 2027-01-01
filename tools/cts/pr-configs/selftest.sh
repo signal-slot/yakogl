@@ -26,7 +26,7 @@
 #      (GLMARK2_SRC only names a path in the printed line); --allow-local lets
 #      it print on a topic branch. A --leg line builds with a fragment file:
 #      the check keeps that it names exactly the pair's committed file.
-# gl_test-270-{abd,c,e,f,g,h}-on.conf (case 271, prvariants) carry their arms, the
+# gl_test-270-{abd,c,e,f,g,h,i}-on.conf (case 271, prvariants) carry their arms, the
 # 512-page cap and, for arm c, size 704 and MSAA FBOs: these are pinned, no
 # layers or no-reserve line, and the leg is judged `--expect pr --arms <arms>`
 # on case 271 (arm f, a frame without partial-render state: `--expect stop`).
@@ -50,6 +50,7 @@ EXPECTED=(gl_test-175-off.conf gl_test-175-on.conf gl_test-217-bgnd0-on.conf gl_
     gl_test-217-off.conf gl_test-217-on.conf
     gl_test-217-runC-off.conf gl_test-217-runC-on.conf gl_test-270-abd-on.conf gl_test-270-c-on.conf
     gl_test-270-e-on.conf gl_test-270-f-on.conf gl_test-270-g-on.conf gl_test-270-h-on.conf
+    gl_test-270-i-on.conf
     glmark2-d320c8a5-off.conf glmark2-d320c8a5-on.conf)
 KNOB=YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER
 PLACEMENT=YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT
@@ -137,6 +138,7 @@ for f in "${EXPECTED[@]}"; do
     gl_test-270-f-on.conf) image=gltest opts=(--leg 270-f-on) leg=270-f-on ;;
     gl_test-270-g-on.conf) image=gltest opts=(--leg 270-g-on) leg=270-g-on ;;
     gl_test-270-h-on.conf) image=gltest opts=(--leg 270-h-on) leg=270-h-on ;;
+    gl_test-270-i-on.conf) image=gltest opts=(--leg 270-i-on) leg=270-i-on ;;
     glmark2-d320c8a5-off.conf) image=glmark2 opts=(--knob off --glmark2 --one-in-flight) ;;
     glmark2-d320c8a5-on.conf) image=glmark2 opts=(--knob on --glmark2 --one-in-flight) ;;
     esac
@@ -203,6 +205,7 @@ for f in "${EXPECTED[@]}"; do
         gl_test-270-f-on.conf) arms=f size= fbo= ex=stop ;;
         gl_test-270-g-on.conf) arms=g size= fbo= ;;
         gl_test-270-h-on.conf) arms=h size= fbo= ;;
+        gl_test-270-i-on.conf) arms=i size= fbo= ;;
         *) arms=c size=704 fbo=y ;;
         esac
         [ "${frag[GL_TEST_PRVARIANTS_ARMS]:-}" = "\"$arms\"" ] && [ "${frag[GL_TEST_PRVARIANTS_MSAA_SIZE]:-}" = "$size" ] &&

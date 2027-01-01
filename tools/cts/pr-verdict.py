@@ -552,6 +552,14 @@ ARM_H_DEPTH = ("gl_test: prvariants: arm h: after the sweep: 458752 of 1048576 p
                "a late cell's opening 0, the frame before (0) 0, not drawn by the read-back 0, other 0; first at (0,128) from the bottom left: "
                "got 30000 want 6144 (of 65535), word 0xffff3075\n")
 
+# arm i's line that says its slot kept the memory - prv_reuse_slot()
+ARM_I_KEPT = ("gl_test: prvariants: arm i: the 1088x1024 slot (4456448 bytes of scratch) went to 1024x1024 (4194304 "
+              "bytes): the back end held 20352 KiB before that kick and 20352 KiB after it: the slot kept its memory\n")
+# and for a run that does not show it: the sweep is left out
+ARM_I_NOT = ("gl_test: prvariants: arm i: the 1088x1024 slot (4456448 bytes of scratch) went to 1024x1024 (4194304 "
+             "bytes): the back end held 20352 KiB before that kick and 20096 KiB after it: not shown to have kept its "
+             "memory; the sweep was not run\n")
+
 
 def arm_tests():
     """(name, log, --arms, wanted exit, wanted words)."""
@@ -568,6 +576,10 @@ def arm_tests():
         ("legs' arm g", arms_log("g"), "g", 0, "pr-verdict: arm g PASS layers=1220 partial_renders=1 recoveries=0"),
         ("arm g not exercised", passing(ARM_G_STEP + arms_log("g", {"g": arm_line("g", "NOT EXERCISED", pr=0)})), "g", 1,
          "FAIL arm g NOT EXERCISED"),
+        ("legs' arm i", ARM_I_KEPT + arms_log("i"), "i", 0,
+         "pr-verdict: arm i PASS layers=1220 partial_renders=1 recoveries=0"),
+        ("arm i not exercised", passing(ARM_I_NOT + arms_log("i", {"i": arm_line("i", "NOT EXERCISED", pr=0)})), "i", 1,
+         "FAIL arm i NOT EXERCISED"),
         ("legs' arm h", arms_log("h"), "h", 0, "pr-verdict: arm h PASS layers=1220 partial_renders=1 recoveries=0"),
         ("arm h's depth", passing(ARM_H_DEPTH + arms_log("h", {"h": arm_line("h", "FAIL depth")})), "h", 1,
          "FAIL arm h FAIL depth"),

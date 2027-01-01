@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: 2026 Signal Slot, Inc. */
 /* gl_test case 271 (prvariants): the ES 3.00 programs of arms e and f, and the
- * frames arm g draws before its sweep, and arm h's layers and depth read-back.
+ * frames arms g and i draw before their sweeps, and arm h's layers and depth
+ * read-back.
  * Included by gl_test.c, which holds the case.
  *
  * Arms e and f both take case 217's vertices (cuv_attribs: position, colour, uv = 1) and
@@ -87,9 +88,28 @@ static GLuint prv_two_program(void)
 #define PRV_REUSE_SIZES 4u
 static const uint16_t prv_reuse_wh[PRV_REUSE_SIZES][2] = { { 96, 80 }, { 128, 96 }, { 160, 112 }, { 192, 128 } };
 
+/* Arm i: the same order, and the slot the target takes keeps its memory.
+ *
+ * A slot taken over keeps its scratch memory when the new scratch is no larger
+ * (pr_scratch_for: the memory is replaced only when its size is below the new
+ * one's bytes), and it is then zeroed and written in place. The first other size
+ * is 1088x1024: 4456448 bytes, the target's 1024x1024 are 4194304, and its rows
+ * are 1088 pixels apart, not 1024. Its slot is the one the target takes in
+ * step 3. Its frame draws the sweep's layers until the firmware runs out of
+ * parameter memory, so that a partial render stores this other layout into the
+ * scratch before it is taken over (else the memory would hold zeros).
+ *
+ * The test cannot see a scratch's address. It asks for the KiB the back end holds
+ * (pvr_backend_pool_owners) before and after step 3: the same if the memory was
+ * kept, 256 KiB fewer if a 1024x1024 scratch had replaced it. The host test
+ * tests/pvr_pr_scratch_reuse.rs runs both arms' orders and sees the address. */
+static const uint16_t prv_kept_wh[PRV_REUSE_SIZES][2] = { { 1088, 1024 }, { 128, 96 }, { 160, 112 }, { 192, 128 } };
+
+static void fpr_poll_partial(uint32_t c[9], uint32_t base, uint32_t want);
+
 /* Did the last kick get a w x h scratch (RGBA8, one sample, w even)? Says so if
  * not. With the knob off no kick has one and nothing is asked. */
-static bool prv_reuse_has_scratch(const char *step, uint32_t w, uint32_t h)
+static bool prv_reuse_has_scratch(char arm, const char *step, uint32_t w, uint32_t h)
 {
 	struct pvr_backend_pr_scratch s;
 	int rc;
@@ -99,8 +119,8 @@ static bool prv_reuse_has_scratch(const char *step, uint32_t w, uint32_t h)
 	rc = pvr_backend_pr_scratch_peek(0xff000000u, &s);
 	if (rc == 0 && s.dwords == w * h)
 		return true;
-	pr_info("gl_test: prvariants: arm g: %s: the %ux%u kick got no scratch of its size (want %u dwords, last filled %u, rc %d); the sweep was not run\n",
-		step, w, h, w * h, rc ? 0u : s.dwords, rc);
+	pr_info("gl_test: prvariants: arm %c: %s: the %ux%u kick got no scratch of its size (want %u dwords, last filled %u, rc %d); the sweep was not run\n",
+		arm, step, w, h, w * h, rc ? 0u : s.dwords, rc);
 	return false;
 }
 
@@ -116,26 +136,71 @@ static bool prv_reuse_sound(uint32_t tmo0, uint32_t hwr0, bool gl_ok)
 
 /* One layer over a clear into the bound w x h framebuffer, finished; then as
  * prv_reuse_sound. */
-static bool prv_reuse_frame(uint32_t w, uint32_t h, uint32_t tmo0, uint32_t hwr0, bool *gl_ok)
+static bool prv_reuse_frame(char arm, uint32_t w, uint32_t h, uint32_t tmo0, uint32_t hwr0, bool *gl_ok)
 {
 	glViewport(0, 0, (GLsizei)w, (GLsizei)h);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 	glDrawArrays(GL_TRIANGLES, 0, 6);
 	glFinish();
-	*gl_ok = check_gl_error("prvariants arm g") && *gl_ok;
+	*gl_ok = check_gl_error(arm == 'i' ? "prvariants arm i" : "prvariants arm g") && *gl_ok;
 	return prv_reuse_sound(tmo0, hwr0, *gl_ok);
 }
 
-/* Steps 2 and 3, after step 1's frame into `fbo` (w x h), with the sweep's
- * program, vertices and state bound; `fbo` is bound again on return. True when
- * every kick got a scratch of its size: the sweep may run. */
-static bool prv_reuse_slot(GLuint fbo, uint32_t w, uint32_t h, uint32_t tmo0, uint32_t hwr0, bool *gl_ok)
+/* Arm i's first other size, into the bound w x h framebuffer: `start` layers over
+ * a clear, up by a quarter a frame to `most`, until the firmware ran out of
+ * parameter memory. True when a partial render followed and the scratch holds
+ * something; says what is missing if not. */
+static bool prv_kept_holder(uint32_t w, uint32_t h, uint32_t start, uint32_t most, uint32_t tmo0, uint32_t hwr0,
+			    bool *gl_ok)
 {
+	struct pvr_backend_pr_scratch s;
+	uint32_t c0[9], c[9], n = start;
+	int rc;
+
+	pvr_render_fl_counters(c0);
+	glViewport(0, 0, (GLsizei)w, (GLsizei)h);
+	for (;;) {
+		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+		glDrawArrays(GL_TRIANGLES, 0, (GLsizei)(n * 6u));
+		glFinish();
+		*gl_ok = check_gl_error("prvariants arm i") && *gl_ok;
+		if (!prv_reuse_sound(tmo0, hwr0, *gl_ok))
+			return false;
+		pvr_render_fl_counters(c);
+		if (c[0] != c0[0] || c[3] != c0[3] || n >= most)
+			break;
+		n = n + n / 4u + (n < 4u) > most ? most : n + n / 4u + (n < 4u);
+	}
+	fpr_poll_partial(c, c0[8], 1u);
+	if (!prv_reuse_sound(tmo0, hwr0, *gl_ok))
+		return false;
+	rc = pvr_backend_pr_scratch_peek(0xff000000u, &s);
+	if (rc != 0 || s.dwords != w * h || s.zero == s.dwords || c[8] == c0[8]) {
+		pr_info("gl_test: prvariants: arm i: step 2 (the other sizes): the %ux%u kick left no partial render in a scratch of its size (%u layers, %u partial renders, want %u dwords, last filled %u, zero %u, rc %d); the sweep was not run\n",
+			w, h, n, c[8] - c0[8], w * h, rc ? 0u : s.dwords, rc ? 0u : s.zero, rc);
+		return false;
+	}
+	pr_info("gl_test: prvariants: arm i: %ux%u: %u layers, %u partial renders; %u of its %u scratch dwords are not 0\n", w, h,
+		n, c[8] - c0[8], s.dwords - s.zero, s.dwords);
+	return true;
+}
+
+/* Steps 2 and 3 of arm g or i (`arm`), after step 1's frame into `fbo` (w x h), with the sweep's
+ * program, vertices and state bound; `fbo` is bound again on return. True when
+ * every kick got a scratch of its size (arm i too: the first other size was
+ * partially rendered and the target's slot kept its memory): the sweep may run.
+ * `start` and `most` are arm i's layer counts (prv_kept_holder). */
+static bool prv_reuse_slot(char arm, GLuint fbo, uint32_t w, uint32_t h, uint32_t start, uint32_t most, uint32_t tmo0,
+			   uint32_t hwr0, bool *gl_ok)
+{
+	const bool kept = arm == 'i';
+	const uint16_t (*wh)[2] = kept ? prv_kept_wh : prv_reuse_wh;
+	uint64_t held = 0;
 	bool ok = prv_reuse_sound(tmo0, hwr0, *gl_ok) &&
-		  prv_reuse_has_scratch("step 1 (the target's first frame)", w, h);
+		  prv_reuse_has_scratch(arm, "step 1 (the target's first frame)", w, h);
 
 	for (uint32_t i = 0; ok && i < PRV_REUSE_SIZES; i++) {
-		const uint32_t sw = prv_reuse_wh[i][0], sh = prv_reuse_wh[i][1];
+		const uint32_t sw = wh[i][0], sh = wh[i][1];
 		GLuint sfbo, stex, srb;
 
 		glGenTextures(1, &stex);
@@ -149,22 +214,35 @@ static bool prv_reuse_slot(GLuint fbo, uint32_t w, uint32_t h, uint32_t tmo0, ui
 		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, stex, 0);
 		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, srb);
 		/* an incomplete one is a GL error at its clear */
-		ok = prv_reuse_frame(sw, sh, tmo0, hwr0, gl_ok) &&
-		     prv_reuse_has_scratch("step 2 (the other sizes)", sw, sh);
+		if (kept && i == 0u && pvr_render_partial_render)
+			ok = prv_kept_holder(sw, sh, start, most, tmo0, hwr0, gl_ok);
+		else
+			ok = prv_reuse_frame(arm, sw, sh, tmo0, hwr0, gl_ok) &&
+			     prv_reuse_has_scratch(arm, "step 2 (the other sizes)", sw, sh);
 		glBindFramebuffer(GL_FRAMEBUFFER, fbo);
 		glDeleteFramebuffers(1, &sfbo);
 		glDeleteRenderbuffers(1, &srb);
 		glDeleteTextures(1, &stex);
 	}
 	glViewport(0, 0, (GLsizei)w, (GLsizei)h);
-	ok = ok && prv_reuse_frame(w, h, tmo0, hwr0, gl_ok) &&
-	     prv_reuse_has_scratch("step 3 (the target again)", w, h);
+	if (ok && kept && pvr_render_partial_render)
+		held = pvr_backend_pool_owners();
+	ok = ok && prv_reuse_frame(arm, w, h, tmo0, hwr0, gl_ok) &&
+	     prv_reuse_has_scratch(arm, "step 3 (the target again)", w, h);
 	if (ok)
-		pr_info("gl_test: prvariants: arm g: sizes before the sweep: %ux%u, %ux%u, %ux%u, %ux%u, %ux%u, %ux%u: %s\n", w, h,
-			prv_reuse_wh[0][0], prv_reuse_wh[0][1], prv_reuse_wh[1][0], prv_reuse_wh[1][1], prv_reuse_wh[2][0],
-			prv_reuse_wh[2][1], prv_reuse_wh[3][0], prv_reuse_wh[3][1], w, h,
+		pr_info("gl_test: prvariants: arm %c: sizes before the sweep: %ux%u, %ux%u, %ux%u, %ux%u, %ux%u, %ux%u: %s\n", arm, w,
+			h, wh[0][0], wh[0][1], wh[1][0], wh[1][1], wh[2][0], wh[2][1], wh[3][0], wh[3][1], w, h,
 			pvr_render_partial_render ? "each kick got a scratch of its size" :
 						    "no scratch (the partial-render knob is off)");
+	if (ok && kept && pvr_render_partial_render) {
+		const uint64_t now = pvr_backend_pool_owners();
+
+		ok = now == held;
+		pr_info("gl_test: prvariants: arm i: the %ux%u slot (%u bytes of scratch) went to %ux%u (%u bytes): the back end held %llu KiB before that kick and %llu KiB after it: %s\n",
+			wh[0][0], wh[0][1], wh[0][0] * wh[0][1] * 4u, w, h, w * h * 4u, (unsigned long long)held,
+			(unsigned long long)now,
+			ok ? "the slot kept its memory" : "not shown to have kept its memory; the sweep was not run");
+	}
 	return ok;
 }
 
