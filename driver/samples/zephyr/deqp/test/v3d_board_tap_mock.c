@@ -21,6 +21,12 @@
  * capture (tools/board/pi4.sh, reterminal.sh, pi5.sh) ends on it, and ended
  * on the INCOMPLETE record before, which cut off the cases after it.
  *
+ * And the clocks (rpi_arm_clock.h): the ARM clock's maximum is asked for
+ * once, after the V3D's, with the measured rate printed at boot; the rate at
+ * the run's end is printed once, on the line before the run's last record (DONE
+ * or the closing record), and not asked for while the V3D's clock switch holds
+ * the mailbox.
+ *
  * Each scenario runs in its own process (the image's state is static and
  * taken once per boot); the counts come back through shared memory.
  *
@@ -171,29 +177,49 @@ int rpi_fb_alloc(uint32_t width, uint32_t height, struct rpi_fb *f)
 	return 0;
 }
 
+/* the firmware: the ids of the rate requests in order, and the measured ARM
+ * clock the test sets */
+static uint32_t asked_id[8], asked_hz[8];
+static unsigned n_asked, n_measured;
+static uint32_t measured_arm_hz = 1500000000u;
+/* run inside the V3D clock switch, as a work item that preempts it */
+static void (*during_clock_switch)(void);
+
 int rpi_clock_state(uint32_t id, bool on)
 {
 	(void)id;
 	(void)on;
+	if (during_clock_switch)
+		during_clock_switch();
 	return 0;
 }
 
 int rpi_clock_rate(uint32_t id, uint32_t *hz)
 {
-	(void)id;
-	*hz = 500000000;
+	*hz = id == RPI_FW_CLK_ARM ? 600000000u : 250000000u;
 	return 0;
 }
 
 int rpi_clock_max_rate(uint32_t id, uint32_t *hz)
 {
-	return rpi_clock_rate(id, hz);
+	*hz = id == RPI_FW_CLK_ARM ? 1500000000u : 500000000u;
+	return 0;
 }
 
 int rpi_clock_set_rate(uint32_t id, uint32_t hz)
 {
-	(void)id;
-	(void)hz;
+	if (n_asked < ARRAY_SIZE(asked_id)) {
+		asked_id[n_asked] = id;
+		asked_hz[n_asked] = hz;
+	}
+	n_asked++;
+	return 0;
+}
+
+int rpi_clock_measured_rate(uint32_t id, uint32_t *hz)
+{
+	n_measured++;
+	*hz = id == RPI_FW_CLK_ARM ? measured_arm_hz : 0;
 	return 0;
 }
 
@@ -353,6 +379,64 @@ static void boot(void)
 	v3d_deqp_board_init();
 }
 
+#define END_CLOCK "board: ARM clock measured 600000000 Hz at the end of the run ("
+
+/* The line before `record` is the end's clock line, and there is one. */
+static void check_end_clock(const char *what, const char *record)
+{
+	char **l;
+	int n = uart_lines(&l);
+	int at = -1;
+
+	for (int k = 0; k < n; k++)
+		if (strncmp(l[k], record, strlen(record)) == 0)
+			at = k;
+	CHECK(at > 0 && strncmp(l[at - 1], END_CLOCK, strlen(END_CLOCK)) == 0,
+	      "%s: the line before '%s' is the end's clock, got '%s'", what, record,
+	      at > 0 ? l[at - 1] : "(none)");
+	CHECK(count_in(uart, uart_len, "at the end of the run") == 1, "%s: one end clock line",
+	      what);
+}
+
+/* The bring-up asks for the V3D's clock, then once for the ARM's maximum. */
+static void clocks_at_boot(void)
+{
+	boot();
+	CHECK(n_asked == 2 && asked_id[0] == RPI_FW_CLK_V3D && asked_id[1] == RPI_FW_CLK_ARM &&
+		      asked_hz[1] == 1500000000u,
+	      "the V3D's rate, then the ARM's maximum: %u requests, ids %u %u, ARM %u Hz", n_asked,
+	      asked_id[0], asked_id[1], asked_hz[1]);
+	CHECK(count_in(uart, uart_len, "board: ARM clock requested 1500000000 Hz\n") == 1,
+	      "the request is printed");
+	CHECK(count_in(uart, uart_len, "board: ARM clock measured 1500000000 Hz at boot (") == 1,
+	      "the measured rate at boot is printed");
+}
+
+static void closing_in_switch(void)
+{
+	fire(&closing_late_work);
+}
+
+/* The work queue takes the closing record while the V3D's clock switch is in
+ * its mailbox request: no second request, and the line says so. */
+static void closing_while_mailbox_busy(void)
+{
+	boot();
+	result(0);
+	fire(&deadline_work);
+	result(1);
+	fire(&lifetime_work);
+	unsigned before = n_measured;
+
+	during_clock_switch = closing_in_switch;
+	plat.clock_set(plat.clock_ctx, true);
+	CHECK(n_measured == before, "no request into the busy mailbox");
+	CHECK(count_in(uart, uart_len,
+		       "board: ARM clock not measured at the end of the run (-16)\n"
+		       "v3d_deqp: build mock INCOMPLETE END (") == 1,
+	      "the line says why, before the closing record");
+}
+
 /* The run goes on past the deadline: the record comes at the end of the
  * next result line (whose case line comes first), the case lines go on
  * after it, and the screen keeps the record. */
@@ -424,6 +508,7 @@ static void done_before_deadline(void)
 	boot();
 	for (unsigned i = 0; i < 4; i++)
 		result(i);
+	measured_arm_hz = 600000000u;
 	finish_record(0);
 	fire(&deadline_work);
 	result(4); /* a line after it does not take a second record */
@@ -432,6 +517,7 @@ static void done_before_deadline(void)
 	fire(&closing_late_work);
 	CHECK(count_in(uart, uart_len, "v3d_deqp DONE, all passed") == 1, "the DONE record, once");
 	CHECK(count_in(uart, uart_len, "INCOMPLETE") == 0, "no INCOMPLETE record, no closing record");
+	check_end_clock("done before deadline", "v3d_deqp DONE, all passed");
 	CHECK(check_uart("done before deadline") == 6, "6 result lines");
 	char **l;
 	int n = uart_lines(&l);
@@ -456,6 +542,7 @@ static void check_closing(const char *what, const char *why, unsigned cases)
 	      n > 0 ? l[n - 1] : "(none)");
 	CHECK(count_in(uart, uart_len, "INCOMPLETE END") == 1, "%s: one closing record", what);
 	CHECK(mode == TAP_CLOSED, "%s: the tap is closed", what);
+	check_end_clock(what, "v3d_deqp: build mock INCOMPLETE END");
 }
 
 /* Past the deadline, dEQP ends before the lifetime: after the INCOMPLETE
@@ -464,6 +551,7 @@ static void check_closing(const char *what, const char *why, unsigned cases)
 static void incomplete_then_deqp_ends(void)
 {
 	boot();
+	measured_arm_hz = 600000000u;
 	for (unsigned i = 0; i < 6; i++)
 		result(i);
 	fire(&deadline_work);
@@ -491,6 +579,7 @@ static void incomplete_then_deqp_ends(void)
 static void incomplete_then_lifetime(void)
 {
 	boot();
+	measured_arm_hz = 600000000u;
 	for (unsigned i = 0; i < 4; i++)
 		result(i);
 	fire(&deadline_work);
@@ -515,6 +604,7 @@ static void incomplete_then_lifetime(void)
 static void incomplete_then_lifetime_silent(void)
 {
 	boot();
+	measured_arm_hz = 600000000u;
 	for (unsigned i = 0; i < 3; i++)
 		result(i);
 	fire(&deadline_work);
@@ -551,6 +641,8 @@ int main(void)
 	counts = mmap(NULL, sizeof(*counts), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
 	if (counts == MAP_FAILED)
 		return 1;
+	run("clocks at boot", clocks_at_boot);
+	run("closing while the mailbox is busy", closing_while_mailbox_busy);
 	run("deadline while running", deadline_while_running);
 	run("deadline while silent", deadline_while_silent);
 	run("done before deadline", done_before_deadline);
