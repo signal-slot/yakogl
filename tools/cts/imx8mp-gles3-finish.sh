@@ -3,11 +3,13 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # imx8mp-gles3-finish.sh - the end-of-campaign chain of docs/es3/board-recipe-imx8mp.md step 14 in one script.
 #
-#   tools/cts/imx8mp-gles3-finish.sh [--partial] [--commit SHA8] [--date YYYY-MM-DD] OUTDIR
+#   tools/cts/imx8mp-gles3-finish.sh [--partial] [--commit [x2-]SHA8] [--date YYYY-MM-DD] OUTDIR
 #
 # Runs over the slice directories imx8mp-gles3-acceptance.sh reads: tools/cts/log/*-imx8mp-gles3-<SHA8>*-rows*
 # (Verdin), *-imx8mp-gles3-x2-<SHA8>*-rows* and the older *-x2-gles3-<SHA8>*-rows* (Armadillo-X2); default SHA8: the
 # commit declared in tools/cts/imx8mp-gles3-campaign.txt, its first line that is neither blank nor a '#' comment.
+# --commit is the commit of every step, the report's included, whatever is declared; x2-<SHA8> reads the Armadillo-X2's
+# directories only, as imx8mp-gles3-acceptance.sh does.
 # The report's date is --date, by default the earliest date that starts the name of a selected slice directory
 # (a slice whose day was not kept gives YYYY-MM alone):
 #   1 check     merge.py --check            -> check.txt (stdout), check-warnings.txt (stderr WARNING lines);
@@ -18,14 +20,14 @@
 #               docs/es3/host-gc-gles3-5454be1b/host-gc-gles3-notpass.tsv -> compare.tsv. The table is the campaign
 #               commit's (git show <SHA8>:, kept as tree.txt), the working tree's when git cannot give it
 #   5 issues    issues.py --commit SHA8     -> issue-drafts.md
-#   6 report    report.py --date DATE       -> report.md (stderr -> report.err); its exit code is shown, and is the
+#   6 report    report.py --campaign SHA8 --date DATE -> report.md (stderr -> report.err); its exit code is shown, and is the
 #                                              script's exit code unless --partial
 # One summary line per step on stdout. It writes only under OUTDIR: the results are the slices themselves
 # (tools/cts/slices.py state --board imx8mp,x2 --set gles3), and nothing here is committed. Needs python3, awk, grep.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
-SHA= DATE= PARTIAL=
+SHA= DATE= PARTIAL= BOARDONLY=
 OUT=
 while [ $# -gt 0 ]; do
   case $1 in
@@ -45,14 +47,17 @@ if [ -z "$SHA" ]; then  # read as imx8mp-gles3-acceptance.sh reads it
     *) echo "no campaign commit: pass --commit or declare it in tools/cts/imx8mp-gles3-campaign.txt" >&2; exit 2 ;;
   esac
 fi
-[ -n "$OUT" ] || { echo "usage: $0 [--partial] [--commit SHA8] [--date D] OUTDIR" >&2; exit 2; }
+[ -n "$OUT" ] || { echo "usage: $0 [--partial] [--commit [x2-]SHA8] [--date D] OUTDIR" >&2; exit 2; }
+case $SHA in x2-*) BOARDONLY=x2 SHA=${SHA#x2-} ;; esac  # the steps take the bare hex
 mkdir -p "$OUT" || exit 2
 OUT=$(cd "$OUT" && pwd)
 cd "$ROOT" || exit 2
 C=tools/cts
 HOST=docs/es3/host-gc-gles3-5454be1b/host-gc-gles3-notpass.tsv
 # the three name forms of imx8mp-gles3-acceptance.sh: keep the two in step
-D=$(ls -d $C/log/*-imx8mp-gles3-"$SHA"*-rows* $C/log/*-imx8mp-gles3-x2-"$SHA"*-rows* $C/log/*-x2-gles3-"$SHA"*-rows* 2>/dev/null)
+VERDIN=$C/log/*-imx8mp-gles3-"$SHA"*-rows*
+[ -z "$BOARDONLY" ] || VERDIN=
+D=$(ls -d $VERDIN $C/log/*-imx8mp-gles3-x2-"$SHA"*-rows* $C/log/*-x2-gles3-"$SHA"*-rows* 2>/dev/null)
 [ -n "$D" ] || { echo "no record directories $C/log/*-imx8mp-gles3-[x2-]$SHA*-rows* or $C/log/*-x2-gles3-$SHA*-rows*" >&2; exit 2; }
 if [ -z "$DATE" ]; then  # the campaign's day: the lowest date that starts a selected directory's name
   DATE=$(printf '%s\n' $D | sed -n 's|.*/\([0-9]\{4\}-[0-9][0-9]\(-[0-9][0-9]\)\{0,1\}\)-[^/]*$|\1|p' | LC_ALL=C sort | head -n 1)
@@ -92,7 +97,7 @@ py $C/imx8mp-gles3-issues.py --commit "$SHA" "$OUT/compare.tsv" >"$OUT/issue-dra
 echo "5 issues:  $(grep -c '^## ' "$OUT/issue-drafts.md") draft(s) -> issue-drafts.md"
 
 # 6 report
-py $C/imx8mp-gles3-report.py --date "$DATE" $D >"$OUT/report.md" 2>"$OUT/report.err"; rrc=$?
+py $C/imx8mp-gles3-report.py --campaign "$SHA" --date "$DATE" $D >"$OUT/report.md" 2>"$OUT/report.err"; rrc=$?
 echo "6 report:  rc=$rrc, $(wc -l <"$OUT/report.md" | tr -d ' ') lines -> report.md"
 
 [ -n "$PARTIAL" ] && exit 0
