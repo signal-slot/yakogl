@@ -41,6 +41,9 @@ gpu-v3d = ["yakogl-core/gpu-v3d"]
 gpu-v3d71 = ["gpu-v3d"]
 # The V3D 4.2 fragment programs' work before the last thread switch.
 v3d-tail-order = []
+# The PowerVR fragment programs' independent fetches behind one wait
+# (online/powervr/fetch_gang.rs).
+pvr-fetch-gang = []
 # The Mali: the front end's Mali rules and the table it calls the Valhall
 # code generator through (online/mali_codegen.rs). The code generator is the
 # crate above this one, yakogl-shaderc-mali (online/mali).

@@ -893,10 +893,27 @@ fn unorm_key(blend_key: u32) -> bool {
                 Ok(Some(b)) if b.class == crate::shaderc::SHC_RT_RGBA8)
 }
 
+/// One build's part in the feature `pvr-fetch-gang` (`fetch_gang.rs`): `on`
+/// asks for the program with its independent fetches behind shared waits;
+/// `found` is left saying whether the program has such fetches. Without the
+/// feature nothing reads it.
+#[derive(Clone, Copy, Default)]
+#[cfg_attr(not(feature = "pvr-fetch-gang"), allow(dead_code))]
+struct FetchGang {
+    on: bool,
+    found: bool,
+}
+
 /// [`build_fragment_for`]'s body, and [`build_fragment_targets`]'s when
 /// `targets` is given (`blend_key` is then 0), and [`build_fragment_multi`]'s
 /// when `multi` is (`blend_key` 0, `targets` `None`: the key's present draw
 /// buffers are the list).
+///
+/// With the feature `pvr-fetch-gang`, a program of at least
+/// `fetch_gang::MIN_GROUPS` groups that has independent fetches is built
+/// again with them behind shared waits, and that program is kept when it is
+/// shorter and as many pixel tasks fit the store (`fetch_gang.rs`); one that
+/// takes more, or no longer fits the temporaries, is built as it was.
 fn build_fragment_with<'a>(
     m: &'a ir::Module<'a>,
     limits: Limits,
@@ -908,11 +925,59 @@ fn build_fragment_with<'a>(
     rewrite: Option<SelectedRewrite>,
     multi: Option<&MultiKey>,
 ) -> Result<BuiltFragment<'a>, ChainError> {
-    let build = |buf: &mut [u8], scalars: &mut bool| {
+    let build = |buf: &mut [u8], gang: &mut FetchGang| {
+        build_fragment_scalars(m, limits, a, buf, blend_key, targets, layout, rewrite, multi, gang)
+    };
+    #[cfg(not(feature = "pvr-fetch-gang"))]
+    {
+        build(buf, &mut FetchGang::default())
+    }
+    #[cfg(feature = "pvr-fetch-gang")]
+    {
+        use super::fetch_gang::{resident_tasks, MIN_GROUPS};
+        let size = |b: &Result<BuiltFragment<'a>, ChainError>, buf: &[u8]| {
+            let b = b.as_ref().ok()?;
+            Some((super::decode::for_each_group(buf.get(..b.len)?, |_, _| Ok(())).ok()?, b.temps))
+        };
+        let mark = a.used();
+        let mut gang = FetchGang::default();
+        let plain = build(buf, &mut gang);
+        let Some(was) = size(&plain, buf).filter(|w| gang.found && w.0 >= MIN_GROUPS) else {
+            return plain;
+        };
+        // SAFETY: of the build only the two numbers in `was` are kept, and
+        // what it was given lies below `mark`.
+        unsafe { a.reset_to(mark) };
+        let ganged = build(buf, &mut FetchGang { on: true, found: false });
+        if size(&ganged, buf).is_some_and(|n| n.0 < was.0 && resident_tasks(n.1) >= resident_tasks(was.1)) {
+            return ganged;
+        }
+        // SAFETY: as above, and `ganged` is not read again.
+        unsafe { a.reset_to(mark) };
+        build(buf, &mut FetchGang::default())
+    }
+}
+
+/// [`build_fragment_with`]'s build: the program as it is, or with its
+/// repeated scalars merged.
+#[allow(clippy::too_many_arguments)]
+fn build_fragment_scalars<'a>(
+    m: &'a ir::Module<'a>,
+    limits: Limits,
+    a: &'a Arena<'a>,
+    buf: &mut [u8],
+    blend_key: u32,
+    targets: Option<&[TargetPack]>,
+    layout: Option<SharedLayout<'a>>,
+    rewrite: Option<SelectedRewrite>,
+    multi: Option<&MultiKey>,
+    gang: &mut FetchGang,
+) -> Result<BuiltFragment<'a>, ChainError> {
+    let mut build = |buf: &mut [u8], scalars: &mut bool| {
         let merge = *scalars;
         with_shared_blocks(a, |blocks| {
             *scalars = merge;
-            build_fragment_once(m, limits, a, buf, blend_key, targets, layout, rewrite, multi, blocks, scalars)
+            build_fragment_once(m, limits, a, buf, blend_key, targets, layout, rewrite, multi, blocks, scalars, gang)
         })
     };
     let size = |b: &Result<BuiltFragment<'a>, ChainError>, buf: &[u8]| {
@@ -957,7 +1022,10 @@ fn build_fragment_once<'a>(
     multi: Option<&MultiKey>,
     blocks: &mut bool,
     scalars: &mut bool,
+    gang: &mut FetchGang,
 ) -> Result<BuiltFragment<'a>, ChainError> {
+    #[cfg(not(feature = "pvr-fetch-gang"))]
+    let _ = gang;
     let multi_list = match multi {
         Some(_) if blend_key != 0 || targets.is_some() => {
             return Err(ChainError::Build(BuildError::Unsupported("a multi key beside another key")));
@@ -1304,6 +1372,14 @@ fn build_fragment_once<'a>(
     let sel = index_high_shared(&sel, a).map_err(ChainError::Prepare)?;
     /* the default's branch-or-predicate, on the arms' final groups */
     let sel = super::select::choose_if_lowering(sel, a).map_err(ChainError::Select)?;
+    /* Independent fetches behind one wait, on the groups the allocator
+     * places (`fetch_gang.rs`). */
+    #[cfg(feature = "pvr-fetch-gang")]
+    let sel = {
+        let (sel, gangs) = super::fetch_gang::gang_fetches(sel, a, gang.on).map_err(oom)?;
+        gang.found |= gangs > 0;
+        sel
+    };
     /* A shader that writes nothing (it computes locals and stores none):
      * pco's program is one control `nop` that ends it.
      * Everything else it computed is dead. */

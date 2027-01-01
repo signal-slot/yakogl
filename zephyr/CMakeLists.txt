@@ -226,6 +226,14 @@ if(CONFIG_YAKOGL)
   else()
     set(YAKOGL_PVR_VERTEX_REUSE OFF)
   endif()
+  # The PowerVR compiler's shared wait for independent texture fetches (the
+  # crate's `pvr-fetch-gang` feature), off unless the image selects the
+  # driver's option; yakogl_add_capi_archive() reads this variable too.
+  if(CONFIG_YAKOGL_DRV_GPU_PVR_FETCH_GANG)
+    set(YAKOGL_PVR_FETCH_GANG ON)
+  else()
+    set(YAKOGL_PVR_FETCH_GANG OFF)
+  endif()
   # The PowerVR hardware instance divisors (the crate's
   # `pvr-instance-divisor` feature), off unless the image selects them;
   # yakogl_add_capi_archive() reads this variable too.
