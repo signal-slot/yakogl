@@ -61,7 +61,9 @@
 #              deletes mp2s_*, read back; removes default.bin; compares /boot
 #              with the install record when the manifest tool is there. Safe
 #              to repeat.
-#   uninstall  nodefault, then removes the stage directory, then requires
+#   uninstall  nodefault, then removes the stage directory, then /boot/yakogl
+#              with rmdir when it is empty (kept, and no error, when it is not:
+#              tools/board-stm32mp2.sh has its files there), then requires
 #              'mp2s-boot: same' between /boot and the install record.
 #
 # fw_printenv and fw_setenv are never used: the DK's Linux has no
@@ -77,8 +79,11 @@
 # (the contract has no file-name variable in the environment).
 #
 # What may be written: files under /boot/yakogl/standalone on the card's bootfs
-# (guard_path) and, by one dd of one copy, the variables mp2s_ver, mp2s_left,
-# mp2s_prefixes and boot_prefixes of the u-boot-env partition of the SD card
+# (guard_path); that directory itself and its parent /boot/yakogl (install's
+# mkdir -p makes them; uninstall removes the stage directory, and the parent
+# only by rmdir, which never removes content); and, by one dd of one copy, the
+# variables mp2s_ver, mp2s_left, mp2s_prefixes and boot_prefixes of the
+# u-boot-env partition of the SD card
 # /boot is on (dev_guard before each write, plan_check on the image). Never
 # the eMMC (a disk whose device/type says MMC: Linux numbers the DK's mmcblk
 # disks differently from boot to boot, so no index means the eMMC), never
@@ -285,6 +290,13 @@ board_rm() {
 board_rm_stage() {
     guard_path "$STAGE_DIR"
     board_change "${SU}rm -rf -- $(printf '%q' "$STAGE_DIR")"
+}
+# board_rmdir_parent: the directory above STAGE_DIR, if it is there and empty.
+# The one-shot runner keeps its files in it, so only ever rmdir, never rm.
+board_rmdir_parent() {
+    local q
+    q=$(printf '%q' "${STAGE_DIR%/*}")
+    board_change "test ! -d $q || test -n \"\$(${SU}ls -A -- $q)\" || ${SU}rmdir -- $q"
 }
 
 # take_lock: one run per board at a time, the lock board_lock.sh uses for the
@@ -668,6 +680,7 @@ cmd_uninstall() {
     do_nodefault
     CUT="the stage directory may be partly removed: tools/board-stm32mp2-standalone.sh uninstall again"
     board_rm_stage
+    board_rmdir_parent || die "uninstall: the empty ${STAGE_DIR%/*} could not be removed: tools/board-stm32mp2-standalone.sh uninstall again" 4
     boot_compare "$T/install-record.txt" same
     [ "$DRY" = 1 ] || rm -f -- "$STATE/boot-sha256.txt" "$STATE/u-boot-env.bin"
     note "uninstalled: /boot is as the install record says. With no console and no Linux, the undo is tools/mp2s_card_undo.sh with the card in a PC"

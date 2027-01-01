@@ -13,15 +13,19 @@ OUT defaults to '-'.  record takes a directory or a listing, never both.
 
 The manifest is sorted lines: per regular file '<sha256>  <path>' plus
 '@mode<TAB><octal><TAB><path>', and per symlink
-'@link<TAB><target><TAB><path>'.  Paths are relative to the recorded
-directory, '/'-separated, no './' and no '..'.  Only regular files and
-symlinks are recorded; DIR is read only.  A
+'@link<TAB><target><TAB><path>', and per directory a listing named
+'@dir<TAB><path>'.  Paths are relative to the recorded
+directory, '/'-separated, no './' and no '..'.  From DIR only regular files
+and symlinks are recorded; DIR is read only.  A
 `find . -type f -exec sha256sum -- {} + | LC_ALL=C sort -k 2` listing, run
 inside DIR, parses (not `xargs -0`: the DK's xargs is BusyBox's, which has
 no -0, and that pipeline lists nothing with exit 0) as a manifest: its './' is stripped and its absolute paths are
 kept as they are.  Such a listing tracks neither modes nor symlinks, so a
 mode is compared only when both sides recorded one, and a symlink entry on
 one side is not a difference when the other side recorded no symlink at all.
+The same holds for a directory entry: tools/mp2s_session.sh appends them to
+both its listings ('@dir<TAB>./<path>'), a DIR scan and a files-only listing
+have none.  The 'same: <n> files' count leaves them out.
 
 record --from turns such a listing (for example the ssh capture of /boot)
 into the canonical manifest.  Record before writing the manifest into DIR:
@@ -58,7 +62,8 @@ def die(msg):
 
 
 def scan(root):
-    """path -> (kind, value, mode); kind 'file' (sha256) or 'link' (target)."""
+    """path -> (kind, value, mode); kind 'file' (sha256) or 'link' (target).
+    (A listing also gives 'dir', see parse.)"""
     ents = {}
     for dp, dns, fns in os.walk(root, followlinks=False):
         dns.sort()
@@ -85,13 +90,15 @@ def render(ents):
             lines.append((p, 0, "%s  %s" % (v, p)))
             if m is not None:
                 lines.append((p, 1, "@mode\t%04o\t%s" % (m, p)))
+        elif k == "dir":
+            lines.append((p, 3, "@dir\t%s" % p))
         else:
             lines.append((p, 2, "@link\t%s\t%s" % (v, p)))
     return "".join(l + "\n" for _, _, l in sorted(lines))
 
 
 def parse(text, name):
-    sha, mode, link = {}, {}, {}
+    sha, mode, link, dirs = {}, {}, {}, []
     for i, l in enumerate(text.split("\n"), 1):
         if not l:
             continue
@@ -104,6 +111,9 @@ def parse(text, name):
         elif l.startswith("@link\t"):
             _, t, p = l.split("\t", 2)
             link[p] = t
+        elif l.startswith("@dir\t"):
+            p = l[5:]
+            dirs.append(p[2:] if p.startswith("./") else p)
         elif len(l) > 66 and l[64:66] == "  " and all(c in "0123456789abcdef" for c in l[:64]):
             p = l[66:]
             if p.startswith("./"):
@@ -118,6 +128,10 @@ def parse(text, name):
         if p in ents:
             die("%s: %s is both file and link" % (name, p))
         ents[p] = ("link", t, None)
+    for p in dirs:
+        if p in ents:
+            die("%s: %s is both a directory and a file or link" % (name, p))
+        ents[p] = ("dir", "", None)
     return ents
 
 
@@ -141,12 +155,18 @@ def tracks_links(ents):
     return any(e[0] == "link" or e[2] is not None for e in ents.values())
 
 
+def tracks_dirs(ents):
+    """True for a side that recorded directories (a listing with them)."""
+    return any(e[0] == "dir" for e in ents.values())
+
+
 def diff(old, new, allow):
     """Print differences (old = recorded, new = now) and the verdict; exit count."""
     # A sha256sum listing side tracks neither modes nor symlinks: a symlink
     # entry present only on the other side is then not a difference.  A path
     # present on both sides is always compared.
     old_links, new_links = tracks_links(old), tracks_links(new)
+    old_dirs, new_dirs = tracks_dirs(old), tracks_dirs(new)
     n_bad = 0
     n_allowed = 0
     for p in sorted(set(old) | set(new)):
@@ -158,6 +178,8 @@ def diff(old, new, allow):
             # no entry for this path tracked no symlinks (a sha256sum
             # capture), since it may hold the link and simply not record it.
             if (a or b)[0] == "link" and not (new_links if b is None else old_links):
+                continue
+            if (a or b)[0] == "dir" and not (new_dirs if b is None else old_dirs):
                 continue
             msg = "added: %s" % p if a is None else "removed: %s" % p
         else:
@@ -183,7 +205,7 @@ def diff(old, new, allow):
     elif n_allowed:
         print("mp2s-boot: allowed: %d difference(s) under the allowed prefixes" % n_allowed)
     else:
-        print("mp2s-boot: same: %d files" % len(new))
+        print("mp2s-boot: same: %d files" % sum(e[0] != "dir" for e in new.values()))
     return n_bad
 
 
