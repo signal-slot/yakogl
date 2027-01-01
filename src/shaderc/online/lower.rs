@@ -6132,7 +6132,7 @@ impl<'a> Lower<'_, 'a> {
                 }
                 /* an `in` matrix: one variable `param` of its type,
                  * copied whole from the argument */
-                (Run::Matrix(n), None) if !self.ast.es3 && p.direction == ParamDirection::In => {
+                (Run::Matrix(n), None) if p.direction == ParamDirection::In => {
                     ir::CallParam::Matrix { first: b.param.id, cols: n, word }
                 }
                 _ => {
