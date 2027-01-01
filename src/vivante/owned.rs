@@ -31,8 +31,9 @@
 //! face, array layer or 3D slice) of one level between a linear buffer and
 //! the storage, through [`super::tiled_texels`]; the bytes outside the
 //! rectangle stay as they are. Pure functions over byte slices;
-//! a rectangle or a buffer out of bounds panics. The one `unsafe` is the
-//! word load of the depth functions ([`load_word`]).
+//! a rectangle or a buffer out of bounds panics. The only `unsafe` is the
+//! word load and the word store of the depth functions ([`load_word`],
+//! [`store_word`]).
 //!
 //! [`layout_of`] says which textures are owned (steps A and B of the
 //! note's section 1) and lays one out at [`PAD_X`]; the GL core asks it through
@@ -536,6 +537,20 @@ fn load_word(storage: &[u8], at: usize) -> u32 {
     u32::from_le(unsafe { word.read() })
 }
 
+/// Store the D24S8 word `value` at byte `at` of `storage` with one 32-bit
+/// write: on GPU memory the CPU does not cache, a word stored as the
+/// slice's bytes is four bus writes on a strict-alignment target. Panics
+/// when the word is not inside `storage` or not on 4 bytes, as
+/// [`load_word`] does.
+#[inline(always)]
+fn store_word(storage: &mut [u8], at: usize, value: u32) {
+    let word = storage[at..at + 4].as_mut_ptr().cast::<u32>();
+    assert!(word.is_aligned(), "a D24S8 word off a 4-byte boundary");
+    // SAFETY: the 4 bytes are inside `storage` (the slice above), borrowed
+    // mutably for the write, and `word` is aligned for a `u32`.
+    unsafe { word.write(value.to_le()) }
+}
+
 /// Write the rectangle (`x`, `y`, `w`, `h`) of layer `layer` of level
 /// `level` of a depth texture ([`depth_layout`]) from `src`, row `r` at
 /// `r * src_pitch`, `w` texels of [`depth_texel_bytes`]`(aspect)` bytes in
@@ -571,7 +586,7 @@ pub fn write_depth_rect(
             TexelAspect::Stencil => (word & !0xff) | u32::from(t[0]),
             TexelAspect::Both => z24_of(f(t)) << 8 | u32::from(t[4]),
         };
-        dst[at..at + 4].copy_from_slice(&word.to_le_bytes());
+        store_word(dst, at, word);
     });
 }
 
@@ -672,7 +687,7 @@ pub fn write_window_depth_rect(
                 TexelAspect::Stencil => (word & !0xff) | u32::from(t[0]),
                 TexelAspect::Both => z24_of(f(t)) << 8 | u32::from(t[4]),
             };
-            storage[at..at + 4].copy_from_slice(&word.to_le_bytes());
+            store_word(storage, at, word);
         }
     }
 }
