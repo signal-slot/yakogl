@@ -1291,10 +1291,10 @@ struct DepthLayer {
 }
 static DEPTH_LAYER: Global<[[DepthLayer; MAX_TEXTURES]; MAX_SHARE_GROUPS]> = Global::zeroed();
 
-fn depth_layer_row(c: &GlContext) -> &'static mut [DepthLayer; MAX_TEXTURES] {
+fn depth_layer_row(group: u8) -> &'static mut [DepthLayer; MAX_TEXTURES] {
     // SAFETY: single-threaded by contract; no other reference is live.
     let rows = unsafe { DEPTH_LAYER.get() };
-    &mut rows[c.group as usize % MAX_SHARE_GROUPS]
+    &mut rows[group as usize % MAX_SHARE_GROUPS]
 }
 
 /// A share group slot starts: no texture of it has a face or layer recorded
@@ -1308,24 +1308,27 @@ pub(super) fn reset_depth_layers(group: u8) {
 /// The face or layer the backend's plane of depth texture `ti` holds.
 fn depth_layer(c: &GlContext, ti: usize) -> u32 {
     let gen = c.objs_ref().textures.get(ti).map_or(0, |t| t.storage_gen);
-    depth_layer_row(c).get(ti).filter(|e| e.gen == gen).map_or(0, |e| u32::from(e.layer))
+    depth_layer_row(c.group).get(ti).filter(|e| e.gen == gen).map_or(0, |e| u32::from(e.layer))
 }
 
 /// Forget the face or layer recorded for texture slot `ti` (freed).
-fn forget_depth_layer(c: &GlContext, ti: usize) {
-    if let Some(e) = depth_layer_row(c).get_mut(ti) {
+fn forget_depth_layer(group: u8, ti: usize) {
+    if let Some(e) = depth_layer_row(group).get_mut(ti) {
         *e = DepthLayer { layer: 0, gen: 0 };
     }
 }
 
 /// The orphan in texture slot `from` moved to slot `to` (glBindTexture of
 /// its name): its recorded face or layer follows it, as its `DepthTarget`
-/// does (framebuffer.rs `orphan_moved`).
-fn depth_layer_moved(c: &GlContext, from: usize, to: usize) {
-    let row = depth_layer_row(c);
+/// does (framebuffer.rs `orphan_moved`), and so does its srgb_decode, which
+/// the units that hold it sample with.
+fn side_state_moved(c: &GlContext, from: usize, to: usize) {
+    let row = depth_layer_row(c.group);
     if from < MAX_TEXTURES && to < MAX_TEXTURES {
         row[to] = row[from];
         row[from] = DepthLayer { layer: 0, gen: 0 };
+        let skip = srgb_skip_row(c.group);
+        skip[to] = skip[from];
     }
 }
 
@@ -1338,7 +1341,7 @@ pub(crate) fn stamp_depth_layer(c: &GlContext, a: &GlAttachment) {
         return;
     }
     let gen = c.objs_ref().textures.get(ti).map_or(0, |t| t.storage_gen);
-    if let Some(e) = depth_layer_row(c).get_mut(ti) {
+    if let Some(e) = depth_layer_row(c.group).get_mut(ti) {
         *e = DepthLayer { layer: a.layer.clamp(0, u16::MAX as GLint) as u16, gen };
     }
 }
@@ -1519,8 +1522,8 @@ pub unsafe extern "C" fn glBindTexture(target: GLenum, texture: GLuint) {
     if texture != 0 {
         if c.objs().textures[texture as usize].orphan {
             /* the deleted name bound again: a new object under the name;
-             * the orphan moves to a free slot and the framebuffers that
-             * hold it follow (framebuffer.rs, the orphan rule) */
+             * the orphan moves to a free slot and the framebuffers and
+             * units that hold it follow (framebuffer.rs, the orphan rule) */
             let free = (1..MAX_TEXTURES).find(|&i| !c.objs().textures[i].used);
             if let Some(to) = free {
                 let objs = c.objs();
@@ -1528,10 +1531,16 @@ pub unsafe extern "C" fn glBindTexture(target: GLenum, texture: GLuint) {
                 let moved = core::mem::replace(&mut objs.textures[texture as usize], unsafe { core::mem::zeroed() });
                 objs.textures[to] = moved;
                 framebuffer::texture_orphan_moved(c, texture, to as GLuint);
-                depth_layer_moved(c, texture as usize, to);
+                side_state_moved(c, texture as usize, to);
             } else {
                 glog!("texture {}: no free slot for its orphan; the framebuffers follow the name", texture);
                 free_texture(c, texture);
+                /* a unit's target is fixed and the new object's may be
+                 * another: the units hold nothing */
+                unbind_texture(c, texture);
+                for other in context::contexts_of(c.group, Some(c.index)) {
+                    unbind_texture(other, texture);
+                }
             }
         }
         let group = c.group;
@@ -1549,7 +1558,10 @@ pub unsafe extern "C" fn glBindTexture(target: GLenum, texture: GLuint) {
         }
     }
     if let Some(bind) = binding_for(c, target) {
-        *bind = texture;
+        let old = core::mem::replace(bind, texture);
+        if old != texture {
+            framebuffer::texture_let_go(c, old); /* an orphan this unit alone still held */
+        }
     }
 }
 
@@ -7011,10 +7023,15 @@ pub unsafe extern "C" fn glDeleteTextures(n: GLsizei, textures: *const GLuint) {
             continue;
         }
         names::forget(c, Kind::Texture, h);
-        unbind_texture(c, h);
+        /* an orphan has no name to unbind it by: a unit of this context
+         * that holds one keeps it */
+        if !c.objs().textures[h as usize].orphan {
+            unbind_texture(c, h);
+        }
         if framebuffer::texture_deleted(c, h) {
-            /* still held by a framebuffer that is not bound: the image
-             * stays, the name goes (framebuffer.rs, the orphan rule) */
+            /* still held by a framebuffer that is not bound or by another
+             * context: the object stays, the name goes (framebuffer.rs, the
+             * orphan rule) */
             c.objs().textures[h as usize].orphan = true;
         } else {
             free_texture(c, h);
@@ -7022,38 +7039,68 @@ pub unsafe extern "C" fn glDeleteTextures(n: GLsizei, textures: *const GLuint) {
     }
 }
 
+/// What the units of `c` have bound, by target.
+fn units(c: &mut GlContext) -> impl Iterator<Item = &mut GLuint> {
+    (c.bound_texture_2d.iter_mut())
+        .chain(c.bound_texture_cube.iter_mut())
+        .chain(c.bound_texture_2d_array.iter_mut())
+        .chain(c.bound_texture_3d.iter_mut())
+}
+
+/// A unit of `c` has texture slot `h` bound.
+pub(super) fn units_hold(c: &GlContext, h: GLuint) -> bool {
+    [&c.bound_texture_2d, &c.bound_texture_cube, &c.bound_texture_2d_array, &c.bound_texture_3d]
+        .iter()
+        .any(|units| units.contains(&h))
+}
+
+/// Every unit of `c` that has texture slot `from` bound has `to` instead: the
+/// orphan in `from` moved there (`framebuffer::texture_orphan_moved`).
+pub(super) fn units_follow(c: &mut GlContext, from: GLuint, to: GLuint) {
+    for u in units(c).filter(|u| **u == from) {
+        *u = to;
+    }
+}
+
 /// Take `h` off every unit it is bound to.
 fn unbind_texture(c: &mut GlContext, h: GLuint) {
-    for u in 0..CAP_COMBINED_TEXTURE_UNITS {
-        if c.bound_texture_2d[u] == h {
-            c.bound_texture_2d[u] = 0;
-        }
-        if c.bound_texture_cube[u] == h {
-            c.bound_texture_cube[u] = 0;
-        }
-        if c.bound_texture_2d_array[u] == h {
-            c.bound_texture_2d_array[u] = 0;
-        }
-        if c.bound_texture_3d[u] == h {
-            c.bound_texture_3d[u] = 0;
-        }
-    }
+    units_follow(c, h, 0);
 }
 
 /// Free a texture's slot: its storage and its name (the units it was on
 /// were cleared by the delete).
 pub(super) fn free_texture(c: &mut GlContext, h: GLuint) {
-    let t = &mut c.objs().textures[h as usize];
+    free_texture_in(c.group, h, &mut |m| super::egl::image_storage_release(m));
+}
+
+/// The deleted textures of share group `group` that no live context holds any
+/// more are freed: a context of the group went, with its units and its
+/// framebuffers. `release_external` as for `context::destroy_with`.
+pub(super) fn free_unheld_orphans(group: u8, release_external: &mut dyn FnMut(&OsalGpuMem)) {
+    for h in 1..MAX_TEXTURES {
+        let t = &context::objects(group).textures[h];
+        if t.used && t.orphan && !context::contexts_of(group, None).any(|c| framebuffer::holds_texture(c, h as GLuint))
+        {
+            framebuffer::clear_target_mark_in(group, h);
+            free_texture_in(group, h as GLuint, release_external);
+        }
+    }
+}
+
+/// [`free_texture`] of share group `group`, with the caller's own release of
+/// EGLImage storage.
+fn free_texture_in(group: u8, h: GLuint, release_external: &mut dyn FnMut(&OsalGpuMem)) {
+    let t = &mut context::objects(group).textures[h as usize];
     if !t.used {
         return;
     }
     crate::backend::attachment_gone(context::ds_object_id(t.serial, true));
     /* the OSAL defers the free past the kicks that still sample it */
-    context::release_storage(&mut t.mem, &mut t.external);
+    context::release_storage_with(&mut t.mem, &mut t.external, release_external);
     zero_texture(t);
     t.max_level = MAX_LEVEL_DEFAULT; /* GL's default is "no clamp" */
-    high_water::gave(Table::Textures, c.group);
-    forget_depth_layer(c, h as usize);
+    high_water::gave(Table::Textures, group);
+    forget_depth_layer(group, h as usize);
 }
 
 /// glTexImage3D's record of level `level` of a 3D texture, and its storage:

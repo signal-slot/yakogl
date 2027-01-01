@@ -2800,11 +2800,17 @@ pub(super) fn share_attachment(c: &GlContext, a: GLuint, b: GLuint) -> bool {
  * 2026-09-24) left the no_rebind framebuffers incomplete. With no free
  * slot, the name's slot is freed and the framebuffers hold the new object
  * by name, as dEQP's reference context does (it looks an attachment up by
- * name at each use). */
+ * name at each use).
+ *
+ * A texture has holders in the whole share group (ES 3.0 D.1.2, D.1.3): the
+ * framebuffers of every context, and the texture units of every context but
+ * the one that deletes it, whose units the delete clears. They keep it, follow
+ * it to another slot and let go of it alike ([`texture_held`]). With no free
+ * slot for it the units hold nothing (glBindTexture). */
 
 /// Point every attachment of `c`'s framebuffers that holds `from` of `type_`
 /// at `to`: the orphan's record moved there (the orphan rule above).
-fn orphan_moved(c: &mut GlContext, type_: GLenum, from: GLuint, to: GLuint) {
+fn attachments_follow(c: &mut GlContext, type_: GLenum, from: GLuint, to: GLuint) {
     for fb in c.framebuffers_mut().iter_mut().filter(|fb| fb.used) {
         for slot in [&mut fb.color, &mut fb.depth, &mut fb.stencil].into_iter().chain(fb.color_n.iter_mut()) {
             if slot.type_ == type_ && slot.name == from {
@@ -2812,6 +2818,12 @@ fn orphan_moved(c: &mut GlContext, type_: GLenum, from: GLuint, to: GLuint) {
             }
         }
     }
+}
+
+/// The orphan `from` of `type_` moved to slot `to`: the framebuffers of `c`
+/// that hold it follow, and what is recorded of its slot.
+fn orphan_moved(c: &mut GlContext, type_: GLenum, from: GLuint, to: GLuint) {
+    attachments_follow(c, type_, from, to);
     if type_ == GL_TEXTURE {
         // SAFETY: single-threaded by contract; no other reference is live.
         let t = unsafe { TARGET_USE.get() };
@@ -2837,17 +2849,34 @@ fn orphan_moved(c: &mut GlContext, type_: GLenum, from: GLuint, to: GLuint) {
 }
 
 /// The texture orphan `from` moved to the free slot `to` (glBindTexture of
-/// its name): the framebuffers that held it follow it.
+/// its name): the framebuffers and the units that held it follow it, in every
+/// context of the share group.
 pub fn texture_orphan_moved(c: &mut GlContext, from: GLuint, to: GLuint) {
     orphan_moved(c, GL_TEXTURE, from, to);
+    texture::units_follow(c, from, to);
+    for other in context::contexts_of(c.group, Some(c.index)) {
+        attachments_follow(other, GL_TEXTURE, from, to);
+        texture::units_follow(other, from, to);
+    }
+}
+
+/// Context `c` holds texture slot `ti`: a framebuffer or a unit of it does.
+pub(super) fn holds_texture(c: &GlContext, ti: GLuint) -> bool {
+    texture::units_hold(c, ti) || attachment_refs(c, GL_TEXTURE, ti) != 0
+}
+
+/// A context of `c`'s share group, `c` or another, holds texture slot `ti`.
+fn texture_held(c: &GlContext, ti: GLuint) -> bool {
+    holds_texture(c, ti) || context::contexts_of(c.group, Some(c.index)).any(|other| holds_texture(other, ti))
 }
 
 /// The deleted texture `texture` (glDeleteTextures): detached from the bound
-/// framebuffers; true when it is still held elsewhere and must stay an orphan
-/// rather than be freed (ES 2.0 3.7.13; the orphan rule above).
+/// framebuffers; true when it is still held elsewhere, by another context too,
+/// and must stay an orphan rather than be freed (ES 2.0 3.7.13; the orphan
+/// rule above).
 pub fn texture_deleted(c: &mut GlContext, texture: GLuint) -> bool {
     detach_from_bound(c, GL_TEXTURE, texture);
-    let held = attachment_refs(c, GL_TEXTURE, texture) != 0;
+    let held = texture_held(c, texture);
     if !held {
         /* the slot is freed by the caller: no kick renders into what is made there next */
         clear_target_mark(c, texture as usize);
@@ -2860,7 +2889,12 @@ pub fn texture_deleted(c: &mut GlContext, texture: GLuint) -> bool {
 /// (glGenTextures takes the lowest free) must not look like a render target;
 /// or its storage was replaced, and no kick renders into the new one.
 pub(super) fn clear_target_mark(c: &GlContext, ti: usize) {
-    let g = marks_row(c);
+    clear_target_mark_in(c.group, ti);
+}
+
+/// [`clear_target_mark`] of share group `group`, for a caller with no context.
+pub(super) fn clear_target_mark_in(group: u8, ti: usize) {
+    let g = group as usize % MAX_SHARE_GROUPS;
     // SAFETY: single-threaded by contract; no other reference is live.
     if let Some(e) = unsafe { TARGET_USE.get() }[g].get_mut(ti) {
         *e = 0;
@@ -2899,16 +2933,23 @@ fn free_renderbuffer(c: &mut GlContext, h: GLuint) {
 /// An attachment point let go of `name` of `type_` (replaced, or its
 /// framebuffer deleted): an orphan nothing holds any more is freed.
 fn attachment_released(c: &mut GlContext, type_: GLenum, name: GLuint) {
-    if name == 0 || attachment_refs(c, type_, name) != 0 {
-        return;
-    }
     match type_ {
-        GL_RENDERBUFFER if c.renderbuffer_ref(name).is_some_and(|rb| rb.orphan) => free_renderbuffer(c, name),
-        GL_TEXTURE if c.texture_ref(name).is_some_and(|t| t.orphan) => {
-            clear_target_mark(c, name as usize);
-            super::texture::free_texture(c, name)
+        GL_TEXTURE => texture_let_go(c, name),
+        GL_RENDERBUFFER
+            if c.renderbuffer_ref(name).is_some_and(|rb| rb.orphan) && attachment_refs(c, type_, name) == 0 =>
+        {
+            free_renderbuffer(c, name)
         }
         _ => {}
+    }
+}
+
+/// An attachment point or a unit of `c` let go of texture slot `ti` (0: it
+/// held none): an orphan no context of the group holds any more is freed.
+pub(super) fn texture_let_go(c: &mut GlContext, ti: GLuint) {
+    if c.texture_ref(ti).is_some_and(|t| t.orphan) && !texture_held(c, ti) {
+        clear_target_mark(c, ti as usize);
+        texture::free_texture(c, ti);
     }
 }
 
