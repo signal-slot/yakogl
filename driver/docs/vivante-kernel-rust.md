@@ -96,7 +96,7 @@ the shim.
 | `gc_bringup_attach`, `gc_init`, accessors (bringup) | ours | shim C |
 | `gc_rd_fe` (hw) | etnaviv gpu_read | HW reads the FE debug registers 0x660..0x66C twice (HW:718, 3600, 4992, 7468, 9680). `hw::rd_fe` |
 | `gc_wr_sync` (hw) | etnaviv gpu_write_power_sync | ours (a posted write read back before what follows) |
-| `gc_enable_mlcg` (hw) | etnaviv_gpu_enable_mlcg | HW `gckHARDWARE_InitializeHardware`: PM_POWER_CONTROLS bit 0 set, PM_MODULE_CONTROLS RA_HZ (bit 17) and RA_EZ (bit 16) unconditionally. Board values: see below. `hw::init` |
+| `gc_enable_mlcg` (hw) | etnaviv_gpu_enable_mlcg | HW `gckHARDWARE_InitializeHardware` (lines at `df24f942`): PM_POWER_CONTROLS bit 0 set (HW:2440-2462), PM_MODULE_CONTROLS RA_HZ (bit 17) and RA_EZ (bit 16) unconditionally (HW:2721-2729). For the GC7000UL also: TX gating off (bit 7) by its revision list, which names 0x6203 and 0x6204 (HW:2669-2694); GPIPE gating off (bit 22) on chips with NEW_GPIPE and without GPIPE_CLOCK_GATE_FIX (HW:2696-2709), which holds for both revisions (DB:18302 for 0x6203, DB:19196 and DB:20090 for 0x6204; galcore answers the fix with false, HW:1320-1322). Board values: see below. `hw::init` |
 | `gc_setup_pulse_eater` (hw) | etnaviv_gpu_setup_pulse_eater | HW `gckHARDWARE_InitializeHardware`: read-modify-write of 0x10C when rev > 0x5420 and a 3D pipe. Board value (bit 18): see below |
 | `gc_reg_absent` (hw) | ours | board: MMUv2_AHB_CONTROL and undecoded addresses read 0xdeadde.. ("Hardware findings that still hold", 2026-09-22); RM silent |
 | `gc_hw_init` (hw) | etnaviv_gpu_hw_init | HW `gckHARDWARE_InitializeHardware`: AHB_CONTROL NONSEC_ACCESS (0x2) on a secure-AHB part; INTR_ENBL 0xffffffff. AXI_CONFIG 0x2200: board value, see below |
@@ -133,9 +133,9 @@ experiments, not changes.
 | reset: CLOCK_CONTROL value | FSCALE 64 alone (0x100) | 0x00070900 (adds DISABLE_DEBUG_REGISTERS and the read-only idle bits) |
 | reset: waits | 20 us after the soft reset; 10 ms between attempts | 1 ms after FSCALE, 1 ms after release |
 | reset: idle check | every module but AXI_LP, one clean pass | IDLE_STATE bit 0 (FE) only, two clean passes |
-| init: module clock gating | on (POWER_CONTROLS bit 0), MODULE_CONTROLS \|= 0x00030000 | for rev 0x6202: off again, MODULE_CONTROLS 0x004300E0 |
+| init: module clock gating | on (POWER_CONTROLS bit 0), MODULE_CONTROLS \|= 0x00030000 | on, MODULE_CONTROLS \|= 0x00430080 for rev 0x6203 and 0x6204 (RA_HZ, RA_EZ, TX, GPIPE; HW:2669-2729); for rev 0x6202: off again, MODULE_CONTROLS 0x004300E0 (HW:2762-2791); lines at `df24f942` |
 | init: AXI_CONFIG | AWCACHE 2 \| ARCACHE 2 (0x2200) | written only for older parts |
-| init: pulse eater | \| INTERNAL_DFS (bit 18) | clear bit 16, set bit 17; bit 18 only with gcdDVFS |
+| init: pulse eater | \| INTERNAL_DFS (bit 18) | set bit 17, bit 16 stays as read (each ORed term keeps the other's old bit; HW:2853-2867, `df24f942`); bit 18 only with gcdDVFS (0 by default, `kernel/inc/gc_hal_options.h`:813-814). Rev 0x6203 and 0x6204 have an earlier write that does clear bit 16 and set bit 17, only with a shader frequency scale other than 64 (HW:2532-2564; 64 from construction, HW:2067) |
 | init: MC_L2_CACHE_CONFIG 0x55C | not written | 0x00FFFFFF on parts without the 64K L2 (HW `gckHARDWARE_Construct`) |
 | MMU mode | 4 KiB (1024 x 1024) | 1 KiB by default (gcdENABLE_MMU_1KMODE) |
 | unused master entries | exception bit | 0 |
