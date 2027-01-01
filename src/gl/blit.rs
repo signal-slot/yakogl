@@ -1198,8 +1198,10 @@ fn texture_plane_id(c: &GlContext, a: &GlAttachment) -> Option<u32> {
     (t.target == GL_TEXTURE_2D && t.format == GL_DEPTH_STENCIL && held).then(|| ds_object_id(t.serial, true))
 }
 
-/// The id the back ends keep the window's D24S8 under, where its EGL
-/// surface holds no storage for it ([`owned_depth`]): the formula of
+/// The id the back ends keep the window's D24S8 under, where the default
+/// surface has no storage for it ([`owned_depth`]: none of an EGL surface's,
+/// nor any the context made for its own surface or for one lent through
+/// gl_context_bind_surface): the formula of
 /// `resolve_ds_storage` (gl/draw.rs), `0x8000_0000 | (target_gpu >> 12)`,
 /// one object for both planes. None for a multisampled window, whose plane
 /// no back end reads single-sampled.

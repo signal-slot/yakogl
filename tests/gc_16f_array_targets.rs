@@ -426,16 +426,16 @@ fn read(rt: u32, w: u32, h: u32) -> Vec<f32> {
     buf
 }
 
-/// Tile-aligned, and a size that pads both the 4x4 tile and the shadow's row.
+/// Tile-aligned, and a size that pads both the 4x4 tile and the target's row.
 const SIZES: [(u32, u32); 2] = [(16, 16), (17, 13)];
 
 /* ---- the tests ------------------------------------------------------------- */
 
-/// The draw renders all three targets into tiled shadows of their own:
+/// The draw renders all three targets, each into tiled storage of its own:
 /// SINGLE_BUFFER(2), three distinct page-aligned addresses at the padded
 /// 8-byte stride, each A16B16G16R16F.
 #[test]
-fn three_rgba16f_targets_render_into_tiled_shadows() {
+fn three_rgba16f_targets_render_into_tiled_storage() {
     for (w, h) in SIZES {
         on_gc7000(|| {
             three_rgba16f(w, h);
@@ -446,9 +446,9 @@ fn three_rgba16f_targets_render_into_tiled_shadows() {
             let mut seen = Vec::new();
             for rt in 0..TARGETS {
                 let (addr, stride) = surface(&ws, rt).unwrap_or_else(|| panic!("{w}x{h}: RT{rt} is named"));
-                assert_eq!(stride, pw * 8, "{w}x{h}: RT{rt} at the shadow's padded stride");
-                assert_eq!(addr & 0xfff, 0, "{w}x{h}: RT{rt}'s shadow starts on a page");
-                assert!(!seen.contains(&addr), "{w}x{h}: RT{rt} has a shadow of its own");
+                assert_eq!(stride, pw * 8, "{w}x{h}: RT{rt} at the storage's padded stride");
+                assert_eq!(addr & 0xfff, 0, "{w}x{h}: RT{rt}'s storage starts on a page");
+                assert!(!seen.contains(&addr), "{w}x{h}: RT{rt} has storage of its own");
                 seen.push(addr);
             }
             let fmt = rnndb("PE_FORMAT_A16B16G16R16F");
@@ -464,7 +464,7 @@ fn three_rgba16f_targets_render_into_tiled_shadows() {
 }
 
 /// Every pixel of every attachment reads back as the value stored for it:
-/// each shadow went back into its own storage, no column moved.
+/// each target was rendered in its own storage, no column moved.
 #[test]
 fn every_attachment_reads_back_each_pixel_in_place() {
     for (w, h) in SIZES {

@@ -324,8 +324,7 @@ fn a_framebuffer_without_attachment_0_draws_by_version() {
 /// framebuffer is GL_FRAMEBUFFER_INCOMPLETE_DIMENSIONS, so a report-es2
 /// draw is GL_INVALID_FRAMEBUFFER_OPERATION. ES 3.0 4.4.4.2 allows them
 /// and renders their intersection: the draw carries each target's own
-/// size, and each backend clips to it (PowerVR) or refuses by name (V3D,
-/// the GC7000 for a later target smaller than the first).
+/// size, and each backend clips to it (PowerVR, V3D, the GC7000).
 #[test]
 fn colour_attachments_of_different_sizes_by_version() {
     let gl = Gl::new(8, 8);

@@ -408,8 +408,9 @@ pub(super) fn format_words_as(t: &GlesTextureBind, tiled: bool, depth24: bool) -
      * etnaviv_format.c:346-384, takes the view's swizzle as it is). */
     /* A depth texture under GL_OES_depth_texture samples as luminance,
      * (d, d, d, 1) (`GlesTextureBind::depth_luminance`): green and blue read
-     * the red channel of its R32F texels (alpha is already 1: `no_alpha`, or
-     * the one-channel format's own). */
+     * the red channel, the depth the D24X8 look-up of its owned D24S8 texels
+     * returns (owned_desc.rs; alpha is already 1: `no_alpha`, or the
+     * one-channel format's own). */
     let sw = descriptor_swizzle(&fmt, t);
     let config1 = texdesc_format_ext(fmt.format_ext)
         | texdesc_swizzle_r(sw[0])
