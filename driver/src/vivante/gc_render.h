@@ -406,6 +406,43 @@ void gc_render_perf(struct gc_render_perf *out);
 uint32_t gc_render_perf_fe(void);
 /* Write MC_PROFILE_CONFIG0 and CONFIG1 (hw/state_hi.xml.h field values). */
 void gc_render_perf_select(uint32_t config0, uint32_t config1);
+/* Write MC_PROFILE_CONFIG2 (0x478), which gc_render_perf_select() leaves
+ * alone: bits 7:0 select a memory-controller signal (bytes read by one
+ * client: FE, MMU, SH0, SH1, ...). That MC_PROFILE_MC_READ (0x468) is where
+ * it is read is inferred from the register names; no board has shown it. */
+void gc_render_perf_select_mc(uint32_t config2);
+
+/* The position in the FE ring, in 32-bit words, where the next submit
+ * writes. For a log; read on the submitting thread. */
+uint32_t gc_render_ring_pos(void);
+
+/*
+ * The retire hook, for a measurement: called for each kick the interrupt
+ * retires, in the interrupt and under the driver's spinlock, so it must be
+ * short and must not call this service. `submit_ns` and `retire_ns` are on
+ * one clock. `kicks` is how many kicks this interrupt retired: they share
+ * the one reading `counters` (free-running 32-bit, in the order below; a
+ * reader takes differences). With no hook (the default) the interrupt reads
+ * no counter.
+ */
+enum gc_retire_counter {
+	GC_RETIRE_CYCLES,       /* HI_PROFILE TOTAL_CYCLES */
+	GC_RETIRE_IDLE_CYCLES,  /* HI_PROFILE IDLE_CYCLES */
+	GC_RETIRE_READ_BYTES8,  /* HI_PROFILE READ_BYTES8 (8-byte units) */
+	GC_RETIRE_WRITE_BYTES8, /* HI_PROFILE WRITE_BYTES8 (8-byte units) */
+	GC_RETIRE_MC,           /* MC_PROFILE MC_READ (gc_render_perf_select_mc) */
+	GC_RETIRE_SH,           /* MC_PROFILE SH_READ (gc_render_perf_select) */
+	GC_RETIRE_TX,           /* MC_PROFILE TX_READ */
+	GC_RETIRE_RA,           /* MC_PROFILE RA_READ */
+	GC_RETIRE_COUNTERS
+};
+typedef void (*gc_retire_hook)(uint32_t fence, uint64_t submit_ns, uint64_t retire_ns,
+			       uint32_t kicks, const uint32_t *counters);
+/* Set the hook (NULL: none). `base`, when not NULL, gets the counters read
+ * now, with no kick retiring between that reading and the hook. Returns the
+ * clock of submit_ns, now. Defined in the shim
+ * (driver/drivers/gpu/gpu_vivante_gc_rust.c), not in gc_render.c. */
+uint64_t gc_render_set_retire_hook(gc_retire_hook hook, uint32_t base[GC_RETIRE_COUNTERS]);
 
 /* Log everything the hardware can say about why it is stuck: the FE's
  * current address and the last command it fetched, the idle state per module,

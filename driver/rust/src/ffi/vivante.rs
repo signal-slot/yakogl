@@ -16,7 +16,7 @@ use crate::gpu::vivante::{self as gc, cmdbuf, hw, irq, mmu, power, GcCore, GcIde
 use crate::mmio::Hw;
 use core::ffi::c_void;
 use core::mem::{offset_of, size_of};
-use core::sync::atomic::{AtomicBool, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 
 fn hwio() -> Hw {
     // SAFETY: every address the entry points touch is a register of a block
@@ -404,9 +404,51 @@ pub unsafe extern "C" fn yd_gc_event_claim(core: *mut GcCore, fence: u32) -> i32
 pub unsafe extern "C" fn yd_gc_irq_handle(core: *mut GcCore, now_ns: u64, freed: *mut u32) -> bool {
     // SAFETY: the caller's contract.
     let (c, freed) = unsafe { (&mut *core, &mut *freed) };
-    let h = irq::handle(c, &hwio(), now_ns);
+    let hook = RETIRE_HOOK.load(Ordering::Relaxed);
+    let h = if hook.is_null() {
+        irq::handle(c, &hwio(), now_ns)
+    } else {
+        // SAFETY: a non-null RETIRE_HOOK is a RetireHook (yd_gc_set_retire_hook).
+        let hook = unsafe { core::mem::transmute::<*mut c_void, RetireHook>(hook) };
+        irq::handle_with(
+            c,
+            &hwio(),
+            now_ns,
+            Some(&mut |r: &irq::Retired| {
+                // SAFETY: the setter's contract; the counters outlive the call.
+                unsafe { hook(r.fence, r.submit_ns, r.retire_ns, r.kicks, r.counters.as_ptr()) }
+            }),
+        )
+    };
     *freed = h.freed;
     h.ours
+}
+
+/// What [`yd_gc_irq_handle`] calls for each kick it retires
+/// (gc_render.h `gc_retire_hook`).
+pub type RetireHook =
+    unsafe extern "C" fn(fence: u32, submit_ns: u64, retire_ns: u64, kicks: u32, counters: *const u32);
+
+/// The [`RetireHook`] in use; null until [`yd_gc_set_retire_hook`] sets one,
+/// and then the interrupt reads no counter. Changed and read under the
+/// shim's spinlock.
+static RETIRE_HOOK: AtomicPtr<c_void> = AtomicPtr::new(core::ptr::null_mut());
+
+/// Set (or, null, clear) the hook, and read the counters it will be given
+/// into `base` when that is not null: under the one lock, so no kick retires
+/// between the reading and the hook.
+///
+/// # Safety
+/// `core` valid with `regs` mapped; `hook` callable in the interrupt with the
+/// spinlock held; `base` null or valid for `irq::RETIRE_COUNTERS.len()`
+/// words; the caller holds the spinlock.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yd_gc_set_retire_hook(core: *const GcCore, hook: Option<RetireHook>, base: *mut u32) {
+    if !base.is_null() {
+        // SAFETY: the caller's contract.
+        unsafe { base.cast::<irq::Counters>().write(irq::read_counters(&*core, &hwio())) }
+    }
+    RETIRE_HOOK.store(hook.map_or(core::ptr::null_mut(), |f| f as *mut c_void), Ordering::Relaxed);
 }
 
 // The layouts include/yakogl_drivers.h and the shim pin (LP64): the shim
