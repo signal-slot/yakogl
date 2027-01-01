@@ -101,11 +101,11 @@ was implemented, checked with `git grep` at that tip:
   two tests are deleted (issue #24), mode 3 makes no copy any more, and a depth
   texture is an owned D24S8 resource (`gc-tiled-storage.md` section 6).
 - **Mode 0** is the CPU resolve (`ds_cache::resolve_depth`), unchanged.
-- **Depth with `gc_tiled_rt` on** (W3, W12a): `ds_cache.rs` keeps a layout
-  per surface (`depth_view_layout`, `:1340`); a super-tiled surface is read
-  through `depth_format`. The view's sampler words for it are pinned by
-  `tests/gc_depth_view_tiled_rt.rs`. Knob `gc_tiled_rt`, default off; see
-  `gc-tiled-wire.md`.
+- **Depth with `gc_tiled_rt` on** (W3, W12a), history: the knob,
+  `ds_cache.rs` and `tests/gc_depth_view_tiled_rt.rs` are deleted (issue #24).
+  In every build now, a depth texture is an owned SUPER_TILED D24S8 resource,
+  drawn and sampled in place ([`gc-tiled-storage.md`](gc-tiled-storage.md)
+  section 6).
 - **W12b, the TS-aware read:** `depth_format::read_super_tiled_ts` (`:197`),
   tests `tests/gc_depth_format_ts.rs` and `gc_depth_format_ts_props.rs`; not
   wired (section "The TS-aware depth read").
@@ -835,7 +835,9 @@ reads memory (this core does not compress depth outside MSAA).
 `ds_cache` keeps has no tile status: today's CPU resolve needs none (TS mode 0,
 above).
 
-**Wiring order still to do** (`gc-tiled-wire.md` W12):
+**History: the wiring order planned then** (`gc-tiled-wire.md` W12). It is not
+work to do as written: `ds_cache.rs` and the knob `gc_tiled_rt` are deleted
+(issue #24), and depth textures are owned SUPER_TILED storage now.
 
 1. `resolve_depth` and `seed_depth` read and write a SuperTiled surface
    through `depth_format` (`ds_cache.rs:906`, `:787`; commit `9f77146d`,
