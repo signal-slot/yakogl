@@ -44,7 +44,7 @@ use lod_bound::*;
 use mag_proof::{
     AttribSource, DrawState, Expr, FragmentStage, Program, TextureSize, UniformValue, VertexStage, Viewport,
 };
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 // ---- expression helpers ----
 
@@ -183,9 +183,9 @@ fn quad_vertices() -> Vec<Vec<f64>> {
 }
 
 fn draw(viewport: (u32, u32), texture: (u32, u32)) -> DrawState {
-    let mut attributes = HashMap::new();
+    let mut attributes = BTreeMap::new();
     attributes.insert("position".to_string(), AttribSource::Vertices(quad_vertices()));
-    let mut uniforms = HashMap::new();
+    let mut uniforms = BTreeMap::new();
     uniforms.insert("uvOffset".to_string(), UniformValue::Vec(vec![0.0, 0.0]));
     uniforms.insert("uvScale".to_string(), UniformValue::Vec(vec![1.0, 1.0]));
     // src/scene-terrain.cpp:103 (OverlayRenderer opacity 0.6).
@@ -1178,13 +1178,13 @@ fn random_case(rng: &mut Rng) -> (Program, DrawState, LodState) {
     let z = rng.range(-1.0, 1.0);
     let vertices: Vec<Vec<f64>> =
         (0..3 * (2 + rng.below(3))).map(|_| vec![rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), z]).collect();
-    let mut attributes = HashMap::new();
+    let mut attributes = BTreeMap::new();
     attributes.insert("position".to_string(), AttribSource::Vertices(vertices));
     let side = |rng: &mut Rng| {
         let bits = rng.below(9);
         1 + rng.below(1 << bits) as u32
     };
-    let mut uniforms = HashMap::new();
+    let mut uniforms = BTreeMap::new();
     uniforms.insert("uvScale".to_string(), UniformValue::Vec(vec![rng.range(0.2, 3.0), rng.range(0.2, 3.0)]));
     let draw = DrawState {
         viewport: Viewport { width: 4 + rng.below(20) as u32, height: 4 + rng.below(20) as u32 },
