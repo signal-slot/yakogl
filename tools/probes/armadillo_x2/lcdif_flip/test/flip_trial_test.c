@@ -6,110 +6,14 @@
  */
 #include <stdio.h>
 
-#include "flip_trial.h"
-
-#define PERIOD 16666667ull
-#define BASE   0x80000000u
-#define FIRST  0x80800000u
-#define SECOND 0x81000000u
-
-enum hw {
-	HW_REPLACES,
-	HW_KEEPS,      /* an address written while a load is pending is dropped */
-	HW_QUEUES,     /* it is loaded one frame after the pending one */
-	HW_SOMETIMES,  /* it is dropped in the last third of the frame */
-	HW_LOSES,      /* it cancels the load: neither address comes */
-	HW_STOPPED,    /* no pixel clock */
-};
-
-struct model {
-	enum hw hw;
-	bool reads_written;
-	uint64_t t, frame;
-	uint32_t ctrl5, written, pend, queued, active;
-	bool has_queued;
-};
-
-static void step(struct model *m)
-{
-	m->t += 250u; /* one access */
-	if (m->hw == HW_STOPPED || m->t / PERIOD == m->frame) {
-		return;
-	}
-	m->frame = m->t / PERIOD;
-	if ((m->ctrl5 & FLIP_SHADOW_LOAD) == 0u) {
-		return;
-	}
-	m->active = m->pend;
-	m->ctrl5 &= ~FLIP_SHADOW_LOAD;
-	if (m->has_queued) {
-		m->pend = m->queued;
-		m->has_queued = false;
-		m->ctrl5 |= FLIP_SHADOW_LOAD;
-	}
-}
-
-static uint32_t m_rd(void *ctx, uint32_t off)
-{
-	struct model *m = ctx;
-
-	step(m);
-	return off == FLIP_REG_CTRL5 ? m->ctrl5 : m->reads_written ? m->written : m->active;
-}
-
-static void m_wr(void *ctx, uint32_t off, uint32_t v)
-{
-	struct model *m = ctx;
-
-	step(m);
-	if (off == FLIP_REG_CTRL5) {
-		m->ctrl5 = v;
-		return;
-	}
-	m->written = v;
-	if ((m->ctrl5 & FLIP_SHADOW_LOAD) != 0u) {
-		switch (m->hw) {
-		case HW_KEEPS:
-			return;
-		case HW_QUEUES:
-			m->queued = v;
-			m->has_queued = true;
-			return;
-		case HW_SOMETIMES:
-			if (m->t % PERIOD > PERIOD * 2u / 3u) {
-				return;
-			}
-			break;
-		case HW_LOSES:
-			m->pend = m->active;
-			return;
-		default:
-			break;
-		}
-	}
-	m->pend = v;
-}
-
-static uint64_t m_now(void *ctx)
-{
-	struct model *m = ctx;
-
-	step(m);
-	return m->t;
-}
-
-static void m_nop(void *ctx)
-{
-	(void)ctx;
-}
+#include "lcdif_model.h"
 
 static int failed;
 
 static void check(const char *name, enum hw hw, bool reads_written, int want_rc,
 		  enum flip_verdict want)
 {
-	struct model m = {.hw = hw, .reads_written = reads_written, .ctrl5 = 0x89000000u,
-			  .written = BASE, .pend = BASE, .active = BASE};
+	struct model m = model(hw, reads_written);
 	const struct flip_io io = {m_rd, m_wr, m_now, m_nop, m_nop, &m};
 	struct flip_result r;
 	const int rc = flip_run(&io, BASE, FIRST, SECOND, 2, &r);
