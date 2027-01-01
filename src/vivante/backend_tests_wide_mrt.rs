@@ -154,9 +154,9 @@ fn a_64_bit_target_beside_32_bit_ones_keeps_single_buffer_2() {
 }
 
 /// What cannot render every target tiled in place is refused by name: a
-/// 64-bit target in linear storage (alone or among others), a linear target
-/// beside an owned one, and one storage in two slots. Targets of 32 bits or
-/// fewer that are all linear are still drawn linear.
+/// 64-bit target in linear storage (alone or among others) and a linear
+/// target beside an owned one. Targets of 32 bits or fewer that are all
+/// linear are still drawn linear.
 #[test]
 fn a_draw_with_a_64_bit_or_mixed_linear_target_is_refused() {
     let rig = Rig::new();
@@ -173,12 +173,6 @@ fn a_draw_with_a_64_bit_or_mixed_linear_target_is_refused() {
         assert_eq!(unsafe { gc_draw(&d) }, -crate::util::ENOTSUP, "{what}");
         free(&mut mems);
     }
-
-    let (mut mems, mut d, _fs) = mrt(&rig, &[GLES_SURF_RG32I, GLES_SURF_RG32I, GLES_SURF_XRGB8888], 0x7);
-    d.targets[1].gpu = mems[0].gpu;
-    // SAFETY: as above.
-    assert_eq!(unsafe { gc_draw(&d) }, -crate::util::ENOTSUP, "one storage in two slots");
-    free(&mut mems);
 
     let formats = [GLES_SURF_RGBA8888; 2];
     let (mut mems, d, _fs) = mrt(&rig, &formats, 0);

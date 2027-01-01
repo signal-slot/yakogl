@@ -575,7 +575,7 @@ fn owned_target_refusal(gl: &GlesDraw) -> Option<&'static str> {
         return None;
     }
     if hw_target_list(gl).n != 1 && !owned_one(gl) && owned_mrt(gl).is_none() {
-        return Some("an owned colour target beside one with no tiled place (linear storage, or one storage twice)");
+        return Some("an owned colour target beside one with no tiled place (linear storage)");
     }
     if negative_stride(gl.flip_y) {
         return Some("an owned texture level drawn bottom-up (a negative stride does not flip a TILED surface)");
@@ -961,10 +961,14 @@ pub struct OwnedMrt {
 /// `etna_resource_level_second_plane_offset`), each with the 16-padded row
 /// of one 8-byte plane, as the owned single-target case ([`owned_stride`]).
 ///
+/// One image on two attachments is drawn: its address goes into both
+/// targets. ES 3.0 calls such a framebuffer complete and leaves only the
+/// stored value undefined when the two outputs differ.
+///
 /// `None` (the draw is refused, [`owned_target_refusal`]) for a target in
 /// linear storage beside an owned one (an EGLImage's; the GL core answers
-/// GL_FRAMEBUFFER_UNSUPPORTED for it first), two targets that are one
-/// storage, and a draw through the 4x scratch or bottom-up.
+/// GL_FRAMEBUFFER_UNSUPPORTED for it first) and a draw through the 4x scratch
+/// or bottom-up.
 fn owned_mrt(gl: &GlesDraw) -> Option<OwnedMrt> {
     if one_target(gl) {
         return None;
@@ -986,7 +990,6 @@ fn walk_owned_mrt(gl: &GlesDraw) -> Option<OwnedMrt> {
         return None;
     }
     let mut out = OwnedMrt { own: [Bound::ZERO; MAX_TARGETS], n: attachments, single: 2 };
-    let mut seen = [0u64; MAX_TARGETS];
     for (i, ht) in hw.list()[..attachments].iter().enumerate() {
         let (gpu, w, format) = if ht.slot == 0 {
             (gl.target_gpu, gl.target_w, gl.target_format)
@@ -994,10 +997,9 @@ fn walk_owned_mrt(gl: &GlesDraw) -> Option<OwnedMrt> {
             let a = gl.targets[ht.slot as usize];
             (a.gpu, a.w, a.format)
         };
-        if gpu == 0 || seen[..i].contains(&gpu) {
+        if gpu == 0 {
             return None;
         }
-        seen[i] = gpu;
         let bpp = gles_surf_bytes_per_pixel(format);
         let wide = is_128bpp_target(format);
         if !matches!(bpp, 1 | 2 | 4 | 8) && !wide {
