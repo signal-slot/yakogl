@@ -14,8 +14,8 @@ the records the cited notes and commits give; each is marked with its commit.
 ms of the title among them) describe the commits they name. Later slices of
 builds from main are faster, for example
 `tools/cts/log/2026-12-30-am62p-glmark2-4cccf859/`. The transfer-queue mip
-chain (candidate 8) is faster again on the board, but is not the default: see
-"Still open".
+chain (candidate 8) is faster again on the board and is the default on the
+AM62P: see "Before and after the transfer-queue default".
 
 **Result.** Terrain's frame is 52 kicks, and the CPU spends it waiting for
 them. On the host (PowerVR build, every submit complete at once) the frame
@@ -478,8 +478,10 @@ reported strings (`tests/es2_report_guard.rs`).
    - **Built and measured on the whole chain: faster.** The knob
      `CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP` puts the mip chain on the TQ.
      With it on, glmark2 terrain and refract are faster, and the pictures
-     and the dEQP-GLES2 generate cases do not change (the slices are under
-     "Still open"). The default is still off.
+     and the dEQP-GLES2 generate cases do not change (the slices
+     `tools/cts/log/2026-12-27-am62p-*-tqmip-*`). It is the default on the
+     AM62P: "Before and after the transfer-queue default", under "Board
+     records".
    - Confirms it: the TQ job's post -> fence time against `kick->frag`.
 
 Not candidates:
@@ -545,6 +547,36 @@ of `GM.console.txt` splits it into gl and swap).
 
 Each arm is one run. Both gains are larger than the run-to-run spread (about
 1 ms, `pvr-rering-knob.md`).
+
+### Before and after the transfer-queue default
+
+Item `am62p-tq-default-board-2` (2027-01-01) ran one origin/main commit on the
+Verdin AM62P with `CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP` set to `n` (before) and
+as the tree configures it, on (after). Each slice names the commit and the arm
+(`slice.txt`), and the glmark2 slices hold each scene's frame time
+(`cases.tsv`).
+
+- Before, two runs:
+  `tools/cts/log/2027-01-01-am62p-glmark2-936bf8a2-tqoff/` and
+  `tools/cts/log/2027-01-01-am62p-glmark2-936bf8a2-tqoff-rerun/`
+- After, two runs:
+  `tools/cts/log/2027-01-01-am62p-glmark2-936bf8a2/` and
+  `tools/cts/log/2027-01-01-am62p-glmark2-936bf8a2-rerun/`
+- dEQP-GLES2 `texture.mipmap.2d.generate.*`, before and after:
+  `tools/cts/log/2027-01-01-am62p-gles2-936bf8a2-tqoff/` and
+  `tools/cts/log/2027-01-01-am62p-gles2-936bf8a2/`
+- gl_test, after:
+  `tools/cts/log/2027-01-01-am62p-gltest-936bf8a2/`
+- Cause removed: one render kick a mip level becomes transfer-queue blits
+  behind one kick a chain (`driver/src/pvr_tq_mip.c`).
+- The pairs show a gain: terrain's and refract's frames are shorter with the
+  option on, with fewer render kicks a frame. `ideas` and
+  `buffer interleave=true` take very slightly longer with it in both pairs;
+  the cause is not known.
+- The generate cases are unchanged and gl_test passes. The pictures differ
+  between the arms only where the last frame of an animated scene is sampled.
+- The session's verdict is to keep the default, which
+  `driver/zephyr/Kconfig` gives on `SOC_AM62P54_A53`.
 
 ### Baseline at `7183f671` (2026-11-29, item `am62p-gm-before`)
 
@@ -791,8 +823,9 @@ answered elsewhere: the real TQ_3D blit, timed against a render kick, has a
 go verdict in the gl_test slice
 `tools/cts/log/2026-12-24-am62p-gltest-fa3e101e-tqbody` (see item 8 of
 'Fix candidates, ranked' and `docs/notes/pvr-tq-mipmap.md`). The whole chain
-on the transfer queue has been measured too and is faster; making it the
-default is open (below). Also open is candidate 4, one submit for a chain: no board run has timed two renders
+on the transfer queue has been measured too, is faster and is the default on
+the AM62P ("Before and after the transfer-queue default", above). Also open is
+candidate 4, one submit for a chain: no board run has timed two renders
 behind one command, and the analysis below says it can move only the CPU's
 post.
 
@@ -854,34 +887,6 @@ Answered since the first draft of this section:
 
 Still open:
 
-- The transfer-queue mip chain (candidate 8, path A) is faster on the board
-  but is still not the default: `driver/zephyr/Kconfig` gives
-  `CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP` `default n`. The board ran the knob
-  on against off at one commit: glmark2 in
-  `tools/cts/log/2026-12-27-am62p-glmark2-ec2da300-tqmip-a` and
-  `tools/cts/log/2026-12-27-am62p-glmark2-ec2da300-tqmip-a2` (off),
-  `tools/cts/log/2026-12-27-am62p-glmark2-ec2da300-tqmip-tq` and
-  `tools/cts/log/2026-12-27-am62p-glmark2-ec2da300-tqmip-tq2` (on), and
-  dEQP-GLES2 `texture.mipmap.2d.generate.*` in
-  `tools/cts/log/2026-12-27-am62p-gles2-ec2da300-tqmip-a` and
-  `tools/cts/log/2026-12-27-am62p-gles2-ec2da300-tqmip-tq`.
-  - Speed: terrain and refract are clearly faster with the knob on, in both
-    pairs (`cases.tsv`). The glmark2 total score does not move, so the total
-    alone does not show the gain.
-  - Cause removed: one render kick a mip level becomes transfer-queue blits
-    behind one kick a chain.
-  - Pictures and cases: the dEQP generate cases read the same in both arms.
-    The picture split against the am62p column of
-    `tools/cts/glmark2-pictures.txt` is equal to arm A's in the second pair
-    (`-a2` against `-tq2`, every scene equal), and the first pair differs only
-    in two probes that animate between runs of one image (the
-    texture-filter=mipmap and the terrain probe), which the second pair
-    settles.
-  - What stopped the default: nothing in these runs. The session that made
-    them recommends it and asks for one more pair of runs at the commit that
-    makes the change. That change has not landed (plan #278's first attempt
-    made no edit because main was red at the time), so that pair has not
-    been run.
 - Which pass is the heavy kick (the noise pass or the normal pass) and how
   much of it is TA and how much 3D: the drain names the fence, a draw-level
   label on the kick would name the pass.
