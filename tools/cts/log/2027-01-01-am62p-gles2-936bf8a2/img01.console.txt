@@ -1,0 +1,396 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# img01 console, redacted
+04:57:09 [   87.490760] watchdog: watchdog0: watchdog did not stop!
+04:57:09 [   87.778990] systemd-shutdown[1]: Failed to disable hardware watchdog, ignoring: Device or resource busy
+04:57:09 [   87.788442] watchdog: watchdog0: watchdog did not stop!
+04:57:09 [   87.886465] failed to disconnect on suspend
+04:57:09 [   87.892738] reboot: Restarting system
+04:57:09 �
+04:57:09 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+04:57:09 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+04:57:09 Changed A53 CPU frequency to 1250000000Hz (U grade) in DT
+04:57:09 SPL initial stack usage: 17088 bytes
+04:57:09 Trying to boot from MMC1
+04:57:09 Authentication passed
+04:57:09 Authentication passed
+04:57:09 Authentication passed
+04:57:09 Loading Environment from nowhere... OK
+04:57:09 init_env from device 9 not supported!
+04:57:09 Authentication passed
+04:57:09 Authentication passed
+04:57:09 Starting ATF on ARM64 core...
+04:57:09 
+04:57:09 NOTICE:  BL31: v2.13.0(release):v2.13.0-259-ge0c4d3903b-dirty
+04:57:09 NOTICE:  BL31: Built : 00:00:00, Jan  1 1970
+04:57:09 
+04:57:09 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+04:57:09 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+04:57:09 SPL initial stack usage: 1920 bytes
+04:57:09 HW CFG: 0x00
+04:57:09 Trying to boot from MMC1
+04:57:09 Authentication passed
+04:57:09 Authentication passed
+04:57:11 
+04:57:11 
+04:57:11 U-Boot 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+04:57:11 
+04:57:11 SoC:   AM62PX SR1.0 HS-FS
+04:57:11 DRAM:  2 GiB
+04:57:11 optee optee: OP-TEE: revision 4.7 (a9690ae39995af36)
+04:57:11 Core:  161 devices, 34 uclasses, devicetree: separate
+04:57:11 MMC:   <userhost>: 0, <userhost>: 1
+04:57:11 Loading Environment from MMC... OK
+04:57:11 In:    serial@2800000
+04:57:11 Out:   serial@2800000
+04:57:11 Err:   serial@2800000
+04:57:11 Model: Toradex 0099 Verdin AM62P Quad 2GB WB IT V1.0B
+04:57:11 Serial#: <serial>
+04:57:11 Carrier: Toradex Dahlia V1.1C, Serial# <serial>
+04:57:11 am65_cpsw_nuss ethernet@8000000: K3 CPSW: nuss_ver: 0x6BA01903 cpsw_ver: 0x6BA81903 ale_ver: 0x00290105 Ports:2
+04:57:11 Net:   eth0: ethernet@8000000port@1 [PRIME]Could not get PHY for <userhost>: addr 7
+04:57:11 am65_cpsw_nuss_port ethernet@8000000port@2: phy_connect() failed
+04:57:11 
+04:57:11 Hit any key to stop autoboot:  0 
+04:57:11 yakogl-netboot: once=img1-936bf8a2-b01f9f44f6f404cf-1798779395
+04:57:11 Saving Environment to MMC... Writing to MMC(0)... OK
+04:57:11 yakogl-netboot: cleared
+04:57:11 11905384 bytes read in 87 ms (130.5 MiB/s)
+04:57:11 yakogl-netboot: go 0x82000000
+04:57:11 ## Starting application at 0x82000000 ...
+04:57:11 H0sample: build tree=936bf8a24 table=6c5b8a70
+04:57:11 I: rti_arm: armed preload 0xef rate 32768 Hz: expiry 60000 ms, fed for 600 s
+04:57:11 board: watchdog armed
+04:57:11 I: Cadence DSI id 0xcadd5131, IP_CONF 0x948490d0
+04:57:11 I: D-PHY: WIZ at +0xf00 (MOD_VER 0x69924881)
+04:57:11 I: VP clock source 51200000 Hz (pixel clock 51200000 Hz)
+04:57:11 I: DSS rev 0x64040901
+04:57:11 I: DSS ready: VP2 1024x600 @ 51200000 Hz, safety layer ARGB8888 at 0x83f06bc0
+04:57:11 I: TISCI: power domain 237 on
+04:57:11 I: TISCI: power domain 242 on
+04:57:11 I: TISCI: GPU clock 237/3 = 800000000 Hz
+04:57:11 I: TISCI: GPU clock 237/3 runs at 800000000 Hz
+04:57:11 I: GPU regs 0xfd80000 (512 KiB) mapped at 0xfd80000
+04:57:11 I: CORE_ID = 0x002400350068031c -> BVNC 36.53.104.796
+04:57:11 I: PowerVR BXS-4-64 MC1 alive (BVNC 36.53.104.796)
+04:57:11 I: GPU bring-up milestone 1 complete (power + BVNC readback)
+04:57:11 I: GPU core clock measured: 800 MHz (CR_TIMER 31252 ticks in 10 ms)
+04:57:11 I: GPU carveout phys 0xa0000000 (256 MiB) mapped at 0x91e00000
+04:57:11 I: DDK FW: code@0x0 (196608 B), data@0x80000 (135168 B), objs from 0xc0000
+04:57:11 I: DDK FW: 229376-byte image for DDK 25.2 loaded (code 0x0, data 0x80000, rodata 0xa0000)
+04:57:11 I: runtime cfg: ActivePMLatency 5 ms
+04:57:12 I: FWIF structs built (KCCB/FWCCB/sysinit/osinit); heap used to 0xd8d28
+04:57:12 I: MMU: FW heap mapped (4096 KiB main + 192 KiB config of the 32 MiB window), PC root phys=0xa0430000
+04:57:12 I: M3 complete (MMU + FW load + FWIF structs). Booting FW core...
+04:57:12 I: FW boot: firmware_started=0x1 after ~1 ms
+04:57:12 I: GPU bring-up milestone 4 complete (firmware booted)
+04:57:12 I: DDK FW: skipping open-FW healthcheck; render KICK drives the FW
+04:57:12 I: render: scaffolding built; awaiting final cmd_transfer regs (pvr_render_regs.h) before first GPU draw
+04:57:12 I: DSI host reset: TISCI devices 231 and 238 off and on
+04:57:12 I: Cadence DSI id 0xcadd5131, IP_CONF 0x948490d0
+04:57:12 I: D-PHY: WIZ at +0xf00 (MOD_VER 0x69924881)
+04:57:12 I: D-PHY: 307812500 bit/s per lane, band 5
+04:57:12 I: DSI link up: 4 lanes, sync events, line 4047 B, 307812500 bit/s per lane
+04:57:12 I: sn65dsi8x: ID "58ISD" rev 0x01 (attempt 1)
+04:57:12 I: sn65dsi8x: up, DSI 153600 kHz (range 0x1e), LVDS 51200 kHz = /3 (range 1), fmt 0x68
+04:57:12 I: sn65dsi8x: link clean (IRQ_STAT 0x00)
+04:57:12 W: display link: attempt 1, bridge 0a=0x83 e0=0x00 e1=0x00 e5=0x00, DSI MCTL_MAIN_STS=0x0000003f VID_MODE_STS=0x00000001 reset=yes
+04:57:12 W: bridge up, video on, IRQ_STAT 0x00, at 294 ms
+04:57:12 W: backlight on at 298 ms
+04:57:12 I: SN65DSI8x up: lvds range 1, dsi range 30, div 2, fmt 0x68, IRQ_STAT 0x00
+04:57:12 *** Booting Zephyr OS build af17c0c8aa2a ***
+04:57:12 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+04:57:12 Secondary CPU core 1 (MPID:0x1) is up
+04:57:12 Secondary CPU core 2 (MPID:0x2) is up
+04:57:12 Secondary CPU core 3 (MPID:0x3) is up
+04:57:12 deqp: case filter 'dEQP-GLES2.functional.texture.mipmap.2d.generate.*'
+04:57:12 deqp: pvr_native_cube=1 (CONFIG_DEQP_PVR_NATIVE_CUBE=-1: the library's default)
+04:57:12 deqp: pvr_native_array=1 (CONFIG_DEQP_PVR_NATIVE_ARRAY=-1: the library's default)
+04:57:12 deqp: pvr_native_3d=1 (CONFIG_DEQP_PVR_NATIVE_3D=-1: the library's default)
+04:57:12 deqp: gl_set_reattach_same_keeps(1) (CONFIG_DEQP_REATTACH_SAME_KEEPS=y; re-attach guard on)
+04:57:12 Writing test log into deqp.qpa
+04:57:12 dEQP Core 93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+04:57:12   target implementation = 'YakoGL-Zephyr'
+04:57:12 I: freelist grow pool: 16384 pages (64 MiB) at phys 0xa0858000
+04:57:12 I: render: parameter buffer: carveout 256 MiB -> 2048 pages listed, 18432 max, grow 1024, pool 16384 pages
+04:57:12 I: freelist id=1 np=2048 max=18432 backing=2048 fpm=0 ebase=16384 arr.gpu=0xfa00000000 pages_phys=0xa4858000 cur_dev=0xfa00010000 pfn[16384]=0x000a4858 pfn[18431]=0x000a5057
+04:57:12 I: freelist id=2 np=2048 max=18432 backing=2048 fpm=0 ebase=16384 arr.gpu=0xfa00014000 pages_phys=0xa506c000 cur_dev=0xfa00024000 pfn[16384]=0x000a506c pfn[18431]=0x000a586b
+04:57:12 I: freelist id=3 np=26 max=32 backing=26 fpm=0 ebase=4 arr.gpu=0xfa00028000 pages_phys=0xa5880000 cur_dev=0xfa00028010 pfn[4]=0x000a5880 pfn[31]=0x00000000
+04:57:12 I: render: pds0: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 f4000002 | @0x80: f0080101 f0090201  usc0: 0580a044 ff000000 00000000 00000000
+04:57:12 I: render: init ok (PB@0x8000000000 border@0x8000200000 eot_usc_off=0x1000 gen_b=0x5234000 pds_b=0x1000 usc_b=0xb000)
+04:57:12 I: osal(zephyr): ready (regs=0xfd80000)
+04:57:12 I: pvr_backend: init ok (pds arena off 0x1000, gen arena 0x804ff00000, vdm 0x8005234000, clear_fs off 0xd000)
+04:57:12 I: yakogl-refusal: form=1
+04:57:12 I: glLinkProgram(2): online shaderc: fragment varying 'v_color' is not declared in the vertex shader; GLSL ES 1.00 section 4.3.5: a varying the fragment shader uses must be declared by the vertex shader, with the same type
+04:57:12 
+04:57:12 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.a8_fastest'..
+04:57:12 I: render: hc dwords: 00000000 00ff00ff 00000088 00000000 00000088 00000000 00000000 00000200 0000f00f 00000010 00000000 00100000 00100000 00000000 00000000 00000000
+04:57:12 I: render: hrt[0]: 0002c000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+04:57:12 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+04:57:12 I: render: hrt[16]: 00000000 400e9d00 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+04:57:12 I: render: hrt[24]: 00000000 00000000 0530d000 00000080 00000000 00000000 00000000 00000000
+04:57:12 I: render: hrt[32]: 00000000 00000000 00000000 00000000 05309000 00000080 0531f000 00000080
+04:57:12 I: render: hrt[40]: 0530f000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+04:57:12 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+04:57:12 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+04:57:12 I: render: HWRT 256x256 x1 te_screen=0x0000f00f mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
+04:57:12 I: render: hc dwords: 00000000 00ff00ff 00000088 00000000 00000088 00000000 00000000 00000200 0000f00f 00000010 00000000 00100000 00100000 00000000 00000000 00000000
+04:57:12 I: render: hrt[0]: 00030000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+04:57:12 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+04:57:12 I: render: hrt[16]: 00000000 400e9e80 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+04:57:12 I: render: hrt[24]: 00000000 00000000 05324000 00000080 00000000 00000000 00000000 00000000
+04:57:12 I: render: hrt[32]: 00000000 00000000 00000000 00000000 05320000 00000080 05336000 00000080
+04:57:12 I: render: hrt[40]: 05326000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+04:57:12 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+04:57:12 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+04:57:12 I: render: HWRT 256x256 x1 te_screen=0x0000f00f mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
+04:57:12 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.a8_fastest
+04:57:12   Pass (Pass)
+04:57:12 
+04:57:12 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.a8_nicest'..
+04:57:12 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.a8_nicest
+04:57:12   Pass (Pass)
+04:57:12 
+04:57:12 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.a8_non_square_fastest'..
+04:57:12 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.a8_non_square_fastest
+04:57:12   Pass (Pass)
+04:57:12 
+04:57:12 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.a8_non_square_nicest'..
+04:57:12 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.a8_non_square_nicest
+04:57:12   Pass (Pass)
+04:57:12 
+04:57:12 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.l8_fastest'..
+04:57:12 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.l8_fastest
+04:57:12   Pass (Pass)
+04:57:12 
+04:57:12 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.l8_nicest'..
+04:57:12 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.l8_nicest
+04:57:12   Pass (Pass)
+04:57:12 
+04:57:12 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.l8_non_square_fastest'..
+04:57:12 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.l8_non_square_fastest
+04:57:12   Pass (Pass)
+04:57:12 
+04:57:12 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.l8_non_square_nicest'..
+04:57:12 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.l8_non_square_nicest
+04:57:12   Pass (Pass)
+04:57:12 
+04:57:12 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.la88_fastest'..
+04:57:12 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.la88_fastest
+04:57:12   Pass (Pass)
+04:57:12 
+04:57:12 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.la88_nicest'..
+04:57:12 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.la88_nicest
+04:57:12   Pass (Pass)
+04:57:12 
+04:57:12 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.la88_non_square_fastest'..
+04:57:12 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.la88_non_square_fastest
+04:57:12   Pass (Pass)
+04:57:12 
+04:57:12 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.la88_non_square_nicest'..
+04:57:12 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.la88_non_square_nicest
+04:57:12   Pass (Pass)
+04:57:12 
+04:57:12 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb565_fastest'..
+04:57:12 I: tq: context fw=0x400ea000 ccb 16 KiB, params 0x0 +0 bytes
+04:57:12 I: pvr_backend: mipmap chains go to the transfer queue (7 levels after kick 84)
+04:57:12 I: pvr_backend: the GPU made levels 1..=6 of the 7-level chain of a 64x64 texture, the GL core the rest
+04:57:12 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb565_fastest
+04:57:12   Pass (Pass)
+04:57:12 
+04:57:12 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb565_nicest'..
+04:57:13 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb565_nicest
+04:57:13   Pass (Pass)
+04:57:13 
+04:57:13 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb565_non_square_fastest'..
+04:57:13 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb565_non_square_fastest
+04:57:13   Pass (Pass)
+04:57:13 
+04:57:13 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb565_non_square_nicest'..
+04:57:13 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb565_non_square_nicest
+04:57:13   Pass (Pass)
+04:57:13 
+04:57:13 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb888_fastest'..
+04:57:13 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb888_fastest
+04:57:13   Pass (Pass)
+04:57:13 
+04:57:13 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb888_nicest'..
+04:57:13 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb888_nicest
+04:57:13   Pass (Pass)
+04:57:13 
+04:57:13 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb888_non_square_fastest'..
+04:57:13 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb888_non_square_fastest
+04:57:13   Pass (Pass)
+04:57:13 
+04:57:13 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb888_non_square_nicest'..
+04:57:13 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb888_non_square_nicest
+04:57:13   Pass (Pass)
+04:57:13 
+04:57:13 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba4444_fastest'..
+04:57:13 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba4444_fastest
+04:57:13   Pass (Pass)
+04:57:13 
+04:57:13 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba4444_nicest'..
+04:57:13 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba4444_nicest
+04:57:13   Pass (Pass)
+04:57:13 
+04:57:13 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba4444_non_square_fastest'..
+04:57:13 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba4444_non_square_fastest
+04:57:13   Pass (Pass)
+04:57:13 
+04:57:13 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba4444_non_square_nicest'..
+04:57:13 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba4444_non_square_nicest
+04:57:13   Pass (Pass)
+04:57:13 
+04:57:13 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba5551_fastest'..
+04:57:13 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba5551_fastest
+04:57:13   Pass (Pass)
+04:57:13 
+04:57:13 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba5551_nicest'..
+04:57:13 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba5551_nicest
+04:57:13   Pass (Pass)
+04:57:13 
+04:57:13 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba5551_non_square_fastest'..
+04:57:13 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba5551_non_square_fastest
+04:57:13   Pass (Pass)
+04:57:13 
+04:57:13 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba5551_non_square_nicest'..
+04:57:13 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba5551_non_square_nicest
+04:57:13   Pass (Pass)
+04:57:13 
+04:57:13 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba8888_fastest'..
+04:57:13 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba8888_fastest
+04:57:13   Pass (Pass)
+04:57:13 
+04:57:13 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba8888_nicest'..
+04:57:13 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba8888_nicest
+04:57:13   Pass (Pass)
+04:57:13 
+04:57:13 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba8888_non_square_fastest'..
+04:57:13 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba8888_non_square_fastest
+04:57:13   Pass (Pass)
+04:57:13 
+04:57:13 Test case 'dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba8888_non_square_nicest'..
+04:57:13 deqp: Pass dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba8888_non_square_nicest
+04:57:13   Pass (Pass)
+04:57:13 
+04:57:13 DONE!
+04:57:13 
+04:57:13 Test run totals:
+04:57:13   Passed:        32/32 (100.0%)
+04:57:13   Failed:        0/32 (0.0%)
+04:57:13   Not supported: 0/32 (0.0%)
+04:57:13   Warnings:      0/32 (0.0%)
+04:57:13   Waived:        0/32 (0.0%)
+04:57:13 deqp: done: 32 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+04:57:13 deqp: summary: 32 cases begun, 32 with a result, 0 without
+04:57:13 I: dss stats before hold t=1613 ms: vsyncs 77 app_frames 0 underflows 0 sync_lost 0 go_timeouts 0 go_waits 0 safety_flips 0 app 0
+04:57:33 I: dss stats after hold t=21625 ms: vsyncs 1255 app_frames 0 underflows 0 sync_lost 0 go_timeouts 0 go_waits 0 safety_flips 0 app 0
+04:57:33 I: sample done (0): resetting the SoC
+04:57:33 �
+04:57:33 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+04:57:33 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+04:57:33 Changed A53 CPU frequency to 1250000000Hz (U grade) in DT
+04:57:33 SPL initial stack usage: 17088 bytes
+04:57:33 Trying to boot from MMC1
+04:57:33 Authentication passed
+04:57:34 Authentication passed
+04:57:34 Authentication passed
+04:57:34 Loading Environment from nowhere... OK
+04:57:34 init_env from device 9 not supported!
+04:57:34 Authentication passed
+04:57:34 Authentication passed
+04:57:34 Starting ATF on ARM64 core...
+04:57:34 
+04:57:34 NOTICE:  BL31: v2.13.0(release):v2.13.0-259-ge0c4d3903b-dirty
+04:57:34 NOTICE:  BL31: Built : 00:00:00, Jan  1 1970
+04:57:34 
+04:57:34 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+04:57:34 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+04:57:34 SPL initial stack usage: 1920 bytes
+04:57:34 HW CFG: 0x00
+04:57:34 Trying to boot from MMC1
+04:57:34 Authentication passed
+04:57:34 Authentication passed
+04:57:36 
+04:57:36 
+04:57:36 U-Boot 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+04:57:36 
+04:57:36 SoC:   AM62PX SR1.0 HS-FS
+04:57:36 DRAM:  2 GiB
+04:57:36 optee optee: OP-TEE: revision 4.7 (a9690ae39995af36)
+04:57:36 Core:  161 devices, 34 uclasses, devicetree: separate
+04:57:36 MMC:   <userhost>: 0, <userhost>: 1
+04:57:36 Loading Environment from MMC... OK
+04:57:36 In:    serial@2800000
+04:57:36 Out:   serial@2800000
+04:57:36 Err:   serial@2800000
+04:57:36 Model: Toradex 0099 Verdin AM62P Quad 2GB WB IT V1.0B
+04:57:36 Serial#: <serial>
+04:57:36 Carrier: Toradex Dahlia V1.1C, Serial# <serial>
+04:57:36 am65_cpsw_nuss ethernet@8000000: K3 CPSW: nuss_ver: 0x6BA01903 cpsw_ver: 0x6BA81903 ale_ver: 0x00290105 Ports:2
+04:57:36 Net:   eth0: ethernet@8000000port@1 [PRIME]Could not get PHY for <userhost>: addr 7
+04:57:36 am65_cpsw_nuss_port ethernet@8000000port@2: phy_connect() failed
+04:57:36 
+04:57:36 Hit any key to stop autoboot:  0 
+04:57:36 6188160 bytes read in 55 ms (107.3 MiB/s)
+04:57:36 288 bytes read in 20 ms (13.7 KiB/s)
+04:57:36 Failed to load '/safeui/zephyr_a53.bin'
+04:57:36 SafeUI images not found, booting Linux
+04:57:36 7[r[999;999H[6n8MMC: no card present
+04:57:36 No EFI system partition
+04:57:36 No EFI system partition
+04:57:36 Failed to persist EFI variables
+04:57:36 No EFI system partition
+04:57:36 Failed to persist EFI variables
+04:57:36 No EFI system partition
+04:57:36 Failed to persist EFI variables
+04:57:36 ** Booting bootflow '<NULL>' with efi_mgr
+04:57:36 Loading Boot0000 'mmc 0' failed
+04:57:36 EFI boot manager: Cannot load any image
+04:57:36 Boot failed (err=-14)
+04:57:36 MMC: no card present
+04:57:36 MMC: no card present
+04:57:36 MMC: no card present
+04:57:36 MMC: no card present
+04:57:36 ** Booting bootflow 'mmc@fa10000.bootdev.part_1' with script
+04:57:36 6956 bytes read in 21 ms (323.2 KiB/s)
+04:57:36 75135 bytes read in 22 ms (3.3 MiB/s)
+04:57:36 65 bytes read in 21 ms (2.9 KiB/s)
+04:57:36 Working FDT set to 90200000
+04:57:36 Applying Overlay: verdin-am62p_panel-cap-touch-7inch-dsi_overlay.dtbo
+04:57:36 4693 bytes read in 22 ms (208 KiB/s)
+04:57:37 11272338 bytes read in 82 ms (131.1 MiB/s)
+04:57:38 13381763 bytes read in 94 ms (135.8 MiB/s)
+04:57:38    Uncompressing Kernel Image to 0
+04:57:38 ## Flattened Device Tree blob at 90200000
+04:57:38    Booting using the fdt blob at 0x90200000
+04:57:38 Working FDT set to 90200000
+04:57:38    Loading Ramdisk to fc1d3000, end fce96083 ... OK
+04:57:38    Loading Device Tree to 00000000fc19d000, end 00000000fc1d2fff ... OK
+04:57:38 Working FDT set to fc19d000
+04:57:38 
+04:57:38 Starting kernel ...
+04:57:38 
+04:57:38 [    1.073614] debugfs: File ':<userhost>:bus@48000000:interrupt-controller@48000000' in directory 'domains' already present!
+04:57:38 [    1.073953] debugfs: File ':<userhost>:bus@4e000000:interrupt-controller@4e400000' in directory 'domains' already present!
+04:57:39 [    1.657431] OF: graph: no port node found in /<userhost>/dss@30220000/oldi-txes/oldi@1/ports
+04:57:39 [    1.715494] OF: graph: no port node found in /<userhost>/dss@30220000/oldi-txes/oldi@1/ports
+04:57:39 [    1.725272] cdns-dsi 30500000.dsi: [drm] *ERROR* modalias failure on /<userhost>/dsi@30500000/port@1
+04:57:39 [    1.734530] cdns-dsi 30500000.dsi: [drm] *ERROR* modalias failure on /<userhost>/dsi@30500000/port@0
+04:57:39 [    1.747832] OF: graph: no port node found in /<userhost>/dss@30220000/oldi-txes/oldi@1/ports
+04:57:39 Starting systemd-udevd version 255.21^
+04:57:40 sysroot.readonly configuration value: 0 (fs writable: 1)
+04:57:40 Using legacy ostree bind mount for /
+04:57:45 [    7.515155] omap-mailbox 29000000.mailbox: no available mbox devices found
+04:57:45 [    7.525352] omap-mailbox 29020000.mailbox: no available mbox devices found
+04:57:45 [    7.546611] omap-mailbox 29030000.mailbox: no available mbox devices found
+04:57:45 [    7.980747] vdec 30210000.video-codec: OPP table not found in device tree
+04:57:45 [    8.225351] remoteproc remoteproc0: request_firmware failed: -2
+04:57:46 [    8.456443] platform 78000000.r5f: mbox_request_channel: can't parse "mboxes" property
+04:57:46 [    8.470136] platform 78000000.r5f: error -ENOENT: mbox_request_channel failed
+04:57:46 [    8.478088] k3_r5_rproc <userhost>:<userhost>:r5fss@78000000: k3_r5_cluster_rproc_init failed, ret = -2
+04:58:16 
+04:58:16 Torizon OS 7.6.1+build.38 <board-host> ttyS2
+04:58:16 
+04:58:25 <board-host> login: 

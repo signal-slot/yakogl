@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-am62p-gles2-936bf8a2: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=gles2
+commit=936bf8a2413d820511a077c28aedd1aa2aa87b85
+date=2027-01-01
+result=cases
+scope=one image, CONFIG_DEQP_CASE="dEQP-GLES2.functional.texture.mipmap.2d.generate.*"; arm default (the transfer-queue mip chain as the tree configures it, on); GPU resets in the run: 0
