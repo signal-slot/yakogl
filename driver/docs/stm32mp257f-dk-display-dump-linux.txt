@@ -6,10 +6,12 @@
 # name "NanoKVM"), read on 2026-11-22 by
 # tools/probes/stm32mp257f_dk/linux_display_dump with the read list
 # driver/docs/stm32mp257f-dk-display-allow.txt (plans #353, #1281, #7).
-# The tree's linux_display_dump.py reads every register as ERR on the
-# board (BufferError: the mmap is closed while its memoryview is
-# exported); this dump came from a copy that releases the views before
-# mm.close(), otherwise unchanged. Below: the tool output, unchanged.
+# The linux_display_dump.py of that day read every register as ERR on
+# the board (BufferError: the mmap is closed while its memoryview is
+# exported), so this dump came from a copy that released the views
+# before mm.close(), otherwise unchanged. The tree's tool now releases
+# its view itself (checked on the host only, not yet run on the board).
+# Below: the tool output, unchanged.
 #
 # Linux display dump of the DK (read only). Format: see README.md.
 # kernel 6.6.129
