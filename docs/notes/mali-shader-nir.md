@@ -1723,6 +1723,30 @@ return in a loop, or in a branch that returns on some paths only) is not
 this section's: it is refused by name where the front end meets it
 (`lower.rs`).
 
+#### 6.6.14 A slot with a highp and a mediump varying: `io_link.rs`
+
+One step of the link is not Mesa 26.2.1's. `nir_opt_varyings` puts a highp
+and a mediump varying into one slot when they fit, each load with its own
+precision. `nir_unlower_io_to_vars` then makes one variable of the slot with
+the precision of the access it meets first (`create_vars`,
+`nir_unlower_io_to_vars.c:385-386`). A mediump one is loaded at 16 bits on
+arch 7 (`nir_lower_mediump_io`), the highp varying with it: 2.9995 becomes
+3.0, 2049.0 becomes 2048.0, 70000.0 becomes infinite. GLSL ES gives a highp
+varying more than that, so our `unlower_io_to_vars` makes a fragment input
+mediump only when every load of its slots is (issue #36833). The vertex
+shader's outputs are as Mesa makes them: they are stored at 32 bits either
+way. Arch 10 loads the slot at 32 bits in Mesa too. Below `tools/mali/testdata/v7`,
+a program whose words are ours and not Mesa's for this has ours in
+`<name>.fs.ours`, next to Mesa's in `<name>.fs.code`.
+
+Later Mesa does not have the fault: its b2c14af89276 (after 26.2.1) makes a
+mediump varying 16-bit before `nir_opt_varyings`, which gives 16-bit and
+32-bit varyings slots of their own, and panfrost's GL path no longer makes
+variables of the slots. A Mesa 27.0-devel of 2026-10-25 draws the picture
+`slots` right on the G31. That change stores mediump varyings at 16 bits and
+so moves the words of many more programs; it comes with the pinned version,
+and our step goes then.
+
 ## 7. Shadow mode
 
 ### 7.1 Where both paths run

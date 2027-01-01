@@ -42,7 +42,7 @@ use super::compile_bifrost::{compile_bifrost, CompileError, Compiled};
 use super::pipeline::{self, Variant};
 use super::pipeline_tests::{
     arch7_dir, arch7_names, arch7_read, declare_bound_of, leak, mark_do_while, pair_link, read_back, refusal,
-    varying_link, vertex_options, PairLink,
+    varying_link, vertex_options, PairLink, MIXED_SLOT,
 };
 use super::select_bifrost::{Idvs, Options};
 use super::Stage;
@@ -266,7 +266,8 @@ fn run(names: &[String], read: &(dyn Fn(&str, &str) -> Option<String> + Sync), t
 }
 
 /// Every arch-7 reference's variants compile to Mesa's three prints and
-/// Mesa's bytes, or are refused by the arch-7 NIR pipeline.
+/// Mesa's bytes, or are refused by the arch-7 NIR pipeline; but the fragment
+/// shader of [`MIXED_SLOT`], which is not Mesa's.
 #[test]
 fn the_bifrost_compile_on_the_arch_7_references() {
     let names = arch7_names(".fs.nir");
@@ -277,7 +278,10 @@ fn the_bifrost_compile_on_the_arch_7_references() {
         "vs.ssa.nir" => std::fs::read_to_string(format!("{dir}/{n}.{ext}")).ok().map(|t| declare_bound_of(n, t)),
         _ => std::fs::read_to_string(format!("{dir}/{n}.{ext}")).ok(),
     };
-    let (equal, refused, fails) = run(&names, &read, 4);
+    let (equal, refused, mut fails) = run(&names, &read, 4);
+    let mixed = format!("{MIXED_SLOT}.fs");
+    assert!(fails.iter().any(|f| f.1 == mixed), "{mixed} is Mesa's");
+    fails.retain(|f| f.1 != mixed);
     let refused: usize = refused.values().sum();
     std::eprintln!("{equal} equal, {refused} refused by the arch-7 NIR pipeline, {} not", fails.len());
     let list: Vec<String> = fails.iter().map(|(s, v, w)| format!("{v}: {s}: {w}")).collect();
