@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # Host selftest of linux_display_dump.py with fake registers and a fake
-# /sys tree; also checks the allow file and that the script has no write path.
+# /sys tree; also checks the allow file, that the script has no write path and
+# that the mmap reader works on a mapping of an ordinary file.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../../../.." && pwd)
@@ -100,5 +101,29 @@ assert n[0x48010134] == "LTDC_L1CFBAR"
 for bad in (0x48000070, 0x480000bc, 0x480000c0):
     assert not any(a <= bad < a + 4 * w for a, w, _ in b), hex(bad)
 ' "$here" "$allow" || fail "read list"
+
+# 5. the mmap reader on an ordinary file: word i holds i, three pages
+python3 -I -c '
+import struct, sys
+sys.path.insert(0, sys.argv[1])
+import linux_display_dump as d
+path = sys.argv[2]
+with open(path, "wb") as f:
+    f.write(struct.pack("=3072I", *range(3072)))
+# from inside the second page into the third
+assert d._mmap_words(0x1ff8, 4, path) == [2046, 2047, 2048, 2049]
+assert d._isolated(d._mmap_words, 0x1ff8, 4, path) == [2046, 2047, 2048, 2049]
+# a read that raises after one word: that error, not a BufferError, comes out
+def broken_range(n):
+    yield 0
+    raise RuntimeError("read failed")
+d.range = broken_range
+try:
+    d._mmap_words(0x1000, 4, path)
+except RuntimeError as e:
+    assert str(e) == "read failed"
+else:
+    sys.exit("the failing read did not raise")
+' "$here" "$t/words" || fail "mmap reader"
 
 echo "linux_display_dump selftest: ok"
