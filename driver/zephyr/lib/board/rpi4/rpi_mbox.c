@@ -400,7 +400,14 @@ int rpi_clock_max_rate(uint32_t id, uint32_t *hz)
 
 int rpi_clock_set_rate(uint32_t id, uint32_t hz)
 {
-	/* SET_CLOCK_RATE: id, rate, skip-turbo (clk-raspberrypi.c:163-167) */
+	/* SET_CLOCK_RATE: id, rate, skip-turbo (clk-raspberrypi.c:163-167).
+	 * Skip-turbo only matters for the ARM clock: with 0 the firmware also
+	 * raises what goes with a high ARM rate (SDRAM and GPU clocks, its own
+	 * voltage for them), with 1 it does not (raspberrypi/firmware wiki,
+	 * "Mailbox property interface", Set clock rate). 0, as Raspberry Pi's
+	 * own kernel sends it (rpi-6.12.y, raspberrypi_clock_property): the ARM
+	 * alone at its maximum beside slow memory is not the state the first
+	 * minute of a boot runs in. */
 	uint32_t v[3] = { id, hz, 0 };
 	return rpi_mbox_tag(0x00038002, v, 3);
 }

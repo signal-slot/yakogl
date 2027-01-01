@@ -25,6 +25,8 @@
  *   format   the firmware's answer to SET_PIXEL_ORDER (RGB: RGBA8888, BGR:
  *            XRGB8888; src/board/rpi4.rs), printed as "board: rpi4
  *            framebuffer pixel order ...", for every window
+ *   CPU      the ARM clock asked for at its maximum at boot; its measured rate
+ *            printed then and at the end of the run (rpi_arm_clock.h)
  *   GPU      the V3D OSAL's default platform (the firmware clock switch), so
  *            eglGetDisplay(EGL_DEFAULT_DISPLAY) works as on the Verdins
  */
@@ -43,6 +45,7 @@
 #include "board_internal.h"
 #include "osal_internal.h" /* struct osal_zephyr_v3d_init */
 #include "rpi_mbox.h"
+#include "rpi_arm_clock.h"
 #include "fbcon.h"
 #include <yakogl_drivers.h> /* yd_rpi4_*: the framebuffer decisions, src/board/rpi4.rs */
 
@@ -72,6 +75,7 @@ const struct osal_zephyr_v3d_init *osal_zephyr_v3d_default_platform(void)
 static printk_hook_fn_t s_uart_out, s_fb_out;
 static struct rpi_fb s_fb;
 static bool s_have_fb;
+static bool s_have_mbox; /* the mailbox is mapped: requests may be made */
 static uint32_t s_fb_rows;  /* the framebuffer's rows in memory (its virtual height) */
 /* The windows' format: the firmware's answer to SET_PIXEL_ORDER, never a
  * constant (0: not answered, and board_window() refuses). */
@@ -132,6 +136,7 @@ static int board_rpi4_init(void)
 	__printk_hook_install(console_out);
 	const int mbox = rpi_mbox_init();
 
+	s_have_mbox = mbox == 0;
 	rc = mbox;
 	if (mbox == 0 && CONFIG_YAKOGL_BOARD_RPI4_FB_VIRTUAL_HEIGHT > CONFIG_YAKOGL_BOARD_RPI4_FB_HEIGHT) {
 		uint32_t got[4] = { 0 };
@@ -153,6 +158,9 @@ static int board_rpi4_init(void)
 	}
 	if (rc != 0) {
 		printk("board: no framebuffer (%d): the UART only\n", rc);
+		if (s_have_mbox) {
+			rpi_arm_clock_request_max();
+		}
 		return 0;
 	}
 	s_have_fb = true;
@@ -175,17 +183,7 @@ static int board_rpi4_init(void)
 		rc = rpi_clock_set_rate(RPI_FW_CLK_V3D, max_hz);
 		printk("board: V3D clock %u -> %u Hz (%d)\n", hz, max_hz, rc);
 	}
-	/* The rate the cores run at, so that a run's console says the clock
-	 * its CPU numbers were taken at. The measured rate, not GET_CLOCK_RATE:
-	 * on the Pi 4 of 2026-12-16 the firmware answered 600 MHz while it
-	 * measured 1.5 GHz, and asking for the maximum changed nothing
-	 * (issue #29110). tryboot.txt has no arm_boost, so the most is 1.5 GHz
-	 * here, against 1.8 GHz under the stock config.txt. */
-	uint32_t arm_hz = 0;
-
-	if (rpi_clock_measured_rate(RPI_FW_CLK_ARM, &arm_hz) == 0) {
-		printk("board: ARM clock measured %u Hz\n", arm_hz);
-	}
+	rpi_arm_clock_request_max();
 	return 0;
 }
 /* Before main(), after the kernel and the drivers. */
@@ -340,6 +338,16 @@ int board_selector(void)
 void board_sink_store(const uint32_t w[4])
 {
 	ARG_UNUSED(w); /* the UART line and the ring are the sink */
+}
+
+/* board_finish(), after the verdict and before the hold: the clock the run
+ * ended at (the record screen keeps the line). */
+void board_finish_record(bool pass)
+{
+	ARG_UNUSED(pass);
+	if (s_have_mbox) {
+		rpi_arm_clock_print("at the end of the run");
+	}
 }
 
 /* The record screen: the whole framebuffer cleared, the last lines of the

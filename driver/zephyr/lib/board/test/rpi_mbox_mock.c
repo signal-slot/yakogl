@@ -14,6 +14,10 @@
  * 0xc0000000 alias on the BCM2711, with channel 8); the cache flush before
  * and the invalidate after; the property buffer's layout as the firmware
  * reads it; the clock tags (V3D clock 5: state, rate, max, set, measured);
+ * the ARM clock (3) through rpi_arm_clock.h: its maximum requested with
+ * skip-turbo 0, the requested and measured rates printed, and a refused
+ * request, a firmware without the clock and a silent firmware printed and
+ * returned from;
  * the framebuffer's ARM address and its Normal NC mapping; -ERANGE for a
  * buffer above 4 GiB with nothing written; -EIO for an error answer or an
  * unanswered tag; a message on another channel skipped; -ETIMEDOUT when the
@@ -26,6 +30,7 @@
 #include <string.h>
 
 #include "rpi_mbox.c"
+#include "rpi_arm_clock.h"
 
 #ifdef CONFIG_SOC_BCM2712
 #define SOC "bcm2712"
@@ -63,6 +68,14 @@ static uint32_t fb_w, fb_h;
 #define V3D_HZ 960000000u
 #define V3D_MAX_HZ 1000000000u
 static uint32_t set_hz, set_state_id, set_state_on;
+/* the ARM clock: turbo at boot, so the measured rate is the maximum while the
+ * rate last requested is the minimum (issue #29110) */
+#define ARM_MAX_HZ 1500000000u
+#define ARM_MEASURED_HZ 1500345728u
+static uint32_t arm_max_hz = ARM_MAX_HZ;
+static uint32_t set_id, set_skip_turbo;
+static int set_rates;       /* SET_CLOCK_RATE requests seen */
+static bool refuse_set;     /* SET_CLOCK_RATE is not answered */
 
 static int checks, failed;
 #define CHECK(cond, ...)                                                       \
@@ -112,6 +125,24 @@ void k_busy_wait(uint32_t usec)
 	(void)usec;
 }
 
+/* the console */
+static char out[1024];
+static size_t out_len;
+void printk(const char *fmt, ...)
+{
+	va_list ap;
+	va_start(ap, fmt);
+	int n = vsnprintf(out + out_len, sizeof(out) - out_len, fmt, ap);
+	va_end(ap);
+	CHECK(n >= 0 && (size_t)n < sizeof(out) - out_len, "the console buffer is full");
+	out_len = strlen(out);
+}
+
+int64_t k_uptime_get(void)
+{
+	return 61234;
+}
+
 static uint64_t cycles;
 uint64_t k_cycle_get_64(void)
 {
@@ -141,17 +172,20 @@ static void firmware(void)
 			v[1] = v[0] == RPI_FW_CLK_V3D ? V3D_HZ : 0;
 			break;
 		case 0x00030004: /* GET_MAX_CLOCK_RATE */
-			v[1] = v[0] == RPI_FW_CLK_V3D ? V3D_MAX_HZ : 0;
+			v[1] = v[0] == RPI_FW_CLK_V3D ? V3D_MAX_HZ : v[0] == RPI_FW_CLK_ARM ? arm_max_hz : 0;
 			break;
 		case 0x00030047: /* GET_CLOCK_RATE_MEASURED */
-			v[1] = v[0] == RPI_FW_CLK_V3D ? V3D_HZ - 1000 : 0;
+			v[1] = v[0] == RPI_FW_CLK_V3D ? V3D_HZ - 1000 : v[0] == RPI_FW_CLK_ARM ? ARM_MEASURED_HZ : 0;
 			break;
 		case 0x00038001: /* SET_CLOCK_STATE */
 			set_state_id = v[0];
 			set_state_on = v[1];
 			break;
 		case 0x00038002: /* SET_CLOCK_RATE */
+			set_rates++;
+			set_id = v[0];
 			set_hz = v[1];
+			set_skip_turbo = bytes == 12 ? v[2] : UINT32_MAX;
 			break;
 		case 0x00048003: /* SET_PHYSICAL_WIDTH_HEIGHT */
 			fb_w = v[0];
@@ -167,7 +201,7 @@ static void firmware(void)
 		default: /* the other SET_* tags echo their values */
 			break;
 		}
-		if (mode != FW_NO_TAG_ACK)
+		if (mode != FW_NO_TAG_ACK && !(refuse_set && tag == 0x00038002))
 			buf[n + 2] = TAG_RESPONSE | bytes;
 		n += 3 + bytes / 4;
 	}
@@ -230,6 +264,9 @@ static void reset(enum fw_mode m)
 	nmail0 = 0;
 	flushed = invalidated = flush_before_write = 0;
 	layout_bad = 0;
+	set_rates = 0;
+	out_len = 0;
+	out[0] = 0;
 }
 
 int main(void)
@@ -320,6 +357,49 @@ int main(void)
 	/* 9. the firmware never answers */
 	reset(FW_SILENT);
 	CHECK(rpi_clock_rate(RPI_FW_CLK_V3D, &hz) == -ETIMEDOUT, "silent firmware not -ETIMEDOUT");
+
+	/* 10. the ARM clock: the maximum requested, both rates printed */
+	reset(FW_OK);
+	rpi_arm_clock_request_max();
+	CHECK(set_rates == 1 && set_id == RPI_FW_CLK_ARM && set_hz == ARM_MAX_HZ && set_skip_turbo == 0,
+	      "ARM request: %d requests, id %u, %u Hz, skip-turbo %u", set_rates, set_id, set_hz, set_skip_turbo);
+	CHECK(strcmp(out, "board: ARM clock requested 1500000000 Hz\n"
+			  "board: ARM clock measured 1500345728 Hz at boot (61234 ms after boot)\n") == 0,
+	      "ARM request printed: %s", out);
+	CHECK(nwritten == 3 && layout_bad == 0, "ARM request: %d requests, %d unreadable", nwritten, layout_bad);
+
+	/* the end of a run: measured and printed, nothing requested */
+	reset(FW_OK);
+	rpi_arm_clock_print("at the end of the run");
+	CHECK(set_rates == 0 && nwritten == 1 &&
+		      strcmp(out, "board: ARM clock measured 1500345728 Hz at the end of the run "
+				  "(61234 ms after boot)\n") == 0,
+	      "end of the run: %d requests, %d sets, printed: %s", nwritten, set_rates, out);
+
+	/* the request refused: printed, and the caller goes on */
+	reset(FW_OK);
+	refuse_set = true;
+	rpi_arm_clock_request_max();
+	refuse_set = false;
+	CHECK(set_rates == 1 &&
+		      strcmp(out, "board: ARM clock request for 1500000000 Hz refused (-5)\n"
+				  "board: ARM clock measured 1500345728 Hz at boot (61234 ms after boot)\n") == 0,
+	      "refused ARM request printed: %s", out);
+
+	/* no such clock: no rate is requested */
+	reset(FW_OK);
+	arm_max_hz = 0;
+	rpi_arm_clock_request_max();
+	arm_max_hz = ARM_MAX_HZ;
+	CHECK(set_rates == 0 && strstr(out, "board: ARM clock maximum not answered (") == out,
+	      "no ARM clock: %d sets, printed: %s", set_rates, out);
+
+	/* a silent firmware: printed, no request, and it returns */
+	reset(FW_SILENT);
+	rpi_arm_clock_request_max();
+	CHECK(set_rates == 0 && strstr(out, "ARM clock maximum not answered (") != NULL &&
+		      strstr(out, "ARM clock not measured at boot (") != NULL,
+	      "silent firmware: %d sets, printed: %s", set_rates, out);
 
 	CHECK(bad_access == 0, "%d accesses outside MAIL0_RD/STA, MAIL1_WRT/STA", bad_access);
 
