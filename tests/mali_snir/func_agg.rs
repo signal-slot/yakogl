@@ -42,13 +42,7 @@
 //! and in the product (the GL core's compile and link under
 //! `mali-shader-nir`, `mali_ref::outcome`). [`PATH_ONLY`] is Mesa's words
 //! on the path, while the product still gives the old path's refusal
-//! (gles2-triage O15, the product's route). The programs of [`REST`] no
-//! longer stop at a site of [`SITES`]; their state at this commit (each
-//! refuses before any word, so none has a first differing word):
-//!
-//! | reference | case | stop |
-//! |---|---|---|
-//! | uapi_random_54 | uniform_api.random.54 | glsl_to_nir: a structure holding a sampler and a value of the uniform block (gles2-triage O4) |
+//! (gles2-triage O15, the product's route).
 //!
 //! The contract's return half:
 //!
@@ -66,7 +60,7 @@
 //! - the returns in loops (return.return_in_static_loop_dynamic_{fragment,
 //!   vertex}, in [`EQUAL`]; return_in_dynamic_loop_dynamic_vertex and
 //!   functions.control_flow.mixed_return_break_continue_vertex, in
-//!   [`CAPPED`]) are tests/mali_snir_retloop.rs's (cf.rs
+//!   [`CAPPED`]) are tests/mali_snir/retloop.rs's (cf.rs
 //!   `lower_returns`). The programs of [`CAPPED`] keep a loop the back end
 //!   counts: Mesa's words but for that pass counter, the back end's one
 //!   deliberate deviation (src/shaderc/online/mali/snir/loop_cap.rs), left
@@ -75,7 +69,7 @@
 //!
 //! ```text
 //! cargo test --no-default-features \
-//!     --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_snir_func_agg
+//!     --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_snir func_agg
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", mali_snir))]
 use crate::mali_ref;
@@ -86,9 +80,9 @@ use yakogl::shaderc::online::mali::snir::{product, PassError};
 /// the product: `shaders.functions.array_arguments.copy_{global,local}_
 /// {in,inout}_on_call_{fragment,vertex}` and
 /// `shaders.functions.misc.argument_eval_order_{1,2}_fragment`,
-/// `uniform_api.random.81`, and of the return half `shaders.functions.datatypes.{mat3_fragment, mat3_vertex,
-/// mat4_vertex}` and `shaders.return.return_in_static_loop_dynamic_
-/// {fragment,vertex}`.
+/// `uniform_api.random.{54,81}`, and of the return half
+/// `shaders.functions.datatypes.{mat3_fragment, mat3_vertex, mat4_vertex}`
+/// and `shaders.return.return_in_static_loop_dynamic_{fragment,vertex}`.
 const EQUAL: &[&str] = &[
     "arr_global_in_fs",
     "arr_global_in_vs",
@@ -105,30 +99,20 @@ const EQUAL: &[&str] = &[
     "mat4_vs",
     "ret_sloop_dyn_fs",
     "ret_sloop_dyn_vs",
+    "uapi_random_54",
     "uapi_random_81",
 ];
 
 /// Mesa's words on the path; the product still refuses the program
 /// (none now: `uniform_api.random.81`'s waited for the product's scratch,
-/// tests/mali_snir_routegap.rs).
+/// tests/mali_snir/routegap.rs).
 const PATH_ONLY: &[&str] = &[];
-
-/// The programs that pass the sites and stop later (this file's head).
-const REST: &[&str] = &["uapi_random_54"];
 
 /// Mesa's words but for a kept loop's pass counter, through the back
 /// end's entry points (this file's head):
 /// `shaders.functions.control_flow.mixed_return_break_continue_vertex` and
 /// `shaders.return.return_in_dynamic_loop_dynamic_vertex`.
 const CAPPED: &[&str] = &["mixed_rbc_vs", "ret_dloop_dyn_vs"];
-
-/// The refusal texts of the sites that are built now.
-const SITES: &[&str] = &[
-    "a structure or array parameter whose argument is a 16-bit local",
-    "a 16-bit built-in's call a function returns bare",
-    "an if whose two branches return",
-    "a matrix argument that is an expression or an element at a run-time index",
-];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
@@ -202,30 +186,10 @@ fn the_equal_programs_are_mesa_s_words_in_the_product() {
     }
 }
 
-/// None of the other programs stops at a site built now; where one
-/// compiles, it is Mesa's words (printed: move it to EQUAL).
-#[test]
-fn the_rest_pass_the_sites() {
-    let _one = serial();
-    for name in REST {
-        let r = mali_ref::Reference::load(&full(name));
-        match on_the_path(&r) {
-            Err(e) => {
-                assert!(!SITES.iter().any(|s| e.contains(s)), "{name}: the path still stops at a built site: {e}");
-                println!("{name}: refused later: {e}");
-            }
-            Ok(d) => {
-                assert!(d.is_empty(), "{name}: the path differs:\n  {}", d.join("\n  "));
-                println!("{name}: Mesa's words: move it to EQUAL");
-            }
-        }
-    }
-}
-
 /// The programs of [`CAPPED`] are taken on the path and, through the
 /// back end's entry points, are Mesa's words but for a kept loop's pass
 /// counter (`mali_ref::differences_but_cap`, as
-/// tests/mali_snir_retloop.rs).
+/// tests/mali_snir/retloop.rs).
 #[test]
 fn the_capped_programs_are_mesa_s_words_but_for_the_pass_counter() {
     let _one = serial();
