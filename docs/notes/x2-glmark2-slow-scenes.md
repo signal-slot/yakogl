@@ -9,7 +9,10 @@
 > owned TILED storage, drawn in place in every build
 > ([`gc-tiled-storage.md`](gc-tiled-storage.md) section 6). What this note says
 > of the knob, its images, its arms and its tests is history. The slices stay
-> as records of the trees that had it.
+> as records of the trees that had it. The derived tiled copies
+> (`src/vivante/tiled_copy.rs`, the `gc tiled copy` step) are deleted too, so
+> what it says of that step is history, and a defect it calls open in the
+> knob-on terrain path went with that path.
 
 This note keeps the causes, the build and run method and the reasons a
 session stopped. It holds no figure of an X2 run: a board result is its slice

@@ -2,6 +2,16 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # glBlitFramebuffer depth: what is open (the window, cube and array sources)
 
+> GC7000UL, now: `src/vivante/ds_cache.rs` and the knob `gc_tiled_rt`
+> (`gc_debug_set_tiled_rt`) are deleted (issue #24), and the back end's table
+> has no `depth_resolve`, `stencil_resolve` or `ds_write`. The window's depth
+> and stencil are storage the GL core owns, and `src/gl/blit.rs` copies them
+> through `read_texels` / `write_texels` (`gc-tiled-storage.md` section 6,
+> row 13; `tests/es3_blit_ds_window_gc.rs`). A single-sampled window's surface
+> is still row-linear, and its row order is still not measured. Where the text
+> below describes the GC7000UL's window through those entries or `ds_cache`,
+> it is history.
+
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
 `src/gl/blit.rs` copies depth and stencil on the CPU. It reads and writes a
@@ -21,14 +31,15 @@ Writing into the window is refused for the same reason as (1) (`REFUSED_DEPTH_DS
 implemented in `src/gl/blit.rs` (`DepthSource::Window`, `PlaneDst::Window`,
 the rows mirrored when `!default_y_up`; host tests
 `tests/es3_blit_ds_window.rs`, none ignored; over the real tables
-`tests/es3_blit_ds_window_pvr.rs` and `_v3d.rs`, none ignored, and in
+`tests/es3_blit_ds_window_pvr.rs` and `_v3d.rs`, none ignored, and then in
 `_gc.rs` and `_mali.rs` depth from the window into a depth texture, the one
 blit those tables' `depth_resolve` alone allows), so (1) and the window
 destination are lifted on a back end with the entries. Still refused: the
 window to the window (4.3.3), a multisampled window as a source, window depth
 without `depth_resolve` or into the window without `ds_write`, window stencil
 without `stencil_resolve` (the PowerVR and, since `582b201c`, the V3D have all
-three; the GC7000UL and the Mali have `depth_resolve` only), and (2), (3) and
+three; the Mali has `depth_resolve` only; the GC7000UL needs none of them, see
+the head of this note), and (2), (3) and
 stencil into or out of a texture (gl-ds-layers). The row order is still read
 from the code, not measured (the board checks below).
 
@@ -56,7 +67,7 @@ colour blit already mirrors on the same fact: `Image::flip = !c.default_y_up`
 | --- | --- | --- | --- |
 | PowerVR (AM62P) | a `Backend::ds` slot keyed `DS_PACKED`, `id = ds_id`; packed D24S8 words, row-linear at the ZLS-tile-aligned width (`pvr_backend_depth_resolve`, `src/pvr/backend.rs:4910-4965`; `owners[DEPTH] = d.depth_id`, `:4510`) | the top of the window | the frame's target is top-down for `flip_y` (`target_flip_y`, `:5235`; the pixel box is "top-down in the target", `:7204-7232`; the winding swap uses `!flip_y`, `:7861`); the ZLS buffer is addressed with the frame's own pixel order, so it follows the target. The read layout was measured for an FBO only (2026-10-01, gl_test 169, comment at `:4896-4900`). |
 | V3D (Pi 4) | a `ZsBuf` of the target (`zs_record(target)`, `owners = [depth_id, stencil_id]`, `src/v3d/backend.rs:6309`, `:2793-2794`), UIF D24S8 read back with `v3d_load_tiled_image` (`v3d_depth_resolve`, `:4960-5010`) | the top of the window | the window's viewport carries the flip: `scale[1] = -scale[1]`, `translate[1] = target_h - translate[1]` (`src/v3d/state.rs:242-247`), gl_FragCoord uses `(-1, target_h)` (`:253-259`; the test at `:733-750`: "memory row 0 of a window is the top one"). The doc of `v3d_depth_resolve` says "Row 0 is GL's y 0: an FBO is drawn without flip_y" (`backend.rs:4943`): the FBO half only. |
-| GC7000UL (i.MX8MP) | a `ds_cache` entry keyed by both objects (the window's id, bit 31); a window is never PE-private (`pe_private`, `src/vivante/ds_cache.rs:260-270`), so its layout stays `Linear`, the layout `resolve_depth` reads (`:690-740`) | the top of the window | `mirrors(flip_y)` (`src/vivante/backend.rs:1171-1175`) puts the flip in the viewport (`shader.rs:543-559` for gl_FragCoord and the point sprite); only the colour surface can run upwards (`negative_stride`, `:1177-1180`, a `test-knobs` study, `FLIP_STUDY_NEGATIVE_STRIDE`, off by default: `flip_mode()` is 0 without `test-knobs`, `:1158-1169`). The depth surface is addressed in the same pixel order. The `resolve_depth` doc says row 0 is GL's y 0 for an FBO (measured 2026-09-30, `ds_cache.rs:644-650`); the window is not measured. The W13 tiled window (`gc-tiled-window.md`) is a design and leaves depth alone. |
+| GC7000UL (i.MX8MP), history (`ds_cache.rs` is deleted; see the head of the note) | a `ds_cache` entry keyed by both objects (the window's id, bit 31); a window is never PE-private (`pe_private`, `src/vivante/ds_cache.rs:260-270`), so its layout stays `Linear`, the layout `resolve_depth` reads (`:690-740`) | the top of the window | `mirrors(flip_y)` (`src/vivante/backend.rs:1171-1175`) puts the flip in the viewport (`shader.rs:543-559` for gl_FragCoord and the point sprite); only the colour surface can run upwards (`negative_stride`, `:1177-1180`, a `test-knobs` study, `FLIP_STUDY_NEGATIVE_STRIDE`, off by default: `flip_mode()` is 0 without `test-knobs`, `:1158-1169`). The depth surface is addressed in the same pixel order. The `resolve_depth` doc says row 0 is GL's y 0 for an FBO (measured 2026-09-30, `ds_cache.rs:644-650`); the window is not measured. The W13 tiled window (`gc-tiled-window.md`) is a design and leaves depth alone. |
 | Mali (NanoPC-T6) | a `ZsBuf` keyed by `ds_id` (the window's id) and a `PlaneEntry` per object (`src/mali/backend.rs:498-524`, `:2625-2711`); linear D24S8 at `4 * w` bytes a row (`mali_depth_resolve`, `:3505-3574`) | the top of the window | the frame builder draws a window (top-down) target "with the flipped viewport" (`frame::DrawCall::flip_y`, `:1449-1450`, set from `d.flip_y` at `:1820`); `mali_depth_resolve` documents "The frame renders a texture target unflipped, so buffer row y is texel row y" (`:3516-3518`), the FBO half only. `frame_flip_tests.rs` compares the colour box only. |
 
 All four read the same way: the window is stored top-down, so memory row `r`
@@ -198,6 +209,10 @@ belongs in the issue.
 
 **Issue 3: i.MX8MP GC7000UL: single-case check of the window's depth row order**
 
+History: this text cannot be filed as written. `ds_cache`, `gc_depth_resolve`
+and `gc_debug_set_tiled_rt` are deleted; the row-order question is still open,
+and a case for it would read the window's owned storage.
+
 > The same question for the GC7000UL. Read from the code, not measured:
 > top-down (`mirrors(flip_y)` mirrors in the viewport, the depth surface is not
 > reversed: `src/vivante/backend.rs:1171-1180`); the window's depth surface is
@@ -230,8 +245,8 @@ The window row order above is read from the code and no board has run the
 four checks (the work had no board and the plan owns none). What remains: the
 four checks, `DepthSource` from a cube face or an array layer and stencil
 to or from a texture (gl-ds-layers, behind gl-ds-layers-core), the
-`ds_write` and `stencil_resolve` entries of the Mali (the GC7000UL's are in
-the tree since gc-ds-read and gc-ds-write), and a
+`ds_write` and `stencil_resolve` entries of the Mali (the GC7000UL's were
+removed again with `ds_cache.rs`: its blits go through owned storage), and a
 `YakoglBackend` flag only if a check disagrees with the design. The window
 path (`DepthSource::Window`, `PlaneDst::Window`) and the V3D's `ds_write` and
 `stencil_resolve` are in the tree. How many dEQP-GLES3 cases reach each

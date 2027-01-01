@@ -20,8 +20,7 @@
 > (`GC_TEX_FORMAT_D24X8`, `src/vivante/regs.rs`) with TILED addressing and
 > HALIGN SUPER_TILED (`src/vivante/owned_desc.rs`); the GC answers
 > `samples_rendered_depth` with no, always (`gc_depth_sampled`,
-> `src/vivante/hooks.rs`), so a depth texture that is not owned is resolved
-> into its texels on the CPU; and what stands between a depth write and a
+> `src/vivante/hooks.rs`), and no depth is resolved on the CPU; and what stands between a depth write and a
 > draw that samples it is the flush every draw starts with (`emit_flushes`,
 > unconditional and outside the `dedup.rs` groups). `gc-depth-sample.md`
 > lists the tests. Case 222 `dtpu` is retired and skips by name.
@@ -31,6 +30,12 @@
 > row-linear surface. It shows that this view read old depth with no wait
 > and no flush. It is not evidence about depth sampling in general, and it
 > says nothing about owned SUPER_TILED depth sampled with TILED addressing.
+>
+> Deleted since as well (issue #24): the whole of `src/vivante/ds_cache.rs`
+> (with `resolve_depth`), `src/vivante/wide_target.rs`, and the tests of the
+> depth view, among them `tests/gc_depth_sample.rs`,
+> `tests/gc_depth_view_golden.rs` and `tests/gc_depth_sample_default.rs`. "On
+> main" and "exist" below are of their day.
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 

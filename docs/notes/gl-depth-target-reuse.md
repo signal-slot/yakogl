@@ -15,6 +15,12 @@ stay right, but clearing it with `TARGET_USE` is free and removes the one
 case where a stale `resolved` can suppress a resolve (the kick-number
 caveat below). Read from `a8e79b52`; no code changed.
 
+> Removed code: `src/vivante/ds_cache.rs`, the GC7000's table of
+> depth/stencil surfaces, is deleted (issue #24): every depth and stencil
+> image is its GL object's own owned resource (`gc-tiled-storage.md`
+> section 6). What this note says of `ds_cache` and its functions, for the
+> GC7000, is history.
+
 ## The sequence, with the code
 
 1. Texture A, slot `k`, is rendered as a depth attachment. Each draw stamps

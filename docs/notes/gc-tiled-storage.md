@@ -2,9 +2,11 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: tiled-only texture storage
 
-On the GC7000 an uncompressed texture, a single-sampled renderbuffer and the
-depth of a window are each one TILED resource the back end lays out, with no
-linear copy, as Mesa's etnaviv keeps a resource. This note is the design
+On the GC7000 an uncompressed texture, a colour renderbuffer that stores one
+sample a pixel, a depth or stencil renderbuffer and the depth of a window are
+each one TILED resource the back end lays out (SUPER_TILED for depth and
+stencil; section 6 has the exact list), with no linear copy, as Mesa's etnaviv
+keeps a resource. This note is the design
 (sections 1 to 5, issue #24, ROADMAP stage 4) and the code that carries it
 (section 6).
 
@@ -12,6 +14,13 @@ Sections 1 to 5 were written before the code. They are kept for their
 reasons and Mesa citations; their "today", their `file:line` numbers of this
 tree and their list of pull requests are of that day. Section 6 is what the
 tree does, and it holds where they differ.
+
+> Removed code, named in sections 1 to 5 as it was then: the tiled twin
+> `src/vivante/tiled_copy.rs`, the tiled shadows of colour targets
+> `src/vivante/wide_target.rs` and `src/vivante/tiled_rt.rs` (with its knob
+> `gc_tiled_rt`), the depth/stencil table `src/vivante/ds_cache.rs` and the
+> depth view `src/vivante/depth_sample.rs` are all deleted (issue #24). What
+> those sections say of them, their `tests/` files included, is history.
 
 Sources: Mesa 26.2.1 etnaviv (`src/gallium/drivers/etnaviv/`, the tarball
 under the dependency cache, not vendored in `third_party/`):
@@ -479,17 +488,17 @@ OSAL runs no GPU.
 | 5 | compressed, ETC decode | compressed storage is not owned; a decoded format takes rows 1 and 3 | none of its own |
 | 6 | glCopyTex(Sub)Image2D, glCopyTexSubImage3D | `texture_copy_from_fb`: `framebuffer::owned_read` from an owned source, `write_texels` into an owned destination | `gc_tiled_storage_copytex`, `_render`; `gc_es2ctx_drift_copytex` |
 | 7 | glGenerateMipmap, GPU | for a plain RGBA8 2D texture `backend::generate_mipmap`, `mipmap::gc_generate_mipmap`, `generate_owned`, `chain_owned`, `gc_owned_chain` in place (cube faces and array layers too, for a caller that offers them); `gc_return_mipmap_chain` is the wait; `owned_cpu_chain` when the GPU refuses | `gc_tiled_storage_mipmap`, `gc_owned_mipmap_chain`, `gc_es2ctx_more_mipmap` |
-| 8 | glGenerateMipmap, CPU | `texture::owned_generate_mipmap` (2D, cube, array) and `generate_mipmap_3d`, through `read_texels` / `write_texels` | `gc_tiled_storage_mip3d` (3D), `gc_es2ctx_more_mipmap` (cube faces, and the 2D luminance and alpha formats); an array has none. **Not RGB10_A2** (below) |
+| 8 | glGenerateMipmap, CPU | `texture::owned_generate_mipmap` (2D, cube, array) and `generate_mipmap_3d`, through `read_texels` / `write_texels` | `gc_tiled_storage_mip3d` (3D), `gc_es2ctx_more_mipmap` (cube faces, and the 2D luminance and alpha formats); `gc_tiled_storage_mipmap_rgb10a2` (RGB10_A2 on 2D, cube, array and 3D, and every other colour format the filter takes on every target) |
 | 9 | render to texture: attach | `framebuffer::owned_attachment_storage`, `attachment_owned_n`, `depth_owned_place`; `chain_back` before a level above 0 is attached; `texture::widen_owned` for R8/RG8 | `gc_tiled_storage_render`, `_depth_rt`, `_widen` |
-| 10 | render to texture: draw, clear | `backend::owned_target`, `owned_mrt` (several targets, every one an owned level drawn TILED in place), `owned_depth`; a 128-bit level is two targets; `owned_target_refusal` refuses a linear partner, one storage in two slots and a bottom-up draw; `draw_one` refuses a target of 64 bits or more in linear storage | `gc_tiled_storage_render`, `_clear`, `_mrt`, `_rt128`, `_rt_scratch`; `gc_owned_mrt_earlyz`, `gc_owned_depth_area`, `gc_es2ctx_more_clears` |
+| 10 | render to texture: draw, clear | `backend::owned_target`, `owned_mrt` (several targets, every one an owned level drawn TILED in place), `owned_depth`; a 128-bit level is two targets; `owned_target_refusal` refuses a linear partner and a bottom-up draw (one image on two draw buffers is drawn); `draw_one` refuses a target of 64 bits or more in linear storage | `gc_tiled_storage_render`, `_clear`, `_mrt`, `_rt128`, `_rt_scratch`; `gc_owned_mrt_earlyz`, `gc_owned_depth_area`, `gc_es2ctx_more_clears` |
 | 10 | renderbuffers and window depth | `framebuffer::rb_owned_layout`, `bind_window_depth`, then as row 10 | `gc_owned_rb_colour`, `gc_owned_rb_depth`, `gc_owned_window_depth` |
 | 11 | glReadPixels, PBO pack | `framebuffer::owned_read`, `hooks::read_texels`, `storage::gc_read_texels` | `gc_tiled_storage_readback`, `_pbo` |
 | 12 | glBlitFramebuffer colour | `blit.rs` `owned_scratch` (untile), the blit on the scratch, `owned_write_back` | `gc_tiled_storage_blit` |
 | 13 | glBlitFramebuffer depth and stencil | `blit.rs` `copy_depth` with `owned_depth_read` and `TexelRect::aspect`: textures, renderbuffers and the window | `es3_blit_ds_gc`, `es3_blit_ds_layers_gc`, `es3_blit_ds_window_gc` |
 | 14 | CPU sampling in transform-feedback capture | `tf_capture.rs` `settle_for_read` (with `chain_back`), `owned_scratch` through `read_texels` | `gc_tiled_storage_tfcapture` |
 | 15 | re-layout keeping levels | `relayout_keeping_levels`, `relayout_3d_keeping_levels` through `owned_level_out` / `owned_level_in` | `gc_tiled_storage_relayout`, `_relayout_outchain` |
-| 16 | EGLImage | `egl::image_of_texture` shares an owned 2D texture with its layout (`EglImage::tiled`, `texture_attach_external_laid_out`); a cube face and an owned renderbuffer are refused as sources (`EGL_BAD_PARAMETER`), a tiled image as a renderbuffer (`GL_INVALID_OPERATION`) | `gc_tiled_storage_eglimage` (no case for the renderbuffer source) |
-| 17 | `storage_back` / `storage_current` | owned storage has nothing to write back; `gc_storage_current` serves only W11's chains of linear storage | none of its own |
+| 16 | EGLImage | `egl::image_of_texture` shares an owned 2D texture with its layout (`EglImage::tiled`, `texture_attach_external_laid_out`); a cube face and an owned renderbuffer are refused as sources (`EGL_BAD_PARAMETER`), a tiled image as a renderbuffer (`GL_INVALID_OPERATION`) | `gc_tiled_storage_eglimage`, `gc_owned_rb_eglimage` (the renderbuffer source) |
+| 17 | `storage_back` / `storage_current` | owned storage has nothing to write back; `gc_storage_current` is empty (the shadows and chains it wrote back, W10 and W11, are deleted) | none of its own |
 | 18 | debug dumps | `dump_cube_atlas`, `dump_bound_texture` through `read_texels` | none |
 | 19 | sampling | `fill_descriptor`, `owned_desc::owned_descriptor`; a float depth compare is the shader's | `gc_owned_desc`, `gc_owned_layout`, `gc_tiled_storage_vs2d`, `_depth_sample`, `_cube_mixed`, `_units`, `_terrain`; `es3_tex3d_lod_addr_gc`, `es3_gc_units_cube`, `es3_shadow_state_gc`, `es3_shadow32f_gc`, `es3_depth_image_switch_gc` |
 
@@ -506,7 +515,7 @@ and stencil image is `GL_FRAMEBUFFER_UNSUPPORTED`
   tiled shadows of colour targets (`wide_target`), the 32-bit tiled shadow
   behind the `gc_tiled_rt` knob with its tile-status tables, and the
   depth/stencil surfaces of `ds_cache.rs` are deleted. What is left with a
-  slot limit is the 4x sample store of `msaa_fbo.rs`.
-- **glGenerateMipmap of an owned RGB10_A2 texture** gives wrong levels:
-  `owned_generate_mipmap` does not list the format, so the GL core's linear
-  box filter runs over the tiled bytes.
+  slot limit is the 4x sample store of `msaa_fbo.rs` (`msaa-fbo` builds):
+  its super-tiled scratches hold the samples of live 4x colour targets.
+- **A board record of the layer step** of a layered chain under HALIGN
+  SIXTEEN ("What is owned", above).

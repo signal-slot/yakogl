@@ -11,6 +11,15 @@
 > tiled storage drawn in place, or refused by name): row A13 and every
 > `wide_target::` name here are history.
 
+> `src/vivante/ds_cache.rs`, the back end's table of depth/stencil surfaces,
+> is deleted (issue #24), with `resolve_depth`, `seed_depth` and its other
+> functions: every depth and stencil image is its GL object's own owned
+> resource, read and written on the CPU through the texel hooks
+> (`gc-tiled-storage.md` section 6). What this note says of `ds_cache` is
+> history.
+> Rows A6 and A7 have no code left, and `backend_tests_tiled_rt.rs` is deleted
+> with `tiled_rt.rs` and its knob `gc_tiled_rt`.
+
 Plan #328, item kick-continue-design (issue #1204). This is the step after
 mip-one-kick. `gc-slow-stream-diff.md` finding 2 (b) asks for it: today a
 render-target change ends the GC kick, so terrain has about 50 more kicks a

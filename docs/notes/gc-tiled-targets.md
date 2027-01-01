@@ -12,6 +12,13 @@
 > owned now. The twin's frame-reuse test is deleted (its checks for owned
 > storage are `tests/gc_tiled_storage_reuse.rs`), and so is W10's test
 > (no successor).
+>
+> Deleted too (issue #24): `src/vivante/tiled_rt.rs` with its knob
+> `gc_tiled_rt` (`gc_debug_set_tiled_rt`), `src/vivante/wide_target.rs` (the
+> 64-bit shadow) and `src/vivante/ds_cache.rs` (the depth/stencil surfaces),
+> with their tests. "State at `45cc999e7`", "What the back end does today" and
+> the change list say of them what was true then; the items that change them
+> are not work to do as written.
 
 Plan #328, item tiled-target-study (issue #1204). Host study only. No code
 was changed and no board was run. It answers F4 of
