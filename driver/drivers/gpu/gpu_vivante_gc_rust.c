@@ -76,7 +76,13 @@ BUILD_ASSERT(sizeof(struct gc_submit) == 12, "struct gc_submit");
 #define CORE(g) ((struct yd_gc_core *)(g))
 
 /* The core clock the idle loop's WAIT delay is derived from. */
+/* The i.MX 8M Nano's 400 MHz diagnosis (lib/board/imx8mn/Kconfig) sets the
+ * GPU's clock below the devicetree's clock-frequency. */
+#if defined(CONFIG_YAKOGL_IMX8MN_GC_CLOCK_400)
+#define GC_CLOCK_HZ 400000000U
+#else
 #define GC_CLOCK_HZ DT_PROP(DT_INST(0, vivante_gc), clock_frequency)
+#endif
 
 /* ---- the log: the Rust lines under this driver's module and level ---- */
 
@@ -297,7 +303,7 @@ static int gc_init(const struct device *dev)
 		.ccm_size = DT_INST_REG_SIZE_BY_NAME_OR(inst, ccm, 0),                       \
 		.carveout_phys = DT_REG_ADDR(DT_INST_PHANDLE(inst, memory_region)),          \
 		.carveout_size = DT_REG_SIZE(DT_INST_PHANDLE(inst, memory_region)),          \
-		.clock_hz = DT_INST_PROP(inst, clock_frequency),                             \
+		.clock_hz = GC_CLOCK_HZ,                                                    \
 	};                                                                                   \
 	DEVICE_DT_INST_DEFINE(inst, gc_init, NULL, &gc_data_##inst, &gc_config_##inst,       \
 			      POST_KERNEL, CONFIG_YAKOGL_DRV_GPU_VIVANTE_INIT_PRIORITY, NULL);

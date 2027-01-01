@@ -60,6 +60,8 @@ const ROOT_AHB: usize = CCM + 0x8c80;
 /// and AHB (N6:clk-imx8mn.c:80-86); N6:imx8mn.dtsi:1351-1363 gives 600, 600,
 /// 800 and 400 MHz.
 const CORE_600: u32 = 0x1100_0001;
+/// The same with post divider /3: `gpu_pll_out` 1200 MHz / 3.
+const CORE_400: u32 = 0x1100_0002;
 const AXI_800: u32 = 0x1100_0000;
 const AHB_400: u32 = 0x1100_0001;
 
@@ -149,6 +151,33 @@ fn a_cold_start_writes_the_bsp_words() {
     assert_eq!(*e.waited_us.borrow(), u64::from(gpu_pll::RESET_HOLD_US));
     assert!(e.lines.borrow().iter().any(|l| l.0 == Level::Inf && l.1.contains("1200000000 Hz (programmed)")));
     assert!(e.lines.borrow().iter().all(|l| l.0 != Level::Wrn && l.0 != Level::Err));
+}
+
+/// The 400 MHz diagnosis: off, the root words are those of before the option;
+/// on, core and shader take post divider /3 and nothing else differs, from a
+/// cold start and over the 600 MHz words a warm start leaves.
+#[test]
+fn the_400_mhz_option_changes_only_the_core_and_shader_dividers() {
+    let roots = |m: &Clocks| m.writes().into_iter().filter(|x| x.0 >= CCM).collect::<Vec<_>>();
+    for (on, core) in [(false, CORE_600), (true, CORE_400)] {
+        let m = Clocks::default();
+        assert_eq!(nano::clocks_on_at(&m, ANATOP, CCM, &TestEnv::default(), on), Ok(0b1111));
+        assert_eq!(
+            roots(&m),
+            vec![(ROOT_CORE, core), (ROOT_SHADER, core), (ROOT_AXI, AXI_800), (ROOT_AHB, AHB_400)],
+            "option {on}"
+        );
+        let pll: Vec<_> = m.writes().into_iter().filter(|x| x.0 < CCM).collect();
+        assert_eq!(pll.len(), 5, "option {on}");
+        assert_eq!(m.peek(DIV), DIV_1200);
+    }
+    let m = Clocks::default();
+    nano::clocks_on(&m, ANATOP, CCM, &TestEnv::default()).unwrap();
+    m.log.borrow_mut().clear();
+    assert_eq!(nano::clocks_on_at(&m, ANATOP, CCM, &TestEnv::default(), true), Ok(0b0011));
+    assert_eq!(m.writes(), vec![(ROOT_CORE, CORE_400), (ROOT_SHADER, CORE_400)]);
+    assert_eq!((nano::core_hz(false), nano::core_hz(true)), (600_000_000, 400_000_000));
+    assert_eq!(nano::core_hz(false), nano::CORE_HZ);
 }
 
 /// NXP's Linux (a kexec start) leaves the PLL locked at 1200 MHz with its

@@ -13,7 +13,8 @@
  * CCM_ANALOG, the CCM, the GPC and the SRC and runs the crate's 8M Nano
  * sequence (soc::imx8mn::gpu_power::power_on_marked through
  * yd_gc_power_on_imx8mn, driver/rust/src/ffi/vivante.rs): the GPU PLL at
- * 1200 MHz, four clock roots (core and shader 600 MHz from it), the gates CCGR87 and
+ * 1200 MHz, four clock roots (core and shader 600 MHz from it, 400 MHz with
+ * CONFIG_YAKOGL_IMX8MN_GC_CLOCK_400), the gates CCGR87 and
  * CCGR79, the GPUMIX domain, the SRC_GPU_RCR pulse
  * (CONFIG_YAKOGL_IMX8MN_GPU_SRC_RESET), the two ADB400 bridges, the settle.
  *
@@ -90,11 +91,17 @@ void yd_gc_rev6203_gating(bool gpipe_cg_off, bool module_cg_off);
  * CONFIG_YAKOGL_IMX8MN_GC_INIT_AS_GALCORE sets it; default n. */
 void yd_gc_rev6203_init_as_galcore(bool on);
 
+/* ffi/vivante.rs: the core and shader roots of the power-up at 400 MHz, a
+ * diagnostic for the same hang; returns the rate they are then set to, Hz.
+ * CONFIG_YAKOGL_IMX8MN_GC_CLOCK_400 sets it; default n. */
+uint32_t yd_gc_imx8mn_clock_400(bool on);
+
 int gc_board_power_on(mm_reg_t regs);
 int gc_board_power_on(mm_reg_t regs)
 {
 	struct yd_env env;
 	mm_reg_t anatop, ccm, gpc, src = 0;
+	uint32_t core_hz;
 	int rc;
 
 	yd_env_init(&env, NULL);
@@ -109,8 +116,13 @@ int gc_board_power_on(mm_reg_t regs)
 	       (unsigned long)regs, (unsigned long)IMX8MN_CCM_PHYS,
 	       (unsigned long)IMX8MN_GPC_PHYS, src != 0 ? "pulsed" : "not touched");
 
+	core_hz = yd_gc_imx8mn_clock_400(IS_ENABLED(CONFIG_YAKOGL_IMX8MN_GC_CLOCK_400));
 	rc = yd_gc_power_on_imx8mn(anatop, ccm, gpc, src, &env, mark, NULL);
 	printk("gc_power: imx8mn power-up rc=%d\n", rc);
+	/* a failed power-up may have stopped before the roots (PLL lock) */
+	printk("gc_power: clock diagnosis: gc-clock-400 %s, gpu_core and gpu_shader %s %u Hz\n",
+	       IS_ENABLED(CONFIG_YAKOGL_IMX8MN_GC_CLOCK_400) ? "on" : "off",
+	       rc == 0 ? "roots set to" : "roots wanted at", (unsigned int)core_hz);
 	yd_gc_rev6203_gating(IS_ENABLED(CONFIG_YAKOGL_IMX8MN_GC_GPIPE_CG_OFF),
 			     IS_ENABLED(CONFIG_YAKOGL_IMX8MN_GC_MODULE_CG_OFF));
 	printk("gc_power: rev6203 gating diagnosis: gpipe-cg-off %s, module-cg-off %s\n",
