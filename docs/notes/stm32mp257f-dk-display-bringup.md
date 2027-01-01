@@ -130,10 +130,12 @@ sources only, and **provisional**: they stand until the manuals are read.
   (L:`ltdc.c:1850-1870`). The pitch is a 16-bit field (D349:117-126). **No
   source read states an address or pitch alignment**; Linux's DMA pool on the
   DK aligns to 8 KiB (`alignment = <0x0 0x2000>`, L:`stm32mp257f-dk-resmem.dtsi:186-193`),
-  which is an allocator choice, not a hardware rule. Proposal: base 4 KiB
-  aligned, pitch a multiple of 64 bytes (both 1280 and 1920 ARGB8888 lines,
-  5120 and 7680 bytes, already are) [D]. The bus width (`GC2R` bits 6:4,
-  D349:121) is read at the board.
+  which is an allocator choice, not a hardware rule. A 4 KiB base was a
+  proposal here, not a rule: `stm32_ltdc_board_fb_check` asks for the LTDC's
+  8-byte bus alignment (`FB_ALIGN`, `driver/rust/src/soc/stm32mp2/display.rs`),
+  which EGL's 64-byte aligned buffers meet. The pitch is a multiple of 64 bytes
+  on both 1280 and 1920 ARGB8888 lines (5120 and 7680 bytes) [D]. The bus width
+  (`GC2R` bits 6:4, D349:121) is read at the board.
 - **The secure layer.** The DK's tree reserves two `no-map` areas for it,
   8 MiB `ltdc-sec-layer@fe800000` and 16 MiB `ltdc-sec-rotation@ff000000`
   (L:`stm32mp257f-dk-resmem.dtsi:175-183`; O:`stm32mp257f-dk-ca35tdcid-resmem.dtsi:132-140`).
