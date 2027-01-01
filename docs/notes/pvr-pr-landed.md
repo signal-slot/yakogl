@@ -289,12 +289,16 @@ with a zero `frag_pr`. Newer images, knob on unless said:
   completes with one kick in flight. No leg ran out of parameter memory, so this says nothing
   about a partial render. The knob-on logs name a mipmap level the GPU makes
   as a frame without state; such a frame completed, and none ran out of memory.
+- tools/cts/log/2027-01-01-am62p-gltest-936bf8a2-pr-reuse/: a forced partial
+  render from a reused scratch slot gives right pixels (arm g, leg `270-g-on`).
+  The slot's constants buffer and DMA data were rewritten in place; its scratch
+  memory was replaced, the earlier size's being too small. Case 217 passes.
 
 What these runs do not show, from their READMEs and the code:
 
-- A partial render from a reused scratch slot: no record reaches it. Only the
-  host tests above cover the reuse; gl_test case 271 arm g (leg `270-g-on`) is
-  there to force it.
+- A partial render from a reused slot that kept its scratch memory (the new
+  size fits in it, so `pr_scratch_for` zeroes it and writes in place): no board
+  run.
 - Samples kept apart within a pixel at 4x (arm c's rectangles lie on whole
   pixels), and 4x at 1024x1024.
 - The depth read back after a partial render anywhere but case 217.
