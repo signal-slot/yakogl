@@ -128,6 +128,42 @@ config GLMARK2_GC_LANE_Z_MODE
 	  lowerings: they compile as mode 0 and only change state words, read
 	  when a frame is opened or drawn.
 
+choice GLMARK2_GC_LOOP_HANG
+	prompt "GC7000UL: one change to the draw stream, to test the [loop] GPU hang (measurement)"
+	default GLMARK2_GC_LOOP_HANG_OFF
+	depends on YAKOGL_DRV_GPU_VIVANTE
+	help
+	  Calls the Vivante backend's test knob gc_debug_set_loop_hang(<mode>)
+	  (src/core/gpu/vivante/knob_loop_hang.rs, issue #36745) once, before
+	  the first frame, for the whole run. One console line names the mode
+	  the backend then has:
+	    glmark2: gc_debug_set_loop_hang(<mode>) in force: <what it does> (...)
+	  A measurement knob: off for a score.
+
+config GLMARK2_GC_LOOP_HANG_OFF
+	bool "Off: the knob is not built or called, and no line is printed"
+
+config GLMARK2_GC_LOOP_HANG_MODE_0
+	bool "Mode 0: the stream unchanged (the control arm, with the line)"
+	select YAKOGL_TEST_KNOBS
+
+config GLMARK2_GC_LOOP_HANG_MODE_1
+	bool "Mode 1: half the vertices in flight"
+	select YAKOGL_TEST_KNOBS
+	help
+	  The low 8 bits of VS_LOAD_BALANCING halved. Other values of that word
+	  have hung a board (docs/notes/gc-vs-load-balancing.md, section 2).
+
+config GLMARK2_GC_LOOP_HANG_MODE_2
+	bool "Mode 2: an extra FE to PE stall at the end of each frame's stream"
+	select YAKOGL_TEST_KNOBS
+
+config GLMARK2_GC_LOOP_HANG_MODE_3
+	bool "Mode 3: no instruction prefetch"
+	select YAKOGL_TEST_KNOBS
+
+endchoice
+
 config GLMARK2_FRAME_SERIES
 	bool "GC7000/GC8000: print each scene's cost frame by frame (measurement)"
 	depends on YAKOGL_DRV_GPU_VIVANTE

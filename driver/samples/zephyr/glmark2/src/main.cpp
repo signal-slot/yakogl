@@ -180,6 +180,23 @@ extern "C" void gc_debug_set_chain_open_kick(int on); /* the Vivante backend's t
 #if defined(CONFIG_GLMARK2_GC_LANE_Z_MODE_AB)
 extern "C" int gc_debug_set_lane_z_literals(int mode); /* the Vivante backend's test knob */
 #endif
+/* The [loop] hang knob's mode for the whole run (Kconfig GLMARK2_GC_LOOP_HANG) */
+#if defined(CONFIG_GLMARK2_GC_LOOP_HANG_MODE_0)
+#define GLMARK2_LOOP_HANG_MODE 0
+#define GLMARK2_LOOP_HANG_WHAT "the stream unchanged"
+#elif defined(CONFIG_GLMARK2_GC_LOOP_HANG_MODE_1)
+#define GLMARK2_LOOP_HANG_MODE 1
+#define GLMARK2_LOOP_HANG_WHAT "half the vertices in flight"
+#elif defined(CONFIG_GLMARK2_GC_LOOP_HANG_MODE_2)
+#define GLMARK2_LOOP_HANG_MODE 2
+#define GLMARK2_LOOP_HANG_WHAT "an extra FE to PE stall at each frame's end"
+#elif defined(CONFIG_GLMARK2_GC_LOOP_HANG_MODE_3)
+#define GLMARK2_LOOP_HANG_MODE 3
+#define GLMARK2_LOOP_HANG_WHAT "no instruction prefetch"
+#endif
+#if defined(GLMARK2_LOOP_HANG_MODE)
+extern "C" int gc_debug_set_loop_hang(int mode); /* the Vivante backend's test knob */
+#endif
 /* A one-boot A/B image: the list runs once with a knob off, once on, every
  * per-scene line tagged "arm=off|on". GLMARK2_GC_CHAIN_OPEN_KICK_AB switches
  * chain_open_kick, GLMARK2_GC_LANE_Z_MODE_AB switches the lane-z mode (0, then
@@ -2149,6 +2166,15 @@ int run()
         printk("glmark2: --results-file needs a file system\n");
         return -EINVAL;
     }
+
+#if defined(GLMARK2_LOOP_HANG_MODE)
+    /* A measurement arm, before the first frame. The setter returns the mode
+     * it replaces, so the second call's answer is the mode in force. */
+    (void)gc_debug_set_loop_hang(GLMARK2_LOOP_HANG_MODE);
+    printk("glmark2: gc_debug_set_loop_hang(%d) in force: " GLMARK2_LOOP_HANG_WHAT
+           " (a measurement, not a score)\n",
+           gc_debug_set_loop_hang(GLMARK2_LOOP_HANG_MODE));
+#endif
 
     NativeStateBoard native(win);
     GLStateTimed gl;

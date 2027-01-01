@@ -461,7 +461,7 @@ pub fn emit_shader_state(c: &mut GcCmd, d: &GcDraw) -> bool {
         return false;
     }
     c.state(GC_VS_TEMP_REGISTER_CONTROL, temp_register_num(vs_temps));
-    c.state(GC_VS_LOAD_BALANCING, vs.vs_load_balancing);
+    c.state(GC_VS_LOAD_BALANCING, super::knob_loop_hang::vs_load_balancing(vs.vs_load_balancing));
     c.state(GC_VS_HALTI5_OUTPUT_COUNT, link.vs_halti5_output_count());
     c.state(GC_VS_HALTI5_UNK008A0, link.vs_halti5_unk008a0());
     c.state_multi(vs_halti5_input(0), &vs_input[..4]);
@@ -693,7 +693,12 @@ impl Default for DiscardCache {
 /// (`tools/vivante/cs_golden.c`, decoded by `cs_decode.py`) and it writes, in
 /// this order: both stages' icache blocks, both UNIFORM_BASE registers, the
 /// constants, and only then the two prefetches.
+///
+/// The `[loop]` hang knob's mode 3 leaves both out (a test knob).
 pub fn emit_prefetch(c: &mut GcCmd) {
+    if !super::knob_loop_hang::prefetch() {
+        return;
+    }
     c.state(GC_VS_ICACHE_PREFETCH, 0);
     c.state(GC_PS_ICACHE_PREFETCH, 0);
 }
