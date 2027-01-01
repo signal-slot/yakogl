@@ -16,11 +16,18 @@
 //!   names every field of [`GlContext`]: a new field does not compile until
 //!   it is said whether a draw reads it;
 //! - the framebuffer, by [`context::target_stamp`], which also covers its
-//!   completeness;
+//!   completeness and the window's draw buffer and depth storage;
 //! - the primitive and the index type, the occlusion query that counts, and
 //!   how the arrays are fetched;
 //! - the program, whose link and deletion end the sameness
 //!   ([`forget`], from `invalidate_program_in`).
+//!
+//! The pattern sees only what is in [`GlContext`]. State that a draw reads
+//! from a table beside it has to be covered by hand, as these are: the
+//! window's draw buffer and depth storage move the target stamp; the
+//! occlusion query, transform feedback and pending and parked clears are
+//! asked by [`draw`]; samplers and uniform block bindings are read only by
+//! programs with them, whose draws are not kept.
 //!
 //! What may be another value in the same draw, each condition under which
 //! the long way (`draw_elements`, `build_common`, the back end's `record_in`

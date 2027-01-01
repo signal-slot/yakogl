@@ -1409,6 +1409,13 @@ fn list(repeats: bool) -> String {
         state_steps(&mut r, s);
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         r.step("the window", Repeated, || ());
+        /* kept beside the context's state: no field of it says so */
+        #[cfg(not(feature = "report-es2"))]
+        {
+            r.step("the window's draw buffer none", Built, || glDrawBuffers(1, &GL_NONE));
+            r.step("the window's draw buffer back", Built, || glDrawBuffers(1, &GL_BACK));
+            r.step("the window's draw buffer back again", Repeated, || glDrawBuffers(1, &GL_BACK));
+        }
         glBindFramebuffer(GL_FRAMEBUFFER, s[3]);
         glViewport(0, 0, 64, 64);
         glDepthRangef(0.0, 1.0);
