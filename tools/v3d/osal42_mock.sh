@@ -14,12 +14,15 @@
 #   2. a second job parked behind the first starts after it, once, in order
 #      (with the option on also with no OSAL call in between);
 #   3. TFU jobs queued between two renders run between them;
-#   4. memory freed while a job runs goes back only after that job's end;
+#   4. memory freed while a job runs goes back only after that job's end, and a
+#      free into a full queue of them waits for it;
 #   5. the binner out of memory: fed from the pool, and the pool run dry;
 #   6. a job that faults and one that hangs, in the bin and in the render: the
 #      GPU reset, the job's error, the next job runs;
 #   7. a render's end before, after and at every point inside each of submit,
 #      wait, completed, alloc, free and the TFU calls.
+# 1 to 6 run again with the OSAL's 32-bit job numbers wrapping among their jobs
+# (issue #29208); osal42_start.c, written here, sets where they start.
 #
 # usage: tools/v3d/osal42_mock.sh [off|on|both] [--osal-dir DIR]
 #   off, on, both  CONFIG_YAKOGL_V3D_SELF_START (both without the argument)
@@ -178,13 +181,25 @@ cat >"$shim/logging/log.h" <<'EOF'
 #define LOG_ERR(fmt, ...) mock_printk(fmt "\n", ##__VA_ARGS__)
 EOF
 
-# ---- the build: zephyr/Kconfig's values but for a small carve-out, and the TFU
+# ---- the OSAL with a way to set its last job's number, all its jobs over
+cat >"$out/osal42_start.c" <<'EOF'
+#include "zephyr_v3d.c"
+void mock_start_at(int64_t last);
+void mock_start_at(int64_t last)
+{
+	s.number = last;
+	s.submitted = s.completed = fence32_of(last);
+}
+EOF
+
+# ---- the build: zephyr/Kconfig's values but for a small carve-out, the TFU and
+# the full queue's wait
 flags=(-std=gnu11 -O1 -g -Wall -Wextra -Werror
   -D__ZEPHYR__=1 -DYAKOGL_OSAL_ZEPHYR -DYAKOGL_GPU_V3D
   -DCONFIG_YAKOGL_V3D_CARVEOUT_BYTES=4194304 -DCONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW=0
   -DCONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS=2 -DCONFIG_YAKOGL_V3D_DRAWS_PER_JOB=1024
   -DCONFIG_YAKOGL_V3D_TILED_COPIES_BYTES=8388608 -DCONFIG_YAKOGL_V3D_PACK_SKIP=1
-  -DCONFIG_YAKOGL_V3D_SPLIT_ZS=1 -DCONFIG_YAKOGL_V3D_TFU=1 -DCONFIG_YAKOGL_V3D_TFU_MIN_BYTES=65536
+  -DYAKOGL_PENDING_FREES_WAIT=1 -DCONFIG_YAKOGL_V3D_SPLIT_ZS=1 -DCONFIG_YAKOGL_V3D_TFU=1 -DCONFIG_YAKOGL_V3D_TFU_MIN_BYTES=65536
   -I"$out/shim" -I"$osal" -Iinclude -Isrc/v3d -Idriver/src/v3d -Idriver/src/v3d/generated
   -Ithird_party/mesa-26.2.1/src/broadcom -Ithird_party/mesa-26.2.1/src -Ithird_party/mesa-26.2.1/include)
 
@@ -193,7 +208,7 @@ one_mode() {
   [ "$mode" = on ] && opt=(-DCONFIG_YAKOGL_V3D_SELF_START=1)
   # trace-pc: a call at every basic block of the OSAL, where the model may end
   # a stage and raise the interrupt
-  if ! { "$cc" "${flags[@]}" "${opt[@]}" -fsanitize-coverage=trace-pc -c "$osal/zephyr_v3d.c" -o "$bin.osal.o" &&
+  if ! { "$cc" "${flags[@]}" "${opt[@]}" -fsanitize-coverage=trace-pc -c "$out/osal42_start.c" -o "$bin.osal.o" &&
     "$cc" "${flags[@]}" "${opt[@]}" tools/v3d/$name.c driver/src/v3d/v3d_hw.c "$bin.osal.o" -o "$bin"; } \
     >"$bin.build.log" 2>&1; then
     head -40 "$bin.build.log"

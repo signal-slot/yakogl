@@ -132,7 +132,10 @@ static struct {
 	uint32_t *pt;           /* the page table, at the front of the carve-out */
 	uint32_t first_granule; /* the allocator's first: past the table and the scratch page */
 	uint32_t window_va;     /* the next VA for map_phys */
+	/* the jobs' 32-bit numbers, which wrap and leave 0 out (fence32.h),
+	 * and the last one submitted as the OSAL's fence, which does not */
 	uint32_t submitted, completed;
+	int64_t number;
 	int last_rc;            /* the last completed job's result, for wait() */
 	/* the completed job before it and its result: with two jobs
 	 * outstanding, the older one may complete, and the newer one too,
@@ -354,11 +357,11 @@ static int z_wait(int64_t fence, int64_t timeout_us);
 /* pending_frees.h's wait: z_wait, which finishes the one job in flight */
 static int wait_pending(uint32_t fence, uint32_t *completed)
 {
-	int rc = z_wait(fence, V3D_PENDING_FREES_WAIT_US);
+	int rc = z_wait(fence32_widen(s.number, fence), V3D_PENDING_FREES_WAIT_US);
 
 	if (rc)
 		return rc;
-	*completed = MAX(s.completed, fence);
+	*completed = fence32_at_or_before(fence, s.completed) ? s.completed : fence;
 	return 0;
 }
 
@@ -1755,12 +1758,13 @@ static int64_t z_submit(const void *kick_desc, size_t len)
 #endif
 
 	const uint32_t c0 = k_cycle_get_32();
-	uint32_t fence = ++s.submitted;
+	const uint32_t fence = s.submitted = fence32_next(s.submitted);
+	s.number++;
 	if (hung) {
 		/* the hung job may still run: this one is not submitted */
 		hung_refused++;
 		complete(fence, -EIO);
-		return (int64_t)fence;
+		return s.number;
 	}
 #ifdef CONFIG_YAKOGL_V3D_SELF_START
 	{
@@ -1783,7 +1787,7 @@ static int64_t z_submit(const void *kick_desc, size_t len)
 
 		v3d_ss_submit(&ss, &j);
 	}
-	return (int64_t)fence;
+	return s.number;
 }
 #else
 	if (s.inflight) {
@@ -1793,10 +1797,10 @@ static int64_t z_submit(const void *kick_desc, size_t len)
 		s.pend_fence = fence;
 		s.pend_c0 = c0;
 		s.pending = true;
-		return (int64_t)fence;
+		return s.number;
 	}
 	start_job(k, fence, c0);
-	return (int64_t)fence;
+	return s.number;
 }
 
 /* Start job `fence` on the idle binner: the render follows from v3d_isr at
@@ -1874,7 +1878,7 @@ static int64_t z_completed(void)
 	if (s.inflight && inflight_ready())
 		(void)finish_inflight(false); /* over, faulted or past the bound: no wait */
 #endif
-	return (int64_t)s.completed;
+	return fence32_widen(s.number, s.completed);
 }
 
 /* 0 when the fence has completed and its job succeeded, 1 when a poll
@@ -1896,14 +1900,16 @@ static int64_t z_completed(void)
  * (an error of those was the result of their own wait). */
 static int z_wait(int64_t fence, int64_t timeout_us)
 {
-	if (!s.inited || fence <= 0 || fence > s.submitted)
+	if (!s.inited || fence <= 0 || fence > s.number)
 		return -EINVAL;
+	const uint32_t f = fence32_of(fence);
+
 #ifdef CONFIG_YAKOGL_V3D_SELF_START
 	/* the interrupt ends the jobs: the wait only takes what ended, and
 	 * stops a stage that faulted or passed JOB_HANG_US. FRDONE is the
 	 * interrupt's; nothing here consumes it. */
 	v3d_ss_look(&ss);
-	while ((int32_t)((uint32_t)fence - s.completed) > 0) {
+	while (fence > fence32_widen(s.number, s.completed)) {
 		if (timeout_us == 0)
 			return 1;
 		k_busy_wait(1);
@@ -1912,21 +1918,21 @@ static int z_wait(int64_t fence, int64_t timeout_us)
 #else
 	/* the job waiting behind the one in flight: that one is finished first,
 	 * which starts this one */
-	if (s.pending && (uint32_t)fence == s.pend_fence) {
+	if (s.pending && f == s.pend_fence) {
 		int rc = finish_inflight(timeout_us == 0);
 
 		if (rc == 1)
 			return 1;
 	}
-	if (s.inflight && (uint32_t)fence == s.if_fence) {
+	if (s.inflight && f == s.if_fence) {
 		int rc = finish_inflight(timeout_us == 0);
 		if (rc == 1)
 			return 1;
 	}
 #endif
-	if ((uint32_t)fence == s.completed)
+	if (f == s.completed)
 		return s.last_rc;
-	return (uint32_t)fence == s.prev_completed ? s.prev_rc : 0;
+	return f == s.prev_completed ? s.prev_rc : 0;
 }
 
 /* ---- queries -------------------------------------------------------------- */
@@ -2004,7 +2010,7 @@ static int z_query(uint32_t what, void *out, size_t out_sz)
 			.iua = q->tfu.iua, .ioa = q->tfu.ioa, .ios = q->tfu.ios, .coef0 = q->tfu.coef0,
 		};
 
-		if (q->after < 0 || q->after > (int64_t)s.submitted)
+		if (q->after < 0 || q->after > s.number)
 			return -EINVAL;
 #ifdef CONFIG_YAKOGL_V3D_SELF_START
 		/* behind the newest job the GPU has not ended (the parked one,
@@ -2018,7 +2024,7 @@ static int z_query(uint32_t what, void *out, size_t out_sz)
 			if (qrc < 0)
 				return -EBUSY;
 			if (qrc == 0) {
-				q->fence = behind;
+				q->fence = fence32_widen(s.number, behind);
 				q->tfu.rc = 0;
 				q->tfu.us = 0;
 				return 0;
@@ -2032,8 +2038,8 @@ static int z_query(uint32_t what, void *out, size_t out_sz)
 			if (tfu_q.n == TFU_QUEUE_MAX)
 				return -EBUSY;
 			/* behind the newest job: the one waiting, else the one running */
-			q->fence = s.pending ? s.pend_fence : s.if_fence;
-			tfu_q.fence[tfu_q.n] = q->fence;
+			tfu_q.fence[tfu_q.n] = s.pending ? s.pend_fence : s.if_fence;
+			q->fence = fence32_widen(s.number, tfu_q.fence[tfu_q.n]);
 			tfu_q.j[tfu_q.n++] = j;
 			q->tfu.rc = 0;
 			q->tfu.us = 0;

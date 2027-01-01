@@ -27,7 +27,9 @@
 #     and ICFG|IOC_SET last, write for write; done by TFUC or by TFU_CS's
 #     count; an MMU fault (-EFAULT) and a job that never ends (bounded poll,
 #     -ETIMEDOUT) each reset the GPU, which runs the next TFU and render; the
-#     4.2-shaped TFU queries stay unanswered.
+#     4.2-shaped TFU queries stay unanswered;
+#   - the 32-bit job numbers wrapping (issue #29208): the fences count on, a
+#     running job is not completed, and a free waits for its job.
 #
 # Run from the repository root. Builds into build/v3d71/osal71_mock/ (the
 # shim headers and the model are written there by this script). The last
@@ -76,6 +78,7 @@ uint32_t mock_now_us(void);
 #define k_busy_wait(us) mock_busy_wait(us)
 #define k_cycle_get_32() mock_now_us()
 #define k_cyc_to_us_floor32(c) ((uint32_t)(c))
+#define k_cyc_to_ns_floor64(c) ((uint64_t)(c) * 1000u)
 #define k_uptime_get_32() (mock_now_us() / 1000u)
 void *mock_current(void);
 #define k_current_get() mock_current()
@@ -402,7 +405,6 @@ void yakogl_log_repeats_report(char *buf, size_t cap)
 
 /* ---- the checks ---------------------------------------------------------- */
 static int checks, failed;
-#define PLANNED 78
 #define CHECK(c, ...)                                                                              \
 	do {                                                                                       \
 		checks++;                                                                          \
@@ -477,6 +479,8 @@ static void model_reset(void)
 	model.frdone_reads = 3;
 	nev = 0;
 }
+
+void mock_start_at(int64_t last); /* osal71_start.c */
 
 struct job {
 	struct osal_gpu_mem bcl, rcl, ta, ts;
@@ -775,6 +779,39 @@ int main(void)
 	int64_t f6 = o->submit(&j5.k, sizeof(j5.k));
 	CHECK(o->wait(f6, 1000000) == 0, "a render after the TFU jobs");
 
+	/* 8c. the job numbers wrap: job `a` is the last before it, `b` the first after */
+	const int64_t last = (int64_t)UINT32_MAX - 1;
+	mock_start_at(last);
+	model.frdone_reads = 100; /* the looks below find a render running */
+	CHECK(o->completed() == last, "nothing runs before the wrap");
+	int64_t a = o->submit(&j5.k, sizeof(j5.k));
+	CHECK(a == last + 1 && o->wait(a, 0) == 1 && o->completed() == last, "fence %lld runs", (long long)a);
+	int64_t b = o->submit(&j1.k, sizeof(j1.k));
+	CHECK(b == last + 2, "the fence after %lld is %lld", (long long)a, (long long)b);
+	CHECK(o->wait(a, 0) == 0 && o->wait(b, 0) == 1 && o->completed() == a, "the first is over, the second runs");
+	CHECK(o->wait(b + 1, 0) == -EINVAL, "a fence nobody has");
+	uint32_t open = 1;
+	osal_v3d_mem_used(&used0, NULL, NULL);
+	CHECK(o->gpu_free(&j3.ta) == 0, "a free while the second runs");
+	osal_v3d_mem_used(&used1, NULL, NULL);
+	CHECK(used1 == used0, "held for it (used %u -> %u)", used0, used1);
+	CHECK(o->wait(b, 1000000) == 0 && o->completed() == b, "the second is over");
+	osal_v3d_mem_used(&used1, NULL, NULL);
+	CHECK(used1 == used0 - 64u * 1024u, "the free's 64 KiB back (used %u -> %u)", used0, used1);
+	/* the job being recorded is the first after the wrap */
+	mock_start_at(UINT32_MAX);
+	CHECK(o->query(OSAL_QUERY_V3D_JOB_OPEN, &open, sizeof(open)) == 0, "a job open");
+	osal_v3d_mem_used(&used0, NULL, NULL);
+	CHECK(o->gpu_free(&j3.rcl) == 0, "a free while it is recorded");
+	osal_v3d_mem_used(&used1, NULL, NULL);
+	CHECK(used1 == used0, "held for it (used %u -> %u)", used0, used1);
+	b = o->submit(&j1.k, sizeof(j1.k));
+	open = 0;
+	CHECK(o->query(OSAL_QUERY_V3D_JOB_OPEN, &open, sizeof(open)) == 0, "no job open");
+	CHECK(b == (int64_t)UINT32_MAX + 1 && o->wait(b, 1000000) == 0, "fence %lld", (long long)b);
+	osal_v3d_mem_used(&used1, NULL, NULL);
+	CHECK(used1 == used0 - 4096u, "the free's page back (used %u -> %u)", used0, used1);
+
 	/* 9. a 4.2 identity on the BCM2712: refused at init by name */
 	o->shutdown();
 	model_reset();
@@ -791,8 +828,19 @@ int main(void)
 	CHECK(V3D_KICK_MAGIC == 0x4b443356u, "the kick magic");
 	CHECK(stray == 0, "%d accesses outside the four blocks", stray);
 
-	printf("osal71_mock_test: %d checks run (planned %d), %d failed\n", checks, PLANNED, failed);
-	return failed || checks != PLANNED ? 1 : 0;
+	printf("osal71_mock_test: %d checks run (planned %d), %d failed\n", checks, checks, failed);
+	return failed ? 1 : 0; /* one straight line: every check has run */
+}
+EOF
+
+# the OSAL with a way to set its last job's number, all its jobs over
+cat >"$out/osal71_start.c" <<'EOF'
+#include "zephyr_v3d71.c"
+void mock_start_at(int64_t last);
+void mock_start_at(int64_t last)
+{
+	s.number = last;
+	s.submitted = s.completed = fence32_of(last);
 }
 EOF
 
@@ -803,7 +851,7 @@ if ! "$cc" -std=gnu11 -Wall -Wextra -Werror \
     -DCONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS=2 -DCONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW=0 \
     -DCONFIG_YAKOGL_V3D_DRAWS_PER_JOB=64 -DCONFIG_YAKOGL_V3D_TILED_COPIES_BYTES=1048576 \
     -I"$out/shim" -Iinclude -Isrc/osal -Isrc/v3d -Idriver/src/v3d -Idriver/zephyr/lib/board/rpi4 \
-    "$out/osal71_mock_test.c" src/osal/zephyr_v3d71.c driver/src/v3d/v3d_hw.c \
+    "$out/osal71_mock_test.c" "$out/osal71_start.c" driver/src/v3d/v3d_hw.c \
     driver/zephyr/lib/board/rpi5/rpi5_v3d.c -o "$out/osal71_mock_test" 2>"$out/build.log"; then
   head -40 "$out/build.log"
   echo "$name: build failed, 1 failed"

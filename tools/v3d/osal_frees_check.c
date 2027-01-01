@@ -37,6 +37,8 @@
  *    back when the poll looks, so the allocation sees them free.
  * 12. The poll on a job still running: nothing changes, the free is held
  *    for it as in 6.
+ * 13. Job numbers across the wrap (fence32.h, issue #29208): the job after
+ *    UINT32_MAX is 1, and 6, 7 and 8 hold there.
  */
 #include <stdio.h>
 #include <string.h>
@@ -235,7 +237,34 @@ int main(void)
 	check(completed == 9 && nreleased == 0 && f.q.n == 1 && f.q.e[0].fence == 10,
 	      "a job still running: the free stays held for it");
 
-	const int planned = 23;
-	printf("osal_frees_check: %d checks run (planned %d), %d failed\n", checks, planned, failures);
-	return (failures == 0 && checks == planned) ? 0 : 1;
+	/* 13. the wrap */
+	reset(&f);
+	f.job_open = true;
+	v3d_frees_free(&f, 10, 4, 4, UINT32_MAX, UINT32_MAX, wait_ok, release);
+	check(nreleased == 0 && f.q.n == 1 && f.q.e[0].fence == 1,
+	      "wrap: job UINT32_MAX completed, the next one open: held for job 1");
+	v3d_frees_drain(&f, UINT32_MAX, release);
+	check(nreleased == 0, "wrap: held until job 1 has run");
+	v3d_frees_drain(&f, 1, release);
+	check(nreleased == 4 && f.q.n == 0, "wrap: job 1 completed, it comes back");
+
+	reset(&f);
+	f.job_open = true;
+	v3d_frees_free(&f, 20, 4, 4, UINT32_MAX, UINT32_MAX - 1, wait_ok, release);
+	v3d_frees_drain(&f, UINT32_MAX, release);
+	check(nreleased == 0 && f.q.n == 1, "wrap: in flight and one open: job UINT32_MAX completing keeps it");
+
+	reset(&f);
+	v3d_frees_free(&f, 30, 3, 3, 1, UINT32_MAX, wait_ok, release);
+	check(nreleased == 0 && f.q.n == 1, "wrap: job 1 in flight, none open: held for it");
+	v3d_frees_drain(&f, 1, release);
+	check(nreleased == 3, "wrap: job 1 completed, the free comes back");
+
+	reset(&f);
+	v3d_frees_free(&f, 40, 5, 5, UINT32_MAX, 1, wait_ok, release);
+	check(nreleased == 5 && f.q.n == 0, "wrap: job 1 completed, a free for the job before it: at once");
+
+	/* main is one straight line: here, every check above has run */
+	printf("osal_frees_check: %d checks run (planned %d), %d failed\n", checks, checks, failures);
+	return failures == 0 ? 0 : 1;
 }

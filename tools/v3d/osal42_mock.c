@@ -24,6 +24,11 @@
  * it, as the backend's do). It proves the OSAL's order, not the silicon's
  * behaviour.
  *
+ * Scenarios 1 to 6 run with job numbers from 1 and again with the last job
+ * before them numbered just below, and at, UINT32_MAX (STARTS,
+ * osal42_start.c): the OSAL's 32-bit numbers wrap among their jobs, the
+ * fences it hands out (64 bits) count on.
+ *
  * Each case runs in a child process: the OSAL's state is static.
  */
 #include <errno.h>
@@ -49,6 +54,7 @@
 #include "v3d_job.h"
 #include "v3d_regs.h"
 #include "zephyr_v3d.h"
+#include "v3d_frees.h"
 
 #ifdef CONFIG_YAKOGL_V3D_SELF_START
 #define SELF_START true
@@ -105,7 +111,7 @@ enum stage { NONE, BIN, RENDER };
 /* FAULT: an MMU fault and no end; FAULT_DONE: the fault, and the stage ends */
 enum bad { GOOD, FAULT, FAULT_DONE, HANG };
 
-struct job { /* job i has fence i */
+struct job { /* job i has fence `first` + i */
 	struct v3d_kick k;
 	bool binned, rendered, cleaned, dead;
 	enum bad bin_bad, render_bad;
@@ -134,6 +140,8 @@ static struct {
 static struct job jobs[MAX_JOBS + 1];
 static struct tfu tfus[MAX_TFU + 1];
 static int njobs, ntfus;
+static int64_t first; /* the fence of the last job before job 1 */
+void mock_start_at(int64_t last); /* osal42_start.c (the script writes it) */
 static struct osal_gpu_mem lists, pool, tile_state;
 static char trace[512];
 
@@ -722,6 +730,8 @@ static void open_osal(void)
 	CHECK(o->gpu_alloc(0, 64 * 1024, 0, &lists) == 0 && o->gpu_alloc(0, 64 * 1024, 0, &pool) == 0 &&
 		      o->gpu_alloc(0, TS_BYTES, 0, &tile_state) == 0,
 	      "the jobs' memory");
+	if (first)
+		mock_start_at(first);
 }
 
 /* The next job, its lists its own, the tile memory every job's. */
@@ -749,7 +759,7 @@ static int submit(void)
 	njobs++;
 	const int64_t f = CALL(o->submit(&j->k, sizeof(j->k)));
 
-	CHECK(f == njobs, "submit %d returned fence %lld", njobs, (long long)f);
+	CHECK(f == first + njobs, "submit %d returned fence %lld", njobs, (long long)f);
 	return njobs;
 }
 
@@ -758,7 +768,7 @@ static int submit(void)
 static int wait_for(int f, int64_t timeout)
 {
 	const bool was = over(f) && !late;
-	const int rc = (int)CALL(o->wait(f, timeout));
+	const int rc = (int)CALL(o->wait(first + f, timeout));
 
 	CHECK(rc == 1 || over(f), "wait(%d) answered %d before the job's end (%s)", f, rc, trace);
 	CHECK(rc != 1 || (timeout == 0 && !was), "wait(%d) answered 1 (%s)", f, trace);
@@ -772,7 +782,7 @@ static int completed(void)
 
 	while (was < njobs && over(was + 1))
 		was++;
-	const int f = (int)CALL(o->completed());
+	const int f = (int)(CALL(o->completed()) - first);
 
 	CHECK(f >= 0 && f <= njobs, "completed() is %d of %d jobs", f, njobs);
 	for (int i = 1; i <= f && i <= njobs; i++)
@@ -785,15 +795,16 @@ static int completed(void)
 static int queue_tfu(void)
 {
 	const int id = ++ntfus;
-	struct osal_v3d_tfu_queue q = { .tfu = { .iia = (uint32_t)id << 12, .ioa = 0x200000 }, .after = njobs };
+	struct osal_v3d_tfu_queue q = { .tfu = { .iia = (uint32_t)id << 12, .ioa = 0x200000 }, .after = first + njobs };
 
 	tfus[id].after = njobs;
 	const int rc = (int)CALL(o->query(OSAL_QUERY_V3D_TFU_QUEUE, &q, sizeof(q)));
 
 	CHECK(rc == 0 && q.tfu.rc == 0, "the TFU job queued: %d, its result %d", rc, q.tfu.rc);
-	CHECK(q.fence == njobs || (q.fence == 0 && tfus[id].done && over(njobs)),
-	      "TFU job %d is behind fence %lld, the newest is %d (%s)", id, (long long)q.fence, njobs, trace);
-	return (int)q.fence;
+	CHECK(q.fence == first + njobs || (q.fence == 0 && tfus[id].done && over(njobs)),
+	      "TFU job %d is behind fence %lld, the newest is %lld (%s)", id, (long long)q.fence,
+	      (long long)first + njobs, trace);
+	return q.fence ? (int)(q.fence - first) : 0;
 }
 
 static void run_tfu(void)
@@ -861,14 +872,14 @@ static void one_job(unsigned stepwise)
 		CHECK(completed() == f, "completed() sees the render's end");
 	}
 	CHECK(wait_for(f, 1000000) == 0, "the fence's result");
-	CHECK(o->wait(f + 1, 0) == -EINVAL, "a fence nobody has");
+	CHECK(o->wait(first + f + 1, 0) == -EINVAL, "a fence nobody has");
 	all_good();
 	trace_is("bin1 render1 end1 clean1");
 
 	struct osal_v3d_job_us us;
 
 	osal_v3d_last_completed_job_us(&us);
-	CHECK(us.jobs == 1, "the last completed job is %u", us.jobs);
+	CHECK(us.jobs == fence32_of(first + 1), "the last completed job is %u", us.jobs);
 }
 
 /* 2. a job parked behind another starts after it, once, in order */
@@ -957,6 +968,31 @@ static void freed_memory(unsigned open)
 	CHECK(mem_used() == used, "the block is back, its twin taken: %u of %u bytes used", mem_used(), used);
 	CHECK(o->gpu_alloc(0, size, 0, &c) == 0 && c.gpu == at, "the next allocation gets the block");
 	all_good();
+}
+
+/* 4b. the queue of held frees full (the script opts in to its wait): the next
+ * free waits for the job they are held for, running or parked */
+static void full_queue(unsigned parked)
+{
+	static struct osal_gpu_mem m[V3D_FREES_MAX + 1];
+	const uint32_t used = mem_used();
+	uint32_t held;
+	bool got = true;
+
+	for (unsigned i = 0; i <= V3D_FREES_MAX; i++)
+		got = got && o->gpu_alloc(0, V3D_FREES_MAX, 0, &m[i]) == 0;
+	CHECK(got, "the blocks");
+	for (unsigned i = 0; i <= parked; i++)
+		(void)submit();
+	for (unsigned i = 0; i < V3D_FREES_MAX; i++)
+		free_for(&m[i], njobs);
+	osal_v3d_frees_held(&held, NULL);
+	CHECK(held == V3D_FREES_MAX && !over(njobs), "%u frees held, job %d running or parked (%s)", held, njobs, trace);
+	free_for(&m[V3D_FREES_MAX], njobs);
+	CHECK(over(njobs), "the free into the full queue waited for job %d (%s)", njobs, trace);
+	all_good();
+	job_open(0);
+	CHECK(mem_used() == used, "every block is back: %u of %u bytes used", mem_used(), used);
 }
 
 /* 5. the binner out of memory: fed from the pool; dry, the job fails */
@@ -1147,14 +1183,20 @@ static bool run(const struct arg *a)
 
 static unsigned bad_scenarios;
 
+static const int64_t STARTS[] = { 0, UINT32_MAX - INT64_C(2), UINT32_MAX - INT64_C(1), UINT32_MAX };
+
 static void scenario(const char *name, void (*fn)(unsigned), unsigned variants)
 {
 	const unsigned checks = sh->checks, failed = sh->failed;
 
-	for (unsigned v = 0; v < variants; v++) {
-		snprintf(label, sizeof(label), "%s, variant %u", name, v);
-		run(&(struct arg){ .fn = fn, .v = v });
+	for (size_t i = 0; i < sizeof(STARTS) / sizeof(STARTS[0]); i++) {
+		first = STARTS[i];
+		for (unsigned v = 0; v < variants; v++) {
+			snprintf(label, sizeof(label), "%s, variant %u, after fence %lld", name, v, (long long)first);
+			run(&(struct arg){ .fn = fn, .v = v });
+		}
 	}
+	first = 0;
 	bad_scenarios += sh->failed != failed;
 	printf("%s [%s] %s: %u checks\n", sh->failed == failed ? "ok  " : "FAIL", MODE, name, sh->checks - checks);
 }
@@ -1205,6 +1247,7 @@ int main(void)
 		scenario("2b. a parked job starts with no OSAL call", parked_alone, 2);
 	scenario("3. TFU jobs between two renders", tfu_between, 2);
 	scenario("4. memory freed while a job runs", freed_memory, 2);
+	scenario("4b. a free into a full queue", full_queue, 2);
 	scenario("5. binner out of memory", binner_memory, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS + 1);
 	scenario("6. a faulted and a hung job", bad_job, 6);
 	for (int op = 0; op < OPS; op++) {
