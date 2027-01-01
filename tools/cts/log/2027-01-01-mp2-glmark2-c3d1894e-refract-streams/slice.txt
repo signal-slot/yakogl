@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-mp2-glmark2-c3d1894e-refract-streams: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=glmark2
+commit=c3d1894e93b2aad9f401441901fa63cd58b074ed
+date=2027-01-01
+result=cases
+value=ms
+variant=lanezsplit-400x300-kicks
+scope=a partial run, refract alone in five forms of 48 frames each and not the 33 scenes, in a 400x300 window (not the default 800x600): the bunny and the cat with two vertex buffers and with interleave=true, and the interleaved bunny from client arrays (use-vbo=false), at lane-z mode 0 (arm=off) and then at mode 4 (arm=on) in one boot, with the per-kick log on, two boots as a counted default from the board's own microSD on the STM32MP257F-DK (HDMI connected); README.md has the commands, the verdict lines and the readings
