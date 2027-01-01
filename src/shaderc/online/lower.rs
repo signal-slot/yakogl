@@ -1291,6 +1291,7 @@ fn lower_ordered<'a>(
     })
 }
 
+mod matrix_builtins;
 mod self_read;
 mod struct_value;
 
@@ -4054,7 +4055,7 @@ impl<'a> Lower<'_, 'a> {
                  * lane at a time, and giving the built-in the caller's 1
                  * would lower a three-lane operation as a scalar. */
                 let w = self.width(e).unwrap_or(want);
-                self.constructor(name, args, w, out)
+                self.constructor(e, name, args, w, out)
             }
             Expr::Field(base, field) if self.stage == Stage::Fragment && self.struct_varying_leaf(e)?.is_some() => {
                 let _ = (base, field);
@@ -4878,7 +4879,14 @@ impl<'a> Lower<'_, 'a> {
 
     /// A `vecN(...)` of constants, which is what the literal-colour fragment
     /// shader is. Anything else is a built-in call, or refused by name.
-    fn constructor(&mut self, name: &'a str, args: Range, want: u8, out: &mut AVec<'a, Node>) -> R<'a, Src> {
+    fn constructor(
+        &mut self,
+        call: ExprId,
+        name: &'a str,
+        args: Range,
+        want: u8,
+        out: &mut AVec<'a, Node>,
+    ) -> R<'a, Src> {
         /* The same table the checker uses, so a name is a constructor here
          * exactly when it was one there. */
         let base = match super::sema::constructor_type(name, self.ast.es3) {
@@ -4890,7 +4898,7 @@ impl<'a> Lower<'_, 'a> {
              * "constructor" would send the reader looking for a type of that
              * name, so the built-in library gets its turn first and only a
              * name it does not claim is refused. */
-            None => return self.builtin_call(name, args, want, out),
+            None => return self.builtin_call(call, name, args, want, out),
         };
         let comps = base.components().max(1);
         let ids: &[ExprId] = &self.ast.expr_ids[args.indices()];
@@ -4966,7 +4974,14 @@ impl<'a> Lower<'_, 'a> {
     /// The arguments are lowered first and handed over as operands, so that
     /// `builtin_call` never sees the AST: that is what lets the built-in
     /// library be written and tested without one.
-    fn builtin_call(&mut self, name: &'a str, args: Range, want: u8, out: &mut AVec<'a, Node>) -> R<'a, Src> {
+    fn builtin_call(
+        &mut self,
+        call: ExprId,
+        name: &'a str,
+        args: Range,
+        want: u8,
+        out: &mut AVec<'a, Node>,
+    ) -> R<'a, Src> {
         /* A user-defined function is looked for first, so that a shader's own
          * helper is the one that runs. */
         if let Some(f) = self.user_function(name, args) {
@@ -4983,11 +4998,11 @@ impl<'a> Lower<'_, 'a> {
             let BaseType::Mat(n, _) = self.types.of(arg).base else {
                 return Err(self.err(name, "the type of this expression is not known"));
             };
+            if let Some(d) = self.determinant_body(call, arg, n, out)? {
+                return Ok(d);
+            }
             let m = self.matrix_value(arg, n, out)?;
-            let start = self.instrs.len() as u32;
-            let d = self.determinant(&m, n, out)?;
-            self.builtin_origin(name, d, &m[..usize::from(n)], n, start, 0)?;
-            return Ok(d);
+            return self.determinant(&m, n, out);
         }
         let ids: &[ExprId] = &self.ast.expr_ids[args.indices()];
         if ids.len() > MAX_BUILTIN_ARGS {
@@ -8121,12 +8136,7 @@ impl<'a> Lower<'_, 'a> {
         };
         if let Some(l) = temporary {
             let vec = self.value(v, n, out)?;
-            let mut cols = [Src::id(ValueId(0)); 4];
-            for (j, c) in cols.iter_mut().enumerate().take(usize::from(n)) {
-                let x = self.push_instr(Op::LoadLocal { local: l.column(j as u8).id, index: None, comps: l.comps })?;
-                out.push(self.a, Node::Instr(ir::InstrId(x.0)))?;
-                *c = Src::id(x);
-            }
+            let cols = self.columns_of(l, n, out)?;
             return self.columns_times_vec(&cols, vec, n, out);
         }
         let vec = self.value(v, n, out)?;
@@ -8159,6 +8169,17 @@ impl<'a> Lower<'_, 'a> {
         Ok(l)
     }
 
+    /// The `n` columns of the matrix local `l`, read.
+    fn columns_of(&mut self, l: Local<'a>, n: u8, out: &mut AVec<'a, Node>) -> R<'a, [Src; 4]> {
+        let mut cols = [Src::id(ValueId(0)); 4];
+        for (j, c) in cols.iter_mut().enumerate().take(usize::from(n)) {
+            let x = self.push_instr(Op::LoadLocal { local: l.column(j as u8).id, index: None, comps: l.comps })?;
+            out.push(self.a, Node::Instr(ir::InstrId(x.0)))?;
+            *c = Src::id(x);
+        }
+        Ok(cols)
+    }
+
     /// The matrix constructor or the call of a function `m` that a vector
     /// is multiplied by (`mat3(u[0].xyz, u[1].xyz, u[2].xyz) * n`,
     /// `frame(n) * t`), as GLSL IR has it: the constructor fills a temporary
@@ -8168,10 +8189,16 @@ impl<'a> Lower<'_, 'a> {
     /// None for another operand or without the table.
     fn constructed_operand(&mut self, m: ExprId, n: u8, out: &mut AVec<'a, Node>) -> R<'a, Option<Local<'a>>> {
         let Expr::Call { name, args } = *self.ast.expr(m) else { return Ok(None) };
+        /* the body's own variable */
+        if let Some(l) = self.matrix_builtin(m, out)? {
+            return Ok(Some(l));
+        }
         let base = self.types.of(m).base;
         if !self.origins
             || !matches!(base, BaseType::Mat(..))
-            || (super::sema::constructor_type(name, self.ast.es3).is_none() && self.user_function(name, args).is_none())
+            || (super::sema::constructor_type(name, self.ast.es3).is_none()
+                && self.user_function(name, args).is_none()
+                && !self.constant_matrix_call(m))
         {
             return Ok(None);
         }
@@ -8213,7 +8240,10 @@ impl<'a> Lower<'_, 'a> {
     /// would pass every test that uses one.
     fn vec_times_mat(&mut self, v: ExprId, m: ExprId, c: u8, r: u8, out: &mut AVec<'a, Node>) -> R<'a, Src> {
         let vec = self.value(v, r, out)?;
-        let cols = self.matrix_value(m, c, out)?;
+        let cols = match self.matrix_builtin(m, out)? {
+            Some(l) => self.columns_of(l, c, out)?,
+            None => self.matrix_value(m, c, out)?,
+        };
         let dot = match r {
             2 => ir::AluOp::Fdot2,
             3 => ir::AluOp::Fdot3,
@@ -8419,6 +8449,11 @@ impl<'a> Lower<'_, 'a> {
             let ids: &[ExprId] = &self.ast.expr_ids[args.indices()];
             /* ES 3.00 section 8.6's matrix functions (the checker admits
              * them only in an ES 3.00 source). */
+            match self.matrix_builtin_body(m, name, args, out)? {
+                Some(matrix_builtins::Returned::Variable(l)) => return self.columns_of(l, n, out),
+                Some(matrix_builtins::Returned::Columns(cols)) => return Ok(cols),
+                None => {}
+            }
             let start = self.instrs.len() as u32;
             match (name, ids.len()) {
                 /* transpose(matCxR) is a matRxC: this value's n columns are
@@ -8426,8 +8461,7 @@ impl<'a> Lower<'_, 'a> {
                 ("transpose", 1) => {
                     let ac = r;
                     let m_cols = self.matrix_value(ids[0], ac, out)?;
-                    let cols = self.transpose_columns(&m_cols, ac, n, out)?;
-                    return self.builtin_columns(name, cols, n, &m_cols[..usize::from(ac)], n, start);
+                    return self.transpose_columns(&m_cols, ac, n, out);
                 }
                 /* the argument is lowered inside: none recorded */
                 ("inverse", 1) => {
@@ -8444,7 +8478,7 @@ impl<'a> Lower<'_, 'a> {
                         let k = lane_of(rv, j as u8);
                         *col = self.alu_w(ir::AluOp::Fmul, [c, k, k], r, out)?;
                     }
-                    return self.builtin_columns(name, cols, n, &[c, rv], r, start);
+                    return Ok(cols);
                 }
                 _ => {}
             }
@@ -8789,8 +8823,19 @@ impl<'a> Lower<'_, 'a> {
             (BaseType::Mat(c1, _), BaseType::Mat(..)) if op == BinOp::Mul => {
                 /* Column j of the product is `a` times column j of `b`
                  * (a matCxR times a matPxC: P columns, each a sum over C). */
-                let right = self.matrix_value(rhs, n, out)?;
+                /* a built-in's matrix is made once, each column of the
+                 * product reading it */
+                let left = self.matrix_builtin(lhs, out)?;
+                let right = match self.matrix_builtin(rhs, out)? {
+                    Some(l) => self.columns_of(l, n, out)?,
+                    None => self.matrix_value(rhs, n, out)?,
+                };
                 for (j, c) in cols.iter_mut().enumerate().take(n as usize) {
+                    if let Some(l) = left {
+                        let a = self.columns_of(l, c1, out)?;
+                        *c = self.columns_times_vec(&a, right[j], c1, out)?;
+                        continue;
+                    }
                     *c = self.mat_times_column(lhs, right[j], c1, out)?;
                 }
             }
@@ -11181,6 +11226,9 @@ impl<'a> Lower<'_, 'a> {
             Some(Expr::Call { name, .. }) if super::sema::constructor_type(name, self.ast.es3).is_some() => {
                 ir::MatRhs::Constructor
             }
+            /* a built-in's call of constant expressions is the constant a
+             * constructor of its values is (matrix_builtins.rs) */
+            Some(Expr::Call { .. }) if rhs.is_some_and(|e| self.constant_matrix_call(e)) => ir::MatRhs::Constructor,
             _ => ir::MatRhs::Expression,
         };
         let end = self.instrs.len() as u32;
@@ -19504,6 +19552,8 @@ mod origin_tests {
             ("a computed matrix argument's local", m.locals.iter().any(|l| l.name == ir::MATRIX_ARG)),
             /* `Lower::matrix_scalar` */
             ("a matrix operation's computed scalar", m.locals.iter().any(|l| l.name == ir::MATRIX_SCALAR)),
+            /* matrix_builtins.rs */
+            ("a matrix built-in's variables", m.locals.iter().any(|l| l.name == ir::BUILTIN_LOCAL)),
             /* `ir::RetRun` */
             ("a returned structure's variables", m.user_calls.iter().any(|c| c.ret_run.is_some())),
             /* `Lower::own_constant` */
@@ -19916,9 +19966,10 @@ mod origin_tests {
                         assert!(a.origin.is_empty(), "{n}.{ext}: a table nobody asked for");
                         assert!(!keeps_a_return(a), "{n}.{ext}: a return nobody asked for");
                         assert!(
-                            !a.locals
-                                .iter()
-                                .any(|l| { [ir::MATRIX_OPERAND, ir::MATRIX_ARG, ir::MATRIX_SCALAR].contains(&l.name) }),
+                            !a.locals.iter().any(|l| {
+                                [ir::MATRIX_OPERAND, ir::MATRIX_ARG, ir::MATRIX_SCALAR, ir::BUILTIN_LOCAL]
+                                    .contains(&l.name)
+                            }),
                             "{n}.{ext}: a local nobody asked for"
                         );
                         assert_eq!(rows(&a_r), rows(&b_r), "{n}.{ext}: the reflection");

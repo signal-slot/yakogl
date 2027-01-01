@@ -1779,10 +1779,13 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let word = m.local_word_of(id).ok_or(shape("no record of the locals' precision qualifiers"))?;
                 /* a bool and a structure have no precision (ast_to_hir.cpp
                  * `select_gles_precision`) */
-                let precision = if matches!(nty.base, BaseType::Bool | BaseType::Struct(_)) { 0 } else { word as u8 };
-                if half && !matches!(word, ir::GlslPrecision::Medium | ir::GlslPrecision::Low) {
-                    return Err(shape("a 16-bit local of no mediump or lowp qualifier"));
-                }
+                let word = if half {
+                    super::precision::half_word(word, m.locals[first].name)
+                        .ok_or(shape(super::precision::NO_HALF_WORD))?
+                } else {
+                    word as u8
+                };
+                let precision = if matches!(nty.base, BaseType::Bool | BaseType::Struct(_)) { 0 } else { word };
                 let var = self.b.sh.var_create(Var {
                     mode: mode::FUNCTION_TEMP,
                     ty: nty,

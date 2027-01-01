@@ -165,6 +165,18 @@ fn every_non_square_matrix_type_is_mesa_s() {
     programs_are_mesa_s("matrix_types");
 }
 
+/// `transpose` (`tr*`), `outerProduct` (`outer`, `op*`), `determinant`
+/// (`det*`) and `inverse` (`inv*`) of GLSL ES 3.00. The second part of a
+/// name is the argument (a uniform, a local, a member, an array's element,
+/// a sum, a constructor, a constant, another call), the third the use: a
+/// product from either side, a column, an element, a sum, an assignment
+/// again, in an `if` or a loop.
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn transpose_outer_product_determinant_and_inverse_are_mesa_s() {
+    programs_are_mesa_s("matrix_function");
+}
+
 /// A matrix constructor of swizzled, negated and constant arguments.
 #[test]
 fn swizzles_and_constants_in_a_matrix_constructor_are_mesa_s() {
