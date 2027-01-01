@@ -14,6 +14,7 @@
 use std::ffi::{c_void, CString};
 use std::fmt::Write as _;
 use std::ptr::{null, null_mut};
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 use yakogl::gl::buffer::*;
 use yakogl::gl::consts::*;
@@ -161,11 +162,16 @@ impl Run {
     }
 
     fn step_of(&mut self, name: &str, then: Then, set: impl FnOnce(), draw: unsafe fn()) {
+        self.step_from(name, then, elements, set, draw);
+    }
+
+    /// The same, the two draws before `set` being `first`'s.
+    fn step_from(&mut self, name: &str, then: Then, first: unsafe fn(), set: impl FnOnce(), draw: unsafe fn()) {
         // SAFETY: GL's calls on the current context.
         unsafe {
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
-            elements();
-            elements();
+            first();
+            first();
             assert_eq!(glGetError(), GL_NO_ERROR, "before {name}");
             set();
             self.two(name, then, draw);
@@ -696,6 +702,148 @@ unsafe fn draw_steps(r: &mut Run, [p, vbo, ibo, _]: [u32; 4]) {
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo);
 }
 
+/// Where the indices of [`indices_at`] begin, and how many they are.
+static INDICES_AT: [AtomicUsize; 2] = [const { AtomicUsize::new(0) }; 2];
+
+unsafe fn indices_at<const TYPE: u32>() {
+    let [at, n] = [0, 1].map(|k| INDICES_AT[k].load(Relaxed));
+    glDrawElements(GL_TRIANGLES, n as i32, TYPE, at as *const c_void);
+}
+
+/// An array and the indices at other places between two draws, up to the
+/// border of what the GPU reads where it lies and beyond it: an address that
+/// is no multiple of a component's size, the end of the store.
+unsafe fn place_steps(r: &mut Run, [p, vbo, ibo, _]: [u32; 4]) {
+    /* the bytes of a vertex buffer of `scene` */
+    const STORE: usize = 1024;
+    glUseProgram(p);
+    let array = |ty: u32, stride: usize, at: usize| {
+        glVertexAttribPointer(1, 4, ty, 0, stride as i32, at as *const c_void);
+    };
+    for (name, ty, unit) in [
+        ("GL_FLOAT", GL_FLOAT, 4),
+        ("GL_FIXED", GL_FIXED, 4),
+        ("GL_SHORT", GL_SHORT, 2),
+        ("GL_UNSIGNED_SHORT", GL_UNSIGNED_SHORT, 2),
+        #[cfg(not(feature = "report-es2"))]
+        ("GL_HALF_FLOAT", GL_HALF_FLOAT, 2),
+        ("GL_BYTE", GL_BYTE, 1),
+        ("GL_UNSIGNED_BYTE", GL_UNSIGNED_BYTE, 1),
+    ] {
+        let aligned = |at: usize, then: Then, or: Then| if at.is_multiple_of(unit) { then } else { or };
+        for at in 1..=5 {
+            array(ty, 32, 0);
+            r.step(&format!("{name} at byte {at}"), aligned(at, Repeated, Always), || array(ty, 32, at));
+            r.step(&format!("{name} from byte {at} to 0"), aligned(at, Repeated, Built), || array(ty, 32, 0));
+        }
+        for stride in [29, 30, 31, 33, 36] {
+            array(ty, 32, 0);
+            r.step(&format!("{name} of stride {stride}"), aligned(stride, Built, Always), || array(ty, stride, 0));
+        }
+        array(ty, 4 * unit, 0);
+        r.step(&format!("{name} of stride 0, which is the same"), Repeated, || array(ty, 0, 0));
+        r.step(&format!("{name} of its own size as the stride"), Repeated, || array(ty, 4 * unit, 0));
+        /* an indexed draw's indices are not held to the array: its first
+         * element is, in either way */
+        let last = STORE - 4 * unit;
+        array(ty, 32, 0);
+        r.step(&format!("{name}, the last element of the store"), Repeated, || array(ty, 32, last));
+        for over in [1, unit, 4 * unit, 1 << 32, usize::MAX - last] {
+            array(ty, 32, 0);
+            r.step(&format!("{name}, {over} bytes over the store"), Always, || array(ty, 32, last + over));
+        }
+        arrays(0);
+    }
+    #[cfg(not(feature = "report-es2"))]
+    for (name, ty) in [
+        ("GL_INT_2_10_10_10_REV", GL_INT_2_10_10_10_REV),
+        ("GL_UNSIGNED_INT_2_10_10_10_REV", GL_UNSIGNED_INT_2_10_10_10_REV),
+        ("GL_INT", GL_INT),
+    ] {
+        for at in [0, 2, 4] {
+            arrays(0);
+            r.step(&format!("{name} at byte {at}"), Always, || array(ty, 32, at));
+        }
+        r.step(&format!("{name}, and floats again"), Built, || arrays(0));
+    }
+    for at in [1, 2, 3] {
+        arrays(0);
+        r.step(&format!("both arrays at byte {at}"), Always, || arrays(at));
+        arrays(0);
+        r.step(&format!("another buffer, its arrays at byte {at}"), Always, || {
+            buffer(GL_ARRAY_BUFFER, &numbers(-9.0));
+            arrays(at);
+        });
+        glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    }
+    arrays(0);
+    /* the store under the array, and under the indices, grown too small */
+    let own = buffer(GL_ARRAY_BUFFER, &numbers(4.0));
+    for (bytes, then) in [(64, Repeated), (48, Repeated), (47, Always), (16, Always), (0, Always)] {
+        glBufferData(GL_ARRAY_BUFFER, 1024, numbers(4.0).as_ptr().cast(), GL_STATIC_DRAW);
+        arrays(16);
+        r.step(&format!("a store of {bytes} bytes under the arrays"), then, || {
+            glBufferData(GL_ARRAY_BUFFER, bytes, numbers(5.0).as_ptr().cast(), GL_STATIC_DRAW);
+        });
+    }
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    glDeleteBuffers(1, &own);
+    arrays(0);
+    let own = buffer(GL_ELEMENT_ARRAY_BUFFER, &INDICES);
+    for (bytes, then) in [(12, Repeated), (11, Always), (0, Always)] {
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, 48, INDICES.as_ptr().cast(), GL_STATIC_DRAW);
+        r.step(&format!("a store of {bytes} bytes under the indices"), then, || {
+            glBufferData(GL_ELEMENT_ARRAY_BUFFER, bytes, INDICES.as_ptr().cast(), GL_STATIC_DRAW);
+        });
+    }
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, 48, INDICES.as_ptr().cast(), GL_STATIC_DRAW);
+    r.step("the indices' name gone", Always, || glDeleteBuffers(1, &own));
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo);
+
+    let place = |at: usize, n: usize| {
+        INDICES_AT[0].store(at, Relaxed);
+        INDICES_AT[1].store(n, Relaxed);
+    };
+    /* u16 indices are read where they lie at an odd address too, in either
+     * way (`INDEX_ADDR_ALIGN`) */
+    for (at, n, then) in [
+        (1, 6, Repeated),
+        (3, 3, Repeated),
+        (36, 6, Repeated),
+        (37, 6, Always),
+        (38, 6, Always),
+        (0, 24, Repeated),
+        (0, 25, Always),
+        (48, 3, Always),
+        (usize::MAX - 1, 3, Always),
+    ] {
+        place(0, 6);
+        let draw = indices_at::<GL_UNSIGNED_SHORT>;
+        r.step_from(&format!("{n} u16 indices at byte {at}"), then, draw, || place(at, n), draw);
+    }
+    #[cfg(not(feature = "report-es2"))]
+    {
+        let words = buffer(GL_ELEMENT_ARRAY_BUFFER, &INDICES.map(u32::from));
+        for (at, n, then) in [
+            (1, 6, Always),
+            (2, 6, Always),
+            (3, 6, Always),
+            (4, 6, Repeated),
+            (72, 6, Repeated),
+            (73, 6, Always),
+            (76, 6, Always),
+            (0, 24, Repeated),
+            (0, 25, Always),
+        ] {
+            place(0, 6);
+            let draw = indices_at::<GL_UNSIGNED_INT>;
+            r.step_from(&format!("{n} u32 indices at byte {at}"), then, draw, || place(at, n), draw);
+        }
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo);
+        glDeleteBuffers(1, &words);
+    }
+}
+
 /// One uniform between two draws, of every type, in either stage, whole and
 /// as one element of an array.
 unsafe fn uniform_steps(r: &mut Run, _: [u32; 4]) {
@@ -984,6 +1132,8 @@ unsafe fn es3_steps(r: &mut Run, [p, vbo, ibo, _]: [u32; 4]) {
     let first = vao(0);
     r.step("another vertex array object", Repeated, || _ = vao(32));
     glBindVertexArray(first);
+    r.step("another vertex array object, its arrays at byte 34", Always, || _ = vao(34));
+    r.step("and back", Built, || glBindVertexArray(first));
     r.step("a vertex array object's name again", Repeated, || {
         glDeleteVertexArrays(1, &first);
         assert_eq!(vao(16), first);
@@ -1266,6 +1416,7 @@ fn list(repeats: bool) -> String {
         glDisable(GL_CULL_FACE);
         gone_steps(&mut r, s);
         draw_steps(&mut r, s);
+        place_steps(&mut r, s);
         buffer_steps(&mut r, s);
         between_steps(&mut r, s);
         #[cfg(not(feature = "report-es2"))]

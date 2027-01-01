@@ -18,14 +18,34 @@
 //! - the framebuffer, by [`context::target_stamp`], which also covers its
 //!   completeness;
 //! - the primitive and the index type, the occlusion query that counts, and
-//!   the formats of the arrays;
+//!   how the arrays are fetched;
 //! - the program, whose link and deletion end the sameness
 //!   ([`forget`], from `invalidate_program_in`).
 //!
-//! What comes from a buffer object is read at every draw, with the checks
-//! and the stamps of `build_common` and `draw_elements`: where the store is
-//! (it may be another one since), its size, its mapping. A draw that this
-//! does not take, for whatever reason, an error included, is built as ever.
+//! What may be another value in the same draw, each condition under which
+//! the long way (`draw_elements`, `build_common`, the back end's `record_in`
+//! and `add_draw`) draws it otherwise or not at all, and who asks it here.
+//! What is asked of a place is one function for both ways.
+//!
+//! | value | condition | asked by |
+//! |---|---|---|
+//! | array: pointer, format, stride | fetched in place: format, width, alignment | [`attrib_in_place`] |
+//! | | read the same way as the last draw's | [`again`], of what that gives |
+//! | | enabled, in a buffer, the divisor | [`again`] |
+//! | array: offset, buffer, its store | the vertices lie in the store | [`InPlace::at`] |
+//! | | the store is there, and not mapped | [`again`], `draw_reads_a_mapped_buffer` |
+//! | | at most 4 GiB | the back end, of every array that moved |
+//! | indices: offset, buffer, its store | read in place: type, alignment | [`index_in_place`] |
+//! | | they lie in the store | [`indices_lie_in`] |
+//! | | the store is there, and not mapped | as an array's |
+//! | indices: count, values | more than none | [`draw`] |
+//! | | the smallest and the largest are known | [`in_place_index_bounds`] |
+//! | | the vertices between them have room | the back end, which answers no |
+//! | uniforms: values | none on this back end: no variant, no cull | |
+//! | vertices: values | none: the CPU does not read them | |
+//!
+//! A draw that this does not take, for whatever reason, an error included,
+//! is built as ever.
 //!
 //! The draw before is the back end's to know: one that recorded anything
 //! else since, or whose frame ended, answers no.
@@ -212,18 +232,11 @@ const IN_VAIN: u8 = 8;
 const INPUTS: usize = 8;
 
 /// An input of the kept draw, `GlesDraw::attribs`' of the same place: the
-/// attribute index it reads and the format of its array, which is fetched
-/// as it lies in its buffer.
+/// attribute index it reads, its components, and its array's divisor.
 #[derive(Clone, Copy)]
 struct Input {
     app: u8,
-    /// The bytes of an element the fetch reads.
-    elem: u8,
-    normalized: GLboolean,
-    integer: bool,
-    size: GLint,
-    type_: GLenum,
-    stride: GLsizei,
+    components: u8,
     divisor: GLuint,
 }
 
@@ -301,7 +314,8 @@ pub(super) fn draw(
     {
         return false;
     }
-    let drawn = again(c, d, &l.inputs[..usize::from(l.n)], count, indices).is_some_and(|moved| repeat(d, moved));
+    let moved = again(c, d, &l.inputs[..usize::from(l.n)], count, type_, indices);
+    let drawn = moved.is_some_and(|moved| repeat(d, moved));
     if drawn {
         (l.kept, l.in_vain) = (true, 0);
         l.repeated = l.repeated.wrapping_add(1);
@@ -313,40 +327,42 @@ pub(super) fn draw(
 /// now: whether an array is elsewhere than it was. None for a draw that is
 /// refused or needs a copy, which is the long way's to find and to do.
 #[inline(always)]
-fn again(c: &GlContext, d: &mut GlesDraw, inputs: &[Input], count: GLsizei, indices: *const c_void) -> Option<bool> {
+fn again(
+    c: &GlContext,
+    d: &mut GlesDraw,
+    inputs: &[Input],
+    count: GLsizei,
+    type_: GLenum,
+    indices: *const c_void,
+) -> Option<bool> {
     let kick = backend::kick_id();
     let mut moved = false;
     for (i, pa) in inputs.iter().zip(d.attribs.iter_mut()) {
         let a = c.attribs.get(usize::from(i.app))?;
-        let format = (a.enabled, a.size, a.type_, a.normalized, a.stride, a.divisor, a.integer)
-            == (true, i.size, i.type_, i.normalized, i.stride, i.divisor, i.integer);
-        if !format || a.buffer == 0 {
+        if !a.enabled || a.buffer == 0 || a.divisor != i.divisor {
             return None;
         }
-        let b = buffer_table::live(c.group, a.buffer)?;
+        let f = attrib_in_place(a, i.components)?;
+        if (f.components, f.format, f.normalized, f.stride) != (pa.components, pa.format, pa.normalized, pa.stride) {
+            return None;
+        }
+        let b = buffer_table::live(c.group, a.buffer).filter(|b| !b.mem.impl_.is_null())?;
+        let size = u64::try_from(b.size).ok()?;
         /* one element: an indexed draw's indices are not read
          * (`build_common`) */
-        let (offset, size) = (u32::try_from(a.offset).ok()?, u64::try_from(b.size).ok()?);
-        if b.mem.impl_.is_null() || u64::from(offset) + u64::from(i.elem) > size {
-            return None;
-        }
+        let offset = f.at(a.offset, 0, 1, size)?;
         b.last_use = stamp_over(b.last_use, kick);
         moved |= (pa.offset, pa.buffer_gpu, pa.buffer_bytes) != (offset, b.mem.gpu, size);
         (pa.offset, pa.buffer_gpu, pa.buffer_bytes) = (offset, b.mem.gpu, size);
     }
     let h = c.bound_element_buffer;
     let b = if h == 0 { None } else { buffer_table::live(c.group, h) }?;
-    let isz = u64::from(d.index_size);
     let off = indices as usize;
-    let end = (off as u64).checked_add(count as u64 * isz)?;
-    let gpu = b.mem.gpu.wrapping_add(off as u64);
-    if b.mem.impl_.is_null()
-        || end > u64::try_from(b.size).ok()?
-        || !gpu.is_multiple_of(INDEX_ADDR_ALIGN.max(if isz == 4 { 4 } else { 1 }))
-    {
+    let (size, gpu) = index_in_place(type_, b.mem.gpu, off)?;
+    if size != d.index_size || !indices_lie_in(b, off, (count as usize).checked_mul(usize::from(size))?) {
         return None;
     }
-    [d.index_min, d.index_max] = in_place_index_bounds(c.group, h, b, off, d.index_size, count, osal::ops()?)?;
+    [d.index_min, d.index_max] = in_place_index_bounds(c.group, h, b, off, size, count, osal::ops()?)?;
     b.last_use = stamp_over(b.last_use, kick);
     (d.index_count, d.index_buf_gpu) = (count as u32, gpu);
     Some(moved)
@@ -397,16 +413,7 @@ pub(super) fn keep(c: &GlContext, d: &GlesDraw, prim: GlesPrim, type_: GLenum) {
         if pa.vi_reg != sa.vi_reg || !pa.cpu.is_null() || pa.buffer_gpu == 0 || !a.enabled {
             return;
         }
-        *i = Input {
-            app,
-            elem: pa.components * attrib_type_size(a.type_) as u8,
-            normalized: a.normalized,
-            integer: a.integer,
-            size: a.size,
-            type_: a.type_,
-            stride: a.stride,
-            divisor: a.divisor,
-        };
+        *i = Input { app, components: sa.components, divisor: a.divisor };
         k += 1;
     }
     if k == n {
