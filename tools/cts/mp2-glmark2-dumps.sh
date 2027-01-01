@@ -26,8 +26,8 @@
 #            the sample's boards/stm32mp257f_dk_stm32mp257fxx_a35.conf), from this
 #            checkout as it is (build it from an origin/main commit): the glmark2
 #            sample with -DYAKOGL_WERROR=ON, -DCONFIG_GLMARK2_SIZE="800x600" (the
-#            conf's 1920x1080 is the HDMI mode; the dump is the 800x600 window of
-#            the other boards), -DCONFIG_GLMARK2_FRAME_DUMP=y and
+#            Kconfig default, given all the same: the dump is the 800x600 window
+#            of the other boards), -DCONFIG_GLMARK2_FRAME_DUMP=y and
 #            -DCONFIG_GLMARK2_ARGS="-b <scene>" (the DK has a window: no
 #            --off-screen). A directory that exists is refused, never reused.
 #            Environment as tools/cts/common-images.sh: ZEPHYR_WS, GLMARK2_SRC,

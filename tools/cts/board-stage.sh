@@ -69,8 +69,8 @@
 # .log); running it is `tools/board-stm32mp2.sh run`, a board step held by a
 # runner. `common` then builds driver/samples/zephyr/glmark2 for the same board
 # (boards/stm32mp257f_dk_*, needs GLMARK2_SRC) with -DYAKOGL_WERROR=ON and
-# -DCONFIG_GLMARK2_SIZE="800x600" (ROADMAP.md stage 2 measures at 800x600; the
-# board conf's own size is not used), the default scene list, no knob
+# -DCONFIG_GLMARK2_SIZE="800x600" (ROADMAP.md stage 2 measures at 800x600, which is
+# also the Kconfig default), the default scene list, no knob
 # (docs/notes/stm32mp257f-dk-glmark2.md section 2), with the same marker check,
 # to build/common/stm32mp257f-dk-glmark2-<sha8>/zephyr/zephyr.bin (log: the same
 # name with .log). Both images of `common` must lie inside the runner's load
