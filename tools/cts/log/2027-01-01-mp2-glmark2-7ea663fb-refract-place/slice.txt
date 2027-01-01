@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-mp2-glmark2-7ea663fb-refract-place: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=glmark2
+commit=7ea663fb0377cb9c3474428ead22c1bef4e25f27
+date=2027-01-01
+result=cases
+value=ms
+variant=kick-log
+scope=refract five times in one scene list, its buffers and programs moved by the scenes between, on the STM32MP257F-DK (HDMI connected, 800x600 window), one image, three boots run as a counted default from the board's own microSD; per-kick log (signal set SH0, 256 kicks a scene) and frame series on; README.md has the build, the verdict lines and the readings
