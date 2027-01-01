@@ -19,7 +19,8 @@
 //!
 //! - [`struct_reads`]: the select's elements are whole reads of one leaf
 //!   row (or one element of a member array's row, `s[0].b[1].b[1]` of
-//!   the row `s[0].b[1].b`) of each element of the arrays of the chain
+//!   the row `s[0].b[1].b`; of a matrix's row one column, the chain's last
+//!   index) of each element of the arrays of the chain
 //!   that are read at a run-time index (the rows' chains alike but at
 //!   those places, `[j]` for element `j`, each array as long as its
 //!   select). A chain of several run-time indices (`s[0].b[j].b[i]`,
@@ -84,12 +85,13 @@ const MAX_LEVELS: usize = 4;
 const MAX_LEAVES: usize = 64;
 
 /// A read of a structure uniform array's leaf at run-time indices: the
-/// row of leaf 0 and its element (a member array's row), the leaf's
-/// lanes, and per level the index made, the array's length, the place of
+/// row of leaf 0, its element (a member array's row) and its column (a
+/// matrix's), the leaf's lanes, and per level the index made, the array's length, the place of
 /// the index among the chain's links and how many compares read it.
 pub(super) struct StructReads {
     u: usize,
     elem: Option<u16>,
+    col: Option<u8>,
     rows: u8,
     levels: usize,
     index: [Src; MAX_LEVELS],
@@ -215,18 +217,28 @@ fn gather(m: &Module<'_>, at: ValueId, level: usize, first: bool, r: &mut Struct
     Some(())
 }
 
+/// A leaf's read ([`leaf_links`]): the row, its element and its column,
+/// the number of links, and the lanes read.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Leaf {
+    u: usize,
+    elem: Option<u16>,
+    col: Option<u8>,
+    n: usize,
+    rows: u8,
+}
+
 /// The links of leaf read `e` (a `LoadUniform` of a structure uniform's
-/// row, whole), with its element as a last link when the row is a member
-/// array's: the row, its root's length in the name, the links, and the
-/// leaf's lanes.
-fn leaf_links<'a>(m: &Module<'a>, e: Src, out: &mut [Link<'a>; MAX_LINKS]) -> Option<(usize, Option<u16>, usize, u8)> {
+/// row, whole, or of one column of a matrix's), with its element as a
+/// further link when the row is a member array's, then the column as the
+/// last one when it is a matrix's.
+fn leaf_links<'a>(m: &Module<'a>, e: Src, out: &mut [Link<'a>; MAX_LINKS]) -> Option<Leaf> {
     let Some(&Op::LoadUniform { dword_off, comps }) = m.def(e.val) else { return None };
     let (u, at) = uniform_at(m, dword_off)?;
     let d = m.uniforms[u];
     let (_, rows, cols, _) = uniform_type(d.gl_type)?;
     let root = struct_root(d.name)?;
-    if cols > 1
-        || d.dword_off == SHC_UNIFORM_NO_BLOCK
+    if d.dword_off == SHC_UNIFORM_NO_BLOCK
         || root.starts_with("gl_")
         || (d.array_len <= 1 && at.elem != 0)
         || at.lane != 0
@@ -238,19 +250,18 @@ fn leaf_links<'a>(m: &Module<'a>, e: Src, out: &mut [Link<'a>; MAX_LINKS]) -> Op
     }
     let mut n = links(&d.name[root.len()..], out)?;
     let elem = (d.array_len > 1).then_some(at.elem);
-    if let Some(k) = elem {
-        if n == MAX_LINKS {
-            return None;
-        }
-        out[n] = Link::Elem(u32::from(k));
+    let col = (cols > 1).then_some(at.col);
+    for k in [elem.map(u32::from), col.map(u32::from)].into_iter().flatten() {
+        *out.get_mut(n)? = Link::Elem(k);
         n += 1;
     }
-    Some((u, elem, n, rows))
+    Some(Leaf { u, elem, col, n, rows })
 }
 
 /// The length of the array at link `at` of the chains of structure `root`
 /// that are `l0` up to there: as long as the rows' largest index there
-/// (struct_uniforms.rs `member_type`), or a member array row's length.
+/// (struct_uniforms.rs `member_type`), a member array row's length, or a
+/// matrix's columns.
 fn array_len(m: &Module<'_>, root: &str, l0: &[Link<'_>; MAX_LINKS], at: usize) -> Option<usize> {
     let mut len = 0usize;
     for x in m.uniforms.iter() {
@@ -265,9 +276,15 @@ fn array_len(m: &Module<'_>, root: &str, l0: &[Link<'_>; MAX_LINKS], at: usize) 
         if n > at {
             let Link::Elem(k) = l[at] else { return None };
             len = len.max(k as usize + 1);
-        } else if n == at {
-            /* the element of a member array's row */
-            len = len.max(usize::from(x.array_len));
+        } else {
+            /* the element of a member array's row, the column of a matrix */
+            let (_, _, cols, _) = uniform_type(x.gl_type)?;
+            let array = usize::from(x.array_len > 1);
+            len = len.max(match at - n {
+                k if k < array => usize::from(x.array_len),
+                k if k == array => usize::from(cols),
+                _ => 0,
+            });
         }
     }
     Some(len)
@@ -279,6 +296,7 @@ pub(super) fn struct_reads<'a>(m: &Module<'a>, root: ValueId) -> Option<StructRe
     let mut r = StructReads {
         u: 0,
         elem: None,
+        col: None,
         rows: 0,
         levels: 0,
         index: [Src::id(root); MAX_LEVELS],
@@ -302,26 +320,27 @@ pub(super) fn struct_reads<'a>(m: &Module<'a>, root: ValueId) -> Option<StructRe
         return None;
     }
     let mut l0 = [Link::Elem(0); MAX_LINKS];
-    let (u0, elem0, n0, rows0) = leaf_links(m, r.leaves[0], &mut l0)?;
+    let leaf0 = leaf_links(m, r.leaves[0], &mut l0)?;
+    let (u0, n0) = (leaf0.u, leaf0.n);
+    (r.u, r.elem, r.col, r.rows) = (u0, leaf0.elem, leaf0.col, leaf0.rows);
     let root0 = struct_root(m.uniforms[u0].name)?;
     let gl0 = m.uniforms[u0].gl_type;
     /* an array of one element: the front end's select is between two reads
      * of it (lower.rs `uniform_leaf`), the index's link the one of length 1 */
     if (r.levels, r.n) == (1, 2) {
         let mut l = [Link::Elem(0); MAX_LINKS];
-        if leaf_links(m, r.leaves[1], &mut l)? == (u0, elem0, n0, rows0) {
+        if leaf_links(m, r.leaves[1], &mut l)? == leaf0 {
             let one = |i: &usize| matches!(l0[*i], Link::Elem(0)) && array_len(m, root0, &l0, *i) == Some(1);
             let mut at = (0..n0).filter(one);
             let (Some(i), None) = (at.next(), at.next()) else { return None };
             r.place[0] = i;
-            (r.u, r.elem, r.rows) = (u0, elem0, rows0);
             return Some(r);
         }
     }
     let leaf = |k: usize, l: &mut [Link<'a>; MAX_LINKS]| -> Option<()> {
-        let (u, _, n, rows) = leaf_links(m, r.leaves[k], l)?;
-        let d = m.uniforms[u];
-        (struct_root(d.name) == Some(root0) && n == n0 && rows == rows0 && d.gl_type == gl0).then_some(())
+        let x = leaf_links(m, r.leaves[k], l)?;
+        let d = m.uniforms[x.u];
+        (struct_root(d.name) == Some(root0) && x.n == n0 && x.rows == leaf0.rows && d.gl_type == gl0).then_some(())
     };
     /* each level's place: where its element 1 (0 of the others) differs */
     for d in 0..r.levels {
@@ -350,8 +369,22 @@ pub(super) fn struct_reads<'a>(m: &Module<'a>, root: ValueId) -> Option<StructRe
             }
         }
     }
-    (r.u, r.elem, r.rows) = (u0, elem0, rows0);
     Some(r)
+}
+
+/// The matrix's row and the column of the read whose select's last `Bcsel`
+/// is `v`, when that is one column of a structure uniform's matrix and the
+/// run-time indices are before it in the chain (`s[i].m[1]`, `s.m[i][1]`): a
+/// column of the product of a matrix at a run-time index (matrix.rs
+/// `column_of`).
+pub(super) fn matrix_column(m: &Module<'_>, v: ValueId) -> Option<(usize, u8)> {
+    if m.origin_of(v) != Some(Origin::Index) || !matches!(m.def(v), Some(Op::Alu(AluOp::Bcsel, _))) {
+        return None;
+    }
+    let r = struct_reads(m, v)?;
+    let mut l = [Link::Elem(0); MAX_LINKS];
+    let n = leaf_links(m, r.leaves[0], &mut l)?.n;
+    r.col.filter(|_| !r.place[..r.levels].contains(&(n - 1))).map(|j| (r.u, j))
 }
 
 /// The reads of [`StructReads`] `r` of the select whose last `Bcsel` is
@@ -525,11 +558,8 @@ impl Tx<'_, '_, '_, '_> {
         let base = struct_root(name).ok_or(shape("a structure uniform's row name"))?;
         let mut l = [Link::Elem(0); MAX_LINKS];
         let mut n = links(&name[base.len()..], &mut l).ok_or(shape("a structure uniform's row name"))?;
-        if let Some(k) = r.elem {
-            if n == MAX_LINKS {
-                return Err(shape("a structure uniform's row name"));
-            }
-            l[n] = Link::Elem(u32::from(k));
+        for k in [r.elem.map(u32::from), r.col.map(u32::from)].into_iter().flatten() {
+            *l.get_mut(n).ok_or(shape("a structure uniform's row name"))? = Link::Elem(k);
             n += 1;
         }
         let mut idx = [DefId::NONE; MAX_LINKS];
@@ -663,7 +693,7 @@ fn member_reads(
             _ => return None,
         };
         let mut l = [Link::Elem(0); MAX_LINKS];
-        let (u, elem, n, _) = leaf_links(m, leaf, &mut l)?;
+        let Leaf { u, elem, n, .. } = leaf_links(m, leaf, &mut l)?;
         let root = struct_root(m.uniforms[u].name)?;
         /* the member: the last link, field `k` of the local's type */
         let Link::Field(f) = l[n.checked_sub(1)?] else { return None };

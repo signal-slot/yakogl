@@ -21,10 +21,23 @@ pub(in super::super) fn column_of(m: &Module<'_>, v: ValueId) -> Option<(usize, 
     if let Some(c) = super::aggregates::uniform_column_of(m, v) {
         return c.col.filter(|_| c.base == BaseType::Float).map(|j| (c.u, AT_INDEX, j));
     }
+    if let Some((u, j)) = super::aggregate_uniform::matrix_column(m, v) {
+        return Some((u, AT_INDEX, j));
+    }
     let Some(&Op::LoadUniform { dword_off, comps }) = m.def(v) else { return None };
     let (u, at) = uniform_at(m, dword_off)?;
     let (_, rows, cols) = float_type(m.uniforms[u].gl_type)?;
     (cols > 1 && at.lane == 0 && comps == rows).then_some((u, at.elem, at.col))
+}
+
+/// Whether `cols` are the columns, in order, of one matrix that is a member of
+/// a structure uniform: no variable of its own, and 32-bit whatever its
+/// precision.
+pub(super) fn member_columns(m: &Module<'_>, cols: &[ValueId]) -> bool {
+    let Some((u, elem, _)) = cols.first().and_then(|&c| column_of(m, c)) else { return false };
+    super::struct_uniforms::struct_root(m.uniforms[u].name).is_some()
+        && float_type(m.uniforms[u].gl_type).is_some_and(|x| usize::from(x.2) == cols.len())
+        && cols.iter().enumerate().all(|(j, &c)| column_of(m, c) == Some((u, elem, j as u8)))
 }
 
 /// The matrix a product's column reads: a uniform (element `elem` of an

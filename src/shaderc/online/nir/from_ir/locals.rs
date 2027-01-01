@@ -1205,6 +1205,15 @@ pub(super) fn copy_outs(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) -> Re
     Ok(())
 }
 
+/// The 32-bit matrix a lowered `v * m` converts first ([`Tx::dot_matrix`]): a
+/// variable or a part of one, or a structure uniform's member, read through
+/// its chain.
+#[derive(Clone, Copy)]
+pub(super) enum DotMatrix {
+    Place(Place),
+    Member,
+}
+
 impl<'a> Tx<'_, '_, '_, 'a> {
     /// `v[k]` of the read `v` (an [`Origin::Element`] read, made as `x`):
     /// GLSL's `vector_extract` of the vector and the index, an
@@ -1397,12 +1406,16 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         Ok(Some(Val { def, swz: [0, 1, 2, 3] }))
     }
 
-    /// The 32-bit matrix variable whose columns, in order, are `cols`, the
-    /// column operands of the dot products of a lowered `v * m`: the
-    /// operand lower_precision makes `f2fmp(m)`, which lower_mat_op_to_vec
-    /// flattens ahead of the product (alu.rs [`Chain::DotColumn`]). `None`
-    /// for a uniform, a 16-bit variable or any other operand.
-    pub(super) fn dot_matrix(&mut self, cols: &[ValueId]) -> Result<Option<Place>, PassError> {
+    /// The 32-bit matrix whose columns, in order, are `cols`, the column
+    /// operands of the dot products of a lowered `v * m`: the operand
+    /// lower_precision makes `f2fmp(m)`, which lower_mat_op_to_vec flattens
+    /// ahead of the product (alu.rs [`Chain::DotColumn`]). `None` for a
+    /// uniform that is no structure's member, a 16-bit variable or any other
+    /// operand.
+    pub(super) fn dot_matrix(&mut self, cols: &[ValueId]) -> Result<Option<DotMatrix>, PassError> {
+        if super::matrix::member_columns(self.m, cols) {
+            return Ok(Some(DotMatrix::Member));
+        }
         let mut x0 = None;
         for (j, &c) in cols.iter().enumerate() {
             let Some((x, col, n)) = column_load(self.m, c) else { return Ok(None) };
@@ -1415,15 +1428,18 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             x0 = Some(x);
         }
         let Some(x) = x0 else { return Ok(None) };
-        let var = self.matrix_place(x)?;
-        Ok((self.place_bits(var) == 32).then_some(var))
+        let at = self.matrix_place(x)?;
+        Ok((self.place_bits(at) == 32).then_some(DotMatrix::Place(at)))
     }
 
     /// The columns `cols` of the lowered `v * m` whose matrix is the
-    /// 32-bit `var` ([`Tx::dot_matrix`]): `flattening_tmp = f2fmp(m)`
+    /// 32-bit `x` ([`Tx::dot_matrix`]): `flattening_tmp = f2fmp(m)`
     /// column by column, its columns the dot products' operands.
-    pub(super) fn dot_flatten(&mut self, var: Place, cols: &[ValueId]) -> Result<(), PassError> {
-        let t = self.convert_matrix(var, 16)?;
+    pub(super) fn dot_flatten(&mut self, x: DotMatrix, cols: &[ValueId]) -> Result<(), PassError> {
+        let t = match x {
+            DotMatrix::Place(at) => self.convert_matrix(at, 16)?,
+            DotMatrix::Member => self.convert_element(cols, width(self.m, cols[0]), 16)?,
+        };
         for (j, &c) in cols.iter().enumerate() {
             let at = self.mark(self.b.cursor);
             let def = self.column(t, j as u8)?;

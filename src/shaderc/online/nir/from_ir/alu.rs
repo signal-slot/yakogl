@@ -207,6 +207,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 }
                 /* a read at a run-time index (aggregates.rs) */
                 if m.origin_of(v) == Some(Origin::Index) {
+                    /* a column of a lowered `v * m`'s matrix, as below */
+                    if self.chain[i] == Chain::DotColumn {
+                        return Ok(());
+                    }
                     self.vals[i] = self.index_read(v)?;
                     return Ok(());
                 }
