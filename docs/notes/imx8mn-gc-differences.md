@@ -89,7 +89,14 @@ The X2's whole-tree slice `T:tools/cts/log/2026-12-17-x2-gles2-2bdda075/` (all c
 
 ### 4.2 `streams`
 
-The row gives 16 [M:17981], the value the GL core reports as `MAX_VERTEX_ATTRIBS`. The 8M Nano's reference manual says "8 Vertex DMA streams" and "up to 16 programmable elements per vertex" [sources section 4.1, RM:3341]. The profile keeps the database's value, as for the i.MX8MP. The GPU's own feature words for it were not read [board], so this stays **to be read on the board**. The 0x6202 row `gc7000UL_6200` has 8 [M:15299], but no board has read that revision, so it is not a profile (`lookup` returns `None` for it).
+The board's GPU reports **8** vertex streams, not the row's 16. The image printed `I: gc_specs: 048=0xa2210960 09c=0x00008149 streams=8` (`T:tools/cts/log/2027-01-01-imx8mn-gltest-884a8bc7/console.txt`). The stream field of the word at 0x048 (CHIP_SPECS, bits 3:0) reads 0. Being 4 bits wide, it could not hold 16. The 8 is bits 16:12 of the word at 0x09c (CHIP_SPECS_4), which `hw::spec_stream_count` takes when it is not 0 (`T:driver/rust/src/gpu/vivante/hw.rs`).
+
+The tree has two stream values for this part:
+
+- **16**: `streams` of the back-end profile `GC7000UL_IMX8MN` (`T:src/core/gpu/vivante/profile.rs`), the hwdb row's `Streams` [M:17981]. The GL core reports it as `MAX_VERTEX_ATTRIBS`, and it bounds the streams the back end programs (`GC_MAX_VERTEX_ELEMENTS`). It does **not** match the stream count the board printed.
+- **8**: `streams` of the driver's database row `hw::DB_IMX8MN` (`T:driver/rust/src/gpu/vivante/hw.rs`), inherited from `DB_IMX8MP`. It is the `stream_count` the driver's identify returns, and it matches the board. The driver's test of the i.MX8MP identity calls the database's 8, the value this row inherits, a documented difference from the 16 of the former C table (`T:driver/rust/src/gpu/vivante/tests.rs`).
+
+The 8M Nano's reference manual says "8 Vertex DMA streams" and "up to 16 programmable elements per vertex" [sources section 4.1, RM:3341]: its stream count agrees with the board's 8, and its 16 counts elements, not streams. The 0x6202 row `gc7000UL_6200` also has 8 [M:15299], but no board has read that revision, so it is not a profile (`lookup` returns `None` for it).
 
 ### 4.3 Revision in comments
 
@@ -132,6 +139,20 @@ From a cold PLL (general control 0) `soc::imx8mn::gpu_power::gpu_pll_on` (`T:dri
 
 `gpu_core` and `gpu_shader` are written **0x11000001**: enable bit 28, mux 001 = `gpu_pll_out` [N6:clk-imx8mn.c:48-53], post divider /2 (`T:driver/rust/src/soc/imx8mp/ccm.rs` `encode`; the fields of `drivers/clk/imx/clk-composite-8m.c:18-26`): 1200 / 2 = **600 MHz**, the RM's and data sheet's maximum [RM:305; DS:3]. `gpu_axi` (0x11000000, `sys_pll1_800m` /1, 800 MHz) and `gpu_ahb` (0x11000001, `sys_pll1_800m` /2, 400 MHz) are unchanged and the BSP's [N6:clk-imx8mn.c:80-86; N6:imx8mn.dtsi:1351-1363]. The PLL is set before the roots move to it. `T:driver/rust/src/soc/imx8mn/gpu_power_tests.rs` pins these words and the PLL's; `T:driver/rust/src/gpu/vivante/tests_imx8mn_power.rs` pins them as the first writes of the whole power-up.
 
-### 6.4 What is not checked yet
+### 6.4 What the board read, and what is not checked yet
 
-The host tests cannot show that the PLL locks at these dividers on the board, how long it takes, that the root muxes switch to `gpu_pll_out` cleanly, or that the GPU runs stably at 600 MHz. A board session reads, after power-up: 0x30360064 (bit 31 set, bits 28 and 4 clear, bit 11 set), 0x30360068 (0x0012C031), 0x30388180 and 0x30388200 (0x11000001); the console's "GPU PLL: 1200000000 Hz (programmed)" or "(already running)" line says which path the image took. No measured clock (`CCM_CLKO` or a timed GPU load) exists yet.
+The image read the registers back after power-up on the board and printed (`T:tools/cts/log/2027-01-01-imx8mn-gltest-884a8bc7/console.txt`):
+
+```
+gc_power: GPU PLL: 1200000000 Hz (programmed)
+gc_power: clk 30360064=0xa0000a00 30360068=0x0012c031 30388180=0x11000001 30388200=0x11000001
+```
+
+| Register | Read | Expected | Difference |
+|---|---|---|---|
+| 0x30360064 (general control) | 0xa0000a00 | bit 31 set, bits 28 and 4 clear, bit 11 set | none; bits 29 (LOCK_SEL) and 9 (RST released) are set too, as in the last word of 6.2 |
+| 0x30360068 (`DIV_CTL0`) | 0x0012c031 | 0x0012C031 | none |
+| 0x30388180 (`gpu_core`) | 0x11000001 | 0x11000001 | none |
+| 0x30388200 (`gpu_shader`) | 0x11000001 | 0x11000001 | none |
+
+So the PLL locked at these dividers, on the "(programmed)" path, and both root muxes read as `gpu_pll_out` /2. The host tests cannot show how long the lock takes, that the muxes switch cleanly or that the GPU runs stably at 600 MHz, and these lines do not settle those. No measured clock (`CCM_CLKO` or a timed GPU load) exists yet.
