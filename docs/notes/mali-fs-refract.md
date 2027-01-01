@@ -386,8 +386,9 @@ reaches (its pairs16 route) after `pair_chain`. The rest is:
   colour, whose base is the `.clamp_0_inf` of a dot product of three
   terms. The nodes under that `pow` (the specular term) take the forms of
   a coordinate's operations. A `max` or a `pow` anywhere else stays
-  `MaliError::Arithmetic`; another operand stays `TexCount` (the test's
-  `forms_without_a_reference_stay_refused`).
+  `MaliError::Arithmetic`; another operand stays `TexCount`. The shader NIR
+  path, the default build, compiles such forms to Mesa's words
+  (gm2_refrtex_6 and _7, gm2_refrarith_1..3).
 - **`pow` of an fp16 lane** is the fp32 expansion between a widening and a
   narrowing (`transc_rows`, as the pair graph's): `F16_TO_F32 r0, r0^.h0`,
   `FREXPE.f32.log` .. `FEXP.f32`, `FADD.f32 r0.h0, r0^, 0x0.neg`
