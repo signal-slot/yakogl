@@ -106,6 +106,50 @@
 //! * the swizzle stays the R32F binding's, so a program reads the same four
 //!   components from either ((d, d, d, 1) in ES 2.0, (d, 0, 0, 1) in 3.0).
 //!
+//! # A rendered colour target's home image
+//!
+//! A texture that is rendered into and then sampled was tiled by the CPU
+//! once a frame: the job stored raster rows into the GL core's storage and
+//! the next sample copied them (glmark2 terrain and refract: about 7 MB a
+//! frame, issue #34069). So the copy becomes the target's **home image**:
+//!
+//! 1. the first sample (or `glGenerateMipmap`) after a render makes the copy
+//!    as before;
+//! 2. the next render into that storage is given the copy's level 0 in
+//!    place of the raster rows ([`Textures::render_home`]: its address, its
+//!    tiling as the memory format, and the padded height in UIF blocks; the
+//!    table asks at every draw, so the open frame's comparison sees the
+//!    switch);
+//! 3. from then on the jobs load and store that image, a draw samples it
+//!    whatever its stamps say ([`Textures::bind`]), and the storage's level
+//!    0 is stale;
+//! 4. `glGenerateMipmap` runs the chain's TFU jobs inside the image;
+//! 5. a CPU reader ([`Textures::cpu_back`], the GL core's `storage_back`)
+//!    gets level 0 written back once, and the storage is rendered raster
+//!    from then on (`raster`, the 4.2 table's `raster_wanted`).
+//!
+//! Eligible is a copy of what the 4.2 table's `rt_texture` accepts: a
+//! stamped 2D RGBA8 texture of one layer, not B,G,R,A, at the GL core's
+//! pitch, rendered into before it was copied; and a render whose frame
+//! covers the whole attachment, as RGBA8 (not sRGB, not a window's XRGB).
+//! The Pi 5 stored and loaded every layout `texture71::layout` gives with
+//! our own job, but a frame smaller than its attachment wrote past the
+//! frame to the end of the UIF block
+//! (tools/cts/log/2027-01-01-pi5-probe-884a8bc7-tiled/), so such a render
+//! stays raster and writes a home image back first.
+//!
+//! A copy is promoted only while it still holds what the storage holds:
+//! a render into the raster rows, or the GL core telling that the CPU
+//! reads or writes the storage ([`Textures::cpu_touch`]), marks the copies
+//! of the storage `touched`, and a touched copy is never promoted. A home
+//! image is never marked dead by the eviction or by a newer copy (nothing
+//! there can wait for the GPU, and the storage is stale): the table writes
+//! it back after a flush and a wait, when a render overlaps the storage
+//! under another address or size, when a draw samples more levels than it
+//! has, or when [`HOME_IMAGES`] are live and one more is wanted (the least
+//! recently used goes). New storage for the texture ([`Textures::released`])
+//! drops it with no write-back.
+//!
 //! # No allocator
 //!
 //! The module uses no `alloc` (the product library is `no_std`, src/lib.rs):
@@ -132,6 +176,8 @@ pub const MAX_COPIES: usize = 64;
 /// those one queue of [`table71::QUEUE_CAP`] draws leaves dead until
 /// [`Textures::free_dead`] runs at the start of the next queue.
 pub const SLOTS: usize = MAX_COPIES + table71::QUEUE_CAP;
+/// Home images kept at once (the 4.2 table's `RT_IMAGES`).
+pub const HOME_IMAGES: usize = 16;
 /// How long one TFU job may take (the OSAL's own bound is 4 s).
 pub const TFU_TIMEOUT_US: u32 = 1_000_000;
 
@@ -313,6 +359,50 @@ struct Copy71 {
     chain: bool,
     /// Replaced or evicted; freed by [`Textures::free_dead`].
     dead: bool,
+    /// A copy of a texture a render may be given as its image (module docs,
+    /// "A rendered colour target's home image").
+    eligible: bool,
+    /// The storage was rendered into as raster rows, or the CPU was told it
+    /// is current, since the copy was made: never promoted.
+    touched: bool,
+    /// The jobs render into this image; the storage's level 0 is stale.
+    home: bool,
+}
+
+/// Where a render target's pixels live when the jobs store them tiled: the
+/// fields of `fill71::ColorBuffer`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HomeImage {
+    pub address: u32,
+    /// `V3D_MEMORY_FORMAT_*`, the slice's tiling.
+    pub memory_format: u32,
+    /// UIF: the padded height in UIF blocks; else 0.
+    pub height_in_ub: u32,
+}
+
+/// A colour attachment of a draw, as [`Textures::render_home`] takes it.
+#[derive(Clone, Copy, Debug)]
+pub struct RenderTarget {
+    /// The attachment's address and the bytes of its rows.
+    pub gpu: u64,
+    pub bytes: u64,
+    pub width: u32,
+    pub height: u32,
+    /// The raster stride in bytes.
+    pub stride: u32,
+    /// The frame covers the whole attachment, which is plain RGBA8.
+    pub whole: bool,
+}
+
+/// [`Textures::render_home`]'s answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Home {
+    /// The raster rows.
+    Raster,
+    Image(HomeImage),
+    /// A copy could be promoted once a home image has gone
+    /// ([`Textures::evict_home`], after a flush and a wait).
+    Full,
 }
 
 /// One sampled unit, bound: the copy it samples and the two records' values.
@@ -343,6 +433,8 @@ pub struct CopyInfo {
     pub base_gpu: u64,
     pub chain: bool,
     pub dead: bool,
+    /// The jobs render into it (module docs).
+    pub home: bool,
 }
 
 /// The copies in [`SLOTS`] fixed slots, in the order they were made: the
@@ -427,6 +519,14 @@ pub struct Textures {
     /// TFU jobs run and failed since init.
     pub tfu_jobs: u32,
     pub tfu_failed: u32,
+    /// The storages a CPU reader had written back: rendered raster from
+    /// then on (0: a free slot; the oldest gives its place).
+    raster: [u64; HOME_IMAGES],
+    raster_next: usize,
+    /// Home images live, and made and written back since init.
+    homes: usize,
+    pub homes_made: u32,
+    pub home_backs: u32,
 }
 
 /// The 1x1 black (0, 0, 0, 1) RGBA8 texels of the stand-in, six faces, in
@@ -462,6 +562,23 @@ fn levels_of(b: &GlesTextureBind) -> u32 {
     } else {
         (u32::from(b.base_level) + 1).min(stored)
     }
+}
+
+/// Is binding `b` a texture whose copy a render may be given as its image
+/// (module docs, "A rendered colour target's home image")? The 4.2 table's
+/// `rt_texture` and `rt_eligible` (src/v3d/backend.rs): a stamped 2D RGBA8
+/// texture of one layer, not an EGLImage's (`bgra`, or no stamp), at the GL
+/// core's pitch, that a job rendered into. `cpp` is its layout's.
+fn rt_texture(b: &GlesTextureBind, cpp: u32) -> bool {
+    b.content_gen != 0
+        && b.target_kick != 0
+        && b.type_ == crate::backend::GLES_TEXTYPE_2D
+        && gl_layers(b) == 1
+        && b.format == crate::backend::GLES_TEXFMT_RGBA8
+        && b.bgra == 0
+        && b.width != 0
+        && b.height != 0
+        && b.stride_texels == gl_level_layered(b.width, b.height, 1, cpp, 0).1
 }
 
 /// Is `b` sampled from rendered depth the table keeps, and not from its
@@ -584,7 +701,17 @@ unsafe fn move_level(key: &Key, layout: &Layout, image: *mut u8, cpu: *mut u8, l
 }
 
 impl Textures {
-    pub const NEW: Textures = Textures { copies: Copies::NEW, clock: 0, tfu_jobs: 0, tfu_failed: 0 };
+    pub const NEW: Textures = Textures {
+        copies: Copies::NEW,
+        clock: 0,
+        tfu_jobs: 0,
+        tfu_failed: 0,
+        raster: [0; HOME_IMAGES],
+        raster_next: 0,
+        homes: 0,
+        homes_made: 0,
+        home_backs: 0,
+    };
 
     /// Every copy, live and dead, in the order they were made.
     pub fn info<C: FromIterator<CopyInfo>>(&self) -> C {
@@ -594,6 +721,7 @@ impl Textures {
             base_gpu: c.key.base_gpu,
             chain: c.chain,
             dead: c.dead,
+            home: c.home,
         }))
     }
 
@@ -616,6 +744,7 @@ impl Textures {
             osal::gpu_free(&mut c.mem);
         }
         self.copies.clear();
+        self.homes = 0;
     }
 
     /// Write a chain copy's levels 1.. back into the GL core's storage and
@@ -648,7 +777,7 @@ impl Textures {
                 self.copies
                     .iter()
                     .enumerate()
-                    .filter(|(i, c)| !c.dead && c.chain == chain && !pinned.contains(i))
+                    .filter(|(i, c)| !c.dead && !c.home && c.chain == chain && !pinned.contains(i))
                     .min_by_key(|(_, c)| c.last_use)
                     .map(|(i, _)| i)
             };
@@ -660,7 +789,14 @@ impl Textures {
     }
 
     /// The live copy of `key`, or a new one tiled from `cpu`.
-    fn copy(&mut self, key: Key, layout: &Layout, cpu: *mut u8, pinned: &[usize]) -> Result<usize, Refusal> {
+    fn copy(
+        &mut self,
+        key: Key,
+        layout: &Layout,
+        cpu: *mut u8,
+        pinned: &[usize],
+        eligible: bool,
+    ) -> Result<usize, Refusal> {
         self.clock = self.clock.wrapping_add(1);
         if key.content_gen != 0 || key.stand_in {
             if let Some(i) = self.copies.iter().position(|c| !c.dead && c.key == key) {
@@ -688,7 +824,7 @@ impl Textures {
         let layers = if key.type_ == GLES_TEXTYPE_CUBE { 6 } else { 1 };
         /* a GPU chain of the same storage: its levels 1.. are GL's, not the
          * storage's (module docs) */
-        let chain_from = self.copies.iter().position(|c| !c.dead && c.chain && c.key.same_storage(&key));
+        let chain_from = self.copies.iter().position(|c| !c.dead && !c.home && c.chain && c.key.same_storage(&key));
         for layer in 0..layers {
             for level in 0..key.levels {
                 if level > 0 && chain_from.is_some() {
@@ -721,14 +857,26 @@ impl Textures {
             /* the older copies of this storage hold texels its stamps have
              * moved past: no key names them again, so they are dead now, not
              * when the LRU reaches them (module docs, "Superseded copies") */
-            for c in self.copies.iter_mut().filter(|c| !c.dead && !c.chain && c.key.same_storage(&key)) {
+            for c in self.copies.iter_mut().filter(|c| !c.dead && !c.home && !c.chain && c.key.same_storage(&key)) {
                 c.dead = true;
             }
         }
         // SAFETY: the copy's own bytes, written above.
         unsafe { osal::cache_flush(mem.cpu, layout.size as usize) };
         let src = if key.stand_in { core::ptr::null_mut() } else { cpu };
-        let c = Copy71 { key, mem, gpu, layout: layout.clone(), src, last_use: self.clock, chain, dead: false };
+        let c = Copy71 {
+            key,
+            mem,
+            gpu,
+            layout: layout.clone(),
+            src,
+            last_use: self.clock,
+            chain,
+            dead: false,
+            eligible: eligible && !key.stand_in && key.content_gen != 0,
+            touched: false,
+            home: false,
+        };
         let i = self.copies.len();
         self.copies.push(c);
         if key.content_gen == 0 && !key.stand_in {
@@ -768,6 +916,19 @@ impl Textures {
         } else {
             gl_texture(b)
         };
+        if !stand_in {
+            /* a home image holds at least the levels the draw reads: the
+             * record describes the image (its layout and level 0's offset
+             * follow its level count), and the view stops at the last level
+             * the binding asked for. The GL core's clamps (its
+             * GL_TEXTURE_MAX_LEVEL, the levels written: `sampling_fields`)
+             * reach this table only as that count, so a record of the
+             * image's count alone would let the sampler read past them */
+            if let Some(levels) = self.home_of(b).map(|i| self.copies[i].key.levels).filter(|&l| l >= t.levels) {
+                t.max_level = t.levels - 1;
+                t.levels = levels;
+            }
+        }
         /* the layout, and every refusal, before anything is copied */
         let probe = texglue71::glue(&t, &smp, ver, iprev).map_err(glue_refusal)?;
         if let Some(p1) = p1 {
@@ -815,13 +976,257 @@ impl Textures {
             }
             (key, b.cpu as *mut u8)
         };
-        let copy = self.copy(key, &layout, cpu, pinned)?;
+        let copy = match self.home_of(b).filter(|_| !stand_in) {
+            /* the jobs' own image, whatever the stamps say: the storage is
+             * behind it */
+            Some(i) if self.copies[i].key.levels == key.levels => {
+                self.clock = self.clock.wrapping_add(1);
+                let c = &mut self.copies[i];
+                c.last_use = self.clock;
+                (c.key.content_gen, c.key.target_kick) = (key.content_gen, key.target_kick);
+                i
+            }
+            /* a home image the draw's levels do not fit: the table wrote it
+             * back before the draw was staged (`home_short`), so this is not
+             * reached; a copy of the stale storage would be the wrong picture */
+            Some(_) => return Err(refuse(REF_STORAGE)),
+            None => self.copy(key, &layout, cpu, pinned, rt_texture(b, layout.cpp))?,
+        };
         let gpu = self.copies[copy].gpu;
         t.bo_address = gpu;
         let glued = texglue71::glue(&t, &smp, ver, iprev).map_err(glue_refusal)?;
         let filled = texfill71::fill(&glued.tex, &glued.sampler)
             .map_err(|r| Refusal { module: "texfill71", reason: reason(format_args!("{r}")) })?;
         Ok(Bound71 { copy, gpu, filled })
+    }
+
+    /* ---- home images (module docs) ---------------------------------------------- */
+
+    /// The live home image of the storage `b` names.
+    fn home_of(&self, b: &GlesTextureBind) -> Option<usize> {
+        if self.homes == 0 {
+            return None;
+        }
+        self.copies.iter().position(|c| {
+            c.home && !c.dead && (c.key.base_gpu, c.key.width, c.key.height) == (b.base_gpu, b.width, b.height)
+        })
+    }
+
+    /// The bytes of the storage a copy was made from: its levels, packed.
+    fn storage_bytes(c: &Copy71) -> u64 {
+        u64::from(gl_level_layered(c.key.width, c.key.height, c.key.layers, c.layout.cpp, c.key.levels).0)
+    }
+
+    fn overlaps(c: &Copy71, gpu: u64, bytes: u64) -> bool {
+        !c.key.stand_in
+            && c.key.base_gpu < gpu.saturating_add(bytes.max(1))
+            && gpu < c.key.base_gpu.saturating_add(Self::storage_bytes(c).max(1))
+    }
+
+    /// Is copy `c` the image of render target `t`, or one it could be?
+    fn serves(c: &Copy71, t: &RenderTarget) -> bool {
+        t.whole
+            && (c.key.base_gpu, c.key.width, c.key.height) == (t.gpu, t.width, t.height)
+            && t.stride == gl_level_layered(t.width, t.height, 1, c.layout.cpp, 0).1 * c.layout.cpp
+    }
+
+    /// Level 0 of home image `i` goes back into the storage, a chain it
+    /// holds with it, and the copy is dead: the storage is the texture
+    /// again. The caller has submitted the queue and waited for the job in
+    /// flight, so the image holds every render and nothing samples it later
+    /// than [`Textures::free_dead`].
+    fn home_back(&mut self, i: usize) {
+        let c = &mut self.copies[i];
+        if !c.home {
+            return;
+        }
+        c.home = false;
+        c.dead = true;
+        self.homes -= 1;
+        if c.src.is_null() {
+            c.chain = false;
+            return;
+        }
+        let s0 = c.layout.slices[0];
+        let (_, pitch, rows) = gl_level_layered(c.key.width, c.key.height, 1, c.layout.cpp, 0);
+        // SAFETY: the copy's own level 0, which the jobs wrote and no job
+        // writes now (the caller waited); `src` is the storage the copy was
+        // made from, still allocated (`released` clears it first), level 0
+        // its first `rows` rows of `pitch` texels.
+        unsafe {
+            osal::cache_invd((c.mem.cpu as *mut u8).add(s0.offset as usize) as *mut c_void, s0.size as usize);
+            move_level(&c.key, &c.layout, c.mem.cpu as *mut u8, c.src, 0, 0, false);
+            osal::cache_flush(c.src as *mut c_void, (pitch * c.layout.cpp * rows) as usize);
+        }
+        Self::chain_back(c);
+        self.home_backs += 1;
+        if self.home_backs == 1 {
+            glog!(
+                "yakogl/v3d71: level 0 of a {}x{} tiled render target written back into its storage (the first; \
+                 later ones are counted)",
+                c.key.width,
+                c.key.height
+            );
+        }
+    }
+
+    /// Does a render into `t` need a home image written back first
+    /// ([`Textures::render_back`])? One whose storage the render overlaps
+    /// and that is not the target's own image: another size, level or
+    /// address, or a frame that does not cover it.
+    pub fn render_stale(&self, t: &RenderTarget) -> bool {
+        self.homes != 0
+            && self.copies.iter().any(|c| c.home && !c.dead && Self::overlaps(c, t.gpu, t.bytes) && !Self::serves(c, t))
+    }
+
+    /// Write back what [`Textures::render_stale`] found. The caller has
+    /// submitted the queue and waited for the job in flight.
+    pub fn render_back(&mut self, t: &RenderTarget) {
+        for i in 0..self.copies.len() {
+            let c = &self.copies[i];
+            if c.home && !c.dead && Self::overlaps(c, t.gpu, t.bytes) && !Self::serves(c, t) {
+                self.home_back(i);
+            }
+        }
+    }
+
+    /// Where a render into `t` stores: the storage's home image, a copy
+    /// promoted to it now (`promote`: the draw does not sample the storage
+    /// itself), or the raster rows. Asked at every draw. Every other copy of
+    /// the storage is behind this render from now on.
+    pub fn render_home(&mut self, t: &RenderTarget, promote: bool) -> Home {
+        if self.copies.len() == 0 {
+            return Home::Raster;
+        }
+        let mut pick: Option<usize> = None;
+        for (i, c) in self.copies.iter().enumerate() {
+            if c.dead || !Self::serves(c, t) {
+                continue;
+            }
+            if c.home {
+                pick = Some(i);
+                break;
+            }
+            /* the copy with the most levels, the newest of them: a draw
+             * that reads fewer samples it too */
+            let better = |p: usize| {
+                let o = &self.copies[p];
+                (c.key.levels, c.last_use) > (o.key.levels, o.last_use)
+            };
+            if c.eligible && !c.touched && pick.is_none_or(better) {
+                pick = Some(i);
+            }
+        }
+        let wanted_raster = self.raster.contains(&t.gpu);
+        let pick = pick.filter(|&i| self.copies[i].home || (promote && !wanted_raster));
+        if pick.is_some_and(|i| !self.copies[i].home) && self.homes >= HOME_IMAGES {
+            return Home::Full;
+        }
+        for (i, c) in self.copies.iter_mut().enumerate() {
+            if Some(i) != pick && !c.dead && !c.home && Self::overlaps(c, t.gpu, t.bytes) {
+                c.touched = true;
+            }
+        }
+        let Some(i) = pick else { return Home::Raster };
+        self.clock = self.clock.wrapping_add(1);
+        let c = &mut self.copies[i];
+        c.last_use = self.clock;
+        if !c.home {
+            c.home = true;
+            self.homes += 1;
+            self.homes_made += 1;
+            if self.homes_made == 1 {
+                glog!(
+                    "yakogl/v3d71: a {}x{} render target is rendered into its tiled image ({} bytes, {} levels): no \
+                     tiled copy",
+                    c.key.width,
+                    c.key.height,
+                    c.layout.size,
+                    c.key.levels
+                );
+            }
+        }
+        let s0 = c.layout.slices[0];
+        let uif = matches!(s0.tiling, texture71::Tiling::UifNoXor | texture71::Tiling::UifXor);
+        Home::Image(HomeImage {
+            address: c.gpu + s0.offset,
+            memory_format: s0.tiling as u32,
+            /* Mesa's v3d_surface_get_height_in_ub_or_stride (v3dx_rcl.c): a
+             * UIF block is two utiles of 4 rows */
+            height_in_ub: if uif { s0.padded_height / 8 } else { 0 },
+        })
+    }
+
+    /// [`Home::Full`]: the least recently used home image whose storage is
+    /// not one of `keep` goes back into its storage. False when there is
+    /// none. The caller has submitted the queue and waited.
+    pub fn evict_home(&mut self, keep: &[u64]) -> bool {
+        let oldest = self
+            .copies
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.home && !c.dead && !keep.contains(&c.key.base_gpu))
+            .min_by_key(|(_, c)| c.last_use)
+            .map(|(i, _)| i);
+        match oldest {
+            Some(i) => {
+                self.home_back(i);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Does a draw sampling `b` read more levels than its storage's home
+    /// image has ([`Textures::home_relayout`])?
+    pub fn home_short(&self, b: &GlesTextureBind) -> bool {
+        b.incomplete == 0 && self.home_of(b).is_some_and(|i| self.copies[i].key.levels < levels_of(b))
+    }
+
+    /// The home image of `b`'s storage goes back into it: the next copy is
+    /// laid out for the levels now read. The caller has submitted the queue
+    /// and waited.
+    pub fn home_relayout(&mut self, b: &GlesTextureBind) {
+        if let Some(i) = self.home_of(b) {
+            self.home_back(i);
+        }
+    }
+
+    /// The GL core is about to read or write `b`'s storage on the CPU and
+    /// the storage is current: its copies are no longer known to hold what
+    /// it holds, so none is promoted. True when it is not current: a home
+    /// image must go back first ([`Textures::cpu_back`]).
+    pub fn cpu_touch(&mut self, b: &GlesTextureBind) -> bool {
+        let mut home = false;
+        for c in self.copies.iter_mut().filter(|c| !c.dead && !c.key.stand_in && c.key.base_gpu == b.base_gpu) {
+            home |= c.home;
+            c.touched |= !c.home;
+        }
+        home
+    }
+
+    /// Level 0 of `b`'s storage's home image goes back for a CPU reader, and
+    /// the storage is rendered raster from now on. The caller has submitted
+    /// the queue and waited.
+    pub fn cpu_back(&mut self, b: &GlesTextureBind) {
+        for i in 0..self.copies.len() {
+            if self.copies[i].home && !self.copies[i].dead && self.copies[i].key.base_gpu == b.base_gpu {
+                self.home_back(i);
+            }
+        }
+        if !self.raster.contains(&b.base_gpu) {
+            self.raster[self.raster_next] = b.base_gpu;
+            self.raster_next = (self.raster_next + 1) % HOME_IMAGES;
+        }
+    }
+
+    /// Does one of `addresses` (a frame's colour buffers) lie in a home
+    /// image of `b`'s storage?
+    pub fn home_among(&self, b: &GlesTextureBind, addresses: &[u32]) -> bool {
+        self.home_of(b).is_some_and(|i| {
+            let c = &self.copies[i];
+            addresses.iter().any(|&a| a >= c.gpu && a - c.gpu < c.layout.size)
+        })
     }
 
     /// Texel storage `[base, base + bytes)` is released: its copies are
@@ -832,6 +1237,11 @@ impl Textures {
             c.chain = false;
             c.src = core::ptr::null_mut();
             c.dead = true;
+            /* new storage: the image goes with no write-back */
+            self.homes -= core::mem::take(&mut c.home) as usize;
+        }
+        for r in self.raster.iter_mut().filter(|r| **r >= base && **r < end) {
+            *r = 0;
         }
     }
 
@@ -889,24 +1299,52 @@ impl Textures {
             target_kick: b.target_kick,
             stand_in: false,
         };
-        for c in self.copies.iter_mut().filter(|c| !c.dead && c.key.base_gpu == b.base_gpu) {
+        /* a home image of these levels is where the chain is made: its level
+         * 0 is the render itself (the caller waited for it), the levels up
+         * to the base level are the storage's as they were copied. One of
+         * other levels goes back into the storage, and the chain is made in
+         * a new copy as for any texture */
+        let home = match self.home_of(b) {
+            Some(h) if self.copies[h].key.levels == levels => Some(h),
+            Some(h) => {
+                self.home_back(h);
+                None
+            }
+            None => None,
+        };
+        for c in self.copies.iter_mut().filter(|c| !c.dead && !c.home && c.key.base_gpu == b.base_gpu) {
             c.chain = false;
             c.dead = true;
         }
         self.free_dead();
-        /* the levels up to the base level from the storage, those after it by
-         * the TFU, which reads the base level: a key of that many levels
-         * tiles them alone into the chain's layout */
-        let source = Key { levels: u32::from(b.base_level) + 1, ..key };
-        let i = self.copy(source, &layout, b.cpu as *mut u8, &[]).map_err(NoChain::Copy)?;
-        self.copies[i].key = key;
+        /* `free_dead` closed the gaps: the home image again */
+        let i = match home.and_then(|_| self.home_of(b)) {
+            Some(h) => {
+                let c = &mut self.copies[h];
+                /* until the jobs below have run, levels 1.. are nobody's */
+                (c.key.content_gen, c.key.target_kick, c.chain) = (key.content_gen, key.target_kick, false);
+                h
+            }
+            None => {
+                /* the levels up to the base level from the storage, those
+                 * after it by the TFU, which reads the base level: a key of
+                 * that many levels tiles them alone into the chain's layout */
+                let source = Key { levels: u32::from(b.base_level) + 1, ..key };
+                let eligible = rt_texture(b, layout.cpp);
+                let i = self.copy(source, &layout, b.cpu as *mut u8, &[], eligible).map_err(NoChain::Copy)?;
+                self.copies[i].key = key;
+                i
+            }
+        };
         let gpu = self.copies[i].gpu;
         let plan = mip71::plan(&texture71::GlTex71 { bo_address: gpu, ..gl }).map_err(NoChain::Mip)?;
         for j in &plan.jobs {
             let mut job = V3dTfu71Job::default();
             // SAFETY: plain structs of the sizes the header pins.
             if !unsafe { ffi71::v3d_tfu71_pack(&j.args, &mut job) } {
-                self.copies[i].dead = true;
+                /* a home image stays: the GL core's filter asks for its
+                 * level 0 back (`cpu_back`) */
+                self.copies[i].dead = !self.copies[i].home;
                 return Err(NoChain::Named("v3d_tfu71_pack declined the job"));
             }
             let mut st = OsalV3d71TfuStatus::default();
@@ -915,7 +1353,7 @@ impl Textures {
             self.tfu_jobs += 1;
             if rc != 0 {
                 self.tfu_failed += 1;
-                self.copies[i].dead = true;
+                self.copies[i].dead = !self.copies[i].home;
                 return Err(NoChain::Tfu { rc, cs: st.cs_after });
             }
         }

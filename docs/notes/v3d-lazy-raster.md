@@ -202,3 +202,91 @@ board session.
   pins the store itself, and the partial-upload test makes the storage
   stale before its glTexSubImage2D. With `v3d_storage_current` disabled, 7
   of the 9 tests fail.
+
+## V3D 7.1: the tiled home image of a sampled colour target
+
+The Pi 5's table (`src/v3d/table71.rs`, `table71tex.rs`) has no render image
+beside the storage: a job stored raster rows into the GL core's storage, and
+the first sample after each render tiled them into a copy on the CPU (issue
+#34069: glmark2 terrain and refract, about 7 MB a frame). It now does what
+the sections above do for 4.2, with one image instead of two: the tiled copy
+becomes the target's **home image**, the jobs load and store it
+(`fill71::ColorBuffer` with the copy's level 0 address, its tiling as the
+memory format and the padded height in UIF blocks; `v3d_job71.c` is
+unchanged), draws sample it, `glGenerateMipmap` runs its TFU jobs inside
+it, and the storage's level 0 is stale until a CPU reader asks.
+`table71tex.rs`, "A rendered colour target's home image", is the design;
+this section is the readers.
+
+### Which targets
+
+The 4.2 rule (`rt_texture`, `rt_eligible`): a stamped 2D RGBA8 texture of
+one layer, not B,G,R,A, at the GL core's pitch, that a job rendered into and
+a draw (or `glGenerateMipmap`) then copied. The render must be RGBA8 with
+alpha (not sRGB, not a window's XRGB, not an RGB texture's RGB8) and its
+frame must cover the whole attachment: the Pi 5 stored and loaded every
+layout with our own job, but a frame smaller than its attachment wrote past
+the frame to the end of the UIF block
+(`tools/cts/log/2027-01-01-pi5-probe-884a8bc7-tiled/`). Every colour
+attachment may have one; at most `HOME_IMAGES` (16) live. Window surfaces,
+renderbuffers, depth textures, cubes, sRGB and RGB565 keep the raster store.
+
+A copy is promoted only while it is known to hold what the storage holds: a
+raster render into the storage, or the GL core's `storage_current` for it,
+marks the storage's copies `touched`
+(`an_upload_after_the_copy_keeps_the_next_render_raster`,
+`a_frame_smaller_than_the_target_is_rendered_raster`), and so does a draw
+that samples the texture it renders into, for the copy it made itself
+(`a_draw_sampling_its_own_target_does_not_make_its_copy_the_image`).
+
+### Where level 0 goes back
+
+`Textures::home_back` untiles level 0 into the storage (and a chain the
+image holds, as `chain_back`), and the copy is dead. It always runs after
+the open frame is submitted, if it stores into the image, and the job in
+flight has been waited for. Nothing that cannot wait does it: the copies'
+eviction and the "superseded" and "older than the chain" rules skip a home
+image.
+
+| # | Reader | Reaches 7.1 through | Test (`tests/v3d71_tiled_target.rs`) |
+|---|---|---|---|
+| 1, 2 | `glReadPixels` | `gpu_idle_for_cpu` -> `texture::storage_back` -> `gl::hooks::storage_current` -> `v3d::hooks::hook_storage_current` -> `table71::storage_current` (`Textures::cpu_back`) | `read_pixels_sees_the_render_and_the_target_stays_raster` |
+| 3 | `glCopyTexImage2D`, `glCopyTexSubImage2D` (source) | the same | `copy_tex_image_reads_the_render` |
+| 4, 5 | uploads: `glTexSubImage2D`; level 0 given again at the same size | `settle_texture` -> `storage_back`; for level 0 given again, that or `texture_released` when the GL core takes new storage | `a_partial_upload_keeps_the_render_around_it`, `texels_given_again_at_the_same_size_are_sampled` |
+| 6, 9 | the CPU mipmap filter (the TFU refused or failed: the image stays, its chain flag cleared) | `settle_texture` -> `storage_back` | `a_cpu_filtered_mipmap_reads_the_render` |
+| 7 | a render that overlaps the storage under another address or size: a level above 0, a frame smaller than the attachment | `draw_call` -> `tex::home_targets` (`Textures::render_stale`, `render_back`), after `drain_for_draw` | `a_render_into_level_1_is_sampled`, `a_frame_smaller_than_the_target_is_rendered_raster` |
+| 8 | `glBlitFramebuffer` (source and destination) | `gpu_idle_for_cpu` -> `storage_back` | `a_blit_reads_the_render` |
+| 10 | a draw that samples more levels than the image has; `glGenerateMipmap` for another level count | `draw_call` -> `tex::settle_sampled` (`Textures::home_short`, `home_relayout`); `Textures::try_generate` | `a_draw_reading_more_levels_than_the_image_has`, `a_chain_asked_of_a_one_level_image_lays_it_out_again` |
+| 11 | transform feedback whose vertex shader fetches the texture | `tf_capture::settle_for_read` -> `storage_back` | `transform_feedback_fetches_the_render` |
+| 13 | `eglCreateImage` of the texture | `image_of_texture`: `chain_back`, `storage_back`, then `texture_released` drops the copies; the stamp is 0 from then on, so no copy of it is promoted | `an_egl_image_shares_the_render` |
+| - | one image more than `HOME_IMAGES` | `tex::home_targets` (`Textures::evict_home`, the least recently used), after `drain_for_draw` | `the_oldest_image_is_written_back_for_one_more` |
+
+The numbers are the rows of "The CPU readers of level 0" above. With
+`hook_storage_current` sending the GL core's call to the 4.2 function only,
+the tests of rows 1 to 6, 8, 9, 11 and 13 fail; with `render_stale`
+answering no, row 7's; with `home_short` answering no, row 10's.
+
+New storage for the texture (`texture_released`) drops the image with no
+write-back (`new_storage_drops_the_image`).
+
+### One write-back per target
+
+As `raster_wanted` on 4.2: `cpu_back` notes the storage (`Textures::raster`),
+and its later renders store raster rows, so a reader every frame does not
+trade the store for an untile every frame. The other write-backs (rows 7 and
+10, the sixteen-image cap) do not note it: the next copy of the storage may
+become its image again.
+
+### The test's GPU
+
+The 7.1 rig (`tests/v3d71_table_rig/mod.rs`) runs no job. The test puts a
+stand-in behind the mock's `submit` that reads the job's render list (the
+frame size, and each colour load and store: render target, address, memory
+format, height in UIF blocks or stride), starts each target from what the
+job loads or a "cleared" colour, draws the current picture over all of it
+or its left half, and stores it as the packet says, tiled with Mesa's
+`v3d_store_tiled_image`. It checks each tiled packet against
+`texture71::layout`'s level 0. `tests/v3d71_mip_stamp.rs`, which writes a
+render's texels itself, writes them into the image once there is one.
+
+Not run on a board.
