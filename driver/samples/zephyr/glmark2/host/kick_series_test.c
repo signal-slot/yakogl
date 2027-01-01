@@ -97,7 +97,7 @@ int main(void)
 	expect_text("empty: head", line,
 		    "glmark2-kick: [clear] <default>: set MMU (mc=MMU_READ_BANDWIDTH "
 		    "sh=RENDERED_PIXEL tx=MEM_READ ra=VALID_QUAD_AFTER_EARLY_Z) kicks 0 stored 0 "
-		    "left out 0, retired 0 left out 0");
+		    "left out 0, retired 0 left out 0, count 16 B");
 	expect("empty: no line", gm_kick_series_line(line, sizeof(line), "x", &s, 0u) == -1);
 
 	/* one kick, every field its own value */
@@ -121,7 +121,7 @@ int main(void)
 		    "glmark2-kick: arm=on [terrain] <default>: f=1 n=0 id=9 to=0x81000000/800x600 "
 		    "targets=2 draws=5 clears=1 verts=6000000000 slot=3 cmd=0x80001000+4096 "
 		    "arena=0x80100000+512 ring=77 vs=0x82000000/11 fs=0x82001000/22 sub=20 ret=90 "
-		    "busy=0 cyc=1 idle=2 rd=24 wr=32 mc=5 sh=6 tx=7 ra=8");
+		    "busy=0 cyc=1 idle=2 rd=48 wr=64 mc=5 sh=6 tx=7 ra=8");
 
 	/* frames and kicks in them; the set-up's kick 10 retires into the scene,
 	 * after kick 11's submit; 12 and 13 share an interrupt (told out of
@@ -181,7 +181,7 @@ int main(void)
 	expect("full: no line", gm_kick_series_line(line, sizeof(line), "x", &s, GM_KICK_SERIES_KICKS) == -1);
 	gm_kick_series_head(line, sizeof(line), "x", gm_kick_set(GM_KICK_SET_FE), &s);
 	expect("full: head",
-	       strstr(line, " kicks 42 stored 8 left out 34, retired 42 left out 2") != NULL);
+	       strstr(line, " kicks 42 stored 8 left out 34, retired 42 left out 2, count 16 B") != NULL);
 
 	/* the widest values fit a line under a long name */
 	memset(&s.s[0].k, 0xff, sizeof(s.s[0].k));

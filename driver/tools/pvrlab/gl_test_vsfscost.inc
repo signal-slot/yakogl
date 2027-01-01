@@ -31,7 +31,7 @@
  * arm: "gl_test: vsfscost <vs> r<rows> k<K> <quad>: <tris> tris, <px> px,
  * busy <us> us min, <ns> ns/tri, <cyc> cyc, wall <ms> ms, rd <bytes> B" and
  * the PE/SH/RA profile counters of each repetition. busy, cyc and rd (the
- * bytes the GPU read from memory, HI READ_BYTES8 times 8) are those of the
+ * bytes the GPU read from memory, HI READ_BYTES8 times GC_HI_COUNT_BYTES) are those of the
  * repetition with the shortest busy time; wall is the shortest of all. A
  * draw of this case reads far less than the 4 GiB that rd holds. PASS when no
  * GL error is raised; the numbers are a log only. GC7000UL (Zephyr) only, SKIP
@@ -413,7 +413,7 @@ static int case_vsfscost(void)
 			if (busy < busy_min) {
 				busy_min = busy;
 				cyc_min = cyc;
-				rd_at_min = (p1.hi_read_bytes8 - p0.hi_read_bytes8) * 8u;
+				rd_at_min = (p1.hi_read_bytes8 - p0.hi_read_bytes8) * GC_HI_COUNT_BYTES;
 			}
 			if (wall < wall_min)
 				wall_min = wall;
