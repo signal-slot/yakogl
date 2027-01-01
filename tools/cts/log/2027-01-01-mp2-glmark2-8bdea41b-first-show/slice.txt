@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-mp2-glmark2-8bdea41b-first-show: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=glmark2
+commit=8bdea41bfb32fd9cafb861a6747b900f43085249
+date=2027-01-01
+result=none
+scope=show time of the first boot's shows on the STM32MP257F-DK (HDMI 1920x1080), two glmark2-es2 light scenes of 12 s (build use-vbo=false, texture texture-filter=nearest), a window of 800x600 and one of 1920x1080, each image two counted boots from the board's own microSD, plus one extra 1920x1080 boot; a probe, no per-scene record (README.md)
