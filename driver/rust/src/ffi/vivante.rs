@@ -159,6 +159,11 @@ pub unsafe extern "C" fn yd_gc_identify(regs: usize, env: *const YdEnv, id: *mut
 /// and [`yd_gc_hw_init`]; off until [`yd_gc_ahb_reset_release`] sets it.
 static AHB_RESET_RELEASE: AtomicBool = AtomicBool::new(false);
 
+/// [`hw::HwOptions::rev6203_gating`] for every later [`yd_gc_hw_init`]; both
+/// off until [`yd_gc_rev6203_gating`] sets them.
+static REV6203_GPIPE_CG_OFF: AtomicBool = AtomicBool::new(false);
+static REV6203_MODULE_CG_OFF: AtomicBool = AtomicBool::new(false);
+
 /// [`hw::HwOptions::flop_reset`] for every later [`yd_gc_ring_init`]; off
 /// until [`yd_gc_flop_reset`] sets it.
 static FLOP_RESET: AtomicBool = AtomicBool::new(false);
@@ -173,6 +178,10 @@ fn hw_options() -> hw::HwOptions {
         flop_reset: FLOP_RESET.load(Ordering::Relaxed),
         sh_eu_cg_off: SH_EU_CG_OFF.load(Ordering::Relaxed),
         clock_gate_part: None,
+        rev6203_gating: hw::Rev6203Gating {
+            gpipe_cg_off: REV6203_GPIPE_CG_OFF.load(Ordering::Relaxed),
+            module_cg_off: REV6203_MODULE_CG_OFF.load(Ordering::Relaxed),
+        },
     }
 }
 
@@ -195,6 +204,18 @@ pub extern "C" fn yd_gc_ahb_reset_release(on: bool) {
 #[unsafe(no_mangle)]
 pub extern "C" fn yd_gc_flop_reset(on: bool) {
     FLOP_RESET.store(on, Ordering::Relaxed);
+}
+
+/// The two clock-gating diagnostics of the i.MX 8M Nano's GC7000UL revision
+/// 0x6203 ([`hw::HwOptions::rev6203_gating`]): `gpipe_cg_off` sets
+/// PM_MODULE_CONTROLS bit 22, `module_cg_off` leaves PM_POWER_CONTROLS bit 0
+/// clear, in every later init. Both off by default. The board layer calls
+/// this before the device's init, in its `gc_board_power_on`
+/// (`gc_power_imx8mn.c`).
+#[unsafe(no_mangle)]
+pub extern "C" fn yd_gc_rev6203_gating(gpipe_cg_off: bool, module_cg_off: bool) {
+    REV6203_GPIPE_CG_OFF.store(gpipe_cg_off, Ordering::Relaxed);
+    REV6203_MODULE_CG_OFF.store(module_cg_off, Ordering::Relaxed);
 }
 
 /// Switch the SH_EU module clock gating off on the STM32MP257F's part

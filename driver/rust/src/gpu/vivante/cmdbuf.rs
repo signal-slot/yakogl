@@ -244,11 +244,10 @@ pub fn flop_reset_run(c: &mut GcCore, m: &impl Mmio, env: &impl Env, clock_hz: u
     // Done when the front end is back in its idle loop and nothing but the
     // front end (spinning there) is busy.
     let lo = c.ring_gpu + new_wait * 4;
-    let hi = lo + IDLE_LOOP_WORDS * 4;
     let mut us = 0;
     loop {
         let dma = hw::rd_fe(m, c.regs, VIVS_FE_DMA_ADDRESS);
-        if (lo..=hi).contains(&dma) {
+        if in_idle_loop(c, dma) {
             break;
         }
         if us >= FLOP_RESET_TIMEOUT_MS * 1000 {
@@ -357,6 +356,46 @@ pub fn ring_submit(
     Ok(())
 }
 
+/// Whether the front end's DMA address is in the idle loop at `wait_pos`:
+/// its WAIT, its LINK, or the word after them, where the prefetch ends.
+fn in_idle_loop(c: &GcCore, dma: u32) -> bool {
+    let lo = c.ring_gpu + c.wait_pos * 4;
+    (lo..=lo + IDLE_LOOP_WORDS * 4).contains(&dma)
+}
+
+/// The stall dump's line on whether the front end took every submitted
+/// command: its DMA address against the idle WAIT's. The driver's write
+/// position alone cannot say it (a front end that stopped inside the last
+/// frame leaves it the same).
+fn log_fe_position(c: &GcCore, env: &impl Env, dma: u32) {
+    let wait = c.ring_gpu + c.wait_pos * 4;
+    let words = dma.abs_diff(wait) / 4;
+    if in_idle_loop(c, dma) {
+        ylog!(
+            env,
+            Err,
+            "ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop, {} words past its WAIT",
+            words
+        );
+        return;
+    }
+    let in_ring = (c.ring_gpu..c.ring_gpu + RING_SIZE as u32).contains(&dma);
+    let place = match (in_ring, dma < wait) {
+        (true, true) => "before the idle WAIT",
+        // The ring wrapped after the segment the front end is in.
+        (true, false) => "after the idle WAIT (before the ring's wrap)",
+        (false, _) => "from the idle WAIT, outside the ring",
+    };
+    ylog!(
+        env,
+        Err,
+        "ring: FRONT END NOT IN ITS IDLE LOOP -- at 0x{:08x}, {} words {}; the last submit is not fully consumed",
+        dma,
+        words,
+        place
+    );
+}
+
 /// The stall dump: where the front end is, whether work is pending, and the
 /// words around it.
 pub fn ring_dump(c: &GcCore, m: &impl Mmio, env: &impl Env) {
@@ -386,11 +425,7 @@ pub fn ring_dump(c: &GcCore, m: &impl Mmio, env: &impl Env) {
     );
     ylog!(env, Err, "ring: 0x{:08x}, pos {} dwords, idle-loop WAIT at {}", c.ring_gpu, c.ring_pos, c.wait_pos);
     if c.ring_pos <= c.wait_pos + IDLE_LOOP_WORDS {
-        ylog!(
-            env,
-            Err,
-            "ring: NOTHING PENDING -- the front end has consumed every submitted command and is in its idle loop"
-        );
+        log_fe_position(c, env, dma_addr);
     } else {
         ylog!(
             env,

@@ -435,6 +435,30 @@ pub struct HwOptions {
     /// caller supplies it so `init_with` adds no read to the recorded
     /// traces.
     pub clock_gate_part: Option<(u32, u32)>,
+    /// Two diagnostic choices for the GPU hang of the i.MX 8M Nano's GC7000UL
+    /// revision 0x6203 in glmark2's `[loop]` scenes (issue #36745). That clock
+    /// gating causes it is a hypothesis these make testable. They act only
+    /// when [`HwOptions::clock_gate_part`] is model 0x7000 revision 0x6203.
+    /// Off (the default): the write sequence is what it always was.
+    ///
+    /// From C: `yd_gc_rev6203_gating` (ffi/vivante.rs) in the board layer's
+    /// `gc_board_power_on` (gc_power_imx8mn.c, Kconfig
+    /// `YAKOGL_IMX8MN_GC_GPIPE_CG_OFF` and `YAKOGL_IMX8MN_GC_MODULE_CG_OFF`,
+    /// both default n). It holds for every later `yd_gc_hw_init`, a
+    /// recovery's and a power cycle's included.
+    pub rev6203_gating: Rev6203Gating,
+}
+
+/// [`HwOptions::rev6203_gating`]'s choices; each holds without the other.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Rev6203Gating {
+    /// [`init_with`] also sets PM_MODULE_CONTROLS bit 22, as NXP's galcore
+    /// does on a chip with NEW_GPIPE and without GPIPE_CLOCK_GATE_FIX
+    /// (gc_hal_kernel_hardware.c, linux-imx lf-6.12.y).
+    pub gpipe_cg_off: bool,
+    /// [`init_with`] leaves PM_POWER_CONTROLS bit 0
+    /// (ENABLE_MODULE_CLOCK_GATING) clear: no module is clock-gated.
+    pub module_cg_off: bool,
 }
 
 /// PM_MODULE_CONTROLS bit 10: SH_EU module clock gating disabled.
@@ -444,6 +468,10 @@ pub const VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_SH_EU: u32 = 0x000
 pub const VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_TX: u32 = 0x0000_0080;
 /// PM_MODULE_CONTROLS bits 5 and 6: SE and RA module clock gating disabled.
 pub const VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_SE_RA: u32 = 0x0000_0020 | 0x0000_0040;
+
+/// PM_MODULE_CONTROLS bit 22: galcore's "Disable GPIPE clock gating". rnndb
+/// has no name for it.
+pub const VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_GPIPE: u32 = 0x0040_0000;
 
 /// The part's (model, revision) registers, for [`HwOptions::clock_gate_part`].
 pub fn part_of(m: &impl Mmio, regs: usize) -> (u32, u32) {
@@ -627,12 +655,20 @@ pub fn init(m: &impl Mmio, regs: usize, env: &impl Env) {
 pub fn init_with(m: &impl Mmio, regs: usize, env: &impl Env, opts: HwOptions) {
     // Module-level clock gating on, the rasteriser's HZ and EZ gating
     // disabled.
-    let ppc = rd(m, regs, VIVS_PM_POWER_CONTROLS) | VIVS_PM_POWER_CONTROLS_ENABLE_MODULE_CLOCK_GATING;
+    let mut ppc = rd(m, regs, VIVS_PM_POWER_CONTROLS) | VIVS_PM_POWER_CONTROLS_ENABLE_MODULE_CLOCK_GATING;
     let mut pmc = rd(m, regs, VIVS_PM_MODULE_CONTROLS)
         | VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_RA_HZ
         | VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_RA_EZ;
     if let Some((model, rev)) = opts.clock_gate_part {
         pmc |= clock_gate_workaround(model, rev);
+        if (model, rev) == (DB_IMX8MN.chip_id, DB_IMX8MN.revision) {
+            if opts.rev6203_gating.gpipe_cg_off {
+                pmc |= VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_GPIPE;
+            }
+            if opts.rev6203_gating.module_cg_off {
+                ppc &= !VIVS_PM_POWER_CONTROLS_ENABLE_MODULE_CLOCK_GATING;
+            }
+        }
     }
     if opts.sh_eu_cg_off && st_part(m, regs) {
         pmc |= VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_SH_EU;
