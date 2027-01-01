@@ -36,7 +36,9 @@
 //! `GlContext::index`, the way [`super::state`] keeps its hints. Sampler
 //! objects are the exception: ES 3.0 (appendix D) shares them in a share group,
 //! so their pool is keyed on `GlContext::group`, as the group's textures are,
-//! and only the binding of each texture unit is the context's.
+//! and only the binding of each texture unit is the context's. A share group's
+//! too are the sync objects, which stay in one table for the library: each
+//! slot records the group that made it.
 #![allow(non_snake_case)]
 
 use super::consts::*;
@@ -190,10 +192,15 @@ pub(super) fn release_context_samplers(index: u8, group: u8) {
     }
 }
 
-/// Share group `group` starts, or its last holder is gone: no sampler objects.
-pub(super) fn reset_group_samplers(group: u8) {
+/// Share group `group` starts, or its last holder is gone: no sampler objects,
+/// and no sync of the group keeps a slot of the sync table.
+pub(super) fn reset_group_es3(group: u8) {
     *samplers(group) = [Es3Sampler::FREE; MAX_SAMPLERS];
     high_water::emptied(Table::Samplers, group);
+    for s in syncs().iter_mut().filter(|s| s.used && s.group == group) {
+        s.used = false;
+        high_water::gave(Table::Syncs, 0);
+    }
 }
 
 /// The filters and wraps (min, mag, wrap S, wrap T, wrap R) of the sampler
@@ -1121,6 +1128,8 @@ pub(super) const MAX_SYNCS: usize = 8;
 #[derive(Clone, Copy)]
 struct Es3Sync {
     used: bool,
+    /// The share group of the context that made it (ES 3.0 appendix D).
+    group: u8,
     kick: u32,
 }
 
@@ -1137,10 +1146,12 @@ fn sync_handle(i: usize) -> GLsync {
     (&raw mut syncs()[i]) as GLsync
 }
 
-/// The slot a GLsync names, or `None` for 0, a stale handle, or a pointer this
-/// library never handed out.
+/// The slot a GLsync names, or `None` for 0, a stale handle, a sync of
+/// another share group than the current context's, or a pointer this library
+/// never handed out.
 fn lookup_sync(sync: GLsync) -> Option<usize> {
-    (0..MAX_SYNCS).find(|&i| syncs()[i].used && sync_handle(i) == sync)
+    let group = context::current()?.group;
+    (0..MAX_SYNCS).find(|&i| syncs()[i].used && syncs()[i].group == group && sync_handle(i) == sync)
 }
 
 /// gl_flush_pending_clear(): emit the clear-only kick of a glClear no draw
@@ -1163,6 +1174,10 @@ pub unsafe extern "C" fn glFenceSync(condition: GLenum, flags: GLbitfield) -> GL
         context::set_error_no_ctx(GL_INVALID_VALUE, FUNC);
         return core::ptr::null_mut();
     }
+    /* no current context, no share group to make it in */
+    let Some(group) = context::current().map(|c| c.group) else {
+        return core::ptr::null_mut();
+    };
     let Some(i) = (0..MAX_SYNCS).find(|&i| !syncs()[i].used) else {
         context::set_error_no_ctx(GL_OUT_OF_MEMORY, FUNC);
         return core::ptr::null_mut();
@@ -1176,6 +1191,7 @@ pub unsafe extern "C" fn glFenceSync(condition: GLenum, flags: GLbitfield) -> GL
         return core::ptr::null_mut();
     }
     syncs()[i].kick = backend::kick_id().wrapping_sub(1);
+    syncs()[i].group = group;
     syncs()[i].used = true;
     high_water::took(Table::Syncs, 0);
     sync_handle(i)
@@ -1828,7 +1844,7 @@ pub(crate) fn reset_for_tests() {
         *SAMPLERS.get() = [[Es3Sampler::FREE; MAX_SAMPLERS]; MAX_SHARE_GROUPS];
         *BOUND_SAMPLER.get() = [[0; CAP_COMBINED_TEXTURE_UNITS]; MAX_CONTEXTS];
         super::tf::reset_for_tests();
-        *SYNCS.get() = [Es3Sync { used: false, kick: 0 }; MAX_SYNCS];
+        *SYNCS.get() = [Es3Sync { used: false, group: 0, kick: 0 }; MAX_SYNCS];
     }
 }
 
