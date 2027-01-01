@@ -98,6 +98,7 @@ use crate::backend::{
 };
 use crate::draw_steps::{Step, Timer};
 use crate::ds_retention::{self, Plane};
+use crate::kick_order;
 use crate::msaa_hw::mali as msaa_hw;
 use crate::msaa_store::{MsaaStore, MSAA_SLOTS};
 use crate::osal::mali::{
@@ -1460,15 +1461,21 @@ fn wait_slot(g: &mut MaliState, i: usize) -> Result<(), SlotError> {
     }
 }
 
+/// The slots, the one of the oldest kick first, by the wrapping order of the
+/// kick ids ([`kick_order`]). A slot with nothing in flight sorts among the
+/// newest: there is nothing to wait for in it.
+fn oldest_first(g: &MaliState) -> [usize; SLOTS] {
+    let mut order: [usize; SLOTS] = core::array::from_fn(|i| i);
+    order.sort_unstable_by_key(|&i| {
+        core::cmp::Reverse(g.slots[i].in_flight.map_or(0, |f| kick_order::age(f.kick, g.kicks)))
+    });
+    order
+}
+
 /// Wait for every frame, oldest first; the first error.
 fn wait_all(g: &mut MaliState) -> Result<(), SlotError> {
-    let mut order = [0usize, 1];
-    let kick = |s: &Slot| s.in_flight.map_or(0, |f| f.kick);
-    if kick(&g.slots[1]) < kick(&g.slots[0]) {
-        order = [1, 0];
-    }
     let mut first = Ok(());
-    for i in order {
+    for i in oldest_first(g) {
         let r = wait_slot(g, i);
         if first.is_ok() {
             first = r;
@@ -1573,7 +1580,7 @@ fn bring_up(g: &mut MaliState) -> Result<(), i32> {
         osal::cache_flush(g.init.cpu, 8 * n);
     }
     let fence = submit(g.init.gpu, n)?;
-    g.kicks += 1;
+    g.kicks = kick_order::next(g.kicks);
     let kick = g.kicks;
     wait(g, kick, fence).map_err(|(rc, _)| rc)?;
     g.clear_program = build_clear_program(CLEAR_FS);
@@ -4201,7 +4208,7 @@ fn submit_held(g: &mut MaliState, h: Held) -> i32 {
         Ok(f) => f,
         Err(rc) => return lost(rc),
     };
-    g.kicks += 1;
+    g.kicks = kick_order::next(g.kicks);
     g.slots[h.slot].in_flight = Some(InFlight { kick: g.kicks, fence, wait_failed: false });
     g.next = (h.slot + 1) % SLOTS;
     if o.frame.sample_store.is_some() {
@@ -4793,19 +4800,15 @@ pub extern "C" fn mali_wait_kick(id: u32) -> i32 {
     if id == 0 {
         return 0;
     }
-    if id > g.kicks {
+    if kick_order::is_recording(id, g.kicks) {
         let rc = end_open(g);
         if rc != 0 {
             return rc;
         }
     }
-    let kick = |s: &Slot| s.in_flight.map_or(0, |f| f.kick);
-    let mut order: [usize; SLOTS] = core::array::from_fn(|i| i);
-    order.sort_unstable_by_key(|&i| kick(&g.slots[i]));
     let mut first = 0;
-    for i in order {
-        let k = kick(&g.slots[i]);
-        if k == 0 || k > id {
+    for i in oldest_first(g) {
+        if !g.slots[i].in_flight.is_some_and(|f| kick_order::at_or_before(f.kick, id)) {
             continue;
         }
         let rc = wait_slot(g, i).err().map_or(0, |(rc, _)| rc);
@@ -4820,25 +4823,35 @@ pub extern "C" fn mali_wait_kick(id: u32) -> i32 {
 /// one kick).
 pub extern "C" fn mali_kick_id() -> u32 {
     // SAFETY: as in `mali_init`.
-    unsafe { STATE.get() }.kicks.wrapping_add(1)
+    kick_order::next(unsafe { STATE.get() }.kicks)
+}
+
+/// A test's counter, `last` the last kick submitted (nothing in flight and no
+/// frame open).
+#[cfg(feature = "host-test")]
+pub fn set_last_kick(last: u32) {
+    // SAFETY: as in `mali_init`.
+    unsafe { STATE.get() }.kicks = last;
 }
 
 /// Whether kick `id` may still be running or is not submitted yet: the
-/// kick being recorded, or one a slot holds that no wait has seen complete.
-/// A kick whose slot was reused was waited for.
+/// kick being recorded, or one at or after a kick a slot holds that has not
+/// completed (the kicks complete in order, and the GL core's id of the last
+/// kick, `kick_id() - 1`, is 1 for `u32::MAX`: [`kick_order`]). A kick whose
+/// slot was reused was waited for.
 pub extern "C" fn mali_kick_pending(id: u32) -> bool {
     // SAFETY: as in `mali_init`.
     let g = unsafe { STATE.get() };
     if id == 0 {
         return false;
     }
-    if id > g.kicks {
+    if kick_order::is_recording(id, g.kicks) {
         return true;
     }
-    let Some(f) = g.slots.iter().filter_map(|s| s.in_flight).find(|f| f.kick == id) else {
-        return false;
-    };
-    completed().is_none_or(|c| c < f.fence)
+    g.slots
+        .iter()
+        .filter_map(|s| s.in_flight)
+        .any(|f| kick_order::at_or_before(f.kick, id) && completed().is_none_or(|c| c < f.fence))
 }
 
 /// Kicks submitted and waits made, for the GL core's counters.
