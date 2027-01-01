@@ -19,3 +19,4 @@ pub mod run;
 #[macro_use]
 pub mod scenes;
 pub mod scenes30;
+pub mod slots;
