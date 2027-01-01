@@ -13,7 +13,9 @@
 //!
 //! Everything in this module is reached only when `crate::REPORT_ES2` is
 //! false: an ES 2.0-reporting build keeps its old answers (the callers test
-//! it), so the pools and tables here stay zero there.
+//! it), so the pools and tables here stay zero there. The exception is the
+//! marks of the deleted buffers something still holds ([`on_buffer_delete`]
+//! to [`orphan_moved`]), which every build keeps.
 //!
 //! The state lives in Rust-only statics, as the other ES 3.0 pools do
 //! (`es3.rs`), so `GlContext`'s C layout does not change. The transform
@@ -24,7 +26,9 @@ use core::ffi::c_char;
 
 use super::buffer_table::MAX_BUFFER_NAMES;
 use super::consts::*;
-use super::context::{obj_index, GlContext, MAX_CONTEXTS, MAX_PROGRAMS, MAX_SHARE_GROUPS};
+use super::context::{
+    self, obj_index, GlContext, MAX_CONTEXTS, MAX_PROGRAMS, MAX_SHARE_GROUPS, MAX_UNIFORM_BUFFER_BINDINGS,
+};
 use super::high_water::{self, Table};
 use super::names::{self, Kind};
 use super::types::*;
@@ -104,12 +108,43 @@ impl TfObject {
 
 static OBJECTS: Global<[[TfObject; MAX_FEEDBACKS]; MAX_CONTEXTS]> = Global::zeroed();
 static BOUND: Global<[GLuint; MAX_CONTEXTS]> = Global::zeroed();
-/// Buffer slots whose name was deleted while a transform feedback object or
-/// a vertex array object that was not current still held them: the storage
-/// lives until the last object lets go (per context; the objects are per
-/// context). A name bound again moves its orphan to another slot
-/// (`buffer::move_orphan`, [`orphan_moved`]). One bit per buffer slot.
-static ORPHANS: Global<[Orphans; MAX_CONTEXTS]> = Global::zeroed();
+/// Buffer slots of each share group whose name was deleted while something
+/// still held them: another context of the group, by any binding, or a
+/// transform feedback or vertex array object that was not current. The
+/// storage lives until the last holder lets go (ES 3.0 D.1.2). A name bound
+/// again moves its orphan to another slot (`buffer::move_orphan`,
+/// [`orphan_moved`]). One bit per buffer slot.
+static ORPHANS: Global<[Orphans; MAX_SHARE_GROUPS]> = Global::zeroed();
+/// The live contexts that have bound or deleted a buffer, by context slot
+/// (null: none): only these can hold one. [`context_joins`] and
+/// [`context_gone`] keep it.
+static CONTEXTS: Global<[Registered; MAX_CONTEXTS]> = Global::zeroed();
+/// The orphans on the indexed uniform-buffer points of each context.
+static ON_POINTS: Global<OnPoints> = Global::zeroed();
+
+/// A context of [`CONTEXTS`] and its share group, which is asked without a
+/// reference to the context.
+#[derive(Clone, Copy)]
+struct Registered {
+    ctx: *mut GlContext,
+    group: u8,
+}
+
+impl Registered {
+    const NONE: Registered = Registered { ctx: core::ptr::null_mut(), group: 0 };
+}
+
+/// glBindBufferBase / glBindBufferRange replace an indexed uniform-buffer
+/// point after their glBindBuffer and say nothing of the buffer that was
+/// there. An orphan has no name to be bound by, so the points that hold one
+/// are known when it is deleted: they are noted here, and [`release_points`]
+/// lets go of the ones that have changed since.
+struct OnPoints {
+    /// The orphan's slot, 0 for a point that held none.
+    slot: [[GLuint; MAX_UNIFORM_BUFFER_BINDINGS]; MAX_CONTEXTS],
+    /// Entries that are not 0.
+    n: usize,
+}
 
 /// A bit per buffer slot (`buffer_table::MAX_BUFFER_NAMES` of them).
 type Orphans = [u64; MAX_BUFFER_NAMES / 64];
@@ -139,9 +174,78 @@ fn bound_name(index: u8) -> &'static mut GLuint {
     unsafe { &mut BOUND.get()[index as usize % MAX_CONTEXTS] }
 }
 
-fn orphans(index: u8) -> &'static mut Orphans {
+fn orphans(group: u8) -> &'static mut Orphans {
     // SAFETY: as in `objects`.
-    unsafe { &mut ORPHANS.get()[index as usize % MAX_CONTEXTS] }
+    unsafe { &mut ORPHANS.get()[group as usize % MAX_SHARE_GROUPS] }
+}
+
+fn on_points() -> &'static mut OnPoints {
+    // SAFETY: as in `objects`.
+    unsafe { ON_POINTS.get() }
+}
+
+fn contexts() -> &'static mut [Registered; MAX_CONTEXTS] {
+    // SAFETY: as in `objects`.
+    unsafe { CONTEXTS.get() }
+}
+
+/// The contexts of share group `group` that may hold a buffer, but for the
+/// one in slot `index`.
+fn group_but(group: u8, index: u8) -> impl Iterator<Item = &'static mut GlContext> {
+    let table = *contexts();
+    table.into_iter().enumerate().filter(move |(i, r)| *i != usize::from(index) && r.group == group).filter_map(
+        // SAFETY: single-threaded by contract; null, or a live context of the
+        // pool (taken out when it goes, `context_gone`). The caller holds a
+        // reference to the one in slot `index` only.
+        |(_, r)| unsafe { r.ctx.as_mut() },
+    )
+}
+
+/// The other contexts of `c`'s share group that may hold a buffer.
+fn others(c: &GlContext) -> impl Iterator<Item = &'static mut GlContext> {
+    group_but(c.group, c.index)
+}
+
+/// Does another context of `c`'s share group use buffers?
+pub(super) fn group_is_shared(c: &GlContext) -> bool {
+    others(c).next().is_some()
+}
+
+/// The current context `c` binds or deletes a buffer: from now on the
+/// deletes of its share group ask it. The first time, the orphans whose last
+/// holder went while no other context was registered are freed.
+pub(super) fn context_joins(c: &mut GlContext) {
+    let at = &mut contexts()[usize::from(c.index)];
+    if at.ctx.is_null() {
+        // SAFETY: single-threaded by contract; `gl_ctx` is the pointer `c`
+        // came from (the current context), only copied here.
+        *at = Registered { ctx: unsafe { context::gl_ctx }, group: c.group };
+        release_unheld(c);
+    }
+}
+
+/// The context in slot `index` goes, with all it holds: the orphans no other
+/// context of its group holds are freed. The last context of a group leaves
+/// them to the group's end, which frees every buffer. (Also called for a
+/// slot no context is registered in, when a context starts there.)
+pub(super) fn context_gone(index: u8) {
+    let i = usize::from(index);
+    let p = on_points();
+    for s in p.slot[i].iter_mut().filter(|s| **s != 0) {
+        *s = 0;
+        p.n -= 1;
+    }
+    let gone = core::mem::replace(&mut contexts()[i], Registered::NONE);
+    if !gone.ctx.is_null() {
+        if let Some(c) = group_but(gone.group, index).next() {
+            release_unheld(c);
+        }
+    }
+}
+
+/// Share group `group` ends, its buffers with it: no orphans.
+pub(super) fn reset_group(group: u8) {
+    *orphans(group) = [0; MAX_BUFFER_NAMES / 64];
 }
 
 /// The bound object of context `c`.
@@ -156,7 +260,6 @@ pub(super) fn reset_context(index: u8) {
     objects(index)[0] = TfObject::NEW;
     high_water::emptied(Table::Feedbacks, index);
     *bound_name(index) = 0;
-    *orphans(index) = [0; MAX_BUFFER_NAMES / 64];
 }
 
 /// The generated transform feedback names of context slot `index` in use
@@ -174,6 +277,9 @@ pub(crate) fn reset_for_tests() {
         for i in 0..MAX_CONTEXTS {
             reset_context(i as u8);
         }
+        *ORPHANS.get() = [[0; MAX_BUFFER_NAMES / 64]; MAX_SHARE_GROUPS];
+        *CONTEXTS.get() = [Registered::NONE; MAX_CONTEXTS];
+        *ON_POINTS.get() = OnPoints { slot: [[0; MAX_UNIFORM_BUFFER_BINDINGS]; MAX_CONTEXTS], n: 0 };
         let progs = PROGS.get();
         for g in progs.iter_mut() {
             for p in g.iter_mut() {
@@ -370,69 +476,130 @@ pub(super) fn indexed_state(c: &GlContext, target: GLenum, index: GLuint) -> Res
 }
 
 /// A buffer slot is being deleted. The bindings of the bound object (and the
-/// generic one, which the caller clears) revert to zero; another object keeps
-/// its reference, so the storage must outlive the name (ES 3.0 D.1.2). A
-/// vertex array object that is not bound keeps its attachments the same way
-/// (`vao::holds_buffer`).
+/// other ones of `c`, which the caller clears) revert to zero; another object
+/// keeps its reference, so the storage must outlive the name (ES 3.0 D.1.2).
+/// A vertex array object that is not bound keeps its attachments the same way
+/// (`vao::holds_buffer`), and another context of the share group keeps all it
+/// has, its bindings included.
 /// Returns true when the storage has to be kept (`orphan`): the caller frees
 /// it later through [`release_slot`].
 pub(super) fn on_buffer_delete(c: &mut GlContext, slot: GLuint) -> bool {
-    let mut held = super::vao::holds_buffer(c, slot);
     if !crate::REPORT_ES2 {
-        let cur = *bound_name(c.index) as usize;
         for b in current(c).bind.iter_mut() {
             if b.buffer == slot {
                 *b = TfBinding::NONE;
             }
         }
-        held |= objects(c.index)
-            .iter()
-            .enumerate()
-            .any(|(h, o)| h != cur && o.used && o.bind.iter().any(|b| b.buffer == slot));
     }
+    let held = is_held(c, slot);
+    set_orphan_bit(orphans(c.group), slot, held);
     if held {
-        set_orphan_bit(orphans(c.index), slot, true);
+        let p = on_points();
+        for o in others(c) {
+            let noted = p.slot[usize::from(o.index)].iter_mut();
+            for (s, _) in noted.zip(context::uniform_buffers(o).iter()).filter(|(_, u)| u.buffer == slot) {
+                p.n += usize::from(*s == 0);
+                *s = slot;
+            }
+        }
     }
     held
 }
 
-/// An object let go of `slot` (a transform feedback object or a vertex array
-/// object): free an orphaned buffer once nobody holds it.
+/// Does `c` or another context of its share group hold buffer slot `slot`, by
+/// a binding or in an object?
+fn is_held(c: &GlContext, slot: GLuint) -> bool {
+    let holds = |c: &GlContext| {
+        super::buffer::binds(c, slot)
+            || objects(c.index).iter().any(|o| o.used && o.bind.iter().any(|b| b.buffer == slot))
+            || super::vao::holds_buffer(c, slot)
+    };
+    holds(c) || others(c).any(|o| holds(o))
+}
+
+/// A binding or an object of `c` let go of `slot`: free an orphaned buffer
+/// once nobody in the share group holds it.
 pub(super) fn release_slot(c: &mut GlContext, slot: GLuint) {
-    if slot == 0 || !orphan_bit(orphans(c.index), slot) {
+    if !is_orphan(c, slot) || is_held(c, slot) {
         return;
     }
-    if objects(c.index).iter().any(|o| o.used && o.bind.iter().any(|b| b.buffer == slot))
-        || super::vao::holds_buffer(c, slot)
-    {
-        return;
-    }
-    set_orphan_bit(orphans(c.index), slot, false);
+    set_orphan_bit(orphans(c.group), slot, false);
     super::buffer::free_orphan(c, slot);
 }
 
-/// Is buffer slot `slot` a deleted buffer's storage that an object still
-/// holds? The flag is shared by both kinds of holder: transform feedback
-/// objects and vertex array objects (`vao::holds_buffer`) set it alike in
-/// [`on_buffer_delete`]. `target == 0 && used` does not tell it apart: a
+/// Free the orphans of `c`'s share group that nobody holds.
+fn release_unheld(c: &mut GlContext) {
+    for w in 0..MAX_BUFFER_NAMES / 64 {
+        let mut bits = orphans(c.group)[w];
+        while bits != 0 {
+            release_slot(c, (w * 64) as GLuint + bits.trailing_zeros());
+            bits &= bits - 1;
+        }
+    }
+}
+
+/// The indexed uniform-buffer points of `c`'s share group that held an orphan
+/// and hold something else now let go of it ([`OnPoints`]).
+pub(super) fn release_points(c: &mut GlContext) {
+    if on_points().n == 0 {
+        return;
+    }
+    for i in 0..MAX_CONTEXTS {
+        let Some(now) = registered_points(c, i) else { continue };
+        for (k, u) in now.iter().enumerate() {
+            let p = on_points();
+            let slot = p.slot[i][k];
+            if slot != 0 && u.buffer != slot {
+                p.slot[i][k] = 0;
+                p.n -= 1;
+                release_slot(c, slot);
+            }
+        }
+    }
+}
+
+/// The indexed uniform-buffer points of the context in slot `i`, when it is
+/// `c` or another one of its share group.
+fn registered_points(c: &GlContext, i: usize) -> Option<&'static [context::UboBinding; MAX_UNIFORM_BUFFER_BINDINGS]> {
+    if i == usize::from(c.index) {
+        return Some(context::uniform_buffers(c));
+    }
+    others(c).find(|o| usize::from(o.index) == i).map(|o| &*context::uniform_buffers(o))
+}
+
+/// Is buffer slot `slot` a deleted buffer's storage that something in the
+/// share group still holds? The flag is the same for every kind of holder
+/// ([`on_buffer_delete`]). `target == 0 && used` does not tell it apart: a
 /// generated name that was never bound looks the same.
 pub(super) fn is_orphan(c: &GlContext, slot: GLuint) -> bool {
-    slot != 0 && orphan_bit(orphans(c.index), slot)
+    slot != 0 && orphan_bit(orphans(c.group), slot)
 }
 
 /// The orphan in buffer slot `from` moved to slot `to` (`buffer::move_orphan`):
-/// every transform feedback object that attaches it follows, the bound one
-/// too (it may have been bound again after the delete). `to` 0: the orphan
-/// was freed, and the objects lose the attachment.
+/// every holder in the share group follows: the bindings, the vertex array
+/// objects and the transform feedback objects, the bound one too (it may have
+/// been bound again after the delete). `to` 0: the orphan was freed, and the
+/// holders lose it.
 pub(super) fn orphan_moved(c: &mut GlContext, from: GLuint, to: GLuint) {
-    for b in objects(c.index).iter_mut().filter(|o| o.used).flat_map(|o| o.bind.iter_mut()) {
-        if b.buffer == from {
-            *b = if to == 0 { TfBinding::NONE } else { TfBinding { buffer: to, ..*b } };
+    let follow = |c: &mut GlContext| {
+        super::buffer::bindings_moved(c, from, to);
+        super::vao::orphan_moved(c, from, to);
+        for b in objects(c.index).iter_mut().filter(|o| o.used).flat_map(|o| o.bind.iter_mut()) {
+            if b.buffer == from {
+                *b = if to == 0 { TfBinding::NONE } else { TfBinding { buffer: to, ..*b } };
+            }
         }
-    }
-    set_orphan_bit(orphans(c.index), from, false);
+        let p = on_points();
+        for s in p.slot[usize::from(c.index)].iter_mut().filter(|s| **s == from) {
+            *s = to;
+            p.n -= usize::from(to == 0);
+        }
+    };
+    follow(c);
+    others(c).for_each(follow);
+    set_orphan_bit(orphans(c.group), from, false);
     if to != 0 {
-        set_orphan_bit(orphans(c.index), to, true);
+        set_orphan_bit(orphans(c.group), to, true);
     }
 }
 

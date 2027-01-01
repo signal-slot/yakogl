@@ -84,6 +84,35 @@ fn all_bindings(c: &mut GlContext) -> [&mut GLuint; 8] {
     ]
 }
 
+/// Is buffer slot `h` on a binding point of context `c`, indexed
+/// uniform-buffer points included? The vertex array and transform feedback
+/// objects are `vao.rs`'s and `tf.rs`'s.
+pub(super) fn binds(c: &GlContext, h: GLuint) -> bool {
+    [
+        c.bound_array_buffer,
+        c.bound_element_buffer,
+        c.bound_pixel_pack_buffer,
+        c.bound_pixel_unpack_buffer,
+        c.bound_copy_read_buffer,
+        c.bound_copy_write_buffer,
+        c.bound_uniform_buffer,
+        c.bound_transform_feedback_buffer,
+    ]
+    .contains(&h)
+        || context::uniform_buffers(c).iter().any(|u| u.buffer == h)
+}
+
+/// The binding points of `c` that have buffer slot `from` have slot `to`, or
+/// nothing when `to` is 0 (`tf::orphan_moved`).
+pub(super) fn bindings_moved(c: &mut GlContext, from: GLuint, to: GLuint) {
+    for bind in all_bindings(c).into_iter().filter(|b| **b == from) {
+        *bind = to;
+    }
+    for u in context::uniform_buffers(c).iter_mut().filter(|u| u.buffer == from) {
+        *u = if to == 0 { context::UboBinding::default() } else { context::UboBinding { buffer: to, ..*u } };
+    }
+}
+
 /// The table index of the buffer bound to `target`: `Err(())` for a target
 /// that is not a buffer target, `Ok(None)` when nothing (or a stale name) is
 /// bound.
@@ -398,6 +427,8 @@ pub unsafe extern "C" fn glBindBuffer(target: GLenum, buffer: GLuint) {
         return;
     }
     debug_bind_hist(if target == GL_ELEMENT_ARRAY_BUFFER { 1 } else { 4 }, buffer);
+    super::tf::context_joins(c);
+    super::tf::release_points(c);
 
     /* the slot the name lives in; a name past the pool borrows one */
     let group = c.group;
@@ -426,11 +457,10 @@ pub unsafe extern "C" fn glBindBuffer(target: GLenum, buffer: GLuint) {
     }
     if let Some(bind) = binding_for_target(c, target) {
         let old = core::mem::replace(bind, buffer);
-        /* the element array binding is the bound vertex array object's: a
-         * deleted buffer only it attached is freed now (`vao::holds_buffer`) */
-        if target == GL_ELEMENT_ARRAY_BUFFER {
-            super::tf::release_slot(c, old);
-        }
+        /* a buffer deleted in another context of the group, or (the element
+         * array binding is the bound vertex array object's) while that
+         * object was not bound: freed now if only this binding held it */
+        super::tf::release_slot(c, old);
     }
 }
 
@@ -587,12 +617,20 @@ pub unsafe extern "C" fn glDeleteBuffers(n: GLsizei, buffers: *const GLuint) {
     if buffers.is_null() {
         return;
     }
+    super::tf::context_joins(c);
+    super::tf::release_points(c);
     for i in 0..n as usize {
         // SAFETY: the application passes `n` names (n >= 0 checked above).
         let Some(h) = names::slot_of(c, Kind::Buffer, name_at(buffers, i)) else {
             continue;
         };
         if c.buffer(h).is_none() {
+            continue;
+        }
+        /* Deleted already, and held: the name is gone for the whole group, so
+         * this names nothing and takes no binding from a context that holds
+         * the object. */
+        if super::tf::is_orphan(c, h) && super::tf::group_is_shared(c) {
             continue;
         }
         /* Unbind from every binding point (ES 3.0 2.9: deleting a buffer
@@ -629,8 +667,9 @@ pub unsafe extern "C" fn glDeleteBuffers(n: GLsizei, buffers: *const GLuint) {
         debug_bind_hist(2, h);
         names::forget(c, Kind::Buffer, h);
         /* A transform feedback object or a vertex array object that is not
-         * current keeps its reference (ES 3.0 D.1.2): the name is gone, the
-         * storage lives on until the object lets go (`tf::release_slot` ->
+         * current keeps its reference, and so does another context of the
+         * share group (ES 3.0 D.1.2): the name is gone, the storage lives on
+         * until the last of them lets go (`tf::release_slot` ->
          * `free_orphan`). */
         if super::tf::on_buffer_delete(c, h) {
             /* no name is left to unmap it by: what was written through the
@@ -652,14 +691,14 @@ fn free_buffer_storage(c: &mut GlContext, h: GLuint) {
     buffer_table::free(c.group, h);
 }
 
-/// The deleted name `h` is bound again while an object still holds its
+/// The deleted name `h` is bound again while something still holds its
 /// storage (`tf::on_buffer_delete`): binding an unused name creates a new
 /// buffer under it (ES 3.0 2.9), unrelated to the deleted one, which the
-/// holders keep (D.1.2). The orphan's record moves to a free slot and its
-/// holders follow (transform feedback objects, vertex array objects, the
-/// retired storages), so the slot of the name is free for the new buffer.
-/// With no free slot the orphan is freed and the holders lose it, as
-/// glBindTexture does with a texture orphan.
+/// holders keep (D.1.2). The orphan's record and its retired storages move to
+/// a free slot and its holders follow in every context of the group (bindings,
+/// transform feedback objects, vertex array objects), so the slot of the name
+/// is free for the new buffer. With no free slot the orphan is freed and the
+/// holders lose it, as glBindTexture does with a texture orphan.
 fn move_orphan(c: &mut GlContext, h: GLuint) {
     /* a free slot no far name borrows (names.rs), whose record is at hand:
      * an orphan takes no heap chunk of its own */
@@ -677,10 +716,9 @@ fn move_orphan(c: &mut GlContext, h: GLuint) {
         }
     };
     super::tf::orphan_moved(c, h, to);
-    super::vao::orphan_moved(c, h, to);
 }
 
-/// The last transform feedback object holding a deleted buffer let go of it.
+/// The last holder of a deleted buffer let go of it.
 pub(super) fn free_orphan(c: &mut GlContext, h: GLuint) {
     if c.buffer(h).is_some() {
         free_buffer_storage(c, h);
@@ -1140,6 +1178,9 @@ pub(super) fn release_retired(group: u8, h: Option<GLuint>) {
     /* the buffer's storage is respecified or gone: so are the bounds of
      * its indices (`index_bounds`) */
     super::index_bounds::forget(group, h);
+    if h.is_none() {
+        super::tf::reset_group(group);
+    }
     drop_copies(group, h);
     // SAFETY: single-threaded by contract.
     let slots = unsafe { RETIRED.get() };

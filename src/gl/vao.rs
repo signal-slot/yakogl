@@ -126,8 +126,10 @@ fn take_name(c: &mut GlContext) -> Option<usize> {
 }
 
 /// A context slot starts with no heap vertex arrays: the chunks a context
-/// that had the slot before took go back to the heap.
+/// that had the slot before took go back to the heap. That context, if it is
+/// only going now, lets go of the deleted buffers it holds.
 pub(super) fn reset_context(index: u8) {
+    super::tf::context_gone(index);
     let h = heap(index);
     for chunk in h.chunks.iter_mut().filter(|p| !p.is_null()) {
         // SAFETY: a block `take_name` took from util::calloc, freed once
@@ -179,11 +181,12 @@ unsafe fn name_at(p: *const GLuint, i: usize) -> GLuint {
     p.wrapping_add(i).read_unaligned()
 }
 
-/// Does a vertex array object still attach buffer slot `slot`? Deleting a
-/// buffer resets its bindings in the current context and the bound vertex
-/// array object only; the attachments of the other vertex array objects stay
+/// Does a vertex array object of `c` still attach buffer slot `slot`?
+/// Deleting a buffer resets its bindings in the current context and the bound
+/// vertex array object only; the attachments of the other vertex array objects stay
 /// (ES 3.0 D.1.2), so the storage has to outlive the name for them
-/// (`tf::on_buffer_delete`). The bound object's state is the live one.
+/// (`tf::on_buffer_delete`, which asks every context of the share group). The
+/// bound object's state is the live one.
 pub(super) fn holds_buffer(c: &GlContext, slot: GLuint) -> bool {
     let holds =
         |attribs: &[GlVertexAttrib], element: GLuint| element == slot || attribs.iter().any(|a| a.buffer == slot);
@@ -197,8 +200,8 @@ pub(super) fn holds_buffer(c: &GlContext, slot: GLuint) -> bool {
 }
 
 /// The orphan in buffer slot `from` moved to slot `to` (`buffer::move_orphan`):
-/// every vertex array object that attaches it follows. That includes the
-/// bound one, whose state is the live `c.attribs` / `c.bound_element_buffer`:
+/// every vertex array object of `c` that attaches it follows. That includes
+/// the bound one, whose state is the live `c.attribs` / `c.bound_element_buffer`:
 /// an object unbound at the delete keeps the orphan and may be bound again
 /// before the name is. `to` 0: the orphan was freed, the attachments go.
 pub(super) fn orphan_moved(c: &mut GlContext, from: GLuint, to: GLuint) {
