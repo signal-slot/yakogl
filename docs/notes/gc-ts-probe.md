@@ -32,6 +32,10 @@ case 247 says the PE writes a SUPER_TILED D24S8 surface in the `Interleaved`
 super-tile order, not `layout::SUPER_ORDER`'s `Drm`. See "Result (item
 x2-ts-probe-d)" at the end.
 
+**On the STM32MP257F-DK** (GCNanoUltra31; item ts-probe-run) case 246 answers
+`YES` on all four arms. See "Result (item ts-probe-run)" at the end for what
+that shows, what it does not, and what a later fast clear has to respect.
+
 **Case 247 is retired** (item dlayout-out): its question is answered (depth is
 `Interleaved`, `layout::DEPTH_SUPER_ORDER`). The case now SKIPs by name on
 every GPU. The hook `gc_debug_depth_dump`, `src/vivante/depth_dump.rs`,
@@ -968,3 +972,37 @@ What it means:
 cleared tile (W8's own board check), the depth TS (W9's), the sampler's TS
 (W10 and later), and modes 0 and 2 of case 247 (not built: the hook refuses
 them).
+
+## Result (item ts-probe-run): the STM32MP257F-DK, arms 0 to 3 `YES`
+
+Measured on the STM32MP257F-DK. The record is the slice
+`tools/cts/log/2027-01-01-mp2-gltest-228d5024-tsprobe/`, whose README holds the
+commands, the page words and the console of every boot.
+
+**What `YES` shows.** The resolve engine (RS) fills the tile-status buffer, and
+an RS resolve through it into another, linear buffer returns the clear value
+for the tiles marked cleared and the surface for the others. That holds from a
+TILED source (arms 0 to 2) and from a SUPER_TILED one (arm 3).
+
+**What it does not show.** Nothing below ran:
+- drawing into a cleared tile (the pixel engine updating the TS);
+- depth tile status (the probe's data and registers are the colour ones);
+- sampling through tile status;
+- the in-place resolve;
+- compressed data (arm 2 sets the compression bit of the resolve word only).
+
+**For a later fast clear.** No draw path fast-clears today: the builders in
+`src/vivante/rs_clear.rs` are called by the host tests only.
+- **Depth only.** The back end's texture descriptors read no tile status
+  (`TX_CTRL` 0 in `src/vivante/texture.rs`), and a colour texture is rendered
+  in place and sampled from the same storage (`src/vivante/owned.rs`), so a
+  fast-cleared colour target would have to be resolved before it is sampled.
+  The same holds for a depth texture that is sampled: the gain is for a depth
+  surface that nothing reads around the tile status.
+- **A gl_test case that proves it comes before any back-end change:** depth
+  tile status and a draw into a cleared tile are both unproven.
+- **A depth-only clear does not qualify as it stands.** `rs_clear_of`
+  (`src/vivante/backend.rs`) treats every depth surface as D24S8, so a clear of
+  depth without stencil is a plain RS fill with a partial byte mask.
+  `depth_fast_clear` (`src/vivante/rs_clear.rs`) accepts the full mask only, as
+  `ts::depth_clear_uses_ts` (`src/vivante/ts.rs`) says.

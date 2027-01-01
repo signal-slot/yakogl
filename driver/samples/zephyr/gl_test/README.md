@@ -247,6 +247,15 @@ Kconfig (`Kconfig`, the STM32MP257F-DK menu):
   `gl_test: lane-z arm <mode> <name>: rc <rc>`; then
   `gl_test: lane-z A/B: immediate rc -, constant-file rc -, profile rc R0, constant-file-int rc -, fs-zw-split rc -, dual16-sh-config rc R5, ps-msaa-config-init rc R6, profile-first rc R0a, profile-before-flop-reset rc R0b, flop-reset rc R7, vs-8b8-init rc R8, usc-control-init rc R9, fs-dp-split rc R10, vs-zw-split rc R11, vs-out-split rc R13`
   (the literal arms 1-4 no longer run and read `-`; R0 is the last arm's).
+- `GL_TEST_GC_TS_PROBE` (off by default; in the "gl_test on a Vivante" menu;
+  needs `YAKOGL_TEST_KNOBS`): builds case 246 `tsprobe`, the tile-status
+  probe (`docs/notes/gc-ts-probe.md`). Run it with `GL_TEST_MP2_CASE=246`.
+- `GL_TEST_MP2_TS_PROBE_ARM` (0 by default, 0 to 3; needs
+  `GL_TEST_GC_TS_PROBE`): the arm of case 246 this image runs. 0: a TILED
+  surface, 128-byte tile status; 1: the same with `COLOR_AUTO_DISABLE`; 2:
+  256-byte tile status with the compression bits of Mesa's resolve word; 3: a
+  SUPER_TILED surface, 128-byte tile status. Run arm 0 first: the others mean
+  something only after its `YES`.
 
 A one-case run (`GL_TEST_MP2_CASE` other than 7, a `SET_HEAD` of one case,
 or a one-number `GL_TEST_MP2_CASES`) has no set tally of its own, so the
