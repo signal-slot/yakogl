@@ -652,7 +652,7 @@ fn sub_box(s: &Shape, l: u32, compressed: bool) -> Option<Box3> {
         }
         let from = if len > 6 { 3 } else { 1 };
         let mut to = len - 1;
-        if to % 4 == 0 {
+        if to.is_multiple_of(4) {
             to -= 1;
         }
         (to > from).then_some((from, to - from))
