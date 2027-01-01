@@ -32,12 +32,14 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr --test gl_mag_proof
 //! ```
+//!
+//! gate: test host-test,gpu-powervr
 
 #[path = "../src/gl/mag_proof.rs"]
 mod mag_proof;
 
 use mag_proof::*;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 // ---- expression helpers ----
 
@@ -176,9 +178,9 @@ fn quad() -> AttribSource {
 }
 
 fn draw(viewport: (u32, u32), texture: (u32, u32)) -> DrawState {
-    let mut attributes = HashMap::new();
+    let mut attributes = BTreeMap::new();
     attributes.insert("position".to_string(), quad());
-    let mut uniforms = HashMap::new();
+    let mut uniforms = BTreeMap::new();
     uniforms.insert("uvOffset".to_string(), UniformValue::Vec(vec![0.0, 0.0]));
     uniforms.insert("uvScale".to_string(), UniformValue::Vec(vec![1.0, 1.0]));
     // src/scene-terrain.cpp:103 (OverlayRenderer opacity 0.6),
