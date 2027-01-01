@@ -173,7 +173,7 @@ struct JmFrame {
     /// its address: a draw of the same blend names it (Mesa uploads one once,
     /// pan_blend_cso.c).
     #[cfg(feature = "mali-bifrost")]
-    blend: [Option<(crate::shaderc::online::mali::blend::Key, u64)>; jm::draw::MAX_COLOUR_TARGETS],
+    blend: [Option<(crate::shaderc::online::mali::blend::Key, u64)>; frame::MAX_COLOUR_TARGETS],
 }
 
 /// See [`JmFrame::last`].
