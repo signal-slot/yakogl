@@ -15,16 +15,16 @@
 //!   component then a constant as the colour's first word).
 //! - `fs_struct_uniform`: `uniform_api.random.23` (a struct of structs with
 //!   matrix, `bvec4`, `ivec4`, bool and sampler members, every leaf compared
-//!   with constants; Mesa's fragment program is 1342 words). Refused before
-//!   any lowering: the module is past the walk's tables (`nir/types.rs`
-//!   `MAX_VALUES` and `MAX_LOCALS`, nir_fs/walk.rs `walk`'s first check).
-//!   Its test is ignored and `refusals_pinned` asserts the refusal; a
-//!   lowering removes the `ignore` and the pin together.
+//!   with constants; Mesa's fragment program is 1342 words). Byte-equal on
+//!   the shader NIR path (`cfg(mali_snir)`, the default build). The old
+//!   walks refuse it (`mali-old-walks`: the module is past their tables,
+//!   `nir/types.rs` `MAX_VALUES`): there its test is ignored and
+//!   `refusals_pinned` checks the refusal.
 //!
 //! `fs_struct_uniform` was drawn with every struct member set
 //! (`gl_ref.py --uniform-values`, `tools/mali/README-deqp_ref.md`), so it is
-//! compared with the members' values ([`mali_ref::differences_members`]),
-//! as `tests/mali_deqp_b/mali_deqp_fclane3_uapi.rs` compares its references.
+//! compared with the members' values, as [`mali_ref::differences`] does for
+//! every reference not in [`mali_ref::DRAWN_WITHOUT_MEMBERS`].
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_e mali_deqp_unitype4::
@@ -41,16 +41,13 @@ fn fs_other() {
 }
 
 #[test]
-#[ignore = "refused: the module is past the walk's value and local tables; pinned by refusals_pinned"]
+#[cfg_attr(not(mali_snir), ignore = "old walks: refused, more IR values than MAX_VALUES; pinned by refusals_pinned")]
 fn fs_struct_uniform() {
-    let name = "deqp_unitype4_fs_struct_uniform";
-    let r = mali_ref::Reference::load(name);
-    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
-    let d = mali_ref::differences_members(&r, &pair, true);
-    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
+    mali_ref::assert_matches("deqp_unitype4_fs_struct_uniform");
 }
 
-/// The ignored reference above and the refusal the compiler gives it now.
+/// The refusal the old walks give the reference above.
+#[cfg(not(mali_snir))]
 #[test]
 fn refusals_pinned() {
     let moved = mali_ref::refusal_change(
