@@ -807,6 +807,11 @@ int gc_render_submit(const struct gc_submit *s, uint32_t *fence_out)
 		if (g->fence_next == 0) {
 			g->fence_next = 1;   /* 0 means "nothing submitted" */
 		}
+		/* Forget an abandoned fence this far back: 2^31 kicks after
+		 * it, fence_lost() would take new fences for older ones. */
+		if (fence - g->fence_lost >= UINT32_C(1) << 30) {
+			g->fence_lost = 0;
+		}
 	}
 	event = gc_event_alloc(g, fence, 1000);
 	if (event < 0) {
@@ -1053,7 +1058,7 @@ int gc_render_recover(const char *why)
 	/* Hold the ring against new writers for the whole sequence: between
 	 * the reset and gc_ring_init() there is no ring to write into. */
 	k_mutex_lock(&g->submit_lock, K_FOREVER);
-	abandoned = g->fence_next - 1;
+	abandoned = gc_fence_last(g);
 	LOG_ERR("recovering the GPU (%s): fences %u..%u abandoned, %u already done", why,
 		g->fence_done + 1, abandoned, g->fence_done);
 
@@ -1113,10 +1118,10 @@ int gc_render_reset_idle(void)
 		return -ENODEV;
 	}
 	k_mutex_lock(&g->submit_lock, K_FOREVER);
-	if (g->fence_done != (uint32_t)(g->fence_next - 1)) {
+	if (g->fence_done != gc_fence_last(g)) {
 		k_mutex_unlock(&g->submit_lock);
 		LOG_WRN("idle reset refused: fences through %u submitted, %u done",
-			g->fence_next - 1, g->fence_done);
+			gc_fence_last(g), g->fence_done);
 		return -EBUSY;
 	}
 	rc = reset_reinit(g, "idle reset");
@@ -1158,7 +1163,7 @@ int gc_render_quiesce(uint32_t timeout_ms)
 		return -EBUSY;
 	}
 	s_ready = false;
-	last = g->fence_next - 1;
+	last = gc_fence_last(g);
 	while (!(done = fence_done(g, last)) && k_uptime_get() - t0 < (int64_t)timeout_ms) {
 		k_sleep(K_MSEC(1));
 	}

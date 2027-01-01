@@ -23,6 +23,9 @@
  *            at 20 ms plus the same 15 ms of the dump, fence_timeouts and
  *            resets move by one
  *
+ * Then the fence counter at its wrap (issue #29208), wrap_cases(): the fence
+ * after UINT32_MAX is 1, and the one before 1 is UINT32_MAX, not 0.
+ *
  * With --table it prints the rows without the check (run.sh, for an older
  * gc_render.c); otherwise a row off its expected value fails the run.
  */
@@ -191,6 +194,64 @@ static const struct model_case s_cases[] = {
 	{ "timeout", false, false, 20, { 0 }, -ECANCELED, 35000, 20, 1, 1, 20000 },
 };
 
+static int s_wrap_fail;
+
+static void expect(const char *what, long long got, long long want)
+{
+	if (got == want) {
+		printf("ok    wrap: %s\n", what);
+	} else {
+		printf("FAIL  wrap: %s: %lld, not %lld\n", what, got, want);
+		s_wrap_fail = 1;
+	}
+}
+
+/* `next` is the next fence, `done` the newest completed, no interrupt due */
+static void counter_at(struct gc_dev *g, uint32_t next, uint32_t done, uint32_t lost)
+{
+	g->fence_next = next;
+	g->fence_done = done;
+	g->fence_lost = lost;
+	s_nirq = 0;
+	s_next_irq = 0;
+}
+
+static int wrap_cases(struct gc_dev *g)
+{
+	const struct gc_submit s = { 0 };
+	uint32_t fence = 0;
+	int64_t t0;
+
+	/* the idle reset between clients, fence UINT32_MAX the last one */
+	counter_at(g, 1, UINT32_MAX, 0);
+	expect("idle reset, UINT32_MAX done", gc_render_reset_idle(), 0);
+	counter_at(g, 1, UINT32_MAX - 1, 0);
+	expect("idle reset, UINT32_MAX running", gc_render_reset_idle(), -EBUSY);
+
+	/* a recovery that abandons fence UINT32_MAX */
+	expect("recover", gc_render_recover("test"), 0);
+	expect("the abandoned fence is lost", gc_render_wait(UINT32_MAX, 20), -ECANCELED);
+	expect("the abandoned fence counts as completed", gc_render_completed(), UINT32_MAX);
+	expect("the next submit", gc_render_submit(&s, &fence), 0);
+	expect("its fence", fence, 1);
+	g->fence_done = fence;
+	expect("its wait", gc_render_wait(fence, 20), 0);
+	expect("the fence before it is still lost", gc_render_wait(UINT32_MAX, 20), -ECANCELED);
+
+	/* a recovery long ago does not make new fences lost ones */
+	counter_at(g, 5u + (UINT32_C(1) << 31) + 1u, 5u + (UINT32_C(1) << 31), 5);
+	expect("a submit 2^31 kicks after a recovery", gc_render_submit(&s, &fence), 0);
+	g->fence_done = fence;
+	expect("its wait, 2^31 kicks after", gc_render_wait(fence, 20), 0);
+
+	/* the stop for good, last: the service does not come back from it */
+	counter_at(g, 1, UINT32_MAX, 0);
+	t0 = model_us;
+	expect("quiesce, UINT32_MAX done", gc_render_quiesce(20), 0);
+	expect("quiesce waited (us)", model_us - t0, 0);
+	return s_wrap_fail;
+}
+
 int main(int argc, char **argv)
 {
 	static const struct device dev = { "gc7000" };
@@ -266,6 +327,9 @@ int main(int argc, char **argv)
 		if (g->fence_done != fence) {
 			g->fence_done = fence;
 		}
+	}
+	if (check) {
+		fail |= wrap_cases(g);
 	}
 	return fail;
 }
