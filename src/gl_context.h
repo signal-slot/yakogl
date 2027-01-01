@@ -407,7 +407,13 @@ void gl_context_destroy(struct gl_context *c);
  * for the depth and stencil the context makes for it (src/gl/context.rs; the
  * create above answers NULL then) -- the context is then left bound to
  * the PREVIOUS surface, so a caller that discards the result draws into the
- * old surface and reads back the new one with no error raised anywhere. */
+ * old surface and reads back the new one with no error raised anywhere.
+ *
+ * A glClear still pending when gl_context_bind_surface() rebinds is carried
+ * out on the surface it was issued for, and the GPU has finished it when the
+ * call returns. The surface bound before the call must therefore still be
+ * mapped for the GPU during the call: do not free it first. A refused call
+ * leaves the clear pending. */
 void gl_context_set_current(struct gl_context *c);
 int gl_context_bind_surface(struct osal_gpu_mem *surface, uint32_t w, uint32_t h, uint8_t format,
 			    uint8_t samples);

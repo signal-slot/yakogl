@@ -2423,6 +2423,9 @@ pub unsafe extern "C" fn gl_context_set_current(c: *mut GlContext) {
 /// 0 on success, `-EINVAL` when the surface cannot be the render target,
 /// `-ENOMEM` when there is no memory for its depth and stencil.
 ///
+/// A glClear still pending is carried out first, on the surface it was issued
+/// for, and the GPU is done with it when this returns (src/gl_context.h).
+///
 /// Where the back end owns the layout of a window's depth and stencil, the
 /// context owns that storage. It stays, with its contents, for a surface of
 /// the size and sample count of the one before it that the context also had
@@ -2487,6 +2490,16 @@ fn bind_lent(s: &OsalGpuMem, w: u32, h: u32, format: u8, samples: u8, own_depth:
         glog!("gl_context_bind_surface: {}x{} has no memory for its depth", w, h);
         return -ENOMEM;
     };
+    /* A pending glClear is a command against the surface bound now: carried
+     * out before anything of that surface changes, and finished before an
+     * owned one is freed or the caller frees a lent one, as `destroy_with`
+     * does. A refused bind has returned above and leaves it pending. egl.rs
+     * flushes before it binds its own surfaces. */
+    if own_depth && super::draw::has_pending_clear(c) {
+        super::draw::flush_pending_clear(c);
+        crate::backend::flush();
+        crate::backend::finish();
+    }
     if c.default_surface_valid && c.default_surface_owned {
         osal::gpu_free(&mut c.default_surface);
     }
