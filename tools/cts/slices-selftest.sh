@@ -442,6 +442,34 @@ case "$out" in "exit 0:"*) bad "glmark2 reset outside a scene: $out";;
   *"(reset 3)"*"outside any scene"*"counts 4 GPU resets, the scenes show 2"*) ok "glmark2: a reset outside any scene and an uncounted one are problems";;
   *) bad "glmark2 reset outside a scene: $out";; esac
 
+# A list that repeats its scenes: a hang in any pass, its result line cut by
+# the hang's lines or not, is that scene's Fail with the pass and the fence.
+rep="$t/cases/hang-repeat"; mkdir -p "$rep"
+loop='[loop] fragment-loop=false:fragment-steps=5:vertex-steps=5'
+{ for e in 0 1 2 3 4 5; do
+    printf 'glmark2-mem: entry %s before setup: osal(gc) mem\n' "$e"
+    case $e in
+      0|2|4) printf '%s\n' '[build] use-vbo=false: FPS: 220 FrameTime: 4.545 ms'
+             printf '%s\n' 'glmark2-frame: [build] use-vbo=false: 100 frames' ;;
+      3) printf '%s:' "$loop"; hung_lines 100 1; printf '%s\n' ' FPS: 109 FrameTime: 9.176 ms' ;;
+      5) hung_lines 200 2; printf '%s: FPS: 110 FrameTime: 9.100 ms\n' "$loop" ;;
+      *) printf '%s:\n' "$loop"; printf '%s\n' ' FPS: 143 FrameTime: 6.995 ms'
+         printf 'glmark2-frame: %s: 100 frames\n' "$loop" ;;
+    esac
+  done
+  printf '%s\n' '  glmark2 Score: 138' 'glmark2: 800x600, shown yes, GPU resets 2, GL errors recorded 0'
+} > "$rep/console.txt"
+out=$(python3 -I "$tool" cases "$rep" --stdout 2>/dev/null)
+want=$(printf 'glmark2 %s\tFail\t-\tGPU hang in 2 of 3 passes: pass 2 (entry 3): %s; pass 3 (entry 5): %s' "$loop" \
+  "$(hung 100 1 | sed 's/^GPU hang: //')" "$(hung 200 2 | sed 's/^GPU hang: //')")
+if [ "$(printf '%s\n' "$out" | grep -F 'glmark2 [loop]')" = "$want" ] &&
+   [ "$(printf '%s\n' "$out" | grep -F 'glmark2 [build]')" = "$(printf 'glmark2 [build] use-vbo=false\tPass\t4.545\t')" ]; then
+  ok "glmark2: a hang in a later pass of a repeated scene fails that scene's one row"
+else bad "glmark2 repeated scene: $out"; fi
+err=$(python3 -I "$tool" cases "$rep" --stdout 2>&1 >/dev/null)
+case "$err" in *"outside any scene"*|*"GPU resets, the scenes show"*) bad "glmark2 repeated scene leaves a hang unplaced: $err";;
+  *) ok "glmark2: every hang of a repeated list is placed in a scene";; esac
+
 mkdir -p "$t/x2log"; cp -r "$t/x2/$xn" "$t/x2/$xm" "$t/x2/$xg" "$t/x2/$xz" "$t/x2log/" 2>/dev/null; rm -rf "$t/x2log"/*-c "$t/x2log"/*-b
 cp -r "$t/x2/$xa" "$t/x2log/"
 out=$(python3 -I "$tool" state --log "$t/x2log" --board x2 --set gles2 2>&1)

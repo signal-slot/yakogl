@@ -81,7 +81,10 @@ of the three board images and prints a Markdown table: one row per scene with
 the scene string, upstream's `FrameTime` in ms and the FPS, then the final
 score. `--cells` prints only `terrain 178.86 ms (6 FPS), shadow ..., refract
 ...`, the ms-a-frame cells of a glmark2 result (a board reports ms a frame,
-not fps). Exit 0: parsed; 1: a scene line damaged, a scene that started
+not fps). A scene during a pass of which the GPU hung has no time: the table
+prints the hang (the pass, the fence) in its place and `--cells` gives no
+cells if it is one of the three. Exit 0: parsed; 1: a scene line damaged, a
+scene listed twice, a hang no result line covers, a scene that started
 and printed no result, a ran count that disagrees with the lines, no score, or
 (with `--cells`) one of the three scenes without a time; 2: no glmark2 output.
 `cts-selftest.sh --check glmark2_ms` runs it on `testdata/glmark2-ms/` (a pass log in
