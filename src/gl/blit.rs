@@ -224,8 +224,8 @@ fn attachment_image(c: &GlContext, a: &GlAttachment) -> Option<Image> {
             (surf, texture_bits(t), t.bgra || t.pe_order, t.bgra, Some((a.name as usize, a.level)))
         }
         _ => {
-            let surf = renderbuffer_surf_format(s.internalformat);
-            let bits = renderbuffer_bits(s.internalformat);
+            let surf = renderbuffer_surf_format(s.internalformat, s.samples);
+            let bits = renderbuffer_bits(s.internalformat, s.samples);
             if bits.rgba == [0; 4] {
                 return None; /* a depth or stencil renderbuffer */
             }
@@ -304,7 +304,10 @@ fn attachment_kind(c: &GlContext, a: &GlAttachment) -> Option<ColorKind> {
             }
             texture_bits(t)
         }
-        GL_RENDERBUFFER => renderbuffer_bits(attachment_storage(c, a)?.internalformat),
+        GL_RENDERBUFFER => {
+            let s = attachment_storage(c, a)?;
+            renderbuffer_bits(s.internalformat, s.samples)
+        }
         _ => return None,
     };
     if bits.rgba == [0; 4] {
@@ -447,7 +450,7 @@ fn ds_format(c: &GlContext, fb: GLuint, stencil: bool) -> Option<DsImage> {
      * (attachment_storage names every depth texture D24 or D24S8) */
     let b = match a.type_ {
         GL_TEXTURE => texture_bits(c.texture_ref(a.name)?),
-        _ => renderbuffer_bits(s.internalformat),
+        _ => renderbuffer_bits(s.internalformat, s.samples),
     };
     Some(DsImage {
         fmt: (b.depth, b.component_type, b.stencil),
@@ -2115,7 +2118,7 @@ mod tests {
     /// Is GL_RGB10_A2 its own renderbuffer class in this build (the 10/10/10/2
     /// word)? Elsewhere it is RGBA8888 and these cases do not apply.
     fn rgb10a2_class() -> bool {
-        renderbuffer_surf_format(GL_RGB10_A2) == GLES_SURF_RGB10_A2
+        renderbuffer_surf_format(GL_RGB10_A2, 0) == GLES_SURF_RGB10_A2
     }
 
     /// A blit out of and into an RGB10_A2 renderbuffer converts through the

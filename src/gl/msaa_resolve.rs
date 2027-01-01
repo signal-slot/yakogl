@@ -224,6 +224,10 @@ pub(crate) struct Stored {
     pub rule: Rule,
 }
 
+/// The count [`stored`] asks [`renderbuffer_surf_format`] with: what it
+/// describes keeps more than one sample, and any such count is stored alike.
+const MULTISAMPLED: u8 = 4;
+
 /// The stored-layout resolve of `internalformat`; None as [`rule`].
 ///
 /// A colour format's surface decides it: RGBA8888 (and XRGB8888) four UNORM
@@ -248,7 +252,7 @@ pub(crate) fn stored(internalformat: GLenum) -> Option<Stored> {
     ) {
         return Some(Stored { bytes: pixel_bytes(internalformat)?, rule: own });
     }
-    let surf = renderbuffer_surf_format(internalformat);
+    let surf = renderbuffer_surf_format(internalformat, MULTISAMPLED);
     let bytes = gles_surf_bytes_per_pixel(surf) as usize;
     /* integer formats keep sample 0 whatever surface holds them (an ES 2.0
      * report maps them to RGBA8888, where they are not colour-renderable) */
@@ -527,7 +531,7 @@ mod tests {
         use crate::backend::*;
         /* the narrow UNORMs are RGBA8888, four bytes averaged */
         for f in [GL_R8, GL_RG8, GL_RGB8, GL_RGBA8, GL_RGB565, GL_RGBA4, GL_RGB5_A1] {
-            assert_eq!(renderbuffer_surf_format(f), GLES_SURF_RGBA8888, "{f:#x}");
+            assert_eq!(renderbuffer_surf_format(f, MULTISAMPLED), GLES_SURF_RGBA8888, "{f:#x}");
             assert_eq!(stored(f), Some(Stored { bytes: 4, rule: Rule::Unorm8(4) }), "{f:#x}");
         }
         /* the half surfaces: RGB16F and RG16F are held as four halves */
@@ -539,14 +543,17 @@ mod tests {
         /* sRGB and RGB10_A2 as their surface is in this build */
         let srgb = if crate::REPORT_ES2 { Rule::Unorm8(4) } else { Rule::Srgb8A8 };
         assert_eq!(stored(GL_SRGB8_ALPHA8), Some(Stored { bytes: 4, rule: srgb }));
-        let rgb10a2 =
-            if renderbuffer_surf_format(GL_RGB10_A2) == GLES_SURF_RGB10_A2 { Rule::Rgb10A2 } else { Rule::Unorm8(4) };
+        let rgb10a2 = if renderbuffer_surf_format(GL_RGB10_A2, MULTISAMPLED) == GLES_SURF_RGB10_A2 {
+            Rule::Rgb10A2
+        } else {
+            Rule::Unorm8(4)
+        };
         assert_eq!(stored(GL_RGB10_A2), Some(Stored { bytes: 4, rule: rgb10a2 }));
         /* integer: sample 0 of the stored pixel, which is the format's own
          * where the build has the integer surfaces */
         for e in es3_formats::FORMATS.iter().filter(|e| e.is_integer()) {
             let st = stored(e.internalformat).unwrap();
-            let surf = renderbuffer_surf_format(e.internalformat);
+            let surf = renderbuffer_surf_format(e.internalformat, MULTISAMPLED);
             assert_eq!(st, Stored { bytes: gles_surf_bytes_per_pixel(surf) as usize, rule: Rule::Sample0(st.bytes) });
             if gles_surf_is_integer(surf) {
                 assert_eq!(Some(st.bytes), pixel_bytes(e.internalformat), "{}", e.name);

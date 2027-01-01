@@ -569,9 +569,9 @@ fn owned_target(c: &GlContext) -> Option<OwnedImage> {
 /// same layout ([`integer_texture_surface`] read backwards). `None` where
 /// that format's texel is not the surface's pixel
 /// (`gles_surf_bytes_per_pixel`): such a renderbuffer stays linear.
-fn rb_owned_texfmt(internalformat: GLenum) -> Option<u8> {
+fn rb_owned_texfmt(internalformat: GLenum, samples: u8) -> Option<u8> {
     use backend::*;
-    let surf = renderbuffer_surf_format(internalformat);
+    let surf = renderbuffer_surf_format(internalformat, samples);
     let texfmt = if gles_surf_int_layout(surf).is_some() {
         [
             GLES_TEXFMT_RGBA8I,
@@ -642,8 +642,8 @@ pub(super) fn rb_owned_layout(rb: &GlRenderbuffer) -> Option<super::hooks::Owned
 /// draws it single-sampled (`vivante::msaa_fbo::unsupported`), in place in
 /// the layout of its own size. One of 32 bits or fewer keeps linear storage,
 /// which its 4x scratch is resolved into.
-fn rb_ms_colour_owned(f: GLenum) -> bool {
-    gles_surf_bytes_per_pixel(renderbuffer_surf_format(f)) >= 8
+fn rb_ms_colour_owned(f: GLenum, samples: u8) -> bool {
+    gles_surf_bytes_per_pixel(renderbuffer_surf_format(f, samples)) >= 8
 }
 
 /// The factor each side of an owned renderbuffer of format `f` and `samples`
@@ -660,11 +660,11 @@ fn rb_owned_scale(f: GLenum, samples: u8) -> u32 {
 
 fn rb_owned_layout_of(f: GLenum, w: u32, h: u32, samples: u8, external: bool) -> Option<super::hooks::OwnedLayout> {
     let colour = is_color_format(f);
-    let asked = !colour || samples <= 1 || rb_ms_colour_owned(f);
+    let asked = !colour || samples <= 1 || rb_ms_colour_owned(f, samples);
     if external || w == 0 || h == 0 || !asked {
         return None;
     }
-    let question = if colour { rb_owned_texfmt(f)? } else { rb_depth_question(f)? };
+    let question = if colour { rb_owned_texfmt(f, samples)? } else { rb_depth_question(f)? };
     let k = rb_owned_scale(f, samples);
     let o = super::hooks::owned_layout(backend::GLES_TEXTYPE_2D, question, w * k, h * k, 1, 1)?;
     (o.levels == 1 && o.level[0].pitch != 0).then_some(o)
@@ -680,7 +680,10 @@ fn rb_owned_bind(c: &GlContext, ri: usize) -> backend::GlesTextureBind {
     let (format, owned) = if rb_depth_question(rb.internalformat).is_some() {
         (GLES_TEXFMT_R32F, backend::GLES_TEXBIND_OWNED_DEPTH)
     } else {
-        (rb_owned_texfmt(rb.internalformat).unwrap_or(backend::GLES_TEXFMT_RGBA8), backend::GLES_TEXBIND_OWNED)
+        (
+            rb_owned_texfmt(rb.internalformat, rb.samples).unwrap_or(backend::GLES_TEXFMT_RGBA8),
+            backend::GLES_TEXBIND_OWNED,
+        )
     };
     backend::GlesTextureBind {
         format,
@@ -976,6 +979,9 @@ pub(super) struct Storage {
     pub(super) w: u32,
     pub(super) h: u32,
     pub(super) internalformat: GLenum,
+    /// GL_RENDERBUFFER_SAMPLES of a renderbuffer, 0 of a texture: with
+    /// `internalformat`, what names its surface ([`renderbuffer_surf_format`]).
+    pub(super) samples: u8,
     /// Byte offset of the attached level/face/layer inside `mem`.
     pub(super) offset: u32,
 }
@@ -1051,6 +1057,19 @@ fn widened_into(narrow: u8, wide: u8) -> bool {
 /// (docs/notes/v3d-rgb10a2.md (a)).
 fn rgb10a2_surface() -> bool {
     !crate::REPORT_ES2 && backend::rt_format_drawable(GLES_SURF_RGB10_A2)
+}
+
+/// [`rgb10a2_surface`] of a renderbuffer of `samples` samples: on the
+/// GC7000UL one that keeps more than one is RGBA8888. Its resolve engine
+/// averages no 10/10/10/2 word (`msaa_hw::gc::rs_resolve_format_of_surface`),
+/// so the word could only be drawn single-sampled, and beside a 4x depth
+/// image not at all. Mesa's etnaviv does the same: it offers the format at
+/// one sample only, and st_format.c's list for GL_RGB10_A2 goes on to an
+/// 8-bit one. ES 3.0.6 4.4.2.2 asks for at least the format's 10 bits a
+/// colour; this stores 8, and the size queries say so
+/// ([`renderbuffer_bits`]).
+fn rgb10a2_renderbuffer_surface(samples: u8) -> bool {
+    rgb10a2_surface() && !(cfg!(feature = "gpu-vivante") && samples > 1)
 }
 
 /// The surface of a texture in the RGB10A2 class, the way
@@ -1137,6 +1156,7 @@ pub(super) fn attachment_storage(c: &GlContext, a: &GlAttachment) -> Option<Stor
                 w: lw,
                 h: lh,
                 internalformat: if t.format == GL_DEPTH_STENCIL { GL_DEPTH24_STENCIL8 } else { GL_DEPTH_COMPONENT24 },
+                samples: 0,
                 offset,
             });
         }
@@ -1250,7 +1270,14 @@ pub(super) fn attachment_storage(c: &GlContext, a: &GlAttachment) -> Option<Stor
             if pitch < lw || !pitch.is_multiple_of(2) || !storage_holds_at(&t.mem, offset, lw, lh, bpp, pitch) {
                 return None;
             }
-            return Some(Storage { mem: Some(MemLoc::Texture(a.name as usize)), w: lw, h: lh, internalformat, offset });
+            return Some(Storage {
+                mem: Some(MemLoc::Texture(a.name as usize)),
+                w: lw,
+                h: lh,
+                internalformat,
+                samples: 0,
+                offset,
+            });
         }
         let pitch = t.level_pitch_at(a.level as u32);
         /* so is a level laid out at the backend's linear row pitch
@@ -1275,7 +1302,14 @@ pub(super) fn attachment_storage(c: &GlContext, a: &GlAttachment) -> Option<Stor
         if !storage_holds_at(&t.mem, offset, lw, lh, gles_texfmt_bytes(t.texfmt), rows) {
             return None;
         }
-        return Some(Storage { mem: Some(MemLoc::Texture(a.name as usize)), w: lw, h: lh, internalformat, offset });
+        return Some(Storage {
+            mem: Some(MemLoc::Texture(a.name as usize)),
+            w: lw,
+            h: lh,
+            internalformat,
+            samples: 0,
+            offset,
+        });
     }
     if a.type_ == GL_RENDERBUFFER {
         let rb = c.renderbuffer_ref(a.name)?;
@@ -1286,7 +1320,7 @@ pub(super) fn attachment_storage(c: &GlContext, a: &GlAttachment) -> Option<Stor
         /* a colour renderbuffer's storage (its own or an image's) must hold
          * the rows the PBE writes, in the surface its format maps to */
         let bpp = if is_color_format(rb.internalformat) {
-            gles_surf_bytes_per_pixel(renderbuffer_surf_format(rb.internalformat))
+            gles_surf_bytes_per_pixel(renderbuffer_surf_format(rb.internalformat, rb.samples))
         } else {
             RGBA8_BPP
         };
@@ -1298,6 +1332,7 @@ pub(super) fn attachment_storage(c: &GlContext, a: &GlAttachment) -> Option<Stor
             w: rb.width,
             h: rb.height,
             internalformat: rb.internalformat,
+            samples: rb.samples,
             offset: 0,
         });
     }
@@ -1329,7 +1364,7 @@ fn owned_attachment_storage(
         .filter(|&o| o + lv.layer_stride as u64 <= t.mem.size as u64)
         .and_then(|o| u32::try_from(o).ok())?;
     let (lw, lh) = ((t.width >> l).max(1), (t.height >> l).max(1));
-    Some(Storage { mem: Some(MemLoc::Texture(a.name as usize)), w: lw, h: lh, internalformat, offset })
+    Some(Storage { mem: Some(MemLoc::Texture(a.name as usize)), w: lw, h: lh, internalformat, samples: 0, offset })
 }
 
 /// The depth attachment `a` (the stencil attachment of a framebuffer with
@@ -1609,7 +1644,10 @@ fn is_renderbuffer_color_format(f: GLenum) -> bool {
 /// The renderbuffer used to be RGBA8888 whatever was asked for, float names
 /// included, so a GL_RGBA16F renderbuffer was rendered and read back as
 /// eight-bit unorm while `GL_RENDERBUFFER_INTERNAL_FORMAT` said otherwise.
-pub(super) fn renderbuffer_surf_format(internalformat: GLenum) -> u8 {
+///
+/// `samples` is its GL_RENDERBUFFER_SAMPLES (0 for a texture's image): it
+/// decides GL_RGB10_A2 alone ([`rgb10a2_renderbuffer_surface`]).
+pub(super) fn renderbuffer_surf_format(internalformat: GLenum, samples: u8) -> u8 {
     match internalformat {
         GL_RGBA16F | GL_RGB16F | GL_RG16F => GLES_SURF_RGBA16F,
         GL_R16F => GLES_SURF_R16F,
@@ -1619,7 +1657,7 @@ pub(super) fn renderbuffer_surf_format(internalformat: GLenum) -> u8 {
         GL_SRGB8_ALPHA8 if !crate::REPORT_ES2 => GLES_SURF_SRGB8_A8,
         /* the 10/10/10/2 word where the back end renders it, RGBA8888 (two
          * bits of each colour lost, alpha widened) elsewhere */
-        GL_RGB10_A2 if rgb10a2_surface() => GLES_SURF_RGB10_A2,
+        GL_RGB10_A2 if rgb10a2_renderbuffer_surface(samples) => GLES_SURF_RGB10_A2,
         f if is_integer_color_format(f) => integer_surf_format(f).unwrap_or(GLES_SURF_RGBA8888),
         /* RG32F, RGBA32F and R11F_G11F_B10F in their own surfaces, only
          * where GL_EXT_color_buffer_float makes them renderbuffer storage */
@@ -1834,7 +1872,7 @@ fn pvr_output_budget_ok(c: &GlContext, fb: &GlFramebuffer) -> bool {
         let writes = i < fb.num_draw_buf as usize && fb.draw_buf[i] >= 0;
         let Some(a) = color_attachment(fb, i as u8).filter(|a| writes && a.type_ != GL_NONE) else { continue };
         let Some(st) = attachment_storage(c, a) else { continue };
-        let surf = renderbuffer_surf_format(st.internalformat);
+        let surf = renderbuffer_surf_format(st.internalformat, st.samples);
         /* an sRGB attachment of several is drawn as RGBA8 bytes the PBE
          * encodes, one register (`srgb_beside_other_as_rgba8`,
          * `srgb_targets_as_rgba8`); alone it fits either way */
@@ -1894,7 +1932,8 @@ fn gc_colour_list_ok(c: &GlContext, fb: &GlFramebuffer) -> bool {
     if attached_samples(c, fb).unwrap_or(0) <= 1 {
         return true;
     }
-    let surf = |a: &GlAttachment| attachment_storage(c, a).map(|s| renderbuffer_surf_format(s.internalformat));
+    let surf =
+        |a: &GlAttachment| attachment_storage(c, a).map(|s| renderbuffer_surf_format(s.internalformat, s.samples));
     let Some(half) = listed().filter_map(surf).find(|&s| matches!(s, GLES_SURF_RGBA16F | GLES_SURF_R16F)) else {
         return true;
     };
@@ -2069,7 +2108,7 @@ pub fn fb_target_format_n(c: &GlContext, n: u8) -> u8 {
         if a.type_ == GL_RENDERBUFFER {
             if let Some(rb) = c.renderbuffer_ref(a.name) {
                 if is_color_format(rb.internalformat) {
-                    return renderbuffer_surf_format(rb.internalformat);
+                    return renderbuffer_surf_format(rb.internalformat, rb.samples);
                 }
             }
         }
@@ -2241,7 +2280,7 @@ pub fn fb_absent_channels_at(c: &GlContext, gpu: u64) -> u8 {
             continue;
         }
         let bits = match a.type_ {
-            GL_RENDERBUFFER => c.renderbuffer_ref(a.name).map(|rb| renderbuffer_bits(rb.internalformat)),
+            GL_RENDERBUFFER => c.renderbuffer_ref(a.name).map(|rb| renderbuffer_bits(rb.internalformat, rb.samples)),
             GL_TEXTURE => c.texture_ref(a.name).map(texture_bits),
             _ => None,
         };
@@ -2490,7 +2529,7 @@ pub fn fb_target_n(c: &GlContext, n: u8) -> Option<(u64, u32, u32, u8)> {
             MemLoc::Texture(i) => {
                 ext_float_texture(&c.objs_ref().textures[i]).map_or(GLES_SURF_RGBA8888, |(_, surf)| surf)
             }
-            _ => renderbuffer_surf_format(f),
+            _ => renderbuffer_surf_format(f, st.samples),
         },
         /* an integer texture the wide store holds (R8I in RGBA8I, RG32UI in
          * RGBA32UI) is drawn as the store's surface, as attachment 0 is
@@ -2500,11 +2539,11 @@ pub fn fb_target_n(c: &GlContext, n: u8) -> Option<(u64, u32, u32, u8)> {
                 let t = &c.objs_ref().textures[i];
                 integer_texture_internalformat(t)
                     .and_then(|_| integer_texture_surface(t.texfmt))
-                    .unwrap_or_else(|| renderbuffer_surf_format(f))
+                    .unwrap_or_else(|| renderbuffer_surf_format(f, st.samples))
             }
-            _ => renderbuffer_surf_format(f),
+            _ => renderbuffer_surf_format(f, st.samples),
         },
-        f if f == GL_SRGB8_ALPHA8 || f == GL_RGB10_A2 => renderbuffer_surf_format(f),
+        f if f == GL_SRGB8_ALPHA8 || f == GL_RGB10_A2 => renderbuffer_surf_format(f, st.samples),
         _ => GLES_SURF_RGBA8888,
     };
     Some((mem.gpu + st.offset as u64, st.w, st.h, format))
@@ -3223,8 +3262,10 @@ pub fn implementation_color_read(c: &GlContext) -> (GLenum, GLenum) {
             _ => None,
         })
         .and_then(|a| attachment_storage(c, a))
-        .map_or((ColorKind::Float, false), |s| (color_kind(s.internalformat), s.internalformat == GL_RGB10_A2));
-    if packed && rgb10a2_surface() {
+        .map_or((ColorKind::Float, false), |s| {
+            (color_kind(s.internalformat), s.internalformat == GL_RGB10_A2 && rgb10a2_renderbuffer_surface(s.samples))
+        });
+    if packed {
         return (GL_RGBA, GL_UNSIGNED_INT_2_10_10_10_REV);
     }
     match kind {
@@ -3560,8 +3601,8 @@ impl AttachmentBits {
 }
 
 /// The bits of a renderbuffer of `internalformat` (0: no storage yet, every
-/// size 0 -- ES 3.0 6.1.13 for an unspecified image).
-pub(super) fn renderbuffer_bits(internalformat: GLenum) -> AttachmentBits {
+/// size 0 -- ES 3.0 6.1.13 for an unspecified image) and `samples` samples.
+pub(super) fn renderbuffer_bits(internalformat: GLenum, samples: u8) -> AttachmentBits {
     let un = GL_UNSIGNED_NORMALIZED;
     match internalformat {
         GL_RGBA4 => AttachmentBits::color([4, 4, 4, 4], un),
@@ -3573,7 +3614,7 @@ pub(super) fn renderbuffer_bits(internalformat: GLenum) -> AttachmentBits {
          * (`renderbuffer_surf_format`); held as RGBA8 elsewhere
          * (`is_color_format`): eight bits a channel, the same as
          * glGetRenderbufferParameteriv says */
-        GL_RGB10_A2 if rgb10a2_surface() => AttachmentBits::color([10, 10, 10, 2], un),
+        GL_RGB10_A2 if rgb10a2_renderbuffer_surface(samples) => AttachmentBits::color([10, 10, 10, 2], un),
         GL_RGB10_A2 if !crate::REPORT_ES2 => AttachmentBits::color([8, 8, 8, 8], un),
         GL_SRGB8_ALPHA8 => AttachmentBits { encoding: GL_SRGB, ..AttachmentBits::color([8, 8, 8, 8], un) },
         GL_R8 => AttachmentBits::color([8, 0, 0, 0], un),
@@ -3904,7 +3945,9 @@ pub unsafe extern "C" fn glGetFramebufferAttachmentParameteriv(
             }
             let b = match a.type_ {
                 GL_TEXTURE => c.texture_ref(a.name).map_or(AttachmentBits::NONE, texture_bits),
-                _ => c.renderbuffer_ref(a.name).map_or(AttachmentBits::NONE, |rb| renderbuffer_bits(rb.internalformat)),
+                _ => c
+                    .renderbuffer_ref(a.name)
+                    .map_or(AttachmentBits::NONE, |rb| renderbuffer_bits(rb.internalformat, rb.samples)),
             };
             /* a depth or stencil point reads only its own component */
             let b = match attachment {
@@ -4160,7 +4203,7 @@ fn renderbuffer_storage(
     if let Some(o) = rb_owned_layout_of(internalformat, width as u32, height as u32, samples, false) {
         let bpp = match rb_depth_question(internalformat) {
             Some(d24s8) => gles_texfmt_bytes(d24s8),
-            None => gles_surf_bytes_per_pixel(renderbuffer_surf_format(internalformat)),
+            None => gles_surf_bytes_per_pixel(renderbuffer_surf_format(internalformat, samples)),
         };
         if osal::gpu_alloc_aligned(context::heap_data(), o.bytes as usize, o.align, OSAL_MEM_DATA, &mut rb.mem) != 0 {
             c.set_error(GL_OUT_OF_MEMORY, FN);
@@ -4191,7 +4234,7 @@ fn renderbuffer_storage(
          * whatever the narrower format asked for), the float surfaces for the
          * half- and single-float names, which are wider than RGBA8 and were
          * under-allocated while every renderbuffer was RGBA8. */
-        let bpp = gles_surf_bytes_per_pixel(renderbuffer_surf_format(internalformat));
+        let bpp = gles_surf_bytes_per_pixel(renderbuffer_surf_format(internalformat, samples));
         let bytes = context::linear_surface_bytes(width as u32, height as u32, bpp);
         let pitch = context::linear_pitch(width as u32, bpp);
 
@@ -4260,7 +4303,7 @@ pub unsafe extern "C" fn glGetRenderbufferParameteriv(target: GLenum, pname: GLe
         | GL_RENDERBUFFER_GREEN_SIZE
         | GL_RENDERBUFFER_BLUE_SIZE
         | GL_RENDERBUFFER_ALPHA_SIZE => {
-            let bits = renderbuffer_bits(f);
+            let bits = renderbuffer_bits(f, rb.samples);
             /* an integer renderbuffer's own widths, and RGB10_A2's where
              * its surface is stored (10/10/10/2; 8 held as RGBA8) */
             if is_integer_color_format(f) || (f == GL_RGB10_A2 && !crate::REPORT_ES2) {
@@ -4577,7 +4620,9 @@ pub unsafe fn read_pixels(
      * an image whose bits are not known, read as stored */
     let absent_bits = if int_layout.is_none() && c.bound_framebuffer != 0 {
         c.framebuffer_ref(c.bound_framebuffer).map(|fb| &fb.color).and_then(|a| match a.type_ {
-            GL_RENDERBUFFER => c.renderbuffer_ref(a.name).map(|rb| renderbuffer_bits(rb.internalformat).rgba),
+            GL_RENDERBUFFER => {
+                c.renderbuffer_ref(a.name).map(|rb| renderbuffer_bits(rb.internalformat, rb.samples).rgba)
+            }
             GL_TEXTURE => c.texture_ref(a.name).map(|t| texture_bits(t).rgba),
             _ => None,
         })
