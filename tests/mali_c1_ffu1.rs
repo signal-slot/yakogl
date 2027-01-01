@@ -24,9 +24,10 @@
 //!   in Mesa's joined pairs and re-paired with `MKVEC.v2i16`; the `both`
 //!   programs' vertex shaders too (`nir/narrowings.rs`
 //!   `abs_pairs_together`: a member's lanes checked against 0.0).
-//! - `uniform_api.random.23` no longer stops at the 64-uniform limit of
-//!   `FsPrecision::fp32_uniforms`; its next refusal is the node table's
-//!   (`MaliError::TooManyValues`).
+//! - `uniform_api.random.23` is byte-equal on the shader NIR path
+//!   (`cfg(mali_snir)`, the default build). The old walks no longer stop at
+//!   the 64-uniform limit of `FsPrecision::fp32_uniforms`; their next refusal
+//!   is the node table's (`MaliError::TooManyValues`).
 //!
 //! The `deqp_c1_ffu1_*` references are the dEQP programs of the host run
 //! (`$CONNECTED_DEPS_DIR/deqp-es2-programs-*`), drawn with
@@ -43,6 +44,7 @@
 mod mali_ref;
 
 /// `MaliError::TooManyValues`'s text.
+#[cfg(not(mali_snir))]
 const TOO_MANY_VALUES: &str = "a shader of more than";
 
 /// The reference compiles byte-equal, its FAU words compared with the
@@ -117,8 +119,18 @@ fn initial_multi_nested_fs() {
     assert_matches_members("deqp_fsunif7_initial_multi_nested_fs");
 }
 
-/// `uniform_api.random.23`: past the fp32 uniform mask, refused by the
-/// node table.
+/// `uniform_api.random.23`: past the fp32 uniform mask.
+#[test]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "old walks: refused by the node table; pinned by random_23_is_refused_by_the_node_table"
+)]
+fn random_23() {
+    assert_matches_members("deqp_unitype4_fs_struct_uniform");
+}
+
+/// The refusal the old walks give [`random_23`]'s program.
+#[cfg(not(mali_snir))]
 #[test]
 fn random_23_is_refused_by_the_node_table() {
     mali_ref::assert_gap_or_compiles_ref("deqp_unitype4_fs_struct_uniform", TOO_MANY_VALUES);
