@@ -92,9 +92,15 @@ even width, so no test pins the image words of an odd one.
   `pbe_words_of_the_2dw_and_msaa4_stores` (`src/pvr/spm.rs`) pin them, and
   `rgba16f_pr_words_follow_mesa` and `msaa4_pr_words_follow_mesa`
   (`tests/pvr_pr_variant_pbe.rs`) check a kicked frame against Mesa's words.
-- `pr_scratch_for` allocates the scratch, its constants buffer and its DMA
-  data once per (width, height, samples, load), in four slots. A kick that
-  finds no slot or no memory keeps `frag_pr` zero.
+- `pr_scratch_for` keeps the scratch, its constants buffer and its DMA data
+  per (width, height, samples, load), in four slots. A combination it does not
+  hold takes an empty slot, else the least recently used slot whose kicks have
+  all completed. That slot's scratch memory is kept and zeroed when the new
+  one fits, else given back and a larger one allocated; its constants and DMA
+  data are written again. A kick that finds every slot with a kick in flight,
+  or no memory, waits for nothing and keeps `frag_pr` zero; the back end
+  counts it and says so once. The driver then queues no 3D_PR for it if it
+  stores colour.
 - The draw's combined texture descriptor (`TEX_DESC_DWORDS`) is our draw's
   layout, not this 8-dword block.
 
@@ -139,11 +145,15 @@ face (`driver/src/pvr_pds_render_gen.h`), called from `src/pvr/backend.rs`:
 - `pr_variant_kick` uploads a 2-dword or 4x shader and builds its kick at the
   first frame that needs it.
 - The DMA data holds the constants buffer's address. The CPU writes the
-  buffer and the data once, and `pr_scratch_for` `cache_flush`es both.
-- `pr_fill` is called from `flush_frame` for a frame with a colour target,
-  one attachment (a 4x one may have its sample store beside it), no tile
-  buffer, not a mipmap-chain level, and a shape `spm_load_for` covers. Every
-  other frame keeps the block zero.
+  buffer and the data each time `pr_scratch_for` builds a slot, the first time
+  and when another combination takes it over, and `cache_flush`es both. A kick
+  that finds its combination writes neither.
+- `pr_fill` is called from `flush_frame` under
+  `PVR_BACKEND_OPT_PARTIAL_RENDER` for a frame with a colour target, one
+  attachment (a 4x one may have its sample store beside it), at draw buffer 0,
+  no tile buffer, not a mipmap-chain level, and a shape `spm_load_for` covers.
+  Every other frame keeps the block zero. The option follows the driver's knob
+  unless the application sets it.
 
 ## 4. The three `pds_pr_bgnd` words
 
@@ -176,7 +186,8 @@ background-object block):
   is right too: in gl_test case 268 every pixel read back was right
   (`tools/cts/log/2026-12-30-am62p-gltest-7b443bde-pr-final217/`). That was
   one size (1024x1024), RGBA8, one sample, with a 16-bit depth buffer; the
-  2-dword and 4x load shaders were not run there, and the session does not
+  2-dword and 4x load shaders were not run there (a later session ran them in
+  forced partial renders, "Open" below), and the session does not
   tell whether an ordinary frame's clear comes from the clear program at
   dk[64..69] or from `usc_clear_register[0]` (both hold the same colour).
 - For the ordinary case (every colour attachment STORE) Mesa's PR
@@ -210,6 +221,29 @@ Through the GL core:
 - A 1024x1024 RGBA8 target with a D16 depth texture:
   `case_217_frag_pr_with_the_option_on` (`tests/pvr_pr_forcedpr.rs`).
 
+The scratch slots, in `src/pvr/backend_tests.rs`:
+
+| test | pins |
+|---|---|
+| `pr_scratch_every_combination_gets_state_in_bounded_memory`, `pr_scratch_memory_does_not_grow_with_the_combinations` | more combinations than slots all get state, in bounded memory |
+| `pr_scratch_reuses_the_least_recently_used_slot` | the slot taken over |
+| `pr_scratch_with_an_unfinished_kick_is_not_reused` | a slot with a kick in flight is left alone |
+| `pr_scratch_peek_counts_what_the_scratch_holds`, `pr_scratch_peek_after_a_slot_was_reused` | `pvr_backend_pr_scratch_peek` |
+
+Also through the GL core:
+
+- The option's default is the driver's knob, and an explicit setting wins:
+  `the_default_is_the_drivers_knob_and_an_explicit_setting_wins`
+  (`tests/pvr_pr_option_default.rs`).
+- Depth/stencil words: `tests/pvr_pr_zs_formats.rs` (one test per format),
+  `option_on_swapped_frame_pr_block_stores_and_loads_depth`
+  (`tests/pvr_pr_swapzs.rs`) and
+  `case_217_frag_pr_zs_words_are_pr_zs_words_of_a_d16_target`
+  (`tests/pvr_pr_forcedpr.rs`).
+- Integer and wide targets: `two_dword_integer_targets_get_the_2dw_load`,
+  `four_dword_integer_targets_get_no_block`, `rgba32f_gets_no_block` and
+  `a_list_past_draw_buffer_0_gets_no_block` (`tests/pvr_pr_eligibility.rs`).
+
 `spm_load_by_dwords_and_samples` (`src/pvr/spm.rs`) pins the selection.
 `src/abi_layout.rs` pins the layout of `PvrRenderFragPr` (`pds_pr_bgnd` at
 offset 88).
@@ -223,8 +257,19 @@ it.
 
 - The two decisions the board had to verify, the `pds_pr_bgnd` placement
   (D, section 4) and the unit oddity (section 2: 8 dwords), hold in
-  `tools/cts/log/2026-12-30-am62p-gltest-7b443bde-pr-final217/`: case 217's
-  partial render gives the right picture, and ordinary frames are right at D
-  (case 268). Both cases are 1024x1024 RGBA8, one sample, with a 16-bit depth
-  buffer. Still open: other sizes, and a board run of the 2-dword and 4x load
-  shaders, which that session did not have.
+  `tools/cts/log/2026-12-30-am62p-gltest-7b443bde-pr-final217/` for the
+  one-dword load at 1024x1024.
+- Since then, forced partial renders read back right with all three loads:
+  RGBA8 at 800x600, RGBA16F, 4x RGBA8 at 704x704 and several in one kick
+  (`tools/cts/log/2026-12-31-am62p-gltest-57c4e13e-pr-variants/`), RGBA16UI
+  (`tools/cts/log/2027-01-01-am62p-gltest-bbe9c628-pr-paths/`) and a reused
+  scratch slot
+  (`tools/cts/log/2027-01-01-am62p-gltest-936bf8a2-pr-reuse/`). The regression
+  set, which had no partial render, ends the same with the knob off and on
+  (`tools/cts/log/2027-01-01-am62p-gltest-bbe9c628-pr-regress/`).
+- Still open: 4x samples swapped within a pixel (the rectangles lay on whole
+  pixels) and 4x at other sizes; image words of an odd width, which no test
+  pins and no record names; reuse into kept memory, with kicks in flight, and
+  for the 2-dword and 4x loads. The rest of the open list is in the status
+  block of `docs/notes/pvr-render-pool.md`, "Design: the firmware's partial
+  render".
