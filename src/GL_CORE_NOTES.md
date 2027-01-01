@@ -303,11 +303,11 @@ core tells it when they are gone (`backend::attachment_gone`, in the form of
 `free_texture`, the share group's end), when its storage is specified again
 (`context::respecified`), and when a surface is destroyed. A whole clear with
 no draw after it leaves one value, which the backend keeps without a buffer.
-Each backend keeps `ds_retention::DS_SLOTS` (32) buffers, so that GPU memory,
-not the slot count, is what runs out. With every one holding contents, or no
-memory for the buffer, a draw that needs another is `GL_OUT_OF_MEMORY` with one
-line naming it (gl_test 162); a buffer that held nothing given to another
-target is counted on the exit line ("ds given up").
+The PowerVR, the V3D 4.2 and the Mali each keep `ds_retention::DS_SLOTS` (32)
+buffers, so that GPU memory, not the slot count, is what runs out. With every
+one holding contents, or no memory for the buffer, a draw that needs another is
+`GL_OUT_OF_MEMORY` with one line naming it (gl_test 162); the PowerVR counts a buffer that
+held nothing given to another target on its exit line ("ds given up").
 
 `glReadPixels` takes the pairs of the surface the read buffer's target is
 stored as (`read_pixels`, over `fb_target_format`'s answer):
@@ -597,13 +597,22 @@ entry keeps its ES 3.0 rules for whoever resolves it anyway.
   attached images have the same width and height"). ES 3.0 4.4.4.2 cannot
   generate that token, and 4.4.1 defines rendering "only within the largest
   area that can fit in all of the attachments", so the default build
-  calls it complete and each draw target carries its own size. The PowerVR
-  clips every PBE target to its own size; the V3D refuses unequal sizes by
-  name; the GC7000's MRT path clips once, to RT 0
-  (`clip_rect`), so it refuses a later target smaller than RT 0 by name (`a
-  colour attachment past the first is smaller than the first`)
-  and draws one at least as large. Its single SE scissor could clip to the
-  intersection; that is not done.
+  calls it complete and each draw target carries its own size. What the
+  back ends do with them (a `GL_NONE` slot has no size):
+  - GC7000: draws and clears stay inside the intersection. `colour_area`
+    takes the smallest width and height of the targets written, `clip_rect`
+    and `clear_clip_rect` clamp to it, and `emit_raster_state` sets it as
+    the one SE scissor and clip (`src/vivante/backend.rs`).
+  - V3D 4.2: the job's frame is the intersection (`extra_targets`,
+    `src/v3d/backend.rs`), each render target stored at its own pitch
+    (`docs/notes/v3d-mrt-sizes.md`). V3D 7.1 takes the same minimum in
+    `glue71::frame`.
+  - PowerVR: the render is the frame target's size and each PBE target is
+    clipped to its own size (`pbe_reg_words_gamma`'s caller in
+    `src/pvr/backend.rs`). Nothing narrows it to the intersection, so an
+    attachment larger than the smallest can be written outside it.
+  - Mali: refuses a later target whose size is not the first's, by name
+    (`check_targets`, `NOT_BUILT_TARGET_SIZES`, `src/mali/backend.rs`).
 
 ## One descriptor per sampler the shader declares
 
