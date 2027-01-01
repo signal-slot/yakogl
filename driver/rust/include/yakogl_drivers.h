@@ -2729,11 +2729,14 @@ struct yd_pvr_post_ring {
 };
 
 /* The dump of the first kick that had a partial render (gpu::pvr::render,
- * pr_dump_poll): printed, the kick, the last kicks' SPM scratch addresses. */
+ * pr_dump_poll): printed, the kick, the last kicks' SPM scratch addresses; and
+ * the last kick that running out of memory would leave without a way on
+ * (no_way_on_at_maximum). */
 #define YD_PVR_GEOM_UFO_SLOTS 16
 struct yd_pvr_pr_dump {
 	uint32_t said, kick;
 	uint64_t scratch[YD_PVR_GEOM_UFO_SLOTS];
+	uint32_t no_way_on, pad;
 };
 
 /* The last completed kick in microseconds (yd_pvr_render_last_kick_us). */
@@ -3799,7 +3802,7 @@ _Static_assert(sizeof(struct yd_pvr_render) ==
 	       864 + 176 * YD_PVR_HWRT_SETS + sizeof(struct yd_pvr_kick_times) + 16 +
 		       sizeof(struct yd_pvr_post_ring) + sizeof(struct yd_pvr_pr_dump),
 	       "struct yd_pvr_render");
-_Static_assert(sizeof(struct yd_pvr_pr_dump) == 8 + 8 * YD_PVR_GEOM_UFO_SLOTS, "struct yd_pvr_pr_dump");
+_Static_assert(sizeof(struct yd_pvr_pr_dump) == 16 + 8 * YD_PVR_GEOM_UFO_SLOTS, "struct yd_pvr_pr_dump");
 _Static_assert(sizeof(struct yd_pvr_post_ring) == 16 * YD_PVR_POST_RING, "struct yd_pvr_post_ring");
 _Static_assert(offsetof(struct yd_pvr_render, post_ring) ==
 		       864 + 176 * YD_PVR_HWRT_SETS + sizeof(struct yd_pvr_kick_times) + 16,
