@@ -125,13 +125,15 @@ the tools are described as at origin/main, not as at `c29a5ffe`):
    (`deqp_snvs.c:251`), and `tools/board.sh`'s tree tally
    (`tools/board/lib/tree.sh`) writes it less the results as `noresult` in
    `results.tsv`.
-3. *Sequence byte, past 32 cases: by hand, no tool checks it.* The tally record
+3. *Sequence byte, past 32 cases: `yakogl-tools record` checks it.* The tally record
    is rewritten at every case begin and every case end from the 33rd case on,
    each with `++s_seq` in the low byte of w0 (`deqp_snvs.c:226-227,238-259`;
    the DEQP_CASES writes before that do not count). So an odd byte says a case
    began and its end was not written, and an even one says none was open; the
    wrap at 256 keeps the parity. `yakogl-tools record --words 3 w0 w1 w2`
-   prints the byte as `seq`.
+   prints the byte as `seq` and, when it is odd on a tally record, a line
+   `case begun without an end`. DEQP_CASES' byte is a count (point 2) and gets
+   no such line; neither does the `--line` form.
 4. *Resets, from the console.* `tools/board.sh x2` counts the console's
    GC7000UL recoveries into the verdict line's `resets=` (`x2_resets`,
    `tools/board/x2.sh`), and says `resets=unread`, not 0, without a console

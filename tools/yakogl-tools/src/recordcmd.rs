@@ -481,6 +481,9 @@ pub fn describe3(w: &[u32; 4]) -> String {
 /// `decode` for a three-word record: `describe3`, then the case names behind
 /// the name checks the record still holds (DEQP's first fail and DEQP_CASES'
 /// are in w3: none), the DEQP_CASES bits and a DEQP_FAILS page's four names.
+/// A DEQP record with an odd sequence byte also says that a case began without
+/// an end: past 32 cases the image rewrites it at every case begin and end,
+/// ++seq each time from 0 (deqp_snvs.c), so the parity survives the wrap.
 pub fn decode3(w: &[u32; 4], cases: &CaseList) -> Vec<String> {
     let mut out = vec![describe3(w)];
     if !magic(w) {
@@ -488,7 +491,12 @@ pub fn decode3(w: &[u32; 4], cases: &CaseList) -> Vec<String> {
     }
     let (k, low) = kind_low(w[0]);
     match k {
-        kind::DEQP => out.push("  begun derived: pass + fail + notsup + other (w3 not stored)".to_string()),
+        kind::DEQP => {
+            out.push("  begun derived: pass + fail + notsup + other (w3 not stored)".to_string());
+            if low % 2 == 1 {
+                out.push(format!("  case begun without an end: seq {low} is odd (not in the derived begun)"));
+            }
+        }
         kind::DEQP_CASES => {
             let bits: String =
                 two_bits(&[w[1], w[2]], usize::from(low)).iter().map(|&s| ['.', 'P', 'F', '?'][s as usize]).collect();
@@ -1305,6 +1313,36 @@ mod tests {
         );
         assert_eq!(out[1..], [format!("  {crc:04x} dEQP-GLES2.x")]);
         assert_eq!(record::DEQP_FAILS_PER_PAGE_3W, 4);
+    }
+
+    /// The DEQP tally's sequence byte: an odd one says a case began and did
+    /// not end, also after the 8-bit wrap; DEQP_CASES' low byte is a count
+    /// and four-word records carry cases begun, so neither is flagged.
+    #[test]
+    fn words3_odd_tally_seq_is_an_open_case() {
+        let cl = CaseList::from_text("dEQP-GLES2.x\n");
+        let derived = "  begun derived: pass + fail + notsup + other (w3 not stored)";
+        let open = |seq: u8| format!("  case begun without an end: seq {seq} is odd (not in the derived begun)");
+        let tally_record = |seq: u8| [0x594b0800 | u32::from(seq), 0x0002_0064, 0x0001_0003, 0];
+        // even: no case open at the last write
+        assert_eq!(decode3(&tally_record(2), &cl)[1..], [derived.to_string()]);
+        // odd: the last write was a begin
+        assert_eq!(decode3(&tally_record(7), &cl)[1..], [derived.to_string(), open(7)]);
+        // wrapped: writes 255..=258 store 255, 0, 1, 2
+        for write in 255u32..=258 {
+            let seq = write as u8;
+            let flagged = decode3(&tally_record(seq), &cl).contains(&open(seq));
+            assert_eq!(flagged, write % 2 == 1, "write {write}");
+        }
+        // DEQP_CASES with an odd low byte: 5 cases begun, not a sequence
+        let out = decode3(&[0x594b0905, 0b01_0101_0101, 0, 0], &cl);
+        assert!(!out.iter().any(|l| l.contains("without an end")), "{out:?}");
+        // a four-word record prints as before: describe()'s line alone
+        let w = [0x594b0807, 0x0002_0064, 0x0001_0003, 0xffff_006b];
+        assert_eq!(
+            decode(&w, &cl),
+            ["DEQP (8) seq 7: pass 100 fail 2 notsup 3 other 1 begun 107 first fail name check ffff"]
+        );
     }
 
     /// A three-word name page with 1, 2, 3 and 4 names; unused slots are
