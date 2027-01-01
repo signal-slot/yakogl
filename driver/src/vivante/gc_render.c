@@ -610,30 +610,44 @@ int gc_render_init_dev(struct gc_dev *g)
 }
 
 /* ------------------------------------------------------------------ *
- * The progress counters: does a shader stage, does the pixel engine move?
+ * The progress counters: does a shader stage, the rasterizer, the pixel
+ * engine move?
  * ------------------------------------------------------------------ */
 
-/* What gc_render_perf_select() last put in MC_PROFILE_CONFIG0. Kept here
- * because nothing shows that the register reads back what was written. */
-static uint32_t s_perf_config0;
+/* What gc_render_perf_select() last put in MC_PROFILE_CONFIG0/1. Kept here
+ * because nothing shows that the registers read back what was written. */
+static uint32_t s_perf_config0, s_perf_config1;
 
 /*
- * The selects, one MC_PROFILE_CONFIG0 word per shader stage, each with the
- * pixel engine's in its own field. The values are galcore's
+ * The selects, one step per pair of reads: MC_PROFILE_CONFIG0 chooses the
+ * shader's and the pixel engine's counter, MC_PROFILE_CONFIG1 the
+ * rasterizer's. The CONFIG0 values are galcore's
  * (drivers/mxc/gpu-viv/hal/kernel/gc_hal_kernel_hardware.c, nxp-imx/linux-imx
  * lf-6.12.y at df24f9428e38, gckHARDWARE_UpdateContextProfile()):
  *   SH, bits 31:24, read at 0x45c: 9 vs_inst_counter, lines 7935-7939;
  *                                  7 ps_inst_counter, lines 7925-7929
  *   PE, bits 23:16, read at 0x454: 2 colorDrawn, lines 7815-7818
+ * The CONFIG1 values are the ones gl_test's case vsfscost reads
+ * (driver/tools/pvrlab/gl_test_vsfscost.inc, vfc_sig[]), RA, bits 23:16, read
+ * at 0x448: 0 valid pixels, 1 total quads, 3 total primitives. They followed
+ * the work on the Armadillo-X2 (tools/cts/log/
+ * 2026-12-21-x2-gltest-9a0f677b-vsfscost), where the shader's and the pixel
+ * engine's did not.
  * galcore turns module clock gating off while it profiles (lines 7107-7123);
  * this does not, so that a dump leaves the GPU as it hung. Whether the
  * counters count with the gating on is what the check below shows.
  */
-static const uint32_t s_counter_select[] = {
-	VIVS_MC_PROFILE_CONFIG0_SH_VS_INST_COUNTER |
-		VIVS_MC_PROFILE_CONFIG0_PE_PIXEL_COUNT_DRAWN_BY_COLOR_PIPE, /* 0x09020000 */
-	VIVS_MC_PROFILE_CONFIG0_SH_PS_INST_COUNTER |
-		VIVS_MC_PROFILE_CONFIG0_PE_PIXEL_COUNT_DRAWN_BY_COLOR_PIPE, /* 0x07020000 */
+static const struct {
+	uint32_t config0, config1;
+} s_counter_select[] = {
+	{ VIVS_MC_PROFILE_CONFIG0_SH_VS_INST_COUNTER |
+		  VIVS_MC_PROFILE_CONFIG0_PE_PIXEL_COUNT_DRAWN_BY_COLOR_PIPE, /* 0x09020000 */
+	  VIVS_MC_PROFILE_CONFIG1_RA_VALID_PIXEL_COUNT },
+	{ VIVS_MC_PROFILE_CONFIG0_SH_PS_INST_COUNTER |
+		  VIVS_MC_PROFILE_CONFIG0_PE_PIXEL_COUNT_DRAWN_BY_COLOR_PIPE, /* 0x07020000 */
+	  VIVS_MC_PROFILE_CONFIG1_RA_TOTAL_QUAD_COUNT },
+	/* the rasterizer's third counter: CONFIG0's are not printed again */
+	{ 0, VIVS_MC_PROFILE_CONFIG1_RA_TOTAL_PRIMITIVE_COUNT },
 };
 
 /* Between the two reads of a counter in the stall dump. */
@@ -643,6 +657,7 @@ struct gc_counter_read {
 	uint64_t t_ns;
 	uint32_t sh;
 	uint32_t pe;
+	uint32_t ra;
 };
 
 static struct gc_counter_read counter_read(struct gc_dev *g)
@@ -651,26 +666,44 @@ static struct gc_counter_read counter_read(struct gc_dev *g)
 
 	r.sh = gc_rd(g, VIVS_MC_PROFILE_SH_READ);
 	r.pe = gc_rd(g, VIVS_MC_PROFILE_PE_READ);
+	r.ra = gc_rd(g, VIVS_MC_PROFILE_RA_READ);
 	r.t_ns = gc_now_ns();
 	return r;
 }
 
-/* The counters are 32-bit and wrap, so any change is "rising". */
-#define COUNTER_LINE(log, name, v0, v1, us)                                                        \
-	log("counter: %s %u then %u after %u us: %s", name, v0, v1, us,                            \
-	    (v0) != (v1) ? "rising" : "constant")
+static void counter_select(struct gc_dev *g, uint32_t config0, uint32_t config1)
+{
+	gc_wr(g, VIVS_MC_PROFILE_CONFIG0, config0);
+	gc_wr(g, VIVS_MC_PROFILE_CONFIG1, config1);
+}
 
-/* The lines of the select `i`, through LOG_ERR or LOG_INF. The pixel engine's
+/* The counters are 32-bit and wrap, so any change is "rising". A value that
+ * did not change is printed as `flat`. */
+#define COUNTER_LINE(log, name, v0, v1, us, flat)                                                  \
+	log("counter: %s %u then %u after %u us: %s", name, v0, v1, us,                            \
+	    (v0) != (v1) ? "rising" : (flat))
+
+/* Both shader counters have read 0 on a GC7000UL that draws (revisions 0x6203
+ * and 0x6204): a 0 that stays one says nothing about progress. */
+#define SHADER_FLAT(v0, v1) ((v0) == 0u && (v1) == 0u ? "not counting" : "constant")
+
+/* The lines of the step `i`, through LOG_ERR or LOG_INF. The pixel engine's
  * is printed once, from the pixel shader's pair of reads. */
 #define COUNTER_LINES(log, i, a, b)                                                                \
 	do {                                                                                       \
 		const uint32_t us_ = (uint32_t)(((b).t_ns - (a).t_ns) / 1000u);                    \
                                                                                                    \
 		if ((i) == 0u) {                                                                   \
-			COUNTER_LINE(log, "vertex shader instructions", (a).sh, (b).sh, us_);      \
+			COUNTER_LINE(log, "vertex shader instructions", (a).sh, (b).sh, us_,       \
+				     SHADER_FLAT((a).sh, (b).sh));                                 \
+			COUNTER_LINE(log, "rasterizer pixels", (a).ra, (b).ra, us_, "constant");   \
+		} else if ((i) == 1u) {                                                            \
+			COUNTER_LINE(log, "pixel shader instructions", (a).sh, (b).sh, us_,        \
+				     SHADER_FLAT((a).sh, (b).sh));                                 \
+			COUNTER_LINE(log, "pixels drawn", (a).pe, (b).pe, us_, "constant");        \
+			COUNTER_LINE(log, "rasterizer quads", (a).ra, (b).ra, us_, "constant");    \
 		} else {                                                                           \
-			COUNTER_LINE(log, "pixel shader instructions", (a).sh, (b).sh, us_);       \
-			COUNTER_LINE(log, "pixels drawn", (a).pe, (b).pe, us_);                    \
+			COUNTER_LINE(log, "rasterizer primitives", (a).ra, (b).ra, us_, "constant"); \
 		}                                                                                  \
 	} while (0)
 
@@ -705,11 +738,12 @@ static void counter_check_submit(struct gc_dev *g)
 		COUNTER_LINES(LOG_INF, s_check.next, s_check.first, second);
 		s_check.open = false;
 		if (++s_check.next == ARRAY_SIZE(s_counter_select)) {
-			gc_wr(g, VIVS_MC_PROFILE_CONFIG0, s_perf_config0);
+			counter_select(g, s_perf_config0, s_perf_config1);
 			return;
 		}
 	}
-	gc_wr(g, VIVS_MC_PROFILE_CONFIG0, s_counter_select[s_check.next]);
+	counter_select(g, s_counter_select[s_check.next].config0,
+		       s_counter_select[s_check.next].config1);
 	s_check.first = counter_read(g);
 	s_check.open = true;
 }
@@ -739,13 +773,13 @@ static void gc_stall_dump_counters(struct gc_dev *g)
 	for (uint32_t i = 0; i < ARRAY_SIZE(s_counter_select); i++) {
 		struct gc_counter_read a, b;
 
-		gc_wr(g, VIVS_MC_PROFILE_CONFIG0, s_counter_select[i]);
+		counter_select(g, s_counter_select[i].config0, s_counter_select[i].config1);
 		a = counter_read(g);
 		k_sleep(K_MSEC(GC_COUNTER_MS));
 		b = counter_read(g);
 		COUNTER_LINES(LOG_ERR, i, a, b);
 	}
-	gc_wr(g, VIVS_MC_PROFILE_CONFIG0, s_perf_config0);
+	counter_select(g, s_perf_config0, s_perf_config1);
 }
 
 /* ------------------------------------------------------------------ *
@@ -833,9 +867,9 @@ void gc_render_perf_select(uint32_t config0, uint32_t config1)
 	struct gc_dev *g = gc_dev_get();
 
 	s_perf_config0 = config0;
+	s_perf_config1 = config1;
 	counter_check_restart();
-	gc_wr(g, VIVS_MC_PROFILE_CONFIG0, config0);
-	gc_wr(g, VIVS_MC_PROFILE_CONFIG1, config1);
+	counter_select(g, config0, config1);
 }
 
 void gc_render_perf_select_mc(uint32_t config2)

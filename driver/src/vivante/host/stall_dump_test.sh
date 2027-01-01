@@ -6,7 +6,8 @@
 # register block that answers each offset with a value of its own) and check
 # the "pm:" line: every value is its own register's, MODULE_CONTROLS (0x104)
 # beside POWER_CONTROLS (0x100), and no read at or above 0x800. Then the
-# "counter:" lines: a rising and a constant one of each counter, the
+# "counter:" lines: a rising and a constant one of each counter, "not counting"
+# for a shader counter that reads 0 twice, the
 # gc_render_perf_select() setting the same after the dump, the same lines once
 # from a GPU that draws with CONFIG_YAKOGL_DRV_GPU_VIVANTE_COUNTER_CHECK, and
 # without it no register access in a run that does not stall. Host only, under
@@ -66,28 +67,46 @@ lines() {
   fi
   echo "ok    $1"
 }
-lines "a running vertex shader rises (over the 32-bit wrap), the pixel side is constant" stall_dump_test dump \
+lines "a running vertex shader rises (over the 32-bit wrap), the rasterizer and pixel side are constant" stall_dump_test dump \
 '[err] counter: vertex shader instructions 4294966000 then 3704 after 5000 us: rising
+[err] counter: rasterizer pixels 6000 then 6000 after 5000 us: constant
 [err] counter: pixel shader instructions 2000 then 2000 after 5000 us: constant
 [err] counter: pixels drawn 3000 then 3000 after 5000 us: constant
-ok    MC_PROFILE_CONFIG0 0x00000000 after the dump, none chosen'
+[err] counter: rasterizer quads 106000 then 106000 after 5000 us: constant
+[err] counter: rasterizer primitives 306000 then 306000 after 5000 us: constant
+ok    MC_PROFILE_CONFIG0/1 0x00000000 0x00000000 after the dump, none chosen'
 lines "the other way round; the chosen perf setting is the same after the dump" stall_dump_test pixel \
 '[err] counter: vertex shader instructions 4294966000 then 4294966000 after 5000 us: constant
+[err] counter: rasterizer pixels 6000 then 11000 after 5000 us: rising
 [err] counter: pixel shader instructions 7000 then 12000 after 5000 us: rising
 [err] counter: pixels drawn 8000 then 13000 after 5000 us: rising
-ok    MC_PROFILE_CONFIG0 0x0a03000c chosen, after the dump'
+[err] counter: rasterizer quads 111000 then 116000 after 5000 us: rising
+[err] counter: rasterizer primitives 316000 then 321000 after 5000 us: rising
+ok    MC_PROFILE_CONFIG0/1 0x0a03000c 0x03020100 chosen, after the dump'
+lines "a shader counter that reads 0 twice is not counting, the others are constant" stall_dump_test zero \
+'[err] counter: vertex shader instructions 0 then 0 after 5000 us: not counting
+[err] counter: rasterizer pixels 0 then 0 after 5000 us: constant
+[err] counter: pixel shader instructions 0 then 0 after 5000 us: not counting
+[err] counter: pixels drawn 0 then 0 after 5000 us: constant
+[err] counter: rasterizer quads 0 then 0 after 5000 us: constant
+[err] counter: rasterizer primitives 0 then 0 after 5000 us: constant
+ok    MC_PROFILE_CONFIG0/1 0x00000000 0x00000000 after the dump, none chosen'
 # the two accesses are gc_render_perf_select()'s own writes, CONFIG0 and CONFIG1
 lines "option off, no stall: no register access but the perf setting's" stall_dump_test run \
-'ok    MC_PROFILE_CONFIG0 0x00000000 after a reset
-ok    MC_PROFILE_CONFIG0 0x0a03000c chosen, after 160 submits
+'ok    MC_PROFILE_CONFIG0/1 0x00000000 0x00000000 after a reset
+ok    MC_PROFILE_CONFIG0/1 0x0a03000c 0x03020100 chosen, after 160 submits
 accesses 2, of them MC_PROFILE_CONFIG0 writes 1'
 # 40 submits, a reset (the first pair is void), then 30 to the first read.
-# 16: 6 writes (the setting's 2, 3 selects, the setting put back) and 5 x 2 reads
+# 33: the perf setting's 2 writes, 3 steps x (2 selects + 2 x 3 reads), the
+# setting's 2 put back and the first, void, step's 2 selects + 3 reads
 lines "option on: the lines once from a GPU that draws, then the chosen setting" counter_check run \
-'ok    MC_PROFILE_CONFIG0 0x00000000 after a reset
+'ok    MC_PROFILE_CONFIG0/1 0x00000000 0x00000000 after a reset
 [inf] counter check: no stall, 30 submits between the reads
 [inf] counter: vertex shader instructions 68704 then 98704 after 30000 us: rising
+[inf] counter: rasterizer pixels 76000 then 106000 after 30000 us: rising
 [inf] counter: pixel shader instructions 102000 then 132000 after 30000 us: rising
 [inf] counter: pixels drawn 103000 then 133000 after 30000 us: rising
-ok    MC_PROFILE_CONFIG0 0x0a03000c chosen, after 160 submits
-accesses 16, of them MC_PROFILE_CONFIG0 writes 5'
+[inf] counter: rasterizer quads 206000 then 236000 after 30000 us: rising
+[inf] counter: rasterizer primitives 436000 then 466000 after 30000 us: rising
+ok    MC_PROFILE_CONFIG0/1 0x0a03000c 0x03020100 chosen, after 160 submits
+accesses 33, of them MC_PROFILE_CONFIG0 writes 6'
