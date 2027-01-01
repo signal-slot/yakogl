@@ -86,17 +86,17 @@ counted here).
 | the other 13 entry points | 59 | `glBindTexture` 10, `glUseProgram` 10, `glBindBuffer` 9, ... |
 | outside the GL calls (glmark2's own matrices and loop) | 217 | not in the board's `gl` |
 
-**Draws, 518 us (65 us a draw).** The timed draw steps are 96 us of it
-(`GlProgram` 31.5, `GlUniforms` 28.2, `GlTextures` 16.1, `GlAttribs` 13.3,
-`GlState` 7.2); the board's `glmark2-steps` sum is 111 us at `17e91019`, so
-that code runs at 1.15x the host's speed on the board, **including its stores
-into the non-cacheable arenas**. The other ~420 us is the job's open, first
-draw and submit: `v3d_job_draw` 12.6 us (`emit_state` 6.5, the shader and
-attribute records 3.2, three `write_uniforms` 2.1), `texture_units` for the
-fragment stage 5.3 us, the checks and `begin_job` 8.4, `check_program` 1.6,
-and `flush_job` 15.9 us when a draw closes a job
-(`v3d-draw-fixed-cost.md`, terrain column, 32.3 us a draw plus the submit; 8 x
-48 = 0.39 ms, which agrees with 0.42).
+**Draws, 518 us (65 us a draw).** The timed draw steps are 96 us of it (`GlProgram` 31.5,
+`GlUniforms` 28.2, `GlTextures` 16.1, `GlAttribs` 13.3, `GlState` 7.2); the board's
+`glmark2-steps` sum is 111 us at `17e91019`, so that code runs at 1.15x the host's speed on the
+board, **including its stores into the non-cacheable arenas**. The names `GlUniforms`,
+`GlTextures` and `GlAttribs` here are unverified: `summarize.py` printed those three under each
+other's names until b69503ebb, and this run's raw output is not in the tree to show whether they
+were copied from it. The other ~420 us is the job's open, first draw and submit: `v3d_job_draw`
+12.6 us (`emit_state` 6.5, the shader and attribute records 3.2, three `write_uniforms` 2.1),
+`texture_units` for the fragment stage 5.3 us, the checks and `begin_job` 8.4, `check_program`
+1.6, and `flush_job` 15.9 us when a draw closes a job (`v3d-draw-fixed-cost.md`, terrain column,
+32.3 us a draw plus the submit; 8 x 48 = 0.39 ms, which agrees with 0.42).
 
 **Job building, uniform and CL writes.** BCL 1,014 B, RCL 3,069 B, indirect
 5,357 B, texture states 584 B, data 0, so 10,024 B a frame in 9 jobs

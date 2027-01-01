@@ -188,7 +188,7 @@ python3 -I tools/hostharness/pi4-terrain/framediff.py a.txt b.txt 20
 
 ```
 frame: wall 591.1 us, cpu 586.0 us, in GL/EGL calls 328.0 us; TFU model jobs 5.00 a frame, model host time 29369.9 us a frame (GPU, not CPU)
-draw steps: 8.0 draws a frame; us a frame: GlProgram 10.2, GlAttribs 6.5, GlTextures 5.0, GlUniforms 11.7, GlState 1.3; sum 34.8
+draw steps: 8.0 draws a frame; us a frame: GlProgram 10.2, GlUniforms 6.5, GlAttribs 5.0, GlTextures 11.7, GlState 1.3; sum 34.8
 v3d: jobs 9.00 a frame, CPU waits for a job 9.00 a frame
 glDrawArrays | 8.00 | 201.6 | 207.9 | 1.00 | 0.00
 glGenerateMipmap | 5.00 | 74.3 | 73.1 | 5.00 | 5.00
