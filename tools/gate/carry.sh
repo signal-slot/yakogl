@@ -127,7 +127,7 @@ carry_step() {
       unset "CARRY_AT[$label]"
     else
       x=${CARRY_AT[$label]}
-      lane_skipped "$uses" "$ROW_SCOPES" "$label" "$key" "$needs" "$how" "$@"
+      lane_skipped "$uses" "$label" "$key" "$needs" "$how" "$@"
       for u in $uses; do
         case "$u" in w:tree) ;; w:?*) LANE_SKIPPED_CARRY[${u#w:}]=1 ;; esac
       done
@@ -138,11 +138,11 @@ carry_step() {
     fi
   fi
   [ -n "${CARRY_LATER[$label]+x}" ] || return 1
-  lane_skipped "$uses" "$ROW_SCOPES" "$label" "$key" "$needs" "$how" "$@"
+  lane_skipped "$uses" "$label" "$key" "$needs" "$how" "$@"
   for u in $uses; do
     case "$u" in w:tree) ;; w:?*) LANE_SKIPPED_CARRY[${u#w:}]=1 ;; esac
   done
-  CARRY_STEPS+=("$(printf '%q ' "$uses" "$ROW_SCOPES" "$label" "$key" "$needs" "$how" "$w" "$@")")
+  CARRY_STEPS+=("$(printf '%q ' "$uses" "$label" "$key" "$needs" "$how" "$w" "$@")")
   queue_line "$(printf '\033[2mlater %s (passed at %s; the change since reaches it: it runs after the rows with no pass)\033[0m' "$label" "${CARRY_LATER[$label]:0:10}")"
   return 0
 }
@@ -164,10 +164,10 @@ carry_replay() {
   CARRY_REPLAY=1
   for saved in ${CARRY_STEPS[@]+"${CARRY_STEPS[@]}"}; do
     eval "w=($saved)"
-    [ -n "${CARRY_LATER[${w[2]}]+x}" ] || continue
-    unset "CARRY_LATER[${w[2]}]"
-    ROW_USES=${w[0]} ROW_SCOPES=${w[1]} ROW_KEY=${w[3]} ROW_NEEDS=${w[4]} ROW_NEEDS_HOW=${w[5]} ROW_WEIGHT=${w[6]}
-    step "${w[2]}" "${w[@]:7}"
+    [ -n "${CARRY_LATER[${w[1]}]+x}" ] || continue
+    unset "CARRY_LATER[${w[1]}]"
+    ROW_USES=${w[0]} ROW_KEY=${w[2]} ROW_NEEDS=${w[3]} ROW_NEEDS_HOW=${w[4]} ROW_WEIGHT=${w[5]}
+    step "${w[1]}" "${w[@]:6}"
   done
   CARRY_STEPS=()
 }

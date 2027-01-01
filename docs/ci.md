@@ -416,7 +416,7 @@ new test file reaches it, and a docs change does not.
 not every row (issue #25313: 36 of 53 slow every-row pull request runs had
 `tools/check.sh` among their reasons, 27 as the only one). The merge base's
 script and the pull request's each list their rows' definitions
-(`YAKOGL_CHECK_ROW_DEFS=1`): a row's label, its command, its marks, `uses`,
+(`YAKOGL_CHECK_ROW_DEFS=1`): a row's label, its command, `uses`,
 `rowkey`, `needs` and `tests_row` lines, the environment it starts in, the
 functions its command names and every function those name, and the values
 of the variables those functions name. A row is run when it is new or its
@@ -441,7 +441,7 @@ or changed, the rows whose program reads `tools/check.sh`, and the rows
 that read the changed files. It is the same comparison as above: the merge
 base's script lists its rows with the merge base's `check.rows` files and
 script headers (`YAKOGL_CHECK_ROWS_AT`), the pull request's script with its
-own, and a row whose label, command, marks, `uses`, `rowkey`, `needs` or
+own, and a row whose label, command, `uses`, `rowkey`, `needs` or
 environment differs is run; a `check.rows` file the collector refuses, on
 either side, is every row. An engine change in the same diff wins: every
 row. Another path of the same diff keeps its own reach (the rows the reads
@@ -476,8 +476,7 @@ word the command prints when the rows are listed, the word in place of
 definitions of the two scripts are listed in the same mode.
 
 The feature sets the whole suite runs in are declared too: a block
-`suite: <features>` in a `check.rows` file (the top one holds them), with
-`also: local` when its rows are in the `--local` set.
+`suite: <features>` in a `check.rows` file (the top one holds them).
 `tools/check.sh` makes each set's `clippy` and `test` rows itself, in the
 order of the blocks, because what they build depends on the run (the
 targets a change of `tests/` reaches, the targets an earlier row of the
@@ -526,8 +525,7 @@ images that embed the Mali's firmware).
 The rows the test files declare (`//! gate: test ...`) and the rows of the
 self-tests no row names are planned by the same loop of `tools/check.sh` as
 the rows of the `check.rows` files: `tools/check_rows.py --test-blocks` and
-`tools/check_selftests.py --blocks` print them in the form of `--blocks`
-(a self-test's row has no mark).
+`tools/check_selftests.py --blocks` print them in the form of `--blocks`.
 
 A row that makes what other rows read, and has no reason to run without
 them, says `for-readers: <lane>` (a lane it writes): it is planned just
@@ -560,7 +558,7 @@ The parts, in the order check.sh loads them, after its arguments:
 `run_dirs.sh` (the run's
 directories, the pruning of a row's builds; it loads `lib.sh` and
 `cargo.sh`), `log.sh` (the log's entries, `gap`, a self-test's row),
-`change.sh` (what `--changed` and `--local` reach), `select.sh` (which
+`change.sh` (what `--changed` reaches), `select.sh` (which
 rows of the plan run), `times.sh` (the rows' times, the watch of a row
 that stopped), `pool.sh` (`--jobs`, the jobserver, the compilers' memory),
 `declare.sh` (`uses`, `rowkey`, `needs`, `weight`, the lanes), `step.sh`
@@ -606,7 +604,7 @@ test row stay on pull requests.
   every row whose label starts with `clippy`. The summary counts them apart
   ("N clippy rows left to the nightly"); they are not skips of `--changed`
   and not gaps, so a pull request's green is still "0 failed, 0 gap(s)".
-  `--quick` and `--local` keep their rows unless the flag is given.
+  `--quick` keeps its rows unless the flag is given.
 - `gate.yml`: the `pull_request` and `push` runs pass `--no-clippy`; the schedule
   (02:00 JST) and `workflow_dispatch` runs do not and run every clippy row.
 - Agents still run clippy on the crates they touched when it is quick.

@@ -21,19 +21,19 @@
 narrow_whole_suite() {
   local w prev= feats=
   local -a words=()
-  case " ${block[*]:13} " in *" @same-ran "*) ;; *) return 0 ;; esac
-  case " ${block[*]:13} " in *" --tests "*) ;; *) return 0 ;; esac
+  case " ${block[*]:12} " in *" @same-ran "*) ;; *) return 0 ;; esac
+  case " ${block[*]:12} " in *" --tests "*) ;; *) return 0 ;; esac
   tests_narrow_row "${block[2]}" || return 0
-  for w in "${block[@]:13}"; do
+  for w in "${block[@]:12}"; do
     [ "$prev" != --features ] || feats=$w
     prev=$w
   done
   tests_narrow_pick "$feats"
   if [ -n "$NARROW_NONE" ]; then
-    block=("${block[@]:0:13}" echo "$NARROW_NONE")
+    block=("${block[@]:0:12}" echo "$NARROW_NONE")
     return 0
   fi
-  for w in "${block[@]:14}"; do
+  for w in "${block[@]:13}"; do
     case "$w" in
     --leave | @same-ran) ;;
     --tests) words+=("${NARROW_PICK[@]}") ;;
@@ -42,11 +42,11 @@ narrow_whole_suite() {
   done
   prev=" ${NARROW_PICK[*]}"
   prev=${prev# --test }
-  block=("${block[@]:0:14}" env "YAKOGL_CHECK_ZERO_TESTS_OK=${prev// --test / }" "${words[@]}")
+  block=("${block[@]:0:13}" env "YAKOGL_CHECK_ZERO_TESTS_OK=${prev// --test / }" "${words[@]}")
 }
 
 # The rows the check.rows files and the scripts' headers declare (`row:`,
-# `run:` and the scope, lanes, input key, needed file and weight in the pool
+# `run:` and the lanes, input key, needed file and weight in the pool
 # of its block;
 # tools/check_rows.py --blocks, issue #25328): a row that runs one script in
 # that script's header (`# gate-row:` lines; a row whose check is more than
@@ -68,28 +68,27 @@ narrow_whole_suite() {
 declared_rows() {
   while IFS=$'\x1f' read -r -a block; do
     [ "${block[0]-}" = row ] || continue
-    [ "$QUICK" -eq 0 ] || [ "${block[9]}" != no ] || continue
+    [ "$QUICK" -eq 0 ] || [ "${block[8]}" != no ] || continue
     # `plan-if:`: the row is there when the command exits 0
-    if [ -n "${block[12]}" ]; then
-      read -r -a plan_if <<< "${block[12]}"
+    if [ -n "${block[11]}" ]; then
+      read -r -a plan_if <<< "${block[11]}"
       "${plan_if[@]}" >/dev/null 2>&1 || continue
     fi
-    scope "${block[3]}"
     # the root test targets the row runs (`tests:`)
     # shellcheck disable=SC2086  # the targets are words
-    [ -z "${block[11]}" ] || tests_row ${block[11]}
-    if [ -n "${block[8]}" ]; then
-      read -r -a gap_unless <<< "${block[8]}"
+    [ -z "${block[10]}" ] || tests_row ${block[10]}
+    if [ -n "${block[7]}" ]; then
+      read -r -a gap_unless <<< "${block[7]}"
       if ! gap_text=$("${gap_unless[@]}" 2>/dev/null); then
-        gap "${gap_text:-${block[2]}: '${block[8]}' failed and printed no reason}"
+        gap "${gap_text:-${block[2]}: '${block[7]}' failed and printed no reason}"
         tests_row
         continue
       fi
     fi
-    [ -z "${block[4]}" ] || uses "${block[4]}"
-    [ -z "${block[5]}" ] || rowkey "${block[5]}"
-    [ -z "${block[6]}" ] || needs "${block[6]}" "${block[7]}"
-    [ -z "${block[10]}" ] || weight "${block[10]}"
+    [ -z "${block[3]}" ] || uses "${block[3]}"
+    [ -z "${block[4]}" ] || rowkey "${block[4]}"
+    [ -z "${block[5]}" ] || needs "${block[5]}" "${block[6]}"
+    [ -z "${block[9]}" ] || weight "${block[9]}"
     narrow_whole_suite
     # The word `@same-ran` (a whole-suite row's `cargo_test --leave
     # @same-ran`, tests/check.rows) is the targets of tests/ whose code is the
@@ -99,11 +98,11 @@ declared_rows() {
     # hold it. Empty in the prove mode (the run on main): nothing is left out.
     # `$NAME` in a word is the gate's path of that name (ROW_PATHS).
     for block_w in "${!block[@]}"; do
-      [ "$block_w" -ge 13 ] || continue
+      [ "$block_w" -ge 12 ] || continue
       [ "${block[$block_w]}" != @same-ran ] || block[block_w]=${SAME_RAN% }
       row_paths "${block[$block_w]}"
       block[block_w]=$ROW_PATHS_OUT
     done
-    step "${block[2]}" "${block[@]:13}"
+    step "${block[2]}" "${block[@]:12}"
   done <<< "$1"
 }

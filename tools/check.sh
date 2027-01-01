@@ -11,8 +11,6 @@
 #
 #   tools/check.sh                   every row: what CI runs
 #   tools/check.sh --changed <base>  the rows the diff from <base> can reach
-#   tools/check.sh --local <base>    the same, but a diff that reaches everything
-#                                    runs the local set only
 #   tools/check.sh --quick           most of the full plan's rows, for a tight
 #                                    edit loop (its rows: YAKOGL_CHECK_PLAN=1
 #                                    tools/check.sh --quick prints the plan and
@@ -107,13 +105,7 @@
 # the last recording run) and every row the record does not answer for (a
 # new row, one whose definition the change edits, one that failed or was
 # not traced, or every row when there is no record), and prints `skip`
-# for each other row so the log says what was not run. --local then
-# runs the rows marked `local` of those only: fmt, clippy and the suite in the three
-# GPUs' compiler configurations, the gl_test.c arms and this script's own
-# self-test. Every other row (the report-es2 and tier pairs, the archive
-# symbol checks, the aarch64 arms, the Zephyr images, the table proofs) is
-# CI's, and so is the whole run (every landing of a shared layer took 45 to
-# 100 minutes here before --local; user, 2026-10-11). The full run is
+# for each other row so the log says what was not run. The full run is
 # CI's (.github/workflows/gate.yml, a self-hosted runner with the gate's
 # environment); locally a change is tested where it reaches (user,
 # 2026-10-10: "普通はね、ローカルでは変更の影響範囲だけをテストするよ").
@@ -330,8 +322,6 @@ done
 QUICK=0
 [ "${1-}" = "--quick" ] && QUICK=1
 CHANGED_BASE=
-LOCAL=0
-[ "${1-}" = "--local" ] && { LOCAL=1; set -- --changed "${2-}"; }
 if [ "${1-}" = "--changed" ]; then
   CHANGED_BASE=${2:?usage: tools/check.sh --changed <base-commit>}
   git rev-parse --verify "$CHANGED_BASE^{commit}" >/dev/null 2>&1 ||
@@ -392,15 +382,11 @@ ROW_PATHS[GLMARK2_SRC]=${GLMARK2_SRC-}
 ROW_PATHS[MALI_CSFFW]=${MALI_CSFFW:-$(tools/cts/deps-env.sh --layout)/mali-csffw/mali_csffw.bin}
 ROW_PATHS[DEQP_STAGE1]=${DEQP_STAGE1:-$(tools/cts/deps-env.sh --layout)/deqp-stage1-imx8mp}
 SUITES=()
-declare -A SUITE_ALSO=()
 if block_rows=$(python3 -I tools/check_rows.py --blocks 2>/dev/null); then
   while IFS=$'\x1f' read -r -a block; do
     case "${block[0]-}" in
     for:?*) FOR_READERS[${block[0]#for:}]=$(printf '%q ' "${block[@]}") ;;
-    suite)
-      SUITES+=("${block[2]}")
-      SUITE_ALSO[${block[2]}]=${block[3]-}
-      ;;
+    suite) SUITES+=("${block[2]}") ;;
     esac
   done <<< "$block_rows"
 else
@@ -424,15 +410,13 @@ if [ -n "${YAKOGL_CHECK_CONFIGS-}" ]; then read -r -a CONFIGS <<< "$YAKOGL_CHECK
 # corpus cannot fail those rows in its place (#382). The gap belongs to the
 # rows that compile the test: a CONFIGS entry with shaderc-online and without
 # report-es2 (the file's cfg); --quick and a narrowed YAKOGL_CHECK_CONFIGS
-# may plan none, and then there is nothing to report. It is in the --local
-# set, as the two plain shaderc-online rows are.
+# may plan none, and then there is nothing to report.
 corpus_rows=0
 for f in "${CONFIGS[@]}"; do
   case "$f" in *report-es2*) ;; *shaderc-online*) corpus_rows=1 ;; esac
 done
 if ! ls "${DEQP_GLES3_TEST_DIR:-/nonexistent}"/*.test >/dev/null 2>&1; then
   if [ "$corpus_rows" -eq 1 ]; then
-    scope local
     gap "es3_shaderc_corpus: no dEQP GLES3 corpus at DEQP_GLES3_TEST_DIR='${DEQP_GLES3_TEST_DIR-}' (tools/cts/deps-env.sh --build DEQP_GLES3_TEST_DIR): the corpus was NOT compiled"
   fi
   unset DEQP_GLES3_TEST_DIR
@@ -467,7 +451,6 @@ SAME_CODE=
 SAME_RAN=
 for f in "${CONFIGS[@]}"; do
   tier=()
-  scope "${SUITE_ALSO[$f]}"
   case "$f" in
   *precompiled-shaders*gpu-vivante* | *gpu-vivante*precompiled-shaders*)
     tier=(env "YAKOGL_PRECOMPILED_TABLE=$PWD/build/precompiled/check-gc7000.rs") ;;
@@ -518,7 +501,6 @@ for f in "${CONFIGS[@]}"; do
     tier_pkgs="yakogl-shaderc yakogl-gl"
     case "$f" in *gpu-powervr*) tier_pkgs+=" yakogl-pvr" ;; *gpu-vivante*) tier_pkgs+=" yakogl-vivante" ;; esac
     for tier_pkg in $tier_pkgs; do
-      scope
       uses r:tier-tables
       step "clippy  $tier_pkg $f" "${tier[@]}" cargo clippy -p "$tier_pkg" --no-default-features --features "$f" --all-targets
       uses r:tier-tables
@@ -583,22 +565,20 @@ mali_csffw_check() {
 }
 gate_file=tools/gate/declared.sh; eval "$GATE_PART"
 # The rows the test files declare in their headers, one line per feature set
-# (`//! gate: test <features> [every-declared] [also local]`,
+# (`//! gate: test <features> [every-declared]`,
 # tools/check_rows.py --test-blocks): each runs its file in that feature
-# set (`also local` puts it in the --local set). So a row is added, changed or removed in its test
-# file alone. When the collector refuses the tree, it runs as a row of its
-# own: red, with its reasons.
+# set. So a row is added, changed or removed in its test file alone. When
+# the collector refuses the tree, it runs as a row of its own: red, with
+# its reasons.
 if test_rows=$(python3 -I tools/check_rows.py --test-blocks 2>/dev/null); then
   declared_rows "$test_rows"
 else
-  scope
   step "tools   tools/check_rows.py: the rows the test files declare" python3 -I tools/check_rows.py
 fi
 # The rows of the check.rows files and the scripts' headers.
 if [ "$ROWS_REFUSED" -eq 0 ]; then
   declared_rows "$block_rows"
 else
-  scope
   step "tools   tools/check_rows.py --blocks: the rows the check.rows files declare" python3 -I tools/check_rows.py --blocks
 fi
 # Every self-test no row names: tools/check_selftests.py --blocks prints a
@@ -608,7 +588,6 @@ fi
 # here. One that needs an argument, a lane or a host input has a row of its
 # own, which names it.
 if command -v python3 >/dev/null 2>&1; then
-  scope
   if selftest_rows=$(python3 -I tools/check_selftests.py --blocks); then
     declared_rows "$selftest_rows"
   else
@@ -624,7 +603,6 @@ gate_file=tools/gate/zephyr.sh; eval "$GATE_PART"
 # SDK, thousands of files outside the checkout, and a module edited in place
 # moves no revision check.sh could read; so the images are built every time.
 if [ "$QUICK" -eq 0 ]; then
-  scope
   # The workspace by its real path: given through a symbolic link, Zephyr's
   # CMake sees linker snippets under the real ZEPHYR_BASE as foreign files
   # and writes them into the generated .ld as paths relative to the build
@@ -639,26 +617,25 @@ if [ "$QUICK" -eq 0 ]; then
   if [ -n "${ZEPHYR_WS-}" ] && [ -d "${ZEPHYR_WS-}/zephyr" ]; then
     # The rows of the zephyr kind the check.rows files and the scripts'
     # headers declare (`row: zephyr ...`, tools/check_rows.py --blocks,
-    # issue #25328), each with the marks, lanes, input key and needed file of
+    # issue #25328), each with the lanes, input key and needed file of
     # its block: here, after the zephyr helpers, so their commands reach
     # zephyr_werror_image and the others, and without a west workspace they
     # are in the gap below. When the collector refuses the tree there are
     # none (its own row fails above).
     while IFS=$'\x1f' read -r -a block; do
       [ "${block[0]-}" = zephyr ] || continue
-      scope "${block[3]}"
-      [ -z "${block[4]}" ] || uses "${block[4]}"
-      [ -z "${block[5]}" ] || rowkey "${block[5]}"
-      [ -z "${block[6]}" ] || needs "${block[6]}" "${block[7]}"
-      [ -z "${block[10]}" ] || weight "${block[10]}"
+      [ -z "${block[3]}" ] || uses "${block[3]}"
+      [ -z "${block[4]}" ] || rowkey "${block[4]}"
+      [ -z "${block[5]}" ] || needs "${block[5]}" "${block[6]}"
+      [ -z "${block[9]}" ] || weight "${block[9]}"
       # shellcheck disable=SC2086  # the targets are words
-      [ -z "${block[11]}" ] || tests_row ${block[11]}
+      [ -z "${block[10]}" ] || tests_row ${block[10]}
       for block_w in "${!block[@]}"; do
-        [ "$block_w" -ge 13 ] || continue
+        [ "$block_w" -ge 12 ] || continue
         row_paths "${block[$block_w]}"
         block[block_w]=$ROW_PATHS_OUT
       done
-      step "${block[2]}" "${block[@]:13}"
+      step "${block[2]}" "${block[@]:12}"
     done <<< "${block_rows-}"
   else
     gap "zephyr images: no west workspace at ZEPHYR_WS='${ZEPHYR_WS-}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror"

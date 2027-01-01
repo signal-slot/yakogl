@@ -12,21 +12,18 @@ row: test    host-test,gpu-mali,shaderc-online,no-shader-table,report-es2 (--lib
 run: cargo_test --no-fail-fast -p yakogl-mali -p yakogl-gl -p yakogl-shaderc -p yakogl-shaderc-mali
   -p yakogl-shaderc-nir
   --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,report-es2 --lib
-scope: local
 
 # The Mali's crates of their own (yakogl-mali-isa, yakogl-mali-genxml,
 # yakogl-mali-bi-ir: the packages under MALI_TEST_SOURCES), linted with
 # every target; they read no feature.
 row: clippy  yakogl-mali-isa yakogl-mali-genxml yakogl-mali-bi-ir
 run: cargo clippy -p yakogl-mali-isa -p yakogl-mali-genxml -p yakogl-mali-bi-ir --all-targets
-scope: local
 
 # The Bifrost (arch 7) instruction table, a crate of its own that reads no
 # feature and that nothing takes yet (src/shaderc/online/mali/bifrost_isa);
 # its tests are in the Mali row of the declared tests.
 row: clippy  yakogl-mali-bifrost-isa
 run: cargo clippy -p yakogl-mali-bifrost-isa --all-targets
-scope: local
 
 # The NanoPC-T6's Mali-G610 (`gpu-mali`), linted with every target of its
 # host feature set: the library and tests/ here, the back end's crate
@@ -34,7 +31,6 @@ scope: local
 # tools/mali/gate.env declares).
 row: clippy  host-test,gpu-mali,shaderc-online,no-shader-table
 run: cargo clippy --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --all-targets
-scope: local
 
 # The rest of the unit tests in the Mali feature set: the GL core's
 # (yakogl-gl's binary) and the shader compiler's (the front end's in
@@ -46,7 +42,6 @@ scope: local
 row: test    host-test,gpu-mali,shaderc-online,no-shader-table (--lib, every test but the mali:: ones)
 run: cargo_test --no-fail-fast -p yakogl-gl -p yakogl-shaderc -p yakogl-shaderc-mali --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table
   --lib -- --skip mali:: --skip the_triangle_sample_shaders_build_on_the_mali
-scope: local
 
 # The Mali's old walks alone (the crate feature mali-old-walks,
 # docs/notes/mali-shader-nir.md section 7.4): clippy of that feature set,
@@ -56,7 +51,6 @@ scope: local
 row: clippy  host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 run: cargo clippy --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
   --all-targets
-scope: local
 
 # The library as an image takes it (no `host-test`, the bare-metal target),
 # with the shader NIR path (the default) and with the old walks alone: see
@@ -80,7 +74,6 @@ run: cargo clippy -p yakogl -p yakogl-mali -p yakogl-gl -p yakogl-shaderc -p yak
 row: clippy  yakogl-mali host-test,gpu-mali,shaderc-online,no-shader-table
 run: cargo clippy -p yakogl-mali --no-default-features
   --features host-test,gpu-mali,shaderc-online,no-shader-table --all-targets
-scope: local
 
 row: clippy  yakogl-mali host-test,gpu-mali,shaderc-online,no-shader-table,report-es2
 run: cargo clippy -p yakogl-mali --no-default-features

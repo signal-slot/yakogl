@@ -1220,8 +1220,8 @@ gate_plan docs/a-new-document.md > "$tmp/new" &
 gate_plan tests/check_reads_selftest_new_target.rs > "$tmp/newtest" &
 # the record's script with other machinery (a set-up statement more): the
 # record still answers, by the rows' definitions
-sed 's/^LOCAL=0$/LOCAL=0; : other machinery/' tools/check.sh > "$tmp/drift-check.sh" || exit 1
-grep -q '^LOCAL=0; : other machinery$' "$tmp/drift-check.sh" || { echo "FAIL: no set-up line LOCAL=0 in tools/check.sh"; exit 1; }
+sed 's/^QUICK=0$/QUICK=0; : other machinery/' tools/check.sh > "$tmp/drift-check.sh" || exit 1
+grep -q '^QUICK=0; : other machinery$' "$tmp/drift-check.sh" || { echo "FAIL: no set-up line QUICK=0 in tools/check.sh"; exit 1; }
 YAKOGL_CHECK_READS=$tmp/here.json YAKOGL_CHECK_READS_SCRIPT=$tmp/drift-check.sh YAKOGL_CHECK_PLAN=1 \
   YAKOGL_CHECK_PATHS=docs/ci.md tools/check.sh --no-clippy --changed HEAD 2>&1 | sed 's/\x1b\[[0-9;]*m//g' > "$tmp/drift" &
 # issue #30781: the record's script with another report_row (main's

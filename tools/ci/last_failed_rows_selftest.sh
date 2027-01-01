@@ -106,7 +106,7 @@ same "plan: the others keep the script's order" "$(grep '^plan ' "$t/plan" | gre
 cat > "$t/lanes.sh" <<'LANES'
 # <cases>: lines `case <first labels, by commas>`, `row <label> <0|1 wanted> <uses>`, `end`
 set -u
-ONLY='' UNTIL='' CARRY_FILE='' CARRY_REPLAY=0 STOP_AT_FAILURE=0 NO_CLIPPY=0 CHANGED_BASE='' LOCAL=0 EVERY_ROW=0
+ONLY='' UNTIL='' CARRY_FILE='' CARRY_REPLAY=0 STOP_AT_FAILURE=0 NO_CLIPPY=0 CHANGED_BASE='' EVERY_ROW=0
 YAKOGL_CHECK_PLAN=1 ROWS=/nonexistent FIRST_FILE='' rc=0
 . tools/gate/log.sh; . tools/gate/select.sh; . tools/gate/declare.sh; . tools/gate/step.sh
 declare -A WANT=()
@@ -121,7 +121,7 @@ while read -r kw a b c; do
     . tools/gate/first.sh
     LANE_SKIPPED=() LANE_SEEN=() WANT=() skips=0
     echo "case" ;;
-  row) WANT[$a]=$b; ROW_SCOPES=''; ROW_USES=$c; step "$a" true ;;
+  row) WANT[$a]=$b; ROW_USES=$c; step "$a" true ;;
   end) [ "$FIRST_PHASE" -eq 0 ] || first_replay; echo "skips $skips" ;;
   esac
 done < "$1"

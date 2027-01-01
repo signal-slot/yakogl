@@ -30,9 +30,7 @@ run: cargo_test --leave @same-ran --no-fail-fast --no-default-features
 row: test    host-test,gpu-mali,shaderc-online,no-shader-table (every tests/ target)
 run: cargo_test --leave @same-ran --no-fail-fast --no-default-features
   --features host-test,gpu-mali,shaderc-online,no-shader-table --tests
-scope: local
 
 row: test    host-test,gpu-mali,shaderc-online,no-shader-table,report-es2 (every tests/ target)
 run: cargo_test --leave @same-ran --no-fail-fast --no-default-features
   --features host-test,gpu-mali,shaderc-online,no-shader-table,report-es2 --tests
-scope: local

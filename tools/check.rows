@@ -43,4 +43,3 @@ needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 # outside the key is named.
 row: tools   tree key: every path a test names is under TEST_TREE_PATHS
 run: tree_key_scan
-scope: local

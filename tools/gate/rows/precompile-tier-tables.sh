@@ -10,7 +10,7 @@
 # The row is made for the rows that read the tables (`uses: r:tier-tables`:
 # the tier feature sets' rows, the rows without a compiler, the image
 # target's check, the "no Mesa reference in the artefact" row): planned
-# just before the first of them in the plan, under its scopes, so the
+# just before the first of them in the plan, so the
 # tables are made exactly when a row of the run reads them.
 # gate-row: row: gen     precompiled tables for the tier configurations
 # gate-row: run: tools/gate/rows/precompile-tier-tables.sh

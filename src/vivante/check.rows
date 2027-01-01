@@ -61,7 +61,6 @@ run: cargo_test --no-fail-fast -p yakogl-vivante --no-default-features --feature
 row: test    yakogl-vivante host-test,gpu-vivante,shaderc-online
 run: cargo_test --no-fail-fast -p yakogl-vivante --no-default-features
   --features host-test,gpu-vivante,shaderc-online
-scope: local
 
 row: test    yakogl-vivante host-test,gpu-vivante,shaderc-online,report-es2
 run: cargo_test --no-fail-fast -p yakogl-vivante --no-default-features
@@ -73,7 +72,6 @@ run: cargo clippy -p yakogl-vivante --no-default-features --features host-test,g
 row: clippy  yakogl-vivante host-test,gpu-vivante,shaderc-online
 run: cargo clippy -p yakogl-vivante --no-default-features
   --features host-test,gpu-vivante,shaderc-online --all-targets
-scope: local
 
 row: clippy  yakogl-vivante host-test,gpu-vivante,shaderc-online,report-es2
 run: cargo clippy -p yakogl-vivante --no-default-features

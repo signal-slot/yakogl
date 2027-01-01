@@ -97,8 +97,6 @@ pull request (step 1 above).
   - `--no-clippy`: leave out every clippy row; the summary counts them as
     "left to the nightly", never as gaps. `YAKOGL_CHECK_NO_CLIPPY=1` does
     the same.
-  - `--local <base>`: like `--changed`, but a diff that reaches everything
-    runs the local set only.
   - `--quick`: most of the full plan's rows, for a tight edit loop; it
     leaves out the other feature configurations, the Zephyr images and the
     glmark2 corpus.
@@ -111,7 +109,7 @@ pull request (step 1 above).
     pass, and the failed rows are named again at the end. A row left may
     hide a second failure: the next run shows it.
   The pull-request gate uses `--no-clippy --stop-at-failure --changed` and
-  the nightly the bare run; CI runs neither `--quick` nor `--local`.
+  the nightly the bare run; CI does not run `--quick`.
 - The full run checks formatting, clippy (no warnings), the tests in every
   feature configuration, the C check programs, the generated files, the
   product archives, the Python tools, and the Zephyr image builds. On a CI
@@ -133,14 +131,13 @@ pull request (step 1 above).
   (`tools/check_rows.py`). The gate gives each the row `test <features>
   (tests/<name>.rs)`, reached by a change of what it reads. `every-declared`
   after the features makes every `#[test]` of the file required to run and
-  pass; `also local` puts the row in the `--local` set. So a new test row edits only the test file. The rows not moved
+  pass. So a new test row edits only the test file. The rows not moved
   yet are still written in `tools/check.sh` (issue #25328).
 - A feature set the whole suite runs in is a block `suite: <features>` of
-  the top `check.rows` (`also: local` for the `--local` set); the gate makes
-  its `clippy` and `test` rows.
+  the top `check.rows`; the gate makes its `clippy` and `test` rows.
 - Any other row that runs one tracked script (`*.sh`, `*.py`) is declared in
   that script's header: consecutive `# gate-row: <key>: <value>` lines with
-  the keys of a `check.rows` block (`row`, `run`, `scope: local`, `uses`,
+  the keys of a `check.rows` block (`row`, `run`, `uses`,
   `rowkey`, `needs`, `weight`, `quick: no` for a row that is not in
   `--quick`, `for-readers: <lane>` for a row planned only before the first
   row that reads the lane it writes, `tests: <target>...` for the root test

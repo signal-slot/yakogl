@@ -111,7 +111,6 @@ summary() {
   echo
   mode="every row"
   [ -n "$CHANGED_BASE" ] && mode="--changed $CHANGED_BASE"
-  [ "$LOCAL" -eq 1 ] && mode="--local $CHANGED_BASE"
   # The test binaries the rows ran and the ones they did not run because the
   # same binary passed on main (cargo_test), apart from the rows `--changed`
   # skipped.

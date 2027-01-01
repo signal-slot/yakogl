@@ -38,7 +38,6 @@ ORDER_ROW="test    order runs: the test targets the change edits, in other order
 # functions is a change of this row.
 order_step() {
   [ -n "$ORDER_TARGETS" ] || [ -n "${YAKOGL_CHECK_ROW_DEFS-}" ] || return 0
-  scope local
   weight "$POOL_CORES"
   LANE_PULL=1
   ONLY_PULLER_LEFT=0

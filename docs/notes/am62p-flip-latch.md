@@ -260,7 +260,7 @@ All on the host; no board.
    riding one `GOBIT` (the first address is no longer busy: it was
    dropped).
 6. **Gate**: `src/abi_layout*` and `src/gl` reach every row, so
-   the pull request's CI gate runs the local set for the implementing result.
+   the pull request's CI gate runs every row for the implementing result.
 
 ## Implemented
 

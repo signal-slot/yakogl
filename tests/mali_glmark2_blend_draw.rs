@@ -30,7 +30,7 @@
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_blend_draw
 //! ```
 //!
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table also local
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 
 #![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-mali", not(feature = "report-es2")))]
 

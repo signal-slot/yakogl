@@ -61,12 +61,12 @@ first_setup() {
 first_event() {
   local kind=$1 uses=$2 key=$3 needs=$4 how=$5 w=$6 label=$7
   shift 7
-  FIRST_EVENTS+=("$kind $(printf '%q ' "$uses" "$ROW_SCOPES" "$label" "$key" "$needs" "$how" "$w" "$@")")
+  FIRST_EVENTS+=("$kind $(printf '%q ' "$uses" "$label" "$key" "$needs" "$how" "$w" "$@")")
   if [ "$kind" = ran ]; then
     FIRST_RAN[$((${#FIRST_EVENTS[@]} - 1))]=1
     return 0
   fi
-  first_lanes "$((${#FIRST_EVENTS[@]} - 1))" "$kind" "$uses" "$ROW_SCOPES" "$label" "$key" "$needs" "$how" "$@"
+  first_lanes "$((${#FIRST_EVENTS[@]} - 1))" "$kind" "$uses" "$label" "$key" "$needs" "$how" "$@"
 }
 # first_lanes <index> <kind> <lane_skipped's arguments>: the row is the
 # writer a later reader of its lanes pulls.
@@ -111,19 +111,19 @@ first_replay() {
     if [ -n "${FIRST_RAN[$i]+x}" ]; then
       held=1
       for u in ${w[0]}; do
-        case "$u" in w:tree) ;; w:?*) [ "${LANE_HOLDS[${u#w:}]-}" = "${w[2]}" ] || held=0 ;; esac
+        case "$u" in w:tree) ;; w:?*) [ "${LANE_HOLDS[${u#w:}]-}" = "${w[1]}" ] || held=0 ;; esac
       done
       if [ "$held" -eq 1 ]; then
-        lane_written "${w[0]}" "${w[2]}"
+        lane_written "${w[0]}" "${w[1]}"
       else
-        first_lanes "$i" later "${w[@]:0:6}" "${w[@]:7}"
+        first_lanes "$i" later "${w[@]:0:5}" "${w[@]:6}"
       fi
     elif [ "$kind" = skip ]; then
-      first_lanes "$i" skip "${w[@]:0:6}" "${w[@]:7}"
+      first_lanes "$i" skip "${w[@]:0:5}" "${w[@]:6}"
     else
       FIRST_RAN[$i]=1
-      ROW_USES=${w[0]} ROW_SCOPES=${w[1]} ROW_KEY=${w[3]} ROW_NEEDS=${w[4]} ROW_NEEDS_HOW=${w[5]} ROW_WEIGHT=${w[6]}
-      step "${w[2]}" "${w[@]:7}"
+      ROW_USES=${w[0]} ROW_KEY=${w[2]} ROW_NEEDS=${w[3]} ROW_NEEDS_HOW=${w[4]} ROW_WEIGHT=${w[5]}
+      step "${w[1]}" "${w[@]:6}"
     fi
   done
   FIRST_EVENTS=()

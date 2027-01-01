@@ -39,12 +39,10 @@ run: cargo_test --no-fail-fast -p yakogl-gl --no-default-features --features hos
 row: test    yakogl-gl host-test,gpu-powervr,shaderc-online
 run: cargo_test --no-fail-fast -p yakogl-gl --no-default-features
   --features host-test,gpu-powervr,shaderc-online
-scope: local
 
 row: test    yakogl-gl host-test,gpu-vivante,shaderc-online
 run: cargo_test --no-fail-fast -p yakogl-gl --no-default-features
   --features host-test,gpu-vivante,shaderc-online
-scope: local
 
 row: test    yakogl-gl host-test,gpu-powervr,shaderc-online,report-es2
 run: cargo_test --no-fail-fast -p yakogl-gl --no-default-features
@@ -82,12 +80,10 @@ run: cargo clippy -p yakogl-gl --no-default-features --features host-test,gpu-vi
 row: clippy  yakogl-gl host-test,gpu-powervr,shaderc-online
 run: cargo clippy -p yakogl-gl --no-default-features
   --features host-test,gpu-powervr,shaderc-online --all-targets
-scope: local
 
 row: clippy  yakogl-gl host-test,gpu-vivante,shaderc-online
 run: cargo clippy -p yakogl-gl --no-default-features
   --features host-test,gpu-vivante,shaderc-online --all-targets
-scope: local
 
 row: clippy  yakogl-gl host-test,gpu-powervr,shaderc-online,report-es2
 run: cargo clippy -p yakogl-gl --no-default-features
@@ -114,7 +110,6 @@ run: cargo clippy -p yakogl-gl --no-default-features
 row: clippy  yakogl-gl host-test,gpu-v3d,shaderc-online,no-shader-table
 run: cargo clippy -p yakogl-gl --no-default-features
   --features host-test,gpu-v3d,shaderc-online,no-shader-table --all-targets
-scope: local
 
 row: clippy  yakogl-gl host-test,gpu-v3d71,shaderc-online,no-shader-table
 run: cargo clippy -p yakogl-gl --no-default-features
@@ -123,7 +118,6 @@ run: cargo clippy -p yakogl-gl --no-default-features
 row: clippy  yakogl-gl host-test,gpu-mali,shaderc-online,no-shader-table
 run: cargo clippy -p yakogl-gl --no-default-features
   --features host-test,gpu-mali,shaderc-online,no-shader-table --all-targets
-scope: local
 
 row: clippy  yakogl-gl host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 run: cargo clippy -p yakogl-gl --no-default-features

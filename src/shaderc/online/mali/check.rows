@@ -12,7 +12,6 @@
 row: clippy  yakogl-shaderc-mali host-test,gpu-mali,shaderc-online,no-shader-table
 run: cargo clippy -p yakogl-shaderc-mali --no-default-features
   --features host-test,gpu-mali,shaderc-online,no-shader-table --all-targets
-scope: local
 
 row: clippy  yakogl-shaderc-mali host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 run: cargo clippy -p yakogl-shaderc-mali --no-default-features

@@ -25,7 +25,7 @@ Locally you run only what you added or changed (owner's decision of
   waits for a runner far longer than they take, and they were the only
   failing rows of 19 of the 24 red pull-request gates looked at on
   2026-12-10.
-- Do **not** run `tools/check.sh` (`--changed`, `--quick`, `--local` or full)
+- Do **not** run `tools/check.sh` (`--changed`, `--quick` or full)
   locally. A full or `--quick` run takes from tens of minutes to over an hour
   (a full run on a CI runner, about 2 h 45 min) and the pull request's CI runs the same rows. The only exception is a task
   whose stated purpose is a gate walk (for example an acceptance run of the
@@ -44,9 +44,7 @@ log:
   (`--stop-at-failure`, owner, 2026-12-22): the summary names the failed
   rows ("check.sh: failed: <row>") and counts the "rows not started after a
   failed row". A row left may fail too; the next run shows it.
-- `--quick` is most of the full plan's rows; `--local <base>` is the local
-  set for a diff that reaches everything (`src/gl`, `src/shaderc`,
-  `tools/check.sh`, `Cargo.toml`, ...). The CI does not use them.
+- `--quick` is most of the full plan's rows. The CI does not use it.
 - Exit 2 before any row: the gate could not start (cargo, rustfmt or clippy
   missing from the toolchain). That is the runner, not the code.
 

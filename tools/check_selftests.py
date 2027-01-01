@@ -144,7 +144,7 @@ def unnamed():
 
 def blocks(paths):
     """The rows of the self-tests no runner names, as --blocks lines."""
-    return [US.join(["row", p, "tools   " + p, "", "", "", "", "", "", "", "", "", "", "selftest_row", p])
+    return [US.join(["row", p, "tools   " + p, "", "", "", "", "", "", "", "", "", "selftest_row", p])
             for p in paths]
 
 

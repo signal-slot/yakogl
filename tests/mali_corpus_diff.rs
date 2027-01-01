@@ -30,7 +30,7 @@
 //! reference, a refused one, one with no reference, one drawn without
 //! uniform values.
 //!
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table also local
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 

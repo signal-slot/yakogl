@@ -13,22 +13,18 @@
 row: cc      gl_test.c -DGL_TEST_HOST=1
 run: cc -std=gnu11 -fsyntax-only -Wall -Wextra -Werror
   -DGL_TEST_HOST=1 -Iinclude -Isrc -Isrc/osal -Idriver/tools/pvrlab -Idriver/src -Idriver/src/vivante driver/tools/pvrlab/gl_test.c
-scope: local
 
 row: cc      gl_test.c -DGL_TEST_HOST=1 -DYAKOGL_TEST_KNOBS=1
 run: cc -std=gnu11 -fsyntax-only -Wall -Wextra -Werror
   -DGL_TEST_HOST=1 -DYAKOGL_TEST_KNOBS=1 -Iinclude -Isrc -Isrc/osal -Idriver/tools/pvrlab -Idriver/src -Idriver/src/vivante driver/tools/pvrlab/gl_test.c
-scope: local
 
 row: cc      gl_test.c -DGL_TEST_USER=1 -DYAKOGL_GPU_VIVANTE=1
 run: cc -std=gnu11 -fsyntax-only -Wall -Wextra -Werror
   -DGL_TEST_USER=1 -DYAKOGL_GPU_VIVANTE=1 -Iinclude -Isrc -Isrc/osal -Idriver/tools/pvrlab -Idriver/src -Idriver/src/vivante driver/tools/pvrlab/gl_test.c
-scope: local
 
 row: cc      gl_test.c -DGL_TEST_USER=1 -DYAKOGL_GPU_VIVANTE=1 -DYAKOGL_TEST_KNOBS=1
 run: cc -std=gnu11 -fsyntax-only -Wall -Wextra -Werror
   -DGL_TEST_USER=1 -DYAKOGL_GPU_VIVANTE=1 -DYAKOGL_TEST_KNOBS=1 -Iinclude -Isrc -Isrc/osal -Idriver/tools/pvrlab -Idriver/src -Idriver/src/vivante driver/tools/pvrlab/gl_test.c
-scope: local
 
 # Case 44's GC7000 layout probe, RUN (tests/gltest_hdr_probe.c includes
 # gl_test.c as the GC7000 arm): the slot codes the i.MX8MP's CASE record
@@ -38,7 +34,6 @@ run: tools/host_c_check.sh --drop ' ok$' build/gltest_hdr_probe
   cc -std=gnu11 -Wall -Wextra -Werror -DGL_TEST_USER=1 -DYAKOGL_GPU_VIVANTE=1 -Iinclude -Isrc -Isrc/osal
   -Idriver/tools/pvrlab -Idriver/src -Idriver/src/vivante tests/gltest_hdr_probe.c
   -no-pie -Wl,--unresolved-symbols=ignore-all
-scope: local
 
 # Case 266 (offscreen800)'s reference and compare, RUN
 # (tests/gltest_offscreen800.c includes gl_test.c as the GC7000 arm): the
@@ -50,7 +45,6 @@ run: tools/host_c_check.sh --drop '( ok|^gl_test: offscreen800: .*)$' build/glte
   cc -std=gnu11 -Wall -Wextra -Werror -DGL_TEST_USER=1 -DYAKOGL_GPU_VIVANTE=1 -Iinclude -Isrc -Isrc/osal
   -Idriver/tools/pvrlab -Idriver/src -Idriver/src/vivante tests/gltest_offscreen800.c
   -no-pie -Wl,--unresolved-symbols=ignore-all
-scope: local
 
 # backend.h's yakogl_heap_base() on a table without heap_base, RUN
 # (tests/backend_h_heap_base.c): 0, as backend::heap_base reads it. The
@@ -59,7 +53,6 @@ scope: local
 row: run     backend.h yakogl_heap_base without a heap_base (0, as the Rust side)
 run: tools/host_c_check.sh --drop ' ok$' build/backend_h_heap_base
   cc -std=gnu11 -Wall -Wextra -Werror -Iinclude -Isrc -Isrc/osal tests/backend_h_heap_base.c
-scope: local
 
 # The gl_test runner (driver/tools/pvrlab/runner): gl_test.c's walk in Rust,
 # which every build of gl_test.c links (the images, panthor-gltest). Its
@@ -68,11 +61,9 @@ scope: local
 # the first two failures are named.
 row: clippy  yakogl-gltest-runner
 run: cargo clippy -p yakogl-gltest-runner --all-targets
-scope: local
 
 row: test    yakogl-gltest-runner (gl_test's lines and count)
 run: cargo_test -p yakogl-gltest-runner
-scope: local
 
 # The runner as the images take it (an rlib of libyakogl.a behind
 # `gl-test-runner`): no_std, and c_char is u8 there.

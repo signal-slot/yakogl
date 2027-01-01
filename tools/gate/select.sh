@@ -5,11 +5,8 @@
 # left to the nightly, --only, and the row that is skipped. A part of
 # tools/check.sh.
 
-# A row's marks: `local` puts it in the --local set (scope local). A
-# change reaches a row by the reads record (change.sh, reads_plan).
-ROW_SCOPES=
+# A change reaches a row by the reads record (change.sh, reads_plan).
 ROW_TESTS=
-scope() { ROW_SCOPES="$*"; }
 # tests_row <target>...: the next row runs those root integration test
 # targets (tests/<target>.rs) from a function, so `step` cannot see a
 # `--test` in its arguments. A step also reads its own `--test <name>`.
@@ -48,13 +45,9 @@ tests_narrow_pick() {
 # row without --changed; with it, a row the reads record does not answer
 # for (no record, or not for this row: a new row, one whose definition
 # changed, one that failed or was not traced) and a row the change reaches
-# by what it read. When that is every row, --local keeps the rows marked
-# `local`.
+# by what it read.
 wanted() {
   local l=${1-${label-}}
-  if [ -n "$CHANGED_BASE" ] && [ "$EVERY_ROW" -eq 1 ] && [ "$LOCAL" -eq 1 ]; then
-    case " $ROW_SCOPES " in *" local "*) return 0 ;; *) return 1 ;; esac
-  fi
   [ -n "$CHANGED_BASE" ] && [ "$EVERY_ROW" -eq 0 ] && [ -n "$l" ] || return 0
   [ -n "${READ_VALID[$l]+x}" ] || return 0
   [ -n "${READ_WANT[$l]+x}" ]

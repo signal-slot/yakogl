@@ -10,7 +10,7 @@ ROW_USES=
 # (`for-readers: NAME` in its block, tools/check_rows.py), as the fields of
 # its block, until it is planned. Such a row is not planned where its block
 # stands: the first `uses` line of the plan's order that reads the lane
-# plans it just before its own row, with that row's marks; when the plan
+# plans it just before its own row; when the plan
 # skips it there, the first planned reader plans it (lane_writers). So what
 # it makes is made exactly when a row of the run reads it, and not at all
 # when none does.
@@ -22,20 +22,20 @@ uses() {
   done
   ROW_USES="$*"
 }
-# for_readers_row <lane>: plan the row that makes the lane, here, with the
-# marks of the row being declared, whose own lines stay as they are.
+# for_readers_row <lane>: plan the row that makes the lane, here; the lines
+# of the row being declared stay as they are.
 for_readers_row() {
   local key=$ROW_KEY needs=$ROW_NEEDS how=$ROW_NEEDS_HOW w=$ROW_WEIGHT tests=$ROW_TESTS
   local -a b
   eval "b=(${FOR_READERS[$1]})"
   unset "FOR_READERS[$1]"
   ROW_KEY= ROW_NEEDS= ROW_NEEDS_HOW= ROW_WEIGHT= ROW_TESTS=
-  ROW_USES=${b[4]}
-  [ -z "${b[5]}" ] || rowkey "${b[5]}"
-  [ -z "${b[6]}" ] || needs "${b[6]}" "${b[7]}"
-  [ -z "${b[10]}" ] || weight "${b[10]}"
-  [ -z "${b[11]}" ] || tests_row ${b[11]}
-  step "${b[2]}" "${b[@]:13}"
+  ROW_USES=${b[3]}
+  [ -z "${b[4]}" ] || rowkey "${b[4]}"
+  [ -z "${b[5]}" ] || needs "${b[5]}" "${b[6]}"
+  [ -z "${b[9]}" ] || weight "${b[9]}"
+  [ -z "${b[10]}" ] || tests_row ${b[10]}
+  step "${b[2]}" "${b[@]:12}"
   ROW_KEY=$key ROW_NEEDS=$needs ROW_NEEDS_HOW=$how ROW_WEIGHT=$w ROW_TESTS=$tests
 }
 # rowkey <function> [args]: the row after it has an input key (below).
@@ -168,7 +168,7 @@ lane_deps() {
 # made, and a fresh checkout has none of it. So a planned reader plans the
 # lane's last writer before it when the plan skipped that writer, however
 # either was chosen (a changed row definition, a program that reads
-# check.sh, the reads record, --local), and the writer's own reads the same
+# check.sh, the reads record), and the writer's own reads the same
 # way. Lanes only ordered rows before: PR #25403's gate ran the api coverage
 # row (its tool names check.sh) without the yakogl-capi build that makes the
 # archive it reads (issue #25422). `tree`, every row's implicit r:tree, is
@@ -189,7 +189,7 @@ declare -A LANE_SKIPPED=() LANE_SEEN=() LANE_SKIPPED_ONLY=() LANE_SKIPPED_CARRY=
 ROWS_REFUSED=0
 LANE_PULL=0
 ONLY_PULLER_LEFT=1
-# lane_skipped <uses> <marks> <label> <key> <needs> <needs how> <command...>
+# lane_skipped <uses> <label> <key> <needs> <needs how> <command...>
 lane_skipped() {
   local u saved
   saved=$(printf '%q ' "$@")
@@ -200,7 +200,7 @@ lane_skipped() {
 # lane_writers <label> <uses>: before the planned row <label>, the skipped
 # writers of the lanes it reads; then its own writes replace the lanes'.
 lane_writers() {
-  local label=$1 u name saved scopes=$ROW_SCOPES
+  local label=$1 u name saved
   local -a w
   for u in $2; do
     case "$u" in r:tree | w:?*) continue ;; esac
@@ -208,21 +208,20 @@ lane_writers() {
     if [ -n "${LANE_SKIPPED[$name]+x}" ]; then
       eval "w=(${LANE_SKIPPED[$name]})"
       unset "LANE_SKIPPED[$name]"
-      ROW_SCOPES=${w[1]} ROW_USES=${w[0]} ROW_KEY=${w[3]} ROW_NEEDS=${w[4]} ROW_NEEDS_HOW=${w[5]} LANE_PULL=1
+      ROW_USES=${w[0]} ROW_KEY=${w[2]} ROW_NEEDS=${w[3]} ROW_NEEDS_HOW=${w[4]} LANE_PULL=1
       if [ -n "${LANE_SKIPPED_ONLY[$name]+x}" ]; then
         only_left_n=$((only_left_n - 1))
       elif [ -n "${LANE_SKIPPED_CARRY[$name]+x}" ]; then
-        carry_taken "${w[2]}"
+        carry_taken "${w[1]}"
       elif [ -n "${LANE_SKIPPED_FIRST[$name]+x}" ]; then
         first_pulled "$name"
       else
         skips=$((skips - 1))
       fi
       saved=$only_left_n
-      step "${w[2]}" "${w[@]:6}"
+      step "${w[1]}" "${w[@]:5}"
       [ "$only_left_n" -gt "$saved" ] ||
         queue_line "      (planned for '$label': it reads lane $name, which that row writes)"
-      ROW_SCOPES=$scopes
     elif [ -z "${LANE_SEEN[$name]+x}" ] && [ "$ROWS_REFUSED" -eq 0 ]; then
       echo "check.sh: '$label' reads lane $name, and no row before it writes it" >&2
       exit 2

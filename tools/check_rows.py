@@ -14,7 +14,6 @@ run it in its header, one line per feature set:
 
     //! gate: test <feature>,<feature>,...
     //! gate: test <feature>,<feature>,... every-declared
-    //! gate: test <feature>,<feature>,... also local
 
 tools/check.sh gives each declared row the row it had when it was written
 there by hand: the label `test    <features> (tests/<t>.rs)` (`(tests/<t>/main.rs)`
@@ -22,14 +21,13 @@ for a target of several modules) and the command `cargo_test --no-fail-fast
 --no-default-features --features <features> --test <t>`. With `every-declared`, every #[test] of the file must run and
 pass (none ignored, none compiled out): the label is `test    <features>
 (tests/<t>.rs, every declared test)` and the command `every_declared_test
-<t> <features>` (tests_as_declared). `also local` puts the row in the
---local set. So adding, changing or removing such a row edits only the
-test file.
+<t> <features>` (tests_as_declared). So adding, changing or removing such
+a row edits only the test file.
 
 Prints one line per row, the fields separated by a tab, sorted by path and
 then in the order of the file:
 
-    test<TAB><features><TAB><t><TAB><form><TAB><`local` or empty>
+    test<TAB><features><TAB><t><TAB><form>
 
 <form> is `plain` or `every-declared`: never empty, as a tab is a blank to
 the shell's `read` and two tabs in a row would join two fields.
@@ -44,8 +42,8 @@ Refuses the tree (exit 1, every reason on stderr, nothing on stdout) when a
   (a module of a target among them: no row reads it);
 - it is `every-declared` in a tests/<t>/main.rs (check.sh's
   every_declared_test reads the #[test]s of tests/<t>.rs alone);
-- its kind is not `test`, or it is not `test`, one feature set, an optional
-  `every-declared` and an optional `also local`;
+- its kind is not `test`, or it is not `test`, one feature set and an
+  optional `every-declared`;
 - a feature is not one of Cargo.toml's [features];
 - the set has no `host-test`, or not exactly one GPU: one `gpu-*` feature,
   or none and one feature that turns one on (`vivante-st` turns on
@@ -82,9 +80,6 @@ in the check.rows file of the directory of what it checks:
   arguments>, the script reading the tests'
   output on stdin and cargo_test's status in CARGO_TEST_STATUS; in a zephyr
   row also zephyr_werror_image and the other zephyr_* helpers).
-- `scope: local`: the row is in the --local set (check.sh's `scope`
-  line). What a change reaches is the reads record's (tools/check_reads.py),
-  not a declaration.
 - `uses:` the lanes (check.sh's `uses`: w:NAME or r:NAME), `rowkey:` the
   input key (a key_* function of check.sh and its arguments), `needs:` a
   file the checkout does not carry and how to make it (without the file the
@@ -112,10 +107,10 @@ in the check.rows file of the directory of what it checks:
   from a script or a function, where check.sh cannot see a `--test` in
   the command.
 - `for-readers:` a lane the row writes (`uses: w:NAME`). The row is made
-  for the rows that read the lane and has no marks of its own: check.sh
+  for the rows that read the lane: check.sh
   plans it once, just before the first row of its plan's order that reads
-  the lane (`uses: r:NAME`), with that row's marks, and not at all when
-  the plan holds no reader. One row for a lane; without `scope:`, `quick:`
+  the lane (`uses: r:NAME`), and not at all when
+  the plan holds no reader. One row for a lane; without `quick:`
   and `gap-unless:`.
 - In a command word, `@tree/` is the checkout's path and a slash (a file a
   build script reads from its package's directory): --blocks prints the
@@ -165,30 +160,28 @@ names, not every file. A change of the script is a change of its rows.
 A block with `suite:` (in a check.rows file) names a feature set the whole
 test suite runs in: check.sh makes its `clippy  <features>` and `test
 <features>` rows (and those of yakogl-shaderc's unit tests in a set with
-the precompiled tier), in the --local set with `also: local`. The order of the blocks is the order of the rows, and
+the precompiled tier). The order of the blocks is the order of the rows, and
 the first block is the set of --quick:
 
     suite: host-test,gpu-powervr,shaderc-online
-    also: local
 
 Prints one line per row, sorted by the path of the declaring file and then
 in the order of the file, the fields separated by the unit separator (0x1f,
 not a blank to the shell's `read`, so an empty field stays a field):
 
-    <branch> US <declaring path> US <label> US <marks> US <uses> US
+    <branch> US <declaring path> US <label> US <uses> US
     <rowkey> US <needs file> US <needs how> US <gap-unless words> US <quick> US <weight>
     US <tests> US <plan-if words> US <command word> US ...
 
 Before the rows, one line for each suite block:
-    suite US <file> US <features> US <`local` or empty>
+    suite US <file> US <features>
 <branch> is `zephyr` for a row of the zephyr kind (check.sh's ZEPHYR_WS
 branch), `for:<lane>` for a row made for the readers of a lane, and `row`
 for any other.
 
 Refused (exit 1, every reason on stderr, nothing on stdout): a key other
-than those, a block with neither `row:` nor `suite:`, a `scope:` or `also:`
-other than `local`, a row without `run:`, a label that is not a kind and a text
-(without `kind: none`), a `kind:` other than `none`, a label declared twice, a command the shell cannot split, a first word with a
+than those, a block with neither `row:` nor `suite:`, a row without `run:`,
+a label that is not a kind and a text (without `kind: none`), a `kind:` other than `none`, a label declared twice, a command the shell cannot split, a first word with a
 `/` that is not a tracked file, a lane that is not w:NAME or r:NAME, a
 rowkey that does not start with a key_* function, a `needs:` without its
 how, a `$NAME` in a `needs:` line or a command word that is none of
@@ -201,7 +194,7 @@ with a `/` is not a tracked file, a `quick:` other than `no`, a
 label or in its command, or that prints no word, a label it makes that is
 declared already, a weight that is not a count, a `for-readers:` that is
 not one lane the row writes, a second row for the readers of a lane, a
-`for-readers:` row with `scope:`, `quick:`, `gap-unless:` or `rows-from:`,
+`for-readers:` row with `quick:`, `gap-unless:` or `rows-from:`,
 a suite whose features are not Cargo.toml's or lack host-test or one GPU,
 a suite declared twice or in a script's header. In a script's header,
 also: a command that does not run the script (a word of it is the
@@ -237,12 +230,12 @@ KEY_FN = re.compile(r"key_[a-z0-9_]+")
 # suffix is one more pathspec here.
 HEADER = "# gate-row:"
 HEADER_SPECS = ("*.sh", "*.py")
-ROW_KEYS = ("row", "run", "scope", "uses", "rowkey", "needs", "gap-unless", "quick", "weight", "rows-from", "kind", "for-readers", "tests", "plan-if")
+ROW_KEYS = ("row", "run", "uses", "rowkey", "needs", "gap-unless", "quick", "weight", "rows-from", "kind", "for-readers", "tests", "plan-if")
 # the keys only a script's header row has: their command runs the script
 # itself
 HEADER_ONLY_KEYS = ("gap-unless", "rows-from")
 # the keys of a suite block (a feature set the whole test suite runs in)
-SUITE_KEYS = ("suite", "also")
+SUITE_KEYS = ("suite",)
 # a rows-from block's word in its label and command
 EACH = "{}"
 US = "\x1f"
@@ -377,9 +370,8 @@ def rows():
         form = "plain"
         if rest[:1] == ["every-declared"]:
             form, rest = "every-declared", rest[1:]
-        also = rest[1:] if rest == ["also", "local"] else []
-        if len(words) < 2 or words[0] != "test" or (rest and not also):
-            bad.append("%s: '%s' is not 'gate: test <features> [every-declared] [also local]'"
+        if len(words) < 2 or words[0] != "test" or rest:
+            bad.append("%s: '%s' is not 'gate: test <features> [every-declared]'"
                        % (where, text.strip()))
             continue
         features = words[1].split(",")
@@ -403,7 +395,7 @@ def rows():
             bad.append("%s: %s declares the row of %s a second time" % (where, path, words[1]))
             continue
         seen.add(key)
-        got.append("test\t%s\t%s\t%s\t%s" % (words[1], m.group(1), form, " ".join(also)))
+        got.append("test\t%s\t%s\t%s" % (words[1], m.group(1), form))
     return got, bad
 
 
@@ -413,7 +405,7 @@ def test_blocks(got):
     runs check.sh's every_declared_test and names its target (`tests:`)."""
     lines = []
     for row in got:
-        _, features, target, form, also = row.split("\t")
+        _, features, target, form = row.split("\t")
         root = ROOT_OF.get(target, "tests/%s.rs" % target)
         if form == "every-declared":
             label = "test    %s (tests/%s.rs, every declared test)" % (features, target)
@@ -422,7 +414,7 @@ def test_blocks(got):
             label = "test    %s (%s)" % (features, root)
             tests, words = "", ["cargo_test", "--no-fail-fast", "--no-default-features", "--features", features,
                                 "--test", target]
-        lines.append(US.join(["row", root, label, also, "", "", "", "", "", "", "", tests, ""]
+        lines.append(US.join(["row", root, label, "", "", "", "", "", "", "", tests, ""]
                              + words))
     return lines
 
@@ -542,7 +534,7 @@ def suites(files, bad):
             where = "%s:%d" % (path, n)
             other = [k for k in b if k not in SUITE_KEYS]
             if other or path in SCRIPTS:
-                bad.append("%s: a suite block is 'suite: <features>' and 'also: local' in a check.rows file" % where)
+                bad.append("%s: a suite block is 'suite: <features>' alone, in a check.rows file" % where)
                 continue
             features = value.split(",")
             unknown = [x for x in features if not FEATURE.match(x) or x not in known]
@@ -557,11 +549,7 @@ def suites(files, bad):
                 bad.append("%s: the suite of %s is declared a second time (first at %s)" % (where, value, seen[value]))
                 continue
             seen[value] = where
-            also = b["also"][1].split() if "also" in b else []
-            if "also" in b and also != ["local"]:
-                bad.append("%s:%d: 'also:' is 'local' (the suite's rows are in the --local set)" % (path, b["also"][0]))
-                continue
-            got.append(US.join(["suite", path, value, " ".join(also)]))
+            got.append(US.join(["suite", path, value]))
     return got
 
 
@@ -596,8 +584,8 @@ def row_blocks(files, bad, expand=False):
                 continue
             n, label = b["row"]
             where = "%s:%d" % (path, n)
-            if "suite" in b or "also" in b:
-                bad.append("%s: 'suite:' or 'also:' in a row; a suite is a block of its own" % where)
+            if "suite" in b:
+                bad.append("%s: 'suite:' in a row; a suite is a block of its own" % where)
                 continue
             m = LABEL.match(label)
             if "kind" in b:
@@ -640,10 +628,10 @@ def row_blocks(files, bad, expand=False):
             lane = ""
             if "for-readers" in b:
                 ln, lane = b["for-readers"]
-                other = [k for k in ("scope", "quick", "gap-unless", "rows-from") if k in b]
+                other = [k for k in ("quick", "gap-unless", "rows-from") if k in b]
                 if other:
-                    bad.append("%s:%d: '%s:' in a row made for the readers of a lane: it is planned with them, "
-                               "with their marks" % (path, b[other[0]][0], other[0]))
+                    bad.append("%s:%d: '%s:' in a row made for the readers of a lane: it is planned with them"
+                               % (path, b[other[0]][0], other[0]))
                     continue
                 if not re.fullmatch(r"[A-Za-z0-9_-]+", lane) or "w:" + lane not in b.get("uses", (0, ""))[1].split():
                     bad.append("%s:%d: 'for-readers:' is one lane the row writes (uses: w:NAME)" % (path, ln))
@@ -653,10 +641,6 @@ def row_blocks(files, bad, expand=False):
                                % (path, ln, lane, made_for[lane]))
                     continue
                 made_for[lane] = where
-            scopes = b["scope"][1].split() if "scope" in b else []
-            if "scope" in b and scopes != ["local"]:
-                bad.append("%s:%d: 'scope:' is 'local' (the row is in the --local set)" % (path, b["scope"][0]))
-                continue
             uses = b["uses"][1].split() if "uses" in b else []
             if "uses" in b and (not uses or not all(LANE.fullmatch(u) for u in uses)):
                 bad.append("%s:%d: a lane is w:NAME or r:NAME" % (path, b["uses"][0]))
@@ -739,7 +723,7 @@ def row_blocks(files, bad, expand=False):
             # a zephyr image row runs in check.sh's ZEPHYR_WS branch, a row
             # made for a lane's readers where the first of them is planned
             branch = "for:" + lane if lane else "zephyr" if m and m.group(1) == "zephyr" else "row"
-            fields = [" ".join(scopes), " ".join(uses), " ".join(key), needs, how, gap_unless, quick, weight,
+            fields = [" ".join(uses), " ".join(key), needs, how, gap_unless, quick, weight,
                       " ".join(tests), plan_if]
             if "rows-from" not in b:
                 got.append(US.join([branch, path, label] + fields + words))
