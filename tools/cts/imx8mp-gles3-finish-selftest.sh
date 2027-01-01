@@ -78,6 +78,16 @@ cut -f1 "$O/slices.txt" | LC_ALL=C sort >"$O/slice-cases.txt"
 ck "compare.tsv has one row per case of the slices" "$O/compare-cases.txt" "$O/slice-cases.txt"
 # without --partial the four slices are an incomplete campaign: the chain stops at step 1
 if sh "$R/tools/cts/imx8mp-gles3-finish.sh" --commit 9bc82915 "$O/strict" >"$O/strict.txt" 2>&1; then echo "FAIL strict run did not stop"; fail=1; else echo "ok   incomplete campaign stops without --partial"; fi
+# --commit is not the declared commit: every step, the report's included, reads --commit's slices
+W=$O/declared-other
+cp -r "$R" "$W" || exit 2
+printf '0123456789abcdef0123456789abcdef01234567\n' >"$W/tools/cts/imx8mp-gles3-campaign.txt" || exit 2
+sh "$W/tools/cts/imx8mp-gles3-finish.sh" --partial --commit 9bc82915 "$O/other" >"$O/other.txt" 2>&1
+if [ -s "$O/other/report.md" ] && cmp -s "$O/other/report.md" "$O/out/report.md"; then
+  echo "ok   report.md is --commit's although another commit is declared"
+else
+  echo "FAIL report with another commit declared"; cat "$O/other.txt" "$O/other/report.err"; fail=1
+fi
 # the report's date: by default the earliest one in the selected slices' names, else --date. A copy of the scratch root
 # whose slices carry days, the earliest on a directory that the selection does not list first
 T=$O/dated
@@ -143,6 +153,15 @@ if [ "$got" = "dEQP-GLES3.a.1 dEQP-GLES3.b.1 dEQP-GLES3.c.1 " ]; then
   echo "ok   finds the imx8mp-gles3, imx8mp-gles3-x2 and x2-gles3 slice directories"
 else
   echo "FAIL slice directory forms: '$got'"; cat "$O/forms.txt"; fail=1
+fi
+# x2-<SHA8>: the X2's directories only, and every step (the report's too, with another commit declared) takes it
+printf '0123456789abcdef0123456789abcdef01234567\n' >"$F/tools/cts/imx8mp-gles3-campaign.txt" || exit 2
+sh "$F/tools/cts/imx8mp-gles3-finish.sh" --partial --commit "x2-$BUILT8" "$O/x2-out" >"$O/x2.txt" 2>&1
+got=$(grep -v '^#' "$O/x2-out/compare.tsv" 2>/dev/null | cut -f5 | LC_ALL=C sort | tr '\n' ' ')
+if [ "$got" = "dEQP-GLES3.b.1 dEQP-GLES3.c.1 " ] && grep -qF 'Armadillo-X2' "$O/x2-out/report.md"; then
+  echo "ok   --commit x2-<SHA8> reads the X2's slices in every step"
+else
+  echo "FAIL --commit x2-<SHA8>: '$got'"; cat "$O/x2.txt" "$O/x2-out/report.err"; fail=1
 fi
 A=$(cd "$ROOT" && git status --porcelain docs 2>/dev/null | md5sum)
 AR=$(snap | md5sum)
