@@ -34,7 +34,7 @@
 //!     --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_snir_cubeharn
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", mali_snir))]
-use crate::{es2, mali_ref};
+use crate::mali_ref;
 
 use yakogl::shaderc::online::mali::snir::product;
 
@@ -91,7 +91,7 @@ fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
 fn path_differences(name: &str) -> Result<Vec<String>, String> {
     let r = mali_ref::Reference::load(name);
     let pair = program(&r.vs, &r.fs)?;
-    let d = es2::compared(&r, mali_ref::differences(&r, &pair));
+    let d = mali_ref::differences(&r, &pair);
     Ok(d.into_iter().filter(|d| !d.contains(": FAU words ours")).collect())
 }
 
@@ -115,8 +115,7 @@ fn path_is_mesa_s(name: &str) -> Option<String> {
 /// comparison): the reference was drawn with `--uniform-values`.
 fn product_by_members(name: &str) -> mali_ref::Outcome {
     let r = mali_ref::Reference::load(name);
-    mali_ref::compile_pair(&r.vs, &r.fs)
-        .map(|pair| es2::compared(&r, mali_ref::differences_members_but_cap(&r, &pair, true)))
+    mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members_but_cap(&r, &pair, true))
 }
 
 #[test]

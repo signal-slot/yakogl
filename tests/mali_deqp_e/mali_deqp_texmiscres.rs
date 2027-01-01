@@ -283,10 +283,6 @@ fn tv_rnd_2d_ivec() {
 /// `uniform_api.random.96`: one cube `compare_vec4` at the constant direction beside an `ivec2` `==` and a float compare (step 1, TV1c, TV-R4). Its vertex shader is byte-equal since TV1c (`vertex_words_lowered`); the fragment shader's `gl_FragColor` lanes refuse the pair.
 #[test]
 #[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
-#[cfg_attr(
-    all(mali_snir, feature = "report-es2"),
-    ignore = "a build that reports ES 2.0 compiles the cube look-up of this vertex shader with other words than the ES 3.0 build's, whose reference this test pins; the ES 3.0 rows pin it"
-)]
 fn tv_rnd_cube_ivec2() {
     mali_ref::assert_matches("deqp_texmiscres_tv_rnd_cube_ivec2");
 }
@@ -294,10 +290,6 @@ fn tv_rnd_cube_ivec2() {
 /// `uniform_api.random.6`: the cube `compare_vec4` harness joined with int, bvec4, vec3 and struct mat4 uniform compares (step 1). Past its texels since TV1c; its uniform compares refuse the vertex shader (`IntValue`, with or without the look-up).
 #[test]
 #[cfg_attr(not(mali_snir), ignore = "old walks: compiles with other words than Mesa's; checked by contract")]
-#[cfg_attr(
-    all(mali_snir, feature = "report-es2"),
-    ignore = "a build that reports ES 2.0 compiles the cube look-up of this vertex shader with other words than the ES 3.0 build's, whose reference this test pins; the ES 3.0 rows pin it"
-)]
 fn tv_rnd_cube_mixed() {
     let name = "deqp_texmiscres_tv_rnd_cube_mixed";
     let d = mali_ref::outcome(name).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
@@ -388,10 +380,6 @@ fn references_parse() {
 /// byte-equal to the reference's vertex regions (their words, FAU words and
 /// facts).
 #[test]
-#[cfg_attr(
-    feature = "report-es2",
-    ignore = "a build that reports ES 2.0 compiles the cube look-ups of these vertex shaders with other words than the ES 3.0 build's (the varying two to four words longer), whose references this test pins; the ES 3.0 rows pin them"
-)]
 fn vertex_words_lowered() {
     let mut bad = Vec::new();
     for name in VS_LOWERED {
@@ -411,14 +399,9 @@ fn vertex_words_lowered() {
 }
 
 /// The contract of every `deqp_texmiscres_*` reference (`mali_ref::assert_contract`).
-/// A build that reports ES 2.0 compiles the cube look-ups of the two
-/// `tv_rnd_cube_*` vertex shaders with other words: there they only compile.
 #[test]
 fn contract() {
-    let cube = ["tv_rnd_cube_ivec2", "tv_rnd_cube_mixed"];
-    let es2_words = |n: &&str| cfg!(feature = "report-es2") && cube.contains(n);
-    let (es2_differs, lowered): (Vec<&str>, Vec<&str>) = lowered().into_iter().partition(es2_words);
-    mali_ref::assert_contract_with("deqp_texmiscres_", &lowered, &[DIFFERS, &es2_differs].concat(), mali_ref::outcome);
+    mali_ref::assert_contract("deqp_texmiscres_", &lowered(), DIFFERS);
 }
 
 /* ---- fix-tex-bias: the references `tools/mali/testdata/deqp_texbias_*` ---- */

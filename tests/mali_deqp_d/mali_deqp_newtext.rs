@@ -155,22 +155,13 @@ fn load(name: &str) -> mali_ref::Reference {
     mali_ref::Reference { uniform_values: !ZERO_UNIFORMS.contains(&name), ..r }
 }
 
-/// Every difference of the compiled pair against the reference; gl_ref.py
-/// set the struct members of every `--uniform-values` draw here. In a build
-/// that reports ES 2.0 the fragment stage's alone for a program whose vertex
-/// shader looks up a cube (`values_random79`): the cube is read as six array
-/// layers there (docs/notes/mali-cube-noseam.md), other words than Mesa's.
-/// The ES 3.0 rows pin the whole pair.
-fn differences(r: &mali_ref::Reference, pair: &mali_ref::Pair) -> Vec<String> {
-    let layered = cfg!(feature = "report-es2") && r.vs.contains("textureCube");
-    let d = mali_ref::differences(r, pair);
-    d.into_iter().filter(|d| !layered || d.starts_with("fs")).collect()
-}
-
+/// Every difference of the compiled pair against the reference is a failure
+/// (`mali_ref::differences`); gl_ref.py set the struct members of every
+/// `--uniform-values` draw here.
 fn assert_matches(name: &str) {
     let r = load(name);
     let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
-    let d = differences(&r, &pair);
+    let d = mali_ref::differences(&r, &pair);
     assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
 }
 
@@ -437,6 +428,6 @@ fn references_parse() {
 fn contract() {
     mali_ref::assert_contract_with("deqp_newtext_", LOWERED, DIFFERS, |name| {
         let r = load(name.strip_prefix("deqp_newtext_").unwrap_or(name));
-        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| differences(&r, &pair))
+        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences(&r, &pair))
     });
 }

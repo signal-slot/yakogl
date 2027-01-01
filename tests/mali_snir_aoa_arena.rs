@@ -19,8 +19,8 @@
 //! uniforms' members set).
 //!
 //! The board image's configuration adds the feature `report-es2`, run by
-//! hand: there the vertex stage of a shader that reads a cube is not
-//! compared (tests/mali_snir/es2.rs).
+//! hand: there the vertex stage of a shader that reads a cube is held to
+//! the layered read, not to Mesa's words (`mali_ref::layered_vertex_cube`).
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -31,9 +31,6 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", mali_snir))]
 mod mali_ref;
 /* `routed` is for the modules of tests/mali_snir/ */
-#[allow(dead_code)]
-#[path = "mali_snir/es2.rs"]
-mod es2;
 
 use yakogl::shaderc::online::mali::snir::{product, PassError};
 use yakogl::shaderc::online::mali::MaliError;
@@ -82,7 +79,7 @@ fn a_program_that_fits_the_product_s_scratch_is_mesa_s_words_and_3_23_and_79_fit
                 println!("{name}: the runs' peak {peak} bytes of {} bytes", store::SCRATCH_BYTES);
                 match mali_ref::compile_pair(&r.vs, &r.fs) {
                     Ok(pair) => {
-                        let d = es2::compared(&r, mali_ref::differences_members(&r, &pair, true));
+                        let d = mali_ref::differences_members(&r, &pair, true);
                         if !d.is_empty() {
                             broken.push(format!("{name}: differs from its reference:\n  {}", d.join("\n  ")));
                         }

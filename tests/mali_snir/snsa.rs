@@ -28,7 +28,7 @@
 //!     --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_snir_snsa
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", mali_snir))]
-use crate::{es2, mali_ref};
+use crate::mali_ref;
 
 use yakogl::shaderc::online::mali::snir::{product, PassError};
 
@@ -87,7 +87,7 @@ fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
 fn path_differences(name: &str) -> Result<Vec<String>, String> {
     let r = mali_ref::Reference::load(name);
     let pair = program(&r.vs, &r.fs)?;
-    let d = es2::compared(&r, mali_ref::differences(&r, &pair));
+    let d = mali_ref::differences(&r, &pair);
     Ok(d.into_iter().filter(|d| !d.contains(": FAU words ours")).collect())
 }
 
@@ -97,7 +97,7 @@ fn path_differences(name: &str) -> Result<Vec<String>, String> {
 fn product_differences(name: &str) -> Result<Vec<String>, String> {
     let r = mali_ref::Reference::load(name);
     let pair = mali_ref::compile_pair(&r.vs, &r.fs)?;
-    Ok(es2::compared(&r, mali_ref::differences_members_but_cap(&r, &pair, true)))
+    Ok(mali_ref::differences_members_but_cap(&r, &pair, true))
 }
 
 /// The compiler's scratch and record cache are process-wide; the harness

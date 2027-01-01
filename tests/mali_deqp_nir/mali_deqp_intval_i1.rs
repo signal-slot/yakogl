@@ -20,10 +20,9 @@
 //! structs takes Mesa's descriptor order (nir.rs `vs_sampler_key`: the
 //! member's leaves over the array's elements, member by member).
 //!
-//! Every reference here reads a cube in its vertex shader: a build that
-//! reports ES 2.0 reads it as the 2D array of its faces (`cube_noseam`,
-//! docs/notes/mali-cube-noseam.md), other words than Mesa's, so the
-//! byte-compares are ignored there and the ES 3.0 rows pin them.
+//! Every reference here reads a cube in its vertex shader: in a build that
+//! reports ES 2.0 the shared compare holds that stage to the layered read
+//! and compares the fragment stage (`mali_ref::layered_vertex_cube`).
 //!
 //! Plan #494 fix-vs-chain-member16 lets the chains beside a struct's
 //! mediump matrix member into nir/chain_step.rs's mixed worklist model
@@ -141,10 +140,6 @@ const PLAIN_FS: &str = "varying mediump float v_vtxOut;\n\
 /// `uniform_api.info_query.array_in_struct.sampler2D_samplerCube_vertex`: a
 /// struct of samplers and sampler arrays, eight `compare_vec4` of look-ups.
 #[test]
-#[cfg_attr(
-    feature = "report-es2",
-    ignore = "a build that reports ES 2.0 compiles the cube look-ups of this vertex shader with other words than the ES 3.0 build's, whose reference this test pins; the ES 3.0 rows pin it"
-)]
 fn arrinstruct() {
     mali_ref::assert_matches("deqp_ivtex_arrinstruct");
 }
@@ -153,10 +148,6 @@ fn arrinstruct() {
 /// nested structs with sampler leaves, an array of structs among them
 /// (Mesa's descriptor order 4, 6, 5, 7 for `m1.ms2[*]`).
 #[test]
-#[cfg_attr(
-    feature = "report-es2",
-    ignore = "a build that reports ES 2.0 compiles the cube look-ups of this vertex shader with other words than the ES 3.0 build's, whose reference this test pins; the ES 3.0 rows pin it"
-)]
 fn nested() {
     mali_ref::assert_matches("deqp_ivtex_nested");
 }
@@ -165,10 +156,6 @@ fn nested() {
 /// three structs of a `sampler2D` and a `samplerCube` (Mesa's descriptor
 /// order 0, 3, 1, 4, 2, 5).
 #[test]
-#[cfg_attr(
-    feature = "report-es2",
-    ignore = "a build that reports ES 2.0 compiles the cube look-ups of this vertex shader with other words than the ES 3.0 build's, whose reference this test pins; the ES 3.0 rows pin it"
-)]
 fn structinarr() {
     mali_ref::assert_matches("deqp_ivtex_structinarr");
 }
@@ -179,10 +166,6 @@ fn structinarr() {
 /// shader is a plain one, since the old walks refuse the case's own
 /// ([`REFUSED`]); the fragment region is not compared.
 #[test]
-#[cfg_attr(
-    feature = "report-es2",
-    ignore = "a build that reports ES 2.0 compiles the cube look-ups of this vertex shader with other words than the ES 3.0 build's, whose reference this test pins; the ES 3.0 rows pin it"
-)]
 fn rand37_vertex_matches() {
     let r = mali_ref::Reference::load("deqp_ivtex_rand37");
     let pair = mali_ref::compile_pair(&r.vs, PLAIN_FS).unwrap_or_else(|e| panic!("the vertex shader is refused: {e}"));
@@ -242,23 +225,9 @@ fn node_table_not_met() {
 /// and pairs the column's words around it, where this build pushes the
 /// member's words in order.
 #[test]
-#[cfg_attr(
-    feature = "report-es2",
-    ignore = "a build that reports ES 2.0 compiles the cube look-ups of this vertex shader with other words than the ES 3.0 build's, whose reference this test pins; the ES 3.0 rows pin it"
-)]
 #[cfg_attr(all(not(mali_snir), not(feature = "report-es2")), ignore = "compiles with other words than Mesa's")]
 fn rand6() {
     mali_ref::assert_matches("deqp_ivtex_rand6");
-}
-
-/// Of the differences `d` from reference `r`, those this build has to
-/// answer for: in a build that reports ES 2.0 the fragment stage's alone for
-/// a program whose vertex shader looks up a cube (read as six array layers
-/// there, docs/notes/mali-cube-noseam.md); else every one.
-#[cfg(mali_snir)]
-fn es2_compared(r: &mali_ref::Reference, d: Vec<String>) -> Vec<String> {
-    let layered = cfg!(feature = "report-es2") && r.vs.contains("textureCube");
-    d.into_iter().filter(|d| !layered || d.starts_with("fs")).collect()
 }
 
 /// With the shader NIR path each of [`SNIR_LOWERED`] is byte-equal to Mesa's words, whole pair.
@@ -268,7 +237,7 @@ fn snir_byte_equal() {
     for name in SNIR_LOWERED {
         let r = mali_ref::Reference::load(name);
         let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
-        let d = es2_compared(&r, mali_ref::differences_but_cap(&r, &pair));
+        let d = mali_ref::differences_but_cap(&r, &pair);
         assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
     }
 }

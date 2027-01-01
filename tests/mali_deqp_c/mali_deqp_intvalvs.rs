@@ -80,14 +80,6 @@ const LOWERED: &[&str] = &[
     "rnd2",
 ];
 
-/// The [`LOWERED`] and [`SNIR_LOWERED`] references whose vertex shader reads
-/// a cube: a build
-/// that reports ES 2.0 reads it as the 2D array of its faces
-/// (`cube_noseam`), other words than the reference's, so their tests are
-/// ignored there, `contract` only checks that they compile, and the ES 3.0
-/// rows pin them.
-const VS_CUBE: &[&str] = &["tex_ais8", "tex_nsa9", "tex_sia6", "rnd82"];
-
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
 
@@ -237,10 +229,6 @@ fn rnd76() {
 /// `--zero-uniforms` (a sampler array in a struct).
 #[test]
 #[cfg_attr(not(mali_snir), ignore = "the old walks refuse the pair")]
-#[cfg_attr(
-    all(feature = "report-es2", mali_snir),
-    ignore = "a build that reports ES 2.0 compiles the cube look-ups of this vertex shader with other words than the ES 3.0 build's, whose reference this test pins; the ES 3.0 rows pin it"
-)]
 fn rnd82() {
     mali_ref::assert_matches("deqp_intvalvs_rnd82");
 }
@@ -298,10 +286,6 @@ fn rnd83() {
 /// struct of samplers and sampler arrays: eight `compare_vec4` of look-ups
 /// (NP). Drawn as `tex_sia6`.
 #[test]
-#[cfg_attr(
-    feature = "report-es2",
-    ignore = "a build that reports ES 2.0 compiles the cube look-ups of this vertex shader with other words than the ES 3.0 build's, whose reference this test pins; the ES 3.0 rows pin it"
-)]
 fn tex_ais8() {
     mali_ref::assert_matches("deqp_intvalvs_tex_ais8");
 }
@@ -311,10 +295,6 @@ fn tex_ais8() {
 /// the nested structs with sampler leaves: nine `compare_vec4` of look-ups
 /// (NP). Drawn as `tex_sia6`.
 #[test]
-#[cfg_attr(
-    feature = "report-es2",
-    ignore = "a build that reports ES 2.0 compiles the cube look-ups of this vertex shader with other words than the ES 3.0 build's, whose reference this test pins; the ES 3.0 rows pin it"
-)]
 fn tex_nsa9() {
     mali_ref::assert_matches("deqp_intvalvs_tex_nsa9");
 }
@@ -324,10 +304,6 @@ fn tex_nsa9() {
 /// vertex texture look-ups, products only (NP). Drawn with struct-member
 /// samplers bound (the note, section 6).
 #[test]
-#[cfg_attr(
-    feature = "report-es2",
-    ignore = "a build that reports ES 2.0 compiles the cube look-ups of this vertex shader with other words than the ES 3.0 build's, whose reference this test pins; the ES 3.0 rows pin it"
-)]
 fn tex_sia6() {
     mali_ref::assert_matches("deqp_intvalvs_tex_sia6");
 }
@@ -387,11 +363,5 @@ fn references_parse() {
 /// (`mali_ref::assert_contract`).
 #[test]
 fn contract() {
-    let mut lowered = [LOWERED, SNIR_LOWERED].concat();
-    let mut differs = DIFFERS.to_vec();
-    if cfg!(feature = "report-es2") {
-        differs.extend(lowered.iter().copied().filter(|n| VS_CUBE.contains(n)));
-        lowered.retain(|n| !VS_CUBE.contains(n));
-    }
-    mali_ref::assert_contract("deqp_intvalvs_", &lowered, &differs);
+    mali_ref::assert_contract("deqp_intvalvs_", &[LOWERED, SNIR_LOWERED].concat(), DIFFERS);
 }

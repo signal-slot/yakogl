@@ -35,6 +35,12 @@
 //!   program that is not a reference on disk by its own name).
 //!   `tests/mali_ref_selftest.rs` checks the member values against
 //!   gl_ref.py's for the `deqp_fclane2_*` shapes.
+//! * A vertex cube: a build that reports ES 2.0 (`report-es2`) reads a cube
+//!   map of a vertex shader as six array layers ([`layered_vertex_cube`]),
+//!   so that stage cannot be Mesa's words. [`differences`], and everything
+//!   here that compares with it, then compares the fragment stage alone and
+//!   holds the vertex stage to the layered form ([`unlayered`]). No test
+//!   lists such references or filters their differences itself.
 //! * [`assert_refused`]: the pair refuses by construction (a table's
 //!   limit), with the code generator's `MaliError` text containing a given
 //!   text.
@@ -917,6 +923,40 @@ fn members_drawn(r: &Reference) -> bool {
 /// set its struct members (a draw with `--uniform-values` since gl_ref.py
 /// could, as tools/mali/corpus_diff.py makes every reference).
 pub fn differences_members(r: &Reference, pair: &Pair, members_set: bool) -> Vec<String> {
+    let mut d = stage_differences(r, pair, members_set);
+    if layered_vertex_cube(r) {
+        d.retain(|d| stage_of_difference(d) == "fs");
+        d.extend(unlayered(&pair.vs.code));
+    }
+    d
+}
+
+/// Whether this build reads a cube of `r`'s vertex shader as six array
+/// layers (mod.rs `vertex_cubes_as_layers`: a build that reports ES 2.0,
+/// docs/notes/mali-cube-noseam.md). Its vertex stage is that read, which
+/// Mesa does not have; its fragment stage is Mesa's. The vertex shader
+/// samples a cube when Mesa's vertex words have a cube look-up: a
+/// `textureCube` whose result nothing reads is in neither program.
+pub fn layered_vertex_cube(r: &Reference) -> bool {
+    let samples = |name| region(&r.json, name).is_some_and(|g| g.words.iter().any(|&w| describe(w).contains(".cube")));
+    cfg!(feature = "report-es2") && (samples("vs.position") || samples("vs.varying"))
+}
+
+/// What a vertex program `code` with a [`layered_vertex_cube`] lacks of the
+/// layered read, as a difference: the face and its coordinates computed, the
+/// look-up a 2D array's, and no `MUX` (the face is not packed above S).
+pub fn unlayered(code: &[u64]) -> Option<String> {
+    let text: String = code.iter().map(|&w| describe(w) + "\n").collect();
+    let want = ["CUBEFACE1", "CUBEFACE2", "CUBE_SSEL", "CUBE_TSEL", "RSHIFT_OR", "U32_TO_F32", ".2d.array_enable"];
+    let mut bad: Vec<String> = want.iter().filter(|op| !text.contains(**op)).map(|op| format!("no {op}")).collect();
+    if text.contains("MUX") {
+        bad.push("a MUX".into());
+    }
+    (!bad.is_empty()).then(|| format!("vs: not the layered cube read: {}:\n{text}", bad.join(", ")))
+}
+
+/// Every difference of both stages, Mesa's words in both.
+fn stage_differences(r: &Reference, pair: &Pair, members_set: bool) -> Vec<String> {
     let mut d = Vec::new();
     let names: Vec<String> = uniform_leaves(&r.vs, &r.fs).into_iter().map(|l| l.0).collect();
     /* a reference with a struct-member uniform row is compared with

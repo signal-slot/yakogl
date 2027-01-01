@@ -62,10 +62,6 @@ fn texmisc_tv_2d_compare() {
 /// Byte-equal since plan #387's mali-train-5h-v step TV1c (the texel
 /// compare after the unfolded constant-direction cube sequence).
 #[test]
-#[cfg_attr(
-    feature = "report-es2",
-    ignore = "a build that reports ES 2.0 compiles the cube look-up of this vertex shader with other words than the ES 3.0 build's (the varying two words longer), whose reference this test pins; the ES 3.0 rows pin it"
-)]
 fn texmisc_tv_cube_compare() {
     mali_ref::assert_matches("deqp_texmisc_tv_cube_compare");
 }
@@ -91,10 +87,6 @@ fn texmisc_tv_rnd_2d() {
 /// sampler array's second element refuses the pair.
 #[test]
 #[cfg_attr(not(mali_snir), ignore = "old walks: refused as a gap; checked by contract")]
-#[cfg_attr(
-    all(mali_snir, feature = "report-es2"),
-    ignore = "a build that reports ES 2.0 compiles the cube look-up of this vertex shader with other words than the ES 3.0 build's, whose reference this test pins; the ES 3.0 rows pin it"
-)]
 fn texmisc_tv_rnd_cube_array() {
     mali_ref::assert_matches("deqp_texmisc_tv_rnd_cube_array");
 }
@@ -232,24 +224,14 @@ const VS_LOWERED: &[&str] = &[/* mali-train-5h-v, TV1c (TV-R2) */ "deqp_texmisc_
 const PASS_FS: &str = "varying mediump float v_vtxOut;\nvoid main()\n{\n    gl_FragColor = vec4(v_vtxOut);\n}\n";
 
 /// The contract of every `deqp_texmisc_*` reference (`mali_ref::assert_contract`).
-/// A build that reports ES 2.0 compiles the cube look-ups of
-/// `tv_cube_compare` and `tv_rnd_cube_array` with other words
-/// (`texmisc_tv_cube_compare`): there they only compile.
 #[test]
 fn contract() {
-    let cube = ["deqp_texmisc_tv_cube_compare", "deqp_texmisc_tv_rnd_cube_array"];
-    let es2_words = |n: &&str| cfg!(feature = "report-es2") && cube.contains(n);
-    let (differs, lowered): (Vec<&str>, Vec<&str>) = lowered().into_iter().partition(es2_words);
-    mali_ref::assert_contract("deqp_texmisc_", &lowered, &differs);
+    mali_ref::assert_contract("deqp_texmisc_", &lowered(), &[]);
 }
 
 /// The vertex shader of each of [`VS_LOWERED`], linked to [`PASS_FS`], is
 /// byte-equal to the reference's vertex regions (their words, FAU words and facts).
 #[test]
-#[cfg_attr(
-    feature = "report-es2",
-    ignore = "a build that reports ES 2.0 compiles the cube look-ups of these vertex shaders with other words than the ES 3.0 build's (the varying two to four words longer), whose references this test pins; the ES 3.0 rows pin them"
-)]
 fn vertex_words_lowered() {
     let mut bad = Vec::new();
     for name in VS_LOWERED {
