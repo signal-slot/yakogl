@@ -122,7 +122,9 @@ pub(super) fn named_locals(
             continue;
         }
         let mut read = false;
+        let mut stored = false;
         for (i, op) in m.instrs.iter().enumerate() {
+            stored |= matches!(*op, Op::StoreLocal { local, .. } if local.0 as usize == l);
             match *op {
                 Op::LoadLocal { local, .. } if local.0 as usize == l => read = true,
                 /* a global's initializer is a global instruction, which
@@ -136,7 +138,9 @@ pub(super) fn named_locals(
                 _ => {}
             }
         }
-        if !read {
+        /* a declaration nothing in the program names (`vec4 r;` used after a
+         * `return;` only, which the front end drops): GLSL removes it too */
+        if !read && stored {
             return Err(shape("a local never read (GLSL's dead code removes its assignments)"));
         }
     }
