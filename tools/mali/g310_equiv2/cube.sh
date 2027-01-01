@@ -9,12 +9,12 @@
 # ac74:1 (G310v2), checks the G610 extract equals the committed
 # <prog>.expect.json and the G310v2 extract equals the G610's, `trace` aside.
 #
-#   tools/mali/g310_equiv2/cube.sh [<shim dir>]   (default $CONNECTED_DEPS_DIR/mesa-pan-shim)
+#   tools/mali/g310_equiv2/cube.sh [<shim dir>]   (default $CONNECTED_DEPS_DIR/mesa-shim)
 # Last line "N identical, M differ"; exit 1 if any differs.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 TD="$HERE/../testdata"
-WORK="$(cd "${1:-${CONNECTED_DEPS_DIR:?set CONNECTED_DEPS_DIR}/mesa-pan-shim}" && pwd)"
+WORK="$(cd "${1:-${CONNECTED_DEPS_DIR:?set CONNECTED_DEPS_DIR}/mesa-shim}" && pwd)"
 INST=$WORK/inst/lib64
 [ -d "$INST" ] || INST=$WORK/inst/lib/$(gcc -dumpmachine)
 TMP="$(mktemp -d "${TMPDIR:?set TMPDIR}/g310_equiv2_cube.XXXXXX")"

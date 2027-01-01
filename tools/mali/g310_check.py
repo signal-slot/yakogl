@@ -4,6 +4,7 @@
 """Check the committed deqp_*.expect.json references on the G310v2 and G610.
 
     tools/mali/g310_check.sh [--since REV] [--build-dir DIR] [--scratch DIR] [REF...]
+    tools/mali/g310_check.sh --probe [--build-dir DIR]
 
 REF is a glob or a name (deqp_arith_x, deqp_arith_x.expect.json or a path);
 default tools/mali/testdata/deqp_*.expect.json. --since REV keeps the
@@ -19,25 +20,31 @@ A reference whose "trace" names a `.pan_shc.json` (a vertex shader past the
 FAU, which the shim cannot draw: deqp_ref.sh --instrument pan_shc) is
 reproduced through pan_shc instead: glsl2pan.py with the G610's id and with
 the G310v2's (0xac740001, variant 1), compared the same way. pan_shc is
-$PAN_SHC, else the tree of build_pan_shc.sh under $CONNECTED_DEPS_DIR/mesa-pan
-(built from the tarball when absent), and needs glslangValidator.
+$PAN_SHC, else pan_shc of the dependency MESA_PAN_TREE (tools/cts/deps.toml;
+without the variable, $CONNECTED_DEPS_DIR/mesa-pan/mesa-26.2.1), and needs
+glslangValidator.
 One line per reference: IDENTICAL, DIFFERS <fields> or NO-OPTION-SET (no
 pair, or no option set reproduces the committed reference: skipped).
 Summary: "N identical, M differ, K skipped"; exit 1 if any differ.
 
-The shim: <build dir>/inst, default $CONNECTED_DEPS_DIR/mesa-pan-shim, built
-with drm_shim_ref.sh build from the tarball of third_party/mesa-26.2.1 when
-absent. Needs CONNECTED_DEPS_DIR or --build-dir.
+The shim: <build dir>/inst, the build dir being --build-dir, else the
+dependency MESA_SHIM_WORK (tools/cts/deps.toml), else
+$CONNECTED_DEPS_DIR/mesa-shim.
+
+Nothing is built here: the G310 rows run at the same time as each other and as
+other rows that read these trees, and both build scripts start by deleting
+theirs. A missing one is made before the run with
+`tools/cts/deps-env.sh --build MESA_SHIM_WORK` (or MESA_PAN_TREE). --probe
+draws nothing: it exits 0 when the shim and pan_shc are both there, else
+names what is missing and exits 1 (the rows' gap-unless).
 """
 import glob
-import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
 import tempfile
-import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -165,12 +172,11 @@ def git_changed(rev):
 
 
 def shim_work(build_dir):
-    if build_dir:
-        return os.path.abspath(build_dir)
-    deps = os.environ.get("CONNECTED_DEPS_DIR")
-    if not deps:
-        sys.exit("g310_check: set CONNECTED_DEPS_DIR or pass --build-dir")
-    return os.path.join(deps, "mesa-pan-shim")
+    """The shim's work directory, or None when nothing names one."""
+    work = build_dir or os.environ.get("MESA_SHIM_WORK")
+    if not work and os.environ.get("CONNECTED_DEPS_DIR"):
+        work = os.path.join(os.environ["CONNECTED_DEPS_DIR"], "mesa-shim")
+    return os.path.abspath(work) if work else None
 
 
 def have_shim(work):
@@ -181,38 +187,12 @@ def have_shim(work):
     return any(os.path.isfile(os.path.join(d, "libpanfrost_noop_drm_shim.so")) for d in dirs)
 
 
-def sha256(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
-def tarball(work):
-    upstream = open(os.path.join(ROOT, "third_party/mesa-26.2.1/UPSTREAM")).read()
-    sha = re.search(r"^tarball-sha256: *(\S+)", upstream, re.M).group(1)
-    url = re.search(r"^tarball: *(\S+)", upstream, re.M).group(1)
-    deps = os.environ.get("CONNECTED_DEPS_DIR", "")
-    for c in (os.path.join(deps, "mesa-tarball", "mesa-26.2.1.tar.xz"),
-              os.path.join(deps, "downloads", "mesa-26.2.1.tar.xz")):
-        if deps and os.path.isfile(c) and sha256(c) == sha:
-            return c
-    dst = os.path.join(work, "mesa-26.2.1.tar.xz")
-    os.makedirs(work, exist_ok=True)
-    urllib.request.urlretrieve(url, dst + ".part")
-    if sha256(dst + ".part") != sha:
-        sys.exit("g310_check: tarball sha256 differs from UPSTREAM")
-    os.rename(dst + ".part", dst)
-    return dst
-
-
-def ensure_shim(work):
-    if not have_shim(work):
-        print("g310_check: building the shim in %s (tens of minutes)" % work, file=sys.stderr)
-        subprocess.run(["bash", os.path.join(HERE, "drm_shim_ref.sh"), "build", tarball(work), work],
-                       check=True, stdout=sys.stderr)
-    return work
+def shim_missing(work):
+    """Why there is no shim to draw on, or None when there is one."""
+    if work and have_shim(work):
+        return None
+    return ("no drm-shim build%s (MESA_SHIM_WORK: tools/cts/deps-env.sh --build MESA_SHIM_WORK)"
+            % (" in " + work if work else ""))
 
 
 def pair_of(ref):
@@ -241,23 +221,22 @@ PAN_SHC_PRIMS = ("triangles", "points")
 
 
 def pan_shc_binary():
-    """Path of pan_shc: $PAN_SHC, else the build_pan_shc.sh tree in the deps dir."""
+    """Path of pan_shc: $PAN_SHC, else the MESA_PAN_TREE dependency's; None
+    when nothing names one."""
     if os.environ.get("PAN_SHC"):
         return os.environ["PAN_SHC"]
-    deps = os.environ.get("CONNECTED_DEPS_DIR")
-    if not deps:
-        sys.exit("g310_check: set PAN_SHC or CONNECTED_DEPS_DIR for a pan_shc reference")
-    tree = os.path.join(deps, "mesa-pan", "mesa-26.2.1")
-    binary = os.path.join(tree, "build-pan/src/panfrost/pan_shc/pan_shc")
-    if not os.access(binary, os.X_OK):
-        script = os.path.join(HERE, "build_pan_shc.sh")
-        if os.path.isfile(os.path.join(tree, "build-pan", "build.ninja")):
-            cmd = [script, "--update", tree]
-        else:
-            cmd = [script, tarball(os.path.dirname(tree)), os.path.dirname(tree)]
-        print("g310_check: building pan_shc in %s" % tree, file=sys.stderr)
-        subprocess.run(cmd, check=True, stdout=sys.stderr)
-    return binary
+    tree = os.environ.get("MESA_PAN_TREE")
+    if not tree and os.environ.get("CONNECTED_DEPS_DIR"):
+        tree = os.path.join(os.environ["CONNECTED_DEPS_DIR"], "mesa-pan", "mesa-26.2.1")
+    return os.path.join(tree, "build-pan/src/panfrost/pan_shc/pan_shc") if tree else None
+
+
+def pan_shc_missing(binary):
+    """Why there is no pan_shc to run, or None when there is one."""
+    if binary and os.access(binary, os.X_OK):
+        return None
+    return ("no pan_shc%s (MESA_PAN_TREE: tools/cts/deps-env.sh --build MESA_PAN_TREE)"
+            % (" at " + binary if binary else ""))
 
 
 def pan_shc_extract(binary, pair, gpu, prim, tmp):
@@ -284,6 +263,9 @@ def pan_shc_extract(binary, pair, gpu, prim, tmp):
 def check_pan_shc(pair, committed, tmp):
     """(status, detail) for a reference that came from pan_shc."""
     binary = pan_shc_binary()
+    missing = pan_shc_missing(binary)
+    if missing:
+        sys.exit("g310_check: " + missing)
     want = strip(committed)
     for prim in PAN_SHC_PRIMS:
         a = pan_shc_extract(binary, pair, "g610", prim, tmp)
@@ -357,17 +339,27 @@ def main(argv):
     if "-h" in argv or "--help" in argv:
         print(__doc__)
         return 0
+    probe = "--probe" in argv
+    argv = [a for a in argv if a != "--probe"]
     parsed = parse_args(argv)
     if parsed is None:
         print(__doc__, file=sys.stderr)
         return 2
     since, build_dir, keep, args = parsed
+    work = shim_work(build_dir)
+    if probe:
+        missing = [m for m in (shim_missing(work), pan_shc_missing(pan_shc_binary())) if m]
+        if missing:
+            print("g310_check: " + "; ".join(missing))
+        return 1 if missing else 0
     refs = select(args, since, git_changed(since) if since else ())
     if not refs:
         print("g310_check: no reference selected")
         print(format_summary({}))
         return 0
-    work = ensure_shim(shim_work(build_dir))
+    missing = shim_missing(work)
+    if missing:
+        sys.exit("g310_check: " + missing)
     results = {}
     for ref in refs:
         name = os.path.basename(ref)[:-len(".expect.json")]
