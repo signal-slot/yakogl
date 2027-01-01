@@ -1,0 +1,256 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-mp2-glmark2-8bdea41b-first-show: the three sessions' driver verdict lines in the order the driver printed them; paths shortened to <root>/ and <tmp>/, connection and locale warnings and the plain command echoes left out
+
+=== 800x600, the counted session: boot 1 and boot 2 ===
+$ MP2S_TIMEOUT=3600 BOARD_CONSOLE_LOG=<tmp>/dk.console tools/mp2s_session.sh --count 2 --image-line 'mp2: board: run over: PSCI SYSTEM_RESET at [0-9]+ ms' <tmp>/b-800x600/zephyr/zephyr.bin
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 1
+mp2s-guard: allow: no one-shot state (no yako_*, no mp2z_*, boot_prefixes free of /yakogl/standalone/) in <root>/records/stm32mp257f-dk/20270101-2207-standalone-8bdea41b/env-precheck.txt
+ok: 13585880 bytes, at least the 0x40-byte Image header
+ok: 13585880 bytes, inside the 0x10000000-byte window at 0xa0000000
+ok: 13585880 bytes, at most half the 35328000 free bytes (17664000)
+ok: ARM64 Image magic at byte 56
+ok: header image_size 137732096 bytes of RAM, inside the 0x10000000-byte window
+skip: marker (no --require-marker given)
+skip: lifetime (no marker)
+ok: /boot is /dev/mmcblk2p8, bootfs (ext4) of the SD card mmcblk2
+fwu: bank 0 accepted
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 1
+board-stm32mp2-standalone.sh stm32mp257f-dk: script: boot.scr.uimg sha256 3a4679c55c40e442db4caa30fe030954a76f60f45b9a0b441efff403492898bc (driver/tools/mp2-standalone/build.sh, checked by mp2s_uimg_check.py)
+board-stm32mp2-standalone.sh stm32mp257f-dk: UNDO: tools/board-stm32mp2-standalone.sh uninstall
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 1
+board-stm32mp2-standalone.sh stm32mp257f-dk: installed: /boot/yakogl/standalone holds the script, its sha256, the pristine environment and the /boot record; the environment is unchanged.
+board-stm32mp2-standalone.sh stm32mp257f-dk: script: boot.scr.uimg sha256 3a4679c55c40e442db4caa30fe030954a76f60f45b9a0b441efff403492898bc (driver/tools/mp2-standalone/build.sh, checked by mp2s_uimg_check.py)
+board-stm32mp2-standalone.sh stm32mp257f-dk: UNDO, from Linux (before the reboot, or once Linux is back): tools/board-stm32mp2-standalone.sh nodefault
+board-stm32mp2-standalone.sh stm32mp257f-dk: UNDO, without Linux: none needed: after 2 boots the script restores boot_prefixes and boots Linux
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 1
+board-stm32mp2-standalone.sh stm32mp257f-dk: fwu: bank 0 accepted
+  UNDO, from Linux: tools/board-stm32mp2-standalone.sh nodefault
+  UNDO, without Linux: none needed: after 2 boots the script restores boot_prefixes and boots Linux
+  <tmp>/tmp.gTC6rhxA0Q/part-planned.bin: wrote copy 2 (bytes 0x7c000..0x7dfff of <tmp>/tmp.gTC6rhxA0Q/part-planned.bin) with flags 0x35 (copy 1, flags 0x34, was active and is left alone; copy 2 is active now); changed bytes 0x7c000..0x7d5b3; 76 variables, 5553 of 8187 data bytes used
+  env: <tmp>/tmp.gTC6rhxA0Q/part.bin, copy size 0x2000, data area 8187 bytes, active copy 1
+  used before: 5489 bytes (73 variables), free 2698
+  used after:  5553 bytes (76 variables), free 2634, margin 256
+  both copies re-parsed: CRC32 ok, flags 0x36 and 0x35, active copy 1
+  FITS with the margin
+board-stm32mp2-standalone.sh stm32mp257f-dk: the default record: boot_prefixes=/mmc0_ (kept in <root>/records/stm32mp257f-dk/standalone/default-prefixes.txt)
+board-stm32mp2-standalone.sh stm32mp257f-dk: read back from /dev/mmcblk2p7: verify default: ok, changed: 'boot_prefixes', 'mp2s_left', 'mp2s_prefixes', 'mp2s_ver'
+board-stm32mp2-standalone.sh stm32mp257f-dk: default set for 2 boots; nothing was rebooted.
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 2
+changed boot_prefixes: /mmc0_ -> /yakogl/standalone/ /mmc0_
+added   mp2s_left=2
+added   mp2s_prefixes=/mmc0_
+added   mp2s_ver=1
+mp2s-env: default set
++ wait for the console watch (0: verdict ok)
+watch: following the console file from byte 0
+boot 1: boots left 1, image yes, end yes, linux no
+boot 2: boots left 0, image yes, end yes, linux no
+boot 3: boots left -, image no, end no, linux yes
+verdict: ok (3 cycle(s))
+comeback: ok OpenSTLinux kernel 6.6.129, /boot on /dev/mmcblk2p8 (ext4, disk type SD), / on <root partition>, the environment holds no mp2s_* and no /yakogl/standalone/ prefix, new boot, the boot id differs from the one before the reboot
+comeback: uptime 156 s
+boot  reset reason                              image  mp2s lines
+1     System reset (SYSRST)                     yes    undo: setenv mp2s_left 0; saveenv; boot   (or a PC: delete yakogl/standalone/boot.scr.uimg) | default /yakogl/standalone/default.bin, boots left 1 | loaded cf4dd8 bytes at 0xa0000000, RAM footprint 0x835a000 of the 0x10000000-byte window | go 0xa0000000
+2     System reset (SYSRST)                     yes    undo: setenv mp2s_left 0; saveenv; boot   (or a PC: delete yakogl/standalone/boot.scr.uimg) | default /yakogl/standalone/default.bin, boots left 0 | loaded cf4dd8 bytes at 0xa0000000, RAM footprint 0x835a000 of the 0x10000000-byte window | go 0xa0000000
+3     System reset (SYSRST)                     no     undo: setenv mp2s_left 0; saveenv; boot   (or a PC: delete yakogl/standalone/boot.scr.uimg) | default used up, booting Linux
+VERDICT: PASS 2 image boot(s) then Linux, 3 boot(s) in the record
+board-stm32mp2-standalone.sh stm32mp257f-dk: nothing to undo: nodefault only removes
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 1
+board-stm32mp2-standalone.sh stm32mp257f-dk: no default is set in the environment: no environment write
+added: yakogl/standalone/boot-sha256.txt (allowed)
+added: yakogl/standalone/boot.scr.uimg (allowed)
+added: yakogl/standalone/boot.scr.uimg.sha256 (allowed)
+added: yakogl/standalone/u-boot-env.bin (allowed)
+mp2s-boot: allowed: 4 difference(s) under the allowed prefixes
+board-stm32mp2-standalone.sh stm32mp257f-dk: no default: ST's extlinux boots Linux again
+board-stm32mp2-standalone.sh stm32mp257f-dk: UNDO: tools/board-stm32mp2-standalone.sh install
+board-stm32mp2-standalone.sh stm32mp257f-dk: nothing to undo: nodefault only removes
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 1
+board-stm32mp2-standalone.sh stm32mp257f-dk: no default is set in the environment: no environment write
+mp2s-boot: same: 25 files
+board-stm32mp2-standalone.sh stm32mp257f-dk: uninstalled: /boot is as the install record says. With no console and no Linux, the undo is tools/mp2s_card_undo.sh with the card in a PC
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 1
+mp2s-env: restored
+mp2s-guard: allow: no standalone default (no mp2s_* in <root>/records/stm32mp257f-dk/20270101-2207-standalone-8bdea41b/env-after.txt)
+mp2s-boot: same: 25 files
+mp2s-session: image: glmark2
+mp2s-session: step precheck: ok
+mp2s-session: step capture: ok
+mp2s-session: step console: ok
+mp2s-session: step runner: ok
+mp2s-session: step comeback: ok
+mp2s-session: step record: ok
+mp2s-session: step undo: ok
+mp2s-session: step env: ok
+mp2s-session: step manifest: ok
+mp2s-session: PASS
+[exit 0]
+
+=== 1920x1080, the counted session: boot 1 and boot 2 ===
+$ MP2S_TIMEOUT=3600 BOARD_CONSOLE_LOG=<tmp>/dk.console tools/mp2s_session.sh --count 2 --image-line 'mp2: board: run over: PSCI SYSTEM_RESET at [0-9]+ ms' <tmp>/b-1920x1080/zephyr/zephyr.bin
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 1
+mp2s-guard: allow: no one-shot state (no yako_*, no mp2z_*, boot_prefixes free of /yakogl/standalone/) in <root>/records/stm32mp257f-dk/20270101-2212-standalone-8bdea41b/env-precheck.txt
+ok: 13585880 bytes, at least the 0x40-byte Image header
+ok: 13585880 bytes, inside the 0x10000000-byte window at 0xa0000000
+ok: 13585880 bytes, at most half the 35328000 free bytes (17664000)
+ok: ARM64 Image magic at byte 56
+ok: header image_size 137732096 bytes of RAM, inside the 0x10000000-byte window
+skip: marker (no --require-marker given)
+skip: lifetime (no marker)
+ok: /boot is /dev/mmcblk2p8, bootfs (ext4) of the SD card mmcblk2
+fwu: bank 0 accepted
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 1
+board-stm32mp2-standalone.sh stm32mp257f-dk: script: boot.scr.uimg sha256 3a4679c55c40e442db4caa30fe030954a76f60f45b9a0b441efff403492898bc (driver/tools/mp2-standalone/build.sh, checked by mp2s_uimg_check.py)
+board-stm32mp2-standalone.sh stm32mp257f-dk: UNDO: tools/board-stm32mp2-standalone.sh uninstall
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 1
+board-stm32mp2-standalone.sh stm32mp257f-dk: installed: /boot/yakogl/standalone holds the script, its sha256, the pristine environment and the /boot record; the environment is unchanged.
+board-stm32mp2-standalone.sh stm32mp257f-dk: script: boot.scr.uimg sha256 3a4679c55c40e442db4caa30fe030954a76f60f45b9a0b441efff403492898bc (driver/tools/mp2-standalone/build.sh, checked by mp2s_uimg_check.py)
+board-stm32mp2-standalone.sh stm32mp257f-dk: UNDO, from Linux (before the reboot, or once Linux is back): tools/board-stm32mp2-standalone.sh nodefault
+board-stm32mp2-standalone.sh stm32mp257f-dk: UNDO, without Linux: none needed: after 2 boots the script restores boot_prefixes and boots Linux
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 1
+board-stm32mp2-standalone.sh stm32mp257f-dk: fwu: bank 0 accepted
+  UNDO, from Linux: tools/board-stm32mp2-standalone.sh nodefault
+  UNDO, without Linux: none needed: after 2 boots the script restores boot_prefixes and boots Linux
+  <tmp>/tmp.S8JCzLv8C1/part-planned.bin: wrote copy 2 (bytes 0x7c000..0x7dfff of <tmp>/tmp.S8JCzLv8C1/part-planned.bin) with flags 0x39 (copy 1, flags 0x38, was active and is left alone; copy 2 is active now); changed bytes 0x7c000..0x7d5b3; 76 variables, 5553 of 8187 data bytes used
+  env: <tmp>/tmp.S8JCzLv8C1/part.bin, copy size 0x2000, data area 8187 bytes, active copy 1
+  used before: 5489 bytes (73 variables), free 2698
+  used after:  5553 bytes (76 variables), free 2634, margin 256
+  both copies re-parsed: CRC32 ok, flags 0x3a and 0x39, active copy 1
+  FITS with the margin
+board-stm32mp2-standalone.sh stm32mp257f-dk: the default record: boot_prefixes=/mmc0_ (kept in <root>/records/stm32mp257f-dk/standalone/default-prefixes.txt)
+board-stm32mp2-standalone.sh stm32mp257f-dk: read back from /dev/mmcblk2p7: verify default: ok, changed: 'boot_prefixes', 'mp2s_left', 'mp2s_prefixes', 'mp2s_ver'
+board-stm32mp2-standalone.sh stm32mp257f-dk: default set for 2 boots; nothing was rebooted.
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 2
+changed boot_prefixes: /mmc0_ -> /yakogl/standalone/ /mmc0_
+added   mp2s_left=2
+added   mp2s_prefixes=/mmc0_
+added   mp2s_ver=1
+mp2s-env: default set
++ wait for the console watch (0: verdict ok)
+watch: following the console file from byte 174298
+boot 1: boots left 1, image yes, end yes, linux no
+boot 2: boots left 0, image yes, end yes, linux no
+boot 3: boots left -, image no, end no, linux yes
+verdict: ok (3 cycle(s))
+comeback: ok OpenSTLinux kernel 6.6.129, /boot on /dev/mmcblk2p8 (ext4, disk type SD), / on <root partition>, the environment holds no mp2s_* and no /yakogl/standalone/ prefix, new boot, the boot id differs from the one before the reboot
+comeback: uptime 142 s
+boot  reset reason                              image  mp2s lines
+1     System reset (SYSRST)                     yes    undo: setenv mp2s_left 0; saveenv; boot   (or a PC: delete yakogl/standalone/boot.scr.uimg) | default /yakogl/standalone/default.bin, boots left 1 | loaded cf4dd8 bytes at 0xa0000000, RAM footprint 0x835a000 of the 0x10000000-byte window | go 0xa0000000
+2     System reset (SYSRST)                     yes    undo: setenv mp2s_left 0; saveenv; boot   (or a PC: delete yakogl/standalone/boot.scr.uimg) | default /yakogl/standalone/default.bin, boots left 0 | loaded cf4dd8 bytes at 0xa0000000, RAM footprint 0x835a000 of the 0x10000000-byte window | go 0xa0000000
+3     System reset (SYSRST)                     no     undo: setenv mp2s_left 0; saveenv; boot   (or a PC: delete yakogl/standalone/boot.scr.uimg) | default used up, booting Linux
+VERDICT: PASS 2 image boot(s) then Linux, 3 boot(s) in the record
+board-stm32mp2-standalone.sh stm32mp257f-dk: nothing to undo: nodefault only removes
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 1
+board-stm32mp2-standalone.sh stm32mp257f-dk: no default is set in the environment: no environment write
+added: yakogl/standalone/boot-sha256.txt (allowed)
+added: yakogl/standalone/boot.scr.uimg (allowed)
+added: yakogl/standalone/boot.scr.uimg.sha256 (allowed)
+added: yakogl/standalone/u-boot-env.bin (allowed)
+mp2s-boot: allowed: 4 difference(s) under the allowed prefixes
+board-stm32mp2-standalone.sh stm32mp257f-dk: no default: ST's extlinux boots Linux again
+board-stm32mp2-standalone.sh stm32mp257f-dk: UNDO: tools/board-stm32mp2-standalone.sh install
+board-stm32mp2-standalone.sh stm32mp257f-dk: nothing to undo: nodefault only removes
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 1
+board-stm32mp2-standalone.sh stm32mp257f-dk: no default is set in the environment: no environment write
+mp2s-boot: same: 25 files
+board-stm32mp2-standalone.sh stm32mp257f-dk: uninstalled: /boot is as the install record says. With no console and no Linux, the undo is tools/mp2s_card_undo.sh with the card in a PC
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 1
+mp2s-env: restored
+mp2s-guard: allow: no standalone default (no mp2s_* in <root>/records/stm32mp257f-dk/20270101-2212-standalone-8bdea41b/env-after.txt)
+mp2s-boot: same: 25 files
+mp2s-session: image: glmark2
+mp2s-session: step precheck: ok
+mp2s-session: step capture: ok
+mp2s-session: step console: ok
+mp2s-session: step runner: ok
+mp2s-session: step comeback: ok
+mp2s-session: step record: ok
+mp2s-session: step undo: ok
+mp2s-session: step env: ok
+mp2s-session: step manifest: ok
+mp2s-session: PASS
+[exit 0]
+
+=== 1920x1080, the extra boot: a KVM frame of the build scene ===
+$ MP2S_TIMEOUT=3600 BOARD_CONSOLE_LOG=<tmp>/dk.console tools/mp2s_session.sh --count 1 --image-line 'mp2: board: run over: PSCI SYSTEM_RESET at [0-9]+ ms' <tmp>/b-1920x1080/zephyr/zephyr.bin
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 1
+mp2s-guard: allow: no one-shot state (no yako_*, no mp2z_*, boot_prefixes free of /yakogl/standalone/) in <root>/records/stm32mp257f-dk/20270101-2217-standalone-8bdea41b/env-precheck.txt
+ok: 13585880 bytes, at least the 0x40-byte Image header
+ok: 13585880 bytes, inside the 0x10000000-byte window at 0xa0000000
+ok: 13585880 bytes, at most half the 35328000 free bytes (17664000)
+ok: ARM64 Image magic at byte 56
+ok: header image_size 137732096 bytes of RAM, inside the 0x10000000-byte window
+skip: marker (no --require-marker given)
+skip: lifetime (no marker)
+ok: /boot is /dev/mmcblk2p8, bootfs (ext4) of the SD card mmcblk2
+fwu: bank 0 accepted
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 1
+board-stm32mp2-standalone.sh stm32mp257f-dk: script: boot.scr.uimg sha256 3a4679c55c40e442db4caa30fe030954a76f60f45b9a0b441efff403492898bc (driver/tools/mp2-standalone/build.sh, checked by mp2s_uimg_check.py)
+board-stm32mp2-standalone.sh stm32mp257f-dk: UNDO: tools/board-stm32mp2-standalone.sh uninstall
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 1
+board-stm32mp2-standalone.sh stm32mp257f-dk: installed: /boot/yakogl/standalone holds the script, its sha256, the pristine environment and the /boot record; the environment is unchanged.
+board-stm32mp2-standalone.sh stm32mp257f-dk: script: boot.scr.uimg sha256 3a4679c55c40e442db4caa30fe030954a76f60f45b9a0b441efff403492898bc (driver/tools/mp2-standalone/build.sh, checked by mp2s_uimg_check.py)
+board-stm32mp2-standalone.sh stm32mp257f-dk: UNDO, from Linux (before the reboot, or once Linux is back): tools/board-stm32mp2-standalone.sh nodefault
+board-stm32mp2-standalone.sh stm32mp257f-dk: UNDO, without Linux: none needed: after 1 boots the script restores boot_prefixes and boots Linux
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 1
+board-stm32mp2-standalone.sh stm32mp257f-dk: fwu: bank 0 accepted
+  UNDO, from Linux: tools/board-stm32mp2-standalone.sh nodefault
+  UNDO, without Linux: none needed: after 1 boots the script restores boot_prefixes and boots Linux
+  <tmp>/tmp.TFkiwxRbsE/part-planned.bin: wrote copy 2 (bytes 0x7c000..0x7dfff of <tmp>/tmp.TFkiwxRbsE/part-planned.bin) with flags 0x3d (copy 1, flags 0x3c, was active and is left alone; copy 2 is active now); changed bytes 0x7c000..0x7d5b3; 76 variables, 5553 of 8187 data bytes used
+  env: <tmp>/tmp.TFkiwxRbsE/part.bin, copy size 0x2000, data area 8187 bytes, active copy 1
+  used before: 5489 bytes (73 variables), free 2698
+  used after:  5553 bytes (76 variables), free 2634, margin 256
+  both copies re-parsed: CRC32 ok, flags 0x3e and 0x3d, active copy 1
+  FITS with the margin
+board-stm32mp2-standalone.sh stm32mp257f-dk: the default record: boot_prefixes=/mmc0_ (kept in <root>/records/stm32mp257f-dk/standalone/default-prefixes.txt)
+board-stm32mp2-standalone.sh stm32mp257f-dk: read back from /dev/mmcblk2p7: verify default: ok, changed: 'boot_prefixes', 'mp2s_left', 'mp2s_prefixes', 'mp2s_ver'
+board-stm32mp2-standalone.sh stm32mp257f-dk: default set for 1 boots; nothing was rebooted.
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 2
+changed boot_prefixes: /mmc0_ -> /yakogl/standalone/ /mmc0_
+added   mp2s_left=1
+added   mp2s_prefixes=/mmc0_
+added   mp2s_ver=1
+mp2s-env: default set
++ wait for the console watch (0: verdict ok)
+watch: following the console file from byte 348409
+boot 1: boots left 0, image yes, end yes, linux no
+boot 2: boots left -, image no, end no, linux yes
+verdict: ok (2 cycle(s))
+comeback: ok OpenSTLinux kernel 6.6.129, /boot on /dev/mmcblk2p8 (ext4, disk type SD), / on <root partition>, the environment holds no mp2s_* and no /yakogl/standalone/ prefix, new boot, the boot id differs from the one before the reboot
+comeback: uptime 121 s
+boot  reset reason                              image  mp2s lines
+1     System reset (SYSRST)                     yes    undo: setenv mp2s_left 0; saveenv; boot   (or a PC: delete yakogl/standalone/boot.scr.uimg) | default /yakogl/standalone/default.bin, boots left 0 | loaded cf4dd8 bytes at 0xa0000000, RAM footprint 0x835a000 of the 0x10000000-byte window | go 0xa0000000
+2     System reset (SYSRST)                     no     undo: setenv mp2s_left 0; saveenv; boot   (or a PC: delete yakogl/standalone/boot.scr.uimg) | default used up, booting Linux
+VERDICT: PASS 1 image boot(s) then Linux, 2 boot(s) in the record
+board-stm32mp2-standalone.sh stm32mp257f-dk: nothing to undo: nodefault only removes
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 2
+board-stm32mp2-standalone.sh stm32mp257f-dk: no default is set in the environment: no environment write
+added: yakogl/standalone/boot-sha256.txt (allowed)
+added: yakogl/standalone/boot.scr.uimg (allowed)
+added: yakogl/standalone/boot.scr.uimg.sha256 (allowed)
+added: yakogl/standalone/u-boot-env.bin (allowed)
+mp2s-boot: allowed: 4 difference(s) under the allowed prefixes
+board-stm32mp2-standalone.sh stm32mp257f-dk: no default: ST's extlinux boots Linux again
+board-stm32mp2-standalone.sh stm32mp257f-dk: UNDO: tools/board-stm32mp2-standalone.sh install
+board-stm32mp2-standalone.sh stm32mp257f-dk: nothing to undo: nodefault only removes
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 2
+board-stm32mp2-standalone.sh stm32mp257f-dk: no default is set in the environment: no environment write
+mp2s-boot: same: 25 files
+board-stm32mp2-standalone.sh stm32mp257f-dk: uninstalled: /boot is as the install record says. With no console and no Linux, the undo is tools/mp2s_card_undo.sh with the card in a PC
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 2
+mp2s-env: restored
+mp2s-guard: allow: no standalone default (no mp2s_* in <root>/records/stm32mp257f-dk/20270101-2217-standalone-8bdea41b/env-after.txt)
+mp2s-boot: same: 25 files
+mp2s-session: image: glmark2
+mp2s-session: step precheck: ok
+mp2s-session: step capture: ok
+mp2s-session: step console: ok
+mp2s-session: step runner: ok
+mp2s-session: step comeback: ok
+mp2s-session: step record: ok
+mp2s-session: step undo: ok
+mp2s-session: step env: ok
+mp2s-session: step manifest: ok
+mp2s-session: PASS
+[exit 0]
