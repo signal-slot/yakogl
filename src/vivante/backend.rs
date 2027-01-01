@@ -125,8 +125,6 @@ pub(crate) struct GcState {
     refused: u32,
     refused_logged: [i32; 4],
     refused_nlogged: usize,
-    /// The smaller-target refusal (review R-02) has been logged since init.
-    refused_sizes_logged: bool,
 
     /* the target of the last draw recorded; a change ends the kick only when
      * a 4x target is left (its resolve runs at the end of the stream) */
@@ -238,7 +236,6 @@ impl GcState {
         refused: 0,
         refused_logged: [0; 4],
         refused_nlogged: 0,
-        refused_sizes_logged: false,
         target_gpu: 0,
         target_w: 0,
         target_h: 0,
@@ -2429,17 +2426,56 @@ fn prim_type(p: GlesPrim) -> u32 {
     }
 }
 
-/// The clipping rectangle of a CLEAR quad: the whole target, narrowed by the
-/// scissor only when the GL core asked for it (`clear_quad`).
+/// The render area the draw's colour targets share, in pixels from their
+/// common origin: the smallest width and the smallest height of all of them
+/// (ES 3.0 4.4.4.2 lets them differ in size). The core has one SE scissor
+/// and clip for every target, so a draw and a clear are clipped to it, as
+/// Mesa limits the framebuffer to its smallest attachment
+/// (st_atom_framebuffer.c:61-69, :196-198), and no target is written past
+/// its own storage.
+fn colour_area(gl: &GlesDraw) -> (u32, u32) {
+    hw_target_list(gl).list().iter().filter(|t| t.slot != 0).fold((gl.target_w, gl.target_h), |(w, h), t| {
+        let a = gl.targets[t.slot as usize];
+        (w.min(a.w), h.min(a.h))
+    })
+}
+
+/// Does a clear of the whole render area cover the whole depth/stencil
+/// image? Not when the image is larger than a colour target: the part past
+/// the area keeps its contents.
+fn area_covers_ds(gl: &GlesDraw) -> bool {
+    let (w, h) = colour_area(gl);
+    gl.ds_w <= w && gl.ds_h <= h
+}
+
+/// What a draw leaves in the depth and stencil planes, as
+/// `ds_cache::drawn` takes it: `(writes, whole clears)`. A clear that does
+/// not cover the image ([`area_covers_ds`]) is a write like a draw's, not a
+/// whole clear: the plane holds its value inside the render area alone.
+fn plane_effects(gl: &GlesDraw) -> ([bool; 2], [Option<u32>; 2]) {
+    let (mut writes, clears) = (ds_retention::draw_writes(gl), ds_retention::draw_clears(gl));
+    if area_covers_ds(gl) {
+        return (writes, clears);
+    }
+    for (w, c) in writes.iter_mut().zip(clears) {
+        *w |= c.is_some();
+    }
+    (writes, [None; 2])
+}
+
+/// The clipping rectangle of a CLEAR quad: the whole render area
+/// ([`colour_area`]), narrowed by the scissor only when the GL core asked for
+/// it (`clear_quad`).
 ///
 /// A clear is not a draw. GL's glClear ignores the viewport altogether, and
 /// the scissor box that applies to it is the one in force when glClear was
 /// called -- not the one the draw it was fused into happens to have. The GL
 /// core resolves both: a clear the background object cannot carry out arrives
 /// as a `clear_quad` with its own scissor box, and any other clear arrives
-/// with the scissor off and covers the target.
+/// with the scissor off and covers the area.
 fn clear_clip_rect(d: &GlesDraw) -> [i32; 4] {
-    let (w, h) = (d.target_w as i32, d.target_h as i32);
+    let (w, h) = colour_area(d);
+    let (w, h) = (w as i32, h as i32);
     if !d.clear_quad || !d.scissor {
         return [0, 0, w, h];
     }
@@ -2447,6 +2483,7 @@ fn clear_clip_rect(d: &GlesDraw) -> [i32; 4] {
     let (sx1, sy1) = (sx0.saturating_add(d.scissor_rect[2]), sy0.saturating_add(d.scissor_rect[3]));
     let (mut y0, mut y1) = (sy0, sy1);
     if mirrors(d.flip_y) {
+        let h = d.target_h as i32;
         let t = h - sy1;
         y1 = h - sy0;
         y0 = t;
@@ -2459,8 +2496,9 @@ fn clear_clip_rect(d: &GlesDraw) -> [i32; 4] {
 }
 
 /// The clipping rectangle: the viewport, narrowed by the scissor, clamped to
-/// the target. GL's window origin is bottom-left; a top-down target (the
-/// window surface) needs the y range mirrored, which is what `flip_y` says.
+/// the render area ([`colour_area`]). GL's window origin is bottom-left; a
+/// top-down target (the window surface) needs the y range mirrored, which is
+/// what `flip_y` says.
 fn clip_rect(d: &GlesDraw) -> [i32; 4] {
     let (mut x0, mut y0) = (d.viewport[0], d.viewport[1]);
     let (mut x1, mut y1) = (x0 + d.viewport[2], y0 + d.viewport[3]);
@@ -2487,7 +2525,8 @@ fn clip_rect(d: &GlesDraw) -> [i32; 4] {
      * 4464, and 65546 would have been column 10, inside the target, for a
      * draw GL says is scissored away. Clamped, a box wholly outside is an
      * empty rectangle at the edge, which the clear's rectangle already was. */
-    let (w, h) = (d.target_w as i32, d.target_h as i32);
+    let (w, h) = colour_area(d);
+    let (w, h) = (w as i32, h as i32);
     x0 = x0.clamp(0, w);
     y0 = y0.clamp(0, h);
     x1 = x1.clamp(x0, w);
@@ -3422,6 +3461,7 @@ fn raster_key(k: &mut dedup::Key, d: &GcDraw) -> bool {
     let gl = d.gl;
     let [sx, sy, sw, sh] = gl.scissor_rect.map(|v| v as u32);
     let [vx, vy, vw, vh] = gl.viewport.map(|v| v as u32);
+    let (area_w, area_h) = colour_area(gl);
     k.array(&[
         u32::from(d.is_clear)
             | u32::from(gl.clear_quad) << 1
@@ -3438,6 +3478,8 @@ fn raster_key(k: &mut dedup::Key, d: &GcDraw) -> bool {
         vh,
         gl.target_w,
         gl.target_h,
+        area_w,
+        area_h,
         gl.depth_range[0].to_bits(),
         gl.depth_range[1].to_bits(),
         vp_scale(gl),
@@ -4248,7 +4290,7 @@ pub extern "C" fn gc_debug_rs_clear(on: bool) {
 /// 64-bit target; (colour) into several targets or none, masked, not
 /// A8R8G8B8 or X8R8G8B8, not 16x4-aligned or drawn upward; (depth/stencil)
 /// with no attachment, a stencil write mask other than 0xff, or storage
-/// larger than the target (the part past the target keeps its contents).
+/// larger than the render area ([`area_covers_ds`]).
 /// glDepthMask is already in `do_clear_depth` (gl/draw.rs). When one plane
 /// stays the quad, the whole clear does.
 /// The red, green and blue bytes of the resolve engine's A8R8G8B8 fill word
@@ -4311,7 +4353,7 @@ fn rs_clear_of(gl: &GlesDraw, ds: (u32, u32, u32)) -> Option<rs_clear::Clear> {
         if gl.depth_id == 0 && gl.stencil_id == 0 {
             return None; /* no attachment: the quad's pixel engine skips it (pe_zs.rs) */
         }
-        if gl.ds_w > gl.target_w || gl.ds_h > gl.target_h {
+        if !area_covers_ds(gl) {
             return None;
         }
         let (stride, addr, rows) = ds;
@@ -4355,6 +4397,24 @@ fn emit_rs_clear(f: &mut GcFrame, gl: &GlesDraw, ds: (u32, u32, u32)) -> bool {
         g().trt.ts_clear = None;
     }
     true
+}
+
+/// Write the clear values of `restore` (a draw that clears only depth and
+/// stencil) into the whole depth/stencil surface made current, padding and
+/// all, whatever the size of the draw's colour targets: the resolve engine's
+/// fill, which names no colour target. Also with [`gc_debug_rs_clear`] off,
+/// since a quad is clipped to the colour targets.
+fn restore_whole_ds(restore: &GlesDraw) -> i32 {
+    let g = g();
+    let (w, h) = (g.depth_stride / 4, g.depth_h);
+    let whole =
+        GlesDraw { target_gpu: 0, target_tiled: 0, num_targets: 1, target_w: w, target_h: h, samples: 0, ..*restore };
+    let ds = (g.depth_stride, g.depth.gpu as u32 + g.depth_surface_off, h);
+    if emit_rs_clear(&mut g.frames[g.cur], &whole, ds) {
+        0
+    } else {
+        -1
+    }
 }
 
 /// W8 (gc-tiled-wire.md): a clear that [`rs_clear_of`] gives to the resolve
@@ -5199,13 +5259,6 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         glog_once!("yakogl/vivante: draw refused: an instance drawn on its own (a divisor past 0xffff) whose program reads gl_InstanceID");
         return -crate::util::EINVAL;
     }
-    /* ES 3.0 4.4.4.2 lets colour attachments differ in size; the render
-     * area is then their intersection. This core clips once, to RT 0's size
-     * (clip_rect: one SE scissor and clip for every target), so a later
-     * target smaller than RT 0 would be written past its storage. Refused by
-     * name (review R-02); a target at least as large as RT 0 is written
-     * inside it. (Clipping to the intersection through that one rectangle is
-     * possible; it is not done here.) */
     let hw = hw_target_list(gl);
     let n = hw.n;
     /* An integer surface this back end does not draw
@@ -5238,17 +5291,6 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
             || (n > 1 && !multi_wide && GC_INT_RT_64BPP & bit != 0)
             || (!multi_wide && !owned_target(gl) && GC_INT_RT_PLANES & bit != 0)
     }) {
-        return -crate::util::ENOTSUP;
-    }
-    if hw.list()[1..].iter().any(|&HwTarget { slot: s, .. }| {
-        let t = gl.targets[s as usize];
-        t.w < gl.target_w || t.h < gl.target_h
-    }) {
-        let g = g();
-        if !g.refused_sizes_logged {
-            g.refused_sizes_logged = true;
-            glog!("yakogl/vivante: draw refused: a colour attachment past the first is smaller than the first");
-        }
         return -crate::util::ENOTSUP;
     }
     let ms = ms_scale(gl);
@@ -5524,9 +5566,10 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
      * recorded again in a new frame records it again (it is idempotent).
      * A plane this draw itself clears whole needs no old value first: Mesa's
      * clear is one fill a plane (etnaviv_rs.c `etna_clear_rs`). */
+    let (ds_writes, ds_clears) = plane_effects(gl);
     let mut back = selected.restore;
-    if !gl.scissor && gl.ds_w <= gl.target_w && gl.ds_h <= gl.target_h {
-        for (old, new) in back.iter_mut().zip(ds_retention::draw_clears(gl)) {
+    if !gl.scissor {
+        for (old, new) in back.iter_mut().zip(ds_clears) {
             *old = old.filter(|_| new.is_none());
         }
     }
@@ -5542,14 +5585,20 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         clear_stencil_write_mask: 0xff,
         ..*gl
     });
+    /* the restored value belongs to the whole image, so where the colour
+     * targets are smaller the quad they clip cannot write it
+     * ([`restore_whole_ds`]); a 4x surface keeps the quad of its one target */
+    let restore_whole = ms == 1 && !area_covers_ds(gl);
     let record_all = |clock: &mut Timer| {
         /* the tiled shadow first: a draw that samples or draws into the
          * storage finds it current (`tiled_rt_enter`) */
         tiled_rt_enter(gl, shadow_want);
         // SAFETY: the caller's contract, passed on; `restore` is a copy of
         // the draw with only its clear fields changed.
-        let rc = restore.as_ref().map_or(0, |r| unsafe { record(r, clock) });
-        // SAFETY: as above.
+        let rc = restore.as_ref().map_or(0, |r| match restore_whole {
+            true => restore_whole_ds(r),
+            false => unsafe { record(r, clock) },
+        });
         if rc != 0 {
             rc
         } else {
@@ -5605,8 +5654,8 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
              * before */
             gc_kick_id(),
             restore.is_some(),
-            ds_retention::draw_writes(gl),
-            ds_retention::draw_clears(gl),
+            ds_writes,
+            ds_clears,
         );
     }
     clock.lap(Step::BackRest);

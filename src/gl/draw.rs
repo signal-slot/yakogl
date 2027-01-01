@@ -4143,6 +4143,45 @@ fn plan_clear(
     Some(cp)
 }
 
+/// Is a whole clear of this back end clipped to the smallest colour target
+/// while the depth/stencil image may be larger? The GC7000 has one scissor
+/// and clip for every target and the depth surface, and its plane cache takes
+/// a background clear for one of the whole plane. So there a depth or stencil
+/// clear that leaves part of the image alone is a clear quad
+/// ([`plan_bound_clear`]), which every path treats as a partial write.
+const DS_CLEAR_CLIPPED_TO_COLOUR: bool = cfg!(feature = "gpu-vivante");
+
+/// Is the depth or stencil image of the bound framebuffer object larger than
+/// the area a clear of it covers: the frame target's `w` x `h` cut to the
+/// framebuffer's size ([`framebuffer::fb_extent`])? Never for the window.
+fn clear_misses_ds(c: &GlContext, (w, h): (u32, u32)) -> bool {
+    let Some(fb) = c.framebuffer_ref(c.bound_framebuffer).filter(|_| c.bound_framebuffer != 0) else {
+        return false;
+    };
+    let (w, h) = framebuffer::fb_extent(c, fb).map_or((w, h), |(ew, eh)| (w.min(ew), h.min(eh)));
+    [&fb.depth, &fb.stencil].into_iter().any(|a| {
+        let (_, _, dw, dh) = ds_identity(c, a);
+        dw > w || dh > h
+    })
+}
+
+/// [`plan_clear`] for the bound framebuffer: a depth or stencil clear that
+/// does not reach the whole image is a quad where the back end needs it
+/// ([`DS_CLEAR_CLIPPED_TO_COLOUR`]).
+fn plan_bound_clear(
+    c: &GlContext,
+    pc: &PendingClear,
+    size: (u32, u32, bool),
+    has_depth: bool,
+    has_stencil: bool,
+) -> Option<ClearPlan> {
+    let mut cp = plan_clear(pc, size, has_depth, has_stencil)?;
+    if DS_CLEAR_CLIPPED_TO_COLOUR && (cp.depth || cp.stencil) && !cp.quad {
+        cp.quad = clear_misses_ds(c, (size.0, size.1));
+    }
+    Some(cp)
+}
+
 /// Does the back end's colour clear of an R or RG integer texture drawn as
 /// the four-channel surface of its store need the GL core to narrow the
 /// clear value? The V3D's clear writes all four channels of the store, the
@@ -4482,7 +4521,7 @@ fn emit_pending_clear(c: &mut GlContext, d: &mut GlesDraw, reported: &mut u32, w
      * scissor box clears nothing, and anything narrower than the target goes
      * through the quad rather than the background object. */
     let (has_depth, has_stencil) = framebuffer::fb_target_depth_stencil(c);
-    let Some(cp) = plan_clear(pc, (d.target_w, d.target_h, d.target_gpu != 0), has_depth, has_stencil) else {
+    let Some(cp) = plan_bound_clear(c, pc, (d.target_w, d.target_h, d.target_gpu != 0), has_depth, has_stencil) else {
         pc.color = false;
         if with_ds {
             pc.depth = false;
@@ -4560,7 +4599,7 @@ fn settle_split_clear(c: &mut GlContext, d: &mut GlesDraw, reported: &mut u32) {
     resolve_targets(c, d);
     let (has_depth, has_stencil) = framebuffer::fb_target_depth_stencil(c);
     let pc = pending_clear_of(c);
-    let split = plan_clear(pc, (d.target_w, d.target_h, d.target_gpu != 0), has_depth, has_stencil)
+    let split = plan_bound_clear(c, pc, (d.target_w, d.target_h, d.target_gpu != 0), has_depth, has_stencil)
         .is_some_and(|cp| clear_channel_groups(c, d, &cp, pc.rgba, dense_target_mask(d, pc.state.target_mask)).1 > 1);
     if split {
         emit_pending_clear(c, d, reported, true, false);
@@ -4793,7 +4832,8 @@ fn settle_clear_state(c: &mut GlContext, d: &mut GlesDraw, reported: &mut u32) {
 }
 
 /// A pending clear the frame's background object cannot carry out -- one that
-/// is scissored, or that must leave some stencil bits alone -- is drawn as its
+/// is scissored, or that must leave some stencil bits or a part of the
+/// depth/stencil image alone ([`plan_bound_clear`]) -- is drawn as its
 /// own object BEFORE the draw that follows it, which is where GL put it. It
 /// joins the frame rather than ending it, so a scissored clear in the middle
 /// of a frame no longer forces a flush either.
@@ -4811,7 +4851,7 @@ fn settle_quad_clear(c: &mut GlContext, d: &mut GlesDraw, reported: &mut u32) {
             _ => framebuffer::fb_depth_stencil_only_size(c).map(|(w, h)| (w, h, false)),
         };
         match size {
-            Some(size) => plan_clear(pc, size, has_depth, has_stencil).is_some_and(|cp| cp.quad),
+            Some(size) => plan_bound_clear(c, pc, size, has_depth, has_stencil).is_some_and(|cp| cp.quad),
             None => false, /* the target is the draw's problem to report */
         }
     };
@@ -5862,7 +5902,7 @@ fn build_common(
     let pc = pending_clear_of(c);
     if pc.color || pc.depth || pc.stencil {
         let (has_depth, has_stencil) = framebuffer::fb_target_depth_stencil(c);
-        match plan_clear(pc, (d.target_w, d.target_h, d.target_gpu != 0), has_depth, has_stencil) {
+        match plan_bound_clear(c, pc, (d.target_w, d.target_h, d.target_gpu != 0), has_depth, has_stencil) {
             Some(mut cp) => {
                 /* a clear of several channel groups was emitted before the
                  * draw (settle_split_clear); one that reaches it anyway is
