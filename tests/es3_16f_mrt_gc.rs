@@ -456,7 +456,7 @@ fn read(rt: u32, w: u32, h: u32) -> Vec<f32> {
     buf
 }
 
-/// Tile-aligned, and a size that pads both the 4x4 tile and the shadow's row.
+/// Tile-aligned, and a size that pads both the 4x4 tile and the target's row.
 const SIZES: [(u32, u32); 2] = [(16, 16), (17, 13)];
 
 /* ---- the tests ------------------------------------------------------------- */
