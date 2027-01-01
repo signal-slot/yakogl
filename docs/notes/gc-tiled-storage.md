@@ -298,10 +298,11 @@ Two effects, both from the layout:
   their last levels, and stay under linear plus twin.
 - **No allocation lives shorter than its texture.** Today a twin is
   allocated at a draw, freed at an eviction or when its key moves, and
-  allocated again, between the long-lived textures of the session; the
-  pool merges a freed block with one neighbour only and gives back to the
-  bump only the newest allocation (`driver/src/vivante/gc_render_pool.h`,
-  the pool exhaustion `gc-pool-oom-cube4` names). An owned texture is one
+  allocated again, between the long-lived textures of the session. When
+  `gc-pool-oom-cube4` was recorded the pool merged a freed block with one
+  neighbour only and gave back to the bump only the newest allocation; it
+  now merges with both and gives back every free block that ends at the
+  bump (`driver/src/vivante/gc_render_pool.h`). An owned texture is one
   allocation from glTexImage/glTexStorage to its release, as in Mesa.
 
 Why `texture.units.all_units.only_cube.4` then fits: the case's cube that
@@ -310,12 +311,10 @@ storage; owned it is 8.0 MiB, and its draw allocates nothing more (no twin
 for any of its cubes, no 16 MiB of twins held over the budget by `held`).
 Every cube of the case shrinks the same way, so the case's live texture
 bytes are about two thirds of its linear storage and the bytes allocated
-per draw drop to zero. What this does not change is the pool's own
-fragmentation: blocks freed by earlier cases of a long session are still
-merged with one neighbour only. That is its own fix in
-`driver/src/vivante/gc_render_pool.h` (coalescing both neighbours), tracked
-apart; the X2 session of plan step 3 shows whether the shrink alone lets the
-entry run to its end.
+per draw drop to zero. The pool's own fragmentation is apart from this:
+`driver/src/vivante/gc_render_pool.h` now merges a freed block with both
+neighbours, but free blocks between live ones stay apart; the X2 session of
+plan step 3 shows whether the entry runs to its end.
 
 Alignment cost: a texture of 64-bit or 128-bit texels starts on a page
 (`owned_layout`'s `align` 4096, `WIDE_BASE_ALIGN`), and so does super-tiled
