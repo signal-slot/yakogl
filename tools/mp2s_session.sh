@@ -421,9 +421,11 @@ UNDO_OK=1
 ST[comeback]=ok
 hcap "$REC/record-verdict.txt" "${PY[@]}" "$HERE/mp2s_record_check.py" "$STAMPED" --count "$COUNT" \
     ${RECORD_ARGS[@]+"${RECORD_ARGS[@]}"} || fail record
-show "tr -d '\\r' < $RAW | grep -aEq '$LOGIN_RE'"
+# no pipeline: grep -q ends at the first match, and under pipefail the writer
+# that the closed pipe kills would fail the test
+show "grep -aEq '$LOGIN_RE' <(tr -d '\\r' < $RAW)"
 if [ "$DRY" != 1 ]; then
-    tr -d '\r' < "$RAW" | grep -aEq "$LOGIN_RE" || { say "no login prompt in raw.log"; fail record; }
+    grep -aEq "$LOGIN_RE" <(tr -d '\r' < "$RAW") || { say "no login prompt in raw.log"; fail record; }
 fi
 ST[record]=ok
 
