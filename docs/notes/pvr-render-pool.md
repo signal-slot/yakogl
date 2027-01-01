@@ -2951,7 +2951,7 @@ drm/imagination and the DDK are cited only. The reading this builds on is the
 section above. The frame side (Z/S, SPM EOT, background load) is read in "The
 PR frame side, read (Mesa 26.2.1)" below.
 
-**Status, 2026-12-31 (issue #2 of signal-slot/yakogl, the old #3).**
+**Status, 2027-01-01 (issue #2 of signal-slot/yakogl, the old #3).**
 - **Implemented, behind `CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER`, default n**
   (`driver/zephyr/Kconfig`):
   - FENCE_PR, 3D_PR and its UPDATE, the geometry timeline word, the RTA
@@ -2963,10 +2963,22 @@ PR frame side, read (Mesa 26.2.1)" below.
   - the firmware booted with FWINIT_PARTIAL_RENDER, the wait at a list at its
     maximum (up to 10 s for the partial render before the stop) and the stall
     dump.
+- **Which frames get partial-render state** (`flush_frame` and `pr_fill`,
+  src/pvr/backend.rs, with the back end's option on): one colour attachment
+  (a 4x one may have its sample store beside it) of one output dword at one
+  sample or 4x, or of two at one sample; no tile buffer, not a mipmap-chain
+  level, and only if the scratch and the programs can be had. The driver's
+  knob alone switches the option on (`pvr_backend_init` asks
+  `OSAL_QUERY_PVR_PARTIAL_RENDER`), unless the application sets it.
+- **The scratch** is keyed by width, height, samples and load shader, and
+  allocated at first use, in four slots (`pr_scratch_for`). A further
+  combination takes over the least recently used slot whose kicks have
+  finished; with every slot in flight, or no memory, the frame has no state.
 - **A kick that stores colour and has a zero `frag_pr`** queues no FENCE_PR,
-  3D_PR or PR UPDATE, so running out of memory there stops by name instead of
-  losing colour. This came after the records below and is not measured on the
-  board.
+  3D_PR or PR UPDATE (`submit`, driver/rust/src/gpu/pvr/render.rs). If it
+  runs out of parameter memory it ends in a stop that names the kick and the
+  reason, instead of losing colour. A kick that stores no colour queues a
+  copy of its 3D command as the 3D_PR.
 - **Background placement: D, the default with the knob on**
   (`CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT`): in both the 3D and the
   3D_PR command, `pds_bgnd` is at dwords 64..69 and `pds_pr_bgnd` at 70..75
@@ -2992,7 +3004,7 @@ PR frame side, read (Mesa 26.2.1)" below.
     with the reserve refused. At the cap the firmware asks for no grow, so
     that setting is not exercised there;
   - case 175 (the refused grow) completes through a partial render, with no
-    stop and no GPU recovery;
+    stop and no GPU recovery (the case reads no picture back);
   - ordinary frames keep their clear (case 268), also after case 217 had
     filled the same scratch.
 - **The regression set** before the timeline fix, knob off and on, `frag_pr`
@@ -3022,22 +3034,52 @@ PR frame side, read (Mesa 26.2.1)" below.
     states, with no stop and no GPU recovery; glmark2's pictures were not
     compared;
   - the one-kick configuration ran once; that no order of the two queues
-    takes the timeline back is what the host tests check. No run had two
-    partial renders in one kick.
-- **Limits of what was measured:** the pictures at one size (1024x1024),
-  RGBA8, one sample, with depth. The 2-dword (RGBA16F) and 4x MSAA load
-  shaders were not run on the board, nor were two partial renders in one kick.
-  Whether the firmware reads dwords 64..69 at all, and so where an ordinary
-  frame's clear comes from at D, is not shown.
+    takes the timeline back is what the host tests check. That record had no
+    two partial renders in one kick;
+  - the first commit tried for that record crashed at start, before any kick,
+    from an OSAL query number given twice, not from the partial render. The
+    legs ran on an earlier commit.
+- **Other targets** (`tools/cts/log/2026-12-31-am62p-gltest-57c4e13e-pr-variants/`):
+  partial renders at 800x600 RGBA8, into RGBA16F, into 4x RGBA8 (704x704,
+  resolved) and several in one RGBA8 kick, each picture read back right.
+- **The later paths** (`tools/cts/log/2027-01-01-am62p-gltest-bbe9c628-pr-paths/`):
+  - a wide integer target (RGBA16UI) gets a partial render and reads back
+    right;
+  - a frame without state (two RGBA8 attachments) queued no 3D_PR. Out of
+    parameter memory, it did not complete: the firmware stayed in "PR
+    blocked" and the driver stopped it by name. The case ended in TIMEOUT,
+    as expected, and the board came back by itself;
+  - case 175 completes through a partial render (its picture is not read
+    back); cases 217 and 268 pass, and case 217 with the knob off stops.
+- **A reused scratch slot**
+  (`tools/cts/log/2027-01-01-am62p-gltest-936bf8a2-pr-reuse/`): a partial
+  render from a slot that another size had held reads back right.
+- **The regression set after those fixes**
+  (`tools/cts/log/2027-01-01-am62p-gltest-bbe9c628-pr-regress/`): gl_test's
+  default list and glmark2's common set have the same outcomes with the knob
+  off and on, and every glmark2 scene completes with one kick in flight, with
+  no stop and no GPU recovery. No run had a partial render, so this does not
+  show that one works. glmark2's pictures were not compared. Each knob-on run
+  logged a kick without state, at a mipmap level the GPU makes.
 - **Earlier records:** `tools/cts/log/2026-10-31-pr-neg175/`,
   `tools/cts/log/2026-10-31-pr-negative/`,
   `tools/cts/log/2026-11-02-pr-217probe/` (where the measured crossing is
   about half the prediction below) and `tools/cts/log/2026-11-pr-217/` (run
   with `frag_pr` zero, so its placement probes show nothing).
-- **Open:**
-  - the frames under "Limits" on the board;
-  - the code after the newest record's commit, the kick with a zero `frag_pr`
-    above among it, on the board.
+- **Open** (the knob stays opt-in, default n):
+  - the 4x run used rectangles on whole pixels, so it cannot show samples
+    swapped within a pixel; 4x ran at 704x704 only;
+  - depth is read back only in case 217. Case 175's picture is not read back
+    at all;
+  - frames without state: one out-of-memory run, with two attachments.
+    Four-dword targets and mipmap-chain levels were not run out of memory;
+  - a reused slot: RGBA8 at one sample only; not into memory the slot kept,
+    not with kicks in flight, and not for RGBA16F, a wide integer format or
+    4x;
+  - whether the firmware reads dwords 64..69 at all, and so where an ordinary
+    frame's clear comes from at D, is not shown;
+  - code landed after the newest record's commit has not run a forced
+    partial render on the board.
 - **Parameter demand per layer, and the crossing for the board sessions**
   (computed from the numbers this note records, not measured for 217):
   - the list: 512 pages of 4 KiB = 2048 KiB, no grow possible (cap 512);
@@ -3064,7 +3106,8 @@ PR frame side, read (Mesa 26.2.1)" below.
 **The knob:** `CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER`, off by default. It is
 a new runtime switch in `YdPvrRenderCfg` (`partial_render`, set by
 pvr_render.c like `fl_grow_on_demand`) and a backend option
-`PVR_BACKEND_OPT_PARTIAL_RENDER` for the frame-side parts. With it off,
+`PVR_BACKEND_OPT_PARTIAL_RENDER` for the frame-side parts, which the back
+end's init sets from the knob unless the application sets it. With the knob off,
 every command and word is today's (the km records and the backend's golden
 traces unchanged). It is independent of the grow knob.
 
@@ -3121,19 +3164,20 @@ words at the frame's colour targets, `isp_zlsctl` :5957, the EOT data
 - The backend hands both 3D commands to the driver in the kick struct
   (`PvrRenderKick` gains a `frag_pr` block; the ABI checks
   src/pvr/ffi_layout_check.c and abi_layout_check.c pin it).
-- **The SPM scratch:** one per render-target size (with the HWRT set of
-  that size), allocated through the OSAL at the size's first use, never
-  per frame. Its size is Mesa's formula
-  (pvr_arch_spm.c:39-75, `pvr_arch_spm_scratch_buffer_calc_required_size`,
-  transcribed): align(width, the PBE line-stride alignment) x height x
-  4 B x samples x output dwords x (1 + tile buffers).
-  - **Our case:** 1 output dword (RGBA8) and no tile buffers, so 800x600 is
-    1.92 MB and 1600x1200 7.7 MB.
-  - It comes from the render pool, which glmark2 already empties (the
-    1036 KiB refills refused). So the scratch is reserved at init for the
-    window's size and counted in the pool-owner lines. A size that cannot
-    get its scratch kicks without a PR command, says so, and is counted;
-    it is no worse than today.
+- **The SPM scratch** (`pr_scratch_for`): one per (width, height, samples,
+  load shader), allocated through the OSAL at that combination's first use,
+  in four slots; nothing is reserved at init. A further combination takes
+  over the least recently used slot whose kicks have finished: its memory is
+  kept if the new scratch fits in it, else replaced. Its size is Mesa's
+  formula (pvr_arch_spm.c:39-75,
+  `pvr_arch_spm_scratch_buffer_calc_required_size`, transcribed in
+  `spm::scratch_size`): align(width, the PBE line-stride alignment) x height
+  x 4 B x samples x output dwords x (1 + tile buffers).
+  - At one output dword, one sample and no tile buffer, 800x600 is 1.92 MB
+    and 1600x1200 7.7 MB.
+  - A frame that cannot get a scratch has no partial-render state: its kick
+    queues no 3D_PR, the back end says so once and counts it
+    (`no_scratch`).
 - **The PR PBE words:** Mesa's `pvr_spm_setup_pbe_state` and
   `pvr_spm_get_pbe_packmode` (pvr_arch_spm.c:259-347), transcribed: raw
   dwords to the scratch, packmode by dword count.
@@ -3161,15 +3205,13 @@ words at the frame's colour targets, `isp_zlsctl` :5957, the EOT data
   (tests/reference/blobs.rs's form), with the generator script and its Mesa
   version. The PDS program comes from our PDS generators (the bg kick and
   DMA programs, backend.rs :1136-:2249).
-- **Depth/stencil:** the PR stores depth and stencil, and the resumed
-  render loads them. Today `isp_zlsctl_stores` (backend.rs:5957) stores
-  only when the frame was not swapped (`pvr_backend_surface_swapped`). The PR command always stores Z/S to a PR depth scratch, and
-  the 3D command loads it when a PR happened.
-  - Whether the firmware switches the load on itself after a PR (the
-    DDK's `RGXFWIF_PRBUFFER_ZSBUFFER` on-demand Z/S buffer,
-    rgx_fwif_shared.h:122-146, and CMDTA3D_SHARED.asPRBuffer :175-176)
-    or the host must, is read from Mesa's ZLS setup for the PR
-    (pvr_arch_job_render.c:917-1037) before this part is written.
+- **Depth/stencil:** there is no PR depth scratch. The PR stores into the
+  frame's own depth/stencil buffer, with the 3D command's ZLS base registers.
+  The one word that differs is the 3D_PR's `isp_zlsctl`, which has the store
+  bits on even when a swapped frame's 3D has them off (`pr_zs_words`,
+  src/pvr/pr_zs.rs, called by `pr_fill`). The host writes no load word for
+  the resumed render: that the firmware turns the load on is inferred ("The
+  PR frame side, read" (1), below).
 
 **4. The HWRT side** (render.rs `hwrt_get` :596, the HWRT builder): the
 HWRT data's `RTANumPartialRenders` array (rgx_fwif_shared.h:1227) and
@@ -3242,9 +3284,9 @@ d320c8a5's exact case, made deterministic:
   upstream's arithmetic holding for TI's firmware build;
 - 3b depends on pco producing a shader our firmware accepts in our
   register setup;
-- the render pool must hold one more 1.9 MB colour scratch, plus about
-  2.4 MB for the PR depth and stencil (4 + 1 bytes a pixel at 800x600),
-  at the window size, where glmark2 already runs it dry.
+- the render pool must hold the colour scratch (1.92 MB at 800x600 RGBA8)
+  where glmark2 already runs it dry. The PR depth and stencil memory first
+  counted here is not needed ("The PR frame side, read" (2)).
 
 **After the decision (2026-10-27):** the knob landed opt-in (off), and
 all four parts are now code. The stop still ends a hang at 10 s with a record

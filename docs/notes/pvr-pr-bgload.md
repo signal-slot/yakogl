@@ -92,9 +92,13 @@ even width, so no test pins the image words of an odd one.
   `pbe_words_of_the_2dw_and_msaa4_stores` (`src/pvr/spm.rs`) pin them, and
   `rgba16f_pr_words_follow_mesa` and `msaa4_pr_words_follow_mesa`
   (`tests/pvr_pr_variant_pbe.rs`) check a kicked frame against Mesa's words.
-- `pr_scratch_for` allocates the scratch, its constants buffer and its DMA
-  data once per (width, height, samples, load), in four slots. A kick that
-  finds no slot or no memory keeps `frag_pr` zero.
+- `pr_scratch_for` keeps a scratch, its constants buffer and its DMA data per
+  (width, height, samples, load), in four slots. A further combination takes
+  over the least recently used slot whose kicks have finished; the slot's
+  memory is kept if the new scratch fits in it, else replaced. A kick that
+  finds every slot in flight, or no memory, keeps `frag_pr` zero. Such a kick,
+  if it stores colour, queues no 3D_PR, and running out of parameter memory in
+  it ends in a stop that names the reason.
 - The draw's combined texture descriptor (`TEX_DESC_DWORDS`) is our draw's
   layout, not this 8-dword block.
 
@@ -138,12 +142,20 @@ face (`driver/src/pvr_pds_render_gen.h`), called from `src/pvr/backend.rs`:
   scratch slot, then the two variant kicks (`pr_variant_kick_local`).
 - `pr_variant_kick` uploads a 2-dword or 4x shader and builds its kick at the
   first frame that needs it.
-- The DMA data holds the constants buffer's address. The CPU writes the
-  buffer and the data once, and `pr_scratch_for` `cache_flush`es both.
-- `pr_fill` is called from `flush_frame` for a frame with a colour target,
-  one attachment (a 4x one may have its sample store beside it), no tile
-  buffer, not a mipmap-chain level, and a shape `spm_load_for` covers. Every
-  other frame keeps the block zero.
+- The DMA data holds the constants buffer's address. `pr_scratch_for` writes
+  and `cache_flush`es the buffer and the data each time it builds a slot,
+  also when it takes a slot over: then they are rewritten for the new
+  combination, once no kick in flight reads them. A combination found in a
+  slot writes neither.
+- `pr_fill` is called from `flush_frame` with the option on, for a frame with
+  a colour target, one attachment (a 4x one may have its sample store beside
+  it), no tile buffer, not a mipmap-chain level, and a shape `spm_load_for`
+  covers (the pixel's dwords from the surface format; none for a clear list
+  over several draw buffers or past draw buffer 0). Every other frame keeps
+  the block zero.
+- The option is the driver's knob: `pvr_backend_init` asks
+  `OSAL_QUERY_PVR_PARTIAL_RENDER`, unless the application has set
+  `PVR_BACKEND_OPT_PARTIAL_RENDER`.
 
 ## 4. The three `pds_pr_bgnd` words
 
@@ -193,6 +205,12 @@ In `src/pvr/backend_tests.rs`:
 | `pr_frag_pr_for_the_2dw_and_msaa4_loads` | per variant: scratch size, PBE pair, the kick's place in the PR page, its temps and sample rate, `pds_pr_bgnd[0]`, the eight constants |
 | `pr_knob_off_frag_pr_zero_and_words_unchanged` | with the option off the block is zero and nothing is built; with it on, `geom` and `frag` are the same bytes as off (arena addresses aside), `pds_bgnd` included |
 | `pr_pds_pr_bgnd_only_with_the_option` | non-zero only with the option; a 2x frame gets no block |
+| `pr_scratch_peek_counts_what_the_scratch_holds` | the scratch query's counts, and when it refuses |
+| `pr_scratch_every_combination_gets_state_in_bounded_memory` | more combinations than slots: each gets state, in no more than the slots' memory |
+| `pr_scratch_memory_does_not_grow_with_the_combinations` | a combination that fits the slot it takes over allocates and frees nothing |
+| `pr_scratch_reuses_the_least_recently_used_slot` | which slot is taken over |
+| `pr_scratch_with_an_unfinished_kick_is_not_reused` | a slot in flight is left as it was; with all in flight the block is zero and nothing is waited for |
+| `pr_scratch_peek_after_a_slot_was_reused` | the query after a takeover, also one that got no memory |
 | `pr_resources_are_owned_and_given_back` | the PR's allocations are reported and freed at shutdown |
 | `spm_load_blob_matches_its_generator`, `spm_load_variant_blobs_match_their_generator` | the three blobs against their `.hex` and meta files |
 
@@ -202,13 +220,21 @@ Through the GL core:
   (`single_rgba8_gets_a_filled_block_only_with_the_option_on`,
   `rgba16f_gets_a_block_with_the_2dw_load`,
   `msaa4_gets_a_block_with_the_msaa4_load`, `mrt_gets_no_block_today`,
-  `msaa4_rgba16f_gets_no_block`, `tile_buffer_frame_gets_no_block`) and
+  `msaa4_rgba16f_gets_no_block`, `tile_buffer_frame_gets_no_block`,
+  `two_dword_integer_targets_get_the_2dw_load`,
+  `four_dword_integer_targets_get_no_block`, `rgba32f_gets_no_block`,
+  `the_other_lone_targets_keep_their_block`,
+  `a_list_past_draw_buffer_0_gets_no_block`) and
   `tests/pvr_pr_fill_guard.rs`
   (`ineligible_frames_carry_a_zero_block_knob_on_and_off`,
   `a_mipmap_chain_levels_frame_gets_no_block`,
   `a_4x_frame_without_a_sample_store_gets_the_block`).
 - A 1024x1024 RGBA8 target with a D16 depth texture:
   `case_217_frag_pr_with_the_option_on` (`tests/pvr_pr_forcedpr.rs`).
+- The option's default is the driver's knob: `tests/pvr_pr_option_default.rs`.
+- The PBE words of the other targets against Mesa's: `tests/pvr_pr_variant_pbe.rs`.
+- The depth/stencil words: `tests/pvr_pr_zs_formats.rs` (each attachment
+  format) and `tests/pvr_pr_swapzs.rs` (a swapped frame).
 
 `spm_load_by_dwords_and_samples` (`src/pvr/spm.rs`) pins the selection.
 `src/abi_layout.rs` pins the layout of `PvrRenderFragPr` (`pds_pr_bgnd` at
@@ -226,5 +252,15 @@ it.
   `tools/cts/log/2026-12-30-am62p-gltest-7b443bde-pr-final217/`: case 217's
   partial render gives the right picture, and ordinary frames are right at D
   (case 268). Both cases are 1024x1024 RGBA8, one sample, with a 16-bit depth
-  buffer. Still open: other sizes, and a board run of the 2-dword and 4x load
-  shaders, which that session did not have.
+  buffer.
+- The later records read a partial render's picture back right at 800x600
+  RGBA8, with the 2-dword load (RGBA16F) and the 4x load at 704x704
+  (`tools/cts/log/2026-12-31-am62p-gltest-57c4e13e-pr-variants/`), with the
+  2-dword load into RGBA16UI
+  (`tools/cts/log/2027-01-01-am62p-gltest-bbe9c628-pr-paths/`), and from a
+  reused scratch slot, RGBA8
+  (`tools/cts/log/2027-01-01-am62p-gltest-936bf8a2-pr-reuse/`).
+- Still open: the 4x run used rectangles on whole pixels, so it cannot show
+  samples swapped within a pixel, and 4x ran at 704x704 only; a reused slot
+  was not run for the 2-dword or 4x loads, into memory the slot kept, or with
+  kicks in flight.
