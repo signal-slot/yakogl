@@ -442,6 +442,26 @@ config YAKOGL_V3D_PACK_SKIP
 	  printed in the OSAL's close record and the cluster demo's periodic
 	  lines. Turn it off (n) to compare against the old always-write path.
 
+config YAKOGL_V3D_SELF_START
+	bool "V3D 4.2: the interrupt ends a job and starts the one waiting behind it"
+	depends on YAKOGL_GPU_V3D && !YAKOGL_GPU_V3D71
+	default n
+	help
+	  The V3D 4.2 OSAL (src/osal/zephyr_v3d.c) keeps one job running and
+	  one waiting behind it. Without this option the waiting job starts
+	  only where the CPU looks at the GPU (a wait, completed(), the next
+	  submit, an allocation), so the GPU is idle while the CPU does
+	  something else, as during eglSwapBuffers' copy to the screen. With
+	  it the V3D's interrupt does the whole end of a job that succeeded
+	  (FRDONE, the cache clean, the TFU jobs queued behind the job, each
+	  ended by the hub's TFUC interrupt) and starts the waiting job's
+	  bin; fences, results, frees and every failure (a fault, a stage
+	  that does not end, the GPU reset) stay with the thread
+	  (src/osal/v3d_self_start.h, docs/notes/v3d-pending-start.md (g)).
+	  The jobs, their order and their results are the same. Off by
+	  default: for measuring, on and off from one commit, until a board
+	  run decides (issue #1209).
+
 config YAKOGL_V3D_TFU
 	bool "V3D: tile large textures with the texture formatting unit"
 	depends on YAKOGL_GPU_V3D

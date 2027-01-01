@@ -36,6 +36,10 @@
  *                  the fence completed and the held frees drained; for an
  *                  older fence, its result
  *   completed   -> the same finish when FRDONE is already up, never blocking
+ *   (CONFIG_YAKOGL_V3D_SELF_START, off by default: the interrupt ends the
+ *   running job and starts the waiting one itself, and wait, completed and
+ *   submit only take what it ended: v3d_self_start.h, and "the interrupt
+ *   starts the parked job" below)
  *   query       -> OSAL_QUERY_V3D_VPM_BYTES (the identified VPM), and the
  *                  others osal_internal.h names (OSAL_QUERY_CLOCK_NS: the
  *                  64-bit cycle counter in ns, zephyr_timing.c)
@@ -85,6 +89,10 @@
 #include "v3d_granules.h"
 #include "v3d_windows.h"
 #include "zephyr_v3d.h"
+#ifdef CONFIG_YAKOGL_V3D_SELF_START
+#define V3D_SELF_START_HW
+#include "v3d_self_start.h"
+#endif
 
 /* ---- the carve-out ---------------------------------------------------- */
 
@@ -179,6 +187,10 @@ static struct v3d_windows windows;
 static void v3d_isr(const void *arg); /* below, beside recover */
 /* the ISR's calls and the overflow blocks it gave the binner (the diag print) */
 static uint32_t isr_calls, isr_overflow_fed;
+#ifdef CONFIG_YAKOGL_V3D_SELF_START
+static struct v3d_ss ss;    /* the jobs' machine (v3d_self_start.h), below */
+static void ss_init(void);
+#endif
 
 static uint32_t va_of(uint32_t off)
 {
@@ -267,6 +279,9 @@ static int z_init(void *platform_arg)
 	v3d_granules_top_below(&gm, CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW / GRANULE);
 
 	v3d_irq_quiesce(&s.regs);
+#ifdef CONFIG_YAKOGL_V3D_SELF_START
+	ss_init();
+#endif
 	IRQ_CONNECT(V3D_IRQ, IRQ_DEFAULT_PRIORITY, v3d_isr, NULL, IRQ_TYPE_LEVEL);
 	irq_enable(V3D_IRQ);
 	v3d_caches_init(&s.regs);
@@ -361,10 +376,14 @@ static void drain(void)
 
 /* the job in flight, finished (zephyr_v3d.c below z_submit), and every job
  * submitted, finished */
+#ifndef CONFIG_YAKOGL_V3D_SELF_START
 static int finish_inflight(bool poll);
+#endif
 static void finish_all(void);
+#ifndef CONFIG_YAKOGL_V3D_SELF_START
 static void start_pending(void);
 static void start_job(const struct v3d_kick *k, uint32_t fence, uint32_t c0);
+#endif
 
 /* The allocations refused for lack of memory, by size: the line is printed
  * the first time a size is refused and at its 10th, 100th, ... refusal, not
@@ -403,8 +422,13 @@ static void oom_line(size_t size)
  * nothing is finished or given back. */
 static uint32_t poll_completed(void)
 {
+#ifdef CONFIG_YAKOGL_V3D_SELF_START
+	if (!hung)
+		v3d_ss_look(&ss);
+#else
 	if (s.inflight && !hung)
 		(void)finish_inflight(true);
+#endif
 	return s.completed;
 }
 
@@ -435,7 +459,11 @@ static int z_gpu_alloc(uint64_t heap_base, size_t size, uint32_t flags, struct o
 	if (g < 0) {
 		/* whatever completed jobs no longer hold, then once more; a job
 		 * still in flight is finished first, since it may hold frees */
+#ifdef CONFIG_YAKOGL_V3D_SELF_START
+		if (s.submitted != s.completed)
+#else
 		if (s.inflight)
+#endif
 			finish_all();
 		drain();
 		g = v3d_granules_place(&gm, n, align);
@@ -945,6 +973,11 @@ void osal_v3d_diag_print(void)
 	       diag_bin_oom, s.ov.nblocks, BIN_OVERFLOW_BLOCK / 1024);
 	printk("binning by interrupt (IRQ %u): %u interrupts, %u overflow blocks fed by the ISR\n", V3D_IRQ,
 	       isr_calls, isr_overflow_fed);
+#ifdef CONFIG_YAKOGL_V3D_SELF_START
+	printk("parked jobs start from the interrupt (CONFIG_YAKOGL_V3D_SELF_START): the ISR ended %u jobs, started "
+	       "%u parked jobs, ran %u queued TFU jobs and stopped %u times for the thread\n",
+	       ss.isr_ended, ss.isr_started, ss.tfu_ran, ss.isr_stops);
+#endif
 	{
 		uint32_t used, high, total;
 		osal_v3d_mem_used(&used, &high, &total);
@@ -1000,6 +1033,7 @@ void osal_v3d_diag_print(void)
  * render starts (register writes only: v3d_submit_render). A fence is never
  * completed here: FRDONE, the TMU clean and the fence stay in
  * finish_inflight (the frees rule, v3d_frees.h). */
+#ifndef CONFIG_YAKOGL_V3D_SELF_START
 static void v3d_isr(const void *arg)
 {
 	ARG_UNUSED(arg);
@@ -1043,6 +1077,7 @@ static void v3d_isr(const void *arg)
 		s.bin_pending = false;
 	}
 }
+#endif /* !CONFIG_YAKOGL_V3D_SELF_START */
 
 static void recover(uint32_t fence)
 {
@@ -1097,6 +1132,7 @@ static struct {
 
 static int tfu_now(const struct v3d_tfu_job *j, struct v3d_tfu_status *st);
 
+#ifndef CONFIG_YAKOGL_V3D_SELF_START
 /* The queued TFU jobs that follow job `fence`, after its render ended with
  * `render_rc`: run when it succeeded, dropped (counted) when it failed or a
  * TFU job before them failed (the GPU was reset under them). The ones that
@@ -1131,6 +1167,7 @@ static void tfu_queue_run(uint32_t fence, int render_rc)
 		       tfu_q.dropped, tfu_q.failed);
 	}
 }
+#endif /* !CONFIG_YAKOGL_V3D_SELF_START */
 
 /* A fence is over (done, or failed and recovered from): it completes, wait()
  * reports how, and what it held goes back. */
@@ -1143,6 +1180,7 @@ static void complete(uint32_t fence, int rc)
 	drain();
 }
 
+#ifndef CONFIG_YAKOGL_V3D_SELF_START
 /* The binner's part of the job in flight, ended: 0 when the ISR saw FLDONE
  * and started the render (the render is in flight now), 1 when `poll` found
  * the binner still running, and the job's error when binning failed: the ISR
@@ -1317,6 +1355,310 @@ static void finish_all(void)
 	while (s.inflight)
 		(void)finish_inflight(false);
 }
+#else /* CONFIG_YAKOGL_V3D_SELF_START */
+/* ---- the interrupt starts the parked job ---------------------------------
+ *
+ * CONFIG_YAKOGL_V3D_SELF_START (docs/notes/v3d-pending-start.md (g)). The
+ * machine is src/osal/v3d_self_start.h, which the host walks
+ * (tests/v3d_self_start.rs); this is its hardware and its thread side. The
+ * interrupt runs the whole successful end of a job (FRDONE, the clean, the
+ * queued TFU jobs, each ended by the hub's TFUC, then the parked job's
+ * tile-state clear and bin). The thread completes fences from the records
+ * the interrupt leaves, in order (ss_ended), so s.completed, both results,
+ * the frees and the job ring stay the thread's alone; and it keeps every
+ * failure: the record, the counters and the GPU reset. */
+BUILD_ASSERT(V3D_SS_TFU_MAX == TFU_QUEUE_MAX, "the machine's TFU queue is the OSAL's size");
+
+static struct k_spinlock ss_lock;
+static k_spinlock_key_t ss_key; /* the thread's, written only with the lock held */
+static struct v3d_ss_hw ss_hw = { .regs = &s.regs, .ov = &s.ov };
+
+static void ss_lock_take(void *ctx)
+{
+	ARG_UNUSED(ctx);
+	const k_spinlock_key_t key = k_spin_lock(&ss_lock);
+
+	ss_key = key;
+}
+
+static void ss_lock_drop(void *ctx)
+{
+	ARG_UNUSED(ctx);
+	k_spin_unlock(&ss_lock, ss_key);
+}
+
+static uint32_t ss_now(void *ctx)
+{
+	ARG_UNUSED(ctx);
+	return k_cycle_get_32();
+}
+
+static uint32_t ss_status(void *ctx)
+{
+	ARG_UNUSED(ctx);
+	return v3d_ss_hw_status(&ss_hw);
+}
+
+static void ss_ack(void *ctx, uint32_t bits)
+{
+	ARG_UNUSED(ctx);
+	v3d_ss_hw_ack(&ss_hw, bits);
+}
+
+static void ss_mask(void *ctx, uint32_t bits)
+{
+	ARG_UNUSED(ctx);
+	v3d_ss_hw_mask(&ss_hw, bits);
+}
+
+static void ss_quiet(void *ctx)
+{
+	ARG_UNUSED(ctx);
+	v3d_ss_hw_quiet(&ss_hw);
+}
+
+static bool ss_overflow(void *ctx)
+{
+	ARG_UNUSED(ctx);
+	if (!v3d_ss_hw_overflow(&ss_hw))
+		return false;
+	isr_overflow_fed++;
+	return true;
+}
+
+/* the tile state array starts zeroed (Mesa allocates it fresh for every
+ * job); the previous job has finished with it */
+static void ss_clear(void *ctx, const struct v3d_ss_job *j)
+{
+	ARG_UNUSED(ctx);
+	memset(j->tile_state_cpu, 0, j->tile_state_size);
+}
+
+static void ss_bin(void *ctx, const struct v3d_ss_job *j)
+{
+	ARG_UNUSED(ctx);
+	v3d_ss_hw_bin(&ss_hw, j);
+}
+
+/* the pool as binning left it */
+static void ss_binned(void *ctx, const struct v3d_ss_job *j)
+{
+	ARG_UNUSED(ctx);
+	s.bin = (struct osal_v3d_bin_pool){
+		.jobs = s.bin.jobs + 1,
+		.pool = j->tile_alloc,
+		.pool_size = j->tile_alloc_size,
+		.bpca = sys_read32(s.regs.core + V3D_PTB_0_BPCA),
+		.bpcs = sys_read32(s.regs.core + V3D_PTB_0_BPCS),
+		.qma = sys_read32(s.regs.core + V3D_CLE_0_CT0QMA),
+		.qms = sys_read32(s.regs.core + V3D_CLE_0_CT0QMS),
+		.overflow_used = s.ov.used,
+		.overflow_blocks = s.ov.nblocks,
+		.overflow_block_size = s.ov.block_size,
+	};
+}
+
+static void ss_render(void *ctx, const struct v3d_ss_job *j)
+{
+	ARG_UNUSED(ctx);
+	v3d_ss_hw_render(&ss_hw, j);
+}
+
+static int ss_clean(void *ctx)
+{
+	ARG_UNUSED(ctx);
+	return v3d_ss_hw_clean(&ss_hw);
+}
+
+static int ss_tfu_start(void *ctx, const uint32_t w[8])
+{
+	ARG_UNUSED(ctx);
+	return v3d_ss_hw_tfu_start(&ss_hw, w);
+}
+
+static int ss_tfu_end(void *ctx)
+{
+	ARG_UNUSED(ctx);
+	return v3d_ss_hw_tfu_end(&ss_hw);
+}
+
+/* A job is over: its times from its own stamps (the render ends at the
+ * interrupt, so render_late is 0), its fence, the ring. */
+static void ss_ended(void *ctx, const struct v3d_ss_job *j, int rc)
+{
+	ARG_UNUSED(ctx);
+	last_job_cyc.prep = j->c_bin - j->c0;
+	last_job_cyc.bin = j->c_fldone - j->c_bin;
+	last_job_cyc.render = j->c_frdone - j->c_render;
+	last_job_cyc.clean = j->c_clean - j->c_frdone;
+	last_job_cyc.total = j->c_end - j->c0;
+	last_job_cyc.render_late = 0;
+	if (rc == 0) {
+		const uint32_t bin_ms = k_cyc_to_us_floor32(last_job_cyc.bin) / 1000u;
+		const uint32_t render_ms = k_cyc_to_us_floor32(last_job_cyc.render) / 1000u;
+
+		if (bin_ms > JOB_SLOW_MS) {
+			diag_slow++;
+			diag_slowest_ms = MAX(diag_slowest_ms, bin_ms);
+			printk("osal(v3d): job %u bin took %u ms (slow; past %u ms)\n", j->fence, bin_ms, JOB_SLOW_MS);
+		}
+		if (render_ms > JOB_SLOW_MS) {
+			diag_slow++;
+			diag_slowest_ms = MAX(diag_slowest_ms, render_ms);
+			printk("osal(v3d): job %u render took %u ms (slow; past %u ms)\n", j->fence, render_ms,
+			       JOB_SLOW_MS);
+		}
+		/* the baseline is the idle GPU's registers: taken after a job
+		 * with nothing behind it (only the thread starts a job from idle) */
+		if (!diag_baseline_done && ss.stage == V3D_SS_IDLE && !ss.parked) {
+			diag_baseline_done = true;
+			diag_regs("BASELINE after a completed", j->fence, NULL);
+		}
+	}
+	complete(j->fence, rc);
+	note_job_done(j->fence, j->c_end);
+	/* the ring's entry: idle was measured when the job started, and the
+	 * TFU jobs the interrupt ran behind it are its own */
+	struct recent_job_cyc *r = &recent_cyc[(recent_n - 1) % RECENT_JOBS];
+
+	r->idle = j->idle;
+	r->tfu_n += j->tfu_n;
+	r->tfu_cyc += j->tfu_cyc;
+}
+
+/* A bin or a render that faulted, ran the pool dry or did not end: the
+ * record, the counters and the GPU reset, as without the option. */
+static int ss_job_failed(void *ctx, const struct v3d_ss_stop *sp)
+{
+	ARG_UNUSED(ctx);
+	const struct v3d_ss_job *j = &sp->job;
+	const bool bin = sp->stage == V3D_SS_BIN;
+	const int rc = sp->why == V3D_SS_WHY_DRY ? -ENOMEM : sp->why == V3D_SS_WHY_FAULT ? -EFAULT : -ETIMEDOUT;
+	const uint32_t ms = k_cyc_to_us_floor32(sp->c_stop - (bin ? j->c_bin : j->c_render)) / 1000u;
+	struct v3d_stall st;
+
+	v3d_stall_snapshot(&s.regs, &st);
+	diag_failed++;
+	printk("osal(v3d): job %u %s did not end (%d, after %u ms)\n", j->fence, bin ? "bin" : "render", rc, ms);
+	first_failure(bin ? "bin" : "render", rc, j->fence, j->bcl_start, j->bcl_end, j->rcl_start, j->rcl_end, &st);
+	if (rc == -ENOMEM)
+		diag_bin_oom++;
+	else if (rc == -EFAULT)
+		diag_mmu_faults++;
+	print_stall(bin ? "bin" : "render", rc, &st);
+	recover(j->fence);
+	return rc;
+}
+
+static int ss_clean_full(void *ctx)
+{
+	ARG_UNUSED(ctx);
+	return v3d_caches_clean(&s.regs);
+}
+
+/* A queued TFU job failed (tfu_now's record): a fault or a hang resets the
+ * GPU; one that was busy at its start or did not count does not. */
+static void ss_tfu_failed(void *ctx, const struct v3d_ss_stop *sp)
+{
+	ARG_UNUSED(ctx);
+	const int rc = sp->why == V3D_SS_WHY_FAULT ? -EFAULT : sp->why == V3D_SS_WHY_LATE ? -ETIMEDOUT : sp->rc;
+
+	tfu_q.failed++;
+	if (rc != -EFAULT && rc != -ETIMEDOUT)
+		return;
+	diag_failed++;
+	if (rc == -EFAULT)
+		diag_mmu_faults++;
+	printk("osal(v3d): TFU job did not end (%d after %u us): hub int 0x%08x, TFU_CS 0x%08x -> 0x%08x, "
+	       "MMU vio addr 0x%08x id 0x%08x; iia 0x%08x ioa 0x%08x ios 0x%08x icfg 0x%08x\n",
+	       rc, k_cyc_to_us_floor32(sp->c_stop - ss.c_tfu), sys_read32(s.regs.hub + V3D_HUB_CTL_INT_STS),
+	       ss_hw.tfu_st.cs_before, sys_read32(s.regs.hub + V3D_TFU_CS), sys_read32(s.regs.hub + V3D_MMU0_VIO_ADDR),
+	       sys_read32(s.regs.hub + V3D_MMU0_VIO_ID), ss_hw.tfu.iia, ss_hw.tfu.ioa, ss_hw.tfu.ios, ss_hw.tfu.icfg);
+	recover(0);
+}
+
+static void ss_tfu_dropped(void *ctx, uint32_t fence, uint32_t n)
+{
+	ARG_UNUSED(ctx);
+	ARG_UNUSED(fence);
+	tfu_q.dropped += n;
+	printk("osal(v3d): %u queued TFU job(s) dropped after a failed job (%u so far; %u failed)\n", n, tfu_q.dropped,
+	       tfu_q.failed);
+}
+
+static bool ss_hung(void *ctx)
+{
+	ARG_UNUSED(ctx);
+	return hung;
+}
+
+/* the parked job when the GPU is taken as hung: refused as a submit then is */
+static void ss_refused(void *ctx, const struct v3d_ss_job *j)
+{
+	ARG_UNUSED(ctx);
+	hung_refused++;
+	complete(j->fence, -EIO);
+}
+
+static void ss_relax(void *ctx)
+{
+	ARG_UNUSED(ctx);
+	k_busy_wait(1);
+}
+
+static const struct v3d_ss_ops ss_ops = {
+	.lock = ss_lock_take,
+	.unlock = ss_lock_drop,
+	.now = ss_now,
+	.status = ss_status,
+	.ack = ss_ack,
+	.mask = ss_mask,
+	.quiet = ss_quiet,
+	.overflow = ss_overflow,
+	.clear = ss_clear,
+	.bin = ss_bin,
+	.binned = ss_binned,
+	.render = ss_render,
+	.clean = ss_clean,
+	.tfu_start = ss_tfu_start,
+	.tfu_end = ss_tfu_end,
+	.ended = ss_ended,
+	.job_failed = ss_job_failed,
+	.clean_full = ss_clean_full,
+	.tfu_failed = ss_tfu_failed,
+	.tfu_dropped = ss_tfu_dropped,
+	.hung = ss_hung,
+	.refused = ss_refused,
+	.relax = ss_relax,
+};
+
+static struct v3d_ss ss = { .ops = &ss_ops };
+
+static void ss_init(void)
+{
+	ss.hang = k_us_to_cyc_ceil32(JOB_HANG_US);
+}
+
+/* The V3D's interrupt: the core's FLDONE, OUTOMEM and FRDONE and the hub's
+ * TFUC, each unmasked only while its stage runs. The hub's MMU interrupts
+ * stay masked: a fault is read in the status, here and at the thread's look. */
+static void v3d_isr(const void *arg)
+{
+	ARG_UNUSED(arg);
+	isr_calls++;
+	const k_spinlock_key_t key = k_spin_lock(&ss_lock);
+
+	v3d_ss_irq(&ss);
+	k_spin_unlock(&ss_lock, key);
+}
+
+/* Every job submitted, finished: the interrupt runs them; the thread takes
+ * what ended and settles what failed. */
+static void finish_all(void)
+{
+	v3d_ss_wait_idle(&ss);
+}
+#endif /* CONFIG_YAKOGL_V3D_SELF_START */
 
 int osal_v3d_tfu(const struct v3d_tfu_job *j, struct v3d_tfu_status *st)
 {
@@ -1352,6 +1694,9 @@ static int tfu_now(const struct v3d_tfu_job *j, struct v3d_tfu_status *st)
 	pend_tfu_n++;
 	recent_prev_end = k_cycle_get_32();
 	pend_tfu_cyc += recent_prev_end - c_tfu;
+#ifdef CONFIG_YAKOGL_V3D_SELF_START
+	v3d_ss_gpu_end(&ss, recent_prev_end); /* the next job's idle counts from here */
+#endif
 	if (rc == -EFAULT || rc == -ETIMEDOUT) {
 		diag_failed++;
 		if (rc == -EFAULT)
@@ -1385,8 +1730,12 @@ static int64_t z_submit(const void *kick_desc, size_t len)
 	 * waiting already, the running one is finished first (which starts the
 	 * waiting one) and this one takes the slot. (A job's result is its own
 	 * fence's, reported by wait.) */
+#ifdef CONFIG_YAKOGL_V3D_SELF_START
+	v3d_ss_unpark(&ss);
+#else
 	if (s.pending)
 		(void)finish_inflight(false);
+#endif
 
 	const uint32_t c0 = k_cycle_get_32();
 	uint32_t fence = ++s.submitted;
@@ -1396,6 +1745,30 @@ static int64_t z_submit(const void *kick_desc, size_t len)
 		complete(fence, -EIO);
 		return (int64_t)fence;
 	}
+#ifdef CONFIG_YAKOGL_V3D_SELF_START
+	{
+		/* started on the idle GPU, else parked for the interrupt; the
+		 * tile state's CPU address goes with it, so the interrupt never
+		 * reads the windows table */
+		const struct v3d_ss_job j = {
+			.fence = fence,
+			.bcl_start = k->bcl_start,
+			.bcl_end = k->bcl_end,
+			.rcl_start = k->rcl_start,
+			.rcl_end = k->rcl_end,
+			.tile_alloc = k->tile_alloc,
+			.tile_alloc_size = k->tile_alloc_size,
+			.tile_state = k->tile_state,
+			.tile_state_size = k->tile_state_size,
+			.tile_state_cpu = ts,
+			.c0 = c0,
+		};
+
+		v3d_ss_submit(&ss, &j);
+	}
+	return (int64_t)fence;
+}
+#else
 	if (s.inflight) {
 		/* the binner and the tile memory belong to the job running: this
 		 * one waits for it (start_pending) */
@@ -1470,14 +1843,20 @@ static void start_pending(void)
 	start_job(&s.pend_kick, s.pend_fence, s.pend_c0);
 }
 
+#endif /* !CONFIG_YAKOGL_V3D_SELF_START */
+
 /* The highest completed fence, never blocking: a job in flight whose render
  * is already over (or past its hang bound) is finished here first. */
 static int64_t z_completed(void)
 {
 	if (!s.inited)
 		return 0;
+#ifdef CONFIG_YAKOGL_V3D_SELF_START
+	v3d_ss_look(&ss); /* what the interrupt ended; a stage faulted or past the bound */
+#else
 	if (s.inflight && inflight_ready())
 		(void)finish_inflight(false); /* over, faulted or past the bound: no wait */
+#endif
 	return (int64_t)s.completed;
 }
 
@@ -1502,6 +1881,18 @@ static int z_wait(int64_t fence, int64_t timeout_us)
 {
 	if (!s.inited || fence <= 0 || fence > s.submitted)
 		return -EINVAL;
+#ifdef CONFIG_YAKOGL_V3D_SELF_START
+	/* the interrupt ends the jobs: the wait only takes what ended, and
+	 * stops a stage that faulted or passed JOB_HANG_US. FRDONE is the
+	 * interrupt's; nothing here consumes it. */
+	v3d_ss_look(&ss);
+	while ((int32_t)((uint32_t)fence - s.completed) > 0) {
+		if (timeout_us == 0)
+			return 1;
+		k_busy_wait(1);
+		v3d_ss_look(&ss);
+	}
+#else
 	/* the job waiting behind the one in flight: that one is finished first,
 	 * which starts this one */
 	if (s.pending && (uint32_t)fence == s.pend_fence) {
@@ -1515,6 +1906,7 @@ static int z_wait(int64_t fence, int64_t timeout_us)
 		if (rc == 1)
 			return 1;
 	}
+#endif
 	if ((uint32_t)fence == s.completed)
 		return s.last_rc;
 	return (uint32_t)fence == s.prev_completed ? s.prev_rc : 0;
@@ -1597,6 +1989,25 @@ static int z_query(uint32_t what, void *out, size_t out_sz)
 
 		if (q->after < 0 || q->after > (int64_t)s.submitted)
 			return -EINVAL;
+#ifdef CONFIG_YAKOGL_V3D_SELF_START
+		/* behind the newest job the GPU has not ended (the parked one,
+		 * else the running one), for the interrupt to run; the GPU idle:
+		 * the job it follows is over, and it runs now */
+		if (!hung) {
+			const uint32_t w[8] = { j.icfg, j.iia, j.iis, j.ica, j.iua, j.ioa, j.ios, j.coef0 };
+			uint32_t behind = 0;
+			const int qrc = v3d_ss_tfu_queue(&ss, w, &behind);
+
+			if (qrc < 0)
+				return -EBUSY;
+			if (qrc == 0) {
+				q->fence = behind;
+				q->tfu.rc = 0;
+				q->tfu.us = 0;
+				return 0;
+			}
+		}
+#else
 		/* a render in flight (the one `after` names, or one submitted
 		 * after it): the job waits in tfu_q for finish_inflight; none: the
 		 * job it follows is over, and it runs now */
@@ -1611,6 +2022,7 @@ static int z_query(uint32_t what, void *out, size_t out_sz)
 			q->tfu.us = 0;
 			return 0;
 		}
+#endif
 		struct v3d_tfu_status st;
 
 		q->fence = 0;

@@ -73,3 +73,51 @@ count. If they agree the difference is the `~` entry; if not, one job's
 
 **Rule for the notes**: never add up `render` over entries with `~`; use
 `total`, or report the number of `~` entries beside the sum.
+
+## With `CONFIG_YAKOGL_V3D_SELF_START`
+
+Off by default (`zephyr/Kconfig`; the design is `v3d-pending-start.md` (g),
+the machine `src/osal/v3d_self_start.h`). With it on the V3D's interrupt ends
+a job (FRDONE, the clean, the queued TFU jobs, each ended by the hub's TFUC)
+and starts the parked one; the thread only takes the ended job's record
+(`ss_ended`, `src/osal/zephyr_v3d.c`) at its next call. Each job's stamps are
+its own (`struct v3d_ss_job`), taken in the interrupt. Everything above
+describes the option off. With it on:
+
+| field | with the option on | same meaning? |
+|---|---|---|
+| `total` | the submit call to the end of the GPU's last work for the job (after its TFU jobs), stamped by the interrupt | yes, and no longer an upper bound |
+| `render` | the render's start to the FRDONE interrupt | yes; it is the render itself for every job |
+| `~` | never printed: `render_late` is always 0 | the mark keeps its meaning, no job has it |
+| `bin` | unchanged (both stamps were the interrupt's already) | yes |
+| `prep` | the submit call to the bin's start. For a parked job this is the time parked plus the tile-state clear, as before, but the parked time now ends when the GPU ends the job in front, not when the CPU looks | yes |
+| `idle` | measured when the job starts: the end of the GPU's last work (the previous job's last TFU job included, or a TFU job the thread ran on the idle GPU) to this job's bin. For a parked job the interrupt starts it is the clear's time | yes, and now also right for a job behind one with a `tfu` field, where it is always 0 with the option off (`v3d-pending-start.md` (e)). Do not compare it across the two settings for such jobs |
+| `tfu K/Tus` | K and T of the TFU jobs the interrupt ran behind this job (start to the TFUC interrupt), plus those the thread ran on the idle GPU since the previous job completed | yes; T no longer holds the CPU's 1 us poll steps |
+
+`glmark2-counters` (`v3d_counters`, `v3d_wait_time`, `v3d_mip_counters`,
+`v3d_tfu_counters`: all counted in `src/v3d/backend.rs`, which the option does
+not change): `jobs`, `waits`, `wait.ns`, `wait.untimed`, the `copy.*`,
+`mip.refused.*`, `rt.*`, `tiled.*`, `tfu.*`, `tex.*` and `smp.*` words keep
+their meaning. Two cannot keep it exactly:
+
+- `mip.queued` counts the TFU jobs the OSAL answered with a fence, which is
+  "queued behind a job that is not over". With the option off a job is over
+  when the CPU has looked at it; with it on, when the GPU has ended it. A
+  `glGenerateMipmap` that comes after the GPU ended the render, and before
+  any look, is queued with the option off and run at once (by the thread, on
+  the idle GPU) with it on. So `mip.queued` can be lower with the option on,
+  by exactly those calls, with no change in what is drawn; the chain is made
+  either way (`rt.chains` does not move). Terrain calls `glGenerateMipmap`
+  right after the flush of a render of milliseconds, so there the two should
+  agree; a difference is not by itself a defect.
+- `mip.full` counts a full queue (4 entries). The interrupt takes entries out
+  as it starts them, so the queue is never fuller than with the option off,
+  and `mip.full` can only be lower.
+
+The close record (`osal_v3d_diag_print`) gets one more line with the option
+on: the jobs the interrupt ended, the parked jobs it started, the queued TFU
+jobs it ran, and how often it stopped for the thread (a fault, a dry overflow
+pool, a clean past 2 x 25 us, a TFU job that did not start or count). The line
+is absent with the option off. `BASELINE after a completed` is taken after
+the first job that ends with no job behind it, since the registers of a GPU
+that already runs the next job are not a baseline.

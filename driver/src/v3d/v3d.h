@@ -159,6 +159,12 @@ void v3d_caches_invalidate(const struct v3d_regs *r);
  * simulator glue: v3d_flush_caches). */
 int v3d_caches_clean(const struct v3d_regs *r);
 
+/* The same clean with each of its two steps waited for at most `step_us`
+ * (v3d_caches_clean: 100 ms): for a caller that cannot wait that long, an
+ * interrupt handler. -ETIMEDOUT past the bound; the clean may be run again
+ * from its start. */
+int v3d_caches_clean_within(const struct v3d_regs *r, uint32_t step_us);
+
 /* Mask every core and hub interrupt and clear what is pending; M3 polls. */
 void v3d_irq_quiesce(const struct v3d_regs *r);
 
@@ -245,5 +251,17 @@ struct v3d_tfu_status {
  */
 int v3d_tfu_run(const struct v3d_regs *r, const struct v3d_tfu_job *j, uint32_t timeout_us,
 		struct v3d_tfu_status *st);
+
+/*
+ * v3d_tfu_run's two halves, for a caller that takes the job's end as the
+ * hub's TFUC interrupt instead of polling for it (v3d_tfu_run calls both,
+ * with the writes it always made). v3d_tfu_start: the busy check, the stale
+ * TFUC/TFUF cleared, the registers, the job started; 0, -EBUSY or -ENOTSUP
+ * (nothing written), `st` zeroed and cs_before filled. v3d_tfu_end, once the
+ * job is over with `rc` (0: TFUC seen): cs_after read, TFUC/TFUF cleared;
+ * `rc` when it is not 0, -EIO when CVTCT did not move by one, else 0.
+ */
+int v3d_tfu_start(const struct v3d_regs *r, const struct v3d_tfu_job *j, struct v3d_tfu_status *st);
+int v3d_tfu_end(const struct v3d_regs *r, int rc, struct v3d_tfu_status *st);
 
 #endif
