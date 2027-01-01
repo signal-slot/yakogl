@@ -766,7 +766,7 @@ pub unsafe extern "C" fn gc_return_mipmap_chain(_b: *const GlesTextureBind, _lev
         return;
     }
     let fence = g.mip_fence;
-    if backend::completed_fence() >= fence {
+    if backend::fence_completed(fence) {
         return;
     }
     g.waits += 1;
