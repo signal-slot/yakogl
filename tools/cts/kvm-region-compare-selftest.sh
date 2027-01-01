@@ -5,7 +5,11 @@
 # gate-row: run: selftest_row tools/cts/kvm-region-compare-selftest.sh
 # Selftest of kvm-region-compare.py: pictures are built at run time (stdlib only): an exact match, a
 # match shifted by 2 pixels, JPEG-like noise inside the tolerance, a wrong picture, a bad size, and the
-# cases.tsv row accepted by slices.py's reader. Host only; scratch under ${TMPDIR:-$PWD}, never /tmp.
+# cases.tsv row accepted by slices.py's reader. With Pillow, also JPEG captures of the
+# driver/samples/imx8mn_pattern picture in a 1920x1080 frame (4:2:0, 4:2:2, 4:4:4): right ones pass;
+# one shifted by a pixel, one with red and blue swapped and one with a wrong patch fail; the same
+# verdicts for PNG captures. Without Pillow the JPEG cases are skipped, and say so.
+# Host only; scratch under ${TMPDIR:-$PWD}, never /tmp.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 tool="$here/kvm-region-compare.py"
@@ -74,5 +78,45 @@ cases, probs = m.read_cases(sys.argv[2], want_value=True)
 print("\n".join(probs)); sys.exit(1 if probs or not cases else 0)
 PY
 then echo "ok   tsv-row accepted by slices.py"; else echo "FAIL tsv-row: $out"; fail=1; fi
+# JPEG captures of the imx8mn_pattern picture; Pillow encodes them, as it decodes them in the tool.
+pattern="$here/../../driver/samples/imx8mn_pattern/reference.ppm"
+if python3 -I -c 'import PIL' 2>/dev/null; then
+  python3 -I - "$pattern" "$work" <<'PY' || exit 1
+import sys
+from PIL import Image, ImageOps
+work = sys.argv[2]
+ref = Image.open(sys.argv[1]).convert("RGB")
+r, g, b = ref.split()
+patch = ref.copy()
+patch.paste(ImageOps.invert(ref.crop((300, 500, 440, 640))), (300, 500))
+# name -> picture, its origin in the frame. "odd" puts the picture's edges inside the 2x2 chroma blocks.
+for name, pic, at in (("right", ref, (560, 140)), ("odd", ref, (561, 141)), ("shift1", ref, (561, 140)),
+                      ("swap", Image.merge("RGB", (b, g, r)), (560, 140)), ("patch", patch, (560, 140))):
+    frame = Image.new("RGB", (1920, 1080), (40, 40, 40))
+    frame.paste(pic, at)
+    frame.save("%s/%s.png" % (work, name))
+    for tag, sub in (("420", 2), ("422", 1), ("444", 0)):
+        frame.save("%s/%s-%s.jpg" % (work, name, tag), quality=80, subsampling=sub)
+PY
+  # name, want exit, the line's sub=, args...
+  jcheck() {
+    local name=$1 want=$2 sub=$3; shift 3
+    check "$name" "$want" "$@"
+    case "$out" in *" sub=$sub qmean="*) ;; *) echo "FAIL $name: no sub=$sub in the line"; fail=1 ;; esac
+  }
+  for t in 420:4:2:0 422:4:2:2 444:4:4:4 png:none; do
+    tag=${t%%:*} sub=${t#*:}
+    if [ "$tag" = png ]; then end=.png; else end=-$tag.jpg; fi
+    jcheck "$tag-right" 0 "$sub" "$work/right$end" "$pattern"
+    jcheck "$tag-odd-origin" 0 "$sub" "$work/odd$end" "$pattern"
+    case "$out" in *"dx=1 dy=1 "*) ;; *) echo "FAIL $tag-odd-origin: origin not found at +1,+1"; fail=1 ;; esac
+    # --search 0: the origin search would otherwise find the shifted picture
+    jcheck "$tag-shift1" 1 "$sub" "$work/shift1$end" "$pattern" --search 0
+    jcheck "$tag-swap" 1 "$sub" "$work/swap$end" "$pattern"
+    jcheck "$tag-patch" 1 "$sub" "$work/patch$end" "$pattern"
+  done
+else
+  echo "skip JPEG cases: Pillow is not importable on this host"
+fi
 [ "$fail" = 0 ] && echo "kvm-region-compare selftest: all ok"
 exit "$fail"
