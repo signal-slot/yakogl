@@ -746,6 +746,10 @@ YakoGL over panfrost's render node, `mesa_app` with the system's libEGL and
 libGLESv2, from the same description: `results.tsv` carries a hash of every
 byte given to GL (`inputs`), equal in both.
 
+`slots` (`src/pictures/slots.rs`) is one more: a highp varying of 2.9995 in
+one slot with a mediump one. It is green where the varying is read at 32 bits
+and red where it is read at 16.
+
 Each picture is drawn in a child process, so a refused shader, a crash or a
 hang costs that picture only; its line in `results.tsv` says which it was
 and why (`src/pictures/run.rs` has the columns and the statuses), and
