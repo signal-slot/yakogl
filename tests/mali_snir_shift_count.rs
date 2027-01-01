@@ -14,11 +14,11 @@
 //!
 //! ```text
 //! cargo test --no-default-features \
-//!     --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir \
+//!     --features host-test,gpu-mali,shaderc-online,no-shader-table \
 //!     --test mali_snir_shift_count
 //! ```
 //!
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 // The shaders are GLSL ES 3.00, which a report-es2 build refuses (pp.rs
 // out_of_scope).
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", mali_snir, not(feature = "report-es2")))]
