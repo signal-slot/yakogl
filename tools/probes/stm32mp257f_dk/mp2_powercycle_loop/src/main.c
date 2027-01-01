@@ -3,8 +3,9 @@
 /*
  * mp2_powercycle_loop: is the STM32MP257F-DK's lane-z level decided at each
  * GPU power-on or once per SoC boot (issues #7 and #1281; README.md beside
- * this directory)? mp2_bootstate_sweep power-cycles the GPU twice per boot.
- * This probe does it CONFIG_MP2_POWERCYCLE_LOOP_CYCLES times in one boot.
+ * this directory)? mp2_bootstate_sweep power-cycles the GPU only in its level
+ * steps. This probe does it CONFIG_MP2_POWERCYCLE_LOOP_CYCLES times in one
+ * boot.
  *
  * After the boot's own state (a "boot" line, no cycle) and after each cycle
  * (the driver's re-init entry gc_reinit: GPU idle, core reset, SCMI power
