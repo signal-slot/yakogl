@@ -11,7 +11,10 @@
 //! ```
 //!
 //! The OSAL is tests/v3d71_table_rig/mod.rs's mock, which runs no job: the
-//! test writes into the texture's storage the texels a render would store.
+//! test writes the texels a render would store where the job stores them,
+//! the texture's storage or, once the target is rendered into its tiled
+//! image (src/v3d/table71tex.rs, "A rendered colour target's home image"),
+//! level 0 of that image.
 //! A tiled copy is counted as it is made: the table's list holds a copy until
 //! the next point where nothing runs, so it is read before `glFinish`.
 //!
@@ -169,14 +172,17 @@ impl Scene {
         Scene { tex, fbo, paint, sample, base: new[0].0 }
     }
 
-    /// Render into the texture, the storage then holding `rendered(n)`, and
-    /// make its chain.
+    /// Render into the texture, the storage or the target's tiled image then
+    /// holding `rendered(n)`, and make its chain.
     unsafe fn render_and_generate(&self, n: u8) {
         glBindFramebuffer(GL_FRAMEBUFFER, self.fbo);
         glViewport(0, 0, T as GLsizei, T as GLsizei);
         glUseProgram(self.paint);
         glDrawArrays(GL_TRIANGLES, 0, 6);
-        gpu_write(self.base, &rendered(n));
+        match self.copies().iter().find(|c| c.home && !c.dead) {
+            Some(image) => store_level0(image.gpu, &rendered(n)),
+            None => gpu_write(self.base, &rendered(n)),
+        }
         glBindTexture(GL_TEXTURE_2D, self.tex);
         glGenerateMipmap(GL_TEXTURE_2D);
     }
@@ -194,6 +200,29 @@ impl Scene {
     fn copies(&self) -> Vec<CopyInfo> {
         table71::texture_copies().into_iter().filter(|c| c.base_gpu == u64::from(self.base)).collect()
     }
+}
+
+/// `texels` tiled into level 0 of the copy at `gpu`.
+fn store_level0(gpu: u32, texels: &[u8]) {
+    let layout = texture71::layout(T as u32, T as u32, 7, 4, 1).unwrap();
+    let s0 = layout.slices[0];
+    let mut image = gpu_read(gpu + s0.offset, s0.size as usize);
+    let mut texels = texels.to_vec();
+    let b: [i32; 5] = [0, T as i32, 0, T as i32, 1 << 16];
+    // SAFETY: the level's bytes and a raster buffer of T rows of T texels.
+    unsafe {
+        v3d71_table_rig::v3d_store_tiled_image(
+            image.as_mut_ptr() as *mut c_void,
+            s0.stride,
+            texels.as_mut_ptr() as *mut c_void,
+            (T * 4) as u32,
+            s0.tiling as i32,
+            4,
+            s0.padded_height,
+            b.as_ptr() as *const c_void,
+        )
+    };
+    gpu_write(gpu + s0.offset, &image);
 }
 
 /// Level 0 of the copy at `gpu`, untiled.

@@ -58,7 +58,10 @@
 //!   address and pitch (glue71's frame: `V3D_MEMORY_FORMAT_RASTER`, stride
 //!   `draw_pitch * 4`), RGBA8 as R, G, B, A (`rt_rgba8888_is_bgra` false):
 //!   what `glReadPixels` reads once the kick completed (`kick_pending`,
-//!   `wait_kick`, `finish`).
+//!   `wait_kick`, `finish`). A texture that is rendered into and sampled is
+//!   stored into its tiled copy instead (`rec::tex::home_targets`,
+//!   table71tex's "A rendered colour target's home image"), and the GL
+//!   core's CPU readers get level 0 written back ([`storage_current`]).
 //!
 //! * **clear quad**: a `glClear` the tile buffer cannot do (scissored, or
 //!   under a partial colour or stencil mask: clearplan71's `Draw`) is
@@ -336,7 +339,7 @@ mod rec {
     use crate::v3d::zskeep71::Known71;
     use crate::v3d::{attr71, ffi71, fill71, glue71, record71, state, uniform71};
 
-    pub use tex::{generate_mipmap, return_mipmap_chain, texture_released};
+    pub use tex::{generate_mipmap, return_mipmap_chain, storage_current, texture_released, tiled_targets};
     #[cfg(feature = "host-test")]
     pub use tex::{sampled_by, texture_copies, tfu_counts};
 
@@ -3219,6 +3222,12 @@ mod rec {
             }
         }
         clock.lap(Step::BackDs);
+        /* a texture the jobs render into tiled (table71tex's home image):
+         * one the draw samples with more levels than it has goes back into
+         * its storage, and each colour attachment is given its image, at
+         * every draw, so that a switch is another frame below */
+        tex::settle_sampled(g, s, d)?;
+        tex::home_targets(g, s, d, &mut frame)?;
         /* BackFrame: the frame before submitted and this one opened; the
          * waits for the job in flight (`tile_memory`, `flush_queue`,
          * `start_queue`) are here, where the other back ends count a wait for
@@ -3274,6 +3283,7 @@ mod rec {
             mark.restore(g);
             return Err(e);
         }
+        tex::touch_own_targets(g, d);
         let mark = if at == 0 { Marks::empty() } else { mark };
 
         /* the dry run: the refusal is this call's, the queue is untouched.
@@ -3879,6 +3889,145 @@ mod rec {
         #[cfg(not(feature = "host-test"))]
         pub(super) fn note_job(_g: &mut State, _tc: &TexCtx<'_>, _n: usize) {}
 
+        /// The bindings of both stages.
+        fn bindings(d: &GlesDraw) -> impl Iterator<Item = &GlesTextureBind> {
+            let fs = &d.textures[..(d.num_textures as usize).min(d.textures.len())];
+            let vs = &d.vs_textures[..(d.num_vs_textures as usize).min(d.vs_textures.len())];
+            fs.iter().chain(vs)
+        }
+
+        /// A draw that samples a home image with more levels than it has:
+        /// the queue is submitted and waited for, and the image goes back
+        /// into its storage, which the draw's copy is then made from.
+        pub(super) fn settle_sampled(g: &mut State, s: &mut Store, d: &GlesDraw) -> Result<(), Fail> {
+            if !bindings(d).any(|b| g.tex.textures.home_short(b)) {
+                return Ok(());
+            }
+            drain_for_draw(g, s)?;
+            for b in bindings(d) {
+                if g.tex.textures.home_short(b) {
+                    g.tex.textures.home_relayout(b);
+                }
+            }
+            Ok(())
+        }
+
+        /// Give each colour attachment of `d` that has a home image that
+        /// image in `frame` (its level 0: address, memory format, height in
+        /// UIF blocks), promoting a copy that still holds what the storage
+        /// holds (table71tex's module docs). A home image the render
+        /// overlaps without being its target's is written back first, and
+        /// so is the oldest one when there are `HOME_IMAGES`: both after the
+        /// queue is submitted and the job in flight has run.
+        pub(super) fn home_targets(
+            g: &mut State,
+            s: &mut Store,
+            d: &GlesDraw,
+            frame: &mut glue71::Frame71,
+        ) -> Result<(), Fail> {
+            use crate::backend::{GLES_MAX_TARGETS, GLES_SURF_RGBA8888};
+            use table71tex::{Home, RenderTarget};
+            if d.target_gpu == 0 {
+                return Ok(());
+            }
+            let Some((shift, n)) = glue71::draw_buffers(d) else { return Ok(()) };
+            /* glue71::frame's attachments: written target k is RT shift + k */
+            let mut targets = [None; GLES_MAX_TARGETS];
+            let mut keep = [0u64; GLES_MAX_TARGETS];
+            for k in 0..n {
+                let (gpu, w, h, surf) = if k == 0 {
+                    (d.target_gpu, d.target_w, d.target_h, d.target_format)
+                } else {
+                    let t = &d.targets[k];
+                    (t.gpu, t.w, t.h, t.format)
+                };
+                let c = &frame.colors[shift + k];
+                if gpu == 0 || c.address == 0 {
+                    continue;
+                }
+                let stride = c.height_in_ub_or_stride;
+                targets[k] = Some(RenderTarget {
+                    gpu,
+                    bytes: u64::from(stride) * u64::from(h),
+                    width: w,
+                    height: h,
+                    stride,
+                    whole: (frame.width, frame.height) == (w, h)
+                        && surf == GLES_SURF_RGBA8888
+                        && c.gl_format == fill71::GL_RGBA8
+                        && d.samples <= 1,
+                });
+                keep[k] = gpu;
+            }
+            if targets.iter().flatten().any(|t| g.tex.textures.render_stale(t)) {
+                drain_for_draw(g, s)?;
+                for t in targets.iter().flatten() {
+                    g.tex.textures.render_back(t);
+                }
+            }
+            for (k, t) in targets.iter().enumerate() {
+                let Some(t) = t else { continue };
+                /* a draw that samples its own target (undefined in GL) is
+                 * not the one that makes the copy the target's image */
+                let promote = !bindings(d).any(|b| b.base_gpu == t.gpu);
+                let mut home = g.tex.textures.render_home(t, promote);
+                if home == Home::Full {
+                    drain_for_draw(g, s)?;
+                    let room = g.tex.textures.evict_home(&keep);
+                    home = g.tex.textures.render_home(t, promote && room);
+                }
+                if let Home::Image(i) = home {
+                    let c = &mut frame.colors[shift + k];
+                    (c.address, c.memory_format, c.height_in_ub_or_stride) =
+                        (i.address, i.memory_format, i.height_in_ub);
+                }
+            }
+            Ok(())
+        }
+
+        /// A draw that samples a texture it renders into as raster rows
+        /// (undefined in GL): the copy its staging made is behind the
+        /// storage once the draw has run, so it is never a later render's
+        /// image (`home_targets` marks the copies there were before it).
+        pub(super) fn touch_own_targets(g: &mut State, d: &GlesDraw) {
+            let n = (d.num_targets.max(1) as usize).min(d.targets.len());
+            for b in bindings(d) {
+                if b.base_gpu != 0
+                    && (b.base_gpu == d.target_gpu || d.targets[1..n].iter().any(|t| t.gpu == b.base_gpu))
+                {
+                    let _ = g.tex.textures.cpu_touch(b);
+                }
+            }
+        }
+
+        /// The GL core is about to read or write the texels of the 2D
+        /// texture `b` on the CPU (`gl::hooks::storage_current`: the readers
+        /// of docs/notes/v3d-lazy-raster.md): when the jobs render into its
+        /// tiled image, the open frame is submitted if it stores into that
+        /// image, the job in flight is waited for, and level 0 goes back into
+        /// the storage, which is rendered raster from then on.
+        pub fn storage_current(b: &GlesTextureBind) {
+            let g = g();
+            if !g.inited || !g.tex.textures.cpu_touch(b) {
+                return;
+            }
+            let mut rc = 0;
+            let stores = g.open.as_ref().is_some_and(|o| {
+                let addresses = o.frame.colors[..o.frame.n].iter().map(|c| c.address);
+                let mut at = [0u32; ffi71::V3D_JOB71_MAX_RTS];
+                at.iter_mut().zip(addresses).for_each(|(a, c)| *a = c);
+                o.queued != 0 && g.tex.textures.home_among(b, &at)
+            });
+            if stores {
+                rc = flush_queue(g, store());
+            }
+            let waited = wait_in_flight(g);
+            if rc < 0 || waited < 0 {
+                glog!("yakogl/v3d71: the job rendering into a texture the CPU reads failed");
+            }
+            g.tex.textures.cpu_back(b);
+        }
+
         /// glGenerateMipmap (`YakoglBackend::generate_mipmap`): the chain by the
         /// TFU in a copy (1), or 0. The jobs that render into the texture are
         /// submitted and waited for first.
@@ -3930,6 +4079,11 @@ mod rec {
         #[cfg(feature = "host-test")]
         pub fn sampled_by(kick: u32) -> Option<Vec<u32>> {
             g().tex.sampled.iter().find(|s| s.0 == kick).map(|s| s.1.clone())
+        }
+
+        pub fn tiled_targets() -> (u32, u32) {
+            let g = g();
+            (g.tex.textures.homes_made, g.tex.textures.home_backs)
         }
     }
 }
@@ -4023,6 +4177,14 @@ pub extern "C" fn v3d71_texture_released(base_gpu: u64, bytes: u64) {
     rec::texture_released(base_gpu, bytes);
 }
 
+/// The GL core is about to read or write the texels of the 2D texture `b`
+/// on the CPU: level 0 the jobs stored in the texture's tiled image alone
+/// goes into its storage first (`rec::tex::storage_current`). Nothing
+/// before init.
+pub fn storage_current(b: &GlesTextureBind) {
+    rec::storage_current(b);
+}
+
 /// The GL core says the depth/stencil contents of object `id` are gone: the
 /// kept buffer of it is freed and its slot can be used again.
 pub extern "C" fn v3d71_attachment_gone(id: u32) {
@@ -4083,6 +4245,13 @@ pub fn texture_copies() -> Vec<crate::v3d::table71tex::CopyInfo> {
 #[cfg(feature = "host-test")]
 pub fn tfu_counts() -> (u32, u32) {
     rec::tfu_counts()
+}
+
+/// The colour targets rendered into their tiled image and the write-backs
+/// of one into its storage, since init (as [`depth_samples`] counts the
+/// depth textures).
+pub fn tiled_targets() -> (u32, u32) {
+    rec::tiled_targets()
 }
 
 /// The GPU addresses of the copies and depth images kick `kick` samples (a host test's
