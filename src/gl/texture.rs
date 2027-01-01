@@ -647,8 +647,8 @@ pub(super) fn srgb_decode_of(group: u8, t: &GlTexture, ti: usize) -> GLenum {
 /// The srgb_decode a draw uses for texture `t` (slot `ti` of `c`'s share
 /// group) on texture unit `unit` of context `c`: the bound sampler object's
 /// when one is bound (EXT_texture_sRGB_decode: the sampler's value overrides
-/// the texture's), else the texture's. The sampler and its binding are the
-/// context's, the texture's value its share group's. GL_DECODE_EXT or
+/// the texture's), else the texture's. The sampler's binding is the
+/// context's, the sampler and the texture's value its share group's. GL_DECODE_EXT or
 /// GL_SKIP_DECODE_EXT; GL_DECODE_EXT on a build that does not expose the
 /// extension.
 #[doc(hidden)]
@@ -656,7 +656,7 @@ pub fn srgb_decode_for_unit(c: &GlContext, unit: usize, t: &GlTexture, ti: usize
     if !srgb_decode_exposed() {
         return GL_DECODE_EXT;
     }
-    super::es3::sampler_srgb_decode(c.index, unit).unwrap_or_else(|| srgb_decode_of(c.group, t, ti))
+    super::es3::sampler_srgb_decode(c, unit).unwrap_or_else(|| srgb_decode_of(c.group, t, ti))
 }
 
 /// The srgb_decode a draw uses for the GL_TEXTURE_2D bound on texture unit

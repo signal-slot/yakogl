@@ -1330,10 +1330,10 @@ fn resolve_sampler(
         return Ok(none); /* no storage: no image was ever specified */
     }
     settle_for_read(c, ti)?;
-    let sampler_state = super::es3::sampler_state(c.index, unit);
+    let sampler_state = super::es3::sampler_state(c, unit);
     let t = &c.objs_ref().textures[ti];
     let mut b = bound_of(t, sampler, dim, sampler_state).map_err(|why| refuse!("sampler {}: {why}", decl.name))?;
-    if let Some(compare) = super::es3::sampler_compare(c.index, unit) {
+    if let Some(compare) = super::es3::sampler_compare(c, unit) {
         b.compare = compare;
     }
     /* a texture the back end owns is not linear in its storage: its levels

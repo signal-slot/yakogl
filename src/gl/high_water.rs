@@ -10,13 +10,14 @@
 //! slot ([`took`]) and gives one back ([`gave`]), and zeroed where the table
 //! itself is zeroed ([`emptied`]). The high-water is the largest count seen.
 //! A table exists once per owner: per share group for buffers, textures,
-//! shaders, programs and renderbuffers, per context for the others. The
+//! shaders, programs, renderbuffers and samplers, per context for the others. The
 //! high-water of a table is the largest count of ONE owner, because that is
 //! what the array has to hold; two groups with 10 textures each read 10.
 //!
 //! A slot in use is a name the application holds, or an object that lost its
 //! name and lives on because another object still uses it (a deleted texture
-//! a framebuffer holds, a deleted shader a program holds).
+//! a framebuffer holds, a deleted shader a program holds, a deleted sampler
+//! another context has bound).
 //!
 //! The counts are Rust-only statics beside the tables, so the `#[repr(C)]`
 //! structs that the C suite reads do not change.
@@ -55,7 +56,7 @@ pub enum Table {
     VertexArrays,
     /// Per context (ES 3.0).
     Queries,
-    /// Per context (ES 3.0).
+    /// Per share group (ES 3.0).
     Samplers,
     /// Per context (ES 3.0): transform feedback objects.
     Feedbacks,
@@ -163,8 +164,8 @@ pub(crate) fn reset_for_tests() {
 ///
 /// - `peak`: the most slots of the table in use at once since the library
 ///   started. A table exists once per share group (buffers, textures,
-///   shaders, programs, renderbuffers) or once per context (framebuffers,
-///   vertex arrays, queries, samplers, transform feedbacks); the number is
+///   shaders, programs, renderbuffers, samplers) or once per context
+///   (framebuffers, vertex arrays, queries, transform feedbacks); the number is
 ///   the largest count of ONE group or context, not a sum over them.
 ///   Contexts, share groups and syncs have one table each. A slot in use is
 ///   a name the application holds, or a deleted object another object still
@@ -229,6 +230,7 @@ pub(crate) fn assert_counts_mirror_the_tables() {
                 (Table::Shaders, used(o.shaders[1..].iter().filter(|s| s.used).count())),
                 (Table::Programs, used(o.programs[1..].iter().filter(|p| p.used).count())),
                 (Table::Renderbuffers, used(o.renderbuffers[1..].iter().filter(|r| r.used).count())),
+                (Table::Samplers, used(super::es3::samplers_in_use(i))),
             ];
             for (t, n) in want {
                 assert_eq!(c.live[t as usize][i as usize], n, "high-water count of {t:?}, share group {i}");
@@ -246,10 +248,6 @@ pub(crate) fn assert_counts_mirror_the_tables() {
                 assert_eq!(c.live[t as usize][i as usize], n, "high-water count of {t:?}, context {i}");
             }
         }
-        /* the sampler pool of a context slot is not emptied when a context
-         * takes the slot, so its count holds for every slot */
-        let samplers = used(super::es3::samplers_in_use(i));
-        assert_eq!(c.live[Table::Samplers as usize][i as usize], samplers, "high-water count of samplers, slot {i}");
     }
     assert_eq!(c.live[Table::Contexts as usize][0], contexts, "high-water count of contexts");
     assert_eq!(c.live[Table::Groups as usize][0], groups, "high-water count of share groups");
