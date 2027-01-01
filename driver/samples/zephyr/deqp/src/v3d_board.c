@@ -7,6 +7,10 @@
  *  - The HDMI console: the firmware framebuffer (1280x720) through the
  *    mailbox, printk drawn into it (driver/zephyr/lib/board/rpi4/fbcon.c). Set up
  *    before main(), so the run's lines show from the first case.
+ *  - The ARM clock: asked for at its maximum at boot (rpi_arm_clock.h; the
+ *    firmware's turbo ends 60 s after boot and a Zephyr image has no cpufreq
+ *    driver), and its measured rate printed at boot and with the run's last
+ *    record, so that a record shows whether the clock held.
  *  - The EGL default display. dEQP's platform asks for EGL_DEFAULT_DISPLAY;
  *    YakoGL hands the native display to the OSAL's init as is, and the V3D
  *    OSAL needs the board's V3D clock switch there (struct
@@ -69,6 +73,7 @@
 
 #include "osal_internal.h" /* struct osal_zephyr_v3d_init */
 #include "rpi_mbox.h"
+#include "rpi_arm_clock.h"
 #include "fbcon.h"
 #include "rpi_wdog.h"
 #include "sample_glue.h"
@@ -108,10 +113,18 @@
 
 /* ---- the V3D's EGL default display --------------------------------------- */
 
+/* The mailbox takes one request at a time (rpi_mbox.c). clk_set runs in the
+ * thread that uses the V3D; the end's clock line may come from the work
+ * queue, which can preempt it in the middle of its request. */
+static atomic_t mbox_busy;
+
 static int clk_set(void *ctx, bool on)
 {
 	ARG_UNUSED(ctx);
+	atomic_set(&mbox_busy, 1);
 	int ret = rpi_clock_state(RPI_FW_CLK_V3D, on);
+
+	atomic_set(&mbox_busy, 0);
 
 	if (ret)
 		printk("v3d_deqp: fw clock 5 %s: %d (not fatal)\n", on ? "on" : "off", ret);
@@ -1126,6 +1139,23 @@ static void print_record(const char *ending)
 	       t.n_cases - n_of('P') - n_of('F') - n_of('R') - n_of('N'));
 }
 
+/* Set by the Pi 4's bring-up once it asked for the ARM clock; the Pi 5's
+ * image (v3d71_board.c) includes this file, never runs that bring-up, and so
+ * asks the firmware nothing at the end either. */
+static bool arm_clock_asked;
+
+/* The ARM clock's measured rate, before the run's last record: that record is
+ * the line the capture ends on. */
+static void print_end_clock(void)
+{
+	if (!arm_clock_asked)
+		return;
+	if (atomic_get(&mbox_busy))
+		printk("board: ARM clock not measured at the end of the run (%d)\n", -EBUSY);
+	else
+		rpi_arm_clock_print("at the end of the run");
+}
+
 /* Clear the screen, print the record, freeze. Once, whoever comes first.
  * Returns whether this call printed it. */
 static bool take_record(const char *ending)
@@ -1166,6 +1196,7 @@ static void take_closing(const char *why)
 {
 	if (!atomic_get(&incomplete_taken) || !atomic_cas(&closing_taken, 0, 1))
 		return;
+	print_end_clock();
 	printk("v3d_deqp: build %s INCOMPLETE END (%s): %u cases, P %u F %u R %u N %u other %u\n",
 	       V3D_BUILD, why, t.n_cases, n_of('P'), n_of('F'), n_of('R'), n_of('N'),
 	       t.n_cases - n_of('P') - n_of('F') - n_of('R') - n_of('N'));
@@ -1235,6 +1266,9 @@ static void finish_record(int rc)
 	 * warnings: "all passed" only when every case was a Pass */
 	bool all_passed = t.n_cases && n_of('P') == t.n_cases;
 
+	/* after an INCOMPLETE record, take_closing() prints it */
+	if (!atomic_get(&record_taken))
+		print_end_clock();
 	take_record(rc == 0 && all_passed ? "DONE, all passed" :
 		    rc == 0          ? "DONE, none failed" :
 		    rc == -2         ? "DONE, dEQP threw" :
@@ -1304,6 +1338,9 @@ static int v3d_deqp_board_init(void)
 		ret = rpi_clock_set_rate(RPI_FW_CLK_V3D, max_hz);
 		printk("V3D clock %u -> %u Hz (%d)\n", hz, max_hz, ret);
 	}
+	/* and the ARM: prints what was asked for and what is measured */
+	rpi_arm_clock_request_max();
+	arm_clock_asked = true;
 	k_work_schedule(&deadline_work,
 			K_TIMEOUT_ABS_MS((int64_t)(CONFIG_V3D_DEQP_LIFETIME_S -
 						   CONFIG_V3D_DEQP_PHOTO_S) * 1000));
