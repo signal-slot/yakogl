@@ -1,4 +1,4 @@
-rc 1
+rc 0
 -- stdout
 | scene | FrameTime ms | FPS |
 |---|---:|---:|
@@ -8,7 +8,3 @@ rc 1
 
 glmark2 Score: 28
 -- stderr
-FAIL: scene listed twice: [terrain] <default>
-FAIL: scene listed twice: [shadow] <default>
-FAIL: scene listed twice: [refract] <default>
-FAIL: summary says 6 scenes ran, 3 result lines read

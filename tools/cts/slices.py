@@ -31,9 +31,13 @@ cases     Writes DIR/cases.tsv from the slice's own run files, the one reader
           message is the `  <Status> (<message>)` line after the case's
           `Test case` line), gl_test consoles (`gl_test: case N <name>: PASS`,
           `v3d_gl_test: case N PASS`), the Mali glmark2 runner's
-          run/scenes.tsv, a Zephyr glmark2 console (glmark2-ms.py's
-          parser; a scene during which the GPU hung, was reset or lost
-          work is a Fail, and a hang outside every scene is a problem), and the i.MX8MP tree's count table (results.tsv:
+          run/scenes.tsv, Zephyr glmark2 consoles (glmark2-ms.py's
+          parser; the frame times and the score are one console's, the
+          first *console.txt or *.log that holds a score, else the first
+          console-*.txt that does, and the title names it; every glmark2
+          console of the slice is read for hangs: a scene during which the
+          GPU hung, was reset or lost work in any of them is a Fail, and a
+          hang outside every scene is a problem), and the i.MX8MP tree's count table (results.tsv:
           index, filter, counts, failing names; imx8mp-gles3-merge.py's
           reader). A dEQP console's result line whose name does not belong
           to the case its last Test case line opened was garbled by the
@@ -596,21 +600,55 @@ def from_mali_scenes(path):
     return out
 
 
-def from_glmark2_console(path):
-    """a Zephyr glmark2 console (glmark2-ms.py's parser); value = ms a frame.
-    A scene during which the GPU hung is a Fail without a value: its frame
-    time holds the wait for the hung job."""
+# a console that has glmark2's output (a boot that hung may have no score)
+GLMARK2_CONSOLE = re.compile(r"glmark2 Score|glmark2-mem: entry \d|\[[\w-]+\] .*: FPS: ")
+GLMARK2_NUMBERED = re.compile(r"^console-[\w.-]*\.txt$")  # console-2.txt, console-boot1.txt
+
+
+def glmark2_consoles(files):
+    """-> ([(path, text)] of the slice's glmark2 consoles, the one the frame
+    times and the score are read from first), or [] when none holds a score.
+    That one is the first *console.txt or *.log with a score, in name order,
+    else the first console-*.txt with one, console-2 before console-10."""
+    def natural(p):
+        return [int(w) if w.isdigit() else w for w in re.split(r"(\d+)", p)]
+    named = [p for p in files if p.endswith(("console.txt", ".log"))]
+    numbered = sorted((p for p in files if p not in named and GLMARK2_NUMBERED.match(os.path.basename(p))), key=natural)
+    found = []
+    for p in named + numbered:
+        text = open(p, encoding="utf-8", errors="replace").read()
+        if GLMARK2_CONSOLE.search(text):
+            found.append((p, text))
+    for i, (_, text) in enumerate(found):
+        if "glmark2 Score" in text:
+            return [found[i]] + found[:i] + found[i + 1:]
+    return []
+
+
+def from_glmark2_consoles(d, consoles):
+    """Zephyr glmark2 consoles (glmark2-ms.py's parser); value = ms a frame,
+    and the score, of the first console. A scene during which the GPU hung in
+    any console is a Fail without a value: its frame time holds the wait for
+    the hung job. With more than one console, a hang and a problem name
+    theirs."""
     gm = load_module("glmark2-ms.py", "glmark2_ms")
-    hangs = {}
-    rows, _, score, _, probs = gm.parse(open(path, encoding="utf-8", errors="replace").read(), hangs)
-    out = {}
-    for scene, ms, _fps, note in rows:
-        if scene in hangs:
-            out["glmark2 " + scene] = ("Fail", "-", one_line("; ".join(filter(None, (note, hangs[scene])))))
-        else:
+    out, probs, hung = {}, [], {}
+    for i, (path, text) in enumerate(consoles):
+        name = os.path.relpath(path, d) + ": " if len(consoles) > 1 else ""
+        hangs = {}
+        rows, _, score, _, found = gm.parse(text, hangs)
+        probs += [name + p for p in found]
+        for scene, detail in hangs.items():
+            hung.setdefault(scene, []).append(name + detail)
+        if i:
+            continue
+        for scene, ms, _fps, note in rows:
             out["glmark2 " + scene] = ("Pass", "%g" % ms, "") if ms is not None else ("Fail", "-", note or "")
-    if score is not None:
-        out["glmark2 score"] = ("Pass", str(score), "glmark2 Score")
+        if score is not None:
+            out["glmark2 score"] = ("Pass", str(score), "glmark2 Score")
+    for scene, details in hung.items():
+        note = out.get("glmark2 " + scene, ("", "", ""))[2]
+        out["glmark2 " + scene] = ("Fail", "-", one_line("; ".join(filter(None, [note] + details))))
     return out, probs
 
 
@@ -716,10 +754,13 @@ def build_cases(d, notes=None):
     gl = from_gltest_consoles(logs)
     if gl:
         return gl, None, "gl_test consoles", []
-    for p in logs:
-        if "glmark2 Score" in text[p]:
-            c, probs = from_glmark2_console(p)
-            return c, "ms", os.path.relpath(p, d), probs
+    consoles = glmark2_consoles(files)
+    if consoles:
+        c, probs = from_glmark2_consoles(d, consoles)
+        reader = os.path.relpath(consoles[0][0], d)
+        if len(consoles) > 1:
+            reader += " (frame times and score; GPU hangs from all %d glmark2 consoles)" % len(consoles)
+        return c, "ms", reader, probs
     return {}, None, None, []
 
 

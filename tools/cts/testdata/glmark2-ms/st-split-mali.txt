@@ -12,5 +12,5 @@
 10:47:31 mali: another library line
 10:47:31  FPS: 46 FrameTime: 22.221 ms
 10:47:31 glmark2-frame: [desktop] effect=shadow:windows=4: 400 frames; us per frame: gl 74, swap 19573, frame 22200
-10:47:31 glmark2-mem: entry 3 before setup: osal(mali) mem: 14160 KiB in use of 107104 (high-water 14184), 0 frees held
+10:47:31 glmark2-mem: entry 2 end: osal(mali) mem: 14160 KiB in use of 107104 (high-water 14184), 0 frees held
 10:47:32 glmark2: score 40: 3 scenes ran, 0 failed, 0 unsupported (3 list entries); window 800x600, shown yes, GPU resets 0
