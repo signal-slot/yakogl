@@ -180,14 +180,13 @@ pub const INVALID_TARGET_COUNT: &str = "mali: the draw has more colour targets t
 /// Targets 1.. of another size than target 0 (ES 3.0 draws the
 /// intersection; the frame's targets are of one size, frame::INVALID_MRT_SIZE).
 pub const NOT_BUILT_TARGET_SIZES: &str = "mali: several colour targets of different sizes are not built yet";
-/// A target of several whose rows are not at the GL core's linear pitch of
-/// its width ([`linear_row_stride`]), the one targets 1.. are programmed at.
-/// Targets 1.. say theirs in `GlesDraw::target_pitches`: an imported pixmap
-/// keeps its packed rows, a level of a mip chain level 0's pitch, and
-/// rendering either at the assumed pitch would leave its memory. Target 0
-/// at another pitch (a mip level) is refused with them.
+/// A frame of several targets writes each at its own row pitch
+/// ([`target_row_stride`]), and the GPU wants linear rows on
+/// [`TEXTURE_ROW_ALIGN`] bytes, which the GL core gives all it allocates. An
+/// imported image (an EGLImage of a native pixmap) has the pitch it came
+/// with: 100 RGBA8 pixels in 400 bytes are refused.
 pub const NOT_BUILT_TARGETS_PITCH: &str =
-    "mali: several colour targets with rows not at the linear row pitch of their width (a mip level, a pixmap's packed rows) are not built yet";
+    "mali: several colour targets, one with rows that are not a multiple of 64 bytes (an imported image), are not built yet";
 /// A 4x frame of several targets that starts from their old images: the
 /// colour preload of several targets is the single-sampled one
 /// ([`frame::OpenFrame::preload_targets`]); a 4x frame of several keeps
@@ -2012,7 +2011,7 @@ fn depth_only(d: &GlesDraw) -> bool {
 /// What a draw of several colour targets must be ([`check`]): targets 1..
 /// that store somewhere (a GL_NONE draw buffer between them is an empty
 /// slot, [`TargetKey::empty`]) each of target 0's size and of a format the frame renders,
-/// every target at the linear pitch of its width, and a colour
+/// each with rows the GPU writes ([`NOT_BUILT_TARGETS_PITCH`]), and a colour
 /// clear one whole clear of the draw buffers it names (one after a draw is
 /// refused by [`record_in`]). A 4x draw keeps every target's samples
 /// ([`open_frame`]).
@@ -2024,21 +2023,16 @@ fn check_targets(d: &GlesDraw) -> Result<(), FrameError> {
     }
     /* a GL_NONE draw buffer between targets (`gpu` 0) is an empty slot
      * ([`TargetKey::empty`]): it has no surface to check */
-    for (t, &pitch) in d.targets.iter().zip(&d.target_pitches).take(n).skip(1).filter(|(t, _)| t.gpu != 0) {
+    for t in d.targets[1..n].iter().filter(|t| t.gpu != 0) {
         if (t.w, t.h) != (d.target_w, d.target_h) {
             return not_built(NOT_BUILT_TARGET_SIZES);
         }
-        let format = surface_format(t.format)?;
-        /* `GlesDraw::target_pitches`: 0 is the packed (pair-padded) pitch */
-        let pitch = if pitch != 0 { pitch } else { t.w.wrapping_add(1) & !1 };
-        if u64::from(pitch) * u64::from(format.bytes()) != u64::from(linear_row_stride(t.w, format)) {
+        surface_format(t.format)?;
+    }
+    for (k, t) in d.targets[..n].iter().enumerate().filter(|(_, t)| t.gpu != 0) {
+        if !target_row_stride(d, k, surface_format(t.format)?)?.is_multiple_of(TEXTURE_ROW_ALIGN) {
             return not_built(NOT_BUILT_TARGETS_PITCH);
         }
-    }
-    let format = target_format(d)?;
-    if u64::from(backend::draw_pitch(d)) * u64::from(format.bytes()) != u64::from(linear_row_stride(d.target_w, format))
-    {
-        return not_built(NOT_BUILT_TARGETS_PITCH);
     }
     /* glClearBuffer(GL_COLOR, n) names some draw buffers (bit k, target
      * k): a start value of those alone ([`start_clear`]), or a quad into
@@ -2050,12 +2044,16 @@ fn check_targets(d: &GlesDraw) -> Result<(), FrameError> {
     Ok(())
 }
 
-/// The row stride in bytes the GL core lays a linear image `w` wide out at
-/// for this backend: its pair-padded pitch (`gl::context::tex_pitch`) on
-/// [`TEXTURE_ROW_ALIGN`] bytes (`gl::context::linear_pitch`,
-/// `YakoglBackend::linear_row_align`).
-fn linear_row_stride(w: u32, format: frame::TargetFormat) -> u32 {
-    (w.wrapping_add(1) & !1).saturating_mul(format.bytes()).next_multiple_of(TEXTURE_ROW_ALIGN)
+/// The row stride in bytes of colour target `k`'s storage: the pitch the
+/// draw gives for it (`GlesDraw::target_pitch`, `target_pitches`; 0: the
+/// pair-padded pitch of its width), whoever laid it out.
+fn target_row_stride(d: &GlesDraw, k: usize, format: frame::TargetFormat) -> Result<u32, FrameError> {
+    let pitch = match (k, d.target_pitches[k]) {
+        (0, _) => backend::draw_pitch(d),
+        (_, 0) => d.targets[k].w.wrapping_add(1) & !1,
+        (_, pitch) => pitch,
+    };
+    pitch.checked_mul(format.bytes()).ok_or(FrameError::Invalid(INVALID_ROW_STRIDE))
 }
 
 /// The GL core's colour surface format (`GLES_SURF_*`) as the frame's
@@ -3791,10 +3789,11 @@ impl TargetKey {
                 empty |= 1 << (usize::from(lead) + i);
                 continue;
             }
-            /* `check` refused a format the frame does not render */
+            /* `check` refused a format the frame does not render, and a
+             * stride past 32 bits */
             let format = surface_format(t.format).unwrap_or(format);
-            more[k] =
-                Some(SampleKey { gpu: t.gpu, w: t.w, h: t.h, row_stride: linear_row_stride(t.w, format), format });
+            let row_stride = target_row_stride(d, i, format).unwrap_or(0);
+            more[k] = Some(SampleKey { gpu: t.gpu, w: t.w, h: t.h, row_stride, format });
             more_ids[k] = (d.target_ids[i], d.target_gens[i]);
             k += 1;
         }
@@ -3849,8 +3848,8 @@ impl TargetKey {
 
 /// The frame's colour targets 1.. ([`TargetKey::more`]) as the frame
 /// builder takes them ([`frame::begin_frame_targets`]): at the draw's
-/// sample count, at the GL core's linear pitch of their width
-/// ([`NOT_BUILT_TARGETS_PITCH`]). Returns them and their count.
+/// sample count, each at its own row stride ([`target_row_stride`]).
+/// Returns them and their count.
 fn colour_targets(key: &TargetKey) -> ([frame::Target; DRAW_TARGETS - 1], usize) {
     let none =
         frame::Target { gpu: 0, width: 0, height: 0, row_stride: 0, format: frame::TargetFormat::Rgba8888, samples: 1 };
@@ -4588,11 +4587,7 @@ fn record_timed(g: &mut MaliState, d: &GlesDraw, clock: &mut Option<Timer>) -> R
      * format of Mesa's dummy render target (`frame::begin_frame_depth_only`) */
     let no_colour = depth_only(d);
     let format = if no_colour { frame::TargetFormat::Rgba8888 } else { target_format(d)? };
-    let row_stride = if no_colour {
-        0
-    } else {
-        backend::draw_pitch(d).checked_mul(format.bytes()).ok_or(FrameError::Invalid(INVALID_ROW_STRIDE))?
-    };
+    let row_stride = if no_colour { 0 } else { target_row_stride(d, 0, format)? };
     let key = TargetKey::of(d, row_stride, format);
     lap(clock, Step::BackRest);
     /* ending a frame and opening the next, with the wait for the slot it

@@ -461,11 +461,7 @@ pub(super) fn record_in(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
      * (`jm::frame::begin_frame_depth_only`) */
     let no_colour = depth_only(d);
     let format = if no_colour { frame::TargetFormat::Rgba8888 } else { target_format(d)? };
-    let row_stride = if no_colour {
-        0
-    } else {
-        backend::draw_pitch(d).checked_mul(format.bytes()).ok_or(FrameError::Invalid(INVALID_ROW_STRIDE))?
-    };
+    let row_stride = if no_colour { 0 } else { target_row_stride(d, 0, format)? };
     let key = TargetKey::of(d, row_stride, format);
     if open_of(g).is_some_and(|o| o.key != key) {
         let rc = end_open(g);
