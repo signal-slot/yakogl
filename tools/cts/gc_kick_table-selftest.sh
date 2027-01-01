@@ -53,6 +53,22 @@ chk "verbatim lines: every value" 'row "0 1 1 0 0 -1/-1/-1 48/48/48 64/64/64 5/5
 chk "verbatim lines: the unit of each new first line" '[ "$(grep -cxF "rd and wr made at 16 B a count" "$W/out")" = 2 ]'
 chk "verbatim lines: signal names" 'has out "mc:SH0_READ_BANDWIDTH sh:PS_INST tx:MEM_READ_IN_8B ra:VALID_QUAD_AFTER_EARLY_Z"'
 
+# clock gating off: the first line says so, each kick has rb and rl
+ungated() { echo "$(head_line 3 3 0 3 0), count 16 B, ungate $1"; }
+{
+	ungated 2
+	echo "$(kick 0 0 1)$(got 10 9000 0 9000) rb=90 rl=900"
+	echo "$(kick 1 0 2)$(got 20 110 10 800) rb=5 rl=50"
+	echo "$(kick 2 0 3)$(got 30 310 10 1600) rb=7 rl=70 shared=2"
+} >"$W/ungated"
+run ungated
+chk "ungated: named" '[ $rc = 0 ] && row "ungate 2: module clock gating and the pulse eater off"'
+chk "ungated: bursts and lasts" 'has out "ra:VALID_QUAD_AFTER_EARLY_Z rb rl" && row "0 2 1 1 0 100/100/100 800/800/800 32/32/32 5/5/5 6/6/6 7/7/7 8/8/8 5/5/5 50/50/50"'
+chk "gated: not named" 'run verbatim; ! has out "ungate" && ! has out " rb"'
+{ ungated 1; echo "$(kick 1 0 1)$(got 20 50 0 8)"; } >"$W/bad"
+run bad
+chk "refused: an ungated line cut before rb" '[ $rc = 2 ] && has err "no field '\''rb'\''"'
+
 # a normal scene: frame 0 (far off) is skipped, then three frames of two kicks
 {
 	head_line 8 8 0 9 0
@@ -161,6 +177,7 @@ refuse() {
 }
 good="$(kick 1 0 1)$(got 20 50 0 8)"
 chk "refused: unknown field" 'refuse "$good extra=1" "unknown field '\''extra'\''"'
+chk "refused: rb in a gated scene" 'refuse "$good rb=1 rl=2" "unknown field '\''rb'\''"'
 chk "refused: a cut line" 'refuse "${good% wr=*}" "no field '\''wr'\''"'
 chk "refused: a bad value" 'refuse "${good/cyc=50/cyc=5x}" "broken line at '\''cyc=5x'\''"'
 chk "refused: text after the line" 'refuse "$good [00:01] reset" "broken line"'

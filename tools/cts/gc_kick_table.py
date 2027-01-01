@@ -14,11 +14,14 @@ says what each field is. All other lines are ignored.
 rd and wr are the bytes the image printed, not rescaled. Each scene names the
 bytes a count of the GPU's byte counters they were made with: a log's first
 line ends in ", count C B", and one without it is from an image that used 8,
-half of what the GPU moves (gc_render.h GC_HI_COUNT_BYTES).
+half of what the GPU moves (gc_render.h GC_HI_COUNT_BYTES). A first line that
+goes on with ", ungate G" is from an image that turned clock gating off for the
+scene (gc_render.h gc_render_perf_ungate); its kicks also have rb and rl, the
+read bursts and read lasts.
 
 For every scene (each first line of a log starts one) and each kick number n
 in the frame: the median/min/max over the frames of busy (cyc - idle), rd, wr
-and the signal set's mc, sh, tx, ra. Each scene's first frame (f=0) is skipped.
+the signal set's mc, sh, tx, ra, and rb, rl where the scene has them. Each scene's first frame (f=0) is skipped.
 
 Kicks that one interrupt retired ("shared=N") have one reading, which each of
 their lines repeats. It is no kick's own value: it is left out of the per-kick
@@ -53,7 +56,8 @@ NO_RECORD = " no retire record"
 HEAD = re.compile(
     r"(?P<name>.*): set (?P<set>\S+) \(mc=(?P<mc>\w+) sh=(?P<sh>\w+) tx=(?P<tx>\w+) "
     r"ra=(?P<ra>\w+)\) kicks (?P<kicks>\d+) stored (?P<stored>\d+) left out (?P<lost>\d+), "
-    r"retired (?P<retired>\d+) left out (?P<rlost>\d+)(?:, count (?P<unit>\d+) B)?")
+    r"retired (?P<retired>\d+) left out (?P<rlost>\d+)(?:, count (?P<unit>\d+) B(?:, ungate (?P<ungate>[12]))?)?")
+UNGATED = {"1": "module clock gating off", "2": "module clock gating and the pulse eater off"}
 # a first line that names no unit: an image that took one count of the GPU's
 # byte counters for 8 bytes, where it is 16 (gc_render.h GC_HI_COUNT_BYTES)
 OLD_UNIT = "8 B a count (none named: an old image; the GPU counts 16, so rd and wr are half)"
@@ -71,6 +75,8 @@ KICK_FIELDS = (
 RETIRE_FIELDS = (
     ("sub", NUM), ("ret", NUM), ("busy", r"[01?]"), ("cyc", NUM), ("idle", NUM), ("rd", NUM),
     ("wr", NUM), ("mc", NUM), ("sh", NUM), ("tx", NUM), ("ra", NUM))
+# after ra in a scene whose first line says "ungate"
+BURST_FIELDS = (("rb", NUM), ("rl", NUM))
 VALUES = ("busy", "rd", "wr", "mc", "sh", "tx", "ra")
 
 
@@ -78,16 +84,21 @@ class Broken(Exception):
     pass
 
 
-def fields(text):
+def values(s):
+    return VALUES + tuple(k for k, _ in BURST_FIELDS if s["ungate"])
+
+
+def fields(text, ungated):
     """The fields of a kick's line after "NAME: ", as a dict."""
     record = not text.endswith(NO_RECORD)
     if not record:
         text = text[:-len(NO_RECORD)]
-    want = list(KICK_FIELDS + (RETIRE_FIELDS if record else ()))
+    bursts = BURST_FIELDS if ungated else ()
+    want = list(KICK_FIELDS + (RETIRE_FIELDS + bursts if record else ()))
     got = text.split(" ")
     if record and len(got) == len(want) + 1:
         want.append(("shared", NUM))
-    known = {k for k, _ in KICK_FIELDS + RETIRE_FIELDS} | {"shared"}
+    known = {k for k, _ in KICK_FIELDS + RETIRE_FIELDS + bursts} | {"shared"}
     out = {}
     for i, word in enumerate(got):
         key, eq, value = word.partition("=")
@@ -131,7 +142,7 @@ def parse(text, source, scenes):
                 continue
             m = HEAD.fullmatch(rest)
             if m:
-                cur = {k: m[k] for k in ("name", "set", "mc", "sh", "tx", "ra")}
+                cur = {k: m[k] for k in ("name", "set", "mc", "sh", "tx", "ra", "ungate")}
                 cur["unit"] = "%s B a count" % m["unit"] if m["unit"] else OLD_UNIT
                 cur.update({k: int(m[k]) for k in ("kicks", "stored", "lost", "retired", "rlost")})
                 if cur["kicks"] != cur["stored"] + cur["lost"] or cur["rlost"] > cur["retired"]:
@@ -143,9 +154,9 @@ def parse(text, source, scenes):
             if at < 0:
                 raise Broken("broken line: neither a log's first line nor a kick's")
             name = line[len(TAG) + 1:at]
-            kick = fields(line[at + 2:])
             if cur is None or cur["name"] != name:
                 raise Broken("a kick's line with no log's first line of '%s' before it" % name)
+            kick = fields(line[at + 2:], cur["ungate"])
             last = cur["kicks"][-1] if cur["kicks"] else None
             if last and (kick["f"], kick["n"]) <= (last["f"], last["n"]):
                 raise Broken("broken line: f=%d n=%d does not follow f=%d n=%d"
@@ -221,7 +232,7 @@ def readings(s):
     groups = {}
     for k in s["kicks"]:
         if "shared" in k:
-            key = tuple(k[x] for x in ("ret", "shared", "cyc", "idle") + VALUES[1:])
+            key = tuple(k[x] for x in ("ret", "shared", "cyc", "idle") + values(s)[1:])
             groups.setdefault(key, []).append(k)
     for g in groups.values():
         if len(g) > g[0]["shared"]:
@@ -259,14 +270,15 @@ def kick_table(s):
     if not kicks:
         return ["no kick after the first frame"]
     rows = [["n", "frames", "own", "shared", "no record"]
-            + ["busy", "rd", "wr"] + ["%s:%s" % (x, s[x]) for x in ("mc", "sh", "tx", "ra")]]
+            + ["busy", "rd", "wr"] + ["%s:%s" % (x, s[x]) for x in ("mc", "sh", "tx", "ra")]
+            + list(values(s)[len(VALUES):])]
     for n in sorted({k["n"] for k in kicks}):
         at = [k for k in kicks if k["n"] == n]
         own = [k for k in at if "cyc" in k and "shared" not in k]
         shared = sum(1 for k in at if "shared" in k)
         row = [str(n), str(len(at)), str(len(own)), str(shared),
                str(len(at) - len(own) - shared)]
-        for v in VALUES:
+        for v in values(s):
             got = [k[v] for k in own]
             row.append("/".join(map(number, (statistics.median(got), min(got), max(got))))
                        if got else "-")
@@ -339,6 +351,8 @@ def render(scenes, nameless, frames):
             total[k] = total.get(k, 0) + v
         out.append("== scene %d: %s (%s, set %s)" % (i, s["name"], s["source"], s["set"]))
         out.append("rd and wr made at " + s["unit"])
+        if s["ungate"]:
+            out.append("ungate %s: %s" % (s["ungate"], UNGATED[s["ungate"]]))
         out.append("kicks %d, stored %d, lines %d; first frame (f=0) skipped: %d lines"
                    % (s["kicks_total"], s["stored"], len(s["kicks"]),
                       sum(1 for k in s["kicks"] if k["f"] == 0)))

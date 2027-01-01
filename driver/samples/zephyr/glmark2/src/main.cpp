@@ -571,10 +571,15 @@ static_assert(GM_KICK_CYC == (int)GC_RETIRE_CYCLES && GM_KICK_IDLE == (int)GC_RE
                   GM_KICK_RD8 == (int)GC_RETIRE_READ_BYTES8 &&
                   GM_KICK_WR8 == (int)GC_RETIRE_WRITE_BYTES8 && GM_KICK_MC == (int)GC_RETIRE_MC &&
                   GM_KICK_SH == (int)GC_RETIRE_SH && GM_KICK_TX == (int)GC_RETIRE_TX &&
-                  GM_KICK_RA == (int)GC_RETIRE_RA && GM_KICK_COUNTERS == (int)GC_RETIRE_COUNTERS,
+                  GM_KICK_RA == (int)GC_RETIRE_RA && GM_KICK_READ_BURSTS == (int)GC_RETIRE_COUNTERS,
               "gm_kick_series.h and gc_render.h order the counters alike");
 
 struct gm_kick_series s_kicks;
+
+/* gc_render_perf_ungate()'s mode while a scene's kicks are logged */
+constexpr uint32_t KICKS_UNGATE = IS_ENABLED(CONFIG_GLMARK2_KICK_SERIES_PULSE_EATER_OFF)     ? 2u
+                                  : IS_ENABLED(CONFIG_GLMARK2_KICK_SERIES_MODULE_GATING_OFF) ? 1u
+                                                                                             : 0u;
 
 const struct gm_kick_set *kicks_set()
 {
@@ -594,7 +599,39 @@ extern "C" void kicks_submitted(const struct gc_kick_log *k)
 extern "C" void kicks_retired(uint32_t fence, uint64_t submit_ns, uint64_t retire_ns, uint32_t kicks,
                               const uint32_t *counters)
 {
-    gm_kick_series_retire(&s_kicks, fence, submit_ns, retire_ns, kicks, counters);
+    if (s_kicks.ungate == 0u) {
+        gm_kick_series_retire(&s_kicks, fence, submit_ns, retire_ns, kicks, counters);
+        return;
+    }
+    static uint32_t c[GM_KICK_COUNTERS];
+    if (s_kicks.irq_left == 0u) { /* the interrupt's first kick: one reading for all */
+        memcpy(c, counters, GC_RETIRE_COUNTERS * sizeof(c[0]));
+        gc_render_perf_read_bursts(&c[GM_KICK_READ_BURSTS], &c[GM_KICK_READ_LASTS]);
+    }
+    gm_kick_series_retire(&s_kicks, fence, submit_ns, retire_ns, kicks, c);
+}
+
+/* Up to 500 ms for the submitted kicks to retire, by polling (a timed-out
+ * gc_render_wait would reset the GPU). */
+void kicks_wait_idle()
+{
+    const uint32_t last = gc_render_issued();
+    for (int i = 0; i < 500 && (int32_t)(gc_render_completed() - last) < 0; i++) {
+        k_sleep(K_MSEC(1));
+    }
+}
+
+/* The clock gating for the scene; refused, the scene is logged as gated. */
+void kicks_ungate()
+{
+    kicks_wait_idle(); /* the set-up's kicks */
+    const int rc = gc_render_perf_ungate(KICKS_UNGATE);
+    if (rc != 0) {
+        printk("glmark2: kick log: clock gating mode %u refused (%d)\n", KICKS_UNGATE, rc);
+        return;
+    }
+    s_kicks.ungate = KICKS_UNGATE;
+    gc_render_perf_read_bursts(&s_kicks.base[GM_KICK_READ_BURSTS], &s_kicks.base[GM_KICK_READ_LASTS]);
 }
 
 /* Before a scene's first frame: the signals (a GPU reset since the last scene
@@ -604,23 +641,28 @@ void kicks_scene_begin()
 {
     const struct gm_kick_set *set = kicks_set();
     gm_kick_series_reset(&s_kicks);
+    if (KICKS_UNGATE != 0u) {
+        kicks_ungate();
+    }
     gc_render_perf_select(set->config0, set->config1);
     gc_render_perf_select_mc(set->config2);
     s_kicks.t0_ns = gc_render_set_retire_hook(kicks_retired, s_kicks.base);
     gc_debug_set_kick_log(kicks_submitted);
 }
 
-/* After the scene's last frame: no more submits are stored; the last kicks
- * get up to 500 ms to retire, by polling (a timed-out gc_render_wait would
- * reset the GPU). */
+/* After the scene's last frame: no more submits are stored, the last kicks
+ * retire, and the clock gating is as the driver's init left it. */
 void kicks_scene_end()
 {
     gc_debug_set_kick_log(nullptr);
-    const uint32_t last = gc_render_issued();
-    for (int i = 0; i < 500 && (int32_t)(gc_render_completed() - last) < 0; i++) {
-        k_sleep(K_MSEC(1));
-    }
+    kicks_wait_idle();
     (void)gc_render_set_retire_hook(nullptr, nullptr);
+    if (KICKS_UNGATE != 0u) {
+        const int rc = gc_render_perf_ungate(0u);
+        if (rc != 0) {
+            printk("glmark2: kick log: clock gating not put back (%d)\n", rc);
+        }
+    }
 }
 
 /* The stored scene's lines; the watchdog is fed at each. */

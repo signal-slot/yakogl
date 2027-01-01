@@ -202,6 +202,10 @@ static FLOP_RESET: AtomicBool = AtomicBool::new(false);
 /// until [`yd_gc_sh_eu_cg_off`] sets it.
 static SH_EU_CG_OFF: AtomicBool = AtomicBool::new(false);
 
+/// The clock gating a measurement turned off ([`hw::PerfUngate`]); off until
+/// [`yd_gc_perf_ungate`] sets a mode.
+static PERF_UNGATE: hw::PerfUngate = hw::PerfUngate::new();
+
 fn hw_options() -> hw::HwOptions {
     hw::HwOptions {
         ahb_reset_release: AHB_RESET_RELEASE.load(Ordering::Relaxed),
@@ -301,7 +305,21 @@ pub unsafe extern "C" fn yd_gc_hw_init(core: *mut GcCore, env: *const YdEnv) -> 
     let m = hwio();
     let opts = hw::HwOptions { clock_gate_part: Some(hw::part_of(&m, c.regs)), ..hw_options() };
     hw::init_with(&m, c.regs, env, opts);
+    PERF_UNGATE.after_init(&m, c.regs, env);
     0
+}
+
+/// Set the [`hw::PerfUngate`] mode (`gc_render_perf_ungate`); every later
+/// [`yd_gc_hw_init`] applies it again. 0, or -EINVAL for an unknown mode.
+///
+/// # Safety
+/// As [`yd_gc_hw_init`], after it; the caller holds the submit mutex and no
+/// kick is in flight.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yd_gc_perf_ungate(core: *const GcCore, env: *const YdEnv, mode: u32) -> i32 {
+    // SAFETY: the caller's contract.
+    let (c, env) = unsafe { (&*core, &*env) };
+    rc(PERF_UNGATE.set(&hwio(), c.regs, env, mode))
 }
 
 /// `gc_rd_fe`.

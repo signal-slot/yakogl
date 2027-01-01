@@ -317,7 +317,7 @@ config GLMARK2_KICK_SERIES
 	  one reading: their lines repeat its sum and end in "shared=N".
 	  The first line names the signals and says how many kicks were left
 	  out for lack of room. The image does eight register reads in each
-	  GPU interrupt. Off: no counter is read and nothing is stored.
+	  GPU interrupt, ten with the clock gating off. Off: no counter is read and nothing is stored.
 
 if GLMARK2_KICK_SERIES
 
@@ -347,12 +347,38 @@ config GLMARK2_KICK_SERIES_SET_FE
 
 endchoice
 
+choice GLMARK2_KICK_SERIES_GATING
+	prompt "The GPU's clock gating while a scene's kicks are logged"
+	default GLMARK2_KICK_SERIES_GATED
+	help
+	  The mc, sh and tx counters have read 0 on the STM32MP257F-DK and the
+	  i.MX8MP. Linux etnaviv and the vendor's driver turn module clock
+	  gating off while they read these counters, and this driver leaves it
+	  on; that this is the cause is not proved. The two other choices turn
+	  it off from before a scene's first frame to after its last
+	  (gc_render_perf_ungate), wait for the set-up's kicks first, and hold
+	  after a GPU reset. They also add to each kick's line
+	    rb, rl    read bursts and read lasts (registers 0x58 and 0x60)
+	  and ", ungate 1" or ", ungate 2" to the first line. Times and speed
+	  of such an image are not those of a gated one.
+
+config GLMARK2_KICK_SERIES_GATED
+	bool "As the driver's init leaves it"
+
+config GLMARK2_KICK_SERIES_MODULE_GATING_OFF
+	bool "Module clock gating off"
+
+config GLMARK2_KICK_SERIES_PULSE_EATER_OFF
+	bool "Module clock gating and the shader's pulse eater off"
+
+endchoice
+
 config GLMARK2_KICK_SERIES_KICKS
 	int "Kicks stored a scene"
 	default 1024
 	range 64 8192
 	help
-	  The store holds the scene's first kicks, about 170 bytes of RAM each;
+	  The store holds the scene's first kicks, about 180 bytes of RAM each;
 	  the later ones are counted as left out. Terrain makes up to 11 kicks a
 	  frame. A line is about 400 characters: a full default store takes
 	  about 35 s at 115200 baud.

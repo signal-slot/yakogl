@@ -123,6 +123,18 @@ int main(void)
 		    "arena=0x80100000+512 ring=77 vs=0x82000000/11 fs=0x82001000/22 sub=20 ret=90 "
 		    "busy=0 cyc=1 idle=2 rd=48 wr=64 mc=5 sh=6 tx=7 ra=8");
 
+	/* the same kick with the clock gating off: two more counters */
+	s.ungate = 2u;
+	s.r[0].c[GM_KICK_READ_BURSTS] = 1009u;
+	s.r[0].c[GM_KICK_READ_LASTS] = 1010u;
+	s.r[0].kicks = 2u;
+	expect("ungate: line", gm_kick_series_line(line, sizeof(line), "x", &s, 0u) == 0 &&
+				       strstr(line, " tx=7 ra=8 rb=9 rl=10 shared=2") != NULL);
+	expect("ungate: head", gm_kick_series_head(line, sizeof(line), "x", gm_kick_set(0u), &s) == 0 &&
+				       strstr(line, ", count 16 B, ungate 2") != NULL);
+	expect("ungate: short head",
+	       gm_kick_series_head(line, strlen(line), "x", gm_kick_set(0u), &s) == -1);
+
 	/* frames and kicks in them; the set-up's kick 10 retires into the scene,
 	 * after kick 11's submit; 12 and 13 share an interrupt (told out of
 	 * order); 14 never retires, so 15 cannot say "not busy" and 16, behind
@@ -190,6 +202,7 @@ int main(void)
 	s.r[0].submit_ns = s.r[0].retire_ns = UINT64_MAX;
 	s.r[0].kicks = UINT32_MAX;
 	memset(s.r[0].c, 0xff, sizeof(s.r[0].c));
+	s.ungate = 1u;
 	char name[301];
 
 	memset(name, 'n', sizeof(name) - 1u);

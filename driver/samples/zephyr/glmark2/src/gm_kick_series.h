@@ -23,15 +23,16 @@
  * The lines, with NAME the scene's name in its other lines ("arm=off " or
  * "arm=on " first in an A/B image):
  *   glmark2-kick: NAME: set SET (mc=.. sh=.. tx=.. ra=..) kicks T stored S
- *     left out L, retired R left out M, count C B
+ *     left out L, retired R left out M, count C B[, ungate G]
  *   glmark2-kick: NAME: f=F n=N id=ID to=ADDR/WxH targets=P draws=D clears=C
  *     verts=V slot=S cmd=ADDR+BYTES arena=ADDR+BYTES ring=WORD vs=ADDR/INSTS
  *     fs=ADDR/INSTS sub=US ret=US busy=0|1|? cyc=.. idle=.. rd=BYTES wr=BYTES
- *     mc=.. sh=.. tx=.. ra=.. [shared=N]
+ *     mc=.. sh=.. tx=.. ra=.. [rb=.. rl=..] [shared=N]
  * (one line each). The option's help in Kconfig says what each field is.
  * C is GC_HI_COUNT_BYTES, the bytes one step of the GPU's byte counters was
  * taken for when rd and wr were made from them; a first line without it is
- * from an image that used 8.
+ * from an image that used 8. G is gc_render_perf_ungate()'s mode when it is not
+ * 0; the lines then have rb and rl, the read bursts and read lasts.
  */
 #ifndef GM_KICK_SERIES_H
 #define GM_KICK_SERIES_H
@@ -54,11 +55,12 @@ extern "C" {
 #endif
 /* kicks of the scene's set-up can still retire into the scene */
 #define GM_KICK_SERIES_RETIRES (GM_KICK_SERIES_KICKS + 32u)
-/* a line's buffer: the widest values need under 560, the rest is the name's */
+/* a line's buffer: the widest values need under 590, the rest is the name's */
 #define GM_KICK_SERIES_LINE 896u
 
 /* The counters of a retire record, in gc_render.h's order (enum
- * gc_retire_counter; main.cpp asserts it). */
+ * gc_retire_counter; main.cpp asserts it), then gc_render_perf_read_bursts()'s
+ * two, which mean something only with `ungate` set. */
 enum {
 	GM_KICK_CYC,
 	GM_KICK_IDLE,
@@ -68,6 +70,8 @@ enum {
 	GM_KICK_SH,
 	GM_KICK_TX,
 	GM_KICK_RA,
+	GM_KICK_READ_BURSTS,
+	GM_KICK_READ_LASTS,
 	GM_KICK_COUNTERS
 };
 
@@ -125,6 +129,8 @@ struct gm_kick_series {
 	/* the clock and the counters at the scene's start */
 	uint64_t t0_ns;
 	uint32_t base[GM_KICK_COUNTERS];
+	/* gc_render_perf_ungate()'s mode in the scene, the caller's to set */
+	uint32_t ungate;
 	struct gm_kick_submit s[GM_KICK_SERIES_KICKS];
 	struct gm_kick_retire r[GM_KICK_SERIES_RETIRES];
 };
@@ -138,6 +144,7 @@ static inline void gm_kick_series_reset(struct gm_kick_series *s)
 	s->frame_started = 0;
 	s->retires = s->retires_left_out = 0u;
 	s->irq_first = s->irq_left = 0u;
+	s->ungate = 0u;
 }
 
 /* A frame of the scene starts. */
@@ -260,16 +267,25 @@ static inline uint32_t gm_kick_series_delta(const struct gm_kick_series *s,
 static inline int gm_kick_series_head(char *buf, size_t len, const char *name,
 				      const struct gm_kick_set *set, const struct gm_kick_series *s)
 {
-	const int n = snprintf(buf, len,
-			       "glmark2-kick: %s: set %s (%s) kicks %" PRIu64 " stored %" PRIu32
-			       " left out %" PRIu32 ", retired %" PRIu64 " left out %" PRIu32
-			       ", count %u B",
-			       name, set->name, set->signals,
-			       (uint64_t)s->submits + s->submits_left_out, s->submits,
-			       s->submits_left_out, (uint64_t)s->retires + s->retires_left_out,
-			       s->retires_left_out, GC_HI_COUNT_BYTES);
+	int n = snprintf(buf, len,
+			 "glmark2-kick: %s: set %s (%s) kicks %" PRIu64 " stored %" PRIu32
+			 " left out %" PRIu32 ", retired %" PRIu64 " left out %" PRIu32
+			 ", count %u B",
+			 name, set->name, set->signals,
+			 (uint64_t)s->submits + s->submits_left_out, s->submits,
+			 s->submits_left_out, (uint64_t)s->retires + s->retires_left_out,
+			 s->retires_left_out, GC_HI_COUNT_BYTES);
 
-	return n < 0 || (size_t)n >= len ? -1 : 0;
+	if (n < 0 || (size_t)n >= len) {
+		return -1;
+	}
+	if (s->ungate != 0u) {
+		const size_t at = (size_t)n;
+
+		n = snprintf(buf + at, len - at, ", ungate %" PRIu32, s->ungate);
+		return n < 0 || (size_t)n >= len - at ? -1 : 0;
+	}
+	return 0;
 }
 
 /* The line of stored kick `i` (after gm_kick_series_join), without a newline.
@@ -319,6 +335,15 @@ static inline int gm_kick_series_line(char *buf, size_t len, const char *name,
 		return -1;
 	}
 	at += (size_t)n;
+	if (s->ungate != 0u) {
+		n = snprintf(buf + at, len - at, " rb=%" PRIu32 " rl=%" PRIu32,
+			     gm_kick_series_delta(s, r, GM_KICK_READ_BURSTS),
+			     gm_kick_series_delta(s, r, GM_KICK_READ_LASTS));
+		if (n < 0 || (size_t)n >= len - at) {
+			return -1;
+		}
+		at += (size_t)n;
+	}
 	if (r->kicks > 1u) {
 		n = snprintf(buf + at, len - at, " shared=%" PRIu32, r->kicks);
 		return n < 0 || (size_t)n >= len - at ? -1 : 0;
