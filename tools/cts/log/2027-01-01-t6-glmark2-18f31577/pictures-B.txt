@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# run B: the picture line of each scene's last frame, commit 18f31577b7d53c7f93de4aed5f0cfecf743e49e1, tools/cts/mali-glmark2-run.sh
+mali | [build] use-vbo=false | 800x600; probes c a4a4a4ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 b333, crc16q 217f; mean 12 12 12; black no
+mali | [build] use-vbo=true | 800x600; probes c a4a4a4ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 f199, crc16q 217f; mean 12 12 12; black no
+mali | [texture] texture-filter=nearest | 800x600; probes c 2b2d2dff, tl 181a1aff, tr 000000ff, bl 050404ff, br 000000ff; crc16 f701, crc16q 9692; mean 14 14 14; black no
+mali | [texture] texture-filter=linear | 800x600; probes c 2c2d2dff, tl 1a1b1cff, tr 000000ff, bl 050404ff, br 000000ff; crc16 e95e, crc16q ba05; mean 14 14 14; black no
+mali | [texture] texture-filter=mipmap | 800x600; probes c 2d2e2eff, tl 1b1d1dff, tr 000000ff, bl 050404ff, br 000000ff; crc16 a672, crc16q bd0a; mean 14 14 14; black no
+mali | [shading] shading=gouraud | 800x600; probes c 0000c9ff, tl 000000ff, tr 000000ff, bl 000012ff, br 00008eff; crc16 0252, crc16q 83c1; mean 0 0 17; black no
+mali | [shading] shading=blinn-phong-inf | 800x600; probes c 1919baff, tl 000000ff, tr 000000ff, bl 191925ff, br 19198bff; crc16 5c5b, crc16q 53de; mean 5 5 18; black no
+mali | [shading] shading=phong | 800x600; probes c 0505a2ff, tl 000000ff, tr 000000ff, bl 050586ff, br 0505c0ff; crc16 ed21, crc16q 04d1; mean 1 1 28; black no
+mali | [shading] shading=cel | 800x600; probes c 009900ff, tl 000000ff, tr 000000ff, bl 009900ff, br 009900ff; crc16 09bb, crc16q 0c5a; mean 0 25 0; black no
+mali | [bump] bump-render=high-poly | 800x600; probes c a0a0a0ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 2501, crc16q 3aa8; mean 15 15 15; black no
+mali | [bump] bump-render=normals | 800x600; probes c abababff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 61f9, crc16q 48e9; mean 15 15 15; black no
+mali | [bump] bump-render=height | 800x600; probes c 989898ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 0f95, crc16q d6fe; mean 15 15 15; black no
+mali | [effect2d] kernel=0,1,0;1,-4,1;0,1,0; | 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 2d18, crc16q 2919; mean 0 0 1; black no
+mali | [effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1; | 800x600; probes c ffffffff, tl ffffffff, tr ffffffff, bl ffffffff, br ffffffff; crc16 9be7, crc16q 6ab0; mean 231 233 221; black no
+mali | [pulsar] light=false:quads=5:texture=false | 800x600; probes c 700170ff, tl 5a0313ff, tr 000000ff, bl 000000ff, br 811b4dff; crc16 f409, crc16q fe53; mean 48 32 45; black no
+mali | [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4 | 800x600; probes c ffffffff, tl 919191ff, tr c0c0c0ff, bl fcfcfcff, br ffffffff; crc16 b810, crc16q 480a; mean 204 209 190; black no
+mali | [desktop] effect=shadow:windows=4 | 800x600; probes c ffffffff, tl 919191ff, tr c0c0c0ff, bl ecececff, br ffffffff; crc16 2e75, crc16q 895e; mean 199 204 184; black no
+mali | [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map | 800x600; probes c b4daf0f0, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 4f08, crc16q 0045; mean 42 57 65; black no
+mali | [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata | 800x600; probes c b4daf0f0, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 5784, crc16q f7ff; mean 42 57 66; black no
+mali | [buffer] columns=200:interleave=true:update-dispersion=0.9:update-fraction=0.5:update-method=map | 800x600; probes c b4daf0f0, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 686b, crc16q f7ff; mean 42 57 66; black no
+mali | [ideas] speed=duration | 800x600; probes c 2a223bff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 ded3, crc16q b068; mean 4 3 6; black no
+mali | [jellyfish] <default> | 800x600; probes c 351403ba, tl 578ef9ff, tr 578ef9ff, bl 3358c8ff, br 3358c8ff; crc16 0172, crc16q 91b3; mean 68 101 190; black no
+mali | [terrain] <default> | 800x600; probes c 5a6c15ff, tl 53560fff, tr 6a8120ff, bl 46520eff, br 769024ff; crc16 b5e8, crc16q a694; mean 116 126 43; black no
+mali | [shadow] <default> | 800x600; probes c a0a0a0ff, tl 000000ff, tr 000000ff, bl 4d4d4dff, br 4d4d4dff; crc16 d85e, crc16q 2dd2; mean 34 34 34; black no
+mali | [refract] <default> | 800x600; probes c 75498aff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 3c47, crc16q 7f4b; mean 24 20 32; black no
+mali | [conditionals] fragment-steps=0:vertex-steps=0 | 800x600; probes c 000000ff, tl 000000ff, tr fdfdfdff, bl fefefeff, br f9f9f9ff; crc16 1657, crc16q d89c; mean 56 56 56; black no
+mali | [conditionals] fragment-steps=5:vertex-steps=0 | 800x600; probes c 000000ff, tl 000000ff, tr c3c3c3ff, bl ebebebff, br 484848ff; crc16 1e0b, crc16q 24fb; mean 48 48 48; black no
+mali | [conditionals] fragment-steps=0:vertex-steps=5 | 800x600; probes c 000000ff, tl 030303ff, tr 000000ff, bl fefefeff, br f9f9f9ff; crc16 2b9f, crc16q 9f64; mean 55 55 55; black no
+mali | [function] fragment-complexity=low:fragment-steps=5 | 800x600; probes c 000000ff, tl 000000ff, tr 424242ff, bl 5e5e5eff, br 9e9e9eff; crc16 72a3, crc16q 5b3f; mean 56 56 56; black no
+mali | [function] fragment-complexity=medium:fragment-steps=5 | 800x600; probes c 000000ff, tl 000000ff, tr 353535ff, bl 595959ff, br 9e9e9eff; crc16 ab27, crc16q afa3; mean 53 53 53; black no
+mali | [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5 | 800x600; probes c 000000ff, tl 000000ff, tr 424242ff, bl 5e5e5eff, br 9e9e9eff; crc16 b231, crc16q a5b3; mean 55 55 55; black no
+mali | [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5 | 800x600; probes c 000000ff, tl 000000ff, tr 424242ff, bl 5e5e5eff, br 9e9e9eff; crc16 b231, crc16q a5b3; mean 55 55 55; black no
+mali | [loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5 | 800x600; probes c 000000ff, tl 000000ff, tr 424242ff, bl 5e5e5eff, br 9e9e9eff; crc16 b231, crc16q a5b3; mean 55 55 55; black no
