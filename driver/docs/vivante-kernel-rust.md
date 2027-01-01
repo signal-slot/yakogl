@@ -271,16 +271,30 @@ Clock gating:
   the register-heavy shader hang showed the gated set (PA, SE, RA, TX) and the
   busy set (FE, PE, SH) not intersecting. The dumps were from one build and one
   hang shape, and say nothing about gating during the approach to the hang.
-- That reason against gating **does not hold for the i.MX 8M Nano's hang**
-  (revision 0x6203, glmark2's `[loop]` scenes). Most of the dumps in
+- **Module clock gating does not cause the i.MX 8M Nano's hang** (revision
+  0x6203, glmark2's `[loop]` scenes). Under the driver's default, most of the
+  dumps in
   `tools/cts/log/2027-01-01-imx8mn-glmark2-b4639cc2-loophang/` and
   `tools/cts/log/2027-01-01-imx8mn-glmark2-59b844ac-loophang/` read PA, SE and
-  RA busy and, by `MODULE_STATUS` (0x00200070), clock-gated at once; the others
-  read only FE, PE and SH busy. **The cause is open there**: the overlap shows
-  that gating is possible as a cause, not that it is the cause.
+  RA busy and, by `MODULE_STATUS` (0x00200070), clock-gated at once. That
+  overlap is not the cause: in board runs of one commit and one `[loop]` scene
+  list the GPU hung in the control with no gating option
+  (`tools/cts/log/2027-01-01-imx8mn-glmark2-36b01cd6-gatingctl/`), with GPIPE
+  gating off, `PM_MODULE_CONTROLS` bit 22 set
+  (`tools/cts/log/2027-01-01-imx8mn-glmark2-36b01cd6-gpipecgoff/`), and with
+  all module gating off, `PM_POWER_CONTROLS` bit 0 clear
+  (`tools/cts/log/2027-01-01-imx8mn-glmark2-36b01cd6-modulecgoff/`). With each
+  option the front end stopped at the same place before the ring's idle WAIT
+  as in the control, and the stall dumps show that the option was in force.
+  `MODULE_STATUS` 0x00200070 is no sign of a fault: NXP's own driver reads it
+  during normal rendering too (`docs/notes/imx8mn-gc-differences.md` 4.5).
+- Limits of that result: the runs are too few to say whether an option changes
+  how often the GPU hangs, and they are of revision 0x6203 alone. The cause of
+  the hang is still open.
 - NXP's galcore turns GPIPE clock gating off (`PM_MODULE_CONTROLS` bit 22) on
   revision 0x6203 (`gckHARDWARE_InitializeHardware`, HW). Our init
-  (`hw::init_with`) does not set that bit.
+  (`hw::init_with`) does not set that bit by default. This difference does not
+  explain the hang.
 - The pulse eater after init reads 0x015d0880: the reset constant with
   `INTERNAL_DFS` (bit 18) set, as the init writes it.
 
