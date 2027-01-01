@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-mp2-glmark2-a799bb7f-dump-d: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=glmark2
+commit=a799bb7fbc9b40d16e948112a864d43749c995de
+date=2027-01-01
+result=cases
+value=ms
+variant=framedump
+scope=glmark2-es2 default-list rows 0-10 (counted from 0; scenes 1-11 of tools/cts/mp2-glmark2-dumps.sh) on the STM32MP257F-DK, one scene a boot at 800x600 with CONFIG_GLMARK2_FRAME_DUMP=y, at the commit of the 33-scene slice 2027-01-01-mp2-glmark2-a799bb7f. Images: tools/cts/mp2-glmark2-dumps.sh --src <clean worktree of the commit> build <dir> 1-11 (-DYAKOGL_WERROR=ON). Every dump came back with 600 of 600 rows and its crc32 and picture value agree. KVM: NanoKVM screenshots (1920x1080 JPEG, the window its top left 800x600) asked for while the dump held the scene; a reply holds the frame captured at the request before it. Pose: during the dump of the scene's last frame the screen stands on an earlier one, because eglSwapBuffers shows the frame of the swap before (src/gl/egl.rs, swap_window_buffers) and the dump runs before the last swap, so the picture on HDMI is two frames behind the dump; the crate's own transform (36 degrees a second on three axes) gives the offset measured in scenes 3-5. Colour: the capture shows limited-range BT.709 values decoded as full-range BT.601 (black 16, green 0,153,0 as 27,172,18 or near); ST's own Linux desktop on the same output reads the same way (its blue 3,35,75 as 22,49,78, its yellow 255,210,0 as 230,204,21), so this is the output and capture chain and not our display driver; the dump was put through the same conversion before the colours were compared, on areas that are flat in the dump so that the pose does not matter. Scene 9 has two boots: in the first the KVM's request failed during the dump (scene09-boot1.console.txt; its dump is right), so the scene was booted again for the HDMI frame and the row is of the second boot.
