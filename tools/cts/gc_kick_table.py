@@ -1,0 +1,330 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+"""The glmark2 image's per-kick log (CONFIG_GLMARK2_KICK_SERIES) as one table
+per scene.
+
+  python3 -I tools/cts/gc_kick_table.py [--frames] LOG... | -
+
+LOG is a console text (- is stdin). The lines read are the "glmark2-kick:"
+lines of driver/samples/zephyr/glmark2/src/gm_kick_series.h and the two
+"not printed" lines of src/main.cpp; the option's help in the sample's Kconfig
+says what each field is. All other lines are ignored.
+
+For every scene (each first line of a log starts one) and each kick number n
+in the frame: the median/min/max over the frames of busy (cyc - idle), rd, wr
+and the signal set's mc, sh, tx, ra. Each scene's first frame (f=0) is skipped.
+
+Kicks that one interrupt retired ("shared=N") have one reading, which each of
+their lines repeats. It is no kick's own value: it is left out of the per-kick
+figures and counted once in its frame. With --frames, after each table, one
+row a frame: busy and rd of each kick ("s": shared, "?": no retire record or
+line not in the console, "-": the frame has no such kick), the frame's shared
+readings, and its total ("-" when a part of the frame has no reading). A
+reading shared by two frames cannot be split: it is counted in the later one,
+the earlier has no total, and the note says so.
+
+The values are differences to the interrupt before, so idle time before a kick
+is in its cyc (not in busy). After a GPU reset within a scene the next
+difference means nothing; the log's lines do not show that.
+
+Exit: 0; 1 no "glmark2-kick:" line in the input; 2 usage, or a broken line or
+an unknown field (named with its file and line number; no table is printed).
+"""
+import re
+import statistics
+import sys
+
+TAG = "glmark2-kick:"
+NO_RECORD = " no retire record"
+HEAD = re.compile(
+    r"(?P<name>.*): set (?P<set>\S+) \(mc=(?P<mc>\w+) sh=(?P<sh>\w+) tx=(?P<tx>\w+) "
+    r"ra=(?P<ra>\w+)\) kicks (?P<kicks>\d+) stored (?P<stored>\d+) left out (?P<lost>\d+), "
+    r"retired (?P<retired>\d+) left out (?P<rlost>\d+)")
+NO_NAME = "not printed (the scene's name does not fit a line)"
+NO_LINE = re.compile(r"kick (\d+) not printed \(it does not fit a line\)")
+
+NUM = r"\d+"
+HEX = r"0x[0-9a-f]{8}"
+# the fields of a kick's line in the order the image prints them
+KICK_FIELDS = (
+    ("f", NUM), ("n", NUM), ("id", NUM), ("to", HEX + r"/\d+x\d+"), ("targets", NUM),
+    ("draws", NUM), ("clears", NUM), ("verts", NUM), ("slot", NUM), ("cmd", HEX + r"\+\d+"),
+    ("arena", HEX + r"\+\d+"), ("ring", NUM), ("vs", HEX + r"/\d+"), ("fs", HEX + r"/\d+"))
+# absent from a kick with no retire record; "shared" follows them when set
+RETIRE_FIELDS = (
+    ("sub", NUM), ("ret", NUM), ("busy", r"[01?]"), ("cyc", NUM), ("idle", NUM), ("rd", NUM),
+    ("wr", NUM), ("mc", NUM), ("sh", NUM), ("tx", NUM), ("ra", NUM))
+VALUES = ("busy", "rd", "wr", "mc", "sh", "tx", "ra")
+
+
+class Broken(Exception):
+    pass
+
+
+def fields(text):
+    """The fields of a kick's line after "NAME: ", as a dict."""
+    record = not text.endswith(NO_RECORD)
+    if not record:
+        text = text[:-len(NO_RECORD)]
+    want = list(KICK_FIELDS + (RETIRE_FIELDS if record else ()))
+    got = text.split(" ")
+    if record and len(got) == len(want) + 1:
+        want.append(("shared", NUM))
+    known = {k for k, _ in KICK_FIELDS + RETIRE_FIELDS} | {"shared"}
+    out = {}
+    for i, word in enumerate(got):
+        key, eq, value = word.partition("=")
+        if eq and key not in known:
+            raise Broken("unknown field '%s'" % key)
+        if i >= len(want) or not eq or key != want[i][0] or not re.fullmatch(want[i][1], value, re.A):
+            raise Broken("broken line at '%s'" % word)
+        out[key] = value if key in ("to", "cmd", "arena", "vs", "fs", "busy") else int(value)
+    if len(got) < len(want):
+        raise Broken("broken line: no field '%s'" % want[len(got)][0])
+    if not record:
+        return out
+    if out.get("shared", 2) < 2:
+        raise Broken("broken line: shared=%d" % out["shared"])
+    out["busy"] = out["cyc"] - out["idle"]
+    return out
+
+
+def parse(text, source, scenes):
+    """Append the scenes of one console text; returns its nameless scenes."""
+    cur = None
+    nameless = 0
+    for number, line in enumerate(text.split("\n"), 1):
+        line = line.strip()
+        if TAG not in line:
+            continue
+        try:
+            if not line.startswith(TAG + " "):
+                raise Broken("broken line: text before '%s'" % TAG)
+            rest = line[len(TAG) + 1:]
+            if rest == NO_NAME:
+                nameless += 1
+                cur = None
+                continue
+            m = NO_LINE.fullmatch(rest)
+            if m:
+                if cur is None:
+                    raise Broken("a kick's line with no log's first line before it")
+                cur["unprinted"] += 1
+                if cur["kicks"]:
+                    cur["holed"].add(cur["kicks"][-1]["f"])
+                cur["hole"] = True
+                check_count(cur)
+                continue
+            m = HEAD.fullmatch(rest)
+            if m:
+                cur = {k: m[k] for k in ("name", "set", "mc", "sh", "tx", "ra")}
+                cur.update({k: int(m[k]) for k in ("kicks", "stored", "lost", "retired", "rlost")})
+                if cur["kicks"] != cur["stored"] + cur["lost"] or cur["rlost"] > cur["retired"]:
+                    raise Broken("broken line: the counts do not add up")
+                cur.update(source=source, kicks_total=cur["kicks"], kicks=[], unprinted=0,
+                           holed=set(), hole=False)
+                scenes.append(cur)
+                continue
+            at = line.rfind(": f=")
+            if at < 0:
+                raise Broken("broken line: neither a log's first line nor a kick's")
+            name = line[len(TAG) + 1:at]
+            kick = fields(line[at + 2:])
+            if cur is None or cur["name"] != name:
+                raise Broken("a kick's line with no log's first line of '%s' before it" % name)
+            last = cur["kicks"][-1] if cur["kicks"] else None
+            if last and (kick["f"], kick["n"]) <= (last["f"], last["n"]):
+                raise Broken("broken line: f=%d n=%d does not follow f=%d n=%d"
+                             % (kick["f"], kick["n"], last["f"], last["n"]))
+            # a gap in the numbers: a line the console lost
+            following = last["n"] + 1 if last and last["f"] == kick["f"] else 0
+            if kick["n"] != following or cur["hole"]:
+                cur["holed"].add(kick["f"])
+            cur["hole"] = False
+            cur["kicks"].append(kick)
+            check_count(cur)
+        except Broken as e:
+            raise Broken("%s: line %d: %s" % (source, number, e)) from None
+    return nameless
+
+
+def check_count(s):
+    if len(s["kicks"]) + s["unprinted"] > s["stored"]:
+        raise Broken("more kick lines than the %d the first line says are stored" % s["stored"])
+
+
+def readings(s):
+    """The shared readings of a scene: each once, with the kicks that repeat it."""
+    groups = {}
+    for k in s["kicks"]:
+        if "shared" in k:
+            key = tuple(k[x] for x in ("ret", "shared", "cyc", "idle") + VALUES[1:])
+            groups.setdefault(key, []).append(k)
+    for g in groups.values():
+        if len(g) > g[0]["shared"]:
+            raise Broken("%s: %s: %d lines repeat one reading marked shared=%d"
+                         % (s["source"], s["name"], len(g), g[0]["shared"]))
+    return list(groups.values())
+
+
+def counts(s):
+    records = sum(1 for k in s["kicks"] if "cyc" in k)
+    stored = s["retired"] - s["rlost"]
+    if records > stored:
+        raise Broken("%s: %s: %d kick lines have a retire record, the first line says %d are stored"
+                     % (s["source"], s["name"], records, stored))
+    return {"kicks left out": s["lost"], "retirements left out": s["rlost"],
+            "kicks with no retire record": len(s["kicks"]) - records,
+            # the set-up's kicks, and those of lines that are not here
+            "retire records with no kick line": stored - records,
+            "lines marked shared": sum(1 for k in s["kicks"] if "shared" in k),
+            "kick lines not printed": s["unprinted"],
+            "stored kicks with no line": s["stored"] - len(s["kicks"]) - s["unprinted"]}
+
+
+def number(x):
+    return "%d" % x if x == int(x) else "%.1f" % x
+
+
+def table(rows):
+    width = [max(len(r[i]) for r in rows) for i in range(len(rows[0]))]
+    return ["  ".join(c.rjust(w) for c, w in zip(r, width)).rstrip() for r in rows]
+
+
+def kick_table(s):
+    kicks = [k for k in s["kicks"] if k["f"] != 0]
+    if not kicks:
+        return ["no kick after the first frame"]
+    rows = [["n", "frames", "own", "shared", "no record"]
+            + ["busy", "rd", "wr"] + ["%s:%s" % (x, s[x]) for x in ("mc", "sh", "tx", "ra")]]
+    for n in sorted({k["n"] for k in kicks}):
+        at = [k for k in kicks if k["n"] == n]
+        own = [k for k in at if "cyc" in k and "shared" not in k]
+        shared = sum(1 for k in at if "shared" in k)
+        row = [str(n), str(len(at)), str(len(own)), str(shared),
+               str(len(at) - len(own) - shared)]
+        for v in VALUES:
+            got = [k[v] for k in own]
+            row.append("/".join(map(number, (statistics.median(got), min(got), max(got))))
+                       if got else "-")
+        rows.append(row)
+    return table(rows)
+
+
+def frame_table(s, groups):
+    frames = {}
+    for k in s["kicks"]:
+        frames.setdefault(k["f"], {})[k["n"]] = k
+    frames.pop(0, None)
+    if not frames:
+        return []
+    holed = set(s["holed"])
+    # the store is full, or lines are missing at the end: the last frame is cut
+    if s["lost"] or len(s["kicks"]) + s["unprinted"] < s["stored"]:
+        holed.add(max(frames))
+    shared, elsewhere, notes = {}, set(), {}
+    for g in groups:
+        of = sorted({k["f"] for k in g})
+        shared.setdefault(of[-1], []).append(g[0])
+        for f in of[:-1]:
+            elsewhere.add(f)
+            notes.setdefault(f, []).append("shared reading counted in frame %d" % of[-1])
+            notes.setdefault(of[-1], []).append("shared reading includes frame %d" % f)
+    columns = 1 + max(n for f in frames.values() for n in f)
+    head = ["frame"]
+    for n in range(columns):
+        head += ["busy%d" % n, "rd%d" % n]
+    rows = [head + ["shared busy", "shared rd", "total busy", "total rd", "note"]]
+    for f, kicks in sorted(frames.items()):
+        row = [str(f)]
+        own = []
+        whole = f not in holed and f not in elsewhere
+        for n in range(columns):
+            k = kicks.get(n)
+            if k is None:
+                # a number below the frame's highest is a lost line
+                mark = "?" if n < max(kicks) else "-"
+                row += [mark, mark]
+            elif "shared" in k:
+                row += ["s", "s"]
+            elif "cyc" in k:
+                own.append(k)
+                row += [str(k["busy"]), str(k["rd"])]
+            else:
+                whole = False
+                row += ["?", "?"]
+        once = shared.get(f, [])
+        note = notes.get(f, []) + (["lines missing"] if f in holed else [])
+        for v in ("busy", "rd"):
+            row.append(str(sum(k[v] for k in once)) if once else "-")
+        for v in ("busy", "rd"):
+            row.append(str(sum(k[v] for k in own + once)) if whole else "-")
+        rows.append(row + ["; ".join(note)])
+    return table(rows)
+
+
+def render(scenes, nameless, frames):
+    out = []
+    total = {}
+    for i, s in enumerate(scenes, 1):
+        groups = readings(s)
+        c = counts(s)
+        for k, v in c.items():
+            total[k] = total.get(k, 0) + v
+        out.append("== scene %d: %s (%s, set %s)" % (i, s["name"], s["source"], s["set"]))
+        out.append("kicks %d, stored %d, lines %d; first frame (f=0) skipped: %d lines"
+                   % (s["kicks_total"], s["stored"], len(s["kicks"]),
+                      sum(1 for k in s["kicks"] if k["f"] == 0)))
+        out.append("median/min/max over the frames' own readings:")
+        out.extend(kick_table(s))
+        if frames:
+            out.append("")
+            out.extend(frame_table(s, groups))
+        out.extend("%s: %d" % kv for kv in c.items())
+        out.append("")
+    out.append("== all scenes: %d" % len(scenes))
+    out.extend("%s: %d" % kv for kv in total.items())
+    out.append("scenes not printed (the name does not fit a line): %d" % nameless)
+    return "\n".join(out)
+
+
+def main(argv):
+    frames = False
+    paths = []
+    for a in argv:
+        if a in ("-h", "--help"):
+            print(__doc__)
+            return 0
+        if a == "--frames":
+            frames = True
+        elif a.startswith("-") and a != "-":
+            paths = []
+            break
+        else:
+            paths.append(a)
+    if not paths:
+        sys.stderr.write("usage: gc_kick_table.py [--frames] LOG... | -\n")
+        return 2
+    scenes = []
+    nameless = 0
+    try:
+        for path in paths:
+            if path == "-":
+                text = sys.stdin.buffer.read().decode("utf-8", "replace")
+            else:
+                with open(path, encoding="utf-8", errors="replace") as f:
+                    text = f.read()
+            nameless += parse(text, path, scenes)
+        if not scenes and not nameless:
+            sys.stderr.write("gc_kick_table: no '%s' line\n" % TAG)
+            return 1
+        print(render(scenes, nameless, frames))
+    except (OSError, Broken) as e:
+        sys.stderr.write("gc_kick_table: %s\n" % e)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

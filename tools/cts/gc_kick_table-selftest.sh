@@ -1,0 +1,132 @@
+#!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# Self-test of tools/cts/gc_kick_table.py on console lines made by hand here,
+# in the shapes of driver/samples/zephyr/glmark2/src/gm_kick_series.h: the two
+# whole lines that host/kick_series_test.c expects, a normal scene, shared
+# readings, kicks with no retire record, left-out and unprinted kicks, and the
+# refusals. No board.
+#
+#   tools/cts/gc_kick_table-selftest.sh
+#
+# gate-row: row: tools   gc_kick_table-selftest.sh (the per-kick log's reader on hand-made console lines)
+# gate-row: run: selftest_row tools/cts/gc_kick_table-selftest.sh
+set -u
+HERE=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=tools/selftest_checks.sh
+. "$HERE/../selftest_checks.sh"
+checks_sites chk
+T=$HERE/gc_kick_table.py
+W=$(mktemp -d "${TMPDIR:-/tmp}/kicktable.XXXXXX") || exit 1
+trap 'rm -rf "$W"' EXIT
+fail=0
+chk() { checks_ran; if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
+
+# run FILE [OPTION]: the output in $W/out, stderr in $W/err, the code in $rc
+run() { python3 -I "$T" ${2:+"$2"} "$W/$1" >"$W/out" 2>"$W/err"; rc=$?; }
+# has FILE TEXT: a line of FILE, its runs of blanks as one, holds TEXT
+has() { sed 's/^ *//; s/  */ /g' "$W/$1" | grep -qF -- "$2"; }
+# row TEXT: a line of the output, blanks as above, is TEXT
+row() { sed 's/^ *//; s/  */ /g' "$W/out" | grep -qxF -- "$1"; }
+
+SET='set SH0 (mc=SH0_READ_BANDWIDTH sh=PS_INST tx=MEM_READ_IN_8B ra=VALID_QUAD_AFTER_EARLY_Z)'
+N='[terrain] <default>'
+# head KICKS STORED LEFT_OUT RETIRED LEFT_OUT
+head_line() { echo "glmark2-kick: $N: $SET kicks $1 stored $2 left out $3, retired $4 left out $5"; }
+# kick F N: the fields of the submit record
+kick() { echo "glmark2-kick: $N: f=$1 n=$2 id=9 to=0x81000000/800x600 targets=1 draws=5 clears=0 verts=60 slot=3 cmd=0x80001000+4096 arena=0x80100000+512 ring=77 vs=0x82000000/11 fs=0x82001000/22"; }
+# got RET CYC IDLE RD [SHARED]: the fields of the retire record
+got() { echo " sub=1 ret=$1 busy=0 cyc=$2 idle=$3 rd=$4 wr=32 mc=5 sh=6 tx=7 ra=8${5:+ shared=$5}"; }
+
+# the two whole lines that kick_series_test.c expects, as they are there
+{
+	echo "boot text"
+	echo "glmark2-kick: [clear] <default>: set MMU (mc=MMU_READ_BANDWIDTH sh=RENDERED_PIXEL tx=MEM_READ ra=VALID_QUAD_AFTER_EARLY_Z) kicks 0 stored 0 left out 0, retired 0 left out 0"
+	echo "glmark2-kick: arm=on [terrain] <default>: set SH0 (mc=SH0_READ_BANDWIDTH sh=PS_INST tx=MEM_READ_IN_8B ra=VALID_QUAD_AFTER_EARLY_Z) kicks 1 stored 1 left out 0, retired 1 left out 0"
+	printf '%s\r\n' "glmark2-kick: arm=on [terrain] <default>: f=1 n=0 id=9 to=0x81000000/800x600 targets=2 draws=5 clears=1 verts=6000000000 slot=3 cmd=0x80001000+4096 arena=0x80100000+512 ring=77 vs=0x82000000/11 fs=0x82001000/22 sub=20 ret=90 busy=0 cyc=1 idle=2 rd=24 wr=32 mc=5 sh=6 tx=7 ra=8"
+} >"$W/verbatim"
+run verbatim
+chk "verbatim lines: read" '[ $rc = 0 ] && has out "== scene 1: [clear] <default>" && has out "set MMU"'
+chk "verbatim lines: every value" 'row "0 1 1 0 0 -1/-1/-1 24/24/24 32/32/32 5/5/5 6/6/6 7/7/7 8/8/8"'
+chk "verbatim lines: signal names" 'has out "mc:SH0_READ_BANDWIDTH sh:PS_INST tx:MEM_READ_IN_8B ra:VALID_QUAD_AFTER_EARLY_Z"'
+
+# a normal scene: frame 0 (far off) is skipped, then three frames of two kicks
+{
+	head_line 8 8 0 9 0
+	echo "$(kick 0 0)$(got 10 9000 0 9000)"
+	echo "$(kick 0 1)$(got 20 9000 0 9000)"
+	echo "$(kick 1 0)$(got 30 110 10 800)"
+	echo "$(kick 1 1)$(got 40 220 20 80)"
+	echo "some other line"
+	echo "$(kick 2 0)$(got 50 310 10 1600)"
+	echo "$(kick 2 1)$(got 60 240 20 160)"
+	echo "$(kick 3 0)$(got 70 210 10 2400)"
+	echo "$(kick 3 1)$(got 80 230 20 240)"
+} >"$W/normal"
+run normal
+chk "normal: exit 0, first frame said skipped" '[ $rc = 0 ] && has out "first frame (f=0) skipped: 2 lines"'
+chk "normal: median, min, max" 'row "0 3 3 0 0 200/100/300 1600/800/2400 32/32/32 5/5/5 6/6/6 7/7/7 8/8/8" && row "1 3 3 0 0 210/200/220 160/80/240 32/32/32 5/5/5 6/6/6 7/7/7 8/8/8"'
+chk "normal: the set-up record" 'has out "retire records with no kick line: 1"'
+chk "normal: no frame rows unasked" '! has out "total busy"'
+run normal --frames
+chk "frames: a row a frame" 'row "1 100 800 200 80 - - 300 880" && row "3 200 2400 210 240 - - 410 2640"'
+chk "frames: none for the first" '! grep -q "^ *0 *9000" "$W/out"'
+
+# shared readings: frame 1 has two of one interrupt; one interrupt retires
+# frame 2's second kick and frame 3's first
+{
+	head_line 7 7 0 7 0
+	echo "$(kick 0 0)$(got 10 1 0 8)"
+	echo "$(kick 1 0)$(got 30 500 100 800 2)"
+	echo "$(kick 1 1)$(got 30 500 100 800 2)"
+	echo "$(kick 2 0)$(got 40 70 0 16)"
+	echo "$(kick 2 1)$(got 50 900 0 640 2)"
+	echo "$(kick 3 0)$(got 50 900 0 640 2)"
+	echo "$(kick 3 1)$(got 60 60 0 24)"
+} >"$W/shared"
+run shared --frames
+chk "shared: no kick's own value" 'row "0 3 1 2 0 70/70/70 16/16/16 32/32/32 5/5/5 6/6/6 7/7/7 8/8/8" && row "1 3 1 2 0 60/60/60 24/24/24 32/32/32 5/5/5 6/6/6 7/7/7 8/8/8"'
+chk "shared: once in the frame" 'row "1 s s s s 400 800 400 800"'
+chk "shared across frames: the earlier has no total" 'row "2 70 16 s s - - - - shared reading counted in frame 3"'
+chk "shared across frames: once, in the later" 'row "3 s s 60 24 900 640 960 664 shared reading includes frame 2"'
+chk "shared: lines counted" 'has out "lines marked shared: 4"'
+
+# kicks left out, no retire record, a line not printed, a scene not printed
+{
+	head_line 9 5 4 7 2
+	echo "$(kick 0 0)$(got 10 1 0 8)"
+	echo "$(kick 1 0)$(got 20 50 0 8)"
+	echo "$(kick 1 1) no retire record"
+	echo "glmark2-kick: kick 3 not printed (it does not fit a line)"
+	echo "$(kick 2 1)$(got 40 60 0 16)"
+	echo "glmark2-kick: not printed (the scene's name does not fit a line)"
+} >"$W/dropped"
+run dropped --frames
+chk "dropped: left out" '[ $rc = 0 ] && has out "kicks left out: 4" && has out "retirements left out: 2"'
+chk "dropped: records without a partner" 'has out "kicks with no retire record: 1" && has out "retire records with no kick line: 2"'
+chk "dropped: not printed" 'has out "kick lines not printed: 1" && has out "scenes not printed (the name does not fit a line): 1"'
+chk "dropped: no total without a reading" 'row "1 50 8 ? ? - - - - lines missing"'
+chk "dropped: a lost kick's frame" 'row "2 ? ? 60 16 - - - - lines missing"'
+
+# refuse LINE WHY: a log's first line, then LINE, refused as line 2 with WHY
+refuse() {
+	{ head_line 1 1 0 1 0; echo "$1"; } >"$W/bad"
+	run bad
+	[ $rc = 2 ] && [ ! -s "$W/out" ] && has err "line 2: " && has err "$2"
+}
+good="$(kick 1 0)$(got 20 50 0 8)"
+chk "refused: unknown field" 'refuse "$good extra=1" "unknown field '\''extra'\''"'
+chk "refused: a cut line" 'refuse "${good% wr=*}" "no field '\''wr'\''"'
+chk "refused: a bad value" 'refuse "${good/cyc=50/cyc=5x}" "broken line at '\''cyc=5x'\''"'
+chk "refused: text after the line" 'refuse "$good [00:01] reset" "broken line"'
+chk "refused: text before the line" 'refuse "uart:~$ $good" "text before"'
+chk "refused: no kind of line" 'refuse "glmark2-kick: $N: set SH0" "neither"'
+chk "refused: another scene'\''s kick" 'refuse "${good/terrain/refract}" "no log'\''s first line"'
+
+echo "boot text" >"$W/none"
+run none
+chk "no kick line: exit 1" '[ $rc = 1 ]'
+
+checks_end || exit 1
+exit $fail
