@@ -106,13 +106,21 @@ for (a, b), nm in zip(cut, names):
         elif mode in ('board', 'x2'):           # tally walks tree.txt: rows not run are all '-'
             rows.append((i, table[i], '-', '-', '-', '-', '-', '-', '-'))
     write(d, rows, commit)
+    # entries 5 and 9 stopped short: board.sh says done_stopped, and causes.tsv declares them
+    readme = os.path.join(d, 'README.md')
+    text = open(readme).read()
+    for i in (5, 9):
+        for name in ('imx8mp', 'x2'):
+            text = text.replace('%s e%02d rc=0 verdict=done ' % (name, i), '%s e%02d rc=4 verdict=done_stopped ' % (name, i))
+    open(readme, 'w').write(text)
 PY
 
 py() { python3 -I "$@"; }
 for mode in board committed x2; do
 	py "$work/gen.py" "$work" "$HERE" "$C1" "$mode" "$TABLE" "$MUST" || { echo "generator failed" >&2; exit 2; }
 done
-mp() { python3 "$MERGE" --table "$TABLE" --mustpass "$MUST" "$@"; }
+printf 'accepted-shortfall\te%d\tmade-up-stop\t%s\tmade-up reason\n' 5 "${C1:0:8}" 9 "${C1:0:8}" > "$work/causes.tsv"
+mp() { python3 "$MERGE" --table "$TABLE" --mustpass "$MUST" --causes "$work/causes.tsv" "$@"; }
 
 mapfile -t S < <(ls -d "$work"/committed/*/)
 mapfile -t B < <(ls -d "$work"/board/*/)
@@ -215,7 +223,8 @@ mp --notpass "${XS[@]}" > "$work/xnp.tsv" 2> /dev/null; rc=$?
 diff <(grep -v '^#' "$work/np.tsv") <(grep -v '^#' "$work/xnp.tsv") > /dev/null; expect "X2 notpass rows equal the Verdin-form rows of the same results" $?
 diff <(grep '^# e[0-9]*: ' "$work/np.tsv") <(grep '^# e[0-9]*: ' "$work/xnp.tsv") > /dev/null; expect "X2 notpass per-entry comments equal (begun derived from the numbers)" $?
 grep -v '^#' "$work/xnp.tsv" | grep -Evq "$shape"; [ $? = 1 ]; expect "every X2 notpass row is <record>:<Status> <case>" $?
-mp --totals "${XS[@]}" 2> /dev/null | tail -1 | grep -qxF "$XL"; expect "X2 totals end with the Armadillo-X2 line" $?
+# the accepted shortfalls of entries 5 and 9 are noted below the totals
+mp --totals "${XS[@]}" 2> /dev/null | grep -v '^# accepted shortfall: ' | tail -1 | grep -qxF "$XL"; expect "X2 totals end with the Armadillo-X2 line" $?
 mp --totals "${XS[@]}" 2> /dev/null | grep -q '^no record: 0 of 133 entries (none)'; expect "X2 totals: no missing entry" $?
 mp --check "${S[0]}" "${S[1]}" "${XS[2]}" > "$work/x3.out" 2>&1; rc=$?
 { [ "$rc" = 0 ] && grep -q '^boards: .*rows001-045: Verdin iMX8M Plus (entries [0-9-]*); .*rows046-090: Verdin iMX8M Plus (entries [0-9-]*); 2026-11-imx8mp-gles3-x2-[0-9a-f]*-rows91-133: Armadillo-X2 (i.MX 8M Plus, GC7000UL) (entries 90-132)' "$work/x3.out" \

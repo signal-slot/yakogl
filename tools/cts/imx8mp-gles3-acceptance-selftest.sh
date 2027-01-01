@@ -391,8 +391,10 @@ gzip -dc "$FROZEN/gles3-mustpass.txt.gz" >"$R/tools/cts/gles3-mustpass.txt"
 V="$R/tools/cts/log/2026-11-16-imx8mp-gles3-0123abcd-rows01-67"
 X="$R/tools/cts/log/2026-11-16-imx8mp-gles3-0123abcd-rows68-133"
 mkdir -p "$V" "$X"
-python3 -I - "$FROZEN/imx8mp-gles3-tree.txt" "$V" "$X" <<'PYEOF'
-import sys
+python3 -I - "$FROZEN/imx8mp-gles3-tree.txt" "$V" "$X" "$HERE" "$R/tools/cts/gles3-mustpass.txt" <<'PYEOF'
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location('merge', sys.argv[4] + '/imx8mp-gles3-merge.py')
+m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 table = [l.rstrip('\n') for l in open(sys.argv[1]) if l.strip() and not l.lstrip().startswith('#')]
 c = '0123abcd' + '0' * 32
 for d, lo, hi, board in ((sys.argv[2], 0, 67, 'imx8mp'), (sys.argv[3], 67, len(table), 'x2')):
@@ -409,13 +411,13 @@ for d, lo, hi, board in ((sys.argv[2], 0, 67, 'imx8mp'), (sys.argv[3], 67, len(t
                         'result=record:DEQP resets=absent back_after=90s uptime=25s\n' % i)
     with open(d + '/results.tsv', 'w') as f:
         f.write('# index\tfilter\tbegun\tpassed\tfailed\tnotsup\tother\tnoresult\tfailing names\n')
-        for i, e in enumerate(table):
+        for i, (e, cases) in enumerate(zip(table, m.entry_cases(table, sys.argv[5]))):
             if not lo <= i < hi:
                 f.write('%d\t%s\t-\t-\t-\t-\t-\t-\t-\n' % (i, e))
             elif board == 'x2':
-                f.write('%d\t%s\t-\t1\t0\t0\t0\t-\t-\n' % (i, e))
+                f.write('%d\t%s\t-\t%d\t0\t0\t0\t-\t-\n' % (i, e, len(cases)))
             else:
-                f.write('%d\t%s\t1\t1\t0\t0\t0\t0\t-\n' % (i, e))
+                f.write('%d\t%s\t%d\t%d\t0\t0\t0\t0\t-\n' % (i, e, len(cases), len(cases)))
 PYEOF
 NT=$(grep -cvE '^[[:space:]]*(#|$)' "$FROZEN/imx8mp-gles3-tree.txt")
 out=$(sh "$ACC" "$R" 2>/dev/null)
