@@ -4,5 +4,5 @@
 case	status	value	detail
 glmark2 [function] fragment-complexity=medium:fragment-steps=5	Pass	11.142	
 glmark2 [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5	Pass	6.989	
-glmark2 [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5	Fail	-	GPU hang: fence did not complete in 2000 ms, GPU reset, 7 time(s) in 50 passes over 5 boots: boot 1 entry 5 fence 7291; boot 3 entry 8 fence 10253; boot 3 entry 29 fence 36332; boot 4 entry 2 fence 2581; boot 4 entry 11 fence 13993; boot 4 entry 17 fence 21667; boot 4 entry 20 fence 25044
+glmark2 [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5	Fail	-	GPU hang: fence did not complete in 2000 ms, GPU reset, 7 time(s) in 60 passes over 6 boots: boot 1 entry 5 fence 7291; boot 3 entry 8 fence 10253; boot 3 entry 29 fence 36332; boot 4 entry 2 fence 2581; boot 4 entry 11 fence 13993; boot 4 entry 17 fence 21667; boot 4 entry 20 fence 25044
 glmark2 score	Pass	123	glmark2 Score
