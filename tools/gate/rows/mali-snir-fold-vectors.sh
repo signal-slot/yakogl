@@ -21,10 +21,7 @@ if [ "${1-}" = --probe ]; then
 fi
 dir=build/mali-check/snir-fold
 mkdir -p "$dir" || exit 1
-exec 8>>"$MESA_PAN_TREE/build-pan/.yakogl-pan_shc.lock" || exit 1
-flock 8 || { echo "nir_fold_vectors: cannot lock $MESA_PAN_TREE/build-pan"; exit 1; }
-TMPDIR=$PWD/$dir tools/mali/nir_fold_vectors.sh "$MESA_PAN_TREE" >"$dir/nir_fold_vectors.txt" || { exec 8>&-; exit 1; }
-exec 8>&-
+TMPDIR=$PWD/$dir tools/mali/nir_fold_vectors.sh "$MESA_PAN_TREE" >"$dir/nir_fold_vectors.txt" || exit 1
 cmp "$dir/nir_fold_vectors.txt" tools/mali/testdata/nir_fold_vectors.txt ||
   { echo "nir_fold_vectors.txt: not what nir_fold_vectors.sh makes from MESA_PAN_TREE"; exit 1; }
 echo "nir_fold_vectors.txt == nir_fold_vectors.sh on MESA_PAN_TREE ($(grep -vc '^#' "$dir/nir_fold_vectors.txt") cases)"

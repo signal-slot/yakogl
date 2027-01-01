@@ -48,6 +48,7 @@ include (its sysval and resource-table part, transcribed).
 ```sh
 tools/mali/build_pan_shc.sh <mesa-26.2.1.tar.xz> <work dir>   # once: extract, configure, build
 tools/mali/build_pan_shc.sh --update <work dir>/mesa-26.2.1   # after a change here
+tools/mali/build_pan_shc.sh --out <dir> <work dir>/mesa-26.2.1  # the tree only read
 ```
 
 The tarball is checked against `third_party/mesa-26.2.1/UPSTREAM`. The tree is
@@ -522,8 +523,9 @@ these rows besides the Mali tests:
   count): `route_cells.py` on synthetic rows, each cell and rule.
 - **The route's measure**: `route.sh measure testdata` runs and gives one row
   per pair; the rows are not judged.
-- **With `MESA_PAN_TREE`** set to a tree from `build_pan_shc.sh`: it rebuilds
-  pan_shc from the checkout, requires no compiler warning in pan_shc's sources
+- **With `MESA_PAN_TREE`** set to a tree from `build_pan_shc.sh`: it builds
+  pan_shc from the checkout in a directory of its own (`--out`, the tree is
+  only read), requires no compiler warning in pan_shc's sources
   and the build line `pan_shc: build <git describe --always --dirty of this
   checkout> mesa 26.2.1`, runs pan_shc on tri and tri_varying and requires every
   region to be equal to `testdata/*.expect.json` (the shim driver's programs,

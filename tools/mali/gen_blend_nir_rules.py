@@ -136,6 +136,9 @@ def load(tree):
     nir = os.path.join(tree, 'src/compiler/nir')
     bif = os.path.join(tree, 'src/panfrost/compiler/bifrost')
     sys.path.insert(0, nir)
+    # the Mesa tree is read, never written (no __pycache__ in it); the
+    # caller's python3 -I ignores PYTHONDONTWRITEBYTECODE
+    sys.dont_write_bytecode = True
     argv = sys.argv
     sys.argv = ['nir_opt_algebraic.py', '--out', os.devnull]
     src = open(os.path.join(nir, 'nir_opt_algebraic.py')).read()
