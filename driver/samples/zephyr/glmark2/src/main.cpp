@@ -193,6 +193,21 @@ extern "C" int gc_debug_set_lane_z_literals(int mode); /* the Vivante backend's 
 #elif defined(CONFIG_GLMARK2_GC_LOOP_HANG_MODE_3)
 #define GLMARK2_LOOP_HANG_MODE 3
 #define GLMARK2_LOOP_HANG_WHAT "no instruction prefetch"
+#elif defined(CONFIG_GLMARK2_GC_LOOP_HANG_MODE_4)
+#define GLMARK2_LOOP_HANG_MODE 4
+#define GLMARK2_LOOP_HANG_WHAT "NXP's vertex-window words"
+#elif defined(CONFIG_GLMARK2_GC_LOOP_HANG_MODE_5)
+#define GLMARK2_LOOP_HANG_MODE 5
+#define GLMARK2_LOOP_HANG_WHAT "NXP's vertex-window words and load-balancing byte"
+#elif defined(CONFIG_GLMARK2_GC_LOOP_HANG_MODE_6)
+#define GLMARK2_LOOP_HANG_MODE 6
+#define GLMARK2_LOOP_HANG_WHAT "an FE to PE stall before each draw in place of RA to PE"
+#elif defined(CONFIG_GLMARK2_GC_LOOP_HANG_MODE_7)
+#define GLMARK2_LOOP_HANG_MODE 7
+#define GLMARK2_LOOP_HANG_WHAT "no instruction cache invalidate at a stream's start"
+#elif defined(CONFIG_GLMARK2_GC_LOOP_HANG_MODE_8)
+#define GLMARK2_LOOP_HANG_MODE 8
+#define GLMARK2_LOOP_HANG_WHAT "NXP's vertex-window words and GL_USC_CONTROL"
 #endif
 #if defined(GLMARK2_LOOP_HANG_MODE)
 extern "C" int gc_debug_set_loop_hang(int mode); /* the Vivante backend's test knob */
