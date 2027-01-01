@@ -489,14 +489,6 @@ config GC_GL_TEST_COUNTER_SELECT
 	  select 1 a sixteenth of the way in, and "63 or more" does not say
 	  whether the waits are a sixth of the run or all of it.
 
-config GC_GL_TEST_ZPROBE_MILLI
-	int "The depth case 53 clears to, in thousandths"
-	default 500
-	range 0 1000
-	help
-	  Case 53 ends with a depth clear to this value and no draw after it.
-	  500 is the 0.5 that gl_test case 13's first check asks for.
-
 config GC_GL_TEST_SKIP
 	string "Cases the regression set leaves out (decimal, comma separated)"
 	default ""
