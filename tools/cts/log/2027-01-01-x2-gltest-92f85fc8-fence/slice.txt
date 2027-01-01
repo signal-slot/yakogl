@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-x2-gltest-92f85fc8-fence: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the Armadillo-X2
+board=x2
+set=gltest
+commit=92f85fc8dbd2e647e5d0ab58588f523b139814ef
+date=2027-01-01
+result=cases
+scope=gl_test, the default case list (49 cases) and cases 0-47 (prj_sweep.conf, SEL=256), one boot each, default options; on the Armadillo-X2, not the Verdin i.MX8MP
