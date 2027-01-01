@@ -37,7 +37,10 @@
 #[path = "../src/gl/mag_proof.rs"]
 mod mag_proof;
 
+// `log2_upper` is the library's `log2` without `std` only; this copy of the
+// file has `std`, and tests/pvr_chain_levels.rs tests the function.
 #[path = "../src/gl/lod_bound.rs"]
+#[allow(dead_code)]
 mod lod_bound;
 
 use lod_bound::*;
