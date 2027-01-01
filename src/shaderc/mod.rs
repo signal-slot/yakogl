@@ -113,6 +113,49 @@ pub fn native_array_enabled() -> bool {
     (unsafe { core::ptr::addr_of!(pvr_native_array).read() }) != 0
 }
 
+/// The most constants one stage reads past its uniform array
+/// ([`compiler_constants`]): what the GL core keeps room for in a program's
+/// arrays. One row of the PowerVR's shared-register allocation, which is
+/// counted in sixteens. 0 on a build whose compiler places none.
+pub const COMPILER_CONSTANTS_MAX: usize =
+    if cfg!(all(feature = "shaderc-online", feature = "gpu-powervr", not(feature = "gpu-mali"))) { 16 } else { 0 };
+
+/// Whether whoever draws appends [`compiler_constants`] to a stage's uniform
+/// array. Off at boot: a program the PowerVR's compiler makes then loads
+/// every number itself and needs nothing of its caller (the precompiled
+/// tables, whose rows carry no such list, and the back end's own programs).
+/// The GL core turns it on with its first context.
+static CONSTANTS_APPENDED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// Promise to append [`compiler_constants`] at every draw from now on, or
+/// take the promise back; returns what it was.
+pub fn set_constants_appended(on: bool) -> bool {
+    CONSTANTS_APPENDED.swap(on, core::sync::atomic::Ordering::Relaxed)
+}
+
+/// [`set_constants_appended`]'s promise.
+pub fn constants_appended() -> bool {
+    CONSTANTS_APPENDED.load(core::sync::atomic::Ordering::Relaxed)
+}
+
+/// The numbers `sh`'s code reads from the shared registers right past the
+/// `uniform_dwords` dwords of its uniform array, at most
+/// [`COMPILER_CONSTANTS_MAX`]: a number the PowerVR has no constant register
+/// for, read where a uniform is (`powervr::prepare::constants_in_place`)
+/// instead of loaded by an instruction group of its own. Every draw with
+/// `sh` hands the array over with these behind it.
+pub fn compiler_constants(sh: &ShcShader) -> &'static [u32] {
+    #[cfg(all(feature = "shaderc-online", feature = "gpu-powervr", not(feature = "gpu-mali")))]
+    {
+        online::backend::pvr_constants(sh)
+    }
+    #[cfg(not(all(feature = "shaderc-online", feature = "gpu-powervr", not(feature = "gpu-mali"))))]
+    {
+        let _ = sh;
+        &[]
+    }
+}
+
 /// The PowerVR's native 3D texture (`gl::native_vol`,
 /// docs/notes/pvr-3d-native.md), default ON (since the compile cache key
 /// covers the switch, `tests/pvr_native_switch_cache.rs`, and a volume drawn

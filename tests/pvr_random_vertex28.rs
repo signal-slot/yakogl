@@ -56,7 +56,7 @@ use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::shaderc::online::backend::uni_key_of;
-use yakogl::shaderc::{ShcShader, UniKey};
+use yakogl::shaderc::{compiler_constants, ShcShader, UniKey};
 
 /// The case's vertex shader, byte for byte as the generator writes it.
 const VS: &str = "#version 300 es
@@ -356,6 +356,10 @@ fn v_color(d: &Drawn, l: i32, v: usize) -> [f32; 4] {
             inp.shared[u.dword_off as usize] = x;
         }
     }
+    /* the numbers the code reads behind the uniforms, as the draw appends them */
+    let end = sh.uniform_dwords as usize;
+    let consts = compiler_constants(sh);
+    inp.shared[end..end + consts.len()].copy_from_slice(consts);
     for a in d.attribs.iter().flatten() {
         for c in 0..a.components as usize {
             inp.vtxin[a.vi_reg as usize + c] = a.values[v][c];
