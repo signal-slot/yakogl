@@ -412,11 +412,13 @@ glmark2-picture: <scene info string>: absent (the readback failed)
 The frame is read with `glReadPixels` after the scene's last `update()` and
 before its last `eglSwapBuffers`, so the pixels are the frame the scene
 ended on (the back buffer holds the next frame after the swap). The
-scene's own clock stops in `update()`, so its FPS is unchanged, and the
-readback's cycles are taken out of the `glmark2-frame:` line's `frame` total.
-The readback waits for the last frame's render, so that frame's `swap`
-(which would have waited) is shorter by that wait: one frame in N of the
-`glmark2-frame:` means, outside the score. The code is in `driver/samples/zephyr/glmark2/src/main.cpp`
+readback's cycles are taken out of the `glmark2-frame:` line's `frame` total,
+and out of that line only: glmark2 reads its scene clock again when it tears
+the scene down (`Scene::finish`), so the readback is inside the scene's FPS
+and frame time and inside the score, as is the frame dump below where an image
+has it. The readback waits for the last frame's render, so that frame's
+`swap` (which would have waited) is shorter by that wait: one frame in N of
+the `glmark2-frame:` means. The code is in `driver/samples/zephyr/glmark2/src/main.cpp`
 (`capture_picture`) and, copied, in `tools/hostharness/glmark2/host_main.cpp`,
 which prints the same line on stderr from the same probe and grid code;
 change both together. The host reads the XRGB window buffer it gave EGL
@@ -447,8 +449,11 @@ glmark2-fb: end crc32 <hex>
 (`src/gm_fb_row.h`): base64 of its bytes, or `r:` and base64 of its pixels in
 runs (a control byte c, then c + 1 pixels as they are for c < 128, or one pixel
 that stands c - 126 times). No row refers to another. 800x600 is 1.9 MB of text
-at most (a few minutes at 115200 baud), much less where rows have runs of equal
-pixels, and the scene waits for it (the readback is outside the score either way). Every row has its
+at most (minutes at 115200 baud), much less where rows have runs of equal
+pixels, so the time a dump takes depends on how well the scene's rows
+compress. The scene waits for it, and **the wait counts in glmark2's own FPS,
+frame time and score** ("The picture value", above): only the `glmark2-frame:`
+line leaves it out. The score of a dump image is not a measurement. Every row has its
 number and a CRC-16/CCITT-FALSE (the picture value's), and the end line has
 the CRC-32 of all rows, so a lossy UART costs the rows it touched and says
 which. `tools/cts/glmark2-fb.py <console log> <out.png> [--scene SUBSTRING]` (or
@@ -699,8 +704,14 @@ known words, then each page decoded by `yakogl-tools record`).
   the frame's swap plus show.
 - **Page 3** reads `HI_PROFILE_TOTAL_CYCLES`, `_IDLE_CYCLES`, `_READ_BYTES8`
   and `_WRITE_BYTES8` before every frame's t0 (32-bit, they wrap in about
-  5 s at 800 MHz) and adds the differences; bytes = BYTES8 x 8; core MHz =
-  total cycles / frame-to-frame us.
+  5 s at 800 MHz) and adds the differences; one count is 16 bytes, not the 8
+  of the registers' names (`GC_HI_COUNT_BYTES`,
+  `driver/src/vivante/gc_render.h`, which says how it was found); core MHz =
+  total cycles / frame-to-frame us. Where page 3 is asked, a `glmark2-page3:`
+  line repeats the values in full and ends in `count_bytes 16`. A console
+  without that field is from an image from before commit `07f451816`, which
+  took a count for 8 bytes: double its KiB. The record's words name no unit;
+  the image's commit says which they hold.
 - **Page 4** (selector 0x1004, w0 = 0x594b0c04) is the means over the
   scene's frames of the differences of `yakogl_gc_fallback_stats`
   (`driver/samples/zephyr/glmark2/src/gm_gc_fallback.h`: cumulative 64-bit `gpu_mip_chains`,
@@ -735,6 +746,133 @@ i.MX8MP, the records; they judge nothing the sample did not print.
   table's form to review and paste into `glmark2-pictures.txt`;
   `--check-records <dir>` and `--self-test` are the others.
   `tools/cts/README.md` ("The glmark2 picture") has the judgement classes.
+
+### The per-kick log (`CONFIG_GLMARK2_KICK_SERIES`)
+
+What each GPU kick of a scene held and what the GPU counted over it. Only with
+the Vivante driver (the GC7000UL and the STM32MP257F-DK's GC8000), off by
+default, and selecting `YAKOGL_TEST_KNOBS`. A measurement image, **not one for
+a score**. Nothing is printed while a scene runs: the lines come after its
+other lines (`src/gm_kick_series.h` of the sample). Off, no counter is read and
+nothing is stored; on, every GPU interrupt reads eight registers.
+
+| Option | What it does |
+|---|---|
+| `CONFIG_GLMARK2_KICK_SERIES_SET_SH0` (default), `_SH1`, `_MMU`, `_FE` | one of the four signal sets that `mc`, `sh`, `tx` and `ra` count (below) |
+| `CONFIG_GLMARK2_KICK_SERIES_KICKS` (default 1024, 64 to 8192) | how many of a scene's first kicks are stored; the later ones are counted as left out |
+
+A scene's first line (one line on the console):
+
+```text
+glmark2-kick: NAME: set SET (mc=.. sh=.. tx=.. ra=..) kicks T stored S left out L, retired R left out M, count 16 B
+```
+
+`NAME` is the scene's name in its other lines (with `arm=off ` or `arm=on `
+first in an A/B image), `SET` the signal set and what each module counter then
+counts, `T`, `S` and `L` the kicks submitted, stored and left out, `R` and `M`
+the retirements recorded and left out, and `count 16 B` the bytes one step of
+the GPU's byte counters was taken for. Then one line for each stored kick:
+
+```text
+glmark2-kick: NAME: f=F n=N id=ID to=ADDR/WxH targets=P draws=D clears=C verts=V slot=S cmd=ADDR+BYTES arena=ADDR+BYTES ring=WORD vs=ADDR/INSTS fs=ADDR/INSTS sub=US ret=US busy=0|1|? cyc=.. idle=.. rd=BYTES wr=BYTES mc=.. sh=.. tx=.. ra=.. [shared=N]
+```
+
+| Field | Meaning |
+|---|---|
+| `f`, `n` | the frame (0: the scene's first) and the kick's number in it, from 0 |
+| `id` | the back end's own number of the kick |
+| `to`, `targets` | address and size of the last colour target drawn to (address 0: none); the runs of draws into one colour target |
+| `draws`, `clears`, `verts` | draws with geometry (a mipmap level's quad too), recorded clears, vertices or indices times instances |
+| `slot` | the back end's frame slot (its command stream and arena) |
+| `cmd`, `arena` | address and bytes of the command stream, and of the arena (client arrays, descriptors) as far as this kick used it |
+| `ring` | the front end's ring position after the submit, in 32-bit words |
+| `vs`, `fs` | code address and instructions of the **last** draw with geometry only (0: none) |
+| `sub`, `ret` | submit and retire time, us from the scene's start |
+| `busy` | 1: an earlier kick was still running at the submit; 0: none was; `?`: not recorded |
+| `cyc`, `idle` | the GPU's total and idle cycles |
+| `rd`, `wr` | bytes the whole GPU read and wrote (counts x 16) |
+| `mc`, `sh`, `tx`, `ra` | the module counters of the set, raw counts |
+| `shared=N` | see below; only when `N` kicks retired in one interrupt |
+
+- **The counters are differences to the interrupt before** (for the first, to
+  a reading at the scene's start), so the time the GPU sat idle before a kick
+  is in its `cyc` and `idle`; `cyc - idle` is the busy time. A difference
+  survives one 32-bit wrap. After a GPU reset within a scene the next one
+  means nothing.
+- **`shared=N`: the reading belongs to `N` kicks together.** Each of their
+  lines repeats the same sum, so it is no kick's own value, and adding the
+  lines up counts it `N` times.
+- A kick that has no retire record ends its line after `fs=` with
+  `no retire record`.
+- **`rd` and `wr` count 16 bytes a step.** The first line names the unit. A
+  console whose first line has no `, count 16 B` is from an image from before
+  commit `07f451816`: it took a step for 8 bytes, and its `rd` and `wr` show
+  half of what the GPU moved.
+
+| Set | `mc` | `sh` | `tx` |
+|---|---|---|---|
+| SH0 | SH0 read bandwidth | fragment shader instructions | texture memory reads, in 8 bytes |
+| SH1 | SH1 read bandwidth | rendered pixels | texture memory reads, in 8 bytes |
+| MMU | MMU read bandwidth | rendered pixels | texture memory read requests |
+| FE | FE read bandwidth | vertex shader instructions | texture memory reads, in 8 bytes |
+
+`ra` is the quads left after early depth in every set. The table says what the
+selects ask for. **In the default image `sh`, `tx` and `mc` read nothing on the
+STM32MP257F-DK and the i.MX8MP**: do not use them, whatever the set; `ra`
+counts. On the DK `sh` and `tx` are 0 and `mc` is 0 or a few counts that go up
+and down again (some lines show a value just under 2^32). On the i.MX8MP the
+shader counters read 0 in other tools' records too. The likely cause, not yet
+shown on a board, is that the driver leaves module clock gating on while the
+counters run.
+
+**Reading it:**
+
+```sh
+python3 -I tools/cts/gc_kick_table.py [--frames] <console log>...   # or - for stdin
+```
+
+For each scene and each kick number in a frame it gives the median, minimum and
+maximum over the frames of busy (`cyc - idle`), `rd`, `wr` and the module
+counters, leaving out the first frame. Shared readings are left out of those
+per-kick figures and counted once in their frame. `--frames` adds one row a
+frame with each kick's busy time and `rd` (`s`: shared, `?`: no reading) and
+the frame's totals. It does not rescale `rd` and `wr`: each scene's table says
+at which unit its log made them. A console line that was lost shows as a jump
+in `id`, and the frame it may belong to gets no total.
+
+### The Vivante experiment options
+
+Four options of the sample change how the Vivante back end runs, to test a
+cause on a board: the slot count and the cache invalidation below, and the two
+one-boot A/B options after them (chain-open kick and lane-z mode). All are off
+by default, and **none of them is for a scored run**.
+
+| Option | Default | What it changes |
+|---|---|---|
+| `CONFIG_GLMARK2_GC_STREAM_SLOTS` (3 to 5) | 4, the back end's own number | how many command-stream slots (a stream and an arena each) the back end uses in turn |
+| `CONFIG_GLMARK2_GC_KICK_INVALIDATE` (a mask, 0x0 to 0xfff) | 0x0, nothing | which caches are flushed or invalidated at the start of every GPU kick, followed by a stall until the pixel engine is done |
+
+- **Slot count.** It tells a state kept per slot, whose period follows the
+  number, from one that follows the work done. With 3 the fourth slot's memory
+  stays allocated, so the other buffers keep their addresses. 5 takes 1.5 MiB
+  more of the GPU memory pool, so buffers allocated later move. The kick log's
+  `slot` field shows the count in use.
+- **Cache invalidation.** The bits name the depth, colour, texture, vertex
+  texture, shader L1 and L2, tile-status, texture-descriptor and vertex
+  instruction caches, two flush bits of unknown meaning and the MMU's address
+  translations. The option's help in the sample's `Kconfig` lists each bit;
+  it also says which were already done at a kick's start and which to run only
+  on a board that can be reset. No bit covers the front end's vertex cache.
+  With a mask that is not 0, each kick's command stream (the kick log's `cmd`
+  bytes) is longer by the added words.
+
+Either option away from its default builds `src/gm_gc_experiment.c`, selects
+`YAKOGL_TEST_KNOBS`, sets both values before `main()` for the whole run and
+prints one line at boot (`REFUSED` follows a value the back end did not take):
+
+```text
+glmark2: gc experiment: gc_debug_set_stream_slots(4), gc_debug_set_kick_invalidate(0x000) (a measurement, not a score)
+```
 
 ### The Vivante one-boot A/B images
 
