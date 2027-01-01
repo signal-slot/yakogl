@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-am62p-glmark2-c279f711-reuse-hwperf: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=glmark2
+commit=c279f71121bbfbff281598927ec4b0538c88e5ca
+date=2027-01-01
+result=cases
+value=ms
+variant=hwperf-reuse
+scope=glmark2-es2 800x600, terrain alone (-b terrain), HWPerf drain of terrain's first 8 frames (CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF=y), standalone boot from the board's eMMC (BOARD_BOOT=uboot-mmc); arm REUSE; not a score
