@@ -768,8 +768,8 @@ fn the_image_failures_write_alpha_past_attachment_0() {
         let j = draw_case(&c).job.unwrap_or_else(|e| panic!("seed {seed}: job_state: {e}"));
         assert_eq!(written(&j, 0), 0x7, "seed {seed}: RT 0 without alpha");
         assert!(j.rt_colormask_own, "seed {seed}: RT 1..3 have their own masks");
-        for rt in 1..c.formats.len() {
-            let want = if channels(c.formats[rt]) < 4 { 0x7 } else { 0xf };
+        for (rt, &format) in c.formats.iter().enumerate().skip(1) {
+            let want = if channels(format) < 4 { 0x7 } else { 0xf };
             assert_eq!(written(&j, rt), want, "seed {seed}: RT {rt}");
         }
         for rt in c.formats.len()..GLES_MAX_TARGETS {
