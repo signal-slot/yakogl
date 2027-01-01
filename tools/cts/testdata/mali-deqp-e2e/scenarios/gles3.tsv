@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# One gles3 run: a dEQP Fail in row E1, a hang in E2, a crash in E3, and the
+# board goes away in E4 (a lost chunk).
+dEQP-GLES3.info.version	fail
+dEQP-GLES3.functional.prerequisite.state_reset	hang
+dEQP-GLES3.functional.attribute_location.bind.int	crash
+dEQP-GLES3.functional.flush_finish.wait	lose-ssh

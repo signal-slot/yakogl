@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 """README.md of a committed NanoPC-T6, Verdin iMX95 or Orange Pi Zero 2W
-dEQP-GLES2 slice.
+dEQP-GLES2 or dEQP-GLES3 slice.
 
 Usage:
   tools/cts/mali-slice-readme.py SLICEDIR            print the README
@@ -10,7 +10,7 @@ Usage:
   tools/cts/mali-slice-readme.py --check SLICEDIR    exit 1 unless SLICEDIR/README.md
                                                      equals what would be generated
 
-SLICEDIR is tools/cts/log/<name>-t6-gles2-<...>/ as tools/cts/mali-deqp-run.sh
+SLICEDIR is tools/cts/log/<name>-t6-<gles2|gles3>-<...>/ as tools/cts/mali-deqp-run.sh
 writes it: meta.txt, chunks.tsv, results.tsv, kmsg/<label>.txt and, since
 2026-11-15, refusals.tsv. The README gives the session, rows, commit, kernel
 and library, start and end, the dEQP status counts, the count of cases with
@@ -136,7 +136,10 @@ def build(d):
             read(os.path.join(kdir, n))
     name = os.path.basename(os.path.normpath(d))
     pf = meta.get("board") == ZERO2W
-    suite = "dEQP-GLES3" if os.path.basename(meta.get("tree", "")).startswith("gles3-") else "dEQP-GLES2"
+    gles3 = (os.path.basename(meta.get("tree", "")).startswith("gles3-")
+             or any(r["case"].startswith("dEQP-GLES3.") for r in results))
+    suite = "dEQP-GLES3" if gles3 else "dEQP-GLES2"
+    module = " --module gles3" if gles3 else ""  # gles2 is the tools' default
 
     def g(k):
         return meta.get(k) or "-"
@@ -266,13 +269,13 @@ def build(d):
             "",
             "## How the slice was produced",
             "",
-            "From a build of commit `%s` made with `tools/cts/mali-deqp-build.sh`:" % commit[:8],
+            "From a build of commit `%s` made with `tools/cts/mali-deqp-build.sh%s`:" % (commit[:8], module),
             "",
             "```",
             ("" if "board" not in meta else "MALI_BOARD=%s " % meta["board"])
-            + "BOARD_HOST=<board> tools/cts/mali-deqp-run.sh --build <build-dir> "
+            + "BOARD_HOST=<board> tools/cts/mali-deqp-run.sh%s --build <build-dir> "
             "--out tools/cts/log/%s --rows %s --tree %s --session %s"
-            % (name, g("rows"), g("tree"), g("session")),
+            % (module, name, g("rows"), g("tree"), g("session")),
             "```",
             "",
             "`BOARD_HOST` comes from the lease on `target:%s`. The slice holds " % meta.get("board", "nanopc-t6") +

@@ -20,7 +20,9 @@
 # making no ssh call (also bare, without --build and --out, with fakes that fail); --out equal to the raw
 # log directory refused; that the slice keeps no host name or address;
 # and the default 256x256 pbuffer; and the hold deadline (exit 11, the cut rows
-# Lost not-run, the slice written, the lock released).
+# Lost not-run, the slice written, the lock released). What a gles2 run writes,
+# prints and sends is pinned in testdata/mali-deqp-run/gles2-run.expected; the
+# --module gles3 runs use a small table of their own, gles3-tree.txt there.
 #
 #   tools/cts/mali-deqp-selftest.sh      prints "mali-deqp-selftest: N checks passed"
 #
@@ -74,6 +76,8 @@ c2=$(g rev-parse HEAD)
 
 # run <name> <scenario> <rows> [VAR=value...]: one runner run on a fresh fake
 # board; the exit status goes to $tmp/<name>/rc, the output to .../out.txt.
+# G3=1 makes the build a gles3 one; TREE and OUT_NAME replace the fixture's
+# tree table and the slice's directory name.
 RUN_ARGS=()
 run() {
   local name=$1 scen=$2 rows=$3 d=$tmp/$1
@@ -81,6 +85,10 @@ run() {
   mkdir -p "$d/board/root" "$d/build"
   cp -r "$FIX/fixture-build/." "$d/build/"
   chmod +x "$d/build/deqp-gles2"
+  if [ -n "${G3-}" ]; then
+    mv "$d/build/deqp-gles2" "$d/build/deqp-gles3"
+    mv "$d/build/data/gles2" "$d/build/data/gles3"
+  fi
   [ -z "${BUILD_EXTRA-}" ] || printf '%s\n' "$BUILD_EXTRA" >> "$d/build/build.txt"
   sed -i "s/^commit=.*/commit=${COMMIT:-$c1}/" "$d/build/build.txt"
   printf '[    0.000000] Booting Linux on physical CPU 0x0\n' > "$d/board/kmsg"
@@ -91,7 +99,7 @@ run() {
     FAKE_FIXTURES="$FIX" FAKE_SCENARIO="$FIX/scenarios/$scen.tsv" \
     MALI_DEQP_MAIN_REPO="$tmp/repo" MALI_DEQP_MAIN_REF=main RAW_DIR="$d/raw" \
     KMSG_SETTLE_S=0.3 STAGE_MARGIN_KB=0 HOLD_MAX=21600 DEADLINE_MARGIN_S=600 "$@" \
-    bash "$RUN" --build "$d/build" --out "$d/slice" --rows "$rows" --tree "$FIX/tree.txt" \
+    bash "$RUN" --build "$d/build" --out "$d/${OUT_NAME:-slice}" --rows "$rows" --tree "${TREE:-$FIX/tree.txt}" \
     --session smoke ${RUN_ARGS[@]+"${RUN_ARGS[@]}"} > "$d/out.txt" 2>&1
   echo $? > "$d/rc"
 }
@@ -112,6 +120,31 @@ Results of our NanoPC-T6 dEQP-GLES2 run, written by tools/cts/mali-deqp-run.sh."
 }
 refusal_is() { [ "$(col "$1" refusals.tsv "$2" 2)" = "$3" ]; }
 count() { [ "$(awk -F'\t' -v s="$2" 'NR > 1 && $2 "\t" $3 ~ s' "$tmp/$1/slice/results.tsv" | wc -l)" = "$3" ]; }
+# gles2_dump <name>: everything a gles2 run wrote and printed: each file of its
+# slice, the runner's output and its ssh and scp calls, with what differs from
+# run to run replaced (commit, times, pids, directories).
+gles2_dump() {
+  local d=$tmp/$1 f
+  {
+    while read -r f; do
+      echo "==> $f"
+      if [ "$f" = slice/chunks.tsv ]; then
+        awk -F'\t' -v OFS='\t' 'NR > 1 { $5 = "@S@" } { print }' "$d/$f"
+      else
+        cat "$d/$f"
+      fi
+    done < <(cd "$d" && find slice -type f | LC_ALL=C sort)
+    echo "==> out.txt"
+    cat "$d/out.txt"
+    echo "==> ssh.log"
+    sed -E 's# -o [A-Za-z]+=[^ ]+##g' "$d/ssh.log" # board_lock.sh's ssh options are not the runner's
+  } | sed -E -e "s#$tmp#@TMP@#g" -e "s#root@board.invalid#@BOARD@#g" \
+    -e "s#$c1#@COMMIT@#g" -e "s#${c1:0:8}#@SHA8@#g" \
+    -e 's#[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z#@TIME@#g' \
+    -e 's#\b[0-9]{8}-[0-9]{6}-#@STAMP@-#g' -e 's#^date=.*#date=@DATE@#' \
+    -e 's#\(pid [0-9]+,#(pid @PID@,#' -e 's#kill [0-9]+$#kill @PID@#' \
+    -e 's#\([0-9]+ KiB with the margin, [0-9]+ free\)#(@KIB@)#'
+}
 clean_slice() { ! grep -rqiE 'board.invalid|198\.51\.100|02:00:5e' "$tmp/$1/slice"; }
 
 echo "mali-deqp-selftest: clean run over rows 1-3"
@@ -151,6 +184,10 @@ check "the slice keeps no host name, address or MAC" clean_slice clean
 check "deqp-gles2 draws on a 256x256 pbuffer by default (clipping needs 200x200)" \
   bash -c "grep -q -- '--deqp-surface-type=pbuffer --deqp-surface-width=256 --deqp-surface-height=256 ' '$tmp/clean/ssh.log'"
 check "the board lock is released (its record emptied)" bash -c "[ ! -s '$tmp/board.lock' ]"
+
+gles2_dump clean > "$tmp/clean/gles2-run.got"
+check "a gles2 run writes, prints and sends the bytes of testdata/mali-deqp-run/gles2-run.expected" \
+  cmp "$FIX/gles2-run.expected" "$tmp/clean/gles2-run.got"
 
 echo "mali-deqp-selftest: a crash inside info.renderer, row 1"
 run crash crash 1-1
@@ -379,6 +416,76 @@ check "slices.py check passes the --old-walks slice (named by the format)" \
   python3 -I "$SLICES" check "$tmp/log/$oday-t6-gles2-${c1:0:8}-oldwalks"
 check "slices.py check passes the default slice (named by the format)" \
   python3 -I "$SLICES" check "$tmp/log/$day-t6-gles2-${c1:0:8}-old"
+
+# --module gles3: the same fake board and deqp stub under the name deqp-gles3,
+# over a small table of cases of gles3-mustpass.txt. The runs go side by
+# side, each with a board lock of its own.
+echo "mali-deqp-selftest: --module gles3"
+pkill -f -- "$tmp/" 2>/dev/null
+es3='lib_features=es3 mali-shader-nir'
+g3name=$(date +%F)-t6-gles3-${c1:0:8}
+run3() { # <name> <scenario> <rows> <slice name> <build.txt line> [runner args...]
+  local name=$1 scen=$2 rows=$3 out=$4 extra=$5
+  shift 5
+  RUN_ARGS=(--module gles3 "$@")
+  G3=1 TREE=$FIX/gles3-tree.txt OUT_NAME=$out BUILD_EXTRA=$extra \
+    run "$name" "$scen" "$rows" BOARD_LOCK="$tmp/$name.lock" ${LIMIT:+"CHUNK_LIMIT=$LIMIT"}
+}
+run3 g3 gles3-clean 1-3 "$g3name" "$es3" --reruns "2027-01-02-t6-gles3-S1" &
+LIMIT=2 run3 g3lost gles3-lost 1-3 "$g3name-lost" "$es3" &
+run3 g3ms gles3-clean 2-2 "$g3name-msaafbo" "$es3 msaa-fbo" &
+run3 g3msold gles3-clean 2-2 "$g3name-oldms" "lib_features=es3 mali-old-walks msaa-fbo" --old-walks &
+run3 g3es2 gles3-clean 1-1 slice 'lib_features=report-es2 mali-shader-nir' &
+run3 g3norec gles3-clean 1-1 slice '' &
+run3 g3tree gles3-clean 1-1 slice "$es3" --tree "$FIX/tree.txt" &
+(RUN_ARGS=(--module gles3); BUILD_EXTRA=$es3 run g3nobin clean 1-1 BOARD_LOCK="$tmp/g3nobin.lock") &
+BUILD_EXTRA=$es3 run g2es3 clean 1-1 BOARD_LOCK="$tmp/g2es3.lock" &
+wait
+g3=$tmp/g3/$g3name g3l=$tmp/g3lost/$g3name-lost
+check "--module gles3 with an es3 library exits 0" rc_is g3 0
+check "slices.py check exits 0 on the gles3 slice, named by the format" python3 -I "$SLICES" check "$g3"
+check "the gles3 slice has board=t6, set=gles3 and no variant" \
+  bash -c "grep -qx 'board=t6' '$g3/slice.txt' && grep -qx 'set=gles3' '$g3/slice.txt' && ! grep -q '^variant=' '$g3/slice.txt'"
+check "its results are the 10 cases of the gles3 must-pass list, the one Fail among them" \
+  bash -c "[ \$(grep -cP '^dEQP-GLES3\..*\tPass\t' '$g3/results.tsv') = 9 ] && grep -qP '^dEQP-GLES3.info.version\tFail\t' '$g3/results.tsv' && [ \$(wc -l < '$g3/results.tsv') = 11 ]"
+check "its files and sidecars name gles3 only, the licence says dEQP-GLES3" \
+  bash -c "! grep -rqi 'gles2' '$g3' --include=slice.txt --include='*.license' --include=cases.tsv && grep -qx 'Results of our NanoPC-T6 dEQP-GLES3 run, written by tools/cts/mali-deqp-run.sh.' '$g3/meta.txt.license'"
+check "its README.md is current, titled dEQP-GLES3, with --module gles3 in the build and run commands" \
+  bash -c "python3 -I '$HERE/mali-slice-readme.py' --check '$g3' && grep -q '^# NanoPC-T6 dEQP-GLES3 smoke, rows 1-3, at ' '$g3/README.md' &&
+    grep -q 'mali-deqp-build.sh --module gles3' '$g3/README.md' && grep -q 'mali-deqp-run.sh --module gles3 --build' '$g3/README.md'"
+check "the board got deqp-gles3, never a deqp-gles2" \
+  bash -c "grep -q '/deqp-gles3 --deqp-caselist-file=' '$tmp/g3/ssh.log' && ! grep -q deqp-gles2 '$tmp/g3/ssh.log'"
+check "--reruns takes a gles3 slice name with --module gles3" grep -qx 'reruns=2027-01-02-t6-gles3-S1' "$g3/meta.txt"
+check "a gles3 run with a hang, then lost ssh: exit 8, chunks hang, lost, lost" \
+  bash -c "[ \"\$(cat '$tmp/g3lost/rc')\" = 8 ] && [ \"\$(awk -F'\t' 'NR > 1 { print \$2, \$4 }' '$g3l/chunks.tsv' | paste -sd,)\" = 'G1 hang,G2 lost,G3 lost' ]"
+check "its lost cases are Lost with their reasons, none a Pass" \
+  bash -c "grep -qxP 'dEQP-GLES3.info.vendor\tLost\tchunk-hang' '$g3l/results.tsv' && [ \$(grep -cP '\tLost\tboard-lost\$' '$g3l/results.tsv') = 4 ] && [ \$(grep -cP '\tPass\t' '$g3l/results.tsv') = 5 ]"
+check "slices.py check exits 0 on the slice with the lost chunks; cases.tsv has all 10 cases, 5 Pass" \
+  bash -c "python3 -I '$SLICES' check '$g3l' && [ \$(grep -c '^dEQP-GLES3' '$g3l/cases.tsv') = 10 ] && [ \$(grep -cP '\tPass\t' '$g3l/cases.tsv') = 5 ]"
+check "after a hang the wedged-process check looks for the module's program" \
+  bash -c "grep -q 'pkill -KILL -f .*/deqp-gles3.*pgrep -f .*/deqp-gles3' '$tmp/g3lost/ssh.log' && grep -q 'pkill -KILL -f .*/deqp-gles2.*pgrep -f .*/deqp-gles2' '$tmp/hang/ssh.log'"
+check "a library with msaa-fbo: variant=msaafbo, said in the scope, and slices.py check exits 0" \
+  bash -c "d='$tmp/g3ms/$g3name-msaafbo'; grep -qx 'variant=msaafbo' \$d/slice.txt && grep -q '^scope=multisample framebuffer objects on (msaa-fbo): rows 2-2 ' \$d/slice.txt && python3 -I '$SLICES' check \$d"
+check "--old-walks with msaa-fbo: variant=oldwalks-msaafbo" \
+  grep -qx 'variant=oldwalks-msaafbo' "$tmp/g3msold/$g3name-oldms/slice.txt"
+# refused <name> <text>: exit 1 with the text, no ssh or scp call, no slice
+refused() { rc_is "$1" 1 && grep -qF -- "$2" "$tmp/$1/out.txt" && [ ! -s "$tmp/$1/ssh.log" ] && [ ! -e "$tmp/$1/slice" ]; }
+check "--module gles3 refuses a report-es2 library" refused g3es2 'has no es3;'
+check "--module gles3 refuses a library without a features= record" refused g3norec 'has no features= record'
+check "gles2 refuses an es3 library" refused g2es3 'has no report-es2;'
+check "--module gles3 refuses a build directory without deqp-gles3" refused g3nobin 'lacks deqp-gles3'
+check "--module gles3 refuses rows that select no gles3 case" refused g3tree 'select no case'
+rrdry g3ok --module gles3 --tree "$FIX/gles3-tree.txt" --reruns 2027-01-02-t6-gles3-S1 --replaces 2027-01-02-t6-gles3-S2
+rrdry g3bad --module gles3 --tree "$FIX/gles3-tree.txt" --reruns "$S1"
+check "with --module gles3, --reruns and --replaces want gles3 names and say so" \
+  bash -c "[ \"\$(cat '$tmp/rrd/g3ok.rc')\" = 0 ] && [ \"\$(cat '$tmp/rrd/g3bad.rc')\" = 1 ] && grep -q -- '<YYYY-MM-DD>-t6-gles3-<session>' '$tmp/rrd/g3bad.txt'"
+rrdry badmod --module gles31
+check "another --module is refused (exit 1)" \
+  bash -c "[ \"\$(cat '$tmp/rrd/badmod.rc')\" = 1 ] && grep -q -- '--module is gles2 or gles3' '$tmp/rrd/badmod.txt'"
+bare g3 --dry-run --rows 1-1 --module gles3
+bare g2 --dry-run --rows 1-1
+check "the default trees are mali-gles3-tree.txt with --module gles3 and mali-gles2-tree.txt without" \
+  bash -c "grep -q 'tools/cts/mali-gles3-tree.txt' '$tmp/bare/g3.txt' && grep -q 'rows 1-1 of tools/cts/mali-gles2-tree.txt' '$tmp/bare/g2.txt'"
 
 # checks_end names each check line that did not run
 checks_end || failed=$((failed + 1))

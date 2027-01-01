@@ -10,7 +10,10 @@
 # (Lost chunk-crash). The slices then go through --check-cover (passes; fails
 # with a case removed from results.tsv, with a chunk row cut short and with
 # kmsg/resets/ssh_after emptied), --tally (its counts against awk's over
-# results.tsv) and --markdown (byte for byte a pinned fixture).
+# results.tsv) and --markdown (byte for byte a pinned fixture). One --module
+# gles3 run over a table of its own (gles3-tree.txt, gles3-mustpass.txt: a Fail,
+# a hang, a crash and a lost chunk) goes through slices.py check,
+# --check-cover and --tally too.
 #
 # chunks.tsv's ssh_after is yes|no on every chunk the runner ran, '-' on a row
 # it never ran (status lost), as the runner's header and the tally's agree.
@@ -193,11 +196,44 @@ tally --tally --markdown "${SL[@]}" > "$tmp/md.out"
 check "--markdown is byte for byte the pinned fixture for these counts" \
   bash -c "sed -n '/mali-deqp-tally begin/,/mali-deqp-tally end/p' '$tmp/doc-right.md' | cmp - '$tmp/md.out'"
 
+echo "mali-deqp-e2e-selftest: a --module gles3 run over E1 (Fail), E2 (hang), E3 (crash), E4 (the board goes away)"
+d=$tmp/gles3 G3=$S/$(date +%F)-t6-gles3-${c1:0:8}
+mkdir -p "$d/board/root" "$d/build"
+cp -r "$RUNFIX/fixture-build/." "$d/build/"
+mv "$d/build/deqp-gles2" "$d/build/deqp-gles3"
+mv "$d/build/data/gles2" "$d/build/data/gles3"
+chmod +x "$d/build/deqp-gles3"
+sed -i "s/^commit=.*/commit=$c1/" "$d/build/build.txt"
+echo 'lib_features=es3 mali-shader-nir' >> "$d/build/build.txt"
+printf '[    0.000000] Booting Linux on physical CPU 0x0\n' > "$d/board/kmsg"
+echo 5a1e0000-0000-4000-8000-00000000b007 > "$d/board/boot_id"
+env PATH="$tmp/bin:$PATH" BOARD_HOST=root@board.invalid BOARD_LOCK="$tmp/board.lock" \
+  FAKE_BOARD="$d/board" FAKE_BOARD_BIN="$tmp/board-bin" FAKE_LOG="$d/ssh.log" \
+  FAKE_FIXTURES="$RUNFIX" FAKE_SCENARIO="$FIX/scenarios/gles3.tsv" \
+  MALI_DEQP_MAIN_REPO="$tmp/repo" MALI_DEQP_MAIN_REF=main \
+  MALI_DEQP_MUSTPASS="$FIX/gles3-mustpass.txt" RAW_DIR="$d/raw" \
+  KMSG_SETTLE_S=0.3 STAGE_MARGIN_KB=0 HOLD_MAX=21600 CHUNK_LIMIT=2 \
+  bash "$RUN" --module gles3 --build "$d/build" --out "$G3" --rows 1-4 \
+  --tree "$FIX/gles3-tree.txt" --session smoke > "$d/out.txt" 2>&1
+echo $? > "$d/rc"
+check "gles3: exit 8 (the board was lost), chunks E1 done, E2 hang, E3 crash, E4 lost" \
+  bash -c "[ \"\$(cat '$d/rc')\" = 8 ] && [ \"\$(awk -F'\t' 'NR > 1 { print \$2, \$3, \$4 }' '$G3/chunks.tsv' | paste -sd,)\" = 'E1 3 done,E2 2 hang,E3 2 crash,E4 1 lost' ]"
+check "gles3: slices.py check exits 0, set=gles3" \
+  bash -c "python3 -I '$HERE/slices.py' check '$G3' && grep -qx 'set=gles3' '$G3/slice.txt'"
+cover3() { tally --check-cover --main-ref main "$1" "$G3"; }
+check "gles3: --check-cover passes against the gles3 must-pass list" cover3 "$FIX/gles3-mustpass.txt"
+check "gles3: --check-cover against the gles2 list fails (RULE cover-unknown)" \
+  rule_fail cover-unknown cover3 "$FIX/mustpass.txt"
+tally --tally "$G3" > "$tmp/tally3.txt"
+check "gles3: --tally counts 4 Pass, 1 Fail, 3 Lost, one of each reason" \
+  bash -c "[ \"\$(awk '\$1 ~ /^(Pass|Fail|Lost|TOTAL)\$/ && NF == 2 { print \$1, \$2 }' '$tmp/tally3.txt' | sort | paste -sd,)\" = 'Fail 1,Lost 3,Pass 4,TOTAL 8' ] &&
+    for r in chunk-hang chunk-crash board-lost; do grep -qE \"^cause Lost +1  \$r\$\" '$tmp/tally3.txt' || exit 1; done"
+
 total=$((passed + failed))
 # checks_end names each check line that did not run
 if ! checks_end || [ "$failed" -ne 0 ]; then
   echo "mali-deqp-e2e-selftest: $failed of $total checks failed" >&2
-  for n in clean hang crash; do echo "--- $n"; tail -12 "$tmp/$n/out.txt"; done >&2
+  for n in clean hang crash gles3; do echo "--- $n"; tail -12 "$tmp/$n/out.txt"; done >&2
   exit 1
 fi
 echo "mali-deqp-e2e-selftest: $passed checks passed"

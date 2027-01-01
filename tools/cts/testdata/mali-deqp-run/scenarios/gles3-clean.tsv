@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# A gles3 run with one dEQP Fail.
+dEQP-GLES3.info.version	fail

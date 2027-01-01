@@ -2,13 +2,23 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# dEQP-GLES2 on a Mali board over panthor (the board's own Linux: the
-# NanoPC-T6's Armbian, Mali-G610; or the Verdin iMX95, Mali-G310), one chunk
+# dEQP-GLES2 or dEQP-GLES3 on a Mali board over panthor (the board's own
+# Linux: the NanoPC-T6's Armbian, Mali-G610; or the Verdin iMX95, Mali-G310), one chunk
 # per row of a tree table, into one slice directory.
 #
 #   BOARD_HOST=root@<t6> tools/cts/mali-deqp-run.sh --build DIR --out SLICEDIR \
-#       --rows A-B [--tree tools/cts/mali-gles2-tree.txt] [--session S1..S4|smoke] [--reruns NAME[,NAME...]] [--replaces NAME[,NAME...]] [--old-walks] [--dry-run]
-#   tools/cts/mali-deqp-run.sh --dry-run --rows A-B [--tree T] [--session S]
+#       --rows A-B [--module gles2|gles3] [--tree tools/cts/mali-<module>-tree.txt] [--session S1..S4|smoke] [--reruns NAME[,NAME...]] [--replaces NAME[,NAME...]] [--old-walks] [--dry-run]
+#   tools/cts/mali-deqp-run.sh --dry-run --rows A-B [--module M] [--tree T] [--session S]
+#
+# --module gles2 (the default) or gles3 is the dEQP module, as
+# mali-deqp-build.sh --module builds it. gles3 runs the build's deqp-gles3 over
+# tools/cts/gles3-mustpass.txt and the tree tools/cts/mali-gles3-tree.txt,
+# writes set=gles3 into slice.txt, and takes -gles3- where the slice names
+# below say -gles2-; the run, its sessions and the slice's files are the same.
+# The library has to be the module's: the features= record of its build
+# (lib_features= of build.txt) must hold es3 for gles3 (tools/mali/
+# panthor-gles/build.sh --es3) and report-es2 for gles2, or the run is refused
+# (exit 1). A build without that record is taken for gles2 only.
 #
 # --dry-run prints the plan and touches nothing: no ssh or scp, no board lock,
 # no BOARD_HOST needed. Only in a dry run are --build and --out optional (a
@@ -16,7 +26,7 @@
 # not given" and the commit-on-main, library and size checks are "skipped (no
 # build)"; without --out it names the slice directory it would use,
 # build/mali-deqp-slice/<session>-rows<A>-<B> (gitignored), and creates nothing.
-# The default tree is tools/cts/mali-gles2-tree.txt, or $MALI_DEQP_TREE; a
+# The default tree is tools/cts/mali-<module>-tree.txt, or $MALI_DEQP_TREE; a
 # tree that does not exist is said so and exits 1, dry run or not.
 #
 # --reruns NAME[,NAME...] marks the run as a rerun of earlier slices: each NAME
@@ -65,13 +75,18 @@
 # library record without mali-shader-nir; it writes no variant (slices of that
 # time with variant=snir stay as they are).
 #
+# A library whose record holds msaa-fbo (the opt-in build with multisample
+# framebuffer objects) gives variant=msaafbo and says so in the scope, so its
+# cases are never mixed with the default build's; with --old-walks the variant
+# is oldwalks-msaafbo. Name such a slice with the suffix -msaafbo.
+#
 # The slice also gets slice.txt, cases.tsv and README.md (tools/cts/log/README.md,
 # "The slice format"), written when the run ends or stops early: slice.txt from
-# meta.txt (board tag, set=gles2, the full commit, the date the directory name
+# meta.txt (board tag, set=gles2 or gles3, the full commit, the date the directory name
 # starts with or else the start day, result=cases), cases.tsv by
 # `slices.py cases`, README.md by mali-slice-readme.py --write. So
 # `python3 -I tools/cts/slices.py check <slice>` passes when --out is named
-# <date>-<tag>-gles2-<sha8>[-suffix] (the format's name rule); the runner
+# <date>-<tag>-<module>-<sha8>[-suffix] (the format's name rule); the runner
 # does not rename it.
 #
 # The build directory is mali-deqp-build.sh's: deqp-gles2, data/ (the archive
@@ -176,7 +191,7 @@
 # Environment for the self-test (tools/cts/mali-deqp-selftest.sh) and odd
 # hosts: MALI_DEQP_MAIN_REPO / MALI_DEQP_MAIN_REF (the repository and ref the
 # commit must be on; default this checkout and origin/main), MALI_DEQP_MUSTPASS
-# (default tools/cts/gles2-mustpass.txt), MALI_DEQP_TREE (the default tree
+# (default tools/cts/<module>-mustpass.txt), MALI_DEQP_TREE (the default tree
 # table when --tree is not given), KMSG_SETTLE_S (1), STAGE_MARGIN_KB
 # (free space wanted beyond the build's size, 1 GiB), HOLD_MAX (21600) and
 # DEADLINE_MARGIN_S (600), CHUNK_LIMIT (seconds a process, all chunks), DEQP_SURFACE (256, the
@@ -197,12 +212,13 @@ usage() {
   exit 1
 }
 
-build= out= rows= reruns= replaces= shader_nir=0 old_walks=0 tree=${MALI_DEQP_TREE:-$HERE/mali-gles2-tree.txt} session=adhoc dry=0
+build= out= rows= reruns= replaces= module=gles2 shader_nir=0 old_walks=0 tree= session=adhoc dry=0
 while [ $# -gt 0 ]; do
   case $1 in
     --build) build=${2:?}; shift 2 ;;
     --out) out=${2:?}; shift 2 ;;
     --rows) rows=${2:?}; shift 2 ;;
+    --module) module=${2:?}; shift 2 ;;
     --tree) tree=${2:?}; shift 2 ;;
     --session) session=${2:?}; shift 2 ;;
     --reruns) reruns=${2:?}; shift 2 ;;
@@ -215,6 +231,11 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -n "$rows" ] || usage
+case $module in
+  gles2 | gles3) ;;
+  *) echo "$me: --module is gles2 or gles3, not '$module'" >&2; exit 1 ;;
+esac
+tree=${tree:-${MALI_DEQP_TREE:-$HERE/mali-$module-tree.txt}}
 [ "$dry" = 1 ] || { [ -n "$build" ] && [ -n "$out" ] || usage; }
 [[ $rows =~ ^([0-9]+)-([0-9]+)$ ]] || { echo "$me: --rows wants A-B, not '$rows'" >&2; exit 1; }
 row_a=${BASH_REMATCH[1]} row_b=${BASH_REMATCH[2]}
@@ -223,17 +244,17 @@ case $session in
   *) echo "$me: --session is S1..S4 or smoke, not '$session'" >&2; exit 1 ;;
 esac
 # One anchored match of the whole value: a newline or a stray character fails.
-rerun_re="[0-9]{4}-[0-9]{2}-[0-9]{2}-$MALI_BOARD_TAG-gles2-[A-Za-z0-9]+(-[A-Za-z0-9._]+)*"
+rerun_re="[0-9]{4}-[0-9]{2}-[0-9]{2}-$MALI_BOARD_TAG-$module-[A-Za-z0-9]+(-[A-Za-z0-9._]+)*"
 for opt in reruns replaces; do
   val=${!opt}
   [ -n "$val" ] || continue
   if [[ $val == *$'\n'* ]] || ! [[ $val =~ ^$rerun_re(,$rerun_re)*$ ]]; then
-    echo "$me: --$opt wants slice directory names <YYYY-MM-DD>-$MALI_BOARD_TAG-gles2-<session>[-suffix], comma-separated, not '${val//$'\n'/ }'" >&2
+    echo "$me: --$opt wants slice directory names <YYYY-MM-DD>-$MALI_BOARD_TAG-$module-<session>[-suffix], comma-separated, not '${val//$'\n'/ }'" >&2
     exit 1
   fi
 done
-[ -f "$tree" ] || { echo "$me: no tree table $tree (the default is tools/cts/mali-gles2-tree.txt; \$MALI_DEQP_TREE or --tree name another)" >&2; exit 1; }
-mustpass=${MALI_DEQP_MUSTPASS:-$HERE/gles2-mustpass.txt}
+[ -f "$tree" ] || { echo "$me: no tree table $tree (the default is tools/cts/mali-$module-tree.txt; \$MALI_DEQP_TREE or --tree name another)" >&2; exit 1; }
+mustpass=${MALI_DEQP_MUSTPASS:-$HERE/$module-mustpass.txt}
 [ -f "$mustpass" ] || { echo "$me: no mustpass list $mustpass" >&2; exit 1; }
 
 # The build directory (a dry run may go without one).
@@ -243,7 +264,7 @@ if [ -z "$build" ]; then
   stage=$MALI_STAGE_ROOT/$sha8
 else
   build=$(cd "$build" 2>/dev/null && pwd) || { echo "$me: no build directory" >&2; exit 1; }
-  for f in deqp-gles2 build.txt lib/libGLESv2.so.2 lib/libEGL.so.1; do
+  for f in deqp-$module build.txt lib/libGLESv2.so.2 lib/libEGL.so.1; do
     [ -e "$build/$f" ] || { echo "$me: the build directory lacks $f (mali-deqp-build.sh makes it)" >&2; exit 1; }
   done
   [ -d "$build/data" ] || { echo "$me: the build directory lacks data/" >&2; exit 1; }
@@ -279,6 +300,22 @@ fi
 if [ "$old_walks" = 0 ] && [ -n "$build" ] && [[ $lib_id == *mali-old-walks* ]]; then
   echo "$me: the build's library is the old walks' one (lib '$lib_id' names mali-old-walks): run it with --old-walks" >&2
   exit 1
+fi
+# The library's features= record: the module it reports the version for, and
+# the multisample framebuffer objects.
+lib_record= msaa_fbo=0
+[[ $lib_id != *,features=* ]] || lib_record=+${lib_id##*,features=}+
+if [ -n "$build" ]; then
+  case $module in gles2) want=report-es2 ;; *) want=es3 ;; esac
+  if [ "$module" = gles3 ] && [ -z "$lib_record" ]; then
+    echo "$me: --module gles3: the build does not say what its library reports (lib '$lib_id' has no features= record; build it with tools/mali/panthor-gles/build.sh --es3)" >&2
+    exit 1
+  fi
+  if [ -n "$lib_record" ] && [[ $lib_record != *+$want+* ]]; then
+    echo "$me: --module $module: the build's library is not the module's (lib '$lib_id' has no $want; gles2 takes the default pair of tools/mali/panthor-gles/build.sh, gles3 the --es3 one)" >&2
+    exit 1
+  fi
+  [[ $lib_record != *+msaa-fbo+* ]] || msaa_fbo=1
 fi
 tree_rel=$(realpath --relative-to="$REPO" "$tree")
 
@@ -443,8 +480,8 @@ def field(s, n=240):
 
 LICENSE = ('SPDX-License-Identifier: Apache-2.0\n'
            'SPDX-FileCopyrightText: 2026 Signal Slot, Inc.\n'
-           'Results of our %s dEQP-GLES2 run, written by tools/cts/mali-deqp-run.sh.\n'
-           % os.environ.get('MALI_BOARD_NAME', 'NanoPC-T6'))
+           'Results of our %s dEQP-%s run, written by tools/cts/mali-deqp-run.sh.\n'
+           % (os.environ.get('MALI_BOARD_NAME', 'NanoPC-T6'), os.environ['MALI_DEQP_MODULE'].upper()))
 
 
 def finalize(raw, out):
@@ -550,9 +587,12 @@ def slicefiles(raw, out, variant, tag):
     nm = os.environ.get('MALI_BOARD_NAME', 'NanoPC-T6')
     scope = '%srows %s of %s, %d cases, the board\'s own Linux over panthor; measured on the %s' % (
         {'snir': 'shader NIR path (mali-shader-nir): ',
-         'oldwalks': 'the old walks alone (mali-old-walks): '}.get(variant, ''),
+         'oldwalks': 'the old walks alone (mali-old-walks): ',
+         'msaafbo': 'multisample framebuffer objects on (msaa-fbo): ',
+         'oldwalks-msaafbo': 'the old walks alone (mali-old-walks), multisample framebuffer objects on (msaa-fbo): ',
+         }.get(variant, ''),
         meta.get('rows', ''), meta.get('tree', 'the tree'), ncases, nm)
-    keys = [('board', tag), ('set', 'gles2'), ('commit', meta['commit']), ('date', date),
+    keys = [('board', tag), ('set', os.environ['MALI_DEQP_MODULE']), ('commit', meta['commit']), ('date', date),
             ('result', 'cases')]
     if variant:
         keys.append(('variant', variant))
@@ -575,7 +615,7 @@ mode, args = sys.argv[1], sys.argv[2:]
 {'plan': plan, 'rest': rest, 'kmsg': kmsg, 'finalize': finalize, 'lastline': lastline, 'slicefiles': slicefiles}[mode](*args)
 PYEOF
 )
-export MALI_DEQP_HERE=$HERE
+export MALI_DEQP_HERE=$HERE MALI_DEQP_MODULE=$module
 py() { python3 -I -c "$PY" "$@"; }
 
 [ -n "$out" ] || out=$REPO/build/mali-deqp-slice/$session-rows$row_a-$row_b
@@ -595,13 +635,18 @@ mkdir -p "$work/cases"
 py plan "$tree" "$mustpass" "$row_a" "$row_b" "$work/cases" > "$work/plan.tsv"
 total=$(awk -F'\t' '{ s += $3 } END { print s + 0 }' "$work/plan.tsv")
 nrows=$(wc -l < "$work/plan.tsv")
+if [ "$module" = gles3 ] && [ "$total" = 0 ]; then
+  echo "$me: --module gles3: rows $row_a-$row_b of $tree_rel select no case of $mustpass (a tree of the other module?)" >&2
+  [ "$dry" = 0 ] || rm -rf "$work"
+  exit 1
+fi
 limit_for() { echo "${CHUNK_LIMIT:-$((600 + 3 * $1))}"; }
 HOLD_MAX=${HOLD_MAX:-21600}
 margin=${DEADLINE_MARGIN_S:-600}
 surface=${DEQP_SURFACE:-256}
 deqp_cmd() { # <list> <qpa> <limit>
   echo "cd $stage && setsid -w timeout -k 10 $3 env LD_LIBRARY_PATH=$stage/lib YAKOGL_MALI_DEV=$node" \
-    "\$(command -v stdbuf > /dev/null 2>&1 && echo 'stdbuf -oL') $stage/deqp-gles2" \
+    "\$(command -v stdbuf > /dev/null 2>&1 && echo 'stdbuf -oL') $stage/deqp-$module" \
     "--deqp-caselist-file=$stage/$1 --deqp-log-filename=$stage/$2 --deqp-archive-dir=$stage/data" \
     "--deqp-surface-type=pbuffer --deqp-surface-width=$surface --deqp-surface-height=$surface" \
     "--deqp-log-images=disable --deqp-log-shader-sources=enable"
@@ -643,7 +688,7 @@ if [ "$dry" = 1 ]; then
     echo "$me: hold deadline: does not fit: worst case $worst s of limits + $margin s margin > HOLD_MAX $HOLD_MAX s;" \
       "no chunk would start from $cut on if every chunk used its whole limit (the rest Lost not-run, exit 11)"
   fi
-  echo "$me: stage \$BOARD_HOST:$stage/ (deqp-gles2, data/, lib/), removed at the end"
+  echo "$me: stage \$BOARD_HOST:$stage/ (deqp-$module, data/, lib/), removed at the end"
   echo "$me: slice $out, raw logs $raw"
   echo "$me: per chunk <label>, process <k> (over ssh to \$BOARD_HOST):"
   echo "  nohup dmesg -w > $stage/dmesg-<label>.log 2>&1 < /dev/null &"
@@ -682,6 +727,7 @@ rm -f "$raw/meta.txt"   # a stale one must not become a slice on an early exit
 slice_files() {
   local variant=
   [ "$old_walks" = 0 ] || variant=oldwalks
+  [ "$msaa_fbo" = 0 ] || variant=${variant:+$variant-}msaafbo
   py slicefiles "$raw" "$out" "$variant" "$MALI_BOARD_TAG" &&
     python3 -I "$HERE/slices.py" cases "$out" > /dev/null &&
     python3 -I "$HERE/mali-slice-readme.py" --write "$out" > /dev/null ||
@@ -756,7 +802,7 @@ echo "boot_id_before=$boot0" >> "$raw/meta.txt"
 echo "kernel=$kernel" >> "$raw/meta.txt"
 echo "$me: boot_id before $boot0, kernel $kernel"
 
-need_kb=$(( $(du -skL "$build/deqp-gles2" "$build/data" "$build/lib" | awk '{ s += $1 } END { print s }') + ${STAGE_MARGIN_KB:-1048576} ))
+need_kb=$(( $(du -skL "$build/deqp-$module" "$build/data" "$build/lib" | awk '{ s += $1 } END { print s }') + ${STAGE_MARGIN_KB:-1048576} ))
 rssh "mkdir -p $MALI_STAGE_ROOT && rm -rf -- $stage && mkdir -p $stage" || { echo "$me: cannot make $stage" >&2; exit 4; }
 staged=1
 free_kb=$(rssh "df -Pk $stage" | awk 'NR == 2 { print $4 }')
@@ -764,7 +810,7 @@ free_kb=$(rssh "df -Pk $stage" | awk 'NR == 2 { print $4 }')
   echo "$me: ${free_kb:-?} KiB free under $MALI_STAGE_ROOT, the stage needs $need_kb: not starting" >&2
   exit 4
 }
-bscp -t 1800 -q -r "${opts[@]}" "$build/deqp-gles2" "$build/data" "$build/lib" "$host:$stage/" ||
+bscp -t 1800 -q -r "${opts[@]}" "$build/deqp-$module" "$build/data" "$build/lib" "$host:$stage/" ||
   { echo "$me: staging failed" >&2; exit 4; }
 echo "$me: staged under $stage ($need_kb KiB with the margin, $free_kb free)"
 
@@ -859,9 +905,9 @@ while IFS=$'\t' read -r -u 3 row lab n; do
       break
     fi
     if [ "$reason" = chunk-hang ]; then
-      wedged=$(rssh "pkill -KILL -f '[${stage:0:1}]${stage:1}/deqp-gles2'; sleep 1; pgrep -f '[${stage:0:1}]${stage:1}/deqp-gles2'" || true)
+      wedged=$(rssh "pkill -KILL -f '[${stage:0:1}]${stage:1}/deqp-$module'; sleep 1; pgrep -f '[${stage:0:1}]${stage:1}/deqp-$module'" || true)
       if [ -n "$wedged" ]; then
-        echo "$me: row $row $lab: deqp-gles2 survives SIGKILL on the board (a wedged ioctl?): the board needs a person" >&2
+        echo "$me: row $row $lab: deqp-$module survives SIGKILL on the board (a wedged ioctl?): the board needs a person" >&2
         why=wedged
         mark_rest "$raw/log/$lab.left" not-run
         break
