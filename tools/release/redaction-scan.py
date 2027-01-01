@@ -1177,6 +1177,48 @@ def self_test():
                      "docs/notes/x.console.txt", other):
             check("allow: a frame counter line in %s stays a finding" % path,
                   kept("bridge-port", path, counter))
+        # The glmark2 image's measured values in a recorded console: dropped
+        # in a whole series or kick line only; a port in any other line of the
+        # same console stays a finding.
+        console = "tools/cts/log/2000-01-01-mp2-glmark2-0/console-boot1.txt"
+        name = "[refract] <default>"
+        series = "glmark2-series: %s: @184: " % name
+        kick = ("glmark2-kick: %s: f=1 n=0 id=5 to=0xb11d6c40/800x600"
+                " targets=2 draws=1 clears=2 verts=208998 slot=0"
+                " cmd=0xb014b000+2032 arena=0xb01cb000+0 ring=246"
+                " vs=0xb0df6300/11 fs=0xb0df63c0/1 " % name)
+        tail = ("sub=%s ret=%s busy=1 cyc=5702104 idle=50 rd=6926792"
+                " wr=8295136 mc=0 sh=0 tx=0 ra=%s")
+        for what, line, count in (
+                ("a frame time, each column", series + "%s/31695/36115"
+                 " 33322/%s/35956 33353/20157/%s" % (num, num, num), 3),
+                ("kick times and a count", kick + tail % (num, num, num), 3),
+                ("a shared kick's count",
+                 kick + tail % (1, 2, num) + " shared=2", 1)):
+            check("allow: %s in a slice's console is dropped" % what,
+                  outcome("bridge-port", console, line) == [True] * count)
+        frames = series + "33322/25441/%s 33327/27956/35836" % num
+        for line in ("ssh somehost:%s" % num,
+                     "http://somehost.invalid:%s/x" % num,
+                     "connect 192.0.2.1:%s failed" % num,
+                     "port %s" % num,
+                     "ra=%s" % num,
+                     "x: @0: 1/2/%s" % num,
+                     "port %s: @0: 1/2/3" % num,
+                     "glmark2-series: %s: @0: port %s" % (name, num),
+                     "glmark2-series: somehost:%s: @0: 1/2/3" % num,
+                     "glmark2-kick: %s: port %s" % (name, num),
+                     "glmark2-kick: somehost:%s" % num):
+            check("allow: %s beside glmark2 lines stays a finding"
+                  % line.replace(num, "N"),
+                  outcome("bridge-port", console, line) == [False])
+        for what, line in (("series", frames + " somehost:" + num),
+                           ("kick", kick + tail % (1, num, 3)
+                            + " somehost:" + num)):
+            check("allow: a %s line joined with a port stays a finding" % what,
+                  outcome("bridge-port", console, line) == [False, False])
+        check("allow: a series line outside tools/cts/log/ stays a finding",
+              kept("bridge-port", other, frames))
         check("a comparison (`==`) is no password value",
               not rxs["password"].search("CHECK(bad_" + j(["pass", "word == 0"])
                                           + " && PM_" + j(["PASS", "WORD == 0x5a"])
