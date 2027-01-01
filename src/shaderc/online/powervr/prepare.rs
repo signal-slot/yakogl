@@ -2694,20 +2694,23 @@ mod tests {
         assert!(most <= len(SelOp::Copy, [sh(255), None, None]), "{wider:?}");
     }
 
-    /// gl_DepthRange in a colour: one copy less would leave the four values
-    /// apart, and the pack would need four moves. The longer form is not kept.
+    /// A vertex output in a program of four temporaries: with one copy less
+    /// the allocator finds no four registers in a row for it among them, and
+    /// it takes two writes more. The longer form is not kept.
     #[test]
     fn a_copy_that_keeps_an_output_together_stays() {
-        let half = Some(SelSrc::Imm(0.5f32.to_bits()));
+        let (half, sh) = (Some(SelSrc::Imm(0.5f32.to_bits())), |r| Some(fixed(Bank::Shared, r, NONE)));
+        let v = |r| Some(virt(r, NONE));
         let groups = [
-            g(SelOp::Copy, 0, [Some(fixed(Bank::Shared, 0, NONE)), None, None]),
-            g(SelOp::Alu(AluOp::Ffma), 2, [Some(fixed(Bank::Shared, 2, NONE)), half, half]),
-            g(SelOp::Copy, 1, [Some(fixed(Bank::Shared, 1, NONE)), None, None]),
-            g(SelOp::Copy, 3, [Some(SelSrc::Imm(1.0f32.to_bits())), None, None]),
+            g(SelOp::Alu(AluOp::Ffma), 0, [sh(3), half, half]),
+            g(SelOp::Copy, 1, [sh(2), None, None]),
+            g(SelOp::Alu(AluOp::Fadd), 2, [v(0), v(1), None]),
+            g(SelOp::Alu(AluOp::Fmul), 3, [sh(0), v(1), None]),
+            g(SelOp::Copy, 4, [sh(0), None, None]),
         ];
-        let outputs = [(IoSlot::FragColor(0), [0, 1, 2, 3].map(|v| Some(virt(v, NONE))))];
+        let outputs = [(IoSlot::Position, [1, 4, 2, 3].map(v))];
         let sel =
-            Selected { groups: &groups, vregs: 4, outputs: &outputs, inputs: &[], discard: None, alpha_to_one: None };
+            Selected { groups: &groups, vregs: 5, outputs: &outputs, inputs: &[], discard: None, alpha_to_one: None };
         let mut buf = std::vec![0u8; 64 << 10];
         let arena = Arena::new(&mut buf);
         let [copied, in_place] =

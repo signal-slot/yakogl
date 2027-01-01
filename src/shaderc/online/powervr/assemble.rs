@@ -638,7 +638,7 @@ pub mod heapless_set {
 /// The largest run of registers one `uvsw.write` can carry, measured from the
 /// header field rather than assumed: `rpt` is narrow and `Region::set` refuses
 /// a value it cannot hold, so the cap is whatever that field accepts.
-fn max_repeat() -> u32 {
+pub(super) fn max_repeat() -> u32 {
     let Some(hv) = super::pack::header_variant_of(ALUTYPE_MAIN) else { return 1 };
     (1..=16).rev().find(|n| Region::new(BitSetId::IgrpHdr, hv).set("rpt", *n).is_ok()).unwrap_or(1)
 }
@@ -1898,15 +1898,121 @@ pub fn build_pixout_write_to(index: u16, src: u16, end: bool) -> Result<Group, B
     Ok(g)
 }
 
-/// A whole fragment shader writing one RGBA8 colour: the arithmetic, a move
-/// of each colour component into four consecutive temporaries from `free`
-/// up (above everything the allocator placed, so nothing live is
-/// overwritten), the pack into `free + 4`, and the pixel output write.
-/// Returns the bytes written and the temporaries the program declares.
+/// A set of temporaries. A number past the file (the DOUTU field's 252) is
+/// in every set: nothing is ever written there on the set's word.
+#[derive(Clone, Copy, Default)]
+pub(super) struct TempSet([u64; 4]);
+
+impl TempSet {
+    pub(super) fn insert(&mut self, r: u16) {
+        if let Some(w) = self.0.get_mut(usize::from(r / 64)) {
+            *w |= 1 << (r % 64);
+        }
+    }
+    fn has(&self, r: u16) -> bool {
+        self.0.get(usize::from(r / 64)).is_none_or(|w| w & (1 << (r % 64)) != 0)
+    }
+}
+
+/// One colour as the tail packs it, for [`place_colours`].
+#[derive(Clone, Copy)]
+pub(super) struct TailColour {
+    pub(super) colour: [(super::sel::Bank, u16); 4],
+    /// The components packed, from the first: 4, 1 for a one-channel target
+    /// that is not blended, 0 for an output that is not packed at all.
+    pub(super) lanes: usize,
+    /// The tail writes the colour's registers (a blend's result).
+    pub(super) blended: bool,
+}
+
+/// Where a colour is packed from: `first` and the registers after it, and
+/// how many of its components have to be moved there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct ColourPlace {
+    pub(super) first: u16,
+    pub(super) moves: usize,
+}
+
+/// The registers each colour of `outs` is packed from, where at least one of
+/// its components already is: the run that leaves the fewest moves. `None`
+/// for a colour with no such run, which is moved whole above `free`.
 ///
-/// The moves are unconditional: the allocator has no way to ask for four
-/// consecutive registers, and pco's own program for a constant colour makes
-/// the same four moves.
+/// A component is moved into a register of the run only when the tail reads
+/// nothing there: not a component of any colour, not a register of `kept`
+/// (the kill flag, a written depth, alpha-to-one's flag, an integer output's
+/// dwords), and below `free + room`. By the tail every other temporary the
+/// allocator placed is dead. All moves come before the blends and the packs,
+/// so a run that is written -- by a move, or by its blend -- is no other
+/// colour's. Two colours that only read a run share it.
+pub(super) fn place_colours(
+    outs: &[TailColour],
+    kept: &TempSet,
+    free: u16,
+    room: u16,
+) -> [Option<ColourPlace>; MAX_RGBA8_OUTPUTS] {
+    use super::sel::Bank;
+    let mut live = *kept;
+    for (bank, r) in outs.iter().flat_map(|o| &o.colour[..o.lanes]) {
+        if *bank == Bank::Temp {
+            live.insert(*r);
+        }
+    }
+    let (mut runs, mut written) = (TempSet::default(), TempSet::default());
+    let mut places = [None; MAX_RGBA8_OUTPUTS];
+    for (o, place) in outs.iter().zip(places.iter_mut()) {
+        let lanes = &o.colour[..o.lanes];
+        let at = |first: u16, k: usize| lanes[k] == (Bank::Temp, first + k as u16);
+        let fits = |first: u16| {
+            (0..lanes.len()).all(|k| {
+                let r = first + k as u16;
+                !written.has(r)
+                    && (at(first, k) || (r < free.saturating_add(room) && !live.has(r) && !runs.has(r)))
+                    && (!o.blended || (!kept.has(r) && !runs.has(r)))
+            })
+        };
+        let mut best: Option<ColourPlace> = None;
+        for (k, (bank, r)) in lanes.iter().enumerate() {
+            let Some(first) = r.checked_sub(k as u16).filter(|f| *bank == Bank::Temp && fits(*f)) else { continue };
+            let moves = (0..lanes.len()).filter(|&k| !at(first, k)).count();
+            if best.is_none_or(|b| moves < b.moves) {
+                best = Some(ColourPlace { first, moves });
+            }
+        }
+        if let Some(b) = best {
+            for k in 0..lanes.len() {
+                let r = b.first + k as u16;
+                runs.insert(r);
+                if o.blended || !at(b.first, k) {
+                    written.insert(r);
+                }
+            }
+        }
+        *place = best;
+    }
+    places
+}
+
+/// The room past the allocator's temporaries that one colour's moves take:
+/// [`build_fragment_shader_blended`]'s run may end in it.
+pub(super) const COLOUR_ROOM: u16 = 4;
+
+/// The most temporaries [`build_fragment_shader_blended`] takes past the
+/// allocator's: the moved colour, an RGBA16F's two packed dwords and the
+/// blend's scratch.
+pub(super) const ONE_COLOUR_TAIL: u16 = COLOUR_ROOM + 2 + super::blend::Regs::SCRATCH;
+
+/// The same for several colours ([`build_fragment_shader_outputs`],
+/// [`build_fragment_shader_targets`]).
+pub(super) const COLOURS_TAIL: u16 =
+    MAX_RGBA8_OUTPUTS as u16 * (COLOUR_ROOM + 2) + super::blend::Regs::SCRATCH + TileStores::TEMPS;
+
+/// A whole fragment shader writing one RGBA8 colour: the arithmetic, a move
+/// of each colour component that is not yet where the pack reads it
+/// ([`place_colours`]; the allocator aims for four consecutive registers,
+/// `alloc::allocate`), the pack into a temporary above everything the
+/// allocator placed, and the pixel output write. A colour with no component
+/// in place is moved into four consecutive temporaries from `free` up.
+/// Returns the bytes written and the temporaries the program declares.
 pub fn build_fragment_shader(
     iterated: &[super::fragment::Iterated],
     arithmetic: &[super::sel::SelGroup],
@@ -1934,9 +2040,13 @@ pub fn build_fragment_shader_blended(
     buf: &mut [u8],
 ) -> Result<(usize, u16), BuildError> {
     use super::sel::{Bank, OpType, SelDst, SelGroup, SelOp, SelSrc};
-    /* Already four consecutive temporaries -- a varying passed straight
-     * through -- and the pack reads them where they are, as pco's does. */
-    let in_place = colour.iter().enumerate().all(|(k, (b, r))| *b == Bank::Temp && *r == colour[0].1 + k as u16);
+    /* What the tail reads after the colour is moved and blended. */
+    let mut kept = TempSet::default();
+    for r in [discard, depth, blend.and_then(|(_, _, a2one)| a2one)].into_iter().flatten() {
+        kept.insert(r);
+    }
+    let out = TailColour { colour, lanes: 4, blended: blend.is_some() };
+    let place = place_colours(&[out], &kept, free, COLOUR_ROOM)[0];
     /* The render target's class: an RGBA16F target packs two dwords (the
      * second one temporary past the first), R16F one, R32F none. An sRGB
      * target packs as RGBA16F (its linear halves, clamped by the blend
@@ -1947,10 +2057,15 @@ pub fn build_fragment_shader_blended(
         c => c,
     };
     let wide = u16::from(class == SHC_RT_F16X4);
-    let (first, packed, temps) = if in_place {
-        (colour[0].1, free, free.checked_add(1 + wide))
-    } else {
-        (free, free + 4, free.checked_add(5 + wide))
+    /* Every component in place (a varying passed straight through): the
+     * pack reads them where they are, as pco's does. With a move left the
+     * tail declares the room of four moves whatever run it found: the chain
+     * builds a shader at the top of the file again with a lower `free`
+     * (chain.rs, the relocated tail), where the run may be another one, and
+     * gives it the temporaries this build declared. */
+    let (first, packed, temps) = match place {
+        Some(ColourPlace { first, moves: 0 }) => (first, free, free.checked_add(1 + wide)),
+        _ => (place.map_or(free, |p| p.first), free + COLOUR_ROOM, free.checked_add(COLOUR_ROOM + 1 + wide)),
     };
     let temps = temps.ok_or(BuildError::Unsupported("no temporaries left for the colour"))?;
     /* The blend works in temporaries above everything else. */
@@ -1964,20 +2079,23 @@ pub fn build_fragment_shader_blended(
     };
     let mut bstep = 0usize;
     let mut pro = Prologue::new(iterated, arithmetic);
-    let mut k = if in_place { 4 } else { 0 };
+    let mut k = 0usize;
     let mut tail = 0u8;
     let n = encode_closed(
         || {
             if let Some(g) = pro.group()? {
                 return Ok(Some(g));
             }
-            if k < 4 {
-                let (bank, reg) = colour[k];
+            while k < 4 {
+                let ((bank, reg), dst) = (colour[k], first + k as u16);
                 k += 1;
+                if (bank, reg) == (Bank::Temp, dst) {
+                    continue;
+                }
                 return build_group(&SelGroup {
                     op: SelOp::Copy,
                     ty: OpType::F32,
-                    dst: Some(SelDst::Fixed { bank: Bank::Temp, reg: free + k as u16 - 1 }),
+                    dst: Some(SelDst::Fixed { bank: Bank::Temp, reg: dst }),
                     srcs: [Some(SelSrc::Fixed { bank, reg, mods: Mods::default() }), None, None],
                 })
                 .map(Some);
@@ -2135,8 +2253,9 @@ pub const MAX_RGBA8_OUTPUTS: usize = 4;
 /// `index`, which is where the end-of-tile program emits attachment
 /// `index` from when every attachment is 8 bits per channel
 /// (src/pvr/backend.rs: one register per 8-bit attachment, in order).
-/// Each colour is moved into four consecutive temporaries and packed into
-/// the fifth, above everything the allocator placed; the kill test and the
+/// Each colour is packed from the run [`place_colours`] finds it, its other
+/// components moved there, or moved whole into four consecutive temporaries
+/// above everything the allocator placed; the kill test and the
 /// feedback of a shader that discards come after the packs, and the last
 /// write ends the program. Returns the bytes written and the temporaries.
 pub fn build_fragment_shader_outputs(
@@ -2158,8 +2277,23 @@ pub fn build_fragment_shader_outputs(
         return Err(BuildError::Unsupported("a colour output past the pixel's four output registers"));
     }
     let n = outputs.len() as u16;
-    let temps = free.checked_add(5 * n).ok_or(BuildError::Unsupported("no temporaries left for the colours"))?;
-    let base = |j: u16| free + 5 * j;
+    let mut kept = TempSet::default();
+    for r in [discard, depth].into_iter().flatten() {
+        kept.insert(r);
+    }
+    let mut outs = [TailColour { colour: [(Bank::Temp, 0); 4], lanes: 0, blended: false }; MAX_RGBA8_OUTPUTS];
+    for (o, (_, colour)) in outs.iter_mut().zip(outputs) {
+        *o = TailColour { colour: *colour, lanes: 4, blended: false };
+    }
+    let places = place_colours(&outs[..outputs.len()], &kept, free, 0);
+    /* per output, where it is packed from and into */
+    let mut at = [(0u16, 0u16); MAX_RGBA8_OUTPUTS];
+    let mut temps = free;
+    for (at, place) in at.iter_mut().zip(&places[..outputs.len()]) {
+        let own = if place.is_some() { 0 } else { 4 };
+        *at = (place.map_or(temps, |p| p.first), temps + own);
+        temps = temps.checked_add(own + 1).ok_or(BuildError::Unsupported("no temporaries left for the colours"))?;
+    }
     let mut pro = Prologue::new(iterated, arithmetic);
     /* moves: output j component c at step 4j + c; then packs, kills, writes */
     let mut step = 0u16;
@@ -2172,22 +2306,29 @@ pub fn build_fragment_shader_outputs(
             if let Some(g) = pro.group()? {
                 return Ok(Some(g));
             }
-            let s = step;
-            step += 1;
+            let mut s = step;
+            /* past the components that are in place */
+            while s < 4 * n
+                && outputs[usize::from(s / 4)].1[usize::from(s % 4)] == (Bank::Temp, at[usize::from(s / 4)].0 + s % 4)
+            {
+                s += 1;
+            }
+            step = s + 1;
             if s < 4 * n {
                 let (j, c) = (s / 4, s % 4);
                 let (bank, reg) = outputs[j as usize].1[c as usize];
                 return build_group(&SelGroup {
                     op: SelOp::Copy,
                     ty: OpType::F32,
-                    dst: Some(SelDst::Fixed { bank: Bank::Temp, reg: base(j) + c }),
+                    dst: Some(SelDst::Fixed { bank: Bank::Temp, reg: at[usize::from(j)].0 + c }),
                     srcs: [Some(SelSrc::Fixed { bank, reg, mods: Mods::default() }), None, None],
                 })
                 .map(Some);
             }
             let s = s - 4 * n;
             if s < n {
-                return build_pck_u8888(base(s), base(s) + 4).map(Some);
+                let (first, packed) = at[usize::from(s)];
+                return build_pck_u8888(first, packed).map(Some);
             }
             let s = s - n;
             if s < kills {
@@ -2235,7 +2376,7 @@ pub fn build_fragment_shader_outputs(
             }
             let s = s - dsteps;
             if s < n {
-                return build_pixout_write_to(outputs[s as usize].0, base(s) + 4, s + 1 == n).map(Some);
+                return build_pixout_write_to(outputs[s as usize].0, at[usize::from(s)].1, s + 1 == n).map(Some);
             }
             Ok(None)
         },
@@ -2366,10 +2507,11 @@ pub enum TargetPlace {
 /// and written where the end-of-tile program emits that attachment from
 /// (`src/core/gpu/pvr/mrt_layout.rs`): pixel output registers `first..`, or a tile
 /// buffer the end-of-tile program loads back (`TileStores`). Each output
-/// works in its own six temporaries from `free + 6j`: the colour moved into
+/// works in its own six temporaries above `free`: the colour moved into
 /// the first four (only red for R16F and R32F) and packed into the fifth and
 /// sixth; an integer target's dwords not already in a temporary moved into
-/// the first ones. The packs come after every move, then the kill test and
+/// the first ones. A colour [`place_colours`] finds a run for is packed from
+/// there, its other components moved into it, and takes the last two only. The packs come after every move, then the kill test and
 /// the feedback of a shader that discards (and a written depth's `depthf`,
 /// as [`build_fragment_shader_outputs`] orders it), then the register writes
 /// in order, the last one ending the program -- or, when a target is
@@ -2413,9 +2555,41 @@ pub fn build_fragment_shader_targets(
     if outs.len() > MAX_RGBA8_OUTPUTS {
         return Err(BuildError::Unsupported("a target list of more than 4 outputs"));
     }
-    let temps = free
-        .checked_add(6 * outs.len() as u16)
-        .ok_or(BuildError::Unsupported("no temporaries left for the colours"))?;
+    let mut kept = TempSet::default();
+    for r in [discard, depth].into_iter().flatten() {
+        kept.insert(r);
+    }
+    let mut colours = [TailColour { colour: [(Bank::Temp, 0); 4], lanes: 0, blended: false }; MAX_RGBA8_OUTPUTS];
+    for (c, (_, out)) in colours.iter_mut().zip(outs) {
+        match *out {
+            TargetOut::Colour { class, colour } => {
+                let lanes = if matches!(class, SHC_RT_F16 | SHC_RT_F32) { 1 } else { 4 };
+                *c = TailColour { colour, lanes, blended: false };
+            }
+            /* a blend reads the source's alpha whatever the target has */
+            TargetOut::Blended { colour, a2one, .. } => {
+                *c = TailColour { colour, lanes: 4, blended: true };
+                if let Some(r) = a2one {
+                    kept.insert(r);
+                }
+            }
+            /* written from where it is, after the blends */
+            TargetOut::Packed { dwords, n } => {
+                for (_, r) in dwords.iter().take(usize::from(n)).filter(|(b, _)| *b == Bank::Temp) {
+                    kept.insert(*r);
+                }
+            }
+        }
+    }
+    let places = place_colours(&colours[..outs.len()], &kept, free, 0);
+    /* per output, where it is packed from and into */
+    let mut regs = [(0u16, 0u16); MAX_RGBA8_OUTPUTS];
+    let mut temps = free;
+    for (at, place) in regs.iter_mut().zip(&places[..outs.len()]) {
+        let own = if place.is_some() { 0 } else { 4 };
+        *at = (place.map_or(temps, |p| p.first), temps + own);
+        temps = temps.checked_add(own + 2).ok_or(BuildError::Unsupported("no temporaries left for the colours"))?;
+    }
     /* the blend tails' scratch, shared: above the outputs' temporaries */
     let blended = outs.iter().any(|(_, o)| matches!(o, TargetOut::Blended { .. }));
     let scratch = temps;
@@ -2439,29 +2613,27 @@ pub fn build_fragment_shader_targets(
     let mut writes = [(0u16, 0u16); MAX_RGBA8_OUTPUTS];
     let mut nw = 0usize;
     for (j, &(place, out)) in outs.iter().enumerate() {
-        let b = free + 6 * j as u16;
+        let (b, packed) = regs[j];
         /* where each written dword is packed (an integer one: moved) */
         let (srcs, ns): ([u16; 4], usize) = match out {
             TargetOut::Colour { class, colour }
             | TargetOut::Blended { blend: super::blend::Blend { class, .. }, colour, .. } => {
-                let is_blended = matches!(out, TargetOut::Blended { .. });
-                /* a blend reads the source's alpha whatever the target has */
-                let moved = match class {
-                    SHC_RT_RGBA8 | SHC_RT_F16X4 => 4,
-                    SHC_RT_F16 | SHC_RT_F32 if is_blended => 4,
-                    SHC_RT_F16 | SHC_RT_F32 => 1,
-                    _ => return Err(BuildError::Unsupported("a target class other than RGBA8, F16X4, F16 or F32")),
-                };
-                if is_blended && !matches!(place, TargetPlace::Register(_)) {
+                if !matches!(class, SHC_RT_RGBA8 | SHC_RT_F16X4 | SHC_RT_F16 | SHC_RT_F32) {
+                    return Err(BuildError::Unsupported("a target class other than RGBA8, F16X4, F16 or F32"));
+                }
+                if colours[j].blended && !matches!(place, TargetPlace::Register(_)) {
                     return Err(BuildError::Unsupported("a blended or masked target spilled to a tile buffer"));
                 }
-                for (k, &src) in colour[..moved].iter().enumerate() {
-                    push(Step::Move { ty: OpType::F32, src, dst: b + k as u16 });
+                for (k, &src) in colour[..colours[j].lanes].iter().enumerate() {
+                    let dst = b + k as u16;
+                    if src != (Bank::Temp, dst) {
+                        push(Step::Move { ty: OpType::F32, src, dst });
+                    }
                 }
                 match class {
-                    SHC_RT_F16X4 => ([b + 4, b + 5, 0, 0], 2),
+                    SHC_RT_F16X4 => ([packed, packed + 1, 0, 0], 2),
                     SHC_RT_F32 => ([b, 0, 0, 0], 1),
-                    _ => ([b + 4, 0, 0, 0], 1),
+                    _ => ([packed, 0, 0, 0], 1),
                 }
             }
             TargetOut::Packed { dwords, n } => {
@@ -2512,19 +2684,19 @@ pub fn build_fragment_shader_targets(
         }
     }
     for (j, &(_, out)) in outs.iter().enumerate() {
-        let b = free + 6 * j as u16;
+        let (b, packed) = regs[j];
         let class = match out {
             TargetOut::Colour { class, .. } => class,
             TargetOut::Blended { blend, .. } => blend.class,
             TargetOut::Packed { .. } => continue,
         };
         match class {
-            SHC_RT_RGBA8 => push(Step::Pck { format: "u8888", scale: 1, rpt: 4, first: b, dst: b + 4 }),
+            SHC_RT_RGBA8 => push(Step::Pck { format: "u8888", scale: 1, rpt: 4, first: b, dst: packed }),
             SHC_RT_F16X4 => {
-                push(Step::Pck { format: "f16f16", scale: 0, rpt: 2, first: b, dst: b + 4 });
-                push(Step::Pck { format: "f16f16", scale: 0, rpt: 2, first: b + 2, dst: b + 5 });
+                push(Step::Pck { format: "f16f16", scale: 0, rpt: 2, first: b, dst: packed });
+                push(Step::Pck { format: "f16f16", scale: 0, rpt: 2, first: b + 2, dst: packed + 1 });
             }
-            SHC_RT_F16 => push(Step::Pck { format: "f16f16", scale: 0, rpt: 1, first: b, dst: b + 4 }),
+            SHC_RT_F16 => push(Step::Pck { format: "f16f16", scale: 0, rpt: 1, first: b, dst: packed }),
             _ => {}
         }
     }
@@ -2563,7 +2735,7 @@ pub fn build_fragment_shader_targets(
                 let (TargetPlace::Register(out), TargetOut::Blended { blend, consts, a2one, .. }) = outs[j] else {
                     return Err(BuildError::Unsupported("a blend tail for an output that is not blended"));
                 };
-                let regs = super::blend::Regs { colour: free + 6 * j as u16, scratch, consts, a2one, out };
+                let regs = super::blend::Regs { colour: regs[j].0, scratch, consts, a2one, out };
                 if let Some(g) = super::blend::step(&blend, &regs, bstep)? {
                     bstep += 1;
                     return Ok(Some(g));

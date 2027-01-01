@@ -155,7 +155,8 @@ mod load_tests {
         let (sel, _) = prepare_counted(&sel, &a).expect("prepares");
         let sel = index_high_shared(&sel, &a).expect("indexes");
         check_ld_waits(sel.groups).expect("waits, before allocation");
-        let al = allocate(sel.groups, LIMITS, [], Boundary { live_in, live_out }, &a).expect("allocates");
+        let al =
+            allocate(sel.groups, LIMITS, [], Boundary { live_in, live_out, program: None }, &a).expect("allocates");
         check_ld_waits(al.groups).expect("waits, after allocation");
         let mut out = Vec::new();
         for g in al.groups {

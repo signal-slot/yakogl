@@ -1528,6 +1528,8 @@ fn a_sample_kill_variant_carries_the_discard_epilogue() {
 /// NEAREST 43 and 106, keyed LINEAR 83 and 218. Before a colour output
 /// read a constant alpha where it is (`powervr::select` `forward_copies`),
 /// the variants took one more for one look-up: 28, 75, 25 and 66.
+/// Before a colour's components were placed in the registers they are
+/// packed from (issue #1199), every program took one more.
 /// ES 3.00 shaders: a build that reports ES 2.0 refuses them.
 #[cfg(all(feature = "gpu-powervr", not(feature = "report-es2")))]
 #[test]
@@ -1576,7 +1578,7 @@ fn a_shadow_look_up_costs_its_compares_and_the_levels_it_reads() {
     }
     assert_eq!(
         got,
-        [((226, 3), vec![(27, 1), (74, 1), (24, 1), (65, 1)]), ((826, 15), vec![(75, 5), (226, 5), (64, 5), (185, 5)])],
+        [((225, 3), vec![(26, 1), (73, 1), (23, 1), (64, 1)]), ((825, 15), vec![(74, 5), (225, 5), (63, 5), (184, 5)])],
         "(groups, samples) of the base program, then the NEAREST and LINEAR programs with the function read when \
          the shader runs and with LEQUAL keyed, for one and five look-ups"
     );

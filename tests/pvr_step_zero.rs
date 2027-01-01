@@ -252,15 +252,16 @@ fn a_colour_output_reads_through_copies() {
 
 /// glmark2 terrain's fragment programs the folds were made for, by the
 /// corpus's names, and the most groups each may take: what it took when the
-/// folds landed. Before them: noise 1311 and bloom 57; the others the same.
+/// folds landed, less the moves before the pack since a colour is built in
+/// its place (tests/pvr_output_placement.rs).
 const TERRAIN: [(&str, &str, usize); 7] = [
-    ("noise", "terrain-1637be2eef2e8a5e.frag.glsl", 1232),
-    ("bloom h", "terrain-e043e1e89bacfac4.frag.glsl", 56),
-    ("bloom v", "terrain-bdfd8dd627aa0bf2.frag.glsl", 56),
-    ("tilt-shift h", "terrain-bbba1ac2cdc22b1a.frag.glsl", 91),
-    ("tilt-shift v", "terrain-8c8662245addb598.frag.glsl", 91),
-    ("normal map", "terrain-c549a79aadfd095b.frag.glsl", 67),
-    ("overlay", "terrain-895a73bccb0398fc.frag.glsl", 46),
+    ("noise", "terrain-1637be2eef2e8a5e.frag.glsl", 1231),
+    ("bloom h", "terrain-e043e1e89bacfac4.frag.glsl", 53),
+    ("bloom v", "terrain-bdfd8dd627aa0bf2.frag.glsl", 53),
+    ("tilt-shift h", "terrain-bbba1ac2cdc22b1a.frag.glsl", 88),
+    ("tilt-shift v", "terrain-8c8662245addb598.frag.glsl", 88),
+    ("normal map", "terrain-c549a79aadfd095b.frag.glsl", 63),
+    ("overlay", "terrain-895a73bccb0398fc.frag.glsl", 42),
 ];
 
 #[test]

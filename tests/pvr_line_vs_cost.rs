@@ -97,14 +97,15 @@ void main() {
 ///   not a shared register), and the five properties. It was 18 before the
 ///   same read was shared: row 0 was read three times, row 1 four times,
 ///   `u_fallback` five times.
-/// - 201 groups. It was 338 with every divide by a power of two the general
-///   divide, 257 until the front end folded the constant `1u << k` of
+/// - 189 groups, 201 before an output's components were placed in
+///   consecutive registers (issue #1199). It was 338 with every divide by
+///   a power of two the general divide, 257 until the front end folded the constant `1u << k` of
 ///   each mask test (`dead_branch.rs`, issue #29232), and 250 until every
 ///   constant divisor took the shared forms (`online::idiv_const`, issue
 ///   #31114: `/ -256`, `/ 3`, `% 3` were the general divide, a signed
 ///   `/ 256` and `% 256` `|x|` and a select on the sign).
 const LDS: usize = 9;
-const GROUPS: usize = 201;
+const GROUPS: usize = 189;
 
 fn compile(src: &str) -> ShcShader {
     let text = CString::new(src).unwrap();
@@ -306,16 +307,17 @@ fn line_vs_mask0() -> String {
 /// - 2 `ld`: header row 2 (`gl_Position.z`) and `u_fallback`. It was 9,
 ///   the general shader's: rows 0 and 1 and the five properties were
 ///   still read for branches that cannot run.
-/// - 63 groups, and 63 run: no branch is left. It was 258 static and
-///   176 run, and 111 until every constant divisor took the shared forms
-///   (issue #31114).
+/// - 55 groups, and 55 run: no branch is left. It was 258 static and
+///   176 run, 111 until every constant divisor took the shared forms
+///   (issue #31114), and 63 until the components of one output were placed
+///   in consecutive registers and written by one group (issue #1199).
 ///
 /// Revert check: without `dead_branch::fold` in `compile_powervr` this
 /// gives 9 `ld` and more groups.
 #[test]
 fn a_literal_mask_folds_its_branches_and_their_reads() {
     const LDS_MASK0: usize = 2;
-    const GROUPS_MASK0: usize = 63;
+    const GROUPS_MASK0: usize = 55;
     let sh = compile(&line_vs_mask0());
     let (groups, ops) = census(&sh);
     assert_eq!(ops.get("ld").copied().unwrap_or(0), LDS_MASK0, "ld count; every op: {ops:?}");
