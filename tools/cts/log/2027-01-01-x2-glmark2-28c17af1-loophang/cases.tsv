@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-x2-glmark2-28c17af1-loophang: one line per case, read from console.txt by tools/cts/slices.py cases (a scene's first pass); the [loop] lines' status and detail set by hand, over all three boots (README.md)
+case	status	value	detail
+glmark2 [function] fragment-complexity=medium:fragment-steps=5	Pass	16.743	
+glmark2 [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5	Fail	16.708	GPU hang: fence did not complete in 2000 ms, GPU reset, 1 time(s) in 30 passes over 3 boots: boot 2 entry 10 fence 6100
+glmark2 [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5	Fail	16.706	GPU hang: fence did not complete in 2000 ms, GPU reset, 2 time(s) in 30 passes over 3 boots: boot 1 entry 20 fence 12449; boot 3 entry 29 fence 17535
+glmark2 score	Pass	58	glmark2 Score
