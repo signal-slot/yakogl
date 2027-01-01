@@ -83,8 +83,8 @@ out=$(BOARD_UART=bridge.invalid:4321 dry imx8mn run "$S/img/imx8mn.bin" "$S/logs
 check "imx8mn run --dry-run with BOARD_UART set: the address is printed as <BOARD_UART> only" \
     eval '! hs "$out" | grep -q "bridge.invalid" && hs "$out" | grep -q "<BOARD_UART>"'
 out=$(IMX8MN_FROM=power dry imx8mn run "$S/img/imx8mn.bin" "$S/logs" 2>&1)
-check "imx8mn run --dry-run IMX8MN_FROM=power: nothing sent until U-Boot SPL of the session's power cycle, then keys and never a CR" \
-    eval 'hs "$out" | grep -q -- "--from power" && hs "$out" | grep -q "sends nothing until U-Boot SPL" && hs "$out" | grep -q "never a CR" && hs "$out" | grep -q "power_cycle"'
+check "imx8mn run --dry-run IMX8MN_FROM=power: keys from before U-Boot SPL of the session's power cycle, never a CR, only what follows SPL judged" \
+    eval 'hs "$out" | grep -q -- "--from power" && hs "$out" | grep -q "from before U-Boot SPL (<= 300 s)" && hs "$out" | grep -q "only what comes from U-Boot SPL on is judged" && hs "$out" | grep -q "never a CR" && hs "$out" | grep -q "power_cycle"'
 # run --staged: the same run, the image from the eMMC; --selector N the table's entry
 out=$(dry imx8mn run --staged --selector 3 "$S/img/imx8mn.bin" "$S/logs" 2>&1)
 rc=$?
@@ -248,6 +248,8 @@ class _Con:
 
     def ticks(self):
         """The times the board has sent; False when it has gone."""
+        if self.k.fileno() < 0:
+            return False    # closed here, and no new connection yet
         while _sel([self.k], [], [], 0)[0]:
             try:
                 d = self.k.recv(4096)
@@ -307,6 +309,8 @@ def _wait(r, w, x, t):
             # the board is gone: its close is what the console reads next
             _sel([c], [], [])
         else:
+            # no board to move the clock: a sleep still takes its time
+            c.now = max(c.now, end)
             return [], [], []
 
 
@@ -621,8 +625,16 @@ def jog_reset(caught):
     """SPL to the jog image, or to the full U-Boot's prompt when a key comes
     early on a start that takes it (caught)."""
     global mode
-    c.sendall(JOGSPL)
-    k = get(1.5) if caught else pause(1.5)
+    if scen == "joglate" and caught:
+        # the output is late: the small U-Boot's wait for a key is over when
+        # the driver reads U-Boot SPL, so only keys sent before that count
+        pause(1.5)
+        k = pend.pop(0) if pend else None
+        c.sendall(JOGSPL)
+    else:
+        # jogdroplost: the connection lost SPL's own lines
+        c.sendall(JOGSPL[JOGSPL.index(b"\r\nU-Boot 2026"):] if scen == "jogdroplost" and caught else JOGSPL)
+        k = get(1.5) if caught else pause(1.5)
     if k is None:
         c.sendall(JOGIMG)
         mode = "jog"
@@ -640,19 +652,32 @@ def jog_reset(caught):
     else:
         c.sendall(JOGFULL)
     pause(0.5)
-    if 13 in pend or k == 13:
-        log.write("a CR among the keys\n")
-        log.flush()
-    pend.clear()
-    c.sendall(PROMPT)
-    mode = "uboot"
-def power_cycle():
-    """The session's power cycle: nothing may have been sent before SPL."""
-    pause(8)
+    pend.insert(0, k)
+    only_keys("after SPL")
+    # the full U-Boot stops by itself: the keys have ended at its line
+    pause(0.5)
     if pend:
-        log.write("before SPL: %r\n" % bytes(pend))
+        log.write("after jog: full U-Boot: %r\n" % bytes(pend))
         log.flush()
         pend.clear()
+    c.sendall(PROMPT)
+    mode = "uboot"
+def only_keys(when):
+    """What the driver sent without a prompt: a space and Ctrl-C only; any other
+    byte, a CR above all, is logged, and no check's typed.log has such a line."""
+    bad = bytes(b for b in pend if b not in b" \x03")
+    if bad:
+        log.write("%s: %r\n" % (when, bad))
+        log.flush()
+    pend.clear()
+def power_cycle():
+    """The session's power cycle, 8 s after the driver came; on the jog chain the
+    jog image, which runs until then, prints a line meanwhile."""
+    pause(4)
+    if JOGCHAIN:
+        c.sendall(b"jog: touch 400,400\r\n")
+    pause(4)
+    only_keys("before SPL")
 def after_reset():
     if JOGCHAIN:
         jog_reset(False)
@@ -678,11 +703,12 @@ def kill_session():
     while c.wait(c.now + 1000, False) is not None:
         pass    # the next get() finds the client gone
 def arrive():
-    """A client is there: one that types at once finds the board as it is; one that
-    waits has asked for a power cycle, or the board stays as it is."""
+    """A client is there: one whose first byte is a space sends a power start's
+    keys and has asked for a power cycle; any other finds the board as it is."""
     global cycles, act, mode
-    if c.wait(c.now + 8, True) is not False:
+    if not c.wait(c.now + 8, True) or pend[0] != 0x20:
         return
+    power_cycle()
     asks = [l for l in open(os.environ["FAKE_OUT"]) if l.startswith("imx8mn-power-cycle: ")]
     if len(asks) != cycles + 1:
         log.write("%d lines at cycle %d\n" % (len(asks), cycles + 1))
@@ -697,8 +723,21 @@ def arrive():
         kill_session()
     elif act != "n":
         jog_reset(act != "j")
-if scen in ("power", "jogcold", "jogmiss", "jogstopped"):
+if scen in ("power", "jogcold", "jogmiss", "jogstopped", "joglate", "jogdrop", "jogdroplost", "jogdropend"):
     power_cycle()
+    if scen == "jogdropend":
+        # the bridge goes with the power and does not come back
+        srv.close()
+        clksrv.close()
+        c.close()
+        sys.exit(0)
+    if scen in ("jogdrop", "jogdroplost"):
+        # the connection ends at the power cycle; on the next one a jog line that
+        # the bridge still held comes first
+        next_client()
+        c.sendall(b"jog: touch 401,401\r\n")
+        pause(1)
+        only_keys("before SPL")
     if scen == "power":
         after_reset()
     else:
@@ -983,7 +1022,7 @@ fake power
 out=$(IMX8MN_FROM=power real probe "$S/runs-p" 2>&1)
 rc=$?
 fake_end
-check "fake probe IMX8MN_FROM=power on the old chain: nothing sent before U-Boot SPL, the prompt reached, probe_ok, no CR at the prompt" \
+check "fake probe IMX8MN_FROM=power on the old chain: only spaces and Ctrl-C before the prompt, the prompt reached, probe_ok, no CR at the prompt" \
     eval '[ "$rc" = 0 ] && hs "$out" | grep -q " verdict=probe_ok " && [ "$(sed -n 1p "$FB/typed.log")" = "uboot version" ] && ! grep -qx "uboot *" "$FB/typed.log"'
 fake uboot
 out=$(real linux 2>&1)
@@ -1010,12 +1049,49 @@ out=$(IMX8MN_FROM=power real run "$S/img/imx8mn.bin" "$S/runs-j" cold 2>&1)
 rc=$?
 fake_end
 jd=$(ls -d "$S"/runs-j/*-cold-* 2> /dev/null | sed -n 1p)
-check "fake jog chain, a cold start caught: nothing sent before U-Boot SPL, the full U-Boot's prompt, only the run's lines typed there, no CR of its own" \
+check "fake jog chain, a cold start caught: only spaces and Ctrl-C, never a CR, before the full U-Boot's prompt, none after 'jog: full U-Boot', only the run's lines typed at the prompt" \
     eval '[ "$(tr "\n" "|" < "$FB/typed.log")" = "uboot loady 0x60000000|uboot crc32 0x60000000 0x$(printf %x "$(wc -c < "$S/img/imx8mn.bin")")|uboot dcache off|uboot icache off|uboot go 0x60000000|" ] &&
           [ "$(grep -o " spl_seen\| prompt" "$jd/events.log" | tr -d "\n")" = " spl_seen prompt" ] || { cat "$FB/typed.log" > "$S/why"; false; }'
 check "fake jog chain, the return to the jog image after the run's reset: rc 0, verdict=done, the event jog_back (no linux_back), back_to=jog" \
     eval '[ "$rc" = 0 ] && hs "$out" | grep -q " verdict=done " && grep -q " jog_back" "$jd/events.log" && ! grep -q " linux_back" "$jd/events.log" &&
           grep -qx "back=1" "$jd/meta.txt" && grep -qx "back_to=jog" "$jd/meta.txt" && ! hs "$out" | grep -q "back_after=?s" || { echo "$out" > "$S/why"; false; }'
+check "fake jog chain, a line the jog image printed after the driver came and before the power cycle: on the console before U-Boot SPL, and it did not end the start" \
+    eval 'l=$(grep -n "jog: touch 400,400" "$jd/console.txt" | head -1 | cut -d: -f1); s=$(grep -n "U-Boot SPL " "$jd/console.txt" | head -1 | cut -d: -f1);
+          [ -n "$l" ] && [ -n "$s" ] && [ "$l" -lt "$s" ] && ! grep -q " jog_started" "$jd/events.log" || { cat "$jd/events.log" > "$S/why"; false; }'
+# coldrun SCENARIO: a power start's run against it; CO its output, CRC its exit
+# status, CD its record, CE the driver's events of the start in order
+coldrun() {
+    fake "$1"
+    CO=$(IMX8MN_FROM=power real run "$S/img/imx8mn.bin" "$S/runs-c" "$1" 2>&1)
+    CRC=$?
+    fake_end
+    CD=$(ls -d "$S"/runs-c/*-"$1"-* 2> /dev/null | sed -n 1p)
+    CE=$(sed -n 's/^imx8mn: [0-9.]* \(console_[a-z]*\|[a-z]*_seen\|full_uboot\|jog_started\|no_autoboot\|prompt\|go\).*/\1/p' "$CD/events.log" | sed '/^reset_seen/,$d' | tr '\n' ' ')
+}
+# cold_ok EVENTS: the run is good, the start went through EVENTS, and nothing but
+# the keys and the run's lines was typed
+cold_ok() {
+    [ "$CRC" = 0 ] && hs "$CO" | grep -q " verdict=done " && [ "$CE" = "$1 full_uboot prompt go " ] &&
+        [ "$(tr "\n" "|" < "$FB/typed.log")" = "uboot loady 0x60000000|uboot crc32 0x60000000 $IX|uboot dcache off|uboot icache off|uboot go 0x60000000|" ] ||
+        { echo "rc $CRC, events: $CE"; cat "$FB/typed.log"; echo "$CO"; } > "$S/why"
+    [ ! -s "$S/why" ]
+}
+coldrun joglate
+check "fake jog chain, the console's output later than the small U-Boot's wait for a key: the keys sent before U-Boot SPL catch the prompt; rc 0, verdict=done" \
+    cold_ok "console_open spl_seen"
+FAKE_BUSY=1; export FAKE_BUSY
+coldrun jogdrop
+unset FAKE_BUSY
+check "fake jog chain, the console dropped at the power cycle, then busy once: opened again, the prompt caught; rc 0, verdict=done, a jog line on the new connection not judged" \
+    cold_ok "console_open console_dropped console_reopened spl_seen"
+check "fake jog chain, the dropped console: one record, with the lines from before and after the drop, the address in none of its files" \
+    eval 'grep -q "jog: touch 400,400" "$CD/console.txt" && grep -q "jog: touch 401,401" "$CD/console.txt" && grep -q "gl_test: all: 0 of 50" "$CD/console.txt" && ! grep -rqF -e "$FBADDR" -e 127.0.0.1 "$CD"'
+coldrun jogdroplost
+check "fake jog chain, the console dropped and U-Boot SPL's line lost with it: the small U-Boot's own line counts as the boot; rc 0, verdict=done" \
+    cold_ok "console_open console_dropped console_reopened boot_seen"
+coldrun jogdropend
+check "fake jog chain, a console that does not come back after the power cycle: rc 5, verdict=no_autoboot once IMX8MN_WAIT is over, nothing typed" \
+    eval '[ "$CRC" = 5 ] && hs "$CO" | grep -q " verdict=no_autoboot " && [ "$CE" = "console_open console_dropped no_autoboot " ] && [ ! -s "$FB/typed.log" ] || { echo "rc $CRC, events: $CE"; echo "$CO"; } > "$S/why"; [ ! -s "$S/why" ]'
 fake jogstopped
 out=$(IMX8MN_FROM=power real run "$S/img/imx8mn.bin" "$S/runs-j" stopped 2>&1)
 rc=$?
@@ -1084,7 +1160,7 @@ fake jogcold
 out=$(IMX8MN_FROM=power real linux 2>&1)
 rc=$?
 fake_end
-check "fake linux IMX8MN_FROM=power, the cold start caught: Linux at its login, rc 0, nothing sent before U-Boot SPL" \
+check "fake linux IMX8MN_FROM=power, the cold start caught: Linux at its login, rc 0, only spaces and Ctrl-C before the prompt" \
     eval '[ "$rc" = 0 ] && hs "$out" | grep -qx "imx8mn-linux: state=login" && [ "$(tr "\n" "|" < "$FB/typed.log")" = "uboot fatls mmc 2:1|uboot printenv linux_bootcmd|uboot run linux_bootcmd|" ]'
 fake jogmiss
 out=$(IMX8MN_FROM=power real linux 2>&1)

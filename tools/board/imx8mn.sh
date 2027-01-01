@@ -61,12 +61,25 @@
 #                                            nothing was typed but Ctrl-C/CR.
 # With IMX8MN_FROM=power the session that holds the lease starts the command
 # first and then calls its power tool (resource imx8m-nano-evk-power,
-# power_cycle). The driver sends nothing until "U-Boot SPL " (<= IMX8MN_WAIT s),
-# then a space and Ctrl-C every 0.1 s, never a CR, until the prompt shows and
-# answers one more Ctrl-C. This works on both chains. The recorded cold starts
-# of the jog chain were not all caught: when the jog image starts instead, the
-# driver stops at once (event jog_started, verdict=jog_started, rc 5), and the
-# session does the same again. This runner never switches power itself.
+# power_cycle). The driver sends a space and Ctrl-C every 0.1 s, never a CR, from
+# before the power cycle on: the console's output can arrive so late that keys
+# sent only after "U-Boot SPL " miss the first U-Boot's short window. What the
+# console shows is judged only from "U-Boot SPL " on (<= IMX8MN_WAIT s), so lines
+# the jog image printed before the power cycle do not end the start. The keys
+# stop at "jog: full U-Boot" (that U-Boot stops at its prompt by itself) or at the
+# prompt, which must answer one more Ctrl-C. This works on both chains. The
+# recorded cold starts of the jog chain were not all caught: when the jog image
+# starts instead, the driver stops at once (event jog_started,
+# verdict=jog_started, rc 5), and the session does the same again. This runner
+# never switches power itself.
+#   A console that drops before U-Boot SPL (events console_dropped,
+# console_reopened) is opened again until IMX8MN_WAIT runs out, into the same
+# record. The line "U-Boot SPL" may be lost in the drop, so on the new connection
+# the two later lines that only a boot prints, "U-Boot 20<yy>." and "jog: full
+# U-Boot", count as well (event boot_seen). Known gap: when those are lost too,
+# the board may sit at its prompt or at the jog image and the start ends as
+# no_autoboot; a prompt or a jog line alone may be from before the power cycle.
+# A loss after that, and a console that cannot be opened at the start, end the run.
 #
 # Going to Linux from the prompt (the probe's end, a transfer that failed, the
 # verb linux). Both ways NXP's Linux normally starts, "run linux_bootcmd" and the
@@ -173,8 +186,8 @@
 #                 or recorded (<BOARD_UART>). The farm's console file mode
 #                 (BOARD_UART=file:) is not taken: YMODEM needs the line.
 #   IMX8MN_FROM   linux (default): reach U-Boot from what the console shows;
-#                 power: wait for U-Boot SPL of a power cycle the session
-#                 starts after this command, then send keys to the prompt
+#                 power: send keys through a power cycle the session starts
+#                 after this command, until the prompt
 #   IMX8MN_WAIT   seconds from the reboot to the autoboot line, or with power
 #                 from the start to U-Boot SPL (300)
 #   RUN_BOUND, RETURN_BOUND  seconds from the go to the image's end line (a
@@ -438,8 +451,8 @@ imx8mn_reach_plan() {
     [ "$VERB" != linux ] || up="a login or a root shell is NXP's Linux, up already: nothing more is typed"
     if [ "${IMX8MN_FROM:-linux}" = power ]; then
         [ -z "${IMX8MN_ASK:-}" ] || echo "    prints 'imx8mn-power-cycle: $IMX8MN_ASK within=$1s' once the console is open"
-        echo "    sends nothing until U-Boot SPL (<= $1 s): start this, then power_cycle through the lease's power tool"
-        echo "    from U-Boot SPL on: a space and Ctrl-C every 0.1 s, never a CR, until the prompt; the jog image instead ends it at once (rc 5, power_cycle again)"
+        echo "    a space and Ctrl-C every 0.1 s, never a CR, from before U-Boot SPL (<= $1 s) to 'jog: full U-Boot' or the prompt: start this, then power_cycle through the lease's power tool"
+        echo "    a console that drops before U-Boot SPL is opened again; only what comes from U-Boot SPL on is judged: the jog image instead of the prompt ends it at once (rc 5, power_cycle again)"
     else
         echo "    Ctrl-C (one CR only when nothing answered): $up; U-Boot's prompt is used as it is; the jog image is rc 3 and silence rc 5 (power_cycle through the lease's power tool, with IMX8MN_FROM=power)"
         echo "    'Hit any key to stop autoboot' (<= $1 s): a space every 0.25 s until the prompt"
@@ -623,7 +636,7 @@ imx8mn_run() {
     # the times: the board was changed from the reboot (or the autoboot line, or
     # a power cycle's U-Boot SPL) on
     t=$(imx8mn_ev "$RD" reboot_typed); [ -n "$t" ] || t=$(imx8mn_ev "$RD" autoboot_seen)
-    [ -n "$t" ] || t=$(imx8mn_ev "$RD" spl_seen)
+    [ -n "$t" ] || t=$(imx8mn_ev "$RD" spl_seen); [ -n "$t" ] || t=$(imx8mn_ev "$RD" boot_seen)
     [ -n "$t" ] || t=$(imx8mn_ev "$RD" prompt)
     [ -n "$t" ] && meta t_reboot "$t"
     # back: NXP's login, or after the image's own reset (rc 0) the jog image
@@ -1168,6 +1181,12 @@ SHELL = re.compile(rb"[#$] ?$")
 PW_ASKED = re.compile(rb"[Pp]assword[:] ?$")
 AUTOBOOT = re.compile(rb"Hit any key to stop autoboot")
 SPL = re.compile(rb"U-Boot SPL ")
+# the jog chain's small U-Boot going on to the full one, which stops at its prompt
+FULL = re.compile(rb"^jog: full U-Boot", re.M)
+# the start of a later line that only a boot prints (wait_boot)
+BOOTING = re.compile(rb"^(?=U-Boot 20\d\d\.|jog: full U-Boot)", re.M)
+# a power start's keys: Ctrl-C last, so that the prompt it leaves is an empty one
+KEYS = b" \x03"
 # a whole line of the jog image; "jog: full U-Boot" is the small U-Boot going on
 # to the full one and "jog: stopped" the full U-Boot's answer to a key that
 # stopped its autoboot (its prompt follows), neither the image
@@ -1251,13 +1270,17 @@ class Gone(Exception):
 
 class Console:
     def __init__(self, addr, raw, ts):
+        self.addr = addr
         self.raw = open(raw, "ab") if raw else None
         self.ts = open(ts, "ab") if ts else None
         self.buf = bytearray()
         self.line = bytearray()
         self.link = self.sock = None
         self.fd = None
-        early = b""
+        self.connect()
+
+    def connect(self):
+        addr, early = self.addr, b""
         if addr.startswith("/"):
             import termios, tty
             self.fd = os.open(addr, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
@@ -1293,6 +1316,16 @@ class Console:
                 raise Gone("busy")
         if early:
             self.take(early)
+
+    def reopen(self):
+        """A new connection; buf and the record files go on, a cut line ended."""
+        self.close()
+        if self.sock:
+            self.sock.close()
+        if self.fd is not None:
+            os.close(self.fd)
+        self.link = self.sock = self.fd = None
+        self.connect()
 
     def fileno(self):
         return self.fd if self.fd is not None else self.sock.fileno()
@@ -1441,10 +1474,15 @@ def state(con):
 def keys_to_prompt(con, at, keys, every, bound):
     """Sends KEYS every EVERY s until the prompt shows (from byte AT on) and
     answers a Ctrl-C: 0; 8 when the jog image starts instead, 7 for neither.
+    "jog: full U-Boot" ends the keys: that U-Boot stops by itself.
     Never a CR: at the prompt an empty line repeats the last command."""
     end = time.time() + bound
     while time.time() < end:
-        con.send(keys)
+        if keys and FULL.search(con.buf, at):
+            ev("full_uboot", "no more keys")
+            keys = b""
+        if keys:
+            con.send(keys)
         name, _ = con.wait([("prompt", PROMPT, True), ("jog", JOG, False), ("login", LOGIN, True)], every, at)
         if name == "prompt":
             con.quiet(0.3)
@@ -1466,23 +1504,46 @@ def jog_started():
     return 8
 
 
+def wait_boot(con, a, at):
+    """KEYS every 0.1 s until the power cycle's boot shows after byte AT: the
+    offset its output is judged from, or None within a.wait. A console lost on
+    the way is opened again; what the lost one still held may hide the SPL line,
+    so a later line of a boot (BOOTING) on the new one counts too."""
+    end, pats, down = time.time() + a.wait, [("spl", SPL, False)], False
+    while time.time() < end:
+        try:
+            if down:
+                at = len(con.buf)
+                con.reopen()
+                down, pats = False, [("spl", SPL, False), ("boot", BOOTING, False)]
+                ev("console_reopened")
+            con.send(KEYS)
+            name, pos = con.wait(pats, 0.1, at)
+            if name:
+                ev(name + "_seen", "" if name == "spl" else "its U-Boot SPL line was lost with the console")
+                return pos
+        except (Gone, OSError) as e:
+            if not down:
+                # no str(e) of an OSError: it can hold the address
+                ev("console_dropped", str(e) if isinstance(e, Gone) else e.strerror or type(e).__name__)
+            down = True
+            time.sleep(0.5)
+    ev("no_autoboot", "no U-Boot SPL within %d s%s" % (a.wait, ", the console is gone" if down else ""))
+    return None
+
+
 def reach_prompt(con, a, st=None):
     """0 at the prompt; or the session's exit code. ST: the state, when read."""
     if a.frm == "power":
-        ev("waiting", "for U-Boot SPL of a power cycle, nothing sent before it")
+        ev("waiting", "for U-Boot SPL of a power cycle, keys sent from now on")
         ask, at = os.environ.get("IMX8MN_ASK"), len(con.buf)
         if ask:
             # the session switches the power on this line (tree --jog)
             ev("power_cycle_asked", ask)
             print("imx8mn-power-cycle: %s within=%ds" % (ask, a.wait))
             sys.stdout.flush()
-        name, at = con.wait([("spl", SPL, False)], a.wait, at)
-        if not name:
-            ev("no_autoboot", "no U-Boot SPL within %d s" % a.wait)
-            return 7
-        ev("spl_seen")
-        # Ctrl-C last, so that the prompt it leaves is an empty one
-        return keys_to_prompt(con, at, b" \x03", 0.1, 60)
+        at = wait_boot(con, a, at)
+        return 7 if at is None else keys_to_prompt(con, at, KEYS, 0.1, 60)
     if st is None:
         st = state(con)
         ev("state", st)
