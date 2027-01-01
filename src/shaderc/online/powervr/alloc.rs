@@ -21,9 +21,13 @@
 //!   file does not know what the USC state declares, and a number invented
 //!   here would be the same defect with a different constant.
 
-use super::sel::{Bank, SelDst, SelGroup, SelOp, SelSrc, VReg};
+use super::assemble::{
+    place_colours, TailColour, TempSet, COLOURS_TAIL, COLOUR_ROOM, MAX_RGBA8_OUTPUTS, ONE_COLOUR_TAIL,
+};
+use super::sel::{Bank, Mods, OpType, SelDst, SelGroup, SelOp, SelSrc, VReg};
 use super::select::Selected;
 use crate::shaderc::online::arena::{Arena, ArenaError};
+use crate::shaderc::online::ir::{AluOp, IoSlot};
 
 /// Which register file ran out. A refusal naming only a count would cost the
 /// debugging cycle the GC7000's version did, and there is more than one file
@@ -112,6 +116,10 @@ pub struct Boundary<'a> {
     /// VRegs read **after the last group** by the builder's output writes.
     /// Their live ranges run to the end of the program.
     pub live_out: &'a [VReg],
+    /// The program whose outputs those are, when the allocator is to aim for
+    /// consecutive registers for the components of one output
+    /// ([`allocate`]). `None` places every value in the first register free.
+    pub program: Option<&'a Selected<'a>>,
 }
 
 impl Boundary<'_> {
@@ -120,7 +128,7 @@ impl Boundary<'_> {
     /// Honest for a hand-built group list in a test. For a real program it
     /// says the results are computed and discarded, so prefer
     /// [`boundary_of`], which cannot forget one.
-    pub const NONE: Boundary<'static> = Boundary { live_in: &[], live_out: &[] };
+    pub const NONE: Boundary<'static> = Boundary { live_in: &[], live_out: &[], program: None };
 }
 
 /// The boundary of a selected program, into a caller-owned buffer.
@@ -132,7 +140,7 @@ impl Boundary<'_> {
 ///
 /// `buf` needs `4 * (inputs.len() + outputs.len())` entries: four components
 /// per io slot. Too small is a refusal carrying the requirement.
-pub fn boundary_of<'b>(sel: &Selected<'_>, buf: &'b mut [VReg]) -> Result<Boundary<'b>, AllocError> {
+pub fn boundary_of<'b>(sel: &'b Selected<'b>, buf: &'b mut [VReg]) -> Result<Boundary<'b>, AllocError> {
     let needed = 4 * (sel.inputs.len() + sel.outputs.len())
         + usize::from(sel.discard.is_some())
         + 2 * usize::from(sel.alpha_to_one.is_some());
@@ -168,7 +176,7 @@ pub fn boundary_of<'b>(sel: &Selected<'_>, buf: &'b mut [VReg]) -> Result<Bounda
         }
     }
     let buf: &'b [VReg] = buf;
-    Ok(Boundary { live_in: &buf[..n_in], live_out: &buf[n_in..n] })
+    Ok(Boundary { live_in: &buf[..n_in], live_out: &buf[n_in..n], program: Some(sel) })
 }
 
 /// How large each file is **on the part being compiled for**.
@@ -322,6 +330,15 @@ struct Range {
 /// not move, as `(bank, reg)` pairs. It is an argument and not inferred from
 /// the groups, because the registers that matter are exactly the ones no
 /// instruction mentions.
+///
+/// The components of one output are wanted in consecutive registers: a
+/// fragment colour is packed from four of them and a vertex output written
+/// from up to four by one group, and a component elsewhere costs a move or a
+/// write of its own. So a program with outputs ([`Boundary::program`]) is
+/// coloured twice, each value in the first free register and then with each
+/// output's registers held for it ([`Windows`]), and the second colouring is
+/// taken only where it shortens the output code at no cost in temporaries
+/// ([`shorter`]). The first alone decides what is refused.
 pub fn allocate<'a>(
     groups: &[SelGroup],
     limits: Limits,
@@ -444,48 +461,21 @@ pub fn allocate<'a>(
     }
     order[..n_used].sort_unstable_by_key(|&v| ranges[v as usize].first);
 
-    for &vi in order[..n_used].iter() {
-        let v = vi as usize;
-        let r = ranges[v];
-        /* A run's later registers are placed with its first. */
-        let width = match runs {
-            Some(runs) if runs[v] == FOLLOWER => continue,
-            Some(runs) => usize::from(runs[v].max(1)),
-            None => 1,
-        };
-        let mut placed = None;
-        for reg in 0..temps.saturating_sub(width - 1) {
-            if (reg..reg + width).any(|t| reserved[t] || busy[t] >= r.first as i64) {
-                continue;
-            }
-            placed = Some(reg);
-            break;
+    let order = &order[..n_used];
+    let values = Values { ranges, runs, reserved, groups, end: groups.len() as u32 };
+    let Some(top) = colour(&values, order, None, busy, phys) else {
+        /* The requirement, not the first miss: how many temporaries are
+         * live at the busiest point, plus the pinned ones. */
+        return Err(AllocError::OutOfRegisters {
+            file: RegFile::Temp,
+            needed: peak_demand(ranges, groups.len(), reserved),
+        });
+    };
+    high.temps = high.temps.max(top);
+    if let Some(sel) = boundary.program {
+        if let Some(top) = prefer_windows(&values, order, sel, limits, busy, phys, high.temps, a) {
+            high.temps = top;
         }
-        if width > 1 {
-            let Some(reg) = placed else {
-                return Err(AllocError::OutOfRegisters {
-                    file: RegFile::Temp,
-                    needed: peak_demand(ranges, groups.len(), reserved),
-                });
-            };
-            for k in 0..width {
-                busy[reg + k] = ranges[v + k].last as i64;
-                phys[v + k] = (reg + k) as u16;
-            }
-            high.temps = high.temps.max((reg + width) as u16);
-            continue;
-        }
-        let Some(reg) = placed else {
-            /* The requirement, not the first miss: how many temporaries are
-             * live at the busiest point, plus the pinned ones. */
-            return Err(AllocError::OutOfRegisters {
-                file: RegFile::Temp,
-                needed: peak_demand(ranges, groups.len(), reserved),
-            });
-        };
-        busy[reg] = r.last as i64;
-        phys[v] = reg as u16;
-        high.temps = high.temps.max(reg as u16 + 1);
     }
 
     let out = match groups.first() {
@@ -509,6 +499,409 @@ pub fn allocate<'a>(
         coeff: high.coeff,
         assignment: phys,
     })
+}
+
+/// What both colourings of a program work from.
+struct Values<'v> {
+    ranges: &'v [Range],
+    /// [`mark_runs`]'s widths, for a program with runs.
+    runs: Option<&'v [u8]>,
+    reserved: &'v [bool],
+    groups: &'v [SelGroup],
+    /// One past the last group: where the outputs are read.
+    end: u32,
+}
+
+/// Give every value of `order` its temporary, into `phys`: the first one
+/// free over its range, or its output's (`windows`). Returns one above the
+/// highest given, `None` when the file is too small. `busy` is working
+/// space, one entry per temporary.
+fn colour(
+    values: &Values<'_>,
+    order: &[u32],
+    mut windows: Option<&mut Windows<'_>>,
+    busy: &mut [i64],
+    phys: &mut [u16],
+) -> Option<u16> {
+    let Values { ranges, runs, reserved, .. } = *values;
+    busy.fill(-1);
+    let mut top = 0u16;
+    for &vi in order {
+        let v = vi as usize;
+        /* A run's later registers are placed with its first. */
+        let width = match runs {
+            Some(runs) if runs[v] == FOLLOWER => continue,
+            Some(runs) => usize::from(runs[v].max(1)),
+            None => 1,
+        };
+        let first = ranges[v].first as i64;
+        let free = |reg: usize, busy: &[i64], w: Option<&Windows<'_>>| {
+            (0..width).all(|k| {
+                !reserved[reg + k] && busy[reg + k] < first && w.is_none_or(|w| w.lets(reg + k, vi + k as u32, ranges))
+            })
+        };
+        let last = busy.len().saturating_sub(width - 1);
+        let wanted = windows.as_deref_mut().and_then(|w| {
+            let fits: &dyn Fn(usize, &Windows<'_>) -> bool = &|reg, w| reg < last && free(reg, busy, Some(w));
+            w.wanted(values, vi, width, busy, fits)
+        });
+        let reg = wanted.or_else(|| (0..last).find(|&reg| free(reg, busy, windows.as_deref())))?;
+        for k in 0..width {
+            busy[reg + k] = ranges[v + k].last as i64;
+            phys[v + k] = (reg + k) as u16;
+        }
+        if let Some(w) = windows.as_deref_mut() {
+            w.placed(vi, width, reg);
+        }
+        top = top.max((reg + width) as u16);
+    }
+    Some(top)
+}
+
+/// One component of an output, as its [`Window`] sees it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Lane {
+    /// A value to be placed at its place in the window.
+    Value(u32),
+    /// Moved there after the last group (a constant, a uniform, a value
+    /// that has its place in another window): the register must be free then.
+    Moved,
+    /// Nothing is wanted of the register.
+    Any,
+}
+
+/// The consecutive registers wanted for one output's components.
+#[derive(Clone, Copy)]
+struct Window {
+    lanes: [Lane; 4],
+    /// The first register, once a component has been placed.
+    first: Option<usize>,
+}
+
+/// The most outputs given a window: `gl_Position`, `gl_PointSize` and the
+/// sixteen varyings of a record.
+const MAX_WINDOWS: usize = 18;
+
+/// The windows of a program's outputs, and the registers held for them.
+///
+/// Every component of an output is live to the program's end, so a register
+/// that gets one is taken from then on. Until the component is written the
+/// register may serve values that are dead by then, and no others: that is
+/// what a claim says.
+struct Windows<'w> {
+    list: [Window; MAX_WINDOWS],
+    n: usize,
+    /// Per temporary, the group from which it is held (`u32::MAX`: it is
+    /// not) and the value it is held for (`u32::MAX`: a move after the last
+    /// group).
+    claims: &'w mut [(u32, u32)],
+    /// What becomes of a component that missed its place: a fragment colour
+    /// moves it there, a vertex output writes it from where it is.
+    missed: Lane,
+}
+
+impl<'w> Windows<'w> {
+    /// The windows of `sel`'s outputs; `None` when no output has two
+    /// components that could be in place.
+    fn of(sel: &Selected<'_>, values: &Values<'_>, claims: &'w mut [(u32, u32)]) -> Option<Self> {
+        let fragment = is_fragment(sel);
+        let missed = if fragment { Lane::Moved } else { Lane::Any };
+        let list = [Window { lanes: [Lane::Any; 4], first: None }; MAX_WINDOWS];
+        let mut w = Windows { list, n: 0, claims, missed };
+        for (_, comps) in sel.outputs.iter().filter(|(slot, _)| *slot != IoSlot::FragDepth).take(MAX_WINDOWS) {
+            let mut window = Window { lanes: [Lane::Any; 4], first: None };
+            let mut pinned = None;
+            for (k, c) in comps.iter().enumerate() {
+                window.lanes[k] = match *c {
+                    None => Lane::Any,
+                    Some(SelSrc::Virtual { v, mods }) if mods == Mods::default() => {
+                        let lane = Lane::Value(v.0);
+                        let twice =
+                            w.list[..w.n].iter().any(|o| o.lanes.contains(&lane)) || window.lanes.contains(&lane);
+                        if twice {
+                            missed
+                        } else {
+                            lane
+                        }
+                    }
+                    /* an iterated varying: already in its register */
+                    Some(SelSrc::Fixed { bank: Bank::Temp, reg, .. }) => {
+                        pinned = pinned.or(usize::from(reg).checked_sub(k));
+                        Lane::Any
+                    }
+                    Some(_) => missed,
+                };
+            }
+            if let Some(first) = pinned {
+                w.hold(&mut window, first, values);
+            }
+            let sure = usize::from(pinned.is_some());
+            if window.lanes.iter().filter(|l| matches!(l, Lane::Value(_))).count() + sure > usize::from(!fragment) {
+                w.list[w.n] = window;
+                w.n += 1;
+            }
+        }
+        (w.n > 0).then_some(w)
+    }
+
+    /// Start `window` at register `first`, holding the registers of the
+    /// components that are still to come.
+    fn hold(&mut self, window: &mut Window, first: usize, values: &Values<'_>) {
+        window.first = Some(first);
+        for (k, lane) in window.lanes.iter().enumerate() {
+            let (from, by) = match *lane {
+                Lane::Value(u) => (values.ranges[u as usize].first, u),
+                Lane::Moved => (values.end, u32::MAX),
+                Lane::Any => continue,
+            };
+            if let Some(c) = self.claims.get_mut(first + k).filter(|c| c.0 == u32::MAX) {
+                *c = (from, by);
+            }
+        }
+    }
+
+    /// May value `v` have `reg`, as far as the claims go?
+    fn lets(&self, reg: usize, v: u32, ranges: &[Range]) -> bool {
+        let (from, by) = self.claims[reg];
+        from == u32::MAX || by == v || ranges[v as usize].last < from
+    }
+
+    /// The register a window wants for the `width` values from `v`, when one
+    /// of them is a component of an output and the register can be had
+    /// (`fits`). The first component of a window to be written picks the
+    /// window's place: the lowest where every other component will find its
+    /// register free, as far as the values placed so far tell.
+    fn wanted(
+        &mut self,
+        values: &Values<'_>,
+        v: u32,
+        width: usize,
+        busy: &[i64],
+        fits: &dyn Fn(usize, &Windows<'_>) -> bool,
+    ) -> Option<usize> {
+        let here = |u: u32| (u.wrapping_sub(v) as usize) < width;
+        let (i, k, u) = self.list[..self.n].iter().enumerate().find_map(|(i, w)| {
+            w.lanes.iter().enumerate().find_map(|(k, l)| match *l {
+                Lane::Value(u) if here(u) => Some((i, k, u)),
+                _ => None,
+            })
+        })?;
+        let back = (u - v) as usize;
+        let mut window = self.list[i];
+        if let Some(first) = window.first {
+            return (first + k).checked_sub(back).filter(|&reg| fits(reg, self));
+        }
+        let first = (0..busy.len().saturating_sub(3)).find(|&first| {
+            let Some(reg) = (first + k).checked_sub(back).filter(|&reg| fits(reg, self)) else { return false };
+            window.lanes.iter().enumerate().all(|(j, lane)| {
+                let at = first + j;
+                let from = match *lane {
+                    Lane::Any => return true,
+                    Lane::Value(u) if here(u) => return at == reg + (u - v) as usize,
+                    Lane::Value(u) => values.ranges[u as usize].first,
+                    Lane::Moved => values.end,
+                };
+                let until = match at.checked_sub(reg) {
+                    Some(m) if m < width => i64::from(values.ranges[v as usize + m].last),
+                    _ => busy[at],
+                };
+                !values.reserved[at] && self.claims[at].0 == u32::MAX && until < i64::from(from)
+            })
+        })?;
+        self.hold(&mut window, first, values);
+        self.list[i] = window;
+        Some(first + k - back)
+    }
+
+    /// The `width` values from `v` went to `reg` and up: a component that
+    /// is not in its window's place gives the register held for it back.
+    fn placed(&mut self, v: u32, width: usize, reg: usize) {
+        for w in &mut self.list[..self.n] {
+            for (k, lane) in w.lanes.iter_mut().enumerate() {
+                let Lane::Value(u) = *lane else { continue };
+                let m = u.wrapping_sub(v) as usize;
+                if m >= width || w.first.is_some_and(|f| f + k == reg + m) {
+                    continue;
+                }
+                *lane = if w.first.is_none() { self.missed } else { Lane::Any };
+                for c in self.claims.iter_mut().filter(|c| c.1 == u) {
+                    *c = (u32::MAX, u32::MAX);
+                }
+            }
+        }
+    }
+}
+
+/// A fragment program: its outputs are colours and a depth.
+fn is_fragment(sel: &Selected<'_>) -> bool {
+    sel.outputs.iter().any(|(slot, _)| matches!(slot, IoSlot::FragColor(_) | IoSlot::FragDepth))
+}
+
+/// Colour the program again with windows for its outputs, and put that
+/// colouring into `phys` when it is [`shorter`]: the temporaries it takes
+/// then, `None` when the first colouring stays. Its working space goes back
+/// to the arena, and a lack of it is no error: the first colouring stands.
+#[allow(clippy::too_many_arguments)]
+fn prefer_windows(
+    values: &Values<'_>,
+    order: &[u32],
+    sel: &Selected<'_>,
+    limits: Limits,
+    busy: &mut [i64],
+    phys: &mut [u16],
+    temps: u16,
+    a: &Arena<'_>,
+) -> Option<u16> {
+    let claims = a.alloc_filled(busy.len(), (u32::MAX, u32::MAX)).ok()?;
+    let second = a.alloc_filled(phys.len(), UNASSIGNED).unwrap_or(&mut []);
+    let mut taken = None;
+    if let (false, Some(mut w)) = (second.is_empty(), Windows::of(sel, values, claims)) {
+        /* what the pinned registers take counts in both */
+        let pinned = values.reserved.iter().rposition(|r| *r).map_or(0, |r| r as u16 + 1);
+        let top = colour(values, order, Some(&mut w), busy, second).map(|t| t.max(pinned));
+        taken = top.filter(|&t| shorter(sel, values.groups, limits, (phys, temps), (second, t)));
+        if taken.is_some() {
+            phys.copy_from_slice(second);
+        }
+    }
+    // SAFETY: both slices were allocated above and nothing keeps a reference
+    // into either: `w` is gone, and the colouring was copied out.
+    unsafe {
+        a.give_back(second);
+        a.give_back(claims);
+    }
+    taken
+}
+
+/// Does colouring `second` write `sel`'s outputs with fewer groups than
+/// `first`, and with no more whatever the chain makes of them, in a program
+/// that declares no more temporaries? (Each is its map and one above the
+/// highest temporary it gives.)
+///
+/// A fragment colour may be blended, its alpha then taken from before
+/// alpha-to-one, and beside other colours it may be a one-channel target's.
+/// The allocator is told none of it, so the second colouring has to do no
+/// worse for a colour that is blended beside blended ones than the first
+/// does for that colour alone. With a value in two colours one may want the
+/// register the other's blend writes: then the first stays. So it does for
+/// a program near the end of the file: one colour's tail is then built in
+/// the dead temporaries of this very colouring, and several colours' is not
+/// built at all.
+///
+/// The second may go as far above the first as it makes up for: to the end
+/// of the block of four a vertex program declares anyway, and by the four
+/// temporaries the tail no longer moves a colour into. One colour has to be
+/// all in place for that (`build_fragment_shader_blended`), one of several
+/// only in a run. An integer target's dwords are never moved there; the
+/// allocator sees them as a colour of bits, so a component that is computed
+/// as anything but a float gets no such room. Two programs may take up to
+/// four temporaries more a colour for it, never past the file: a shader that
+/// discards, blended, whose alpha is another value then, and a one-channel
+/// target's beside other targets, which had nothing to move.
+///
+/// A vertex output's writes are counted in the order the builder merges
+/// them. Which of two outputs follow each other in the vertex's dwords is
+/// not known here: the first colouring is given the benefit of it.
+fn shorter(
+    sel: &Selected<'_>,
+    groups: &[SelGroup],
+    limits: Limits,
+    (first, temps): (&[u16], u16),
+    (second, temps2): (&[u16], u16),
+) -> bool {
+    let reg_of = |s: &SelSrc, phys: &[u16]| match *s {
+        SelSrc::Virtual { v, .. } => (Bank::Temp, phys.get(v.0 as usize).copied().unwrap_or(UNASSIGNED)),
+        SelSrc::Fixed { bank, reg, .. } => (bank, reg),
+        SelSrc::Imm(_) => (Bank::Special, 0),
+    };
+    if !is_fragment(sel) {
+        let cap = super::assemble::max_repeat();
+        let writes = |phys: &[u16], across: bool| {
+            let (mut n, mut run) = (0usize, 0u32);
+            let mut before: Option<(Bank, u16)> = None;
+            for (_, comps) in sel.outputs {
+                before = before.filter(|_| across);
+                for c in comps {
+                    let Some(s) = c else {
+                        before = None;
+                        continue;
+                    };
+                    let (bank, r) = reg_of(s, phys);
+                    let joins = bank != Bank::Special && run < cap && before == r.checked_sub(1).map(|p| (bank, p));
+                    if !joins {
+                        n += 1;
+                        run = 0;
+                    }
+                    run += 1;
+                    before = Some((bank, r));
+                }
+            }
+            n
+        };
+        return declared_temps(temps2) <= declared_temps(temps) && writes(second, false) < writes(first, true);
+    }
+
+    let colours = || sel.outputs.iter().filter(|(slot, _)| *slot != IoSlot::FragDepth).map(|(_, c)| c);
+    let n = colours().count();
+    let tail = if n == 1 { ONE_COLOUR_TAIL } else { COLOURS_TAIL };
+    if n > MAX_RGBA8_OUTPUTS || limits.temps.saturating_sub(temps.max(temps2)) < tail {
+        return false;
+    }
+    let shared = |(i, c): (usize, &[Option<SelSrc>; 4])| {
+        let value = |s: &SelSrc| matches!(s, SelSrc::Virtual { .. } | SelSrc::Fixed { bank: Bank::Temp, .. });
+        c.iter().flatten().filter(|s| value(s)).any(|s| colours().skip(i + 1).any(|o| o.contains(&Some(*s))))
+    };
+    if colours().enumerate().any(shared) {
+        return false;
+    }
+    /* `alone`: the one colour `j`, not blended; else all of them, blended */
+    let moves = |phys: &[u16], free: u16, early_alpha: bool, alone: Option<usize>| -> [usize; MAX_RGBA8_OUTPUTS] {
+        let mut kept = TempSet::default();
+        let depth = sel.outputs.iter().find(|(slot, _)| *slot == IoSlot::FragDepth).and_then(|(_, c)| c[0]);
+        for s in [sel.discard, depth, sel.alpha_to_one.map(|(_, flag)| flag)].iter().flatten() {
+            if let (Bank::Temp, r) = reg_of(s, phys) {
+                kept.insert(r);
+            }
+        }
+        let mut outs =
+            [TailColour { colour: [(Bank::Special, 0); 4], lanes: 0, blended: alone.is_none() }; MAX_RGBA8_OUTPUTS];
+        for (j, (o, comps)) in outs.iter_mut().zip(colours()).enumerate() {
+            if alone.is_some_and(|a| a != j) {
+                continue;
+            }
+            o.lanes = 4;
+            for (c, s) in o.colour.iter_mut().zip(comps) {
+                *c = s.as_ref().map_or((Bank::Special, 0), |s| reg_of(s, phys));
+            }
+            if let (0, true, Some((alpha, _))) = (j, early_alpha, sel.alpha_to_one) {
+                o.colour[3] = reg_of(&alpha, phys);
+            }
+        }
+        let room = if n == 1 { COLOUR_ROOM } else { 0 };
+        place_colours(&outs, &kept, free, room).map(|p| p.map_or(4, |p| p.moves))
+    };
+    /* computed as a float, or not computed at all */
+    let float = |c: &Option<SelSrc>| {
+        let Some(SelSrc::Virtual { v, .. }) = c else { return true };
+        let mut defs = groups.iter().filter(|g| g.dst == Some(SelDst::Virtual(*v)));
+        defs.all(|g| g.ty == OpType::F32 || g.op == SelOp::Alu(AluOp::Bcsel))
+    };
+    let (mut fewer, mut room) = (false, 0);
+    for early_alpha in [false, true] {
+        let all = moves(second, temps2, early_alpha, None);
+        for (j, (&after, comps)) in all.iter().zip(colours()).enumerate() {
+            let before = moves(first, temps, early_alpha, Some(j))[j];
+            if after > before {
+                return false;
+            }
+            fewer |= after < before;
+            let freed = if n == 1 { after == 0 } else { after < 4 && before == 4 };
+            if freed && !early_alpha && comps.iter().all(float) {
+                room += COLOUR_ROOM;
+            }
+        }
+    }
+    fewer && temps2 <= temps + room
 }
 
 /// The high-water mark per file while allocating. Not [`Allocated`], which
@@ -700,8 +1093,6 @@ fn resolve(g: &SelGroup, phys: &[u16]) -> SelGroup {
 mod tests {
     use super::super::sel::SelOp;
     use super::*;
-    use crate::shaderc::online::ir::AluOp;
-    use crate::shaderc::online::powervr::sel::{Mods, OpType};
 
     const LIMITS: Limits = Limits { temps: 8, shared: 16, vtx_in: 8, coeff: 8 };
 
@@ -1035,7 +1426,7 @@ mod tests {
     fn values_read_only_by_an_output_write_keep_their_own_registers() {
         let sel = [def(0), def(1), def(2), def(3)];
         let live_out = [VReg(0), VReg(1), VReg(2), VReg(3)];
-        let b = Boundary { live_in: &[], live_out: &live_out };
+        let b = Boundary { live_in: &[], live_out: &live_out, program: None };
 
         let mut buf = [0u8; TEST_SCRATCH];
         let arena = Arena::new(&mut buf);
@@ -1079,7 +1470,7 @@ mod tests {
          * already clobbered. */
         let sel = [def(0), def(1), use2(2, 0, 1), use2(3, 9, 2)];
         let live_in = [VReg(9)];
-        let b = Boundary { live_in: &live_in, live_out: &[] };
+        let b = Boundary { live_in: &live_in, live_out: &[], program: None };
 
         let mut buf = [0u8; TEST_SCRATCH];
         let arena = Arena::new(&mut buf);

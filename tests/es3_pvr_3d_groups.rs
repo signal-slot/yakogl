@@ -124,13 +124,15 @@ fn off_it_is_the_grid_of_slices_two_2d_smp() {
 
 /// With `pvr_proj_lod` at its default (2) a native volume of a varying takes
 /// the exact plane gradients (tests/pvr_proj_lod_3d.rs): still one 3D `smp`,
-/// more groups than the 48 above. Measured, and bounded here so a change
+/// more groups than the same program without them. Measured, and bounded here so a change
 /// shows; a program whose vertex shader writes a constant W compiles without
-/// the gradients (`set_fs_w_constant`) and is the 48-group one.
+/// the gradients (`set_fs_w_constant`) and is the shorter one.
 #[test]
 fn with_plane_gradients_it_is_still_one_3d_smp() {
-    let (groups, dmns) = shape(&deqp_fragment("texture(u_sampler, v_texCoord)"), true, 2);
-    eprintln!("native 3D with plane gradients: {groups} groups");
+    let src = deqp_fragment("texture(u_sampler, v_texCoord)");
+    let (without, _) = shape(&src, true, 0);
+    let (groups, dmns) = shape(&src, true, 2);
+    eprintln!("native 3D with plane gradients: {groups} groups, {without} without");
     assert_eq!(dmns, vec![dmn_3d()]);
-    assert!(groups > MAX_GROUPS && groups <= 96, "{groups} groups");
+    assert!(groups > without && groups <= 96, "{groups} groups, {without} without");
 }

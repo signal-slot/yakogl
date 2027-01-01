@@ -30,9 +30,10 @@ const INC: &str = include_str!("../driver/tools/pvrlab/gl_test_vsfscost.inc");
 
 /// The groups of the L arm by varyings (0, 1, 3, 7). It was 284, 290, 298
 /// and 317 with every signed or non-power-of-two constant divisor the
-/// general divide (issue #31114's count). A change that moves one moves it
-/// here, with its reason in the commit.
-const GROUPS: [(u32, usize); 4] = [(0, 218), (1, 224), (3, 232), (7, 251)];
+/// general divide (issue #31114's count), and 218, 224, 232 and 251 until an
+/// output's components were placed in consecutive registers (issue #1199). A
+/// change that moves one moves it here, with its reason in the commit.
+const GROUPS: [(u32, usize); 4] = [(0, 215), (1, 220), (3, 226), (7, 240)];
 
 /// The C string literals of `static const char <name>[] = ...;` in [`INC`],
 /// joined and unescaped.

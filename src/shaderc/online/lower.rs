@@ -19336,6 +19336,9 @@ mod powervr_word_pins {
         );
     }
 
+    /// `v`'s four components in one write, and temporaries 4 to 7 for it,
+    /// since an output's components are placed together (`powervr/alloc.rs`,
+    /// issue #1199).
     #[test]
     fn a_mediump_matrix_divided_by_a_constant_compiles_to_main_s_words() {
         let src = "attribute highp vec4 p; attribute mediump vec4 a; varying highp vec4 v;\n\
@@ -19343,8 +19346,8 @@ mod powervr_word_pins {
         assert_eq!(
             words(src),
             "869240132ebae83e000040ff3582004084e0100000413582004080a0000042ff35820040c2c50800004035820040c1c5\
-             08000043368200c0c1440840000044ff368200c0c2440843000040ff34820087000000413582008780010000004255a0\
-             060800800400003055a0000804c40000003057a0040805c000000030f2ffffff44a08005000000ff050001080000"
+             08000043368200c0c1440840000044ff368200c0c2440843000045ff34820087000000463582008780010000004755a0\
+             060800800400003058a0060804c400000030f3ffffffffff44a08005000000ff080001080000"
         );
     }
 }

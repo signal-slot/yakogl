@@ -189,7 +189,7 @@ fn emitted_sequence_is_pinned() {
         [
             "mbyp", "mbyp", "mbyp", "pck", "tst", "movc", "fadd", "fadd", "tst", "movc", "fadd", "mbyp", "mbyp", "tst",
             "movc", "fadd", "fmul", "mbyp", "tst", "movc", "fadd", "mbyp", "mbyp", "mbyp", "pck", "tst", "movc",
-            "mbyp", "mbyp", "tst", "movc", "fadd", "mbyp", "mbyp", "mbyp", "mbyp", "pck", "mbyp"
+            "mbyp", "mbyp", "tst", "movc", "fadd", "mbyp", "mbyp", "mbyp", "pck", "mbyp"
         ]
     );
     assert_eq!(
@@ -199,7 +199,7 @@ fn emitted_sequence_is_pinned() {
             "movc", "fadd", "fmul", "mbyp", "tst", "movc", "fadd", "mbyp", "mbyp", "mbyp", "pck", "tst", "movc",
             "mbyp", "mbyp", "tst", "movc", "mbyp", "mbyp", "pck", "tst", "movc", "fmul", "fadd", "fadd", "mbyp",
             "mbyp", "pck", "tst", "movc", "mbyp", "mbyp", "tst", "movc", "mbyp", "mbyp", "tst", "movc", "fadd", "mbyp",
-            "mbyp", "mbyp", "mbyp", "pck", "mbyp"
+            "mbyp", "mbyp", "pck", "mbyp"
         ]
     );
 }
