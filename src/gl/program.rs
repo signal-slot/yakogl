@@ -146,7 +146,8 @@ struct ProgState {
     log: [[[u8; INFO_LOG_SIZE]; MAX_PROGRAMS]; MAX_SHARE_GROUPS],
     /// glDeleteProgram of a program that is current in a context of the
     /// group: flagged (DELETE_STATUS true, still a program) until no context
-    /// has it current (GL ES 3.0 2.12.3, [`in_use`]).
+    /// has it current and no active transform feedback object uses it
+    /// (GL ES 3.0 2.12.3 and 2.15.2, [`in_use`]).
     delete_pending: [[bool; MAX_PROGRAMS]; MAX_SHARE_GROUPS],
     /// What the last glValidateProgram decided (GL_VALIDATE_STATUS). GL says
     /// the initial value is GL_FALSE and that a link resets it: it is the
@@ -2944,31 +2945,40 @@ unsafe fn destroy_program(c: &mut GlContext, program: GLuint) {
     }
 }
 
-/// Whether `program` is current in any live context of `c`'s share group. A
-/// walk of the context pool: for the calls that delete or leave a program,
-/// not for a draw.
+/// Whether `program` is current in any live context of `c`'s share group, or
+/// is the program of an active transform feedback object of one: a resumed
+/// capture needs it (ES 3.0 2.15.2). A walk of the context pool: for the
+/// calls that delete or leave a program, not for a draw.
 fn in_use(c: &GlContext, program: GLuint) -> bool {
     c.cur_program == program
         || (0..MAX_CONTEXTS as u8)
             .filter(|&i| i != c.index)
             .filter_map(context::pool_context)
             .any(|o| o.group == c.group && o.cur_program == program)
+        || super::tf::program_in_use(c, program)
 }
 
-/// Make `next` (0: none) the current program of `c`. The program it leaves
-/// goes now when glDeleteProgram flagged it and no other context of the
-/// group has it current. glUseProgram, and a context that is destroyed
-/// (`context::destroy_with`).
-pub(super) fn set_current(c: &mut GlContext, next: GLuint) {
-    let prev = core::mem::replace(&mut c.cur_program, next);
-    if prev == next || prev == 0 {
+/// `c` has ended a use of `program` (0: none): it goes now when
+/// glDeleteProgram flagged it and that was the last use ([`in_use`]).
+pub(super) fn release_flagged(c: &mut GlContext, program: GLuint) {
+    if program == 0 {
         return;
     }
     // SAFETY: single-threaded by contract; the callers hold no reference to STATE.
-    let flagged = unsafe { STATE.get() }.delete_pending[c.group as usize][obj_index(prev)];
-    if flagged && !in_use(c, prev) {
-        // SAFETY: `prev` is a live program of the group: one that is current is only flagged.
-        unsafe { destroy_program(c, prev) };
+    let flagged = unsafe { STATE.get() }.delete_pending[c.group as usize][obj_index(program)];
+    if flagged && !in_use(c, program) {
+        // SAFETY: a live program of the group: one that is in use is only flagged.
+        unsafe { destroy_program(c, program) };
+    }
+}
+
+/// Make `next` (0: none) the current program of `c`, and release the one it
+/// leaves ([`release_flagged`]). glUseProgram, and a context that is destroyed
+/// (`context::destroy_with`).
+pub(super) fn set_current(c: &mut GlContext, next: GLuint) {
+    let prev = core::mem::replace(&mut c.cur_program, next);
+    if prev != next {
+        release_flagged(c, prev);
     }
 }
 
@@ -4220,7 +4230,7 @@ pub unsafe extern "C" fn glDeleteProgram(program: GLuint) {
         return;
     }
     if in_use(c, program) {
-        /* GL ES 3.0 2.12.3: flagged; it goes when no context has it current */
+        /* GL ES 3.0 2.12.3: flagged; it goes with its last use */
         // SAFETY: single-threaded by contract; taken once in this entry point.
         STATE.get().delete_pending[c.group as usize][obj_index(program)] = true;
         return;

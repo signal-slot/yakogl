@@ -1103,6 +1103,25 @@ pub(super) fn end(c: &mut GlContext) {
     }
     o.active = false;
     o.paused = false;
+    let program = o.program;
+    super::program::release_flagged(c, program);
+}
+
+/// Context `c` is being destroyed: its captures end, paused or not, and a
+/// program only they kept goes. The current program stays for
+/// `program::set_current`, which the caller runs next.
+pub(super) fn end_all(c: &mut GlContext) {
+    let pool = objects(c.index);
+    let programs: [GLuint; MAX_FEEDBACKS] = core::array::from_fn(|i| {
+        let o = &mut pool[i];
+        let program = if o.active { o.program } else { 0 };
+        o.active = false;
+        o.paused = false;
+        program
+    });
+    for program in programs {
+        super::program::release_flagged(c, program);
+    }
 }
 
 /// glPauseTransformFeedback.
