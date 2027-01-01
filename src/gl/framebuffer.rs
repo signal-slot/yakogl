@@ -2027,6 +2027,7 @@ impl ExternalRender {
     /// to widen one into; the resource is held by the image's EGLImage
     /// record (`egl::image_render_resource`), so storage without one has
     /// none.
+    #[cfg(feature = "gpu-vivante")]
     pub(super) fn copies(&self) -> bool {
         yakogl_core::msaa_hw::gc::rs_resolvable(self.w, self.h)
             && self.layout().is_some()

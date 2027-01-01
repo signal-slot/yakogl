@@ -3385,6 +3385,7 @@ pub(crate) fn image_render_resource(mem: &OsalGpuMem, layout: &super::hooks::Own
 
 /// Is `mem` storage of a live EGLImage record in linear rows (one
 /// [`image_render_resource`] can serve)?
+#[cfg(feature = "gpu-vivante")]
 pub(crate) fn image_storage_linear(mem: &OsalGpuMem) -> bool {
     let e = state();
     e.storage_slot(mem).is_some_and(|i| !e.img[i].tiled)
