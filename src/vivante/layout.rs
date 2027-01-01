@@ -101,7 +101,7 @@ pub const SUPER_ORDER: SuperOrder = SuperOrder::Drm;
 /// gl_test case 247 mode 1 reads `SUPER_INTERLEAVED` (docs/notes/gc-ts-probe.md,
 /// "Result (item x2-ts-probe-d)"; docs/notes/gc-tiled-wire.md, W12 "Gate
 /// answer"). Every CPU path that reads or writes a super-tiled depth/stencil
-/// surface (`owned.rs`, `depth_format.rs`) goes through it.
+/// surface (`owned.rs`) goes through it.
 pub const DEPTH_SUPER_ORDER: SuperOrder = SuperOrder::Interleaved;
 
 /// `value` rounded up to a multiple of `to` (`to` > 0).
