@@ -19,8 +19,8 @@ existing render context, with no transfer context, and its record value
 decides whether the transfer context is worth building.
 
 **Since then:** the board gave a go, the path was built, and on the board it
-is faster than the render kicks. It is still off by default. See "The path on
-the board", under the go/no-go rule below.
+is faster than the render kicks. It is on by default on the AM62P. See "The
+path on the board", under the go/no-go rule below.
 
 ## The cost being attacked
 
@@ -368,8 +368,10 @@ decided nothing. (The figures are in the slice's console, not here.)
 kick. With it on, glmark2 terrain and refract are faster than with it off at
 the same commit, in both pairs, the pictures do not change and the dEQP-GLES2
 `texture.mipmap.2d.generate.*` cases read the same. The glmark2 total score
-does not move. The knob is still `default n`; the slices and what is left
-before it becomes the default are in `am62p-slow-terrain.md`, "Still open".
+did not move in those runs. The knob is `default y` on the AM62P
+(`SOC_AM62P54_A53`) and off on other SoCs unless an image selects it; the
+slices of the default against the option off are in `am62p-slow-terrain.md`,
+"Before and after the transfer-queue default".
 
 The board's run-to-run spread of terrain's figure is in
 `am62p-slow-terrain.md`, "Board records"; no threshold here rests on a
