@@ -1757,10 +1757,13 @@ pub struct GlesDraw {
     /// renderbuffer attachment, the [`GlesDraw::depth_id`] form. 0 for the
     /// window, a texture, an EGLImage renderbuffer and no colour target: the
     /// back end's own surface rule applies (docs/notes/es3-msaa-renderbuffers.md
-    /// (b)5). A back end keys what it keeps for the attachment, the samples
-    /// of a 4x renderbuffer above all, by `(target_id, target_gen)`, never by
-    /// the address: a freed `rb.mem` can come back at the same address and
-    /// size. [`attachment_gone`] names the same id when the contents go.
+    /// (b)5); one that keeps a surface's samples by id uses the
+    /// `0x8000_0000 | page` of `target_gpu` that eglDestroySurface passes to
+    /// [`attachment_gone`]. A back end keys what it keeps for the attachment,
+    /// the samples of a 4x renderbuffer above all, by `(target_id,
+    /// target_gen)`, never by the address: a freed `rb.mem` can come back at
+    /// the same address and size. [`attachment_gone`] names the same id when
+    /// the contents go.
     /// Sits in what was tail padding.
     pub target_id: u32,
     /// The storage generation of `target_id` (`GlRenderbuffer::storage_gen`,
