@@ -45,6 +45,8 @@
  * 1920x1080 window on 1920x1080) in the same ring of three. Checked, per
  * show: one set_fb, one reload wait and no frame wait, the full-screen layer
  * on the buffer shown, nothing copied, each buffer EGL added checked once;
+ * the board's window and a ring buffer, each shown twice in a row, copied as
+ * in the "window" run and the rotation scanned in place again after them;
  * a ring buffer the LTDC may not scan copied into the driver's buffer, and
  * the others still scanned in place after it.
  *
@@ -107,6 +109,8 @@ static const char *copy_why = ""; /* the last copy's reason */
 #define WHY_ALIGN   "a misaligned address or pitch"
 #define WHY_REFUSED "the LTDC may not read this buffer"
 #define WHY_FULL    "the table of checked buffers is full"
+#define WHY_SINGLE_BACK "rendered in place; copied into the second buffer"
+#define WHY_SINGLE_DRV  "rendered in place; copied into the driver's buffer"
 #define CHECK_WHY(what, want)                                                  \
 	CHECK(strcmp(copy_why, want) == 0, "%s: copied as \"%s\", want \"%s\"",   \
 	      what, copy_why, want)
@@ -413,9 +417,18 @@ static void case_in_place(void)
 
 		one_show("in place, flip", p, p->phys, part[(f + 1) & 1].phys);
 	}
-	/* the same part again (a single-buffered window): still one boundary */
-	one_show("in place, same part", &part[1], part[1].phys, part[1].phys);
 	CHECK(copies == 0u, "in place: %u copies", copies);
+	/* the same part again (rendered in place): copied, into the driver's
+	 * buffer each time, a window of two screens has no second buffer */
+	for (int f = 0; f < 2; f++) {
+		copy_win = &part[1];
+		copy_seen_at_reload = false;
+		one_show("in place, same part: copied", &part[1], FB_PHYS, scanning);
+		copy_win = NULL;
+		CHECK(copy_seen_at_reload, "same part: the driver's buffer is not the part");
+		CHECK_WHY("same part", WHY_SINGLE_DRV);
+	}
+	CHECK(copies == 2u, "same part: %u copies, want 2", copies);
 }
 
 static void case_copy(void)
@@ -732,6 +745,44 @@ static void case_mode_ring(void)
 	      fb_checks - checks_before);
 }
 
+static void case_mode_single(void)
+{
+	/* the board's window, then one of EGL's buffers, each shown again and
+	 * again: rendered in place */
+	static const int shown[] = { 0, 1 };
+
+	cases_run++;
+	if (ring[2].cpu == NULL) {
+		return; /* no ring: case_mode_ring failed */
+	}
+	for (size_t i = 0; i < ARRAY_SIZE(shown); i++) {
+		const struct board_window *x = &ring[shown[i]];
+		unsigned int before = copies;
+
+		fill(x, 0x20u);
+		window_show("mode single, first", x, x->phys, 0u, 0u, 0u);
+		fill(x, 0x21u);
+		window_show("mode single, again: the second buffer", x, back_phys(), 0u, 0u, 0u);
+		CHECK_WHY("mode single, second", WHY_SINGLE_BACK);
+		fill(x, 0x22u);
+		window_show("mode single, again: the driver's buffer", x, FB_PHYS, 0u, 0u, 0u);
+		CHECK_WHY("mode single, driver's", WHY_SINGLE_DRV);
+		fill(x, 0x23u);
+		window_show("mode single, again: the second buffer", x, back_phys(), 0u, 0u, 0u);
+		CHECK(copies - before == 3u, "mode single %d: %u copies counted, want 3", shown[i],
+		      copies - before);
+		/* the ring rotates again: in place, no copy */
+		before = copies;
+		for (int f = 1; f <= 3; f++) {
+			const struct board_window *p = &ring[(shown[i] + f) % 3];
+
+			fill(p, 0x30u + (uint32_t)f);
+			window_show("mode ring after single", p, p->phys, 0u, 0u, 0u);
+		}
+		CHECK(copies == before, "mode ring after single: %u copies", copies - before);
+	}
+}
+
 static void case_mode_refused(void)
 {
 	static uint32_t own[MODE_H][PITCH / 4u]; /* a buffer in the image's own memory */
@@ -769,7 +820,8 @@ int main(int argc, char **argv)
 	static void (*const screen[])(void) = { case_in_place, case_copy, case_pace };
 	static void (*const window[])(void) = { case_window_ring, case_window_single,
 						 case_window_refused, case_window_pace };
-	static void (*const mode[])(void) = { case_mode_ring, case_mode_refused };
+	static void (*const mode[])(void) = { case_mode_ring, case_mode_single,
+					       case_mode_refused };
 	const char *run = argc > 1 ? argv[1] : "";
 	void (*const *cases)(void) = screen;
 	size_t n = ARRAY_SIZE(screen);

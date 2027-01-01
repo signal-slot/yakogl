@@ -17,14 +17,16 @@
  *            ready, board_window() refuses (-ENOTSUP), as before.
  *   screen   LTDC -> DSI -> ADV7535 -> HDMI through the LTDC driver
  *            (yakogl_drv/stm32_ltdc.h). The first show brings the chain up
- *            (display_blanking_off). Two in-place paths and a fallback:
+ *            (display_blanking_off). Two in-place paths, one repeat rule for
+ *            both, and a fallback:
  *            - a window (or a part of it) of the mode's width at the
  *              chain's pitch, with the mode's height of rows of this
  *              layer's window from its first row on, or any other buffer of
  *              exactly the mode's size at that pitch the LTDC may read (the
  *              two buffers EGL adds to a mode-sized window's ring, checked
  *              once each): stm32_ltdc_set_fb() points the full-screen layer
- *              at it;
+ *              at it. board_window() allocates the board's second buffer
+ *              for a window of the mode's size too;
  *            - a window smaller than the mode (glmark2's 800x600 on the
  *              1920x1080 mode): board_window() allocates two window
  *              buffers, the one it hands out and the board's second, and a
@@ -37,12 +39,16 @@
  *              up two presents ago, so the GPU never renders into the
  *              buffer scanned. Its ring buffers are scanned once the LTDC's
  *              RIF and RISAF checks passed for them (a few, checked once
- *              each). A buffer shown twice in a row is rendered in place
- *              (a single-buffered window): from then on it is copied into
- *              the board's second buffer, or into the driver's when the
- *              second is the one scanned, until another buffer is shown,
- *              so the GPU's next frame does not go into the scanned buffer
- *              (only the frame drawn before the repeat was seen could);
+ *              each);
+ *            - on either in-place path, a buffer shown twice in a row is
+ *              rendered in place (a single-buffered window): from then on it
+ *              is copied into the board's second buffer, or into the
+ *              driver's when the second is the one scanned, until another
+ *              buffer is shown, so the GPU's next frame does not go into the
+ *              scanned buffer (only the frame drawn before the repeat was
+ *              seen could). A window taller than the mode (split into parts)
+ *              has no second buffer: its repeated part goes into the
+ *              driver's each time;
  *            - any other window is copied into the driver's own frame
  *              buffer (the fallback, counted: board_show_copied) and the
  *              full-screen layer pointed back at it.
@@ -114,9 +120,11 @@ static bool s_in_place_noted;
 static uintptr_t s_win_phys;
 static size_t s_win_bytes;
 /* The board's second window buffer, s_win_bytes after the window (0: the
- * window is not smaller than the mode, no layer window is used). */
+ * window is wider or taller than the mode). */
 static uintptr_t s_back_phys;
 static void *s_back_cpu;
+/* The window is smaller than the mode: shown through the layer window. */
+static bool s_small;
 /* What the LTDC scans: the buffer last given to set_fb (0 the driver's). */
 static uint64_t s_scanned;
 /* A buffer shown twice in a row: rendered in place, copied until a show of
@@ -273,12 +281,13 @@ int board_window(uint32_t w, uint32_t h, struct board_window *out)
 	}
 	stride = ROUND_UP(w * 4u, MP2_PITCH_ALIGN);
 	bytes = (size_t)stride * h;
-	/* A window smaller than the mode is scanned through the layer window:
-	 * two window buffers, the one handed out and the board's second
-	 * (board_show's copy target for a buffer rendered in place). The mode
-	 * is chosen here when it was not (the first show would choose it). */
+	/* A window that fits the mode gets two window buffers, the one handed
+	 * out and the board's second (board_show's copy target for a buffer
+	 * rendered in place); one smaller than the mode is scanned through the
+	 * layer window. The mode is chosen here when it was not (the first show
+	 * would choose it). */
 	pair = stm32_ltdc_framebuffer(ltdc_dev(), &fb) == 0 && fb.bpp == 4u && w <= fb.width &&
-	       h <= fb.height && (w != fb.width || h != fb.height);
+	       h <= fb.height;
 	alloc = pair ? 2u * bytes : bytes;
 	rc = gc_render_alloc(alloc, MP2_WINDOW_ALIGN, &bo);
 	if (rc == 0 && bo.cpu == NULL) {
@@ -305,9 +314,9 @@ int board_window(uint32_t w, uint32_t h, struct board_window *out)
 	if (pair) {
 		s_back_phys = (uintptr_t)bo.phys + bytes;
 		s_back_cpu = (uint8_t *)bo.cpu + bytes;
-		printk("board: window %ux%u on the %ux%u mode: two buffers, scanned through the "
-		       "layer window\n",
-		       w, h, fb.width, fb.height);
+		s_small = w != fb.width || h != fb.height;
+		printk("board: window %ux%u on the %ux%u mode: two buffers%s\n", w, h, fb.width,
+		       fb.height, s_small ? ", scanned through the layer window" : "");
 	}
 	*out = (struct board_window){
 		.phys = (uintptr_t)bo.phys,
@@ -378,7 +387,7 @@ int board_show(const struct board_window *win)
 		   win->phys >= s_win_phys &&
 		   win->phys + (size_t)fb.height * fb.pitch <= s_win_phys + s_win_bytes;
 	if (!in_place) {
-		if (s_back_phys != 0u) {
+		if (s_small) {
 			why = layer_refusal(win);
 		} else if (win->w != fb.width || win->stride != fb.pitch) {
 			why = "not the mode's width at the LTDC's pitch";
@@ -402,9 +411,24 @@ int board_show(const struct board_window *win)
 	} else if (why == NULL) {
 		/* smaller than the mode: the layer window of the buffer's size
 		 * and pitch */
+		scan = win->phys;
 		lw = win->w;
 		lh = win->h;
 		lpitch = win->stride;
+	} else {
+		/* the fallback: the window copied into the driver's buffer
+		 * (Normal non-cacheable, so the barrier in set_fb is all the
+		 * maintenance it needs), the rest of the screen kept */
+		board_show_copied(win->w, win->h, why);
+		copy_rows(fb.virt, fb.pitch, win);
+		scan = 0u; /* the driver's own buffer */
+		lw = fb.width;
+		lh = fb.height;
+		lpitch = fb.pitch;
+		copied = true;
+	}
+	/* The repeat rule of both in-place paths (`why` is NULL on them). */
+	if (why == NULL) {
 		if (win->phys != s_single && win->phys != s_scanned) {
 			s_single = 0u; /* another buffer: the renderer rotates */
 		}
@@ -414,7 +438,8 @@ int board_show(const struct board_window *win)
 			 * is not scanned; its rows go into the buffer of the
 			 * board's two that the LTDC does not scan */
 			s_single = win->phys;
-			if (s_scanned != s_back_phys && win->stride * win->h <= s_win_bytes) {
+			if (s_back_phys != 0u && s_scanned != s_back_phys &&
+			    (size_t)win->stride * win->h <= s_win_bytes) {
 				board_show_copied(win->w, win->h,
 						  "rendered in place; copied into the second buffer");
 				copy_rows(s_back_cpu, win->stride, win);
@@ -427,20 +452,7 @@ int board_show(const struct board_window *win)
 				lpitch = fb.pitch;
 			}
 			copied = true;
-		} else {
-			scan = win->phys;
 		}
-	} else {
-		/* the fallback: the window copied into the driver's buffer
-		 * (Normal non-cacheable, so the barrier in set_fb is all the
-		 * maintenance it needs), the rest of the screen kept */
-		board_show_copied(win->w, win->h, why);
-		copy_rows(fb.virt, fb.pitch, win);
-		scan = 0u; /* the driver's own buffer */
-		lw = fb.width;
-		lh = fb.height;
-		lpitch = fb.pitch;
-		copied = true;
 	}
 	if (!copied && !s_in_place_noted) {
 		s_in_place_noted = true;
