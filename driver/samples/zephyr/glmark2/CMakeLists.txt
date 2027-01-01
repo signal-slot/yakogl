@@ -233,6 +233,9 @@ target_include_directories(app PRIVATE "${YAKOGL_DIR}/src/osal")
 # The PowerVR backend's options (pvr_backend.h), for
 # CONFIG_GLMARK2_PVR_ONE_KICK_IN_FLIGHT.
 target_include_directories(app PRIVATE "${YAKOGL_DIR}/src/pvr")
+# The Vivante backend's kick report (gc_kick_log.h), for
+# CONFIG_GLMARK2_KICK_SERIES.
+target_include_directories(app PRIVATE "${YAKOGL_DIR}/src/vivante")
 target_compile_definitions(app PRIVATE
   GLMARK2_USE_GLESv2 GLMARK2_USE_EGL USE_EXCEPTIONS
   GLMARK2_COMMIT="${GLMARK2_COMMIT}" GLMARK_VERSION="${GLMARK2_VERSION}")

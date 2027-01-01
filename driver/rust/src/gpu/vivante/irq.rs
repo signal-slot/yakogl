@@ -49,9 +49,53 @@ pub struct Handled {
     pub freed: u32,
 }
 
+/// The free-running 32-bit counters [`read_counters`] reads, in its order
+/// (gc_render.h `enum gc_retire_counter`): the whole GPU's cycles and memory
+/// traffic (8-byte units), then the module counters whose signals
+/// MC_PROFILE_CONFIG0..2 select.
+pub const RETIRE_COUNTERS: [u32; 8] = [
+    VIVS_HI_PROFILE_TOTAL_CYCLES,
+    VIVS_HI_PROFILE_IDLE_CYCLES,
+    VIVS_HI_PROFILE_READ_BYTES8,
+    VIVS_HI_PROFILE_WRITE_BYTES8,
+    VIVS_MC_PROFILE_MC_READ,
+    VIVS_MC_PROFILE_SH_READ,
+    VIVS_MC_PROFILE_TX_READ,
+    VIVS_MC_PROFILE_RA_READ,
+];
+
+pub type Counters = [u32; RETIRE_COUNTERS.len()];
+
+pub fn read_counters(c: &GcCore, m: &impl Mmio) -> Counters {
+    RETIRE_COUNTERS.map(|r| m.read32(c.regs + r as usize))
+}
+
+/// One kick the interrupt retired.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Retired {
+    pub fence: u32,
+    /// The performance clock at its submit and at the interrupt.
+    pub submit_ns: u64,
+    pub retire_ns: u64,
+    /// Kicks this interrupt retired: they share its one counter reading.
+    pub kicks: u32,
+    pub counters: Counters,
+}
+
 /// The interrupt's work (caller holds the lock). `now_ns` is the
 /// performance clock at the interrupt.
 pub fn handle(c: &mut GcCore, m: &impl Mmio, now_ns: u64) -> Handled {
+    handle_with(c, m, now_ns, None)
+}
+
+/// [`handle`], telling `retired` of each kick. The counters are read only
+/// with a `retired`, once, before the events are decoded.
+pub fn handle_with(
+    c: &mut GcCore,
+    m: &impl Mmio,
+    now_ns: u64,
+    mut retired: Option<&mut dyn FnMut(&Retired)>,
+) -> Handled {
     let mut intr = m.read32(c.regs + VIVS_HI_INTR_ACKNOWLEDGE as usize);
     if intr == 0 {
         return Handled::default();
@@ -64,6 +108,13 @@ pub fn handle(c: &mut GcCore, m: &impl Mmio, now_ns: u64) -> Handled {
         c.bump_irq_errors();
         intr &= !VIVS_HI_INTR_ACKNOWLEDGE_MMU_EXCEPTION;
     }
+    let (counters, kicks) = match retired {
+        Some(_) => {
+            let is_kick = |id: &u32| intr & (1 << id) != 0 && c.event_fence[*id as usize] != 0;
+            (read_counters(c, m), (0..EVENT_COUNT).filter(is_kick).count() as u32)
+        }
+        None => (Counters::default(), 0),
+    };
     let mut freed = 0;
     while intr != 0 {
         let id = intr.trailing_zeros();
@@ -86,6 +137,9 @@ pub fn handle(c: &mut GcCore, m: &impl Mmio, now_ns: u64) -> Handled {
             }
             c.perf_last_done_ns = c.perf_last_done_ns.max(now_ns);
             c.perf_kicks_done += 1;
+            if let Some(f) = retired.as_mut() {
+                f(&Retired { fence, submit_ns: c.event_t0_ns[i], retire_ns: now_ns, kicks, counters });
+            }
         }
         freed += 1;
     }

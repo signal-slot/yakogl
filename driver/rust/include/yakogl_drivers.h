@@ -3306,7 +3306,8 @@ void yd_cdns_dsi_status(const struct yd_cdns_dsi_data *data, uint32_t *main_sts,
  * `id` is a struct gc_identity (gc.h), `s` a struct gc_submit (gc_render.h).
  * Each function is the gc_internal.h function of the same name without the
  * yd_ prefix; the shim holds the submit mutex around yd_gc_ring_submit and
- * the spinlock around yd_gc_event_claim and yd_gc_irq_handle. */
+ * the spinlock around yd_gc_event_claim, yd_gc_irq_handle and
+ * yd_gc_set_retire_hook. */
 struct gc_identity;
 struct gc_submit;
 struct yd_gc_core;
@@ -3348,6 +3349,11 @@ void yd_gc_ring_dump(const struct yd_gc_core *core, const struct yd_env *env);
 int yd_gc_event_claim(struct yd_gc_core *core, uint32_t fence);
 /* True when this GPU raised the interrupt; *freed: events freed. */
 bool yd_gc_irq_handle(struct yd_gc_core *core, uint64_t now_ns, uint32_t *freed);
+/* gc_render_set_retire_hook (gc_render.h) under the caller's spinlock. */
+void yd_gc_set_retire_hook(const struct yd_gc_core *core,
+			   void (*hook)(uint32_t fence, uint64_t submit_ns, uint64_t retire_ns,
+					uint32_t kicks, const uint32_t *counters),
+			   uint32_t *base);
 
 /* ---- i.MX 8M Nano EVK display (soc::imx8mn::display) ------------------- */
 

@@ -3629,6 +3629,8 @@ fn frame_open(target_gpu: u64, w: u32, h: u32) -> i32 {
     };
     emit_frame_start(&mut f.w, prelude.as_ref().map(|p| &p[..]));
     g.recording = true;
+    #[cfg(feature = "test-knobs")]
+    super::kick_log::opened();
     frame_open_to_osal(true);
     g.target_gpu = target_gpu;
     g.target_w = w;
@@ -3720,6 +3722,8 @@ fn frame_submit() -> i32 {
     g.kick_id += 1;
     g.frames[g.cur].kick_id = g.kick_id;
     g.kicks += 1;
+    #[cfg(feature = "test-knobs")]
+    super::kick_log::submitted(g.cur, &g.frames[g.cur]);
     g.cur = (g.cur + 1) % GC_FRAMES;
     /* a padded 4x resolve went into the temporary: its rectangle reaches
      * the storage now (`emit_resolve`) */
@@ -5049,6 +5053,8 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
             ds_writes,
             ds_clears,
         );
+        #[cfg(feature = "test-knobs")]
+        super::kick_log::drawn(gl);
     }
     clock.lap(Step::BackRest);
     rc

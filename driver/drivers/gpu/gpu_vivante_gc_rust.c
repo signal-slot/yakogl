@@ -417,6 +417,18 @@ bool gc_irq_handle(struct gc_dev *g)
 	return ours;
 }
 
+uint64_t gc_render_set_retire_hook(gc_retire_hook hook, uint32_t base[GC_RETIRE_COUNTERS])
+{
+	struct gc_dev *g = gc_dev_get();
+	uint64_t now = 0;
+
+	K_SPINLOCK(&g->lock) {
+		now = gc_now_ns();
+		yd_gc_set_retire_hook(CORE(g), hook, base);
+	}
+	return now;
+}
+
 /* Entries of the ISR, for the stall dump (gc_irq_dump). */
 static volatile uint32_t gc_isr_entries;
 
