@@ -947,3 +947,102 @@ YAKOGL_WRITE_FETCHGANG=1 cargo test --no-default-features \
 ```
 
 then run it again without the variable.
+
+## Case 280 (`negabs`): the negate of an absolute value in one group
+
+The check for an instruction that takes the absolute value of a source and
+negates it. PowerVR only. `fadd`, `fmul` and `fmad` have a bit for each, but
+Mesa's output never sets both on one source, so our compiler takes the absolute
+value in a group of its own. glmark2 terrain's noise shader has 34 such groups
+(issue #1199). Only the hardware can say whether one group computes `-|a| + b`.
+
+Each form is a pair of fragment programs that compute the same value: `split`
+with the absolute value in its own group, `joined` with both bits set. The
+operands are temporaries.
+
+| form | the source with both bits |
+|---|---|
+| `fadd -\|a\| + b` | slot 0, the only slot of `fadd` that has both |
+| `fadd -\|a\| + \|b\|` | slot 0, with abs on slot 1 |
+| `long` | slot 0: 64 times `t = -\|t\| + b`, also timed |
+| `fmul -\|a\| * b` | slot 0, the only slot of `fmul` that has both |
+| `fmul -\|a\| * \|b\|` | slot 0, with abs on slot 1 |
+| `fmad -\|a\| * b + c` | slot 0 |
+| `fmad -\|a\| * b - c` | slot 0, with negate on slot 2 |
+| `fmad a * -\|b\| + c` | slot 1 (the two-byte form of `fmad`) |
+| `fmad a * b - \|c\|` | slot 2 (the two-byte form of `fmad`) |
+
+The picture is 512x512, 16x16 cells. `a` goes by column and `b` by row through
++0, -0 and both signs of 1, 1.5, 0.3, 7.25, 100.7, 2^60 and 2^-60. `c` is +0, -0,
+2.625 or -0.7. The shader multiplies `a` and `b` by a factor that grows from 1 to
+2 across the target. Where `|a|` is `b` the sum is zero. A pixel holds the 32 bits
+of the result's float, and every pixel is read back. Denormals, infinities and
+NaNs are not tested.
+
+**Run it in a boot of its own.** A wrong encoding can hang the GPU, and then
+nothing after it in the boot counts. It is not in the default list:
+
+```
+tools/cts/common-images.sh --cases 280 am62p tools/cts/common-tree.txt <img-dir> GT
+tools/board.sh am62p run <img-dir>/GT/zephyr/zephyr.bin <logdir>
+```
+
+(or `CONFIG_GL_TEST_CASES="280"` in a build made by hand). The image needs the
+in-process shader compiler, as case 274's does.
+
+**The rule for reading it.** The compiler may emit only a form whose own line
+says `PASS`, with exactly the modifiers the form's name shows. A form that says
+anything else, or has no line, stays split. `PASS` says the form is right, not
+that it is faster: that is the `time:` line.
+
+**The verdict lines**, one for each form:
+
+```
+gl_test: negabs: <form>: <verdict>: D of 262144 pixels differ (Z only in a zero's sign), R split pixels not the expected value
+```
+
+`D` counts the pixels where `joined` is not `split`, bit for bit. `Z` of them are
+zero in both, with different signs. `R` counts the pixels where `split` is not
+the value the CPU computes, within rounding; a zero of either sign is accepted.
+
+| verdict | meaning |
+|---|---|
+| `PASS` | the group with both bits computes what the split groups do |
+| `FAIL pixels` | it gives another value, or a zero of the other sign: this form must not be emitted |
+| `NO REFERENCE` | `split` itself is wrong, so nothing is said about `joined`; fails the case |
+| `FAIL program` | a program did not compile or link, or did not take the hand-built words; the run ends |
+| `FAIL stopped`, `FAIL fence timeout`, `FAIL GPU recovery`, then `in split` or `in joined` | that program stopped the GPU; the run ends and the later forms say nothing |
+
+**The other lines:**
+
+- `drawing <form>, split|joined (N dwords)` is printed before each program's
+  first draw, and `drawing long, timed frames` before the timed ones. If the log
+  ends there, that program hung the board.
+- `input: PASS: D of 262144 pixels not the value of a, S zeros of the other sign`
+  comes first: a program that only writes `a`. `FAIL pixels` ends the run, since
+  the shader did not get the cells' values. If `S` is not 0, the inputs had no
+  -0, and the run says nothing about one.
+- `<form>: N split zeros have the other sign than IEEE 754's` is printed only
+  when there are any. It is about the hardware's zeros, not about the form, and
+  does not fail the case.
+- `<form>: first at (x,y) from the bottom left, cell a I b J: joined 0x... split 0x... (float bits)`
+  follows a verdict with `D` above 0 and gives the first differing pixel.
+- `time: split A us, joined B us 3D busy a frame (median of 31, 64 fadd a pixel, 512x512): joined/split r.rr`
+  compares the two `long` programs, drawn in turns as one quad. Below 1.00, one
+  group is faster. It counts only when `long` is `PASS`. `time: FAIL ...` means
+  the GPU stopped during the timed frames.
+- `N of 9 forms compared, F failed` closes the case. Fewer than 9 means the run
+  ended early. The case passes when all ran and none failed.
+
+**The words** and the cells' values in `gl_test.c` are generated, never edited.
+`tests/pvr_neg_abs_words.rs` builds them with the repository's encoder, and
+checks that the file holds exactly its output, that every joined operation has
+both bits and no split group has, and that the versions differ in nothing else.
+After a change to a form:
+
+```
+YAKOGL_WRITE_NEGABS=1 cargo test --no-default-features \
+  --features host-test,gpu-powervr,shaderc-online --test pvr_neg_abs_words
+```
+
+then run it again without the variable.
