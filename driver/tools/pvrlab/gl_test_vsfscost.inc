@@ -29,8 +29,12 @@
  * every arm. Each arm runs once to warm up, then VFC_REPS times, each between
  * two glFinish calls, with the driver's counters read around it. One line an
  * arm: "gl_test: vsfscost <vs> r<rows> k<K> <quad>: <tris> tris, <px> px,
- * busy <us> us min, <ns> ns/tri, <cyc> cyc, ..." and the PE/SH/RA profile
- * counters of each repetition. PASS when no GL error is raised; the numbers
+ * busy <us> us min, <ns> ns/tri, <cyc> cyc, wall <ms> ms, rd <bytes> B" and
+ * the PE/SH/RA profile counters of each repetition. busy, cyc and rd (the
+ * bytes the GPU read from memory, HI READ_BYTES8 times 8) are those of the
+ * repetition with the shortest busy time; wall is the shortest of all. A
+ * draw of this case reads far less than the 4 GiB that rd holds. PASS when no
+ * GL error is raised; the numbers
  * are a log only. GC7000UL (Zephyr) only, SKIP elsewhere. Not in the set; by
  * number.
  * ------------------------------------------------------------------------- */
@@ -349,7 +353,7 @@ static int case_vsfscost(void)
 		const unsigned ri = a->rows == 7u ? 3u : a->rows == 3u ? 2u : a->rows;
 		GLuint *pp = &prog[a->vs][ri][a->k];
 		uint64_t busy_min = UINT64_MAX;
-		uint32_t cyc_min = UINT32_MAX, wall_min = UINT32_MAX;
+		uint32_t cyc_min = UINT32_MAX, rd_at_min = 0, wall_min = UINT32_MAX;
 		uint32_t pe[VFC_REPS], sh[VFC_REPS], ra[VFC_REPS];
 		GLint loc;
 
@@ -410,6 +414,7 @@ static int case_vsfscost(void)
 			if (busy < busy_min) {
 				busy_min = busy;
 				cyc_min = cyc;
+				rd_at_min = (p1.hi_read_bytes8 - p0.hi_read_bytes8) * 8u;
 			}
 			if (wall < wall_min)
 				wall_min = wall;
@@ -420,9 +425,9 @@ static int case_vsfscost(void)
 			const uint32_t ns_c = (uint32_t)(busy_min * 100u / tris);
 
 			pr_info("gl_test: vsfscost %s r%u k%u %s: %u tris, %u px, busy %u us min, %u.%02u ns/tri, "
-				"%u cyc, wall %u ms\n",
+				"%u cyc, wall %u ms, rd %u B\n",
 				vfc_vs_name[a->vs], a->rows, vfc_ks[a->k], vfc_sz_name[a->sz], tris, px[a->sz],
-				(uint32_t)(busy_min / 1000u), ns_c / 100u, ns_c % 100u, cyc_min, wall_min);
+				(uint32_t)(busy_min / 1000u), ns_c / 100u, ns_c % 100u, cyc_min, wall_min, rd_at_min);
 			/* the counters depend on the quad kind alone: printed with
 			 * the first arm of each */
 			if (ai < VFC_SZ_COUNT)
