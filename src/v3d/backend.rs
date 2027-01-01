@@ -269,13 +269,25 @@ struct Tiled {
     /// The image inside `mem`, at a 4 KiB boundary.
     image_gpu: u32,
     bytes: usize,
-    /// The kick that last sampled it (LRU).
+    /// The kick that last sampled it, or the one that would have been next
+    /// when an upload made it (LRU).
     last_kick: u32,
+    /// The kick of the last job that sampled it, 0 when no draw has: unlike
+    /// `last_kick` it never names a job that does not read the copy, so it
+    /// says whether the image may be written in place (`copy_busy`).
+    sampled_by: u32,
 }
 
 impl Tiled {
-    const NONE: Tiled =
-        Tiled { key: TexKey::ZERO, src_bytes: 0, mem: OsalGpuMem::ZERO, image_gpu: 0, bytes: 0, last_kick: 0 };
+    const NONE: Tiled = Tiled {
+        key: TexKey::ZERO,
+        src_bytes: 0,
+        mem: OsalGpuMem::ZERO,
+        image_gpu: 0,
+        bytes: 0,
+        last_kick: 0,
+        sampled_by: 0,
+    };
 
     fn live(&self) -> bool {
         !self.mem.impl_.is_null()
@@ -1416,6 +1428,12 @@ struct V3dState {
     /// Of `tilings`, those made at an upload from the caller's rows
     /// (`v3d_texture_uploaded`), not at a draw from the storage.
     eager_tilings: u32,
+    /// Partial updates tiled into a kept copy (`patch_copy`), since init:
+    /// into the copy itself, and into a new one filled from a copy a job
+    /// still samples. Not in `tilings`; their boxes' bytes are in
+    /// `tiled_bytes`.
+    patched: u32,
+    patched_copies: u32,
     tiled_bytes: u64,
     /// The smallest kept copy the TFU makes (OSAL_QUERY_V3D_TFU_MIN_BYTES,
     /// read at init; 0: the CPU tiles everything). Of the tilings, those the
@@ -1560,6 +1578,8 @@ impl V3dState {
         tex_waits_alias: 0,
         tilings: 0,
         eager_tilings: 0,
+        patched: 0,
+        patched_copies: 0,
         tfu_min_bytes: 0,
         tfu_jobs: 0,
         tfu_failed: 0,
@@ -2688,6 +2708,9 @@ fn generate_mipmap(g: &mut V3dState, b: *const GlesTextureBind, levels: u32) -> 
     }
     g.rt_images[i].chain = true;
     g.rt_images[i].tfu_fence = q.fence;
+    /* GL's levels 1.. changed and the stamp did not: a kept copy holds the
+     * levels from before */
+    drop_tiled(g, r.gpu, u64::from(texture::gl_level_layered(r.w, r.h, 1, 4, r.levels).0));
     if q.fence != 0 {
         g.mip_queued += 1;
     }
@@ -2903,12 +2926,9 @@ fn begin_job(g: &mut V3dState, target: Target) -> i32 {
             *slot = fbo_ms_slot(g, &target, n);
         }
     }
-    /* this job renders into [gpu, + pitch * h): a copy tiled from that
-     * memory is out of date (the stamp only moves on the CPU's writes), and
-     * a later job that samples it tiles it again, after this one has run */
-    if gpu != 0 {
-        drop_tiled(g, gpu, pitch as u64 * target.bpp() as u64 * h as u64);
-    }
+    /* a later job that samples what this one renders into tiles it again,
+     * after this one has run */
+    drop_rendered(g, &target);
     /* the render image of a texture the application samples: this job
      * stores RT 0 into it as well (v3d_job.h uif_*) */
     let rt = rt_for_render(g, &target);
@@ -3282,6 +3302,10 @@ fn flush_job(g: &mut V3dState) -> i32 {
         draws: j.job.draws,
         ..ArenaUse::ZERO
     };
+    /* a copy made while the job was open (a draw sampling a level of the
+     * texture it renders another level of) holds the texels from before it */
+    let target = g.j.target;
+    drop_rendered(g, &target);
     /* two jobs are outstanding at most: with two already, the older one has
      * run before this one is submitted (the OSAL runs one job at a time, and
      * keeps one more waiting for it). With one, none is waited for: this
@@ -5234,6 +5258,40 @@ enum KeptMiss {
     WorkingSetFull,
 }
 
+/// `bytes` of GPU memory for a kept copy (its image's bytes and 4096 more):
+/// the memory, and the image's place in it, at a 4 KiB boundary, as the CPU
+/// and the GPU see it.
+fn copy_memory(g: &mut V3dState, bytes: usize) -> Result<(OsalGpuMem, *mut u8, u32), KeptMiss> {
+    let mut mem = OsalGpuMem::ZERO;
+    if osal::gpu_alloc(V3D_HEAP_DATA, bytes, OSAL_MEM_DATA, &mut mem) != 0 {
+        g.kept_no_memory += 1;
+        /* the numbers the refusal's static text cannot carry; the OSAL's
+         * own line adds the frees it holds for the open job */
+        glog_once!(
+            "yakogl/v3d: no GPU memory for a tiled copy of {} bytes ({} of {} bytes of copies live, a job {})",
+            bytes,
+            g.tiled_live_bytes,
+            g.tiled_budget,
+            if g.j.open { "open" } else { "not open" }
+        );
+        return Err(KeptMiss::NoMemory);
+    }
+    let pad = (mem.gpu.next_multiple_of(4096) - mem.gpu) as usize;
+    let Some(image_gpu) = gpu32(mem.gpu + pad as u64) else {
+        osal::gpu_free(&mut mem);
+        return Err(KeptMiss::Address);
+    };
+    /* a GPU address without a CPU view cannot be filled */
+    if mem.cpu.is_null() {
+        osal::gpu_free(&mut mem);
+        return Err(KeptMiss::NoMemory);
+    }
+    // SAFETY: `mem` is `bytes` long, and the image starts `pad` < 4096 bytes
+    // into it.
+    let image = unsafe { (mem.cpu as *mut u8).add(pad) };
+    Ok((mem, image, image_gpu))
+}
+
 /// The GPU address of the tiled copy of stamped key `key`, kept across
 /// jobs: found when the same storage with the same stamp was tiled before
 /// (and not rendered into since), otherwise made now in memory of its own
@@ -5244,7 +5302,8 @@ enum KeptMiss {
 /// than the budget, when the OSAL has no memory for it, or when `fill`
 /// refused: the caller then tiles into the job's arena, or tiles nothing.
 /// The fill, the canary check and the cache flush after it are timed under `at`
-/// (`TILE_AT_UPLOAD` or `TILE_KEPT_AT_DRAW`).
+/// (`TILE_AT_UPLOAD` or `TILE_KEPT_AT_DRAW`). At a draw the copy is marked as
+/// sampled by the job being recorded (`Tiled::sampled_by`).
 fn tiled_copy(
     g: &mut V3dState,
     key: TexKey,
@@ -5257,8 +5316,10 @@ fn tiled_copy(
         return Err(KeptMiss::Unstamped);
     }
     let now = g.kicks.wrapping_add(1);
+    let sampled_by = if at == TILE_KEPT_AT_DRAW { now } else { 0 };
     if let Some(t) = g.tiled.iter_mut().find(|t| t.live() && t.key == key) {
         t.last_kick = now;
+        t.sampled_by = t.sampled_by.max(sampled_by);
         return Ok(t.image_gpu);
     }
     /* another stamp of the same storage is out of date */
@@ -5306,33 +5367,8 @@ fn tiled_copy(
         free_tiled(g, victim);
     }
     let slot = g.tiled.iter().position(|t| !t.live()).ok_or(KeptMiss::NoSlot)?;
-    let mut mem = OsalGpuMem::ZERO;
-    if osal::gpu_alloc(V3D_HEAP_DATA, bytes, OSAL_MEM_DATA, &mut mem) != 0 {
-        g.kept_no_memory += 1;
-        /* the numbers the refusal's static text cannot carry; the OSAL's
-         * own line adds the frees it holds for the open job */
-        glog_once!(
-            "yakogl/v3d: no GPU memory for a tiled copy of {} bytes ({} of {} bytes of copies live, a job {})",
-            bytes,
-            g.tiled_live_bytes,
-            g.tiled_budget,
-            if g.j.open { "open" } else { "not open" }
-        );
-        return Err(KeptMiss::NoMemory);
-    }
-    let pad = (mem.gpu.next_multiple_of(4096) - mem.gpu) as usize;
-    let Some(image_gpu) = gpu32(mem.gpu + pad as u64) else {
-        osal::gpu_free(&mut mem);
-        return Err(KeptMiss::Address);
-    };
-    /* a GPU address without a CPU view cannot be filled */
-    if mem.cpu.is_null() {
-        osal::gpu_free(&mut mem);
-        return Err(KeptMiss::NoMemory);
-    }
-    // SAFETY: `mem` is `bytes` long, and the image (image_bytes) starts
-    // `pad` < 4096 bytes into it.
-    let image = unsafe { (mem.cpu as *mut u8).add(pad) };
+    let (mut mem, image, image_gpu) = copy_memory(g, bytes)?;
+    let pad = (u64::from(image_gpu) - mem.gpu) as usize;
     /* the slack after the image (4096 - pad bytes, at least 1) holds a
      * canary: a fill that writes past its image breaks it first */
     let slack = (bytes - pad - image_bytes).min(CANARY_BYTES);
@@ -5362,7 +5398,7 @@ fn tiled_copy(
     // SAFETY: the image's image_bytes, just written.
     unsafe { osal::cache_flush(image as *mut c_void, image_bytes) };
     tile_timed(g, at, t0);
-    g.tiled[slot] = Tiled { key, src_bytes, mem, image_gpu, bytes, last_kick: now };
+    g.tiled[slot] = Tiled { key, src_bytes, mem, image_gpu, bytes, last_kick: now, sampled_by };
     g.tiled_live_bytes += bytes;
     g.tilings += 1;
     g.tiled_bytes += image_bytes as u64;
@@ -5400,14 +5436,19 @@ fn tiled_victim(g: &V3dState, now: u32) -> Option<usize> {
 /// faster than the GL core's non-cacheable storage (docs/online-shaderc/
 /// v3d-backend.md, the second tiling bench).
 ///
-/// Any other upload (a sub-box, a mip level, a texture sampled with its
-/// mip chain, an XRGB image, one the sampler refuses, an unstamped one)
-/// makes nothing: the write took a new stamp, so the next draw tiles the
-/// storage as before (v3d-tex's rules 3-5). A copy whose sampled levels
-/// change later is keyed on them and is not found (rule 4).
+/// A part of level 0, or another level, is tiled into the copy kept of the
+/// stamp before the write, `prev_gen`, when there is one (`patch_copy`).
+///
+/// Any other upload (no copy of that stamp, all of level 0 of a texture
+/// sampled with its mip chain or without the caller's rows, an XRGB image,
+/// one the sampler refuses, an unstamped one) makes nothing: the write took a
+/// new stamp, so the next draw tiles the storage as before (v3d-tex's rules
+/// 3-5). A copy whose sampled levels change later is keyed on them and is not
+/// found (rule 4).
 ///
 /// # Safety
-/// `b` is a live binding; `src` holds `h` rows of `stride` bytes.
+/// `b` is a live binding; `src` is null (the rows were converted) or holds
+/// `h` rows of `stride` bytes.
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn v3d_texture_uploaded(
     b: *const GlesTextureBind,
@@ -5418,30 +5459,29 @@ pub unsafe extern "C" fn v3d_texture_uploaded(
     h: u32,
     src: *const c_void,
     stride: u32,
+    prev_gen: u32,
 ) {
     let g = g();
     // SAFETY: the caller's contract.
     let Some(b) = (unsafe { b.as_ref() }) else { return };
+    if !g.inited || b.content_gen == 0 || b.bgra != 0 || texture::refusal(b).is_some() {
+        return;
+    }
     /* the caller's rows are RGBA8 texels (note_uploaded: GL_RGBA /
      * GL_UNSIGNED_BYTE); a narrow texture's are not the stored ones */
-    if !g.inited
-        || src.is_null()
-        || b.content_gen == 0
-        || b.bgra != 0
-        || !gles_texfmt_is_rgba8_bytes(b.format)
-        || texture::refusal(b).is_some()
-    {
+    let rows = (!src.is_null() && gles_texfmt_is_rgba8_bytes(b.format)).then_some((src as *const u8, stride));
+    if level != 0 || (x, y, w, h) != (0, 0, b.width, b.height) {
+        patch_copy(g, b, prev_gen, level, [x, y, w, h], rows);
         return;
     }
     /* one layer's rows: a cube's, an array's or a 3D texture's image is
      * every layer (`texture::image_bytes`), which only the draw's tiling of
      * the whole storage (`copy_image_for`) fills */
-    let whole = level == 0 && (x, y, w, h) == (0, 0, b.width, b.height);
-    if !whole || texture::levels_sampled(b) != 1 || texture::layers(b) != 1 {
+    let Some((src, stride)) = rows else { return };
+    if texture::levels_sampled(b) != 1 || texture::layers(b) != 1 {
         return;
     }
     let Some(layout) = texture::layout(b) else { return };
-    let src = src as *const u8;
     /* a large image by the TFU from the GL core's storage, which holds
      * these texels now; else the CPU from the caller's cacheable rows */
     let (min, mut tfu, mut made) = (g.tfu_min_bytes, Tfu::NotTried, false);
@@ -5464,6 +5504,113 @@ pub unsafe extern "C" fn v3d_texture_uploaded(
     if made && kept.is_ok() {
         copy_count(g, CopyReason::Upload);
     }
+}
+
+/// May a job not yet completed read a copy last sampled by kick
+/// `sampled_by` (`Tiled::sampled_by`): the job being recorded, or one
+/// submitted whose fence the OSAL has not completed. Asks, never waits. The
+/// jobs' aliases do not count (`v3d_kick_pending`): the mark is taken when
+/// the draw is recorded, so it names the job that holds it.
+fn copy_busy(g: &V3dState, sampled_by: u32) -> bool {
+    sampled_by > g.kicks
+        || [g.queued, g.in_flight].into_iter().flatten().any(|f| f.kick == sampled_by && !fence_done(f.fence))
+}
+
+/// A box `[x, y, w, h]` of level `level` of the 2D texture `b` was written,
+/// and nothing else since stamp `prev_gen` (what the GPU changes without a
+/// stamp drops the copies: `drop_rendered`, `generate_mipmap`): bring the
+/// copy kept of that stamp
+/// up to `b.content_gen` by tiling the box alone, from the caller's rows
+/// `rows` (start, stride) or, without them, from the GL core's storage. The
+/// next draw then finds the copy and tiles nothing.
+///
+/// A copy no unfinished job samples is written in place. One the open job or
+/// a job in flight samples must keep its texels for that job: the box goes
+/// into a new copy, filled from the old image as it is (the same layout), and
+/// the old one is freed, which the OSAL holds until those jobs have run. No
+/// wait either way.
+///
+/// The copy's own key says which levels it holds, not the binding's filter: a
+/// sampler object may have chosen them. A level it does not hold changes none
+/// of its texels, so it only takes the new stamp. When there is no copy of
+/// `prev_gen` (never sampled, or a write that did not come here in between),
+/// no memory for a new one, or the box is refused, nothing changes and the
+/// next draw tiles the storage as before.
+fn patch_copy(
+    g: &mut V3dState,
+    b: &GlesTextureBind,
+    prev_gen: u32,
+    level: u32,
+    [x, y, w, h]: [u32; 4],
+    rows: Option<(*const u8, u32)>,
+) {
+    if prev_gen == 0 || texture::layers(b) != 1 || texture::block_bytes(b).is_some() {
+        return;
+    }
+    let of_prev = |t: &Tiled| t.live() && t.key.base_gpu == b.base_gpu && t.key.content_gen == prev_gen;
+    let Some(i) = g.tiled.iter().position(of_prev) else { return };
+    let old = g.tiled[i];
+    let levels = old.key.levels;
+    let held = GlesTextureBind { mip_filter: u8::from(levels > 1), mip_levels: levels as u8, ..*b };
+    let key = TexKey::of(&held).image();
+    if key != (TexKey { content_gen: b.content_gen, ..old.key }) {
+        return; /* the storage holds another image now */
+    }
+    if level >= levels {
+        g.tiled[i].key = key;
+        return;
+    }
+    let Some(layout) = texture::layout(&held) else { return };
+    let bpp = texture::texel_bytes(b);
+    let (src, stride) = match rows {
+        Some(r) => r,
+        None => {
+            let Some(storage) = cpu_of(b.base_gpu, texture::gl_bytes(&held)) else { return };
+            let (off, pitch, _) = texture::gl_level_layered(b.width, b.height, 1, bpp, level);
+            /* the box is checked against the level by v3d_tex_store_box
+             * before a byte is read */
+            (
+                storage.wrapping_add(off as usize + (y as usize * pitch as usize + x as usize) * bpp as usize),
+                pitch * bpp,
+            )
+        }
+    };
+    let t0 = osal::clock_ns();
+    let size = layout.size as usize;
+    let old_image = (old.mem.cpu as *mut u8).wrapping_add((u64::from(old.image_gpu) - old.mem.gpu) as usize);
+    if copy_busy(g, old.sampled_by) {
+        let Ok((mut mem, image, image_gpu)) = copy_memory(g, old.bytes) else { return };
+        // SAFETY: both images are `size` bytes (one key but for the stamp,
+        // so one layout) in memory of their own; `src` holds the box's rows
+        // (the caller's, or the storage the OSAL confirmed).
+        let stored = unsafe {
+            core::ptr::copy_nonoverlapping(old_image, image, size);
+            v3d_tex_store_box(image, &layout, level, x, y, w, h, src, stride)
+        };
+        if !stored {
+            osal::gpu_free(&mut mem);
+            return;
+        }
+        // SAFETY: the image's `size` bytes, just written.
+        unsafe { osal::cache_flush(image as *mut c_void, size) };
+        /* as many bytes for as many: the budget does not move */
+        g.tiled[i] = Tiled { key, mem, image_gpu, sampled_by: 0, ..old };
+        let mut gone = old.mem;
+        osal::gpu_free(&mut gone);
+        g.patched_copies += 1;
+    } else {
+        // SAFETY: the copy's image, which no job reads; `src` as above.
+        if !unsafe { v3d_tex_store_box(old_image, &layout, level, x, y, w, h, src, stride) } {
+            return;
+        }
+        let s = &layout.slices[level as usize];
+        // SAFETY: the level's slice, inside the image.
+        unsafe { osal::cache_flush(old_image.add(s.offset as usize) as *mut c_void, s.size as usize) };
+        g.tiled[i].key = key;
+        g.patched += 1;
+    }
+    tile_timed(g, TILE_AT_UPLOAD, t0);
+    g.tiled_bytes += u64::from(w) * u64::from(h) * u64::from(bpp);
 }
 
 /// Free tiled copy `i` (the OSAL frees it once the job being recorded has
@@ -5510,6 +5657,22 @@ fn drop_stale_copies(g: &mut V3dState, d: &GlesDraw) {
                     );
                 }
             }
+        }
+    }
+}
+
+/// Free every tiled copy made from storage a job on `target` renders into,
+/// RT 0..3: the job changes the texels and no stamp moves (only the CPU's
+/// writes move it), so a copy left here would be found again, or brought up
+/// to a later stamp by [`patch_copy`], with the texels from before the job.
+fn drop_rendered(g: &mut V3dState, target: &Target) {
+    let rows = u64::from(target.h);
+    if target.gpu != 0 {
+        drop_tiled(g, target.gpu, u64::from(target.pitch) * u64::from(target.bpp()) * rows);
+    }
+    for ((&rt, &w), &format) in target.rt.iter().zip(&target.rt_w).zip(&target.rt_format) {
+        if rt != 0 {
+            drop_tiled(g, u64::from(rt), u64::from(target_pitch(w)) * u64::from(state::rt_row(format).bytes) * rows);
         }
     }
 }
@@ -7726,6 +7889,13 @@ pub unsafe extern "C" fn v3d_texture_counters(tilings: *mut u32, bytes: *mut u64
             *b = g.tiled_bytes;
         }
     }
+}
+
+/// Partial texture updates tiled into a kept copy since init (`patch_copy`):
+/// (in place, into a new copy because a job still sampled the old one).
+pub fn v3d_tex_patches() -> (u32, u32) {
+    let g = g();
+    (g.patched, g.patched_copies)
 }
 
 /// Draws recorded since init whose VS writes the point size into its VPM

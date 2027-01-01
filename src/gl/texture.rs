@@ -771,6 +771,27 @@ fn stamp_texels(t: &mut GlTexture) {
     t.cpu_wrote = true;
 }
 
+/// The last stamp [`settle_texture`] gave, and the one it replaced: (before,
+/// after). One pair for every texture: a stamp is never given twice.
+static SETTLED: Global<(u32, u32)> = Global::new((0, 0));
+
+fn note_settled(before: u32, after: u32) {
+    // SAFETY: single-threaded by contract; no other reference is live.
+    unsafe { *SETTLED.get() = (before, after) };
+}
+
+/// The stamp the texels stamped `gen` had before the write in progress: a
+/// backend copy of that stamp lacks this write alone. 0 when `gen` did not
+/// come from settling the texture for this write (new storage, a layout made
+/// again): no copy can be brought up to date then.
+fn gen_before(gen: u32) -> u32 {
+    // SAFETY: as in `note_settled`.
+    match unsafe { *SETTLED.get() } {
+        (before, after) if after == gen && gen != 0 => before,
+        _ => 0,
+    }
+}
+
 /// Bring the depth a kick rendered into depth texture `ti` into its texels.
 ///
 /// A draw with a depth texture at its depth attachment writes depth into the
@@ -1159,7 +1180,9 @@ fn settle_texture(c: &mut GlContext, ti: usize) -> bool {
     /* every CPU write of the texels comes through here first (a fresh
      * upload apart: `texture_write_rect` notes that one) */
     let t = &mut c.objs().textures[ti];
+    let before = t.content_gen;
     stamp_texels(t);
+    note_settled(before, t.content_gen);
     note_depth_texels_written(t);
     true
 }
@@ -3054,14 +3077,17 @@ fn end_target_use(c: &mut GlContext, ti: usize) {
     }
 }
 
-/// Tell the backend that glTexImage2D / glTexSubImage2D just stored the
-/// caller's rows into a box of a 2D texture's level
-/// (`backend::texture_uploaded`), when those rows ARE the stored texels:
-/// GL_RGBA / GL_UNSIGNED_BYTE into storage with no red/blue swap (an XRGB8888
-/// image stores B,G,R,X). A backend that keeps a copy of the texels can then
-/// build it from the caller's (cacheable) memory instead of reading the
-/// storage back: the V3D tiles 6.2 times faster from a cacheable source
+/// Tell the backend that glTexImage2D / glTexSubImage2D just wrote a box of
+/// a 2D texture's level (`backend::texture_uploaded`), and hand it the
+/// caller's rows when those ARE the stored texels: GL_RGBA /
+/// GL_UNSIGNED_BYTE into storage with no red/blue swap (an XRGB8888 image
+/// stores B,G,R,X). A backend that keeps a copy of the texels can then build
+/// it from the caller's (cacheable) memory instead of reading the storage
+/// back: the V3D tiles 6.2 times faster from a cacheable source
 /// (docs/online-shaderc/v3d-backend.md, the second tiling bench, caa6e91a).
+/// For any other format the rows are null: the box's texels are in the
+/// storage, converted. The stamp before the write ([`gen_before`])
+/// tells a copy that lacks this box alone from an older one.
 /// A 2D texture only (the binding is the one a sampler2D draw gives it);
 /// every other write reaches the backend only through `content_gen`. Called
 /// after the write succeeded and the level's stamp was taken.
@@ -3083,10 +3109,19 @@ unsafe fn note_uploaded(
 ) {
     let stride = src_row_bytes(c, w, format, type_) as u32;
     let t = &c.objs_ref().textures[ti];
-    if format == GL_RGBA && type_ == GL_UNSIGNED_BYTE && !t.bgra && !t.pe_order && t.target == GL_TEXTURE_2D {
-        // SAFETY: `pixels` holds the h rows of `stride` bytes the write just read.
-        unsafe { backend::texture_uploaded(&super::draw::texture_bind_2d(t), level, x, y, w, h, pixels, stride) };
+    if t.target != GL_TEXTURE_2D || t.pe_order {
+        return;
     }
+    let (rows, stride) = if format == GL_RGBA && type_ == GL_UNSIGNED_BYTE && !t.bgra {
+        (pixels, stride)
+    } else if t.content_gen != 0 {
+        (core::ptr::null(), 0)
+    } else {
+        return; /* no copy of an EGLImage's texels is kept */
+    };
+    let b = super::draw::texture_bind_2d(t);
+    // SAFETY: `rows` is null or holds the h rows of `stride` bytes the write just read.
+    unsafe { backend::texture_uploaded(&b, level, x, y, w, h, rows, stride, gen_before(t.content_gen)) };
 }
 
 /// The row pitch, in texels, of `level`, whose rows are `lw` texels wide (a

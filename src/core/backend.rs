@@ -2154,12 +2154,15 @@ pub struct YakoglBackend {
     /// depth/stencil are undefined afterwards (EGL 1.5 3.10.1). `None` on a
     /// backend that does nothing with it.
     pub surface_swapped: Option<unsafe extern "C" fn(surface_gpu: u64)>,
-    /// `glTexImage2D` / `glTexSubImage2D` stored the rows at `src` (pitch
-    /// `stride` bytes: GL_UNPACK_ROW_LENGTH texels, or w, times 4, rounded up
-    /// to GL_UNPACK_ALIGNMENT; caller's memory, valid for the call only) into the box
-    /// of level `level` of the 2D texture `b` describes, after the GL core's
-    /// own store, only when those bytes are the stored texels (RGBA /
-    /// UNSIGNED_BYTE, no swap; never a copy, a cube face or a conversion).
+    /// `glTexImage2D` / `glTexSubImage2D` wrote the box of level `level` of
+    /// the 2D texture `b` describes, after the GL core's own store (never a
+    /// copy or a cube face). `src`: the caller's rows (pitch `stride` bytes:
+    /// GL_UNPACK_ROW_LENGTH texels, or w, times 4, rounded up to
+    /// GL_UNPACK_ALIGNMENT; valid for the call only) when those bytes are the
+    /// stored texels (RGBA / UNSIGNED_BYTE, no swap); null, `stride` 0, when
+    /// they were converted: the box's texels are in the storage.
+    /// `prev_gen`: the stamp the texels had before this write, 0 when no copy
+    /// of an earlier stamp differs from them by this box alone.
     /// `b`'s key fields (base_gpu, content_gen after this write, size, pitch,
     /// bytes, format, bgra) equal a later draw's; its sampling fields do not
     /// have to. The full contract is in `src/backend.h`. `None` on a backend
@@ -2175,6 +2178,7 @@ pub struct YakoglBackend {
             h: u32,
             src: *const c_void,
             stride: u32,
+            prev_gen: u32,
         ),
     >,
     /// The largest divisor an instanced draw's arrays may have to be handed
@@ -2733,11 +2737,12 @@ pub fn surface_swapped(surface_gpu: u64) {
     }
 }
 
-/// Tell the backend that an upload stored the caller's rows (see
+/// Tell the backend that an upload wrote a box of a level (see
 /// [`YakoglBackend::texture_uploaded`]).
 ///
 /// # Safety
-/// `src` holds h rows of `stride` bytes, w texels each, for the call.
+/// `src` is null or holds h rows of `stride` bytes, w texels each, for the
+/// call.
 #[allow(clippy::too_many_arguments)]
 pub unsafe fn texture_uploaded(
     b: &GlesTextureBind,
@@ -2748,11 +2753,12 @@ pub unsafe fn texture_uploaded(
     h: u32,
     src: *const c_void,
     stride: u32,
+    prev_gen: u32,
 ) {
     if let Some(f) = table().and_then(|t| t.texture_uploaded) {
         // SAFETY: a static table's entry; `b` is live for the call and `src`
-        // holds h rows of `stride` bytes (the caller's contract).
-        unsafe { f(b, level, x, y, w, h, src, stride) }
+        // is null or holds h rows of `stride` bytes (the caller's contract).
+        unsafe { f(b, level, x, y, w, h, src, stride, prev_gen) }
     }
 }
 
