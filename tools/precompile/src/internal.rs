@@ -71,6 +71,36 @@ fn built(_: Built) -> Result<(String, Vec<u32>), String> {
     Err("the PowerVR's, not this GPU's".to_string())
 }
 
+/// The code and temporaries of the short frame load made from `text`, whose
+/// plain record is `plain`. The back end binds the program by that record, so
+/// the short program's own must ask for the same, but for gl_FragCoord's y
+/// pair: it reads none, and the row goes on naming the plain one's.
+#[cfg(not(feature = "gpu-vivante"))]
+fn own_texel(text: &str, plain: &yakogl::shaderc::ShcShader) -> Result<(Vec<u32>, u16), String> {
+    use yakogl::shaderc::online::{powervr::fb_load::build_fb_load, store};
+    let _keep = store::begin_keep().ok_or("own-texel: no keep region")?;
+    let sh = store::with_scratch(|a| build_fb_load(a, text))
+        .ok_or("own-texel: no scratch region")?
+        .map_err(|e| format!("own-texel: {e:?}"))?;
+    let binds = |s: &yakogl::shaderc::ShcShader| {
+        (
+            (s.num_outputs, s.uniform_dwords, s.num_uniforms, s.num_varyings, s.meta_off),
+            (s.uses_w, s.uses_z, s.uses_pntc, s.uses_discard, s.uses_fbfetch, s.writes_depth, s.num_tile_buffers),
+        )
+    };
+    if binds(&sh) != binds(plain) {
+        return Err(format!("own-texel: bound as {:?}, the plain record as {:?}", binds(&sh), binds(plain)));
+    }
+    // SAFETY: the code is `usc_dw` words in the keep arena `_keep` holds open.
+    let code = unsafe { core::slice::from_raw_parts(sh.usc, sh.usc_dw as usize) };
+    Ok((code.to_vec(), sh.temps.into()))
+}
+
+#[cfg(feature = "gpu-vivante")]
+fn own_texel(_: &str, _: &yakogl::shaderc::ShcShader) -> Result<(Vec<u32>, u16), String> {
+    Err("own-texel: the PowerVR's, not this GPU's".to_string())
+}
+
 /// The row of the record behind `sh`, copied while it is live.
 fn row_of(sh: &yakogl::shaderc::ShcShader, source: usize, origin: (Origin, Step)) -> Result<Row, String> {
     let mut row = None;
@@ -124,7 +154,12 @@ pub fn generate(list: &List, list_name: &str) -> Result<String, String> {
                     let sh = drive::compile(&mut h, stage, &text).map_err(|m| format!("{path}: refused: {m}"))?;
                     let origin = Origin::Alone { src: path.clone() };
                     if *blend_key == 0 {
-                        return row_of(&sh, source, (origin, Step::Compile));
+                        let mut row = row_of(&sh, source, (origin, Step::Compile))?;
+                        if spec.as_deref() == Some(crate::list::OWN_TEXEL) {
+                            let (code, temps) = own_texel(&text, &sh).map_err(|m| format!("{path}: {m}"))?;
+                            row.set_code(code, temps);
+                        }
+                        return Ok(row);
                     }
                     if stage != SHC_STAGE_FRAGMENT {
                         return Err(format!("{path}: a variant of a vertex shader"));

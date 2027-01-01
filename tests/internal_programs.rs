@@ -59,7 +59,8 @@ mod powervr {
     /// program reads gl_FragCoord's registers as they are; ours gets y
     /// mirrored through the pair the backend writes per draw and undoes it
     /// with `u_flip`, the same pair (fbload.frag), so a flipped target is
-    /// where the two could part.
+    /// where the two could part. The RGBA8 one reads the pixel centre's
+    /// registers and neither pair (`powervr::fb_load`).
     #[test]
     fn the_frame_load_reads_the_texel_mesas_reads() {
         let progs: [(&str, usize, &[u32]); 4] = [
@@ -182,7 +183,7 @@ mod powervr {
                 "quad_vs",
                 fb(PVR_INTERNAL_QUAD_VS, (0, 6, 0, 0, 0, 0), (PVR_USC_FBLOAD_VS_TEMPS, PVR_USC_FBLOAD_VS_DWORDS)),
             ),
-            ("fbload", fb(PVR_INTERNAL_FBLOAD, (11, 66, 1, 2, 0, 23), (PVR_USC_FBLOAD_TEMPS, PVR_USC_FBLOAD_DWORDS))),
+            ("fbload", fb(PVR_INTERNAL_FBLOAD, (7, 16, 1, 2, 0, 23), (PVR_USC_FBLOAD_TEMPS, PVR_USC_FBLOAD_DWORDS))),
             (
                 "fbload_f16x4",
                 fb(

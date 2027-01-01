@@ -215,6 +215,15 @@ impl Row {
         row
     }
 
+    /// Replace the program, its record otherwise unchanged
+    /// (`list::OWN_TEXEL`).
+    pub fn set_code(&mut self, code: Vec<u32>, temps: u16) {
+        self.shader.usc_dw = code.len() as u32;
+        self.shader.temps = temps as _;
+        self.code = code;
+        self.repoint();
+    }
+
     /// Point the shader at this row's own vectors.
     fn repoint(&mut self) {
         fn ptr<T>(v: &[T]) -> *const T {
