@@ -274,17 +274,17 @@ seen by the farm's camera and not compared pixel by pixel
 (`tools/cts/log/2026-12-29-imx8mn-display-06f8cfba/`); one whole dEQP-GLES2
 tree is recorded (`python3 -I tools/cts/slices.py state --board imx8mn --set
 gles2` prints its result), and the family rules in
-`tools/cts/imx8mn-gles2-families/` name its not-pass cases. The whole
-glmark2-es2 scene list at 800x600, read from the board's own eMMC and started
-at U-Boot's prompt, is recorded too (the same command with `--set glmark2`;
-`tools/cts/log/2026-12-30-imx8mn-glmark2-59b844ac/`). Every scene's picture
-has been looked at by eye, in a separate run that sends the frames over the
-console, also started at U-Boot's prompt
-(`tools/cts/log/2026-12-30-imx8mn-glmark2-67fab7af-pictures/`); `[shadow]`
-was looked at again after its fix and is right
-(`tools/cts/log/2026-12-31-imx8mn-glmark2-f86a747c-shadow/`). The `imx8mn`
-column of `tools/cts/glmark2-pictures.txt` holds the pictures judged right.
-What is open: a glmark2 run from the eMMC with no command typed, which has no
+`tools/cts/imx8mn-gles2-families/` name its not-pass cases. The current
+glmark2-es2 record is two slices from one commit, the whole scene list at
+800x600 (the same command with `--set glmark2`) and, in a separate run that
+sends the frames over the console, every scene's picture looked at by eye; for
+both, the image was read from the board's own eMMC and started at U-Boot's
+prompt (`tools/cts/log/2026-12-31-imx8mn-glmark2-b4639cc2/`,
+`tools/cts/log/2026-12-31-imx8mn-glmark2-b4639cc2-pictures/`). Every picture
+is judged right, `[shadow]` included, but the timed run is not clean: the GPU
+hung in `[loop] fragment-loop=false` and was reset. The `imx8mn` column of
+`tools/cts/glmark2-pictures.txt` holds the pictures judged right. What is open:
+that GPU hang; a glmark2 run from the eMMC with no command typed, which has no
 slice; and the NanoKVM region compare of the 800x800 picture inside
 1920x1080, which has no result yet: the board's HDMI output was last recorded
 on the Waveshare panel, not on the NanoKVM, and no run forced to 1920x1080 has a slice
