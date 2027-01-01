@@ -4772,8 +4772,11 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         let full = big || g.frames[g.cur].arena_used as usize + need > GC_ARENA_BYTES;
         let w = &g.frames[g.cur].w;
         let retarget = gl.target_gpu != g.target_gpu;
-        /* the 4x scratch is resolved at the end of the stream only (D2) */
-        let leaves_4x = retarget && g.ms_dest_gpu != 0;
+        /* the 4x scratch is resolved at the end of the stream only (D2): a
+         * draw to another target ends it, and so does a single-sampled draw
+         * to the same one (more draw buffers), which writes the storage the
+         * resolve would then copy the older samples over */
+        let leaves_4x = g.ms_dest_gpu != 0 && (retarget || !ms_via_scratch(gl));
         /* ...and so does a draw after 4x draws with no colour surface that
          * is not one itself: a single-sampled draw does not write
          * PS_MSAA_CONFIG ([`emit_msaa_state`]) */
