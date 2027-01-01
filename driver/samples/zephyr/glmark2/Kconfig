@@ -149,6 +149,82 @@ config GLMARK2_FRAME_SERIES
 	  previous frame's. The printing takes console time between scenes,
 	  within the board's lifetime. Off: the image is as without the option.
 
+config GLMARK2_KICK_SERIES
+	bool "GC7000/GC8000: print each scene's GPU kicks one by one (measurement)"
+	depends on YAKOGL_DRV_GPU_VIVANTE
+	select YAKOGL_TEST_KNOBS
+	help
+	  A measurement image, not one for a score. It stores, for every GPU
+	  kick of a scene, what the kick held (at its submit) and the GPU's
+	  counters (in the interrupt that retires it), and prints one line a
+	  kick after the scene has ended, never during it
+	  (src/gm_kick_series.h). The fields of a "glmark2-kick: NAME:" line:
+	    f, n      the frame (0: the scene's first), the kick's number in it
+	    id        the backend's number of the kick
+	    to        address and size of the last colour target drawn to
+	              (0: none); targets counts the runs of draws into one
+	    draws, clears, verts
+	              draws recorded, clears, vertices times instances
+	    slot      the backend's frame slot (stream and arena buffers)
+	    cmd, arena
+	              address and bytes of the command stream, and of the
+	              arena with its copied vertices and descriptors
+	    ring      the front end's ring position after the submit, in words
+	    vs, fs    code address and instructions of the last draw only
+	    sub, ret  submit and retire time in microseconds from the scene's
+	              start; busy is 1 when an earlier kick was still running
+	              at the submit, ? when that was not recorded
+	    cyc, idle the GPU's total and idle cycles
+	    rd, wr    bytes the whole GPU read and wrote
+	    mc, sh, tx, ra
+	              the module counters of the chosen signal set, raw
+	  The counters are differences to the interrupt before, so idle time
+	  before a kick is in its cyc. Kicks that one interrupt retired share
+	  one reading: their lines repeat its sum and end in "shared=N".
+	  The first line names the signals and says how many kicks were left
+	  out for lack of room. The image does eight register reads in each
+	  GPU interrupt. Off: no counter is read and nothing is stored.
+
+if GLMARK2_KICK_SERIES
+
+choice GLMARK2_KICK_SERIES_SET
+	prompt "The counter signal set"
+	default GLMARK2_KICK_SERIES_SET_SH0
+	help
+	  What mc, sh and tx count (MC_PROFILE_CONFIG2, 0 and 1); ra is the
+	  quads left after early depth in every set. mc is meant to be the
+	  reads of one client of the memory controller. Not verified on the
+	  board: that the register 0x468 (MC_PROFILE_MC_READ) counts the signal
+	  in the low byte of CONFIG2 is inferred from the register names, and
+	  the unit of these signals is not in the register header. Compare mc
+	  with rd before relying on it.
+
+config GLMARK2_KICK_SERIES_SET_SH0
+	bool "SH0 reads, fragment instructions, texture reads in 8 bytes"
+
+config GLMARK2_KICK_SERIES_SET_SH1
+	bool "SH1 reads, rendered pixels, texture reads in 8 bytes"
+
+config GLMARK2_KICK_SERIES_SET_MMU
+	bool "MMU reads, rendered pixels, texture read requests"
+
+config GLMARK2_KICK_SERIES_SET_FE
+	bool "FE reads, vertex instructions, texture reads in 8 bytes"
+
+endchoice
+
+config GLMARK2_KICK_SERIES_KICKS
+	int "Kicks stored a scene"
+	default 1024
+	range 64 8192
+	help
+	  The store holds the scene's first kicks, about 170 bytes of RAM each;
+	  the later ones are counted as left out. Terrain makes up to 11 kicks a
+	  frame. A line is about 400 characters: a full default store takes
+	  about 35 s at 115200 baud.
+
+endif
+
 config GLMARK2_HWPERF_SCENE
 	string "PowerVR: drain the firmware's HWPerf buffer around this scene (measurement)"
 	default ""

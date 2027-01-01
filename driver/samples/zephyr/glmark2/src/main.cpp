@@ -121,6 +121,11 @@
  * src/gm_frame_series.h): each frame's frame-to-frame time, GPU wait and GPU
  * busy time, stored while the scene runs and printed as "glmark2-series:"
  * lines after it.
+ *
+ * The per-kick log (CONFIG_GLMARK2_KICK_SERIES, GC7000 and GC8000;
+ * src/gm_kick_series.h): what each GPU kick held, its times and the GPU's
+ * counters over it, stored while the scene runs and printed as
+ * "glmark2-kick:" lines after it.
  */
 #include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
@@ -223,6 +228,10 @@ int yakogl_zephyr_wait_vblank(int64_t timeout_us);
 #endif
 #if defined(CONFIG_GLMARK2_FRAME_SERIES)
 #include "gm_frame_series.h"
+#endif
+#if defined(CONFIG_GLMARK2_KICK_SERIES)
+#define GM_KICK_SERIES_KICKS ((uint32_t)CONFIG_GLMARK2_KICK_SERIES_KICKS)
+#include "gm_kick_series.h"
 #endif
 #if defined(CONFIG_GLMARK2_FRAME_DUMP)
 #include "gm_fb_row.h"
@@ -516,6 +525,86 @@ void series_print(const char *name)
     printk("%s\n", line);
     for (uint32_t i = 0, k; (k = gm_frame_series_line(line, sizeof(line), name, &s_series.s, i)) != 0; i += k) {
         board_watchdog_feed();
+        printk("%s\n", line);
+    }
+}
+#endif
+
+#if defined(CONFIG_GLMARK2_KICK_SERIES)
+/* ---- the per-kick log (CONFIG_GLMARK2_KICK_SERIES) ----------------------- */
+
+static_assert(GM_KICK_CYC == (int)GC_RETIRE_CYCLES && GM_KICK_IDLE == (int)GC_RETIRE_IDLE_CYCLES &&
+                  GM_KICK_RD8 == (int)GC_RETIRE_READ_BYTES8 &&
+                  GM_KICK_WR8 == (int)GC_RETIRE_WRITE_BYTES8 && GM_KICK_MC == (int)GC_RETIRE_MC &&
+                  GM_KICK_SH == (int)GC_RETIRE_SH && GM_KICK_TX == (int)GC_RETIRE_TX &&
+                  GM_KICK_RA == (int)GC_RETIRE_RA && GM_KICK_COUNTERS == (int)GC_RETIRE_COUNTERS,
+              "gm_kick_series.h and gc_render.h order the counters alike");
+
+struct gm_kick_series s_kicks;
+
+const struct gm_kick_set *kicks_set()
+{
+    return gm_kick_set(IS_ENABLED(CONFIG_GLMARK2_KICK_SERIES_SET_SH1)   ? GM_KICK_SET_SH1
+                       : IS_ENABLED(CONFIG_GLMARK2_KICK_SERIES_SET_MMU) ? GM_KICK_SET_MMU
+                       : IS_ENABLED(CONFIG_GLMARK2_KICK_SERIES_SET_FE)  ? GM_KICK_SET_FE
+                                                                        : GM_KICK_SET_SH0);
+}
+
+/* On the GL thread, after each submit. */
+extern "C" void kicks_submitted(const struct gc_kick_log *k)
+{
+    gm_kick_series_submit(&s_kicks, k, gc_render_ring_pos());
+}
+
+/* In the GPU's interrupt, for each kick it retires. */
+extern "C" void kicks_retired(uint32_t fence, uint64_t submit_ns, uint64_t retire_ns, uint32_t kicks,
+                              const uint32_t *counters)
+{
+    gm_kick_series_retire(&s_kicks, fence, submit_ns, retire_ns, kicks, counters);
+}
+
+/* Before a scene's first frame: the signals (a GPU reset since the last scene
+ * clears them), then the retire side with its first reading, then the submit
+ * side. */
+void kicks_scene_begin()
+{
+    const struct gm_kick_set *set = kicks_set();
+    gm_kick_series_reset(&s_kicks);
+    gc_render_perf_select(set->config0, set->config1);
+    gc_render_perf_select_mc(set->config2);
+    s_kicks.t0_ns = gc_render_set_retire_hook(kicks_retired, s_kicks.base);
+    gc_debug_set_kick_log(kicks_submitted);
+}
+
+/* After the scene's last frame: no more submits are stored; the last kicks
+ * get up to 500 ms to retire, by polling (a timed-out gc_render_wait would
+ * reset the GPU). */
+void kicks_scene_end()
+{
+    gc_debug_set_kick_log(nullptr);
+    const uint32_t last = gc_render_issued();
+    for (int i = 0; i < 500 && (int32_t)(gc_render_completed() - last) < 0; i++) {
+        k_sleep(K_MSEC(1));
+    }
+    (void)gc_render_set_retire_hook(nullptr, nullptr);
+}
+
+/* The stored scene's lines; the watchdog is fed at each. */
+void kicks_print(const char *name)
+{
+    static char line[GM_KICK_SERIES_LINE];
+    gm_kick_series_join(&s_kicks);
+    if (gm_kick_series_head(line, sizeof(line), name, kicks_set(), &s_kicks) != 0) {
+        printk("glmark2-kick: not printed (the scene's name does not fit a line)\n");
+        return;
+    }
+    printk("%s\n", line);
+    for (uint32_t i = 0; i < s_kicks.submits; i++) {
+        board_watchdog_feed();
+        if (gm_kick_series_line(line, sizeof(line), name, &s_kicks, i) != 0) {
+            printk("glmark2-kick: kick %u not printed (it does not fit a line)\n", i);
+            continue;
+        }
         printk("%s\n", line);
     }
 }
@@ -1379,6 +1468,9 @@ public:
 #if defined(CONFIG_GLMARK2_FRAME_SERIES)
         series_frame_start();
 #endif
+#if defined(CONFIG_GLMARK2_KICK_SERIES)
+        gm_kick_series_frame(&s_kicks);
+#endif
         const uint64_t t0 = k_cycle_get_64();
 #if defined(GM_PERF)
         if (s_perf.asked) {
@@ -1540,6 +1632,9 @@ public:
 #if defined(CONFIG_GLMARK2_FRAME_SERIES)
         series_scene_begin();
 #endif
+#if defined(CONFIG_GLMARK2_KICK_SERIES)
+        kicks_scene_begin();
+#endif
 #if defined(GM_HWPERF_SCENE)
         gm_hwperf_scene_begin(scene_->name().c_str()); /* last: the frames follow */
 #endif
@@ -1547,6 +1642,9 @@ public:
 
     void log_scene_result() override
     {
+#if defined(CONFIG_GLMARK2_KICK_SERIES)
+        kicks_scene_end(); /* before any printing */
+#endif
 #if defined(GM_PERF)
         /* first: the page's counters end with the scene's last frame */
         if (s_perf.asked && scene_setup_status_ == SceneSetupStatusSuccess && s_cost.frames != 0) {
@@ -1565,6 +1663,11 @@ public:
 #if defined(CONFIG_GLMARK2_FRAME_SERIES)
         if (scene_setup_status_ == SceneSetupStatusSuccess && s_cost.frames != 0) {
             series_print(label().c_str());
+        }
+#endif
+#if defined(CONFIG_GLMARK2_KICK_SERIES)
+        if (scene_setup_status_ == SceneSetupStatusSuccess && s_cost.frames != 0) {
+            kicks_print(label().c_str());
         }
 #endif
         keep_scene();

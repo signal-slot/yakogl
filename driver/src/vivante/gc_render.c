@@ -696,6 +696,16 @@ void gc_render_perf_select(uint32_t config0, uint32_t config1)
 	gc_wr(g, VIVS_MC_PROFILE_CONFIG1, config1);
 }
 
+void gc_render_perf_select_mc(uint32_t config2)
+{
+	gc_wr(gc_dev_get(), VIVS_MC_PROFILE_CONFIG2, config2);
+}
+
+uint32_t gc_render_ring_pos(void)
+{
+	return gc_dev_get()->ring_pos;
+}
+
 uint32_t gc_render_completed(void)
 {
 	return gc_dev_get()->fence_done;

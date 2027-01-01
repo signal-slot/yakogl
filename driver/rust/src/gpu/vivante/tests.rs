@@ -1096,3 +1096,41 @@ fn with_the_ahb_release_on_the_imx8mp_row_gains_only_the_release() {
     hw::reset_with(&m, m.base(GC), &e, &GcIdentity::default(), on).unwrap();
     assert!(!m.writes().iter().any(|x| x.1 == regs::VIVS_MMUv2_AHB_CONTROL));
 }
+
+/// The retire hook: each kick of an interrupt is told once, with its own
+/// fence and submit time and the interrupt's one counter reading; an event
+/// with no fence is no kick. Without a hook the interrupt reads only
+/// INTR_ACKNOWLEDGE, and the bookkeeping is the same either way.
+#[test]
+fn a_retire_hook_gets_each_kick_and_one_counter_reading() {
+    let run = |hooked: bool| {
+        let m = Model::new();
+        let mut c = GcCore::new(m.base(GC), core::ptr::null_mut(), 0, 0);
+        c.event_free = EVENT_ALL;
+        for fence in 1..=2 {
+            let id = irq::claim(&mut c, fence).unwrap().unwrap() as usize;
+            c.event_t0_ns[id] = u64::from(fence) * 100;
+        }
+        for (i, &r) in irq::RETIRE_COUNTERS.iter().enumerate() {
+            m.poke(GC, r, 1000 + i as u32);
+        }
+        m.poke(GC, 0x10, 0b111); // event 2 was never claimed
+        m.clear_log();
+        let mut got = Vec::new();
+        let mut hook = |r: &irq::Retired| got.push(*r);
+        let h = irq::handle_with(&mut c, &m, 5000, if hooked { Some(&mut hook) } else { None });
+        let books = (h, c.fence_done, c.event_free, c.perf_kicks_done, c.perf_busy_ns);
+        (got, gc_trace(&m).iter().map(|a| a.1).collect::<Vec<_>>(), books)
+    };
+    let (got, reads, books) = run(true);
+    let counters = core::array::from_fn(|i| 1000 + i as u32);
+    let want = |fence, submit_ns| irq::Retired { fence, submit_ns, retire_ns: 5000, kicks: 2, counters };
+    assert_eq!(got, [want(1, 100), want(2, 200)]);
+    let mut regs = vec![0x10];
+    regs.extend(irq::RETIRE_COUNTERS);
+    assert_eq!(reads, regs);
+    let (none, reads, same) = run(false);
+    assert!(none.is_empty());
+    assert_eq!(reads, [0x10]);
+    assert_eq!(same, books);
+}
