@@ -271,10 +271,10 @@ read-back in `gl_test` with its reference is recorded
 (`tools/cts/log/2026-12-26-imx8mn-gltest-6fcd71dc/`); from a cold start the board sends the mode of
 the Waveshare panel's own EDID, 800x800, and the panel shows our picture,
 seen by the farm's camera and not compared pixel by pixel
-(`tools/cts/log/2026-12-29-imx8mn-display-06f8cfba/`); one whole dEQP-GLES2
-tree is recorded (`python3 -I tools/cts/slices.py state --board imx8mn --set
-gles2` prints its result), and the family rules in
-`tools/cts/imx8mn-gles2-families/` name its not-pass cases. The current
+(`tools/cts/log/2026-12-29-imx8mn-display-06f8cfba/`); whole dEQP-GLES2
+trees are recorded (`python3 -I tools/cts/slices.py state --board imx8mn --set
+gles2` prints the newest result), and the family rules in
+`tools/cts/imx8mn-gles2-families/` name the not-pass cases. The current
 glmark2-es2 record is two slices from one commit, the whole scene list at
 800x600 (the same command with `--set glmark2`) and, in a separate run that
 sends the frames over the console, every scene's picture looked at by eye; for
