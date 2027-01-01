@@ -57,9 +57,12 @@
 #       the mustpass list is matched by exactly one entry of the table.
 #   c8  no /dev/tty(USB|ACM), IPv4 address or login (a user name, '@',
 #       a host name with a domain) in tools/cts/log/*-imx8mp-gles3-* (Verdin and
-#       imx8mp-gles3-x2-), the older *-x2-gles3-* and *-imx8mp-es2-*; and imx8mp-gles3-redact.py --check over those
+#       imx8mp-gles3-x2-), the older *-x2-gles3-*, *-imx8mp-es2-*, *-x2-gles2-*
+#       and *-x2-es2-*; and imx8mp-gles3-redact.py --check over those
 #       directories exits 0 (its rules are the stronger ones). c8 reads every
-#       such directory, of any commit: no record may carry them.
+#       such directory, of any commit: no record may carry them. The four
+#       numbers of dEQP's version directly after 'vulkan-cts-' are not an
+#       address (redact.py's ACCEPT says the same).
 #   p1  (not a c-check) the campaign's own commits leave the protected paths
 #       alone: third_party, driver/src/v3d/generated, driver/src/pvr/generated,
 #       driver/src/fw/pvr_fw_blob.h. A campaign commit is one since 38132404
@@ -172,6 +175,8 @@ es2=("$LOG"/*-imx8mp-es2-*)
 es2c=("$LOG"/*-x2-gles2-"$COMMIT"* "$LOG"/*-imx8mp-es2-"$COMMIT"* "$LOG"/*-x2-es2-"$COMMIT"*)
 # a slice is named <date>-imx8mp-gles3-[x2-]<sha8>-rows.. or, of the first X2 runs (from 2026-12-07), <date>-x2-gles3-<sha8>-rows..
 gles3=("$LOG"/*-imx8mp-gles3-* "$LOG"/*-x2-gles3-*)
+# the Armadillo-X2's ES 2.0 slices of any commit, for c8
+x2es2=("$LOG"/*-x2-gles2-* "$LOG"/*-x2-es2-*)
 shopt -u nullglob
 dirs=()
 for d in "${rows[@]}"; do
@@ -310,14 +315,17 @@ else
 fi
 
 # c8
-if [ ${#gles3[@]} -eq 0 ] && [ ${#es2[@]} -eq 0 ]; then
+if [ ${#gles3[@]} -eq 0 ] && [ ${#es2[@]} -eq 0 ] && [ ${#x2es2[@]} -eq 0 ]; then
 	res 8 ok "no imx8mp log directory to scan"
 else
-	hits=$(grep -rEIn -e '/dev/tty(USB|ACM)' \
-		-e '([0-9]{1,3}\.){3}[0-9]{1,3}(:[0-9]+)?' \
-		-e '[A-Za-z0-9._-]+@[A-Za-z0-9-]+\.[A-Za-z]' \
-		-- "${gles3[@]}" "${es2[@]}" 2>/dev/null)
-	rout=$(tool imx8mp-gles3-redact.py --check "${gles3[@]}" "${es2[@]}" 2>&1)
+	c8re='/dev/tty(USB|ACM)|([0-9]{1,3}\.){3}[0-9]{1,3}(:[0-9]+)?|[A-Za-z0-9._-]+@[A-Za-z0-9-]+\.[A-Za-z]'
+	# the files with a match, then each again with the dEQP version taken out (the rest of its line stays)
+	hits=$(grep -rEIlZ -e "$c8re" -- "${gles3[@]}" "${es2[@]}" "${x2es2[@]}" 2>/dev/null |
+		while IFS= read -r -d '' f; do
+			sed -E 's/vulkan-cts-([0-9]{1,3}\.){3}[0-9]{1,3}([^0-9.:]|\.[^0-9]|\.$|:[^0-9]|:$|$)/vulkan-cts-V\2/g' "$f" |
+				grep -aEn -e "$c8re" | while IFS= read -r l; do printf '%s:%s\n' "$f" "$l"; done
+		done)
+	rout=$(tool imx8mp-gles3-redact.py --check "${gles3[@]}" "${es2[@]}" "${x2es2[@]}" 2>&1)
 	rrc=$?
 	if [ -n "$hits" ]; then
 		head -5 <<<"$hits" | cut -c1-200 >&2
