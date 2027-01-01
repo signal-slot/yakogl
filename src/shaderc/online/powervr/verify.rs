@@ -332,10 +332,18 @@ fn overlaps((a, an): (Held, u32), (b, bn): (Held, u32)) -> bool {
 /// alone, a result register given to anything else before the `wdf` would
 /// be overwritten under it, or a `wdf` missing on a path would leave the
 /// program to read results that never landed.
+///
+/// With the feature `pvr-fetch-gang` (`fetch_gang.rs`) one thing more is in
+/// order: a sample that reads the data block another sample still waits
+/// on. No sample writes its block, so both read the same words. A write to
+/// the block, any other group's read of it and every touch of a result
+/// are refused as before.
 pub fn check_ld_waits(groups: &[SelGroup]) -> Result<(), LdWait> {
     const MAX_PENDING: usize = 8;
-    /* (the ld's index, its register run) */
-    let mut pending: [Option<(usize, (Held, u32))>; 2 * MAX_PENDING] = [None; 2 * MAX_PENDING];
+    /* (the ld's index, its register run, whether the run is a sample's
+     * data block) */
+    type Pending = (usize, (Held, u32), bool);
+    let mut pending: [Option<Pending>; 2 * MAX_PENDING] = [None; 2 * MAX_PENDING];
     for (at, g) in groups.iter().enumerate() {
         match g.op {
             SelOp::WaitData => {
@@ -343,20 +351,26 @@ pub fn check_ld_waits(groups: &[SelGroup]) -> Result<(), LdWait> {
                 continue;
             }
             SelOp::LoopBegin | SelOp::LoopEnd | SelOp::Pred(_) => {
-                if let Some((ld, _)) = pending.iter().flatten().next() {
+                if let Some((ld, ..)) = pending.iter().flatten().next() {
                     return Err(LdWait::NoWait { ld: *ld });
                 }
                 continue;
             }
             _ => {}
         }
-        let mut touched = g.dst.as_ref().and_then(held_dst).map(|h| (h, g.op.dst_width())).into_iter().chain(
+        /* a sample's read of its data block, which another sample's block
+         * may share (`pvr-fetch-gang`) */
+        let shares =
+            |slot: usize| cfg!(feature = "pvr-fetch-gang") && slot == 1 && matches!(g.op, SelOp::Sample { .. });
+        let mut touched = g.dst.as_ref().and_then(held_dst).map(|h| (h, g.op.dst_width(), false)).into_iter().chain(
             g.srcs
                 .iter()
                 .enumerate()
-                .filter_map(|(slot, s)| s.as_ref().and_then(held_of).map(|h| (h, g.op.src_width(slot)))),
+                .filter_map(|(slot, s)| s.as_ref().and_then(held_of).map(|h| (h, g.op.src_width(slot), shares(slot)))),
         );
-        if let Some((ld, _)) = touched.find_map(|t| pending.iter().flatten().find(|(_, p)| overlaps(t, *p)).copied()) {
+        if let Some((ld, ..)) = touched.find_map(|(h, n, shares)| {
+            pending.iter().flatten().find(|(_, p, block)| overlaps((h, n), *p) && !(shares && *block)).copied()
+        }) {
             return Err(LdWait::Early { ld, at });
         }
         let read_run = match g.op {
@@ -365,18 +379,19 @@ pub fn check_ld_waits(groups: &[SelGroup]) -> Result<(), LdWait> {
             _ => None,
         };
         if let Some(slot) = read_run {
+            let block = matches!(g.op, SelOp::Sample { .. });
             let regs = [
-                g.dst.as_ref().and_then(held_dst).map(|h| (h, g.op.dst_width())),
-                g.srcs[slot].as_ref().and_then(held_of).map(|h| (h, g.op.src_width(slot))),
+                g.dst.as_ref().and_then(held_dst).map(|h| ((h, g.op.dst_width()), false)),
+                g.srcs[slot].as_ref().and_then(held_of).map(|h| ((h, g.op.src_width(slot)), block)),
             ];
-            for r in regs.into_iter().flatten() {
+            for (r, block) in regs.into_iter().flatten() {
                 let slot = pending.iter_mut().find(|p| p.is_none()).ok_or(LdWait::TooMany { at })?;
-                *slot = Some((at, r));
+                *slot = Some((at, r, block));
             }
         }
     }
     match pending.iter().flatten().next() {
-        Some((ld, _)) => Err(LdWait::NoWait { ld: *ld }),
+        Some((ld, ..)) => Err(LdWait::NoWait { ld: *ld }),
         None => Ok(()),
     }
 }

@@ -311,6 +311,16 @@ color-buffer-float = ["yakogl-core/color-buffer-float", "yakogl-v3d?/color-buffe
 # driver's Kconfig YAKOGL_DRV_GPU_PVR_VERTEX_REUSE (default n), a CMake
 # build with YAKOGL_PVR_VERTEX_REUSE.
 pvr-vertex-reuse = ["yakogl-pvr?/pvr-vertex-reuse"]
+# The PowerVR compiler issues a fragment program's texture fetches that do
+# not depend on each other together and waits for them once, in a program
+# long enough for the one wait to have measured a gain (gl_test case 274;
+# src/shaderc/online/powervr/fetch_gang.rs, issue #1199). Off by default:
+# the length it starts at is not measured, and fetches that read one
+# coordinate block before one wait have not run on a board. Without it every
+# program's words are as before. A board image turns it on with the driver's
+# Kconfig YAKOGL_DRV_GPU_PVR_FETCH_GANG (default n), a CMake build with
+# YAKOGL_PVR_FETCH_GANG.
+pvr-fetch-gang = ["yakogl-shaderc/pvr-fetch-gang"]
 # The PowerVR back end's hardware instance divisors (P3,
 # docs/notes/instanceid-per-draw.md, row "P3 (full path)"): with it the back
 # end reports `max_instance_divisor` 0xffff and divides per stream in the PDS

@@ -50,6 +50,8 @@ pub mod decode;
 pub mod encode;
 #[cfg(feature = "gpu-powervr")]
 pub mod fb_load;
+#[cfg(all(feature = "gpu-powervr", feature = "pvr-fetch-gang"))]
+pub mod fetch_gang;
 #[cfg(feature = "gpu-powervr")]
 pub mod fragment;
 #[cfg(feature = "gpu-powervr")]

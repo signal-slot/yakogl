@@ -118,6 +118,11 @@ option(YAKOGL_COLOR_BUFFER_FLOAT "claim GL_EXT_color_buffer_float where the back
 # feature): equal vertices of a long non-indexed triangle list get one index
 # (src/pvr/vertex_reuse.rs). OFF by default.
 option(YAKOGL_PVR_VERTEX_REUSE "let the PowerVR back end draw a non-indexed triangle list that repeats vertices with reused indices (the crate's pvr-vertex-reuse feature)" OFF)
+# The PowerVR compiler's shared wait (the crate's `pvr-fetch-gang` feature):
+# a long fragment program's independent texture fetches are issued together
+# and waited for once (src/shaderc/online/powervr/fetch_gang.rs). OFF by
+# default.
+option(YAKOGL_PVR_FETCH_GANG "let the PowerVR compiler wait once for a long fragment program's independent texture fetches (the crate's pvr-fetch-gang feature)" OFF)
 # The PowerVR back end's hardware instance divisors (the crate's
 # `pvr-instance-divisor` feature): the PDS divides per stream (a multiplier
 # and a shift) instead of the GL core drawing instance by instance

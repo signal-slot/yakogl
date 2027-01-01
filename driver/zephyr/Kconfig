@@ -465,6 +465,20 @@ config YAKOGL_DRV_GPU_PVR_VERTEX_REUSE
 	  docs/notes/pvr-terrain-heavy-kick.md). The picture is the same. Off
 	  until a board run has measured the gain.
 
+config YAKOGL_DRV_GPU_PVR_FETCH_GANG
+	bool "Wait once for a fragment program's independent texture fetches (experiment)"
+	default n
+	help
+	  The PowerVR shader compiler waits after every texture fetch. With
+	  this option a fragment program of 150 instruction groups or more
+	  issues its fetches that do not depend on each other together (four
+	  to eight of them) and waits once (the library feature
+	  pvr-fetch-gang, src/shaderc/online/powervr/fetch_gang.rs). gl_test
+	  case 274 measured the one wait faster in a long program and slower
+	  in a short one; the length in between where it starts to pay is not
+	  measured. The picture is the same. Off until a board run has
+	  measured glmark2 terrain with it.
+
 config YAKOGL_DRV_GPU_PVR_TWIDDLED_MAPS
 	bool "Sample static mipmapped textures from a twiddled copy (experiment)"
 	default n
