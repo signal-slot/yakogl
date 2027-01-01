@@ -156,8 +156,10 @@ case $cmd in
     *fw_printenv*) cat "$FAKE/a/fw_printenv.txt" ;;
     *"dd if="*) cat "$FAKE/a/u-boot-env.bin" ;;
     "ls -lR"*) echo "total 0" ;;
-    *printf*) cat "$FAKE/a/boot-sizes.txt" ;;
-    *sha256sum*) cat "$FAKE/a/boot-sha256.txt" ;;
+    *"-printf"*) cat "$FAKE/a/boot-sizes.txt" ;;
+    *sha256sum*) if [ -n "${FAKE_BOOT:-}" ]; then # run it, on a tree of ours, with the DK's xargs
+            PATH=$FAKE/board:$PATH sh -c "${cmd/cd \/boot/cd \"\$FAKE_BOOT\"}"
+        else cat "$FAKE/a/boot-sha256.txt"; fi ;;
     "df -P"*) cat "$FAKE/a/boot-df.txt" ;;
     *) echo "fake ssh: unexpected command: $cmd" >&2; exit 9 ;;
 esac
@@ -188,6 +190,20 @@ expect "renumbered card: empty diff" 0 python3 -I "$sum" "$T/g-mmcblk2" "$T/g-mm
 has "renumbered card: identical" 'RESULT: IDENTICAL'
 mkdir -p "$T/mmcdir"; cp -r "$T/same/." "$T/mmcdir/"; echo MMC > "$T/mmcdir/disk-type.txt"
 expect "a non-SD read in a comparison differs" 1 python3 -I "$sum" "$T/a" "$T/mmcdir"
+# the /boot listing, run for real on a tree with spaces in its names; the
+# board's xargs is BusyBox's, built without -0
+mkdir -p "$T/board" "$T/tree/a dir" "$T/tree/yakogl"
+printf '#!/bin/sh\nfor a; do case "$a" in -0 | --null) echo "xargs: invalid option -- 0" >&2; exit 1 ;; esac; done\nexec /usr/bin/xargs "$@"\n' > "$T/board/xargs"
+chmod +x "$T/board/xargs"
+for f in Image 'a b' 'a-b' 'B' 'a dir/two  spaces' ' leading' 'yakogl/x y'; do printf '%s\n' "$f" > "$T/tree/$f"; done
+PATH=$T/bin:$PATH FAKE_BOOT=$T/tree BOARD_HOST=user@board MP2_SUDO= expect "collect.sh lists a tree with spaces in its names" 0 bash "$col" "$T/g-tree"
+(cd "$T/tree" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > "$T/old-form.txt"
+if cmp -s "$T/old-form.txt" "$T/g-tree/boot-sha256.txt"; then ok "the listing prints the lines of the old xargs -0 form"; else bad "the listing prints the lines of the old xargs -0 form"; diff "$T/old-form.txt" "$T/g-tree/boot-sha256.txt" | head; fi
+printf '#!/bin/sh\n/usr/bin/sha256sum "$@"\nexit 1\n' > "$T/board/sha256sum"
+chmod +x "$T/board/sha256sum"
+PATH=$T/bin:$PATH FAKE_BOOT=$T/tree BOARD_HOST=user@board MP2_SUDO= expect "collect.sh: a file that cannot be hashed fails the listing" 3 bash "$col" "$T/g-unread"
+rm -f "$T/board/sha256sum"
+if grep -q 'xargs -0' "$T/ssh.log"; then bad "no command sent to the board needs xargs -0"; else ok "no command sent to the board needs xargs -0"; fi
 # every command sent is one of the read-only ones
 if grep -Eq 'fw_setenv|dd of=|mount|modprobe|rmmod|insmod|tailscale|sshd|systemctl| > /dev|tee ' "$T/ssh.log"; then
     bad "no write command was sent to the board"; cat "$T/ssh.log"

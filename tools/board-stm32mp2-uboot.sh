@@ -676,7 +676,9 @@ oneshot_guard() {
     [ -z "$bad" ] || die "REFUSED: this runner's RAM variables are in the stored environment ($bad): an earlier run's environment was saved; a person looks before the next run"
     return 0
 }
-BOOT_LIST="cd /boot && find . -path ./yakogl -prune -o -type f -print0 | sort -z | xargs -0 ${SU}sha256sum"
+# find -exec, not xargs -0: the DK's xargs is BusyBox's, which has no -0. The
+# listing is held and then sorted, so a file that cannot be read still fails it
+BOOT_LIST="cd /boot && l=\$(find . -path ./yakogl -prune -o -type f -exec ${SU}sha256sum -- {} +) && [ -n \"\$l\" ] && printf '%s\\n' \"\$l\" | LC_ALL=C sort -k 2"
 boot_sha() { # boot_sha FILE: the sha256 of every stock file of /boot (yakogl/ excluded)
     if [ "$DRY" = 1 ]; then echo "DRY board\$ $BOOT_LIST   # > $1"; return 0; fi
     B_TIMEOUT=120 fgw b_ssh "$BOOT_LIST" > "$1" 2>/dev/null && [ -s "$1" ] || die "cannot list /boot's sha256" 5

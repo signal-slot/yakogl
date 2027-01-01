@@ -165,7 +165,7 @@ check "run uboot-mmc: rc 0, no stub ran, no run directory made, no leak" \
 check "run uboot-mmc: lock, console probe, the environment (dd, uboot_env.py print) and the /boot sha256 before, the staging, the reboot" \
     eval 'grep -q "board_lock.sh" <<<"$out" && grep -q "probe <BOARD_UART>" <<<"$out" && grep -q "^DRY board\$ dd if=/dev/<card>p<N> bs=64k status=none  # > <tmp>/env-before.bin" <<<"$out" &&
           grep -q "uboot_env.py .* print <tmp>/env-before.bin | sort   # > .*/env-before.txt" <<<"$out" &&
-          grep -q "sha256sum   # > .*/boot-sha256.txt" <<<"$out" && grep -q "cat > /boot/yakogl/mp2z-mp2_hello-.*\.bin\.part" <<<"$out" && grep -q "systemctl reboot" <<<"$out"'
+          grep -q "sha256sum -- {} +.*sort -k 2   # > .*/boot-sha256.txt" <<<"$out" && grep -q "cat > /boot/yakogl/mp2z-mp2_hello-.*\.bin\.part" <<<"$out" && grep -q "systemctl reboot" <<<"$out"'
 check "run uboot-mmc: tools/mp2s_guard.py --for oneshot on the environment read, before the staging" \
     eval 'grep -q "^DRY host\$ python3 -I tools/mp2s_guard.py --for oneshot --printenv .*/env-before.txt" <<<"$out" &&
           before "mp2s_guard.py --for oneshot" "cat > /boot/yakogl/mp2z-"'
@@ -287,6 +287,11 @@ mkdir -p "$F/boot/mmc0_extlinux" "$F/bin" "$F/proc/sys/vm" "$F/state" "$S/fakebi
 printf 'kernel\n' > "$F/boot/Image.gz"
 printf 'dtb\n' > "$F/boot/stm32mp257f-dk.dtb"
 printf 'label stock\n' > "$F/boot/mmc0_extlinux/stock.conf"
+# names with spaces, and names whose order a space decides
+mkdir -p "$F/boot/a dir"
+for f in 'a b' 'a-b' 'B' 'a dir/two  spaces' ' leading'; do printf '%s\n' "$f" > "$F/boot/$f"; done
+# the DK's xargs is BusyBox's, built without -0
+printf '#!/bin/sh\nfor a; do case "$a" in -0 | --null) echo "xargs: invalid option -- 0" >&2; exit 1 ;; esac; done\nexec /usr/bin/xargs "$@"\n' > "$F/bin/xargs"
 ENV0='arch=arm
 bootcmd=run bootcmd_stm32mp
 bootdelay=1
@@ -468,6 +473,11 @@ out=$(live run "$S/img/mp2_hello.bin" "$S/runs" 2>&1); rc=$?
 RD=$(ls -d "$S/runs"/*-mp2_hello-* 2>/dev/null | head -1)
 check "mmc run: rc 0, verdict=done row, boot_verdict done, result pass, both diffs empty" \
     eval '[ "$rc" = 0 ] && [[ "$(vline)" =~ ^board-stm32mp2-uboot\.sh\ stm32mp257f-dk\ mp2_hello\ rc=0\ verdict=done\ boot=uboot-mmc\ row\ boot_verdict=done\ result=pass:mp2_hello\ resets=absent\ record=absent\ env_diff=empty\ boot_diff=empty\ back_after=[0-9]+s$ ]]'
+check "mmc run: no board command needs GNU xargs -0 (the DK's xargs is BusyBox's)" \
+    eval '[ -s "$F/ssh.log" ] && ! grep -q "xargs -0" "$F/ssh.log"'
+check "mmc run: the /boot listing prints the lines of the old xargs -0 form, names with spaces included" \
+    eval 'grep -q "  ./a dir/two  spaces$" "$RD/boot-sha256.txt" &&
+          cmp -s "$RD/boot-sha256.txt" <(cd "$F/boot" && find . -path ./yakogl -prune -o -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum)'
 check "mmc run: the staged files are gone and the directory it made too" eval '! staged_on_card && [ ! -e "$F/boot/yakogl" ]'
 check "mmc run: the typed line names the bootfs partition (8) and \${scriptaddr}, typed once" \
     eval '[ "$(grep -c . "$F/typed.lines")" = 1 ] && grep -qF "load mmc \${boot_instance}:8 \${scriptaddr} /yakogl/mp2z-mp2_hello-" "$F/typed.lines"'

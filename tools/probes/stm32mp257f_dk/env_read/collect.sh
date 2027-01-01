@@ -69,6 +69,8 @@ timeout 60 ssh "${SSH_OPTS[@]}" "$BOARD_HOST" "${SU}fw_printenv" > "$OUT/fw_prin
 rd 120 u-boot-env.bin "${SU}dd if=$ENV_DEV bs=64k status=none"
 rd 60 boot-ls.txt 'ls -lR /boot'
 rd 60 boot-sizes.txt "cd /boot && find . -type f -printf '%s %p\\n' | sort -k2"
-rd 300 boot-sha256.txt "cd /boot && find . -type f -print0 | sort -z | ${SU}xargs -0 sha256sum"
+# find -exec, not xargs -0: the DK's xargs is BusyBox's, which has no -0. The
+# listing is held and then sorted, so a file that cannot be read still fails it
+rd 300 boot-sha256.txt "cd /boot && l=\$(find . -type f -exec ${SU}sha256sum -- {} +) && [ -n \"\$l\" ] && printf '%s\\n' \"\$l\" | LC_ALL=C sort -k 2"
 rd 60 boot-df.txt 'df -P /boot'
 echo "$TAG: read into $OUT (fstype ${FSTYPE:-?}, card $DISK, u-boot-env $ENV_DEV)"
