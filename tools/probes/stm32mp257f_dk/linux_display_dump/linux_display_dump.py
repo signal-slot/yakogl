@@ -79,8 +79,8 @@ def _isolated(fn, *args):
     return [int(x, 16) for x in data.decode().split()]
 
 
-def _mmap_words(addr, n):
-    fd = os.open("/dev/mem", os.O_RDONLY | os.O_SYNC)
+def _mmap_words(addr, n, path="/dev/mem"):
+    fd = os.open(path, os.O_RDONLY | os.O_SYNC)
     try:
         base = addr & ~(PAGE - 1)
         off = addr - base
@@ -88,8 +88,9 @@ def _mmap_words(addr, n):
         mm = mmap.mmap(fd, length, mmap.MAP_SHARED, mmap.PROT_READ,
                        offset=base)
         try:
-            words = memoryview(mm).cast("I")
-            return [words[off // 4 + i] for i in range(n)]
+            # mm.close() raises BufferError while a view is exported
+            with memoryview(mm) as view, view.cast("I") as words:
+                return [words[off // 4 + i] for i in range(n)]
         finally:
             mm.close()
     finally:
