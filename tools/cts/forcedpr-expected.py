@@ -17,7 +17,7 @@ up from it by a quarter a step, so --layers names any step it may end at.
   forcedpr-expected.py [--layers N]       sha256, histogram, checks
   forcedpr-expected.py --pixel X Y        the covering layers at a pixel
   forcedpr-expected.py --dump FILE        the RGBA bytes (bottom row first)
-  forcedpr-expected.py --arm a|b|c|d|e [--layers N] [--size S] [--dump FILE]
+  forcedpr-expected.py --arm a|b|c|d|e|g [--layers N] [--size S] [--dump FILE]
                                           case 271 (prvariants)'s image of an arm
   forcedpr-expected.py --explain TEXT     TEXT holds 'got 0x%08x want 0x%08x'
                                           and optionally '(x,y)' (the FAIL line)
@@ -37,7 +37,8 @@ b, a = 53k+17, 97k+101, 193k+7, 389k+11 mod 1024, over the clear (0.375, 0.1875,
 0.09375, 0.75). Arm e is RGBA16UI 1024x1024: four 16-bit integers, R G B A from
 the low address, channel c (0 to 3) in [16384 c, 16384 (c + 1)): the offsets
 there are 5003k+1009, 7001k+2003, 9001k+3003, 11003k+4003 mod 16384, over the
-clear (0x0123, 0x4567, 0x89ab, 0xcdef). Arm f (two RGBA8 attachments) has no
+clear (0x0123, 0x4567, 0x89ab, 0xcdef). Arm g (a reused scratch slot) is case
+217's picture. Arm f (two RGBA8 attachments) has no
 entry: attachment 0 is case 217's picture and attachment 1 its complement in R,
 G and B (the clear is the same in both).
 
@@ -172,6 +173,7 @@ ARMS = {
     "c": (1024, 1024, 4, "RGBA8", DEFAULT_LAYERS),
     "d": (1024, 1024, 1, "RGBA8", 3 * DEFAULT_LAYERS),
     "e": (1024, 1024, 1, "RGBA16UI", DEFAULT_LAYERS),
+    "g": (1024, 1024, 1, "RGBA8", DEFAULT_LAYERS),
 }
 
 

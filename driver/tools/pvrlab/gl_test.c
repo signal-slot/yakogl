@@ -570,7 +570,8 @@
  *               line; CONFIG_GL_TEST_PRVARIANTS_ARMS picks the arms. Only when
  *               picked: (e) RGBA16UI 1024x1024, and (f) two RGBA8 attachments,
  *               a frame without partial-render state, which is expected to
- *               stop the driver and runs alone. Needs what
+ *               stop the driver and runs alone, and (g) RGBA8 1024x1024 in a
+ *               scratch slot that other sizes had in between. Needs what
  *               case 217 needs, and CONFIG_YAKOGL_MSAA_FBO for (c). Not in the
  *               set; by number (README.md, "Case 271")
  * 217 forcedpr  a forced partial render read back whole (PowerVR, #3):
@@ -26911,9 +26912,10 @@ static int case_ditrpwide(void)
  *   e  RGBA16UI, 1024x1024, one sample: an integer target of two dwords
  *   f  two RGBA8 attachments, 1024x1024, one sample: a frame the back end
  *      makes no partial-render state for
+ *   g  RGBA8, 1024x1024, one sample, in a scratch slot that was reused
  *
- * Arms e and f are not in the default selection. Their programs are in
- * gl_test_prvariants.inc and need an ES 3.0 library.
+ * Arms e, f and g are not in the default selection. The programs of e and f are
+ * in gl_test_prvariants.inc and need an ES 3.0 library.
  *
  * Layer k is a 512x512 rectangle at x = 173k mod (width - 512), y = 97k mod
  * (height - 512), at case 217's depth rank (at 1024x1024 these are case 217's
@@ -26946,6 +26948,13 @@ static int case_ditrpwide(void)
  * pixels. None of them is a PASS: tools/cts/pr-verdict.py --expect stop judges
  * the log. The stop leaves the driver dead, so "f" is accepted only alone.
  *
+ * Arm g draws case 217's picture after frames of four other sizes have taken all
+ * of the back end's scratch slots, its own included: the state its partial
+ * render uses is written into a slot another size had (prv_reuse_slot in
+ * gl_test_prvariants.inc, with the order and why it evicts). Each of those kicks
+ * must have got a scratch of its size, else the arm is NOT EXERCISED and a line
+ * names the step.
+ *
  * PASS: the picture equal, at least one partial render (arm d: two), no stop,
  * fence timeout, GPU recovery or GL error. A stop, a timeout or a recovery ends
  * the case, which then names the arms it did not run; so does PRV_BUDGET_MS, as
@@ -26961,7 +26970,7 @@ static int case_ditrpwide(void)
 #ifndef CONFIG_GL_TEST_PRVARIANTS_MSAA_SIZE
 #define CONFIG_GL_TEST_PRVARIANTS_MSAA_SIZE 1024
 #endif
-#define PRV_ARMS      6u
+#define PRV_ARMS      7u
 /* No arm starts later than this into the case: with one 20 s fence wait and the
  * sample's 20 s hold after it, the run ends inside the 150 s the AM62P image
  * feeds its watchdog for (CONFIG_YAKOGL_AM62P_WDT_SECONDS). */
@@ -26973,6 +26982,7 @@ enum prv_kind {
 	PRV_RGBA16F,
 	PRV_RGBA16UI,
 	PRV_TWO_RGBA8, /* two attachments: no partial-render state (arm f) */
+	PRV_REUSED_RGBA8, /* PRV_RGBA8 in a reused scratch slot (arm g) */
 };
 
 struct prv_arm {
@@ -27230,7 +27240,7 @@ static const char *prv_two_verdict(bool stopped, bool timed_out, bool hwr, bool 
 static enum prv_result prv_run_arm(const struct prv_arm *a, GLuint prog)
 {
 	static const GLenum both[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
-	const bool two = a->kind == PRV_TWO_RGBA8;
+	const bool two = a->kind == PRV_TWO_RGBA8, reused = a->kind == PRV_REUSED_RGBA8;
 	GLuint tex2 = 0, own = 0;
 	GLuint tex = 0, rb[2] = { 0, 0 }, fbo[2] = { 0, 0 }, vbo = 0;
 	uint32_t c0[9], c[9], cs[9], n = a->start, steps = 0;
@@ -27341,7 +27351,9 @@ static enum prv_result prv_run_arm(const struct prv_arm *a, GLuint prog)
 		glFinish();
 		gl_ok = check_gl_error("prvariants first layer");
 		/* arm f's kick has none by design, and goes on */
-		if (pvr_render_partial_render && !two) {
+		if (reused) {
+			state = prv_reuse_slot(fbo[0], a->w, a->h, tmo0, hwr0, &gl_ok); /* it names the step */
+		} else if (pvr_render_partial_render && !two) {
 			struct pvr_backend_pr_scratch s;
 
 			state = pvr_backend_pr_scratch_peek(0xff000000u, &s) == 0 &&
@@ -27396,7 +27408,7 @@ static enum prv_result prv_run_arm(const struct prv_arm *a, GLuint prog)
 		  c[8] - c0[8] < a->want ? "NOT EXERCISED" : "PASS";
 	if (two)
 		verdict = prv_two_verdict(c[7] != 0, timed_out, hwr != 0, gl_ok, asked, equal);
-	if (!ended && gl_ok && !state)
+	if (!ended && gl_ok && !state && !reused)
 		pr_info("gl_test: prvariants: arm %c: the kick got no partial-render state (no SPM scratch of %u bytes: no room in the render pool?); the sweep was not run\n",
 			a->id, prv_scratch_dwords(a) * 4u);
 	pr_info("gl_test: prvariants: arm %c (%s): %s: %u layers (%u step%s): requests %u (served %u, refused %u), notices %u, stop %u, "
@@ -27433,6 +27445,7 @@ static int case_prvariants(void)
 		  start * 3u > FPR_P ? FPR_P : start * 3u, 2, PRV_RGBA8 },
 		{ 'e', "RGBA16UI 1024x1024 x1", FPR_SIZE, FPR_SIZE, 1, 2, start, 1, PRV_RGBA16UI },
 		{ 'f', "two RGBA8 1024x1024 x1", FPR_SIZE, FPR_SIZE, 1, 2, start, 0, PRV_TWO_RGBA8 },
+		{ 'g', "RGBA8 1024x1024 x1, reused slot", FPR_SIZE, FPR_SIZE, 1, 1, start, 1, PRV_REUSED_RGBA8 },
 	};
 	const char *sel = CONFIG_GL_TEST_PRVARIANTS_ARMS;
 	const uint32_t t0 = now_ms();
@@ -27444,7 +27457,7 @@ static int case_prvariants(void)
 		return -1;
 	for (const char *p = sel; *p; p++)
 		if (*p < 'a' || *p >= 'a' + (char)PRV_ARMS) {
-			pr_err("gl_test: prvariants: CONFIG_GL_TEST_PRVARIANTS_ARMS \"%s\": '%c' is no arm (a to f)\n", sel, *p);
+			pr_err("gl_test: prvariants: CONFIG_GL_TEST_PRVARIANTS_ARMS \"%s\": '%c' is no arm (a to g)\n", sel, *p);
 			return -1;
 		}
 	if (strchr(sel, 'f') && strcmp(sel, "f") != 0) {

@@ -170,6 +170,7 @@ This case (issue #2) draws case 217's layers on those targets. PowerVR only.
 | `d` | RGBA8, 1024x1024, one sample | three times that (at most 4093) | 2 |
 | `e` | RGBA16UI, 1024x1024, one sample; only when selected | `CONFIG_GL_TEST_FORCEDPR_LAYERS` | 1 |
 | `f` | two RGBA8 attachments, 1024x1024, one sample; only when selected, alone | the same | none: a stop is expected |
+| `g` | RGBA8, 1024x1024, one sample, in a reused scratch slot; only when selected | the same | 1 |
 
 Every arm has a depth buffer and depth test LESS. The rectangles are 512x512 at
 whole pixels inside the target (x = 173k mod (width - 512), y = 97k mod
@@ -197,7 +198,7 @@ arm `c`. With `MODS` and the environment of `tools/cts/pr-configs/README.md`,
 
 `CONFIG_GL_TEST_PRVARIANTS_ARMS` (default `"abcd"`) picks the arms:
 `'-DCONFIG_GL_TEST_PRVARIANTS_ARMS="c"'` runs arm `c` alone, in a fresh boot.
-Arms `e` and `f` run only when named there; both need an ES 3.0 library.
+Arms `e`, `f` and `g` run only when named there; `e` and `f` need an ES 3.0 library.
 
 **Arm `e`** checks the partial-render state of an integer target of two dwords.
 Its pixels are four 16-bit integers, each channel in its own quarter of the range
@@ -227,8 +228,24 @@ None of them is a `PASS`, so the case itself reports a failure, and
 driver unusable: `"f"` must be the whole selection (the case refuses it beside
 another letter) and case 271 the image's only case.
 
-`tools/cts/pr-session.sh <name> --leg 270-e-on` and `--leg 270-f-on` build, run and
-judge the two arms, each in a boot of its own.
+**Arm `g`** forces the partial render in a scratch slot that was reused. The back
+end keeps four scratches (`PR_SCRATCH_SLOTS` in `src/pvr/backend.rs`), one for each
+size, sample count and load shader; a fifth combination takes over the least
+recently used one whose kicks have completed. Before its sweep the arm draws one
+layer and a `glFinish` into each of these, all RGBA8 with a 16-bit depth buffer:
+
+1. the 1024x1024 target, which then owns a slot;
+2. 96x80, 128x96, 160x112 and 192x128, which then own all four, the target's included;
+3. the target again, which takes over the slot of 96x80.
+
+After each it asks the back end whether the last filled scratch has that frame's
+size. If not, a line names the step, the sweep is left out and the verdict is
+`NOT EXERCISED`. The order holds whatever the slots had before. The back end does
+not report which slot a kick used: that step 3 reuses one follows from
+`pr_scratch_for`, not from a printed line. The picture is case 217's.
+
+`tools/cts/pr-session.sh <name> --leg 270-e-on`, `--leg 270-f-on` and `--leg 270-g-on`
+build, run and judge the three arms, each in a boot of its own.
 
 **Arm `c` and GPU memory.** At 1024x1024 the arm needs about 57 MiB: 4 for the
 colour, 16 each for the sample store, the depth and the scratch, 4 for the
@@ -247,6 +264,8 @@ verdict line; after the arms, the total:
 
 ```
 gl_test: prvariants: arm A: the kick got no partial-render state (no SPM scratch of B bytes: no room in the render pool?); the sweep was not run
+gl_test: prvariants: arm g: step T (<which>): the WxH kick got no scratch of its size (want B dwords, last filled D, rc E); the sweep was not run
+gl_test: prvariants: arm g: sizes before the sweep: 1024x1024, 96x80, 128x96, 160x112, 192x128, 1024x1024: each kick got a scratch of its size
 gl_test: prvariants: arm A: step S: N layers: <outcome>
 gl_test: prvariants: arm A: D of T pixels differ; first at (x,y) from the bottom left: got 0x........ want 0x........
 gl_test: prvariants: arm b: D of T pixels differ (dword 0, RG: E; dword 1, BA: F); first at (x,y) from the bottom left: got 0x........ 0x........ want 0x........ 0x........
@@ -259,7 +278,7 @@ gl_test: prvariants: P of S selected arms passed (arms "abcd")
 ```
 
 The numbers mean what they mean in case 217's line, counted for this arm alone
-(from after its first one-layer kick); `partial renders` is taken before the
+(from after its one-layer kicks); `partial renders` is taken before the
 read-back. Arm `b`'s words are the pixel's two dwords, a half in each 16 bits, R
 and B in the low ones; arm `e`'s are the same with a 16-bit integer in each half.
 `<verdict>` is the first that applies (arm `f`: the table above):
@@ -268,7 +287,7 @@ and B in the low ones; arm `e`'s are the same with a 16-bit integer in each half
 |---|---|
 | `FAIL stopped`, `FAIL fence timeout`, `FAIL GPU recovery` | as in case 217; the case ends here |
 | `FAIL GL error` | setup, a draw or the read-back failed (the error is on its own line) |
-| `NOT EXERCISED`, 0 steps | the kick got no partial-render state |
+| `NOT EXERCISED`, 0 steps | the kick got no partial-render state (arm `g`: one of the kicks before the sweep) |
 | `FAIL pixels` | the picture differs |
 | `NOT EXERCISED` | fewer partial renders than the arm wants |
 | `PASS` | none of the above |
