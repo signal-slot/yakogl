@@ -103,24 +103,43 @@ armadillo_x2/Kconfig.defconfig:19`; `deqp_snvs.c:14-22`; README `:356-383`;
 `tools/board.sh:1427`, "the X2 stores three words"). What is lost: the tally's
 cases begun and the first failing name check (`deqp_snvs.c:255-259`), the
 DEQP_CASES GPU reset and timeout counters and the first failure, and the
-DEQP_FAILS pages hold four names, not six (`deqp_snvs.c:95-98,207-222`). So a
-row's record cannot say that a case began and never ended, and "no resets"
-is not stated.
-*Effect:* a hang, a crash or a reset is invisible in the counts.
-*Tally:* two checks stand in for the missing word (derived from the code, not
-run):
-1. *Sequence byte.* Past 32 cases the tally record is rewritten at every case
-   begin and every case end, each with `++s_seq` in w0 (`deqp_snvs.c:226-227,
-   238-259`): so `seq = begun + ended`, `ended = pass + fail + nsup + other`
-   from w1/w2, and `seq - 2*ended` is 0 on a clean end and 1 when a case began
-   without an end (compare modulo 256; parity survives the wrap). Up to 32
-   cases the tag byte of DEQP_CASES is `s_begun` itself (`:251`).
-2. *Expected begun.* The per-entry count of cases of the entry comes from the
-   mustpass list (`tools/cts/gles3-mustpass.txt`), so `begun` short of that
-   count marks an early end.
-Neither exists in a tool yet. Until one does, do them by hand, and treat a
-"none = 0" (no resets, no timeouts) on an X2 row with extras as unproven, not
-as zero. A row read without them is classed "X2 record, begun unknown".
+DEQP_FAILS pages hold four names, not six (`deqp_snvs.c:95-98,207-222`). So
+past 32 cases no field of a row's record counts the cases that began, and no
+tally record of any size counts resets.
+*Effect:* a hang, a crash or a reset can be invisible in the counts.
+*Tally:* what stands in for the missing word (derived from the code, not run;
+the tools are described as at origin/main, not as at `c29a5ffe`):
+1. *Cases short of the mustpass.* `tools/cts/imx8mp-gles3-merge.py` does this.
+   It takes each entry's cases from `tools/cts/imx8mp-gles3-tree.txt` and
+   `tools/cts/gles3-mustpass.txt` and warns, in every mode, when fewer of them
+   ran; `--check` fails a shortfall that no `accepted-shortfall` row of
+   `tools/cts/imx8mp-gles3-causes.tsv` declares. Where the slice's `cases.tsv`
+   lists every case (`listed=all`), only mustpass cases with a result count.
+   `tools/cts/imx8mp-gles3-slice.py --campaign` writes such a file from the
+   consoles, with `NoResult` for a mustpass case that has no result line.
+   Without one the merge has the tally's count, which on a record of more than
+   32 cases is the number of results and includes cases outside the mustpass:
+   those can hide a shortfall. Neither count tells a case that began and never
+   ended from one that never began.
+2. *Up to 32 cases.* The tag byte of DEQP_CASES is `s_begun` itself
+   (`deqp_snvs.c:251`), and `tools/board.sh`'s tree tally
+   (`tools/board/lib/tree.sh`) writes it less the results as `noresult` in
+   `results.tsv`.
+3. *Sequence byte, past 32 cases: by hand, no tool checks it.* The tally record
+   is rewritten at every case begin and every case end from the 33rd case on,
+   each with `++s_seq` in the low byte of w0 (`deqp_snvs.c:226-227,238-259`;
+   the DEQP_CASES writes before that do not count). So an odd byte says a case
+   began and its end was not written, and an even one says none was open; the
+   wrap at 256 keeps the parity. `yakogl-tools record --words 3 w0 w1 w2`
+   prints the byte as `seq`.
+4. *Resets, from the console.* `tools/board.sh x2` counts the console's
+   GC7000UL recoveries into the verdict line's `resets=` (`x2_resets`,
+   `tools/board/x2.sh`), and says `resets=unread`, not 0, without a console
+   that shows the GPU's bring-up; `imx8mp-gles3-merge.py --check` fails such an
+   entry, and `imx8mp-gles3-slice.py` writes the counts into the slice's
+   README. No tool counts fence timeouts apart from the recoveries.
+A row that none of checks 1 to 3 covers is classed "X2 record, begun
+unknown".
 
 **D7. The console.** The X2 dEQP image has its console on, UART2 on the
 board's USB adapter (`...a53.conf:9-11,34`), and `tools/cts/deqp-uart-tally.py`
@@ -139,9 +158,9 @@ For each case or end in an X2 row:
    it is *host-predicted*; its cause is the cause-table row, and no X2
    difference is claimed.
 2. Else, if the end is a no-return, a watchdog end, an out-of-memory text, a
-   begun-without-result by the sequence check (D6) or a first-case-only
-   failure that a second jump does not repeat, it is an *X2 difference*, named
-   with its D number (D5, D3, D6, D1). It is never entered in the GPU-driver
+   case begun without a result (D6: an odd sequence byte, or `noresult` up to
+   32 cases) or a first-case-only failure that a second jump does not repeat,
+   it is an *X2 difference*, named with its D number (D5, D3, D6, D1). It is never entered in the GPU-driver
    cause table, and an out-of-memory difference is a board difference, not a
    fix (D3).
 3. Else it is *X2-board-only*: a candidate GPU-driver cause. It becomes
@@ -151,8 +170,9 @@ For each case or end in an X2 row:
    is away, and the code moved). A failure that the control also shows is
    not new at `c29a5ffe`; one that only the new commit shows is a code
    change, not the board.
-4. A row with "none = 0" extras on a three-word record is unproven (D6), and
-   no cause is drawn from the absence of a reset.
+4. A three-word tally record says nothing about resets (D6). A row whose verdict
+   line says `resets=unread` is unproven, and no cause is drawn from the
+   absence of a reset in it; only a count read from the console states one.
 
 ## Candidate work, not done here
 
