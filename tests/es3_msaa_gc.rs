@@ -1186,24 +1186,22 @@ fn slots_follow_the_attachment_identity() {
 /// sRGB: the RS averages the encoded bytes as A8R8G8B8 (note (f3), (f5):
 /// pinned here; whether that is inside dEQP's tolerance is a board fact),
 /// so an SRGB8_ALPHA8 4x FBO resolves through the same words as RGBA8.
-/// RGB10_A2 is its own 10/10/10/2 surface on the GC7000UL
-/// (gl/framebuffer.rs `rgb10a2_surface`, gc-rgb10a2-held-rgba8), which has no
-/// RS resolve row (`msaa_hw::gc::rs_resolve_format_of_surface`): averaging
-/// its packed word as 8-bit channels is what (f3) warns of. So a 4x RGB10_A2
-/// FBO, like a 4x float one (RGBA16F), draws single-sampled: no downsample
-/// in its kick and no slot.
+/// A 4x RGB10_A2 renderbuffer is stored as RGBA8888 (gl/framebuffer.rs
+/// `rgb10a2_renderbuffer_surface`), since the RS has no row for the packed
+/// 10/10/10/2 word, and resolves through those words too. A 4x float FBO
+/// (RGBA16F) draws single-sampled: no downsample in its kick and no slot.
 #[cfg(feature = "msaa-fbo")]
 #[test]
-fn srgb_resolves_as_a8r8g8b8_and_rgb10_a2_and_float_draw_single_sampled() {
+fn srgb_and_rgb10_a2_resolve_as_a8r8g8b8_and_float_draws_single_sampled() {
     on_gc7000(|| {
         let a8r8g8b8 = yakogl::msaa_hw::gc::rs_config_resolve(yakogl::msaa_hw::gc::RS_FORMAT_A8R8G8B8);
-        {
-            let _fbo = framebuffer_of(4, GL_SRGB8_ALPHA8, None).expect("4x storage");
+        for (f, surf) in [(GL_SRGB8_ALPHA8, GLES_SURF_SRGB8_A8), (GL_RGB10_A2, GLES_SURF_RGBA8888)] {
+            let _fbo = framebuffer_of(4, f, None).expect("4x storage");
             let m = kicked();
             expect_layers([all(BLACK8), all(RED8)]);
             clear(BLACK);
             let s = draw(RED);
-            assert_eq!((s.samples, s.targets[0].1), (4, GLES_SURF_SRGB8_A8));
+            assert_eq!((s.samples, s.targets[0].1), (4, surf), "{f:#x}");
             let w = kicks_since(m);
             let cfg = w.iter().rev().find(|(r, _)| *r == GC_RS_CONFIG).map(|w| w.1);
             assert_eq!(cfg, Some(a8r8g8b8));
@@ -1211,7 +1209,8 @@ fn srgb_resolves_as_a8r8g8b8_and_rgb10_a2_and_float_draw_single_sampled() {
             assert_eq!(ms_draws_since(0).len() % 2, 0);
         }
 
-        for (f, surf) in [(GL_RGB10_A2, GLES_SURF_RGB10_A2), (GL_RGBA16F, GLES_SURF_RGBA16F)] {
+        {
+            let (f, surf) = (GL_RGBA16F, GLES_SURF_RGBA16F);
             let _fbo = framebuffer_of(4, f, None).expect("4x storage");
             let m = kicked();
             let s = draw(BLUE);

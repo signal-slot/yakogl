@@ -488,7 +488,7 @@ fn rgb10a2_renderbuffer_is_the_ten_bit_surface_where_the_class_is_sampled() {
     {
         let _s = Sampled::also(RGB10A2);
         assert!(rt_format_drawable(GLES_SURF_RGB10_A2), "the class's bit makes the surface drawable");
-        assert_eq!(renderbuffer_surf_format(GL_RGB10_A2), GLES_SURF_RGB10_A2);
+        assert_eq!(renderbuffer_surf_format(GL_RGB10_A2, 0), GLES_SURF_RGB10_A2);
         // SAFETY: plain GL call.
         unsafe { glRenderbufferStorage(GL_RENDERBUFFER, GL_RGB10_A2, 4, 4) };
         assert_eq!(gl.error(), GL_NO_ERROR);
@@ -508,7 +508,7 @@ fn rgb10a2_renderbuffer_is_the_ten_bit_surface_where_the_class_is_sampled() {
     {
         let _s = Sampled::none_new();
         assert!(!rt_format_drawable(GLES_SURF_RGB10_A2), "no bit, no surface");
-        assert_eq!(renderbuffer_surf_format(GL_RGB10_A2), GLES_SURF_RGBA8888);
+        assert_eq!(renderbuffer_surf_format(GL_RGB10_A2, 0), GLES_SURF_RGBA8888);
         // SAFETY: plain GL call.
         unsafe { glRenderbufferStorage(GL_RENDERBUFFER, GL_RGB10_A2, 4, 4) };
         assert_eq!(gl.error(), GL_NO_ERROR);

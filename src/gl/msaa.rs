@@ -135,7 +135,7 @@ pub(crate) fn multisample_renderable(internalformat: GLenum) -> bool {
         | GL_DEPTH32F_STENCIL8
         | GL_STENCIL_INDEX8 => true,
         GL_RGBA16F | GL_RGB16F | GL_RG16F | GL_R16F => {
-            backend::rt_format_drawable(renderbuffer_surf_format(internalformat))
+            backend::rt_format_drawable(renderbuffer_surf_format(internalformat, 0))
         }
         _ => false,
     }
