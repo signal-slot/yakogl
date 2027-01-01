@@ -1,0 +1,8 @@
+rc 1
+-- stdout
+-- stderr
+FAIL: scene listed twice: [terrain] <default>
+FAIL: scene listed twice: [shadow] <default>
+FAIL: scene listed twice: [refract] <default>
+FAIL: summary says 6 scenes ran, 3 result lines read
+FAIL: no ms a frame for shadow: GPU hang in 1 of 2 passes: pass 2 (entry 4): fence 100 did not complete in 2000 ms (completed 99); recover: GPU reset and re-initialised (reset 1); yakogl: GPU work lost: backend wait_kick returned -140
