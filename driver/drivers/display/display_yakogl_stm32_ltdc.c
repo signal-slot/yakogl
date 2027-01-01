@@ -121,6 +121,11 @@ __weak int stm32_ltdc_board_fb_check(uint64_t phys, uint64_t size)
 	return 0;
 }
 
+__weak int stm32_ltdc_board_fb_check_quiet(uint64_t phys, uint64_t size)
+{
+	return stm32_ltdc_board_fb_check(phys, size);
+}
+
 __weak int stm32_ltdc_board_pixel_clock(uint32_t hz, uint32_t *actual_hz)
 {
 	*actual_hz = hz;

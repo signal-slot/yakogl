@@ -166,6 +166,11 @@ int stm32_ltdc_board_ready(void);
  * negative errno. Default: 0. */
 int stm32_ltdc_board_fb_check(uint64_t phys, uint64_t size);
 
+/* stm32_ltdc_board_fb_check() for a check made while a show waits: a range
+ * that passes prints nothing; a refused one still prints why. Default:
+ * stm32_ltdc_board_fb_check(). */
+int stm32_ltdc_board_fb_check_quiet(uint64_t phys, uint64_t size);
+
 /* Run the LTDC kernel clock at hz before the LTDC is configured; *actual_hz
  * is the rate read back. 0: it already ran at hz, nothing was reset. 1: the
  * path was powered again for the new rate, which pulsed the resets of the

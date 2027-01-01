@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: 2026 Signal Slot, Inc. */
 /*
- * The few Zephyr names board_stm32mp2.c uses, so that the show model
- * (../show_model.c) compiles the board file unchanged. The devices, the
+ * The few Zephyr names board_stm32mp2.c and display_power_mp2.c use, so that
+ * the show model (../show_model.c) compiles both unchanged. The devices, the
  * display call, the cycle counter and printk are the model's.
  */
 #ifndef MP2_SHOW_MODEL_ZEPHYR_KERNEL_H
@@ -19,6 +19,8 @@
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
 #define ROUND_UP(x, align) ((((x) + ((align) - 1)) / (align)) * (align))
 #define MAX(a, b) (((a) > (b)) ? (a) : (b))
+#define MIN(a, b) (((a) < (b)) ? (a) : (b))
+#define __aligned(n) __attribute__((aligned(n)))
 #define BUILD_ASSERT(cond, msg) _Static_assert(cond, msg)
 /* IS_ENABLED as Zephyr spells it: 1 for a macro defined as 1, else 0 */
 #define Z_IS_ENABLED_1(x) Z_IS_ENABLED_2(_XXXX##x)
@@ -46,5 +48,20 @@ uint32_t sys_clock_hw_cycles_per_sec(void);
 
 /* zephyr/drivers/display.h */
 int display_blanking_off(const struct device *dev);
+
+/* zephyr/sys/device_mmio.h, zephyr/kernel/internal/mm.h,
+ * zephyr/kernel.h: display_power_mp2.c's mappings, which the model's fake
+ * crate never reads, and its delay */
+typedef uintptr_t mm_reg_t;
+#define K_MEM_CACHE_NONE 2
+#define device_map(virt, phys, size, flags) (*(virt) = (mm_reg_t)(phys))
+#define k_mem_phys_addr(virt) ((uintptr_t)(virt))
+static inline void k_busy_wait(uint32_t us)
+{
+	(void)us;
+}
+
+/* zephyr/init.h: the model calls the init function itself, at its "boot" */
+#define SYS_INIT(fn, level, prio) int (*const model_display_power_init_fn)(void) = fn
 
 #endif

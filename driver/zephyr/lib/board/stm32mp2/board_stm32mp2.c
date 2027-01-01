@@ -170,7 +170,8 @@ static const char *scan_refusal(uint64_t phys, size_t bytes)
 	}
 	s_checked[s_n_checked].phys = phys;
 	s_checked[s_n_checked].bytes = bytes;
-	s_checked[s_n_checked].ok = stm32_ltdc_board_fb_check(phys, bytes) == 0;
+	/* inside a show: a check that passes must print nothing */
+	s_checked[s_n_checked].ok = stm32_ltdc_board_fb_check_quiet(phys, bytes) == 0;
 	return s_checked[s_n_checked++].ok ? NULL : refused;
 }
 
