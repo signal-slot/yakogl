@@ -793,10 +793,7 @@ The pattern, the same for the four:
   `vivante-st` test row and the bare-metal lint name the package),
   `tools/gate/rows/vivante-knob-tests.sh` (`-p yakogl-vivante -p
   yakogl-gl`), `tools/check.sh` (the tier loop, the compiler-less lint),
-  `tools/check_tree_key_scan.py`. `tools/vivante/resolve-asm-check.sh`
-  builds the package (`cargo rustc -p yakogl-vivante`, without
-  `osal-zephyr`, which the back end's crate does not have) and reads its
-  `.s` file: `ds_cache::resolve_row` is compiled there.
+  `tools/check_tree_key_scan.py`.
 
 7c, the V3D (`yakogl-v3d`):
 

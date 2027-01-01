@@ -1004,27 +1004,6 @@ the shim re-resolves two dozen libc symbols with `dlsym(RTLD_NEXT, ...)` on
 EGL/gallium stack the symbol tables are large enough that it never finishes.
 Resolving them once fixes it.
 
-## resolve-asm-check.sh
-
-`resolve-asm-check.sh [TARGET_DIR]` guards `ds_cache::resolve_row`, the CPU
-depth resolve behind shadow's and refract's cost
-(`docs/notes/gc-slow-shadow-refract.md`, cause 1): the surface is in the
-uncached carve-out, so a per-byte `ldrb` loop is one bus read a byte. It
-builds the back end's aarch64 code as an image takes it (`cargo rustc -p
-yakogl-vivante --release --lib --no-default-features --features
-gpu-vivante,shaderc-online,no-shader-table --target aarch64-unknown-none
--- --emit=asm`; the OSAL feature is `yakogl-core`'s and the back end's
-crate does not have it; into `TARGET_DIR` or a directory under
-`$TMPDIR`, never `/tmp`; the target needs `rustup target add
-aarch64-unknown-none`), cuts `resolve_row`'s body out of the `.s` file and
-fails if its aligned path has an `ldrb` or the function has no `ldp`/`ldr`
-wide load. The byte-wise fallback for an unaligned row keeps its `ldrb`. One
-verdict line: `resolve-asm-check: ok|FAIL|not done: ...` (exit 0, 1, 2; a
-build that cannot run, or a `resolve_row` inlined away, is "not done", not a
-pass). `resolve-asm-check-selftest.sh` feeds the extractor canned `.s`
-snippets (pass, fail, not done) and needs no build. Not a `tools/check.sh`
-row yet.
-
 ## linux_vsfscost.c: case 262 under another GL driver
 
 `linux_vsfscost.c` is gl_test case 262 `vsfscost`
