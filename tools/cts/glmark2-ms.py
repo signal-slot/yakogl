@@ -18,15 +18,18 @@ FrameTime ms, FPS) and the final score. `--cells` prints
 `terrain 178.86 ms (6 FPS), shadow ..., refract ...`: figures in ms a frame,
 never fps alone.
 
-Exit 0: parsed. 1: a scene line damaged (cut off, FPS without FrameTime, a
-scene listed twice), a GPU hang no scene's result covers, a scene that started (`glmark2-mem: entry N [scene]`) and
-printed no result, the ran count of the summary line disagreeing with the
-lines, no score, or (with --cells) a requested scene without a time. 2: no
-glmark2 output in the log. Stdlib only.
+Exit 0: parsed. 1: a scene line damaged (cut off, FPS without FrameTime), a
+later pass of a scene that ran where the first did not (or the reverse), a GPU
+hang no scene's result covers, a list entry that started (`glmark2-mem: entry
+N before setup`, `entry N arm=off before setup`) and printed no result, the
+ran count of a summary line (of an A/B image, of each arm's line) disagreeing
+with the passes read, no score, or (with --cells) a requested scene without a
+time. 2: no glmark2 output in the log. Stdlib only.
 
 The FPS line of a pass whose GPU work was reset or lost says nothing about
 it: its time holds the wait for the hung job. A list may name a scene more
-than once (each such line is a pass; the scene's row is the first). When any
+than once (each such line is a pass; the scene's row is the first, and the
+summary line's ran count is compared with the passes that have a time). When any
 pass of a scene hung, the table prints the hang (the pass, the fence) in the
 place of its time and --cells gives no cells if it is one of the three. A
 caller can ask parse() for the hangs of each scene (slices.py cases does).
@@ -38,7 +41,12 @@ CELL_SCENES = ("terrain", "shadow", "refract")
 
 RESULT_RE = re.compile(r"(?:^|\s)(\[[\w-]+\] .*?): (FPS: .*|Set up failed.*|Unsupported.*)$")
 GOOD_RE = re.compile(r"FPS: (\d+) FrameTime: (\d+(?:\.\d+)?) ms\s*$")
-START_RE = re.compile(r"glmark2-mem: entry \d+ (\[[\w-]+\] .*?): before setup")
+# The sample's line at the start of a list entry names no scene: "entry N
+# before setup", or "entry N arm=off before setup" in an A/B image
+# (driver/samples/zephyr/glmark2/src/main.cpp, print_mem). A scene between the
+# number and the words is read too.
+START_RE = re.compile(r"glmark2-mem: entry (\d+) (?:(\[[\w-]+\] .*?): )?(?:arm=\w+ )?before setup")
+ARM_RE = re.compile(r"glmark2: (arm=\w+): score \d+, ran (\d+), failed \d+, unsupported \d+")
 SCORE_RE = re.compile(r"glmark2 Score: (\d+)")
 SUMMARY_RE = re.compile(r"glmark2: score (\d+): (\d+) scenes ran, (\d+) failed, (\d+) unsupported")
 # A scene's line cut in two by a library log line printed between glmark2's
@@ -61,7 +69,6 @@ PREFIX_RE = re.compile(r"(?:^|\s)(%s):(?![\w-]+=)" % SCENE)
 # the line (behind a console timestamp at most, "12:00:01" or ISO 8601 as
 # "2026-12-06T22:04:41.697+09:00") opens a further pass.
 PASS_PREFIX_RE = re.compile(r"^(?:\d[\d:.TZ+-]*)?\s*(%s):(?![\w-]+=)" % SCENE)
-ENTRY_RE = re.compile(r"glmark2-mem: entry (\d+) .*before setup")
 BARE_RE = re.compile(r"^(?:\S+ )?\s*(FPS: .*|Set up failed.*|Unsupported.*)$")
 # The lines of a hung, reset or lost GPU job, as the back ends print them in
 # the consoles under tools/cts/log/: (is a GPU reset, the words a detail
@@ -104,48 +111,88 @@ def scene_hang_detail(hung, passes):
 def parse(text, hangs=None):
     """-> (rows [(scene, ms, fps, note)], started scenes, score, summary, problems)
 
+    started has the scenes a "before setup" line names; the sample's names none.
+
     With a dict as hangs, it gets {scene: detail} for every scene during a pass
     of which the GPU hung: the lines after the previous result up to that
-    pass's own. A hang no scene's result covers, and a run that counts more
-    GPU resets than the scenes show, are added to the problems."""
+    pass's own, or for a pass with no result line up to the next entry (when
+    its scene's prefix was printed). A hang no scene's result covers, and a run
+    that counts more GPU resets than the scenes show, are added to the
+    problems."""
     rows, started, problems = [], [], []
     held = []  # hang lines since the last result line: (kind, is a reset, words)
     resets_shown = resets_counted = 0
     score = summary = None
+    timed = 0  # passes with a time since the last summary or arm line
+    arm_ran = None  # the ran count of the last arm's line
     seen = set()
+    first = {}  # scene: did its first pass run
     passes, hung = {}, {}  # scene: how many passes, [(pass, entry, hang lines)]
-    entry = opened = last = None  # list entry, scene without its result yet, last result
+    entry = last = None  # list entry, last result
+    opened = None  # (list entry, scene or None) of an entry without its result yet
     pending = None  # a started scene whose prefix was seen, its result not yet
+
+    def no_result():
+        """the open entry is over and printed no result: a hang since the
+        last result was its, not the next scene's"""
+        nonlocal opened, pending, held, resets_shown
+        if opened is None:
+            return
+        number, scene = opened
+        scene = scene or pending
+        where = "%s (entry %s)" % (scene, number) if scene else "entry %s" % number
+        if held:
+            problems.append("GPU hang: %s in %s, which printed no result" % (hang_words(held), where))
+            if scene:
+                passes[scene] = passes.get(scene, 0) + 1
+                hung.setdefault(scene, []).append((passes[scene], number, held))
+                resets_shown += sum(reset for _kind, reset, _words in held)
+            held = []
+        else:
+            problems.append("pass without a result line: %s" % where)
+        opened = pending = None
+
     for line in text.splitlines():
+        m = START_RE.search(line)
+        if m:
+            no_result()
+            entry, pending = m.group(1), None
+            opened = (entry, m.group(2))
+            if m.group(2):
+                started.append(m.group(2))
+            continue
         if hangs is not None:
             for kind, (reset, rx) in enumerate(HANG_RES):
                 m = rx.search(line)
                 if m:
                     held.append((kind, reset, m.group(0).strip()))
                     break
-            m = ENTRY_RE.search(line)
-            if m:
-                entry = m.group(1)
             m = RESETS_RE.search(line)
             if m:
                 resets_counted = max(resets_counted, int(m.group(1)))
-        m = START_RE.search(line)
+        m = ARM_RE.search(line)
         if m:
-            # the scene started before this one never printed its result: the
-            # hang was its, not this scene's
-            if held and opened is not None:
-                problems.append("GPU hang: %s in %s, which printed no result" % (hang_words(held), opened))
-                held = []
-            opened = m.group(1)
-            started.append(opened)
+            no_result()
+            arm_ran = int(m.group(2))
+            if arm_ran != timed:
+                problems.append("%s says %d scenes ran, %d result lines read" % (m.group(1), arm_ran, timed))
+            timed = 0
             continue
         m = SCORE_RE.search(line)
         if m:
+            no_result()
             score = int(m.group(1))
             continue
         m = SUMMARY_RE.search(line)
         if m:
-            summary = tuple(int(g) for g in m.groups())
+            no_result()
+            found = tuple(int(g) for g in m.groups())
+            # an A/B image's summary is its last arm's; the sample prints a
+            # run's line once more in its closing block (no pass in between)
+            read = timed if arm_ran is None else arm_ran
+            if found[1] != read and not (found == summary and timed == 0 and arm_ran is None):
+                problems.append("summary says %d scenes ran, %d result lines read" % (found[1], read))
+            summary, timed, arm_ran = found, 0, None
             if score is None:
                 score = summary[0]
             continue
@@ -163,30 +210,36 @@ def parse(text, hangs=None):
             if p:
                 pending = p.group(1)
             continue
-        if scene == opened:
-            opened = None
-        # a knob A/B image prints upstream's line once more: not another pass
-        if "glmark2-result: " in line and last == (scene, rest):
+        # a knob A/B image prints upstream's line once more (its time rounded
+        # from the same stats, so not always to the same digits): not another pass
+        if "glmark2-result: " in line and last == scene and opened is None:
             continue
-        last = (scene, rest)
+        opened, last = None, scene
         passes[scene] = passes.get(scene, 0) + 1
         if held:
             hung.setdefault(scene, []).append((passes[scene], entry, held))
             resets_shown += sum(reset for _kind, reset, _words in held)
             held = []
+        ran = rest.startswith("FPS:")
+        g = GOOD_RE.match(rest) if ran else None
+        if g:
+            timed += 1
+        elif ran:
+            problems.append("damaged scene line: %s" % line.strip())
         if scene in seen:
-            problems.append("scene listed twice: %s" % scene)
+            if ran != first[scene]:
+                problems.append("pass %d of %s %s, its first pass did %s"
+                                % (passes[scene], scene, "ran" if ran else "did not run", "not" if ran else "run"))
             continue
         seen.add(scene)
-        if rest.startswith("FPS:"):
-            g = GOOD_RE.match(rest)
-            if g:
-                rows.append((scene, float(g.group(2)), int(g.group(1)), None))
-            else:
-                problems.append("damaged scene line: %s" % line.strip())
-                rows.append((scene, None, None, "damaged"))
+        first[scene] = ran
+        if g:
+            rows.append((scene, float(g.group(2)), int(g.group(1)), None))
+        elif ran:
+            rows.append((scene, None, None, "damaged"))
         else:
             rows.append((scene, None, None, rest.split(":")[0].strip().lower()))
+    no_result()
     for scene, of_scene in hung.items():
         hangs[scene] = scene_hang_detail(of_scene, passes[scene])
     if held:
@@ -213,9 +266,6 @@ def main(argv):
     for s in started:
         if s not in have:
             problems.append("scene started, no result line: %s" % s)
-    ran = sum(1 for r in rows if r[1] is not None)
-    if summary and summary[1] != ran:
-        problems.append("summary says %d scenes ran, %d result lines read" % (summary[1], ran))
     if score is None:
         problems.append("no glmark2 score line")
 

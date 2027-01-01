@@ -9,7 +9,8 @@
 # rows, testdata/slices-notpass-overlay, and against its own count table) and families (first rule wins, the
 # message regex, unclassified, --mustpass) and the Armadillo-X2 record shapes
 # (uboot-mmc: count table, stamped gl_test and glmark2 consoles, a gc_tiled_rt
-# A/B gl_test console with per-arm CASE lines). Host only, a second or two.
+# A/B gl_test console with per-arm CASE lines) and glmark2 consoles (hangs,
+# several boots, repeated lists). Host only, a second or two.
 # gate-row: row: tools   tools/cts/slices.py (check, cases, state, families)
 # gate-row: run: tools/cts/slices-selftest.sh
 set -u
@@ -476,6 +477,80 @@ got=$(python3 -I "$tool" cases "$iso" --stdout 2>/dev/null)
 if [ "$(printf '%s\n' "$got" | grep -F 'glmark2 [loop]')" = "$want" ]; then
   ok "glmark2: a cut line of a later pass is read behind an ISO timestamp"
 else bad "glmark2 repeated scene, ISO timestamps: $got"; fi
+
+# A slice of several boots: console.txt gives the frame times and the score,
+# every console is read for hangs (console-2.txt sorts before console.txt, and
+# is not the one read for the values). The entry lines name no scene, as the
+# sample prints them.
+boot() {  # boot <ms of build> <score> <entry of loop to hang, or -> : one boot of build, loop, build, loop
+  local e hung=0
+  for e in 0 1 2 3; do
+    printf 'glmark2-mem: entry %s before setup: osal(gc) mem: pool live 1\n' "$e"
+    case $e in
+      0|2) printf '[build] use-vbo=false: FPS: 220 FrameTime: %s ms\n' "$1" ;;
+      *) printf '%s:' "$loop"
+         if [ "$e" = "$3" ]; then hung=1; printf '\n'; hung_lines 400 1; fi
+         printf '%s\n' ' FPS: 143 FrameTime: 6.995 ms' ;;
+    esac
+    printf 'glmark2-mem: entry %s end: osal(gc) mem: pool live 1\n' "$e"
+  done
+  printf '  glmark2 Score: %s\nglmark2: score %s: 4 scenes ran, 0 failed, 0 unsupported (4 list entries)\n' "$2" "$2"
+  printf 'glmark2: 800x600, shown yes, GPU resets %s, GL errors recorded 0\n' "$hung"
+}
+two="$t/cases/two-boots"; mkdir -p "$two"
+boot 4.545 138 - > "$two/console.txt"
+boot 9.999 99 3 > "$two/console-2.txt"
+out=$(python3 -I "$tool" cases "$two" --stdout 2>"$t/two.err"); rc=$?
+if [ "$rc" = 0 ] && [ ! -s "$t/two.err" ] &&
+   [ "$(printf '%s\n' "$out" | grep -F 'glmark2 [loop]')" = "$(printf 'glmark2 %s\tFail\t-\tconsole-2.txt: GPU hang in 1 of 2 passes: pass 2 (entry 3): %s' "$loop" "$(hung 400 1 | sed 's/^GPU hang: //')")" ] &&
+   [ "$(printf '%s\n' "$out" | grep -F 'glmark2 [build]')" = "$(printf 'glmark2 [build] use-vbo=false\tPass\t4.545\t')" ] &&
+   [ "$(printf '%s\n' "$out" | grep -F 'glmark2 score')" = "$(printf 'glmark2 score\tPass\t138\tglmark2 Score')" ]; then
+  ok "glmark2: a hang in a second boot is the scene's Fail, naming the console; values are console.txt's"
+else bad "glmark2 hang in a second boot (rc=$rc): $out $(cat "$t/two.err")"; fi
+case "$(printf '%s\n' "$out" | sed -n 3p)" in *"from console.txt (frame times and score; GPU hangs from all 2 glmark2 consoles)"*)
+  ok "glmark2: the title names the console of the values";; *) bad "glmark2 two boots title: $out";; esac
+
+# A complete repeated list reads cleanly; a pass missing from it is reported.
+full="$t/cases/repeat-full"; mkdir -p "$full"
+boot 4.545 138 - > "$full/console.txt"
+boot 4.545 138 - | grep '^glmark2: score' >> "$full/console.txt"  # the closing block prints it again
+if out=$(python3 -I "$tool" cases "$full" --stdout 2>&1) && [ "$(printf '%s\n' "$out" | grep -c 'Pass')" = 3 ] &&
+   python3 -I "$here/glmark2-ms.py" "$full/console.txt" >/dev/null 2>&1; then
+  ok "glmark2: a complete repeated list reads cleanly"; else bad "glmark2 complete repeated list: $out"; fi
+miss="$t/cases/repeat-miss"; mkdir -p "$miss"
+boot 4.545 138 - | awk '/^\[build\]/ && ++n == 2 { next } { print }' > "$miss/console.txt"
+out=$(python3 -I "$tool" cases "$miss" --stdout 2>&1 >/dev/null) && out="exit 0: $out"
+case "$out" in "exit 0:"*) bad "glmark2 missing pass: $out";;
+  *"pass without a result line: entry 2"*"summary says 4 scenes ran, 3 result lines read"*) ok "glmark2: a missing pass of a repeated list is reported";;
+  *) bad "glmark2 missing pass: $out";; esac
+
+# A pass that hung and printed no result line: the hang is its scene's, not the
+# next entry's.
+none="$t/cases/no-result"; mkdir -p "$none"
+{ printf 'glmark2-mem: entry 0 before setup: osal(gc) mem\n[build] use-vbo=false: FPS: 220 FrameTime: 4.545 ms\n'
+  printf 'glmark2-mem: entry 1 before setup: osal(gc) mem\n%s:\n' "$loop"; hung_lines 500 1
+  printf 'glmark2-mem: entry 2 before setup: osal(gc) mem\n[pulsar] <default>: FPS: 173 FrameTime: 5.780 ms\n'
+  printf '  glmark2 Score: 138\nglmark2: 800x600, shown yes, GPU resets 1, GL errors recorded 0\n'
+} > "$none/console.txt"
+out=$(python3 -I "$tool" cases "$none" --stdout 2>"$t/none.err"); rc=$?
+if [ "$rc" = 1 ] && grep -qF "in $loop (entry 1), which printed no result" "$t/none.err" &&
+   [ "$(printf '%s\n' "$out" | grep -F 'glmark2 [loop]')" = "$(printf 'glmark2 %s\tFail\t-\t%s' "$loop" "$(hung 500 1)")" ] &&
+   [ "$(printf '%s\n' "$out" | grep -F 'glmark2 [pulsar]')" = "$(printf 'glmark2 [pulsar] <default>\tPass\t5.78\t')" ]; then
+  ok "glmark2: a hung pass without a result line is its scene's Fail and a problem"
+else bad "glmark2 pass without a result line (rc=$rc): $out $(cat "$t/none.err")"; fi
+
+# An A/B image: each arm's count is its own, the summary is the last arm's, and
+# glmark2-result: repeats upstream's line with its own rounding.
+ab="$t/cases/arms"; mkdir -p "$ab"
+{ for arm in off on; do
+    printf 'glmark2-mem: entry 0 arm=%s before setup: osal(gc) mem\n[build] use-vbo=false: FPS: 220 FrameTime: 4.545 ms\n' "$arm"
+    printf 'glmark2-result: arm=%s [build] use-vbo=false: FPS: 220 FrameTime: 4.546 ms\n' "$arm"
+    printf 'glmark2: arm=%s: score 220, ran 1, failed 0, unsupported 0\n' "$arm"
+  done
+  printf '  glmark2 Score: 220\nglmark2: score 220: 1 scenes ran, 0 failed, 0 unsupported (1 list entries)\n'
+} > "$ab/console.txt"
+if out=$(python3 -I "$tool" cases "$ab" --stdout 2>&1); then ok "glmark2: an A/B console's two arms read cleanly"
+else bad "glmark2 A/B console: $out"; fi
 
 mkdir -p "$t/x2log"; cp -r "$t/x2/$xn" "$t/x2/$xm" "$t/x2/$xg" "$t/x2/$xz" "$t/x2log/" 2>/dev/null; rm -rf "$t/x2log"/*-c "$t/x2log"/*-b
 cp -r "$t/x2/$xa" "$t/x2log/"

@@ -17,5 +17,6 @@ rc 1
 
 glmark2 Score: -
 -- stderr
+FAIL: pass without a result line: [effect2d] kernel=0,1,0;1,-4,1;0,1,0; (entry 12)
 FAIL: scene started, no result line: [effect2d] kernel=0,1,0;1,-4,1;0,1,0;
 FAIL: no glmark2 score line
