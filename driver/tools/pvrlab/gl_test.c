@@ -534,6 +534,14 @@
  *               program of each version. A wrong encoding can hang the GPU:
  *               run it in a boot of its own. Not in the set; by number
  *               (README.md, "Case 272")
+ * 273 vtxorder  a vertex shader reads the finished render of the same frame:
+ *               a slow pass (a loop a pixel) into a 256x256 map whose value
+ *               depends on the frame, then at once a grid whose vertex shader
+ *               samples it, read back; with one map, with two maps of two
+ *               passes, and with glGenerateMipmap between pass and grid; a
+ *               verdict line a form with the wrong pixels and how many hold
+ *               the previous frame's value. Every GPU. Not in the set; by
+ *               number (README.md, "Case 273")
  * 266 offscreen800  an 800x800 RGBA8 offscreen picture read back whole against
  *               a CPU reference of the same scene (a clear, a textured and a
  *               coloured triangle, a 128-gon mask the shape of the round
@@ -8886,6 +8894,7 @@ static const char *const case_names[] = {
 	[270] = "uniinplace",
 	[271] = "prvariants",
 	[272] = "ditrpwide",
+	[273] = "vtxorder",
 };
 
 /* ---- case 67: what a framebuffer object does NOT have -----------------------
@@ -24472,6 +24481,309 @@ static int case_midclear(void)
 	return ok && check_gl_error("midclear teardown") ? 0 : -1;
 }
 
+/* ---- case 273: a vertex shader reads this frame's render (vtxorder) --------
+ *
+ * GL orders a render to a texture before a later draw that samples it, in the
+ * vertex stage too. A GPU that runs a kick's geometry phase beside an earlier
+ * kick's fragment phase must order the two itself (PowerVR: fedfd0fc1,
+ * PvrRenderKick::frag.geom_after). Each frame here draws a slow pass (a loop a
+ * pixel, layers blended with GL_ONE, GL_ONE) into a 256x256 map whose value
+ * depends on the frame number, then at once a grid whose VERTEX shader samples
+ * that map, then reads the grid's picture back. Nothing between the pass and
+ * the grid waits. Only the last layer adds the value: the others add zero,
+ * which the compiler cannot know, so every layer's loop runs.
+ *
+ * The layer count is doubled until one pass alone takes VOR_MS, so the pass
+ * is still running when the grid's geometry could start, on any GPU.
+ *
+ * The lines and what they mean: README.md, "Case 273". Plain GL, every GPU;
+ * tests/pvr_vertex_order_case.rs compiles these shaders on the host.
+ * ------------------------------------------------------------------------- */
+#define VOR_SIZE   256u
+#define VOR_BAND   32u
+#define VOR_CELLS  32u
+#define VOR_FRAMES 30u  /* compared; one more before them sets the map */
+#define VOR_MS     20u
+#define VOR_LAYERS_MAX 512u
+
+static const char vor_slow_vs[] =
+	"attribute vec2 a_pos;\n"
+	"void main() { gl_Position = vec4(a_pos, 0.0, 1.0); }\n";
+static const char vor_slow_fs[] =
+	"precision mediump float;\n"
+	"uniform vec4 u_col;\n"
+	"uniform float u_zero;\n"
+	"uniform float u_one;\n"
+	"void main() {\n"
+	"float x = gl_FragCoord.x * u_zero;\n"
+	"for (int i = 0; i < 64; i++)\n"
+	"x = x * u_one + u_zero;\n"
+	"gl_FragColor = u_col + vec4(x * u_zero);\n"
+	"}\n";
+static const char vor_one_vs[] =
+	"attribute vec2 a_uv;\n"
+	"uniform sampler2D u_map0;\n"
+	"varying vec3 v_col;\n"
+	"void main() {\n"
+	"v_col = vec3(texture2DLod(u_map0, a_uv, 0.0).r, 0.0, 0.0);\n"
+	"gl_Position = vec4(a_uv * 2.0 - 1.0, 0.0, 1.0);\n"
+	"}\n";
+static const char vor_two_vs[] =
+	"attribute vec2 a_uv;\n"
+	"uniform sampler2D u_map0;\n"
+	"uniform sampler2D u_map1;\n"
+	"varying vec3 v_col;\n"
+	"void main() {\n"
+	"v_col = vec3(texture2DLod(u_map0, a_uv, 0.0).r, texture2DLod(u_map1, a_uv, 0.0).g, 0.0);\n"
+	"gl_Position = vec4(a_uv * 2.0 - 1.0, 0.0, 1.0);\n"
+	"}\n";
+/* levels 0, 4 and 8 (the 1x1): the chain of a one-colour map is that colour */
+static const char vor_mip_vs[] =
+	"attribute vec2 a_uv;\n"
+	"uniform sampler2D u_map0;\n"
+	"varying vec3 v_col;\n"
+	"void main() {\n"
+	"v_col = vec3(texture2DLod(u_map0, a_uv, 0.0).r, texture2DLod(u_map0, a_uv, 4.0).r,\n"
+	"texture2DLod(u_map0, a_uv, 8.0).r);\n"
+	"gl_Position = vec4(a_uv * 2.0 - 1.0, 0.0, 1.0);\n"
+	"}\n";
+static const char vor_grid_fs[] =
+	"precision mediump float;\n"
+	"varying vec3 v_col;\n"
+	"void main() { gl_FragColor = vec4(v_col, 1.0); }\n";
+
+static const struct vor_form {
+	const char *name, *vs;
+	uint32_t maps;
+	bool mip;
+} vor_forms[] = {
+	{ "one map", vor_one_vs, 1, false },
+	{ "two maps", vor_two_vs, 2, false },
+	{ "mipmapped map", vor_mip_vs, 1, true },
+};
+
+/* map m's byte in frame f: neighbours differ by 37 */
+static uint32_t vor_value(uint32_t f, uint32_t m)
+{
+	return (f * 37u + 11u + m * 101u) & 255u;
+}
+
+/* The grid's expected bytes of frame f, red first. */
+static void vor_want(const struct vor_form *form, uint32_t f, uint32_t want[3])
+{
+	want[0] = vor_value(f, 0);
+	want[1] = form->mip ? vor_value(f, 0) : form->maps > 1 ? vor_value(f, 1) : 0u;
+	want[2] = form->mip ? vor_value(f, 0) : 0u;
+}
+
+static bool vor_near(uint32_t got, uint32_t want)
+{
+	return got <= want + 1u && want <= got + 1u;
+}
+
+/* The slow pass into the bound framebuffer: map m's value of frame f. */
+static void vor_slow(GLuint prog, GLuint vbo, uint32_t layers, uint32_t f, uint32_t m)
+{
+	const GLint col = glGetUniformLocation(prog, "u_col");
+	const float v = (float)vor_value(f, m) / 255.0f;
+	const GLuint pos = (GLuint)glGetAttribLocation(prog, "a_pos");
+
+	glUseProgram(prog);
+	glUniform1f(glGetUniformLocation(prog, "u_zero"), 0.0f);
+	glUniform1f(glGetUniformLocation(prog, "u_one"), 1.0f);
+	glBindBuffer(GL_ARRAY_BUFFER, vbo);
+	glVertexAttribPointer(pos, 2, GL_FLOAT, GL_FALSE, 0, (const void *)0);
+	glEnableVertexAttribArray(pos);
+	glClear(GL_COLOR_BUFFER_BIT);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_ONE, GL_ONE);
+	glUniform4f(col, 0.0f, 0.0f, 0.0f, 0.0f);
+	for (uint32_t i = 1; i < layers; i++)
+		glDrawArrays(GL_TRIANGLES, 0, 6);
+	glUniform4f(col, m ? 0.0f : v, m ? v : 0.0f, 0.0f, 1.0f);
+	glDrawArrays(GL_TRIANGLES, 0, 6);
+	glDisable(GL_BLEND);
+	glDisableVertexAttribArray(pos);
+}
+
+static int case_vtxorder(void)
+{
+	static const float quad[12] = { -1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1 };
+	static float uv[(VOR_CELLS + 1u) * (VOR_CELLS + 1u) * 2u];
+	static uint16_t idx[VOR_CELLS * VOR_CELLS * 6u];
+	static uint32_t px[VOR_SIZE * VOR_BAND];
+	GLuint tex[3] = { 0, 0, 0 }, fbo[3] = { 0, 0, 0 }, vbo[2] = { 0, 0 }, ibo = 0, slow;
+	GLint units = 0;
+	uint32_t layers = 8, ms = 0, n = 0;
+	bool ok = true;
+
+	glGetIntegerv(GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS, &units);
+	if (units < 2) {
+		pr_info("gl_test: case 273 vtxorder: SKIP (GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS %d < 2)\n", (int)units);
+		return -3;
+	}
+	free_all_objects();
+	slow = link_program(vor_slow_vs, vor_slow_fs);
+	if (!slow)
+		return -1;
+
+	for (uint32_t y = 0; y <= VOR_CELLS; y++)
+		for (uint32_t x = 0; x <= VOR_CELLS; x++) {
+			uv[(y * (VOR_CELLS + 1u) + x) * 2u] = (float)x / VOR_CELLS;
+			uv[(y * (VOR_CELLS + 1u) + x) * 2u + 1u] = (float)y / VOR_CELLS;
+		}
+	for (uint32_t y = 0; y < VOR_CELLS; y++)
+		for (uint32_t x = 0; x < VOR_CELLS; x++) {
+			const uint16_t a = (uint16_t)(y * (VOR_CELLS + 1u) + x), b = (uint16_t)(a + VOR_CELLS + 1u);
+			const uint16_t q[6] = { a, (uint16_t)(a + 1u), (uint16_t)(b + 1u), a, (uint16_t)(b + 1u), b };
+
+			for (int i = 0; i < 6; i++)
+				idx[n++] = q[i];
+		}
+	vbo[0] = upload_vbo(quad, sizeof(quad));
+	vbo[1] = upload_vbo(uv, sizeof(uv));
+	glGenBuffers(1, &ibo);
+	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo);
+	glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(idx), idx, GL_STATIC_DRAW);
+
+	/* maps 0 and 1, and the grid's target */
+	glGenTextures(3, tex);
+	glGenFramebuffers(3, fbo);
+	for (int i = 0; i < 3; i++) {
+		glBindTexture(GL_TEXTURE_2D, tex[i]);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, VOR_SIZE, VOR_SIZE, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		glBindFramebuffer(GL_FRAMEBUFFER, fbo[i]);
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex[i], 0);
+		ok &= glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+	}
+	glBindTexture(GL_TEXTURE_2D, 0);
+	glViewport(0, 0, VOR_SIZE, VOR_SIZE);
+	glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+	ok &= check_gl_error("vtxorder setup");
+	if (!ok) {
+		pr_err("gl_test: vtxorder: the targets could not be set up\n");
+		goto out;
+	}
+
+	/* the layers that make one pass alone VOR_MS long */
+	glBindFramebuffer(GL_FRAMEBUFFER, fbo[0]);
+	for (;;) {
+		uint32_t t0;
+
+		vor_slow(slow, vbo[0], layers, 0, 0);
+		glFinish();
+		t0 = now_ms();
+		vor_slow(slow, vbo[0], layers, 0, 0);
+		glFinish();
+		ms = now_ms() - t0;
+		if (ms >= VOR_MS || layers >= VOR_LAYERS_MAX)
+			break;
+		layers *= 2u;
+	}
+	pr_info("gl_test: vtxorder: slow pass: %u layers, %u ms alone\n", layers, ms);
+
+	for (uint32_t k = 0; k < sizeof(vor_forms) / sizeof(vor_forms[0]); k++) {
+		const struct vor_form *form = &vor_forms[k];
+		const GLuint grid = link_program(form->vs, vor_grid_fs);
+		uint32_t wrong = 0, stale = 0;
+		GLuint a_uv;
+
+		if (!grid) {
+			pr_info("gl_test: vtxorder: %s: FAIL program\n", form->name);
+			ok = false;
+			continue;
+		}
+		a_uv = (GLuint)glGetAttribLocation(grid, "a_uv");
+		glUseProgram(grid);
+		glUniform1i(glGetUniformLocation(grid, "u_map0"), 0);
+		if (form->maps > 1)
+			glUniform1i(glGetUniformLocation(grid, "u_map1"), 1);
+		glBindTexture(GL_TEXTURE_2D, tex[0]);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
+				form->mip ? GL_NEAREST_MIPMAP_NEAREST : GL_NEAREST);
+		glBindTexture(GL_TEXTURE_2D, 0);
+
+		for (uint32_t f = 0; f <= VOR_FRAMES; f++) {
+			uint32_t want[3], prev[3];
+
+			for (uint32_t m = 0; m < form->maps; m++) {
+				glBindFramebuffer(GL_FRAMEBUFFER, fbo[m]);
+				vor_slow(slow, vbo[0], layers, f, m);
+			}
+			if (form->mip) {
+				glBindTexture(GL_TEXTURE_2D, tex[0]);
+				glGenerateMipmap(GL_TEXTURE_2D);
+			}
+			glBindFramebuffer(GL_FRAMEBUFFER, fbo[2]);
+			glClear(GL_COLOR_BUFFER_BIT);
+			glUseProgram(grid);
+			glActiveTexture(GL_TEXTURE1);
+			glBindTexture(GL_TEXTURE_2D, form->maps > 1 ? tex[1] : 0);
+			glActiveTexture(GL_TEXTURE0);
+			glBindTexture(GL_TEXTURE_2D, tex[0]);
+			glBindBuffer(GL_ARRAY_BUFFER, vbo[1]);
+			glVertexAttribPointer(a_uv, 2, GL_FLOAT, GL_FALSE, 0, (const void *)0);
+			glEnableVertexAttribArray(a_uv);
+			glDrawElements(GL_TRIANGLES, (GLsizei)n, GL_UNSIGNED_SHORT, (const void *)0);
+			glDisableVertexAttribArray(a_uv);
+			/* the maps are rendered into again next frame: unbound first */
+			glActiveTexture(GL_TEXTURE1);
+			glBindTexture(GL_TEXTURE_2D, 0);
+			glActiveTexture(GL_TEXTURE0);
+			glBindTexture(GL_TEXTURE_2D, 0);
+			if (!f) {
+				glFinish();
+				continue;
+			}
+
+			vor_want(form, f, want);
+			vor_want(form, f - 1u, prev);
+			for (uint32_t y0 = 0; y0 < VOR_SIZE; y0 += VOR_BAND) {
+				memset(px, 0, sizeof(px));
+				glReadPixels(0, (GLint)y0, VOR_SIZE, VOR_BAND, GL_RGBA, GL_UNSIGNED_BYTE, px);
+				for (uint32_t i = 0; i < VOR_SIZE * VOR_BAND; i++) {
+					bool bad = (px[i] >> 24) != 255u, old = !bad;
+
+					for (int c = 0; c < 3; c++) {
+						const uint32_t got = (px[i] >> (8 * c)) & 255u;
+
+						if (vor_near(got, want[c]))
+							continue;
+						bad = true;
+						old &= vor_near(got, prev[c]);
+					}
+					wrong += bad;
+					stale += bad && old;
+				}
+			}
+		}
+		pr_info("gl_test: vtxorder: %s: %s: %u of %u pixels wrong, %u of them the previous frame's (%u frames)\n",
+			form->name, wrong ? "FAIL" : "PASS", wrong, VOR_FRAMES * VOR_SIZE * VOR_SIZE, stale, VOR_FRAMES);
+		ok &= !wrong && check_gl_error(form->name);
+		glUseProgram(0);
+		glDeleteProgram(grid);
+	}
+out:
+	glActiveTexture(GL_TEXTURE0);
+	glBindTexture(GL_TEXTURE_2D, 0);
+	glBindBuffer(GL_ARRAY_BUFFER, 0);
+	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+	glDeleteBuffers(2, vbo);
+	glDeleteBuffers(1, &ibo);
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glDeleteFramebuffers(3, fbo);
+	glDeleteTextures(3, tex);
+	glUseProgram(0);
+	glDeleteProgram(slow);
+	glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+	glViewport(0, 0, TW, TH);
+	return ok ? 0 : -1;
+}
+
 #ifdef GL_TEST_PVR
 /* ---- case 174: the lost FWCCB command, reproduced (PowerVR) ----------------
  *
@@ -28281,6 +28593,11 @@ static int run_case(int c, int pretransform, int debug, int *ended)
 		break;
 	case 220: rc = case_lodtime(); break;
 	case 221: rc = case_instmix(); break;
+	case 273:
+		rc = case_vtxorder();
+		if (rc == -3)
+			return -3; /* skipped by name: fewer than 2 vertex texture units */
+		break;
 	case 243: rc = case_divmix(); break;
 	case 245:
 		rc = case_es3mrt4();

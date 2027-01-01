@@ -706,3 +706,70 @@ YAKOGL_WRITE_DITRPWIDE=1 cargo test --no-default-features \
 ```
 
 then run it again without the variable.
+
+## Case 273 (`vtxorder`): a vertex shader reads this frame's render
+
+The check that a draw whose vertex shader samples a render target sees the
+finished render, as GL orders it. On the PowerVR a kick's geometry phase may run
+beside an earlier kick's fragment phase, and the kick then has to wait for it on
+the GPU (`PvrRenderKick::frag.geom_after`; the host test of that field is
+`tests/pvr_vertex_tex_order.rs`). The case is GL calls only and runs on every
+GPU.
+
+Each frame draws a slow pass into a 256x256 RGBA8 map: full-screen layers, a
+64-iteration loop a pixel, blended with `GL_ONE, GL_ONE`, of which only the last
+adds a value, one that depends on the frame number. Then, with no `glFinish` and
+no read-back, a 32x32-cell grid is drawn whose vertex shader samples the map and
+passes the value to the fragment shader, and the grid's 256x256 target is read
+back whole. One frame sets the map and 30 are compared.
+
+| form | what is sampled |
+|---|---|
+| `one map` | level 0 of one map |
+| `two maps` | two maps written by two slow passes, as glmark2 terrain has |
+| `mipmapped map` | levels 0, 4 and 8 of one map, after `glGenerateMipmap` |
+
+The number of layers is doubled from 8 until one pass alone takes 20 ms (512 at
+most), so that the pass is still running when the grid's geometry could start.
+
+Run it by number:
+
+```
+tools/cts/common-images.sh --cases 273 am62p tools/cts/common-tree.txt <img-dir> GT
+tools/board.sh am62p run <img-dir>/GT/zephyr/zephyr.bin <logdir>
+```
+
+(or `CONFIG_GL_TEST_CASES="273"` in a build made by hand). The image needs the
+in-process shader compiler: the case's GLSL is in no offline table.
+
+**It is not in the default list.** The regression set (`SET_ORDER`,
+`runner/src/lib.rs`) runs in every image, including those without the compiler
+where this case cannot link, and this case is slow by design (three forms of 31
+frames, each with a pass of about 20 ms or more a map). It is run by number, as
+the other cases added for one question are.
+
+**The verdict lines**, one for each form:
+
+```
+gl_test: vtxorder: <form>: PASS|FAIL: W of 1966080 pixels wrong, S of them the previous frame's (30 frames)
+```
+
+A pixel is wrong when a channel is more than 1 from this frame's value (or alpha
+is not 255): the grid's vertex shader did not read the finished map. `S` counts
+the wrong pixels whose every wrong channel holds the previous frame's value: the
+vertex fetch ran before this frame's pass had stored that part of the map. The
+rest, `W - S`, hold something else: a mix of old and new values interpolated
+across a grid cell, or neither frame's value (a cleared or partly made level, or
+a wrong draw). `PASS` needs `W` = 0. A form whose grid program does not link
+prints `<form>: FAIL program`.
+
+**The other lines:**
+
+- `gl_test: vtxorder: slow pass: N layers, M ms alone` is printed before the
+  forms. With `M` far below 20 (the 512-layer limit was reached) a `PASS` says
+  little: the pass may have ended before the grid was submitted.
+- `gl_test: case 273 vtxorder: SKIP (GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS N < 2)`.
+
+A `PASS` of `mipmapped map` does not show where the ordering came from: where
+`glGenerateMipmap` waits for the render on the CPU, nothing is left for the GPU
+to order.
