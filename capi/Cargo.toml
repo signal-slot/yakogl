@@ -87,6 +87,10 @@ pvr-instance-divisor = ["yakogl/pvr-instance-divisor"]
 # feature; CMake YAKOGL_PVR_TQ_MIPMAP, Kconfig YAKOGL_DRV_GPU_PVR_TQ_MIPMAP).
 # Off by default.
 pvr-tq-mipmap = ["yakogl/pvr-tq-mipmap"]
+# PowerVR twiddled copies of static mipmapped textures (the yakogl crate's own
+# feature; CMake YAKOGL_PVR_TWIDDLED_MAPS, Kconfig
+# YAKOGL_DRV_GPU_PVR_TWIDDLED_MAPS). Off by default.
+pvr-twiddled-maps = ["yakogl/pvr-twiddled-maps"]
 # The Mali's shader NIR compile path by name (the yakogl crate's own feature;
 # CMake YAKOGL_MALI_SHADER_NIR, Kconfig YAKOGL_MALI_SHADER_NIR, both on by
 # default for a Mali archive, which takes the path without it too).

@@ -5841,10 +5841,14 @@ pub extern "C" fn pvr_backend_shutdown() {
         held_release(); /* the OSAL keeps them until that kick is done */
         #[cfg(feature = "pvr-vertex-reuse")]
         super::vertex_reuse::reset(|_| ()); /* its lists are kept too */
+        #[cfg(feature = "pvr-twiddled-maps")]
+        super::twiddled_copy::reset(|_| ()); /* and its copies */
         return;
     }
     #[cfg(feature = "pvr-vertex-reuse")]
     super::vertex_reuse::reset(osal::gpu_free_now);
+    #[cfg(feature = "pvr-twiddled-maps")]
+    super::twiddled_copy::reset(osal::gpu_free_now);
     /* Everything pvr_backend_init() and the draws allocated (the owner
      * report's backend lines name the same set): the frame sets in use, the
      * persistent programs and tables, the depth/stencil buffers. The
@@ -8771,6 +8775,15 @@ fn build_tex_desc(w: &mut [u32], t: &GlesTextureBind, warned: &mut u32) {
 /// in SAMPLER_WORD0 minlod and maxlod. [`TexLod::DEFAULT`] packs the words
 /// [`build_tex_desc`] always packed.
 fn build_tex_desc_lod(w: &mut [u32], t: &GlesTextureBind, warned: &mut u32, lod: &TexLod) {
+    build_tex_desc_at(w, t, warned, lod, None);
+}
+
+/// [`build_tex_desc_lod`], with `copy` the address of the twiddled copy of
+/// a plain 2D texture's whole chain (twiddled_copy.rs; `None` everywhere
+/// without the feature `pvr-twiddled-maps`): the image words are then a
+/// TEXTYPE_2D's over the copy, as an ETC image's are, and every other word
+/// is as for the storage.
+fn build_tex_desc_at(w: &mut [u32], t: &GlesTextureBind, warned: &mut u32, lod: &TexLod, copy: Option<u64>) {
     let mut fmt: TexFormat;
 
     /* An image address outside the heaps is a texture fetch the TCU will
@@ -9098,7 +9111,7 @@ fn build_tex_desc_lod(w: &mut [u32], t: &GlesTextureBind, warned: &mut u32, lod:
     }
     /* the STRIDE word for a linear image; the ETC formats' twiddled word,
      * where [60:63] is baselevel and the level count is [0:3] */
-    let twiddled = is_etc2(t.format);
+    let twiddled = is_etc2(t.format) || copy.is_some();
     /* A linear 2D image at GL_TEXTURE_BASE_LEVEL > 0: the STRIDE word has
      * no baselevel, so the image is stated from the base level on (its
      * address, extent and stride; super::texture::rebase_stride_bind). A
@@ -9114,14 +9127,21 @@ fn build_tex_desc_lod(w: &mut [u32], t: &GlesTextureBind, warned: &mut u32, lod:
         levels = tex_lod::sampled_levels(t, &lod);
         w[4] = t.bytes;
     }
-    let iw0 = tex_image_word0(fmt, fmt.textype, t.width, t.height);
+    let textype = if copy.is_some() { csb::ROGUE_TEXSTATE_TEXTYPE_2D } else { fmt.textype };
+    let iw0 = tex_image_word0(fmt, textype, t.width, t.height);
     let iw1 = if twiddled {
         /* Mesa: baselevel the view's base level, num_mip_levels its level
          * count from there, mipmaps_present whether the image holds a chain
          * (pvr_arch_image.c `image->vk.mip_levels > 1`), which a base level
          * past 0 says it does */
-        let mut iw1 =
-            tex_twiddled_image_word1(true, fmt.alpha_msb, levels & 0xf, 0, levels > 1 || base > 0, t.base_gpu);
+        let mut iw1 = tex_twiddled_image_word1(
+            is_etc2(t.format),
+            fmt.alpha_msb,
+            levels & 0xf,
+            0,
+            levels > 1 || base > 0,
+            copy.unwrap_or(t.base_gpu),
+        );
         tex_lod::set_image_word1_baselevel(&mut iw1, base);
         iw1
     } else {
@@ -10545,6 +10565,9 @@ pub unsafe extern "C" fn pvr_generate_mipmap(b: *const GlesTextureBind, levels: 
     if !p.b.inited {
         return 0;
     }
+    /* a twiddled copy of the texture holds the old levels */
+    #[cfg(feature = "pvr-twiddled-maps")]
+    super::twiddled_copy::chain_made(t.base_gpu, held_free);
     /* the levels are drawn from level 0, which a parked frame may render:
      * it goes first, as the target change submits the frame being recorded */
     let rc = flush_parked(p);
@@ -11404,6 +11427,60 @@ fn stage_sampler_count(sh: Option<&ShcShader>) -> u32 {
     sh.map_or(0, |sh| sh.uniform_table().iter().filter(|u| u.dword_off == SHC_UNIFORM_NO_BLOCK).count() as u32)
 }
 
+/// The address of the twiddled copy the draw's descriptor of `t` points at
+/// (twiddled_copy.rs), or None: the storage. A copy is made here, from the
+/// storage's CPU view, once the kicks of a chain made on the GPU have
+/// completed ([`pvr_return_mipmap_chain`]'s wait).
+#[cfg(feature = "pvr-twiddled-maps")]
+fn twiddled_copy_for(b: &mut Backend, t: &GlesTextureBind) -> Option<u64> {
+    use super::twiddled_copy::{self, Found, SrcLevel, MAX_LEVELS};
+    match twiddled_copy::lookup(t, held_free) {
+        Found::Storage => None,
+        Found::Copy(gpu) => Some(gpu),
+        Found::Make => {
+            let mut lv = [MipLevel::default(); MAX_LEVELS];
+            let n = mip_chain_layout(t.width, t.height, t.stride_texels, u32::from(t.mip_levels), &mut lv)?;
+            let fence = b.mip_fence;
+            if fence != 0 && b.wait_fence(fence, osal::OSAL_WAIT_SITE_SETTLE) != 0 {
+                return None; /* the levels may not be there yet: asked again at the next draw */
+            }
+            let mut src = [SrcLevel::default(); MAX_LEVELS];
+            for (s, l) in src.iter_mut().zip(&lv[..n]) {
+                *s = SrcLevel { off: l.off, pitch: l.pitch };
+            }
+            twiddled_copy::make(t, &src[..n], HEAP_GENERAL_BASE)
+        }
+    }
+}
+
+/// For the host tests: the texture descriptors the last stage that bound
+/// any was given, each with the binding it was built from
+/// ([`last_stage_descriptors`]).
+#[cfg(feature = "host-test")]
+mod host_test_descs {
+    use super::{GlesTextureBind, Global, TEX_DESC_DWORDS};
+    pub(super) type Desc = (GlesTextureBind, [u32; TEX_DESC_DWORDS as usize]);
+    pub(super) static LAST: Global<Vec<Desc>> = Global::new(Vec::new());
+
+    pub(super) fn note(first: bool, t: &GlesTextureBind, w: &[u32]) {
+        // SAFETY: single-threaded by contract; no other reference is live.
+        let last = unsafe { LAST.get() };
+        if first {
+            last.clear();
+        }
+        last.push((*t, core::array::from_fn(|i| w[i])));
+    }
+}
+
+/// For the host tests: the binding and the descriptor words of each sampler
+/// of the last stage a draw built descriptors for, in binding order (the
+/// fragment stage's, when both stages sample).
+#[cfg(feature = "host-test")]
+pub fn last_stage_descriptors() -> Vec<(GlesTextureBind, [u32; TEX_DESC_DWORDS as usize])> {
+    // SAFETY: single-threaded by contract; no other reference is live.
+    unsafe { host_test_descs::LAST.get() }.clone()
+}
+
 /// One stage's texture descriptors, in binding order, in the per-frame arena.
 /// `*dw` is 0 when the stage has no samplers and nothing was written.
 ///
@@ -11493,7 +11570,22 @@ fn build_desc_block(
             _ => &fallback,
         };
 
-        build_tex_desc(&mut desc[i * DESC..(i + 1) * DESC], bound, &mut b.warned_tex_addr);
+        /* a static mipmapped texture sampled from its twiddled copy
+         * (twiddled_copy.rs; off unless the build asks for it) */
+        #[cfg(feature = "pvr-twiddled-maps")]
+        let copy = match (&from_buffer, t) {
+            (None, Some(t)) if t.depth_id == 0 && b.ms.at(t.base_gpu).is_none() => twiddled_copy_for(b, t),
+            _ => None,
+        };
+        #[cfg(not(feature = "pvr-twiddled-maps"))]
+        let copy: Option<u64> = None;
+        let w = &mut desc[i * DESC..(i + 1) * DESC];
+        match copy {
+            None => build_tex_desc(w, bound, &mut b.warned_tex_addr),
+            Some(_) => build_tex_desc_at(w, bound, &mut b.warned_tex_addr, &tex_lod::bind_lod(bound), copy),
+        }
+        #[cfg(feature = "host-test")]
+        host_test_descs::note(i == 0, bound, &desc[i * DESC..(i + 1) * DESC]);
         /* the sample store ([`MsStore`]): the target's multisampled image */
         if let Some(s) = t.and_then(|t| b.ms.at(t.base_gpu)) {
             tex_desc_set_samples(&mut desc[i * DESC..(i + 1) * DESC], s.samples);
@@ -13892,6 +13984,8 @@ pub extern "C" fn pvr_backend_texture_released(base_gpu: u64, bytes: u64) {
             glog_once!("pvr_backend: the parked frame did not submit ({}) before its target went", rc);
         }
     }
+    #[cfg(feature = "pvr-twiddled-maps")]
+    super::twiddled_copy::released(base_gpu, bytes, held_free);
     let b = &mut p.b;
     let open = b.frame_open.then_some(b.target_gpu);
     b.ms.release(base_gpu, end, open);

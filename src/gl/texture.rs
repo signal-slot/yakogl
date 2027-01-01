@@ -4664,7 +4664,7 @@ pub(crate) fn compressed_face_base(t: &GlTexture, level: u32, face: u32) -> (usi
 }
 
 /// Block (bx, by) of a bw x bh block grid -> block index in twiddled order.
-pub(crate) fn twiddle_index(bx: u32, by: u32, bw: u32, bh: u32) -> u32 {
+pub fn twiddle_index(bx: u32, by: u32, bw: u32, bh: u32) -> u32 {
     let min_dim = bw.min(bh);
     let (mut src, mut dst, mut shift, mut out) = (1u32, 1u32, 0u32, 0u32);
 

@@ -52,6 +52,10 @@ pub use yakogl_core::gpu::pvr::target_keys;
 /// GL_TEXTURE_BASE_LEVEL, MAX_LEVEL, MIN_LOD and MAX_LOD in the texture
 /// state words (texstate.xml's baselevel, minlod and maxlod).
 pub mod texture;
+/// A twiddled copy of a static mipmapped 2D texture for the draws that walk
+/// its chain (feature `pvr-twiddled-maps`, off by default).
+#[cfg(feature = "pvr-twiddled-maps")]
+pub mod twiddled_copy;
 /// Equal vertices of a non-indexed triangle list under one index (feature
 /// `pvr-vertex-reuse`, off by default).
 #[cfg(feature = "pvr-vertex-reuse")]
