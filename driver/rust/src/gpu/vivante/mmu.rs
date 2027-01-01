@@ -33,9 +33,11 @@
 //! galcore's stream also
 //! programs two more states (0x3848, 0x3878) and a semaphore/stall before
 //! its END (gc_hal_kernel_hardware_func.c `_ProgramMMUStates`); the board
-//! has run without them.
+//! has run without them. The i.MX 8M Nano's GPU can be given them as a
+//! diagnostic ([`build_galcore_setup`], [`HwOptions::rev6203_init_as_galcore`]).
 
 use super::cmd::Cmd;
+use super::hw::{galcore_init_applies, HwOptions};
 use super::regs::*;
 use super::{
     cmdbuf, GcCore, IMPORT_VA_BASE, OFF_MMU_CMD, OFF_MTLB, OFF_POOL, OFF_PTA, OFF_SAFE_PAGE, OFF_STLB, PAGE_SIZE,
@@ -168,8 +170,41 @@ pub fn build_pta_config(c: &GcCore, index: u32) -> u32 {
     s.n * 4
 }
 
+/// galcore's whole setup stream for a part in "secure in normal" mode without
+/// a 2D pipe, at OFF_MMU_CMD; its size in bytes. gc_hal_kernel_hardware_func.c
+/// `_ProgramMMUStates`, linux-imx `df24f942`:
+/// - PTA_CONFIG with index 0 as galcore writes it, the unused bits 31:17 set
+///   (:2621-2636);
+/// - state 0x3848 with bits 16, 19, 22 and 24 (:2682-2704);
+/// - state 0x3878 four times, selects 0 to 3 (:2492, :2706-2728);
+/// - the FE-to-PE semaphore and stall (:2730-2747);
+/// - END. galcore also puts its execute count, a debug number, into the END's
+///   second word; here it stays 0.
+pub fn build_galcore_setup(c: &GcCore) -> u32 {
+    const STATE_3848: u32 = 0x3848;
+    const STATE_3878: u32 = 0x3878;
+    let mem = c.mem();
+    let mut s = Cmd::new(&mem, OFF_MMU_CMD, (c.carveout_phys + OFF_MMU_CMD as u64) as u32, PAGE_SIZE / 4);
+    s.state(VIVS_MMUv2_PTA_CONFIG, 0xfffe_0000);
+    s.state(STATE_3848, 1 << 16 | 1 << 19 | 1 << 22 | 1 << 24);
+    for i in 0..4 {
+        s.state(STATE_3878, 1 << 24 | 0x0a << 16 | i);
+    }
+    s.semaphore(SYNC_RECIPIENT_FE, SYNC_RECIPIENT_PE);
+    s.stall(SYNC_RECIPIENT_FE, SYNC_RECIPIENT_PE);
+    s.end();
+    s.n * 4
+}
+
 /// Turn the MMU on (the module text's order).
 pub fn enable(c: &mut GcCore, m: &impl Mmio, env: &impl Env) -> Result<(), i32> {
+    enable_with(c, m, env, HwOptions::default())
+}
+
+/// [`enable`] with the opt-ins of `opts`: on the part
+/// [`HwOptions::rev6203_init_as_galcore`] names, [`build_galcore_setup`]'s
+/// stream in place of [`build_pta_config`]'s. Nothing else changes.
+pub fn enable_with(c: &mut GcCore, m: &impl Mmio, env: &impl Env, opts: HwOptions) -> Result<(), i32> {
     let regs = c.regs;
     let rd = |o: u32| m.read32(regs + o as usize);
     let wr = |o: u32, v: u32| m.write32(regs + o as usize, v);
@@ -201,7 +236,8 @@ pub fn enable(c: &mut GcCore, m: &impl Mmio, env: &impl Env) -> Result<(), i32> 
     );
     c.mem().w64(OFF_PTA, mtlb | u64::from(VIVS_MMUv2_CONFIGURATION_MODE_MODE4_K));
 
-    let bytes = build_pta_config(c, 0);
+    let as_galcore = c.identity().is_some_and(|id| galcore_init_applies(opts, id.model, id.revision));
+    let bytes = if as_galcore { build_galcore_setup(c) } else { build_pta_config(c, 0) };
     cmdbuf::fe_start(c, m, (c.carveout_phys + OFF_MMU_CMD as u64) as u32, bytes / 8);
     if let Err(e) = cmdbuf::fe_wait_idle(c, m, env, 100) {
         ylog!(env, Err, "mmu: the PTA-config stream did not finish; the MMU stays off");

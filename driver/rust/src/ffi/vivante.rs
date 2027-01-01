@@ -164,6 +164,11 @@ static AHB_RESET_RELEASE: AtomicBool = AtomicBool::new(false);
 static REV6203_GPIPE_CG_OFF: AtomicBool = AtomicBool::new(false);
 static REV6203_MODULE_CG_OFF: AtomicBool = AtomicBool::new(false);
 
+/// [`hw::HwOptions::rev6203_init_as_galcore`] for every later [`yd_gc_reset`],
+/// [`yd_gc_hw_init`] and [`yd_gc_mmu_enable`]; off until
+/// [`yd_gc_rev6203_init_as_galcore`] sets it.
+static REV6203_INIT_AS_GALCORE: AtomicBool = AtomicBool::new(false);
+
 /// [`hw::HwOptions::rev6204_gpipe_cg_off`] for every later [`yd_gc_hw_init`];
 /// off until [`yd_gc_rev6204_gpipe_cg_off`] sets it.
 static REV6204_GPIPE_CG_OFF: AtomicBool = AtomicBool::new(false);
@@ -187,6 +192,7 @@ fn hw_options() -> hw::HwOptions {
             module_cg_off: REV6203_MODULE_CG_OFF.load(Ordering::Relaxed),
         },
         rev6204_gpipe_cg_off: REV6204_GPIPE_CG_OFF.load(Ordering::Relaxed),
+        rev6203_init_as_galcore: REV6203_INIT_AS_GALCORE.load(Ordering::Relaxed),
     }
 }
 
@@ -221,6 +227,16 @@ pub extern "C" fn yd_gc_flop_reset(on: bool) {
 pub extern "C" fn yd_gc_rev6203_gating(gpipe_cg_off: bool, module_cg_off: bool) {
     REV6203_GPIPE_CG_OFF.store(gpipe_cg_off, Ordering::Relaxed);
     REV6203_MODULE_CG_OFF.store(module_cg_off, Ordering::Relaxed);
+}
+
+/// The i.MX 8M Nano's GC7000UL revision 0x6203 initialised as NXP's galcore
+/// does it ([`hw::HwOptions::rev6203_init_as_galcore`]), in every later reset,
+/// init and MMU enable. Off by default. A diagnostic for issue #36745, not a
+/// known fix. The board layer calls this before the device's reset, in its
+/// `gc_board_power_on` (`gc_power_imx8mn.c`).
+#[unsafe(no_mangle)]
+pub extern "C" fn yd_gc_rev6203_init_as_galcore(on: bool) {
+    REV6203_INIT_AS_GALCORE.store(on, Ordering::Relaxed);
 }
 
 /// The GPIPE clock-gating diagnostic of the i.MX8MP's GC7000UL revision 0x6204
@@ -325,7 +341,7 @@ pub unsafe extern "C" fn yd_gc_mmu_map(
 pub unsafe extern "C" fn yd_gc_mmu_enable(core: *mut GcCore, env: *const YdEnv) -> i32 {
     // SAFETY: the caller's contract.
     let (c, env) = unsafe { (&mut *core, &*env) };
-    rc(mmu::enable(c, &hwio(), env))
+    rc(mmu::enable_with(c, &hwio(), env, hw_options()))
 }
 
 /// `gc_mmu_dump`.
