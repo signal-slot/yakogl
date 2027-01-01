@@ -186,16 +186,18 @@ GM2_WRITE=0 GM2_PERF=1 GM2_FRAMES=20 GM2_ENTRIES='^(terrain|shadow|refract)$' \
   by the wall column. The runs go one at a time
   (`GM2_JOBS` defaults to 1), so they do not share the CPU.
 * The draw steps. The library times the steps of each draw itself
-  (`src/core/draw_steps.rs`: `GlProgram` .. `GlState` in the GL core, `Gc*` in the
-  GC7000 back end) and hands them to the OSAL, which on the host
-  (`src/osal/linux.c`, every back end) adds them up and answers the clock the
-  laps read. With `GM2_PROFILE=1`, `shim.c` prints one line a run, the totals
+  (`src/core/draw_steps.rs`: `GlProgram` .. `GlState` in the GL core,
+  `BackRest` .. `BackEmit` in the back end) and hands them to the OSAL, which
+  on the host (`src/osal/linux.c`, every back end) adds them up and answers the
+  clock the laps read. With `GM2_PROFILE=1`, `shim.c` prints one line a run, the totals
   between the first swap and swap `GM2_FRAMES`:
   `gm2: draw-steps counted=<n> scopes=<draws> untimed=<laps> ns=<15 ns, in
   Step order>`. The last three are the buffer upload calls' (`GlMapBuffer`,
   `GlUnmapBuffer`, `GlBufferData`); they are given apart, in us a frame. `report.py` turns it into a *Draw steps* table in
-  `profile-<gpu>.md`: us a draw in each step and its share. A back end times
-  its own steps only (the PowerVR has none beyond the GL core's five).
+  `profile-<gpu>.md`: us a draw in each step and its share. Each back end
+  times its own work under the `Back*` steps (the enum's comments say what
+  each counts, the V3D 7.1 excepted); older profiles call these steps `Gc*`
+  for every back end.
   `GM2_NOCLK=1` makes the OSAL refuse the clock, as a board without one: no
   lap is timed (`untimed` counts them, the `ns` are zero), so the difference
   of a draw's wall time with and without it is the laps' own cost (about 1.4
