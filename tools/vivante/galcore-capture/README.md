@@ -1,0 +1,118 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: 2027 Signal Slot, Inc. -->
+# galcore-capture: the command buffers NXP's GL driver commits
+
+NXP's closed GL library hands its command buffers to the kernel driver,
+galcore, with an `ioctl()`. `galcore_capture.c` is an `LD_PRELOAD` library
+that copies those buffers into files on their way; `decode.py` prints them as
+register writes. It is for reading what NXP's driver tells a GPU that ours
+also drives (issues #7, #36745).
+
+The library reads and never writes the caller's memory, and passes every call
+on as it was made. Its one call of its own is a version query before the first
+commit, which galcore answers from constants, without the GPU.
+
+Captured buffers are NXP's driver's output: they stay out of the repository.
+
+## Use
+
+```sh
+tools/vivante/galcore-capture/build.sh      # build/galcore-capture/libgalcore_capture.so, aarch64
+```
+
+On the board, with the library copied to it:
+
+```sh
+mkdir /dev/shm/cap
+GALCORE_CAPTURE_DIR=/dev/shm/cap GALCORE_CAPTURE_SKIP=200 GALCORE_CAPTURE_KEEP=8 \
+    LD_PRELOAD=/dev/shm/libgalcore_capture.so glmark2-es2 ...
+```
+
+| variable | meaning | unset |
+|---|---|---|
+| `GALCORE_CAPTURE_DIR` | an existing directory without an earlier capture's `index.txt` | nothing is captured |
+| `GALCORE_CAPTURE_SKIP` | commits to let pass first | 0 |
+| `GALCORE_CAPTURE_KEEP` | commits to copy after those | 16 |
+
+The unit is the commit, not the frame: the ioctl does not say where a frame
+ends, and a frame may take more than one commit. At its exit the process says
+how many commits it made (also with `KEEP=0`). Two runs of different frame
+counts give the commits per frame, and the ones before the first frame.
+
+Back on the host:
+
+```sh
+tools/vivante/galcore-capture/decode.py <capture dir> [--commit N]...
+```
+
+prints each state write as address, name (from `driver/src/vivante/hw/`) and
+value, and every other command as `../cs_decode.py` does. It exits 1 when the
+capture is not whole. `../cs_decode.py` reads a `.cs` file too, for its
+`--final-state`.
+
+## What is written
+
+- `commit-<number>.cs`: each piece of the commit, in the order the driver
+  runs them, as a 32-bit byte length and that many bytes.
+- `index.txt`: a line per commit (time, thread, the size of the block the
+  caller passed), a line per piece (its words, core, engine, GPU address),
+  a line per error, and at a normal exit the totals. A process that is killed
+  leaves no `end` line; the commits before it are whole.
+
+A piece is the caller's own commands: what lies between the two ends it
+reserves for the driver. galcore fills those ends after the call (a pipe
+select in front; a fence and a link behind), so at the time of the copy they
+hold nothing that will run.
+
+A capture does not show:
+
+- what galcore adds: those ends, and its own context buffer, which it runs
+  before a commit when the commit's context is not the one that ran last (a
+  process's first commit, or after another process's work);
+- memory the stream only points at: shader code, textures, vertices;
+- a semaphore that galcore patches into the buffer (`patches 1` on the piece
+  says there is a patch list; most kinds change no word).
+
+## Where the layout comes from
+
+`galcore_layout.h` has numbers only. They hold for galcore
+**6.4.11.p4.1190909**, a 64-bit process, and were read from `nxp-imx/linux-imx`
+tag `lf-6.18.20-2.0.0` (commit `b096ce610e956cc2596006343df8a2a26ed6e019`),
+under `drivers/mxc/gpu-viv/hal/`:
+
+| file | what | sha256 |
+|---|---|---|
+| `kernel/inc/shared/gc_hal_driver_shared.h` | the request number, the interface block, the commit | `23bea75037675c20567eb8d77e103fd4d859e65c2634935065db75d1501df222` |
+| `kernel/inc/shared/gc_hal_enum_shared.h` | the command codes | `1850b25702be8416c3a84380afe2e77b8cbfc55b5d4dd20ea0d9841ef92b527d` |
+| `os/linux/kernel/gc_hal_kernel_os.h` | the ioctl's argument | `1988bb84632a42183f49540a7d52137d3faecaca25c4ed50c9b2fb44569822d9` |
+| `kernel/inc/gc_hal_version.h` | the version | `e56d49ce11ee400d954c1bd9fe0bc91552acb1ed8bb628c4a1d167eb4097677c` |
+
+How the driver uses them was read from `os/linux/kernel/gc_hal_kernel_driver.c`
+(`drv_ioctl`), `kernel/gc_hal_kernel.c` (`_Commit`) and
+`kernel/gc_hal_kernel_command.c` (`gckCOMMAND_Commit`, `_CommitWaitLinkOnce`):
+
+- The ioctl's argument points at the interface block, whose body is the
+  commit. The commit names its buffer by the caller's own CPU address, and
+  the driver itself writes the reserved ends through that address.
+- A commit is split in two ways, both linked lists of user addresses: a list
+  of sub-commits (one per core), and in each a list of buffer pieces. The
+  library follows both as the driver does.
+
+**Another version.** Before the first commit the library asks the running
+galcore for its version. If it is not the one above, build number included,
+it says so on stderr and captures nothing. For another version, read the
+fields again from that version's files (the offsets follow from the C
+structures; let a compiler print them with `offsetof`) and change
+`galcore_layout.h`, `selftest/fake.h` and this section.
+
+## When nothing is captured
+
+Every refusal is one `galcore-capture:` line on stderr. `0 commits seen` at
+exit means that the process made no commit through libc's `ioctl()` on a
+device node named `galcore`: another process does the drawing, or the library
+enters the kernel without libc, which a preload library cannot see.
+
+## Self-test
+
+`selftest/selftest.py` runs the library on the host between a client that
+commits known words and a fake galcore. It needs a C compiler only.
