@@ -6,7 +6,7 @@
 #
 # gate-row: row: host    rpi_5 rpi5_tiled_target: one wrong pixel fails, each wrong GPU its own steps (model)
 # gate-row: run: tools/probes/rpi_5/rpi5_tiled_target/test/run.sh
-# gate-row: rowkey: key_host_cc_row tools/probes/rpi_5/rpi5_tiled_target driver/src/v3d third_party/mesa-26.2.1
+# gate-row: rowkey: key_host_cc_row tools/probes/rpi_5/rpi5_tiled_target driver/src/v3d third_party/mesa-26.2.1/include third_party/mesa-26.2.1/src/broadcom/cle third_party/mesa-26.2.1/src/broadcom/common third_party/mesa-26.2.1/src/util
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../../../.." && pwd)
