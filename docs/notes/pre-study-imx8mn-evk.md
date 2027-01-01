@@ -186,7 +186,7 @@ Read by a later session that wrote nothing to the board and changed no setting. 
 
 ## 3. Storage record [observe]
 
-*As surveyed on 2026-12-24; see section 2.2. No hash or file list of this section has been read again since. The later chain has U-Boots and a stored environment that the survey did not see (the U-Boots are in the two boot partitions, section 2.2), so the hashes of the boot partitions and of sectors 64..16383 (the survey's environment area) may no longer match; which areas were written is not shown. The second partition also holds `/root/jog-display.bin` (section 2.2). This section stays as the restore reference; section 9.1 says what to read before a restore.*
+*Surveyed on 2026-12-24. The four hashes outside the filesystems and the boot partition's file list were read again on 2027-01-01 (the table and the paragraphs below carry their date). The partition table (`sfdisk -d`), the filesystem figures and the image's release were not read again; they stay as surveyed (see section 2.2).*
 
 **eMMC user area** (`/dev/mmcblk2`, `sfdisk -d`; DOS label, disk id 0x076c4a2a, 512-byte sectors):
 
@@ -197,16 +197,29 @@ Read by a later session that wrote nothing to the board and changed no setting. 
 
 About 19.6 GiB after p2 is unpartitioned. `mmcblk2boot0` and `mmcblk2boot1` are 4 MiB each, `force_ro` 1, not write protected.
 
-**Hashes of the areas outside the filesystems** (sha256):
+**Hashes of the areas outside the filesystems** (sha256). The second column is what the survey read and what a restore to the surveyed state has to match; the third is what the eMMC held on 2027-01-01, read from NXP's Linux without a write:
 
-| Area | sha256 |
+| Area | sha256, 2026-12-24 | sha256, 2027-01-01 | |
+|---|---|---|---|
+| `mmcblk2boot0` (whole, 4 MiB) | `b94bb06a29af9e05ce6c326d64355ed0b77d64772ebf8fbe96aefac70462b261` | `4781bbda3dcce9755d5804fd22f810320006b3044ccd7a280449ed5ea1088cbd` | **changed** |
+| `mmcblk2boot1` (whole, 4 MiB) | `bb9f8df61474d25e71fa00722318cd387396ca1736605e1248821cc0de3d3af8` | `a3891665985055c2eb487fe4fe0cdc5b404ec40c61fc2d37d82405cacd653e89` | **changed** |
+| `mmcblk2` sector 0 (MBR) | `75ea28aee355c26b32caf23078c84af77e35c8957acd62d461152895a3e9e7ca` | `75ea28aee355c26b32caf23078c84af77e35c8957acd62d461152895a3e9e7ca` | unchanged |
+| `mmcblk2` sectors 64..16383 (boot image copy and the environment area) | `b5d91466fccee748cc5726e030f00c7db4f467b548a886f37a9d981ef764f6af` | `fd9f676f02877401c8ceb9556b14e3e86b516e68122bfd646235f77189ea6412` | **changed** (the environment only) |
+
+What the changed areas hold, as read on 2027-01-01 [observe]:
+
+| Area | Version strings (`strings`, with their byte offset in the area) |
 |---|---|
-| `mmcblk2boot0` (whole, 4 MiB) | `b94bb06a29af9e05ce6c326d64355ed0b77d64772ebf8fbe96aefac70462b261` |
-| `mmcblk2boot1` (whole, 4 MiB) | `bb9f8df61474d25e71fa00722318cd387396ca1736605e1248821cc0de3d3af8` |
-| `mmcblk2` sector 0 (MBR) | `75ea28aee355c26b32caf23078c84af77e35c8957acd62d461152895a3e9e7ca` |
-| `mmcblk2` sectors 64..16383 (boot image copy and the environment area) | `b5d91466fccee748cc5726e030f00c7db4f467b548a886f37a9d981ef764f6af` |
+| `mmcblk2boot0` | 0x12825 `U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)`; 0x868a1 `U-Boot 2026.04-g35ccdb119a1d-dirty (Dec 29 2026 - 02:54:59 +0900)`, newer than the first U-Boot of section 2.2 |
+| `mmcblk2boot1` | 0xc7a47 `U-Boot 2026.04-g35ccdb119a1d-dirty`; 0xd164f `U-Boot 2026.04-g35ccdb119a1d-dirty (Dec 28 2026 - 09:30:09 +0900)`; 0x133573 and 0x13c4f5 `U-Boot 2026.04-lf_v2026.04+g6eeef838dac+p0` (the latter dated Jun 02 2026) |
+| `mmcblk2` from sector 64 | SPL and U-Boot `2026.04-lf_v2026.04+g6eeef838dac+p0` (Jun 02 2026) only: NXP's boot image |
 
-**Boot partition** (`mmcblk2p1`), every file, size in bytes and sha256 (all dated 2011-04-05, the image builder's fixed date):
+- **Sectors 64..16383.** The stored environment lies at byte 0x700000 of the user area (`jog_boot=` and `linux_bootcmd=` are found there), and nothing non-zero follows its 3576th byte up to 8 MiB. With the 16 KiB from 0x700000 replaced by zeros, in memory only, the area hashes to the survey's `b5d914...f6af` exactly. So the environment is the one thing written here, and the boot image copy is as surveyed.
+- **`mmcblk2boot1`.** The survey's `bb9f8d...3af8` is the sha256 of 4 MiB of zeros: the partition was empty.
+- **`mmcblk2boot0`.** The survey's hash was not rebuilt. The first 2 MiB from sector 64 of the user area, which the survey found identical to those of `boot0` (section 2), have the sha256 `287ae45de3e19fcf2870d932ded70d109b101744a6cbfcf976c02dcd86feca5c` for `boot0` today and `4ec46cbe874faf60b3d476a4acf19e1619b82ecd6b8e78294db9517960c570f8` for the user area; the two first differ at byte 360455. The unchanged user-area copy followed by zeros to 4 MiB does not give `b94bb0...b261`, at any length in steps of 512 bytes from 1 MiB.
+- **EXT_CSD** (`mmc extcsd read`): `PARTITION_CONFIG` 0x08 (boot partition 1 enabled, no access to a boot partition), `BOOT_BUS_CONDITIONS` 0x00, `BOOT_INFO` 0x07, `BOOT_WP` 0x00, as surveyed. Both boot partitions have `force_ro` 1.
+
+**Boot partition** (`mmcblk2p1`), every file, size in bytes and sha256 (all dated 2011-04-05, the image builder's fixed date). Read again on 2027-01-01: the same 37 files with the same sizes and sha256, and no other file (no `boot.scr`, no `yakogl/`), so one column serves both dates:
 
 | File | Size | sha256 |
 |---|---|---|
@@ -248,7 +261,11 @@ About 19.6 GiB after p2 is unpartitioned. `mmcblk2boot0` and `mmcblk2boot1` are 
 | `mcore-demos/imx8mn_m7_TCM_sai_low_power_audio.bin` | 39992 | `a515472e0e76e83afc52d70ae8b13e67a3638babb1cd8fc7e4e28030f4ca177a` |
 | `tee.bin` | 612336 | `861158353bef9380521aac6c11b9812c4248b51b56799cdcdddc65bca6fa7b62` |
 
-The root filesystem was not hashed (it changes as Linux runs).
+The root filesystem was not hashed (it changes as Linux runs). One file of it, which the later chain boots from (section 2.2), was read on 2027-01-01; the survey has no value for it:
+
+| File on `mmcblk2p2` | Size | Modified | sha256, 2027-01-01 |
+|---|---|---|---|
+| `/root/jog-display.bin` | 9724912 | 2026-12-28 12:11 UTC | `d8f6e93db67ca2c9e577b01559b835268b36d51c1d03314d317be1e8173d4a16` |
 
 **The image.** `/etc/os-release`: `ID=fsl-imx-xwayland`, "NXP i.MX Distro with Wayland and XWayland 6.18-wrynose (wrynose)"; kernel `6.18.20-2.0.0-gb096ce610e95` (built Jun 9 2026); TF-A and U-Boot carry `lf-6.18.20-2.0.0` and `lf_v2026.04`. `/etc/version` holds only a placeholder stamp. The release is NXP's **Linux 6.18.20_2.0.0** [observe]. The image has GoPoint, containerd, gcc, python3, perl, glmark2 and the Weston demos; that fits NXP's full demo image (`imx-image-full`), not checked against a manifest. [observe]
 
@@ -354,16 +371,25 @@ The facts an item that brings the board up needs, gathered from the sections abo
 
 ### 9.1 How to restore
 
-- **Our image started from U-Boot with `loady` and `go`**: nothing was written; the image's reset (watchdog) brings NXP's Linux back by itself. No restore is needed [slice 2026-12-25-imx8mn-gltest-9c390ea8]. *(as surveyed; see section 2.2)*
-- **Files staged on the eMMC's FAT partition** (`/yakogl/*`, `/boot.scr`): `tools/board.sh imx8mn disarm` removes them; each write prints its `UNDO:` line first. Deleting `boot.scr` is the whole restore, since `bootflow scan` then finds nothing and `bsp_bootcmd` boots NXP's image [sections 5 and 2; slice 2026-12-26-imx8mn-standalone-bf40577f]. *(as surveyed; see section 2.2)* On the later chain, remove an armed `boot.scr` before `run linux_bootcmd` is used to start NXP's Linux, or it starts the script's image [observe: read-only session of 2026-12-30].
-- **The eMMC re-written or broken**: the hashes in section 3 say whether it matches. NXP's prebuilt demo image (release Linux 6.18.20_2.0.0, NXP account needed) is written with `uuu` over USB serial download (SW1101 `1000` and a cable to the USB-C port, both a person's work: section 6) or with `dd` from a running Linux [section 5]. *(as surveyed; see section 2.2)*
-- **U-Boot's variables**: none was saved; the stored environment has a bad CRC and the built-in default is used, so there is nothing to restore. *(as surveyed; see section 2.2)*
+**What differs from the survey** (section 3, read on 2027-01-01). "Copy" means bytes, or a way to make them, that give back the recorded hash.
 
-**Not known about the chain found on 2026-12-28** (section 2.2; `README.md` of the slice `tools/cts/log/2026-12-28-imx8mn-display-b5b51ed7/`):
+| Area | Against 2026-12-24 | Back to the surveyed state | Today's content, if it is lost |
+|---|---|---|---|
+| `mmcblk2boot0` | changed | **No byte-exact copy is known.** The user area from sector 64 still holds NXP's boot image, unchanged, and writing it to `boot0` is the way to an NXP boot image there; that it gives the recorded hash is not shown (section 3), and it was not tried. | **No copy is known**: the U-Boot built Dec 29 is not in this tree. |
+| `mmcblk2boot1` | changed | Zeros over the whole 4 MiB give the recorded hash. | **No copy is known** of the U-Boot built Dec 28. |
+| `mmcblk2` sector 0 | unchanged | Nothing to do. | The same. |
+| `mmcblk2` sectors 64..16383 | changed, in the environment only | Zeros over the 16 KiB at byte 0x700000 (sectors 14336..14367) give the recorded hash; U-Boot then uses its default environment. | **No copy is known** of the stored environment. Section 2.2 gives its `bootcmd`, `jog_boot` and `linux_bootcmd` only, not the rest. |
+| Files on `mmcblk2p1` | unchanged | Nothing to do. | NXP's image (below). |
+| `/root/jog-display.bin` | not there at the survey | Delete it, together with the boot partitions and the environment that start it. | **No copy is known**: its source is not in this tree. |
 
-- Who installed it: someone other than the session that found it [`README.md`].
-- Whether it is to stay. Until that is known, writing section 3's areas back, or storing the default environment, could remove it.
-- Which of section 3's hashes still match. Before a restore, read again the sha256 of `mmcblk2boot0`, `mmcblk2boot1`, sector 0, sectors 64..16383 and every file of the boot partition, and compare them with section 3.
+The three changed areas belong to the later chain (section 2.2). Restoring any of them to the surveyed state removes a part of it that cannot be put back, so **copy `boot0`, `boot1`, the 16 KiB at 0x700000 and `jog-display.bin` off the board first**. No such copy was made on 2027-01-01, and they are not to be committed. Who installed the chain and whether it is to stay are still not known (the slice `tools/cts/log/2026-12-28-imx8mn-display-b5b51ed7/`, `README.md`); until they are, do not restore. The zero writes above are derived from the hashes; none was tried on the board.
+
+- **Our image started from U-Boot** (`run`, `run --staged`, `loady` and `go`): nothing was written to the eMMC by the start. The image's reset (watchdog) starts the jog image, not NXP's Linux (section 2.2); `tools/board.sh imx8mn linux` brings NXP's Linux up, after a power cycle when the jog image runs.
+- **Files staged on the eMMC's FAT partition** (`/yakogl/*`, `/boot.scr`): `tools/board.sh imx8mn disarm` removes them; each write prints its `UNDO:` line first. With them gone the partition is to match section 3's list again. An armed `boot.scr` is taken by `run linux_bootcmd`; the runner's `linux` verb looks for it and does not start it.
+- **The eMMC re-written or broken**: NXP's prebuilt demo image (release Linux 6.18.20_2.0.0, NXP account needed) is written with `uuu` over USB serial download (SW1101 `1000` and a cable to the USB-C port, both a person's work: section 6) or with `dd` from a running Linux [section 5]. That gives back NXP's image, not the chain or the jog image, and no hash of a rewritten board has been compared with section 3.
+- **U-Boot's variables**: the survey found none saved. An environment is stored now; this tree's runner never saves one. Do not run `env default -a` and `saveenv`: it replaces the stored environment and does not give back the surveyed, empty area.
+
+To see whether anything has moved since 2027-01-01, read section 3's areas again from NXP's Linux and compare them with its newer column.
 
 ### 9.2 Not read yet
 
