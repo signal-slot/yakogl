@@ -27,6 +27,18 @@ impl<'s> Nir<'s> {
         Ok(b)
     }
 
+    /// Adds the `if` `region` to the table, as the region closed after
+    /// every one so far (its [`IfRegion::seq`] is set here). A table that is full refuses:
+    /// asked here, where the entry is taken, since an `if` closes after
+    /// the ones nested in it, which take theirs while it is walked.
+    pub(in super::super) fn push_if(&mut self, region: IfRegion) -> Result<(), MaliError> {
+        let slot = self.ifs.get_mut(self.nifs).ok_or(MaliError::BlockTableFull)?;
+        *slot = IfRegion { seq: self.nseq, ..region };
+        self.nseq += 1;
+        self.nifs += 1;
+        Ok(())
+    }
+
     /// Block `a` dominates block `b`: it is `b` or on `b`'s dominator chain.
     pub fn dominates(&self, a: u8, b: u8) -> bool {
         let mut x = b;

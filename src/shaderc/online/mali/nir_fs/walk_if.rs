@@ -104,9 +104,6 @@ pub(super) fn walk_if_sides(
     if !compare(cond) && !capped && !second_exit {
         return Err(MaliError::IfForm);
     }
-    if f.nir.nifs >= nir::MAX_IFS {
-        return Err(MaliError::BlockTableFull);
-    }
     let before = f.nir.cur;
     let (saved_locals, saved_colour) = (f.push_locals(locals)?, f.colour);
     /* a nested `if` that ends a side joins where the side's successor
@@ -249,9 +246,7 @@ pub(super) fn walk_if_sides(
         f.colour = then_colour.or(f.colour);
     }
     let guard = matches!(exit, IfExit::Guard(_));
-    let seq = f.nir.nseq;
-    f.nir.nseq += 1;
-    f.nir.ifs[f.nir.nifs] = nir::IfRegion {
+    f.nir.push_if(nir::IfRegion {
         cond,
         before,
         then_first,
@@ -262,11 +257,10 @@ pub(super) fn walk_if_sides(
         live: true,
         guard,
         brk,
-        seq,
+        seq: 0,
         single: matches!(exit, IfExit::Guard(Unroll { merged: true, .. })),
         inot: false,
-    };
-    f.nir.nifs += 1;
+    })?;
     Ok(flow)
 }
 

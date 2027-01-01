@@ -1579,6 +1579,13 @@ fn gap_cases() -> Vec<(u32, String, MaliError)> {
         format!("precision highp float; varying vec4 v; void main(){{ float r = v.z; {ifs} gl_FragColor = vec4(r, 0.0, 0.0, 1.0); }}"),
         MaliError::BlockTableFull,
     ));
+    /* as many as it holds, in one more: that one takes its entry after them */
+    let ifs = "if (v.x > h) r = min(v.y, v.z); ".repeat(32);
+    v.push((
+        FS,
+        format!("precision highp float; varying vec4 v; uniform float h; void main(){{ float r = v.z; if (v.w > h) {{ {ifs} }} gl_FragColor = vec4(r, 0.0, 0.0, 1.0); }}"),
+        MaliError::BlockTableFull,
+    ));
     /* past the FAU's 128 words, a load Mesa keeps as other than whole fp32
      * words (fau.rs `keep_loads`) */
     v.push((VS, fp16_uniforms_past_the_fau(), MaliError::UboFallback));

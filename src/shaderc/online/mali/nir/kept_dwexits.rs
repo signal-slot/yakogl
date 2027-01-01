@@ -237,12 +237,7 @@ pub(super) fn vs_dwexits_exit(
     let else_first = vs.new_block(before)?;
     let join = vs.new_block(before)?;
     vs.cur = join;
-    if vs.nifs >= MAX_IFS {
-        return Err(MaliError::BlockTableFull);
-    }
-    let seq = vs.nseq;
-    vs.nseq += 1;
-    vs.ifs[vs.nifs] = IfRegion {
+    vs.push_if(IfRegion {
         cond: mask,
         before,
         then_first,
@@ -253,11 +248,10 @@ pub(super) fn vs_dwexits_exit(
         live: true,
         guard: false,
         brk: Some(s.lp),
-        seq,
+        seq: 0,
         single: false,
         inot: false,
-    };
-    vs.nifs += 1;
+    })?;
     Ok(())
 }
 

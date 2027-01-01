@@ -73,9 +73,7 @@ pub(super) fn vs_kept_head(
     vs.cur = after;
     s.brk = then_first;
     *s.brk_locals = *locals;
-    let seq = vs.nseq;
-    vs.nseq += 1;
-    vs.ifs[vs.nifs] = IfRegion {
+    vs.push_if(IfRegion {
         cond,
         before,
         then_first,
@@ -86,10 +84,9 @@ pub(super) fn vs_kept_head(
         live: true,
         guard: false,
         brk: Some(s.lp),
-        seq,
+        seq: 0,
         single: false,
         inot: false,
-    };
-    vs.nifs += 1;
+    })?;
     Ok(())
 }
