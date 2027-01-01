@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-imx8mn-glmark2-36b01cd6-gatingctl: one line per case, from the consoles: a scene's first pass in boot 1, a scene with a recovered GPU hang in any boot is a Fail without a value (README.md)
+case	status	value	detail
+glmark2 [function] fragment-complexity=medium:fragment-steps=5	Pass	11.143	
+glmark2 [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5	Fail	-	GPU hang: fence did not complete in 2000 ms, GPU reset, 3 time(s) in 10 passes over 1 boots: boot 1 entry 1 fence 2227; boot 1 entry 13 fence 17238; boot 1 entry 19 fence 24153
+glmark2 [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5	Pass	6.986	
+glmark2 score	Pass	122	glmark2 Score
