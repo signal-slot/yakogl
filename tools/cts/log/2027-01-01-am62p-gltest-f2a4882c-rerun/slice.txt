@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-am62p-gltest-f2a4882c-rerun: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=gltest
+commit=f2a4882c056650800e032a14fe366185c22abf5f
+date=2027-01-01
+result=cases
+replaces=2027-01-01-am62p-gltest-f2a4882c
+scope=gl_test case 274 (fetchgang) alone, in a boot of its own, second of two runs of one image; standalone boot from the board's eMMC (BOARD_BOOT=uboot-mmc); GPU resets in the run: 0
