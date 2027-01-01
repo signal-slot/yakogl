@@ -117,6 +117,20 @@ case ${MP2S_ON_BOARD:-}:$of in
 esac
 exec /bin/dd "$@"
 EOF
+cat >"$W/bin/sha256sum" <<'EOF'
+#!/bin/bash
+# on the fake board, the file $FK/sha.fail names cannot be read: the others are
+# still hashed and the status is 1, as sha256sum does (a stub, not chmod, which
+# does not stop root)
+if [ "${MP2S_ON_BOARD:-}" = 1 ] && [ -s "$FK/sha.fail" ]; then
+    unread=$(cat "$FK/sha.fail") args=() rc=0
+    for a in "$@"; do
+        if [ "$a" = "$unread" ]; then echo "sha256sum: $a: Input/output error" >&2; rc=1; else args+=("$a"); fi
+    done
+    [ "$rc" = 0 ] || { /usr/bin/sha256sum "${args[@]}"; exit "$rc"; }
+fi
+exec /usr/bin/sha256sum "$@"
+EOF
 for t in fw_printenv fw_setenv; do
     printf '#!/bin/sh\necho "%s: Cannot initialize environment" >&2\necho "%s $*" >>"$FK/fw.log"\nexit 1\n' "$t" "$t" >"$W/bin/$t"
 done
@@ -540,6 +554,13 @@ else
     echo "changed" >>"$FK/boot/Image.gz"
     expect "uninstall with a changed stock file needs a person" 5 live uninstall
     has "it says NEEDS A PERSON" 'NEEDS A PERSON'
+    # one file of /boot cannot be hashed: the listing fails, it does not just
+    # lack a line
+    fake "$FIX/pristine.bin"
+    echo ./stm32mp257f-dk.dtb >"$FK/sha.fail"
+    expect "install with an unreadable file under /boot" 3 live install
+    has "it says /boot cannot be listed" 'cannot list /boot'
+    [ ! -e "$FK/boot/yakogl" ] && ok "with an unreadable file nothing was staged" || bad "unreadable file" "staged"
     unset MP2S_BOOT_MANIFEST
 fi
 
