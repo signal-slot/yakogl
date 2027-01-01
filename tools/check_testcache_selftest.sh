@@ -7,7 +7,6 @@
 # into a tree of its own (below), so it runs beside other rows.
 # gate-row: row: tools   check.sh test cache: record, skip, run again on a new key
 # gate-row: run: tools/check_testcache_selftest.sh
-# gate-row: scope: local
 #
 # Pins tools/check.sh's test cache (cargo_test). A binary that passed in a
 # run with YAKOGL_CHECK_RECORD is skipped by the next run with the same key;

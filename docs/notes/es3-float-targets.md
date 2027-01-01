@@ -314,7 +314,7 @@ and R32F joins them (A). Reasons:
   `es3_formats_v3d.rs`, `es3_gl_core.rs`: those that render or clear into R32F
   need a host-only switch like `HOST_SRGB_RT` (`src/core/backend.rs:562`) for the
   extension, which belongs to the item but touches #330's test files).
-- Gate: the pull request's CI (`src/gl` reach means the local set). No
+- Gate: the pull request's CI (`src/gl` reaches every row). No
   generated file moves.
 - Rows: `fbo.completeness.renderable.renderbuffer.color0.r32f` and
   `texture.color0.r32f` Fail to Pass on the host and boards. The rerun item

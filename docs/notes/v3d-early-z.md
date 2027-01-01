@@ -202,7 +202,7 @@ emits**, which is what the board then reads:
   changes); it is part of the gate regardless.
 
 Gate: the pull request's CI reaches the v3d rows; the driver change also
-reaches the local set (`driver/src/v3d`).
+reaches the rows that read `driver/src/v3d`.
 
 ## (d) The gain per scene
 

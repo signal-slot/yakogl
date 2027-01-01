@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# What a change reaches (--changed, --local): the rows whose definition a
+# What a change reaches (--changed): the rows whose definition a
 # change of the script or of a check.rows file changed, and the rows the
 # reads record of main says read what it changed. A part of
 # tools/check.sh, which loads it once its arguments are read.

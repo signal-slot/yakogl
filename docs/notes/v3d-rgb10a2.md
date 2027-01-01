@@ -300,8 +300,7 @@ entries also run the rest of `tests/`, `tests/es3_sized_formats.rs` and
    (`src/gl/es3_format_tests.rs:33`, which sets `TEST_EXTRA_SAMPLED`), in the
    style of that file. They cover a 10/10/10/2 renderbuffer, a complete
    framebuffer with the texture attached, and a mipmap chain averaged field by
-   field. This commit touches `src/gl`, so its gate run is the full `--local`
-   set (CLAUDE.md); keep it free of V3D edits.
+   field. This commit touches `src/gl`, so its gate run reaches most rows; keep it free of V3D edits.
 3. **The flip.** Add `GLES_TEXFMT_RGB10A2` to `V3D_SAMPLED_TEXFMTS`, reword
    `src/v3d/texture.rs:111` and the doc comment at `src/core/backend.rs:230-232`.
    Tests that change, and why:

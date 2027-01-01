@@ -43,7 +43,7 @@ step() {
     if [ "$FIRST_PHASE" -eq 1 ]; then
       first_event skip "$row_uses" "$row_key" "$row_needs" "$row_needs_how" "$row_w" "$label" "$@"
     else
-      lane_skipped "$row_uses" "$ROW_SCOPES" "$label" "$row_key" "$row_needs" "$row_needs_how" "$@"
+      lane_skipped "$row_uses" "$label" "$row_key" "$row_needs" "$row_needs_how" "$@"
     fi
     skip "$label"
     return 0
@@ -72,7 +72,7 @@ step() {
   if [ "$pull" -eq 1 ] && [ "$ONLY_PULLER_LEFT" -eq 0 ]; then only_out=0; fi
   ONLY_PULLER_LEFT=$only_out lane_writers "$label" "$row_uses"
   if [ "$only_out" -eq 1 ]; then
-    lane_skipped "$row_uses" "$ROW_SCOPES" "$label" "$row_key" "$row_needs" "$row_needs_how" "$@"
+    lane_skipped "$row_uses" "$label" "$row_key" "$row_needs" "$row_needs_how" "$@"
     for h in $row_uses; do
       case "$h" in w:tree) ;; w:?*) LANE_SKIPPED_ONLY[${h#w:}]=1 ;; esac
     done

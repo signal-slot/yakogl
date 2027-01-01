@@ -40,7 +40,6 @@
 #
 # gate-row: row: tools   check.sh order runs: shuffled, on threads, each test alone
 # gate-row: run: tools/check_order_selftest.sh
-# gate-row: scope: local
 set -u
 cd "$(dirname "$0")/.." || exit 2
 top=$PWD

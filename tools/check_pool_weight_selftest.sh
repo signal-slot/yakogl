@@ -23,7 +23,6 @@
 # line at most the cores; no row above the cores.
 # gate-row: row: tools   check.sh pool weights: the cores, the order, the rows' weights
 # gate-row: run: tools/check_pool_weight_selftest.sh
-# gate-row: scope: local
 set -u
 export LC_ALL=C LANG=C LANGUAGE=C
 cd "$(dirname "$0")/.." || exit 2

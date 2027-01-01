@@ -71,8 +71,8 @@ fi
 # label is the path, check.sh's selftest_row runs it
 us=$'\x1f'
 got=$(cd "$tree" && python3 -I "$tool" --blocks 2> "$tmp/err" | sed -n '1p;6p')
-if [ "$got" = "row${us}b/selftest.sh${us}tools   b/selftest.sh${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}selftest_row${us}b/selftest.sh
-row${us}tools/py_selftest.py${us}tools   tools/py_selftest.py${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}selftest_row${us}tools/py_selftest.py" ] &&
+if [ "$got" = "row${us}b/selftest.sh${us}tools   b/selftest.sh${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}selftest_row${us}b/selftest.sh
+row${us}tools/py_selftest.py${us}tools   tools/py_selftest.py${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}selftest_row${us}tools/py_selftest.py" ] &&
   [ "$(cd "$tree" && python3 -I "$tool" --blocks | wc -l)" = 8 ]; then
   ok "--blocks: the list as rows"
 else

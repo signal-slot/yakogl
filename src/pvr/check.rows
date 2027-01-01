@@ -49,7 +49,6 @@ run: cargo_test --no-fail-fast -p yakogl-pvr --no-default-features --features ho
 row: test    yakogl-pvr host-test,gpu-powervr,shaderc-online
 run: cargo_test --no-fail-fast -p yakogl-pvr --no-default-features
   --features host-test,gpu-powervr,shaderc-online
-scope: local
 
 row: test    yakogl-pvr host-test,gpu-powervr,shaderc-online,report-es2
 run: cargo_test --no-fail-fast -p yakogl-pvr --no-default-features
@@ -64,7 +63,6 @@ run: cargo clippy -p yakogl-pvr --no-default-features --features host-test,gpu-p
 row: clippy  yakogl-pvr host-test,gpu-powervr,shaderc-online
 run: cargo clippy -p yakogl-pvr --no-default-features
   --features host-test,gpu-powervr,shaderc-online --all-targets
-scope: local
 
 row: clippy  yakogl-pvr host-test,gpu-powervr,shaderc-online,report-es2
 run: cargo clippy -p yakogl-pvr --no-default-features

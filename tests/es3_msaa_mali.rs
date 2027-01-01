@@ -43,7 +43,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table also local
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 
 #![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-mali", not(feature = "report-es2")))]
 /* each rig leaves the other's helpers unused */

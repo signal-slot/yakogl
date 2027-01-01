@@ -8,7 +8,6 @@
 # built here (--root), never read from the tree.
 # gate-row: row: tools   tree key scan: concat!, format!, join chains, parent directories
 # gate-row: run: tools/check_tree_key_scan_selftest.sh
-# gate-row: scope: local
 set -u
 cd "$(dirname "$0")/.." || exit 2
 scan=tools/check_tree_key_scan.py

@@ -4,17 +4,16 @@
 # The rows of the workspace as a whole: its formatting, and what the
 # archives built from it hold.
 
-# Every crate of the workspace is formatted. In the local set: a red fmt is
-# a defect, not a matter of taste.
+# Every crate of the workspace is formatted: a red fmt is a defect, not a
+# matter of taste.
 row: cargo fmt --check
 run: cargo fmt --check
 kind: none
-scope: local
 
 # The feature sets the whole suite runs in: for each, tools/check.sh makes
 # the rows `clippy  <features>` (every target) and `test    <features>`
-# (every test target, or those a change of tests/ reaches), in this order,
-# in the --local set where `also: local` says so. The first is the set of --quick.
+# (every test target, or those a change of tests/ reaches), in this order.
+# The first is the set of --quick.
 suite: host-test,gpu-powervr
 
 suite: host-test,gpu-powervr,report-es2
@@ -22,10 +21,8 @@ suite: host-test,gpu-powervr,report-es2
 suite: host-test,gpu-vivante
 
 suite: host-test,gpu-powervr,shaderc-online
-also: local
 
 suite: host-test,gpu-vivante,shaderc-online
-also: local
 
 # The pair every dEQP-GLES2 online image is built from: it refuses GLSL ES
 # 3.00, so tests that compile ES 3.00 are cfg'd out of it.

@@ -51,7 +51,7 @@
 //! is refused now or is not in the corpus. A refusal that became `ok` passes
 //! and is printed; the second command above lists it.
 //!
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table also local
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 use core::ffi::c_char;
 use std::collections::BTreeMap;

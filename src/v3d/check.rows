@@ -51,7 +51,6 @@ run: cargo_test --no-fail-fast -p yakogl-v3d --no-default-features
 # tests/check.rows.
 row: clippy  host-test,gpu-v3d,shaderc-online,no-shader-table
 run: cargo clippy --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --all-targets
-scope: local
 
 # The same with `report-es2`, linted; its --lib row is below.
 row: clippy  host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2
@@ -79,7 +78,6 @@ run: cargo clippy -p yakogl -p yakogl-v3d -p yakogl-gl -p yakogl-shaderc --no-de
 row: clippy  yakogl-v3d host-test,gpu-v3d,shaderc-online,no-shader-table
 run: cargo clippy -p yakogl-v3d --no-default-features
   --features host-test,gpu-v3d,shaderc-online,no-shader-table --all-targets
-scope: local
 
 row: clippy  yakogl-v3d host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2
 run: cargo clippy -p yakogl-v3d --no-default-features
