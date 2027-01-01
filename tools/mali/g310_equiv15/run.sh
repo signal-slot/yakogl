@@ -9,8 +9,9 @@
 # standing check tools/mali/g310_check.sh; its per-reference lines are
 # verdicts.txt. Needs TMPDIR and CONNECTED_DEPS_DIR (the Mesa drm-shim build).
 # Exit 1 if any differs. --probe: exit 0 when the host has CONNECTED_DEPS_DIR.
-# Without the shim or pan_shc (g310_check.py; nothing is built here) the row
-# is a gap (--probe-deps).
+# Without the shim or MESA_PAN_TREE's pan_shc (g310_check.py) the row is a
+# gap (--probe-deps). The pan_shc it runs is this checkout's, built under
+# TMPDIR against MESA_PAN_TREE, which is only read ($PAN_SHC overrides).
 #
 # gate-row: row: tools   g310_equiv15: G310v2 = G610 on the references added after 16e01877f
 # gate-row: run: tools/mali/g310_equiv15/run.sh
@@ -28,6 +29,13 @@ here="$(cd "$(dirname "$0")" && pwd)"
 scratch="${TMPDIR:?set TMPDIR}/g310_equiv15.$$"
 mkdir -p "$scratch"
 trap 'rm -rf "$scratch"' EXIT
+# the tree's own binary is whatever checkout last built it
+if [ -z "${PAN_SHC:-}" ]; then
+  tree=${MESA_PAN_TREE:-${CONNECTED_DEPS_DIR:?set MESA_PAN_TREE}/mesa-pan/mesa-26.2.1}
+  "$here/../build_pan_shc.sh" --out "$scratch/pan_shc-build" "$tree" >"$scratch/pan_shc.log" 2>&1 ||
+    { tail -20 "$scratch/pan_shc.log"; exit 1; }
+  export PAN_SHC="$scratch/pan_shc-build/pan_shc.bin"
+fi
 refs=(
   alu_ifphibool
   deqp_birlk_0d19987a92d9c6e7
