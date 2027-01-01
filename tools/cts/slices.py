@@ -32,7 +32,8 @@ cases     Writes DIR/cases.tsv from the slice's own run files, the one reader
           `Test case` line), gl_test consoles (`gl_test: case N <name>: PASS`,
           `v3d_gl_test: case N PASS`), the Mali glmark2 runner's
           run/scenes.tsv, a Zephyr glmark2 console (glmark2-ms.py's
-          parser), and the i.MX8MP tree's count table (results.tsv:
+          parser; a scene during which the GPU hung, was reset or lost
+          work is a Fail, and a hang outside every scene is a problem), and the i.MX8MP tree's count table (results.tsv:
           index, filter, counts, failing names; imx8mp-gles3-merge.py's
           reader). A dEQP console's result line whose name does not belong
           to the case its last Test case line opened was garbled by the
@@ -596,12 +597,18 @@ def from_mali_scenes(path):
 
 
 def from_glmark2_console(path):
-    """a Zephyr glmark2 console (glmark2-ms.py's parser); value = ms a frame"""
+    """a Zephyr glmark2 console (glmark2-ms.py's parser); value = ms a frame.
+    A scene during which the GPU hung is a Fail without a value: its frame
+    time holds the wait for the hung job."""
     gm = load_module("glmark2-ms.py", "glmark2_ms")
-    rows, _, score, _, probs = gm.parse(open(path, encoding="utf-8", errors="replace").read())
+    hangs = {}
+    rows, _, score, _, probs = gm.parse(open(path, encoding="utf-8", errors="replace").read(), hangs)
     out = {}
     for scene, ms, _fps, note in rows:
-        out["glmark2 " + scene] = ("Pass", "%g" % ms, "") if ms is not None else ("Fail", "-", note or "")
+        if scene in hangs:
+            out["glmark2 " + scene] = ("Fail", "-", one_line("; ".join(filter(None, (note, hangs[scene])))))
+        else:
+            out["glmark2 " + scene] = ("Pass", "%g" % ms, "") if ms is not None else ("Fail", "-", note or "")
     if score is not None:
         out["glmark2 score"] = ("Pass", str(score), "glmark2 Score")
     return out, probs

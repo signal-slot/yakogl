@@ -407,6 +407,41 @@ if python3 -I "$tool" cases "$t/x2/$xm" >/dev/null && python3 -I "$tool" check "
    diff <(tail -n +5 "$t/x2/$xm/cases.tsv") <(printf 'glmark2 [build] use-vbo=false\tPass\t25.751\t\nglmark2 [build] use-vbo=true\tPass\t19.656\t\nglmark2 [bump] bump-render=height\tFail\t-\tset up failed\nglmark2 score\tPass\t46\tglmark2 Score\n') >/dev/null; then
   ok "x2 glmark2 slice: stamped scene lines (one cut in two), the score, value=ms, then check"
 else bad "x2 glmark2 slice: $(cat "$t/x2/$xm/cases.tsv" 2>&1)"; fi
+# A scene whose GPU work was reset prints its FPS line all the same: it is a
+# Fail without a value. A reset after a scene's line belongs to the next scene.
+hung_lines() {  # hung_lines <fence> <reset>: the Vivante back end's lines of one recovered hang
+  printf '%s\n' "E: fence $1 did not complete in 2000 ms (completed $(($1 - 1)))" \
+    'E: === GC7000 stall dump: fence timeout ===' \
+    "E: recover: GPU reset and re-initialised (reset $2); fences through $1 report a lost context" \
+    'I: yakogl: GPU work lost: backend wait_kick returned -140; results that depended on it are withheld'
+}
+hang="$t/cases/hang"; mkdir -p "$hang"
+{ printf '%s\n' '[build] use-vbo=false: FPS: 220 FrameTime: 4.545 ms'
+  printf '%s' '[loop] fragment-loop=false:fragment-steps=5:vertex-steps=5:'
+  hung_lines 100 1
+  printf '%s\n' ' FPS: 109 FrameTime: 9.176 ms' '[pulsar] <default>: FPS: 173 FrameTime: 5.780 ms'
+  hung_lines 200 2
+  printf '%s\n' '[ideas] speed=duration: FPS: 147 FrameTime: 6.803 ms' '  glmark2 Score: 138' \
+    'glmark2: 800x600, shown yes, GPU resets 2, GL errors recorded 0'
+} > "$hang/console.txt"
+hung() {  # hung <fence> <reset>: the detail of that hang
+  printf 'GPU hang: fence %s did not complete in 2000 ms (completed %s); recover: GPU reset and re-initialised (reset %s); yakogl: GPU work lost: backend wait_kick returned -140' "$1" "$(($1 - 1))" "$2"
+}
+hang_row() { grep -F "glmark2 $1" "$hang/cases.tsv"; }
+hrc=0; python3 -I "$tool" cases "$hang" >/dev/null || hrc=$?
+if [ "$hrc" = 0 ] && [ "$(hang_row '[build]')" = "$(printf 'glmark2 [build] use-vbo=false\tPass\t4.545\t')" ] &&
+   [ "$(hang_row '[pulsar]')" = "$(printf 'glmark2 [pulsar] <default>\tPass\t5.78\t')" ]; then
+  ok "glmark2: a scene without a hang stays a Pass"; else bad "glmark2 clean scene: $(cat "$hang/cases.tsv" 2>&1)"; fi
+if [ "$(hang_row '[loop]')" = "$(printf 'glmark2 [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5\tFail\t-\t%s' "$(hung 100 1)")" ]; then
+  ok "glmark2: a scene whose GPU work was reset is a Fail"; else bad "glmark2 hung scene: $(hang_row '[loop]')"; fi
+if [ "$(hang_row '[ideas]')" = "$(printf 'glmark2 [ideas] speed=duration\tFail\t-\t%s' "$(hung 200 2)")" ]; then
+  ok "glmark2: a reset between two scenes belongs to the later one"; else bad "glmark2 reset between scenes: $(hang_row '[ideas]')"; fi
+{ hung_lines 300 3; echo 'glmark2: 800x600, shown yes, GPU resets 4, GL errors recorded 0'; } >> "$hang/console.txt"
+out=$(python3 -I "$tool" cases "$hang" 2>&1) && out="exit 0: $out"
+case "$out" in "exit 0:"*) bad "glmark2 reset outside a scene: $out";;
+  *"(reset 3)"*"outside any scene"*"counts 4 GPU resets, the scenes show 2"*) ok "glmark2: a reset outside any scene and an uncounted one are problems";;
+  *) bad "glmark2 reset outside a scene: $out";; esac
+
 mkdir -p "$t/x2log"; cp -r "$t/x2/$xn" "$t/x2/$xm" "$t/x2/$xg" "$t/x2/$xz" "$t/x2log/" 2>/dev/null; rm -rf "$t/x2log"/*-c "$t/x2log"/*-b
 cp -r "$t/x2/$xa" "$t/x2log/"
 out=$(python3 -I "$tool" state --log "$t/x2log" --board x2 --set gles2 2>&1)
