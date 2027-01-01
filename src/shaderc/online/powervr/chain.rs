@@ -15,7 +15,7 @@
 
 use super::alloc::{allocate, boundary_of, AllocError, Limits};
 use super::assemble::{build_shader, vertex_output_writes, BuildError, OutWrite};
-use super::prepare::{index_high_shared, prepare_fused, share_common, PrepareError, PrepareStats};
+use super::prepare::{index_high_shared, prepare_fused, share_common_with, PrepareError, PrepareStats};
 use super::sel::{SelGroup, VReg};
 use super::select::{select_in, select_unorm, SelectError, Selected, SharedLayout};
 use crate::shaderc::online::arena::Arena;
@@ -239,6 +239,28 @@ pub fn build_vertex<'a>(
     build_vertex_in(m, None, limits, a, buf)
 }
 
+/// `build`, which shares the samples' data blocks when it is given `true`
+/// and leaves there whether it shared any (`prepare::share_sample_data`). A
+/// shared block holds its registers longer: a program that does not fit for
+/// it is built again with a block for each sample, in the same scratch.
+fn with_shared_blocks<T>(
+    a: &Arena<'_>,
+    mut build: impl FnMut(&mut bool) -> Result<T, ChainError>,
+) -> Result<T, ChainError> {
+    let mark = a.used();
+    let mut blocks = true;
+    match build(&mut blocks) {
+        Err(ChainError::Alloc(AllocError::OutOfRegisters { .. })) if blocks => {
+            // SAFETY: the failed build returned no reference into the arena
+            // (its error holds none), and what it was given lies below
+            // `mark`.
+            unsafe { a.reset_to(mark) };
+            build(&mut false)
+        }
+        r => r,
+    }
+}
+
 /// [`build_vertex`] with the block members read with `ld` ([`SharedLayout`]).
 fn build_vertex_in<'a>(
     m: &'a ir::Module<'a>,
@@ -246,6 +268,17 @@ fn build_vertex_in<'a>(
     limits: Limits,
     a: &'a Arena<'a>,
     buf: &mut [u8],
+) -> Result<Built<'a>, ChainError> {
+    with_shared_blocks(a, |blocks| build_vertex_once(m, layout, limits, a, buf, blocks))
+}
+
+fn build_vertex_once<'a>(
+    m: &'a ir::Module<'a>,
+    layout: Option<SharedLayout<'a>>,
+    limits: Limits,
+    a: &'a Arena<'a>,
+    buf: &mut [u8],
+    blocks: &mut bool,
 ) -> Result<Built<'a>, ChainError> {
     let m = super::abi::with_matrix_varyings_split(m, a).map_err(|_| ChainError::OutOfScratch)?;
     if m.stage != SHC_STAGE_VERTEX {
@@ -259,7 +292,7 @@ fn build_vertex_in<'a>(
     let ubo = ubo_place(sel.groups, layout.as_ref(), TEX_DESC_DWORDS * sampled.len() as u16)?;
     let invariant = invariant_slots(m, a)?;
     let (sel, prep): (Selected<'a>, PrepareStats) = prepare_fused(&sel, a, invariant).map_err(ChainError::Prepare)?;
-    let sel = share_common(&sel, a).map_err(ChainError::Prepare)?;
+    let sel = share_common_with(&sel, a, blocks).map_err(ChainError::Prepare)?;
     let sel = index_high_shared(&sel, a).map_err(ChainError::Prepare)?;
     /* the default's branch-or-predicate, on the arms' final groups */
     let sel = super::select::choose_if_lowering(sel, a).map_err(ChainError::Select)?;
@@ -815,6 +848,24 @@ fn build_fragment_with<'a>(
     rewrite: Option<SelectedRewrite>,
     multi: Option<&MultiKey>,
 ) -> Result<BuiltFragment<'a>, ChainError> {
+    with_shared_blocks(a, |blocks| {
+        build_fragment_once(m, limits, a, buf, blend_key, targets, layout, rewrite, multi, blocks)
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_fragment_once<'a>(
+    m: &'a ir::Module<'a>,
+    limits: Limits,
+    a: &'a Arena<'a>,
+    buf: &mut [u8],
+    blend_key: u32,
+    targets: Option<&[TargetPack]>,
+    layout: Option<SharedLayout<'a>>,
+    rewrite: Option<SelectedRewrite>,
+    multi: Option<&MultiKey>,
+    blocks: &mut bool,
+) -> Result<BuiltFragment<'a>, ChainError> {
     let multi_list = match multi {
         Some(_) if blend_key != 0 || targets.is_some() => {
             return Err(ChainError::Build(BuildError::Unsupported("a multi key beside another key")));
@@ -1128,7 +1179,7 @@ fn build_fragment_with<'a>(
 
     let invariant = invariant_slots(m, a)?;
     let sel: Selected<'a> = prepare_fused(&sel, a, invariant).map_err(ChainError::Prepare)?.0;
-    let sel = share_common(&sel, a).map_err(ChainError::Prepare)?;
+    let sel = share_common_with(&sel, a, blocks).map_err(ChainError::Prepare)?;
     /* The front-face op only when the program still reads it: a
      * gl_FrontFacing whose value nothing used is gone, and pco's record then
      * asks for no op either (8ad4bf6d52933374.frag). */
@@ -2956,7 +3007,7 @@ mod tests {
             let sel = super::super::select::select(m, a).unwrap();
             let (sel, _) = expand_samples(sel, m.uniforms, a).unwrap();
             let (sel, _) = prepare_fused(&sel, a, invariant_slots(m, a).unwrap()).unwrap();
-            let sel = share_common(&sel, a).unwrap();
+            let sel = super::super::prepare::share_common(&sel, a).unwrap();
             let sel = index_high_shared(&sel, a).unwrap();
             let sel = super::super::select::choose_if_lowering(sel, a).unwrap();
             assert_eq!(sel.groups, b.prepared, "the slice is taken from the program build_vertex built");
