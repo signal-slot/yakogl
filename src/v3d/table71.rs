@@ -325,7 +325,7 @@ mod rec {
         INITED, LIST_POOL, PSIZ_DRAWS, QUAD_BYTES, QUEUE_CAP, RCL_BYTES, RECS_BYTES, RECS_BYTES_PER_BINDING,
         REFUSAL_PREFIX, REFUSED, REF_CLEAR_PROGRAM, REF_POOLS, STREAM_POOL, TEX_BINDS, WORD_POOL, ZS_BUFS,
     };
-    use crate::backend::GlesDraw;
+    use crate::backend::{GlesDraw, GlesTextureBind};
     use crate::osal::{
         self, OsalGpuMem, OSAL_MEM_DATA, OSAL_QUERY_V3D_DRAWS_PER_JOB, OSAL_QUERY_V3D_HUB_IDENT,
         OSAL_QUERY_V3D_JOB_OPEN, OSAL_QUERY_V3D_VPM_BYTES,
@@ -590,6 +590,12 @@ mod rec {
     struct State {
         inited: bool,
         table: Option<Table71>,
+        /// `tex::tiled_storage_current`, set by [`init`]: the GL core's
+        /// entry ([`tex::storage_current`]) reaches the write-back through
+        /// it, so a test binary on the mock table (this package's unit
+        /// tests) links that entry without the C it calls, as the 4.2
+        /// table's does.
+        storage_current: Option<fn(&mut State, &GlesTextureBind)>,
         draws_per_job: usize,
         bcl: OsalGpuMem,
         rcl: OsalGpuMem,
@@ -646,6 +652,7 @@ mod rec {
         const ZERO: State = State {
             inited: false,
             table: None,
+            storage_current: None,
             draws_per_job: 0,
             bcl: OsalGpuMem::ZERO,
             rcl: OsalGpuMem::ZERO,
@@ -976,6 +983,7 @@ mod rec {
             ind_bytes
         );
         g.table = Some(table);
+        g.storage_current = Some(tex::tiled_storage_current);
         g.draws_per_job = draws as usize;
         g.data_used = DUMMY_BYTES;
         g.inited = true;
@@ -4008,7 +4016,16 @@ mod rec {
         /// the storage, which is rendered raster from then on.
         pub fn storage_current(b: &GlesTextureBind) {
             let g = g();
-            if !g.inited || !g.tex.textures.cpu_touch(b) {
+            if !g.inited {
+                return;
+            }
+            if let Some(f) = g.storage_current {
+                f(g, b);
+            }
+        }
+
+        pub(super) fn tiled_storage_current(g: &mut State, b: &GlesTextureBind) {
+            if !g.tex.textures.cpu_touch(b) {
                 return;
             }
             let mut rc = 0;
