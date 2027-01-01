@@ -9,7 +9,7 @@
 # imx8mp-gles3-finish-selftest.sh - runs imx8mp-gles3-finish.sh (--partial: the recorded slices are 56 of 133
 # entries) into $TMPDIR and checks that the rows of its notpass.tsv other than NoResult are the cases and statuses
 # the same slices' cases.tsv give (tools/cts/slices.py state over those slices alone), that compare.tsv has one row
-# per such case, and that no committed file changed.
+# per such case, that report.md is dated from the earliest slice (or --date), and that no committed file changed.
 #
 # finish.sh runs in a scratch root under $TMPDIR: the live tool scripts and their cause and campaign files, the
 # table and the mustpass list frozen in tools/cts/testdata/imx8mp-gles3-e2e/tools/cts/, and the data it reads as
@@ -78,6 +78,22 @@ cut -f1 "$O/slices.txt" | LC_ALL=C sort >"$O/slice-cases.txt"
 ck "compare.tsv has one row per case of the slices" "$O/compare-cases.txt" "$O/slice-cases.txt"
 # without --partial the four slices are an incomplete campaign: the chain stops at step 1
 if sh "$R/tools/cts/imx8mp-gles3-finish.sh" --commit 9bc82915 "$O/strict" >"$O/strict.txt" 2>&1; then echo "FAIL strict run did not stop"; fail=1; else echo "ok   incomplete campaign stops without --partial"; fi
+# the report's date: by default the earliest one in the selected slices' names, else --date. A copy of the scratch root
+# whose slices carry days, the earliest on a directory that the selection does not list first
+T=$O/dated
+cp -r "$R" "$T" || exit 2
+for r in 01-13:20 129-133:23 14-16:22 17-34:17 35-51:21; do
+  mv "$T/tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rows${r%:*}" \
+    "$T/tools/cts/log/2026-11-${r#*:}-imx8mp-gles3-9bc82915-rows${r%:*}" || exit 2
+done
+dated() {  # dated <label> <date> <out dir> [finish.sh arguments]
+  l=$1 want=$2 out=$3; shift 3
+  sh "$T/tools/cts/imx8mp-gles3-finish.sh" --partial --commit 9bc82915 "$@" "$out" >"$out.txt" 2>&1
+  if grep -qF "**i.MX8MP dEQP-GLES3, $want**" "$out/report.md"; then echo "ok   $l"
+  else echo "FAIL $l"; cat "$out.txt"; grep -F 'dEQP-GLES3, ' "$out/report.md"; fail=1; fi
+}
+dated "report date defaults to the earliest slice's (2026-11-17)" 2026-11-17 "$O/date-def"
+dated "--date overrides the slices' date" 2030-01-02 "$O/date-opt" --date 2030-01-02
 # the campaign commit's table differs from the working tree's: a scratch repository whose commit holds a table of one
 # entry, split in two afterwards; compare.tsv labels the failing case by the commit's table (e0, not e1)
 S=$O/split
