@@ -58,8 +58,8 @@ open(sys.argv[1], "wb").write(h)
 PY
 
 # canned console logs: good (a waiting login prompt), good with the DK's
-# automatic login, Linux without a login line, without 'boots left 0', and cut
-# off (no Linux)
+# automatic login, good followed by far more console text than a pipe holds,
+# Linux without a login line, without 'boots left 0', and cut off (no Linux)
 python3 -I - "$T" <<'PY'
 import sys
 t = sys.argv[1]
@@ -83,6 +83,8 @@ noprompt = linux.replace("stm32mp2 login: ", "systemd[1]: Reached target Multi-U
 for name, text in (
         ("good", bl2() + left(1) + load + image + bl2() + left(0) + load + image + bl2() + linux),
         ("auto", bl2() + left(1) + load + image + bl2() + left(0) + load + image + bl2() + auto),
+        ("longtail", bl2() + left(1) + load + image + bl2() + left(0) + load + image + bl2() + linux + "\n"
+         + "systemd[1]: Started one more unit of a talkative boot.\n" * 10000),
         ("noprompt", bl2() + left(1) + load + image + bl2() + left(0) + load + image + bl2() + noprompt),
         ("noleft0", bl2() + left(1) + load + image + bl2() + load + image + bl2() + linux),
         ("cut", bl2() + left(1) + load + image + bl2() + left(0) + load + image + bl2())):
@@ -216,6 +218,13 @@ check "automatic login: exit 0, final line PASS" "$([ "$rc" = 0 ] && last_is 'mp
 check "automatic login: record, env and manifest ok" \
     "$(step_is record ok && step_is env ok && step_is manifest ok; echo $?)"
 check "automatic login: env restored, /boot the same" "$(in_out '^mp2s-env: restored' && in_out '^mp2s-boot: same'; echo $?)"
+
+# the login line early, then more than a pipe holds: the login test's verdict
+# must not depend on how much text follows the match
+scenario "$T/tools" longtail.log ok
+rc=$?
+check "login line before 500 KiB of text: exit 0, final line PASS" \
+    "$([ "$(wc -c < "$T/longtail.log")" -gt 524288 ] && [ "$rc" = 0 ] && last_is 'mp2s-session: PASS'; echo $?)"
 
 scenario "$T/tools" noprompt.log ok
 check "'login:' inside other messages only: FAIL record" \
