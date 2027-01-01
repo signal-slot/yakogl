@@ -848,6 +848,75 @@ A `PASS` of `mipmapped map` does not show where the ordering came from: where
 `glGenerateMipmap` waits for the render on the CPU, nothing is left for the GPU
 to order.
 
+## Case 283 (`parkedjob`): V3D jobs parked behind a running one
+
+The check of the V3D 4.2's waiting jobs (issue #1209,
+`docs/notes/v3d-pending-start.md`). The OSAL runs one job and keeps one more
+parked; with `CONFIG_YAKOGL_V3D_SELF_START` the interrupt starts it when the
+running one ends, after the TFU jobs queued between the two. No other case
+parks a job on purpose. The case is GL calls only and runs on every GPU.
+
+Each frame, with nothing that waits before the read-back:
+
+1. a slow render into a 256x256 texture: layers with a 64-iteration loop a
+   pixel that add zero, then 8x8 cells of one colour each, with a one-texel
+   checkerboard of +-16 on them;
+2. `glGenerateMipmap` of that texture, a TFU chain queued behind the render;
+3. a 64x64 render that samples levels 1, 2, 3 and 4 of the chain, one texel a
+   pixel. The slow render still runs, so this job is parked;
+4. a render to the window that samples the 64x64 picture, read back whole.
+
+The cells' colours change every frame by more than 16 in every channel. A job
+that started too early shows black or the previous frame's colours, and a draw
+that read level 0 shows the checkerboard, which the levels below average away.
+The layers are doubled from 8 until the slow render alone takes 20 ms (512 at
+most). 34 frames are compared; the first 4 are left out of the counts, because
+the back end lays the texture out again for its chain in them.
+
+Run it alone on the Raspberry Pi 4, with the option on:
+
+```
+west build -p always -b rpi_4b driver/samples/zephyr/gl_test -- \
+  -DZEPHYR_MODULES=<modules> -DYAKOGL_DIR=$PWD -DCONFIG_V3D_GL_TEST_CASE=283 \
+  -DCONFIG_YAKOGL_V3D_TFU=y -DCONFIG_YAKOGL_V3D_SELF_START=y
+tools/board.sh pi4 run build/zephyr/zephyr.bin <logdir>
+```
+
+The reTerminal takes the same image: `tools/board.sh reterminal run ...`.
+`CONFIG_YAKOGL_V3D_TFU` is off in the gl_test image unless given. Without it
+`glGenerateMipmap` waits for the render and filters on the CPU, and no job is
+parked. `tools/cts/common-images.sh --cases 283 pi4 ...` therefore builds an
+image that checks the pixels only.
+
+It is not in the default list: it is slow by design. It needs the in-process
+shader compiler.
+
+**The lines:**
+
+```
+gl_test: parkedjob: slow render: N layers, M ms alone
+gl_test: parkedjob: pixels: PASS|FAIL: W of 139264 wrong, S of them the previous frame's (34 frames)
+gl_test: parkedjob: path: 30 frames: Q TFU chains queued behind a running job
+gl_test: parkedjob: path: USED|FAIL NOT USED: the interrupt started P parked jobs and ran T queued TFU jobs
+```
+
+- `slow render`: with `M` far below 20 (the 512-layer limit was reached) the
+  render may have ended before the next job was submitted.
+- `pixels`: a pixel is wrong when a channel is more than 1 from the computed
+  value. Before the line, `first wrong: ...` gives the first one with its frame,
+  position and both values.
+- The first `path` line is the V3D 4.2's. `Q` is 30 when every frame queued its
+  chain behind the render. Other GPUs print `path: no counters on this GPU`.
+- The second needs the option. `P` and `T` must each be at least 30, one a
+  frame; fewer is `FAIL NOT USED` and fails the case, since right pixels then
+  say nothing about the interrupt. With the option off the line says so, and the
+  pixels alone decide.
+
+`tests/v3d_parked_job_case.rs` runs the case's C on the host against the V3D
+back end. It checks that each counted frame submits a render, a chain and a
+parked job with no wait between, that the expected pixels are those of the
+case's own vertex data, and that a wrong picture or an unused path fails.
+
 ## Case 274 (`fetchgang`): several texture fetches behind one wait
 
 The check for a fragment program that issues several texture fetches (`smp`)

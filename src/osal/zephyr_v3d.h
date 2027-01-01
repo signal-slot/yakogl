@@ -65,6 +65,13 @@ uint32_t osal_v3d_recoveries(void);
 uint32_t osal_v3d_mmu_faults(void);
 bool osal_v3d_hung(void);
 
+/* What the interrupt did behind a running job since init
+ * (CONFIG_YAKOGL_V3D_SELF_START, v3d_self_start.h): the parked jobs it started
+ * and the queued TFU jobs it ran, as the close record prints them. Returns
+ * whether the option is on; off, both are 0. Any pointer may be NULL. For
+ * gl_test case 283, whose pass must say that this path ran. V3D 4.2 only. */
+bool osal_v3d_self_start_counts(uint32_t *started, uint32_t *tfu_ran);
+
 /* The last job's times, in microseconds (k_cycle_get_32, converted with
  * k_cyc_to_us_floor32), and the jobs submitted since init: prep (the tile
  * state cleared, the lists checked; after the previous job in flight was
