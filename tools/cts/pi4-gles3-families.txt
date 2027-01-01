@@ -82,8 +82,9 @@ v3d-texfunc-compile	dEQP-GLES3.functional.shaders.texture_functions.*		06bd7bc5b
 v3d-compile-small-fragdepth	dEQP-GLES3.functional.shaders.fragdepth.*		8a5da05e4
 v3d-compile-small-samplers-3d	dEQP-GLES3.functional.samplers.*		8ae0a44be
 # 'Image compare failed' (the program compiles and draws; a block member reads a wrong value):
-# ubo.random.nested_structs_instance_arrays.16 at 61366b85 (fixed-b UB2), Pass at b1b5b845; no fix on main.
-v3d-ubo-random-image	dEQP-GLES3.functional.ubo.random.*	Image compare failed
+# ubo.random.nested_structs_instance_arrays.16: since 205bf675e a uniform load could take r5 while a
+# varying's C term in it was still unread (src/shaderc/online/v3d/alloc.rs); 1f389f2a8 repaired it.
+v3d-ubo-random-image	dEQP-GLES3.functional.ubo.random.*	Image compare failed	1f389f2a8
 v3d-compile-small-ubo	dEQP-GLES3.functional.ubo.*		23edacff4
 v3d-compile-small-uniform-block	dEQP-GLES3.functional.shaders.uniform_block.*		068401437
 v3d-compile-small-uniform-api	dEQP-GLES3.functional.uniform_api.*		eba55f88a
