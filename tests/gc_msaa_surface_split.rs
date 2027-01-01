@@ -122,11 +122,13 @@ unsafe extern "C" fn p_gpu_alloc(heap_base: u64, size: usize, flags: u32, out: *
     }
     with_platform(|p| {
         let mut mem = vec![0u64; size.div_ceil(8)].into_boxed_slice();
-        let gpu = match p.free.iter().rposition(|&(h, _, s)| h == heap_base && s == size) {
+        let align = 64.max(1u64 << (flags >> 8 & 0x1f));
+        /* a freed block may lie less aligned than this one has to */
+        let fits = |&(h, at, s): &(u64, u64, usize)| h == heap_base && s == size && at.is_multiple_of(align);
+        let gpu = match p.free.iter().rposition(fits) {
             Some(i) => p.free.remove(i).1,
             None => {
                 let at = p.bump.entry(heap_base).or_insert(0);
-                let align = 64.max(1u64 << (flags >> 8 & 0x1f));
                 let gpu = (heap_base + 0x1000 + *at).next_multiple_of(align);
                 *at = gpu + size as u64 - heap_base - 0x1000;
                 gpu
