@@ -320,7 +320,7 @@ fn chain(g: &mut MaliState, t: &GlesTextureBind, levels: u32) -> Result<(), &'st
             return Err(LEVEL_REFUSED);
         }
     }
-    let kick = g.kicks.wrapping_add(1);
+    let kick = kick_order::next(g.kicks);
     if submit_stream(g) != 0 {
         let _ = wait_all(g);
         return Err(NOT_SUBMITTED);

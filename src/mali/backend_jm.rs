@@ -756,7 +756,7 @@ fn submit_open(g: &mut MaliState) -> i32 {
         );
         return lost(-EIO);
     }
-    g.kicks += 1;
+    g.kicks = kick_order::next(g.kicks);
     g.slots[o.slot].in_flight = Some(InFlight { kick: g.kicks, fence, wait_failed: false });
     g.next = (o.slot + 1) % SLOTS;
     if let Some(z) = o.zs {
