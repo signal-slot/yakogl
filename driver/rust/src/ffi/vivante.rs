@@ -16,7 +16,7 @@ use crate::gpu::vivante::{self as gc, cmdbuf, hw, irq, mmu, power, GcCore, GcIde
 use crate::mmio::Hw;
 use core::ffi::c_void;
 use core::mem::{offset_of, size_of};
-use core::sync::atomic::{AtomicBool, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 
 fn hwio() -> Hw {
     // SAFETY: every address the entry points touch is a register of a block
@@ -167,6 +167,13 @@ static FLOP_RESET: AtomicBool = AtomicBool::new(false);
 /// until [`yd_gc_sh_eu_cg_off`] sets it.
 static SH_EU_CG_OFF: AtomicBool = AtomicBool::new(false);
 
+/// What [`yd_gc_irq_handle`] calls for every kick it retires.
+pub type RetireHook = unsafe extern "C" fn(*const irq::Retired);
+
+/// The [`RetireHook`]; null, no call and no counter read, until
+/// [`yd_gc_set_retire_hook`] sets it.
+static RETIRE_HOOK: AtomicPtr<c_void> = AtomicPtr::new(core::ptr::null_mut());
+
 fn hw_options() -> hw::HwOptions {
     hw::HwOptions {
         ahb_reset_release: AHB_RESET_RELEASE.load(Ordering::Relaxed),
@@ -204,6 +211,21 @@ pub extern "C" fn yd_gc_flop_reset(on: bool) {
 #[unsafe(no_mangle)]
 pub extern "C" fn yd_gc_sh_eu_cg_off(on: bool) {
     SH_EU_CG_OFF.store(on, Ordering::Relaxed);
+}
+
+/// Call `hook` for every kick an interrupt retires, in that interrupt and
+/// under the spinlock, with the counters read there
+/// ([`irq::RETIRE_COUNTERS`]); null (the default) switches it off. `hook`
+/// must not take the driver's lock or block. From C:
+/// `gc_render_set_retire_hook`, for a measurement.
+///
+/// # Safety
+/// The caller holds the spinlock [`yd_gc_irq_handle`] is called under, so no
+/// call of the old hook is running when this returns; `hook` stays callable
+/// until it is replaced.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yd_gc_set_retire_hook(hook: Option<RetireHook>) {
+    RETIRE_HOOK.store(hook.map_or(core::ptr::null_mut(), |f| f as *mut c_void), Ordering::Relaxed);
 }
 
 /// Reset the GPU at `regs` to idle (`gc_bringup_reset`), with the opt-ins
@@ -404,7 +426,16 @@ pub unsafe extern "C" fn yd_gc_event_claim(core: *mut GcCore, fence: u32) -> i32
 pub unsafe extern "C" fn yd_gc_irq_handle(core: *mut GcCore, now_ns: u64, freed: *mut u32) -> bool {
     // SAFETY: the caller's contract.
     let (c, freed) = unsafe { (&mut *core, &mut *freed) };
-    let h = irq::handle(c, &hwio(), now_ns);
+    let hook = RETIRE_HOOK.load(Ordering::Relaxed);
+    let h = if hook.is_null() {
+        irq::handle(c, &hwio(), now_ns)
+    } else {
+        // SAFETY: only `yd_gc_set_retire_hook` stores here, a `RetireHook`.
+        let hook = unsafe { core::mem::transmute::<*mut c_void, RetireHook>(hook) };
+        // SAFETY: the hook's contract (`yd_gc_set_retire_hook`); the record
+        // lives for the call.
+        irq::handle_with(c, &hwio(), now_ns, Some(&mut |r| unsafe { hook(r) }))
+    };
     *freed = h.freed;
     h.ours
 }
@@ -420,6 +451,10 @@ const _: () = {
     assert!(offset_of!(GcIdentity, stream_count) == 84);
     assert!(offset_of!(GcIdentity, varyings_count) == 120);
     assert!(size_of::<GcSubmit>() == 12);
+    assert!(size_of::<irq::Retired>() == 56);
+    assert!(offset_of!(irq::Retired, fence) == 16);
+    assert!(offset_of!(irq::Retired, index) == 20);
+    assert!(offset_of!(irq::Retired, counters) == 24);
     assert!(offset_of!(GcCore, regs) == 16);
     assert!(offset_of!(GcCore, carveout) == 24);
     assert!(offset_of!(GcCore, carveout_phys) == 32);

@@ -3344,6 +3344,11 @@ void yd_gc_ring_dump(const struct yd_gc_core *core, const struct yd_env *env);
 int yd_gc_event_claim(struct yd_gc_core *core, uint32_t fence);
 /* True when this GPU raised the interrupt; *freed: events freed. */
 bool yd_gc_irq_handle(struct yd_gc_core *core, uint64_t now_ns, uint32_t *freed);
+/* `hook` (NULL: none, the default) is called by yd_gc_irq_handle for every
+ * kick it retires; set under the same spinlock. gc_render_set_retire_hook
+ * (gc_render.h) is the caller. */
+struct gc_render_retired;
+void yd_gc_set_retire_hook(void (*hook)(const struct gc_render_retired *r));
 
 /* ---- i.MX 8M Nano EVK display (soc::imx8mn::display) ------------------- */
 

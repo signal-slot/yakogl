@@ -129,6 +129,17 @@ pub const VIVS_FE_DMA_ADDRESS: u32 = 0x0000_0664;
 pub const VIVS_FE_DMA_LOW: u32 = 0x0000_0668;
 pub const VIVS_FE_DMA_HIGH: u32 = 0x0000_066c;
 
+// ---- the profile counters the retire hook reads (state_hi.xml.h) ----
+
+pub const VIVS_HI_PROFILE_READ_BYTES8: u32 = 0x0000_0040;
+pub const VIVS_HI_PROFILE_WRITE_BYTES8: u32 = 0x0000_0044;
+pub const VIVS_HI_PROFILE_TOTAL_CYCLES: u32 = 0x0000_0078;
+pub const VIVS_HI_PROFILE_IDLE_CYCLES: u32 = 0x0000_007c;
+pub const VIVS_MC_PROFILE_RA_READ: u32 = 0x0000_0448;
+pub const VIVS_MC_PROFILE_TX_READ: u32 = 0x0000_044c;
+pub const VIVS_MC_PROFILE_SH_READ: u32 = 0x0000_045c;
+pub const VIVS_MC_PROFILE_MC_READ: u32 = 0x0000_0468;
+
 // ---- 3D states the ring writes (state.xml.h; TS_FLUSH_CACHE state_3d.xml.h) ----
 
 pub const VIVS_GL_PIPE_SELECT: u32 = 0x0000_3800;
@@ -225,6 +236,14 @@ mod tests {
             ($($n:ident),* $(,)?) => { $( check(stringify!($n), $n); )* };
         }
         same!(
+            VIVS_HI_PROFILE_READ_BYTES8,
+            VIVS_HI_PROFILE_WRITE_BYTES8,
+            VIVS_HI_PROFILE_TOTAL_CYCLES,
+            VIVS_HI_PROFILE_IDLE_CYCLES,
+            VIVS_MC_PROFILE_RA_READ,
+            VIVS_MC_PROFILE_TX_READ,
+            VIVS_MC_PROFILE_SH_READ,
+            VIVS_MC_PROFILE_MC_READ,
             VIVS_HI_CLOCK_CONTROL,
             VIVS_HI_CLOCK_CONTROL_FSCALE_VAL__MASK,
             VIVS_HI_CLOCK_CONTROL_FSCALE_VAL__SHIFT,

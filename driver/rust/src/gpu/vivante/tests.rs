@@ -879,6 +879,50 @@ fn fence_done_moves_forward_across_the_wrap() {
     assert_eq!(c.fence_done, 2, "u32::MAX retiring late does not move it back");
 }
 
+/// The retire hook sees each retired kick with its own submit time, its place
+/// in the interrupt and one shared counter reading; the bookkeeping is the
+/// hookless handler's, which reads no counter.
+#[test]
+fn the_retire_hook_gets_each_kick_and_one_reading() {
+    let run = |hooked: bool| {
+        let m = Model::new();
+        let mut co = Carveout::new(SMALL);
+        let mut c = core_over(&m, &mut co, SMALL);
+        c.event_free = EVENT_ALL;
+        for (fence, t0) in [(7, 100), (8, 200), (9, 300)] {
+            let id = irq::claim(&mut c, fence).unwrap().unwrap();
+            c.event_t0_ns[id as usize] = t0;
+        }
+        c.event_fence[2] = 0; // an event whose submit was given up
+        for (i, r) in irq::RETIRE_COUNTERS.iter().enumerate() {
+            m.poke(GC, *r, 10 + i as u32);
+        }
+        m.clear_log();
+        let mut seen = Vec::new();
+        let mut take = |r: &irq::Retired| seen.push(*r);
+        for (bits, now) in [(0b111, 1000), (0, 1100), (1 << 31, 1200)] {
+            m.poke(GC, 0x10, bits);
+            irq::handle_with(&mut c, &m, now, if hooked { Some(&mut take) } else { None });
+        }
+        (seen, gc_trace(&m), (c.fence_done, c.event_free, c.perf_busy_ns, c.perf_kicks_done, c.irq_errors))
+    };
+    let (seen, trace, state) = run(true);
+    let want = |index, fence, submit_ns| irq::Retired {
+        submit_ns,
+        retire_ns: 1000,
+        fence,
+        index,
+        of: 2,
+        counters: [10, 11, 12, 13, 14, 15, 16, 17],
+    };
+    assert_eq!(seen, [want(0, 7, 100), want(1, 8, 200)]);
+    let (none, plain, plain_state) = run(false);
+    assert!(none.is_empty());
+    assert_eq!(state, plain_state);
+    assert_eq!(plain.len(), 3, "without a hook only INTR_ACKNOWLEDGE is read: {plain:?}");
+    assert_eq!(trace.len(), plain.len() + irq::RETIRE_COUNTERS.len(), "one reading, in the interrupt that retired");
+}
+
 #[test]
 fn errors_count_and_unknown_ids_are_ignored() {
     let m = Model::new();

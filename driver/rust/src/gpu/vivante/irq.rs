@@ -49,9 +49,47 @@ pub struct Handled {
     pub freed: u32,
 }
 
+/// The counters a [`Retired`] carries, in the order of its `counters`: the
+/// host interface's total cycles, idle cycles, reads and writes (in 8-byte
+/// units), then the MC, SH, TX and RA modules' counters, which count the
+/// signals `MC_PROFILE_CONFIG0..2` select. All free-running, 32 bits.
+pub const RETIRE_COUNTERS: [u32; 8] = [
+    VIVS_HI_PROFILE_TOTAL_CYCLES,
+    VIVS_HI_PROFILE_IDLE_CYCLES,
+    VIVS_HI_PROFILE_READ_BYTES8,
+    VIVS_HI_PROFILE_WRITE_BYTES8,
+    VIVS_MC_PROFILE_MC_READ,
+    VIVS_MC_PROFILE_SH_READ,
+    VIVS_MC_PROFILE_TX_READ,
+    VIVS_MC_PROFILE_RA_READ,
+];
+
+/// One kick the interrupt retired (`struct gc_render_retired`, gc_render.h;
+/// the layout is pinned on both sides).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Retired {
+    /// When the kick was submitted and when this interrupt came, on one clock.
+    pub submit_ns: u64,
+    pub retire_ns: u64,
+    pub fence: u32,
+    /// This kick is number `index` (from 0) of the `of` kicks the interrupt
+    /// retired; they carry the same `counters`.
+    pub index: u16,
+    pub of: u16,
+    /// [`RETIRE_COUNTERS`], read once in this interrupt.
+    pub counters: [u32; RETIRE_COUNTERS.len()],
+}
+
 /// The interrupt's work (caller holds the lock). `now_ns` is the
 /// performance clock at the interrupt.
 pub fn handle(c: &mut GcCore, m: &impl Mmio, now_ns: u64) -> Handled {
+    handle_with(c, m, now_ns, None)
+}
+
+/// [`handle`], handing each kick it retires to `hook`. Without a hook no
+/// counter is read: the register accesses are [`handle`]'s.
+pub fn handle_with(c: &mut GcCore, m: &impl Mmio, now_ns: u64, mut hook: Option<&mut dyn FnMut(&Retired)>) -> Handled {
     let mut intr = m.read32(c.regs + VIVS_HI_INTR_ACKNOWLEDGE as usize);
     if intr == 0 {
         return Handled::default();
@@ -63,6 +101,14 @@ pub fn handle(c: &mut GcCore, m: &impl Mmio, now_ns: u64) -> Handled {
     if intr & VIVS_HI_INTR_ACKNOWLEDGE_MMU_EXCEPTION != 0 {
         c.bump_irq_errors();
         intr &= !VIVS_HI_INTR_ACKNOWLEDGE_MMU_EXCEPTION;
+    }
+    let mut retired = Retired { retire_ns: now_ns, ..Retired::default() };
+    if hook.is_some() {
+        retired.of =
+            (0..EVENT_COUNT).filter(|&i| intr & (1 << i) != 0 && c.event_fence[i as usize] != 0).count() as u16;
+        if retired.of != 0 {
+            retired.counters = RETIRE_COUNTERS.map(|r| m.read32(c.regs + r as usize));
+        }
     }
     let mut freed = 0;
     while intr != 0 {
@@ -86,6 +132,10 @@ pub fn handle(c: &mut GcCore, m: &impl Mmio, now_ns: u64) -> Handled {
             }
             c.perf_last_done_ns = c.perf_last_done_ns.max(now_ns);
             c.perf_kicks_done += 1;
+            if let Some(hook) = hook.as_mut() {
+                hook(&Retired { submit_ns: c.event_t0_ns[i], fence, ..retired });
+                retired.index += 1;
+            }
         }
         freed += 1;
     }

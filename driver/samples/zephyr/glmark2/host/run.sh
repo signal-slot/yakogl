@@ -4,7 +4,10 @@
 #
 # run.sh: the glmark2 image's pure C headers on the host. First
 # frame_series_test.c checks src/gm_frame_series.h, the per-frame series of
-# CONFIG_GLMARK2_FRAME_SERIES: its store and its lines.
+# CONFIG_GLMARK2_FRAME_SERIES: its store and its lines, and
+# kick_series_test.c checks src/gm_kick_series.h, the per-kick log of
+# CONFIG_GLMARK2_KICK_SERIES: its stores, their join, its lines and its
+# counter signal sets.
 # Then the image's frame-breakdown record
 # (docs/notes/imx8mp-frame-floor.md, "The frame-breakdown record"). Compiles
 # perf_page_test.c against src/gm_perf_page.h, the header main.cpp packs the
@@ -28,6 +31,10 @@ cc=${CC:-cc}
 "$cc" -std=c11 -O1 -Wall -Wextra -Werror -I"$here/../src" \
   -o "$out/frame_series_test" "$here/frame_series_test.c"
 "$out/frame_series_test"
+
+"$cc" -std=c11 -O1 -Wall -Wextra -Werror -I"$here/../src" -I"$top/driver/src/vivante" \
+  -o "$out/kick_series_test" "$here/kick_series_test.c"
+"$out/kick_series_test"
 
 "$cc" -std=c11 -O1 -Wall -Wextra -Werror -I"$here/../src" \
   -I"$top/driver/zephyr/lib/board/include" -o "$out/perf_page_test" "$here/perf_page_test.c"

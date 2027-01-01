@@ -19,6 +19,8 @@
 #include <errno.h>
 #include <string.h>
 
+#include <yakogl_drivers.h> /* yd_gc_set_retire_hook */
+
 #include "gc_internal.h"
 #include "hw/state_hi.xml.h"
 #include "hw/state_3d.xml.h"
@@ -694,6 +696,31 @@ void gc_render_perf_select(uint32_t config0, uint32_t config1)
 
 	gc_wr(g, VIVS_MC_PROFILE_CONFIG0, config0);
 	gc_wr(g, VIVS_MC_PROFILE_CONFIG1, config1);
+}
+
+void gc_render_perf_select_mc(uint32_t config2)
+{
+	gc_wr(gc_dev_get(), VIVS_MC_PROFILE_CONFIG2, config2);
+}
+
+/* Rust's irq::Retired: src/ffi/vivante.rs asserts the same numbers. */
+BUILD_ASSERT(sizeof(struct gc_render_retired) == 56, "struct gc_render_retired");
+BUILD_ASSERT(offsetof(struct gc_render_retired, fence) == 16, "gc_render_retired.fence");
+BUILD_ASSERT(offsetof(struct gc_render_retired, index) == 20, "gc_render_retired.index");
+BUILD_ASSERT(offsetof(struct gc_render_retired, counters) == 24, "gc_render_retired.counters");
+
+void gc_render_set_retire_hook(void (*hook)(const struct gc_render_retired *r))
+{
+	struct gc_dev *g = gc_dev_get();
+
+	K_SPINLOCK(&g->lock) {
+		yd_gc_set_retire_hook(hook);
+	}
+}
+
+uint32_t gc_render_ring_pos(void)
+{
+	return gc_dev_get()->ring_pos;
 }
 
 uint32_t gc_render_completed(void)

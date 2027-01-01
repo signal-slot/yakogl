@@ -149,6 +149,109 @@ config GLMARK2_FRAME_SERIES
 	  previous frame's. The printing takes console time between scenes,
 	  within the board's lifetime. Off: the image is as without the option.
 
+config GLMARK2_KICK_SERIES
+	bool "GC7000/GC8000: print each scene's GPU kicks one by one (measurement)"
+	depends on YAKOGL_DRV_GPU_VIVANTE
+	select YAKOGL_TEST_KNOBS
+	help
+	  A measurement image, not one for a score. It stores, for every GPU
+	  kick of a scene, what the GL back end submitted and what the
+	  interrupt that retired the kick read from the GPU's counters, and
+	  prints one line a kick after the scene has ended, never during it
+	  (src/gm_kick_series.h). The lines:
+	    glmark2-kick: NAME: kicks T stored S dropped D; retired T stored S dropped D; set=SET mc=.. sh=.. tx=.. ra=..
+	    glmark2-kick: NAME: dropped for lack of room: ...
+	    glmark2-kick: NAME: f=F.N id=K fence=E to=ADDR/WxH ...
+	  The first gives the counts and the signals of the chosen set; the
+	  second is there only when records were dropped. NAME is as in
+	  GLMARK2_FRAME_SERIES. Addresses are the GPU's. A kick's line:
+	    f        frame F of the scene (from 0, the F of
+	             GLMARK2_FRAME_SERIES) and the kick's number N in it (from
+	             0). A kick belongs to the frame that submitted it: the
+	             first can hold draws of the scene's set-up, and the last
+	             frame's picture readback can submit one more
+	    id,fence the back end's kick number, the driver's fence
+	    to       colour target of the kick's last draw, and its size
+	    passes   runs of draws into one target: above 1, "to" is only the
+	             last of several targets
+	    draws    draws with vertices, mipmap quads included; clears: clears
+	    verts    vertices (indices) times instances over the draws
+	    slot,cmd which command stream, its address + bytes
+	    arena    the stream's arena (client arrays, uniforms) + bytes used
+	    ring     the driver's ring position (dwords) after the submit
+	    vs,fs    code address / instructions, of the last draw with vertices
+	             ONLY
+	    submit,retire  microseconds from the scene's start; retire is when
+	             the interrupt was taken
+	    queued   1: an earlier kick had not been retired at the submit
+	    irq      I/M: kick I of the M that one interrupt retired
+	  and the GPU counters, as the difference between this kick's interrupt
+	  and the one before it (any idle time between the two is in it):
+	    cycles,idle  total and idle cycles (32 bits: 5 s at 800 MHz)
+	    rd,wr    bytes read and written by the whole GPU
+	    mc,sh,tx,ra  the module counters, raw, of the signals in the first
+	             line
+	  Kicks retired by one interrupt share ONE reading: each of their lines
+	  repeats the sum over all M and ends in "shared". counters=absent: no
+	  earlier interrupt to count from. retire=absent: the retirement is not
+	  in the store. Off: the image is as without the option.
+
+if GLMARK2_KICK_SERIES
+
+config GLMARK2_KICK_SERIES_KICKS
+	int "Kicks the log holds"
+	default 1024
+	range 64 8192
+	help
+	  The first this many kicks of a scene are kept and the later ones
+	  counted as dropped. 168 bytes of RAM each, and a console line of
+	  about 400 characters: 1024 lines are about 35 s at 115200 baud, and
+	  more than a 256 KiB RAM log (YAKOGL_RAMLOG_SIZE) holds.
+
+choice GLMARK2_KICK_SERIES_SET
+	prompt "The module counters of the kick log"
+	default GLMARK2_KICK_SERIES_SET_SH0
+	help
+	  Which memory client "mc" counts the reads of, and the signals of
+	  "sh", "tx" and "ra" beside it (one signal a module at a time:
+	  MC_PROFILE_CONFIG0..2, driver/src/vivante/hw/state_hi.xml.h). In
+	  every set "ra" counts the quads left after early depth, and "tx"
+	  the texture unit's memory reads, in units of 8 bytes except in the
+	  MMU set (requests).
+
+	  NOT VERIFIED ON A BOARD: that MC_PROFILE_MC_READ (0x468) counts the
+	  signal in the low byte of MC_PROFILE_CONFIG2 (0x478) is inferred
+	  from the register names, and the header does not give the unit of
+	  the READ_BANDWIDTH signals. Compare "mc" with "rd" before using it.
+
+config GLMARK2_KICK_SERIES_SET_SH0
+	bool "SH0 reads, fragment instructions"
+	help
+	  CONFIG2 0x18 SH0_READ_BANDWIDTH; CONFIG0 0x07000000 PS_INST_COUNTER;
+	  CONFIG1 0x06020000.
+
+config GLMARK2_KICK_SERIES_SET_SH1
+	bool "SH1 reads, rendered pixels"
+	help
+	  CONFIG2 0x19 SH1_READ_BANDWIDTH; CONFIG0 0x08000000
+	  RENDERED_PIXEL_COUNTER; CONFIG1 0x06020000.
+
+config GLMARK2_KICK_SERIES_SET_MMU
+	bool "MMU reads, rendered pixels, texture read requests"
+	help
+	  CONFIG2 0x16 MMU_READ_BANDWIDTH; CONFIG0 0x08000000
+	  RENDERED_PIXEL_COUNTER; CONFIG1 0x05020000 (tx: MEM_READ_COUNT).
+
+config GLMARK2_KICK_SERIES_SET_FE
+	bool "FE reads, vertex instructions"
+	help
+	  CONFIG2 0x15 FE_READ_BANDWIDTH; CONFIG0 0x09000000 VS_INST_COUNTER;
+	  CONFIG1 0x06020000.
+
+endchoice
+
+endif # GLMARK2_KICK_SERIES
+
 config GLMARK2_HWPERF_SCENE
 	string "PowerVR: drain the firmware's HWPerf buffer around this scene (measurement)"
 	default ""

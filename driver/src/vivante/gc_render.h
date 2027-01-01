@@ -406,6 +406,39 @@ void gc_render_perf(struct gc_render_perf *out);
 uint32_t gc_render_perf_fe(void);
 /* Write MC_PROFILE_CONFIG0 and CONFIG1 (hw/state_hi.xml.h field values). */
 void gc_render_perf_select(uint32_t config0, uint32_t config1);
+/* Write MC_PROFILE_CONFIG2 (the MC, HI, L2 and BLT signals), which
+ * gc_render_perf_select() leaves as it is. */
+void gc_render_perf_select_mc(uint32_t config2);
+
+/*
+ * One kick the interrupt retired, for a per-kick measurement (Rust:
+ * gpu::vivante::irq::Retired, the same layout).
+ *   submit_ns, retire_ns  the clock of gc_render_submit() and the interrupt's
+ *   index, of             number `index` (from 0) of the `of` kicks that
+ *                         interrupt retired: they share one counter reading
+ *   counters              read in the interrupt, free-running 32-bit:
+ *                         HI_PROFILE TOTAL_CYCLES, IDLE_CYCLES, READ_BYTES8,
+ *                         WRITE_BYTES8; MC_PROFILE MC_READ, SH_READ, TX_READ,
+ *                         RA_READ (the signals gc_render_perf_select() and
+ *                         gc_render_perf_select_mc() chose)
+ */
+#define GC_RENDER_RETIRED_COUNTERS 8
+struct gc_render_retired {
+	uint64_t submit_ns;
+	uint64_t retire_ns;
+	uint32_t fence;
+	uint16_t index;
+	uint16_t of;
+	uint32_t counters[GC_RENDER_RETIRED_COUNTERS];
+};
+/* Call `hook` for every kick an interrupt retires, in the interrupt and under
+ * the driver's spinlock: it must not block or call this header's functions.
+ * NULL (the default): no call, and the counters are not read. Once this
+ * returns the previous hook is not running and is not called again. */
+void gc_render_set_retire_hook(void (*hook)(const struct gc_render_retired *r));
+/* The ring's next free dword: after a gc_render_submit() by the same thread,
+ * where that kick's segment ends. */
+uint32_t gc_render_ring_pos(void);
 
 /* Log everything the hardware can say about why it is stuck: the FE's
  * current address and the last command it fetched, the idle state per module,
