@@ -11,6 +11,11 @@ lines of driver/samples/zephyr/glmark2/src/gm_kick_series.h and the two
 "not printed" lines of src/main.cpp; the option's help in the sample's Kconfig
 says what each field is. All other lines are ignored.
 
+rd and wr are the bytes the image printed, not rescaled. Each scene names the
+bytes a count of the GPU's byte counters they were made with: a log's first
+line ends in ", count C B", and one without it is from an image that used 8,
+half of what the GPU moves (gc_render.h GC_HI_COUNT_BYTES).
+
 For every scene (each first line of a log starts one) and each kick number n
 in the frame: the median/min/max over the frames of busy (cyc - idle), rd, wr
 and the signal set's mc, sh, tx, ra. Each scene's first frame (f=0) is skipped.
@@ -48,7 +53,10 @@ NO_RECORD = " no retire record"
 HEAD = re.compile(
     r"(?P<name>.*): set (?P<set>\S+) \(mc=(?P<mc>\w+) sh=(?P<sh>\w+) tx=(?P<tx>\w+) "
     r"ra=(?P<ra>\w+)\) kicks (?P<kicks>\d+) stored (?P<stored>\d+) left out (?P<lost>\d+), "
-    r"retired (?P<retired>\d+) left out (?P<rlost>\d+)")
+    r"retired (?P<retired>\d+) left out (?P<rlost>\d+)(?:, count (?P<unit>\d+) B)?")
+# a first line that names no unit: an image that took one count of the GPU's
+# byte counters for 8 bytes, where it is 16 (gc_render.h GC_HI_COUNT_BYTES)
+OLD_UNIT = "8 B a count (none named: an old image; the GPU counts 16, so rd and wr are half)"
 NO_NAME = "not printed (the scene's name does not fit a line)"
 NO_LINE = re.compile(r"kick (\d+) not printed \(it does not fit a line\)")
 
@@ -124,6 +132,7 @@ def parse(text, source, scenes):
             m = HEAD.fullmatch(rest)
             if m:
                 cur = {k: m[k] for k in ("name", "set", "mc", "sh", "tx", "ra")}
+                cur["unit"] = "%s B a count" % m["unit"] if m["unit"] else OLD_UNIT
                 cur.update({k: int(m[k]) for k in ("kicks", "stored", "lost", "retired", "rlost")})
                 if cur["kicks"] != cur["stored"] + cur["lost"] or cur["rlost"] > cur["retired"]:
                     raise Broken("broken line: the counts do not add up")
@@ -329,6 +338,7 @@ def render(scenes, nameless, frames):
         for k, v in c.items():
             total[k] = total.get(k, 0) + v
         out.append("== scene %d: %s (%s, set %s)" % (i, s["name"], s["source"], s["set"]))
+        out.append("rd and wr made at " + s["unit"])
         out.append("kicks %d, stored %d, lines %d; first frame (f=0) skipped: %d lines"
                    % (s["kicks_total"], s["stored"], len(s["kicks"]),
                       sum(1 for k in s["kicks"] if k["f"] == 0)))

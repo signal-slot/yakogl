@@ -1282,8 +1282,8 @@ void perf_hi_sample()
     if (p.hi_known) {
         p.s.hi_total_cycles += hi[0] - p.hi[0];
         p.s.hi_idle_cycles += hi[1] - p.hi[1];
-        p.s.read_bytes += static_cast<uint64_t>(hi[2] - p.hi[2]) * 8u;
-        p.s.write_bytes += static_cast<uint64_t>(hi[3] - p.hi[3]) * 8u;
+        p.s.read_bytes += static_cast<uint64_t>(hi[2] - p.hi[2]) * GC_HI_COUNT_BYTES;
+        p.s.write_bytes += static_cast<uint64_t>(hi[3] - p.hi[3]) * GC_HI_COUNT_BYTES;
     }
     memcpy(p.hi, hi, sizeof(hi));
     p.hi_known = true;
@@ -1363,12 +1363,12 @@ void perf_scene_end(const char *scene)
     struct gm_perf_page3 v {};
     if (gm_perf_page3_full(&p.s, &v)) { /* page 3 only: what the words' 16 bits cut */
         printk("glmark2-page3: %s: total_kcycles %llu idle_kcycles %llu read_kib %llu "
-               "written_kib %llu core_mhz %llu\n",
+               "written_kib %llu core_mhz %llu count_bytes %u\n",
                scene, static_cast<unsigned long long>(v.total_kcycles),
                static_cast<unsigned long long>(v.idle_kcycles),
                static_cast<unsigned long long>(v.read_kib),
                static_cast<unsigned long long>(v.write_kib),
-               static_cast<unsigned long long>(v.core_mhz));
+               static_cast<unsigned long long>(v.core_mhz), GC_HI_COUNT_BYTES);
     }
 }
 

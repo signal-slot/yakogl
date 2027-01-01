@@ -4,7 +4,8 @@
 #
 # Self-test of tools/cts/gc_kick_table.py on console lines made by hand here,
 # in the shapes of driver/samples/zephyr/glmark2/src/gm_kick_series.h: the two
-# whole lines that host/kick_series_test.c expects, a normal scene, shared
+# whole lines that host/kick_series_test.c expects, first lines with and
+# without the byte unit (new and old images), a normal scene, shared
 # readings, kicks with no retire record, left-out and unprinted kicks, and the
 # refusals. No board.
 #
@@ -42,13 +43,14 @@ got() { echo " sub=1 ret=$1 busy=0 cyc=$2 idle=$3 rd=$4 wr=32 mc=5 sh=6 tx=7 ra=
 # the two whole lines that kick_series_test.c expects, as they are there
 {
 	echo "boot text"
-	echo "glmark2-kick: [clear] <default>: set MMU (mc=MMU_READ_BANDWIDTH sh=RENDERED_PIXEL tx=MEM_READ ra=VALID_QUAD_AFTER_EARLY_Z) kicks 0 stored 0 left out 0, retired 0 left out 0"
-	echo "glmark2-kick: arm=on [terrain] <default>: set SH0 (mc=SH0_READ_BANDWIDTH sh=PS_INST tx=MEM_READ_IN_8B ra=VALID_QUAD_AFTER_EARLY_Z) kicks 1 stored 1 left out 0, retired 1 left out 0"
-	printf '%s\r\n' "glmark2-kick: arm=on [terrain] <default>: f=1 n=0 id=9 to=0x81000000/800x600 targets=2 draws=5 clears=1 verts=6000000000 slot=3 cmd=0x80001000+4096 arena=0x80100000+512 ring=77 vs=0x82000000/11 fs=0x82001000/22 sub=20 ret=90 busy=0 cyc=1 idle=2 rd=24 wr=32 mc=5 sh=6 tx=7 ra=8"
+	echo "glmark2-kick: [clear] <default>: set MMU (mc=MMU_READ_BANDWIDTH sh=RENDERED_PIXEL tx=MEM_READ ra=VALID_QUAD_AFTER_EARLY_Z) kicks 0 stored 0 left out 0, retired 0 left out 0, count 16 B"
+	echo "glmark2-kick: arm=on [terrain] <default>: set SH0 (mc=SH0_READ_BANDWIDTH sh=PS_INST tx=MEM_READ_IN_8B ra=VALID_QUAD_AFTER_EARLY_Z) kicks 1 stored 1 left out 0, retired 1 left out 0, count 16 B"
+	printf '%s\r\n' "glmark2-kick: arm=on [terrain] <default>: f=1 n=0 id=9 to=0x81000000/800x600 targets=2 draws=5 clears=1 verts=6000000000 slot=3 cmd=0x80001000+4096 arena=0x80100000+512 ring=77 vs=0x82000000/11 fs=0x82001000/22 sub=20 ret=90 busy=0 cyc=1 idle=2 rd=48 wr=64 mc=5 sh=6 tx=7 ra=8"
 } >"$W/verbatim"
 run verbatim
 chk "verbatim lines: read" '[ $rc = 0 ] && has out "== scene 1: [clear] <default>" && has out "set MMU"'
-chk "verbatim lines: every value" 'row "0 1 1 0 0 -1/-1/-1 24/24/24 32/32/32 5/5/5 6/6/6 7/7/7 8/8/8"'
+chk "verbatim lines: every value" 'row "0 1 1 0 0 -1/-1/-1 48/48/48 64/64/64 5/5/5 6/6/6 7/7/7 8/8/8"'
+chk "verbatim lines: the unit of each new first line" '[ "$(grep -cxF "rd and wr made at 16 B a count" "$W/out")" = 2 ]'
 chk "verbatim lines: signal names" 'has out "mc:SH0_READ_BANDWIDTH sh:PS_INST tx:MEM_READ_IN_8B ra:VALID_QUAD_AFTER_EARLY_Z"'
 
 # a normal scene: frame 0 (far off) is skipped, then three frames of two kicks
@@ -67,6 +69,7 @@ chk "verbatim lines: signal names" 'has out "mc:SH0_READ_BANDWIDTH sh:PS_INST tx
 run normal
 chk "normal: exit 0, first frame said skipped" '[ $rc = 0 ] && has out "first frame (f=0) skipped: 2 lines"'
 chk "normal: median, min, max" 'row "0 3 3 0 0 200/100/300 1600/800/2400 32/32/32 5/5/5 6/6/6 7/7/7 8/8/8" && row "1 3 3 0 0 210/200/220 160/80/240 32/32/32 5/5/5 6/6/6 7/7/7 8/8/8"'
+chk "normal: a first line with no unit is an old image" 'row "rd and wr made at 8 B a count (none named: an old image; the GPU counts 16, so rd and wr are half)"'
 chk "normal: the set-up record" 'has out "retire records with no kick line: 1"'
 chk "normal: no frame rows unasked" '! has out "total busy"'
 run normal --frames
@@ -162,6 +165,7 @@ chk "refused: a cut line" 'refuse "${good% wr=*}" "no field '\''wr'\''"'
 chk "refused: a bad value" 'refuse "${good/cyc=50/cyc=5x}" "broken line at '\''cyc=5x'\''"'
 chk "refused: text after the line" 'refuse "$good [00:01] reset" "broken line"'
 chk "refused: text before the line" 'refuse "uart:~$ $good" "text before"'
+chk "refused: a cut unit" '{ echo "$(head_line 1 1 0 1 0), count 16"; } >"$W/bad"; run bad; [ $rc = 2 ] && has err "line 1: " && has err "neither"'
 chk "refused: no kind of line" 'refuse "glmark2-kick: $N: set SH0" "neither"'
 jump() { { head_line 4 4 0 4 0; echo "$(kick 1 0 1)$(got 20 50 0 8)"; echo "$1$(got 30 50 0 8)"; } >"$W/bad"; run bad; [ $rc = 2 ] && has err "line 3: " && has err "$2"; }
 chk "refused: id against n" 'jump "$(kick 1 1 3)" "does not follow"'

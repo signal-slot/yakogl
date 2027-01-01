@@ -441,6 +441,9 @@ static void fps_line(uint32_t frames, int64_t ms)
  * the CPU time inside glDraw* and the buffer upload calls by step, and the
  * GPU's. */
 #include "osal_internal.h"
+/* gc_render.h's, declared here like the struct: the bytes one count of the
+ * GPU's byte counters stands for */
+#define GC_HI_COUNT_BYTES 16u
 struct gc_render_perf {
 	uint64_t gpu_busy_ns;
 	uint64_t wait_ns;
@@ -561,8 +564,8 @@ static void yakogl_line(uint32_t frames, char *b, size_t bsz)
 			      (tot - idle) / frames,
 			      (p.kicks_done - gp_prev.kicks_done) / frames,
 			      ((p.kicks_done - gp_prev.kicks_done) * 100u / frames) % 100u,
-			      (p.hi_read_bytes8 - gp_prev.hi_read_bytes8) / 128u / frames,
-			      (p.hi_write_bytes8 - gp_prev.hi_write_bytes8) / 128u / frames);
+			      (p.hi_read_bytes8 - gp_prev.hi_read_bytes8) / (1024u / GC_HI_COUNT_BYTES) / frames,
+			      (p.hi_write_bytes8 - gp_prev.hi_write_bytes8) / (1024u / GC_HI_COUNT_BYTES) / frames);
 	}
 	snprintk(b + n, bsz - n, "\n");
 	gp_prev = p;

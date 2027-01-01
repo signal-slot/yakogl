@@ -77,7 +77,7 @@ struct gm_perf_scene {
 	uint32_t period_us;
 	uint64_t slow_presents;
 	uint32_t ticks_per_sec;
-	/* page 3: HI_PROFILE sums over the intervals; bytes = BYTES8 x 8 */
+	/* page 3: HI_PROFILE sums over the intervals; bytes = BYTES8 x GC_HI_COUNT_BYTES */
 	uint64_t hi_total_cycles, hi_idle_cycles, read_bytes, write_bytes;
 	/* page 4: the differences over the scene of gm_gc_fallback.h's counters;
 	 * fb_ok 0 when the getter answered an error ("not available") */
