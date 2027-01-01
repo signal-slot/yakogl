@@ -576,17 +576,20 @@ config YAKOGL_MALI_HEAP_INITIAL_CHUNKS
 
 config YAKOGL_DRAW_STEP_STATS
 	bool "Time every draw's steps (src/core/draw_steps.rs) and keep the totals"
-	default y
+	default n
 	help
-	  The OSAL keeps the per-step CPU time of every glDraw* (osal_draw_stats;
-	  the check runs' step records). It costs about twenty clock reads and
-	  two reports a draw: the route-3 cluster (about 200 draws a frame)
-	  turns it off.
+	  The OSAL keeps the per-step CPU time of every glDraw* and buffer
+	  upload call (osal_draw_stats), to measure where a draw's CPU time
+	  goes. Every draw pays for the clock reads and reports, so it is off
+	  unless a configuration that reads the totals turns it on: the
+	  glmark2 and gl_test samples' prj.conf do. Another build that reads
+	  them (the Slint sample's SLINT_FRAME_REPORT) sets it itself.
 
 config YAKOGL_DRAW_STEP_PMU
 	bool "Count the CPU's PMU events in every draw step too (Cortex-A53)"
 	depends on YAKOGL_DRAW_STEP_STATS && ARM64
 	help
+	  Needs YAKOGL_DRAW_STEP_STATS, which is off by default: set both.
 	  Next to each draw step's time, the OSAL keeps the CPU's own counts
 	  for the step: cycles (PMCCNTR_EL0) and six event counters
 	  (PMEVCNTR0..5_EL0, the events below). An application reads the
