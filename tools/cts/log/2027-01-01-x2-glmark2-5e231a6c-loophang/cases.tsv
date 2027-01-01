@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-x2-glmark2-5e231a6c-loophang: one line per case, read from console.txt by tools/cts/slices.py cases (a scene's first pass)
+case	status	value	detail
+glmark2 [function] fragment-complexity=medium:fragment-steps=5	Pass	16.726	
+glmark2 [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5	Pass	16.717	
+glmark2 [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5	Pass	16.714	
+glmark2 score	Pass	59	glmark2 Score

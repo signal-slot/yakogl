@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-x2-glmark2-5e231a6c-loophang: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the Armadillo-X2
+board=x2
+set=glmark2
+commit=5e231a6c4b88914f5b5ba54edf65927b5056dfa8
+date=2027-01-01
+result=cases
+value=ms
+variant=loophang
+scope=PARTIAL scene list, not a whole glmark2 run: 3 of the default 33 scenes ([function] fragment-complexity=medium:fragment-steps=5, [loop] fragment-loop=false, [loop] fragment-uniform=false), repeated 10 times in that order (30 entries), 800x600, on the Armadillo-X2 (i.MX 8M Plus, GC7000UL rev 0x6204), not the Verdin; five kexec-dev boots of one image; cases.tsv: value of the scene's first pass in boot 1, status over all boots
