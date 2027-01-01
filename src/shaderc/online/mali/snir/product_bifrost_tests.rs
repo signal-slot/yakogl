@@ -421,6 +421,17 @@ fn mix_of_a_bool_is_a_select() {
     programs_are_mesa_s("mixbool");
 }
 
+/// tools/mali/testdata/v7/unwritten:
+/// locals declared and never written nor read, or named after `return;`
+/// only: a vector, an array and a matrix beside an initialized scalar, and
+/// one in the vertex shader. The shape is FemtoVG's texture copy, whose
+/// `result` only the code after its `return;` names (all 36 of FemtoVG's
+/// programs link in tests/mali_arch7_link.rs).
+#[test]
+fn a_local_nothing_writes_is_no_unread_local() {
+    programs_are_mesa_s("unwritten");
+}
+
 /// tools/mali/testdata/v7/matvec:
 /// the vector of a matrix product: a swizzled variable, a constant, a
 /// variable of the other precision, another product

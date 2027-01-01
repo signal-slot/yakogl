@@ -15,7 +15,9 @@
 //!   and the fragment shader stays the caller's;
 //! - a zero list or a blend key on a stage gives `Arch7Variant`;
 //! - the rules of the two sources fail the link with their message
-//!   (-EINVAL), and a text changed after its compile does not matter.
+//!   (-EINVAL), and a text changed after its compile does not matter;
+//! - the 36 programs FemtoVG builds at start, with which Slint draws, link
+//!   and are alive together in an image's keep region.
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -370,4 +372,81 @@ fn a_text_changed_after_the_compile_links_as_the_compiled_one() {
     release(&vs);
     release(&placed);
     release(&fs);
+}
+
+/// The programs FemtoVG's OpenGL renderer builds when it starts
+/// (`OpenGl::new`, src/renderer/opengl.rs), in its order: each fragment
+/// shader of tools/mali/testdata/ (its `main-fs.glsl` with the defines of
+/// the variant) with the one vertex shader. It makes the program of the
+/// unclipped texture copy twice, and does not start when one of the first
+/// 30 fails to link.
+const FEMTOVG: [&str; 36] = [
+    "fvg_fill_gradient_glyph",
+    "fvg_fill_image_glyph",
+    "fvg_fill_image_gradient_glyph",
+    "fvg_fill_color_glyph",
+    "fvg_fill_gradient_conic_glyph",
+    "fvg_fill_image_gradient_conic_glyph",
+    "fvg_fill_gradient",
+    "fvg_fill_image",
+    "fvg_stencil",
+    "fvg_fill_image_gradient",
+    "fvg_filter_image",
+    "fvg_fill_color",
+    "fvg_texture_copy_unclipped",
+    "fvg_fill_gradient_conic",
+    "fvg_fill_image_gradient_conic",
+    "fvg_fill_gradient_glyph_nodiscard",
+    "fvg_fill_image_glyph_nodiscard",
+    "fvg_fill_image_gradient_glyph_nodiscard",
+    "fvg_fill_color_glyph_nodiscard",
+    "fvg_fill_gradient_conic_glyph_nodiscard",
+    "fvg_fill_image_gradient_conic_glyph_nodiscard",
+    "fvg_fill_gradient_nodiscard",
+    "fvg_fill_image_nodiscard",
+    "fvg_stencil_nodiscard",
+    "fvg_fill_image_gradient_nodiscard",
+    "fvg_filter_image_nodiscard",
+    "fvg_fill_color_nodiscard",
+    "fvg_texture_copy_unclipped",
+    "fvg_fill_gradient_conic_nodiscard",
+    "fvg_fill_image_gradient_conic_nodiscard",
+    "fvg_fill_gradient_nodiscard_noscissor",
+    "fvg_fill_image_nodiscard_noscissor",
+    "fvg_fill_image_gradient_nodiscard_noscissor",
+    "fvg_fill_color_nodiscard_noscissor",
+    "fvg_fill_gradient_conic_nodiscard_noscissor",
+    "fvg_fill_image_gradient_conic_nodiscard_noscissor",
+];
+
+/// `CONFIG_YAKOGL_SHADERC_KEEP_BYTES`' default (zephyr/Kconfig): the keep
+/// region an image has.
+const IMAGE_KEEP: usize = 1024 * 1024;
+
+/// Every program FemtoVG makes links, and all of them are held at once, as
+/// the renderer holds them, in a keep region of an image's default size.
+#[test]
+fn the_programs_femtovg_starts_with_link_and_stay_alive_together() {
+    let _g = arch7();
+    let region: &'static mut [u64] = Box::leak(vec![0u64; IMAGE_KEEP / 8].into_boxed_slice());
+    // SAFETY: leaked, so it outlives every compiled shader; only the
+    // compiler touches it.
+    let rc = unsafe { store::shc_online_lend_keep(region.as_mut_ptr().cast(), IMAGE_KEEP) };
+    assert_eq!(rc, 0, "every other test released what it compiled");
+    let vs = jm_ref("../../testdata/fvg_fill_color.vert");
+    let mut alive = Vec::new();
+    let mut refused = Vec::new();
+    for name in FEMTOVG {
+        match link(&vs, &jm_ref(&format!("../../testdata/{name}.frag"))) {
+            Ok(program) => alive.push(program),
+            Err((rc, log)) => refused.push(format!("{name}: {rc} {log}")),
+        }
+    }
+    println!("{} programs alive: {} bytes of {IMAGE_KEEP}", alive.len(), store::keep_used());
+    assert!(refused.is_empty(), "{} refused:\n{}", refused.len(), refused.join("\n"));
+    for (vs, fs) in &alive {
+        assert!(MaliShader::of(fs).expect("a record").arch7.is_some());
+        release(vs);
+        release(fs);
+    }
 }
