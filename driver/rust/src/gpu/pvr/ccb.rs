@@ -168,7 +168,7 @@ pub fn kccb_probe_slot(k: &YdPvrKm, slot: u32, why: &str) {
 /// number of commands taken. A grow is served from the list's reserve or
 /// the shared grow pool ([`fwccb_service_with`] adds the render pool).
 pub fn fwccb_service(k: &mut YdPvrKm) -> i32 {
-    fwccb_service_with(k, None, &[], None, false)
+    fwccb_service_with(k, None, &[], None, None)
 }
 
 /// [`fwccb_service`], with `ondemand` serving a grow the reserve and the
@@ -180,16 +180,18 @@ pub fn fwccb_service(k: &mut YdPvrKm) -> i32 {
 /// `first_read` runs once, when the batch's first command is found and
 /// before any command is handled or said (the render service samples the
 /// kicks in flight there). `pr`: the partial-render knob
-/// (`YdPvrRenderCfg::partial_render`). Off, the at-maximum case stops the
-/// render service ([`at_maximum`], as before); on, it leaves the firmware
+/// (`YdPvrRenderCfg::partial_render`). Off (None), the at-maximum case stops
+/// the render service ([`at_maximum`], as before); on, it leaves the firmware
 /// its partial render, bounded by the render service's existing stop
-/// ([`at_maximum_awaits_pr`]).
+/// ([`at_maximum_awaits_pr`]), unless the function given answers, after the
+/// batch, that the notice's kick can get no memory from anywhere
+/// (`render::stuck_without_3d_pr`): then it stops as with the knob off.
 pub fn fwccb_service_with(
     k: &mut YdPvrKm,
     mut ondemand: Option<&mut freelist::GrowSource<'_>>,
     hwrts: &[u32],
     mut first_read: Option<&mut dyn FnMut(&YdPvrKm)>,
-    pr: bool,
+    pr: Option<&dyn Fn(&YdPvrKm) -> bool>,
 ) -> i32 {
     let ctl = k.heap_cpu(k.fwccb_ctl_off);
     let ring = k.heap_cpu(k.fwccb_cmds_off);
@@ -299,7 +301,11 @@ pub fn fwccb_service_with(
         k.fence();
         k.invd(ctl, CCB_CTL_SIZE);
     }
-    if pr {
+    if let Some(stuck) = pr {
+        if grows == 0 && prs_after == 0 && at_maximum_list(k, grows, ooms_after).is_some() && stuck(k) {
+            at_maximum(k, grows, ooms_after);
+            return serviced;
+        }
         at_maximum_awaits_pr(k, grows, ooms_after);
         if prs_after != 0 {
             // the partial render came in this batch, after the notice
@@ -454,7 +460,8 @@ const _: () = assert!(super::km::FL_MAX as u32 <= ATMAX_AWAITING_SHIFT);
 const ATMAX_SAID_MASK: u32 = (1 << ATMAX_AWAITING_SHIFT) - 1;
 
 /// [`at_maximum`]'s case with the partial-render knob on: the render
-/// service is not stopped. At a full list the firmware's only way on is a
+/// service is not stopped (but for a kick known to have no way on,
+/// [`fwccb_service_with`]'s `pr`). At a full list the firmware's only way on is a
 /// partial render (DDK rgx_fwif_shared.h:951-965, rgx_fwif_sf.h:1569-1630),
 /// which the host cannot start (rgx_fwif_km.h:904-1010 has no such
 /// command), and with the knob on it did render partially after a refused
@@ -539,6 +546,14 @@ pub fn put32(cmd: &mut KccbCmd, off: usize, v: u32) {
 
 pub fn put64(cmd: &mut KccbCmd, off: usize, v: u64) {
     cmd[off..off + 8].copy_from_slice(&v.to_le_bytes());
+}
+
+/// Whether the firmware has put nothing in the FWCCB that is still unread.
+pub fn fwccb_all_read(k: &YdPvrKm) -> bool {
+    let ctl = k.heap_cpu(k.fwccb_ctl_off);
+    k.invd(ctl, CCB_CTL_SIZE);
+    // SAFETY: the FWCCB control block.
+    unsafe { rd32(ctl, CCB_CTL_READ_OFFSET) == rd32(ctl, CCB_CTL_WRITE_OFFSET) }
 }
 
 // ---- C entry points ------------------------------------------------------------
@@ -678,7 +693,7 @@ mod at_maximum_tests {
         f.arr = arr.as_mut_ptr();
         k.nfls = 1;
         let mut src = |_: &mut YdPvrKm, _: u32| -> Option<PvrGpuBo> { None };
-        fwccb_service_with(&mut k, Some(&mut src), &[], None, false);
+        fwccb_service_with(&mut k, Some(&mut src), &[], None, None);
         let cause = k.stop_cause;
         drop(regs);
         (cause, LOG.with(|l| l.borrow().clone()))
@@ -729,7 +744,9 @@ mod at_maximum_tests {
             }
             mem[(FCTL + CCB_CTL_WRITE_OFFSET as u32) as usize / 4] = slot & (FWCCB_NUM_CMDS - 1);
             mem[(FCTL + CCB_CTL_WRAP_MASK as u32) as usize / 4] = FWCCB_NUM_CMDS - 1;
-            served.push(fwccb_service_with(&mut k, None, &[], None, pr));
+            // knob on: no kick is known to be stuck, so the case waits
+            let on: &dyn Fn(&YdPvrKm) -> bool = &|_| false;
+            served.push(fwccb_service_with(&mut k, None, &[], None, pr.then_some(on)));
         }
         let (cause, atmax) = (k.stop_cause, k.atmax_pr);
         drop(regs);

@@ -31,7 +31,9 @@
 //! cleans, barriers, register accesses and log lines as the C
 //! (`tools/pvr/km`, scenario `render`).
 
-use super::ccb::{fwccb_service_with, kccb_doorbell, kccb_post, kccb_probe_slot, put32, KccbCmd};
+use super::ccb::{
+    full_list, fwccb_all_read, fwccb_service_with, kccb_doorbell, kccb_post, kccb_probe_slot, put32, KccbCmd,
+};
 use super::fwif::*;
 use super::irq_wait;
 use super::kick_times::{self, PostRing, YdPvrKickTimes};
@@ -44,6 +46,7 @@ use super::wait_knobs::WaitKnobs;
 use crate::errno;
 use crate::km_log;
 use crate::mmio::Mmio;
+use core::cell::Cell;
 use core::ffi::{c_char, c_void, CStr};
 use core::mem::{offset_of, size_of};
 use core::sync::atomic::{AtomicBool, Ordering};
@@ -557,6 +560,10 @@ pub struct YdPvrPrDump {
     pub kick: u32,
     /// Each kick's `frag_pr.spm_scratch_gpu`, by [`geom_ufo_slot`].
     pub scratch: [u64; GEOM_UFO_SLOTS as usize],
+    /// The last kick an out-of-memory notice would leave without a way on
+    /// ([`no_way_on_at_maximum`]; 0: none yet).
+    pub no_way_on: u32,
+    pub pad: u32,
 }
 
 /// `struct yd_pvr_grow_scene`: where the application's current scene began
@@ -599,7 +606,7 @@ const _: () = {
     assert!(offset_of!(YdPvrRender, grow_scene) == 864 + 176 * HWRT_SETS + size_of::<YdPvrKickTimes>());
     assert!(offset_of!(YdPvrRender, post_ring) == 864 + 176 * HWRT_SETS + size_of::<YdPvrKickTimes>() + 16);
     assert!(size_of::<YdPvrGrowScene>() == 16);
-    assert!(size_of::<YdPvrPrDump>() == 8 + 8 * GEOM_UFO_SLOTS as usize);
+    assert!(size_of::<YdPvrPrDump>() == 16 + 8 * GEOM_UFO_SLOTS as usize);
     assert!(
         offset_of!(YdPvrRender, pr_dump)
             == 864 + 176 * HWRT_SETS + size_of::<YdPvrKickTimes>() + 16 + size_of::<PostRing>()
@@ -1962,6 +1969,10 @@ pub fn submit(k: &mut YdPvrKm, r: &mut YdPvrRender, kick: &PvrRenderKick, fence_
     mmu_cache_sync(k, r);
     let (mmu_ticks, mmu_synced) = (kick_times::mark().saturating_sub(t_mmu), r.mc_seq != mc_before);
 
+    if pr && !pr_cmd && no_way_on_at_maximum(k, r, seq) {
+        r.pr_dump.no_way_on = seq;
+    }
+
     // Both kicks up front (geometry then fragment): the firmware orders them
     // through the 3D's fence. One COMBINED_TA_3D_KICK (the DDK's normal
     // path: rgxta3d.c sets bUseSingleFWCommand for every ordinary render) or
@@ -2414,8 +2425,53 @@ fn kick_without_3d_pr(k: &YdPvrKm, r: &YdPvrRender, seq: u32) -> Option<[u32; 80
     frag_cmd_in_ring(k, r, seq, CCB_CMD_TYPE_3D_PR).is_none().then_some(dk)
 }
 
-/// The 10 s stop with the knob on: the kick that did not complete is the
-/// oldest one in flight; when it queued no 3D_PR, name it with the reason.
+/// Asked just before kick `seq`, which queues no 3D_PR, is posted (knob on):
+/// if its geometry runs out of memory, is there certainly no way on? True
+/// when all of this holds:
+/// - Every earlier kick has completed. Its 3D gave its pages back before the
+///   firmware wrote the fence (the firmware trace of tools/cts/log/
+///   2027-01-01-am62p-gltest-bbe9c628-pr-paths/270-f-on.log: the list's
+///   stack top is back before "UFO Updates"), so no memory is still to come.
+///   The kicks behind this one cannot free any either: their 3Ds wait behind
+///   its own in the fragment CCB.
+/// - The FWCCB holds nothing unread. The firmware wrote an earlier kick's
+///   notices before that kick's fence, so an out-of-memory notice read from
+///   now on is this kick's, or one behind it, whose geometry starts only
+///   once this kick's has finished.
+/// - Every list that grows is at its maximum, by the host's count, and the
+///   firmware holds no ready pages of it and no grow under way. With ready
+///   pages (it keeps a served grow's own pages so, whatever the answer's
+///   READY says; docs/notes/pvr-render-pool.md) a notice at a full list is
+///   no end: the firmware takes them and goes on.
+///
+/// The lists come first: with room in one, nothing of the device is read.
+fn no_way_on_at_maximum(k: &YdPvrKm, r: &YdPvrRender, seq: u32) -> bool {
+    let mut lists = k.fls[..(k.nfls as usize).min(FL_MAX)].iter().filter(|f| f.grow != 0).peekable();
+    lists.peek().is_some()
+        && lists.clone().all(|f| full_list(f.npages, f.ready, f.maxpages, f.grow))
+        && completed(k, r) == seq.wrapping_sub(1)
+        && fwccb_all_read(k)
+        && lists.all(|f| {
+            let fl = k.heap_cpu(f.heap_off);
+            k.invd(fl, FREELIST_SIZE);
+            // SAFETY: the list's RGXFWIF_FREELIST.
+            let pending = unsafe { fl.add(FREELIST_GROW_PENDING).read_volatile() };
+            pending == 0 && hrd(k, f.heap_off, FREELIST_READY_PAGES) == 0
+        })
+}
+
+/// Asked after an out-of-memory notice at a list's maximum (knob on):
+/// whether it is kick `no_way_on`'s ([`no_way_on_at_maximum`]) and that kick
+/// is still in its geometry. `done`: the last fragment fence, `geom`: the
+/// kick's geometry UFO slot. The kick is then the oldest in flight, and with
+/// no 3D_PR queued the firmware stays in "PR blocked" for good.
+fn stuck_without_3d_pr(no_way_on: u32, done: u32, geom: u32) -> bool {
+    no_way_on != 0 && done == no_way_on.wrapping_sub(1) && geom != no_way_on
+}
+
+/// A stop with the knob on: the kick that did not complete is the oldest one
+/// in flight; when it queued no 3D_PR, name it with the reason. Said by the
+/// 10 s stop, and by the at-maximum stop of such a kick.
 fn say_stopped_without_3d_pr(k: &YdPvrKm, r: &YdPvrRender) {
     let seq = completed(k, r).wrapping_add(1);
     if let Some(dk) = kick_without_3d_pr(k, r, seq) {
@@ -2673,7 +2729,11 @@ fn fence_reached(k: &YdPvrKm, r: &mut YdPvrRender, fence: u32) -> bool {
 fn fwccb_service_r(k: &mut YdPvrKm, r: &mut YdPvrRender) -> i32 {
     let (reqs, done) = (k.fl_grow_reqs, k.fl_grows_done);
     let mut snap = None;
-    let n = fwccb_service_r_inner(k, r, &mut snap);
+    let stuck = Cell::new(false);
+    let n = fwccb_service_r_inner(k, r, &mut snap, &stuck);
+    if stuck.get() {
+        say_stopped_without_3d_pr(k, r);
+    }
     if let Some(s) = snap.filter(|_| k.fl_grow_reqs != reqs) {
         s.say(k);
     }
@@ -2927,11 +2987,22 @@ pub unsafe extern "C" fn yd_pvr_render_scene_begin(r: *mut YdPvrRender) {
     scene_begin(unsafe { &mut *r })
 }
 
-fn fwccb_service_r_inner(k: &mut YdPvrKm, r: &mut YdPvrRender, snap: &mut Option<InFlight>) -> i32 {
+/// [`fwccb_service_r`]'s pass over the ring. `stuck` is set when the service
+/// stopped for a kick that has no 3D_PR and no other way on.
+fn fwccb_service_r_inner(k: &mut YdPvrKm, r: &mut YdPvrRender, snap: &mut Option<InFlight>, stuck: &Cell<bool>) -> i32 {
     let (seq, fufo_off, gufo_off, gs) = (r.seq, r.fufo_off, r.gufo_off, r.grow_scene);
     // the partial-render knob: the at-maximum case awaits the firmware's
-    // partial render instead of stopping (ccb::at_maximum_awaits_pr)
-    let pr = r.cfg.partial_render != 0;
+    // partial render instead of stopping (ccb::at_maximum_awaits_pr), but
+    // for a kick that queued none and has no other way on
+    let no_way_on = r.pr_dump.no_way_on;
+    let is_stuck = |k: &YdPvrKm| {
+        k.invd(k.heap_cpu(fufo_off), 4);
+        k.invd(k.heap_cpu(gufo_off), GEOM_UFO_SLOTS as usize * 4);
+        let geom = hrd(k, gufo_off, geom_ufo_slot(no_way_on) as usize * 4);
+        stuck.set(stuck_without_3d_pr(no_way_on, hrd(k, fufo_off, 0), geom));
+        stuck.get()
+    };
+    let pr: Option<&dyn Fn(&YdPvrKm) -> bool> = if r.cfg.partial_render != 0 { Some(&is_stuck) } else { None };
     let mut first = |k: &YdPvrKm| *snap = Some(InFlight::take(k, seq, fufo_off, gufo_off, gs));
     // the HWRT datas a freelist reconstruction resets: every built member
     let mut hwrts = [0u32; HWRT_SETS];
@@ -5539,6 +5610,190 @@ mod submit_tests {
         }
         for (knob, c) in [(1, kick(2)), (1, depth_only(2)), (0, unfilled(2))] {
             assert_eq!(no_state_lines(&stop_at_2(knob, c)), [""; 0], "knob {knob}");
+        }
+    }
+
+    // ---- out of memory at the list's maximum, by kick ----
+
+    /// The firmware's RGXFWIF_FREELIST of list 1 in the carveout (zero: no
+    /// ready pages, no grow under way).
+    const FL1: u32 = 0x34000;
+    const WAITS: &str = "render: at maximum (list 1, 512 pages), awaiting the firmware's partial render for up to 10 s";
+
+    /// [`pr_rig`] with list 1 at its maximum (270-f-on.log's 512 of 512).
+    fn full_rig(knob: u32) -> Rig {
+        let mut t = pr_rig(knob);
+        let f = &mut t.k.fls[0];
+        (f.id, f.npages, f.maxpages, f.grow, f.heap_off) = (1, 512, 512, 256, FL1);
+        t.k.nfls = 1;
+        t
+    }
+    /// The firmware puts one UPDATE_STATS notice behind those it has put.
+    fn fw_notice(t: &mut Rig, element: u32) {
+        let ctl = t.k.fwccb_ctl_off as usize;
+        let wo = t.mem[(ctl + CCB_CTL_WRITE_OFFSET) / 4];
+        assert!(wo < 2, "the rig's ring has room for two");
+        let cmd = t.k.fwccb_cmds_off as usize + wo as usize * FWCCB_CMD_SIZE;
+        t.mem[(cmd + FWCCB_CMD_TYPE) / 4] = FWCCB_CMD_UPDATE_STATS;
+        t.mem[(cmd + FWCCB_STATS_ELEMENT) / 4] = element;
+        t.mem[(cmd + FWCCB_STATS_ADJUST) / 4] = 1;
+        t.mem[(ctl + CCB_CTL_WRITE_OFFSET) / 4] = wo + 1;
+        t.mem[(ctl + CCB_CTL_WRAP_MASK) / 4] = 7;
+    }
+    fn wait_ms(t: &mut Rig, fence: u32, ms: u32) -> i32 {
+        wait_for(&mut t.k, &mut t.r, fence, ms, "test")
+    }
+    fn two_attachments(tag: u32) -> PvrRenderKick {
+        let mut c = unfilled(tag);
+        c.frag.num_rt = 2;
+        c.frag.pbe_word[1] = [0x61, 0x71];
+        c
+    }
+    /// The notice was left to the 10 s stop: no stop now, the line said.
+    fn assert_waits(t: &mut Rig, fence: u32, what: &str) {
+        assert_eq!(wait_ms(t, fence, 50), -errno::ETIMEDOUT, "{what}: log:\n{}", t.log());
+        assert_eq!(t.k.stop_cause, 0, "{what}");
+        assert!(t.log().lines().any(|l| l == WAITS), "{what}: log:\n{}", t.log());
+    }
+
+    /// 270-f-on.log's kick 2: nothing in flight before it, no 3D_PR, one
+    /// out-of-memory notice at the full list. The wait ends at once with
+    /// cause 2 and the kick's name, and no partial render is announced. The
+    /// same with a kick queued behind it, which cannot free memory first.
+    #[test]
+    fn a_lone_kick_without_a_3d_pr_at_the_maximum_stops_at_once() {
+        for behind in [false, true] {
+            let mut t = full_rig(1);
+            submit_ok(&mut t, &two_attachments(1));
+            complete(&mut t, 1);
+            submit_ok(&mut t, &two_attachments(2));
+            let last = if behind { submit_ok(&mut t, &kick(3)) } else { 2 };
+            t.sim.lines.borrow_mut().clear();
+            fw_notice(&mut t, FWCCB_STATS_OUT_OF_MEMORY);
+            // one millisecond is enough: the first service stops
+            assert_eq!(wait_ms(&mut t, last, 1), -errno::ESHUTDOWN, "log:\n{}", t.log());
+            assert_eq!((t.k.stop_cause, t.k.stop_fl), (super::super::freelist::STOP_AT_MAXIMUM, 1));
+            assert_eq!(t.k.atmax_pr, 0, "nothing awaited");
+            assert_eq!(
+                t.log(),
+                format!(
+                    "FWCCB: UPDATE_STATS element=2 (out of memory) adjust=1 (seen 1)\n\
+                     render: stopped: the parameter manager out of memory with its freelist at the maximum \
+                     (list 1, 0 KiB); no kick is waited for or taken from now on\n\
+                     render: kick 2, the oldest that did not complete, has no partial-render state \
+                     (2 colour store(s); several colour attachments): it queued no 3D_PR\n\
+                     render: fence {last} (test) cannot complete: the render service stopped (the parameter \
+                     manager out of memory with its freelist at the maximum); not waited for"
+                )
+            );
+        }
+    }
+
+    /// A kick with a 3D_PR (filled, or depth-only) alone at the maximum
+    /// still waits, and completes after its partial render.
+    #[test]
+    fn a_lone_kick_with_a_3d_pr_at_the_maximum_waits_and_completes() {
+        for c in [kick(1), depth_only(1)] {
+            let mut t = full_rig(1);
+            submit_ok(&mut t, &c);
+            fw_notice(&mut t, FWCCB_STATS_OUT_OF_MEMORY);
+            assert_waits(&mut t, 1, "a 3D_PR");
+            fw_notice(&mut t, FWCCB_STATS_PARTIAL_RENDERS);
+            fwccb_service_r(&mut t.k, &mut t.r);
+            complete(&mut t, 1);
+            assert_eq!(t.k.stop_cause, 0);
+            assert!(t.log().contains("render: partial render after the at-maximum notice (list 1)"), "{}", t.log());
+            assert!(!t.log().contains("render: stopped"), "{}", t.log());
+        }
+    }
+
+    /// A kick without a 3D_PR behind an unfinished one: the earlier 3D may
+    /// still free memory, so the notice is waited out, also when the earlier
+    /// kick completes before the notice is read. The kick then completes, or
+    /// the 10 s stop names it as before.
+    #[test]
+    fn a_kick_without_a_3d_pr_behind_an_unfinished_kick_waits() {
+        for (first, done_before_the_read) in
+            [(kick(1), false), (kick(1), true), (unfilled(1), false), (unfilled(1), true)]
+        {
+            let run = || {
+                let mut t = full_rig(1);
+                // as 1 submitted when list 1 had room: only kick 2 is judged
+                t.k.fls[0].npages = 256;
+                submit_ok(&mut t, &first);
+                t.k.fls[0].npages = 512;
+                submit_ok(&mut t, &unfilled(2));
+                fw_notice(&mut t, FWCCB_STATS_OUT_OF_MEMORY);
+                if done_before_the_read {
+                    t.mem[FUFO as usize / 4] = 1;
+                }
+                assert_waits(&mut t, 2, "behind an unfinished kick");
+                t
+            };
+            let mut t = run();
+            complete(&mut t, 2);
+            assert!(!t.log().contains("render: stopped"), "{}", t.log());
+            let mut t = run();
+            t.mem[FUFO as usize / 4] = 1;
+            assert_eq!(wait_ms(&mut t, 2, 20000), -errno::ESHUTDOWN);
+            assert_eq!(t.k.stop_cause, super::super::freelist::STOP_KICK_TIMEOUT);
+            assert!(no_state_lines(&t).iter().any(|l| l.starts_with("render: kick 2, the oldest")), "{}", t.log());
+        }
+    }
+
+    /// Everything else that leaves the kick a way on, or the notice's kick
+    /// in doubt, waits as before.
+    #[test]
+    fn a_lone_kick_without_a_3d_pr_waits_while_anything_is_in_doubt() {
+        type Change = fn(&mut Rig);
+        let none: Change = |_| {};
+        let cases: [(&str, Change, Change); 6] = [
+            ("the firmware holds ready pages", |t| t.mem[(FL1 as usize + FREELIST_READY_PAGES) / 4] = 256, none),
+            ("a grow is under way", |t| t.mem[(FL1 as usize + FREELIST_GROW_PENDING) / 4] = 1, none),
+            (
+                "a second list has room",
+                |t| {
+                    let f = &mut t.k.fls[1];
+                    (f.id, f.npages, f.maxpages, f.grow, f.heap_off) = (2, 512, 4096, 256, FL1 + 0x100);
+                    t.k.nfls = 2;
+                },
+                none,
+            ),
+            ("the list had room when the kick was posted", |t| t.k.fls[0].npages = 256, |t| t.k.fls[0].npages = 512),
+            ("an unread notice may be an earlier kick's", |t| fw_notice(t, FWCCB_STATS_OUT_OF_MEMORY), none),
+            ("the geometry has finished", none, |t| {
+                t.mem[(GUFO + 4 * geom_ufo_slot(1)) as usize / 4] = 1;
+            }),
+        ];
+        for (what, before, after) in cases {
+            let mut t = full_rig(1);
+            before(&mut t);
+            submit_ok(&mut t, &unfilled(1));
+            after(&mut t);
+            fw_notice(&mut t, FWCCB_STATS_OUT_OF_MEMORY);
+            assert_waits(&mut t, 1, what);
+        }
+    }
+
+    /// Knob off: the at-maximum stop as it was, for any kick, and no kick is
+    /// named or noted.
+    #[test]
+    fn knob_off_the_at_maximum_stop_names_no_kick() {
+        for c in [kick(1), unfilled(1)] {
+            let mut t = full_rig(0);
+            submit_ok(&mut t, &c);
+            assert_eq!(t.r.pr_dump, YdPvrPrDump::default());
+            t.sim.lines.borrow_mut().clear();
+            fw_notice(&mut t, FWCCB_STATS_OUT_OF_MEMORY);
+            assert_eq!(wait_ms(&mut t, 1, 1), -errno::ESHUTDOWN);
+            assert_eq!(
+                t.log(),
+                "FWCCB: UPDATE_STATS element=2 (out of memory) adjust=1 (seen 1)\n\
+                 render: stopped: the parameter manager out of memory with its freelist at the maximum \
+                 (list 1, 0 KiB); no kick is waited for or taken from now on\n\
+                 render: fence 1 (test) cannot complete: the render service stopped (the parameter manager \
+                 out of memory with its freelist at the maximum); not waited for"
+            );
         }
     }
 
