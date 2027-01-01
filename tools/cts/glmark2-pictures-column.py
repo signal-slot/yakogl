@@ -84,7 +84,7 @@ error or a run with no picture lines.
 --check without a column (the gate row) does the same for every whole-board
 column the table holds, found from its "# <column>:" headers and its rows, so
 a new column is checked without being named here. host (black by design, no
-board's picture) and mali (partial: only the scenes that ran) are left out.
+board's picture) is left out.
 Every unsound column is named; exit 1 when there is one, or when the table
 has no column to check.
 """
@@ -99,7 +99,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))  # the checkout's root: slice paths are relative to it
 TALLY = os.path.join(HERE, "common-tally.py")
 SCENES = 33
-NOT_WHOLE_BOARD = ("host", "mali")  # black by design; partial
+NOT_WHOLE_BOARD = ("host",)  # black by design
 HEADER_COLUMN_RE = re.compile(r"# ([a-z][a-z0-9_-]*):")
 REDACT_RE = re.compile(r"([0-9]{1,3}\.){3}[0-9]{1,3}|/home/|/dev/tty|/Users/")
 COMMIT_RE = re.compile(r"(?<![0-9a-f])[0-9a-f]{8}(?![0-9a-f])")
