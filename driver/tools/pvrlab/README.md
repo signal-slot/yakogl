@@ -435,6 +435,93 @@ the join then). `source=fw-bgstart` means no kick was joined; `mixed`, some.
 The `pvr-hwperf:` and `pvr-hwperf lane=` lines keep their format; the lane
 lines' `k2s_ref_n=` and `k2s_fb_n=` say the same per lane.
 
+## Case 283 (`lodbound`): no draw shows a mipmap level above its bound
+
+The check of what `src/gl/lod_bound.rs` assumes about a GPU (issue #1199). That
+module computes, for a draw, the highest mipmap level a sampler can read, so that
+a back end may leave the levels above it unbuilt. Its answer holds if the GPU's
+rho is at most the larger screen axis' `|du| + |dv|` (`RhoModel::AxisLength`) and
+the error of its LOD stays below `LOD_MARGIN`, 1/16 of a level. The case is GL
+calls only and runs on every GPU.
+
+A 256x256 texture gets its levels one by one, each a flat colour in a channel of
+its own: level 0 red, 1 green, 2 blue, 3 and higher alpha. A channel of a drawn
+pixel is then the weight its level had. Each quad is drawn with
+`LINEAR_MIPMAP_LINEAR`, `LINEAR_MIPMAP_NEAREST` and `NEAREST_MIPMAP_LINEAR`, and
+the whole 256x256 target is read back:
+
+| draws | texels a pixel |
+|---|---|
+| `1:1` | exactly 1 |
+| `terrain ...` | the slopes of glmark2 terrain's 1:1 passes, LOD 0.0001 to 0.019 (`docs/notes/terrain-mip-usage.md`) |
+| `under ...` | less than 0.002 of a level below the point where the bound goes up, for each filter |
+| `just below 2:1`, `just above 2:1` | 1.99 and 2.01 |
+| `45 deg ...`, `22.5 deg ...` | the quad rotated, where the approximations of rho differ most |
+
+Run it by number:
+
+```
+tools/cts/common-images.sh --cases 283 am62p tools/cts/common-tree.txt <img-dir> GT
+tools/board.sh am62p run <img-dir>/GT/zephyr/zephyr.bin <logdir>
+tools/cts/common-images.sh --cases 283 pi4 tools/cts/common-tree.txt <img-dir> GT
+tools/board.sh pi4 run <img-dir>/GT/zephyr/zephyr.bin <logdir>
+```
+
+(or `CONFIG_GL_TEST_CASES="283"`, on the Pi 4 `CONFIG_V3D_GL_TEST_CASE=283`, in
+a build made by hand; use an `<img-dir>` for each board). The image needs the
+in-process shader compiler. It is not in the default list.
+
+**The verdict lines**, one for each draw and filter, then the count:
+
+```
+gl_test: lodbound: <draw>, <filter>: <verdict>: shows level S, bound B; most of level 0/1/2/3+ in a pixel: a/b/c/d of 255; N of M pixels above the bound
+gl_test: lodbound: P of T draws passed
+```
+
+`S` is the highest level whose colour shows in any pixel, `a` to `d` the largest
+value of each channel.
+
+| verdict | meaning |
+|---|---|
+| `PASS` | no pixel shows a level above the bound |
+| `FAIL above the bound` | the GPU read a level the bound calls unread: a back end must not leave levels unbuilt on this GPU with today's `LOD_MARGIN` and `RhoModel` |
+| `FAIL no minification` | a draw near 2:1 or smaller shows level 0 alone: the chain was not sampled, and the other lines say nothing |
+| `BAD PICTURE` | the quad's pixels are missing or their weights do not add up to 1: a fault of the draw or the upload, not an answer about the LOD |
+
+**What `FAIL above the bound` means for `lod_bound.rs`:**
+
+- The quads along the axes fail by most of a level: `1:1` with
+  `LINEAR_MIPMAP_NEAREST` shows level 1, `under 2:1` with a `*_MIPMAP_LINEAR`
+  filter is mostly level 2. The GPU adds `|du|` and `|dv|` of different screen
+  axes, which the specification allows. `RhoModel::AxisLength` is wrong for it;
+  use `RhoModel::SpecUpper`. A wider `LOD_MARGIN` is not the fix.
+- `under ...` lines fail with a small weight of the level above the bound. The
+  LOD's error is larger than `LOD_MARGIN`, which has to be more than
+  1/16 + w/255 for this GPU, where w is the largest such weight of the
+  `*_MIPMAP_LINEAR` lines.
+- Only `under the nearest ...` lines with `LINEAR_MIPMAP_NEAREST` fail. The LOD
+  is rounded in steps too coarse for the margin (2 fractional bits do this; a
+  trilinear fetch hides it). `LOD_MARGIN` has to be more than half a step.
+- Only rotated quads fail, by more than such an error. The GPU's rho is above
+  `|du| + |dv|` of one axis. `RhoModel::SpecUpper` does not help at 45 degrees,
+  where it gives the same value: do not use the bound on this GPU before its rho
+  is known.
+
+**What `PASS` means:** both assumptions held at the borders where they matter
+most, for 2D RGBA8 and these filters. It does not count the LOD's fractional bits:
+3 would pass too. The weight of level 1 (`b`) in the line `terrain tilt-shift V`
+with `LINEAR_MIPMAP_LINEAR` says more, if the GPU rounds to nearest: 0 is 4 bits
+or fewer, 8 is 5, 4 is 6 or 7, and 5 is 8 or more. A weight below half of 1/255 does
+not show; such a level adds nothing to the picture either.
+
+**The constants** are compared with the module by `tests/gl_lod_bound_case.rs`.
+It compiles the case, takes the uniforms of each draw and asks `lod_bound.rs`
+about them, so a change of the table, of `LOD_MARGIN` or of the rule fails there:
+
+```
+cargo test --no-default-features --features host-test,gpu-powervr --test gl_lod_bound_case
+```
+
 ## Case 221 (`instmix`): a mixed-divisor instanced draw with `gl_InstanceID`
 
 dEQP's `instanced.{draw_arrays,draw_elements}_instanced.mixed` shape in one

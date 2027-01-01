@@ -679,6 +679,12 @@
  *               Log only, not in the regression set (a measurement); checks
  *               the program, the framebuffer, both pictures and no GL error.
  *               All three GPUs
+ * 283 lodbound  no draw shows a mipmap level above the one
+ *               src/gl/lod_bound.rs allows it (issue #1199): flat-coloured
+ *               levels drawn at 1:1, as glmark2 terrain's passes, around
+ *               2:1 and rotated, with three mipmap filters, every pixel read
+ *               back (gl_test_lod_bound.inc; README.md, "Case 283"). Every
+ *               GPU. Not in the set; by number
  * 221 instmix   dEQP's instanced "mixed" shape: a per-vertex position, an
  *               attribute with divisor 1 and one with divisor 3, 4 instances,
  *               arrays and elements; each instance in its own quadrant, its
@@ -8936,6 +8942,7 @@ static const char *const case_names[] = {
 	[271] = "prvariants",
 	[272] = "ditrpwide",
 	[273] = "vtxorder",
+	[283] = "lodbound",
 	[274] = "fetchgang",
 	[275] = "ms3live", [276] = "msmrt", [277] = "imgdepth",
 	[278] = "streams16",
@@ -22578,6 +22585,7 @@ static int case_tearbars(void)
 #include "gl_test_voutedge.inc"
 #include "gl_test_es3_w128tex.inc"
 #include "gl_test_tsprobe.inc"
+#include "gl_test_lod_bound.inc"
 #include "gl_test_ferate.inc"
 #include "gl_test_vsfscost.inc"
 #include "gl_test_dual16zw.inc"
@@ -30975,6 +30983,7 @@ static int run_case(int c, int pretransform, int debug, int *ended)
 			return -3; /* skipped by name: as case 177 */
 		break;
 	case 220: rc = case_lodtime(); break;
+	case 283: rc = case_lodbound(); break;
 	case 221: rc = case_instmix(); break;
 	case 273:
 		rc = case_vtxorder();
