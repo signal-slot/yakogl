@@ -2086,7 +2086,7 @@ pub extern "C" fn gl_group_alloc(share: u8) -> u8 {
     super::names::reset_group(g);
     super::framebuffer::reset_target_marks(g as u8);
     super::texture::reset_depth_layers(g as u8);
-    super::es3::reset_group_samplers(g as u8);
+    super::es3::reset_group_es3(g as u8);
     refs[g] = 1;
     high_water::took(Table::Groups, 0);
     g as u8
@@ -2127,7 +2127,7 @@ pub fn group_release_with(group: u8, release_external: &mut dyn FnMut(&OsalGpuMe
     }
     /* the records past GlObjects::buffers go back to the heap */
     super::buffer_table::reset_group(group);
-    super::es3::reset_group_samplers(group);
+    super::es3::reset_group_es3(group);
     let o = objects(group);
     for t in o.textures.iter_mut().filter(|t| t.used) {
         backend::attachment_gone(ds_object_id(t.serial, true));
