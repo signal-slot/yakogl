@@ -337,6 +337,23 @@ unsafe fn framebuffer() -> u32 {
     fbo
 }
 
+/// An EGLImage of a native pixmap `w` by `w`, in the memory of a renderbuffer
+/// made for it.
+#[cfg(not(feature = "report-es2"))]
+unsafe fn pixmap(w: u32) -> *mut c_void {
+    let mut r = 0;
+    glGenRenderbuffers(1, &mut r);
+    glBindRenderbuffer(GL_RENDERBUFFER, r);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, w as i32, w as i32);
+    let phys = mock_g31::with(|m| m.bufs.last().expect("the storage just made").0);
+    let mut native =
+        GlesNativeWindow { phys, width: w, height: w, stride_bytes: 4 * w, format: GLES_NATIVE_FORMAT_RGBA8888 };
+    let of = (&raw mut native).cast();
+    let img = eglCreateImageKHR(eglGetDisplay(null_mut()), null_mut(), EGL_NATIVE_PIXMAP_KHR as _, of, null());
+    assert!(!img.is_null());
+    img
+}
+
 /// The program, the arrays, the indices and the framebuffer of every step.
 unsafe fn scene() -> [u32; 4] {
     let fbo = framebuffer();
@@ -1389,6 +1406,19 @@ unsafe fn target_steps(r: &mut Run, [p, .., fbo]: [u32; 4]) {
     r.step("the second draw buffer none", Built, || glDrawBuffers(2, [points[0], GL_NONE].as_ptr()));
     r.step("the second draw buffer back", Built, || glDrawBuffers(2, points.as_ptr()));
     r.step("another image at the second point", Built, || attach(rb[2]));
+    let mut chain = 0;
+    glGenTextures(1, &mut chain);
+    glBindTexture(GL_TEXTURE_2D, chain);
+    glTexStorage2D(GL_TEXTURE_2D, 2, GL_RGBA8, 128, 128);
+    r.step("a level at the second point, whose rows are level 0's", Built, || {
+        glFramebufferTexture2D(GL_FRAMEBUFFER, points[1], GL_TEXTURE_2D, chain, 1);
+    });
+    attach(rb[2]);
+    let image = pixmap(64);
+    glBindRenderbuffer(GL_RENDERBUFFER, rb[2]);
+    r.step("the second target's storage is an image's", Built, || {
+        glEGLImageTargetRenderbufferStorageOES(GL_RENDERBUFFER, image);
+    });
     r.step("no image at the second point", Built, || attach(0));
     attach(rb[1]);
     r.step("a clear of the second target", Built, || glClearBufferfv(GL_COLOR, 1, [0.25f32; 4].as_ptr()));

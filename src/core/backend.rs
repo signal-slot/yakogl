@@ -1840,9 +1840,8 @@ pub struct GlesDraw {
     /// not the pair-padded `tex_pitch(targets[k].w)`, as
     /// [`GlesDraw::target_pitch`] is for the frame's own target (`[0]` is
     /// `target_pitch`); 0: the packed pitch, which every attachment the
-    /// linear 8-RT bank draws has. For the back end that reads a target
-    /// through `target_cpus` (the GC7000's tiled shadows). After
-    /// `target_cpus`.
+    /// linear 8-RT bank draws has. The Mali back end writes each target at
+    /// it. After `target_cpus`.
     pub target_pitches: [u32; GLES_MAX_TARGETS],
     /// For each `targets[k]` that [`GlesDraw::target_tiled`] names: the
     /// layers of the attached level of its texture (1 for a 2D texture, 6

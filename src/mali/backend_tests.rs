@@ -984,15 +984,24 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
         two_r32f.targets[1].format = backend::GLES_SURF_R32F;
         let mut two_rgba16f = two_draw;
         two_rgba16f.targets[1].format = backend::GLES_SURF_RGBA16F;
-        let mut two_level = two_draw;
+        /* a level of a 128 wide chain first or second, whose pitch is level
+         * 0's; an imported image of packed rows, which fits an aligned
+         * pitch nowhere */
+        let (mut two_level, mut level_second) = (two_draw, two_draw);
         two_level.target_pitch = 128;
-        /* 100 wide RGBA8: target 0 on 64-byte rows (112 texels), target 1
-         * at its packed 400 bytes (an imported pixmap), then on target 0's */
-        let mut two_packed = two_draw;
-        (two_packed.target_w, two_packed.target_pitch) = (100, 112);
-        (two_packed.targets[0].w, two_packed.targets[1].w) = (100, 100);
-        let mut two_aligned = two_packed;
-        two_aligned.target_pitches[1] = 112;
+        level_second.target_pitches[1] = 128;
+        let mut packed_second = two_draw;
+        packed_second.target_w = 100;
+        packed_second.target_pitch = 112;
+        for t in &mut packed_second.targets[..2] {
+            t.w = 100;
+        }
+        let mut packed_first = packed_second;
+        (packed_first.target_pitch, packed_first.target_pitches[1]) = (0, 112);
+        let mut both_aligned = packed_second;
+        both_aligned.target_pitches[1] = 112;
+        let mut huge_second = two_draw;
+        huge_second.target_pitches[1] = u32::MAX / 2;
         let mut two_4x = two_draw;
         two_4x.samples = 4;
         let mut two_no_clear = two_draw;
@@ -1158,9 +1167,12 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
             ("two targets of different sizes", why(&two_sizes), not_built(NOT_BUILT_TARGET_SIZES)),
             ("an R16F second target", why(&two_r16f), not_built(frame::NOT_BUILT_JM_FORMAT)),
             ("an R32F second target", why(&two_r32f), not_built(NOT_BUILT_TARGET_FORMAT)),
-            ("two targets, the first at another pitch", why(&two_level), not_built(NOT_BUILT_TARGETS_PITCH)),
-            ("two targets, the second at packed rows", why(&two_packed), not_built(NOT_BUILT_TARGETS_PITCH)),
-            ("two targets, the second on 64-byte rows, are built", why(&two_aligned), built),
+            ("two targets, the first a level of a chain", why(&two_level), built),
+            ("two targets, the second a level of a chain", why(&level_second), built),
+            ("two targets, the second of packed rows", why(&packed_second), not_built(NOT_BUILT_TARGETS_PITCH)),
+            ("two targets, the first of packed rows", why(&packed_first), not_built(NOT_BUILT_TARGETS_PITCH)),
+            ("two targets 100 wide on 64 bytes", why(&both_aligned), built),
+            ("the second target's row stride", why(&huge_second), invalid(INVALID_ROW_STRIDE)),
             ("two targets at 4x are built", why(&two_4x), built),
             ("two targets and no clear are built", why(&two_no_clear), built),
             ("two 4x targets and no clear", why(&two_4x_no_clear), not_built(NOT_BUILT_TARGETS_PRELOAD)),
