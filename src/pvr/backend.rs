@@ -8908,7 +8908,12 @@ fn frame_begin_with(p: &mut Pvr, d: &GlesDraw, (frame_ds, frame_s): (DsStore, Ds
         let init_stencil = s_valid.is_some_and(|valid| bg_stencil || !valid);
 
         b.load_depth = ds_valid.is_some() && !init_depth;
-        b.load_stencil = s_valid.is_some() && !init_stencil;
+        /* a depth object's own buffer with no stencil beside it keeps no
+         * stencil (`DsBuf::kept_planes`): nothing to load (Mesa sets sloaden
+         * with a stencil attachment only, pvr_arch_job_render.c) */
+        let keeps_stencil =
+            b.frame_s.buf().is_some() || b.frame_ds().is_some_and(|ds| ds.kept_planes().contains(&STENCIL));
+        b.load_stencil = s_valid.is_some() && !init_stencil && keeps_stencil;
         let clear_float = bg_color && clears_by_quad(d.target_format);
 
         if load_color || init_depth || init_stencil || clear_float {

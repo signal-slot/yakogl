@@ -2912,6 +2912,120 @@ fn split_depth_and_stencil_share_the_depth_between_fbos() {
     }
 }
 
+const STENCIL_LOAD_BITS: u64 = ZLSCTL_SLOADEN | ZLSCTL_FORCEZLOAD;
+
+/// Draw `d` and submit its frame: the kick's ISP_ZLSCTL.
+fn zlsctl_of(rig: &Rig, d: &GlesDraw) -> u64 {
+    assert_eq!(draw(d), 0);
+    assert_eq!(pvr_backend_flush(), 0);
+    rig.kicks().last().expect("a kick").0.frag.isp_zlsctl
+}
+
+/// A draw into a framebuffer object with these objects (0: none) on its
+/// depth and stencil points, named as the GL core names them, that clears
+/// colour and depth and not stencil.
+fn ds_objects_draw(rig: &Rig, depth: u32, stencil: u32) -> GlesDraw {
+    let mut d = rig.draw(3);
+    d.ds_persist = true;
+    d.ds_id = (depth << 16) | stencil;
+    (d.depth_id, d.depth_gen) = (depth, u32::from(depth != 0));
+    (d.stencil_id, d.stencil_gen) = (stencil, u32::from(stencil != 0));
+    d.depth_test = true;
+    d.do_clear_depth = true;
+    d.clear_depth = 1.0;
+    d
+}
+
+/// glmark2 refract's and shadow's depth pass (issue #1199): a framebuffer
+/// with a depth object and no stencil object, depth cleared each frame. No
+/// frame loads a stencil, which the buffer does not keep; the stores and a
+/// load of the depth are as before.
+#[test]
+fn a_depth_only_framebuffer_never_loads_a_stencil() {
+    const STORES: u64 = ZLSCTL_ZSTOREEN | ZLSCTL_SSTOREEN | ZLSCTL_FORCEZSTORE;
+    for z_only in [false, true] {
+        let rig = Rig::new();
+        let mut d = ds_objects_draw(&rig, 12, 0);
+        if z_only {
+            d.target_gpu = 0;
+        }
+        for frame in 0..2 {
+            let z = zlsctl_of(&rig, &d);
+            assert_eq!(z & (STENCIL_LOAD_BITS | ZLSCTL_ZLOADEN), 0, "frame {frame}, z_only {z_only}: nothing to load");
+            assert_eq!(z & STORES, STORES, "frame {frame}, z_only {z_only}: the stores stay");
+        }
+        /* a frame that continues the pass keeps its depth */
+        (d.do_clear, d.do_clear_depth) = (false, false);
+        let z = zlsctl_of(&rig, &d);
+        assert_eq!(
+            z & (STENCIL_LOAD_BITS | ZLSCTL_ZLOADEN),
+            ZLSCTL_ZLOADEN | ZLSCTL_FORCEZLOAD,
+            "z_only {z_only}: the depth alone is loaded"
+        );
+    }
+}
+
+/// Every target that has a stencil loads it in a frame that clears colour
+/// and depth only: a window (or pbuffer), one object on both points, a
+/// stencil object of its own, a stencil with no depth; at one sample and 4x.
+#[test]
+fn a_target_with_a_stencil_loads_it_when_only_depth_is_cleared() {
+    const WINDOW: u32 = 0x8000_0001;
+    for samples in [1, 4] {
+        for (what, depth, stencil) in
+            [("window", WINDOW, WINDOW), ("packed", 12, 12), ("separate", 12, 13), ("stencil only", 0, 13)]
+        {
+            let rig = Rig::new();
+            let mut d = ds_objects_draw(&rig, depth, stencil);
+            if depth == WINDOW {
+                d.ds_id = WINDOW;
+            }
+            d.samples = samples;
+            d.do_clear_depth = depth != 0;
+            d.stencil = true;
+            let first = zlsctl_of(&rig, &d);
+            assert_eq!(first & ZLSCTL_SLOADEN, 0, "{what} at {samples}: no store to load yet");
+            let second = zlsctl_of(&rig, &d);
+            assert_eq!(second & STENCIL_LOAD_BITS, STENCIL_LOAD_BITS, "{what} at {samples}: the stencil is loaded");
+            d.do_clear_stencil = true;
+            let cleared = zlsctl_of(&rig, &d);
+            assert_eq!(cleared & ZLSCTL_SLOADEN, 0, "{what} at {samples}: a cleared stencil is not");
+        }
+    }
+}
+
+/// A depth-stencil object on both points, then on the depth point alone,
+/// then on both again, and on the stencil point alone: the frame in between
+/// loads no stencil and does not touch the buffer that holds it, and the
+/// later frames load the stencil stored there.
+#[test]
+fn a_packed_object_attached_as_depth_alone_keeps_its_stencil_for_later() {
+    let rig = Rig::new();
+    let both = ds_objects_draw(&rig, 12, 12);
+    let depth_only = ds_objects_draw(&rig, 12, 0);
+    let mut stencil_only = ds_objects_draw(&rig, 0, 12);
+    stencil_only.do_clear_depth = false;
+
+    /* attached as depth first: the stencil then starts undefined */
+    assert_eq!(zlsctl_of(&rig, &depth_only) & STENCIL_LOAD_BITS, 0);
+    let mut write = both;
+    write.do_clear_stencil = true;
+    write.clear_stencil = 0x5a;
+    assert_eq!(zlsctl_of(&rig, &write) & ZLSCTL_SLOADEN, 0, "cleared, not loaded");
+    let stored = rig.kicks().last().unwrap().0.frag.isp_stencil_load_store_base;
+
+    assert_eq!(zlsctl_of(&rig, &depth_only) & STENCIL_LOAD_BITS, 0, "no stencil attached");
+    let between = rig.kicks().last().unwrap().0.frag;
+    assert_ne!(between.isp_stencil_load_store_base & !1, stored & !1, "its stencil store goes elsewhere");
+    assert_ne!(between.isp_zload_store_base, stored & !1);
+
+    assert_eq!(zlsctl_of(&rig, &both) & STENCIL_LOAD_BITS, STENCIL_LOAD_BITS, "the stencil again");
+    assert_eq!(rig.kicks().last().unwrap().0.frag.isp_stencil_load_store_base, stored, "from where it was stored");
+
+    zlsctl_of(&rig, &stencil_only);
+    assert_eq!(zlsctl_of(&rig, &stencil_only) & STENCIL_LOAD_BITS, STENCIL_LOAD_BITS, "on the stencil point alone");
+}
+
 /// ISP_CTL.dbias_is_int in a frame with a depth/stencil buffer: the ISP
 /// takes glPolygonOffset's constant in integer depth units (the AM62P A/B,
 /// RESULTS 1i), and the retired option that used to clear it changes
