@@ -355,7 +355,7 @@ their symptoms is in the slices of 6.1.
   (`tools/cts/log/2026-12-29-mp2-glmark2-b1f028f3-slow-chainkickab/`). Linear
   render targets were a part of the cost, not the main one
   (`-slow-tiledrtab/`); owned tiled storage is the default since 020b7c735.
-  Vertex work is less than half of the GPU time
+  Vertex work is not the larger part of the GPU time
   (`tools/cts/log/2027-01-01-mp2-glmark2-63870f77-refract-models/`), and kick
   by kick the part that follows neither vertices nor pixels is mostly in the
   first kick, whose clears are estimated to be a large share
