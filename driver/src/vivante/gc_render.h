@@ -427,6 +427,20 @@ void gc_render_perf_select(uint32_t config0, uint32_t config1);
  * client: FE, MMU, SH0, SH1, ...). That MC_PROFILE_MC_READ (0x468) is where
  * it is read is inferred from the register names; no board has shown it. */
 void gc_render_perf_select_mc(uint32_t config2);
+/* Clock gating off while the module counters are read: with the gating the
+ * driver's init leaves on, the shader, texture and memory-controller counters
+ * read 0. That the gating is the cause is not proved.
+ *   0  as the init leaves it (the default; the saved values are put back)
+ *   1  module clock gating off (0x100 bit 0 clear)
+ *   2  that, and the pulse eater's bit 16 (0x10C) clear
+ * The mode stays in force across a GPU reset. 0, -EBUSY with a kick in flight
+ * (nothing changed), -EINVAL for another mode, -ENODEV before the service is
+ * up. Defined in the shim, like gc_render_set_retire_hook(). */
+int gc_render_perf_ungate(uint32_t mode);
+/* HI_PROFILE READ_BURSTS (0x58) and READ_LASTS (0x60) now, free-running
+ * 32-bit: with READ_BYTES8, how many bytes one count holds. Two register
+ * reads and no lock, so a retire hook may call it. */
+void gc_render_perf_read_bursts(uint32_t *bursts, uint32_t *lasts);
 
 /* The position in the FE ring, in 32-bit words, where the next submit
  * writes. For a log; read on the submitting thread. */
@@ -435,7 +449,8 @@ uint32_t gc_render_ring_pos(void);
 /*
  * The retire hook, for a measurement: called for each kick the interrupt
  * retires, in the interrupt and under the driver's spinlock, so it must be
- * short and must not call this service. `submit_ns` and `retire_ns` are on
+ * short and must not call this service (gc_render_perf_read_bursts()
+ * excepted). `submit_ns` and `retire_ns` are on
  * one clock. `kicks` is how many kicks this interrupt retired: they share
  * the one reading `counters` (free-running 32-bit, in the order below; a
  * reader takes differences). With no hook (the default) the interrupt reads

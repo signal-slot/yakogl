@@ -3353,6 +3353,9 @@ void yd_gc_ring_dump(const struct yd_gc_core *core, const struct yd_env *env);
 int yd_gc_event_claim(struct yd_gc_core *core, uint32_t fence);
 /* True when this GPU raised the interrupt; *freed: events freed. */
 bool yd_gc_irq_handle(struct yd_gc_core *core, uint64_t now_ns, uint32_t *freed);
+/* gc_render_perf_ungate's modes (gc_render.h), with the submit mutex held and
+ * no kick in flight. */
+int yd_gc_perf_ungate(const struct yd_gc_core *core, const struct yd_env *env, uint32_t mode);
 /* gc_render_set_retire_hook (gc_render.h) under the caller's spinlock. */
 void yd_gc_set_retire_hook(const struct yd_gc_core *core,
 			   void (*hook)(uint32_t fence, uint64_t submit_ns, uint64_t retire_ns,
