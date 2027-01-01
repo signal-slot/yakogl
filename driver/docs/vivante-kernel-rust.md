@@ -126,22 +126,40 @@ gc_fence, gc_clear, gc_triangle, gc_gl_triangle, gc_gl_test, dEQP-GLES2,
 gc_slint at 60 fps). The galcore variants are candidates for board
 experiments, not changes.
 
-| what | the board's value (kept) | galcore |
-| --- | --- | --- |
-| reset: clock gating off | PM_POWER_CONTROLS = 0 | PM_MODULE_CONTROLS = 0 |
-| reset: pulse eater writes | 0x015B0880, then \| DISABLE | the same two, then 0x015B0880 again |
-| reset: CLOCK_CONTROL value | FSCALE 64 alone (0x100) | 0x00070900 (adds DISABLE_DEBUG_REGISTERS and the read-only idle bits) |
-| reset: waits | 20 us after the soft reset; 10 ms between attempts | 1 ms after FSCALE, 1 ms after release |
-| reset: idle check | every module but AXI_LP, one clean pass | IDLE_STATE bit 0 (FE) only, two clean passes |
-| init: module clock gating | on (POWER_CONTROLS bit 0), MODULE_CONTROLS \|= 0x00030000 | on, MODULE_CONTROLS \|= 0x00430080 for rev 0x6203 and 0x6204 (RA_HZ, RA_EZ, TX, GPIPE; HW:2669-2729); for rev 0x6202: off again, MODULE_CONTROLS 0x004300E0 (HW:2762-2791); lines at `df24f942` |
-| init: AXI_CONFIG | AWCACHE 2 \| ARCACHE 2 (0x2200) | written only for older parts |
-| init: pulse eater | \| INTERNAL_DFS (bit 18) | set bit 17, bit 16 stays as read (each ORed term keeps the other's old bit; HW:2853-2867, `df24f942`); bit 18 only with gcdDVFS (0 by default, `kernel/inc/gc_hal_options.h`:813-814). Rev 0x6203 and 0x6204 have an earlier write that does clear bit 16 and set bit 17, only with a shader frequency scale other than 64 (HW:2532-2564; 64 from construction, HW:2067) |
-| init: MC_L2_CACHE_CONFIG 0x55C | not written | 0x00FFFFFF on parts without the 64K L2 (HW `gckHARDWARE_Construct`) |
-| MMU mode | 4 KiB (1024 x 1024) | 1 KiB by default (gcdENABLE_MMU_1KMODE) |
-| unused master entries | exception bit | 0 |
-| PTA stream | PTA_CONFIG, END | also states 0x3848, 0x3878 and a semaphore/stall |
-| WAIT delay | core clock >> 15 (24414 at 800 MHz) | 200 |
-| stream count | 8 (galcore's DB, now) | 8. The C's etnaviv-derived table said 16; nothing in the driver reads it |
+One default-off option, `CONFIG_YAKOGL_IMX8MN_GC_INIT_AS_GALCORE`, gives some
+of galcore's writes to the i.MX 8M Nano's GPU, as a diagnostic. It acts on
+revision 0x6203 alone (`hw::galcore_init_applies`), in the reset
+(`hw::reset_with`), the init (`hw::init_with`, which then runs
+`init_as_galcore`) and the MMU setup stream (`mmu::enable_with`). The last
+column says what it writes; "as kept" means the option does not change the
+row. The second column is what the driver writes by default, with the option
+off.
+
+| what | ours by default: the board's value (kept) | galcore | with the option, revision 0x6203 |
+| --- | --- | --- | --- |
+| reset: clock gating off | PM_POWER_CONTROLS = 0 | PM_MODULE_CONTROLS = 0 | as kept |
+| reset: pulse eater writes | 0x015B0880, then \| DISABLE | the same two, then 0x015B0880 again | galcore's three writes |
+| reset: soft reset in MMUv2_AHB_CONTROL 0x3A8 (secure-AHB part) | 0x1, not written back | 0x1, then 0x0 (HW `_ResetGPU`) | 0x1, then 0x0 |
+| reset: CLOCK_CONTROL value | FSCALE 64 alone (0x100) | 0x00070900 (adds DISABLE_DEBUG_REGISTERS and the read-only idle bits) | as kept |
+| reset: waits | 20 us after the soft reset; 10 ms between attempts | 1 ms after FSCALE, 1 ms after release | as kept |
+| reset: idle check | every module but AXI_LP, one clean pass | IDLE_STATE bit 0 (FE) only, two clean passes | as kept |
+| init: module clock gating | on (POWER_CONTROLS bit 0), MODULE_CONTROLS \|= 0x00030000, and TX (bit 7) on 0x6202 and 0x6203, SE and RA (bits 5, 6) on 0x6202 | on, MODULE_CONTROLS \|= 0x00430080 for rev 0x6203 and 0x6204 (RA_HZ, RA_EZ, TX, GPIPE; HW:2669-2729); for rev 0x6202: off again, MODULE_CONTROLS 0x004300E0 (HW:2762-2791); lines at `df24f942` | on, MODULE_CONTROLS \|= 0x00430080 |
+| init: AXI_CONFIG 0x008 | AWCACHE 2 \| ARCACHE 2 (0x2200) | written only for a list of older parts, not 0x6203 (HW:2837-2845) | not written |
+| init: non-secure grant in 0x3A8 | the value read \| 0x2; 0x2 alone where the read gives the pattern of an absent register | 0x2 alone, no read (HW:2407-2414) | 0x2 alone |
+| init: memory counter reset 0x03C | not written | written all ones, then 0 (HW:2415-2420) | all ones, then 0 |
+| init: pulse eater 0x10C | \| INTERNAL_DFS (bit 18) | set bit 17, bit 16 stays as read (each ORed term keeps the other's old bit; HW:2853-2867, `df24f942`); bit 18 only with gcdDVFS (0 by default, `kernel/inc/gc_hal_options.h`:813-814). Rev 0x6203 and 0x6204 have an earlier write that does clear bit 16 and set bit 17, only with a shader frequency scale other than 64 (HW:2532-2564; 64 from construction, HW:2067) | sets bit 17, bit 16 as read, bit 18 not set |
+| init: MC_L2_CACHE_CONFIG 0x55C | not written | 0x00FFFFFF on parts without the 64K L2, which `df24f942` takes every part to be (HW:1214, HW:2006-2010, in `gckHARDWARE_Construct`) | 0x00FFFFFF, in every init |
+| init: MEMORY_DEBUG 0x414, fast clear and compression bypass (bits 20, 21) | not written | both cleared, read-modify-write, on this part (HW `gckHARDWARE_SetFastClear`, HW:5644-5665; called at construction and after each power-up init) | both cleared, read-modify-write, in every init |
+| init: 0x090, bit 6 | not written | cleared, read-modify-write (HW:2043-2056, in `gckHARDWARE_Construct`; without gcdDEC_ENABLE_AHB, which is 0 by default) | cleared, read-modify-write, in every init |
+| MMU mode | 4 KiB (1024 x 1024) | 1 KiB by default (gcdENABLE_MMU_1KMODE) | as kept |
+| unused master entries | exception bit | 0 | as kept |
+| MMU setup stream: PTA_CONFIG | 0 (index 0) | 0xFFFE0000: index 0, the unused bits 31:17 set (FUNC `_ProgramMMUStates`) | 0xFFFE0000 |
+| MMU setup stream: state 0x3848 | not sent | 0x01490000 (bits 16, 19, 22, 24) | 0x01490000 |
+| MMU setup stream: state 0x3878 | not sent | four writes, 0x010A0000 to 0x010A0003 | the same four |
+| MMU setup stream: before END | nothing | FE-to-PE semaphore and stall | the same semaphore and stall |
+| MMU setup stream: END's second word | 0 | galcore's execute count, a debug number | as kept |
+| WAIT delay | core clock >> 15 (24414 at 800 MHz) | 200 | as kept |
+| stream count | 8 (galcore's DB, now) | 8. The C's etnaviv-derived table said 16; nothing in the driver reads it | as kept |
 
 ## Identity: what changed
 
@@ -295,8 +313,10 @@ Clock gating:
   revision 0x6203 (`gckHARDWARE_InitializeHardware`, HW). Our init
   (`hw::init_with`) does not set that bit by default. This difference does not
   explain the hang.
-- The pulse eater after init reads 0x015d0880: the reset constant with
-  `INTERNAL_DFS` (bit 18) set, as the init writes it.
+- The pulse eater after the default init reads 0x015d0880: the value it reads
+  after reset, 0x01590880, with `INTERNAL_DFS` (bit 18) set, as the init writes
+  it. The reset's constant is 0x015B0880, which differs from 0x01590880 in bit
+  17; that constant with bit 18 set would be 0x015F0880.
 
 Shaders and hangs:
 
