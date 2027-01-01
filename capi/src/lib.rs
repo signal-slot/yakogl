@@ -23,11 +23,12 @@ use yakogl_gltest_runner as _;
 
 const _: () = assert!(!yakogl::HOST_TEST, "libyakogl.a must not be built with the yakogl host-test feature");
 
-/// The global allocator, for the one part of the library that allocates: the
-/// Bifrost compile (feature `mali-bifrost`). It is the platform's C heap, and
+/// The global allocator, for the parts of the library that allocate: the
+/// Bifrost compile (feature `mali-bifrost`) and the PowerVR back end's lazy
+/// mipmap chain (feature `pvr-lazy-chain`). It is the platform's C heap, and
 /// it is here for the panic handler's reason: a Rust image has exactly one.
 /// An allocation that fails is a panic (`alloc::alloc::handle_alloc_error`).
-#[cfg(feature = "mali-bifrost")]
+#[cfg(any(feature = "mali-bifrost", feature = "pvr-lazy-chain"))]
 mod heap {
     use core::alloc::{GlobalAlloc, Layout};
     use core::ffi::c_void;

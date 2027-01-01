@@ -5088,7 +5088,7 @@ unsafe fn compressed_tex_image(
         return;
     };
     note_target_use(c, ti);
-    let t = &mut c.objs().textures[ti];
+    let mut t = &mut c.objs().textures[ti];
     let layers = dst.layers;
     let face = dst.first;
     let mut fresh = false;
@@ -5114,9 +5114,20 @@ unsafe fn compressed_tex_image(
                 return;
             };
             let bytes = bytes as usize;
+            let replaced =
+                t.mem.size < bytes || t.mem.impl_.is_null() || t.external || backend::kick_pending(t.last_use);
+            if !replaced && t.chain_in_backend {
+                /* the storage stays and is laid out again: a chain the
+                 * backend still holds comes back first, under the layout it
+                 * was made for (a chain left pending would else be written
+                 * over the new image later; new storage needs none of this,
+                 * the release drops the chain) */
+                chain_back(c, ti);
+                t = &mut c.objs().textures[ti];
+            }
             let had_faces = t.faces_set;
             let before = t.mem;
-            if t.mem.size < bytes || t.mem.impl_.is_null() || t.external || backend::kick_pending(t.last_use) {
+            if replaced {
                 context::release_storage(&mut t.mem, &mut t.external);
                 t.last_use = 0; /* no kick uses what comes next */
                 t.storage_deferred = false;

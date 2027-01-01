@@ -5961,8 +5961,12 @@ pub extern "C" fn pvr_backend_shutdown() {
         super::vertex_reuse::reset(|_| ()); /* its lists are kept too */
         #[cfg(feature = "pvr-twiddled-maps")]
         super::twiddled_copy::reset(|_| ()); /* and its copies */
+        #[cfg(all(feature = "pvr-lazy-chain", feature = "pvr-tq-mipmap"))]
+        super::lazy_chain::reset();
         return;
     }
+    #[cfg(all(feature = "pvr-lazy-chain", feature = "pvr-tq-mipmap"))]
+    super::lazy_chain::reset();
     #[cfg(feature = "pvr-vertex-reuse")]
     super::vertex_reuse::reset(osal::gpu_free_now);
     #[cfg(feature = "pvr-twiddled-maps")]
@@ -9812,6 +9816,9 @@ pub unsafe extern "C" fn pvr_backend_draw(draw: *const GlesDraw) -> i32 {
     if d.target_w == 0 || d.target_h == 0 {
         return -EINVAL;
     }
+    /* a mipmap chain left pending that this draw may read goes first */
+    #[cfg(all(feature = "pvr-lazy-chain", feature = "pvr-tq-mipmap"))]
+    lazy_draw(p, d);
     /* No colour target: a depth/stencil-only framebuffer
      * (DRAWS_WITHOUT_COLOUR), a z-only frame. With no depth or stencil
      * either there is nothing the draw could write. */
@@ -10556,15 +10563,20 @@ struct TqChain {
 /// render kick (the chain needs a kick to belong to), or after a chain that
 /// did not complete: the caller then draws the chain with render kicks, and
 /// the flush made here is the one its first level's draw would have made.
+///
+/// Without `submit_open` the open frame stays open: a chain that was left
+/// pending at its glGenerateMipmap (feature `pvr-lazy-chain`,
+/// [`lazy_build`]) reads level 0 as the kicks submitted so far leave it,
+/// and the frame being recorded may be the one that writes it next.
 #[cfg(feature = "pvr-tq-mipmap")]
-fn mip_chain_tq(p: &mut Pvr, base_gpu: u64, lv: &[MipLevel]) -> bool {
+fn mip_chain_tq(p: &mut Pvr, base_gpu: u64, lv: &[MipLevel], submit_open: bool) -> bool {
     if p.b.tq_dead || lv.len() > osal::OSAL_PVR_TQ_MAX_LEVELS {
         return false;
     }
     let Some(query) = osal::ops().and_then(|o| o.query) else {
         return false;
     };
-    if flush(p) != 0 {
+    if submit_open && flush(p) != 0 {
         return false;
     }
     let after = p.b.last_fence;
@@ -10614,6 +10626,8 @@ fn mip_chain_tq(p: &mut Pvr, base_gpu: u64, lv: &[MipLevel]) -> bool {
     b.tq_queued(TqChain { base_gpu, fence: c.fence, after });
     b.mip_fence = after;
     glog_once!("pvr_backend: mipmap chains go to the transfer queue ({} levels after kick {})", lv.len(), after);
+    #[cfg(feature = "pvr-lazy-chain")]
+    super::lazy_chain::tq_took();
     true
 }
 
@@ -10621,6 +10635,28 @@ fn mip_chain_tq(p: &mut Pvr, base_gpu: u64, lv: &[MipLevel]) -> bool {
 /// last kick in flight; `Some(n)` levels 1 ..= n, every kick of them
 /// complete -- or why the chain is left to the GL core.
 fn mip_chain_gpu(p: &mut Pvr, t: &GlesTextureBind, levels: u32) -> Result<Option<usize>, &'static str> {
+    let mut lv = [MipLevel::default(); CAP_MIP_LEVELS];
+    let (n, last) = mip_chain_plan(&p.b, t, levels, &mut lv)?;
+    /* the chain, or a tall image's prefix, as transfer-queue blits, when the
+     * build has them and the platform takes it; else the render kicks, as
+     * without */
+    #[cfg(feature = "pvr-tq-mipmap")]
+    if (last + 1 == n || !p.b.mip_cpu_tail) && mip_chain_tq(p, t.base_gpu, &lv[..=last], true) {
+        return mip_chain_end(p, last, n);
+    }
+    mip_chain_kicks(p, t, &lv, last, n)
+}
+
+/// What [`mip_chain_gpu`] draws of the chain of `levels` levels of `t`: its
+/// layout in `lv`, the levels the GPU can draw (`n`: up to the first level
+/// the PBE cannot write) and the last of them it does draw (`last`), or why
+/// the chain is left to the GL core. Nothing is recorded or submitted.
+fn mip_chain_plan(
+    b: &Backend,
+    t: &GlesTextureBind,
+    levels: u32,
+    lv: &mut [MipLevel; CAP_MIP_LEVELS],
+) -> Result<(usize, usize), &'static str> {
     if t.format != GLES_TEXFMT_RGBA8 || t.bgra != 0 {
         return Err("not a plain RGBA8 texture");
     }
@@ -10635,11 +10671,10 @@ fn mip_chain_gpu(p: &mut Pvr, t: &GlesTextureBind, levels: u32) -> Result<Option
     if t.base_gpu < HEAP_GENERAL_BASE || t.base_gpu - HEAP_GENERAL_BASE > u64::from(u32::MAX) {
         return Err("an image address outside the heap");
     }
-    if p.b.mipgen_fs.impl_.is_null() {
+    if b.mipgen_fs.impl_.is_null() {
         return Err("no mipmap program");
     }
-    let mut lv = [MipLevel::default(); CAP_MIP_LEVELS];
-    let n = mip_chain_layout(t.width, t.height, t.stride_texels, levels, &mut lv)
+    let n = mip_chain_layout(t.width, t.height, t.stride_texels, levels, lv)
         .ok_or("a chain layout this backend does not walk")?;
     /* the PBE writes rows in pixel pairs (`pbe_reg_words` linestride): a
      * level one texel a row with rows under it cannot be its target. The
@@ -10650,14 +10685,19 @@ fn mip_chain_gpu(p: &mut Pvr, t: &GlesTextureBind, levels: u32) -> Result<Option
     if end == 1 {
         return Err("a level one texel wide above a taller tail: the PBE writes pixel pairs");
     }
-    let last = mip_gpu_last(&lv, end, p.b.mip_cpu_tail);
-    /* the chain, or a tall image's prefix, as transfer-queue blits, when the
-     * build has them and the platform takes it; else the render kicks below,
-     * as without */
-    #[cfg(feature = "pvr-tq-mipmap")]
-    if (last + 1 == n || !p.b.mip_cpu_tail) && mip_chain_tq(p, t.base_gpu, &lv[..=last]) {
-        return mip_chain_end(p, last, n);
-    }
+    Ok((n, mip_gpu_last(&lv[..], end, b.mip_cpu_tail)))
+}
+
+/// Levels 1 ..= `last` of the chain `lv` (`n` levels) of `t` with render
+/// kicks, one a level (or three levels a render), all submitted: the rest
+/// of [`mip_chain_gpu`] when the transfer queue does not take the chain.
+fn mip_chain_kicks(
+    p: &mut Pvr,
+    t: &GlesTextureBind,
+    lv: &[MipLevel; CAP_MIP_LEVELS],
+    last: usize,
+    n: usize,
+) -> Result<Option<usize>, &'static str> {
     /* the render kicks below read and write what a chain still on the
      * transfer queue may write: it is waited for on the CPU (with
      * `pvr-tq-fence`; without it none is in flight once a kick is out) */
@@ -10715,6 +10755,136 @@ fn mip_chain_end(p: &mut Pvr, last: usize, n: usize) -> Result<Option<usize>, &'
     Ok(Some(last))
 }
 
+/// glGenerateMipmap's chain of `t` is left pending (feature
+/// `pvr-lazy-chain`, not a default feature; Kconfig
+/// `YAKOGL_DRV_GPU_PVR_LAZY_CHAIN`, default n; issue #1199,
+/// docs/notes/lazy-mip-chain.md; the state and the rules are
+/// lazy_chain.rs's): true, and the answer to the GL core is "the whole
+/// chain". Only a chain the transfer queue would take whole -- the plan of
+/// [`mip_chain_gpu`] draws every level, the queue is alive and has taken a
+/// chain before, a render kick exists for the chain to run after. The open
+/// frame is submitted first, as [`mip_chain_tq`] submits it: level 0 at this
+/// call is what the kicks submitted so far leave, and stays that until a
+/// kick that writes the texture is submitted, which builds the chain first
+/// ([`lazy_frame_submits`]).
+///
+/// A chain of the same texture still pending was dropped before this
+/// ([`pvr_generate_mipmap`]), whatever is answered here.
+#[cfg(all(feature = "pvr-lazy-chain", feature = "pvr-tq-mipmap"))]
+fn lazy_record(p: &mut Pvr, t: &GlesTextureBind, levels: u32) -> bool {
+    use super::lazy_chain;
+    let mut lv = [MipLevel::default(); CAP_MIP_LEVELS];
+    let Ok((n, last)) = mip_chain_plan(&p.b, t, levels, &mut lv) else {
+        return false;
+    };
+    let takes = last + 1 == n
+        && n <= osal::OSAL_PVR_TQ_MAX_LEVELS
+        && !p.b.tq_dead
+        && lazy_chain::tq_seen()
+        && osal::ops().is_some_and(|o| o.query.is_some());
+    if !takes || flush(p) != 0 || p.b.last_fence <= 0 {
+        return false;
+    }
+    lazy_chain::record(t, levels)
+}
+
+/// Does a frame not yet submitted (the one being recorded, or the parked
+/// one) render into the storage `[base, end)`?
+#[cfg(all(feature = "pvr-lazy-chain", feature = "pvr-tq-mipmap"))]
+fn lazy_writer_open(b: &Backend, base: u64, end: u64) -> bool {
+    let holds = |gpu: u64| gpu != 0 && (base..end).contains(&gpu);
+    let open = b.frame_open
+        && (holds(b.target_gpu)
+            || b.targets[..(b.num_targets as usize).min(b.targets.len())].iter().any(|t| holds(t.gpu)));
+    let f = &b.parked;
+    let parked = f.open
+        && (holds(f.target_gpu)
+            || f.targets[..(f.num_targets as usize).min(f.targets.len())].iter().any(|t| holds(t.gpu)));
+    open || parked
+}
+
+/// Build the pending chain of the texture whose storage holds `gpu`, if
+/// there is one (lazy_chain.rs says when): on the transfer queue, behind
+/// the last kick submitted and with no frame submitted for it -- level 0 is
+/// then what it was at the glGenerateMipmap call, since no kick that writes
+/// the texture went out meanwhile ([`lazy_frame_submits`]).
+///
+/// A queue that refuses the chain after all (it died, or the driver has no
+/// room even after a wait): render kicks, as [`mip_chain_gpu`] falls back,
+/// unless a frame not yet submitted writes the texture -- those kicks would
+/// submit it first. Then the kicks submitted are waited for and the levels
+/// are filtered on the CPU from level 0 (`lazy_chain::filter_cpu`), a valid
+/// chain of the right level 0, though not the GPU's bytes.
+#[cfg(all(feature = "pvr-lazy-chain", feature = "pvr-tq-mipmap"))]
+fn lazy_build(p: &mut Pvr, gpu: u64) {
+    use super::lazy_chain;
+    let Some((t, levels)) = lazy_chain::take(gpu) else {
+        return;
+    };
+    /* a twiddled copy of the texture holds the old levels */
+    #[cfg(feature = "pvr-twiddled-maps")]
+    super::twiddled_copy::chain_made(t.base_gpu, held_free);
+    let mut lv = [MipLevel::default(); CAP_MIP_LEVELS];
+    let (n, last) = match mip_chain_plan(&p.b, &t, levels, &mut lv) {
+        Ok(plan) => plan,
+        Err(why) => {
+            /* not reached: the plan held when the chain was recorded */
+            glog!("pvr_backend: a pending mipmap chain cannot be built ({}): its levels are stale", why);
+            return;
+        }
+    };
+    p.b.mip_chains = p.b.mip_chains.wrapping_add(1);
+    if mip_chain_tq(p, t.base_gpu, &lv[..=last], false) {
+        return;
+    }
+    if !lazy_writer_open(&p.b, t.base_gpu, t.base_gpu.saturating_add(u64::from(t.bytes))) {
+        if let Err(why) = mip_chain_kicks(p, &t, &lv, last, n) {
+            glog!("pvr_backend: a pending mipmap chain was not drawn ({}): its levels are stale", why);
+        }
+        return;
+    }
+    let fence = p.b.last_fence;
+    let waited = p.b.wait_fence(fence, osal::OSAL_WAIT_SITE_SETTLE) == 0;
+    let mut at = [lazy_chain::Level::default(); CAP_MIP_LEVELS];
+    for (o, l) in at.iter_mut().zip(&lv[..=last]) {
+        *o = lazy_chain::Level { off: l.off, w: l.w, h: l.h, pitch: l.pitch };
+    }
+    if !waited || !lazy_chain::filter_cpu(&t, &at[..=last]) {
+        glog!("pvr_backend: a pending mipmap chain could not be made before its level 0 is rendered again: its levels are stale");
+    }
+}
+
+/// The frame being recorded is about to be submitted: a pending chain of a
+/// texture it renders into (any level of it) is built first, from level 0
+/// as it still is.
+#[cfg(all(feature = "pvr-lazy-chain", feature = "pvr-tq-mipmap"))]
+fn lazy_frame_submits(p: &mut Pvr) {
+    if !super::lazy_chain::any() {
+        return;
+    }
+    let n = (p.b.num_targets as usize).min(p.b.targets.len());
+    let mut gpus = [0u64; PVR_BACKEND_MAX_RT as usize + 1];
+    gpus[0] = p.b.target_gpu;
+    for (o, t) in gpus[1..].iter_mut().zip(&p.b.targets[..n]) {
+        *o = t.gpu;
+    }
+    for gpu in gpus {
+        if gpu != 0 {
+            lazy_build(p, gpu);
+        }
+    }
+}
+
+/// A draw arrives: the pending chain of each texture it samples is built
+/// first, unless every look-up of it in this draw is proven to read level 0
+/// alone (`lazy_chain::draw_needs`).
+#[cfg(all(feature = "pvr-lazy-chain", feature = "pvr-tq-mipmap"))]
+fn lazy_draw(p: &mut Pvr, d: &GlesDraw) {
+    while let Some(gpu) = super::lazy_chain::draw_needs(d) {
+        lazy_build(p, gpu);
+    }
+}
+
 /// glGenerateMipmap on the 2D texture `b` describes, whose storage holds a
 /// chain of `levels` levels (`YakoglBackend::generate_mipmap`): a plain
 /// RGBA8 2D texture at a heap address gets its levels 1.. drawn on the GPU
@@ -10745,11 +10915,22 @@ pub unsafe extern "C" fn pvr_generate_mipmap(b: *const GlesTextureBind, levels: 
     /* a twiddled copy of the texture holds the old levels */
     #[cfg(feature = "pvr-twiddled-maps")]
     super::twiddled_copy::chain_made(t.base_gpu, held_free);
+    /* a chain of the texture still pending is dropped: nothing saw its
+     * levels, and this call makes every one of them again (before the
+     * flushes below, which would build it for a frame that renders level 0) */
+    #[cfg(all(feature = "pvr-lazy-chain", feature = "pvr-tq-mipmap"))]
+    super::lazy_chain::superseded(t.base_gpu);
     /* the levels are drawn from level 0, which a parked frame may render:
      * it goes first, as the target change submits the frame being recorded */
     let rc = flush_parked(p);
     if rc != 0 {
         glog_once!("pvr_backend: the parked frame did not submit ({}) before a mipmap chain", rc);
+    }
+    /* a chain the transfer queue would take is left pending: built before
+     * the first use that can see a level above 0, or never */
+    #[cfg(all(feature = "pvr-lazy-chain", feature = "pvr-tq-mipmap"))]
+    if lazy_record(p, t, levels) {
+        return 1;
     }
     match mip_chain_gpu(p, t, levels) {
         Ok(drawn) => {
@@ -10794,8 +10975,19 @@ pub unsafe extern "C" fn pvr_generate_mipmap(b: *const GlesTextureBind, levels: 
 /// `b` is null or points at a binding that outlives the call.
 pub unsafe extern "C" fn pvr_return_mipmap_chain(_b: *const GlesTextureBind, _levels: u32) {
     // SAFETY: single-threaded by contract; taken once per entry point.
-    let b = unsafe { &mut PVR.get().b };
-    if !b.inited || b.mip_fence == 0 {
+    let p = unsafe { PVR.get() };
+    if !p.b.inited {
+        return;
+    }
+    /* a chain still pending is built now: the CPU is about to read or write
+     * a level of the texture */
+    #[cfg(all(feature = "pvr-lazy-chain", feature = "pvr-tq-mipmap"))]
+    // SAFETY: the caller's contract.
+    if let Some(t) = unsafe { _b.as_ref() } {
+        lazy_build(p, t.base_gpu);
+    }
+    let b = &mut p.b;
+    if b.mip_fence == 0 {
         return;
     }
     let fence = b.mip_fence;
@@ -13391,6 +13583,9 @@ fn flush_frame(p: &mut Pvr) -> i32 {
     if !p.b.inited || !p.b.frame_open {
         return 0;
     }
+    /* a mipmap chain left pending reads level 0 as it is before this kick */
+    #[cfg(all(feature = "pvr-lazy-chain", feature = "pvr-tq-mipmap"))]
+    lazy_frame_submits(p);
 
     /* A kick with nothing to tile leaves the region headers as the geometry
      * phase found them, and a freshly allocated HWRT set is zeros: the
@@ -14168,6 +14363,9 @@ pub extern "C" fn pvr_backend_texture_released(base_gpu: u64, bytes: u64) {
     }
     #[cfg(feature = "pvr-twiddled-maps")]
     super::twiddled_copy::released(base_gpu, bytes, held_free);
+    /* a chain left pending on the storage is never built */
+    #[cfg(all(feature = "pvr-lazy-chain", feature = "pvr-tq-mipmap"))]
+    super::lazy_chain::released(base_gpu, end);
     let b = &mut p.b;
     let open = b.frame_open.then_some(b.target_gpu);
     b.ms.release(base_gpu, end, open);

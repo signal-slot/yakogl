@@ -389,6 +389,27 @@ config YAKOGL_DRV_GPU_PVR_TQ_FENCE
 	  default: no board run has measured it yet.
 	  The default is tests/pvr_tq_fence.rs's contract.
 
+config YAKOGL_DRV_GPU_PVR_LAZY_CHAIN
+	bool "A transfer-queue mipmap chain that no draw can sample is not built"
+	depends on YAKOGL_DRV_GPU_PVR_TQ_MIPMAP
+	help
+	  With the transfer-queue chain alone, glGenerateMipmap queues the
+	  chain at the call. With this option the chain is left pending and
+	  queued before the first use that can see a level above 0: a draw
+	  that samples the texture, unless every look-up of it in that draw
+	  is proven magnified (such a look-up reads level 0 alone); the
+	  submit of a render into the texture; a CPU read or write of it.
+	  The texture's next glGenerateMipmap, or its deletion, drops a chain
+	  still pending: glmark2's terrain then makes four chains a frame
+	  instead of five. The library's side alone (its feature
+	  pvr-lazy-chain, src/pvr/lazy_chain.rs); the driver is the same. It
+	  works with and without YAKOGL_DRV_GPU_PVR_TQ_FENCE. The library
+	  allocates from the C heap with it (CONFIG_COMMON_LIBC_MALLOC
+	  or the image's own malloc). Issue #1199,
+	  docs/notes/lazy-mip-chain.md. Off by default: no board run has
+	  measured it yet.
+	  The default is tests/pvr_lazy_chain.rs's contract.
+
 config YAKOGL_DRV_GPU_PVR_KICK_TIMES
 	bool "Keep per-kick timestamps (instrument)"
 	help
