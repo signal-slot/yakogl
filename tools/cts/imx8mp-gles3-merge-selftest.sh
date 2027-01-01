@@ -337,5 +337,15 @@ out=$(lm --check notpass); rc=$?
 has "(l) listed=notpass: an absent case is no shortfall" 0 '1 entries with a record: OK'
 hasnt "(l) listed=notpass: no shortfall warning" '(shortfall)'
 
+# (m) the entry count of the --check line: board.sh tally writes a '-' row for every entry a slice did not run,
+# and such an entry has no record.
+slice "$L/dashes" "$COMMIT" x2 0
+printf '%s\tdEQP-GLES3.%s.*\t-\t-\t-\t-\t-\t-\t-\n' 1 b 2 c >> "$L/dashes/results.tsv"
+out=$(merge --check --partial "$L/dashes" 2>&1); rc=$?
+has "(m) '-' rows are not counted as entries with a record" 0 '1 entries with a record: OK; 2 of 3 entries have none'
+out=$(merge --check "$L/dashes" 2>&1); rc=$?
+has "(m) without --partial they are refused and not counted" 1 'no record: 2 of 3 entries (1-2)' '1 entries with a record: FAILED'
+hasnt "(m) without --partial the verdict line has no 'have none'" 'have none'
+
 echo "merge-selftest x2 names:$([ $FAILS = 0 ] && echo OK || echo "FAILED ($FAILS)")"
 [ $FAILS = 0 ]
