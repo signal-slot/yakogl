@@ -15,10 +15,10 @@
 //! addresses of the two runs' frame sets.
 //!
 //! Of the 3D_PR's depth/stencil words the block carries `isp_zlsctl`
-//! (src/pvr/pr_zs.rs `pr_zs_words`; the Z/S bases are the frame's). No test
-//! here asserts its value; tests/pvr_pr_swapzs.rs does. The `#[ignore]`d
-//! test below is out of date: its comment and reason say the block has no
-//! field for these words, and its body compares nothing and always panics.
+//! (src/pvr/pr_zs.rs `pr_zs_words` of the frame's word and `cmd_flags`; the
+//! Z/S bases, the background depth and the flags are the 3D's, which the
+//! driver copies). The last test here asserts its value for this unswapped
+//! frame; tests/pvr_pr_swapzs.rs covers the swapped one.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr --test pvr_pr_forcedpr
@@ -734,24 +734,25 @@ fn case_217_frag_pr_zero_and_the_rest_unchanged_with_the_option_off() {
     assert_eq!(kick_bytes(&on_cleared), kick_bytes(&off_cleared), "the option adds frag_pr and changes nothing else");
 }
 
-/// The 3D_PR's depth/stencil words for a D16 target are `pr_zs_words` of the
-/// frame's. DEFECT: the kick has no field for them (`PvrRenderFragPr` stops
-/// at `pds_pr_bgnd`; `pr_fill` says the driver copies the frame's, and
-/// `pr_zs_words` is called by nothing outside its own tests), so there is
-/// nothing to compare. Enable when the block carries them.
+/// The 3D_PR's `isp_zlsctl` for a D16 target is `pr_zs_words`' of the frame's
+/// own words. Nothing drops this frame's Z/S (no swap), so its 3D already has
+/// the stores on, and the PR's word is the 3D's.
 #[test]
-#[ignore = "the kick's frag_pr block has no Z/S words: pr_zs_words is not wired (see the report's proposed issue)"]
 fn case_217_frag_pr_zs_words_are_pr_zs_words_of_a_d16_target() {
+    /* CR_ISP_ZLSCTL zstoreen (bit 19), sstoreen (18), forcezstore (2) */
+    const STORES: u64 = 1 << 19 | 1 << 18 | 1 << 2;
     let _g = rig();
     let k = case_217_frame(1);
+    pvr_backend_set_option(PVR_BACKEND_OPT_PARTIAL_RENDER, 0);
     let f = &k.frag;
     let want = yakogl::pvr::pr_zs::pr_zs_words(
         f.isp_zlsctl,
         f.isp_zload_store_base,
         f.isp_stencil_load_store_base,
         u64::from(f.isp_bgobjdepth),
-        0,
+        f.cmd_flags,
     );
-    assert_ne!(want.isp_zlsctl, f.isp_zlsctl, "the PR forces the Z/S stores on");
-    panic!("PvrRenderFragPr carries no Z/S words to compare with {want:x?}");
+    assert_eq!(k.frag_pr.isp_zlsctl, want.isp_zlsctl, "the PR's ZLSCTL in {:?}", k.frag_pr);
+    assert_eq!(k.frag_pr.isp_zlsctl & STORES, STORES, "the PR stores depth/stencil");
+    assert_eq!(k.frag_pr.isp_zlsctl, f.isp_zlsctl, "an unswapped frame's 3D already stores");
 }
