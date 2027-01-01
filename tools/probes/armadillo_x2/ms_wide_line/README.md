@@ -58,13 +58,28 @@ With a C compiler and the EGL and GLES development files (Debian and Ubuntu:
 
 ```sh
 cd tools/probes/armadillo_x2/ms_wide_line
-cc -std=c11 -O2 -o ms_wide_line linux/main.c src/ms_wide_line.c -lEGL -lGLESv2
+cc -std=c11 -O2 -o ms_wide_line linux/main.c src/ms_wide_line.c -lEGL -lGLESv2 -ldl
 ./ms_wide_line > linux.log
 ```
 
 It needs no window system: a pbuffer, or a context without a surface. It
-starts EGL's default display and, when that fails, Mesa's surfaceless platform.
-Look at the `GL_RENDERER` line: a software renderer says nothing about the GPU.
+tries these EGL platforms in turn until one gives an ES 3.0 context:
+
+| `MSWL_PLATFORM` | Display |
+|---|---|
+| `default` | `eglGetDisplay(EGL_DEFAULT_DISPLAY)` |
+| `surfaceless` | Mesa's surfaceless platform |
+| `gbm` | the GBM platform, on the first `/dev/dri/renderD128` to `135` that works |
+| `device` | the EGL device platform, on the first device that works |
+
+`MSWL_PLATFORM=gbm ./ms_wide_line` tries that one only. `gbm` loads
+`libgbm.so.1` at run time: building needs no GBM header or library.
+
+The log starts with one line `ms_wide_line: EGL platform NAME failed: ...` for
+each platform that gave no context, then `ms_wide_line: EGL platform NAME` for
+the one used, its `EGL_VENDOR`, `EGL_VERSION` and `GL_VENDOR`; the other facts
+of the driver follow as `mswl:` lines before the pictures. Look at the
+`GL_RENDERER` line: a software renderer says nothing about the GPU.
 
 ## The text
 
