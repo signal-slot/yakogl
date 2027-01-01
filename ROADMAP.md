@@ -171,9 +171,13 @@ cases by cause with `tools/cts/<board>-gles3-families.txt`):
   RC14, plan #368; the families of plan #428 step 2). Next: plan #428's host
   fixes, then a board rerun of the changed images on the reTerminal (CM4,
   same BCM2711 / V3D 4.2) once plan #427's runner is on main.
-- i.MX8MP: the campaign at `9bc82915` has run part of the tree, on the
-  Verdin and the Armadillo-X2 (#24); its records name only the failing
-  cases (`listed=notpass`). The recipe is `docs/es3/board-recipe-imx8mp.md`.
+- i.MX8MP: the whole tree has run on the Armadillo-X2 (the same SoC and GPU),
+  and every row has a record (#24). The current result (`python3 -I
+  tools/cts/slices.py state --board imx8mp,x2 --set gles3`; its not-pass cases
+  by cause are in `tools/cts/x2-gles3-families/`) is pieced together from
+  more than one commit, so the criterion's one run from one main commit is
+  still open. Next: one whole tree from one newer main commit. The recipe is
+  `docs/es3/board-recipe-imx8mp.md`.
 
 The per-cause inventory is `docs/es3-cts-failures.md`.
 
