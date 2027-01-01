@@ -697,7 +697,8 @@ impl<'a> Lower<'_, 'a> {
     }
 }
 
-#[cfg(test)]
+// compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[cfg(all(test, not(feature = "report-es2")))]
 mod tests {
     use super::*;
     use crate::shaderc::online::sema::Stage;
