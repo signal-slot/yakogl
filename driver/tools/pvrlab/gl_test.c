@@ -564,6 +564,11 @@
  *               target (256x256), the depth texture then sampled into a
  *               texture and every pixel compared. Every GPU; SKIP on an ES
  *               2.0 library or without EGLImage. Not in the set; by number
+ * 278 streams16 a 4x4 grid drawn with 16 separate vertex streams, once from
+ *               16 buffers and once from one buffer and 15 constant
+ *               attributes, every pixel compared (gl_test_streams16.inc;
+ *               roadmap stage 5, issue #7). Every GPU. Not in the set; by
+ *               number
  * 266 offscreen800  an 800x800 RGBA8 offscreen picture read back whole against
  *               a CPU reference of the same scene (a clear, a textured and a
  *               coloured triangle, a 128-gon mask the shape of the round
@@ -8903,6 +8908,7 @@ static const char *const case_names[] = {
 	[273] = "vtxorder",
 	[274] = "fetchgang",
 	[275] = "ms3live", [276] = "msmrt", [277] = "imgdepth",
+	[278] = "streams16",
 };
 
 /* ---- case 67: what a framebuffer object does NOT have -----------------------
@@ -22314,6 +22320,7 @@ static int case_tearbars(void)
 #include "gl_test_ptcost.inc"
 #include "gl_test_ta3d.inc"
 #include "gl_test_offscreen800.inc"
+#include "gl_test_streams16.inc"
 #include "gl_test_es3_rt128probe.inc"
 #include "gl_test_texstream.inc"
 #ifdef GL_TEST_PVR
@@ -30169,6 +30176,7 @@ static int run_case(int c, int pretransform, int debug, int *ended)
 	case 266:
 		rc = case_offscreen800();
 		break;
+	case 278: rc = case_streams16(); break;
 	case 269:
 		rc = case_texstream();
 		break;
