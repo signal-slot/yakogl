@@ -15,11 +15,13 @@
  *   lost     fence_done moves 300 us in with no give reaching this waiter
  *            (another waiter took the give): the 1 ms poll ends it at
  *            1000 us
- *   fault    an AXI or MMU error interrupt 300 us in: -EIO at 300 us
+ *   fault    an AXI or MMU error interrupt 300 us in: -EIO at 300 us, plus
+ *            the stall dump's two 5 ms counter reads
  *   forever  a GC_WAIT_FOREVER wait woken 2300 us in: two polls run out,
  *            the third block is woken
  *   timeout  nothing retires in a 20 ms wait: -ECANCELED after the recovery
- *            at 20 ms, fence_timeouts and resets move by one
+ *            at 20 ms plus the same 10 ms of the dump, fence_timeouts and
+ *            resets move by one
  *
  * With --table it prints the rows without the check (run.sh, for an older
  * gc_render.c); otherwise a row off its expected value fails the run.
@@ -183,10 +185,10 @@ static const struct model_case s_cases[] = {
 	{ "stale", false, true, 2000, { 300, 1, false, false }, 0, 300, 2, 1, 0, 300 },
 	{ "lost", false, false, 2000, { 300, 1, false, true }, 0, 1000, 1, 1, 0, 1000 },
 	/* the -EIO return adds nothing to wait_ns (nor wait_ms), as before */
-	{ "fault", false, false, 2000, { 300, 0, true, false }, -EIO, 300, 1, 1, 0, 0 },
+	{ "fault", false, false, 2000, { 300, 0, true, false }, -EIO, 10300, 1, 1, 0, 0 },
 	{ "forever", false, false, GC_WAIT_FOREVER, { 2300, 1, false, false }, 0, 2300, 3, 1, 0,
 	  2300 },
-	{ "timeout", false, false, 20, { 0 }, -ECANCELED, 20000, 20, 1, 1, 20000 },
+	{ "timeout", false, false, 20, { 0 }, -ECANCELED, 30000, 20, 1, 1, 20000 },
 };
 
 int main(int argc, char **argv)

@@ -610,6 +610,145 @@ int gc_render_init_dev(struct gc_dev *g)
 }
 
 /* ------------------------------------------------------------------ *
+ * The progress counters: does a shader stage, does the pixel engine move?
+ * ------------------------------------------------------------------ */
+
+/* What gc_render_perf_select() last put in MC_PROFILE_CONFIG0. Kept here
+ * because nothing shows that the register reads back what was written. */
+static uint32_t s_perf_config0;
+
+/*
+ * The selects, one MC_PROFILE_CONFIG0 word per shader stage, each with the
+ * pixel engine's in its own field. The values are galcore's
+ * (drivers/mxc/gpu-viv/hal/kernel/gc_hal_kernel_hardware.c, nxp-imx/linux-imx
+ * lf-6.12.y at df24f9428e38, gckHARDWARE_UpdateContextProfile()):
+ *   SH, bits 31:24, read at 0x45c: 9 vs_inst_counter, lines 7935-7939;
+ *                                  7 ps_inst_counter, lines 7925-7929
+ *   PE, bits 23:16, read at 0x454: 2 colorDrawn, lines 7815-7818
+ * galcore turns module clock gating off while it profiles (lines 7107-7123);
+ * this does not, so that a dump leaves the GPU as it hung. Whether the
+ * counters count with the gating on is what the check below shows.
+ */
+static const uint32_t s_counter_select[] = {
+	VIVS_MC_PROFILE_CONFIG0_SH_VS_INST_COUNTER |
+		VIVS_MC_PROFILE_CONFIG0_PE_PIXEL_COUNT_DRAWN_BY_COLOR_PIPE, /* 0x09020000 */
+	VIVS_MC_PROFILE_CONFIG0_SH_PS_INST_COUNTER |
+		VIVS_MC_PROFILE_CONFIG0_PE_PIXEL_COUNT_DRAWN_BY_COLOR_PIPE, /* 0x07020000 */
+};
+
+/* Between the two reads of a counter in the stall dump. */
+#define GC_COUNTER_MS 5
+
+struct gc_counter_read {
+	uint64_t t_ns;
+	uint32_t sh;
+	uint32_t pe;
+};
+
+static struct gc_counter_read counter_read(struct gc_dev *g)
+{
+	struct gc_counter_read r;
+
+	r.sh = gc_rd(g, VIVS_MC_PROFILE_SH_READ);
+	r.pe = gc_rd(g, VIVS_MC_PROFILE_PE_READ);
+	r.t_ns = gc_now_ns();
+	return r;
+}
+
+/* The counters are 32-bit and wrap, so any change is "rising". */
+#define COUNTER_LINE(log, name, v0, v1, us)                                                        \
+	log("counter: %s %u then %u after %u us: %s", name, v0, v1, us,                            \
+	    (v0) != (v1) ? "rising" : "constant")
+
+/* The lines of the select `i`, through LOG_ERR or LOG_INF. The pixel engine's
+ * is printed once, from the pixel shader's pair of reads. */
+#define COUNTER_LINES(log, i, a, b)                                                                \
+	do {                                                                                       \
+		const uint32_t us_ = (uint32_t)(((b).t_ns - (a).t_ns) / 1000u);                    \
+                                                                                                   \
+		if ((i) == 0u) {                                                                   \
+			COUNTER_LINE(log, "vertex shader instructions", (a).sh, (b).sh, us_);      \
+		} else {                                                                           \
+			COUNTER_LINE(log, "pixel shader instructions", (a).sh, (b).sh, us_);       \
+			COUNTER_LINE(log, "pixels drawn", (a).pe, (b).pe, us_);                    \
+		}                                                                                  \
+	} while (0)
+
+#ifdef CONFIG_YAKOGL_DRV_GPU_VIVANTE_COUNTER_CHECK
+/* The same lines once from a GPU that draws, so that a "constant" in a stall
+ * dump can be told from a counter that never counts. Each pair of reads is
+ * this many submits apart: no single kick has to hold a draw, and nothing
+ * sleeps. Called under submit_lock. */
+#define GC_COUNTER_CHECK_SUBMITS 30u
+
+static struct {
+	uint32_t submits; /* since the last step */
+	uint32_t next;    /* the select being read; past the last: finished */
+	bool open;        /* `first` holds that select's first read */
+	struct gc_counter_read first;
+} s_check;
+
+static void counter_check_submit(struct gc_dev *g)
+{
+	if (s_check.next == ARRAY_SIZE(s_counter_select) ||
+	    ++s_check.submits < GC_COUNTER_CHECK_SUBMITS) {
+		return;
+	}
+	s_check.submits = 0;
+	if (s_check.open) {
+		const struct gc_counter_read second = counter_read(g);
+
+		if (s_check.next == 0u) {
+			LOG_INF("counter check: no stall, %u submits between the reads",
+				GC_COUNTER_CHECK_SUBMITS);
+		}
+		COUNTER_LINES(LOG_INF, s_check.next, s_check.first, second);
+		s_check.open = false;
+		if (++s_check.next == ARRAY_SIZE(s_counter_select)) {
+			gc_wr(g, VIVS_MC_PROFILE_CONFIG0, s_perf_config0);
+			return;
+		}
+	}
+	gc_wr(g, VIVS_MC_PROFILE_CONFIG0, s_counter_select[s_check.next]);
+	s_check.first = counter_read(g);
+	s_check.open = true;
+}
+
+/* Someone else wrote the select, or the core was reset: the pair of reads in
+ * progress is void and starts again. */
+static void counter_check_restart(void)
+{
+	s_check.submits = 0;
+	s_check.open = false;
+}
+#else
+static inline void counter_check_submit(struct gc_dev *g)
+{
+	ARG_UNUSED(g);
+}
+static inline void counter_check_restart(void)
+{
+}
+#endif
+
+/* The stall dump's counter lines: each select held over both of its reads,
+ * then gc_render_perf_select()'s setting put back. */
+static void gc_stall_dump_counters(struct gc_dev *g)
+{
+	counter_check_restart();
+	for (uint32_t i = 0; i < ARRAY_SIZE(s_counter_select); i++) {
+		struct gc_counter_read a, b;
+
+		gc_wr(g, VIVS_MC_PROFILE_CONFIG0, s_counter_select[i]);
+		a = counter_read(g);
+		k_sleep(K_MSEC(GC_COUNTER_MS));
+		b = counter_read(g);
+		COUNTER_LINES(LOG_ERR, i, a, b);
+	}
+	gc_wr(g, VIVS_MC_PROFILE_CONFIG0, s_perf_config0);
+}
+
+/* ------------------------------------------------------------------ *
  * Submit and wait
  * ------------------------------------------------------------------ */
 
@@ -653,6 +792,7 @@ int gc_render_submit(const struct gc_submit *s, uint32_t *fence_out)
 		k_mutex_unlock(&g->submit_lock);
 		return rc;
 	}
+	counter_check_submit(g);
 	k_mutex_unlock(&g->submit_lock);
 	*fence_out = fence;
 	return 0;
@@ -692,6 +832,8 @@ void gc_render_perf_select(uint32_t config0, uint32_t config1)
 {
 	struct gc_dev *g = gc_dev_get();
 
+	s_perf_config0 = config0;
+	counter_check_restart();
 	gc_wr(g, VIVS_MC_PROFILE_CONFIG0, config0);
 	gc_wr(g, VIVS_MC_PROFILE_CONFIG1, config1);
 }
@@ -777,6 +919,9 @@ static int reset_reinit(struct gc_dev *g, const char *who)
 		LOG_ERR("%s: the reset did not take (%d); the GPU is left stopped", who, rc);
 		return rc;
 	}
+	/* The reset cleared the profile selects too. */
+	s_perf_config0 = 0;
+	counter_check_restart();
 
 	/* Everything the reset undid, in the order gc_render_init_dev() fixed:
 	 * registers, MMU, ring. Two things there are deliberately NOT repeated.
@@ -1183,6 +1328,7 @@ void gc_render_stall_dump(const char *why)
 	gc_ring_dump(g);
 	gc_mmu_dump(g);
 	gc_stall_dump_irq(g);
+	gc_stall_dump_counters(g);
 	/* No shader-state read-back here, and none anywhere: reading the
 	 * 0x0800+ state registers from the CPU resets this board. Two builds
 	 * that did it took the board down, one on a wedged GPU and one on a

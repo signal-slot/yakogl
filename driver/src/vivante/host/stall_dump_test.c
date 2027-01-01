@@ -7,25 +7,66 @@
  * stall_dump_test.sh compares them. A read at or above 0x800 ends the run
  * with status 1: on the board such a read from the CPU resets it
  * (driver/docs/vivante-kernel-rust.md).
+ *
+ *   stall_dump_test [dump]   the dump on a GPU whose vertex shader runs and
+ *                            whose pixel shader and pixel engine do not
+ *   stall_dump_test pixel    the dump with those two the other way round, and
+ *                            a perf setting chosen before it
+ *   stall_dump_test run      200 submits and no stall, a perf setting chosen
+ *                            before and a reset half-way through the check
  */
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include <zephyr/kernel.h>
 
 #define REGS 0x38000000u
 
+/* The profile counters as galcore uses them: free-running, MC_PROFILE_CONFIG0
+ * choosing which one a read returns. */
+static uint32_t config0;
+static bool vs_runs, ps_runs;
+static unsigned int accesses, config0_writes;
+extern int64_t model_us;
+
+static uint32_t counter(bool runs, uint32_t base)
+{
+	return base + (runs ? (uint32_t)model_us : 0u);
+}
+
 static uint32_t reg_read(uintptr_t addr)
 {
 	uintptr_t off = addr - REGS;
+
+	accesses++;
 
 	if (off >= 0x800u) {
 		printf("FAIL  read of register 0x%lx, at or above 0x800\n", (unsigned long)off);
 		exit(1);
 	}
+	if (off == 0x45cu && config0 >> 24 == 9u) {
+		return counter(vs_runs, 4294966000u); /* wraps in the dump's 5 ms */
+	}
+	if (off == 0x45cu && config0 >> 24 == 7u) {
+		return counter(ps_runs, 2000u);
+	}
+	if (off == 0x454u && (config0 >> 16 & 0xffu) == 2u) {
+		return counter(ps_runs, 3000u);
+	}
 	return 0xa5000000u | (uint32_t)off;
 }
+
+static void reg_write(uint32_t val, uintptr_t addr)
+{
+	accesses++;
+	if (addr - REGS == 0x470u) {
+		config0 = val;
+		config0_writes++;
+	}
+}
 #define sys_read32 reg_read
+#define sys_write32 reg_write
 #ifndef BUILD_ASSERT
 #define BUILD_ASSERT(cond, ...) _Static_assert(cond, "" __VA_ARGS__)
 #endif
@@ -62,9 +103,109 @@ void gc_idle_state_decode(uint32_t idle)
 	ARG_UNUSED(idle);
 }
 
-int main(void)
+/* --- what a submit and a recovery call --- */
+int gc_event_alloc(struct gc_dev *g, uint32_t fence, uint32_t timeout_ms)
 {
-	gc_dev_get()->regs = REGS;
-	gc_render_stall_dump("test");
+	ARG_UNUSED(g);
+	ARG_UNUSED(fence);
+	ARG_UNUSED(timeout_ms);
 	return 0;
+}
+int gc_ring_submit(struct gc_dev *g, const struct gc_submit *s, uint32_t event, uint32_t fence)
+{
+	ARG_UNUSED(s);
+	ARG_UNUSED(event);
+	g->fence_done = fence;
+	return 0;
+}
+int gc_bringup_reset(mm_reg_t regs, const struct gc_identity *idp)
+{
+	ARG_UNUSED(regs);
+	ARG_UNUSED(idp);
+	config0 = 0;
+	return 0;
+}
+int gc_hw_init(struct gc_dev *g)
+{
+	ARG_UNUSED(g);
+	return 0;
+}
+int gc_mmu_enable(struct gc_dev *g)
+{
+	ARG_UNUSED(g);
+	return 0;
+}
+int gc_ring_init(struct gc_dev *g)
+{
+	ARG_UNUSED(g);
+	return 0;
+}
+
+#define CHOSEN 0x0a03000cu /* any setting that is neither select of the dump */
+
+static int expect_config0(const char *when, uint32_t want)
+{
+	if (config0 == want) {
+		printf("ok    MC_PROFILE_CONFIG0 0x%08x %s\n", want, when);
+		return 0;
+	}
+	printf("FAIL  MC_PROFILE_CONFIG0 0x%08x %s, not 0x%08x\n", config0, when, want);
+	return 1;
+}
+
+/* `n` submits, one a millisecond, each retired and waited for. */
+static void submits(unsigned int n)
+{
+	const struct gc_submit s = { 0 };
+	uint32_t fence;
+
+	while (n-- > 0u) {
+		model_us += 1000;
+		if (gc_render_submit(&s, &fence) != 0 || gc_render_wait(fence, 2000) != 0) {
+			printf("FAIL  a submit or its wait\n");
+			exit(1);
+		}
+	}
+}
+
+static int run(void)
+{
+	int bad;
+
+	s_ready = true;
+	gc_dev_get()->fence_next = 1;
+	vs_runs = true;
+	ps_runs = true;
+	submits(40);
+	if (gc_render_reset_idle() != 0) {
+		printf("FAIL  the idle reset\n");
+		return 1;
+	}
+	bad = expect_config0("after a reset", 0);
+	gc_render_perf_select(CHOSEN, 0);
+	submits(160);
+	bad |= expect_config0("chosen, after 160 submits", CHOSEN);
+	printf("accesses %u, of them MC_PROFILE_CONFIG0 writes %u\n", accesses, config0_writes);
+	return bad;
+}
+
+int main(int argc, char **argv)
+{
+	const char *mode = argc > 1 ? argv[1] : "dump";
+	int bad;
+
+	gc_dev_get()->regs = REGS;
+	if (strcmp(mode, "run") == 0) {
+		return run();
+	}
+	if (strcmp(mode, "pixel") == 0) {
+		ps_runs = true;
+		gc_render_perf_select(CHOSEN, 0);
+		gc_render_stall_dump("test");
+		return expect_config0("chosen, after the dump", CHOSEN);
+	}
+	vs_runs = true;
+	gc_render_stall_dump("test");
+	bad = expect_config0("after the dump, none chosen", 0);
+	return bad;
 }
