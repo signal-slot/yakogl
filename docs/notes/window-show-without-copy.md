@@ -5,11 +5,24 @@
 A window smaller than the screen is copied by the CPU at every swap on the
 Armadillo-X2 and on the Pi 4 and reTerminal. This note chooses the design that
 removes the copy: the board lends EGL a ring of screen-shaped buffers, EGL
-draws the window into the top-left corner of each, and a show is a flip. It
-also gives the rejected alternatives and the changes in order.
+draws the window into the top-left corner of each, and a show is a flip. The
+Armadillo-X2 gets the ring. The Pi 4 family keeps its copy, because its
+firmware gave no way to build one. The note also gives the rejected
+alternatives and the changes in order.
 
-Design only: nothing here is built or run. Line numbers are those of
-`2cce728e8`. "Not verified" marks what only a board can answer.
+Where it stands:
+
+- EGL and the OSAL's ring op (change 2) are in the tree. No board supplies the
+  op yet, so every board still shows a window as "What happens today" says.
+- The X2's flip that does not wait (change 1) was written and checked on the
+  board, then taken out of main again because it broke the target's checks
+  (`85d25da8b`). It has to land again.
+- The board answered the X2's flip question, except for a write just before
+  the VSYNC, which is open ("The X2's flip and busy answer").
+- The probes of the Pi 4 family have run. Its changes that need a ring are
+  dropped ("What the firmware grants").
+
+Line numbers are those of `2cce728e8`.
 
 ## The choice in short
 
@@ -21,8 +34,7 @@ Design only: nothing here is built or run. Line numbers are those of
 3. The ring has four buffers. EGL picks the next one with the existing
    `display_busy`, as on the AM62P (`docs/notes/am62p-flip-latch.md`).
 4. On the X2 the ring is in the GPU carve-out, and the LCDIF flips by address
-   without waiting. On the Pi 4 family it is one firmware framebuffer four
-   screens tall, and the flip is a pan.
+   without waiting. The Pi 4 family supplies no op and keeps its copy.
 5. A board without the op, or whose op refuses, keeps today's path unchanged.
    The AM62P and the NanoPC-T6 need no op: their display scans any buffer at
    any stride, so what EGL allocates is already scanned in place.
@@ -42,7 +54,7 @@ and `tools/cts/log/2026-12-30-reterminal-glmark2-a0d82e11-cpuarms` (the swap
 column against the waits).
 
 The Pi 4's copy writes into the buffer on the screen, so it can also tear.
-The new design removes that too.
+It goes on doing both.
 
 `CONFIG_YAKOGL_BOARD_SCANOUT_VIEW` is not the answer. It gives one view, and
 `eglCreateWindowSurface` refuses it for `EGL_BACK_BUFFER`
@@ -77,7 +89,8 @@ struct osal_scanout_ops {
 - **Rows and alignment**: the board meets the display's demands itself,
   because it makes the memory. EGL needs only the window's own `height` rows.
   An op that returned a list of demands for EGL to allocate by would not work
-  on the Pi 4, where only the firmware's own framebuffer can be panned.
+  where only the firmware's own memory can be shown, as with the Pi 4 family's
+  pan.
 - **Memory**: EGL maps each `phys` for the GPU with the existing `map_phys`.
   Every Zephyr OSAL with `present` has it. EGL never frees these buffers.
 - **Checks in EGL**: the stride goes through the rule of
@@ -116,30 +129,19 @@ The contract of `scanout_release`: EGL and the GPU no longer touch the ring.
 The memory stays the board's, so the last frame stays on the screen. The board
 returns to the state in which `board_show` of any other window is visible: a
 single-buffered window, a surface the op refused, or a second surface that
-outlives this one. What that takes differs:
-
-- **X2**: nothing. A copied show flips to one of the board's own screen
-  buffers, whatever the LCDIF scans.
-- **Pi 4 family**: the pan must go back to row 0; see "Back to the first
-  screen" below.
+outlives this one. The X2 has nothing to do for that: a copied show flips to
+one of the board's own screen buffers, whatever the LCDIF scans.
 
 There is one ring because there is one screen. A second window surface alive
 at the same time gets `-EBUSY` and takes today's path. Its copy must not go
-into a lent buffer. The X2 copies into its own screen buffers, which it
-allocates at the first copied show as now. The Pi 4 has no fifth screen, so
-there `board_show` of any other window answers `-EBUSY` and prints one line
-while the ring is lent. That is a loss against today, for a case no sample in
-the tree has. It ends with the release.
-
-A scan-out view on the Pi 4 family (`s_view`) is the same memory as the ring.
-So the op answers `-ENOTSUP` once `board_window()` has handed out a view, and
-`board_window()` hands out a plain window, not a view, while the ring is lent.
+into a lent buffer: the X2 copies into its own screen buffers, which it
+allocates at the first copied show as now.
 
 ## What the area around the window shows
 
 Black. The display scans a whole screen from each buffer's first row: the
 LCDIF has one layer the size of the mode (`driver/rust/src/ip/lcdifv3.rs`,
-`configure`), and a pan moves a whole screen. So each buffer needs the
+`configure`). So each buffer needs the
 screen's rows, not the window's, or the next buffer's picture would show below
 the window. The GPU writes only the window's rectangle, so the board clears the
 rest: at `scanout_acquire` every buffer the display does not hold. A buffer it
@@ -156,10 +158,7 @@ picture stays until the first new frame. What the GPU leaves alone:
   (`src/vivante/tiled_rt.rs`, `spec_of`; `src/vivante/rs_clear.rs`,
   `aligned`), so it writes no padding.
 
-The console text beside the window on the Pi 4 is lost while a ring is in use,
-because it would be in one buffer of four and flicker. It goes to the UART
-only. The record screen at the end of a run stays: `freeze_record_screen`
-draws on the rows that are shown. On the X2 the console is a UART already.
+On the X2 the console is a UART, so a ring takes no text off the screen.
 
 ## How many buffers
 
@@ -200,106 +199,100 @@ design replaces the thread by a flip that does not wait. State: `shown` and
 4. Set `SHADOW_LOAD_EN`; `pending` is P.
 
 In both cases at most two buffers are busy. `display_busy` repeats step 1 and
-answers `shown` and `pending`.
+answers `shown` and `pending`. The scanned address cannot be read: the address
+register reads back the last write.
 
-**Not verified:** that an address written while `SHADOW_LOAD_EN` is set is the
-one the VSYNC loads. The manual text quoted in `lcdifv3.rs` says the registers
-load "on VSYNC of next frame", which implies it. Linux's `lcdif_kms.c`
-normally waits for the vblank event between flips, so it is no evidence.
-Change 1 tests it first. If it is false, the X2 keeps the thread and needs a
-ring of five; the interface then only changes `OSAL_SCANOUT_MAX` and
-`WINDOW_BUFFERS`.
+This rests on a later flip replacing the pending one: the address written
+while `SHADOW_LOAD_EN` is set is the one the VSYNC loads. Nothing seen on the
+Armadillo-X2 contradicts it, so the ring of four goes ahead. The evidence is
+the HDMI captures of `tools/probes/armadillo_x2/lcdif_flip`, which held pairs
+of writes and then streamed them
+(`tools/cts/log/2026-12-30-x2-probe-0cee9c6b-lcdif-flip/`), and the check of
+change 1, which showed whole pictures with one and with three screen buffers
+(`tools/cts/log/2026-12-31-x2-glmark2-0d5fb15c-flip/`).
 
-### The Pi 4's flip and busy answer
+**Open: a write just before the VSYNC.** A controller could take an address
+written in the last microseconds one frame late: it would load the first
+address at that VSYNC and the second at the next. The board has not been asked.
 
-The flip is `rpi_fb_pan` (`SET_VIRTUAL_OFFSET`, `rpi4/rpi_mbox.c`). The
-firmware answers before the screen changes, and its answer does not say when
-the old rows are given up. `SET_VSYNC` is no help: it blocks for longer than
-one refresh as measured (`rpi4/rpi_mbox.h`).
+- A held pair ends on the second picture in either case, and the held pairs
+  wrote the second address no closer than 200 us to the VSYNC.
+- The probe's stream writes the second address at once or halfway to the
+  VSYNC, and a few captures can miss a single frame of the first colour.
+- No VSYNC was placed between the steps of the write. Change 1's host tests
+  did that, on a model that loads the address written last, so they tested the
+  rule and not the hardware. `85d25da8b` removed them with change 1, and they
+  come back when it lands again.
 
-The hardware can tell. The display block (HVS, `hvs@7e400000` in Linux's
-`bcm2711.dtsi`) has readable registers: the active display list
-(`SCALER_DISPLACTx`), a frame counter per channel (`SCALER_DISPSTAT1/2`), and
-the list memory, which holds the pointer of the scanned plane (Linux
-`vc4_regs.h`, `vc4_plane.c`). The board layer reads them and writes none: the
-firmware owns the block. `display_busy` then answers:
+The probe has four late arms for this ("The late arms" in
+`tools/probes/armadillo_x2/lcdif_flip/README.md`): in every frame red is
+pending and green is written 200, 60, 20 or 5 us before the VSYNC. They have
+not run on the board. A share of red pictures clearly above what the raced and
+skipped pairs explain means a late load. The busy answer then has to count one
+more buffer as held, and the ring needs a fifth buffer.
 
-- the buffer whose rows the active list points at;
-- the buffer panned to last;
-- every buffer panned to since the last frame start that the reader has seen.
+### The Pi 4 family: no ring
 
-**Not verified:** which channel the firmware uses, whether it rewrites the
-pointer in place or swaps lists, and whether a pan before the frame start
-replaces the one before it. Change 4 is a probe for exactly these. The rule
-for its result:
-
-| The probe shows | The Pi 4 family does |
-|---|---|
-| the scanned row can be read, and a later pan replaces an earlier one | the ring of four, as designed |
-| the row can be read, but pans queue | the board pans only when the last pan was taken, and needs a fifth buffer |
-| the row cannot be read | stays with the copy; a guess by elapsed time is not acceptable |
+The Pi 4 and the reTerminal keep the copy, with its CPU time and its tearing.
+Neither of the two ways tried to show a buffer without it worked, as measured
+on the reTerminal (CM4, not the Raspberry Pi 4).
 
 ## What the firmware grants
 
-- The recorded runs got one screen: 1280x720, 720 rows, pitch 5120
-  (the `board: rpi4 framebuffer` line in the Pi 4 and reTerminal slices).
-- A framebuffer of 1920x1440 with 1920x720 shown was granted and panned
-  (`rpi4/rpi_mbox.h`, the removed `v3d_fb_flip` sample).
-- **Not verified:** 1280x2880, which the ring needs. It is about a third
-  larger than the largest grant known, and comes from the firmware's memory
-  (`gpu_mem`), not from the image's.
-- A refusal is already handled: `rpi_fb_alloc_virtual` returns `-ERANGE` or
+The ring was to be one firmware framebuffer four screens tall, flipped by a
+pan. The firmware refuses it
+(`tools/cts/log/2026-12-30-reterminal-display-557bb968-fbpan/`):
+
+| Screen | Granted at most | Refused | Rows in memory the refusal answers |
+|---|---|---|---|
+| 1280x720 | 1280x2160 | 1280x2880 | 2560 |
+| 1824x984 | 1824x1968 | 1824x2952, 1824x3936 | 2560 |
+
+- The refusal is already handled: `rpi_fb_alloc_virtual` returns `-ERANGE` or
   `-EIO`, and `board_rpi4_init` prints the grant and asks for one screen
-  again. The op then answers `-ENOTSUP` and the window is copied.
-
-The framebuffer is asked for at boot, before the window's size is known, so
-the board always asks for four screens. The window starts in the second
-screen: the first one is on the display with the boot console.
-
-### Back to the first screen
-
-The copy path of `board_show` always writes screen 0 (`board_rpi4.c:329`) and
-never pans, because today only a view moves the screen from row 0.
-After a ring whose last frame is in screen 1, 2 or 3, each later copied show
-would be invisible and still return 0. So one step, `home`, restores "no ring
-is lent, so the screen starts at row 0". `s_shown_y` is the row panned to last:
-
-1. `s_shown_y` is 0: done. This covers a ring that was never shown, and one
-   whose last frame is in screen 0.
-2. Wait until the busy answer no longer holds screen 0. A newer pan has already
-   replaced it, so that is the next frame start. The wait is bounded by a few
-   refresh periods; when it runs out, `home` fails and has written nothing.
-3. Copy the whole screen at `s_shown_y` to screen 0: the last frame with its
-   black surround. The source is only read, and screen 0 is not scanned. A
-   "to be cleared" mark on screen 0 is dropped.
-4. `rpi_fb_pan(0)`. When the firmware took it, `s_shown_y` is 0 and the pan is
-   recorded for the busy answer like any other. The old screen counts as held
-   until the display has left it, also for a ring acquired at once afterwards.
-   When it did not, `home` fails and `s_shown_y` stays.
-
-`scanout_release` runs `home`. It returns nothing, so a failure prints one
-line, and `board_show` runs `home` again before a copy whenever `s_shown_y` is
-not 0 and no ring is lent. If it fails there too, the show answers `-EIO` and
-does not copy: a show that cannot be seen never reports success. Once a view
-is handed out there is no ring and `home` does not run: screen 0 is then the
-application's memory, and `show_view` pans as today.
-
-The picture does not change at the release, and the cost is one screen's copy
-per destroyed surface, not per frame. From then on a copied show is what it is
-today, a write into the rows being scanned, with today's tearing. The console
-stays on the UART.
+  again.
+- The same 2560 rows at both widths suggest a cap on the height, not on the
+  memory. If so, a framebuffer of at most 640 rows might be granted four
+  screens. That is an inference and is untested; it would also change how the
+  display scales the picture.
+- The probes ran under the runner's minimal `tryboot.txt`, which replaces
+  `config.txt` for that boot, so none of Linux's overlays or settings applied.
+  Another firmware or `config.txt` was not tried.
 
 ### Other means on the Pi 4 family
 
-| Means | For | Against |
-|---|---|---|
-| Taller framebuffer, pan (**chosen**) | the calls exist and ran (`rpi_fb_alloc_virtual`, `rpi_fb_pan`, `pan_row`) | firmware memory; a mailbox call per frame |
-| Firmware plane, `SET_PLANE` (0x00048015, used by Linux's `vc4_firmware_kms.c`) | scans any ARM address with the window's own stride and position: no screen-sized buffers, the console stays | never tried here; it needs a vblank source as well |
-| Writing the HVS display list ourselves | full control | two owners of one block; the firmware may rewrite the list at any time |
-| `SET_PHYSICAL`/`ALLOCATE` again per frame | none | a mode set; it resets the offset (`rpi_mbox.h`) |
+| Means | Outcome |
+|---|---|
+| Taller framebuffer, pan (the choice until the probe) | four screens are refused, see above |
+| Firmware plane, `SET_PLANE` (0x00048015, used by Linux's `vc4_firmware_kms.c`) | no usable path: the firmware left the tag unanswered, and no plane appeared on the screen (`tools/cts/log/2026-12-31-reterminal-display-b47e7498-fbplane/`). Why is not known; another firmware or `config.txt` was not tried |
+| Writing the HVS display list ourselves | rejected, not tried: two owners of one block; the firmware may rewrite the list at any time |
+| `SET_PHYSICAL`/`ALLOCATE` again per frame | rejected: a mode set; it resets the offset (`rpi_mbox.h`) |
 
-If the 2880-row grant is refused, `SET_PLANE` is the next thing to try. It
-fits the same OSAL op.
+### What a later attempt would need
+
+A firmware or `config.txt` that grants four screens, or shows a plane, comes
+first. With a tall framebuffer the rest is:
+
+- **Flip**: `rpi_fb_pan` (`SET_VIRTUAL_OFFSET`, `rpi4/rpi_mbox.c`). The
+  firmware answers before the screen changes. `SET_VSYNC` is no help
+  (`rpi4/rpi_mbox.h`).
+- **Busy answer**: from the display block (HVS), read and never written. At
+  1280x720 the probe could read the scanned row from the plane's fetch
+  address, a pan was taken at a frame step, and a later pan replaced an earlier
+  one (the `fbpan` slice). The answer is the buffer scanned, the buffer panned
+  to last and every buffer panned to since the last frame start seen.
+- **Back to row 0**: a copied show writes screen 0 and never pans. So at the
+  release, and before a later copy, the board has to bring the last frame to
+  screen 0 and pan there, without writing a scanned screen, and answer an
+  error rather than copy where nothing can be seen.
+- **While the ring is lent**: there is no spare screen, so
+  `board_show` of any other window answers `-EBUSY` and `board_window()` hands
+  out a plain window. Once it has handed out a view (`s_view`, the same
+  memory), the op answers `-ENOTSUP`.
+- **Buffers**: each starts at a whole screen row, which at 1280x720 is also a
+  page start.
+- **Console**: its text would be in one buffer of four and flicker, so it goes
+  to the UART only while the ring is lent.
 
 ## What each GPU demands of the render target
 
@@ -311,8 +304,6 @@ fits the same OSAL op.
 
 - The X2's pitch is 1920 * 4 = 7680 bytes, a multiple of 64. The Pi's 5120
   meets the V3D's rule. Both paths already draw at a view's wider pitch.
-- A Pi buffer starts at a whole screen row. At 1280x720 that is also a page
-  start. The board refuses the ring if a mode breaks this.
 - The GC7000UL's tiled window shadow (`docs/notes/gc-tiled-window.md`) is
   resolved into the ring buffer inside the frame's own kick. It excludes
   windows flagged as scan-out. A ring window is not one: it carries no
@@ -335,13 +326,11 @@ Sizes follow from the modes; 1 screen is pitch times rows.
 | X2, glmark2 and example overlays | 1920x1080 | 8,294,400 B | 33,177,600 B | 240 MiB carve-out |
 | X2, board devicetree | 1920x1200 | 9,216,000 B | 36,864,000 B | 128 MiB carve-out |
 | Verdin i.MX8MP | 1280x800 | 4,096,000 B | 16,384,000 B | 64 MiB, glmark2 240 MiB |
-| Pi 4, reTerminal | 1280x720 | 3,686,400 B | 14,745,600 B | firmware memory |
 
 - With the ring, the two library buffers (1,920,000 B each at 800x600) and the
   X2's screen buffers (1 to 3 screens) are not allocated. Against
   `SCREEN_BUFFERS=3` the X2 needs 4.5 MB more, against the default 1
   21 MB more.
-- On the Pi the carve-out gets the two library buffers back.
 - A back end that keeps one window depth buffer per colour buffer
   (`resolve_ds_storage`, `src/gl/draw.rs`) needs one more of them, because the
   ring grows from three to four. The slots suffice (`DS_SLOTS` is 32).
@@ -360,9 +349,8 @@ Sizes follow from the modes; 1 screen is pitch times rows.
   between reads instead of spinning. `present` returns 0.
 - **2 and more**: each further wait sets `SHADOW_LOAD_EN` again with the same
   address, as `yakogl_zephyr_wait_vblank` does now.
-- The Pi 4 has no `.wait_vblank` today, so interval 1 does not pace. With the
-  HVS frame counter it can. That changes the timing of applications, so it is
-  a change of its own (change 6).
+- The Pi 4 has no `.wait_vblank`, so interval 1 does not pace there. Change 6,
+  which was to add it, is dropped with the ring.
 
 ## Preserved contents and read-back
 
@@ -396,7 +384,7 @@ address. glmark2 drew wrong on the board the same day and #923 reverted it.
 | a frame is complete before it is shown | no | yes: the swap waits for the frame's last kick before `present` |
 | nobody writes the scanned buffer | no | yes: no copy, EGL draws only into a buffer `display_busy` calls free, and the board clears only such buffers |
 | the display's holdings are known | no | yes: read from the hardware |
-| the picture was looked at | no | required before the change lands |
+| the picture was looked at | no | required before each change lands |
 
 If the cause was something else that the wait hid, only the picture check
 finds it. So the X2 changes need a capture of the HDMI output, not only the
@@ -437,7 +425,8 @@ the screen.
 |---|---|
 | `EGL_SINGLE_BUFFER` windows smaller than the screen, shown by the application | one buffer: scanning it would show the drawing |
 | a second window surface at the same time | one ring for one screen |
-| the firmware refuses the tall framebuffer, or the carve-out has no four screens | no memory the display can scan |
+| Pi 4 family (Pi 4, reTerminal) | the firmware refuses four screens and showed no plane ("What the firmware grants") |
+| the carve-out has no four screens | no memory for the ring |
 | i.MX8MP with route 3 (`board_route3.c`) | the M7 owns the flip and has its own ring; the op answers `-ENOTSUP` |
 | Verdin iMX95 (`board_verdin_imx95.c`) | the board is away; its display takes an address, so it can supply the op later |
 | STM32MP257F-DK | its display code belongs to plan #629; it can supply the op later |
@@ -450,7 +439,8 @@ waits for the blanking.
 ## The changes, in order
 
 Each line is one pull request. Board results are slices under
-`tools/cts/log/`. A new test declares its gate row in its own header.
+`tools/cts/log/`. A new test declares its gate row in its own header. The
+numbers stay as first given; 5 and 6 are dropped.
 
 ### 1. i.MX8MP: a flip that does not wait, and `display_busy`
 
@@ -465,6 +455,9 @@ Each line is one pull request. Board results are slices under
   (select `YAKOGL_BOARD_DISPLAY_BUSY`), `src/osal/zephyr_gc.c`
   (`.display_busy`).
 - In-place and one-screen-buffer shows keep their wait for the latch.
+- Written as `0d5fb15cb` and checked on the X2 (the slice named in "The X2's
+  flip and busy answer"), then taken out of main again by `85d25da8b`. It has
+  to land again.
 - Board check, X2 with its HDMI capture: first two plain colours, the second
   flipped while the first is pending, and the capture must show the second.
   Then glmark2 with `SCREEN_BUFFERS` 1 and 3: whole pictures, no GPU reset,
@@ -477,7 +470,8 @@ Each line is one pull request. Board results are slices under
   `src/osal/OSAL_NOTES.md`, a new `tests/egl_scanout_ring.rs`. The Zephyr
   side (an answer to `OSAL_QUERY_SCANOUT` in the OSAL's `z_query`, over weak
   hooks of `driver/zephyr/lib/board/common/board.c`) comes with the first
-  board that supplies the pair, in changes 3 and 5.
+  board that supplies the pair, in change 3.
+- In the tree.
 - The test, on the fake display of `tests/egl_swap_latch.rs`: no frame is
   drawn into a held buffer from 0.5 to 100 swaps a period; the stride reaches
   the draw and `glReadPixels`; a refusal gives today's sequence; destroy and
@@ -505,41 +499,16 @@ Each line is one pull request. Board results are slices under
   and the ring surface destroyed before a single-buffered window is shown: the
   capture has the new window.
 
-### 4. Pi 4 family: a probe of the tall framebuffer and the HVS
+### 4. Pi 4 family: probes of the firmware
 
-- Files: a new probe under `tools/probes/rpi_4/`; no library code.
-- It asks for 1280x2880, prints the grant, pans between four plain colours at
-  several rates, and logs for each pan the frame counter, the active list and
-  the plane's pointer. It writes no HVS register.
-- Board check: the reTerminal with its HDMI capture. The result picks the row
-  of the table in "The Pi 4's flip and busy answer".
+- Done: `tools/probes/rpi_4b/fb_pan` (the tall framebuffer and the HVS) and
+  `tools/probes/rpi_4b/fb_plane` (`SET_PLANE`), both run on the reTerminal. No
+  library code. The outcome is in "What the firmware grants".
 
-### 5. Pi 4 family: the board lends the ring
+### 5 and 6. Dropped
 
-- Files: `driver/zephyr/lib/board/rpi4/board_rpi4.c`, a read-only HVS reader
-  beside it, `driver/rust/src/board/rpi4.rs` (which row each buffer starts at,
-  the busy rule, the steps of `home`, tests), `driver/rust/src/ffi/board.rs`,
-  `driver/rust/include/yakogl_drivers.h`, `driver/zephyr/lib/board/Kconfig`,
-  `src/osal/zephyr_v3d.c` (`.display_busy`). `board_rpi4.c` gets `home` in `scanout_release` and before the
-  copy in `board_show`, and the refusals between the ring and a view.
-- Host tests in `rpi4.rs`: `home` from each of the four screens, with the last
-  pan taken and not yet taken; it never writes a held screen; a refused pan or
-  a screen 0 that stays held leaves the row as it was, and the next show tries
-  again; a ring acquired right after a release starts in a free buffer.
-- Board check: the reTerminal, gl_test and the six scenes, as in change 3,
-  and the record screen at the end. Then the release, with captures: end a
-  ring surface on each of the four screens in turn. The last frame must stay.
-  A single-buffered window shown next must appear, and so must the swaps of a
-  second surface that was refused while the ring was lent. Then a new ring
-  surface, smaller than the first: black around it, nothing of the old frame.
-  Last, one run on the Pi 4, because its firmware memory may be set
-  differently.
-
-### 6. Pi 4 family: `wait_vblank` from the HVS frame counter
-
-- Files: `src/osal/zephyr_v3d.c`, `board_rpi4.c`, `rpi4.rs`.
-- Board check: the reTerminal, one light scene at interval 1 runs at the
-  refresh rate and at interval 0 does not.
+The lent ring on the Pi 4 family (5) and its `wait_vblank` from the HVS frame
+counter (6).
 
 ### 7. i.MX8MP: remove the screen-buffer option
 
@@ -551,4 +520,4 @@ Each line is one pull request. Board results are slices under
   `imx8mp/host/run.sh`, `latch_model.c`, and the image settings that name it.
 - Board check: the X2, one Slint image without the view.
 
-Changes 1 to 3 and 4 to 6 are independent, except that 5 needs 2.
+Changes 3 and 7 need change 1 back in the tree.
