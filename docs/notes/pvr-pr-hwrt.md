@@ -2,9 +2,11 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # PowerVR partial render: the HWRT/RTA facts for open items 4, 5 and 9 (`pr-hwrt-note`)
 
-Status: host-read only; nothing here is measured on the board. Written
-2026-11-21 for plan #301 (issue #3), item pr-hwrt-note. Lines are as they are
-at the tip a85e3112. The three questions are items 4, 5 and 9 of
+Status: host reading. Written 2026-11-21 for plan #301 (issue #3), item
+pr-hwrt-note, when the tip was a85e3112; line numbers are as they were there.
+Items 4 and 5 were read again against the code on 2027-01-01 and are closed;
+they name functions, not lines. Nothing in items 4 and 5 is measured on the
+board. The three questions are items 4, 5 and 9 of
 `docs/notes/pvr-pr-landed.md`, "What is open on parts 1 and 4". Marks:
 **read** (a header or source line), **inferred** (a conclusion from it),
 **unread** (a source this note could not read).
@@ -64,77 +66,45 @@ Upstream's HWRT data is built once per dataset, never rebuilt.
 
 What we build (driver/rust/src/gpu/pvr/render.rs): two arrays of
 `RTA_MAX_RTS` dwords per HWRT slot, allocated once (`rta_valid_off`,
-`rta_partial_off`, :247, :269), zeroed at that allocation only (:986-993),
-the valid array rewritten 0, 1, 2 on every build (:995-1004), the two
-addresses and `ui32MaxRTs` written at :1022-1025. Nothing writes offsets
-0-12 or `ui32RTACtlFlags`: they hold what the allocation holds. `fw_alloc`
-does not zero (:420-422); the HWRT data itself is zeroed only when
-`hwrt_reinit` is set (:973-976), so a recycled slot keeps every word the
-firmware left, RTA words included.
+`rta_partial_off`); `hwrt_get` rewrites the valid array 0, 1, 2 and zeroes the
+count array on every build of a slot, and writes the two addresses and
+`ui32MaxRTs`, all with the knob only. Nothing writes offsets 0-12 or
+`ui32RTACtlFlags`: they hold what the HWRT data holds. `fw_alloc` does not
+zero; `hwrt_get` zeroes the HWRT data itself only when `hwrt_reinit` is set, so
+without it a recycled slot keeps every word the firmware left there.
 
-## Item 4: the count array is not re-zeroed when a slot is rebuilt
+## Item 4: the count array is re-zeroed when a slot is rebuilt
 
-**Verdict: unknown until a board run. A defensive change is cheap and
-harmless; recommended with the next render.rs edit.**
+**Closed: landed.** `hwrt_get` (driver/rust/src/gpu/pvr/render.rs), in its
+knob-only block, writes zero over the slot's `rta_partial_off` array on every
+build and flushes it (a newly allocated array is zeroed at the allocation).
+Tests `with_the_knob_a_rebuilt_hwrt_slot_zeroes_its_partial_render_counts` and
+`without_the_knob_a_rebuilt_hwrt_slot_leaves_the_rta_words_alone`.
 
-Evidence:
-- The array is the firmware's tally of "occurred partial renders per render
-  target" (rgx_fwif_shared.h:1226-1227); the host never writes it after
-  allocation (render.rs:994-995: "the firmware counts them").
-- Whether the firmware zeroes the counts when a render completes is in its
-  code, not in the headers: **unread**. The only header statement about
-  resetting state is the HWR note, that the state is not set to NONE so that
-  every related TA is skipped (rgx_fwif_shared.h:1166-1168).
-- A rebuild re-zeroing covers only a slot rebuilt for a new size or sample
-  count (`fw_built` already 1, render.rs:963-966). A slot reused unchanged
-  for the next frame is not rebuilt, so a count the firmware leaves stale
-  between frames is not reached by this change at all (**inferred**); only a
-  board run shows that case.
-- Harm if stale, knob on: the firmware sees more partial renders on that
-  target than happened. The count's plausible consumer is a per-target
-  decision about partial renders, which a stale value could misdirect
-  (**inferred**). With the knob off the arrays do not exist (render.rs:985).
-
-Implied change (not made here; render.rs is held by another item): in the
-`pr` block, write `RTA_MAX_RTS` zero dwords over `rta_partial_off` on every
-build, then flush: the `write_bytes` and `k.flush` of render.rs:990-992,
-moved out of the `if *off == 0`. No knob-off word can move; the cost is 12
-bytes per rebuild. A host test next to
-`with_the_knob_the_hwrt_data_carries_the_partial_render_accounting`
-(render.rs:4102) seeds the array non-zero and rebuilds.
+A build happens when a slot is first used or taken over for another size or
+sample count. `hwrt_get` returns a slot of the same size and sample count
+without building, so between those frames the counts are the firmware's. The
+array is its tally of "occurred partial renders per render target"
+(rgx_fwif_shared.h:1226-1227). Whether the firmware zeroes it when a render
+completes is **unread** and not dumped on a board.
 
 ## Item 5: `reset_hwrts` leaves the RTA counts and `ui32RTACtlFlags` alone
 
-**Verdict: counts unknown until a board run; `ui32RTACtlFlags` harmless as
-the host uses it. No change now.**
+**Closed: no reset, on purpose.** `reset_hwrts`
+(driver/rust/src/gpu/pvr/freelist.rs) sets each HWRT data that uses the list to
+state `HWR` and clears `HWRTDATA_HAS_LAST_TA | HWRTDATA_PARTIAL_RENDERED`. It
+writes no `sRTACtl` word and neither array, knob on or off. Its doc comment
+records the DDK's `RGXProcessRequestFreelistsReconstruction` doing the same
+(state and the has-last-geometry flag only), and upstream's
+`pvr_free_list_reconstruct` touches no RTA word either (above). Tests
+`reset_hwrts_leaves_the_rta_words_and_arrays_with_the_knob` and
+`without_the_knob_reset_hwrts_moves_only_state_and_flags`.
 
-Evidence:
-- `reset_hwrts` (driver/rust/src/gpu/pvr/freelist.rs:718-736) writes state
-  `HWR` and clears `HAS_LAST_TA | PARTIAL_RENDERED` (:731-733). The flags
-  are rgx_fwif_shared.h:1151-1152, the state :1166-1176.
-- Upstream's reset as recorded here (pvr-render-pool.md:1161-1166): state,
-  the has-last-geometry flag, the freelist counts; **no RTA word**. Ours adds
-  `PARTIAL_RENDERED`, which upstream has no use for (an extra bit cleared,
-  never one left set). `pvr_hwrt.c` never touches the RTA words after
-  creation (UP:385-409, above), so the host-side counts are never reset
-  there; `pvr_free_list_reconstruct` touches none either (UP-FL:590-600).
-- A reconstruction runs only after a context reset (FREELISTS_RECONSTRUCTION,
-  pvr-render-pool.md:1152-1156). A render that was partial-rendering at the
-  reset leaves stale counts exactly as item 4 describes. Whether the
-  firmware resets them on leaving `HWR` is **unread**; the host cannot tell
-  without a dump.
-- `ui32RTACtlFlags` (:1229, offset 28): no bit is defined in the vendored
-  tree, and the host never writes it (pinned `RTA_CTL_FLAGS` = 28,
-  fwif.rs:326; the only reader is the stall-dump decoder,
-  pr_diag.rs:105-107). Clearing it in `reset_hwrts` would invent a rule.
-
-Implied change: none now. If the board run of item 4 shows the counts stale
-after a reset, `reset_hwrts` zeroes `RTA_MAX_RTS` dwords per reset member.
-The member's HWRT data is already read there (:722-726) and the array's
-firmware address sits in it at `HWRTDATA_RTA_CTL + RTA_CTL_NUM_PARTIAL_RENDERS`,
-so no render-service state is needed. A test seeds the array beside
-`reset_hwrts_clears_the_partial_render_flags_and_leaves_the_rest`
-(freelist.rs, tests near :1469-1524); its state and flag assertions stay.
+A render that was partial-rendering at a reset can so leave counts behind.
+Whether the firmware resets them on leaving `HWR` is **unread**; the host
+cannot tell without a dump. No bit of `ui32RTACtlFlags` is defined in the
+vendored tree and the host never writes it; only the stall dump reads it
+(pr_diag.rs).
 
 ## Item 9: `RTA_MAX_RTS` = 3
 
@@ -176,21 +146,27 @@ refused grow, the change is `RTA_MAX_RTS` = 1: one constant (render.rs:71),
 knob-on only because the arrays are written only under the knob, and the
 test at render.rs:4102 names the count.
 
-## What settles all three
+## What the board could still show
 
-One observation no host test gives: the eight `sRTACtl` words and the
-three-dword count array on one HWRT slot at four points: after the first
-build, after a refused-grow render (case 175 or 217, knob on), after the next
-frame on the same slot, and after a context reset with a reconstruction. The
-dump decoder prints the `sRTACtl` words raw (pr_diag.rs:105-129) and is wired
-by item pr-diag-wire; the count array is not in it and would need adding
-(read `HWRTDATA_RTA_CTL + RTA_CTL_NUM_PARTIAL_RENDERS`, then three dwords).
-Both upstream files are read (above); neither writes an RTA word after creation, so upstream gives no answer to what the firmware does with the counts: only the board does.
+For items 4 and 5: the count array on one HWRT slot after a partial render,
+after the next frame on the same slot, and after a context reset with a
+reconstruction. The stall dump (pr_diag.rs) prints the eight `sRTACtl` words
+raw but not the count array (`HWRTDATA_RTA_CTL + RTA_CTL_NUM_PARTIAL_RENDERS`
+holds its address). Neither upstream file writes an RTA word after creation,
+so upstream gives no answer to what the firmware does with the counts.
+
+For item 9: the `rta_ctl=` words in the stall dumps of
+tools/cts/log/2026-12-30-am62p-gltest-bbe61da5-pr-regress/ (`shadow-on.log`)
+and tools/cts/log/2027-01-01-am62p-gltest-bbe9c628-pr-paths/ (`270-f-on.log`),
+both of a non-layered render, have `ui32ActiveRenderTargets` non-zero and
+`ui32CurrentRenderTarget` zero. Item 9 above named a non-zero value as a
+reason to look at `RTA_MAX_RTS` again; whether one active target says anything
+about the array length is not established.
 
 ## Summary
 
-| item | verdict | change it implies |
+| item | verdict | what the code does |
 |---|---|---|
-| 4 counts not re-zeroed on rebuild | unknown until a board run; the fix is harmless | zero the count array on every build inside the knob block (render.rs:986-1004) |
-| 5 `reset_hwrts` leaves counts and flags | counts unknown until a board run; flags harmless | none now; zero the array in `reset_hwrts` if the board shows stale counts |
-| 9 `RTA_MAX_RTS` = 3 | consistent, harmless; the right number unknown | none now; 1 if the board dump asks for it |
+| 4 counts re-zeroed on rebuild | closed | `hwrt_get` zeroes the count array on every build of a slot, knob on |
+| 5 `reset_hwrts` and the RTA words | closed, no reset | `reset_hwrts` clears state and flags only |
+| 9 `RTA_MAX_RTS` = 3 | open: consistent, the right number not established | unchanged |

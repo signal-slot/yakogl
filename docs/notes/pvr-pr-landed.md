@@ -5,7 +5,7 @@
 Host-only reading, no code, 2026-10-30 (plan #148 item pr-landed-note, issue
 #3), first made at the integration tip e9e1600a so that the audit of parts 1
 and 4 (pr-parts14-audit, whose report is not in the tree) had a durable
-result. Read again against the code and the records on 2026-12-31. The design
+result. Read again against the code and the records on 2027-01-01. The design
 is "Design: the firmware's partial render" in docs/notes/pvr-render-pool.md,
 whose status paragraph is the current status; this note is not a replacement
 of it. Paths are relative to the repository root; `render.rs` is
@@ -75,6 +75,11 @@ kick has a filled `frag_pr` or stores no colour (`stores_colour`).
   against a computed image (driver/tools/pvrlab/README.md). Not in the default
   list; run by number.
 
+- Case 268 `prordinary` (gl_test.c `case_prordinary`): ordinary frames, read
+  back with the scratch block filled; none runs out of parameter memory.
+- Case 271 `prvariants` (gl_test.c `case_prvariants`): forced partial renders
+  over other targets, one arm per letter (driver/tools/pvrlab/README.md).
+
 ## Design "Host tests, landing with each part": covered and open
 
 Test names are in render.rs's test module (the rig is `rig(partial_render)`)
@@ -90,7 +95,7 @@ unless noted.
 | Pins | driver/tools/offsetof against the DDK headers (ddk_abi_pins.h), run by the gate's offsetof rows | covered for the lines listed above |
 | backend.rs: PR PBE words, PR EOT data address, `pds_pr_bgnd` only with the knob | src/pvr/backend_tests.rs: `pr_knob_off_frag_pr_zero_and_words_unchanged`, `pr_pds_pr_bgnd_only_with_the_option`, `pr_frag_pr_for_800x600_rgba8`, `pr_frag_pr_for_the_2dw_and_msaa4_loads`, `pr_resources_are_owned_and_given_back`; the kick side in render.rs: `g1_a_zeroed_frag_pr_leaves_the_3d_words_as_todays_and_a_colour_kick_queues_no_3d_pr`, `g3_with_the_knob_a_filled_frag_pr_builds_the_3d_pr_from_it`, `g4_the_pr_pbe_array_replaces_every_slot_of_a_four_target_frame`, `g2_the_frag_pr_block_is_the_last_field_and_fixed_width` | covered |
 | SPM scratch size per RT size (256x256, 800x600, 1600x1200, 4x MSAA) | src/pvr/spm.rs: `scratch_size_per_render_size`, `scratch_size_holds_the_pr_store` | covered |
-| Background-load shader table entry decoded by our USC decoder | src/pvr/backend_tests.rs `spm_load_blob_matches_its_generator`, `spm_load_variant_blobs_match_their_generator`: the blobs, entry offsets, temps and constants against the generator's metadata (tools/pco_shc/) | covered for the blobs on the host; the board runs below use the one-dword shader |
+| Background-load shader table entry decoded by our USC decoder | src/pvr/backend_tests.rs `spm_load_blob_matches_its_generator`, `spm_load_variant_blobs_match_their_generator`: the blobs, entry offsets, temps and constants against the generator's metadata (tools/pco_shc/) | covered for the blobs on the host; the board runs of all three shaders are at the end of this note |
 | Depth/stencil words of the partial render | src/pvr/pr_zs.rs: `pr_zlsctl_swapped_stores_on`, `pr_zlsctl_unswapped_equal`, `pr_zlsctl_keeps_zonlyrender_and_loads`, `pr_zs_words_copy_of_3d` | the builder is covered; `pr_fill` carries its `isp_zlsctl` in `frag_pr` and the driver's 3D_PR writes it when non-zero (tests/pvr_pr_swapzs.rs `option_on_swapped_frame_pr_block_stores_and_loads_depth`, render.rs `g5_a_non_zero_frag_pr_isp_zlsctl_is_the_3d_pr_zlsctl`); the Z/S bases stay the 3D's |
 | The grow counters and the HWRT clear | freelist.rs: `a_refused_grow_counts_exactly_the_verdict_counters_and_asks_again`, `a_refused_grow_survives_with_room_and_stops_only_at_the_maximum`, `reset_hwrts_clears_the_partial_render_flags_and_leaves_the_rest`, `without_the_knob_partial_rendered_is_never_set` | covered |
 
@@ -181,14 +186,37 @@ With `CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER=y`:
   / UPDATE trio and the geometry command's PR fence words only come with a
   kick that offers a partial render (render.rs `submit`). The firmware's debug
   trace groups are unmasked.
-- When the back end ran with `PVR_BACKEND_OPT_PARTIAL_RENDER` (the gl_test and
-  glmark2 samples set it with the knob) and could set the load up (`pr_fill`:
-  one colour attachment, no tile buffer, a format and sample count that
-  `spm_load_for` has a load shader for, and scratch), the kick's `frag_pr` is
-  filled and the 3D_PR is `dk_pr`: the PR PBE words (the SPM scratch as the
-  render target), the PR EOT PDS data and, with a depth/stencil buffer, a
-  non-zero `isp_zlsctl`, with the scratch flag in the 3D and the 3D_PR. A
-  partial render stores the tiles to the colour scratch.
+- The back end takes the default of `PVR_BACKEND_OPT_PARTIAL_RENDER` from the
+  driver's knob by itself: `pvr_backend_init` asks
+  `OSAL_QUERY_PVR_PARTIAL_RENDER` (src/osal/osal_internal.h) and logs
+  `pvr_backend: partial render on (the driver's knob)`. An explicit
+  `pvr_backend_set_option`, before or after, wins (src/pvr/pvr_backend.h). The
+  gl_test and glmark2 samples set nothing.
+- With the option on, `flush_frame` (src/pvr/backend.rs) asks `pr_fill` for
+  state when all of these hold:
+  - one colour attachment (a 4x sample store beside it does not count);
+  - no tile buffer, not a mipmap level the GPU makes (`frame_clip`), and a
+    draw-buffer list that starts at draw buffer 0;
+  - a pixel size and sample count that `spm_load_for` (src/pvr/spm.rs) has a
+    load shader for: one output dword at one sample or 4x, or two at one
+    sample. The size is the surface format's (`surf_out_dwords`), so a lone
+    two-dword integer target (RG32UI/I, RGBA16UI/I) gets state, as RGBA16F
+    does. Four-dword targets (RGBA32UI/I, RGBA32F) get none (tests
+    `two_dword_integer_targets_get_the_2dw_load`,
+    `four_dword_integer_targets_get_no_block`, `rgba32f_gets_no_block`,
+    tests/pvr_pr_eligibility.rs).
+- `pr_fill` needs a colour scratch (`pr_scratch_for`). There are
+  `PR_SCRATCH_SLOTS` of them, one per size, sample count and load shader. A
+  further combination takes over the least recently used slot whose last kick
+  has completed (tests `pr_scratch_reuses_the_least_recently_used_slot`,
+  `pr_scratch_with_an_unfinished_kick_is_not_reused`, src/pvr/backend_tests.rs).
+  With every slot in flight, or when the memory cannot be had, the kick gets no
+  state and the back end says `no SPM scratch` once.
+- Where all that succeeds, the kick's `frag_pr` is filled and the 3D_PR is
+  `dk_pr`: the PR PBE words (the SPM scratch as the render target), the PR EOT
+  PDS data and, with a depth/stencil buffer, a non-zero `isp_zlsctl`, with the
+  scratch flag in the 3D and the 3D_PR. A partial render stores the tiles to
+  the colour scratch.
 - The stored tiles are loaded back by `pds_pr_bgnd`, which `submit` writes
   into both commands at the placement's dwords (render.rs `pr_bgnd_dw`;
   default D: `pds_bgnd` at 64..=69, `pds_pr_bgnd` at 70..=75).
@@ -204,16 +232,19 @@ With `CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER=y`:
   - a depth-only frame is unchanged: it keeps the trio, with a byte copy of
     the 3D as its 3D_PR.
 
-  **The firmware's reaction to a colour kick without a 3D_PR that runs out of
-  parameter memory is not measured** (no tools/cts/log/*-pr-paths/ slice is in
-  the tree).
+  Measured with two colour attachments and the free lists capped
+  (tools/cts/log/2027-01-01-am62p-gltest-bbe9c628-pr-paths/, `270-f-on.log`):
+  the firmware reports out of memory, goes to its SPM state "PR blocked" and
+  stays there, with no partial render, no assert and no GPU recovery. The
+  driver ends it with the cause-4 stop and names the kick.
 - At a free list at its maximum the knob changes the stop (`ccb.rs`
   `at_maximum_awaits_pr` in place of `at_maximum`): no cause-2 stop; the
   driver says "awaiting the firmware's partial render" and waits, bounded by
   the render service's stop for a fence that does not move for
   `STOP_WAIT_MS` (10 s, cause 4). A partial-render notice clears the wait
   (`partial_render_arrived`). The line is printed for any kick, also one
-  without a 3D_PR. With the knob off a full list stops with cause 2.
+  without a 3D_PR, where no partial render can come and the driver still waits
+  (the same log). With the knob off a full list stops with cause 2.
 - With the knob off nothing changes: no new command, no new word, the HWRT
   RTA words zero, `frag_pr` zero.
 
@@ -242,6 +273,33 @@ All on the AM62P; each directory's README.md has the numbers.
     fix, one kick in flight completes, the cases pass and the regression set
     is unchanged.
 
-These images predate the change that queues no 3D_PR for a colour kick with a
-zero `frag_pr`. No record runs the two-dword or the 4x MSAA load shader. The
-knob stays off by default.
+The images above predate the change that queues no 3D_PR for a colour kick
+with a zero `frag_pr`. Newer images, knob on unless said:
+
+- tools/cts/log/2026-12-31-am62p-gltest-57c4e13e-pr-variants/, free lists
+  capped: forced partial renders give right pixels at 800x600 (arm a), into
+  RGBA16F with the two-dword load shader (arm b), at 4x MSAA with its load
+  shader (arm c), and more than once in one kick (arm d); case 217 passes.
+- tools/cts/log/2027-01-01-am62p-gltest-bbe9c628-pr-paths/: a forced partial
+  render into RGBA16UI gives right pixels (arm e); a frame with two colour
+  attachments stops by name (arm f, above); cases 175, 217 and 268 pass, and
+  case 217 with the knob off stops with cause 2.
+- tools/cts/log/2027-01-01-am62p-gltest-bbe9c628-pr-regress/: the regression
+  set has the same outcomes with the knob off and on, and glmark2's common set
+  completes with one kick in flight. No leg ran out of parameter memory, so this says nothing
+  about a partial render. The knob-on logs name a mipmap level the GPU makes
+  as a frame without state; such a frame completed, and none ran out of memory.
+
+What these runs do not show, from their READMEs and the code:
+
+- A partial render from a reused scratch slot: no record reaches it. Only the
+  host tests above cover the reuse; gl_test case 271 arm g (leg `270-g-on`) is
+  there to force it.
+- Samples kept apart within a pixel at 4x (arm c's rectangles lie on whole
+  pixels), and 4x at 1024x1024.
+- The depth read back after a partial render anywhere but case 217.
+- A four-dword target, or a mipmap level, running out of parameter memory.
+- A depth-only frame running out of parameter memory, with its copy of the 3D
+  as 3D_PR.
+
+The knob stays off by default.
