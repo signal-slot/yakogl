@@ -239,7 +239,25 @@ board; their records and what each printed are in
 steps have their own notes and records: P9 (`gl_test` and dEQP-GLES2, the
 slices `tools/cts/log/2026-11-mp2-*-p9/`, `docs/notes/stm32mp257f-dk-p9.md`),
 P10 (`docs/notes/stm32mp257f-dk-p10.md`) and glmark2
-(`docs/notes/stm32mp257f-dk-glmark2.md`).
+(`docs/notes/stm32mp257f-dk-glmark2.md`). What holds now: its GPU back end is
+the Vivante one, selected by the one Cargo feature `vivante-st` (pinned by
+`tests/vivante_st_profile.rs`); a standalone boot from the board's own microSD
+has run in its counted form, our image starting for a set number of boots
+through ST's unchanged `bootcmd` and the board then returning to OpenSTLinux by
+itself (`tools/cts/log/*-mp2-standalone-*`; design
+`docs/notes/stm32mp257f-dk-standalone.md`, commands in the STM32MP257F-DK
+section of `docs/standalone-boot.md`); glmark2-es2 has run the whole scene list
+at 800x600 from that standalone boot, each scene's picture looked at on the HDMI
+output (`tools/cts/log/*-mp2-glmark2-*`;
+`docs/notes/stm32mp257f-dk-glmark2.md`); and whole dEQP-GLES2 trees with no
+case failing are recorded (`tools/cts/log/*-mp2-gles2-*`). What is open: such a
+tree with the present default lane-z lowerings, which have changed since those
+trees and under which only part of the list has run
+(`docs/notes/stm32mp257f-dk-lane-z.md` 6.14;
+`tools/cts/log/*-mp2-gles2-*-newprofile`); the standalone default `forever`,
+the product form, which needs a person at the board and has not been run; and
+the formal claim under stage 5. The slices are the record:
+`python3 -I tools/cts/slices.py state --board mp2` prints the current results.
 
 NXP i.MX 8M Nano EVK (8MNANOD4-EVK, `imx8mn`; i.MX8MNano Quad, 4x
 Cortex-A53, 2 GiB DDR4, Vivante GC7000UL revision 0x6203 customer 0x4 as read
