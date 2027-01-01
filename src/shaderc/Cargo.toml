@@ -64,6 +64,9 @@ host-test = ["yakogl-core/host-test"]
 # precompiled table (build.rs reads YAKOGL_PRECOMPILED_TABLE), the Mesa
 # reference as the build's table, and no table in a host-test build.
 shaderc-online = []
+# The test knob this crate holds: the GC7000's loops without their guard
+# (online/select/loop_unguarded.rs).
+test-knobs = []
 precompiled-shaders = []
 mesa-reference-table = []
 no-shader-table = []

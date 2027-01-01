@@ -611,7 +611,13 @@
  *               its twin "loopstress: control: VERDICT ...": clean, HUNG (a
  *               GPU reset or lost work) or BAD PICTURE (the last frame is
  *               not the first one's picture). Every GPU. Not in the set; by
- *               number
+ *               number. Other arms are selected when the image is built,
+ *               -DLOOPSTRESS_ARMS=<sum>u: 1 loop (5 passes), 2 loop-1pass
+ *               (the same program with a limit of 1), 4 loop-noguard (the
+ *               loop compiled without our hidden pass counter; GC7000 with
+ *               the test knobs), 8 control; they run in this order, and
+ *               without the option it is 9, loop and control. In Zephyr:
+ *               -DCONFIG_COMPILER_OPT='"-DLOOPSTRESS_ARMS=15u"', all four
  * 267 ta3d      what a 3D job costs a TA job that runs beside it (issue
  *               #33927): the harness context draws ptcost's small-quad mesh
  *               (a constant TA job of about 11 ms), a second context blended

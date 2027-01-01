@@ -156,7 +156,8 @@ pub fn rows() -> usize {
 /// the defaults answers only while they hold: the user's (native cube, the
 /// projective divide and level, the sampler-state variants, the `if`
 /// lowering), the GC7000's measurement knobs (`shc_debug_uniidx`, the lane-z
-/// literal knob `gc_debug_set_lane_z_literals`), and the
+/// literal knob `gc_debug_set_lane_z_literals`, the loop-guard knob
+/// `gc_debug_set_loop_unguarded`), and the
 /// switches the host tests flip to compare a compile with and without a
 /// step.
 fn switches_at_boot() -> bool {
@@ -171,6 +172,7 @@ fn switches_at_boot() -> bool {
     #[cfg(all(feature = "shaderc-online", feature = "gpu-vivante"))]
     let user = user
         && crate::shaderc::online::select::uniidx_knobs() == 0
+        && !crate::shaderc::online::select::loop_unguarded::on()
         && !crate::shaderc::online::vivante::alloc::lane_moves_disabled()
         && crate::vivante::knobs_lane_z::mode() == crate::vivante::knobs_lane_z::LANE_Z_LITERALS_PROFILE
         && !crate::vivante::knob_colorout_t1::on();
