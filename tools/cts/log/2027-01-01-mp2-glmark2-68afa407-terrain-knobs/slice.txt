@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-mp2-glmark2-68afa407-terrain-knobs: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=glmark2
+commit=68afa407405f6fb0d2cf67db925f3088a9ea59bb
+date=2027-01-01
+result=cases
+value=ms
+variant=terrain-knobs
+scope=terrain with tilt-shift off, with bloom and tilt-shift off, and default, in that order (the scene list and options of 2027-01-01-mp2-glmark2-ad981bff-terrain-list), four images of one commit, two boots each, on the STM32MP257F-DK (HDMI connected, 800x600 window): all options off, 3 stream slots, and the cache invalidations 0x7ff and 0xfff at every kick's start; the per-kick log (signal set SH0) and the frame series on; README.md has the builds, the verdict lines and the readings
