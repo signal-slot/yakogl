@@ -1783,7 +1783,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             (Some(a), Some(b)) => Some(if self.follows(a, b) { b } else { a }),
             (a, b) => a.or(b),
         };
-        if let Some(at) = start.filter(|&at| !span.is_none() && self.follows(span, at)) {
+        let start = start.filter(|&at| !span.is_none() && self.follows(span, at));
+        if let Some((at, span)) = start.map(|at| (at, self.with_operands(span, at, store))).filter(|(at, s)| at != s) {
             let back = self.b.sh.instr_prev(span);
             let mut x = span;
             let mut to = Cursor::BeforeInstr(at);
@@ -1844,6 +1845,30 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             .filter(|e| e.0 > v.0 && e.0 < top && e.1 == self.block)
             .map(|e| e.2)
             .reduce(|a, b| if self.follows(a, b) { b } else { a })
+    }
+
+    /// The first instruction of a built-in's statement and its operands. The
+    /// statement is `span` to `store`; an operand made before `span` but
+    /// after `at` belongs to it as well, such as the index in
+    /// `texture2D(s, u[int(texture2D(t, v).x)])`.
+    fn with_operands(&self, span: InstrId, at: InstrId, store: InstrId) -> InstrId {
+        let sh = &self.b.sh;
+        let (mut first, mut x) = (span, span);
+        while x != at {
+            x = sh.instr_prev(x);
+            let mut y = first;
+            loop {
+                if sh.instr_srcs(y).any(|s| sh.def_instr(sh.src_def(s)) == x) {
+                    first = x;
+                    break;
+                }
+                if y == store {
+                    break;
+                }
+                y = sh.instr_next(y);
+            }
+        }
+        first
     }
 
     /// The first instruction of the operands made so far of the condition
