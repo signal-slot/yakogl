@@ -26,9 +26,7 @@ use core::ffi::c_char;
 
 use super::buffer_table::MAX_BUFFER_NAMES;
 use super::consts::*;
-use super::context::{
-    self, obj_index, GlContext, MAX_CONTEXTS, MAX_PROGRAMS, MAX_SHARE_GROUPS, MAX_UNIFORM_BUFFER_BINDINGS,
-};
+use super::context::{self, obj_index, GlContext, MAX_CONTEXTS, MAX_PROGRAMS, MAX_SHARE_GROUPS};
 use super::high_water::{self, Table};
 use super::names::{self, Kind};
 use super::types::*;
@@ -119,8 +117,6 @@ static ORPHANS: Global<[Orphans; MAX_SHARE_GROUPS]> = Global::zeroed();
 /// (null: none): only these can hold one. [`context_joins`] and
 /// [`context_gone`] keep it.
 static CONTEXTS: Global<[Registered; MAX_CONTEXTS]> = Global::zeroed();
-/// The orphans on the indexed uniform-buffer points of each context.
-static ON_POINTS: Global<OnPoints> = Global::zeroed();
 
 /// A context of [`CONTEXTS`] and its share group, which is asked without a
 /// reference to the context.
@@ -132,18 +128,6 @@ struct Registered {
 
 impl Registered {
     const NONE: Registered = Registered { ctx: core::ptr::null_mut(), group: 0 };
-}
-
-/// glBindBufferBase / glBindBufferRange replace an indexed uniform-buffer
-/// point after their glBindBuffer and say nothing of the buffer that was
-/// there. An orphan has no name to be bound by, so the points that hold one
-/// are known when it is deleted: they are noted here, and [`release_points`]
-/// lets go of the ones that have changed since.
-struct OnPoints {
-    /// The orphan's slot, 0 for a point that held none.
-    slot: [[GLuint; MAX_UNIFORM_BUFFER_BINDINGS]; MAX_CONTEXTS],
-    /// Entries that are not 0.
-    n: usize,
 }
 
 /// A bit per buffer slot (`buffer_table::MAX_BUFFER_NAMES` of them).
@@ -177,11 +161,6 @@ fn bound_name(index: u8) -> &'static mut GLuint {
 fn orphans(group: u8) -> &'static mut Orphans {
     // SAFETY: as in `objects`.
     unsafe { &mut ORPHANS.get()[group as usize % MAX_SHARE_GROUPS] }
-}
-
-fn on_points() -> &'static mut OnPoints {
-    // SAFETY: as in `objects`.
-    unsafe { ON_POINTS.get() }
 }
 
 fn contexts() -> &'static mut [Registered; MAX_CONTEXTS] {
@@ -230,11 +209,6 @@ pub(super) fn context_joins(c: &mut GlContext) {
 /// slot no context is registered in, when a context starts there.)
 pub(super) fn context_gone(index: u8) {
     let i = usize::from(index);
-    let p = on_points();
-    for s in p.slot[i].iter_mut().filter(|s| **s != 0) {
-        *s = 0;
-        p.n -= 1;
-    }
     let gone = core::mem::replace(&mut contexts()[i], Registered::NONE);
     if !gone.ctx.is_null() {
         if let Some(c) = group_but(gone.group, index).next() {
@@ -279,7 +253,6 @@ pub(crate) fn reset_for_tests() {
         }
         *ORPHANS.get() = [[0; MAX_BUFFER_NAMES / 64]; MAX_SHARE_GROUPS];
         *CONTEXTS.get() = [Registered::NONE; MAX_CONTEXTS];
-        *ON_POINTS.get() = OnPoints { slot: [[0; MAX_UNIFORM_BUFFER_BINDINGS]; MAX_CONTEXTS], n: 0 };
         let progs = PROGS.get();
         for g in progs.iter_mut() {
             for p in g.iter_mut() {
@@ -493,16 +466,6 @@ pub(super) fn on_buffer_delete(c: &mut GlContext, slot: GLuint) -> bool {
     }
     let held = is_held(c, slot);
     set_orphan_bit(orphans(c.group), slot, held);
-    if held {
-        let p = on_points();
-        for o in others(c) {
-            let noted = p.slot[usize::from(o.index)].iter_mut();
-            for (s, _) in noted.zip(context::uniform_buffers(o).iter()).filter(|(_, u)| u.buffer == slot) {
-                p.n += usize::from(*s == 0);
-                *s = slot;
-            }
-        }
-    }
     held
 }
 
@@ -538,35 +501,6 @@ fn release_unheld(c: &mut GlContext) {
     }
 }
 
-/// The indexed uniform-buffer points of `c`'s share group that held an orphan
-/// and hold something else now let go of it ([`OnPoints`]).
-pub(super) fn release_points(c: &mut GlContext) {
-    if on_points().n == 0 {
-        return;
-    }
-    for i in 0..MAX_CONTEXTS {
-        let Some(now) = registered_points(c, i) else { continue };
-        for (k, u) in now.iter().enumerate() {
-            let p = on_points();
-            let slot = p.slot[i][k];
-            if slot != 0 && u.buffer != slot {
-                p.slot[i][k] = 0;
-                p.n -= 1;
-                release_slot(c, slot);
-            }
-        }
-    }
-}
-
-/// The indexed uniform-buffer points of the context in slot `i`, when it is
-/// `c` or another one of its share group.
-fn registered_points(c: &GlContext, i: usize) -> Option<&'static [context::UboBinding; MAX_UNIFORM_BUFFER_BINDINGS]> {
-    if i == usize::from(c.index) {
-        return Some(context::uniform_buffers(c));
-    }
-    others(c).find(|o| usize::from(o.index) == i).map(|o| &*context::uniform_buffers(o))
-}
-
 /// Is buffer slot `slot` a deleted buffer's storage that something in the
 /// share group still holds? The flag is the same for every kind of holder
 /// ([`on_buffer_delete`]). `target == 0 && used` does not tell it apart: a
@@ -588,11 +522,6 @@ pub(super) fn orphan_moved(c: &mut GlContext, from: GLuint, to: GLuint) {
             if b.buffer == from {
                 *b = if to == 0 { TfBinding::NONE } else { TfBinding { buffer: to, ..*b } };
             }
-        }
-        let p = on_points();
-        for s in p.slot[usize::from(c.index)].iter_mut().filter(|s| **s == from) {
-            *s = to;
-            p.n -= usize::from(to == 0);
         }
     };
     follow(c);

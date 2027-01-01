@@ -428,7 +428,6 @@ pub unsafe extern "C" fn glBindBuffer(target: GLenum, buffer: GLuint) {
     }
     debug_bind_hist(if target == GL_ELEMENT_ARRAY_BUFFER { 1 } else { 4 }, buffer);
     super::tf::context_joins(c);
-    super::tf::release_points(c);
 
     /* the slot the name lives in; a name past the pool borrows one */
     let group = c.group;
@@ -618,7 +617,6 @@ pub unsafe extern "C" fn glDeleteBuffers(n: GLsizei, buffers: *const GLuint) {
         return;
     }
     super::tf::context_joins(c);
-    super::tf::release_points(c);
     for i in 0..n as usize {
         // SAFETY: the application passes `n` names (n >= 0 checked above).
         let Some(h) = names::slot_of(c, Kind::Buffer, name_at(buffers, i)) else {

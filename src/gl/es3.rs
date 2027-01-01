@@ -1400,7 +1400,12 @@ fn bind_uniform_buffer(index: GLuint, buffer: GLuint, offset: GLintptr, size: GL
         /* glBindBuffer refused the name */
         _ => return,
     };
-    context::uniform_buffers(c)[index as usize] = context::UboBinding { buffer, offset, size };
+    let new = context::UboBinding { buffer, offset, size };
+    let old = core::mem::replace(&mut context::uniform_buffers(c)[index as usize], new).buffer;
+    /* a deleted buffer only this point held goes now */
+    if old != 0 && old != buffer {
+        super::tf::release_slot(c, old);
+    }
 }
 
 #[no_mangle]
