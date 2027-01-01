@@ -13,6 +13,9 @@
 # corrupt-CRC cases. A fake ssh on PATH answers collect.sh from the same
 # fixture, and logs every command it is sent: none may write. Ends with
 # "env_read selftest: N ok, M failed"; exit 0 only when M is 0.
+#
+# gate-row: row: tools   env_read collect.sh and summarize.py on a fake board (offline)
+# gate-row: run: selftest_row tools/probes/stm32mp257f_dk/env_read/selftest.sh
 set -u
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 tools=$(cd "$here/../../.." && pwd)
@@ -71,7 +74,7 @@ mk() {
     echo "/dev/mmcblk1p8 ext4" > "$1/boot-mount.txt"
     printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/mmcblk1p8 120000 20000 100000 17%% /boot\n' > "$1/boot-df.txt"
     printf '%s  ./Image\n%s  ./stm32mp257f-dk.dtb\n%s  ./extlinux/extlinux.conf\n%s  ./yakogl/mp2_hello.bin\n' \
-        $(printf 'a%.0s' $(seq 64)) $(printf 'b%.0s' $(seq 64)) $(printf 'c%.0s' $(seq 64)) $(printf 'd%.0s' $(seq 64)) > "$1/boot-sha256.txt"
+        "$(printf 'a%.0s' $(seq 64))" "$(printf 'b%.0s' $(seq 64))" "$(printf 'c%.0s' $(seq 64))" "$(printf 'd%.0s' $(seq 64))" > "$1/boot-sha256.txt"
     printf '1000 ./Image\n2000 ./stm32mp257f-dk.dtb\n300 ./extlinux/extlinux.conf\n400 ./yakogl/mp2_hello.bin\n' > "$1/boot-sizes.txt"
 }
 # setsha DIR NAME CHAR: that file's sha256 becomes 64 CHARs
@@ -93,8 +96,8 @@ echo "$(head -c 64 /dev/zero | tr '\0' 9)  ./yakogl/extra.bin" >> "$T/yako/boot-
 mk "$T/corrupt" "$T/corrupt.bin"
 
 # ---- summarize.py ----------------------------------------------------------
-S="python3 -I $sum"
-expect "single: a good directory renders" 0 $S "$T/a"
+S=(python3 -I "$sum")
+expect "single: a good directory renders" 0 "${S[@]}" "$T/a"
 has "single: section-11 variable row" '^| bootcmd | run bootcmd_stm32mp |'
 has "single: an unset variable is shown" '^| altbootcmd | (unset) |'
 has "single: the partition size" '524288 bytes'
@@ -102,41 +105,41 @@ has "single: both copies checked" 'active copy'
 has "single: bootfs partition number" '^| bootfs partition number | 8 |'
 has "single: free space" '100000 KiB free'
 has "single: /boot file row" '^| ./Image | 1000 |'
-expect "identical directories" 0 $S "$T/a" "$T/same"
+expect "identical directories" 0 "${S[@]}" "$T/a" "$T/same"
 has "identical: result" 'RESULT: IDENTICAL'
 has "identical: fw_printenv diff empty" 'fw_printenv diff: empty'
-expect "env changed" 1 $S "$T/a" "$T/envchg"
+expect "env changed" 1 "${S[@]}" "$T/a" "$T/envchg"
 has "env changed: the variable is named" '^| bootdelay | 1 | 3 |'
-expect "bootcmd changed" 1 $S "$T/a" "$T/bootcmd"
+expect "bootcmd changed" 1 "${S[@]}" "$T/a" "$T/bootcmd"
 has "bootcmd changed: shown" '^| bootcmd '
-expect "stock /boot file changed" 1 $S "$T/a" "$T/filechg"
+expect "stock /boot file changed" 1 "${S[@]}" "$T/a" "$T/filechg"
 has "/boot file changed: named" 'extlinux/extlinux.conf'
-expect "yakogl/ only changed" 0 $S "$T/a" "$T/yako"
+expect "yakogl/ only changed" 0 "${S[@]}" "$T/a" "$T/yako"
 has "yakogl/ only: ignored" 'ignored: 2 file'
-expect "corrupt CRC, single" 1 $S "$T/corrupt"
+expect "corrupt CRC, single" 1 "${S[@]}" "$T/corrupt"
 has "corrupt CRC: reported" 'FAILED'
-expect "corrupt CRC, compare" 1 $S "$T/a" "$T/corrupt"
-expect "a missing directory is a usage error" 2 $S "$T/nope"
+expect "corrupt CRC, compare" 1 "${S[@]}" "$T/a" "$T/corrupt"
+expect "a missing directory is a usage error" 2 "${S[@]}" "$T/nope"
 # an image that differs only in the inactive copy is still a difference
 python3 -I "$envtool" "${L[@]}" set "$base" "$T/inactive.bin" zzz=1 > /dev/null
 mk "$T/inact" "$T/inactive.bin"
 cp "$base" "$T/inact/u-boot-env.bin"
 dd if="$T/inactive.bin" of="$T/inact/u-boot-env.bin" bs=1 skip=$((0x7c000)) seek=$((0x7c000)) count=$((0x2000)) conv=notrunc status=none
 cp "$T/a/fw_printenv.txt" "$T/inact/fw_printenv.txt"
-expect "an image byte differs, fw_printenv does not" 1 $S "$T/a" "$T/inact"
+expect "an image byte differs, fw_printenv does not" 1 "${S[@]}" "$T/a" "$T/inact"
 
 # the DK's case: fw_printenv fails, the partition is good
-mkdir -p "$T/fwbad"; cp -r "$T/same/." "$T/fwbad/"
+mkdir -p "$T/fwbad"; cp -R "$T/same/." "$T/fwbad/"
 printf 'Cannot initialize environment\n' > "$T/fwbad/fw_printenv.txt"
-expect "fw_printenv error only, identical partitions" 0 $S "$T/a" "$T/fwbad"
+expect "fw_printenv error only, identical partitions" 0 "${S[@]}" "$T/a" "$T/fwbad"
 has "fw_printenv error: empty diff" 'fw_printenv diff: empty'
 has "fw_printenv error: flagged" 'fw_printenv unavailable'
 has "fw_printenv error: identical" 'RESULT: IDENTICAL'
-mkdir -p "$T/fwbad2"; cp -r "$T/envchg/." "$T/fwbad2/"
+mkdir -p "$T/fwbad2"; cp -R "$T/envchg/." "$T/fwbad2/"
 printf 'Cannot initialize environment\n' > "$T/fwbad2/fw_printenv.txt"
-expect "fw_printenv error, a variable changed in the partition" 1 $S "$T/a" "$T/fwbad2"
+expect "fw_printenv error, a variable changed in the partition" 1 "${S[@]}" "$T/a" "$T/fwbad2"
 has "partition change: variable named" '^| bootdelay | 1 | 3 |'
-expect "fw_printenv error, single" 0 $S "$T/fwbad"
+expect "fw_printenv error, single" 0 "${S[@]}" "$T/fwbad"
 has "single: flagged" 'fw_printenv unavailable'
 has "single: variables from the partition" '^| bootcmd | run bootcmd_stm32mp |'
 
@@ -166,42 +169,44 @@ esac
 EOF
 chmod +x "$T/bin/ssh"
 export FAKE=$T
-PATH=$T/bin:$PATH BOARD_HOST=user@board MP2_SUDO= expect "collect.sh reads a fake board" 0 bash "$col" "$T/got"
+PATH=$T/bin:$PATH BOARD_HOST=user@board MP2_SUDO='' expect "collect.sh reads a fake board" 0 bash "$col" "$T/got"
 expect "collected directory equals the fixture" 0 python3 -I "$sum" "$T/a" "$T/got"
 expect "collect.sh without BOARD_HOST refuses" 2 env -u BOARD_HOST bash "$col" "$T/got2"
 expect "collect.sh without an argument refuses" 2 env BOARD_HOST=x bash "$col"
 # a failing fw_printenv (the DK's) does not fail collect.sh
+# shellcheck disable=SC2016 # the fake ssh expands these, not this script
 sed -i 's|^    \*fw_printenv\*) cat .*|    *fw_printenv*) if [ -n "${FWFAIL:-}" ]; then echo "Cannot initialize environment" >\&2; exit 1; fi; cat "$FAKE/a/fw_printenv.txt" ;;|' "$T/bin/ssh"
-PATH=$T/bin:$PATH FWFAIL=1 BOARD_HOST=user@board MP2_SUDO= expect "collect.sh tolerates a failing fw_printenv" 0 bash "$col" "$T/got3"
+PATH=$T/bin:$PATH FWFAIL=1 BOARD_HOST=user@board MP2_SUDO='' expect "collect.sh tolerates a failing fw_printenv" 0 bash "$col" "$T/got3"
 has "failing fw_printenv: error kept" 'fw_printenv failed'
 expect "failing fw_printenv: partition equals the fixture" 0 python3 -I "$sum" "$T/a" "$T/got3"
 # the real numbering (card mmcblk0, eMMC mmcblk1 with the same labels), a
 # renumbered card (mmcblk2), an MMC-type /boot (refused)
 for c in mmcblk0 mmcblk2; do
-    PATH=$T/bin:$PATH CARD=$c BOARD_HOST=user@board MP2_SUDO= expect "collect.sh: card on $c" 0 bash "$col" "$T/g-$c"
+    PATH=$T/bin:$PATH CARD=$c BOARD_HOST=user@board MP2_SUDO='' expect "collect.sh: card on $c" 0 bash "$col" "$T/g-$c"
     has "card on $c: resolved node recorded" "card /dev/$c, u-boot-env /dev/${c}p7"
     if [ "$(cat "$T/g-$c/u-boot-env.dev")" = "/dev/${c}p7" ] && [ "$(cat "$T/g-$c/disk-type.txt")" = SD ]; then ok "card on $c: u-boot-env.dev and disk-type.txt"; else bad "card on $c: u-boot-env.dev and disk-type.txt"; fi
 done
-PATH=$T/bin:$PATH CARD=mmcblk1 CTYPE=MMC BOARD_HOST=user@board MP2_SUDO= expect "collect.sh: MMC-type /boot is refused" 2 bash "$col" "$T/g-mmc"
+PATH=$T/bin:$PATH CARD=mmcblk1 CTYPE=MMC BOARD_HOST=user@board MP2_SUDO='' expect "collect.sh: MMC-type /boot is refused" 2 bash "$col" "$T/g-mmc"
 has "MMC /boot: reason" 'not SD'
 if [ -e "$T/g-mmc/u-boot-env.bin" ]; then bad "MMC /boot: nothing of the partition was read"; else ok "MMC /boot: nothing of the partition was read"; fi
 # before on mmcblk2, after on mmcblk0: the same fixture, an empty diff
 expect "renumbered card: empty diff" 0 python3 -I "$sum" "$T/g-mmcblk2" "$T/g-mmcblk0"
 has "renumbered card: identical" 'RESULT: IDENTICAL'
-mkdir -p "$T/mmcdir"; cp -r "$T/same/." "$T/mmcdir/"; echo MMC > "$T/mmcdir/disk-type.txt"
+mkdir -p "$T/mmcdir"; cp -R "$T/same/." "$T/mmcdir/"; echo MMC > "$T/mmcdir/disk-type.txt"
 expect "a non-SD read in a comparison differs" 1 python3 -I "$sum" "$T/a" "$T/mmcdir"
 # the /boot listing, run for real on a tree with spaces in its names; the
 # board's xargs is BusyBox's, built without -0
 mkdir -p "$T/board" "$T/tree/a dir" "$T/tree/yakogl"
+# shellcheck disable=SC2016 # the fake xargs expands these, not this script
 printf '#!/bin/sh\nfor a; do case "$a" in -0 | --null) echo "xargs: invalid option -- 0" >&2; exit 1 ;; esac; done\nexec /usr/bin/xargs "$@"\n' > "$T/board/xargs"
 chmod +x "$T/board/xargs"
 for f in Image 'a b' 'a-b' 'B' 'a dir/two  spaces' ' leading' 'yakogl/x y'; do printf '%s\n' "$f" > "$T/tree/$f"; done
-PATH=$T/bin:$PATH FAKE_BOOT=$T/tree BOARD_HOST=user@board MP2_SUDO= expect "collect.sh lists a tree with spaces in its names" 0 bash "$col" "$T/g-tree"
+PATH=$T/bin:$PATH FAKE_BOOT=$T/tree BOARD_HOST=user@board MP2_SUDO='' expect "collect.sh lists a tree with spaces in its names" 0 bash "$col" "$T/g-tree"
 (cd "$T/tree" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > "$T/old-form.txt"
 if cmp -s "$T/old-form.txt" "$T/g-tree/boot-sha256.txt"; then ok "the listing prints the lines of the old xargs -0 form"; else bad "the listing prints the lines of the old xargs -0 form"; diff "$T/old-form.txt" "$T/g-tree/boot-sha256.txt" | head; fi
 printf '#!/bin/sh\n/usr/bin/sha256sum "$@"\nexit 1\n' > "$T/board/sha256sum"
 chmod +x "$T/board/sha256sum"
-PATH=$T/bin:$PATH FAKE_BOOT=$T/tree BOARD_HOST=user@board MP2_SUDO= expect "collect.sh: a file that cannot be hashed fails the listing" 3 bash "$col" "$T/g-unread"
+PATH=$T/bin:$PATH FAKE_BOOT=$T/tree BOARD_HOST=user@board MP2_SUDO='' expect "collect.sh: a file that cannot be hashed fails the listing" 3 bash "$col" "$T/g-unread"
 rm -f "$T/board/sha256sum"
 if grep -q 'xargs -0' "$T/ssh.log"; then bad "no command sent to the board needs xargs -0"; else ok "no command sent to the board needs xargs -0"; fi
 # every command sent is one of the read-only ones
@@ -222,7 +227,11 @@ if grep -nE '([0-9]{1,3}\.){3}[0-9]{1,3}|/dev/tty|\.ts\.net' "$here"/collect.sh 
 else
     ok "no address, host name or tty path in the files"
 fi
-command -v shellcheck > /dev/null && { if shellcheck "$col" "$here/selftest.sh" > "$T/out" 2>&1; then ok "shellcheck"; else bad "shellcheck"; head -20 "$T/out"; fi; }
+if command -v shellcheck > /dev/null; then
+    if shellcheck "$col" "$here/selftest.sh" > "$T/out" 2>&1; then ok "shellcheck"; else bad "shellcheck"; head -20 "$T/out"; fi
+else
+    echo "skip shellcheck: not installed"
+fi
 
 echo "env_read selftest: $((n - failed)) ok, $failed failed"
 [ "$failed" = 0 ]

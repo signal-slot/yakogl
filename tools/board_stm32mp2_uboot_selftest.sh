@@ -67,6 +67,9 @@
 #    right after who and without MP2_SUDO.
 # Prints "board_stm32mp2_uboot_selftest: N checks, F failed"; exit 0 only when
 # F is 0 and every check line ran (tools/selftest_checks.sh).
+#
+# gate-row: row: tools   board-stm32mp2-uboot.sh dry runs, refusals and a fake board (offline)
+# gate-row: run: selftest_row tools/board_stm32mp2_uboot_selftest.sh
 set -uo pipefail
 export LC_ALL=C
 HERE=$(cd "$(dirname "$0")" && pwd)
