@@ -23,12 +23,15 @@
  * The lines, with NAME the scene's name in its other lines ("arm=off " or
  * "arm=on " first in an A/B image):
  *   glmark2-kick: NAME: set SET (mc=.. sh=.. tx=.. ra=..) kicks T stored S
- *     left out L, retired R left out M
+ *     left out L, retired R left out M, count C B
  *   glmark2-kick: NAME: f=F n=N id=ID to=ADDR/WxH targets=P draws=D clears=C
  *     verts=V slot=S cmd=ADDR+BYTES arena=ADDR+BYTES ring=WORD vs=ADDR/INSTS
  *     fs=ADDR/INSTS sub=US ret=US busy=0|1|? cyc=.. idle=.. rd=BYTES wr=BYTES
  *     mc=.. sh=.. tx=.. ra=.. [shared=N]
  * (one line each). The option's help in Kconfig says what each field is.
+ * C is GC_HI_COUNT_BYTES, the bytes one step of the GPU's byte counters was
+ * taken for when rd and wr were made from them; a first line without it is
+ * from an image that used 8.
  */
 #ifndef GM_KICK_SERIES_H
 #define GM_KICK_SERIES_H
@@ -39,6 +42,7 @@
 #include <stdio.h>
 
 #include "gc_kick_log.h"
+#include "gc_render.h" /* GC_HI_COUNT_BYTES */
 
 #ifdef __cplusplus
 extern "C" {
@@ -258,11 +262,12 @@ static inline int gm_kick_series_head(char *buf, size_t len, const char *name,
 {
 	const int n = snprintf(buf, len,
 			       "glmark2-kick: %s: set %s (%s) kicks %" PRIu64 " stored %" PRIu32
-			       " left out %" PRIu32 ", retired %" PRIu64 " left out %" PRIu32,
+			       " left out %" PRIu32 ", retired %" PRIu64 " left out %" PRIu32
+			       ", count %u B",
 			       name, set->name, set->signals,
 			       (uint64_t)s->submits + s->submits_left_out, s->submits,
 			       s->submits_left_out, (uint64_t)s->retires + s->retires_left_out,
-			       s->retires_left_out);
+			       s->retires_left_out, GC_HI_COUNT_BYTES);
 
 	return n < 0 || (size_t)n >= len ? -1 : 0;
 }
@@ -306,8 +311,8 @@ static inline int gm_kick_series_line(char *buf, size_t len, const char *name,
 		     " ra=%" PRIu32,
 		     (r->submit_ns - s->t0_ns) / 1000u, (r->retire_ns - s->t0_ns) / 1000u, e->busy,
 		     gm_kick_series_delta(s, r, GM_KICK_CYC), gm_kick_series_delta(s, r, GM_KICK_IDLE),
-		     (uint64_t)gm_kick_series_delta(s, r, GM_KICK_RD8) * 8u,
-		     (uint64_t)gm_kick_series_delta(s, r, GM_KICK_WR8) * 8u,
+		     (uint64_t)gm_kick_series_delta(s, r, GM_KICK_RD8) * GC_HI_COUNT_BYTES,
+		     (uint64_t)gm_kick_series_delta(s, r, GM_KICK_WR8) * GC_HI_COUNT_BYTES,
 		     gm_kick_series_delta(s, r, GM_KICK_MC), gm_kick_series_delta(s, r, GM_KICK_SH),
 		     gm_kick_series_delta(s, r, GM_KICK_TX), gm_kick_series_delta(s, r, GM_KICK_RA));
 	if (n < 0 || (size_t)n >= len - at) {

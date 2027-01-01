@@ -378,8 +378,24 @@ void gc_render_counters(uint32_t *fence_timeouts, uint32_t *event_busy,
  *                 before the wait was woken by the interrupt)
  *   hi_*          the GPU's own free-running 32-bit counters, read now:
  *                 HI_PROFILE TOTAL_CYCLES, IDLE_CYCLES, READ_BYTES8 and
- *                 WRITE_BYTES8 (units of 8 bytes)
+ *                 WRITE_BYTES8 (one count: GC_HI_COUNT_BYTES bytes)
  */
+/*
+ * The bytes of memory traffic one count of HI_PROFILE READ_BYTES8 (0x40) and
+ * WRITE_BYTES8 (0x44) stands for: 16, not the 8 of the registers' names.
+ * Seen on the STM32MP257F-DK and the i.MX8MP:
+ *   - tools/cts/log/2027-01-01-mp2-glmark2-a74637cb-refract-levels, terrain's
+ *     kick n=6: at 16 it writes exactly a colour and a depth surface of
+ *     800x608, 4 bytes a pixel (at 8, one of the two);
+ *   - the same logs, refract's mipmap chain of a 1600x1200 level 0: only at
+ *     16 does it read as much as levels 0 to 9 hold and write as much as
+ *     levels 1 to 10;
+ *   - tools/cts/log/2026-12-20-x2-gltest-4da2cc23-ferate: at 8 the arms log
+ *     half of their index and vertex bytes.
+ * The likely reason is the part's 16-byte AXI bus (ST's feature database);
+ * not proved. Logs that name no unit used 8.
+ */
+#define GC_HI_COUNT_BYTES 16u
 struct gc_render_perf {
 	uint64_t gpu_busy_ns;
 	uint64_t wait_ns;
@@ -428,8 +444,8 @@ uint32_t gc_render_ring_pos(void);
 enum gc_retire_counter {
 	GC_RETIRE_CYCLES,       /* HI_PROFILE TOTAL_CYCLES */
 	GC_RETIRE_IDLE_CYCLES,  /* HI_PROFILE IDLE_CYCLES */
-	GC_RETIRE_READ_BYTES8,  /* HI_PROFILE READ_BYTES8 (8-byte units) */
-	GC_RETIRE_WRITE_BYTES8, /* HI_PROFILE WRITE_BYTES8 (8-byte units) */
+	GC_RETIRE_READ_BYTES8,  /* HI_PROFILE READ_BYTES8 (GC_HI_COUNT_BYTES) */
+	GC_RETIRE_WRITE_BYTES8, /* HI_PROFILE WRITE_BYTES8 (GC_HI_COUNT_BYTES) */
 	GC_RETIRE_MC,           /* MC_PROFILE MC_READ (gc_render_perf_select_mc) */
 	GC_RETIRE_SH,           /* MC_PROFILE SH_READ (gc_render_perf_select) */
 	GC_RETIRE_TX,           /* MC_PROFILE TX_READ */

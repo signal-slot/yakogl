@@ -51,7 +51,8 @@ pub struct Handled {
 
 /// The free-running 32-bit counters [`read_counters`] reads, in its order
 /// (gc_render.h `enum gc_retire_counter`): the whole GPU's cycles and memory
-/// traffic (8-byte units), then the module counters whose signals
+/// traffic (one count is 16 bytes, gc_render.h GC_HI_COUNT_BYTES, whatever
+/// the registers' names say), then the module counters whose signals
 /// MC_PROFILE_CONFIG0..2 select.
 pub const RETIRE_COUNTERS: [u32; 8] = [
     VIVS_HI_PROFILE_TOTAL_CYCLES,

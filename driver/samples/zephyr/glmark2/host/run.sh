@@ -31,8 +31,8 @@ cc=${CC:-cc}
 "$out/frame_series_test"
 
 "$cc" -std=c11 -O1 -Wall -Wextra -Werror -I"$here/../src" \
-  -I"$top/src/vivante" -I"$top/driver/src/vivante/hw" \
-  -o "$out/kick_series_test" "$here/kick_series_test.c"
+  -I"$top/src/vivante" -I"$top/driver/src/vivante" -I"$top/driver/src/vivante/hw" \
+  -I"$here" -o "$out/kick_series_test" "$here/kick_series_test.c"
 "$out/kick_series_test"
 
 "$cc" -std=c11 -O1 -Wall -Wextra -Werror -I"$here/../src" \

@@ -501,7 +501,7 @@ static int case_ferate(void)
 			if (busy < busy_min) {
 				busy_min = busy;
 				cyc_min = cyc;
-				rd_at_min = (p1.hi_read_bytes8 - p0.hi_read_bytes8) * 8u;
+				rd_at_min = (p1.hi_read_bytes8 - p0.hi_read_bytes8) * GC_HI_COUNT_BYTES;
 				kicks = p1.kicks_done - p0.kicks_done;
 			}
 			if (wall < wall_min)
