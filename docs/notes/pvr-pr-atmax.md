@@ -10,6 +10,23 @@ driver's at-maximum stop must do with the knob
 shows otherwise. Each statement is marked **measured** (a board log in the
 tree), **read** (a header or source line) or **inferred** (neither).
 
+**Status, 2027-01-01.** The sections below are kept as written;
+docs/notes/pvr-pr-landed.md is the current description, and the line numbers
+below are those of that time. In (b), the logged wait still holds for a kick
+with a 3D_PR, which has since had its partial render at the maximum on the
+board (case 217,
+tools/cts/log/2027-01-01-am62p-gltest-a7be37c6-pr-nostate/). So (a) item 5
+and the table's "inferred, not measured" row for it are now measured, and the
+fallback in (c), with its statement that the 512-page cap cannot work, is not
+needed. What (b) says of cause 2 no longer holds for every kick: a colour
+frame without partial-render state gets no 3D_PR, and when such a kick
+certainly has no way on (driver/rust/src/gpu/pvr/render.rs
+`no_way_on_at_maximum`, `stuck_without_3d_pr`, and
+driver/rust/src/gpu/pvr/ccb.rs `fwccb_service_with`) it stops at once with
+cause 2, by name, without the "awaiting" line. Other kicks without a 3D_PR
+still wait, up to the 10 s stop. The statement in (a) item 5 that
+`at_maximum` is not gated by the knob describes the driver before (b).
+
 ## (a) The finding
 
 1. **The host has no command that starts a partial render. Read.** The
