@@ -506,7 +506,11 @@ two additions:
   iteration, so the plain back edge stays sound. Anything else -- a
   varying, an attribute, gl_VertexID, a texture look-up or size, a
   derivative -- makes the loop DIVERGENT (`unroll::Trip::divergent`): it
-  runs under pco's execution mask (below) instead of being refused;
+  runs under pco's execution mask (below) instead of being refused.
+  Uniform values are not enough: a `break` some instances miss because of
+  a `continue` on data before it, or one on a local only some instances
+  stored, makes the loop divergent too (`powervr/uniform_exits.rs`, which
+  follows both arms of every `if` and the flags as the program runs them);
 - the back edge is taken while `counter < UNIFORM_LOOP_CAP` AND the loop's
   break flag is clear (`Ior(Ile(CAP, c), flag)` before `LoopTest`;
   `verify_loops` accepts exactly that second shape by name).
