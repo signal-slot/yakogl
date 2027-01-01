@@ -14,12 +14,3 @@ dEQP-GLES3.functional.rasterization.interpolation.basic.line_strip_wide	Interpol
 dEQP-GLES3.functional.rasterization.interpolation.basic.lines	Interpolation was calculated using projected coordinateds
 dEQP-GLES3.functional.rasterization.interpolation.projected.lines	Interpolation was calculated using projected coordinateds
 dEQP-GLES3.functional.rasterization.interpolation.projected.lines_wide	Interpolation was calculated using projected coordinateds
-# At 622b54b4 (tools/cts/log/2026-12-28-x2-gles3-622b54b4-rows24-26/, no console read) the slice has no per-case verdict and no message: its cases.tsv says Fail only because that is
-# the status slices.py gives a named case without a per-case source. These are the five of the seven names it lists (the two other *_wide names are outside the mustpass and only in its
-# count table, as CRC words). The rules match an empty message only.
-@commit 622b54b4
-dEQP-GLES3.functional.rasterization.fbo.rbo_singlesample.interpolation.lines	^$
-dEQP-GLES3.functional.rasterization.fbo.texture_2d.interpolation.lines	^$
-dEQP-GLES3.functional.rasterization.interpolation.basic.line_strip	^$
-dEQP-GLES3.functional.rasterization.interpolation.basic.lines	^$
-dEQP-GLES3.functional.rasterization.interpolation.projected.lines	^$
