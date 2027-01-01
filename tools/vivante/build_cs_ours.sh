@@ -64,9 +64,11 @@ mkdir -p "$OUT/obj"
 pargs=(--release); pdir=release
 [ "$PROFILE" = release ] || { pargs=(--profile dev-lto); pdir=dev-lto; }
 echo "build_cs_ours.sh: cargo ($PROFILE)"
+compiler=mesa-reference-table
+[ -z "${SHADERC_ONLINE:-}" ] || compiler=shaderc-online
 cargo build --manifest-path "$ROOT/Cargo.toml" --target-dir "$OUT/cargo" \
   -p yakogl-capi --no-default-features \
-  --features "osal-linux,gpu-vivante,${SHADERC_ONLINE:+shaderc-online}${SHADERC_ONLINE:-mesa-reference-table}" "${pargs[@]}"
+  --features "osal-linux,gpu-vivante,$compiler" "${pargs[@]}"
 cp "$OUT/cargo/$pdir/libyakogl_capi.a" "$OUT/libyakogl.a"
 
 # 2. the C parts of the library, appended to the archive. src/pvr/ffi_layout_check.c
