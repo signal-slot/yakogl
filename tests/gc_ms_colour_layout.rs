@@ -88,7 +88,7 @@ fn rects(l: &Layout) -> Vec<Rect> {
 #[test]
 fn pitch_bytes_and_base_are_mesas() {
     for c in &CASES {
-        for format in [GLES_SURF_RGBA8888, GLES_SURF_SRGB8_A8] {
+        for format in [GLES_SURF_RGBA8888, GLES_SURF_SRGB8_A8, GLES_SURF_XRGB8888] {
             let (w, h) = c.size;
             let l = layout_of(w, h, format).expect("a layout");
             assert_eq!((l.width, l.height, l.format), (w, h, format));
@@ -105,7 +105,7 @@ fn pitch_bytes_and_base_are_mesas() {
 #[test]
 fn only_the_formats_the_resolve_engine_averages_have_a_layout() {
     for format in 0..=u8::MAX {
-        let held = matches!(format, GLES_SURF_RGBA8888 | GLES_SURF_SRGB8_A8);
+        let held = matches!(format, GLES_SURF_RGBA8888 | GLES_SURF_SRGB8_A8 | GLES_SURF_XRGB8888);
         assert_eq!(layout_of(40, 40, format).is_some(), held, "surface format {format}");
     }
 }
@@ -217,6 +217,25 @@ fn a_64x64_resolve_is_the_measured_words() {
     assert_eq!(resolve_words(&l, SRC, v, &linear(&l)), Some(to_linear));
     let to_tiled = ResolveWords { config: 0x0000_46e6, dst_stride: 0x400, ..to_linear };
     assert_eq!(resolve_words(&l, SRC, v, &tiled(&l)), Some(to_tiled));
+}
+
+/// An XRGB8888 window asks with X8R8G8B8 (5) in both format fields of
+/// `RS_CONFIG`; the storage, addresses, strides and window are RGBA8888's.
+#[test]
+fn an_xrgb8888_resolve_differs_from_rgba8888_in_rs_config_alone() {
+    for c in &CASES {
+        let rgba = layout(c);
+        let xrgb = layout_of(c.size.0, c.size.1, GLES_SURF_XRGB8888).expect("a layout");
+        for (dst, config) in [(linear(&rgba), 0x0000_05e5), (tiled(&rgba), 0x0000_45e5)] {
+            for r in rects(&rgba) {
+                let v = window(&rgba, r).expect("a window");
+                assert_eq!(window(&xrgb, r), Some(v));
+                let want = resolve_words(&rgba, SRC, v, &dst).expect("words");
+                let got = resolve_words(&xrgb, SRC, v, &dst);
+                assert_eq!(got, Some(ResolveWords { config, ..want }), "{:?} {:?} {v:?}", c.size, dst.layout);
+            }
+        }
+    }
 }
 
 #[test]

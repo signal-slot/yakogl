@@ -29,7 +29,7 @@
 use super::layout::{self, SUPER_TILE};
 use super::owned::SUPER_BASE_ALIGN;
 use super::regs::GC_RS_DEST_TILED;
-use crate::backend::{GLES_SURF_RGBA8888, GLES_SURF_SRGB8_A8};
+use crate::backend::{GLES_SURF_RGBA8888, GLES_SURF_SRGB8_A8, GLES_SURF_XRGB8888};
 use crate::msaa_hw::gc as hw;
 
 /// Bytes a sample takes: only 32-bit formats are held here ([`layout_of`]).
@@ -83,13 +83,15 @@ pub struct Layout {
 /// format is `format` (`GLES_SURF_*`). `None` when the samples cannot be kept
 /// this way:
 ///
-/// - a format other than RGBA8888 and the sRGB bytes. The RS averages no
-///   float format (RGBA16F, R16F); 4x RGB565 and RGB10_A2 renderbuffers are
-///   stored as RGBA8888 and ask with that;
+/// - a format other than RGBA8888, the sRGB bytes and XRGB8888, which is a 4x
+///   window's format (its X byte is undefined after a resolve). The RS
+///   averages no float format (RGBA16F, R16F); 4x RGB565 and RGB10_A2
+///   renderbuffers are stored as RGBA8888 and ask with that. A surface of
+///   RGB565 is refused: no EGL config offers it with 4 samples;
 /// - an empty image, or one so large that its stride or its whole window
 ///   does not fit the RS registers.
 pub const fn layout_of(width: u32, height: u32, format: u8) -> Option<Layout> {
-    if !matches!(format, GLES_SURF_RGBA8888 | GLES_SURF_SRGB8_A8) || width == 0 || height == 0 {
+    if !matches!(format, GLES_SURF_RGBA8888 | GLES_SURF_SRGB8_A8 | GLES_SURF_XRGB8888) || width == 0 || height == 0 {
         return None;
     }
     /* before the products below, which are 32-bit */
