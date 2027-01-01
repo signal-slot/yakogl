@@ -250,7 +250,11 @@ fn varyings_read_in_another_order_are_mesa_s() {
 /// last lanes and in the middle, written there, in a local, a built-in's
 /// argument and a condition: the varying is a bare dereference, as in
 /// `vec4(v, k)`, and is converted once (nir/from_ir/precision.rs
-/// `swizzled_rhs_read`; refused without that).
+/// `swizzled_rhs_read`; refused without that). `local_h` and `local_m` read
+/// a highp varying that the linker puts into the mediump one's slot: Mesa
+/// 26.2.1 loads it at 16 bits and we at 32 (nir/io_link.rs
+/// `unlower_io_to_vars`), so their fragment programs are ours
+/// (`<name>.fs.ours`).
 #[test]
 fn a_varying_in_the_later_lanes_of_a_constructor_is_mesa_s() {
     programs_are_mesa_s("ctor_varying");
