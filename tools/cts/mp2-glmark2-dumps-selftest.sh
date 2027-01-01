@@ -5,7 +5,8 @@
 # Dry-run self-test of tools/cts/mp2-glmark2-dumps.sh: the STM32MP257F-DK image
 # config (board stm32mp257f_dk, frame dump, 800x600, one scene, no --off-screen),
 # the build and run command lines for a scene and the RUN_BOUND worked out from
-# the console's baud, without a board and without a build.
+# the console's baud, without a board and without a build. The run's decode and
+# its two results (the picture, the board's verdict) with a stand-in board.sh.
 # gate-row: row: tools   mp2-glmark2-dumps-selftest.sh (the DK frame-dump image config and command lines, dry run)
 # gate-row: run: no_board_env tools/cts/mp2-glmark2-dumps-selftest.sh
 set -uo pipefail
@@ -44,6 +45,75 @@ d=$("$T" --dry-run --src "$REPO" build /nonexistent-img 2) || fail "--src"
 grep -qF -- "-DYAKOGL_DIR=$REPO" <<< "$d" || fail "--src not in the build line: $d"
 # a range names its scenes, in order
 [ "$("$T" --dry-run build /nonexistent-img 1-3 | wc -l)" = 3 ] || fail "range 1-3"
+# run: the script in a copy of the tree, where tools/board.sh is a stand-in that
+# makes a record from $FAKE_CONSOLE (none when empty) and exits $FAKE_RC
+tmp=$(mktemp -d) || fail "mktemp"
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/tree/tools/cts" "$tmp/img/gm01-build/zephyr"
+cp "$T" "$HERE/glmark2-fb.py" "$HERE/glmark2-pictures.txt" "$tmp/tree/tools/cts/"
+echo image > "$tmp/img/gm01-build/zephyr/zephyr.bin"
+cat > "$tmp/tree/tools/board.sh" <<'STUB'
+#!/bin/bash
+[ -n "${FAKE_CONSOLE:-}" ] || exit "$FAKE_RC"
+r=$4/20270101-0000-$5-deadbeef
+mkdir -p "$r"
+cp "$FAKE_CONSOLE" "$r/console.txt"
+echo "verdict: board-stm32mp2.sh stm32mp257f-dk $5 rc=$FAKE_RC verdict=$FAKE_VERDICT boot=uboot-sd row" > "$r/INDEX.txt"
+exit "$FAKE_RC"
+STUB
+chmod +x "$tmp/tree/tools/board.sh"
+python3 -I - "$tmp" <<'PY' || fail "the sample dumps"
+import base64, binascii, sys
+rows = [bytes((x, y, 7)[c] for x in range(8) for c in range(3)) for y in range(4)]
+lines = ["glmark2-fb: [build] use-vbo=false 8x4 begin"]
+for y, r in enumerate(rows):
+    lines.append("glmark2-fb: %d %04x %s" % (y, binascii.crc_hqx(r, 0xFFFF), base64.b64encode(r).decode()))
+lines.append("glmark2-fb: end crc32 %08x" % binascii.crc32(b"".join(rows)))
+for name, text in (("whole", lines), ("damaged", lines[:2] + lines[3:]), ("nodump", ["glmark2: FAIL rc=-5"])):
+    with open("%s/%s.txt" % (sys.argv[1], name), "w") as f:
+        f.write("\n".join(text) + "\n")
+PY
+# one_run CONSOLE VERDICT RC: a run of scene 1 into an empty records directory
+# (KEEP=1: not emptied); its output in $out, its exit code in $code
+one_run() {
+    [ "${KEEP:-0}" = 1 ] || rm -rf "$tmp/rec"
+    code=0
+    out=$(FAKE_CONSOLE=${1:+$tmp/$1.txt} FAKE_VERDICT=$2 FAKE_RC=$3 RUN_BOUND=1 BOARD_CONSOLE_LOG=$tmp/console \
+        "$tmp/tree/tools/cts/mp2-glmark2-dumps.sh" run "$tmp/img" "$tmp/rec" 1 2>&1) || code=$?
+}
+rd=$tmp/rec/20270101-0000-gm01-build-deadbeef
+has() { grep -qF -- "$1" <<< "$out" || fail "no '$1' in: $out"; }
+# bad WHICH: the line that names what is bad
+bad() { grep -qx "gm01-build: bad: $1" <<< "$out" || fail "bad is not '$1': $out"; }
+one_run whole done 0
+[ "$code" = 0 ] || fail "done, whole dump: rc $code: $out"
+has 'gm01-build: picture: ok; board verdict: done (rc 0)'
+[ -s "$rd/gm01-build.png" ] || fail "done, whole dump: no PNG"
+one_run whole failed 4
+[ "$code" = 1 ] || fail "failed verdict, whole dump: rc $code: $out"
+has 'gm01-build: picture: ok; board verdict: failed (rc 4)'
+bad 'board verdict'
+[ -s "$rd/gm01-build.png" ] || fail "failed verdict, whole dump: no PNG"
+one_run nodump failed 4
+[ "$code" = 1 ] || fail "failed verdict, no dump: rc $code: $out"
+has 'gm01-build: picture: no dump; board verdict: failed (rc 4)'
+bad 'picture and board verdict'
+one_run nodump done 0
+[ "$code" = 1 ] || fail "done, no dump: rc $code: $out"
+bad picture
+one_run damaged done 0
+[ "$code" = 1 ] || fail "damaged dump: rc $code: $out"
+has 'gm01-build: picture: damaged dump, rerun it; board verdict: done (rc 0)'
+bad picture
+[ -s "$rd/gm01-build.damaged.png" ] && [ ! -e "$rd/gm01-build.png" ] || fail "damaged dump: the PNG's name"
+# a run that leaves no record does not decode an older one
+one_run whole done 0
+rm "$rd/gm01-build.png" || fail "no PNG to remove"
+KEEP=1 one_run "" "" 2
+[ "$code" = 1 ] || fail "no record: rc $code: $out"
+has 'the board run failed (rc 2) and left no record'
+[ ! -e "$rd/gm01-build.png" ] || fail "no record: an older record was decoded"
+
 # no address, UART path or credential is written in the scripts
 if grep -En '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+|/dev/tty' "$T" "$HERE/mp2-glmark2-dumps-selftest.sh" | grep -v 'selftest.sh:.*grep -En'; then fail "an address or UART path in a file"; fi
 echo "mp2-glmark2-dumps-selftest: ok"
