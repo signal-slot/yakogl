@@ -339,7 +339,7 @@ mod rec {
     use crate::v3d::zskeep71::Known71;
     use crate::v3d::{attr71, ffi71, fill71, glue71, record71, state, uniform71};
 
-    pub use tex::{generate_mipmap, return_mipmap_chain, storage_current, texture_released, tiled_targets};
+    pub use tex::{generate_mipmap, return_mipmap_chain, texture_released, tiled_targets};
     #[cfg(feature = "host-test")]
     pub use tex::{sampled_by, texture_copies, tfu_counts};
 
@@ -589,6 +589,11 @@ mod rec {
 
     struct State {
         inited: bool,
+        /// `tex::storage_current`, set by `init`: the GL core's entry
+        /// reaches the jobs and the untile through it, as the 4.2 table's
+        /// does (`V3dState::storage_current`), so a GL test binary on the
+        /// mock table links that entry without the C they call.
+        storage_current: Option<fn(&crate::backend::GlesTextureBind)>,
         table: Option<Table71>,
         draws_per_job: usize,
         bcl: OsalGpuMem,
@@ -645,6 +650,7 @@ mod rec {
     impl State {
         const ZERO: State = State {
             inited: false,
+            storage_current: None,
             table: None,
             draws_per_job: 0,
             bcl: OsalGpuMem::ZERO,
@@ -978,9 +984,17 @@ mod rec {
         g.table = Some(table);
         g.draws_per_job = draws as usize;
         g.data_used = DUMMY_BYTES;
+        g.storage_current = Some(tex::storage_current);
         g.inited = true;
         INITED.store(true, Ordering::Relaxed);
         0
+    }
+
+    /// The GL core's entry into `tex::storage_current`: nothing before init.
+    pub fn storage_current(b: &crate::backend::GlesTextureBind) {
+        if let Some(f) = g().storage_current {
+            f(b);
+        }
     }
 
     pub fn shutdown() {
