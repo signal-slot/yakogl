@@ -71,6 +71,32 @@ fn a_value_moved_below_its_reader_is_out_of_order() {
     }
 }
 
+/// The order check (order.rs) keeps another pass's mark in `pass_flags`
+/// (lower_vars_to_ssa.rs's pieces), and neither that mark nor a stale bit of
+/// its own stands for an instruction it has passed.
+#[test]
+fn the_order_check_keeps_the_marks_of_other_passes() {
+    for marks in [0x80u8, 0x81] {
+        for moved in [false, true] {
+            let mut buf = vec![0u8; 1 << 20];
+            let arena = Arena::new(&mut buf);
+            let mut sh = Shader::new(&arena, Stage::Fragment).unwrap();
+            let mut b = at_end(&mut sh);
+            let x = b.imm_f32(1.0).unwrap();
+            let y = b.alu(NirOp::Fneg, &[AluSrc::from(x)]).unwrap();
+            let (x, y) = (sh.def(x).instr, sh.def(y).instr);
+            if moved {
+                assert!(sh.instr_move(Cursor::AfterInstr(y), x).unwrap());
+            }
+            sh.instr_mut(x).pass_flags = marks;
+            sh.instr_mut(y).pass_flags = marks;
+            assert_eq!(sh.computed_in_order(), !moved);
+            assert_eq!(sh.instr(x).pass_flags, 0x80);
+            assert_eq!(sh.instr(y).pass_flags, 0x80);
+        }
+    }
+}
+
 /// A temporary's store moved below its read (order.rs); a variable of the
 /// source can be stored after a read.
 #[test]

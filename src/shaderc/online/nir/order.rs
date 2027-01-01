@@ -13,6 +13,11 @@
 use super::*;
 use crate::shaderc::online::arena::ArenaError;
 
+/// The bit of [`Instr::pass_flags`] that marks an instruction
+/// [`Shader::computed_in_order`] has passed. The other bits may hold marks a
+/// later pass reads (lower_vars_to_ssa.rs, its pieces' `mov`s) and stay.
+const PASSED: u8 = 1;
+
 /// What [`Shader::temporaries_in_order`] knows of a variable.
 #[derive(Clone, Copy)]
 struct Seen {
@@ -25,11 +30,18 @@ struct Seen {
 
 impl Shader<'_, '_> {
     /// Every value is made, in the order of the body, before it is read. One
-    /// walk, which marks each instruction it has passed
-    /// ([`Instr::pass_flags`], 0 when made; a pass that reads them sets them
-    /// first); for a shader no pass has marked, and without phis, which read
-    /// a value of a loop's end at its head.
+    /// walk, which marks with [`PASSED`] each instruction it has passed, for
+    /// a shader without phis, which read a value of a loop's end at its
+    /// head. The bit is cleared before the walk, whatever was in it, and
+    /// after it; the rest of [`Instr::pass_flags`] is not written.
     pub(super) fn computed_in_order(&mut self) -> bool {
+        self.clear_passed();
+        let ordered = self.walk_in_order();
+        self.clear_passed();
+        ordered
+    }
+
+    fn walk_in_order(&mut self) -> bool {
         let mut b = self.start_block();
         while !b.is_none() {
             let mut i = self.block(b).first;
@@ -37,7 +49,7 @@ impl Shader<'_, '_> {
                 if !self.instr_srcs(i).all(|s| self.passed(s)) {
                     return false;
                 }
-                self.instrs[i.ix()].pass_flags = 1;
+                self.instrs[i.ix()].pass_flags |= PASSED;
                 i = self.instr_next(i);
             }
             let next = self.block_following_if(b);
@@ -51,6 +63,18 @@ impl Shader<'_, '_> {
             b = self.block_cf_tree_next(b);
         }
         true
+    }
+
+    fn clear_passed(&mut self) {
+        let mut b = self.start_block();
+        while !b.is_none() {
+            let mut i = self.block(b).first;
+            while !i.is_none() {
+                self.instrs[i.ix()].pass_flags &= !PASSED;
+                i = self.instr_next(i);
+            }
+            b = self.block_cf_tree_next(b);
+        }
     }
 
     /// No temporary the compiler made is read, in the order of the body,
@@ -119,6 +143,6 @@ impl Shader<'_, '_> {
     }
 
     fn passed(&self, s: SrcId) -> bool {
-        self.instr(self.def(self.src_def(s)).instr).pass_flags != 0
+        self.instr(self.def(self.src_def(s)).instr).pass_flags & PASSED != 0
     }
 }
