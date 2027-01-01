@@ -1338,6 +1338,74 @@ unsafe fn between_steps(r: &mut Run, [p, _, _, fbo]: [u32; 4]) {
     }
 }
 
+/// Changes that reach the second colour target alone, between two draws into
+/// two: the first is an integer target, which no blend reaches, or a GL_NONE
+/// draw buffer.
+#[cfg(not(feature = "report-es2"))]
+unsafe fn target_steps(r: &mut Run, [p, .., fbo]: [u32; 4]) {
+    use yakogl::gl::es3::glClearBufferfv;
+    let vs = VS.replace("attribute", "in").replace("varying", "out");
+    let vs = format!("#version 300 es\n{vs}");
+    let fs = |second: &str, value: &str| {
+        format!(
+            "#version 300 es\nprecision highp float;\nin vec4 v;\nuniform vec4 tint;\n\
+             layout(location = 0) out highp uvec4 o0;\nlayout(location = 1) out {second} o1;\n\
+             void main() {{ o0 = uvec4(v); o1 = {value}; }}\n"
+        )
+    };
+    let q = program(&vs, &fs("vec4", "v * tint"));
+    let points = [0, 1].map(|i| GL_COLOR_ATTACHMENT0 + i);
+    let (mut two, mut rb) = (0, [0; 3]);
+    glGenFramebuffers(1, &mut two);
+    glBindFramebuffer(GL_FRAMEBUFFER, two);
+    glGenRenderbuffers(3, rb.as_mut_ptr());
+    for (r, format) in rb.into_iter().zip([GL_RGBA8UI, GL_RGBA8, GL_RGBA8]) {
+        glBindRenderbuffer(GL_RENDERBUFFER, r);
+        glRenderbufferStorage(GL_RENDERBUFFER, format, 64, 64);
+    }
+    let attach = |r: u32| glFramebufferRenderbuffer(GL_FRAMEBUFFER, points[1], GL_RENDERBUFFER, r);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, points[0], GL_RENDERBUFFER, rb[0]);
+    attach(rb[1]);
+    glDrawBuffers(2, points.as_ptr());
+    assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
+    r.step("two targets: nothing", Repeated, || ());
+    /* RGBA16F is blended by a shader */
+    for (name, format) in [("RGBA8", GL_RGBA8), ("RGB10_A2", GL_RGB10_A2), ("RGBA16F", GL_RGBA16F)] {
+        glBindRenderbuffer(GL_RENDERBUFFER, rb[1]);
+        r.step(&format!("the second target: {name} storage"), Built, || {
+            glRenderbufferStorage(GL_RENDERBUFFER, format, 64, 64);
+        });
+        r.step(&format!("the second target, {name}: GL_BLEND"), Built, || glEnable(GL_BLEND));
+        r.step(&format!("the second target, {name}: glBlendFunc"), Built, || {
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        });
+        r.step(&format!("the second target, {name}: a blend that is none"), Built, || glBlendFunc(GL_ONE, GL_ZERO));
+        glDisable(GL_BLEND);
+        glDrawBuffers(2, [GL_NONE, points[1]].as_ptr());
+        r.step(&format!("the second target, {name}: glColorMask"), Built, || glColorMask(1, 0, 1, 1));
+        glColorMask(1, 1, 1, 1);
+        glDrawBuffers(2, points.as_ptr());
+    }
+    r.step("the second draw buffer none", Built, || glDrawBuffers(2, [points[0], GL_NONE].as_ptr()));
+    r.step("the second draw buffer back", Built, || glDrawBuffers(2, points.as_ptr()));
+    r.step("another image at the second point", Built, || attach(rb[2]));
+    r.step("no image at the second point", Built, || attach(0));
+    attach(rb[1]);
+    r.step("a clear of the second target", Built, || glClearBufferfv(GL_COLOR, 1, [0.25f32; 4].as_ptr()));
+    glBindRenderbuffer(GL_RENDERBUFFER, rb[2]);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8UI, 64, 64);
+    r.step("a second output of another type, and its target", Built, || {
+        program(&vs, &fs("highp uvec4", "uvec4(v * tint)"));
+        attach(rb[2]);
+    });
+    r.step("and back", Built, || {
+        glUseProgram(q);
+        attach(rb[1]);
+    });
+    glUseProgram(p);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+}
+
 /// Instances, whose draws are always built, and arrays with a divisor.
 #[cfg(not(feature = "report-es2"))]
 unsafe fn instance_steps(r: &mut Run, _: [u32; 4]) {
@@ -1426,6 +1494,8 @@ fn list(repeats: bool) -> String {
         place_steps(&mut r, s);
         buffer_steps(&mut r, s);
         between_steps(&mut r, s);
+        #[cfg(not(feature = "report-es2"))]
+        target_steps(&mut r, s);
         #[cfg(not(feature = "report-es2"))]
         instance_steps(&mut r, s);
         uniform_steps(&mut r, s);
