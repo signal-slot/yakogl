@@ -8,9 +8,10 @@ print the views.
     tools/cts/slices.py cases DIR [--stdout] [--mustpass FILE]
     tools/cts/slices.py state [--log DIR] [--board B[,B...]] [--set S]
                               [--variant V] [--mustpass FILE] [--cases [STATUS,...]]
+                              [--commit SHA[,SHA...]]
     tools/cts/slices.py families --rules FILE|DIR --board B[,B...] --set S
                               [--log DIR] [--variant V] [--mustpass FILE]
-                              [--cases | --tsv]
+                              [--cases | --tsv] [--commit SHA[,SHA...]]
 
 A slice is one directory `tools/cts/log/<date>-<board>-<set>-<sha8>[-<suffix>]/`
 (tools/cts/log/README.md, "The slice format"). This tool reads two files of
@@ -86,6 +87,17 @@ state     The current result per board, set and variant: every case takes its
           or from one that does not say; or snir slices that do not list
           every case. Cases of the two are never mixed. --variant snir
           prints the snir state either way.
+          --commit SHA[,SHA...] (state and families; lower-case hex prefixes
+          of 8 to 40 digits) reads only the slices whose commit= starts with
+          one of them: the result of one campaign's commits, without marking
+          anything in the slices. Everything above then holds on those slices
+          alone: the order, replaces= (a name outside them orders nothing),
+          the variant groups and superseded snir, and the listed=notpass rules
+          (a listed=all slice of another commit neither replaces a case nor
+          causes a refusal). --mustpass and --cases Unnamed count what these
+          slices name. Each prefix must match a slice with cases of the
+          board(s), set and --variant asked for, or nothing is printed (exit
+          1). Every slice under --log is still checked.
 families  The not-pass cases of the current state, grouped by cause family.
           The rules are triage (causes), never counts, in one of two forms:
           - a directory (tools/cts/<board>-<set>-families/): one file per
@@ -125,8 +137,8 @@ families  The not-pass cases of the current state, grouped by cause family.
           gles3-triage.py and the other not-pass TSV readers take).
 
 Exit 0: done. 1: a slice is malformed (check, or any slice the views read),
-a reader found nothing to read (cases), or a case is in two families
-(families). 2: usage.
+a reader found nothing to read (cases), a --commit prefix matches no slice
+(state, families), or a case is in two families (families). 2: usage.
 """
 import argparse
 import binascii
@@ -1022,6 +1034,36 @@ def listed_as(s):
     return "all" if s.over is not None else s.listed
 
 
+COMMIT_PREFIX = re.compile(r"[0-9a-f]{8,40}")
+
+
+def commit_prefixes(text):
+    """--commit's words, None without the option; exit 2 if one is not a sha prefix"""
+    if text is None:
+        return None
+    words = text.split(",")
+    if not all(COMMIT_PREFIX.fullmatch(w) for w in words):
+        die("--commit %r: SHA[,SHA...], lower-case hex, 8 to 40 digits each" % text)
+    return tuple(words)
+
+
+def of_commits(slices, prefixes, boards, set_, variant):
+    """the slices of the --commit prefixes (all of them for None); exit 1 if a
+    prefix matches no slice with cases of the board(s), set and variant (None:
+    any), which would read as an empty result"""
+    if prefixes is None:
+        return slices
+    sel = [s for s in slices if s.commit.startswith(prefixes)]
+    for p in prefixes:
+        if not any(s.commit.startswith(p) and s.k["result"] == "cases" and (not boards or s.board in boards)
+                   and (not set_ or s.set == set_) and (variant is None or s.variant == variant) for s in sel):
+            asked = [w for w in ("board=" + ",".join(sorted(boards)) if boards else "",
+                                 "set=" + set_ if set_ else "",
+                                 "variant=" + variant if variant else "the default build" if variant == "" else "") if w]
+            die("--commit %s: no slice with cases of that commit%s" % (p, " for " + ", ".join(asked) if asked else ""), 1)
+    return sel
+
+
 def groups(slices, boards, set_, variant, times):
     """{(boards, set, variant, listed): [slice]}. Slices that list every case
     and slices that list only their not-pass cases read as one state when no
@@ -1117,8 +1159,9 @@ def superseded(g, times, mp):
 
 
 def cmd_state(a):
-    slices = load(a.log)
+    prefixes = commit_prefixes(a.commit)
     boards = set(a.board.split(",")) if a.board else None
+    slices = of_commits(load(a.log), prefixes, boards, a.set, a.variant)
     times = commit_times({s.commit for s in slices})
     mp = read_mustpass(a.mustpass) if a.mustpass else None
     want = set(a.cases.split(",")) if a.cases else None
@@ -1302,11 +1345,13 @@ def rule_matches(rule, case, detail):
 
 
 def cmd_families(a):
-    slices = load(a.log)
+    prefixes = commit_prefixes(a.commit)
+    boards = set(a.board.split(","))
+    slices = of_commits(load(a.log), prefixes, boards, a.set, a.variant or "")
     one_family = os.path.isdir(a.rules)  # the directory form: each case in exactly one family
     rules = read_rules(a.rules)
     times = commit_times({s.commit for s in slices})
-    g = groups(slices, set(a.board.split(",")), a.set, a.variant or "", times)
+    g = groups(slices, boards, a.set, a.variant or "", times)
     mp = read_mustpass(a.mustpass) if a.mustpass else None
     if not g:
         print("no slice with cases matches")
@@ -1406,6 +1451,7 @@ def main():
         p.add_argument("--set", required=name == "families")
         p.add_argument("--variant")
         p.add_argument("--mustpass")
+        p.add_argument("--commit")
         if name == "state":
             p.add_argument("--cases", nargs="?", const="")
         else:
