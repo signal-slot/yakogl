@@ -2142,6 +2142,8 @@ pub struct YakoglBackend {
     /// kick holding that draw (its last part, when the backend split it): a
     /// draw that ended the open frame is in the next kick, and the GL core
     /// moves the draw's stamps there (`gl::draw::restamp_draw`).
+    /// The ids wrap; their order, and the ids no kick has, are
+    /// [`crate::kick_order`]'s.
     pub kick_id: Option<unsafe extern "C" fn() -> u32>,
     /// Whether kick `kick_id` (from `kick_id`) has still to complete: the
     /// kick being recorded is, from its first draw.
