@@ -4081,17 +4081,17 @@ static int case_es100(void)
 	static const float identity[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
 	GLuint vs, fs, prog, vbo, tex, tprog;
 	GLint loc, ok_link = 0, l_pos, l_uv, l_tint, l_mvp, l_tex, l_scale;
-	const char *src;
+	const char *vs_src, *fs_src;
 	struct puv_vertex q[6];
 	bool ok = true;
 
 	vs = glCreateShader(GL_VERTEX_SHADER);
-	src = gl_test_es100_hello_vs_src;
-	glShaderSource(vs, 1, &src, NULL);
+	vs_src = gl_test_es100_hello_vs_src;
+	glShaderSource(vs, 1, &vs_src, NULL);
 	glCompileShader(vs);
 	fs = glCreateShader(GL_FRAGMENT_SHADER);
-	src = gl_test_es100_hello_fs_src;
-	glShaderSource(fs, 1, &src, NULL);
+	fs_src = gl_test_es100_hello_fs_src;
+	glShaderSource(fs, 1, &fs_src, NULL);
 	glCompileShader(fs);
 	prog = glCreateProgram();
 	glAttachShader(prog, fs);

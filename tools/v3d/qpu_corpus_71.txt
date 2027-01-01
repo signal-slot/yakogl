@@ -8,7 +8,6 @@
 # build: v0.1.0-83-g756f116f
 # v3d_shc: v3d_shc
 # pairs: 1090 ok of 1116 formed
-# gl_test sites not read: 6 (glsl2v3d.py KNOWN_UNRESOLVED)
 # words: 91412 with repeats (fs 34005, vs 34012, cs 23395)
 # unique: 9078
 0x020000080000d000
