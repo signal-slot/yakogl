@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-am62p-gltest-bbe9c628-pr-paths: AM62P after the partial-render fixes: RGBA16UI, a frame without partial-render state (gl_test case 271 arms e and f), cases 175, 217 and 268
+board=am62p
+set=gltest
+commit=bbe9c628e349c4f8e10146833930f975edbb1810
+date=2027-01-01
+result=none
