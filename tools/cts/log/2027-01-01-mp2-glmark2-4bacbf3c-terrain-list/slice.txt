@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-mp2-glmark2-4bacbf3c-terrain-list: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=glmark2
+commit=4bacbf3cc664bca9429d5e750a919bfc089e9150
+date=2027-01-01
+result=cases
+value=ms
+variant=kick-log
+scope=terrain with tilt-shift off, with bloom and tilt-shift off, and default, in that order (the scene list and options of 2027-01-01-mp2-glmark2-4bacbf3c-terrain-kicks), the control: the same commit, options and image as that slice, three boots of one image on the STM32MP257F-DK (HDMI connected, 800x600 window): the per-kick log (signal set SH0) and the frame series on, lane-z at its default; README.md has the build, the verdict lines and the readings
