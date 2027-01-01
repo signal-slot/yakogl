@@ -265,11 +265,22 @@ Registers:
 Clock gating:
 
 - Module-level clock gating is on (`PM_POWER_CONTROLS` bit 0), with RA_HZ
-  and RA_EZ excluded. The idea that a unit gated while stalled causes the
-  GPU hang was **refuted** on 2026-09-22: in the stall dumps the gated set
-  (PA, SE, RA, TX) and the busy set (FE, PE, SH) do not intersect. The
-  dumps were from one build and one hang shape, and say nothing about gating
-  during the approach to the hang.
+  and RA_EZ excluded, and TX too on revision 0x6203.
+- Whether a unit gated while stalled causes a GPU hang depends on which hang.
+  On 2026-09-22, on the Verdin's i.MX8MP (revision 0x6204), the stall dumps of
+  the register-heavy shader hang showed the gated set (PA, SE, RA, TX) and the
+  busy set (FE, PE, SH) not intersecting. The dumps were from one build and one
+  hang shape, and say nothing about gating during the approach to the hang.
+- That reason against gating **does not hold for the i.MX 8M Nano's hang**
+  (revision 0x6203, glmark2's `[loop]` scenes). Most of the dumps in
+  `tools/cts/log/2027-01-01-imx8mn-glmark2-b4639cc2-loophang/` and
+  `tools/cts/log/2027-01-01-imx8mn-glmark2-59b844ac-loophang/` read PA, SE and
+  RA busy and, by `MODULE_STATUS` (0x00200070), clock-gated at once; the others
+  read only FE, PE and SH busy. **The cause is open there**: the overlap shows
+  that gating is possible as a cause, not that it is the cause.
+- NXP's galcore turns GPIPE clock gating off (`PM_MODULE_CONTROLS` bit 22) on
+  revision 0x6203 (`gckHARDWARE_InitializeHardware`, HW). Our init
+  (`hw::init_with`) does not set that bit.
 - The pulse eater after init reads 0x015d0880: the reset constant with
   `INTERNAL_DFS` (bit 18) set, as the init writes it.
 
