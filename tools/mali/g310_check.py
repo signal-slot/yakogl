@@ -22,10 +22,22 @@ reproduced through pan_shc instead: glsl2pan.py with the G610's id and with
 the G310v2's (0xac740001, variant 1), compared the same way. pan_shc is
 $PAN_SHC, else pan_shc of the dependency MESA_PAN_TREE (tools/cts/deps.toml;
 without the variable, $CONNECTED_DEPS_DIR/mesa-pan/mesa-26.2.1), and needs
-glslangValidator.
-One line per reference: IDENTICAL, DIFFERS <fields> or NO-OPTION-SET (no
-pair, or no option set reproduces the committed reference: skipped).
-Summary: "N identical, M differ, K skipped"; exit 1 if any differ.
+glslangValidator ($GLSLANG, else on PATH).
+One line per reference: IDENTICAL, DIFFERS <fields>, NO-OPTION-SET (no
+pair, or no option set reproduces the committed reference: skipped) or ERROR
+(a tool failed, so nothing was compared: the command and its message follow).
+Summary: "N identical, M differ, K skipped" (ERROR references are in none of
+the three and are counted on a line of their own); exit 1 if any differ or
+any is an ERROR.
+
+A tool that ended with an error is not a skip. The one exception is a shim
+draw that gl_ref.py itself refused under one option set: the link or compile
+failed ("gl_ref: link failed: ..."), or the draw ran to its end with GL
+rejecting a call (glGetError 0x500..0x502, e.g. more than 16 attributes in
+declaration order). The next option set is tried; when every set is refused,
+nothing was drawn and that is an ERROR too. pan_shc has no such refusal: its
+option sets (--prim, --gpu-id) apply to every program, so any exit but 0 is
+an ERROR.
 
 The shim: <build dir>/inst, the build dir being --build-dir, else the
 dependency MESA_SHIM_WORK (tools/cts/deps.toml), else
@@ -35,13 +47,15 @@ Nothing is built here: the G310 rows run at the same time as each other and as
 other rows that read these trees, and both build scripts start by deleting
 theirs. A missing one is made before the run with
 `tools/cts/deps-env.sh --build MESA_SHIM_WORK` (or MESA_PAN_TREE). --probe
-draws nothing: it exits 0 when the shim and pan_shc are both there, else
-names what is missing and exits 1 (the rows' gap-unless).
+draws nothing: it exits 0 when the shim, pan_shc and glslangValidator are all
+there, else names what is missing and exits 1 (the rows' gap-unless).
 """
 import glob
 import json
 import os
 import re
+import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -60,7 +74,25 @@ OPTION_SETS = [
     ["--struct-samplers"],
 ]
 FIELDS = ("words", "fau", "work_reg_count", "preload", "va")
-STATUSES = ("IDENTICAL", "DIFFERS", "NO-OPTION-SET")
+STATUSES = ("IDENTICAL", "DIFFERS", "NO-OPTION-SET", "ERROR")
+# gl_ref.py's own refusals of a program under one option set (the module text)
+REFUSED_STDERR = re.compile(r"^gl_ref: (?:link failed: .*|.* does not compile: .*)$", re.M)
+REFUSED_STDOUT = re.compile(r"^gl_ref: attributes .*, glGetError 0x50[012]$", re.M)
+MESSAGE_LINES = 12
+
+
+class ToolError(Exception):
+    """A tool could not run or ended with an error: nothing was compared."""
+
+    def __init__(self, cmd, returncode, message):
+        lines = (message or "").strip().split("\n")[-MESSAGE_LINES:]
+        end = "" if returncode is None else " (exit %d)" % returncode
+        super().__init__("\n".join(["command: %s%s" % (shlex.join(cmd), end)]
+                                   + ["  " + x for x in lines if x]))
+
+
+class Refused(str):
+    """draw()'s answer for a refused program: why, as a ToolError's text."""
 
 
 def strip(ref):
@@ -88,8 +120,9 @@ def bind_option_sets(ref):
 def pick_option_set(extract_for, committed, extra=()):
     """The first option set whose extract equals the committed reference.
 
-    extract_for(opts) returns the extract (dict) or None when the draw or the
-    extract failed. Returns the option list, or None when no set matches.
+    extract_for(opts) returns the extract (dict) or None when the draw was
+    refused (a failed tool raises ToolError instead). Returns the option list,
+    or None when no set matches.
     """
     want = strip(committed)
     for opts in OPTION_SETS + list(extra):
@@ -144,7 +177,8 @@ def format_summary(results):
 
 
 def format_line(name, status, detail):
-    return "%s %s" % (status, name) + ("" if status == "IDENTICAL" or not detail else " " + detail)
+    sep = "\n" if status == "ERROR" else " "
+    return "%s %s" % (status, name) + ("" if status == "IDENTICAL" or not detail else sep + detail)
 
 
 def select(args, since=None, changed=()):
@@ -201,11 +235,27 @@ def pair_of(ref):
     return (v, f) if os.path.isfile(v) and os.path.isfile(f) else None
 
 
+def read_text(path):
+    try:
+        with open(path, errors="replace") as f:
+            return f.read()
+    except FileNotFoundError:
+        return ""
+
+
 def draw(work, vs, fs, out, gpu, opts):
-    """Draw once; the trace path or None."""
-    r = subprocess.run(["bash", os.path.join(HERE, "drm_shim_ref.sh"), "run", work, vs, fs, out,
-                        "--gpu", gpu] + opts, capture_output=True, text=True)
-    return out + ".trace" if r.returncode == 0 else None
+    """Draw once: the trace path, or Refused when gl_ref.py refused the
+    program under these options. Any other failure raises ToolError."""
+    cmd = ["bash", os.path.join(HERE, "drm_shim_ref.sh"), "run", work, vs, fs, out, "--gpu", gpu] + opts
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode == 0:
+        return out + ".trace"
+    # drm_shim_ref.sh passes on only the end of the draw's stderr
+    err = read_text(out + ".stderr")
+    said = REFUSED_STDERR.search(err) or REFUSED_STDOUT.search(read_text(out + ".stdout"))
+    if said:
+        return Refused(str(ToolError(cmd, r.returncode, said.group(0))))
+    raise ToolError(cmd, r.returncode, "\n".join([err.strip(), r.stderr.strip()]))
 
 
 def extract(trace, attributes):
@@ -213,7 +263,12 @@ def extract(trace, attributes):
     if attributes:
         cmd.append("--attributes")
     r = subprocess.run(cmd, capture_output=True, text=True)
-    return json.loads(r.stdout) if r.returncode == 0 else None
+    if r.returncode != 0:
+        raise ToolError(cmd, r.returncode, r.stderr)
+    try:
+        return json.loads(r.stdout)
+    except ValueError as e:
+        raise ToolError(cmd, r.returncode, "its output is not JSON: %s" % e)
 
 
 PAN_SHC_GPUS = {"g610": [], "g310v2": ["--gpu-id", "ac740001", "--gpu-variant", "1"]}
@@ -239,19 +294,33 @@ def pan_shc_missing(binary):
             % (" at " + binary if binary else ""))
 
 
+def glslang_missing():
+    """Why glsl2pan.py has no glslangValidator to run, or None."""
+    name = os.environ.get("GLSLANG", "glslangValidator")
+    if shutil.which(name):
+        return None
+    return "no %s (glslangValidator: install glslang, or set GLSLANG)" % (name or "GLSLANG")
+
+
 def pan_shc_extract(binary, pair, gpu, prim, tmp):
-    """The extract of one pan_shc run (what deqp_ref.sh writes), or None."""
+    """The extract of one pan_shc run (what deqp_ref.sh writes). A failed run
+    raises ToolError."""
     sys.path.insert(0, HERE)
     import pan_ref_diff
     out = os.path.join(tmp, "%s.%s.json" % (gpu, prim))
     env = dict(os.environ, PAN_SHC=binary)
+    cmd = [sys.executable, "-I", os.path.join(HERE, "glsl2pan.py"), pair[0], pair[1],
+           "--prim", prim] + PAN_SHC_GPUS[gpu]
+    shown = ["env", "PAN_SHC=" + binary] + cmd
     with open(out, "w") as f:
-        r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "glsl2pan.py"), pair[0], pair[1],
-                            "--prim", prim] + PAN_SHC_GPUS[gpu], stdout=f,
-                           stderr=subprocess.DEVNULL, env=env)
+        r = subprocess.run(cmd, stdout=f, stderr=subprocess.PIPE, text=True, errors="replace",
+                           env=env)
     if r.returncode != 0:
-        return None
-    _, regions, _, sec = pan_ref_diff.read_pan_shc(out)
+        raise ToolError(shown, r.returncode, r.stderr)
+    try:
+        _, regions, _, sec = pan_ref_diff.read_pan_shc(out)
+    except (SystemExit, ValueError, KeyError, TypeError) as e:
+        raise ToolError(shown, r.returncode, "cannot read its output: %r" % e)
     return {"secondary_offset": sec, "regions": {
         name: {"va": r["va"], "found": True, "words": ["%016x" % w for w in r["words"]],
                "text": [], "work_reg_count": r["work_reg_count"],
@@ -263,17 +332,15 @@ def pan_shc_extract(binary, pair, gpu, prim, tmp):
 def check_pan_shc(pair, committed, tmp):
     """(status, detail) for a reference that came from pan_shc."""
     binary = pan_shc_binary()
-    missing = pan_shc_missing(binary)
+    missing = pan_shc_missing(binary) or glslang_missing()
     if missing:
         sys.exit("g310_check: " + missing)
     want = strip(committed)
     for prim in PAN_SHC_PRIMS:
         a = pan_shc_extract(binary, pair, "g610", prim, tmp)
-        if a is None or strip(a) != want:
+        if strip(a) != want:
             continue
         b = pan_shc_extract(binary, pair, "g310v2", prim, tmp)
-        if b is None:
-            return "DIFFERS", "g310v2 pan_shc failed"
         fields = diff_fields(a, b)
         if not fields:
             return "IDENTICAL", "pan_shc --prim " + prim
@@ -292,28 +359,39 @@ def check_one(work, ref, tmp):
         return check_pan_shc(pair, committed, tmp)
     attrs = "attributes" in committed
     count = [0]
+    drawn, refused = [], []
 
     def extract_for(opts, gpu="g610"):
         count[0] += 1
         t = draw(work, pair[0], pair[1], os.path.join(tmp, "d%d" % count[0]), gpu, opts)
-        return extract(t, attrs) if t else None
+        if isinstance(t, Refused):
+            refused.append(t)
+            return None
+        drawn.append(t)
+        return extract(t, attrs)
 
     opts = pick_option_set(extract_for, committed, bind_option_sets(ref))
     if opts is None:
+        if not drawn:
+            return "ERROR", "every option set was refused, the first by\n" + refused[0]
         return "NO-OPTION-SET", "no option set reproduces the G610 reference"
     a = extract_for(opts)
     b = extract_for(opts, "g310v2")
-    if a is None or b is None:
+    if a is None:
+        return "ERROR", "a second G610 draw of the matching set was refused\n" + refused[-1]
+    if b is None:
         return "DIFFERS", "g310v2 draw failed"
     fa, fb = os.path.join(tmp, "a.json"), os.path.join(tmp, "b.json")
     for path, ex in ((fa, a), (fb, b)):
         with open(path, "w") as f:
             json.dump(ex, f)
-    r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "pan_ref_diff.py"), "diff-ref", fa, fb],
-                       capture_output=True, text=True)
+    cmd = [sys.executable, "-I", os.path.join(HERE, "pan_ref_diff.py"), "diff-ref", fa, fb]
+    r = subprocess.run(cmd, capture_output=True, text=True)
     parsed = parse_diffref(r.stdout)
+    if not parsed:
+        raise ToolError(cmd, r.returncode, r.stderr or r.stdout)
     fields = diff_fields(a, b)
-    if r.returncode == 0 and parsed and parsed[1] == 0 and not fields:
+    if r.returncode == 0 and parsed[1] == 0 and not fields:
         return "IDENTICAL", " ".join(opts)
     return "DIFFERS", " ".join(fields) or "diff-ref"
 
@@ -348,7 +426,8 @@ def main(argv):
     since, build_dir, keep, args = parsed
     work = shim_work(build_dir)
     if probe:
-        missing = [m for m in (shim_missing(work), pan_shc_missing(pan_shc_binary())) if m]
+        missing = [m for m in (shim_missing(work), pan_shc_missing(pan_shc_binary()),
+                               glslang_missing()) if m]
         if missing:
             print("g310_check: " + "; ".join(missing))
         return 1 if missing else 0
@@ -366,11 +445,16 @@ def main(argv):
         with tempfile.TemporaryDirectory(prefix="g310_check.", dir=keep) as tmp:
             try:
                 results[name] = check_one(work, ref, tmp)
+            except ToolError as e:
+                results[name] = ("ERROR", str(e))
             except (OSError, ValueError, subprocess.SubprocessError) as e:
-                results[name] = ("NO-OPTION-SET", "error: %s" % e)
+                results[name] = ("ERROR", "%s: %s" % (type(e).__name__, e))
         print(format_line(name, *results[name]), flush=True)
     print(format_summary(results))
-    return 1 if any(v[0] == "DIFFERS" for v in results.values()) else 0
+    errors = sum(1 for v in results.values() if v[0] == "ERROR")
+    if errors:
+        print("g310_check: %d reference(s) not compared: a tool failed (the ERROR lines)" % errors)
+    return 1 if errors or any(v[0] == "DIFFERS" for v in results.values()) else 0
 
 
 if __name__ == "__main__":
