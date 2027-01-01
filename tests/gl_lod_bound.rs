@@ -37,6 +37,8 @@
 #[path = "../src/gl/mag_proof.rs"]
 mod mag_proof;
 
+// `log2_upper` is for a build without `std`; tests/pvr_chain_levels.rs tests it.
+#[allow(dead_code)]
 #[path = "../src/gl/lod_bound.rs"]
 mod lod_bound;
 
