@@ -41,6 +41,7 @@ cat > "$root/tools/cts/src-env.sh" <<'STUB'
 . "$(dirname "$0")/imx8mp-env.sh"
 imx8mp_zephyr_env
 echo "WS=$ZEPHYR_WS BASE=$ZEPHYR_BASE MODULES=$ZEPHYR_MODULES"
+echo "SDK=$ZEPHYR_SDK_INSTALL_DIR"
 STUB
 
 genv() { # run "$@" with the good environment
@@ -70,6 +71,14 @@ else bad "env: missing venv: exit $rc, stderr: $(cat "$tmp/e")"; fi
 genv env ZEPHYR_WS="$tmp/nows" bash "$e" > "$tmp/o" 2> "$tmp/e"; rc=$?
 if [ $rc -eq 2 ] && grep -q "nows/zephyr not found" "$tmp/e" && grep -q ZEPHYR_WS "$tmp/e"; then ok "env: workspace without zephyr/: exit 2 naming ZEPHYR_WS"
 else bad "env: workspace without zephyr/: exit $rc, stderr: $(cat "$tmp/e")"; fi
+ln -s sdk "$tmp/sdklink"
+sdk_real=$(cd "$tmp/sdk" && pwd -P)
+genv env ZEPHYR_SDK_INSTALL_DIR="$tmp/sdklink" bash "$e" > "$tmp/o" 2> "$tmp/e"; rc=$?
+if [ $rc -eq 0 ] && grep -qxF "SDK=$sdk_real" "$tmp/o"; then ok "env: SDK through a symlink is exported as its real path"
+else bad "env: SDK through a symlink: exit $rc, out: $(cat "$tmp/o") err: $(cat "$tmp/e")"; fi
+genv env ZEPHYR_SDK_INSTALL_DIR="$tmp/nosdk" bash "$e" > "$tmp/o" 2> "$tmp/e"; rc=$?
+if [ $rc -eq 2 ] && grep -q "ZEPHYR_SDK_INSTALL_DIR=$tmp/nosdk is not a directory" "$tmp/e"; then ok "env: missing SDK directory: exit 2 naming ZEPHYR_SDK_INSTALL_DIR"
+else bad "env: missing SDK directory: exit $rc, stderr: $(cat "$tmp/e")"; fi
 genv env ZEPHYR_BASE="$tmp/other" bash "$e" > "$tmp/o" 2> "$tmp/e"; rc=$?
 if [ $rc -eq 0 ] && grep -q "BASE=$tmp/ws/zephyr" "$tmp/o" && grep -q 'preset ZEPHYR_BASE' "$tmp/e"; then ok "env: foreign ZEPHYR_BASE replaced with a line"
 else bad "env: foreign ZEPHYR_BASE: exit $rc, out: $(cat "$tmp/o") err: $(cat "$tmp/e")"; fi
