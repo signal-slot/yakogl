@@ -180,13 +180,14 @@ pub const INVALID_TARGET_COUNT: &str = "mali: the draw has more colour targets t
 /// Targets 1.. of another size than target 0 (ES 3.0 draws the
 /// intersection; the frame's targets are of one size, frame::INVALID_MRT_SIZE).
 pub const NOT_BUILT_TARGET_SIZES: &str = "mali: several colour targets of different sizes are not built yet";
-/// The draw carries no row pitch for targets 1.. (`GlesDrawTarget`): they
-/// are taken at the GL core's linear pitch of their width
-/// ([`linear_row_stride`]), which a target 0 at another pitch (a level of a
-/// mip chain, laid out at level 0's pitch) says may not hold for them
-/// either.
+/// A target of several whose rows are not at the GL core's linear pitch of
+/// its width ([`linear_row_stride`]), the one targets 1.. are programmed at.
+/// Targets 1.. say theirs in `GlesDraw::target_pitches`: an imported pixmap
+/// keeps its packed rows, a level of a mip chain level 0's pitch, and
+/// rendering either at the assumed pitch would leave its memory. Target 0
+/// at another pitch (a mip level) is refused with them.
 pub const NOT_BUILT_TARGETS_PITCH: &str =
-    "mali: several colour targets whose first is not at the linear row pitch of its width (a mip level) are not built yet";
+    "mali: several colour targets with rows not at the linear row pitch of their width (a mip level, a pixmap's packed rows) are not built yet";
 /// A 4x frame of several targets that starts from their old images: the
 /// colour preload of several targets is the single-sampled one
 /// ([`frame::OpenFrame::preload_targets`]); a 4x frame of several keeps
@@ -2011,7 +2012,7 @@ fn depth_only(d: &GlesDraw) -> bool {
 /// What a draw of several colour targets must be ([`check`]): targets 1..
 /// that store somewhere (a GL_NONE draw buffer between them is an empty
 /// slot, [`TargetKey::empty`]) each of target 0's size and of a format the frame renders,
-/// target 0 at the linear pitch the others are taken at, and a colour
+/// every target at the linear pitch of its width, and a colour
 /// clear one whole clear of the draw buffers it names (one after a draw is
 /// refused by [`record_in`]). A 4x draw keeps every target's samples
 /// ([`open_frame`]).
@@ -2023,11 +2024,16 @@ fn check_targets(d: &GlesDraw) -> Result<(), FrameError> {
     }
     /* a GL_NONE draw buffer between targets (`gpu` 0) is an empty slot
      * ([`TargetKey::empty`]): it has no surface to check */
-    for t in d.targets[1..n].iter().filter(|t| t.gpu != 0) {
+    for (t, &pitch) in d.targets.iter().zip(&d.target_pitches).take(n).skip(1).filter(|(t, _)| t.gpu != 0) {
         if (t.w, t.h) != (d.target_w, d.target_h) {
             return not_built(NOT_BUILT_TARGET_SIZES);
         }
-        surface_format(t.format)?;
+        let format = surface_format(t.format)?;
+        /* `GlesDraw::target_pitches`: 0 is the packed (pair-padded) pitch */
+        let pitch = if pitch != 0 { pitch } else { t.w.wrapping_add(1) & !1 };
+        if u64::from(pitch) * u64::from(format.bytes()) != u64::from(linear_row_stride(t.w, format)) {
+            return not_built(NOT_BUILT_TARGETS_PITCH);
+        }
     }
     let format = target_format(d)?;
     if u64::from(backend::draw_pitch(d)) * u64::from(format.bytes()) != u64::from(linear_row_stride(d.target_w, format))

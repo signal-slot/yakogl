@@ -79,9 +79,11 @@ FAIL to REFUSED (draw). The back end now draws it (`src/mali/backend.rs`):
   by `frame::NOT_BUILT_FS_OUTPUTS`. It used to build with a blend descriptor
   table of one, which the program's second `BLEND` read past.
 
-Targets 1.. carry no row pitch (`GlesDrawTarget` has none). They are taken
-at the GL core's linear pitch for their width: the pair-padded width on 64
-bytes (`linear_row_stride`, `gl::context::linear_pitch`).
+Targets 1.. are programmed at the GL core's linear pitch for their width:
+the pair-padded width on 64 bytes (`linear_row_stride`,
+`gl::context::linear_pitch`). Their real pitch is `GlesDraw::target_pitches`
+(0: the packed pair-padded width), and a draw with a target at another one is
+refused (`NOT_BUILT_TARGETS_PITCH`).
 
 Reference: the frame of `case_55s_draw_into_two_targets_is_mesa_s_frame`
 (`src/mali/backend_tests.rs`) is compared with Mesa 26.2.1 on the drm-shim,
@@ -108,7 +110,7 @@ A draw of several targets is still refused, each case by name:
 | A 4x frame that does not start from a whole colour clear (the preload of several targets is the single-sampled one) | `NOT_BUILT_TARGETS_PRELOAD` |
 | A masked or scissored clear, or a clear after a draw (the clear quad writes target 0 only) | `NOT_BUILT_TARGETS_CLEAR` |
 | Targets of different sizes | `NOT_BUILT_TARGET_SIZES` |
-| Target 0 at another pitch than the linear pitch for its width (a mip level) | `NOT_BUILT_TARGETS_PITCH` |
+| A target at another pitch than the linear pitch for its width (a mip level, an imported pixmap's packed rows) | `NOT_BUILT_TARGETS_PITCH` |
 | Targets of different sample counts, a Z/S preload, a blend shader | `frame::NOT_BUILT_MRT` |
 
 A single-sampled frame of several targets starts each target from a whole
@@ -125,8 +127,5 @@ masks 0b111 and 0b101); with a target cleared, pre frame 0 is ALWAYS
 `preload_mrt3_clear1.trace` (`gl_ref.py --mrt 3 --second-frame`, and
 `--second-clear-buffer 1`), compared by `src/mali/frame_mrt_preload_tests.rs`.
 It has not been checked on the board.
-The pitch check guards target 0 only. A target 1.. that is a level past 0
-of a texture with a chain is laid out at level 0's pitch, which the draw
-cannot see, so it would be written at the wrong stride (inside its own
-storage). Fixing that takes a pitch in `GlesDrawTarget`, which is a GL core
-change.
+The pitch check guards every target: target 0 by `GlesDraw::target_pitch`,
+targets 1.. by `GlesDraw::target_pitches`.
