@@ -6162,7 +6162,9 @@ fn build_common(
             }
             d.fs_uniform_gpu = pg.uniforms.gpu + fs_off as u64;
             d.fs_uniform_dwords = fs_dw;
-            dump_small_fs_block(fs_usc_dw, p, fs_dw);
+            /* the block the shader declares (a blend variant's with its
+             * constants), not the compiler's numbers behind it */
+            dump_small_fs_block(fs_usc_dw, p, fs_uniform_dwords.min(fs_dw));
             /* as the vertex stage above. The variant's block is the shader's
              * uniforms plus the blend constants, which is what the array
              * holds; a variant that somehow asks for more than that keeps
