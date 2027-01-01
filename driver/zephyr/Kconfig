@@ -102,7 +102,9 @@ config YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER
 	  Opt-in, default n. The board records are in tools/cts/log/; the
 	  newest of the regression set with the knob off and on is
 	  2027-01-01-am62p-gltest-bbe9c628-pr-regress/, and of the partial
-	  render's paths 2027-01-01-am62p-gltest-bbe9c628-pr-paths/.
+	  render's paths 2027-01-01-am62p-gltest-bbe9c628-pr-paths/ and, for
+	  the stop of a frame without partial-render state,
+	  2027-01-01-am62p-gltest-a7be37c6-pr-nostate/.
 
 config YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT
 	int "Where the 3D and 3D_PR carry pds_pr_bgnd (0: none, 4: D) (experimental)"

@@ -2961,8 +2961,8 @@ PR frame side, read (Mesa 26.2.1)" below.
     output dword, two, and 4x MSAA) and `pds_pr_bgnd`, carried in the kick's
     `frag_pr` block;
   - the firmware booted with FWINIT_PARTIAL_RENDER, the wait at a list at its
-    maximum (up to 10 s for the partial render before the stop) and the stall
-    dump.
+    maximum (up to 10 s for the partial render before the stop; not for a kick
+    without a 3D_PR that has no way on, below) and the stall dump.
 - **Which frames get partial-render state** (`flush_frame` and `pr_fill`,
   src/pvr/backend.rs, with the back end's option on): one colour attachment
   (a 4x one may have its sample store beside it) of one output dword at one
@@ -2979,6 +2979,13 @@ PR frame side, read (Mesa 26.2.1)" below.
   runs out of parameter memory it ends in a stop that names the kick and the
   reason, instead of losing colour. A kick that stores no colour queues a
   copy of its 3D command as the 3D_PR.
+- **Such a kick at a list's maximum** stops at once with cause 2, by name, when
+  it certainly has no way on: every earlier kick had completed and no memory
+  could still come when it was posted, and at the notice it is still in its
+  geometry, with no grow request or partial-render notice to answer it
+  (`no_way_on_at_maximum` and `stuck_without_3d_pr`, render.rs;
+  `fwccb_service_with`, ccb.rs). Otherwise it waits like any other kick, and
+  the 10 s stop names it if it is the oldest left.
 - **Background placement: D, the default with the knob on**
   (`CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT`): in both the 3D and the
   3D_PR command, `pds_bgnd` is at dwords 64..69 and `pds_pr_bgnd` at 70..75
@@ -3054,6 +3061,13 @@ PR frame side, read (Mesa 26.2.1)" below.
 - **A reused scratch slot**
   (`tools/cts/log/2027-01-01-am62p-gltest-936bf8a2-pr-reuse/`): a partial
   render from a slot that another size had held reads back right.
+- **The early stop**
+  (`tools/cts/log/2027-01-01-am62p-gltest-a7be37c6-pr-nostate/`): the frame
+  with two RGBA8 attachments stops with cause 2, by name, right after its
+  out-of-memory notice, without the wait; cases 175 and 217 still complete
+  through a partial render. glmark2 with one kick in flight completes with no
+  stop, but no kick of it lacked state or ran out of memory, so it does not
+  test the early stop's decision.
 - **The regression set after those fixes**
   (`tools/cts/log/2027-01-01-am62p-gltest-bbe9c628-pr-regress/`): gl_test's
   default list and glmark2's common set have the same outcomes with the knob
@@ -3071,8 +3085,10 @@ PR frame side, read (Mesa 26.2.1)" below.
     swapped within a pixel; 4x ran at 704x704 only;
   - depth is read back only in case 217. Case 175's picture is not read back
     at all;
-  - frames without state: one out-of-memory run, with two attachments.
-    Four-dword targets and mipmap-chain levels were not run out of memory;
+  - frames without state: run out of memory only with two colour attachments,
+    with no other kick in flight and the list at its maximum from the start.
+    Four-dword targets and mipmap-chain levels were not run out of memory, and
+    no such kick that still waits 10 s has run on the board;
   - a reused slot: RGBA8 at one sample only; not into memory the slot kept,
     not with kicks in flight, and not for RGBA16F, a wide integer format or
     4x;

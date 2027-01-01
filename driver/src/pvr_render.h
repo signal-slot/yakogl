@@ -347,7 +347,8 @@ extern bool pvr_render_fl_ready_pages;
  * docs/notes/pvr-render-pool.md, "Design: the firmware's partial render").
  * Opt-in, default n; the board records are in tools/cts/log/ (newest:
  * 2027-01-01-am62p-gltest-bbe9c628-pr-regress/ and
- * 2027-01-01-am62p-gltest-bbe9c628-pr-paths/). */
+ * 2027-01-01-am62p-gltest-bbe9c628-pr-paths/, and for the stop of a frame
+ * without partial-render state 2027-01-01-am62p-gltest-a7be37c6-pr-nostate/). */
 extern bool pvr_render_partial_render;
 /* CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT: under the partial-render
  * knob, where the 3D and the 3D_PR carry frag_pr.pds_pr_bgnd (0 none; 1 to 4
