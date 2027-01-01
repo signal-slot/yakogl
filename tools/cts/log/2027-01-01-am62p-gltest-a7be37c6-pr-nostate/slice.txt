@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-am62p-gltest-a7be37c6-pr-nostate: AM62P after the early-stop change, knob on: a frame without partial-render state (gl_test case 271 arm f), cases 217 and 175, and glmark2 with one kick in flight
+board=am62p
+set=gltest
+commit=a7be37c62e2cf6c00aeae528b4ac5415f085181c
+date=2027-01-01
+result=none
