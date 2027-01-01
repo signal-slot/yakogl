@@ -68,6 +68,9 @@ class FakeX2:
     busy      says "busy" as a held bridge does
     garble    {line: n}: the first n echoes of that line lose a character
     hang      a line after which no prompt comes until Ctrl-C
+    int_late  seconds before the answer to a Ctrl-C that drops a typed line
+    echo_late (line, seconds): the first echo of that line is whole and comes
+              that late; `garble` starts with the next one
     slow      {line: seconds} before its output
     size      what `load` says it read
     hangup    the console closes right after the kernel's lines
@@ -76,7 +79,8 @@ class FakeX2:
 
     def __init__(self, **opt):
         self.opt = dict(stop="space", prompt=x2.PROMPT_TEXT, trigger=None, silent=False, busy=False,
-                        garble={}, hang=None, slow={}, size=1024, crc="1a2b3c4d", hangup=False)
+                        garble={}, hang=None, slow={}, size=1024, crc="1a2b3c4d", hangup=False,
+                        int_late=0, echo_late=None)
         self.opt.update(opt)
         self.garble = dict(self.opt["garble"])
         self.rx = b""               # every byte received
@@ -168,6 +172,7 @@ class FakeX2:
 
     def editor(self, c):
         o, buf, hung = self.opt, b"", False
+        late, whole = o["echo_late"], False
         t_end = time.time() + 30
         while time.time() < t_end:
             d = self.read(c, 0.05)
@@ -175,12 +180,14 @@ class FakeX2:
                 return
             for b in d:
                 if b == 3:
-                    buf, hung = b"", False
+                    if buf.strip():
+                        time.sleep(o["int_late"])
+                    buf, hung, whole = b"", False, False
                     c.sendall(b"<INTERRUPT>\r\n" + o["prompt"].encode())
                 elif hung:
                     pass
                 elif b == 13:
-                    line, buf = buf.decode().strip(), b""
+                    line, buf, whole = buf.decode().strip(), b"", False
                     c.sendall(b"\r\n")
                     if not line:
                         self.empty_cr += 1
@@ -212,7 +219,10 @@ class FakeX2:
                     key = (buf + bytes([b])).decode().strip()
                     left = [k for k in self.garble if k.startswith(key) and len(key) == 2 and self.garble[k] > 0]
                     buf += bytes([b])
-                    if left:
+                    if late and late[0].startswith(buf.decode()):
+                        time.sleep(late[1])
+                        late, whole = None, True
+                    if left and not whole:
                         self.garble[left[0]] -= 1
                         continue                            # this character is not echoed
                     c.sendall(bytes([b]))
@@ -420,6 +430,18 @@ def test_sessions(tmp):
     code, sess, ev = drive(fake, cmds[:1], tmp, wait=30, tail=0.2)
     check("boot's echo wrong every time: typed blind after Ctrl-C", fake.lines == ["version", "boot"]
           and code == 0 and any("without a checked echo" in e for e in ev), (code, fake.lines, ev[-4:]))
+
+    # The orders in which what the board said before was taken for the echo of `boot`: the prompt
+    # holds "boot", so a late answer to Ctrl-C read as one (also one later than the tool waits for
+    # it); and a late echo of the attempt before.
+    for name, late in (("the answer to Ctrl-C comes after the next line was typed", {"int_late": 0.3}),
+                       ("the answer to Ctrl-C comes after the tool stopped waiting for it",
+                        {"int_late": x2.INTERRUPT_BOUND + 0.3}),
+                       ("an echo comes after its attempt was given up", {"echo_late": ("boot", x2.ECHO_BOUND + 0.3)})):
+        fake = FakeX2(garble={"boot": 99}, **late)
+        code, sess, ev = drive(fake, cmds[:1], tmp, wait=30, tail=0.2)
+        check("%s: not an echo of boot, typed blind" % name, fake.lines == ["version", "boot"]
+              and code == 0 and any("without a checked echo" in e for e in ev), (code, fake.lines, ev[-4:]))
 
     fake = FakeX2(hang="printenv")
     code, sess, ev = drive(fake, cmds, tmp, wait=30, tail=0.2, cmd_bound=2.0)
@@ -669,6 +691,7 @@ def main():
     x2.QUIET, x2.QUIET_BOUND, x2.BUSY_WINDOW = 0.05, 0.5, 0.3
     x2.CTRLC_AFTER, x2.CTRLC_PERIOD, x2.MISS_WINDOW = 0.3, 0.1, 6.0
     x2.ECHO_BOUND, x2.KERNEL_BOUND, x2.CHUNK_GAP = 1.5, 20.0, 0.001
+    x2.INTERRUPT_BOUND = 1.0
     test_check()
     test_start_lines()
     test_ssh()
