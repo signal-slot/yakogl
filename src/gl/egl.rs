@@ -3063,7 +3063,8 @@ fn image_of_texture(name: GLuint, face: Option<u32>) -> Option<EglImage> {
         glog_once!("yakogl: an EGLImage of a cube face with a back-end-owned tiled layout: refused");
         return None;
     }
-    let mut mem = t.mem;
+    let mem_all = t.mem;
+    let mut mem = mem_all;
     let mut alloc = OsalGpuMem::ZERO;
     if let Some(f) = face {
         /* the faces are stacked vertically in one allocation at every
@@ -3089,6 +3090,18 @@ fn image_of_texture(name: GLuint, face: Option<u32>) -> Option<EglImage> {
     } else if t.layers > 1 {
         return None;
     }
+    /* the siblings reach the storage by other names, so it must hold the
+     * texture's texels and no copy may stand for them any more: what the
+     * back end's jobs left in its own image (a mipmap chain, level 0) goes
+     * into the storage first (docs/notes/v3d-lazy-raster.md, reader 13) */
+    super::texture::chain_back(c, slot as usize);
+    super::texture::storage_back(c, slot as usize);
+    if backend::samples_texel_copies() {
+        /* and the copies and the image go: a later render stores the
+         * storage itself */
+        backend::texture_released(mem_all.gpu, mem_all.size as u64);
+    }
+    let t = c.texture(slot)?;
     let img = EglImage {
         used: false,
         owned: !t.external, /* the image now owns pool storage */
@@ -3115,6 +3128,7 @@ fn image_of_texture(name: GLuint, face: Option<u32>) -> Option<EglImage> {
     };
     t.external = true;
     t.external_tiled = owned.is_some();
+    t.content_gen = 0; /* never cached from here on (texture::stamp_texels) */
     context::targets_changed();
     Some(img)
 }
