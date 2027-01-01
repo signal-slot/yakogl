@@ -10749,7 +10749,7 @@ fn mip_chain_plan(
      * GPU stops before the first such level (a tall image has one near the
      * end of its chain) and the GL core filters from there; level 1 being
      * one (2x128) leaves the whole chain to it */
-    let end = (1..n).find(|&l| lv[l].pitch % 2 != 0 && lv[l].rows > 1).unwrap_or(n);
+    let end = (1..n).find(|&l| !lv[l].pitch.is_multiple_of(2) && lv[l].rows > 1).unwrap_or(n);
     if end == 1 {
         return Err("a level one texel wide above a taller tail: the PBE writes pixel pairs");
     }
