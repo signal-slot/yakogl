@@ -232,8 +232,9 @@ fn draw_lines() -> Vec<String> {
     }
     let draws = DRAWS.lock().unwrap_or_else(|e| e.into_inner());
     assert_eq!(draws.len(), 1, "one draw reached the back end");
-    /* u, and on the PowerVR the numbers its code reads behind it */
-    assert!(draws[0] >= 4, "the uniform block reaches the back end: {} dwords", draws[0]);
+    /* the application's 4, and on the PowerVR the compiler's constants behind
+     * them, which take the draw's count past the dump's 8 */
+    assert!(draws[0] >= 4, "the draw has the uniform block: {} dwords", draws[0]);
     LOG.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|l| l.contains("fs uniform[")).cloned().collect()
 }
 
@@ -258,9 +259,8 @@ fn on_the_block_is_dumped_and_the_budget_counts_down() {
     let _g = context();
     yakogl_fs_dump_budget.store(1, Ordering::Relaxed);
     let lines = draw_lines();
-    assert!(!lines.is_empty(), "the lines appear with the switch on");
+    assert_eq!(lines.len(), 4, "the vec4 alone, not the constants behind it: {lines:?}");
     assert!(lines[0].contains("float 1.5"), "{lines:?}");
-    assert_eq!(lines.len(), 4, "the application's block alone: {lines:?}");
     assert_eq!(yakogl_fs_dump_budget.load(Ordering::Relaxed), 0, "one block taken off the budget");
     DRAWS.lock().unwrap_or_else(|e| e.into_inner()).clear();
     LOG.lock().unwrap_or_else(|e| e.into_inner()).clear();
