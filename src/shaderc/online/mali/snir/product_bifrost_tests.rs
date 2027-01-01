@@ -1293,6 +1293,27 @@ fn nested_mins_and_maxes_are_pruned_as_mesa_prunes_them() {
     programs_are_mesa_s("min_max");
 }
 
+/// tools/mali/testdata/v7/saturate_ours: a value between 0.0 or 1.0 and a
+/// vector constant with a lane out of [0, 1], which Mesa 26.2.1 makes a
+/// saturate that changes the lane's value (from_ir/minmax.rs). `<name>.fs.code`
+/// is Mesa's fragment program, `<name>.fs.ours` ours, which keeps the min and
+/// the max. The vertex programs are Mesa's.
+#[test]
+fn a_limit_a_saturate_does_not_reach_keeps_its_min_and_max() {
+    for n in ["negative_lane", "large_lane", "constant_first", "through_a_local"] {
+        let read = |ext: &str| testdata_v7_text(&format!("saturate_ours/{n}.{ext}"));
+        let p = compile(&read("vert"), &read("frag")).unwrap_or_else(|e| panic!("{n}: {e}"));
+        let fs = &p.fs.stage.code;
+        assert!(!is_mesa_s(fs, &[read("fs.code").trim()]), "{n}: Mesa's saturate");
+        let hex: String = fs.iter().map(|b| format!("{b:02x}")).collect();
+        assert!(is_mesa_s(fs, &[read("fs.ours").trim()]), "{n}: our fragment bytes: {hex}");
+        let (off, _, _) = p.vs.secondary.unwrap();
+        let (position, varying) = p.vs.stage.code.split_at(off as usize);
+        assert!(is_mesa_s(position, &[read("vs.position.code").trim()]), "{n}: position bytes");
+        assert!(is_mesa_s(varying, &[read("vs.varying.code").trim()]), "{n}: varying bytes");
+    }
+}
+
 /// The dEQP-GLES2 programs of a user function whose value is a structure,
 /// that returns before its end or on some paths only, or whose parameter
 /// indexes a uniform array of one structure (from_ir/user_calls.rs,

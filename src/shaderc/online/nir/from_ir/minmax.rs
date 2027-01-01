@@ -17,6 +17,12 @@
 //!   a tree.
 //! - A NaN: `compare_components` takes it for equal, and the passes keep
 //!   the operands' order, so nothing here asks for one.
+//! - One saturate rule is not Mesa's, on purpose (issue #37091). 26.2.1 makes
+//!   `min(max(x, 0.0), b)` a saturate of `min(x, b)` when every lane of `b`
+//!   is below 1.0, and a lane of -1.0 then gives 0.0, where GLSL gives -1.0;
+//!   and `max(min(x, 1.0), b)` one of `max(x, b)` when every lane is above
+//!   0.0, and a lane of 2.0 gives 1.0. Here such a tree keeps its min and its
+//!   max. Our words for it are in testdata/v7/saturate_ours.
 //! - An assignment to an invariant variable is skipped (opt_algebraic.cpp
 //!   :79-90), and `propagate_invariance` makes the variables an invariant
 //!   one reads invariant: a stage with an invariant output is outside the
@@ -471,6 +477,12 @@ impl Trees<'_, '_> {
                 } else {
                     continue;
                 };
+                /* not Mesa's (the file's comment): an outer bound that is
+                 * out of the saturate's reach in a lane */
+                let reached = if min { every(high, |l| l >= 0.0) } else { every(low, |l| l <= 1.0) };
+                if stays == Some(true) && !reached {
+                    return Ok(());
+                }
                 let order = |k| if k == 0 { Keep::Both } else { Keep::Swapped };
                 let (mine, inside) = match stays {
                     None => (Keep::Operand(op), Keep::Operand(k)),

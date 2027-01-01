@@ -1481,7 +1481,7 @@ impl Rule {
 
 /// The stage a difference of [`differences`] is in: the vertex program's
 /// regions and the secondary offset, or the fragment program.
-fn stage_of_difference(d: &str) -> &'static str {
+pub fn stage_of_difference(d: &str) -> &'static str {
     if d.starts_with("fs") {
         "fs"
     } else {

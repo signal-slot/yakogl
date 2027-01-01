@@ -1079,9 +1079,12 @@ impl<'x, 'a> Scan<'x, 'a> {
     /// min, one in the other's tree, with no component of the lower
     /// constant below the upper one's, and the inner one reading a varying.
     /// Another operation between the two (`min(max(v.x, 2.0) * k, 1.0)`)
-    /// ends the tree ([`Scan::whole`]). Not seen: a varying dropped beside
-    /// them (`max(max(v, 3.0), min(w, 2.0))` drops `w`), which keeps its
-    /// place in the link though nothing reads it.
+    /// ends the tree ([`Scan::whole`]). So do `float(max(v.x, 2.0))`, a unary
+    /// `+` and a comma here, though GLSL has no operation for them and
+    /// from_ir/minmax.rs reads through them: `v` keeps its place in the link
+    /// though nothing reads it, and the values are right. The same
+    /// goes for a varying dropped beside the two (`max(max(v, 3.0), min(w,
+    /// 2.0))` drops `w`).
     fn crossing(&self) -> S<()> {
         let all = self.bounded.as_slice();
         for m in all.iter().filter(|b| b.max) {

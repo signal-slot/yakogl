@@ -231,6 +231,34 @@ fn nested_mins_and_maxes_are_mesa_s() {
     programs_are_mesa_s("min_max");
 }
 
+/// tools/mali/testdata/v7/saturate_ours: a value between 0.0 or 1.0 and a
+/// vector constant with a lane out of [0, 1], which Mesa 26.2.1 makes a
+/// saturate that changes the lane's value (from_ir/minmax.rs). Ours keeps the
+/// min and the max: its fragment words are g310/saturate_ours/`<name>.fs.ours`,
+/// the vertex words are Mesa's.
+#[test]
+fn a_limit_a_saturate_does_not_reach_keeps_its_min_and_max() {
+    let _one = yakogl::shaderc::online::store::test_lock();
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
+    for n in ["negative_lane", "large_lane", "constant_first", "through_a_local"] {
+        let read = |f: String| std::fs::read_to_string(data.join(&f)).unwrap_or_else(|e| panic!("{f}: {e}"));
+        let r = mali_ref::Reference {
+            name: n.into(),
+            vs: read(format!("v7/saturate_ours/{n}.vert")),
+            fs: read(format!("v7/saturate_ours/{n}.frag")),
+            json: read(format!("g310/saturate_ours/{n}.expect.json")),
+            uniform_values: true,
+        };
+        let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{n}: {e}"));
+        let d = mali_ref::differences(&r, &pair);
+        assert!(!d.is_empty(), "{n}: Mesa's saturate");
+        assert!(d.iter().all(|d| mali_ref::stage_of_difference(d) == "fs"), "{n}: {}", d.join("\n"));
+        let words: Vec<String> = pair.fs.code.iter().map(|w| format!("{w:016x}")).collect();
+        let ours = read(format!("g310/saturate_ours/{n}.fs.ours"));
+        assert_eq!(words, ours.split_whitespace().collect::<Vec<_>>(), "{n}: our fragment words");
+    }
+}
+
 /// A constant argument swizzled from past x beside an equal literal of the body or of the
 /// caller (`f(vec4(a, b, c, d).zyx) + vec4(a, b, c, d)`): the parameter's read has the
 /// argument's lanes and the literal its own. Then every kind of reader of a constant argument
