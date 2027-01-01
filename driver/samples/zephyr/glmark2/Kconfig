@@ -84,6 +84,70 @@ config GLMARK2_GC_CHAIN_OPEN_KICK_AB
 	  ("<scene> chain_open_kick=off|on"). A measurement knob: off for a
 	  score.
 
+config GLMARK2_GC_STREAM_SLOTS
+	int "GC7000/GC8000: command stream slots the backend uses in turn (measurement)"
+	default 4
+	range 3 5
+	depends on YAKOGL_DRV_GPU_VIVANTE
+	help
+	  The Vivante backend records each GPU kick into the next of its
+	  stream slots (a command stream and an arena). 4 is the backend's
+	  own number and changes nothing. 3 or 5 tells a state that is kept
+	  per slot, whose period changes with the number, from one that
+	  follows the work done, whose period does not (terrain's slow first
+	  kick, issue #1281). Set once before the backend starts
+	  (gc_debug_set_stream_slots, src/gm_gc_experiment.c) for the whole
+	  run; a "glmark2: gc experiment:" line at boot names it, and the
+	  slot field of GLMARK2_KICK_SERIES shows it.
+	  3: the fourth slot's memory stays allocated, so every other buffer
+	  keeps its address. 5: takes 1.5 MiB more of the GPU memory pool, so
+	  buffers allocated later move by that much, and a pool without the
+	  room fails eglInitialize. Anything but 4 is a measurement, not a
+	  score.
+
+config GLMARK2_GC_KICK_INVALIDATE
+	hex "GC7000/GC8000: caches invalidated at the start of each kick, a bit mask (measurement)"
+	default 0x0
+	range 0x0 0xfff
+	depends on YAKOGL_DRV_GPU_VIVANTE
+	help
+	  The Vivante backend writes the invalidations named here at the start
+	  of every GPU kick, one register write each (bit 0x040: two), then
+	  holds the front end until the pixel engine is done. 0 writes nothing
+	  and the command stream is as without the option. Set once before the
+	  backend starts (gc_debug_set_kick_invalidate,
+	  src/gm_gc_experiment.c); a "glmark2: gc experiment:" line at boot
+	  names the mask. Names are those of driver/src/vivante/hw/state*.xml.h.
+	  Done at a kick's start anyway, repeated here with the stall behind:
+	    0x001  GL_FLUSH_CACHE DEPTH
+	    0x002  GL_FLUSH_CACHE COLOR
+	    0x004  GL_FLUSH_CACHE TEXTURE
+	    0x008  GL_FLUSH_CACHE TEXTUREVS (the vertex stage's textures)
+	    0x010  GL_FLUSH_CACHE SHADER_L1
+	    0x020  TS_FLUSH_CACHE (tile status)
+	    0x040  the texture descriptor cache: NTE_DESCRIPTOR_FLUSH and
+	           GL_FLUSH_CACHE DESCRIPTOR_UNK12 and UNK13
+	    0x080  VS_ICACHE_INVALIDATE, all five bits as Mesa writes them
+	           (the header does not say what each one is)
+	  Not done at a kick's start otherwise:
+	    0x100  GL_FLUSH_CACHE SHADER_L2
+	    0x200  GL_FLUSH_CACHE UNK10: MEANING UNKNOWN. Mesa writes it only
+	           around BLT-engine copies and neural-network jobs, and our
+	           driver in the flop-reset job at boot
+	    0x400  GL_FLUSH_CACHE UNK11: MEANING UNKNOWN, written in the same
+	           places as UNK10
+	    0x800  MMUv2_CONFIGURATION FLUSH: the MMU's address translations
+	           (docs/notes/imx8mp-gc-driver-notes.md, "M2: the MMU"). Not
+	           run on a board yet: for one that can be reset
+	  The registers name no invalidation of the front end's vertex cache,
+	  so no bit covers it. Anything but 0 is a measurement, not a score.
+
+config GLMARK2_GC_EXPERIMENT
+	def_bool y
+	depends on YAKOGL_DRV_GPU_VIVANTE
+	depends on GLMARK2_GC_STREAM_SLOTS != 4 || GLMARK2_GC_KICK_INVALIDATE != 0
+	select YAKOGL_TEST_KNOBS
+
 config GLMARK2_GC_LANE_Z_MODE_AB
 	bool "GC8000 (STM32MP257F): one boot runs the scenes at lane-z mode 0, then at a chosen mode (measurement)"
 	depends on YAKOGL_DRV_GPU_VIVANTE && YAKOGL_VIVANTE_ST
