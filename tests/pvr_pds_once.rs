@@ -561,14 +561,14 @@ unsafe extern "C" fn pvr_pds_render_dma_program(
     };
     // SAFETY: the backend's kicks, buffers and record.
     unsafe {
-        for i in 0..num_kicks as usize {
+        for (i, addr_dw) in i_out.addr_dw[..num_kicks as usize].iter_mut().enumerate() {
             let k = *kicks.add(i);
             core::ptr::copy_nonoverlapping(
                 [k.address as u32, (k.address >> 32) as u32, k.dwords << 16 | k.dest_offset].as_ptr(),
                 data_out.add(3 * i),
                 3,
             );
-            i_out.addr_dw[i] = 3 * i as u16;
+            *addr_dw = 3 * i as u16;
             *code_out.add(i) = 0xD0A0_0000 | i as u32;
         }
         *code_out.add(num_kicks as usize) = 0;
