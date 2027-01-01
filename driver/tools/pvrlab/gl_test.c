@@ -2367,13 +2367,6 @@ static int case_depth(void)
 
 /* ---- case 53: a depth clear, with and without a draw behind it ---------- */
 
-/* What to clear to, from Kconfig where there is one (the host build has not). */
-#ifdef CONFIG_GC_GL_TEST_ZPROBE_MILLI
-#define GL_TEST_ZPROBE_DEPTH ((float)CONFIG_GC_GL_TEST_ZPROBE_MILLI / 1000.0f)
-#else
-#define GL_TEST_ZPROBE_DEPTH 0.5f
-#endif
-
 static int case_zprobe(void)
 {
 	/* Two ways a depth clear reaches the GPU, and they are different code
@@ -2392,9 +2385,6 @@ static int case_zprobe(void)
 	 * Each half clears depth to 0.5, then draws a near quad that should
 	 * pass GL_LESS and a far one that should not. The colour at the centre
 	 * says whether the clear value survived.
-	 *
-	 * The case ends with a clear and no draw (path A), so the surface is
-	 * left holding one value.
 	 */
 	struct cuv_vertex v[12];
 	GLuint prog;
@@ -2443,10 +2433,6 @@ static int case_zprobe(void)
 	ok &= expect_px("clear with a draw: near quad passes", 32, 32, 0xffff0000, 0);
 	ok &= expect_px("clear with a draw: far quad fails", 4, 4, 0xffff0000, 0);
 
-	/* end with a clear and no draw (path A) */
-	glClearDepthf(GL_TEST_ZPROBE_DEPTH);
-	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-	glFinish();
 	glClearDepthf(1.0f);
 	glDisable(GL_DEPTH_TEST);
 	return ok && check_gl_error("zprobe end") ? 0 : -1;
