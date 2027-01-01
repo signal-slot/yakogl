@@ -3,7 +3,9 @@
 /*
  * show_model: driver/zephyr/lib/board/stm32mp2/board_stm32mp2.c, compiled
  * unchanged, against a fake LTDC on a simulated clock (plan #375, item
- * p8-present-wait; docs/notes/stm32mp257f-dk-glmark2.md 6.3).
+ * p8-present-wait; docs/notes/stm32mp257f-dk-glmark2.md 6.3), with
+ * display_power_mp2.c, also unchanged, as its board hooks over a fake of the
+ * crate's soc::stm32mp2::display C ABI that logs as the crate does.
  *
  * The fake implements yakogl_drv/stm32_ltdc.h the way the driver behaves
  * (display_yakogl_stm32_ltdc.c over driver/rust/src/ip/stm32_ltdc.rs):
@@ -50,6 +52,11 @@
  * a ring buffer the LTDC may not scan copied into the driver's buffer, and
  * the others still scanned in place after it.
  *
+ * The console, which is polled on the board: the RIF report at boot and the
+ * check of board_window()'s buffers are printed; the shows that check EGL's
+ * two buffers print nothing; a buffer refused inside a show (its range, or a
+ * RIF entry) prints the range and what refused it.
+ *
  * Build and run: run.sh beside this file (the gate row is in check.rows).
  * Prints "stm32mp2_show_model: N checks, 0 failed" and exits 0 when no check
  * failed and every case ran.
@@ -63,6 +70,7 @@
 #include <EGL/eglplatform.h>
 #include <yakogl_drv/stm32_ltdc.h>
 
+#include "stm32mp2_display.h"
 #include "yakogl_board.h"
 #include "board_internal.h"
 #include "stm32mp2.h"
@@ -82,15 +90,39 @@ static int checks, failed;
 		}                                                              \
 	} while (0)
 
+/* What was printed since hush(), and in how many calls. */
+static char said[8192];
+static size_t said_len;
+static unsigned int printks;
+
+static void hush(void)
+{
+	said[0] = '\0';
+	said_len = 0u;
+	printks = 0u;
+}
+
 void printk(const char *fmt, ...)
 {
 	va_list ap;
+	int n;
 
 	va_start(ap, fmt);
 	printf("  | ");
 	vprintf(fmt, ap);
 	va_end(ap);
+	va_start(ap, fmt);
+	n = vsnprintf(said + said_len, sizeof(said) - said_len, fmt, ap);
+	va_end(ap);
+	if (n > 0) {
+		said_len = MIN(said_len + (size_t)n, sizeof(said) - 1u);
+	}
+	printks++;
 }
+
+/* display_power_mp2.c's SYS_INIT (shim/zephyr/kernel.h) */
+extern int (*const model_display_power_init_fn)(void);
+#define model_display_power_init() model_display_power_init_fn()
 
 /* ---- the devices and the board layer's other files ------------------------- */
 
@@ -334,21 +366,99 @@ int stm32_ltdc_set_window(const struct device *dev, uint32_t width, uint32_t hei
 	return 0;
 }
 
+/* ---- the crate's display C ABI, as display_power_mp2.c calls it ------------- */
+
 /* soc/stm32mp2/display.rs fb_check: the base on the LTDC's 8-byte bus, the
  * range in RISAF4 regions 9 and 10 (0x84000000 to 0xfe800000, the secure
  * layer above them) and clear of the image. */
 #define FB_BUS_BYTES 8u
 #define IMAGE_PHYS   0xa0000000ull
 #define IMAGE_END    0xb0000000ull
+#define I2C2_RIF_ID  42u
 
-int stm32_ltdc_board_fb_check(uint64_t phys, uint64_t size)
+static bool rif_foreign; /* I2C2's RIFSC entry is another compartment's */
+
+static void crate_log(const struct yd_mp2_display *d, const char *line)
 {
-	fb_checks++;
-	if (size == 0u || phys % FB_BUS_BYTES != 0u || phys < 0x84000000ull ||
-	    phys + size > 0xfe800000ull || (phys < IMAGE_END && phys + size > IMAGE_PHYS)) {
+	if (d->log != NULL) {
+		d->log(d->log_ctx, line, strlen(line));
+	}
+}
+
+/* display_ffi.rs rif_check_with: every RIFSC and RIMU entry logged, then the
+ * range; the lines go through the caller's callback, none without one. */
+int32_t yd_mp2_display_rif_check(const struct yd_mp2_display *d, uint64_t phys, uint64_t size,
+				 struct yd_mp2_display_rif *out)
+{
+	bool ok;
+
+	memset(out, 0, sizeof(*out));
+	for (int i = 0; i < 8; i++) {
+		crate_log(d, "rif rifsc entry");
+	}
+	for (int i = 0; i < 3; i++) {
+		crate_log(d, "rif rimu entry");
+	}
+	out->fb_verdict = YD_MP2_DISPLAY_FB_SKIPPED;
+	ok = phys % FB_BUS_BYTES == 0u && phys >= 0x84000000ull && phys + size <= 0xfe800000ull &&
+	     !(phys < IMAGE_END && phys + size > IMAGE_PHYS);
+	if (size != 0u) {
+		fb_checks++;
+		out->fb_region = ok ? 9u : 0u;
+		out->fb_verdict = ok ? YD_MP2_DISPLAY_FB_OK : YD_MP2_DISPLAY_FB_IMAGE;
+		crate_log(d, ok ? "fb: risaf4 region 9" : "fb refused");
+	}
+	if (rif_foreign) {
+		out->err = (struct yd_mp2_display_err){
+			.kind = YD_MP2_DISPLAY_ERR_RIF,
+			.id = I2C2_RIF_ID,
+			.a = YD_MP2_DISPLAY_RIF_FOREIGN_CID,
+		};
+		return -EIO;
+	}
+	if (size != 0u && !ok) {
+		out->err = (struct yd_mp2_display_err){
+			.kind = YD_MP2_DISPLAY_ERR_FB,
+			.a = YD_MP2_DISPLAY_FB_IMAGE,
+		};
 		return -ERANGE;
 	}
 	return 0;
+}
+
+int32_t yd_mp2_display_power_on(const struct yd_mp2_display *d, struct yd_mp2_display_power *out)
+{
+	memset(out, 0, sizeof(*out));
+	out->rate_hz[4] = (uint32_t)d->ltdc_rate_hz;
+	return 0;
+}
+
+int32_t yd_mp2_display_pins(const struct yd_mp2_display *d, struct yd_mp2_display_pins *out)
+{
+	(void)d;
+	memset(out, 0, sizeof(*out));
+	return 0;
+}
+
+int32_t yd_mp2_display_adv_reset(const struct yd_mp2_display *d, struct yd_mp2_display_pins *out)
+{
+	(void)d;
+	(void)out;
+	return 0;
+}
+
+/* The lines a refused check of [phys, phys + size) prints. */
+static void check_said_refused(const char *what, uint64_t phys, uint64_t size, int rc,
+			       uint32_t kind, uint32_t id, uint32_t a)
+{
+	char want[160];
+
+	snprintf(want, sizeof(want), "display_power: fb 0x%llx + 0x%llx: region ",
+		 (unsigned long long)phys, (unsigned long long)size);
+	CHECK(strstr(said, want) != NULL, "%s: no line with the range", what);
+	snprintf(want, sizeof(want), "display_power: REFUSED fb rc=%d kind=%u step=0 id=%u a=0x%x ",
+		 rc, kind, id, a);
+	CHECK(strstr(said, want) != NULL, "%s: no \"%s\"", what, want);
 }
 
 /* the cycle counter: the simulated clock, 1 MHz */
@@ -560,9 +670,11 @@ static uintptr_t back_phys(void)
 /* board_window(w, h) and the two buffers EGL adds to it; false: no ring. */
 static bool make_ring(uint32_t w, uint32_t h)
 {
-	int rc = board_window(w, h, &win);
+	int rc;
 	struct gc_bo bo;
 
+	hush();
+	rc = board_window(w, h, &win);
 	CHECK(rc == 0, "board_window %d", rc);
 	if (rc != 0) {
 		return false;
@@ -573,6 +685,9 @@ static bool make_ring(uint32_t w, uint32_t h)
 	      "stride %u format 0x%x", win.stride, win.format);
 	/* the board's buffers (one, or two in one block) are checked once */
 	CHECK(fb_checks == 1u, "%u LTDC checks at board_window, want 1", fb_checks);
+	CHECK(strstr(said, "display_power: fb 0x") != NULL &&
+		      strstr(said, "verdict 0 rc 0") != NULL,
+	      "board_window: its check is not on the console");
 	ring[0] = win;
 	for (int i = 1; i < 3; i++) {
 		rc = gc_render_alloc((size_t)win.stride * win.h, 64u, &bo);
@@ -603,7 +718,12 @@ static void case_window_ring(void)
 
 		fill(p, (uint32_t)f);
 		window_show("ring", p, p->phys, SW, SH, SW * 4u);
+		if (f == 0) {
+			hush(); /* the first show's own lines */
+		}
 	}
+	/* EGL's two buffers are checked at shows 2 and 3, in silence */
+	CHECK(printks == 0u, "ring: the shows that check a buffer printed:\n%s", said);
 	/* a window first: the layer window set once, at the first show */
 	CHECK(set_window_calls == 1u, "%u set_window calls, want 1", set_window_calls);
 	CHECK(fb_checks - checks_before == 2u, "%u LTDC checks for the two ring buffers, want 2",
@@ -658,7 +778,13 @@ static void case_window_refused(void)
 	for (int f = 0; f < 2; f++) {
 		fill(&refused, 0x31u + (uint32_t)f);
 		copy_win = &refused;
+		hush();
 		one_show("refused by the LTDC's check: copied", &refused, FB_PHYS, scanning);
+		if (f == 0) {
+			check_said_refused("refused", refused.phys,
+					   (uint64_t)refused.stride * refused.h, -ERANGE,
+					   YD_MP2_DISPLAY_ERR_FB, 0u, YD_MP2_DISPLAY_FB_IMAGE);
+		}
 		copy_win = NULL;
 		CHECK(copy_seen_at_reload, "refused: the driver's buffer is not the window");
 		/* the second show takes the table's answer */
@@ -738,7 +864,12 @@ static void case_mode_ring(void)
 
 		fill(p, (uint32_t)f);
 		window_show("mode ring", p, p->phys, 0u, 0u, 0u);
+		if (f == 0) {
+			hush(); /* the first show's own lines */
+		}
 	}
+	/* EGL's two buffers are checked at shows 2 and 3, in silence */
+	CHECK(printks == 0u, "mode ring: the shows that check a buffer printed:\n%s", said);
 	CHECK(copies == 0u, "mode ring: %u copies", copies);
 	/* the window was checked by board_window(), EGL's two at their first show */
 	CHECK(fb_checks - checks_before == 2u, "%u LTDC checks for the two ring buffers, want 2",
@@ -799,7 +930,13 @@ static void case_mode_refused(void)
 		const struct board_window *p = f % 3 == 2 ? &bad : &ring[f % 3];
 
 		fill(p, 0x40u + (uint32_t)f);
+		hush();
 		window_show("mode ring, one refused", p, p == &bad ? FB_PHYS : p->phys, 0u, 0u, 0u);
+		if (f == 2) {
+			check_said_refused("mode ring, refused", bad.phys,
+					   (uint64_t)bad.stride * bad.h, -ERANGE,
+					   YD_MP2_DISPLAY_ERR_FB, 0u, YD_MP2_DISPLAY_FB_IMAGE);
+		}
 		if (p == &bad) {
 			CHECK_WHY("mode ring, refused", WHY_REFUSED);
 		}
@@ -812,6 +949,15 @@ static void case_mode_refused(void)
 	window_show("mode ring, an odd address", &bad, FB_PHYS, 0u, 0u, 0u);
 	CHECK_WHY("mode ring, an odd address", WHY_ALIGN);
 	CHECK(fb_checks - checks_before == 1u, "mode ring, an odd address: checked");
+	/* a RIF entry that is not ours, seen by a new buffer's check */
+	bad.phys = 0x98000000u;
+	rif_foreign = true;
+	hush();
+	window_show("mode ring, a foreign RIF entry", &bad, FB_PHYS, 0u, 0u, 0u);
+	rif_foreign = false;
+	CHECK_WHY("mode ring, a foreign RIF entry", WHY_REFUSED);
+	check_said_refused("a foreign RIF entry", bad.phys, (uint64_t)bad.stride * bad.h, -EIO,
+			   YD_MP2_DISPLAY_ERR_RIF, I2C2_RIF_ID, YD_MP2_DISPLAY_RIF_FOREIGN_CID);
 	window_show("mode ring after the copies", &ring[1], ring[1].phys, 0u, 0u, 0u);
 }
 
@@ -833,6 +979,13 @@ int main(int argc, char **argv)
 		cases = mode;
 		n = ARRAY_SIZE(mode);
 	}
+
+	/* boot: the board's power-on, which prints the RIF report */
+	CHECK(model_display_power_init() == 0 && stm32_ltdc_board_ready() == 0,
+	      "the display power-on");
+	CHECK(strstr(said, "display_power: rif rifsc entry") != NULL &&
+		      strstr(said, "display_power: rif refused 0x0, rimc") != NULL,
+	      "boot: no RIF report");
 
 	for (size_t i = 0; i < n; i++) {
 		cases[i]();

@@ -23,9 +23,11 @@
  * path's state after a refused request is not one another master relies on.
  *
  * The board hooks of yakogl_drv/stm32_ltdc.h are here: board_ready, the
- * frame buffer's RISAF check, and the pixel clock (a mode whose clock is not
- * FLEXGEN_27's rate repeats the power-on with that rate: SCMI never
- * disables, so that is the only way to change it).
+ * frame buffer's RISAF check (and its quiet form, for a show: the console is
+ * polled, so a report printed inside a show stalls it for display periods),
+ * and the pixel clock (a mode whose clock is not FLEXGEN_27's rate repeats
+ * the power-on with that rate: SCMI never disables, so that is the only way
+ * to change it).
  */
 #include <zephyr/kernel.h>
 #include <zephyr/init.h>
@@ -191,22 +193,41 @@ int stm32_ltdc_board_ready(void)
 	return ready;
 }
 
-int stm32_ltdc_board_fb_check(uint64_t phys, uint64_t size)
+/* quiet: a range that passes prints nothing, here or in the crate (no log
+ * callback). A refused one always prints the range and why. */
+static int fb_check(uint64_t phys, uint64_t size, bool quiet)
 {
+	struct yd_mp2_display d;
 	struct yd_mp2_display_rif rif;
 	int32_t rc;
 
 	if (ready != 0) {
 		return ready;
 	}
-	rc = yd_mp2_display_rif_check(&disp, phys, size, &rif);
-	printk("display_power: fb 0x%llx + 0x%llx: region %u verdict %u rc %d\n",
-	       (unsigned long long)phys, (unsigned long long)size, (unsigned int)rif.fb_region,
-	       (unsigned int)rif.fb_verdict, (int)rc);
+	d = disp;
+	if (quiet) {
+		d.log = NULL;
+	}
+	rc = yd_mp2_display_rif_check(&d, phys, size, &rif);
+	if (!quiet || rc != 0) {
+		printk("display_power: fb 0x%llx + 0x%llx: region %u verdict %u rc %d\n",
+		       (unsigned long long)phys, (unsigned long long)size,
+		       (unsigned int)rif.fb_region, (unsigned int)rif.fb_verdict, (int)rc);
+	}
 	if (rc != 0) {
 		refused("fb", rc, &rif.err);
 	}
 	return rc;
+}
+
+int stm32_ltdc_board_fb_check(uint64_t phys, uint64_t size)
+{
+	return fb_check(phys, size, false);
+}
+
+int stm32_ltdc_board_fb_check_quiet(uint64_t phys, uint64_t size)
+{
+	return fb_check(phys, size, true);
 }
 
 int stm32_ltdc_board_pixel_clock(uint32_t hz, uint32_t *actual_hz)

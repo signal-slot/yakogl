@@ -14,3 +14,5 @@ run: driver/zephyr/lib/board/stm32mp2/host/run.sh
 rowkey: key_host_cc_row driver/zephyr/lib/board/stm32mp2/host driver/zephyr/lib/board/stm32mp2/board_stm32mp2.c
   driver/include/yakogl_drv/stm32_ltdc.h driver/zephyr/lib/board/include/yakogl_board.h
   driver/zephyr/lib/board/common/board_internal.h
+  driver/zephyr/lib/board/stm32mp2/display_power_mp2.c
+  driver/zephyr/lib/board/stm32mp2/include/stm32mp2_display.h

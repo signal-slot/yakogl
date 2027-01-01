@@ -988,6 +988,24 @@ mod tests {
         assert!(bus.writes.borrow().is_empty());
     }
 
+    /// The board's check inside a show passes no log callback
+    /// (display_power_mp2.c): not one line, whatever the verdict, and the
+    /// caller still gets what refused.
+    #[test]
+    fn display_ffi_rif_check_without_a_log_callback_is_silent() {
+        let bus = Bus::default();
+        let mut seen = Seen::default();
+        let quiet = YdMp2Display { log: None, ..dev(&mut seen) };
+        let mut out = YdMp2DisplayRif::default();
+        assert_eq!(rif_check_with(&bus, &quiet, 0xb000_0000, 32 << 20, &mut out), 0);
+        assert_eq!(rif_check_with(&bus, &quiet, 0xfe80_0000, 0x1000, &mut out), -ERANGE);
+        assert_eq!((out.err.kind, out.err.a), (YD_MP2_DISPLAY_ERR_FB, YD_MP2_DISPLAY_FB_SECURE_LAYER));
+        bus.set(RIFSC_BASE + rifsc_cidcfgr(RIFSC_I2C2), display::CIDCFGR_CFEN | 2 << 4);
+        assert_eq!(rif_check_with(&bus, &quiet, 0xb000_0000, 0x1000, &mut out), -EIO);
+        assert_eq!((out.err.kind, out.err.id), (YD_MP2_DISPLAY_ERR_RIF, RIFSC_I2C2));
+        assert!(seen.lines.is_empty(), "{:?}", seen.lines);
+    }
+
     /// The `#define`s the header must carry, with the crate's values.
     fn defines() -> Vec<(&'static str, u32)> {
         vec![
