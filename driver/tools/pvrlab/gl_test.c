@@ -569,6 +569,11 @@
  *               attributes, every pixel compared (gl_test_streams16.inc;
  *               roadmap stage 5, issue #7). Every GPU. Not in the set; by
  *               number
+ * 279 msdepth   4x FBOs with only a depth and/or stencil renderbuffer, 64x64
+ *               and 200x120: a triangle is drawn into the depth or stencil,
+ *               the renderbuffer is then tested beside a 4x colour one and
+ *               every resolved pixel compared. Every GPU; SKIP as 275. Not
+ *               in the set; by number
  * 266 offscreen800  an 800x800 RGBA8 offscreen picture read back whole against
  *               a CPU reference of the same scene (a clear, a textured and a
  *               coloured triangle, a 128-gon mask the shape of the round
@@ -8911,6 +8916,7 @@ static const char *const case_names[] = {
 	[274] = "fetchgang",
 	[275] = "ms3live", [276] = "msmrt", [277] = "imgdepth",
 	[278] = "streams16",
+	[279] = "msdepth",
 };
 
 /* ---- case 67: what a framebuffer object does NOT have -----------------------
@@ -20741,6 +20747,237 @@ out:
 	return ok ? 0 : -1;
 }
 
+/* ---- case 279: 4x framebuffers with only depth or stencil (msdepth) -------
+ *
+ * Cases 223 and 276 always have a colour target beside the depth. Here the
+ * first framebuffer has a 4x depth and/or stencil renderbuffer and nothing
+ * else: it is cleared (depth 1, stencil 0) and case 207's lower-right
+ * triangle is drawn into it, its hypotenuse the line y = x in pixels from the
+ * bottom left, through pixel centres, at window depth 0.25 or writing stencil
+ * 1. The same renderbuffer is then attached beside a 4x RGBA8 colour one and
+ * tested by full-screen quads that write neither depth nor stencil:
+ *
+ *   depth    green at window depth 0.2, LESS (passes a stored 1.0 and 0.25),
+ *            then red at 0.5, LESS (passes a stored 1.0 only)
+ *   stencil  green where the stencil is EQUAL to 1, red where EQUAL to 0
+ *
+ * The colour resolved and read back: inside the triangle (x > y) exactly
+ * green, outside (x < y) exactly red, on the edge (x = y) between the two,
+ * because its samples fall on both sides. A draw that wrote one sample a
+ * pixel leaves the inside partly red. Every pixel is compared, at 64x64 and at
+ * 200x120: the back end binds a 64x64 dummy colour surface beside the depth,
+ * so the large image asks whether the depth is right beyond it.
+ *
+ * SKIP as case 275 (msl_skip). All GPUs; not in the set, opt-in by number. */
+struct msd_arm {
+	const char *name;
+	GLenum format, point;
+	bool stencil; /* the triangle writes, and the quads test, the stencil */
+};
+
+static bool msd_between(uint32_t got, uint32_t in, uint32_t out)
+{
+	bool ok = true;
+
+	for (int i = 0; i < 32; i += 8) {
+		uint32_t g = (got >> i) & 0xff, a = (in >> i) & 0xff, b = (out >> i) & 0xff;
+		uint32_t lo = a < b ? a : b, hi = a < b ? b : a;
+
+		ok &= lo == hi ? g == lo : g > lo + 8 && g + 8 < hi;
+	}
+	return ok;
+}
+
+/* Every pixel of the w x h bound framebuffer, read in TW x TH tiles; the
+ * points of `at` (from the bottom left) are printed with what they want */
+static bool msd_compare(const char *arm, uint32_t w, uint32_t h, const uint32_t (*at)[2], int points)
+{
+	const uint32_t in = 0xff00ff00u, out = 0xff0000ffu; /* green, red */
+	uint32_t bad = 0, bx = 0, by = 0, got = 0, want = 0;
+
+	for (uint32_t y0 = 0; y0 < h; y0 += TH) {
+		for (uint32_t x0 = 0; x0 < w; x0 += TW) {
+			const uint32_t cw = w - x0 < TW ? w - x0 : TW;
+			const uint32_t ch = h - y0 < TH ? h - y0 : TH;
+
+			glReadPixels((GLint)x0, (GLint)y0, (GLsizei)cw, (GLsizei)ch, GL_RGBA, GL_UNSIGNED_BYTE, s_rows);
+			for (uint32_t y = y0; y < y0 + ch; y++) {
+				for (uint32_t x = x0; x < x0 + cw; x++) {
+					const uint32_t g = s_rows[(y - y0) * cw + (x - x0)];
+					const uint32_t e = x > y ? in : out;
+					const bool ok = x == y ? msd_between(g, in, out) : g == e;
+
+					if (!ok && !bad++) {
+						bx = x;
+						by = y;
+						got = g;
+						/* the edge: the 2 of 4 samples' average */
+						want = x == y ? 0xff008080u : e;
+					}
+					for (int i = 0; i < points; i++) {
+						if (x != at[i][0] || y != at[i][1])
+							continue;
+						if (x == y)
+							pr_info("gl_test:   msdepth: %s %ux%u (%3u,%3u) = 0x%08x  want between 0x%08x and 0x%08x  %s\n",
+								arm, w, h, x, y, g, in, out, ok ? "ok" : "MISMATCH");
+						else
+							pr_info("gl_test:   msdepth: %s %ux%u (%3u,%3u) = 0x%08x  want 0x%08x  %s\n",
+								arm, w, h, x, y, g, e, ok ? "ok" : "MISMATCH");
+					}
+				}
+			}
+		}
+	}
+	if (bad)
+		pr_info("gl_test:   msdepth: %s %ux%u: first wrong pixel (%u,%u) from the bottom left: 0x%08x, want 0x%08x%s\n",
+			arm, w, h, bx, by, got, want, bx == by ? " (an edge pixel: between green and red)" : "");
+	pr_info("gl_test:   msdepth: %s %ux%u: %u of %u pixels wrong  want 0  %s  [check %d]\n", arm, w, h, bad, w * h,
+		bad ? "MISMATCH" : "ok", gl_test_check_no + 1);
+	return gl_test_check(!bad, got, want);
+}
+
+/* One full-screen quad or the lower-right triangle at NDC z in one colour, for
+ * a w x h viewport whose y = x line is the hypotenuse */
+static void msd_draw(bool triangle, uint32_t w, uint32_t h, float z, float r, float g)
+{
+	const float top = 2.0f * (float)w / (float)h - 1.0f; /* NDC y of pixel row w */
+	const float c[6][2] = {
+		{ -1, -1 }, { 1, -1 }, { 1, triangle ? top : 1 }, { -1, -1 }, { 1, 1 }, { -1, 1 },
+	};
+	struct cuv_vertex v[6];
+
+	for (int i = 0; i < 6; i++)
+		cuv_set(&v[i], c[i][0], c[i][1], z, r, g, 0);
+	glBufferData(GL_ARRAY_BUFFER, sizeof(v), v, GL_STATIC_DRAW);
+	glDrawArrays(GL_TRIANGLES, 0, triangle ? 3 : 6);
+}
+
+static bool msd_run(const struct msd_arm *a, uint32_t w, uint32_t h, const uint32_t (*at)[2], int points)
+{
+	GLuint rb[2] = { 0, 0 }, fbo[3] = { 0, 0, 0 }, tex = 0;
+	bool ok = true;
+
+	/* fbo 0 depth/stencil alone, 1 the same beside a colour, 2 the resolve */
+	glGenRenderbuffers(2, rb);
+	glGenFramebuffers(3, fbo);
+	glBindRenderbuffer(GL_RENDERBUFFER, rb[0]);
+	glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, a->format, (GLsizei)w, (GLsizei)h);
+	glBindRenderbuffer(GL_RENDERBUFFER, rb[1]);
+	glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_RGBA8, (GLsizei)w, (GLsizei)h);
+	glBindFramebuffer(GL_FRAMEBUFFER, fbo[0]);
+	glFramebufferRenderbuffer(GL_FRAMEBUFFER, a->point, GL_RENDERBUFFER, rb[0]);
+	glBindFramebuffer(GL_FRAMEBUFFER, fbo[1]);
+	glFramebufferRenderbuffer(GL_FRAMEBUFFER, a->point, GL_RENDERBUFFER, rb[0]);
+	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb[1]);
+	glGenTextures(1, &tex);
+	glBindTexture(GL_TEXTURE_2D, tex);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)w, (GLsizei)h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+	glBindFramebuffer(GL_FRAMEBUFFER, fbo[2]);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+	glBindTexture(GL_TEXTURE_2D, 0);
+	pr_info("gl_test:   msdepth: %s %ux%u\n", a->name, w, h);
+	ok &= msl_complete("msdepth depth/stencil only", fbo[0]);
+	ok &= msl_complete("msdepth with colour", fbo[1]);
+	ok &= msl_complete("msdepth resolve target", fbo[2]);
+	ok &= gl_test_check(check_gl_error("msdepth setup"), 0, 0);
+	if (!ok)
+		goto out;
+
+	glViewport(0, 0, (GLsizei)w, (GLsizei)h);
+	glBindFramebuffer(GL_FRAMEBUFFER, fbo[0]);
+	glClearDepthf(1.0f);
+	glClearStencil(0);
+	glDepthMask(GL_TRUE);
+	glStencilMask(0xff);
+	glClear(GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+	if (a->stencil) {
+		glEnable(GL_STENCIL_TEST);
+		glStencilFunc(GL_ALWAYS, 1, 0xff);
+		glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+	} else {
+		glEnable(GL_DEPTH_TEST);
+		glDepthFunc(GL_ALWAYS);
+	}
+	msd_draw(true, w, h, -0.5f, 1, 1); /* window depth 0.25 */
+	ok &= gl_test_check(check_gl_error("msdepth depth/stencil draw"), 0, 0);
+
+	glBindFramebuffer(GL_FRAMEBUFFER, fbo[1]);
+	glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+	glClear(GL_COLOR_BUFFER_BIT);
+	glDepthMask(GL_FALSE);
+	glDepthFunc(GL_LESS);
+	glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
+	if (a->stencil)
+		glStencilFunc(GL_EQUAL, 1, 0xff);
+	msd_draw(false, w, h, -0.6f, 0, 1); /* green, window depth 0.2 */
+	if (a->stencil)
+		glStencilFunc(GL_EQUAL, 0, 0xff);
+	msd_draw(false, w, h, 0.0f, 1, 0); /* red, window depth 0.5 */
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_STENCIL_TEST);
+	glDepthMask(GL_TRUE);
+	ok &= gl_test_check(check_gl_error("msdepth test draws"), 0, 0);
+
+	glBindFramebuffer(GL_READ_FRAMEBUFFER, fbo[1]);
+	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo[2]);
+	glBlitFramebuffer(0, 0, (GLint)w, (GLint)h, 0, 0, (GLint)w, (GLint)h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+	glBindFramebuffer(GL_FRAMEBUFFER, fbo[2]);
+	ok &= gl_test_check(check_gl_error("msdepth resolve"), 0, 0);
+	ok &= msd_compare(a->name, w, h, at, points);
+	ok &= gl_test_check(check_gl_error("msdepth read-back"), 0, 0);
+out:
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glBindRenderbuffer(GL_RENDERBUFFER, 0);
+	glDeleteFramebuffers(3, fbo);
+	glDeleteRenderbuffers(2, rb);
+	glDeleteTextures(1, &tex);
+	return ok;
+}
+
+static int case_msdepth(void)
+{
+	static const struct msd_arm arm[] = {
+		{ "D24 depth", GL_DEPTH_COMPONENT24, GL_DEPTH_ATTACHMENT, false },
+		{ "D24S8 depth", GL_DEPTH24_STENCIL8, GL_DEPTH_STENCIL_ATTACHMENT, false },
+		{ "D24S8 stencil", GL_DEPTH24_STENCIL8, GL_DEPTH_STENCIL_ATTACHMENT, true },
+		{ "S8 stencil", GL_STENCIL_INDEX8, GL_STENCIL_ATTACHMENT, true },
+	};
+	/* inside, outside, edge */
+	static const uint32_t small[][2] = { { 40, 20 }, { 20, 40 }, { 32, 32 } };
+	/* the same, then beyond 64 in x and y */
+	static const uint32_t big[][2] = {
+		{ 40, 20 }, { 20, 40 }, { 32, 32 }, { 190, 100 }, { 150, 70 }, { 80, 110 }, { 100, 100 },
+	};
+	GLuint prog, vbo;
+	bool ok = true;
+
+	if (msl_skip(279, "msdepth", false))
+		return -3;
+	free_all_objects();
+	prog = link_program(gl_test_vs_src, gl_test_fs_src);
+	if (!prog)
+		return -1;
+	glUseProgram(prog);
+	glGenBuffers(1, &vbo);
+	glBindBuffer(GL_ARRAY_BUFFER, vbo);
+	cuv_attribs();
+	glDisable(GL_BLEND);
+	glDisable(GL_SCISSOR_TEST);
+	glDisable(GL_CULL_FACE);
+	for (unsigned i = 0; i < sizeof(arm) / sizeof(arm[0]); i++) {
+		ok &= msd_run(&arm[i], TW, TH, small, 3);
+		ok &= msd_run(&arm[i], 200u, 120u, big, 7);
+	}
+	glDeleteBuffers(1, &vbo);
+	glUseProgram(0);
+	glDeleteProgram(prog);
+	glViewport(0, 0, TW, TH);
+	glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+	glDepthFunc(GL_LESS);
+	glStencilFunc(GL_ALWAYS, 0, 0xff);
+	return ok ? 0 : -1;
+}
+
 /* ---- case 203: transform feedback capture, read back (tfcap) ---------------
  *
  * docs/es3/transform-feedback.md; open: #1226, #1227. The GL
@@ -30198,6 +30435,11 @@ static int run_case(int c, int pretransform, int debug, int *ended)
 		rc = case_imgdepth();
 		if (rc == -3)
 			return -3; /* skipped by name: an ES 2.0 library, or no EGLImage */
+		break;
+	case 279:
+		rc = case_msdepth();
+		if (rc == -3)
+			return -3; /* skipped by name: as 275 */
 		break;
 	case 224: case 225: case 226: case 227: case 228: case 229:
 		rc = c == 224 ? case_negapi_texsubimage2d() :
