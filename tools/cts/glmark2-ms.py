@@ -19,14 +19,17 @@ FrameTime ms, FPS) and the final score. `--cells` prints
 never fps alone.
 
 Exit 0: parsed. 1: a scene line damaged (cut off, FPS without FrameTime, a
-scene listed twice), a scene that started (`glmark2-mem: entry N [scene]`) and
+scene listed twice), a GPU hang no scene's result covers, a scene that started (`glmark2-mem: entry N [scene]`) and
 printed no result, the ran count of the summary line disagreeing with the
 lines, no score, or (with --cells) a requested scene without a time. 2: no
 glmark2 output in the log. Stdlib only.
 
-A caller can also ask parse() for the GPU hangs of each scene (slices.py
-cases does): the FPS line of a scene whose GPU work was reset or lost says
-nothing about it. The table and --cells do not look for them.
+The FPS line of a pass whose GPU work was reset or lost says nothing about
+it: its time holds the wait for the hung job. A list may name a scene more
+than once (each such line is a pass; the scene's row is the first). When any
+pass of a scene hung, the table prints the hang (the pass, the fence) in the
+place of its time and --cells gives no cells if it is one of the three. A
+caller can ask parse() for the hangs of each scene (slices.py cases does).
 """
 import re
 import sys
@@ -53,6 +56,12 @@ SUMMARY_RE = re.compile(r"glmark2: score (\d+): (\d+) scenes ran, (\d+) failed, 
 # A header-only line "[scene] opts:" (the X2) is a prefix by itself.
 SCENE = r"\[[\w-]+\] (?:<default>|[\w-]+=[^:\s]*(?::[\w-]+=[^:\s]*)*)"
 PREFIX_RE = re.compile(r"(?:^|\s)(%s):(?![\w-]+=)" % SCENE)
+# A later pass of a scene is cut the same way, but "glmark2-frame: [scene] ..."
+# and its like name a scene already seen too: only a prefix at the start of
+# the line (behind a console timestamp at most, "12:00:01" or ISO 8601 as
+# "2026-12-06T22:04:41.697+09:00") opens a further pass.
+PASS_PREFIX_RE = re.compile(r"^(?:\d[\d:.TZ+-]*)?\s*(%s):(?![\w-]+=)" % SCENE)
+ENTRY_RE = re.compile(r"glmark2-mem: entry (\d+) .*before setup")
 BARE_RE = re.compile(r"^(?:\S+ )?\s*(FPS: .*|Set up failed.*|Unsupported.*)$")
 # The lines of a hung, reset or lost GPU job, as the back ends print them in
 # the consoles under tools/cts/log/: (is a GPU reset, the words a detail
@@ -73,27 +82,39 @@ HANG_RES = (
 RESETS_RE = re.compile(r"glmark2: .*\bGPU resets (\d+)")
 
 
-def hang_detail(found):
+def hang_words(found):
     """the first line of each kind, in the order printed, and how many more"""
     first = {}
     for kind, _reset, words in found:
         first.setdefault(kind, words)
     more = len(found) - len(first)
-    return "GPU hang: " + "; ".join(first.values()) + (" (+%d more such lines)" % more if more else "")
+    return "; ".join(first.values()) + (" (+%d more such lines)" % more if more else "")
+
+
+def scene_hang_detail(hung, passes):
+    """hung: [(pass, list entry or None, lines)] of one scene; passes: how many
+    it had. A scene with one pass names neither."""
+    if passes == 1:
+        return "GPU hang: " + hang_words(hung[0][2])
+    return "GPU hang in %d of %d passes: " % (len(hung), passes) + "; ".join(
+        "pass %d%s: %s" % (n, "" if entry is None else " (entry %s)" % entry, hang_words(found))
+        for n, entry, found in hung)
 
 
 def parse(text, hangs=None):
     """-> (rows [(scene, ms, fps, note)], started scenes, score, summary, problems)
 
-    With a dict as hangs, it gets {scene: detail} for every scene during which
-    the GPU hung: the lines after the previous scene's result up to this
-    scene's own. A hang no scene's result covers, and a run that counts more
+    With a dict as hangs, it gets {scene: detail} for every scene during a pass
+    of which the GPU hung: the lines after the previous result up to that
+    pass's own. A hang no scene's result covers, and a run that counts more
     GPU resets than the scenes show, are added to the problems."""
     rows, started, problems = [], [], []
     held = []  # hang lines since the last result line: (kind, is a reset, words)
     resets_shown = resets_counted = 0
     score = summary = None
     seen = set()
+    passes, hung = {}, {}  # scene: how many passes, [(pass, entry, hang lines)]
+    entry = opened = last = None  # list entry, scene without its result yet, last result
     pending = None  # a started scene whose prefix was seen, its result not yet
     for line in text.splitlines():
         if hangs is not None:
@@ -102,6 +123,9 @@ def parse(text, hangs=None):
                 if m:
                     held.append((kind, reset, m.group(0).strip()))
                     break
+            m = ENTRY_RE.search(line)
+            if m:
+                entry = m.group(1)
             m = RESETS_RE.search(line)
             if m:
                 resets_counted = max(resets_counted, int(m.group(1)))
@@ -109,10 +133,11 @@ def parse(text, hangs=None):
         if m:
             # the scene started before this one never printed its result: the
             # hang was its, not this scene's
-            if held and started and started[-1] not in seen:
-                problems.append("%s in %s, which printed no result" % (hang_detail(held), started[-1]))
+            if held and opened is not None:
+                problems.append("GPU hang: %s in %s, which printed no result" % (hang_words(held), opened))
                 held = []
-            started.append(m.group(1))
+            opened = m.group(1)
+            started.append(opened)
             continue
         m = SCORE_RE.search(line)
         if m:
@@ -133,17 +158,26 @@ def parse(text, hangs=None):
             pending = None
         else:
             p = PREFIX_RE.search(line)
-            if p and p.group(1) not in seen:
+            if p and p.group(1) in seen:
+                p = PASS_PREFIX_RE.search(line)
+            if p:
                 pending = p.group(1)
             continue
+        if scene == opened:
+            opened = None
+        # a knob A/B image prints upstream's line once more: not another pass
+        if "glmark2-result: " in line and last == (scene, rest):
+            continue
+        last = (scene, rest)
+        passes[scene] = passes.get(scene, 0) + 1
+        if held:
+            hung.setdefault(scene, []).append((passes[scene], entry, held))
+            resets_shown += sum(reset for _kind, reset, _words in held)
+            held = []
         if scene in seen:
             problems.append("scene listed twice: %s" % scene)
             continue
         seen.add(scene)
-        if held:
-            hangs[scene] = hang_detail(held)
-            resets_shown += sum(reset for _kind, reset, _words in held)
-            held = []
         if rest.startswith("FPS:"):
             g = GOOD_RE.match(rest)
             if g:
@@ -153,8 +187,10 @@ def parse(text, hangs=None):
                 rows.append((scene, None, None, "damaged"))
         else:
             rows.append((scene, None, None, rest.split(":")[0].strip().lower()))
+    for scene, of_scene in hung.items():
+        hangs[scene] = scene_hang_detail(of_scene, passes[scene])
     if held:
-        problems.append("%s outside any scene" % hang_detail(held))
+        problems.append("GPU hang: %s outside any scene" % hang_words(held))
     if resets_counted > resets_shown:
         problems.append("the run counts %d GPU resets, the scenes show %d" % (resets_counted, resets_shown))
     return rows, started, score, summary, problems
@@ -168,7 +204,8 @@ def main(argv):
         return 2
     with open(args[0], encoding="utf-8", errors="replace") as f:
         text = f.read()
-    rows, started, score, summary, problems = parse(text)
+    hangs = {}
+    rows, started, score, summary, problems = parse(text, hangs)
     if not rows and score is None:
         print("error: no glmark2 output in %s" % args[0], file=sys.stderr)
         return 2
@@ -188,6 +225,8 @@ def main(argv):
             r = next((r for r in rows if r[0].startswith("[%s] " % name) and r[1] is not None), None)
             if r is None:
                 problems.append("no ms a frame for %s" % name)
+            elif r[0] in hangs:
+                problems.append("no ms a frame for %s: %s" % (name, hangs[r[0]]))
             else:
                 out.append("%s %.2f ms (%d FPS)" % (name, r[1], r[2]))
         if not problems:
@@ -196,8 +235,8 @@ def main(argv):
         print("| scene | FrameTime ms | FPS |")
         print("|---|---:|---:|")
         for scene, ms, fps, note in rows:
-            if ms is None:
-                print("| %s | %s | - |" % (scene, note))
+            if ms is None or scene in hangs:
+                print("| %s | %s | - |" % (scene, "; ".join(filter(None, (note, hangs.get(scene))))))
             else:
                 print("| %s | %.2f | %d |" % (scene, ms, fps))
         print()
