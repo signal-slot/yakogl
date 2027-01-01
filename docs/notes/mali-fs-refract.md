@@ -412,7 +412,9 @@ coordinate after the `pow`, as Mesa's tree grafting of `c` does.
 
 - A `max` or `pow` beside a chain in another shape than 3fae's specular
   term: a `max` inside a coordinate, a `pow` whose base is not a clamped
-  dot product, a colour that scales the `pow` by a uniform. No reference.
+  dot product, a colour that scales the `pow` by a uniform. On the old
+  walks only: the shader NIR path compiles the three, byte-equal to their
+  references gm2_refrarith_1..3.
 - A coordinate through a refract whose ratio is not a constant, or a
   `refract` of `vec2` or `vec4`: no reference.
 - A cube map or a projected look-up beside another: unchanged (the

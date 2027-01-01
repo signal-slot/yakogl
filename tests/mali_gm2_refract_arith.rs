@@ -38,9 +38,12 @@ fn gm2_refrtex_4_matches_its_reference() {
     mali_ref::assert_matches("gm2_refrtex_4");
 }
 
-/// Forms beside a chain that no reference draws stay refused: a `max`
-/// inside a coordinate, a `pow` the colour scales by a uniform, a `pow`
-/// whose base is no clamped dot product.
+/// Forms beside a chain that the old walks refuse: a `max` inside a
+/// coordinate, a `pow` the colour scales by a uniform, a `pow` whose base is
+/// no clamped dot product. Mesa's words of each are gm2_refrarith_1..3
+/// (tools/mali/deqp_ref.sh, `--uniform-values`). The shader NIR path compiles
+/// all three and is byte-equal; the old walks refuse them as a gap or are
+/// byte-equal too.
 #[test]
 fn forms_without_a_reference_stay_refused() {
     let bodies = [
@@ -50,11 +53,15 @@ fn forms_without_a_reference_stay_refused() {
         "float h = pow(nn.x, 50.0); \
          gl_FragColor = vec4(0.75) * h + texture2D(m0, r.st * 0.5 + 0.5) + texture2D(m1, vp.xy * 0.5 + 0.5);",
     ];
-    for b in bodies {
-        let fs = format!("{HEAD} {b} }}");
-        match mali_ref::compile_pair(VS, &fs) {
-            Ok(_) => panic!("`{b}` compiles, but no reference draws it"),
-            Err(e) => assert!(mali_ref::is_gap(&e), "`{b}`: {e}"),
+    for (i, b) in bodies.into_iter().enumerate() {
+        let name = format!("gm2_refrarith_{}", i + 1);
+        let r = mali_ref::Reference::load(&name);
+        assert_eq!(r.vs.trim(), VS, "{name}: the reference is the form's pair");
+        assert_eq!(r.fs.trim(), format!("{HEAD} {b} }}"), "{name}: the reference is the form's pair");
+        if cfg!(mali_snir) {
+            mali_ref::assert_matches(&name);
+        } else {
+            mali_ref::assert_held(&name, "");
         }
     }
 }
