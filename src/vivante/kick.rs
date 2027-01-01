@@ -78,7 +78,7 @@ pub fn wait_kick(stamp: u32) -> i32 {
         return -1;
     }
     let fence = backend::kick_fence(stamp);
-    if fence <= 0 || backend::completed_fence() >= fence {
+    if fence <= 0 || backend::fence_completed(fence) {
         return 0;
     }
     backend::g().waits += 1;

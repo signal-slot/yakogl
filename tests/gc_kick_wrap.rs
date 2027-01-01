@@ -8,9 +8,14 @@
 //! table (src/vivante/backend.rs), with the counter set a few kicks before
 //! `u32::MAX` (`set_last_kick`). The OSAL is a stand-in whose jobs finish
 //! only when the test says so ([`complete`]) or the library waits; each wait
-//! is kept with its fence. Fences are 64 bits wide and do not wrap, so they
-//! say which job an id meant. With `test-knobs` the mipmap chain also stays
-//! in the open kick and is waited for by its id (`gc_chain_open_kick`).
+//! is kept with its fence, which says which job an id meant. With
+//! `test-knobs` the mipmap chain also stays in the open kick and is waited
+//! for by its id (`gc_chain_open_kick`).
+//!
+//! The fences wrap too: the GC7000 driver (driver/src/vivante/gc_render.c)
+//! numbers them in 32 bits, 0 left out, and the OSAL hands them on in an
+//! `int64_t`, so after `u32::MAX` comes 1. The `..._fence_wrap` cases set
+//! the stand-in's counter a few jobs before that.
 //!
 //! gate: test host-test,gpu-vivante,shaderc-online
 //! gate: test host-test,gpu-vivante,shaderc-online,test-knobs every-declared
@@ -110,14 +115,21 @@ unsafe extern "C" fn m_init(_arg: *mut c_void) -> i32 {
 unsafe extern "C" fn m_submit(_kick: *const c_void, _len: usize) -> i64 {
     let mut j = watched();
     j.submits += 1;
-    j.last += 1;
+    j.last = if j.last == i64::from(u32::MAX) { 1 } else { j.last + 1 };
     j.last
+}
+
+/// Is fence `a` after fence `b` on the driver's 32-bit counter?
+fn later(a: i64, b: i64) -> bool {
+    b == 0 || (a as u32).wrapping_sub(b as u32) as i32 > 0
 }
 
 unsafe extern "C" fn m_wait(fence: i64, _timeout_us: i64) -> i32 {
     let mut j = watched();
     j.waits.push(fence);
-    j.done = j.done.max(fence);
+    if later(fence, j.done) {
+        j.done = fence;
+    }
     0
 }
 
@@ -182,12 +194,12 @@ impl Drop for Base {
     }
 }
 
-fn install() -> Base {
+fn install(fences: u32) -> Base {
     static LOCK: Mutex<()> = Mutex::new(());
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     /* the addresses go on: each is handed out once */
     let mut j = watched();
-    *j = Jobs { bump: j.bump, ..Jobs::default() };
+    *j = Jobs { bump: j.bump, last: i64::from(fences), done: i64::from(fences), ..Jobs::default() };
     drop(j);
     // SAFETY: statics; the lock serialises the tests.
     unsafe {
@@ -206,7 +218,9 @@ fn last_fence() -> i64 {
 /// The GPU finishes the job of `fence` and those before it.
 fn complete(fence: i64) {
     let mut j = watched();
-    j.done = j.done.max(fence);
+    if later(fence, j.done) {
+        j.done = fence;
+    }
 }
 
 /// The fences waited for inside `f`, and its answer.
@@ -224,6 +238,10 @@ const WINDOW_PHYS: u64 = 0x3000_0000;
 /// least to be well past the wrap.
 const START: u32 = u32::MAX - 4;
 const STEPS: usize = 10;
+/// The last job's fence when a fence-wrap scene starts.
+const FENCE_START: u32 = u32::MAX - 4;
+/// A last kick far from the ids' wrap, for the fence-wrap cases.
+const PLAIN_KICKS: u32 = 7;
 
 const PLAIN_VS: &str = "attribute vec4 a_position;\nvoid main() { gl_Position = a_position; }\n";
 const PLAIN_FS: &str = "precision mediump float;\nvoid main() { gl_FragColor = vec4(0.25, 0.5, 0.75, 1.0); }\n";
@@ -268,7 +286,13 @@ fn program(vs: &str, fs: &str) -> GLuint {
 
 /// The scene with every job done and `last` as the last kick submitted.
 fn scene(last: u32) -> Scene {
-    let base = install();
+    scene_with_fences(last, 0)
+}
+
+/// [`scene`] with the fence of the last job, done, at `fences` before the
+/// library starts.
+fn scene_with_fences(last: u32, fences: u32) -> Scene {
+    let base = install(fences);
     // SAFETY: EGL calls with live handles and EGL_NONE-terminated lists.
     let (dpy, surface, ctx) = unsafe {
         let dpy = eglGetDisplay(core::ptr::null_mut());
@@ -395,7 +419,19 @@ fn texture() -> GLuint {
 /// frame before, that one alone, at every frame across the wrap.
 #[test]
 fn a_swap_waits_for_the_frame_before_and_no_other() {
-    let s = scene(START);
+    let frames = swaps(&scene(START));
+    assert!(frames[0].0 > frames[STEPS - 1].0, "the ids wrapped: {frames:?}");
+}
+
+/// The same while the fences wrap.
+#[test]
+fn a_swap_waits_for_the_frame_before_across_the_fence_wrap() {
+    let frames = swaps(&scene_with_fences(PLAIN_KICKS, FENCE_START));
+    assert!(frames[0].1 > frames[STEPS - 1].1, "the fences wrapped: {frames:?}");
+}
+
+/// [`STEPS`] frames, each swapped: every frame's kick id and fence.
+fn swaps(s: &Scene) -> Vec<(u32, i64)> {
     let mut frames: Vec<(u32, i64)> = Vec::new();
     for i in 0..STEPS {
         let (waited, id) = waits(|| {
@@ -412,7 +448,7 @@ fn a_swap_waits_for_the_frame_before_and_no_other() {
         assert_eq!(waited, frames.last().map(|f| f.1).into_iter().collect::<Vec<_>>(), "frame {i}, kick {id}");
         frames.push((id, last_fence()));
     }
-    assert!(frames[0].0 > frames[STEPS - 1].0, "the ids wrapped: {frames:?}");
+    frames
 }
 
 /// A sync is unsignaled while its job runs and signaled once it finished,
@@ -548,6 +584,53 @@ fn a_wait_takes_the_job_of_its_id_in_any_slot() {
     }
 }
 
+/// Jobs outstanding while the fences wrap: a job with a small new fence runs
+/// although the last one done has a large old one. It reads pending, a wait
+/// takes it, and `glFinish` takes what still runs.
+#[test]
+fn a_job_past_the_fence_wrap_is_pending_until_it_is_done() {
+    for fences in u32::MAX - 6..=u32::MAX {
+        let s = scene_with_fences(PLAIN_KICKS, fences);
+        for step in 0..STEPS {
+            let id = s.draw(0, None);
+            // SAFETY: a plain GL call.
+            unsafe { glFlush() };
+            let fence = last_fence();
+            assert!(kick_pending(id), "step {step}: kick {id} of fence {fence} runs");
+            if step % 2 == 0 {
+                assert_eq!(waits(|| wait_kick(id)), (vec![fence], Some(0)), "step {step}: kick {id}");
+            } else {
+                // SAFETY: a plain GL call.
+                let (waited, ()) = waits(|| unsafe { glFinish() });
+                assert!(waited.contains(&fence), "step {step}: glFinish waits for fence {fence}: {waited:?}");
+            }
+            assert!(!kick_pending(id), "step {step}: kick {id} finished");
+        }
+        assert!(last_fence() < i64::from(fences), "the fences wrapped: {}", last_fence());
+    }
+}
+
+/// A stream slot is recorded again only after its job is done, also when the
+/// job that still runs in it has a fence from past the wrap.
+#[test]
+fn a_slot_waits_for_its_job_across_the_fence_wrap() {
+    /* the setup submits a job: the first one recorded is still before it */
+    for fences in u32::MAX - 6..=u32::MAX - 2 {
+        let s = scene_with_fences(PLAIN_KICKS, fences);
+        let mut jobs = Vec::new();
+        for step in 0..STEPS {
+            let (waited, _) = waits(|| s.draw(0, None));
+            /* four stream slots (GC_FRAMES): the job four back holds this one */
+            let holder: Vec<i64> = jobs.len().checked_sub(4).map(|i| jobs[i]).into_iter().collect();
+            assert_eq!(waited, holder, "step {step}: {jobs:?}");
+            // SAFETY: a plain GL call.
+            unsafe { glFlush() };
+            jobs.push(last_fence());
+        }
+        assert!(jobs[STEPS - 1] < jobs[0], "the fences wrapped: {jobs:?}");
+    }
+}
+
 /// `kick_id() - 1` names the last job submitted, also while that is the job
 /// of `u32::MAX` and the id is 1, which no job has then.
 #[test]
@@ -569,18 +652,31 @@ fn the_id_before_the_open_kick_is_the_last_jobs() {
 /// the chain's jobs, also when they are the first after the wrap.
 #[test]
 fn a_write_waits_for_the_mipmap_chains_job() {
-    chains(false);
+    chains(false, START, 0);
+}
+
+/// The same while the fences wrap: the chain is waited for by its fence.
+#[test]
+fn a_write_waits_for_the_mipmap_chains_job_across_the_fence_wrap() {
+    chains(false, PLAIN_KICKS, FENCE_START);
 }
 
 /// The same with the chain left in the open kick and waited for by its id.
 #[cfg(feature = "test-knobs")]
 #[test]
 fn a_write_waits_for_the_mipmap_chains_kick_by_its_id() {
-    chains(true);
+    chains(true, START, 0);
+}
+
+/// The same while the fences wrap.
+#[cfg(feature = "test-knobs")]
+#[test]
+fn a_write_waits_for_the_mipmap_chains_kick_across_the_fence_wrap() {
+    chains(true, PLAIN_KICKS, FENCE_START);
 }
 
 /// `open_kick`: `gc_chain_open_kick`, which only a `test-knobs` build has.
-fn chains(open_kick: bool) {
+fn chains(open_kick: bool, last: u32, fences: u32) {
     /// The knob back off, however the case ends.
     struct Knob;
     impl Drop for Knob {
@@ -589,12 +685,13 @@ fn chains(open_kick: bool) {
             gc_debug_set_chain_open_kick(0);
         }
     }
-    let _s = scene(START);
+    let _s = scene_with_fences(last, fences);
     let _knob = Knob;
     #[cfg(feature = "test-knobs")]
     gc_debug_set_chain_open_kick(i32::from(open_kick));
     let texels = [0x80u8; 8 * 8 * 4];
     let mut ids = Vec::new();
+    let mut chain_fences = Vec::new();
     for i in 0..STEPS {
         let tex = texture();
         let (id, submits) = (kick_id(), watched().submits);
@@ -614,11 +711,16 @@ fn chains(open_kick: bool) {
         assert!(waited.contains(&last_fence()), "step {i}: the write waits for kick {id}: {waited:?}");
         assert!(!kick_pending(id), "step {i}: kick {id} finished");
         ids.push(id);
+        chain_fences.push(last_fence());
         // SAFETY: plain GL calls on a live name.
         unsafe {
             glFinish();
             glDeleteTextures(1, &tex);
         }
     }
-    assert!(ids[0] > ids[STEPS - 1], "the ids wrapped: {ids:?}");
+    if fences == 0 {
+        assert!(ids[0] > ids[STEPS - 1], "the ids wrapped: {ids:?}");
+    } else {
+        assert!(chain_fences[0] > chain_fences[STEPS - 1], "the fences wrapped: {chain_fences:?}");
+    }
 }

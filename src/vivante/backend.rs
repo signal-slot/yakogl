@@ -3582,7 +3582,7 @@ fn frame_open(target_gpu: u64, w: u32, h: u32) -> i32 {
 
     /* the frame's buffers are still in the GPU's hands until its fence has
      * completed; wait rather than overwrite a stream being fetched */
-    if fence > 0 && completed_fence() < fence {
+    if fence > 0 && !fence_completed(fence) {
         g.waits += 1;
         if wait_fence(fence) != 0 {
             return -1;
@@ -3942,11 +3942,29 @@ fn emit_rs_clear(f: &mut GcFrame, gl: &GlesDraw, ds: (u32, u32, u32)) -> bool {
 
 /* ---- the backend entry points ------------------------------------------- */
 
-pub(super) fn completed_fence() -> i64 {
+fn completed_fence() -> i64 {
     match osal::ops().and_then(|o| o.completed) {
         // SAFETY: a plain query of the OSAL.
         Some(f) => unsafe { f() },
         None => i64::MAX, /* no way to ask: nothing is ever still pending */
+    }
+}
+
+/// Has the job of `fence` (> 0) completed?
+///
+/// The GC7000 driver numbers its jobs in a `u32`, 0 left out
+/// (driver/src/vivante/gc_render.c), and the OSAL hands the number on in the
+/// `i64`: after `u32::MAX` comes 1. Two such numbers are ordered by their
+/// wrapping distance, as the driver's own `fence_done` is, and right for
+/// fences less than 2^31 apart: an older one can read as running, which
+/// costs a wait. An answer outside the 32 bits is not that counter's
+/// (`completed_fence`'s "cannot ask") and is ordered as it is; 0 is "no job
+/// completed yet".
+pub(super) fn fence_completed(fence: i64) -> bool {
+    let done = completed_fence();
+    match (u32::try_from(done), u32::try_from(fence)) {
+        (Ok(done), Ok(fence)) => done != 0 && kick_order::at_or_before(fence, done),
+        _ => done >= fence,
     }
 }
 
@@ -5157,7 +5175,7 @@ fn wait_frame(i: usize) -> i32 {
     let g = g();
     let fence = g.frames[i].fence;
 
-    if fence <= 0 || completed_fence() >= fence {
+    if fence <= 0 || fence_completed(fence) {
         return 0;
     }
     g.waits += 1;
@@ -5205,7 +5223,7 @@ pub extern "C" fn gc_finish_previous() -> i32 {
     let newest = g.frames[(g.cur + GC_FRAMES - 1) % GC_FRAMES].fence;
     let prev = core::mem::replace(&mut g.swap_fence, newest);
 
-    if prev <= 0 || completed_fence() >= prev {
+    if prev <= 0 || fence_completed(prev) {
         0
     } else {
         g.waits += 1;
@@ -5295,7 +5313,7 @@ fn kick_pending(kick_id: u32) -> bool {
         return g.recording;
     }
     /* no slot: 0, or too old to still be in flight */
-    kick_slot(kick_id).is_some_and(|f| f.fence > 0 && completed_fence() < f.fence)
+    kick_slot(kick_id).is_some_and(|f| f.fence > 0 && !fence_completed(f.fence))
 }
 
 /// The GL core drops the storage `[base, base + bytes)`: what the back end
