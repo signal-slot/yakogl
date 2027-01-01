@@ -28699,8 +28699,9 @@ static int case_fetchgang(void)
  *      makes no partial-render state for
  *   g  RGBA8, 1024x1024, one sample, in a scratch slot that was reused
  *   h  a 16-bit depth texture, 1024x1024, and no colour attachment
+ *   i  as g, in a slot that kept its scratch memory
  *
- * Arms e to h are not in the default selection. The programs of e and f are
+ * Arms e to i are not in the default selection. The programs of e and f are
  * in gl_test_prvariants.inc and need an ES 3.0 library.
  *
  * Layer k is a 512x512 rectangle at x = 173k mod (width - 512), y = 97k mod
@@ -28741,6 +28742,12 @@ static int case_fetchgang(void)
  * must have got a scratch of its size, else the arm is NOT EXERCISED and a line
  * names the step.
  *
+ * Arm i is arm g with a first other size, 1088x1024, whose scratch is larger
+ * than the target's: the slot the target takes keeps its memory. That size's
+ * frame is partially rendered too, so the memory holds another layout's pixels
+ * when it is taken over (prv_kept_wh in gl_test_prvariants.inc, with how the
+ * log shows that the memory was kept).
+ *
  * Arm h stores no colour. Its kick has no scratch to ask for, so the first frame
  * asks another question: with no filler layer, is the depth read back right? If
  * not, the sweep is left out (FAIL depth, 0 steps) and the partial render is not
@@ -28765,7 +28772,7 @@ static int case_fetchgang(void)
 #ifndef CONFIG_GL_TEST_PRVARIANTS_MSAA_SIZE
 #define CONFIG_GL_TEST_PRVARIANTS_MSAA_SIZE 1024
 #endif
-#define PRV_ARMS      8u
+#define PRV_ARMS      9u
 /* No arm starts later than this into the case: with one 20 s fence wait and the
  * sample's 20 s hold after it, the run ends inside the 150 s the AM62P image
  * feeds its watchdog for (CONFIG_YAKOGL_AM62P_WDT_SECONDS). */
@@ -28779,6 +28786,7 @@ enum prv_kind {
 	PRV_TWO_RGBA8, /* two attachments: no partial-render state (arm f) */
 	PRV_REUSED_RGBA8, /* PRV_RGBA8 in a reused scratch slot (arm g) */
 	PRV_DEPTH_ONLY,   /* a depth texture, no colour (arm h) */
+	PRV_KEPT_RGBA8,   /* PRV_RGBA8 in a reused slot that kept its memory (arm i) */
 };
 
 struct prv_arm {
@@ -29056,7 +29064,8 @@ static const char *prv_two_verdict(bool stopped, bool timed_out, bool hwr, bool 
 static enum prv_result prv_run_arm(const struct prv_arm *a, GLuint prog)
 {
 	static const GLenum both[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
-	const bool two = a->kind == PRV_TWO_RGBA8, reused = a->kind == PRV_REUSED_RGBA8;
+	const bool two = a->kind == PRV_TWO_RGBA8;
+	const bool reused = a->kind == PRV_REUSED_RGBA8 || a->kind == PRV_KEPT_RGBA8;
 	const bool zonly = a->kind == PRV_DEPTH_ONLY;
 	GLuint tex2 = 0, own = 0;
 	GLuint tex = 0, rb[2] = { 0, 0 }, fbo[2] = { 0, 0 }, vbo = 0;
@@ -29181,7 +29190,7 @@ static enum prv_result prv_run_arm(const struct prv_arm *a, GLuint prog)
 		gl_ok = check_gl_error("prvariants first layer");
 		/* arm f's kick has none by design, and goes on */
 		if (reused) {
-			state = prv_reuse_slot(fbo[0], a->w, a->h, tmo0, hwr0, &gl_ok); /* it names the step */
+			state = prv_reuse_slot(a->id, fbo[0], a->w, a->h, a->start, FPR_P, tmo0, hwr0, &gl_ok); /* it names the step */
 		} else if (zonly) {
 			/* no scratch to ask for; after a stop or a timeout nothing is worth reading */
 			if (prv_reuse_sound(tmo0, hwr0, gl_ok)) {
@@ -29288,6 +29297,7 @@ static int case_prvariants(void)
 		{ 'f', "two RGBA8 1024x1024 x1", FPR_SIZE, FPR_SIZE, 1, 2, start, 0, PRV_TWO_RGBA8 },
 		{ 'g', "RGBA8 1024x1024 x1, reused slot", FPR_SIZE, FPR_SIZE, 1, 1, start, 1, PRV_REUSED_RGBA8 },
 		{ 'h', "depth only 1024x1024 x1", FPR_SIZE, FPR_SIZE, 1, 1, start, 1, PRV_DEPTH_ONLY },
+		{ 'i', "RGBA8 1024x1024 x1, kept slot", FPR_SIZE, FPR_SIZE, 1, 1, start, 1, PRV_KEPT_RGBA8 },
 	};
 	const char *sel = CONFIG_GL_TEST_PRVARIANTS_ARMS;
 	const uint32_t t0 = now_ms();
@@ -29299,7 +29309,7 @@ static int case_prvariants(void)
 		return -1;
 	for (const char *p = sel; *p; p++)
 		if (*p < 'a' || *p >= 'a' + (char)PRV_ARMS) {
-			pr_err("gl_test: prvariants: CONFIG_GL_TEST_PRVARIANTS_ARMS \"%s\": '%c' is no arm (a to h)\n", sel, *p);
+			pr_err("gl_test: prvariants: CONFIG_GL_TEST_PRVARIANTS_ARMS \"%s\": '%c' is no arm (a to i)\n", sel, *p);
 			return -1;
 		}
 	if (strchr(sel, 'f') && strcmp(sel, "f") != 0) {
