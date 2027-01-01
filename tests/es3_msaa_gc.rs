@@ -34,20 +34,21 @@
 //! gate: test host-test,gpu-vivante,shaderc-online,msaa-fbo
 
 #![cfg(all(feature = "host-test", feature = "gpu-vivante", feature = "shaderc-online", not(feature = "report-es2")))]
-/* the pixel helpers serve the `msaa-fbo` tests */
-#![cfg_attr(not(feature = "msaa-fbo"), allow(dead_code))]
+/* not every helper of the shared modules is used here */
+#![allow(dead_code)]
 
-use core::ffi::{c_char, c_void};
-use std::ffi::CString;
+#[cfg(feature = "msaa-fbo")]
+use core::ffi::c_void;
 #[cfg(feature = "msaa-fbo")]
 use yakogl::backend::*;
 use yakogl::gl::consts::*;
-use yakogl::gl::draw::*;
+#[cfg(feature = "msaa-fbo")]
+use yakogl::gl::draw::glDrawArrays;
 use yakogl::gl::framebuffer::*;
-use yakogl::gl::program::*;
-use yakogl::gl::shader::*;
+#[cfg(feature = "msaa-fbo")]
 use yakogl::gl::state::*;
 use yakogl::gl::types::*;
+#[cfg(feature = "msaa-fbo")]
 use yakogl::gl::vertex::*;
 use yakogl::vivante::backend::yakogl_backend_vivante;
 #[cfg(feature = "msaa-fbo")]
@@ -56,210 +57,12 @@ use yakogl::vivante::regs::*;
 #[path = "common/gc_msaa_model.rs"]
 mod gc_msaa_model;
 use gc_msaa_model::*;
+#[path = "common/gc_msaa_gl.rs"]
+mod gc_msaa_gl;
+use gc_msaa_gl::draw;
+use gc_msaa_gl::*;
 
 /* ---- GL helpers ------------------------------------------------------------ */
-
-fn err() -> GLenum {
-    // SAFETY: a plain GL call.
-    unsafe { glGetError() }
-}
-
-fn clear_errors() {
-    while err() != GL_NO_ERROR {}
-}
-
-fn geti(pname: GLenum) -> GLint {
-    let mut v = -1;
-    // SAFETY: one value.
-    unsafe { glGetIntegerv(pname, &mut v) };
-    v
-}
-
-fn shader(ty: GLenum, text: &str) -> GLuint {
-    let text = CString::new(text).unwrap();
-    // SAFETY: plain GL calls; one NUL-terminated source.
-    unsafe {
-        let s = glCreateShader(ty);
-        let p: [*const c_char; 1] = [text.as_ptr()];
-        glShaderSource(s, 1, p.as_ptr(), core::ptr::null());
-        glCompileShader(s);
-        let mut ok: GLint = 0;
-        glGetShaderiv(s, GL_COMPILE_STATUS, &mut ok);
-        assert_eq!(ok, 1, "{text:?} did not compile");
-        s
-    }
-}
-
-/// Use a program writing the constant `rgba`.
-fn colour_program(rgba: [f32; 4]) {
-    const VS: &str = "#version 300 es\nin vec4 p;\nvoid main() { gl_Position = p; }\n";
-    let fs = format!(
-        "#version 300 es\nprecision highp float;\nlayout(location = 0) out vec4 o;\nvoid main() {{ o = vec4({:?}, {:?}, {:?}, {:?}); }}\n",
-        rgba[0], rgba[1], rgba[2], rgba[3]
-    );
-    // SAFETY: plain GL calls.
-    unsafe {
-        let p = glCreateProgram();
-        glAttachShader(p, shader(GL_VERTEX_SHADER, VS));
-        glAttachShader(p, shader(GL_FRAGMENT_SHADER, &fs));
-        glBindAttribLocation(p, 0, c"p".as_ptr());
-        glLinkProgram(p);
-        let mut ok: GLint = 0;
-        glGetProgramiv(p, GL_LINK_STATUS, &mut ok);
-        assert_eq!(ok, 1, "link failed");
-        glUseProgram(p);
-    }
-}
-
-/// The error of `glRenderbufferStorageMultisample(.., samples, format, SIZE, SIZE)`
-/// on a fresh renderbuffer, and the renderbuffer.
-fn storage(samples: GLsizei, format: GLenum) -> (GLenum, GLuint) {
-    let mut rb = 0;
-    // SAFETY: plain GL calls.
-    unsafe {
-        glGenRenderbuffers(1, &mut rb);
-        glBindRenderbuffer(GL_RENDERBUFFER, rb);
-    }
-    clear_errors();
-    // SAFETY: a plain GL call.
-    unsafe { glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, format, SIZE as GLsizei, SIZE as GLsizei) };
-    (err(), rb)
-}
-
-fn rb_samples(rb: GLuint) -> GLint {
-    let mut v = -1;
-    // SAFETY: one value; a renderbuffer this test made.
-    unsafe {
-        glBindRenderbuffer(GL_RENDERBUFFER, rb);
-        glGetRenderbufferParameteriv(GL_RENDERBUFFER, GL_RENDERBUFFER_SAMPLES, &mut v);
-    }
-    v
-}
-
-fn internalformat(format: GLenum, pname: GLenum) -> GLint {
-    let mut v = -1;
-    // SAFETY: room for one value.
-    unsafe { glGetInternalformativ(GL_RENDERBUFFER, format, pname, 1, &mut v) };
-    assert_eq!(err(), GL_NO_ERROR);
-    v
-}
-
-struct Fbo {
-    fb: GLuint,
-    colour: GLuint,
-    depth: Option<GLuint>,
-}
-
-/// A bound `SIZE` x `SIZE` framebuffer with a `colour_format` renderbuffer of
-/// `samples` and, when `depth` names a format, a depth renderbuffer of the
-/// same count. A storage error comes back as `Err(error)`.
-fn framebuffer_of(samples: GLsizei, colour_format: GLenum, depth: Option<GLenum>) -> Result<Fbo, GLenum> {
-    let mut fb = 0;
-    // SAFETY: plain GL calls.
-    unsafe {
-        glGenFramebuffers(1, &mut fb);
-        glBindFramebuffer(GL_FRAMEBUFFER, fb);
-    }
-    let (e, colour) = storage(samples, colour_format);
-    if e != GL_NO_ERROR {
-        return Err(e);
-    }
-    // SAFETY: a renderbuffer this test made.
-    unsafe { glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, colour) };
-    let depth = match depth {
-        Some(f) => {
-            let (e, rb) = storage(samples, f);
-            if e != GL_NO_ERROR {
-                return Err(e);
-            }
-            let attach = if f == GL_DEPTH24_STENCIL8 { GL_DEPTH_STENCIL_ATTACHMENT } else { GL_DEPTH_ATTACHMENT };
-            // SAFETY: a renderbuffer this test made.
-            unsafe { glFramebufferRenderbuffer(GL_FRAMEBUFFER, attach, GL_RENDERBUFFER, rb) };
-            Some(rb)
-        }
-        None => None,
-    };
-    // SAFETY: a plain GL call.
-    let status = unsafe { glCheckFramebufferStatus(GL_FRAMEBUFFER) };
-    assert_eq!(status, GL_FRAMEBUFFER_COMPLETE, "samples {samples}");
-    Ok(Fbo { fb, colour, depth })
-}
-
-/// [`framebuffer_of`] with an RGBA8 colour renderbuffer.
-fn framebuffer(samples: GLsizei, depth: Option<GLenum>) -> Result<Fbo, GLenum> {
-    framebuffer_of(samples, GL_RGBA8, depth)
-}
-
-/// Draw the quad `[left, right] x [-1, 1]` at depth `z` in `rgba` and hand
-/// back what the back end was given for it. The NDC x of pixel edge `px` is
-/// `px / SIZE * 2 - 1`.
-fn draw_quad(left: f32, right: f32, z: f32, rgba: [f32; 4]) -> Seen {
-    let quad = [left, -1.0, z, 1.0, right, -1.0, z, 1.0, left, 1.0, z, 1.0, right, 1.0, z, 1.0];
-    colour_program(rgba);
-    SEEN.lock().unwrap().clear();
-    // SAFETY: plain GL calls; `quad` outlives the finish.
-    unsafe {
-        glViewport(0, 0, SIZE as GLsizei, SIZE as GLsizei);
-        glEnableVertexAttribArray(0);
-        glVertexAttribPointer(0, 4, GL_FLOAT, 0, 0, quad.as_ptr() as *const c_void);
-        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-        glFinish();
-    }
-    assert_eq!(err(), GL_NO_ERROR);
-    let s = core::mem::take(&mut *SEEN.lock().unwrap());
-    s.into_iter().rev().find(|s| s.draws).expect("the draw reached the back end")
-}
-
-/// Draw the quad `[-1, right] x [-1, 1]` (see [`draw_quad`]).
-fn draw_left_of(right: f32, z: f32, rgba: [f32; 4]) -> Seen {
-    draw_quad(-1.0, right, z, rgba)
-}
-
-/// A whole-target draw of `rgba`.
-fn draw(rgba: [f32; 4]) -> Seen {
-    draw_left_of(1.0, 0.5, rgba)
-}
-
-fn clear(rgba: [f32; 4]) {
-    // SAFETY: plain GL calls.
-    unsafe {
-        glClearColor(rgba[0], rgba[1], rgba[2], rgba[3]);
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
-    }
-}
-
-/// Resolve blit of `read` into a fresh single-sample framebuffer of the same
-/// size (with a depth/stencil renderbuffer), `mask` as the buffers; the GL
-/// error and the target, left bound as the read framebuffer.
-fn resolve_blit(read: &Fbo, mask: GLbitfield) -> (GLenum, Fbo) {
-    let dst = framebuffer(0, Some(GL_DEPTH24_STENCIL8)).expect("a single-sample target");
-    // SAFETY: plain GL calls on names this test made.
-    unsafe {
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, read.fb);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dst.fb);
-        glReadBuffer(GL_COLOR_ATTACHMENT0);
-    }
-    clear_errors();
-    let n = SIZE as GLint;
-    // SAFETY: a plain GL call.
-    unsafe { glBlitFramebuffer(0, 0, n, n, 0, 0, n, n, mask, GL_NEAREST) };
-    let e = err();
-    // SAFETY: a plain GL call.
-    unsafe { glBindFramebuffer(GL_READ_FRAMEBUFFER, dst.fb) };
-    (e, dst)
-}
-
-/// RGBA8 of pixel (`x`, 8) of the bound read framebuffer.
-fn pixel(x: i32) -> [u8; 4] {
-    let mut p = [0xeeu8; 4];
-    // SAFETY: four writable bytes.
-    unsafe { glReadPixels(x, 8, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, p.as_mut_ptr() as *mut c_void) };
-    p
-}
-
-const RED: [f32; 4] = [1.0, 0.0, 0.0, 1.0];
-const BLUE: [f32; 4] = [0.0, 0.0, 1.0, 1.0];
-const BLACK: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 
 /* ---- feature off: the pins of the single-sampled FBOs ----------------------- */
 
@@ -382,20 +185,6 @@ fn a_draw_into_zero_samples_reaches_the_back_end_single_sampled() {
 }
 
 /* ---- msaa-fbo: 4x framebuffer objects ----------------------------------------- */
-
-/// The pixel `[r, g, b, a]` lies within one step of `want` on each channel
-/// (the RS's rounding of an average of two is a board fact).
-#[cfg(feature = "msaa-fbo")]
-fn near(got: [u8; 4], want: [u8; 4]) -> bool {
-    got.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 1)
-}
-
-#[cfg(feature = "msaa-fbo")]
-const RED8: [u8; 4] = [255, 0, 0, 255];
-#[cfg(feature = "msaa-fbo")]
-const BLUE8: [u8; 4] = [0, 0, 255, 255];
-#[cfg(feature = "msaa-fbo")]
-const BLACK8: [u8; 4] = [0, 0, 0, 255];
 
 /// The table says 4 under `msaa-fbo` (note (a), (b)1).
 #[cfg(feature = "msaa-fbo")]
@@ -763,67 +552,6 @@ fn a_scaled_or_shifted_resolve_is_invalid_operation() {
 /// is legal and the resolved framebuffer stays complete and drawable.
 ///
 /// The GPU model runs neither the depth test nor a 1x draw, so the colour
-/// The D24S8 words (depth in bits 31..8, stencil in 7..0) of the
-/// single-sampled `SIZE` x `SIZE` depth renderbuffer `rb`, row-major: a 1x
-/// depth or stencil renderbuffer is one owned SUPER_TILED D24S8 resource
-/// (`vivante::owned`), so its planes are its storage's words, untiled
-/// (`owned::read_rect`).
-#[cfg(feature = "msaa-fbo")]
-fn owned_storage<'a>(rb: GLuint) -> (yakogl::vivante::owned::Layout, &'a mut [u8]) {
-    owned_storage_at(rb, 1)
-}
-
-/// [`owned_storage`] of a renderbuffer stored at `scale` texels a pixel each
-/// way: 1, or 2 for a 4x one, whose level holds its samples.
-#[cfg(feature = "msaa-fbo")]
-fn owned_storage_at<'a>(rb: GLuint, scale: u32) -> (yakogl::vivante::owned::Layout, &'a mut [u8]) {
-    use yakogl::gl::context;
-    use yakogl::gl::names::{self, Kind};
-    use yakogl::vivante::owned;
-    let n = SIZE * scale;
-    let l = owned::depth_layout(owned::Kind::Tex2D, n, n, 1, 1).expect("an owned depth layout");
-    let c = context::current().expect("a current context");
-    let slot = names::slot_of(c, Kind::Renderbuffer, rb).expect("a renderbuffer name");
-    let m = c.renderbuffer_object(slot).expect("a renderbuffer").mem;
-    assert!(!m.cpu.is_null() && m.size >= l.bytes as usize, "the renderbuffer has owned storage at scale {scale}");
-    // SAFETY: the stand-in's allocation of `size` bytes, live for the case.
-    (l, unsafe { core::slice::from_raw_parts_mut(m.cpu as *mut u8, m.size) })
-}
-
-/// The address of renderbuffer `rb`'s own storage.
-#[cfg(feature = "msaa-fbo")]
-fn rb_gpu(rb: GLuint) -> u64 {
-    use yakogl::gl::context;
-    use yakogl::gl::names::{self, Kind};
-    let c = context::current().expect("a current context");
-    let slot = names::slot_of(c, Kind::Renderbuffer, rb).expect("a renderbuffer name");
-    c.renderbuffer_object(slot).expect("a renderbuffer").mem.gpu
-}
-
-/// Every depth surface the register writes `w` name (both pipes; address 0
-/// is a draw with no depth image) is one of `storages`, and all of those
-/// are named: the depth is drawn in its renderbuffer's own storage and in
-/// no other surface.
-#[cfg(feature = "msaa-fbo")]
-fn assert_depth_drawn_in(w: &[(u32, u32)], storages: &[u64], what: &str) {
-    let at: Vec<u64> = w
-        .iter()
-        .filter(|(r, v)| (*r == pe_pipe_depth_addr(0) || *r == pe_pipe_depth_addr(1)) && *v != 0)
-        .map(|(_, v)| u64::from(*v))
-        .collect();
-    assert!(at.iter().all(|a| storages.contains(a)), "{what}: depth surfaces {at:x?}, not all of {storages:x?}");
-    assert!(storages.iter().all(|s| at.contains(s)), "{what}: depth surfaces {at:x?}, not every one of {storages:x?}");
-}
-
-#[cfg(feature = "msaa-fbo")]
-fn owned_words(rb: GLuint) -> Vec<u32> {
-    let (l, st) = owned_storage(rb);
-    let n = SIZE;
-    let mut out = vec![0u8; (n * n * 4) as usize];
-    yakogl::vivante::owned::read_rect(&l, st, 0, 0, 0, 0, n, n, &mut out, n as usize * 4);
-    out.as_chunks::<4>().0.iter().map(|b| u32::from_le_bytes(*b)).collect()
-}
-
 /// checks are the colour resolve's, and the depth and stencil are checked in
 /// the renderbuffers' storage: the 4x renderbuffer is one owned SUPER_TILED
 /// D24S8 resource that holds its samples (twice the width and height,
@@ -894,36 +622,6 @@ fn depth_resolve_keeps_one_sample() {
 }
 
 /* ---- gc-msaa-pad: 4x FBOs of sizes that are not multiples of 16 x 4 -------- */
-
-/// What the model writes into the padding of a 4x scratch
-/// (`Platform::pad_garbage`): no resolve may carry it into a target.
-#[cfg(feature = "msaa-fbo")]
-const GARBAGE8: [u8; 4] = [0x11, 0x22, 0x33, 0x44];
-/// What a test fills a 4x target's whole storage allocation with before the
-/// job: the bytes outside the target's rectangle must keep it.
-#[cfg(feature = "msaa-fbo")]
-const SENTINEL: u8 = 0x5a;
-
-/// A bound `w` x `h` framebuffer with a 4x RGBA8 colour renderbuffer, or a
-/// 1x one at `samples` 0.
-#[cfg(feature = "msaa-fbo")]
-fn framebuffer_sized(samples: GLsizei, w: u32, h: u32) -> Fbo {
-    let (mut fb, mut rb) = (0, 0);
-    // SAFETY: plain GL calls on names this test makes.
-    unsafe {
-        glGenFramebuffers(1, &mut fb);
-        glBindFramebuffer(GL_FRAMEBUFFER, fb);
-        glGenRenderbuffers(1, &mut rb);
-        glBindRenderbuffer(GL_RENDERBUFFER, rb);
-        glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_RGBA8, w as GLsizei, h as GLsizei);
-        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb);
-    }
-    assert_eq!(err(), GL_NO_ERROR, "{w}x{h} at {samples}");
-    // SAFETY: a plain GL call.
-    assert_eq!(unsafe { glCheckFramebufferStatus(GL_FRAMEBUFFER) }, GL_FRAMEBUFFER_COMPLETE);
-    assert_eq!(rb_samples(rb), samples);
-    Fbo { fb, colour: rb, depth: None }
-}
 
 /// The resolved pixel `(x, y)` of [`pad_pattern`], as GL R,G,B,A: blue in
 /// the last column and the last row (the RS window's padding begins right
