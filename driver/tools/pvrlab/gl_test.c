@@ -589,6 +589,20 @@
  *               panel): tolerance 3, edge pixels not compared
  *               (gl_test_offscreen800.inc; roadmap stage 5, issue #7). Every
  *               GPU. Not in the set; by number
+ * 280 loopstress  glmark2's [loop] frame without a display, to make the
+ *               GC7000UL's rare hang (issue #36745) show sooner: 6144
+ *               vertices through a vertex loop of 5 passes into 800x600 with
+ *               depth, one draw a submit, then the same with the loop
+ *               written out as the control (gl_test_loopstress.inc). Choose
+ *               it with CONFIG_GC_GL_TEST_CASE=280, or 280 in another
+ *               sample's case option. 20,000 frames an arm, 40,000 in all
+ *               (build with -DLOOPSTRESS_FRAMES=<n> to change it); raise
+ *               CONFIG_GC_GL_TEST_DEADLINE_SECONDS from its 200 s to fit.
+ *               The verdict is the line "loopstress: loop: VERDICT ..." and
+ *               its twin "loopstress: control: VERDICT ...": clean, HUNG (a
+ *               GPU reset or lost work) or BAD PICTURE (the last frame is
+ *               not the first one's picture). Every GPU. Not in the set; by
+ *               number
  * 267 ta3d      what a 3D job costs a TA job that runs beside it (issue
  *               #33927): the harness context draws ptcost's small-quad mesh
  *               (a constant TA job of about 11 ms), a second context blended
@@ -8918,6 +8932,7 @@ static const char *const case_names[] = {
 	[256] = "tar_elem30", [257] = "tar_arr30", [258] = "tar_elem4", [259] = "tar_arr4", [260] = "midclear", [261] = "ferate", [262] = "vsfscost", [263] = "voutedge",
 	[264] = "dual16zw", [265] = "ptcost", [266] = "offscreen800", [267] = "ta3d",
 	[268] = "prordinary", [269] = "texstream",
+	[280] = "loopstress",
 	[270] = "uniinplace",
 	[271] = "prvariants",
 	[272] = "ditrpwide",
@@ -22569,6 +22584,7 @@ static int case_tearbars(void)
 #include "gl_test_ptcost.inc"
 #include "gl_test_ta3d.inc"
 #include "gl_test_offscreen800.inc"
+#include "gl_test_loopstress.inc"
 #include "gl_test_streams16.inc"
 #include "gl_test_es3_rt128probe.inc"
 #include "gl_test_texstream.inc"
@@ -31069,6 +31085,7 @@ static int run_case(int c, int pretransform, int debug, int *ended)
 	case 266:
 		rc = case_offscreen800();
 		break;
+	case 280: rc = case_loopstress(); break;
 	case 278: rc = case_streams16(); break;
 	case 269:
 		rc = case_texstream();
