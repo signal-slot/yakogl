@@ -2168,7 +2168,9 @@ fn const_lane(m: &ir_mod::Module<'_>, v: ir_mod::ValueId, lane: u8, depth: u8) -
 
 /// The record of a compiled stage: the front end's reflection, the code in
 /// `usc` (as 32-bit words, little endian, the position program first) and
-/// the [`MaliShader`] in `priv_`, all in keep.
+/// the [`MaliShader`] in `priv_`, all in keep. Out of line, so that its rows
+/// are not in [`compile_lowered`]'s frame below the whole compile.
+#[inline(never)]
 fn record<'s>(
     stage: u32,
     l: &super::lower::Lowered<'s>,
@@ -2958,6 +2960,9 @@ fn own_forms_refused(glsl: &[u8], scratch: &Arena<'_>) -> bool {
 /// Active is [`record`]'s rule ([`statically_read`]): an attribute read
 /// only in a side of an `if` its constant condition does not take is not,
 /// so max_inactive_* (32 declared, 16 active) keeps its code here.
+///
+/// Out of line as [`record`] is.
+#[inline(never)]
 fn deferred_vertex<'s>(
     l: &super::lower::Lowered<'s>,
     keep: &'static Arena<'static>,

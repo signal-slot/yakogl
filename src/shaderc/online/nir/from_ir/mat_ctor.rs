@@ -665,7 +665,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
          * into its own temporary, one assignment per column (precision.rs
          * `convert_matrix`), then copied to the global */
         if self.var_bits(var) == 16 {
-            let t = self.convert_matrix(tmp, cols, 16)?;
+            let t = self.convert_matrix(tmp, 16)?;
             self.copy(var, t, cols)?;
         } else {
             self.copy(var, tmp, cols)?;
@@ -832,7 +832,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                  * (precision.rs `convert_matrix`) */
                 let mm = self.ctor_temp("mat_ctor_mat", rows, cols, half)?;
                 let xv = self.matrix_var(x)?;
-                let src = if half && self.var_bits(xv) == 32 { self.convert_matrix(xv, cols, 16)? } else { xv };
+                let src = if half && self.var_bits(xv) == 32 { self.convert_matrix(xv, 16)? } else { xv };
                 self.copy(mm, src, cols)?;
                 self.end_statement()?;
                 let last = rows.min(r);

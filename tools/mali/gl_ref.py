@@ -491,7 +491,10 @@ def attribute_columns(text):
     """Name -> (locations taken, floats per column) of the vertex shader's
     attributes (ES 1.00 `attribute` lines, ES 3.00 `in` ones): matN is N
     columns of N floats, one location each (OpenGL ES 2.0.25 section
-    2.10.4), anything else one location of four."""
+    2.10.4), matCxR is C columns of R (GLSL ES 3.00 section 4.1.6), anything
+    else one location of four."""
+    mats = {"mat%d" % n: (n, n) for n in (2, 3, 4)}
+    mats.update({"mat%dx%d" % (c, r): (c, r) for c in (2, 3, 4) for r in (2, 3, 4)})
     cols = {}
     decl = re.compile(r"^\s*(?:attribute|(?:layout\s*\([^)]*\)\s*)?in)\s+(?:(?:highp|mediump|lowp)\s+)?(\w+)\s+"
                       r"(.*?)\s*;\s*$", re.S)
@@ -499,7 +502,7 @@ def attribute_columns(text):
         m = decl.match(chunk) if (top and kind == "stmt") else None
         if m:
             for d in m.group(2).split(","):
-                cols[d.strip()] = {"mat2": (2, 2), "mat3": (3, 3), "mat4": (4, 4)}.get(m.group(1), (1, 4))
+                cols[d.strip()] = mats.get(m.group(1), (1, 4))
     return cols
 
 

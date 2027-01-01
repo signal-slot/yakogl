@@ -1308,7 +1308,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// 32-bit `var` ([`Tx::dot_matrix`]): `flattening_tmp = f2fmp(m)`
     /// column by column, its columns the dot products' operands.
     pub(super) fn dot_flatten(&mut self, var: VarId, cols: &[ValueId]) -> Result<(), PassError> {
-        let t = self.convert_matrix(var, cols.len() as u8, 16)?;
+        let t = self.convert_matrix(var, 16)?;
         for (j, &c) in cols.iter().enumerate() {
             let at = self.mark(self.b.cursor);
             let def = self.column(t, j as u8)?;
@@ -1426,7 +1426,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                         "a 16-bit matrix copied to a 32-bit one (lower_precision's lowerp temporary, not built)",
                     ))
                 }
-                (32, 16) => self.convert_matrix(tmp, n, 16)?,
+                (32, 16) => self.convert_matrix(tmp, 16)?,
                 _ => tmp,
             };
             self.copy(dst, src, n)?;
@@ -1478,7 +1478,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                         (16, 32) => return Err(shape(
                             "a 16-bit matrix copied to a 32-bit one (lower_precision's lowerp temporary, not built)",
                         )),
-                        (32, 16) => self.convert_matrix(src, n, 16)?,
+                        (32, 16) => self.convert_matrix(src, 16)?,
                         _ => src,
                     };
                 self.copy(dst, src, n)?;
@@ -1487,7 +1487,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let roots = roots_of(m, first, n)?;
                 let t = self.flatten(&roots[..usize::from(n)])?;
                 /* the expression's root conversion, flattened (precision.rs) */
-                let t = if self.var_bits(t) == want { t } else { self.convert_matrix(t, n, want)? };
+                let t = if self.var_bits(t) == want { t } else { self.convert_matrix(t, want)? };
                 self.copy(dst, t, n)?;
             }
             /* a global's instruction (mat_ctor.rs) */
@@ -1504,7 +1504,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
              * (mat_ctor.rs) */
             MatRhs::Constructor if super::mat_ctor::form(m, self.uses, first, n).is_some() => {
                 let t = self.matrix_constructor(first, n)?;
-                let t = if self.var_bits(t) == want { t } else { self.convert_matrix(t, n, want)? };
+                let t = if self.var_bits(t) == want { t } else { self.convert_matrix(t, want)? };
                 self.copy(dst, t, n)?;
             }
             MatRhs::Constructor => return Err(constructor(m, first, n)),
@@ -1558,7 +1558,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         } else {
             t
         };
-        let t = if self.var_bits(t) == want { t } else { self.convert_matrix(t, n, want)? };
+        let t = if self.var_bits(t) == want { t } else { self.convert_matrix(t, want)? };
         self.copy(dst, t, n)?;
         self.end_statement()
     }
@@ -1588,7 +1588,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         /* into a 16-bit local, `p = f2fmp(c)` (lower_precision.cpp
          * :1160-1191), flattened column by column as a global's is
          * (mat_ctor.rs `Tx::global_matrix_instruction`) */
-        let src = if self.var_bits(dst) == 16 { self.convert_matrix(ct, n, 16)? } else { ct };
+        let src = if self.var_bits(dst) == 16 { self.convert_matrix(ct, 16)? } else { ct };
         self.copy(dst, src, n)
     }
 
@@ -1647,7 +1647,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     /* a lowered root under a 32-bit expression, or the
                      * reverse: the conversion, flattened next */
                     if self.var_bits(temps[k]) != bits {
-                        temps[k] = self.convert_matrix(temps[k], n, bits)?;
+                        temps[k] = self.convert_matrix(temps[k], bits)?;
                     }
                 }
                 /* a matrix variable of the other width is the operand's
@@ -1659,7 +1659,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 Operand::Matrix(x) => {
                     let var = self.matrix_var(x)?;
                     match (self.var_bits(var), bits) {
-                        (from, to) if from != to => temps[k] = self.convert_matrix(var, n, to)?,
+                        (from, to) if from != to => temps[k] = self.convert_matrix(var, to)?,
                         _ => {}
                     }
                 }

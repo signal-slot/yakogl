@@ -268,6 +268,8 @@ class AttribBindings(unittest.TestCase):
         self.assertEqual(gl_ref.attribute_columns(es1), {"p": (1, 4), "m": (3, 3), "c": (1, 4), "d": (1, 4)})
         es3 = "#version 300 es\nin vec4 p;\nlayout(location = 2) in highp mat2 m;\nin float f;\n"
         self.assertEqual(gl_ref.attribute_columns(es3), {"p": (1, 4), "m": (2, 2), "f": (1, 4)})
+        rect = "#version 300 es\nin vec4 p;\nin mat3x2 m;\nin highp mat2x4 n;\nin vec4 c;\n"
+        self.assertEqual(gl_ref.attribute_columns(rect), {"p": (1, 4), "m": (3, 2), "n": (2, 4), "c": (1, 4)})
         widths = {n: c for n, (c, _) in gl_ref.attribute_columns(es1).items()}
         self.assertEqual(gl_ref.attribute_locations(["p", "m", "c", "d"], widths), [0, 1, 4, 5])
 
