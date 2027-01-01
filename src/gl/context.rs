@@ -409,7 +409,8 @@ pub struct GlTexture {
     /// A 3D texture (target TEXTURE_3D, `layers` = depth) tiles its slices in
     /// a grid of `grid_cols` columns instead (slice k at column k % grid_cols,
     /// row k / grid_cols), which keeps 256^3 inside the TPU's 16384-texel
-    /// height; one mip level. grid_cols = ceil(sqrt(depth)), 0 otherwise.
+    /// height; one mip level. grid_cols = ceil(sqrt(depth)) (1 on the
+    /// Mali), 0 otherwise.
     ///
     /// A backend whose texture unit walks a stack of slices itself
     /// (`YakoglBackend::native_layered_textures`) gets the stacked layout

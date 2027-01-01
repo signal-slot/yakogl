@@ -57,7 +57,7 @@
 //! | | the vertices between them, or `count`, have room | the back end, which answers no |
 //! | textures: units, storage, levels, filters, sampler object | what each sampler reads, black if incomplete; a parked frame that drew it is submitted | [`bind_sampler`] |
 //! | | a depth texture, whose depth may lie elsewhere | none is taken ([`holds_depth`]) |
-//! | | read in place: no copy of rows or slices | the back end (`read_in_place`) |
+//! | | read in place: no copy of rows | the back end (`read_in_place`) |
 //! | | the shader compiled for the filters (\*) | [`keep`]: no draw of such a program is kept |
 //! | | its size, when the shader asks for it | the back end keeps no job of such a program |
 //! | uniforms: values | none on this back end: no variant, no cull | |

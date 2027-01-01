@@ -51,7 +51,7 @@ listed.
 | a frame built without a colour clear (`build_frame`; the backend preloads instead) | `NOT_BUILT_NO_CLEAR` | `src/mali/frame.rs:135` | `src/mali/frame.rs:2034` |
 | more than 16 vertex attributes, or one not 1 to 4 float32 | `NOT_BUILT_ATTRIBUTES` | `src/mali/frame.rs:150` | `src/mali/frame.rs:2523`, `src/mali/backend.rs:2535` |
 | fragment shader writes depth, stencil, coverage or memory | `NOT_BUILT_FS_EFFECTS` | `src/mali/frame.rs:156` | `src/mali/frame.rs:2532` |
-| preload of a target whose rows are not a multiple of 64 bytes | `NOT_BUILT_PRELOAD_STRIDE` | `src/mali/frame.rs:158` | `src/mali/frame.rs:2642`, `src/mali/backend.rs:2895` |
+| preload of a target whose address or rows are not a multiple of 64 bytes | `NOT_BUILT_PRELOAD_STRIDE` | `src/mali/frame.rs:158` | `src/mali/frame.rs:2642`, `src/mali/backend.rs:2895` |
 | texture larger than 65536 texels a side, more levels than the builder takes, or a row stride narrower than its rows | `NOT_BUILT_TEXTURE_SIZE` | `src/mali/frame.rs:162` | `src/mali/frame.rs:2541`, `src/mali/frame.rs:2555`, `src/mali/frame.rs:2564`, `src/mali/backend.rs:2197`, `src/mali/backend.rs:2308`, `src/mali/backend.rs:2317`, `src/mali/backend.rs:2442` |
 | fragment shader without colour output 0 or writing one past the targets | `NOT_BUILT_FS_OUTPUTS` | `src/mali/frame.rs:172` | `src/mali/frame.rs:2535` |
 | a program given for the wrong stage | `NOT_BUILT_STAGE` | `src/mali/frame.rs:174` | `src/mali/frame.rs:2511` |
@@ -1064,24 +1064,15 @@ three levels) traces hold those descriptors.
 
 **Ours.** `SampledTexture::volume` (`src/mali/frame.rs`): the planes one a
 level, the slice stride one slice's linear rows, the size every slice's,
-`Depth` = `faces`, and the sampler keeps GL's R wrap. This GL core gives this
-backend a 3D texture as a grid of level 0's slices (`native_layered_textures`
-false; `texture_alloc_storage_3d`, `grid_cols_for`, src/gl/texture.rs). Its
-slices are not one stride apart, so `volume_of` copies them into the frame's
-data arena with the slices stacked, at every draw (`needs_copy`,
-`texture_ready`). The frame tests `a_volume_is_the_shim_s` and
+`Depth` = `faces`, and the sampler keeps GL's R wrap. The GL core gives this
+backend a 3D texture as a stack of slices, read in place
+(docs/notes/mali-3d-levels.md). The frame tests `a_volume_is_the_shim_s` and
 `a_volume_chain_is_the_shim_s` pin the descriptors against the two traces.
 Every differing byte is named: the planes' address, texel interleave, clump
 ordering, row stride, slice stride (Mesa's is whole 16x16 tile rows), size,
 and level 2's pointer (Mesa's level 1 is two tile rows).
 
-**Left.** Only level 0. The grid has no chain as far as the binding says
-(`levels` 1, `mip_filter` 0, `sampling_fields` in src/gl/draw.rs), so case
-206's "3D L1" and "3D L2" still read level 0. The frame describes a 3D chain
-(pinned to `texmore_206_vol`). What is missing is the GL core handing over
-the grid levels it already keeps (`level_off`, `grid_level_held`) with the
-GL filter's mip mode, and `volume_of` copying each of them. The backend
-refuses a 3D binding of more than one level by name.
+**Left.** More than 256 slices.
 
 ---
 

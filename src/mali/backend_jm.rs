@@ -619,6 +619,11 @@ fn open_frame(
     clear: Option<[f32; 4]>,
     no_colour: bool,
 ) -> Result<(), Fail> {
+    let (more, n) = colour_targets(&key);
+    /* refused here, at the draw, rather than when the frame ends */
+    if !no_colour && !core::iter::once(&target).chain(&more[..n]).all(frame::Target::on_texture_rows) {
+        return Err(FrameError::NotBuilt(frame::NOT_BUILT_PRELOAD_STRIDE).into());
+    }
     let i = g.next;
     if let Err((rc, why)) = wait_slot(g, i) {
         backend::note_work_lost(why, rc);
@@ -629,7 +634,6 @@ fn open_frame(
     let frame = if no_colour {
         Jm::begin_frame_depth_only(&mut a.desc, &mut vary, &target)?
     } else {
-        let (more, n) = colour_targets(&key);
         Jm::begin_frame_slots(&mut a.desc, &mut vary, &target, clear, &more[..n], empty_slots(&key))?
     };
     let zs = key.has_zs().then(|| OpenZs {

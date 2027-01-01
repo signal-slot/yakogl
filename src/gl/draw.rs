@@ -6046,9 +6046,9 @@ fn bind_sampler(
     if tb.type_ == GLES_TEXTYPE_2D_ARRAY && super::texture::packed_npot_array_of(t) {
         (tb.mip_filter, tb.mip_levels) = (0, 1);
     }
-    /* The Mali's 3D texture: its back end copies every level of the
-     * grid the GL core holds after level 0 (`volume_of`,
-     * `grid_level_at`; docs/notes/mali-3d-levels.md section 4), so it
+    /* The Mali's 3D texture: its texture unit reads every level the
+     * GL core holds after level 0 (`level_at`, src/mali/backend.rs;
+     * docs/notes/mali-3d-levels.md), so it
      * is given the levels a mipmap filter walks, which the GL core
      * does not count for a grid (its `levels` stays 1). `bytes`
      * stays level 0's. Here, after the sampler object's filters are

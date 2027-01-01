@@ -365,6 +365,15 @@ pub struct Target {
 }
 
 impl Target {
+    /// Whether the texture unit can read the target, as a frame's preload
+    /// does: its address and its rows are multiples of 64 bytes
+    /// (`pan_linear_or_tiled_row_align_req`, Mesa 26.2.1 pan_layout.h:165-227;
+    /// a slice of a 3D texture 32 bytes past one was a DATA_INVALID_FAULT on
+    /// the Mali-G31, issue #37636).
+    pub(super) fn on_texture_rows(&self) -> bool {
+        self.gpu.is_multiple_of(64) && self.row_stride.is_multiple_of(64)
+    }
+
     /// The tile buffer's sample pattern: the rotated 4x grid Mesa takes
     /// for 4 samples (`pan_sample_pattern`, pan_desc.h).
     pub(super) fn sample_pattern(&self) -> SamplePattern {
