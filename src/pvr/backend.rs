@@ -976,8 +976,11 @@ fn pixel_width_regs(width: u32) -> u32 {
 /// 256x256 (four objects a tile) passed with the same words, as
 /// gl_test 16's one 4x triangle does: the over-commit needs objects enough
 /// a tile. Nothing else in the 4x kick contradicts another of its words or
-/// Mesa's sizing (HWRT, ZLS extents); a board run of case 198 is the
-/// confirmation that this was the lockup.
+/// Mesa's sizing (HWRT, ZLS extents). With today's tile count case 198
+/// passes on the board, both pictures and no GPU reset
+/// (tools/cts/log/2026-12-30-am62p-gltest-71b4dafc). That is what is shown;
+/// that the over-commit caused the lockup is inferred, as no run changed
+/// only the tile count.
 fn isp_tiles_in_flight(samples: u32, pixel_regs: u32) -> u32 {
     const USC_MIN_OUTPUT_REGS: u32 = 2; /* usc_min_output_registers_per_pix */
     const TILE_DWORDS: u32 = 16 * 16; /* tile_size_x * tile_size_y */
