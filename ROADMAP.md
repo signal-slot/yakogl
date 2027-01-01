@@ -270,8 +270,14 @@ our image powers the GPU, and the comparison of the 800x800 offscreen
 read-back in `gl_test` with its reference is recorded
 (`tools/cts/log/2026-12-26-imx8mn-gltest-6fcd71dc/`); from a cold start the board sends the mode of
 the Waveshare panel's own EDID, 800x800, and the panel shows our picture,
-seen by the farm's camera and not compared pixel by pixel
-(`tools/cts/log/2026-12-29-imx8mn-display-06f8cfba/`); one whole dEQP-GLES2
+drawn by the CPU in this slice, seen by the farm's camera and not compared
+pixel by pixel (`tools/cts/log/2026-12-29-imx8mn-display-06f8cfba/`); a picture
+drawn by the GPU, the cluster of `examples/slint`, is shown there too through
+`board_show()`, in the panel's own mode from cold starts: by eye on the camera
+it is upright, not mirrored, moving, whole inside the round panel, with red and
+blue not swapped and no torn picture seen, while small text and exact colours
+were not judged and it is not compared pixel by pixel
+(`tools/cts/log/2027-01-01-imx8mn-display-bbe9c628-gpu/`); one whole dEQP-GLES2
 tree is recorded (`python3 -I tools/cts/slices.py state --board imx8mn --set
 gles2` prints its result), and the family rules in
 `tools/cts/imx8mn-gles2-families/` name its not-pass cases. The current
