@@ -341,6 +341,18 @@ config GL_TEST_MP2_VS_OUT_QUARTER_AB
 	  for eight outputs; a "gl_test: vs-out A/B:" line gives the rcs. Not
 	  together with GL_TEST_MP2_LANE_Z_AB. Off by default.
 
+config GL_TEST_MP2_TS_PROBE_ARM
+	int "Case 246 (tsprobe): the arm this image runs"
+	depends on GL_TEST_GC_TS_PROBE
+	range 0 3
+	default 0
+	help
+	  0: a TILED surface, 128-byte tile status. 1: the same with
+	  COLOR_AUTO_DISABLE. 2: 256-byte tile status with the compression
+	  bits of Mesa's resolve word. 3: a SUPER_TILED surface, 128-byte
+	  tile status. Run arm 0 first; 1 to 3 mean something only after its
+	  YES (docs/notes/gc-ts-probe.md, "Arms"). Read only by case 246.
+
 config GL_TEST_MP2_SET_HEAD
 	bool "Run only the first cases of the regression set"
 	help
@@ -356,6 +368,38 @@ config GL_TEST_MP2_SET_HEAD_CASES
 	depends on GL_TEST_MP2_SET_HEAD
 	range 1 50
 	default 1
+
+endmenu
+
+menu "gl_test on a Vivante (the i.MX8M Plus, the STM32MP257F-DK)"
+	depends on YAKOGL_GPU_VIVANTE && (YAKOGL_GC_BOARD || YAKOGL_STM32MP2)
+
+config GL_TEST_GC_TS_PROBE
+	bool "gl_test 246 tsprobe: tile status (a measurement)"
+	depends on YAKOGL_TEST_KNOBS
+	default n
+	help
+	  Builds case 246 tsprobe (docs/notes/gc-ts-probe.md, designed there
+	  as 243): one arm a boot, four resolve-engine kicks that program the
+	  tile-status registers no draw of the back end uses. The GPU runs as
+	  in every image, its MMU on and the carve-out identity-mapped. Each
+	  kick writes a PROGRESS record (0x200 | arm << 4 | step) before it
+	  runs, so a hang is named by the last one. PASS says that the arm
+	  ran; the answer is its outcome.
+
+	  Armadillo-X2 (and the Verdin iMX8MP): the selector
+	  GC_RESULT_PERF_SEL | tag runs the case alone and ends the run with
+	  that page as a PERF record instead of the CASE record: tag
+	  0xd0..0xdb runs arm tag & 3 (pages 0xd0 + arm the outcome, 0xd4 +
+	  arm the K3 map, 0xd8 + arm the first difference). In a sweep image
+	  the case must be in the sweep's range.
+
+	  STM32MP257F-DK: GL_TEST_MP2_CASE=246 runs the case, with the arm
+	  of GL_TEST_MP2_TS_PROBE_ARM. The console names each step before it
+	  runs and then gives the outcome, the K3 map and the first
+	  difference as text.
+
+	  Off by default, and only for a board session that asks this.
 
 endmenu
 
@@ -502,22 +546,6 @@ config GC_GL_TEST_SKIP
 	  all and hide the state of the thirty after it. Listing it here keeps
 	  the rest readable while it is worked on. A skipped case counts as
 	  neither a pass nor a failure, so the pass count stays honest.
-
-config GL_TEST_GC_TS_PROBE
-	bool "gl_test 246 tsprobe: tile status (a measurement)"
-	depends on YAKOGL_TEST_KNOBS
-	default n
-	help
-	  Builds case 246 tsprobe (docs/notes/gc-ts-probe.md, designed there
-	  as 243) and the selector pages it ends with. The selector
-	  GC_RESULT_PERF_SEL | tag runs it alone and ends the run with that
-	  page as a PERF record instead of the CASE record: tag 0xd0..0xdb
-	  runs arm tag & 3 (pages 0xd0 + arm the outcome, 0xd4 + arm the K3
-	  map, 0xd8 + arm the first difference). In a sweep image the case
-	  must be in the sweep's range. Each kick writes a PROGRESS record
-	  (0x200 | arm << 4 | step) before it runs. Case 246 programs the
-	  tile-status registers with the GPU MMU off, which no image has done
-	  before: off by default, and only for an X2 session of plan #355.
 
 config GC_GL_TEST_MSAA
 	bool "Turn the GC7000's 4x MSAA on (a measurement, off in products)"

@@ -21,11 +21,15 @@
  * hook's negative code is the check's got) or the two decodes differ. The
  * answer is in the pages and in the console lines "gl_test: tsprobe: ...".
  *
- * It needs the GC7000, the test knobs and the sample option that builds it
+ * It needs a Vivante GPU, the test knobs and the sample option that builds it
  * (CONFIG_GL_TEST_GC_TS_PROBE, or GL_TEST_TS_PROBE on a host build); without
- * them it SKIPs by name. The image's main sets gl_test_tsprobe_arm from the
- * selector (GC_RESULT_PERF_SEL | tag) and, on the board, the hook below
- * (a PROGRESS record before each kick).
+ * them it SKIPs by name. The image's main sets gl_test_tsprobe_arm, on the
+ * Armadillo-X2 from the selector (GC_RESULT_PERF_SEL | tag), on the
+ * STM32MP257F-DK from CONFIG_GL_TEST_MP2_TS_PROBE_ARM, and the hook below (a
+ * PROGRESS record before each kick). The words are right for both parts: their
+ * database rows agree on every bit ts.rs is written from (FastClear,
+ * CACHE128B256BPERLINE, CorrectAutoDisable1, no DEC400, no BLT engine, one
+ * pixel pipe).
  */
 #include "gl_test_probe_decode.inc"
 

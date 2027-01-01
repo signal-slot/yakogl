@@ -63,6 +63,12 @@
  * until power-off and so runs after every other arm, then the profile's, whose
  * result the tally and the record carry); gl_test.c, "LANE-Z A/B".
  *
+ * CONFIG_GL_TEST_GC_TS_PROBE (off by default) builds case 246 tsprobe, the
+ * tile-status probe (docs/notes/gc-ts-probe.md): CONFIG_GL_TEST_MP2_CASE=246
+ * runs it with the arm of CONFIG_GL_TEST_MP2_TS_PROBE_ARM. ts_probe_step()
+ * names each step before it runs and ts_probe_report() gives the case's pages
+ * as text.
+ *
  * The console has every case's "gl_test: case N <name>: PASS/FAIL" line and
  * "gl_test: all:"; the record (yk-record on USART2) is kind CASE, as the
  * i.MX8MP's SNVS record: one case w1 = case << 16 | first bad check << 8 |
@@ -90,6 +96,10 @@
 
 #include "osal_internal.h" /* osal_zephyr_diag_print */
 #include "stm32mp2.h"      /* mp2_lifetime_ms */
+
+#ifdef CONFIG_GL_TEST_GC_TS_PROBE
+#include "gl_test_probe_decode.inc" /* TSP_*, tsp_k3_expected_map */
+#endif
 
 #define NAME "gl_test"
 
@@ -286,6 +296,114 @@ static int panel_show(void)
 	return 0;
 }
 
+#ifdef CONFIG_GL_TEST_GC_TS_PROBE
+/*
+ * Case 246 tsprobe (gl_test_tsprobe.inc, docs/notes/gc-ts-probe.md). The case
+ * prints its page words itself; the text here reads them for a person.
+ */
+int gl_test_tsprobe_page(unsigned int tag, uint32_t *w);
+extern unsigned int gl_test_tsprobe_arm;
+extern void (*gl_test_probe_progress)(uint32_t where);
+
+static const char *const ts_arm_name[4] = {
+	"TILED, 128B",
+	"TILED, 128B, auto-disable",
+	"TILED, 256B, compression bits",
+	"SUPER_TILED, 128B",
+};
+
+/* Before each step, `where` = 0x200 | arm << 4 | step: the PROGRESS record and
+ * a line that names the step. The sleep lets the UART send both before a kick
+ * that may take the bus down with it. */
+static void ts_probe_step(uint32_t where)
+{
+	static const char *const step_name[] = {
+		"?", "set-up done", "K0, the control resolve", "K1, the tile-status fill",
+		"K2, the resolve through the tile status", "K3, the pattern resolve", "the readback",
+	};
+	uint32_t step = where & 0xfu;
+
+	board_progress(where);
+	printk(NAME ": tsprobe: arm %u: step %u: %s\n", (where >> 4) & 3u, step,
+	       step_name[step < ARRAY_SIZE(step_name) ? step : 0]);
+	board_watchdog_feed();
+	k_msleep(20);
+}
+
+static const char *ts_outcome(uint32_t code)
+{
+	switch (code) {
+	case TSP_HANG: return "HANG (a kick did not complete)";
+	case TSP_GUARD: return "GUARD (a write outside its object, or the surface changed)";
+	case TSP_NO_CONTROL: return "NO_CONTROL (the resolve without tile status is already wrong)";
+	case TSP_FILL_MISS: return "FILL_MISS (the fill did not land in the tile-status buffer)";
+	case TSP_YES: return "YES (tile status works: every pixel is the clear value)";
+	case TSP_IGNORED: return "IGNORED (the resolve copied the surface, not the clear value)";
+	case TSP_NO_WRITE: return "NO_WRITE (the resolve wrote nothing)";
+	case TSP_MIXED: return "MIXED (only part of the pixels is the clear value)";
+	default: return "?";
+	}
+}
+
+/* After the run: the outcome, the K3 map and the first difference as text. */
+static void ts_probe_report(void)
+{
+	const unsigned int arm = gl_test_tsprobe_arm;
+	uint32_t w[3], steps;
+
+	if (gl_test_tsprobe_page(TSP_TAG_P + arm, w)) {
+		printk(NAME ": tsprobe: arm %u (%s): no outcome: the case did not run, or a step was refused\n",
+		       arm, ts_arm_name[arm]);
+		return;
+	}
+	steps = (w[0] >> 8) & 0xffu; /* the kicks that completed, K0 first */
+	printk(NAME ": tsprobe: arm %u (%s): outcome %s\n", arm, ts_arm_name[arm], ts_outcome(w[0] & 0xfu));
+	printk(NAME ": tsprobe: arm %u: %u kicks completed, %u fence timeouts, crc %08x\n", arm, steps,
+	       w[0] >> 16, w[1]);
+	if ((w[0] & 0xfu) == TSP_HANG) {
+		printk(NAME ": tsprobe: arm %u: the kick that did not complete: K%u\n", arm, steps);
+	}
+	if (steps >= 3) {
+		printk(NAME ": tsprobe: arm %u: K2: %u pixels the clear value, %u the surface's, of %u\n", arm,
+		       w[2] >> 16, w[2] & 0xffffu, TSP_N);
+	}
+
+	if (gl_test_tsprobe_page(TSP_TAG_K3 + arm, w)) {
+		printk(NAME ": tsprobe: arm %u: K3 map: none (K3 runs only after a YES)\n", arm);
+	} else {
+		uint32_t want = tsp_k3_expected_map(arm == 3 ? PD_SUPER_DRM : PD_TILED4, arm == 2 ? 256 : 128, 1);
+		uint32_t order = (w[0] >> 8) & 0xffu;
+
+		printk(NAME ": tsprobe: arm %u: K3 map 0x%02x, expected 0x%02x: %s; %u pixels the clear value, "
+		       "%u the surface's\n", arm, w[0] & 0xffu, want,
+		       (order & 0x80u) ? "no known order" : (order & 1u) ? "low nibble first" : "high nibble first",
+		       w[2] >> 16, w[2] & 0xffffu);
+	}
+
+	if (gl_test_tsprobe_page(TSP_TAG_X + arm, w)) {
+		return;
+	}
+	if (steps < 3) {
+		printk(NAME ": tsprobe: arm %u: first difference: K2 did not complete\n", arm);
+	} else if (w[0] == 0xffffffffu) {
+		printk(NAME ": tsprobe: arm %u: first difference: none\n", arm);
+	} else {
+		uint32_t i = w[0] >> 16;
+
+		printk(NAME ": tsprobe: arm %u: first difference: pixel (%u, %u), low half read %04x, clear value %08x\n",
+		       arm, i % PD_W, i / PD_W, w[0] & 0xffffu, w[1]);
+	}
+	if (steps >= 2) {
+		if ((w[2] >> 16) == TSP_NOT_FOUND) {
+			printk(NAME ": tsprobe: arm %u: tile-status buffer: filled whole\n", arm);
+		} else {
+			printk(NAME ": tsprobe: arm %u: tile-status buffer: first wrong dword %u\n", arm, w[2] >> 16);
+		}
+	}
+	printk(NAME ": tsprobe: arm %u: guard dwords changed: %u\n", arm, w[2] & 0xffffu);
+}
+#endif
+
 static int run(void)
 {
 	const struct device *gpu = DEVICE_DT_GET_ONE(vivante_gc);
@@ -372,6 +490,10 @@ static int run(void)
 		return rc;
 	}
 	board_progress(YK_RECORD_WHERE_STAGE | YK_RECORD_STAGE_RENDER_INIT_DONE);
+#ifdef CONFIG_GL_TEST_GC_TS_PROBE
+	gl_test_tsprobe_arm = CONFIG_GL_TEST_MP2_TS_PROBE_ARM;
+	gl_test_probe_progress = ts_probe_step;
+#endif
 	if (CONFIG_GL_TEST_PANEL) {
 		panel_window();
 	}
@@ -382,6 +504,9 @@ static int run(void)
 		rc = gl_test_run(gl_case, 0, 0, 0, 0, 0);
 		printk(NAME ": the suite took %lld ms\n", (long long)(k_uptime_get() - t0));
 	}
+#ifdef CONFIG_GL_TEST_GC_TS_PROBE
+	ts_probe_report();
+#endif
 	/* the OSAL's close record: the pending-free queue's counters */
 	osal_zephyr_diag_print();
 	if (one) {
