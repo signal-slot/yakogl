@@ -1,0 +1,1301 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2027 Signal Slot, Inc.
+# 2027-01-01-am62p-glmark2-46cebc48-hwperf-terrain: tools/pvr-hwperf/decode.py --core-mhz 800 --open-questions GM.console.txt (run on the host from this slice's console)
+core clock 800.000 MHz (--core-mhz); 1 tick = 256 clocks
+
+drain 1 (line 169): unmarked
+  from=0 widx=42888 wrap=0 size=1048576 fw_drops=0 packets=721 dropped=0 other=25 tasks=80 unmatched=0 open=0 overflow=0 err=None
+  span 1358669.760 us
+  busy 10002.880 us (union of the tasks over all lanes), lane sum 10002.880 us: 0.000 us on more than one lane at once
+  lane   engine          count  gpu_total_us  gpu_mean_us gpu_max_us  k2s_n  k2s_total_us  k2s_mean_us
+  ta     geometry            3       270.080       90.027          -      3       503.360      167.787
+  3d     fragment            3      3229.440     1076.480          -      3      1256.960      418.987
+  3dtq   3D transfer        74      6503.360       87.883          -     74     36440.640      492.441
+  job refs: none in the log (drain_log prints lane totals, not tasks)
+
+drain 2 (line 197): unmarked
+  from=42888 widx=81296 wrap=0 size=1048576 fw_drops=0 packets=637 dropped=0 other=19 tasks=66 unmatched=0 open=0 overflow=0 err=None
+  span 317107.520 us
+  busy 49240.320 us (union of the tasks over all lanes), lane sum 49240.320 us: 0.000 us on more than one lane at once
+  lane   engine          count  gpu_total_us  gpu_mean_us gpu_max_us  k2s_n  k2s_total_us  k2s_mean_us
+  ta     geometry            9     13245.120     1471.680          -      9      1668.480      185.387
+  3d     fragment            9     31538.240     3504.249          -      9     16432.000     1825.778
+  3dtq   3D transfer        48      4456.960       92.853          -     43     30595.840      711.531
+  job refs: none in the log (drain_log prints lane totals, not tasks)
+  kicks with a post time field (66 lines; the drain prints at most 80):
+     seq lane   src         post_us  post_to_start_us     gpu_us   start_us     end_us
+      75 3dtq   none              -                 -     45.120      0.000     45.120
+      76 3dtq   none              -                 -     60.480    125.440    185.920
+      77 3dtq   none              -                 -     45.760    267.200    312.960
+      78 3dtq   none              -                 -     59.520    395.200    454.720
+      79 3dtq   none              -                 -     45.440    537.920    583.360
+       4 ta     ref     1539673.600           140.160     91.200  65025.280  65116.480
+       4 3d     ref     1539673.600           393.600   1866.880  65278.720  67145.600
+       5 ta     ref     1630989.120           139.840     59.840 156340.480 156400.320
+       5 3d     ref     1630989.120           360.320   6751.040 156560.960 163312.000
+       6 ta     ref     1735128.000           322.880     58.560 260662.400 260720.960
+       6 3d     ref     1735128.000           545.920    239.680 260885.440 261125.120
+       7 ta     ref     1736338.560           144.320  12482.880 261694.400 274177.280
+       7 3d     ref     1736338.560         12796.480  12456.320 274346.560 286802.880
+      80 3dtq   fb                -                 -    562.240 286932.800 287495.040
+      81 3dtq   fb                -                 -    134.400 287585.920 287720.320
+      82 3dtq   fb                -                 -     69.760 287812.480 287882.240
+      83 3dtq   fb                -                 -     48.320 287968.000 288016.320
+      84 3dtq   fb                -                 -     58.880 288095.040 288153.920
+      85 3dtq   fb                -                 -     45.120 288236.800 288281.920
+      86 3dtq   fb                -                 -     58.240 288361.280 288419.520
+      87 3dtq   fb                -                 -     45.120 288499.840 288544.960
+      88 3dtq   fb                -                 -     58.560 288623.040 288681.600
+       8 ta     ref     1767285.760           137.920     60.800 292635.200 292696.000
+       8 3d     ref     1767285.760           361.280    439.360 292858.560 293297.920
+      89 3dtq   fb                -                 -     97.920 293432.320 293530.240
+      90 3dtq   fb                -                 -     49.920 293621.440 293671.360
+      91 3dtq   fb                -                 -     60.480 293756.160 293816.640
+      92 3dtq   fb                -                 -     47.040 293898.880 293945.920
+      93 3dtq   fb                -                 -     59.840 294028.160 294088.000
+      94 3dtq   fb                -                 -     46.400 294170.560 294216.960
+      95 3dtq   fb                -                 -     60.160 294298.880 294359.040
+      96 3dtq   fb                -                 -     45.760 294440.640 294486.400
+       9 ta     ref     1769372.800           143.040     59.520 294727.360 294786.880
+       9 3d     ref     1769372.800           360.320    308.480 294944.640 295253.120
+      97 3dtq   fb                -                 -    101.760 295387.200 295488.960
+      98 3dtq   fb                -                 -     51.520 295581.760 295633.280
+      99 3dtq   fb                -                 -     62.080 295719.680 295781.760
+     100 3dtq   fb                -                 -     46.080 295864.320 295910.400
+     101 3dtq   fb                -                 -     61.120 295994.240 296055.360
+     102 3dtq   fb                -                 -     46.400 296136.320 296182.720
+     103 3dtq   fb                -                 -     61.120 296266.880 296328.000
+     104 3dtq   fb                -                 -     49.280 296411.840 296461.120
+      10 ta     ref     1771693.120           141.120    109.440 297045.760 297155.200
+      10 3d     ref     1771693.120           409.280   2340.160 297313.920 299654.080
+     105 3dtq   fb                -                 -    566.400 299786.880 300353.280
+     106 3dtq   fb                -                 -    136.960 300445.120 300582.080
+     107 3dtq   fb                -                 -     70.080 300675.200 300745.280
+     108 3dtq   fb                -                 -     48.000 300831.360 300879.360
+     109 3dtq   fb                -                 -     61.760 300962.880 301024.640
+     110 3dtq   fb                -                 -     45.440 301105.280 301150.720
+     111 3dtq   fb                -                 -     59.200 301231.360 301290.560
+     112 3dtq   fb                -                 -     46.080 301371.200 301417.280
+     113 3dtq   fb                -                 -     59.200 301496.960 301556.160
+      11 ta     ref     1776447.360           158.400     98.560 301817.280 301915.840
+      11 3d     ref     1776447.360           416.320   3264.320 302075.200 305339.520
+     114 3dtq   fb                -                 -    559.680 305474.240 306033.920
+     115 3dtq   fb                -                 -    131.840 306124.800 306256.640
+     116 3dtq   fb                -                 -     69.440 306346.880 306416.320
+     117 3dtq   fb                -                 -     48.640 306502.080 306550.720
+     118 3dtq   fb                -                 -     61.440 306631.040 306692.480
+     119 3dtq   fb                -                 -     44.800 306773.440 306818.240
+     120 3dtq   fb                -                 -     59.840 306898.560 306958.400
+     121 3dtq   fb                -                 -     44.800 307039.680 307084.480
+     122 3dtq   fb                -                 -     59.520 307166.080 307225.600
+      12 ta     ref     1782116.800           340.800    224.320 307669.120 307893.440
+      12 3d     ref     1782116.800           788.480   3872.000 308116.800 311988.800
+  post-to-start: 18 of 66 kicks, mean 1005.582 us a kick, sum 18100.480 us
+  per kick, each from its own post (9 kicks; ta and 3d lines joined by seq):
+     seq       post_us post_to_post_us post_to_geom_us    geom_us geom_to_frag_us    frag_us
+       4   1539673.600               -         140.160     91.200         162.240   1866.880
+       5   1630989.120       91315.520         139.840     59.840         160.640   6751.040
+       6   1735128.000      104138.880         322.880     58.560         164.480    239.680
+       7   1736338.560        1210.560         144.320  12482.880         169.280  12456.320
+       8   1767285.760       30947.200         137.920     60.800         162.560    439.360
+       9   1769372.800        2087.040         143.040     59.520         157.760    308.480
+      10   1771693.120        2320.320         141.120    109.440         158.720   2340.160
+      11   1776447.360        4754.240         158.400     98.560         159.360   3264.320
+      12   1782116.800        5669.440         340.800    224.320         223.360   3872.000
+  post-to-post: 8 of 9 kicks, mean 30305.400 us, sum 242443.200 us, min 1210.560 us, max 104138.880 us
+  post-to-geom-start: 9 of 9 kicks, mean 185.387 us, min 137.920 us, max 340.800 us
+  geom-end-to-frag-start: 9 of 9 kicks, mean 168.711 us, min 157.760 us, max 223.360 us
+  gaps per kick, in log order (start_minus_prev_end: start less the finish of the lane's task before it in this drain):
+     seq lane   src    post_to_start_us  start_minus_prev_end_us ufo_fail
+      75 3dtq   none                  -                        -        0
+      76 3dtq   none                  -                   80.320        0
+      77 3dtq   none                  -                   81.280        0
+      78 3dtq   none                  -                   82.240        0
+      79 3dtq   none                  -                   83.200        0
+       4 ta     ref             140.160                        -        0
+       4 3d     ref             393.600                        -        2
+       5 ta     ref             139.840                91224.000        0
+       5 3d     ref             360.320                89415.360        1
+       6 ta     ref             322.880               104262.080        0
+       6 3d     ref             545.920                97573.440        1
+       7 ta     ref             144.320                  973.440        0
+       7 3d     ref           12796.480                13221.440        6
+      80 3dtq   fb                    -               286349.440       12
+      81 3dtq   fb                    -                   90.880        0
+      82 3dtq   fb                    -                   92.160        0
+      83 3dtq   fb                    -                   85.760        0
+      84 3dtq   fb                    -                   78.720        0
+      85 3dtq   fb                    -                   82.880        0
+      86 3dtq   fb                    -                   79.360        0
+      87 3dtq   fb                    -                   80.320        0
+      88 3dtq   fb                    -                   78.080        0
+       8 ta     ref             137.920                18457.920        0
+       8 3d     ref             361.280                 6055.680        1
+      89 3dtq   fb                    -                 4750.720        3
+      90 3dtq   fb                    -                   91.200        0
+      91 3dtq   fb                    -                   84.800        0
+      92 3dtq   fb                    -                   82.240        0
+      93 3dtq   fb                    -                   82.240        0
+      94 3dtq   fb                    -                   82.560        0
+      95 3dtq   fb                    -                   81.920        0
+      96 3dtq   fb                    -                   81.600        0
+       9 ta     ref             143.040                 2031.360        0
+       9 3d     ref             360.320                 1646.720        1
+      97 3dtq   fb                    -                  900.800        4
+      98 3dtq   fb                    -                   92.800        0
+      99 3dtq   fb                    -                   86.400        0
+     100 3dtq   fb                    -                   82.560        0
+     101 3dtq   fb                    -                   83.840        0
+     102 3dtq   fb                    -                   80.960        0
+     103 3dtq   fb                    -                   84.160        0
+     104 3dtq   fb                    -                   83.840        0
+      10 ta     ref             141.120                 2258.880        0
+      10 3d     ref             409.280                 2060.800        1
+     105 3dtq   fb                    -                 3325.760        3
+     106 3dtq   fb                    -                   91.840        0
+     107 3dtq   fb                    -                   93.120        0
+     108 3dtq   fb                    -                   86.080        0
+     109 3dtq   fb                    -                   83.520        0
+     110 3dtq   fb                    -                   80.640        0
+     111 3dtq   fb                    -                   80.640        0
+     112 3dtq   fb                    -                   80.640        0
+     113 3dtq   fb                    -                   79.680        0
+      11 ta     ref             158.400                 4662.080        0
+      11 3d     ref             416.320                 2421.120        1
+     114 3dtq   fb                    -                 3918.080        3
+     115 3dtq   fb                    -                   90.880        0
+     116 3dtq   fb                    -                   90.240        0
+     117 3dtq   fb                    -                   85.760        0
+     118 3dtq   fb                    -                   80.320        0
+     119 3dtq   fb                    -                   80.960        0
+     120 3dtq   fb                    -                   80.320        0
+     121 3dtq   fb                    -                   81.280        0
+     122 3dtq   fb                    -                   81.600        0
+      12 ta     ref             340.800                 5753.280        0
+      12 3d     ref             788.480                 2777.280        2
+  start-minus-prev-end ta: 8 of 9 kicks, mean 28702.880 us, min 973.440 us, max 104262.080 us
+  start-minus-prev-end 3d: 8 of 9 kicks, mean 26896.480 us, min 1646.720 us, max 97573.440 us
+  start-minus-prev-end 3dtq: 47 of 48 kicks, mean 6441.886 us, min 78.080 us, max 286349.440 us
+  ufo_fail: 41 failed checks over 66 kick lines, 14 with at least one
+  per GL context (ctx on the kick lines; busy: the union of the context's lines' start..end):
+         ctx tasks  ta_n    ta_gpu_us  3d_n    3d_gpu_us other_gpu_us      busy_us
+         0x1    18     9    13245.120     9    31538.240        0.000    44783.360
+        none    48     0        0.000     0        0.000     4456.960     4456.960
+  glmark2 frame: terrain frame 0, reposts +1 (total 1), 66 kick lines, post-to-start max 12796.480 us, start-minus-prev-end max 286349.440 us, ufo_fail 41
+
+drain 3 (line 271): unmarked
+  from=81296 widx=111488 wrap=0 size=1048576 fw_drops=0 packets=472 dropped=0 other=12 tasks=59 unmatched=0 open=0 overflow=0 err=None
+  span 53283.200 us
+  busy 46456.000 us (union of the tasks over all lanes), lane sum 46625.600 us: 169.600 us on more than one lane at once
+  lane   engine          count  gpu_total_us  gpu_mean_us gpu_max_us  k2s_n  k2s_total_us  k2s_mean_us
+  ta     geometry            8     13138.560     1642.320          -      8      9013.120     1126.640
+  3d     fragment            8     29281.920     3660.240          -      8     29812.480     3726.560
+  3dtq   3D transfer        43      4205.120       97.793          -     43     29653.440      689.615
+  job refs: none in the log (drain_log prints lane totals, not tasks)
+  kicks with a post time field (59 lines; the drain prints at most 80):
+     seq lane   src         post_us  post_to_start_us     gpu_us   start_us     end_us
+      13 ta     ref     2675517.440           137.600     61.440    190.400    251.840
+      14 ta     ref     2675607.040           461.760    169.600    604.160    773.760
+      13 3d     ref     2675517.440           363.200   6756.160    416.000   7172.160
+      14 3d     ref     2675607.040          7162.560    237.760   7304.960   7542.720
+      15 ta     ref     2675747.200          7439.360  12482.880   7721.920  20204.800
+      15 3d     ref     2675747.200         20089.280  12699.200  20371.840  33071.040
+     123 3dtq   fb                -                 -    560.960  33201.920  33762.880
+     124 3dtq   fb                -                 -    136.320  33853.760  33990.080
+     125 3dtq   fb                -                 -     70.720  34082.880  34153.600
+     126 3dtq   fb                -                 -     49.280  34239.040  34288.320
+     127 3dtq   fb                -                 -     62.080  34370.880  34432.960
+     128 3dtq   fb                -                 -     46.720  34513.920  34560.640
+     129 3dtq   fb                -                 -     60.160  34642.560  34702.720
+     130 3dtq   fb                -                 -     46.720  34783.680  34830.400
+     131 3dtq   fb                -                 -     61.120  34912.000  34973.120
+      16 ta     ref     2710465.600           160.640     59.840  35161.600  35221.440
+      16 3d     ref     2710465.600           379.520    438.720  35380.480  35819.200
+     132 3dtq   fb                -                 -     99.200  35952.320  36051.520
+     133 3dtq   fb                -                 -     50.240  36143.360  36193.600
+     134 3dtq   fb                -                 -     63.360  36278.720  36342.080
+     135 3dtq   fb                -                 -     45.760  36422.080  36467.840
+     136 3dtq   fb                -                 -     61.120  36550.400  36611.520
+     137 3dtq   fb                -                 -     46.400  36693.120  36739.520
+     138 3dtq   fb                -                 -     61.120  36820.800  36881.920
+     139 3dtq   fb                -                 -     45.760  36962.880  37008.640
+      17 ta     ref     2712518.720           157.120     58.880  37211.200  37270.080
+      17 3d     ref     2712518.720           374.720    302.400  37428.800  37731.200
+     140 3dtq   fb                -                 -     97.280  37864.320  37961.600
+     141 3dtq   fb                -                 -     49.280  38051.840  38101.120
+     142 3dtq   fb                -                 -     64.000  38183.680  38247.680
+     143 3dtq   fb                -                 -     47.360  38328.320  38375.680
+     144 3dtq   fb                -                 -     60.800  38457.920  38518.720
+     145 3dtq   fb                -                 -     47.040  38600.000  38647.040
+     146 3dtq   fb                -                 -     60.800  38728.000  38788.800
+     147 3dtq   fb                -                 -     46.400  38870.400  38916.800
+      18 ta     ref     2714423.040           167.360    107.840  39125.760  39233.600
+      18 3d     ref     2714423.040           433.280   2327.360  39391.680  41719.040
+     148 3dtq   fb                -                 -    562.240  41850.560  42412.800
+     149 3dtq   fb                -                 -    133.440  42503.360  42636.800
+     150 3dtq   fb                -                 -     70.400  42727.680  42798.080
+     151 3dtq   fb                -                 -     48.320  42883.520  42931.840
+     152 3dtq   fb                -                 -     61.120  43013.760  43074.880
+     153 3dtq   fb                -                 -     46.080  43156.160  43202.240
+     154 3dtq   fb                -                 -     60.800  43281.600  43342.400
+     155 3dtq   fb                -                 -     46.400  43423.680  43470.080
+     156 3dtq   fb                -                 -     60.480  43552.000  43612.480
+      19 ta     ref     2719108.160           346.560     98.560  43990.080  44088.640
+      19 3d     ref     2719108.160           609.920   3261.120  44253.440  47514.560
+     157 3dtq   fb                -                 -    556.480  47649.280  48205.760
+     158 3dtq   fb                -                 -    127.360  48296.960  48424.320
+     159 3dtq   fb                -                 -     69.760  48514.240  48584.000
+     160 3dtq   fb                -                 -     48.320  48668.160  48716.480
+     161 3dtq   fb                -                 -     62.080  48796.800  48858.880
+     162 3dtq   fb                -                 -     45.760  48939.520  48985.280
+     163 3dtq   fb                -                 -     60.160  49065.600  49125.760
+     164 3dtq   fb                -                 -     45.440  49206.080  49251.520
+     165 3dtq   fb                -                 -     60.480  49332.800  49393.280
+      20 ta     ref     2724941.440           142.720     99.520  49619.520  49719.040
+      20 3d     ref     2724941.440           400.000   3259.200  49876.800  53136.000
+  post-to-start: 16 of 59 kicks, mean 2426.600 us a kick, sum 38825.600 us
+  per kick, each from its own post (8 kicks; ta and 3d lines joined by seq):
+     seq       post_us post_to_post_us post_to_geom_us    geom_us geom_to_frag_us    frag_us
+      13   2675517.440               -         137.600     61.440         164.160   6756.160
+      14   2675607.040          89.600         461.760    169.600        6531.200    237.760
+      15   2675747.200         140.160        7439.360  12482.880         167.040  12699.200
+      16   2710465.600       34718.400         160.640     59.840         159.040    438.720
+      17   2712518.720        2053.120         157.120     58.880         158.720    302.400
+      18   2714423.040        1904.320         167.360    107.840         158.080   2327.360
+      19   2719108.160        4685.120         346.560     98.560         164.800   3261.120
+      20   2724941.440        5833.280         142.720     99.520         157.760   3259.200
+  post-to-post: 7 of 8 kicks, mean 7060.571 us, sum 49424.000 us, min 89.600 us, max 34718.400 us
+  post-to-geom-start: 8 of 8 kicks, mean 1126.640 us, min 137.600 us, max 7439.360 us
+  geom-end-to-frag-start: 8 of 8 kicks, mean 957.600 us, min 157.760 us, max 6531.200 us
+  gaps per kick, in log order (start_minus_prev_end: start less the finish of the lane's task before it in this drain):
+     seq lane   src    post_to_start_us  start_minus_prev_end_us ufo_fail
+      13 ta     ref             137.600                        -        0
+      14 ta     ref             461.760                  352.320        0
+      13 3d     ref             363.200                        -        1
+      14 3d     ref            7162.560                  132.800        2
+      15 ta     ref            7439.360                 6948.160        5
+      15 3d     ref           20089.280                12829.120        8
+     123 3dtq   fb                    -                        -       16
+     124 3dtq   fb                    -                   90.880        0
+     125 3dtq   fb                    -                   92.800        0
+     126 3dtq   fb                    -                   85.440        0
+     127 3dtq   fb                    -                   82.560        0
+     128 3dtq   fb                    -                   80.960        0
+     129 3dtq   fb                    -                   81.920        0
+     130 3dtq   fb                    -                   80.960        0
+     131 3dtq   fb                    -                   81.600        0
+      16 ta     ref             160.640                14956.800        0
+      16 3d     ref             379.520                 2309.440        1
+     132 3dtq   fb                    -                  979.200        3
+     133 3dtq   fb                    -                   91.840        0
+     134 3dtq   fb                    -                   85.120        0
+     135 3dtq   fb                    -                   80.000        0
+     136 3dtq   fb                    -                   82.560        0
+     137 3dtq   fb                    -                   81.600        0
+     138 3dtq   fb                    -                   81.280        0
+     139 3dtq   fb                    -                   80.960        0
+      17 ta     ref             157.120                 1989.760        0
+      17 3d     ref             374.720                 1609.600        1
+     140 3dtq   fb                    -                  855.680        3
+     141 3dtq   fb                    -                   90.240        0
+     142 3dtq   fb                    -                   82.560        0
+     143 3dtq   fb                    -                   80.640        0
+     144 3dtq   fb                    -                   82.240        0
+     145 3dtq   fb                    -                   81.280        0
+     146 3dtq   fb                    -                   80.960        0
+     147 3dtq   fb                    -                   81.600        0
+      18 ta     ref             167.360                 1855.680        0
+      18 3d     ref             433.280                 1660.480        1
+     148 3dtq   fb                    -                 2933.760        4
+     149 3dtq   fb                    -                   90.560        0
+     150 3dtq   fb                    -                   90.880        0
+     151 3dtq   fb                    -                   85.440        0
+     152 3dtq   fb                    -                   81.920        0
+     153 3dtq   fb                    -                   81.280        0
+     154 3dtq   fb                    -                   79.360        0
+     155 3dtq   fb                    -                   81.280        0
+     156 3dtq   fb                    -                   81.920        0
+      19 ta     ref             346.560                 4756.480        0
+      19 3d     ref             609.920                 2534.400        1
+     157 3dtq   fb                    -                 4036.800        3
+     158 3dtq   fb                    -                   91.200        0
+     159 3dtq   fb                    -                   89.920        0
+     160 3dtq   fb                    -                   84.160        0
+     161 3dtq   fb                    -                   80.320        0
+     162 3dtq   fb                    -                   80.640        0
+     163 3dtq   fb                    -                   80.320        0
+     164 3dtq   fb                    -                   80.320        0
+     165 3dtq   fb                    -                   81.280        0
+      20 ta     ref             142.720                 5530.880        0
+      20 3d     ref             400.000                 2362.240        2
+  start-minus-prev-end ta: 7 of 8 kicks, mean 5198.583 us, min 352.320 us, max 14956.800 us
+  start-minus-prev-end 3d: 7 of 8 kicks, mean 3348.297 us, min 132.800 us, max 12829.120 us
+  start-minus-prev-end 3dtq: 42 of 43 kicks, mean 285.387 us, min 79.360 us, max 4036.800 us
+  ufo_fail: 51 failed checks over 59 kick lines, 14 with at least one
+  per GL context (ctx on the kick lines; busy: the union of the context's lines' start..end):
+         ctx tasks  ta_n    ta_gpu_us  3d_n    3d_gpu_us other_gpu_us      busy_us
+         0x1    16     8    13138.560     8    29281.920        0.000    42250.880
+        none    43     0        0.000     0        0.000     4205.120     4205.120
+  glmark2 frame: terrain frame 1, reposts +1 (total 2), 59 kick lines, post-to-start max 20089.280 us, start-minus-prev-end max 14956.800 us, ufo_fail 51
+
+drain 4 (line 338): unmarked
+  from=111488 widx=141680 wrap=0 size=1048576 fw_drops=0 packets=472 dropped=0 other=12 tasks=59 unmatched=0 open=0 overflow=0 err=None
+  span 841188.160 us
+  busy 46917.440 us (union of the tasks over all lanes), lane sum 47042.240 us: 124.800 us on more than one lane at once
+  lane   engine          count  gpu_total_us  gpu_mean_us gpu_max_us  k2s_n  k2s_total_us  k2s_mean_us
+  ta     geometry            8     13137.600     1642.200          -      8      9044.480     1130.560
+  3d     fragment            8     29641.920     3705.240          -      8     29891.200     3736.400
+  3dtq   3D transfer        43      4262.720       99.133          -     43     29315.840      681.764
+  job refs: none in the log (drain_log prints lane totals, not tasks)
+  kicks with a post time field (59 lines; the drain prints at most 80):
+     seq lane   src         post_us  post_to_start_us     gpu_us   start_us     end_us
+      21 ta     ref     3521119.040           134.720     61.120 787558.400 787619.520
+      22 ta     ref     3521194.240           471.040    124.800 787969.920 788094.720
+      21 3d     ref     3521119.040           358.400   6751.680 787782.080 794533.760
+      22 3d     ref     3521194.240          7167.680    239.360 794666.560 794905.920
+      23 ta     ref     3521312.320          7471.680  12525.440 795088.640 807614.080
+      23 3d     ref     3521312.320         20166.400  13027.840 807783.360 820811.200
+     166 3dtq   fb                -                 -    559.040 820944.320 821503.360
+     167 3dtq   fb                -                 -    137.920 821596.800 821734.720
+     168 3dtq   fb                -                 -     72.640 821828.480 821901.120
+     169 3dtq   fb                -                 -     49.280 821986.880 822036.160
+     170 3dtq   fb                -                 -     62.400 822118.720 822181.120
+     171 3dtq   fb                -                 -     47.360 822263.680 822311.040
+     172 3dtq   fb                -                 -     60.480 822393.280 822453.760
+     173 3dtq   fb                -                 -     45.440 822534.720 822580.160
+     174 3dtq   fb                -                 -     60.480 822667.840 822728.320
+      24 ta     ref     3556465.280           144.000     58.560 822913.920 822972.480
+      24 3d     ref     3556465.280           359.040    432.320 823128.960 823561.280
+     175 3dtq   fb                -                 -     96.960 823692.480 823789.440
+     176 3dtq   fb                -                 -     50.240 823881.280 823931.520
+     177 3dtq   fb                -                 -     64.000 824016.640 824080.640
+     178 3dtq   fb                -                 -     46.720 824162.880 824209.600
+     179 3dtq   fb                -                 -     62.080 824292.160 824354.240
+     180 3dtq   fb                -                 -     46.720 824436.480 824483.200
+     181 3dtq   fb                -                 -     62.080 824565.760 824627.840
+     182 3dtq   fb                -                 -     46.720 824709.440 824756.160
+      25 ta     ref     3558493.760           161.920     59.520 824960.320 825019.840
+      25 3d     ref     3558493.760           380.160    303.680 825178.560 825482.240
+     183 3dtq   fb                -                 -     99.520 825617.280 825716.800
+     184 3dtq   fb                -                 -     51.200 825810.560 825861.760
+     185 3dtq   fb                -                 -     63.680 825944.000 826007.680
+     186 3dtq   fb                -                 -     47.360 826090.560 826137.920
+     187 3dtq   fb                -                 -     62.720 826220.800 826283.520
+     188 3dtq   fb                -                 -     46.720 826365.440 826412.160
+     189 3dtq   fb                -                 -     61.760 826495.040 826556.800
+     190 3dtq   fb                -                 -     46.720 826639.360 826686.080
+      26 ta     ref     3560411.200           178.880    107.200 826894.720 827001.920
+      26 3d     ref     3560411.200           445.440   2341.120 827161.280 829502.400
+     191 3dtq   fb                -                 -    569.920 829634.240 830204.160
+     192 3dtq   fb                -                 -    138.240 830298.240 830436.480
+     193 3dtq   fb                -                 -     72.640 830528.320 830600.960
+     194 3dtq   fb                -                 -     49.280 830687.040 830736.320
+     195 3dtq   fb                -                 -     62.720 830818.240 830880.960
+     196 3dtq   fb                -                 -     47.360 830963.520 831010.880
+     197 3dtq   fb                -                 -     61.760 831094.720 831156.480
+     198 3dtq   fb                -                 -     47.040 831238.400 831285.440
+     199 3dtq   fb                -                 -     61.120 831368.320 831429.440
+      27 ta     ref     3565155.200           350.400    100.480 831810.240 831910.720
+      27 3d     ref     3565155.200           620.800   3267.840 832080.640 835348.480
+     200 3dtq   fb                -                 -    565.760 835483.520 836049.280
+     201 3dtq   fb                -                 -    133.120 836142.400 836275.520
+     202 3dtq   fb                -                 -     70.720 836369.600 836440.320
+     203 3dtq   fb                -                 -     49.920 836527.360 836577.280
+     204 3dtq   fb                -                 -     62.720 836661.440 836724.160
+     205 3dtq   fb                -                 -     47.680 836806.080 836853.760
+     206 3dtq   fb                -                 -     62.720 836934.720 836997.440
+     207 3dtq   fb                -                 -     47.360 837079.360 837126.720
+     208 3dtq   fb                -                 -     62.400 837208.640 837271.040
+      28 ta     ref     3571060.800           131.840    100.480 837497.280 837597.760
+      28 3d     ref     3571060.800           393.280   3278.080 837758.720 841036.800
+  post-to-start: 16 of 59 kicks, mean 2433.480 us a kick, sum 38935.680 us
+  per kick, each from its own post (8 kicks; ta and 3d lines joined by seq):
+     seq       post_us post_to_post_us post_to_geom_us    geom_us geom_to_frag_us    frag_us
+      21   3521119.040               -         134.720     61.120         162.560   6751.680
+      22   3521194.240          75.200         471.040    124.800        6571.840    239.360
+      23   3521312.320         118.080        7471.680  12525.440         169.280  13027.840
+      24   3556465.280       35152.960         144.000     58.560         156.480    432.320
+      25   3558493.760        2028.480         161.920     59.520         158.720    303.680
+      26   3560411.200        1917.440         178.880    107.200         159.360   2341.120
+      27   3565155.200        4744.000         350.400    100.480         169.920   3267.840
+      28   3571060.800        5905.600         131.840    100.480         160.960   3278.080
+  post-to-post: 7 of 8 kicks, mean 7134.537 us, sum 49941.760 us, min 75.200 us, max 35152.960 us
+  post-to-geom-start: 8 of 8 kicks, mean 1130.560 us, min 131.840 us, max 7471.680 us
+  geom-end-to-frag-start: 8 of 8 kicks, mean 963.640 us, min 156.480 us, max 6571.840 us
+  gaps per kick, in log order (start_minus_prev_end: start less the finish of the lane's task before it in this drain):
+     seq lane   src    post_to_start_us  start_minus_prev_end_us ufo_fail
+      21 ta     ref             134.720                        -        0
+      22 ta     ref             471.040                  350.400        0
+      21 3d     ref             358.400                        -        1
+      22 3d     ref            7167.680                  132.800        1
+      23 ta     ref            7471.680                 6993.920        5
+      23 3d     ref           20166.400                12877.440        9
+     166 3dtq   fb                    -                        -       16
+     167 3dtq   fb                    -                   93.440        0
+     168 3dtq   fb                    -                   93.760        0
+     169 3dtq   fb                    -                   85.760        0
+     170 3dtq   fb                    -                   82.560        0
+     171 3dtq   fb                    -                   82.560        0
+     172 3dtq   fb                    -                   82.240        0
+     173 3dtq   fb                    -                   80.960        0
+     174 3dtq   fb                    -                   87.680        0
+      24 ta     ref             144.000                15299.840        0
+      24 3d     ref             359.040                 2317.760        1
+     175 3dtq   fb                    -                  964.160        3
+     176 3dtq   fb                    -                   91.840        0
+     177 3dtq   fb                    -                   85.120        0
+     178 3dtq   fb                    -                   82.240        0
+     179 3dtq   fb                    -                   82.560        0
+     180 3dtq   fb                    -                   82.240        0
+     181 3dtq   fb                    -                   82.560        0
+     182 3dtq   fb                    -                   81.600        0
+      25 ta     ref             161.920                 1987.840        0
+      25 3d     ref             380.160                 1617.280        1
+     183 3dtq   fb                    -                  861.120        3
+     184 3dtq   fb                    -                   93.760        0
+     185 3dtq   fb                    -                   82.240        0
+     186 3dtq   fb                    -                   82.880        0
+     187 3dtq   fb                    -                   82.880        0
+     188 3dtq   fb                    -                   81.920        0
+     189 3dtq   fb                    -                   82.880        0
+     190 3dtq   fb                    -                   82.560        0
+      26 ta     ref             178.880                 1874.880        0
+      26 3d     ref             445.440                 1679.040        1
+     191 3dtq   fb                    -                 2948.160        4
+     192 3dtq   fb                    -                   94.080        0
+     193 3dtq   fb                    -                   91.840        0
+     194 3dtq   fb                    -                   86.080        0
+     195 3dtq   fb                    -                   81.920        0
+     196 3dtq   fb                    -                   82.560        0
+     197 3dtq   fb                    -                   83.840        0
+     198 3dtq   fb                    -                   81.920        0
+     199 3dtq   fb                    -                   82.880        0
+      27 ta     ref             350.400                 4808.320        0
+      27 3d     ref             620.800                 2578.240        1
+     200 3dtq   fb                    -                 4054.080        3
+     201 3dtq   fb                    -                   93.120        0
+     202 3dtq   fb                    -                   94.080        0
+     203 3dtq   fb                    -                   87.040        0
+     204 3dtq   fb                    -                   84.160        0
+     205 3dtq   fb                    -                   81.920        0
+     206 3dtq   fb                    -                   80.960        0
+     207 3dtq   fb                    -                   81.920        0
+     208 3dtq   fb                    -                   81.920        0
+      28 ta     ref             131.840                 5586.560        0
+      28 3d     ref             393.280                 2410.240        2
+  start-minus-prev-end ta: 7 of 8 kicks, mean 5271.680 us, min 350.400 us, max 15299.840 us
+  start-minus-prev-end 3d: 7 of 8 kicks, mean 3373.257 us, min 132.800 us, max 12877.440 us
+  start-minus-prev-end 3dtq: 42 of 43 kicks, mean 287.238 us, min 80.960 us, max 4054.080 us
+  ufo_fail: 51 failed checks over 59 kick lines, 14 with at least one
+  per GL context (ctx on the kick lines; busy: the union of the context's lines' start..end):
+         ctx tasks  ta_n    ta_gpu_us  3d_n    3d_gpu_us other_gpu_us      busy_us
+         0x1    16     8    13137.600     8    29641.920        0.000    42654.720
+        none    43     0        0.000     0        0.000     4262.720     4262.720
+  glmark2 frame: terrain frame 2, reposts +1 (total 3), 59 kick lines, post-to-start max 20166.400 us, start-minus-prev-end max 15299.840 us, ufo_fail 51
+
+drain 5 (line 405): unmarked
+  from=141680 widx=171968 wrap=0 size=1048576 fw_drops=0 packets=474 dropped=0 other=12 tasks=59 unmatched=0 open=0 overflow=0 err=None
+  span 853317.120 us
+  busy 46973.440 us (union of the tasks over all lanes), lane sum 47097.600 us: 124.160 us on more than one lane at once
+  lane   engine          count  gpu_total_us  gpu_mean_us gpu_max_us  k2s_n  k2s_total_us  k2s_mean_us
+  ta     geometry            8     13129.280     1641.160          -      8      9049.280     1131.160
+  3d     fragment            8     29695.680     3711.960          -      8     29888.000     3736.000
+  3dtq   3D transfer        43      4272.640       99.364          -     43     30802.240      716.331
+  job refs: none in the log (drain_log prints lane totals, not tasks)
+  kicks with a post time field (59 lines; the drain prints at most 80):
+     seq lane   src         post_us  post_to_start_us     gpu_us   start_us     end_us
+      29 ta     ref     4379328.640           135.040     61.760 799633.920 799695.680
+      30 ta     ref     4379400.640           473.920    124.160 800044.800 800168.960
+      29 3d     ref     4379328.640           356.480   6759.360 799855.360 806614.720
+      30 3d     ref     4379400.640          7176.000    237.760 806746.880 806984.640
+      31 ta     ref     4379515.520          7481.920  12522.880 807167.680 819690.560
+      31 3d     ref     4379515.520         20173.440  13075.520 819859.200 832934.720
+     209 3dtq   fb                -                 -    563.520 833067.520 833631.040
+     210 3dtq   fb                -                 -    137.600 833724.160 833861.760
+     211 3dtq   fb                -                 -     71.040 833954.240 834025.280
+     212 3dtq   fb                -                 -     49.920 834112.640 834162.560
+     213 3dtq   fb                -                 -     64.320 834244.480 834308.800
+     214 3dtq   fb                -                 -     47.360 834390.400 834437.760
+     215 3dtq   fb                -                 -     62.080 834520.320 834582.400
+     216 3dtq   fb                -                 -     48.640 834663.680 834712.320
+     217 3dtq   fb                -                 -     61.120 834794.240 834855.360
+      32 ta     ref     4414726.720           148.800     58.880 835045.760 835104.640
+      32 3d     ref     4414726.720           368.000    434.560 835264.960 835699.520
+     218 3dtq   fb                -                 -    100.800 835834.560 835935.360
+     219 3dtq   fb                -                 -     50.560 836028.800 836079.360
+     220 3dtq   fb                -                 -     63.360 836161.600 836224.960
+     221 3dtq   fb                -                 -     47.040 836306.880 836353.920
+     222 3dtq   fb                -                 -     61.760 836437.760 836499.520
+     223 3dtq   fb                -                 -     48.320 836581.120 836629.440
+     224 3dtq   fb                -                 -     61.440 836712.320 836773.760
+     225 3dtq   fb                -                 -     46.720 836856.320 836903.040
+      33 ta     ref     4416775.040           162.560     59.520 837107.840 837167.360
+      33 3d     ref     4416775.040           380.800    307.520 837326.080 837633.600
+     226 3dtq   fb                -                 -     97.600 837768.000 837865.600
+     227 3dtq   fb                -                 -     51.520 837957.440 838008.960
+     228 3dtq   fb                -                 -     64.960 838093.440 838158.400
+     229 3dtq   fb                -                 -     47.360 838240.000 838287.360
+     230 3dtq   fb                -                 -     62.080 838370.880 838432.960
+     231 3dtq   fb                -                 -     47.040 838514.560 838561.600
+     232 3dtq   fb                -                 -     61.760 838644.480 838706.240
+     233 3dtq   fb                -                 -     47.360 838788.160 838835.520
+      34 ta     ref     4418712.640           178.880    106.240 839061.760 839168.000
+      34 3d     ref     4418712.640           443.200   2342.720 839326.080 841668.800
+     234 3dtq   fb                -                 -    569.920 841803.200 842373.120
+     235 3dtq   fb                -                 -    136.320 842464.320 842600.640
+     236 3dtq   fb                -                 -     73.280 842692.800 842766.080
+     237 3dtq   fb                -                 -     49.600 842852.480 842902.080
+     238 3dtq   fb                -                 -     61.440 842983.680 843045.120
+     239 3dtq   fb                -                 -     47.360 843126.080 843173.440
+     240 3dtq   fb                -                 -     60.800 843259.200 843320.000
+     241 3dtq   fb                -                 -     45.760 843399.680 843445.440
+     242 3dtq   fb                -                 -     59.840 843526.720 843586.560
+      35 ta     ref     4423454.080           336.320     96.320 843960.640 844056.960
+      35 3d     ref     4423454.080           596.480   3261.440 844220.800 847482.240
+     243 3dtq   fb                -                 -    567.040 847617.920 848184.960
+     244 3dtq   fb                -                 -    131.520 848277.120 848408.640
+     245 3dtq   fb                -                 -     71.680 848501.440 848573.120
+     246 3dtq   fb                -                 -     49.280 848658.240 848707.520
+     247 3dtq   fb                -                 -     63.360 848791.360 848854.720
+     248 3dtq   fb                -                 -     48.640 848936.320 848984.960
+     249 3dtq   fb                -                 -     61.120 849068.480 849129.600
+     250 3dtq   fb                -                 -     47.680 849212.160 849259.840
+     251 3dtq   fb                -                 -     62.720 849341.440 849404.160
+      36 ta     ref     4429327.040           131.840     99.520 849629.120 849728.640
+      36 3d     ref     4429327.040           393.600   3276.800 849890.880 853167.680
+  post-to-start: 16 of 59 kicks, mean 2433.580 us a kick, sum 38937.280 us
+  per kick, each from its own post (8 kicks; ta and 3d lines joined by seq):
+     seq       post_us post_to_post_us post_to_geom_us    geom_us geom_to_frag_us    frag_us
+      29   4379328.640               -         135.040     61.760         159.680   6759.360
+      30   4379400.640          72.000         473.920    124.160        6577.920    237.760
+      31   4379515.520         114.880        7481.920  12522.880         168.640  13075.520
+      32   4414726.720       35211.200         148.800     58.880         160.320    434.560
+      33   4416775.040        2048.320         162.560     59.520         158.720    307.520
+      34   4418712.640        1937.600         178.880    106.240         158.080   2342.720
+      35   4423454.080        4741.440         336.320     96.320         163.840   3261.440
+      36   4429327.040        5872.960         131.840     99.520         162.240   3276.800
+  post-to-post: 7 of 8 kicks, mean 7142.629 us, sum 49998.400 us, min 72.000 us, max 35211.200 us
+  post-to-geom-start: 8 of 8 kicks, mean 1131.160 us, min 131.840 us, max 7481.920 us
+  geom-end-to-frag-start: 8 of 8 kicks, mean 963.680 us, min 158.080 us, max 6577.920 us
+  gaps per kick, in log order (start_minus_prev_end: start less the finish of the lane's task before it in this drain):
+     seq lane   src    post_to_start_us  start_minus_prev_end_us ufo_fail
+      29 ta     ref             135.040                        -        0
+      30 ta     ref             473.920                  349.120        0
+      29 3d     ref             356.480                        -        1
+      30 3d     ref            7176.000                  132.160        1
+      31 ta     ref            7481.920                 6998.720        5
+      31 3d     ref           20173.440                12874.560        9
+     209 3dtq   fb                    -                        -       16
+     210 3dtq   fb                    -                   93.120        0
+     211 3dtq   fb                    -                   92.480        0
+     212 3dtq   fb                    -                   87.360        0
+     213 3dtq   fb                    -                   81.920        0
+     214 3dtq   fb                    -                   81.600        0
+     215 3dtq   fb                    -                   82.560        0
+     216 3dtq   fb                    -                   81.280        0
+     217 3dtq   fb                    -                   81.920        0
+      32 ta     ref             148.800                15355.200        0
+      32 3d     ref             368.000                 2330.240        1
+     218 3dtq   fb                    -                  979.200        3
+     219 3dtq   fb                    -                   93.440        0
+     220 3dtq   fb                    -                   82.240        0
+     221 3dtq   fb                    -                   81.920        0
+     222 3dtq   fb                    -                   83.840        0
+     223 3dtq   fb                    -                   81.600        0
+     224 3dtq   fb                    -                   82.880        0
+     225 3dtq   fb                    -                   82.560        0
+      33 ta     ref             162.560                 2003.200        0
+      33 3d     ref             380.800                 1626.560        1
+     226 3dtq   fb                    -                  864.960        3
+     227 3dtq   fb                    -                   91.840        0
+     228 3dtq   fb                    -                   84.480        0
+     229 3dtq   fb                    -                   81.600        0
+     230 3dtq   fb                    -                   83.520        0
+     231 3dtq   fb                    -                   81.600        0
+     232 3dtq   fb                    -                   82.880        0
+     233 3dtq   fb                    -                   81.920        0
+      34 ta     ref             178.880                 1894.400        0
+      34 3d     ref             443.200                 1692.480        1
+     234 3dtq   fb                    -                 2967.680        4
+     235 3dtq   fb                    -                   91.200        0
+     236 3dtq   fb                    -                   92.160        0
+     237 3dtq   fb                    -                   86.400        0
+     238 3dtq   fb                    -                   81.600        0
+     239 3dtq   fb                    -                   80.960        0
+     240 3dtq   fb                    -                   85.760        0
+     241 3dtq   fb                    -                   79.680        0
+     242 3dtq   fb                    -                   81.280        0
+      35 ta     ref             336.320                 4792.640        0
+      35 3d     ref             596.480                 2552.000        1
+     243 3dtq   fb                    -                 4031.360        3
+     244 3dtq   fb                    -                   92.160        0
+     245 3dtq   fb                    -                   92.800        0
+     246 3dtq   fb                    -                   85.120        0
+     247 3dtq   fb                    -                   83.840        0
+     248 3dtq   fb                    -                   81.600        0
+     249 3dtq   fb                    -                   83.520        0
+     250 3dtq   fb                    -                   82.560        0
+     251 3dtq   fb                    -                   81.600        0
+      36 ta     ref             131.840                 5572.160        0
+      36 3d     ref             393.600                 2408.640        2
+  start-minus-prev-end ta: 7 of 8 kicks, mean 5280.777 us, min 349.120 us, max 15355.200 us
+  start-minus-prev-end 3d: 7 of 8 kicks, mean 3373.806 us, min 132.160 us, max 12874.560 us
+  start-minus-prev-end 3dtq: 42 of 43 kicks, mean 287.238 us, min 79.680 us, max 4031.360 us
+  ufo_fail: 51 failed checks over 59 kick lines, 14 with at least one
+  per GL context (ctx on the kick lines; busy: the union of the context's lines' start..end):
+         ctx tasks  ta_n    ta_gpu_us  3d_n    3d_gpu_us other_gpu_us      busy_us
+         0x1    16     8    13129.280     8    29695.680        0.000    42700.800
+        none    43     0        0.000     0        0.000     4272.640     4272.640
+  glmark2 frame: terrain frame 3, reposts +1 (total 4), 59 kick lines, post-to-start max 20173.440 us, start-minus-prev-end max 15355.200 us, ufo_fail 51
+
+drain 6 (line 472): unmarked
+  from=171968 widx=201968 wrap=0 size=1048576 fw_drops=0 packets=468 dropped=0 other=12 tasks=59 unmatched=0 open=0 overflow=0 err=None
+  span 852927.680 us
+  busy 46984.960 us (union of the tasks over all lanes), lane sum 47111.360 us: 126.400 us on more than one lane at once
+  lane   engine          count  gpu_total_us  gpu_mean_us gpu_max_us  k2s_n  k2s_total_us  k2s_mean_us
+  ta     geometry            8     13135.360     1641.920          -      8      8892.160     1111.520
+  3d     fragment            8     29703.360     3712.920          -      8     29728.000     3716.000
+  3dtq   3D transfer        43      4272.640       99.364          -     43     30873.600      717.991
+  job refs: none in the log (drain_log prints lane totals, not tasks)
+  kicks with a post time field (59 lines; the drain prints at most 80):
+     seq lane   src         post_us  post_to_start_us     gpu_us   start_us     end_us
+      37 ta     ref     5237417.920           136.000     60.800 799459.520 799520.320
+      38 ta     ref     5237488.320           475.840    126.400 799869.760 799996.160
+      37 3d     ref     5237417.920           357.120   6757.440 799680.640 806438.080
+      38 3d     ref     5237488.320          7175.360    238.720 806569.280 806808.000
+      39 ta     ref     5237601.280          7483.200  12526.080 806990.080 819516.160
+      39 3d     ref     5237601.280         20179.520  13105.280 819686.400 832791.680
+     252 3dtq   fb                -                 -    567.680 832926.400 833494.080
+     253 3dtq   fb                -                 -    133.440 833585.920 833719.360
+     254 3dtq   fb                -                 -     71.040 833814.080 833885.120
+     255 3dtq   fb                -                 -     49.280 833974.080 834023.360
+     256 3dtq   fb                -                 -     64.000 834107.200 834171.200
+     257 3dtq   fb                -                 -     47.360 834253.120 834300.480
+     258 3dtq   fb                -                 -     61.120 834383.360 834444.480
+     259 3dtq   fb                -                 -     45.760 834524.480 834570.240
+     260 3dtq   fb                -                 -     60.480 834656.960 834717.440
+      40 ta     ref     5272856.000           142.400     58.560 834904.000 834962.560
+      40 3d     ref     5272856.000           359.360    430.080 835120.960 835551.040
+     261 3dtq   fb                -                 -     98.880 835682.240 835781.120
+     262 3dtq   fb                -                 -     50.240 835873.600 835923.840
+     263 3dtq   fb                -                 -     64.000 836008.640 836072.640
+     264 3dtq   fb                -                 -     48.640 836154.240 836202.880
+     265 3dtq   fb                -                 -     63.360 836284.800 836348.160
+     266 3dtq   fb                -                 -     46.720 836431.680 836478.400
+     267 3dtq   fb                -                 -     62.720 836561.920 836624.640
+     268 3dtq   fb                -                 -     46.400 836707.840 836754.240
+      41 ta     ref     5274883.520           168.320     58.880 836957.440 837016.320
+      41 3d     ref     5274883.520           385.600    306.560 837174.720 837481.280
+     269 3dtq   fb                -                 -     98.880 837615.680 837714.560
+     270 3dtq   fb                -                 -     50.560 837807.680 837858.240
+     271 3dtq   fb                -                 -     63.680 837943.680 838007.360
+     272 3dtq   fb                -                 -     47.680 838089.280 838136.960
+     273 3dtq   fb                -                 -     62.720 838219.840 838282.560
+     274 3dtq   fb                -                 -     46.400 838365.440 838411.840
+     275 3dtq   fb                -                 -     63.360 838495.360 838558.720
+     276 3dtq   fb                -                 -     47.360 838639.040 838686.400
+      42 ta     ref     5276821.440           171.840    106.240 838898.880 839005.120
+      42 3d     ref     5276821.440           437.760   2337.920 839164.800 841502.720
+     277 3dtq   fb                -                 -    570.560 841635.520 842206.080
+     278 3dtq   fb                -                 -    136.960 842298.880 842435.840
+     279 3dtq   fb                -                 -     71.680 842528.320 842600.000
+     280 3dtq   fb                -                 -     50.560 842684.480 842735.040
+     281 3dtq   fb                -                 -     63.040 842818.240 842881.280
+     282 3dtq   fb                -                 -     46.720 842963.840 843010.560
+     283 3dtq   fb                -                 -     63.040 843091.840 843154.880
+     284 3dtq   fb                -                 -     46.720 843236.160 843282.880
+     285 3dtq   fb                -                 -     62.720 843367.040 843429.760
+      43 ta     ref     5281562.560           153.600     97.280 843621.760 843719.040
+      43 3d     ref     5281562.560           409.920   3256.640 843878.080 847134.720
+     286 3dtq   fb                -                 -    564.480 847270.720 847835.200
+     287 3dtq   fb                -                 -    131.520 847928.000 848059.520
+     288 3dtq   fb                -                 -     71.360 848153.600 848224.960
+     289 3dtq   fb                -                 -     49.280 848312.000 848361.280
+     290 3dtq   fb                -                 -     63.040 848445.120 848508.160
+     291 3dtq   fb                -                 -     48.320 848589.120 848637.440
+     292 3dtq   fb                -                 -     61.760 848720.000 848781.760
+     293 3dtq   fb                -                 -     46.720 848863.680 848910.400
+     294 3dtq   fb                -                 -     62.400 848992.320 849054.720
+      44 ta     ref     5287178.560           160.960    101.120 849245.120 849346.240
+      44 3d     ref     5287178.560           423.360   3270.720 849507.520 852778.240
+  post-to-start: 16 of 59 kicks, mean 2413.760 us a kick, sum 38620.160 us
+  per kick, each from its own post (8 kicks; ta and 3d lines joined by seq):
+     seq       post_us post_to_post_us post_to_geom_us    geom_us geom_to_frag_us    frag_us
+      37   5237417.920               -         136.000     60.800         160.320   6757.440
+      38   5237488.320          70.400         475.840    126.400        6573.120    238.720
+      39   5237601.280         112.960        7483.200  12526.080         170.240  13105.280
+      40   5272856.000       35254.720         142.400     58.560         158.400    430.080
+      41   5274883.520        2027.520         168.320     58.880         158.400    306.560
+      42   5276821.440        1937.920         171.840    106.240         159.680   2337.920
+      43   5281562.560        4741.120         153.600     97.280         159.040   3256.640
+      44   5287178.560        5616.000         160.960    101.120         161.280   3270.720
+  post-to-post: 7 of 8 kicks, mean 7108.663 us, sum 49760.640 us, min 70.400 us, max 35254.720 us
+  post-to-geom-start: 8 of 8 kicks, mean 1111.520 us, min 136.000 us, max 7483.200 us
+  geom-end-to-frag-start: 8 of 8 kicks, mean 962.560 us, min 158.400 us, max 6573.120 us
+  gaps per kick, in log order (start_minus_prev_end: start less the finish of the lane's task before it in this drain):
+     seq lane   src    post_to_start_us  start_minus_prev_end_us ufo_fail
+      37 ta     ref             136.000                        -        0
+      38 ta     ref             475.840                  349.440        0
+      37 3d     ref             357.120                        -        1
+      38 3d     ref            7175.360                  131.200        1
+      39 ta     ref            7483.200                 6993.920        5
+      39 3d     ref           20179.520                12878.400        9
+     252 3dtq   fb                    -                        -       16
+     253 3dtq   fb                    -                   91.840        0
+     254 3dtq   fb                    -                   94.720        0
+     255 3dtq   fb                    -                   88.960        0
+     256 3dtq   fb                    -                   83.840        0
+     257 3dtq   fb                    -                   81.920        0
+     258 3dtq   fb                    -                   82.880        0
+     259 3dtq   fb                    -                   80.000        0
+     260 3dtq   fb                    -                   86.720        0
+      40 ta     ref             142.400                15387.840        0
+      40 3d     ref             359.360                 2329.280        1
+     261 3dtq   fb                    -                  964.800        3
+     262 3dtq   fb                    -                   92.480        0
+     263 3dtq   fb                    -                   84.800        0
+     264 3dtq   fb                    -                   81.600        0
+     265 3dtq   fb                    -                   81.920        0
+     266 3dtq   fb                    -                   83.520        0
+     267 3dtq   fb                    -                   83.520        0
+     268 3dtq   fb                    -                   83.200        0
+      41 ta     ref             168.320                 1994.880        0
+      41 3d     ref             385.600                 1623.680        1
+     269 3dtq   fb                    -                  861.440        3
+     270 3dtq   fb                    -                   93.120        0
+     271 3dtq   fb                    -                   85.440        0
+     272 3dtq   fb                    -                   81.920        0
+     273 3dtq   fb                    -                   82.880        0
+     274 3dtq   fb                    -                   82.880        0
+     275 3dtq   fb                    -                   83.520        0
+     276 3dtq   fb                    -                   80.320        0
+      42 ta     ref             171.840                 1882.560        0
+      42 3d     ref             437.760                 1683.520        1
+     277 3dtq   fb                    -                 2949.120        4
+     278 3dtq   fb                    -                   92.800        0
+     279 3dtq   fb                    -                   92.480        0
+     280 3dtq   fb                    -                   84.480        0
+     281 3dtq   fb                    -                   83.200        0
+     282 3dtq   fb                    -                   82.560        0
+     283 3dtq   fb                    -                   81.280        0
+     284 3dtq   fb                    -                   81.280        0
+     285 3dtq   fb                    -                   84.160        0
+      43 ta     ref             153.600                 4616.640        0
+      43 3d     ref             409.920                 2375.360        1
+     286 3dtq   fb                    -                 3840.960        3
+     287 3dtq   fb                    -                   92.800        0
+     288 3dtq   fb                    -                   94.080        0
+     289 3dtq   fb                    -                   87.040        0
+     290 3dtq   fb                    -                   83.840        0
+     291 3dtq   fb                    -                   80.960        0
+     292 3dtq   fb                    -                   82.560        0
+     293 3dtq   fb                    -                   81.920        0
+     294 3dtq   fb                    -                   81.920        0
+      44 ta     ref             160.960                 5526.080        0
+      44 3d     ref             423.360                 2372.800        2
+  start-minus-prev-end ta: 7 of 8 kicks, mean 5250.194 us, min 349.440 us, max 15387.840 us
+  start-minus-prev-end 3d: 7 of 8 kicks, mean 3342.034 us, min 131.200 us, max 12878.400 us
+  start-minus-prev-end 3dtq: 42 of 43 kicks, mean 282.278 us, min 80.000 us, max 3840.960 us
+  ufo_fail: 51 failed checks over 59 kick lines, 14 with at least one
+  per GL context (ctx on the kick lines; busy: the union of the context's lines' start..end):
+         ctx tasks  ta_n    ta_gpu_us  3d_n    3d_gpu_us other_gpu_us      busy_us
+         0x1    16     8    13135.360     8    29703.360        0.000    42712.320
+        none    43     0        0.000     0        0.000     4272.640     4272.640
+  glmark2 frame: terrain frame 4, reposts +1 (total 5), 59 kick lines, post-to-start max 20179.520 us, start-minus-prev-end max 15387.840 us, ufo_fail 51
+
+drain 7 (line 539): unmarked
+  from=201968 widx=231968 wrap=0 size=1048576 fw_drops=0 packets=468 dropped=0 other=12 tasks=59 unmatched=0 open=0 overflow=0 err=None
+  span 852775.360 us
+  busy 46800.320 us (union of the tasks over all lanes), lane sum 46925.760 us: 125.440 us on more than one lane at once
+  lane   engine          count  gpu_total_us  gpu_mean_us gpu_max_us  k2s_n  k2s_total_us  k2s_mean_us
+  ta     geometry            8     13097.280     1637.160          -      8      8911.040     1113.880
+  3d     fragment            8     29555.200     3694.400          -      8     29712.640     3714.080
+  3dtq   3D transfer        43      4273.280       99.379          -     43     30685.120      713.607
+  job refs: none in the log (drain_log prints lane totals, not tasks)
+  kicks with a post time field (59 lines; the drain prints at most 80):
+     seq lane   src         post_us  post_to_start_us     gpu_us   start_us     end_us
+      45 ta     ref     6095326.400           133.120     62.080 799489.600 799551.680
+      46 ta     ref     6095397.120           474.240    125.440 799901.440 800026.880
+      45 3d     ref     6095326.400           356.480   6758.400 799712.960 806471.360
+      46 3d     ref     6095397.120          7176.960    239.680 806604.160 806843.840
+      47 ta     ref     6095510.400          7486.400  12480.960 807026.880 819507.840
+      47 3d     ref     6095510.400         20136.640  12934.080 819677.120 832611.200
+     295 3dtq   fb                -                 -    567.360 832742.720 833310.080
+     296 3dtq   fb                -                 -    135.360 833400.640 833536.000
+     297 3dtq   fb                -                 -     71.360 833626.560 833697.920
+     298 3dtq   fb                -                 -     48.320 833784.000 833832.320
+     299 3dtq   fb                -                 -     62.400 833914.560 833976.960
+     300 3dtq   fb                -                 -     47.040 834059.200 834106.240
+     301 3dtq   fb                -                 -     61.440 834188.480 834249.920
+     302 3dtq   fb                -                 -     47.040 834331.840 834378.880
+     303 3dtq   fb                -                 -     61.120 834461.120 834522.240
+      48 ta     ref     6130523.840           159.040     60.480 834712.960 834773.440
+      48 3d     ref     6130523.840           378.240    436.480 834932.160 835368.640
+     304 3dtq   fb                -                 -     99.200 835502.400 835601.600
+     305 3dtq   fb                -                 -     49.920 835693.440 835743.360
+     306 3dtq   fb                -                 -     63.040 835826.880 835889.920
+     307 3dtq   fb                -                 -     45.760 835971.840 836017.600
+     308 3dtq   fb                -                 -     61.440 836099.840 836161.280
+     309 3dtq   fb                -                 -     46.400 836243.840 836290.240
+     310 3dtq   fb                -                 -     61.440 836372.480 836433.920
+     311 3dtq   fb                -                 -     46.720 836515.840 836562.560
+      49 ta     ref     6132570.240           169.600     60.800 836769.920 836830.720
+      49 3d     ref     6132570.240           389.760    305.920 836990.080 837296.000
+     312 3dtq   fb                -                 -     99.520 837430.720 837530.240
+     313 3dtq   fb                -                 -     51.200 837622.080 837673.280
+     314 3dtq   fb                -                 -     63.680 837758.720 837822.400
+     315 3dtq   fb                -                 -     48.320 837904.000 837952.320
+     316 3dtq   fb                -                 -     62.080 838036.800 838098.880
+     317 3dtq   fb                -                 -     47.040 838181.120 838228.160
+     318 3dtq   fb                -                 -     64.000 838311.680 838375.680
+     319 3dtq   fb                -                 -     46.720 838458.560 838505.280
+      50 ta     ref     6134505.280           181.440    105.280 838716.800 838822.080
+      50 3d     ref     6134505.280           447.360   2350.400 838982.720 841333.120
+     320 3dtq   fb                -                 -    571.200 841465.600 842036.800
+     321 3dtq   fb                -                 -    136.640 842128.000 842264.640
+     322 3dtq   fb                -                 -     72.640 842358.720 842431.360
+     323 3dtq   fb                -                 -     49.600 842518.720 842568.320
+     324 3dtq   fb                -                 -     62.400 842651.520 842713.920
+     325 3dtq   fb                -                 -     46.720 842796.800 842843.520
+     326 3dtq   fb                -                 -     62.720 842926.400 842989.120
+     327 3dtq   fb                -                 -     46.400 843072.000 843118.400
+     328 3dtq   fb                -                 -     61.440 843200.640 843262.080
+      51 ta     ref     6139263.680           159.040    102.080 843452.800 843554.880
+      51 3d     ref     6139263.680           417.600   3262.080 843711.360 846973.440
+     329 3dtq   fb                -                 -    568.960 847110.400 847679.360
+     330 3dtq   fb                -                 -    134.400 847772.480 847906.880
+     331 3dtq   fb                -                 -     70.080 848002.560 848072.640
+     332 3dtq   fb                -                 -     50.880 848158.400 848209.280
+     333 3dtq   fb                -                 -     63.360 848293.120 848356.480
+     334 3dtq   fb                -                 -     46.720 848438.720 848485.440
+     335 3dtq   fb                -                 -     62.720 848568.000 848630.720
+     336 3dtq   fb                -                 -     46.720 848712.320 848759.040
+     337 3dtq   fb                -                 -     61.760 848843.520 848905.280
+      52 ta     ref     6144917.760           148.160    100.160 849096.000 849196.160
+      52 3d     ref     6144917.760           409.600   3268.160 849357.440 852625.600
+  post-to-start: 16 of 59 kicks, mean 2413.980 us a kick, sum 38623.680 us
+  per kick, each from its own post (8 kicks; ta and 3d lines joined by seq):
+     seq       post_us post_to_post_us post_to_geom_us    geom_us geom_to_frag_us    frag_us
+      45   6095326.400               -         133.120     62.080         161.280   6758.400
+      46   6095397.120          70.720         474.240    125.440        6577.280    239.680
+      47   6095510.400         113.280        7486.400  12480.960         169.280  12934.080
+      48   6130523.840       35013.440         159.040     60.480         158.720    436.480
+      49   6132570.240        2046.400         169.600     60.800         159.360    305.920
+      50   6134505.280        1935.040         181.440    105.280         160.640   2350.400
+      51   6139263.680        4758.400         159.040    102.080         156.480   3262.080
+      52   6144917.760        5654.080         148.160    100.160         161.280   3268.160
+  post-to-post: 7 of 8 kicks, mean 7084.480 us, sum 49591.360 us, min 70.720 us, max 35013.440 us
+  post-to-geom-start: 8 of 8 kicks, mean 1113.880 us, min 133.120 us, max 7486.400 us
+  geom-end-to-frag-start: 8 of 8 kicks, mean 963.040 us, min 156.480 us, max 6577.280 us
+  gaps per kick, in log order (start_minus_prev_end: start less the finish of the lane's task before it in this drain):
+     seq lane   src    post_to_start_us  start_minus_prev_end_us ufo_fail
+      45 ta     ref             133.120                        -        0
+      46 ta     ref             474.240                  349.760        0
+      45 3d     ref             356.480                        -        1
+      46 3d     ref            7176.960                  132.800        1
+      47 ta     ref            7486.400                 7000.000        5
+      47 3d     ref           20136.640                12833.280        9
+     295 3dtq   fb                    -                        -       16
+     296 3dtq   fb                    -                   90.560        0
+     297 3dtq   fb                    -                   90.560        0
+     298 3dtq   fb                    -                   86.080        0
+     299 3dtq   fb                    -                   82.240        0
+     300 3dtq   fb                    -                   82.240        0
+     301 3dtq   fb                    -                   82.240        0
+     302 3dtq   fb                    -                   81.920        0
+     303 3dtq   fb                    -                   82.240        0
+      48 ta     ref             159.040                15205.120        0
+      48 3d     ref             378.240                 2320.960        1
+     304 3dtq   fb                    -                  980.160        3
+     305 3dtq   fb                    -                   91.840        0
+     306 3dtq   fb                    -                   83.520        0
+     307 3dtq   fb                    -                   81.920        0
+     308 3dtq   fb                    -                   82.240        0
+     309 3dtq   fb                    -                   82.560        0
+     310 3dtq   fb                    -                   82.240        0
+     311 3dtq   fb                    -                   81.920        0
+      49 ta     ref             169.600                 1996.480        0
+      49 3d     ref             389.760                 1621.440        1
+     312 3dtq   fb                    -                  868.160        3
+     313 3dtq   fb                    -                   91.840        0
+     314 3dtq   fb                    -                   85.440        0
+     315 3dtq   fb                    -                   81.600        0
+     316 3dtq   fb                    -                   84.480        0
+     317 3dtq   fb                    -                   82.240        0
+     318 3dtq   fb                    -                   83.520        0
+     319 3dtq   fb                    -                   82.880        0
+      50 ta     ref             181.440                 1886.080        0
+      50 3d     ref             447.360                 1686.720        1
+     320 3dtq   fb                    -                 2960.320        4
+     321 3dtq   fb                    -                   91.200        0
+     322 3dtq   fb                    -                   94.080        0
+     323 3dtq   fb                    -                   87.360        0
+     324 3dtq   fb                    -                   83.200        0
+     325 3dtq   fb                    -                   82.880        0
+     326 3dtq   fb                    -                   82.880        0
+     327 3dtq   fb                    -                   82.880        0
+     328 3dtq   fb                    -                   82.240        0
+      51 ta     ref             159.040                 4630.720        0
+      51 3d     ref             417.600                 2378.240        1
+     329 3dtq   fb                    -                 3848.320        3
+     330 3dtq   fb                    -                   93.120        0
+     331 3dtq   fb                    -                   95.680        0
+     332 3dtq   fb                    -                   85.760        0
+     333 3dtq   fb                    -                   83.840        0
+     334 3dtq   fb                    -                   82.240        0
+     335 3dtq   fb                    -                   82.560        0
+     336 3dtq   fb                    -                   81.600        0
+     337 3dtq   fb                    -                   84.480        0
+      52 ta     ref             148.160                 5541.120        0
+      52 3d     ref             409.600                 2384.000        2
+  start-minus-prev-end ta: 7 of 8 kicks, mean 5229.897 us, min 349.760 us, max 15205.120 us
+  start-minus-prev-end 3d: 7 of 8 kicks, mean 3336.777 us, min 132.800 us, max 12833.280 us
+  start-minus-prev-end 3dtq: 42 of 43 kicks, mean 283.078 us, min 81.600 us, max 3848.320 us
+  ufo_fail: 51 failed checks over 59 kick lines, 14 with at least one
+  per GL context (ctx on the kick lines; busy: the union of the context's lines' start..end):
+         ctx tasks  ta_n    ta_gpu_us  3d_n    3d_gpu_us other_gpu_us      busy_us
+         0x1    16     8    13097.280     8    29555.200        0.000    42527.040
+        none    43     0        0.000     0        0.000     4273.280     4273.280
+  glmark2 frame: terrain frame 5, reposts +1 (total 6), 59 kick lines, post-to-start max 20136.640 us, start-minus-prev-end max 15205.120 us, ufo_fail 51
+
+drain 8 (line 606): unmarked
+  from=231968 widx=261968 wrap=0 size=1048576 fw_drops=0 packets=468 dropped=0 other=12 tasks=59 unmatched=0 open=0 overflow=0 err=None
+  span 852611.200 us
+  busy 46656.000 us (union of the tasks over all lanes), lane sum 46779.520 us: 123.520 us on more than one lane at once
+  lane   engine          count  gpu_total_us  gpu_mean_us gpu_max_us  k2s_n  k2s_total_us  k2s_mean_us
+  ta     geometry            8     13117.440     1639.680          -      8      8870.400     1108.800
+  3d     fragment            8     29385.280     3673.160          -      8     29700.160     3712.520
+  3dtq   3D transfer        43      4276.800       99.460          -     43     30287.680      704.365
+  job refs: none in the log (drain_log prints lane totals, not tasks)
+  kicks with a post time field (59 lines; the drain prints at most 80):
+     seq lane   src         post_us  post_to_start_us     gpu_us   start_us     end_us
+      53 ta     ref     6953060.160           133.440     61.120 799500.160 799561.280
+      54 ta     ref     6953129.280           471.040    123.520 799906.880 800030.400
+      53 3d     ref     6953060.160           354.560   6758.720 799721.280 806480.000
+      54 3d     ref     6953129.280          7178.560    238.720 806614.400 806853.120
+      55 ta     ref     6953241.920          7487.360  12506.880 807035.840 819542.720
+      55 3d     ref     6953241.920         20162.240  12753.600 819710.720 832464.320
+     338 3dtq   fb                -                 -    574.720 832595.200 833169.920
+     339 3dtq   fb                -                 -    138.240 833261.440 833399.680
+     340 3dtq   fb                -                 -     72.960 833490.560 833563.520
+     341 3dtq   fb                -                 -     50.240 833648.960 833699.200
+     342 3dtq   fb                -                 -     61.760 833781.760 833843.520
+     343 3dtq   fb                -                 -     46.720 833926.400 833973.120
+     344 3dtq   fb                -                 -     62.400 834053.760 834116.160
+     345 3dtq   fb                -                 -     47.360 834197.760 834245.120
+     346 3dtq   fb                -                 -     61.120 834327.040 834388.160
+      56 ta     ref     6988129.280           143.040     59.200 834578.880 834638.080
+      56 3d     ref     6988129.280           363.200    435.200 834799.040 835234.240
+     347 3dtq   fb                -                 -    101.120 835366.400 835467.520
+     348 3dtq   fb                -                 -     49.280 835558.080 835607.360
+     349 3dtq   fb                -                 -     62.080 835689.920 835752.000
+     350 3dtq   fb                -                 -     46.720 835832.320 835879.040
+     351 3dtq   fb                -                 -     60.160 835960.000 836020.160
+     352 3dtq   fb                -                 -     46.080 836100.800 836146.880
+     353 3dtq   fb                -                 -     60.800 836226.240 836287.040
+     354 3dtq   fb                -                 -     46.080 836366.720 836412.800
+      57 ta     ref     6990133.760           171.840     60.160 836612.160 836672.320
+      57 3d     ref     6990133.760           391.680    304.960 836832.000 837136.960
+     355 3dtq   fb                -                 -     98.240 837272.000 837370.240
+     356 3dtq   fb                -                 -     50.880 837464.000 837514.880
+     357 3dtq   fb                -                 -     64.320 837599.040 837663.360
+     358 3dtq   fb                -                 -     46.720 837746.240 837792.960
+     359 3dtq   fb                -                 -     62.080 837876.800 837938.880
+     360 3dtq   fb                -                 -     48.000 838021.440 838069.440
+     361 3dtq   fb                -                 -     63.040 838151.360 838214.400
+     362 3dtq   fb                -                 -     48.000 838298.880 838346.880
+      58 ta     ref     6992088.640           163.520    105.280 838558.720 838664.000
+      58 3d     ref     6992088.640           429.120   2338.240 838824.320 841162.560
+     363 3dtq   fb                -                 -    569.920 841297.600 841867.520
+     364 3dtq   fb                -                 -    136.000 841960.000 842096.000
+     365 3dtq   fb                -                 -     72.000 842188.160 842260.160
+     366 3dtq   fb                -                 -     49.920 842347.840 842397.760
+     367 3dtq   fb                -                 -     63.040 842480.320 842543.360
+     368 3dtq   fb                -                 -     47.360 842625.280 842672.640
+     369 3dtq   fb                -                 -     61.760 842754.880 842816.640
+     370 3dtq   fb                -                 -     47.360 842898.240 842945.600
+     371 3dtq   fb                -                 -     62.720 843027.520 843090.240
+      59 ta     ref     6996827.520           148.480     99.840 843282.560 843382.400
+      59 3d     ref     6996827.520           406.400   3278.080 843540.480 846818.560
+     372 3dtq   fb                -                 -    563.200 846954.880 847518.080
+     373 3dtq   fb                -                 -    133.760 847609.600 847743.360
+     374 3dtq   fb                -                 -     71.360 847835.200 847906.560
+     375 3dtq   fb                -                 -     49.600 847993.920 848043.520
+     376 3dtq   fb                -                 -     63.040 848124.160 848187.200
+     377 3dtq   fb                -                 -     47.040 848268.800 848315.840
+     378 3dtq   fb                -                 -     62.400 848399.040 848461.440
+     379 3dtq   fb                -                 -     45.760 848543.680 848589.440
+     380 3dtq   fb                -                 -     61.440 848672.000 848733.440
+      60 ta     ref     7002465.920           151.680    101.440 848924.160 849025.600
+      60 3d     ref     7002465.920           414.400   3277.760 849186.880 852464.640
+  post-to-start: 16 of 59 kicks, mean 2410.660 us a kick, sum 38570.560 us
+  per kick, each from its own post (8 kicks; ta and 3d lines joined by seq):
+     seq       post_us post_to_post_us post_to_geom_us    geom_us geom_to_frag_us    frag_us
+      53   6953060.160               -         133.440     61.120         160.000   6758.720
+      54   6953129.280          69.120         471.040    123.520        6584.000    238.720
+      55   6953241.920         112.640        7487.360  12506.880         168.000  12753.600
+      56   6988129.280       34887.360         143.040     59.200         160.960    435.200
+      57   6990133.760        2004.480         171.840     60.160         159.680    304.960
+      58   6992088.640        1954.880         163.520    105.280         160.320   2338.240
+      59   6996827.520        4738.880         148.480     99.840         158.080   3278.080
+      60   7002465.920        5638.400         151.680    101.440         161.280   3277.760
+  post-to-post: 7 of 8 kicks, mean 7057.966 us, sum 49405.760 us, min 69.120 us, max 34887.360 us
+  post-to-geom-start: 8 of 8 kicks, mean 1108.800 us, min 133.440 us, max 7487.360 us
+  geom-end-to-frag-start: 8 of 8 kicks, mean 964.040 us, min 158.080 us, max 6584.000 us
+  gaps per kick, in log order (start_minus_prev_end: start less the finish of the lane's task before it in this drain):
+     seq lane   src    post_to_start_us  start_minus_prev_end_us ufo_fail
+      53 ta     ref             133.440                        -        0
+      54 ta     ref             471.040                  345.600        0
+      53 3d     ref             354.560                        -        1
+      54 3d     ref            7178.560                  134.400        1
+      55 ta     ref            7487.360                 7005.440        5
+      55 3d     ref           20162.240                12857.600        9
+     338 3dtq   fb                    -                        -       16
+     339 3dtq   fb                    -                   91.520        0
+     340 3dtq   fb                    -                   90.880        0
+     341 3dtq   fb                    -                   85.440        0
+     342 3dtq   fb                    -                   82.560        0
+     343 3dtq   fb                    -                   82.880        0
+     344 3dtq   fb                    -                   80.640        0
+     345 3dtq   fb                    -                   81.600        0
+     346 3dtq   fb                    -                   81.920        0
+      56 ta     ref             143.040                15036.160        0
+      56 3d     ref             363.200                 2334.720        1
+     347 3dtq   fb                    -                  978.240        3
+     348 3dtq   fb                    -                   90.560        0
+     349 3dtq   fb                    -                   82.560        0
+     350 3dtq   fb                    -                   80.320        0
+     351 3dtq   fb                    -                   80.960        0
+     352 3dtq   fb                    -                   80.640        0
+     353 3dtq   fb                    -                   79.360        0
+     354 3dtq   fb                    -                   79.680        0
+      57 ta     ref             171.840                 1974.080        0
+      57 3d     ref             391.680                 1597.760        1
+     355 3dtq   fb                    -                  859.200        3
+     356 3dtq   fb                    -                   93.760        0
+     357 3dtq   fb                    -                   84.160        0
+     358 3dtq   fb                    -                   82.880        0
+     359 3dtq   fb                    -                   83.840        0
+     360 3dtq   fb                    -                   82.560        0
+     361 3dtq   fb                    -                   81.920        0
+     362 3dtq   fb                    -                   84.480        0
+      58 ta     ref             163.520                 1886.400        0
+      58 3d     ref             429.120                 1687.360        1
+     363 3dtq   fb                    -                 2950.720        4
+     364 3dtq   fb                    -                   92.480        0
+     365 3dtq   fb                    -                   92.160        0
+     366 3dtq   fb                    -                   87.680        0
+     367 3dtq   fb                    -                   82.560        0
+     368 3dtq   fb                    -                   81.920        0
+     369 3dtq   fb                    -                   82.240        0
+     370 3dtq   fb                    -                   81.600        0
+     371 3dtq   fb                    -                   81.920        0
+      59 ta     ref             148.480                 4618.560        0
+      59 3d     ref             406.400                 2377.920        1
+     372 3dtq   fb                    -                 3864.640        3
+     373 3dtq   fb                    -                   91.520        0
+     374 3dtq   fb                    -                   91.840        0
+     375 3dtq   fb                    -                   87.360        0
+     376 3dtq   fb                    -                   80.640        0
+     377 3dtq   fb                    -                   81.600        0
+     378 3dtq   fb                    -                   83.200        0
+     379 3dtq   fb                    -                   82.240        0
+     380 3dtq   fb                    -                   82.560        0
+      60 ta     ref             151.680                 5541.760        0
+      60 3d     ref             414.400                 2368.320        2
+  start-minus-prev-end ta: 7 of 8 kicks, mean 5201.143 us, min 345.600 us, max 15036.160 us
+  start-minus-prev-end 3d: 7 of 8 kicks, mean 3336.869 us, min 134.400 us, max 12857.600 us
+  start-minus-prev-end 3dtq: 42 of 43 kicks, mean 282.415 us, min 79.360 us, max 3864.640 us
+  ufo_fail: 51 failed checks over 59 kick lines, 14 with at least one
+  per GL context (ctx on the kick lines; busy: the union of the context's lines' start..end):
+         ctx tasks  ta_n    ta_gpu_us  3d_n    3d_gpu_us other_gpu_us      busy_us
+         0x1    16     8    13117.440     8    29385.280        0.000    42379.200
+        none    43     0        0.000     0        0.000     4276.800     4276.800
+  glmark2 frame: terrain frame 6, reposts +1 (total 7), 59 kick lines, post-to-start max 20162.240 us, start-minus-prev-end max 15036.160 us, ufo_fail 51
+
+drain 9 (line 673): unmarked
+  from=261968 widx=291968 wrap=0 size=1048576 fw_drops=0 packets=468 dropped=0 other=12 tasks=59 unmatched=0 open=0 overflow=0 err=None
+  span 852346.560 us
+  busy 46430.720 us (union of the tasks over all lanes), lane sum 46601.280 us: 170.560 us on more than one lane at once
+  lane   engine          count  gpu_total_us  gpu_mean_us gpu_max_us  k2s_n  k2s_total_us  k2s_mean_us
+  ta     geometry            8     13210.560     1651.320          -      8      8893.440     1111.680
+  3d     fragment            8     29116.480     3639.560          -      8     29767.360     3720.920
+  3dtq   3D transfer        43      4274.240       99.401          -     43     29781.760      692.599
+  job refs: none in the log (drain_log prints lane totals, not tasks)
+  kicks with a post time field (59 lines; the drain prints at most 80):
+     seq lane   src         post_us  post_to_start_us     gpu_us   start_us     end_us
+      61 ta     ref     7810533.440           136.000     61.760 799416.000 799477.760
+      62 ta     ref     7810601.920           480.000    170.560 799828.480 799999.040
+      61 3d     ref     7810533.440           360.000   6759.360 799640.000 806399.360
+      62 3d     ref     7810601.920          7183.360    239.360 806531.840 806771.200
+      63 ta     ref     7810714.240          7492.480  12549.120 806953.280 819502.400
+      63 3d     ref     7810714.240         20209.920  12511.040 819670.720 832181.760
+     381 3dtq   fb                -                 -    571.200 832313.280 832884.480
+     382 3dtq   fb                -                 -    135.360 832976.960 833112.320
+     383 3dtq   fb                -                 -     71.680 833203.200 833274.880
+     384 3dtq   fb                -                 -     49.280 833361.600 833410.880
+     385 3dtq   fb                -                 -     62.720 833493.120 833555.840
+     386 3dtq   fb                -                 -     46.720 833637.440 833684.160
+     387 3dtq   fb                -                 -     62.400 833767.040 833829.440
+     388 3dtq   fb                -                 -     47.040 833911.680 833958.720
+     389 3dtq   fb                -                 -     60.160 834041.600 834101.760
+      64 ta     ref     7845397.760           150.720     60.160 834295.040 834355.200
+      64 3d     ref     7845397.760           371.200    436.160 834515.520 834951.680
+     390 3dtq   fb                -                 -    101.440 835088.320 835189.760
+     391 3dtq   fb                -                 -     51.520 835284.480 835336.000
+     392 3dtq   fb                -                 -     64.000 835419.520 835483.520
+     393 3dtq   fb                -                 -     47.360 835567.040 835614.400
+     394 3dtq   fb                -                 -     61.120 835698.240 835759.360
+     395 3dtq   fb                -                 -     46.400 835842.880 835889.280
+     396 3dtq   fb                -                 -     62.400 835972.480 836034.880
+     397 3dtq   fb                -                 -     46.400 836118.400 836164.800
+      65 ta     ref     7847464.000           157.440     59.840 836368.000 836427.840
+      65 3d     ref     7847464.000           376.320    306.240 836586.880 836893.120
+     398 3dtq   fb                -                 -     96.960 837029.440 837126.400
+     399 3dtq   fb                -                 -     51.200 837218.560 837269.760
+     400 3dtq   fb                -                 -     63.680 837354.240 837417.920
+     401 3dtq   fb                -                 -     47.680 837499.840 837547.520
+     402 3dtq   fb                -                 -     62.080 837630.080 837692.160
+     403 3dtq   fb                -                 -     47.360 837773.440 837820.800
+     404 3dtq   fb                -                 -     62.400 837903.680 837966.080
+     405 3dtq   fb                -                 -     46.720 838048.000 838094.720
+      66 ta     ref     7849378.880           182.080    105.920 838307.520 838413.440
+      66 3d     ref     7849378.880           448.640   2335.680 838574.080 840909.760
+     406 3dtq   fb                -                 -    568.960 841043.840 841612.800
+     407 3dtq   fb                -                 -    137.280 841705.600 841842.880
+     408 3dtq   fb                -                 -     71.680 841936.320 842008.000
+     409 3dtq   fb                -                 -     49.280 842095.040 842144.320
+     410 3dtq   fb                -                 -     63.040 842227.520 842290.560
+     411 3dtq   fb                -                 -     47.040 842372.800 842419.840
+     412 3dtq   fb                -                 -     61.440 842502.400 842563.840
+     413 3dtq   fb                -                 -     46.400 842646.400 842692.800
+     414 3dtq   fb                -                 -     62.080 842776.960 842839.040
+      67 ta     ref     7854134.720           151.360    100.480 843032.640 843133.120
+      67 3d     ref     7854134.720           410.240   3256.000 843291.520 846547.520
+     415 3dtq   fb                -                 -    563.200 846682.560 847245.760
+     416 3dtq   fb                -                 -    134.080 847337.280 847471.360
+     417 3dtq   fb                -                 -     72.320 847565.440 847637.760
+     418 3dtq   fb                -                 -     49.920 847724.480 847774.400
+     419 3dtq   fb                -                 -     64.000 847857.920 847921.920
+     420 3dtq   fb                -                 -     48.640 848003.520 848052.160
+     421 3dtq   fb                -                 -     60.800 848135.360 848196.160
+     422 3dtq   fb                -                 -     46.720 848280.000 848326.720
+     423 3dtq   fb                -                 -     62.080 848408.640 848470.720
+      68 ta     ref     7859769.280           143.360    102.720 848659.200 848761.920
+      68 3d     ref     7859769.280           407.680   3272.640 848923.520 852196.160
+  post-to-start: 16 of 59 kicks, mean 2416.300 us a kick, sum 38660.800 us
+  per kick, each from its own post (8 kicks; ta and 3d lines joined by seq):
+     seq       post_us post_to_post_us post_to_geom_us    geom_us geom_to_frag_us    frag_us
+      61   7810533.440               -         136.000     61.760         162.240   6759.360
+      62   7810601.920          68.480         480.000    170.560        6532.800    239.360
+      63   7810714.240         112.320        7492.480  12549.120         168.320  12511.040
+      64   7845397.760       34683.520         150.720     60.160         160.320    436.160
+      65   7847464.000        2066.240         157.440     59.840         159.040    306.240
+      66   7849378.880        1914.880         182.080    105.920         160.640   2335.680
+      67   7854134.720        4755.840         151.360    100.480         158.400   3256.000
+      68   7859769.280        5634.560         143.360    102.720         161.600   3272.640
+  post-to-post: 7 of 8 kicks, mean 7033.691 us, sum 49235.840 us, min 68.480 us, max 34683.520 us
+  post-to-geom-start: 8 of 8 kicks, mean 1111.680 us, min 136.000 us, max 7492.480 us
+  geom-end-to-frag-start: 8 of 8 kicks, mean 957.920 us, min 158.400 us, max 6532.800 us
+  gaps per kick, in log order (start_minus_prev_end: start less the finish of the lane's task before it in this drain):
+     seq lane   src    post_to_start_us  start_minus_prev_end_us ufo_fail
+      61 ta     ref             136.000                        -        0
+      62 ta     ref             480.000                  350.720        0
+      61 3d     ref             360.000                        -        1
+      62 3d     ref            7183.360                  132.480        2
+      63 ta     ref            7492.480                 6954.240        5
+      63 3d     ref           20209.920                12899.520        8
+     381 3dtq   fb                    -                        -       16
+     382 3dtq   fb                    -                   92.480        0
+     383 3dtq   fb                    -                   90.880        0
+     384 3dtq   fb                    -                   86.720        0
+     385 3dtq   fb                    -                   82.240        0
+     386 3dtq   fb                    -                   81.600        0
+     387 3dtq   fb                    -                   82.880        0
+     388 3dtq   fb                    -                   82.240        0
+     389 3dtq   fb                    -                   82.880        0
+      64 ta     ref             150.720                14792.640        0
+      64 3d     ref             371.200                 2333.760        1
+     390 3dtq   fb                    -                  986.560        3
+     391 3dtq   fb                    -                   94.720        0
+     392 3dtq   fb                    -                   83.520        0
+     393 3dtq   fb                    -                   83.520        0
+     394 3dtq   fb                    -                   83.840        0
+     395 3dtq   fb                    -                   83.520        0
+     396 3dtq   fb                    -                   83.200        0
+     397 3dtq   fb                    -                   83.520        0
+      65 ta     ref             157.440                 2012.800        0
+      65 3d     ref             376.320                 1635.200        1
+     398 3dtq   fb                    -                  864.640        3
+     399 3dtq   fb                    -                   92.160        0
+     400 3dtq   fb                    -                   84.480        0
+     401 3dtq   fb                    -                   81.920        0
+     402 3dtq   fb                    -                   82.560        0
+     403 3dtq   fb                    -                   81.280        0
+     404 3dtq   fb                    -                   82.880        0
+     405 3dtq   fb                    -                   81.920        0
+      66 ta     ref             182.080                 1879.680        0
+      66 3d     ref             448.640                 1680.960        1
+     406 3dtq   fb                    -                 2949.120        4
+     407 3dtq   fb                    -                   92.800        0
+     408 3dtq   fb                    -                   93.440        0
+     409 3dtq   fb                    -                   87.040        0
+     410 3dtq   fb                    -                   83.200        0
+     411 3dtq   fb                    -                   82.240        0
+     412 3dtq   fb                    -                   82.560        0
+     413 3dtq   fb                    -                   82.560        0
+     414 3dtq   fb                    -                   84.160        0
+      67 ta     ref             151.360                 4619.200        0
+      67 3d     ref             410.240                 2381.760        1
+     415 3dtq   fb                    -                 3843.520        3
+     416 3dtq   fb                    -                   91.520        0
+     417 3dtq   fb                    -                   94.080        0
+     418 3dtq   fb                    -                   86.720        0
+     419 3dtq   fb                    -                   83.520        0
+     420 3dtq   fb                    -                   81.600        0
+     421 3dtq   fb                    -                   83.200        0
+     422 3dtq   fb                    -                   83.840        0
+     423 3dtq   fb                    -                   81.920        0
+      68 ta     ref             143.360                 5526.080        0
+      68 3d     ref             407.680                 2376.000        2
+  start-minus-prev-end ta: 7 of 8 kicks, mean 5162.194 us, min 350.720 us, max 14792.640 us
+  start-minus-prev-end 3d: 7 of 8 kicks, mean 3348.526 us, min 132.480 us, max 12899.520 us
+  start-minus-prev-end 3dtq: 42 of 43 kicks, mean 282.933 us, min 81.280 us, max 3843.520 us
+  ufo_fail: 51 failed checks over 59 kick lines, 14 with at least one
+  per GL context (ctx on the kick lines; busy: the union of the context's lines' start..end):
+         ctx tasks  ta_n    ta_gpu_us  3d_n    3d_gpu_us other_gpu_us      busy_us
+         0x1    16     8    13210.560     8    29116.480        0.000    42156.480
+        none    43     0        0.000     0        0.000     4274.240     4274.240
+  glmark2 frame: terrain frame 7, reposts +1 (total 8), 59 kick lines, post-to-start max 20209.920 us, start-minus-prev-end max 14792.640 us, ufo_fail 51
+
+glmark2 frames (between glmark2-hwperf: markers):
+  scene        frame reposts drain kicks  p2s_max_us s_minus_e_max_us ufo_fail
+  terrain          0      +1     2    66   12796.480       286349.440       41
+  terrain          1      +1     3    59   20089.280        14956.800       51
+  terrain          2      +1     4    59   20166.400        15299.840       51
+  terrain          3      +1     5    59   20173.440        15355.200       51
+  terrain          4      +1     6    59   20179.520        15387.840       51
+  terrain          5      +1     7    59   20136.640        15205.120       51
+  terrain          6      +1     8    59   20162.240        15036.160       51
+  terrain          7      +1     9    59   20209.920        14792.640       51
+  8 frames, 8 with a re-post, 8 re-posts
+
+open questions (SLOW 500.000 us, STALL 10000.000 us):
+  Q1 per slow ta kick:    seq  post_to_start_us  S_minus_prev_E_us  waited_prev_us  lane_free_us ufo_fail verdict
+                          15          7439.360           6948.160         491.200      6948.160        5 fw-held
+                          23          7471.680           6993.920         477.760      6993.920        5 fw-held
+                          31          7481.920           6998.720         483.200      6998.720        5 fw-held
+                          39          7483.200           6993.920         489.280      6993.920        5 fw-held
+                          47          7486.400           7000.000         486.400      7000.000        5 fw-held
+                          55          7487.360           7005.440         481.920      7005.440        5 fw-held
+                          63          7492.480           6954.240         538.240      6954.240        5 fw-held
+Q1: fw-held: 7 of 7 slow ta kicks have a previous ta kick and a span; waiting for the previous 3448.000 us, lane free 48894.400 us
+Q2: frame 0: cause1: fence kick running at the re-post (the fence was late, the re-post did not unblock it): geometry ran at once (seq 7 144.320 us) and the later fence was not met: seq 7 ta post-to-start 144.320 us start 261694.400 us end 274177.280 us ufo_fail 0; seq 7 3d post-to-start 12796.480 us start 274346.560 us end 286802.880 us ufo_fail 6; seq 8 ta post-to-start 137.920 us start 292635.200 us end 292696.000 us ufo_fail 0; seq 8 3d post-to-start 361.280 us start 292858.560 us end 293297.920 us ufo_fail 1; seq 9 ta post-to-start 143.040 us start 294727.360 us end 294786.880 us ufo_fail 0; seq 9 3d post-to-start 360.320 us start 294944.640 us end 295253.120 us ufo_fail 1; seq 10 ta post-to-start 141.120 us start 297045.760 us end 297155.200 us ufo_fail 0; seq 10 3d post-to-start 409.280 us start 297313.920 us end 299654.080 us ufo_fail 1
+Q2: frame 1: cause1: fence kick idle at the re-post (not started until then): geometry ran at once (seq 15 7439.360 us) and the later fence was not met: seq 15 ta post-to-start 7439.360 us start 7721.920 us end 20204.800 us ufo_fail 5; seq 15 3d post-to-start 20089.280 us start 20371.840 us end 33071.040 us ufo_fail 8; seq 16 ta post-to-start 160.640 us start 35161.600 us end 35221.440 us ufo_fail 0; seq 16 3d post-to-start 379.520 us start 35380.480 us end 35819.200 us ufo_fail 1; seq 17 ta post-to-start 157.120 us start 37211.200 us end 37270.080 us ufo_fail 0; seq 17 3d post-to-start 374.720 us start 37428.800 us end 37731.200 us ufo_fail 1; seq 18 ta post-to-start 167.360 us start 39125.760 us end 39233.600 us ufo_fail 0; seq 18 3d post-to-start 433.280 us start 39391.680 us end 41719.040 us ufo_fail 1
+Q2: frame 2: cause1: fence kick idle at the re-post (not started until then): geometry ran at once (seq 23 7471.680 us) and the later fence was not met: seq 23 ta post-to-start 7471.680 us start 795088.640 us end 807614.080 us ufo_fail 5; seq 23 3d post-to-start 20166.400 us start 807783.360 us end 820811.200 us ufo_fail 9; seq 24 ta post-to-start 144.000 us start 822913.920 us end 822972.480 us ufo_fail 0; seq 24 3d post-to-start 359.040 us start 823128.960 us end 823561.280 us ufo_fail 1; seq 25 ta post-to-start 161.920 us start 824960.320 us end 825019.840 us ufo_fail 0; seq 25 3d post-to-start 380.160 us start 825178.560 us end 825482.240 us ufo_fail 1; seq 26 ta post-to-start 178.880 us start 826894.720 us end 827001.920 us ufo_fail 0; seq 26 3d post-to-start 445.440 us start 827161.280 us end 829502.400 us ufo_fail 1
+Q2: frame 3: cause1: fence kick idle at the re-post (not started until then): geometry ran at once (seq 31 7481.920 us) and the later fence was not met: seq 31 ta post-to-start 7481.920 us start 807167.680 us end 819690.560 us ufo_fail 5; seq 31 3d post-to-start 20173.440 us start 819859.200 us end 832934.720 us ufo_fail 9; seq 32 ta post-to-start 148.800 us start 835045.760 us end 835104.640 us ufo_fail 0; seq 32 3d post-to-start 368.000 us start 835264.960 us end 835699.520 us ufo_fail 1; seq 33 ta post-to-start 162.560 us start 837107.840 us end 837167.360 us ufo_fail 0; seq 33 3d post-to-start 380.800 us start 837326.080 us end 837633.600 us ufo_fail 1; seq 34 ta post-to-start 178.880 us start 839061.760 us end 839168.000 us ufo_fail 0; seq 34 3d post-to-start 443.200 us start 839326.080 us end 841668.800 us ufo_fail 1
+Q2: frame 4: cause1: fence kick idle at the re-post (not started until then): geometry ran at once (seq 39 7483.200 us) and the later fence was not met: seq 39 ta post-to-start 7483.200 us start 806990.080 us end 819516.160 us ufo_fail 5; seq 39 3d post-to-start 20179.520 us start 819686.400 us end 832791.680 us ufo_fail 9; seq 40 ta post-to-start 142.400 us start 834904.000 us end 834962.560 us ufo_fail 0; seq 40 3d post-to-start 359.360 us start 835120.960 us end 835551.040 us ufo_fail 1; seq 41 ta post-to-start 168.320 us start 836957.440 us end 837016.320 us ufo_fail 0; seq 41 3d post-to-start 385.600 us start 837174.720 us end 837481.280 us ufo_fail 1; seq 42 ta post-to-start 171.840 us start 838898.880 us end 839005.120 us ufo_fail 0; seq 42 3d post-to-start 437.760 us start 839164.800 us end 841502.720 us ufo_fail 1
+Q2: frame 5: cause1: fence kick idle at the re-post (not started until then): geometry ran at once (seq 47 7486.400 us) and the later fence was not met: seq 47 ta post-to-start 7486.400 us start 807026.880 us end 819507.840 us ufo_fail 5; seq 47 3d post-to-start 20136.640 us start 819677.120 us end 832611.200 us ufo_fail 9; seq 48 ta post-to-start 159.040 us start 834712.960 us end 834773.440 us ufo_fail 0; seq 48 3d post-to-start 378.240 us start 834932.160 us end 835368.640 us ufo_fail 1; seq 49 ta post-to-start 169.600 us start 836769.920 us end 836830.720 us ufo_fail 0; seq 49 3d post-to-start 389.760 us start 836990.080 us end 837296.000 us ufo_fail 1; seq 50 ta post-to-start 181.440 us start 838716.800 us end 838822.080 us ufo_fail 0; seq 50 3d post-to-start 447.360 us start 838982.720 us end 841333.120 us ufo_fail 1
+Q2: frame 6: cause1: fence kick idle at the re-post (not started until then): geometry ran at once (seq 55 7487.360 us) and the later fence was not met: seq 55 ta post-to-start 7487.360 us start 807035.840 us end 819542.720 us ufo_fail 5; seq 55 3d post-to-start 20162.240 us start 819710.720 us end 832464.320 us ufo_fail 9; seq 56 ta post-to-start 143.040 us start 834578.880 us end 834638.080 us ufo_fail 0; seq 56 3d post-to-start 363.200 us start 834799.040 us end 835234.240 us ufo_fail 1; seq 57 ta post-to-start 171.840 us start 836612.160 us end 836672.320 us ufo_fail 0; seq 57 3d post-to-start 391.680 us start 836832.000 us end 837136.960 us ufo_fail 1; seq 58 ta post-to-start 163.520 us start 838558.720 us end 838664.000 us ufo_fail 0; seq 58 3d post-to-start 429.120 us start 838824.320 us end 841162.560 us ufo_fail 1
+Q2: frame 7: cause1: fence kick idle at the re-post (not started until then): geometry ran at once (seq 63 7492.480 us) and the later fence was not met: seq 63 ta post-to-start 7492.480 us start 806953.280 us end 819502.400 us ufo_fail 5; seq 63 3d post-to-start 20209.920 us start 819670.720 us end 832181.760 us ufo_fail 8; seq 64 ta post-to-start 150.720 us start 834295.040 us end 834355.200 us ufo_fail 0; seq 64 3d post-to-start 371.200 us start 834515.520 us end 834951.680 us ufo_fail 1; seq 65 ta post-to-start 157.440 us start 836368.000 us end 836427.840 us ufo_fail 0; seq 65 3d post-to-start 376.320 us start 836586.880 us end 836893.120 us ufo_fail 1; seq 66 ta post-to-start 182.080 us start 838307.520 us end 838413.440 us ufo_fail 0; seq 66 3d post-to-start 448.640 us start 838574.080 us end 840909.760 us ufo_fail 1
+Q2 summary: 8 re-posted frames, fence kick running at the re-post 1, idle at the re-post 7, finished before it 0, not decidable 0 (re-post taken 20000.000 us after the post)

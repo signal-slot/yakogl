@@ -1,0 +1,515 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2027 Signal Slot, Inc.
+# 2027-01-01-am62p-glmark2-46cebc48-hwperf-refract: tools/pvr-hwperf/decode.py --core-mhz 800 --open-questions GM.console.txt (run on the host from this slice's console)
+core clock 800.000 MHz (--core-mhz); 1 tick = 256 clocks
+
+drain 1 (line 143): unmarked
+  from=0 widx=4152 wrap=0 size=1048576 fw_drops=0 packets=77 dropped=0 other=6 tasks=2 unmatched=0 open=0 overflow=0 err=None
+  span 2515862.080 us
+  busy 1025.280 us (union of the tasks over all lanes), lane sum 1025.280 us: 0.000 us on more than one lane at once
+  lane   engine          count  gpu_total_us  gpu_mean_us gpu_max_us  k2s_n  k2s_total_us  k2s_mean_us
+  ta     geometry            1        88.320       88.320          -      1       230.720      230.720
+  3d     fragment            1       936.960      936.960          -      1       490.560      490.560
+  job refs: none in the log (drain_log prints lane totals, not tasks)
+
+drain 2 (line 174): unmarked
+  from=4152 widx=17432 wrap=0 size=1048576 fw_drops=0 packets=236 dropped=0 other=8 tasks=16 unmatched=0 open=0 overflow=0 err=None
+  span 256334.400 us
+  busy 36986.240 us (union of the tasks over all lanes), lane sum 36986.240 us: 0.000 us on more than one lane at once
+  lane   engine          count  gpu_total_us  gpu_mean_us gpu_max_us  k2s_n  k2s_total_us  k2s_mean_us
+  ta     geometry            3     16786.880     5595.627          -      3       894.720      298.240
+  3d     fragment            3     16316.160     5438.720          -      3     18435.840     6145.280
+  3dtq   3D transfer        10      3883.200      388.320          -     10      7552.000      755.200
+  job refs: none in the log (drain_log prints lane totals, not tasks)
+  kicks with a post time field (16 lines; the drain prints at most 80):
+     seq lane   src         post_us  post_to_start_us     gpu_us   start_us     end_us
+       2 ta     ref     3016220.160           432.960    284.160    488.640    772.800
+       2 3d     ref     3016220.160          1134.720   1937.280   1190.400   3127.680
+       3 ta     ref     3111540.800           142.400  13225.280  95518.720 108744.000
+       3 3d     ref     3111540.800         13536.960   7066.240 108913.280 115979.520
+       1 3dtq   fb                -                 -   2833.920 217448.960 220282.880
+       2 3dtq   fb                -                 -    512.960 220374.080 220887.040
+       3 3dtq   fb                -                 -    148.480 220978.880 221127.360
+       4 3dtq   fb                -                 -     67.520 221216.960 221284.480
+       5 3dtq   fb                -                 -     48.000 221369.920 221417.920
+       6 3dtq   fb                -                 -     60.800 221496.960 221557.760
+       7 3dtq   fb                -                 -     45.440 221638.080 221683.520
+       8 3dtq   fb                -                 -     60.480 221761.600 221822.080
+       9 3dtq   fb                -                 -     46.080 221902.080 221948.160
+      10 3dtq   fb                -                 -     59.520 222028.480 222088.000
+       4 ta     ref     3261293.760           319.360   3277.440 245448.640 248726.080
+       4 3d     ref     3261293.760          3764.160   7312.640 248893.440 256206.080
+  post-to-start: 6 of 16 kicks, mean 3221.760 us a kick, sum 19330.560 us
+  per kick, each from its own post (3 kicks; ta and 3d lines joined by seq):
+     seq       post_us post_to_post_us post_to_geom_us    geom_us geom_to_frag_us    frag_us
+       2   3016220.160               -         432.960    284.160         417.600   1937.280
+       3   3111540.800       95320.640         142.400  13225.280         169.280   7066.240
+       4   3261293.760      149752.960         319.360   3277.440         167.360   7312.640
+  post-to-post: 2 of 3 kicks, mean 122536.800 us, sum 245073.600 us, min 95320.640 us, max 149752.960 us
+  post-to-geom-start: 3 of 3 kicks, mean 298.240 us, min 142.400 us, max 432.960 us
+  geom-end-to-frag-start: 3 of 3 kicks, mean 251.413 us, min 167.360 us, max 417.600 us
+  gaps per kick, in log order (start_minus_prev_end: start less the finish of the lane's task before it in this drain):
+     seq lane   src    post_to_start_us  start_minus_prev_end_us ufo_fail
+       2 ta     ref             432.960                        -        0
+       2 3d     ref            1134.720                        -        2
+       3 ta     ref             142.400                94745.920        0
+       3 3d     ref           13536.960               105785.600        6
+       1 3dtq   fb                    -                        -        0
+       2 3dtq   fb                    -                   91.200        0
+       3 3dtq   fb                    -                   91.840        0
+       4 3dtq   fb                    -                   89.600        0
+       5 3dtq   fb                    -                   85.440        0
+       6 3dtq   fb                    -                   79.040        0
+       7 3dtq   fb                    -                   80.320        0
+       8 3dtq   fb                    -                   78.080        0
+       9 3dtq   fb                    -                   80.000        0
+      10 3dtq   fb                    -                   80.320        0
+       4 ta     ref             319.360               136704.640        0
+       4 3d     ref            3764.160               132913.920        4
+  start-minus-prev-end ta: 2 of 3 kicks, mean 115725.280 us, min 94745.920 us, max 136704.640 us
+  start-minus-prev-end 3d: 2 of 3 kicks, mean 119349.760 us, min 105785.600 us, max 132913.920 us
+  start-minus-prev-end 3dtq: 9 of 10 kicks, mean 83.982 us, min 78.080 us, max 91.840 us
+  ufo_fail: 12 failed checks over 16 kick lines, 3 with at least one
+  per GL context (ctx on the kick lines; busy: the union of the context's lines' start..end):
+         ctx tasks  ta_n    ta_gpu_us  3d_n    3d_gpu_us other_gpu_us      busy_us
+         0x1     6     3    16786.880     3    16316.160        0.000    33103.040
+        none    10     0        0.000     0        0.000     3883.200     3883.200
+  glmark2 frame: refract frame 0, reposts +1 (total 1), 16 kick lines, post-to-start max 13536.960 us, start-minus-prev-end max 136704.640 us, ufo_fail 12
+
+drain 3 (line 208): unmarked
+  from=17432 widx=27160 wrap=0 size=1048576 fw_drops=0 packets=161 dropped=0 other=3 tasks=13 unmatched=0 open=1 overflow=0 err=None
+  span 392843.200 us
+  busy 32158.400 us (union of the tasks over all lanes), lane sum 32030.400 us: 0.000 us on more than one lane at once
+  busy includes 128.000 us of tasks still running at the drain (counted to its last packet; log's ns)
+  warning: unpaired tasks (unmatched=0, open=1, overflow=0)
+  lane   engine          count  gpu_total_us  gpu_mean_us gpu_max_us  k2s_n  k2s_total_us  k2s_mean_us
+  ta     geometry            2     17013.760     8506.880          -      2       379.200      189.600
+  3d     fragment            1     11131.520    11131.520          -      1     14337.280    14337.280
+  3dtq   3D transfer        10      3885.120      388.512          -     10      8567.040      856.704
+  job refs: none in the log (drain_log prints lane totals, not tasks)
+  kicks with a post time field (13 lines; the drain prints at most 80):
+     seq lane   src         post_us  post_to_start_us     gpu_us   start_us     end_us
+       5 ta     ref     3633359.040           244.800  13924.800 358467.520 372392.320
+       5 3d     ref     3633359.040         14337.280  11131.520 372560.000 383691.520
+      11 3dtq   fb                -                 -   2837.760 383821.760 386659.520
+      12 3dtq   fb                -                 -    512.960 386750.080 387263.040
+      13 3dtq   fb                -                 -    147.840 387353.600 387501.440
+      14 3dtq   fb                -                 -     68.160 387592.320 387660.480
+      15 3dtq   fb                -                 -     47.040 387745.600 387792.640
+      16 3dtq   fb                -                 -     60.480 387872.640 387933.120
+      17 3dtq   fb                -                 -     45.440 388014.720 388060.160
+      18 3dtq   fb                -                 -     59.840 388141.760 388201.600
+      19 3dtq   fb                -                 -     46.400 388282.560 388328.960
+      20 3dtq   fb                -                 -     59.200 388409.280 388468.480
+       6 ta     ref     3664461.440           134.400   3088.960 389459.520 392548.480
+  post-to-start: 3 of 13 kicks, mean 4905.493 us a kick, sum 14716.480 us
+  per kick, each from its own post (2 kicks; ta and 3d lines joined by seq):
+     seq       post_us post_to_post_us post_to_geom_us    geom_us geom_to_frag_us    frag_us
+       5   3633359.040               -         244.800  13924.800         167.680  11131.520
+       6   3664461.440       31102.400         134.400   3088.960               -          -
+  post-to-post: 1 of 2 kicks, mean 31102.400 us, sum 31102.400 us, min 31102.400 us, max 31102.400 us
+  post-to-geom-start: 2 of 2 kicks, mean 189.600 us, min 134.400 us, max 244.800 us
+  geom-end-to-frag-start: 1 of 2 kicks, mean 167.680 us, min 167.680 us, max 167.680 us
+  gaps per kick, in log order (start_minus_prev_end: start less the finish of the lane's task before it in this drain):
+     seq lane   src    post_to_start_us  start_minus_prev_end_us ufo_fail
+       5 ta     ref             244.800                        -        0
+       5 3d     ref           14337.280                        -        6
+      11 3dtq   fb                    -                        -       12
+      12 3dtq   fb                    -                   90.560        0
+      13 3dtq   fb                    -                   90.560        0
+      14 3dtq   fb                    -                   90.880        0
+      15 3dtq   fb                    -                   85.120        0
+      16 3dtq   fb                    -                   80.000        0
+      17 3dtq   fb                    -                   81.600        0
+      18 3dtq   fb                    -                   81.600        0
+      19 3dtq   fb                    -                   80.960        0
+      20 3dtq   fb                    -                   80.320        0
+       6 ta     ref             134.400                17067.200        0
+  start-minus-prev-end ta: 1 of 2 kicks, mean 17067.200 us, min 17067.200 us, max 17067.200 us
+  start-minus-prev-end 3d: 0 of 1 kicks
+  start-minus-prev-end 3dtq: 9 of 10 kicks, mean 84.622 us, min 80.000 us, max 90.880 us
+  ufo_fail: 18 failed checks over 13 kick lines, 2 with at least one
+  per GL context (ctx on the kick lines; busy: the union of the context's lines' start..end):
+         ctx tasks  ta_n    ta_gpu_us  3d_n    3d_gpu_us other_gpu_us      busy_us
+         0x1     3     2    17013.760     1    11131.520        0.000    28145.280
+        none    10     0        0.000     0        0.000     3885.120     3885.120
+  glmark2 frame: refract frame 1, reposts +1 (total 2), 13 kick lines, post-to-start max 14337.280 us, start-minus-prev-end max 17067.200 us, ufo_fail 18
+
+drain 4 (line 229): unmarked
+  from=27160 widx=37552 wrap=0 size=1048576 fw_drops=0 packets=173 dropped=0 other=4 tasks=13 unmatched=1 open=1 overflow=0 err=None
+  span 263541.440 us
+  busy 31655.040 us (union of the tasks over all lanes), lane sum 31530.880 us: 0.000 us on more than one lane at once
+  busy includes 124.160 us of tasks still running at the drain (counted to its last packet; log's ns)
+  warning: unpaired tasks (unmatched=1, open=1, overflow=0)
+  lane   engine          count  gpu_total_us  gpu_mean_us gpu_max_us  k2s_n  k2s_total_us  k2s_mean_us
+  ta     geometry            2     16354.880     8177.440          -      2       434.560      217.280
+  3d     fragment            1     11254.400    11254.400          -      1     13776.960    13776.960
+  3dtq   3D transfer        10      3921.600      392.160          -     10      8749.440      874.944
+  job refs: none in the log (drain_log prints lane totals, not tasks)
+  kicks with a post time field (13 lines; the drain prints at most 80):
+     seq lane   src         post_us  post_to_start_us     gpu_us   start_us     end_us
+       7 ta     ref     3903161.920           299.840  13305.920 229303.040 242608.960
+       7 3d     ref     3903161.920         13776.960  11254.400 242780.160 254034.560
+      21 3dtq   fb                -                 -   2860.160 254167.040 257027.200
+      22 3dtq   fb                -                 -    518.720 257117.120 257635.840
+      23 3dtq   fb                -                 -    149.440 257729.600 257879.040
+      24 3dtq   fb                -                 -     71.040 257971.520 258042.560
+      25 3dtq   fb                -                 -     48.640 258128.000 258176.640
+      26 3dtq   fb                -                 -     61.120 258260.160 258321.280
+      27 3dtq   fb                -                 -     46.080 258403.200 258449.280
+      28 3dtq   fb                -                 -     59.520 258531.840 258591.360
+      29 3dtq   fb                -                 -     46.400 258674.240 258720.640
+      30 3dtq   fb                -                 -     60.480 258802.560 258863.040
+       8 ta     ref     3934221.760           134.720   3048.960 260197.760 263246.720
+  post-to-start: 3 of 13 kicks, mean 4737.173 us a kick, sum 14211.520 us
+  per kick, each from its own post (2 kicks; ta and 3d lines joined by seq):
+     seq       post_us post_to_post_us post_to_geom_us    geom_us geom_to_frag_us    frag_us
+       7   3903161.920               -         299.840  13305.920         171.200  11254.400
+       8   3934221.760       31059.840         134.720   3048.960               -          -
+  post-to-post: 1 of 2 kicks, mean 31059.840 us, sum 31059.840 us, min 31059.840 us, max 31059.840 us
+  post-to-geom-start: 2 of 2 kicks, mean 217.280 us, min 134.720 us, max 299.840 us
+  geom-end-to-frag-start: 1 of 2 kicks, mean 171.200 us, min 171.200 us, max 171.200 us
+  gaps per kick, in log order (start_minus_prev_end: start less the finish of the lane's task before it in this drain):
+     seq lane   src    post_to_start_us  start_minus_prev_end_us ufo_fail
+       7 ta     ref             299.840                        -        0
+       7 3d     ref           13776.960                        -        6
+      21 3dtq   fb                    -                        -       12
+      22 3dtq   fb                    -                   89.920        0
+      23 3dtq   fb                    -                   93.760        0
+      24 3dtq   fb                    -                   92.480        0
+      25 3dtq   fb                    -                   85.440        0
+      26 3dtq   fb                    -                   83.520        0
+      27 3dtq   fb                    -                   81.920        0
+      28 3dtq   fb                    -                   82.560        0
+      29 3dtq   fb                    -                   82.880        0
+      30 3dtq   fb                    -                   81.920        0
+       8 ta     ref             134.720                17588.800        0
+  start-minus-prev-end ta: 1 of 2 kicks, mean 17588.800 us, min 17588.800 us, max 17588.800 us
+  start-minus-prev-end 3d: 0 of 1 kicks
+  start-minus-prev-end 3dtq: 9 of 10 kicks, mean 86.044 us, min 81.920 us, max 93.760 us
+  ufo_fail: 18 failed checks over 13 kick lines, 2 with at least one
+  per GL context (ctx on the kick lines; busy: the union of the context's lines' start..end):
+         ctx tasks  ta_n    ta_gpu_us  3d_n    3d_gpu_us other_gpu_us      busy_us
+         0x1     3     2    16354.880     1    11254.400        0.000    27609.280
+        none    10     0        0.000     0        0.000     3921.600     3921.600
+  glmark2 frame: refract frame 2, reposts +1 (total 3), 13 kick lines, post-to-start max 13776.960 us, start-minus-prev-end max 17588.800 us, ufo_fail 18
+
+drain 5 (line 250): unmarked
+  from=37552 widx=47944 wrap=0 size=1048576 fw_drops=0 packets=173 dropped=0 other=4 tasks=13 unmatched=1 open=1 overflow=0 err=None
+  span 263867.840 us
+  busy 30942.080 us (union of the tasks over all lanes), lane sum 30823.040 us: 0.000 us on more than one lane at once
+  busy includes 119.040 us of tasks still running at the drain (counted to its last packet; log's ns)
+  warning: unpaired tasks (unmatched=1, open=1, overflow=0)
+  lane   engine          count  gpu_total_us  gpu_mean_us gpu_max_us  k2s_n  k2s_total_us  k2s_mean_us
+  ta     geometry            2     15650.240     7825.120          -      2       455.680      227.840
+  3d     fragment            1     11224.320    11224.320          -      1     13151.680    13151.680
+  3dtq   3D transfer        10      3948.480      394.848          -     10      8740.800      874.080
+  job refs: none in the log (drain_log prints lane totals, not tasks)
+  kicks with a post time field (13 lines; the drain prints at most 80):
+     seq lane   src         post_us  post_to_start_us     gpu_us   start_us     end_us
+       9 ta     ref     4173081.920           319.680  12664.640 229753.600 242418.240
+       9 3d     ref     4173081.920         13151.680  11224.320 242585.600 253809.920
+      31 3dtq   fb                -                 -   2883.840 253942.400 256826.240
+      32 3dtq   fb                -                 -    525.760 256917.440 257443.200
+      33 3dtq   fb                -                 -    148.800 257536.640 257685.440
+      34 3dtq   fb                -                 -     70.080 257778.560 257848.640
+      35 3dtq   fb                -                 -     48.960 257934.400 257983.360
+      36 3dtq   fb                -                 -     61.760 258064.960 258126.720
+      37 3dtq   fb                -                 -     45.760 258208.320 258254.080
+      38 3dtq   fb                -                 -     59.520 258334.400 258393.920
+      39 3dtq   fb                -                 -     45.120 258479.360 258524.480
+      40 3dtq   fb                -                 -     58.880 258604.160 258663.040
+      10 ta     ref     4204104.320           136.000   2985.600 260592.320 263577.920
+  post-to-start: 3 of 13 kicks, mean 4535.787 us a kick, sum 13607.360 us
+  per kick, each from its own post (2 kicks; ta and 3d lines joined by seq):
+     seq       post_us post_to_post_us post_to_geom_us    geom_us geom_to_frag_us    frag_us
+       9   4173081.920               -         319.680  12664.640         167.360  11224.320
+      10   4204104.320       31022.400         136.000   2985.600               -          -
+  post-to-post: 1 of 2 kicks, mean 31022.400 us, sum 31022.400 us, min 31022.400 us, max 31022.400 us
+  post-to-geom-start: 2 of 2 kicks, mean 227.840 us, min 136.000 us, max 319.680 us
+  geom-end-to-frag-start: 1 of 2 kicks, mean 167.360 us, min 167.360 us, max 167.360 us
+  gaps per kick, in log order (start_minus_prev_end: start less the finish of the lane's task before it in this drain):
+     seq lane   src    post_to_start_us  start_minus_prev_end_us ufo_fail
+       9 ta     ref             319.680                        -        0
+       9 3d     ref           13151.680                        -        6
+      31 3dtq   fb                    -                        -       12
+      32 3dtq   fb                    -                   91.200        0
+      33 3dtq   fb                    -                   93.440        0
+      34 3dtq   fb                    -                   93.120        0
+      35 3dtq   fb                    -                   85.760        0
+      36 3dtq   fb                    -                   81.600        0
+      37 3dtq   fb                    -                   81.600        0
+      38 3dtq   fb                    -                   80.320        0
+      39 3dtq   fb                    -                   85.440        0
+      40 3dtq   fb                    -                   79.680        0
+      10 ta     ref             136.000                18174.080        0
+  start-minus-prev-end ta: 1 of 2 kicks, mean 18174.080 us, min 18174.080 us, max 18174.080 us
+  start-minus-prev-end 3d: 0 of 1 kicks
+  start-minus-prev-end 3dtq: 9 of 10 kicks, mean 85.796 us, min 79.680 us, max 93.440 us
+  ufo_fail: 18 failed checks over 13 kick lines, 2 with at least one
+  per GL context (ctx on the kick lines; busy: the union of the context's lines' start..end):
+         ctx tasks  ta_n    ta_gpu_us  3d_n    3d_gpu_us other_gpu_us      busy_us
+         0x1     3     2    15650.240     1    11224.320        0.000    26874.560
+        none    10     0        0.000     0        0.000     3948.480     3948.480
+  glmark2 frame: refract frame 3, reposts +1 (total 4), 13 kick lines, post-to-start max 13151.680 us, start-minus-prev-end max 18174.080 us, ufo_fail 18
+
+drain 6 (line 271): unmarked
+  from=47944 widx=58144 wrap=0 size=1048576 fw_drops=0 packets=169 dropped=0 other=4 tasks=13 unmatched=1 open=1 overflow=0 err=None
+  span 263613.760 us
+  busy 30362.560 us (union of the tasks over all lanes), lane sum 30251.520 us: 0.000 us on more than one lane at once
+  busy includes 111.040 us of tasks still running at the drain (counted to its last packet; log's ns)
+  warning: unpaired tasks (unmatched=1, open=1, overflow=0)
+  lane   engine          count  gpu_total_us  gpu_mean_us gpu_max_us  k2s_n  k2s_total_us  k2s_mean_us
+  ta     geometry            2     15144.960     7572.480          -      2       284.160      142.080
+  3d     fragment            1     11157.760    11157.760          -      1     12531.520    12531.520
+  3dtq   3D transfer        10      3948.800      394.880          -     10      8697.920      869.792
+  job refs: none in the log (drain_log prints lane totals, not tasks)
+  kicks with a post time field (13 lines; the drain prints at most 80):
+     seq lane   src         post_us  post_to_start_us     gpu_us   start_us     end_us
+      11 ta     ref     4443156.160           147.520  12211.520 230044.480 242256.000
+      11 3d     ref     4443156.160         12531.520  11157.760 242428.480 253586.240
+      41 3dtq   fb                -                 -   2890.560 253719.360 256609.920
+      42 3dtq   fb                -                 -    516.800 256701.760 257218.560
+      43 3dtq   fb                -                 -    150.080 257312.320 257462.400
+      44 3dtq   fb                -                 -     70.080 257555.520 257625.600
+      45 3dtq   fb                -                 -     48.640 257711.040 257759.680
+      46 3dtq   fb                -                 -     60.800 257841.600 257902.400
+      47 3dtq   fb                -                 -     46.080 257985.600 258031.680
+      48 3dtq   fb                -                 -     59.840 258113.600 258173.440
+      49 3dtq   fb                -                 -     46.400 258255.360 258301.760
+      50 3dtq   fb                -                 -     59.520 258383.040 258442.560
+      12 ta     ref     4473520.640           136.640   2933.440 260398.080 263331.520
+  post-to-start: 3 of 13 kicks, mean 4271.893 us a kick, sum 12815.680 us
+  per kick, each from its own post (2 kicks; ta and 3d lines joined by seq):
+     seq       post_us post_to_post_us post_to_geom_us    geom_us geom_to_frag_us    frag_us
+      11   4443156.160               -         147.520  12211.520         172.480  11157.760
+      12   4473520.640       30364.480         136.640   2933.440               -          -
+  post-to-post: 1 of 2 kicks, mean 30364.480 us, sum 30364.480 us, min 30364.480 us, max 30364.480 us
+  post-to-geom-start: 2 of 2 kicks, mean 142.080 us, min 136.640 us, max 147.520 us
+  geom-end-to-frag-start: 1 of 2 kicks, mean 172.480 us, min 172.480 us, max 172.480 us
+  gaps per kick, in log order (start_minus_prev_end: start less the finish of the lane's task before it in this drain):
+     seq lane   src    post_to_start_us  start_minus_prev_end_us ufo_fail
+      11 ta     ref             147.520                        -        0
+      11 3d     ref           12531.520                        -        6
+      41 3dtq   fb                    -                        -       12
+      42 3dtq   fb                    -                   91.840        0
+      43 3dtq   fb                    -                   93.760        0
+      44 3dtq   fb                    -                   93.120        0
+      45 3dtq   fb                    -                   85.440        0
+      46 3dtq   fb                    -                   81.920        0
+      47 3dtq   fb                    -                   83.200        0
+      48 3dtq   fb                    -                   81.920        0
+      49 3dtq   fb                    -                   81.920        0
+      50 3dtq   fb                    -                   81.280        0
+      12 ta     ref             136.640                18142.080        0
+  start-minus-prev-end ta: 1 of 2 kicks, mean 18142.080 us, min 18142.080 us, max 18142.080 us
+  start-minus-prev-end 3d: 0 of 1 kicks
+  start-minus-prev-end 3dtq: 9 of 10 kicks, mean 86.044 us, min 81.280 us, max 93.760 us
+  ufo_fail: 18 failed checks over 13 kick lines, 2 with at least one
+  per GL context (ctx on the kick lines; busy: the union of the context's lines' start..end):
+         ctx tasks  ta_n    ta_gpu_us  3d_n    3d_gpu_us other_gpu_us      busy_us
+         0x1     3     2    15144.960     1    11157.760        0.000    26302.720
+        none    10     0        0.000     0        0.000     3948.800     3948.800
+  glmark2 frame: refract frame 4, reposts +1 (total 5), 13 kick lines, post-to-start max 12531.520 us, start-minus-prev-end max 18142.080 us, ufo_fail 18
+
+drain 7 (line 292): unmarked
+  from=58144 widx=68344 wrap=0 size=1048576 fw_drops=0 packets=169 dropped=0 other=4 tasks=13 unmatched=1 open=1 overflow=0 err=None
+  span 263862.080 us
+  busy 29707.200 us (union of the tasks over all lanes), lane sum 29610.560 us: 0.000 us on more than one lane at once
+  busy includes 96.640 us of tasks still running at the drain (counted to its last packet; log's ns)
+  warning: unpaired tasks (unmatched=1, open=1, overflow=0)
+  lane   engine          count  gpu_total_us  gpu_mean_us gpu_max_us  k2s_n  k2s_total_us  k2s_mean_us
+  ta     geometry            2     14471.360     7235.680          -      2       280.640      140.320
+  3d     fragment            1     11186.560    11186.560          -      1     11867.200    11867.200
+  3dtq   3D transfer        10      3952.640      395.264          -     10      8745.920      874.592
+  job refs: none in the log (drain_log prints lane totals, not tasks)
+  kicks with a post time field (13 lines; the drain prints at most 80):
+     seq lane   src         post_us  post_to_start_us     gpu_us   start_us     end_us
+      13 ta     ref     4712574.400           144.640  11551.680 230323.200 241874.880
+      13 3d     ref     4712574.400         11867.200  11186.560 242045.760 253232.320
+      51 3dtq   fb                -                 -   2889.600 253366.400 256256.000
+      52 3dtq   fb                -                 -    519.360 256348.480 256867.840
+      53 3dtq   fb                -                 -    150.720 256962.560 257113.280
+      54 3dtq   fb                -                 -     69.760 257207.680 257277.440
+      55 3dtq   fb                -                 -     49.280 257363.840 257413.120
+      56 3dtq   fb                -                 -     61.120 257495.360 257556.480
+      57 3dtq   fb                -                 -     45.760 257639.680 257685.440
+      58 3dtq   fb                -                 -     61.440 257765.760 257827.200
+      59 3dtq   fb                -                 -     45.760 257909.760 257955.520
+      60 3dtq   fb                -                 -     59.840 258037.120 258096.960
+      14 ta     ref     4742939.200           136.000   2919.680 260679.360 263599.040
+  post-to-start: 3 of 13 kicks, mean 4049.280 us a kick, sum 12147.840 us
+  per kick, each from its own post (2 kicks; ta and 3d lines joined by seq):
+     seq       post_us post_to_post_us post_to_geom_us    geom_us geom_to_frag_us    frag_us
+      13   4712574.400               -         144.640  11551.680         170.880  11186.560
+      14   4742939.200       30364.800         136.000   2919.680               -          -
+  post-to-post: 1 of 2 kicks, mean 30364.800 us, sum 30364.800 us, min 30364.800 us, max 30364.800 us
+  post-to-geom-start: 2 of 2 kicks, mean 140.320 us, min 136.000 us, max 144.640 us
+  geom-end-to-frag-start: 1 of 2 kicks, mean 170.880 us, min 170.880 us, max 170.880 us
+  gaps per kick, in log order (start_minus_prev_end: start less the finish of the lane's task before it in this drain):
+     seq lane   src    post_to_start_us  start_minus_prev_end_us ufo_fail
+      13 ta     ref             144.640                        -        0
+      13 3d     ref           11867.200                        -        6
+      51 3dtq   fb                    -                        -       12
+      52 3dtq   fb                    -                   92.480        0
+      53 3dtq   fb                    -                   94.720        0
+      54 3dtq   fb                    -                   94.400        0
+      55 3dtq   fb                    -                   86.400        0
+      56 3dtq   fb                    -                   82.240        0
+      57 3dtq   fb                    -                   83.200        0
+      58 3dtq   fb                    -                   80.320        0
+      59 3dtq   fb                    -                   82.560        0
+      60 3dtq   fb                    -                   81.600        0
+      14 ta     ref             136.000                18804.480        0
+  start-minus-prev-end ta: 1 of 2 kicks, mean 18804.480 us, min 18804.480 us, max 18804.480 us
+  start-minus-prev-end 3d: 0 of 1 kicks
+  start-minus-prev-end 3dtq: 9 of 10 kicks, mean 86.436 us, min 80.320 us, max 94.720 us
+  ufo_fail: 18 failed checks over 13 kick lines, 2 with at least one
+  per GL context (ctx on the kick lines; busy: the union of the context's lines' start..end):
+         ctx tasks  ta_n    ta_gpu_us  3d_n    3d_gpu_us other_gpu_us      busy_us
+         0x1     3     2    14471.360     1    11186.560        0.000    25657.920
+        none    10     0        0.000     0        0.000     3952.640     3952.640
+  glmark2 frame: refract frame 5, reposts +1 (total 6), 13 kick lines, post-to-start max 11867.200 us, start-minus-prev-end max 18804.480 us, ufo_fail 18
+
+drain 8 (line 313): unmarked
+  from=68344 widx=78544 wrap=0 size=1048576 fw_drops=0 packets=169 dropped=0 other=4 tasks=13 unmatched=1 open=1 overflow=0 err=None
+  span 263983.360 us
+  busy 29127.680 us (union of the tasks over all lanes), lane sum 29032.960 us: 0.000 us on more than one lane at once
+  busy includes 94.720 us of tasks still running at the drain (counted to its last packet; log's ns)
+  warning: unpaired tasks (unmatched=1, open=1, overflow=0)
+  lane   engine          count  gpu_total_us  gpu_mean_us gpu_max_us  k2s_n  k2s_total_us  k2s_mean_us
+  ta     geometry            2     13954.560     6977.280          -      2       280.960      140.480
+  3d     fragment            1     11122.240    11122.240          -      1     11334.080    11334.080
+  3dtq   3D transfer        10      3956.160      395.616          -     10      8625.600      862.560
+  job refs: none in the log (drain_log prints lane totals, not tasks)
+  kicks with a post time field (13 lines; the drain prints at most 80):
+     seq lane   src         post_us  post_to_start_us     gpu_us   start_us     end_us
+      15 ta     ref     4981857.600           146.560  11016.960 230415.680 241432.640
+      15 3d     ref     4981857.600         11334.080  11122.240 241603.200 252725.440
+      61 3dtq   fb                -                 -   2892.480 252857.280 255749.760
+      62 3dtq   fb                -                 -    524.480 255841.920 256366.400
+      63 3dtq   fb                -                 -    149.440 256460.480 256609.920
+      64 3dtq   fb                -                 -     69.120 256702.080 256771.200
+      65 3dtq   fb                -                 -     47.680 256856.960 256904.640
+      66 3dtq   fb                -                 -     60.480 256985.600 257046.080
+      67 3dtq   fb                -                 -     46.400 257128.640 257175.040
+      68 3dtq   fb                -                 -     59.840 257255.040 257314.880
+      69 3dtq   fb                -                 -     45.440 257396.800 257442.240
+      70 3dtq   fb                -                 -     60.800 257522.560 257583.360
+      16 ta     ref     5012236.160           134.400   2937.600 260782.080 263719.680
+  post-to-start: 3 of 13 kicks, mean 3871.680 us a kick, sum 11615.040 us
+  per kick, each from its own post (2 kicks; ta and 3d lines joined by seq):
+     seq       post_us post_to_post_us post_to_geom_us    geom_us geom_to_frag_us    frag_us
+      15   4981857.600               -         146.560  11016.960         170.560  11122.240
+      16   5012236.160       30378.560         134.400   2937.600               -          -
+  post-to-post: 1 of 2 kicks, mean 30378.560 us, sum 30378.560 us, min 30378.560 us, max 30378.560 us
+  post-to-geom-start: 2 of 2 kicks, mean 140.480 us, min 134.400 us, max 146.560 us
+  geom-end-to-frag-start: 1 of 2 kicks, mean 170.560 us, min 170.560 us, max 170.560 us
+  gaps per kick, in log order (start_minus_prev_end: start less the finish of the lane's task before it in this drain):
+     seq lane   src    post_to_start_us  start_minus_prev_end_us ufo_fail
+      15 ta     ref             146.560                        -        0
+      15 3d     ref           11334.080                        -        6
+      61 3dtq   fb                    -                        -       12
+      62 3dtq   fb                    -                   92.160        0
+      63 3dtq   fb                    -                   94.080        0
+      64 3dtq   fb                    -                   92.160        0
+      65 3dtq   fb                    -                   85.760        0
+      66 3dtq   fb                    -                   80.960        0
+      67 3dtq   fb                    -                   82.560        0
+      68 3dtq   fb                    -                   80.000        0
+      69 3dtq   fb                    -                   81.920        0
+      70 3dtq   fb                    -                   80.320        0
+      16 ta     ref             134.400                19349.440        0
+  start-minus-prev-end ta: 1 of 2 kicks, mean 19349.440 us, min 19349.440 us, max 19349.440 us
+  start-minus-prev-end 3d: 0 of 1 kicks
+  start-minus-prev-end 3dtq: 9 of 10 kicks, mean 85.547 us, min 80.000 us, max 94.080 us
+  ufo_fail: 18 failed checks over 13 kick lines, 2 with at least one
+  per GL context (ctx on the kick lines; busy: the union of the context's lines' start..end):
+         ctx tasks  ta_n    ta_gpu_us  3d_n    3d_gpu_us other_gpu_us      busy_us
+         0x1     3     2    13954.560     1    11122.240        0.000    25076.800
+        none    10     0        0.000     0        0.000     3956.160     3956.160
+  glmark2 frame: refract frame 6, reposts +1 (total 7), 13 kick lines, post-to-start max 11334.080 us, start-minus-prev-end max 19349.440 us, ufo_fail 18
+
+drain 9 (line 334): unmarked
+  from=78544 widx=88248 wrap=0 size=1048576 fw_drops=0 packets=162 dropped=0 other=4 tasks=13 unmatched=1 open=1 overflow=0 err=None
+  span 264058.880 us
+  busy 28006.080 us (union of the tasks over all lanes), lane sum 27913.280 us: 0.000 us on more than one lane at once
+  busy includes 92.800 us of tasks still running at the drain (counted to its last packet; log's ns)
+  warning: unpaired tasks (unmatched=1, open=1, overflow=0)
+  lane   engine          count  gpu_total_us  gpu_mean_us gpu_max_us  k2s_n  k2s_total_us  k2s_mean_us
+  ta     geometry            2     12895.680     6447.840          -      2       294.720      147.360
+  3d     fragment            1     11103.360    11103.360          -      1     10264.000    10264.000
+  3dtq   3D transfer        10      3914.240      391.424          -     10      8477.760      847.776
+  job refs: none in the log (drain_log prints lane totals, not tasks)
+  kicks with a post time field (13 lines; the drain prints at most 80):
+     seq lane   src         post_us  post_to_start_us     gpu_us   start_us     end_us
+      17 ta     ref     5251109.760           145.600   9947.840 230448.960 240396.800
+      17 3d     ref     5251109.760         10264.000  11103.360 240567.360 251670.720
+      71 3dtq   fb                -                 -   2849.920 251802.560 254652.480
+      72 3dtq   fb                -                 -    521.920 254743.040 255264.960
+      73 3dtq   fb                -                 -    151.040 255355.840 255506.880
+      74 3dtq   fb                -                 -     70.720 255597.120 255667.840
+      75 3dtq   fb                -                 -     48.640 255753.600 255802.240
+      76 3dtq   fb                -                 -     60.480 255884.160 255944.640
+      77 3dtq   fb                -                 -     45.760 256026.240 256072.000
+      78 3dtq   fb                -                 -     59.520 256152.640 256212.160
+      79 3dtq   fb                -                 -     45.120 256294.400 256339.520
+      80 3dtq   fb                -                 -     61.120 256418.880 256480.000
+      18 ta     ref     5281504.640           149.120   2947.840 260847.360 263795.200
+  post-to-start: 3 of 13 kicks, mean 3519.573 us a kick, sum 10558.720 us
+  per kick, each from its own post (2 kicks; ta and 3d lines joined by seq):
+     seq       post_us post_to_post_us post_to_geom_us    geom_us geom_to_frag_us    frag_us
+      17   5251109.760               -         145.600   9947.840         170.560  11103.360
+      18   5281504.640       30394.880         149.120   2947.840               -          -
+  post-to-post: 1 of 2 kicks, mean 30394.880 us, sum 30394.880 us, min 30394.880 us, max 30394.880 us
+  post-to-geom-start: 2 of 2 kicks, mean 147.360 us, min 145.600 us, max 149.120 us
+  geom-end-to-frag-start: 1 of 2 kicks, mean 170.560 us, min 170.560 us, max 170.560 us
+  gaps per kick, in log order (start_minus_prev_end: start less the finish of the lane's task before it in this drain):
+     seq lane   src    post_to_start_us  start_minus_prev_end_us ufo_fail
+      17 ta     ref             145.600                        -        0
+      17 3d     ref           10264.000                        -        4
+      71 3dtq   fb                    -                        -        9
+      72 3dtq   fb                    -                   90.560        0
+      73 3dtq   fb                    -                   90.880        0
+      74 3dtq   fb                    -                   90.240        0
+      75 3dtq   fb                    -                   85.760        0
+      76 3dtq   fb                    -                   81.920        0
+      77 3dtq   fb                    -                   81.600        0
+      78 3dtq   fb                    -                   80.640        0
+      79 3dtq   fb                    -                   82.240        0
+      80 3dtq   fb                    -                   79.360        0
+      18 ta     ref             149.120                20450.560        0
+  start-minus-prev-end ta: 1 of 2 kicks, mean 20450.560 us, min 20450.560 us, max 20450.560 us
+  start-minus-prev-end 3d: 0 of 1 kicks
+  start-minus-prev-end 3dtq: 9 of 10 kicks, mean 84.800 us, min 79.360 us, max 90.880 us
+  ufo_fail: 13 failed checks over 13 kick lines, 2 with at least one
+  per GL context (ctx on the kick lines; busy: the union of the context's lines' start..end):
+         ctx tasks  ta_n    ta_gpu_us  3d_n    3d_gpu_us other_gpu_us      busy_us
+         0x1     3     2    12895.680     1    11103.360        0.000    23999.040
+        none    10     0        0.000     0        0.000     3914.240     3914.240
+  glmark2 frame: refract frame 7, reposts +1 (total 8), 13 kick lines, post-to-start max 10264.000 us, start-minus-prev-end max 20450.560 us, ufo_fail 13
+
+glmark2 frames (between glmark2-hwperf: markers):
+  scene        frame reposts drain kicks  p2s_max_us s_minus_e_max_us ufo_fail
+  refract          0      +1     2    16   13536.960       136704.640       12
+  refract          1      +1     3    13   14337.280        17067.200       18
+  refract          2      +1     4    13   13776.960        17588.800       18
+  refract          3      +1     5    13   13151.680        18174.080       18
+  refract          4      +1     6    13   12531.520        18142.080       18
+  refract          5      +1     7    13   11867.200        18804.480       18
+  refract          6      +1     8    13   11334.080        19349.440       18
+  refract          7      +1     9    13   10264.000        20450.560       13
+  8 frames, 8 with a re-post, 8 re-posts
+
+open questions (SLOW 500.000 us, STALL 10000.000 us):
+  Q1 per slow ta kick:    seq  post_to_start_us  S_minus_prev_E_us  waited_prev_us  lane_free_us ufo_fail verdict
+Q1: insufficient data: 0 slow ta kicks, none with a previous ta kick in its drain and post_ns, start_ns and end_ns
+Q2: frame 0: cause1: fence kick running at the re-post (the fence was late, the re-post did not unblock it): geometry ran at once (seq 3 142.400 us) and the later fence was not met: seq 3 ta post-to-start 142.400 us start 95518.720 us end 108744.000 us ufo_fail 0; seq 3 3d post-to-start 13536.960 us start 108913.280 us end 115979.520 us ufo_fail 6; seq 4 ta post-to-start 319.360 us start 245448.640 us end 248726.080 us ufo_fail 0; seq 4 3d post-to-start 3764.160 us start 248893.440 us end 256206.080 us ufo_fail 4
+Q2: frame 1: cause1: fence kick running at the re-post (the fence was late, the re-post did not unblock it): geometry ran at once (seq 5 244.800 us) and the later fence was not met: seq 5 ta post-to-start 244.800 us start 358467.520 us end 372392.320 us ufo_fail 0; seq 5 3d post-to-start 14337.280 us start 372560.000 us end 383691.520 us ufo_fail 6; seq 6 ta post-to-start 134.400 us start 389459.520 us end 392548.480 us ufo_fail 0
+Q2: frame 2: cause1: fence kick running at the re-post (the fence was late, the re-post did not unblock it): geometry ran at once (seq 7 299.840 us) and the later fence was not met: seq 7 ta post-to-start 299.840 us start 229303.040 us end 242608.960 us ufo_fail 0; seq 7 3d post-to-start 13776.960 us start 242780.160 us end 254034.560 us ufo_fail 6; seq 8 ta post-to-start 134.720 us start 260197.760 us end 263246.720 us ufo_fail 0
+Q2: frame 3: cause1: fence kick running at the re-post (the fence was late, the re-post did not unblock it): geometry ran at once (seq 9 319.680 us) and the later fence was not met: seq 9 ta post-to-start 319.680 us start 229753.600 us end 242418.240 us ufo_fail 0; seq 9 3d post-to-start 13151.680 us start 242585.600 us end 253809.920 us ufo_fail 6; seq 10 ta post-to-start 136.000 us start 260592.320 us end 263577.920 us ufo_fail 0
+Q2: frame 4: cause1: fence kick running at the re-post (the fence was late, the re-post did not unblock it): geometry ran at once (seq 11 147.520 us) and the later fence was not met: seq 11 ta post-to-start 147.520 us start 230044.480 us end 242256.000 us ufo_fail 0; seq 11 3d post-to-start 12531.520 us start 242428.480 us end 253586.240 us ufo_fail 6; seq 12 ta post-to-start 136.640 us start 260398.080 us end 263331.520 us ufo_fail 0
+Q2: frame 5: cause1: fence kick running at the re-post (the fence was late, the re-post did not unblock it): geometry ran at once (seq 13 144.640 us) and the later fence was not met: seq 13 ta post-to-start 144.640 us start 230323.200 us end 241874.880 us ufo_fail 0; seq 13 3d post-to-start 11867.200 us start 242045.760 us end 253232.320 us ufo_fail 6; seq 14 ta post-to-start 136.000 us start 260679.360 us end 263599.040 us ufo_fail 0
+Q2: frame 6: cause1: fence kick running at the re-post (the fence was late, the re-post did not unblock it): geometry ran at once (seq 15 146.560 us) and the later fence was not met: seq 15 ta post-to-start 146.560 us start 230415.680 us end 241432.640 us ufo_fail 0; seq 15 3d post-to-start 11334.080 us start 241603.200 us end 252725.440 us ufo_fail 6; seq 16 ta post-to-start 134.400 us start 260782.080 us end 263719.680 us ufo_fail 0
+Q2: frame 7: cause1: fence kick running at the re-post (the fence was late, the re-post did not unblock it): geometry ran at once (seq 17 145.600 us) and the later fence was not met: seq 17 ta post-to-start 145.600 us start 230448.960 us end 240396.800 us ufo_fail 0; seq 17 3d post-to-start 10264.000 us start 240567.360 us end 251670.720 us ufo_fail 4; seq 18 ta post-to-start 149.120 us start 260847.360 us end 263795.200 us ufo_fail 0
+Q2 summary: 8 re-posted frames, fence kick running at the re-post 8, idle at the re-post 0, finished before it 0, not decidable 0 (re-post taken 20000.000 us after the post)
