@@ -403,7 +403,9 @@ void gl_context_destroy(struct gl_context *c);
  * context's default surface without resetting its state.
  *
  * gl_context_bind_surface() returns 0, or -EINVAL when `surface` cannot be the
- * render target for w x h in that format -- the context is then left bound to
+ * render target for w x h in that format, or -ENOMEM when there is no memory
+ * for the depth and stencil the context makes for it (src/gl/context.rs; the
+ * create above answers NULL then) -- the context is then left bound to
  * the PREVIOUS surface, so a caller that discards the result draws into the
  * old surface and reads back the new one with no error raised anywhere. */
 void gl_context_set_current(struct gl_context *c);

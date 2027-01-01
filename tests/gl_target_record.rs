@@ -1003,7 +1003,12 @@ fn a_surface_bound_and_a_pitch_set() {
     // SAFETY: a live descriptor of W * 2 x H pixels.
     assert_eq!(unsafe { context::gl_context_bind_surface(&mut m, W, H, first.format, 1) }, 0);
     let bound = (draw(), draw()).1;
-    assert_eq!(bound, Got { ds: bound.ds, depth: bound.depth, stencil: bound.stencil, ..at(&first, m.gpu) });
+    let want = Got { ds: bound.ds, depth: bound.depth, stencil: bound.stencil, ..at(&first, m.gpu) };
+    assert_eq!(bound, Got { depth_owned: bound.depth_owned, ..want });
+    /* the context's own storage where the back end owns its layout, none of
+     * the EGL surface's */
+    assert_eq!(bound.depth_owned.0 != 0, cfg!(feature = "gpu-vivante"));
+    assert!(bound.depth_owned.0 == 0 || bound.depth_owned.0 != first.depth_owned.0);
     assert_eq!(context::set_default_pitch(W * 2), 0);
     assert_eq!(draw().size, (W, H, W * 2));
     assert_eq!(context::set_default_pitch(0), 0);
@@ -1012,7 +1017,7 @@ fn a_surface_bound_and_a_pitch_set() {
 
 /// `g` with its one target at `gpu`.
 fn at(g: &Got, gpu: u64) -> Got {
-    let mut g = Got { gpu, cpu: gpu as usize, depth_owned: (0, 0), ..g.clone() };
+    let mut g = Got { gpu, cpu: gpu as usize, ..g.clone() };
     (g.targets[0].0, g.cpus[0]) = (gpu, gpu as usize);
     g
 }

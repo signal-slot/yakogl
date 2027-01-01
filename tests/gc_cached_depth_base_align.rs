@@ -7,12 +7,11 @@
 //! Off a 128-byte boundary the rasteriser's early depth and the pixel
 //! engine's late depth/stencil stage place a pixel of a super-tiled surface
 //! at different bytes (measured on the Armadillo-X2 for owned images,
-//! tests/gc_owned_depth_pictures.rs, which draws with both stages). The cache
-//! keeps the depth of a target whose depth is no GL object's own storage: a
-//! surface the caller lends without EGL here (`gl_context_bind_surface`; the
-//! one `gl_context_create` makes has its own, tests/gc_owned_ctx_depth.rs). A 4x renderbuffer's depth and
-//! stencil are its own storage, not a cached surface
-//! (tests/gc_owned_ms_depth.rs).
+//! tests/gc_owned_depth_pictures.rs, which draws with both stages). A
+//! surface the caller lends without EGL has depth and stencil storage of the
+//! context's (tests/gc_owned_lent_depth.rs), and a 4x renderbuffer's are its
+//! own storage (tests/gc_owned_ms_depth.rs): neither is a cached surface, so
+//! the cache's own surfaces are asked of it directly here.
 //!
 //! The stand-in pool is that test's: every block starts 64 bytes off a
 //! 128-byte boundary unless `gpu_alloc`'s flags ask for more. On it:
@@ -20,10 +19,12 @@
 //! - a 4x framebuffer's clear, depth-tested and stencil-tested draws name the
 //!   renderbuffer's storage, which is on a page, and the cache makes no
 //!   surface for it;
-//! - a cached linear surface (the window's) and a super-tiled one that grew
-//!   are on a page;
-//! - from a pool that does not hear the request no surface is kept and the
-//!   draw is refused.
+//! - a lent window's depth storage is on a page, and the cache makes no
+//!   surface for it;
+//! - a cached surface, linear or super-tiled, is on a page, also one that
+//!   grew;
+//! - from a pool that does not hear the request the cache keeps no surface,
+//!   and a lent window is not bound.
 //!
 //! The stand-in GPU executes nothing: these are addresses in the stream, not
 //! pictures.
@@ -58,7 +59,7 @@ use yakogl::gl::state::*;
 use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
-use yakogl::vivante::backend::{gc_draw, gc_refused_draws, yakogl_backend_vivante};
+use yakogl::vivante::backend::{gc_draw, yakogl_backend_vivante};
 use yakogl::vivante::ds_cache::{self, DsKey};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::layout::Layout;
@@ -289,15 +290,15 @@ fn on_gc7000(case: impl FnOnce()) {
     }
 }
 
-/// Bind a 64x64 surface the caller lends in place of the context's own, whose
-/// depth and stencil are the context's storage: a lent one's are the cache's.
-fn lend_surface() {
+/// Bind a surface of `side` x `side` pixels the caller lends in place of the
+/// context's own; what the bind answers.
+fn lend_surface(side: u32) -> i32 {
     let mut lent = OsalGpuMem::ZERO;
     let heap = yakogl::backend::heap_base(yakogl::backend::GLES_HEAP_DATA);
     // SAFETY: the stand-in's own entry; the memory outlives the context.
     unsafe {
-        assert_eq!(p_gpu_alloc(heap, (W * H * 4) as usize, 12 << 8, &mut lent), 0);
-        assert_eq!(context::gl_context_bind_surface(&mut lent, W, H, yakogl::backend::GLES_SURF_RGBA8888, 1), 0);
+        assert_eq!(p_gpu_alloc(heap, (side * side * 4) as usize, 12 << 8, &mut lent), 0);
+        context::gl_context_bind_surface(&mut lent, side, side, yakogl::backend::GLES_SURF_RGBA8888, 1)
     }
 }
 
@@ -456,38 +457,51 @@ fn a_4x_depth_surface_is_its_storage_on_a_page() {
     });
 }
 
-/// A lent window's surface (linear), and one allocated again because it grew.
+/// A lent window's depth is the context's storage, on a page, and leaves
+/// nothing in the cache.
 #[test]
-fn a_linear_and_a_grown_surface_are_on_a_page() {
+fn a_lent_window_s_depth_is_its_storage_on_a_page() {
     on_gc7000(|| {
-        lend_surface();
+        let before: Vec<u64> = with_platform(|p| p.allocs.keys().copied().collect());
+        assert_eq!(lend_surface(2 * W), 0);
         let (w, e) = draw(program(), false);
         assert_eq!(e, GL_NO_ERROR);
-        let window = last_key(1);
-        assert_eq!(ds_cache::layout_of(window), Layout::Linear);
-        assert_surface(&w, surface_at(window), "the window");
-
-        let key = DsKey { depth_id: 7, depth_gen: 1, stencil_id: 7, stencil_gen: 1, scale: 1 };
-        for side in [64, 200] {
-            let s = ds_cache::select_in(Layout::SuperTiled, key, side, side, 0, 0, None, |_| false, || 0);
-            assert!(s.expect("a surface").fresh, "{side}: allocated");
-            assert_eq!(surface_at(key) % PAGE, 0, "{side}x{side}: 0x{:x}", surface_at(key));
-        }
+        let base = u64::from(*all(&w, pe_pipe_depth_addr(0)).first().expect("a depth surface"));
+        assert!(!before.contains(&base) && with_platform(|p| p.allocs.contains_key(&base)), "0x{base:x}: made for it");
+        assert_surface(&w, base, "the window");
+        assert!(ds_cache::memory_of(last_key(1)).is_none(), "a cached surface");
     });
 }
 
-/// A pool that does not hear the request: no surface is kept, and the draw is
-/// refused rather than given one off a page.
+const KEY: DsKey = DsKey { depth_id: 7, depth_gen: 1, stencil_id: 7, stencil_gen: 1, scale: 1 };
+
+/// A cached surface of each layout, and the one allocated again because it
+/// grew.
+#[test]
+fn a_cached_and_a_grown_surface_are_on_a_page() {
+    for layout in [Layout::Linear, Layout::SuperTiled] {
+        on_gc7000(|| {
+            for side in [64, 200] {
+                let s = ds_cache::select_in(layout, KEY, side, side, 0, 0, None, |_| false, || 0);
+                assert!(s.expect("a surface").fresh, "{side}: allocated");
+                assert_eq!(surface_at(KEY) % PAGE, 0, "{layout:?} {side}x{side}: 0x{:x}", surface_at(KEY));
+            }
+        });
+    }
+}
+
+/// A pool that does not hear the request: the cache keeps no surface, and a
+/// lent window is refused rather than given depth off a page.
 #[test]
 fn a_surface_off_the_alignment_is_refused() {
     on_gc7000(|| {
-        lend_surface();
-        let prog = program();
-        let refused = gc_refused_draws();
         with_platform(|p| p.deaf = true);
-        let (w, _) = draw(prog, false);
-        assert!(ds_cache::memory_of(last_key(1)).is_none(), "a surface off the alignment was kept");
-        assert!(gc_refused_draws() > refused, "the draw was not refused");
-        assert!((0..2).all(|pipe| all(&w, pe_pipe_depth_addr(pipe)).is_empty()), "a depth surface in the stream");
+        let s = ds_cache::select_in(Layout::Linear, KEY, W, H, 0, 0, None, |_| false, || 0);
+        assert!(s.is_err(), "{s:?}");
+        assert!(ds_cache::memory_of(KEY).is_none(), "a surface off the alignment was kept");
+        let colour = || context::current().expect("a current context").default_surface.gpu;
+        let was = colour();
+        assert!(lend_surface(2 * W) < 0, "a window without depth was bound");
+        assert_eq!(colour(), was, "the surface before it stays");
     });
 }

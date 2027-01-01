@@ -19,7 +19,8 @@
 //! - destroying the context, or binding a caller's surface in its place,
 //!   frees the storage once, and the platform holds it until the kick that
 //!   names it is done, submitted or still being recorded;
-//! - a surface the caller lends gets no storage from the context;
+//! - a surface the caller lends in its place gets storage of its own size
+//!   (`tests/gc_owned_lent_depth.rs` has the rest of it);
 //! - none of it makes a `ds_cache` surface.
 //!
 //! The stand-in GPU executes nothing: the tests put the words where the pixel
@@ -664,27 +665,25 @@ fn no_memory_for_the_depth_is_no_default_surface() {
     }
 }
 
-/// A surface the caller lends, bound in place of the context's own or given
-/// at creation: the context's own storage goes with its colour, and it makes
-/// none for the lent one.
+/// A surface the caller lends, bound in place of the context's own: both of
+/// the context's storages go, and one of the lent surface's size comes.
 #[test]
-fn a_lent_surface_gets_no_storage_from_the_context() {
+fn a_lent_surface_takes_the_place_of_both() {
     on_gc7000(|| {
         let s = surface(W, H);
         let mut lent = OsalGpuMem::ZERO;
-        // SAFETY: the stand-in's own entries; `lent` outlives both contexts.
+        // SAFETY: the stand-in's own entries; `lent` outlives the context.
         unsafe {
             assert_eq!(p_gpu_alloc(0x1000_0000, 64 * 64 * 4, 0, &mut lent), 0);
             let before = live();
             let format = yakogl::backend::GLES_SURF_RGBA8888;
             assert_eq!(context::gl_context_bind_surface(&mut lent, 64, 64, format, 1), 0);
-            let want: Vec<u64> = before.into_iter().filter(|a| *a != s.colour && *a != s.depth).collect();
-            assert_eq!(live(), want, "its own two are freed and none is made");
-            let c = context::gl_context_create_for_surface(&mut lent, 64, 64, format, 1, context::GROUP_NONE);
-            assert!(!c.is_null());
-            assert_eq!(live(), want, "none is made at creation");
-            context::gl_context_destroy(c);
+            assert!(!live().contains(&s.colour) && !live().contains(&s.depth), "its own two are freed");
+            let made: Vec<u64> = live().into_iter().filter(|a| !before.contains(a)).collect();
+            assert_eq!(made.len(), 1, "{made:x?}");
+            assert_eq!(size_of_alloc(made[0]), depth_bytes(64, 64));
             context::gl_context_destroy(s.ctx);
+            assert!(!live().contains(&made[0]), "the context's to free");
         }
         assert!(live().contains(&lent.gpu), "the lent surface is the caller's");
     });

@@ -2352,7 +2352,7 @@ fn make_current(e: &mut EglState, dpy: EGLDisplay, draw: EGLSurface, read: EGLSu
         /* first use: the GL state starts from its defaults */
         // SAFETY: the surface descriptor is valid for the call; no reference
         // to a GL context is live (the one used for the flush is gone).
-        let gl = unsafe { context::gl_context_create_for_surface(&mut s.mem, w, h, format, samples, e.ctx[ci].group) };
+        let gl = unsafe { context::create_for_egl_surface(&s.mem, w, h, format, samples, e.ctx[ci].group) };
         e.ctx[ci].gl = gl;
         if gl.is_null() {
             return e.fail(EGL_BAD_ALLOC);
@@ -2370,7 +2370,7 @@ fn make_current(e: &mut EglState, dpy: EGLDisplay, draw: EGLSurface, read: EGLSu
         // SAFETY: as above; e.ctx[ci].gl is a live GL context.
         let bound = unsafe {
             context::gl_context_set_current(e.ctx[ci].gl);
-            context::gl_context_bind_surface(&mut s.mem, w, h, format, samples)
+            context::bind_egl_surface(&s.mem, w, h, format, samples)
         };
         if bound != 0 {
             /* The bind refused, so the context is still pointing at whatever
@@ -2663,7 +2663,7 @@ fn swap_window_buffers(e: &mut EglState, i: usize) -> Option<bool> {
     }
     // SAFETY: the surface is the current draw surface (checked by the caller),
     // so its context is current; `bufs[next]` is a live buffer of this size.
-    let bound = unsafe { context::gl_context_bind_surface(&mut s.bufs[next], w, h, format, samples) };
+    let bound = unsafe { context::bind_egl_surface(&s.bufs[next], w, h, format, samples) };
     if bound != 0 || context::set_default_pitch(s.pitch) != 0 {
         glog!("eglSwapBuffers: the context did not take the window's buffer {}: {}", next, bound);
         return None;

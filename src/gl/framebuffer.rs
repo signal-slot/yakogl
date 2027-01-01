@@ -190,19 +190,25 @@ pub(super) fn reset_default_draw_buffer(index: u8) {
 /// Per context slot: the default framebuffer's depth and stencil when the
 /// back end owns their layout ([`window_depth_layout`]): the storage the EGL
 /// surface holds (a copy of its descriptor, as `GlContext::default_surface`
-/// is of the colour's), or the context's own beside a colour surface of its
-/// own (`GlContext::default_surface_owned`, [`alloc_window_depth`]), and its
-/// row pitch in bytes. `mem.gpu` 0: the back end
-/// keeps the window's plane itself. Kept here rather than in `GlContext` so
-/// that the struct's C view does not change (as `LOSS_SEEN`).
+/// is of the colour's), or the context's own (`own`: [`alloc_window_depth`]
+/// beside a colour surface of its own, [`own_window_depth`] beside one lent
+/// through the C entries), and its row pitch in bytes. `mem.gpu` 0: the back
+/// end keeps the window's plane itself. Kept here rather than in `GlContext`
+/// so that the struct's C view does not change (as `LOSS_SEEN`).
 #[derive(Clone, Copy)]
 struct WindowDepth {
     mem: OsalGpuMem,
     pitch: u32,
+    /// The context allocated `mem` and frees it ([`free_window_depth`]),
+    /// whoever owns the colour (`GlContext::default_surface_owned`).
+    own: bool,
 }
 
-static WINDOW_DEPTH: Global<[WindowDepth; MAX_CONTEXTS]> =
-    Global::new([WindowDepth { mem: OsalGpuMem::ZERO, pitch: 0 }; MAX_CONTEXTS]);
+impl WindowDepth {
+    const NONE: WindowDepth = WindowDepth { mem: OsalGpuMem::ZERO, pitch: 0, own: false };
+}
+
+static WINDOW_DEPTH: Global<[WindowDepth; MAX_CONTEXTS]> = Global::new([WindowDepth::NONE; MAX_CONTEXTS]);
 
 /// The layout the back end owns for the depth and stencil of a default
 /// framebuffer of `w` x `h` pixels: one 2D D24S8 level, the question of a
@@ -242,54 +248,74 @@ pub(super) fn ms_depth_scale(samples: u8) -> u32 {
 /// `mem`, allocated for [`window_depth_layout`], is the depth and stencil of
 /// `c`'s default surface, just bound; storage that does not hold the layout
 /// of the surface's size (none was allocated: `OsalGpuMem::ZERO`) is not.
+/// `mem` stays the caller's (an EGL surface's) to free; storage the context
+/// has of its own goes.
 pub(super) fn bind_window_depth(c: &GlContext, mem: &OsalGpuMem) {
+    free_window_depth(c);
+    set_window_depth(c, mem, false);
+}
+
+/// `mem`, from [`new_window_depth`], is the depth and stencil of `c`'s
+/// default surface, just bound, in place of what the context had, and the
+/// context's to free.
+pub(super) fn own_window_depth(c: &GlContext, mem: &OsalGpuMem) {
+    free_window_depth(c);
+    set_window_depth(c, mem, true);
+}
+
+fn set_window_depth(c: &GlContext, mem: &OsalGpuMem, own: bool) {
     let d = (mem.gpu != 0)
         .then(|| window_depth_layout(c.target_w, c.target_h, c.default_samples))
         .flatten()
         .filter(|o| mem.size >= o.bytes as usize)
-        .map_or(WindowDepth { mem: OsalGpuMem::ZERO, pitch: 0 }, |o| WindowDepth {
-            mem: *mem,
-            pitch: o.level[0].pitch,
-        });
+        .map_or(WindowDepth::NONE, |o| WindowDepth { mem: *mem, pitch: o.level[0].pitch, own });
     // SAFETY: single-threaded by contract; no other reference is live.
     unsafe { WINDOW_DEPTH.get()[c.index as usize % MAX_CONTEXTS] = d };
 }
 
-/// Context slot `index` has another default surface (or starts): the
-/// storage bound for the one before is not its depth.
+/// Context slot `index` starts, or has given back what it had: no storage is
+/// its default surface's depth.
 pub(super) fn reset_window_depth(index: u8) {
     // SAFETY: as above.
-    unsafe { WINDOW_DEPTH.get()[index as usize % MAX_CONTEXTS] = WindowDepth { mem: OsalGpuMem::ZERO, pitch: 0 } };
+    unsafe { WINDOW_DEPTH.get()[index as usize % MAX_CONTEXTS] = WindowDepth::NONE };
 }
 
 /// Allocate the depth and stencil of the default surface `c` owns
-/// (`gl_context_create`) and bind it, as EGL does for a surface of its own:
-/// zeroed, on the layout's alignment. True, with nothing allocated, where the
-/// back end keeps the plane itself; false when there is no memory. The
-/// storage goes with the colour ([`free_window_depth`]).
+/// (`gl_context_create`) and bind it ([`new_window_depth`]); false when there
+/// is no memory. [`free_window_depth`] gives it back.
 pub(super) fn alloc_window_depth(c: &GlContext) -> bool {
-    let Some(o) = window_depth_layout(c.target_w, c.target_h, c.default_samples) else {
-        return true;
+    let Some(m) = new_window_depth(c.target_w, c.target_h, c.default_samples) else {
+        return false;
     };
-    let mut m = OsalGpuMem::ZERO;
-    let heap = backend::heap_base(backend::GLES_HEAP_DATA);
-    if osal::gpu_alloc_aligned(heap, o.bytes as usize, o.align, OSAL_MEM_DATA, &mut m) != 0 {
-        return false;
-    }
-    if o.align > 1 && m.gpu & u64::from(o.align - 1) != 0 {
-        osal::gpu_free(&mut m);
-        return false;
-    }
-    /* pool memory: no earlier user's depth reaches a blit */
-    super::context::clear_storage(&mut m);
-    bind_window_depth(c, &m);
+    own_window_depth(c, &m);
     true
 }
 
-/// Free the storage [`alloc_window_depth`] made for `c`, with the colour
-/// surface it belongs to (the OSAL keeps it until the kicks that may use it
-/// are done). Only for a context that owns its default surface: an EGL
-/// surface's storage is EGL's to free.
+/// Storage for the depth and stencil of a default surface of `w` x `h` pixels
+/// and `samples` samples that has none of its own, as EGL makes it for its
+/// surfaces: zeroed, on the layout's alignment. `Some(ZERO)` where the back
+/// end keeps the plane itself, `None` when there is no memory.
+pub(super) fn new_window_depth(w: u32, h: u32, samples: u8) -> Option<OsalGpuMem> {
+    let mut m = OsalGpuMem::ZERO;
+    let Some(o) = window_depth_layout(w, h, samples) else {
+        return Some(m);
+    };
+    let heap = backend::heap_base(backend::GLES_HEAP_DATA);
+    if osal::gpu_alloc_aligned(heap, o.bytes as usize, o.align, OSAL_MEM_DATA, &mut m) != 0 {
+        return None;
+    }
+    if o.align > 1 && m.gpu & u64::from(o.align - 1) != 0 {
+        osal::gpu_free(&mut m);
+        return None;
+    }
+    /* pool memory: no earlier user's depth reaches a blit */
+    super::context::clear_storage(&mut m);
+    Some(m)
+}
+
+/// `c`'s default surface has no depth and stencil storage any more: the
+/// context's own is freed (the OSAL keeps it until the kicks that may use it
+/// are done); an EGL surface's is only let go, EGL frees it.
 pub(super) fn free_window_depth(c: &GlContext) {
     if let Some(mut mem) = window_depth_mem(c) {
         osal::gpu_free(&mut mem);
@@ -297,9 +323,10 @@ pub(super) fn free_window_depth(c: &GlContext) {
     reset_window_depth(c.index);
 }
 
-/// The storage bound as the depth and stencil of `c`'s default surface.
+/// The storage of the depth and stencil of `c`'s default surface, when it is
+/// the context's own.
 pub(super) fn window_depth_mem(c: &GlContext) -> Option<OsalGpuMem> {
-    window_depth(c).map(|d| d.mem)
+    window_depth(c).filter(|d| d.own).map(|d| d.mem)
 }
 
 fn window_depth(c: &GlContext) -> Option<WindowDepth> {

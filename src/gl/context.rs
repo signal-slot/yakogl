@@ -20,7 +20,7 @@ use super::types::*;
 use crate::backend::{self, GLES_HEAP_DATA};
 use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA};
 use crate::shaderc::ShcShader;
-use crate::util::{Global, EINVAL};
+use crate::util::{Global, EINVAL, ENOMEM};
 pub use yakogl_core::gl_limits::{
     max_draw_buffers, BLEND_CONSTS_DWORDS, CAP_COMBINED_TEXTURE_UNITS, CAP_SAMPLERS, CAP_TEXTURE_UNITS,
     MAX_FRAGMENT_INPUT_COMPONENTS, MAX_FRAGMENT_UNIFORM_VECTORS, MAX_PROGRAM_TEXEL_OFFSET, MAX_UNIFORM_DWORDS,
@@ -1232,9 +1232,9 @@ pub extern "C" fn yakogl_pool_owners() -> u64 {
     for (c, _) in pool.iter().zip(used.iter()).filter(|(_, u)| **u) {
         if c.default_surface_valid && c.default_surface_owned {
             surfs.add(&c.default_surface);
-            if let Some(depth) = super::framebuffer::window_depth_mem(c) {
-                surfs.add(&depth);
-            }
+        }
+        if let Some(depth) = super::framebuffer::window_depth_mem(c) {
+            surfs.add(&depth);
         }
     }
     let (progs, staging) = super::draw::pool_owners();
@@ -2307,7 +2307,9 @@ pub fn release_storage(mem: &mut OsalGpuMem, external: &mut bool) {
 
 /// Create a context whose default surface is memory the caller mapped for
 /// the GPU (e.g. the scan-out buffer; `format` is a `GLES_SURF_*`). The
-/// caller keeps ownership of `surface`.
+/// caller keeps ownership of `surface`. Where the back end owns the layout of
+/// a window's depth and stencil, the context makes and owns that storage;
+/// null, with nothing kept, when there is no memory for it.
 ///
 /// `group`: the share group whose objects the context is to use -- what
 /// EGL's `share_context` becomes (ES 3.0 2.6.1: buffers, textures,
@@ -2322,9 +2324,37 @@ pub unsafe extern "C" fn gl_context_create_for_surface(
     samples: u8,
     group: u8,
 ) -> *mut GlContext {
-    let Some(s) = surface.as_ref() else {
-        return core::ptr::null_mut();
-    };
+    surface.as_ref().map_or(core::ptr::null_mut(), |s| create_for_lent(s, w, h, format, samples, group, true))
+}
+
+/// [`gl_context_create_for_surface`] for a surface of EGL's: its depth and
+/// stencil are the EGL surface's storage, which egl.rs binds after this
+/// (`framebuffer::bind_window_depth`), and the context makes none.
+///
+/// # Safety
+/// As the C entry: no reference to a GL context is live.
+pub(super) unsafe fn create_for_egl_surface(
+    surface: &OsalGpuMem,
+    w: u32,
+    h: u32,
+    format: u8,
+    samples: u8,
+    group: u8,
+) -> *mut GlContext {
+    create_for_lent(surface, w, h, format, samples, group, false)
+}
+
+/// A context on the lent surface `s`, with depth and stencil storage of its
+/// own when `own_depth`.
+fn create_for_lent(
+    s: &OsalGpuMem,
+    w: u32,
+    h: u32,
+    format: u8,
+    samples: u8,
+    group: u8,
+    own_depth: bool,
+) -> *mut GlContext {
     if s.gpu == 0 {
         return core::ptr::null_mut();
     }
@@ -2336,7 +2366,14 @@ pub unsafe extern "C" fn gl_context_create_for_surface(
         glog!("gl_context_create_for_surface: {}x{} format {} needs {} bytes, got {}", w, h, format, need, s.size);
         return core::ptr::null_mut();
     }
+    /* before the slot is taken: no memory leaves the pools as they were */
+    let depth = if own_depth { super::framebuffer::new_window_depth(w, h, samples) } else { Some(OsalGpuMem::ZERO) };
+    let Some(mut depth) = depth else {
+        glog!("gl_context_create_for_surface: {}x{} has no memory for its depth", w, h);
+        return core::ptr::null_mut();
+    };
     let Some(c) = alloc_context(w, h, group) else {
+        osal::gpu_free(&mut depth);
         return core::ptr::null_mut();
     };
     c.default_format = format;
@@ -2345,6 +2382,7 @@ pub unsafe extern "C" fn gl_context_create_for_surface(
     c.default_surface = *s;
     c.default_surface_valid = true;
     c.default_surface_owned = false;
+    super::framebuffer::own_window_depth(c, &depth);
     switch_current(c);
     c
 }
@@ -2377,7 +2415,14 @@ pub unsafe extern "C" fn gl_context_set_current(c: *mut GlContext) {
 }
 
 /// Repoint the current context's default surface without resetting its state.
-/// 0 on success, `-EINVAL` when the surface cannot be the render target.
+/// 0 on success, `-EINVAL` when the surface cannot be the render target,
+/// `-ENOMEM` when there is no memory for its depth and stencil.
+///
+/// Where the back end owns the layout of a window's depth and stencil, the
+/// context owns that storage. It stays, with its contents, for a surface of
+/// the size and sample count of the one before it that the context also had
+/// such storage for, as an EGL window's stays beside its next colour buffer;
+/// any other surface gets new, zeroed storage.
 ///
 /// The return value is the point of the function as much as the rebinding is.
 /// A refusal leaves `default_surface`, `target_w` and `target_h` on the
@@ -2398,7 +2443,23 @@ pub unsafe extern "C" fn gl_context_bind_surface(
     format: u8,
     samples: u8,
 ) -> i32 {
-    let (Some(c), Some(s)) = (current(), surface.as_ref()) else {
+    surface.as_ref().map_or(-EINVAL, |s| bind_lent(s, w, h, format, samples, true))
+}
+
+/// [`gl_context_bind_surface`] for a surface of EGL's: its depth and stencil
+/// are the EGL surface's storage, which egl.rs binds after this
+/// (`framebuffer::bind_window_depth`), and the context makes none.
+///
+/// # Safety
+/// As the C entry: no reference to a GL context is live.
+pub(super) unsafe fn bind_egl_surface(surface: &OsalGpuMem, w: u32, h: u32, format: u8, samples: u8) -> i32 {
+    bind_lent(surface, w, h, format, samples, false)
+}
+
+/// Repoint the current context at the lent surface `s`, with depth and
+/// stencil storage of its own when `own_depth`.
+fn bind_lent(s: &OsalGpuMem, w: u32, h: u32, format: u8, samples: u8, own_depth: bool) -> i32 {
+    let Some(c) = current() else {
         return -EINVAL;
     };
     /* as gl_context_create_for_surface: the GPU writes rows of whole pixel
@@ -2408,9 +2469,21 @@ pub unsafe extern "C" fn gl_context_bind_surface(
         glog!("gl_context_bind_surface: {}x{} format {} needs {} bytes, got {}", w, h, format, need, s.size);
         return -EINVAL;
     }
+    let keep = own_depth
+        && (c.target_w, c.target_h, c.default_samples) == (w, h, samples.max(1))
+        && super::framebuffer::window_depth_mem(c).is_some();
+    /* the new storage before anything of the previous surface goes: with no
+     * memory for it that one stays bound, whole */
+    let depth = match own_depth && !keep {
+        true => super::framebuffer::new_window_depth(w, h, samples),
+        false => Some(OsalGpuMem::ZERO),
+    };
+    let Some(depth) = depth else {
+        glog!("gl_context_bind_surface: {}x{} has no memory for its depth", w, h);
+        return -ENOMEM;
+    };
     if c.default_surface_valid && c.default_surface_owned {
         osal::gpu_free(&mut c.default_surface);
-        super::framebuffer::free_window_depth(c);
     }
     targets_changed();
     c.default_surface = *s;
@@ -2421,7 +2494,9 @@ pub unsafe extern "C" fn gl_context_bind_surface(
     c.default_format = format;
     c.default_samples = samples.max(1);
     c.default_pitch = 0;
-    super::framebuffer::reset_window_depth(c.index);
+    if !keep {
+        super::framebuffer::own_window_depth(c, &depth);
+    }
     0
 }
 
@@ -2507,8 +2582,9 @@ pub unsafe fn destroy_with(c: *mut GlContext, release_external: &mut dyn FnMut(&
 
     if ctx.default_surface_valid && ctx.default_surface_owned {
         osal::gpu_free(&mut ctx.default_surface);
-        super::framebuffer::free_window_depth(ctx);
     }
+    /* the context's own, whoever lent the colour */
+    super::framebuffer::free_window_depth(ctx);
     ctx.default_surface_valid = false;
     ctx.default_surface_owned = false;
     if core::mem::replace(&mut POOL_USED.get()[ctx.index as usize], false) {
