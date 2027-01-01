@@ -3239,6 +3239,9 @@ fn raster_key(k: &mut dedup::Key, d: &GcDraw) -> bool {
     let [sx, sy, sw, sh] = gl.scissor_rect.map(|v| v as u32);
     let [vx, vy, vw, vh] = gl.viewport.map(|v| v as u32);
     let (area_w, area_h) = colour_area(gl);
+    /* the depth image limits the clip only when the draw has owned depth */
+    let ds = if gl.depth_owned_gpu != 0 && gl.ds_w != 0 && gl.ds_h != 0 { [gl.ds_w, gl.ds_h] } else { [0; 2] };
+    k.array(&ds);
     k.array(&[
         u32::from(d.is_clear)
             | u32::from(gl.clear_quad) << 1
