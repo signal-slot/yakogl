@@ -1,30 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! GC7000 (i.MX8MP): a per-vertex and a per-instance attribute interleaved in
-//! ONE buffer (stride 32; attribute 0 at offset 0, divisor 0; attribute 1 at
-//! offset 16, divisor 2). A GC vertex stream has one base address, one stride
-//! and one divisor word, so attributes that differ in divisor must not share
-//! a stream.
+//! Vivante: which arrays of a buffer object share a vertex stream. A GC vertex
+//! stream has one base address, one stride and one divisor word, and an
+//! element an 8-bit START in it. `build_vertex_input` in
+//! src/vivante/backend.rs puts arrays interleaved in ONE buffer into one
+//! stream; the tests hold:
 //!
-//! What the back end does (`build_vertex_input` in src/vivante/backend.rs):
-//! one stream per attribute, never merged, even when buffer and stride are
-//! the same. So the tests pin:
-//!
-//! * the two streams' divisor words are 0 and 2 (0x14680, 0x14684), their
-//!   control words carry stride 32, and stream 1's base is stream 0's + 16
-//!   (the attribute offset is folded into the base);
-//! * the vertex elements (`nfe_generic_attrib_config0`, 0x17800 range) name
-//!   stream 0 and stream 1 and start at 0 within their stream;
-//! * the 4 instances are ONE DRAW_INSTANCED;
-//! * control: both attributes at divisor 0 are still two streams (pinned: not
-//!   merged), both words 0.
+//! * two arrays of one stride and divisor are one stream: its base is the
+//!   lower array's address, START the distance from it, whichever attribute
+//!   comes first, and END / NONCONSECUTIVE follow etnaviv's run rule;
+//! * arrays that differ in divisor, stride or buffer, that lie a stride or
+//!   more apart, whose START + size would pass 255, or that are not whole
+//!   dwords apart keep a stream each, every element at START 0;
+//! * merged or not, an element is read from the same address;
+//! * a buffer whose last vertex ends with its last element is drawn from one
+//!   stream, and one byte less is refused, as with a stream each;
+//! * the instances are ONE DRAW_INSTANCED.
 //!
 //! How it runs: the real GL core and the real Vivante back end over a
 //! stand-in OSAL that keeps every submitted stream (as
 //! tests/gc_stream_divisor.rs).
 //!
+//! gate: test host-test,gpu-vivante,shaderc-online
+//! gate: test host-test,vivante-st,shaderc-online
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_divisor_shared
+//! cargo test --no-default-features --features host-test,vivante-st,shaderc-online --test gc_divisor_shared
 //! ```
 
 #![cfg(all(feature = "host-test", feature = "gpu-vivante", feature = "shaderc-online"))]
@@ -261,56 +263,67 @@ fn take_kicks() -> Vec<Vec<u32>> {
 
 /* ---- the cases --------------------------------------------------------------------- */
 
-const VS: &str = "attribute vec4 p;\nattribute vec4 q;\nvarying vec4 v;\n\
-                  void main() { v = q; gl_Position = p; }\n";
+const VS: &str = "attribute vec4 p;\nattribute vec4 q;\nattribute vec4 r;\nvarying vec4 v;\n\
+                  void main() { v = q + r; gl_Position = p; }\n";
 const FS: &str = "precision mediump float;\nvarying vec4 v;\nvoid main() { gl_FragColor = v; }\n";
 
-/// Four interleaved records of 32 bytes: a position (offset 0) and a colour
-/// (offset 16), eight floats each.
-static DATA: [f32; 32] = [
-    -1.0, -1.0, 0.5, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, //
-    1.0, -1.0, 0.5, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
-];
+/// The attributes of the program, and the most streams a draw here has.
+const N: usize = 3;
+/// A stream register no kick wrote.
+const UNSET: u32 = u32::MAX;
 
-/// The program and one VBO with both attributes in it (stride 32, offsets 0
-/// and 16), bound and enabled; attribute 1 at `divisor`.
-fn setup(divisor: GLuint) {
-    // SAFETY: plain GL calls; DATA is a static.
-    unsafe {
-        glUseProgram(program(VS, FS));
-        glViewport(0, 0, 64, 64);
-        let mut vbo: GLuint = 0;
-        glGenBuffers(1, &mut vbo);
-        glBindBuffer(GL_ARRAY_BUFFER, vbo);
-        glBufferData(
-            GL_ARRAY_BUFFER,
-            core::mem::size_of_val(&DATA) as GLsizeiptr,
-            DATA.as_ptr() as *const c_void,
-            GL_STATIC_DRAW,
-        );
-        glEnableVertexAttribArray(0);
-        glVertexAttribPointer(0, 4, GL_FLOAT, 0, 32, core::ptr::null());
-        glEnableVertexAttribArray(1);
-        glVertexAttribPointer(1, 4, GL_FLOAT, 0, 32, 16 as *const c_void);
-        glVertexAttribDivisor(1, divisor);
-    }
-    no_error("the setup");
+/// One enabled array: buffer 0 or 1, components, type, stride, offset, divisor.
+#[derive(Clone, Copy)]
+struct Array {
+    buffer: usize,
+    size: GLint,
+    ty: GLenum,
+    stride: GLsizei,
+    offset: usize,
+    divisor: GLuint,
+}
+
+/// A vec4 of floats in buffer 0, per vertex.
+fn vec4(stride: GLsizei, offset: usize) -> Array {
+    Array { buffer: 0, size: 4, ty: GL_FLOAT, stride, offset, divisor: 0 }
 }
 
 /// The front-end state as loaded by the end of a kick set.
-#[derive(Default, Debug)]
+#[derive(Debug)]
 struct Fe {
-    base: [u32; 2],
-    control: [u32; 2],
-    divisor: [u32; 2],
-    cfg0: [u32; 2],
-    cfg1: [u32; 2],
+    base: [u32; N],
+    control: [u32; N],
+    divisor: [u32; N],
+    cfg0: [u32; N],
+    cfg1: [u32; N],
     /// the instance counts of every DRAW_INSTANCED
     counts: Vec<u32>,
 }
 
+impl Fe {
+    /// How many streams were given a base.
+    fn streams(&self) -> usize {
+        self.base.iter().filter(|&&b| b != UNSET).count()
+    }
+    fn stream(&self, k: usize) -> usize {
+        (self.cfg0[k] >> 8 & 0xf) as usize
+    }
+    fn start(&self, k: usize) -> u32 {
+        self.cfg0[k] >> 16 & 0xff
+    }
+    /// Where element `k` of vertex 0 is read.
+    fn address(&self, k: usize) -> u32 {
+        self.base[self.stream(k)] + self.start(k)
+    }
+    /// Element `k` as (stream, START, END, NONCONSECUTIVE).
+    fn elem(&self, k: usize) -> (usize, u32, u32, bool) {
+        (self.stream(k), self.start(k), self.cfg1[k] & 0xff, self.cfg1[k] & GC_ATTRIB_NONCONSECUTIVE != 0)
+    }
+}
+
 fn front_end(kicks: &[Vec<u32>]) -> Fe {
-    let mut fe = Fe { base: [u32::MAX; 2], control: [u32::MAX; 2], divisor: [u32::MAX; 2], ..Fe::default() };
+    let mut fe =
+        Fe { base: [UNSET; N], control: [UNSET; N], divisor: [UNSET; N], cfg0: [0; N], cfg1: [0; N], counts: vec![] };
     for words in kicks {
         let mut i = 0usize;
         while i < words.len() {
@@ -322,7 +335,7 @@ fn front_end(kicks: &[Vec<u32>]) -> Fe {
                     for k in 0..count {
                         let r = base + 4 * k as u32;
                         let v = words[i + 1 + k];
-                        for s in 0..2u32 {
+                        for s in 0..N as u32 {
                             let u = s as usize;
                             if r == nfe_vertex_streams_base_addr(s) {
                                 fe.base[u] = v;
@@ -351,63 +364,152 @@ fn front_end(kicks: &[Vec<u32>]) -> Fe {
     fe
 }
 
-fn draw4() -> Fe {
-    let _ = take_kicks();
-    // SAFETY: plain GL calls on the bound arrays.
-    unsafe {
-        glDrawArraysInstanced(GL_TRIANGLES, 0, 3, 4);
-        glFinish();
-    }
-    no_error("glDrawArraysInstanced");
-    front_end(&take_kicks())
-}
-
-/// Common to both cases: two streams, one per attribute, stride 32, each
-/// element at the start of its own stream.
-fn check_streams_and_elements(fe: &Fe) {
-    assert_eq!(fe.control, [vertex_stream_stride(32); 2], "both streams carry the buffer's stride 32");
-    assert_eq!(
-        fe.base[1].wrapping_sub(fe.base[0]),
-        16,
-        "stream 1 starts 16 bytes behind stream 0: the attribute offset"
-    );
-    for k in 0..2usize {
-        let c0 = fe.cfg0[k];
-        assert_eq!(c0 & attrib_stream(0xf), attrib_stream(k as u32), "element {k} reads stream {k}");
-        assert_eq!(c0 & 0xf, attrib_type(GC_DATA_TYPE_FLOAT), "element {k}: float");
-        assert_eq!(c0 & attrib_num(0x3), attrib_num(4), "element {k}: four components");
-        assert_eq!(c0 & attrib_start(0xff), attrib_start(0), "element {k} starts at 0 of its stream");
-        assert_eq!(fe.cfg1[k] & 0xff, 16, "element {k}: sixteen bytes");
-    }
-}
-
-/// Per-vertex attribute 0 and per-instance attribute 1 (divisor 2) in one
-/// buffer: two streams, words 0 and 2, ONE DRAW_INSTANCED of the 4 instances.
-#[test]
-fn interleaved_per_vertex_and_per_instance_get_own_streams_and_divisors() {
+/// Draw three vertices, four instances, of `arrays` (attribute k is array k)
+/// out of two buffers of `bytes` bytes, in a fresh context: the GL error and
+/// what the front end was given. An attribute past `arrays` is not in the
+/// program.
+fn draw(arrays: &[Array], bytes: usize) -> (GLenum, Fe) {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     with_backend(|| {
-        setup(2);
-        let fe = draw4();
-        assert_eq!(fe.divisor, [0, 2], "divisor words of streams 0 and 1");
-        assert_eq!(fe.counts, [4], "ONE DRAW_INSTANCED carrying the 4 instances");
-        check_streams_and_elements(&fe);
-        assert_ne!(fe.base[0], fe.base[1], "the two attributes are not one stream");
-    });
+        let vs =
+            if arrays.len() < N { VS.replace("attribute vec4 r;\n", "").replace("q + r", "q") } else { VS.to_string() };
+        let data = vec![0u8; bytes];
+        let mut vbo: [GLuint; 2] = [0; 2];
+        // SAFETY: plain GL calls; `data` holds `bytes` bytes.
+        unsafe {
+            glUseProgram(program(&vs, FS));
+            glViewport(0, 0, 64, 64);
+            glGenBuffers(2, vbo.as_mut_ptr());
+            for b in vbo {
+                glBindBuffer(GL_ARRAY_BUFFER, b);
+                glBufferData(GL_ARRAY_BUFFER, bytes as GLsizeiptr, data.as_ptr() as *const c_void, GL_STATIC_DRAW);
+            }
+            for (k, a) in arrays.iter().enumerate() {
+                let k = k as GLuint;
+                glBindBuffer(GL_ARRAY_BUFFER, vbo[a.buffer]);
+                glEnableVertexAttribArray(k);
+                glVertexAttribPointer(k, a.size, a.ty, 0, a.stride, a.offset as *const c_void);
+                glVertexAttribDivisor(k, a.divisor);
+            }
+        }
+        no_error("the setup");
+        let _ = take_kicks();
+        // SAFETY: plain GL calls on the bound arrays.
+        let e = unsafe {
+            glDrawArraysInstanced(GL_TRIANGLES, 0, 3, 4);
+            let e = glGetError();
+            glFinish();
+            e
+        };
+        (e, front_end(&take_kicks()))
+    })
 }
 
-/// Control: both attributes at divisor 0. Pinned: the back end still builds
-/// one stream per attribute (it never merges by buffer and stride), both
-/// words 0.
+/// [`draw`] out of buffers that hold every vertex.
+fn drawn(arrays: &[Array]) -> Fe {
+    let (e, fe) = draw(arrays, 4096);
+    assert_eq!(e, GL_NO_ERROR, "glDrawArraysInstanced");
+    assert_eq!(fe.counts, [4], "ONE DRAW_INSTANCED carrying the 4 instances");
+    fe
+}
+
+/// Both arrays keep a stream of their own: stream k at array k's own address,
+/// its stride and divisor, element k at START 0.
+fn check_apart(a: Array, b: Array) {
+    let fe = drawn(&[a, b]);
+    assert_eq!(fe.streams(), 2, "{fe:x?}");
+    for (k, x) in [a, b].iter().enumerate() {
+        let bytes = x.size as u32 * if x.ty == GL_FLOAT { 4 } else { 1 };
+        assert_eq!(fe.elem(k), (k, 0, bytes, true), "element {k}");
+        assert_eq!(fe.control[k], vertex_stream_stride(x.stride as u32), "stream {k}'s stride");
+        assert_eq!(fe.divisor[k], x.divisor, "stream {k}'s divisor");
+    }
+    if a.buffer == b.buffer {
+        assert_eq!(fe.base[1].wrapping_sub(fe.base[0]), (b.offset as u32).wrapping_sub(a.offset as u32));
+    }
+}
+
+/// Both arrays are one stream at the lower one's address, and each element
+/// is read where it is read when the two have a stream each (the second
+/// array at divisor 1). Returns the two elements.
+fn check_merged(a: Array, b: Array) -> [(usize, u32, u32, bool); 2] {
+    let fe = drawn(&[a, b]);
+    assert_eq!(fe.streams(), 1, "{fe:x?}");
+    assert_eq!(fe.control[0], vertex_stream_stride(a.stride as u32), "the buffer's stride");
+    assert_eq!(fe.divisor[0], a.divisor, "the arrays' divisor");
+    let apart = drawn(&[a, Array { divisor: a.divisor + 1, ..b }]);
+    assert_eq!(apart.streams(), 2, "{apart:x?}");
+    for k in 0..2 {
+        assert_eq!(fe.address(k), apart.address(k), "element {k} is read from its array's own address");
+    }
+    assert_eq!(fe.base[0], apart.base[0].min(apart.base[1]), "the base is the lower array's address");
+    [fe.elem(0), fe.elem(1)]
+}
+
+/// Per-vertex attribute 0 and per-instance attribute 1 (divisor 2), and two
+/// per-instance ones of divisors 1 and 2.
 #[test]
-fn control_both_per_vertex_are_still_two_streams() {
-    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    with_backend(|| {
-        setup(0);
-        let fe = draw4();
-        assert_eq!(fe.divisor, [0, 0], "divisor words of streams 0 and 1");
-        assert_eq!(fe.counts, [4], "ONE DRAW_INSTANCED carrying the 4 instances");
-        check_streams_and_elements(&fe);
-        assert_ne!(fe.base[0], fe.base[1], "pinned: not merged into one stream");
-    });
+fn different_divisors_keep_their_own_streams() {
+    check_apart(vec4(32, 0), Array { divisor: 2, ..vec4(32, 16) });
+    check_apart(Array { divisor: 1, ..vec4(32, 0) }, Array { divisor: 2, ..vec4(32, 16) });
+}
+
+/// The former control of two streams: both per vertex are one run of
+/// consecutive elements. Two per-instance arrays of one divisor merge too.
+#[test]
+fn interleaved_arrays_of_one_divisor_are_one_stream() {
+    let run = [(0, 0, 16, false), (0, 16, 32, true)];
+    assert_eq!(check_merged(vec4(32, 0), vec4(32, 16)), run);
+    let inst = |offset| Array { divisor: 2, ..vec4(32, offset) };
+    assert_eq!(check_merged(inst(0), inst(16)), run);
+}
+
+/// Neither array at the buffer's start, a gap between them, and the lower one
+/// first or last.
+#[test]
+fn the_base_is_the_lowest_offset() {
+    assert_eq!(check_merged(vec4(64, 8), vec4(64, 40)), [(0, 0, 16, true), (0, 32, 16, true)]);
+    assert_eq!(check_merged(vec4(64, 40), vec4(64, 8)), [(0, 32, 16, true), (0, 0, 16, true)]);
+}
+
+/// START + size up to 255 fits; past it the arrays stay apart, in either order.
+#[test]
+fn an_offset_past_the_element_field_is_not_merged() {
+    assert_eq!(check_merged(vec4(252, 4), vec4(252, 240)), [(0, 0, 16, true), (0, 236, 16, true)]);
+    check_apart(vec4(252, 4), vec4(252, 244));
+    check_apart(vec4(252, 244), vec4(252, 4));
+}
+
+#[test]
+fn arrays_that_are_not_interleaved_are_not_merged() {
+    check_apart(vec4(32, 0), vec4(48, 16)); /* strides */
+    check_apart(vec4(32, 0), Array { buffer: 1, ..vec4(32, 16) }); /* buffers */
+    check_apart(vec4(32, 0), vec4(32, 32)); /* a whole stride apart */
+    check_apart(vec4(32, 0), Array { ty: GL_UNSIGNED_BYTE, ..vec4(32, 18) }); /* not whole dwords */
+}
+
+/// A third array of another buffer between two that merge: the run ends at it.
+#[test]
+fn a_third_buffer_does_not_split_the_stream() {
+    let fe = drawn(&[vec4(32, 0), Array { buffer: 1, ..vec4(16, 0) }, vec4(32, 16)]);
+    assert_eq!(fe.streams(), 2, "{fe:x?}");
+    assert_eq!([fe.elem(0), fe.elem(1), fe.elem(2)], [(0, 0, 16, true), (1, 0, 16, true), (0, 16, 16, true)]);
+    assert_eq!(fe.control[..2], [vertex_stream_stride(32), vertex_stream_stride(16)]);
+}
+
+/// Three vertices of 32 bytes, the last cut behind its second element (8
+/// bytes at 16): 88 bytes hold all that is read, 87 do not, merged or not.
+#[test]
+fn a_cut_last_vertex_is_drawn_and_a_cut_element_refused() {
+    for divisor in [0, 1] {
+        /* at divisor 1 the second array has four elements, one an instance */
+        let whole = if divisor == 0 { 2 * 32 + 24 } else { 3 * 32 + 24 };
+        let arrays = [vec4(32, 0), Array { size: 2, divisor, ..vec4(32, 16) }];
+        let (e, fe) = draw(&arrays, whole);
+        assert_eq!((e, fe.streams()), (GL_NO_ERROR, 1 + divisor as usize), "{whole} bytes");
+        assert_eq!(fe.counts, [4]);
+        let (e, fe) = draw(&arrays, whole - 1);
+        assert_eq!(e, GL_INVALID_OPERATION, "{} bytes", whole - 1);
+        assert!(fe.counts.is_empty(), "a refused draw reaches no kick");
+    }
 }

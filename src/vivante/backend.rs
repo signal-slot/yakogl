@@ -4607,9 +4607,41 @@ enum StreamPlan {
     /// into one per-draw copy in the order they joined; `stride` is the sum
     /// of their element sizes.
     Staged { rows: u32, stride: u32, divisor: u32 },
-    /// Attribute `attrib` alone, fetched where it is: an array of a buffer
-    /// object, or a disabled array's constant (stride 0).
+    /// Arrays of the buffer object at `buffer`, of one stride and one
+    /// divisor, fetched where they are. `lo` and `hi` are the lowest and the
+    /// highest byte offset of an array in the buffer, `end` the highest end
+    /// of a first element; the stream's base is `lo`.
+    Buffer { buffer: u64, lo: u32, hi: u32, end: u32, stride: u32, divisor: u32 },
+    /// Attribute `attrib` alone: a disabled array's constant (stride 0), or
+    /// an array whose stride a shared stream cannot have.
     Alone { attrib: usize },
+}
+
+impl StreamPlan {
+    /// Take the array at byte `off` of `buffer`, its elements `size` bytes,
+    /// into this stream if it is one of that buffer, stride and divisor and
+    /// stays within a stream's limits. What the GPU reads does not change:
+    /// base + START is the array's own address, as in a stream of its own.
+    ///
+    /// The arrays must be interleaved (less than one stride apart), every
+    /// START and END must fit its field, and the distance must be whole
+    /// dwords: START is then a multiple of 4, as Mesa always gives it
+    /// (etnaviv_screen.c:235, `PIPE_VERTEX_INPUT_ALIGNMENT_4BYTE`), and the
+    /// base is aligned as each array's own address is.
+    fn join_buffer(&mut self, array: (u64, u32, u32), off: u32, size: u32) -> bool {
+        let StreamPlan::Buffer { buffer, lo, hi, end, stride, divisor } = self else {
+            return false;
+        };
+        let (l, h, e) = ((*lo).min(off), (*hi).max(off), (*end).max(off + size));
+        let fits = (*buffer, *stride, *divisor) == array
+            && h - l < *stride
+            && e - l <= GC_SHARED_STRIDE_MAX
+            && off.abs_diff(*lo).is_multiple_of(4);
+        if fits {
+            (*lo, *hi, *end) = (l, h, e);
+        }
+        fits
+    }
 }
 
 /// Copy `rows` packed elements of `size` bytes from `src` to every `row`
@@ -4653,8 +4685,12 @@ unsafe fn copy_elements(src: *const u8, size: usize, dst: *mut u8, row: usize, r
 /// The vertex streams of a draw. The staged arrays (`GlesAttrib::cpu`: the
 /// GL core's packed float copies of client arrays and of converted buffer
 /// arrays) of one divisor and one row count share one stream, interleaved
-/// again into one per-draw copy, each element at its offset in the vertex;
-/// every other attribute has a stream of its own.
+/// again into one per-draw copy, each element at its offset in the vertex.
+/// The arrays interleaved in one buffer object share one stream over that
+/// buffer ([`StreamPlan::join_buffer`]), as Mesa binds them; every other
+/// attribute has a stream of its own. With two streams over one buffer the
+/// STM32MP257F-DK read much more memory in a long draw
+/// (docs/notes/imx8mp-draw-state.md "Vertex streams").
 ///
 /// The GL core stages each client array in a scratch of its own (gl/draw.rs),
 /// so the application's interleaving is gone by the time the arrays reach
@@ -4672,7 +4708,8 @@ fn build_vertex_input(f: &mut GcFrame, d: &mut GcDraw, gl: &GlesDraw) -> i32 {
     let n = (gl.num_attribs as usize).min(GC_MAX_VERTEX_ELEMENTS);
     let mut plans = [StreamPlan::Alone { attrib: 0 }; GC_MAX_VERTEX_ELEMENTS];
     let mut ns = 0usize;
-    /* per attribute: its stream, and its byte offset in the stream's vertex */
+    /* per attribute: its stream, and its byte offset in the stream's vertex
+     * (in the buffer, for a StreamPlan::Buffer, whose `lo` may still move) */
     let mut at = [(0usize, 0u32); GC_MAX_VERTEX_ELEMENTS];
     let elem_size = |a: &GlesAttrib| u32::from(a.components) * u32::from(attrib_bytes(a.format));
     /* the array's divisor (GlesAttrib: 0 means 1), 0 per vertex */
@@ -4684,6 +4721,17 @@ fn build_vertex_input(f: &mut GcFrame, d: &mut GcDraw, gl: &GlesDraw) -> i32 {
         /* a packed copy, one element a row; a constant (stride 0) is not */
         let packed = !a.cpu.is_null() && size != 0 && a.stride == size && a.cpu_bytes % size == 0;
         let rows = if packed { a.cpu_bytes / size } else { 0 };
+        if a.cpu.is_null() && (1..=GC_SHARED_STRIDE_MAX).contains(&a.stride) {
+            let array = (a.buffer_gpu, a.stride, divisor);
+            let s = plans[..ns].iter_mut().position(|p| p.join_buffer(array, a.offset, size)).unwrap_or_else(|| {
+                let (lo, end) = (a.offset, a.offset + size);
+                plans[ns] = StreamPlan::Buffer { buffer: a.buffer_gpu, lo, hi: lo, end, stride: a.stride, divisor };
+                ns += 1;
+                ns - 1
+            });
+            at[i] = (s, a.offset);
+            continue;
+        }
         let joined = (rows != 0)
             .then(|| {
                 plans[..ns].iter_mut().enumerate().find_map(|(s, p)| match p {
@@ -4724,6 +4772,9 @@ fn build_vertex_input(f: &mut GcFrame, d: &mut GcDraw, gl: &GlesDraw) -> i32 {
                 };
                 GcStream { gpu, stride: a.stride, divisor: divisor_of(a) }
             }
+            StreamPlan::Buffer { buffer, lo, stride, divisor, .. } => {
+                GcStream { gpu: buffer + u64::from(lo), stride, divisor }
+            }
             StreamPlan::Staged { rows, stride, divisor } => {
                 let (rows, row) = (rows as usize, stride as usize);
                 let Some((dst, gpu)) = f.arena_alloc(rows * row, 64) else {
@@ -4747,15 +4798,16 @@ fn build_vertex_input(f: &mut GcFrame, d: &mut GcDraw, gl: &GlesDraw) -> i32 {
     let mut run_start = None;
     for (i, a) in gl.attribs[..n].iter().enumerate() {
         let (s, start) = at[i];
+        let base = if let StreamPlan::Buffer { lo, .. } = plans[s] { lo } else { 0 };
         let first = *run_start.get_or_insert(start);
         let end = start + elem_size(a);
-        let follows = i + 1 < n && at[i + 1] == (s, end) && matches!(plans[s], StreamPlan::Staged { .. });
+        let follows = i + 1 < n && at[i + 1] == (s, end);
         d.elems[i] = GcElem {
             stream: s as u8,
             type_: attrib_data_type(a.format),
             components: a.components,
             normalize: attrib_normalize_of(a),
-            start: start as u8,
+            start: (start - base) as u8,
             end: (end - first) as u8,
             nonconsecutive: !follows,
             vs_reg: a.vi_reg,
