@@ -1,21 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-/* ---- the decode of case 244 (dlayout) and the outcome of case 243 (tsprobe) --
+/* ---- the outcome of case 246 (tsprobe) ----------------------------------
  * Included by gl_test.c (or by probe_decode_test.c on the host). Plain C99:
  * no GL calls, no allocation, only static functions over caller-provided
- * memory. The C twin of docs/notes/gc-ts-probe.md, "Part (ii)" (case 244) and
- * "Part (iii)" (case 243), and of the Rust that follows the same note
- * (src/vivante/layout.rs, ts.rs): the host test verifies what the board
- * decodes.
+ * memory. The C twin of docs/notes/gc-ts-probe.md, "Part (iii)" (there case
+ * 243), and of the Rust that follows the same note (src/vivante/layout.rs,
+ * ts.rs): the host test verifies what the board decodes.
  *
- * Case 244. The draw is a 64x64 depth ramp z(x, y) = (x + 64 y) / 8192, the
- * window depth at the pixel centre ((x + 0.5) + 64 (y + 0.5)) / 8192 rounded to
- * 24 bits (pd_expect24). A D24S8 dword d holds z24 = d >> 8; it belongs to the
- * pixel whose expected value is nearest, within 1024 units (pd_decode).
- * Offsets are in dwords of the 16 KiB surface.
- *
- * Case 243. The readback struct (tsp_readback) is filled by the case from its
- * K0..K3 reads; tsp_classify gives the outcome code, tsp_pack_* the page words.
+ * The readback struct (tsp_readback) is filled by the case from its K0..K3
+ * reads; tsp_classify gives the outcome code, tsp_pack_* the page words.
  */
 #include <stdint.h>
 
@@ -85,60 +78,11 @@ PD_FN uint32_t pd_map_offset(enum pd_map map, uint32_t x, uint32_t y, uint32_t s
 	}
 }
 
-/* ---- case 244: the ramp and its decode ---- */
+/* ---- the probe's 64x64 surface ---- */
 #define PD_W 64u
 #define PD_H 64u
 #define PD_N (PD_W * PD_H)    /* 4096 pixels and dwords */
 #define PD_STRIDE (PD_W * 4u) /* align(64, 64) * 4 */
-#define PD_TOL 1024u          /* match radius in units of 2^-24 */
-#define PD_NREF 12u
-#define PD_NONE 0xffffu       /* a reference id or first dword that was not found */
-
-/* The tags of the pages: page A of mode m is 0xc0 + m, page B 0xc4 + m,
- * page C 0xc8 + m. */
-#define PD_TAG_A 0xc0u
-#define PD_TAG_B 0xc4u
-#define PD_TAG_C 0xc8u
-
-/* The codes, the low nibble of page A's w1 (gc-ts-probe.md). */
-#define PD_HANG 0xfu
-#define PD_NO_WRITE 1u
-#define PD_ROW_LINEAR_CODE 2u
-#define PD_TILED4_CODE 3u
-#define PD_SUPER_DRM_CODE 4u
-#define PD_SUPER_INTERLEAVED_CODE 5u
-#define PD_OTHER 6u
-#define PD_PARTIAL 7u
-
-/* The 12 reference pixels, in the page's order. */
-static const uint8_t pd_ref_xy[PD_NREF][2] = {
-	{1, 0}, {2, 0}, {4, 0}, {8, 0}, {0, 1}, {0, 4},
-	{0, 8}, {16, 0}, {0, 16}, {32, 0}, {0, 32}, {63, 63},
-};
-
-/* The 24-bit window depth of pixel (x, y): ((x + .5) + 64 (y + .5)) / 8192 of
- * 2^24 - 1, rounded; i.e. (2 id + 65) * 0xffffff / 16384 with id = x + 64 y. */
-PD_FN uint32_t pd_expect24(uint32_t x, uint32_t y)
-{
-	uint64_t id = x + 64u * y;
-
-	return (uint32_t)(((2u * id + 65u) * 0xffffffu + 8192u) >> 14);
-}
-
-/* Scratch of pd_decode, 12 KiB, caller-provided (a static in the case). */
-struct pd_work {
-	uint16_t off[PD_N]; /* the first dword offset an id was found at */
-	uint8_t cnt[PD_N];  /* how many dwords matched the id (saturating) */
-};
-
-struct pd_result {
-	uint32_t code;          /* PD_* above */
-	uint32_t matched;       /* ids found exactly once, of 4096 */
-	uint32_t offs[PD_NREF]; /* dword offsets of the 12 reference pixels, PD_NONE if not found */
-	uint32_t crc;           /* CRC-32 of the 16 KiB surface */
-	uint32_t first_idx;     /* index of the first dword that is not the clear value, PD_NONE if none */
-	uint32_t first_z;       /* its z byte: the low byte of z24, (d >> 8) & 0xff */
-};
 
 /* CRC-32 (IEEE, reflected, 0xedb88320) of `n` dwords, little-endian bytes. */
 PD_FN uint32_t pd_crc32(const uint32_t *p, uint32_t n)
@@ -154,144 +98,10 @@ PD_FN uint32_t pd_crc32(const uint32_t *p, uint32_t n)
 	return ~crc;
 }
 
-/* Decode a 64x64 D24S8 surface (4096 dwords) drawn with the ramp over a
- * `clear` dword. The first of ROW_LINEAR, TILED4, SUPER_DRM, SUPER_INTERLEAVED
- * under which every id sits at its map's offset gives the code; OTHER when
- * each id is found once but at none of them; PARTIAL when an id is missing or
- * found twice; NO_WRITE when every dword is `clear`. (HANG is the case's
- * own, from its fence timeouts: pd_pack_a.) */
-PD_FN void pd_decode(const uint32_t *surf, uint32_t clear, struct pd_work *w,
-		     struct pd_result *r)
-{
-	uint32_t i, id, m, c, lo, hi, best, bestd, d, z;
-	uint32_t written = 0;
-
-	for (i = 0; i < PD_N; i++) {
-		w->off[i] = 0;
-		w->cnt[i] = 0;
-	}
-	r->matched = 0;
-	r->first_idx = PD_NONE;
-	r->first_z = 0;
-	r->crc = pd_crc32(surf, PD_N);
-
-	for (i = 0; i < PD_N; i++) {
-		if (surf[i] == clear)
-			continue;
-		if (!written) {
-			written = 1;
-			r->first_idx = i;
-			r->first_z = (surf[i] >> 8) & 0xffu;
-		}
-		z = surf[i] >> 8;
-		/* expect24(id) is about 2048 * (id + 32.5): search around it */
-		c = (z + 1024u) / 2048u;
-		lo = c > 35u ? c - 35u : 0u;
-		hi = c + 30u < PD_N - 1u ? c + 30u : PD_N - 1u;
-		best = PD_N;
-		bestd = PD_TOL + 1u;
-		for (id = lo; id <= hi; id++) {
-			uint32_t e = pd_expect24(id & 63u, id >> 6);
-
-			d = z > e ? z - e : e - z;
-			if (d < bestd) {
-				bestd = d;
-				best = id;
-			}
-		}
-		if (best == PD_N)
-			continue;
-		if (w->cnt[best] == 0)
-			w->off[best] = (uint16_t)i;
-		if (w->cnt[best] < 255)
-			w->cnt[best]++;
-	}
-
-	for (id = 0; id < PD_N; id++)
-		if (w->cnt[id] == 1)
-			r->matched++;
-	for (i = 0; i < PD_NREF; i++) {
-		id = pd_ref_xy[i][0] + 64u * pd_ref_xy[i][1];
-		r->offs[i] = w->cnt[id] ? w->off[id] : PD_NONE;
-	}
-
-	if (!written) {
-		r->code = PD_NO_WRITE;
-		return;
-	}
-	if (r->matched < PD_N) {
-		r->code = PD_PARTIAL;
-		return;
-	}
-	for (m = 0; m < 4; m++) {
-		for (id = 0; id < PD_N; id++)
-			if (w->off[id] != pd_map_offset((enum pd_map)m, id & 63u, id >> 6, PD_STRIDE))
-				break;
-		if (id == PD_N) {
-			r->code = PD_ROW_LINEAR_CODE + m;
-			return;
-		}
-	}
-	r->code = PD_OTHER;
-}
-
 /* Two 16-bit values in a word, `lo` in the low half. */
 PD_FN uint32_t pd_pack16(uint32_t lo, uint32_t hi)
 {
 	return (lo & 0xffffu) | ((hi & 0xffffu) << 16);
-}
-
-/* The 12 reference offsets as 6 words (offs[2k] low, offs[2k + 1] high), in
- * the page order. gc-ts-probe.md spreads them over three pages a mode, as o[0]
- * = A w2, o[1] = A w3, o[2] = B w2, o[3..5] = C w1..w3 (page A and B spend
- * one word on the code and on the CRC, so they have 3 free words between
- * them; page C has 3). pd_pack_a, pd_pack_b and pd_pack_c carry them. */
-PD_FN void pd_pack_offsets(const struct pd_result *r, uint32_t w[6])
-{
-	uint32_t k;
-
-	for (k = 0; k < 6; k++)
-		w[k] = pd_pack16(r->offs[2 * k], r->offs[2 * k + 1]);
-}
-
-/* Page A of mode `mode` (0..3), tag PD_TAG_A + mode: w1 = code | mode << 4 |
- * fence timeouts << 8 | matched << 16 (any timeout makes the code HANG),
- * w2 and w3 the first two offset words. */
-PD_FN void pd_pack_a(const struct pd_result *r, uint32_t mode, uint32_t timeouts,
-		     uint32_t w[3])
-{
-	uint32_t o[6];
-
-	pd_pack_offsets(r, o);
-	w[0] = ((timeouts ? PD_HANG : r->code) & 0xfu) | ((mode & 0xfu) << 4) |
-	       ((timeouts > 255u ? 255u : timeouts) << 8) | (r->matched << 16);
-	w[1] = o[0];
-	w[2] = o[1];
-}
-
-/* Page B of mode `mode`, tag PD_TAG_B + mode: w1 = CRC-32 of the surface,
- * w2 = the third offset word (o[2]: (0,1) and (0,4)), w3 = first non-clear dword index << 16 | its z
- * byte (index 0xffff and byte 0 when the surface is all clear). */
-PD_FN void pd_pack_b(const struct pd_result *r, uint32_t w[3])
-{
-	uint32_t o[6];
-
-	pd_pack_offsets(r, o);
-	w[0] = r->crc;
-	w[1] = o[2];
-	w[2] = pd_pack16(r->first_z, r->first_idx);
-}
-
-/* Page C of mode `mode`, tag PD_TAG_C + mode: w1..w3 = o[3..5], the offsets
- * of (0,8) (16,0) | (0,16) (32,0) | (0,32) (63,63). */
-PD_FN void pd_pack_c(const struct pd_result *r, uint32_t w[3])
-{
-	uint32_t o[6];
-
-	pd_pack_offsets(r, o);
-	w[0] = o[3];
-	w[1] = o[4];
-	w[2] = o[5];
 }
 
 /* ---- case 243: the outcome of a tile-status probe arm ----

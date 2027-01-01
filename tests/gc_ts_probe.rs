@@ -357,7 +357,7 @@ fn the_probe_surface_is_colour_so_it_keeps_the_drm_order() {
     // The probe's S is a colour target: its super-tiles stay in
     // `layout::offset`'s order. A super-tiled *depth* surface uses
     // `layout::depth_offset` (the Interleaved order), which differs on it;
-    // depth_dump's tests pin that side.
+    // tests/gc_depth_super_order.rs pins that side.
     assert_eq!(layout::SUPER_ORDER, SuperOrder::Drm);
     assert_eq!(layout::DEPTH_SUPER_ORDER, SuperOrder::Interleaved);
     let stride = layout::stride(Layout::SuperTiled, PROBE_SIDE, 4, true);
