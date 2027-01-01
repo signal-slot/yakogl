@@ -328,9 +328,25 @@ The header holds the counts, and `roundtrip.rs` pins them. A corpus that
 grows fails the pin, and the pin is changed on purpose. As generated
 (e0c441974, Mesa 26.2.1, after the Qt shaders left `tools/shaders`): 1090 of
 1116 pairs compile, which gives 111,083 words and 8,893 distinct words. The
-six gl_test sites `glsl2v3d.py` cannot read are named in its
-`KNOWN_UNRESOLVED` and counted in the header. The corpus of a87ed25c (37,427
-words) was compiled mostly from the Qt shaders and was replaced with them.
+corpus of a87ed25c (37,427 words) was compiled mostly from the Qt shaders and
+was replaced with them.
+
+The gl_test programs among the pairs are read out of `gl_test.c` and the
+files it includes by `gl_test_reader.py`, one link site at a time. Some
+programs have a half that is no `tools/shaders` file: a buffer the case fills
+with GLSL while it runs, or a string constant of `gl_test.c`. No pair can
+name them. The reader tells such a site from the text and `glsl2v3d.py`
+prints it; there is no list of them to keep, so a new case of this kind needs
+no change here. A site the reader cannot read fails the run, whatever the
+function's other sites are. The reader does not follow the order the C runs
+in: a name is read only when every place it is written is one the reader
+understands (its rule is at the top of `gl_test_reader.py`), so the cure for
+a site it refuses is to write the site in a plainer shape, one of those
+`gl_test_reader_selftest.py` lists as read. A name used for two sources in
+one function has both at every site, and then `precompiled.list`'s check
+names the program gl_test does not link: use two names. The programs of a
+table of arms (gl_test 193 and 194) are read for `precompiled.list` and
+`sim_fixture.py`, and are not compiled into the corpus.
 
 ### The Mesa reference: qpu_ref.c
 

@@ -13,23 +13,21 @@ and es_version, and runs `glslangValidator -G`.
 Pairing rule. A fragment shader gets its REAL partners when the tree records
 any, and only then the fallback:
 
-  1. gl_test programs. Every program gl_test.c links, read out of its text:
-     link_program(VS_SYM, FS_SYM) calls, and for the sites that link through a
-     variable (glAttachShader, `p ? a : b`, an array, a `const char *vs_src`
-     parameter) the gl_test_*_vs_src / *_fs_src symbols the function refers to
-     that no direct call accounts for, the parameter resolved at its call
-     sites. Symbols map to files through ENTRIES in
-     driver/tools/pvrlab/gen_gl_test_shaders.py, and each program also gets its
-     GL_TEST_ES100 form through that file's ES100_TWINS (the ES 1.00 header
-     swaps the sources and keeps the symbols, so the same call links the twins).
-     A call whose other half is a buffer the case fills with GLSL while it runs
-     (`static char src[2048]`) names no program, and the source beside it is
-     used up there: offering it to another call of the same function would
-     invent a program gl_test never links.
-     A site this cannot resolve fails the run; it is never dropped. The
-     exceptions are named one by one in KNOWN_UNRESOLVED with their reason:
-     they are printed and recorded in --json, and an entry that no longer
-     matches a site fails the run.
+  1. gl_test programs. Every program gl_test.c and the files it includes
+     link, read out of their text by gl_test_reader.py, one link site at a
+     time: link_program(vs, fs), or glLinkProgram(prog) through the shaders
+     attached to prog, each half followed to every gl_test_*_vs_src /
+     *_fs_src symbol it can be (a ternary, a variable, an array, a table of
+     structs, a parameter at its call sites). Symbols map to files through
+     ENTRIES in driver/tools/pvrlab/gen_gl_test_shaders.py, and each program
+     also gets its GL_TEST_ES100 form through that file's ES100_TWINS (the ES
+     1.00 header swaps the sources and keeps the symbols, so the same call
+     links the twins).
+     A site with a half that is GLSL of gl_test.c's own (a buffer the case
+     fills while it runs, a string constant) names no program: the reader
+     tells it from the text, it is printed and recorded in --json, and no list
+     of such sites is kept anywhere.
+     A site the reader cannot read fails the run; it is never dropped.
   2. The file-name convention of the directories that document one:
      `<name>.vert` + `<name>.frag`, and `<name>.batchable.vert` + `<name>.frag`
      (internal/clear.* and internal/fbload.*, which the backends draw with,
@@ -67,6 +65,8 @@ GEN_GL_TEST = os.path.join(REPO, "driver", "tools", "pvrlab", "gen_gl_test_shade
 KNOWN_BAD = os.path.join(SHADERS, "known-uncompilable.txt")
 
 sys.path.insert(0, os.path.join(REPO, "tools", "vivante"))
+sys.path.insert(0, HERE)
+import gl_test_reader  # noqa: E402
 import glsl2vivante as gv  # noqa: E402
 from glsl2vivante import u  # noqa: E402  (es100: stage_of, es_version)
 
@@ -100,20 +100,6 @@ KNOWN_POSITIVE_COUNTS = {"fs": 12, "vs": 31, "cs": 22}  # for --device 42 only
 # for 4.2, so a 4.2 run is exactly what it was before the flag existed.
 SHC_FLAGS = []
 
-# gl_test.c functions whose link sites rule 1 cannot read, each with the
-# reason. Their sites are printed and not paired; any other unresolved site
-# still fails the run, and so does an entry here that no longer appears.
-KNOWN_UNRESOLVED = {
-    "case_vsunits": "the VS is GLSL the case writes at run time",
-    "shp_arm": "one half of each program is GLSL the case writes at run time",
-    "fshp_arm_units": "the FS is GLSL the case writes at run time",
-    "offarm_run": "the FS comes from a struct table passed in by 193/194 "
-                  "(the offarm files; rule 3 cannot pair them either)",
-    "case_varyorder": "the VS is GLSL the case writes at run time",
-    "isd_link": "the VS is GLSL the case writes at run time",
-    "case_shadowcmp": "both halves are GLSL written inline in the case",
-}
-
 
 # --------------------------------------------------------------------------
 # The corpus
@@ -142,9 +128,6 @@ def known_bad():
 # Rule 1: gl_test programs
 # --------------------------------------------------------------------------
 
-SYM = r"gl_test_(?:\w+_)?[vf]s_src"
-
-
 def gen_gl_test_tables():
     """ENTRIES and ES100_TWINS from gen_gl_test_shaders.py, read with ast
     (importing it would regenerate the headers)."""
@@ -159,173 +142,60 @@ def gen_gl_test_tables():
     return sym2file, found["ES100_TWINS"]
 
 
-def c_functions(text):
-    """(name, params, body) for each top-level C function: a chunk ending at a
-    '}' in column 0, named by the last `name(...)` line in column 0 before a
-    '{' in column 0."""
-    out = []
-    for chunk in re.split(r"(?<=\n\})\n", text):
-        m = None
-        for m in re.finditer(r"^(?:static\s+)?[A-Za-z_][\w \t\*]*?\b(\w+)\s*\(([^;{]*?)\)\s*\n\{",
-                             chunk, re.M):
-            pass
-        if m:
-            out.append((m.group(1), m.group(2), chunk[m.start():]))
-    return out
+def gl_test_pairs(text=None):
+    """(pairs, arms, own, unresolved) of gl_test.c, or of `text`:
 
+      pairs       [(vs_file, fs_file, how)], each program gl_test links whose
+                  halves are both tools/shaders files, and after it its
+                  GL_TEST_ES100 form when that differs;
+      arms        the same for the programs whose fragment shaders come in a
+                  table of structs the linking function is handed (gl_test 193
+                  and 194): programs of the list and of sim_fixture.py, which
+                  this script does not compile;
+      own         the link sites with a half that is GLSL of gl_test.c's own
+                  (a buffer the case fills, a string constant): no pair names
+                  such a program, so it is said and nothing more;
+      unresolved  the link sites the reader cannot read, with the reason.
 
-def link_calls(body):
-    """The argument lists of the body's link_program / glLinkProgram calls.
-    Parentheses are balanced, so a call spanning lines or holding a ternary
-    reads as one call; a mention in a comment gives no arguments."""
-    out = []
-    for m in re.finditer(r"\blink_program\s*\(|\bglLinkProgram\s*\(", body):
-        i, depth = m.end(), 1
-        while i < len(body) and depth:
-            if body[i] == "(":
-                depth += 1
-            elif body[i] == ")":
-                depth -= 1
-            i += 1
-        args, depth, cur = [], 0, ""
-        for c in body[m.end():i - 1]:
-            if c == "(":
-                depth += 1
-            elif c == ")":
-                depth -= 1
-            if c == "," and not depth:
-                args.append(cur)
-                cur = ""
-            else:
-                cur += c
-        out.append([a.strip() for a in args + [cur] if a.strip()])
-    return out
-
-
-def runtime_buffers(body):
-    """Names the function fills with GLSL while it runs: `static char src[2048]`.
-    A link call with one of them as an argument links a program whose other half
-    exists only after the case runs, so no pair can name that program."""
-    return set(re.findall(r"\bchar\s+(\w+)\s*\[", body))
-
-
-def inline_sources(body):
-    """Names the function sets to GLSL written inline in gl_test.c:
-    `static const char *const decode_fs = "#version 100\\n" ...`. Such a half
-    is no tools/shaders file, so a link call with one names no pair, and the
-    source beside it is used up by that call, as with runtime_buffers."""
-    return set(re.findall(r"\bconst\s+char\s*\*\s*(?:const\s+)?(\w+)\s*=\s*\"", body))
-
-
-def program_rows(body):
-    """The rows of a table of programs: an initializer row naming both halves,
-    `{ "rsg's pair", gl_test_f3_vs_src, gl_test_f3_fs_src },`. gl_test links
-    such a table with link_program(t[p].vs, t[p].fs), so its rows are its
-    programs; pairing the table's vertex shaders with its fragment shaders
-    instead names programs the table does not hold."""
-    out = []
-    for m in re.finditer(r"\{[^{}]*\},", body):
-        syms = re.findall(r"\b%s\b" % SYM, m.group(0))
-        vs = [s for s in syms if s.endswith("_vs_src")]
-        fs = [s for s in syms if s.endswith("_fs_src")]
-        out += [(v, f) for v in vs for f in fs]
-    return out
-
-
-def gl_test_pairs():
-    """[(vs_file, fs_file, how)] and a list of sites that could not be resolved.
-
-    A program is named by the call that links it. Each argument of a link call
-    is one of:
-      - a source symbol: the pair, when both arguments are one;
-      - a variable or a table entry (fs[p], progs[p].fs): the sources the
-        function hands it, paired within the function;
-      - a parameter: the parameter's values at the call sites;
-      - a buffer the case fills at run time (runtime_buffers): no pair, and the
-        source beside it is used up by that call -- offering it to another call
-        of the same function invents a program gl_test never links, and an
-        invented program is a build failure, not a spare row;
-      - GLSL written inline in the function (inline_sources): the same, since
-        the half is no tools/shaders file.
-    A table that holds both halves names its programs by its rows
-    (program_rows), which the same rule asks for before pairing across it.
+    The reading is gl_test_reader.py's, every link site for itself; its rule
+    is at the top of that file. A site with one value it cannot read is
+    unresolved as a whole, whatever its other values and the function's other
+    sites are.
     """
     sym2file, twins = gen_gl_test_tables()
-    text = open(GL_TEST_C).read()
-    sym_pairs = []          # (vs_sym, fs_sym, how)
-    unresolved = []
-    for name, params, body in c_functions(text):
-        if name == "link_program":
+    sites, problems = gl_test_reader.read(gl_test_reader.source(GL_TEST_C) if text is None else text)
+    pairs, arms, own, unresolved = [], [], [], list(problems)
+    count = collections.Counter(s.func for s in sites)
+    seen = collections.Counter()
+    for site in sites:
+        seen[site.func] += 1
+        where = "%s: link site %d of %d (%s)" % (site.func, seen[site.func], count[site.func], site.args)
+        halves = [v for p in site.programs for v in p]
+        bad = [v.name for v in halves if v.kind == "unk"]
+        bad += ["%s is not in gen_gl_test_shaders.py ENTRIES" % v.name
+                for v in halves if v.kind == "sym" and v.name not in sym2file]
+        bad += ["a pointer to %s is linked as a source" % v.kind for v in halves if v.kind in ("tab", "arr")]
+        if bad:
+            unresolved.append("%s: cannot read: %s" % (where, "; ".join(dict.fromkeys(bad))))
             continue
-        calls = link_calls(body)
-        if not calls:
-            continue
-        buffers = runtime_buffers(body)
-        inline = inline_sources(body)
-        direct, runtime, inlined = [], [], []
-        for a in calls:
-            ids = [i for x in a for i in re.findall(r"\b\w+\b", x)]
-            named = [i for i in ids if re.fullmatch(SYM, i)]
-            built = [i for i in ids if i in buffers]
-            if len(a) == 2 and len(named) == 2:
-                direct.append((named[0], named[1]))
-            elif built:
-                runtime.append((named, built))
-            elif any(i in inline for i in ids):
-                inlined.append((named, [i for i in ids if i in inline]))
-        rows = program_rows(body)
-        for vs, fs in direct:
-            sym_pairs.append((vs, fs, "gl_test.c %s" % name))
-        for vs, fs in rows:
-            sym_pairs.append((vs, fs, "gl_test.c %s (a table of programs)" % name))
-        used = {s for p in direct + rows for s in p}
-        for named, _ in runtime + inlined:
-            used.update(named)
-        if runtime:
-            unresolved.append("%s: links %d, direct %d, half built at run time: %s"
-                              % (name, len(calls), len(direct),
-                                 "; ".join("%s with %s"
-                                           % (", ".join(n) or "no named half", b[0])
-                                           for n, b in runtime)))
-        if inlined:
-            unresolved.append("%s: links %d, direct %d, half inline GLSL: %s"
-                              % (name, len(calls), len(direct),
-                                 "; ".join("%s with %s"
-                                           % (", ".join(n) or "no named half", b[0])
-                                           for n, b in inlined)))
-        if len(direct) == len(calls):
-            continue
-        syms = set(re.findall(r"\b%s\b" % SYM, body))
-        left = {"vs": sorted(s for s in syms - used if s.endswith("_vs_src")),
-                "fs": sorted(s for s in syms - used if s.endswith("_fs_src"))}
-        # a source passed in as a parameter: take it from the call sites
-        for side in ("vs", "fs"):
-            if left[side] or not re.search(r"const\s+char\s*\*\s*\w*%s\w*" % side, params):
+        mine = [(vs, fs) for vs, fs in site.programs if "own" in (vs.kind, fs.kind)]
+        if mine:
+            own.append("%s: %s" % (where, "; ".join(dict.fromkeys("%s with %s" % (vs.name, fs.name) for vs, fs in mine))))
+        for vs, fs in site.programs:
+            if (vs, fs) in mine:
                 continue
-            for call in re.finditer(r"\b%s\s*\(([^;]*?)\)\s*(?:[;!=<>)]|$)" % re.escape(name),
-                                    text, re.M):
-                left[side].extend(s for s in re.findall(r"\b%s\b" % SYM, call.group(1))
-                                  if s.endswith("_%s_src" % side))
-        if bool(left["vs"]) != bool(left["fs"]):
-            unresolved.append("%s: links %d, direct %d, left over vs=%s fs=%s"
-                              % (name, len(calls), len(direct), left["vs"], left["fs"]))
-            continue
-        for vs in left["vs"]:
-            for fs in left["fs"]:
-                sym_pairs.append((vs, fs, "gl_test.c %s (by variable)" % name))
-    pairs = []
-    for vs, fs, how in sym_pairs:
-        missing = [s for s in (vs, fs) if s not in sym2file]
-        if missing:
-            unresolved.append("%s: symbol not in gen_gl_test_shaders.py ENTRIES: %s"
-                              % (how, missing))
-            continue
-        vf, ff = sym2file[vs], sym2file[fs]
-        pairs.append((vf, ff, how))
-        tv, tf = twins.get(vf, vf), twins.get(ff, ff)
-        if (tv, tf) != (vf, ff):
-            pairs.append((tv, tf, how + ", GL_TEST_ES100 twins"))
-    return pairs, unresolved
+            via = vs.via or fs.via
+            how = "gl_test.c %s%s" % (site.func, {"direct": "", "table": " (a table of programs)",
+                                                  "variable": " (by variable)"}[site.how])
+            if via:
+                how = "gl_test.c %s via %s (a table of arms)" % (via, site.func)
+            out = arms if via else pairs
+            vf, ff = sym2file[vs.name], sym2file[fs.name]
+            out.append((vf, ff, how))
+            tv, tf = twins.get(vf, vf), twins.get(ff, ff)
+            if (tv, tf) != (vf, ff):
+                out.append((tv, tf, how + ", GL_TEST_ES100 twins"))
+    return pairs, arms, own, unresolved
 
 
 # --------------------------------------------------------------------------
@@ -547,7 +417,7 @@ def main():
 
     # ---- pairing, rules 1 and 2
     real = []
-    gl_pairs, unresolved = gl_test_pairs()
+    gl_pairs, _, own_sites, unresolved = gl_test_pairs()
     for vs, fs, how in gl_pairs:
         for f in (vs, fs):
             if f not in fset:
@@ -555,19 +425,10 @@ def main():
         if vs in fset and fs in fset:
             real.append((vs, fs, how))
     real += name_pairs(files)
-    def site_fn(site):
-        return site.split(":", 1)[0]
-
-    known_sites = [x for x in unresolved if site_fn(x) in KNOWN_UNRESOLVED]
-    unresolved = [x for x in unresolved if site_fn(x) not in KNOWN_UNRESOLVED]
-    stale = sorted(set(KNOWN_UNRESOLVED) - {site_fn(x) for x in known_sites})
-    if known_sites:
-        print("gl_test sites not read (KNOWN_UNRESOLVED, not paired): %d" % len(known_sites))
-        for x in known_sites:
-            print("  %s  [%s]" % (x, KNOWN_UNRESOLVED[site_fn(x)]))
-    if stale:
-        raise SystemExit("glsl2v3d: FAIL: KNOWN_UNRESOLVED names sites that no longer "
-                         "appear: %s" % ", ".join(stale))
+    if own_sites:
+        print("gl_test sites with GLSL of gl_test.c's own (no pair names the program): %d" % len(own_sites))
+        for x in own_sites:
+            print("  " + x)
     if unresolved:
         print("gl_test pairing could not resolve:")
         for x in unresolved:
@@ -729,7 +590,7 @@ def main():
             json.dump({"v3d_shc": V3D_SHC, "device": args.device, "shc_flags": SHC_FLAGS,
                        "pairs": results, "no_partner_fs": no_partner,
                        "fs_inputs_unreadable": fs_unreadable, "unpaired_vs": unpaired_vs,
-                       "known_unresolved_sites": known_sites},
+                       "own_glsl_sites": own_sites},
                       f, indent=1)
 
 
