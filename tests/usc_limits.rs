@@ -4389,13 +4389,14 @@ fn gl_test_case_192_values_live_across_the_arms_on_the_host() {
 /// `if (scissorRadius > 0.0)` arm (tools/shaders/offarm/, each byte for byte
 /// the base with the steps inserted). The `if` runs predicated; the arm
 /// under if(!p0) -- the one radius 0 never runs -- grows by the N steps'
-/// fmad and the two copies of their uniforms, and every group outside it
+/// fmad and the two copies of their uniforms (read by more steps than read a
+/// uniform in place, powervr::prepare), and every group outside it
 /// is N = 0's. In the byte model each program draws N = 0's colour at
 /// radius 0 (the arm off) and at radius 4 (the arm on; the steps are the
 /// identity with frag[13].y = 1, .z = 0). The table's rows for the same
 /// sources (pco_shc) are predicated the same way, their off arm grown the
-/// same way (the N fmad and two mbyp), and run the same 73 groups at
-/// radius 0. Case 193 on
+/// same way (the N fmad and two mbyp); radius 0 runs 73 groups of theirs and
+/// 62 of ours, which reads uniforms in place. Case 193 on
 /// the AM62P measures what the off groups cost; this pins that they are
 /// there and off, in both programs.
 #[test]
@@ -4430,10 +4431,10 @@ fn gl_test_case_193_off_arm_groups_on_the_host() {
     assert_eq!(key, 0x98661, "femtovg's blend, case 39's key");
     /* (N, groups, the off arm (if(!p0)), the taken arm (if(p0)), temps) */
     let want = [
-        (0usize, 104usize, 31usize, 23usize, 30u16),
-        (8, 114, 41, 23, 30),
-        (32, 138, 65, 23, 30),
-        (128, 234, 161, 23, 30),
+        (0usize, 87usize, 25usize, 17usize, 30u16),
+        (8, 97, 35, 17, 30),
+        (32, 121, 59, 17, 30),
+        (128, 217, 155, 17, 30),
     ];
     /* N = 0's groups outside the off arm, its off arm's fmad, its colours */
     let mut base_rest: Vec<String> = Vec::new();
@@ -4528,7 +4529,7 @@ fn gl_test_case_193_off_arm_groups_on_the_host() {
     /* The table's rows for the same four sources and key (pco_shc,
      * blobs.rs): pco predicates the arm too at every N, with no branch over
      * it, and its off arm grows by exactly the N fmad. The groups radius 0
-     * runs, outside the off arm, are 73 in pco's program and in ours. The
+     * runs, outside the off arm, are 73 in pco's program and 62 in ours. The
      * survey's pco comparison (what_the_usc_path_asks...) runs the same rows
      * against ours on every input. */
     /* (N, groups, off arm, taken arm, temps) */
@@ -4577,7 +4578,7 @@ fn gl_test_case_193_off_arm_groups_on_the_host() {
         assert!(!groups[start..].iter().any(|g| g.2), "offarm{n}, pco: a branch at or after the arms ({shape})");
         let fmads = groups[start..start + then_len].iter().filter(|g| g.1).count();
         assert_eq!(fmads, 6 + n, "offarm{n}, pco: the off arm's fmad are its 6 and the {n} steps");
-        assert_eq!((total - off, ours_total - ours_off), (73, 73), "offarm{n}: the groups radius 0 runs");
+        assert_eq!((total - off, ours_total - ours_off), (73, 62), "offarm{n}: the groups radius 0 runs");
     }
 }
 
@@ -4616,8 +4617,8 @@ fn offarm_shape(image: &[u8]) -> Option<(usize, usize, usize, usize, bool)> {
 /// never runs (tools/gen_offarm.py; 193's 8, 32 and 128 among them). Ours
 /// and the table's (pco_shc) program each: the `if` predicated, no branch
 /// over the arm, the counts below, the off arm's fmad its 6 and the N, and
-/// the groups outside the off arm the same at every N (73 in both
-/// programs). The largest compiles in the target's scratch region
+/// the groups outside the off arm the same at every N (62 in ours, 73 in
+/// the table's). The largest compiles in the target's scratch region
 /// (CONFIG_YAKOGL_SHADERC_SCRATCH_BYTES, the default `store::SCRATCH_BYTES`).
 #[test]
 fn gl_test_case_194_off_arm_series_on_the_host() {
@@ -4682,20 +4683,21 @@ fn gl_test_case_194_off_arm_series_on_the_host() {
         for (who, (total, off, _, fmads, branch)) in [("ours", ours.0), ("pco", pco)] {
             assert!(!branch, "offarm{n}, {who}: a branch at or after the arms");
             assert_eq!(fmads, 6 + n, "offarm{n}, {who}: the off arm's fmad are its 6 and the {n} steps");
-            assert_eq!(total - off, 73, "offarm{n}, {who}: the groups outside the off arm");
+            let outside = if who == "ours" { 62 } else { 73 };
+            assert_eq!(total - off, outside, "offarm{n}, {who}: the groups outside the off arm");
         }
         got.push((n, ours.0 .0, ours.0 .1, ours.0 .2, ours.1, pco.0, pco.1, pco.2, row.shader.temps));
     }
     let counts = got;
-    /* the off arm is 31 groups online and 32 in the table; steps add their
-     * N fmad and, in both programs, two mbyp (the steps' two uniforms copied
-     * once) */
+    /* the off arm is 25 groups online and 32 in the table; steps add their
+     * N fmad and two mbyp (the steps' two uniforms copied once), online only
+     * from N = 8: fewer steps read their uniforms in place */
     let want: Vec<_> = series
         .iter()
         .map(|&n| {
-            let ours_off = 31 + n + if n > 0 { 2 } else { 0 };
-            let pco_off = ours_off + 1;
-            (n, 73 + ours_off, ours_off, 23usize, 30u16, 73 + pco_off, pco_off, 22usize, 14u16)
+            let ours_off = 25 + n + if n >= 8 { 2 } else { 0 };
+            let pco_off = 32 + n + if n > 0 { 2 } else { 0 };
+            (n, 62 + ours_off, ours_off, 17usize, 30u16, 73 + pco_off, pco_off, 22usize, 14u16)
         })
         .collect();
     assert_eq!(counts, want, "(N, ours groups, off, taken, temps, pco groups, off, taken, temps)");
@@ -4915,15 +4917,15 @@ fn pco_no_pred_cf() -> Vec<(String, String, u16, Vec<u8>)> {
 /// (fill_color.nodiscard and its offarm twins, N = 0, 8, 32, 128 steps in
 /// the arm radius 0 never runs; femtovg's blend 0x98661):
 ///
-/// - ours branched is ours predicated plus six control groups (104 -> 110,
-///   114 -> 120, 138 -> 144, 234 -> 240), skeleton for skeleton the same
+/// - ours branched is ours predicated plus six control groups (87 -> 93,
+///   97 -> 103, 121 -> 127, 217 -> 223), skeleton for skeleton the same
 ///   program around them, as pco's no_pred_cf is pco's predicated row plus
 ///   the same six (105 -> 111 ... 235 -> 241);
 /// - the six sit where pco's do (`branched_if`): `cndst 1` set-up, the test,
 ///   `cndst 1 p0_false`, `br` past the then arm, `cndef 1`, `br` past the
 ///   else arm, `cndend 1`; the branches land on the `cndef` and the
 ///   `cndend`; no arm group carries a condition; the arms are the
-///   predicated ones (ours then 31, 41, 65, 161 and else 23, pco's 32, 42,
+///   predicated ones (ours then 25, 35, 59, 155 and else 17, pco's 32, 42,
 ///   66, 162 and 22);
 /// - the six are pco's six skeleton for skeleton, and byte for byte but for
 ///   the emc's temporary and the branches' offsets: each of pco's, and each
@@ -4936,8 +4938,8 @@ fn pco_no_pred_cf() -> Vec<(String, String, u16, Vec<u8>)> {
 ///   pixel and pco's branched program the same, with the two branches taken
 ///   the way the radius says; the pixel is N = 0's at every N (one layer:
 ///   0xff00004d at radius 0, 0xff000014 at 4); the predicated program
-///   issues all its groups, the branched one 79 at radius 0 (the then arm
-///   skipped) and 87, 97, 121, 217 at radius 4 (the else arm's 23 skipped,
+///   issues all its groups, the branched one 68 at radius 0 (the then arm
+///   skipped) and 76, 86, 110, 206 at radius 4 (the else arm's 17 skipped,
 ///   the taken arm and the six issued) -- gl_test 195's sub-runs.
 #[test]
 fn a_predicable_if_branches_as_pcos_no_pred_cf_does() {
@@ -4971,10 +4973,10 @@ fn a_predicable_if_branches_as_pcos_no_pred_cf_does() {
     ];
     /* (ours predicated, ours branched, pco predicated, pco branched): groups;
      * then (ours, pco's): the then arm (radius 0 never runs it), as gl_test
-     * 193 counts it; the else arm is 23 in ours and 22 in pco's at every N */
+     * 193 counts it; the else arm is 17 in ours and 22 in pco's at every N */
     let counts =
-        [(104usize, 110usize, 105usize, 111usize), (114, 120, 115, 121), (138, 144, 139, 145), (234, 240, 235, 241)];
-    let then_arms = [(31usize, 32usize), (41, 42), (65, 66), (161, 162)];
+        [(87usize, 93usize, 105usize, 111usize), (97, 103, 115, 121), (121, 127, 139, 145), (217, 223, 235, 241)];
+    let then_arms = [(25usize, 32usize), (35, 42), (59, 66), (155, 162)];
     /* gl_test 195 times these four programs, each compiled both ways */
     let suite = include_str!("../driver/tools/pvrlab/gl_test.c");
     let case = &suite[suite.find("static int case_ifbranch(void)").expect("case 195")..];
@@ -5059,7 +5061,7 @@ fn a_predicable_if_branches_as_pcos_no_pred_cf_does() {
             let six = branched_if(&ob);
             let arms = predicated_arms(&op);
             assert_eq!((six[6], six[7]), arms, "{file}: the arms are the predicated ones");
-            assert_eq!(arms, (ours_then, 23), "{file}: the arms (gl_test 193)");
+            assert_eq!(arms, (ours_then, 17), "{file}: the arms (gl_test 193)");
             let rest: Vec<&String> = ob.iter().filter(|p| !control(p.1)).map(|p| &p.2).collect();
             assert!(
                 rest == op.iter().map(|p| &p.2).collect::<Vec<_>>(),
@@ -5121,9 +5123,9 @@ fn a_predicable_if_branches_as_pcos_no_pred_cf_does() {
                 let issued = usc_exec::last_steps();
                 let skipped = if radius == 0.0 { six[6] } else { six[7] };
                 assert_eq!(issued, ob.len() - skipped, "{file}, radius {radius}: groups the branched program issues");
-                /* radius 0: the 73 groups outside the off arm and the six;
-                 * radius 4: the taken arm too, the else arm's 23 skipped */
-                let want_issued = if radius == 0.0 { 79 } else { ours_b - 23 };
+                /* radius 0: the 62 groups outside the off arm and the six;
+                 * radius 4: the taken arm too, the else arm's 17 skipped */
+                let want_issued = if radius == 0.0 { 68 } else { ours_b - 17 };
                 assert_eq!(issued, want_issued, "{file}, radius {radius}: groups the branched program issues");
                 /* the steps are the identity: N = 0's pixel at every N */
                 let colour = *want.get(&0).expect("a colour");

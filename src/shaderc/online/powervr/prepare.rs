@@ -16,12 +16,14 @@
 //!    otherwise a `bbyp0bm_imm32` move into a fresh value. The USC has no
 //!    source slot that carries a literal.
 //! 2. **A register file an operation is never seen reading in that slot**
-//!    gets an `mbyp` into a fresh value first. The measured case is the
-//!    uniform file: across the 576,296 groups of the offline table no
+//!    gets an `mbyp` into a fresh value first. The uniform file is the
+//!    common case: across the 576,296 groups of the offline table no
 //!    arithmetic operation ever reads `shared` -- 31,555 `mbyp`s do, and
-//!    their results are what the arithmetic reads. Whether the hardware
-//!    would accept a uniform in an `fmad` directly is a question the corpus
-//!    cannot answer, and a program is not the place to ask it.
+//!    their results are what the arithmetic reads. The corpus cannot say
+//!    whether the hardware would take a uniform in an `fmad`, so a board was
+//!    asked: gl_test case 270 on the AM62P. The forms that passed there
+//!    ([`uniform_in_place`]) read the uniform where it is; a factor in the
+//!    slot the case did not run changes places with the other one.
 //! 3. **A modifier no form of the operation carries on that slot** is moved:
 //!    first by an exact algebraic identity where one exists (a product's sign
 //!    moves between its factors; a sum's operands commute), and otherwise into
@@ -185,12 +187,17 @@ const FONE: u16 = 64;
 /// 2026-09-23; `every_attested_bank_occurs_in_the_corpus` re-measures every
 /// entry). A file absent here for a slot is one pco never put there, and
 /// this pass moves the value rather than find out on a board.
+///
+/// `Shared` in `fmad` slots 0 and 2 and `fmul` slot 0 is not from the corpus:
+/// a board has been asked (gl_test case 270,
+/// `tools/cts/log/2026-12-31-am62p-gltest-b4639cc2`). Which registers and
+/// modifiers it holds for is [`uniform_in_place`]'s to say.
 pub fn attested_banks(op: &str, slot: usize) -> &'static [Bank] {
     use Bank::*;
     const TSV: &[Bank] = &[Temp, Special, VtxIn];
     match (op, slot) {
-        ("fadd" | "fmul", 0 | 1) => TSV,
-        ("fmad", 0..=2) => TSV,
+        ("fmul", 0) | ("fmad", 0 | 2) => &[Temp, Special, VtxIn, Shared],
+        ("fadd", 0 | 1) | ("fmul" | "fmad", 1) => TSV,
         ("frcp" | "frsq", 0) => &[Temp, VtxIn],
         ("fexp" | "flog", 0) => &[Temp],
         /* The derivatives: 89 groups each, every one reading a temporary. */
@@ -242,6 +249,39 @@ pub fn attested_mods(op: &str) -> &'static [u16] {
     }
 }
 
+/// Does `op` read shared register `reg` with modifiers `m` in `slot` itself,
+/// with no move first? Yes for what gl_test case 270 passed on the AM62P:
+/// `fmad` slots 0 and 2 and `fmul` slot 0, plain or negated, and in slot 0
+/// `abs` and the negate of it. Not for a floor or an `abs` in slot 2, which
+/// the case did not run, nor past sh255, where the register wraps (the case's
+/// last form, and [`SHARED_DIRECT_LIMIT`]).
+pub fn uniform_in_place(op: &str, slot: usize, reg: u16, m: Mods) -> bool {
+    let form = match (op, slot) {
+        ("fmad" | "fmul", 0) => !m.flr,
+        ("fmad", 2) => !m.flr && !m.abs,
+        _ => false,
+    };
+    form && reg < SHARED_DIRECT_LIMIT
+}
+
+/// The modifier sets outside [`attested_mods`] that case 270 passed, all on a
+/// uniform in slot 0: `fmul`'s negate, and the negate of `abs`, which the case
+/// ran in `fmad` with slot 2 negated too and no other way.
+fn board_mods(op: &str) -> &'static [u16] {
+    match op {
+        "fmul" => &[N0, N0 | A0],
+        "fmad" => &[N0 | A0 | N2],
+        _ => &[],
+    }
+}
+
+/// Is the modifier set of `srcs` one `op` is known to carry?
+fn mods_ok(op: &str, srcs: &[Option<SelSrc>; 3]) -> bool {
+    let set = mods_mask(&[mods_of(&srcs[0]), mods_of(&srcs[1]), mods_of(&srcs[2])]);
+    attested_mods(op).contains(&set)
+        || (matches!(srcs[0], Some(SelSrc::Fixed { bank: Bank::Shared, .. })) && board_mods(op).contains(&set))
+}
+
 /// The one hardware operation a group becomes, when it is one this pass and
 /// the builder handle.
 fn single_op(g: &SelGroup) -> Option<&'static str> {
@@ -281,6 +321,10 @@ pub struct PrepareStats {
     pub bank_move: u32,
     /// Products whose sign moved from the second factor to the first.
     pub sign_moved: u32,
+    /// Uniforms read in place only, so copied nowhere ([`plan_copies`]).
+    pub in_place: u32,
+    /// Products whose factors were swapped to read a uniform in place.
+    pub uniform_swapped: u32,
     /// Sums whose operands were swapped to put a negation on slot 0.
     pub swapped: u32,
     /// Operands moved because no form carries their modifiers.
@@ -310,6 +354,85 @@ struct Prep<'a> {
     out: AVec<'a, SelGroup>,
     next: u32,
     stats: PrepareStats,
+    copied: Copied,
+}
+
+/// The shared registers below [`SHARED_DIRECT_LIMIT`] that are read through a
+/// copy even where [`uniform_in_place`] allows otherwise ([`plan_copies`]):
+/// one bit each.
+#[derive(Clone, Copy, Default)]
+struct Copied([u64; 4]);
+
+impl Copied {
+    const ALL: Copied = Copied([u64::MAX; 4]);
+
+    fn has(&self, reg: u16) -> bool {
+        self.0.get(usize::from(reg / 64)).is_some_and(|w| w & (1 << (reg % 64)) != 0)
+    }
+    fn add(&mut self, reg: u16) {
+        if let Some(w) = self.0.get_mut(usize::from(reg / 64)) {
+            *w |= 1 << (reg % 64);
+        }
+    }
+}
+
+/// The most reads in place that are not longer than one copy they share: a
+/// source section that names the shared file is two bytes wider than the one
+/// for two low temporaries, and the copy is a group of ten bytes.
+const MOST_IN_PLACE: u8 = 5;
+
+/// Which uniforms keep their copy. Reading in place pays when it removes the
+/// copy, so a uniform keeps it when some group reads it where only a copy will
+/// do (that one copy serves every reader, [`share_common`]), or when more than
+/// [`MOST_IN_PLACE`] operands read it. `groups`: the program as `prepare_one`
+/// will see it, walked twice. Also returns how many uniforms are read in place
+/// only: at least as many copies less.
+fn plan_copies(
+    groups: impl Iterator<Item = SelGroup> + Clone,
+    outputs: &[(IoSlot, [Option<SelSrc>; 4])],
+) -> (Copied, u32) {
+    let product = |g: &SelGroup| single_op(g).filter(|op| matches!(*op, "fmul" | "fmad"));
+    let shared = |s: &SelSrc| match s {
+        SelSrc::Fixed { bank: Bank::Shared, reg, .. } => Some(*reg),
+        _ => None,
+    };
+    let mut copied = Copied::default();
+    for s in outputs.iter().flat_map(|(_, c)| c.iter().flatten()) {
+        shared(s).into_iter().for_each(|r| copied.add(r));
+    }
+    for g in groups.clone().filter(|g| product(g).is_none()) {
+        g.srcs.iter().flatten().filter_map(shared).for_each(|r| copied.add(r));
+    }
+    let mut reads = [0u8; SHARED_DIRECT_LIMIT as usize];
+    for g in groups {
+        let Some(op) = product(&g) else { continue };
+        let mut srcs = g.srcs;
+        for s in srcs.iter_mut().flatten() {
+            /* a constant register or a move's temporary by then */
+            if matches!(s, SelSrc::Imm(_)) {
+                *s = SelSrc::Fixed { bank: Bank::Special, reg: 0, mods: Mods::default() };
+            }
+        }
+        let mut unused = PrepareStats::default();
+        canonicalise(op, &mut srcs, &mut unused);
+        swap_for_uniform(op, &mut srcs, &copied, &mut unused);
+        let whole = mods_ok(op, &srcs);
+        for (slot, s) in srcs.iter().enumerate() {
+            let Some((s, reg)) = s.as_ref().and_then(|s| Some((s, shared(s)?))) else { continue };
+            match reads.get_mut(usize::from(reg)) {
+                Some(n) if whole && bank_ok(op, slot, s, &copied) => *n = n.saturating_add(1),
+                _ => copied.add(reg),
+            }
+        }
+    }
+    let mut in_place = 0;
+    for (reg, n) in (0u16..).zip(reads.iter()).filter(|(_, n)| **n > 0) {
+        if *n > MOST_IN_PLACE {
+            copied.add(reg);
+        }
+        in_place += u32::from(!copied.has(reg));
+    }
+    (copied, in_place)
 }
 
 impl<'a> Prep<'a> {
@@ -404,7 +527,7 @@ impl<'a> Prep<'a> {
         };
         /* The move's own operand must be one it can read. */
         let op = single_op(&g).ok_or(PrepareError::Unsupported("a move with no single-operation shape"))?;
-        if !bank_ok(op, 0, &bare) {
+        if !bank_ok(op, 0, &bare, &self.copied) {
             return Err(PrepareError::Unsupported("a value in a file no move is seen reading"));
         }
         let m = [mods_of(&g.srcs[0]), Mods::default(), Mods::default()];
@@ -436,9 +559,16 @@ fn mods_of(s: &Option<SelSrc>) -> Mods {
 }
 
 /// Is `s`'s file one `op` is seen reading in `slot`? A virtual value will be
-/// a temporary.
-fn bank_ok(op: &str, slot: usize, s: &SelSrc) -> bool {
+/// a temporary. A uniform is read by arithmetic only as [`uniform_in_place`]
+/// allows and when it is not one of `copied`; a move takes any
+/// (`index_high_shared` rewrites the high ones).
+fn bank_ok(op: &str, slot: usize, s: &SelSrc, copied: &Copied) -> bool {
     let bank = match s {
+        SelSrc::Fixed { bank: Bank::Shared, reg, mods } if op != "mbyp" => {
+            return attested_banks(op, slot).contains(&Bank::Shared)
+                && uniform_in_place(op, slot, *reg, *mods)
+                && !copied.has(*reg);
+        }
         SelSrc::Virtual { .. } => Bank::Temp,
         SelSrc::Fixed { bank, .. } => *bank,
         SelSrc::Imm(_) => return false,
@@ -474,6 +604,30 @@ fn canonicalise(op: &str, srcs: &mut [Option<SelSrc>; 3], stats: &mut PrepareSta
     }
 }
 
+/// Swap a product's factors when that puts a uniform where the operation
+/// reads it in place (slot 0) and costs nothing else: slot 0 holds no such
+/// uniform already, the other factor can stand in slot 1, and the modifiers
+/// are still a set the operation carries. Exact, `a * b == b * a`. Runs after
+/// [`canonicalise`], so slot 1 has no negate; one that lands there moves back.
+fn swap_for_uniform(op: &str, srcs: &mut [Option<SelSrc>; 3], copied: &Copied, stats: &mut PrepareStats) {
+    let (Some(a), Some(b)) = (srcs[0], srcs[1]) else { return };
+    let shared = |s: &SelSrc| matches!(s, SelSrc::Fixed { bank: Bank::Shared, .. });
+    if !shared(&b) || (shared(&a) && bank_ok(op, 0, &a, copied)) {
+        return;
+    }
+    let (ma, mb) = (mods_of(&srcs[0]), mods_of(&srcs[1]));
+    let first = with_mods(b, Mods { neg: ma.neg != mb.neg, ..mb });
+    let second = with_mods(a, Mods { neg: false, ..ma });
+    let t = [Some(first), Some(second), srcs[2]];
+    /* a factor that is a uniform too is moved for slot 1, as it would be
+     * for slot 0 */
+    let second_ok = shared(&a) || bank_ok(op, 1, &second, copied);
+    if bank_ok(op, 0, &first, copied) && second_ok && mods_ok(op, &t) {
+        *srcs = t;
+        stats.uniform_swapped += 1;
+    }
+}
+
 /// Close every gap between selection's groups and the builder's; see the
 /// module documentation. Returns a new [`Selected`] whose groups, outputs and
 /// virtual register count include what was inserted.
@@ -486,7 +640,7 @@ pub fn prepare_counted<'a>(
     sel: &Selected<'a>,
     arena: &'a Arena<'a>,
 ) -> Result<(Selected<'a>, PrepareStats), PrepareError> {
-    prepare_with(sel, arena, &[])
+    prepare_with(sel, arena, &[], false)
 }
 
 /// [`prepare_counted`] with each sum of a product it alone reads made one
@@ -499,15 +653,99 @@ pub fn prepare_fused<'a>(
     invariant: &[IoSlot],
 ) -> Result<(Selected<'a>, PrepareStats), PrepareError> {
     let pairs = fusion_pairs(sel, arena, invariant)?;
-    prepare_with(sel, arena, pairs)
+    let start = arena.used();
+    let first = prepare_with(sel, arena, pairs, false)?;
+    /* The outputs' consecutive registers are the allocator's luck, and a copy
+     * less moves every value after it: a split output costs up to a group a
+     * component. Where fewer copies went than that, the program with every
+     * uniform copied may be the shorter one, so both are measured. */
+    let components = sel.outputs.iter().map(|(_, c)| c.iter().flatten().count() as u32).sum::<u32>();
+    if first.1.in_place == 0 || first.1.in_place > components {
+        return Ok(first);
+    }
+    let mark = arena.used();
+    let here = length(&first.0, arena).filter(|l| l.split > 0);
+    // SAFETY: `length` returns no reference, and nothing else was allocated
+    // after `mark`.
+    unsafe { arena.reset_to(mark) };
+    let Some(here) = here else { return Ok(first) };
+    let copies = match prepare_with(sel, arena, pairs, true) {
+        Ok((p, _)) => length(&p, arena),
+        Err(_) => None,
+    };
+    // SAFETY: as above; `p` is gone with its arm.
+    unsafe { arena.reset_to(mark) };
+    if copies.is_none_or(|c| (c.groups, c.temps) >= (here.groups, here.temps)) {
+        return Ok(first);
+    }
+    // SAFETY: `first` is the only thing allocated after `start` that is still
+    // named, and it is not read again; `pairs` lies below.
+    unsafe { arena.reset_to(start) };
+    prepare_with(sel, arena, pairs, true)
+}
+
+/// What [`length`] says of a prepared program.
+struct Length {
+    /// Its groups, with the moves or writes its outputs take.
+    groups: u32,
+    temps: u16,
+    /// Of `groups`, those a better placement of the outputs would save.
+    split: u32,
+}
+
+/// How long `sel` gets once shared and allocated: its groups, and what its
+/// outputs cost where the allocator leaves them (a fragment colour's pack
+/// reads four consecutive temporaries or takes four moves; a vertex output is
+/// one write a run). None when it does not get that far.
+fn length<'a>(sel: &Selected<'a>, arena: &'a Arena<'a>) -> Option<Length> {
+    use super::alloc::{allocate, boundary_of};
+    let sel = share_common(sel, arena).ok()?;
+    let buf = arena.alloc_filled(4 * (sel.inputs.len() + sel.outputs.len()) + 3, VReg(0)).ok()?;
+    let boundary = boundary_of(&sel, buf).ok()?;
+    /* a fragment shader's iterated inputs: the temporaries below the highest
+     * one named are theirs */
+    let named = sel.groups.iter().flat_map(|g| g.srcs.iter().flatten());
+    let pinned = named
+        .chain(sel.outputs.iter().flat_map(|(_, c)| c.iter().flatten()))
+        .filter_map(|s| match s {
+            SelSrc::Fixed { bank: Bank::Temp, reg, .. } => Some(*reg + 1),
+            _ => None,
+        })
+        .max()
+        .unwrap_or(0);
+    let al = allocate(sel.groups, super::chain::LIMITS, (0..pinned).map(|r| (Bank::Temp, r)), boundary, arena).ok()?;
+    let place = |s: &Option<SelSrc>| match s {
+        Some(SelSrc::Virtual { v, .. }) => Some((Bank::Temp, al.assignment.get(v.0 as usize).copied()?)),
+        Some(SelSrc::Fixed { bank, reg, .. }) => Some((*bank, *reg)),
+        _ => None,
+    };
+    let (mut tail, mut split, mut moved) = (0, 0, 0);
+    for (slot, comps) in sel.outputs {
+        let at = comps.each_ref().map(place);
+        let next = |k: usize| match (at[k - 1], at[k]) {
+            (Some((b, r)), Some((c, q))) => b == c && b != Bank::Special && q == r + 1,
+            _ => false,
+        };
+        let breaks = (1..4).filter(|&k| at[k].is_some() && !next(k)).count() as u32;
+        if matches!(slot, IoSlot::FragColor(_)) {
+            let run = breaks == 0 && at.iter().all(|x| matches!(x, Some((Bank::Temp, _))));
+            let moves = if run { 0 } else { 4 };
+            (tail, split, moved) = (tail + moves, split + moves, moved.max(moves));
+        } else {
+            (tail, split) = (tail + breaks, split + breaks);
+        }
+    }
+    Some(Length { groups: sel.groups.len() as u32 + tail, temps: al.temps + moved as u16, split })
 }
 
 /// [`prepare_counted`], with `pairs` applied as it copies: each pair's
 /// product is left out and its sum replaced by the pair's `fmad`.
+/// `copy_all`: no uniform is read in place.
 fn prepare_with<'a>(
     sel: &Selected<'a>,
     arena: &'a Arena<'a>,
     pairs: &[(u32, u32, SelGroup)],
+    copy_all: bool,
 ) -> Result<(Selected<'a>, PrepareStats), PrepareError> {
     /* Above every value anything names: the groups, the outputs, the inputs
      * and selection's own count. Two passes that each took "the highest the
@@ -545,7 +783,7 @@ fn prepare_with<'a>(
      * behind in the arena, and the moves this pass adds are a fraction of
      * the program (femtovg's filter_image: 1,500 groups in, 1,504 out). */
     let out = AVec::with_capacity(arena, sel.groups.len() + sel.groups.len() / 2)?;
-    let mut p = Prep { arena, out, next, stats: PrepareStats::default() };
+    let mut p = Prep { arena, out, next, stats: PrepareStats::default(), copied: Copied::default() };
     p.stats.fused = pairs.iter().filter(|q| q.2.op == SelOp::Alu(AluOp::Ffma)).count() as u32;
     p.stats.saturated = pairs.iter().filter(|q| q.2.op == SelOp::Machine(MachineOp::Fsat)).count() as u32;
     /* The products the pairs consume, sorted for the look-up. */
@@ -554,19 +792,25 @@ fn prepare_with<'a>(
         *d = q.0;
     }
     products.sort_unstable();
+    let products: &[u32] = products;
     let mut next_pair = 0usize;
-
-    for (idx, g0) in sel.groups.iter().enumerate() {
-        if products.binary_search(&(idx as u32)).is_ok() {
-            continue;
-        }
-        let gr = match pairs.get(next_pair) {
+    /* the program with the pairs applied */
+    let fused = sel.groups.iter().enumerate().filter(|(i, _)| products.binary_search(&(*i as u32)).is_err()).map(
+        move |(idx, g0)| match pairs.get(next_pair) {
             Some(q) if q.1 as usize == idx => {
                 next_pair += 1;
                 q.2
             }
             _ => *g0,
-        };
+        },
+    );
+    if copy_all {
+        p.copied = Copied::ALL;
+    } else {
+        (p.copied, p.stats.in_place) = plan_copies(fused.clone(), sel.outputs);
+    }
+
+    for gr in fused {
         let g = &gr;
         /* `sqrt(x)` is `frcp(frsq(x))`, which is what pco emits for it (NIR
          * `lower_fsqrt`; measured on a `sqrt(u)` shader with pco_shc
@@ -734,10 +978,13 @@ fn prepare_one(p: &mut Prep<'_>, g: SelGroup) -> Result<(), PrepareError> {
             }
         }
         canonicalise(op, &mut g.srcs, &mut p.stats);
+        if matches!(op, "fmul" | "fmad") {
+            swap_for_uniform(op, &mut g.srcs, &p.copied, &mut p.stats);
+        }
 
         for (i, src) in g.srcs[..n].iter_mut().enumerate() {
             let Some(s) = *src else { continue };
-            if !bank_ok(op, i, &s) {
+            if !bank_ok(op, i, &s, &p.copied) {
                 p.stats.bank_move += 1;
                 *src = Some(p.copy(s)?);
             }
@@ -777,7 +1024,7 @@ fn prepare_one(p: &mut Prep<'_>, g: SelGroup) -> Result<(), PrepareError> {
          * into floor(|x|) (found running abs(floor(x)) against the IR). */
         let n = g.op.arity();
         let ms = |g: &SelGroup| [mods_of(&g.srcs[0]), mods_of(&g.srcs[1]), mods_of(&g.srcs[2])];
-        let attested = |g: &SelGroup| attested_mods(op).contains(&mods_mask(&ms(g)));
+        let attested = |g: &SelGroup| mods_ok(op, &g.srcs);
         'fix: while !attested(&g) {
             for slot in 0..n {
                 let m = ms(&g)[slot];
@@ -1560,8 +1807,9 @@ pub const SHARED_DIRECT_LIMIT: u16 = 256;
 /// below the limit stay direct.
 ///
 /// It runs after [`prepare_counted`] and [`share_common`], on the final
-/// register numbers. `prepare` has moved every uniform into an `mbyp` by
-/// then, so the groups that still read the shared file are those moves (an
+/// register numbers. `prepare` has moved every uniform past the limit into an
+/// `mbyp` by then (arithmetic reads in place only below it,
+/// [`uniform_in_place`]), so the groups that read one there are those moves (an
 /// `mbyp` takes an `idx0` source in slot 0, [`attested_banks`]) and a
 /// sample's descriptor words (image and sampler state, `build_smp`).
 /// `share_common` must not run on the result: it would merge two `idx0`
@@ -2101,11 +2349,14 @@ mod tests {
                 continue;
             }
             for i in 0..gr.op.arity() {
-                assert!(bank_ok(op, i, gr.srcs[i].as_ref().unwrap()), "{gr:?}: slot {i} still unreadable");
+                assert!(
+                    bank_ok(op, i, gr.srcs[i].as_ref().unwrap(), &Copied::default()),
+                    "{gr:?}: slot {i} still unreadable"
+                );
             }
             let m = [mods_of(&gr.srcs[0]), mods_of(&gr.srcs[1]), mods_of(&gr.srcs[2])];
             assert!(instr_region(op, PH_0, &m, &[]).is_ok(), "{gr:?}: modifiers no form carries");
-            assert!(attested_mods(op).contains(&mods_mask(&m)), "{gr:?}: a modifier set pco never uses");
+            assert!(mods_ok(op, &gr.srcs), "{gr:?}: a modifier set neither pco nor case 270 uses");
         }
         assert_eq!(eval(groups, &outputs), eval(p.groups, p.outputs), "the rewrite changed what the program computes");
     }
@@ -2325,12 +2576,145 @@ mod tests {
     #[test]
     fn a_uniform_is_moved_before_arithmetic_reads_it() {
         let mut p = base();
-        p.push(g(SelOp::Alu(AluOp::Fmul), 2, [Some(fixed(Bank::Shared, 3, NONE)), Some(virt(1, NONE)), None]));
+        p.push(g(SelOp::Alu(AluOp::Fadd), 2, [Some(fixed(Bank::Shared, 3, NONE)), Some(virt(1, NONE)), None]));
         same_meaning(&p, pos(2), |s| s.bank_move);
         /* ...and a negated one gets a plain move before the negating one. */
         let mut p = base();
         p.push(g(SelOp::Copy, 2, [Some(fixed(Bank::Shared, 5, NEG)), None, None]));
         same_meaning(&p, pos(2), |s| s.plain_first);
+    }
+
+    /// `groups` prepared: the program and what was done.
+    fn prepared(groups: &[SelGroup], out: [Option<SelSrc>; 4]) -> (Vec<SelGroup>, PrepareStats) {
+        let outputs = [(IoSlot::Position, out)];
+        let sel = Selected { groups, vregs: 32, outputs: &outputs, inputs: &[], discard: None, alpha_to_one: None };
+        let mut buf = std::vec![0u8; 64 << 10];
+        let arena = Arena::new(&mut buf);
+        let (p, st) = prepare_counted(&sel, &arena).expect("prepares");
+        (p.groups.to_vec(), st)
+    }
+
+    /// A uniform in each confirmed slot, each modifier case 270 ran, and as
+    /// the second factor: no group is added, and the value is the same.
+    #[test]
+    fn a_uniform_is_read_in_place_where_the_board_reads_one() {
+        let (abs, na) = (Mods { abs: true, ..NONE }, Mods { neg: true, abs: true, flr: false });
+        let (fma, mul) = (SelOp::Alu(AluOp::Ffma), SelOp::Alu(AluOp::Fmul));
+        let sh = |r, m| Some(fixed(Bank::Shared, r, m));
+        let v = |r| Some(virt(r, NONE));
+        let mut forms = Vec::new();
+        for m in [NONE, NEG, abs, na] {
+            /* the sets of modifiers pco or the case carries on an `fmad` */
+            let c = if m == na { sh(3, NEG) } else { v(1) };
+            forms.push((fma, [sh(1, m), v(0), c]));
+            forms.push((fma, [v(0), sh(1, m), c]));
+            forms.push((mul, [sh(1, m), v(0), None]));
+            forms.push((mul, [v(0), sh(1, m), None]));
+        }
+        for m in [NONE, NEG] {
+            forms.push((fma, [v(0), v(1), sh(3, m)]));
+            forms.push((fma, [sh(3, m), v(1), sh(3, m)]));
+        }
+        for (op, srcs) in forms {
+            let mut p = base();
+            p.push(g(op, 2, srcs));
+            same_meaning(&p, pos(2), |s| s.in_place);
+            let (got, _) = prepared(&p, pos(2));
+            assert_eq!(got.len(), p.len(), "{srcs:?}: {got:?}");
+        }
+    }
+
+    /// What the board was not asked, or answered no to, keeps its copy: a
+    /// floor, an `abs` in slot 2, a second uniform factor, a register past
+    /// sh255.
+    #[test]
+    fn a_uniform_the_board_did_not_read_in_place_is_copied() {
+        let abs = Mods { abs: true, ..NONE };
+        let (fma, mul) = (SelOp::Alu(AluOp::Ffma), SelOp::Alu(AluOp::Fmul));
+        let sh = |r, m| Some(fixed(Bank::Shared, r, m));
+        let v = |r| Some(virt(r, NONE));
+        for (op, srcs, in_place) in [
+            (mul, [sh(1, FLR), v(0), None], 0),
+            (fma, [v(0), v(1), sh(3, abs)], 0),
+            (mul, [sh(1, NONE), sh(2, NONE), None], 1),
+        ] {
+            let mut p = base();
+            p.push(g(op, 2, srcs));
+            same_meaning(&p, pos(2), |s| s.bank_move);
+            assert_eq!(prepared(&p, pos(2)).1.in_place, in_place, "{srcs:?}");
+        }
+        for (reg, copies) in [(255, 0), (256, 1)] {
+            let mut p = base();
+            p.push(g(mul, 2, [sh(reg, NONE), v(0), None]));
+            assert_eq!(prepared(&p, pos(2)).1.bank_move, copies, "sh{reg}");
+        }
+    }
+
+    /// A uniform some group needs a copy of is read from that copy by all,
+    /// and one with many readers keeps its one copy: the wider source section
+    /// of each would cost more bytes than the copy.
+    #[test]
+    fn a_uniform_is_read_in_place_only_where_its_copy_goes() {
+        let uniform = fixed(Bank::Shared, 1, NONE);
+        let sh = Some(uniform);
+        let mul = |d: u32| g(SelOp::Alu(AluOp::Fmul), d, [sh, Some(virt(d - 1, NONE)), None]);
+        let shared_reads = |p: &[SelGroup]| {
+            p.iter().filter(|g| g.op != SelOp::Copy && g.srcs.iter().flatten().any(|s| strip(*s) == uniform)).count()
+        };
+        for readers in 1..=8u32 {
+            let mut p = base();
+            p.extend((2..2 + readers).map(mul));
+            let (got, _) = prepared(&p, pos(1 + readers));
+            let want = if readers <= u32::from(MOST_IN_PLACE) { readers as usize } else { 0 };
+            assert_eq!(shared_reads(&got), want, "{readers} readers");
+        }
+        let mut p = base();
+        p.push(mul(2));
+        p.push(g(SelOp::Alu(AluOp::Fadd), 3, [sh, Some(virt(2, NONE)), None]));
+        assert_eq!(shared_reads(&prepared(&p, pos(3)).0), 0, "the sum needs the copy");
+    }
+
+    /// [`MOST_IN_PLACE`]'s two sizes, from the builder.
+    #[test]
+    fn the_reads_in_place_are_no_longer_than_their_copy() {
+        use super::super::assemble::build_group;
+        let t = |r| Some(fixed(Bank::Temp, r, NONE));
+        let sh = |r| Some(fixed(Bank::Shared, r, NONE));
+        let len = |op: SelOp, srcs| {
+            let dst = Some(SelDst::Fixed { bank: Bank::Temp, reg: 2 });
+            build_group(&SelGroup { op, ty: OpType::F32, dst, srcs }).expect("builds").total
+        };
+        let (fma, mul) = (SelOp::Alu(AluOp::Ffma), SelOp::Alu(AluOp::Fmul));
+        let wider = [
+            len(mul, [sh(255), t(1), None]) - len(mul, [t(0), t(1), None]),
+            len(fma, [sh(255), t(1), t(3)]) - len(fma, [t(0), t(1), t(3)]),
+            len(fma, [t(0), t(1), sh(255)]) - len(fma, [t(0), t(1), t(3)]),
+        ];
+        let most = wider.iter().max().unwrap() * usize::from(MOST_IN_PLACE);
+        assert!(most <= len(SelOp::Copy, [sh(255), None, None]), "{wider:?}");
+    }
+
+    /// gl_DepthRange in a colour: one copy less would leave the four values
+    /// apart, and the pack would need four moves. The longer form is not kept.
+    #[test]
+    fn a_copy_that_keeps_an_output_together_stays() {
+        let half = Some(SelSrc::Imm(0.5f32.to_bits()));
+        let groups = [
+            g(SelOp::Copy, 0, [Some(fixed(Bank::Shared, 0, NONE)), None, None]),
+            g(SelOp::Alu(AluOp::Ffma), 2, [Some(fixed(Bank::Shared, 2, NONE)), half, half]),
+            g(SelOp::Copy, 1, [Some(fixed(Bank::Shared, 1, NONE)), None, None]),
+            g(SelOp::Copy, 3, [Some(SelSrc::Imm(1.0f32.to_bits())), None, None]),
+        ];
+        let outputs = [(IoSlot::FragColor(0), [0, 1, 2, 3].map(|v| Some(virt(v, NONE))))];
+        let sel =
+            Selected { groups: &groups, vregs: 4, outputs: &outputs, inputs: &[], discard: None, alpha_to_one: None };
+        let mut buf = std::vec![0u8; 64 << 10];
+        let arena = Arena::new(&mut buf);
+        let [copied, in_place] =
+            [true, false].map(|all| length(&prepare_with(&sel, &arena, &[], all).unwrap().0, &arena).unwrap().groups);
+        assert!(copied < in_place, "the case this is about: {copied} and {in_place} groups");
+        let (kept, _) = prepare_fused(&sel, &arena, &[]).unwrap();
+        assert_eq!(length(&kept, &arena).unwrap().groups, copied);
     }
 
     #[test]

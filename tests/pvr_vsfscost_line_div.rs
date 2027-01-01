@@ -32,7 +32,7 @@ const INC: &str = include_str!("../driver/tools/pvrlab/gl_test_vsfscost.inc");
 /// and 317 with every signed or non-power-of-two constant divisor the
 /// general divide (issue #31114's count). A change that moves one moves it
 /// here, with its reason in the commit.
-const GROUPS: [(u32, usize); 4] = [(0, 235), (1, 241), (3, 249), (7, 268)];
+const GROUPS: [(u32, usize); 4] = [(0, 218), (1, 224), (3, 232), (7, 251)];
 
 /// The C string literals of `static const char <name>[] = ...;` in [`INC`],
 /// joined and unescaped.
