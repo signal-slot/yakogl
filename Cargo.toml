@@ -293,6 +293,14 @@ msaa-fbo = ["yakogl-pvr?/msaa-fbo", "yakogl-vivante?/msaa-fbo", "yakogl-v3d?/msa
 # feature builds and claims nothing. Off by default; without it the
 # extension is not listed.
 color-buffer-float = ["yakogl-core/color-buffer-float", "yakogl-v3d?/color-buffer-float"]
+# The PowerVR back end gives equal vertices of a long non-indexed triangle
+# list one index, so that the hardware's vertex reuse can skip a repeat
+# (fix 2 of docs/notes/pvr-terrain-heavy-kick.md; src/pvr/vertex_reuse.rs).
+# Off by default, the gain is not measured on a board: without it every
+# such draw is recorded as before. A board image turns it on with the
+# driver's Kconfig YAKOGL_DRV_GPU_PVR_VERTEX_REUSE (default n), a CMake
+# build with YAKOGL_PVR_VERTEX_REUSE.
+pvr-vertex-reuse = ["yakogl-pvr?/pvr-vertex-reuse"]
 # The PowerVR back end's hardware instance divisors (P3,
 # docs/notes/instanceid-per-draw.md, row "P3 (full path)"): with it the back
 # end reports `max_instance_divisor` 0xffff and divides per stream in the PDS

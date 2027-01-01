@@ -5839,8 +5839,12 @@ pub extern "C" fn pvr_backend_shutdown() {
         glog!("pvr_backend: shutdown: kick {} did not complete: the backend's pool memory is kept", last);
         b.inited = false;
         held_release(); /* the OSAL keeps them until that kick is done */
+        #[cfg(feature = "pvr-vertex-reuse")]
+        super::vertex_reuse::reset(|_| ()); /* its lists are kept too */
         return;
     }
+    #[cfg(feature = "pvr-vertex-reuse")]
+    super::vertex_reuse::reset(osal::gpu_free_now);
     /* Everything pvr_backend_init() and the draws allocated (the owner
      * report's backend lines name the same set): the frame sets in use, the
      * persistent programs and tables, the depth/stencil buffers. The
@@ -11678,6 +11682,12 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
         if irc != 0 {
             return irc;
         }
+    }
+    /* equal vertices of a long triangle list under one index
+     * (vertex_reuse.rs; off unless the build asks for it) */
+    #[cfg(feature = "pvr-vertex-reuse")]
+    if index_gpu == 0 {
+        index_gpu = super::vertex_reuse::list_for(d, vs, first, count, HEAP_GENERAL_BASE, held_free).unwrap_or(0);
     }
     if index_gpu == 0 {
         rc = seq_indices_ensure(b, count);

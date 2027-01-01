@@ -193,6 +193,15 @@ pub(super) fn is_active(c: &GlContext) -> bool {
     !crate::REPORT_ES2 && current(c).active
 }
 
+/// The current context's bound object is active (paused or not), for a back
+/// end that draws differently then (the PowerVR's index reuse does not:
+/// src/pvr/vertex_reuse.rs). False with no current context.
+pub fn active_now() -> bool {
+    // SAFETY: gl_ctx is null or points into the context pool; read only, and
+    // the reference does not outlive this call.
+    unsafe { super::context::gl_ctx.as_ref() }.is_some_and(is_active)
+}
+
 /// The bound object is paused (GL_TRANSFORM_FEEDBACK_PAUSED).
 pub(super) fn is_paused(c: &GlContext) -> bool {
     !crate::REPORT_ES2 && current(c).paused

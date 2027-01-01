@@ -262,6 +262,12 @@ function(yakogl_add_capi_archive)
   if(YAKOGL_COLOR_BUFFER_FLOAT)
     list(APPEND _features "color-buffer-float")
   endif()
+  # The PowerVR back end's index reuse for non-indexed triangle lists (the
+  # crate's `pvr-vertex-reuse`), a global too: off unless the image asks
+  # for it (the driver's Kconfig YAKOGL_DRV_GPU_PVR_VERTEX_REUSE).
+  if(YAKOGL_PVR_VERTEX_REUSE)
+    list(APPEND _features "pvr-vertex-reuse")
+  endif()
   # The PowerVR back end's hardware instance divisors (the crate's
   # `pvr-instance-divisor`), a global too: off unless a build tree asks for
   # them (the Kconfig image switch YAKOGL_PVR_INSTANCE_DIVISOR).

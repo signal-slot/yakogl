@@ -218,6 +218,14 @@ if(CONFIG_YAKOGL)
   else()
     set(YAKOGL_GL_TEST_RUNNER OFF)
   endif()
+  # The PowerVR index reuse for non-indexed triangle lists (the crate's
+  # `pvr-vertex-reuse` feature), off unless the image selects the driver's
+  # option; yakogl_add_capi_archive() reads this variable too.
+  if(CONFIG_YAKOGL_DRV_GPU_PVR_VERTEX_REUSE)
+    set(YAKOGL_PVR_VERTEX_REUSE ON)
+  else()
+    set(YAKOGL_PVR_VERTEX_REUSE OFF)
+  endif()
   # The PowerVR hardware instance divisors (the crate's
   # `pvr-instance-divisor` feature), off unless the image selects them;
   # yakogl_add_capi_archive() reads this variable too.

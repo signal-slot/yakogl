@@ -737,6 +737,23 @@ impl Drop for Lock {
     }
 }
 
+/// An observer of [`cache_flush`] ([`set_write_hook`]).
+pub type WriteHook = fn(cpu: *const c_void, n: usize);
+
+static WRITE_HOOK: crate::util::Global<Option<WriteHook>> = crate::util::Global::new(None);
+
+/// Install (or, with None, remove) an observer of [`cache_flush`]: it is
+/// told every range the library publishes to the GPU, before the platform
+/// flushes it. A CPU write the GPU is to see ends in a flush of its range
+/// (the OSAL's contract), so the observer sees every such write to mapped
+/// memory. The PowerVR back end's index reuse sets it to drop an index list
+/// made from bytes that were written since (src/pvr/vertex_reuse.rs). The
+/// observer must not flush or allocate.
+pub fn set_write_hook(hook: Option<WriteHook>) {
+    // SAFETY: single-threaded by contract; no other reference is live.
+    unsafe { *WRITE_HOOK.get() = hook };
+}
+
 /// CPU writes -> memory, before the GPU reads them.
 ///
 /// # Safety
@@ -744,6 +761,9 @@ impl Drop for Lock {
 pub unsafe fn cache_flush(cpu: *mut c_void, n: usize) {
     if cpu.is_null() || n == 0 {
         return;
+    }
+    if let Some(seen) = *WRITE_HOOK.get() {
+        seen(cpu, n);
     }
     if let Some(f) = ops().and_then(|o| o.cache_flush) {
         f(cpu, n);
