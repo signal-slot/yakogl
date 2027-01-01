@@ -20,11 +20,14 @@
  *
  *     live + free + dropped == bump - base
  *
- * `dropped` is memory the pool can no longer hand out: alignment padding
- * skipped when splitting a free block or when bumping, and blocks lost when
- * the list is full. A *refused* double free is not dropped -- those bytes are
- * still on the list from the first free -- so it has its own counter and stays
- * out of this one, or the leak metric lies.
+ * `dropped` is memory the pool can no longer hand out: blocks lost when the
+ * list is full. Alignment padding goes on the list like any other free block,
+ * so it is dropped only then. A *refused* double free is not dropped -- those
+ * bytes are free from the first free -- so it has its own counter and stays out
+ * of this one, or the leak metric lies.
+ *
+ * Two more hold between calls, and keep the list short: no two free blocks
+ * touch, and no free block ends at the bump (it is given back to it).
  */
 #ifndef GC_RENDER_POOL_H
 #define GC_RENDER_POOL_H
@@ -51,10 +54,14 @@
  *
  * The second row is deliberately harsher than any real renderer -- every
  * allocation a different size -- and it still peaks under a thousand. 1024
- * covers both with headroom and costs 16 KiB of BSS, which is 0.02 % of the
+ * covered both with headroom and costs 16 KiB of BSS, which is 0.02 % of the
  * 64 MiB it manages. Scanning it costs about 1.6 us per operation on the host
  * against 0.65 us at 128; both disappear behind the memset that every
  * allocation already does.
+ *
+ * The table is from when a freed block merged with one neighbour only and
+ * alignment padding was dropped. Merging with both makes the list shorter, even
+ * with the padding on it.
  *
  * Overriding it is for the host test, which sweeps it; the driver ships the
  * default. */
@@ -70,9 +77,10 @@ struct gc_pool_free_block {
 struct gc_pool {
 	size_t base;    /* first usable offset */
 	size_t limit;   /* one past the last usable offset */
-	size_t bump;    /* everything in [base, bump) has been handed out once */
-	size_t last;    /* offset of the newest bump allocation, for the one-block
-			 * undo; SIZE_MAX when there is nothing to undo */
+	size_t bump;    /* [base, bump) is live, free or dropped; what is above is
+			 * unused, or was given back */
+	size_t high;    /* the highest the bump has been: a free between it and the
+			 * bump is a double free */
 	size_t live;    /* bytes currently allocated */
 	size_t dropped; /* bytes the pool can never hand out again */
 	unsigned double_frees; /* frees refused because the range was already free */
@@ -85,7 +93,44 @@ static inline void gc_pool_init(struct gc_pool *p, size_t base, size_t limit)
 	p->base = base;
 	p->limit = limit;
 	p->bump = base;
-	p->last = SIZE_MAX;
+	p->high = base;
+}
+
+/* Put a free block that touches no other on the list. */
+static inline void gc_pool_list_put(struct gc_pool *p, size_t off, size_t size)
+{
+	struct gc_pool_free_block *slot = &p->free[0];
+
+	/* The smallest slot: an empty one (size 0) when there is one. */
+	for (unsigned int i = 1; i < GC_POOL_FREE_SLOTS && slot->size != 0; i++) {
+		if (p->free[i].size < slot->size) {
+			slot = &p->free[i];
+		}
+	}
+	/* When no slot is empty the list is full. Dropping the block that just
+	 * arrived is the obvious thing and the wrong one: it makes the loss
+	 * depend on arrival order rather than on usefulness, and once the list
+	 * fills, every later free is lost the same way. Measured on the
+	 * mixed workload at the old 128 slots, that cost 91 % of all
+	 * freed memory -- and, worse, reuse stopped, so the bump ran
+	 * away to 65 MiB where a working list needs 9.6 MiB.
+	 *
+	 * Keep the largest blocks instead. A big free block can satisfy
+	 * any request a small one can; the reverse is false, so when
+	 * something has to go, the smallest listed block is the one
+	 * worth least. The incoming block is dropped only when it is
+	 * the smallest of the lot.
+	 *
+	 * This bounds the damage rather than removing it: the list is
+	 * still finite, and a workload that outgrows it still loses the
+	 * tail. What it removes is the cliff. */
+	if (slot->size >= size) {
+		p->dropped += size;
+		return;
+	}
+	p->dropped += slot->size;   /* evicted, not the newcomer; 0 when empty */
+	slot->off = off;
+	slot->size = size;
 }
 
 /* Best fit, so a small allocation does not eat a large block. Returns the
@@ -93,7 +138,7 @@ static inline void gc_pool_init(struct gc_pool *p, size_t base, size_t limit)
 static inline size_t gc_pool_free_take(struct gc_pool *p, size_t size, size_t align)
 {
 	struct gc_pool_free_block *best = NULL;
-	size_t off;
+	size_t off, pad_off, pad;
 
 	for (unsigned int i = 0; i < GC_POOL_FREE_SLOTS; i++) {
 		struct gc_pool_free_block *b = &p->free[i];
@@ -115,12 +160,15 @@ static inline size_t gc_pool_free_take(struct gc_pool *p, size_t size, size_t al
 		return SIZE_MAX;
 	}
 	off = GC_POOL_ROUND_UP(best->off, align);
-	/* Whatever the alignment skipped is dropped with the block: it is at
-	 * most `align` bytes and chasing it would need a second slot. The tail
-	 * after the allocation is kept. */
-	p->dropped += off - best->off;
-	best->size -= (off - best->off) + size;
+	/* The tail after the allocation stays in the block's slot; what the
+	 * alignment skipped before it becomes a block of its own. */
+	pad_off = best->off;
+	pad = off - pad_off;
+	best->size -= pad + size;
 	best->off = off + size;
+	if (pad != 0) {
+		gc_pool_list_put(p, pad_off, pad);
+	}
 	return off;
 }
 
@@ -139,101 +187,72 @@ static inline size_t gc_pool_alloc(struct gc_pool *p, size_t size, size_t align)
 		if (start + size > p->limit) {
 			return SIZE_MAX;
 		}
-		p->dropped += start - p->bump;   /* padding before the bump allocation */
-		p->last = start;
+		if (start != p->bump) {
+			/* the padding before it; no free block ends at the bump,
+			 * so there is none to merge it with */
+			gc_pool_list_put(p, p->bump, start - p->bump);
+		}
 		p->bump = start + size;
-	} else {
-		/* A reused block is not the top of the bump, so the one-block
-		 * undo must not think it is. */
-		p->last = SIZE_MAX;
+		if (p->bump > p->high) {
+			p->high = p->bump;
+		}
 	}
 	p->live += size;
 	return start;
 }
 
+/* `size` is the size allocated: the request rounded up to its alignment. */
 static inline void gc_pool_free(struct gc_pool *p, size_t off, size_t size)
 {
-	struct gc_pool_free_block *empty = NULL;
+	struct gc_pool_free_block *before = NULL, *after = NULL;
 
-	if (size == 0 || off < p->base || off + size > p->bump) {
+	if (size == 0 || off < p->base) {
+		return;
+	}
+	if (off + size > p->bump) {
+		/* Given back to the bump already, or never handed out at all
+		 * (a block from before a reset). */
+		if (off + size <= p->high) {
+			p->double_frees++;
+		}
 		return;
 	}
 	/* A range that is already free is a double free: two frees would put
 	 * two overlapping blocks in the list and the next two allocations would
-	 * be handed the same memory. A duplicate satisfies neither merge test
-	 * below (append wants b->off + b->size == off, prepend wants
-	 * off + size == b->off), so without this pass it would quietly take an
-	 * empty slot. It must be its own pass: the duplicate can sit in any
-	 * slot while a merge would commit at the first adjacent one. */
-	for (unsigned int i = 0; i < GC_POOL_FREE_SLOTS; i++) {
-		const struct gc_pool_free_block *b = &p->free[i];
-
-		if (b->size != 0 && off < b->off + b->size && b->off < off + size) {
-			p->double_frees++;
-			return;   /* NOT counted as dropped: still free from the first */
-		}
-	}
-	p->live -= size;
-	if (off == p->last && off + size == p->bump) {
-		p->bump = off;   /* the top of the bump: just give it back */
-		p->last = SIZE_MAX;
-		return;
-	}
+	 * be handed the same memory. The duplicate can sit in any slot, so
+	 * nothing is merged before the whole list has been looked at. */
 	for (unsigned int i = 0; i < GC_POOL_FREE_SLOTS; i++) {
 		struct gc_pool_free_block *b = &p->free[i];
 
 		if (b->size == 0) {
-			if (empty == NULL) {
-				empty = b;
-			}
 			continue;
 		}
-		if (b->off + b->size == off) {
-			b->size += size;       /* append to the block before it */
-			return;
+		if (off < b->off + b->size && b->off < off + size) {
+			p->double_frees++;
+			return;   /* NOT counted as dropped: still free from the first */
 		}
-		if (off + size == b->off) {
-			b->off = off;          /* prepend to the block after it */
-			b->size += size;
-			return;
+		if (b->off + b->size == off) {
+			before = b;
+		} else if (off + size == b->off) {
+			after = b;
 		}
 	}
-	if (empty == NULL) {
-		/* The list is full. Dropping the block that just arrived is the
-		 * obvious thing and the wrong one: it makes the loss depend on
-		 * arrival order rather than on usefulness, and once the list
-		 * fills, every later free is lost the same way. Measured on the
-		 * mixed workload at the old 128 slots, that cost 91 % of all
-		 * freed memory -- and, worse, reuse stopped, so the bump ran
-		 * away to 65 MiB where a working list needs 9.6 MiB.
-		 *
-		 * Keep the largest blocks instead. A big free block can satisfy
-		 * any request a small one can; the reverse is false, so when
-		 * something has to go, the smallest listed block is the one
-		 * worth least. The incoming block is dropped only when it is
-		 * the smallest of the lot.
-		 *
-		 * This bounds the damage rather than removing it: the list is
-		 * still finite, and a workload that outgrows it still loses the
-		 * tail. What it removes is the cliff. */
-		struct gc_pool_free_block *worst = &p->free[0];
-
-		for (unsigned int i = 1; i < GC_POOL_FREE_SLOTS; i++) {
-			if (p->free[i].size < worst->size) {
-				worst = &p->free[i];
-			}
-		}
-		if (worst->size < size) {
-			p->dropped += worst->size;   /* evicted, not the newcomer */
-			worst->off = off;
-			worst->size = size;
-		} else {
-			p->dropped += size;
-		}
+	p->live -= size;
+	/* Take both neighbours off the list into the block. */
+	if (before != NULL) {
+		off = before->off;
+		size += before->size;
+		before->size = 0;
+	}
+	if (after != NULL) {
+		size += after->size;
+		after->size = 0;
+	}
+	if (off + size == p->bump) {
+		p->bump = off;   /* the top of the bump: just give it back */
 		return;
 	}
-	empty->off = off;
-	empty->size = size;
+	gc_pool_list_put(p, off, size);
 }
 
 /* Put the pool back as a freshly initialised one. Safe only when nothing it
