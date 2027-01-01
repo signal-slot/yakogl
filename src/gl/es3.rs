@@ -33,11 +33,14 @@
 //!
 //! The object pools live here rather than in `GlContext` because nothing
 //! outside this module looks at them yet; they are per-context arrays keyed on
-//! `GlContext::index`, the way [`super::state`] keeps its hints.
+//! `GlContext::index`, the way [`super::state`] keeps its hints. Sampler
+//! objects are the exception: ES 3.0 (appendix D) shares them in a share group,
+//! so their pool is keyed on `GlContext::group`, as the group's textures are,
+//! and only the binding of each texture unit is the context's.
 #![allow(non_snake_case)]
 
 use super::consts::*;
-use super::context::{self, gl_trace, GlContext, CAP_COMBINED_TEXTURE_UNITS, MAX_CONTEXTS};
+use super::context::{self, gl_trace, GlContext, CAP_COMBINED_TEXTURE_UNITS, MAX_CONTEXTS, MAX_SHARE_GROUPS};
 use super::draw;
 use super::framebuffer::{self, ColorKind};
 use super::high_water::{self, Table};
@@ -63,7 +66,13 @@ impl Es3Name {
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 struct Es3Sampler {
-    n: Es3Name,
+    /// The application holds the name: glGenSamplers gave it out and no
+    /// glDeleteSamplers took it back.
+    named: bool,
+    /// The contexts of the group that have the object bound to a unit or more.
+    /// A deleted sampler another context still has bound lives on without its
+    /// name until the last of them lets go (ES 3.0 D.1.2).
+    holders: u8,
     min_filter: GLenum,
     mag_filter: GLenum,
     wrap_s: GLenum,
@@ -77,10 +86,19 @@ struct Es3Sampler {
     srgb_skip: bool,
 }
 
+/* `holders` counts contexts in 8 bits */
+const _: () = assert!(MAX_CONTEXTS <= u8::MAX as usize);
+
 impl Es3Sampler {
+    /// The slot holds an object: a named one, or a deleted one in use.
+    fn live(&self) -> bool {
+        self.named || self.holders != 0
+    }
+
     /// A slot as memset(0) leaves it (a free one).
     const FREE: Es3Sampler = Es3Sampler {
-        n: Es3Name::FREE,
+        named: false,
+        holders: 0,
         min_filter: 0,
         mag_filter: 0,
         wrap_s: 0,
@@ -96,7 +114,8 @@ impl Es3Sampler {
     /// A name glGenSamplers just handed out: the ES 3.0 sampler-object
     /// defaults, not yet bound.
     const NEW: Es3Sampler = Es3Sampler {
-        n: Es3Name { used: true, bound: false },
+        named: true,
+        holders: 0,
         min_filter: GL_NEAREST_MIPMAP_LINEAR,
         mag_filter: GL_LINEAR,
         wrap_s: GL_REPEAT,
@@ -111,7 +130,9 @@ impl Es3Sampler {
 }
 
 static QUERIES: Global<[[Es3Name; MAX_QUERIES]; MAX_CONTEXTS]> = Global::zeroed();
-static SAMPLERS: Global<[[Es3Sampler; MAX_SAMPLERS]; MAX_CONTEXTS]> = Global::zeroed();
+/// The sampler objects of each share group (index = group).
+static SAMPLERS: Global<[[Es3Sampler; MAX_SAMPLERS]; MAX_SHARE_GROUPS]> = Global::zeroed();
+/// The sampler bound to each unit of each context slot (index = `GlContext::index`).
 static BOUND_SAMPLER: Global<[[GLuint; CAP_COMBINED_TEXTURE_UNITS]; MAX_CONTEXTS]> = Global::zeroed();
 
 /// The query-name pool of context `index`.
@@ -120,10 +141,10 @@ fn queries(index: u8) -> &'static mut [Es3Name; MAX_QUERIES] {
     unsafe { &mut QUERIES.get()[index as usize % MAX_CONTEXTS] }
 }
 
-/// The sampler-object pool of context `index`.
-fn samplers(index: u8) -> &'static mut [Es3Sampler; MAX_SAMPLERS] {
+/// The sampler-object pool of share group `group`.
+fn samplers(group: u8) -> &'static mut [Es3Sampler; MAX_SAMPLERS] {
     // SAFETY: single-threaded by contract; no other reference to the pool is live.
-    unsafe { &mut SAMPLERS.get()[index as usize % MAX_CONTEXTS] }
+    unsafe { &mut SAMPLERS.get()[group as usize % MAX_SHARE_GROUPS] }
 }
 
 /// The sampler bound to each texture unit of context `index`.
@@ -132,41 +153,80 @@ fn bound_sampler(index: u8) -> &'static mut [GLuint; CAP_COMBINED_TEXTURE_UNITS]
     unsafe { &mut BOUND_SAMPLER.get()[index as usize % MAX_CONTEXTS] }
 }
 
+/// The sampler object bound to texture unit `unit` of context `c`.
+fn sampler_at(c: &GlContext, unit: usize) -> Option<&'static Es3Sampler> {
+    let h = *bound_sampler(c.index).get(unit)? as usize;
+    samplers(c.group).get(h).filter(|s| h != 0 && s.live())
+}
+
+/// Context slot `index`, of share group `group`, no longer has sampler `h` on
+/// some unit. When that was its last unit the context lets go of the object,
+/// and a deleted object no context holds is freed.
+fn sampler_unbound(index: u8, group: u8, h: GLuint) {
+    if h == 0 || bound_sampler(index).contains(&h) {
+        return;
+    }
+    let s = &mut samplers(group)[h as usize];
+    s.holders = s.holders.saturating_sub(1);
+    if !s.live() {
+        *s = Es3Sampler::FREE;
+        high_water::gave(Table::Samplers, group);
+    }
+}
+
+/// A context starts in slot `index`: no unit has a sampler bound. The context
+/// that had the slot let go of its samplers when it went
+/// ([`release_context_samplers`]).
+pub(super) fn reset_context_samplers(index: u8) {
+    *bound_sampler(index) = [0; CAP_COMBINED_TEXTURE_UNITS];
+}
+
+/// The context in slot `index`, of share group `group`, goes: it lets go of
+/// the samplers it has bound.
+pub(super) fn release_context_samplers(index: u8, group: u8) {
+    for unit in 0..CAP_COMBINED_TEXTURE_UNITS {
+        let h = core::mem::take(&mut bound_sampler(index)[unit]);
+        sampler_unbound(index, group, h);
+    }
+}
+
+/// Share group `group` starts, or its last holder is gone: no sampler objects.
+pub(super) fn reset_group_samplers(group: u8) {
+    *samplers(group) = [Es3Sampler::FREE; MAX_SAMPLERS];
+    high_water::emptied(Table::Samplers, group);
+}
+
 /// The filters and wraps (min, mag, wrap S, wrap T, wrap R) of the sampler
-/// object bound to texture unit `unit` of context `index`, which a draw
+/// object bound to texture unit `unit` of context `c`, which a draw
 /// uses in place of the texture's own; None when no sampler is bound. (The
 /// swizzle is not here: ES 3.0.6 3.8.2 keeps it texture state.)
-pub(super) fn sampler_state(index: u8, unit: usize) -> Option<(GLenum, GLenum, GLenum, GLenum, GLenum)> {
-    let h = *bound_sampler(index).get(unit)? as usize;
-    let s = samplers(index).get(h).filter(|s| h != 0 && s.n.used)?;
+pub(super) fn sampler_state(c: &GlContext, unit: usize) -> Option<(GLenum, GLenum, GLenum, GLenum, GLenum)> {
+    let s = sampler_at(c, unit)?;
     Some((s.min_filter, s.mag_filter, s.wrap_s, s.wrap_t, s.wrap_r))
 }
 
 /// The compare mode and function (GL_TEXTURE_COMPARE_MODE, _FUNC) of the
-/// sampler object bound to texture unit `unit` of context `index`, which a
+/// sampler object bound to texture unit `unit` of context `c`, which a
 /// draw uses in place of the texture's own; None when no sampler is bound.
-pub(super) fn sampler_compare(index: u8, unit: usize) -> Option<(GLenum, GLenum)> {
-    let h = *bound_sampler(index).get(unit)? as usize;
-    let s = samplers(index).get(h).filter(|s| h != 0 && s.n.used)?;
+pub(super) fn sampler_compare(c: &GlContext, unit: usize) -> Option<(GLenum, GLenum)> {
+    let s = sampler_at(c, unit)?;
     Some((s.compare_mode, s.compare_func))
 }
 
 /// GL_TEXTURE_MIN_LOD and GL_TEXTURE_MAX_LOD of the sampler object bound to
-/// texture unit `unit` of context `index`, which a draw uses in place of the
+/// texture unit `unit` of context `c`, which a draw uses in place of the
 /// texture's own (ES 3.0.6 3.8.2); None when no sampler is bound.
-pub(super) fn sampler_lod(index: u8, unit: usize) -> Option<(GLfloat, GLfloat)> {
-    let h = *bound_sampler(index).get(unit)? as usize;
-    let s = samplers(index).get(h).filter(|s| h != 0 && s.n.used)?;
+pub(super) fn sampler_lod(c: &GlContext, unit: usize) -> Option<(GLfloat, GLfloat)> {
+    let s = sampler_at(c, unit)?;
     Some((s.min_lod, s.max_lod))
 }
 
 /// GL_TEXTURE_SRGB_DECODE_EXT of the sampler object bound to texture unit
-/// `unit` of context `index`, which overrides the texture's (EXT_texture_
+/// `unit` of context `c`, which overrides the texture's (EXT_texture_
 /// sRGB_decode): GL_DECODE_EXT or GL_SKIP_DECODE_EXT; None when no sampler
 /// is bound.
-pub(super) fn sampler_srgb_decode(index: u8, unit: usize) -> Option<GLenum> {
-    let h = *bound_sampler(index).get(unit)? as usize;
-    let s = samplers(index).get(h).filter(|s| h != 0 && s.n.used)?;
+pub(super) fn sampler_srgb_decode(c: &GlContext, unit: usize) -> Option<GLenum> {
+    let s = sampler_at(c, unit)?;
     Some(if s.srgb_skip { GL_SKIP_DECODE_EXT } else { GL_DECODE_EXT })
 }
 
@@ -804,18 +864,18 @@ pub unsafe extern "C" fn glGenSamplers(count: GLsizei, samplers_out: *mut GLuint
         return;
     }
     /* gen_names() cannot walk this pool: the slots are not bare names */
-    let pool = samplers(c.index);
+    let pool = samplers(c.group);
     let count = count as usize;
     let mut made = 0usize;
     for (h, slot) in pool.iter_mut().enumerate().skip(1) {
         if made >= count {
             break;
         }
-        if slot.n.used {
+        if slot.live() {
             continue;
         }
         *slot = Es3Sampler::NEW;
-        high_water::took(Table::Samplers, c.index);
+        high_water::took(Table::Samplers, c.group);
         util::app_set(samplers_out, made, h as GLuint);
         made += 1;
     }
@@ -837,22 +897,31 @@ pub unsafe extern "C" fn glDeleteSamplers(count: GLsizei, samplers_in: *const GL
     if samplers_in.is_null() {
         return;
     }
-    let index = c.index;
+    let (index, group) = (c.index, c.group);
     for i in 0..count as usize {
         // SAFETY: the application passes `count` names (count >= 0 above).
         let h = util::app_get(samplers_in, i);
-        if h == 0 || h as usize >= MAX_SAMPLERS {
+        if h == 0 || h as usize >= MAX_SAMPLERS || !samplers(group)[h as usize].named {
             continue;
         }
-        for u in bound_sampler(index).iter_mut() {
-            if *u == h {
-                *u = 0;
-            }
+        /* ES 3.0 D.1.2: the name goes at once, and so do the bindings of the
+         * current context. Another context keeps its binding, and the object
+         * with it: the slot is not given out again before that one lets go. */
+        let s = &mut samplers(group)[h as usize];
+        s.named = false;
+        if s.holders == 0 {
+            *s = Es3Sampler::FREE;
+            high_water::gave(Table::Samplers, group);
+            continue;
         }
-        if samplers(index)[h as usize].n.used {
-            high_water::gave(Table::Samplers, index);
+        let mut was_bound = false;
+        for u in bound_sampler(index).iter_mut().filter(|u| **u == h) {
+            *u = 0;
+            was_bound = true;
         }
-        samplers(index)[h as usize] = Es3Sampler::FREE;
+        if was_bound {
+            sampler_unbound(index, group, h);
+        }
     }
 }
 
@@ -861,10 +930,9 @@ pub unsafe extern "C" fn glIsSampler(sampler: GLuint) -> GLboolean {
     gl_trace!(glIsSampler);
     let Some(c) = context::current() else { return GL_FALSE_B };
     /* ES 3.0 3.8.2: glGenSamplers CREATES the objects, so a name it handed
-     * out is a sampler before any bind (dEQP negative_api.state.is_sampler);
-     * `bound` said no until 2026-09-24. */
+     * out is a sampler before any bind (dEQP negative_api.state.is_sampler) */
     let h = sampler as usize;
-    if h != 0 && h < MAX_SAMPLERS && samplers(c.index)[h].n.used {
+    if h != 0 && h < MAX_SAMPLERS && samplers(c.group)[h].named {
         GL_TRUE_B
     } else {
         GL_FALSE_B
@@ -881,21 +949,25 @@ pub unsafe extern "C" fn glBindSampler(unit: GLuint, sampler: GLuint) {
         return;
     }
     let h = sampler as usize;
-    if h >= MAX_SAMPLERS || (h != 0 && !samplers(c.index)[h].n.used) {
+    if h >= MAX_SAMPLERS || (h != 0 && !samplers(c.group)[h].named) {
         c.set_error(GL_INVALID_OPERATION, FUNC);
         return;
     }
-    if h != 0 {
-        samplers(c.index)[h].n.bound = true;
+    let units = bound_sampler(c.index);
+    if h != 0 && !units.contains(&sampler) {
+        samplers(c.group)[h].holders += 1;
     }
-    bound_sampler(c.index)[unit as usize] = sampler;
+    let old = core::mem::replace(&mut units[unit as usize], sampler);
+    if old != sampler {
+        sampler_unbound(c.index, c.group, old);
+    }
 }
 
 /// The pool slot `sampler` names, or `None` with GL_INVALID_OPERATION recorded
 /// (a name glGenSamplers never handed out).
 fn sampler_slot(c: &mut GlContext, sampler: GLuint, func: &str) -> Option<usize> {
     let h = sampler as usize;
-    if h == 0 || h >= MAX_SAMPLERS || !samplers(c.index)[h].n.used {
+    if h == 0 || h >= MAX_SAMPLERS || !samplers(c.group)[h].named {
         c.set_error(GL_INVALID_OPERATION, func);
         return None;
     }
@@ -957,7 +1029,7 @@ pub unsafe extern "C" fn glSamplerParameteri(sampler: GLuint, pname: GLenum, par
         c.set_error(GL_INVALID_ENUM, FUNC);
         return;
     }
-    if !sampler_set(&mut samplers(c.index)[h], pname, param, 0.0, false) {
+    if !sampler_set(&mut samplers(c.group)[h], pname, param, 0.0, false) {
         c.set_error(GL_INVALID_ENUM, FUNC);
     }
 }
@@ -975,7 +1047,7 @@ pub unsafe extern "C" fn glSamplerParameterf(sampler: GLuint, pname: GLenum, par
         c.set_error(GL_INVALID_ENUM, FUNC);
         return;
     }
-    if !sampler_set(&mut samplers(c.index)[h], pname, param as GLint, param, true) {
+    if !sampler_set(&mut samplers(c.group)[h], pname, param as GLint, param, true) {
         c.set_error(GL_INVALID_ENUM, FUNC);
     }
 }
@@ -1010,7 +1082,7 @@ pub unsafe extern "C" fn glGetSamplerParameteriv(sampler: GLuint, pname: GLenum,
     if params.is_null() {
         return;
     }
-    match sampler_get(&samplers(c.index)[h], pname) {
+    match sampler_get(&samplers(c.group)[h], pname) {
         /* a float read as an integer rounds to the nearest (ES 3.0 6.1.2):
          * the LODs; truncated until 2026-09-25 (-74.5 read -74) */
         // SAFETY: params is non-null and valid for one GLint (GL contract).
@@ -1031,7 +1103,7 @@ pub unsafe extern "C" fn glGetSamplerParameterfv(sampler: GLuint, pname: GLenum,
     if params.is_null() {
         return;
     }
-    match sampler_get(&samplers(c.index)[h], pname) {
+    match sampler_get(&samplers(c.group)[h], pname) {
         // SAFETY: params is non-null and valid for one GLfloat (GL contract).
         Some(v) => util::app_set(params, 0, v),
         None => c.set_error(GL_INVALID_ENUM, FUNC),
@@ -1730,10 +1802,11 @@ pub(super) fn queries_in_use(index: u8) -> usize {
     queries(index)[1..].iter().filter(|q| q.used).count()
 }
 
-/// The sampler objects of context slot `index` in use.
+/// The sampler objects of share group `group` in use, a deleted one that a
+/// context still has bound too.
 #[cfg(any(test, feature = "testutil"))]
-pub(super) fn samplers_in_use(index: u8) -> usize {
-    samplers(index)[1..].iter().filter(|s| s.n.used).count()
+pub(super) fn samplers_in_use(group: u8) -> usize {
+    samplers(group)[1..].iter().filter(|s| s.live()).count()
 }
 
 /// The sync objects in use.
@@ -1752,7 +1825,7 @@ pub(crate) fn reset_for_tests() {
         *QUERIES.get() = [[Es3Name::FREE; MAX_QUERIES]; MAX_CONTEXTS];
         *QSTATE.get() = [[Es3Query::NONE; MAX_QUERIES]; MAX_CONTEXTS];
         *HANDLE_KICK.get() = [0; backend::GLES_QUERY_HANDLES as usize];
-        *SAMPLERS.get() = [[Es3Sampler::FREE; MAX_SAMPLERS]; MAX_CONTEXTS];
+        *SAMPLERS.get() = [[Es3Sampler::FREE; MAX_SAMPLERS]; MAX_SHARE_GROUPS];
         *BOUND_SAMPLER.get() = [[0; CAP_COMBINED_TEXTURE_UNITS]; MAX_CONTEXTS];
         super::tf::reset_for_tests();
         *SYNCS.get() = [Es3Sync { used: false, kick: 0 }; MAX_SYNCS];
@@ -3474,16 +3547,19 @@ mod tests {
         assert_eq!(gl.error(), GL_NO_ERROR);
     }
 
-    /* ---- per context ---- */
+    /* ---- per context, per share group ---- */
 
     #[test]
-    fn the_pools_are_per_context() {
+    fn queries_are_per_context_and_samplers_per_share_group() {
         let gl = fresh();
         let q = gen_query();
         let s = gen_sampler();
         let other: u8 = if gl.ctx().index == 0 { 1 } else { 0 };
         assert!(!queries(other)[q as usize].used, "another context's pool is untouched");
-        assert_eq!(samplers(other)[s as usize], Es3Sampler::FREE);
         assert!(queries(gl.ctx().index)[q as usize].used);
+        for group in (0..MAX_SHARE_GROUPS as u8).filter(|&g| g != gl.ctx().group) {
+            assert_eq!(samplers(group)[s as usize], Es3Sampler::FREE, "another group's pool is untouched");
+        }
+        assert!(samplers(gl.ctx().group)[s as usize].named);
     }
 }

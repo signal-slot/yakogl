@@ -2652,11 +2652,11 @@ fn binding_filters(c: &GlContext, unit: usize, gl_type: u16) -> Option<BindingSt
     };
     let slot = if bound == 0 { super::texture::default_slot(target)? } else { bound as usize };
     let t = c.objs_ref().textures.get(slot).filter(|t| slot != 0 && t.used)?;
-    let (min, mag) = match super::es3::sampler_state(c.index, unit) {
+    let (min, mag) = match super::es3::sampler_state(c, unit) {
         Some((min, mag, _, _, _)) => (min, mag),
         None => (t.min_filter, t.mag_filter),
     };
-    let (mode, func) = super::es3::sampler_compare(c.index, unit).unwrap_or((t.compare_mode, t.compare_func));
+    let (mode, func) = super::es3::sampler_compare(c, unit).unwrap_or((t.compare_mode, t.compare_func));
     /* a 3D texture held as a grid of slices keeps `levels` at 1 (the back
      * end is told of level 0 alone, `texture_alloc_storage_3d`); its levels
      * above 0 are in the per-level record, which the PowerVR's native volume
@@ -6400,7 +6400,7 @@ fn build_common(
              * with a 2D texture bound, so they land in the default cube map,
              * and expects it sampled. */
             let slot = if bound == 0 { super::texture::default_slot(target) } else { Some(bound as usize) };
-            let sampler = super::es3::sampler_state(c.index, unit);
+            let sampler = super::es3::sampler_state(c, unit);
             /* the render-into stamp is kept by texture NAME (its slot) */
             let target_kick = slot.map_or(0, |s| framebuffer::texture_target_use(c, s));
             /* The frame that renders the texture is parked: it is submitted
@@ -6662,7 +6662,7 @@ fn build_common(
                     }
                 }
             }
-            let (mode, func) = super::es3::sampler_compare(c.index, unit).unwrap_or((t.compare_mode, t.compare_func));
+            let (mode, func) = super::es3::sampler_compare(c, unit).unwrap_or((t.compare_mode, t.compare_func));
             tb.compare_op = compare_op(mode, func, t);
             tb.wrap_s = map_wrap(t.wrap_s);
             tb.wrap_t = map_wrap(t.wrap_t);
@@ -6673,7 +6673,7 @@ fn build_common(
              * is bound (ES 3.0.6 3.8.2); GL_TEXTURE_MAX_LEVEL is in
              * `mip_levels` (`sampling_fields`). A backend that does not read
              * them samples as before (the PowerVR does: pvr::texture). */
-            let (min_lod, max_lod) = super::es3::sampler_lod(c.index, unit).unwrap_or((t.min_lod, t.max_lod));
+            let (min_lod, max_lod) = super::es3::sampler_lod(c, unit).unwrap_or((t.min_lod, t.max_lod));
             tb.set_lod_range(min_lod, max_lod);
             let incomplete = incomplete_reason(t);
             (t.min_filter, t.mag_filter, t.wrap_s, t.wrap_t, t.wrap_r) = own;

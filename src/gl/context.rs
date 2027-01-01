@@ -989,6 +989,8 @@ pub struct GlVao {
 /// `eglCreateContext(..., share_context, ...)` sees the same ones.
 /// Framebuffers and vertex arrays do not -- they stay in [`GlContext`] --
 /// and neither do the bindings, which name a shared object per context.
+/// ES 3.0 sampler objects belong to the group too; their pool is beside the
+/// calls that use it (`es3.rs`).
 ///
 /// One record per group in `GROUPS`, and a context reaches its own through
 /// [`GlContext::objs`]. There are [`MAX_SHARE_GROUPS`] group slots: as many
@@ -2053,6 +2055,7 @@ pub extern "C" fn gl_group_alloc(share: u8) -> u8 {
     super::names::reset_group(g);
     super::framebuffer::reset_target_marks(g as u8);
     super::texture::reset_depth_layers(g as u8);
+    super::es3::reset_group_samplers(g as u8);
     refs[g] = 1;
     high_water::took(Table::Groups, 0);
     g as u8
@@ -2093,6 +2096,7 @@ pub fn group_release_with(group: u8, release_external: &mut dyn FnMut(&OsalGpuMe
     }
     /* the records past GlObjects::buffers go back to the heap */
     super::buffer_table::reset_group(group);
+    super::es3::reset_group_samplers(group);
     let o = objects(group);
     for t in o.textures.iter_mut().filter(|t| t.used) {
         backend::attachment_gone(ds_object_id(t.serial, true));
@@ -2156,6 +2160,7 @@ fn alloc_context(w: u32, h: u32, group: u8) -> Option<&'static mut GlContext> {
     super::names::reset_context(i);
     super::tf::reset_context(c.index);
     super::es3::reset_context_queries(c.index);
+    super::es3::reset_context_samplers(c.index);
     /* the slot's binding points start unbound, whatever a context that had
      * the slot before left in them */
     *uniform_buffers(c) = [UboBinding::default(); MAX_UNIFORM_BUFFER_BINDINGS];
@@ -2572,6 +2577,8 @@ pub unsafe fn destroy_with(c: *mut GlContext, release_external: &mut dyn FnMut(&
     super::draw::reset_pending_clear(ctx.index);
     /* queries are per context (ES 3.0 Appendix D shares none) */
     super::es3::reset_context_queries(ctx.index);
+    /* so are the sampler bindings; the objects are the group's */
+    super::es3::release_context_samplers(ctx.index, ctx.group);
     /* so are vertex arrays: their heap records go back to the heap */
     super::vao::reset_context(ctx.index);
 
