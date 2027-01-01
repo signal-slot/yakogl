@@ -3313,7 +3313,8 @@ fn program_key(k: &mut dedup::Key, d: &GcDraw) -> bool {
             u32::from_le_bytes([t.unit, t.type_, t.mip_filter, t.mip_levels]),
             t.width,
             t.height,
-            u32::from(t.layers),
+            /* textureSize's constants count from the base level (u16 below u8) */
+            u32::from(t.layers) | u32::from(t.base_level) << 16,
         ]);
     }
     true
