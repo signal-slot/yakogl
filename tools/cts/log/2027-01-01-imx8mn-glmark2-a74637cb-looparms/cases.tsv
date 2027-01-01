@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-imx8mn-glmark2-a74637cb-looparms: one line per case, from the consoles: a scene's first pass in boot 1, a scene with a recovered GPU hang in any boot is a Fail without a value (README.md)
+case	status	value	detail
+glmark2 [loop] fragment-loop=false:fragment-steps=5:vertex-loop=false:vertex-steps=29	Pass	6.994	
+glmark2 [loop] fragment-loop=false:fragment-steps=5:vertex-loop=false:vertex-steps=5	Pass	6.883	
+glmark2 [loop] fragment-loop=false:fragment-steps=5:vertex-steps=1	Fail	-	GPU hang: fence did not complete in 2000 ms, GPU reset, 18 time(s) in 60 passes over 4 boots: boot 1 entry 21 fence 31524; boot 1 entry 29 fence 42026; boot 2 entry 5 fence 8428; boot 2 entry 9 fence 13868; boot 2 entry 13 fence 18641; boot 2 entry 29 fence 41218; boot 2 entry 33 fence 46729; boot 2 entry 53 fence 75227; boot 3 entry 5 fence 7525; boot 3 entry 33 fence 48226; boot 3 entry 37 fence 53802; boot 4 entry 17 fence 25586; boot 4 entry 21 fence 31155; boot 4 entry 29 fence 42231; boot 4 entry 37 fence 53490; boot 4 entry 41 fence 57973; boot 4 entry 41 fence 58330; boot 4 entry 45 fence 63949
+glmark2 [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5	Fail	-	GPU hang: fence did not complete in 2000 ms, GPU reset, 4 time(s) in 60 passes over 4 boots: boot 3 entry 40 fence 56840; boot 4 entry 24 fence 35336; boot 4 entry 40 fence 56392; boot 4 entry 48 fence 67138
+glmark2 score	Pass	142	glmark2 Score
