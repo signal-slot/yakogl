@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-imx8mn-display-bbe9c628-gpu: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the i.MX 8M Nano EVK
+board=imx8mn
+set=display
+commit=bbe9c628e349c4f8e10146833930f975edbb1810
+date=2027-01-01
+result=cases
+scope=examples/slint (the cluster at 800x800, drawn by the GC7000UL and scanned in place through board_show), staged on the eMMC and started from U-Boot's prompt (run --staged) in two cold starts, measured on the i.MX 8M Nano EVK with the Waveshare 3.4-inch panel on HDMI and seen by the camera tailvision-imx8mn
