@@ -6,7 +6,8 @@
 //! is `gc_msaa_model.rs`.
 //!
 //! A test file takes it beside the model, with `#[path =
-//! "common/gc_msaa_gl.rs"] mod gc_msaa_gl;`. It needs `msaa-fbo`.
+//! "common/gc_msaa_gl.rs"] mod gc_msaa_gl;`. It compiles without `msaa-fbo`
+//! too (es3_msaa_gc.rs).
 
 use crate::gc_msaa_model::*;
 use core::ffi::{c_char, c_void};
@@ -23,6 +24,7 @@ use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::vivante::layout::{self, Layout};
 use yakogl::vivante::owned;
+use yakogl::vivante::regs::pe_pipe_depth_addr;
 
 pub fn err() -> GLenum {
     // SAFETY: a plain GL call.
@@ -361,4 +363,88 @@ pub fn wrong_bytes(
     }
     let bytes = all.iter().zip(must).enumerate();
     bytes.filter(|(_, (b, m))| b.abs_diff(m.1) > 1).map(|(i, (b, m))| (i, m.0, *b, m.1)).take(8).collect()
+}
+
+/// What the model writes into the padding of a 4x scratch
+/// (`Platform::pad_garbage`): no resolve may carry it into a target.
+pub const GARBAGE8: [u8; 4] = [0x11, 0x22, 0x33, 0x44];
+
+/// A bound `w` x `h` framebuffer with a 4x RGBA8 colour renderbuffer, or a
+/// 1x one at `samples` 0.
+pub fn framebuffer_sized(samples: GLsizei, w: u32, h: u32) -> Fbo {
+    let (mut fb, mut rb) = (0, 0);
+    // SAFETY: plain GL calls on names this test makes.
+    unsafe {
+        glGenFramebuffers(1, &mut fb);
+        glBindFramebuffer(GL_FRAMEBUFFER, fb);
+        glGenRenderbuffers(1, &mut rb);
+        glBindRenderbuffer(GL_RENDERBUFFER, rb);
+        glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_RGBA8, w as GLsizei, h as GLsizei);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb);
+    }
+    assert_eq!(err(), GL_NO_ERROR, "{w}x{h} at {samples}");
+    // SAFETY: a plain GL call.
+    assert_eq!(unsafe { glCheckFramebufferStatus(GL_FRAMEBUFFER) }, GL_FRAMEBUFFER_COMPLETE);
+    assert_eq!(rb_samples(rb), samples);
+    Fbo { fb, colour: rb, depth: None }
+}
+
+pub fn bytes8(c: [f32; 4]) -> [u8; 4] {
+    c.map(|v| (v * 255.0 + 0.5) as u8)
+}
+
+/// The D24S8 words (depth in bits 31..8, stencil in 7..0) of the
+/// single-sampled `SIZE` x `SIZE` depth renderbuffer `rb`, row-major: a 1x
+/// depth or stencil renderbuffer is one owned SUPER_TILED D24S8 resource
+/// (`vivante::owned`), so its planes are its storage's words, untiled
+/// (`owned::read_rect`).
+pub fn owned_storage<'a>(rb: GLuint) -> (yakogl::vivante::owned::Layout, &'a mut [u8]) {
+    owned_storage_at(rb, 1)
+}
+
+/// [`owned_storage`] of a renderbuffer stored at `scale` texels a pixel each
+/// way: 1, or 2 for a 4x one, whose level holds its samples.
+pub fn owned_storage_at<'a>(rb: GLuint, scale: u32) -> (yakogl::vivante::owned::Layout, &'a mut [u8]) {
+    use yakogl::gl::context;
+    use yakogl::gl::names::{self, Kind};
+    use yakogl::vivante::owned;
+    let n = SIZE * scale;
+    let l = owned::depth_layout(owned::Kind::Tex2D, n, n, 1, 1).expect("an owned depth layout");
+    let c = context::current().expect("a current context");
+    let slot = names::slot_of(c, Kind::Renderbuffer, rb).expect("a renderbuffer name");
+    let m = c.renderbuffer_object(slot).expect("a renderbuffer").mem;
+    assert!(!m.cpu.is_null() && m.size >= l.bytes as usize, "the renderbuffer has owned storage at scale {scale}");
+    // SAFETY: the stand-in's allocation of `size` bytes, live for the case.
+    (l, unsafe { core::slice::from_raw_parts_mut(m.cpu as *mut u8, m.size) })
+}
+
+pub fn owned_words(rb: GLuint) -> Vec<u32> {
+    let (l, st) = owned_storage(rb);
+    let n = SIZE;
+    let mut out = vec![0u8; (n * n * 4) as usize];
+    yakogl::vivante::owned::read_rect(&l, st, 0, 0, 0, 0, n, n, &mut out, n as usize * 4);
+    out.as_chunks::<4>().0.iter().map(|b| u32::from_le_bytes(*b)).collect()
+}
+
+/// The address of renderbuffer `rb`'s own storage.
+pub fn rb_gpu(rb: GLuint) -> u64 {
+    use yakogl::gl::context;
+    use yakogl::gl::names::{self, Kind};
+    let c = context::current().expect("a current context");
+    let slot = names::slot_of(c, Kind::Renderbuffer, rb).expect("a renderbuffer name");
+    c.renderbuffer_object(slot).expect("a renderbuffer").mem.gpu
+}
+
+/// Every depth surface the register writes `w` name (both pipes; address 0
+/// is a draw with no depth image) is one of `storages`, and all of those
+/// are named: the depth is drawn in its renderbuffer's own storage and in
+/// no other surface.
+pub fn assert_depth_drawn_in(w: &[(u32, u32)], storages: &[u64], what: &str) {
+    let at: Vec<u64> = w
+        .iter()
+        .filter(|(r, v)| (*r == pe_pipe_depth_addr(0) || *r == pe_pipe_depth_addr(1)) && *v != 0)
+        .map(|(_, v)| u64::from(*v))
+        .collect();
+    assert!(at.iter().all(|a| storages.contains(a)), "{what}: depth surfaces {at:x?}, not all of {storages:x?}");
+    assert!(storages.iter().all(|s| at.contains(s)), "{what}: depth surfaces {at:x?}, not every one of {storages:x?}");
 }
