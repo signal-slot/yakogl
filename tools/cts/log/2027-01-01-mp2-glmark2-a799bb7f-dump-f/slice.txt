@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-mp2-glmark2-a799bb7f-dump-f: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=glmark2
+commit=a799bb7fbc9b40d16e948112a864d43749c995de
+date=2027-01-01
+result=cases
+value=ms
+variant=framedump
+scope=glmark2-es2 default-list rows 22-32 (counted from 0; gm23-gm33 of tools/cts/mp2-glmark2-dumps.sh), one scene a boot at 800x600 with CONFIG_GLMARK2_FRAME_DUMP=y, built from a clean worktree of the commit, the commit of the 33-scene slice 2027-01-01-mp2-glmark2-a799bb7f; the runner script was main's f2a4882c0, so its records name that build, and each console's "sample: build tree=" line names the image's. Two pictures a scene: the decoded console dump (all 600 rows and the crc32 good in every scene, no rerun) and a NanoKVM frame of the HDMI output (1920x1080 JPEG, the window its top left 800x600) asked for twice while the dump ran, the second reply kept. status is the verdict of the two pictures, not the image's own last line. The dump is read before the scene's last swap and a swap shows the frame before it (src/gl/egl.rs), so the HDMI output is two frames behind the dump; in the grid scenes the angle between the two is 1.2 degrees, two 60 Hz frames at the scene's 36 degrees a second. The grid scenes (rows 25-32) were also compared with the picture the scene's own shader text and mesh give, drawn on the host in float32 at the angle that fits best. Images (sha256, first 16 digits): gm23 b3f1e794de3f23de, gm24 cfdabb99f0dc9cd6, gm25 03166891b515249e, gm26 21a4c4c54d469946, gm27 535d1b1ec8e0fa59, gm28 c8ca8dd708e45878, gm29 2f80502bbae053e6, gm30 f90dd1239009aaba, gm31 be5de6d357f3b1c4, gm32 427d073d0fe7b708, gm33 4810a6c07a6a4244
