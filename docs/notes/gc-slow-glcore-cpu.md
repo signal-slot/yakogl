@@ -9,10 +9,14 @@
 > ([`gc-tiled-storage.md`](gc-tiled-storage.md) section 6).
 > What this note says of the deleted parts and their tests is history: the counts are
 > of the tree that had them.
+>
+> The knob `gc_tiled_rt` and `src/vivante/tiled_rt.rs` are deleted too
+> (a7be37c62, their tests in bf9ff8104). Colour textures and single-sampled
+> renderbuffers are owned TILED storage, drawn in place in every build.
 
 Plan #328 (issues #1204, #1106), item `glcore-cpu-profile`. Investigation only:
 no code changed, no board used. (The figures are at `d0f5813e`, before
-plan #355's default-off knobs: `gc_tiled_rt`, and W10's and W11's, which are
+plan #355's default-off knobs: `gc_tiled_rt`, W10's and W11's, all of which are
 since deleted. What landed is in `gc-tiled-wire.md`'s status table.) `gc-slow-terrain.md`,
 `gc-slow-shadow-refract.md` and `imx8mp-glmark2-cpu.md` estimated the CPU time
 of the GL core (`src/gl`) in these three scenes from host wall times. This note

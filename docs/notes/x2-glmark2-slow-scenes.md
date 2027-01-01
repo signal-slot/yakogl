@@ -3,6 +3,14 @@
 
 # X2 board sessions: terrain, shadow and refract (plan #328, plan #355)
 
+> Removed code: the knob `gc_tiled_rt` and `src/vivante/tiled_rt.rs` are
+> deleted (a7be37c62, their tests in bf9ff8104, issue #24), with W7 to W9's
+> tile-status tables. Colour textures and single-sampled renderbuffers are now
+> owned TILED storage, drawn in place in every build
+> ([`gc-tiled-storage.md`](gc-tiled-storage.md) section 6). What this note says
+> of the knob, its images, its arms and its tests is history. The slices stay
+> as records of the trees that had it.
+
 This note keeps the causes, the build and run method and the reasons a
 session stopped. It holds no figure of an X2 run: a board result is its slice
 directory `tools/cts/log/<date>-x2-glmark2-<sha8>/`, read with
@@ -29,7 +37,7 @@ different module list builds the wrong driver).
 ```sh
 tools/cts/x2-glmark2-scenes.sh --commit <before-sha> <outdir> terrain shadow refract
 tools/cts/x2-glmark2-scenes.sh --commit origin/main <outdir> terrain shadow refract
-# session A, on a commit that has gc_tiled_rt: the same, off and then on
+# history (session A): only on a commit before a7be37c62, which still has gc_tiled_rt
 tools/cts/x2-glmark2-scenes.sh --commit origin/main --conf CONFIG_GLMARK2_GC_TILED_RT=y <outdir> terrain shadow refract
 python3 tools/cts/x2-scene-table.py <outdir>
 ```
@@ -156,7 +164,8 @@ For the same reason, one image carries the three scenes and one jump runs
 all of them (`CONFIG_GLMARK2_ARGS="-b terrain -b shadow -b refract"`),
 instead of `x2-glmark2-scenes.sh`'s one image a scene with its PERF page.
 The one-boot A/B image (`CONFIG_GLMARK2_GC_TILED_RT_AB`) and the gl_test A/B
-image run the knob off and then on in one boot. Records made without ssh are
+image of those sessions ran the knob off and then on in one boot (history:
+the `gc_tiled_rt` images can no longer be built from main). Records made without ssh are
 read from the console: the `INDEX.txt` of the run directory then holds the
 record decoded from the console's line.
 
@@ -277,7 +286,7 @@ so the swap share is inflated equally in both arms.
 Console-green by the rule in `gc-tiled-wire.md` ("Console-green (X2, one-boot A/B
 images)"): both arms, `gc_tiled_rt` off and on, are console-green, and neither is `green` because the run ended `verdict=not_back`. The slice's README holds the grade beside the verdict line, which board.sh printed, verbatim, for the slice `tools/cts/log/2026-12-11-x2-glmark2-36e658e4-ab/`:
 `board.sh x2 gm-ab rc=5 verdict=not_back boot=kexec-dev DEV boot_verdict=not_back result=none resets=absent record=absent back_after=?s (kexec-dev: a development run, never a row)`
-This decides nothing for W6 by itself.
+This decided nothing for W6 by itself (history: W6 no longer applies, see "Results").
 
 The second knob A/B, at a commit carrying W7 and W8 (`gc_tiled_rt` off then on,
 one boot): `tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/`. Both arms are
@@ -380,7 +389,9 @@ matching pictures is `tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/`.
 gl_test with the knob on is in `tools/cts/log/2026-12-20-x2-gltest-adeb8c38-ab/`
 and `tools/cts/log/2026-12-22-x2-gltest-4e6f7f14-ab169/`: case 169 fails
 identically in both arms, from a depth-view swizzle defect, not the knob. Tile
-status works with the MMU off (`docs/notes/gc-ts-probe.md`), and W7, W8, W9 and
-W12a are merged behind `gc_tiled_rt`. W6 (the knob on by default) is not blocked
-by these results; it waits for plan #351's i.MX8MP board run. Still not
-answered: the PERF pages (and so the on arm's page 4 fallbacks against off's).
+status works with the MMU off (`docs/notes/gc-ts-probe.md`). W7, W8, W9 and
+W12a were merged behind `gc_tiled_rt`. The knob and W7 to W9's tile-status
+tables are deleted since (issue #24). W6 (the knob on by default) no longer
+applies: owned targets are tiled in every build. The off/on slices named in this
+note are history of the deleted knob. The PERF pages of those runs (and so the
+on arm's page 4 fallbacks against off's) were never read.

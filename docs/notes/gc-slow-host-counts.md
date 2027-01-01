@@ -9,6 +9,15 @@
 > ([`gc-tiled-storage.md`](gc-tiled-storage.md) section 6).
 > What this note says of the deleted parts and their tests is history: the
 > counts are of the tree that had them.
+>
+> The knob `gc_tiled_rt` and `src/vivante/tiled_rt.rs` are deleted too
+> (a7be37c62, their tests in bf9ff8104), with W7 to W9's tile-status tables.
+> Colour textures and single-sampled renderbuffers are owned TILED storage,
+> drawn in place in every build. So every knob-on count, prediction and reading
+> rule below is history, with the tests it names (`gc_scene_kicks_tiled`,
+> `gc_scene_kicks_tiled_rt`, `gc_depth_view_tiled_rt`) and `ds_cache.rs`. That
+> covers the sections from "Predicted effect of gc_tiled_rt" to the end, where
+> they speak of the knob. W6 (the knob on by default) no longer applies.
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb0556f3a1ac4445aaa52cc532760928d5`, `6e15c9fb`, `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
