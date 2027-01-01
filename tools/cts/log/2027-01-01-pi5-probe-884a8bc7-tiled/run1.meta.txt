@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-pi5-probe-884a8bc7-tiled: tools/board.sh meta.txt of run 1, measured on the Raspberry Pi 5
+board=pi5
+boot=tryboot
+name=tiled1
+probe=0
+image=zephyr.bin
+image_sha256=d70e5c5a23d6fc7117e53a6c63ca9a2bff74612c9ee8704b42e1cf245ef2c803
+image_size=90448
+footprint=9154560
+image_build=RPI5_TILED_BUILD=884a8bc7c
+image_zephyr=af17c0c8aa2a
+started=2027-01-01 02:27:09
+who_sessions=1
+boot_firmware_free=421765120
+throttled_before=0x0
+staged=/boot/firmware/yakogl-tiled1.bin, read back equal
+console_capture=file
+console_file_start=2027-01-01 02:27:21 offset 0
+console=console file (BOARD_UART=file:, the leased console's serial_read replies appended by the caller through tools/console_unescape.py), read from byte 0: console.raw; console.txt derived, stamped when board.sh read it
+console_via=the farm's console connection (BOARD_CONSOLE_LOG, filled from the leased console's MCP)
+t_reboot=1798770441
+console_file_end=the image's last line, 70 s after the reboot
+end_seen=1
+capture_stopped=2027-01-01 02:28:36, 61 lines
+back=1
+t_back=1798770642
+throttled_after=0x0
+cleanup=staged image removed, tryboot.txt put back (read back)
+ended=2027-01-01 02:30:45

@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-pi5-probe-884a8bc7-tiled: console of run 1, measured on the Raspberry Pi 5
+02:28:06 NOTICE:  BL31: v2.6(release):v2.6-240-gfc45bc492
+02:28:06 NOTICE:  BL31: Built : 12:55:13, Dec  4 2024
+02:28:06 board: watchdog armed
+02:28:06 board: PM watchdog resets the SoC ~40 s after boot (tryboot -> Linux)
+02:28:06 *** Booting Zephyr OS build af17c0c8aa2a ***
+02:28:06 rpi5_tiled_target: build 884a8bc7c, rpi_5, V3D 7.1, 9 cases; watchdog armed at boot
+02:28:06 M1 mailbox: 0
+02:28:06 M1 power_on: 0, PM_GRAFX 0x00001040
+02:28:06 M1 V3D clock: rate 0 (500000000 Hz)
+02:28:06 [00:00:00.026,000] [0m<inf> gpu_v3d: V3D 7.1: 1 core(s), 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes[0m
+02:28:06 [00:00:00.037,000] [0m<inf> gpu_v3d: V3D raw: HUB_IDENT0..3 42554856 00081117 00001900 00020a10 CTL_IDENT0..2 07443356 81001431 c0078101 MMU_DEBUG_INFO 20804664[0m
+02:28:06 M1 identity: V3D 7.1, HUB_IDENT1 0x00081117 HUB_IDENT3 0x00020a10 CTL_IDENT1 0x81001431: 0
+02:28:06 M2 page table: PA 0xa50000, image VA 0x001c5000
+02:28:06 M2 mmu_init: 0
+02:28:06 R1: 800x600 RGBA8 raster, size field 3200, 1920000 bytes, frame 800x600
+02:28:06 job: clear, 4 rectangles, tile 64x64, BCL 126 / RCL 483 / indirect 203 bytes, overflow blocks 0, ERR_STAT 0x00001000
+02:28:06 rpi5_tiled: R1 store PASS (0 of 480000 px wrong; 0 words outside the image changed)
+02:28:06 job: load, 1 rectangles, tile 64x64, BCL 126 / RCL 483 / indirect 216 bytes, overflow blocks 0, ERR_STAT 0x00001000
+02:28:06 rpi5_tiled: R1 load PASS (0 of 480000 px wrong; 0 words outside the image changed)
+02:28:06 U1: 800x600 RGBA8 UIF_NO_XOR, size field 75, 1920000 bytes, frame 800x600
+02:28:06 job: clear, 4 rectangles, tile 64x64, BCL 126 / RCL 483 / indirect 203 bytes, overflow blocks 0, ERR_STAT 0x00001000
+02:28:06 rpi5_tiled: U1 store PASS (0 of 480000 px wrong; 0 words outside the image changed)
+02:28:06 job: load, 1 rectangles, tile 64x64, BCL 126 / RCL 483 / indirect 216 bytes, overflow blocks 0, ERR_STAT 0x00001000
+02:28:06 rpi5_tiled: U1 load PASS (0 of 480000 px wrong; 0 words outside the image changed)
+02:28:06 U2: 1600x1200 RGBA8 UIF_NO_XOR, size field 150, 7680000 bytes, frame 1600x1200
+02:28:06 job: clear, 4 rectangles, tile 64x64, BCL 126 / RCL 843 / indirect 203 bytes, overflow blocks 0, ERR_STAT 0x00001000
+02:28:06 rpi5_tiled: U2 store PASS (0 of 1920000 px wrong; 0 words outside the image changed)
+02:28:06 job: load, 1 rectangles, tile 64x64, BCL 126 / RCL 843 / indirect 216 bytes, overflow blocks 0, ERR_STAT 0x00001000
+02:28:06 rpi5_tiled: U2 load PASS (0 of 1920000 px wrong; 0 words outside the image changed)
+02:28:06 X1: 256x256 RGBA8 UIF_XOR, size field 32, 262144 bytes, frame 256x256
+02:28:06 job: clear, 4 rectangles, tile 64x64, BCL 126 / RCL 141 / indirect 203 bytes, overflow blocks 0, ERR_STAT 0x00001000
+02:28:06 rpi5_tiled: X1 store PASS (0 of 65536 px wrong; 0 words outside the image changed)
+02:28:06 job: load, 1 rectangles, tile 64x64, BCL 126 / RCL 141 / indirect 216 bytes, overflow blocks 0, ERR_STAT 0x00001000
+02:28:06 rpi5_tiled: X1 load PASS (0 of 65536 px wrong; 0 words outside the image changed)
+02:28:06 B2: 16x16 RGBA8 UBLINEAR_2, size field 0, 1024 bytes, frame 16x16
+02:28:06 job: clear, 4 rectangles, tile 64x64, BCL 126 / RCL 96 / indirect 203 bytes, overflow blocks 0, ERR_STAT 0x00001000
+02:28:06 rpi5_tiled: B2 store PASS (0 of 256 px wrong; 0 words outside the image changed)
+02:28:06 job: load, 1 rectangles, tile 64x64, BCL 126 / RCL 96 / indirect 216 bytes, overflow blocks 0, ERR_STAT 0x00001000
+02:28:06 rpi5_tiled: B2 load PASS (0 of 256 px wrong; 0 words outside the image changed)
+02:28:06 B1: 8x8 RGBA8 UBLINEAR_1, size field 0, 256 bytes, frame 8x8
+02:28:06 job: clear, 4 rectangles, tile 64x64, BCL 126 / RCL 96 / indirect 203 bytes, overflow blocks 0, ERR_STAT 0x00001000
+02:28:06 rpi5_tiled: B1 store PASS (0 of 64 px wrong; 0 words outside the image changed)
+02:28:06 job: load, 1 rectangles, tile 64x64, BCL 126 / RCL 96 / indirect 216 bytes, overflow blocks 0, ERR_STAT 0x00001000
+02:28:06 rpi5_tiled: B1 load PASS (0 of 64 px wrong; 0 words outside the image changed)
+02:28:06 L1: 4x4 RGBA8 LINEARTILE, size field 0, 64 bytes, frame 4x4
+02:28:06 job: clear, 4 rectangles, tile 64x64, BCL 126 / RCL 96 / indirect 203 bytes, overflow blocks 0, ERR_STAT 0x00001000
+02:28:06 rpi5_tiled: L1 store PASS (0 of 16 px wrong; 0 words outside the image changed)
+02:28:06 job: load, 1 rectangles, tile 64x64, BCL 126 / RCL 96 / indirect 216 bytes, overflow blocks 0, ERR_STAT 0x00001000
+02:28:06 rpi5_tiled: L1 load PASS (0 of 16 px wrong; 0 words outside the image changed)
+02:28:06 L2: 16x4 RGBA8 LINEARTILE, size field 0, 256 bytes, frame 16x4
+02:28:06 job: clear, 4 rectangles, tile 64x64, BCL 126 / RCL 96 / indirect 203 bytes, overflow blocks 0, ERR_STAT 0x00001000
+02:28:06 rpi5_tiled: L2 store PASS (0 of 64 px wrong; 0 words outside the image changed)
+02:28:06 job: load, 1 rectangles, tile 64x64, BCL 126 / RCL 96 / indirect 216 bytes, overflow blocks 0, ERR_STAT 0x00001000
+02:28:06 rpi5_tiled: L2 load PASS (0 of 64 px wrong; 0 words outside the image changed)
+02:28:06 F1: 320x200 RGBA8 UIF_NO_XOR, size field 25, 256000 bytes, frame 203x133
+02:28:06 job: clear, 4 rectangles, tile 64x64, BCL 126 / RCL 129 / indirect 203 bytes, overflow blocks 0, ERR_STAT 0x00001000
+02:28:06 rpi5_tiled: F1 store FAIL (0 of 26999 px wrong; 1289 px past the frame written, up to x 207, y 135; 0 words outside the image changed)
+02:28:06 job: load, 1 rectangles, tile 64x64, BCL 126 / RCL 129 / indirect 216 bytes, overflow blocks 0, ERR_STAT 0x00001000
+02:28:06 rpi5_tiled: F1 load FAIL (0 of 26999 px wrong; 1289 px past the frame written, up to x 207, y 135; 0 words outside the image changed)
+02:28:06 rpi5_tiled_target: FAIL (16 of 18 steps pass; failed: F1 store F1 load)
+02:28:06 yk-record: 594b0201 00000002 00000000 00000000

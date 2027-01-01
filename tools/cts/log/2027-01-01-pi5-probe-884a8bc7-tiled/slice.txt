@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-pi5-probe-884a8bc7-tiled: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"), measured on the Raspberry Pi 5
+board=pi5
+set=probe
+commit=884a8bc7c1b36962cabaa8a73ea591ba59cf49f2
+date=2027-01-01
+result=none
+scope=tools/probes/rpi_5/rpi5_tiled_target (cases R1, U1, U2, X1, B2, B1, L1, L2, F1; store and load), two runs through tools/board.sh pi5 run (tryboot)
