@@ -137,12 +137,21 @@ awk 'BEGIN{d=0} /^imx8mp \| / && !d {$0=$0 " | 0123ABCD | records/imx8mp/x"; d=1
 refused "--check on a row whose commit is not lower-case 8 hex" "$work/provhex.txt" imx8mp --check
 
 # ---- --check without a column: every whole-board column of the table, found from the table ----
-if py "$table" --check > "$work/all" 2> "$work/err" && grep -q ': imx8mp ok ' "$work/all" \
-   && grep -q ': am62p ok ' "$work/all" && ! grep -qE ': (host|mali) ok ' "$work/all"; then
-    ok "--check of every column: the board columns, not host or mali"
+# the fixture's mali column is a partial one: refused by name; the table without it is sound
+refused "--check of every column: a partial mali column" "$table" --check
+if grep -q 'column mali:' "$work/err"; then ok "the refusal names mali"; else bad "the refusal does not name mali"; fi
+whole=$work/whole.txt
+sed -e '/^# mali:/d' -e '/^mali | /d' "$table" > "$whole"
+if py "$whole" --check > "$work/all" 2> "$work/err" && grep -q ': imx8mp ok ' "$work/all" \
+   && grep -q ': am62p ok ' "$work/all" && ! grep -q ': host ok ' "$work/all"; then
+    ok "--check of every column: the board columns, not host"
 else bad "--check of every column on the fixture table"; cat "$work/err"; fi
+# a whole mali column (a copy of am62p under that name) is checked as any other
+{ cat "$whole"; sed -n -e 's/^# am62p:/# mali:/p' -e 's/^am62p | /mali | /p' "$table"; } > "$work/mali.txt"
+if py "$work/mali.txt" --check > "$work/all" 2> "$work/err" && grep -q ': mali ok ' "$work/all"; then
+    ok "--check of every column checks a whole mali column"; else bad "a whole mali column is not checked"; cat "$work/err"; fi
 # an extra column that nothing names: a copy of am62p under a new name, sound, then broken
-{ cat "$table"; sed -n -e 's/^# am62p:/# extra1:/p' -e 's/^am62p | /extra1 | /p' "$table"; } > "$work/extra.txt"
+{ cat "$whole"; sed -n -e 's/^# am62p:/# extra1:/p' -e 's/^am62p | /extra1 | /p' "$table"; } > "$work/extra.txt"
 if py "$work/extra.txt" --check > "$work/all" 2> "$work/err" && grep -q ': extra1 ok ' "$work/all"; then
     ok "--check of every column finds an extra column"; else bad "an extra column is not checked"; cat "$work/err"; fi
 awk '/^extra1 \| / && !d {d=1; next} {print}' "$work/extra.txt" > "$work/short.txt"
