@@ -12,7 +12,8 @@
 //! value per pixel (which sample is the implementation's; the back end keeps
 //! sample 0). The 4x renderbuffer is one owned SUPER_TILED D24S8 resource
 //! that holds its samples, twice the width and height (`vivante::owned`,
-//! gl/framebuffer.rs `ms_depth_scale`); `ds_cache` holds no surface of it.
+//! gl/framebuffer.rs `ms_depth_scale`), and the 4x draw names that storage,
+//! and no other, as its depth surface.
 //!
 //! The stand-in OSAL and its GPU model are those of
 //! `tests/common/gc_msaa_model.rs` (read its module doc). The model runs neither the
@@ -279,7 +280,7 @@ const BLACK8: [u8; 4] = [0, 0, 0, 255];
 
 /* ---- the 4x depth/stencil resolve ------------------------------------------- */
 
-use yakogl::vivante::ds_cache::{self, DsKey};
+use yakogl::vivante::regs::pe_pipe_depth_addr;
 
 const N: usize = SIZE as usize;
 const DEPTH_BITS: f32 = 16_777_215.0;
@@ -313,6 +314,7 @@ fn stencil_want(x: usize) -> u8 {
 fn drawn_4x() -> Fbo {
     let fbo = framebuffer(4, Some(GL_DEPTH24_STENCIL8)).expect("4 samples are legal storage");
     assert_eq!(rb_samples(fbo.depth.unwrap()), 4);
+    let mark = kicked();
     expect_layers([all(BLACK8), all(RED8)]);
     clear(BLACK);
     // SAFETY: plain GL calls.
@@ -326,12 +328,8 @@ fn drawn_4x() -> Fbo {
     let s = draw(RED);
     assert_eq!(s.samples, 4);
     /* the samples are in the renderbuffer's own storage, drawn in place:
-     * the draw made no surface of ds_cache's at either scale */
-    let (did, dgen, sid, sgen) = s.ds;
-    for scale in [1, 2] {
-        let key = DsKey { depth_id: did, depth_gen: dgen, stencil_id: sid, stencil_gen: sgen, scale };
-        assert!(ds_cache::memory_of(key).is_none(), "ds_cache holds no scale-{scale} surface of the 4x renderbuffer");
-    }
+     * the clear and the draw name it, and no other depth surface */
+    assert_depth_drawn_in(&kicks_since(mark), &[rb_gpu(fbo.depth.unwrap())], "the 4x clear and draw");
     /* word (r, c) of the level's 2N x 2N texels: sample (c & 1, r & 1) of
      * pixel (c / 2, r / 2), at its super-tiled place (`owned::write_rect`) */
     let (l, st) = owned_storage_at(fbo.depth.unwrap(), 2);
@@ -368,11 +366,34 @@ fn blit(src: &Fbo, dst: &Fbo, mask: GLbitfield) -> GLenum {
     e
 }
 
+/// The address of renderbuffer `rb`'s own storage.
+fn rb_gpu(rb: GLuint) -> u64 {
+    use yakogl::gl::context;
+    use yakogl::gl::names::{self, Kind};
+    let c = context::current().expect("a current context");
+    let slot = names::slot_of(c, Kind::Renderbuffer, rb).expect("a renderbuffer name");
+    c.renderbuffer_object(slot).expect("a renderbuffer").mem.gpu
+}
+
+/// Every depth surface the register writes `w` name (both pipes; address 0
+/// is a draw with no depth image) is one of `storages`, and all of those
+/// are named: the depth is drawn in its renderbuffer's own storage and in
+/// no other surface.
+fn assert_depth_drawn_in(w: &[(u32, u32)], storages: &[u64], what: &str) {
+    let at: Vec<u64> = w
+        .iter()
+        .filter(|(r, v)| (*r == pe_pipe_depth_addr(0) || *r == pe_pipe_depth_addr(1)) && *v != 0)
+        .map(|(_, v)| u64::from(*v))
+        .collect();
+    assert!(at.iter().all(|a| storages.contains(a)), "{what}: depth surfaces {at:x?}, not all of {storages:x?}");
+    assert!(storages.iter().all(|s| at.contains(s)), "{what}: depth surfaces {at:x?}, not every one of {storages:x?}");
+}
+
 /// The D24S8 words (depth in bits 31..8, stencil in 7..0) of the
 /// single-sampled `SIZE` x `SIZE` depth renderbuffer `rb`, row-major: a 1x
 /// depth or stencil renderbuffer is one owned SUPER_TILED D24S8 resource
 /// (`vivante::owned`), so its planes are its storage's words, untiled
-/// (`owned::read_rect`); `ds_cache` holds no surface for it.
+/// (`owned::read_rect`).
 fn owned_storage<'a>(rb: GLuint) -> (yakogl::vivante::owned::Layout, &'a mut [u8]) {
     owned_storage_at(rb, 1)
 }

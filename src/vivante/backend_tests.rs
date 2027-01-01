@@ -58,6 +58,12 @@ struct Platform {
     /// alignment can (src/osal/zephyr_gc.c GC_OSAL_ALIGN); the reservation
     /// stays page-sized, so nothing else moves.
     off_page: bool,
+    /// The fences `wait` was asked for, in order.
+    waited: Vec<i64>,
+    /// What the GPU has done by the time the next `wait` returns: (address
+    /// of a word of host memory, words, the value each of them holds then).
+    /// That wait completes its fence.
+    at_wait: Option<(usize, usize, u32)>,
 }
 
 static PLATFORM: Mutex<Option<Platform>> = Mutex::new(None);
@@ -164,7 +170,15 @@ unsafe extern "C" fn p_submit(kick: *const c_void, len: usize) -> i64 {
     })
 }
 
-unsafe extern "C" fn p_wait(_fence: i64, _timeout_us: i64) -> i32 {
+unsafe extern "C" fn p_wait(fence: i64, _timeout_us: i64) -> i32 {
+    with_platform(|p| {
+        p.waited.push(fence);
+        if let Some((at, words, value)) = p.at_wait.take() {
+            // SAFETY: the test that set it keeps `words` words alive at `at`.
+            unsafe { core::slice::from_raw_parts_mut(at as *mut u32, words) }.fill(value);
+            p.fence = p.fence.max(fence);
+        }
+    });
     0
 }
 
@@ -382,6 +396,9 @@ struct Rig {
 }
 
 const TARGET_GPU: u64 = GC_HEAP_DATA + 0x10_0000;
+/// The D24S8 image of the rig's window: 64 words a row, on the base
+/// alignment of owned depth storage.
+const DEPTH_GPU: u64 = 0x7f00_0000;
 
 impl Rig {
     fn new() -> Rig {
@@ -439,6 +456,8 @@ impl Rig {
         d.depth_id = 0x8000_0000 | (TARGET_GPU >> 12) as u32;
         d.stencil_id = d.depth_id;
         (d.ds_w, d.ds_h) = (64, 64);
+        /* ...in storage of its own, as the GL core gives every window */
+        (d.depth_owned_gpu, d.depth_owned_pitch) = (DEPTH_GPU, 256);
         d.viewport = [0, 0, 64, 64];
         d.depth_range = [0.0, 1.0];
         d.color_mask = 0xf;
@@ -465,6 +484,16 @@ impl Rig {
             divisor: 0,
             buffer_bytes: 0,
         };
+        d
+    }
+
+    /// [`Rig::draw`] into the window with four samples a pixel: its depth
+    /// image holds them, twice the size each way (128 words a row).
+    #[cfg(feature = "test-knobs")]
+    fn ms_draw(&self, count: u32) -> GlesDraw {
+        let mut d = self.draw(count);
+        d.samples = 4;
+        d.depth_owned_pitch = 512;
         d
     }
 
@@ -1421,7 +1450,8 @@ fn a_draw_with_no_colour_target_names_a_dummy_surface_and_writes_no_colour() {
     d.color_write = false;
     d.depth_test = true;
     d.depth_write = true;
-    d.depth_id = 0x4000_0001;
+    /* a depth texture's image, with no stencil beside it */
+    (d.depth_id, d.stencil_id) = (0x4000_0001, 0);
     (d.ds_w, d.ds_h) = (64, 64);
     let s = rig.submit(&d);
 
@@ -1436,7 +1466,7 @@ fn a_draw_with_no_colour_target_names_a_dummy_surface_and_writes_no_colour() {
     });
     assert_eq!(s.reg(GC_PE_COLOR_STRIDE), 0);
     assert_eq!((s.reg(GC_PE_COLOR_FORMAT) >> 8) & 0xf, 0, "no components: no colour is written");
-    assert_ne!(s.reg(pe_pipe_depth_addr(0)), 0, "the depth surface is the draw's");
+    assert_eq!(s.reg(pe_pipe_depth_addr(0)) as u64, DEPTH_GPU, "the depth surface is the draw's");
     assert_eq!(s.draws().len(), 1, "the draw is recorded, not refused");
 }
 
@@ -1478,9 +1508,11 @@ fn a_view_window_puts_its_pitch_into_the_pixel_engines_and_the_resolves_stride()
     #[cfg(feature = "test-knobs")]
     {
         d.samples = 4;
+        d.depth_owned_pitch = 512; /* the 64x64 depth image at four samples a pixel */
         gc_debug_set_msaa(1);
         let on = rig.submit(&d);
         gc_debug_set_msaa(0);
+        d.depth_owned_pitch = 256;
         let ms_pitch = (2 * 800u32).div_ceil(64) * 64 * 4;
         assert_eq!(on.reg(GC_PE_COLOR_STRIDE), ms_pitch, "the scratch surface's own pitch");
         assert_eq!(on.reg(GC_RS_DEST_STRIDE), 1280 * 4, "the resolve writes the view at its pitch");
@@ -2025,9 +2057,27 @@ fn depth_addr(s: &Stream) -> u32 {
     s.reg(pe_pipe_depth_addr(0))
 }
 
-/// A draw with neither a depth nor a stencil attachment (ids 0) still gets a
-/// surface to address, and every such draw shares it, grown to the larger
-/// target: the single `ensure_depth` buffer of before (ds_cache.rs).
+/// The rig's draw with a depth and stencil that have no storage of their
+/// own: the table of `ds_cache.rs` gives it a surface.
+fn table_draw(rig: &Rig) -> GlesDraw {
+    let mut d = rig.draw(3);
+    (d.depth_owned_gpu, d.depth_owned_pitch) = (0, 0);
+    d
+}
+
+/// `d` with neither a depth nor a stencil image: a colour-only framebuffer.
+/// A depth image of four samples a pixel is never drawn single-sampled
+/// (`owned_depth` refuses the draw), so the single-sampled arms of the 4x
+/// tests draw without one.
+#[cfg(not(feature = "msaa-fbo"))]
+fn colour_only(d: &GlesDraw) -> GlesDraw {
+    let mut d = *d;
+    (d.depth_id, d.stencil_id, d.depth_owned_gpu, d.depth_owned_pitch) = (0, 0, 0, 0);
+    d
+}
+
+/// The window's depth image is the depth surface of every draw that names
+/// it, whatever the colour target: its own storage at its own pitch.
 #[test]
 fn without_an_identity_every_target_shares_one_depth_surface() {
     let rig = Rig::new();
@@ -2036,6 +2086,7 @@ fn without_an_identity_every_target_shares_one_depth_surface() {
     d.target_gpu = TARGET_GPU + 0x10_0000;
     let b = rig.submit(&d);
     assert_eq!(depth_addr(&b), a, "one surface for both targets");
+    assert_eq!(u64::from(a), DEPTH_GPU, "the image the draw names");
     assert_eq!(b.reg(GC_PE_DEPTH_STRIDE), 64 * 4, "a 64-wide target's rows");
 }
 
@@ -2047,7 +2098,7 @@ fn without_an_identity_every_target_shares_one_depth_surface() {
 fn each_depth_stencil_identity_has_its_own_surface() {
     use super::super::ds_cache::{set_key_override, DsKey};
     let rig = Rig::new();
-    let d = rig.draw(3);
+    let d = table_draw(&rig);
     let key = |id: u32, gen: u32| DsKey { depth_id: id, depth_gen: gen, stencil_id: id, stencil_gen: gen, scale: 1 };
     set_key_override(Some(key(1, 1)));
     let a = depth_addr(&rig.submit(&d));
@@ -2071,7 +2122,7 @@ fn each_depth_stencil_identity_has_its_own_surface() {
 fn a_depth_surface_the_open_frame_uses_is_not_reused() {
     use super::super::ds_cache::{set_key_override, DsKey};
     let rig = Rig::new();
-    let d = rig.draw(3);
+    let d = table_draw(&rig);
     let mut refused = None;
     let past = ds_cache::ENTRIES as u32 + 1;
     for id in 1..=past {
@@ -2445,7 +2496,7 @@ fn gpu_bytes(gpu: u64, n: usize) -> Vec<u8> {
 #[test]
 fn the_depth_stencil_identity_comes_from_the_draw() {
     let rig = Rig::new();
-    let mut d = rig.draw(3);
+    let mut d = table_draw(&rig);
     let with = |d: &mut GlesDraw, id: u32| {
         d.depth_id = id;
         d.depth_gen = 1;
@@ -3425,6 +3476,7 @@ fn multisampling_is_off_and_says_so() {
     let mut d = rig.draw(3);
     d.samples = 4;
     d.target_w = 64; /* a multiple of 16, so only the switch is stopping it */
+    let d = colour_only(&d);
     let s = rig.submit(&d);
 
     assert_eq!(s.reg(GC_GL_MULTI_SAMPLE_CONFIG), GC_MSAA_SAMPLES_NONE | msaa_enables(0xf));
@@ -3872,6 +3924,8 @@ fn a_draw_buffer_with_no_target_is_skipped_and_the_next_moves_down() {
 fn pair_draw(rig: &Rig, depth: (u32, u32), stencil: (u32, u32)) -> GlesDraw {
     let mut d = rig.draw(3);
     (d.depth_id, d.depth_gen, d.stencil_id, d.stencil_gen) = (depth.0, depth.1, stencil.0, stencil.1);
+    /* objects without storage of their own: the table's surfaces */
+    (d.depth_owned_gpu, d.depth_owned_pitch) = (0, 0);
     (d.depth_test, d.depth_write, d.depth_func) = (true, true, GLES_CMP_LESS);
     (d.stencil, d.stencil_func, d.stencil_dppass) = (true, GLES_CMP_ALWAYS, GLES_SOP_REPLACE);
     (d.stencil_write_mask, d.stencil_back_write_mask, d.stencil_cmp_mask) = (0xff, 0xff, 0xff);
@@ -4322,6 +4376,91 @@ fn a_kick_is_pending_until_its_fence_completes() {
     assert_eq!(gc_finish(), 0);
 }
 
+/// A CPU read of an owned depth image (`storage::gc_read_texels`, the GL
+/// core's `read_texels` for a depth blit or a depth texture's texels) waits
+/// for the kick that writes it: the image's binding carries that kick
+/// (`GlesTextureBind::target_kick`, the GL core's stamp of the draw), and
+/// the words are read only once its fence has completed. Both layouts: a
+/// window's rows and a renderbuffer's or texture's super-tiles. The same
+/// image with no kick named, or with its kick completed, is read at once.
+///
+/// The rig's GPU writes the image when the fence is waited for (`at_wait`),
+/// so a read that does not wait answers the zeroes the memory held.
+///
+/// Deliberate break: drop the `owned_write_pending` wait from
+/// `gc_read_texels` and both reads answer depth 0 with no wait.
+#[test]
+fn an_owned_depth_read_waits_for_the_kick_that_writes_it() {
+    use super::super::owned::{depth_layout, z32_of, Kind};
+    use super::super::storage::gc_read_texels;
+    use crate::backend::{
+        TexelAspect, TexelRect, GLES_TEXBIND_OWNED_DEPTH, GLES_TEXBIND_OWNED_WINDOW_DEPTH, GLES_TEXFMT_D24S8,
+    };
+
+    const Z24: u32 = 0x40_0001;
+    let layout = depth_layout(Kind::Tex2D, 64, 64, 1, 1).expect("a depth layout");
+    let words = layout.bytes as usize / 4;
+    let rect = TexelRect { level: 0, layer: 0, x: 0, y: 0, w: 64, h: 64, aspect: TexelAspect::Depth };
+    let waits = || with_platform(|p| p.waited.len());
+
+    for (owned, what) in
+        [(GLES_TEXBIND_OWNED_WINDOW_DEPTH, "a window's depth"), (GLES_TEXBIND_OWNED_DEPTH, "a depth image")]
+    {
+        let rig = Rig::new();
+        /* the image's memory, as the GL core maps the storage it names */
+        let mut storage = vec![0u32; words];
+        let mut b = GlesTextureBind::ZERO;
+        (b.format, b.owned, b.base_gpu) = (GLES_TEXFMT_D24S8, owned, DEPTH_GPU);
+        (b.width, b.height, b.stride_texels, b.mip_levels, b.layers) = (64, 64, 64, 1, 1);
+        (b.cpu, b.bytes) = (storage.as_mut_ptr().cast(), layout.bytes);
+        let read = |b: &GlesTextureBind| {
+            let mut out = vec![7.5f32; 64 * 64];
+            // SAFETY: 64 rows of 64 floats, and the binding's storage is
+            // `storage`, alive and of the layout's size.
+            unsafe { gc_read_texels(b, &rect, out.as_mut_ptr().cast(), 64 * 4) };
+            out
+        };
+
+        /* a draw that writes the image, submitted and not completed */
+        let mut d = rig.draw(3);
+        (d.depth_test, d.depth_write, d.depth_func) = (true, true, GLES_CMP_LESS);
+        if owned == GLES_TEXBIND_OWNED_DEPTH {
+            /* a renderbuffer's, not the window's: super-tiled */
+            (d.depth_id, d.stencil_id) = (0x21, 0x21);
+        }
+        // SAFETY: `d` is a live draw for the length of the call.
+        assert_eq!(unsafe { gc_draw(&d) }, 0, "{what}");
+        let stamp = gc_kick_id();
+        assert_eq!(gc_flush(), 0);
+        assert_eq!(rig.last_stream().reg(pe_pipe_depth_addr(0)) as u64, DEPTH_GPU, "{what}: the kick writes the image");
+        with_platform(|p| p.fence = 0);
+        assert!(gc_kick_pending(stamp), "{what}: the kick has not completed");
+
+        /* no kick named: nothing to wait for, the memory as it is */
+        let w0 = waits();
+        assert!(read(&b).iter().all(|z| *z == 0.0), "{what}: read with no pending write named");
+        assert_eq!(waits(), w0, "{what}: and without a wait");
+
+        /* the kick named: waited for, and the words are the ones it wrote */
+        b.target_kick = stamp;
+        with_platform(|p| p.at_wait = Some((storage.as_mut_ptr() as usize, words, Z24 << 8 | 0x5a)));
+        let got = read(&b);
+        assert!(waits() > w0, "{what}: the read waited for the kick");
+        assert!(!gc_kick_pending(stamp), "{what}: which has completed");
+        assert!(
+            got.iter().all(|z| z.to_bits() == z32_of(Z24).to_bits()),
+            "{what}: the depth the kick wrote: {:?}",
+            &got[..4]
+        );
+
+        /* completed: read again at once */
+        let w1 = waits();
+        assert!(read(&b).iter().all(|z| z.to_bits() == z32_of(Z24).to_bits()), "{what}: read again");
+        assert_eq!(waits(), w1, "{what}: a completed kick is not waited for");
+        assert!(rig.faults().is_empty());
+    }
+}
+
 #[test]
 fn a_texture_the_open_frame_samples_is_not_written_under_it() {
     /* The GL core decides whether glTexSubImage2D may write a texture's
@@ -4646,8 +4785,7 @@ fn the_flip_study_ends_a_frame_with_flipped_resolve_copies_only_when_asked() {
 fn msaa_bit_one_adds_etnaviv_s_small_msaa_settings_and_the_probe_reads_the_scratch() {
     let rig = Rig::new();
     let mut probe = [0u32; 4];
-    let mut d = rig.draw(3);
-    d.samples = 4;
+    let d = rig.ms_draw(3);
     let unk24 = |r: &Stream| (r.reg(GC_PE_LOGIC_OP) >> 24) & 0x7;
     let inputs = |r: &Stream| r.reg(GC_PS_INPUT_COUNT) & 0x1f;
 
@@ -4682,8 +4820,7 @@ fn msaa_bit_one_adds_etnaviv_s_small_msaa_settings_and_the_probe_reads_the_scrat
 #[test]
 fn msaa_bit_two_writes_the_sample_mask_and_coverage_as_etnaviv_does() {
     let rig = Rig::new();
-    let mut d = rig.draw(3);
-    d.samples = 4;
+    let d = rig.ms_draw(3);
     gc_debug_set_msaa(3);
     let three = rig.submit(&d).reg(GC_PS_MSAA_CONFIG);
     gc_debug_set_msaa(7);
@@ -4713,12 +4850,11 @@ fn msaa_bit_two_writes_the_sample_mask_and_coverage_as_etnaviv_does() {
 #[test]
 fn a_multisampled_draw_is_supertiled_and_resolved_like_etnaviv_only_when_on() {
     let rig = Rig::new();
-    let mut d = rig.draw(3);
-    d.samples = 4;
+    let d = rig.ms_draw(3);
     let (w, bpp) = (64u32, 4u32);
     let ms_pitch = (2 * w).div_ceil(64) * 64 * bpp; /* 128 samples -> 512 bytes */
 
-    let off = rig.submit(&d);
+    let off = rig.submit(&colour_only(&d));
     assert_eq!(off.writes(GC_RS_KICKER).1, 0, "off: no resolve");
     assert_eq!(off.reg(GC_PE_COLOR_STRIDE), w * bpp);
     assert_ne!(off.reg(GC_PE_COLOR_FORMAT) & GC_PE_COLOR_FORMAT_OVERWRITE, 0, "off: the plain target");
@@ -4748,8 +4884,7 @@ fn a_multisampled_draw_is_supertiled_and_resolved_like_etnaviv_only_when_on() {
     assert_eq!(on.reg(rs_pipe_source_addr(0)), on.reg(pe_pipe_color_addr(0)), "the resolve reads what the PE wrote");
 
     /* a height the resolve cannot take stays single-sampled, never resolved past the target */
-    let mut odd = rig.draw(3);
-    odd.samples = 4;
+    let mut odd = colour_only(&d);
     odd.target_h = 62;
     gc_debug_set_msaa(1);
     let fallback = rig.submit(&odd);
@@ -4781,6 +4916,9 @@ fn leaving_a_4x_target_resolves_it_into_its_own_storage() {
         let mut da = draw_into(&rig, a);
         let mut db = draw_into(&rig, b);
         (da.samples, db.samples) = (4, b_samples);
+        /* each target's own depth image, at its own sample count */
+        da.depth_owned_pitch = 512;
+        (db.depth_owned_gpu, db.depth_owned_pitch) = (DEPTH_GPU + 0x10_0000, 128 * 4 * u32::from(b_samples));
         gc_debug_set_msaa(1);
         // SAFETY: live draws for the calls.
         unsafe {
@@ -4813,8 +4951,7 @@ fn leaving_a_4x_target_resolves_it_into_its_own_storage() {
 #[test]
 fn a_4x_rgb565_target_resolves_as_r5g6b5() {
     let rig = Rig::new();
-    let mut d = rig.draw(3);
-    d.samples = 4;
+    let mut d = rig.ms_draw(3);
     d.target_format = GLES_SURF_RGB565;
     d.targets[0].format = GLES_SURF_RGB565;
     gc_debug_set_msaa(1);
@@ -4841,8 +4978,7 @@ fn a_4x_rgb565_target_resolves_as_r5g6b5() {
 #[test]
 fn every_4x_colour_address_is_the_scratch_the_probe_reads() {
     let rig = Rig::new();
-    let mut d = rig.draw(3);
-    d.samples = 4;
+    let mut d = rig.ms_draw(3);
     d.do_clear = true;
     d.clear_rgba = [0.0, 0.0, 0.0, 1.0];
     for bits in [1, 9] {
@@ -4886,8 +5022,7 @@ fn every_4x_colour_address_is_the_scratch_the_probe_reads() {
 #[test]
 fn msaa_bit_four_writes_etnaviv_s_single_buffer_value_for_the_scratch() {
     let rig = Rig::new();
-    let mut d = rig.draw(3);
-    d.samples = 4;
+    let d = rig.ms_draw(3);
     let logic = |bits: i32, d: &GlesDraw| {
         gc_debug_set_msaa(bits);
         let s = rig.submit(d);
@@ -4905,8 +5040,7 @@ fn msaa_bit_four_writes_etnaviv_s_single_buffer_value_for_the_scratch() {
     assert_eq!(in19 & 0x1f, (in1 & 0x1f) + 1, "bit 1: PS_INPUT_COUNT_MSAA, one more input");
     assert_eq!(tmp19 & 0x3f, (tmp1 & 0x3f) + 1, "bit 1: PS_TEMP_REGISTER_CONTROL_MSAA, one more temporary");
 
-    let mut small = rig.draw(3);
-    small.samples = 4;
+    let mut small = rig.ms_draw(3);
     small.target_format = GLES_SURF_RGB565;
     small.targets[0].format = GLES_SURF_RGB565;
     assert_eq!(logic(17, &small).0, 0x000e_430c, "a 16-bit 4x target: SINGLE_BUFFER 3");
@@ -5122,8 +5256,7 @@ fn a_frame_flushes_and_stalls_as_etnaviv_does() {
 #[test]
 fn msaa_bit_three_scales_the_viewport_and_clip_to_the_scratch_samples() {
     let rig = Rig::new();
-    let mut d = rig.draw(3);
-    d.samples = 4;
+    let d = rig.ms_draw(3);
     let single = rig.submit(&rig.draw(3));
 
     gc_debug_set_msaa(1);

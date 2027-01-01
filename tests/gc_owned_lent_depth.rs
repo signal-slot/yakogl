@@ -24,7 +24,7 @@
 //!   the bind answers `-ENOMEM` and leaves the surface before it as it was;
 //! - an EGL surface has the storage EGL made and no second one, also after
 //!   the C entry was used on EGL's context;
-//! - none of it makes a `ds_cache` surface.
+//! - no draw names another depth surface than that storage.
 //!
 //! The stand-in GPU executes nothing: the tests put the words where the pixel
 //! engine keeps them (`owned::window_depth_offset`, measured on the
@@ -58,7 +58,6 @@ use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::backend::gc_refused_draws;
-use yakogl::vivante::ds_cache::{self, DsKey};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::owned::{self, Kind};
 use yakogl::vivante::regs::*;
@@ -413,13 +412,6 @@ fn size_of_alloc(gpu: u64) -> usize {
     with_platform(|p| p.allocs[&gpu].len() * 8)
 }
 
-/// Does `ds_cache` hold a surface for the window whose colour is at `colour`
-/// (the id of gl/draw.rs)?
-fn cached(colour: u64) -> bool {
-    let id = 0x8000_0000 | (colour >> 12) as u32;
-    ds_cache::memory_of(DsKey { depth_id: id, depth_gen: 0, stencil_id: id, stencil_gen: 0, scale: 1 }).is_some()
-}
-
 impl Surface {
     fn bytes<R>(&self, f: impl FnOnce(&mut [u8]) -> R) -> R {
         let gpu = self.depth;
@@ -593,7 +585,6 @@ fn frame(s: &Surface, prog: GLuint, what: &str) {
     let at = all(&writes_since(kicks0), pe_pipe_depth_addr(0));
     assert!(!at.is_empty() && at.iter().all(|&v| u64::from(v) == s.depth), "{what}, the stencil test: {at:x?}");
     assert_eq!((gc_refused_draws(), yakogl::backend::draws_refused()), refused, "{what}: refused");
-    assert!(!cached(s.colour), "{what}: ds_cache holds no surface of it");
 }
 
 fn blit(from: GLuint, to: GLuint, s: [GLint; 4], d: [GLint; 4], mask: GLbitfield) {
@@ -694,7 +685,6 @@ fn blits_and_reads_move_the_values() {
                 assert_words(&s.words(), &merged(&pt, &ps, mask), &format!("{what}: in"));
                 assert_words(&read_colour(), &colour, &format!("{what}: glReadPixels"));
             }
-            assert!(!cached(s.colour), "ds_cache holds no surface of it");
         });
     }
 }
@@ -752,11 +742,6 @@ fn a_4_sample_surface_s_storage_holds_its_samples() {
                 assert!(at.is_empty(), "{by:?}: {at:x?}");
                 assert_eq!(e, GL_INVALID_OPERATION, "{by:?}");
                 assert!(gc_refused_draws() > refused, "{by:?}: drawn single-sampled");
-            }
-            let id = 0x8000_0000 | (m.gpu >> 12) as u32;
-            for scale in [1, 2] {
-                let key = DsKey { depth_id: id, depth_gen: 0, stencil_id: id, stencil_gen: 0, scale };
-                assert!(ds_cache::memory_of(key).is_none(), "{by:?}: ds_cache holds a surface at scale {scale}");
             }
         });
     }

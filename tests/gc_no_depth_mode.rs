@@ -4,8 +4,8 @@
 //!
 //! GC7000 (i.MX8MP): a draw into a framebuffer with no depth and no stencil
 //! image programs the pixel engine with `DEPTH_MODE_NONE` and no depth
-//! surface, as Mesa's etnaviv does, and takes no surface from
-//! src/vivante/ds_cache.rs (issue #24).
+//! surface, as Mesa's etnaviv does, and the back end allocates none for it
+//! (issue #24).
 //!
 //! The words follow Mesa 26.2.1, src/gallium/drivers/etnaviv:
 //!
@@ -64,7 +64,6 @@ use yakogl::gl::types::*;
 use yakogl::gl::vertex::{glEnableVertexAttribArray, glVertexAttribPointer};
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::backend::{gc_debug_rs_clear, gc_init, gc_shutdown, yakogl_backend_vivante};
-use yakogl::vivante::ds_cache::{self, DsKey};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::regs::*;
 
@@ -461,8 +460,18 @@ fn allocated() -> u64 {
     with_platform(|p| p.bump.values().sum())
 }
 
-/// The key every draw with no attachment shared in ds_cache.
-const NO_ATTACHMENT: DsKey = DsKey { depth_id: 0, depth_gen: 0, stencil_id: 0, stencil_gen: 0, scale: 1 };
+/// The addresses of the stand-in OSAL's allocations now.
+fn live() -> Vec<u64> {
+    with_platform(|p| p.allocs.keys().copied().collect())
+}
+
+/// No allocation made since `before` ([`live`]) can hold the depth and
+/// stencil of the 64x64 targets here: a D24S8 word a pixel.
+fn assert_no_depth_surface_since(before: &[u64], what: &str) {
+    let made: Vec<usize> =
+        with_platform(|p| p.allocs.iter().filter(|(g, _)| !before.contains(g)).map(|(_, a)| a.mem.len() * 8).collect());
+    assert!(made.iter().all(|&n| n < 64 * 64 * 4), "{what}: allocations of {made:?} bytes");
+}
 
 fn tests_on() {
     // SAFETY: plain GL calls.
@@ -528,11 +537,11 @@ fn a_colour_only_draw_takes_no_depth_surface() {
     with_backend(|| {
         setup();
         fbo(false);
+        /* the first draw into the target asks for its vertices' and its
+         * programs' memory, and for nothing a depth surface would fit in */
+        let before = live();
         assert_eq!(at_the_draws(draw), [NO_DEPTH]);
-        assert!(ds_cache::memory_of(NO_ATTACHMENT).is_none(), "a surface of ds_cache's for a draw with no depth");
-        let mut line = String::new();
-        ds_cache::report(&mut line).unwrap();
-        assert!(line.starts_with("ds surfaces: none allocated"), "{line}");
+        assert_no_depth_surface_since(&before, "a draw with no depth or stencil image");
         /* and nothing at all is allocated for a second one, tests on */
         let before = allocated();
         let w = at_the_draws(|| {
@@ -541,7 +550,6 @@ fn a_colour_only_draw_takes_no_depth_surface() {
         });
         assert_eq!(w, [NO_DEPTH]);
         assert_eq!(allocated(), before, "an allocation for a draw into a target already drawn into");
-        assert!(ds_cache::memory_of(NO_ATTACHMENT).is_none());
     });
 }
 
@@ -572,6 +580,7 @@ fn a_colour_only_draw_after_a_depth_draw_programs_no_depth_again() {
         setup();
         let colour_only = fbo(false);
         let with_depth = fbo(true);
+        let before = live();
         let w = at_the_draws(|| {
             tests_on();
             draw();
@@ -588,6 +597,6 @@ fn a_colour_only_draw_after_a_depth_draw_programs_no_depth_again() {
         assert_depth_draw(&w[2], "the second draw with depth");
         assert_eq!(w[2], w[0], "the same words as before the colour-only draw");
         assert_eq!(w[3], NO_DEPTH);
-        assert!(ds_cache::memory_of(NO_ATTACHMENT).is_none());
+        assert_no_depth_surface_since(&before, "each draw has its image's depth or none");
     });
 }

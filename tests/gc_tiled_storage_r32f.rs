@@ -58,7 +58,6 @@ use yakogl::gl::texture::*;
 use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
-use yakogl::vivante::backend::gc_depth_resolve;
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::owned::{self, Kind, Layout};
 use yakogl::vivante::regs::*;
@@ -781,25 +780,11 @@ fn depth_target(tex: GLuint, kind: Layered, k: u32) -> (GLuint, GLuint) {
     (fb, rb)
 }
 
-/// Does the GC back end keep a depth plane of its own for depth texture
-/// `tex` (`gc_depth_resolve` answers 0, else 1)?
-fn backend_plane(tex: GLuint) -> bool {
-    let c = context::current().expect("a current context");
-    let slot = names::slot_of(c, names::Kind::Texture, tex).expect("a texture name");
-    let id = context::ds_object_id(c.texture_object(slot).expect("a texture object").serial, true);
-    let mut v = vec![-1.0f32; (SIDE * SIDE) as usize];
-    // SAFETY: `SIDE` rows of `SIDE` floats.
-    let r = unsafe { gc_depth_resolve(id, v.as_mut_ptr(), SIDE, SIDE, SIDE) };
-    assert!(r == 0 || r == 1, "gc_depth_resolve: {r}");
-    r == 0
-}
-
 /// Image 0 (a face, a layer) of a depth cube and of a depth 2D array drawn
 /// into (a depth clear), then a CPU write of another image (which settles
 /// the texture): the attached image is the depth surface itself (item
-/// depth-owned-attach, tests/gc_tiled_storage_depth_rt.rs), so the back
-/// end keeps no plane of the texture and nothing is resolved over its
-/// images: image 0 keeps what the CPU wrote (the host's stand-in GPU
+/// depth-owned-attach, tests/gc_tiled_storage_depth_rt.rs), so nothing is
+/// resolved over its images: image 0 keeps what the CPU wrote (the host's stand-in GPU
 /// executes no clear) and the other images are untouched.
 #[test]
 fn a_depth_face_and_layer_are_drawn_in_place() {
@@ -816,7 +801,6 @@ fn a_depth_face_and_layer_are_drawn_in_place() {
                 glFinish();
             }
             no_error("the clear");
-            assert!(!backend_plane(tex), "{kind:?}: the back end keeps no plane of the texture");
             /* settle: a one-texel write of the last image with its value */
             let last = kind.images() - 1;
             let v = [image_depth(last, 0, 0)];

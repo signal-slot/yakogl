@@ -66,7 +66,6 @@ use yakogl::gl::texture::*;
 use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
-use yakogl::vivante::backend::gc_depth_resolve;
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::owned::{self, Layout};
 
@@ -881,25 +880,12 @@ fn quad(z: f32) {
     no_error("the quad");
 }
 
-/// Does the GC back end keep a depth plane of its own for depth texture
-/// `tex` (`gc_depth_resolve` answers 0, else 1)?
-fn backend_plane(tex: GLuint, (w, h): (u32, u32)) -> bool {
-    let c = context::current().expect("a current context");
-    let slot = names::slot_of(c, names::Kind::Texture, tex).expect("a texture name");
-    let id = context::ds_object_id(c.texture_object(slot).expect("a texture object").serial, true);
-    let mut v = vec![-1.0f32; (w * h) as usize];
-    // SAFETY: `h` rows of `w` floats.
-    let r = unsafe { gc_depth_resolve(id, v.as_mut_ptr(), w, h, w) };
-    assert!(r == 0 || r == 1, "gc_depth_resolve: {r}");
-    r == 0
-}
-
 /// A 2D depth texture the CPU wrote, then attached as the depth buffer of a
 /// draw that tests against it without writing (GL_LESS, mask off), and of a
 /// depth clear: the attached level is the depth surface itself (item
 /// depth-owned-attach, `GlesDraw::depth_owned_gpu`,
-/// tests/gc_tiled_storage_depth_rt.rs), so the back end keeps no plane of
-/// the texture, nothing is seeded into one and nothing is resolved back: a
+/// tests/gc_tiled_storage_depth_rt.rs), so nothing is seeded into another
+/// surface and nothing is resolved back: a
 /// CPU write of one texel afterwards (which settles the texture) leaves
 /// every other texel as the CPU wrote it (the host's stand-in GPU executes
 /// neither the draw nor the clear), and level 1 untouched.
@@ -930,7 +916,6 @@ fn an_owned_depth_texture_is_its_own_plane() {
         }
         no_error("the depth target");
         quad(0.9);
-        assert!(!backend_plane(tex, size), "no plane is seeded for the texture");
 
         // SAFETY: plain GL calls.
         unsafe {
@@ -940,7 +925,6 @@ fn an_owned_depth_texture_is_its_own_plane() {
             glFinish();
         }
         no_error("the depth clear");
-        assert!(!backend_plane(tex, size), "the clear keeps no plane of the texture");
         let v = [0.75f32];
         // SAFETY: one float of pixels, a 1x1 sub-image inside level 0.
         unsafe {

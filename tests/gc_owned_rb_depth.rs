@@ -18,12 +18,13 @@
 //!   at the layout's pitch;
 //! - the contents stay in place over framebuffer switches, and one depth
 //!   renderbuffer in two framebuffers is one surface;
-//! - more depth renderbuffers than `ds_cache` has surfaces are all drawn;
+//! - more depth renderbuffers than the back ends' depth tables had slots
+//!   (`ds_retention::DS_SLOTS`) are all drawn, each in its own storage;
 //! - glBlitFramebuffer between renderbuffers (1:1, scaled, flipped, one
 //!   plane of two) and to and from a depth-stencil texture moves the values
 //!   of the storage and keeps the other plane;
-//! - none of it makes a `ds_cache` surface for a renderbuffer
-//!   (`ds_cache::memory_of`) or copies one in the stream.
+//! - no draw names another depth surface than the renderbuffer's storage,
+//!   and the resolve engine is never given it.
 //!
 //! The stand-in GPU executes nothing: the tests put the words in the storage
 //! themselves, and what the pixel engine writes there is the X2 run's to
@@ -41,6 +42,7 @@ use core::ffi::{c_char, c_void};
 use std::collections::BTreeMap;
 use std::ffi::CString;
 use std::sync::Mutex;
+use yakogl::ds_retention::DS_SLOTS;
 use yakogl::gl::consts::*;
 use yakogl::gl::context;
 use yakogl::gl::draw::*;
@@ -54,7 +56,6 @@ use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::backend::gc_refused_draws;
-use yakogl::vivante::ds_cache::{self, DsKey};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::owned::{self, Kind};
 use yakogl::vivante::regs::*;
@@ -389,16 +390,6 @@ fn fbo(f: Format, rb: GLuint, w: u32, h: u32) -> GLuint {
     fb
 }
 
-/// Does `ds_cache` hold a surface for renderbuffer `name` attached as `f`?
-fn cached(f: Format, name: GLuint) -> bool {
-    let rb = renderbuffer(name);
-    let (id, gen) = (context::ds_object_id(rb.serial, false), rb.storage_gen);
-    let depth = if f.depth { (id, gen) } else { (0, 0) };
-    let stencil = if f.stencil { (id, gen) } else { (0, 0) };
-    let key = DsKey { depth_id: depth.0, depth_gen: depth.1, stencil_id: stencil.0, stencil_gen: stencil.1, scale: 1 };
-    ds_cache::memory_of(key).is_some()
-}
-
 /// Draw the quad into the bound framebuffer with the tests `f` has planes
 /// for on; the writes of the streams it submitted. Nothing may be refused.
 fn draw(f: Format, prog: GLuint, w: u32, h: u32) -> Vec<(u32, u32)> {
@@ -495,7 +486,7 @@ const WHOLE: [GLint; 4] = [0, 0, W as GLint, H as GLint];
 /* ---- the cases ----------------------------------------------------------- */
 
 /// Each format's storage is the owned layout's, and a clear and a draw name
-/// it as the depth surface; `ds_cache` holds none.
+/// it, and nothing else, as the depth surface.
 #[test]
 fn an_owned_depth_renderbuffer_is_the_depth_surface_in_place() {
     for f in FORMATS {
@@ -528,7 +519,6 @@ fn an_owned_depth_renderbuffer_is_the_depth_surface_in_place() {
             assert_in_place(&w, &m, l.level[0].pitch, &what);
             let writes_depth = last(&w, GC_PE_DEPTH_CONFIG).unwrap() & GC_PE_DEPTH_WRITE_ENABLE != 0;
             assert_eq!(writes_depth, f.depth, "{what}: depth is written only where there is a depth attachment");
-            assert!(!cached(f, rb), "{what}: ds_cache holds no surface of it");
         });
     }
 }
@@ -559,26 +549,35 @@ fn contents_persist_over_framebuffer_switches_and_sharing() {
                     assert_words(&words(&mb, W, H), &pb, &what);
                 }
             }
-            assert!(!cached(f, a) && !cached(f, b), "0x{:x}: ds_cache holds no surface", f.internal);
         });
     }
 }
 
-/// More live depth renderbuffers than `ds_cache` has surfaces: each keeps
-/// its contents in its own storage, so no draw is refused.
+/// More live depth renderbuffers than a depth table had slots
+/// (`ds_retention::DS_SLOTS`): each keeps its contents in its own storage,
+/// so no draw is refused, and the words of every one are still there after
+/// the last draw.
 #[test]
-fn more_depth_renderbuffers_than_ds_cache_has_surfaces_are_drawn() {
+fn more_depth_renderbuffers_than_a_depth_table_had_slots_are_drawn() {
     on_gc7000(|| {
         let first = new_rb(D24S8.internal, 16, 16);
         fbo(D24S8, first, 16, 16);
         let prog = program(FS);
-        for k in 0..ds_cache::ENTRIES + 4 {
+        let mut drawn = Vec::new();
+        for k in 0..DS_SLOTS + 4 {
             let rb = new_rb(D24S8.internal, 16, 16);
+            let m = renderbuffer(rb).mem;
+            let px = pattern(16, 16, 10 + k as u32);
+            put(&m, 16, 16, &px);
             // SAFETY: a plain GL call.
             unsafe { glFramebufferRenderbuffer(GL_FRAMEBUFFER, D24S8.point, GL_RENDERBUFFER, rb) };
             let w = draw(D24S8, prog, 16, 16);
-            assert_in_place(&w, &renderbuffer(rb).mem, layout(16, 16).level[0].pitch, &format!("renderbuffer {k}"));
-            assert!(!cached(D24S8, rb), "renderbuffer {k}");
+            assert_in_place(&w, &m, layout(16, 16).level[0].pitch, &format!("renderbuffer {k}"));
+            drawn.push((m, px));
+        }
+        for (k, (m, px)) in drawn.iter().enumerate() {
+            assert!(drawn[..k].iter().all(|(o, _)| o.gpu != m.gpu), "renderbuffer {k}: storage of its own");
+            assert_words(&words(m, 16, 16), px, &format!("renderbuffer {k} after every draw"));
         }
     });
 }
@@ -608,7 +607,6 @@ fn blits_between_owned_renderbuffers_move_the_storage_s_values() {
                     assert_words(&words(&ma, W, H), &pa, &what);
                 }
             }
-            assert!(!cached(f, a) && !cached(f, b), "0x{:x}: ds_cache holds no surface", f.internal);
         });
     }
 }
@@ -646,7 +644,6 @@ fn blits_between_a_renderbuffer_and_a_depth_texture_move_both_planes() {
                 assert_words(&in_tex, &model(&pa, &vec![0; pa.len()], WHOLE, WHOLE, mask), &what);
                 blit(ft, fb, WHOLE, WHOLE, mask);
                 assert_words(&words(&mb, W, H), &model(&pa, &pb, WHOLE, WHOLE, mask), &what);
-                assert!(!cached(f, a) && !cached(f, b), "{what}: ds_cache holds no surface");
             });
         }
     }

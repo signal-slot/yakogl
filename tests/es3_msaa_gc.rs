@@ -767,7 +767,7 @@ fn a_scaled_or_shifted_resolve_is_invalid_operation() {
 /// single-sampled `SIZE` x `SIZE` depth renderbuffer `rb`, row-major: a 1x
 /// depth or stencil renderbuffer is one owned SUPER_TILED D24S8 resource
 /// (`vivante::owned`), so its planes are its storage's words, untiled
-/// (`owned::read_rect`); `ds_cache` holds no surface for it.
+/// (`owned::read_rect`).
 #[cfg(feature = "msaa-fbo")]
 fn owned_storage<'a>(rb: GLuint) -> (yakogl::vivante::owned::Layout, &'a mut [u8]) {
     owned_storage_at(rb, 1)
@@ -790,6 +790,31 @@ fn owned_storage_at<'a>(rb: GLuint, scale: u32) -> (yakogl::vivante::owned::Layo
     (l, unsafe { core::slice::from_raw_parts_mut(m.cpu as *mut u8, m.size) })
 }
 
+/// The address of renderbuffer `rb`'s own storage.
+#[cfg(feature = "msaa-fbo")]
+fn rb_gpu(rb: GLuint) -> u64 {
+    use yakogl::gl::context;
+    use yakogl::gl::names::{self, Kind};
+    let c = context::current().expect("a current context");
+    let slot = names::slot_of(c, Kind::Renderbuffer, rb).expect("a renderbuffer name");
+    c.renderbuffer_object(slot).expect("a renderbuffer").mem.gpu
+}
+
+/// Every depth surface the register writes `w` name (both pipes; address 0
+/// is a draw with no depth image) is one of `storages`, and all of those
+/// are named: the depth is drawn in its renderbuffer's own storage and in
+/// no other surface.
+#[cfg(feature = "msaa-fbo")]
+fn assert_depth_drawn_in(w: &[(u32, u32)], storages: &[u64], what: &str) {
+    let at: Vec<u64> = w
+        .iter()
+        .filter(|(r, v)| (*r == pe_pipe_depth_addr(0) || *r == pe_pipe_depth_addr(1)) && *v != 0)
+        .map(|(_, v)| u64::from(*v))
+        .collect();
+    assert!(at.iter().all(|a| storages.contains(a)), "{what}: depth surfaces {at:x?}, not all of {storages:x?}");
+    assert!(storages.iter().all(|s| at.contains(s)), "{what}: depth surfaces {at:x?}, not every one of {storages:x?}");
+}
+
 #[cfg(feature = "msaa-fbo")]
 fn owned_words(rb: GLuint) -> Vec<u32> {
     let (l, st) = owned_storage(rb);
@@ -802,7 +827,8 @@ fn owned_words(rb: GLuint) -> Vec<u32> {
 /// checks are the colour resolve's, and the depth and stencil are checked in
 /// the renderbuffers' storage: the 4x renderbuffer is one owned SUPER_TILED
 /// D24S8 resource that holds its samples (twice the width and height,
-/// gl/framebuffer.rs `ms_depth_scale`; `ds_cache` has no surface of it), its
+/// gl/framebuffer.rs `ms_depth_scale`; every draw names that storage as its
+/// depth surface), its
 /// words are seeded with a different value in each sample, and the
 /// destination's words hold each pixel's sample 0 (the top-left word of its
 /// 2x2 block, gl/framebuffer.rs `owned_read`). The 1x
@@ -812,10 +838,10 @@ fn owned_words(rb: GLuint) -> Vec<u32> {
 #[cfg(feature = "msaa-fbo")]
 #[test]
 fn depth_resolve_keeps_one_sample() {
-    use yakogl::vivante::ds_cache::{self, DsKey};
     on_gc7000(|| {
         let fbo = framebuffer(4, Some(GL_DEPTH24_STENCIL8)).expect("4 samples are legal storage");
         assert_eq!(rb_samples(fbo.depth.unwrap()), 4);
+        let mark = kicked();
         expect_layers([all(BLACK8), left_half_edge(RED8)]);
         clear(BLACK);
         // SAFETY: plain GL calls.
@@ -829,13 +855,6 @@ fn depth_resolve_keeps_one_sample() {
         }
         let s = draw_left_of(HALF_EDGE_X, 0.0, RED);
         assert_eq!(s.samples, 4);
-        /* the draw made no surface of ds_cache's: the samples are in the
-         * renderbuffer's own storage */
-        let (did, dgen, sid, sgen) = s.ds;
-        for scale in [1, 2] {
-            let key = DsKey { depth_id: did, depth_gen: dgen, stencil_id: sid, stencil_gen: sgen, scale };
-            assert!(ds_cache::memory_of(key).is_none(), "no scale-{scale} ds_cache surface of the 4x renderbuffer");
-        }
         /* the level's words: sample (i, j) of pixel (x, y) is texel row
          * 2y + j, column 2x + i, at its super-tiled place */
         let word = |r: usize, c: usize| ((r * 131 + c * 7 + 1) as u32) << 8 | ((r & 1) << 1 | (c & 1)) as u32 | 0x40;
@@ -862,6 +881,10 @@ fn depth_resolve_keeps_one_sample() {
         // SAFETY: plain GL calls on a name this test made.
         unsafe { glBindFramebuffer(GL_FRAMEBUFFER, dst.fb) };
         assert_eq!(draw_left_of(1.0, 0.0, BLUE).samples, 1);
+        /* the samples were drawn in the 4x renderbuffer's own storage and
+         * the 1x draw in the destination's: no other depth surface */
+        let storages = [rb_gpu(fbo.depth.unwrap()), rb_gpu(dst.depth.unwrap())];
+        assert_depth_drawn_in(&kicks_since(mark), &storages, "the 4x draw and the 1x draw");
         // SAFETY: plain GL calls.
         unsafe {
             glDisable(GL_DEPTH_TEST);

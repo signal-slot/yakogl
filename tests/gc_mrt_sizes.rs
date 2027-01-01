@@ -23,9 +23,8 @@
 //! size each write their own window (the raster group's key holds the area);
 //! and a depth clear beside a target smaller than the depth image is the
 //! quad, clipped, not the resolve engine's fill of the whole image; depth the
-//! CPU uploaded keeps its values outside the intersection, whether the depth
-//! texture is the pixel engine's surface itself or the back end keeps a plane
-//! for it (a table that owns no layout, as tests/es3_depth32f_upload_gc.rs).
+//! CPU uploaded keeps its values outside the intersection: the depth texture
+//! is the pixel engine's surface itself, its owned storage.
 //!
 //! gate: test host-test,gpu-vivante,shaderc-online
 //!
@@ -54,7 +53,7 @@ use yakogl::gl::texture::*;
 use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
-use yakogl::vivante::backend::{gc_depth_resolve, gc_refused_draws};
+use yakogl::vivante::backend::gc_refused_draws;
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::layout::{depth_offset, Layout};
 use yakogl::vivante::owned::z24_of;
@@ -303,13 +302,6 @@ static OSAL: OsalOps = OsalOps {
 /// Run `case` with the Vivante back end up on the stand-in OSAL and a
 /// fresh 64x64 context.
 fn on_gc7000(case: impl FnOnce()) {
-    on_table(true, case);
-}
-
-/// [`on_gc7000`]; without `owned` the table is a copy under another name,
-/// for which the back end owns no layout: a depth texture is the GL core's
-/// linear texels and the back end keeps a depth plane for it.
-fn on_table(owned: bool, case: impl FnOnce()) {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     with_platform(|p| p.draws.clear());
     // SAFETY: the guard serialises the tests; the tables are statics.
@@ -318,12 +310,6 @@ fn on_table(owned: bool, case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
-        if !owned {
-            /* before any texture has storage; a table is plain data */
-            let mut t: yakogl::backend::YakoglBackend = core::ptr::read(yakogl::backend::g_backend);
-            t.name = c"GC7000 rig, linear storage".as_ptr();
-            yakogl::backend::g_backend = Box::leak(Box::new(t));
-        }
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -583,36 +569,30 @@ fn a_depth_clear_beside_a_smaller_target_is_not_a_fill_of_the_whole_image() {
     }
 }
 
-/// The 24-bit depths of `BIG` depth texture `name`, row by row: of the
-/// owned surface, or of the plane the back end keeps for it.
-fn depths(name: GLuint, owned: bool) -> Vec<u32> {
+/// The 24-bit depths of `BIG` depth texture `name`, row by row: of its
+/// owned storage.
+fn depths(name: GLuint) -> Vec<u32> {
     let c = context::current().expect("a current context");
     let slot = names::slot_of(c, names::Kind::Texture, name).expect("a texture name");
     let t = c.texture_object(slot).expect("a texture object");
     let (w, h) = BIG;
     let mut got = vec![f32::NAN; (w * h) as usize];
-    if owned {
-        let b = GlesTextureBind {
-            format: GLES_TEXFMT_R32F,
-            type_: GLES_TEXTYPE_2D,
-            layers: 1,
-            base_gpu: t.mem.gpu,
-            cpu: t.mem.cpu as *const c_void,
-            width: w,
-            height: h,
-            bytes: t.mem.size as u32,
-            mip_levels: 1,
-            owned: GLES_TEXBIND_OWNED_DEPTH,
-            ..GlesTextureBind::ZERO
-        };
-        let r = TexelRect { level: 0, layer: 0, x: 0, y: 0, w, h, aspect: TexelAspect::Depth };
-        // SAFETY: `got` holds h rows of w 4-byte depths; `b` names live storage.
-        unsafe { read_texels(&b, &r, got.as_mut_ptr().cast(), w * 4) };
-    } else {
-        // SAFETY: `got` holds h rows of w floats.
-        let rc = unsafe { gc_depth_resolve(context::ds_object_id(t.serial, true), got.as_mut_ptr(), w, h, w) };
-        assert_eq!(rc, 0, "the back end keeps the texture's depth");
-    }
+    let b = GlesTextureBind {
+        format: GLES_TEXFMT_R32F,
+        type_: GLES_TEXTYPE_2D,
+        layers: 1,
+        base_gpu: t.mem.gpu,
+        cpu: t.mem.cpu as *const c_void,
+        width: w,
+        height: h,
+        bytes: t.mem.size as u32,
+        mip_levels: 1,
+        owned: GLES_TEXBIND_OWNED_DEPTH,
+        ..GlesTextureBind::ZERO
+    };
+    let r = TexelRect { level: 0, layer: 0, x: 0, y: 0, w, h, aspect: TexelAspect::Depth };
+    // SAFETY: `got` holds h rows of w 4-byte depths; `b` names live storage.
+    unsafe { read_texels(&b, &r, got.as_mut_ptr().cast(), w * 4) };
     got.into_iter().map(z24_of).collect()
 }
 
@@ -624,41 +604,39 @@ fn depths(name: GLuint, owned: bool) -> Vec<u32> {
 fn a_depth_clear_keeps_the_depth_outside_the_intersection() {
     let (w, h) = BIG;
     let texels: Vec<u32> = (0..w * h).map(|i| uploaded(i % w, i / w) << 8).collect();
-    for owned in [true, false] {
-        for small in SMALL {
-            for (first, second) in [(BIG, small), (small, BIG)] {
-                for then_draw in [false, true] {
-                    let what = format!("owned {owned}, {first:?} then {second:?}, then a draw {then_draw}");
-                    on_table(owned, || {
-                        framebuffer(texture(first.0, first.1), texture(second.0, second.1));
-                        let p = program(2);
-                        let mut depth = 0;
-                        // SAFETY: plain GL calls; `texels` holds the image.
-                        unsafe {
-                            glGenTextures(1, &mut depth);
-                            glBindTexture(GL_TEXTURE_2D, depth);
-                            let (gw, gh) = (w as GLsizei, h as GLsizei);
-                            glTexStorage2D(GL_TEXTURE_2D, 1, GL_DEPTH_COMPONENT24, gw, gh);
-                            let px = texels.as_ptr() as *const c_void;
-                            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, gw, gh, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, px);
-                            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depth, 0);
-                            assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
-                            glClearDepthf(CLEAR_DEPTH);
-                            glClear(GL_DEPTH_BUFFER_BIT);
-                            if then_draw {
-                                draw_quad(p);
-                            }
-                            glFinish();
+    for small in SMALL {
+        for (first, second) in [(BIG, small), (small, BIG)] {
+            for then_draw in [false, true] {
+                let what = format!("{first:?} then {second:?}, then a draw {then_draw}");
+                on_gc7000(|| {
+                    framebuffer(texture(first.0, first.1), texture(second.0, second.1));
+                    let p = program(2);
+                    let mut depth = 0;
+                    // SAFETY: plain GL calls; `texels` holds the image.
+                    unsafe {
+                        glGenTextures(1, &mut depth);
+                        glBindTexture(GL_TEXTURE_2D, depth);
+                        let (gw, gh) = (w as GLsizei, h as GLsizei);
+                        glTexStorage2D(GL_TEXTURE_2D, 1, GL_DEPTH_COMPONENT24, gw, gh);
+                        let px = texels.as_ptr() as *const c_void;
+                        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, gw, gh, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, px);
+                        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depth, 0);
+                        assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
+                        glClearDepthf(CLEAR_DEPTH);
+                        glClear(GL_DEPTH_BUFFER_BIT);
+                        if then_draw {
+                            draw_quad(p);
                         }
-                        no_error(&what);
-                        for (i, got) in depths(depth, owned).into_iter().enumerate() {
-                            let (x, y) = (i as u32 % w, i as u32 / w);
-                            let inside = x < small.0 && y < small.1;
-                            let want = if inside { z24_of(CLEAR_DEPTH) } else { uploaded(x, y) };
-                            assert_eq!(got, want, "{what}: depth at ({x}, {y})");
-                        }
-                    });
-                }
+                        glFinish();
+                    }
+                    no_error(&what);
+                    for (i, got) in depths(depth).into_iter().enumerate() {
+                        let (x, y) = (i as u32 % w, i as u32 / w);
+                        let inside = x < small.0 && y < small.1;
+                        let want = if inside { z24_of(CLEAR_DEPTH) } else { uploaded(x, y) };
+                        assert_eq!(got, want, "{what}: depth at ({x}, {y})");
+                    }
+                });
             }
         }
     }

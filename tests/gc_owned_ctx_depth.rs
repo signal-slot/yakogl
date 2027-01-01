@@ -21,7 +21,7 @@
 //!   names it is done, submitted or still being recorded;
 //! - a surface the caller lends in its place gets storage of its own size
 //!   (`tests/gc_owned_lent_depth.rs` has the rest of it);
-//! - none of it makes a `ds_cache` surface.
+//! - no draw names another depth surface than that storage.
 //!
 //! The stand-in GPU executes nothing: the tests put the words where the pixel
 //! engine keeps them (`owned::window_depth_offset`, measured on the
@@ -52,7 +52,6 @@ use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::backend::gc_refused_draws;
-use yakogl::vivante::ds_cache::{self, DsKey};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::owned::{self, Kind};
 use yakogl::vivante::regs::*;
@@ -342,13 +341,6 @@ fn colour() -> u64 {
     context::current().expect("a current context").default_surface.gpu
 }
 
-/// Does `ds_cache` hold a surface for the window whose colour is at `colour`
-/// (the id of gl/draw.rs)?
-fn cached(colour: u64) -> bool {
-    let id = 0x8000_0000 | (colour >> 12) as u32;
-    ds_cache::memory_of(DsKey { depth_id: id, depth_gen: 0, stencil_id: id, stencil_gen: 0, scale: 1 }).is_some()
-}
-
 impl Surface {
     fn make_current(&self) {
         // SAFETY: a live context.
@@ -522,7 +514,6 @@ fn frame(s: &Surface, prog: GLuint, what: &str) {
     let at = all(&writes_since(kicks0), pe_pipe_depth_addr(0));
     assert!(!at.is_empty() && at.iter().all(|&v| u64::from(v) == s.depth), "{what}, the stencil test: {at:x?}");
     assert_eq!((gc_refused_draws(), yakogl::backend::draws_refused()), refused, "{what}: refused");
-    assert!(!cached(s.colour), "{what}: ds_cache holds no surface of it");
 }
 
 /* ---- the cases ----------------------------------------------------------- */
@@ -780,7 +771,6 @@ fn blits_and_reads_between_the_surface_and_a_depth_texture() {
         unsafe { glBindFramebuffer(GL_FRAMEBUFFER, 0) };
         frame(&s, prog, "after the blits");
         assert_words(&read_colour(), &colour, "glReadPixels after the draws");
-        assert!(!cached(s.colour), "ds_cache holds no surface of the context");
     });
 }
 

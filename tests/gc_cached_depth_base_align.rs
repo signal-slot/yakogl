@@ -1,30 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! GC7000UL (i.MX8MP): a depth/stencil surface of the back end's own cache
-//! (`vivante::ds_cache`) starts on a page, as an owned depth image does
-//! (issue #24, plan #626 item cached-ds-base-align).
+//! GC7000UL (i.MX8MP): every depth/stencil surface a draw names starts on a
+//! page, whatever the pool gives by default (issue #24, plan #626 item
+//! cached-ds-base-align).
 //!
 //! Off a 128-byte boundary the rasteriser's early depth and the pixel
 //! engine's late depth/stencil stage place a pixel of a super-tiled surface
 //! at different bytes (measured on the Armadillo-X2 for owned images,
-//! tests/gc_owned_depth_pictures.rs, which draws with both stages). A
-//! surface the caller lends without EGL has depth and stencil storage of the
-//! context's (tests/gc_owned_lent_depth.rs), and a 4x renderbuffer's are its
-//! own storage (tests/gc_owned_ms_depth.rs): neither is a cached surface, so
-//! the cache's own surfaces are asked of it directly here.
+//! tests/gc_owned_depth_pictures.rs, which draws with both stages). Every
+//! depth and stencil image is its GL object's own storage: a renderbuffer's,
+//! single-sampled or 4x (tests/gc_owned_rb_depth.rs, gc_owned_ms_depth.rs),
+//! and the context's for a surface the caller lends without EGL
+//! (tests/gc_owned_lent_depth.rs). This file was written for the surfaces of
+//! the back end's own table (`vivante::ds_cache`), which no GL path selects
+//! any more; it asks the same of the storage that replaced them.
 //!
 //! The stand-in pool is that test's: every block starts 64 bytes off a
 //! 128-byte boundary unless `gpu_alloc`'s flags ask for more. On it:
 //!
 //! - a 4x framebuffer's clear, depth-tested and stencil-tested draws name the
-//!   renderbuffer's storage, which is on a page, and the cache makes no
-//!   surface for it;
-//! - a lent window's depth storage is on a page, and the cache makes no
-//!   surface for it;
-//! - a cached surface, linear or super-tiled, is on a page, also one that
-//!   grew;
-//! - from a pool that does not hear the request the cache keeps no surface,
-//!   and a lent window is not bound.
+//!   renderbuffer's storage, which is on a page, and no other surface;
+//! - a lent window's depth storage is on a page, and its draw names it;
+//! - a single-sampled renderbuffer's storage is on a page, also the storage
+//!   it gets when it is specified again at a larger size, and its draws name
+//!   it;
+//! - from a pool that does not hear the request a renderbuffer gets no
+//!   storage (GL_OUT_OF_MEMORY) instead of storage off a page, and a lent
+//!   window is not bound.
 //!
 //! The stand-in GPU executes nothing: these are addresses in the stream, not
 //! pictures.
@@ -46,8 +48,7 @@
 use core::ffi::{c_char, c_void};
 use std::collections::BTreeMap;
 use std::ffi::CString;
-use std::sync::{Mutex, OnceLock};
-use yakogl::backend::{GlesDraw, YakoglBackend};
+use std::sync::Mutex;
 use yakogl::gl::consts::*;
 use yakogl::gl::context;
 use yakogl::gl::draw::*;
@@ -59,10 +60,8 @@ use yakogl::gl::state::*;
 use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
-use yakogl::vivante::backend::{gc_draw, yakogl_backend_vivante};
-use yakogl::vivante::ds_cache::{self, DsKey};
+use yakogl::vivante::backend::yakogl_backend_vivante;
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
-use yakogl::vivante::layout::Layout;
 use yakogl::vivante::owned::SUPER_BASE_ALIGN;
 use yakogl::vivante::regs::*;
 
@@ -231,32 +230,6 @@ fn all(w: &[(u32, u32)], reg: u32) -> Vec<u32> {
     w.iter().filter(|(r, _)| *r == reg).map(|(_, v)| *v).collect()
 }
 
-/* ---- the recorder: the depth/stencil key of each draw --------------------- */
-
-static KEYS: Mutex<Vec<DsKey>> = Mutex::new(Vec::new());
-
-unsafe extern "C" fn rec_draw(d: *const GlesDraw) -> i32 {
-    // SAFETY: the GL core passes a live draw.
-    unsafe {
-        KEYS.lock().unwrap().push(ds_cache::key_of(&*d, 1));
-        gc_draw(d)
-    }
-}
-
-/// The Vivante table with the recorder in, built once from the real table.
-fn table() -> &'static YakoglBackend {
-    static T: OnceLock<usize> = OnceLock::new();
-    let p = *T.get_or_init(|| {
-        // SAFETY: a bitwise copy of a static table of plain data; leaked and
-        // never mutated again.
-        let mut t = unsafe { core::ptr::read(&yakogl_backend_vivante) };
-        t.draw = Some(rec_draw);
-        Box::leak(Box::new(t)) as *const YakoglBackend as usize
-    });
-    // SAFETY: the leaked table above.
-    unsafe { &*(p as *const YakoglBackend) }
-}
-
 /// Run `case` with the Vivante back end up on the stand-in OSAL and a fresh
 /// 64x64 context.
 fn on_gc7000(case: impl FnOnce()) {
@@ -264,7 +237,7 @@ fn on_gc7000(case: impl FnOnce()) {
     // SAFETY: the guard serialises the tests; the tables are statics.
     let ctx = unsafe {
         osal_set_ops(&OSAL);
-        yakogl::backend::g_backend = table();
+        yakogl::backend::g_backend = &yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
         let c = yakogl::gl::context::gl_context_create(64, 64);
@@ -278,7 +251,6 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
-    KEYS.lock().unwrap_or_else(|e| e.into_inner()).clear();
     with_platform(|p| {
         /* leaked, not freed: an address a static still names stays memory */
         for (_, m) in core::mem::take(&mut p.allocs) {
@@ -372,6 +344,45 @@ fn framebuffer_4x() -> OsalGpuMem {
     ctx.renderbuffer_object(slot).expect("a renderbuffer object").mem
 }
 
+/// The storage of renderbuffer `rb`.
+fn renderbuffer_mem(rb: GLuint) -> OsalGpuMem {
+    let ctx = context::current().expect("a current context");
+    let slot = names::slot_of(ctx, NameKind::Renderbuffer, rb).expect("a renderbuffer");
+    ctx.renderbuffer_object(slot).expect("a renderbuffer object").mem
+}
+
+/// A bound framebuffer of two single-sampled renderbuffers without storage
+/// yet, depth/stencil and colour ([`storage_1x`]).
+fn framebuffer_1x() -> [GLuint; 2] {
+    let (mut fb, mut rbs) = (0, [0; 2]);
+    // SAFETY: plain GL calls.
+    unsafe {
+        glGenFramebuffers(1, &mut fb);
+        glBindFramebuffer(GL_FRAMEBUFFER, fb);
+        glGenRenderbuffers(2, rbs.as_mut_ptr());
+    }
+    rbs
+}
+
+/// Give the renderbuffers of [`framebuffer_1x`] storage of `side` x `side`
+/// pixels, DEPTH24_STENCIL8 and RGBA8, attached to the bound framebuffer;
+/// the depth/stencil one's storage.
+fn storage_1x(rbs: [GLuint; 2], side: u32) -> OsalGpuMem {
+    // SAFETY: plain GL calls.
+    unsafe {
+        for (rb, format, point) in
+            [(rbs[0], GL_DEPTH24_STENCIL8, GL_DEPTH_STENCIL_ATTACHMENT), (rbs[1], GL_RGBA8, GL_COLOR_ATTACHMENT0)]
+        {
+            glBindRenderbuffer(GL_RENDERBUFFER, rb);
+            glRenderbufferStorage(GL_RENDERBUFFER, format, side as GLsizei, side as GLsizei);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, point, GL_RENDERBUFFER, rb);
+        }
+        assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
+    }
+    assert_eq!(err(), GL_NO_ERROR);
+    renderbuffer_mem(rbs[0])
+}
+
 fn clear(mask: GLbitfield) {
     // SAFETY: plain GL calls.
     unsafe {
@@ -409,13 +420,6 @@ fn draw(prog: GLuint, stencil: bool) -> (Vec<(u32, u32)>, GLenum) {
     (writes_since(kicks0), e)
 }
 
-/// The address the hardware is given of `key`'s cached surface: past the
-/// guard, which is as large behind the pixels as in front of them.
-fn surface_at(key: DsKey) -> u64 {
-    let (mem, bytes) = ds_cache::memory_of(key).expect("a surface of the cache");
-    mem.gpu + (mem.size - bytes) as u64 / 2
-}
-
 /// `w` names `base`, on a page, as the depth surface and nothing else.
 fn assert_surface(w: &[(u32, u32)], base: u64, what: &str) {
     let at: Vec<u32> = (0..2).flat_map(|pipe| all(w, pe_pipe_depth_addr(pipe))).collect();
@@ -425,16 +429,10 @@ fn assert_surface(w: &[(u32, u32)], base: u64, what: &str) {
     assert_eq!(base % u64::from(SUPER_BASE_ALIGN), 0, "{what}: 0x{base:x} is off a page");
 }
 
-/// The depth/stencil key of the last draw, at `scale`.
-fn last_key(scale: u32) -> DsKey {
-    DsKey { scale, ..*KEYS.lock().unwrap().last().expect("a draw") }
-}
-
 /* ---- the cases ----------------------------------------------------------- */
 
 /// The clear, a depth-tested and a stencil-tested draw of a 4x framebuffer
-/// name the depth renderbuffer's storage, on a page, and leave nothing in
-/// the cache.
+/// name the depth renderbuffer's storage, on a page, and no other surface.
 #[test]
 fn a_4x_depth_surface_is_its_storage_on_a_page() {
     on_gc7000(|| {
@@ -450,15 +448,12 @@ fn a_4x_depth_surface_is_its_storage_on_a_page() {
             let (w, e) = draw(prog, stencil);
             assert_eq!(e, GL_NO_ERROR);
             assert_surface(&w, base, &format!("stencil {stencil}"));
-            for scale in [1, 2] {
-                assert!(ds_cache::memory_of(last_key(scale)).is_none(), "a cached surface at scale {scale}");
-            }
         }
     });
 }
 
-/// A lent window's depth is the context's storage, on a page, and leaves
-/// nothing in the cache.
+/// A lent window's depth is the context's storage, made for it, on a page,
+/// and the draw names no other surface.
 #[test]
 fn a_lent_window_s_depth_is_its_storage_on_a_page() {
     on_gc7000(|| {
@@ -469,36 +464,46 @@ fn a_lent_window_s_depth_is_its_storage_on_a_page() {
         let base = u64::from(*all(&w, pe_pipe_depth_addr(0)).first().expect("a depth surface"));
         assert!(!before.contains(&base) && with_platform(|p| p.allocs.contains_key(&base)), "0x{base:x}: made for it");
         assert_surface(&w, base, "the window");
-        assert!(ds_cache::memory_of(last_key(1)).is_none(), "a cached surface");
     });
 }
 
-const KEY: DsKey = DsKey { depth_id: 7, depth_gen: 1, stencil_id: 7, stencil_gen: 1, scale: 1 };
-
-/// A cached surface of each layout, and the one allocated again because it
-/// grew.
+/// A single-sampled depth renderbuffer's storage, and the storage it gets
+/// when it is specified again at a larger size, is on a page, and the
+/// depth-tested and stencil-tested draws name it and no other surface.
 #[test]
-fn a_cached_and_a_grown_surface_are_on_a_page() {
-    for layout in [Layout::Linear, Layout::SuperTiled] {
-        on_gc7000(|| {
-            for side in [64, 200] {
-                let s = ds_cache::select_in(layout, KEY, side, side, 0, 0, None, |_| false, || 0);
-                assert!(s.expect("a surface").fresh, "{side}: allocated");
-                assert_eq!(surface_at(KEY) % PAGE, 0, "{layout:?} {side}x{side}: 0x{:x}", surface_at(KEY));
+fn a_renderbuffer_s_and_a_grown_one_s_depth_are_on_a_page() {
+    on_gc7000(|| {
+        let prog = program();
+        let rbs = framebuffer_1x();
+        let mut seen = Vec::new();
+        for side in [64, 200] {
+            let base = storage_1x(rbs, side).gpu;
+            assert!(!seen.contains(&base), "{side}x{side}: storage of its own, 0x{base:x}");
+            seen.push(base);
+            for stencil in [false, true] {
+                let (w, e) = draw(prog, stencil);
+                assert_eq!(e, GL_NO_ERROR, "{side}x{side}, stencil {stencil}");
+                assert_surface(&w, base, &format!("{side}x{side}, stencil {stencil}"));
             }
-        });
-    }
+        }
+    });
 }
 
-/// A pool that does not hear the request: the cache keeps no surface, and a
-/// lent window is refused rather than given depth off a page.
+/// A pool that does not hear the request: a depth renderbuffer gets no
+/// storage rather than storage off a page, and a lent window is refused
+/// rather than given depth off a page.
 #[test]
 fn a_surface_off_the_alignment_is_refused() {
     on_gc7000(|| {
+        let rbs = framebuffer_1x();
         with_platform(|p| p.deaf = true);
-        let s = ds_cache::select_in(Layout::Linear, KEY, W, H, 0, 0, None, |_| false, || 0);
-        assert!(s.is_err(), "{s:?}");
-        assert!(ds_cache::memory_of(KEY).is_none(), "a surface off the alignment was kept");
+        // SAFETY: plain GL calls on a name this test made.
+        unsafe {
+            glBindRenderbuffer(GL_RENDERBUFFER, rbs[0]);
+            glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, W as GLsizei, H as GLsizei);
+        }
+        assert_eq!(err(), GL_OUT_OF_MEMORY, "depth storage from a pool that ignores the alignment");
+        assert_eq!(renderbuffer_mem(rbs[0]).gpu, 0, "storage off the alignment was kept");
         let colour = || context::current().expect("a current context").default_surface.gpu;
         let was = colour();
         assert!(lend_surface(2 * W) < 0, "a window without depth was bound");

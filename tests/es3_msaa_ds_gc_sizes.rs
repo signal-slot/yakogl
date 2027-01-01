@@ -9,8 +9,8 @@
 //! resource that holds its samples: twice the size on each axis, each pixel's
 //! four samples a 2x2 block of D24S8 words (`vivante::owned`,
 //! gl/framebuffer.rs `ms_depth_scale`, as Mesa's etnaviv lays a multisampled
-//! resource out). A 4x FBO draws and clears into it in place; `ds_cache`
-//! holds no surface of it. The GPU draws nothing here, so a draw is recorded
+//! resource out). A 4x FBO draws and clears into it in place, and in no
+//! other surface. The GPU draws nothing here, so a draw is recorded
 //! (the back end's recorder keeps the `GlesDraw`'s depth and stencil
 //! identity and where its depth image is) and the test seeds the storage's
 //! words itself, a different word in every sample.
@@ -60,7 +60,6 @@ use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::backend::{gc_draw, yakogl_backend_vivante};
-use yakogl::vivante::ds_cache::{self, DsKey};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::owned::{self, Kind as OwnedKind};
 
@@ -210,8 +209,8 @@ fn on_gc7000(case: impl FnOnce()) {
 
 /* ---- the recorder: the depth/stencil identity of each draw ------------------ */
 
-/// `GlesDraw`'s depth and stencil identity and sample count of each draw.
-static DRAWS: Mutex<Vec<(DsKey, u8)>> = Mutex::new(Vec::new());
+/// `GlesDraw`'s depth object (`depth_id`) and sample count of each draw.
+static DRAWS: Mutex<Vec<(u32, u8)>> = Mutex::new(Vec::new());
 
 /// Where each draw's owned depth image is (`GlesDraw::depth_owned_gpu`,
 /// `depth_owned_pitch`), and what the back end answered.
@@ -220,8 +219,7 @@ static PLACES: Mutex<Vec<(u64, u32, i32)>> = Mutex::new(Vec::new());
 unsafe extern "C" fn rec_draw(d: *const GlesDraw) -> i32 {
     // SAFETY: the GL core passes a live draw.
     let g = unsafe { &*d };
-    let key = ds_cache::key_of(g, 2);
-    DRAWS.lock().unwrap().push((key, g.samples));
+    DRAWS.lock().unwrap().push((g.depth_id, g.samples));
     // SAFETY: as above.
     let rc = unsafe { gc_draw(d) };
     PLACES.lock().unwrap().push((g.depth_owned_gpu, g.depth_owned_pitch, rc));
@@ -247,8 +245,6 @@ fn table() -> &'static YakoglBackend {
 const SIZES: [(u32, u32); 2] = [(119, 131), (40, 40)];
 const CLEAR_D: f32 = 0.375;
 const CLEAR_S: u8 = 0x2a;
-const SENTINEL_F: f32 = -7.5;
-const SENTINEL_S: u8 = 0xa5;
 
 fn err() -> GLenum {
     // SAFETY: a plain GL call.
@@ -326,8 +322,8 @@ fn ds_id(rb: GLuint) -> u32 {
 }
 
 /// Draw a whole-target quad with the depth and stencil tests on (both
-/// written) and return the draw's depth/stencil key and sample count.
-fn draw_with_ds(w: u32, h: u32) -> (DsKey, u8) {
+/// written) and return the draw's depth object and sample count.
+fn draw_with_ds(w: u32, h: u32) -> (u32, u8) {
     let quad = [-1.0f32, -1.0, 0.5, 1.0, 1.0, -1.0, 0.5, 1.0, -1.0, 1.0, 0.5, 1.0, 1.0, 1.0, 0.5, 1.0];
     colour_program();
     DRAWS.lock().unwrap().clear();
@@ -360,24 +356,6 @@ fn clear_ds() {
         glFinish();
     }
     assert_eq!(err(), GL_NO_ERROR);
-}
-
-/// The depth plane of `rb` the back end's table keeps, `w` x `h` at pitch
-/// `pitch`: 1 (nothing held) for an owned renderbuffer.
-fn read_depth(rb: GLuint, w: u32, h: u32, pitch: u32) -> (i32, Vec<f32>) {
-    let mut v = vec![SENTINEL_F; (h * pitch) as usize];
-    let f = yakogl_backend_vivante.depth_resolve.expect("depth_resolve");
-    // SAFETY: `h` rows of `pitch` floats.
-    let r = unsafe { f(ds_id(rb), v.as_mut_ptr(), w, h, pitch) };
-    (r, v)
-}
-
-fn read_stencil(rb: GLuint, w: u32, h: u32, pitch: u32) -> (i32, Vec<u8>) {
-    let mut v = vec![SENTINEL_S; (h * pitch) as usize];
-    let f = yakogl_backend_vivante.stencil_resolve.expect("stencil_resolve");
-    // SAFETY: `h` rows of `pitch` bytes.
-    let r = unsafe { f(ds_id(rb), v.as_mut_ptr(), w, h, pitch) };
-    (r, v)
 }
 
 /// The owned layout and storage of depth renderbuffer `rb`, `w` x `h` texels
@@ -426,15 +404,8 @@ fn word_at(r: usize, c: usize) -> u32 {
 
 /// Seed the samples of the 4x `w` x `h` renderbuffer `rb` with [`word_at`]:
 /// the grid of its level's 2w x 2h texels, row after row, and its row length
-/// in words. `key` is the draw's: `ds_cache` holds no surface of it at
-/// either scale.
-fn seed(key: DsKey, rb: GLuint, w: u32, h: u32) -> (&'static [u32], usize) {
-    for scale in [1, 2] {
-        assert!(
-            ds_cache::memory_of(DsKey { scale, ..key }).is_none(),
-            "{w}x{h}: ds_cache holds no scale-{scale} surface of the 4x renderbuffer"
-        );
-    }
+/// in words.
+fn seed(rb: GLuint, w: u32, h: u32) -> (&'static [u32], usize) {
     let (l, _, st) = owned_storage(rb, 2 * w, 2 * h);
     assert!(l.is_super_tiled(), "{w}x{h}: the samples are super-tiled");
     let stride = 2 * w as usize;
@@ -468,17 +439,16 @@ const KEPT: u32 = 0x123456 << 8 | 0x03;
 fn check_draw_then_read(w: u32, h: u32) {
     on_gc7000(|| {
         let fbo = framebuffer(4, w, h);
-        let (key, samples) = draw_with_ds(w, h);
+        let (depth_id, samples) = draw_with_ds(w, h);
         assert_eq!(samples, 4, "{w}x{h}: the draw keeps its 4 samples");
-        assert_eq!(key.depth_id, ds_id(fbo.ds), "the draw names the renderbuffer");
+        assert_eq!(depth_id, ds_id(fbo.ds), "the draw names the renderbuffer");
         /* drawn in place: the draw's depth image is the storage, at the
          * pitch of 2w texels padded to a super-tile, and it was taken */
         let (l, m, _) = owned_storage(fbo.ds, 2 * w, 2 * h);
         let place = PLACES.lock().unwrap().last().copied().expect("a draw");
         assert_eq!(place, (m.gpu, l.level[0].pitch, 0), "{w}x{h}: the draw's depth image and the back end's answer");
         assert_eq!(l.level[0].pitch, (2 * w).div_ceil(64) * 64 * 4, "{w}x{h}: the samples' pitch");
-        assert_eq!(read_depth(fbo.ds, w, h, w).0, 1, "{w}x{h}: the back end's table keeps no plane of it");
-        let (words, stride) = seed(key, fbo.ds, w, h);
+        let (words, stride) = seed(fbo.ds, w, h);
         for (mask, bits) in [(GL_DEPTH_BUFFER_BIT, 0xffff_ff00u32), (GL_STENCIL_BUFFER_BIT, 0xff)] {
             let dst = framebuffer(0, w, h);
             fill_words(dst.ds, w, h, KEPT);
@@ -514,9 +484,8 @@ fn a_40x40_4x_ds_draw_reads_sample_0_of_every_pixel() {
 }
 
 /// A clear of a 4x D24S8 FBO is recorded on the renderbuffer's own storage,
-/// 4x, as a draw is: no table keeps a clear value for it, and `ds_cache`
-/// holds no surface. (What the pixel engine then writes is the board's to
-/// show; the stand-in executes nothing.)
+/// 4x, as a draw is, and on no other surface. (What the pixel engine then
+/// writes is the board's to show; the stand-in executes nothing.)
 fn check_clear_then_read(w: u32, h: u32) {
     on_gc7000(|| {
         let fbo = framebuffer(4, w, h);
@@ -524,18 +493,14 @@ fn check_clear_then_read(w: u32, h: u32) {
         PLACES.lock().unwrap().clear();
         clear_ds();
         let (l, m, _) = owned_storage(fbo.ds, 2 * w, 2 * h);
-        let (key, samples) = DRAWS.lock().unwrap().last().copied().expect("the clear reached the back end");
+        let (depth_id, samples) = DRAWS.lock().unwrap().last().copied().expect("the clear reached the back end");
         assert_eq!(samples, 4, "{w}x{h}: the clear is drawn 4x");
+        assert_eq!(depth_id, ds_id(fbo.ds), "{w}x{h}: the clear names the renderbuffer");
         let places = PLACES.lock().unwrap().clone();
         assert!(
-            places.iter().all(|&p| p == (m.gpu, l.level[0].pitch, 0)),
+            !places.is_empty() && places.iter().all(|&p| p == (m.gpu, l.level[0].pitch, 0)),
             "{w}x{h}: the clear's depth image is the storage, and it was taken: {places:x?}"
         );
-        for scale in [1, 2] {
-            assert!(ds_cache::memory_of(DsKey { scale, ..key }).is_none(), "{w}x{h}: no ds_cache surface");
-        }
-        assert_eq!(read_depth(fbo.ds, w, h, w).0, 1, "{w}x{h}: the back end's table keeps no depth of it");
-        assert_eq!(read_stencil(fbo.ds, w, h, w).0, 1, "{w}x{h}: nor a stencil");
     });
 }
 
@@ -555,8 +520,8 @@ fn a_40x40_4x_ds_clear_reads_the_clear_everywhere() {
 /// bound as the blit's read and draw framebuffers.
 fn blit_setup(w: u32, h: u32) -> (Fbo, Fbo, &'static [u32], usize) {
     let src = framebuffer(4, w, h);
-    let (key, _) = draw_with_ds(w, h);
-    let (words, stride) = seed(key, src.ds, w, h);
+    draw_with_ds(w, h);
+    let (words, stride) = seed(src.ds, w, h);
     let dst = framebuffer(0, w, h);
     clear_ds();
     // SAFETY: plain GL calls on names this test made.
@@ -581,9 +546,8 @@ fn check_blit_resolves(w: u32, h: u32) {
         let (_src, dst, words, stride) = blit_setup(w, h);
         blit_ds(w, h);
         assert_eq!(err(), GL_NO_ERROR, "{w}x{h}: the blit works");
-        /* the destination is owned storage: the back end keeps no plane
-         * of it, and its words are the source's sample 0 */
-        assert_ne!(read_depth(dst.ds, w, h, w).0, 0, "{w}x{h}: ds_cache holds no depth of the 1x renderbuffer");
+        /* the destination is owned storage: its words are the source's
+         * sample 0 */
         let got = owned_words(dst.ds, w, h);
         for y in 0..h as usize {
             for x in 0..w as usize {

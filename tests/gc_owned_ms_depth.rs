@@ -16,7 +16,7 @@
 //! - with `msaa-fbo`, for the six depth and stencil formats: the storage of
 //!   a 4x renderbuffer, a clear and a draw that name it as the PE's depth
 //!   surface at the samples' pitch (super-tiled D24S8, LATE_DEPTH_MSAA),
-//!   and that `ds_cache` makes no surface for it, at either scale;
+//!   on both pipes and in every write of the stream;
 //! - the contents stay in place over framebuffer switches and sharing;
 //! - glBlitFramebuffer of depth, of stencil and of both from a 4x
 //!   renderbuffer into a single-sampled one takes each pixel's first sample
@@ -74,7 +74,6 @@ use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::backend::gc_refused_draws;
-use yakogl::vivante::ds_cache::{self, DsKey};
 use yakogl::vivante::early_z::RA_EARLY_DEPTH_LATE_DEPTH_MSAA;
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::owned::{self, Kind};
@@ -483,23 +482,6 @@ fn fbo(samples: GLsizei, f: Format, rb: GLuint, w: u32, h: u32) -> GLuint {
     fb
 }
 
-/// Does `ds_cache` hold a surface, at either scale, for the depth and
-/// stencil of id `id` and generation `gen` attached as `f`?
-fn cached_id(f: Format, id: u32, gen: u32) -> bool {
-    let depth = if f.depth { (id, gen) } else { (0, 0) };
-    let stencil = if f.stencil { (id, gen) } else { (0, 0) };
-    [1, 2].into_iter().any(|scale| {
-        let key = DsKey { depth_id: depth.0, depth_gen: depth.1, stencil_id: stencil.0, stencil_gen: stencil.1, scale };
-        ds_cache::memory_of(key).is_some()
-    })
-}
-
-/// [`cached_id`] of renderbuffer `name`.
-fn cached(f: Format, name: GLuint) -> bool {
-    let rb = renderbuffer(name);
-    cached_id(f, context::ds_object_id(rb.serial, false), rb.storage_gen)
-}
-
 /// Set the quad up with the tests `f` has planes for on, and draw it into
 /// the bound framebuffer; the GL error and the writes of the streams it
 /// submitted.
@@ -589,8 +571,8 @@ const WHOLE: [GLint; 4] = [0, 0, W as GLint, H as GLint];
 /* ---- 4x renderbuffers (msaa-fbo) ----------------------------------------- */
 
 /// Each format's 4x storage is the owned layout of its samples, and a clear
-/// and a draw name it as the depth surface at that layout's pitch; `ds_cache`
-/// makes no surface, of this renderbuffer or of any other.
+/// and a draw name it, and nothing else, as the depth surface at that layout's
+/// pitch.
 #[cfg(feature = "msaa-fbo")]
 #[test]
 fn a_4x_depth_renderbuffer_is_the_depth_surface_in_place() {
@@ -624,10 +606,6 @@ fn a_4x_depth_renderbuffer_is_the_depth_surface_in_place() {
             assert_in_place(&w, &m, l.level[0].pitch, &what);
             let writes_depth = last(&w, GC_PE_DEPTH_CONFIG).unwrap() & GC_PE_DEPTH_WRITE_ENABLE != 0;
             assert_eq!(writes_depth, f.depth, "{what}: depth is written only where there is a depth attachment");
-            assert!(!cached(f, rb), "{what}: ds_cache holds no surface of it");
-            let mut line = String::new();
-            ds_cache::report(&mut line).unwrap();
-            assert!(line.starts_with("ds surfaces: none allocated"), "{what}: {line}");
         });
     }
 }
@@ -659,7 +637,6 @@ fn samples_persist_over_framebuffer_switches_and_sharing() {
                     assert_words(&words(&mb, W, H, 2), &pb, 2 * W, &what);
                 }
             }
-            assert!(!cached(f, a) && !cached(f, b), "0x{:x}: ds_cache holds no surface", f.internal);
         });
     }
 }
@@ -690,7 +667,6 @@ fn a_resolve_blit_takes_each_pixel_s_first_sample() {
                 assert_words(&words(&mb, W, H, 1), &want, W, &what);
                 assert_words(&words(&ma, W, H, 2), &pa, 2 * W, &what);
             }
-            assert!(!cached(f, a) && !cached(f, b), "0x{:x}: ds_cache holds no surface", f.internal);
         });
     }
 }
@@ -763,7 +739,6 @@ fn a_4x_depth_image_is_never_drawn_single_sampled() {
                 let config = last(&w, GC_GL_MULTI_SAMPLE_CONFIG).expect("GL_MULTI_SAMPLE_CONFIG");
                 assert_eq!(config & 3, GC_MSAA_SAMPLES_4X, "{what}: the draw is 4x");
             }
-            assert!(!cached(f, rb), "{what}: ds_cache holds no surface of it");
             assert_words(&words(&m, W, H, 2), &px, 2 * W, what);
         });
     }
@@ -850,14 +825,6 @@ fn on_4x_window(w: u32, h: u32, bottom_up: bool, case: impl FnOnce(&OsalGpuMem))
     });
 }
 
-/// Does `ds_cache` hold a surface for the current window (the id of
-/// gl/draw.rs)?
-#[cfg(feature = "test-knobs")]
-fn window_cached() -> bool {
-    let gpu = context::current().expect("a current context").default_surface.gpu;
-    cached_id(D24S8, 0x8000_0000 | (gpu >> 12) as u32, 0)
-}
-
 /// A 4x window of a size the resolve engine takes: its depth is the storage
 /// of its samples, allocated with the surface, and a frame's clear and draw
 /// name it in place.
@@ -882,7 +849,6 @@ fn a_4x_window_s_depth_is_its_samples_in_place() {
         let w = draw(D24S8, program(), WW, WH);
         assert_in_place(&w, m, pitch, "the draw");
         assert_eq!((gc_refused_draws(), yakogl::backend::draws_refused()), refused, "nothing refused");
-        assert!(!window_cached(), "ds_cache holds no surface of the window");
     });
 }
 
@@ -922,7 +888,6 @@ fn a_blit_from_a_4x_window_takes_each_pixel_s_first_sample() {
                 if ctx.default_y_up { first } else { first.chunks(WW as usize).rev().flatten().copied().collect() };
             assert_words(&got, &want, WW, &what);
             assert_words(&words(m, WW, WH, 2), &px, 2 * WW, &what);
-            assert!(!window_cached(), "{what}: ds_cache holds no surface of the window");
         });
     }
 }
@@ -941,7 +906,6 @@ fn a_4x_window_that_is_not_a_resolve_size_is_refused_not_drawn_single_sampled() 
         assert_eq!(e, GL_INVALID_OPERATION, "the draw is refused");
         assert!(gc_refused_draws() > refused, "the back end refused it");
         assert!(all(&w, pe_pipe_depth_addr(0)).is_empty(), "no depth surface was named");
-        assert!(!window_cached(), "ds_cache holds no surface of the window");
         assert_words(&words(m, W, H, 2), &px, 2 * W, "the samples");
     });
 }
