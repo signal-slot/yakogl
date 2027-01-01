@@ -25,8 +25,10 @@ each was measured at are in the run records (the newest slice per board under
 
 **What the sample's own verdict checks, and what it does not.** The
 `glmark2: PASS` line (`board_finish`) and the record's status are a pass when
-at least one scene ran, **no scene failed** (set-up failed) and the score is
-not 0 (`pass` in `run()`, `driver/samples/zephyr/glmark2/src/main.cpp`). It does **not**
+at least one scene ran, **no scene failed** (set-up failed) and every scene
+that ran drew at least one frame (`run_passes`,
+`driver/rust/src/board/glmark2_list.rs`; the score plays no part, and a run
+whose scenes all drew slower than 1 FPS scores 0 and passes). It does **not**
 fail on an unsupported scene (the run prints "no scene failed; N unsupported,
 left out of the score (not a pass or a fail)"), on a GL error or an
 incomplete-texture draw (counted and printed, never a verdict), on a scene
@@ -105,9 +107,9 @@ the results are in the run records):
   set-up succeeded** (`main-loop.cpp:115-120`, `:53-58`). A scene that is
   unsupported or fails is left out of both the sum and the count, so a run
   with fewer scenes can score higher. Our summary line prints the counts.
-  The run's verdict (`board_finish`) is a fail when a scene failed or the
-  score is 0; an unsupported scene does not fail it (see the criterion
-  above).
+  The run's verdict (`board_finish`) is a fail when no scene ran, a scene
+  failed or a scene drew no frame; neither the score nor an unsupported scene
+  fails it (see the criterion above).
 - A scene whose set-up logged a failed shader compile or program link
   (glmark2's `Error: Failed to add vertex shader`, `... fragment shader`,
   `Failed to link program`, from `Scene::load_shaders_from_strings`,

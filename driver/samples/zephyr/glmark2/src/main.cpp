@@ -58,7 +58,9 @@
  *                      succeed. Live memory, held frees and fragmentation
  *                      read apart.
  *
- * The verdict: pass when no scene failed and the score is not 0. A scene
+ * The verdict (board::glmark2_list, run_passes): pass when a scene ran, none
+ * failed, and every scene that ran drew at least one frame; the score plays no
+ * part (it is 0 when every scene drew slower than 1 FPS). A scene
  * whose set-up logged a failed shader compile or program link failed, also
  * when glmark2's set-up went on (terrain, desktop blur): it draws no frame
  * (after_scene_setup, #11424). A scene glmark2 reports unsupported (an
@@ -1434,6 +1436,7 @@ void keep_list(const std::vector<ListEntry> &list)
  * as kind GM_PAGE carries them, in run order; and the list's entries. */
 struct Outcomes {
     unsigned int ran = 0, failed = 0, unsupported = 0;
+    unsigned int frameless = 0; /* of `ran`: no frame drawn */
     uint32_t failed_entry = YK_RECORD_GLMARK2_ENTRY_NONE;
     uint32_t why = YK_RECORD_GLMARK2_WHY_NO_ERROR;
     uint32_t unsupported_entries[2] = {YK_RECORD_GLMARK2_ENTRY_NONE, YK_RECORD_GLMARK2_ENTRY_NONE};
@@ -1676,6 +1679,7 @@ public:
         switch (scene_setup_status_) {
         case SceneSetupStatusSuccess:
             out_.ran++;
+            out_.frameless += s_cost.frames == 0;
             e.result = YD_GM_LIST_RAN;
             e.fps = scene_fps();
             break;
@@ -2269,16 +2273,13 @@ int run()
     const uint32_t gl_errors = yakogl_gl_errors_raised();
     const uint32_t incomplete_draws = yakogl_incomplete_texture_draws();
     print_first_gl_errors(gl_errors);
-    /* An entry with an empty scene name only sets options and never reaches
-     * log_scene_result, so the outcomes are what is compared. */
-    const unsigned int seen = out.ran + out.failed + out.unsupported;
 #if defined(GLMARK2_KNOB_AB)
     /* the off arm's outcomes are its console line; the pass needs it too */
-    const bool off_pass = outs[0].ran != 0 && outs[0].failed == 0 && scores[0] != 0;
+    const bool off_pass = yd_gm_run_passes(outs[0].ran, outs[0].failed, outs[0].frameless) != 0;
 #else
     const bool off_pass = true;
 #endif
-    const bool pass = seen != 0 && out.ran != 0 && out.failed == 0 && score != 0 && off_pass;
+    const bool pass = yd_gm_run_passes(out.ran, out.failed, out.frameless) != 0 && off_pass;
     struct yd_gm_end end {};
     end.score = score;
     end.ran = out.ran;

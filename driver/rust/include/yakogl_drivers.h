@@ -210,8 +210,12 @@ struct yd_gm_end {
 	uint32_t shown;      /* 1: the window was shown */
 	uint32_t gpu_resets;
 	uint32_t gl_errors, gl_recorded, incomplete_draws; /* the GL core's counters */
-	uint32_t pass;       /* 1: no scene failed and the score is not 0 */
+	uint32_t pass;       /* 1: yd_gm_run_passes (both arms of a two-arm image) */
 };
+
+/* 1 when one run passes: a scene ran, none failed, and none that ran ended
+ * without a frame (frameless counts those). */
+uint32_t yd_gm_run_passes(uint32_t ran, uint32_t failed, uint32_t frameless);
 
 int yd_gm_list_block(const struct yd_gm_end *end, const struct yd_gm_list_scene *list, size_t n,
 		     size_t k, char *out, size_t cap);

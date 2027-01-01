@@ -178,7 +178,7 @@ kinds! {
     // 16 = SET and 17 = PX1 are reserved for imx8mp/gltest-repro-k16 and vivante/gc-ab-knobs.
     GLMARK2 = 18, Seq,
         "a glmark2-es2 run, the run's verdict. Flags = w2 >> 28 (GLMARK2_OFFSCREEN, \
-         GLMARK2_SCENES); status = w2 bits 24..27, 1 pass (no scene failed, the score is not 0), \
+         GLMARK2_SCENES); status = w2 bits 24..27, 1 pass (a scene ran, none failed, each drew a frame; before 2027-01 a score of 0 failed too), \
          2 fail; unsupported scenes are their own count, in neither; w3 = W << 16 | H. With \
          GLMARK2_SCENES (glmark2_words): w1 = score (16 bits, saturating) | the first failed \
          entry << 16 | why it failed (GLMARK2_WHY_*) << 22 | the first unsupported entry << \
