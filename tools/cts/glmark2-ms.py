@@ -23,6 +23,10 @@ scene listed twice), a scene that started (`glmark2-mem: entry N [scene]`) and
 printed no result, the ran count of the summary line disagreeing with the
 lines, no score, or (with --cells) a requested scene without a time. 2: no
 glmark2 output in the log. Stdlib only.
+
+A caller can also ask parse() for the GPU hangs of each scene (slices.py
+cases does): the FPS line of a scene whose GPU work was reset or lost says
+nothing about it. The table and --cells do not look for them.
 """
 import re
 import sys
@@ -50,17 +54,64 @@ SUMMARY_RE = re.compile(r"glmark2: score (\d+): (\d+) scenes ran, (\d+) failed, 
 SCENE = r"\[[\w-]+\] (?:<default>|[\w-]+=[^:\s]*(?::[\w-]+=[^:\s]*)*)"
 PREFIX_RE = re.compile(r"(?:^|\s)(%s):(?![\w-]+=)" % SCENE)
 BARE_RE = re.compile(r"^(?:\S+ )?\s*(FPS: .*|Set up failed.*|Unsupported.*)$")
+# The lines of a hung, reset or lost GPU job, as the back ends print them in
+# the consoles under tools/cts/log/: (is a GPU reset, the words a detail
+# quotes). Vivante (the fence wait and its recovery), V3D, PowerVR (no reset:
+# the kick is given up, or the render service stops) and, from any back end,
+# the library's report of lost work.
+HANG_RES = (
+    (False, re.compile(r"\bfence \d+ did not complete in \d+ ms(?: \(completed \d+\))?")),
+    (True, re.compile(r"\brecover: GPU reset and re-initialised \(reset \d+\)")),
+    (True, re.compile(r"\bosal\(v3d\d*\): job \d+: GPU reset \(recovery \d+\)")),
+    (False, re.compile(r"\byakogl/v3d\d*: job \d+ did not complete \(-\d+\)")),
+    (False, re.compile(r"\bpvr_backend: kick \d+ did not complete \(-\d+\)")),
+    (False, re.compile(r"\brender: stopped: [^;]*")),
+    (False, re.compile(r"\brender: fence \d+ \([^)]*\) cannot complete")),
+    (False, re.compile(r"\byakogl: GPU work lost: backend [^;]*")),
+)
+# the sample's count of GPU resets of the whole run (either summary line form)
+RESETS_RE = re.compile(r"glmark2: .*\bGPU resets (\d+)")
 
 
-def parse(text):
-    """-> (rows [(scene, ms, fps, note)], started scenes, score, summary, problems)"""
+def hang_detail(found):
+    """the first line of each kind, in the order printed, and how many more"""
+    first = {}
+    for kind, _reset, words in found:
+        first.setdefault(kind, words)
+    more = len(found) - len(first)
+    return "GPU hang: " + "; ".join(first.values()) + (" (+%d more such lines)" % more if more else "")
+
+
+def parse(text, hangs=None):
+    """-> (rows [(scene, ms, fps, note)], started scenes, score, summary, problems)
+
+    With a dict as hangs, it gets {scene: detail} for every scene during which
+    the GPU hung: the lines after the previous scene's result up to this
+    scene's own. A hang no scene's result covers, and a run that counts more
+    GPU resets than the scenes show, are added to the problems."""
     rows, started, problems = [], [], []
+    held = []  # hang lines since the last result line: (kind, is a reset, words)
+    resets_shown = resets_counted = 0
     score = summary = None
     seen = set()
     pending = None  # a started scene whose prefix was seen, its result not yet
     for line in text.splitlines():
+        if hangs is not None:
+            for kind, (reset, rx) in enumerate(HANG_RES):
+                m = rx.search(line)
+                if m:
+                    held.append((kind, reset, m.group(0).strip()))
+                    break
+            m = RESETS_RE.search(line)
+            if m:
+                resets_counted = max(resets_counted, int(m.group(1)))
         m = START_RE.search(line)
         if m:
+            # the scene started before this one never printed its result: the
+            # hang was its, not this scene's
+            if held and started and started[-1] not in seen:
+                problems.append("%s in %s, which printed no result" % (hang_detail(held), started[-1]))
+                held = []
             started.append(m.group(1))
             continue
         m = SCORE_RE.search(line)
@@ -89,6 +140,10 @@ def parse(text):
             problems.append("scene listed twice: %s" % scene)
             continue
         seen.add(scene)
+        if held:
+            hangs[scene] = hang_detail(held)
+            resets_shown += sum(reset for _kind, reset, _words in held)
+            held = []
         if rest.startswith("FPS:"):
             g = GOOD_RE.match(rest)
             if g:
@@ -98,6 +153,10 @@ def parse(text):
                 rows.append((scene, None, None, "damaged"))
         else:
             rows.append((scene, None, None, rest.split(":")[0].strip().lower()))
+    if held:
+        problems.append("%s outside any scene" % hang_detail(held))
+    if resets_counted > resets_shown:
+        problems.append("the run counts %d GPU resets, the scenes show %d" % (resets_counted, resets_shown))
     return rows, started, score, summary, problems
 
 
