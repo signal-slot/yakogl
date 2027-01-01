@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! A 16-bit variable passed whole to a built-in that computes at 32 bits.
+//! A 16-bit variable, a local or a uniform, passed whole to a built-in that
+//! computes at 32 bits.
 //!
 //! `lower_variables_visitor::visit_enter(ir_call *)` (lower_precision.cpp
 //! :1283-1312) assigns `lowerp = f162f(var)` ahead of the call and passes
@@ -12,6 +13,7 @@
 //! conversion is made at the read ([`Tx::remake`]).
 
 use super::*;
+use crate::shaderc::online::ir::GlslPrecision;
 
 /// Argument `k` of the call `c` goes through a `lowerp` that stays a
 /// statement ahead of it.
@@ -28,6 +30,9 @@ pub(super) fn takes_lowerp(m: &Module<'_>, c: &Call, k: usize) -> bool {
                 && !super::aggregates::in_structure(m, local)
                 && m.locals.get(local.0 as usize).is_some_and(|d| whole(d.ty.comps))
         }
+        Some(&Op::LoadUniform { dword_off: at, comps } | &Op::LoadUniformIdx { base_dw: at, comps, .. }) => {
+            whole(comps) && half_uniform(m, at) && super::int_bool::base_of(m, a.val) == BaseType::Float
+        }
         Some(Op::Alu(..)) => {
             matches!(m.origin_of(a.val), Some(Origin::Builtin { .. }))
                 && m.prec_of(a.val) == Prec::Medium
@@ -35,6 +40,16 @@ pub(super) fn takes_lowerp(m: &Module<'_>, c: &Call, k: usize) -> bool {
         }
         _ => false,
     }
+}
+
+/// The uniform at `dword_off` is a 16-bit variable: declared mediump or lowp,
+/// and not a structure's member, which keeps its type (`can_lower_type`,
+/// lower_precision.cpp:160-180).
+fn half_uniform(m: &Module<'_>, dword_off: u16) -> bool {
+    super::vars::uniform_at(m, dword_off).is_some_and(|(u, _)| {
+        matches!(m.uniform_word_of(u), Some(GlslPrecision::Medium | GlslPrecision::Low))
+            && !m.uniforms[u].name.contains('.')
+    })
 }
 
 impl Tx<'_, '_, '_, '_> {
