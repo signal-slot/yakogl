@@ -91,6 +91,10 @@ pvr-tq-mipmap = ["yakogl/pvr-tq-mipmap"]
 # feature; CMake YAKOGL_PVR_TWIDDLED_MAPS, Kconfig
 # YAKOGL_DRV_GPU_PVR_TWIDDLED_MAPS). Off by default.
 pvr-twiddled-maps = ["yakogl/pvr-twiddled-maps"]
+# The PowerVR render kick after a transfer-queue mipmap chain waits for it on
+# the GPU (the yakogl crate's own feature; CMake YAKOGL_PVR_TQ_FENCE, Kconfig
+# YAKOGL_DRV_GPU_PVR_TQ_FENCE). Off by default.
+pvr-tq-fence = ["yakogl/pvr-tq-fence"]
 # The Mali's shader NIR compile path by name (the yakogl crate's own feature;
 # CMake YAKOGL_MALI_SHADER_NIR, Kconfig YAKOGL_MALI_SHADER_NIR, both on by
 # default for a Mali archive, which takes the path without it too).

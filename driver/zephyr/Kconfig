@@ -371,6 +371,24 @@ config YAKOGL_DRV_GPU_PVR_TQ_MIPMAP
 	  SoCs it is off unless an image selects it.
 	  The default is tests/pvr_tq_mipmap.rs's contract.
 
+config YAKOGL_DRV_GPU_PVR_TQ_FENCE
+	bool "The render kick after a transfer-queue mipmap chain waits for it on the GPU"
+	depends on YAKOGL_DRV_GPU_PVR_TQ_MIPMAP
+	help
+	  With the transfer-queue chain alone, the CPU waits for the render
+	  kick that made level 0 and then for the chain before it submits the
+	  next render kick. With this option that kick is submitted at once
+	  and names the chain's fence: its fragment commands, and its geometry
+	  when a vertex shader of the frame samples the chain's texture, are
+	  queued behind a FENCE on the transfer context's fence word
+	  (gpu::pvr::render::submit; the yakogl-drivers and the library
+	  feature pvr-tq-fence). What reads or writes the chain's texture on
+	  the CPU still waits on the CPU: glFinish, glReadPixels, an upload,
+	  and a chain that is drawn with render kicks after all; memory freed
+	  meanwhile is held for the next kick, as before. Issue #1199. Off by
+	  default: no board run has measured it yet.
+	  The default is tests/pvr_tq_fence.rs's contract.
+
 config YAKOGL_DRV_GPU_PVR_KICK_TIMES
 	bool "Keep per-kick timestamps (instrument)"
 	help

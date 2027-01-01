@@ -137,6 +137,15 @@ pub struct PvrRenderKick {
     pub frag: PvrRenderFragRegs,
     /// The partial-render block (zero: no partial-render state, [`submit`]).
     pub frag_pr: PvrRenderFragPr,
+    /// The transfer queue's fence this kick's FRAGMENT commands wait for on
+    /// the GPU (0: none): the number of the last blit of the newest mipmap
+    /// chain queued before the kick ([`super::transfer::submit_chain`]'s
+    /// `fence_out`). Read with the feature `pvr-tq-fence` only ([`submit`],
+    /// "the chain's fence"); without it the back end leaves it 0.
+    pub tq_after: u32,
+    /// Not 0: the kick's GEOMETRY waits for `tq_after` too (a vertex shader
+    /// of the kick samples a chain still on the transfer queue).
+    pub tq_geom: u32,
 }
 
 #[repr(C)]
@@ -367,7 +376,9 @@ const _: () = {
 };
 
 const _: () = {
-    assert!(size_of::<PvrRenderKick>() == 352);
+    assert!(size_of::<PvrRenderKick>() == 360);
+    assert!(offset_of!(PvrRenderKick, tq_after) == 352);
+    assert!(offset_of!(PvrRenderKick, tq_geom) == 356);
     assert!(offset_of!(PvrRenderKick, ctx) == 12);
     assert!(offset_of!(PvrRenderKick, geom) == 16);
     assert!(offset_of!(PvrRenderKick, frag) == 32);
@@ -1357,6 +1368,61 @@ fn ring_put(k: &YdPvrKm, ring: *mut u8, wo: &mut u32, ty: u32, job_ref: u32, bod
     *wo = (*wo + CCB_CMD_HEADER_SIZE as u32 + padded) & (CCCB_SIZE - 1);
 }
 
+/// The firmware address of the fence word of the transfer context that took
+/// the last mipmap chain (0: no chain yet): where a kick's `tq_after` is
+/// tested. [`super::transfer::submit_chain`] names it with every chain. The
+/// kick descriptor carries a value only, as `geom_after` does, and the back
+/// end does not know the driver's addresses. One a test thread in the unit
+/// tests, which run side by side.
+#[cfg(all(feature = "pvr-tq-fence", not(test)))]
+static TQ_FENCE_WORD: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+#[cfg(all(feature = "pvr-tq-fence", test))]
+std::thread_local! {
+    static TQ_FENCE_WORD_T: Cell<u32> = const { Cell::new(0) };
+}
+
+/// See [`TQ_FENCE_WORD`].
+#[cfg(feature = "pvr-tq-fence")]
+#[cfg_attr(not(any(feature = "pvr-tq-mipmap", test)), allow(dead_code))] // named by the chain submit
+pub(super) fn set_tq_fence_word(fwaddr: u32) {
+    #[cfg(not(test))]
+    TQ_FENCE_WORD.store(fwaddr, Ordering::Relaxed);
+    #[cfg(test)]
+    TQ_FENCE_WORD_T.with(|w| w.set(fwaddr));
+}
+
+#[cfg(feature = "pvr-tq-fence")]
+fn tq_fence_word() -> u32 {
+    #[cfg(not(test))]
+    return TQ_FENCE_WORD.load(Ordering::Relaxed);
+    #[cfg(test)]
+    TQ_FENCE_WORD_T.with(|w| w.get())
+}
+
+/// The chain's fence of a kick ([`submit`]): the firmware address of the
+/// transfer context's fence word when the kick names a transfer fence and
+/// the build reads it (feature `pvr-tq-fence`), else 0, and the kick's
+/// commands are what they are without the field.
+fn tq_fence_of(kick: &PvrRenderKick) -> u32 {
+    #[cfg(feature = "pvr-tq-fence")]
+    if kick.tq_after != 0 {
+        return tq_fence_word();
+    }
+    let _ = kick;
+    0
+}
+
+/// Two fences in one FENCE command: the body is an array of
+/// `RGXFWIF_UFO` (up to `RGXFWIF_CCB_CMD_MAX_UFOS`), every one of which
+/// must hold before the firmware goes on. Its 16 bytes are the padded size
+/// of a FENCE with one.
+fn ufo2_bytes(a: (u32, u32), b: (u32, u32)) -> [u8; 16] {
+    let mut u = [0u8; 16];
+    u[..8].copy_from_slice(&ufo_bytes(a.0, a.1));
+    u[8..].copy_from_slice(&ufo_bytes(b.0, b.1));
+    u
+}
+
 fn ufo_bytes(addr: u32, value: u32) -> [u8; 8] {
     let mut u = [0u8; 8];
     u[UFO_ADDR..UFO_ADDR + 4].copy_from_slice(&addr.to_le_bytes());
@@ -1712,6 +1778,9 @@ pub fn submit(k: &mut YdPvrKm, r: &mut YdPvrRender, kick: &PvrRenderKick, fence_
     // has none to lose and keeps the copy.
     let pr_state = !kick.frag_pr.is_zero();
     let pr_cmd = pr && (pr_state || !stores_colour(&kick.frag));
+    // The chain's fence: the transfer context's fence word, when the kick
+    // waits for a mipmap chain on the GPU (0: it does not).
+    let tq_fa = tq_fence_of(kick);
 
     // GEOM: RGXFWIF_CMDTA (16 dwords; past CMDTA3D_SHARED a value from DDK
     // capture) + UPDATE (geometry UFO = seq); with the knob a second UPDATE
@@ -1777,12 +1846,24 @@ pub fn submit(k: &mut YdPvrKm, r: &mut YdPvrRender, kick: &PvrRenderKick, fence_
         // bytes are what they were.
         let geom_fence =
             kick.frag.geom_after != 0 && kick.frag.geom_after < seq && completed(k, r) < kick.frag.geom_after;
+        // The chain's fence, for the geometry: a vertex shader of the kick
+        // samples a mipmap chain that is still on the transfer queue
+        // (`tq_geom`). The same FENCE then also tests the transfer
+        // context's fence word for `tq_after` (see the fragment commands
+        // below for why that value cannot be missed); alone, it is a FENCE
+        // of its own, the size of the one above.
+        let geom_tq = if kick.tq_geom != 0 { tq_fa } else { 0 };
         let mut gwo = r.gwo;
-        let fenced = if geom_fence { 16 + 16 } else { 0 };
+        let fenced = if geom_fence || geom_tq != 0 { 16 + 16 } else { 0 };
         ring_reserve(k, gring, &mut gwo, fenced + 16 + 64 + 16 + 16 + if pr { 16 + 16 } else { 0 }); // bodies padded to 16
-        if geom_fence {
-            let fufo_fa = k.heap_fwaddr(r.fufo_off);
+        let fufo_fa = k.heap_fwaddr(r.fufo_off);
+        if geom_fence && geom_tq != 0 {
+            let both = ufo2_bytes((fufo_fa, seq.wrapping_sub(1)), (geom_tq, kick.tq_after));
+            ring_put(k, gring, &mut gwo, CCB_CMD_TYPE_FENCE, seq, &both);
+        } else if geom_fence {
             ring_put(k, gring, &mut gwo, CCB_CMD_TYPE_FENCE, seq, &ufo_bytes(fufo_fa, seq.wrapping_sub(1)));
+        } else if geom_tq != 0 {
+            ring_put(k, gring, &mut gwo, CCB_CMD_TYPE_FENCE, seq, &ufo_bytes(geom_tq, kick.tq_after));
         }
         ring_put(k, gring, &mut gwo, CCB_CMD_TYPE_GEOM, seq, &words_bytes::<16, 64>(&dk));
         ring_put(k, gring, &mut gwo, CCB_CMD_TYPE_UPDATE, seq, &ufo_bytes(gufo_fa, seq));
@@ -1954,7 +2035,30 @@ pub fn submit(k: &mut YdPvrKm, r: &mut YdPvrRender, kick: &PvrRenderKick, fence_
         // The FENCE on the geometry UFO first: the firmware schedules a 3D as
         // soon as its kick arrives, so without it the 3D can run before the
         // TA has tiled (observed: an empty frame).
-        ring_put(k, fring, &mut fwo, CCB_CMD_TYPE_FENCE, seq, &ufo_bytes(gufo_fa, seq));
+        //
+        // The chain's fence (`tq_after`, feature `pvr-tq-fence`): the kick
+        // follows a mipmap chain on the transfer queue that the back end
+        // has not seen complete, and was submitted without waiting for it.
+        // The same FENCE then tests a second word, the transfer context's
+        // fence word for `tq_after`, the number of the newest chain's last
+        // blit: the 3D starts once the chain's last UPDATE has run. The
+        // command keeps its 16 body bytes (one UFO and its padding before,
+        // two UFOs now), so the fragment ring's layout does not change.
+        //
+        // That test is an equality too, and cannot be missed: the word
+        // reaches `tq_after` when the newest chain queued before this kick
+        // has run (the transfer CCB runs its jobs in order, so every older
+        // chain has run too), and the first chain queued after this kick
+        // starts behind a FENCE on a render kick that is this one or a
+        // later one, whose fragment phase is behind this very FENCE.
+        //
+        // With the partial-render knob the PR trio above is not behind it:
+        // a partial render of this kick is not held back for the chain.
+        if tq_fa != 0 {
+            ring_put(k, fring, &mut fwo, CCB_CMD_TYPE_FENCE, seq, &ufo2_bytes((gufo_fa, seq), (tq_fa, kick.tq_after)));
+        } else {
+            ring_put(k, fring, &mut fwo, CCB_CMD_TYPE_FENCE, seq, &ufo_bytes(gufo_fa, seq));
+        }
         r.last_frag_cmd = dk;
         r.last_frag_seq = seq;
         ring_put(k, fring, &mut fwo, CCB_CMD_TYPE_3D, seq, &words_bytes::<80, 320>(&dk));
@@ -6148,7 +6252,10 @@ mod submit_tests {
     #[test]
     fn g2_the_frag_pr_block_is_the_last_field_and_fixed_width() {
         let pr_at = offset_of!(PvrRenderKick, frag_pr);
-        assert_eq!(pr_at + size_of::<PvrRenderFragPr>(), size_of::<PvrRenderKick>(), "the block ends the kick");
+        // the two transfer fence words (`tq_after`, `tq_geom`) follow the
+        // block and end the kick
+        assert_eq!(pr_at + size_of::<PvrRenderFragPr>(), offset_of!(PvrRenderKick, tq_after));
+        assert_eq!(offset_of!(PvrRenderKick, tq_geom) + 4, size_of::<PvrRenderKick>());
         assert_eq!(
             offset_of!(PvrRenderFragPr, pbe_word) + EOT_MAX_RT * 16,
             offset_of!(PvrRenderFragPr, eot_pds_data),
@@ -7102,5 +7209,272 @@ mod submit_tests {
             let r = walk(&naive, &f, (0, 0), &BTreeMap::new(), named as usize, &mut 0);
             assert_eq!(r.is_err(), named != 3, "kick 4 samples kick {named}: {r:?}");
         }
+    }
+
+    // ---- the chain's fence (`PvrRenderKick::tq_after`, `tq_geom`) ------------------
+
+    /// The transfer context's fence word in these tests (a firmware address).
+    #[cfg(feature = "pvr-tq-fence")]
+    const TQW: u32 = 0x0e00_1230;
+
+    /// `kick(tag)` behind the transfer fence `tq_after`, its geometry too
+    /// with `tq_geom`.
+    fn kick_tq(tag: u32, tq_after: u32, tq_geom: u32) -> PvrRenderKick {
+        let mut c = kick(tag);
+        (c.tq_after, c.tq_geom) = (tq_after, tq_geom);
+        c
+    }
+
+    /// A kick that names a transfer fence: the FENCE before its 3D tests two
+    /// words, the kick's geometry fence word for its own number and the
+    /// transfer context's fence word for the value named. The command keeps
+    /// its size, and every other byte of the two rings is that of a kick
+    /// that names nothing.
+    #[cfg(feature = "pvr-tq-fence")]
+    #[test]
+    fn a_kick_behind_a_chain_tests_the_transfer_fence_word_in_its_fragment_fence() {
+        for knob in [0u32, 1] {
+            let (mut t, mut plain) = (rig(knob), rig(knob));
+            set_tq_fence_word(TQW);
+            for (tag, tq) in [(1, 0), (2, 7)] {
+                assert_eq!(submit_ok(&mut t, &kick_tq(tag, tq, 0)), tag);
+                assert_eq!(submit_ok(&mut plain, &kick(tag)), tag);
+            }
+            let k = knob as usize;
+            assert_eq!((t.r.gwo, t.r.fwo), (2 * GEOM_BYTES[k], 2 * FRAG_BYTES[k]), "knob {knob}: no byte more");
+            let gufo_fa = t.k.heap_fwaddr(GUFO) + geom_ufo_slot(2) * 4;
+            let f = t.cmds(FCCCB, t.r.fwo);
+            let fences: Vec<&(u32, u32, Vec<u32>)> = f.iter().filter(|c| c.0 == CCB_CMD_TYPE_FENCE).collect();
+            assert_eq!(fences.len(), 2, "knob {knob}: one FENCE a kick");
+            assert_eq!((fences[0].1, fences[0].2[2], fences[0].2[3]), (16, 0, 0), "knob {knob}: kick 1 names nothing");
+            assert_eq!((fences[1].1, &fences[1].2[..]), (16, &[gufo_fa, 2, TQW, 7][..]), "knob {knob}: kick 2");
+            // the FENCE is the command before the 3D
+            let at = f.iter().rposition(|c| c.0 == CCB_CMD_TYPE_3D).unwrap();
+            assert_eq!(f[at - 1].2, fences[1].2, "knob {knob}");
+            // nothing else differs: the geometry ring, and the fragment
+            // ring but for the second UFO
+            let ((g_t, mut f_t), (g_p, f_p)) = (ring_bytes(&t), ring_bytes(&plain));
+            assert_eq!(g_t, g_p, "knob {knob}: the geometry CCB");
+            let differ: Vec<usize> = (0..f_t.len()).filter(|&i| f_t[i] != f_p[i]).collect();
+            assert_eq!(differ.len(), 2, "knob {knob}: the second UFO's two words");
+            assert_eq!((differ[1], [f_t[differ[0]], f_t[differ[1]]]), (differ[0] + 1, [TQW, 7]), "knob {knob}");
+            (f_t[differ[0]], f_t[differ[1]]) = (0, 0);
+            assert_eq!(f_t, f_p, "knob {knob}");
+        }
+    }
+
+    /// `tq_geom`: the geometry command is queued behind a FENCE on the
+    /// transfer fence word too. Alone it is a FENCE of its own; with the
+    /// geometry's fence on an earlier kick (`geom_after`) the one FENCE
+    /// tests both words.
+    #[cfg(feature = "pvr-tq-fence")]
+    #[test]
+    fn a_geometry_that_samples_a_chain_in_flight_is_queued_behind_the_transfer_fence() {
+        for knob in [0u32, 1] {
+            let k = knob as usize;
+            let per = GEOM_BYTES[k] as usize / 32 - 2 + 1; // GEOM and its UPDATE(s)
+            let fufo_fa = rig(knob).k.heap_fwaddr(FUFO);
+
+            // alone
+            let (mut t, mut plain) = (rig(knob), rig(knob));
+            set_tq_fence_word(TQW);
+            for (tag, tq) in [(1, 0), (2, 9)] {
+                submit_ok(&mut t, &kick_tq(tag, tq, tq));
+                submit_ok(&mut plain, &kick_tq(tag, tq, 0));
+            }
+            assert_eq!((t.r.gwo, t.r.fwo), (2 * GEOM_BYTES[k] + 32, 2 * FRAG_BYTES[k]), "knob {knob}");
+            let g = t.cmds(GCCCB, t.r.gwo);
+            assert_eq!(g[per].0, CCB_CMD_TYPE_FENCE, "knob {knob}: before kick 2's GEOM");
+            assert_eq!((g[per].1, &g[per].2[..]), (16, &[TQW, 9, 0, 0][..]), "knob {knob}");
+            assert_eq!(g[per + 1].0, CCB_CMD_TYPE_GEOM, "knob {knob}");
+            assert_eq!(header_dw(&t, GCCCB, t.r.gwo, CCB_CMD_HEADER_EXT_JOB_REF / 4)[per], 2);
+            let ((g_t, f_t), (g_p, f_p)) = (ring_bytes(&t), ring_bytes(&plain));
+            let at = GEOM_BYTES[k] as usize / 4;
+            assert_eq!(g_t[..at], g_p[..at], "knob {knob}: kick 1");
+            assert_eq!(g_t[at + 8..], g_p[at..], "knob {knob}: kick 2's GEOM and UPDATE(s)");
+            assert_eq!(f_t, f_p, "knob {knob}: the fragment CCB of the kick without tq_geom");
+
+            // with the geometry's fence on kick 1, in flight
+            let mut t = rig(knob);
+            set_tq_fence_word(TQW);
+            submit_ok(&mut t, &kick(1));
+            submit_ok(&mut t, &kick(2));
+            let mut c = kick_tq(3, 9, 1);
+            c.frag.geom_after = 1;
+            submit_ok(&mut t, &c);
+            assert_eq!(t.r.gwo, 3 * GEOM_BYTES[k] + 32, "knob {knob}: one FENCE for both");
+            let g = t.cmds(GCCCB, t.r.gwo);
+            assert_eq!(g[2 * per].0, CCB_CMD_TYPE_FENCE, "knob {knob}");
+            assert_eq!(&g[2 * per].2[..], &[fufo_fa, 2, TQW, 9][..], "knob {knob}");
+            assert_eq!(g.iter().filter(|c| c.0 == CCB_CMD_TYPE_FENCE).count(), 1, "knob {knob}");
+        }
+    }
+
+    /// Nothing is added for a kick that names no transfer fence (`tq_geom`
+    /// alone says nothing), or before any chain has named the word.
+    #[cfg(feature = "pvr-tq-fence")]
+    #[test]
+    fn a_kick_that_names_no_transfer_fence_or_before_any_chain_is_the_kick_without_the_fields() {
+        for knob in [0u32, 1] {
+            let mut plain = rig(knob);
+            submit_ok(&mut plain, &kick(1));
+            for (word, tq_after, tq_geom) in [(TQW, 0, 1), (0, 5, 1), (0, 5, 0)] {
+                let mut t = rig(knob);
+                set_tq_fence_word(word);
+                submit_ok(&mut t, &kick_tq(1, tq_after, tq_geom));
+                assert_eq!(t.mem, plain.mem, "knob {knob}: word {word:#x}, tq_after {tq_after}, tq_geom {tq_geom}");
+            }
+        }
+    }
+
+    /// A build without `pvr-tq-fence` does not read the two fields.
+    #[cfg(not(feature = "pvr-tq-fence"))]
+    #[test]
+    fn without_the_feature_the_transfer_fence_fields_are_not_read() {
+        let (mut t, mut plain) = (rig(0), rig(0));
+        submit_ok(&mut t, &kick_tq(1, 5, 1));
+        submit_ok(&mut plain, &kick(1));
+        assert_eq!(t.mem, plain.mem);
+    }
+
+    /// The firmware's three queues with every test an equality (a FENCE
+    /// passes when each of its words holds its value): the geometry and
+    /// fragment CCBs as [`submit`] writes them, and the transfer CCB as
+    /// `transfer::submit_chain` does (a FENCE on the render fence word for
+    /// the kick the chain runs after, then a job and the UPDATE of the
+    /// transfer fence word a level).
+    ///
+    /// Kicks 1 and 2, a chain of three levels after kick 2, kick 3 (its
+    /// vertex stage samples the chain), a chain of two levels after kick 3
+    /// and kick 4 (its vertex stage samples the second chain and kick 3's
+    /// target), every kick submitted at once. In every order the
+    /// three queues can run in, everything runs, no fragment phase runs
+    /// before the chains queued before its kick, and no fenced geometry
+    /// either: so the chains' own FENCE on the render fence word is never
+    /// missed, although later kicks were already queued.
+    ///
+    /// Without the kicks naming the chains, some order passes the value a
+    /// chain waits for and the transfer queue never moves: the CPU wait the
+    /// feature replaces was what prevented it.
+    #[cfg(feature = "pvr-tq-fence")]
+    #[test]
+    fn in_every_order_of_the_three_queues_a_kick_runs_after_the_chains_queued_before_it() {
+        use std::collections::BTreeMap;
+        type Cmd = (u32, u32, Vec<u32>);
+        type Words = BTreeMap<u32, u32>;
+        const JOB_TQ: u32 = 0xffff_0001; // a transfer job, which no ring of the rig holds
+        /// One queue's commands by job: [FENCE*, job, UPDATE*].
+        fn by_job(cmds: Vec<Cmd>, job: u32) -> Vec<Vec<Cmd>> {
+            let mut out: Vec<Vec<Cmd>> = Vec::new();
+            for c in cmds {
+                let has_job = out.last().is_some_and(|k| k.iter().any(|x| x.0 == job));
+                if out.is_empty() || (has_job && (c.0 == CCB_CMD_TYPE_FENCE || c.0 == job)) {
+                    out.push(Vec::new());
+                }
+                out.last_mut().unwrap().push(c);
+            }
+            out
+        }
+        /// Run one job of a queue if its fences hold; its UPDATEs then.
+        fn run(w: &mut Words, k: &[Cmd]) -> bool {
+            let holds = |u: &[u32]| u[0] == 0 || w.get(&u[0]).copied().unwrap_or(0) == u[1];
+            if k.iter().any(|c| c.0 == CCB_CMD_TYPE_FENCE && !c.2.chunks(2).all(holds)) {
+                return false;
+            }
+            for c in k.iter().filter(|c| c.0 == CCB_CMD_TYPE_UPDATE) {
+                w.insert(c.2[0], c.2[1]);
+            }
+            true
+        }
+        struct Queues {
+            g: Vec<Vec<Cmd>>,
+            f: Vec<Vec<Cmd>>,
+            q: Vec<Vec<Cmd>>,
+            /// The transfer jobs that must have run before kick i + 1's
+            /// fragment phase, and before its geometry.
+            frag_after: Vec<usize>,
+            geom_after: Vec<usize>,
+        }
+        /// Every order from `at` on: Ok(the orders that ran everything).
+        fn walk(x: &Queues, at: (usize, usize, usize), w: &Words) -> Result<u32, String> {
+            let (gi, fi, qi) = at;
+            if gi == x.g.len() && fi == x.f.len() && qi == x.q.len() {
+                return Ok(1);
+            }
+            let mut ends = 0;
+            let mut moved = false;
+            if gi < x.g.len() {
+                let mut w2 = w.clone();
+                if run(&mut w2, &x.g[gi]) {
+                    if qi < x.geom_after[gi] {
+                        return Err(format!("geometry {} ran with {qi} transfer jobs done", gi + 1));
+                    }
+                    moved = true;
+                    ends += walk(x, (gi + 1, fi, qi), &w2)?;
+                }
+            }
+            if fi < x.f.len() && fi < gi {
+                // (a 3D's FENCE on its geometry word holds only after the
+                // geometry: fi < gi is what that FENCE gives)
+                let mut w2 = w.clone();
+                if run(&mut w2, &x.f[fi]) {
+                    if qi < x.frag_after[fi] {
+                        return Err(format!("fragment {} ran with {qi} transfer jobs done", fi + 1));
+                    }
+                    moved = true;
+                    ends += walk(x, (gi, fi + 1, qi), &w2)?;
+                }
+            }
+            if qi < x.q.len() {
+                let mut w2 = w.clone();
+                if run(&mut w2, &x.q[qi]) {
+                    moved = true;
+                    ends += walk(x, (gi, fi, qi + 1), &w2)?;
+                }
+            }
+            if moved {
+                Ok(ends)
+            } else {
+                Err(format!("no queue moves at geometry {gi}, fragment {fi}, transfer {qi}"))
+            }
+        }
+        /// The queues of the scene; `named`: the kicks name the chains.
+        fn scene(named: bool) -> Queues {
+            let mut t = rig(0);
+            set_tq_fence_word(TQW);
+            let fufo_fa = t.k.heap_fwaddr(FUFO);
+            let n = |v: u32| if named { v } else { 0 };
+            submit_ok(&mut t, &kick(1));
+            submit_ok(&mut t, &kick(2));
+            // chain 1: fences 1..=3, after kick 2
+            submit_ok(&mut t, &kick_tq(3, n(3), n(1)));
+            // chain 2: fences 4..=5, after kick 3
+            let mut k4 = kick_tq(4, n(5), n(1));
+            k4.frag.geom_after = 3;
+            submit_ok(&mut t, &k4);
+            let mut q: Vec<Cmd> = Vec::new();
+            for (after, fences) in [(2u32, 1u32..=3), (3, 4..=5)] {
+                q.push((CCB_CMD_TYPE_FENCE, 16, vec![fufo_fa, after, 0, 0]));
+                for f in fences {
+                    q.push((JOB_TQ, 16, vec![0; 4]));
+                    q.push((CCB_CMD_TYPE_UPDATE, 16, vec![TQW, f, 0, 0]));
+                }
+            }
+            Queues {
+                g: by_job(t.cmds(GCCCB, t.r.gwo), CCB_CMD_TYPE_GEOM),
+                f: by_job(t.cmds(FCCCB, t.r.fwo), CCB_CMD_TYPE_3D),
+                q: by_job(q, JOB_TQ),
+                frag_after: vec![0, 0, 3, 5],
+                geom_after: vec![0, 0, 3, 5],
+            }
+        }
+        let x = scene(true);
+        assert_eq!((x.g.len(), x.f.len(), x.q.len()), (4, 4, 5));
+        let ends = walk(&x, (0, 0, 0), &Words::new());
+        assert!(matches!(ends, Ok(n) if n > 1), "{ends:?}");
+
+        // the same kicks naming no chain: an order exists that is wrong
+        let r = walk(&scene(false), (0, 0, 0), &Words::new());
+        assert!(r.is_err(), "{r:?}");
     }
 }

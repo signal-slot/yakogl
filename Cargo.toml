@@ -328,6 +328,17 @@ pvr-tq-mipmap = ["yakogl-pvr?/pvr-tq-mipmap"]
 # driver's Kconfig YAKOGL_DRV_GPU_PVR_TWIDDLED_MAPS (default n), a CMake
 # build with YAKOGL_PVR_TWIDDLED_MAPS.
 pvr-twiddled-maps = ["yakogl-pvr?/pvr-twiddled-maps"]
+# The PowerVR back end submits the render kick that follows a mipmap chain on
+# the transfer queue without waiting for the chain on the CPU: the kick names
+# the chain's fence and the driver queues its fragment commands (and its
+# geometry, when a vertex shader samples the chain) behind it on the GPU
+# (issue #1199; `tq_fence_kick` in src/pvr/backend.rs). It changes nothing
+# without the transfer-queue chain's feature, which it needs beside it. Off
+# by default, the gain is not measured on a board: without it the back end
+# waits for the chain before the next kick, as before. A board image turns it
+# on with the driver's Kconfig YAKOGL_DRV_GPU_PVR_TQ_FENCE (default n), a
+# CMake build with YAKOGL_PVR_TQ_FENCE.
+pvr-tq-fence = ["yakogl-pvr?/pvr-tq-fence"]
 # Host tests only: links std so the test harness can unwind, and starts with a
 # null `g_backend` (the tests install mocks). Never enable it in a product:
 # it is a compile error on bare-metal targets and in the C archive.

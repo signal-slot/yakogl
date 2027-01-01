@@ -122,6 +122,13 @@ pvr-tq-mipmap = ["pvr"]
 # by the glmark2 sample. Opt-in instrument; a Zephyr image takes it from
 # CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES.
 pvr-kick-times = ["pvr"]
+# The render kick after a transfer-queue mipmap chain waits for it on the GPU
+# (issue #1199): gpu::pvr::render::submit reads the kick's `tq_after` and
+# `tq_geom` and adds the transfer context's fence word to the kick's FENCE
+# commands. It does nothing without the chain's own feature beside it. Off by
+# default; a Zephyr image takes it from CONFIG_YAKOGL_DRV_GPU_PVR_TQ_FENCE
+# (default n).
+pvr-tq-fence = ["pvr"]
 # The grow line's scene context (gpu::pvr::render, "the grow scene"): the
 # kicks and the time since the application marked its scene's start, said at
 # every freelist grow request. Opt-in instrument; a Zephyr image takes it

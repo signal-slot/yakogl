@@ -2181,6 +2181,9 @@ struct Frame {
     /// `Backend::geom_after`: a parked frame keeps what its vertex shaders
     /// sample.
     geom_after: i64,
+    /// `Backend::geom_tq`, as `geom_after`.
+    #[cfg(feature = "pvr-tq-mipmap")]
+    geom_tq: u32,
     /// `Backend::frame_ctx`, `frame_ids`, `frame_nids`, `frame_pinned`.
     ctx: u32,
     ids: [u32; FRAME_IDS],
@@ -2348,16 +2351,23 @@ struct Backend {
     /// than the whole chain (see the constant). Set by the host tests of
     /// the prefix.
     mip_cpu_tail: bool,
-    /// A chain is on the transfer queue ([`mip_chain_tq`]) and has not been
-    /// seen complete: `tq_fence` is the transfer fence of its last blit and
-    /// `tq_after` the render kick it runs after, which is `last_fence` for
-    /// as long as this is set (the gate in [`flush`]).
+    /// The chains on the transfer queue ([`mip_chain_tq`]) that have not
+    /// been seen complete, `tq[..tq_n]`, the oldest first: the transfer
+    /// queue runs them in that order, so their fences rise and the kicks
+    /// they run after do not fall. Without the feature `pvr-tq-fence` there
+    /// is one at most, and the kick it runs after is `last_fence` for as
+    /// long as it is there (the gate in [`flush`]); with it, render kicks go
+    /// out while chains are in flight, one entry a chain.
     #[cfg(feature = "pvr-tq-mipmap")]
-    tq_pending: bool,
+    tq: [TqChain; TQ_CHAINS],
     #[cfg(feature = "pvr-tq-mipmap")]
-    tq_fence: u32,
+    tq_n: usize,
+    /// The transfer fence of the newest chain in flight that a vertex
+    /// shader of the frame being recorded samples ([`Backend::vs_samples`];
+    /// feature `pvr-tq-fence`): the frame's kick then has its geometry wait
+    /// for the transfer queue too (`PvrRenderKick::tq_geom`). 0: none.
     #[cfg(feature = "pvr-tq-mipmap")]
-    tq_after: i64,
+    geom_tq: u32,
     /// A transfer chain did not complete: every later chain is drawn with
     /// render kicks.
     #[cfg(feature = "pvr-tq-mipmap")]
@@ -3510,20 +3520,27 @@ impl Backend {
         /* a chain on the transfer queue is part of the kick it runs after:
          * that kick has completed once the chain has */
         #[cfg(feature = "pvr-tq-mipmap")]
-        if done >= self.tq_after && self.tq_busy() {
-            return self.tq_after - 1;
+        for c in &self.tq[..self.tq_n] {
+            /* the oldest chain still running decides (they run in order);
+             * one whose kick has not completed itself hides nothing */
+            if done < c.after {
+                break;
+            }
+            if self.tq_query_wait(c.fence, 0) != 0 {
+                return c.after - 1;
+            }
         }
         done
     }
 
-    /// [`osal::OSAL_QUERY_PVR_TQ_WAIT`] for the pending chain's fence:
-    /// 0 reached, the OSAL's error otherwise (`timeout_us` 0: one look).
+    /// [`osal::OSAL_QUERY_PVR_TQ_WAIT`] for a chain's fence: 0 reached, the
+    /// OSAL's error otherwise (`timeout_us` 0: one look).
     #[cfg(feature = "pvr-tq-mipmap")]
-    fn tq_query_wait(&self, timeout_us: u32) -> i32 {
+    fn tq_query_wait(&self, fence: u32, timeout_us: u32) -> i32 {
         let Some(query) = osal::ops().and_then(|o| o.query) else {
             return -ENODEV;
         };
-        let mut w = osal::OsalPvrTqWait { fence: self.tq_fence, timeout_us, completed: 0 };
+        let mut w = osal::OsalPvrTqWait { fence, timeout_us, completed: 0 };
         // SAFETY: `w` is what OSAL_QUERY_PVR_TQ_WAIT takes, and its size.
         unsafe {
             query(
@@ -3534,55 +3551,133 @@ impl Backend {
         }
     }
 
-    /// A chain is on the transfer queue and its last blit has not completed.
+    /// A chain is on the transfer queue and its last blit has not completed
+    /// (the newest chain's: the others run before it).
     #[cfg(feature = "pvr-tq-mipmap")]
     fn tq_busy(&self) -> bool {
-        self.tq_pending && self.tq_query_wait(0) != 0
+        self.tq[..self.tq_n].last().is_some_and(|c| self.tq_query_wait(c.fence, 0) != 0)
     }
 
-    /// Wait for the pending chain's blits, the render kick they run after
-    /// having completed. A chain that does not complete in [`TQ_WAIT_US`]
-    /// is given up, said once and counted as a wait that timed out; the
-    /// transfer queue then makes no more chains.
+    /// Wait for the blits of the chains that run after kick `fence` or an
+    /// earlier one, those kicks having completed: for the newest of them,
+    /// which is the last to run. A chain that does not complete in
+    /// [`TQ_WAIT_US`] is given up with every chain behind it, said once and
+    /// counted as a wait that timed out; the transfer queue then makes no
+    /// more chains.
     #[cfg(feature = "pvr-tq-mipmap")]
-    fn tq_wait(&mut self) -> i32 {
-        if !self.tq_pending {
+    fn tq_wait(&mut self, fence: i64) -> i32 {
+        let n = self.tq[..self.tq_n].iter().take_while(|c| c.after <= fence).count();
+        if n == 0 {
             return 0;
         }
-        let rc = self.tq_query_wait(TQ_WAIT_US);
-        self.tq_pending = false;
+        let last = self.tq[n - 1];
+        let rc = self.tq_query_wait(last.fence, TQ_WAIT_US);
         if rc != 0 {
+            self.tq_n = 0;
             self.tq_dead = true;
             self.wait_timeouts = self.wait_timeouts.wrapping_add(1);
             glog_once!(
                 "pvr_backend: the transfer queue's mipmap chain after kick {} did not complete ({}): chains are drawn with render kicks from here",
-                self.tq_after,
+                last.after,
                 rc
             );
             return -ETIMEDOUT;
         }
+        self.tq.copy_within(n..self.tq_n, 0);
+        self.tq_n -= n;
         0
     }
 
     /// The gate of [`flush`]: no render kick is submitted while a chain is
     /// on the transfer queue. The chain's first blit is fenced on the render
-    /// service's fence word holding kick `tq_after`, an equality the next
+    /// service's fence word holding the kick it runs after, an equality the next
     /// kick would break; and the next kick may sample the chain. So the
     /// kick the chain runs after is waited for, then the chain.
+    ///
+    /// With the feature `pvr-tq-fence` this is not the gate
+    /// ([`Backend::tq_fence_kick`] is) but the wait on the CPU for every
+    /// chain in flight, where one is still needed: the newest chain's kick
+    /// is waited for, and the chains with it.
     #[cfg(feature = "pvr-tq-mipmap")]
     fn tq_settle(&mut self) {
-        if !self.tq_pending {
+        let Some(newest) = self.tq[..self.tq_n].last() else {
             return;
-        }
-        let after = self.tq_after;
-        if self.wait_fence(after, osal::OSAL_WAIT_SITE_KICK) != 0 && self.tq_pending {
+        };
+        let after = newest.after;
+        if self.wait_fence(after, osal::OSAL_WAIT_SITE_KICK) != 0 && self.tq_n != 0 {
             /* the render kick itself did not complete: its wait said so */
-            self.tq_pending = false;
             self.tq_dead = true;
         }
-        /* a wait that found the kick complete found the chain complete too
+        /* a wait that found the kick complete found the chains complete too
          * (`completed_fence`) */
-        self.tq_pending = false;
+        self.tq_n = 0;
+    }
+
+    /// A chain is queued: the transfer fence of its last blit, the render
+    /// kick it runs after and its texture. Without the feature
+    /// `pvr-tq-fence` a chain still pending runs after this same kick (the
+    /// gate lets no kick out in between) and this one's fence is behind
+    /// its, so one entry stands for both.
+    #[cfg(feature = "pvr-tq-mipmap")]
+    fn tq_queued(&mut self, c: TqChain) {
+        if !TQ_FENCE && self.tq_n != 0 {
+            self.tq_n = 0;
+        }
+        if self.tq_n == TQ_CHAINS {
+            /* [`mip_chain_tq`] made room; not reached */
+            self.tq_settle();
+        }
+        self.tq[self.tq_n] = c;
+        self.tq_n += 1;
+    }
+
+    /// Forget the chains seen complete, the oldest first (one look each,
+    /// until one is still running).
+    #[cfg(feature = "pvr-tq-mipmap")]
+    fn tq_reap(&mut self) {
+        let n = self.tq[..self.tq_n].iter().take_while(|c| self.tq_query_wait(c.fence, 0) == 0).count();
+        self.tq.copy_within(n..self.tq_n, 0);
+        self.tq_n -= n;
+    }
+
+    /// The gate of [`flush`] with the feature `pvr-tq-fence`: the kick is
+    /// submitted while chains are on the transfer queue, and the GPU orders
+    /// it. The kick names the fence of the newest chain not seen complete
+    /// (`PvrRenderKick::tq_after`) and the driver queues its fragment
+    /// commands behind a FENCE on it: the kick may sample a chain, and the
+    /// chain's own first blit is fenced on the render service's fence word
+    /// holding the kick it runs after, an equality this kick breaks only
+    /// when it completes -- after the chain, by that FENCE. So EVERY kick
+    /// submitted while a chain is in flight names one, whatever it draws.
+    /// The newest, because the fence word is tested for equality too: it
+    /// stays at the newest chain's number until a chain queued after this
+    /// kick runs, which is after this kick.
+    ///
+    /// The geometry waits too (`tq_geom`) when a vertex shader of the frame
+    /// samples a chain that is still in flight ([`Backend::vs_samples`]).
+    ///
+    /// Nothing waits on the CPU here. What does is every CPU-side use:
+    /// [`Backend::wait_fence`] (a finish, a read-back, the levels handed
+    /// back for an upload, a frame-set reuse) waits for the chains of the
+    /// kick it waits for, [`pvr_backend_free_fence`] holds memory freed
+    /// meanwhile for the next kick, which is behind the chains, and a chain
+    /// drawn with render kicks after all settles first ([`mip_chain_gpu`]).
+    #[cfg(feature = "pvr-tq-mipmap")]
+    fn tq_fence_kick(&mut self) {
+        let geom = core::mem::take(&mut self.geom_tq);
+        (self.kick.tq_after, self.kick.tq_geom) = (0, 0);
+        self.tq_reap();
+        let Some(newest) = self.tq[..self.tq_n].last().copied() else {
+            return;
+        };
+        if newest.fence == 0 {
+            /* the fence counter wrapped to the value that names none */
+            self.tq_settle();
+            return;
+        }
+        self.kick.tq_after = newest.fence;
+        let sampled = geom != 0 && self.tq[..self.tq_n].iter().any(|c| c.fence == geom);
+        self.kick.tq_geom = u32::from(sampled);
     }
 
     fn wait_fence(&mut self, fence: i64, site: u32) -> i32 {
@@ -3603,8 +3698,8 @@ impl Backend {
         }
         /* the kick a transfer chain runs after is complete with its chain */
         #[cfg(feature = "pvr-tq-mipmap")]
-        if fence >= self.tq_after {
-            return self.tq_wait();
+        if self.tq_n != 0 {
+            return self.tq_wait(fence);
         }
         0
     }
@@ -3715,6 +3810,8 @@ impl Backend {
     ///   its last kick ([`Backend::chain_made`]). A chain on the transfer
     ///   queue has no entry: [`flush_frame`] lets no kick out before it has
     ///   completed, and the kick it runs after with it.
+    ///   With the feature `pvr-tq-fence` kicks do go out before it has: the
+    ///   chain is then noted in `geom_tq`, for [`Backend::tq_fence_kick`].
     ///
     /// Whether the kick noted has completed is asked once, when the frame's
     /// kick is built.
@@ -3732,6 +3829,18 @@ impl Backend {
             after = chain.fold(after, i64::max);
         }
         self.geom_after = self.geom_after.max(after);
+        /* a chain of the texture on the transfer queue: the newest one, for
+         * the kick's geometry to wait for on the GPU (`tq_fence_kick`) */
+        #[cfg(feature = "pvr-tq-mipmap")]
+        if TQ_FENCE && t.base_gpu != 0 {
+            let noted = self.tq[..self.tq_n].iter().position(|c| c.fence == self.geom_tq);
+            let chain = self.tq[..self.tq_n].iter().rposition(|c| c.base_gpu == t.base_gpu);
+            if let Some(i) = chain {
+                if self.geom_tq == 0 || noted.is_none_or(|j| j < i) {
+                    self.geom_tq = self.tq[i].fence;
+                }
+            }
+        }
     }
 
     /// Render kicks made the mipmap chain of the texture at `base_gpu`, the
@@ -3993,6 +4102,8 @@ fn frame_save(b: &Backend) -> Frame {
         ds_refused_logged: b.ds_refused_logged,
         vis_frame: b.vis_frame,
         geom_after: b.geom_after,
+        #[cfg(feature = "pvr-tq-mipmap")]
+        geom_tq: b.geom_tq,
         frame_clip: b.frame_clip,
         frame_pitch: b.frame_pitch,
         swap_drops_zs: b.swap_drops_zs,
@@ -4057,6 +4168,10 @@ fn frame_load(b: &mut Backend, f: &Frame) {
     b.ds_refused_logged = f.ds_refused_logged;
     b.vis_frame = f.vis_frame;
     b.geom_after = f.geom_after;
+    #[cfg(feature = "pvr-tq-mipmap")]
+    {
+        b.geom_tq = f.geom_tq;
+    }
     b.frame_clip = f.frame_clip;
     b.frame_pitch = f.frame_pitch;
     b.swap_drops_zs = f.swap_drops_zs;
@@ -8593,6 +8708,10 @@ fn frame_begin_with(p: &mut Pvr, d: &GlesDraw, (frame_ds, frame_s): (DsStore, Ds
     b.ndraws = 0;
     b.vis_frame = 0;
     b.geom_after = 0;
+    #[cfg(feature = "pvr-tq-mipmap")]
+    {
+        b.geom_tq = 0;
+    }
     /* the frame is the current context's, whichever context is current
      * when its kick is submitted (a parked frame's is another) */
     b.frame_ctx = crate::gl::context::current_id();
@@ -10394,6 +10513,32 @@ fn mip3_program(b: &mut Backend) -> bool {
 #[cfg(feature = "pvr-tq-mipmap")]
 const TQ_WAIT_US: u32 = 2_000_000;
 
+/// The render kick that follows a chain on the transfer queue waits for it
+/// on the GPU, not the CPU (feature `pvr-tq-fence`, not a default feature;
+/// Kconfig `YAKOGL_DRV_GPU_PVR_TQ_FENCE`, default n; issue #1199):
+/// [`Backend::tq_fence_kick`] in place of [`Backend::tq_settle`] in
+/// [`flush_frame`]. False: every kick waits for the chains before it on the
+/// CPU.
+#[cfg(feature = "pvr-tq-mipmap")]
+const TQ_FENCE: bool = cfg!(feature = "pvr-tq-fence");
+
+/// The chains in flight the back end keeps ([`Backend::tq`]). glmark2
+/// terrain queues five a frame; a chain more waits on the CPU for the ones
+/// before it ([`mip_chain_tq`]), which also bounds what the driver's
+/// transfer ring holds.
+#[cfg(feature = "pvr-tq-mipmap")]
+const TQ_CHAINS: usize = 8;
+
+/// One chain on the transfer queue: the texture, the transfer fence of its
+/// last blit and the render kick it runs after.
+#[cfg(feature = "pvr-tq-mipmap")]
+#[derive(Clone, Copy, Default)]
+struct TqChain {
+    base_gpu: u64,
+    fence: u32,
+    after: i64,
+}
+
 /// The chain `lv` of the texture at `base_gpu` on the transfer queue
 /// (feature `pvr-tq-mipmap`, not a default feature; Kconfig
 /// `YAKOGL_DRV_GPU_PVR_TQ_MIPMAP`, on by default for the AM62P's Zephyr
@@ -10426,26 +10571,47 @@ fn mip_chain_tq(p: &mut Pvr, base_gpu: u64, lv: &[MipLevel]) -> bool {
     if after <= 0 {
         return false;
     }
+    /* room for one more chain in flight: else the ones before it are waited
+     * for (only with `pvr-tq-fence`: without it none is in flight here) */
+    if p.b.tq_n == TQ_CHAINS {
+        p.b.tq_reap();
+        if p.b.tq_n == TQ_CHAINS {
+            p.b.tq_settle();
+        }
+        if p.b.tq_dead {
+            return false;
+        }
+    }
     let mut c = osal::OsalPvrTqChain { base_gpu, levels: lv.len() as u32, after: after as u32, ..Default::default() };
     for (o, l) in c.lv.iter_mut().zip(lv) {
         *o = osal::OsalPvrTqLevel { off: l.off, w: l.w, h: l.h, pitch: l.pitch, rows: l.rows };
     }
-    // SAFETY: `c` is what OSAL_QUERY_PVR_TQ_CHAIN takes, and its size.
-    let rc = unsafe {
-        query(
-            osal::OSAL_QUERY_PVR_TQ_CHAIN,
-            &mut c as *mut osal::OsalPvrTqChain as *mut c_void,
-            size_of::<osal::OsalPvrTqChain>(),
-        )
+    let mut ask = || {
+        // SAFETY: `c` is what OSAL_QUERY_PVR_TQ_CHAIN takes, and its size.
+        unsafe {
+            query(
+                osal::OSAL_QUERY_PVR_TQ_CHAIN,
+                &mut c as *mut osal::OsalPvrTqChain as *mut c_void,
+                size_of::<osal::OsalPvrTqChain>(),
+            )
+        }
     };
+    let mut rc = ask();
+    /* no room yet behind the chains still in flight (only with
+     * `pvr-tq-fence`): they are waited for, and the chain asked once more */
+    if TQ_FENCE && rc == -EBUSY && p.b.tq_n != 0 {
+        p.b.tq_settle();
+        if p.b.tq_dead {
+            return false;
+        }
+        rc = ask();
+    }
     if rc != 0 {
         glog_once!("pvr_backend: the transfer queue did not take a mipmap chain ({}): render kicks", rc);
         return false;
     }
-    /* a chain still pending runs after this same kick (the gate lets no
-     * kick out in between), and this one's fence is behind its */
     let b = &mut p.b;
-    (b.tq_pending, b.tq_fence, b.tq_after) = (true, c.fence, after);
+    b.tq_queued(TqChain { base_gpu, fence: c.fence, after });
     b.mip_fence = after;
     glog_once!("pvr_backend: mipmap chains go to the transfer queue ({} levels after kick {})", lv.len(), after);
     true
@@ -10491,6 +10657,13 @@ fn mip_chain_gpu(p: &mut Pvr, t: &GlesTextureBind, levels: u32) -> Result<Option
     #[cfg(feature = "pvr-tq-mipmap")]
     if (last + 1 == n || !p.b.mip_cpu_tail) && mip_chain_tq(p, t.base_gpu, &lv[..=last]) {
         return mip_chain_end(p, last, n);
+    }
+    /* the render kicks below read and write what a chain still on the
+     * transfer queue may write: it is waited for on the CPU (with
+     * `pvr-tq-fence`; without it none is in flight once a kick is out) */
+    #[cfg(feature = "pvr-tq-mipmap")]
+    if TQ_FENCE {
+        p.b.tq_settle();
     }
     /* three levels a render: only on the all-GPU arm (path B's prefix keeps
      * a kick a level), and only with the program uploaded */
@@ -13830,9 +14003,14 @@ fn flush_frame(p: &mut Pvr) -> i32 {
         b.vis_lost |= vis_frame; /* no area: those queries answer "passed" */
     }
 
-    /* a chain on the transfer queue completes before the next kick goes out */
+    /* a chain on the transfer queue completes before the next kick goes
+     * out, or (feature `pvr-tq-fence`) before the GPU starts it */
     #[cfg(feature = "pvr-tq-mipmap")]
-    b.tq_settle();
+    if TQ_FENCE {
+        b.tq_fence_kick();
+    } else {
+        b.tq_settle();
+    }
     /* The geometry's fence: a vertex shader of the frame samples what kick
      * `geom_after` writes ([`Backend::vs_samples`]). While that kick is in
      * flight the kick names it and the driver queues the geometry command

@@ -250,6 +250,15 @@ if(CONFIG_YAKOGL)
   else()
     set(YAKOGL_PVR_TWIDDLED_MAPS OFF)
   endif()
+  # The GPU fence between a transfer-queue mipmap chain and the render kick
+  # after it (the crate's `pvr-tq-fence` feature), off unless the image
+  # selects the driver's option; yakogl_add_capi_archive() reads this
+  # variable too.
+  if(CONFIG_YAKOGL_DRV_GPU_PVR_TQ_FENCE)
+    set(YAKOGL_PVR_TQ_FENCE ON)
+  else()
+    set(YAKOGL_PVR_TQ_FENCE OFF)
+  endif()
   # The Mali's shader NIR compile path (the crate's `mali-shader-nir`
   # feature), on unless the image deselects it (then `mali-old-walks`).
   if(CONFIG_YAKOGL_MALI_SHADER_NIR)

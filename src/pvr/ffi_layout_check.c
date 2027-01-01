@@ -46,7 +46,9 @@ _Static_assert(offsetof(struct pvr_render_frag_pr, eot_pds_data_bytes) == 84, "p
 _Static_assert(offsetof(struct pvr_render_frag_pr, pds_pr_bgnd) == 88, "pvr_render_frag_pr.pds_pr_bgnd");
 _Static_assert(offsetof(struct pvr_render_frag_pr, isp_zlsctl) == 112, "pvr_render_frag_pr.isp_zlsctl");
 _Static_assert(offsetof(struct pvr_render_kick, frag_pr) == 232, "pvr_render_kick.frag_pr");
-_Static_assert(sizeof(struct pvr_render_kick) == 352, "struct pvr_render_kick");
+_Static_assert(offsetof(struct pvr_render_kick, tq_after) == 352, "pvr_render_kick.tq_after");
+_Static_assert(offsetof(struct pvr_render_kick, tq_geom) == 356, "pvr_render_kick.tq_geom");
+_Static_assert(sizeof(struct pvr_render_kick) == 360, "struct pvr_render_kick");
 
 /* backend.rs PvrBackendPrScratch (it asserts the same size). */
 _Static_assert(sizeof(struct pvr_backend_pr_scratch) == 24, "struct pvr_backend_pr_scratch");

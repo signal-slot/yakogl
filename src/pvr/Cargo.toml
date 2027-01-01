@@ -50,6 +50,9 @@ pvr-instance-divisor = []
 pvr-tq-mipmap = []
 # A twiddled copy of a static mipmapped 2D texture (twiddled_copy.rs).
 pvr-twiddled-maps = []
+# The render kick after a transfer-queue chain waits for it on the GPU
+# (`tq_fence_kick`); read only together with the chain's feature.
+pvr-tq-fence = []
 # For build.rs: `cfg(mesa_reference)`.
 mesa-reference-table = ["yakogl-gl/mesa-reference-table"]
 no-shader-table = ["yakogl-gl/no-shader-table"]

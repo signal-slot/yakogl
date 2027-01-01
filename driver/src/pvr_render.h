@@ -206,6 +206,14 @@ struct pvr_render_kick {
 	struct pvr_render_geom_regs geom;
 	struct pvr_render_frag_regs frag;
 	struct pvr_render_frag_pr frag_pr;   /* the partial-render block (zero: none) */
+	/* The transfer queue's fence (the last blit of the newest mipmap chain
+	 * queued before this kick, as pvr_tq_mip's chain submit returned it)
+	 * that the kick's FRAGMENT commands wait for on the GPU; 0: none. And
+	 * tq_geom not 0: the GEOMETRY waits for it too (a vertex shader samples
+	 * a chain still on the transfer queue). Read with
+	 * CONFIG_YAKOGL_DRV_GPU_PVR_TQ_FENCE only; 0 without it. */
+	uint32_t tq_after;
+	uint32_t tq_geom;
 };
 
 /* One-time initialisation after pvr_fw_boot() succeeded. Idempotent. */
