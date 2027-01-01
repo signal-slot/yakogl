@@ -3068,6 +3068,16 @@ PR frame side, read (Mesa 26.2.1)" below.
   through a partial render. glmark2 with one kick in flight completes with no
   stop, but no kick of it lacked state or ran out of memory, so it does not
   test the early stop's decision.
+- **A depth-only frame and a kept scratch slot**
+  (`tools/cts/log/2027-01-01-am62p-gltest-484e27be-pr-depth/`):
+  - a depth-only frame (1024x1024, 16-bit depth texture, one sample) ran out
+    of parameter memory and reads back the right depth after a partial render.
+    Its logged 3D_PR words equal its 3D words, with no colour scratch;
+  - a partial render from a reused scratch slot that kept its memory reads
+    back right. That the memory was kept is inferred from the amount the back
+    end held before and after the kick, and from the reuse rule; no address of
+    the sweep's kick was read;
+  - case 217 passes.
 - **The regression set after those fixes**
   (`tools/cts/log/2027-01-01-am62p-gltest-bbe9c628-pr-regress/`): gl_test's
   default list and glmark2's common set have the same outcomes with the knob
@@ -3083,15 +3093,18 @@ PR frame side, read (Mesa 26.2.1)" below.
 - **Open** (the knob stays opt-in, default n):
   - the 4x run used rectangles on whole pixels, so it cannot show samples
     swapped within a pixel; 4x ran at 704x704 only;
-  - depth is read back only in case 217. Case 175's picture is not read back
-    at all;
-  - frames without state: run out of memory only with two colour attachments,
+  - depth is read back only in case 217 and in the depth-only frame. Case
+    175's picture is not read back at all;
+  - a depth-only frame: one size with a 16-bit depth texture, one sample and
+    one partial render in the frame; not separate depth and stencil buffers, a
+    packed depth/stencil texture or 4x;
+  - colour frames without state: run out of memory only with two colour attachments,
     with no other kick in flight and the list at its maximum from the start.
     Four-dword targets and mipmap-chain levels were not run out of memory, and
     no such kick that still waits 10 s has run on the board;
-  - a reused slot: RGBA8 at one sample only; not into memory the slot kept,
-    not with kicks in flight, and not for RGBA16F, a wide integer format or
-    4x;
+  - a reused slot: RGBA8 at one sample only; not with kicks in flight, and not
+    for RGBA16F, a wide integer format or 4x. For the kept memory, the address
+    of the sweep's scratch was not read;
   - whether the firmware reads dwords 64..69 at all, and so where an ordinary
     frame's clear comes from at D, is not shown;
   - code landed after the newest record's commit has not run a forced

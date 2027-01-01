@@ -315,20 +315,32 @@ with a zero `frag_pr`. Newer images, knob on unless said:
   render; glmark2's common set completes with one kick in flight, with no stop.
   No kick of the glmark2 leg lacked state or ran out of memory, so that leg
   does not test the early stop's decision.
+- tools/cts/log/2027-01-01-am62p-gltest-484e27be-pr-depth/, free lists capped:
+  - a depth-only frame (1024x1024, 16-bit depth texture, one sample) that ran
+    out of parameter memory reads back the right depth after a partial render
+    (arm h, leg `270-h-on`). The logged 3D and 3D_PR words are equal and there
+    is no colour scratch;
+  - a forced partial render from a reused scratch slot that kept its memory
+    gives right pixels (arm i, leg `270-i-on`). That the memory was kept rests
+    on the back end holding the same amount before and after the kick, and on
+    the reuse rule; no address of the sweep's kick was read;
+  - case 217 passes.
 
 What these runs do not show, from their READMEs and the code:
 
-- A partial render from a reused slot that kept its scratch memory (the new
-  size fits in it, so `pr_scratch_for` zeroes it and writes in place): no board
-  run.
+- A partial render from a reused slot that kept its scratch memory: run only
+  for RGBA8 at one sample, not with kicks in flight, and not for RGBA16F, a
+  wide integer format or 4x. The address of the sweep's scratch was not read.
 - Samples kept apart within a pixel at 4x (arm c's rectangles lie on whole
   pixels), and 4x at 1024x1024.
-- The depth read back after a partial render anywhere but case 217.
+- The depth read back after a partial render anywhere but case 217 and arm h.
 - A four-dword target, or a mipmap level, running out of parameter memory.
 - A kick without a 3D_PR that still waits 10 s (for one: submitted behind an
   unfinished kick, or whose list reached its maximum during it). Only host
   tests cover these.
-- A depth-only frame running out of parameter memory, with its copy of the 3D
-  as 3D_PR.
+- A depth-only frame running out of parameter memory: run only at one size
+  with a 16-bit depth texture, one sample and one partial render in the frame,
+  not with separate depth and stencil buffers, a packed depth/stencil texture
+  or 4x.
 
 The knob stays off by default.
