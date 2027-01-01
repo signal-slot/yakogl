@@ -56,11 +56,12 @@
 //!
 //! # What is and is not here
 //!
-//! - **Linear targets only**: RS_CONFIG has no TILED bit and the strides are
-//!   the byte strides, unshifted. That is how this backend lays out colour and
-//!   depth today. A uniform fill writes the same bytes in any layout, but the
-//!   RS still walks the surface by the layout it is told; tiled targets are
-//!   item tiled-depth and later, and change [`rs_config`] and the strides.
+//! - **The layout is the caller's word** ([`Surface::layout`]): a uniform fill
+//!   of a whole padded surface writes the same bytes in any layout, but the
+//!   RS walks the surface by the one it is told. `backend.rs` calls every
+//!   target linear, also the owned ones, which are TILED (colour) and
+//!   SUPER_TILED (depth); the test knob `gc_debug_set_rs_clear_form` gives
+//!   those their real layout, as Mesa does, to measure what it costs.
 //! - **No tile status, no fast clear**: no TS_FLUSH_CACHE, no TS fill.
 //! - **All or nothing**: if any plane of the clear may not take the RS, the
 //!   whole clear stays a quad ([`NotRs`]). Mesa's state tracker splits per
@@ -95,6 +96,19 @@ pub const MAX_WORDS: usize = 2 * 2 + 2 * 4 + 2 * FILL_WORDS;
 /// One RS fill block, as coalesced (see `fill`).
 pub const FILL_WORDS: usize = 32;
 
+/// The layout a fill names for its destination (`layout::Layout`, which this
+/// file does not depend on).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SurfaceLayout {
+    Linear,
+    /// 4x4 tiles: RS_CONFIG DEST_TILED, the stride times 4
+    /// (`etna_compile_rs_state`, `etnaviv_rs.c:80-135`).
+    Tiled,
+    /// 64x64 super-tiles: as `Tiled`, with the stride's TILING and, on this
+    /// CACHE128B256BPERLINE core, SUPER_TILED_NEW bits.
+    SuperTiled,
+}
+
 /// A render surface the clear may fill. The padded size is the window the
 /// fill covers: Mesa's is the allocation's, not the GL size, so the fill
 /// covers the padding as well.
@@ -111,15 +125,37 @@ pub struct Surface {
     /// buffer, whose columns past the window are not this target's); 0:
     /// `padded_width * bpp`, Mesa's.
     pub pitch: u32,
+    /// What the fill calls the surface. `Linear` is right for any layout
+    /// when the fill is uniform and covers the whole padded surface.
+    pub layout: SurfaceLayout,
 }
 
 impl Surface {
-    /// Bytes from one row to the next (linear).
+    /// Bytes from one row of pixels to the next, untiled.
     pub const fn stride(&self) -> u32 {
         if self.pitch != 0 {
             self.pitch
         } else {
             self.padded_width * self.bpp
+        }
+    }
+
+    /// RS_DEST_STRIDE of a fill of the surface.
+    const fn dest_stride(&self) -> u32 {
+        match self.layout {
+            SurfaceLayout::Linear => self.stride(),
+            SurfaceLayout::Tiled => self.stride() << 2,
+            SurfaceLayout::SuperTiled => {
+                (self.stride() << 2) | GC_RS_DEST_STRIDE_TILING | GC_RS_DEST_STRIDE_SUPER_TILED_NEW
+            }
+        }
+    }
+
+    /// RS_CONFIG of a fill of the surface.
+    const fn dest_config(&self, format: u32) -> u32 {
+        match self.layout {
+            SurfaceLayout::Linear => rs_config(format),
+            SurfaceLayout::Tiled | SurfaceLayout::SuperTiled => rs_config(format) | GC_RS_DEST_TILED,
         }
     }
 }
@@ -180,7 +216,8 @@ pub enum NotRs {
     DepthMasked,
     /// A stencil write mask other than 0xff with stencil cleared.
     StencilMasked,
-    /// A padded width not a multiple of 16 or height not of 4, or zero.
+    /// A padded width not a multiple of 16 or height not of 4 (64 and 64 for
+    /// a super-tiled surface), or zero.
     Unaligned,
     /// A pixel size the RS fill does not take here (or stencil without 4
     /// bytes a pixel).
@@ -314,14 +351,14 @@ pub fn z16_word(depth: f32) -> u32 {
 }
 
 /// One RS fill of the whole padded `s`: `etna_compile_rs_state` +
-/// `etna_submit_rs_state` for a clear of a linear surface on a one-pipe,
+/// `etna_submit_rs_state` for a clear of a surface on a one-pipe,
 /// RS_NEW_BASEADDR, SINGLE_BUFFER core. [`FILL_WORDS`] words.
 pub fn fill(w: &mut Words, s: &Surface, format: u32, bits: u32, values: [u32; 4]) {
     let mut c = Coalesce::new(w);
 
-    c.emit(GC_RS_CONFIG, rs_config(format));
+    c.emit(GC_RS_CONFIG, s.dest_config(format));
     c.emit(GC_RS_SOURCE_STRIDE, 0); /* no source: a fill */
-    c.emit(GC_RS_DEST_STRIDE, s.stride());
+    c.emit(GC_RS_DEST_STRIDE, s.dest_stride());
     c.emit(rs_pipe_dest_addr(0), s.addr);
     c.emit(rs_pipe_offset(0), 0);
     c.emit(rs_pipe_offset(1), 0);
@@ -340,12 +377,16 @@ pub fn fill(w: &mut Words, s: &Surface, format: u32, bits: u32, values: [u32; 4]
 }
 
 fn aligned(s: &Surface) -> bool {
+    let (w, h) = match s.layout {
+        SurfaceLayout::Linear | SurfaceLayout::Tiled => (RS_WIDTH_ALIGN, RS_HEIGHT_ALIGN),
+        SurfaceLayout::SuperTiled => (64, 64), /* `layout::SUPER_TILE` */
+    };
     s.padded_width != 0
         && s.padded_height != 0
         && s.padded_width <= 0xffff
         && s.padded_height <= 0xffff
-        && s.padded_width.is_multiple_of(RS_WIDTH_ALIGN)
-        && s.padded_height.is_multiple_of(RS_HEIGHT_ALIGN)
+        && s.padded_width.is_multiple_of(w)
+        && s.padded_height.is_multiple_of(h)
         && (s.pitch == 0 || s.pitch >= s.padded_width * s.bpp)
 }
 
