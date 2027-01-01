@@ -191,18 +191,27 @@ with 0 Fail, and the three benchmarks running, each recorded the same way.
 **State.** No board has joined. A port to the FriendlyElec NanoPC-T6
 (Rockchip RK3588, Arm Mali-G610) runs outside the five stages (issue #7,
 `driver/docs/nanopc-t6-mali.md`). Its back end (`gpu-mali`) runs on the
-board's own Linux through the panthor kernel driver. Its results are the
-slices `tools/cts/log/*-t6-*` (`python3 -I tools/cts/slices.py state
---board t6`):
+board's own Linux through the panthor kernel driver. The records are the
+slices `tools/cts/log/<date>-t6-<set>-<sha8>/` (`python3 -I
+tools/cts/slices.py state --board t6`). The sets `gles2-tree`, `glmark2` and
+`sweep` have been run from one and the same main commit. Those runs are under
+the board's own Linux on an off-screen surface, so they do not meet stage 2's
+"booted from its own storage with no host":
 
-- dEQP-GLES2: the whole list has run; it does not yet read 0 Fail, and most
-  of its non-Pass cases are refusals of the online compiler (issue #11251,
-  `docs/es2-cts-failures.md` section M). Stage 5 needs 0 Fail.
-- `gl_test` (`panthor-gltest --sweep`) and glmark2-es2 run; glmark2 has no
-  score yet, most scenes being refused at `glCompileShader` (#33).
-- Under Zephyr (by kexec from Armbian, a development result; U-Boot
-  starting the image has not run): the bring-up steps Z1 to Z4 and
-  `gl_test`'s regression set have run.
+- dEQP-GLES2 (`gles2-tree`): the whole list has run, with no failing case and
+  no case without a result.
+- glmark2-es2 (`glmark2`): every default scene has run and its picture has
+  been looked at by eye; none is wrong or unsure
+  (`docs/notes/nanopc-t6-glmark2-pictures-by-eye.md`).
+- `gl_test` (`sweep`, `panthor-gltest --sweep`): no case is refused, fails or
+  faults; the cases that do not pass are skipped or have no case.
+- Under Zephyr (by kexec from Armbian, a development result): the bring-up
+  steps Z1 to Z4 and `gl_test`'s regression set have run
+  (`driver/docs/nanopc-t6-mali.md`; `tools/cts/log/*-t6-gltest-*`).
+- Standalone boot: U-Boot has not yet started the image by itself. It waits
+  for the owner's decision on the route
+  (`docs/notes/nanopc-t6-standalone-boot.md`) and for the board's console
+  adapter to be repaired (issue #11874).
 
 Raspberry Pi 5 (BCM2712 D0, V3D 7.1.10, back end feature `gpu-v3d71`;
 issue #7): the bring-up under Zephyr, booted by the Pi firmware's tryboot
