@@ -9,6 +9,10 @@
 //! from it. `value.b` is the syntax of a swizzle too, so a structure must
 //! not reach the swizzle's reading: a member named `x` would be the first
 //! member's value.
+//!
+//! And a whole structure that is an element at a run-time index, `x[i]`:
+//! assigned ([`Lower::struct_assign_indexed`]) and read
+//! ([`Lower::copy_struct_indexed`]) leaf by leaf through the index.
 
 use super::*;
 
@@ -48,12 +52,104 @@ impl<'a> Lower<'_, 'a> {
     /// The assignment `e` of a structure whose value is read: made, and its
     /// left-hand side `lhs` left to be read as the value. That is the value
     /// assigned as long as `lhs` names the same slots after the assignment as
-    /// before it, so a run-time index in it is refused.
-    pub(super) fn assign_whole(&mut self, e: ExprId, lhs: ExprId, out: &mut AVec<'a, Node>) -> R<'a, ()> {
-        if self.local_chain(lhs, &[])?.is_none() {
-            return Err(self.err("=", "an assignment to this used as a value is not lowered yet"));
+    /// before it. Through a run-time index it may not, so the slots the value
+    /// was assigned from are given back to be read instead.
+    pub(super) fn assign_whole(
+        &mut self,
+        e: ExprId,
+        lhs: ExprId,
+        sname: &'a str,
+        out: &mut AVec<'a, Node>,
+    ) -> R<'a, Option<ir::LocalId>> {
+        if self.local_chain(lhs, &[])?.is_some() {
+            self.expr_statement(e, out)?;
+            return Ok(None);
         }
-        self.expr_statement(e, out)
+        if let Expr::Assign(None, _, rhs) = *self.ast.expr(e) {
+            if let Some(from) = self.struct_assign_indexed(lhs, rhs, sname, out)? {
+                return Ok(Some(from));
+            }
+        }
+        Err(self.err("=", "an assignment to this used as a value is not lowered yet"))
+    }
+
+    /// The run-time indices of `e`, a structure `sname` that a chain over a
+    /// local denotes through at least one of them (`x[i]`, `s.a[i].b`), and
+    /// the structure's leaves. `None`, and nothing emitted, for anything else.
+    #[allow(clippy::type_complexity)]
+    fn indexed_struct(
+        &mut self,
+        e: ExprId,
+        sname: &'a str,
+    ) -> R<'a, Option<(AVec<'a, (ExprId, u8)>, AVec<'a, Leaf<'a>>)>> {
+        let mut dyns: AVec<(ExprId, u8)> = AVec::new();
+        if !self.chain_dyn_indices(e, &mut dyns)? || dyns.is_empty() {
+            return Ok(None);
+        }
+        let mut first: AVec<(ExprId, u8)> = AVec::new();
+        for &(idx, _) in dyns.as_slice() {
+            first.push(self.a, (idx, 0))?;
+        }
+        let mut leaves: AVec<Leaf<'a>> = AVec::new();
+        self.struct_leaf_list(sname, "", 0, &mut leaves)?;
+        let of_leaves = |l: Local| matches!(l.run, Run::Struct(n) if usize::from(n) == leaves.len());
+        Ok(self.local_chain(e, first.as_slice())?.is_some_and(of_leaves).then_some((dyns, leaves)))
+    }
+
+    /// `x[i] = e;` of the structure `sname` through a run-time index: each
+    /// leaf assigned through the same index, as `x[i].a = ..` is. The index
+    /// is evaluated first (GLSL ES 3.00, section 5.8) and once, then `e` as a
+    /// whole, in slots of its own unless it is a variable. A variable may be
+    /// an element of `x`: writing one leaf changes no other, so each is read
+    /// before it can change. The slots `e` was read from, or `None` when `lhs`
+    /// is no such element.
+    #[inline(never)]
+    pub(super) fn struct_assign_indexed(
+        &mut self,
+        lhs: ExprId,
+        e: ExprId,
+        sname: &'a str,
+        out: &mut AVec<'a, Node>,
+    ) -> R<'a, Option<ir::LocalId>> {
+        let Some((dyns, leaves)) = self.indexed_struct(lhs, sname)? else { return Ok(None) };
+        let idx = self.chain_index_values(dyns.as_slice(), out)?;
+        let from = self.struct_temp(e, sname, out)?;
+        let mut forced: AVec<(ExprId, u8)> = AVec::new();
+        for (k, lf) in leaves.as_slice().iter().enumerate() {
+            let local = ir::LocalId(from.0 + k as u32);
+            let v = self.push_instr(Op::LoadLocal { local, index: None, comps: lf.comps })?;
+            out.push(self.a, Node::Instr(ir::InstrId(v.0)))?;
+            let part = Part::Leaf { k: k as u8, comps: lf.comps };
+            if !self.chain_write_at(lhs, Src::id(v), part, dyns.as_slice(), idx.as_slice(), &mut forced, None, out)? {
+                return Err(self.err("[]", "assignment to this is not lowered yet"));
+            }
+        }
+        Ok(Some(from))
+    }
+
+    /// Copy the structure `sname` that `src` names through a run-time index
+    /// into the slots from `dst`, leaf by leaf, the index evaluated once.
+    /// `false` when `src` is no such element.
+    #[inline(never)]
+    pub(super) fn copy_struct_indexed(
+        &mut self,
+        sname: &'a str,
+        dst: ir::LocalId,
+        src: ExprId,
+        out: &mut AVec<'a, Node>,
+    ) -> R<'a, bool> {
+        let Some((dyns, leaves)) = self.indexed_struct(src, sname)? else { return Ok(false) };
+        let idx = self.chain_index_values(dyns.as_slice(), out)?;
+        let mut forced: AVec<(ExprId, u8)> = AVec::new();
+        for (k, lf) in leaves.as_slice().iter().enumerate() {
+            let part = Part::Leaf { k: k as u8, comps: lf.comps };
+            let v = self.chain_read_at(src, lf.comps, part, dyns.as_slice(), idx.as_slice(), &mut forced, out)?;
+            let Some(v) = v else { return Err(self.err("[]", "reading this is not lowered yet")) };
+            let d =
+                Local { name: "", id: ir::LocalId(dst.0 + k as u32), comps: lf.comps, run: Run::Single, value: None };
+            self.store_local(d, v, out)?;
+        }
+        Ok(true)
     }
 }
 

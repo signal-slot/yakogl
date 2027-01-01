@@ -1658,6 +1658,18 @@ impl Run {
     }
 }
 
+/// The slot of what a chain denotes that [`Lower::chain_read_at`] and
+/// [`Lower::chain_write_at`] move.
+#[derive(Clone, Copy)]
+enum Part {
+    /// Its one slot.
+    Whole,
+    /// A column of a matrix.
+    Column(u8),
+    /// A leaf of a structure and its width.
+    Leaf { k: u8, comps: u8 },
+}
+
 impl<'a> Local<'a> {
     const fn scalar(name: &'a str, id: ir::LocalId, comps: u8) -> Local<'a> {
         Local { name, id, comps, run: Run::Single, value: None }
@@ -1681,12 +1693,12 @@ impl<'a> Local<'a> {
         Some(Local { name: self.name, id: ir::LocalId(self.id.0 + off), comps: self.comps, run, value: None })
     }
 
-    /// The slot of column `col` of a matrix, or the one slot of anything
-    /// else (`None`).
-    fn slot_of(&self, col: Option<u8>) -> Option<Local<'a>> {
-        match (col, self.run) {
-            (None, _) => Some(*self),
-            (Some(j), Run::Matrix(n)) if j < n => Some(self.column(j)),
+    /// The slot of `part`.
+    fn slot_of(&self, part: Part) -> Option<Local<'a>> {
+        match (part, self.run) {
+            (Part::Whole, _) => Some(*self),
+            (Part::Column(j), Run::Matrix(n)) if j < n => Some(self.column(j)),
+            (Part::Leaf { k, comps }, Run::Struct(n)) if k < n => Some(Local { comps, ..self.column(k) }),
             _ => None,
         }
     }
@@ -3622,6 +3634,12 @@ impl<'a> Lower<'_, 'a> {
                     _ => {}
                 }
             } else {
+                /* a whole structure: its members through the same index */
+                if let (None, BaseType::Struct(sname)) = (op, self.types.of(lhs).base) {
+                    if self.struct_assign_indexed(lhs, rhs, sname, out)?.is_some() {
+                        return Ok(());
+                    }
+                }
                 let mut dyns: AVec<(ExprId, u8)> = AVec::new();
                 if self.chain_dyn_indices(lhs, &mut dyns)? && !dyns.is_empty() {
                     if op.is_some() && !self.lvalue_rereads_cleanly(lhs) {
@@ -4386,21 +4404,11 @@ impl<'a> Lower<'_, 'a> {
         if !self.chain_dyn_indices(e, &mut dyns)? {
             return Ok(false);
         }
-        /* The selects touch every slot the indices can name together, so
-         * the bound is that product, not how many indices there are. */
-        let combos: u32 = dyns.as_slice().iter().map(|&(_, n)| u32::from(n)).product();
-        if combos > u32::from(MAX_ARRAY_SLOTS) {
-            return Err(self.err("[]", "an access this many run-time indices deep is not lowered yet"));
-        }
-        let mut idx_vals: AVec<Src> = AVec::new();
-        for &(idx, _) in dyns.as_slice() {
-            let v = self.index_value(idx, out)?;
-            idx_vals.push(self.a, v)?;
-        }
+        let idx_vals = self.chain_index_values(dyns.as_slice(), out)?;
         let mut forced: AVec<(ExprId, u8)> = AVec::new();
         for (k, val) in vals.iter_mut().enumerate() {
-            let col = first.map(|j| j + k as u8);
-            match self.chain_read_at(e, w, col, dyns.as_slice(), idx_vals.as_slice(), &mut forced, out)? {
+            let part = first.map_or(Part::Whole, |j| Part::Column(j + k as u8));
+            match self.chain_read_at(e, w, part, dyns.as_slice(), idx_vals.as_slice(), &mut forced, out)? {
                 Some(v) => *val = v,
                 None => return Ok(false),
             }
@@ -4408,12 +4416,28 @@ impl<'a> Lower<'_, 'a> {
         Ok(true)
     }
 
+    /// The values of a chain's run-time indices, each evaluated once.
+    fn chain_index_values(&mut self, dyns: &[(ExprId, u8)], out: &mut AVec<'a, Node>) -> R<'a, AVec<'a, Src>> {
+        /* The selects touch every slot the indices can name together, so
+         * the bound is that product, not how many indices there are. */
+        let combos: u32 = dyns.iter().map(|&(_, n)| u32::from(n)).product();
+        if combos > u32::from(MAX_ARRAY_SLOTS) {
+            return Err(self.err("[]", "an access this many run-time indices deep is not lowered yet"));
+        }
+        let mut idx_vals: AVec<Src> = AVec::new();
+        for &(idx, _) in dyns {
+            let v = self.index_value(idx, out)?;
+            idx_vals.push(self.a, v)?;
+        }
+        Ok(idx_vals)
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn chain_read_at(
         &mut self,
         e: ExprId,
         w: u8,
-        col: Option<u8>,
+        part: Part,
         dyns: &[(ExprId, u8)],
         idx_vals: &[Src],
         forced: &mut AVec<'a, (ExprId, u8)>,
@@ -4422,7 +4446,7 @@ impl<'a> Lower<'_, 'a> {
         let d = forced.len();
         if d == dyns.len() {
             let l = self.local_chain(e, forced.as_slice())?;
-            let Some(l) = l.and_then(|l| l.slot_of(col)) else { return Ok(None) };
+            let Some(l) = l.and_then(|l| l.slot_of(part)) else { return Ok(None) };
             if l.run != Run::Single || l.value.is_some() {
                 return Ok(None);
             }
@@ -4434,7 +4458,7 @@ impl<'a> Lower<'_, 'a> {
         let mut els: AVec<Src> = AVec::new();
         for k in 0..len {
             forced.push(self.a, (idx, k))?;
-            let v = self.chain_read_at(e, w, col, dyns, idx_vals, forced, out)?;
+            let v = self.chain_read_at(e, w, part, dyns, idx_vals, forced, out)?;
             forced.pop();
             let Some(v) = v else { return Ok(None) };
             els.push(self.a, v)?;
@@ -4463,21 +4487,11 @@ impl<'a> Lower<'_, 'a> {
         if !self.chain_dyn_indices(lhs, &mut dyns)? || dyns.is_empty() {
             return Ok(false);
         }
-        /* The selects touch every slot the indices can name together, so
-         * the bound is that product, not how many indices there are. */
-        let combos: u32 = dyns.as_slice().iter().map(|&(_, n)| u32::from(n)).product();
-        if combos > u32::from(MAX_ARRAY_SLOTS) {
-            return Err(self.err("[]", "an access this many run-time indices deep is not lowered yet"));
-        }
-        let mut idx_vals: AVec<Src> = AVec::new();
-        for &(idx, _) in dyns.as_slice() {
-            let x = self.index_value(idx, out)?;
-            idx_vals.push(self.a, x)?;
-        }
+        let idx_vals = self.chain_index_values(dyns.as_slice(), out)?;
         let mut forced: AVec<(ExprId, u8)> = AVec::new();
         for (k, &v) in vals.iter().enumerate() {
-            let col = first.map(|j| j + k as u8);
-            if !self.chain_write_at(lhs, v, col, dyns.as_slice(), idx_vals.as_slice(), &mut forced, None, out)? {
+            let part = first.map_or(Part::Whole, |j| Part::Column(j + k as u8));
+            if !self.chain_write_at(lhs, v, part, dyns.as_slice(), idx_vals.as_slice(), &mut forced, None, out)? {
                 return Ok(false);
             }
         }
@@ -4489,7 +4503,7 @@ impl<'a> Lower<'_, 'a> {
         &mut self,
         lhs: ExprId,
         v: Src,
-        col: Option<u8>,
+        part: Part,
         dyns: &[(ExprId, u8)],
         idx_vals: &[Src],
         forced: &mut AVec<'a, (ExprId, u8)>,
@@ -4499,7 +4513,7 @@ impl<'a> Lower<'_, 'a> {
         let d = forced.len();
         if d == dyns.len() {
             let l = self.local_chain(lhs, forced.as_slice())?;
-            let Some(l) = l.and_then(|l| l.slot_of(col)) else { return Ok(false) };
+            let Some(l) = l.and_then(|l| l.slot_of(part)) else { return Ok(false) };
             if l.run != Run::Single || l.value.is_some() {
                 return Ok(false);
             }
@@ -4524,7 +4538,7 @@ impl<'a> Lower<'_, 'a> {
             let eq = Src { val: eq.val, swizzle: [eq.swizzle[0]; 4] };
             let c = self.and_bools(cond, eq, out)?;
             forced.push(self.a, (idx, k))?;
-            let ok = self.chain_write_at(lhs, v, col, dyns, idx_vals, forced, Some(c), out)?;
+            let ok = self.chain_write_at(lhs, v, part, dyns, idx_vals, forced, Some(c), out)?;
             forced.pop();
             if !ok {
                 return Ok(false);
@@ -10462,7 +10476,10 @@ impl<'a> Lower<'_, 'a> {
                 return self.struct_fill(b, l, base, name, out);
             }
             Expr::Assign(_, lhs, _) => {
-                self.assign_whole(e, lhs, out)?;
+                if let Some(from) = self.assign_whole(e, lhs, sname, out)? {
+                    self.copy_struct_slots(sname, l.id.0, from.0, name, 0, out)?;
+                    return Ok(());
+                }
                 return self.struct_fill(lhs, l, base, name, out);
             }
             _ => {}
@@ -10557,6 +10574,9 @@ impl<'a> Lower<'_, 'a> {
         out: &mut AVec<'a, Node>,
     ) -> R<'a, ()> {
         let Some(from) = self.struct_run_of(src)? else {
+            if self.copy_struct_indexed(sname, dst, src, out)? {
+                return Ok(());
+            }
             /* A uniform struct, or an element of a uniform array of them
              * (`Light light = u_lights[ndx];`, dEQP light_amount): every
              * leaf read through `uniform_leaf`, a run-time index included. */

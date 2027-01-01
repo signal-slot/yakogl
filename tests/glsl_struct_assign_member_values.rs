@@ -411,3 +411,38 @@ fn a_member_of_an_inout_or_indexed_assignment() {
         ],
     );
 }
+
+/// The value of an assignment to an element of an array of structures, named
+/// by an index that is not constant (`i` is 1): a member, a member of a
+/// member, and the whole. The index is evaluated once.
+#[cfg(not(feature = "report-es2"))] // a report-es2 build refuses GLSL ES 3.00
+#[test]
+fn an_assignment_to_an_indexed_structure_has_a_value() {
+    const S: &str = "struct S { float a; float b; };\nfloat f(S s) { return s.b; }";
+    const N: &str = "struct T { float x; float y; }; struct S { float c; T t; };";
+    const X: &str = "S x[2] = S[2](S(v.x, v.y), S(v.z, v.w));";
+    const Y: &str = "S x[2] = S[2](S(v.x, T(v.y, v.z)), S(v.w, T(v.z, v.y)));";
+    let rows = [
+        (S, X, "float m = (x[i] = S(x[i].b, x[i].a)).b; r = vec4(m, x[1].a, x[1].b, x[0].b);", [3.0, 4.0, 3.0, 2.0]),
+        (S, X, "float m = (x[i] = x[0]).b; r = vec4(m, x[1].a, x[1].b, x[0].a);", [2.0, 1.0, 2.0, 1.0]),
+        (S, X, "S t = x[i] = S(v.y, v.x); r = vec4(t.a, t.b, x[1].a, x[1].b);", [2.0, 1.0, 2.0, 1.0]),
+        (S, X, "x[0] = x[i] = S(x[i].b, x[0].a); r = vec4(x[0].a, x[0].b, x[1].a, x[1].b);", [4.0, 1.0, 4.0, 1.0]),
+        (S, X, "x[1 - i] = x[i] = S(v.w, v.x); r = vec4(x[0].a, x[0].b, x[1].a, x[1].b);", [4.0, 1.0, 4.0, 1.0]),
+        (S, X, "float m = f(x[i] = S(v.x, v.z)); r = vec4(m, x[1].a, x[1].b, x[0].b);", [3.0, 1.0, 3.0, 2.0]),
+        (S, X, "float m = (x[i--] = S(v.w, v.y)).b; r = vec4(m, x[1].a, x[0].a, float(i));", [2.0, 4.0, 1.0, 0.0]),
+        (
+            N,
+            Y,
+            "float m = (x[i] = S(x[i].t.y, x[0].t)).t.y; r = vec4(m, x[1].c, x[1].t.x, x[0].c);",
+            [3.0, 2.0, 2.0, 1.0],
+        ),
+        (
+            N,
+            Y,
+            "float m = (x[i].t = T(x[i].t.y, x[i].c)).y; r = vec4(m, x[1].t.x, x[1].c, x[0].c);",
+            [4.0, 2.0, 4.0, 1.0],
+        ),
+    ];
+    let bodies = rows.map(|(d, x, body, want)| (d, format!("{x} int i = int(v.y > v.x); {body}"), want));
+    check("#version 300 es\nin vec4 v;\nout vec4 r;\n", &bodies.each_ref().map(|(d, body, want)| (*d, &**body, *want)));
+}
