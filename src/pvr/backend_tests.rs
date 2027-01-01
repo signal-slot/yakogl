@@ -3887,12 +3887,12 @@ fn wait_kick_waits_for_the_previous_frames_last_kick_and_not_the_frames_own() {
     assert_eq!(pvr_backend_finish(), 0);
 }
 
-/// A kick id is its fence's low 32 bits: across the wrap of the u32 the
-/// wait still names the right fence. Fences 0xffff_ffff, 0x1_0000_0000 and
-/// 0x1_0000_0001 are kicks u32::MAX, 0 and 1; a wait for u32::MAX waits for
-/// fence 0xffff_ffff and leaves the two after it running. Revert check:
-/// with the fence taken as `i64::from(kick_id)`, the wait for kick 1 names
-/// fence 1, complete long ago, and waits for nothing.
+/// Across the wrap of the u32 a kick id still names the right fence. Fences
+/// 0xffff_ffff, 0x1_0000_0000 and 0x1_0000_0001 are kicks u32::MAX, 2 and 3
+/// (`kick_order`: 0 is no kick, 1 the first alone); a wait for u32::MAX
+/// waits for fence 0xffff_ffff and leaves the two after it running. Revert
+/// check: with the fence taken as `i64::from(kick_id)`, the wait for kick 3
+/// names fence 3, complete long ago, and waits for nothing.
 #[test]
 fn wait_kick_finds_the_fence_across_the_wrap_of_the_kick_ids() {
     let rig = Rig::new();
@@ -3905,10 +3905,10 @@ fn wait_kick_finds_the_fence_across_the_wrap_of_the_kick_ids() {
         assert_eq!(draw(&rig.draw(3)), 0);
         assert_eq!(pvr_backend_flush(), 0);
     }
-    assert_eq!(pvr_backend_kick_id(), 2, "the next kick: fence 0x1_0000_0002");
+    assert_eq!(pvr_backend_kick_id(), 4, "the next kick: fence 0x1_0000_0002");
     assert_eq!(pvr_backend_wait_kick(u32::MAX), 0);
     assert_eq!(with_platform(|p| p.waits.clone()), [0xffff_ffff]);
-    assert_eq!(pvr_backend_wait_kick(1), 0);
+    assert_eq!(pvr_backend_wait_kick(3), 0);
     assert_eq!(with_platform(|p| p.waits.clone()), [0xffff_ffff, 0x1_0000_0001]);
     assert_eq!(pvr_backend_finish(), 0);
 }

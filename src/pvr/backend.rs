@@ -89,6 +89,7 @@ use crate::backend::*;
 use crate::draw_steps::{Step, Timer};
 use crate::ds_retention::{self, Parked, Plane, DEPTH, STENCIL};
 use crate::gl::context::{one_wide_level_pitch, pot_level_side, CAP_MIP_LEVELS};
+use crate::kick_order;
 use crate::osal::render::*;
 use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA, OSAL_QUERY_PVR_PARTIAL_RENDER, OSAL_QUERY_RENDER_STATIC};
 use crate::shaderc::{self, ShcShader, SHC_FS_META_DEFAULT, SHC_NO_META, SHC_NO_PSIZE, SHC_UNIFORM_NO_BLOCK};
@@ -2191,6 +2192,18 @@ struct Frame {
     pinned: bool,
 }
 
+/// The id the GL core sees of the kick numbered `n` ([`Backend::holes`]):
+/// `n` itself up to `u32::MAX`, then the ids from 2 on again and again, as
+/// [`kick_order::next`] counts.
+fn kick_id_of(n: i64) -> u32 {
+    const WRAP: i64 = u32::MAX as i64;
+    if n <= WRAP {
+        n as u32
+    } else {
+        ((n - 2) % (WRAP - 1) + 2) as u32
+    }
+}
+
 /// The backend's state (`static struct { ... } B` + `B_stats` of the C file).
 struct Backend {
     inited: bool,
@@ -2247,16 +2260,16 @@ struct Backend {
     /// `set_clock` (0: never); [`Backend::next_set`] takes the oldest.
     set_seq: [u64; PVR_BACKEND_FRAME_SETS],
     set_clock: u64,
-    /// Kick numbers as the GL core sees them
-    /// (docs/notes/egl-open-frame-across-make-current.md, "Its own kick
-    /// number"). A kick's number is its fence plus `id_base`, plus one for
-    /// each entry of `holes` at or below it ([`Backend::id_of_fence`]). A
-    /// hole is a number a frame was recorded under when it was parked: no
-    /// kick is submitted with it. `holes` is ascending; one the completed
+    /// Kick numbers (docs/notes/egl-open-frame-across-make-current.md, "Its
+    /// own kick number"), 64 bits wide as the fences are; the GL core sees
+    /// the id of one ([`kick_id_of`]). A kick's number is its fence plus
+    /// `id_base`, plus one for each entry of `holes` at or below it
+    /// ([`Backend::number_of_fence`]). A hole is a number a frame was
+    /// recorded under when it was parked: no kick is submitted with it. `holes` is ascending; one the completed
     /// kick has passed is folded into `id_base` ([`Backend::holes_fold`]).
     /// With no frame ever parked both are zero and a number is its fence.
     id_base: i64,
-    holes: [u32; KICK_HOLES],
+    holes: [i64; KICK_HOLES],
     nholes: usize,
     /// The frame set aside by `eglMakeCurrent` ([`frame_park`]); `open`
     /// false: none.
@@ -3718,19 +3731,32 @@ impl Backend {
     }
 
     /// The number of the kick with fence `f` ([`Backend::holes`]).
-    fn id_of_fence(&self, f: i64) -> i64 {
-        let mut id = f + self.id_base;
+    fn number_of_fence(&self, f: i64) -> i64 {
+        let mut n = f + self.id_base;
         for &h in &self.holes[..self.nholes] {
-            if i64::from(h) <= id {
-                id += 1;
+            if h <= n {
+                n += 1;
             }
         }
-        id
+        n
     }
 
     /// The number of the frame being recorded, or of the next one to begin.
+    fn cur_number(&self) -> i64 {
+        self.number_of_fence(self.last_fence + 1)
+    }
+
+    /// The id of that frame.
     fn cur_id(&self) -> u32 {
-        self.id_of_fence(self.last_fence + 1) as u32
+        kick_id_of(self.cur_number())
+    }
+
+    /// The number `id` (not 0) stands for: the newest one with that id, no
+    /// later than the frame being recorded. `kick_id() - 1`, 1 after the
+    /// wrap, is `u32::MAX`'s ([`kick_order`]).
+    fn number_of_id(&self, id: u32) -> i64 {
+        let cur = self.cur_number();
+        cur - i64::from(kick_order::age(id, kick_id_of(cur)))
     }
 
     /// Fold the holes the completed kick has passed into `id_base`: every
@@ -3738,7 +3764,7 @@ impl Backend {
     fn holes_fold(&mut self) {
         let done = self.completed_fence();
         let mut n = 0;
-        while n < self.nholes && i64::from(self.holes[n]) <= done + self.id_base {
+        while n < self.nholes && self.holes[n] <= done + self.id_base {
             self.id_base += 1;
             n += 1;
         }
@@ -3748,32 +3774,32 @@ impl Backend {
 
     /// `id` is a number the parked frame was recorded under.
     fn names_parked(&self, id: u32) -> bool {
+        let id = kick_id_of(self.number_of_id(id));
         self.parked.open && self.parked.ids[..self.parked.nids as usize].contains(&id)
     }
 
     /// `id` is an earlier number of the frame being recorded.
     fn names_recorded(&self, id: u32) -> bool {
+        let id = kick_id_of(self.number_of_id(id));
         self.frame_open && self.frame_ids[..self.frame_nids as usize].contains(&id)
     }
 
     /// The newest submitted kick `id` also stands for (0: none).
     fn alias_fence(&self, id: u32) -> i64 {
+        let id = kick_id_of(self.number_of_id(id));
         let named = |s: &&FrameSet| s.ids[..s.nids as usize].contains(&id);
         self.sets[..self.nsets].iter().filter(named).map(|s| s.fence).max().unwrap_or(0)
     }
 
     /// The fence of the kick numbered `id`, None for the frame being
-    /// recorded or a later one. A hole answers the kick after it. The
-    /// distance back from the last kick crosses a wrap of the u32.
+    /// recorded or a later one. A hole answers the kick after it.
     fn fence_of_id(&self, id: u32) -> Option<i64> {
-        let last = self.id_of_fence(self.last_fence) as u32;
-        let back = last.wrapping_sub(id) as i32;
-        if back < 0 {
+        let (n, last) = (self.number_of_id(id), self.number_of_fence(self.last_fence));
+        if n > last {
             return None;
         }
-        let between = |h: &&u32| (0..=back).contains(&(last.wrapping_sub(**h) as i32));
-        let holes = self.holes[..self.nholes].iter().filter(between).count() as i64;
-        Some(self.last_fence - (i64::from(back) - holes))
+        let holes = self.holes[..self.nholes].iter().filter(|&h| (n..=last).contains(h)).count() as i64;
+        Some(self.last_fence - (last - n - holes))
     }
 
     /// A vertex shader of the frame being recorded samples `t`: note the
@@ -4212,11 +4238,11 @@ fn frame_park(b: &mut Backend) -> bool {
     if b.nholes == KICK_HOLES {
         return false;
     }
-    let id = b.cur_id();
+    let number = b.cur_number();
     let mut f = frame_save(b);
-    f.ids[f.nids as usize] = id;
+    f.ids[f.nids as usize] = kick_id_of(number);
     f.nids += 1;
-    b.holes[b.nholes] = id;
+    b.holes[b.nholes] = number;
     b.nholes += 1;
     b.parked = f;
     b.frame_open = false;
@@ -14228,9 +14254,9 @@ pub extern "C" fn pvr_backend_finish_previous() -> i32 {
 }
 
 /// `YakoglBackend::wait_kick`: wait until kick `kick_id` has completed,
-/// submitting nothing recorded after it. A kick id is its fence's low 32
-/// bits (`pvr_backend_kick_id`), so the fence is the last one minus the
-/// distance back to it, which crosses a wrap of the u32. The kick being
+/// submitting nothing recorded after it. The fence is found from the id by
+/// its distance back from the last kick, across the wrap of the u32 too
+/// ([`Backend::fence_of_id`]). The kick being
 /// recorded is submitted first, then waited for. Every GL context submits
 /// through this one backend state, so the ids are one sequence, and the GPU
 /// runs the kicks in submission order (see the submit in `flush`): the
@@ -14611,7 +14637,7 @@ pub extern "C" fn pvr_backend_kick_pending(kick_id: u32) -> bool {
         return true;
     }
     let done = b.completed_fence();
-    kick_id as i64 > b.id_of_fence(done) || b.alias_fence(kick_id) > done
+    b.number_of_id(kick_id) > b.number_of_fence(done) || b.alias_fence(kick_id) > done
 }
 
 /// Frames parked, parked frames taken up again by a draw into their target,
@@ -14714,7 +14740,20 @@ pub fn pvr_submit_parked() {
 pub fn pvr_last_kick() -> Option<u32> {
     // SAFETY: single-threaded by contract; taken once per entry point.
     let b = unsafe { &PVR.get().b };
-    b.inited.then(|| if b.last_fence == 0 { 0 } else { b.id_of_fence(b.last_fence) as u32 })
+    b.inited.then(|| if b.last_fence == 0 { 0 } else { kick_id_of(b.number_of_fence(b.last_fence)) })
+}
+
+/// Let `last` be the id of the last kick submitted, so a test can stand
+/// before the wrap of the ids (tests/pvr_kick_wrap.rs). At least one kick was
+/// submitted, every one has completed, and no frame is open or parked.
+#[cfg(feature = "host-test")]
+pub fn set_last_kick(last: u32) {
+    // SAFETY: single-threaded by contract; taken once per entry point.
+    let b = unsafe { &mut PVR.get().b };
+    assert!(b.inited && !b.frame_open && !b.parked.open, "a frame is open or parked");
+    assert!(b.last_fence != 0 && b.completed_fence() >= b.last_fence, "no kick yet, or one runs");
+    b.nholes = 0;
+    b.id_base = i64::from(last) - b.last_fence;
 }
 
 /// The PowerVR implementation of the backend contract (`crate::backend`).
