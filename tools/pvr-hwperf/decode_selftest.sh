@@ -283,6 +283,25 @@ else
 	fail=1
 fi
 
+# A transfer job numbers itself apart from the render kicks: its 3dtq line may
+# repeat a kick's seq and says the post time is not known. It gets no
+# post-to-start and stays out of the kick's per-kick row, even first in the log.
+printf '%s\n' '[x] pvr-hwperf: from=0 widx=0 wrap=0 size=1 fw_drops=0 packets=6 dropped=0 other=0 tasks=3 unmatched=0 open=0 overflow=0 span_ticks=10 span_ns=3200 err=None' \
+	'pvr-hwperf kick seq=5 lane=3dtq src=fb k2s_ns=7000 gpu_ns=20000 post_ns=none start_ns=0 end_ns=20000 ctx=none' \
+	'pvr-hwperf kick seq=5 lane=ta src=ref k2s_ns=40000 gpu_ns=50000 post_ns=1000000 start_ns=30000 end_ns=80000 ctx=0x1' \
+	'pvr-hwperf kick seq=5 lane=3d src=ref k2s_ns=100000 gpu_ns=30000 post_ns=1000000 start_ns=90000 end_ns=120000 ctx=0x1' >"$tmp/tq.log"
+"$py" -I "$here/decode.py" "$tmp/tq.log" >"$tmp/tq"
+if grep -q '^       5 3dtq   fb                -  *-  *20\.000 ' "$tmp/tq" &&
+	grep -q '^  per kick, each from its own post (1 kicks' "$tmp/tq" &&
+	grep -q '^  post-to-geom-start: 1 of 1 kicks, mean 40\.000 us' "$tmp/tq" &&
+	! grep -q 'repeat a seq\|not read' "$tmp/tq"; then
+	echo "ok   a transfer job's line has no post time and is not joined to the kick of its seq"
+else
+	echo "FAIL transfer job line:"
+	cat "$tmp/tq"
+	fail=1
+fi
+
 if printf 'no drain here\n' | "$py" -I "$here/decode.py" >/dev/null; then
 	echo "FAIL a log with no drain exited 0"
 	fail=1

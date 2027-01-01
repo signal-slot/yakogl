@@ -91,6 +91,14 @@ decoder finds the text anywhere in a line and drops colour codes and `\r`.
   named none, `none` when the post ring has no entry for it. A kick
   line without `post_ns` (an older log) is ignored.
 
+  `seq` is a render kick's number on the `ta`, `3d` and `3dspm` lanes only. A
+  transfer job (`3dtq`, `tla`, `tdm`) carries the transfer context's own job
+  number, so one `seq` can name both. The driver records no post time for
+  transfer jobs: their lines are `src=fb` or `none`, `post_ns=none` and
+  `ctx=none` (not known). In a log of an older driver a transfer line with
+  `src=ref`, a `post_ns` or a `ctx` took them from the render kick of the same
+  number; do not read them as its own.
+
 - glmark2 frame markers, from the glmark2 sample built with its HWPerf knob
   (`driver/samples/zephyr/glmark2`, `GM_HWPERF`), one pair a frame (frame 0
   is the scene's first): `glmark2-hwperf: <scene> frame <n>: reposts +<r>
