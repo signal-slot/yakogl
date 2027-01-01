@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-x2-gltest-bdca9940-loopstress: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the Armadillo-X2
+board=x2
+set=gltest
+commit=bdca9940a1c7107e061444d60077a4ed5f8540ba
+date=2027-01-01
+result=cases
+variant=loopstress
+scope=gl_test case 281 (loopstress, 20000 frames an arm) alone, in four kexec-dev boots of one image, with CONFIG_YAKOGL_DRV_GPU_VIVANTE_COUNTER_CHECK=y; on the Armadillo-X2 (i.MX 8M Plus, GC7000UL rev 0x6204), not the Verdin i.MX8MP
