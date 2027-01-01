@@ -690,12 +690,18 @@ static int profile_on(void)
 
 static int gccost_on(void);
 
+#if defined(GM2_DK_POOL)
+#define DK_POOL 1 /* dk-alloc names the call in progress too */
+#else
+#define DK_POOL 0
+#endif
+
 /* fn, the entry point lookup() found for name, or its timing wrapper (the
  * profile's, and GM2_GCCOST's, which needs the call in progress and the
  * swaps) */
 static void *timed(const char *name, void *fn)
 {
-	if (!fn || !(profile_on() | gccost_on()))
+	if (!fn || !(profile_on() | gccost_on() | DK_POOL))
 		return fn;
 	for (size_t i = 0; i < sizeof(T) / sizeof(T[0]); i++) {
 		if (strcmp(T[i].name, name))
@@ -1368,6 +1374,136 @@ __attribute__((constructor(200))) static void mali_init(void)
 }
 #endif /* GM2_MALI */
 
+#if defined(GM2_DK_POOL)
+/* ---- the STM32MP257F-DK's addresses (GM2_DK_POOL=1) ------------------------
+ *
+ * dk_pool.c places the library's allocations and prints them; the wrappers
+ * here say which GL object each is for. The OSAL is not told, so the object
+ * is the one the call in progress gives storage to, asked of the library
+ * before the call is forwarded. */
+static char dk_for[96]; /* empty: a call that names no object */
+
+void gm2_dk_what(char *buf, size_t n)
+{
+	snprintf(buf, n, "call=%s for=%s", t_cur ? t_cur->name : "(none)", dk_for[0] ? dk_for : "-");
+}
+
+static GLint dk_bound(GLenum binding)
+{
+	GLint id = 0;
+
+	glGetIntegerv(binding, &id);
+	return id;
+}
+
+static void dk_buffer(GLenum target)
+{
+	const int ix = target == GL_ELEMENT_ARRAY_BUFFER;
+
+	snprintf(dk_for, sizeof(dk_for), "%s-buffer:%d", ix ? "index" : "vertex",
+		 (int)dk_bound(ix ? GL_ELEMENT_ARRAY_BUFFER_BINDING : GL_ARRAY_BUFFER_BINDING));
+}
+
+static void dk_texture(GLenum target)
+{
+	const int cube = target != GL_TEXTURE_2D;
+
+	snprintf(dk_for, sizeof(dk_for), "%s:%d", cube ? "cube-texture" : "texture",
+		 (int)dk_bound(cube ? GL_TEXTURE_BINDING_CUBE_MAP : GL_TEXTURE_BINDING_2D));
+}
+
+/* A window surface's own allocation is its depth and stencil (the board gives
+ * the window), and the first swap's are the ring's other colour buffers. */
+static EGLSurface w_dk_eglCreateWindowSurface(EGLDisplay dpy, EGLConfig cfg, EGLNativeWindowType win,
+					      const EGLint *attrib)
+{
+	snprintf(dk_for, sizeof(dk_for), "window/depth");
+	EGLSurface s = w_eglCreateWindowSurface(dpy, cfg, win, attrib);
+	dk_for[0] = '\0';
+	return s;
+}
+
+static EGLBoolean w_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface)
+{
+	snprintf(dk_for, sizeof(dk_for), "window/colour");
+	EGLBoolean ok = eglSwapBuffers(dpy, surface);
+	dk_for[0] = '\0';
+	return ok;
+}
+
+static void w_glBufferData(GLenum target, GLsizeiptr size, const void *data, GLenum usage)
+{
+	dk_buffer(target);
+	glBufferData(target, size, data, usage);
+	dk_for[0] = '\0';
+}
+
+static void w_glBufferSubData(GLenum target, GLintptr offset, GLsizeiptr size, const void *data)
+{
+	dk_buffer(target);
+	glBufferSubData(target, offset, size, data);
+	dk_for[0] = '\0';
+}
+
+static void *w_glMapBufferOES(GLenum target, GLenum access)
+{
+	dk_buffer(target);
+	void *p = glMapBufferOES(target, access);
+	dk_for[0] = '\0';
+	return p;
+}
+
+static GLboolean w_glUnmapBufferOES(GLenum target)
+{
+	dk_buffer(target);
+	GLboolean ok = glUnmapBufferOES(target);
+	dk_for[0] = '\0';
+	return ok;
+}
+
+static void w_glTexImage2D(GLenum target, GLint level, GLint ifmt, GLsizei w, GLsizei h, GLint border,
+			   GLenum format, GLenum type, const void *pixels)
+{
+	dk_texture(target);
+	snprintf(dk_for + strlen(dk_for), sizeof(dk_for) - strlen(dk_for), "/%dx%d/level%d%s", (int)w, (int)h,
+		 (int)level, format == GL_DEPTH_COMPONENT || format == GL_DEPTH_STENCIL_OES ? "/depth" : "");
+	glTexImage2D(target, level, ifmt, w, h, border, format, type, pixels);
+	dk_for[0] = '\0';
+}
+
+static void w_glTexSubImage2D(GLenum target, GLint level, GLint x, GLint y, GLsizei w, GLsizei h,
+			      GLenum format, GLenum type, const void *pixels)
+{
+	dk_texture(target);
+	glTexSubImage2D(target, level, x, y, w, h, format, type, pixels);
+	dk_for[0] = '\0';
+}
+
+static void w_glGenerateMipmap(GLenum target)
+{
+	dk_texture(target);
+	glGenerateMipmap(target);
+	dk_for[0] = '\0';
+}
+
+static void w_glFramebufferTexture2D(GLenum target, GLenum att, GLenum textarget, GLuint tex, GLint level)
+{
+	snprintf(dk_for, sizeof(dk_for), "texture:%u%s", tex, att == GL_DEPTH_ATTACHMENT ? "/depth" : "");
+	glFramebufferTexture2D(target, att, textarget, tex, level);
+	dk_for[0] = '\0';
+}
+
+static void w_glRenderbufferStorage(GLenum target, GLenum ifmt, GLsizei w, GLsizei h)
+{
+	snprintf(dk_for, sizeof(dk_for), "renderbuffer:%d/%dx%d%s", (int)dk_bound(GL_RENDERBUFFER_BINDING),
+		 (int)w, (int)h,
+		 ifmt == GL_DEPTH_COMPONENT16 || ifmt == GL_DEPTH_COMPONENT24_OES ||
+				 ifmt == GL_DEPTH24_STENCIL8_OES ? "/depth" : "");
+	glRenderbufferStorage(target, ifmt, w, h);
+	dk_for[0] = '\0';
+}
+#endif /* GM2_DK_POOL */
+
 /* ---- dlopen / dlsym / eglGetProcAddress ----------------------------------- */
 
 static __eglMustCastToProperFunctionPointerType w_eglGetProcAddress(const char *name);
@@ -1383,9 +1519,25 @@ static const struct { const char *name; void *fn; } W[] = {
 	{ "glDrawArrays", (void *)w_glDrawArrays },
 	{ "glDrawElements", (void *)w_glDrawElements },
 	{ "eglGetError", (void *)w_eglGetError },
+#if defined(GM2_DK_POOL)
+	{ "eglCreateWindowSurface", (void *)w_dk_eglCreateWindowSurface },
+	{ "eglSwapBuffers", (void *)w_eglSwapBuffers },
+#else
 	{ "eglCreateWindowSurface", (void *)w_eglCreateWindowSurface },
+#endif
 	{ "eglCreatePbufferSurface", (void *)w_eglCreatePbufferSurface },
 	{ "eglGetProcAddress", (void *)w_eglGetProcAddress },
+#if defined(GM2_DK_POOL)
+	{ "glBufferData", (void *)w_glBufferData },
+	{ "glBufferSubData", (void *)w_glBufferSubData },
+	{ "glMapBufferOES", (void *)w_glMapBufferOES },
+	{ "glUnmapBufferOES", (void *)w_glUnmapBufferOES },
+	{ "glTexImage2D", (void *)w_glTexImage2D },
+	{ "glTexSubImage2D", (void *)w_glTexSubImage2D },
+	{ "glGenerateMipmap", (void *)w_glGenerateMipmap },
+	{ "glFramebufferTexture2D", (void *)w_glFramebufferTexture2D },
+	{ "glRenderbufferStorage", (void *)w_glRenderbufferStorage },
+#endif
 };
 
 static void *lookup(const char *name)
