@@ -5,7 +5,8 @@
 # synthetic READMEs built from the baseline's counts (same, split over two files, better, WORSE by a failure,
 # by a missing pass, by a reset, missing entry, page lines ignored, the board named from an x2 line with no
 # record) and record words the tool must refuse (exit 2: w2 halves swapped, wrong kind, counts above begun or the
-# case total, too few words). Files go under $TMPDIR (never /tmp).
+# case total, too few words), and named NotSupported cases (listed accepted, unlisted or a larger drop WORSE,
+# no case names judged on counts). Files go under $TMPDIR (never /tmp).
 #
 #   TMPDIR=<dir> sh tools/cts/imx8mp-es2-regress-selftest.sh
 set -u
@@ -248,6 +249,50 @@ expect kind9-pair-past-begun 2 'e00: record=.*case [0-9]* has a result but only 
 expect kind9-begun-over-total 2 "e00: record=.*cases begun [0-9]* exceeds the entry's [0-9]* cases" "$T/k9o.md"
 sed 's/result=record:DEQP_CASES/result=record:DEQP/' "$T/k9.md" > "$T/k9name.md"
 expect kind9-name-mismatch 2 'e00: record=.*w0 says kind DEQP_CASES, the line says result=record:DEQP' "$T/k9name.md"
+
+# named refusals (a directory's cases.tsv), with names of the real accepted lists. refdir NAME ENTRY DROP CASE...:
+# a directory of the baseline's counts where ENTRY has DROP passes fewer (moved to notsup) and a cases.tsv that
+# names the CASEs NotSupported
+LISTED1=$(grep '^dEQP-GLES2\.functional\.negative_api\.' "$HERE/es2-accepted.txt" | sed 's/[ #].*//' | sed -n 1p)
+LISTED2=$(grep '^dEQP-GLES2\.functional\.negative_api\.' "$HERE/es2-accepted.txt" | sed 's/[ #].*//' | sed -n 2p)
+VIV=$(grep '^dEQP-GLES2\.functional\.fbo\.' "$HERE/es2-accepted-vivante.txt" | sed 's/[ #].*//' | sed -n 1p)
+UNLISTED=dEQP-GLES2.functional.negative_api.selftest.not_listed
+refdir() {
+    d="$T/$1" e=$2 drop=$3
+    shift 3
+    mkdir "$d"
+    gen "$d/README.md" 0 28
+    python3 -I - "$d/README.md" "$e" "$drop" <<'PY'
+import re, sys
+path, e, drop = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+s, k = re.subn(r"(board\.sh imx8mp e%02d rc=.*record=[0-9a-f]{8},)([0-9a-f]{8}),([0-9a-f]{8})" % e,
+               lambda m: "%s%08x,%08x" % (m.group(1), int(m.group(2), 16) - drop, int(m.group(3), 16) + drop),
+               open(path).read())
+assert k == 1
+open(path, "w").write(s)
+PY
+    printf 'case\tstatus\tvalue\tdetail\n' > "$d/cases.tsv"
+    for c in "$@"; do printf '%s\tNotSupported\t-\t\n' "$c" >> "$d/cases.tsv"; done
+}
+refdir ref-ok 22 2 "$LISTED1" "$LISTED2"
+expect refused-listed 0 'e22 same passed [0-9]*->[0-9]* bad 0->0 (2 listed NotSupported)' "$T/ref-ok"
+last refused-listed-total 0 'es2 regress: 29/29 entries, 0 worse, 0 missing' "$T/ref-ok"
+refdir ref-viv 21 1 "$VIV"
+expect refused-vivante-list 0 'e21 same passed [0-9]*->[0-9]* bad 0->0 (1 listed NotSupported)' "$T/ref-viv"
+# an unlisted refusal is WORSE, beside a listed one and also when the passes did not drop (a gain elsewhere)
+refdir ref-un 22 1 "$LISTED1" "$UNLISTED"
+expect refused-unlisted 1 "e22 WORSE .*(1 NotSupported not listed, first $UNLISTED)" "$T/ref-un"
+refdir ref-hidden 22 0 "$UNLISTED"
+expect refused-unlisted-same-counts 1 'e22 WORSE .*not listed' "$T/ref-hidden"
+# a drop larger than the entry's listed refusals is WORSE; another entry's listed name does not count
+refdir ref-over 22 2 "$LISTED1"
+expect refused-drop-larger 1 'e22 WORSE .*(1 listed NotSupported)' "$T/ref-over"
+refdir ref-other 22 1 "$VIV"
+expect refused-other-entry 1 'e22 WORSE passed [0-9]*->[0-9]* bad 0->0$' "$T/ref-other"
+# no case names (the verdict text alone, or a directory without cases.tsv): judged on counts as before
+expect refused-no-names-text 1 'e22 WORSE passed [0-9]*->[0-9]* bad 0->0$' "$T/ref-ok/README.md"
+rm "$T/ref-ok/cases.tsv"
+expect refused-no-names-dir 1 'e22 WORSE passed [0-9]*->[0-9]* bad 0->0$' "$T/ref-ok"
 
 # bad input
 expect no-args 2 'baseline' --help

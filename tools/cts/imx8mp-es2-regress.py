@@ -42,6 +42,19 @@ on counts. Per entry:
     WORSE    fewer passed or more failed/other/noresult, or the row is not
              clean (rc != 0, verdict other than done, resets present)
     missing  no verdict line (or no usable record) for the entry
+Refused on purpose: the GC7000UL answers some cases NotSupported, and the
+repository names them (the accepted lists es2-tree-gate.py gives the
+Vivante boards: es2-accepted.txt and es2-accepted-vivante.txt). When PATH is
+a directory with a cases.tsv, its case names are tied to the entries by the
+filters of tools/cts/imx8mp-full-tree.txt, and an entry is then WORSE if
+    - its passes drop by more than the number of its listed cases that are
+      NotSupported in this run (a smaller drop is not WORSE), or
+    - any of its cases is NotSupported and not listed, whatever the counts
+      (a gain elsewhere in the entry does not hide it),
+besides the bad cases and the unclean row above. Only the cases the cases.tsv
+names are seen. Without case names (a text or *.tsv PATH, a directory with no
+cases.tsv) the counts alone are judged. An entry's names come from the PATH
+its verdict came from.
 The first line names the board(s) of the verdict lines (board.sh imx8mp =
 Verdin i.MX8MP, board.sh x2 = Armadillo-X2); both are read and judged the same
 way, the board does not change any verdict. The board is taken from every
@@ -50,12 +63,15 @@ then missing), so an X2 run whose lines have no record still names the
 Armadillo-X2. Last line: 'es2 regress: <n>/29 entries, <w> worse, <m> missing'. Exit 0 only
 if all 29 entries are present and none is worse; 1 otherwise; 2 bad input.
 """
+import fnmatch
+import importlib.util
 import os
 import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BASELINE = os.path.join(HERE, "log", "2026-10-03-imx8mp-gles2-29460f96", "results.tsv")
+TABLE = os.path.join(HERE, "imx8mp-full-tree.txt")
 LINE = re.compile(r"board\.sh (imx8mp|x2) e(\d+)(-p\d+)? rc=(-?\d+)(.*)")
 REC = re.compile(r"\brecord=(\S*)")
 WORDS = re.compile(r"[0-9a-fA-F]{1,8}(?:,[0-9a-fA-F]{1,8}){2,3}$")
@@ -188,15 +204,59 @@ def read_text(path, bl=None, boards=None):
     return out
 
 
+def refusals(d):
+    """{entry: [names NotSupported]} of the slice directory D's cases.tsv, a
+    case tied to its entry by the table's filters; None without a cases.tsv."""
+    path = os.path.join(d, "cases.tsv")
+    if not os.path.isfile(path):
+        return None
+    with open(TABLE, encoding="utf-8") as f:
+        table = [l.strip().split(",") for l in f
+                 if l.strip() and not l.startswith("#")]
+    out = {}
+    for ln in open(path, encoding="utf-8", errors="replace"):
+        f = ln.rstrip("\n").split("\t")
+        if len(f) < 2 or f[1] != "NotSupported":
+            continue
+        for i, globs in enumerate(table):
+            if any(fnmatch.fnmatchcase(f[0], g) for g in globs):
+                out.setdefault(i, []).append(f[0])
+                break
+    return out
+
+
+def accepted_names():
+    """The accepted lists of the Vivante boards, as es2-tree-gate.py reads
+    them."""
+    spec = importlib.util.spec_from_file_location(
+        "es2_tree_gate", os.path.join(HERE, "es2-tree-gate.py"))
+    gate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gate)
+    files = dict.fromkeys(f for b in BOARDS for f in gate.BOARD_LISTS[b])
+    try:
+        return [n for f in files
+                for n in gate.names_of(os.path.join(HERE, f), "accepted list")]
+    except gate.Unreadable as e:
+        raise ValueError(str(e))
+
+
 def read_path(p, bl=None, boards=None):
+    """The entries' counts; from a directory with a cases.tsv each entry also
+    has "refused", its NotSupported case names."""
+    ref = None
     if os.path.isdir(p):
+        ref = refusals(p)
         for n in ("README.md", "verdicts.txt", "results.tsv"):
             if os.path.isfile(os.path.join(p, n)):
                 p = os.path.join(p, n)
                 break
         else:
             raise OSError("no README.md, verdicts.txt or results.tsv in " + p)
-    return read_tsv(p) if p.endswith(".tsv") else read_text(p, bl, boards)
+    out = read_tsv(p) if p.endswith(".tsv") else read_text(p, bl, boards)
+    if ref is not None:
+        for i, r in out.items():
+            r["refused"] = ref.get(i, [])
+    return out
 
 
 def board_names(got, boards):
@@ -211,8 +271,19 @@ def bad(c):
     return c["failed"] + c["other"] + c["noresult"]
 
 
-def judge(b, r):
-    if not r["clean"] or r["passed"] < b["passed"] or bad(r) > bad(b):
+def split_refused(r, accepted):
+    """(listed, unlisted) names among the entry's NotSupported cases."""
+    listed, unlisted = [], []
+    for c in r.get("refused", []):
+        ok = any(fnmatch.fnmatchcase(c, a) for a in accepted)
+        (listed if ok else unlisted).append(c)
+    return listed, unlisted
+
+
+def judge(b, r, accepted=()):
+    listed, unlisted = split_refused(r, accepted)
+    if (not r["clean"] or b["passed"] - r["passed"] > len(listed) or unlisted
+            or bad(r) > bad(b)):
         return "WORSE"
     if r["passed"] > b["passed"] or bad(r) < bad(b):
         return "better"
@@ -232,6 +303,9 @@ def main(argv):
         got, boards = {}, set()
         for p in args:
             got.update(read_path(p, bl, boards))
+        # the lists are read only when there is a name to look up in them
+        accepted = accepted_names() if any(
+            r.get("refused") for r in got.values()) else []
     except (OSError, ValueError) as e:
         print("es2 regress: " + str(e), file=sys.stderr)
         return 2
@@ -249,11 +323,17 @@ def main(argv):
             print("e%02d missing" % i)
             continue
         n += 1
-        v = judge(b, r)
+        v = judge(b, r, accepted)
         w += v == "WORSE"
+        listed, unlisted = split_refused(r, accepted)
+        note = "" if r["clean"] else " (row not clean)"
+        if r["passed"] < b["passed"] and listed:
+            note += " (%d listed NotSupported)" % len(listed)
+        if unlisted:
+            note += " (%d NotSupported not listed, first %s)" % (
+                len(unlisted), unlisted[0])
         print("e%02d %s passed %d->%d bad %d->%d%s" % (
-            i, v, b["passed"], r["passed"], bad(b), bad(r),
-            "" if r["clean"] else " (row not clean)"))
+            i, v, b["passed"], r["passed"], bad(b), bad(r), note))
     print("es2 regress: %d/29 entries, %d worse, %d missing" % (n, w, m))
     return 0 if n == 29 and w == 0 else 1
 
