@@ -65,8 +65,9 @@ impl GcKick {
 ///   order on the one front end, so the ones before it are done too; the
 ///   ones after it keep running.
 ///
-/// `finish` waits for every slot instead. The depth resolve waits this way
-/// for the kick that wrote the surface (ds_cache.rs `resolve_depth`).
+/// `finish` waits for every slot instead. The GL core's sync waits and the
+/// return of a GPU mipmap chain wait this way (`backend::gc_wait_kick`,
+/// mipmap.rs).
 pub fn wait_kick(stamp: u32) -> i32 {
     use super::backend;
 

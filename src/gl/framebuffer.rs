@@ -633,7 +633,7 @@ fn rb_owned_texfmt(internalformat: GLenum, samples: u8) -> Option<u8> {
 /// ([`rb_owned_layout`]): `GLES_TEXFMT_D24S8` for all six formats, the
 /// question of a depth texture (`texture::owned_layout_of`). Mesa's etnaviv
 /// keeps S8 as a D24S8 resource too (etnaviv_state.c:430), and D16 is stored
-/// at D24S8's depth here as `ds_cache` always did. `None` for a colour format.
+/// at D24S8's depth here, as this part's depth always was. `None` for a colour format.
 fn rb_depth_question(internalformat: GLenum) -> Option<u8> {
     (is_depth_format(internalformat) || is_stencil_format(internalformat)).then_some(backend::GLES_TEXFMT_D24S8)
 }

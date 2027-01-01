@@ -25,8 +25,8 @@
 //! The storage is the back end's own (vivante/owned.rs, issue #24,
 //! docs/notes/gc-tiled-storage.md): a colour texture is one TILED resource
 //! rendered in place. An owned colour level beside a stencil-only
-//! renderbuffer takes its stencil plane super-tiled
-//! (`ds_cache::owned_ds_tiled_ok`) instead of being refused.
+//! renderbuffer has its stencil in the renderbuffer's own super-tiled D24S8
+//! storage (`backend::owned_depth`).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_more_clears

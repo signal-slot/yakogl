@@ -16,11 +16,10 @@
 //!   descriptor has ADDRESSING TILED, HALIGN SIXTEEN, LINEAR_STRIDE the level
 //!   before's pitch, SLICE its layer stride and level 0's address its place;
 //! - no RS operation (GC_RS_KICKER is never written: no tile-in, no untile)
-//!   and no GPU allocation while the chain is made. The first draw of a
-//!   size makes the back end's shared depth-surface cache entry
-//!   (`ds_cache::select_in`, the linear chain's draws make it too), so the
-//!   chain is made twice and the second, the same stream, is the one that
-//!   must allocate nothing;
+//!   and no GPU allocation while the chain is made. The chain is made
+//!   twice and the second, the same stream, is the one that must allocate
+//!   nothing (the first draw of a size once made a depth surface of the
+//!   back end's own; it has none any more);
 //! - a layout this path does not draw (4x4 padding, a 3D texture) is refused
 //!   with nothing recorded.
 //!

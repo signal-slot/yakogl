@@ -17,9 +17,7 @@
 //! every other test that touches the process-global OSAL pointer, and puts
 //! testutil's table back before the guard is dropped.
 
-use super::super::ds_cache;
 use super::*;
-use crate::ds_retention::{self, Plane};
 use crate::osal::OsalOps;
 use crate::shaderc::{ShcVivIo, SHC_VIV_CONST_LITERAL, SHC_VIV_CONST_TEXTURE_DEPTH, SHC_VIV_CONST_UNIFORM};
 use crate::testutil::TestGl;
@@ -2057,14 +2055,6 @@ fn depth_addr(s: &Stream) -> u32 {
     s.reg(pe_pipe_depth_addr(0))
 }
 
-/// The rig's draw with a depth and stencil that have no storage of their
-/// own: the table of `ds_cache.rs` gives it a surface.
-fn table_draw(rig: &Rig) -> GlesDraw {
-    let mut d = rig.draw(3);
-    (d.depth_owned_gpu, d.depth_owned_pitch) = (0, 0);
-    d
-}
-
 /// `d` with neither a depth nor a stencil image: a colour-only framebuffer.
 /// A depth image of four samples a pixel is never drawn single-sampled
 /// (`owned_depth` refuses the draw), so the single-sampled arms of the 4x
@@ -2088,61 +2078,6 @@ fn without_an_identity_every_target_shares_one_depth_surface() {
     assert_eq!(depth_addr(&b), a, "one surface for both targets");
     assert_eq!(u64::from(a), DEPTH_GPU, "the image the draw names");
     assert_eq!(b.reg(GC_PE_DEPTH_STRIDE), 64 * 4, "a 64-wide target's rows");
-}
-
-/// With an identity each depth/stencil object has a surface of its own: two
-/// framebuffers sharing a colour buffer keep separate depth (dEQP
-/// fbo.render.shared_colorbuffer*), the same identity finds its surface again,
-/// and a re-specified one (a new generation) gets a fresh one.
-#[test]
-fn each_depth_stencil_identity_has_its_own_surface() {
-    use super::super::ds_cache::{set_key_override, DsKey};
-    let rig = Rig::new();
-    let d = table_draw(&rig);
-    let key = |id: u32, gen: u32| DsKey { depth_id: id, depth_gen: gen, stencil_id: id, stencil_gen: gen, scale: 1 };
-    set_key_override(Some(key(1, 1)));
-    let a = depth_addr(&rig.submit(&d));
-    set_key_override(Some(key(2, 1)));
-    let b = depth_addr(&rig.submit(&d));
-    set_key_override(Some(key(1, 1)));
-    let a_again = depth_addr(&rig.submit(&d));
-    set_key_override(Some(key(1, 2)));
-    let a_respecified = depth_addr(&rig.submit(&d));
-    set_key_override(None);
-    assert_ne!(a, b, "two identities, two surfaces, the same colour target");
-    assert_eq!(a_again, a, "an identity finds its surface again");
-    assert_ne!(a_respecified, a, "a new generation is new storage");
-    assert!(rig.faults().is_empty());
-}
-
-/// A surface a pending kick still uses is never handed to another identity:
-/// with every slot used by the open frame, one more identity is refused
-/// instead of taking a surface the frame is drawing with.
-#[test]
-fn a_depth_surface_the_open_frame_uses_is_not_reused() {
-    use super::super::ds_cache::{set_key_override, DsKey};
-    let rig = Rig::new();
-    let d = table_draw(&rig);
-    let mut refused = None;
-    let past = ds_cache::ENTRIES as u32 + 1;
-    for id in 1..=past {
-        set_key_override(Some(DsKey { depth_id: id, depth_gen: 1, stencil_id: id, stencil_gen: 1, scale: 1 }));
-        // SAFETY: `d` is a live draw for the length of the call.
-        let rc = unsafe { gc_draw(&d) };
-        if rc != 0 {
-            refused = Some(id);
-            break;
-        }
-    }
-    set_key_override(None);
-    assert_eq!(refused, Some(past), "every surface is in the open frame; the identity past them waits");
-    assert_eq!(gc_flush(), 0);
-    set_key_override(Some(DsKey { depth_id: past, depth_gen: 1, stencil_id: past, stencil_gen: 1, scale: 1 }));
-    // SAFETY: as above.
-    let rc = unsafe { gc_draw(&d) };
-    set_key_override(None);
-    assert_eq!(rc, 0, "once the frame has completed, a surface is free again");
-    assert_eq!(gc_flush(), 0);
 }
 
 /// gl_PointCoord.t' = t * scale + offset (select.rs point_coord): identity on
@@ -2488,29 +2423,6 @@ fn gpu_bytes(gpu: u64, n: usize) -> Vec<u8> {
         // SAFETY: inside that allocation (checked just above).
         unsafe { core::slice::from_raw_parts((a.mem.as_ptr() as *const u8).add(off), n) }.to_vec()
     })
-}
-
-/// The surface cache reads the GL core's identity fields (9fed3d5a): two
-/// draws into one colour target with different depth objects get different
-/// surfaces, the same object gets its own back.
-#[test]
-fn the_depth_stencil_identity_comes_from_the_draw() {
-    let rig = Rig::new();
-    let mut d = table_draw(&rig);
-    let with = |d: &mut GlesDraw, id: u32| {
-        d.depth_id = id;
-        d.depth_gen = 1;
-        d.stencil_id = id;
-        d.stencil_gen = 1;
-    };
-    with(&mut d, 7);
-    let a = depth_addr(&rig.submit(&d));
-    with(&mut d, 8);
-    let b = depth_addr(&rig.submit(&d));
-    with(&mut d, 7);
-    let a_again = depth_addr(&rig.submit(&d));
-    assert_ne!(a, b);
-    assert_eq!(a, a_again);
 }
 
 #[test]
@@ -3917,316 +3829,6 @@ fn a_draw_buffer_with_no_target_is_skipped_and_the_next_moves_down() {
     let ctl = holed.reg(GC_PS_CONTROL);
     assert_eq!((ctl >> 8) & 0x7, 1, "RT_COUNT(1): two targets");
     assert_eq!(ctl & 0x1e, 0x06, "RT0 and RT1 saturated, no third");
-}
-
-/// A draw into the pair (depth object, stencil object), each `(id, gen)`,
-/// that tests and writes both planes.
-fn pair_draw(rig: &Rig, depth: (u32, u32), stencil: (u32, u32)) -> GlesDraw {
-    let mut d = rig.draw(3);
-    (d.depth_id, d.depth_gen, d.stencil_id, d.stencil_gen) = (depth.0, depth.1, stencil.0, stencil.1);
-    /* objects without storage of their own: the table's surfaces */
-    (d.depth_owned_gpu, d.depth_owned_pitch) = (0, 0);
-    (d.depth_test, d.depth_write, d.depth_func) = (true, true, GLES_CMP_LESS);
-    (d.stencil, d.stencil_func, d.stencil_dppass) = (true, GLES_CMP_ALWAYS, GLES_SOP_REPLACE);
-    (d.stencil_write_mask, d.stencil_back_write_mask, d.stencil_cmp_mask) = (0xff, 0xff, 0xff);
-    d
-}
-
-fn ds_key(depth: (u32, u32), stencil: (u32, u32)) -> ds_cache::DsKey {
-    ds_cache::DsKey { depth_id: depth.0, depth_gen: depth.1, stencil_id: stencil.0, stencil_gen: stencil.1, scale: 1 }
-}
-
-/// The D24S8 words of a pair's surface, as the pixel engine left them: the
-/// mock GPU draws nothing, so a test writes what a draw would have.
-fn ds_words(key: ds_cache::DsKey) -> &'static mut [u32] {
-    let (mem, bytes) = ds_cache::memory_of(key).expect("the pair has a surface");
-    // SAFETY: the surface's CPU mapping (host memory in the rig),
-    // `bytes` long; no kick runs while a test reads it.
-    unsafe { core::slice::from_raw_parts_mut(mem.cpu as *mut u32, bytes / 4) }
-}
-
-/// A shared depth: two framebuffers share the depth
-/// renderbuffer 5 and each has a stencil renderbuffer of its own (6, 7).
-/// Each pair has its own surface; the depth moves to whichever is drawn
-/// and each stencil stays where it was written, so swapping the stencil
-/// back and forth keeps both stencils and the latest depth.
-///
-/// Revert check: keyed by the depth object alone the pairs share one
-/// surface, and stencil 6 reads 0x22 after (5, 7) was drawn.
-#[test]
-fn a_shared_depth_follows_its_object_and_each_stencil_keeps_its_own() {
-    let rig = Rig::new();
-    let (a, b) = (ds_key((5, 1), (6, 1)), ds_key((5, 1), (7, 1)));
-    let a_addr = depth_addr(&rig.submit(&pair_draw(&rig, (5, 1), (6, 1))));
-    ds_words(a).fill(0xaaaa_aa11); /* depth 0xaaaaaa, stencil 0x11 */
-    let b_addr = depth_addr(&rig.submit(&pair_draw(&rig, (5, 1), (7, 1))));
-    assert_ne!(b_addr, a_addr, "a surface for each pair");
-    assert!(ds_words(b).iter().all(|w| w >> 8 == 0xaa_aaaa), "the shared depth was copied in");
-    assert_eq!(ds_cache::planes_of(a), Some([Plane::UNDEFINED, Plane::LIVE]), "6's stencil stays in A");
-    ds_words(b).iter_mut().for_each(|w| *w = 0xbbbb_bb22); /* B's draw: depth 0xbbbbbb, stencil 0x22 */
-    assert_eq!(depth_addr(&rig.submit(&pair_draw(&rig, (5, 1), (6, 1)))), a_addr);
-    assert!(ds_words(a).iter().all(|&w| w == 0xbbbb_bb11), "the latest depth, and stencil 6's own 0x11");
-    assert_eq!(ds_cache::planes_of(b), Some([Plane::UNDEFINED, Plane::LIVE]), "7's stencil stays in B");
-    assert_eq!(depth_addr(&rig.submit(&pair_draw(&rig, (5, 1), (7, 1)))), b_addr);
-    assert!(ds_words(b).iter().all(|&w| w & 0xff == 0x22), "stencil 7 kept its 0x22");
-    assert!(rig.faults().is_empty());
-}
-
-/// A depth or stencil clear with no scissor beside a colour target smaller
-/// than the image is clipped to that target: the plane keeps what it held
-/// past it, so it is live and not cleared to the value. Beside targets that
-/// cover the image it is the whole clear it always was.
-#[test]
-fn a_clear_clipped_by_a_smaller_target_leaves_the_plane_live() {
-    let rig = Rig::new();
-    let key = ds_key((5, 1), (5, 1));
-    let live = [Plane::LIVE; 2];
-    for (depth, stencil) in [(true, false), (false, true), (true, true)] {
-        for (w, h, covers) in [(32, 64, false), (64, 20, false), (32, 20, false), (64, 64, true)] {
-            rig.submit(&pair_draw(&rig, (5, 1), (5, 1)));
-            assert_eq!(ds_cache::planes_of(key), Some(live), "the draw wrote both planes");
-            let mut c = pair_draw(&rig, (5, 1), (5, 1));
-            (c.index_count, c.num_targets) = (0, 2);
-            c.targets[1] = GlesDrawTarget { gpu: TARGET_GPU + 0x10_0000, w, h, format: c.target_format, out_shift: 0 };
-            (c.do_clear_depth, c.clear_depth) = (depth, 0.5);
-            (c.do_clear_stencil, c.clear_stencil) = (stencil, 3);
-            rig.submit(&c);
-            let mut want = live;
-            if covers && depth {
-                want[0] = Plane::cleared(0.5f32.to_bits());
-            }
-            if covers && stencil {
-                want[1] = Plane::cleared(3);
-            }
-            assert_eq!(ds_cache::planes_of(key), Some(want), "RT 1 of {w}x{h}, depth {depth}, stencil {stencil}");
-        }
-    }
-    assert!(rig.faults().is_empty());
-}
-
-/// A plane that comes back from a clear's value is written back over the
-/// whole surface, whatever the sizes of the draw's colour targets: by the
-/// resolve engine's fill, not by a quad the smaller target clips.
-#[test]
-fn a_restored_clear_value_covers_the_image_beside_a_smaller_target() {
-    let rig = Rig::new();
-    let mut clear = pair_draw(&rig, (5, 1), (6, 1));
-    (clear.index_count, clear.do_clear_depth, clear.clear_depth) = (0, true, 0.25);
-    rig.submit(&clear);
-    /* the depth object beside another stencil: a surface of its own, whose
-     * depth is the value alone */
-    let mut d = pair_draw(&rig, (5, 1), (7, 1));
-    d.num_targets = 2;
-    d.targets[1] = GlesDrawTarget { gpu: TARGET_GPU + 0x10_0000, w: 32, h: 20, format: d.target_format, out_shift: 0 };
-    let s = rig.submit(&d);
-    assert_eq!((s.writes(GC_RS_KICKER).1, s.draws().len()), (1, 1), "one fill, then the draw");
-    assert_eq!(s.reg(rs_pipe_dest_addr(0)), depth_addr(&s));
-    assert_eq!(s.reg(GC_RS_WINDOW_SIZE), rs_window_width(64) | rs_window_height(64), "the whole surface");
-    assert_eq!(s.reg(rs_fill_value(0)) >> 8, 0x40_0000, "depth 0.25");
-    assert_eq!(s.reg(GC_SE_SCISSOR_BOTTOM), (20 << 16) + GC_SE_SCISSOR_MARGIN_BOTTOM, "the draw stays clipped");
-    assert!(rig.faults().is_empty());
-}
-
-/// A shared stencil: two framebuffers share the stencil
-/// renderbuffer 6 with depth objects of their own (5, 8). The stencil moves
-/// with its object and each depth stays with its own.
-#[test]
-fn a_shared_stencil_follows_its_object_and_each_depth_keeps_its_own() {
-    let rig = Rig::new();
-    let (a, b) = (ds_key((5, 1), (6, 1)), ds_key((8, 1), (6, 1)));
-    rig.submit(&pair_draw(&rig, (5, 1), (6, 1)));
-    ds_words(a).fill(0x1111_1133);
-    rig.submit(&pair_draw(&rig, (8, 1), (6, 1)));
-    assert!(ds_words(b).iter().all(|&w| w & 0xff == 0x33), "the shared stencil was copied in");
-    ds_words(b).iter_mut().for_each(|w| *w = 0x2222_2244);
-    rig.submit(&pair_draw(&rig, (5, 1), (6, 1)));
-    assert!(ds_words(a).iter().all(|&w| w == 0x1111_1144), "depth 5's own, and the stencil's latest 0x44");
-    assert!(rig.faults().is_empty());
-}
-
-/// A new generation of the depth object is new storage (its contents are
-/// gone), and stencil-only framebuffers are keyed by their stencil object.
-#[test]
-fn a_respecified_depth_and_stencil_only_pairs_get_surfaces_of_their_own() {
-    let rig = Rig::new();
-    let a = depth_addr(&rig.submit(&pair_draw(&rig, (5, 1), (6, 1))));
-    let respecified = depth_addr(&rig.submit(&pair_draw(&rig, (5, 2), (6, 1))));
-    let stencil_only = depth_addr(&rig.submit(&pair_draw(&rig, (0, 0), (6, 2))));
-    let other_stencil = depth_addr(&rig.submit(&pair_draw(&rig, (0, 0), (8, 1))));
-    assert_ne!(respecified, a, "new depth storage");
-    assert_ne!(stencil_only, other_stencil, "stencil-only framebuffers by their stencil object");
-}
-
-/// Pair `i` of the cycling tests: its own colour target and one D24S8
-/// object (100 + i) on both points.
-fn cycled(rig: &Rig, i: u32) -> GlesDraw {
-    let mut d = pair_draw(rig, (100 + i, 1), (100 + i, 1));
-    d.target_gpu = TARGET_GPU + 0x10_0000 * u64::from(i + 1);
-    d
-}
-
-/// The depth/stencil line the OSAL prints at close
-/// (`gc_backend_ds_report`), counted from a clean start.
-fn gc_ds_line() -> String {
-    let mut buf = [0 as core::ffi::c_char; 160];
-    // SAFETY: buf is writable for its length.
-    unsafe { ds_cache::gc_backend_ds_report(buf.as_mut_ptr(), buf.len()) };
-    // SAFETY: the report NUL-terminates inside buf.
-    unsafe { core::ffi::CStr::from_ptr(buf.as_ptr()) }.to_string_lossy().into_owned()
-}
-
-/// One pair more than there are surfaces: when they all hold nothing GL keeps
-/// (depth tested, nothing written), the one past them takes one and the line
-/// counts it as given up; when they all hold a plane, it is refused and
-/// counted as all live. Where the peak alone reads full, the given-up count
-/// is what says an application uses more pairs than there are surfaces.
-#[test]
-fn the_gc_ds_line_counts_surfaces_given_up_and_refusals() {
-    let rig = Rig::new();
-    ds_cache::release_all();
-    ds_cache::reset_counts();
-    assert_eq!(gc_ds_line(), "ds surfaces: none allocated, ds given up 0, ds refused 0 (all live 0, no surface 0)");
-    let quiet = |i: u32| {
-        let mut d = cycled(&rig, i);
-        d.depth_write = false;
-        d.stencil = false;
-        d
-    };
-    for i in 0..E {
-        rig.submit(&quiet(i));
-    }
-    let full = gc_ds_line();
-    let peak = format!("ds surfaces peak {E}/{E}, ds bytes peak ");
-    assert!(full.starts_with(&peak), "{full}");
-    assert!(full.ends_with(", ds given up 0, ds refused 0 (all live 0, no surface 0)"), "{full}");
-    rig.submit(&quiet(E));
-    assert!(gc_ds_line().ends_with(", ds given up 1, ds refused 0 (all live 0, no surface 0)"), "{}", gc_ds_line());
-
-    ds_cache::release_all();
-    ds_cache::reset_counts();
-    for i in 0..E {
-        rig.submit(&cycled(&rig, 10 + i));
-    }
-    let mut past = cycled(&rig, 10 + E);
-    past.do_clear = false;
-    // SAFETY: a live draw for the call.
-    assert_eq!(unsafe { gc_draw(&past) }, -ENOMEM, "all eight hold a plane GL keeps: refused");
-    assert!(gc_ds_line().ends_with(", ds given up 0, ds refused 1 (all live 1, no surface 0)"), "{}", gc_ds_line());
-}
-
-/// `depth_resolve` reads the depth a kick left for an object as the
-/// texture's floats: bits 31..8 of each D24S8 word (the stencil byte
-/// ignored), row-linear at the surface's row stride (measured, ds_cache.rs
-/// `resolve_depth`). A whole clear is its
-/// value everywhere, here and once parked; an object nothing holds answers
-/// 1 and leaves the texels.
-#[test]
-fn depth_resolve_reads_the_linear_depth_as_floats() {
-    let rig = Rig::new();
-    let id = 0x4000_0064; /* a texture's id form */
-    rig.submit(&pair_draw(&rig, (id, 1), (id, 1)));
-    let key = ds_key((id, 1), (id, 1));
-    let words = ds_words(key);
-    let tw = ds_cache::stride_of(key).expect("a surface") / 4;
-    assert!(tw >= 8 && tw.is_multiple_of(64), "{tw}");
-    let at = |x: u32, y: u32| (y * tw + x) as usize;
-    words.fill(0);
-    words[at(5, 2)] = 0x8000_00ab; /* (5, 2): depth 2^23, stencil 0xab */
-    words[at(1, 6)] = 0xffff_ff00; /* (1, 6): depth 1.0 */
-    let mut t = [7.0f32; 9 * 8];
-    // SAFETY: 8 rows of 9 floats.
-    assert_eq!(unsafe { gc_depth_resolve(id, t.as_mut_ptr(), 8, 8, 9) }, 0);
-    assert_eq!(t[2 * 9 + 5], 8_388_608.0 / 16_777_215.0);
-    assert_eq!(t[6 * 9 + 1], 1.0);
-    assert_eq!(t[0], 0.0);
-    assert_eq!(t[8], 7.0, "the pitch's padding is not written");
-    // SAFETY: as above.
-    assert_eq!(unsafe { gc_depth_resolve(id + 1, t.as_mut_ptr(), 8, 8, 9) }, 1, "nothing held for it");
-    /* a whole clear */
-    let mut clear = pair_draw(&rig, (id, 1), (id, 1));
-    (clear.index_count, clear.do_clear_depth, clear.clear_depth) = (0, true, 0.25);
-    (clear.do_clear_stencil, clear.clear_stencil) = (true, 3); /* nothing live left: the surface may go */
-    rig.submit(&clear);
-    // SAFETY: as above.
-    assert_eq!(unsafe { gc_depth_resolve(id, t.as_mut_ptr(), 8, 8, 9) }, 0);
-    assert_eq!((t[0], t[7 * 9 + 7], t[8]), (0.25, 0.25, 7.0));
-    /* parked: the surface let go, its clear value kept */
-    for i in 0..ds_cache::ENTRIES as u32 {
-        rig.submit(&cycled(&rig, i));
-    }
-    assert!(ds_cache::memory_of(key).is_none(), "the cleared surface went to another pair");
-    t = [7.0; 72];
-    // SAFETY: as above.
-    assert_eq!(unsafe { gc_depth_resolve(id, t.as_mut_ptr(), 8, 8, 9) }, 0);
-    assert_eq!((t[0], t[70]), (0.25, 0.25));
-    assert!(rig.faults().is_empty());
-}
-
-/// The table's size, as a pair index: the first pair past it.
-const E: u32 = ds_cache::ENTRIES as u32;
-
-/// Draw pairs 0..E (the table's size), each writing depth and stencil into
-/// a surface of its own, and mark pair 0's.
-fn full_table_drawn(rig: &Rig) {
-    for i in 0..E {
-        rig.submit(&cycled(rig, i));
-    }
-    ds_words(ds_key((100, 1), (100, 1))).fill(0x5a5a_5a07);
-}
-
-/// The refusal (src/core/ds_retention.rs): with every surface holding a live
-/// plane, the first pair past the table's first depth-tested draw is refused (-ENOMEM, which
-/// the GL core reports as GL_OUT_OF_MEMORY) with one named line, and pair
-/// 0's depth and stencil are intact and drawn with again.
-///
-/// Revert check: with the old least-recently-used replacement the draw past
-/// the table returns 0 and pair 0's surface is gone.
-#[test]
-fn a_pair_past_the_table_is_refused_and_the_first_keeps_its_depth_and_stencil() {
-    let rig = Rig::new();
-    full_table_drawn(&rig);
-    let first = ds_key((100, 1), (100, 1));
-    let first_addr = ds_cache::memory_of(first).map(|(m, _)| m.gpu);
-    // SAFETY: a live draw for the call.
-    assert_eq!(unsafe { gc_draw(&cycled(&rig, E)) }, -ENOMEM, "the pair past the table is refused");
-    let logs = rig._gl.logs();
-    let refused: Vec<_> = logs.iter().filter(|l| l.contains(ds_retention::REFUSED)).collect();
-    assert_eq!(refused.len(), 1, "{logs:?}");
-    let (object, all) = (format!("object {:#x}", 100 + E), format!("all {E}"));
-    assert!(refused[0].contains(&object) && refused[0].contains(&all), "{refused:?}");
-    assert!(ds_words(first).iter().all(|&w| w == 0x5a5a_5a07), "pair 0's depth and stencil are intact");
-    rig.submit(&cycled(&rig, 0));
-    assert_eq!(ds_cache::memory_of(first).map(|(m, _)| m.gpu), first_addr, "pair 0 draws with its own surface");
-    assert!(rig.faults().is_empty());
-}
-
-/// Deleting pair 0's object frees its surface for the pair past the table; a whole clear
-/// of pair 1 with no draw after it lets its surface go too (the clear
-/// values parked), and when pair 1 is drawn again its new surface gets them
-/// back through a clear recorded before the draw.
-#[test]
-fn a_deleted_or_cleared_pair_lets_its_surface_go() {
-    let rig = Rig::new();
-    full_table_drawn(&rig);
-    gc_attachment_gone(100);
-    assert!(ds_cache::memory_of(ds_key((100, 1), (100, 1))).is_none(), "object 100's surface is freed");
-    rig.submit(&cycled(&rig, E));
-    let mut clear = cycled(&rig, 1);
-    (clear.index_count, clear.do_clear_depth, clear.clear_depth) = (0, true, 0.25);
-    (clear.do_clear_stencil, clear.clear_stencil) = (true, 3);
-    rig.submit(&clear);
-    let cleared = [Plane::cleared(0.25f32.to_bits()), Plane::cleared(3)];
-    assert_eq!(ds_cache::planes_of(ds_key((101, 1), (101, 1))), Some(cleared));
-    rig.submit(&cycled(&rig, E + 1)); /* takes pair 1's surface */
-    assert_eq!(ds_cache::parked_len(), 2, "pair 1's depth and stencil clear values");
-    gc_attachment_gone(102);
-    let mut test_only = cycled(&rig, 1);
-    (test_only.depth_write, test_only.stencil) = (false, false);
-    let s = rig.submit(&test_only);
-    assert_eq!(s.draws().len(), 2, "the restoring clear, then the draw: {:?}", s.draws());
-    assert_eq!(ds_cache::planes_of(ds_key((101, 1), (101, 1))), Some(cleared), "still only the clear");
-    assert_eq!(ds_cache::parked_len(), 0);
-    assert!(rig.faults().is_empty());
 }
 
 /// A clear writes only the draw buffers `clear_target_mask` names:
@@ -5753,22 +5355,18 @@ fn a_uniform_block_past_the_constant_registers_is_taken_whole() {
 }
 
 /// The GC never samples a depth image from where it was rendered on the
-/// strength of `samples_rendered_depth`: the answer is no for an object with
-/// a live depth plane in a cached surface, for one with none and for id 0,
-/// so the GL core resolves such a texture's depth into its texels (an owned
+/// strength of `samples_rendered_depth`: the back end keeps no depth
+/// surface of its own, so the answer is no for every id, 0 too (an owned
 /// depth texture is sampled in place and is never asked about,
 /// `gl::texture::depth_for_draw`). A binding that carried a depth id anyway
 /// is described from its own texels, as any binding.
 #[test]
-fn rendered_depth_is_never_sampled_from_a_cached_surface() {
+fn rendered_depth_is_never_sampled_by_its_id() {
     let gc_depth_sampled = crate::backend::yakogl_gl_backend_hooks.samples_rendered_depth;
     let rig = Rig::new();
     let id = 0x4000_0064;
-    rig.submit(&pair_draw(&rig, (id, 1), (id, 1)));
-    let key = ds_key((id, 1), (id, 1));
-    assert!(ds_cache::memory_of(key).is_some(), "the draw left a surface holding the depth plane");
     for asked in [id, id + 1, 0] {
-        assert!(!gc_depth_sampled(asked, 64, 64), "id {asked:#x}: the GC's table");
+        assert!(!gc_depth_sampled(asked, 64, 64), "id {asked:#x}: the GC's hook");
         assert!(!crate::backend::samples_rendered_depth(asked, 64, 64), "id {asked:#x}: what the GL core is told");
     }
 
@@ -5783,94 +5381,14 @@ fn rendered_depth_is_never_sampled_from_a_cached_surface() {
     assert!(rig.faults().is_empty());
 }
 
-/// The depth-surface layouts of `ds_cache.rs` (docs/notes/gc-tiled-wire.md
-/// W3, W12a) and the discard scan, on this file's rig.
-mod ds_layout_tests {
-    use super::*;
-    use crate::vivante::layout::Layout;
-
-    fn select_in(layout: Layout, key: ds_cache::DsKey) -> Result<ds_cache::Selected, i32> {
-        ds_cache::select_in(layout, key, 64, 64, 0, 1, None, |_| false, || 0)
-    }
-
-    /// W3. A depth surface has a layout. A surface with a live plane stays in it:
-    /// another layout is refused, not remapped; one that holds nothing, or a
-    /// whole clear's value (the same in every layout), changes. A plane in a
-    /// surface of another layout is copied to a new surface on the CPU, each
-    /// pixel to its place (W12a groundwork, `ds_cache::copy_plane`).
-    #[test]
-    fn a_depth_surface_keeps_its_layout_while_it_holds_contents() {
-        let rig = Rig::new();
-        let key = ds_key((5, 1), (6, 1));
-        select_in(Layout::Linear, key).expect("a linear surface");
-        assert_eq!(ds_cache::layout_of(key), Layout::Linear);
-        assert!(ds_cache::layout_free(key, Layout::SuperTiled), "it holds nothing yet");
-        ds_cache::drawn(key, 1, false, [true, true], [None, None]);
-        assert!(!ds_cache::layout_free(key, Layout::SuperTiled), "live planes");
-        assert_eq!(select_in(Layout::SuperTiled, key).unwrap_err(), -crate::util::ENOTSUP);
-        assert_eq!(ds_cache::layout_of(key), Layout::Linear);
-
-        /* a whole clear of both planes: nothing but a value to keep */
-        ds_cache::drawn(key, 2, false, [false, false], [Some(1.0f32.to_bits()), Some(0)]);
-        assert!(ds_cache::layout_free(key, Layout::SuperTiled));
-        select_in(Layout::SuperTiled, key).expect("a clear value is layout-free");
-        assert_eq!(ds_cache::layout_of(key), Layout::SuperTiled);
-        assert_eq!(ds_cache::planes_of(key).unwrap()[0].cleared_value(), Some(1.0f32.to_bits()), "the value is kept");
-
-        /* the depth plane (object 5) written in the super-tiled surface moves
-         * into a surface of another layout, converted on the CPU... */
-        ds_cache::drawn(key, 3, false, [true, true], [None, None]);
-        let other = ds_key((5, 1), (7, 1));
-        select_in(Layout::Linear, other).expect("another layout, converted");
-        assert!(ds_cache::planes_of(other).unwrap()[0].is_live());
-        /* ...where it keeps that layout while live... */
-        assert_eq!(select_in(Layout::SuperTiled, other).unwrap_err(), -crate::util::ENOTSUP);
-        /* ...and moves into one of the same layout */
-        let third = ds_key((5, 1), (8, 1));
-        select_in(Layout::Linear, third).expect("the same layout");
-        assert!(rig.faults().is_empty());
-    }
-
-    /// W12a groundwork: a super-tiled surface is read through
-    /// `depth_format::read_super_tiled` (bit-exactness: tests/gc_depth_resolve.rs).
-    #[test]
-    fn a_super_tiled_depth_surface_is_resolved_by_the_cpu() {
-        let rig = Rig::new();
-        let key = ds_key((9, 1), (9, 1));
-        select_in(Layout::SuperTiled, key).expect("a super-tiled surface");
-        ds_cache::drawn(key, 1, false, [true, true], [None, None]);
-        let mut out = [7.0f32; 64 * 64];
-        // SAFETY: 64 rows of 64 floats.
-        let rc = unsafe { ds_cache::resolve_depth(9, out.as_mut_ptr(), 64, 64, 64, 0, |_| 0) };
-        assert_eq!(rc, 0, "read through depth_format");
-        assert!(out.iter().all(|&v| (0.0..=1.0).contains(&v)), "every texel written");
-        assert!(rig.faults().is_empty());
-    }
-
-    #[test]
-    fn only_a_depth_renderbuffer_is_private_to_the_pixel_engine() {
-        let rig = Rig::new();
-        let mut d = rig.draw(3);
-        (d.depth_id, d.stencil_id) = (0x65, 0x65);
-        assert!(ds_cache::pe_private(&d, 1));
-        assert!(!ds_cache::pe_private(&d, 2), "the 4x scratch");
-        (d.depth_id, d.stencil_id) = (0x4000_0065, 0x4000_0065);
-        assert!(!ds_cache::pe_private(&d, 1), "a depth texture");
-        (d.depth_id, d.stencil_id) = (0x65, 0x8000_0065);
-        assert!(!ds_cache::pe_private(&d, 1), "the window's stencil");
-        (d.depth_id, d.stencil_id) = (0, 0);
-        assert!(!ds_cache::pe_private(&d, 1), "no depth");
-    }
-
-    /// The TEXKILL scan finds nothing in the programs the backend runs itself:
-    /// the clear quad's and the mipmap quad's, and a plain program.
-    #[test]
-    fn the_discard_scan_finds_no_discard_in_the_internal_programs() {
-        let rig = Rig::new();
-        assert!(!fs_discards(&rig.fs), "a plain program");
-        assert!(!fs_discards(clear_ps()), "the clear quad's");
-        assert!(!fs_discards(crate::vivante::mipmap::mipgen_ps()), "mipgen.frag's");
-    }
+/// The TEXKILL scan finds nothing in the programs the backend runs itself:
+/// the clear quad's and the mipmap quad's, and a plain program.
+#[test]
+fn the_discard_scan_finds_no_discard_in_the_internal_programs() {
+    let rig = Rig::new();
+    assert!(!fs_discards(&rig.fs), "a plain program");
+    assert!(!fs_discards(clear_ps()), "the clear quad's");
+    assert!(!fs_discards(crate::vivante::mipmap::mipgen_ps()), "mipgen.frag's");
 }
 
 #[path = "backend_tests_depth_clamp.rs"]

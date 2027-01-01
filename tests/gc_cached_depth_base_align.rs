@@ -12,8 +12,8 @@
 //! single-sampled or 4x (tests/gc_owned_rb_depth.rs, gc_owned_ms_depth.rs),
 //! and the context's for a surface the caller lends without EGL
 //! (tests/gc_owned_lent_depth.rs). This file was written for the surfaces of
-//! the back end's own table (`vivante::ds_cache`), which no GL path selects
-//! any more; it asks the same of the storage that replaced them.
+//! the back end's own depth table, which is deleted; it asks the same of
+//! the storage that replaced them.
 //!
 //! The stand-in pool is that test's: every block starts 64 bytes off a
 //! 128-byte boundary unless `gpu_alloc`'s flags ask for more. On it:

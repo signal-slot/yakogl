@@ -3,7 +3,7 @@
 //! GC7000 (i.MX8MP): the 4x4-tiled and 64x64 super-tiled address maps as
 //! pure functions (docs/notes/gc-tiled-targets.md, steps 2-5). [`Layout`],
 //! [`padding`] and [`stride`] name an owned tiled target's and the depth
-//! surface's layout (`owned.rs`, `ds_cache.rs`); the address maps are the host
+//! surface's layout (`owned.rs`); the address maps are the host
 //! tests' (`tests/gc_layout.rs`, the RS interpreter of `backend_tests.rs`).
 //!
 //! Self-contained on purpose: `core` only, no crate imports; the host test
@@ -101,7 +101,7 @@ pub const SUPER_ORDER: SuperOrder = SuperOrder::Drm;
 /// gl_test case 247 mode 1 reads `SUPER_INTERLEAVED` (docs/notes/gc-ts-probe.md,
 /// "Result (item x2-ts-probe-d)"; docs/notes/gc-tiled-wire.md, W12 "Gate
 /// answer"). Every CPU path that reads or writes a super-tiled depth/stencil
-/// surface (`ds_cache.rs`, `depth_format.rs`) goes through it.
+/// surface (`owned.rs`, `depth_format.rs`) goes through it.
 pub const DEPTH_SUPER_ORDER: SuperOrder = SuperOrder::Interleaved;
 
 /// `value` rounded up to a multiple of `to` (`to` > 0).

@@ -27,7 +27,6 @@ use core::ffi::c_void;
 
 use crate::backend::*;
 use crate::draw_steps::{Step, Timer};
-use crate::ds_retention;
 use crate::msaa_hw;
 use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA};
 use crate::shaderc::{
@@ -69,7 +68,8 @@ fn clear_ps() -> &'static ShcShader {
 /// Buffers, textures, render targets.
 pub(super) const GC_HEAP_DATA: u64 = 0x4000_0000;
 
-/// The data heap's base.
+/// The data heap's base, for the tile-status probe (ts_probe.rs).
+#[cfg(feature = "test-knobs")]
 pub(super) const fn heap_data() -> u64 {
     GC_HEAP_DATA
 }
@@ -138,9 +138,9 @@ pub(crate) struct GcState {
     pub(super) depth_h: u32,
     /// Where the surface starts inside that allocation: zero.
     pub(super) depth_surface_off: u32,
-    /// The layout of that surface: `SuperTiled` for an owned depth image
-    /// drawn in place ([`OwnedDepth`]), the depth beside an owned colour
-    /// target and a 4x draw's (`ds_cache::select_in`), else `Linear`.
+    /// The layout of that surface ([`OwnedDepth::layout`]): `SuperTiled`
+    /// for an owned depth image drawn in place, `Linear` for a
+    /// single-sampled window's depth and while there is no surface.
     pub(super) depth_layout: Layout,
     /// The colour target of the draw being recorded when it is a level of
     /// an owned layout (`GlesDraw::target_tiled`, [`owned_target`]): the
@@ -1017,8 +1017,8 @@ pub(super) struct OwnedDepth {
     pub layout: Layout,
 }
 
-/// Is the depth/stencil of this draw the window's (bit 31 of the object id,
-/// as in `ds_cache::pe_private`)?
+/// Is the depth/stencil of this draw the window's (bit 31 of the object
+/// id)?
 fn window_depth(gl: &GlesDraw) -> bool {
     const WINDOW: u32 = 1 << 31;
     (gl.depth_id | gl.stencil_id) & WINDOW != 0
@@ -1026,8 +1026,8 @@ fn window_depth(gl: &GlesDraw) -> bool {
 
 impl OwnedDepth {
     /// The backend's depth fields (`depth`, `depth_stride`, ...) name this
-    /// surface for the draw about to be recorded, as `ds_cache::select_in`
-    /// names one of its own; no CPU view (the dumps leave it).
+    /// surface for the draw about to be recorded; no CPU view (the dumps
+    /// leave it).
     fn make_current(self) {
         let g = g();
         g.depth =
@@ -1082,8 +1082,8 @@ pub(super) fn owned_depth(gl: &GlesDraw) -> Option<OwnedDepth> {
 }
 
 /// Has the draw being recorded no colour surface in any slot and a
-/// super-tiled depth surface, whoever laid that out (an owned depth image in
-/// place, [`OwnedDepth`], or a surface of `ds_cache`)? Its `PE_LOGIC_OP`
+/// super-tiled depth surface (an owned depth image in place,
+/// [`OwnedDepth`])? Its `PE_LOGIC_OP`
 /// SINGLE_BUFFER is then 2 ([`single_buffer`]), Mesa's value for a framebuffer without a colour
 /// buffer (etnaviv_state.c, "Single buffer setup"): the field is the pixel
 /// engine's one layout switch for both surfaces, and under 1 it writes the
@@ -1147,11 +1147,10 @@ fn tiled_ez(d: &GcDraw) -> Option<EarlyZ> {
 /// level, TILED in place, as every target of such a draw is.
 ///
 /// The depth surface must be super-tiled as well, as every depth surface
-/// is beside a TILED colour target in Mesa and as a single owned target's
-/// always is (`owned_ds` in [`draw_one`]): an owned depth texture's or
-/// renderbuffer's image in place. Beside a surface of `ds_cache`, which stays
-/// row-linear here, a state Mesa never has and no board has run with early
-/// depth, the draw stays at "never".
+/// is beside a TILED colour target in Mesa: an owned depth texture's or
+/// renderbuffer's image in place ([`owned_depth`]). With a row-linear depth
+/// surface, a state Mesa never has and no board has run with early depth,
+/// the draw stays at "never".
 fn owned_mrt_ez(gl: &GlesDraw) -> bool {
     g().depth_layout == Layout::SuperTiled && owned_mrt(gl).is_some()
 }
@@ -1180,7 +1179,7 @@ pub(super) fn owned_depth_scale(gl: &GlesDraw) -> u32 {
 /// its depth addressed at the surface's own size. Drawn single-sampled the
 /// image would hold one sample a pixel in some draws and four in others,
 /// which only a second surface and a table of which one is current could
-/// follow (what `ds_cache`'s scale 1 and scale 2 surfaces were). The colour
+/// follow. The colour
 /// side decides ([`ms_via_scratch`]), so the reason is its.
 fn ms_depth_refusal(gl: &GlesDraw) -> &'static str {
     if fbo_draw(gl) {
@@ -1249,7 +1248,7 @@ fn late_depth_msaa(d: &GcDraw) -> bool {
 /// Then it has no depth surface at all, as in Mesa's etnaviv, whose
 /// framebuffer state without a zsbuf is `PE_DEPTH_CONFIG` `DEPTH_MODE_NONE`,
 /// `PE_DEPTH_STRIDE` 0 and no depth address (etnaviv_state.c:471-477, Mesa
-/// 26.2.1): [`draw_one`] takes no surface of ds_cache's for it and
+/// 26.2.1): [`draw_one`] makes no surface current for it and
 /// [`emit_pe_state`] writes [`NO_DEPTH_CONFIG`], a zero stride, address and
 /// normalisation and the stencil state off. Both tests count as disabled
 /// (GL ES 3.0 4.1.5, 4.1.4), so the rasteriser's early test is off too
@@ -2157,21 +2156,6 @@ fn area_covers_ds(gl: &GlesDraw) -> bool {
     gl.ds_w <= w && gl.ds_h <= h
 }
 
-/// What a draw leaves in the depth and stencil planes, as
-/// `ds_cache::drawn` takes it: `(writes, whole clears)`. A clear that does
-/// not cover the image ([`area_covers_ds`]) is a write like a draw's, not a
-/// whole clear: the plane holds its value inside the render area alone.
-fn plane_effects(gl: &GlesDraw) -> ([bool; 2], [Option<u32>; 2]) {
-    let (mut writes, clears) = (ds_retention::draw_writes(gl), ds_retention::draw_clears(gl));
-    if area_covers_ds(gl) {
-        return (writes, clears);
-    }
-    for (w, c) in writes.iter_mut().zip(clears) {
-        *w |= c.is_some();
-    }
-    (writes, [None; 2])
-}
-
 /// The clipping rectangle of a CLEAR quad: the whole render area
 /// ([`colour_area`]), narrowed by the scissor only when the GL core asked for
 /// it (`clear_quad`).
@@ -2523,17 +2507,15 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
      * Depth: always a D24S8 buffer in memory, tested as GL asks, and
      * super-tiled.
      *
-     * Nothing outside the pixel engine ever reads this buffer, so its layout
-     * only has to be one the part supports and is told about consistently --
-     * and Mesa describes every depth surface it makes as super-tiled.
-     * `ensure_depth` pads to align(w,64) by align(h,64), which is exactly the
-     * 64x64 a super-tile wants.
+     * The buffer is the GL object's own image ([`owned_depth`]), padded
+     * to align(w,64) by align(h,64), which is exactly the 64x64 a
+     * super-tile wants, and Mesa describes every depth surface it makes as
+     * super-tiled.
      *
      * Measured 2026-09-30 (gl_test 169, the surface's words dumped on the
-     * i.MX8MP): with this PE_DEPTH_CONFIG, which never sets
-     * GC_PE_DEPTH_SUPER_TILED, the PE writes the surface ROW-LINEAR at
-     * `depth_stride`, neither super-tiled nor 4x4-tiled. Only the depth
-     * resolve (ds_cache.rs `resolve_depth`) reads it on the CPU.
+     * i.MX8MP): without GC_PE_DEPTH_SUPER_TILED the PE writes the surface
+     * ROW-LINEAR at `depth_stride`, neither super-tiled nor 4x4-tiled: a
+     * single-sampled window's depth (`OwnedDepth::layout`).
      */
     let mut pe_depth = GC_PE_DEPTH_MODE_Z
         | GC_PE_DEPTH_FORMAT_D24S8
@@ -2552,7 +2534,7 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
         None => draw_early_z(d.fs.viv.ps_depth_out_reg != SHC_VIV_NO_REG).pe_bits & GC_PE_DEPTH_EARLY_Z,
     };
     /* the depth surface of such a draw is super-tiled, as Mesa describes
-     * every depth surface (`ds_cache::select_in`) */
+     * every depth surface ([`OwnedDepth::layout`]) */
     if g().depth_layout == Layout::SuperTiled {
         debug_assert!(
             trt.is_some() || gl.target_gpu == 0 || gl.depth_owned_gpu != 0 || owned_any(gl) || ms_scale(gl) > 1,
@@ -3847,7 +3829,7 @@ pub extern "C" fn gc_debug_rs_clear(on: bool) {
 /// whole depth surface each frame (glmark2 shadow, refract).
 ///
 /// `ds` is the depth/stencil surface the draw was given: its row stride in
-/// bytes, GPU address and rows (ds_cache.rs `select`). It is D24S8, linear
+/// bytes, GPU address and rows ([`OwnedDepth`]). It is D24S8
 /// and padded to 64x64, so its whole padded size is the fill's window, as
 /// Mesa fills a padded surface. The colour fill covers the target's own
 /// width and height at its row pitch: a window surface may be a view into a
@@ -3954,24 +3936,6 @@ fn emit_rs_clear(f: &mut GcFrame, gl: &GlesDraw, ds: (u32, u32, u32)) -> bool {
     };
     f.w.append(words.as_slice());
     true
-}
-
-/// Write the clear values of `restore` (a draw that clears only depth and
-/// stencil) into the whole depth/stencil surface made current, padding and
-/// all, whatever the size of the draw's colour targets: the resolve engine's
-/// fill, which names no colour target. Also with [`gc_debug_rs_clear`] off,
-/// since a quad is clipped to the colour targets.
-fn restore_whole_ds(restore: &GlesDraw) -> i32 {
-    let g = g();
-    let (w, h) = (g.depth_stride / 4, g.depth_h);
-    let whole =
-        GlesDraw { target_gpu: 0, target_tiled: 0, num_targets: 1, target_w: w, target_h: h, samples: 0, ..*restore };
-    let ds = (g.depth_stride, g.depth.gpu as u32 + g.depth_surface_off, h);
-    if emit_rs_clear(&mut g.frames[g.cur], &whole, ds) {
-        0
-    } else {
-        -1
-    }
 }
 
 /* ---- the backend entry points ------------------------------------------- */
@@ -4134,7 +4098,8 @@ pub extern "C" fn gc_shutdown() {
             osal::gpu_free(&mut f.extra);
         }
     }
-    super::ds_cache::release_all();
+    g.depth = OsalGpuMem::ZERO;
+    (g.depth_stride, g.depth_w, g.depth_h) = (0, 0, 0);
     if !g.clear_vs_code.impl_.is_null() {
         osal::gpu_free(&mut g.clear_vs_code);
     }
@@ -4749,77 +4714,37 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
             gl.target_h
         );
     }
-    /* the depth/stencil surface this draw tests and writes (ds_cache.rs),
-     * chosen first: moving a plane into it may submit the open frame, which
-     * resolves and forgets the multisampled target set up below */
-    let key = super::ds_cache::key_of(gl, ms);
-    /* an owned target with a depth or stencil attachment takes it
-     * super-tiled, as Mesa describes every depth surface beside a TILED
-     * colour one; with none, the surface is never read or written and
-     * stays as it is, as for a tiled mip chain's level draws (mipmap.rs) */
-    let owned_ds = owned_one(gl) && (gl.depth_id != 0 || gl.stencil_id != 0);
-    /* an owned depth texture's image is the surface itself, super-tiled
-     * ([`owned_depth`]): no surface of ds_cache's is selected for it */
+    /* The depth/stencil surface this draw tests and writes is its GL
+     * object's own image, in place ([`owned_depth`]): a texture level, a
+     * renderbuffer, a window's or a lent surface's depth. The back end has
+     * no surface of its own to give a draw, as Mesa's etnaviv has none: its
+     * zsbuf is the `etna_surface` of the resource. */
     let in_place = owned_depth(gl);
     if gl.depth_owned_gpu != 0 && in_place.is_none() {
         g().owned_rt = 0;
         return -crate::util::ENOTSUP; /* `owned_depth` named the shape */
     }
-    let ds_layout = if in_place.is_some()
-        || owned_ds
-            && super::ds_cache::layout_free(key, Layout::SuperTiled)
-            && super::ds_cache::owned_ds_tiled_ok(gl, 1)
-    {
-        Layout::SuperTiled
-    } else {
-        Layout::Linear
-    };
-    /* a draw through the 4x scratch renders into a super-tiled colour
-     * surface, and its depth surface is super-tiled beside it, as Mesa
-     * describes every depth surface: the pixel engine never lays that one
-     * out row-linear (4x4 TILED without PE_DEPTH_CONFIG_SUPER_TILED,
-     * measured on the Armadillo-X2, `ds_cache::sample_offset`). A 4x key
-     * (scale 2) has no surface in another layout. */
-    let ds_layout = if ms > 1 { Layout::SuperTiled } else { ds_layout };
-    if owned_ds && ds_layout != Layout::SuperTiled {
-        glog_once!(
-            "yakogl/vivante: draw refused: an owned texture level beside a depth surface that cannot be super-tiled"
-        );
-        g().owned_rt = 0;
-        return -crate::util::ENOTSUP;
-    }
-    /* sized for the larger of the storage GL gave and the target: ES 3.0 lets
-     * them differ, and the pixel engine addresses it in target pixels */
-    let (ds_w, ds_h) = (gl.ds_w.max(gl.target_w), gl.ds_h.max(gl.target_h));
     clock.lap(Step::BackRest);
-    let selected = if let Some(surface) = in_place {
+    if let Some(surface) = in_place {
         surface.make_current();
-        super::ds_cache::Selected { fresh: false, restore: [None, None] }
-    } else if key.depth_id == 0 && key.stencil_id == 0 && no_depth(gl) {
+    } else if no_depth(gl) {
         /* no depth or stencil image: no surface ([`no_depth`]) */
         let g = g();
         g.depth = OsalGpuMem::ZERO;
         (g.depth_stride, g.depth_w, g.depth_h, g.depth_surface_off) = (0, 0, 0, 0);
         g.depth_layout = Layout::Linear;
-        super::ds_cache::Selected { fresh: false, restore: [None, None] }
     } else {
-        match super::ds_cache::select_in(
-            ds_layout,
-            key,
-            ds_w * ms,
-            ds_h * ms,
-            0,
-            gc_kick_id(),
-            /* depth texels the CPU wrote become the surface's depth first */
-            // SAFETY: the GL core's contract for the draw it hands over.
-            unsafe { ds_retention::DepthTexels::of(gl) },
-            kick_pending_retired,
-            finish,
-        ) {
-            Ok(s) => s,
-            Err(rc) => return rc,
-        }
-    };
+        /* a depth or stencil object with no storage of its own: every GL
+         * image has it (gl/framebuffer.rs), so only a back end's own caller
+         * gets here */
+        glog_once!(
+            "yakogl/vivante: draw refused: a depth or stencil attachment without owned storage (depth id {:#x}, stencil id {:#x})",
+            gl.depth_id,
+            gl.stencil_id
+        );
+        g().owned_rt = 0;
+        return -crate::util::ENOTSUP;
+    }
     clock.lap(Step::BackDs);
     if gl.target_gpu == 0 && ensure_no_colour_surface() != 0 {
         return -ENOMEM;
@@ -4880,8 +4805,8 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
     /* The multisampled destination is set after the frame decision: a
      * kick that ended because this draw left a 4x target has resolved into
      * that target's own storage, not into this draw's (C3). The submits
-     * before the decision (`ds_cache::select`'s and `prepare`'s finish) also
-     * resolve the destination before this one. */
+     * before the decision (`prepare`'s finish) also resolve the destination
+     * before this one. */
     /* A 4x framebuffer object renders into its own scratch (msaa_fbo.rs);
      * the first of its draws in this job starts from the samples kept, from
      * its whole clear, or from the resolved storage drawn into every sample
@@ -4959,49 +4884,6 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
      * right before the kick's tail, and nothing counted it. dEQP
      * color_clear.long_masked_rgba (100 to 500 masked, scissored clears in
      * one frame) is the shape that reaches it. */
-    /* A plane that comes back from a whole clear's value only (ds_cache.rs)
-     * is written back by a clear of just that plane, before the draw: the
-     * surface holds nothing of it yet. Recorded with the draw, so a draw
-     * recorded again in a new frame records it again (it is idempotent).
-     * A plane this draw itself clears whole needs no old value first: Mesa's
-     * clear is one fill a plane (etnaviv_rs.c `etna_clear_rs`). */
-    let (ds_writes, ds_clears) = plane_effects(gl);
-    let mut back = selected.restore;
-    if !gl.scissor {
-        for (old, new) in back.iter_mut().zip(ds_clears) {
-            *old = old.filter(|_| new.is_none());
-        }
-    }
-    let restore = (back != [None, None]).then(|| GlesDraw {
-        index_count: 0,
-        do_clear: false,
-        clear_quad: false,
-        scissor: false,
-        do_clear_depth: back[0].is_some(),
-        clear_depth: back[0].map_or(1.0, f32::from_bits),
-        do_clear_stencil: back[1].is_some(),
-        clear_stencil: back[1].map_or(0, |v| v as u8),
-        clear_stencil_write_mask: 0xff,
-        ..*gl
-    });
-    /* the restored value belongs to the whole image, so where the colour
-     * targets are smaller the quad they clip cannot write it
-     * ([`restore_whole_ds`]); a 4x surface keeps the quad of its one target */
-    let restore_whole = ms == 1 && !area_covers_ds(gl);
-    let record_all = |clock: &mut Timer| {
-        // SAFETY: the caller's contract, passed on; `restore` is a copy of
-        // the draw with only its clear fields changed.
-        let rc = restore.as_ref().map_or(0, |r| match restore_whole {
-            true => restore_whole_ds(r),
-            false => unsafe { record(r, clock) },
-        });
-        if rc != 0 {
-            rc
-        } else {
-            // SAFETY: as above.
-            unsafe { record(gl, clock) }
-        }
-    };
     /* the reload of a 4x target's samples first (`reload` above) */
     let record_ms = |clock: &mut Timer| {
         // SAFETY: `reload` is a draw of the backend's own quad and program
@@ -5010,7 +4892,8 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         if rc != 0 {
             rc
         } else {
-            record_all(clock)
+            // SAFETY: the caller's contract, passed on.
+            unsafe { record(gl, clock) }
         }
     };
     let mark = Mark::take();
@@ -5041,18 +4924,6 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         }
     }
     if rc == 0 {
-        /* what the draw left in the planes: a surface with a live one is
-         * never given to another pair (ds_cache.rs) */
-        super::ds_cache::drawn(
-            key,
-            /* the kick the draw is in now: `select`'s finish, leaving a 4x
-             * target, or a full stream or arena may have submitted the one open
-             * before */
-            gc_kick_id(),
-            restore.is_some(),
-            ds_writes,
-            ds_clears,
-        );
         #[cfg(feature = "test-knobs")]
         super::kick_log::drawn(gl);
     }
@@ -5061,57 +4932,15 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
 }
 
 /// The GL core says the depth/stencil contents of object `id` are gone
-/// (`YakoglBackend::attachment_gone`): its planes are undefined in every
-/// surface, and a surface left holding nothing is freed (ds_cache.rs).
+/// (`YakoglBackend::attachment_gone`). The image is the object's own, so
+/// there is nothing of depth or stencil to forget here; what a 4x colour
+/// attachment kept of its samples goes (msaa_fbo.rs).
 pub extern "C" fn gc_attachment_gone(id: u32) {
     if !g().inited || id == 0 {
         return;
     }
-    super::ds_cache::gone(id, kick_pending_retired);
     /* a 4x colour attachment's kept samples */
     super::msaa_fbo::gone(id);
-}
-
-/// Write the depth plane of GL object `id` into a depth texture's texels
-/// (`YakoglBackend::depth_resolve`; ds_cache.rs `resolve_depth`).
-///
-/// # Safety
-/// `dst` holds `h` rows of `pitch` floats, `w <= pitch`.
-pub unsafe extern "C" fn gc_depth_resolve(id: u32, dst: *mut f32, w: u32, h: u32, pitch: u32) -> i32 {
-    if !g().inited {
-        return 1;
-    }
-    /* a CPU read today; forgetting the groups keeps a resolve that one day
-     * writes the stream from being skipped over */
-    dedup::invalidate();
-    // SAFETY: the caller's contract.
-    unsafe { super::ds_cache::resolve_depth(id, dst, w, h, pitch, 0, super::kick::wait_kick) }
-}
-
-/// Write the stencil plane of GL object `id` into `w` x `h` bytes at `dst`,
-/// `pitch` a row (`YakoglBackend::stencil_resolve`; ds_cache.rs
-/// `resolve_plane`): bits 7..0 of each D24S8 word, sample 0 of a 4x FBO's.
-///
-/// # Safety
-/// `dst` holds `h` rows of `pitch` bytes, `w <= pitch`.
-pub unsafe extern "C" fn gc_stencil_resolve(id: u32, dst: *mut u8, w: u32, h: u32, pitch: u32) -> i32 {
-    if !g().inited {
-        return 1;
-    }
-    /* as gc_depth_resolve */
-    dedup::invalidate();
-    // SAFETY: the caller's contract.
-    unsafe {
-        super::ds_cache::resolve_plane(
-            id,
-            super::ds_cache::PlaneOut::Stencil(dst),
-            w,
-            h,
-            pitch,
-            0,
-            super::kick::wait_kick,
-        )
-    }
 }
 
 /// The open frame's `extra` block holds at least `need` bytes: a draw's copies
@@ -5545,10 +5374,11 @@ pub static yakogl_backend_vivante: YakoglBackend = YakoglBackend {
      * into its frame arena and never reads the GPU copy: the GL core's
      * upload and range flush per draw were for nothing (2026-11-05) */
     uniforms_host_only: true,
-    /* a depth/stencil blit's destination plane, written on the CPU into
-     * its 1x surface (ds_cache.rs `write_plane`) */
-    ds_write: Some(gc_ds_write),
-    stencil_resolve: Some(gc_stencil_resolve),
+    /* every depth/stencil image is its GL object's own storage, which the
+     * GL core reads and writes through the texel hooks (hooks.rs): the back
+     * end keeps no plane of its own to write or resolve */
+    ds_write: None,
+    stencil_resolve: None,
     /* 4x framebuffer objects: one scratch per live 4x colour target, kept
      * across jobs and resolved by the RS into the renderbuffer's storage at
      * every job end (msaa_fbo.rs, docs/notes/es3-msaa-renderbuffers.md (a),
@@ -5584,45 +5414,11 @@ pub static yakogl_backend_vivante: YakoglBackend = YakoglBackend {
     /* the texture unit reads the storage */
     samples_texel_copies: false,
     attachment_gone: Some(gc_attachment_gone),
-    depth_resolve: Some(gc_depth_resolve),
+    depth_resolve: None,
     query_begin: Some(gc_query_begin),
     query_end: None,
     query_result: Some(gc_query_result),
 };
-
-/// Write a rectangle of the depth or stencil plane of GL object `id`
-/// (`YakoglBackend::ds_write`; ds_cache.rs `write_plane`): into the 1x
-/// surface that holds it, rows top-down at GL's y, the other plane's bits
-/// kept. An empty rectangle is the GL core's probe: 0 when the plane is Live
-/// or Cleared in a surface, 1 when nothing holds it (the GL core then clears
-/// it, `gl/blit.rs` `clear_undrawn_dst`), -ENOTSUP for a 4x surface.
-///
-/// # Safety
-/// `src` holds `h` rows of `pitch` elements of the plane's type, `w <= pitch`.
-#[allow(clippy::too_many_arguments)]
-pub unsafe extern "C" fn gc_ds_write(
-    id: u32,
-    plane: u32,
-    src: *const core::ffi::c_void,
-    x: u32,
-    y: u32,
-    w: u32,
-    h: u32,
-    pitch: u32,
-) -> i32 {
-    if !g().inited {
-        return 1;
-    }
-    let p = match plane {
-        crate::backend::DS_PLANE_DEPTH => ds_retention::DEPTH,
-        crate::backend::DS_PLANE_STENCIL => ds_retention::STENCIL,
-        _ => return -crate::util::EINVAL,
-    };
-    /* a CPU write of a surface the stream addresses: as gc_depth_resolve */
-    dedup::invalidate();
-    // SAFETY: the caller's contract.
-    unsafe { super::ds_cache::write_plane(id, p, src, x, y, w, h, pitch, 0, kick_pending_retired, finish) }
-}
 
 /// The backend's own tests (the module is large enough to keep them apart, as
 /// `pvr/backend_tests.rs` does).

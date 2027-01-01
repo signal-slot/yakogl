@@ -5,8 +5,8 @@
 //! (docs/notes/gc-unorm24.md)?
 //!
 //! The reference is `((v as f64) / 16_777_215.0) as f32`, written out here and
-//! asserted equal to the crate's public `ds_retention::unorm24_depth` (which
-//! `ds_cache::resolve_depth` calls per texel). Each candidate is compared bit
+//! asserted equal to the crate's public `ds_retention::unorm24_depth` (the
+//! rule of a depth read, one call a texel). Each candidate is compared bit
 //! for bit over every `v` in `0..2^24`. A candidate marked exact must have no
 //! mismatch; one marked not exact must have at least one (so the note's
 //! verdict cannot rot). The first mismatches are printed.

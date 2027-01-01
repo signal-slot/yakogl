@@ -7,20 +7,16 @@
 //! on a stand-in back end in tests/es3_blit_ds_window.rs; the renderbuffer
 //! blits over this table in tests/es3_blit_ds_gc.rs (the rig here is its rig).
 //!
-//! The Vivante table has `depth_resolve` (`gc_depth_resolve`),
-//! `stencil_resolve` (`gc_stencil_resolve`, since gc-ds-read) and, since
-//! gc-ds-write, `ds_write` (`gc_ds_write`, ds_cache.rs `write_plane`)
-//! (src/vivante/backend.rs). So src/gl/blit.rs copies depth and stencil to
-//! and from the window on the CPU, per blit:
+//! The Vivante table has no depth/stencil entry (`depth_resolve`,
+//! `stencil_resolve`, `ds_write`): the window's depth and stencil, like a
+//! renderbuffer's and a texture's, are storage the GL side owns. So
+//! src/gl/blit.rs copies depth and stencil to and from the window on the
+//! CPU through the texel hooks (`read_texels`, `write_texels`), per blit:
 //!
 //! - depth or stencil into the window from a renderbuffer (or depth from a
-//!   depth texture): read through the resolves, written into the window's
-//!   plane through `ds_write`, the window's top-down rows mirrored by the GL
-//!   core (`PlaneDst::Window`);
-//! - depth or stencil from the window into a renderbuffer: the window read
-//!   through the resolves, the renderbuffer written through `ds_write`;
-//! - depth from the window into a depth *texture*: the GL core writes the
-//!   texels itself (no `ds_write` needed);
+//!   depth texture), the window's top-down rows mirrored by the GL core;
+//! - depth or stencil from the window into a renderbuffer;
+//! - depth from the window into a depth *texture*;
 //! - window to window: GL_INVALID_OPERATION by ES 3.0.6 4.3.3 (the same
 //!   buffer is read and written), whatever the entries;
 //! - colour only to the window: unaffected, no error.
@@ -28,10 +24,7 @@
 //! Each shape is checked against the expected pixels of
 //! tests/es3_blit_ds_window.rs's model, the window stored top-down
 //! (`default_y_up` false: memory row r is GL row `WIN - 1 - r`) and y-up,
-//! read back through the table's entries. Until gc-ds-write these were
-//! `#[ignore]`d beside `..._is_refused_today` pins of the
-//! GL_INVALID_OPERATION refusal (REFUSED_DEPTH_DST / REFUSED_STENCIL); the
-//! pins are gone with the refusal. A depth compared after it went through the
+//! read back from that storage. A depth compared after it went through the
 //! D24S8 words may be one 24-bit step off (`assert_depth_eq`).
 //!
 //! The renderbuffer or texture (owned storage, `vivante::owned`) is
@@ -662,13 +655,14 @@ fn a_colour_only_blit_to_the_window_works() {
     });
 }
 
-/// The three table entries the blits copy through are set; this is the line
-/// gc-ds-write changed (`ds_write`).
+/// The table's three depth/stencil entries are empty: the back end keeps no
+/// plane of its own, and every blit here copies through the owned images'
+/// texel hooks.
 #[test]
-fn the_table_has_ds_write() {
-    assert!(yakogl_backend_vivante.ds_write.is_some(), "ds_write (src/vivante/backend.rs gc_ds_write)");
-    assert!(yakogl_backend_vivante.stencil_resolve.is_some(), "stencil_resolve (src/vivante/backend.rs)");
-    assert!(yakogl_backend_vivante.depth_resolve.is_some(), "depth_resolve stays");
+fn the_table_has_no_depth_stencil_entries() {
+    assert!(yakogl_backend_vivante.ds_write.is_none(), "ds_write");
+    assert!(yakogl_backend_vivante.stencil_resolve.is_none(), "stencil_resolve");
+    assert!(yakogl_backend_vivante.depth_resolve.is_none(), "depth_resolve");
 }
 
 /* ---- (b) the copies: expected pixels from the model -------------------------- */

@@ -85,8 +85,8 @@ pub enum Step {
     /// programs' tables for the draw (arch 7). V3D 4.2: the draw's checks,
     /// the job's target and the draw's job state.
     BackRest,
-    /// The depth/stencil surface chosen. GC7000: `ds_cache::select` (a
-    /// plane moved on the CPU is here). PowerVR: the frame's depth/stencil
+    /// The depth/stencil surface chosen. GC7000: the draw's owned image
+    /// made current, or the draw refused by name without one. PowerVR: the frame's depth/stencil
     /// buffers made room for, resolved, seeded and refused. Mali: the clear
     /// and the depth/stencil buffer (the wait for the frames before depth
     /// texels the CPU wrote are copied is here); on arch 7 also the frame

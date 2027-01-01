@@ -811,8 +811,7 @@ pub(crate) struct FallbackCounters {
     /// CPU waits for the GPU outside the swap. Nothing adds to it yet: 0.
     pub gpu_waits: AtomicU64,
     /// Bytes the CPU read or wrote over the carve-out: the CPU mipmap filter
-    /// ([`cpu_filter_bytes`]) and the CPU depth resolve (ds_cache.rs
-    /// `resolve_depth`, the D24S8 bytes it reads, 4 a texel).
+    /// ([`cpu_filter_bytes`]).
     pub carveout_cpu_bytes: AtomicU64,
 }
 
@@ -822,13 +821,6 @@ static FALLBACK: FallbackCounters = FallbackCounters {
     gpu_waits: AtomicU64::new(0),
     carveout_cpu_bytes: AtomicU64::new(0),
 };
-
-/// The since-boot counters, for the other CPU fallbacks of this backend to
-/// add to (`fetch_add`, `Relaxed`): the depth resolve's bytes (ds_cache.rs)
-/// today; the waits (backend.rs) later.
-pub(crate) fn fallback_counters() -> &'static FallbackCounters {
-    &FALLBACK
-}
 
 /// The bytes the GL core's CPU box filter reads and writes for a chain of
 /// `levels` levels of `t` that [`gc_generate_mipmap`] left to it: level
@@ -861,7 +853,7 @@ pub struct YakoglGcFallbackStats {
 /// The GC7000 back end's fallback counters since boot ([`FallbackCounters`]),
 /// for glmark2's PERF page 4: the strong definition of the sample's `__weak`
 /// one, which answers -ENOTSUP. `gpu_waits` is 0 until it is counted
-/// (backend.rs); `carveout_cpu_bytes` includes the depth resolve's reads. 0, or -EINVAL (-22) for a null `out`.
+/// (backend.rs); 0, or -EINVAL (-22) for a null `out`.
 ///
 /// # Safety
 /// `out` must be null or valid for a write.

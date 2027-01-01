@@ -12,7 +12,7 @@
 //!   is coalesced as etnaviv_emit.h does, with RS_SINGLE_BUFFER around the
 //!   kick, and no clear quad (no DRAW_INSTANCED in a clear-only kick).
 //! * The depth/stencil fill covers the whole padded D24S8 surface (64x64
-//!   here: ds_cache.rs pads to 64), RS_CLEAR_CONTROL 0xeeee for depth,
+//!   here: an owned image is padded to 64), RS_CLEAR_CONTROL 0xeeee for depth,
 //!   0x1111 for stencil, the word `lrint(z * 0xffffff) << 8 | stencil` in
 //!   fill values 0 and 2. A depth-only framebuffer (shadow's and refract's
 //!   depth passes) takes it too.
@@ -406,7 +406,7 @@ fn rs_clear_words(kicks: &[Vec<u32>], len: usize) -> (Vec<u32>, Vec<u32>) {
 }
 
 /// The D24S8 surface the 64x64 targets here get: 64 pixels a row (stride),
-/// 64 rows (ds_cache.rs pads both to 64).
+/// 64 rows (an owned image is padded to 64 both ways).
 const DS_STRIDE: u32 = 64 * 4;
 
 /// `lrint(z * 0xffffff) << 8 | stencil` (util_pack_z_stencil).
@@ -686,30 +686,5 @@ fn a_multisampled_clear_keeps_the_quad() {
         want.extend(fill(dests[1], DS_STRIDE, 64, 64, 0xeeee, [z, 0, z, 0]));
         want.extend(stall_ra_pe());
         assert_eq!(words, want);
-    });
-}
-
-/// A single-sampled draw that does not clear the depth itself still finds
-/// the value the 4x surface was cleared to: one depth fill of it, before the
-/// draw's own colour fill. This is the depth table's following between its
-/// surfaces of two scales (`ds_cache`): the draws name no depth image of
-/// their own, and the case goes with the table.
-#[cfg(feature = "test-knobs")]
-#[test]
-fn a_multisampled_depth_clear_follows_into_the_single_sampled_surface() {
-    with_backend(|| {
-        gc_debug_set_msaa(1);
-        let target = colour_target();
-        /* no image: the depth table's surfaces */
-        let none = OsalGpuMem::ZERO;
-        clear_draw(&target, &none, 4, true, Some(0.5));
-        let kicks = clear_draw(&target, &none, 0, true, None);
-        assert_eq!(draws(&kicks), 0);
-        assert_eq!(kicks_of(&kicks, GC_RS_KICKER), 2);
-        let dests = values_of(&kicks, rs_pipe_dest_addr(0));
-        assert_eq!(dests.len(), 2);
-        assert_eq!(dests[1], target.gpu as u32, "the colour fill is the second");
-        let (words, _) = rs_clear_words(&kicks, 6 + 32 + 4);
-        assert_eq!(words, ds_only(dests[0], 0xeeee, d24s8(0x80_0000, 0)));
     });
 }
