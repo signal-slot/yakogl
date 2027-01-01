@@ -328,9 +328,18 @@ The header holds the counts, and `roundtrip.rs` pins them. A corpus that
 grows fails the pin, and the pin is changed on purpose. As generated
 (e0c441974, Mesa 26.2.1, after the Qt shaders left `tools/shaders`): 1090 of
 1116 pairs compile, which gives 111,083 words and 8,893 distinct words. The
-six gl_test sites `glsl2v3d.py` cannot read are named in its
-`KNOWN_UNRESOLVED` and counted in the header. The corpus of a87ed25c (37,427
-words) was compiled mostly from the Qt shaders and was replaced with them.
+corpus of a87ed25c (37,427 words) was compiled mostly from the Qt shaders and
+was replaced with them.
+
+Some gl_test programs have a half that is no `tools/shaders` file: a buffer
+the case fills with GLSL while it runs, or a string constant of `gl_test.c`.
+No pair can name them. `glsl2v3d.py` recognises such a site from the text of
+`gl_test.c`, prints it with its class (`half built at run time`, `half inline
+GLSL`), and the corpus header counts them. There is no list to keep: a new
+case of this kind needs no change here. A site the reader can neither pair nor
+classify fails the run; teach the reader its shape (`glsl_of_its_own`). The
+programs of a table of arms (gl_test 193 and 194) are read, for
+`precompiled.list` and `sim_fixture.py`, but not compiled into the corpus.
 
 ### The Mesa reference: qpu_ref.c
 

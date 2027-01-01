@@ -71,9 +71,6 @@ DEFAULT_OUT = {"42": os.path.join(REPO, "tests", "fixtures", "v3d_mesa_programs.
 sys.path.insert(0, HERE)
 import glsl2v3d as g  # noqa: E402
 
-sys.path.insert(0, os.path.join(REPO, "tools", "precompile"))
-import gl_test_pairs as gp  # noqa: E402  (table_arms)
-
 VPM_SIZE = 65536
 FEMTOVG_VS = "femtovg/main.vert"
 # The pin programs (--pins): their directory, its pair list and the fixture.
@@ -313,25 +310,10 @@ def main():
 
     files = g.corpus()
     fset = set(files)
-    pairs, unresolved = g.gl_test_pairs()
-    # Like precompiled.list: a site that links a source beside a buffer the case
-    # fills with GLSL at run time has no pair to name (half the program exists
-    # only after the case runs), so it is skipped, and so is one that links it
-    # with GLSL the case writes inline (no tools/shaders file); the sites that
-    # hand a table of fragment shaders to a function are resolved
-    # (gl_test_pairs.table_arms).
-    unresolved = [u for u in unresolved
-                  if "half built at run time" not in u and "half inline GLSL" not in u]
-    sym2file, twins = g.gen_gl_test_tables()
-    arms, unresolved = gp.table_arms(unresolved)
-    for vs, fs, how in arms:
-        if vs not in sym2file or fs not in sym2file:
-            unresolved.append("%s: symbol not in gen_gl_test_shaders.py ENTRIES: %s" % (how, [vs, fs]))
-            continue
-        vf, ff = sym2file[vs], sym2file[fs]
-        pairs.append((vf, ff, how))
-        if (twins.get(vf, vf), twins.get(ff, ff)) != (vf, ff):
-            pairs.append((twins.get(vf, vf), twins.get(ff, ff), how + ", GL_TEST_ES100 twins"))
+    # The sites with GLSL of gl_test.c's own have no pair to name; the programs
+    # of a table of arms are real pairs here, as in precompiled.list.
+    pairs, arms, _, unresolved = g.gl_test_pairs()
+    pairs += arms
     if unresolved:
         raise SystemExit("sim_fixture: gl_test pairing could not resolve: %s" % unresolved)
     real = {(vs, fs) for vs, fs, _ in pairs + g.name_pairs(files) if vs in fset and fs in fset}
