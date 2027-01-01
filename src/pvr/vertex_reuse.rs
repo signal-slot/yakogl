@@ -227,6 +227,27 @@ pub fn counters() -> Counters {
     unsafe { STATE.get() }.counters
 }
 
+/// [`counters`] for C: the `glmark2-counters:` line's `reuse.*` words. Each
+/// pointer may be null.
+///
+/// # Safety
+/// Each non-null pointer must be writable as a `u32`.
+#[no_mangle]
+pub unsafe extern "C" fn pvr_vertex_reuse_counters(
+    builds: *mut u32,
+    rejected: *mut u32,
+    pieces: *mut u32,
+    dropped: *mut u32,
+) {
+    let c = counters();
+    for (out, v) in [(builds, c.builds), (rejected, c.rejected), (pieces, c.pieces), (dropped, c.dropped)] {
+        if !out.is_null() {
+            // SAFETY: non-null, and writable by the caller's contract.
+            unsafe { *out = v };
+        }
+    }
+}
+
 /// Forget every list and give its memory back (`free`: the back end's
 /// deferred free), remove the observer and zero the counters. The back
 /// end's shutdown.

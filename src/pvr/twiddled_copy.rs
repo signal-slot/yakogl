@@ -225,6 +225,29 @@ pub fn counters() -> Counters {
     unsafe { STATE.get() }.counters
 }
 
+/// [`counters`] for C: the `glmark2-counters:` line's `twid.*` words. Each
+/// pointer may be null.
+///
+/// # Safety
+/// Each non-null pointer must be writable as a `u32`.
+#[no_mangle]
+pub unsafe extern "C" fn pvr_twiddled_copy_counters(
+    copies: *mut u32,
+    dropped: *mut u32,
+    refused: *mut u32,
+    binds: *mut u32,
+    bytes: *mut u32,
+) {
+    let c = counters();
+    for (out, v) in [(copies, c.copies), (dropped, c.dropped), (refused, c.refused), (binds, c.binds), (bytes, c.bytes)]
+    {
+        if !out.is_null() {
+            // SAFETY: non-null, and writable by the caller's contract.
+            unsafe { *out = v };
+        }
+    }
+}
+
 /// Give an entry's copy back, if it has one.
 fn drop_copy(e: &mut Entry, counters: &mut Counters, free: fn(&mut OsalGpuMem)) {
     if !e.mem.impl_.is_null() {

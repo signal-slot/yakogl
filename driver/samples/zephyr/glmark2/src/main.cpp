@@ -380,9 +380,26 @@ struct SceneCounters {
 };
 #elif defined(CONFIG_YAKOGL_DRV_GPU_PVR)
 #define GM_SCENE_COUNTERS 1
+/* The counters of the back end's two options, exported only in a build that
+ * has them (src/pvr/vertex_reuse.rs, src/pvr/twiddled_copy.rs; no C header
+ * declares them). docs/notes/glmark2-scene-counters.md. */
+#if defined(CONFIG_YAKOGL_DRV_GPU_PVR_VERTEX_REUSE)
+extern "C" void pvr_vertex_reuse_counters(uint32_t *builds, uint32_t *rejected, uint32_t *pieces,
+                                          uint32_t *dropped);
+#endif
+#if defined(CONFIG_YAKOGL_DRV_GPU_PVR_TWIDDLED_MAPS)
+extern "C" void pvr_twiddled_copy_counters(uint32_t *copies, uint32_t *dropped, uint32_t *refused,
+                                           uint32_t *binds, uint32_t *bytes);
+#endif
 struct SceneCounters {
     uint32_t kicks = 0, waits = 0, draws = 0, tiles = 0, reposts = 0, timeouts = 0;
     uint64_t wait_ns = 0;
+#if defined(CONFIG_YAKOGL_DRV_GPU_PVR_VERTEX_REUSE)
+    uint32_t reuse_builds = 0, reuse_rejected = 0, reuse_pieces = 0, reuse_dropped = 0;
+#endif
+#if defined(CONFIG_YAKOGL_DRV_GPU_PVR_TWIDDLED_MAPS)
+    uint32_t twid_copies = 0, twid_dropped = 0, twid_refused = 0, twid_binds = 0, twid_bytes = 0;
+#endif
     void read()
     {
         pvr_backend_counters(&kicks, &waits);
@@ -390,6 +407,12 @@ struct SceneCounters {
         pvr_backend_workload(&draws, &tiles);
         reposts = pvr_render_reposts;
         timeouts = pvr_backend_wait_timeouts();
+#if defined(CONFIG_YAKOGL_DRV_GPU_PVR_VERTEX_REUSE)
+        pvr_vertex_reuse_counters(&reuse_builds, &reuse_rejected, &reuse_pieces, &reuse_dropped);
+#endif
+#if defined(CONFIG_YAKOGL_DRV_GPU_PVR_TWIDDLED_MAPS)
+        pvr_twiddled_copy_counters(&twid_copies, &twid_dropped, &twid_refused, &twid_binds, &twid_bytes);
+#endif
     }
     void print_diff(const SceneCounters &a) const
     {
@@ -397,6 +420,18 @@ struct SceneCounters {
                kicks - a.kicks, waits - a.waits,
                static_cast<unsigned long long>(wait_ns - a.wait_ns), draws - a.draws,
                tiles - a.tiles, reposts - a.reposts, timeouts - a.timeouts);
+#if defined(CONFIG_YAKOGL_DRV_GPU_PVR_VERTEX_REUSE)
+        printk(" reuse.builds %u reuse.rejected %u reuse.pieces %u reuse.dropped %u",
+               reuse_builds - a.reuse_builds, reuse_rejected - a.reuse_rejected,
+               reuse_pieces - a.reuse_pieces, reuse_dropped - a.reuse_dropped);
+#endif
+#if defined(CONFIG_YAKOGL_DRV_GPU_PVR_TWIDDLED_MAPS)
+        /* twid.bytes is what the copies hold, which can also go down */
+        printk(" twid.copies %u twid.dropped %u twid.refused %u twid.binds %u twid.bytes %lld",
+               twid_copies - a.twid_copies, twid_dropped - a.twid_dropped,
+               twid_refused - a.twid_refused, twid_binds - a.twid_binds,
+               static_cast<long long>(twid_bytes) - static_cast<long long>(a.twid_bytes));
+#endif
     }
 };
 #elif defined(CONFIG_YAKOGL_GPU_V3D71) || defined(CONFIG_YAKOGL_DRV_GPU_VIVANTE) || \
