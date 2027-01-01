@@ -550,6 +550,20 @@
  *               verdict line a form, then the 3D time of each. A wrong
  *               program can hang the GPU: run it in a boot of its own. Not in
  *               the set; by number (README.md, "Case 274")
+ * 275 ms3live   three live 4x RGBA8 renderbuffers drawn in turn with a
+ *               slanted edge, each drawn a second time, each resolved by a
+ *               blit: every edge has intermediate values. Every GPU; SKIP
+ *               without 4x renderbuffers (CONFIG_YAKOGL_MSAA_FBO,
+ *               msaa-fbo.conf). Not in the set; by number
+ * 276 msmrt     two 4x RGBA8 colour renderbuffers and 4x depth in one FBO,
+ *               a near triangle then a far quad, each read buffer resolved:
+ *               both keep edge samples and depth rejects the far quad. SKIP
+ *               as 275, or with fewer than 2 draw buffers. Not in the set;
+ *               by number
+ * 277 imgdepth  a depth ramp drawn beside a native buffer's EGLImage colour
+ *               target (256x256), the depth texture then sampled into a
+ *               texture and every pixel compared. Every GPU; SKIP on an ES
+ *               2.0 library or without EGLImage. Not in the set; by number
  * 266 offscreen800  an 800x800 RGBA8 offscreen picture read back whole against
  *               a CPU reference of the same scene (a clear, a textured and a
  *               coloured triangle, a 128-gon mask the shape of the round
@@ -8888,6 +8902,7 @@ static const char *const case_names[] = {
 	[272] = "ditrpwide",
 	[273] = "vtxorder",
 	[274] = "fetchgang",
+	[275] = "ms3live", [276] = "msmrt", [277] = "imgdepth",
 };
 
 /* ---- case 67: what a framebuffer object does NOT have -----------------------
@@ -20269,6 +20284,455 @@ out:
 	return ok ? 0 : -1;
 }
 
+/* ---- cases 275, 276: several live 4x targets (ms3live, msmrt) -------------
+ *
+ * Case 223 has one 4x colour target. These two hold more than one, which
+ * dEQP-GLES3 does not. Every edge is a slanted line through pixel centres, so
+ * a pixel on it has samples on both sides: msaarbo_between wants its resolved
+ * value strictly between the two colours. */
+
+/* Why this library cannot run the case, or false */
+static bool msl_skip(int c, const char *name, bool mrt)
+{
+	const char *ver = (const char *)glGetString(GL_VERSION);
+	GLint max_samples = 0, bufs = 0, atts = 0;
+
+	if (!ver || strncmp(ver, "OpenGL ES 2.", 12) == 0) {
+		pr_info("gl_test: case %d %s: SKIP (an ES 2.0 library has no glRenderbufferStorageMultisample)\n", c, name);
+		return true;
+	}
+	glGetIntegerv(GL_MAX_SAMPLES, &max_samples);
+	if (max_samples < 4) {
+		pr_info("gl_test: case %d %s: SKIP (GL_MAX_SAMPLES %d < 4: 4x FBOs are off in this build, "
+			"cargo feature msaa-fbo)\n", c, name, (int)max_samples);
+		return true;
+	}
+	if (!mrt)
+		return false;
+	glGetIntegerv(GL_MAX_DRAW_BUFFERS, &bufs);
+	glGetIntegerv(GL_MAX_COLOR_ATTACHMENTS, &atts);
+	if (bufs < 2 || atts < 2) {
+		pr_info("gl_test: case %d %s: SKIP (GL_MAX_DRAW_BUFFERS %d, GL_MAX_COLOR_ATTACHMENTS %d: 2 needed)\n",
+			c, name, (int)bufs, (int)atts);
+		return true;
+	}
+	return false;
+}
+
+/* The 1x texture the resolves go into, and its framebuffer */
+static void msl_resolve_target(GLuint *tex, GLuint *fbo)
+{
+	glGenTextures(1, tex);
+	glBindTexture(GL_TEXTURE_2D, *tex);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, TW, TH, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+	glGenFramebuffers(1, fbo);
+	glBindFramebuffer(GL_FRAMEBUFFER, *fbo);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, *tex, 0);
+}
+
+static bool msl_complete(const char *what, GLuint fbo)
+{
+	GLenum st;
+
+	glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+	st = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+	pr_info("gl_test:   %-28s status 0x%04x  want 0x%04x  %s  [check %d]\n", what, (unsigned)st,
+		(unsigned)GL_FRAMEBUFFER_COMPLETE, st == GL_FRAMEBUFFER_COMPLETE ? "ok" : "MISMATCH",
+		gl_test_check_no + 1);
+	return gl_test_check(st == GL_FRAMEBUFFER_COMPLETE, st, GL_FRAMEBUFFER_COMPLETE);
+}
+
+/* Resolve src's read buffer into dst and read dst back */
+static void msl_resolve(GLuint src, GLuint dst)
+{
+	glBindFramebuffer(GL_READ_FRAMEBUFFER, src);
+	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dst);
+	glBlitFramebuffer(0, 0, TW, TH, 0, 0, TW, TH, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+	glBindFramebuffer(GL_FRAMEBUFFER, dst);
+	read_topdown();
+}
+
+static int case_ms3live(void)
+{
+	/* the first draw's lower-right triangle (edge y = x), the second's
+	 * upper-left one (edge y = x + 32 in pixels from the bottom) */
+	static const float c[2][3][2] = {
+		{ { -1, -1 }, { 1, -1 }, { 1, 1 } },
+		{ { -1, 0 }, { 0, 1 }, { -1, 1 } },
+	};
+	static const float rgb[2][3][3] = {
+		{ { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } },
+		{ { 1, 1, 0 }, { 0, 1, 1 }, { 1, 0, 1 } },
+	};
+	const uint32_t black = 0xff000000u;
+	GLuint rb[3] = { 0, 0, 0 }, fbo[3] = { 0, 0, 0 }, tex = 0, dst = 0, vbo, prog;
+	struct cuv_vertex v[3];
+	bool ok = true;
+
+	if (msl_skip(275, "ms3live", false))
+		return -3;
+	free_all_objects();
+	prog = link_program(gl_test_vs_src, gl_test_fs_src);
+	if (!prog)
+		return -1;
+	glGenRenderbuffers(3, rb);
+	glGenFramebuffers(3, fbo);
+	for (int i = 0; i < 3; i++) {
+		glBindRenderbuffer(GL_RENDERBUFFER, rb[i]);
+		glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_RGBA8, TW, TH);
+		glBindFramebuffer(GL_FRAMEBUFFER, fbo[i]);
+		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb[i]);
+	}
+	msl_resolve_target(&tex, &dst);
+	for (int i = 0; i < 3; i++)
+		ok &= msl_complete("ms3live 4x framebuffer", fbo[i]);
+	ok &= gl_test_check(check_gl_error("ms3live setup"), 0, 0);
+	if (!ok)
+		goto out;
+
+	glUseProgram(prog);
+	for (int k = 0; k < 3; k++)
+		cuv_set(&v[k], 0, 0, 0, 0, 0, 0);
+	vbo = upload_vbo(v, sizeof(v));
+	cuv_attribs();
+	glViewport(0, 0, TW, TH);
+	glDisable(GL_BLEND);
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_STENCIL_TEST);
+	glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+	/* all first draws before any second one: three targets live at once */
+	for (int pass = 0; pass < 2; pass++) {
+		for (int i = 0; i < 3; i++) {
+			for (int k = 0; k < 3; k++)
+				cuv_set(&v[k], c[pass][k][0], c[pass][k][1], 0.0f, rgb[pass][i][0], rgb[pass][i][1],
+					rgb[pass][i][2]);
+			glBufferData(GL_ARRAY_BUFFER, sizeof(v), v, GL_STATIC_DRAW);
+			glBindFramebuffer(GL_FRAMEBUFFER, fbo[i]);
+			if (pass == 0)
+				glClear(GL_COLOR_BUFFER_BIT);
+			glDrawArrays(GL_TRIANGLES, 0, 3);
+		}
+	}
+	ok &= gl_test_check(check_gl_error("ms3live draws"), 0, 0);
+
+	for (int i = 0; i < 3; i++) {
+		const uint32_t a = rgba_u32((uint8_t)(255 * rgb[0][i][0]), (uint8_t)(255 * rgb[0][i][1]),
+					    (uint8_t)(255 * rgb[0][i][2]), 255);
+		const uint32_t b = rgba_u32((uint8_t)(255 * rgb[1][i][0]), (uint8_t)(255 * rgb[1][i][1]),
+					    (uint8_t)(255 * rgb[1][i][2]), 255);
+
+		msl_resolve(fbo[i], dst);
+		ok &= gl_test_check(check_gl_error("ms3live resolve"), 0, 0);
+		pr_info("gl_test:   ms3live: target %d\n", i);
+		ok &= expect_px("first draw's inside", 48, TH - 1 - 16, a, 0);
+		ok &= expect_px("second draw's inside", 4, TH - 1 - 60, b, 0);
+		ok &= expect_px("between the two: black", 24, TH - 1 - 40, black, 0);
+		ok &= msaarbo_between(32, TH - 1 - 32, a, black);
+		ok &= msaarbo_between(16, TH - 1 - 48, b, black);
+	}
+	glDeleteBuffers(1, &vbo);
+out:
+	glUseProgram(0);
+	glDeleteProgram(prog);
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glBindTexture(GL_TEXTURE_2D, 0);
+	glBindRenderbuffer(GL_RENDERBUFFER, 0);
+	glDeleteFramebuffers(3, fbo);
+	glDeleteFramebuffers(1, &dst);
+	glDeleteRenderbuffers(3, rb);
+	glDeleteTextures(1, &tex);
+	glViewport(0, 0, TW, TH);
+	glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+	return ok ? 0 : -1;
+}
+
+static int case_msmrt(void)
+{
+	/* the near lower-right triangle at z -0.5, then the far quad at z 0.5 */
+	static const float pos[9 * 3] = {
+		-1, -1, -0.5f,  1, -1, -0.5f,  1, 1, -0.5f,
+		-1, -1, 0.5f,  1, -1, 0.5f,  1, 1, 0.5f,
+		-1, -1, 0.5f,  1, 1, 0.5f,  -1, 1, 0.5f,
+	};
+	static const GLenum both[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
+	/* read buffer 0: red near, blue far; 1: green near, white far */
+	const uint32_t near_px[2] = { 0xff0000ffu, 0xff00ff00u };
+	const uint32_t far_px[2] = { 0xffff0000u, 0xffffffffu };
+	GLuint rb[3] = { 0, 0, 0 }, fbo = 0, tex = 0, dst = 0, vbo, prog;
+	GLint l0, l1;
+	bool ok = true;
+
+	if (msl_skip(276, "msmrt", true))
+		return -3;
+	free_all_objects();
+	prog = link_program(gl_test_mrt_vs_src, gl_test_mrt_fs_src);
+	if (!prog)
+		return -1;
+	glGenRenderbuffers(3, rb);
+	glGenFramebuffers(1, &fbo);
+	glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+	for (int i = 0; i < 3; i++) {
+		glBindRenderbuffer(GL_RENDERBUFFER, rb[i]);
+		glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, i < 2 ? GL_RGBA8 : GL_DEPTH_COMPONENT24, TW, TH);
+		glFramebufferRenderbuffer(GL_FRAMEBUFFER, i < 2 ? both[i] : GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, rb[i]);
+	}
+	glDrawBuffers(2, both);
+	msl_resolve_target(&tex, &dst);
+	ok &= msl_complete("msmrt 4x framebuffer", fbo);
+	ok &= gl_test_check(check_gl_error("msmrt setup"), 0, 0);
+	if (!ok)
+		goto out;
+
+	glUseProgram(prog);
+	vbo = upload_vbo(pos, sizeof(pos));
+	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 12, (const void *)0);
+	glEnableVertexAttribArray(0);
+	l0 = glGetUniformLocation(prog, "u_clear.first");
+	l1 = glGetUniformLocation(prog, "u_clear.second");
+	glViewport(0, 0, TW, TH);
+	glDisable(GL_BLEND);
+	glDisable(GL_STENCIL_TEST);
+	glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+	glClearDepthf(1.0f);
+	glDepthMask(GL_TRUE);
+	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+	glEnable(GL_DEPTH_TEST);
+	glDepthFunc(GL_LESS);
+	glUniform4f(l0, 1.0f, 0.0f, 0.0f, 1.0f);
+	glUniform4f(l1, 0.0f, 1.0f, 0.0f, 1.0f);
+	glDrawArrays(GL_TRIANGLES, 0, 3);
+	glUniform4f(l0, 0.0f, 0.0f, 1.0f, 1.0f);
+	glUniform4f(l1, 1.0f, 1.0f, 1.0f, 1.0f);
+	glDrawArrays(GL_TRIANGLES, 3, 6);
+	glDisable(GL_DEPTH_TEST);
+	ok &= gl_test_check(check_gl_error("msmrt draws"), 0, 0);
+
+	for (int i = 0; i < 2; i++) {
+		glBindFramebuffer(GL_READ_FRAMEBUFFER, fbo);
+		glReadBuffer(both[i]);
+		msl_resolve(fbo, dst);
+		ok &= gl_test_check(check_gl_error("msmrt resolve"), 0, 0);
+		pr_info("gl_test:   msmrt: colour attachment %d\n", i);
+		ok &= expect_px("near kept by depth", 48, TH - 1 - 16, near_px[i], 0);
+		ok &= expect_px("far outside the triangle", 16, TH - 1 - 48, far_px[i], 0);
+		ok &= msaarbo_between(32, TH - 1 - 32, near_px[i], far_px[i]);
+	}
+	glDisableVertexAttribArray(0);
+	glDeleteBuffers(1, &vbo);
+out:
+	glUseProgram(0);
+	glDeleteProgram(prog);
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glBindTexture(GL_TEXTURE_2D, 0);
+	glBindRenderbuffer(GL_RENDERBUFFER, 0);
+	glDeleteFramebuffers(1, &fbo);
+	glDeleteFramebuffers(1, &dst);
+	glDeleteRenderbuffers(3, rb);
+	glDeleteTextures(1, &tex);
+	glViewport(0, 0, TW, TH);
+	glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+	return ok ? 0 : -1;
+}
+
+/* ---- case 277: a depth texture drawn beside an EGLImage (imgdepth) ---------
+ *
+ * The colour target is case 18's image of a native buffer (pool memory, rows
+ * in order), the depth attachment a depth texture, so the GPU lays the two out
+ * differently. A ramp is drawn, the depth texture sampled into an ordinary
+ * texture target, and every pixel compared: first a ramp in x, then one in y,
+ * each one 8-bit step a pixel, so any block out of place (4x4 or 64x64) fails.
+ * 256x256: a 64x64 target is a single 64x64 block. */
+#define IMD_N 256u
+
+/* The sampled ramp in the bound framebuffer: red = (p + 0.5) / IMD_N along axis */
+static bool imd_compare(int axis)
+{
+	static const uint32_t at[5][2] = { { 1, 1 }, { 67, 5 }, { 130, 130 }, { 5, 197 }, { 250, 250 } };
+	uint32_t bad = 0, bx = 0, by = 0, got = 0, want = 0;
+
+	for (uint32_t y0 = 0; y0 < IMD_N; y0 += TH) {
+		for (uint32_t x0 = 0; x0 < IMD_N; x0 += TW) {
+			glReadPixels((GLint)x0, (GLint)y0, TW, TH, GL_RGBA, GL_UNSIGNED_BYTE, s_rows);
+			for (uint32_t y = y0; y < y0 + TH; y++) {
+				for (uint32_t x = x0; x < x0 + TW; x++) {
+					const uint32_t p = axis ? y : x;
+					const uint32_t w = ((2u * p + 1u) * 255u + IMD_N) / (2u * IMD_N);
+					const uint32_t g = s_rows[(y - y0) * TW + (x - x0)] & 0xffu;
+					const bool off = g > w + 2u || w > g + 2u;
+
+					if (off && !bad++) {
+						bx = x;
+						by = y;
+						got = g;
+						want = w;
+					}
+					for (int i = 0; i < 5; i++)
+						if (x == at[i][0] && y == at[i][1])
+							pr_info("gl_test:   imgdepth: %c ramp (%3u,%3u) = %3u  want %3u\n",
+								axis ? 'y' : 'x', x, y, g, w);
+				}
+			}
+		}
+	}
+	if (bad)
+		pr_info("gl_test:   imgdepth: %c ramp: %u of %u pixels off by more than 2; first at (%u,%u) from the bottom left: %u, want %u\n",
+			axis ? 'y' : 'x', bad, IMD_N * IMD_N, bx, by, got, want);
+	pr_info("gl_test:   imgdepth: %c ramp sampled from the depth texture  %s  [check %d]\n", axis ? 'y' : 'x',
+		bad ? "MISMATCH" : "ok", gl_test_check_no + 1);
+	return gl_test_check(!bad, got, want);
+}
+
+static int case_imgdepth(void)
+{
+	static const EGLint cfg_attribs[] = { EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_NONE };
+	static const EGLint pb_attribs[] = { EGL_WIDTH, TW, EGL_HEIGHT, TH, EGL_NONE };
+	static const EGLint ctx_attribs[] = { EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE };
+	static const float corner[6][2] = {
+		{ -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, -1 }, { 1, 1 }, { -1, 1 },
+	};
+	static struct gles_native_window nb;
+	const char *ver = (const char *)glGetString(GL_VERSION);
+	const char *ext;
+	EGLDisplay dpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+	EGLConfig cfg;
+	EGLint n = 0;
+	struct osal_gpu_mem nbmem = { 0 };
+	struct cuv_vertex v[6];
+	struct puv_vertex q[6];
+	GLuint dprog, tprog, col = 0, depth = 0, out = 0, fbo[2] = { 0, 0 }, vbo = 0, qbo = 0;
+	EGLImage img;
+	bool ok = true;
+
+	if (!ver || strncmp(ver, "OpenGL ES 2.", 12) == 0) {
+		pr_info("gl_test: case 277 imgdepth: SKIP (an ES 2.0 library has no sized depth textures)\n");
+		return -3;
+	}
+	release_harness_context();
+	if (!eglInitialize(dpy, NULL, NULL) || !eglChooseConfig(dpy, cfg_attribs, &cfg, 1, &n) || n != 1)
+		return -1;
+	if (!strstr(eglQueryString(dpy, EGL_EXTENSIONS), "EGL_KHR_image_base")) {
+		pr_info("gl_test: case 277 imgdepth: SKIP (no EGL_KHR_image_base)\n");
+		eglTerminate(dpy);
+		return -3;
+	}
+	EGLSurface pb = eglCreatePbufferSurface(dpy, cfg, pb_attribs);
+	EGLContext ctx = eglCreateContext(dpy, cfg, EGL_NO_CONTEXT, ctx_attribs);
+	if (pb == EGL_NO_SURFACE || ctx == EGL_NO_CONTEXT || !eglMakeCurrent(dpy, pb, pb, ctx)) {
+		pr_err("gl_test: imgdepth: surface/context failed (0x%x)\n", eglGetError());
+		eglTerminate(dpy);
+		return -1;
+	}
+	ext = (const char *)glGetString(GL_EXTENSIONS);
+	if (!ext || !strstr(ext, "GL_OES_EGL_image")) {
+		pr_info("gl_test: case 277 imgdepth: SKIP (no GL_OES_EGL_image)\n");
+		eglMakeCurrent(dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+		eglTerminate(dpy);
+		return -3;
+	}
+	if (osal_gpu_alloc(yakogl_heap_base(GLES_HEAP_DATA), IMD_N * IMD_N * 4u, OSAL_MEM_DATA, &nbmem) != 0) {
+		pr_err("gl_test: imgdepth: no pool memory for the native buffer\n");
+		eglMakeCurrent(dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+		eglTerminate(dpy);
+		return -1;
+	}
+	nb.phys = nbmem.phys;
+	nb.width = IMD_N;
+	nb.height = IMD_N;
+	nb.stride_bytes = IMD_N * 4u;
+	nb.format = GLES_NATIVE_FORMAT_RGBA8888;
+	img = eglCreateImage(dpy, EGL_NO_CONTEXT, EGL_NATIVE_PIXMAP_KHR, (EGLClientBuffer)&nb, NULL);
+	ok &= expect_int("image from native buffer", img != EGL_NO_IMAGE, 1);
+	dprog = link_program(gl_test_vs_src, gl_test_fs_src);
+	tprog = link_program(gl_test_uv_vs_src, gl_test_texture_fs_src);
+	if (!ok || !dprog || !tprog) {
+		ok = false;
+		goto out;
+	}
+	glGenTextures(1, &col);
+	glBindTexture(GL_TEXTURE_2D, col);
+	glEGLImageTargetTexture2DOES(GL_TEXTURE_2D, (GLeglImageOES)img);
+	glGenTextures(1, &depth);
+	glBindTexture(GL_TEXTURE_2D, depth);
+	glTexImage2D(GL_TEXTURE_2D, 0, depth_target_format(GL_DEPTH_COMPONENT, GL_UNSIGNED_INT), IMD_N, IMD_N, 0,
+		     GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, NULL);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	glGenTextures(1, &out);
+	glBindTexture(GL_TEXTURE_2D, out);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, IMD_N, IMD_N, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+	glGenFramebuffers(2, fbo);
+	glBindFramebuffer(GL_FRAMEBUFFER, fbo[0]);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, col, 0);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depth, 0);
+	ok &= msl_complete("imgdepth image + depth", fbo[0]);
+	glBindFramebuffer(GL_FRAMEBUFFER, fbo[1]);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, out, 0);
+	ok &= msl_complete("imgdepth sample target", fbo[1]);
+	ok &= gl_test_check(check_gl_error("imgdepth setup"), 0, 0);
+	if (!ok)
+		goto out;
+
+	puv_quad(q);
+	qbo = upload_vbo(q, sizeof(q));
+	for (int k = 0; k < 6; k++)
+		cuv_set(&v[k], 0, 0, 0, 0, 1, 0);
+	vbo = upload_vbo(v, sizeof(v));
+	glViewport(0, 0, IMD_N, IMD_N);
+	glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+	glClearDepthf(1.0f);
+	for (int axis = 0; axis < 2; axis++) {
+		/* NDC z = x (or y): window depth (p + 0.5) / IMD_N at pixel p */
+		for (int k = 0; k < 6; k++)
+			cuv_set(&v[k], corner[k][0], corner[k][1], corner[k][axis], 0, 1, 0);
+		glBindFramebuffer(GL_FRAMEBUFFER, fbo[0]);
+		glUseProgram(dprog);
+		glBindBuffer(GL_ARRAY_BUFFER, vbo);
+		glBufferData(GL_ARRAY_BUFFER, sizeof(v), v, GL_STATIC_DRAW);
+		cuv_attribs();
+		glBindTexture(GL_TEXTURE_2D, 0);
+		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+		glEnable(GL_DEPTH_TEST);
+		glDepthFunc(GL_LESS);
+		glDrawArrays(GL_TRIANGLES, 0, 6);
+		glDisable(GL_DEPTH_TEST);
+
+		glBindFramebuffer(GL_FRAMEBUFFER, fbo[1]);
+		glUseProgram(tprog);
+		glBindBuffer(GL_ARRAY_BUFFER, qbo);
+		glDisableVertexAttribArray(2);
+		glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(struct puv_vertex), (const void *)0);
+		glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(struct puv_vertex), (const void *)16);
+		glBindTexture(GL_TEXTURE_2D, depth);
+		glClear(GL_COLOR_BUFFER_BIT);
+		glDrawArrays(GL_TRIANGLES, 0, 6);
+		ok &= gl_test_check(check_gl_error("imgdepth draws"), 0, 0);
+		ok &= imd_compare(axis);
+	}
+out:
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glBindTexture(GL_TEXTURE_2D, 0);
+	glBindBuffer(GL_ARRAY_BUFFER, 0);
+	glUseProgram(0);
+	glDeleteProgram(dprog);
+	glDeleteProgram(tprog);
+	glDeleteFramebuffers(2, fbo);
+	glDeleteTextures(1, &col);
+	glDeleteTextures(1, &depth);
+	glDeleteTextures(1, &out);
+	glDeleteBuffers(1, &vbo);
+	glDeleteBuffers(1, &qbo);
+	if (img != EGL_NO_IMAGE)
+		eglDestroyImage(dpy, img);
+	eglMakeCurrent(dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+	eglDestroyContext(dpy, ctx);
+	eglDestroySurface(dpy, pb);
+	eglTerminate(dpy);
+	/* as case 18: the buffer goes back once nothing uses it */
+	if (g_osal->gpu_free)
+		g_osal->gpu_free(&nbmem);
+	return ok ? 0 : -1;
+}
+
 /* ---- case 203: transform feedback capture, read back (tfcap) ---------------
  *
  * docs/es3/transform-feedback.md; open: #1226, #1227. The GL
@@ -29643,6 +30107,21 @@ static int run_case(int c, int pretransform, int debug, int *ended)
 		rc = case_msaarbo();
 		if (rc == -3)
 			return -3; /* skipped by name: GL_MAX_SAMPLES < 4, or an ES 2.0 library */
+		break;
+	case 275:
+		rc = case_ms3live();
+		if (rc == -3)
+			return -3; /* skipped by name: GL_MAX_SAMPLES < 4, or an ES 2.0 library */
+		break;
+	case 276:
+		rc = case_msmrt();
+		if (rc == -3)
+			return -3; /* skipped by name: as 275, or fewer than 2 draw buffers */
+		break;
+	case 277:
+		rc = case_imgdepth();
+		if (rc == -3)
+			return -3; /* skipped by name: an ES 2.0 library, or no EGLImage */
 		break;
 	case 224: case 225: case 226: case 227: case 228: case 229:
 		rc = c == 224 ? case_negapi_texsubimage2d() :
