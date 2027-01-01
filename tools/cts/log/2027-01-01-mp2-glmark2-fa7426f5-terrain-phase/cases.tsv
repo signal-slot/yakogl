@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-mp2-glmark2-fa7426f5-terrain-phase: one line per scene and boot, ms a frame (the glmark2-frame line), read from console-boot<n>.txt; a slow K0 is a first kick of a frame with more than 250 Mcycles busy (cyc - idle)
+case	status	value	detail
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=45 pair=01 boot=1	Pass	125.694	45 frames; gl 425 us, swap 125264 us; first K0 id 9 slot 0; slow K0 0 of 45 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=45 pair=01 boot=2	Pass	125.421	45 frames; gl 425 us, swap 124991 us; first K0 id 9 slot 0; slow K0 0 of 45 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=45 pair=01 boot=3	Pass	125.630	45 frames; gl 425 us, swap 125200 us; first K0 id 9 slot 0; slow K0 0 of 45 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=45 pair=02 boot=1	Pass	125.415	45 frames; gl 425 us, swap 124989 us; first K0 id 204 slot 3; slow K0 0 of 45 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=45 pair=02 boot=2	Pass	126.476	45 frames; gl 424 us, swap 126051 us; first K0 id 204 slot 3; slow K0 0 of 45 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=45 pair=02 boot=3	Pass	125.988	45 frames; gl 425 us, swap 125562 us; first K0 id 204 slot 3; slow K0 0 of 45 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=45 pair=03 boot=1	Pass	127.923	45 frames; gl 425 us, swap 127497 us; first K0 id 399 slot 2; slow K0 0 of 45 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=45 pair=03 boot=2	Pass	126.364	45 frames; gl 425 us, swap 125938 us; first K0 id 399 slot 2; slow K0 0 of 45 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=45 pair=03 boot=3	Pass	128.083	45 frames; gl 425 us, swap 127656 us; first K0 id 399 slot 2; slow K0 0 of 45 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=45 pair=04 boot=1	Pass	126.442	45 frames; gl 425 us, swap 126016 us; first K0 id 594 slot 1; slow K0 0 of 45 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=45 pair=04 boot=2	Pass	129.384	45 frames; gl 427 us, swap 128955 us; first K0 id 594 slot 1; slow K0 0 of 45 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=45 pair=04 boot=3	Pass	126.142	45 frames; gl 425 us, swap 125716 us; first K0 id 594 slot 1; slow K0 0 of 45 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=45 pair=05 boot=1	Pass	127.586	45 frames; gl 425 us, swap 127160 us; first K0 id 789 slot 0; slow K0 0 of 45 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=45 pair=05 boot=2	Pass	126.169	45 frames; gl 424 us, swap 125743 us; first K0 id 789 slot 0; slow K0 0 of 45 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=45 pair=05 boot=3	Pass	126.480	45 frames; gl 425 us, swap 126054 us; first K0 id 789 slot 0; slow K0 0 of 45 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=45 pair=06 boot=1	Pass	126.733	45 frames; gl 424 us, swap 126307 us; first K0 id 984 slot 3; slow K0 0 of 45 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=45 pair=06 boot=2	Pass	125.585	45 frames; gl 424 us, swap 125160 us; first K0 id 984 slot 3; slow K0 0 of 45 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=45 pair=06 boot=3	Pass	125.177	45 frames; gl 425 us, swap 124751 us; first K0 id 984 slot 3; slow K0 0 of 45 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=45 pair=07 boot=1	Pass	127.034	45 frames; gl 425 us, swap 126609 us; first K0 id 1179 slot 2; slow K0 0 of 45 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=45 pair=07 boot=2	Pass	129.614	45 frames; gl 425 us, swap 129188 us; first K0 id 1179 slot 2; slow K0 0 of 45 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=45 pair=07 boot=3	Pass	128.447	45 frames; gl 425 us, swap 128021 us; first K0 id 1179 slot 2; slow K0 0 of 45 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=45 pair=08 boot=1	Pass	124.902	45 frames; gl 425 us, swap 124476 us; first K0 id 1374 slot 1; slow K0 0 of 45 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=45 pair=08 boot=2	Pass	124.870	45 frames; gl 425 us, swap 124444 us; first K0 id 1374 slot 1; slow K0 0 of 45 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=45 pair=08 boot=3	Pass	125.116	45 frames; gl 425 us, swap 124690 us; first K0 id 1374 slot 1; slow K0 0 of 45 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=48 pair=09 boot=1	Pass	126.999	48 frames; gl 417 us, swap 126581 us; first K0 id 1569 slot 0; slow K0 0 of 48 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=48 pair=09 boot=2	Pass	128.208	48 frames; gl 417 us, swap 127790 us; first K0 id 1569 slot 0; slow K0 0 of 48 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=48 pair=09 boot=3	Pass	125.121	48 frames; gl 417 us, swap 124703 us; first K0 id 1569 slot 0; slow K0 0 of 48 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=48 pair=10 boot=1	Pass	126.420	48 frames; gl 416 us, swap 126003 us; first K0 id 1767 slot 2; slow K0 0 of 48 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=48 pair=10 boot=2	Pass	128.452	48 frames; gl 417 us, swap 128034 us; first K0 id 1767 slot 2; slow K0 0 of 48 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=48 pair=10 boot=3	Pass	126.899	48 frames; gl 417 us, swap 126482 us; first K0 id 1767 slot 2; slow K0 0 of 48 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=48 pair=11 boot=1	Pass	127.748	48 frames; gl 417 us, swap 127330 us; first K0 id 1965 slot 0; slow K0 0 of 48 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=48 pair=11 boot=2	Pass	127.575	48 frames; gl 417 us, swap 127157 us; first K0 id 1965 slot 0; slow K0 0 of 48 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=48 pair=11 boot=3	Pass	125.333	48 frames; gl 417 us, swap 124915 us; first K0 id 1965 slot 0; slow K0 0 of 48 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=48 pair=12 boot=1	Pass	129.163	48 frames; gl 417 us, swap 128745 us; first K0 id 2163 slot 2; slow K0 0 of 48 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=48 pair=12 boot=2	Pass	125.280	48 frames; gl 417 us, swap 124863 us; first K0 id 2163 slot 2; slow K0 0 of 48 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=48 pair=12 boot=3	Pass	127.922	48 frames; gl 417 us, swap 127505 us; first K0 id 2163 slot 2; slow K0 0 of 48 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=48 pair=13 boot=1	Pass	125.535	48 frames; gl 417 us, swap 125117 us; first K0 id 2361 slot 0; slow K0 0 of 48 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=48 pair=13 boot=2	Pass	126.160	48 frames; gl 417 us, swap 125742 us; first K0 id 2361 slot 0; slow K0 0 of 48 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=48 pair=13 boot=3	Pass	125.669	48 frames; gl 416 us, swap 125252 us; first K0 id 2361 slot 0; slow K0 0 of 48 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=48 pair=14 boot=1	Pass	125.816	48 frames; gl 416 us, swap 125398 us; first K0 id 2559 slot 2; slow K0 0 of 48 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=48 pair=14 boot=2	Pass	126.415	48 frames; gl 417 us, swap 125997 us; first K0 id 2559 slot 2; slow K0 0 of 48 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=48 pair=14 boot=3	Pass	125.746	48 frames; gl 417 us, swap 125329 us; first K0 id 2559 slot 2; slow K0 0 of 48 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=48 pair=15 boot=1	Pass	126.618	48 frames; gl 417 us, swap 126200 us; first K0 id 2757 slot 0; slow K0 0 of 48 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=48 pair=15 boot=2	Pass	127.494	48 frames; gl 417 us, swap 127077 us; first K0 id 2757 slot 0; slow K0 0 of 48 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=48 pair=15 boot=3	Pass	124.845	48 frames; gl 417 us, swap 124427 us; first K0 id 2757 slot 0; slow K0 0 of 48 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=48 pair=16 boot=1	Pass	125.047	48 frames; gl 417 us, swap 124629 us; first K0 id 2955 slot 2; slow K0 0 of 48 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=48 pair=16 boot=2	Pass	125.819	48 frames; gl 417 us, swap 125401 us; first K0 id 2955 slot 2; slow K0 0 of 48 logged; slow frames -
+glmark2 terrain:bloom=false:tilt-shift=false:nframes=48 pair=16 boot=3	Pass	124.417	48 frames; gl 417 us, swap 123999 us; first K0 id 2955 slot 2; slow K0 0 of 48 logged; slow frames -
+glmark2 terrain:nframes=12 after=45 pair=01 boot=1	Pass	171.310	12 frames; gl 163150 us, swap 8159 us; first K0 id 65 slot 0; slow K0 0 of 6 logged; K0 busy 98.5 to 119.4 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=45 pair=01 boot=2	Pass	171.193	12 frames; gl 161750 us, swap 9441 us; first K0 id 65 slot 0; slow K0 0 of 6 logged; K0 busy 98.4 to 108.6 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=45 pair=01 boot=3	Pass	170.950	12 frames; gl 162484 us, swap 8464 us; first K0 id 65 slot 0; slow K0 0 of 6 logged; K0 busy 98.2 to 116.6 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=45 pair=02 boot=1	Pass	169.564	12 frames; gl 160715 us, swap 8848 us; first K0 id 260 slot 3; slow K0 0 of 6 logged; K0 busy 97.5 to 104.2 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=45 pair=02 boot=2	Pass	170.543	12 frames; gl 162220 us, swap 8321 us; first K0 id 260 slot 3; slow K0 0 of 6 logged; K0 busy 97.9 to 113.6 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=45 pair=02 boot=3	Pass	169.115	12 frames; gl 162213 us, swap 6900 us; first K0 id 260 slot 3; slow K0 0 of 6 logged; K0 busy 97.5 to 98.9 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=45 pair=03 boot=1	Pass	170.825	12 frames; gl 161983 us, swap 8840 us; first K0 id 455 slot 2; slow K0 0 of 6 logged; K0 busy 98.3 to 101.6 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=45 pair=03 boot=2	Pass	169.055	12 frames; gl 159992 us, swap 9062 us; first K0 id 455 slot 2; slow K0 0 of 6 logged; K0 busy 97.8 to 98.9 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=45 pair=03 boot=3	Pass	167.796	12 frames; gl 161533 us, swap 6262 us; first K0 id 455 slot 2; slow K0 0 of 6 logged; K0 busy 98.3 to 99.1 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=45 pair=04 boot=1	Pass	170.816	12 frames; gl 161259 us, swap 9555 us; first K0 id 650 slot 1; slow K0 0 of 6 logged; K0 busy 97.4 to 120.5 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=45 pair=04 boot=2	Pass	169.410	12 frames; gl 159612 us, swap 9797 us; first K0 id 650 slot 1; slow K0 0 of 6 logged; K0 busy 98.1 to 103.9 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=45 pair=04 boot=3	Pass	169.320	12 frames; gl 160883 us, swap 8435 us; first K0 id 650 slot 1; slow K0 0 of 6 logged; K0 busy 98.2 to 106.9 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=45 pair=05 boot=1	Pass	170.718	12 frames; gl 162670 us, swap 8046 us; first K0 id 845 slot 0; slow K0 0 of 6 logged; K0 busy 98.2 to 112.4 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=45 pair=05 boot=2	Pass	171.939	12 frames; gl 162893 us, swap 9045 us; first K0 id 845 slot 0; slow K0 0 of 6 logged; K0 busy 97.9 to 99.5 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=45 pair=05 boot=3	Pass	170.938	12 frames; gl 163133 us, swap 7803 us; first K0 id 845 slot 0; slow K0 0 of 6 logged; K0 busy 98.5 to 117.5 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=45 pair=06 boot=1	Pass	171.477	12 frames; gl 162631 us, swap 8844 us; first K0 id 1040 slot 3; slow K0 0 of 6 logged; K0 busy 98.1 to 112.8 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=45 pair=06 boot=2	Pass	167.186	12 frames; gl 159854 us, swap 7331 us; first K0 id 1040 slot 3; slow K0 0 of 6 logged; K0 busy 98.0 to 99.0 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=45 pair=06 boot=3	Pass	168.346	12 frames; gl 160052 us, swap 8293 us; first K0 id 1040 slot 3; slow K0 0 of 6 logged; K0 busy 97.4 to 100.5 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=45 pair=07 boot=1	Pass	168.398	12 frames; gl 160305 us, swap 8092 us; first K0 id 1235 slot 2; slow K0 0 of 6 logged; K0 busy 97.5 to 98.9 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=45 pair=07 boot=2	Pass	169.680	12 frames; gl 158445 us, swap 11235 us; first K0 id 1235 slot 2; slow K0 0 of 6 logged; K0 busy 98.1 to 106.1 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=45 pair=07 boot=3	Pass	170.991	12 frames; gl 164365 us, swap 6624 us; first K0 id 1235 slot 2; slow K0 0 of 6 logged; K0 busy 98.1 to 115.7 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=45 pair=08 boot=1	Pass	169.403	12 frames; gl 159617 us, swap 9785 us; first K0 id 1430 slot 1; slow K0 0 of 6 logged; K0 busy 97.9 to 110.7 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=45 pair=08 boot=2	Pass	170.663	12 frames; gl 160121 us, swap 10541 us; first K0 id 1430 slot 1; slow K0 0 of 6 logged; K0 busy 98.2 to 98.9 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=45 pair=08 boot=3	Pass	169.164	12 frames; gl 161212 us, swap 7950 us; first K0 id 1430 slot 1; slow K0 0 of 6 logged; K0 busy 97.9 to 109.9 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=48 pair=09 boot=1	Pass	167.748	12 frames; gl 159884 us, swap 7862 us; first K0 id 1628 slot 3; slow K0 0 of 6 logged; K0 busy 98.0 to 99.6 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=48 pair=09 boot=2	Pass	170.365	12 frames; gl 161177 us, swap 9187 us; first K0 id 1628 slot 3; slow K0 0 of 6 logged; K0 busy 98.2 to 109.0 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=48 pair=09 boot=3	Pass	167.371	12 frames; gl 158601 us, swap 8769 us; first K0 id 1628 slot 3; slow K0 0 of 6 logged; K0 busy 97.9 to 99.5 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=48 pair=10 boot=1	Pass	170.312	12 frames; gl 164709 us, swap 5602 us; first K0 id 1826 slot 1; slow K0 0 of 6 logged; K0 busy 98.1 to 120.8 Mcycles; fast; predicted slow, by the scene before -
+glmark2 terrain:nframes=12 after=48 pair=10 boot=2	Pass	172.589	12 frames; gl 164980 us, swap 7607 us; first K0 id 1826 slot 1; slow K0 0 of 6 logged; K0 busy 98.3 to 120.1 Mcycles; fast; predicted slow, by the scene before -
+glmark2 terrain:nframes=12 after=48 pair=10 boot=3	Pass	169.974	12 frames; gl 160251 us, swap 9721 us; first K0 id 1826 slot 1; slow K0 0 of 6 logged; K0 busy 98.0 to 105.7 Mcycles; fast; predicted slow, by the scene before -
+glmark2 terrain:nframes=12 after=48 pair=11 boot=1	Pass	173.846	12 frames; gl 166004 us, swap 7841 us; first K0 id 2024 slot 3; slow K0 0 of 6 logged; K0 busy 98.7 to 107.4 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=48 pair=11 boot=2	Pass	167.863	12 frames; gl 159300 us, swap 8561 us; first K0 id 2024 slot 3; slow K0 0 of 6 logged; K0 busy 97.7 to 102.9 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=48 pair=11 boot=3	Pass	172.404	12 frames; gl 163208 us, swap 9195 us; first K0 id 2024 slot 3; slow K0 0 of 6 logged; K0 busy 98.1 to 111.5 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=48 pair=12 boot=1	Pass	167.692	12 frames; gl 158771 us, swap 8919 us; first K0 id 2222 slot 1; slow K0 0 of 6 logged; K0 busy 98.0 to 100.7 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=48 pair=12 boot=2	Pass	169.984	12 frames; gl 161330 us, swap 8652 us; first K0 id 2222 slot 1; slow K0 0 of 6 logged; K0 busy 98.3 to 109.2 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=48 pair=12 boot=3	Pass	168.814	12 frames; gl 160157 us, swap 8656 us; first K0 id 2222 slot 1; slow K0 0 of 6 logged; K0 busy 98.2 to 105.2 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=48 pair=13 boot=1	Pass	170.366	12 frames; gl 161596 us, swap 8769 us; first K0 id 2420 slot 3; slow K0 0 of 6 logged; K0 busy 98.4 to 103.2 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=48 pair=13 boot=2	Pass	168.536	12 frames; gl 158834 us, swap 9701 us; first K0 id 2420 slot 3; slow K0 0 of 6 logged; K0 busy 98.0 to 101.8 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=48 pair=13 boot=3	Pass	168.515	12 frames; gl 159139 us, swap 9374 us; first K0 id 2420 slot 3; slow K0 0 of 6 logged; K0 busy 97.8 to 101.3 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=48 pair=14 boot=1	Pass	168.726	12 frames; gl 158897 us, swap 9828 us; first K0 id 2618 slot 1; slow K0 0 of 6 logged; K0 busy 98.2 to 101.3 Mcycles; fast; predicted slow, by the scene before -
+glmark2 terrain:nframes=12 after=48 pair=14 boot=2	Pass	169.704	12 frames; gl 160912 us, swap 8790 us; first K0 id 2618 slot 1; slow K0 0 of 6 logged; K0 busy 98.3 to 109.3 Mcycles; fast; predicted slow, by the scene before -
+glmark2 terrain:nframes=12 after=48 pair=14 boot=3	Pass	168.197	12 frames; gl 159565 us, swap 8631 us; first K0 id 2618 slot 1; slow K0 0 of 6 logged; K0 busy 97.9 to 103.3 Mcycles; fast; predicted slow, by the scene before -
+glmark2 terrain:nframes=12 after=48 pair=15 boot=1	Pass	168.963	12 frames; gl 160456 us, swap 8506 us; first K0 id 2816 slot 3; slow K0 0 of 6 logged; K0 busy 98.2 to 105.0 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=48 pair=15 boot=2	Pass	169.842	12 frames; gl 160976 us, swap 8865 us; first K0 id 2816 slot 3; slow K0 0 of 6 logged; K0 busy 98.4 to 104.0 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=48 pair=15 boot=3	Pass	169.758	12 frames; gl 160412 us, swap 9345 us; first K0 id 2816 slot 3; slow K0 0 of 6 logged; K0 busy 97.9 to 100.0 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=48 pair=16 boot=1	Pass	171.517	12 frames; gl 163198 us, swap 8318 us; first K0 id 3014 slot 1; slow K0 0 of 6 logged; K0 busy 97.9 to 125.8 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=48 pair=16 boot=2	Pass	168.620	12 frames; gl 158478 us, swap 10140 us; first K0 id 3014 slot 1; slow K0 0 of 6 logged; K0 busy 97.6 to 99.2 Mcycles; fast; predicted fast, by the scene before -
+glmark2 terrain:nframes=12 after=48 pair=16 boot=3	Pass	168.360	12 frames; gl 160041 us, swap 8318 us; first K0 id 3014 slot 1; slow K0 0 of 6 logged; K0 busy 97.6 to 100.8 Mcycles; fast; predicted fast, by the scene before -
