@@ -768,6 +768,11 @@ right. `volume_again` draws from three of them sixteen times in a row, with
 another texture, filter or texels between some of the draws. The log of each
 picture says how many draws the library recorded as the one before over again.
 
+`functions_h` and `functions_m` (`src/pictures/functions.rs`) are in GLSL ES 3.00 with
+the work in functions: light and material structures, matrices and a local
+array passed in, a uniform array of lights in a loop, an `inout` structure
+that sums the light.
+
 Each picture is drawn in a child process, so a refused shader, a crash or a
 hang costs that picture only; its line in `results.tsv` says which it was
 and why (`src/pictures/run.rs` has the columns and the statuses), and
