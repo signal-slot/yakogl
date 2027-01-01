@@ -175,6 +175,12 @@ board_lock_record_alive() {
 	[ -n "$_rp" ] && board_lock_same_process "$_rp" "$(board_lock_field ticks)"
 }
 
+# Whole seconds since boot (/proc/uptime), a clock nothing sets.
+board_lock_uptime() {
+	read -r _up _ < /proc/uptime
+	printf '%s' "${_up%.*}"
+}
+
 # The watchdog: board_lock_watchdog <pid> <ticks> <seconds>. It looks at the
 # runner (pid AND start ticks) once a second and ends as soon as the runner
 # is gone, however it ended: a runner killed with SIGKILL runs no EXIT trap
@@ -191,10 +197,16 @@ board_lock_record_alive() {
 # ticks check makes the kill go only to the runner; between the last
 # check and the kill there is no guard, a window of one fork rather than
 # of HOLD_MAX.
+#
+# The seconds are counted on board_lock_uptime, not on `date +%s`: a hold is
+# a duration, and a step of the wall clock (NTP, a hand-set date) must not
+# kill a working run or keep a wedged one. Until issue #36881 the self-test's
+# faked `date`, which puts the runner's board wait past its deadline, also
+# reached this loop, and the watchdog ended the run it was guarding (rc 143).
 board_lock_watchdog() {
-	_wd_end=$(( $(date +%s) + $3 ))
+	_wd_end=$(( $(board_lock_uptime) + $3 ))
 	while board_lock_same_process "$1" "$2"; do
-		if [ "$(date +%s)" -ge "$_wd_end" ]; then
+		if [ "$(board_lock_uptime)" -ge "$_wd_end" ]; then
 			echo "board_lock: $(date '+%F %T') pid $1 held the board past ${3}s; killing the run" >&2
 			echo "board_lock: if that was a working run, HOLD_MAX is too low for what" >&2
 			echo "board_lock: this runner does while holding the lock -- set it higher" >&2

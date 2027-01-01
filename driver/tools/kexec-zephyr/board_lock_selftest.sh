@@ -592,8 +592,11 @@ case "\$last" in
 	exit 255 ;;
 'cat /proc/sys/kernel/random/boot_id')
 	# a board that does not come back: no answer, and the clock (the fake
-	# date) is past the deadline from the first look on
-	if [ -n "\${T6_FAKE_GONE:-}" ]; then touch "$tmp/gone"; exit 255; fi
+	# date) is past the deadline from the first look on. The answer takes
+	# 2 s after that, so the lock watchdog (a look a second) runs while the
+	# date is faked in every run, not only when the host is slow: it must not
+	# take the faked date for its own clock (issue #36881).
+	if [ -n "\${T6_FAKE_GONE:-}" ]; then touch "$tmp/gone"; sleep 2; exit 255; fi
 	# A new Linux once the image jumped; with T6_FAKE_BACK_AFTER_PICTURE, only
 	# once the capture loop has its first picture of the jump (the fake
 	# connected marks loop-picture when it has written a screen-SSS.jpg).
