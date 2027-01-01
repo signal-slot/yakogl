@@ -33,6 +33,7 @@ GALCORE_CAPTURE_DIR=/dev/shm/cap GALCORE_CAPTURE_SKIP=200 GALCORE_CAPTURE_KEEP=8
 | `GALCORE_CAPTURE_DIR` | an existing directory without an earlier capture's `index.txt` | nothing is captured |
 | `GALCORE_CAPTURE_SKIP` | commits to let pass first | 0 |
 | `GALCORE_CAPTURE_KEEP` | commits to copy after those | 16 |
+| `GALCORE_CAPTURE_CODE` | `1`: also save the programs those commits draw with | `0`: no programs |
 
 The unit is the commit, not the frame: the ioctl does not say where a frame
 ends, and a frame may take more than one commit. At its exit the process says
@@ -50,13 +51,46 @@ value, and every other command as `../cs_decode.py` does. It exits 1 when the
 capture is not whole. `../cs_decode.py` reads a `.cs` file too, for its
 `--final-state`.
 
+A saved program is printed after its commit, a line per instruction with its
+four words. With `YAKOGL_TOOLS` naming a `yakogl-tools` binary (`cargo build
+-p yakogl-tools`), each line also has the text of its `etna-dis`; an
+instruction that `etna-dis` does not know is marked and the rest still printed.
+
+## Programs
+
+The commands name the vertex and the pixel program by GPU address and length
+only. With `GALCORE_CAPTURE_CODE=1` the library finds the process's own CPU
+mapping of that address and saves the program's words as they are at the
+commit:
+
+- It keeps a list of buffers from the results of the calls that make them:
+  allocate and wrap give a buffer's handle and size, lock its GPU address, its
+  CPU address, or both. An unlock or a release takes the addresses off the
+  list before the driver gets the call. A GPU address belongs to the buffer
+  that was locked at it last, per hardware type.
+- It reads the commands of every commit up to the last kept one, skipped ones
+  too, because a program set once stays set; it keeps this per galcore
+  context. The states are `VS_INST_ADDR` with `VS_HALTI5_RANGE_HIGH`, and
+  `PS_INST_ADDR` with `PS_HALTI5_RANGE_HIGH`: a GPU that is told its programs
+  in other states gets a report, not a program.
+- At each draw of a kept commit it saves the two programs in effect, each once
+  per commit. A program is read only if it lies whole in a listed buffer that
+  has a CPU address now. Otherwise nothing is read, and the reason is an
+  `error` line of the index and a line on stderr.
+
+The library must be loaded from the process's start: a buffer locked before it
+came is not on the list. It does not see the device being closed.
+
 ## What is written
 
 - `commit-<number>.cs`: each piece of the commit, in the order the driver
   runs them, as a 32-bit byte length and that many bytes.
+- `commit-<number>.<vertex|pixel>-<GPU address>-<instructions>.bin`, with
+  `GALCORE_CAPTURE_CODE`: a program's words and nothing else, which
+  `yakogl-tools etna-dis <file>` reads too.
 - `index.txt`: a line per commit (time, thread, the size of the block the
   caller passed), a line per piece (its words, core, engine, GPU address),
-  a line per error, and at a normal exit the totals. A process that is killed
+  a line per program saved, a line per error, and at a normal exit the totals. A process that is killed
   leaves no `end` line; the commits before it are whole.
 
 A piece is the caller's own commands: what lies between the two ends it
@@ -69,7 +103,8 @@ A capture does not show:
 - what galcore adds: those ends, and its own context buffer, which it runs
   before a commit when the commit's context is not the one that ran last (a
   process's first commit, or after another process's work);
-- memory the stream only points at: shader code, textures, vertices;
+- memory the stream only points at: textures, vertices, and shader code
+  without `GALCORE_CAPTURE_CODE`;
 - a semaphore that galcore patches into the buffer (`patches 1` on the piece
   says there is a patch list; most kinds change no word).
 
@@ -82,8 +117,8 @@ under `drivers/mxc/gpu-viv/hal/`:
 
 | file | what | sha256 |
 |---|---|---|
-| `kernel/inc/shared/gc_hal_driver_shared.h` | the request number, the interface block, the commit | `23bea75037675c20567eb8d77e103fd4d859e65c2634935065db75d1501df222` |
-| `kernel/inc/shared/gc_hal_enum_shared.h` | the command codes | `1850b25702be8416c3a84380afe2e77b8cbfc55b5d4dd20ea0d9841ef92b527d` |
+| `kernel/inc/shared/gc_hal_driver_shared.h` | the request number, the interface block, the commit, the calls about a buffer | `23bea75037675c20567eb8d77e103fd4d859e65c2634935065db75d1501df222` |
+| `kernel/inc/shared/gc_hal_enum_shared.h` | the command codes, a lock's and an unlock's bits | `1850b25702be8416c3a84380afe2e77b8cbfc55b5d4dd20ea0d9841ef92b527d` |
 | `os/linux/kernel/gc_hal_kernel_os.h` | the ioctl's argument | `1988bb84632a42183f49540a7d52137d3faecaca25c4ed50c9b2fb44569822d9` |
 | `kernel/inc/gc_hal_version.h` | the version | `e56d49ce11ee400d954c1bd9fe0bc91552acb1ed8bb628c4a1d167eb4097677c` |
 
@@ -97,6 +132,24 @@ How the driver uses them was read from `os/linux/kernel/gc_hal_kernel_driver.c`
 - A commit is split in two ways, both linked lists of user addresses: a list
   of sub-commits (one per core), and in each a list of buffer pieces. The
   library follows both as the driver does.
+
+How a buffer gets and loses its addresses was read from `kernel/gc_hal_kernel.c`
+(`gckKERNEL_Dispatch`, `_AllocateLinearMemory`, `_WrapUserMemory`,
+`_LockVideoMemory`, `_UnlockVideoMemory`, `_ReleaseVideoMemory`),
+`kernel/gc_hal_kernel_video_memory.c` (`gckVIDMEM_NODE_LockCPU`,
+`gckVIDMEM_NODE_UnlockCPU`) and `os/linux/kernel/gc_hal_kernel_os.c`
+(`gckOS_LockPages`, `gckOS_UnlockPages`):
+
+- Only a lock returns both addresses. Its bits say which it is asked for; one
+  asked for the GPU address alone returns 0 as the CPU address, and one asked
+  for the mapping alone leaves the GPU address as the caller had it.
+- Allocate and wrap return the handle and the size, no address. The map call
+  returns a CPU address without a GPU address, so the library leaves it out.
+- The driver counts a buffer's mappings, and some memory stays mapped after an
+  unlock. The library takes the first unlock as the end: it may then report a
+  program it could have read, but reads none that is gone.
+- A failed call has its error in the interface block; the `ioctl()` itself
+  returns 0.
 
 **Another version.** Before the first commit the library asks the running
 galcore for its version. If it is not the one above, build number included,
@@ -114,5 +167,5 @@ enters the kernel without libc, which a preload library cannot see.
 
 ## Self-test
 
-`selftest/selftest.py` runs the library on the host between a client that
-commits known words and a fake galcore. It needs a C compiler only.
+`selftest/selftest.py` runs the library on the host between clients that
+commit known words and a fake galcore. It needs a C compiler only.
