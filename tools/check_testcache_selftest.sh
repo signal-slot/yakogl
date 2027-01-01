@@ -17,9 +17,10 @@
 #
 # And the input keys of the other rows (rowkey): a keyed row records, is
 # not run again with the same key, runs again when an input changes, and a
-# red keyed row is never recorded. Every real row key is then checked
-# against a known positive (a change to one input it names moves it) and a
-# negative (a document, or the inputs of the other rows, leave it).
+# red keyed row is never recorded. The gate's own rows are then held to the
+# positive alone: a change to an input they name moves their key. What leaves
+# a key where it is depends on what a row declares, so it is checked on rows
+# this self-test declares in its tree, one for each key function.
 #
 # All of it runs in $work/tree, a git worktree of HEAD with the checkout's
 # uncommitted changes on top, so the keys hold what the checkout's hold (blob
@@ -421,8 +422,39 @@ row_keys() {
   env "$@" YAKOGL_CHECK_INPUT_KEYS=1 YAKOGL_CHECK_PATHS=src/gl/draw.rs tools/check.sh --changed HEAD 2>&1 |
     sed 's/\x1b\[[0-9;]*m//g' | sed -n 's/^key   //p' | sort
 }
+# The own rows: one for each key function, declared here in the tree, in the
+# header of a script that is never run. The gate's rows may name any input,
+# a whole vendored tree too: that runs them more often and hides nothing. So
+# only for these rows is it known which changes must leave the key. The two
+# functions that need PCO_SHC have a row where the gate's row has one.
+own=tools/testcache_own
+own_label="tools   own row: "
+# own_row <key function> <arguments> [<script whose --probe says it can run>]
+own_row() {
+  printf '#\n'
+  printf '# gate-row: %s\n' "row: $own_label$1" "run: $own/rows.sh" "rowkey: $1 $2" ${3:+"gap-unless: $3 --probe"}
+}
+mkdir "$own" && echo input > "$own/input" || exit 2
+{
+  printf '#!/bin/sh\n'
+  own_row key_python_row "$own/input"
+  own_row key_host_cc_row "$own/input"
+  own_row key_host_cc_python_row "$own/input"
+  own_row key_perf_page_row "$own/input"
+  own_row key_prove gpu-powervr
+  own_row key_release_archives ""
+  own_row key_mesa_table "" tools/gate/rows/pvr-mesa-table.sh
+  own_row key_spm_load "" tools/gate/rows/pvr-spm-load.sh
+} > "$own/rows.sh"
+chmod +x "$own/rows.sh" && git add "$own" || exit 2
 k0=$(row_keys)
-want_rows="tools   am62p netboot TFTP server
+want_rows="${own_label}key_python_row
+${own_label}key_host_cc_row
+${own_label}key_host_cc_python_row
+${own_label}key_perf_page_row
+${own_label}key_prove
+${own_label}key_release_archives
+tools   am62p netboot TFTP server
 tools   am62p netboot UART phases
 tools   am62p-gles3-tree: generator self-test and table check
 no table in the artefact
@@ -445,55 +477,86 @@ if grep -q 'not made' <<<"$k0"; then
   fails=$((fails + 1))
 fi
 [ -n "${PCO_SHC-}" ] || echo "check_testcache_selftest: no PCO_SHC; the Mesa table's key was not checked"
-# moved <label> <regex of the rows whose key must move> <keys after>: every
-# other row's key is the same as before.
+# moved <label> <key functions> <regex of the gate's rows> <keys after>: the
+# own rows of those functions have a new key and every other own row has the
+# one it had; each of the gate's rows the regex names has a new key, and it
+# names at least one. The gate's other rows are not looked at.
 moved() {
-  local label=$1 want=$2 after=$3 name before_k after_k
+  local label=$1 fns=$2 rows=$3 line name key want named=0
+  local -A after=()
+  while IFS= read -r line; do
+    [ -z "$line" ] || after["${line% *}"]=${line##* }
+  done <<< "$4"
   while IFS= read -r line; do
     name=${line% *}
-    before_k=${line##* }
-    after_k=$(printf '%s\n' "$after" | grep -F "$name " | sed 's/.* //')
-    checks=$((checks + 1))
-    if grep -qE "$want" <<<"$name"; then
-      [ "$before_k" != "$after_k" ] || { echo "FAIL $label: the key of '$name' did not move"; fails=$((fails + 1)); }
+    if [[ $name == "$own_label"* ]]; then
+      want=same
+      [[ ${name#"$own_label"} =~ ^($fns)$ ]] && want=differ
     else
-      [ "$before_k" = "$after_k" ] || { echo "FAIL $label: the key of '$name' moved"; fails=$((fails + 1)); }
+      [ -n "$rows" ] && [[ $name =~ $rows ]] || continue
+      want=differ
+      named=1
     fi
+    key=${after["$name"]-}
+    checks=$((checks + 1))
+    if ! [[ $key =~ ^[0-9a-f]{64}$ ]]; then
+      echo "FAIL $label: no key for '$name'"
+    elif [ "$want" = differ ] && [ "$key" = "${line##* }" ]; then
+      echo "FAIL $label: the key of '$name' did not move"
+    elif [ "$want" = same ] && [ "$key" != "${line##* }" ]; then
+      echo "FAIL $label: the key of '$name' moved"
+    else
+      continue
+    fi
+    fails=$((fails + 1))
   done <<< "$k0"
+  [ -z "$rows" ] || [ "$named" -eq 1 ] || { echo "FAIL $label: no row of the gate matches '$rows'"; fails=$((fails + 1)); }
 }
-moved "nothing changed" '^$' "$(row_keys)"
+# A key that is not the same twice is never found again: for every row.
+checks=$((checks + 1))
+diff <(printf '%s\n' "$k0") <(row_keys) > "$work/twice" ||
+  { echo "FAIL nothing changed: keys moved"; sed 's/^/    /' "$work/twice"; fails=$((fails + 1)); }
 probe() {
   echo probe > "$1"
-  moved "$2" "$3" "$(row_keys)"
+  moved "$2" "$3" "$4" "$(row_keys)"
   rm -f "$1"
 }
-probe docs/.testcache-selftest-probe "a document" '^$'
-probe tools/shaders/.testcache-selftest-probe "a shader source" '^(gen     precompiled table|gen     tests/reference|no )'
-probe tests/fixtures/precompile_testcache_probe.txt "a precompile fixture" '^gen     precompiled table'
-probe src/.testcache-selftest-probe "a library source" '^no '
-probe third_party/mesa-26.2.1/.testcache-selftest-probe "a C source build.rs compiles" '^no '
-probe tools/testdata/am62p-netboot-testcache-probe.uart.ts "a UART capture" 'netboot UART'
+probe docs/.testcache-selftest-probe "a document" '' ''
+probe tools/shaders/.testcache-selftest-probe "a shader source" 'key_prove|key_release_archives|key_mesa_table' '^(gen     precompiled table|gen     tests/reference|no .* in the artefact$)'
+probe tests/fixtures/precompile_testcache_probe.txt "a precompile fixture" key_prove '^gen     precompiled table'
+probe src/.testcache-selftest-probe "a library source" key_release_archives '^no .* in the artefact$'
+probe third_party/mesa-26.2.1/.testcache-selftest-probe "a C source build.rs compiles" key_release_archives '^no .* in the artefact$'
+probe tools/testdata/am62p-netboot-testcache-probe.uart.ts "a UART capture" '' '^tools   am62p netboot UART phases$'
 # A tracked file each Python row names, changed in place and restored.
 change() {
   cp "$1" "$work/restore"
   echo "# probe" >> "$1"
-  moved "$2" "$3" "$(row_keys)"
+  moved "$2" "$3" "$4" "$(row_keys)"
   cp "$work/restore" "$1"
 }
-change tools/tftp_oneshot.py "the TFTP server" 'TFTP server'
-change tools/cts/am62p-gles3-tree.txt "the GLES3 tree table" 'am62p-gles3-tree'
-change tools/cts/pi4-gles3-tree.txt "the Pi 4 GLES3 tree table" '^tools   pi4-gles3-tree\.txt '
-change tools/cts/imx8mp-gles3-tree.txt "the i.MX8MP GLES3 tree table" '^tools   imx8mp-gles3-tree\.txt '
-change tools/cts/mali-gles2-tree.txt "the T6 GLES2 tree table" '^tools   mali-gles2-tree\.txt '
-change tests/reference/blobs.rs "the committed Mesa table" '^(gen     tests/reference|no )'
+change "$own/input" "the input the own rows name" 'key_python_row|key_host_cc_row|key_host_cc_python_row|key_perf_page_row' ''
+change tools/tftp_oneshot.py "the TFTP server" '' '^tools   am62p netboot TFTP server$'
+change tools/cts/am62p-gles3-tree.txt "the GLES3 tree table" '' '^tools   am62p-gles3-tree: '
+change tools/cts/pi4-gles3-tree.txt "the Pi 4 GLES3 tree table" '' '^tools   pi4-gles3-tree\.txt '
+change tools/cts/imx8mp-gles3-tree.txt "the i.MX8MP GLES3 tree table" '' '^tools   imx8mp-gles3-tree\.txt '
+change tools/cts/mali-gles2-tree.txt "the T6 GLES2 tree table" '' '^tools   mali-gles2-tree\.txt '
+change tests/reference/blobs.rs "the committed Mesa table" 'key_release_archives|key_mesa_table' '^(gen     tests/reference|no .* in the artefact$)'
 # The environment: the toolchain's variables, the interpreter's. Rows whose
 # key holds the toolchain (key_toolchain) move with RUSTFLAGS: the precompile
 # table rows, the rows that read their artefacts, and the glmark2 PERF page
 # row, whose run.sh builds the decoder binary with cargo.
-moved "RUSTFLAGS" '^(gen     precompiled table|no |host    glmark2 PERF page)' "$(row_keys RUSTFLAGS=--cfg=testcache_probe)"
-# The interpreter's moves the tools rows, and the frame dump row, whose test
-# decodes with a Python script (key_host_cc_python_row).
-moved "PYTHONPATH" '^(tools |host    glmark2 frame dump rows)' "$(row_keys PYTHONPATH=/nonexistent)"
-moved "PCO_DEBUG" '^gen     tests/reference' "$(row_keys PCO_DEBUG=probe)"
+moved "RUSTFLAGS" 'key_perf_page_row|key_prove|key_release_archives' \
+  '^(gen     precompiled table|no .* in the artefact$|host    glmark2 PERF page)' "$(row_keys RUSTFLAGS=--cfg=testcache_probe)"
+# The interpreter's moves every keyed row whose command runs python3 (a key
+# function without the interpreter would be a missing input), and the frame
+# dump row, whose script runs it.
+py_rows=$(tools/check_rows.py --blocks | awk -F$'\x1f' '$1 == "row" && $5 != "" {
+    for (i = 13; i <= NF; i++) if ($i ~ /(^|[ ;&])python3( |$)/) { print $3; next }
+  }' | sed 's/[][\\.*^$+?(){}|]/\\&/g' | paste -sd'|')
+moved "PYTHONPATH" 'key_python_row|key_host_cc_python_row' \
+  "^($py_rows|host    glmark2 frame dump rows: .*)\$" "$(row_keys PYTHONPATH=/nonexistent)"
+mesa_row=
+grep -q '^gen     tests/reference' <<<"$k0" && mesa_row='^gen     tests/reference'
+moved "PCO_DEBUG" key_mesa_table "$mesa_row" "$(row_keys PCO_DEBUG=probe)"
 echo "check_testcache_selftest: $checks checks run (planned $checks), $fails failed"
 [ "$fails" -eq 0 ]
