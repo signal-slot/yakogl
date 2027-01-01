@@ -3,8 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 """Tests of sweep_passsets.py's record order and its host-fixed table
 (docs/notes/mali-sweep-shrink.md), on synthetic records and on tools/cts/log:
-the board records are read here and not by a cargo test, so tools/cts/log
-stays outside the test rows' tree key. 13 tests.
+the board records are read here and not by a cargo test. 13 tests.
 
     python3 -I tools/mali/sweep-shrink-selftest.py
 

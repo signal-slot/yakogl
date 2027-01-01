@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# A test row: cargo_test, its cache of the binaries that passed, the tree
-# key of what the tests read, the tests a file declares against those that
+# A test row: cargo_test, its cache of the binaries that passed, the key of
+# the tree they ran in, the tests a file declares against those that
 # ran, and nextest. A part of tools/check.sh.
 
 # The target directories, one per build, and check.sh's cargo (cargo_build,
@@ -23,13 +23,16 @@ cargo_state
 # row that greps the output reads what `cargo test` printed. A failing
 # binary is named at the end with its log.
 #
-# A binary that already passed on main is not run again. Its key is the
-# sha256 of its bytes, the arguments it gets, its directory, the
-# environment (test_env_key) and the tracked files the tests read at run
-# time (test_tree_key). An entry for the key in YAKOGL_TEST_OK holds the
-# main commit that recorded it and the binary's log, which the row prints
-# instead. Entries are written only when YAKOGL_CHECK_RECORD=<commit> is
-# set: the gate's run on main sets it, a pull request's run never does.
+# A binary that already passed on main in the same tree is not run again.
+# Its key is the sha256 of its bytes, the arguments it gets, its directory,
+# the environment (test_env_key) and the tree it runs in (test_tree_key:
+# every file of the checkout, so no list says which ones a test reads). An
+# entry for the key in YAKOGL_TEST_OK holds the main commit that recorded
+# it and the binary's log, which the row prints instead. Entries are written
+# only when YAKOGL_CHECK_RECORD=<commit> is set: the gate's run on main
+# sets it, a pull request's run never does. What it finds is the binary a
+# run on main already ran in an earlier row (the same bytes, arguments,
+# directory and environment in two rows), and a pass of the same tree.
 # A row prints `skip   <binary> (passed on main <commit>)` for each binary
 # it did not run, outside the row's captured output, so the log says it.
 #
@@ -87,115 +90,29 @@ test_env_key() {
   sha256sum < "$f" | cut -c1-64
 }
 
-# The files the test binaries read at run time. A binary's bytes already
-# hold what it was compiled from (include_str!, #[path]); these are what the
-# tests open while they run. Derived from the code (every fs::read,
-# read_dir, File::open, Command and path literal in the test code of the
-# workspace) and measured: every test binary of every test row of this
-# script (580 binaries, 2026-10-12) run under strace opened, inside the
-# checkout, these paths and its own scratch under build/test-tmp, and
-# nothing else. The tree key row (tree_key_scan below) fails when a path
-# literal in test code names a file outside them.
-TEST_TREE_PATHS=(
-  tools/shaders                                  # the corpus tests and the source lists
-  tests/fixtures tests/reference                 # pinned results; the triangle check's tables
-  tools/cts/testdata tools/cts/wedge_probe       # tests/temps_survey.rs, usc_survey.rs
-  tools/cts/gles2-mustpass.txt tools/cts/gles3-mustpass.txt  # tests/es3_shaderc_infolog.rs reads the GLES3 list
-  tools/testdata/record-decode.txt
-  driver/tools/pvrlab/gl_test.c                  # yakogl-tools msaarec: the record layout's constants
-  driver/zephyr/lib/board/imx8mp/gc_result.h     # yakogl-tools record (these three)
-  driver/zephyr/lib/board/include/yakogl_record.h driver/rust/include/yakogl_drivers.h
-  driver/rust/tests/gm-record                    # the GM_PAGE page session: yakogl-drivers board, yakogl-tools record
-  tools/v3d/tri-shaders     # the V3D chain tests (library)
-  driver/src/v3d src/osal third_party/mesa-26.2.1 # tests/v3d_glmark2_mem.rs compiles C with cc
-  tools/mali                                     # src/mali/genxml/mesa_tests.rs: gen_pack_rs.py, pack_ref.c
-  src/gl/state.rs                                # tests/v3d71_limits.rs reads the GL core's limits
-  tests/pvr_vertex_pds_zero.c                    # tests/pvr_vertex_pds_zero.rs builds it with cc
-  # tests/v3d71_verify_corpus.rs runs glsl2v3d.py when V3D_SHC is set; the
-  # script imports the two Vivante modules and reads gen_gl_test_shaders.py
-  tools/v3d/glsl2v3d.py tools/vivante/glsl2vivante.py tools/vivante/es100.py
-  driver/tools/pvrlab/gen_gl_test_shaders.py
-  # tests/v3d71_mesa_corpus.rs reads the table, and runs the script that
-  # remakes it when V3D_SHC is set
-  tools/v3d/es100_counts_71.tsv tools/v3d/es100_ref71.sh
-  tools/pco_shc/usc_blobs.txt                    # tests/pvr_ld_encode.rs: the programs' words
-  # the PowerVR tests that build the driver's PDS and render C with cc
-  # (src/pvr/backend_tests.rs a_patched_vertex_program_equals_a_fresh_one,
-  # tests/es3_pvr_*_pds.rs, es3_pvr_flatshade.rs, pvr_render_rt4.rs): their
-  # C files and what they include (cc -MM), Mesa's being keyed above
-  driver/compat/pvr_mesa.h driver/compat/pvr_mesa_pds.c driver/src/pvr/generated
-  driver/src/pvr_pds_pixel_event_gen.c driver/src/pvr_pds_pixel_event_gen.h
-  driver/src/pvr_pds_render_gen.c driver/src/pvr_pds_render_gen.h driver/src/pvr_render.h
-  driver/src/pvr_render_regs.c driver/src/pvr_render_regs.h driver/src/pvr_types.h driver/src/pvr_usc_eot_blob.h
-  tests/es3_pvr_divisor_pds.c tests/es3_pvr_divisor_pds_many.c tests/es3_pvr_flatshade_pds.c
-  tests/es3_pvr_instanceid_pds.c tests/pvr_render_rt4.c tests/pvr_vertex_pds_patch.c
-  tests/pvr_dma_pds_patch.c tests/pvr_state_words_patch.c
-  # their cc -I directories: a header there that a keyed file includes
-  # later is read too, so the directories, not only today's -MM list
-  driver/src driver/compat
-  # the V3D 7.1 tests (tests/v3d71_*.rs) compare with the Pi 5's dumps and
-  # the shader lists, and read the documents and sources they cite
-  tools/v3d/pi5 tools/v3d/gltest-shaders71
-  driver/docs/rpi5-v3d71-facts.md docs/notes/pre-study-rpi5.md
-  src/v3d/zskeep71.rs src/v3d/backend.rs src/v3d/ffi.rs src/shaderc/online/v3d/select.rs
-  # tests/v3d71_nostd_scan.rs reads each file of its FILES list under src/v3d;
-  # tests/shaderc71_ref_tables.rs lists tools/v3d for its *_counts_71.tsv
-  # tables, and tests/v3d_sim_mesa.rs reads the pin sources, tools/v3d/pin-shaders
-  src/v3d tools/v3d
-  # tests/pvr_tq_mipmap.rs reads the symbol's Kconfig, CMake and manifest lines
-  driver/zephyr/CMakeLists.txt zephyr/CMakeLists.txt capi/yakogl_capi.cmake
-  driver/rust/Cargo.toml capi/Cargo.toml src/pvr/Cargo.toml
-  # tests/common/board_fact.rs runs tools/board.sh, which sources tools/board/
-  tools/board.sh tools/board
-  # the paths the tests name by concat!(env!("CARGO_MANIFEST_DIR"), "/..."),
-  # "{ROOT}/..." in format!, and .join() chains, and read at run time
-  # (include_str! and #[path] ones are in the binary's bytes); the scratch
-  # they write, build/test-tmp, is not a tracked input and is not keyed
-  docs/notes/v3d71-refusals.md                   # tests/v3d71_gl_table.rs
-  driver/samples/zephyr                          # tests/stm32mp2_reserved_memory.rs: the DK overlays (read_dir)
-  driver/zephyr/lib/board/stm32mp2               # tests/stm32mp2_reserved_memory.rs: the overlays of the board lib
-  driver/src/vivante/hw                          # tests/gc_tiled_regs_mesa.rs, es3_*_gc.rs, gc_*.rs: the *.xml.h headers
-  driver/tools/offsetof/ddk-cflags.sh            # driver/rust/src/gpu/pvr/transfer.rs runs it
-  src/backend.h                                  # tests/es3_float_surf_abi.rs
-  include                                        # tests/v3d_osal_windows.rs: a cc -I directory; tests/osal_query_ids.rs
-  src/core/osal                                  # tests/osal_query_ids.rs lists the directory
-  src/pvr/backend.rs src/pvr/ffi.rs              # tests/es3_pvr_divisor_pds_many.rs
-  src/v3d/ffi71_layout_check.c                   # tests/v3d71_ffi.rs compiles it with cc
-  tools/v3d/gltest-shaders71-tex                 # tests/v3d71_gltest_tex_shaders.rs
-  tools/v3d/tri-shaders71/ours_passthrough_interp_color.json  # tests/v3d71_tri_shaders.rs
-  tools/v3d/tri-shaders71/ours_passthrough_interp_color.h
-  tools/vivante                                  # tests/v3d71_ref/mod.rs runs glsl2vivante.py from it
-  # the sites the scanner reads since it follows concat!/format!/join forms
-  # to the directory (tree-key-scanner-b2): a crate's ../docs, a directory
-  # listing, an include path of a cc run, a committed pair (tools/precompile)
-  driver/docs                                    # driver/rust golden tests: the T6 and MP25 display dumps
-  driver/src driver/compat                       # cc -I directories of the PowerVR PDS tests
-  tools/v3d                                      # tests/shaderc71_ref_tables.rs lists the directory
-  tools/precompile/describe                      # tools/precompile's describe test
-)
-# tree_key_scan: the row that checks the list above against the test code
-# (tools/check_tree_key_scan.py over TREE_KEY_SCAN_DIRS). The row is
-# declared in tools/check.rows; TREE_KEY_ROW is its label for the
-# --tree-key-scan mode, which runs it alone. TREE_KEY_SCAN_DIRS are the
-# directories whose .rs files it reads (a `*` is one path component).
-TREE_KEY_SCAN_DIRS=(src tests tools/yakogl-tools/src tools/precompile/src driver/rust/src 'driver/samples/zephyr/*/check/src')
-TREE_KEY_ROW="tools   tree key: every path a test names is under TEST_TREE_PATHS"
-tree_key_scan() {
-  python3 -I tools/check_tree_key_scan.py --keyed "${TEST_TREE_PATHS[@]}" --scan "${TREE_KEY_SCAN_DIRS[@]}"
-}
-# The hash of those files (their blob ids; a file changed or added in the
-# working tree by its content). Outside git, the glmark2 corpus
-# tests/glmark2_corpus.rs reads when an earlier glmark2 row generated it
-# (build/glmark2-host/shaders), by content. Left out: the commit and
-# `git status`, which yakogl-precompile's tests ask git for; they become the
-# mark in a generated table's header, and no test compares a mark with
-# anything but another table made from the same tree.
+# The tree the test binaries run in: every tracked file as the index has it
+# (mode, blob id, path) and every file changed or added in the working tree,
+# by its content (tree_listing with no pathspec). A binary's bytes hold what
+# it was compiled from; what it opens while it runs can be any file of the
+# checkout, and no list of such files is kept: the same tree is the proof
+# that they are the same. Until 2027-01 the key held a hand-kept list of the
+# paths the tests read and a row checked the test code against it; a correct
+# new test that read a new path turned that row red, and a pass was found
+# again only within the run that recorded it (docs/ci.md, section 3.2: in
+# 25 pull-request runs, 0 of 69,692 binaries).
+#
+# Outside git, the glmark2 corpus tests/glmark2_corpus.rs reads when an
+# earlier glmark2 row generated it (build/glmark2-host/shaders), by content.
+# Left out: the commit and `git status`, which yakogl-precompile's tests ask
+# git for; they become the mark in a generated table's header, and no test
+# compares a mark with anything but another table made from the same tree.
+# Made once per run, as the environment key is.
 test_tree_key() {
   local f="$TEST_STATE/tree-key" tmp g=build/glmark2-host/shaders
   if [ ! -s "$f" ]; then
     tmp="$f.tmp.$BASHPID"
     {
-      tree_listing "${TEST_TREE_PATHS[@]}" || return 1
+      tree_listing || return 1
       if [ -d "$g" ]; then
         find "$g" -type f -print0 | sort -z | xargs -0 -r sha256sum || return 1
       fi
@@ -445,7 +362,7 @@ for line in sys.stdin:
   # A key that could not be made is a red row, never an empty key.
   #
   # In a recording run the keys are made outside the trace: what they read
-  # (every file under TEST_TREE_PATHS, every .rs file for the environment
+  # (git's listing of the tree, every .rs file for the environment
   # variable names) decides only whether a binary that passed on main runs
   # again, never what the row's binaries do. The record then names what the
   # binaries themselves read (tools/check_reads.py).

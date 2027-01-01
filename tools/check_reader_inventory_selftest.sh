@@ -6,12 +6,8 @@
 # gate-row: run: tools/check_reader_inventory_selftest.sh
 #
 # Self-test of tools/check_reader_inventory.py (plan #374, criterion c3): a
-# stand-in tree made from tools/testdata/reader_inventory/ in a scratch git
-# repository, never the live tree. The tree-key source: a literal under
-# TEST_TREE_PATHS is reached, one under tools/testdata or tests/fixtures a
-# fixture, one outside the key (a test reading a document as it is today,
-# the c35b3702 shape) or above a keyed path unresolved and the exit 1. The
-# record source: a self-test row whose read of a document the selection
+# stand-in tree made here in a scratch git repository, never the live
+# tree, and records made here. A self-test row whose read of a document the selection
 # record does not reach (c35b3702: the self-test read
 # docs/es3-cts-failures.md and a change of the document did not select it)
 # is unresolved; the same read reached, a row the selection has no record
@@ -46,13 +42,9 @@ hasnt() {
 
 tmp=$(mktemp -d "${TMPDIR:-$top/build}/reader-inventory.XXXXXX") || exit 2
 trap 'rm -rf "$tmp"' EXIT
-fx=$top/tools/testdata/reader_inventory
 t=$tmp/tree
-mkdir -p "$t/tools/gate" "$t/tests/fixtures" "$t/tools/testdata" "$t/tools/shaders" "$t/docs" "$t/src/a/check"
-cp "$fx/tests.sh.in" "$t/tools/gate/tests.sh"
-cp "$fx/reads.rs.in" "$t/tests/reads.rs"
-cp "$fx/unkeyed.rs.in" "$t/tests/unkeyed.rs"
-cp "$fx/parent.rs.in" "$t/src/a/check/parent.rs"
+mkdir -p "$t/tests/fixtures" "$t/tools/testdata" "$t/tools/shaders" "$t/docs"
+echo "// a test" > "$t/tests/reads.rs"
 echo "a table" > "$t/docs/live.md"
 echo "keyed" > "$t/docs/keyed.md"
 echo "void main() {}" > "$t/tools/shaders/a.glsl"
@@ -66,37 +58,11 @@ commit=$(git -C "$t" rev-parse HEAD)
 inv() { python3 -I "$top/tools/check_reader_inventory.py" --root "$t" "$@" 2>&1; }
 tab=$'\t'
 
-# the tree-key source, with the lists of the stand-in tests.sh
+# no record: nothing is listed, and that is said
 out=$(inv); st=$?
-check "a literal outside the key: exit 1 (got $st)" $((st != 1))
+check "no record: exit 0 (got $st)" "$st"
 has "no record: said" "check_reader_inventory.py: no reads record (--record, or a recording run's rows): the record lists no reader" "$out"
-has "a test reading a document as it is today is unresolved" "unresolved${tab}tree-key${tab}tests/unkeyed.rs:6${tab}docs/live.md${tab}docs/live.md" "$out"
-has "a directory above a keyed path is unresolved (in a scan dir with a *)" "unresolved${tab}tree-key${tab}src/a/check/parent.rs:6${tab}tools${tab}tools/" "$out"
-has "a literal under a keyed directory is reached" "reached${tab}tree-key${tab}tests/reads.rs:7${tab}tools/shaders/a.glsl${tab}tools/shaders/a.glsl" "$out"
-has "a ../ literal of a keyed file is reached" "reached${tab}tree-key${tab}tests/reads.rs:8${tab}docs/keyed.md${tab}../../docs/keyed.md" "$out"
-has "tests/fixtures is a fixture" "fixture${tab}tree-key${tab}tests/reads.rs:9${tab}tests/fixtures/pin.txt${tab}tests/fixtures/pin.txt" "$out"
-has "tools/testdata is a fixture" "fixture${tab}tree-key${tab}tests/reads.rs:10${tab}tools/testdata/pin.txt${tab}tools/testdata/pin.txt" "$out"
-hasnt "include_str! is the compiler's read" "unresolved${tab}tree-key${tab}tests/reads.rs:4${tab}docs/live.md${tab}docs/live.md" "$out"
-hasnt "a comment is no read" "unresolved${tab}tree-key${tab}tests/reads.rs:5${tab}docs/live.md${tab}docs/live.md" "$out"
-has "the summary" "check_reader_inventory.py: 6 entries: 2 reached, 2 fixture, 2 unresolved" "$out"
-
-out=$(inv --unresolved); st=$?
-check "--unresolved: exit 1 (got $st)" $((st != 1))
-hasnt "--unresolved: no reached line" "reached${tab}tree-key${tab}tests/reads.rs:7${tab}tools/shaders/a.glsl${tab}tools/shaders/a.glsl" "$out"
-has "--unresolved: the unresolved line" "unresolved${tab}tree-key${tab}tests/unkeyed.rs:6${tab}docs/live.md${tab}docs/live.md" "$out"
-
-# the document keyed by --keyed (in place of tests.sh's list): none unresolved
-out=$(inv --keyed tools/shaders docs/keyed.md docs/live.md tools --scan tests 'src/*/check'); st=$?
-check "--keyed with the document: exit 0 (got $st)" "$st"
-has "--keyed: the read is reached" "reached${tab}tree-key${tab}tests/unkeyed.rs:6${tab}docs/live.md${tab}docs/live.md" "$out"
-
-# the readers outside the key gone: exit 0
-git -C "$t" rm -q tests/unkeyed.rs src/a/check/parent.rs
-git -C "$t" -c user.name=t -c user.email=t@t commit -qm keyed
-commit=$(git -C "$t" rev-parse HEAD)
-out=$(inv); st=$?
-check "every literal reached or a fixture: exit 0 (got $st)" "$st"
-has "the summary, none unresolved" "check_reader_inventory.py: 4 entries: 2 reached, 2 fixture, 0 unresolved" "$out"
+has "no record: the summary" "check_reader_inventory.py: 0 entries: 0 reached, 0 fixture, 0 unresolved" "$out"
 
 # the record source
 cat > "$tmp/record.json" <<EOF
@@ -127,7 +93,11 @@ out=$(inv --record "$tmp/record.json" --selection "$tmp/selection.json"); st=$?
 check "the c35b3702 selection: exit 1 (got $st)" $((st != 1))
 has "the self-test's read the selection does not reach is unresolved" "unresolved${tab}record${tab}tools   doc self-test${tab}docs/live.md${tab}files" "$out"
 has "a row the selection has no record of runs for any change: reached" "reached${tab}record${tab}tools   new self-test${tab}docs/keyed.md${tab}files" "$out"
-has "the c35b3702 summary" "check_reader_inventory.py: 9 entries: 5 reached, 3 fixture, 1 unresolved" "$out"
+has "the c35b3702 summary" "check_reader_inventory.py: 5 entries: 3 reached, 1 fixture, 1 unresolved" "$out"
+out=$(inv --record "$tmp/record.json" --selection "$tmp/selection.json" --unresolved); st=$?
+check "--unresolved: exit 1 (got $st)" $((st != 1))
+hasnt "--unresolved: no reached line" "reached${tab}record${tab}tools   new self-test${tab}docs/keyed.md${tab}files" "$out"
+has "--unresolved: the unresolved line" "unresolved${tab}record${tab}tools   doc self-test${tab}docs/live.md${tab}files" "$out"
 
 # a recording run's rows (tools/check.sh's READS_DIR/rows/*.json), at HEAD
 mkdir -p "$tmp/rec/rows"

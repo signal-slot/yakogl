@@ -184,9 +184,9 @@ sweep is the measurement.
 - `tests/mali_sweep_shrink.rs` (4 tests, features
   `host-test,gpu-mali,shaderc-online,no-shader-table`): case 128 against its
   reference, the corpus source is that program, the one-word load, and the
-  six unmeasured stores refused. It reads no board record: `tools/cts/log`
-  is not under the test rows' tree key (`TEST_TREE_PATHS`), so a cargo test
-  that named it would fail the gate's tree key row.
+  six unmeasured stores refused. It reads no board record: when it was
+  written `tools/cts/log` was not under the test rows' tree key, a hand-kept
+  list then (the whole tree since 2027-01, docs/ci.md section 3.2).
 - `tools/mali/sweep-shrink-selftest.py` (13 tests): the order by the date
   table, the error for an undated record, each rule of the host-fixed table,
   and on `tools/cts/log` itself: `--delta` exits 0 with no SHRINK and the
