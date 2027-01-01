@@ -68,7 +68,10 @@
 //!   undivided 800 MHz, AHB /2 400 MHz, the parent and rates both Linux
 //!   trees assign [L:imx8mn.dtsi:1283-1284,1287-1288; N6:imx8mn.dtsi:1351-1363]
 //!   and within the RM's maxima (800 / 400 MHz [RM:305,307]). A core slice
-//!   has no pre divider, so pre stays /1.
+//!   has no pre divider, so pre stays /1. A diagnosis of the GPU hang,
+//!   off by default (`CONFIG_YAKOGL_IMX8MN_GC_CLOCK_400`, [`roots`]),
+//!   divides core and shader by 3 instead: **400 MHz**, mainline's rate,
+//!   from the same PLL, so only their post divider differs.
 //! - **Gates.** CCGR87 (GPU bus: AXI and AHB) then CCGR79 (GPU3D: core and
 //!   shader) [RM:346-347,605; L:clk-imx8mn.c:566,572]; the i.MX 8M Plus's
 //!   CCGR70 does not exist for the GPU here.
@@ -194,16 +197,48 @@ pub const CORE_HZ: u32 = gpu_pll::HZ / 2;
 pub const CORE_MAX_HZ: u32 = 600_000_000;
 const _: () = assert!(CORE_HZ <= CORE_MAX_HZ);
 
-/// The GPU PLL ([`gpu_pll_on`]), then the four [`ROOTS`]; the bits of the
+/// The core and shader post divider of the 400 MHz diagnosis of the GPU
+/// hang (issue #36745); to be removed when the hang is settled.
+const CORE_400_POST: u32 = 3;
+
+/// [`ROOTS`], or with `clock_400` the same with the core and shader roots at
+/// 400 MHz.
+pub const fn roots(clock_400: bool) -> [Root; 4] {
+    let mut r = ROOTS;
+    if clock_400 {
+        r[0].post = CORE_400_POST;
+        r[1].post = CORE_400_POST;
+    }
+    r
+}
+
+/// The core and shader clock [`roots`] gives; [`CORE_HZ`] without
+/// `clock_400`.
+pub const fn core_hz(clock_400: bool) -> u32 {
+    gpu_pll::HZ / roots(clock_400)[0].post
+}
+
+/// [`clocks_on_at`] at the default rate, [`CORE_HZ`].
+pub fn clocks_on(m: &impl Mmio, anatop_base: usize, ccm_base: usize, env: &impl Env) -> Result<u32, i32> {
+    clocks_on_at(m, anatop_base, ccm_base, env, false)
+}
+
+/// The GPU PLL ([`gpu_pll_on`]), then the four [`roots`]; the bits of the
 /// roots written, as [`PowerReport::roots_written`] counts them. A PLL that
 /// does not lock is its error and no root is written.
-pub fn clocks_on(m: &impl Mmio, anatop_base: usize, ccm_base: usize, env: &impl Env) -> Result<u32, i32> {
+pub fn clocks_on_at(
+    m: &impl Mmio,
+    anatop_base: usize,
+    ccm_base: usize,
+    env: &impl Env,
+    clock_400: bool,
+) -> Result<u32, i32> {
     let ran = gpu_pll_on(m, anatop_base, env).inspect_err(|_| {
         ylog!(env, Err, "GPU PLL: no lock at {} Hz within {} us", gpu_pll::HZ, gpu_pll::LOCK_POLL_US);
     })?;
     ylog!(env, Inf, "GPU PLL: {} Hz ({})", gpu_pll::HZ, if ran { "already running" } else { "programmed" });
     let mut written = 0;
-    for (i, r) in ROOTS.iter().enumerate() {
+    for (i, r) in roots(clock_400).iter().enumerate() {
         if ccm::set_root(m, ccm_base, r.slice, RootSetting::on(r.mux, 1, r.post))? {
             written |= 1 << i;
         }
@@ -252,14 +287,7 @@ pub mod step {
     pub const SETTLE: u32 = 6;
 }
 
-/// Clock the GPU (`anatop_base` is the mapped CCM_ANALOG, for the GPU PLL),
-/// power GPUMIX, pulse the GPU reset when `src_base` is
-/// given, open the bridges (the module text's order). `mark` is called with
-/// a [`step`] number before each sub-step; it must not touch the CCM, the
-/// GPC, the SRC or the GPU.
-///
-/// The report's `was_down` has one bit, GPUMIX's; `adb_no_ack` is set when
-/// either acknowledge did not come.
+/// [`power_on_marked_at`] at the default rate, [`CORE_HZ`].
 pub fn power_on_marked(
     m: &impl Mmio,
     anatop_base: usize,
@@ -269,9 +297,31 @@ pub fn power_on_marked(
     env: &impl Env,
     mark: &mut impl FnMut(u32),
 ) -> Result<PowerReport, i32> {
+    power_on_marked_at(m, anatop_base, ccm_base, gpc_base, src_base, env, mark, false)
+}
+
+/// Clock the GPU (`anatop_base` is the mapped CCM_ANALOG, for the GPU PLL),
+/// power GPUMIX, pulse the GPU reset when `src_base` is
+/// given, open the bridges (the module text's order). `mark` is called with
+/// a [`step`] number before each sub-step; it must not touch the CCM, the
+/// GPC, the SRC or the GPU.
+///
+/// The report's `was_down` has one bit, GPUMIX's; `adb_no_ack` is set when
+/// either acknowledge did not come. `clock_400` picks the [`roots`].
+#[allow(clippy::too_many_arguments)] // power_on_marked's, with the rate
+pub fn power_on_marked_at(
+    m: &impl Mmio,
+    anatop_base: usize,
+    ccm_base: usize,
+    gpc_base: usize,
+    src_base: Option<usize>,
+    env: &impl Env,
+    mark: &mut impl FnMut(u32),
+    clock_400: bool,
+) -> Result<PowerReport, i32> {
     let mut rep = PowerReport::default();
     mark(step::ROOTS);
-    rep.roots_written = clocks_on(m, anatop_base, ccm_base, env)?;
+    rep.roots_written = clocks_on_at(m, anatop_base, ccm_base, env, clock_400)?;
     mark(step::GATES);
     for (i, &g) in GATES.iter().enumerate() {
         if ccm::gate_on(m, ccm_base, g)? {
