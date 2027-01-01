@@ -3917,6 +3917,7 @@ unsafe fn tex_image_2d(
         t.es3_fmt = es3_idx;
         t.rgba32f = is_rgba32f(internalformat as GLenum);
         t.unsized_depth = is_unsized_depth(internalformat as GLenum);
+        t.depth_bits = sized_depth_bits(internalformat as GLenum);
         /* kept storage: level 0 is (again) specified and fits */
         t.level_defined |= 1;
         t.level_bad &= !u16::from(width != 0 && height != 0);
@@ -3973,6 +3974,7 @@ unsafe fn tex_image_2d(
             t.es3_fmt = es3_idx;
             t.rgba32f = is_rgba32f(internalformat as GLenum);
             t.unsized_depth = is_unsized_depth(internalformat as GLenum);
+            t.depth_bits = sized_depth_bits(internalformat as GLenum);
         }
         /* a later level before level 0 that does not fit the chain the first
          * one implied: the chain is the one THIS level implies, and the
@@ -5142,6 +5144,7 @@ unsafe fn compressed_tex_image(
             t.es3_fmt = 0;
             t.rgba32f = false;
             t.unsized_depth = false;
+            t.depth_bits = 0;
             t.bpp = 0;
             t.block_bytes = bb;
             t.block_w = bw;
@@ -6911,6 +6914,7 @@ pub(crate) fn texture_attach_external_laid_out(
     t.es3_fmt = 0;
     t.rgba32f = false;
     t.unsized_depth = false;
+    t.depth_bits = 0;
     t.block_w = 0;
     t.block_h = 0;
     t.block_bytes = 0;
@@ -7102,6 +7106,8 @@ fn tex_image_3d_level(
         t.level_defined |= 1;
         t.level_bad = (t.level_bad & !1) | u16::from(w == 0 || h == 0 || d == 0);
         t.type_ = type_;
+        /* D16 and D24 are laid out alike (`same_format`): kept storage too */
+        t.depth_bits = sized_depth_bits(internalformat as GLenum);
         return true;
     }
     let (w0, h0, d0) = (w << level, h << level, d << level);
@@ -7118,6 +7124,7 @@ fn tex_image_3d_level(
         t.es3_fmt = es3;
         t.rgba32f = is_rgba32f(internalformat as GLenum);
         t.unsized_depth = is_unsized_depth(internalformat as GLenum);
+        t.depth_bits = sized_depth_bits(internalformat as GLenum);
     } else if implied
         && !t.mem.impl_.is_null()
         && t.level_defined & 1 == 0
@@ -7298,6 +7305,7 @@ unsafe fn tex_image_3d(
         t.es3_fmt = es3_index(internalformat as GLenum);
         t.rgba32f = is_rgba32f(internalformat as GLenum);
         t.unsized_depth = is_unsized_depth(internalformat as GLenum);
+        t.depth_bits = sized_depth_bits(internalformat as GLenum);
     } else {
         let (lw, lh) = level_size(t, level as u32);
 
@@ -7966,6 +7974,17 @@ fn is_unsized_depth(internalformat: GLenum) -> bool {
     !crate::REPORT_ES2 && matches!(internalformat, GL_DEPTH_COMPONENT | GL_DEPTH_STENCIL)
 }
 
+/// `GlTexture::depth_bits` of an internal format: the depth bits of a sized
+/// depth format, 0 for any other.
+fn sized_depth_bits(internalformat: GLenum) -> u8 {
+    match internalformat {
+        GL_DEPTH_COMPONENT16 => 16,
+        GL_DEPTH_COMPONENT24 | GL_DEPTH24_STENCIL8 => 24,
+        GL_DEPTH_COMPONENT32F | GL_DEPTH32F_STENCIL8 => 32,
+        _ => 0,
+    }
+}
+
 /// `GlTexture::es3_fmt` of an internal format: its es3_formats index + 1
 /// (`es3_formats::RGBA32F_OWN_INDEX` for GL_RGBA32F in its own class), 0 for
 /// any other.
@@ -8209,6 +8228,7 @@ pub unsafe extern "C" fn glTexStorage2D(
     t.es3_fmt = es3_index(internalformat);
     t.rgba32f = is_rgba32f(internalformat);
     t.unsized_depth = is_unsized_depth(internalformat);
+    t.depth_bits = sized_depth_bits(internalformat);
     t.immutable = true;
     t.immutable_levels = levels as u8;
     /* Immutable storage defines every face at once, so a cube map laid out
@@ -8292,6 +8312,7 @@ pub unsafe extern "C" fn glTexStorage3D(
         t.es3_fmt = es3_index(internalformat);
         t.rgba32f = is_rgba32f(internalformat);
         t.unsized_depth = is_unsized_depth(internalformat);
+        t.depth_bits = sized_depth_bits(internalformat);
         /* every level exists (3.8.4) and the store holds each one's texels;
          * a grid's levels above 0 are not the backend's (`levels` 1, see
          * texture_alloc_storage_3d) */
@@ -8314,6 +8335,7 @@ pub unsafe extern "C" fn glTexStorage3D(
     t.es3_fmt = es3_index(internalformat);
     t.rgba32f = is_rgba32f(internalformat);
     t.unsized_depth = is_unsized_depth(internalformat);
+    t.depth_bits = sized_depth_bits(internalformat);
     t.immutable = true;
     t.immutable_levels = levels as u8;
     t.levels = levels.min(t.chain_levels as GLsizei) as u8;

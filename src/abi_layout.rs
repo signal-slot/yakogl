@@ -539,6 +539,7 @@ const _: () = assert!(offset_of!(crate::gl::context::GlTexture, depth_texels_new
 const _: () = assert!(offset_of!(crate::gl::context::GlTexture, decoded_from) == 250);
 const _: () = assert!(offset_of!(crate::gl::context::GlTexture, render_wide) == 252);
 const _: () = assert!(offset_of!(crate::gl::context::GlTexture, external_tiled) == 253);
+const _: () = assert!(offset_of!(crate::gl::context::GlTexture, depth_bits) == 254);
 #[cfg(feature = "gpu-powervr")] const _: () = assert!(size_of::<crate::gl::context::GlShader>() == 1296);
 #[cfg(feature = "gpu-vivante")] const _: () = assert!(size_of::<crate::gl::context::GlShader>() == 2504);
 #[cfg(feature = "gpu-v3d")] const _: () = assert!(size_of::<crate::gl::context::GlShader>() == 1496);

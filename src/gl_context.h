@@ -143,6 +143,7 @@ struct gl_texture {
 	uint16_t decoded_from;       /* the ETC2/EAC GL name this texture's texels were decoded from at upload (0: none) */
 	bool     render_wide;        /* a render target once: GL_R8 / GL_RG8 held in RGBA8 from then on */
 	bool     external_tiled;     /* while external: the image's storage is the back end's owned (tiled) layout */
+	uint8_t  depth_bits;         /* the sized depth format specified (16, 24, 32: float); 0: colour or an unsized depth */
 };
 
 struct gl_shader {
