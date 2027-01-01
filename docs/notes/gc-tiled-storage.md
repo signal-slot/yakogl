@@ -452,6 +452,42 @@ for every target of a draw; the GL core answers
 linear storage (the pixel engine misplaces such pixels, gl_test case 44),
 which the GL core never makes.
 
+One linear image is not drawn as rows: an EGLImage of an application's or a
+native buffer (as a texture or as a renderbuffer) in a framebuffer that has
+a depth or stencil image. SINGLE_BUFFER is one switch for the colour and the
+depth surface, and with 1 the pixel engine writes the depth in rows too,
+whatever `PE_DEPTH_CONFIG` says, while the owned depth image is described,
+sampled, blitted and read by the CPU super-tiled. Describing that depth as
+linear would break its other users, and SINGLE_BUFFER 2 or 3 with the
+image's rows as the target would write the colour as tiles. So the draw goes
+through a render resource, as Mesa's etnaviv does by default for a linear
+colour buffer (`etna_resource_get_render_compatible`,
+`etna_update_render_surface`): the EGLImage's storage record holds one
+4x4-tiled RGBA8 level of the image's size (`EglImage::render`, made by the
+first such draw in `egl::image_render_resource`, freed with the storage in
+`storage_release`); `draw::resolve_target` names it as the target
+(`framebuffer::external_render_image`, `GlesDraw::target_tiled` bit 0) and
+hands the image's own address and pitch over in
+`GlesDraw::target_resolve_gpu` / `target_resolve_pitch`. The back end draws
+it as any owned level (SINGLE_BUFFER 2, super-tiled depth) and the resolve
+engine makes the two copies (`rs_clear::copy_in`, `rs_clear::swap_resolve`):
+the rows into the resource before the first draw of a stream that does not
+open with a whole clear (`backend::ext_begin`), and the resource into the
+rows where the stream leaves it for another target and where it ends
+(`ext_settle`, from `draw_one` and `frame_submit`), with the room of that
+copy kept free in the stream. This is not a derived copy of the kind this
+note removed: the resource belongs to one image, has no table, budget or
+eviction, is the target while it is drawn, and the rows are current after
+every kick, so every other reader and writer of the image keeps using the
+rows. What the two copies cannot serve is `GL_FRAMEBUFFER_UNSUPPORTED`
+(`gc_colour_list_ok`, rule 3): an image whose width is not a multiple of 16
+or whose height is not a multiple of 4 (the resolve engine's window, and the
+rows have no padding to widen it into), such an image beside another colour
+target, and linear storage that no EGLImage holds
+(`gl_texture_attach_external`). An EGLImage without a depth or stencil image
+is drawn in its rows under SINGLE_BUFFER(1), as before
+(`tests/gc_external_colour_depth.rs`).
+
 The HALIGN SIXTEEN layer step of a layered chain is from Mesa (section 1);
 no board record shows it yet. `owned::PAD_X` is the one place to change to 4
 should the board refute it.

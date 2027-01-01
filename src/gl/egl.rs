@@ -163,6 +163,16 @@ struct EglImage {
     /// layout (`GlTexture::external_tiled`); a renderbuffer, which is
     /// linear here, cannot.
     tiled: bool,
+    /// The render resource of a storage record whose rows are linear: a
+    /// level of the image's size and format in the layout the back end
+    /// owns, which a draw into the image beside a depth or stencil image
+    /// renders into and the back end copies to and from `mem`
+    /// ([`image_render_resource`], `GlesDraw::target_resolve_gpu`; issue
+    /// #24, Mesa etnaviv's `etna_resource_get_render_compatible`). One an
+    /// image, made by the first such draw and freed with the storage
+    /// ([`EglState::storage_release`]); `impl_` null until then, and always
+    /// on a back end that owns no layout.
+    render: OsalGpuMem,
 }
 
 impl EglImage {
@@ -179,6 +189,7 @@ impl EglImage {
         pe_order: false,
         pitch: 0,
         tiled: false,
+        render: OsalGpuMem::ZERO,
     };
 
     /// The slot is taken: a live handle or storage still in use.
@@ -694,6 +705,9 @@ impl EglState {
             /* the OSAL defers the free until the kicks recorded so far are done */
             osal::gpu_free(&mut m);
         }
+        /* the render resource of the storage goes with it (deferred the
+         * same way: the kick that copies it back is among those) */
+        osal::gpu_free(&mut s.render);
         self.img[i] = EglImage::ZERO;
         if let Some(o) = owner {
             self.storage_unref(o as usize);
@@ -3125,6 +3139,7 @@ fn image_of_texture(name: GLuint, face: Option<u32>) -> Option<EglImage> {
             None => t.level_pitch(t.width),
         },
         tiled: owned.is_some(),
+        render: OsalGpuMem::ZERO,
     };
     t.external = true;
     t.external_tiled = owned.is_some();
@@ -3170,6 +3185,7 @@ fn image_of_renderbuffer(name: GLuint) -> Option<EglImage> {
         pe_order: crate::backend::rt_rgba8888_is_bgra(),
         pitch: rb.pitch,
         tiled: false,
+        render: OsalGpuMem::ZERO,
     };
     rb.external = true;
     context::targets_changed(); /* an image's renderbuffer has no identity of its own (fb_target_identity) */
@@ -3333,6 +3349,45 @@ pub(crate) fn image_note_pe_order(gpu: u64) {
             img.pe_order = true;
         }
     }
+}
+
+/// The render resource of the EGLImage storage `mem` belongs to
+/// ([`EglImage::render`]): `layout`'s bytes on its alignment, allocated by
+/// the first call and kept for the storage's life. Its GPU address, or
+/// `None` for storage that is no image's (attached by a C caller), for a
+/// record that shares an owned texture's tiles (it is its own render
+/// resource), and without memory. Reached from a draw, like
+/// [`image_note_pe_order`]: EGL's own paths (a swap that flushes a parked
+/// clear) hold the lock already, so it is not taken here.
+pub(crate) fn image_render_resource(mem: &OsalGpuMem, layout: &super::hooks::OwnedLayout) -> Option<u64> {
+    let e = state();
+    let i = e.storage_slot(mem)?;
+    let s = &mut e.img[i];
+    if s.tiled {
+        return None;
+    }
+    if s.render.impl_.is_null() || s.render.size < layout.bytes as usize {
+        let mut m = OsalGpuMem::ZERO;
+        let heap = backend::heap_base(GLES_HEAP_DATA);
+        if osal::gpu_alloc_aligned(heap, layout.bytes as usize, layout.align, OSAL_MEM_DATA, &mut m) != 0 {
+            return None;
+        }
+        if layout.align > 1 && m.gpu & u64::from(layout.align - 1) != 0 {
+            glog!("EGLImage {}x{}: render resource off the owned layout's alignment", s.width, s.height);
+            osal::gpu_free(&mut m);
+            return None;
+        }
+        osal::gpu_free(&mut s.render);
+        s.render = m;
+    }
+    Some(s.render.gpu)
+}
+
+/// Is `mem` storage of a live EGLImage record in linear rows (one
+/// [`image_render_resource`] can serve)?
+pub(crate) fn image_storage_linear(mem: &OsalGpuMem) -> bool {
+    let e = state();
+    e.storage_slot(mem).is_some_and(|i| !e.img[i].tiled)
 }
 
 fn image_storage_acquire_in(e: &mut EglState, mem: &OsalGpuMem) {

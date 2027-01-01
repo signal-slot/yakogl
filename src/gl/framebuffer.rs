@@ -1939,6 +1939,14 @@ fn pvr_output_budget_ok(c: &GlContext, fb: &GlFramebuffer) -> bool {
 ///    owned tiles ([`rb_ms_colour_owned`]), and every narrower target,
 ///    R16F too, has linear rows, which rule 1's one switch keeps apart.
 ///
+/// 3. A linear external image beside an owned depth or stencil image
+///    ([`external_render_image`]) that its render resource cannot serve:
+///    more than one colour target in the list (the draw names one resource),
+///    a size the resolve engine does not copy (a width that is not a
+///    multiple of 16 or a height not of 4: the image's rows have no padding
+///    for the widened window), or storage that is no EGLImage's, which has
+///    nowhere to hold the resource ([`ExternalRender::copies`]).
+///
 /// GL_FRAMEBUFFER_UNSUPPORTED is the answer for a combination of images the
 /// implementation does not draw (ES 3.0.6 4.4.4.2); the combinations 4.4.4
 /// and 4.4.4.3 require are of the required renderable formats, which the
@@ -1954,6 +1962,20 @@ fn gc_colour_list_ok(c: &GlContext, fb: &GlFramebuffer) -> bool {
             .filter(|a| a.type_ != GL_NONE)
     };
     if listed().any(|a| linear_external(c, a)) && listed().any(|a| owned_attachment(c, a).is_some()) {
+        return false;
+    }
+    /* rule 3: the render resource of a linear external image beside an
+     * owned depth or stencil image, and the two copies that serve it */
+    let render = |a: &GlAttachment| external_render_image(c, fb, a);
+    if listed().count() > 1 && listed().any(|a| render(a).is_some()) {
+        return false;
+    }
+    /* ...whatever the list says of it: a draw with no draw buffer still has
+     * it as its frame's target (`frame_attachment`) */
+    if (0..CAP_COLOR_ATTACHMENTS)
+        .filter_map(|i| color_attachment(fb, i as u8))
+        .any(|a| render(a).is_some_and(|i| !i.copies()))
+    {
         return false;
     }
     if attached_samples(c, fb).unwrap_or(0) <= 1 {
@@ -1977,6 +1999,88 @@ fn linear_external(c: &GlContext, a: &GlAttachment) -> bool {
         GL_RENDERBUFFER => c.renderbuffer_ref(a.name).is_some_and(|rb| rb.external),
         _ => false,
     }
+}
+
+/// A colour image in linear rows that a draw into `fb` renders through a
+/// render resource ([`external_render_image`]): the image's memory and
+/// size.
+#[derive(Clone, Copy)]
+pub(super) struct ExternalRender {
+    pub(super) mem: OsalGpuMem,
+    pub(super) w: u32,
+    pub(super) h: u32,
+}
+
+impl ExternalRender {
+    /// The layout of the render resource: one 2D level of the image's size
+    /// in the layout the back end owns for RGBA8 texels (the GC7000's
+    /// 4x4-tiled level, 16x4 padded), as a colour renderbuffer's
+    /// ([`rb_owned_layout`]).
+    pub(super) fn layout(&self) -> Option<super::hooks::OwnedLayout> {
+        let o = super::hooks::owned_layout(backend::GLES_TEXTYPE_2D, GLES_TEXFMT_RGBA8, self.w, self.h, 1, 1)?;
+        (o.levels == 1 && o.level[0].pitch != 0).then_some(o)
+    }
+
+    /// Can the back end copy the image into its render resource and back?
+    /// The GC7000's resolve engine copies windows of 16 x 4 pixels
+    /// (`msaa_hw::gc::rs_resolvable`), and the image's rows have no padding
+    /// to widen one into; the resource is held by the image's EGLImage
+    /// record (`egl::image_render_resource`), so storage without one has
+    /// none.
+    pub(super) fn copies(&self) -> bool {
+        yakogl_core::msaa_hw::gc::rs_resolvable(self.w, self.h)
+            && self.layout().is_some()
+            && super::egl::image_storage_linear(&self.mem)
+    }
+}
+
+/// Colour attachment `a` of `fb` as an image a draw renders through a
+/// render resource: an external image (an EGLImage's storage) in linear
+/// rows, in a framebuffer whose depth or stencil attachment is an image the
+/// back end owns ([`depth_owned_place`]). The GC7000's pixel engine has one
+/// layout switch for the colour and the depth surface of a draw (PE_LOGIC_OP
+/// SINGLE_BUFFER): with the value of linear colour rows it writes depth in
+/// rows too, where the owned depth image is read super-tiled by the
+/// sampler, a blit and the CPU. So the draw goes into a tiled resource of
+/// the image's size, which the back end copies from and to the image's rows
+/// (`GlesDraw::target_resolve_gpu`; issue #24,
+/// docs/notes/gc-tiled-storage.md; Mesa etnaviv's
+/// `etna_resource_get_render_compatible`). `None` for every other
+/// attachment, without a depth or stencil image, and on a back end that
+/// owns no layout.
+pub(super) fn external_render_image(c: &GlContext, fb: &GlFramebuffer, a: &GlAttachment) -> Option<ExternalRender> {
+    let image =
+        match a.type_ {
+            GL_TEXTURE => {
+                let t = c.texture_ref(a.name).filter(|t| t.external && !t.external_tiled)?;
+                (a.level == 0 && a.layer == 0 && gles_texfmt_bytes(t.texfmt) == RGBA8_BPP)
+                    .then_some(ExternalRender { mem: t.mem, w: t.width, h: t.height })?
+            }
+            GL_RENDERBUFFER => {
+                let rb = c.renderbuffer_ref(a.name).filter(|rb| rb.external)?;
+                ExternalRender { mem: rb.mem, w: rb.width, h: rb.height }
+            }
+            _ => return None,
+        };
+    [&fb.depth, &fb.stencil]
+        .into_iter()
+        .any(|ds| ds.type_ != GL_NONE && depth_owned_place(c, ds).is_some())
+        .then_some(image)
+}
+
+/// The render resource of the frame's own colour target, attachment `n` of
+/// the bound framebuffer, when it is drawn through one
+/// ([`external_render_image`]): the resource's GPU address and its row
+/// pitch in pixels. Allocated by the first draw that asks
+/// (`egl::image_render_resource`); `None` for every other target and
+/// without memory, which fails the draw.
+pub(super) fn external_render_n(c: &GlContext, n: u8) -> Option<Result<(u64, u32), ()>> {
+    let fb = c.framebuffer_ref(c.bound_framebuffer).filter(|_| c.bound_framebuffer != 0)?;
+    let image = external_render_image(c, fb, color_attachment(fb, n)?)?;
+    let resource = image
+        .layout()
+        .and_then(|o| Some((super::egl::image_render_resource(&image.mem, &o)?, o.level[0].pitch / RGBA8_BPP)));
+    Some(resource.ok_or(()))
 }
 
 /// The one sample count of `fb`'s attached images (a texture's is 0, a

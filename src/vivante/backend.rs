@@ -148,6 +148,11 @@ pub(crate) struct GcState {
     /// pixel engine renders into it TILED, in place ([`owned_takes`]). 0
     /// otherwise; set by every [`draw_one`].
     owned_rt: u64,
+    /// The render resource of an image in linear rows that the stream being
+    /// recorded has drawn into and not yet copied back ([`ExtTarget`]): the
+    /// copy is written where the stream leaves the resource (`draw_one`) or
+    /// ends (`frame_submit`), and its room is kept free until then.
+    ext_owed: Option<ExtTarget>,
 
     /* The scratch surface a multisampled draw rasterises into, and where the
      * resolve engine has to copy it back to when the frame ends. */
@@ -245,6 +250,7 @@ impl GcState {
         depth_surface_off: 0,
         depth_layout: Layout::Linear,
         owned_rt: 0,
+        ext_owed: None,
         msaa: OsalGpuMem::ZERO,
         msaa_bytes: 0,
         no_colour: OsalGpuMem::ZERO,
@@ -1106,6 +1112,118 @@ fn clears_whole_colour(gl: &GlesDraw) -> bool {
         && gl.num_targets <= 1
         && clear_takes(gl, 0)
         && (gl.clear_color_mask == 0 || gl.clear_color_mask == 0xf)
+}
+
+/// A colour image in linear rows drawn through its render resource
+/// (`GlesDraw::target_resolve_gpu`): an EGLImage of an application's or a
+/// native buffer beside an owned depth or stencil image. PE_LOGIC_OP
+/// SINGLE_BUFFER is one switch for the colour and the depth surface; with
+/// 1, the value of linear colour rows, the pixel engine writes the depth in
+/// rows too, whatever PE_DEPTH_CONFIG says, while the owned depth image is
+/// described and read super-tiled. So the draw renders a 4x4-tiled resource
+/// the image's owner holds, as any owned level ([`owned_target`]:
+/// SINGLE_BUFFER 2, super-tiled depth), and the resolve engine copies the
+/// image's rows in before the first draw that does not clear the resource
+/// whole ([`ext_begin`]) and the resource back to the rows where the stream
+/// leaves it or ends ([`ext_settle`]): Mesa etnaviv's default for a linear
+/// colour buffer (etnaviv_resource.c `etna_resource_get_render_compatible`,
+/// etnaviv_state.c `etna_update_render_surface`). It is no cached copy: the
+/// resource is the draw's target, and the rows are current after every
+/// kick.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ExtTarget {
+    /// The tiled resource (`target_gpu`) and the image's rows.
+    resource: u32,
+    rows: u32,
+    /// Bytes from one of the image's rows to the next.
+    pitch: u32,
+    w: u32,
+    h: u32,
+}
+
+impl ExtTarget {
+    /// The resolve engine's copy between the two: 32-bit pixels moved as
+    /// they are (A8R8G8B8 on both sides, no exchange of red and blue).
+    fn copy(&self) -> rs_clear::WindowResolve {
+        rs_clear::WindowResolve {
+            src_addr: self.resource,
+            dst_addr: self.rows,
+            width: self.w,
+            height: self.h,
+            format: GC_RS_FORMAT_A8R8G8B8,
+            swap_rb: false,
+            dst_pitch: self.pitch,
+            dst_rows: self.h,
+        }
+    }
+}
+
+/// The [`ExtTarget`] of a draw, when its colour target is one.
+fn ext_target(gl: &GlesDraw) -> Option<ExtTarget> {
+    (gl.target_resolve_gpu != 0 && owned_target(gl)).then(|| ExtTarget {
+        resource: gl.target_gpu as u32,
+        rows: gl.target_resolve_gpu as u32,
+        pitch: gl.target_resolve_pitch * 4,
+        w: gl.target_w,
+        h: gl.target_h,
+    })
+}
+
+/// Why a draw through a render resource ([`ext_target`]) cannot be
+/// recorded, or `None`: the two copies are the resolve engine's, which
+/// takes 32-bit pixels in a window of its own alignment that the image's
+/// rows hold (`rs_clear::swap_resolve_window`), at addresses of 32 bits.
+/// The GL core answers GL_FRAMEBUFFER_UNSUPPORTED for such an image first
+/// (`framebuffer::gc_colour_list_ok`).
+fn ext_target_refusal(gl: &GlesDraw) -> Option<&'static str> {
+    let t = ext_target(gl)?;
+    if gles_surf_bytes_per_pixel(gl.target_format) != 4 || !one_target(gl) || ms_via_scratch(gl) {
+        Some("a linear image drawn through a render resource that is not one 32-bit single-sampled target")
+    } else if gl.target_gpu > u64::from(u32::MAX) || gl.target_resolve_gpu > u64::from(u32::MAX) {
+        Some("a render resource or its image past the 32-bit addresses")
+    } else if rs_clear::swap_resolve_window(&t.copy()) != Ok((t.w, t.h)) {
+        Some("a linear image whose size the resolve engine cannot copy to and from its render resource (a width that is a multiple of 16 and a height of 4)")
+    } else {
+        None
+    }
+}
+
+/// Before a draw into a render resource the stream has not drawn into yet
+/// ([`ExtTarget`]): the image's rows are copied in, unless the draw opens
+/// with a clear of the whole of it, and the copy back is owed from here on,
+/// its words' room kept free of the draws (`rs_clear::SWAP_RESOLVE_WORDS`).
+fn ext_begin(gl: &GlesDraw) {
+    let Some(t) = ext_target(gl) else {
+        return;
+    };
+    let g = g();
+    if g.ext_owed == Some(t) {
+        return;
+    }
+    let w = &mut g.frames[g.cur].w;
+    /* a clear covers the colour area; a smaller depth image may limit it */
+    let whole = clears_whole_colour(gl) && gl.ds_w >= gl.target_w && gl.ds_h >= gl.target_h;
+    if !whole {
+        if let Ok(words) = rs_clear::copy_in(&t.copy()) {
+            w.append(words.as_slice());
+        }
+    }
+    w.cap = w.cap.saturating_sub(rs_clear::SWAP_RESOLVE_WORDS as u32);
+    g.ext_owed = Some(t);
+}
+
+/// The copy back the stream owes ([`GcState::ext_owed`]): the render
+/// resource into the image's rows, in the room [`ext_begin`] kept.
+fn ext_settle() {
+    let g = g();
+    let Some(t) = g.ext_owed.take() else {
+        return;
+    };
+    let w = &mut g.frames[g.cur].w;
+    w.cap += rs_clear::SWAP_RESOLVE_WORDS as u32;
+    if let Ok(words) = rs_clear::swap_resolve(&t.copy()) {
+        w.append(words.as_slice());
+    }
 }
 
 /// Mesa's early-depth rule for a draw into an owned target (`early_z.rs`), or
@@ -3654,6 +3772,10 @@ fn frame_submit() -> i32 {
     /* the count of a query still armed is stored before the stream ends
      * (etnaviv suspends every active query at a flush); its room was kept */
     oq_suspend(&mut f.w);
+    /* a render resource the stream drew into goes back to its image's rows
+     * ([`ext_settle`]), so they are current when the kick has completed */
+    ext_settle();
+    let f = &mut g.frames[g.cur];
     if f.w.overflow {
         glog_once!("yakogl/vivante: command buffer full; the frame is truncated");
     }
@@ -4670,6 +4792,10 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         glog_once!("yakogl/vivante: draw refused: {}", why);
         return -crate::util::ENOTSUP;
     }
+    if let Some(why) = ext_target_refusal(gl) {
+        glog_once!("yakogl/vivante: draw refused: {}", why);
+        return -crate::util::ENOTSUP;
+    }
     if owned_one(gl) {
         g().owned_rt = gl.target_gpu;
     }
@@ -4818,6 +4944,10 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         if g.recording && (leaves_4x || retarget && !room || w.overflow || full) {
             frame_submit();
         } else if g.recording && retarget {
+            /* the stream leaves a render resource: its image's rows first,
+             * which this draw may sample ([`ext_settle`]) */
+            ext_settle();
+            let g = self::g();
             /* the same stream, behind the flushes a kick's end and start
              * would have made; the state groups stay known (the PE's key
              * holds the target, so its words are written again) */
@@ -4933,6 +5063,7 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         }
     };
     let mark = Mark::take();
+    ext_begin(gl);
     let mut rc = record_ms(&mut clock);
     if g().frames[g().cur].w.overflow {
         mark.restore();
@@ -4952,6 +5083,7 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         clock.lap(Step::BackFrame);
         mark.restore_ms_dest();
         let again = Mark::take();
+        ext_begin(gl);
         rc = record_ms(&mut clock);
         if g().frames[g().cur].w.overflow {
             again.restore();
@@ -5018,6 +5150,8 @@ struct Mark {
     /// counter as it found it.
     oq: GcOq,
     cap: u32,
+    /// The copy back the stream owed before the draw ([`ext_begin`]).
+    ext_owed: Option<ExtTarget>,
 }
 
 impl Mark {
@@ -5042,6 +5176,7 @@ impl Mark {
             ),
             oq: *oq(),
             cap: f.w.cap,
+            ext_owed: g.ext_owed,
         }
     }
 
@@ -5055,6 +5190,7 @@ impl Mark {
         f.extra_used = self.extra_used;
         f.w.cap = self.cap;
         g.component_use_marked = self.component_use_marked;
+        g.ext_owed = self.ext_owed;
         *oq() = self.oq;
         /* the groups the draw kept are no longer in the stream */
         dedup::invalidate();
