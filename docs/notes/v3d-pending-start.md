@@ -1,6 +1,15 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
-# V3D: starting the waiting job without the CPU in a wait (study)
+# V3D: starting the waiting job without the CPU in a wait (study and design)
+
+> Sections (a) to (f) are the first study, at `83c00813`: their line numbers
+> are that tree's, and the function names still hold. What they recommended,
+> `kick_pending_look`, was built and gave no gain on terrain
+> (`pi4-terrain-board-jobs.md`, "Pending-job look"). Section (g) is the
+> design that follows from the slices
+> `tools/cts/log/2027-01-01-pi4-glmark2-5378294b-arms/` and
+> `tools/cts/log/2027-01-01-pi4-glmark2-ad3996d3-arms/`: the interrupt starts
+> the parked job.
 
 Candidate 2 of `pi4-terrain-cpu-left.md`: on the Pi 4 a job submitted while
 another runs waits in a slot, and starts only when the CPU next looks. This
@@ -17,7 +26,10 @@ look that triggers it already exists as an OSAL op the back end calls (`complete
 `completed()` from the V3D back end's draw, clear and flush paths, only while a
 job is outstanding. It is exact (same job, same order, same fences). The gain
 is the part of the GPU's idle time between a short job's end and the next
-look: 0.4 to 1.6 ms a terrain frame, estimated; it was never measured. One
+look: 0.4 to 1.6 ms a terrain frame, estimated here; the measurement
+afterwards found none of it, because terrain's draws already looked often
+enough. The idle time that is left falls in a CPU stretch with no look at all,
+which no hook in the draw path reaches: section (g). One
 correction to the ranking note: the record value that confirms it is **not**
 the sum of `idle` (see (e)).
 
@@ -91,8 +103,10 @@ first. So an ISR start would have to reorder them or do them in the ISR. That
 is the "medium" risk of `v3d-wait-poll.md`; the polled hook below needs none
 of it. An interrupt remains the only way to start with the CPU in a long
 non-OSAL loop (a CPU mipmap filter, `texImage`), where no entry point is
-called; terrain has none after the mark fix (`pi4-slow-terrain.md`, 0
-`level0-back` and `chain-back`).
+called. This study said terrain has no such loop after the mark fix. That
+stopped being true with `ad3996d3c`: a window's swap no longer waits for the
+job before the window's draw, so that job ends inside the swap's copy to the
+screen, which is such a loop. Section (g) answers the three reasons above.
 
 ## (c) Entry points for a "kick pending" hook
 
@@ -234,10 +248,16 @@ GPU waited a microsecond or a millisecond for the look. The lag is inside the
 **previous** job's `render` (`last_job_cyc.render = c_frdone - s.if_c_render`,
 `:1285`, taken when the CPU looked, flagged `~`). `idle` is large only for a
 job submitted to an idle OSAL (no job outstanding), which this hook does not
-touch. So `idle` stays about the same after the change; do not use it as a
+touch. And a job with a queued TFU job behind it always reads `idle` 0:
+`tfu_now` moves `recent_prev_end` past that job's own bin start before
+`note_job_done` subtracts the two, and a negative gap is written as 0
+(`src/osal/zephyr_v3d.c:1353`, `:762`, `:771` at `7ddd238d0`).
+So `idle` stays about the same after the change; do not use it as a
 gain and do not read a small sum as "no gain".
 
-**Record values that confirm it** (Pi 4, `tools/cts/board-stage.sh rpi4
+**Record values that were to confirm it** (the run was made and met neither 1
+nor 2, `pi4-terrain-board-jobs.md`; for the design in (g) use the values there)
+(Pi 4, `tools/cts/board-stage.sh rpi4
 common`, the same image otherwise; `glmark2-jobs` frame 10 and
 `glmark2-counters: terrain`; `glmark2-jobs-bin-prep` adds `prep` and `bin`):
 
@@ -263,7 +283,11 @@ common`, the same image otherwise; `glmark2-jobs` frame 10 and
    the lag (it counts from the submit, `:1406`, `last_job_cyc.prep = c_bin -
    c0`), the others do not.
 
-## (f) Diff sketch (not applied) and the test that pins it
+## (f) Diff sketch and the test that pins it
+
+The back-end part below is in the tree (`src/v3d/backend.rs:3497`, called at
+`:2910`, `:6841` and `:7724` at `7ddd238d0`). The `z_submit` poll is not, and
+(g) replaces it.
 
 Back end only (`src/v3d/backend.rs`, owner of that tree: plan #308; apply
 after it releases the file, small, on the current `origin/main`). `fence_done`
@@ -305,8 +329,8 @@ independent change in `src/osal/zephyr_v3d.c` (`:1395`):
 +		(void)finish_inflight(false);
 ```
 
-**Host test that pins it.** The OSAL cannot be run on the host (no build of
-`zephyr_v3d.c` is in `tools/check.sh`), so the pin is on the back end's
+**Host test that pins it.** No host build of `zephyr_v3d.c` exists (its V3D 7.1
+sibling has had one since, `tools/v3d/check71.d/osal71_mock.sh`), so the pin is on the back end's
 sequence of OSAL calls, with the V3D back end test platform
 (`src/v3d/backend_tests.rs:334-527`, `p_completed`; its model completes jobs
 as the test sets it, `async_jobs`) or a `tests/v3d_*.rs` file in the style of
@@ -333,9 +357,10 @@ as the test sets it, `async_jobs`) or a `tests/v3d_*.rs` file in the style of
 
 ## Limits
 
-- No record value of `prep`, `bin` or the per-job lag exists: every figure
-  under (e) is an estimate from the recording time and the short jobs'
-  durations, as in `pi4-terrain-cpu-left.md`. The first board run decides.
+- These limits are those of (a) to (f).
+- Every figure under (e) is an estimate from the recording time and the short
+  jobs' durations, as in `pi4-terrain-cpu-left.md`. The board run that
+  followed did not confirm them.
 - The register-read cost (0.5 to 1 us) is assumed, not measured; `idle`'s
   10 to 60 us is the only recorded OSAL edge.
 - Which `gpu_free` calls the draw path makes in terrain was not counted:
@@ -346,3 +371,322 @@ as the test sets it, `async_jobs`) or a `tests/v3d_*.rs` file in the style of
   The correction on `idle` belongs in `pi4-terrain-cpu-left.md` candidate 2
   and `v3d-wait-poll.md` section 6 (the "(b) is the gap" row), by their
   owners.
+
+## (g) Design: the interrupt starts the parked job
+
+Code is cited at origin/main `7ddd238d0`; `zephyr_v3d.c` is
+`src/osal/zephyr_v3d.c`. Linux is v6.12, `drivers/gpu/drm/v3d/`, read from
+source. No count or time of a run is copied here; the slices hold them.
+
+**Choice.** Candidate 1, extended: the V3D interrupt runs the whole
+successful end of a job (the cache clean, the queued TFU jobs one by one, the
+tile-state clear, the next bin), and leaves every failure and all bookkeeping
+to the thread. Option `CONFIG_YAKOGL_V3D_SELF_START`, off by default.
+The form of candidate 1 that leaves a job with TFU work to the thread would
+gain nothing on terrain, for the reason in the next paragraph.
+
+### What has to be closed
+
+In the `ad3996d3` slice the swap submits the window's draw, which parks
+behind the frame's last off-screen job, and then copies the previous frame to
+the screen (`src/gl/egl.rs:2730` the submit, `:2768` the wait, `:2784` and
+`:2648` the show; the copy is `driver/zephyr/lib/board/rpi4/board_rpi4.c:328-331`).
+The off-screen job ends during the copy. Its entry in the terrain
+`glmark2-jobs` line is the first one: it has the `~` mark **and** a `tfu`
+field. So a TFU job (the `glGenerateMipmap` of the picture just drawn) stands
+between that job and the window's draw. Five of terrain's eight jobs have one
+behind them, and so has the first of refract's three. Whatever starts the
+parked job must also run that TFU job, or it stops right there.
+
+Two more facts from the same lines decide what is bounded:
+
+- The clean is short. `total - prep - bin - render - tfu` is the clean plus
+  the OSAL's own steps around it, and it is a few microseconds for every job
+  of both slices.
+- The tile-state clear is short at a window's size: the `prep` of a job that
+  was submitted to an idle GPU (ideas has one in every frame) is that clear
+  and little else, some tens of microseconds at most.
+  `v3d-tile-state-zero.md` gives the rate.
+
+The TFU job is the only long step, up to milliseconds for refract's texture.
+It is long because the CPU polls for its end (`driver/src/v3d/v3d_hw.c:555-571`).
+
+### The candidates
+
+**1. The interrupt does it.** `v3d_isr` already does this for the bin: FLDONE
+starts the render (`zephyr_v3d.c:1025-1044`). FRDONE is a bit of the same
+status and mask registers (`driver/src/v3d/v3d_regs.h:253-258`). The end of a
+TFU job is a hub interrupt, TFUC (`v3d_regs.h:124-129`), which on this chip
+arrives on the same line (`zephyr_v3d.c:171-176`); `v3d_tfu_run` already sets
+the job's interrupt bit (`v3d_hw.c:552`). Linux takes both: `V3D_INT_FRDONE`
+and `V3D_HUB_INT_TFUC` are in its masks, and `v3d_irq` calls `v3d_hub_irq` when
+one line serves both (`v3d_irq.c`). So no step has to be polled for long.
+
+- *Exactness*: same jobs, same order, same steps in the same order; see the
+  answers below.
+- *Where the tile-state clear goes*: not to the time of parking. All jobs
+  share one array (`src/v3d/backend.rs:3697`), and `flush_job` parks a job
+  right after the wait that started the one before it (`backend.rs:3313-3314`),
+  so the running job's binner may still be using the array. The clear stays
+  where it is now, just before the bin.
+- *Gain*: the whole lag, on every scene that parks a job, in any CPU stretch.
+- *Cost*: an interrupt of some tens of microseconds a job. The same work is
+  done in a wait today.
+
+**2. The interrupt wakes a high-priority thread that runs
+`finish_inflight`.** This is close to Linux, where the interrupt signals a
+fence and a scheduler thread submits the next job. It needs the least new
+logic.
+
+- *Lock*: a `k_mutex` around every call that reads or changes the OSAL's
+  state: `z_submit`, `z_wait`, `z_completed`, `z_gpu_alloc`, `z_gpu_free`,
+  `osal_v3d_tfu`, `z_map_phys` (it reads the windows the clear looks up) and
+  the `z_query` cases `V3D_JOB_OPEN`, `V3D_TFU_QUEUE` and `V3D_BIN_POOL`. A spin
+  lock will not do: `finish_inflight` prints, drains and can reset the GPU.
+  `z_wait` would hold it while it polls, which is harmless, because the waiter
+  then does the worker's work. `z_gpu_free` calls `z_wait` (`:340-348`), which
+  a recursive mutex allows.
+- *Cost*: a lock and unlock pair a call (not measured), two thread switches
+  a job, and a stack large enough for the failure prints.
+- *Exactness*: trivially the same, since the same code runs under one lock.
+- *Why not*: the worker polls for the TFU job's end at high priority. The
+  image runs on one CPU (no board file sets `CONFIG_SMP`), so the swap's copy
+  stands still for the length of that TFU job. Terrain has CPU time to spare.
+  Refract's TFU job is the longest, and its CPU work plus that poll comes to
+  about its GPU work, so what it gains could be lost again. Removing the poll
+  means taking TFUC as an interrupt, which is candidate 1's hard part with a
+  thread added. It also relies on the application's thread being preemptible;
+  `main` is, but a cooperative application thread would bring the lag back.
+
+**3. Both jobs in the hardware's own queue.** The queue exists: the comment at
+the head of Linux's `v3d_sched.c` speaks of "filling up the CT[01]Q FIFOs with
+jobs" and of "the HW's semaphores to interlock" bin and render, and says that
+the driver does neither. It creates every queue with `hw_jobs_limit = 1`, and
+relies on the interrupt, the fence and the scheduler thread for the next
+start.
+
+- *Not exact here*: nothing in a control list starts a TFU job, so a queued
+  render would sample a mipmap chain before it is made. The CPU also does the
+  clean, and the cache invalidation before each list (`v3d_hw.c:366-375`,
+  called at `:413` and `:427`). The tile state and the tile lists are one set
+  for all jobs (`backend.rs:3695-3697`), so the second bin would overwrite the
+  lists the first render still reads (`v3d-bin-overlap.md` (c)). A hang or a
+  fault could no longer be given to one job by what was submitted.
+- *Gain*: none on terrain's gap, which has a TFU job in it.
+- The depth of the queue, and whether QMA, QMS and QTS are queued with the
+  list, are not documented in the tree or in Linux.
+
+**4. Another order in the swap.**
+
+- *Wait for the off-screen job before the copy*: that is the parent's rule
+  (`finish_previous`), in other words the revert. Terrain gets its time back.
+  Refract, shadow and desktop shadow lose what `ad3996d3c` gave them, which
+  the table "All scenes, frame" in that slice shows, and the two-context frame
+  that commit was made for is serialised again.
+- *Copy first, submit after*: the window's draw is then not even parked while
+  the copy runs, and the job in front of it may be the parked one. The gap
+  gets no smaller, and refract and shadow lose the overlap of their window
+  draw with the copy.
+- *Wait only when something is parked*: a frame with two or more jobs nearly
+  always has something parked there, so this is the first form again.
+- It is exact in every form, and it helps only this one caller.
+
+**Fallback**, only if the board shows the interrupt cannot be made exact: a
+look inside the board's copy loop. It treats one caller, and the poll for the
+TFU job would run inside the copy.
+
+| | order, fences, frees, clean, TFU | terrain | refract, shadow | ideas | host test |
+|---|---|---|---|---|---|
+| 1, TFU left to the thread | exact | none | shadow only | none | header |
+| **1, TFU by interrupt** | exact | the whole lag | gain | none | header, and `v3d_hw.c` on a register model |
+| 2, thread | exact | the lag, less the TFU poll | shadow gains, refract open | none | the lock cannot be tested on the host |
+| 3, hardware queue | **not exact** | none | not built | none | none |
+| 4, order in the swap | exact | as the parent | **lose** | none | `tests/egl_swap_timeline.rs` |
+
+Ideas has one job a frame. It is never parked, so no candidate moves it.
+
+### The reasons in (b), answered
+
+1. *The clean spins.* It stays in the interrupt with a bound of its own of
+   50 us, where the thread's has 100 ms a step (`v3d_hw.c:377-389`). Past the
+   bound the machine stops and the thread runs the full clean from the start,
+   which is safe to repeat. The clean cannot be skipped or left unwaited: the
+   next bin starts an L2T flush (`v3d_hw.c:373`), and Linux takes a lock so
+   that no flush is started while a clean is being waited for
+   (`v3d_flush_l2t`, `v3d_gem.c`).
+   *The TFU jobs run with a busy wait.* Not in the interrupt: it writes the
+   registers and returns, and TFUC is the next event.
+   *`complete` runs `drain()`.* Not in the interrupt: it puts the ended job's
+   record in a list of two, and the thread completes the fence and drains at
+   its next call.
+   *`start_job` clears the tile state.* In the interrupt, up to 128 KiB (a
+   1920x1080 window in 64x64 tiles). A job with more stays parked, and the
+   thread starts it at its next look, as today.
+2. *No lock against the interrupt.* One `k_spinlock` guards the machine. The
+   thread holds it only to submit, queue, take an ended record or stop the
+   machine, never over a poll, a print or a reset. The interrupt takes it too,
+   so the design does not depend on there being one CPU.
+3. *The hang bound and `recover` need the CPU looking.* They still do, and
+   nothing changes: a stage that does not end, or ends with an MMU fault, is
+   found at the same looks as today. The interrupt goes on only when the stage
+   ended and the hub's status shows no fault; otherwise nothing more starts.
+
+### The machine
+
+Stages of the running job: `IDLE`, `BIN`, `RENDER`, `TFU`, `STOPPED`. Beside it:
+one parked job, the TFU queue (today's `tfu_q`, `zephyr_v3d.c:1090-1096`), and
+up to two ended records.
+
+| event | does |
+|---|---|
+| FLDONE in `BIN` | as today: the pool record, then the render; FRDONE unmasked |
+| OUTOMEM in `BIN` | as today; with the pool dry, `STOPPED` |
+| FRDONE in `RENDER` | hub fault: `STOPPED`. Else the clean, then the first TFU job queued for this fence, or the end of the job |
+| TFUC in `TFU` | hub fault or a wrong conversion count (`v3d_hw.c:576-578`): `STOPPED`. Else the next TFU job for this fence, or the end of the job |
+| end of the job | its record to the ended list; then the parked job's clear and bin, or `IDLE` |
+
+An interrupt acts only on the bits of the stage it found on entry. The start of
+each stage clears that stage's stale bit first, as now (`v3d_hw.c:406`, `:424`,
+`:538`). The interrupt must clear the hub's TFUC itself, because the line is
+level-triggered.
+
+Two ended records are enough. At most two jobs are outstanding, and `z_submit`
+takes the ended ones before it adds a third.
+
+### Each call against the interrupt
+
+- **Every call** first takes the ended records, in order, and runs `complete`
+  (`:1137`) and `note_job_done` (`:752`) for each. `s.completed`,
+  `prev_completed`, both results, the frees and the job ring therefore stay
+  the thread's alone.
+- **`z_submit`**: with a job still parked it waits until the running one has
+  ended (today's `:1388-1389`). Then, under the lock, it starts the job on an
+  idle machine or parks it. The tile state's CPU address is looked up here
+  (`cpu_of`, `:1379`) and kept in the record, so the interrupt never reads the
+  windows table. No start can be lost: either the interrupt sees the parked
+  job, or the submit sees `IDLE`.
+- **`z_wait`**: polls the machine's state instead of FRDONE, which it must no
+  longer consume. Each pass also reads the hub's fault bits and the stage's
+  age against `JOB_HANG_US`. On a fault or a late stage it takes the lock and
+  looks once more. If the stage has moved on, or its done bit is up with no
+  fault, it lets the interrupt run. Otherwise it masks the interrupts and sets
+  `STOPPED`, as `bin_finish` does for FLDONE (`:1158-1186`). Outside the lock it
+  then prints, calls `recover`, completes the fence with the error, drops the
+  TFU jobs of that fence, and starts the parked job. A timeout of 0 still
+  answers 1.
+- **`z_completed`**: takes the ended records, and handles a stopped or late
+  stage as above. It is true no earlier than today, because a job ends after
+  its TFU jobs.
+- **`z_gpu_alloc`, `z_gpu_free`**: unchanged but for the first step. A free is
+  fenced against `s.submitted` (`:477-479`), which the interrupt never
+  changes, and goes back only when the thread has completed that fence. An
+  ended job not yet taken only makes a free wait longer, never shorter.
+  `src/osal/v3d_frees.h` keeps its rule.
+- **`OSAL_QUERY_V3D_TFU_QUEUE`**: under the lock, behind the parked job, else
+  the running one, else run now. A TFU job cannot come too late for the job
+  that samples its chain: that job is submitted after this call, so it is not
+  parked yet.
+- **`osal_v3d_tfu`**: waits until the machine is `IDLE` with nothing parked,
+  then polls as today with TFUC masked. Only the thread can start anything
+  from there, so the TFU is alone.
+- **`z_map_phys`**: its page-table flush can now overlap a bin's start. It can
+  overlap a render's start today. It only adds pages no submitted job names.
+- **`recover`**: runs with everything masked and the stage `STOPPED`. The
+  reset masks all interrupts (`v3d_irq_quiesce`), and each stage's start
+  unmasks its own. A failed reset leaves `hung` set and the machine `STOPPED`,
+  and the parked job is refused with `-EIO` as in `start_pending` (`:1464-1469`).
+
+### Changes, file by file (one pull request)
+
+| file | change |
+|---|---|
+| `src/osal/v3d_self_start.h` (new) | the machine above in plain C with no Zephyr in it: submit, event, queue a TFU job, take an ended record, stop, resume; the hardware steps are calls through a small table |
+| `src/osal/zephyr_v3d.c` | under the option: the table's functions, `v3d_isr` reading core and hub status, and the calls above. With the option off, today's code is compiled unchanged. The close record (`osal_v3d_diag_print`) prints the option, and how many jobs the interrupt ended, how many it started, and how often it stopped for the thread |
+| `driver/src/v3d/v3d_hw.c`, `v3d.h` | `v3d_tfu_run` split into a start and an end check that it calls itself, with the same writes; the clean with a bound as an argument |
+| `zephyr/Kconfig` | `YAKOGL_V3D_SELF_START`, `bool`, `default n`, `depends on YAKOGL_GPU_V3D && !YAKOGL_GPU_V3D71` |
+| `tests/v3d_self_start.rs` (new) | the host test below, with its `//! gate:` line in its own header |
+| `src/osal/zephyr_v3d.h`, `src/osal/v3d_frees.h` | the comments that say FRDONE has no interrupt name the option |
+
+`src/v3d/backend.rs` does not change. `kick_pending_look` then only takes an
+ended record. It can go when the option becomes the default.
+
+**Times.** Each job's stamps live in its own record, because the next job
+starts before the thread has read the last one's. `render` ends at the
+interrupt, so `render_late` is 0. `idle` is computed when the job starts, which
+also makes it right for a job with a TFU job behind it.
+
+### Host test
+
+`tests/v3d_self_start.rs` builds C and runs it, as `tests/v3d_osal_windows.rs`
+does.
+
+1. *The machine against a model GPU.* Three jobs with zero or one TFU job
+   each, and one fixed case with two behind one job. Every thread call is split at its lock boundaries, and every
+   order of thread steps and GPU events is walked. In each: jobs start in
+   submit order and one at a time; clean, TFU jobs, clear and bin come in that
+   order; no TFU job runs beside a render; each fence completes once, in
+   order, after its TFU jobs; no free goes back before its fence; and when
+   the thread makes no call at all, a parked job still starts.
+2. *Failures at every stage*: a fault, a stage that never ends, a clean past
+   its bound, a wrong conversion count, a dry overflow pool, a done bit that
+   rises between the late look and the lock. The failed fence gets its error,
+   its TFU jobs are dropped, the parked job runs after the reset, and after a
+   failed reset nothing runs.
+3. *The registers*: the same machine on `driver/src/v3d/v3d_hw.c` with the
+   shim of `tools/v3d/hw_mock_test.c`, comparing the writes of two jobs and a
+   TFU job with the order today's code gives.
+4. `tools/v3d/hw_mock_test.c`, unchanged, still passes: `v3d_tfu_run`'s writes
+   are the same.
+
+Revert checks: the test must fail without the fault check at FRDONE, without
+the second look under the lock, and with a TFU job left to the thread.
+
+The glue in `zephyr_v3d.c` is then covered by the Zephyr image builds with the
+option on and off, and by the board. A host build of the whole OSAL like
+`osal71_mock.sh` would cover it too; it is a separate change.
+
+### Expected gain
+
+Let `L` be the `render~` of the first entry in the `ad3996d3` slice's
+`glmark2-jobs` line of a scene, less the `render` of the same job in the
+`5378294b` slice, where the CPU waited for it (the last entry there).
+
+- **Terrain**: up to `L`. Nearly all of its frame is waits for the GPU, so the
+  CPU does not limit it. This can be more than `ad3996d3c` cost, because the
+  parent had a smaller lag of its own, behind the window's draw.
+- **Refract**: up to `L`, until the GPU's own work is the limit.
+- **Shadow**: `L` is large, but the frame cannot go below the CPU's own part,
+  `frame` less `wait.ns / frames`.
+- **Ideas**: nothing.
+
+Risks: the copy and the GPU share memory bandwidth, so the swap may take
+longer once the GPU is busy during it; the interrupt's tens of microseconds
+fall into the recording instead of into a wait; and an interrupt that is never
+acknowledged would stop the image, which the board's watchdog ends.
+
+### What the board must show
+
+One commit, two images, the option off and on, in one session. Only the
+images of one session compare.
+
+| line and field | confirms | refutes |
+|---|---|---|
+| `glmark2-jobs: [terrain]`, first entry, `render` | the `~` is gone and the value falls to about that job's in the `5378294b` slice | `~` stays: the interrupt did not end the job |
+| the same line, second entry (the window's draw), `prep` | falls by the same amount; it is the time parked | unchanged: the job ended, the next did not start |
+| `glmark2-frame: [terrain]`, `frame` and `gl` | both fall by about that amount, `swap` stays | the two above hold and `frame` stays: the lag was not on the critical path |
+| `glmark2-counters: [terrain]`, `wait.ns / frames` | falls with `frame` | falls while `frame` stays: the time moved to the CPU |
+| `jobs`, `waits`, `mip.queued` a frame; `tfu` in the jobs line | unchanged; these are the controls | any change: an order or a wait changed, which is a defect |
+| `idle` of the entries with no `tfu` | about as with the option off | grows: the interrupt is late |
+| the same fields for `[refract]`, `[shadow]`, `[desktop] effect=shadow`, `[ideas]` | the first three fall or stay, ideas stays | a rise beyond the spread between two boots |
+| the close record | jobs ended and started by the interrupt are close to the jobs; stops, recoveries and MMU faults 0 | stops above 0 |
+
+`gl_test` and the glmark2 pictures must be the same with the option on. Do not
+read `idle` of an entry with a `tfu` field across the two images: with the
+option off it is always 0 ((e)).
+
+### V3D 7.1
+
+The choice does not apply there as it is. `src/osal/zephyr_v3d71.c` has no
+interrupt handler and no parked job: `z_submit` polls the binning and the next
+submit finishes the render. Its TFU registers differ too. The header could
+serve it once it has both.
