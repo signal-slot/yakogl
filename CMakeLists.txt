@@ -114,6 +114,10 @@ option(YAKOGL_MSAA_FBO "report GL_MAX_SAMPLES 4 and draw into 4x framebuffers (t
 # ES 3.0 float colour targets (the crate's `color-buffer-float` feature): claim
 # GL_EXT_color_buffer_float where the back end draws them. OFF by default.
 option(YAKOGL_COLOR_BUFFER_FLOAT "claim GL_EXT_color_buffer_float where the back end draws float colour targets (the crate's color-buffer-float feature)" OFF)
+# The PowerVR back end's index reuse (the crate's `pvr-vertex-reuse`
+# feature): equal vertices of a long non-indexed triangle list get one index
+# (src/pvr/vertex_reuse.rs). OFF by default.
+option(YAKOGL_PVR_VERTEX_REUSE "let the PowerVR back end draw a non-indexed triangle list that repeats vertices with reused indices (the crate's pvr-vertex-reuse feature)" OFF)
 # The PowerVR back end's hardware instance divisors (the crate's
 # `pvr-instance-divisor` feature): the PDS divides per stream (a multiplier
 # and a shift) instead of the GL core drawing instance by instance

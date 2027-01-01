@@ -394,6 +394,19 @@ config YAKOGL_DRV_GPU_PVR_HWPERF_BUF_KB
 	  0.6 MB; the DDK's 2048 leaves about 1 MiB of the region. A buffer
 	  that does not fit is refused at boot ("HWPerf stays off").
 
+config YAKOGL_DRV_GPU_PVR_VERTEX_REUSE
+	bool "Draw a non-indexed triangle list that repeats vertices with reused indices (experiment)"
+	default n
+	help
+	  The PowerVR backend draws glDrawArrays with the index list 0..N-1,
+	  so the vertex shader runs for every vertex. With this option a long
+	  GL_TRIANGLES draw from buffer objects whose vertices repeat gets a
+	  list that names the first equal vertex instead, and the hardware's
+	  vertex reuse can skip the repeats (the library feature
+	  pvr-vertex-reuse, src/pvr/vertex_reuse.rs; fix 2 of
+	  docs/notes/pvr-terrain-heavy-kick.md). The picture is the same. Off
+	  until a board run has measured the gain.
+
 config YAKOGL_DRV_GPU_PVR_SELFTEST
 	bool "Run the driver's self-test render at boot"
 	help

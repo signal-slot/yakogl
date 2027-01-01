@@ -139,6 +139,8 @@ struct Platform {
     events: Vec<Ev>,
     /// Allocations of this size are refused once (0: none).
     refuse_bytes: usize,
+    /// Allocations of this size get no CPU view once (0: none).
+    blind_bytes: usize,
     /// Allocations served.
     served: u32,
     log: Vec<String>,
@@ -168,9 +170,13 @@ unsafe extern "C" fn p_gpu_alloc(heap_base: u64, size: usize, _flags: u32, out: 
         let mut mem = vec![0u64; size.div_ceil(8)].into_boxed_slice();
         let gpu = heap_base + 0x1000 + p.bump[h];
         p.bump[h] += (size as u64).div_ceil(4096) * 4096;
-        let cpu = mem.as_mut_ptr() as *mut c_void;
+        let impl_ = mem.as_mut_ptr() as *mut c_void;
+        let cpu = if p.blind_bytes == size { core::ptr::null_mut() } else { impl_ };
+        if cpu.is_null() {
+            p.blind_bytes = 0;
+        }
         // SAFETY: the caller passes a writable descriptor.
-        unsafe { *out = OsalGpuMem { cpu, gpu, phys: gpu, size, impl_: cpu } };
+        unsafe { *out = OsalGpuMem { cpu, gpu, phys: gpu, size, impl_ } };
         p.allocs.insert(gpu, Alloc { mem, size });
         p.served += 1;
         0
@@ -200,25 +206,33 @@ unsafe extern "C" fn p_map_phys(_heap: u64, phys: u64, size: usize, _flags: u32,
     })
 }
 
+/// Where the platform keeps an allocation's bytes: its CPU view, or, for
+/// one made without a view ([`blind_alloc`]), the block behind it.
+fn store(m: &OsalGpuMem) -> *mut u8 {
+    (if m.cpu.is_null() { m.impl_ } else { m.cpu }) as *mut u8
+}
+
 unsafe extern "C" fn p_gpu_write(mem: *mut OsalGpuMem, off: usize, src: *const c_void, n: usize) -> i32 {
     // SAFETY: the caller passes its descriptor.
     let m = unsafe { *mem };
-    if m.cpu.is_null() || off.checked_add(n).is_none_or(|e| e > m.size) {
+    let at = store(&m);
+    if at.is_null() || off.checked_add(n).is_none_or(|e| e > m.size) {
         return -22;
     }
     // SAFETY: inside the allocation (checked above).
-    unsafe { core::ptr::copy_nonoverlapping(src as *const u8, (m.cpu as *mut u8).add(off), n) };
+    unsafe { core::ptr::copy_nonoverlapping(src as *const u8, at.add(off), n) };
     0
 }
 
 unsafe extern "C" fn p_gpu_read(mem: *mut OsalGpuMem, off: usize, dst: *mut c_void, n: usize) -> i32 {
     // SAFETY: the caller passes its descriptor.
     let m = unsafe { *mem };
-    if m.cpu.is_null() || off.checked_add(n).is_none_or(|e| e > m.size) {
+    let at = store(&m);
+    if at.is_null() || off.checked_add(n).is_none_or(|e| e > m.size) {
         return -22;
     }
     // SAFETY: inside the allocation (checked above).
-    unsafe { core::ptr::copy_nonoverlapping((m.cpu as *const u8).add(off), dst as *mut u8, n) };
+    unsafe { core::ptr::copy_nonoverlapping(at.add(off) as *const u8, dst as *mut u8, n) };
     0
 }
 
@@ -650,6 +664,52 @@ pub fn events() -> Vec<Ev> {
     with_platform(|p| p.events.clone())
 }
 
+/// The index lists of a kick's control stream, in order: each list's GPU
+/// address (lists lie in the general heap, whose low word the stand-in
+/// keeps) and its vertex count.
+pub fn index_lists(k: &Kick) -> Vec<(u64, u32)> {
+    with_platform(|p| {
+        let base = k.k.geom.vdm_ctrl_stream_base;
+        let (&start, a) = p.allocs.range(..=base).next_back().expect("the kick's control stream");
+        let words = a.mem.as_ptr() as *const u32;
+        let mut i = ((base - start) / 4) as usize;
+        let mut lists = Vec::new();
+        loop {
+            assert!(i < a.size / 4, "the control stream has no terminate");
+            // SAFETY: inside the allocation.
+            let w = unsafe { *words.add(i) };
+            i += match w & 0xFF00_0000 {
+                0xA000_0000 => 2,
+                0xB000_0000 => 3,
+                0xB100_0000 => 5,
+                W_INDEX => {
+                    // SAFETY: an index list is four words (the stand-in).
+                    let (lo, n) = unsafe { (*words.add(i + 1), *words.add(i + 2)) };
+                    lists.push((HEAP_GENERAL_BASE | u64::from(lo), n));
+                    4
+                }
+                W_TERM => return lists,
+                _ => panic!("word {w:#x} at {i} of the control stream is no stand-in's"),
+            };
+        }
+    })
+}
+
+/// `n` 16-bit indices at GPU address `gpu`, as the platform's memory holds
+/// them now (a freed block keeps its bytes).
+pub fn read_u16s(gpu: u64, n: usize) -> Vec<u16> {
+    with_platform(|p| {
+        let (&start, a) = p.allocs.range(..=gpu).next_back().expect("an allocation at the address");
+        let off = (gpu - start) as usize;
+        assert!(off + n * 2 <= a.size, "{n} indices at {gpu:#x} lie inside the allocation");
+        // SAFETY: inside the allocation, whose u64 backing aligns a u16 at
+        // an even offset.
+        (0..n)
+            .map(|i| unsafe { ((a.mem.as_ptr() as *const u8).add(off + i * 2) as *const u16).read_unaligned() })
+            .collect()
+    })
+}
+
 /// Start a new record: the kicks and events so far are dropped.
 pub fn forget() {
     with_platform(|p| {
@@ -681,6 +741,19 @@ pub fn submit_at(ev: &[Ev], fence: i64) -> Option<usize> {
 /// The next allocation of exactly `bytes` is refused, once.
 pub fn refuse_alloc(bytes: usize) {
     with_platform(|p| p.refuse_bytes = bytes);
+}
+
+/// The size [`refuse_alloc`] still waits for (0: its refusal happened, or
+/// none was asked for).
+pub fn allocation_refusals_left() -> usize {
+    with_platform(|p| p.refuse_bytes)
+}
+
+/// The next allocation of exactly `bytes` has no CPU view, once: the
+/// library reaches its bytes through the platform's write and read only (a
+/// board whose GPU memory is not mapped for the CPU).
+pub fn blind_alloc(bytes: usize) {
+    with_platform(|p| p.blind_bytes = bytes);
 }
 
 /// Frames parked, taken up again, and submitted for a dependent, so far.
