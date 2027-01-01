@@ -381,12 +381,12 @@ shapes! {
     stencil_index8_scale: GL_STENCIL_INDEX8, GL_STENCIL_ATTACHMENT, STENCIL, true;
 }
 
-/// The table's three depth/stencil entries, for the planes the back end keeps
-/// itself (not a renderbuffer's owned storage), are set; `ds_write` is the
-/// line gc-ds-write changed.
+/// The table's three depth/stencil entries are empty: the back end keeps no
+/// plane of its own, and every blit here copies through the owned images'
+/// texel hooks.
 #[test]
-fn the_table_has_ds_write() {
-    assert!(yakogl_backend_vivante.ds_write.is_some(), "ds_write (src/vivante/backend.rs gc_ds_write)");
-    assert!(yakogl_backend_vivante.stencil_resolve.is_some(), "stencil_resolve (src/vivante/backend.rs)");
-    assert!(yakogl_backend_vivante.depth_resolve.is_some(), "depth_resolve stays");
+fn the_table_has_no_depth_stencil_entries() {
+    assert!(yakogl_backend_vivante.ds_write.is_none(), "ds_write");
+    assert!(yakogl_backend_vivante.stencil_resolve.is_none(), "stencil_resolve");
+    assert!(yakogl_backend_vivante.depth_resolve.is_none(), "depth_resolve");
 }

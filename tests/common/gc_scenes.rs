@@ -207,7 +207,6 @@ pub struct Platform {
     in_swap: bool,
     /// The last kick submitted at the last swap: what the next swap waits for.
     swap_kick: Option<u32>,
-    in_resolve: bool,
     kicks: u32,
     waits_other: u32,
     waits_swap: u32,
@@ -267,13 +266,9 @@ unsafe extern "C" fn p_gpu_free(mem: *mut OsalGpuMem) -> i32 {
 
 unsafe extern "C" fn p_cache_flush(_cpu: *mut c_void, _n: usize) {}
 
-/// A CPU read of GPU memory: counted when it is not the depth resolve's.
+/// A CPU read of GPU memory, counted.
 unsafe extern "C" fn p_cache_invd(_cpu: *mut c_void, _n: usize) {
-    with_platform(|p| {
-        if !p.in_resolve {
-            p.cpu_reads += 1;
-        }
-    });
+    with_platform(|p| p.cpu_reads += 1);
 }
 
 unsafe extern "C" fn p_submit(kick: *const c_void, len: usize) -> i64 {
@@ -368,18 +363,15 @@ pub static OSAL: OsalOps = OsalOps {
 
 /* ---- the back end's table, its depth resolve counted ---------------------------------- */
 
-/// `yakogl_backend_vivante`'s own depth resolve, counted, with the CPU reads
-/// it makes kept apart from the tiled copies'.
-unsafe extern "C" fn counted_depth_resolve(id: u32, dst: *mut f32, w: u32, h: u32, pitch: u32) -> i32 {
-    with_platform(|p| {
-        p.resolves += 1;
-        p.in_resolve = true;
-    });
-    let resolve = yakogl_backend_vivante.depth_resolve.expect("the GC7000 back end resolves depth");
-    // SAFETY: the GL core's arguments, handed on as they came.
-    let rc = unsafe { resolve(id, dst, w, h, pitch) };
-    with_platform(|p| p.in_resolve = false);
-    rc
+/// The GL core's ask for a depth resolve, counted. The Vivante table has no
+/// such entry (every depth image is its GL object's own storage, read
+/// through the texel hooks), so the answer is the GL core's own for a back
+/// end without one: 1, nothing held, the texels left as they are. A scene
+/// that counts one has a depth image the GL core does not take as owned.
+unsafe extern "C" fn counted_depth_resolve(_id: u32, _dst: *mut f32, _w: u32, _h: u32, _pitch: u32) -> i32 {
+    assert!(yakogl_backend_vivante.depth_resolve.is_none(), "the GC7000 back end resolves no depth");
+    with_platform(|p| p.resolves += 1);
+    1
 }
 
 /// A copy of the Vivante table with [`counted_depth_resolve`] in it, made

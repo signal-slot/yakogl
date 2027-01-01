@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! What a backend keeps of GL-visible depth and stencil between kicks, and
-//! when it may let a buffer go. Shared by the three backends (src/pvr,
-//! src/v3d, src/vivante), which each keep a small table of depth/stencil
-//! buffers in GPU memory.
+//! when it may let a buffer go. Shared by the backends that keep a small
+//! table of depth/stencil buffers in GPU memory (src/pvr, src/v3d,
+//! src/mali). The GC7000's (src/vivante) keeps none: there every depth and
+//! stencil image is its GL object's own storage.
 //!
 //! The contents of a depth or stencil renderbuffer (or a depth texture)
 //! belong to the GL object, not to the backend. ES 2.0.25 4.4.3:
@@ -37,11 +38,11 @@
 use crate::backend::GlesDraw;
 
 /// The depth/stencil buffers each backend keeps at once (the PowerVR's
-/// `ds`, the GC7000's `ds_cache`, the V3D's `zsbufs`).
+/// `ds`, the V3D's and the Mali's `zsbufs`).
 ///
 /// 32, so that GPU memory, not the slot count, is what runs out: a buffer
 /// memory cannot give is refused by name like a full table (`refuse_no_memory`
-/// on the V3D, "no buffer" / "no surface" on the PowerVR and the GC7000).
+/// on the V3D, "no buffer" on the PowerVR).
 /// The largest measured demand is the AGL cluster's on the V3D, one
 /// stencil renderbuffer per layer image: 13 in its first frame, which 8
 /// slots refused (records/pi4/record_DEMOG1_cluster_demog1.txt). On the

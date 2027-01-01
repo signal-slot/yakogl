@@ -414,8 +414,21 @@ only while the installed `g_backend` table is the GC7000's):
   `msaa-fbo` one of 8 bytes a pixel or more, which the resolve engine cannot
   average; and every depth or stencil renderbuffer, a 4x one at twice its
   size each way (`framebuffer::rb_owned_layout`);
-- the depth and stencil of a single-sampled window or pbuffer
-  (`framebuffer::window_depth_layout`, allocated by `egl::surface_depth`).
+- the depth and stencil of a window or pbuffer, a 4x one at twice its size
+  each way (`framebuffer::window_depth_layout`, allocated by
+  `egl::surface_depth`), and of a default surface made by
+  `gl_context_create` or lent without EGL (`framebuffer::new_window_depth`,
+  `own_window_depth`).
+
+That is every depth and stencil image GL has, so the back end keeps no
+depth/stencil surface of its own: `src/vivante/ds_cache.rs`, its table of
+derived surfaces, is deleted. `backend::draw_one` makes the draw's owned
+image current (`owned_depth`), or no surface for a framebuffer with neither
+attachment (`no_depth`), and refuses by name (`-ENOTSUP`) a draw that names
+a depth or stencil id without owned storage, which no GL path hands it. The
+table's `depth_resolve`, `stencil_resolve` and `ds_write` entries are empty:
+the GL core reads and writes depth and stencil through `read_texels` /
+`write_texels` alone.
 
 Linear stays: compressed textures, the window's and pbuffer's colour, 4x
 colour renderbuffers of 32 bits a pixel or fewer (`msaa-fbo`; drawn in a
@@ -488,14 +501,12 @@ and stencil image is `GL_FRAMEBUFFER_UNSUPPORTED`
 
 ### Open work (issue #24)
 
-- **Tables that are still there.** `grep -rnE 'const BUDGET|const
-  ENTRIES|fn lru_idle|fn victim' src/vivante/` no longer finds a twin or the
-  tiled shadows of colour targets (the `wide_target` module is deleted: a colour
-  target is an owned level drawn in place, or the draw is refused by
-  name), and `tiled_rt.rs`, the 32-bit tiled shadow behind the `gc_tiled_rt`
-  knob, is deleted with the knob and its colour and depth tile-status
-  tables; it still matches `ds_cache.rs` (the depth/stencil surfaces of what
-  owned storage does not hold).
+- **Tables of derived copies.** `grep -rnE 'const BUDGET|const
+  ENTRIES|fn lru_idle|fn victim' src/vivante/` finds nothing: the twin, the
+  tiled shadows of colour targets (`wide_target`), the 32-bit tiled shadow
+  behind the `gc_tiled_rt` knob with its tile-status tables, and the
+  depth/stencil surfaces of `ds_cache.rs` are deleted. What is left with a
+  slot limit is the 4x sample store of `msaa_fbo.rs`.
 - **glGenerateMipmap of an owned RGB10_A2 texture** gives wrong levels:
   `owned_generate_mipmap` does not list the format, so the GL core's linear
   box filter runs over the tiled bytes.

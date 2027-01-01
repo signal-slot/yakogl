@@ -292,8 +292,10 @@ so no copy is needed and the texture samples correctly afterwards; the backend
 starts a new kick when the target changes, which orders the passes. Depth/stencil
 renderbuffers own no memory themselves; the backend keeps a D24S8 buffer for
 what an FBO binds (per renderbuffer pair, or per object on the PowerVR,
-`split_zs_on`; the GC7000 follows each object's depth and stencil plane by
-plane, `vivante/ds_cache.rs`). Those contents are GL's: a renderbuffer's image
+`split_zs_on`). The GC7000 is the exception: there a depth/stencil
+renderbuffer, like a depth texture and a window's depth, owns its D24S8
+storage, which the pixel engine tests and writes in place, and the backend
+keeps no buffer (`docs/notes/gc-tiled-storage.md`). Those contents are GL's: a renderbuffer's image
 persists across framebuffer switches (ES 2.0 4.4.3), so a backend never gives
 a buffer that holds them to another target (`src/core/ds_retention.rs`). The GL
 core tells it when they are gone (`backend::attachment_gone`, in the form of

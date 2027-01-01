@@ -207,9 +207,10 @@ pub fn copy_resolved_rect(
 }
 
 /// The depth/stencil surface a 4x draw tests and writes: the target's extent
-/// times [`MS_SCALE`] on both axes (`ds_w * ms`, `ds_h * ms`,
-/// src/vivante/backend.rs:3382-3388, into `ds_cache::select_in` keyed with
-/// `scale` 2, src/vivante/ds_cache.rs:226-241), where `ds_w`/`ds_h` are
+/// times [`MS_SCALE`] on both axes (`ds_w * ms`, `ds_h * ms`), the size the
+/// GL core gives a multisampled depth or stencil image's own storage
+/// (gl/framebuffer.rs `ms_depth_scale`, src/vivante/backend.rs
+/// `owned_depth`), where `ds_w`/`ds_h` are
 /// already the larger of the storage GL gave and the target. Note (c3)
 /// "Depth" (`ds_w * 2`); whether the PE lays it out row-linear (measured
 /// under SINGLE_BUFFER 1, 2026-09-30) or supertiled as Mesa's (E) is the
@@ -276,7 +277,7 @@ pub const RS_FORMAT_D16: u32 = 0x18; // state_3d.xml.h:87
 ///   "Formats"): a 4x request draws 1x or is refused, open point 4.
 /// - The 32F formats and R11F_G11F_B10F: `None`, as above and (b)2.
 /// - Depth and stencil: `D32`. This part keeps one D24S8 word a pixel for
-///   every depth or stencil renderbuffer (src/vivante/ds_cache.rs:10-15), and
+///   every depth or stencil renderbuffer (src/vivante/owned.rs `depth_layout`), and
 ///   Mesa resolves `S8_UINT_Z24_UNORM` / `X8Z24_UNORM` as `RS_FORMAT_D32`
 ///   (etnaviv_translate.h:287-289), depth and stencil together ((f3), (f5));
 ///   the emulated 32F depth formats are stored D24S8 too
@@ -606,12 +607,12 @@ pub fn reload_scale(w: u32, h: u32) -> Option<[f32; 2]> {
 /// - Every other surface: `None`.
 ///
 /// Depth and stencil are not here. TODO(record): this core's depth is the
-/// `ds_cache` buffer at `ds_w * 2` (src/vivante/backend.rs:3382-3388), not a
-/// scratch slot. Whether it survives the flush is `ds_persist` (note (c3)
+/// renderbuffer's own storage at `ds_w * 2` (src/vivante/backend.rs
+/// `owned_depth`), not a scratch slot. Whether it survives the flush is `ds_persist` (note (c3)
 /// "Depth"). Reloading it from the D24S8 resolve needs a depth-writing
 /// draw, and for stencil Mesa's own fallback (etnaviv_clear_blit.c:191-207,
 /// `etna_blit_stencil_fallback`). Neither has a record on this part. The
-/// records that settle it: a host test of the 4x `ds_cache` slot across a
+/// records that settle it: a host test of the 4x depth storage across a
 /// flush, then a board run of a 4x depth+stencil FBO redrawn after a flush.
 pub const fn reload_draw(surf: u8) -> Option<ReloadDraw> {
     let (tex_format, bgra, target_format) = match surf {

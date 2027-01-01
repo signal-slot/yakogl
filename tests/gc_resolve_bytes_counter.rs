@@ -6,9 +6,9 @@
 //! CPU mipmap filter adds to.
 //!
 //! The counter also took the bytes a CPU depth resolve read from a surface
-//! of the back end's depth table (`ds_cache::resolve_depth`, one D24S8 word
-//! a resolved texel). No GL path selects such a surface any more: a depth
-//! texture is owned D24S8 storage, drawn and sampled in place. Pinned here:
+//! of the back end's depth table (one D24S8 word a resolved texel). That
+//! table is deleted: a depth texture is owned D24S8 storage, drawn and
+//! sampled in place. Pinned here:
 //! a depth pass into a depth texture adds nothing and runs no CPU resolve,
 //! whether or not a draw samples the texture afterwards.
 //!
