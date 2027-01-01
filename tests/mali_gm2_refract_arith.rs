@@ -13,7 +13,8 @@
 //!   readers;
 //! - `vec4(0.75) * h + c` is two `FMA.v2f16 u.w1, h.h00, <texel word>`.
 //!
-//! The chain's own steps (gm2_refrtex_1..3) are `tests/mali_gm2_refract_tex.rs`.
+//! The chain's own steps (gm2_refrtex_1..3) are `tests/mali_gm2_refract_tex.rs`,
+//! and so are the forms beside the chain that the old walks refuse.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_gm2_refract_arith
@@ -23,38 +24,9 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-const VS: &str = "attribute highp vec4 a_pos; attribute highp vec3 a_n; \
-                  varying vec3 vn; varying vec4 vp; varying vec4 mc; \
-                  void main() { gl_Position = a_pos; vp = a_pos * 0.5; vn = a_n; mc = a_pos.yxzw * 0.25; }";
-const HEAD: &str = "precision mediump float; uniform sampler2D m0; uniform sampler2D m1; uniform mediump float u; \
-                    varying vec3 vn; varying vec4 vp; varying vec4 mc; void main() { \
-                    vec3 e = normalize(-vp.xyz); vec3 nn = normalize(vn); \
-                    vec3 r = refract(e, nn, 1.2);";
-
 /// 3fae's whole shape: the chain of three look-ups and the specular term
 /// added to the last texel.
 #[test]
 fn gm2_refrtex_4_matches_its_reference() {
     mali_ref::assert_matches("gm2_refrtex_4");
-}
-
-/// Forms beside a chain that no reference draws stay refused: a `max`
-/// inside a coordinate, a `pow` the colour scales by a uniform, a `pow`
-/// whose base is no clamped dot product.
-#[test]
-fn forms_without_a_reference_stay_refused() {
-    let bodies = [
-        "gl_FragColor = texture2D(m0, max(r.st, 0.0)) + texture2D(m1, vp.xy * 0.5 + 0.5);",
-        "float h = pow(max(0.0, dot(reflect(e, nn), e)), 50.0); \
-         gl_FragColor = vec4(u) * h + texture2D(m0, r.st * 0.5 + 0.5) + texture2D(m1, vp.xy * 0.5 + 0.5);",
-        "float h = pow(nn.x, 50.0); \
-         gl_FragColor = vec4(0.75) * h + texture2D(m0, r.st * 0.5 + 0.5) + texture2D(m1, vp.xy * 0.5 + 0.5);",
-    ];
-    for b in bodies {
-        let fs = format!("{HEAD} {b} }}");
-        match mali_ref::compile_pair(VS, &fs) {
-            Ok(_) => panic!("`{b}` compiles, but no reference draws it"),
-            Err(e) => assert!(mali_ref::is_gap(&e), "`{b}`: {e}"),
-        }
-    }
 }

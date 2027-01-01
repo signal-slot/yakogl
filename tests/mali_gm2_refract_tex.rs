@@ -29,9 +29,11 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
+#[cfg(not(mali_snir))]
 const VS: &str = "attribute highp vec4 a_pos; attribute highp vec3 a_n; \
                   varying vec3 vn; varying vec4 vp; varying vec4 mc; \
                   void main() { gl_Position = a_pos; vp = a_pos * 0.5; vn = a_n; mc = a_pos.yxzw * 0.25; }";
+#[cfg(not(mali_snir))]
 const HEAD: &str = "precision mediump float; uniform sampler2D m0; uniform sampler2D m1; uniform mediump float u; \
                     varying vec3 vn; varying vec4 vp; varying vec4 mc; void main() {";
 
@@ -77,20 +79,36 @@ fn gm2_refrtex_5_ratio_by_a_uniform() {
     }
 }
 
-/// Forms of a chain that no reference draws stay refused: a `refract` of
-/// `vec2`, an operation beside the look-ups that no coordinate reads.
+/// What the old walks refuse: a `refract` of `vec2`, a `max` inside a
+/// coordinate, a `pow` that a uniform scales or whose base is no clamped dot
+/// product, a `normalize` beside the look-ups that no coordinate reads. Each
+/// is a form that the walks' own matching has no case for. The shader NIR
+/// path has no such list: it compiles all five to Mesa's words
+/// (tools/mali/testdata/v7/refract_look_up, tests/mali_snir/builtin_order.rs
+/// for the G310 and snir/builtin_order_tests.rs for the G31).
+#[cfg(not(mali_snir))]
 #[test]
-fn forms_without_a_reference_stay_refused() {
+fn forms_the_old_walks_do_not_know_stay_refused() {
+    let refract = "vec3 e = normalize(-vp.xyz); vec3 nn = normalize(vn); vec3 r = refract(e, nn, 1.2);";
     let bodies = [
         "vec2 r = refract(normalize(-vp.xy), normalize(vn.xy), 1.2); \
          gl_FragColor = texture2D(m0, r * 0.5 + 0.5) + texture2D(m1, vp.xy * 0.5 + 0.5);",
         "vec3 r = refract(normalize(-vp.xyz), normalize(vn), 1.2); \
          gl_FragColor = texture2D(m0, r.st * 0.5 + 0.5) + texture2D(m1, vp.xy * 0.5 + 0.5) * normalize(vn).x;",
+        &format!("{refract} gl_FragColor = texture2D(m0, max(r.st, 0.0)) + texture2D(m1, vp.xy * 0.5 + 0.5);"),
+        &format!(
+            "{refract} float h = pow(max(0.0, dot(reflect(e, nn), e)), 50.0); \
+             gl_FragColor = vec4(u) * h + texture2D(m0, r.st * 0.5 + 0.5) + texture2D(m1, vp.xy * 0.5 + 0.5);"
+        ),
+        &format!(
+            "{refract} float h = pow(nn.x, 50.0); \
+             gl_FragColor = vec4(0.75) * h + texture2D(m0, r.st * 0.5 + 0.5) + texture2D(m1, vp.xy * 0.5 + 0.5);"
+        ),
     ];
     for b in bodies {
         let fs = format!("{HEAD} {b} }}");
         match mali_ref::compile_pair(VS, &fs) {
-            Ok(_) => panic!("`{b}` compiles, but no reference draws it"),
+            Ok(_) => panic!("`{b}` compiles on the old walks"),
             Err(e) => assert!(mali_ref::is_gap(&e), "`{b}`: {e}"),
         }
     }
