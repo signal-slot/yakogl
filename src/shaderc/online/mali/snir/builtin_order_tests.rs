@@ -165,3 +165,11 @@ fn a_product_reads_an_element_at_an_index_for_each_term() {
 fn constant_arguments_of_the_geometric_built_ins() {
     pairs_are_mesa_s("builtin_konst_arg");
 }
+
+/// `refract` by a constant ratio, its value the coordinate of one of two
+/// look-ups: in two lanes, in a `max`, and beside a `pow` or a `normalize`
+/// that no coordinate reads.
+#[test]
+fn a_refract_by_a_constant_in_a_coordinate() {
+    pairs_are_mesa_s("refract_look_up");
+}
