@@ -48,6 +48,8 @@ pvr-vertex-reuse = []
 pvr-instance-divisor = []
 # glGenerateMipmap's chain on the transfer queue (`mip_chain_tq`).
 pvr-tq-mipmap = []
+# A twiddled copy of a static mipmapped 2D texture (twiddled_copy.rs).
+pvr-twiddled-maps = []
 # For build.rs: `cfg(mesa_reference)`.
 mesa-reference-table = ["yakogl-gl/mesa-reference-table"]
 no-shader-table = ["yakogl-gl/no-shader-table"]

@@ -320,6 +320,14 @@ pvr-instance-divisor = ["yakogl-pvr?/pvr-instance-divisor"]
 # on with the driver's Kconfig YAKOGL_DRV_GPU_PVR_TQ_MIPMAP (default y on the
 # AM62P, n elsewhere), a CMake build with YAKOGL_PVR_TQ_MIPMAP.
 pvr-tq-mipmap = ["yakogl-pvr?/pvr-tq-mipmap"]
+# The PowerVR back end keeps a twiddled copy of a static mipmapped RGBA8 2D
+# texture and points the descriptors of the draws that walk its chain at it
+# (fix 3 of docs/notes/pvr-terrain-heavy-kick.md; src/pvr/twiddled_copy.rs).
+# Off by default, the gain is not measured on a board: without it every
+# descriptor is the storage's, as before. A board image turns it on with the
+# driver's Kconfig YAKOGL_DRV_GPU_PVR_TWIDDLED_MAPS (default n), a CMake
+# build with YAKOGL_PVR_TWIDDLED_MAPS.
+pvr-twiddled-maps = ["yakogl-pvr?/pvr-twiddled-maps"]
 # Host tests only: links std so the test harness can unwind, and starts with a
 # null `g_backend` (the tests install mocks). Never enable it in a product:
 # it is a compile error on bare-metal targets and in the C archive.

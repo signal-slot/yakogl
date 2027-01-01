@@ -242,6 +242,14 @@ if(CONFIG_YAKOGL)
   else()
     set(YAKOGL_PVR_TQ_MIPMAP OFF)
   endif()
+  # The PowerVR twiddled copies of static mipmapped textures (the crate's
+  # `pvr-twiddled-maps` feature), off unless the image selects the driver's
+  # option; yakogl_add_capi_archive() reads this variable too.
+  if(CONFIG_YAKOGL_DRV_GPU_PVR_TWIDDLED_MAPS)
+    set(YAKOGL_PVR_TWIDDLED_MAPS ON)
+  else()
+    set(YAKOGL_PVR_TWIDDLED_MAPS OFF)
+  endif()
   # The Mali's shader NIR compile path (the crate's `mali-shader-nir`
   # feature), on unless the image deselects it (then `mali-old-walks`).
   if(CONFIG_YAKOGL_MALI_SHADER_NIR)

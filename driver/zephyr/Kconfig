@@ -407,6 +407,20 @@ config YAKOGL_DRV_GPU_PVR_VERTEX_REUSE
 	  docs/notes/pvr-terrain-heavy-kick.md). The picture is the same. Off
 	  until a board run has measured the gain.
 
+config YAKOGL_DRV_GPU_PVR_TWIDDLED_MAPS
+	bool "Sample static mipmapped textures from a twiddled copy (experiment)"
+	default n
+	help
+	  The PowerVR backend samples a plain 2D texture as rows of strided
+	  memory. With this option an uploaded RGBA8 2D texture with
+	  power-of-two sides that is never rendered into and has not changed
+	  for a few draws gets a second copy of its mip chain in the twiddled
+	  layout, and the draws that walk the chain read the copy (the library
+	  feature pvr-twiddled-maps, src/pvr/twiddled_copy.rs; fix 3 of
+	  docs/notes/pvr-terrain-heavy-kick.md). The copies take at most
+	  16 MiB of GPU memory together. The picture is the same. Off until a
+	  board run has measured the gain.
+
 config YAKOGL_DRV_GPU_PVR_SELFTEST
 	bool "Run the driver's self-test render at boot"
 	help

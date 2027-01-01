@@ -280,6 +280,12 @@ function(yakogl_add_capi_archive)
   if(YAKOGL_PVR_TQ_MIPMAP)
     list(APPEND _features "pvr-tq-mipmap")
   endif()
+  # The PowerVR back end's twiddled copies of static mipmapped textures (the
+  # crate's `pvr-twiddled-maps`), a global too: off unless the image asks
+  # for them (the driver's Kconfig YAKOGL_DRV_GPU_PVR_TWIDDLED_MAPS).
+  if(YAKOGL_PVR_TWIDDLED_MAPS)
+    list(APPEND _features "pvr-twiddled-maps")
+  endif()
   # The Mali's shader NIR compile path, a global too, read for a Mali
   # archive only (`mali-shader-nir` implies `gpu-mali`, so a PowerVR, Vivante
   # or V3D archive takes no Mali feature): ON (the default, Kconfig
