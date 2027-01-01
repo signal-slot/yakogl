@@ -289,7 +289,7 @@ fn a_highp_varying_beside_a_mediump_one_is_loaded_at_32_bits() {
     programs_are_mesa_s("highp_slot_ours");
     let dir =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../tools/mali/testdata/v7/highp_slot_ours");
-    for n in ["half", "index", "whole"] {
+    for n in ["half", "index", "store", "whole"] {
         let read = |ext: &str| std::fs::read_to_string(dir.join(format!("{n}.{ext}"))).unwrap();
         let m = compile(&read("vert"), &read("frag")).unwrap_or_else(|e| panic!("{n}: {e}")).fs.messages;
         assert!(m.iter().any(|m| m.enabled) && m.iter().all(|m| !(m.enabled && m.fp16)), "{n}: {m:?}");
