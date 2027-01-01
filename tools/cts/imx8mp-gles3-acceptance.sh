@@ -11,11 +11,11 @@
 #
 # <repo root>  the repository whose record is checked (default: the one that
 #              holds this script); the checkers are run from its tools/cts.
-# --date       the campaign's start day for c3 (the Verdin day of a campaign whose
-#              later slices were recorded on the Armadillo-X2 on later days; no
-#              slice directory's date is checked) (default: the date in the name of the
-#              campaign's rows01-13 directory, else the date of the 'Run YYYY-MM-DD, ...'
-#              line of its README.md).
+# --date       the campaign's start day for c3; no slice directory's date is
+#              checked against it (default: the earliest <YYYY-MM-DD> that begins
+#              the name of one of the campaign's slice directories, so the Verdin
+#              day of a campaign whose later slices were recorded on the
+#              Armadillo-X2; READMEs are not read for it).
 # --commit     the campaign commit (8 hex or more, or x2-<hex> for the X2 slices
 #              only). Default: the commit declared in
 #              tools/cts/imx8mp-gles3-campaign.txt of <repo root> (no declaration
@@ -167,7 +167,6 @@ es2=("$LOG"/*-imx8mp-es2-*)
 es2c=("$LOG"/*-imx8mp-es2-"$COMMIT"* "$LOG"/*-x2-es2-"$COMMIT"*)
 # a slice is named <date>-imx8mp-gles3-[x2-]<sha8>-rows.. or, of the first X2 runs (from 2026-12-07), <date>-x2-gles3-<sha8>-rows..
 gles3=("$LOG"/*-imx8mp-gles3-* "$LOG"/*-x2-gles3-*)
-r01=("$LOG"/*-imx8mp-gles3-"$COMMIT"*-rows01-13 "$LOG"/*-imx8mp-gles3-x2-"$COMMIT"*-rows01-13 "$LOG"/*-x2-gles3-"$COMMIT"*-rows01-13)
 shopt -u nullglob
 dirs=()
 for d in "${rows[@]}"; do
@@ -226,30 +225,15 @@ else
 fi
 
 # c3
+# the campaign day: the earliest date that begins a campaign slice directory's name
 if [ -z "$DATE" ]; then
-	for d in "${r01[@]}"; do
-		b=$(basename "$d")
-		case $b in
-		[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*)
-			DATE=$(printf '%s' "$b" | cut -c1-10)
-			break
-			;;
-		esac
-	done
-fi
-# a YYYY-MM directory name: the run window line of its README.md, "Run
-# YYYY-MM-DD, hh:mm-hh:mm UTC", in the board's clock
-if [ -z "$DATE" ]; then
-	for d in "${r01[@]}"; do
-		[ -f "$d/README.md" ] || continue
-		DATE=$(grep -m1 -oE '^Run [0-9]{4}-[0-9]{2}-[0-9]{2}' "$d/README.md" | cut -c5-14)
-		[ -n "$DATE" ] && break
-	done
+	DATE=$(for d in "${dirs[@]}"; do basename "$d"; done |
+		grep -Eo '^[0-9]{4}-[0-9]{2}-[0-9]{2}-' | LC_ALL=C sort | head -1 | cut -c1-10)
 fi
 if [ ${#dirs[@]} -eq 0 ]; then
 	res 3 FAIL "no slice directories to report"
 elif [ -z "$DATE" ]; then
-	res 3 FAIL "no campaign day: pass --date, name the rows01-13 directory <YYYY-MM-DD>-imx8mp-gles3-[x2-]... or the older <YYYY-MM-DD>-x2-gles3-... or give its README.md a 'Run <YYYY-MM-DD>, ...' line"
+	res 3 FAIL "no campaign day: pass --date, or name a slice directory of the campaign <YYYY-MM-DD>-..."
 else
 	out=$(tool imx8mp-gles3-report.py --campaign "$COMMIT" --date "$DATE" "${dirs[@]}" 2>&1)
 	rc=$?

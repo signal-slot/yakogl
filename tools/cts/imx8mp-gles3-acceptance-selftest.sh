@@ -155,14 +155,37 @@ else
 	echo "FAIL c3 problem line"; printf '%s\n' "$out" | grep '^c3'; BAD=$((BAD + 1))
 fi
 
+# c3's default day: the earliest date in the names of the campaign's slice directories
+day() { # day <case> <day> [acceptance options...]: c3 is ok for that day
+	local name=$1 want=$2 out
+	shift 2
+	out=$(sh "$ACC" --since base "$@" "$R" 2>/dev/null)
+	if grep -qx "c3 ok report for $want: no PARTIAL" <<<"$out"; then
+		echo "ok   $name"
+	else
+		echo "FAIL $name (want $want)"; printf '%s\n' "$out" | grep '^c3'; BAD=$((BAD + 1))
+	fi
+}
+L() { echo "$R/tools/cts/log/$1"; } # L <slice directory name>
+
 fresh c3b
-mv "$R/tools/cts/log/2026-11-12-imx8mp-gles3-0123abcd-rows01-13" "$R/tools/cts/log/2026-11-imx8mp-gles3-0123abcd-rows01-13"
-run_case "c3 no day in the rows01-13 name" 1 "c3"
+day "c3 day: the earliest slice" 2026-11-12
+day "c3 day: --date overrides the slice names" 2026-10-01 --date 2026-10-01
+mv "$(L 2026-11-13-imx8mp-gles3-0123abcd-rows17-31)" "$(L 2026-11-10-imx8mp-gles3-x2-0123abcd-rows17-31)"
+day "c3 day: an earlier slice that is not rows01-13 and of another name form" 2026-11-10
+rm -r "$(L 2026-11-12-imx8mp-gles3-0123abcd-rows01-13)"
+day "c3 day: no rows01-13 slice at all" 2026-11-10
+mkdir "$(L 2026-11-01-imx8mp-gles3-4567cdef-rows01-13)"
+day "c3 day: an earlier slice of another commit does not count" 2026-11-10
 
 fresh c3c
-mv "$R/tools/cts/log/2026-11-12-imx8mp-gles3-0123abcd-rows01-13" "$R/tools/cts/log/2026-11-imx8mp-gles3-0123abcd-rows01-13"
-printf '# slice\n\nRun 2026-11-12, 19:47-22:19 UTC (the board clock)\n%s\n' "$CL" >"$R/tools/cts/log/2026-11-imx8mp-gles3-0123abcd-rows01-13/README.md"
-run_case "c3 day from the README run window" 0 ""
+mv "$(L 2026-11-12-imx8mp-gles3-0123abcd-rows01-13)" "$(L 2026-11-imx8mp-gles3-0123abcd-rows01-13)"
+day "c3 day: a name without a full date is passed over" 2026-11-13
+mv "$(L 2026-11-13-imx8mp-gles3-0123abcd-rows17-31)" "$(L 2026-11-imx8mp-gles3-0123abcd-rows17-31)"
+printf '# slice\n\nRun 2026-11-12, 19:47-22:19 UTC (the board clock)\n%s\n' "$CL" >"$(L 2026-11-imx8mp-gles3-0123abcd-rows01-13)/README.md"
+run_case "c3 no dated slice name (a README 'Run' line gives no day)" 1 "c3"
+ARGS="--date 2026-11-12" run_case "c3 --date gives the day no name has" 0 ""
+ARGS=
 
 fresh c4
 touch "$R/fail-imx8mp-gles3-compare.py"
@@ -538,16 +561,11 @@ else
 fi
 ARGS=
 
-# the rows01-13 slice named <date>-imx8mp-gles3-x2-<sha8>-rows01-13 gives c3 its campaign day
+# slices named <date>-imx8mp-gles3-x2-<sha8>-rows.. give c3 its campaign day
 fresh names
 mv "$R/tools/cts/log/2026-11-12-imx8mp-gles3-0123abcd-rows01-13" "$R/tools/cts/log/2026-11-12-imx8mp-gles3-x2-0123abcd-rows01-13"
 mv "$R/tools/cts/log/2026-11-13-imx8mp-gles3-0123abcd-rows17-31" "$R/tools/cts/log/2026-11-13-imx8mp-gles3-x2-0123abcd-rows17-31"
-out=$(sh "$ACC" --commit 0123abcd "$R" 2>/dev/null)
-if grep -q '^c3 ok ' <<<"$out" && ! grep -q 'no campaign day' <<<"$out"; then
-	echo "ok   a <date>-imx8mp-gles3-x2-<sha8>-rows01-13 slice gives c3 its day"
-else
-	echo "FAIL imx8mp-gles3-x2 name form"; printf '%s\n' "$out"; BAD=$((BAD + 1))
-fi
+day "a <date>-imx8mp-gles3-x2-<sha8>-rows.. slice gives c3 its day" 2026-11-12 --commit 0123abcd
 
 if [ $BAD -eq 0 ]; then
 	echo "imx8mp-gles3-acceptance-selftest: all cases passed"
