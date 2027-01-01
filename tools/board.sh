@@ -297,8 +297,9 @@
 #                      x2: optional in the same way (UART2, the board's own
 #                      USB serial adapter; also rfc2217://host:port), for a
 #                      kexec-dev run; a bridge held by another client is retried
-#                      X2_CONSOLE_WAIT s, then X2_CONSOLE_LOG or a
-#                      verdict-console=unavailable line; nanopc-t6:
+#                      X2_CONSOLE_WAIT s, then X2_CONSOLE_LOG, else the
+#                      run is refused before the jump (rc 3,
+#                      verdict-console=unavailable); nanopc-t6:
 #                      the host's tty on the debug UART, or
 #                      rfc2217://<host>:<port> of the network serial adapter
 #                      on it (the runner opens that session through

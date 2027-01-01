@@ -161,7 +161,7 @@ x2run() {
     shift 2
     # the output goes to a file the fake board reads (the UNDO line before a stop)
     env BOARD_HOST=tester@x2-fake.invalid LOCK="$S/x2-$name.lock" LOCK_WAIT=0 X2_TOOLS="$S/x2tools" FAKE_X2="$S/x2b" \
-        FAKE_X2_LOGS="$S/x2logs-$name" FAKE_X2_OUT="$S/x2out-$name" FAKE_X2_SHA="$x2sha" "$@" PATH="$S/x2stub:$PATH" \
+        FAKE_X2_LOGS="$S/x2logs-$name" FAKE_X2_OUT="$S/x2out-$name" FAKE_X2_SHA="$x2sha" "$@" PATH="${x2stubs:-$S/x2stub}:$PATH" \
         "$B" x2 "$verb" "$S/img/x2.bin" "$S/x2logs-$name" "$name" > "$S/x2out-$name" 2>&1
     X2_RC=$?
     X2_OUT=$(cat "$S/x2out-$name")
@@ -371,6 +371,77 @@ x2run run pingok
 check "x2, ping lost once and answering again at the ssh return: the timeline as before (ping lost, ping back, ssh back), no ping n/a" \
     x2eval 'grep -q "^timeline=jump 0s, ping lost [0-9]*s, ping back [0-9]*s, ssh back [0-9]*s, route --crash$" "$X2_RD/meta.txt"'
 check "x2 dry runs here: nothing written on the host, no stub ran" eval '[ ! -e "$S/logs" ] && untouched'
+
+# BOARD_UART's console asked for: a fake bridge (its port in bridge-<mode>.port)
+# that is free (a quiet held connection), busy (every client), or taken (free
+# for the probe, busy from the next client on)
+cat > "$S/x2bridge.py" <<'EOF'
+import socket, sys
+mode, portfile = sys.argv[1], sys.argv[2]
+srv = socket.socket()
+srv.bind(("127.0.0.1", 0))
+srv.listen(8)
+with open(portfile, "w") as f:
+    f.write("%d\n" % srv.getsockname()[1])
+held, n = [], 0
+while True:
+    c = srv.accept()[0]
+    n += 1
+    if mode == "busy" or (mode == "taken" and n > 1):
+        c.sendall(b"busy: another client is connected\r\n")
+        c.close()
+    else:
+        held.append(c)
+EOF
+bridges=
+for m in free busy taken; do
+    timeout 600 python3 -I "$S/x2bridge.py" "$m" "$S/bridge-$m.port" &
+    bridges="$bridges $!"
+    i=0; while [ ! -s "$S/bridge-$m.port" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
+done
+# x2refused PORT: refused on the console, no jump, no address or port said
+x2refused() {
+    [ "$X2_RC" = 3 ] && ! grep -q "kexec_zephyr .*--crash\|^jump" "$S/x2b/log" &&
+        hs "$X2_OUT" | grep -q "^verdict-console=unavailable board=x2 why=.*: refused before the jump" &&
+        hs "$X2_OUT" | grep -q "A serial tool may hold the bridge.*give the console lease back and take it again" &&
+        ! hs "$X2_OUT" | grep -qF -e 127.0.0.1 -e ":$1"
+}
+port=$(cat "$S/bridge-busy.port")
+x2board "" ""
+x2run run uartbusy BOARD_UART="127.0.0.1:$port" X2_CONSOLE_WAIT=0
+check "x2, BOARD_UART's bridge busy: refused rc 3 before the jump, nothing run on the board, no address or port" \
+    x2eval 'x2refused "$port" && hs "$X2_OUT" | grep -q "the bridge is busy" && [ ! -s "$S/x2b/log" ]'
+# (bridge_capture's 10 s between its tries skipped: the stub shortens only that)
+mkdir -p "$S/x2nowait"
+printf '#!/bin/sh\n[ "$1" = 10 ] && exit 0\nPATH=/usr/bin:/bin exec sleep "$@"\n' > "$S/x2nowait/sleep"
+cp "$S/x2stub/ssh" "$S/x2stub/scp" "$S/x2stub/ping" "$S/x2nowait/"
+chmod +x "$S/x2nowait/sleep"
+port=$(cat "$S/bridge-taken.port")
+x2board slint-launcher ""
+x2stubs=$S/x2nowait
+x2run run uarttaken BOARD_UART="127.0.0.1:$port" X2_STOP_APPS=1
+x2stubs=$S/x2stub
+check "x2, the bridge taken after the probe: refused rc 3 before the jump, refused_rc in meta.txt, the stopped container started again, no address or port" \
+    x2eval 'x2refused "$port" && grep -qx "refused_rc=3" "$X2_RD/meta.txt" && ! grep -q "^t_reboot=" "$X2_RD/meta.txt" &&
+          grep -qx slint-launcher "$S/x2b/running"'
+port=$(cat "$S/bridge-free.port")
+x2board "" ""
+x2run run uartfree BOARD_UART="127.0.0.1:$port"
+check "x2, BOARD_UART's bridge free: captured and jumped as before, no refusal" \
+    x2eval 'grep -qx jump "$S/x2b/log" && grep -qx "console=serial bridge: console.raw, console.ts; console.txt derived" "$X2_RD/meta.txt" &&
+          ! hs "$X2_OUT" | grep -q "verdict-console\|refused before"'
+: > "$S/x2clog"
+port=$(cat "$S/bridge-busy.port")
+x2board "" ""
+x2run run uartlog BOARD_UART="127.0.0.1:$port" X2_CONSOLE_WAIT=0 X2_CONSOLE_LOG="$S/x2clog"
+check "x2, the bridge busy and X2_CONSOLE_LOG set: that file is the console, the run jumps" \
+    x2eval 'grep -qx jump "$S/x2b/log" && grep -q "^console=X2_CONSOLE_LOG: " "$X2_RD/meta.txt" && ! hs "$X2_OUT" | grep -q "verdict-console"'
+x2board "" ""
+x2run run uartnone
+check "x2, no BOARD_UART on the fake board: jumped without a console, as before" \
+    x2eval 'grep -qx jump "$S/x2b/log" && ! hs "$X2_OUT" | grep -q "verdict-console"'
+# shellcheck disable=SC2086  # the PIDs
+kill $bridges 2>/dev/null
 
 echo "== 8. Armadillo-X2 from U-Boot (BOARD_BOOT=uboot-mmc) under --dry-run"
 # its own stubs: any of them running is a failure of --dry-run

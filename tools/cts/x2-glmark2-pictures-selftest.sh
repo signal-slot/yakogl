@@ -472,8 +472,10 @@ open(sys.argv[1], "wb").write(bytes(h) + b"image gc_wdog_arm: armed\n")' "$FK/im
 (cd "$FK/img/gm01-build-use-vbo-false" && sha256sum zephyr.bin > zephyr.bin.sha256)
 echo "$MAIN" > "$FK/img/commit"
 t0=$(date +%s)
+# (no bridge answers at BOARD_UART: the console is X2_CONSOLE_LOG's file, or board.sh refuses before any ssh)
+: > "$FK/console.log"
 out=$(PATH="$FK/bin:$PATH" X2P_BOARD_SH="$REAL/tools/board.sh" BOARD_HOST=root@board.invalid BOARD_UART=localhost:9 \
-    X2_CONSOLE_WAIT=0 X2_TOOLS="$FK/tools" BOARD_LOCK="$FK/lock" X2P_T_SCENE=6 x2p run "$FK/img" "$FK/rec" 1 2>&1); rc=$?
+    X2_CONSOLE_WAIT=0 X2_CONSOLE_LOG="$FK/console.log" X2_TOOLS="$FK/tools" BOARD_LOCK="$FK/lock" X2P_T_SCENE=6 x2p run "$FK/img" "$FK/rec" 1 2>&1); rc=$?
 dt=$(($(date +%s) - t0))
 rc_is "hanging ssh: the run ends with exit 6" 6 $rc
 if [ "$dt" -le 40 ]; then ok "hanging ssh: ended in ${dt} s (bound 6 s + 20 s KILL grace)"; else bad "hanging ssh: took ${dt} s"; fi
