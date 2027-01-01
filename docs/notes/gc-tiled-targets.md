@@ -68,7 +68,8 @@ only the knob, module and test of each part.
   `tests/gc_tiled_regs_ts.rs`, `tests/gc_scene_kicks_tiled.rs` and
   `gc_scene_kicks_tiled_rt.rs` (terrain, shadow, refract counts).
 - **A depth-only pass tiled** (W12a): the same knob, `backend.rs`,
-  `ds_cache.rs`, `depth_format.rs`; `tests/gc_tiled_rt.rs` and
+  `ds_cache.rs`, `depth_format.rs` (both deleted since, issue #24);
+  `tests/gc_tiled_rt.rs` and
   `gc_scene_kicks_tiled.rs` (shadow's depth-only draw).
 - **A single-level shadow sampled in place** (W10): landed behind the knob
   `gc_tiled_sample`, since deleted with its words and its test.
@@ -77,7 +78,7 @@ only the knob, module and test of each part.
   with its tests. Owned textures are rendered and mipmapped in place.
 - **Not implemented:** tile status and fast clear (W7-W9; only the pure word
   builders exist, in `rs_clear.rs` and `ts.rs`), the TS-aware depth read in
-  use (W12b is in `depth_format.rs`, unwired), the tiled window (W13),
+  use (W12b was in `depth_format.rs`, never wired, deleted since), the tiled window (W13),
   and any default change (W6). The study's figures are predictions; no board
   figure is recorded here; X2 results are slices under `tools/cts/log/`.
 - Test feature sets are in each file's header (`--no-default-features

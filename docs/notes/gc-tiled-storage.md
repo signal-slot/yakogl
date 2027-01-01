@@ -114,8 +114,8 @@ Left linear, as in Mesa or because another plan owns them:
 - compressed formats (ETC1/ETC2/EAC): their block grid is already the
   texture unit's padded step;
 - depth and depth-stencil textures: their storage and their sampling are
-  `ds_cache.rs`, `depth_sample.rs` and `depth_format.rs` (plan #304 still
-  changes those files); `GLES_TEXFMT_DEPTH_COPY` stays as it is;
+  `ds_cache.rs`, `depth_sample.rs` and `depth_format.rs` (all three deleted
+  since, issue #24); `GLES_TEXFMT_DEPTH_COPY` stays as it is;
 - EGLImage-backed and external textures (`GlTexture::external`): their
   storage is shared with something that reads it linear;
 - the window surface and renderbuffers: not textures.

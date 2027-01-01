@@ -956,8 +956,8 @@ What it means:
   surface gc_tiled_rt's depth-only arm makes (`backend.rs`, the `ds_layout`
   choice); they first did so through `layout::offset` (`Drm`), which put
   texels in the wrong places with the knob on. Fixed by item
-  super-order-depth: they and `depth_format`'s super-tiled read and write go
-  through `layout::depth_offset`, in `layout::DEPTH_SUPER_ORDER`
+  super-order-depth: they and `depth_format`'s super-tiled read and write (all
+  deleted since, issue #24) went through `layout::depth_offset`, in `layout::DEPTH_SUPER_ORDER`
   (`Interleaved`); `tests/gc_depth_super_order.rs` writes the order out bit
   by bit and `tests/gc_layout_props.rs` pins the constant. Colour and
   textures keep `SUPER_ORDER`.
