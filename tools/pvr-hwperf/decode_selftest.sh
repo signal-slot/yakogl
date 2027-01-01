@@ -189,7 +189,7 @@ fi
 # Q2's check of the waited fence's own kick at the re-post (20 ms after its
 # post, on the drain's clock): running (the fence was late), idle (the re-post
 # came before its start); and a drain that printed the 80 kick lines of more
-# tasks hit the cap, so Q1 and Q2 say "insufficient data" or "lower bound"
+# tasks hit an older driver's cap, so Q1 and Q2 say "insufficient data" or "lower bound"
 # and the drain table warns. An uncapped log says none of that.
 for c in running idle capped; do
 	"$py" -I "$here/decode.py" --open-questions "$data/q2-$c.log" >"$tmp/q2-$c"
@@ -213,6 +213,31 @@ if grep -q '^  warning: the drain hit the 80-kick cap (80 kick lines, 120 tasks)
 else
 	echo "FAIL capped drain:"
 	grep '^Q\|cap' "$tmp/q2-capped"
+	fail=1
+fi
+
+# A current driver prints a line for every task, so more than 80 kick lines is
+# not a cap: not when they are all the tasks, and not when the console lost some.
+many() { # file, tasks in the totals line, kick lines
+	{
+		printf '%s\n' "[x] pvr-hwperf: from=0 widx=0 wrap=0 size=1 fw_drops=0 packets=4 dropped=0 other=0 tasks=$2 unmatched=0 open=0 overflow=0 span_ticks=10 span_ns=3200 err=None"
+		i=1
+		while [ "$i" -le "$3" ]; do
+			printf '%s\n' "pvr-hwperf kick seq=$i lane=ta src=ref k2s_ns=10000 gpu_ns=50000 post_ns=$i start_ns=$i end_ns=$i"
+			i=$((i + 1))
+		done
+	} >"$tmp/$1.log"
+	"$py" -I "$here/decode.py" --open-questions "$tmp/$1.log" >"$tmp/$1"
+}
+many all 102 102
+many lost 102 95
+if grep -q '^  kicks with a post time field (102 lines):$' "$tmp/all" &&
+	grep -q '^  note: the drain has 102 tasks, 95 kick lines' "$tmp/lost" &&
+	! grep -q 'cap\|at most\|lower bound' "$tmp/all" "$tmp/lost"; then
+	echo "ok   more than 80 kick lines: no cap warning"
+else
+	echo "FAIL more than 80 kick lines:"
+	grep 'kicks with\|cap\|^Q' "$tmp/all" "$tmp/lost"
 	fail=1
 fi
 
