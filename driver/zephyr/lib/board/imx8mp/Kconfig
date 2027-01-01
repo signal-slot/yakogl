@@ -382,6 +382,19 @@ config GC_SAMPLE_HOLD_BUSY_WAIT
 	  so it completes even when no timer interrupt ever arrives, which is
 	  what a GIC left in the wrong state by the previous kernel looks like.
 
+config YAKOGL_IMX8MP_GC_GPIPE_CG_OFF
+	bool "i.MX8MP: GPU hang diagnosis, GPIPE clock gating off"
+	default n
+	depends on SOC_MIMX8ML8_A53 && YAKOGL_DRV_GPU_VIVANTE
+	help
+	  For the diagnosis of the GPU hang in glmark2's [loop] scenes (issue
+	  #36745); not a known fix. Every GPU init (power-on, recovery, power
+	  cycle) on the GC7000UL revision 0x6204 also sets PM_MODULE_CONTROLS
+	  (0x104) bit 22, "Disable GPIPE clock gating", as NXP's galcore does
+	  on this chip. No other revision is changed. To be removed or made
+	  the default when the hang is settled. The line "gc_power: rev6204
+	  gating diagnosis: ..." says which way the image is built.
+
 config GC_COMMON_IRQ_GUARD
 	bool "Catch interrupts no driver registered instead of dying on them"
 	default y

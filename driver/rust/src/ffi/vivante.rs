@@ -164,6 +164,10 @@ static AHB_RESET_RELEASE: AtomicBool = AtomicBool::new(false);
 static REV6203_GPIPE_CG_OFF: AtomicBool = AtomicBool::new(false);
 static REV6203_MODULE_CG_OFF: AtomicBool = AtomicBool::new(false);
 
+/// [`hw::HwOptions::rev6204_gpipe_cg_off`] for every later [`yd_gc_hw_init`];
+/// off until [`yd_gc_rev6204_gpipe_cg_off`] sets it.
+static REV6204_GPIPE_CG_OFF: AtomicBool = AtomicBool::new(false);
+
 /// [`hw::HwOptions::flop_reset`] for every later [`yd_gc_ring_init`]; off
 /// until [`yd_gc_flop_reset`] sets it.
 static FLOP_RESET: AtomicBool = AtomicBool::new(false);
@@ -182,6 +186,7 @@ fn hw_options() -> hw::HwOptions {
             gpipe_cg_off: REV6203_GPIPE_CG_OFF.load(Ordering::Relaxed),
             module_cg_off: REV6203_MODULE_CG_OFF.load(Ordering::Relaxed),
         },
+        rev6204_gpipe_cg_off: REV6204_GPIPE_CG_OFF.load(Ordering::Relaxed),
     }
 }
 
@@ -216,6 +221,15 @@ pub extern "C" fn yd_gc_flop_reset(on: bool) {
 pub extern "C" fn yd_gc_rev6203_gating(gpipe_cg_off: bool, module_cg_off: bool) {
     REV6203_GPIPE_CG_OFF.store(gpipe_cg_off, Ordering::Relaxed);
     REV6203_MODULE_CG_OFF.store(module_cg_off, Ordering::Relaxed);
+}
+
+/// The GPIPE clock-gating diagnostic of the i.MX8MP's GC7000UL revision 0x6204
+/// ([`hw::HwOptions::rev6204_gpipe_cg_off`]): `on` sets PM_MODULE_CONTROLS bit
+/// 22 in every later init. Off by default. The board layer calls this before
+/// the device's init, in its `gc_board_gpu_powered` (`gc_diag_imx8mp.c`).
+#[unsafe(no_mangle)]
+pub extern "C" fn yd_gc_rev6204_gpipe_cg_off(on: bool) {
+    REV6204_GPIPE_CG_OFF.store(on, Ordering::Relaxed);
 }
 
 /// Switch the SH_EU module clock gating off on the STM32MP257F's part
