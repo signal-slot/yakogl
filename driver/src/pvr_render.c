@@ -447,25 +447,30 @@ bool pvr_render_fl_grow_on_demand = PVR_FL_GROW_ON_DEMAND_DEFAULT;
 #endif
 bool pvr_render_fl_ready_pages = PVR_FL_READY_PAGES_DEFAULT;
 
-/* Hand the firmware its partial render: the geometry command's PR fence
- * words {timeline, seq - 1}, a second geometry UPDATE to a timeline word,
- * and per kick a FENCE_PR, a 3D_PR and an UPDATE, before today's FENCE + 3D
- * + UPDATE -- the order of Linux drm/imagination's fragment queue
- * (pvr_queue.c:698-737) and the fence arithmetic of Mesa's srvkm
- * (pvr_arch_srv_job_render.c:531-569, :870-902). The 3D_PR is a byte copy of
- * the 3D command (the single-pass shape per Mesa pvr_arch_cmd_buffer.c:
- * 1736-1747) while the kick's frag_pr block is zero; a filled block makes it
- * a scratch PR: the 3D_PR takes frag_pr's PBE register words and EOT PDS
- * data (and its ISP_ZLSCTL when frag_pr.isp_zlsctl is not zero), and both
- * commands carry the SPM scratch flag 0x80000
- * (pvr_arch_job_render.c:1388-1406).
+/* Hand the firmware its partial render: a second geometry UPDATE to a
+ * timeline word after every geometry command, and for a kick that is offered a
+ * partial render the geometry command's PR fence words {timeline, seq - 1} and
+ * a FENCE_PR, a 3D_PR and an UPDATE before its FENCE + 3D + UPDATE -- the
+ * order of Linux drm/imagination's fragment queue (pvr_queue.c:698-737) and
+ * the fence arithmetic of Mesa's srvkm (pvr_arch_srv_job_render.c:531-569,
+ * :870-902). A filled frag_pr block makes the 3D_PR a scratch PR: it takes
+ * frag_pr's PBE register words and EOT PDS data (and its ISP_ZLSCTL when
+ * frag_pr.isp_zlsctl is not zero), and both commands carry the SPM scratch
+ * flag 0x80000 (pvr_arch_job_render.c:1388-1406). With a zero block, a kick
+ * that stores no colour queues a byte copy of the 3D command as its 3D_PR
+ * (the single-pass shape per Mesa pvr_arch_cmd_buffer.c:1736-1747); a kick
+ * that stores colour queues no 3D_PR and no PR fence words, because the copy
+ * would lose the tiles' colour, and running out of parameter memory in it ends
+ * in a stop that names the reason.
  * (CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER; gpu::pvr::render::submit and
  * docs/notes/pvr-render-pool.md, "Design: the firmware's partial render".)
  * It is what the firmware waits for when the geometry phase is out of
- * parameter memory with no 3D render running to free some: today such a
- * kick never completes and ends in the 10 s stop (gl_test case 175,
- * refusehang). Independent of the grow knob. Off until gl_test case 175 and
- * glmark2 have run with it, knob off and on. */
+ * parameter memory with no 3D render running to free some: without it such a
+ * kick never completes and the render service stops (gl_test case 175,
+ * refusehang). Independent of the grow knob. Opt-in, default n; the board
+ * records are in tools/cts/log/ (newest:
+ * 2027-01-01-am62p-gltest-bbe9c628-pr-regress/ and
+ * 2027-01-01-am62p-gltest-bbe9c628-pr-paths/). */
 #ifndef PVR_PARTIAL_RENDER_DEFAULT
 #define PVR_PARTIAL_RENDER_DEFAULT 0
 #endif

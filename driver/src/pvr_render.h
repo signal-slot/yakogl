@@ -159,11 +159,13 @@ struct pvr_render_frag_regs {
  * pr_pds_pixel_event_data_offset and pds_pr_bgnd (docs/notes/pvr-render-pool.md
  * "Design: the firmware's partial render", part 2; docs/notes/pvr-pr-eot.md
  * 3.3-3.6; docs/notes/pvr-pr-bgload.md 4). All zero means "no partial-render
- * state for this frame": the 3D_PR is then a byte copy of the 3D command, as
- * every firmware word is without the partial-render knob. With the knob a
- * filled block gives the 3D_PR its pbe_word and eot_pds_data (and both
- * commands the SPM scratch flag), and its ISP_ZLSCTL when isp_zlsctl is not
- * zero; pds_pr_bgnd is written where pvr_render_pr_bgnd_placement says
+ * state for this frame": with the partial-render knob a kick that stores
+ * colour then queues no 3D_PR, so running out of parameter memory in it ends
+ * in a stop that names the reason, and a kick that stores none queues a byte
+ * copy of the 3D command as its 3D_PR (gpu::pvr::render::submit). With the
+ * knob a filled block gives the 3D_PR its pbe_word and eot_pds_data (and
+ * both commands the SPM scratch flag), and its ISP_ZLSCTL when isp_zlsctl is
+ * not zero; pds_pr_bgnd is written where pvr_render_pr_bgnd_placement says
  * (placement D unless configured otherwise). Fixed-width fields with
  * explicit padding (120 bytes), mirrored by src/core/osal_render.rs and
  * driver/rust/src/gpu/pvr/render.rs. */
@@ -329,10 +331,15 @@ extern bool pvr_render_fl_grow_on_demand;
  * firmware's ready pages (off by default). */
 extern bool pvr_render_fl_ready_pages;
 /* CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER: hand the firmware its partial
- * render (gpu::pvr::render::submit: the geometry command's PR fence words, a
- * geometry timeline word, and per kick a FENCE_PR, a 3D_PR and an UPDATE;
+ * render (gpu::pvr::render::submit: a geometry timeline word every kick
+ * updates; for a kick whose frag_pr is filled, or that stores no colour, the
+ * geometry command's PR fence words and a FENCE_PR, a 3D_PR and an UPDATE; a
+ * colour kick with a zero frag_pr gets no 3D_PR, and out of parameter memory
+ * ends in a stop that names the reason;
  * docs/notes/pvr-render-pool.md, "Design: the firmware's partial render").
- * Off until gl_test case 175 (refusehang) and glmark2 have run with it. */
+ * Opt-in, default n; the board records are in tools/cts/log/ (newest:
+ * 2027-01-01-am62p-gltest-bbe9c628-pr-regress/ and
+ * 2027-01-01-am62p-gltest-bbe9c628-pr-paths/). */
 extern bool pvr_render_partial_render;
 /* CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT: under the partial-render
  * knob, where the 3D and the 3D_PR carry frag_pr.pds_pr_bgnd (0 none; 1 to 4
