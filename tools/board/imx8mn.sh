@@ -699,7 +699,7 @@ imx8mn_tree_files() {
     for f in "$out"/e[0-9][0-9].console.txt; do
         [ -f "$f" ] || continue
         e=${f##*/}; e=${e%.console.txt}
-        { printf '# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: %s Signal Slot, Inc.\n' "$(date +%Y)"
+        { printf '# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.\n'
           printf '# i.MX 8M Nano EVK console (UART2) of entry %s of %s: from "sample: build tree=" to "sample done", split by tools/cts/imx8mn-console-split.py\n' "$e" "$(basename "$table")"
           cat "$f"; } > "$f.tmp" && mv "$f.tmp" "$f"
         [ "${1:-}" = copies ] || continue
@@ -712,7 +712,7 @@ imx8mn_tree_files() {
     rel=${table#"$REPO"/}
     if [ -n "$full" ]; then
         {
-            printf '# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: %s Signal Slot, Inc.\n' "$(date +%Y)"
+            printf '# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.\n'
             printf '# %s-imx8mn-gles2-%s: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")\n' "$day" "${full:0:8}"
             printf 'board=imx8mn\nset=gles2\ncommit=%s\ndate=%s\nresult=cases\nlisted=all\n' "$full" "$day"
             printf 'scope=entries 0-%d of %s, measured on the i.MX 8M Nano EVK\n' $((n - 1)) "$rel"
