@@ -18,7 +18,7 @@
 # record check), MP2_NO_WATCHDOG, and BOARD_CONSOLE_LOG against BOARD_UART
 # (a real console file: tools/mp2s_session_e2e_selftest.sh), and the image's
 # name in the record (--image-name, the build directory, the file). Covers: PASS; FAIL record (no 'boots left 0'); FAIL env (not
-# restored); FAIL console (the watch timed out: no Linux; exit 3, NEEDS PERSON, no further runner or ssh call); FAIL comeback (same); FAIL console before
+# restored); FAIL manifest (a directory left behind in /boot); FAIL console (the watch timed out: no Linux; exit 3, NEEDS PERSON, no further runner or ssh call); FAIL comeback (same); FAIL console before
 # the runner (busy console); FAIL precheck; --dry-run touches nothing; the
 # skip line of every missing helper; no BOARD_HOST. shellcheck when installed.
 # KEEP=1 keeps the scratch directory (each scenario's output under dbg/).
@@ -95,7 +95,10 @@ cat > "$T/runner" <<'SH'
 echo "runner $* person=${BOARD_PERSON_PRESENT-unset} nowd=${MP2_NO_WATCHDOG-unset}" >> "$STATE/calls"
 fb() { "$FB/bin/ssh" stub "$@"; }
 case "$1" in
-install | uninstall) echo "runner: $1 done" ;;
+install | uninstall)
+    # FAKE_LEFTDIR: uninstall leaves the stage directory's empty parent behind
+    [ "$1" != uninstall ] || [ -z "${FAKE_LEFTDIR:-}" ] || fb "sudo -n mkdir -p /boot/yakogl" || exit 1
+    echo "runner: $1 done" ;;
 printenv) fb "sudo -n fw_printenv" ;;
 default)
     pfx=$(fb "sudo -n fw_printenv -n boot_prefixes") || exit 1
@@ -209,6 +212,12 @@ check "good run: nodefault and uninstall once, at the end" \
     "$(count_is '^runner nodefault' "$STATE/calls" 1 && count_is '^runner uninstall' "$STATE/calls" 1; echo $?)"
 check "good run: env restored, /boot the same" "$(in_out '^mp2s-env: restored' && in_out '^mp2s-boot: same'; echo $?)"
 check "good run: the board host is never printed" "$(! in_out stubhost; echo $?)"
+
+FAKE_LEFTDIR=1 scenario "$T/tools" good.log ok
+rc=$?
+check "a directory left behind: exit 1, FAIL manifest" "$([ "$rc" = 1 ] && last_is 'mp2s-session: FAIL manifest'; echo $?)"
+check "a directory left behind: the comparison names it" \
+    "$(in_out '^added: yakogl$' && in_out '^mp2s-boot: NOT same: 1 ' && step_is env ok; echo $?)"
 
 scenario "$T/tools" auto.log ok
 rc=$?

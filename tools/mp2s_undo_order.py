@@ -14,6 +14,7 @@ change:
 
   mkdir of the stage directory  <- "UNDO: ... standalone.sh uninstall"
   rm -rf of the stage directory <- "UNDO: ... standalone.sh install"
+  rmdir of its parent           <- "UNDO: ... standalone.sh install"
   default.bin written, or the environment written with mp2s_left=
                                 <- "UNDO, from Linux ...: ... nodefault"
   nodefault's dd of= the u-boot-env / rm of default.bin
@@ -34,7 +35,7 @@ UNDO = [
     ("nodefault", re.compile(r"\bnothing to undo: nodefault only removes\b")),
 ]
 BOARD = re.compile(r"^DRY board\$ (.*)$")
-WRITER = re.compile(r"(?:^|[\s;&|])(mkdir|tee|mv|rm|fw_setenv|dd(?=\s[^#]*\bof=))\b")
+WRITER = re.compile(r"(?:^|[\s;&|])(mkdir|tee|mv|rm|rmdir|fw_setenv|dd(?=\s[^#]*\bof=))\b")
 
 
 def kind(cmd):
@@ -45,7 +46,7 @@ def kind(cmd):
         return None
     if "mkdir" in words:
         return "install"
-    if "rm" in words and "-rf" in code:
+    if ("rm" in words and "-rf" in code) or "rmdir" in words:
         return "uninstall"
     if "fw_setenv" in words or "dd" in words:
         return "default" if "mp2s_left=" in cmd else "nodefault"

@@ -33,8 +33,9 @@
 #             mmcblk index means the eMMC), then, each when present:
 #             tools/mp2s_bootfs_check.py and tools/fwu_metadata.py check on
 #             the card's metadata1 and metadata2 (read, never written)
-#   capture   the runner's printenv, the sha256 of every file under /boot and the boot id,
-#             before; tools/mp2s_boot_manifest.py parses the listing
+#   capture   the runner's printenv, the sha256 of every file and the name of
+#             every directory under /boot, and the boot id, before;
+#             tools/mp2s_boot_manifest.py parses the listing
 #   console   the passive console watch, started before anything can reboot;
 #             one that ends at once (busy console) stops the session here
 #   runner    install, default IMAGE N, the read-back (tools/mp2s_env_diff.py
@@ -48,7 +49,8 @@
 #   env       the runner's printenv again; tools/mp2s_env_diff.py BEFORE AFTER and
 #             tools/mp2s_guard.py --for oneshot
 #   manifest  the /boot listing again; tools/mp2s_boot_manifest.py
-#             compare-records (else cmp)
+#             compare-records (else cmp): a file or a directory that was added,
+#             removed or changed is a difference
 # A helper that is not there prints `mp2s-session: skip tools/<name>: not
 # present` and its check does not run (and is never reported as passed).
 # Then one line per step (`mp2s-session: step <name>: ok|FAIL|not run`) and
@@ -126,6 +128,7 @@ USAGE="usage: tools/mp2s_session.sh [--dry-run] [--count 1-9] [--image-line REGE
 # a whole line: '<host> login: ' or '<host> login: <user> (automatic login)' (the DK's)
 LOGIN_RE='^[[:alnum:]-]+ login:( ?| [[:alnum:]_.-]+ \(automatic login\))$'
 STEPS="precheck capture console runner comeback record undo env manifest"
+TAB=$'\t'
 
 DRY=0
 IMG=
@@ -184,6 +187,10 @@ done
 DEFAULT_SUDO='sudo -n '
 SUDO=${MP2_SUDO-$DEFAULT_SUDO}
 PY=(python3 -I)
+# the /boot listing: '<sha256>  ./file' lines, then '@dir<TAB>./directory' lines
+# (tools/mp2s_boot_manifest.py reads both), so that an empty directory left
+# behind shows
+BOOT_LIST="cd /boot && find . -type f -exec ${SUDO}sha256sum -- {} + | LC_ALL=C sort -k 2 && ${SUDO}find . -type d | sed -n \"s/^\.\//@dir${TAB}&/p\" | LC_ALL=C sort"
 if [ -z "${MP2_NO_WATCHDOG:-}" ]; then
     MP2_NO_WATCHDOG=0
     if [ -z "$IMAGE_LINE" ] && ! grep -aqF -e "$WDOG_MARKER" -- "$IMG" 2>/dev/null; then MP2_NO_WATCHDOG=1; fi
@@ -356,8 +363,10 @@ ST[precheck]=ok
 rcap "$REC/env-before.txt" || fail capture
 # find -exec, not xargs -0: the DK's xargs is BusyBox's (no -0), and that
 # pipeline lists nothing with exit 0; an empty listing is a failure here
-bcap "$REC/boot-before.txt" "cd /boot && find . -type f -exec ${SUDO}sha256sum -- {} + | LC_ALL=C sort -k 2" || fail capture
+bcap "$REC/boot-before.txt" "$BOOT_LIST" || fail capture
 if [ "$DRY" != 1 ] && ! grep -q '  \./boot\.scr\.uimg$' "$REC/boot-before.txt"; then say "the /boot listing is empty or has no ./boot.scr.uimg"; fail capture; fi
+# /boot has ST's extlinux directories: none listed means that part failed
+if [ "$DRY" != 1 ] && ! grep -q "^@dir$TAB\./" "$REC/boot-before.txt"; then say "the /boot listing has no directory"; fail capture; fi
 bcap "$REC/boot-id-before.txt" "cat /proc/sys/kernel/random/boot_id" || fail capture
 if have mp2s_boot_manifest.py; then
     hrun "${PY[@]}" "$HERE/mp2s_boot_manifest.py" record --from "$REC/boot-before.txt" -o "$REC/manifest-before.txt" || fail capture
@@ -436,7 +445,7 @@ rcap "$REC/env-after.txt" || fail env
 hcap "$REC/env-diff.txt" "${PY[@]}" "$HERE/mp2s_env_diff.py" "$REC/env-before.txt" "$REC/env-after.txt" || fail env
 hrun "${PY[@]}" "$HERE/mp2s_guard.py" --for oneshot --printenv "$REC/env-after.txt" || fail env
 ST[env]=ok
-bcap "$REC/boot-after.txt" "cd /boot && find . -type f -exec ${SUDO}sha256sum -- {} + | LC_ALL=C sort -k 2" || fail manifest
+bcap "$REC/boot-after.txt" "$BOOT_LIST" || fail manifest
 if have mp2s_boot_manifest.py; then
     hcap "$REC/boot-compare.txt" "${PY[@]}" "$HERE/mp2s_boot_manifest.py" compare-records \
         "$REC/boot-before.txt" "$REC/boot-after.txt" || fail manifest

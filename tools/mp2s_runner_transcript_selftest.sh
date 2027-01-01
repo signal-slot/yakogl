@@ -15,7 +15,9 @@
 #     write target;
 #   - after uninstall the fake /boot matches its first manifest
 #     (tools/mp2s_boot_manifest.py), and the fake board's protected
-#     partitions are byte for byte as init made them.
+#     partitions are byte for byte as init made them;
+#   - uninstall leaves no empty /boot/yakogl, and one with a file of the
+#     one-shot runner (tools/board-stm32mp2.sh) in it stays, the file as it was.
 #
 # No board, no ssh, no network. Everything lives in $TMPDIR.
 #
@@ -123,6 +125,8 @@ run dry-install --dry-run install
 run dry-default --dry-run default "$IMG" 2
 run dry-nodefault --dry-run nodefault
 run dry-uninstall --dry-run uninstall
+grep -q 'DRY board\$ .*rmdir -- /boot/yakogl$' "$W/dry-uninstall.txt"
+check "dry-uninstall: removes /boot/yakogl with rmdir" "$?" "no rmdir line"
 for v in install default nodefault uninstall; do transcript_checks "dry-$v"; done
 if prot | cmp -s - "$W/prot.sum" && python3 -I "$HERE/mp2s_boot_manifest.py" compare "$FB/boot" "$W/first.manifest" >/dev/null 2>&1; then ok "the dry runs changed nothing on the fake board"
 else bad "dry runs" "the fake board changed"; fi
@@ -155,6 +159,23 @@ if [ -z "$(find "$FB/boot/yakogl" -type f 2>/dev/null)" ]; then ok "no staged fi
 prot | cmp -s - "$W/prot.sum" && ok "fsbla1/2, metadata1/2, fip-a/b and the eMMC's env are unchanged" || bad "protected partitions" "changed"
 python3 -I "$HERE/uboot_env.py" --redundant --size 0x2000 --offset 0x7e000 --offset2 0x7c000 print "$FB/dev/mmcblk1p7" 2>/dev/null |
     grep -Eq '^(mp2s_[a-z]+)=' && bad "environment after uninstall" "an mp2s_ variable is left" || ok "no mp2s_ variable is left in the environment"
+
+# /boot/yakogl after uninstall: gone when empty (the cycle above), kept with its
+# content when the one-shot runner has a file there
+[ ! -e "$FB/boot/yakogl" ]
+check "an empty /boot/yakogl is gone after uninstall" "$?" "left: $(find "$FB/boot/yakogl" 2>/dev/null)"
+mkdir -p "$FB/boot/yakogl/backup"
+echo 'the one-shot runner'"'"'s environment backup' >"$FB/boot/yakogl/backup/u-boot-env.bin"
+cp "$FB/boot/yakogl/backup/u-boot-env.bin" "$W/oneshot.bin"
+run shared-install install
+run shared-uninstall uninstall
+for v in install uninstall; do transcript_checks "shared-$v"; done
+[ ! -e "$FB/boot/yakogl/standalone" ] && [ "$(ls -A "$FB/boot/yakogl")" = backup ] &&
+    cmp -s "$FB/boot/yakogl/backup/u-boot-env.bin" "$W/oneshot.bin"
+check "a /boot/yakogl with the one-shot runner's file stays, the file unchanged" "$?" "$(find "$FB/boot" 2>/dev/null)"
+grep -q '^mp2s-boot: same' "$W/shared-uninstall.txt"
+check "its uninstall says 'mp2s-boot: same'" "$?" "$(tail -3 "$W/shared-uninstall.txt")"
+if grep -q VIOLATION "$FB/writes.log"; then bad "fake board, shared parent" "$(grep VIOLATION "$FB/writes.log" | head -3)"; else ok "the fake board saw no VIOLATION with the shared parent"; fi
 
 echo "mp2s_runner_transcript_selftest: $N checks, $F failed"
 [ "$F" = 0 ]

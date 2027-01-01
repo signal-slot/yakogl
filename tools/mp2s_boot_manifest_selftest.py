@@ -254,6 +254,20 @@ def main():
                ["compare-records", caprec_f, cap2_f])
         expect("raw listings compare too", 1, r"^changed: Image \(content\)$",
                ["compare-records", capf, cap2_f])
+        # directory lines, as tools/mp2s_session.sh appends them to its listings
+        dirs_f = os.path.join(t, "dirs.txt")
+        left_f = os.path.join(t, "dirs-left.txt")
+        dirrec_f = os.path.join(t, "dirs-rec.txt")
+        w(dirs_f, cap + "@dir\t./extlinux\n")
+        w(left_f, cap + "@dir\t./extlinux\n@dir\t./yakogl\n")
+        expect("listings with directories: same, files counted", 0, r"^mp2s-boot: same: 4 files$",
+               ["compare-records", dirs_f, dirs_f])
+        expect("a directory left behind", 1, r"^added: yakogl$", ["compare-records", dirs_f, left_f])
+        expect("a directory that went", 1, r"^removed: yakogl$", ["compare-records", left_f, dirs_f])
+        expect("record --from keeps directories", 0, "", ["record", "--from", left_f, "-o", dirrec_f])
+        expect("the record still reports it", 1, r"^added: yakogl$", ["compare-records", dirs_f, dirrec_f])
+        expect("a files-only listing has no directory to miss", 0, r"^mp2s-boot: same: 4 files$",
+               ["compare-records", capf, dirs_f])
     finally:
         shutil.rmtree(t, ignore_errors=True)
 
