@@ -2806,7 +2806,10 @@ pub(super) fn share_attachment(c: &GlContext, a: GLuint, b: GLuint) -> bool {
  * framebuffers of every context, and the texture units of every context but
  * the one that deletes it, whose units the delete clears. They keep it, follow
  * it to another slot and let go of it alike ([`texture_held`]). With no free
- * slot for it the units hold nothing (glBindTexture). */
+ * slot for it the units hold nothing (glBindTexture).
+ *
+ * A renderbuffer's holders are the framebuffers and the binding of every
+ * context of the group, by the same rule ([`renderbuffer_held`]). */
 
 /// Point every attachment of `c`'s framebuffers that holds `from` of `type_`
 /// at `to`: the orphan's record moved there (the orphan rule above).
@@ -2905,29 +2908,77 @@ pub(super) fn clear_target_mark_in(group: u8, ti: usize) {
     }
 }
 
+/// Context `c` holds renderbuffer slot `ri`: a framebuffer or the binding of
+/// it does.
+fn holds_renderbuffer(c: &GlContext, ri: GLuint) -> bool {
+    c.bound_renderbuffer == ri || attachment_refs(c, GL_RENDERBUFFER, ri) != 0
+}
+
+/// A context of `c`'s share group, `c` or another, holds renderbuffer slot
+/// `ri`.
+fn renderbuffer_held(c: &GlContext, ri: GLuint) -> bool {
+    holds_renderbuffer(c, ri) || context::contexts_of(c.group, Some(c.index)).any(|other| holds_renderbuffer(other, ri))
+}
+
 /// Detach a deleted renderbuffer from the bound framebuffers (ES 3.0 4.4.2);
-/// true when another framebuffer still holds it (the orphan rule above).
+/// true when it is still held elsewhere, by another context too (the orphan
+/// rule above).
 fn renderbuffer_deleted(c: &mut GlContext, renderbuffer: GLuint) -> bool {
     super::draw::flush_parked_clear(c); /* it may be one of its images */
     detach_from_bound(c, GL_RENDERBUFFER, renderbuffer);
-    attachment_refs(c, GL_RENDERBUFFER, renderbuffer) != 0
+    renderbuffer_held(c, renderbuffer)
 }
 
-/// Free a renderbuffer's slot: its storage, its binding, its name.
-fn free_renderbuffer(c: &mut GlContext, h: GLuint) {
-    let Some(rb) = c.renderbuffer(h) else { return };
-    crate::backend::attachment_gone(context::ds_object_id(rb.serial, false));
-    context::release_storage(&mut rb.mem, &mut rb.external);
-    if c.bound_renderbuffer == h {
-        c.bound_renderbuffer = 0;
+/// The binding of `c` that has renderbuffer slot `from` has `to` instead.
+fn binding_follows(c: &mut GlContext, from: GLuint, to: GLuint) {
+    if c.bound_renderbuffer == from {
+        c.bound_renderbuffer = to;
     }
-    c.objs().renderbuffers[h as usize] = RENDERBUFFER_ZERO;
+}
+
+/// The renderbuffer orphan `from` moved to the free slot `to`
+/// (glBindRenderbuffer of its name): the framebuffers and the bindings that
+/// held it follow it, in every context of the share group.
+fn renderbuffer_orphan_moved(c: &mut GlContext, from: GLuint, to: GLuint) {
+    orphan_moved(c, GL_RENDERBUFFER, from, to);
+    binding_follows(c, from, to);
+    for other in context::contexts_of(c.group, Some(c.index)) {
+        attachments_follow(other, GL_RENDERBUFFER, from, to);
+        binding_follows(other, from, to);
+    }
+}
+
+/// Free a renderbuffer's slot: its storage and its name (the bindings were
+/// cleared by the delete).
+fn free_renderbuffer(c: &mut GlContext, h: GLuint) {
+    free_renderbuffer_in(c.group, h, &mut |m| super::egl::image_storage_release(m));
+}
+
+/// [`free_renderbuffer`] of share group `group`, with the caller's own release
+/// of EGLImage storage.
+fn free_renderbuffer_in(group: u8, h: GLuint, release_external: &mut dyn FnMut(&OsalGpuMem)) {
+    let Some(rb) = context::objects(group).renderbuffer(h) else { return };
+    crate::backend::attachment_gone(context::ds_object_id(rb.serial, false));
+    context::release_storage_with(&mut rb.mem, &mut rb.external, release_external);
+    *rb = RENDERBUFFER_ZERO;
     /* the next renderbuffer of the slot was rendered by no kick */
     // SAFETY: single-threaded by contract; no other reference is live.
-    if let Some(e) = unsafe { RB_TARGET_USE.get() }[marks_row(c)].get_mut(h as usize) {
+    if let Some(e) = unsafe { RB_TARGET_USE.get() }[group as usize % MAX_SHARE_GROUPS].get_mut(h as usize) {
         *e = 0;
     }
-    high_water::gave(Table::Renderbuffers, c.group);
+    high_water::gave(Table::Renderbuffers, group);
+}
+
+/// The deleted renderbuffers of share group `group` that no live context holds
+/// any more are freed: a context of the group went, with its binding and its
+/// framebuffers. `release_external` as for `context::destroy_with`.
+pub(super) fn free_unheld_renderbuffers(group: u8, release_external: &mut dyn FnMut(&OsalGpuMem)) {
+    for h in 1..MAX_RENDERBUFFERS {
+        let rb = &context::objects(group).renderbuffers[h];
+        if rb.used && rb.orphan && !context::contexts_of(group, None).any(|c| holds_renderbuffer(c, h as GLuint)) {
+            free_renderbuffer_in(group, h as GLuint, release_external);
+        }
+    }
 }
 
 /// An attachment point let go of `name` of `type_` (replaced, or its
@@ -2935,12 +2986,17 @@ fn free_renderbuffer(c: &mut GlContext, h: GLuint) {
 fn attachment_released(c: &mut GlContext, type_: GLenum, name: GLuint) {
     match type_ {
         GL_TEXTURE => texture_let_go(c, name),
-        GL_RENDERBUFFER
-            if c.renderbuffer_ref(name).is_some_and(|rb| rb.orphan) && attachment_refs(c, type_, name) == 0 =>
-        {
-            free_renderbuffer(c, name)
-        }
+        GL_RENDERBUFFER => renderbuffer_let_go(c, name),
         _ => {}
+    }
+}
+
+/// An attachment point or the binding of `c` let go of renderbuffer slot `ri`
+/// (0: it held none): an orphan no context of the group holds any more is
+/// freed.
+fn renderbuffer_let_go(c: &mut GlContext, ri: GLuint) {
+    if c.renderbuffer_ref(ri).is_some_and(|rb| rb.orphan) && !renderbuffer_held(c, ri) {
+        free_renderbuffer(c, ri);
     }
 }
 
@@ -4103,12 +4159,15 @@ pub unsafe extern "C" fn glDeleteRenderbuffers(n: GLsizei, renderbuffers: *const
             continue;
         }
         names::forget(c, Kind::Renderbuffer, h);
+        /* an orphan has no name to unbind it by: this context's binding
+         * keeps the one it holds */
+        if c.renderbuffer_object(h).is_some() {
+            binding_follows(c, h, 0);
+        }
         if renderbuffer_deleted(c, h) {
-            /* still held by a framebuffer that is not bound: the image
-             * stays, the name goes (the orphan rule above) */
-            if c.bound_renderbuffer == h {
-                c.bound_renderbuffer = 0;
-            }
+            /* still held by a framebuffer that is not bound or by another
+             * context: the object stays, the name goes (the orphan rule
+             * above) */
             if let Some(rb) = c.renderbuffer(h) {
                 rb.orphan = true;
             }
@@ -4148,20 +4207,22 @@ pub unsafe extern "C" fn glBindRenderbuffer(target: GLenum, renderbuffer: GLuint
     if renderbuffer != 0 {
         if c.objs().renderbuffers[renderbuffer as usize].orphan {
             /* the deleted name bound again: a new object under the name;
-             * the orphan moves to a free slot and the framebuffers that
-             * hold it follow (the orphan rule) */
+             * the orphan moves to a free slot and the framebuffers and
+             * bindings that hold it follow (the orphan rule) */
             let free = (1..MAX_RENDERBUFFERS).find(|&i| !c.objs().renderbuffers[i].used);
             if let Some(to) = free {
                 let objs = c.objs();
                 objs.renderbuffers[to] =
                     core::mem::replace(&mut objs.renderbuffers[renderbuffer as usize], RENDERBUFFER_ZERO);
-                orphan_moved(c, GL_RENDERBUFFER, renderbuffer, to as GLuint);
-                if c.bound_renderbuffer == to as GLuint {
-                    c.bound_renderbuffer = 0;
-                }
+                renderbuffer_orphan_moved(c, renderbuffer, to as GLuint);
             } else {
                 glog!("renderbuffer {}: no free slot for its orphan; the framebuffers follow the name", renderbuffer);
                 free_renderbuffer(c, renderbuffer);
+                /* the bindings that held it hold nothing */
+                binding_follows(c, renderbuffer, 0);
+                for other in context::contexts_of(c.group, Some(c.index)) {
+                    binding_follows(other, renderbuffer, 0);
+                }
             }
         }
         let group = c.group;
@@ -4174,7 +4235,10 @@ pub unsafe extern "C" fn glBindRenderbuffer(target: GLenum, renderbuffer: GLuint
         }
         rb.bound = true;
     }
-    c.bound_renderbuffer = renderbuffer;
+    let old = core::mem::replace(&mut c.bound_renderbuffer, renderbuffer);
+    if old != renderbuffer {
+        renderbuffer_let_go(c, old); /* an orphan this binding alone still held */
+    }
 }
 
 /// glRenderbufferStorage on the current context (glRenderbufferStorageMultisample

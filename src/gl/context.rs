@@ -2081,8 +2081,10 @@ pub fn group_release_with(group: u8, release_external: &mut dyn FnMut(&OsalGpuMe
     let held = refs[group as usize];
     refs[group as usize] = held.saturating_sub(1);
     if refs[group as usize] != 0 {
-        /* a context that went before this call holds its textures no more */
+        /* a context that went before this call holds its textures and its
+         * renderbuffers no more */
         super::texture::free_unheld_orphans(group, release_external);
+        super::framebuffer::free_unheld_renderbuffers(group, release_external);
         return;
     }
     if held != 0 {
@@ -2624,11 +2626,12 @@ pub unsafe fn destroy_with(c: *mut GlContext, release_external: &mut dyn FnMut(&
     if core::mem::replace(&mut POOL_USED.get()[ctx.index as usize], false) {
         high_water::gave(Table::Contexts, 0);
     }
-    /* A deleted texture only this context held goes, as its bindings and
-     * its framebuffers do. With no other context left the group's end frees
-     * it with the rest (`group_release_with`). */
+    /* A deleted texture or renderbuffer only this context held goes, as its
+     * bindings and its framebuffers do. With no other context left the
+     * group's end frees it with the rest (`group_release_with`). */
     if contexts_of(ctx.group, Some(ctx.index)).next().is_some() {
         super::texture::free_unheld_orphans(ctx.group, release_external);
+        super::framebuffer::free_unheld_renderbuffers(ctx.group, release_external);
     }
     gl_ctx = if prev == c { core::ptr::null_mut() } else { prev };
 }
