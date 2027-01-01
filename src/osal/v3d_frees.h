@@ -13,9 +13,11 @@
  * (OSAL_QUERY_V3D_JOB_OPEN). The fence a free waits for is the
  * newest job that may read it, as in zephyr_gc.c (gc_frees.h):
  * - a job open: the job being recorded, the next one submitted
- *   (fence = submitted + 1);
+ *   (fence = the one after submitted);
  * - no job open: the last job submitted (fence = submitted), which may be
  *   in flight.
+ * The fences here are the OSAL's 32-bit job numbers, which wrap and leave 0
+ * out: they are ordered by distance (fence32.h).
  * A free whose fence has already completed goes back at once; the others are
  * held and given back by drain, which runs whenever a fence completes.
  * With every job completed inside submit() (completed == submitted, as
@@ -93,8 +95,8 @@ static inline uint32_t v3d_frees_poll(struct v3d_frees *f, v3d_frees_poll_fn pol
 }
 
 /* Free [granule, granule + n), `kib` KiB: held until the newest job that may
- * read it has completed (submitted + 1 with a job open, else submitted), and
- * given back at once when that job already has. On a full queue,
+ * read it has completed (the one after submitted with a job open, else
+ * submitted), and given back at once when that job already has. On a full queue,
  * pending_frees.h's rule: `wait` (PF_WAIT of the OSAL's wait, NULL without
  * the opt-in) for the oldest job, or refuse. Returns 0, or the refusal's
  * negative code (counted in f->q). */
@@ -105,8 +107,8 @@ static inline int v3d_frees_free(struct v3d_frees *f, uint32_t granule, uint32_t
 	const struct v3d_frees_run r = { .granule = granule, .n = n };
 
 	v3d_frees_drain(f, completed, release);
-	const uint32_t fence = f->job_open ? submitted + 1 : submitted;
-	if (fence <= completed) {
+	const uint32_t fence = f->job_open ? fence32_next(submitted) : submitted;
+	if (fence32_at_or_before(fence, completed)) {
 		release(&r);
 		return 0;
 	}

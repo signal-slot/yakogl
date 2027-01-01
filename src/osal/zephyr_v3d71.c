@@ -150,7 +150,8 @@ static struct {
 	uint32_t *pt;           /* the page table, at the front of the carve-out */
 	uint32_t first_granule; /* past the table and the scratch page */
 	uint32_t window_va;     /* the next VA for map_phys */
-	uint32_t submitted, completed;
+	uint32_t submitted, completed; /* as zephyr_v3d.c: they wrap (fence32.h) */
+	int64_t number;         /* the last job submitted as the OSAL's fence */
 	int last_rc;            /* the last completed job's result */
 	uint32_t prev_completed; /* the one before it and its result */
 	int prev_rc;
@@ -332,11 +333,11 @@ static int finish_inflight(bool poll);
 
 static int wait_pending(uint32_t fence, uint32_t *completed)
 {
-	int rc = z_wait(fence, V3D_PENDING_FREES_WAIT_US);
+	int rc = z_wait(fence32_widen(s.number, fence), V3D_PENDING_FREES_WAIT_US);
 
 	if (rc)
 		return rc;
-	*completed = MAX(s.completed, fence);
+	*completed = fence32_at_or_before(fence, s.completed) ? s.completed : fence;
 	return 0;
 }
 
@@ -694,11 +695,12 @@ static int64_t z_submit(const void *kick_desc, size_t len)
 		(void)finish_inflight(false);
 
 	const uint32_t c0 = k_cycle_get_32();
-	const uint32_t fence = ++s.submitted;
+	const uint32_t fence = s.submitted = fence32_next(s.submitted);
+	s.number++;
 	if (hung) {
 		hung_refused++;
 		complete(fence, -EIO);
-		return (int64_t)fence;
+		return s.number;
 	}
 	last_job_cyc.prep = last_job_cyc.bin = last_job_cyc.render = last_job_cyc.clean = 0;
 	last_job_cyc.total = last_job_cyc.render_late = 0;
@@ -732,7 +734,7 @@ static int64_t z_submit(const void *kick_desc, size_t len)
 		complete(fence, rc);
 		last_job_cyc.total = k_cycle_get_32() - c0;
 		note_job_done(fence, k_cycle_get_32());
-		return (int64_t)fence;
+		return s.number;
 	}
 	note_slow(fence, "bin", last_job_cyc.bin);
 	s.bin = (struct osal_v3d_bin_pool){
@@ -750,7 +752,7 @@ static int64_t z_submit(const void *kick_desc, size_t len)
 	s.if_c_render = k_cycle_get_32();
 	v3d_submit_render(&s.regs, k->rcl_start, k->rcl_end);
 	s.inflight = true;
-	return (int64_t)fence;
+	return s.number;
 }
 
 static int64_t z_completed(void)
@@ -759,7 +761,7 @@ static int64_t z_completed(void)
 		return 0;
 	if (s.inflight && inflight_ready())
 		(void)finish_inflight(false);
-	return (int64_t)s.completed;
+	return fence32_widen(s.number, s.completed);
 }
 
 /* 0 when the fence completed and its job succeeded, 1 when a poll
@@ -768,17 +770,19 @@ static int64_t z_completed(void)
  * start, whatever its value. */
 static int z_wait(int64_t fence, int64_t timeout_us)
 {
-	if (!s.inited || fence <= 0 || fence > s.submitted)
+	if (!s.inited || fence <= 0 || fence > s.number)
 		return -EINVAL;
-	if (s.inflight && (uint32_t)fence == s.if_fence) {
+	const uint32_t f = fence32_of(fence);
+
+	if (s.inflight && f == s.if_fence) {
 		const int rc = finish_inflight(timeout_us == 0);
 
 		if (rc == 1)
 			return 1;
 	}
-	if ((uint32_t)fence == s.completed)
+	if (f == s.completed)
 		return s.last_rc;
-	return (uint32_t)fence == s.prev_completed ? s.prev_rc : 0;
+	return f == s.prev_completed ? s.prev_rc : 0;
 }
 
 /* ---- queries -------------------------------------------------------------- */
