@@ -66,8 +66,13 @@ fn front(e: String) -> Result<(), String> {
 
 /// This build's verdict of `e`, on a thread of `stack` bytes.
 fn whole(stack: usize, e: String) -> Result<(), String> {
+    whole_source(stack, shader(&e))
+}
+
+/// [`whole`] of the fragment shader `src`.
+fn whole_source(stack: usize, src: String) -> Result<(), String> {
     on_a_small_stack(stack, move || {
-        let src = shader(&e) + "\0";
+        let src = src + "\0";
         let _one = COMPILING.lock().unwrap_or_else(|e| e.into_inner());
         backend::forget_compiled();
         let mut sh = ShcShader::ZERO;
@@ -184,6 +189,31 @@ fn a_long_expression_does_not_end_the_process() {
             let what = e[..e.len().min(40)].to_string();
             let r = whole(STACK, e);
             println!("{n} {what}: {r:?}");
+        }
+    }
+}
+
+/// The matrix functions of GLSL ES 3.00 in one another, in one expression
+/// and through a chain of functions that each nest the one before: a program
+/// or a refusal, the front end's or a limit of the back end.
+#[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses
+fn nested_matrix_functions_do_not_end_the_process() {
+    for (open, close) in [("transpose(", ")"), ("inverse(", ")"), ("inverse(m * transpose(", "))")] {
+        for n in [1, 5, 20, 40, 60, 64, 70, 80, 90] {
+            for calls in [0, 15] {
+                let mut src = String::from(
+                    "#version 300 es\nprecision highp float; uniform mat3 m; uniform vec3 v; out vec4 o;\n",
+                );
+                for f in 0..calls {
+                    let inner = if f == 0 { "x".to_string() } else { format!("f{}(x)", f - 1) };
+                    src += &format!("mat3 f{f}(mat3 x) {{ return {}; }}\n", nested(open, &inner, close, n));
+                }
+                let e = if calls == 0 { nested(open, "m", close, n) } else { format!("f{}(m)", calls - 1) };
+                let r = whole_source(STACK, format!("{src}void main() {{ o = vec4({e} * v, 1.0); }}"));
+                println!("{n} {open} in {calls} functions: {r:?}");
+                assert!(n < 90 || r.is_err(), "{n} {open} in {calls} functions");
+            }
         }
     }
 }

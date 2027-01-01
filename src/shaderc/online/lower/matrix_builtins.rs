@@ -56,6 +56,14 @@ pub(super) enum Returned<'a> {
     Columns([Src; 4]),
 }
 
+/// The columns and rows of a matrix type.
+fn shape(t: BaseType<'_>) -> (u8, u8) {
+    match t {
+        BaseType::Mat(c, r) => (c, r),
+        _ => (0, 0),
+    }
+}
+
 /// The 2x2 determinants of `_determinant_mat4` and `_inverse_mat4`,
 /// `SubFactor00` to `SubFactor18`: of columns `c` and `d`, rows `a` and `b`,
 /// `m[c][a] * m[d][b] - m[d][a] * m[c][b]`. `SubFactor11` is `SubFactor07`
@@ -144,81 +152,118 @@ impl<'a> Lower<'_, 'a> {
         }
         let konst = self.precs.folds(e);
         let ids: &[ExprId] = &self.ast.expr_ids[args.indices()];
-        match (name, ids) {
+        /* an argument may be another of these calls: a level of the
+         * expression like [`Lower::value`]'s. The arguments are lowered
+         * here and the bodies, which nest no further, out of line, so that
+         * a level carries none of their arrays */
+        self.deeper(1)?;
+        let made = match (name, ids) {
             ("transpose", &[m]) => {
                 let m = self.matrix_arg(m, rows, konst, out)?;
-                let line = self.line;
-                let t = if konst { None } else { Some(self.alloc_temp(ir::BUILTIN_LOCAL, base, line)?) };
-                let mut lanes = [[(Src::id(ValueId(0)), 0u8); 4]; 4];
-                for i in 0..rows {
-                    for j in 0..cols {
-                        let x = self.element(m, i, j, out)?;
-                        lanes[usize::from(j)][usize::from(i)] = (x, 0);
-                        if let Some(t) = t {
-                            self.store_lane_mask(t.column(j).id, x, 1 << i, x.swizzle, out)?;
-                        }
-                    }
-                }
-                if let Some(t) = t {
-                    return Ok(Some(Returned::Variable(t)));
-                }
-                let mut c = [Src::id(ValueId(0)); 4];
-                for (c, l) in c.iter_mut().zip(&lanes).take(usize::from(cols)) {
-                    *c = self.known_vector(&l[..usize::from(rows)], out)?;
-                }
-                Ok(Some(Returned::Columns(c)))
+                Some(self.transpose_body(m, base, konst, out)?)
             }
             ("outerProduct", &[c, r]) => {
                 let c = self.vector_arg(c, rows, konst, out)?;
                 let r = self.vector_arg(r, cols, konst, out)?;
-                let line = self.line;
-                let m = if konst { None } else { Some(self.alloc_temp(ir::BUILTIN_LOCAL, base, line)?) };
-                let mut columns = [Src::id(ValueId(0)); 4];
-                for j in 0..cols {
-                    let x = self.vector(c, rows, out)?;
-                    let y = lane_of(self.vector(r, cols, out)?, j);
-                    if konst {
-                        let mut lanes = [(Src::id(ValueId(0)), 0u8); 4];
-                        for (k, l) in lanes.iter_mut().enumerate().take(usize::from(rows)) {
-                            *l = (self.arithmetic(BinOp::Mul, lane_of(x, k as u8), y, out)?, 0);
-                        }
-                        columns[usize::from(j)] = self.known_vector(&lanes[..usize::from(rows)], out)?;
-                        continue;
-                    }
-                    /* a constant's element is a constant of its own */
-                    let y = match self.known(y, 0).filter(|_| matches!(r, Arg::Constant(_))) {
-                        Some(y) => self.const_value([y; 4], out)?,
-                        None => y,
-                    };
-                    self.set_splat(y.val, ir::Splat::Scalar);
-                    let v = self.alu_w(ir::AluOp::Fmul, [x, y, y], rows, out)?;
-                    columns[usize::from(j)] = v;
-                    if let Some(m) = m {
-                        self.store_local(m.column(j), v, out)?;
-                    }
-                }
-                Ok(Some(match m {
-                    Some(m) => Returned::Variable(m),
-                    None => Returned::Columns(columns),
-                }))
+                Some(self.outer_product_body(c, r, base, konst, out)?)
             }
-            ("inverse", &[m]) => self.inverse_body(m, base, konst, out).map(Some),
-            _ => Ok(None),
+            ("inverse", &[m]) => {
+                let m = self.matrix_arg(m, cols, konst, out)?;
+                Some(self.inverse_body(m, base, konst, out)?)
+            }
+            _ => None,
+        };
+        self.nest -= 1;
+        Ok(made)
+    }
+
+    /// `transpose(m)`, of the type `base`.
+    #[inline(never)]
+    fn transpose_body(
+        &mut self,
+        m: Arg<'a>,
+        base: BaseType<'a>,
+        konst: bool,
+        out: &mut AVec<'a, Node>,
+    ) -> R<'a, Returned<'a>> {
+        let (cols, rows) = shape(base);
+        let line = self.line;
+        let t = if konst { None } else { Some(self.alloc_temp(ir::BUILTIN_LOCAL, base, line)?) };
+        let mut lanes = [[(Src::id(ValueId(0)), 0u8); 4]; 4];
+        for i in 0..rows {
+            for j in 0..cols {
+                let x = self.element(m, i, j, out)?;
+                lanes[usize::from(j)][usize::from(i)] = (x, 0);
+                if let Some(t) = t {
+                    self.store_lane_mask(t.column(j).id, x, 1 << i, x.swizzle, out)?;
+                }
+            }
         }
+        if let Some(t) = t {
+            return Ok(Returned::Variable(t));
+        }
+        let mut c = [Src::id(ValueId(0)); 4];
+        for (c, l) in c.iter_mut().zip(&lanes).take(usize::from(cols)) {
+            *c = self.known_vector(&l[..usize::from(rows)], out)?;
+        }
+        Ok(Returned::Columns(c))
+    }
+
+    /// `outerProduct(c, r)`, of the type `base`.
+    #[inline(never)]
+    fn outer_product_body(
+        &mut self,
+        c: Arg<'a>,
+        r: Arg<'a>,
+        base: BaseType<'a>,
+        konst: bool,
+        out: &mut AVec<'a, Node>,
+    ) -> R<'a, Returned<'a>> {
+        let (cols, rows) = shape(base);
+        let line = self.line;
+        let m = if konst { None } else { Some(self.alloc_temp(ir::BUILTIN_LOCAL, base, line)?) };
+        let mut columns = [Src::id(ValueId(0)); 4];
+        for j in 0..cols {
+            let x = self.vector(c, rows, out)?;
+            let y = lane_of(self.vector(r, cols, out)?, j);
+            if konst {
+                let mut lanes = [(Src::id(ValueId(0)), 0u8); 4];
+                for (k, l) in lanes.iter_mut().enumerate().take(usize::from(rows)) {
+                    *l = (self.arithmetic(BinOp::Mul, lane_of(x, k as u8), y, out)?, 0);
+                }
+                columns[usize::from(j)] = self.known_vector(&lanes[..usize::from(rows)], out)?;
+                continue;
+            }
+            /* a constant's element is a constant of its own */
+            let y = match self.known(y, 0).filter(|_| matches!(r, Arg::Constant(_))) {
+                Some(y) => self.const_value([y; 4], out)?,
+                None => y,
+            };
+            self.set_splat(y.val, ir::Splat::Scalar);
+            let v = self.alu_w(ir::AluOp::Fmul, [x, y, y], rows, out)?;
+            columns[usize::from(j)] = v;
+            if let Some(m) = m {
+                self.store_local(m.column(j), v, out)?;
+            }
+        }
+        Ok(match m {
+            Some(m) => Returned::Variable(m),
+            None => Returned::Columns(columns),
+        })
     }
 
     /// `inverse(m)`: the adjugate of `m`, a variable of the body, divided by
     /// the determinant. The determinant is a local ahead of the division,
     /// GLSL's `mat_op_to_vec` (lower_mat_op_to_vec.cpp:329-354).
+    #[inline(never)]
     fn inverse_body(
         &mut self,
-        m: ExprId,
+        m: Arg<'a>,
         base: BaseType<'a>,
         konst: bool,
         out: &mut AVec<'a, Node>,
     ) -> R<'a, Returned<'a>> {
         let n = base.components();
-        let m = self.matrix_arg(m, n, konst, out)?;
         let line = self.line;
         let mut adj = Adjugate { local: None, lanes: [[(Src::id(ValueId(0)), 0); 4]; 4] };
         let det = match n {
@@ -385,9 +430,18 @@ impl<'a> Lower<'_, 'a> {
             return Ok(None);
         }
         let konst = self.precs.folds(e);
+        self.deeper(1)?;
         let m = self.matrix_arg(m, n, konst, out)?;
+        let d = self.determinant_of(m, n, konst, out)?;
+        self.nest -= 1;
+        Ok(Some(d))
+    }
+
+    /// `determinant(m)`, `m` of `n` columns.
+    #[inline(never)]
+    fn determinant_of(&mut self, m: Arg<'a>, n: u8, konst: bool, out: &mut AVec<'a, Node>) -> R<'a, Src> {
         if n == 2 {
-            return self.minor(m, [(0, 0), (1, 1), (1, 0), (0, 1)], out).map(Some);
+            return self.minor(m, [(0, 0), (1, 1), (1, 0), (0, 1)], out);
         }
         if n == 3 {
             let mut sum = None;
@@ -405,7 +459,7 @@ impl<'a> Lower<'_, 'a> {
                     (_, None) => t,
                 });
             }
-            return Ok(sum);
+            return sum.ok_or_else(|| self.err("determinant", "a matrix with no columns"));
         }
         /* the body's other sub-factors are read by nobody, and dead code
          * removes them */
@@ -439,7 +493,7 @@ impl<'a> Lower<'_, 'a> {
                     None => t,
                 });
             }
-            return Ok(sum);
+            return sum.ok_or_else(|| self.err("determinant", "a matrix with no columns"));
         }
         let adj = match adj {
             Some(adj) => self.variable(Var::Local(adj), out)?,
@@ -448,7 +502,7 @@ impl<'a> Lower<'_, 'a> {
         let start = self.instrs.len() as u32;
         let d = self.alu_w(ir::AluOp::Fdot4, [first, adj, adj], 4, out)?;
         self.builtin_origin("dot", d, &[first, adj], 4, start, 0)?;
-        Ok(Some(lane_of(d, 0)))
+        Ok(lane_of(d, 0))
     }
 
     /// One lane of `a op b`, its value where both are known.
@@ -636,6 +690,83 @@ impl<'a> Lower<'_, 'a> {
                 let v = self.push_instr(Op::LoadLocal { local: l.id, index: None, comps: l.comps })?;
                 out.push(self.a, Node::Instr(ir::InstrId(v.0)))?;
                 Ok(if l.comps == 1 { lane_of(Src::id(v), 0) } else { Src::id(v) })
+            }
+        }
+    }
+}
+
+#[cfg(all(test, not(feature = "report-es2")))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+mod tests {
+    use super::*;
+    use std::{format, string::String, vec};
+
+    /// Of the front end with the origin table on `src`, on the smallest
+    /// stack a product gives a thread that compiles (tests/expression_depth.rs;
+    /// an overflow ends the test process): whether it compiles, or is
+    /// refused for its depth.
+    fn compiles(src: String) -> bool {
+        let on = move || {
+            let mut buf = vec![0u8; 64 << 20];
+            let a = Arena::new(&mut buf);
+            match compile_to_ir_with(&a, Stage::Fragment, &src, ir::MatOrder::MesaGlsl, true) {
+                Ok(_) => true,
+                Err(e) => {
+                    assert_eq!(e.msg, "nested too deeply", "{}", &src[..src.len().min(300)]);
+                    false
+                }
+            }
+        };
+        std::thread::Builder::new().stack_size(256 << 10).spawn(on).expect("a thread").join().expect("no panic")
+    }
+
+    /// A level of each form around a `mat3`.
+    const LEVELS: [(&str, &str); 7] = [
+        ("transpose(", ")"),
+        ("inverse(", ")"),
+        ("inverse(transpose(", "))"),
+        ("outerProduct(v, ", " * v)"),
+        ("inverse(m * ", ")"),
+        ("(m * determinant(", "))"),
+        ("(mat2x3(m) * transpose(mat2x3(", ")))"),
+    ];
+
+    const HEAD: &str = "#version 300 es\nprecision highp float; uniform mat3 m; uniform vec3 v; out vec4 o;\n";
+
+    fn nested((open, close): (&str, &str), inner: &str, n: usize) -> String {
+        format!("{}{inner}{}", open.repeat(n), close.repeat(n))
+    }
+
+    /// A call in an argument of another is a level of the expression: it is
+    /// compiled up to a depth and refused from there on.
+    #[test]
+    fn nested_matrix_functions_compile_up_to_a_bound() {
+        for level in LEVELS {
+            for n in [1, 10, 20, 30, 45, 60, 64, 70, 80, 90, 1000] {
+                let e = nested(level, "m", n);
+                let ok = compiles(format!("{HEAD}void main() {{ o = vec4({e} * v, 1.0); }}"));
+                assert!(if n <= 10 { ok } else { n < 90 || !ok }, "{n} times {level:?}: compiled is {ok}");
+            }
+        }
+    }
+
+    /// The levels of the functions a call is in count too: each function
+    /// here nests the one before it.
+    #[test]
+    fn nested_matrix_functions_count_through_calls() {
+        for level in LEVELS {
+            for n in [1, 5, 10, 20, 40] {
+                for calls in [3, 15] {
+                    let mut src = String::from(HEAD);
+                    for f in 0..calls {
+                        let inner = if f == 0 { String::from("x") } else { format!("f{}(x)", f - 1) };
+                        src += &format!("mat3 f{f}(mat3 x) {{ return {}; }}\n", nested(level, &inner, n));
+                    }
+                    let ok = compiles(format!("{src}void main() {{ o = vec4(f{}(m) * v, 1.0); }}", calls - 1));
+                    assert!(
+                        if n * calls <= 3 { ok } else { n * calls < 96 || !ok },
+                        "{calls} calls, {n} times {level:?}: {ok}"
+                    );
+                }
             }
         }
     }
