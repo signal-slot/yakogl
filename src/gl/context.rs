@@ -2643,6 +2643,7 @@ pub unsafe fn destroy_with(c: *mut GlContext, release_external: &mut dyn FnMut(&
     super::es3::release_context_samplers(ctx.index, ctx.group);
     /* so are vertex arrays: their heap records go back to the heap */
     super::vao::reset_context(ctx.index);
+    super::program::set_current(ctx, 0); /* a program flagged for deletion may go now */
 
     /* The objects belong to the share group, so the context only gives its
      * reference back: they go with the last holder, which may be another
@@ -2714,12 +2715,13 @@ pub(crate) fn group_is_held(group: u8) -> bool {
     unsafe { GROUP_REFS.get() }.get(group as usize).is_some_and(|r| *r != 0)
 }
 
-/// The context in slot `index` of the pool, if the slot is in use.
-#[cfg(any(test, feature = "testutil"))]
+/// The context in slot `index` of the pool, if the slot is in use. A caller
+/// that holds a context asks for the other slots only.
 pub(crate) fn pool_context(index: u8) -> Option<&'static GlContext> {
-    // SAFETY: tests are serialised by testutil::TestGl; no GL call is running.
-    let (pool, used) = unsafe { (POOL.get(), POOL_USED.get()) };
-    used.get(index as usize).copied().unwrap_or(false).then(|| &pool[index as usize])
+    // SAFETY: single-threaded by contract; the caller holds no `&mut` to this
+    // slot, and the place expression makes no reference to the others.
+    let used = unsafe { POOL_USED.get() }.get(index as usize).copied().unwrap_or(false);
+    used.then(|| unsafe { &(*POOL.as_ptr())[index as usize] })
 }
 
 /// Unit tests: an empty context pool, no current context, the error log cap
