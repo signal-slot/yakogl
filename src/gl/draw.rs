@@ -3228,8 +3228,9 @@ fn shadow_units(sh: &ShcShader) -> u32 {
 /// (`vivante::texture::float_depth_compare`), with its function
 /// (`compare_op & 7`): its shadow look-ups compare in the shader, unclamped
 /// (ES 3.0.6 3.8.15.1; `shaderc::online::vivante::shadow_cmp`), and the back
-/// end samples its R32F texels as they are. A fixed-point depth binding is
-/// not keyed: the texture engine compares it on its D24X8 copy.
+/// end samples its owned D24S8 storage as D24X8 with no engine compare. A
+/// fixed-point depth binding is not keyed: the texture engine compares it as
+/// it samples that same storage.
 #[cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
 fn shadow_compares(shadow: [u32; 2], d: &GlesDraw, planes: &mut [shaderc::Wide128Planes; 2]) {
     let vs_bound = &d.vs_textures[..(d.num_vs_textures as usize).min(d.vs_textures.len())];

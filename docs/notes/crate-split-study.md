@@ -306,8 +306,8 @@ What each costs, in common:
   `cfg(feature = "gpu-...")` in the shared code, so `core`, `shaderc` and `gl`
   are still compiled once per GPU and per ES level; the saving comes from
   the features those crates do not read (`test-knobs` in the compiler,
-  `msaa-fbo`, `pvr-instance-divisor`, `color-buffer-float`, `vivante-depth-guard`
-  outside the back ends). D removes the per-GPU builds of the shared code but
+  `msaa-fbo`, `pvr-instance-divisor`, `color-buffer-float` outside the back
+  ends). D removes the per-GPU builds of the shared code but
   is a redesign of the front end's 220 GPU switches, not a move of files.
 - **Cross-crate inlining and generics.** The test profile has no LTO, so a
   call into another crate is inlined only if the callee is generic or

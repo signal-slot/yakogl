@@ -173,18 +173,19 @@ pub fn wide128_sampled(t: &GlesTextureBind) -> bool {
 /// texture engine? A float depth texture (DEPTH_COMPONENT32F,
 /// DEPTH32F_STENCIL8: the R32F class the GL core keeps every depth texture
 /// in, `compare_op` bit 3 clear) under GL_COMPARE_REF_TO_TEXTURE
-/// (`compare_op` bit 4 clear), complete, and sampled from its own texels
-/// (`depth_id` 0: not the D24X8 view of a depth surface). The engine
-/// compares only on a depth format, which clamps the reference and holds 24
-/// bits; ES 3.0.6 3.8.15.1 clamps neither for float depth. Mesa's etnaviv
-/// samples such a texture as `EXT_R32F` and compares in the shader
-/// (`shadow_compare_no_clamp`; docs/notes/gc-shadow-compare.md section 10).
+/// (`compare_op` bit 4 clear), complete, and sampled from its own storage
+/// (`depth_id` 0: no depth object of the back end stands in for the texels).
+/// The texture engine's compare clamps the reference, which ES 3.0.6
+/// 3.8.15.1 does not do for float depth, so the shader compares, as Mesa's
+/// etnaviv does (`shadow_compare_no_clamp`; docs/notes/gc-shadow-compare.md
+/// sections 10 and 11).
 ///
 /// The one rule both halves read: the GL core keys the unit's compare into
 /// the stage's per-draw key (`Planes::cmp_mask`, the shader compares) when
-/// this is true, and the back end then samples the R32F texels as they are
-/// (no engine compare, `vivante::texture`). Only a build with the in-process
-/// compiler has the key; without it both halves keep the D24X8 route.
+/// this is true, and the back end then samples the texture's owned D24S8
+/// storage as D24X8 with no engine compare (`vivante::texture`,
+/// `vivante::owned_desc`). Only a build with the in-process compiler has the
+/// key; without it the engine compares, as it does for fixed-point depth.
 pub fn float_depth_compare(t: &GlesTextureBind) -> bool {
     t.format == GLES_TEXFMT_R32F && t.compare_op & (16 | 8) == 0 && t.incomplete == 0 && t.depth_id == 0
 }
