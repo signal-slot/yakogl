@@ -29,9 +29,11 @@ glmark2 per-frame markers for Q2. Without the option the output is unchanged.
 Each Q2 line says whether the kick that signals the waited fence was running
 at the re-post (the fence was late; the re-post did not unblock it), idle (not
 started; the re-post came first) or finished, and `Q2 summary:` counts each.
-A drain that printed the driver's cap of 80 kick lines for more tasks lost
-kicks: the drain table warns, Q1 is `insufficient data` or `lower bound:`, and
-the Q2 lines of that frame start `lower bound` or `insufficient data`.
+Older drivers printed only a drain's first 80 kick lines. A drain with exactly
+80 kick lines and more tasks lost kicks: the drain table warns, Q1 is
+`insufficient data` or `lower bound:`, and the Q2 lines of that frame start
+`lower bound` or `insufficient data`. A current driver prints a line for every
+completed task, so its logs get no such warning.
 
 `--core-mhz` is the GPU core clock (default 800, `PVR_CORE_CLOCK_HZ`,
 `driver/src/pvr_fw_boot.c:283`). The microseconds are recomputed from the raw
@@ -71,8 +73,9 @@ decoder finds the text anywhere in a line and drops colour codes and `\r`.
   one is labelled "measured".
 
 - Kick, after the lanes (`pvr-hwperf-k2s:` source line first), only when the
-  drain was given a join (`yd_pvr_hwperf_drain_join`), at most 80 a drain
-  (`KICK_LINES`): `pvr-hwperf kick seq=<n> lane=<name> src=<ref|fb|none>
+  drain was given a join (`yd_pvr_hwperf_drain_join`), one a completed task in
+  finish order, however many the drain holds (older drivers: the first 80):
+  `pvr-hwperf kick seq=<n> lane=<name> src=<ref|fb|none>
   k2s_ns=<ns> gpu_ns=<ns> post_ns=<ns|none> start_ns=<ns> end_ns=<ns>
   [ufo_fail=<n>] ctx=<0xN|none>` (`KickLine`, `hwperf.rs`). `post_ns` is the kick's CPU post
   time on the packets' clock (through the clock pair), `none` when the post
@@ -123,7 +126,8 @@ the firmware's last `FW_BGSTART` instead, so the column shows `-`. Last, one
 summary line a drain: `post-to-start: N of M kicks, mean X us a kick, sum Y
 us`, over the `src=ref` kicks. The sum is the frame's total when the drain is
 one frame (gl_test case 216 drains once a frame). When the drain had more
-tasks than kick lines (80), a `note:` says the sum covers only those. A log
+tasks than kick lines (an older driver's 80, or lines the console lost), a
+`note:` says the sum covers only those. A log
 with no kick lines, or kick lines without `post_ns`, decodes as before.
 
 ## The per-kick intervals
@@ -179,8 +183,7 @@ other lanes together) and `busy_us`, the union of the context's lines'
 `start_ns`..`end_ns`, so its own TA and 3D at once count once. A line without
 `start_ns`/`end_ns` is left out of `busy_us`, and a note says how many. Two
 contexts' busy times can overlap each other: their sum is not the drain's
-busy time. Like the other kick tables it covers only the printed kick lines
-(at most 80 a drain).
+busy time. Like the other kick tables it covers only the printed kick lines.
 
 ## The glmark2 frames
 
@@ -195,12 +198,14 @@ end marker is missing is a `warning:`. The drain's own label is as before.
 
 ## What the log does not hold
 
-`drain_log` calls `drain(k, from, &mut [])`, so it keeps no per-task records
-and prints lane totals only. The **max** GPU time and the **per-job-ref rows**
-(`ui32ExtJobRef`, which each kick writes since pvr-hwperf-jobref) are not in
-the log. The `gpu_max_us` column prints `-`, and each drain says
-`job refs: none in the log`. Getting them needs a per-task line from the
-driver (a change under `driver/`, outside this tool).
+A drain without a join (`drain_log`) prints lane totals only, and the lane
+table comes from those totals: the `gpu_max_us` column prints `-`, and each
+drain says `job refs: none in the log`. The per-task rows (`seq` is the kick's
+`ui32ExtJobRef`) come only from the kick lines of a joined drain.
+
+A task still running at the drain has no kick line; the totals line counts it
+(`open`, and `overflow` for a start beyond the four a lane can hold). A task
+cut in two by the buffer's wrap has none either (`open` and `unmatched`).
 
 A drain also gets a `warning:` when packets were lost (`fw_drops`,
 `dropped`), when the reader stopped (`err` not `None`), when tasks are
@@ -226,7 +231,10 @@ neither prints a kick table. It checks a negative start-minus-prev-end, a
 `ufo_fail` that is not a number and a frame with no end marker on a short
 log of its own, and the per-context table's other-lane column, a line
 without `ctx` or without a span and a `ctx` that is not `0x<hex>` or `none`
-on another. It decodes `q2-running.log`, `q2-idle.log` and `q2-capped.log` (fence kick running or idle at the re-post, and a drain that hit the 80-kick cap). `decode_selftest.sh` compares the decoder's
+on another. It decodes `q2-running.log`, `q2-idle.log` and `q2-capped.log`
+(fence kick running or idle at the re-post, and a drain that hit an older
+driver's 80-kick cap). It writes a log of its own with more than 80 kick lines
+a drain, which gets no cap warning. `decode_selftest.sh` compares the decoder's
 output with `tools/testdata/pvr-hwperf/expected.txt` (its `# SPDX-` lines
 aside; `expected-open.txt` is the same with `--open-questions`), reads the log from stdin as well, checks `--core-mhz 720`, the busy
 line and the `busy_cut` warning, and checks the exit status of a log with no

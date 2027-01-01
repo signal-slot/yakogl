@@ -26,7 +26,8 @@ microseconds at the core clock of --core-mhz (default 800, PVR_CORE_CLOCK_HZ of
 pvr_fw_boot.c), recomputed from the raw ticks (1 tick = 256 core clocks,
 hwperf::ticks_to_ns). The log's own *_ns fields are checked against that clock.
 
-A drain given a join also prints one line a task (at most 80 a drain):
+A drain given a join also prints one line a completed task (older drivers:
+only a drain's first 80):
 
   pvr-hwperf kick seq=.. lane=.. src=ref|fb|none k2s_ns=.. gpu_ns=..
       post_ns=..|none [start_ns=.. end_ns=..] [ufo_fail=..] [ctx=0x..|none]
@@ -93,10 +94,13 @@ start_ns and end_ns; the glmark2 per-frame drains also give ufo_fail):
       clock: "running" (started, not finished: the fence was late, the
       re-post did not unblock it), "idle" (not started yet: the re-post came
       first) or "finished" (done before it). "Q2 summary:" counts each.
-  A drain that printed 80 kick lines (the driver's cap, KICK_LINES) while its
-  totals count more tasks lost the kicks after them: the drain table warns,
-  Q1 prints "insufficient data" or "lower bound: <verdict>", and a Q2 line
-  of a frame with such a drain starts "lower bound" (or "insufficient data").
+  An older driver printed only a drain's first 80 kick lines (its
+  KICK_LINES). A drain with exactly 80 while its totals count more tasks lost
+  the kicks after them: the drain table warns, Q1 prints "insufficient data"
+  or "lower bound: <verdict>", and a Q2 line of a frame with such a drain
+  starts "lower bound" (or "insufficient data"). A current driver prints a
+  line for every completed task, so such a drain has more than 80 and none of
+  this applies.
 
 The lane table comes from lane totals only, so the max GPU time is not in the
 log: the max column prints "-" and the drain says that no job refs are
@@ -345,7 +349,8 @@ def show_kicks(d, w):
     leaves the kick out.
     """
     kicks = d["kicks"]
-    w(f"  kicks with a post time field ({len(kicks)} lines; the drain prints at most 80):\n")
+    cap = f"; the drain prints at most {KICK_LINES}" if len(kicks) <= KICK_LINES else ""  # an older driver's cap
+    w(f"  kicks with a post time field ({len(kicks)} lines{cap}):\n")
     # start_us and end_us only for a log whose kick lines carry them
     span = any(k["start_ns"] is not None for k in kicks)
     w(f"  {'seq':>6} {'lane':<6} {'src':<5} {'post_us':>13} {'post_to_start_us':>17} {'gpu_us':>10}"
@@ -509,14 +514,16 @@ def show_frames(frames, drains, w):
 SLOW_NS = 500_000       # Q1: a queued kick this slow from post to start is looked at
 STALL_NS = 10_000_000   # Q2: a kick this late is the one the re-post freed
 REPOST_NS = 20_000_000  # the render service re-posts a fence that has not moved for this long
-KICK_LINES = 80         # the driver's drain prints at most this many kick lines (hwperf.rs KICK_LINES)
+KICK_LINES = 80         # an older driver's drain printed at most this many kick lines
 
 
 def capped(d):
-    """True for a drain that hit the kick-line cap: it printed KICK_LINES
-    kick lines and its totals count more tasks, so the later ones are lost."""
+    """True for an older driver's drain that hit the kick-line cap: it printed
+    exactly KICK_LINES kick lines and its totals count more tasks, so the later
+    ones are lost. A current driver prints every task, so more than KICK_LINES
+    lines never come from a cap."""
     t = d.get("tot")
-    return bool(t) and d.get("kick_lines", 0) >= KICK_LINES and t["tasks"] > d["kick_lines"]
+    return bool(t) and d.get("kick_lines", 0) == KICK_LINES and t["tasks"] > d["kick_lines"]
 
 
 def cap_drains(drains):

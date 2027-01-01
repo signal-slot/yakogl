@@ -2619,8 +2619,8 @@ struct yd_pvr_render;
  * packets' ext_job_ref (= the kick's seq), and the clock pair (the CPU counter
  * and its frequency, RGX_CR_TIMER, read back to back before the frames)
  * converts it to the packets' clock. Same record lines as yd_pvr_hwperf_drain
- * plus "pvr-hwperf-k2s: source=..." and up to 32 "pvr-hwperf kick ..." lines
- * (docs/notes/pvr-hwperf.md, driver/tools/pvrlab/README.md case 216). A kick
+ * plus "pvr-hwperf-k2s: source=..." and one "pvr-hwperf kick ..." line for every
+ * completed task (docs/notes/pvr-hwperf.md, driver/tools/pvrlab/README.md case 216). A kick
  * with no post time falls back to the firmware's background stamp, counted. */
 int yd_pvr_hwperf_drain_join(struct yd_pvr_km *km, const struct yd_pvr_render *r, uint32_t from,
 			     uint64_t cpu_count, uint32_t cpu_hz, uint64_t cr_timer,

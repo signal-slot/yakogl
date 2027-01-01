@@ -586,6 +586,7 @@ pub struct Task {
     pub ufo_fail: u32,
 }
 
+#[cfg(test)]
 const EMPTY_TASK: Task = Task {
     lane: Lane::Ta,
     ext_job_ref: 0,
@@ -935,6 +936,24 @@ pub fn summarize(buf: &[u8], out: &mut [Task]) -> (Summary, usize) {
 /// a post time the ring overwrote, or a post after the start) falls back to
 /// the last `FW_BGSTART`; the counts are in [`Summary`].
 pub fn summarize_with(buf: &[u8], out: &mut [Task], join: Option<&Join>) -> (Summary, usize) {
+    let mut n = 0usize;
+    let mut s = for_each_task(buf, join, &mut |t, _| {
+        if let Some(slot) = out.get_mut(n) {
+            *slot = *t;
+            n += 1;
+        }
+    });
+    s.tasks_lost = s.tasks - n as u32;
+    (s, n)
+}
+
+/// The walk under [`summarize_with`]: each task goes to `done` when its finish
+/// is read, in finish order, with the first packet's stamp
+/// ([`Summary::first_ts`]). Only the started tasks are held ([`MAX_OPEN`] a
+/// lane), so any number of tasks can pass. The tasks still running at the end
+/// never reach `done`; [`Summary::open_at_end`] and
+/// [`Summary::open_overflow`] count them. [`Summary::tasks_lost`] stays 0.
+fn for_each_task(buf: &[u8], join: Option<&Join>, done: &mut dyn FnMut(&Task, u64)) -> Summary {
     let mut s = Summary::default();
     let mut open: [[Option<Open>; MAX_OPEN]; LANES] = [[None; MAX_OPEN]; LANES];
     let mut prev_finish: [Option<u64>; LANES] = [None; LANES];
@@ -944,7 +963,6 @@ pub fn summarize_with(buf: &[u8], out: &mut [Task], join: Option<&Join>) -> (Sum
     let mut last_ts = 0u64;
     let mut busy = Busy::new();
     let mut ufo = UfoPending::new();
-    let mut n = 0usize;
 
     for r in Reader::new(buf) {
         let p = match r {
@@ -1033,13 +1051,7 @@ pub fn summarize_with(buf: &[u8], out: &mut [Task], join: Option<&Join>) -> (Sum
                         s.lane_kick_to_start_ticks[lane.idx()] += k;
                         s.lane_kick_to_start_n[lane.idx()] += 1;
                     }
-                    match out.get_mut(n) {
-                        Some(slot) => {
-                            *slot = t;
-                            n += 1;
-                        }
-                        None => s.tasks_lost += 1,
-                    }
+                    done(&t, first_ts.unwrap_or(0));
                 }
             }
             Event::Ufo(u) => {
@@ -1064,7 +1076,7 @@ pub fn summarize_with(buf: &[u8], out: &mut [Task], join: Option<&Join>) -> (Sum
     s.busy_ticks = busy.total();
     s.busy_open_ticks = s.busy_ticks.saturating_sub(closed);
     s.busy_cut = busy.cut;
-    (s, n)
+    s
 }
 
 /// GPU clocks a timer tick (`rogue/rgx_fwif_km.h:1900-1901`).
@@ -1156,6 +1168,57 @@ pub fn drain(k: &YdPvrKm, from: u32, out: &mut [Task]) -> Option<Drained> {
 /// [`drain`] with the kick-to-start joined to each task's own kick
 /// ([`summarize_with`]).
 pub fn drain_with(k: &YdPvrKm, from: u32, out: &mut [Task], join: Option<&Join>) -> Option<Drained> {
+    let mut s = open_stretch(k, from)?;
+    let mut n = 0usize;
+    let mut summary = Summary::default();
+    for bytes in s.ranges() {
+        let (r, m) = summarize_with(bytes, out.get_mut(n..).unwrap_or(&mut []), join);
+        n += m;
+        add(&mut summary, &r);
+    }
+    s.d.summary = summary;
+    s.release(k);
+    Some(s.d)
+}
+
+/// The packets of one drain, still the host's: the firmware does not write
+/// over them until [`Stretch::release`], so they can be walked again.
+struct Stretch {
+    /// The firmware's words; `summary` is the caller's to fill.
+    d: Drained,
+    hp: *mut u8,
+    buf: *const u8,
+    /// `[from, to)` byte ranges of `buf`: two after a wrap, else one and an
+    /// empty one.
+    at: [(u32, u32); 2],
+}
+
+impl Stretch {
+    /// The stretch's bytes, in the firmware's order. An empty range is an
+    /// empty slice.
+    fn ranges(&self) -> [&[u8]; 2] {
+        self.at.map(|(a, b)| {
+            if b <= a {
+                return &[][..];
+            }
+            // SAFETY: inside the buffer of `size` bytes fwinit allocated
+            // ([`open_stretch`] bounds `at` by it).
+            unsafe { core::slice::from_raw_parts(self.buf.wrapping_add(a as usize), (b - a) as usize) }
+        })
+    }
+
+    /// Hand the space back to the firmware (`store_ridx`).
+    fn release(&self, k: &YdPvrKm) {
+        // A write index past the buffer is not the firmware's: leave RIdx.
+        if self.d.widx <= self.d.size {
+            store_ridx(k, self.hp, self.d.widx);
+        }
+    }
+}
+
+/// Find the packets since byte `from` and invalidate them for reading; `None`
+/// with HWPerf off ([`drain`]).
+fn open_stretch(k: &YdPvrKm, from: u32) -> Option<Stretch> {
     let osi = k.heap_cpu(k.fw_config_off + FW_CONFIG_HEAP_ALLOC_GRANULARITY);
     // SAFETY: the OS init's slot of the config region (built by fwinit).
     let (hp_fa, rc_fa) = unsafe { (rd32(osi, OSINIT_HWPERF_DATA), rd32(osi, OSINIT_HWPERF_RUNTIME_CFG)) };
@@ -1183,27 +1246,14 @@ pub fn drain_with(k: &YdPvrKm, from: u32, out: &mut [Task], join: Option<&Join>)
     let buf = k.heap_cpu(fw_heap_off(buf_fa));
     let (from_c, widx_c) = (from.min(size), widx.min(size));
     let wrap_end = if wrap > from_c && wrap <= size { wrap } else { size };
-    let ranges = if widx_c >= from_c { [(from_c, widx_c), (0, 0)] } else { [(from_c, wrap_end), (0, widx_c)] };
-    let mut summary = Summary::default();
-    let mut n = 0usize;
-    for (a, b) in ranges {
-        if b <= a {
-            continue;
+    let at = if widx_c >= from_c { [(from_c, widx_c), (0, 0)] } else { [(from_c, wrap_end), (0, widx_c)] };
+    for (a, b) in at {
+        if b > a {
+            k.invd(buf.wrapping_add(a as usize), (b - a) as usize);
         }
-        let p = buf.wrapping_add(a as usize);
-        let len = (b - a) as usize;
-        k.invd(p, len);
-        // SAFETY: inside the buffer of `size` bytes fwinit allocated.
-        let bytes = unsafe { core::slice::from_raw_parts(p as *const u8, len) };
-        let (s, m) = summarize_with(bytes, out.get_mut(n..).unwrap_or(&mut []), join);
-        n += m;
-        add(&mut summary, &s);
     }
-    // A write index past the buffer is not the firmware's: leave RIdx.
-    if widx <= size {
-        store_ridx(k, hp, widx);
-    }
-    Some(Drained { summary, from, widx, wrap, size, fw_drops })
+    let d = Drained { summary: Summary::default(), from, widx, wrap, size, fw_drops };
+    Some(Stretch { d, hp, buf, at })
 }
 
 /// Write `ui32HWPerfRIdx` = `ridx` in the HWPerf data at `hp`, without
@@ -1346,19 +1396,31 @@ impl core::fmt::Display for TotalsLine<'_> {
     }
 }
 
-/// Per-kick lines [`drain_log_with`] prints at most (one drain's first tasks).
+/// Records [`drain_kicks`] writes at most (one drain's first tasks), whatever
+/// its caller's slice holds. [`drain_log_with`] has no such limit.
 pub const KICK_LINES: usize = 80;
 
 /// [`drain_log`] with the kick-to-start joined to each task's own kick when
-/// `join` is given: the same record lines, then the source line and the
-/// first [`KICK_LINES`] tasks.
+/// `join` is given: the same record lines, then the source line and one line
+/// for every completed task, in finish order.
+///
+/// The totals stand before the kick lines, so the stretch is walked twice: once
+/// for the totals and, after those lines, once more to print each task as its
+/// finish is read. No task is stored, and the read index goes back to the
+/// firmware after the last line. A task still running at the end has no line:
+/// the totals line counts it (`open=`, and `overflow=` for a start that found
+/// [`MAX_OPEN`] running on its lane).
 pub fn drain_log_with(k: &YdPvrKm, from: u32, core_hz: u32, join: Option<&Join>) -> i32 {
-    let mut tasks = [EMPTY_TASK; KICK_LINES];
-    let out: &mut [Task] = if join.is_some() { &mut tasks } else { &mut [] };
-    let Some(d) = drain_with(k, from, out, join) else {
+    let Some(mut stretch) = open_stretch(k, from) else {
         crate::km_log!(k, Wrn, "pvr-hwperf: off (no buffer; CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF)");
         return -crate::errno::ENODEV;
     };
+    let mut summary = Summary::default();
+    for bytes in stretch.ranges() {
+        add(&mut summary, &for_each_task(bytes, join, &mut |_, _| {}));
+    }
+    stretch.d.summary = summary;
+    let d = stretch.d;
     let s = &d.summary;
     let hz = u64::from(core_hz);
     crate::km_log!(k, Inf, "{}", TotalsLine { d: &d, hz });
@@ -1397,11 +1459,14 @@ pub fn drain_log_with(k: &YdPvrKm, from: u32, core_hz: u32, join: Option<&Join>)
             j.clock.cpu_hz,
             j.clock.core_hz
         );
-        let base = s.first_ts.unwrap_or(0);
-        for t in tasks.iter().take(s.tasks.min(KICK_LINES as u32) as usize) {
-            crate::km_log!(k, Inf, "{}", KickLine { t, hz, base, ufo: s.ufo > 0, join: true });
+        let (base, ufo) = (s.first_ts.unwrap_or(0), s.ufo > 0);
+        for bytes in stretch.ranges() {
+            for_each_task(bytes, Some(j), &mut |t, _| {
+                crate::km_log!(k, Inf, "{}", KickLine { t, hz, base, ufo, join: true });
+            });
         }
     }
+    stretch.release(k);
     d.widx.min(i32::MAX as u32) as i32
 }
 
@@ -1501,7 +1566,8 @@ pub fn kick_record(t: &Task, hz: u64, base: u64) -> YdPvrHwperfKick {
 }
 
 /// [`drain_log_with`] for a caller that reads the tasks itself: the same
-/// joined drain, the first `out.len()` tasks (at most [`KICK_LINES`]) written
+/// joined drain, but limited: only the first `out.len()` tasks, and never more
+/// than [`KICK_LINES`] (80) however long `out` is, are written
 /// to `out` as records and no log line, except the totals line (a warning)
 /// when the stretch is not whole: packets lost, a reader error, tasks
 /// unpaired, or more tasks than `out` holds. Returns the write index reached
@@ -1513,12 +1579,28 @@ pub fn drain_kicks(
     join: &Join,
     out: &mut [YdPvrHwperfKick],
 ) -> Option<(u32, u32)> {
-    let mut tasks = [EMPTY_TASK; KICK_LINES];
+    let mut stretch = open_stretch(k, from)?;
     let cap = out.len().min(KICK_LINES);
-    let d = drain_with(k, from, &mut tasks[..cap], Some(join))?;
-    let s = &d.summary;
     let hz = u64::from(core_hz);
-    let n = (s.tasks as usize).min(cap);
+    let mut summary = Summary::default();
+    let mut n = 0usize;
+    // The records' zero is the stretch's first stamp, that of its first range.
+    let mut base = None;
+    for bytes in stretch.ranges() {
+        let r = for_each_task(bytes, Some(join), &mut |t, first| {
+            if n < cap {
+                out[n] = kick_record(t, hz, base.unwrap_or(first));
+                n += 1;
+            }
+        });
+        base = base.or(r.first_ts);
+        add(&mut summary, &r);
+    }
+    summary.tasks_lost = summary.tasks - n as u32;
+    stretch.d.summary = summary;
+    stretch.release(k);
+    let d = stretch.d;
+    let s = &d.summary;
     if d.fw_drops != 0
         || s.dropped != 0
         || s.error.is_some()
@@ -1528,10 +1610,6 @@ pub fn drain_kicks(
         || s.tasks as usize > cap
     {
         crate::km_log!(k, Wrn, "{}", TotalsLine { d: &d, hz });
-    }
-    let base = s.first_ts.unwrap_or(0);
-    for (o, t) in out.iter_mut().zip(tasks.iter().take(n)) {
-        *o = kick_record(t, hz, base);
     }
     Some((d.widx, n as u32))
 }
@@ -2349,6 +2427,7 @@ mod tests {
     use core::cell::{Cell, RefCell};
     use core::ffi::c_void;
     use std::boxed::Box;
+    use std::string::String;
     use std::vec::Vec;
 
     /// What the fake's hooks saw: every `flush` range and the fences.
@@ -2356,6 +2435,9 @@ mod tests {
     struct Hooks {
         flushes: RefCell<Vec<(usize, usize)>>,
         fences: Cell<u32>,
+        /// Every logged line, and the fences made before it (`store_ridx`
+        /// fences, so 0 means the read index was not yet written).
+        lines: RefCell<Vec<(String, u32)>>,
     }
 
     unsafe extern "C" fn rec_flush(ctx: *mut c_void, a: *const c_void, n: usize) {
@@ -2369,7 +2451,11 @@ mod tests {
         h.fences.set(h.fences.get() + 1);
     }
     unsafe extern "C" fn no_wait(_: *mut c_void, _: u32) {}
-    unsafe extern "C" fn no_log(_: *mut c_void, _: u32, _: *const u8, _: usize) {}
+    unsafe extern "C" fn rec_log(ctx: *mut c_void, _: u32, p: *const u8, n: usize) {
+        // SAFETY: ctx is the rig's `Hooks`; p is the line's n bytes.
+        let (h, b) = unsafe { (&*(ctx as *const Hooks), core::slice::from_raw_parts(p, n)) };
+        h.lines.borrow_mut().push((String::from_utf8_lossy(b).into_owned(), h.fences.get()));
+    }
 
     /// Heap offsets of the fake's objects in the main region.
     const HP: u32 = 0x100;
@@ -2390,6 +2476,8 @@ mod tests {
         _ops: Box<YdPvrKmOps>,
         size: u32,
         wraps: u32,
+        /// The next packet's ordinal, for [`fw_events`].
+        ordinal: u32,
     }
 
     impl Rig {
@@ -2404,7 +2492,7 @@ mod tests {
                 invd: no_range,
                 fence: rec_fence,
                 busy_wait_us: no_wait,
-                log: no_log,
+                log: rec_log,
                 wait_irq_us: None,
             });
             // SAFETY: all-zero is the documented state before the first call.
@@ -2414,7 +2502,7 @@ mod tests {
             k.ops = &*ops;
             k.fw_main_size = MAIN;
             k.fw_config_off = FW_HEAP_SIZE - FW_CONFIG_HEAP_SIZE;
-            let mut r = Rig { mem, k, hooks, _ops: ops, size, wraps: 0 };
+            let mut r = Rig { mem, k, hooks, _ops: ops, size, wraps: 0, ordinal: 1 };
             if size != 0 {
                 assert!(BUF + size <= MAIN);
                 let fa = |off: u32| RISCV_SHARED_UNCACHED_DATA0_BASE | off;
@@ -2591,6 +2679,167 @@ mod tests {
         assert!(drain(&r.k, 0, &mut []).is_none());
         assert!(r.mem == before);
         assert_eq!(r.hooks.fences.get(), 0);
+    }
+
+    // ---- the drain's kick lines: any number of tasks --------------------------
+
+    /// One stamped HW packet: (stamp, type, job ref).
+    type Stamp = (u64, u32, u32);
+
+    /// Have the firmware write `ev` in stamp order.
+    fn fw_events(r: &mut Rig, ev: &mut [Stamp]) {
+        ev.sort_by_key(|e| e.0);
+        let mut b = Buf::new();
+        // The ordinals run on across calls: none is a dropped packet.
+        b.1 = r.ordinal;
+        for &(ts, ty, seq) in ev.iter() {
+            b.0.clear();
+            b.hw(ty, ts, seq, 0xA000);
+            assert!(r.fw_put(&b.0));
+        }
+        r.ordinal = b.1;
+    }
+
+    /// Kicks `seqs`, kick `seq` at T = 1000 * seq: its TA runs T .. T + 1000 +
+    /// d and its 3D T + 500 .. T + 1500 + e, so each lane holds two started
+    /// tasks for a while and the lanes overlap; d and e differ between kicks,
+    /// so a finish paired with the wrong start changes the times.
+    fn overlapped(seqs: core::ops::RangeInclusive<u32>) -> Vec<Stamp> {
+        let mut ev = Vec::new();
+        for seq in seqs {
+            let t = 1000 * u64::from(seq);
+            ev.push((t, TA.0, seq));
+            ev.push((ta_end(seq), TA.1, seq));
+            ev.push((t + 500, D3.0, seq));
+            ev.push((d3_end(seq), D3.1, seq));
+        }
+        ev
+    }
+
+    fn ta_end(seq: u32) -> u64 {
+        1000 * u64::from(seq) + 1001 + u64::from(seq % 7)
+    }
+
+    fn d3_end(seq: u32) -> u64 {
+        1000 * u64::from(seq) + 1501 + u64::from(seq % 11)
+    }
+
+    /// The kick lines of [`overlapped`] joined under [`CLK`] (one tick is
+    /// 1000 ns), each post 10 ticks before its TA's start, in finish order.
+    fn overlapped_lines(seqs: core::ops::RangeInclusive<u32>, base: u64) -> Vec<String> {
+        let mut want = Vec::new();
+        for seq in seqs {
+            let t = 1000 * u64::from(seq);
+            for (lane, start, end) in [("ta", t, ta_end(seq)), ("3d", t + 500, d3_end(seq))] {
+                want.push((
+                    end,
+                    std::format!(
+                        "pvr-hwperf kick seq={seq} lane={lane} src=ref k2s_ns={} gpu_ns={} post_ns={} start_ns={} \
+                         end_ns={} ctx=0x3",
+                        (start - (t - 10)) * 1000,
+                        (end - start) * 1000,
+                        (t - 10) * 1000,
+                        (start - base) * 1000,
+                        (end - base) * 1000
+                    ),
+                ));
+            }
+        }
+        want.sort_by_key(|w| w.0);
+        want.into_iter().map(|w| w.1).collect()
+    }
+
+    fn posted_10_early(seq: u32) -> Option<Posted> {
+        Some(Posted { cpu: 5000 + 1000 * u64::from(seq) - 10, ctx: 3 })
+    }
+
+    fn kick_lines(r: &Rig) -> Vec<String> {
+        r.hooks.lines.borrow().iter().map(|l| l.0.clone()).filter(|l| l.starts_with("pvr-hwperf kick ")).collect()
+    }
+
+    fn totals_line(r: &Rig) -> String {
+        r.hooks.lines.borrow().iter().map(|l| l.0.clone()).find(|l| l.starts_with("pvr-hwperf: ")).unwrap()
+    }
+
+    /// 220 tasks, then six TA starts and one 3D start that never finish: a line
+    /// for every completed task, and the rest counted on the totals line, four
+    /// as open and two as more than the lane's places ([`MAX_OPEN`]).
+    #[test]
+    fn drain_log_prints_every_completed_task_and_counts_the_open_ones() {
+        let mut r = Rig::new(48_000);
+        let mut ev = overlapped(1..=110);
+        for seq in 111..=116 {
+            ev.push((200_000 + u64::from(seq), TA.0, seq));
+        }
+        ev.push((200_500, D3.0, 117));
+        assert_eq!(MAX_OPEN, 4);
+        fw_events(&mut r, &mut ev);
+        let w = r.widx();
+
+        let join = Join { clock: CLK, posted: &posted_10_early };
+        assert_eq!(drain_log_with(&r.k, 0, CLK.core_hz, Some(&join)), w as i32);
+
+        let got = kick_lines(&r);
+        assert_eq!(got.len(), 220);
+        assert_eq!(got, overlapped_lines(1..=110, 1000));
+        let totals = totals_line(&r);
+        assert!(totals.contains(" tasks=220 unmatched=0 open=5 overflow=2 "), "{totals}");
+        assert!(totals.ends_with(" err=None"), "{totals}");
+        // The totals stand first, and the packets were the host's until the
+        // last line was out.
+        assert!(r.hooks.lines.borrow()[0].0.starts_with("pvr-hwperf: "));
+        assert!(r.hooks.lines.borrow().iter().all(|l| l.1 == 0));
+        assert_eq!((r.ridx(), r.hooks.fences.get()), (w, 2));
+
+        // Without a join there are no kick lines, as before.
+        let mut q = Rig::new(48_000);
+        fw_events(&mut q, &mut overlapped(1..=2));
+        drain_log(&q.k, 0, CLK.core_hz);
+        assert!(kick_lines(&q).is_empty());
+        assert_eq!(q.ridx(), q.widx());
+    }
+
+    /// A stretch past the wrap mark: the lines of both ranges, timed from the
+    /// first range's first stamp. (A task the mark cuts in two has no line;
+    /// [`drain`] counts it as open and unmatched.)
+    #[test]
+    fn drain_log_prints_both_ranges_of_a_wrapped_stretch() {
+        // 352 bytes a kick: 100 end at 35200, 36 more at 47872, and no packet
+        // fits after them, so the wrap mark falls between two kicks.
+        let mut r = Rig::new(47_952);
+        fw_events(&mut r, &mut overlapped(1..=100));
+        let from = drain(&r.k, 0, &mut []).unwrap().widx;
+        fw_events(&mut r, &mut overlapped(103..=138));
+        assert_eq!((r.widx(), r.wraps), (47_872, 0));
+        fw_events(&mut r, &mut overlapped(141..=200));
+        assert_eq!((r.widx(), r.wraps), (60 * 352, 1));
+
+        let join = Join { clock: CLK, posted: &posted_10_early };
+        drain_log_with(&r.k, from, CLK.core_hz, Some(&join));
+        let mut want = overlapped_lines(103..=138, 103_000);
+        want.extend(overlapped_lines(141..=200, 103_000));
+        assert_eq!(kick_lines(&r), want);
+        assert!(totals_line(&r).contains(" tasks=192 unmatched=0 open=0 overflow=0 "));
+        assert_eq!(r.ridx(), r.widx());
+    }
+
+    /// [`drain_kicks`] keeps its limit: [`KICK_LINES`] records however long the
+    /// caller's slice is, and the totals line when tasks did not fit.
+    #[test]
+    fn drain_kicks_writes_at_most_kick_lines_records() {
+        let mut r = Rig::new(48_000);
+        fw_events(&mut r, &mut overlapped(1..=50));
+        let join = Join { clock: CLK, posted: &posted_10_early };
+        let zero = YdPvrHwperfKick { seq: 0, lane: 0, ctx: 0, flags: 0, k2s_ns: 0, start_ns: 0, end_ns: 0 };
+        let mut out = [zero; 120];
+        let (widx, n) = drain_kicks(&r.k, 0, CLK.core_hz, &join, &mut out).unwrap();
+        assert_eq!((widx, n as usize, r.ridx()), (r.widx(), KICK_LINES, widx));
+        // Finish order: kick 1's TA first, kick 40's 3D the last that fits.
+        assert_eq!((out[0].seq, out[0].lane, out[0].start_ns, out[0].end_ns), (1, 0, 0, (ta_end(1) - 1000) * 1000));
+        assert_eq!((out[79].seq, out[79].lane, out[79].end_ns), (40, 1, (d3_end(40) - 1000) * 1000));
+        assert_eq!(out[80], zero);
+        assert!(totals_line(&r).contains(" tasks=100 "));
+        assert!(kick_lines(&r).is_empty());
     }
 
     #[test]
