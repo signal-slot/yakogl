@@ -127,6 +127,7 @@ BUSY_WINDOW = 1.0      # a bridge that is held says so at once
 QUIET = 0.5            # the console is this long silent before a line is typed
 QUIET_BOUND = 5.0
 ECHO_BOUND = 5.0
+INTERRUPT_BOUND = 3.0  # Ctrl-C sent: its prompt is waited for this long
 ECHO_TRIES = 3
 KERNEL_BOUND = 90.0    # `boot` typed: "Starting kernel" must come by then
 CHUNK, CHUNK_GAP = 16, 0.015
@@ -415,18 +416,26 @@ class Session:
             self.s.sendall(b[i:i + CHUNK])
             time.sleep(CHUNK_GAP)
 
+    def interrupt(self):
+        """Ctrl-C, and read its answer. What the board says before that prompt
+        belongs to what was on the line, not to what is typed next."""
+        self.since = b""
+        self.s.sendall(CTRL_C)
+        self.until(self.prompt, INTERRUPT_BOUND)
+
     def type_line(self, line, blind_last=False):
-        """Type `line`, check the echo, send CR. True once the CR went out."""
+        """Type `line`, check the echo, send CR. True once the CR went out.
+        The echo is what the console ends with: the prompt itself holds "boot"."""
         for attempt in range(1, ECHO_TRIES + 1):
             self.quiet()
             self.since = b""
             self.send(line)
-            if self.until(lambda: line in _echo_text(self.since), ECHO_BOUND):
+            if self.until(lambda: _echo_text(self.since).endswith(line), ECHO_BOUND):
                 self.since = b""
                 self.s.sendall(b"\r")
                 return True
             self.ev("echo wrong or incomplete on attempt %d: %r; Ctrl-C" % (attempt, _echo_text(self.since)[-80:]))
-            self.s.sendall(CTRL_C)
+            self.interrupt()
         if blind_last:
             self.quiet()
             self.since = b""
@@ -537,8 +546,7 @@ class Session:
     def leave(self):
         """`boot`, from whatever state the prompt is in."""
         try:
-            self.s.sendall(CTRL_C)          # drops a half line, ends a running command
-            self.until(self.prompt, 3.0)
+            self.interrupt()                # drops a half line, ends a running command
             self.type_line(BOOT_LINE, blind_last=True)
             self.left = True
             self.ev("boot typed")
