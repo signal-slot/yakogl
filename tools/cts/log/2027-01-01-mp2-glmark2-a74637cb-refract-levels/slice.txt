@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-mp2-glmark2-a74637cb-refract-levels: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=glmark2
+commit=a74637cb41fcfa23a0cc69acda9a3f5d8b28ed12
+date=2027-01-01
+result=cases
+value=ms
+variant=kick-log
+scope=refract four times in one scene list (refract, jellyfish, refract, terrain, refract, shadow, refract) on the STM32MP257F-DK (HDMI connected, 800x600 window scanned in place), one image, three boots run as a counted default from the board's own microSD; per-kick log (signal set SH0, 256 kicks a scene) and frame series on; README.md has the build, the verdict lines and the readings
