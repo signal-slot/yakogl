@@ -771,10 +771,10 @@ The pattern, the same for the four:
 - `src/vivante/build.rs` sets `cfg(mesa_reference)` for
   `vivante::mesa_clear_shader`; the crate compiles no C. The library's
   script keeps the cfg for `tests/` alone.
-- Features: `gpu-vivante`, `vivante-st`, `vivante-depth-guard`, `host-test`,
-  `test-knobs`, `msaa-fbo`, `report-es2` and `shaderc-online` (the last two
-  decide which of its unit tests are compiled), `mesa-reference-table`,
-  `no-shader-table`; `precompiled-shaders` for the tier set.
+- Features: `gpu-vivante`, `vivante-st`, `host-test`, `test-knobs`,
+  `msaa-fbo`, `report-es2` and `shaderc-online` (the last two decide which of
+  its unit tests are compiled), `mesa-reference-table`, `no-shader-table`;
+  `precompiled-shaders` for the tier set.
 - One change to a test's code: the two tests of `regs.rs` that hold the
   constants to the driver's headers
   (`vivante::regs::mesa_header::tex_format_consts_match_mesa` and
