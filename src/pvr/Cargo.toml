@@ -41,6 +41,9 @@ shaderc-online = ["yakogl-gl/shaderc-online"]
 test-knobs = ["yakogl-gl/test-knobs"]
 # 4x multisampled framebuffer objects (`max_samples`).
 msaa-fbo = []
+# Equal vertices of a non-indexed triangle list under one index
+# (vertex_reuse.rs).
+pvr-vertex-reuse = []
 # Hardware instance divisors (`max_instance_divisor`).
 pvr-instance-divisor = []
 # glGenerateMipmap's chain on the transfer queue (`mip_chain_tq`).

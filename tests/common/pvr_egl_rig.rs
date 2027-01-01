@@ -650,6 +650,52 @@ pub fn events() -> Vec<Ev> {
     with_platform(|p| p.events.clone())
 }
 
+/// The index lists of a kick's control stream, in order: each list's GPU
+/// address (lists lie in the general heap, whose low word the stand-in
+/// keeps) and its vertex count.
+pub fn index_lists(k: &Kick) -> Vec<(u64, u32)> {
+    with_platform(|p| {
+        let base = k.k.geom.vdm_ctrl_stream_base;
+        let (&start, a) = p.allocs.range(..=base).next_back().expect("the kick's control stream");
+        let words = a.mem.as_ptr() as *const u32;
+        let mut i = ((base - start) / 4) as usize;
+        let mut lists = Vec::new();
+        loop {
+            assert!(i < a.size / 4, "the control stream has no terminate");
+            // SAFETY: inside the allocation.
+            let w = unsafe { *words.add(i) };
+            i += match w & 0xFF00_0000 {
+                0xA000_0000 => 2,
+                0xB000_0000 => 3,
+                0xB100_0000 => 5,
+                W_INDEX => {
+                    // SAFETY: an index list is four words (the stand-in).
+                    let (lo, n) = unsafe { (*words.add(i + 1), *words.add(i + 2)) };
+                    lists.push((HEAP_GENERAL_BASE | u64::from(lo), n));
+                    4
+                }
+                W_TERM => return lists,
+                _ => panic!("word {w:#x} at {i} of the control stream is no stand-in's"),
+            };
+        }
+    })
+}
+
+/// `n` 16-bit indices at GPU address `gpu`, as the platform's memory holds
+/// them now (a freed block keeps its bytes).
+pub fn read_u16s(gpu: u64, n: usize) -> Vec<u16> {
+    with_platform(|p| {
+        let (&start, a) = p.allocs.range(..=gpu).next_back().expect("an allocation at the address");
+        let off = (gpu - start) as usize;
+        assert!(off + n * 2 <= a.size, "{n} indices at {gpu:#x} lie inside the allocation");
+        // SAFETY: inside the allocation, whose u64 backing aligns a u16 at
+        // an even offset.
+        (0..n)
+            .map(|i| unsafe { ((a.mem.as_ptr() as *const u8).add(off + i * 2) as *const u16).read_unaligned() })
+            .collect()
+    })
+}
+
 /// Start a new record: the kicks and events so far are dropped.
 pub fn forget() {
     with_platform(|p| {
