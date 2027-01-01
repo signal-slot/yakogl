@@ -439,7 +439,9 @@ void main() { v_a = a_pos * 0.5; gl_PointSize = a_pos.x; gl_Position = a_pos; }\
 }
 
 /// ES 3.00: a flat integer varying and a centroid one shrink as a smooth
-/// one does, each in its own group of the vertex output.
+/// one does, each in its own group of the vertex output. A build that
+/// reports ES 2.0 refuses GLSL ES 3.00.
+#[cfg(not(feature = "report-es2"))]
 #[test]
 fn flat_and_centroid_varyings_shrink_too() {
     let _g = alone();
