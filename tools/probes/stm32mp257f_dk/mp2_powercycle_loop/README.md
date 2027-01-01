@@ -4,10 +4,9 @@
 
 Is the STM32MP257F-DK's lane-z level decided at each GPU power-on, or once
 per SoC boot (issues #7 and #1281)? `../mp2_bootstate_sweep` power-cycles
-the GPU twice per boot, and all 4 boots it saw came up at the high level.
-This probe repeats the GPU's SCMI power cycle N times in one boot and
-prints the level after each. It does not run on the board by itself: a DK
-session builds and runs it.
+the GPU only in its level steps. This probe repeats the GPU's SCMI power
+cycle N times in one boot and prints the level after each. It does not run
+on the board by itself: a DK session builds and runs it.
 
 ## Sources
 
