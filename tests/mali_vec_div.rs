@@ -63,12 +63,17 @@ fn a_swizzled_dividend_matches_its_reference() {
 }
 
 /// phong's `normalize(k - vp.xyz / vp.w)`: the reciprocal would stand after
-/// its reader; Mesa loads the second varying first. Refused as an operand
-/// order, not a back-end defect.
+/// its reader; Mesa loads the second varying first. The shader NIR path is
+/// byte-equal; the old walks refuse it as an operand order, not a back-end
+/// defect.
 #[test]
 fn a_reciprocal_placed_after_its_reader_is_refused() {
-    mali_ref::assert_gap_or_compiles_ref(
-        "gm2_cprod_2",
-        "a fragment shader operand of a form or in a place no reference draws",
-    );
+    if cfg!(mali_snir) {
+        mali_ref::assert_matches_unset("gm2_cprod_2");
+    } else {
+        mali_ref::assert_gap_or_compiles_ref(
+            "gm2_cprod_2",
+            "a fragment shader operand of a form or in a place no reference draws",
+        );
+    }
 }

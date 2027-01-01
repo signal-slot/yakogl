@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! Mesa 26.2.1 references for three matrix cases of the OK3572-C S3b rows
-//! (plan #494, tipmeasure-s3b's C-S3B-CF7M), all refused today at the
+//! (plan #494, tipmeasure-s3b's C-S3B-CF7M), byte-equal on the shader NIR
+//! path and all refused by the old walks at the
 //! colour-lane site of `nir_fs/vectorise.rs` ("a gl_FragColor lane other
 //! than the varying's own lane or a constant"):
 //!
@@ -28,9 +29,9 @@
 //! constant stored), so its fragment shader is one `v4` load with no
 //! `MKVEC`, and its vertex shader is fp16 (`FMA.v2f16`).
 //!
-//! `pinned`: each stays refused as a gap, the colour-lane gap. When a
-//! lowering reaches one, the pin prints its verdict, and that change
-//! removes the `#[ignore]` of its byte-compare below.
+//! `pinned`, on the old walks: each stays refused as a gap, the colour-lane
+//! gap. When a lowering reaches one there, the pin prints its verdict, and
+//! that change removes the `#[ignore]` of its byte-compare below.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_s3b_cf7m
@@ -40,11 +41,14 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
+#[cfg(not(mali_snir))]
 const GAP: &str = "a gl_FragColor lane other than the varying's own lane or a constant";
 
+#[cfg(not(mali_snir))]
 const REFS: [&str; 3] =
     ["deqp_s3b_cf7m_preinc_mat2_fs_mp", "deqp_s3b_cf7m_mul_mat4_mat4_dyn_lp", "deqp_s3b_cf7m_vec2_mat2_vs_const_mp"];
 
+#[cfg(not(mali_snir))]
 #[test]
 fn pinned() {
     let broke: Vec<String> = REFS.iter().filter_map(|n| mali_ref::refusal_change(n, GAP)).collect();
@@ -52,19 +56,19 @@ fn pinned() {
 }
 
 #[test]
-#[ignore = "refused: Mesa vectorises the column arithmetic before the MKVEC (C-S3B-CF7M)"]
+#[cfg_attr(not(mali_snir), ignore = "refused: Mesa vectorises the column arithmetic before the MKVEC (C-S3B-CF7M)")]
 fn preinc_mat2_fs_mp() {
     mali_ref::assert_matches("deqp_s3b_cf7m_preinc_mat2_fs_mp");
 }
 
 #[test]
-#[ignore = "refused: Mesa vectorises the column products before the MKVEC (C-S3B-CF7M)"]
+#[cfg_attr(not(mali_snir), ignore = "refused: Mesa vectorises the column products before the MKVEC (C-S3B-CF7M)")]
 fn mul_mat4_mat4_dyn_lp() {
     mali_ref::assert_matches("deqp_s3b_cf7m_mul_mat4_mat4_dyn_lp");
 }
 
 #[test]
-#[ignore = "refused: Mesa keeps v_color's four lanes and an fp16 vertex product (C-S3B-CF7M)"]
+#[cfg_attr(not(mali_snir), ignore = "refused: Mesa keeps v_color's four lanes and an fp16 vertex product (C-S3B-CF7M)")]
 fn vec2_mat2_vs_const_mp() {
     mali_ref::assert_matches("deqp_s3b_cf7m_vec2_mat2_vs_const_mp");
 }

@@ -46,18 +46,21 @@ fn gm2_locals_noise_matches_its_reference() {
     mali_ref::assert_matches_unset("gm2_locals_noise");
 }
 
-/// The other two references stop at the next family, not at the count:
-/// the box kernel's 15 look-ups with mediump computed coordinates
-/// (TEX_MULTI, plan #367 lower-fma) and the 144 uniform words of the 36
-/// `vec4` products (Mesa loads past the FAU's 128 words from the UBO).
+/// The other two references are past the count: vsum is byte-equal, and the
+/// box kernel is on the shader NIR path. The old walks' stops at the next
+/// family were the box kernel's 15 look-ups with mediump computed coordinates
+/// (TEX_MULTI, plan #367 lower-fma; the box kernel still stops there) and
+/// the 144 uniform words of vsum's 36 `vec4` products (Mesa loads past the
+/// FAU's 128 words from the UBO).
 #[test]
 fn gm2_locals_box_and_vsum_stop_at_their_next_family() {
-    let pins = [
-        ("gm2_locals_box", "a fragment shader texture look-up beside another"),
-        ("gm2_locals_vsum", "more than the split file's 32 work registers"),
-    ];
-    let moved: Vec<String> = pins.iter().filter_map(|(n, t)| mali_ref::refusal_change(n, t)).collect();
-    assert!(moved.is_empty(), "{}", moved.join("\n"));
+    mali_ref::assert_matches_unset("gm2_locals_vsum");
+    if cfg!(mali_snir) {
+        mali_ref::assert_matches_unset("gm2_locals_box");
+    } else {
+        let moved = mali_ref::refusal_change("gm2_locals_box", "a fragment shader texture look-up beside another");
+        assert!(moved.is_none(), "{}", moved.unwrap_or_default());
+    }
 }
 
 /// A chain of `n` float locals, each the one before, in either stage.

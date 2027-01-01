@@ -47,14 +47,10 @@ fn cond_comb54() {
 }
 
 /// random.basic_expression.combined.71: the other `combined.71` of the
-/// vertex constant-product family (tests/mali_deqp_nir/mali_deqp_vscprod.rs). Both of
-/// its stages are Mesa's words on the shader NIR path (deqp_measure_tests),
-/// but Mesa's nir_opt_varyings makes its varyings of uniforms flat, and
-/// the product refuses a flat varying (snir/product.rs `fragment_code`:
-/// the frame does not clear `allow_rotating_primitives` for one); the old
-/// path refuses its vertex constant product. A gap until the frame takes
-/// a flat varying.
+/// vertex constant-product family (tests/mali_deqp_nir/mali_deqp_vscprod.rs).
+/// Mesa's nir_opt_varyings makes its varyings of uniforms flat; the product
+/// gives Mesa's words. (The old path refuses its vertex constant product.)
 #[test]
-fn expr_comb71_waits_for_flat_varyings() {
-    mali_ref::assert_gap_or_compiles_ref("deqp_snir_comb71_expr_comb71", "a constant product");
+fn expr_comb71() {
+    mali_ref::assert_matches("deqp_snir_comb71_expr_comb71");
 }

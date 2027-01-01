@@ -75,20 +75,31 @@ fn gm2_fclane_4_the_control_matches_its_reference() {
 
 /// ideas df64's coordinate `gl_FragCoord.xy / 32.0` is fp16 arithmetic on
 /// the mediump built-in: FRAGCOORD_FP16, plan #367's lower-fragcoord16,
-/// not this family. Pinned so that the item that lowers it updates this.
+/// not this family. The shader NIR path is byte-equal; pinned on the old
+/// walks so that the item that lowers it there updates this.
 #[test]
 fn gm2_texcoord_1_stays_refused_at_its_fp16_frag_coord() {
-    mali_ref::assert_gap_or_compiles_ref("gm2_texcoord_1", "fp16 arithmetic on gl_FragCoord");
+    if cfg!(mali_snir) {
+        mali_ref::assert_matches("gm2_texcoord_1");
+    } else {
+        mali_ref::assert_gap_or_compiles_ref("gm2_texcoord_1", "fp16 arithmetic on gl_FragCoord");
+    }
 }
 
 /// jellyfish 22fc's caustics coordinate compiles, but Mesa's link moves the
 /// whole `v.x / 24.0 + t / 20.0` into the vertex shader (the uniform `t`
-/// with it: `can_move_uniforms`, nir_opt_varyings.c:2006), where ours moves
+/// with it: `can_move_uniforms`, nir_opt_varyings.c:2006), as the shader NIR
+/// path does (byte-equal). The old walks move
 /// `v.x / 24.0` and leaves `t / 20.0` in the fragment shader: the
 /// vertex shader would need a uniform it does not declare (no item yet).
-/// When that lands this test prints so: make it [`mali_ref::assert_matches`].
+/// When that lands there this test prints so: make it
+/// [`mali_ref::assert_matches`] on every build.
 #[test]
 fn gm2_texcoord_2_compiles_and_still_differs_at_the_uniform_motion() {
+    if cfg!(mali_snir) {
+        mali_ref::assert_matches("gm2_texcoord_2");
+        return;
+    }
     let r = mali_ref::Reference::load("gm2_texcoord_2");
     let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("refused: {e}"));
     let d = mali_ref::differences(&r, &pair);
@@ -102,7 +113,8 @@ fn gm2_texcoord_2_compiles_and_still_differs_at_the_uniform_motion() {
 const FS_HEAD: &str = "precision highp float; uniform sampler2D s0; uniform sampler2D s1; varying vec4 v; ";
 const VS_V4: &str = "attribute vec4 p; attribute vec4 a; varying vec4 v; void main() { gl_Position = p; v = a; }";
 
-/// What has no reference stays refused: a texel plus a constant, of a
+/// A shape with no reference, refused by the old walks and compiled by the
+/// shader NIR path: a texel plus a constant, of a
 /// highp shader's lowp sampler, to the mediump colour.
 #[test]
 fn a_texel_plus_a_constant_stays_refused() {
@@ -110,7 +122,8 @@ fn a_texel_plus_a_constant_stays_refused() {
     mali_ref::assert_gap_or_compiles(VS_V4, &fs, "mixes highp and mediump");
 }
 
-/// `pow(x, 3.0)` (Mesa's `a * a * a`) has no reference.
+/// `pow(x, 3.0)` (Mesa's `a * a * a`) has no reference: refused by the old
+/// walks, compiled by the shader NIR path.
 #[test]
 fn pow_by_three_stays_refused() {
     let fs = format!("{FS_HEAD}void main() {{ gl_FragColor = vec4(pow(v.x, 3.0)); }}");
@@ -118,7 +131,8 @@ fn pow_by_three_stays_refused() {
 }
 
 /// A uniform's aligned pair the other way round in the colour has no
-/// reference (a varying's has, gm2_fclane_1).
+/// reference (a varying's has, gm2_fclane_1): refused by the old walks,
+/// compiled by the shader NIR path.
 #[test]
 fn a_uniform_s_swapped_pair_stays_refused() {
     let fs = "precision highp float; uniform vec4 u; void main() { gl_FragColor = vec4(u.y, u.x, 0.0, 1.0); }";
@@ -128,7 +142,8 @@ fn a_uniform_s_swapped_pair_stays_refused() {
 
 /// The coordinate of a mediump shader's look-up that is half of a wider
 /// varying has no reference here (Mesa's words are inferred equal to the
-/// highp ones, mali-tex-coords.md step 4, not measured on our side).
+/// highp ones, mali-tex-coords.md step 4, not measured on our side). The old
+/// walks refuse it; the shader NIR path compiles it.
 #[test]
 fn a_mediump_shader_s_half_varying_coordinate_stays_refused() {
     let fs = "precision mediump float; uniform sampler2D s; varying vec4 v; \

@@ -33,12 +33,6 @@
 //! declines it with the old walks' refusal (gles2-triage O15,
 //! C-PRODUCT-ROUTE, item product-route-find); empty since the path's
 //! runs have the product's whole scratch (plan #435, item route-gap).
-//! [`LATER`] pass the code motion now and stop at a later site, another
-//! item's (gles2-triage O13 uniform kinds); their references are here for
-//! the test that lowers them. A program of [`LATER`] that compiles is
-//! compared with its reference, so the item that lifts its stop keeps
-//! this test green when the words are Mesa's; which gap stops one is
-//! printed, never compared.
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -49,9 +43,6 @@ use crate::mali_ref;
 
 use yakogl::shaderc::online::mali::snir::product;
 
-/// The refusal this test lifted.
-const UELEM: &str = "a code motion through a uniform array or structure element";
-
 /// Mesa's words on the path and in the product (`deqp_snir_optvu_<name>`):
 /// `usp_<a>_<b>` is `shaders.linkage.uniform_struct_partial_<a>_<b>`,
 /// `rnd<n>` `uniform_api.random.<n>`.
@@ -59,7 +50,9 @@ const LOWERED: &[&str] = &[
     "deqp_snir_optvu_usp_int_float",
     "deqp_snir_optvu_usp_vec2_int",
     "deqp_snir_optvu_rnd37",
+    "deqp_snir_optvu_rnd70",
     "deqp_snir_optvu_rnd74",
+    "deqp_snir_optvu_rnd75",
     "deqp_snir_optvu_rnd78",
     "deqp_snir_optvu_rnd8",
 ];
@@ -71,13 +64,6 @@ const ZERO_UNIFORMS: &[&str] = &["deqp_snir_optvu_rnd37"];
 /// None now: rnd8's waited for the product's scratch
 /// (tests/mali_snir_routegap.rs).
 const PATH_ONLY: &[(&str, &str)] = &[];
-
-/// Past the code motion, stopped at a later site (the text of the stop
-/// when written, printed only).
-const LATER: &[(&str, &str)] = &[
-    ("deqp_snir_optvu_rnd70", "a uniform other than a float, vec2, vec3, vec4 or mat4 is not lowered yet"),
-    ("deqp_snir_optvu_rnd75", "a uniform other than a float, vec2, vec3, vec4 or mat4 is not lowered yet"),
-];
 
 /// The reference, with `uniform_values` as it was drawn ([`ZERO_UNIFORMS`]).
 fn load(name: &str) -> mali_ref::Reference {
@@ -158,23 +144,6 @@ fn the_path_only_program_is_mesa_s_words_on_the_path() {
         let got =
             mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members_but_cap(&r, &pair, true));
         bad.extend(mali_ref::unlowered_change(name, &got, mali_ref::Product::Equal, refusal));
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
-/// The others pass the code motion; past it each is refused as a gap or
-/// is Mesa's words on the path (`mali_ref::unlowered_change`; the stop
-/// named here is printed, never compared).
-#[test]
-fn the_later_programs_pass_the_code_motion() {
-    let _one = serial();
-    let mut bad = Vec::new();
-    for &(name, stop) in LATER {
-        let r = load(name);
-        match program(&r.vs, &r.fs) {
-            Err(e) if e.contains(UELEM) => bad.push(format!("{name}: still refused at the code motion: {e}")),
-            _ => bad.extend(mali_ref::unlowered_change(name, &path_differences(name), mali_ref::Product::Equal, stop)),
-        }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

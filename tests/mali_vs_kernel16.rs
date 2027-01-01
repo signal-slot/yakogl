@@ -19,11 +19,12 @@
 //!   `F16_TO_F32` and the fp32 kernel.
 //!
 //! The `_vec2` references are the same built-ins of a `vec2`: Mesa narrows
-//! the kernels' results together and joins the fp16 operations in pairs,
-//! which is not built yet. They stay refused at the walk's kernel checks
+//! the kernels' results together and joins the fp16 operations in pairs.
+//! The shader NIR path gives Mesa's words. The old walks have not built it:
+//! they stay refused at the walk's kernel checks
 //! ("arithmetic other than +, -, * and a dot or matrix product"); the item
-//! that lowers one turns its pin into a byte-compare and adds the name to
-//! the contract's lowered list.
+//! that lowers one there turns its pin into a byte-compare and adds the name
+//! to the contract's lowered list.
 //!
 //! The pairs are verbatim from the `.qpa` of `tools/cts/deqp-es2-programs.sh`
 //! (VK-GL-CTS 93bca018); the references are `tools/mali/deqp_ref.sh
@@ -64,11 +65,16 @@ fn vs_kernel16_exp() {
     mali_ref::assert_matches("deqp_vskern16_exp");
 }
 
-/// The `vec2` forms keep the walk's refusal until their pairs are built.
+/// The `vec2` forms: byte-equal on the shader NIR path; the old walks keep
+/// their refusal until their pairs are built.
 #[test]
 fn vs_kernel16_vec2_pins() {
     for name in ["deqp_vskern16_tan_vec2", "deqp_vskern16_log_vec2", "deqp_vskern16_exp_vec2"] {
-        mali_ref::assert_gap_or_compiles_ref(name, GAP);
+        if cfg!(mali_snir) {
+            mali_ref::assert_matches(name);
+        } else {
+            mali_ref::assert_gap_or_compiles_ref(name, GAP);
+        }
     }
 }
 

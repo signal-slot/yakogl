@@ -13,7 +13,8 @@
 //! the nodes in program order, the colour's lanes paired over the look-ups'
 //! words. The coordinate forms with no byte-equal lowering yet (a uniform
 //! step, terrain's tilt-shift step computed from the varying) and every
-//! other operation stay refused as before (TEX_MULTI).
+//! other operation stay refused as before (TEX_MULTI) on the old walks; the
+//! shader NIR path gives Mesa's words for the uniform step's reference.
 //!
 //! Each pair is built as glCompileShader and glLinkProgram build it
 //! (`tests/mali_ref/mod.rs`) and compared in every region. The
@@ -86,12 +87,17 @@ fn gm2_constfold_4_blur_both_matches_its_reference() {
     mali_ref::assert_matches_unset("gm2_constfold_4");
 }
 
-/// The shapes with no byte-equal lowering yet stay refused: a step that is
+/// A shape with no byte-equal lowering on the old walks, which refuse it (the
+/// shader NIR path gives Mesa's words): a step that is
 /// a mediump uniform (gm2_texmulti_4, `FMA.v2f16` of `vec2(3u, 0)` by
 /// `(-1, 1)` in Mesa). Terrain's tilt-shift (gm2_texmulti_5, _6) is
 /// byte-equal (`tests/mali_terrain_fs.rs`).
 #[test]
 fn the_unmeasured_forms_stay_refused() {
+    if cfg!(mali_snir) {
+        mali_ref::assert_matches("gm2_texmulti_4");
+        return;
+    }
     let pins = [("gm2_texmulti_4", MULTI)];
     let moved: Vec<String> = pins.iter().filter_map(|(n, t)| mali_ref::refusal_change(n, t)).collect();
     assert!(moved.is_empty(), "{}", moved.join("\n"));
@@ -100,9 +106,10 @@ fn the_unmeasured_forms_stay_refused() {
 const VS: &str = "attribute vec4 a_pos; attribute vec2 a_uv; varying vec2 v_uv; \
                   void main() { v_uv = a_uv; gl_Position = a_pos; }";
 
-/// Forms of look-ups beside another that no reference draws stay refused:
-/// a constant first in the coordinate's sum, a product in it, a coordinate
-/// from two varyings, the colour reading a varying or a uniform.
+/// Forms of look-ups beside another that no reference draws: a constant first
+/// in the coordinate's sum, a product in it, a coordinate from two varyings,
+/// the colour reading a varying or a uniform. Each compiles or is refused as
+/// a gap; some compile, with no reference to compare.
 #[test]
 fn forms_without_a_reference_stay_refused() {
     let head = "precision mediump float; varying vec2 v_uv; uniform sampler2D s; uniform vec4 u; void main() {";

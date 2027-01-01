@@ -39,7 +39,7 @@ fn gm2_ideas_1_the_glyph_matches_its_reference() {
 /// A fragment shader that reads every lane of vs 51b2's three varyings, so the
 /// link keeps the layout Mesa's draw of gm2_cf_earlyret_vs has (v_eye whole at
 /// 0x0, v_nrm at 0x10, v_dir at 0x1c): the reference's own fragment shader
-/// stops at FS_VARYING_LOAD (below), a family of its own.
+/// stops the old walks at FS_VARYING_LOAD (below), a family of its own.
 const FS_ALL_LANES: &str = "precision highp float; varying vec3 v_nrm; varying vec4 v_eye; varying vec3 v_dir; \
                             void main() { gl_FragColor = v_eye + vec4(v_nrm + v_dir, 1.0); }";
 
@@ -60,11 +60,15 @@ fn gm2_cf_earlyret_vs_the_vertex_programs_match_their_reference() {
 }
 
 /// gm2_cf_earlyret_vs's own fragment shader, `vec4(v_nrm + v_dir, v_eye.w)`
-/// of a mediump shader: a colour lane beside a mediump varying's sum, not this
-/// item's (no plan item yet).
+/// of a mediump shader: a colour lane beside a mediump varying's sum. The
+/// shader NIR path is byte-equal; the old walks refuse it (no plan item).
 #[test]
 fn gm2_cf_earlyret_vs_fragment_shader_stays_refused() {
-    mali_ref::assert_gap_or_compiles_ref("gm2_cf_earlyret_vs", "a fragment varying load or conversion of a form");
+    if cfg!(mali_snir) {
+        mali_ref::assert_matches("gm2_cf_earlyret_vs");
+    } else {
+        mali_ref::assert_gap_or_compiles_ref("gm2_cf_earlyret_vs", "a fragment varying load or conversion of a form");
+    }
 }
 
 const VS_HEAD: &str = "attribute vec4 p; attribute vec4 a; varying vec4 v; ";
@@ -72,7 +76,8 @@ const FS_V: &str = "precision highp float; varying vec4 v; void main() { gl_Frag
 
 /// An `if` that does not fold under another that does not: Mesa flattens the
 /// inner one first, then the outer one when its sides stay within the
-/// peephole limit; no reference draws it.
+/// peephole limit; no reference draws it. The old walks refuse it; the shader
+/// NIR path compiles it.
 #[test]
 fn two_kept_vertex_ifs_nested_stay_refused() {
     let vs = format!(
@@ -83,7 +88,8 @@ fn two_kept_vertex_ifs_nested_stay_refused() {
 }
 
 /// A side over the peephole limit once its nested `if` folded stays an `if`
-/// Mesa keeps: refused.
+/// Mesa keeps: the old walks refuse it, the shader NIR path compiles it (no
+/// reference draws it).
 #[test]
 fn a_side_over_the_peephole_limit_after_a_fold_stays_refused() {
     let vs = format!(
@@ -96,7 +102,8 @@ fn a_side_over_the_peephole_limit_after_a_fold_stays_refused() {
 
 /// The two-lane coordinate is gl_FragCoord's x and y and constants: one
 /// with a uniform has no reference (TEX_COORD); the position's lanes swapped
-/// stop before it, at their fp16 arithmetic.
+/// stop before it, at their fp16 arithmetic. These are the old walks' gaps;
+/// the shader NIR path compiles both.
 #[test]
 fn other_two_lane_frag_coord_coordinates_stay_refused() {
     let vs = "attribute vec4 p; void main() { gl_Position = p; }";

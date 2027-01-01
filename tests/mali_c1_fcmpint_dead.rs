@@ -21,8 +21,9 @@
 //!   the load is the same without it (`nir_fs/fs_bool.rs` `mask_op`,
 //!   `lanes_read_twice`).
 //!
-//! basic_shader.91 then compiles; its words differ from Mesa's in the
-//! products that are the other two parts of the split (see [`DIFFERS`]).
+//! basic_shader.91 then compiles; on the old walks its words differ from
+//! Mesa's in the products that are the other two parts of the split (see
+//! [`DIFFERS`]). The shader NIR path gives Mesa's words.
 //!
 //! The references are drawn with `tools/mali/deqp_ref.sh <vert> <frag>
 //! <out> --instrument shim` (`--uniform-values`). `bs91` is the dEQP
@@ -46,8 +47,8 @@ const PREFIX: &str = "deqp_c1_fcmpdead_";
 /// The references that compile byte-equal to Mesa's.
 const LOWERED: &[&str] = &["rawcmp", "linkcmp", "deadlane"];
 
-/// The references that compile and whose words still differ from Mesa's,
-/// first at:
+/// The references that compile and whose words on the old walks still
+/// differ from Mesa's, first at:
 ///
 /// - `bs91`: word 3, ours `FMA.v2f16 r3, 0x34000000.h11, r0.h00` (the
 ///   product `q * p` split per lane), Mesa's `FMA.v2f16 r0, u2.w1, r0^`;
@@ -85,11 +86,25 @@ pinned! {
 }
 
 /// The same dead lane with no other read of `c`: Mesa's load keeps the
-/// lane the fold takes away, so the fold stays refused (as
-/// tests/mali_controlflow2.rs `dropped_varying_lane`).
+/// lane the fold takes away, so the old walks' fold stays refused (as
+/// tests/mali_controlflow2.rs `dropped_varying_lane`). The shader NIR path
+/// is byte-equal.
 #[test]
 fn dead_lane_read_once_stays_a_gap() {
-    mali_ref::assert_gap_or_compiles_ref("deqp_c1_fcmpdead_deadalone", "control flow");
+    if cfg!(mali_snir) {
+        mali_ref::assert_matches("deqp_c1_fcmpdead_deadalone");
+    } else {
+        mali_ref::assert_gap_or_compiles_ref("deqp_c1_fcmpdead_deadalone", "control flow");
+    }
+}
+
+/// The references of [`DIFFERS`] are byte-equal on the shader NIR path.
+#[test]
+#[cfg_attr(not(mali_snir), ignore = "the old walks' words differ; checked by contract")]
+fn differs_of_the_old_walks() {
+    for n in DIFFERS {
+        mali_ref::assert_matches(&format!("{PREFIX}{n}"));
+    }
 }
 
 /// basic_shader.91 and its non-constant `c` twin compile, and every

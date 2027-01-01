@@ -77,14 +77,19 @@ fn gm2_l6dot_4_the_negation_written_first_matches_its_reference() {
 /// The form is Mesa's only while a later instruction reads the last lane's
 /// product (the late fusion then leaves it alone). With no later dot of the
 /// same vectors Mesa fuses that product into the chain and pairs the
-/// negated ones (gm2_cprod_2's `FMA.v2f16 r6, r4.h10, r0.h10, 0x0.neg`): no
-/// lowering, refused by name.
+/// negated ones (gm2_cprod_2's `FMA.v2f16 r6, r4.h10, r0.h10, 0x0.neg`): the
+/// old walks have no lowering and refuse by name. The shader NIR path gives
+/// Mesa's words for gm2_cprod_2.
 #[test]
 fn a_negated_dot_whose_last_product_has_no_later_reader_is_refused() {
     let alone =
         "float s = max(0.0, dot(n, -l)); gl_FragColor = vec4(0.8, 0.8, 0.8, 1.0) * s + vec4(0.02, 0.02, 0.02, 1.0);";
     mali_ref::assert_gap_or_compiles(VS, &fs(alone), OPERAND);
-    mali_ref::assert_gap_or_compiles_ref("gm2_cprod_2", OPERAND);
+    if cfg!(mali_snir) {
+        mali_ref::assert_matches_unset("gm2_cprod_2");
+    } else {
+        mali_ref::assert_gap_or_compiles_ref("gm2_cprod_2", OPERAND);
+    }
 }
 
 /// The plain dot written first takes its products in the source's order and

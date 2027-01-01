@@ -11,7 +11,7 @@
 //! (docs/notes/mali-varying-load.md).
 //!
 //! Mesa 26.2.1 on the drm-shim (tools/mali/testdata/gm2_vload_1..6, original
-//! reductions; _2 stops at a later family) loads the slot `.v4` and converts
+//! reductions; _2 stops the old walks at a later family) loads the slot `.v4` and converts
 //! it in aligned lane pairs whatever variable each lane is: `V2F32_TO_V2F16
 //! r1, r2^, r3^` is (v_n.z, v_e.x), and `MKVEC.v2i16 r3, r1.h1, r2.h0`
 //! rebuilds v_e.xy for the fp16 sum.
@@ -43,13 +43,19 @@ fn gm2_vload_5_three_vec3s_summed_match_their_reference() {
 }
 
 /// 77c5's line 46 itself, a product of a vec3 whose lanes straddle two
-/// slots (`v_n - 2.0 * v_t - 3.0 * v_b`): past VARYING_LOAD, the operand
+/// slots (`v_n - 2.0 * v_t - 3.0 * v_b`): byte-equal on the shader NIR path.
+/// The old walks are past VARYING_LOAD, and the operand
 /// of the rebuilt pair stops at FS_OPERAND, a family of its own (Mesa:
 /// `FMA.v2f16 r0, 0x40000000.neg.h11, r3^, r0^` of the `MKVEC`'s pair).
-/// When it moves, make this [`mali_ref::assert_matches`].
+/// When it moves there, make this [`mali_ref::assert_matches`] on every
+/// build.
 #[test]
 fn gm2_vload_2_a_product_of_a_straddling_vec3_stays_refused() {
-    mali_ref::assert_gap_or_compiles_ref("gm2_vload_2", "a fragment shader operand of a form or in a place");
+    if cfg!(mali_snir) {
+        mali_ref::assert_matches("gm2_vload_2");
+    } else {
+        mali_ref::assert_gap_or_compiles_ref("gm2_vload_2", "a fragment shader operand of a form or in a place");
+    }
 }
 
 /// ideas vs 51b2's layout, a vec4 between two vec3s, all read in one fp16

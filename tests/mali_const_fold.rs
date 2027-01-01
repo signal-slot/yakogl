@@ -24,7 +24,8 @@
 //! `FADD_IMM.v2f16` of the varying and the packed constant pair). Beside
 //! another look-up they compile since plan #367 lower-fma (TEX_MULTI,
 //! tests/mali_tex_multi.rs: gm2_constfold_1..3 byte-equal); the others are
-//! pinned at their refusals.
+//! pinned at their refusals on the old walks and byte-equal on the shader NIR
+//! path.
 //!
 //! Each pair is built as glCompileShader and glLinkProgram build it
 //! (`tests/mali_ref/mod.rs`) and compared in every region. The references
@@ -68,12 +69,17 @@ fn gm2_negzero_deep_3_matches_its_reference() {
 /// kernel and its -0.0 weight) compile through TEX_MULTI's route and are
 /// byte-equal (tests/mali_tex_multi.rs, plan #367 lower-fma), and so is the
 /// non-separable blur's `t * K1 * K1` (gm2_constfold_4, the same file). The
-/// others stop before any fold on 0.0: the lone taps at their mediump
-/// computed coordinates of two lanes (TEX_COORD).
+/// others, the lone taps at their mediump computed coordinates of two lanes,
+/// are byte-equal on the shader NIR path; the old walks stop before any fold
+/// on 0.0 (TEX_COORD).
 #[test]
 fn gm2_constfold_stop_at_their_coordinates() {
     let coord = "a texture coordinate other than a vec2 varying read whole or two constants";
     let pins = [("gm2_constfold_5", coord), ("gm2_constfold_6", coord)];
+    if cfg!(mali_snir) {
+        pins.iter().for_each(|(n, _)| mali_ref::assert_matches_unset(n));
+        return;
+    }
     let moved: Vec<String> = pins.iter().filter_map(|(n, t)| mali_ref::refusal_change(n, t)).collect();
     assert!(moved.is_empty(), "{}", moved.join("\n"));
 }
@@ -116,8 +122,9 @@ fn a_compare_of_a_deep_value_compiles_at_any_depth() {
 }
 
 /// What the walk keeps is what it found whole: a -0.0 a compare reads
-/// through a deep chain that does fold to it is still refused as before,
-/// and a local whose stores make -0.0 is still read through.
+/// through a deep chain that does fold to it is still refused by the old
+/// walks, and a local whose stores make -0.0 is still read through. The
+/// shader NIR path compiles the pair; no reference draws it.
 #[test]
 fn a_negative_zero_under_a_deep_chain_is_still_seen() {
     const VS: &str = "attribute vec2 position; varying vec2 v; void main() { v = position; gl_Position = vec4(position, 0.0, 1.0); }";

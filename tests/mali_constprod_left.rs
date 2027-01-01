@@ -12,7 +12,7 @@
 //!   (gm2_cprod_4), `t / 15.0 * 30.0` is `t * 2.0` (gm2_cprod_5). Only in a
 //!   shader with no tree Mesa computes at 16 bits and not in an invariant
 //!   output's exact arithmetic (`Nir::medium_build`, `exact_build`): the
-//!   dEQP references of those shapes keep their refusal
+//!   dEQP references of those shapes keep their refusal on the old walks
 //!   (tests/mali_deqp_nir/mali_deqp_vscprod.rs).
 //! - a vertex dot product's term `a * -b` is fused as `ffma(fneg(b), a, acc)`,
 //!   the negated factor first (gm2_cprod_6's `dot(n, -eye)`).
@@ -21,8 +21,9 @@
 //! words with the two operands of one `FADD.f32` exchanged (word 1), the
 //! same sum bit for bit: pinned at that word
 //! (docs/notes/mali-constprod-lowering.md section 9). gm2_cprod_2 (phong's
-//! lighting) is past the constant products, at FRAGCOLOR_LANE: pinned here,
-//! so the item that lowers it updates this file.
+//! lighting) is byte-equal on the shader NIR path; the old walks are past the
+//! constant products and refuse it at a later family: pinned here, so the
+//! item that lowers it there updates this file.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_constprod_left
@@ -81,7 +82,8 @@ fn gm2_cprod_6_a_dot_with_a_negated_vector_matches_its_reference() {
     mali_ref::assert_matches_unset("gm2_cprod_6");
 }
 
-/// phong's lighting without its diffuse term is past the constant products
+/// phong's lighting without its diffuse term: byte-equal on the shader NIR
+/// path. The old walks are past the constant products
 /// and, since plan #367 lower-train-4 (vec-div), past `vp.xyz / vp.w`'s
 /// splat. Since lower-train-6 phong itself (with the diffuse dot) compiles
 /// to Mesa's words (tests/mali_lower6_late.rs); this reduction keeps
@@ -90,12 +92,17 @@ fn gm2_cprod_6_a_dot_with_a_negated_vector_matches_its_reference() {
 /// (docs/notes/mali-lower6-dot.md, the guard).
 #[test]
 fn gm2_cprod_2_stops_at_its_next_family() {
+    if cfg!(mali_snir) {
+        mali_ref::assert_matches_unset("gm2_cprod_2");
+        return;
+    }
     let moved =
         mali_ref::refusal_change("gm2_cprod_2", "a fragment shader operand of a form or in a place no reference draws");
     assert!(moved.is_none(), "{}", moved.unwrap_or_default());
 }
 
-/// The fold's guards: a shader with a tree Mesa computes at 16 bits beside
+/// The old walks' fold guards, all three byte-equal on the shader NIR path:
+/// a shader with a tree Mesa computes at 16 bits beside
 /// the product (rnd_expr24: Mesa's mediump products are fp16 pairs, which
 /// the fp32 walk behind the fold does not make) and the invariant outputs'
 /// exact products that no fp16 arm takes (inv_loop3_lowp, inv_cse2_mediump)
@@ -106,12 +113,13 @@ fn gm2_cprod_2_stops_at_its_next_family() {
 /// deqp_constprod_constchain_loop_vs, tests/mali_deqp_a/mali_deqp_cfold3.rs).
 #[test]
 fn the_guarded_shapes_stay_refused() {
+    let names = ["deqp_vscprod_rnd_expr24", "deqp_vscprod_inv_loop3_lowp", "deqp_vscprod_inv_cse2_mediump"];
+    if cfg!(mali_snir) {
+        names.iter().for_each(|n| mali_ref::assert_matches(n));
+        return;
+    }
     let text = "a constant product in a shape Mesa's algebraic rules move or fold";
-    let moved: Vec<String> =
-        ["deqp_vscprod_rnd_expr24", "deqp_vscprod_inv_loop3_lowp", "deqp_vscprod_inv_cse2_mediump"]
-            .iter()
-            .filter_map(|n| mali_ref::refusal_change(n, text))
-            .collect();
+    let moved: Vec<String> = names.iter().filter_map(|n| mali_ref::refusal_change(n, text)).collect();
     assert!(moved.is_empty(), "{}", moved.join("\n"));
 }
 

@@ -17,7 +17,8 @@
 //!   `lower_fsqrt`'s `frcp(frsq(a))`): gm2_nonfin_4's `FRSQ.f16` then one
 //!   `FMA.v2f16`.
 //!
-//! gm2_nonfin_1 compiles one instruction longer than Mesa's (20 words
+//! The shader NIR path gives Mesa's words for gm2_nonfin_1 and _3. On the
+//! old walks gm2_nonfin_1 compiles one instruction longer than Mesa's (20 words
 //! against 19: the reordering of `(v * r) * L`, nir_opt_algebraic.py:2394,
 //! is lower-constprod-rest's); gm2_nonfin_3 stops at a later family.
 //!
@@ -44,20 +45,28 @@ fn gm2_nonfin_4_a_constant_length_over_a_length_matches_its_reference() {
     mali_ref::assert_matches("gm2_nonfin_4");
 }
 
-/// cel fea0's shape: compiles, one instruction more than Mesa's (the
-/// constant product's reordering, lower-constprod-rest).
+/// cel fea0's shape: byte-equal on the shader NIR path; the old walks
+/// compile it one instruction longer than Mesa's (the constant product's
+/// reordering, lower-constprod-rest).
 #[test]
-#[ignore = "20 words against Mesa's 19: (v * r) * L is reordered by nir_opt_algebraic.py:2394 (lower-constprod-rest)"]
+#[cfg_attr(
+    not(mali_snir),
+    ignore = "20 words against Mesa's 19: (v * r) * L is reordered by nir_opt_algebraic.py:2394 (lower-constprod-rest)"
+)]
 fn gm2_nonfin_1_matches_its_reference() {
     mali_ref::assert_matches("gm2_nonfin_1");
 }
 
-/// gm2_nonfin_3 (blinn-phong-inf 994f's whole shape) is past the constants
-/// now, at the family behind them: pinned, so the item that lowers it
-/// updates this file. (gm2_nonfin_5 is byte-equal since plan #508
+/// gm2_nonfin_3 (blinn-phong-inf 994f's whole shape) is byte-equal on the
+/// shader NIR path. The old walks are past the constants, at the family
+/// behind them: pinned, so the item that lowers it there updates this file. (gm2_nonfin_5 is byte-equal since plan #508
 /// fix-op-cel: tests/mali_gm2_cel_operand.rs.)
 #[test]
 fn gm2_nonfin_3_stops_at_its_next_family() {
+    if cfg!(mali_snir) {
+        mali_ref::assert_matches("gm2_nonfin_3");
+        return;
+    }
     let pins = [("gm2_nonfin_3", "a fragment shader operand of a form or in a place no reference draws")];
     let moved: Vec<String> = pins.iter().filter_map(|(n, t)| mali_ref::refusal_change(n, t)).collect();
     assert!(moved.is_empty(), "{}", moved.join("\n"));
@@ -66,8 +75,8 @@ fn gm2_nonfin_3_stops_at_its_next_family() {
 const VS: &str = "attribute vec4 p; varying vec3 Normal; void main() { gl_Position = p; Normal = p.xyz; }";
 
 /// A constant whose fold is past fp16's range (`length` of 60000.0 lanes,
-/// 84852.8) has no reference: refused as a constant that is not a finite
-/// normal float.
+/// 84852.8) has no reference: the old walks refuse it as a constant that is
+/// not a finite normal float, the shader NIR path compiles it.
 #[test]
 fn a_constant_out_of_fp16_range_stays_refused() {
     let fs = "precision mediump float; varying vec3 Normal; \
@@ -76,9 +85,14 @@ fn a_constant_out_of_fp16_range_stays_refused() {
 }
 
 /// Two lanes of one half that are not a pair's (`normalize(vec3(1.0, 2.0,
-/// 2.0))`, y and z both 0x3955): the pair graph would read z's product from
-/// the x lane, so the shape stays refused (fsvec_nconst_mediump).
+/// 2.0))`, y and z both 0x3955), fsvec_nconst_mediump: byte-equal on the
+/// shader NIR path; on the old walks the pair graph would read z's product
+/// from the x lane, so the shape stays refused.
 #[test]
 fn a_folded_constant_with_two_equal_lanes_apart_stays_refused() {
-    mali_ref::assert_gap_or_compiles_ref("fsvec_nconst_mediump", "arithmetic other than");
+    if cfg!(mali_snir) {
+        mali_ref::assert_matches("fsvec_nconst_mediump");
+    } else {
+        mali_ref::assert_gap_or_compiles_ref("fsvec_nconst_mediump", "arithmetic other than");
+    }
 }

@@ -12,7 +12,8 @@
 //! its pair check took for two equal lanes of different pairs and refused
 //! as `MaliError::Arithmetic`. Lanes whose pairs are the same two halves
 //! now fold; two equal lanes of pairs that differ (fsvec_nconst_mediump's
-//! `normalize(vec3(1.0, 2.0, 2.0)) * v.x`) stay refused.
+//! `normalize(vec3(1.0, 2.0, 2.0)) * v.x`) stay refused by the old walks
+//! (byte-equal on the shader NIR path).
 //!
 //! - `rsq`: `inversesqrt(4.0) * b` beside `2.0 * (e * 3.0)`;
 //! - `sqrt`: the same with `sqrt(2.0)`;
@@ -20,8 +21,9 @@
 //!   float((ivec2(-9, true).x)) * float(float(inversesqrt(4.0)))`;
 //! - `frag13`: `shaders.random.all_features.fragment.13` verbatim (the
 //!   pair of deqp_negzero_constglobal_fs). It passes builtin16 and stops
-//!   later, at `exp2` of a constant (nir_fs/instr_builtin.rs): `contract`
-//!   holds it as a gap until that is lowered.
+//!   later on the old walks, at `exp2` of a constant
+//!   (nir_fs/instr_builtin.rs): `contract` holds it as a gap there until that
+//!   is lowered. The shader NIR path is byte-equal.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_fs_builtin16_pairs
@@ -50,16 +52,21 @@ fn builtin16_splat_constglobal() {
 }
 
 #[test]
-#[ignore = "refused as a gap; checked by contract"]
+#[cfg_attr(not(mali_snir), ignore = "refused as a gap; checked by contract")]
 fn builtin16_frag13() {
     mali_ref::assert_matches("deqp_b16pairs_frag13");
 }
 
-/// Two equal halves of pairs that differ stay refused (the pair graph
-/// would read z's product from the y lane).
+/// Two equal halves of pairs that differ: byte-equal on the shader NIR
+/// path; the old walks refuse them (the pair graph would read z's product
+/// from the y lane).
 #[test]
 fn equal_lanes_of_different_pairs_stay_refused() {
-    mali_ref::assert_gap_or_compiles_ref("fsvec_nconst_mediump", "arithmetic other than");
+    if cfg!(mali_snir) {
+        mali_ref::assert_matches("fsvec_nconst_mediump");
+    } else {
+        mali_ref::assert_gap_or_compiles_ref("fsvec_nconst_mediump", "arithmetic other than");
+    }
 }
 
 #[test]
