@@ -48,6 +48,7 @@ macro_rules! pictures_gl_api {
             fn glFinish() -> ();
             fn glFramebufferRenderbuffer(t: u32, a: u32, rt: u32, r: u32) -> ();
             fn glFramebufferTexture2D(t: u32, a: u32, tt: u32, x: u32, l: i32) -> ();
+            fn glFramebufferTextureLayer(t: u32, a: u32, x: u32, l: i32, z: i32) -> ();
             fn glGenBuffers(n: i32, o: *mut u32) -> ();
             fn glGenFramebuffers(n: i32, o: *mut u32) -> ();
             fn glGenRenderbuffers(n: i32, o: *mut u32) -> ();
@@ -67,6 +68,9 @@ macro_rules! pictures_gl_api {
             fn glRenderbufferStorage(t: u32, f: u32, w: i32, h: i32) -> ();
             fn glShaderSource(s: u32, n: i32, t: *const *const c_char, l: *const i32) -> ();
             fn glTexImage2D(t: u32, l: i32, i: i32, w: i32, h: i32, b: i32, f: u32, y: u32, p: *const c_void) -> ();
+            fn glTexImage3D(
+                t: u32, l: i32, i: i32, w: i32, h: i32, d: i32, b: i32, f: u32, y: u32, p: *const c_void
+            ) -> ();
             fn glTexParameteri(t: u32, w: u32, v: i32) -> ();
             fn glUniform1i(l: i32, v: i32) -> ();
             fn glUniform1fv(l: i32, n: i32, v: *const f32) -> ();
@@ -125,6 +129,7 @@ pub const ONE: u32 = 1;
 pub const SRC_ALPHA: u32 = 0x0302;
 pub const ONE_MINUS_SRC_ALPHA: u32 = 0x0303;
 pub const TEXTURE_2D: u32 = 0x0de1;
+pub const TEXTURE_3D: u32 = 0x806f;
 pub const TEXTURE_CUBE: u32 = 0x8513;
 pub const CUBE_FACE: u32 = 0x8515;
 pub const TEXTURE0: u32 = 0x84c0;
@@ -141,6 +146,8 @@ pub const REPEAT: i32 = 0x2901;
 pub const CLAMP: i32 = 0x812f;
 pub const RGBA: u32 = 0x1908;
 pub const ALPHA: u32 = 0x1906;
+pub const RED: u32 = 0x1903;
+pub const R8: u32 = 0x8229;
 pub const DEPTH_COMPONENT: u32 = 0x1902;
 pub const DEPTH_COMPONENT24: u32 = 0x81a6;
 pub const RGBA16F: u32 = 0x881a;

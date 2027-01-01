@@ -22,13 +22,18 @@
 //!   State in an executable buffer;
 //! - a job's indices at a multiple of their size: the G31 refuses a job
 //!   whose u16 indices lie at an odd address (DATA_INVALID_FAULT, measured on
-//!   the Orange Pi Zero 2W), and asked of the other sizes alike.
+//!   the Orange Pi Zero 2W), and asked of the other sizes alike;
+//! - each surface of a texture, its address and its rows, at a multiple of 64
+//!   bytes, as Mesa lays them out (`pan_linear_or_tiled_row_align_req`,
+//!   pan_layout.h:165-227): the G31 refuses a frame whose preload reads a
+//!   surface 32 bytes past one (the same fault, issue #37636). A render
+//!   target at such an address was written there right.
 
 use yakogl::osal::mali::OsalMaliJobKick;
 use yakogl::osal::OSAL_MEM_GPU_EXEC;
 use yakogl_mali_genxml::v7::{
     ComputeJob, Draw, FragmentJob, FragmentJobPayload, FramebufferParameters, IndexType, IndexedVertexJob, JobHeader,
-    JobType, PrePostFrameShaderMode, Primitive, TilerJob, TilerPointer,
+    JobType, PrePostFrameShaderMode, Primitive, SurfaceWithStride, Texture, TextureDimension, TilerJob, TilerPointer,
 };
 
 /// A buffer: its GPU address, its bytes and its OSAL flags.
@@ -94,6 +99,9 @@ impl Frame<'_> {
             }
         }
         self.address("state", d.state)?;
+        /* the Renderer State's texture count */
+        let count = self.read::<12>(d.state)?;
+        self.textures(d.textures, u16::from_le_bytes([count[10], count[11]]).into())?;
         self.address("thread_storage", d.thread_storage)?;
         /* the Renderer State's first field; the empty fragment shader is
          * none (its low bits are flags) */
@@ -101,6 +109,23 @@ impl Frame<'_> {
         let exec = |b: &Buffer| b.2 & OSAL_MEM_GPU_EXEC != 0;
         if shader >> 4 != 0 && !self.buffer(shader & !0xf, 16).is_some_and(exec) {
             return Err(format!("shader {shader:#x} is in no executable buffer"));
+        }
+        Ok(())
+    }
+
+    /// The surfaces of the `n` Texture descriptors at `gpu`.
+    fn textures(&self, gpu: u64, n: u32) -> Result<(), String> {
+        for k in 0..u64::from(n) {
+            let t = Texture::unpack(&self.read(gpu + k * Texture::LENGTH as u64)?).map_err(|e| e.to_string())?;
+            let faces = if t.dimension == TextureDimension::CUBE { 6 } else { 1 };
+            for s in 0..u64::from(t.levels * t.array_size * faces) {
+                let at = t.surfaces + s * SurfaceWithStride::LENGTH as u64;
+                let s = SurfaceWithStride::unpack(&self.read(at)?).map_err(|e| e.to_string())?;
+                self.address("surface", s.pointer)?;
+                if !s.pointer.is_multiple_of(64) || s.row_stride % 64 != 0 {
+                    return Err(format!("texture {k} has a surface at {:#x}, {} bytes a row", s.pointer, s.row_stride));
+                }
+            }
         }
         Ok(())
     }

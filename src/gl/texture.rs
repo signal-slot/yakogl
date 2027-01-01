@@ -2159,7 +2159,11 @@ pub(crate) fn depth_at(t: &GlTexture, level: u32) -> u32 {
 /// The grid is level 0 alone as far as the backend knows (`chain_levels`
 /// and `levels` stay 1: the draw hands the TPU that one image, and a TPU
 /// told of more levels would walk them by its own power-of-two arithmetic
-/// over the grid, which is not where they are). Levels 1 and up are held
+/// over the grid, which is not where they are). A back end whose levels lie on
+/// level 0's pitch (`mip_level_align`: the Mali) has a grid of one column,
+/// a stack: its texture unit steps from one slice to the next by a stride,
+/// and a slice it renders into has to start on that alignment, which a slice
+/// part of the way into a row does not. Levels 1 and up are held
 /// after it, each a grid of its own slices with the same column count, at
 /// `level_off[l]` (non-zero: [`grid_level_held`]), rows at
 /// [`level_row_pitch`] of the grid's width. The GL core keeps their texels
@@ -2206,10 +2210,11 @@ fn texture_alloc_storage_3d(t: &mut GlTexture, w: u32, h: u32, depth: u32, texfm
     if depth > 1024 {
         return -1; /* beyond the TPU's texture size */
     }
-    let cols = grid_cols_for(depth);
+    let stacked = lvl_align != 0;
+    let cols = if stacked { 1 } else { grid_cols_for(depth) };
     let rows = depth.div_ceil(cols);
 
-    if w as u64 * cols as u64 > 16384 || h as u64 * rows as u64 > 16384 {
+    if !stacked && (w as u64 * cols as u64 > 16384 || h as u64 * rows as u64 > 16384) {
         return -1; /* beyond the TPU's texture size */
     }
     /* level 0: one level of cols*w x rows*h, a single "layer" the size of

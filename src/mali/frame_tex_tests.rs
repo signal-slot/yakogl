@@ -1994,7 +1994,7 @@ fn a_two_layer_array_chain_is_the_shim_s() {
 
 /// A 3D texture as this backend hands the frame one: `depth` slices of
 /// `side` x `side` RGBA8 at level 0, each level's slices stacked on one
-/// 64-byte pitch (the backend's copy of the GL core's grid, `volume_of`),
+/// 64-byte pitch (as the GL core lays them out, `texture_alloc_storage_3d`),
 /// the levels back to back on 64 bytes from `gpu`, clamped to the edge.
 fn volume(gpu: u64, side: u32, depth: u32, levels: u32, linear: bool) -> SampledTexture {
     let mut level = [TextureLevel::default(); MAX_TEXTURE_LEVELS];
@@ -2055,11 +2055,11 @@ fn a_volume_chain_is_the_shim_s() {
 }
 
 /// Levels 1 and 2 of gl_test case 206's volume (texmore_206_vol), the
-/// levels the board read as level 0 before the backend copied them: each
+/// levels the board read as level 0 before the backend was given them: each
 /// level's plane against Mesa 26.2.1's, the bytes that differ named with the
 /// values both hold, every other byte equal. The volume is the one the
-/// backend copies from the GL core's grid (`volume_of`; backend_tests.rs
-/// `a_gl_volume_chain_is_copied_level_by_level`): level 0's four 16x16
+/// GL core lays out (backend_tests.rs
+/// `a_gl_volume_chain_is_read_in_place`): level 0's four 16x16
 /// slices from Mesa's level 0 pointer (0x1000 bytes), level 1's two 8x8 on
 /// the next 64 bytes (0x400), level 2's one 4x4 after it, each on 64-byte
 /// rows. Width, height, clump format and plane type are Mesa's; level 1's
@@ -2315,28 +2315,23 @@ fn an_r16f_texture_is_the_shim_s() {
     );
 }
 
-/// A 3D texture of 8-byte texels: its two 8x8 slices, side by side in the
-/// GL core's grid on a 128-byte pitch, are copied one under the other, each
-/// row on 64 bytes, and the plane's slice stride is one slice.
+/// A 3D texture of 8-byte texels: its two 8x8 slices, one under the other on
+/// 64-byte rows, are read where they are, and the plane's slice stride is
+/// one slice.
 #[test]
-fn an_rgba16f_volume_is_copied_slice_by_slice() {
+fn an_rgba16f_volume_is_read_in_place() {
     use crate::backend;
-    let texels: Vec<u8> = (0..16 * 8 * 8).map(|k| (k / 8) as u8).collect();
+    let texels = vec![0u8; 16 * 8 * 8];
     let volume = backend::GlesTextureBind {
         type_: backend::GLES_TEXTYPE_3D,
         layers: 2,
-        width: 16,
-        height: 8,
-        ..float_bind(backend::GLES_TEXFMT_RGBA16F, 8, 16, &texels)
+        height: 16,
+        ..float_bind(backend::GLES_TEXFMT_RGBA16F, 8, 8, &texels)
     };
-    let (t, data) = float_texture(&volume);
-    let t = t.expect("RGBA16F slices");
+    let t = float_texture(&volume).0.expect("RGBA16F slices");
     assert_eq!((t.width, t.height, t.faces, t.volume, t.level[0].row_stride), (8, 8, 2, true, 64));
-    for (z, y) in (0..2).flat_map(|z| (0..8).map(move |y| (z, y))) {
-        let at = (z * 8 + y) * 64;
-        let from = y * 128 + z * 64;
-        assert_eq!(data[at..at + 64], texels[from..from + 64], "slice {z}, row {y}");
-    }
+    assert_eq!([0, 1].map(|z| t.face_gpu(z, 0)), [volume.base_gpu, volume.base_gpu + 512]);
+    assert_eq!((t.plane(0, 0).slice_stride, t.plane(0, 0).size), (512, 1024));
 }
 
 /// A class with no row in `texel_format` is refused with the format's name.

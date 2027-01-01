@@ -112,10 +112,10 @@ unsafe fn own(w: i32) -> u32 {
 }
 
 /// An EGLImage of a native pixmap `w` by `w`, its rows packed, and where its
-/// memory is.
-unsafe fn pixmap(w: i32) -> (*mut c_void, u64) {
+/// memory is: `off` bytes into a buffer.
+unsafe fn pixmap(w: i32, off: u64) -> (*mut c_void, u64) {
     own(w + 64);
-    let phys = mock_g31::with(|m| m.bufs.last().expect("the storage just made").0);
+    let phys = mock_g31::with(|m| m.bufs.last().expect("the storage just made").0) + off;
     let mut native = GlesNativeWindow {
         phys,
         width: w as u32,
@@ -177,7 +177,7 @@ fn each_target_has_the_row_pitch_of_its_own_storage() {
         drawn("two of the GL core's, 100 wide", 100, [448, 448]);
 
         /* 100 RGBA8 pixels a row in 400 bytes: 448 a row ends past it */
-        let (img, _) = pixmap(100);
+        let (img, _) = pixmap(100, 0);
         let packed = imported(img);
         for (a, b) in [(own(100), packed), (packed, own(100))] {
             attach(0, a);
@@ -192,10 +192,19 @@ fn each_target_has_the_row_pitch_of_its_own_storage() {
         }
 
         /* rows that are 64 bytes' multiple as they came */
-        let (img, phys) = pixmap(96);
+        let (img, phys) = pixmap(96, 0);
         attach(0, own(96));
         attach(1, imported(img));
         assert_eq!(drawn("a pixmap 96 wide", 96, [384, 384])[1], phys);
+
+        /* the same rows, 32 bytes past a multiple of 64: the GPU's texture
+         * unit, which reads the old image back, refuses it */
+        let (img, _) = pixmap(96, 32);
+        attach(1, imported(img));
+        let kicks = mock_g31::with(|m| m.kicks.len());
+        frame(96, false);
+        assert_ne!(glGetError(), GL_NO_ERROR);
+        assert_eq!(mock_g31::with(|m| m.kicks.len()), kicks);
 
         /* level 1 of a chain 128 wide: level 0's pitch */
         let mut t = 0;

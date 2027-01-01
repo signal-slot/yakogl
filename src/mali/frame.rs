@@ -175,8 +175,9 @@ pub const INVALID_VARYINGS: &str =
     "mali frame: a stage reads or writes varyings but the vertex shader carries no varying program";
 pub const NOT_BUILT_FS_EFFECTS: &str =
     "mali frame: a fragment shader that writes depth, stencil, coverage or memory is not built yet";
+/// See [`Target::on_texture_rows`].
 pub const NOT_BUILT_PRELOAD_STRIDE: &str =
-    "mali frame: a preload of a target whose rows are not a multiple of 64 bytes is not built yet";
+    "mali frame: a preload of a target whose address or rows are not a multiple of 64 bytes is not built yet";
 pub const INVALID_TEXTURE: &str =
     "mali frame: a shader stage that samples a texture and a draw without one for it, or the other way round";
 pub const NOT_BUILT_TEXTURE_SIZE: &str =
@@ -2376,7 +2377,7 @@ fn preload_dcds(
         /* each target it reads as a texture (`colour_preload_dcd`) */
         let preloaded = open.preloaded();
         for (_, ti) in open.colour_targets(t).enumerate().filter(|(k, _)| preloaded >> k & 1 != 0) {
-            require(ti.row_stride.is_multiple_of(64), NOT_BUILT_PRELOAD_STRIDE)?;
+            require(ti.on_texture_rows(), NOT_BUILT_PRELOAD_STRIDE)?;
         }
     }
     let (w, h) = (t.width as f32, t.height as f32);

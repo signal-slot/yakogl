@@ -60,11 +60,14 @@ const GUARD_BYTES: usize = 1 << 18;
 /// Every allocation: its address and its size without the guard.
 static ALLOCS: Mutex<Vec<(u64, usize)>> = Mutex::new(Vec::new());
 
-/// `size` bytes of zeros, [`GUARD_BYTES`] of [`GUARD`] behind them.
+/// `size` bytes of zeros, [`GUARD_BYTES`] of [`GUARD`] behind them, on 64
+/// bytes as a platform's GPU memory is (on its pages).
 fn guarded(size: usize) -> OsalGpuMem {
-    let mut v = vec![GUARD; size + GUARD_BYTES];
+    let v = Box::leak(vec![GUARD; 63 + size + GUARD_BYTES].into_boxed_slice());
+    let skip = (v.as_ptr() as usize).wrapping_neg() % 64;
+    let v = &mut v[skip..];
     v[..size].fill(0);
-    let p = Box::leak(v.into_boxed_slice()).as_mut_ptr();
+    let p = v.as_mut_ptr();
     ALLOCS.lock().unwrap().push((p as u64, size));
     OsalGpuMem { cpu: p as *mut c_void, gpu: p as u64, phys: p as u64, size, impl_: p as *mut c_void }
 }
@@ -317,7 +320,7 @@ fn describe(s: &Seen) -> Result<SampledTexture, FrameError> {
 }
 
 /// Every level in place: level 0 at `base_gpu`, the next on the next 64-byte
-/// boundary (of the storage) after the rows of the one before, all on level 0's pitch, each
+/// boundary after the rows of the one before, all on level 0's pitch, each
 /// `max(w >> l, 1)` wide and `max(h >> l, 1)` high.
 fn check_chain(s: &Seen, w: u32, h: u32, levels: u32) {
     let t = describe(s).expect("the Mali describes the texture");
@@ -325,7 +328,6 @@ fn check_chain(s: &Seen, w: u32, h: u32, levels: u32) {
     assert_eq!(t.mipmap, yakogl::mali::genxml::v10::MipmapMode::TRILINEAR);
     let pitch = s.bind.stride_texels * 4;
     assert_eq!(pitch % 64, 0);
-    /* the stand-in's allocator is 16-byte aligned: offsets are the GL core's */
     let base = s.bind.base_gpu;
     let mut at = 0u64;
     for (l, level) in t.level.iter().enumerate().take(levels as usize) {

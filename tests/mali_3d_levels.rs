@@ -3,10 +3,10 @@
 //! A 3D texture's mip chain reaches the Mali (Valhall G610) back end, through
 //! the GL API, on the host (panthor-gltest case 206 es3levels, issue #32).
 //!
-//! The GL core keeps a 3D texture as a grid of slices with its levels laid
+//! The GL core keeps a 3D texture as a stack of slices with its levels laid
 //! out after level 0 (`grid_level_held`), and counts one level for it
-//! (`levels` stays 1). The Mali's `volume_of` copies every level the binding
-//! names after level 0's `bytes` (docs/notes/mali-3d-levels.md section 4), so
+//! (`levels` stays 1). The Mali reads every level the binding names after
+//! level 0's `bytes` (docs/notes/mali-3d-levels.md section 4), so
 //! the draw (src/gl/draw.rs) gives it the levels a mipmap filter walks --
 //! defined, held, capped by GL_TEXTURE_MAX_LEVEL -- and the mip filter of the
 //! min filter in force (the sampler object's when one is bound). Without that
@@ -288,7 +288,7 @@ fn delete(tex: GLuint) {
 
 /// Three defined levels and a mipmap min filter: the Mali is given the three
 /// levels and the mip filter of the min filter (NEAREST 1, LINEAR 2), and
-/// level 0's bytes alone (`volume_of` reads the levels after them); the
+/// level 0's bytes alone (the levels are after them); the
 /// Mali takes the draw.
 #[test]
 fn three_levels_and_the_mip_filter_reach_the_mali() {

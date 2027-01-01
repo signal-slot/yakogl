@@ -2783,9 +2783,8 @@ pub fn frame_attachment(c: &GlContext) -> u8 {
 /// Can colour attachment 1.. at `st` be drawn? A slice of a 3D texture's
 /// grid, whose rows are the grid's ([`loc_pitch`]), is no target there: the
 /// PowerVR and V3D back ends write those slots at `tex_pitch(w)`, over the
-/// neighbouring slice. The Mali back end writes each at the pitch the draw
-/// gives (`GlesDraw::target_pitches`), but takes a slice's address, which
-/// need not be on 64 bytes, as it is.
+/// neighbouring slice. The Mali's slices are a stack (`grid_cols` 1), each
+/// an image of its own on the level's pitch.
 fn slot_pitch_ok(c: &GlContext, st: &Storage) -> bool {
     match st.mem {
         Some(MemLoc::Texture(i)) => c.objs_ref().textures[i].grid_cols <= 1,

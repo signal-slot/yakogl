@@ -1417,12 +1417,9 @@ unsafe fn texture_steps(r: &mut Run, [p, vbo, ibo, fbo]: [u32; 4]) {
             glTexParameteri(target, GL_TEXTURE_MIN_FILTER, GL_NEAREST as i32);
             c
         });
-        /* the slices of a 3D texture are copied for every draw */
-        let then = if target == GL_TEXTURE_3D { Always } else { Repeated };
-        r.step(&format!("another {name} texture"), then, || glBindTexture(target, first));
-        let none = if target == GL_TEXTURE_3D { Built } else { Repeated };
-        r.step(&format!("no {name} texture"), none, || glBindTexture(target, 0));
-        r.step(&format!("a {name} texture after none"), then, || glBindTexture(target, first));
+        r.step(&format!("another {name} texture"), Repeated, || glBindTexture(target, first));
+        r.step(&format!("no {name} texture"), Repeated, || glBindTexture(target, 0));
+        r.step(&format!("a {name} texture after none"), Repeated, || glBindTexture(target, first));
     }
     /* the textures say nothing of a program that samples none; what it draws
      * into may be one */

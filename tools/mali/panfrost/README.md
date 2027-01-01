@@ -758,7 +758,13 @@ means the first constant of that name.
 Two pictures have shaders of their own (`src/pictures/targets.rs`): a pass
 into four render targets of four formats, `targets_sheet` with the four side
 by side, and `targets_ids`, put together from them with a line where the
-integer target says that one object ends.
+integer target says that one object ends. `targets_level` is `targets_sheet`
+with two of the targets in level 1 of a larger texture: the same picture.
+
+`volume_slices` (`src/pictures/volumes.rs`) draws into every slice of four
+narrow 3D textures and shows them all: each slice has a colour of its own, a
+triangle in another in its lower left corner and a white one in its upper
+right.
 
 Each picture is drawn in a child process, so a refused shader, a crash or a
 hang costs that picture only; its line in `results.tsv` says which it was

@@ -40,7 +40,7 @@ pub const NOT_BUILT_TARGET: &str =
 /// finished on the G31 (gl_test case 168, issue #31625), the stride its
 /// only difference from Mesa's frame.
 pub const INVALID_ROW_STRIDE: &str =
-    "mali jm frame: a target or depth/stencil buffer whose rows are not a multiple of 64 bytes";
+    "mali jm frame: a target's address, or its or a depth/stencil buffer's rows, are not a multiple of 64 bytes";
 /// The slots of a frame of several targets: more than a framebuffer has, an
 /// empty last one, or two of different sizes.
 pub const INVALID_SLOTS: &str = "mali jm frame: render target slots that are no frame's";
@@ -474,8 +474,7 @@ pub fn end_frame_preloaded(
     preload: &Preload,
 ) -> Result<FrameEnd, FrameError> {
     let rows_ok = |stride: u32| stride.is_multiple_of(ROW_ALIGN);
-    if open.rts.iter().flatten().any(|r| !rows_ok(r.target.row_stride))
-        || open.zs.is_some_and(|z| !rows_ok(z.row_stride))
+    if open.rts.iter().flatten().any(|r| !r.target.on_texture_rows()) || open.zs.is_some_and(|z| !rows_ok(z.row_stride))
     {
         return Err(FrameError::Invalid(INVALID_ROW_STRIDE));
     }
@@ -662,6 +661,8 @@ mod tests {
         let mut open = begin_frame(target, Some(zs(2400)), clear).unwrap();
         assert_eq!(end_frame(&mut arena, &ctx, &mut open, None).unwrap_err(), FrameError::Invalid(INVALID_ROW_STRIDE));
         let mut open = begin_frame(Target { row_stride: 2400, ..target }, None, clear).unwrap();
+        assert_eq!(end_frame(&mut arena, &ctx, &mut open, None).unwrap_err(), FrameError::Invalid(INVALID_ROW_STRIDE));
+        let mut open = begin_frame(Target { gpu: target.gpu + 32, ..target }, None, clear).unwrap();
         assert_eq!(end_frame(&mut arena, &ctx, &mut open, None).unwrap_err(), FrameError::Invalid(INVALID_ROW_STRIDE));
         let mut open = begin_frame(target, Some(zs(2432)), clear).unwrap();
         assert!(end_frame(&mut arena, &ctx, &mut open, None).is_ok());

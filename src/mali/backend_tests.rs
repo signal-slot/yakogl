@@ -1114,6 +1114,7 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
         let no_clear = state(|d| d.do_clear = false);
         /* rows of 288 bytes: the preload's texture cannot read them */
         let odd_rows = state(|d| (d.do_clear, d.target_pitch) = (false, 72));
+        let odd_address = state(|d| (d.do_clear, d.target_gpu) = (false, d.target_gpu + 32));
         let xrgb_no_clear = state(|d| (d.do_clear, d.target_format) = (false, backend::GLES_SURF_XRGB8888));
         let msaa_no_clear = state(|d| (d.do_clear, d.samples) = (false, 4));
         let byte_attrib = state(|d| d.attribs[0].format = GLES_ATTRIBF_BYTE);
@@ -1244,6 +1245,11 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
             ("u32 indices staged as u16's bytes", why(&u32_short_staged), invalid(INVALID_INDEX_SIZE)),
             ("no clear: a preloaded frame", why(&no_clear), built),
             ("no clear, rows not a multiple of 64 bytes", why(&odd_rows), not_built(frame::NOT_BUILT_PRELOAD_STRIDE)),
+            (
+                "no clear, a target at no multiple of 64 bytes",
+                why(&odd_address),
+                not_built(frame::NOT_BUILT_PRELOAD_STRIDE),
+            ),
             ("no clear on an XRGB8888 target: a preloaded frame", why(&xrgb_no_clear), built),
             ("no clear on a 4x target: a preloaded frame", why(&msaa_no_clear), built),
             ("a draw without a clear in an open frame", why_after(&[clear], &no_clear_draw), built),
@@ -1349,11 +1355,13 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
         let mut imported = draw;
         (imported.textures[0].width, imported.textures[0].stride_texels) = (8, 8);
         imported.textures[0].cpu = texel_bytes.as_ptr().cast();
+        let mut off_64 = imported;
+        off_64.textures[0].base_gpu += 16;
         let volume = |f: fn(&mut backend::GlesTextureBind)| {
-            let mut d = imported;
+            let mut d = draw;
             let t = &mut d.textures[0];
             (t.type_, t.layers, t.width, t.height, t.stride_texels, t.bytes) =
-                (backend::GLES_TEXTYPE_3D, 2, 16, 8, 16, 64 * 8);
+                (backend::GLES_TEXTYPE_3D, 2, 8, 16, 16, 64 * 16);
             f(t);
             d
         };
@@ -1409,23 +1417,9 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
                 why(&tex(|t| (t.type_, t.layers, t.height) = (backend::GLES_TEXTYPE_2D_ARRAY, 257, 16 * 257))),
                 not_built(NOT_BUILT_TEXTURE_TYPE),
             ),
-            /* a 3D texture as the GL core hands it: level 0's slices in a
-             * grid, here two 8x8 slices side by side on the 64-byte pitch,
-             * copied with the slices stacked (frame_tex_tests.rs
-             * `a_volume_is_the_shim_s`) */
-            ("a 3D texture of two slices, stacked", why(&volume(|_| {})), built),
-            (
-                "a 3D texture and no CPU view",
-                why(&volume(|t| t.cpu = core::ptr::null())),
-                invalid(INVALID_TEXTURE_STORAGE),
-            ),
-            (
-                "a 3D texture's grid past its storage",
-                why(&volume(|t| t.bytes = 64 * 7)),
-                invalid(INVALID_TEXTURE_STORAGE),
-            ),
-            /* its chain: each level's grid copied stacked
-             * (`a_volume_chain_is_copied_level_by_level`) */
+            /* a 3D texture as the GL core hands it: two 8x8 slices, one
+             * under the other (frame_tex_tests.rs `a_volume_is_the_shim_s`) */
+            ("a 3D texture of two slices", why(&volume(|_| {})), built),
             ("a 3D chain of 4 levels", why(&volume(|t| (t.mip_filter, t.mip_levels) = (1, 4))), built),
             (
                 "a 3D chain past its last level",
@@ -1434,7 +1428,7 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
             ),
             (
                 "a 3D texture of 257 slices",
-                why(&volume(|t| (t.layers, t.width, t.height) = (257, 8 * 17, 8 * 16))),
+                why(&volume(|t| (t.layers, t.height) = (257, 8 * 257))),
                 not_built(NOT_BUILT_TEXTURE_TYPE),
             ),
             ("L8 storage", why(&tex(|t| t.format = backend::GLES_TEXFMT_L8)), not_built(NOT_BUILT_TEXTURE_FORMAT)),
@@ -1457,10 +1451,11 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
                 built,
             ),
             ("mirrored repeat", why(&tex(|t| t.wrap_t = backend::GLES_WRAP_MIRRORED_REPEAT)), built),
-            ("texels off 64 bytes", why(&tex(|t| t.base_gpu += 16)), invalid(frame::INVALID_TEXTURE_ALIGN)),
+            ("texels off 64 bytes and no CPU view", why(&tex(|t| t.base_gpu += 16)), invalid(INVALID_TEXTURE_STORAGE)),
             ("no texels a row", why(&tex(|t| t.width = 0)), not_built(frame::NOT_BUILT_TEXTURE_SIZE)),
             ("8 texels a row on a 64-byte pitch: in place", why(&narrow), built),
             ("an imported image's rows of 32 bytes: copied", why(&imported), built),
+            ("an imported image 16 bytes past a multiple of 64: copied", why(&off_64), built),
             (
                 "rows of 32 bytes and no CPU view",
                 why(&tex(|t| (t.width, t.stride_texels) = (8, 8))),
@@ -1568,7 +1563,6 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
         NOT_BUILT_TEXTURE_TYPE,
         INVALID_TEXTURE_STORAGE,
         NOT_BUILT_TEXTURE_FEEDBACK,
-        frame::INVALID_TEXTURE_ALIGN,
         frame::NOT_BUILT_TEXTURE_SIZE,
     ];
     for line in lines {
@@ -1582,6 +1576,7 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
             NOT_BUILT_ZS_ELSEWHERE,
             frame::NOT_BUILT_FRAME_ROOM,
             frame::INVALID_TEXTURE,
+            frame::INVALID_TEXTURE_ALIGN,
             frame::NOT_BUILT_NO_CLEAR,
             frame::INVALID_BLEND_SHADER,
             INVALID_ATTRIBUTE_RECORDS,
@@ -4380,16 +4375,14 @@ mod gl {
     /// gl_test case 206's volume through the GL API: 16x16x4 RGBA8, levels
     /// 0, 1 and 2 from glTexImage3D (16x16x4, 8x8x2, 4x4x1), every texel its
     /// own bytes (level, slice, x, y). The GL core keeps it for this backend
-    /// as a grid of level 0's slices and a grid a level after it
-    /// (`texture_alloc_storage_3d`). A binding of that storage the way the
-    /// draw makes one for a grid (src/gl/draw.rs: the grid's sides, its
-    /// pitch, level 0's bytes), naming the three levels, is copied level by
-    /// level: each level's planes name its slices one under the other on
-    /// 64-byte rows, and every row is the texels glTexImage3D wrote for it.
-    /// So [`grid_level_at`] finds each level where the GL core put it.
+    /// as a stack of slices a level (`texture_alloc_storage_3d`). A binding
+    /// of that storage the way the draw makes one (src/gl/draw.rs: the
+    /// stack's height, its pitch, level 0's bytes), naming the three levels,
+    /// is read in place: each level's plane names it where the GL core put
+    /// it, on 64 bytes, and every row is the texels glTexImage3D wrote.
     #[test]
     #[cfg(not(feature = "report-es2"))] // GL_TEXTURE_3D is ES 3.0: refused in report-es2 (tests/es2_error_rules_texture.rs)
-    fn a_gl_volume_chain_is_copied_level_by_level() {
+    fn a_gl_volume_chain_is_read_in_place() {
         use crate::gl::names::{self, Kind};
         use crate::gl::texture::glTexImage3D;
         let (side, depth, levels) = (16usize, 4usize, 3usize);
@@ -4429,9 +4422,8 @@ mod gl {
             let c = context::current().expect("a current context");
             let slot = names::slot_of(c, Kind::Texture, tex).expect("a texture name");
             let t = c.texture_object(slot).expect("a texture object");
-            let cols = u32::from(t.grid_cols);
-            assert_eq!(cols, 2, "four slices in a grid of two columns");
-            let (gw, gh) = (t.width * cols, t.height * (depth as u32).div_ceil(cols));
+            assert_eq!(t.grid_cols, 1, "the slices are one under the other");
+            let (gw, gh) = (t.width, t.height * depth as u32);
             let bind = backend::GlesTextureBind {
                 format: backend::GLES_TEXFMT_RGBA8,
                 type_: backend::GLES_TEXTYPE_3D,
@@ -4447,20 +4439,7 @@ mod gl {
                 cpu: t.mem.cpu.cast_const(),
                 ..backend::GlesTextureBind::ZERO
             };
-            let g = slice_grid(&bind).expect("whole slices");
-            for l in 1..levels {
-                assert_eq!(
-                    grid_level_at(&bind, g, l as u32).map(|a| a.off),
-                    Some(t.level_off[l] as usize),
-                    "level {l}: where the GL core keeps it"
-                );
-            }
-            let base = 0x20_0000u64;
-            let mut data_m = vec![0u8; 0x2000];
-            let v = {
-                let mut data = Pool::new("data", base, &mut data_m).unwrap();
-                texture_of(Some(&bind), &mut data).unwrap()
-            };
+            let v = texture_of(Some(&bind), &mut Pool::new("data", 0x20_0000, &mut []).unwrap()).unwrap();
             assert!(v.volume);
             assert_eq!((v.width, v.height, v.faces, v.levels, v.mipmap), (16, 16, 4, 3, MipmapMode::NEAREST));
             let d = v.texture(0);
@@ -4471,12 +4450,13 @@ mod gl {
                 let lv = v.level[l];
                 assert_eq!((p.width, p.height, p.row_stride), (s as u32, s as u32, 64), "level {l}");
                 assert_eq!((p.slice_stride, p.size), (64 * s as u32, 64 * (s * slices) as u32), "level {l}");
+                assert_eq!(lv.gpu, t.mem.gpu + u64::from(t.level_off[l]), "level {l}: where the GL core keeps it");
                 assert_eq!(lv.gpu % 64, 0, "level {l} on 64 bytes");
                 let mut got = Vec::new();
                 for k in 0..slices as u32 {
                     for y in 0..s {
-                        let at = (v.face_gpu(k, l as u32) - base) as usize + 64 * y;
-                        got.extend_from_slice(&data_m[at..at + 4 * s]);
+                        let at = (v.face_gpu(k, l as u32) - t.mem.gpu) as usize + 64 * y;
+                        got.extend_from_slice(core::slice::from_raw_parts(t.mem.cpu.cast::<u8>().add(at), 4 * s));
                     }
                 }
                 assert_eq!(got, level_texels(l), "level {l}'s slices are its glTexImage3D texels");
@@ -6098,62 +6078,6 @@ fn a_frame_that_fits_its_first_data_chunk_takes_no_more_memory() {
         assert_eq!(attribute_buffers(&words), [(data0, (4 * v.len()) as u32)]);
     });
     assert_eq!(mali_finish(), 0);
-}
-
-/// A 3D texture's grid as the GL core lays it out for this backend
-/// (`texture_alloc_storage_3d`): 4x4 slices, five of them in three columns
-/// and two rows on one 64-byte pitch (gl_test case 48's volume). The copy
-/// stacks slice k at k * 4 rows of 64 bytes, each row the slice's own.
-#[test]
-fn a_volume_s_grid_is_copied_slice_under_slice() {
-    let (w, depth, cols) = (4usize, 5usize, 3usize);
-    let pitch = 64usize;
-    let grid_rows = depth.div_ceil(cols);
-    /* texel (x, y) of slice k: bytes k, x, y, 0xff */
-    let mut grid = vec![0u8; pitch * w * grid_rows];
-    for k in 0..depth {
-        for y in 0..w {
-            for x in 0..w {
-                let at = ((k / cols) * w + y) * pitch + ((k % cols) * w + x) * 4;
-                grid[at..at + 4].copy_from_slice(&[k as u8, x as u8, y as u8, 0xff]);
-            }
-        }
-    }
-    let t = backend::GlesTextureBind {
-        format: backend::GLES_TEXFMT_RGBA8,
-        type_: backend::GLES_TEXTYPE_3D,
-        layers: depth as u16,
-        base_gpu: 0x10_0000,
-        width: (w * cols) as u32,
-        height: (w * grid_rows) as u32,
-        stride_texels: (pitch / 4) as u32,
-        bytes: grid.len() as u32,
-        min_linear: 1,
-        linear_filter: 1,
-        wrap_r: backend::GLES_WRAP_CLAMP_TO_EDGE,
-        cpu: grid.as_ptr().cast(),
-        ..backend::GlesTextureBind::ZERO
-    };
-    let base = 0x20_0000u64;
-    let mut data_m = vec![0u8; 0x1000];
-    let tex = {
-        let mut data = Pool::new("data", base, &mut data_m).unwrap();
-        texture_of(Some(&t), &mut data).unwrap()
-    };
-    assert!(tex.volume && !tex.array && !tex.is_cube());
-    assert_eq!((tex.width, tex.height, tex.faces, tex.levels), (4, 4, 5, 1));
-    assert_eq!(tex.wrap_r, WrapMode::CLAMP_TO_EDGE);
-    let lv = tex.level[0];
-    assert_eq!(lv.row_stride, 64);
-    for k in 0..depth {
-        for y in 0..w {
-            let at = (tex.face_gpu(k as u32, 0) - base) as usize + y * 64;
-            let want: Vec<u8> = (0..w).flat_map(|x| [k as u8, x as u8, y as u8, 0xff]).collect();
-            assert_eq!(&data_m[at..at + 16], &want[..], "slice {k}, row {y}");
-        }
-    }
-    let p = tex.plane(0, 0);
-    assert_eq!((p.pointer, p.slice_stride, p.size), (lv.gpu, 4 * 64, 5 * 4 * 64));
 }
 
 /// gl_test case 106's three draw buffers across frames (issue #20): a
