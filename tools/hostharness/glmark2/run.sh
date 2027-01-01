@@ -46,6 +46,13 @@
 #   GM2_REATTACH=1   turn on the gl re-attach guard (gl_set_reattach_same_keeps,
 #                    shim.c) before the first GL call; "gm2: reattach guard on"
 #                    in each log. Default off, as the library's.
+#   GM2_DK_POOL=1    on the Vivante (the only GPU then, GM2_WRITE=0): the
+#                    STM32MP257F-DK's library (the vivante-st profile, the
+#                    test knobs for its kick log) over that board's glmark2
+#                    carve-out, pool, deferred frees and window, so that every
+#                    buffer has its address on the board, and one line per kick
+#                    and per allocation with them (README.md, "The
+#                    STM32MP257F-DK's addresses"). Unset or 0: off
 #   GM2_PROFILE=1    time every GL and EGL call per entry point and phase
 #                    (shim.c "gm2: gl-time" lines) and write
 #                    <out>/profile-<gpu>.md (report.py --profile)
@@ -91,6 +98,13 @@ esac
 case "${GM2_MALI_SHADER_NIR:-1}" in
   0 | 1) ;;
   *) die "GM2_MALI_SHADER_NIR must be 0 (the old walks alone) or 1 (the default), not '${GM2_MALI_SHADER_NIR}'" ;;
+esac
+DK_POOL="${GM2_DK_POOL:-0}"
+case "$DK_POOL" in
+  0) ;;
+  1) [ "${GPUS[*]}" = vivante ] || die "GM2_DK_POOL=1 is the STM32MP257F-DK's: name vivante as the only gpu"
+     [ "${GM2_WRITE:-1}" = 0 ] || die "GM2_DK_POOL=1 is not the findings' run: set GM2_WRITE=0" ;;
+  *) die "GM2_DK_POOL must be 0 or 1, not '$DK_POOL'" ;;
 esac
 [ "${GM2_PERF:-0}" = 1 ] && GM2_PROFILE=1
 PROFILE="${GM2_PROFILE:-0}"
@@ -174,6 +188,10 @@ carveout_bytes() {
     esac
   }
 }
+if [ "$DK_POOL" = 1 ]; then
+  # the DK image's own pool refuses what does not fit, not linux.c's budget
+  export YAKOGL_GC_CARVEOUT_BYTES=0
+fi
 IMX8MP_OVERLAY="$ROOT/driver/samples/zephyr/glmark2/boards/verdin_imx8mp_mimx8ml8_a53.overlay"
 IMX8MP_DTS="$ROOT/driver/boards/toradex/verdin_imx8mp/verdin_imx8mp_mimx8ml8_a53.dts"
 if [ -z "${YAKOGL_GC_CARVEOUT_BYTES:-}" ]; then
@@ -187,6 +205,8 @@ if [ -z "${YAKOGL_GC_CARVEOUT_BYTES:-}" ]; then
   GC_BOARD_BYTES=$(( 800 * 600 * 4 + 1280 * 800 * 4 ))
   export YAKOGL_GC_CARVEOUT_BYTES=$(( gc_carve - GC_BOARD_BYTES ))
   gc_note="the carve-out of ${gc_from#"$ROOT"/}, $gc_carve bytes, less $GC_BOARD_BYTES for the board's window and screen"
+elif [ "$DK_POOL" = 1 ]; then
+  gc_note="no budget: GM2_DK_POOL=1 has the STM32MP257F-DK's pool"
 else
   gc_note="from the environment"
 fi
@@ -272,12 +292,21 @@ for f in "${cxx_src[@]}" "${c_src[@]}"; do
   [ "$f" = shared-library.cpp ] && o="$GMO/shared-library.gm2.o"
   gm_objs+=("$o")
 done
-g++ -O1 -g -Wall -std=c++17 "${gm_inc[@]}" "${gm_def[@]}" -I"$HERE" -c "$HERE/host_main.cpp" -o "$GMO/host_main.o"
+dk_def=()
+[ "$DK_POOL" = 1 ] && dk_def=(-DGM2_DK_POOL)
+g++ -O1 -g -Wall -std=c++17 "${gm_inc[@]}" "${gm_def[@]}" "${dk_def[@]}" -I"$HERE" -c "$HERE/host_main.cpp" -o "$GMO/host_main.o"
 # shim.c's timing wrappers (GM2_PROFILE): one per entry point of YakoGL's
 # GLES2 and EGL headers
 python3 -I "$HERE/gen_timed.py" "$ROOT/include/GLES2/gl2.h" "$ROOT/include/GLES2/gl2ext.h" \
   "$ROOT/include/EGL/egl.h" "$ROOT/include/EGL/eglext.h" > "$GMO/gm2-timed.h"
-gcc -O1 -g -Wall -std=gnu11 -I"$ROOT/include" -I"$HERE" -I"$GMO" -c "$HERE/shim.c" -o "$GMO/shim.o"
+gcc -O1 -g -Wall -std=gnu11 "${dk_def[@]}" -I"$ROOT/include" -I"$HERE" -I"$GMO" -c "$HERE/shim.c" -o "$GMO/shim.o"
+# GM2_DK_POOL: the DK image's allocator, OSAL and board layer (dk-build.sh)
+dk_objs=()
+if [ "$DK_POOL" = 1 ]; then
+  dk_carve=$("$HERE/dk-build.sh" "$GMO") || die "dk-build.sh failed"
+  echo "GM2_DK_POOL=1: carve-out $dk_carve" | tee -a "$OUT/gc-settings.txt"
+  dk_objs=("$GMO"/dk-{render,osal,pool,board}.o)
+fi
 # the Mali's: with the table that answers its OSAL contract (shim.c GM2_MALI)
 for g in "${GPUS[@]}"; do
   if [ "$g" = mali ]; then
@@ -313,19 +342,22 @@ LIB_CFLAGS="-Os -g${CFLAGS:+ $CFLAGS}"
 # fat LTO with one codegen unit ends each build on one core for minutes, so
 # one after the other they took the sum of those tails (issue #25946).
 build_lib() {
-  local g=$1 B="$OUT/lib-$1" src="$ROOT" shim="$GMO/shim.o"
+  local g=$1 B="$OUT/lib-$1" src="$ROOT" shim="$GMO/shim.o" dk_lib=OFF
   echo "glmark2: libyakogl.a for $g ($CARGO_BIN)"
+  # the DK's library: its profile, and the test knobs for its kick log, as an
+  # image with CONFIG_GLMARK2_KICK_SERIES has them
+  [ "$DK_POOL" = 1 ] && dk_lib=ON
   # the Mali: the top-level CMake takes powervr|vivante|v3d|v3d71 only, so its
   # archive comes from mali/CMakeLists.txt (the same crate and assembly,
   # MALI_CONFIG's features of tools/check.sh on the Linux OSAL)
   [ "$g" = mali ] && src="$HERE/mali" shim="$GMO/shim-mali.o"
   cmake -S "$src" -B "$B" -DCMAKE_C_FLAGS="$LIB_CFLAGS" -DYAKOGL_OSAL=linux -DYAKOGL_GPU="$g" -DYAKOGL_SHADERC=online \
-    -DYAKOGL_REPORT_ES2=ON -DYAKOGL_TEST_KNOBS=OFF -DYAKOGL_CARGO_PROFILE=release -DYAKOGL_CARGO="$CARGO_BIN" \
+    -DYAKOGL_REPORT_ES2=ON -DYAKOGL_TEST_KNOBS="$dk_lib" -DYAKOGL_VIVANTE_ST="$dk_lib" -DYAKOGL_CARGO_PROFILE=release -DYAKOGL_CARGO="$CARGO_BIN" \
     -DYAKOGL_MALI_SHADER_NIR="$([ "${GM2_MALI_SHADER_NIR:-1}" = 0 ] && echo OFF || echo ON)" > "$B.cmake.log" 2>&1 ||
     { tail -20 "$B.cmake.log"; die "cmake ($g) failed"; }
   cmake --build "$B" --target yakogl_archive -j "$(nproc)" >> "$B.cmake.log" 2>&1 ||
     { tail -30 "$B.cmake.log"; die "building libyakogl.a ($g) failed"; }
-  g++ -o "$OUT/glmark2-host-$g" "$GMO/host_main.o" "$shim" "${gm_objs[@]}" "$B/libyakogl.a" \
+  g++ -o "$OUT/glmark2-host-$g" "$GMO/host_main.o" "$shim" "${dk_objs[@]}" "${gm_objs[@]}" "$B/libyakogl.a" \
     -lm -lpthread -ldl || die "linking glmark2-host-$g failed"
 }
 # Each build's lines are printed after it ends, in the order of GPUS; any
@@ -394,6 +426,11 @@ export -f run_entry
 export OUT SIZE FRAMES PROFILE OFFSCREEN
 printf '%s\n' "${jobs[@]}" | xargs -P "$JOBS" -L1 bash -c 'run_entry $0 $1'
 echo "glmark2: runs done in $OUT/logs"
+if [ "$DK_POOL" = 1 ]; then
+  # the logs are the result: report.py would list every address as a finding
+  echo "glmark2: exit statuses: $(cat "$OUT"/logs/vivante/*.rc | sort | uniq -c | tr -s ' \n' ' ')(count status)"
+  exit 0
+fi
 # the entries whose GC7000 allocations the carve-out refused (linux.c's
 # "out of the N-byte GC carve-out" lines, the first 16 per process)
 if [ -d "$OUT/logs/vivante" ]; then

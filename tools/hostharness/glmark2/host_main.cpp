@@ -36,6 +36,10 @@
  * A scene whose set-up logged a failed shader compile or program link ends
  * "failed" with no frame drawn, also when glmark2's set-up went on (terrain,
  * desktop blur): the board sample's rule (its after_scene_setup, #11424).
+ *
+ * Built with GM2_DK_POOL (run.sh GM2_DK_POOL=1, README.md) the window is the
+ * STM32MP257F-DK's board_window(), and dk_pool.c is told the scenes and the
+ * frames where the board sample tells its kick log.
  */
 #include <cstdint>
 #include <cstdio>
@@ -136,7 +140,17 @@ class NativeStateHost : public NativeState
 public:
     ~NativeStateHost() override { std::free(buf_); }
 
+#if defined(GM2_DK_POOL)
+    /* Before eglInitialize, as the board sample calls board_window() before
+     * it has a canvas: the window lies in the pool before all that is EGL's. */
+    bool init_display() override
+    {
+        const auto &size = Options::size;
+        return nw_.phys != 0 || gm2_dk_window(size.first, size.second, &nw_) == 0;
+    }
+#else
     bool init_display() override { return true; }
+#endif
 
     /* EGL_DEFAULT_DISPLAY */
     void *display() override { return nullptr; }
@@ -146,6 +160,12 @@ public:
         if (p.width <= 0 || p.height <= 0 || p.width > 8192 || p.height > 8192) {
             return false;
         }
+#if defined(GM2_DK_POOL)
+        /* one window a run, as on the board */
+        if (static_cast<uint32_t>(p.width) != nw_.width || static_cast<uint32_t>(p.height) != nw_.height) {
+            return false;
+        }
+#else
         std::free(buf_);
         const size_t stride = static_cast<size_t>(p.width) * 4u;
         buf_ = std::aligned_alloc(4096, (stride * p.height + 4095) & ~size_t(4095));
@@ -158,14 +178,15 @@ public:
         nw_.height = p.height;
         nw_.stride_bytes = stride;
         nw_.format = GLES_NATIVE_FORMAT_XRGB8888;
+#endif
         props_ = WindowProperties(p.width, p.height, false, 0, {});
         return true;
     }
 
     void *window(WindowProperties &p) override
     {
-        p = buf_ ? props_ : WindowProperties();
-        return buf_ ? &nw_ : nullptr;
+        p = nw_.phys ? props_ : WindowProperties();
+        return nw_.phys ? &nw_ : nullptr;
     }
 
     void visible(bool) override {}
@@ -198,6 +219,9 @@ public:
         gl_errors_ = yakogl_gl_errors_raised();
         incomplete_ = yakogl_incomplete_texture_draws();
         s_shader_errors.arm();
+#if defined(GM2_DK_POOL)
+        gm2_dk_mem(static_cast<unsigned>(bench_iter_ - benchmarks_.begin()), "before setup");
+#endif
     }
 
     void after_scene_setup() override
@@ -206,10 +230,25 @@ public:
             scene_setup_status_ = SceneSetupStatusFailure;
             scene_->running(false);
         }
+#if defined(GM2_DK_POOL)
+        gm2_dk_scene(scene_->info_string().c_str());
+#endif
     }
+
+#if defined(GM2_DK_POOL)
+    void draw() override
+    {
+        gm2_dk_frame();
+        MainLoop::draw();
+    }
+#endif
 
     void log_scene_result() override
     {
+#if defined(GM2_DK_POOL)
+        gm2_dk_scene("");
+        gm2_dk_mem(static_cast<unsigned>(bench_iter_ - benchmarks_.begin()), "end");
+#endif
         MainLoop::log_scene_result();
         const char *st = scene_setup_status_ == SceneSetupStatusSuccess       ? "ok"
                          : scene_setup_status_ == SceneSetupStatusUnsupported ? "unsupported"

@@ -73,7 +73,8 @@ submitted <s>` line after every draw, the framebuffer it rendered into, the
 kick holding it and the kicks submitted so far, to read a scene's pass
 order; `shim.c`), `GM2_PROFILE`, `GM2_PERF` and `GM2_ENTRIES` (Profile,
 below), `GM2_GCCOST=1` (GC7000: per-frame GPU waits, cache maintenance
-bytes, kicks and their targets; GC7000 costs, below), the V3D's settings `YAKOGL_V3D_*` and the GC7000's `YAKOGL_GC_CARVEOUT_BYTES`
+bytes, kicks and their targets; GC7000 costs, below), `GM2_DK_POOL=1` (GC7000:
+the STM32MP257F-DK's buffer addresses, below), the V3D's settings `YAKOGL_V3D_*` and the GC7000's `YAKOGL_GC_CARVEOUT_BYTES`
 (below). It needs
 gcc, g++, cmake, cargo, objcopy and python3, and no network.
 
@@ -156,6 +157,71 @@ above 3/4 of the modelled carve-out: at the board's 64 MiB, terrain peaked
 at 83% (51 MB) and refract at 79% here with no error, while every i.MX8MP
 common set raised GL errors; with the glmark2 image's 240 MiB the board
 raised none (b421b447, issue #814).
+
+### The STM32MP257F-DK's addresses
+
+On the boards a scene's speed can depend on where its buffers lie. With
+`GM2_DK_POOL=1` every GPU buffer of a Vivante run gets the address it has in
+the STM32MP257F-DK's glmark2 image, and the run prints them. Off by default.
+It takes `vivante` as the only GPU and `GM2_WRITE=0`:
+
+```sh
+GM2_WRITE=0 GM2_DK_POOL=1 GM2_ENTRIES='^refract$' \
+  tools/hostharness/glmark2/run.sh "$GLMARK2_SRC" build/glmark2-dk vivante
+```
+
+`run.sh` runs each entry in a process of its own. On the board the scenes of
+a list share one pool, and the window buffer a scene starts on depends on how
+many frames the scenes before it drew. To get a list's addresses, run the
+binary `run.sh` built with the whole list and the frames each scene drew on
+the board:
+
+```sh
+mkdir -p build/glmark2-dk/list
+GM2_CAPTURE=build/glmark2-dk/list build/glmark2-dk/glmark2-host-vivante --size 800x600 \
+  -b refract:nframes=257 -b jellyfish:nframes=602 -b refract:nframes=260 2> list.log
+```
+
+The lines, on stderr with the library's (in `logs/vivante/<i>.log`):
+
+* `glmark2-kick: <scene>: f= n= id= to= targets= draws= clears= verts= slot=
+  cmd= arena= ring= vs= fs= ...` per kick, written by the board sample's own
+  formatter (`gm_kick_series.h`). A kick outside a scene's frames, which the
+  board does not log, has `(set-up)` for the scene.
+* `glmark2-mem: entry <i> <before setup|end>: osal(gc) mem: ...`: the pool,
+  as the board prints it around each scene.
+* `gm2: dk-alloc gpu= bytes= align= call=<entry point> for=<object>` per
+  allocation, with the buffer object, texture or renderbuffer the call gives
+  storage to (`vertex-buffer:1`, `texture:2/1600x1200/level0/depth`,
+  `window/depth`, `window/colour`). The object is taken from the GL or EGL
+  call in progress; `for=-` is a call that names none: a draw (program code,
+  stream memory) or `eglInitialize` (the command slots and arenas).
+
+What it models: the addresses follow from the order of the allocations and
+frees, and from the code that places them, which is the image's own and is
+compiled unchanged by `dk-build.sh`: `driver/src/vivante/gc_render.c` (the
+pool), `src/osal/zephyr_gc.c` (the alignment, and frees held while a frame is
+recorded) and `board_stm32mp2.c` (the window's two buffers, taken before
+`eglInitialize`). The carve-out's address and size are read from the image's
+overlay. The library is built with the `vivante-st` profile and the test
+knobs, which the kick log needs.
+
+What it does not model:
+
+* The GPU's time. A kick has completed when its submit returns, so a path the
+  library takes only while the GPU is busy does not run, and a block that is
+  freed there on the board at another moment can lie elsewhere. Do not combine
+  the mode with `GM2_GCCOST_GPU=lag`, the default of `GM2_GCCOST=1`; set
+  `GM2_GCCOST_GPU=done`.
+* The ring: `ring=` is 0, and a kick has `no retire record` and no counters.
+* Failed submits, GPU resets, and reading a picture back after a scene.
+* Another display mode than 1920x1080, and any other board.
+* `YAKOGL_CS_DUMP` and `YAKOGL_MEM_DUMP`, which are linux.c's: the pool's
+  memory is not in them.
+
+`report.py` does not run in this mode: the logs are the result.
+`dk-pool-selftest.sh` checks the placement and the lines without glmark2's
+sources.
 
 ## Profile
 
@@ -344,6 +410,7 @@ V3D's job order.
 | `run.sh` | Compiles glmark2's sources unchanged (the list the Zephyr image compiles, with upstream's own `libmatrix/util.cc`), builds `libyakogl.a` per GPU with the top-level CMake (`YAKOGL_OSAL=linux`, `YAKOGL_GPU=powervr\|vivante\|v3d`, `YAKOGL_SHADERC=online`, `YAKOGL_REPORT_ES2=ON`, release: the board images' shader back end and reported version), links, and runs one process per list entry: `--size 800x600 -b :nframes=3 -b <entry>`. Then it calls `report.py`, once for the PowerVR and the GC7000 and once for the V3D. |
 | `host_main.cpp` | Upstream's `main.cpp` with a window system of its own. The native window is a `struct gles_native_window` over a malloc'd XRGB8888 buffer, which linux.c maps at its host address (the V3D: with `map_phys`, at a GPU VA of its own, as the Pi 4's OSAL does). A `MainLoop` subclass prints `gm2: scene-begin` and `gm2: scene-end <scene>: <status> frames= draws= refused= gl_errors= incomplete_draws=` (the last two are the GL core counters the board's GLMARK2 record carries; `report.py` checks them against the library's own lines). A scene whose set-up logged a failed shader compile or program link is `failed` and draws no frame, the board sample's rule (`driver/docs/glmark2.md`, "The score"). |
 | `shim.c`, `shim.h` | `dlopen`/`dlsym` for glmark2's `SharedLibrary` (renamed in `shared-library.o` only, with `objcopy --redefine-sym`): YakoGL is linked in, as on the Zephyr image. Every symbol is a wrapper of this file or what `eglGetProcAddress` answers. The wrappers log `gm2:` lines on stderr, where linux.c logs the library's own lines, so the order is kept. They also write each shader text to `out/capture/<gpu>/<fnv64>.<stage>`. With `GM2_PROFILE=1` every symbol is wrapped once more in a timing wrapper (Profile, above). With `GM2_GCCOST=1` it also puts an OSAL table of its own in front of linux.c's (GC7000 costs, above). |
+| `dk_pool.c`, `dk_board.c`, `dk_zephyr.h`, `dk-build.sh` | `GM2_DK_POOL=1` only: the GPU and the display under the STM32MP257F-DK's allocator, OSAL and board layer, the lines it prints, and the script that compiles them (also for `dk-pool-selftest.sh` and its `dk_pool_selftest.c`). |
 | `gen_timed.py` | Writes the timing wrappers' entry-point list (`gm2-timed.h`) from YakoGL's GLES2 and EGL headers; `run.sh` runs it at every build. |
 | `report.py` | Reads the logs and captures. It writes `<out>/shaders/*.glsl` and `index.txt` (with `--shaders`), and the generated parts of `FINDINGS.md` and `FINDINGS-v3d.md` (the V3D's with a GPU memory table: each entry's carve-out high-water, the longest free run at exit, the allocations refused). |
 
