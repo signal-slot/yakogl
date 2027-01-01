@@ -71,21 +71,38 @@ config YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER
 	help
 	  With the geometry phase out of parameter memory and no 3D render
 	  running to free some (A = 0), the firmware waits for a partial
-	  render: today it never arrives, the kick does not complete, and the
-	  run ends in the 10 s stop (gl_test case 175, refusehang). With this
-	  every geometry command carries the PR fence words {timeline,
-	  seq - 1} and a second UPDATE to a geometry timeline word, and every
-	  kick gains a FENCE_PR, a 3D_PR and an UPDATE before today's FENCE,
-	  3D and UPDATE - the order and arithmetic of Linux drm/imagination
-	  (pvr_queue.c) and Mesa's srvkm (gpu::pvr::render::submit;
-	  docs/notes/pvr-render-pool.md, "Design: the firmware's partial
-	  render"). The 3D_PR is a byte copy of the 3D command, or, when the
-	  back end fills the kick's frag_pr block, a scratch PR: the PR PBE
-	  words and PR EOT data from that block, and the SPM scratch flag on
-	  both fragment commands. Without it every command and word is what
-	  it was. Independent of YAKOGL_DRV_GPU_PVR_FL_GROW_ON_DEMAND;
-	  gl_test case 175 is the board gate. Off until gl_test and glmark2
-	  have run with it, knob off and on.
+	  render: without this it never arrives, the kick does not complete,
+	  and the render service stops (gl_test case 175, refusehang).
+	  With this every geometry command is followed by a second UPDATE,
+	  to a geometry timeline word, and a kick that is offered a partial
+	  render also carries the PR fence words {timeline, seq - 1} in its
+	  geometry command and queues a FENCE_PR, a 3D_PR and an UPDATE
+	  before its FENCE, 3D and UPDATE - the order and arithmetic of Linux
+	  drm/imagination (pvr_queue.c) and Mesa's srvkm
+	  (gpu::pvr::render::submit; docs/notes/pvr-render-pool.md, "Design:
+	  the firmware's partial render"). Which kicks:
+	  - the back end filled the kick's frag_pr block: the 3D_PR is a
+	    scratch PR, with the PR PBE words and PR EOT data from that block,
+	    and both fragment commands carry the SPM scratch flag;
+	  - the block is zero and the 3D stores no colour: the 3D_PR is a
+	    byte copy of the 3D command;
+	  - the block is zero and the 3D stores colour: no 3D_PR and no PR
+	    fence words. A copy would drop the tiles' colour, so running out
+	    of parameter memory in such a kick ends in a stop that names the
+	    reason. The first such kick of a boot is also logged.
+	  The back end's PVR_BACKEND_OPT_PARTIAL_RENDER follows this option
+	  by itself, unless the application sets it. It fills frag_pr only
+	  for the frames its SPM load shaders can reload: one colour
+	  attachment (a 4x sample store beside it counts as the same one) of
+	  one output dword at one sample or 4x, or of two at one sample; no
+	  tile buffer, not a mipmap-chain level, and only if the scratch and
+	  the programs can be had (pr_fill, src/pvr/backend.rs).
+	  Without this option every command and word is what it was.
+	  Independent of YAKOGL_DRV_GPU_PVR_FL_GROW_ON_DEMAND.
+	  Opt-in, default n. The board records are in tools/cts/log/; the
+	  newest of the regression set with the knob off and on is
+	  2027-01-01-am62p-gltest-bbe9c628-pr-regress/, and of the partial
+	  render's paths 2027-01-01-am62p-gltest-bbe9c628-pr-paths/.
 
 config YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT
 	int "Where the 3D and 3D_PR carry pds_pr_bgnd (0: none, 4: D) (experimental)"
