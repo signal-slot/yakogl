@@ -194,6 +194,16 @@ would report ES 2.0.
 The image is `$IMX8MP_OUT/es3-$HEAD8/zephyr/zephyr.bin`. Name it after the commit it is built from, because
 results are reported against that hash.
 
+**4x framebuffer objects (`MSAA_FBO`).** `MSAA_FBO=1` adds `driver/samples/zephyr/deqp/msaa-fbo.conf`
+(`CONFIG_YAKOGL_MSAA_FBO=y`, the crate's `msaa-fbo` feature) to the image: `GL_MAX_SAMPLES` is 4, and
+framebuffer objects can have four samples. Unset, it is 1 for the X2's GLES3 image (`IMX8MP_BOARD=x2` with
+`DEQP_MODULE=gles3`, which `--gles3` sets) and off for every other board and module, so the command above, without
+`IMX8MP_BOARD=x2`, builds without it. `MSAA_FBO=1` or `MSAA_FBO=0` overrides the default: build the X2 image
+without the feature with `MSAA_FBO=0`. The script of a commit older than `1f65d274a` has no such default, so an X2
+build from one needs `MSAA_FBO=1` given explicitly (a commit older than `d9f15d304`, `9bc82915` for one, does not
+read the variable at all). A slice from an image that is not the default build carries `variant=` in its
+`slice.txt` (`tools/cts/log/README.md`).
+
 **Footprint.** The gles2 table image was 221,282,304 bytes in the 256 MiB `a53_ddr_section`
 (imx8mp-plan1.md). Measured for the gles3 table image built from commit `6ddba20c` (`es3-6ddba20c`):
 `zephyr.bin` 16,443,032 bytes (sha256 `a5213848…4620e4`). The sections of `zephyr.elf` (`zephyr.stat`):
