@@ -133,9 +133,6 @@ impl<'s> Fs<'s> {
         out: &mut [Val; 4],
     ) -> Result<(), MaliError> {
         let u = Val::Undef;
-        if self.nir.nifs >= nir::MAX_IFS {
-            return Err(MaliError::BlockTableFull);
-        }
         if self.nsizes >= MAX_SIZE_QUERIES {
             return Err(MaliError::TexCount);
         }
@@ -188,9 +185,7 @@ impl<'s> Fs<'s> {
         for id in first..self.nir.n {
             self.origin[id] = at as u16;
         }
-        let seq = self.nir.nseq;
-        self.nir.nseq += 1;
-        self.nir.ifs[self.nir.nifs] = nir::IfRegion {
+        self.nir.push_if(nir::IfRegion {
             cond,
             before,
             then_first,
@@ -201,11 +196,10 @@ impl<'s> Fs<'s> {
             live: true,
             guard: false,
             brk: None,
-            seq,
+            seq: 0,
             single: false,
             inot: true,
-        };
-        self.nir.nifs += 1;
+        })?;
         self.sizes[self.nsizes] = SizeQuery { sampler, node: d, out: outs, index: 0, live: false };
         self.nsizes += 1;
         out[..3].copy_from_slice(&outs);

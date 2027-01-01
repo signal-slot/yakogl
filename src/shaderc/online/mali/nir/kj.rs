@@ -126,12 +126,7 @@ pub(super) fn vs_kj_exit(
             }
         }
     }
-    if vs.nifs >= MAX_IFS {
-        return Err(MaliError::BlockTableFull);
-    }
-    let seq = vs.nseq;
-    vs.nseq += 1;
-    vs.ifs[vs.nifs] = IfRegion {
+    vs.push_if(IfRegion {
         cond,
         before,
         then_first,
@@ -142,11 +137,10 @@ pub(super) fn vs_kj_exit(
         live: true,
         guard: false,
         brk: Some(s.lp),
-        seq,
+        seq: 0,
         single: false,
         inot: false,
-    };
-    vs.nifs += 1;
+    })?;
     Ok(())
 }
 

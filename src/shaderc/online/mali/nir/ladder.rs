@@ -212,12 +212,7 @@ pub(super) fn vs_ladder_close(
             group_of[n] = 0xF000 | i as u16;
             pass_of[n] = i as u8;
         }
-        let seq = vs.nseq;
-        vs.nseq += 1;
-        if vs.nifs == MAX_IFS {
-            return Err(MaliError::LoopVertex);
-        }
-        vs.ifs[vs.nifs] = IfRegion {
+        vs.push_if(IfRegion {
             cond,
             before,
             then_first,
@@ -228,11 +223,10 @@ pub(super) fn vs_ladder_close(
             live: true,
             guard: false,
             brk: None,
-            seq,
+            seq: 0,
             single: false,
             inot: false,
-        };
-        vs.nifs += 1;
+        })?;
     }
     Ok(())
 }
