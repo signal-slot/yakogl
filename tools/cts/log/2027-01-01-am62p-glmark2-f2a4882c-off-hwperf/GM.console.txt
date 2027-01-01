@@ -1,0 +1,877 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2027 Signal Slot, Inc.
+# 2027-01-01-am62p-glmark2-f2a4882c-off-hwperf: GM, the console of the run (board.sh console.txt, redacted)
+14:20:04 [   79.112171] IOCTL failed: 000000006cfadd08 id=0x10000, sub_id=0x10003 action=1, status_code=0x80000007
+14:20:05 [   80.411354] watchdog: watchdog0: watchdog did not stop!
+14:20:05 [   80.717868] systemd-shutdown[1]: Failed to disable hardware watchdog, ignoring: Device or resource busy
+14:20:05 [   80.727348] watchdog: watchdog0: watchdog did not stop!
+14:20:05 [   80.839535] failed to disconnect on suspend
+14:20:05 [   80.845855] reboot: Restarting system
+14:20:06 �
+14:20:06 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+14:20:06 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+14:20:06 Changed A53 CPU frequency to 1250000000Hz (U grade) in DT
+14:20:06 SPL initial stack usage: 17088 bytes
+14:20:06 Trying to boot from MMC1
+14:20:06 Authentication passed
+14:20:06 Authentication passed
+14:20:06 Authentication passed
+14:20:06 Loading Environment from nowhere... OK
+14:20:06 init_env from device 9 not supported!
+14:20:06 Authentication passed
+14:20:06 Authentication passed
+14:20:06 Starting ATF on ARM64 core...
+14:20:06 
+14:20:06 NOTICE:  BL31: v2.13.0(release):v2.13.0-259-ge0c4d3903b-dirty
+14:20:06 NOTICE:  BL31: Built : 00:00:00, Jan  1 1970
+14:20:06 
+14:20:06 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+14:20:06 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+14:20:06 SPL initial stack usage: 1920 bytes
+14:20:06 HW CFG: 0x00
+14:20:06 Trying to boot from MMC1
+14:20:06 Authentication passed
+14:20:06 Authentication passed
+14:20:08 
+14:20:08 
+14:20:08 U-Boot 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+14:20:08 
+14:20:08 SoC:   AM62PX SR1.0 HS-FS
+14:20:08 DRAM:  2 GiB
+14:20:08 optee optee: OP-TEE: revision 4.7 (a9690ae39995af36)
+14:20:08 Core:  161 devices, 34 uclasses, devicetree: separate
+14:20:08 MMC:   <userhost>: 0, <userhost>: 1
+14:20:08 Loading Environment from MMC... OK
+14:20:08 In:    serial@2800000
+14:20:08 Out:   serial@2800000
+14:20:08 Err:   serial@2800000
+14:20:08 Model: Toradex 0099 Verdin AM62P Quad 2GB WB IT V1.0B
+14:20:08 Serial#: <serial>
+14:20:08 Carrier: Toradex Dahlia V1.1C, Serial# <serial>
+14:20:08 am65_cpsw_nuss ethernet@8000000: K3 CPSW: nuss_ver: 0x6BA01903 cpsw_ver: 0x6BA81903 ale_ver: 0x00290105 Ports:2
+14:20:08 Net:   eth0: ethernet@8000000port@1 [PRIME]Could not get PHY for <userhost>: addr 7
+14:20:08 am65_cpsw_nuss_port ethernet@8000000port@2: phy_connect() failed
+14:20:08 
+14:20:08 Hit any key to stop autoboot:  0 
+14:20:08 yakogl-netboot: once=GM-2c9fede841170f19-1798813173
+14:20:08 Saving Environment to MMC... Writing to MMC(0)... OK
+14:20:08 yakogl-netboot: cleared
+14:20:08 14241264 bytes read in 101 ms (134.5 MiB/s)
+14:20:08 yakogl-netboot: go 0x82000000
+14:20:08 ## Starting application at 0x82000000 ...
+14:20:08 sample: build tree=v0.1.0-10535-gf2a4882c0 table=6c5b8a70
+14:20:08 I: rti_arm: armed preload 0xef rate 32768 Hz: expiry 60000 ms, fed for 900 s
+14:20:08 board: watchdog armed
+14:20:08 I: Cadence DSI id 0xcadd5131, IP_CONF 0x948490d0
+14:20:08 I: D-PHY: WIZ at +0xf00 (MOD_VER 0x69924881)
+14:20:08 I: VP clock source 51200000 Hz (pixel clock 51200000 Hz)
+14:20:08 I: DSS rev 0x64040901
+14:20:08 I: DSS ready: VP2 1024x600 @ 51200000 Hz, safety layer ARGB8888 at 0x8492a000
+14:20:08 I: TISCI: power domain 237 on
+14:20:08 I: TISCI: power domain 242 on
+14:20:08 I: TISCI: GPU clock 237/3 = 800000000 Hz
+14:20:08 I: TISCI: GPU clock 237/3 runs at 800000000 Hz
+14:20:08 I: GPU regs 0xfd80000 (512 KiB) mapped at 0xfd80000
+14:20:08 I: CORE_ID = 0x002400350068031c -> BVNC 36.53.104.796
+14:20:08 I: PowerVR BXS-4-64 MC1 alive (BVNC 36.53.104.796)
+14:20:08 I: GPU bring-up milestone 1 complete (power + BVNC readback)
+14:20:08 I: GPU core clock measured: 800 MHz (CR_TIMER 31252 ticks in 10 ms)
+14:20:08 I: GPU carveout phys 0xa0000000 (256 MiB) mapped at 0x91e00000
+14:20:08 I: DDK FW: code@0x0 (196608 B), data@0x80000 (135168 B), objs from 0xc0000
+14:20:08 I: DDK FW: 229376-byte image for DDK 25.2 loaded (code 0x0, data 0x80000, rodata 0xa0000)
+14:20:08 I: runtime cfg: ActivePMLatency 5 ms
+14:20:08 I: HWPerf on: buffer 1024 KiB at fw 0x400d9000, filter 0x030307080ffbfffe
+14:20:08 I: FWIF structs built (KCCB/FWCCB/sysinit/osinit); heap used to 0x1d9c00
+14:20:08 I: MMU: FW heap mapped (4096 KiB main + 192 KiB config of the 32 MiB window), PC root phys=0xa0430000
+14:20:08 I: M3 complete (MMU + FW load + FWIF structs). Booting FW core...
+14:20:08 I: FW boot: firmware_started=0x1 after ~1 ms
+14:20:08 I: GPU bring-up milestone 4 complete (firmware booted)
+14:20:08 I: DDK FW: skipping open-FW healthcheck; render KICK drives the FW
+14:20:08 I: render: scaffolding built; awaiting final cmd_transfer regs (pvr_render_regs.h) before first GPU draw
+14:20:08 I: DSI host reset: TISCI devices 231 and 238 off and on
+14:20:08 I: Cadence DSI id 0xcadd5131, IP_CONF 0x948490d0
+14:20:09 I: D-PHY: WIZ at +0xf00 (MOD_VER 0x69924881)
+14:20:09 I: D-PHY: 307812500 bit/s per lane, band 5
+14:20:09 I: DSI link up: 4 lanes, sync events, line 4047 B, 307812500 bit/s per lane
+14:20:09 I: sn65dsi8x: ID "58ISD" rev 0x01 (attempt 1)
+14:20:09 I: sn65dsi8x: up, DSI 153600 kHz (range 0x1e), LVDS 51200 kHz = /3 (range 1), fmt 0x68
+14:20:09 I: sn65dsi8x: link clean (IRQ_STAT 0x00)
+14:20:09 W: display link: attempt 1, bridge 0a=0x83 e0=0x00 e1=0x00 e5=0x00, DSI MCTL_MAIN_STS=0x0000003f VID_MODE_STS=0x00000001 reset=yes
+14:20:09 W: bridge up, video on, IRQ_STAT 0x00, at 306 ms
+14:20:09 W: backlight on at 310 ms
+14:20:09 I: SN65DSI8x up: lvds range 1, dsi range 30, div 2, fmt 0x68, IRQ_STAT 0x00
+14:20:09 *** Booting Zephyr OS build af17c0c8aa2a ***
+14:20:09 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+14:20:09 Secondary CPU core 1 (MPID:0x1) is up
+14:20:09 Secondary CPU core 2 (MPID:0x2) is up
+14:20:09 Secondary CPU core 3 (MPID:0x3) is up
+14:20:09 glmark2: upstream 22c527cb0556f3a1ac4445aaa52cc532760928d5 (2023.01), size 800x600, args "-b terrain"
+14:20:09 glmark2: options: hwperf_scene="" hwperf_frames=8 (no scene named: no drain), pvr_render_wait_rering=0 reattach_same_keeps=1 (a measurement, not a score)
+14:20:09 glmark2: window 800x600, stride 3200, 4 bytes a pixel
+14:20:09 E: invalid file name!!
+14:20:09 I: freelist grow pool: 16384 pages (64 MiB) at phys 0xa0858000
+14:20:09 I: render: parameter buffer: carveout 256 MiB -> 2048 pages listed, 18432 max, grow 1024, pool 16384 pages
+14:20:09 I: freelist id=1 np=2048 max=18432 backing=2048 fpm=0 ebase=16384 arr.gpu=0xfa00000000 pages_phys=0xa4858000 cur_dev=0xfa00010000 pfn[16384]=0x000a4858 pfn[18431]=0x000a5057
+14:20:09 I: freelist id=2 np=2048 max=18432 backing=2048 fpm=0 ebase=16384 arr.gpu=0xfa00014000 pages_phys=0xa506c000 cur_dev=0xfa00024000 pfn[16384]=0x000a506c pfn[18431]=0x000a586b
+14:20:09 I: freelist id=3 np=26 max=32 backing=26 fpm=0 ebase=4 arr.gpu=0xfa00028000 pages_phys=0xa5880000 cur_dev=0xfa00028010 pfn[4]=0x000a5880 pfn[31]=0x00000000
+14:20:09 I: render: pds0: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 f4000002 | @0x80: f0080101 f0090201  usc0: 0580a044 ff000000 00000000 00000000
+14:20:09 I: render: init ok (PB@0x8000000000 border@0x8000200000 eot_usc_off=0x1000 gen_b=0x5234000 pds_b=0x1000 usc_b=0xb000)
+14:20:09 I: osal(zephyr): ready (regs=0xfd80000)
+14:20:09 I: pvr_backend: init ok (pds arena off 0x1000, gen arena 0x804ff00000, vdm 0x8005234000, clear_fs off 0xd000)
+14:20:09 glmark2: gl_set_reattach_same_keeps(1) (re-attach guard on; a measurement, not a score)
+14:20:09 =======================================================
+14:20:09     glmark2 2023.01
+14:20:09 =======================================================
+14:20:09     OpenGL Information
+14:20:09     GL_VENDOR:      Signal Slot
+14:20:09     GL_RENDERER:    PowerVR BXS-4-64 (YakoGL)
+14:20:09     GL_VERSION:     OpenGL ES 2.0 YakoGL
+14:20:09     Surface Config: buf=32 r=8 g=8 b=8 a=8 depth=24 stencil=8 samples=0
+14:20:09     Surface Size:   800x600 windowed
+14:20:09 =======================================================
+14:20:09 glmark2-mem: entry 0 before setup: osal(zephyr) mem: pool handed out 94281728, free in the lists 0, live 94281728 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+14:20:09 I: render: hc dwords: 00000000 0257031f 00000088 00000000 00000088 00000000 00000000 00002000 00025031 0000008c 00000000 00380000 00280000 00000000 00000000 00000000
+14:20:09 I: render: hrt[0]: 0002c000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+14:20:09 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+14:20:09 I: render: hrt[16]: 00000000 401eac00 00000000 00000000 401d9c80 401d9c00 401d9c40 00000000
+14:20:09 I: render: hrt[24]: 00000000 00000000 0545c000 00000080 00000000 00000000 00000000 00000000
+14:20:09 I: render: hrt[32]: 00000000 00000000 00000000 00000000 05458000 00000080 0546e000 00000080
+14:20:09 I: render: hrt[40]: 0545e000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+14:20:09 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+14:20:09 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+14:20:09 I: render: HWRT 800x600 x1 te_screen=0x00025031 mtile1=0x00380000 mtile2=0x00280000 isp_mtile=0x000e000a stride=140 rgn=560 tpc=8192 teaa=0
+14:20:09 I: render: hc dwords: 00000000 0257031f 00000088 00000000 00000088 00000000 00000000 00002000 00025031 0000008c 00000000 00380000 00280000 00000000 00000000 00000000
+14:20:09 I: render: hrt[0]: 00030000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+14:20:09 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+14:20:09 I: render: hrt[16]: 00000000 401ead80 00000000 00000000 401d9c80 401d9c00 401d9c40 00000000
+14:20:09 I: render: hrt[24]: 00000000 00000000 05476000 00000080 00000000 00000000 00000000 00000000
+14:20:09 I: render: hrt[32]: 00000000 00000000 00000000 00000000 05472000 00000080 05488000 00000080
+14:20:09 I: render: hrt[40]: 05478000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+14:20:09 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+14:20:09 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+14:20:09 I: render: HWRT 800x600 x1 te_screen=0x00025031 mtile1=0x00380000 mtile2=0x00280000 isp_mtile=0x000e000a stride=140 rgn=560 tpc=8192 teaa=0
+14:20:09 I: tq: context fw=0x401eaf00 ccb 16 KiB, params 0x0 +0 bytes
+14:20:09 I: pvr_backend: mipmap chains go to the transfer queue (10 levels after kick 2)
+14:20:09 I: pvr_backend: the GPU made levels 1..=9 of the 10-level chain of a 512x512 texture, the GL core the rest
+14:20:10 I: yakogl: program 8 has no uniform 'fogDensity'
+14:20:10 I: yakogl: program 8 has no uniform 'fogNear'
+14:20:10 I: yakogl: program 8 has no uniform 'fogFar'
+14:20:10 I: yakogl: program 8 has no uniform 'fogColor'
+14:20:10 I: render: hc dwords: 00000000 01ff01ff 00000088 00000000 00000088 00000000 00000000 00000800 0001f01f 00000040 00000000 00200000 00200000 00000000 00000000 00000000
+14:20:10 I: render: hrt[0]: 00034000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+14:20:10 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+14:20:10 I: render: hrt[16]: 00000000 401ef680 00000000 00000000 401d9c80 401d9c00 401d9c40 00000000
+14:20:10 I: render: hrt[24]: 00000000 00000000 05497000 00000080 00000000 00000000 00000000 00000000
+14:20:10 I: render: hrt[32]: 00000000 00000000 00000000 00000000 05493000 00000080 054a9000 00000080
+14:20:10 I: render: hrt[40]: 05499000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+14:20:10 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+14:20:10 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+14:20:10 I: render: HWRT 512x512 x1 te_screen=0x0001f01f mtile1=0x00200000 mtile2=0x00200000 isp_mtile=0x00080008 stride=64 rgn=256 tpc=2048 teaa=0
+14:20:10 [terrain] <default>:I: pvr-hwperf: from=0 widx=42840 wrap=0 size=1048576 fw_drops=0 packets=720 dropped=0 other=25 tasks=80 unmatched=0 open=0 overflow=0 span_ticks=4243565 span_ns=1357940800 busy_ticks=31325 busy_ns=10024000 busy_open_ns=0 busy_cut=0 err=None
+14:20:10 I: pvr-hwperf lane=ta tasks=3 gpu_ticks=844 gpu_ns=270080 k2s_n=3 k2s_ticks=1583 k2s_ns=506560 k2s_ref_n=0 k2s_fb_n=3
+14:20:10 I: pvr-hwperf lane=3d tasks=3 gpu_ticks=10102 gpu_ns=3232640 k2s_n=3 k2s_ticks=3952 k2s_ns=1264640 k2s_ref_n=0 k2s_fb_n=3
+14:20:10 I: pvr-hwperf lane=3dtq tasks=74 gpu_ticks=20379 gpu_ns=6521280 k2s_n=74 k2s_ticks=109770 k2s_ns=35126400 k2s_ref_n=0 k2s_fb_n=74
+14:20:10 glmark2-hwperf: terrain: drain mark set; 8 frames drained, one drain a frame
+14:20:10 I: render: hc dwords: 00000000 00ff00ff 00000088 00000000 00000088 00000000 00000000 00000200 0000f00f 00000010 00000000 00100000 00100000 00000000 00000000 00000000
+14:20:10 I: render: hrt[0]: 00038000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+14:20:10 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+14:20:10 I: render: hrt[16]: 00000000 401ef800 00000000 00000000 401d9c80 401d9c00 401d9c40 00000000
+14:20:10 I: render: hrt[24]: 00000000 00000000 054b6000 00000080 00000000 00000000 00000000 00000000
+14:20:10 I: render: hrt[32]: 00000000 00000000 00000000 00000000 054b2000 00000080 054c8000 00000080
+14:20:10 I: render: hrt[40]: 054b8000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+14:20:10 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+14:20:10 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+14:20:10 I: render: HWRT 256x256 x1 te_screen=0x0000f00f mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
+14:20:10 I: render: hc dwords: 00000000 00ff00ff 00000088 00000000 00000088 00000000 00000000 00000200 0000f00f 00000010 00000000 00100000 00100000 00000000 00000000 00000000
+14:20:10 I: render: hrt[0]: 0003c000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+14:20:10 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+14:20:10 I: render: hrt[16]: 00000000 401ef980 00000000 00000000 401d9c80 401d9c00 401d9c40 00000000
+14:20:10 I: render: hrt[24]: 00000000 00000000 054d1000 00000080 00000000 00000000 00000000 00000000
+14:20:10 I: render: hrt[32]: 00000000 00000000 00000000 00000000 054cd000 00000080 054e3000 00000080
+14:20:10 I: render: hrt[40]: 054d3000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+14:20:10 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+14:20:10 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+14:20:10 I: render: HWRT 256x256 x1 te_screen=0x0000f00f mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
+14:20:10 W: render: fence 7 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (1 so far) site=one kick last_posted=7
+14:20:10 glmark2: the window is double-buffered by EGL (shown by the swap)
+14:20:10 glmark2-hwperf: terrain frame 0: reposts +1 (total 1): drain begin
+14:20:10 I: pvr-hwperf: from=42840 widx=80720 wrap=0 size=1048576 fw_drops=0 packets=626 dropped=0 other=19 tasks=66 unmatched=0 open=0 overflow=0 span_ticks=987316 span_ns=315941120 busy_ticks=153796 busy_ns=49214720 busy_open_ns=0 busy_cut=0 err=None
+14:20:10 I: pvr-hwperf lane=ta tasks=9 gpu_ticks=41334 gpu_ns=13226880 k2s_n=9 k2s_ticks=5135 k2s_ns=1643200 k2s_ref_n=9 k2s_fb_n=0
+14:20:10 I: pvr-hwperf lane=3d tasks=9 gpu_ticks=98548 gpu_ns=31535360 k2s_n=9 k2s_ticks=51336 k2s_ns=16427520 k2s_ref_n=9 k2s_fb_n=0
+14:20:10 I: pvr-hwperf lane=3dtq tasks=48 gpu_ticks=13914 gpu_ns=4452480 k2s_n=43 k2s_ticks=88452 k2s_ns=28304640 k2s_ref_n=0 k2s_fb_n=43
+14:20:10 I: pvr-hwperf-k2s: source=mixed ref_n=18 fb_n=43 neg_n=0 k2s_ns=46375360 clock_cpu_hz=200000000 clock_core_hz=800000000
+14:20:10 I: pvr-hwperf kick seq=75 lane=3dtq src=none k2s_ns=0 gpu_ns=45440 post_ns=none start_ns=0 end_ns=45440 ufo_fail=0 ctx=none
+14:20:10 I: pvr-hwperf kick seq=76 lane=3dtq src=none k2s_ns=0 gpu_ns=59840 post_ns=none start_ns=126080 end_ns=185920 ufo_fail=0 ctx=none
+14:20:10 I: pvr-hwperf kick seq=77 lane=3dtq src=none k2s_ns=0 gpu_ns=45440 post_ns=none start_ns=266240 end_ns=311680 ufo_fail=0 ctx=none
+14:20:10 I: pvr-hwperf kick seq=78 lane=3dtq src=none k2s_ns=0 gpu_ns=59520 post_ns=none start_ns=393600 end_ns=453120 ufo_fail=0 ctx=none
+14:20:10 I: pvr-hwperf kick seq=79 lane=3dtq src=none k2s_ns=0 gpu_ns=45120 post_ns=none start_ns=536960 end_ns=582080 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=4 lane=ta src=ref k2s_ns=141440 gpu_ns=91200 post_ns=1537865280 start_ns=63947520 end_ns=64038720 ufo_fail=0 ctx=0x1
+14:20:11 I: pvr-hwperf kick seq=4 lane=3d src=ref k2s_ns=395520 gpu_ns=1863040 post_ns=1537865280 start_ns=64201600 end_ns=66064640 ufo_fail=2 ctx=0x1
+14:20:11 I: pvr-hwperf kick seq=5 lane=ta src=ref k2s_ns=138560 gpu_ns=60800 post_ns=1629183680 start_ns=155263040 end_ns=155323840 ufo_fail=0 ctx=0x1
+14:20:11 I: pvr-hwperf kick seq=5 lane=3d src=ref k2s_ns=359680 gpu_ns=6751360 post_ns=1629183680 start_ns=155484160 end_ns=162235520 ufo_fail=1 ctx=0x1
+14:20:11 I: pvr-hwperf kick seq=6 lane=ta src=ref k2s_ns=319040 gpu_ns=58560 post_ns=1733308480 start_ns=259568320 end_ns=259626880 ufo_fail=0 ctx=0x1
+14:20:11 I: pvr-hwperf kick seq=6 lane=3d src=ref k2s_ns=542080 gpu_ns=239040 post_ns=1733308480 start_ns=259791360 end_ns=260030400 ufo_fail=1 ctx=0x1
+14:20:11 I: pvr-hwperf kick seq=7 lane=ta src=ref k2s_ns=141120 gpu_ns=12501120 post_ns=1734510080 start_ns=260592000 end_ns=273093120 ufo_fail=0 ctx=0x1
+14:20:11 I: pvr-hwperf kick seq=7 lane=3d src=ref k2s_ns=12810240 gpu_ns=12457280 post_ns=1734510080 start_ns=273261120 end_ns=285718400 ufo_fail=6 ctx=0x1
+14:20:11 I: pvr-hwperf kick seq=80 lane=3dtq src=fb k2s_ns=2498560 gpu_ns=558400 post_ns=none start_ns=285849280 end_ns=286407680 ufo_fail=12 ctx=none
+14:20:11 I: pvr-hwperf kick seq=81 lane=3dtq src=fb k2s_ns=540480 gpu_ns=131200 post_ns=none start_ns=286499520 end_ns=286630720 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=82 lane=3dtq src=fb k2s_ns=157120 gpu_ns=70080 post_ns=none start_ns=286722240 end_ns=286792320 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=83 lane=3dtq src=fb k2s_ns=312320 gpu_ns=48320 post_ns=none start_ns=286877440 end_ns=286925760 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=84 lane=3dtq src=fb k2s_ns=440640 gpu_ns=59200 post_ns=none start_ns=287005760 end_ns=287064960 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=85 lane=3dtq src=fb k2s_ns=581120 gpu_ns=46080 post_ns=none start_ns=287146240 end_ns=287192320 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=86 lane=3dtq src=fb k2s_ns=705920 gpu_ns=60160 post_ns=none start_ns=287271040 end_ns=287331200 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=87 lane=3dtq src=fb k2s_ns=847680 gpu_ns=45120 post_ns=none start_ns=287412800 end_ns=287457920 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=88 lane=3dtq src=fb k2s_ns=972800 gpu_ns=59200 post_ns=none start_ns=287537920 end_ns=287597120 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=8 lane=ta src=ref k2s_ns=139200 gpu_ns=60160 post_ns=1765451520 start_ns=291531520 end_ns=291591680 ufo_fail=0 ctx=0x1
+14:20:11 I: pvr-hwperf kick seq=8 lane=3d src=ref k2s_ns=361280 gpu_ns=438080 post_ns=1765451520 start_ns=291753600 end_ns=292191680 ufo_fail=1 ctx=0x1
+14:20:11 I: pvr-hwperf kick seq=89 lane=3dtq src=fb k2s_ns=462400 gpu_ns=101760 post_ns=none start_ns=292325120 end_ns=292426880 ufo_fail=3 ctx=none
+14:20:11 I: pvr-hwperf kick seq=90 lane=3dtq src=fb k2s_ns=135360 gpu_ns=49600 post_ns=none start_ns=292519040 end_ns=292568640 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=91 lane=3dtq src=fb k2s_ns=268480 gpu_ns=61760 post_ns=none start_ns=292652160 end_ns=292713920 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=92 lane=3dtq src=fb k2s_ns=413440 gpu_ns=46080 post_ns=none start_ns=292797120 end_ns=292843200 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=93 lane=3dtq src=fb k2s_ns=542400 gpu_ns=59520 post_ns=none start_ns=292926080 end_ns=292985600 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=94 lane=3dtq src=fb k2s_ns=684160 gpu_ns=46080 post_ns=none start_ns=293067840 end_ns=293113920 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=95 lane=3dtq src=fb k2s_ns=812160 gpu_ns=60160 post_ns=none start_ns=293195840 end_ns=293256000 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=96 lane=3dtq src=fb k2s_ns=953280 gpu_ns=46720 post_ns=none start_ns=293336960 end_ns=293383680 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=9 lane=ta src=ref k2s_ns=155520 gpu_ns=58560 post_ns=1767540160 start_ns=293636480 end_ns=293695040 ufo_fail=0 ctx=0x1
+14:20:11 I: pvr-hwperf kick seq=9 lane=3d src=ref k2s_ns=374080 gpu_ns=306560 post_ns=1767540160 start_ns=293855040 end_ns=294161600 ufo_fail=1 ctx=0x1
+14:20:11 I: pvr-hwperf kick seq=97 lane=3dtq src=fb k2s_ns=340800 gpu_ns=102720 post_ns=none start_ns=294298880 end_ns=294401600 ufo_fail=3 ctx=none
+14:20:11 I: pvr-hwperf kick seq=98 lane=3dtq src=fb k2s_ns=160640 gpu_ns=50880 post_ns=none start_ns=294495680 end_ns=294546560 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=99 lane=3dtq src=fb k2s_ns=296320 gpu_ns=63680 post_ns=none start_ns=294631360 end_ns=294695040 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=100 lane=3dtq src=fb k2s_ns=441280 gpu_ns=46720 post_ns=none start_ns=294776320 end_ns=294823040 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=101 lane=3dtq src=fb k2s_ns=571520 gpu_ns=61120 post_ns=none start_ns=294906560 end_ns=294967680 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=102 lane=3dtq src=fb k2s_ns=713920 gpu_ns=45760 post_ns=none start_ns=295048960 end_ns=295094720 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=103 lane=3dtq src=fb k2s_ns=843840 gpu_ns=61440 post_ns=none start_ns=295178880 end_ns=295240320 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=104 lane=3dtq src=fb k2s_ns=989120 gpu_ns=48000 post_ns=none start_ns=295324160 end_ns=295372160 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=10 lane=ta src=ref k2s_ns=139520 gpu_ns=107840 post_ns=1769867200 start_ns=295947520 end_ns=296055360 ufo_fail=0 ctx=0x1
+14:20:11 I: pvr-hwperf kick seq=10 lane=3d src=ref k2s_ns=408960 gpu_ns=2362880 post_ns=1769867200 start_ns=296216960 end_ns=298579840 ufo_fail=1 ctx=0x1
+14:20:11 I: pvr-hwperf kick seq=105 lane=3dtq src=fb k2s_ns=212480 gpu_ns=561920 post_ns=none start_ns=298707520 end_ns=299269440 ufo_fail=4 ctx=none
+14:20:11 I: pvr-hwperf kick seq=106 lane=3dtq src=fb k2s_ns=544640 gpu_ns=132480 post_ns=none start_ns=299360640 end_ns=299493120 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=107 lane=3dtq src=fb k2s_ns=156160 gpu_ns=69440 post_ns=none start_ns=299584960 end_ns=299654400 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=108 lane=3dtq src=fb k2s_ns=311680 gpu_ns=48640 post_ns=none start_ns=299740480 end_ns=299789120 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=109 lane=3dtq src=fb k2s_ns=443520 gpu_ns=61120 post_ns=none start_ns=299872320 end_ns=299933440 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=110 lane=3dtq src=fb k2s_ns=584320 gpu_ns=45440 post_ns=none start_ns=300013120 end_ns=300058560 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=111 lane=3dtq src=fb k2s_ns=710080 gpu_ns=59520 post_ns=none start_ns=300138880 end_ns=300198400 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=112 lane=3dtq src=fb k2s_ns=850240 gpu_ns=46400 post_ns=none start_ns=300279040 end_ns=300325440 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=113 lane=3dtq src=fb k2s_ns=976960 gpu_ns=59840 post_ns=none start_ns=300405760 end_ns=300465600 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=11 lane=ta src=ref k2s_ns=147520 gpu_ns=98240 post_ns=1774611520 start_ns=300699840 end_ns=300798080 ufo_fail=0 ctx=0x1
+14:20:11 I: pvr-hwperf kick seq=11 lane=3d src=ref k2s_ns=405120 gpu_ns=3259840 post_ns=1774611520 start_ns=300957440 end_ns=304217280 ufo_fail=1 ctx=0x1
+14:20:11 I: pvr-hwperf kick seq=114 lane=3dtq src=fb k2s_ns=3309440 gpu_ns=562880 post_ns=none start_ns=304349120 end_ns=304912000 ufo_fail=3 ctx=none
+14:20:11 I: pvr-hwperf kick seq=115 lane=3dtq src=fb k2s_ns=543360 gpu_ns=130240 post_ns=none start_ns=305002560 end_ns=305132800 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=116 lane=3dtq src=fb k2s_ns=149760 gpu_ns=68800 post_ns=none start_ns=305223040 end_ns=305291840 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=117 lane=3dtq src=fb k2s_ns=304640 gpu_ns=48000 post_ns=none start_ns=305377920 end_ns=305425920 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=118 lane=3dtq src=fb k2s_ns=433600 gpu_ns=61440 post_ns=none start_ns=305506880 end_ns=305568320 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=119 lane=3dtq src=fb k2s_ns=575040 gpu_ns=45760 post_ns=none start_ns=305648320 end_ns=305694080 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=120 lane=3dtq src=fb k2s_ns=700800 gpu_ns=60480 post_ns=none start_ns=305774080 end_ns=305834560 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=121 lane=3dtq src=fb k2s_ns=842880 gpu_ns=45440 post_ns=none start_ns=305916160 end_ns=305961600 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=122 lane=3dtq src=fb k2s_ns=969280 gpu_ns=59520 post_ns=none start_ns=306042560 end_ns=306102080 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=12 lane=ta src=ref k2s_ns=321280 gpu_ns=190400 post_ns=1780255680 start_ns=306517760 end_ns=306708160 ufo_fail=0 ctx=0x1
+14:20:11 I: pvr-hwperf kick seq=12 lane=3d src=ref k2s_ns=770560 gpu_ns=3857280 post_ns=1780255680 start_ns=306967040 end_ns=310824320 ufo_fail=2 ctx=0x1
+14:20:11 glmark2-hwperf: terrain frame 0: drain end (widx 80720)
+14:20:11 W: render: fence 15 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (2 so far) site=one kick last_posted=15
+14:20:11 glmark2-hwperf: terrain frame 1: reposts +1 (total 2): drain begin
+14:20:11 I: pvr-hwperf: from=80720 widx=110912 wrap=0 size=1048576 fw_drops=0 packets=472 dropped=0 other=12 tasks=59 unmatched=0 open=0 overflow=0 span_ticks=166474 span_ns=53271680 busy_ticks=145097 busy_ns=46431040 busy_open_ns=0 busy_cut=0 err=None
+14:20:11 I: pvr-hwperf lane=ta tasks=8 gpu_ticks=40848 gpu_ns=13071360 k2s_n=8 k2s_ticks=28150 k2s_ns=9008000 k2s_ref_n=8 k2s_fb_n=0
+14:20:11 I: pvr-hwperf lane=3d tasks=8 gpu_ticks=91518 gpu_ns=29285760 k2s_n=8 k2s_ticks=93095 k2s_ns=29790400 k2s_ref_n=8 k2s_fb_n=0
+14:20:11 I: pvr-hwperf lane=3dtq tasks=43 gpu_ticks=13111 gpu_ns=4195520 k2s_n=43 k2s_ticks=93102 k2s_ns=29792640 k2s_ref_n=0 k2s_fb_n=43
+14:20:11 I: pvr-hwperf-k2s: source=mixed ref_n=16 fb_n=43 neg_n=0 k2s_ns=68591040 clock_cpu_hz=200000000 clock_core_hz=800000000
+14:20:11 I: pvr-hwperf kick seq=13 lane=ta src=ref k2s_ns=135360 gpu_ns=59840 post_ns=2673078400 start_ns=188480 end_ns=248320 ufo_fail=0 ctx=0x1
+14:20:11 I: pvr-hwperf kick seq=14 lane=ta src=ref k2s_ns=452480 gpu_ns=121600 post_ns=2673166720 start_ns=593920 end_ns=715520 ufo_fail=0 ctx=0x1
+14:20:11 I: pvr-hwperf kick seq=13 lane=3d src=ref k2s_ns=357440 gpu_ns=6755840 post_ns=2673078400 start_ns=410560 end_ns=7166400 ufo_fail=1 ctx=0x1
+14:20:11 I: pvr-hwperf kick seq=14 lane=3d src=ref k2s_ns=7157440 gpu_ns=237760 post_ns=2673166720 start_ns=7298880 end_ns=7536640 ufo_fail=1 ctx=0x1
+14:20:11 I: pvr-hwperf kick seq=15 lane=ta src=ref k2s_ns=7434560 gpu_ns=12463360 post_ns=2673306880 start_ns=7716160 end_ns=20179520 ufo_fail=5 ctx=0x1
+14:20:11 I: pvr-hwperf kick seq=15 lane=3d src=ref k2s_ns=20064640 gpu_ns=12703680 post_ns=2673306880 start_ns=20346240 end_ns=33049920 ufo_fail=9 ctx=0x1
+14:20:11 I: pvr-hwperf kick seq=123 lane=3dtq src=fb k2s_ns=2741760 gpu_ns=556800 post_ns=none start_ns=33182080 end_ns=33738880 ufo_fail=16 ctx=none
+14:20:11 I: pvr-hwperf kick seq=124 lane=3dtq src=fb k2s_ns=534720 gpu_ns=132160 post_ns=none start_ns=33828480 end_ns=33960640 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=125 lane=3dtq src=fb k2s_ns=157440 gpu_ns=71040 post_ns=none start_ns=34052480 end_ns=34123520 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=126 lane=3dtq src=fb k2s_ns=313600 gpu_ns=49280 post_ns=none start_ns=34208640 end_ns=34257920 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=127 lane=3dtq src=fb k2s_ns=444800 gpu_ns=61440 post_ns=none start_ns=34339840 end_ns=34401280 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=128 lane=3dtq src=fb k2s_ns=585920 gpu_ns=46080 post_ns=none start_ns=34480960 end_ns=34527040 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=129 lane=3dtq src=fb k2s_ns=713920 gpu_ns=59520 post_ns=none start_ns=34608960 end_ns=34668480 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=130 lane=3dtq src=fb k2s_ns=854080 gpu_ns=46400 post_ns=none start_ns=34749120 end_ns=34795520 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=131 lane=3dtq src=fb k2s_ns=982080 gpu_ns=61760 post_ns=none start_ns=34877120 end_ns=34938880 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=16 lane=ta src=ref k2s_ns=161600 gpu_ns=60160 post_ns=2707992000 start_ns=35128320 end_ns=35188480 ufo_fail=0 ctx=0x1
+14:20:11 I: pvr-hwperf kick seq=16 lane=3d src=ref k2s_ns=380480 gpu_ns=432320 post_ns=2707992000 start_ns=35347200 end_ns=35779520 ufo_fail=1 ctx=0x1
+14:20:11 I: pvr-hwperf kick seq=132 lane=3dtq src=fb k2s_ns=456000 gpu_ns=96000 post_ns=none start_ns=35912960 end_ns=36008960 ufo_fail=3 ctx=none
+14:20:11 I: pvr-hwperf kick seq=133 lane=3dtq src=fb k2s_ns=152960 gpu_ns=49600 post_ns=none start_ns=36100160 end_ns=36149760 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=134 lane=3dtq src=fb k2s_ns=287360 gpu_ns=62080 post_ns=none start_ns=36234560 end_ns=36296640 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=135 lane=3dtq src=fb k2s_ns=429760 gpu_ns=46080 post_ns=none start_ns=36376960 end_ns=36423040 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=136 lane=3dtq src=fb k2s_ns=557440 gpu_ns=61120 post_ns=none start_ns=36504640 end_ns=36565760 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=137 lane=3dtq src=fb k2s_ns=698560 gpu_ns=46720 post_ns=none start_ns=36645760 end_ns=36692480 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=138 lane=3dtq src=fb k2s_ns=826240 gpu_ns=61440 post_ns=none start_ns=36773440 end_ns=36834880 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=139 lane=3dtq src=fb k2s_ns=967360 gpu_ns=46080 post_ns=none start_ns=36914560 end_ns=36960640 ufo_fail=0 ctx=none
+14:20:11 I: pvr-hwperf kick seq=17 lane=ta src=ref k2s_ns=168960 gpu_ns=59200 post_ns=2710024000 start_ns=37167680 end_ns=37226880 ufo_fail=0 ctx=0x1
+14:20:11 I: pvr-hwperf kick seq=17 lane=3d src=ref k2s_ns=386560 gpu_ns=304000 post_ns=2710024000 start_ns=37385280 end_ns=37689280 ufo_fail=1 ctx=0x1
+14:20:12 I: pvr-hwperf kick seq=140 lane=3dtq src=fb k2s_ns=335360 gpu_ns=96000 post_ns=none start_ns=37822720 end_ns=37918720 ufo_fail=3 ctx=none
+14:20:12 I: pvr-hwperf kick seq=141 lane=3dtq src=fb k2s_ns=147840 gpu_ns=50560 post_ns=none start_ns=38009920 end_ns=38060480 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=142 lane=3dtq src=fb k2s_ns=281600 gpu_ns=64000 post_ns=none start_ns=38143680 end_ns=38207680 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=143 lane=3dtq src=fb k2s_ns=425920 gpu_ns=46720 post_ns=none start_ns=38288000 end_ns=38334720 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=144 lane=3dtq src=fb k2s_ns=554560 gpu_ns=61120 post_ns=none start_ns=38416640 end_ns=38477760 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=145 lane=3dtq src=fb k2s_ns=696960 gpu_ns=46400 post_ns=none start_ns=38559040 end_ns=38605440 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=146 lane=3dtq src=fb k2s_ns=824320 gpu_ns=61120 post_ns=none start_ns=38686400 end_ns=38747520 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=147 lane=3dtq src=fb k2s_ns=966720 gpu_ns=46400 post_ns=none start_ns=38828800 end_ns=38875200 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=18 lane=ta src=ref k2s_ns=179200 gpu_ns=108160 post_ns=2711930880 start_ns=39084800 end_ns=39192960 ufo_fail=0 ctx=0x1
+14:20:12 I: pvr-hwperf kick seq=18 lane=3d src=ref k2s_ns=444800 gpu_ns=2320000 post_ns=2711930880 start_ns=39350400 end_ns=41670400 ufo_fail=1 ctx=0x1
+14:20:12 I: pvr-hwperf kick seq=148 lane=3dtq src=fb k2s_ns=1390400 gpu_ns=553280 post_ns=none start_ns=41802240 end_ns=42355520 ufo_fail=4 ctx=none
+14:20:12 I: pvr-hwperf kick seq=149 lane=3dtq src=fb k2s_ns=526720 gpu_ns=134400 post_ns=none start_ns=42447040 end_ns=42581440 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=150 lane=3dtq src=fb k2s_ns=153920 gpu_ns=71040 post_ns=none start_ns=42672320 end_ns=42743360 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=151 lane=3dtq src=fb k2s_ns=310400 gpu_ns=48640 post_ns=none start_ns=42828800 end_ns=42877440 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=152 lane=3dtq src=fb k2s_ns=440320 gpu_ns=61760 post_ns=none start_ns=42958720 end_ns=43020480 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=153 lane=3dtq src=fb k2s_ns=583040 gpu_ns=46080 post_ns=none start_ns=43101440 end_ns=43147520 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=154 lane=3dtq src=fb k2s_ns=711040 gpu_ns=60480 post_ns=none start_ns=43229440 end_ns=43289920 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=155 lane=3dtq src=fb k2s_ns=853120 gpu_ns=47040 post_ns=none start_ns=43371520 end_ns=43418560 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=156 lane=3dtq src=fb k2s_ns=982400 gpu_ns=61120 post_ns=none start_ns=43500800 end_ns=43561920 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=19 lane=ta src=ref k2s_ns=335680 gpu_ns=97920 post_ns=2716630400 start_ns=43940800 end_ns=44038720 ufo_fail=0 ctx=0x1
+14:20:12 I: pvr-hwperf kick seq=19 lane=3d src=ref k2s_ns=598400 gpu_ns=3266880 post_ns=2716630400 start_ns=44203520 end_ns=47470400 ufo_fail=1 ctx=0x1
+14:20:12 I: pvr-hwperf kick seq=157 lane=3dtq src=fb k2s_ns=3314240 gpu_ns=557440 post_ns=none start_ns=47603520 end_ns=48160960 ufo_fail=3 ctx=none
+14:20:12 I: pvr-hwperf kick seq=158 lane=3dtq src=fb k2s_ns=530240 gpu_ns=132800 post_ns=none start_ns=48254400 end_ns=48387200 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=159 lane=3dtq src=fb k2s_ns=157760 gpu_ns=70400 post_ns=none start_ns=48479680 end_ns=48550080 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=160 lane=3dtq src=fb k2s_ns=312960 gpu_ns=49280 post_ns=none start_ns=48634880 end_ns=48684160 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=161 lane=3dtq src=fb k2s_ns=443520 gpu_ns=62080 post_ns=none start_ns=48765440 end_ns=48827520 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=162 lane=3dtq src=fb k2s_ns=587840 gpu_ns=46400 post_ns=none start_ns=48909760 end_ns=48956160 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=163 lane=3dtq src=fb k2s_ns=714560 gpu_ns=61120 post_ns=none start_ns=49036480 end_ns=49097600 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=164 lane=3dtq src=fb k2s_ns=857600 gpu_ns=45440 post_ns=none start_ns=49179520 end_ns=49224960 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=165 lane=3dtq src=fb k2s_ns=985280 gpu_ns=60800 post_ns=none start_ns=49307200 end_ns=49368000 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=20 lane=ta src=ref k2s_ns=140160 gpu_ns=101120 post_ns=2722480640 start_ns=49595520 end_ns=49696640 ufo_fail=0 ctx=0x1
+14:20:12 I: pvr-hwperf kick seq=20 lane=3d src=ref k2s_ns=400640 gpu_ns=3265280 post_ns=2722480640 start_ns=49856000 end_ns=53121280 ufo_fail=2 ctx=0x1
+14:20:12 glmark2-hwperf: terrain frame 1: drain end (widx 110912)
+14:20:12 W: render: fence 23 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (3 so far) site=one kick last_posted=23
+14:20:12 glmark2-hwperf: terrain frame 2: reposts +1 (total 3): drain begin
+14:20:12 I: pvr-hwperf: from=110912 widx=141200 wrap=0 size=1048576 fw_drops=0 packets=474 dropped=0 other=12 tasks=59 unmatched=0 open=0 overflow=0 span_ticks=2623791 span_ns=839613120 busy_ticks=146620 busy_ns=46918400 busy_open_ns=0 busy_cut=0 err=None
+14:20:12 I: pvr-hwperf lane=ta tasks=8 gpu_ticks=41028 gpu_ns=13128960 k2s_n=8 k2s_ticks=28345 k2s_ns=9070400 k2s_ref_n=8 k2s_fb_n=0
+14:20:12 I: pvr-hwperf lane=3d tasks=8 gpu_ticks=92551 gpu_ns=29616320 k2s_n=8 k2s_ticks=93491 k2s_ns=29917120 k2s_ref_n=8 k2s_fb_n=0
+14:20:12 I: pvr-hwperf lane=3dtq tasks=43 gpu_ticks=13430 gpu_ns=4297600 k2s_n=43 k2s_ticks=96147 k2s_ns=30767040 k2s_ref_n=0 k2s_fb_n=43
+14:20:12 I: pvr-hwperf-k2s: source=mixed ref_n=16 fb_n=43 neg_n=0 k2s_ns=69754560 clock_cpu_hz=200000000 clock_core_hz=800000000
+14:20:12 I: pvr-hwperf kick seq=21 lane=ta src=ref k2s_ns=136640 gpu_ns=61440 post_ns=3517066240 start_ns=785960960 end_ns=786022400 ufo_fail=0 ctx=0x1
+14:20:12 I: pvr-hwperf kick seq=22 lane=ta src=ref k2s_ns=474560 gpu_ns=124480 post_ns=3517139520 start_ns=786372160 end_ns=786496640 ufo_fail=0 ctx=0x1
+14:20:12 I: pvr-hwperf kick seq=21 lane=3d src=ref k2s_ns=360320 gpu_ns=6758720 post_ns=3517066240 start_ns=786184640 end_ns=792943360 ufo_fail=1 ctx=0x1
+14:20:12 I: pvr-hwperf kick seq=22 lane=3d src=ref k2s_ns=7177920 gpu_ns=239360 post_ns=3517139520 start_ns=793075520 end_ns=793314880 ufo_fail=1 ctx=0x1
+14:20:12 I: pvr-hwperf kick seq=23 lane=ta src=ref k2s_ns=7482560 gpu_ns=12520000 post_ns=3517257600 start_ns=793498240 end_ns=806018240 ufo_fail=5 ctx=0x1
+14:20:12 I: pvr-hwperf kick seq=23 lane=3d src=ref k2s_ns=20172160 gpu_ns=13031680 post_ns=3517257600 start_ns=806187840 end_ns=819219520 ufo_fail=9 ctx=0x1
+14:20:12 I: pvr-hwperf kick seq=166 lane=3dtq src=fb k2s_ns=3068800 gpu_ns=571520 post_ns=none start_ns=819352320 end_ns=819923840 ufo_fail=16 ctx=none
+14:20:12 I: pvr-hwperf kick seq=167 lane=3dtq src=fb k2s_ns=552000 gpu_ns=138880 post_ns=none start_ns=820017600 end_ns=820156480 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=168 lane=3dtq src=fb k2s_ns=165760 gpu_ns=71040 post_ns=none start_ns=820250560 end_ns=820321600 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=169 lane=3dtq src=fb k2s_ns=323840 gpu_ns=50880 post_ns=none start_ns=820408640 end_ns=820459520 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=170 lane=3dtq src=fb k2s_ns=457600 gpu_ns=63040 post_ns=none start_ns=820542400 end_ns=820605440 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=171 lane=3dtq src=fb k2s_ns=605760 gpu_ns=46400 post_ns=none start_ns=820690560 end_ns=820736960 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=172 lane=3dtq src=fb k2s_ns=736000 gpu_ns=62080 post_ns=none start_ns=820820800 end_ns=820882880 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=173 lane=3dtq src=fb k2s_ns=880640 gpu_ns=47040 post_ns=none start_ns=820965440 end_ns=821012480 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=174 lane=3dtq src=fb k2s_ns=1010240 gpu_ns=61440 post_ns=none start_ns=821095040 end_ns=821156480 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=24 lane=ta src=ref k2s_ns=156480 gpu_ns=60480 post_ns=3552433600 start_ns=821348160 end_ns=821408640 ufo_fail=0 ctx=0x1
+14:20:12 I: pvr-hwperf kick seq=24 lane=3d src=ref k2s_ns=376640 gpu_ns=434880 post_ns=3552433600 start_ns=821568320 end_ns=822003200 ufo_fail=1 ctx=0x1
+14:20:12 I: pvr-hwperf kick seq=175 lane=3dtq src=fb k2s_ns=458560 gpu_ns=102400 post_ns=none start_ns=822139200 end_ns=822241600 ufo_fail=3 ctx=none
+14:20:12 I: pvr-hwperf kick seq=176 lane=3dtq src=fb k2s_ns=133760 gpu_ns=51200 post_ns=none start_ns=822335040 end_ns=822386240 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=177 lane=3dtq src=fb k2s_ns=269440 gpu_ns=64640 post_ns=none start_ns=822470720 end_ns=822535360 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=178 lane=3dtq src=fb k2s_ns=415680 gpu_ns=46400 post_ns=none start_ns=822616960 end_ns=822663360 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=179 lane=3dtq src=fb k2s_ns=545280 gpu_ns=61760 post_ns=none start_ns=822746560 end_ns=822808320 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=180 lane=3dtq src=fb k2s_ns=689280 gpu_ns=46720 post_ns=none start_ns=822890560 end_ns=822937280 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=181 lane=3dtq src=fb k2s_ns=818560 gpu_ns=62080 post_ns=none start_ns=823019840 end_ns=823081920 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=182 lane=3dtq src=fb k2s_ns=963840 gpu_ns=46400 post_ns=none start_ns=823165120 end_ns=823211520 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=25 lane=ta src=ref k2s_ns=156800 gpu_ns=59520 post_ns=3554501440 start_ns=823416320 end_ns=823475840 ufo_fail=0 ctx=0x1
+14:20:12 I: pvr-hwperf kick seq=25 lane=3d src=ref k2s_ns=375040 gpu_ns=302720 post_ns=3554501440 start_ns=823634560 end_ns=823937280 ufo_fail=1 ctx=0x1
+14:20:12 I: pvr-hwperf kick seq=183 lane=3dtq src=fb k2s_ns=334080 gpu_ns=97920 post_ns=none start_ns=824072640 end_ns=824170560 ufo_fail=3 ctx=none
+14:20:12 I: pvr-hwperf kick seq=184 lane=3dtq src=fb k2s_ns=151360 gpu_ns=50560 post_ns=none start_ns=824264000 end_ns=824314560 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=185 lane=3dtq src=fb k2s_ns=286400 gpu_ns=65600 post_ns=none start_ns=824399040 end_ns=824464640 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=186 lane=3dtq src=fb k2s_ns=432960 gpu_ns=47040 post_ns=none start_ns=824545600 end_ns=824592640 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=187 lane=3dtq src=fb k2s_ns=564160 gpu_ns=61760 post_ns=none start_ns=824676800 end_ns=824738560 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=188 lane=3dtq src=fb k2s_ns=707520 gpu_ns=48320 post_ns=none start_ns=824820160 end_ns=824868480 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=189 lane=3dtq src=fb k2s_ns=837120 gpu_ns=60160 post_ns=none start_ns=824949760 end_ns=825009920 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=190 lane=3dtq src=fb k2s_ns=977920 gpu_ns=51520 post_ns=none start_ns=825090560 end_ns=825142080 ufo_fail=0 ctx=none
+14:20:12 I: pvr-hwperf kick seq=26 lane=ta src=ref k2s_ns=185920 gpu_ns=103680 post_ns=3556420800 start_ns=825364800 end_ns=825468480 ufo_fail=0 ctx=0x1
+14:20:12 I: pvr-hwperf kick seq=26 lane=3d src=ref k2s_ns=445760 gpu_ns=2315520 post_ns=3556420800 start_ns=825624640 end_ns=827940160 ufo_fail=1 ctx=0x1
+14:20:13 I: pvr-hwperf kick seq=191 lane=3dtq src=fb k2s_ns=1815680 gpu_ns=567040 post_ns=none start_ns=828072640 end_ns=828639680 ufo_fail=4 ctx=none
+14:20:13 I: pvr-hwperf kick seq=192 lane=3dtq src=fb k2s_ns=537280 gpu_ns=138560 post_ns=none start_ns=828731520 end_ns=828870080 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=193 lane=3dtq src=fb k2s_ns=161600 gpu_ns=72320 post_ns=none start_ns=828961280 end_ns=829033600 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=194 lane=3dtq src=fb k2s_ns=319680 gpu_ns=48640 post_ns=none start_ns=829119360 end_ns=829168000 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=195 lane=3dtq src=fb k2s_ns=449280 gpu_ns=64640 post_ns=none start_ns=829248960 end_ns=829313600 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=196 lane=3dtq src=fb k2s_ns=595200 gpu_ns=47680 post_ns=none start_ns=829394880 end_ns=829442560 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=197 lane=3dtq src=fb k2s_ns=725440 gpu_ns=61760 post_ns=none start_ns=829525120 end_ns=829586880 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=198 lane=3dtq src=fb k2s_ns=870400 gpu_ns=46720 post_ns=none start_ns=829670080 end_ns=829716800 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=199 lane=3dtq src=fb k2s_ns=999680 gpu_ns=63680 post_ns=none start_ns=829799360 end_ns=829863040 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=27 lane=ta src=ref k2s_ns=337920 gpu_ns=99520 post_ns=3561144000 start_ns=830240000 end_ns=830339520 ufo_fail=0 ctx=0x1
+14:20:13 I: pvr-hwperf kick seq=27 lane=3d src=ref k2s_ns=606720 gpu_ns=3262720 post_ns=3561144000 start_ns=830508800 end_ns=833771520 ufo_fail=1 ctx=0x1
+14:20:13 I: pvr-hwperf kick seq=200 lane=3dtq src=fb k2s_ns=3314880 gpu_ns=570240 post_ns=none start_ns=833908800 end_ns=834479040 ufo_fail=3 ctx=none
+14:20:13 I: pvr-hwperf kick seq=201 lane=3dtq src=fb k2s_ns=545920 gpu_ns=135680 post_ns=none start_ns=834570880 end_ns=834706560 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=202 lane=3dtq src=fb k2s_ns=148480 gpu_ns=72000 post_ns=none start_ns=834797440 end_ns=834869440 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=203 lane=3dtq src=fb k2s_ns=306240 gpu_ns=50240 post_ns=none start_ns=834955200 end_ns=835005440 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=204 lane=3dtq src=fb k2s_ns=440320 gpu_ns=63360 post_ns=none start_ns=835089280 end_ns=835152640 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=205 lane=3dtq src=fb k2s_ns=585280 gpu_ns=47680 post_ns=none start_ns=835234240 end_ns=835281920 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=206 lane=3dtq src=fb k2s_ns=715520 gpu_ns=61760 post_ns=none start_ns=835364480 end_ns=835426240 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=207 lane=3dtq src=fb k2s_ns=859840 gpu_ns=47680 post_ns=none start_ns=835508800 end_ns=835556480 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=208 lane=3dtq src=fb k2s_ns=989760 gpu_ns=61120 post_ns=none start_ns=835638720 end_ns=835699840 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=28 lane=ta src=ref k2s_ns=139520 gpu_ns=99840 post_ns=3567030080 start_ns=835927680 end_ns=836027520 ufo_fail=0 ctx=0x1
+14:20:13 I: pvr-hwperf kick seq=28 lane=3d src=ref k2s_ns=402560 gpu_ns=3270720 post_ns=3567030080 start_ns=836190720 end_ns=839461440 ufo_fail=2 ctx=0x1
+14:20:13 glmark2-hwperf: terrain frame 2: drain end (widx 141200)
+14:20:13 W: render: fence 31 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (4 so far) site=one kick last_posted=31
+14:20:13 glmark2-hwperf: terrain frame 3: reposts +1 (total 4): drain begin
+14:20:13 I: pvr-hwperf: from=141200 widx=171392 wrap=0 size=1048576 fw_drops=0 packets=472 dropped=0 other=12 tasks=59 unmatched=0 open=0 overflow=0 span_ticks=2660501 span_ns=851360320 busy_ticks=146704 busy_ns=46945280 busy_open_ns=0 busy_cut=0 err=None
+14:20:13 I: pvr-hwperf lane=ta tasks=8 gpu_ticks=41017 gpu_ns=13125440 k2s_n=8 k2s_ticks=28335 k2s_ns=9067200 k2s_ref_n=8 k2s_fb_n=0
+14:20:13 I: pvr-hwperf lane=3d tasks=8 gpu_ticks=92780 gpu_ns=29689600 k2s_n=8 k2s_ticks=93464 k2s_ns=29908480 k2s_ref_n=8 k2s_fb_n=0
+14:20:13 I: pvr-hwperf lane=3dtq tasks=43 gpu_ticks=13292 gpu_ns=4253440 k2s_n=43 k2s_ticks=96532 k2s_ns=30890240 k2s_ref_n=0 k2s_fb_n=43
+14:20:13 I: pvr-hwperf-k2s: source=mixed ref_n=16 fb_n=43 neg_n=0 k2s_ns=69865920 clock_cpu_hz=200000000 clock_core_hz=800000000
+14:20:13 I: pvr-hwperf kick seq=29 lane=ta src=ref k2s_ns=135680 gpu_ns=60800 post_ns=4373367360 start_ns=797701120 end_ns=797761920 ufo_fail=0 ctx=0x1
+14:20:13 I: pvr-hwperf kick seq=30 lane=ta src=ref k2s_ns=474240 gpu_ns=123200 post_ns=4373439680 start_ns=798112000 end_ns=798235200 ufo_fail=0 ctx=0x1
+14:20:13 I: pvr-hwperf kick seq=29 lane=3d src=ref k2s_ns=357760 gpu_ns=6757120 post_ns=4373367360 start_ns=797923200 end_ns=804680320 ufo_fail=1 ctx=0x1
+14:20:13 I: pvr-hwperf kick seq=30 lane=3d src=ref k2s_ns=7177600 gpu_ns=240000 post_ns=4373439680 start_ns=804815360 end_ns=805055360 ufo_fail=1 ctx=0x1
+14:20:13 I: pvr-hwperf kick seq=31 lane=ta src=ref k2s_ns=7486720 gpu_ns=12517760 post_ns=4373554560 start_ns=805239360 end_ns=817757120 ufo_fail=5 ctx=0x1
+14:20:13 I: pvr-hwperf kick seq=31 lane=3d src=ref k2s_ns=20173440 gpu_ns=13070720 post_ns=4373554560 start_ns=817926080 end_ns=830996800 ufo_fail=9 ctx=0x1
+14:20:13 I: pvr-hwperf kick seq=209 lane=3dtq src=fb k2s_ns=3102720 gpu_ns=556800 post_ns=none start_ns=831126400 end_ns=831683200 ufo_fail=16 ctx=none
+14:20:13 I: pvr-hwperf kick seq=210 lane=3dtq src=fb k2s_ns=532800 gpu_ns=136960 post_ns=none start_ns=831775360 end_ns=831912320 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=211 lane=3dtq src=fb k2s_ns=159680 gpu_ns=70720 post_ns=none start_ns=832004480 end_ns=832075200 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=212 lane=3dtq src=fb k2s_ns=316800 gpu_ns=49280 post_ns=none start_ns=832161600 end_ns=832210880 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=213 lane=3dtq src=fb k2s_ns=449600 gpu_ns=62720 post_ns=none start_ns=832294400 end_ns=832357120 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=214 lane=3dtq src=fb k2s_ns=594240 gpu_ns=48320 post_ns=none start_ns=832439040 end_ns=832487360 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=215 lane=3dtq src=fb k2s_ns=724480 gpu_ns=62080 post_ns=none start_ns=832569280 end_ns=832631360 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=216 lane=3dtq src=fb k2s_ns=868800 gpu_ns=47360 post_ns=none start_ns=832713600 end_ns=832760960 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=217 lane=3dtq src=fb k2s_ns=997120 gpu_ns=63680 post_ns=none start_ns=832841920 end_ns=832905600 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=32 lane=ta src=ref k2s_ns=149120 gpu_ns=59200 post_ns=4408750080 start_ns=833097280 end_ns=833156480 ufo_fail=0 ctx=0x1
+14:20:13 I: pvr-hwperf kick seq=32 lane=3d src=ref k2s_ns=369600 gpu_ns=437440 post_ns=4408750080 start_ns=833317760 end_ns=833755200 ufo_fail=1 ctx=0x1
+14:20:13 I: pvr-hwperf kick seq=218 lane=3dtq src=fb k2s_ns=461760 gpu_ns=98560 post_ns=none start_ns=833890880 end_ns=833989440 ufo_fail=3 ctx=none
+14:20:13 I: pvr-hwperf kick seq=219 lane=3dtq src=fb k2s_ns=155200 gpu_ns=50560 post_ns=none start_ns=834080960 end_ns=834131520 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=220 lane=3dtq src=fb k2s_ns=288960 gpu_ns=62080 post_ns=none start_ns=834214720 end_ns=834276800 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=221 lane=3dtq src=fb k2s_ns=434240 gpu_ns=46720 post_ns=none start_ns=834360000 end_ns=834406720 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=222 lane=3dtq src=fb k2s_ns=563200 gpu_ns=61120 post_ns=none start_ns=834488960 end_ns=834550080 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=223 lane=3dtq src=fb k2s_ns=705920 gpu_ns=46080 post_ns=none start_ns=834631680 end_ns=834677760 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=224 lane=3dtq src=fb k2s_ns=833920 gpu_ns=61120 post_ns=none start_ns=834759680 end_ns=834820800 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=225 lane=3dtq src=fb k2s_ns=976960 gpu_ns=46080 post_ns=none start_ns=834902720 end_ns=834948800 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=33 lane=ta src=ref k2s_ns=158720 gpu_ns=60160 post_ns=4410797440 start_ns=835154240 end_ns=835214400 ufo_fail=0 ctx=0x1
+14:20:13 I: pvr-hwperf kick seq=33 lane=3d src=ref k2s_ns=377600 gpu_ns=303680 post_ns=4410797440 start_ns=835373120 end_ns=835676800 ufo_fail=1 ctx=0x1
+14:20:13 I: pvr-hwperf kick seq=226 lane=3dtq src=fb k2s_ns=335680 gpu_ns=96320 post_ns=none start_ns=835811200 end_ns=835907520 ufo_fail=3 ctx=none
+14:20:13 I: pvr-hwperf kick seq=227 lane=3dtq src=fb k2s_ns=148800 gpu_ns=52160 post_ns=none start_ns=835999040 end_ns=836051200 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=228 lane=3dtq src=fb k2s_ns=285120 gpu_ns=63680 post_ns=none start_ns=836135360 end_ns=836199040 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=229 lane=3dtq src=fb k2s_ns=431680 gpu_ns=48320 post_ns=none start_ns=836281920 end_ns=836330240 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=230 lane=3dtq src=fb k2s_ns=562880 gpu_ns=63040 post_ns=none start_ns=836413120 end_ns=836476160 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=231 lane=3dtq src=fb k2s_ns=707840 gpu_ns=47680 post_ns=none start_ns=836558080 end_ns=836605760 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=232 lane=3dtq src=fb k2s_ns=840000 gpu_ns=61440 post_ns=none start_ns=836690240 end_ns=836751680 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=233 lane=3dtq src=fb k2s_ns=982720 gpu_ns=47360 post_ns=none start_ns=836832960 end_ns=836880320 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=34 lane=ta src=ref k2s_ns=179200 gpu_ns=107840 post_ns=4412714880 start_ns=837092160 end_ns=837200000 ufo_fail=0 ctx=0x1
+14:20:13 I: pvr-hwperf kick seq=34 lane=3d src=ref k2s_ns=446400 gpu_ns=2356800 post_ns=4412714880 start_ns=837359360 end_ns=839716160 ufo_fail=1 ctx=0x1
+14:20:13 I: pvr-hwperf kick seq=234 lane=3dtq src=fb k2s_ns=1855680 gpu_ns=566720 post_ns=none start_ns=839850560 end_ns=840417280 ufo_fail=4 ctx=none
+14:20:13 I: pvr-hwperf kick seq=235 lane=3dtq src=fb k2s_ns=542720 gpu_ns=135680 post_ns=none start_ns=840509440 end_ns=840645120 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=236 lane=3dtq src=fb k2s_ns=160320 gpu_ns=72960 post_ns=none start_ns=840738240 end_ns=840811200 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=237 lane=3dtq src=fb k2s_ns=320640 gpu_ns=49600 post_ns=none start_ns=840898560 end_ns=840948160 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=238 lane=3dtq src=fb k2s_ns=452800 gpu_ns=62400 post_ns=none start_ns=841030720 end_ns=841093120 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=239 lane=3dtq src=fb k2s_ns=598080 gpu_ns=47040 post_ns=none start_ns=841176000 end_ns=841223040 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=240 lane=3dtq src=fb k2s_ns=728960 gpu_ns=61760 post_ns=none start_ns=841306880 end_ns=841368640 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=241 lane=3dtq src=fb k2s_ns=872960 gpu_ns=47680 post_ns=none start_ns=841450880 end_ns=841498560 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=242 lane=3dtq src=fb k2s_ns=1002240 gpu_ns=61760 post_ns=none start_ns=841580160 end_ns=841641920 ufo_fail=0 ctx=none
+14:20:13 I: pvr-hwperf kick seq=35 lane=ta src=ref k2s_ns=352320 gpu_ns=98560 post_ns=4417472000 start_ns=842022400 end_ns=842120960 ufo_fail=0 ctx=0x1
+14:20:13 I: pvr-hwperf kick seq=35 lane=3d src=ref k2s_ns=618880 gpu_ns=3254400 post_ns=4417472000 start_ns=842288960 end_ns=845543360 ufo_fail=1 ctx=0x1
+14:20:13 I: pvr-hwperf kick seq=243 lane=3dtq src=fb k2s_ns=3306240 gpu_ns=568000 post_ns=none start_ns=845679680 end_ns=846247680 ufo_fail=3 ctx=none
+14:20:13 I: pvr-hwperf kick seq=244 lane=3dtq src=fb k2s_ns=542720 gpu_ns=132160 post_ns=none start_ns=846339520 end_ns=846471680 ufo_fail=0 ctx=none
+14:20:14 I: pvr-hwperf kick seq=245 lane=3dtq src=fb k2s_ns=150080 gpu_ns=71360 post_ns=none start_ns=846565440 end_ns=846636800 ufo_fail=0 ctx=none
+14:20:14 I: pvr-hwperf kick seq=246 lane=3dtq src=fb k2s_ns=308480 gpu_ns=49600 post_ns=none start_ns=846723840 end_ns=846773440 ufo_fail=0 ctx=none
+14:20:14 I: pvr-hwperf kick seq=247 lane=3dtq src=fb k2s_ns=440960 gpu_ns=63040 post_ns=none start_ns=846856320 end_ns=846919360 ufo_fail=0 ctx=none
+14:20:14 I: pvr-hwperf kick seq=248 lane=3dtq src=fb k2s_ns=586240 gpu_ns=46720 post_ns=none start_ns=847001600 end_ns=847048320 ufo_fail=0 ctx=none
+14:20:14 I: pvr-hwperf kick seq=249 lane=3dtq src=fb k2s_ns=713280 gpu_ns=60160 post_ns=none start_ns=847128640 end_ns=847188800 ufo_fail=0 ctx=none
+14:20:14 I: pvr-hwperf kick seq=250 lane=3dtq src=fb k2s_ns=859520 gpu_ns=46080 post_ns=none start_ns=847274880 end_ns=847320960 ufo_fail=0 ctx=none
+14:20:14 I: pvr-hwperf kick seq=251 lane=3dtq src=fb k2s_ns=987200 gpu_ns=60480 post_ns=none start_ns=847402560 end_ns=847463040 ufo_fail=0 ctx=none
+14:20:14 I: pvr-hwperf kick seq=36 lane=ta src=ref k2s_ns=131200 gpu_ns=97920 post_ns=4423355520 start_ns=847684800 end_ns=847782720 ufo_fail=0 ctx=0x1
+14:20:14 I: pvr-hwperf kick seq=36 lane=3d src=ref k2s_ns=387200 gpu_ns=3269440 post_ns=4423355520 start_ns=847940800 end_ns=851210240 ufo_fail=2 ctx=0x1
+14:20:14 glmark2-hwperf: terrain frame 3: drain end (widx 171392)
+14:20:14 W: render: fence 39 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (5 so far) site=one kick last_posted=39
+14:20:14 glmark2-hwperf: terrain frame 4: reposts +1 (total 5): drain begin
+14:20:14 I: pvr-hwperf: from=171392 widx=201392 wrap=0 size=1048576 fw_drops=0 packets=468 dropped=0 other=12 tasks=59 unmatched=0 open=0 overflow=0 span_ticks=2659719 span_ns=851110080 busy_ticks=146795 busy_ns=46974400 busy_open_ns=0 busy_cut=0 err=None
+14:20:14 I: pvr-hwperf lane=ta tasks=8 gpu_ticks=40975 gpu_ns=13112000 k2s_n=8 k2s_ticks=27799 k2s_ns=8895680 k2s_ref_n=8 k2s_fb_n=0
+14:20:14 I: pvr-hwperf lane=3d tasks=8 gpu_ticks=92859 gpu_ns=29714880 k2s_n=8 k2s_ticks=92871 k2s_ns=29718720 k2s_ref_n=8 k2s_fb_n=0
+14:20:14 I: pvr-hwperf lane=3dtq tasks=43 gpu_ticks=13351 gpu_ns=4272320 k2s_n=43 k2s_ticks=96427 k2s_ns=30856640 k2s_ref_n=0 k2s_fb_n=43
+14:20:14 I: pvr-hwperf-k2s: source=mixed ref_n=16 fb_n=43 neg_n=0 k2s_ns=69471040 clock_cpu_hz=200000000 clock_core_hz=800000000
+14:20:14 I: pvr-hwperf kick seq=37 lane=ta src=ref k2s_ns=136960 gpu_ns=61440 post_ns=5229623040 start_ns=797649920 end_ns=797711360 ufo_fail=0 ctx=0x1
+14:20:14 I: pvr-hwperf kick seq=38 lane=ta src=ref k2s_ns=478400 gpu_ns=124800 post_ns=5229694400 start_ns=798062720 end_ns=798187520 ufo_fail=0 ctx=0x1
+14:20:14 I: pvr-hwperf kick seq=37 lane=3d src=ref k2s_ns=360000 gpu_ns=6758400 post_ns=5229623040 start_ns=797872960 end_ns=804631360 ufo_fail=1 ctx=0x1
+14:20:14 I: pvr-hwperf kick seq=38 lane=3d src=ref k2s_ns=7180480 gpu_ns=239040 post_ns=5229694400 start_ns=804764800 end_ns=805003840 ufo_fail=1 ctx=0x1
+14:20:14 I: pvr-hwperf kick seq=39 lane=ta src=ref k2s_ns=7490240 gpu_ns=12502720 post_ns=5229806400 start_ns=805186560 end_ns=817689280 ufo_fail=5 ctx=0x1
+14:20:15 I: pvr-hwperf kick seq=39 lane=3d src=ref k2s_ns=20162240 gpu_ns=13101440 post_ns=5229806400 start_ns=817858560 end_ns=830960000 ufo_fail=9 ctx=0x1
+14:20:15 I: pvr-hwperf kick seq=252 lane=3dtq src=fb k2s_ns=3135040 gpu_ns=570560 post_ns=none start_ns=831091840 end_ns=831662400 ufo_fail=16 ctx=none
+14:20:15 I: pvr-hwperf kick seq=253 lane=3dtq src=fb k2s_ns=548480 gpu_ns=137600 post_ns=none start_ns=831754240 end_ns=831891840 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=254 lane=3dtq src=fb k2s_ns=163840 gpu_ns=71680 post_ns=none start_ns=831987200 end_ns=832058880 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=255 lane=3dtq src=fb k2s_ns=322560 gpu_ns=50560 post_ns=none start_ns=832145920 end_ns=832196480 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=256 lane=3dtq src=fb k2s_ns=456320 gpu_ns=63680 post_ns=none start_ns=832279680 end_ns=832343360 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=257 lane=3dtq src=fb k2s_ns=602880 gpu_ns=47360 post_ns=none start_ns=832426240 end_ns=832473600 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=258 lane=3dtq src=fb k2s_ns=732800 gpu_ns=62720 post_ns=none start_ns=832556160 end_ns=832618880 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=259 lane=3dtq src=fb k2s_ns=878080 gpu_ns=47040 post_ns=none start_ns=832701440 end_ns=832748480 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=260 lane=3dtq src=fb k2s_ns=1008320 gpu_ns=62720 post_ns=none start_ns=832831680 end_ns=832894400 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=40 lane=ta src=ref k2s_ns=146240 gpu_ns=59840 post_ns=5265047680 start_ns=833083840 end_ns=833143680 ufo_fail=0 ctx=0x1
+14:20:15 I: pvr-hwperf kick seq=40 lane=3d src=ref k2s_ns=367040 gpu_ns=434560 post_ns=5265047680 start_ns=833304640 end_ns=833739200 ufo_fail=1 ctx=0x1
+14:20:15 I: pvr-hwperf kick seq=261 lane=3dtq src=fb k2s_ns=457600 gpu_ns=100800 post_ns=none start_ns=833873600 end_ns=833974400 ufo_fail=3 ctx=none
+14:20:15 I: pvr-hwperf kick seq=262 lane=3dtq src=fb k2s_ns=134080 gpu_ns=50880 post_ns=none start_ns=834068160 end_ns=834119040 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=263 lane=3dtq src=fb k2s_ns=268480 gpu_ns=64320 post_ns=none start_ns=834202560 end_ns=834266880 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=264 lane=3dtq src=fb k2s_ns=415360 gpu_ns=47680 post_ns=none start_ns=834349440 end_ns=834397120 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=265 lane=3dtq src=fb k2s_ns=545280 gpu_ns=62400 post_ns=none start_ns=834479360 end_ns=834541760 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=266 lane=3dtq src=fb k2s_ns=688960 gpu_ns=46720 post_ns=none start_ns=834623040 end_ns=834669760 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=267 lane=3dtq src=fb k2s_ns=818240 gpu_ns=61120 post_ns=none start_ns=834752320 end_ns=834813440 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=268 lane=3dtq src=fb k2s_ns=962240 gpu_ns=48000 post_ns=none start_ns=834896320 end_ns=834944320 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=41 lane=ta src=ref k2s_ns=160960 gpu_ns=59200 post_ns=5267096960 start_ns=835147840 end_ns=835207040 ufo_fail=0 ctx=0x1
+14:20:15 I: pvr-hwperf kick seq=41 lane=3d src=ref k2s_ns=380800 gpu_ns=305600 post_ns=5267096960 start_ns=835367680 end_ns=835673280 ufo_fail=1 ctx=0x1
+14:20:15 I: pvr-hwperf kick seq=269 lane=3dtq src=fb k2s_ns=334080 gpu_ns=97600 post_ns=none start_ns=835808320 end_ns=835905920 ufo_fail=3 ctx=none
+14:20:15 I: pvr-hwperf kick seq=270 lane=3dtq src=fb k2s_ns=154880 gpu_ns=50240 post_ns=none start_ns=836000320 end_ns=836050560 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=271 lane=3dtq src=fb k2s_ns=290880 gpu_ns=64960 post_ns=none start_ns=836136320 end_ns=836201280 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=272 lane=3dtq src=fb k2s_ns=437120 gpu_ns=47040 post_ns=none start_ns=836282560 end_ns=836329600 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=273 lane=3dtq src=fb k2s_ns=567680 gpu_ns=62720 post_ns=none start_ns=836413120 end_ns=836475840 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=274 lane=3dtq src=fb k2s_ns=712320 gpu_ns=46720 post_ns=none start_ns=836557760 end_ns=836604480 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=275 lane=3dtq src=fb k2s_ns=844160 gpu_ns=61760 post_ns=none start_ns=836689600 end_ns=836751360 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=276 lane=3dtq src=fb k2s_ns=987840 gpu_ns=48000 post_ns=none start_ns=836833280 end_ns=836881280 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=42 lane=ta src=ref k2s_ns=169280 gpu_ns=107840 post_ns=5269032960 start_ns=837092160 end_ns=837200000 ufo_fail=0 ctx=0x1
+14:20:15 I: pvr-hwperf kick seq=42 lane=3d src=ref k2s_ns=437760 gpu_ns=2345920 post_ns=5269032960 start_ns=837360640 end_ns=839706560 ufo_fail=1 ctx=0x1
+14:20:15 I: pvr-hwperf kick seq=277 lane=3dtq src=fb k2s_ns=1910080 gpu_ns=571200 post_ns=none start_ns=839839360 end_ns=840410560 ufo_fail=4 ctx=none
+14:20:15 I: pvr-hwperf kick seq=278 lane=3dtq src=fb k2s_ns=548160 gpu_ns=130880 post_ns=none start_ns=840501440 end_ns=840632320 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=279 lane=3dtq src=fb k2s_ns=159040 gpu_ns=70400 post_ns=none start_ns=840729600 end_ns=840800000 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=280 lane=3dtq src=fb k2s_ns=314240 gpu_ns=48640 post_ns=none start_ns=840884800 end_ns=840933440 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=281 lane=3dtq src=fb k2s_ns=443840 gpu_ns=61760 post_ns=none start_ns=841014400 end_ns=841076160 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=282 lane=3dtq src=fb k2s_ns=585600 gpu_ns=46080 post_ns=none start_ns=841156160 end_ns=841202240 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=283 lane=3dtq src=fb k2s_ns=712320 gpu_ns=60160 post_ns=none start_ns=841282880 end_ns=841343040 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=284 lane=3dtq src=fb k2s_ns=853440 gpu_ns=46080 post_ns=none start_ns=841424000 end_ns=841470080 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=285 lane=3dtq src=fb k2s_ns=980160 gpu_ns=60480 post_ns=none start_ns=841550720 end_ns=841611200 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=43 lane=ta src=ref k2s_ns=160320 gpu_ns=95680 post_ns=5273750080 start_ns=841800320 end_ns=841896000 ufo_fail=0 ctx=0x1
+14:20:15 I: pvr-hwperf kick seq=43 lane=3d src=ref k2s_ns=414080 gpu_ns=3262080 post_ns=5273750080 start_ns=842054080 end_ns=845316160 ufo_fail=1 ctx=0x1
+14:20:15 I: pvr-hwperf kick seq=286 lane=3dtq src=fb k2s_ns=3318080 gpu_ns=567680 post_ns=none start_ns=845452800 end_ns=846020480 ufo_fail=3 ctx=none
+14:20:15 I: pvr-hwperf kick seq=287 lane=3dtq src=fb k2s_ns=544320 gpu_ns=131520 post_ns=none start_ns=846112320 end_ns=846243840 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=288 lane=3dtq src=fb k2s_ns=146560 gpu_ns=71040 post_ns=none start_ns=846336320 end_ns=846407360 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=289 lane=3dtq src=fb k2s_ns=304000 gpu_ns=49920 post_ns=none start_ns=846493760 end_ns=846543680 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=290 lane=3dtq src=fb k2s_ns=437440 gpu_ns=63040 post_ns=none start_ns=846627200 end_ns=846690240 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=291 lane=3dtq src=fb k2s_ns=581760 gpu_ns=46400 post_ns=none start_ns=846771520 end_ns=846817920 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=292 lane=3dtq src=fb k2s_ns=710400 gpu_ns=62400 post_ns=none start_ns=846900160 end_ns=846962560 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=293 lane=3dtq src=fb k2s_ns=854720 gpu_ns=48320 post_ns=none start_ns=847044480 end_ns=847092800 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=294 lane=3dtq src=fb k2s_ns=984960 gpu_ns=61440 post_ns=none start_ns=847174720 end_ns=847236160 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=44 lane=ta src=ref k2s_ns=153280 gpu_ns=100480 post_ns=5279384000 start_ns=847427200 end_ns=847527680 ufo_fail=0 ctx=0x1
+14:20:15 I: pvr-hwperf kick seq=44 lane=3d src=ref k2s_ns=416320 gpu_ns=3267840 post_ns=5279384000 start_ns=847690240 end_ns=850958080 ufo_fail=2 ctx=0x1
+14:20:15 glmark2-hwperf: terrain frame 4: drain end (widx 201392)
+14:20:15 W: render: fence 47 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (6 so far) site=one kick last_posted=47
+14:20:15 glmark2-hwperf: terrain frame 5: reposts +1 (total 6): drain begin
+14:20:15 I: pvr-hwperf: from=201392 widx=231392 wrap=0 size=1048576 fw_drops=0 packets=468 dropped=0 other=12 tasks=59 unmatched=0 open=0 overflow=0 span_ticks=2659736 span_ns=851115520 busy_ticks=146435 busy_ns=46859200 busy_open_ns=0 busy_cut=0 err=None
+14:20:15 I: pvr-hwperf lane=ta tasks=8 gpu_ticks=40930 gpu_ns=13097600 k2s_n=8 k2s_ticks=27795 k2s_ns=8894400 k2s_ref_n=8 k2s_fb_n=0
+14:20:15 I: pvr-hwperf lane=3d tasks=8 gpu_ticks=92533 gpu_ns=29610560 k2s_n=8 k2s_ticks=92790 k2s_ns=29692800 k2s_ref_n=8 k2s_fb_n=0
+14:20:15 I: pvr-hwperf lane=3dtq tasks=43 gpu_ticks=13363 gpu_ns=4276160 k2s_n=43 k2s_ticks=96121 k2s_ns=30758720 k2s_ref_n=0 k2s_fb_n=43
+14:20:15 I: pvr-hwperf-k2s: source=mixed ref_n=16 fb_n=43 neg_n=0 k2s_ns=69345920 clock_cpu_hz=200000000 clock_core_hz=800000000
+14:20:15 I: pvr-hwperf kick seq=45 lane=ta src=ref k2s_ns=136000 gpu_ns=60800 post_ns=6085801280 start_ns=797770880 end_ns=797831680 ufo_fail=0 ctx=0x1
+14:20:15 I: pvr-hwperf kick seq=46 lane=ta src=ref k2s_ns=478080 gpu_ns=125120 post_ns=6085871040 start_ns=798182720 end_ns=798307840 ufo_fail=0 ctx=0x1
+14:20:15 I: pvr-hwperf kick seq=45 lane=3d src=ref k2s_ns=357760 gpu_ns=6756480 post_ns=6085801280 start_ns=797992640 end_ns=804749120 ufo_fail=1 ctx=0x1
+14:20:15 I: pvr-hwperf kick seq=46 lane=3d src=ref k2s_ns=7177920 gpu_ns=238720 post_ns=6085871040 start_ns=804882560 end_ns=805121280 ufo_fail=1 ctx=0x1
+14:20:15 I: pvr-hwperf kick seq=47 lane=ta src=ref k2s_ns=7487040 gpu_ns=12488320 post_ns=6085983680 start_ns=805304320 end_ns=817792640 ufo_fail=5 ctx=0x1
+14:20:15 I: pvr-hwperf kick seq=47 lane=3d src=ref k2s_ns=20140480 gpu_ns=13016320 post_ns=6085983680 start_ns=817957760 end_ns=830974080 ufo_fail=9 ctx=0x1
+14:20:15 I: pvr-hwperf kick seq=295 lane=3dtq src=fb k2s_ns=3052160 gpu_ns=573760 post_ns=none start_ns=831106880 end_ns=831680640 ufo_fail=16 ctx=none
+14:20:15 I: pvr-hwperf kick seq=296 lane=3dtq src=fb k2s_ns=552320 gpu_ns=136320 post_ns=none start_ns=831773760 end_ns=831910080 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=297 lane=3dtq src=fb k2s_ns=159680 gpu_ns=71040 post_ns=none start_ns=832002240 end_ns=832073280 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=298 lane=3dtq src=fb k2s_ns=318400 gpu_ns=49600 post_ns=none start_ns=832160960 end_ns=832210560 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=299 lane=3dtq src=fb k2s_ns=450240 gpu_ns=62080 post_ns=none start_ns=832292800 end_ns=832354880 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=300 lane=3dtq src=fb k2s_ns=594240 gpu_ns=45760 post_ns=none start_ns=832436800 end_ns=832482560 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=301 lane=3dtq src=fb k2s_ns=722880 gpu_ns=60800 post_ns=none start_ns=832565440 end_ns=832626240 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=302 lane=3dtq src=fb k2s_ns=865920 gpu_ns=46400 post_ns=none start_ns=832708480 end_ns=832754880 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=303 lane=3dtq src=fb k2s_ns=994240 gpu_ns=60480 post_ns=none start_ns=832836800 end_ns=832897280 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=48 lane=ta src=ref k2s_ns=155200 gpu_ns=60480 post_ns=6121099520 start_ns=833088320 end_ns=833148800 ufo_fail=0 ctx=0x1
+14:20:15 I: pvr-hwperf kick seq=48 lane=3d src=ref k2s_ns=375360 gpu_ns=436800 post_ns=6121099520 start_ns=833308480 end_ns=833745280 ufo_fail=1 ctx=0x1
+14:20:15 I: pvr-hwperf kick seq=304 lane=3dtq src=fb k2s_ns=464000 gpu_ns=100480 post_ns=none start_ns=833881280 end_ns=833981760 ufo_fail=3 ctx=none
+14:20:15 I: pvr-hwperf kick seq=305 lane=3dtq src=fb k2s_ns=133760 gpu_ns=50240 post_ns=none start_ns=834075200 end_ns=834125440 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=306 lane=3dtq src=fb k2s_ns=266240 gpu_ns=62080 post_ns=none start_ns=834207680 end_ns=834269760 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=307 lane=3dtq src=fb k2s_ns=413760 gpu_ns=46080 post_ns=none start_ns=834355200 end_ns=834401280 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=308 lane=3dtq src=fb k2s_ns=541120 gpu_ns=60160 post_ns=none start_ns=834482560 end_ns=834542720 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=309 lane=3dtq src=fb k2s_ns=681920 gpu_ns=46400 post_ns=none start_ns=834623360 end_ns=834669760 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=310 lane=3dtq src=fb k2s_ns=809280 gpu_ns=59840 post_ns=none start_ns=834750720 end_ns=834810560 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=311 lane=3dtq src=fb k2s_ns=948800 gpu_ns=46080 post_ns=none start_ns=834890240 end_ns=834936320 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=49 lane=ta src=ref k2s_ns=155840 gpu_ns=58880 post_ns=6123145920 start_ns=835135360 end_ns=835194240 ufo_fail=0 ctx=0x1
+14:20:15 I: pvr-hwperf kick seq=49 lane=3d src=ref k2s_ns=371520 gpu_ns=302720 post_ns=6123145920 start_ns=835351040 end_ns=835653760 ufo_fail=1 ctx=0x1
+14:20:15 I: pvr-hwperf kick seq=312 lane=3dtq src=fb k2s_ns=335680 gpu_ns=99840 post_ns=none start_ns=835789120 end_ns=835888960 ufo_fail=3 ctx=none
+14:20:15 I: pvr-hwperf kick seq=313 lane=3dtq src=fb k2s_ns=153920 gpu_ns=50880 post_ns=none start_ns=835981440 end_ns=836032320 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=314 lane=3dtq src=fb k2s_ns=290240 gpu_ns=64960 post_ns=none start_ns=836117760 end_ns=836182720 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=315 lane=3dtq src=fb k2s_ns=436800 gpu_ns=48000 post_ns=none start_ns=836264320 end_ns=836312320 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=316 lane=3dtq src=fb k2s_ns=568320 gpu_ns=63680 post_ns=none start_ns=836395840 end_ns=836459520 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=317 lane=3dtq src=fb k2s_ns=714880 gpu_ns=46720 post_ns=none start_ns=836542400 end_ns=836589120 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=318 lane=3dtq src=fb k2s_ns=844800 gpu_ns=64000 post_ns=none start_ns=836672320 end_ns=836736320 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=319 lane=3dtq src=fb k2s_ns=990400 gpu_ns=46720 post_ns=none start_ns=836817920 end_ns=836864640 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=50 lane=ta src=ref k2s_ns=180800 gpu_ns=104960 post_ns=6125061440 start_ns=837075840 end_ns=837180800 ufo_fail=0 ctx=0x1
+14:20:15 I: pvr-hwperf kick seq=50 lane=3d src=ref k2s_ns=445760 gpu_ns=2337600 post_ns=6125061440 start_ns=837340800 end_ns=839678400 ufo_fail=1 ctx=0x1
+14:20:15 I: pvr-hwperf kick seq=320 lane=3dtq src=fb k2s_ns=1786880 gpu_ns=572480 post_ns=none start_ns=839811840 end_ns=840384320 ufo_fail=4 ctx=none
+14:20:15 I: pvr-hwperf kick seq=321 lane=3dtq src=fb k2s_ns=552640 gpu_ns=137280 post_ns=none start_ns=840476160 end_ns=840613440 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=322 lane=3dtq src=fb k2s_ns=162240 gpu_ns=72000 post_ns=none start_ns=840707200 end_ns=840779200 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=323 lane=3dtq src=fb k2s_ns=321920 gpu_ns=49920 post_ns=none start_ns=840866880 end_ns=840916800 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=324 lane=3dtq src=fb k2s_ns=453440 gpu_ns=63680 post_ns=none start_ns=840998400 end_ns=841062080 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=325 lane=3dtq src=fb k2s_ns=599360 gpu_ns=47040 post_ns=none start_ns=841144320 end_ns=841191360 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=326 lane=3dtq src=fb k2s_ns=728960 gpu_ns=62720 post_ns=none start_ns=841273920 end_ns=841336640 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=327 lane=3dtq src=fb k2s_ns=872960 gpu_ns=46720 post_ns=none start_ns=841417920 end_ns=841464640 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=328 lane=3dtq src=fb k2s_ns=1001280 gpu_ns=62400 post_ns=none start_ns=841546240 end_ns=841608640 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=51 lane=ta src=ref k2s_ns=153280 gpu_ns=98560 post_ns=6129816960 start_ns=841803840 end_ns=841902400 ufo_fail=0 ctx=0x1
+14:20:15 I: pvr-hwperf kick seq=51 lane=3d src=ref k2s_ns=411840 gpu_ns=3258560 post_ns=6129816960 start_ns=842062400 end_ns=845320960 ufo_fail=1 ctx=0x1
+14:20:15 I: pvr-hwperf kick seq=329 lane=3dtq src=fb k2s_ns=3314240 gpu_ns=563520 post_ns=none start_ns=845457600 end_ns=846021120 ufo_fail=3 ctx=none
+14:20:15 I: pvr-hwperf kick seq=330 lane=3dtq src=fb k2s_ns=538240 gpu_ns=134720 post_ns=none start_ns=846113280 end_ns=846248000 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=331 lane=3dtq src=fb k2s_ns=158720 gpu_ns=71680 post_ns=none start_ns=846343040 end_ns=846414720 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=332 lane=3dtq src=fb k2s_ns=318080 gpu_ns=48640 post_ns=none start_ns=846502400 end_ns=846551040 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=333 lane=3dtq src=fb k2s_ns=451200 gpu_ns=63360 post_ns=none start_ns=846635520 end_ns=846698880 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=334 lane=3dtq src=fb k2s_ns=596480 gpu_ns=46720 post_ns=none start_ns=846780800 end_ns=846827520 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=335 lane=3dtq src=fb k2s_ns=725760 gpu_ns=62400 post_ns=none start_ns=846910080 end_ns=846972480 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=336 lane=3dtq src=fb k2s_ns=871680 gpu_ns=46720 post_ns=none start_ns=847056000 end_ns=847102720 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=337 lane=3dtq src=fb k2s_ns=1000640 gpu_ns=61760 post_ns=none start_ns=847184960 end_ns=847246720 ufo_fail=0 ctx=none
+14:20:15 I: pvr-hwperf kick seq=52 lane=ta src=ref k2s_ns=148160 gpu_ns=100480 post_ns=6135455360 start_ns=847437120 end_ns=847537600 ufo_fail=0 ctx=0x1
+14:20:15 I: pvr-hwperf kick seq=52 lane=3d src=ref k2s_ns=412160 gpu_ns=3263360 post_ns=6135455360 start_ns=847701120 end_ns=850964480 ufo_fail=2 ctx=0x1
+14:20:15 glmark2-hwperf: terrain frame 5: drain end (widx 231392)
+14:20:15 W: render: fence 55 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (7 so far) site=one kick last_posted=55
+14:20:15 glmark2-hwperf: terrain frame 6: reposts +1 (total 7): drain begin
+14:20:15 I: pvr-hwperf: from=231392 widx=261392 wrap=0 size=1048576 fw_drops=0 packets=468 dropped=0 other=12 tasks=59 unmatched=0 open=0 overflow=0 span_ticks=2659478 span_ns=851032960 busy_ticks=145867 busy_ns=46677440 busy_open_ns=0 busy_cut=0 err=None
+14:20:15 I: pvr-hwperf lane=ta tasks=8 gpu_ticks=40989 gpu_ns=13116480 k2s_n=8 k2s_ticks=27813 k2s_ns=8900160 k2s_ref_n=8 k2s_fb_n=0
+14:20:15 I: pvr-hwperf lane=3d tasks=8 gpu_ticks=91963 gpu_ns=29428160 k2s_n=8 k2s_ticks=92889 k2s_ns=29724480 k2s_ref_n=8 k2s_fb_n=0
+14:20:15 I: pvr-hwperf lane=3dtq tasks=43 gpu_ticks=13302 gpu_ns=4256640 k2s_n=43 k2s_ticks=95102 k2s_ns=30432640 k2s_ref_n=0 k2s_fb_n=43
+14:20:15 I: pvr-hwperf-k2s: source=mixed ref_n=16 fb_n=43 neg_n=0 k2s_ns=69057280 clock_cpu_hz=200000000 clock_core_hz=800000000
+14:20:15 I: pvr-hwperf kick seq=53 lane=ta src=ref k2s_ns=136000 gpu_ns=62400 post_ns=6941966400 start_ns=797872960 end_ns=797935360 ufo_fail=0 ctx=0x1
+14:20:15 I: pvr-hwperf kick seq=54 lane=ta src=ref k2s_ns=481280 gpu_ns=123840 post_ns=6942033920 start_ns=798285760 end_ns=798409600 ufo_fail=0 ctx=0x1
+14:20:15 I: pvr-hwperf kick seq=53 lane=3d src=ref k2s_ns=358720 gpu_ns=6757760 post_ns=6941966400 start_ns=798095680 end_ns=804853440 ufo_fail=1 ctx=0x1
+14:20:15 I: pvr-hwperf kick seq=54 lane=3d src=ref k2s_ns=7181760 gpu_ns=239040 post_ns=6942033920 start_ns=804986240 end_ns=805225280 ufo_fail=1 ctx=0x1
+14:20:16 I: pvr-hwperf kick seq=55 lane=ta src=ref k2s_ns=7490240 gpu_ns=12504000 post_ns=6942147200 start_ns=805408000 end_ns=817912000 ufo_fail=5 ctx=0x1
+14:20:16 I: pvr-hwperf kick seq=55 lane=3d src=ref k2s_ns=20163520 gpu_ns=12786240 post_ns=6942147200 start_ns=818081280 end_ns=830867520 ufo_fail=9 ctx=0x1
+14:20:16 I: pvr-hwperf kick seq=338 lane=3dtq src=fb k2s_ns=2819200 gpu_ns=568640 post_ns=none start_ns=830998720 end_ns=831567360 ufo_fail=16 ctx=none
+14:20:16 I: pvr-hwperf kick seq=339 lane=3dtq src=fb k2s_ns=552640 gpu_ns=136000 post_ns=none start_ns=831660480 end_ns=831796480 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=340 lane=3dtq src=fb k2s_ns=159680 gpu_ns=72320 post_ns=none start_ns=831889280 end_ns=831961600 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=341 lane=3dtq src=fb k2s_ns=316800 gpu_ns=49280 post_ns=none start_ns=832046400 end_ns=832095680 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=342 lane=3dtq src=fb k2s_ns=448320 gpu_ns=62720 post_ns=none start_ns=832177920 end_ns=832240640 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=343 lane=3dtq src=fb k2s_ns=592960 gpu_ns=46400 post_ns=none start_ns=832322560 end_ns=832368960 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=344 lane=3dtq src=fb k2s_ns=721280 gpu_ns=62080 post_ns=none start_ns=832450880 end_ns=832512960 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=345 lane=3dtq src=fb k2s_ns=865280 gpu_ns=46720 post_ns=none start_ns=832594880 end_ns=832641600 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=346 lane=3dtq src=fb k2s_ns=994880 gpu_ns=61120 post_ns=none start_ns=832724480 end_ns=832785600 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=56 lane=ta src=ref k2s_ns=155840 gpu_ns=58880 post_ns=6977050880 start_ns=832977280 end_ns=833036160 ufo_fail=0 ctx=0x1
+14:20:16 I: pvr-hwperf kick seq=56 lane=3d src=ref k2s_ns=374080 gpu_ns=440960 post_ns=6977050880 start_ns=833195520 end_ns=833636480 ufo_fail=1 ctx=0x1
+14:20:16 I: pvr-hwperf kick seq=347 lane=3dtq src=fb k2s_ns=467200 gpu_ns=98560 post_ns=none start_ns=833773760 end_ns=833872320 ufo_fail=3 ctx=none
+14:20:16 I: pvr-hwperf kick seq=348 lane=3dtq src=fb k2s_ns=155520 gpu_ns=50880 post_ns=none start_ns=833965440 end_ns=834016320 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=349 lane=3dtq src=fb k2s_ns=289920 gpu_ns=63360 post_ns=none start_ns=834099840 end_ns=834163200 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=350 lane=3dtq src=fb k2s_ns=435200 gpu_ns=48000 post_ns=none start_ns=834245120 end_ns=834293120 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=351 lane=3dtq src=fb k2s_ns=566400 gpu_ns=62400 post_ns=none start_ns=834376320 end_ns=834438720 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=352 lane=3dtq src=fb k2s_ns=710080 gpu_ns=47360 post_ns=none start_ns=834520000 end_ns=834567360 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=353 lane=3dtq src=fb k2s_ns=839360 gpu_ns=61440 post_ns=none start_ns=834649280 end_ns=834710720 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=354 lane=3dtq src=fb k2s_ns=983360 gpu_ns=46720 post_ns=none start_ns=834793280 end_ns=834840000 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=57 lane=ta src=ref k2s_ns=156160 gpu_ns=59200 post_ns=6979117760 start_ns=835044480 end_ns=835103680 ufo_fail=0 ctx=0x1
+14:20:16 I: pvr-hwperf kick seq=57 lane=3d src=ref k2s_ns=375360 gpu_ns=306240 post_ns=6979117760 start_ns=835263680 end_ns=835569920 ufo_fail=1 ctx=0x1
+14:20:16 I: pvr-hwperf kick seq=355 lane=3dtq src=fb k2s_ns=339200 gpu_ns=98880 post_ns=none start_ns=835705920 end_ns=835804800 ufo_fail=3 ctx=none
+14:20:16 I: pvr-hwperf kick seq=356 lane=3dtq src=fb k2s_ns=152640 gpu_ns=51200 post_ns=none start_ns=835896960 end_ns=835948160 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=357 lane=3dtq src=fb k2s_ns=288320 gpu_ns=64320 post_ns=none start_ns=836032640 end_ns=836096960 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=358 lane=3dtq src=fb k2s_ns=434240 gpu_ns=47040 post_ns=none start_ns=836178560 end_ns=836225600 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=359 lane=3dtq src=fb k2s_ns=564800 gpu_ns=62080 post_ns=none start_ns=836309120 end_ns=836371200 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=360 lane=3dtq src=fb k2s_ns=708480 gpu_ns=47680 post_ns=none start_ns=836452800 end_ns=836500480 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=361 lane=3dtq src=fb k2s_ns=838400 gpu_ns=63040 post_ns=none start_ns=836582720 end_ns=836645760 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=362 lane=3dtq src=fb k2s_ns=983360 gpu_ns=47680 post_ns=none start_ns=836727680 end_ns=836775360 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=58 lane=ta src=ref k2s_ns=182080 gpu_ns=106240 post_ns=6981033600 start_ns=836986240 end_ns=837092480 ufo_fail=0 ctx=0x1
+14:20:16 I: pvr-hwperf kick seq=58 lane=3d src=ref k2s_ns=448000 gpu_ns=2360000 post_ns=6981033600 start_ns=837252160 end_ns=839612160 ufo_fail=1 ctx=0x1
+14:20:16 I: pvr-hwperf kick seq=363 lane=3dtq src=fb k2s_ns=1598720 gpu_ns=568640 post_ns=none start_ns=839746560 end_ns=840315200 ufo_fail=4 ctx=none
+14:20:16 I: pvr-hwperf kick seq=364 lane=3dtq src=fb k2s_ns=547520 gpu_ns=137920 post_ns=none start_ns=840406720 end_ns=840544640 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=365 lane=3dtq src=fb k2s_ns=161600 gpu_ns=71680 post_ns=none start_ns=840637760 end_ns=840709440 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=366 lane=3dtq src=fb k2s_ns=320640 gpu_ns=49920 post_ns=none start_ns=840796800 end_ns=840846720 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=367 lane=3dtq src=fb k2s_ns=456000 gpu_ns=62720 post_ns=none start_ns=840932160 end_ns=840994880 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=368 lane=3dtq src=fb k2s_ns=600320 gpu_ns=48320 post_ns=none start_ns=841076480 end_ns=841124800 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=369 lane=3dtq src=fb k2s_ns=730880 gpu_ns=61440 post_ns=none start_ns=841207040 end_ns=841268480 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=370 lane=3dtq src=fb k2s_ns=876160 gpu_ns=47360 post_ns=none start_ns=841352320 end_ns=841399680 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=371 lane=3dtq src=fb k2s_ns=1004480 gpu_ns=61760 post_ns=none start_ns=841480640 end_ns=841542400 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=59 lane=ta src=ref k2s_ns=151040 gpu_ns=99840 post_ns=6985813440 start_ns=841735040 end_ns=841834880 ufo_fail=0 ctx=0x1
+14:20:16 I: pvr-hwperf kick seq=59 lane=3d src=ref k2s_ns=410240 gpu_ns=3263680 post_ns=6985813440 start_ns=841994240 end_ns=845257920 ufo_fail=1 ctx=0x1
+14:20:16 I: pvr-hwperf kick seq=372 lane=3dtq src=fb k2s_ns=3315840 gpu_ns=550720 post_ns=none start_ns=845392000 end_ns=845942720 ufo_fail=3 ctx=none
+14:20:16 I: pvr-hwperf kick seq=373 lane=3dtq src=fb k2s_ns=523840 gpu_ns=130240 post_ns=none start_ns=846032320 end_ns=846162560 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=374 lane=3dtq src=fb k2s_ns=153280 gpu_ns=71680 post_ns=none start_ns=846253440 end_ns=846325120 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=375 lane=3dtq src=fb k2s_ns=311360 gpu_ns=48000 post_ns=none start_ns=846411520 end_ns=846459520 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=376 lane=3dtq src=fb k2s_ns=444160 gpu_ns=62080 post_ns=none start_ns=846544320 end_ns=846606400 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=377 lane=3dtq src=fb k2s_ns=587840 gpu_ns=48320 post_ns=none start_ns=846688000 end_ns=846736320 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=378 lane=3dtq src=fb k2s_ns=718080 gpu_ns=61440 post_ns=none start_ns=846818240 end_ns=846879680 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=379 lane=3dtq src=fb k2s_ns=862720 gpu_ns=47360 post_ns=none start_ns=846962880 end_ns=847010240 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=380 lane=3dtq src=fb k2s_ns=991680 gpu_ns=61120 post_ns=none start_ns=847091840 end_ns=847152960 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=60 lane=ta src=ref k2s_ns=147520 gpu_ns=102080 post_ns=6991425600 start_ns=847343680 end_ns=847445760 ufo_fail=0 ctx=0x1
+14:20:16 I: pvr-hwperf kick seq=60 lane=3d src=ref k2s_ns=412800 gpu_ns=3274240 post_ns=6991425600 start_ns=847608960 end_ns=850883200 ufo_fail=2 ctx=0x1
+14:20:16 glmark2-hwperf: terrain frame 6: drain end (widx 261392)
+14:20:16 W: render: fence 63 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (8 so far) site=one kick last_posted=63
+14:20:16 glmark2-hwperf: terrain frame 7: reposts +1 (total 8): drain begin
+14:20:16 I: pvr-hwperf: from=261392 widx=291392 wrap=0 size=1048576 fw_drops=0 packets=468 dropped=0 other=12 tasks=59 unmatched=0 open=0 overflow=0 span_ticks=2658017 span_ns=850565440 busy_ticks=144985 busy_ns=46395200 busy_open_ns=0 busy_cut=0 err=None
+14:20:16 I: pvr-hwperf lane=ta tasks=8 gpu_ticks=41095 gpu_ns=13150400 k2s_n=8 k2s_ticks=27745 k2s_ns=8878400 k2s_ref_n=8 k2s_fb_n=0
+14:20:16 I: pvr-hwperf lane=3d tasks=8 gpu_ticks=90963 gpu_ns=29108160 k2s_n=8 k2s_ticks=92943 k2s_ns=29741760 k2s_ref_n=8 k2s_fb_n=0
+14:20:16 I: pvr-hwperf lane=3dtq tasks=43 gpu_ticks=13315 gpu_ns=4260800 k2s_n=43 k2s_ticks=88354 k2s_ns=28273280 k2s_ref_n=0 k2s_fb_n=43
+14:20:16 I: pvr-hwperf-k2s: source=mixed ref_n=16 fb_n=43 neg_n=0 k2s_ns=66893440 clock_cpu_hz=200000000 clock_core_hz=800000000
+14:20:16 I: pvr-hwperf kick seq=61 lane=ta src=ref k2s_ns=133760 gpu_ns=62400 post_ns=7797758080 start_ns=797681280 end_ns=797743680 ufo_fail=0 ctx=0x1
+14:20:16 I: pvr-hwperf kick seq=62 lane=ta src=ref k2s_ns=477440 gpu_ns=124160 post_ns=7797826560 start_ns=798093440 end_ns=798217600 ufo_fail=0 ctx=0x1
+14:20:16 I: pvr-hwperf kick seq=61 lane=3d src=ref k2s_ns=357760 gpu_ns=6760320 post_ns=7797758080 start_ns=797905280 end_ns=804665600 ufo_fail=1 ctx=0x1
+14:20:16 I: pvr-hwperf kick seq=62 lane=3d src=ref k2s_ns=7185920 gpu_ns=236800 post_ns=7797826560 start_ns=804801920 end_ns=805038720 ufo_fail=1 ctx=0x1
+14:20:16 I: pvr-hwperf kick seq=63 lane=ta src=ref k2s_ns=7490880 gpu_ns=12538880 post_ns=7797936640 start_ns=805216960 end_ns=817755840 ufo_fail=5 ctx=0x1
+14:20:16 I: pvr-hwperf kick seq=63 lane=3d src=ref k2s_ns=20198080 gpu_ns=12523840 post_ns=7797936640 start_ns=817924160 end_ns=830448000 ufo_fail=9 ctx=0x1
+14:20:16 I: pvr-hwperf kick seq=381 lane=3dtq src=fb k2s_ns=2555840 gpu_ns=566720 post_ns=none start_ns=830577920 end_ns=831144640 ufo_fail=16 ctx=none
+14:20:16 I: pvr-hwperf kick seq=382 lane=3dtq src=fb k2s_ns=541120 gpu_ns=136000 post_ns=none start_ns=831236160 end_ns=831372160 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=383 lane=3dtq src=fb k2s_ns=158400 gpu_ns=72000 post_ns=none start_ns=831462720 end_ns=831534720 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=384 lane=3dtq src=fb k2s_ns=316800 gpu_ns=49280 post_ns=none start_ns=831621120 end_ns=831670400 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=385 lane=3dtq src=fb k2s_ns=448640 gpu_ns=61440 post_ns=none start_ns=831752960 end_ns=831814400 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=386 lane=3dtq src=fb k2s_ns=593280 gpu_ns=46720 post_ns=none start_ns=831897600 end_ns=831944320 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=387 lane=3dtq src=fb k2s_ns=722880 gpu_ns=62720 post_ns=none start_ns=832027200 end_ns=832089920 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=388 lane=3dtq src=fb k2s_ns=868480 gpu_ns=46400 post_ns=none start_ns=832172800 end_ns=832219200 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=389 lane=3dtq src=fb k2s_ns=997120 gpu_ns=62080 post_ns=none start_ns=832301440 end_ns=832363520 ufo_fail=0 ctx=none
+14:20:16 I: pvr-hwperf kick seq=64 lane=ta src=ref k2s_ns=143360 gpu_ns=60480 post_ns=7832622720 start_ns=832555520 end_ns=832616000 ufo_fail=0 ctx=0x1
+14:20:16 I: pvr-hwperf kick seq=64 lane=3d src=ref k2s_ns=363520 gpu_ns=434560 post_ns=7832622720 start_ns=832775680 end_ns=833210240 ufo_fail=1 ctx=0x1
+14:20:16 I: pvr-hwperf kick seq=390 lane=3dtq src=fb k2s_ns=458560 gpu_ns=100160 post_ns=none start_ns=833345600 end_ns=833445760 ufo_fail=3 ctx=none
+14:20:17 I: pvr-hwperf kick seq=391 lane=3dtq src=fb k2s_ns=157120 gpu_ns=52160 post_ns=none start_ns=833538240 end_ns=833590400 ufo_fail=0 ctx=none
+14:20:17 I: pvr-hwperf kick seq=392 lane=3dtq src=fb k2s_ns=293120 gpu_ns=64960 post_ns=none start_ns=833674240 end_ns=833739200 ufo_fail=0 ctx=none
+14:20:17 I: pvr-hwperf kick seq=393 lane=3dtq src=fb k2s_ns=123840 gpu_ns=47040 post_ns=none start_ns=833822720 end_ns=833869760 ufo_fail=0 ctx=none
+14:20:17 I: pvr-hwperf kick seq=394 lane=3dtq src=fb k2s_ns=254400 gpu_ns=63040 post_ns=none start_ns=833953280 end_ns=834016320 ufo_fail=0 ctx=none
+14:20:17 I: pvr-hwperf kick seq=395 lane=3dtq src=fb k2s_ns=400320 gpu_ns=46720 post_ns=none start_ns=834099200 end_ns=834145920 ufo_fail=0 ctx=none
+14:20:17 I: pvr-hwperf kick seq=396 lane=3dtq src=fb k2s_ns=531840 gpu_ns=63040 post_ns=none start_ns=834230720 end_ns=834293760 ufo_fail=0 ctx=none
+14:20:17 I: pvr-hwperf kick seq=397 lane=3dtq src=fb k2s_ns=676800 gpu_ns=46080 post_ns=none start_ns=834375680 end_ns=834421760 ufo_fail=0 ctx=none
+14:20:17 I: pvr-hwperf kick seq=65 lane=ta src=ref k2s_ns=164800 gpu_ns=58240 post_ns=7834670720 start_ns=834624960 end_ns=834683200 ufo_fail=0 ctx=0x1
+14:20:17 I: pvr-hwperf kick seq=65 lane=3d src=ref k2s_ns=382080 gpu_ns=306880 post_ns=7834670720 start_ns=834842240 end_ns=835149120 ufo_fail=1 ctx=0x1
+14:20:17 I: pvr-hwperf kick seq=398 lane=3dtq src=fb k2s_ns=338240 gpu_ns=98560 post_ns=none start_ns=835285440 end_ns=835384000 ufo_fail=3 ctx=none
+14:20:17 I: pvr-hwperf kick seq=399 lane=3dtq src=fb k2s_ns=152000 gpu_ns=50560 post_ns=none start_ns=835475840 end_ns=835526400 ufo_fail=0 ctx=none
+14:20:17 I: pvr-hwperf kick seq=400 lane=3dtq src=fb k2s_ns=288640 gpu_ns=63040 post_ns=none start_ns=835612480 end_ns=835675520 ufo_fail=0 ctx=none
+14:20:17 I: pvr-hwperf kick seq=401 lane=3dtq src=fb k2s_ns=433600 gpu_ns=46720 post_ns=none start_ns=835757440 end_ns=835804160 ufo_fail=0 ctx=none
+14:20:17 I: pvr-hwperf kick seq=402 lane=3dtq src=fb k2s_ns=562880 gpu_ns=62080 post_ns=none start_ns=835886720 end_ns=835948800 ufo_fail=0 ctx=none
+14:20:17 I: pvr-hwperf kick seq=403 lane=3dtq src=fb k2s_ns=706240 gpu_ns=46720 post_ns=none start_ns=836030080 end_ns=836076800 ufo_fail=0 ctx=none
+14:20:17 I: pvr-hwperf kick seq=404 lane=3dtq src=fb k2s_ns=836480 gpu_ns=62400 post_ns=none start_ns=836160320 end_ns=836222720 ufo_fail=0 ctx=none
+14:20:17 I: pvr-hwperf kick seq=405 lane=3dtq src=fb k2s_ns=980480 gpu_ns=47680 post_ns=none start_ns=836304320 end_ns=836352000 ufo_fail=0 ctx=none
+14:20:17 I: pvr-hwperf kick seq=66 lane=ta src=ref k2s_ns=166720 gpu_ns=106560 post_ns=7836607040 start_ns=836563200 end_ns=836669760 ufo_fail=0 ctx=0x1
+14:20:17 I: pvr-hwperf kick seq=66 lane=3d src=ref k2s_ns=434560 gpu_ns=2316800 post_ns=7836607040 start_ns=836831040 end_ns=839147840 ufo_fail=1 ctx=0x1
+14:20:17 I: pvr-hwperf kick seq=406 lane=3dtq src=fb k2s_ns=1285760 gpu_ns=550080 post_ns=none start_ns=839278080 end_ns=839828160 ufo_fail=4 ctx=none
+14:20:17 I: pvr-hwperf kick seq=407 lane=3dtq src=fb k2s_ns=534400 gpu_ns=137920 post_ns=none start_ns=839920640 end_ns=840058560 ufo_fail=0 ctx=none
+14:20:17 I: pvr-hwperf kick seq=408 lane=3dtq src=fb k2s_ns=162880 gpu_ns=72640 post_ns=none start_ns=840152640 end_ns=840225280 ufo_fail=0 ctx=none
+14:20:17 I: pvr-hwperf kick seq=409 lane=3dtq src=fb k2s_ns=322560 gpu_ns=49600 post_ns=none start_ns=840312320 end_ns=840361920 ufo_fail=0 ctx=none
+14:20:17 I: pvr-hwperf kick seq=410 lane=3dtq src=fb k2s_ns=454720 gpu_ns=64000 post_ns=none start_ns=840444480 end_ns=840508480 ufo_fail=0 ctx=none
+14:20:17 I: pvr-hwperf kick seq=411 lane=3dtq src=fb k2s_ns=599360 gpu_ns=47360 post_ns=none start_ns=840589120 end_ns=840636480 ufo_fail=0 ctx=none
+14:20:17 I: pvr-hwperf kick seq=412 lane=3dtq src=fb k2s_ns=730560 gpu_ns=62080 post_ns=none start_ns=840720320 end_ns=840782400 ufo_fail=0 ctx=none
+14:20:17 I: pvr-hwperf kick seq=413 lane=3dtq src=fb k2s_ns=875200 gpu_ns=48320 post_ns=none start_ns=840864960 end_ns=840913280 ufo_fail=0 ctx=none
+14:20:17 I: pvr-hwperf kick seq=414 lane=3dtq src=fb k2s_ns=1006720 gpu_ns=62080 post_ns=none start_ns=840996480 end_ns=841058560 ufo_fail=0 ctx=none
+14:20:17 I: pvr-hwperf kick seq=67 lane=ta src=ref k2s_ns=154560 gpu_ns=97600 post_ns=7841308160 start_ns=841252160 end_ns=841349760 ufo_fail=0 ctx=0x1
+14:20:17 I: pvr-hwperf kick seq=67 lane=3d src=ref k2s_ns=409280 gpu_ns=3259520 post_ns=7841308160 start_ns=841506880 end_ns=844766400 ufo_fail=1 ctx=0x1
+14:20:17 I: pvr-hwperf kick seq=415 lane=3dtq src=fb k2s_ns=3316160 gpu_ns=568320 post_ns=none start_ns=844904000 end_ns=845472320 ufo_fail=3 ctx=none
+14:20:17 I: pvr-hwperf kick seq=416 lane=3dtq src=fb k2s_ns=544320 gpu_ns=130560 post_ns=none start_ns=845565120 end_ns=845695680 ufo_fail=0 ctx=none
+14:20:17 I: pvr-hwperf kick seq=417 lane=3dtq src=fb k2s_ns=147840 gpu_ns=72000 post_ns=none start_ns=845790080 end_ns=845862080 ufo_fail=0 ctx=none
+14:20:17 I: pvr-hwperf kick seq=418 lane=3dtq src=fb k2s_ns=307840 gpu_ns=50240 post_ns=none start_ns=845950080 end_ns=846000320 ufo_fail=0 ctx=none
+14:20:17 I: pvr-hwperf kick seq=419 lane=3dtq src=fb k2s_ns=440000 gpu_ns=63040 post_ns=none start_ns=846082240 end_ns=846145280 ufo_fail=0 ctx=none
+14:20:17 I: pvr-hwperf kick seq=420 lane=3dtq src=fb k2s_ns=584640 gpu_ns=47680 post_ns=none start_ns=846226880 end_ns=846274560 ufo_fail=0 ctx=none
+14:20:17 I: pvr-hwperf kick seq=421 lane=3dtq src=fb k2s_ns=715520 gpu_ns=62720 post_ns=none start_ns=846357760 end_ns=846420480 ufo_fail=0 ctx=none
+14:20:17 I: pvr-hwperf kick seq=422 lane=3dtq src=fb k2s_ns=859840 gpu_ns=46400 post_ns=none start_ns=846502080 end_ns=846548480 ufo_fail=0 ctx=none
+14:20:17 I: pvr-hwperf kick seq=423 lane=3dtq src=fb k2s_ns=987840 gpu_ns=61440 post_ns=none start_ns=846630080 end_ns=846691520 ufo_fail=0 ctx=none
+14:20:17 I: pvr-hwperf kick seq=68 lane=ta src=ref k2s_ns=146880 gpu_ns=102080 post_ns=7846945920 start_ns=846882240 end_ns=846984320 ufo_fail=0 ctx=0x1
+14:20:17 I: pvr-hwperf kick seq=68 lane=3d src=ref k2s_ns=410560 gpu_ns=3269440 post_ns=7846945920 start_ns=847145920 end_ns=850415360 ufo_fail=2 ctx=0x1
+14:20:17 glmark2-hwperf: terrain frame 7: drain end (widx 291392)
+14:20:21  FPS: 7 FrameTime: 156.855 ms
+14:20:21 glmark2-frame: [terrain] <default>: 64 frames; us per frame: gl 48501, swap 5255, show 88, other 2, frame 53846; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 48.758 ms
+14:20:21 glmark2-steps: [terrain] <default>: us per frame: program 337, uniforms 6, attribs 9, textures 30, state 5, back rest 12, back ds 58, back textures 46, back frame 5839, back uniforms 27, back vertex 26, back emit 77, map 0, unmap 0, buffer data 0; sum 6476; untimed laps 0
+14:20:21 glmark2-counters: [terrain] <default>: frames 64 kicks 513 waits 375 wait.ns 3199232130 draws 1089 tiles 553836 reposts 64 wait_timeouts 0
+14:20:21 glmark2-picture: [terrain] <default>: 800x600; probes c 585d11ff, tl 575910ff, tr 778f25ff, bl 566215ff, br 749024ff; crc16 cfe6, crc16q 39c6; mean 119 129 44; black no
+14:20:21 glmark2-mem: entry 0 end: osal(zephyr) mem: pool handed out 147476480, free in the lists 38916096, live 108560384 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+14:20:21 =======================================================
+14:20:21                                   glmark2 Score: 6 
+14:20:21 =======================================================
+14:20:21 glmark2: score 6: 1 scenes ran, 0 failed, 0 unsupported (1 list entries)
+14:20:21 glmark2: 800x600, shown yes, GPU resets 0, GL errors recorded 0
+14:20:21 glmark2: GL errors raised 0, draws that sampled an incomplete texture 0
+14:20:21 glmark2-list: 0 terrain                        ran 7 fps
+14:20:21 yk-record: 594b1201 fc3f0006 6104003f 00258320
+14:20:21 osal(zephyr): pending frees: high-water 1/128, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+14:20:21 osal(zephyr): at close: pending frees now 0 (0 KiB), oldest fence none, last submitted 516; reclaim on: 0 refusals, 0 served without a wait, 0 after a wait, 0 refused
+14:20:21 I: render pool summary: 255808 KiB, bump 88936 KiB now, 88936 KiB high-water; top 4096 KiB now, 55084 KiB high-water
+14:20:21 I: render pool general: free 180 KiB in 12 ranges, largest 20 KiB; 3 reused, 63 bumped, 0 refused; 42 frees (53732 KiB)
+14:20:21 I: render pool pds: free 0 KiB in 0 ranges, largest none; 0 reused, 9 bumped, 0 refused; 0 frees (0 KiB)
+14:20:21 I: render pool usc: free 92 KiB in 10 ranges, largest 20 KiB; 0 reused, 62 bumped, 0 refused; 20 frees (92 KiB)
+14:20:21 I: render pool losses: dropped 0 KiB, 0 double frees, 0 bad chain headers, rolled back 0 KiB
+14:20:21 I: render freelists: 0 grow requests, 0 served, 0 unserved, 0 KiB taken on demand; GPU recoveries 0 (HWR counter 0)
+14:20:21 I: render freelists: reserve refills refused 0 (0 KiB); firmware UPDATE_STATS: partial renders 0, out of memory 0, TA stores 0, 3D stores 0, CDM stores 0, TDM stores 0, other 0
+14:20:21 osal(zephyr): ds slots peak 5/32, ds bytes peak 9728000, ds given up 0, ds refused 0 (slots full 0, no buffer 0), depth sampled from the buffer 0 (refused 0)
+14:20:21 osal(zephyr): log: 1 causes logged once, 328 repeats not printed
+14:20:21 shaderc: keep high-water 75520 of 1048576 bytes (0 held now)
+14:20:21 yakogl: draws refused 0
+14:20:21 glmark2: PASS
+14:20:21 I: dss stats before hold t=11970 ms: vsyncs 685 app_frames 63 underflows 0 sync_lost 0 go_timeouts 0 go_waits 1 safety_flips 0 app 1
+14:20:21 board: holding 20 s, then the reset
+14:20:40 I: dss stats after hold t=31987 ms: vsyncs 1863 app_frames 63 underflows 0 sync_lost 0 go_timeouts 0 go_waits 1 safety_flips 0 app 1
+14:20:40 board: resetting the SoC
+14:20:41 �
+14:20:41 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+14:20:41 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+14:20:41 Changed A53 CPU frequency to 1250000000Hz (U grade) in DT
+14:20:41 SPL initial stack usage: 17088 bytes
+14:20:41 Trying to boot from MMC1
+14:20:41 Authentication passed
+14:20:41 Authentication passed
+14:20:41 Authentication passed
+14:20:41 Loading Environment from nowhere... OK
+14:20:41 init_env from device 9 not supported!
+14:20:41 Authentication passed
+14:20:41 Authentication passed
+14:20:41 Starting ATF on ARM64 core...
+14:20:41 
+14:20:41 NOTICE:  BL31: v2.13.0(release):v2.13.0-259-ge0c4d3903b-dirty
+14:20:41 NOTICE:  BL31: Built : 00:00:00, Jan  1 1970
+14:20:41 
+14:20:41 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+14:20:41 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+14:20:41 SPL initial stack usage: 1920 bytes
+14:20:41 HW CFG: 0x00
+14:20:41 Trying to boot from MMC1
+14:20:41 Authentication passed
+14:20:41 Authentication passed
+14:20:43 
+14:20:43 
+14:20:43 U-Boot 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+14:20:43 
+14:20:43 SoC:   AM62PX SR1.0 HS-FS
+14:20:43 DRAM:  2 GiB
+14:20:43 optee optee: OP-TEE: revision 4.7 (a9690ae39995af36)
+14:20:43 Core:  161 devices, 34 uclasses, devicetree: separate
+14:20:43 MMC:   <userhost>: 0, <userhost>: 1
+14:20:43 Loading Environment from MMC... OK
+14:20:43 In:    serial@2800000
+14:20:43 Out:   serial@2800000
+14:20:43 Err:   serial@2800000
+14:20:43 Model: Toradex 0099 Verdin AM62P Quad 2GB WB IT V1.0B
+14:20:43 Serial#: <serial>
+14:20:43 Carrier: Toradex Dahlia V1.1C, Serial# <serial>
+14:20:43 am65_cpsw_nuss ethernet@8000000: K3 CPSW: nuss_ver: 0x6BA01903 cpsw_ver: 0x6BA81903 ale_ver: 0x00290105 Ports:2
+14:20:43 Net:   eth0: ethernet@8000000port@1 [PRIME]Could not get PHY for <userhost>: addr 7
+14:20:43 am65_cpsw_nuss_port ethernet@8000000port@2: phy_connect() failed
+14:20:43 
+14:20:43 Hit any key to stop autoboot:  0 
+14:20:43 6188160 bytes read in 55 ms (107.3 MiB/s)
+14:20:43 288 bytes read in 20 ms (13.7 KiB/s)
+14:20:43 Failed to load '/safeui/zephyr_a53.bin'
+14:20:43 SafeUI images not found, booting Linux
+14:20:43 7[r[999;999H[6n8MMC: no card present
+14:20:43 No EFI system partition
+14:20:43 No EFI system partition
+14:20:43 Failed to persist EFI variables
+14:20:43 No EFI system partition
+14:20:43 Failed to persist EFI variables
+14:20:43 No EFI system partition
+14:20:43 Failed to persist EFI variables
+14:20:43 ** Booting bootflow '<NULL>' with efi_mgr
+14:20:44 Loading Boot0000 'mmc 0' failed
+14:20:44 EFI boot manager: Cannot load any image
+14:20:44 Boot failed (err=-14)
+14:20:44 MMC: no card present
+14:20:44 MMC: no card present
+14:20:44 MMC: no card present
+14:20:44 MMC: no card present
+14:20:44 ** Booting bootflow 'mmc@fa10000.bootdev.part_1' with script
+14:20:44 6956 bytes read in 21 ms (323.2 KiB/s)
+14:20:44 75135 bytes read in 21 ms (3.4 MiB/s)
+14:20:44 65 bytes read in 21 ms (2.9 KiB/s)
+14:20:44 Working FDT set to 90200000
+14:20:44 Applying Overlay: verdin-am62p_panel-cap-touch-7inch-dsi_overlay.dtbo
+14:20:44 4693 bytes read in 21 ms (217.8 KiB/s)
+14:20:44 11272338 bytes read in 83 ms (129.5 MiB/s)
+14:20:44 13381763 bytes read in 95 ms (134.3 MiB/s)
+14:20:44    Uncompressing Kernel Image to 0
+14:20:44 ## Flattened Device Tree blob at 90200000
+14:20:44    Booting using the fdt blob at 0x90200000
+14:20:44 Working FDT set to 90200000
+14:20:44    Loading Ramdisk to fc1d3000, end fce96083 ... OK
+14:20:44    Loading Device Tree to 00000000fc19d000, end 00000000fc1d2fff ... OK
+14:20:44 Working FDT set to fc19d000
+14:20:44 
+14:20:44 Starting kernel ...
+14:20:44 
+14:20:45 [    1.083771] debugfs: File ':<userhost>:bus@48000000:interrupt-controller@48000000' in directory 'domains' already present!
+14:20:45 [    1.084110] debugfs: File ':<userhost>:bus@4e000000:interrupt-controller@4e400000' in directory 'domains' already present!
+14:20:46 [    1.680545] OF: graph: no port node found in /<userhost>/dss@30220000/oldi-txes/oldi@1/ports
+14:20:46 [    1.738920] OF: graph: no port node found in /<userhost>/dss@30220000/oldi-txes/oldi@1/ports
+14:20:46 [    1.748645] cdns-dsi 30500000.dsi: [drm] *ERROR* modalias failure on /<userhost>/dsi@30500000/port@1
+14:20:46 [    1.757846] cdns-dsi 30500000.dsi: [drm] *ERROR* modalias failure on /<userhost>/dsi@30500000/port@0
+14:20:46 [    1.771114] OF: graph: no port node found in /<userhost>/dss@30220000/oldi-txes/oldi@1/ports
+14:20:46 Starting systemd-udevd version 255.21^
+14:20:47 sysroot.readonly configuration value: 0 (fs writable: 1)
+14:20:47 Using legacy ostree bind mount for /
+14:20:52 [    7.893394] omap-mailbox 29000000.mailbox: no available mbox devices found
+14:20:52 [    7.910543] omap-mailbox 29020000.mailbox: no available mbox devices found
+14:20:52 [    7.920358] omap-mailbox 29030000.mailbox: no available mbox devices found
+14:20:52 [    8.008112] vdec 30210000.video-codec: OPP table not found in device tree
+14:20:53 [    8.440247] remoteproc remoteproc0: request_firmware failed: -2
+14:20:53 [    8.518281] platform 78000000.r5f: mbox_request_channel: can't parse "mboxes" property
+14:20:53 [    8.526834] platform 78000000.r5f: error -ENOENT: mbox_request_channel failed
+14:20:53 [    8.543072] k3_r5_rproc <userhost>:<userhost>:r5fss@78000000: k3_r5_cluster_rproc_init failed, ret = -2
+14:21:29 
+14:21:29 Torizon OS 7.6.1+build.38 <board-host> ttyS2
+14:21:29 
+14:21:44 <board-host> login: 

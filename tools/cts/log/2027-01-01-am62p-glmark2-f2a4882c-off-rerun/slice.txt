@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-am62p-glmark2-f2a4882c-off-rerun: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=glmark2
+commit=f2a4882c056650800e032a14fe366185c22abf5f
+date=2027-01-01
+result=cases
+value=ms
+replaces=2027-01-01-am62p-glmark2-f2a4882c-off
+scope=glmark2-es2 800x600, the 33 default scenes, standalone boot from the board's eMMC (BOARD_BOOT=uboot-mmc); arm OFF, run 2 of 2; GPU resets in the run: 0
