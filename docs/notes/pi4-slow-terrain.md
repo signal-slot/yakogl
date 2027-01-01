@@ -10,6 +10,30 @@ scheduler result, and rows 2 and 3, which wait on `src/gl`.
 
 ## Current state (2026-11-27)
 
+**Later runs: the slowdown is partly the code's and partly the board's
+(added 2027-01-01, #1209).** The figures in this section and below are those
+of the commits they name, not today's. For later ones read the slices under
+`tools/cts/log/`. On 2026-12-31 three commits were built with one toolchain
+and run on one day: `2026-12-31-pi4-glmark2-07d901c6-rerun`,
+`2026-12-31-pi4-glmark2-8316b958-rerun` and
+`2026-12-31-pi4-glmark2-e3261504-rerun`. Their first records are
+`2026-12-13-pi4-glmark2-07d901c6`, `2026-12-22-pi4-glmark2-8316b958` and
+`2026-12-31-pi4-glmark2-e3261504`.
+
+- **Board.** `07d901c6` and `8316b958` are not as fast on terrain as when
+  first recorded, with the code unchanged; `e3261504`, first recorded shortly
+  before, is. What changed on the board is not known: the slices show no
+  throttling and the same V3D clock as the first records, and the first
+  `07d901c6` record prints no ARM clock.
+- **Code.** In the same-day runs `8316b958` is slower on terrain than
+  `07d901c6`, so a change in `07d901c6..8316b958` costs time. `e3261504`
+  wins back part of that and is still slower than `07d901c6`.
+  `2026-12-20-pi4-glmark2-a4d5a0aa` already agrees with the first `8316b958`
+  record, which points to `07d901c6..a4d5a0aa` (an inference: `a4d5a0aa` was
+  not run again). The commit is not known. An untested candidate is
+  `ad3996d3c` (a window's swap waits only for its previous frame; `4157ca675`
+  in the history of `a4d5a0aa`).
+
 Terrain is no longer a slow scene on the Pi 4: it runs at **31.899 ms a
 frame (32 fps)** at `3e950f0f`, against 34.745 ms (29 fps) at
 `ce73e98e` and 161.79 ms at `c4af4917`. Everything below
