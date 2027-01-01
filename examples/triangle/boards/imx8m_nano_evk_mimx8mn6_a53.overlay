@@ -1,0 +1,7 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: 2026 Signal Slot, Inc. */
+/*
+ * i.MX 8M Nano EVK, for the triangle: the ADV7535's I2C2 pads, without which
+ * CONFIG_YAKOGL_BOARD_IMX8MN_SCREEN (this directory's .conf) cannot be set.
+ */
+#include "../../../driver/zephyr/lib/board/imx8mn/display_i2c2.dtsi"
