@@ -2,18 +2,16 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # STM32MP257F-DK: standalone boot from its own storage (design, 2026-11-13)
 
-> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `8be4df61`, `af17c0c8aa2a`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
-
-Status: **design, written on the host from ST's source, and run once on the
-board on 2026-11-21: `default <mp2_hello> 2` end to end** (section "Board
-run" at the end). The facts the board gave replace the old
+Status: **implemented. The counted default has run on the board** (the "Board
+run" section at the end and the slices `tools/cts/log/*-mp2-standalone-*`).
+**`forever` has not been run.** The facts the board gave replace the old
 `TODO(board-env-read)` and `TODO(board-run)` placeholders, each marked
 "board, 2026-11-21" (the table "What the board answered" lists them).
 
 Merged since the design: the product script and its selftest
 (`driver/tools/mp2-standalone/`), the QEMU harness, ST's default environment
-as a fixture, the runner (`tools/board-stm32mp2-standalone.sh`, payload wired,
-`PAYLOAD_READY=1`), the read-only helpers (`tools/mp2s_*`,
+as a fixture, the runner (`tools/board-stm32mp2-standalone.sh`, payload
+wired), the read-only helpers (`tools/mp2s_*`,
 `tools/efi_varfile.py`, `tools/uboot_env.py`, `tools/fwu_metadata.py`), the
 `mp2_wdt` probe and the `mp2_product` image (their READMEs).
 
@@ -97,7 +95,7 @@ userfs (pre-study `:246-250`). U-Boot already reads bootfs: the distro loop
 finds ST's extlinux file there and loads `Image.gz` and the device trees from
 it. A file there is in reach of the same `load` command, with the device and
 partition numbers the loop has just used (section 2). bootfs has about 34 MiB
-free (`tools/board-stm32mp2.sh:54`), which is enough for megabyte images.
+free (the header of `tools/board-stm32mp2.sh`), which is enough for megabyte images.
 The runner refuses an image larger than half the free space.
 
 **The eMMC is never used.** The DK has an eMMC: ST's DK device tree enables
@@ -113,9 +111,9 @@ anything:
 
 - In Linux, bootfs is whatever is mounted on `/boot`
   (`findmnt -n -o SOURCE /boot`). Its disk must say it is an SD card
-  (`/sys/block/<disk>/device/type` reads `SD`; an eMMC reads `MMC`). These are
-  the rules of `tools/board-stm32mp2.sh`'s `dev_guard`
-  (`tools/board-stm32mp2.sh:95-104`).
+  (`/sys/block/<disk>/device/type` reads `SD`; an eMMC reads `MMC`). The runner
+  keeps this rule in `board_facts` and `dev_guard`, as `dev_guard` of
+  `tools/board-stm32mp2.sh` does.
 - In U-Boot the script uses `${devtype} ${devnum}:${distro_bootpart}`, the
   partition on which the distro loop found the script (section 2). U-Boot's
   own numbering of the card (`boot_instance`, which is `dev_seq()` of the
@@ -215,8 +213,8 @@ it (`ST/common/cli_hush.c:3211-3228`, `:3279`), and the loop goes on. Hush
 builds the `for` list once, at the loop's first pass
 (`cli_hush.c:1824-1835`). So when our script changes `boot_prefixes` and
 exits, the loop still goes on to `/mmc0_`, and ST's extlinux boots Linux on
-that same boot. Board, 2026-11-21, on the third boot of `default
-<image> 2`:
+that same boot. Board, 2026-11-21, on the boot after the count of `default
+<image> 2` ran out:
 
 ```
 ## Executing script at 90100000
@@ -232,8 +230,9 @@ ST's extlinux then booted OpenSTLinux on that same boot.
 What makes this the right route:
 
 - **`bootcmd` is unchanged**, and so are `bootcmd_stm32mp`, `altbootcmd`,
-  `distro_bootcmd` and every ST file under `/boot`. The rule of
-  `tools/board-stm32mp2.sh:33-40` holds without an owner decision.
+  `distro_bootcmd` and every ST file under `/boot`. The rule that a runner
+  never writes `bootcmd` (the header of `tools/board-stm32mp2.sh`) holds
+  without an owner decision.
 - **Everything ST's boot needs stays in place.** If our script is missing,
   corrupt (`source` checks the legacy image's magic and header CRC, and its
   data CRC unless `verify` is off: `ST/boot/image-board.c:1014`,
@@ -280,7 +279,7 @@ and never a device; its selftest is `tools/mp2s_product_card_selftest.sh`.
 | The same with **`/mmc0_boot.scr.uimg`** (the prefix the board uses) | It still needs ST's extlinux renamed, because extlinux is tried before scripts for each prefix (`config_distro_bootcmd.h:533-535`). Points (2)-(4) above still apply |
 | **An extlinux label** in ST's extlinux file | A label boots through `bootm`, `booti` or `bootz` only (`ST/boot/pxe_utils.c:749-757`). `booti` moves the image off its link address (one-shot note, section 3), there is no `go`, and there is no counter. It also edits ST's file |
 | **`preboot`** (`CONFIG_USE_PREBOOT=y`, ST .config) | `preboot` runs before the autoboot window (`ST/common/main.c:22-27`, `:53`, then `:64-68`). A `forever` image would then leave a person no key press to stop it. ST's `cpu.c` also writes `preboot` at run time for fastboot, UMS and recovery (`ST/arch/arm/mach-stm32mp/stm32mp2/cpu.c:250-269`) |
-| **A hook in `bootcmd`** (`board-stm32mp2.sh`'s `yako_hook`) | It writes `bootcmd`, which the runner never does (`tools/board-stm32mp2.sh:33-40`), and needs a person to put it in |
+| **A hook in `bootcmd`** (`board-stm32mp2.sh`'s `yako_hook`) | It writes `bootcmd`, which the runner never does (the rule in the header of `tools/board-stm32mp2.sh`), and needs a person to put it in |
 | **The typed one-shot** (one-shot note) | It needs a host on the console at every boot, so it is not standalone |
 
 ## 3. The counted default
@@ -325,7 +324,7 @@ not by a count (`autoboot.c:478-487`, `CONFIG_FWU_MULTI_BANK_UPDATE=y`,
 3. With `mp2s_ver` other than `1`, refuse and `exit`.
 4. With `mp2s_left = forever`, print `default <file>, forever` and go to
    step 7. No count and no save.
-5. With `mp2s_left -gt 0`:
+5. With `mp2s_left` from 1 to 9 (`-gt 0` and `-lt 10`):
    - `setexpr mp2s_left ${mp2s_left} - 1`;
    - **`saveenv`**;
    - only if the save succeeded, print `default <file>, boots left
@@ -407,40 +406,47 @@ saves them:
   saves ST's values again and boots Linux (`boot.scr.cmd:31-77`).
 
 That fails toward Linux. The runner refuses to write when either copy's CRC
-fails (the rule of `tools/board-stm32mp2.sh:65-66`).
+fails (`read_env`).
 
 ### What the runner checks before `default`
 
-In the order the runner makes them. "Skeleton" is what
-`tools/board-stm32mp2-standalone.sh` does today; the rest is the payload, which
-calls the helpers named (all read-only):
+In the order `cmd_default` of `tools/board-stm32mp2-standalone.sh` makes them.
+Apart from building the script on the host, each is read-only:
 
-- **Skeleton: the arguments.** `<image>` and `<N>` are given; N is 1-9 or
-  `forever`, else exit 2. `forever` without `BOARD_PERSON_PRESENT=1` exits 2
-  (section 4).
-- **The image.** `tools/mp2s_image_check.py <image> --free-bytes <bootfs free>`
-  (exit 2 on a refusal): at least 0x40 bytes, at most the window, at most half
-  of bootfs's free bytes, the ARM64 magic at byte 56, the header's
-  `image_size` inside the window. For `forever` add `--require-marker
-  'mp2_wdtr: product refresh armed'` (section 6). The skeleton's own
-  `check_image` is a cut-down copy of these checks (section 7, "Runner verbs").
-- **`install` was done and the staged script is ours**: the staged script's
-  sha256 equals `driver/tools/mp2-standalone/build.sh`'s output for this
-  commit (the payload; `install` does not stage it yet).
+- **The arguments.** `<image>` and `<N>` are given; N is 1-9 or `forever`, else
+  exit 2. `forever` without `BOARD_PERSON_PRESENT=1` exits 2 (section 4).
+- **The image, first pass** (`check_image`). `tools/mp2s_image_check.py
+  <image>`: at least 0x40 bytes, at most the window, the ARM64 magic at byte 56,
+  the header's `image_size` inside the window. The watchdog marker (section 6):
+  for `forever` the product marker `mp2_wdtr: product refresh armed`; for a
+  count that one or `gc_wdog_arm: armed`; `MP2_NO_WATCHDOG=1` waives both.
+  Under a count an indefinite build is refused (section 6).
+- **This commit's script** is built with
+  `driver/tools/mp2-standalone/build.sh` and checked with
+  `tools/mp2s_uimg_check.py`. The undo lines are then printed, and the board
+  lock is taken.
+- **`/boot` is on the microSD** (`board_facts`).
+- **`install` was done and the staged script is ours**: the stage directory
+  holds only our files, `boot.scr.uimg` is there and not renamed by the card
+  undo, and its sha256 is that of the script just built.
 - **No other route is armed.** `tools/mp2s_guard.py --for standalone` exits 3
   while any `yako_*` or `mp2z_*` is in the environment or `boot_prefixes`
   already contains `/yakogl/standalone/`, and 2 when the environment cannot be
   read. A second `default` is refused by the runner's own `mp2s_left`
   check of the partition it read, because the guard allows `mp2s_*`.
-- **Both environment copies' CRCs check** (`tools/uboot_env.py check`) and
-  `boot_prefixes` is present in the stored environment. A stored environment
-  holds all variables, defaults included (`env_export`), so it is always
-  present unless the environment is the default one.
+- **Both environment copies' CRCs check** (`tools/uboot_env.py check`, before
+  the guard) and `boot_prefixes` is one non-empty line in the stored
+  environment. A stored environment holds all variables, defaults included
+  (`env_export`), so it is always present unless the environment is the default
+  one.
 - **The edit fits.** `tools/mp2s_env_capacity.py --image <env image>
   mp2s_ver=1 mp2s_left=<N> 'mp2s_prefixes=<live>'
   'boot_prefixes=/yakogl/standalone/ <live>'` exits 0: both copies hold the
-  edit with the default margin of 256 bytes (exit 1: does not fit; 2:
-  unreadable).
+  edit with the tool's default margin (exit 1: does not fit; 2: unreadable).
+  The planned image then differs from the partition only in those four names,
+  inside one copy (`plan_check`).
+- **Room on bootfs.** `tools/mp2s_image_check.py <image> --free-bytes <bootfs
+  free>`: the image is at most half of the free space.
 - **ST's firmware update is not in its trial state.** With
   `CONFIG_FWU_MULTI_BANK_UPDATE=y`, U-Boot counts every boot while the booted
   bank is "valid but not accepted" (`bank_state` 0xFE,
@@ -458,15 +464,15 @@ calls the helpers named (all read-only):
   `ST/lib/efi_loader/efi_disk.c:531-535`). `tools/efi_varfile.py --fwu FILE`
   reads a copy of that file read-only and prints `fwu-trial: counter <n>` or
   `fwu-trial: absent` (exit 0; 2 a bad file; 64 usage; selftest:
-  `tools/testdata/efi_varfile_selftest.sh`). A counter that is present
-  refuses `default`. Board, 2026-11-21: there is no `ubootefi.var` on bootfs
-  (`find /boot -name ubootefi.var` finds nothing), and U-Boot prints `No EFI
-  system partition` and `Failed to persist EFI variables`, so no trial
+  `tools/testdata/efi_varfile_selftest.sh`). The runner does not read this
+  file; the session's preflight looks for it (step 2), and a counter that is
+  present ends the session. Board, 2026-11-21: there is no `ubootefi.var` on
+  bootfs (`find /boot -name ubootefi.var` finds nothing), and U-Boot prints `No
+  EFI system partition` and `Failed to persist EFI variables`, so no trial
   counter can persist across boots.
-- **Skeleton: the undo lines are printed**, then the staged `default.bin` is
-  written (`.part`, then rename) and the single environment write follows.
-  With `PAYLOAD_READY=0` the runner stops before the first write with exit 3
-  and changes nothing.
+
+Then the undo record is kept on the host, `default.bin` is staged (`.part`,
+then rename), and the single environment write follows, with its read-back.
 
 ## 4. `forever`: only with a person
 
@@ -478,16 +484,14 @@ Verdins: give a count (1-9) and the board comes back by itself, or set
 without the product watchdog's marker, the literal `mp2_wdtr: product refresh
 armed` (section 6), unless `MP2_NO_WATCHDOG=1` says so on purpose. Without
 that marker, the image resets within about 32 s and `forever` becomes a boot
-loop. (The skeleton's `check_image` looks for `gc_wdog_arm: armed`, the board
-layer's marker, instead, and for every count: section 7 lists that as a
-disagreement.) Only a person at the console or with the
+loop. Only a person at the console or with the
 card ends `forever` (section 5).
 
 ## 5. The undo
 
 `default` prints the undo before it changes anything. `install` records the
 sha256 of every file under `/boot`, keeps the pristine environment image on
-the host and on the card (as `board-stm32mp2.sh:68-75` does). `default`
+the host and on the card (as `board-stm32mp2.sh`'s `install` does). `default`
 records the live `boot_prefixes` on the host (the "default record") before
 it writes the value into `mp2s_prefixes`.
 
@@ -529,9 +533,10 @@ the copy's pre-edit bytes back at once. Finally it removes
 **The stock files, byte for byte.** No step writes, renames or replaces any
 of ST's files under `/boot`: `Image.gz`, the device trees, `boot.scr.uimg`,
 `mmc0_extlinux/` and `mmc1_extlinux/`. The only files written are under
-`/boot/yakogl/standalone/`. `status`, `nodefault` and `uninstall` compare the
-sha256 of every file under `/boot` with the install record. The only
-difference may be `yakogl/standalone/`, which is gone after `uninstall`.
+`/boot/yakogl/standalone/`. `nodefault` and `uninstall` compare the sha256 of
+every file under `/boot` with the install record (`status` compares nothing).
+The only difference may be under `yakogl/standalone/`, which is gone after
+`uninstall`.
 There is no `ubootefi.var` on bootfs (board, 2026-11-21; section 3). If a
 stock file differs, the runner stops with NEEDS A PERSON and prints the list.
 It never "repairs" ST's files. The pristine environment image is a person's
@@ -601,7 +606,8 @@ copies' flags would then go backwards.
   build has a 120 s lifetime, so a counted default of it ends every boot in a
   reset. **The `LIFETIME_S=0` build may only go with `forever`**: under a
   counted default it never resets, the count never runs out and the board is
-  stranded. The runner refuses it by the text of its boot message;
+  stranded. The runner's `check_image` refuses it by the text of its boot
+  message and by the image's lifetime marker;
   `tools/mp2s_image_check.py IMAGE --require-bounded` refuses it by the
   image's lifetime marker `yakogl-lifetime-s=<N>` (N = 0, or two markers that
   disagree). An image without the marker is only a `skip:` line.
@@ -691,22 +697,27 @@ These are in the shape of `tools/board.sh`'s Verdin verbs
 | `install` | a CRC fails, `/boot` is not the SD's bootfs, `yakogl/standalone/` holds anything but our files | the files of the table above except `default.bin`; **no environment write** | `UNDO: tools/board-stm32mp2-standalone.sh uninstall` |
 | `default <image> <N\|forever>` | not installed or script sha256 differs; a default set; `yako_once`/`mp2z_*` present; image check fails (header, window, size, marker); FWU trial state; `forever` without `BOARD_PERSON_PRESENT=1`; N not 1-9 | `default.bin`, then one environment write: `mp2s_ver=1`, `mp2s_left=N\|forever`, `mp2s_prefixes=<live>`, `boot_prefixes=/yakogl/standalone/ <live>`, as one `dd` of the inactive copy; the partition read back byte for byte, the copy's pre-edit bytes back on a mismatch. Reboots nothing | `UNDO, from Linux: ... nodefault`; for N: `UNDO, without Linux: none needed: after N boots the script restores boot_prefixes and boots Linux`; for `forever`: the two person lines of section 5 |
 | `nodefault` | a CRC fails; the live `mp2s_prefixes` differs from the default record | section 5 | `nothing to undo: nodefault only removes` |
-| `uninstall` | a default set (it says: `nodefault` first) | removes `/boot/yakogl/standalone/`, then the `/boot` comparison | `UNDO: tools/board-stm32mp2-standalone.sh install` |
+| `uninstall` | no install record on the host or the card; `yakogl/standalone/` holds anything but our files; a CRC fails | runs `nodefault`'s steps itself (a set default need not be undone first), then removes `/boot/yakogl/standalone/`, and `/boot/yakogl/` when it is empty, then requires `/boot` to equal the install record | `UNDO: tools/board-stm32mp2-standalone.sh install` |
 | `status` | | nothing | |
 
 Exit codes: 0 done; 2 usage (also `forever` without a person, a bad count, a
 missing image, no `BOARD_HOST`); 3 refused before anything changed (a guard,
-a failed image check, `PAYLOAD_READY=0`). `--dry-run` runs every check and
-prints `DRY board$ ...` for each command it would send, writing nothing and
-needing no `BOARD_HOST`. The environment: `BOARD_HOST`, `BOARD_PERSON_PRESENT`,
-`MP2_NO_WATCHDOG`, `MP2_SUDO`, `MP2_KNOWN_HOSTS`. Other verbs: `guard path
-<path> | name <name>` (the write guard, `ok` or a refusal), `selftest`
+a failed image check); 4 a change failed and was undone; 5 NEEDS A PERSON (a
+read-back that could not be undone, or `/boot` differs from the install
+record); 129, 130, 143 cut off by HUP, INT, TERM. `--dry-run` checks the
+arguments and the image on the host and prints `DRY board$ ...` for each
+command it would send, writing nothing on the board and needing no
+`BOARD_HOST`. The environment: `BOARD_HOST`, `BOARD_PERSON_PRESENT`,
+`MP2_NO_WATCHDOG`, `MP2_SUDO`, `MP2_KNOWN_HOSTS`, and the others in the
+runner's header. Other verbs: `guard path <path> | name <name>` (the write
+guard, `ok` or a refusal), `selftest`
 (`tools/board_stm32mp2_standalone_selftest.sh`). `status` lists the stage
 directory and prints `mp2s_ver`, `mp2s_left`, `mp2s_prefixes` and
 `boot_prefixes` from the partition. `printenv` prints the active copy. Both
-only read. `uninstall` reads `mp2s_left` first.
+only read. `tools/board.sh stm32mp257f-dk default|nodefault` runs the same
+runner.
 
-The undo lines `default` prints, as the skeleton words them:
+The undo lines `default` prints:
 
 ```
 board-stm32mp2-standalone.sh stm32mp257f-dk: UNDO, from Linux (before the reboot, or once Linux is back): tools/board-stm32mp2-standalone.sh nodefault
@@ -715,39 +726,31 @@ board-stm32mp2-standalone.sh stm32mp257f-dk: UNDO, without Linux: none needed: a
 
 and for `forever` instead of the second line a person's two: `UNDO, without
 Linux (a person at the U-Boot prompt): setenv mp2s_left 0; saveenv; boot` and
-`UNDO, with no console (a person): the card in a PC, delete
-yakogl/standalone/boot.scr.uimg from bootfs`. The end of a `default` is
-`default set for N boots; nothing was rebooted.`, and of a `nodefault` `no
-default: ST's extlinux boots Linux again`.
+`UNDO, with no console (a person)`: the card in a PC, the card-undo tool of
+section 5 with `--yes <bootfs partition>` (it renames
+`yakogl/standalone/boot.scr.uimg` to `boot.scr.uimg.off`), then `nodefault`
+from Linux. The end of a `default` is `default set for N boots; nothing was
+rebooted.` (or `default set forever; ...`), and of a `nodefault` `no default:
+ST's extlinux boots Linux again`.
 
-What is not in the skeleton yet, and is the payload's: the board lock and the
-state file (`board-stm32mp2.sh:82-93`), `dev_guard` before each environment
-write, the install record and the pristine environment image, the staged
-script, the environment write with its read-back, and the `/boot` comparison.
-The one-shot runners (`board-stm32mp2.sh run`, `driver/tools/uboot-mp2/oneshot.sh`) must
-refuse while `mp2s_left` is set: the boot after their image would not be
-Linux. The guard that section 3 calls with `--for standalone` has a `--for oneshot`
-mode for exactly that (exit 3 on a refusal, 2 on an unreadable environment).
-`oneshot.sh` (plan #357) calls it on its `fw_printenv` before it stages
-anything; wiring it into `board-stm32mp2.sh run` belongs to plan #349, so that
-is new work, reported, not done here.
+Around these, the runner takes the board lock (`take_lock`), checks the
+partition with `dev_guard` before each environment write, keeps the install
+record and the pristine environment image on the host and the card, reads
+every write back and compares `/boot` (`boot_compare`).
 
-### Where the skeleton differs from this note
+The one-shot runners must refuse while `mp2s_left` is set: the boot after
+their image would not be Linux. The guard that section 3 calls with `--for
+standalone` has a `--for oneshot` mode for exactly that (exit 3 on a refusal,
+2 on an unreadable environment). `driver/tools/uboot-mp2/oneshot.sh` and
+`tools/board-stm32mp2-uboot.sh` call it on the environment they read from the
+card's `u-boot-env` partition. `tools/board-stm32mp2.sh run` does not call it.
 
-The merged code wins, except where it would break a rule of the note. These
-are open, and each is reported with its issue text:
+### The one difference in the undo line
 
-- The skeleton's `check_image` wants `gc_wdog_arm: armed` (the board layer's
-  marker) for every count, but `mp2_product` prints `mp2_wdtr: product refresh
-  armed` and no `gc_wdog_arm`. The note keeps the product marker, and keeps it
-  for `forever` (section 4).
-- `default`'s undo for `forever` and the script's own undo line say "delete
-  `yakogl/standalone/boot.scr.uimg`", while the card undo tool renames it to
-  `boot.scr.uimg.off` (section 5). Both end the script's use; the tool is the
-  one with checks.
-- The skeleton's `check_image` does not check `image_size` or half of bootfs's
-  free space; the image check tool of section 3 does all of them and is what
-  the payload calls.
+The U-Boot script's own undo line says "delete
+`yakogl/standalone/boot.scr.uimg`", while the card-undo tool (section 5), and
+the runner's line for `forever`, rename it to `boot.scr.uimg.off`. Both end the
+script's use; the tool is the one with checks.
 
 ## 8. Why no step strands the board
 
@@ -768,8 +771,8 @@ are open, and each is reported with its issue text:
 | the host dies after `default` | nothing on the boot path needs the host |
 | `forever` | only with a person, who has the undos without Linux (section 5) |
 
-**Board constraints**, from `board-stm32mp2.sh:95-109` and the one-shot
-note's section 10:
+**Board constraints**, from `NEVER_LABELS` and `dev_guard` of the runners and
+the one-shot note's section 10:
 
 - Never write `fsbla1`, `fsbla2`, `metadata1`, `metadata2`, `fip-a` or `fip-b`.
   TF-A, OP-TEE and U-Boot live there, and the FWU metadata is only read.
@@ -796,7 +799,7 @@ All answered on 2026-11-21 and confirmed on 2026-11-22:
 |---|---|
 | the live `boot_prefixes`, `boot_syslinux_conf`, `boot_scripts`, `boot_extlinux`, `boot_targets`, `boot_instance`, `bootcmd`; the listing of `/boot` | sections 1 and 2 |
 | the FWU metadata's bank state; whether `ubootefi.var` is on bootfs | bank 0 accepted; no `ubootefi.var` (section 3) |
-| one boot showing `mp2s: ...`, `SCRIPT FAILED: continuing...`, then ST's extlinux on the same boot | the third boot of the run (section 2) |
+| one boot showing `mp2s: ...`, `SCRIPT FAILED: continuing...`, then ST's extlinux on the same boot | the boot after the count ran out (section 2) |
 | the environment diff before `default` and after the count ran out | `mp2s-env: restored`; only the loop's working variables (`filesize`, `api_address`) differ (section 3) |
 
 ## Board session procedure
@@ -818,9 +821,10 @@ IMG=<build dir>/zephyr/zephyr.bin       # mp2_hello, built as its README says
 ssh() { command ssh -o BatchMode=yes -o ConnectTimeout=10 "$BOARD_HOST" "$@"; }
 ```
 
-All the tools named here are merged. `tools/mp2s_session.sh [--count N]
-[--image-line REGEX] IMAGE` runs the same steps as one driver. **Any non-zero
-exit before step 4 ends the session with nothing changed.**
+All the tools named here are merged. `tools/mp2s_session.sh [--dry-run]
+[--count N] [--image-line REGEX] [--image-name NAME] IMAGE` runs the same steps
+as one driver. **Any non-zero exit before step 4 ends the session with nothing
+changed.**
 
 **A leased console.** On the farm the console is served by the lease's serial
 MCP server, which holds the device: a second reader finds it busy
@@ -955,9 +959,7 @@ tools/board-stm32mp2-standalone.sh status                   # the four names, fr
 The undo lines (section 7) are read before the change. After `default`, the read-back
 is `mp2s_ver=1`, `mp2s_left=2`, `mp2s_prefixes=$PFX` and `boot_prefixes=/yakogl/standalone/
 $PFX`, and the runner says `default set for 2 boots; nothing was rebooted.`
-Exit 3 with `PAYLOAD_READY=0` means the runner's payload is not merged: the
-session stops there (no board change was made, `install` aside). Nothing has been
-rebooted yet.
+Nothing has been rebooted yet.
 
 ### Step 5: Reboot and wait
 
@@ -1009,10 +1011,8 @@ python3 -I tools/mp2s_redact_check.py "$LOG"/*             # before any log is q
 
 `nodefault` and `uninstall` print their undo first. A difference in ST's files
 is never repaired: it is a stop (below). `uninstall` removes
-`/boot/yakogl/standalone/` only, because `/boot/yakogl/` is shared with the
-one-shot runners' paths. If `/boot/yakogl/` did not exist before `install`
-and is empty now, `rmdir /boot/yakogl` puts back the directory listing too
-(the sha256 listing holds files only).
+`/boot/yakogl/standalone/`, and `/boot/yakogl/` too when it is empty (it is
+shared with the one-shot runners, so it stays when it holds their files).
 
 ### Step 8: Stop rules
 
@@ -1036,108 +1036,35 @@ and is empty now, `rmdir /boot/yakogl` puts back the directory listing too
 
 ## Board run
 
-2026-11-23, `resource:stm32mp257f-dk` with its console and reset resources:
-the run of 2026-11-22 repeated by hand, step by step, with the merged tools.
-The result is the same; the values below are this run's.
-OpenSTLinux Starter Package v26.06.10 on the microSD; TF-A
-v2.10-stm32mp2-r2.0, OP-TEE 4.0.0, U-Boot 2023.10-stm32mp-r3.1. No person was
-present: no `forever`, and the reset resource was not used. The console was
-read through the lease's serial MCP server (step 3), never written; the
-record the tools read (`raw.log`) is that console's lines in order, cut to
-the ones they look at (BL2's reset reason and banner, U-Boot, the script,
-the image, the kernel and the login), with the host name replaced. The
-board's address and console path came from the lease and appear nowhere here.
 The recorded run of `default <image> 2` is the slice
-`tools/cts/log/2026-12-29-mp2-standalone-b1f028f3/`.
+`tools/cts/log/2026-12-29-mp2-standalone-b1f028f3/`: its `slice.txt` says what
+ran, `console.txt` is the console and `transcript.txt` the runner's and the
+verdict tools' output.
 
-1. **The image and the build.** `mp2_hello`, built as its README says from
-   the tree (it prints `mp2_hello: build …`), run with
-   `MP2_NO_WATCHDOG=1`. `zephyr.bin` is 41224 bytes,
-   sha256 `69d553de06d51407fd098b476f74758c2f0df18871618ea01f07e13299f3e136`,
-   and its header `image_size` is 638976 bytes. The script built by
-   `driver/tools/mp2-standalone/build.sh` (`boot.scr.uimg`, 5525 bytes) has
-   sha256 `3a4679c55c40e442db4caa30fe030954a76f60f45b9a0b441efff403492898bc`.
-2. **Before.** `/boot` on `/dev/mmcblk2p8` (disk type `SD`), the card's
-   `u-boot-env` on `/dev/mmcblk2p7`: `boot_prefixes=/mmc0_`, 73 variables,
-   copy 1 active. `/boot` held 25 files, and there was no `/boot/yakogl/`.
-   No `ubootefi.var`; `fwu: bank 0 accepted`. bootfs had 35328000 bytes
-   free. The guard said `allow`, and the edit fit with the 256-byte margin
-   (5553 of 8187 bytes).
-3. **`install`, then `default <image> 2`.** `install` printed `UNDO: ...
-   uninstall` first and wrote no environment. The dry run of `default`
-   passes `mp2s_undo_order.py` (2 changes, each after its undo). `default`
-   printed both undo lines and `fwu: bank 0 accepted`. It then wrote copy 2
-   with flags 0x59 and left copy 1 (flags 0x58, active) alone, read the
-   partition back (`verify default: ok`, changed `boot_prefixes`,
-   `mp2s_left`, `mp2s_prefixes`, `mp2s_ver`) and said `default set for 2
-   boots; nothing was rebooted.` `status` then read
-   `boot_prefixes=/yakogl/standalone/ /mmc0_`, `mp2s_ver=1`, `mp2s_left=2`
-   and `mp2s_prefixes=/mmc0_`, and `mp2s_env_diff.py --expect-default 2`
-   said `mp2s-env: default set`.
-4. **The console, from `systemctl reboot` on.** Three boots. Each began with
-   BL2's `Reset reason: System reset (SYSRST) (0x2074). Warm boot.` (BL2
-   prints it before its `BL2: v2.10` banner):
-   - boot 1: `Found U-Boot script /yakogl/standalone/boot.scr.uimg`, the undo
-     line, `Saving Environment to MMC... Writing to MMC(0)... OK`,
-     `mp2s: default /yakogl/standalone/default.bin, boots left 1`, `mp2s:
-     loaded a108 bytes at 0xa0000000, RAM footprint 0x9c000 ...`, `mp2s: go
-     0xa0000000`, then the image: `MP2:A EL2`, `mp2-handover: v=1 el=2 ...
-     x0=0x1 ... pc=0xa000370c cntfrq=40000000 ... psci=0x10001`,
-     `*** Booting Zephyr OS build af17c0c8aa2a ***`, `mp2_hello: PASS:
-     counted 5 s in 5018 ms`, `mp2: mp2_hello done: PSCI SYSTEM_RESET at
-     5022 ms`;
-   - boot 2: the same with `Writing to redundant MMC(0)... OK` and `boots
-     left 0`, and the image again to its `PSCI SYSTEM_RESET at 5022 ms`;
-   - boot 3: `mp2s: default used up, booting Linux`, `Writing to MMC(0)...
-     OK`, `SCRIPT FAILED: continuing...`, `Found
-     /mmc0_extlinux/extlinux.conf`, `Starting kernel ...`, `Linux version
-     6.6.129`, then OpenSTLinux's `<host> login: root (automatic login)`.
+The board: `resource:stm32mp257f-dk` with its console and reset resources,
+OpenSTLinux Starter Package v26.06.10 on the microSD, TF-A
+v2.10-stm32mp2-r2.0, OP-TEE 4.0.0, U-Boot 2023.10-stm32mp-r3.1.
 
-   The saves alternate between the copies as section 3 says, and U-Boot
-   petted the IWDG (`WDT: Started watchdog with servicing every 1000ms (32s
-   timeout)`). `mp2s_console_watch.py scan --boots 2`: `verdict: ok (3
-   cycle(s))`. `mp2s_record_check.py --count 2`: `VERDICT: PASS 2 image
-   boot(s) then Linux, 3 boot(s) in the record`. `mp2s_reset_reason.py`: every
-   boot a software reset, none a supply or watchdog one.
-5. **After.** Linux still called the card `mmcblk2` (on 2026-11-22 it came
-   back as `mmcblk0`, section 1; the runner tells the eMMC by `device/type`
-   alone, so either name reads at once: `/dev/mmcblk2p7: active: copy 1`).
-   `mp2s_comeback.sh --before-boot-id`:
-   `comeback: ok OpenSTLinux kernel 6.6.129, /boot on /dev/mmcblk2p8 (ext4,
-   disk type SD) ... no mp2s_* and no /yakogl/standalone/ prefix, new boot`.
-   The environment against the one before: `mp2s-env: restored` (only
-   `api_address` differs).
-   `mp2s_guard.py --for oneshot`: `allow`. Still no `ubootefi.var`.
-   `nodefault` wrote no environment (`no default is set`) and said
-   `mp2s-boot: allowed`. `uninstall` removed the stage directory and said
-   `mp2s-boot: same: 25 files`. The empty `/boot/yakogl/` was then removed
-   with `rmdir` (step 7). The `/boot` listing after is byte for byte the one
-   taken before `install` (`cmp`, and `compare-records`: `mp2s-boot: same:
-   25 files`).
-6. **Failures.** None in the boot chain. Every reset was `System reset
-   (SYSRST)` (PSCI or systemd), so there was no supply or watchdog event.
-   What the first run of this session's tools found (2026-11-22) is fixed
-   in the tools:
-   - The runner, `mp2s_session.sh`, `mp2s_bootfs_check.py`, `mp2s_stage.py`
-     and `mp2s_fwenv_check.py` refused any `/boot` or `u-boot-env` on
-     `mmcblk0` as "the eMMC", on top of their `device/type` check. After a
-     reboot the card can be `mmcblk0`, so the runner refused the card it had
-     just written. They now go by `device/type` alone (`SD` for the card,
-     `MMC` for the eMMC). Their self-tests cover a card numbered `mmcblk0`
-     with the eMMC as `mmcblk1`.
-   - `mp2s_record_check.py` and `mp2s_reset_reason.py` split boots at the
-     banner and at `Reset reason:` as though the banner came first. On the
-     DK the reason comes first, so they counted one boot too many and gave
-     each reset reason to the boot before it. A supply reset would then have
-     been blamed on the wrong boot. They now accept either order, one of
-     each line per boot.
-   - Step 6's login grep wanted a bare `login:` at the end of the line.
-     OpenSTLinux logs root in by itself (`<host> login: root (automatic
-     login)`), so the grep now matches `login: ` anywhere after the host
-     name.
-   - `tools/mp2s_fakeboard.sh` took only `fw_setenv` as an environment
-     write, so the runner's one `dd` of a copy failed on the fake board. It
-     now accepts a `dd of=` the card's `u-boot-env` with `conv=notrunc`. It
-     logs that write's changes as `setenv` lines, and it puts the partition
-     back on a VIOLATION: a protected variable, a byte outside one copy, or
-     no valid copy left.
+Earlier sessions (2026-11-22 with the driver, 2026-11-23 by hand with the
+console read through the lease's serial MCP server, step 3) have no slice. What
+they found is fixed in the tools:
+
+- The runner, `mp2s_session.sh`, `mp2s_bootfs_check.py`, `mp2s_stage.py` and
+  `mp2s_fwenv_check.py` refused any `/boot` or `u-boot-env` on `mmcblk0` as
+  "the eMMC", on top of their `device/type` check. After a reboot the card can
+  be `mmcblk0`, so the runner refused the card it had just written. They now go
+  by `device/type` alone (`SD` for the card, `MMC` for the eMMC). Their
+  self-tests cover a card numbered `mmcblk0` with the eMMC as `mmcblk1`.
+- `mp2s_record_check.py` and `mp2s_reset_reason.py` split boots at the banner
+  and at `Reset reason:` as though the banner came first. On the DK the reason
+  comes first, so they counted one boot too many and gave each reset reason to
+  the boot before it. A supply reset would then have been blamed on the wrong
+  boot. They now accept either order, one of each line per boot.
+- Step 6's login grep wanted a bare `login:` at the end of the line.
+  OpenSTLinux logs root in by itself (`<host> login: root (automatic login)`),
+  so the grep now matches `login: ` anywhere after the host name.
+- `tools/mp2s_fakeboard.sh` took only `fw_setenv` as an environment write, so
+  the runner's one `dd` of a copy failed on the fake board. It now accepts a
+  `dd of=` the card's `u-boot-env` with `conv=notrunc`. It logs that write's
+  changes as `setenv` lines, and it puts the partition back on a VIOLATION: a
+  protected variable, a byte outside one copy, or no valid copy left.
