@@ -43,6 +43,8 @@ pub mod cf;
 #[cfg(feature = "gpu-powervr")]
 pub mod chain;
 #[cfg(feature = "gpu-powervr")]
+pub mod dead_lanes;
+#[cfg(feature = "gpu-powervr")]
 pub mod decode;
 #[cfg(feature = "gpu-powervr")]
 pub mod encode;

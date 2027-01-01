@@ -798,8 +798,10 @@ fn the_coefficient_program_iterates_a_flat_varying_from_the_last_vertex() {
 }
 
 /// gl_test case 89 "flatlast": a flat vec4 beside a flat uint. TA_STATE_VARYING0
-/// must count all five dwords as f32_flat, not f32_linear (the clipper
-/// interpolates linear outputs at the guard band, so the uint arrived as 0).
+/// must count every dword the link keeps as f32_flat, not f32_linear (the
+/// clipper interpolates linear outputs at the guard band, so the uint arrived
+/// as 0). Four: the fragment shader never reads `v_flat.a`, which the link
+/// leaves out (`powervr::dead_lanes`).
 /// Needs the in-process compiler for the ES 3.00 pair: the file also runs in
 /// every configuration of tools/check.sh's CONFIGS, including the ones
 /// without `shaderc-online` and the `report-es2` ones that refuse 3.00.
@@ -857,5 +859,5 @@ void main() { fragColor = vec4(v_flat.rgb, float(v_idx) / 4.0); }\n";
     }
     end_frame();
     let got = with_platform(|p| p.draws.last().expect("a PPP block").varying0);
-    assert_eq!(got, (0, 5, 0), "TA_STATE_VARYING0 (linear, flat, npc)");
+    assert_eq!(got, (0, 4, 0), "TA_STATE_VARYING0 (linear, flat, npc)");
 }

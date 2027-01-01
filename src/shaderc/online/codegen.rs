@@ -1533,12 +1533,17 @@ pub struct PvrLink<'a> {
     /// whose reads are the vertex shader's constant (`lower::
     /// constant_varyings`).
     pub consts: &'a [(u8, [u32; 4])],
+    /// Either stage for a program: the components of each varying location
+    /// that the two stages pass, [`super::powervr::dead_lanes::WHOLE`] for
+    /// all of them (`powervr::dead_lanes::narrow`). A location it does not
+    /// name is whole.
+    pub lanes: &'a [(u8, u8)],
 }
 
 #[cfg(feature = "gpu-powervr")]
 impl PvrLink<'_> {
     /// A stage compiled from its source alone.
-    pub const NONE: PvrLink<'static> = PvrLink { keep: None, consts: &[] };
+    pub const NONE: PvrLink<'static> = PvrLink { keep: None, consts: &[], lanes: &[] };
 }
 
 /// A program's stage on the PowerVR: [`compile_linked_blocks`] with the
@@ -1572,6 +1577,9 @@ pub const PVR_MAX_LINK_CONSTS: usize = 16;
 pub struct PvrVsPlan {
     /// The vertex varying locations the program's vertex shader stores.
     pub keep: [bool; 256],
+    /// The components of each of them the fragment shader can use
+    /// (`powervr::dead_lanes`).
+    pub lanes: [u8; 256],
     /// The vertex varying locations (and their bits) the fragment shader
     /// reads as constants.
     pub consts: [(u8, [u32; 4]); PVR_MAX_LINK_CONSTS],
@@ -1589,12 +1597,15 @@ pub struct PvrVsPlan {
 /// the fragment shader and is not done here), and dropped otherwise.
 /// Transform feedback is not affected: it runs the vertex shader on the CPU
 /// from its source (gl/tf_capture.rs). `gl_Position` and `gl_PointSize` are
-/// not varyings and stay.
+/// not varyings and stay. Of a varying that is kept, the components the
+/// fragment shader `fs_glsl` cannot use go too ([`pvr_dead_lanes`]); without
+/// its source every one stays.
 #[cfg(feature = "gpu-powervr")]
 pub fn pvr_vs_plan(
     glsl: &[u8],
     fs_reads: &dyn Fn(&[u8]) -> bool,
     move_consts: bool,
+    fs_glsl: Option<&[u8]>,
     scratch: &Arena<'_>,
 ) -> Result<PvrVsPlan, CompileError> {
     let src = core::str::from_utf8(glsl).map_err(|_| CompileError::Rejected {
@@ -1615,8 +1626,13 @@ pub fn pvr_vs_plan(
             .iter()
             .any(|op| matches!(op, super::ir::Op::StoreOutput { slot: super::ir::IoSlot::Varying(l), .. } if *l == loc))
     };
-    let mut plan =
-        PvrVsPlan { keep: [false; 256], consts: [(0, [0; 4]); PVR_MAX_LINK_CONSTS], nconsts: 0, changed: false };
+    let mut plan = PvrVsPlan {
+        keep: [false; 256],
+        lanes: [super::powervr::dead_lanes::WHOLE; 256],
+        consts: [(0, [0; 4]); PVR_MAX_LINK_CONSTS],
+        nconsts: 0,
+        changed: false,
+    };
     let varyings = || m.outputs.iter().filter(|o| o.kind == super::ir::IoKind::Varying);
     for o in varyings().filter(|o| stored(o.location)) {
         let name = o.name.as_bytes();
@@ -1643,7 +1659,45 @@ pub fn pvr_vs_plan(
             _ => plan.keep[o.location as usize] = true,
         }
     }
+    if let Some(fs) = fs_glsl {
+        pvr_dead_lanes(m, fs, &mut plan, scratch);
+    }
     Ok(plan)
+}
+
+/// The components of each varying `plan` keeps that fragment shader `glsl`
+/// can use (`powervr::dead_lanes::live_lanes`), into `plan.lanes`. The
+/// stages pair by the whole name of one location (`v`, `v[1]`, `m[2]`); a
+/// name that is not one declaration of one width in each stage, and a matrix
+/// declared as one location, stay whole. So does everything when the
+/// fragment shader cannot be read here (its own compile, or the link, then
+/// says why).
+#[cfg(feature = "gpu-powervr")]
+fn pvr_dead_lanes(vs: &super::ir::Module<'_>, glsl: &[u8], plan: &mut PvrVsPlan, scratch: &Arena<'_>) {
+    use super::ir::{IoDecl, IoKind};
+    use super::powervr::{abi::matrix_columns, dead_lanes};
+    let Some(src) = core::str::from_utf8(glsl).ok().and_then(|s| scratch.alloc_str(s).ok()) else { return };
+    let Ok(l) = super::lower::compile_to_ir(scratch, super::sema::Stage::Fragment, src)
+        .and_then(|l| super::dead_branch::fold(scratch, l))
+    else {
+        return;
+    };
+    let Ok(live) = dead_lanes::live_lanes(scratch, &l.module) else { return };
+    fn only<'m, 'a>(list: &'m [IoDecl<'a>], name: &str) -> Option<&'m IoDecl<'a>> {
+        let mut named = list.iter().filter(|d| d.kind == IoKind::Varying && d.name == name);
+        named.next().filter(|_| named.next().is_none())
+    }
+    let column = |name: &str| vs.outputs.iter().any(|d| d.name.strip_prefix(name).is_some_and(|r| r.starts_with('[')));
+    for o in vs.outputs.iter().filter(|o| o.kind == IoKind::Varying && plan.keep[usize::from(o.location)]) {
+        let (Some(_), Some(i)) = (only(vs.outputs, o.name), only(l.module.inputs, o.name)) else { continue };
+        let one_matrix = matrix_columns(o.gl_type).is_some() && !o.name.contains('[') && !column(o.name);
+        if i.components != o.components || i.gl_type != o.gl_type || one_matrix {
+            continue;
+        }
+        let mask = dead_lanes::link_mask(o, live[usize::from(i.location)]);
+        plan.lanes[usize::from(o.location)] = mask;
+        plan.changed |= mask != dead_lanes::WHOLE;
+    }
 }
 
 /// A vertex shader whose attributes do not fit the vertex-input registers
@@ -1761,7 +1815,11 @@ fn compile_powervr<'s>(
         })
         .and_then(|l| super::lodkey::remap_mag_switch(scratch, l, mag_switch))
         .and_then(|l| super::dead_branch::fold(scratch, l))
-        .and_then(|l| super::lower::relocate(scratch, l, src, mark))
+        .map_err(|e| CompileError::Rejected { line: e.line, tok: Token::new(e.tok), msg: e.msg })?;
+    /* the components of the varyings the link left out of both stages */
+    let module = super::powervr::dead_lanes::narrow(scratch, lowered.module, link.lanes)
+        .map_err(|e| CompileError::BackEnd(BackEndError::Usc(ChainError::Record(e))))?;
+    let lowered = super::lower::relocate(scratch, super::lower::Lowered { module, ..lowered }, src, mark)
         .map_err(|e| CompileError::Rejected { line: e.line, tok: Token::new(e.tok), msg: e.msg })?;
     let deferred_error = |e| CompileError::BackEnd(BackEndError::Usc(ChainError::Record(e)));
     let r = if stage == crate::shaderc::SHC_STAGE_VERTEX {
