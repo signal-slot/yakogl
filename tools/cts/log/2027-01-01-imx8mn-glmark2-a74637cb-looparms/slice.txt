@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-imx8mn-glmark2-a74637cb-looparms: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=imx8mn
+set=glmark2
+commit=a74637cb41fcfa23a0cc69acda9a3f5d8b28ed12
+date=2027-01-01
+result=cases
+value=ms
+variant=looparms
+scope=PARTIAL scene list, not a whole glmark2 run: four arms of [loop] fragment-steps=5:fragment-loop=false, which differ in the vertex options only (vertex-steps=5; vertex-steps=1; vertex-steps=5:vertex-loop=false; vertex-steps=29:vertex-loop=false), repeated 15 times in that order (60 entries), 800x600, on the NXP i.MX 8M Nano EVK (GC7000UL rev 0x6203), clock gating as the driver has it by default, image built with CONFIG_YAKOGL_DRV_GPU_VIVANTE_COUNTER_CHECK=y; 4 cold starts, the image read from the board's eMMC at the full U-Boot's prompt of the jog boot chain (run --staged) and started by go
