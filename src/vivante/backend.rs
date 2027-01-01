@@ -3409,7 +3409,10 @@ fn shader_key(k: &mut dedup::Key, d: &GcDraw) -> bool {
         u32::from(super::knob_vs_out_quarter::on())
             /* ...and it, GC_VS_LOAD_BALANCING and GC_VS_HALTI5_OUTPUT_COUNT
              * the [loop] hang knob's modes 1, 4, 5 and 8 */
-            | super::knob_loop_hang::shader_group_mode() << 1,
+            | super::knob_loop_hang::shader_group_mode() << 1
+            /* ...and PS_INPUT_COUNT's DUAL16 bit the lane-z knob's mode 5,
+             * above the hang knob's modes (bits 1 to 4) */
+            | u32::from(super::knobs_lane_z::dual16_sh_config()) << 8,
     ]);
     true
 }
@@ -3429,7 +3432,9 @@ fn program_key(k: &mut dedup::Key, d: &GcDraw) -> bool {
         d.gl.target_h,
         d.textures.len() as u32,
         d.vs_textures.len() as u32,
-        u32::from(blocks),
+        /* SH_CONFIG at both code pointers follows the lane-z knob's mode 5
+         * (`shader::sh_config`, a test knob) */
+        u32::from(blocks) | u32::from(super::knobs_lane_z::dual16_sh_config()) << 1,
     ]);
     if blocks {
         k.array(&d.vs_block_gpu.map(|b| b as u32));
