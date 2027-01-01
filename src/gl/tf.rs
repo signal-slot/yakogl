@@ -806,9 +806,11 @@ pub(super) fn pending(group: u8, program: GLuint) -> TfRequest<'static> {
 }
 
 /// Is `program` the program of an active transform feedback object (any
-/// object, bound or not, paused or not)? glLinkProgram then fails.
+/// object of any context of `c`'s share group, bound or not, paused or not)?
+/// glLinkProgram and glProgramBinary then fail.
 pub(super) fn program_in_use(c: &GlContext, program: GLuint) -> bool {
-    !crate::REPORT_ES2 && objects(c.index).iter().any(|o| o.used && o.active && o.program == program)
+    let uses = |index: u8| objects(index).iter().any(|o| o.used && o.active && o.program == program);
+    !crate::REPORT_ES2 && (uses(c.index) || context::contexts_of(c.group, Some(c.index)).any(|other| uses(other.index)))
 }
 
 /// A link starts: the previous result is gone, whatever happens next.
