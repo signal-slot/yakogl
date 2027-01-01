@@ -1627,6 +1627,56 @@ fn attrib_fetched_in_place(ga: &GlVertexAttrib, input_components: u8) -> bool {
         && (ga.size as u32 >= u32::from(input_components) || attrib_narrow_fetched(ga))
 }
 
+/// How the fetch reads an array as it lies in its buffer.
+#[derive(Clone, Copy)]
+struct InPlace {
+    components: u8,
+    format: GlesAttribFormat,
+    normalized: u8,
+    stride: u32,
+    /// The bytes it reads of an element, in the source format. Upstream
+    /// 850c039 kept the float width here when it let the other formats
+    /// through, which refuses the last element of a tightly packed byte or
+    /// short array.
+    elem: u64,
+}
+
+/// Array `ga` (with a buffer bound) for an input of `input` components as
+/// the fetch reads it in place, None when it does not
+/// ([`attrib_fetched_in_place`]). Only the input's components, so a wider
+/// array never spills into the next input's registers; a narrower one
+/// ([`attrib_narrow_fetched`]) names its own, and the fetch fills the rest
+/// of the input with (0, 0, 0, 1). `build_common` and a repeated draw
+/// (`draw_repeat.rs`) both ask this and [`InPlace::at`] of every array.
+#[inline(always)]
+fn attrib_in_place(ga: &GlVertexAttrib, input: u8) -> Option<InPlace> {
+    let components = input.min(ga.size as u8);
+    attrib_fetched_in_place(ga, input).then(|| InPlace {
+        components,
+        format: map_attrib_format(ga.type_, ga.integer),
+        normalized: (ga.normalized != 0) as u8,
+        stride: attrib_stride(ga),
+        elem: u64::from(components) * u64::from(attrib_type_size(ga.type_)),
+    })
+}
+
+impl InPlace {
+    /// Where element `first` lies in the buffer, its array at byte `offset`.
+    fn offset(&self, offset: usize, first: u32) -> Option<u64> {
+        (offset as u64).checked_add(u64::from(first) * u64::from(self.stride))
+    }
+
+    /// The same, when the `count` elements from it on lie in the buffer's
+    /// `size` bytes: the GPU fetches every one of them.
+    #[inline(always)]
+    fn at(&self, offset: usize, first: u32, count: u32, size: u64) -> Option<u32> {
+        let at = self.offset(offset, first)?;
+        let last = u64::from(count.checked_sub(1)?) * u64::from(self.stride);
+        let end = at.checked_add(last)?.checked_add(self.elem)?;
+        u32::try_from(at).ok().filter(|_| end <= size)
+    }
+}
+
 /// May array `ga`, narrower than its input, be fetched in place with its own
 /// component count? Only where the backend's fetch fills the rest with GL's
 /// (0, 0, 0, 1) (`GLES_ATTRIBF_NARROW`, the GC7000 and Mali), and never for a
@@ -6111,8 +6161,6 @@ fn build_common(
         let a_first = if inst { 0 } else { vtx_first };
         let a_count = if inst { draw_instances().div_ceil(ga.divisor) } else { vtx_count };
 
-        let src_fmt = map_attrib_format(ga.type_, ga.integer);
-
         pa.vi_reg = sa.vi_reg;
         pa.components = comps;
         pa.format = GLES_ATTRIBF_FLOAT32;
@@ -6217,42 +6265,25 @@ fn build_common(
                 continue;
             }
         }
-        if let Some(vb) = vb.as_deref_mut().filter(|_| attrib_fetched_in_place(&ga, sa.components)) {
-            /* a format the backend's vertex fetch reads, in a VBO, at least
-             * as wide as the input: fetched in place (only the input's
-             * components, so a wider array never spills into the next
-             * input's registers). A narrower one (attrib_narrow_fetched)
-             * names its own components, and the fetch fills the rest of the
-             * input with (0, 0, 0, 1). */
-            pa.components = sa.components.min(comps);
-            pa.format = src_fmt;
-            pa.normalized = (ga.normalized != 0) as u8;
-            pa.stride = attrib_stride(&ga);
-            /* The GPU fetches every vertex of the range: it must lie inside
-             * the buffer (an indexed draw that is not staged passes vertex 0
-             * only; its indices are not read, see draw_elements).
-             *
-             * One element is the input's components in the SOURCE format, not
-             * in float32: upstream 850c039 kept the float width here when it
-             * let the other formats through, and that over-estimates the last
-             * element of a tightly packed byte or short array by up to twelve
-             * bytes -- a legal draw refused with GL_INVALID_OPERATION, which
-             * is exactly the case that commit set out to support. */
-            let elem = pa.components as u64 * attrib_type_size(ga.type_) as u64;
-            let offset = (ga.offset as u64).checked_add(a_first as u64 * pa.stride as u64);
-            match (array_end(elem), offset.and_then(|o| u32::try_from(o).ok())) {
-                (Some(end), Some(offset)) if a_count != 0 && end <= vb.size as u64 => pa.offset = offset,
+        if let Some((vb, f)) = vb.as_deref_mut().zip(attrib_in_place(&ga, sa.components)) {
+            /* in a VBO, in a format the backend's vertex fetch reads: fetched
+             * in place. Every vertex of the range must lie inside the buffer
+             * (an indexed draw that is not staged passes vertex 0 only; its
+             * indices are not read, see draw_elements). */
+            (pa.components, pa.format, pa.normalized, pa.stride) = (f.components, f.format, f.normalized, f.stride);
+            match f.at(ga.offset, a_first, a_count, vb.size as u64) {
+                Some(offset) => pa.offset = offset,
                 /* the array runs past the VBO: nothing downstream could tell
                  * a bad GPU address from a good one, so say which attribute */
-                _ => {
+                None => {
                     if ATTRIB_RANGE_LOGS.load(Ordering::Relaxed) > 0 && log_enabled() {
                         ATTRIB_RANGE_LOGS.fetch_sub(1, Ordering::Relaxed);
                         glog!(
                             "yakogl: attribute {} fetches {} vertices of {} bytes at {} stride {} from a {}-byte buffer: out of range",
                             app,
                             a_count,
-                            elem,
-                            offset.unwrap_or(u64::MAX),
+                            f.elem,
+                            f.offset(ga.offset, a_first).unwrap_or(u64::MAX),
                             pa.stride,
                             vb.size
                         );
@@ -6265,10 +6296,10 @@ fn build_common(
              * vertices to it */
             pa.buffer_bytes = vb.size as u64;
             vb.last_use = stamp_over(vb.last_use, draw_stamp(StampAt::Buffer { group: c.group, bi: ga.buffer as u16 }));
-            if attrib_dump_enabled() && src_fmt == GLES_ATTRIBF_FLOAT32 && !vb.mem.cpu.is_null() && log_enabled() {
+            if attrib_dump_enabled() && f.format == GLES_ATTRIBF_FLOAT32 && !vb.mem.cpu.is_null() && log_enabled() {
                 /* debug: the first vertices of an in-place stream */
                 for v in 0..a_count.min(24) {
-                    let mut f = [0.0f32; 4];
+                    let mut v4 = [0.0f32; 4];
 
                     // SAFETY: debug aid; reads the vertices this draw is
                     // about to fetch from the VBO's mapping (range checked
@@ -6277,16 +6308,16 @@ fn build_common(
                         let base = (vb.mem.cpu as *const u8).add(pa.offset as usize);
                         core::ptr::copy_nonoverlapping(
                             base.add(v as usize * pa.stride as usize),
-                            f.as_mut_ptr() as *mut u8,
+                            v4.as_mut_ptr() as *mut u8,
                             pa.components as usize * 4,
                         );
                     }
-                    dump_in_place_vertex(sa.vi_reg, v, &f[..pa.components as usize]);
+                    dump_in_place_vertex(sa.vi_reg, v, &v4[..pa.components as usize]);
                 }
             }
             let avail = (vb.size as u64).saturating_sub(u64::from(pa.offset));
-            if !fetch_fits(pa, a_count, elem, avail) {
-                return Err(refuse_fetch(app, pa, a_count, elem, avail));
+            if !fetch_fits(pa, a_count, f.elem, avail) {
+                return Err(refuse_fetch(app, pa, a_count, f.elem, avail));
             }
             continue;
         }
@@ -7122,6 +7153,31 @@ fn in_place_index_bounds(
     super::index_bounds::bounds(group, h, off, isz, count as u32, read)
 }
 
+/// Whether the `bytes` of indices at byte `off` lie in element buffer `ib`.
+#[inline(always)]
+fn indices_lie_in(ib: &super::context::GlBuffer, off: usize, bytes: usize) -> bool {
+    !ib.mem.impl_.is_null() && off.checked_add(bytes).is_some_and(|end| end as u64 <= ib.size.max(0) as u64)
+}
+
+/// The size and the address of indices of `type_` at byte `off` of an
+/// element buffer at `gpu`, when the GPU reads them there: u16 at its index
+/// alignment, u32 (where the backend takes it) at a multiple of 4 too, the
+/// alignment Mesa keeps for every index type it hands over
+/// (pan_helpers.c:96-97 aligns a copy to the index size; Vulkan's
+/// vkCmdBindIndexBuffer requires the offset to be a multiple of it).
+/// `draw_elements` and a repeated draw (`draw_repeat.rs`) both ask this and
+/// [`indices_lie_in`].
+#[inline(always)]
+fn index_in_place(type_: GLenum, gpu: u64, off: usize) -> Option<(u8, u64)> {
+    let (size, align) = match type_ {
+        GL_UNSIGNED_SHORT => (2, INDEX_ADDR_ALIGN),
+        GL_UNSIGNED_INT if backend::takes_u32_indices() => (4, INDEX_ADDR_ALIGN.max(4)),
+        _ => return None,
+    };
+    let at = gpu.wrapping_add(off as u64);
+    at.is_multiple_of(align).then_some((size, at))
+}
+
 fn draw_elements(
     c: Option<&mut GlContext>,
     st: &mut DrawState,
@@ -7242,29 +7298,12 @@ fn draw_elements(
          * around the range check */
         let off = indices as usize;
         let ib = match buffer_table::live(c.group, c.bound_element_buffer) {
-            Some(ib)
-                if !ib.mem.impl_.is_null()
-                    && off.checked_add(src_bytes).is_some_and(|end| end as u64 <= ib.size.max(0) as u64) =>
-            {
-                ib
-            }
+            Some(ib) if indices_lie_in(ib, off, src_bytes) => ib,
             _ => return c.set_error(GL_INVALID_OPERATION, FUNC),
         };
 
-        /* read in place: u16 at the GPU's index alignment, u32 (where the
-         * backend takes it) at a multiple of 4 too, the alignment Mesa keeps
-         * for every index type it hands over (pan_helpers.c:96-97 aligns a
-         * copy to the index size; Vulkan's vkCmdBindIndexBuffer requires the
-         * offset to be a multiple of it) */
-        let in_place = match type_ {
-            GL_UNSIGNED_SHORT => Some((2, INDEX_ADDR_ALIGN)),
-            GL_UNSIGNED_INT if takes_u32 => Some((4, INDEX_ADDR_ALIGN.max(4))),
-            _ => None,
-        };
-        let aligned = |align: u64| (ib.mem.gpu + off as u64).is_multiple_of(align);
-        if let Some((isz, _)) = in_place.filter(|&(_, align)| !need_range && aligned(align)) {
-            index_size = isz;
-            index_gpu = ib.mem.gpu + off as u64;
+        if let Some((isz, gpu)) = index_in_place(type_, ib.mem.gpu, off).filter(|_| !need_range) {
+            (index_size, index_gpu) = (isz, gpu);
             /* a back end that shades the vertices between the smallest and
              * the largest index (the Mali's arch-7 path) gets them, from
              * the buffer's cache of them or one CPU pass that fills it
