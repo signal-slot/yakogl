@@ -13,23 +13,21 @@ and es_version, and runs `glslangValidator -G`.
 Pairing rule. A fragment shader gets its REAL partners when the tree records
 any, and only then the fallback:
 
-  1. gl_test programs. Every program gl_test.c links, read out of its text:
-     link_program(VS_SYM, FS_SYM) calls, and for the sites that link through a
-     variable (glAttachShader, `p ? a : b`, an array, a `const char *vs_src`
-     parameter) the gl_test_*_vs_src / *_fs_src symbols the function refers to
-     that no direct call accounts for, the parameter resolved at its call
-     sites. Symbols map to files through ENTRIES in
+  1. gl_test programs. Every program gl_test.c links, read out of its text
+     one link call at a time (LinkSites): link_program(VS, FS), and
+     glLinkProgram(prog) through the shaders attached to `prog`. Each half is
+     followed to every source it can be there: a gl_test_*_vs_src / *_fs_src
+     symbol, `p ? a : b`, a variable, an array, a table of structs, a
+     parameter at its call sites. Symbols map to files through ENTRIES in
      driver/tools/pvrlab/gen_gl_test_shaders.py, and each program also gets its
      GL_TEST_ES100 form through that file's ES100_TWINS (the ES 1.00 header
      swaps the sources and keeps the symbols, so the same call links the twins).
-     A call whose other half is a buffer the case fills with GLSL while it runs
-     (`static char src[2048]`) names no program, and the source beside it is
-     used up there: offering it to another call of the same function would
-     invent a program gl_test never links.
-     A site this cannot resolve fails the run; it is never dropped. The
-     exceptions are named one by one in KNOWN_UNRESOLVED with their reason:
-     they are printed and recorded in --json, and an entry that no longer
-     matches a site fails the run.
+     A half that is GLSL of gl_test.c's own, a buffer the case fills while it
+     runs (`static char src[2048]`) or a string constant, is no tools/shaders
+     file, so the site names no program. It is classified from the text
+     ("half built at run time", "half inline GLSL"), printed and recorded in
+     --json. A site with a half the reader cannot follow fails the run,
+     whatever the other sites of the same function are; it is never dropped.
   2. The file-name convention of the directories that document one:
      `<name>.vert` + `<name>.frag`, and `<name>.batchable.vert` + `<name>.frag`
      (internal/clear.* and internal/fbload.*, which the backends draw with,
@@ -100,20 +98,6 @@ KNOWN_POSITIVE_COUNTS = {"fs": 12, "vs": 31, "cs": 22}  # for --device 42 only
 # for 4.2, so a 4.2 run is exactly what it was before the flag existed.
 SHC_FLAGS = []
 
-# gl_test.c functions whose link sites rule 1 cannot read, each with the
-# reason. Their sites are printed and not paired; any other unresolved site
-# still fails the run, and so does an entry here that no longer appears.
-KNOWN_UNRESOLVED = {
-    "case_vsunits": "the VS is GLSL the case writes at run time",
-    "shp_arm": "one half of each program is GLSL the case writes at run time",
-    "fshp_arm_units": "the FS is GLSL the case writes at run time",
-    "offarm_run": "the FS comes from a struct table passed in by 193/194 "
-                  "(the offarm files; rule 3 cannot pair them either)",
-    "case_varyorder": "the VS is GLSL the case writes at run time",
-    "isd_link": "the VS is GLSL the case writes at run time",
-    "case_shadowcmp": "both halves are GLSL written inline in the case",
-}
-
 
 # --------------------------------------------------------------------------
 # The corpus
@@ -174,158 +158,418 @@ def c_functions(text):
     return out
 
 
-def link_calls(body):
-    """The argument lists of the body's link_program / glLinkProgram calls.
-    Parentheses are balanced, so a call spanning lines or holding a ternary
-    reads as one call; a mention in a comment gives no arguments."""
-    out = []
-    for m in re.finditer(r"\blink_program\s*\(|\bglLinkProgram\s*\(", body):
-        i, depth = m.end(), 1
-        while i < len(body) and depth:
-            if body[i] == "(":
-                depth += 1
-            elif body[i] == ")":
-                depth -= 1
-            i += 1
-        args, depth, cur = [], 0, ""
-        for c in body[m.end():i - 1]:
-            if c == "(":
-                depth += 1
-            elif c == ")":
-                depth -= 1
-            if c == "," and not depth:
-                args.append(cur)
-                cur = ""
+def c_code(text):
+    """C text with its comments blanked and the contents of its string and
+    character literals replaced, so that a bracket, a comma or a call in one
+    of them is not read as code. Newlines stay."""
+    def blank(m):
+        s = m.group(0)
+        if s[0] == "/":
+            return " " + "\n" * s.count("\n")
+        return s[0] + re.sub(r"[^\n]", "x", s[1:-1]) + s[-1]
+    return re.sub(r"/\*.*?\*/|//[^\n]*|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\\n])+'", blank, text, flags=re.S)
+
+
+def balanced(text, at):
+    """The text between the bracket at `at` and the one that closes it."""
+    depth = 0
+    for i in range(at, len(text)):
+        depth += (text[i] in "([{") - (text[i] in ")]}")
+        if not depth:
+            return text[at + 1:i]
+    return text[at + 1:]
+
+
+def split_top(text, sep=","):
+    """`text` split at the separators that are in no bracket, stripped; an
+    empty last piece (a trailing comma, no arguments) is left out."""
+    out, depth, cur = [], 0, ""
+    for c in text:
+        depth += (c in "([{") - (c in ")]}")
+        if c == sep and not depth:
+            out.append(cur.strip())
+            cur = ""
+        else:
+            cur += c
+    return out + ([cur.strip()] if cur.strip() else [])
+
+
+def call_sites(body, name):
+    """(position, arguments) of each call of `name` (a pattern) in `body`."""
+    return [(m.start(), split_top(balanced(body, m.end() - 1)))
+            for m in re.finditer(r"\b(?:%s)\s*\(" % name, body)]
+
+
+def ternary(expr):
+    """(condition, a, b) of `condition ? a : b`, else None."""
+    q = split_top(expr, "?")
+    if len(q) < 2:
+        return None
+    rest = expr[expr.index("?", len(q[0])) + 1:]
+    depth = 0
+    for i, c in enumerate(rest):
+        depth += (c in "([{?") - (c in ")]}")
+        if c == ":":
+            if not depth:
+                return q[0], rest[:i].strip(), rest[i + 1:].strip()
+            depth -= 1
+    return None
+
+
+def reaching(lvalue, body, at):
+    """(position, value) of each assignment to `lvalue` that can be the one in
+    force at `at`: walking back, up to the first that always runs before it,
+    and those further down a loop that `at` is in."""
+    found = []
+    for m in re.finditer(r"(?<![\w.>\]])%s\s*=(?!=)\s*" % re.escape(lvalue), body):
+        found.append((m.start(), split_top(re.split(r";", body[m.end():], maxsplit=1)[0] + ",")[0]))
+    out, since = [], 0
+    for pos, value in reversed([f for f in found if f[0] < at]):
+        out.insert(0, (pos, value))
+        depth = low = 0
+        for c in body[pos:at]:
+            depth += (c == "{") - (c == "}")
+            low = min(low, depth)
+        before = re.split(r"[;{}]", body[:pos])[-1]
+        if not low and not re.search(r"\b(?:if|else|for|while|case|default)\b", before):
+            since = pos
+            break
+    for m in re.finditer(r"(?:\b(?:for|while)\s*\([^{}]*\)|\bdo)\s*\{", body[:at]):
+        end = m.end() + len(balanced(body, m.end() - 1))
+        if m.start() >= since and end > at:
+            out += [f for f in found if at < f[0] < end and f not in out]
+    return out
+
+
+RUN_TIME, INLINE, UNREAD = "half built at run time", "half inline GLSL", "not read"
+
+# One value a half of a program can have. `kind` is "sym" (`name` is a
+# gl_test_*_src symbol), RUN_TIME, INLINE or UNREAD; `via` is the function
+# whose table of structs the value came from through a parameter, if any.
+Source = collections.namedtuple("Source", "kind name via")
+
+
+class LinkSites:
+    """Reads the programs of gl_test.c's text link site by link site: each
+    half of a site is followed to the values it can have. What cannot be
+    followed is UNREAD, and it is UNREAD at that site only and at that site
+    always: nothing else in the function speaks for it."""
+
+    def __init__(self, text):
+        self.code = c_code(text)
+        # the heading is no call of the function, so a body starts at its brace
+        self.funcs = [(n, p, b[b.index("\n{"):]) for n, p, b in c_functions(self.code)]
+
+    def sites(self, func):
+        """[(how, [(vs Source, fs Source)])], one entry per link call."""
+        name, _, body = func
+        out = []
+        for pos, args in call_sites(body, "link_program|glLinkProgram"):
+            if body.startswith("link_program", pos):
+                halves = [((args[0], pos), (args[1], pos))] if len(args) == 2 else []
             else:
-                cur += c
-        out.append([a.strip() for a in args + [cur] if a.strip()])
-    return out
+                halves = self.attached(body, args[0], pos) if len(args) == 1 else []
+            how = "gl_test.c %s (by variable)" % name
+            if len(args) == 2 and all(re.fullmatch(SYM, a) for a in args):
+                how = "gl_test.c %s" % name
+            elif halves and all(self.same_entry(v, f) for (v, _), (f, _) in halves):
+                how = "gl_test.c %s (a table of programs)" % name
+            unread = Source(UNREAD, ", ".join(args), None)
+            out.append((how, [p for v, f in halves for p in self.programs(v, f, func)]
+                        or [(unread, unread)]))
+        return out
+
+    @staticmethod
+    def same_entry(vs, fs):
+        """The table entry both halves are fields of (progs[p].vs, progs[p].fs),
+        as (entry, vs field, fs field), else None."""
+        v, f = (re.fullmatch(r"(\w+(?:\[[^\]]*\])?)\s*(?:->|\.)\s*(\w+)", x) for x in (vs, fs))
+        return (v.group(1), v.group(2), f.group(2)) if v and f and v.group(1) == f.group(1) else None
+
+    def attached(self, body, prog, at):
+        """[((vs expression, position), (fs expression, position))] of glLinkProgram(prog),
+        which names no source: the shaders attached to `prog` since it was
+        created. Empty when one of them cannot be followed."""
+        made = reaching(prog, body, at)
+        if len(made) != 1:
+            return []
+        linked = call_sites(made[0][1], "link_program")
+        if linked and len(linked[0][1]) == 2:       # linked again
+            return [tuple((x, made[0][0]) for x in linked[0][1])]
+        if not re.fullmatch(r"glCreateProgram\s*\(\s*\)", made[0][1]):
+            return []
+        found = {"VERTEX": [], "FRAGMENT": []}
+        for pos, a in call_sites(body, "glAttachShader"):
+            if not made[0][0] < pos < at or a[0] != prog:
+                continue
+            shaders = reaching(a[1], body, pos)
+            if not shaders:
+                return []
+            for where, value in shaders:
+                m = re.fullmatch(r"(compile|glCreateShader)\s*\(\s*GL_(VERTEX|FRAGMENT)_SHADER\s*(?:,(.*))?\)",
+                                 value, re.S)
+                if not m:
+                    return []
+                if m.group(1) == "compile":
+                    found[m.group(2)].append((m.group(3).strip(), where))
+                    continue
+                given = [(p, s) for p, s in call_sites(body, "glShaderSource")
+                         if where < p < at and s[0] == a[1]]
+                if not given or any(len(s) != 4 or s[1] != "1" or not re.fullmatch(r"&\s*\w+", s[2])
+                                    for _, s in given):
+                    return []
+                found[m.group(2)] += [(s[2].lstrip("& "), p) for p, s in given]
+        return [(v, f) for v in found["VERTEX"] for f in found["FRAGMENT"]]
+
+    def programs(self, vertex, fragment, func, depth=0):
+        """[(vs Source, fs Source)] of a pair of halves, each an (expression,
+        position). Halves that choose by the same condition or the same table
+        entry choose together."""
+        (vs, vat), (fs, fat) = vertex, fragment
+        v, f = ternary(vs), ternary(fs)
+        if v and f and v[0] == f[0]:
+            return [p for i in (1, 2)
+                    for p in self.programs((v[i], vat), (f[i], fat), func, depth)]
+        entry = self.same_entry(vs, fs)
+        if entry and vat == fat:
+            rows = self.table(entry[0], func, vat, depth)
+            if rows:
+                return [p for row in rows
+                        for p in self.programs((row.value(entry[1]), row.at), (row.value(entry[2]), row.at),
+                                               row.func, depth + 1)]
+        side = {"vs": self.read(vs, func, vat, depth), "fs": self.read(fs, func, fat, depth)}
+        for k, found in side.items():
+            side[k] = [s if s.kind != "sym" or s.name.endswith("_%s_src" % k)
+                       else Source(UNREAD, s.name, None) for s in found]
+        return [(a, b) for a in side["vs"] for b in side["fs"]]
+
+    def read(self, expr, func, at, depth=0):
+        """Every Source the expression can be at position `at` of `func`."""
+        name, params, body = func
+        unread = [Source(UNREAD, " ".join(expr.split()) or "nothing", None)]
+        if depth > 6:
+            return unread
+        choice = ternary(expr)
+        if choice:
+            return [s for x in choice[1:] for s in self.read(x, func, at, depth)]
+        if re.fullmatch(SYM, expr):
+            return [Source("sym", expr, None)]
+        if re.fullmatch(r"(?:\"x*\"\s*)+", expr):
+            return [Source(INLINE, "a literal", None)]
+        m = re.fullmatch(r"(\w+(?:\[[^\]]*\])?)\s*(?:->|\.)\s*(\w+)", expr)
+        if m:
+            out = []
+            for row in self.table(m.group(1), func, at, depth) or []:
+                out += [s._replace(via=s.via or row.via)
+                        for s in self.read(row.value(m.group(2)), row.func, row.at, depth + 1)]
+            return out or unread
+        m = re.fullmatch(r"(\w+)((?:\[[^\]]*\])*)", expr)
+        if not m:
+            return unread
+        var, index = m.groups()
+        # the function's own declaration, then a parameter, then the file's
+        found = self.declared(var, body[:at], index)
+        if found is None:
+            values = reaching(var + index, body, at)
+            plist = split_top(params)
+            pnames = [(re.findall(r"\w+", p) or [""])[-1] for p in plist]
+            if values:
+                return [s for p, v in values for s in self.read(v, func, p, depth + 1)]
+            if var in pnames and not index:
+                out = [s for caller, pos, a in self.callers(name)
+                       for s in (self.read(a[pnames.index(var)], caller, pos, depth + 1)
+                                 if len(a) == len(plist) else unread)]
+                return out or unread
+            if re.search(r"\bchar\b[^;(){}]*\b%s\b" % var, body[:at]):
+                return unread       # a pointer of the function that is never set
+            found = self.declared(var, self.code, index, r"^(?:static\s+)?")
+        if found is None:
+            return unread
+        if isinstance(found, list):     # an array of sources
+            set_later = re.search(r"(?<![\w.>])%s\s*\[[^\]]*\]\s*=(?!=)" % var, body[:at])
+            bad = unread if set_later and not re.search(r"\bchar\b[^;]*$", body[:set_later.start()]) else []
+            return [s for x in found for s in self.read(x, func, at, depth + 1)] + bad or unread
+        return [Source(found, var, None)]
+
+    @staticmethod
+    def declared(var, scope, index, start=""):
+        """What `var` is declared as in `scope`: RUN_TIME for a char buffer,
+        INLINE for a string constant, the elements of an array of sources, or
+        None (a plain pointer, a parameter, nothing)."""
+        out = None
+        for m in re.finditer(start + r"(?:\b(const)\s+)?\bchar\s+(?:\w+\s*(?:\[[^\]]*\]\s*)+,\s*)*"
+                             r"%s\s*(?:\[[^\]]*\]\s*)+(=\s*\")?" % var, scope, re.M):
+            out = (INLINE if m.group(2) else None) if m.group(1) else RUN_TIME
+        for m in re.finditer(start + r"\bconst\s+char\s*\*\s*const\s+%s\s*=\s*\"" % var, scope, re.M):
+            out = INLINE
+        for m in re.finditer(start + r"\bconst\s+char\s*\*\s*(?:const\s+)?%s\s*\[[^\]]*\]\s*=\s*\{" % var,
+                             scope, re.M):
+            out = split_top(balanced(scope, m.end() - 1)) if index else None
+        return out
+
+    def callers(self, name):
+        return [(f, pos, a) for f in self.funcs for pos, a in call_sites(f[2], name)]
+
+    def table(self, entry, func, at, depth=0):
+        """The TableRows `entry` (arm[a], or a pointer to one) can be, else None."""
+        name, params, body = func
+        var = re.match(r"\w+", entry).group(0)
+        if depth > 6:
+            return None
+        for scope, owner in ((body[:at], func), (self.code, None)):
+            # the function's own table, a pointer to one, a parameter, the file's
+            m = None
+            for m in re.finditer(r"(?:\bstruct\s+(\w+)|\})\s*(?:const\s+)?%s\s*\[[^\]]*\]\s*=\s*\{" % var, scope):
+                pass
+            if m:
+                return self.rows(scope, m, owner or func, at if owner else 0)
+            if not owner:
+                return None
+            values = [(p, v) for p, v in reaching(var, body, at)]
+            if values:
+                out = []
+                for p, v in values:
+                    to = re.fullmatch(r"&?\s*(\w+(?:\[[^\]]*\])?)", v)
+                    rows = self.table(to.group(1), func, p, depth + 1) if to else None
+                    if not rows:
+                        return None
+                    out += rows
+                return out
+            plist = split_top(params)
+            pnames = [(re.findall(r"\w+", p) or [""])[-1] for p in plist]
+            if var in pnames:
+                out = []
+                for caller, pos, a in self.callers(name):
+                    to = re.fullmatch(r"&?\s*(\w+(?:\[[^\]]*\])?)", a[pnames.index(var)]) \
+                        if len(a) == len(plist) else None
+                    rows = self.table(to.group(1), caller, pos, depth + 1) if to else None
+                    if not rows:
+                        return None
+                    out += [r.through(caller[0]) for r in rows]
+                return out
+        return None
+
+    def rows(self, scope, m, func, at):
+        """The rows of the table whose initializer `m` matched in `scope`,
+        rows a macro of the function writes (`OFFARMN(8)`) expanded."""
+        if m.group(1):
+            s = re.search(r"\bstruct\s+%s\s*\{" % m.group(1), self.code)
+            fields = balanced(self.code, s.end() - 1) if s else ""
+        else:
+            depth, i = 0, m.start()
+            while i >= 0:
+                depth += (scope[i] == "}") - (scope[i] == "{")
+                if not depth:
+                    break
+                i -= 1
+            fields = scope[i + 1:m.start()]
+        names = [(re.findall(r"\w+", re.sub(r"\[[^\]]*\]", "", d)) or [""])[-1]
+                 for decl in split_top(fields, ";") for d in split_top(decl)]
+        out = []
+        for row in split_top(balanced(scope, m.end() - 1)):
+            call = re.fullmatch(r"(\w+)\(([^(),]*)\)", row)
+            mac = call and re.search(r"#define %s\((\w+)\)[ \t]*(\{[^\n]*\})" % call.group(1), scope)
+            if mac:
+                row = re.sub(r"(?<!#)#%s\b" % mac.group(1), '"x"', mac.group(2))
+                row = re.sub(r"\b%s\b" % mac.group(1), call.group(2).strip(), row).replace("##", "")
+            cells = split_top(balanced(row, 0)) if row.startswith("{") else []
+            out.append(TableRow(dict(zip(names, cells)), func, at, None))
+        return out
 
 
-def runtime_buffers(body):
-    """Names the function fills with GLSL while it runs: `static char src[2048]`.
-    A link call with one of them as an argument links a program whose other half
-    exists only after the case runs, so no pair can name that program."""
-    return set(re.findall(r"\bchar\s+(\w+)\s*\[", body))
+class TableRow(collections.namedtuple("TableRow", "cells func at via")):
+    """One row of a table of structs: its cells by field name, and the
+    function and place its names are read in."""
 
+    def value(self, field):
+        # a designated cell (.fs = x) is not followed: it reads as "nothing"
+        cell = self.cells.get(field, "")
+        return "" if any(c.startswith(".") for c in self.cells.values()) else cell
 
-def inline_sources(body):
-    """Names the function sets to GLSL written inline in gl_test.c:
-    `static const char *const decode_fs = "#version 100\\n" ...`. Such a half
-    is no tools/shaders file, so a link call with one names no pair, and the
-    source beside it is used up by that call, as with runtime_buffers."""
-    return set(re.findall(r"\bconst\s+char\s*\*\s*(?:const\s+)?(\w+)\s*=\s*\"", body))
-
-
-def program_rows(body):
-    """The rows of a table of programs: an initializer row naming both halves,
-    `{ "rsg's pair", gl_test_f3_vs_src, gl_test_f3_fs_src },`. gl_test links
-    such a table with link_program(t[p].vs, t[p].fs), so its rows are its
-    programs; pairing the table's vertex shaders with its fragment shaders
-    instead names programs the table does not hold."""
-    out = []
-    for m in re.finditer(r"\{[^{}]*\},", body):
-        syms = re.findall(r"\b%s\b" % SYM, m.group(0))
-        vs = [s for s in syms if s.endswith("_vs_src")]
-        fs = [s for s in syms if s.endswith("_fs_src")]
-        out += [(v, f) for v in vs for f in fs]
-    return out
+    def through(self, caller):
+        return self._replace(via=self.via or caller)
 
 
 def gl_test_pairs():
-    """[(vs_file, fs_file, how)] and a list of sites that could not be resolved.
+    """(pairs, arms, own, unresolved): [(vs_file, fs_file, how)] twice, the
+    second the programs whose fragment shaders come in a table of structs the
+    linking function is handed (gl_test 193 and 194, offarm_run), then the
+    link sites with GLSL of gl_test.c's own, and the sites not read.
 
-    A program is named by the call that links it. Each argument of a link call
-    is one of:
-      - a source symbol: the pair, when both arguments are one;
-      - a variable or a table entry (fs[p], progs[p].fs): the sources the
-        function hands it, paired within the function;
-      - a parameter: the parameter's values at the call sites;
-      - a buffer the case fills at run time (runtime_buffers): no pair, and the
-        source beside it is used up by that call -- offering it to another call
-        of the same function invents a program gl_test never links, and an
-        invented program is a build failure, not a spare row;
-      - GLSL written inline in the function (inline_sources): the same, since
-        the half is no tools/shaders file.
-    A table that holds both halves names its programs by its rows
-    (program_rows), which the same rule asks for before pairing across it.
+    A program is named by the call that links it, and each call is read for
+    itself (LinkSites). A half can be:
+      - a source symbol;
+      - a variable, an array or a table entry (fs[p], progs[p].fs): every
+        source it can hold there;
+      - a parameter: its values at the call sites;
+      - GLSL of gl_test.c's own, a buffer the case fills at run time or a
+        string constant: no tools/shaders file, so no pair, and the source
+        beside it is not offered to another call -- an invented program is a
+        build failure, not a spare row;
+      - anything else: the site is unresolved, whatever the function's other
+        sites are.
     """
     sym2file, twins = gen_gl_test_tables()
-    text = open(GL_TEST_C).read()
-    sym_pairs = []          # (vs_sym, fs_sym, how)
-    unresolved = []
-    for name, params, body in c_functions(text):
-        if name == "link_program":
-            continue
-        calls = link_calls(body)
-        if not calls:
-            continue
-        buffers = runtime_buffers(body)
-        inline = inline_sources(body)
-        direct, runtime, inlined = [], [], []
-        for a in calls:
-            ids = [i for x in a for i in re.findall(r"\b\w+\b", x)]
-            named = [i for i in ids if re.fullmatch(SYM, i)]
-            built = [i for i in ids if i in buffers]
-            if len(a) == 2 and len(named) == 2:
-                direct.append((named[0], named[1]))
-            elif built:
-                runtime.append((named, built))
-            elif any(i in inline for i in ids):
-                inlined.append((named, [i for i in ids if i in inline]))
-        rows = program_rows(body)
-        for vs, fs in direct:
-            sym_pairs.append((vs, fs, "gl_test.c %s" % name))
-        for vs, fs in rows:
-            sym_pairs.append((vs, fs, "gl_test.c %s (a table of programs)" % name))
-        used = {s for p in direct + rows for s in p}
-        for named, _ in runtime + inlined:
-            used.update(named)
-        if runtime:
-            unresolved.append("%s: links %d, direct %d, half built at run time: %s"
-                              % (name, len(calls), len(direct),
-                                 "; ".join("%s with %s"
-                                           % (", ".join(n) or "no named half", b[0])
-                                           for n, b in runtime)))
-        if inlined:
-            unresolved.append("%s: links %d, direct %d, half inline GLSL: %s"
-                              % (name, len(calls), len(direct),
-                                 "; ".join("%s with %s"
-                                           % (", ".join(n) or "no named half", b[0])
-                                           for n, b in inlined)))
-        if len(direct) == len(calls):
-            continue
-        syms = set(re.findall(r"\b%s\b" % SYM, body))
-        left = {"vs": sorted(s for s in syms - used if s.endswith("_vs_src")),
-                "fs": sorted(s for s in syms - used if s.endswith("_fs_src"))}
-        # a source passed in as a parameter: take it from the call sites
-        for side in ("vs", "fs"):
-            if left[side] or not re.search(r"const\s+char\s*\*\s*\w*%s\w*" % side, params):
-                continue
-            for call in re.finditer(r"\b%s\s*\(([^;]*?)\)\s*(?:[;!=<>)]|$)" % re.escape(name),
-                                    text, re.M):
-                left[side].extend(s for s in re.findall(r"\b%s\b" % SYM, call.group(1))
-                                  if s.endswith("_%s_src" % side))
-        if bool(left["vs"]) != bool(left["fs"]):
-            unresolved.append("%s: links %d, direct %d, left over vs=%s fs=%s"
-                              % (name, len(calls), len(direct), left["vs"], left["fs"]))
-            continue
-        for vs in left["vs"]:
-            for fs in left["fs"]:
-                sym_pairs.append((vs, fs, "gl_test.c %s (by variable)" % name))
-    pairs = []
-    for vs, fs, how in sym_pairs:
+    reader = LinkSites(open(GL_TEST_C).read())
+    pairs, arms, own, unresolved = [], [], [], []
+
+    def add(vs, fs, how, out):
         missing = [s for s in (vs, fs) if s not in sym2file]
         if missing:
-            unresolved.append("%s: symbol not in gen_gl_test_shaders.py ENTRIES: %s"
-                              % (how, missing))
-            continue
+            unresolved.append("%s: symbol not in gen_gl_test_shaders.py ENTRIES: %s" % (how, missing))
+            return
         vf, ff = sym2file[vs], sym2file[fs]
-        pairs.append((vf, ff, how))
+        out.append((vf, ff, how))
         tv, tf = twins.get(vf, vf), twins.get(ff, ff)
         if (tv, tf) != (vf, ff):
-            pairs.append((tv, tf, how + ", GL_TEST_ES100 twins"))
-    return pairs, unresolved
+            out.append((tv, tf, how + ", GL_TEST_ES100 twins"))
+
+    for func in reader.funcs:
+        name = func[0]
+        if name == "link_program":
+            continue
+        sites = reader.sites(func)
+        # the sites that name both sources first, then the tables of programs
+        # (the order precompiled.list has)
+        rank = {"gl_test.c %s" % name: 0, "gl_test.c %s (a table of programs)" % name: 1}
+        done = set()
+        for how, programs in sorted(sites, key=lambda s: rank.get(s[0], 2)):
+            if any(UNREAD in (v.kind, f.kind) for v, f in programs):
+                continue
+            found = [(v, f) for v, f in programs if v.kind == f.kind == "sym"]
+            if how not in rank and not any(v.via or f.via for v, f in found):
+                found.sort(key=lambda p: (p[0].name, p[1].name))
+            for v, f in found:
+                via = v.via or f.via
+                if (v.name, f.name, via) in done:
+                    continue
+                done.add((v.name, f.name, via))
+                if via:
+                    add(v.name, f.name, "gl_test.c %s via %s (a table of arms)" % (via, name), arms)
+                else:
+                    add(v.name, f.name, how, pairs)
+        classes = {RUN_TIME: [], INLINE: []}
+        for n, (_, programs) in enumerate(sites, 1):
+            halves = [s for p in programs for s in p]
+            unread = [s.name for s in halves if s.kind == UNREAD]
+            if unread:
+                unresolved.append("%s: link site %d of %d: cannot read %s"
+                                  % (name, n, len(sites), ", ".join(dict.fromkeys(unread))))
+                continue
+            for kind in classes:
+                of_kind = [s.name for s in halves if s.kind == kind]
+                if of_kind:
+                    named = dict.fromkeys(s.name for s in halves if s.kind == "sym")
+                    classes[kind].append("%s with %s" % (", ".join(named) or "no named half", of_kind[0]))
+                    break
+        for kind, found in classes.items():
+            if found:
+                own.append("%s: links %d, %s: %s" % (name, len(sites), kind, "; ".join(found)))
+    inside = sum(len(call_sites(f[2], "link_program|glLinkProgram")) for f in reader.funcs)
+    everywhere = len(re.findall(r"(?<!GLuint )\b(?:link_program|glLinkProgram)\s*\(", reader.code))
+    if everywhere != inside:
+        unresolved.append("%d link sites are in no function the reader sees" % (everywhere - inside))
+    return pairs, arms, own, unresolved
 
 
 # --------------------------------------------------------------------------
@@ -547,7 +791,7 @@ def main():
 
     # ---- pairing, rules 1 and 2
     real = []
-    gl_pairs, unresolved = gl_test_pairs()
+    gl_pairs, arms, own, unresolved = gl_test_pairs()
     for vs, fs, how in gl_pairs:
         for f in (vs, fs):
             if f not in fset:
@@ -555,19 +799,11 @@ def main():
         if vs in fset and fs in fset:
             real.append((vs, fs, how))
     real += name_pairs(files)
-    def site_fn(site):
-        return site.split(":", 1)[0]
-
-    known_sites = [x for x in unresolved if site_fn(x) in KNOWN_UNRESOLVED]
-    unresolved = [x for x in unresolved if site_fn(x) not in KNOWN_UNRESOLVED]
-    stale = sorted(set(KNOWN_UNRESOLVED) - {site_fn(x) for x in known_sites})
-    if known_sites:
-        print("gl_test sites not read (KNOWN_UNRESOLVED, not paired): %d" % len(known_sites))
-        for x in known_sites:
-            print("  %s  [%s]" % (x, KNOWN_UNRESOLVED[site_fn(x)]))
-    if stale:
-        raise SystemExit("glsl2v3d: FAIL: KNOWN_UNRESOLVED names sites that no longer "
-                         "appear: %s" % ", ".join(stale))
+    print("gl_test sites with GLSL of gl_test.c's own (no pair to compile): %d" % len(own))
+    for x in own:
+        print("  " + x)
+    # Read, not compiled: qpu_counts_*.tsv and the corpora were made without them.
+    print("gl_test programs of a table of arms (not compiled here): %d" % len(arms))
     if unresolved:
         print("gl_test pairing could not resolve:")
         for x in unresolved:
@@ -729,7 +965,7 @@ def main():
             json.dump({"v3d_shc": V3D_SHC, "device": args.device, "shc_flags": SHC_FLAGS,
                        "pairs": results, "no_partner_fs": no_partner,
                        "fs_inputs_unreadable": fs_unreadable, "unpaired_vs": unpaired_vs,
-                       "known_unresolved_sites": known_sites},
+                       "own_glsl_sites": own},
                       f, indent=1)
 
 
