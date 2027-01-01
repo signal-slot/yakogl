@@ -51,6 +51,8 @@ config SLINT_FRAME_REPORT
 	  the frame's draw, GPU, show and swap times; A53G, the GL entry
 	  points' CPU time and the Rust side's phases (set_vehicle, timers,
 	  render); A53Y, YakoGL's draw steps and the GPU's cycle counters.
+	  The draw steps need CONFIG_YAKOGL_DRAW_STEP_STATS=y (off by
+	  default); without it A53Y says they are not built in.
 	  A measurement: off, the sample neither times its phases nor prints
 	  them, and the report thread does not exist.
 

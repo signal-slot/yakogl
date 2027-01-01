@@ -535,8 +535,12 @@ static void yakogl_line(uint32_t frames, char *b, size_t bsz)
 		st_prev[i] = ns[i];
 		sum += d[i];
 	}
-	n = snprintk(b, bsz, "A53Y glsteps_us %llu:", sum / 1000u / frames);
-	for (unsigned int k = 0; k < 5u; k++) {
+	if (IS_ENABLED(CONFIG_YAKOGL_DRAW_STEP_STATS)) {
+		n = snprintk(b, bsz, "A53Y glsteps_us %llu:", sum / 1000u / frames);
+	} else {
+		n = snprintk(b, bsz, "A53Y glsteps not built in");
+	}
+	for (unsigned int k = 0; IS_ENABLED(CONFIG_YAKOGL_DRAW_STEP_STATS) && k < 5u; k++) {
 		unsigned int best = 0;
 
 		for (unsigned int i = 1; i < OSAL_DRAW_STEPS; i++) {
