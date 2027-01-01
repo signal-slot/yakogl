@@ -1,0 +1,493 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# GM console, redacted
+13:29:02 [  150.091412] IOCTL failed: 0000000062f2782d id=0x10000, sub_id=0x10003 action=1, status_code=0x80000007
+13:29:03 [  151.271111] watchdog: watchdog0: watchdog did not stop!
+13:29:04 [  151.601838] systemd-shutdown[1]: Failed to disable hardware watchdog, ignoring: Device or resource busy
+13:29:04 [  151.611512] watchdog: watchdog0: watchdog did not stop!
+13:29:04 [  151.700268] failed to disconnect on suspend
+13:29:04 [  151.706534] reboot: Restarting system
+13:29:04 �
+13:29:04 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+13:29:04 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+13:29:04 Changed A53 CPU frequency to 1250000000Hz (U grade) in DT
+13:29:04 SPL initial stack usage: 17088 bytes
+13:29:04 Trying to boot from MMC1
+13:29:04 Authentication passed
+13:29:04 Authentication passed
+13:29:04 Authentication passed
+13:29:04 Loading Environment from nowhere... OK
+13:29:04 init_env from device 9 not supported!
+13:29:04 Authentication passed
+13:29:04 Authentication passed
+13:29:04 Starting ATF on ARM64 core...
+13:29:04 
+13:29:04 NOTICE:  BL31: v2.13.0(release):v2.13.0-259-ge0c4d3903b-dirty
+13:29:04 NOTICE:  BL31: Built : 00:00:00, Jan  1 1970
+13:29:04 
+13:29:04 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+13:29:04 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+13:29:04 SPL initial stack usage: 1920 bytes
+13:29:04 HW CFG: 0x00
+13:29:04 Trying to boot from MMC1
+13:29:04 Authentication passed
+13:29:04 Authentication passed
+13:29:06 
+13:29:06 
+13:29:06 U-Boot 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+13:29:06 
+13:29:06 SoC:   AM62PX SR1.0 HS-FS
+13:29:06 DRAM:  2 GiB
+13:29:06 optee optee: OP-TEE: revision 4.7 (a9690ae39995af36)
+13:29:06 Core:  161 devices, 34 uclasses, devicetree: separate
+13:29:06 MMC:   <userhost>: 0, <userhost>: 1
+13:29:06 Loading Environment from MMC... OK
+13:29:06 In:    serial@2800000
+13:29:06 Out:   serial@2800000
+13:29:06 Err:   serial@2800000
+13:29:06 Model: Toradex 0099 Verdin AM62P Quad 2GB WB IT V1.0B
+13:29:06 Serial#: <serial>
+13:29:06 Carrier: Toradex Dahlia V1.1C, Serial# <serial>
+13:29:06 am65_cpsw_nuss ethernet@8000000: K3 CPSW: nuss_ver: 0x6BA01903 cpsw_ver: 0x6BA81903 ale_ver: 0x00290105 Ports:2
+13:29:06 Net:   eth0: ethernet@8000000port@1 [PRIME]Could not get PHY for <userhost>: addr 7
+13:29:06 am65_cpsw_nuss_port ethernet@8000000port@2: phy_connect() failed
+13:29:06 
+13:29:06 Hit any key to stop autoboot:  0 
+13:29:06 yakogl-netboot: once=GM-9cd3f3b2ed1512d3-1798810106
+13:29:06 Saving Environment to MMC... Writing to MMC(0)... OK
+13:29:06 yakogl-netboot: cleared
+13:29:06 14241264 bytes read in 99 ms (137.2 MiB/s)
+13:29:07 yakogl-netboot: go 0x82000000
+13:29:07 ## Starting application at 0x82000000 ...
+13:29:07 sample: build tree=46cebc489 table=6c5b8a70
+13:29:07 I: rti_arm: armed preload 0xef rate 32768 Hz: expiry 60000 ms, fed for 900 s
+13:29:07 board: watchdog armed
+13:29:07 I: Cadence DSI id 0xcadd5131, IP_CONF 0x948490d0
+13:29:07 I: D-PHY: WIZ at +0xf00 (MOD_VER 0x69924881)
+13:29:07 I: VP clock source 51200000 Hz (pixel clock 51200000 Hz)
+13:29:07 I: DSS rev 0x64040901
+13:29:07 I: DSS ready: VP2 1024x600 @ 51200000 Hz, safety layer ARGB8888 at 0x8492a000
+13:29:07 I: TISCI: power domain 237 on
+13:29:07 I: TISCI: power domain 242 on
+13:29:07 I: TISCI: GPU clock 237/3 = 800000000 Hz
+13:29:07 I: TISCI: GPU clock 237/3 runs at 800000000 Hz
+13:29:07 I: GPU regs 0xfd80000 (512 KiB) mapped at 0xfd80000
+13:29:07 I: CORE_ID = 0x002400350068031c -> BVNC 36.53.104.796
+13:29:07 I: PowerVR BXS-4-64 MC1 alive (BVNC 36.53.104.796)
+13:29:07 I: GPU bring-up milestone 1 complete (power + BVNC readback)
+13:29:07 I: GPU core clock measured: 800 MHz (CR_TIMER 31252 ticks in 10 ms)
+13:29:07 I: GPU carveout phys 0xa0000000 (256 MiB) mapped at 0x91e00000
+13:29:07 I: DDK FW: code@0x0 (196608 B), data@0x80000 (135168 B), objs from 0xc0000
+13:29:07 I: DDK FW: 229376-byte image for DDK 25.2 loaded (code 0x0, data 0x80000, rodata 0xa0000)
+13:29:07 I: runtime cfg: ActivePMLatency 5 ms
+13:29:07 I: HWPerf on: buffer 1024 KiB at fw 0x400d9000, filter 0x030307080ffbfffe
+13:29:07 I: FWIF structs built (KCCB/FWCCB/sysinit/osinit); heap used to 0x1d9c00
+13:29:07 I: MMU: FW heap mapped (4096 KiB main + 192 KiB config of the 32 MiB window), PC root phys=0xa0430000
+13:29:07 I: M3 complete (MMU + FW load + FWIF structs). Booting FW core...
+13:29:07 I: FW boot: firmware_started=0x1 after ~1 ms
+13:29:07 I: GPU bring-up milestone 4 complete (firmware booted)
+13:29:07 I: DDK FW: skipping open-FW healthcheck; render KICK drives the FW
+13:29:07 I: render: scaffolding built; awaiting final cmd_transfer regs (pvr_render_regs.h) before first GPU draw
+13:29:07 I: DSI host reset: TISCI devices 231 and 238 off and on
+13:29:07 I: Cadence DSI id 0xcadd5131, IP_CONF 0x948490d0
+13:29:07 I: D-PHY: WIZ at +0xf00 (MOD_VER 0x69924881)
+13:29:07 I: D-PHY: 307812500 bit/s per lane, band 5
+13:29:07 I: DSI link up: 4 lanes, sync events, line 4047 B, 307812500 bit/s per lane
+13:29:07 I: sn65dsi8x: ID "58ISD" rev 0x01 (attempt 1)
+13:29:07 I: sn65dsi8x: up, DSI 153600 kHz (range 0x1e), LVDS 51200 kHz = /3 (range 1), fmt 0x68
+13:29:07 I: sn65dsi8x: link clean (IRQ_STAT 0x00)
+13:29:07 W: display link: attempt 1, bridge 0a=0x83 e0=0x00 e1=0x00 e5=0x00, DSI MCTL_MAIN_STS=0x0000003f VID_MODE_STS=0x00000001 reset=yes
+13:29:07 W: bridge up, video on, IRQ_STAT 0x00, at 304 ms
+13:29:07 W: backlight on at 309 ms
+13:29:07 I: SN65DSI8x up: lvds range 1, dsi range 30, div 2, fmt 0x68, IRQ_STAT 0x00
+13:29:07 *** Booting Zephyr OS build af17c0c8aa2a ***
+13:29:07 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+13:29:07 Secondary CPU core 1 (MPID:0x1) is up
+13:29:07 Secondary CPU core 2 (MPID:0x2) is up
+13:29:07 Secondary CPU core 3 (MPID:0x3) is up
+13:29:07 glmark2: upstream 22c527cb0556f3a1ac4445aaa52cc532760928d5 (2023.01), size 800x600, args "-b refract"
+13:29:07 glmark2: options: hwperf_scene="" hwperf_frames=8 (no scene named: no drain), pvr_render_wait_rering=0 reattach_same_keeps=1 (a measurement, not a score)
+13:29:07 glmark2: window 800x600, stride 3200, 4 bytes a pixel
+13:29:07 E: invalid file name!!
+13:29:07 I: freelist grow pool: 16384 pages (64 MiB) at phys 0xa0858000
+13:29:07 I: render: parameter buffer: carveout 256 MiB -> 2048 pages listed, 18432 max, grow 1024, pool 16384 pages
+13:29:07 I: freelist id=1 np=2048 max=18432 backing=2048 fpm=0 ebase=16384 arr.gpu=0xfa00000000 pages_phys=0xa4858000 cur_dev=0xfa00010000 pfn[16384]=0x000a4858 pfn[18431]=0x000a5057
+13:29:07 I: freelist id=2 np=2048 max=18432 backing=2048 fpm=0 ebase=16384 arr.gpu=0xfa00014000 pages_phys=0xa506c000 cur_dev=0xfa00024000 pfn[16384]=0x000a506c pfn[18431]=0x000a586b
+13:29:07 I: freelist id=3 np=26 max=32 backing=26 fpm=0 ebase=4 arr.gpu=0xfa00028000 pages_phys=0xa5880000 cur_dev=0xfa00028010 pfn[4]=0x000a5880 pfn[31]=0x00000000
+13:29:07 I: render: pds0: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 f4000002 | @0x80: f0080101 f0090201  usc0: 0580a044 ff000000 00000000 00000000
+13:29:07 I: render: init ok (PB@0x8000000000 border@0x8000200000 eot_usc_off=0x1000 gen_b=0x5234000 pds_b=0x1000 usc_b=0xb000)
+13:29:07 I: osal(zephyr): ready (regs=0xfd80000)
+13:29:07 I: pvr_backend: init ok (pds arena off 0x1000, gen arena 0x804ff00000, vdm 0x8005234000, clear_fs off 0xd000)
+13:29:07 glmark2: gl_set_reattach_same_keeps(1) (re-attach guard on; a measurement, not a score)
+13:29:07 =======================================================
+13:29:07     glmark2 2023.01
+13:29:07 =======================================================
+13:29:07     OpenGL Information
+13:29:07     GL_VENDOR:      Signal Slot
+13:29:07     GL_RENDERER:    PowerVR BXS-4-64 (YakoGL)
+13:29:07     GL_VERSION:     OpenGL ES 2.0 YakoGL
+13:29:07     Surface Config: buf=32 r=8 g=8 b=8 a=8 depth=24 stencil=8 samples=0
+13:29:07     Surface Size:   800x600 windowed
+13:29:07 =======================================================
+13:29:07 glmark2-mem: entry 0 before setup: osal(zephyr) mem: pool handed out 94281728, free in the lists 0, live 94281728 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+13:29:07 I: render: hc dwords: 00000000 0257031f 00000088 00000000 00000088 00000000 00000000 00002000 00025031 0000008c 00000000 00380000 00280000 00000000 00000000 00000000
+13:29:07 I: render: hrt[0]: 0002c000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+13:29:07 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+13:29:07 I: render: hrt[16]: 00000000 401eac00 00000000 00000000 401d9c80 401d9c00 401d9c40 00000000
+13:29:07 I: render: hrt[24]: 00000000 00000000 0545c000 00000080 00000000 00000000 00000000 00000000
+13:29:07 I: render: hrt[32]: 00000000 00000000 00000000 00000000 05458000 00000080 0546e000 00000080
+13:29:07 I: render: hrt[40]: 0545e000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+13:29:07 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+13:29:07 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+13:29:07 I: render: HWRT 800x600 x1 te_screen=0x00025031 mtile1=0x00380000 mtile2=0x00280000 isp_mtile=0x000e000a stride=140 rgn=560 tpc=8192 teaa=0
+13:29:10 [refract] <default>:I: pvr-hwperf: from=0 widx=4152 wrap=0 size=1048576 fw_drops=0 packets=77 dropped=0 other=6 tasks=2 unmatched=0 open=0 overflow=0 span_ticks=7862069 span_ns=2515862080 busy_ticks=3204 busy_ns=1025280 busy_open_ns=0 busy_cut=0 err=None
+13:29:10 I: pvr-hwperf lane=ta tasks=1 gpu_ticks=276 gpu_ns=88320 k2s_n=1 k2s_ticks=721 k2s_ns=230720 k2s_ref_n=0 k2s_fb_n=1
+13:29:10 I: pvr-hwperf lane=3d tasks=1 gpu_ticks=2928 gpu_ns=936960 k2s_n=1 k2s_ticks=1533 k2s_ns=490560 k2s_ref_n=0 k2s_fb_n=1
+13:29:10 glmark2-hwperf: refract: drain mark set; 8 frames drained, one drain a frame
+13:29:10 I: render: hc dwords: 00000000 0257031f 00000088 00000000 00000088 00000000 00000000 00002000 00025031 0000008c 00000000 00380000 00280000 00000000 00000000 00000000
+13:29:10 I: render: hrt[0]: 00030000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+13:29:10 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+13:29:10 I: render: hrt[16]: 00000000 401ead80 00000000 00000000 401d9c80 401d9c00 401d9c40 00000000
+13:29:10 I: render: hrt[24]: 00000000 00000000 05477000 00000080 00000000 00000000 00000000 00000000
+13:29:10 I: render: hrt[32]: 00000000 00000000 00000000 00000000 05473000 00000080 05489000 00000080
+13:29:10 I: render: hrt[40]: 05479000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+13:29:10 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+13:29:10 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+13:29:10 I: render: HWRT 800x600 x1 te_screen=0x00025031 mtile1=0x00380000 mtile2=0x00280000 isp_mtile=0x000e000a stride=140 rgn=560 tpc=8192 teaa=0
+13:29:10 I: render: hc dwords: 00000000 04af063f 00000088 00000000 00000088 00000000 00000000 00008000 0004b063 00000208 00000000 00680000 00500000 00000000 00000000 00000000
+13:29:10 I: render: hrt[0]: 00034000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+13:29:10 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+13:29:10 I: render: hrt[16]: 00000000 401eaf00 00000000 00000000 401d9c80 401d9c00 401d9c40 00000000
+13:29:10 I: render: hrt[24]: 00000000 00000000 054ba000 00000080 00000000 00000000 00000000 00000000
+13:29:10 I: render: hrt[32]: 00000000 00000000 00000000 00000000 054aa000 00000080 054cc000 00000080
+13:29:10 I: render: hrt[40]: 054bc000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+13:29:10 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+13:29:10 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+13:29:10 I: render: HWRT 1600x1200 x1 te_screen=0x0004b063 mtile1=0x00680000 mtile2=0x00500000 isp_mtile=0x001a0014 stride=520 rgn=2080 tpc=32768 teaa=0
+13:29:10 W: render: fence 3 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (1 so far) site=one kick last_posted=3
+13:29:10 I: tq: context fw=0x401eb080 ccb 16 KiB, params 0x0 +0 bytes
+13:29:10 I: pvr_backend: mipmap chains go to the transfer queue (11 levels after kick 3)
+13:29:10 I: pvr_backend: the GPU made levels 1..=10 of the 11-level chain of a 1600x1200 texture, the GL core the rest
+13:29:10 I: pvr_backend: a 1600x1200 depth texture is sampled from its depth buffer (X8U24, stride 1600): no CPU resolve
+13:29:10 glmark2: the window is double-buffered by EGL (shown by the swap)
+13:29:10 glmark2-hwperf: refract frame 0: reposts +1 (total 1): drain begin
+13:29:10 I: pvr-hwperf: from=4152 widx=17432 wrap=0 size=1048576 fw_drops=0 packets=236 dropped=0 other=8 tasks=16 unmatched=0 open=0 overflow=0 span_ticks=801045 span_ns=256334400 busy_ticks=115582 busy_ns=36986240 busy_open_ns=0 busy_cut=0 err=None
+13:29:10 I: pvr-hwperf lane=ta tasks=3 gpu_ticks=52459 gpu_ns=16786880 k2s_n=3 k2s_ticks=2796 k2s_ns=894720 k2s_ref_n=3 k2s_fb_n=0
+13:29:10 I: pvr-hwperf lane=3d tasks=3 gpu_ticks=50988 gpu_ns=16316160 k2s_n=3 k2s_ticks=57612 k2s_ns=18435840 k2s_ref_n=3 k2s_fb_n=0
+13:29:10 I: pvr-hwperf lane=3dtq tasks=10 gpu_ticks=12135 gpu_ns=3883200 k2s_n=10 k2s_ticks=23600 k2s_ns=7552000 k2s_ref_n=0 k2s_fb_n=10
+13:29:10 I: pvr-hwperf-k2s: source=mixed ref_n=6 fb_n=10 neg_n=0 k2s_ns=26882560 clock_cpu_hz=200000000 clock_core_hz=800000000
+13:29:10 I: pvr-hwperf kick seq=2 lane=ta src=ref k2s_ns=432960 gpu_ns=284160 post_ns=3016220160 start_ns=488640 end_ns=772800 ufo_fail=0 ctx=0x1
+13:29:10 I: pvr-hwperf kick seq=2 lane=3d src=ref k2s_ns=1134720 gpu_ns=1937280 post_ns=3016220160 start_ns=1190400 end_ns=3127680 ufo_fail=2 ctx=0x1
+13:29:10 I: pvr-hwperf kick seq=3 lane=ta src=ref k2s_ns=142400 gpu_ns=13225280 post_ns=3111540800 start_ns=95518720 end_ns=108744000 ufo_fail=0 ctx=0x1
+13:29:10 I: pvr-hwperf kick seq=3 lane=3d src=ref k2s_ns=13536960 gpu_ns=7066240 post_ns=3111540800 start_ns=108913280 end_ns=115979520 ufo_fail=6 ctx=0x1
+13:29:10 I: pvr-hwperf kick seq=1 lane=3dtq src=fb k2s_ns=110080 gpu_ns=2833920 post_ns=none start_ns=217448960 end_ns=220282880 ufo_fail=0 ctx=none
+13:29:10 I: pvr-hwperf kick seq=2 lane=3dtq src=fb k2s_ns=2745920 gpu_ns=512960 post_ns=none start_ns=220374080 end_ns=220887040 ufo_fail=0 ctx=none
+13:29:10 I: pvr-hwperf kick seq=3 lane=3dtq src=fb k2s_ns=510400 gpu_ns=148480 post_ns=none start_ns=220978880 end_ns=221127360 ufo_fail=0 ctx=none
+13:29:10 I: pvr-hwperf kick seq=4 lane=3dtq src=fb k2s_ns=184320 gpu_ns=67520 post_ns=none start_ns=221216960 end_ns=221284480 ufo_fail=0 ctx=none
+13:29:10 I: pvr-hwperf kick seq=5 lane=3dtq src=fb k2s_ns=337280 gpu_ns=48000 post_ns=none start_ns=221369920 end_ns=221417920 ufo_fail=0 ctx=none
+13:29:10 I: pvr-hwperf kick seq=6 lane=3dtq src=fb k2s_ns=464320 gpu_ns=60800 post_ns=none start_ns=221496960 end_ns=221557760 ufo_fail=0 ctx=none
+13:29:10 I: pvr-hwperf kick seq=7 lane=3dtq src=fb k2s_ns=605440 gpu_ns=45440 post_ns=none start_ns=221638080 end_ns=221683520 ufo_fail=0 ctx=none
+13:29:10 I: pvr-hwperf kick seq=8 lane=3dtq src=fb k2s_ns=728960 gpu_ns=60480 post_ns=none start_ns=221761600 end_ns=221822080 ufo_fail=0 ctx=none
+13:29:10 I: pvr-hwperf kick seq=9 lane=3dtq src=fb k2s_ns=869440 gpu_ns=46080 post_ns=none start_ns=221902080 end_ns=221948160 ufo_fail=0 ctx=none
+13:29:10 I: pvr-hwperf kick seq=10 lane=3dtq src=fb k2s_ns=995840 gpu_ns=59520 post_ns=none start_ns=222028480 end_ns=222088000 ufo_fail=0 ctx=none
+13:29:10 I: pvr-hwperf kick seq=4 lane=ta src=ref k2s_ns=319360 gpu_ns=3277440 post_ns=3261293760 start_ns=245448640 end_ns=248726080 ufo_fail=0 ctx=0x1
+13:29:10 I: pvr-hwperf kick seq=4 lane=3d src=ref k2s_ns=3764160 gpu_ns=7312640 post_ns=3261293760 start_ns=248893440 end_ns=256206080 ufo_fail=4 ctx=0x1
+13:29:10 glmark2-hwperf: refract frame 0: drain end (widx 17432)
+13:29:10 I: render: hc dwords: 00000000 04af063f 00000088 00000000 00000088 00000000 00000000 00008000 0004b063 00000208 00000000 00680000 00500000 00000000 00000000 00000000
+13:29:10 I: render: hrt[0]: 00038000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+13:29:10 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+13:29:10 I: render: hrt[16]: 00000000 401ef800 00000000 00000000 401d9c80 401d9c00 401d9c40 00000000
+13:29:10 I: render: hrt[24]: 00000000 00000000 054e1000 00000080 00000000 00000000 00000000 00000000
+13:29:10 I: render: hrt[32]: 00000000 00000000 00000000 00000000 054d1000 00000080 054f3000 00000080
+13:29:10 I: render: hrt[40]: 054e3000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+13:29:10 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+13:29:10 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+13:29:10 I: render: HWRT 1600x1200 x1 te_screen=0x0004b063 mtile1=0x00680000 mtile2=0x00500000 isp_mtile=0x001a0014 stride=520 rgn=2080 tpc=32768 teaa=0
+13:29:10 W: render: fence 5 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (2 so far) site=one kick last_posted=5
+13:29:10 glmark2-hwperf: refract frame 1: reposts +1 (total 2): drain begin
+13:29:10 I: pvr-hwperf: from=17432 widx=27160 wrap=0 size=1048576 fw_drops=0 packets=161 dropped=0 other=3 tasks=13 unmatched=0 open=1 overflow=0 span_ticks=1227635 span_ns=392843200 busy_ticks=100495 busy_ns=32158400 busy_open_ns=128000 busy_cut=0 err=None
+13:29:10 I: pvr-hwperf lane=ta tasks=2 gpu_ticks=53168 gpu_ns=17013760 k2s_n=2 k2s_ticks=1185 k2s_ns=379200 k2s_ref_n=2 k2s_fb_n=0
+13:29:10 I: pvr-hwperf lane=3d tasks=1 gpu_ticks=34786 gpu_ns=11131520 k2s_n=1 k2s_ticks=44804 k2s_ns=14337280 k2s_ref_n=1 k2s_fb_n=0
+13:29:10 I: pvr-hwperf lane=3dtq tasks=10 gpu_ticks=12141 gpu_ns=3885120 k2s_n=10 k2s_ticks=26772 k2s_ns=8567040 k2s_ref_n=0 k2s_fb_n=10
+13:29:10 I: pvr-hwperf-k2s: source=mixed ref_n=3 fb_n=10 neg_n=0 k2s_ns=23283520 clock_cpu_hz=200000000 clock_core_hz=800000000
+13:29:10 I: pvr-hwperf kick seq=5 lane=ta src=ref k2s_ns=244800 gpu_ns=13924800 post_ns=3633359040 start_ns=358467520 end_ns=372392320 ufo_fail=0 ctx=0x1
+13:29:10 I: pvr-hwperf kick seq=5 lane=3d src=ref k2s_ns=14337280 gpu_ns=11131520 post_ns=3633359040 start_ns=372560000 end_ns=383691520 ufo_fail=6 ctx=0x1
+13:29:10 I: pvr-hwperf kick seq=11 lane=3dtq src=fb k2s_ns=1052160 gpu_ns=2837760 post_ns=none start_ns=383821760 end_ns=386659520 ufo_fail=12 ctx=none
+13:29:10 I: pvr-hwperf kick seq=12 lane=3dtq src=fb k2s_ns=2781120 gpu_ns=512960 post_ns=none start_ns=386750080 end_ns=387263040 ufo_fail=0 ctx=none
+13:29:10 I: pvr-hwperf kick seq=13 lane=3dtq src=fb k2s_ns=512960 gpu_ns=147840 post_ns=none start_ns=387353600 end_ns=387501440 ufo_fail=0 ctx=none
+13:29:10 I: pvr-hwperf kick seq=14 lane=3dtq src=fb k2s_ns=186880 gpu_ns=68160 post_ns=none start_ns=387592320 end_ns=387660480 ufo_fail=0 ctx=none
+13:29:10 I: pvr-hwperf kick seq=15 lane=3dtq src=fb k2s_ns=340160 gpu_ns=47040 post_ns=none start_ns=387745600 end_ns=387792640 ufo_fail=0 ctx=none
+13:29:10 I: pvr-hwperf kick seq=16 lane=3dtq src=fb k2s_ns=467200 gpu_ns=60480 post_ns=none start_ns=387872640 end_ns=387933120 ufo_fail=0 ctx=none
+13:29:10 I: pvr-hwperf kick seq=17 lane=3dtq src=fb k2s_ns=609280 gpu_ns=45440 post_ns=none start_ns=388014720 end_ns=388060160 ufo_fail=0 ctx=none
+13:29:10 I: pvr-hwperf kick seq=18 lane=3dtq src=fb k2s_ns=736320 gpu_ns=59840 post_ns=none start_ns=388141760 end_ns=388201600 ufo_fail=0 ctx=none
+13:29:10 I: pvr-hwperf kick seq=19 lane=3dtq src=fb k2s_ns=877120 gpu_ns=46400 post_ns=none start_ns=388282560 end_ns=388328960 ufo_fail=0 ctx=none
+13:29:10 I: pvr-hwperf kick seq=20 lane=3dtq src=fb k2s_ns=1003840 gpu_ns=59200 post_ns=none start_ns=388409280 end_ns=388468480 ufo_fail=0 ctx=none
+13:29:10 I: pvr-hwperf kick seq=6 lane=ta src=ref k2s_ns=134400 gpu_ns=3088960 post_ns=3664461440 start_ns=389459520 end_ns=392548480 ufo_fail=0 ctx=0x1
+13:29:10 glmark2-hwperf: refract frame 1: drain end (widx 27160)
+13:29:10 W: render: fence 7 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (3 so far) site=one kick last_posted=7
+13:29:10 glmark2-hwperf: refract frame 2: reposts +1 (total 3): drain begin
+13:29:10 I: pvr-hwperf: from=27160 widx=37552 wrap=0 size=1048576 fw_drops=0 packets=173 dropped=0 other=4 tasks=13 unmatched=1 open=1 overflow=0 span_ticks=823567 span_ns=263541440 busy_ticks=98922 busy_ns=31655040 busy_open_ns=124160 busy_cut=0 err=None
+13:29:10 I: pvr-hwperf lane=ta tasks=2 gpu_ticks=51109 gpu_ns=16354880 k2s_n=2 k2s_ticks=1358 k2s_ns=434560 k2s_ref_n=2 k2s_fb_n=0
+13:29:10 I: pvr-hwperf lane=3d tasks=1 gpu_ticks=35170 gpu_ns=11254400 k2s_n=1 k2s_ticks=43053 k2s_ns=13776960 k2s_ref_n=1 k2s_fb_n=0
+13:29:10 I: pvr-hwperf lane=3dtq tasks=10 gpu_ticks=12255 gpu_ns=3921600 k2s_n=10 k2s_ticks=27342 k2s_ns=8749440 k2s_ref_n=0 k2s_fb_n=10
+13:29:10 I: pvr-hwperf-k2s: source=mixed ref_n=3 fb_n=10 neg_n=0 k2s_ns=22960960 clock_cpu_hz=200000000 clock_core_hz=800000000
+13:29:10 I: pvr-hwperf kick seq=7 lane=ta src=ref k2s_ns=299840 gpu_ns=13305920 post_ns=3903161920 start_ns=229303040 end_ns=242608960 ufo_fail=0 ctx=0x1
+13:29:11 I: pvr-hwperf kick seq=7 lane=3d src=ref k2s_ns=13776960 gpu_ns=11254400 post_ns=3903161920 start_ns=242780160 end_ns=254034560 ufo_fail=6 ctx=0x1
+13:29:11 I: pvr-hwperf kick seq=21 lane=3dtq src=fb k2s_ns=1163520 gpu_ns=2860160 post_ns=none start_ns=254167040 end_ns=257027200 ufo_fail=12 ctx=none
+13:29:11 I: pvr-hwperf kick seq=22 lane=3dtq src=fb k2s_ns=2789440 gpu_ns=518720 post_ns=none start_ns=257117120 end_ns=257635840 ufo_fail=0 ctx=none
+13:29:11 I: pvr-hwperf kick seq=23 lane=3dtq src=fb k2s_ns=521920 gpu_ns=149440 post_ns=none start_ns=257729600 end_ns=257879040 ufo_fail=0 ctx=none
+13:29:11 I: pvr-hwperf kick seq=24 lane=3dtq src=fb k2s_ns=186240 gpu_ns=71040 post_ns=none start_ns=257971520 end_ns=258042560 ufo_fail=0 ctx=none
+13:29:11 I: pvr-hwperf kick seq=25 lane=3dtq src=fb k2s_ns=342720 gpu_ns=48640 post_ns=none start_ns=258128000 end_ns=258176640 ufo_fail=0 ctx=none
+13:29:11 I: pvr-hwperf kick seq=26 lane=3dtq src=fb k2s_ns=474880 gpu_ns=61120 post_ns=none start_ns=258260160 end_ns=258321280 ufo_fail=0 ctx=none
+13:29:11 I: pvr-hwperf kick seq=27 lane=3dtq src=fb k2s_ns=617920 gpu_ns=46080 post_ns=none start_ns=258403200 end_ns=258449280 ufo_fail=0 ctx=none
+13:29:11 I: pvr-hwperf kick seq=28 lane=3dtq src=fb k2s_ns=746560 gpu_ns=59520 post_ns=none start_ns=258531840 end_ns=258591360 ufo_fail=0 ctx=none
+13:29:11 I: pvr-hwperf kick seq=29 lane=3dtq src=fb k2s_ns=888960 gpu_ns=46400 post_ns=none start_ns=258674240 end_ns=258720640 ufo_fail=0 ctx=none
+13:29:11 I: pvr-hwperf kick seq=30 lane=3dtq src=fb k2s_ns=1017280 gpu_ns=60480 post_ns=none start_ns=258802560 end_ns=258863040 ufo_fail=0 ctx=none
+13:29:11 I: pvr-hwperf kick seq=8 lane=ta src=ref k2s_ns=134720 gpu_ns=3048960 post_ns=3934221760 start_ns=260197760 end_ns=263246720 ufo_fail=0 ctx=0x1
+13:29:11 glmark2-hwperf: refract frame 2: drain end (widx 37552)
+13:29:11 W: render: fence 9 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (4 so far) site=one kick last_posted=9
+13:29:11 glmark2-hwperf: refract frame 3: reposts +1 (total 4): drain begin
+13:29:11 I: pvr-hwperf: from=37552 widx=47944 wrap=0 size=1048576 fw_drops=0 packets=173 dropped=0 other=4 tasks=13 unmatched=1 open=1 overflow=0 span_ticks=824587 span_ns=263867840 busy_ticks=96694 busy_ns=30942080 busy_open_ns=119040 busy_cut=0 err=None
+13:29:11 I: pvr-hwperf lane=ta tasks=2 gpu_ticks=48907 gpu_ns=15650240 k2s_n=2 k2s_ticks=1424 k2s_ns=455680 k2s_ref_n=2 k2s_fb_n=0
+13:29:11 I: pvr-hwperf lane=3d tasks=1 gpu_ticks=35076 gpu_ns=11224320 k2s_n=1 k2s_ticks=41099 k2s_ns=13151680 k2s_ref_n=1 k2s_fb_n=0
+13:29:11 I: pvr-hwperf lane=3dtq tasks=10 gpu_ticks=12339 gpu_ns=3948480 k2s_n=10 k2s_ticks=27315 k2s_ns=8740800 k2s_ref_n=0 k2s_fb_n=10
+13:29:11 I: pvr-hwperf-k2s: source=mixed ref_n=3 fb_n=10 neg_n=0 k2s_ns=22348160 clock_cpu_hz=200000000 clock_core_hz=800000000
+13:29:11 I: pvr-hwperf kick seq=9 lane=ta src=ref k2s_ns=319680 gpu_ns=12664640 post_ns=4173081920 start_ns=229753600 end_ns=242418240 ufo_fail=0 ctx=0x1
+13:29:11 I: pvr-hwperf kick seq=9 lane=3d src=ref k2s_ns=13151680 gpu_ns=11224320 post_ns=4173081920 start_ns=242585600 end_ns=253809920 ufo_fail=6 ctx=0x1
+13:29:11 I: pvr-hwperf kick seq=31 lane=3dtq src=fb k2s_ns=1134720 gpu_ns=2883840 post_ns=none start_ns=253942400 end_ns=256826240 ufo_fail=12 ctx=none
+13:29:11 I: pvr-hwperf kick seq=32 lane=3dtq src=fb k2s_ns=2821120 gpu_ns=525760 post_ns=none start_ns=256917440 end_ns=257443200 ufo_fail=0 ctx=none
+13:29:11 I: pvr-hwperf kick seq=33 lane=3dtq src=fb k2s_ns=520320 gpu_ns=148800 post_ns=none start_ns=257536640 end_ns=257685440 ufo_fail=0 ctx=none
+13:29:11 I: pvr-hwperf kick seq=34 lane=3dtq src=fb k2s_ns=187200 gpu_ns=70080 post_ns=none start_ns=257778560 end_ns=257848640 ufo_fail=0 ctx=none
+13:29:11 I: pvr-hwperf kick seq=35 lane=3dtq src=fb k2s_ns=343040 gpu_ns=48960 post_ns=none start_ns=257934400 end_ns=257983360 ufo_fail=0 ctx=none
+13:29:11 I: pvr-hwperf kick seq=36 lane=3dtq src=fb k2s_ns=473600 gpu_ns=61760 post_ns=none start_ns=258064960 end_ns=258126720 ufo_fail=0 ctx=none
+13:29:11 I: pvr-hwperf kick seq=37 lane=3dtq src=fb k2s_ns=616960 gpu_ns=45760 post_ns=none start_ns=258208320 end_ns=258254080 ufo_fail=0 ctx=none
+13:29:11 I: pvr-hwperf kick seq=38 lane=3dtq src=fb k2s_ns=743040 gpu_ns=59520 post_ns=none start_ns=258334400 end_ns=258393920 ufo_fail=0 ctx=none
+13:29:11 I: pvr-hwperf kick seq=39 lane=3dtq src=fb k2s_ns=888000 gpu_ns=45120 post_ns=none start_ns=258479360 end_ns=258524480 ufo_fail=0 ctx=none
+13:29:11 I: pvr-hwperf kick seq=40 lane=3dtq src=fb k2s_ns=1012800 gpu_ns=58880 post_ns=none start_ns=258604160 end_ns=258663040 ufo_fail=0 ctx=none
+13:29:11 I: pvr-hwperf kick seq=10 lane=ta src=ref k2s_ns=136000 gpu_ns=2985600 post_ns=4204104320 start_ns=260592320 end_ns=263577920 ufo_fail=0 ctx=0x1
+13:29:11 glmark2-hwperf: refract frame 3: drain end (widx 47944)
+13:29:11 W: render: fence 11 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (5 so far) site=one kick last_posted=11
+13:29:11 glmark2-hwperf: refract frame 4: reposts +1 (total 5): drain begin
+13:29:11 I: pvr-hwperf: from=47944 widx=58144 wrap=0 size=1048576 fw_drops=0 packets=169 dropped=0 other=4 tasks=13 unmatched=1 open=1 overflow=0 span_ticks=823793 span_ns=263613760 busy_ticks=94883 busy_ns=30362560 busy_open_ns=111040 busy_cut=0 err=None
+13:29:11 I: pvr-hwperf lane=ta tasks=2 gpu_ticks=47328 gpu_ns=15144960 k2s_n=2 k2s_ticks=888 k2s_ns=284160 k2s_ref_n=2 k2s_fb_n=0
+13:29:11 I: pvr-hwperf lane=3d tasks=1 gpu_ticks=34868 gpu_ns=11157760 k2s_n=1 k2s_ticks=39161 k2s_ns=12531520 k2s_ref_n=1 k2s_fb_n=0
+13:29:11 I: pvr-hwperf lane=3dtq tasks=10 gpu_ticks=12340 gpu_ns=3948800 k2s_n=10 k2s_ticks=27181 k2s_ns=8697920 k2s_ref_n=0 k2s_fb_n=10
+13:29:11 I: pvr-hwperf-k2s: source=mixed ref_n=3 fb_n=10 neg_n=0 k2s_ns=21513600 clock_cpu_hz=200000000 clock_core_hz=800000000
+13:29:11 I: pvr-hwperf kick seq=11 lane=ta src=ref k2s_ns=147520 gpu_ns=12211520 post_ns=4443156160 start_ns=230044480 end_ns=242256000 ufo_fail=0 ctx=0x1
+13:29:11 I: pvr-hwperf kick seq=11 lane=3d src=ref k2s_ns=12531520 gpu_ns=11157760 post_ns=4443156160 start_ns=242428480 end_ns=253586240 ufo_fail=6 ctx=0x1
+13:29:11 I: pvr-hwperf kick seq=41 lane=3dtq src=fb k2s_ns=1079680 gpu_ns=2890560 post_ns=none start_ns=253719360 end_ns=256609920 ufo_fail=12 ctx=none
+13:29:11 I: pvr-hwperf kick seq=42 lane=3dtq src=fb k2s_ns=2835520 gpu_ns=516800 post_ns=none start_ns=256701760 end_ns=257218560 ufo_fail=0 ctx=none
+13:29:11 I: pvr-hwperf kick seq=43 lane=3dtq src=fb k2s_ns=510720 gpu_ns=150080 post_ns=none start_ns=257312320 end_ns=257462400 ufo_fail=0 ctx=none
+13:29:11 I: pvr-hwperf kick seq=44 lane=3dtq src=fb k2s_ns=187840 gpu_ns=70080 post_ns=none start_ns=257555520 end_ns=257625600 ufo_fail=0 ctx=none
+13:29:11 I: pvr-hwperf kick seq=45 lane=3dtq src=fb k2s_ns=343360 gpu_ns=48640 post_ns=none start_ns=257711040 end_ns=257759680 ufo_fail=0 ctx=none
+13:29:11 I: pvr-hwperf kick seq=46 lane=3dtq src=fb k2s_ns=473920 gpu_ns=60800 post_ns=none start_ns=257841600 end_ns=257902400 ufo_fail=0 ctx=none
+13:29:11 I: pvr-hwperf kick seq=47 lane=3dtq src=fb k2s_ns=617920 gpu_ns=46080 post_ns=none start_ns=257985600 end_ns=258031680 ufo_fail=0 ctx=none
+13:29:11 I: pvr-hwperf kick seq=48 lane=3dtq src=fb k2s_ns=745920 gpu_ns=59840 post_ns=none start_ns=258113600 end_ns=258173440 ufo_fail=0 ctx=none
+13:29:11 I: pvr-hwperf kick seq=49 lane=3dtq src=fb k2s_ns=887680 gpu_ns=46400 post_ns=none start_ns=258255360 end_ns=258301760 ufo_fail=0 ctx=none
+13:29:11 I: pvr-hwperf kick seq=50 lane=3dtq src=fb k2s_ns=1015360 gpu_ns=59520 post_ns=none start_ns=258383040 end_ns=258442560 ufo_fail=0 ctx=none
+13:29:11 I: pvr-hwperf kick seq=12 lane=ta src=ref k2s_ns=136640 gpu_ns=2933440 post_ns=4473520640 start_ns=260398080 end_ns=263331520 ufo_fail=0 ctx=0x1
+13:29:11 glmark2-hwperf: refract frame 4: drain end (widx 58144)
+13:29:11 W: render: fence 13 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (6 so far) site=one kick last_posted=13
+13:29:11 glmark2-hwperf: refract frame 5: reposts +1 (total 6): drain begin
+13:29:11 I: pvr-hwperf: from=58144 widx=68344 wrap=0 size=1048576 fw_drops=0 packets=169 dropped=0 other=4 tasks=13 unmatched=1 open=1 overflow=0 span_ticks=824569 span_ns=263862080 busy_ticks=92835 busy_ns=29707200 busy_open_ns=96640 busy_cut=0 err=None
+13:29:11 I: pvr-hwperf lane=ta tasks=2 gpu_ticks=45223 gpu_ns=14471360 k2s_n=2 k2s_ticks=877 k2s_ns=280640 k2s_ref_n=2 k2s_fb_n=0
+13:29:11 I: pvr-hwperf lane=3d tasks=1 gpu_ticks=34958 gpu_ns=11186560 k2s_n=1 k2s_ticks=37085 k2s_ns=11867200 k2s_ref_n=1 k2s_fb_n=0
+13:29:11 I: pvr-hwperf lane=3dtq tasks=10 gpu_ticks=12352 gpu_ns=3952640 k2s_n=10 k2s_ticks=27331 k2s_ns=8745920 k2s_ref_n=0 k2s_fb_n=10
+13:29:11 I: pvr-hwperf-k2s: source=mixed ref_n=3 fb_n=10 neg_n=0 k2s_ns=20893760 clock_cpu_hz=200000000 clock_core_hz=800000000
+13:29:11 I: pvr-hwperf kick seq=13 lane=ta src=ref k2s_ns=144640 gpu_ns=11551680 post_ns=4712574400 start_ns=230323200 end_ns=241874880 ufo_fail=0 ctx=0x1
+13:29:11 I: pvr-hwperf kick seq=13 lane=3d src=ref k2s_ns=11867200 gpu_ns=11186560 post_ns=4712574400 start_ns=242045760 end_ns=253232320 ufo_fail=6 ctx=0x1
+13:29:11 I: pvr-hwperf kick seq=51 lane=3dtq src=fb k2s_ns=1108800 gpu_ns=2889600 post_ns=none start_ns=253366400 end_ns=256256000 ufo_fail=12 ctx=none
+13:29:11 I: pvr-hwperf kick seq=52 lane=3dtq src=fb k2s_ns=2827200 gpu_ns=519360 post_ns=none start_ns=256348480 end_ns=256867840 ufo_fail=0 ctx=none
+13:29:11 I: pvr-hwperf kick seq=53 lane=3dtq src=fb k2s_ns=518400 gpu_ns=150720 post_ns=none start_ns=256962560 end_ns=257113280 ufo_fail=0 ctx=none
+13:29:11 I: pvr-hwperf kick seq=54 lane=3dtq src=fb k2s_ns=189440 gpu_ns=69760 post_ns=none start_ns=257207680 end_ns=257277440 ufo_fail=0 ctx=none
+13:29:11 I: pvr-hwperf kick seq=55 lane=3dtq src=fb k2s_ns=345600 gpu_ns=49280 post_ns=none start_ns=257363840 end_ns=257413120 ufo_fail=0 ctx=none
+13:29:11 I: pvr-hwperf kick seq=56 lane=3dtq src=fb k2s_ns=477120 gpu_ns=61120 post_ns=none start_ns=257495360 end_ns=257556480 ufo_fail=0 ctx=none
+13:29:12 I: pvr-hwperf kick seq=57 lane=3dtq src=fb k2s_ns=621440 gpu_ns=45760 post_ns=none start_ns=257639680 end_ns=257685440 ufo_fail=0 ctx=none
+13:29:12 I: pvr-hwperf kick seq=58 lane=3dtq src=fb k2s_ns=747520 gpu_ns=61440 post_ns=none start_ns=257765760 end_ns=257827200 ufo_fail=0 ctx=none
+13:29:12 I: pvr-hwperf kick seq=59 lane=3dtq src=fb k2s_ns=891520 gpu_ns=45760 post_ns=none start_ns=257909760 end_ns=257955520 ufo_fail=0 ctx=none
+13:29:12 I: pvr-hwperf kick seq=60 lane=3dtq src=fb k2s_ns=1018880 gpu_ns=59840 post_ns=none start_ns=258037120 end_ns=258096960 ufo_fail=0 ctx=none
+13:29:12 I: pvr-hwperf kick seq=14 lane=ta src=ref k2s_ns=136000 gpu_ns=2919680 post_ns=4742939200 start_ns=260679360 end_ns=263599040 ufo_fail=0 ctx=0x1
+13:29:12 glmark2-hwperf: refract frame 5: drain end (widx 68344)
+13:29:12 W: render: fence 15 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (7 so far) site=one kick last_posted=15
+13:29:12 glmark2-hwperf: refract frame 6: reposts +1 (total 7): drain begin
+13:29:12 I: pvr-hwperf: from=68344 widx=78544 wrap=0 size=1048576 fw_drops=0 packets=169 dropped=0 other=4 tasks=13 unmatched=1 open=1 overflow=0 span_ticks=824948 span_ns=263983360 busy_ticks=91024 busy_ns=29127680 busy_open_ns=94720 busy_cut=0 err=None
+13:29:12 I: pvr-hwperf lane=ta tasks=2 gpu_ticks=43608 gpu_ns=13954560 k2s_n=2 k2s_ticks=878 k2s_ns=280960 k2s_ref_n=2 k2s_fb_n=0
+13:29:12 I: pvr-hwperf lane=3d tasks=1 gpu_ticks=34757 gpu_ns=11122240 k2s_n=1 k2s_ticks=35419 k2s_ns=11334080 k2s_ref_n=1 k2s_fb_n=0
+13:29:12 I: pvr-hwperf lane=3dtq tasks=10 gpu_ticks=12363 gpu_ns=3956160 k2s_n=10 k2s_ticks=26955 k2s_ns=8625600 k2s_ref_n=0 k2s_fb_n=10
+13:29:12 I: pvr-hwperf-k2s: source=mixed ref_n=3 fb_n=10 neg_n=0 k2s_ns=20240640 clock_cpu_hz=200000000 clock_core_hz=800000000
+13:29:12 I: pvr-hwperf kick seq=15 lane=ta src=ref k2s_ns=146560 gpu_ns=11016960 post_ns=4981857600 start_ns=230415680 end_ns=241432640 ufo_fail=0 ctx=0x1
+13:29:12 I: pvr-hwperf kick seq=15 lane=3d src=ref k2s_ns=11334080 gpu_ns=11122240 post_ns=4981857600 start_ns=241603200 end_ns=252725440 ufo_fail=6 ctx=0x1
+13:29:12 I: pvr-hwperf kick seq=61 lane=3dtq src=fb k2s_ns=1039680 gpu_ns=2892480 post_ns=none start_ns=252857280 end_ns=255749760 ufo_fail=12 ctx=none
+13:29:12 I: pvr-hwperf kick seq=62 lane=3dtq src=fb k2s_ns=2828800 gpu_ns=524480 post_ns=none start_ns=255841920 end_ns=256366400 ufo_fail=0 ctx=none
+13:29:12 I: pvr-hwperf kick seq=63 lane=3dtq src=fb k2s_ns=520320 gpu_ns=149440 post_ns=none start_ns=256460480 end_ns=256609920 ufo_fail=0 ctx=none
+13:29:12 I: pvr-hwperf kick seq=64 lane=3dtq src=fb k2s_ns=186240 gpu_ns=69120 post_ns=none start_ns=256702080 end_ns=256771200 ufo_fail=0 ctx=none
+13:29:12 I: pvr-hwperf kick seq=65 lane=3dtq src=fb k2s_ns=341120 gpu_ns=47680 post_ns=none start_ns=256856960 end_ns=256904640 ufo_fail=0 ctx=none
+13:29:12 I: pvr-hwperf kick seq=66 lane=3dtq src=fb k2s_ns=469760 gpu_ns=60480 post_ns=none start_ns=256985600 end_ns=257046080 ufo_fail=0 ctx=none
+13:29:12 I: pvr-hwperf kick seq=67 lane=3dtq src=fb k2s_ns=612800 gpu_ns=46400 post_ns=none start_ns=257128640 end_ns=257175040 ufo_fail=0 ctx=none
+13:29:12 I: pvr-hwperf kick seq=68 lane=3dtq src=fb k2s_ns=739200 gpu_ns=59840 post_ns=none start_ns=257255040 end_ns=257314880 ufo_fail=0 ctx=none
+13:29:12 I: pvr-hwperf kick seq=69 lane=3dtq src=fb k2s_ns=880960 gpu_ns=45440 post_ns=none start_ns=257396800 end_ns=257442240 ufo_fail=0 ctx=none
+13:29:12 I: pvr-hwperf kick seq=70 lane=3dtq src=fb k2s_ns=1006720 gpu_ns=60800 post_ns=none start_ns=257522560 end_ns=257583360 ufo_fail=0 ctx=none
+13:29:12 I: pvr-hwperf kick seq=16 lane=ta src=ref k2s_ns=134400 gpu_ns=2937600 post_ns=5012236160 start_ns=260782080 end_ns=263719680 ufo_fail=0 ctx=0x1
+13:29:12 glmark2-hwperf: refract frame 6: drain end (widx 78544)
+13:29:12 W: render: fence 17 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (8 so far) site=one kick last_posted=17
+13:29:12 glmark2-hwperf: refract frame 7: reposts +1 (total 8): drain begin
+13:29:12 I: pvr-hwperf: from=78544 widx=88248 wrap=0 size=1048576 fw_drops=0 packets=162 dropped=0 other=4 tasks=13 unmatched=1 open=1 overflow=0 span_ticks=825184 span_ns=264058880 busy_ticks=87519 busy_ns=28006080 busy_open_ns=92800 busy_cut=0 err=None
+13:29:12 I: pvr-hwperf lane=ta tasks=2 gpu_ticks=40299 gpu_ns=12895680 k2s_n=2 k2s_ticks=921 k2s_ns=294720 k2s_ref_n=2 k2s_fb_n=0
+13:29:12 I: pvr-hwperf lane=3d tasks=1 gpu_ticks=34698 gpu_ns=11103360 k2s_n=1 k2s_ticks=32075 k2s_ns=10264000 k2s_ref_n=1 k2s_fb_n=0
+13:29:12 I: pvr-hwperf lane=3dtq tasks=10 gpu_ticks=12232 gpu_ns=3914240 k2s_n=10 k2s_ticks=26493 k2s_ns=8477760 k2s_ref_n=0 k2s_fb_n=10
+13:29:12 I: pvr-hwperf-k2s: source=mixed ref_n=3 fb_n=10 neg_n=0 k2s_ns=19036480 clock_cpu_hz=200000000 clock_core_hz=800000000
+13:29:12 I: pvr-hwperf kick seq=17 lane=ta src=ref k2s_ns=145600 gpu_ns=9947840 post_ns=5251109760 start_ns=230448960 end_ns=240396800 ufo_fail=0 ctx=0x1
+13:29:12 I: pvr-hwperf kick seq=17 lane=3d src=ref k2s_ns=10264000 gpu_ns=11103360 post_ns=5251109760 start_ns=240567360 end_ns=251670720 ufo_fail=4 ctx=0x1
+13:29:12 I: pvr-hwperf kick seq=71 lane=3dtq src=fb k2s_ns=918400 gpu_ns=2849920 post_ns=none start_ns=251802560 end_ns=254652480 ufo_fail=9 ctx=none
+13:29:12 I: pvr-hwperf kick seq=72 lane=3dtq src=fb k2s_ns=2794560 gpu_ns=521920 post_ns=none start_ns=254743040 end_ns=255264960 ufo_fail=0 ctx=none
+13:29:12 I: pvr-hwperf kick seq=73 lane=3dtq src=fb k2s_ns=520640 gpu_ns=151040 post_ns=none start_ns=255355840 end_ns=255506880 ufo_fail=0 ctx=none
+13:29:12 I: pvr-hwperf kick seq=74 lane=3dtq src=fb k2s_ns=185280 gpu_ns=70720 post_ns=none start_ns=255597120 end_ns=255667840 ufo_fail=0 ctx=none
+13:29:12 I: pvr-hwperf kick seq=75 lane=3dtq src=fb k2s_ns=341760 gpu_ns=48640 post_ns=none start_ns=255753600 end_ns=255802240 ufo_fail=0 ctx=none
+13:29:12 I: pvr-hwperf kick seq=76 lane=3dtq src=fb k2s_ns=472320 gpu_ns=60480 post_ns=none start_ns=255884160 end_ns=255944640 ufo_fail=0 ctx=none
+13:29:12 I: pvr-hwperf kick seq=77 lane=3dtq src=fb k2s_ns=614400 gpu_ns=45760 post_ns=none start_ns=256026240 end_ns=256072000 ufo_fail=0 ctx=none
+13:29:12 I: pvr-hwperf kick seq=78 lane=3dtq src=fb k2s_ns=740800 gpu_ns=59520 post_ns=none start_ns=256152640 end_ns=256212160 ufo_fail=0 ctx=none
+13:29:12 I: pvr-hwperf kick seq=79 lane=3dtq src=fb k2s_ns=882560 gpu_ns=45120 post_ns=none start_ns=256294400 end_ns=256339520 ufo_fail=0 ctx=none
+13:29:12 I: pvr-hwperf kick seq=80 lane=3dtq src=fb k2s_ns=1007040 gpu_ns=61120 post_ns=none start_ns=256418880 end_ns=256480000 ufo_fail=0 ctx=none
+13:29:12 I: pvr-hwperf kick seq=18 lane=ta src=ref k2s_ns=149120 gpu_ns=2947840 post_ns=5281504640 start_ns=260847360 end_ns=263795200 ufo_fail=0 ctx=0x1
+13:29:12 glmark2-hwperf: refract frame 7: drain end (widx 88248)
+13:29:19 W: render: fence 515 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (256 so far) site=one kick last_posted=515
+13:29:19  FPS: 27 FrameTime: 37.235 ms
+13:29:19 glmark2-frame: [refract] <default>: 270 frames; us per frame: gl 1780, swap 27884, show 21, other 1, frame 29686; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 32.309 ms
+13:29:20 glmark2-steps: [refract] <default>: us per frame: program 14, uniforms 1, attribs 2, textures 6, state 1, back rest 6, back ds 25, back textures 47, back frame 349, back uniforms 10, back vertex 10, back emit 31, map 0, unmap 0, buffer data 0; sum 508; untimed laps 0
+13:29:20 glmark2-counters: [refract] <default>: frames 270 kicks 541 waits 271 wait.ns 7594076535 draws 2701 tiles 2539900 reposts 269 wait_timeouts 0
+13:29:20 glmark2-picture: [refract] <default>: 800x600; probes c 52324aff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 c1ca, crc16q f701; mean 25 20 32; black no
+13:29:20 glmark2-mem: entry 0 end: osal(zephyr) mem: pool handed out 147062784, free in the lists 38543360, live 108519424 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+13:29:20 =======================================================
+13:29:20                                   glmark2 Score: 26 
+13:29:20 =======================================================
+13:29:20 glmark2: score 26: 1 scenes ran, 0 failed, 0 unsupported (1 list entries)
+13:29:20 glmark2: 800x600, shown yes, GPU resets 0, GL errors recorded 0
+13:29:20 glmark2: GL errors raised 0, draws that sampled an incomplete texture 0
+13:29:20 glmark2-list: 0 refract                       ran 27 fps
+13:29:20 yk-record: 594b1201 fc3f001a 6104003f 00258320
+13:29:20 osal(zephyr): pending frees: high-water 1/128, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+13:29:20 osal(zephyr): at close: pending frees now 0 (0 KiB), oldest fence none, last submitted 542; reclaim on: 0 refusals, 0 served without a wait, 0 after a wait, 0 refused
+13:29:20 I: render pool summary: 255808 KiB, bump 88700 KiB now, 88700 KiB high-water; top 5996 KiB now, 54916 KiB high-water
+13:29:20 I: render pool general: free 32 KiB in 2 ranges, largest 16 KiB; 4 reused, 36 bumped, 0 refused; 15 frees (54584 KiB)
+13:29:20 I: render pool pds: free 0 KiB in 0 ranges, largest none; 0 reused, 9 bumped, 0 refused; 0 frees (0 KiB)
+13:29:20 I: render pool usc: free 16 KiB in 2 ranges, largest 8 KiB; 0 reused, 46 bumped, 0 refused; 4 frees (16 KiB)
+13:29:20 I: render pool losses: dropped 0 KiB, 0 double frees, 0 bad chain headers, rolled back 0 KiB
+13:29:20 I: render freelists: 0 grow requests, 0 served, 0 unserved, 0 KiB taken on demand; GPU recoveries 0 (HWR counter 0)
+13:29:20 I: render freelists: reserve refills refused 0 (0 KiB); firmware UPDATE_STATS: partial renders 0, out of memory 0, TA stores 0, 3D stores 0, CDM stores 0, TDM stores 0, other 0
+13:29:20 osal(zephyr): ds slots peak 5/32, ds bytes peak 15564800, ds given up 0, ds refused 0 (slots full 0, no buffer 0), depth sampled from the buffer 1080 (refused 0)
+13:29:20 osal(zephyr): log: 1 causes logged once, 269 repeats not printed
+13:29:20 shaderc: keep high-water 14528 of 1048576 bytes (0 held now)
+13:29:20 yakogl: draws refused 0
+13:29:20 glmark2: PASS
+13:29:20 I: dss stats before hold t=13303 ms: vsyncs 764 app_frames 269 underflows 0 sync_lost 0 go_timeouts 0 go_waits 1 safety_flips 0 app 1
+13:29:20 board: holding 20 s, then the reset
+13:29:40 I: dss stats after hold t=33320 ms: vsyncs 1942 app_frames 269 underflows 0 sync_lost 0 go_timeouts 0 go_waits 1 safety_flips 0 app 1
+13:29:40 board: resetting the SoC
+13:29:40 �
+13:29:40 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+13:29:40 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+13:29:40 Changed A53 CPU frequency to 1250000000Hz (U grade) in DT
+13:29:40 SPL initial stack usage: 17088 bytes
+13:29:40 Trying to boot from MMC1
+13:29:40 Authentication passed
+13:29:40 Authentication passed
+13:29:40 Authentication passed
+13:29:40 Loading Environment from nowhere... OK
+13:29:40 init_env from device 9 not supported!
+13:29:40 Authentication passed
+13:29:40 Authentication passed
+13:29:40 Starting ATF on ARM64 core...
+13:29:40 
+13:29:40 NOTICE:  BL31: v2.13.0(release):v2.13.0-259-ge0c4d3903b-dirty
+13:29:40 NOTICE:  BL31: Built : 00:00:00, Jan  1 1970
+13:29:40 
+13:29:40 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+13:29:40 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+13:29:40 SPL initial stack usage: 1920 bytes
+13:29:40 HW CFG: 0x00
+13:29:41 Trying to boot from MMC1
+13:29:41 Authentication passed
+13:29:41 Authentication passed
+13:29:42 
+13:29:42 
+13:29:43 U-Boot 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+13:29:43 
+13:29:43 SoC:   AM62PX SR1.0 HS-FS
+13:29:43 DRAM:  2 GiB
+13:29:43 optee optee: OP-TEE: revision 4.7 (a9690ae39995af36)
+13:29:43 Core:  161 devices, 34 uclasses, devicetree: separate
+13:29:43 MMC:   <userhost>: 0, <userhost>: 1
+13:29:43 Loading Environment from MMC... OK
+13:29:43 In:    serial@2800000
+13:29:43 Out:   serial@2800000
+13:29:43 Err:   serial@2800000
+13:29:43 Model: Toradex 0099 Verdin AM62P Quad 2GB WB IT V1.0B
+13:29:43 Serial#: <serial>
+13:29:43 Carrier: Toradex Dahlia V1.1C, Serial# <serial>
+13:29:43 am65_cpsw_nuss ethernet@8000000: K3 CPSW: nuss_ver: 0x6BA01903 cpsw_ver: 0x6BA81903 ale_ver: 0x00290105 Ports:2
+13:29:43 Net:   eth0: ethernet@8000000port@1 [PRIME]Could not get PHY for <userhost>: addr 7
+13:29:43 am65_cpsw_nuss_port ethernet@8000000port@2: phy_connect() failed
+13:29:43 
+13:29:43 Hit any key to stop autoboot:  0 
+13:29:43 6188160 bytes read in 55 ms (107.3 MiB/s)
+13:29:43 288 bytes read in 20 ms (13.7 KiB/s)
+13:29:43 Failed to load '/safeui/zephyr_a53.bin'
+13:29:43 SafeUI images not found, booting Linux
+13:29:43 7[r[999;999H[6n8MMC: no card present
+13:29:43 No EFI system partition
+13:29:43 No EFI system partition
+13:29:43 Failed to persist EFI variables
+13:29:43 No EFI system partition
+13:29:43 Failed to persist EFI variables
+13:29:43 No EFI system partition
+13:29:43 Failed to persist EFI variables
+13:29:43 ** Booting bootflow '<NULL>' with efi_mgr
+13:29:43 Loading Boot0000 'mmc 0' failed
+13:29:43 EFI boot manager: Cannot load any image
+13:29:43 Boot failed (err=-14)
+13:29:43 MMC: no card present
+13:29:43 MMC: no card present
+13:29:43 MMC: no card present
+13:29:43 MMC: no card present
+13:29:43 ** Booting bootflow 'mmc@fa10000.bootdev.part_1' with script
+13:29:43 6956 bytes read in 22 ms (308.6 KiB/s)
+13:29:43 75135 bytes read in 22 ms (3.3 MiB/s)
+13:29:43 65 bytes read in 21 ms (2.9 KiB/s)
+13:29:43 Working FDT set to 90200000
+13:29:43 Applying Overlay: verdin-am62p_panel-cap-touch-7inch-dsi_overlay.dtbo
+13:29:43 4693 bytes read in 22 ms (208 KiB/s)
+13:29:43 11272338 bytes read in 83 ms (129.5 MiB/s)
+13:29:43 13381763 bytes read in 95 ms (134.3 MiB/s)
+13:29:43    Uncompressing Kernel Image to 0
+13:29:44 ## Flattened Device Tree blob at 90200000
+13:29:44    Booting using the fdt blob at 0x90200000
+13:29:44 Working FDT set to 90200000
+13:29:44    Loading Ramdisk to fc1d3000, end fce96083 ... OK
+13:29:44    Loading Device Tree to 00000000fc19d000, end 00000000fc1d2fff ... OK
+13:29:44 Working FDT set to fc19d000
+13:29:44 
+13:29:44 Starting kernel ...
+13:29:44 
+13:29:45 [    1.059614] tps65219 0-0030: Error IRQ trap residual voltage for LDO4
+13:29:45 [    1.083776] debugfs: File ':<userhost>:bus@48000000:interrupt-controller@48000000' in directory 'domains' already present!
+13:29:45 [    1.084111] debugfs: File ':<userhost>:bus@4e000000:interrupt-controller@4e400000' in directory 'domains' already present!
+13:29:46 [    1.642135] OF: graph: no port node found in /<userhost>/dss@30220000/oldi-txes/oldi@1/ports
+13:29:46 [    1.716879] OF: graph: no port node found in /<userhost>/dss@30220000/oldi-txes/oldi@1/ports
+13:29:46 [    1.726572] cdns-dsi 30500000.dsi: [drm] *ERROR* modalias failure on /<userhost>/dsi@30500000/port@1
+13:29:46 [    1.735693] cdns-dsi 30500000.dsi: [drm] *ERROR* modalias failure on /<userhost>/dsi@30500000/port@0
+13:29:46 [    1.748787] OF: graph: no port node found in /<userhost>/dss@30220000/oldi-txes/oldi@1/ports
+13:29:46 Starting systemd-udevd version 255.21^
+13:29:47 sysroot.readonly configuration value: 0 (fs writable: 1)
+13:29:47 Using legacy ostree bind mount for /
+13:29:52 [    8.431742] omap-mailbox 29000000.mailbox: no available mbox devices found
+13:29:52 [    8.439220] omap-mailbox 29020000.mailbox: no available mbox devices found
+13:29:52 [    8.446502] omap-mailbox 29030000.mailbox: no available mbox devices found
+13:29:52 [    8.591542] vdec 30210000.video-codec: OPP table not found in device tree
+13:29:53 [    8.818278] remoteproc remoteproc0: request_firmware failed: -2
+13:29:53 [    8.876159] platform 78000000.r5f: mbox_request_channel: can't parse "mboxes" property
+13:29:53 [    8.940742] platform 78000000.r5f: error -ENOENT: mbox_request_channel failed
+13:29:53 [    8.948484] k3_r5_rproc <userhost>:<userhost>:r5fss@78000000: k3_r5_cluster_rproc_init failed, ret = -2
+13:30:23 
+13:30:23 Torizon OS 7.6.1+build.38 <board-host> ttyS2
+13:30:23 
+13:30:36 <board-host> login: 
