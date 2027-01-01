@@ -391,6 +391,49 @@ fn hex(v: f32) -> String {
     format!("{:08x}", v.to_bits())
 }
 
+/// Indices at every offset from 0 to 3, each with an aligned draw before and
+/// after it in the same frame: all are drawn, with the application's indices.
+/// The mock refuses the whole frame for one list that is at no multiple of
+/// its size, as the GPU may end the frame's chain there.
+#[test]
+fn indices_at_any_offset_reach_the_gpu_aligned() {
+    const INDICES: [u32; 6] = [1, 2, 3, 1, 3, 4];
+    let _turn = Turn::take();
+    context(if cfg!(feature = "report-es2") { 2 } else { 3 });
+    // SAFETY: GL ES 2.0's calls on the current context, with live pointers.
+    unsafe {
+        scene();
+        let sizes: &[usize] = if cfg!(feature = "report-es2") { &[2] } else { &[2, 4] };
+        for &size in sizes {
+            let ty = if size == 2 { GL_UNSIGNED_SHORT } else { GL_UNSIGNED_INT };
+            let list: Vec<u8> = INDICES.iter().flat_map(|i| i.to_le_bytes()[..size].to_vec()).collect();
+            let buffers = [0, 1, 2, 3].map(|offset| {
+                let (mut b, bytes) = (0, [&[0xff; 3][..offset], &list].concat());
+                glGenBuffers(1, &mut b);
+                glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, b);
+                glBufferData(GL_ELEMENT_ARRAY_BUFFER, bytes.len() as isize, bytes.as_ptr().cast(), GL_STATIC_DRAW);
+                b
+            });
+            let draw = |offset: usize| {
+                glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffers[offset]);
+                glDrawElements(GL_TRIANGLES, 6, ty, offset as *const c_void);
+            };
+            let seen = frame(|| {
+                draw(0);
+                for offset in 0..4 {
+                    draw(offset);
+                    draw(0);
+                }
+            });
+            assert_eq!(seen.len(), 9, "{size} bytes an index");
+            for (k, s) in seen.iter().enumerate() {
+                assert_eq!(s["indices"], format!("{list:?}"), "{size} bytes an index, draw {k}");
+                assert_eq!(s, &seen[0], "{size} bytes an index, draw {k}");
+            }
+        }
+    }
+}
+
 /// Many draws whose varyings need more memory than the heap has: where a
 /// chunk cannot be had, at the first one or at any after it, the frame ends
 /// and the draws go on in the next. None is refused, and each has what it has

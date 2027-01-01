@@ -19,13 +19,16 @@
 //!   in its descriptor buffer;
 //! - every address in a Draw descriptor of a job or of a frame shader in a
 //!   buffer, not past what the frame wrote, and the program of its Renderer
-//!   State in an executable buffer.
+//!   State in an executable buffer;
+//! - a job's indices at a multiple of their size: the G31 refuses a job
+//!   whose u16 indices lie at an odd address (DATA_INVALID_FAULT, measured on
+//!   the Orange Pi Zero 2W), and asked of the other sizes alike.
 
 use yakogl::osal::mali::OsalMaliJobKick;
 use yakogl::osal::OSAL_MEM_GPU_EXEC;
 use yakogl_mali_genxml::v7::{
-    ComputeJob, Draw, FragmentJob, FragmentJobPayload, FramebufferParameters, IndexedVertexJob, JobHeader, JobType,
-    PrePostFrameShaderMode, TilerJob, TilerPointer,
+    ComputeJob, Draw, FragmentJob, FragmentJobPayload, FramebufferParameters, IndexType, IndexedVertexJob, JobHeader,
+    JobType, PrePostFrameShaderMode, Primitive, TilerJob, TilerPointer,
 };
 
 /// A buffer: its GPU address, its bytes and its OSAL flags.
@@ -107,17 +110,34 @@ impl Frame<'_> {
         self.address("tiler", t.address)
     }
 
+    /// The indices of a tiling job's Primitive.
+    fn primitive(&self, gpu: u64) -> Result<(), String> {
+        let p = Primitive::unpack(&self.read(gpu)?).map_err(|e| e.to_string())?;
+        let size = match p.index_type {
+            IndexType::UINT16 => 2,
+            IndexType::UINT32 => 4,
+            _ => 1,
+        };
+        if p.indices.is_multiple_of(size) {
+            Ok(())
+        } else {
+            Err(format!("indices of {size} bytes at {:#x}", p.indices))
+        }
+    }
+
     /// One job of the vertex/tiler chain: its bytes.
     fn job(&self, at: u64, kind: JobType) -> Result<usize, String> {
         match kind {
             JobType::INDEXED_VERTEX => {
                 self.tiler(at + IndexedVertexJob::TILER_OFFSET as u64)?;
+                self.primitive(at + IndexedVertexJob::PRIMITIVE_OFFSET as u64)?;
                 self.draw(at + IndexedVertexJob::FRAGMENT_DRAW_OFFSET as u64)?;
                 self.draw(at + IndexedVertexJob::VERTEX_DRAW_OFFSET as u64)?;
                 Ok(IndexedVertexJob::LENGTH)
             }
             JobType::TILER => {
                 self.tiler(at + TilerJob::TILER_OFFSET as u64)?;
+                self.primitive(at + TilerJob::PRIMITIVE_OFFSET as u64)?;
                 self.draw(at + TilerJob::DRAW_OFFSET as u64)?;
                 Ok(TilerJob::LENGTH)
             }

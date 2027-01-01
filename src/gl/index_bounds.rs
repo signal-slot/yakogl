@@ -15,8 +15,8 @@
 //!
 //! Here each buffer's cache is one [`Cache`], Mesa's: [`ENTRIES`] keys of
 //! the index size, the count and the first index's byte offset (Mesa's
-//! start in indices: an element buffer here may hold its first index at
-//! any byte, `INDEX_ADDR_ALIGN`), replaced round-robin when full. The
+//! start in indices; a back end's `INDEX_ADDR_ALIGN` may let the first index
+//! lie at any byte), replaced round-robin when full. The
 //! caches of [`BUFFERS`] buffers are kept, by share group and name, the one
 //! used longest ago given up for another buffer (Mesa keeps one a resource;
 //! `GlBuffer` has no room left, its size is part of the C ABI). The writes
