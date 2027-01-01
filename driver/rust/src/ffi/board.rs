@@ -185,6 +185,13 @@ const _: () = assert!(offset_of!(glmark2_list::End, pass) == 52);
 /// stack, and the screen shows fewer entries than this.
 pub const GM_LIST_MAX: usize = 128;
 
+/// 1 when one run of a glmark2 image passes ([`glmark2_list::run_passes`]),
+/// else 0.
+#[no_mangle]
+pub extern "C" fn yd_gm_run_passes(ran: u32, failed: u32, frameless: u32) -> u32 {
+    u32::from(glmark2_list::run_passes(ran, failed, frameless))
+}
+
 /// Line `k` of the block that ends a glmark2 run ([`glmark2_list::block_line`];
 /// `end` null: the list part alone) for the `n` entries at `list`, into
 /// `out` (`cap` bytes, no newline, no NUL): its length, at most

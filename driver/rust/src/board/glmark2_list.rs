@@ -117,8 +117,19 @@ pub struct End {
     pub gl_errors: u32,
     pub gl_recorded: u32,
     pub incomplete_draws: u32,
-    /// 1: the run passes (no scene failed, the score is not 0).
+    /// 1: the run passes ([`run_passes`]).
     pub pass: u32,
+}
+
+/// The verdict on one run of the list, from what its entries did: a scene ran,
+/// none failed, and no scene that ran ended without a frame (`frameless` counts
+/// those). The score plays no part: it is the integer mean of each scene's
+/// whole FPS, so it is 0 for a run whose scenes all drew slower than one frame
+/// a second (a frame dump or an HWPerf drain inside the frames). An
+/// unsupported scene neither passes nor fails. A two-arm image asks for both
+/// arms.
+pub const fn run_passes(ran: u32, failed: u32, frameless: u32) -> bool {
+    ran != 0 && failed == 0 && frameless == 0
 }
 
 /// The scene's name and its options: upstream's info string is `[name]
@@ -684,6 +695,21 @@ mod tests {
     /// lines before it and the most `board_finish` prints after it. Every line
     /// is one row of the record screen and the whole is on one screen and in
     /// the ring.
+    #[test]
+    fn a_run_with_score_0_passes_when_its_scene_drew() {
+        // One slow scene: upstream's score is 0; the verdict never asks for it.
+        assert!(run_passes(1, 0, 0));
+    }
+
+    #[test]
+    fn a_run_without_a_scene_or_a_frame_or_with_a_failure_fails() {
+        assert!(!run_passes(0, 0, 0), "no scene ran");
+        assert!(!run_passes(1, 0, 1), "the scene drew no frame");
+        assert!(!run_passes(3, 0, 1), "one of three drew no frame");
+        assert!(!run_passes(2, 1, 0), "a scene failed");
+        assert!(!run_passes(0, 1, 0), "the only scene failed");
+    }
+
     #[test]
     fn the_worst_run_fits_the_record_screen() {
         let long_reason = |i: usize| mali_fs(&format!("reason {i} {}", "is long and not like any other ".repeat(5)));
