@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: 2027 Signal Slot, Inc. */
 /*
- * Where a command-buffer commit's fields are in the arguments of galcore's
- * ioctl: numbers only, for a 64-bit process. README.md says which files they
+ * Where the fields of a command-buffer commit, and of the calls that give a
+ * buffer its addresses, are in the arguments of galcore's ioctl: numbers only, for a 64-bit process. README.md says which files they
  * were read from and how to read them again for another version.
  */
 #ifndef GALCORE_LAYOUT_H
@@ -19,17 +19,45 @@
 #define GC_REQUEST 30000ul
 #define GC_ARG_IN 0
 #define GC_ARG_IN_SIZE 1
+#define GC_ARG_OUT 2
+#define GC_ARG_OUT_SIZE 3
 #define GC_ARG_WORDS 4
 
 /* The interface block. */
 #define GC_IFACE_SIZE 384
 #define GC_IFACE_COMMAND 0
+#define GC_IFACE_HARDWARE 4
 #define GC_IFACE_DEVICE 8
 #define GC_IFACE_STATUS 16
 #define GC_IFACE_ENGINE 20
 #define GC_IFACE_BODY 40
 #define GC_COMMAND_VERSION 1
 #define GC_COMMAND_COMMIT 18
+#define GC_COMMAND_ALLOCATE 6
+#define GC_COMMAND_WRAP 7
+#define GC_COMMAND_RELEASE 8
+#define GC_COMMAND_LOCK 9
+#define GC_COMMAND_UNLOCK 10
+
+/* Fields of the calls about a buffer, from the interface block's start. A
+ * buffer is a 32-bit handle; its size comes back from the call that makes it. */
+#define GC_ALLOCATE_BYTES 40
+#define GC_ALLOCATE_NODE 76
+#define GC_WRAP_NODE 84
+#define GC_WRAP_BYTES 88
+#define GC_RELEASE_NODE 40
+/* A lock's two parts are asked for by bits, in one call or in two: the GPU
+ * address (ADDRESS), the CPU mapping (MEMORY). An unlock has two bits too. */
+#define GC_LOCK_NODE 40
+#define GC_LOCK_ADDRESS 48
+#define GC_LOCK_MEMORY 56
+#define GC_LOCK_OP 80
+#define GC_OP_LOCK 1
+#define GC_OP_MAP 2
+#define GC_UNLOCK_NODE 40
+#define GC_UNLOCK_OP 68
+#define GC_OP_UNLOCK 4
+#define GC_OP_UNMAP 8
 
 /* A version reply's body: four 32-bit words, major, minor, patch, build. */
 
@@ -37,6 +65,7 @@
  * list of user addresses. */
 #define GC_SUB_SIZE 128
 #define GC_SUB_CORE 0
+#define GC_SUB_CONTEXT 16
 #define GC_SUB_PIECE 32
 #define GC_SUB_NEXT 112
 

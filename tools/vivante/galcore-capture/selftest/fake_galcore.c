@@ -4,7 +4,10 @@
  * The fake device: preloaded after the capture library, so it gets each call
  * as the driver would. It appends the block and every whole buffer it is
  * given to $FAKE_LOG, then fills the buffers' reserved ends as the driver
- * does. $FAKE_BUILD is the build number it answers a version query with.
+ * does. Its buffers are at fixed CPU addresses and stay readable after they
+ * are unlocked or freed, so that a library that still used one would be seen;
+ * a buffer's GPU address is the `physical` its lock is called with.
+ * $FAKE_BUILD is the build number it answers a version query with.
  */
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -13,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/mman.h>
 #include <unistd.h>
 
 #include "fake.h"
@@ -24,6 +28,47 @@ static void log_bytes(const void *p, size_t n)
 	if (fd < 0 || write(fd, p, n) != (ssize_t)n)
 		abort();
 	close(fd);
+}
+
+/* The calls about a buffer; 1 when this was one. */
+static int buffer_call(struct block *b)
+{
+	static uint32_t nodes;
+	static uint64_t memory[64];
+
+	switch (b->command) {
+	case ALLOCATE:
+		b->u.allocate.bytes = (b->u.allocate.bytes + 4095) & ~4095ull;
+		b->u.allocate.node = ++nodes;
+		memory[nodes] = (uint64_t)(uintptr_t)mmap((void *)(0x20000000ul + nodes * 0x100000ul),
+			b->u.allocate.bytes, PROT_READ | PROT_WRITE,
+			MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+		break;
+	case WRAP:
+		b->u.wrap.node = ++nodes;
+		b->u.wrap.bytes = b->u.wrap.size;
+		memory[nodes] = b->u.wrap.logical;
+		break;
+	case LOCK:
+		if (!b->u.lock.physical) {
+			b->status = -3; /* the call itself succeeds */
+			return 1;
+		}
+		if (b->u.lock.op & OP_LOCK) {
+			b->u.lock.gpu = b->u.lock.physical;
+			b->u.lock.cpu = 0;
+		}
+		if (b->u.lock.op & OP_MAP)
+			b->u.lock.cpu = memory[b->u.lock.node];
+		break;
+	case RELEASE:
+	case UNLOCK:
+		break;
+	default:
+		return 0;
+	}
+	b->status = 0;
+	return 1;
 }
 
 int ioctl(int fd, unsigned long request, ...)
@@ -46,6 +91,8 @@ int ioctl(int fd, unsigned long request, ...)
 	}
 	log_bytes(arg, sizeof(*arg));
 	log_bytes(b, sizeof(*b));
+	if (buffer_call(b))
+		return 0;
 	for (struct sub *s = &b->u.sub; s; s = (void *)(uintptr_t)s->next)
 		for (struct piece *p = &s->piece; p; p = (void *)(uintptr_t)p->next) {
 			char *at = (char *)(uintptr_t)p->cpu + p->start;

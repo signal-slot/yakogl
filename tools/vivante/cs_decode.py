@@ -181,6 +181,10 @@ class Regs:
         starts = self.starts
         banks = []
         for nm, (base, stride) in self.arrays.items():
+            if base == 0:
+                # A group of arrays (NTE_DESCRIPTOR): its members have their own
+                # addresses, and 0 is none. It named state 0x001ac.
+                continue
             count = self.lens.get(nm)
             if count is None:
                 nxt = next((b for b in starts if b > base), None)
