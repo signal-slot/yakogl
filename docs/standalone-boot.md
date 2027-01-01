@@ -754,8 +754,14 @@ U-Boot starting the image by itself, with nothing typed, is not done.
   directory goes with the reboot (the next boot clears `/tmp`).
 - By default it opens `/dev/watchdog0` for the jump, so Linux's watchdog
   covers the image's pre-arm window, and jumps only after `WDT_CR.WDT_EN` read
-  back as 1. `--no-linux-wdt` skips that. That a WDT0 timeout brings the board
-  back into Armbian is not proven; Z1 returned through PSCI `SYSTEM_RESET`.
+  back as 1. `--no-linux-wdt` skips that. After a kexec jump, a WDT0 timeout
+  brings the board back into Armbian: measured on 2026-10-19 with `t6_hello`,
+  both on the image's own arming and on Linux's
+  (`driver/docs/nanopc-t6-mali.md`, "The watchdog proof and the trap"; Z1's
+  passing run itself returned through PSCI `SYSTEM_RESET`). From U-Boot's own
+  state, after a typed `go`, that return is not proven
+  (`docs/notes/nanopc-t6-standalone-boot.md`, "Something must reset the
+  board").
 - `--go` needs the name of the person at the power switch (`T6_HAND`), a
   record directory outside the checkout (`T6_RECORD_DIR`) and the host's
   read-only tty on the debug UART (`T6_UART`); the board is reached through
