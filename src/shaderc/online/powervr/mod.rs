@@ -75,6 +75,7 @@ pub mod select;
 pub mod shapes;
 #[cfg(feature = "gpu-powervr")]
 pub mod ubo_rows;
+mod uniform_exits;
 pub mod unroll;
 #[cfg(feature = "gpu-powervr")]
 pub mod verify;
