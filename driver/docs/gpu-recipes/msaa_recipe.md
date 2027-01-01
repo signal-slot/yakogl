@@ -31,8 +31,10 @@ Mesa (`pvr_arch_job_render.c`, `pvr_arch_srv_job_render.c`, `pvr_arch_job_common
   unchanged (the partition mask covers `max_partitions`). `pipe_enable = 3` (a 2-register
   pixel against the 4-register output control: four tiles in flight, twice what the store
   holds) was in the kick when gl_test 198's 1024-triangle 4x picture over 64x64 locked the
-  fragment DM up (no USC slot in use, no page fault; 2026-10-10); a board run of case 198
-  with `pipe_enable = 1` is the confirmation that this was the cause.
+  fragment DM up (no USC slot in use, no page fault; 2026-10-10). With today's
+  `pipe_enable = 1` case 198 passes on the board, both pictures and no GPU reset
+  (`tools/cts/log/2026-12-30-am62p-gltest-71b4dafc`). That is what is shown; that the
+  over-commit caused the lockup is inferred, as no run changed only the tile count.
 - PBE `REG_WORD0.downscale` (bit 56): the emit resolves the samples into the
   single-sampled memory surface (the EGL surface stays 8888 with tightly packed rows).
 - A kick that may not be the frame's last (no swap: a full arena, the draw cap, a
