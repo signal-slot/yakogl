@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-mp2-glmark2-1599b3d4-mode-size: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=glmark2
+commit=1599b3d41fa642205489e47fb42c75ba1ea2c314
+date=2027-01-01
+result=cases
+value=ms
+variant=1080p
+scope=a partial, mode-sized run, not the default list: three scenes (build use-vbo=true, texture texture-filter=nearest, shading shading=gouraud, 30 s each) with the window as large as the HDMI mode (1920x1080 on 1920x1080), two boots run as a counted default from the board's own microSD on the STM32MP257F-DK; README.md has the commands, the verdict lines, the show counts and the by-eye verdicts
