@@ -598,12 +598,21 @@ config YAKOGL_DRAW_STEP_STATS
 	bool "Time every draw's steps (src/core/draw_steps.rs) and keep the totals"
 	default n
 	help
-	  The OSAL keeps the per-step CPU time of every glDraw* and buffer
-	  upload call (osal_draw_stats), to measure where a draw's CPU time
-	  goes. Every draw pays for the clock reads and reports, so it is off
-	  unless a configuration that reads the totals turns it on: the
-	  glmark2 and gl_test samples' prj.conf do. Another build that reads
-	  them (the Slint sample's SLINT_FRAME_REPORT) sets it itself.
+	  The library times the steps of every glDraw* call (the GL core's
+	  and the back end's, src/core/draw_steps.rs) and each buffer map,
+	  unmap and data call as a whole, under a step of its own:
+	  glMapBufferRange and glMapBufferOES; glUnmapBuffer,
+	  glUnmapBufferOES and glFlushMappedBufferRange; glBufferData and
+	  glBufferSubData. An upload call's time includes any wait for the
+	  GPU inside it. The OSAL keeps the totals (osal_draw_stats), to
+	  measure where the CPU time of these calls goes.
+
+	  Each of these calls pays for the clock reads at its steps and for
+	  the report of its times to the OSAL, so the option is off unless a
+	  configuration that reads the totals turns it on: the glmark2 and
+	  gl_test samples' prj.conf do. Another build that reads them (the
+	  Slint sample's SLINT_FRAME_REPORT) sets it itself. Without it the
+	  timer is compiled out of the library.
 
 config YAKOGL_DRAW_STEP_PMU
 	bool "Count the CPU's PMU events in every draw step too (Cortex-A53)"
@@ -942,9 +951,9 @@ config YAKOGL_TEST_KNOBS
 	  test-knob option changes nothing, and the backend behaves as
 	  each knob's default. The gl_test (Vivante, PowerVR) and deqp
 	  samples select it, as do the glmark2 sample's knob options; a
-	  product image leaves it off (tools/check.sh, "no test knob in
-	  the artefact"). C that calls a knob tests
-	  CONFIG_YAKOGL_TEST_KNOBS.
+	  product image leaves it off (the gate row "no test knob in the
+	  artefact", declared in the top check.rows). C that calls a knob
+	  tests CONFIG_YAKOGL_TEST_KNOBS.
 
 config YAKOGL_MSAA_FBO
 	bool "ES 3.0 multisample renderbuffers: 4x framebuffer objects (opt-in)"
@@ -968,7 +977,8 @@ config YAKOGL_GL_TEST_RUNNER
 	  tools/pvrlab/gl_test.c -- which cases run, their skip and verdict
 	  lines, the tally the boards' records read -- and that file's
 	  gl_test_run calls it, so the gl_test sample selects it; a product
-	  image never has it (tools/check.sh, "no test knob in the artefact").
+	  image never has it (the gate row "no test knob in the artefact",
+	  declared in the top check.rows).
 
 module = YAKOGL
 module-str = YakoGL
