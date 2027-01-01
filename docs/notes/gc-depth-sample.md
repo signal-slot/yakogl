@@ -77,8 +77,9 @@ samples its depth buffer itself and says so through
 same. Nothing here was run on a board.
 
 **State at `45cc999e7` (2026-12-03), plan #355: history.** None of the
-code and none of the tests this list names is on main any more, except
-`depth_format.rs`, its two tests and `ds_cache::resolve_depth`. The verdict
+code and none of the tests this list names is on main any more:
+`depth_format.rs`, its two tests and `ds_cache::resolve_depth`, the last to
+go, are deleted too (issue #24). The verdict
 below is the design as revised on 2026-11-07; the X2 session answered case
 `dtpu` and the back end took outcome (a) plus a texture-cache flush. What
 was implemented, checked with `git grep` at that tip:
@@ -99,15 +100,15 @@ was implemented, checked with `git grep` at that tip:
   `src/vivante/depth_copy.rs` (`CopyPool`). Removed: that file and its
   two tests are deleted (issue #24), mode 3 makes no copy any more, and a depth
   texture is an owned D24S8 resource (`gc-tiled-storage.md` section 6).
-- **Mode 0** is the CPU resolve (`ds_cache::resolve_depth`), unchanged.
+- **Mode 0** was the CPU resolve (`ds_cache::resolve_depth`, deleted since).
 - **Depth with `gc_tiled_rt` on** (W3, W12a), history: the knob,
   `ds_cache.rs` and `tests/gc_depth_view_tiled_rt.rs` are deleted (issue #24).
   In every build now, a depth texture is an owned SUPER_TILED D24S8 resource,
   drawn and sampled in place ([`gc-tiled-storage.md`](gc-tiled-storage.md)
   section 6).
-- **W12b, the TS-aware read:** `depth_format::read_super_tiled_ts` (`:197`),
-  tests `tests/gc_depth_format_ts.rs` and `gc_depth_format_ts_props.rs`; not
-  wired (section "The TS-aware depth read").
+- **W12b, the TS-aware read:** `depth_format::read_super_tiled_ts`, never
+  wired; it and its tests are deleted since (issue #24; section "The TS-aware
+  depth read").
 - Test feature sets are in each file's header (`host-test,gpu-vivante,
   shaderc-online`, plus `test-knobs` where a mode is set). Line numbers
   after this paragraph are those of the revision that cites them, except
@@ -810,47 +811,19 @@ The earlier section "The X2 session of 2026-11-27 ... the loader refused the
 jump, no verdict" is accurate for that first run only; the two runs after it
 reached the page.
 
-## The TS-aware depth read: built, not wired (W12b)
+## The TS-aware depth read: never wired, deleted (W12b)
 
-`depth_format::read_super_tiled_ts` (`src/vivante/depth_format.rs:197`, commit
-`25674e9c`) reads a SUPER_TILED depth surface through its tile status: a pixel
-whose TS entry is `depth_format::TS_CLEAR_CODE` (0x1) reads as the cleared
-depth, every other pixel as `read_super_tiled` reads it. It is bit-exact
-against the full read of a surface whose cleared tiles hold the clear word
-(`tests/gc_depth_format_ts.rs`). Interface:
-
-| argument | meaning |
-|---|---|
-| `format`, `surface`, `stride`, `w`, `h`, `dst`, `pitch` | as `read_super_tiled` (`depth_format.rs:133`) |
-| `ts: &DepthTs` | `status` (the TS buffer bytes, one 4-bit entry per tile, low nibble first), `tile_bytes`, `clear_value` |
-| `DepthTs::tile_bytes` | `ts::tile_size(mode)` (`src/vivante/ts.rs:68`): 128 for `TS_MODE_128B`, 256 for `TS_MODE_256B`; any other value panics |
-| `DepthTs::clear_value` | the `TS_DEPTH_CLEAR_VALUE` word (`GC_TS_DEPTH_CLEAR_VALUE`, `regs.rs:658`; `ts::depth_clear_word`, `ts.rs:243`): D24S8 `depth << 8 \| stencil`, D16 the doubled half |
-
-An entry past the end of `status`, or any code other than `TS_CLEAR_CODE`,
-reads memory (this core does not compress depth outside MSAA).
-
-**It is not wired.** Nothing outside `depth_format.rs` and the test calls it
-(`git grep read_super_tiled_ts src` finds only its own file), and the surface
-`ds_cache` keeps has no tile status: today's CPU resolve needs none (TS mode 0,
-above).
-
-**History: the wiring order planned then** (`gc-tiled-wire.md` W12). It is not
-work to do as written: `ds_cache.rs` and the knob `gc_tiled_rt` are deleted
-(issue #24), and depth textures are owned SUPER_TILED storage now.
-
-1. `resolve_depth` and `seed_depth` read and write a SuperTiled surface
-   through `depth_format` (`ds_cache.rs:906`, `:787`; commit `9f77146d`,
-   item w12a-resolve-layout). This is the step the code already has, and it
-   is unreachable: only a renderbuffer depth blit gets a SuperTiled surface,
-   and a depth texture's resolve (`ds_object_id(.., true)`,
-   `src/gl/texture.rs:813`, `:932`) never does.
-2. The W12a wiring: tiled depth textures, so the surface that shadow and
-   refract resolve is SuperTiled.
-3. The TS buffer for that depth surface and its emit (TS mode, base, clear
-   value), behind `gc_tiled_rt`.
-4. `resolve_depth` reads TS-first through `read_super_tiled_ts`, with
-   `DepthTs { status, tile_bytes: ts::tile_size(mode), clear_value }` built
-   from the buffer of step 3.
+**History.** `depth_format::read_super_tiled_ts` (commit `25674e9c`) read a
+SUPER_TILED depth surface on the CPU through its tile status. Nothing in the
+driver ever called it, and it is deleted with `src/vivante/depth_format.rs`
+and its tests (issue #24); git history has it. What it took a depth TS buffer
+to be, for work that needs such a read again: one 4-bit entry per tile, low
+nibble first; a tile of `ts::tile_size(mode)` bytes (128 or 256); a tile whose
+entry is `TS_CLEAR_CODE` (0x1, `src/vivante/rs_interp.rs`) reads as the
+`TS_DEPTH_CLEAR_VALUE` word (`ts::depth_clear_word`), and any other reads
+memory (this core does not compress depth outside MSAA). The wiring order
+planned then went through `ds_cache.rs` and the knob `gc_tiled_rt`, both
+deleted too.
 
 ## (b) What would change in the GC back end
 

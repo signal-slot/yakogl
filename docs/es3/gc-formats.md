@@ -267,7 +267,8 @@ compile that the integer sampler refusal would otherwise stop, and 204 of the
 `specification.random_teximage2d.cube_7`, not traced. The run predates the R32I/UI and
 RG32I/UI classes (`b5e04b14`), the GL texture swizzle (`840ea7ec`) and the
 `integer_texture_surface` rows (`6c5b004f`); it was not repeated here.
-Whether those cases then pass is the board's to say (verdin-imx8mp; no GPU result exists for any of this).
+A host run cannot say whether those cases then pass; GPU results are the Armadillo-X2
+records under `tools/cts/log/`.
 
 Run 2026-11-19 for `gc-narrow-flip` (`ed77c9ab`: classes 30-39, the 32-bit
 integer classes, RGBA32F/UI/I as two planes and the compressed sRGB ETC2 classes
@@ -282,8 +283,9 @@ host reads black), so the 205 upload refusals of the 2026-10-22 baseline (64 + 1
 are gone, and so are the compile refusals. The 16 `texture.format`
 not-supported cases are dEQP's own (formats the context does not report). This
 includes the compressed sRGB ETC2 cases, whose glCompressedTexImage* was
-GL_INVALID_ENUM before: none refuses now. Whether they render is the board's
-to say (no GPU result exists). The same commit's `functional.fbo` (2,028: 563
+GL_INVALID_ENUM before: none refuses now. Whether they render is not
+something this run shows (the GPU results are the records under
+`tools/cts/log/`). The same commit's `functional.fbo` (2,028: 563
 pass, 1,210 fail, 255 n/s) and `functional.fragment_out` (940: 825 fail, 115
 n/s) groups carry upload-free failures too, but also GL_INVALID_OPERATION at the
 draw in 124 fragment_out cases (96 integer-format cases: 48 RGBA32I/UI, the by-name refusals, and 48
@@ -321,14 +323,18 @@ the GL core held the format as RGBA8: a GL_RGB10_A2 renderbuffer answered
   PE mipmap path, `vivante/mipmap.rs`, takes RGBA8 only), the same code the
   PowerVR's RGB10_A2 surface uses (`docs/es3/pvr-formats.md` 10.1).
 * **Not taken**: the resolve engine's colour fill (`rs_clear_of` takes
-  A8R8G8B8 / X8R8G8B8 targets only, so a clear is the clear quad), the tiled
-  colour shadow (`tiled_rt_spec` of `tiled_rt.rs`, deleted since, issue #24;
-  the surface is owned storage drawn in place) and the 4x scratch
-  (plan #288): `msaa_hw::gc::rs_resolve_format_of_surface` has no row for
-  the surface, so `vivante::msaa_fbo::unsupported` draws a 4x RGB10_A2
-  framebuffer single-sampled, as a 4x RGBA16F one, rather than average the
-  packed word as 8-bit channels (`tests/es3_msaa_gc.rs`,
-  `tests/es3_msaa_gc_formats.rs`). Mesa's RS/BLT format for the word (`BLT_FORMAT_A2R10G10B10`,
+  A8R8G8B8 / X8R8G8B8 targets only, so a clear is the clear quad) and the
+  tiled colour shadow (`tiled_rt_spec` of `tiled_rt.rs`, deleted since, issue
+  #24; the surface is owned storage drawn in place).
+* **Multisampling**: `msaa_hw::gc::rs_resolve_format_of_surface` has no row
+  for the 10/10/10/2 word, so a GL_RGB10_A2 renderbuffer of more than one
+  sample is not this surface: the GL core stores it as RGBA8888
+  (`rgb10a2_renderbuffer_surface`, `src/gl/framebuffer.rs`), draws it with
+  its samples and resolves it as RGBA8, alone and beside a 4x depth or
+  stencil image, and its size queries report 8/8/8/8 (`tests/gc_ms_rgb10a2.rs`).
+  That is fewer than the 10 bits a colour ES 3.0 section 4.4.2.2 asks for;
+  Mesa's etnaviv offers the format at one sample only and goes on to an 8-bit
+  one. Mesa's RS/BLT format for the word (`BLT_FORMAT_A2R10G10B10`,
   `etnaviv_translate.h:342-344`) is not used.
 
 `tests/gc_rgb10a2_rt.rs` holds the size queries, completeness, the
