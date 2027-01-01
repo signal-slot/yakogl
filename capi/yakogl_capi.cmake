@@ -294,6 +294,12 @@ function(yakogl_add_capi_archive)
   if(YAKOGL_PVR_TQ_FENCE)
     list(APPEND _features "pvr-tq-fence")
   endif()
+  # The V3D 4.2 compiler's shorter fragment tail (the crate's
+  # `v3d-tail-order`), a global too: off unless the image asks for it
+  # (Kconfig YAKOGL_V3D_TAIL_ORDER).
+  if(YAKOGL_V3D_TAIL_ORDER)
+    list(APPEND _features "v3d-tail-order")
+  endif()
   # The Mali's shader NIR compile path, a global too, read for a Mali
   # archive only (`mali-shader-nir` implies `gpu-mali`, so a PowerVR, Vivante
   # or V3D archive takes no Mali feature): ON (the default, Kconfig

@@ -181,6 +181,16 @@ gpu-v3d = [
 # are (docs/notes/v3d71-gl-table.md section 4; zephyr/Kconfig's
 # YAKOGL_GPU_V3D71 names this feature).
 gpu-v3d71 = ["gpu-v3d", "yakogl-shaderc/gpu-v3d71", "yakogl-gl/gpu-v3d71", "yakogl-v3d?/gpu-v3d71"]
+# The V3D 4.2 compiler runs the work of a fragment program that needs no
+# result of its last look-up before the last thread switch, where the thread
+# takes the scoreboard, when that costs no word and no thread (issue #1209;
+# `before_last_switch` in src/shaderc/online/v3d/select.rs, `fragment` in
+# chain.rs). The V3D 7.1's programs do not change. It does not imply
+# `gpu-v3d`. Off by default, the gain is not measured on a board: without it
+# every program is as before. A board image turns it on with Kconfig
+# YAKOGL_V3D_TAIL_ORDER (default n), a CMake build with
+# YAKOGL_V3D_TAIL_ORDER.
+v3d-tail-order = ["yakogl-shaderc/v3d-tail-order"]
 # The NanoPC-T6's Arm Mali-G610 (RK3588, Valhall arch 10; `mali/`): the
 # frame builder, the backend and the Valhall code generator
 # (src/shaderc/online/mali/). The descriptor packers are generated from

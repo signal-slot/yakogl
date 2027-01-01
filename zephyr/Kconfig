@@ -462,6 +462,23 @@ config YAKOGL_V3D_SELF_START
 	  default: for measuring, on and off from one commit, until a board
 	  run decides (issue #1209).
 
+config YAKOGL_V3D_TAIL_ORDER
+	bool "V3D 4.2: fragment work that needs no last look-up runs before the last thread switch"
+	depends on YAKOGL_GPU_V3D && !YAKOGL_GPU_V3D71
+	default n
+	help
+	  A fragment thread takes the scoreboard at its last thread switch
+	  and holds it to its end, so a long run of instructions after it may
+	  make the threads of overlapping pixels wait. With this option the
+	  in-process compiler (the crate feature v3d-tail-order) moves the
+	  work that needs no result of the last texture look-up to before
+	  that switch, and keeps the new program only when it has at least as
+	  many threads, no more words and fewer words after the switch. The
+	  values are the same; a fragment shader whose order changes takes
+	  one or two more builds to compile. Off by default: for measuring,
+	  on and off from one commit, until a board run decides (issue
+	  #1209).
+
 config YAKOGL_V3D_TFU
 	bool "V3D: tile large textures with the texture formatting unit"
 	depends on YAKOGL_GPU_V3D
