@@ -463,10 +463,10 @@ impl<R: Fn(u32) -> u32> Iterator for FwTrace<R> {
     }
 }
 
-/// The first kick, of those up to `last`, whose partial render the trace
-/// shows ("Kick 3D ... Partial render:1").
+/// The first kick, of those up to `last` (by distance: the numbers wrap),
+/// whose partial render the trace shows ("Kick 3D ... Partial render:1").
 pub fn trace_pr_kick(t: impl Iterator<Item = TraceEntry>, last: u32) -> Option<u32> {
-    t.filter_map(|e| e.kick()).find(|k| k.partial && (1..=last).contains(&k.seq)).map(|k| k.seq)
+    t.filter_map(|e| e.kick()).find(|k| k.partial && k.seq != 0 && last.wrapping_sub(k.seq) < 1 << 31).map(|k| k.seq)
 }
 
 /// The most trace entries [`fmt_trace`] prints.
@@ -768,6 +768,8 @@ mod tests {
         let ring = [kick_ta(4), kick_3d(3, 0), kick_3d(4, 1), kick_3d(4, 0)].concat();
         assert_eq!(trace_pr_kick(trace(&ring, 0), 5), Some(4));
         assert_eq!(trace_pr_kick(trace(&ring, 0), 3), None, "no kick past the last one submitted");
+        let wrapped = [kick_3d(u32::MAX, 1)].concat();
+        assert_eq!(trace_pr_kick(trace(&wrapped, 0), 2), Some(u32::MAX), "a kick before the wrap");
         let none = [kick_ta(4), kick_3d(4, 0)].concat();
         assert_eq!(trace_pr_kick(trace(&none, 0), 5), None);
         // The form with a kick ID first.

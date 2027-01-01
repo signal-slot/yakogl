@@ -50,6 +50,8 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include "fence32.h"
+
 #if !defined(PF_PAYLOAD) || !defined(PF_CAPACITY)
 #error "define PF_PAYLOAD and PF_CAPACITY before including pending_frees.h"
 #endif
@@ -62,7 +64,7 @@
 
 struct pf_entry {
 	PF_PAYLOAD p;
-	uint32_t fence; /* given back once a fence >= this has completed */
+	uint32_t fence; /* given back once this fence or a later one has completed */
 	uint32_t kib;   /* the block's size, rounded up, for the counters */
 };
 
@@ -82,24 +84,34 @@ typedef void (*pf_release_fn)(const PF_PAYLOAD *p);
 
 /* Waits for `fence`, bounded by the OSAL's submit-wait timeout. Returns 0
  * when it completed and sets *completed to the newest completed fence
- * (>= fence); >0 on a timeout; <0 on an error. */
+ * (`fence` or a later one); >0 on a timeout; <0 on an error. */
 typedef int (*pf_wait_fn)(uint32_t fence, uint32_t *completed);
 
 /* Give back, oldest first, every entry whose fence has completed. Fences
- * never wrap in an image's life, so a plain comparison is right. Returns how
- * many entries went back. */
+ * are ordered by distance (fence32.h). Returns how many entries went back. */
 static inline unsigned int pf_drain(struct pf_queue *q, uint32_t completed, pf_release_fn release)
 {
 	unsigned int kept = 0, n = q->n;
 
 	for (unsigned int i = 0; i < n; i++) {
-		if (q->e[i].fence <= completed)
+		if (fence32_at_or_before(q->e[i].fence, completed))
 			release(&q->e[i].p);
 		else
 			q->e[kept++] = q->e[i];
 	}
 	q->n = kept;
 	return n - kept;
+}
+
+/* The oldest fence held; the queue is not empty. */
+static inline uint32_t pf_oldest(const struct pf_queue *q)
+{
+	uint32_t oldest = q->e[0].fence;
+
+	for (unsigned int i = 1; i < q->n; i++)
+		if (fence32_at_or_before(q->e[i].fence, oldest))
+			oldest = q->e[i].fence;
+	return oldest;
 }
 
 static inline int pf_refuse(struct pf_queue *q, uint32_t kib, int rc)
@@ -122,13 +134,11 @@ static inline int pf_push(struct pf_queue *q, const PF_PAYLOAD *p, uint32_t kib,
 			  uint32_t submitted, pf_wait_fn wait, pf_release_fn release)
 {
 	if (q->n >= PF_CAPACITY) {
-		uint32_t oldest = q->e[0].fence, done = 0;
+		const uint32_t oldest = pf_oldest(q);
+		uint32_t done = 0;
 		int rc;
 
-		for (unsigned int i = 1; i < q->n; i++)
-			if (q->e[i].fence < oldest)
-				oldest = q->e[i].fence;
-		if (oldest > submitted)
+		if (!fence32_at_or_before(oldest, submitted))
 			return pf_refuse(q, kib, -EBUSY);
 		if (!wait)
 			return pf_refuse(q, kib, -ENOSPC);

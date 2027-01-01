@@ -120,6 +120,29 @@ pub(super) fn geom_ufo_slot(seq: u32) -> u32 {
     seq & (GEOM_UFO_SLOTS - 1)
 }
 
+// A kick's fence is its sequence number, 32 bits wide because the firmware's
+// fence words are. The counter wraps, so two fences are ordered by distance
+// ([`mc_advanced`], [`in_flight`]; the rule of src/core/kick_order.rs, which
+// this crate cannot depend on), and 0, "no kick" everywhere, is no kick's.
+// src/osal/fence32.h is the same rule in C.
+
+/// The fence of the kick after `last` (0: before the first). Never 0.
+pub(super) fn next_seq(last: u32) -> u32 {
+    last.wrapping_add(1).max(1)
+}
+
+/// How many kicks after `a` kick `b` is, `a` not being after `b`.
+fn kicks_since(a: u32, b: u32) -> u32 {
+    b.wrapping_sub(a) - u32::from(b < a) // 0, which the wrap left out
+}
+
+/// Is `seq` one of the kicks after `done`, the last completed, up to
+/// `last`, the last submitted? Right for a fence of any age, which a
+/// distance to `done` alone is not past 2^31 kicks.
+fn in_flight(seq: u32, done: u32, last: u32) -> bool {
+    seq != 0 && last.wrapping_sub(seq) < last.wrapping_sub(done)
+}
+
 // ---- the shared structs ---------------------------------------------------------
 
 /// `struct pvr_render_kick` (driver/src/pvr_render.h).
@@ -954,11 +977,11 @@ pub fn hwrt_get(k: &mut YdPvrKm, r: &mut YdPvrRender, w: u32, h: u32, samples: u
             pairs += 1;
             let pick = i + (r.hwrt[i].next & 1) as usize;
             let last = r.hwrt[pick].last_seq;
-            if last == 0 || completed(k, r) >= last {
+            if !in_flight(last, completed(k, r), r.seq) {
                 r.hwrt[i].next ^= 1;
                 return Some(pick);
             }
-            if busy.is_none_or(|(_, _, l)| last < l) {
+            if busy.is_none_or(|(_, _, l)| mc_advanced(l, last)) {
                 busy = Some((i, pick, last));
             }
         } else if hs.is_none() && p.used == 0 {
@@ -1001,18 +1024,27 @@ pub fn hwrt_get(k: &mut YdPvrKm, r: &mut YdPvrRender, w: u32, h: u32, samples: u
             // Every pair is taken: recycle the least recently kicked pair,
             // once its last kick is complete (the firmware reads the RT data
             // until its fragment phase ends).
+            let seq = r.seq;
+            // a member never kicked is the oldest there is
+            let age = |last: u32| if last == 0 { u32::MAX } else { seq.wrapping_sub(last) };
+            let newest = |i: usize| {
+                let (a, b) = (r.hwrt[i].last_seq, r.hwrt[i + 1].last_seq);
+                if age(a) < age(b) {
+                    a
+                } else {
+                    b
+                }
+            };
             let mut victim = 0usize;
-            let mut oldest = u32::MAX;
-            let mut i = 0;
+            let mut i = 2;
             while i + 1 < HWRT_SETS {
-                let last = r.hwrt[i].last_seq.max(r.hwrt[i + 1].last_seq);
-                if last < oldest {
-                    oldest = last;
+                if age(newest(i)) > age(newest(victim)) {
                     victim = i;
                 }
                 i += 2;
             }
-            if oldest != 0 && wait_for(k, r, oldest, 2000, "HWRT pair recycle") != 0 {
+            let oldest = newest(victim);
+            if in_flight(oldest, completed(k, r), seq) && wait_for(k, r, oldest, 2000, "HWRT pair recycle") != 0 {
                 km_log!(k, Err, "render: no free HWRT slot for {}x{} (pair {} busy at seq {})", w, h, victim, oldest);
                 return None;
             }
@@ -1442,7 +1474,7 @@ fn words_bytes<const N: usize, const B: usize>(w: &[u32; N]) -> [u8; B] {
     b
 }
 
-/// The acknowledgement has arrived: the sync word has reached or passed
+/// The word `sync` (an acknowledgement, a fence) has reached or passed
 /// `want`, compared wrap-safely (the DDK's PVRSRVHasCounter32Advanced).
 fn mc_advanced(sync: u32, want: u32) -> bool {
     (sync.wrapping_sub(want) as i32) >= 0
@@ -1739,18 +1771,19 @@ pub fn submit(k: &mut YdPvrKm, r: &mut YdPvrRender, kick: &PvrRenderKick, fence_
     };
     // A geometry UFO slot is reused every GEOM_UFO_SLOTS kicks, and its value
     // must not be overwritten while the 3D that waits for it is queued.
-    if r.seq >= GEOM_UFO_SLOTS {
-        let oldest = r.seq + 1 - GEOM_UFO_SLOTS;
-        if completed(k, r) < oldest {
-            let _ = wait_for(k, r, oldest, 20000, "geometry UFO ring throttle");
-        }
+    let oldest = next_seq(r.seq).wrapping_sub(GEOM_UFO_SLOTS);
+    if in_flight(oldest, completed(k, r), r.seq) {
+        let _ = wait_for(k, r, oldest, 20000, "geometry UFO ring throttle");
     }
     // The waits above (a member in flight, the ring throttle) may have found
     // the stop.
     if k.stop_cause != 0 {
         return -errno::ESHUTDOWN;
     }
-    r.seq = r.seq.wrapping_add(1);
+    // The kick before this one: what a fence on "every earlier kick" tests.
+    // Not `seq - 1`, which is 0 after the wrap, a value no word ever takes.
+    let prev = r.seq;
+    r.seq = next_seq(prev);
     let seq = r.seq;
     r.hwrt[hs].last_seq = seq;
     r.last_hs = hs as i32;
@@ -1822,7 +1855,7 @@ pub fn submit(k: &mut YdPvrKm, r: &mut YdPvrRender, kick: &PvrRenderKick, fence_
             // own CMDTA struct is not in the vendored headers, so this is
             // as far as a pin reaches).
             dk[13] = timeline_fa;
-            dk[14] = seq.wrapping_sub(1);
+            dk[14] = prev;
         }
         // The geometry's fence. Nothing else orders a geometry phase behind
         // an earlier kick's fragment phase: the geometry CCB runs its
@@ -1848,8 +1881,7 @@ pub fn submit(k: &mut YdPvrKm, r: &mut YdPvrRender, kick: &PvrRenderKick, fence_
         // fragment UPDATE, which runs after this geometry. A kick that
         // names none, or one that has completed, queues no command: its
         // bytes are what they were.
-        let geom_fence =
-            kick.frag.geom_after != 0 && kick.frag.geom_after < seq && completed(k, r) < kick.frag.geom_after;
+        let geom_fence = kick.frag.geom_after != 0 && in_flight(kick.frag.geom_after, completed(k, r), prev);
         // The chain's fence, for the geometry: a vertex shader of the kick
         // samples a mipmap chain that is still on the transfer queue
         // (`tq_geom`). The same FENCE then also tests the transfer
@@ -1862,10 +1894,10 @@ pub fn submit(k: &mut YdPvrKm, r: &mut YdPvrRender, kick: &PvrRenderKick, fence_
         ring_reserve(k, gring, &mut gwo, fenced + 16 + 64 + 16 + 16 + if pr { 16 + 16 } else { 0 }); // bodies padded to 16
         let fufo_fa = k.heap_fwaddr(r.fufo_off);
         if geom_fence && geom_tq != 0 {
-            let both = ufo2_bytes((fufo_fa, seq.wrapping_sub(1)), (geom_tq, kick.tq_after));
+            let both = ufo2_bytes((fufo_fa, prev), (geom_tq, kick.tq_after));
             ring_put(k, gring, &mut gwo, CCB_CMD_TYPE_FENCE, seq, &both);
         } else if geom_fence {
-            ring_put(k, gring, &mut gwo, CCB_CMD_TYPE_FENCE, seq, &ufo_bytes(fufo_fa, seq.wrapping_sub(1)));
+            ring_put(k, gring, &mut gwo, CCB_CMD_TYPE_FENCE, seq, &ufo_bytes(fufo_fa, prev));
         } else if geom_tq != 0 {
             ring_put(k, gring, &mut gwo, CCB_CMD_TYPE_FENCE, seq, &ufo_bytes(geom_tq, kick.tq_after));
         }
@@ -2322,11 +2354,11 @@ fn render_debug_after(k: &mut YdPvrKm, r: &mut YdPvrRender, fence: u32, waited_m
         hrd(k, r.fufo_off, 0)
     );
     debug_mappings(k, r);
-    if hrd(k, r.gufo_off, 0) < fence {
+    if !mc_advanced(hrd(k, r.gufo_off, 0), fence) {
         let mut i = 0u32;
         while i < 500 {
             k.invd(gufo, 4);
-            if hrd(k, r.gufo_off, 0) >= fence {
+            if mc_advanced(hrd(k, r.gufo_off, 0), fence) {
                 break;
             }
             fwccb_service_r(k, r);
@@ -2557,7 +2589,7 @@ fn no_way_on_at_maximum(k: &YdPvrKm, r: &YdPvrRender, seq: u32) -> bool {
     let mut lists = k.fls[..(k.nfls as usize).min(FL_MAX)].iter().filter(|f| f.grow != 0).peekable();
     lists.peek().is_some()
         && lists.clone().all(|f| full_list(f.npages, f.ready, f.maxpages, f.grow))
-        && completed(k, r) == seq.wrapping_sub(1)
+        && next_seq(completed(k, r)) == seq
         && fwccb_all_read(k)
         && lists.all(|f| {
             let fl = k.heap_cpu(f.heap_off);
@@ -2574,14 +2606,14 @@ fn no_way_on_at_maximum(k: &YdPvrKm, r: &YdPvrRender, seq: u32) -> bool {
 /// kick's geometry UFO slot. The kick is then the oldest in flight, and with
 /// no 3D_PR queued the firmware stays in "PR blocked" for good.
 fn stuck_without_3d_pr(no_way_on: u32, done: u32, geom: u32) -> bool {
-    no_way_on != 0 && done == no_way_on.wrapping_sub(1) && geom != no_way_on
+    no_way_on != 0 && next_seq(done) == no_way_on && geom != no_way_on
 }
 
 /// A stop with the knob on: the kick that did not complete is the oldest one
 /// in flight; when it queued no 3D_PR, name it with the reason. Said by the
 /// 10 s stop, and by the at-maximum stop of such a kick.
 fn say_stopped_without_3d_pr(k: &YdPvrKm, r: &YdPvrRender) {
-    let seq = completed(k, r).wrapping_add(1);
+    let seq = next_seq(completed(k, r));
     if let Some(dk) = kick_without_3d_pr(k, r, seq) {
         let (stores, why) = no_pr_state_reason(&dk);
         km_log!(
@@ -2620,7 +2652,7 @@ fn pr_dump_poll(k: &YdPvrKm, r: &mut YdPvrRender) {
         return;
     }
     let done = completed(k, r);
-    if r.pr_dump.kick != 0 && done < r.pr_dump.kick {
+    if r.pr_dump.kick != 0 && !mc_advanced(done, r.pr_dump.kick) {
         return;
     }
     let tbuf = k.heap_cpu(k.tracebuf_off);
@@ -2634,10 +2666,10 @@ fn pr_dump_poll(k: &YdPvrKm, r: &mut YdPvrRender) {
 
     let named = pr_diag::trace_pr_kick(trace, r.seq);
     if named.is_some() || r.pr_dump.kick == 0 {
-        r.pr_dump.kick = named.unwrap_or((done + 1).min(r.seq));
+        r.pr_dump.kick = named.unwrap_or(if done == r.seq { done } else { next_seq(done) });
     }
     let seq = r.pr_dump.kick;
-    if done < seq {
+    if !mc_advanced(done, seq) {
         return;
     }
     r.pr_dump.said = 1;
@@ -2645,7 +2677,7 @@ fn pr_dump_poll(k: &YdPvrKm, r: &mut YdPvrRender) {
     if named.is_none() {
         km_log!(k, Inf, "render: pr: the kick is a guess, the oldest in flight at the notice: the FW trace names none");
     }
-    if r.seq - seq < GEOM_UFO_SLOTS {
+    if r.seq.wrapping_sub(seq) < GEOM_UFO_SLOTS {
         km_log!(k, Inf, "render: pr spm scratch 0x{:x}", r.pr_dump.scratch[geom_ufo_slot(seq) as usize]);
     } else {
         km_log!(k, Inf, "render: pr: the kick's scratch address is no longer kept");
@@ -2825,7 +2857,7 @@ impl irq_wait::MsWait for FenceWait<'_> {
 fn fence_reached(k: &YdPvrKm, r: &mut YdPvrRender, fence: u32) -> bool {
     kick_times::poll(k, r);
     k.invd(k.heap_cpu(r.fufo_off), 4);
-    hrd(k, r.fufo_off, 0) >= fence
+    mc_advanced(hrd(k, r.fufo_off, 0), fence)
 }
 
 /// The FWCCB service of the render path: with `cfg.fl_grow_on_demand`, a
@@ -2959,7 +2991,7 @@ fn scene_context(gs: YdPvrGrowScene, seq: u32) -> Option<(u32, u32, u32, u32)> {
     }
     let (now, hz) = kick_times::clock()?;
     let ms = (now.wrapping_sub(gs.t0) * 1000 / u64::from(hz)) as u32;
-    Some((gs.n, seq.wrapping_sub(gs.seq0), gs.seq0.wrapping_add(1), ms))
+    Some((gs.n, kicks_since(gs.seq0, seq), next_seq(gs.seq0), ms))
 }
 
 impl InFlight {
@@ -2969,9 +3001,11 @@ impl InFlight {
         let done = hrd(k, fufo_off, 0);
         // a fragment fence at or past the last submitted one: nothing in
         // flight (sequences compared as distances, as the UFOs wrap)
-        let inflight = (seq.wrapping_sub(done) as i32).clamp(0, GEOM_UFO_SLOTS as i32) as u32;
-        let ta_done = (0..inflight)
+        let inflight = if mc_advanced(done, seq) { 0 } else { kicks_since(done, seq).min(GEOM_UFO_SLOTS) };
+        let ta_done = (0..=inflight)
             .map(|i| seq.wrapping_sub(i))
+            .filter(|&s| s != 0) // no kick's: the wrap left it out
+            .take(inflight as usize)
             .filter(|&s| hrd(k, gufo_off, (geom_ufo_slot(s) * 4) as usize).wrapping_sub(s) as i32 >= 0)
             .count() as u32;
         InFlight { seq, done, inflight, ta_done, scene: scene_context(gs, seq) }
@@ -5173,6 +5207,53 @@ mod wait_tests {
         assert_eq!(o.seq, kt::KT_RING as u32 + 1);
         assert_eq!((o.done, o.lost), (kt::KT_RING as u32, 1));
     }
+
+    // ---- the wrap of the 32-bit fence (issue #29208) --------------------------------
+
+    /// A wait orders the fence word by distance: the word at the last kick
+    /// before the wrap has not reached kick 1, and the word at kick 1 has
+    /// passed the kicks before it.
+    #[test]
+    fn a_wait_across_the_wrap_ends_at_its_own_fence() {
+        let mut t = rig(1, u32::MAX, None);
+        assert_eq!(t.wait(100), -errno::ETIMEDOUT, "kick 1 still runs");
+        let mut t = rig(1, u32::MAX, Some(3_000));
+        assert_eq!(t.wait(100), 0);
+        assert!(t.waited_us() >= 3_000, "waited {} us", t.waited_us());
+        for passed in [u32::MAX, u32::MAX - 1] {
+            let mut t = rig(passed, 1, None);
+            assert_eq!((t.wait(100), t.waited_us()), (0, 0), "kick {passed} completed before kick 1");
+        }
+    }
+
+    /// The grow line's sample and the no-way-on test, whose kick is the one
+    /// after the last completed, on both sides of the wrap.
+    #[test]
+    fn the_kicks_in_flight_are_counted_across_the_wrap() {
+        let mut t = rig(1, u32::MAX - 1, None);
+        t.r.seq = 2;
+        t.mem[GUFO as usize / 4 + geom_ufo_slot(u32::MAX) as usize] = u32::MAX;
+        let i = InFlight::take(&t.k, t.r.seq, FUFO, GUFO, t.r.grow_scene);
+        assert_eq!((i.inflight, i.ta_done), (3, 1), "kicks u32::MAX, 1 and 2");
+        for done in [0, u32::MAX] {
+            assert!(stuck_without_3d_pr(1, done, 0), "kick 1 is the oldest in flight after {done}");
+        }
+        assert!(!stuck_without_3d_pr(1, u32::MAX - 1, 0) && !stuck_without_3d_pr(1, 1, 0));
+    }
+
+    /// The partial-render dump's guess, the oldest kick in flight at the
+    /// notice, and its wait for that kick.
+    #[test]
+    fn the_partial_render_dump_waits_for_kick_1_after_the_wrap() {
+        let mut t = rig(1, u32::MAX, None);
+        (t.r.cfg.partial_render, t.r.seq) = (1, 2);
+        t.k.fw_stats[FWCCB_STATS_PARTIAL_RENDERS as usize] = 1;
+        pr_dump_poll(&t.k, &mut t.r);
+        assert_eq!((t.r.pr_dump.kick, t.r.pr_dump.said), (1, 0), "log:\n{}", t.log());
+        t.mem[FUFO as usize / 4] = 1;
+        pr_dump_poll(&t.k, &mut t.r);
+        assert_eq!((t.r.pr_dump.kick, t.r.pr_dump.said), (1, 1), "log:\n{}", t.log());
+    }
 }
 
 #[cfg(test)]
@@ -6785,8 +6866,8 @@ mod submit_tests {
     }
 
     /// Kicks 1 and 2 build the 8x8 pair; then every other pair is taken by
-    /// another size with later kicks, both 8x8 kicks complete (the fragment
-    /// UFO at 2), and kick 3, at 16x16, recycles pair 0: member 0 is built
+    /// another size, none kicked before kick 2, both 8x8 kicks complete (the
+    /// fragment UFO at 2), and kick 3, at 16x16, recycles pair 0: member 0 is built
     /// again (the slot's HWRT data, common and RTA arrays already exist).
     /// Between the builds, `seed` writes into the carveout what the
     /// firmware left there. Returns the geometry commands' HWRT data of the
@@ -6797,7 +6878,7 @@ mod submit_tests {
         assert_eq!(submit(&mut t.k, &mut t.r, &kick(2), &mut f[1]), 0, "log:\n{}", t.log());
         seed(t);
         for s in &mut t.r.hwrt[2..HWRT_SETS] {
-            (s.used, s.w, s.h, s.samples, s.last_seq) = (1, 99, 99, 1, 100);
+            (s.used, s.w, s.h, s.samples, s.last_seq) = (1, 99, 99, 1, 2);
         }
         // SAFETY: the UFO word of the rig's carveout, written as the GPU
         // writes it.
@@ -7480,5 +7561,102 @@ mod submit_tests {
         // the same kicks naming no chain: an order exists that is wrong
         let r = walk(&scene(false), (0, 0, 0), &Words::new());
         assert!(r.is_err(), "{r:?}");
+    }
+
+    // ---- the wrap of the 32-bit fence (issue #29208) --------------------------------
+
+    /// Every kick up to `seq` was submitted and has completed.
+    fn start_at(t: &mut Rig, seq: u32) {
+        t.r.seq = seq;
+        fw_completes(t, seq);
+        t.mem[(GUFO + 4 * GEOM_UFO_SLOTS) as usize / 4] = seq;
+    }
+
+    /// Kicks from u32::MAX - 2 to 5, at most three in flight, each sampling
+    /// the target of the kick two before it. No kick is 0; every geometry is
+    /// behind a FENCE on the kick just before it, a value the fence word
+    /// takes (u32::MAX for kick 1, not 0), and with the knob so are its
+    /// partial-render words; no render target is waited for.
+    #[test]
+    fn a_geometry_fence_names_the_kick_before_across_the_wrap() {
+        for knob in [0u32, 1] {
+            let mut t = rig(knob);
+            start_at(&mut t, u32::MAX - 3);
+            let mut f: Vec<u32> = vec![u32::MAX - 3];
+            for n in 1..=8usize {
+                if n > 3 {
+                    fw_completes(&mut t, f[n - 3]);
+                }
+                let after = if n > 2 { f[n - 2] } else { 0 };
+                let fence = submit_ok(&mut t, &kick_after(n as u32, after));
+                f.push(fence);
+            }
+            let m = u32::MAX;
+            assert_eq!(f, [m - 3, m - 2, m - 1, m, 1, 2, 3, 4, 5], "knob {knob}");
+            let g = t.cmds(GCCCB, t.r.gwo);
+            let word = t.k.heap_fwaddr(FUFO);
+            let fences: Vec<_> = g.iter().filter(|c| c.0 == CCB_CMD_TYPE_FENCE).map(|c| Rig::ufo(&c.2)).collect();
+            let want: Vec<_> = f[2..8].iter().map(|&prev| (word, prev)).collect();
+            assert_eq!(fences, want, "knob {knob}: kicks 3 to 8 sample a kick in flight");
+            if knob == 1 {
+                let pr: Vec<u32> = g.iter().filter(|c| c.0 == CCB_CMD_TYPE_GEOM).map(|c| c.2[14]).collect();
+                assert_eq!(pr, f[..8], "the geometry timeline while each geometry runs");
+            }
+            assert_eq!(t.r.hwrt_busy_reuse, 0);
+            assert!(!t.log().contains("cannot complete"), "knob {knob}: log:\n{}", t.log());
+        }
+    }
+
+    /// A geometry fence slot is not overwritten while the kick that used it
+    /// last is in flight. The wrap leaves 0 out, so a slot used on both sides
+    /// of it comes round after 15 kicks, not 16.
+    #[test]
+    fn the_geometry_slot_throttle_holds_across_the_wrap() {
+        for (start, free) in [(0u32, 16), (100, 16), (u32::MAX - 3, 15), (u32::MAX, 16)] {
+            let mut t = rig(0);
+            start_at(&mut t, start);
+            for n in 1..=free {
+                submit_ok(&mut t, &kick(n));
+                t.r.hwrt.iter_mut().for_each(|s| s.last_seq = 0); // no wait for a render target
+            }
+            assert_eq!(t.log().matches("throttle").count(), 0, "from {start}: log:\n{}", t.log());
+            let (oldest, mut fence) = (next_seq(start), 0);
+            let rc = submit(&mut t.k, &mut t.r, &kick(99), &mut fence);
+            assert_eq!(rc, -errno::ESHUTDOWN, "from {start}: nothing completes, so the throttle's wait stops");
+            let want = format!("render: fence {oldest} (geometry UFO ring throttle) cannot complete");
+            assert!(t.log().contains(&want), "from {start}: no {want:?} in\n{}", t.log());
+        }
+    }
+
+    /// A render target is free once its last kick has completed, whatever
+    /// that kick's age: before the wrap, or more than 2^31 kicks ago.
+    #[test]
+    fn a_render_target_of_an_old_kick_is_handed_out_without_a_wait() {
+        for (last, now) in [(u32::MAX, 2), (u32::MAX - 1, 1), (5, 0x9000_0000), (0x1000_0000, 1)] {
+            let mut t = rig(0);
+            submit_ok(&mut t, &kick(1));
+            submit_ok(&mut t, &kick(2));
+            t.r.hwrt[..2].iter_mut().for_each(|s| s.last_seq = last);
+            start_at(&mut t, now);
+            let got = hwrt_get(&mut t.k, &mut t.r, KICK_W, KICK_H, 1);
+            assert!(matches!(got, Some(0 | 1)), "last kick {last}, now {now}: {got:?}");
+            assert!(!t.log().contains("HWRT member"), "last kick {last}, now {now}: log:\n{}", t.log());
+        }
+    }
+
+    /// With every pair taken, the one recycled is the one kicked longest ago,
+    /// not the one with the smallest number.
+    #[test]
+    fn the_pair_recycled_across_the_wrap_is_the_oldest() {
+        let mut t = rig(0);
+        for i in 0..HWRT_SETS {
+            let s = &mut t.r.hwrt[i];
+            (s.used, s.w, s.h, s.samples) = (1, 1000 + i as u32 / 2, 8, 1);
+            s.last_seq = 3 + (i as u32 & 1);
+        }
+        (t.r.hwrt[0].last_seq, t.r.hwrt[1].last_seq) = (1, 2);
+        (t.r.hwrt[2].last_seq, t.r.hwrt[3].last_seq) = (u32::MAX - 1, u32::MAX);
+        start_at(&mut t, 4);
+        assert_eq!(hwrt_get(&mut t.k, &mut t.r, KICK_W, KICK_H, 1), Some(2), "log:\n{}", t.log());
     }
 }
