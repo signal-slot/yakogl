@@ -2550,7 +2550,7 @@ struct yd_pvr_render;
 
 #ifdef CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP
 /* gpu::pvr::transfer with the crate's feature pvr-tq-mipmap
- * (CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP, default n): the same transfer context
+ * (CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP, default y on the AM62P, n elsewhere): the same transfer context
  * as the carrier of a glGenerateMipmap chain, one TQ_3D job a level
  * (driver/src/pvr_tq_mip.c is the caller; docs/notes/pvr-tq-mipmap.md). */
 /* The most jobs of one chain: the levels above 0 of a 13-level chain. */

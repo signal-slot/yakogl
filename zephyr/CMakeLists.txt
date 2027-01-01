@@ -227,8 +227,8 @@ if(CONFIG_YAKOGL)
     set(YAKOGL_PVR_INSTANCE_DIVISOR OFF)
   endif()
   # The PowerVR mipmap chain on the transfer queue (the crate's
-  # `pvr-tq-mipmap` feature), off unless the image selects the driver's
-  # option; yakogl_add_capi_archive() reads this variable too.
+  # `pvr-tq-mipmap` feature), as the driver's option says (on by default
+  # on the AM62P); yakogl_add_capi_archive() reads this variable too.
   if(CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP)
     set(YAKOGL_PVR_TQ_MIPMAP ON)
   else()
