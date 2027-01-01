@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2027 Signal Slot, Inc.
+# gc-msaa-wide-lines: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), measured on the Armadillo-X2.
+# What is seen: wide lines (dEQP draws widths 5, 10 and the range's maximum) into a multisampled renderbuffer do not pass dEQP's multisample
+# check, which expects a rectangle centred on the segment with its width perpendicular to it (VK-GL-CTS 93bca01, tcuRasterizationVerifier.cpp,
+# strict mode). For a width other than 1 on a multisampled target dEQP reports a failed check as CompatibilityWarning, not Fail, whatever made
+# it fail (es3fRasterizationTests.cpp, "multisampled wide lines might not be supported"). One failed width is enough.
+# Cause: open. The records hold the status and message only, no picture, so they show neither the shape drawn nor whether coverage or colour
+# fails the check. The single-sample wide lines of the same slice pass the coverage cases, but dEQP's single-sample rule differs, so that
+# says nothing about the 4x shape. Our line words (PA_CONFIG WIDE_LINE, half the width in PA_LINE_WIDTH and PA_WIDE_LINE_WIDTH0/1,
+# src/vivante/backend.rs) are the ones Mesa 26.2.1's etnaviv programs, and its etnaviv_rasterizer.c takes none of them from the multisample
+# state; that does not show whether the deviation is the hardware's or a state neither driver sets.
+# What would settle it: the resolved picture of these lines on the X2 (dEQP's result and error images, or a probe that draws one wide line
+# into a 4x renderbuffer and reads it back), and the same cases run with NXP's driver on the same GPU.
+# Verdict: CompatibilityWarning, dEQP's own allowance; no fix planned while the cause is open.
+# issue: #24
+# No commit scope on the rules: the message names the deviation, so they hold for a slice of any commit, and another message stays unclassified.
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.interpolation.lines_wide	^Interpolation of multisampled wide lines failed$
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.primitives.lines_wide	^Rasterization of multisampled wide lines failed$
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.interpolation.lines_wide	^Interpolation of multisampled wide lines failed$
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.primitives.lines_wide	^Rasterization of multisampled wide lines failed$
