@@ -73,13 +73,13 @@
 # and ends when the runner is gone, and it names its runner by pid AND start
 # time (board_lock_watchdog <pid> <ticks> <seconds>), so a pid given to
 # another process is never killed. The checks: a runner killed with SIGKILL
-# leaves no process of its watchdog after 5 s, and a watchdog given a live
-# pid with other start ticks ends without killing it, while one given the
-# right ticks kills it after its seconds. A normal exit left a process too:
+# leaves no process of its watchdog but a last `sleep 1`, and a watchdog
+# given a live pid with other start ticks ends without killing it, while one
+# given the right ticks kills it after its seconds. A normal exit left a process too:
 # the EXIT trap killed the watchdog's subshell, and its `sleep HOLD_MAX`
 # went on to the end (55 such sleeps of 1800 and 21600 s on one host). Now
 # what is left is a `sleep 1`, so a holder that returns leaves no process
-# of its watchdog after 5 s either.
+# of its watchdog once that has ended either.
 #
 # A ninth, found on 2026-11-12 in a review of the T6 GL images: when Linux's
 # log named no GIC ITS/LPI table (its ring had wrapped), nanopc-t6.sh printed
@@ -223,12 +223,44 @@ declare -A ran=()
 check() { # <what> <0 = ok>
 	run=$((run + 1))
 	ran[${BASH_LINENO[0]}]=1
-	if [ "$2" = 0 ]; then
+	if [ "$2" = 0 ] && [ -z "$hang" ]; then
 		echo "$1 ok"
 	else
-		echo "$1 FAIL"
+		echo "$1${hang:+ [$hang]} FAIL"
 		failed=$((failed + 1))
 	fi
+	hang=
+}
+# The hang bound. The checks of the lock below wait for what a process does
+# (it ends, it writes a file), not for a time, so a loaded machine does not
+# fail them. A defect can make such a wait never end (a watchdog that does
+# not fire, a taker that queues), and nothing above this script ends a row
+# (tools/check.sh has no limit per row, the CI job's is 5 hours). So every
+# such wait gives up after HANG seconds, and the check it belongs to is then
+# a FAIL that names what was waited for, whatever else it found. HANG is not
+# a limit on how fast a right board_lock.sh is: all the checks of the lock
+# together take 7 s on an idle machine and took 255 s on one core shared
+# with 120 busy loops. (BOARD_LOCK_SELFTEST_HANG sets it, to try the bound
+# itself on a broken copy of board_lock.sh.)
+HANG=${BOARD_LOCK_SELFTEST_HANG:-300}
+# What met the bound since the last check; check() fails on it and empties it.
+hang=
+hung() { hang+="${hang:+; }HANG: after $HANG s still waiting for $1"; }
+# bounded <command...>: the command, ended at the bound (TERM, KILL 10 s
+# later; its own process group, so what it started goes too). Its status is
+# then 124 or 137: give that to hung_rc with what the command was to do.
+bounded() { timeout -k 10 "$HANG" "$@"; }
+hung_rc() { # <status of a bounded command> <what it was to do>
+	case $1 in 124 | 137) hung "$2" ;; esac
+}
+# await <what> <command...>: until the command succeeds, a look every 0.1 s.
+await() {
+	local what=$1 end=$((SECONDS + HANG))
+	shift
+	until "$@"; do
+		[ "$SECONDS" -lt "$end" ] || { hung "$what"; return 1; }
+		sleep 0.1
+	done
 }
 for t in flock strings; do
 	command -v "$t" >/dev/null || { echo "board_lock_selftest: $t is missing: the lock and the runner's image checks cannot be tested"; exit 1; }
@@ -255,25 +287,39 @@ marked() {
 		done
 	done
 }
-# sweep [marker]: TERM each marked pid, then wait up to 5 s for them to go.
+# sweep [marker]: TERM each marked pid, once, until none is left: how long a
+# signalled process takes to end is the machine's load, not 5 s. One that is
+# still there at the hang bound is named (the next check fails on it) and
+# sent KILL, so that the test leaves nothing behind even then.
 sweep() {
-	local p
-	for p in $(marked "$@"); do kill "$p" 2>/dev/null; done
-	for _ in $(seq 50); do [ -z "$(marked "$@")" ] && return 0; sleep 0.1; done
-	return 1
+	local p q sent=' ' end=$((SECONDS + HANG))
+	while p=$(marked "$@"); [ -n "$p" ]; do
+		if [ "$SECONDS" -ge "$end" ]; then
+			hung "the end of pid(s) ${p//$'\n'/ } after SIGTERM"
+			echo "board_lock_selftest: $hang; SIGKILL" >&2
+			for q in $p; do kill -KILL "$q" 2>/dev/null; done
+			return 1
+		fi
+		for q in $p; do
+			[[ "$sent" == *" $q "* ]] || { kill "$q" 2>/dev/null; sent+="$q "; }
+		done
+		sleep 0.1
+	done
 }
 trap 'sweep "$tmp/killed"; sweep "$tmp/normal"; sweep; rm -rf "$tmp"' EXIT
 
 # A holder run by an absolute path longer than the holder line's 100
-# characters, named as the two runners are.
+# characters, named as the two runners are. It holds until the sweep at the
+# end (no watchdog, no sleep that runs out): the second taker below finds it
+# however late that taker runs.
 deep=$tmp/a-directory-long-enough/that-the-holder-line/is-cut-before/the-script-name/of/the/holder
 mkdir -p "$deep"
 cat > "$deep/run-on-board.sh" <<EOF
 #!/bin/bash
-LOCK_WAIT=0 HOLD_MAX=60
+LOCK_WAIT=0 HOLD_MAX=0
 . "$here/board_lock.sh"
 : > "$tmp/held"
-sleep 60
+sleep infinity
 EOF
 chmod +x "$deep/run-on-board.sh"
 BOARD_LOCK=$tmp/board.lock "$deep/run-on-board.sh" panthor-gltest --set &
@@ -293,8 +339,9 @@ real_flock=$(command -v flock)
 mkdir "$tmp/flockbin"
 printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s"\nexec "%s" "$@"\n' "$tmp/flock.args" "$real_flock" > "$tmp/flockbin/flock"
 chmod +x "$tmp/flockbin/flock"
-err=$(PATH=$tmp/flockbin:$PATH BOARD_LOCK=$tmp/board.lock LOCK_WAIT=0 timeout 60 bash -c ". '$here/board_lock.sh'; echo went-past" 2>&1)
+err=$(PATH=$tmp/flockbin:$PATH BOARD_LOCK=$tmp/board.lock LOCK_WAIT=0 bounded bash -c ". '$here/board_lock.sh'; echo went-past" 2>&1)
 rc=$?
+hung_rc "$rc" "the second taker's return (it waits for the lock?)"
 check "the second taker refuses (exit 1, rc $rc)" "$([ "$rc" = 1 ] && ! grep -q went-past <<<"$err"; echo $?)"
 # the record is read, nothing is searched (lsof took about 6 s), and the
 # lock is not waited for (the wait this replaces was 2700 s)
@@ -326,33 +373,113 @@ for ubr in "$here/../uboot-t6/prompt-reads.sh" "$here/../uboot-t6/prompt-go.sh";
 		"$([ -n "$src" ] && [ -n "$def" ] && [ "$def" -lt "$src" ] && [ -z "$later" ]; echo $?)"
 done
 
-# A holder whose output is piped returns when it ends, not after HOLD_MAX.
+# The checks of the watchdog below read what it did, not how long it took:
+# until 2027-01-01 they took the wall time of a run (at most 5 s, 15 s) or
+# looked again for 5 s, and on a core shared with 120 busy processes a right
+# board_lock.sh failed them (10 s, 16 s). The watchdog's one wait is the
+# `sleep 1` between two looks at its runner, so its `sleep` goes through a
+# stand-in on PATH. That writes one line a call to $WD_LOG.<the watchdog's
+# pid>: the seconds asked for; "held", "gone" when the runner ($WD_RUNNER)
+# had already ended, or "fired" when the watchdog had said that it kills;
+# and the targets of its stdin, stdout and stderr, which are the watchdog's.
+# Then it sleeps. After "fired" it waits for the runner's end instead, so
+# that the KILL after 10 more looks does not overtake the runner's EXIT trap
+# on a slow machine. The runners' own sleeps use the real one.
+real_sleep=$(command -v sleep)
+mkdir "$tmp/sleepbin"
+cat > "$tmp/sleepbin/sleep" <<EOF
+#!/bin/sh
+state=held
+kill -0 "\$WD_RUNNER" 2>/dev/null || state=gone
+grep -q "held the board past" "\$BOARD_LOCK.watchdog.log" && state=fired
+echo "\$1 \$state \$(readlink /proc/\$\$/fd/0) \$(readlink /proc/\$\$/fd/1) \$(readlink /proc/\$\$/fd/2)" >> "\$WD_LOG.\$PPID"
+if [ "\$state" = fired ]; then
+	while kill -0 "\$WD_RUNNER" 2>/dev/null; do "$real_sleep" 0.1; done
+	exit 0
+fi
+exec "$real_sleep" "\$@"
+EOF
+chmod +x "$tmp/sleepbin/sleep"
+# A runner's line after it has the lock: on until its watchdog is in its
+# first sleep (or has ended without one).
+wd_sleeps="until [ -s \"\$WD_LOG.\$BOARD_LOCK_WATCHDOG\" ] || ! kill -0 \"\$BOARD_LOCK_WATCHDOG\" 2>/dev/null; do \"$real_sleep\" 0.1; done"
+# wd_env <name>: for this (sub)shell, the stand-in, the lock $tmp/<name>.lock
+# and the log $tmp/<name>.sleeps.<pid>.
+wd_env() {
+	export PATH=$tmp/sleepbin:$PATH WD_LOG=$tmp/$1.sleeps BOARD_LOCK=$tmp/$1.lock
+}
+# wd_run <name>: $tmp/<name>.sh with those, in place of this (sub)shell,
+# ended at the hang bound (status 124 or 137, for hung_rc).
+wd_run() {
+	wd_env "$1"
+	exec timeout -k 10 "$HANG" "$tmp/$1.sh"
+}
+# wd_lasting <name>: what the log shows of a watchdog that outlives its
+# runner: a sleep other than 1, or a second sleep begun after the runner was
+# gone (the look before the first one may have been just before its end).
+wd_lasting() {
+	cat "$tmp/$1.sleeps".* 2>/dev/null | awk '
+		$1 != 1 { print "sleep " $1; exit }
+		$2 == "gone" && ++n == 2 { print "looks on after its runner ended"; exit }'
+}
+# wd_left <name>: waits until no process with the marker $tmp/<name> is left
+# or the log shows that what is left lasts; prints what lasts, or nothing.
+# A process still there at the hang bound lasts too (one that never sleeps
+# writes no log).
+wd_left() {
+	local p why end=$((SECONDS + HANG))
+	while p=$(marked "$tmp/$1"); [ -n "$p" ]; do
+		why=$(wd_lasting "$1")
+		[ -n "$why" ] || [ "$SECONDS" -lt "$end" ] || why="HANG: still there after $HANG s"
+		[ -z "$why" ] || { echo "${p//$'\n'/ }: $why"; return; }
+		sleep 0.1
+	done
+	wd_lasting "$1"
+}
+
+# A holder whose output is piped returns when it ends, not after HOLD_MAX:
+# the pipe ends with its last writer, so the watchdog must have none of the
+# caller's stdio.
 cat > "$tmp/piped.sh" <<EOF
 #!/bin/bash
 LOCK_WAIT=0 HOLD_MAX=60
+export WD_RUNNER=\$\$
 . "$here/board_lock.sh"
+echo "\$BOARD_LOCK_WATCHDOG \$(readlink /proc/\$\$/fd/1)" > "$tmp/piped.wd"
+$wd_sleeps
 echo held
 EOF
 chmod +x "$tmp/piped.sh"
-t0=$(date +%s)
-out=$(BOARD_LOCK=$tmp/piped.lock timeout 90 "$tmp/piped.sh" | cat)
-t1=$(date +%s)
-check "a piped holder returns within 5 s of its end, not after HOLD_MAX 60 ($((t1 - t0)) s)" \
-	"$([ "$out" = held ] && [ $((t1 - t0)) -le 5 ]; echo $?)"
+# (The bound is around the reader too: a watchdog that kept the pipe and
+# never ended would hold `cat`, not the holder.)
+out=$(wd_env piped; exec timeout -k 10 "$HANG" bash -c '"$0" | cat' "$tmp/piped.sh")
+hung_rc $? "the piped holder's end and its pipe's"
+wd='' pipe='' wd_stdio=''
+{ read -r wd pipe < "$tmp/piped.wd"; } 2>/dev/null
+{ read -r _ _ wd_stdio < "$tmp/piped.sleeps.$wd"; } 2>/dev/null
+check "a piped holder returns at its end, not after HOLD_MAX 60: its watchdog has none of the caller's stdio (the caller's $pipe; the watchdog's ${wd_stdio:-not read})" \
+	"$([ "$out" = held ] && [[ "$pipe" == pipe:* ]] &&
+		[ "$wd_stdio" = "/dev/null /dev/null $(readlink -f "$tmp/piped.lock.watchdog.log")" ]; echo $?)"
 
-# A watchdog that fires kills the run and says so on the run's stderr.
+# A watchdog that fires kills the run and says so on the run's stderr. The
+# run never ends by itself. Each sleep takes a second or more, so HOLD_MAX 2
+# has passed after at most two of them (after none, when the watchdog's first
+# look comes that late).
 cat > "$tmp/stuck.sh" <<EOF
 #!/bin/bash
 LOCK_WAIT=0 HOLD_MAX=2
+export WD_RUNNER=\$\$
 . "$here/board_lock.sh"
-sleep 30 </dev/null >/dev/null 2>&1
+"$real_sleep" infinity </dev/null >/dev/null 2>&1
 EOF
 chmod +x "$tmp/stuck.sh"
-t0=$(date +%s)
-err=$(BOARD_LOCK=$tmp/stuck.lock timeout 60 "$tmp/stuck.sh" 2>&1 >/dev/null </dev/null)
-t1=$(date +%s)
-check "a watchdog that fires ends the run within 15 s and names HOLD_MAX on its stderr ($((t1 - t0)) s)" \
-	"$([ $((t1 - t0)) -le 15 ] && grep -q 'held the board past 2s' <<<"$err"; echo $?)"
+err=$(wd_run stuck 2>&1 >/dev/null </dev/null)
+rc=$?
+hung_rc "$rc" "the watchdog to end a run that holds past HOLD_MAX 2"
+looks=$(cat "$tmp/stuck.sleeps".* 2>/dev/null | grep -c ' held ')
+lasting=$(wd_lasting stuck)
+check "a watchdog that fires ends the run (rc $rc) after at most 2 sleeps of 1 s ($looks${lasting:+, $lasting}) and names HOLD_MAX on its stderr" \
+	"$([ "$rc" = 143 ] && [ "$looks" -le 2 ] && [ -z "$lasting" ] && grep -q 'held the board past 2s' <<<"$err"; echo $?)"
 
 # A record left by a holder that is gone (killed before its EXIT trap ran):
 # the next taker says so and takes the lock.
@@ -360,7 +487,8 @@ bash -c 'exit 0' &
 dead=$!
 wait "$dead"
 printf 'pid=%s\nticks=1\nstarted=2026-10-19 00:00:00\ncmd=bash run-on-board.sh gone\n' "$dead" > "$tmp/stale.lock"
-err=$(BOARD_LOCK=$tmp/stale.lock LOCK_WAIT=0 HOLD_MAX=0 timeout 30 bash -c ". '$here/board_lock.sh'; echo went-past" 2>&1)
+err=$(BOARD_LOCK=$tmp/stale.lock LOCK_WAIT=0 HOLD_MAX=0 bounded bash -c ". '$here/board_lock.sh'; echo went-past" 2>&1)
+hung_rc $? "the taker of a lock with a stale record"
 check "a stale record (pid $dead gone) is named and the lock is taken" \
 	"$(grep -q "stale record, pid $dead gone" <<<"$err" && grep -q went-past <<<"$err"; echo $?)"
 
@@ -369,17 +497,18 @@ check "a stale record (pid $dead gone) is named and the lock is taken" \
 cat > "$tmp/normal.sh" <<EOF
 #!/bin/bash
 LOCK_WAIT=0 HOLD_MAX=1800
+export WD_RUNNER=\$\$
 . "$here/board_lock.sh"
 echo "\$BOARD_LOCK_WATCHDOG" > "$tmp/normal.wd"
+$wd_sleeps
 EOF
 chmod +x "$tmp/normal.sh"
-BOARD_LOCK_SELFTEST_RUN=$tmp/normal BOARD_LOCK=$tmp/normal.lock timeout 60 "$tmp/normal.sh"
+(BOARD_LOCK_SELFTEST_RUN=$tmp/normal; wd_run normal)
 rc=$?
-for _ in $(seq 50); do [ -z "$(marked "$tmp/normal")" ] && break; sleep 0.1; done
-left=$(marked "$tmp/normal")
-left=${left//$'\n'/ }
-check "a holder that returns (rc $rc) leaves no watchdog process after 5 s (left: ${left:-none})" \
-	"$([ "$rc" = 0 ] && [ -s "$tmp/normal.wd" ] && [ -z "$left" ]; echo $?)"
+hung_rc "$rc" "a holder's return once its watchdog sleeps"
+left=$(wd_left normal)
+check "a holder that returns (rc $rc) leaves no watchdog process once its last sleep 1 is over (left: ${left:-none})" \
+	"$([ "$rc" = 0 ] && [ -s "$tmp/normal.sleeps.$(cat "$tmp/normal.wd")" ] && [ -z "$left" ]; echo $?)"
 
 # A runner killed with SIGKILL (its EXIT trap never runs) leaves no process
 # of its watchdog behind. Its processes carry a marker of their own, so the
@@ -388,41 +517,47 @@ check "a holder that returns (rc $rc) leaves no watchdog process after 5 s (left
 cat > "$tmp/killed.sh" <<EOF
 #!/bin/bash
 LOCK_WAIT=0 HOLD_MAX=1800
+export WD_RUNNER=\$\$
 . "$here/board_lock.sh"
-sleep 60 &
+$wd_sleeps
+"$real_sleep" infinity &
 echo \$! > "$tmp/killed.sleep"
 wait
 EOF
 chmod +x "$tmp/killed.sh"
-BOARD_LOCK_SELFTEST_RUN=$tmp/killed BOARD_LOCK=$tmp/killed.lock "$tmp/killed.sh" &
+# (not through wd_run: the pid to kill is the runner's, not a timeout's)
+(BOARD_LOCK_SELFTEST_RUN=$tmp/killed; wd_env killed; exec "$tmp/killed.sh") &
 killed_pid=$!
-until [ -s "$tmp/killed.sleep" ] || ! kill -0 "$killed_pid" 2>/dev/null; do sleep 0.1; done
+killed_ready() { [ -s "$tmp/killed.sleep" ] || ! kill -0 "$killed_pid" 2>/dev/null; }
+await "the runner to be killed: its watchdog's first sleep, then its own" killed_ready
 kill -KILL "$killed_pid"
 wait "$killed_pid" 2>/dev/null
 kill "$(cat "$tmp/killed.sleep")" 2>/dev/null
-for _ in $(seq 50); do [ -z "$(marked "$tmp/killed")" ] && break; sleep 0.1; done
-left=$(marked "$tmp/killed")
-left=${left//$'\n'/ }
-check "a runner killed with SIGKILL leaves no watchdog process after 5 s (left: ${left:-none})" \
-	"$([ -s "$tmp/killed.sleep" ] && [ -z "$left" ]; echo $?)"
+left=$(wd_left killed)
+check "a runner killed with SIGKILL leaves no watchdog process once its last sleep 1 is over (left: ${left:-none})" \
+	"$([ -s "$tmp/killed.sleep" ] && cat "$tmp/killed.sleeps".* 2>/dev/null | grep -q '^1 ' && [ -z "$left" ]; echo $?)"
 
 # The watchdog kills only its own runner: a live pid whose start ticks are
 # not the runner's (the pid given to another process) is left alone, and the
 # watchdog ends; the same pid with its own ticks is killed after the seconds.
-sleep 30 &
+sleep infinity &
 victim=$!
 vticks=$(BOARD_LOCK_NO_ACQUIRE=1 BOARD_LOCK=$tmp/wd.lock bash -c ". '$here/board_lock.sh'; board_lock_start_ticks $victim")
-# It ends by itself (rc 0, not timeout's 124) without firing: no "held the
+# It ends by itself (rc 0) without firing: no "held the
 # board past" line. (Until issue #25623 this was its wall time, at most 5 s,
 # which a loaded gate runner can exceed starting the bash alone.)
-err=$(BOARD_LOCK_NO_ACQUIRE=1 BOARD_LOCK=$tmp/wd.lock timeout 30 \
+err=$(BOARD_LOCK_NO_ACQUIRE=1 BOARD_LOCK=$tmp/wd.lock bounded \
 	bash -c ". '$here/board_lock.sh' && board_lock_watchdog $victim $((vticks + 1)) 1" 2>&1)
 rc=$?
+hung_rc "$rc" "the end of a watchdog whose pid has other start ticks"
 check "a watchdog whose pid has other start ticks ends (rc $rc) without firing ('$(head -n 1 <<<"$err")')" \
 	"$([ "$rc" = 0 ] && ! grep -q 'held the board past' <<<"$err"; echo $?)"
 check "... and does not kill that process (pid $victim)" "$(kill -0 "$victim" 2>/dev/null; echo $?)"
-err=$(BOARD_LOCK_NO_ACQUIRE=1 BOARD_LOCK=$tmp/wd.lock timeout 30 \
+err=$(BOARD_LOCK_NO_ACQUIRE=1 BOARD_LOCK=$tmp/wd.lock bounded \
 	bash -c ". '$here/board_lock.sh' && board_lock_watchdog $victim $vticks 1" 2>&1)
+hung_rc $? "a watchdog with its runner's start ticks to kill it and end"
+# one the watchdog did not kill ends here, with 137
+kill -KILL "$victim" 2>/dev/null
 wait "$victim" 2>/dev/null
 vrc=$?
 check "a watchdog with its runner's start ticks kills it after its seconds (exit $vrc) and says so" \
@@ -1998,9 +2133,8 @@ wait "$wire_pid" 2>/dev/null
 
 # The test leaves no process behind: the sweep ends every marked process,
 # and a known one, started here, shows that the search finds what it looks
-# for. (Not the holder: it ends by itself 60 s after its start, so a run
-# that takes longer than that would not find it.)
-sleep 300 &
+# for.
+sleep infinity &
 known_pid=$!
 found=$(marked | grep -cx "$known_pid")
 sweep
