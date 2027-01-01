@@ -25,7 +25,9 @@
 
 use yakogl::shaderc::mesa_reference::{SHC_BLOB_TABLE, SHC_SOURCE_TABLE};
 use yakogl::shaderc::online::ir::{AluOp, IoDecl, IoKind, IoSlot};
-use yakogl::shaderc::online::powervr::abi::{assemble, attribs_read, vtxin_reg, UscProgram, USC_MAX_TEMPS};
+use yakogl::shaderc::online::powervr::abi::{
+    assemble, attribs_placed, placed_mask, vtxin_reg, UscProgram, VtxinWidths, USC_MAX_TEMPS,
+};
 use yakogl::shaderc::online::powervr::alloc::Limits;
 use yakogl::shaderc::online::powervr::builtins::{shape, Shape};
 use yakogl::shaderc::online::powervr::chain::{build_vertex, compile_fragment, Built, ChainError};
@@ -255,7 +257,7 @@ fn run_one(text: &str, stage: Stage, corpus: &BTreeSet<String>) -> Result<(Peak,
                 .map_err(|e| format!("record: {e:?}"))?,
             io_in: &[],
             attribs: l.reflection.attribs,
-            attribs_read: attribs_read(&l.module).map_err(|e| format!("record: {e:?}"))?,
+            attribs_read: attribs_placed(&l.module).map_err(|e| format!("record: {e:?}"))?,
             uniforms,
             uniform_dwords: l.reflection.uniform_dwords,
             meta_off: None,
@@ -589,7 +591,7 @@ fn run_one(text: &str, stage: Stage, corpus: &BTreeSet<String>) -> Result<(Peak,
                 for seed in 1..=3u32 {
                     /* Inputs placed by NAME through each program's own
                      * interface: ours as selection reads them (an attribute at
-                     * its rank among the placed locations, `abi::vtxin_reg`;
+                     * its place among the placed locations, `abi::vtxin_reg`;
                      * one the program never reads has no register and is not
                      * placed, or it would land on another's; a uniform at its
                      * block offset), pco's as its record says (`vi_reg`,
@@ -762,20 +764,20 @@ fn attrib_value(seed: u32, name: &str, column: u32, c: u32) -> u32 {
 
 /// Our program's vertex inputs, as selection reads them: every location
 /// an attribute occupies (one per matrix column, `abi::matrix_columns`) at
-/// its rank among the placed locations (`abi::vtxin_reg`). A location the
+/// its place among the placed locations (`abi::vtxin_reg`). A location the
 /// program does not place has no register and is not filled, or it would
 /// land on another's.
 fn place_attribs_ours(
     inp: &mut Inputs,
     attribs: &[yakogl::shaderc::online::reflect::AttribRow<'_>],
-    placed: u32,
+    placed: VtxinWidths,
     seed: u32,
 ) {
     for at in attribs {
         let cols = yakogl::shaderc::online::powervr::abi::matrix_columns(at.gl_type).unwrap_or(1);
         for k in 0..cols {
             let loc = at.location as u32 + k as u32;
-            if loc >= 32 || placed & (1 << loc) == 0 {
+            if loc >= 32 || placed_mask(placed) & (1 << loc) == 0 {
                 continue;
             }
             for c in 0..at.components as u32 {
@@ -7771,7 +7773,7 @@ fn a_matrix_attribute_is_one_record_row_per_column() {
             .iter()
             .map(|r| (name_of(&r.name), r.location, r.components, r.vi_reg, r.gl_type))
             .collect();
-        let m = |loc: u8| ("a_m".to_string(), loc, 3u8, loc * 4, 0x8B5Bu16);
+        let m = |loc: u8| ("a_m".to_string(), loc, 3u8, 4 + (loc - 1) * 3, 0x8B5Bu16);
         assert_eq!(rows, [("a_pos".to_string(), 0, 4, 0, 0x8B52), m(1), m(2), m(3)], "one row per column");
     })
     .unwrap();
@@ -9416,10 +9418,10 @@ fn a_sampler_array_row_is_kept_when_any_element_is_sampled() {
 /// dEQP-GLES2 attribute_location.bind_aliasing.max_inactive_*'s shape: 32
 /// attributes declared interleaved (a_0, a_16, a_1, a_17, ...), of which
 /// only a_0..a_15 are read. A vertex-input register belongs to a READ
-/// location (`abi::vtxin_reg` ranks among them), so the sixteen read
-/// attributes fit the 64 registers; placed at 4 * location, the read ones
-/// sat at locations up to 30 and the shader was refused (VtxIn needed 65,
-/// AM62P host pre-run).
+/// location (`abi::vtxin_reg` places only those), so the sixteen read floats
+/// take sixteen registers; placed at 4 * location, the read ones sat at
+/// locations up to 30 and the shader was refused (VtxIn needed 65, AM62P
+/// host pre-run).
 #[test]
 fn unread_attributes_take_no_vertex_input_registers() {
     let _scratch = scratch_lock();
@@ -9444,15 +9446,13 @@ fn unread_attributes_take_no_vertex_input_registers() {
     .expect("sixteen read attributes compile");
     assert_eq!(regs.len(), 16, "the read attributes, and only those: {regs:?}");
     let distinct: BTreeSet<u8> = regs.iter().copied().collect();
-    assert_eq!(distinct.len(), 16, "one register group each: {regs:?}");
-    assert!(regs.iter().all(|r| *r < 64 && r % 4 == 0), "inside the 64, four apiece: {regs:?}");
+    assert_eq!(distinct, (0..16).collect::<BTreeSet<u8>>(), "one register a float, no gap: {regs:?}");
 }
 
 /// The link-time attribute layout (`abi::with_attrib_map`) on the byte
 /// model: dEQP bind_aliasing.max_cond_float's shape -- 32 float attributes,
 /// `a_k` and `a_(k+16)` read under opposite conditions of `u_A` -- with the
-/// map binding both to location k. Built at the product's limits (it does
-/// not fit one location per attribute: 65 vertex-input registers), and run
+/// map binding both to location k. Built at the product's limits, and run
 /// against the IR of the ORIGINAL module with every attribute read from the
 /// registers of the location the map gave it, so each alias pair reads one
 /// value. Both conditions are driven. A map not applied to the loads, or two
@@ -9480,13 +9480,7 @@ fn attributes_the_link_binds_to_one_location_read_one_value() {
         let t = a.alloc_str(&src).unwrap();
         let l = lower::compile_to_ir(a, Stage::Vertex, t).map_err(|e| e.msg).unwrap();
         let mut image = vec![0u8; 65536];
-        assert!(
-            matches!(
-                build_vertex(&l.module, LIMITS, a, &mut image),
-                Err(ChainError::Alloc(yakogl::shaderc::online::powervr::alloc::AllocError::OutOfRegisters { .. }))
-            ),
-            "one location per attribute must not fit, or this measures nothing"
-        );
+        assert_eq!(placed_mask(attribs_placed(&l.module).unwrap()), u32::MAX, "unmapped, every attribute has its own");
         let mut map = ShcAttribMap::ZERO;
         map.count = l.reflection.attribs.len() as u8;
         for (b, r) in map.b.iter_mut().zip(l.reflection.attribs) {
@@ -9507,7 +9501,7 @@ fn attributes_the_link_binds_to_one_location_read_one_value() {
         let (m, rows) = with_attrib_map(a, &l.module, l.reflection.attribs, &map).expect("mapped");
         let b = build_vertex(m, LIMITS, a, &mut image).unwrap_or_else(|e| panic!("sixteen locations fit: {e:?}"));
         let read = yakogl::shaderc::online::powervr::abi::attribs_placed(m).unwrap();
-        assert_eq!(read, 0xffff, "sixteen locations placed");
+        assert_eq!(placed_mask(read), 0xffff, "sixteen locations placed");
         /* each original location's new one */
         let moved = |old: u8| {
             let i = l.reflection.attribs.iter().position(|r| r.location == old).expect("a declared location");
