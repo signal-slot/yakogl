@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-31-imx8mn-glmark2-b4639cc2: the i.MX 8M Nano EVK console (UART2) of boot 2, from U-Boot SPL of the power cycle to the jog image after the reset
 U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
 DDRINFO: start DRAM init
 DDRINFO: DRAM rate 3200MTS

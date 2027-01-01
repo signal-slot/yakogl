@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-31-imx8mn-glmark2-b4639cc2-pictures: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=imx8mn
+set=glmark2
+commit=b4639cc2ee3bf1499d0143c9ee1982407542759b
+date=2026-12-31
+result=cases
+value=ms
+variant=framedump
+scope=the default 33 scenes at 800x600 with CONFIG_GLMARK2_FRAME_DUMP=y on the NXP i.MX 8M Nano EVK (GC7000UL rev 0x6203), the image read from the board's eMMC and started by go at the prompt of U-Boot; by-eye verdicts from the decoded frame dumps
