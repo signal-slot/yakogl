@@ -105,7 +105,7 @@ DEPTH_RE = re.compile(r"gl_test: forcedpr: \d+ of \d+ depth samples differ; firs
                       r"\(\d+,\d+\) from the top left: got \d+ want \d+ \(of 255\)")
 # 'gl_test: prvariants: arm A (TARGET): VERDICT: ...' - gl_test.c, prv_run_arm() and
 # case_prvariants(): the arm's verdict line. VERDICT is PASS, NOT EXERCISED, FAIL stopped, FAIL
-# fence timeout, FAIL GPU recovery, FAIL GL error or FAIL pixels, followed by the counts below;
+# fence timeout, FAIL GPU recovery, FAIL GL error, FAIL pixels or (arm h) FAIL depth, followed by the counts below;
 # or NOT SUPPORTED / not run, followed by a reason. Arm f has STOPPED and COMPLETED with
 # right|wrong pixels in the place of FAIL stopped, PASS and FAIL pixels.
 ARM_RE = re.compile(r"gl_test: prvariants: arm ([a-z]) \([^)]*\): "
@@ -270,7 +270,7 @@ def classify(text, f, cases, arms=None):
     differs = any(PIXELS_RE.search(ln) or DEPTH_RE.search(ln) for ln in lines)
     differs = differs or (f["fpr"] is not None and f["fpr"]["outcome"] in ("FAIL pixels", "FAIL depth"))
     differs = differs or (has_arms(cases) and any(
-        v in ("FAIL pixels", "COMPLETED with wrong pixels") for v, _ in f["arms"].values()))
+        v in ("FAIL pixels", "FAIL depth", "COMPLETED with wrong pixels") for v, _ in f["arms"].values()))
     if done and f["pr"] and f["pr"] >= 1 and f["hwr"] == 0 and not differs and f["stop"] is None:
         return 1, "success"
     if f["pr"] is not None and differs and f["hwr"] == 0:
@@ -545,6 +545,13 @@ ARM_PIXELS = ("gl_test: prvariants: arm a: 3 of 480000 pixels differ; first at (
 ARM_G_STEP = ("gl_test: prvariants: arm g: step 2 (the other sizes): the 96x80 kick got no scratch of its size "
               "(want 7680 dwords, last filled 1048576, rc 0); the sweep was not run\n")
 
+# arm h's lines for a wrong depth - prv_depth_judge()
+ARM_H_DEPTH = ("gl_test: prvariants: arm h: after the sweep: 458752 of 1048576 pixels differ in depth: early 458752, "
+               "early only 0, late 0\n"
+               "gl_test: prvariants: arm h: after the sweep: the wrong pixels hold: the clear 0, a filler layer 458752, "
+               "a late cell's opening 0, the frame before (0) 0, not drawn by the read-back 0, other 0; first at (0,128) from the bottom left: "
+               "got 30000 want 6144 (of 65535), word 0xffff3075\n")
+
 
 def arm_tests():
     """(name, log, --arms, wanted exit, wanted words)."""
@@ -561,6 +568,16 @@ def arm_tests():
         ("legs' arm g", arms_log("g"), "g", 0, "pr-verdict: arm g PASS layers=1220 partial_renders=1 recoveries=0"),
         ("arm g not exercised", passing(ARM_G_STEP + arms_log("g", {"g": arm_line("g", "NOT EXERCISED", pr=0)})), "g", 1,
          "FAIL arm g NOT EXERCISED"),
+        ("legs' arm h", arms_log("h"), "h", 0, "pr-verdict: arm h PASS layers=1220 partial_renders=1 recoveries=0"),
+        ("arm h's depth", passing(ARM_H_DEPTH + arms_log("h", {"h": arm_line("h", "FAIL depth")})), "h", 1,
+         "FAIL arm h FAIL depth"),
+        ("arm h's depth is class 2", ARM_H_DEPTH + arms_log("h", {"h": arm_line("h", "FAIL depth")}), "h", 1,
+         "class 2 F8 corrupt frame"),
+        ("arm h's pixels", passing(arms_log("h", {"h": arm_line("h", "FAIL pixels")})), "h", 1, "FAIL arm h FAIL pixels"),
+        ("arm h not exercised", passing(arms_log("h", {"h": arm_line("h", "NOT EXERCISED", pr=0)})), "h", 1,
+         "FAIL arm h NOT EXERCISED"),
+        ("arm h, right depth without a partial render", arms_log("h", {"h": arm_line("h", pr=0)}).replace(
+            "prvariants: FAIL", "prvariants: PASS"), "h", 1, "FAIL arm h partial renders 0 (want >= 1)"),
         ("NOT EXERCISED", passing(arms_log(replace={"c": arm_line("c", "NOT EXERCISED", pr=0)})), None, 1,
          "FAIL arm c NOT EXERCISED"),
         ("NOT SUPPORTED", passing(arms_log(replace={"c": arm_line("c", "NOT SUPPORTED")})), None, 1,

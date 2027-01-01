@@ -17,7 +17,7 @@ up from it by a quarter a step, so --layers names any step it may end at.
   forcedpr-expected.py [--layers N]       sha256, histogram, checks
   forcedpr-expected.py --pixel X Y        the covering layers at a pixel
   forcedpr-expected.py --dump FILE        the RGBA bytes (bottom row first)
-  forcedpr-expected.py --arm a|b|c|d|e|g [--layers N] [--size S] [--dump FILE]
+  forcedpr-expected.py --arm a|b|c|d|e|g|h [--layers N] [--size S] [--dump FILE]
                                           case 271 (prvariants)'s image of an arm
   forcedpr-expected.py --explain TEXT     TEXT holds 'got 0x%08x want 0x%08x'
                                           and optionally '(x,y)' (the FAIL line)
@@ -41,6 +41,15 @@ clear (0x0123, 0x4567, 0x89ab, 0xcdef). Arm g (a reused scratch slot) is case
 217's picture. Arm f (two RGBA8 attachments) has no
 entry: attachment 0 is case 217's picture and attachment 1 its complement in R,
 G and B (the clear is the same in both).
+
+Arm h is a 1024x1024 depth texture with no colour attachment, read back as the
+words the case's read-back makes of it: R the high and G the low byte of the
+depth in counts of 65535, B and A 255. Its frame is an opening quad on each of
+8x8 cells, --layers filler rectangles and a closing quad on the late cells
+(driver/tools/pvrlab/gl_test_prvariants.inc). The picture is painted from the
+farthest quad to the nearest and is the same at every layer count. The report also
+paints the frame without its opening and without its closing: every
+pixel of the regions that rest on the missing part must change.
 
 Exit status: 0, or 1 when a check fails (coverage, ranks, depth order).
 """
@@ -174,6 +183,7 @@ ARMS = {
     "d": (1024, 1024, 1, "RGBA8", 3 * DEFAULT_LAYERS),
     "e": (1024, 1024, 1, "RGBA16UI", DEFAULT_LAYERS),
     "g": (1024, 1024, 1, "RGBA8", DEFAULT_LAYERS),
+    "h": (1024, 1024, 1, "D16", DEFAULT_LAYERS),
 }
 
 
@@ -212,9 +222,65 @@ def arm_edges(n, size, step):
     return worst
 
 
+def depth_region(x, y):
+    """Arm h: the region of pixel (x, y), y from the bottom."""
+    if y < 128:
+        return "early only"
+    return "early" if (x // 128 + y // 128) % 2 else "late"
+
+
+def depth_quads(n):
+    """Arm h's frame in the order drawn: (part, depth, x0, y0, size)."""
+    cells = [(c, c % 8 * 128, c // 8 * 128) for c in range(64)]
+    late = [c for c in cells if depth_region(c[1], c[2]) == "late"]
+    quads = [("opening", 49152 + 128 * c if (c, x, y) in late else 4096 + 256 * c, x, y, 128) for c, x, y in cells]
+    quads += [("filler", 24576 + 5 * rank(k), k * 173 % 512, 128 + k * 97 % 384, RECT) for k in range(n)]
+    return quads + [("closing", 4096 + 256 * c, x, y, 128) for c, x, y in late]
+
+
+def depth_paint(quads):
+    """The depth each pixel is left with, rows from the bottom; the clear is 65535."""
+    rows = [[65535] * SIZE for _ in range(SIZE)]
+    for _, d, qx, qy, size in sorted(quads, key=lambda q: -q[1]):  # the nearest is painted last
+        for row in rows[qy:qy + size]:
+            row[qx:qx + size] = [d] * size
+    return rows
+
+
+def depth_report(n, dump):
+    quads = depth_quads(n)
+    img = depth_paint(quads)
+    data = b"".join(struct.pack("<I", 0xFFFF0000 | (d & 255) << 8 | d >> 8) for row in img for d in row)
+    if dump:
+        with open(dump, "wb") as f:
+            f.write(data)
+    print("forcedpr-expected: arm h: %d layers, %dx%d x1 D16, no colour" % (n, SIZE, SIZE))
+    print("sha256 %s" % hashlib.sha256(data).hexdigest())
+    fail = 0
+    area = {}
+    for y in range(SIZE):
+        for x in range(0, SIZE, 128):
+            area[depth_region(x, y)] = area.get(depth_region(x, y), 0) + 128
+    print("regions: " + ", ".join("%s %d" % r for r in sorted(area.items())))
+    for part, regions in (("opening", ("early", "early only")), ("closing", ("late",))):
+        lost = depth_paint([q for q in quads if q[0] != part])
+        changed = dict.fromkeys(area, 0)
+        for y in range(SIZE):
+            for x in range(0, SIZE, 128):
+                (want,), got = set(img[y][x:x + 128]), lost[y][x:x + 128]  # a cell has one depth
+                changed[depth_region(x, y)] += sum(got.count(v) for v in set(got) if abs(v - want) >= 256)
+        good = all(changed[r] == (area[r] if r in regions else 0) for r in area)
+        fail |= not good
+        print("without the %s: %s pixels change: %s" % (
+            part, ", ".join("%s %d" % r for r in sorted(changed.items())), "as wanted" if good else "WRONG"))
+    return int(fail)
+
+
 def arm_report(arm, n, size, dump):
     w, h, samples, form, layers = ARMS[arm]
     n = layers if n is None else n
+    if arm == "h":
+        return depth_report(n, dump)
     if size is not None:
         w = h = size
     order = sorted(range(n), key=rank, reverse=True)  # least rank painted last
