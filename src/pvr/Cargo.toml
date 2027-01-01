@@ -53,6 +53,9 @@ pvr-twiddled-maps = []
 # The render kick after a transfer-queue chain waits for it on the GPU
 # (`tq_fence_kick`); read only together with the chain's feature.
 pvr-tq-fence = []
+# A transfer-queue chain that no draw can sample is not built
+# (lazy_chain.rs); read only together with the chain's feature.
+pvr-lazy-chain = []
 # For build.rs: `cfg(mesa_reference)`.
 mesa-reference-table = ["yakogl-gl/mesa-reference-table"]
 no-shader-table = ["yakogl-gl/no-shader-table"]

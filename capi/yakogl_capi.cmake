@@ -300,6 +300,12 @@ function(yakogl_add_capi_archive)
   if(YAKOGL_V3D_TAIL_ORDER)
     list(APPEND _features "v3d-tail-order")
   endif()
+  # The PowerVR back end's lazy mipmap chain (the crate's `pvr-lazy-chain`),
+  # a global too: off unless the image asks for it (the driver's Kconfig
+  # YAKOGL_DRV_GPU_PVR_LAZY_CHAIN).
+  if(YAKOGL_PVR_LAZY_CHAIN)
+    list(APPEND _features "pvr-lazy-chain")
+  endif()
   # The Mali's shader NIR compile path, a global too, read for a Mali
   # archive only (`mali-shader-nir` implies `gpu-mali`, so a PowerVR, Vivante
   # or V3D archive takes no Mali feature): ON (the default, Kconfig

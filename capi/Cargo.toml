@@ -99,6 +99,11 @@ pvr-tq-fence = ["yakogl/pvr-tq-fence"]
 # yakogl crate's own feature; CMake and Kconfig YAKOGL_V3D_TAIL_ORDER). Off
 # by default.
 v3d-tail-order = ["yakogl/v3d-tail-order"]
+# The PowerVR transfer-queue mipmap chain that no draw can sample is not
+# built (the yakogl crate's own feature; CMake YAKOGL_PVR_LAZY_CHAIN, Kconfig
+# YAKOGL_DRV_GPU_PVR_LAZY_CHAIN). It allocates: the archive has its global
+# allocator with it (src/lib.rs). Off by default.
+pvr-lazy-chain = ["yakogl/pvr-lazy-chain"]
 # The Mali's shader NIR compile path by name (the yakogl crate's own feature;
 # CMake YAKOGL_MALI_SHADER_NIR, Kconfig YAKOGL_MALI_SHADER_NIR, both on by
 # default for a Mali archive, which takes the path without it too).
