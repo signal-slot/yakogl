@@ -1166,9 +1166,10 @@ void gc_render_stall_dump(const char *why)
 	g->dump_idle = idle;
 	g->dump_fence = g->fence_done;
 	g->dump_seen = true;
-	LOG_ERR("pm: POWER_CONTROLS 0x%08x MODULE_STATUS 0x%08x PULSE_EATER 0x%08x",
-		gc_rd(g, VIVS_PM_POWER_CONTROLS), gc_rd(g, VIVS_PM_MODULE_STATUS),
-		gc_rd(g, VIVS_PM_PULSE_EATER));
+	LOG_ERR("pm: POWER_CONTROLS 0x%08x MODULE_CONTROLS 0x%08x MODULE_STATUS 0x%08x "
+		"PULSE_EATER 0x%08x",
+		gc_rd(g, VIVS_PM_POWER_CONTROLS), gc_rd(g, VIVS_PM_MODULE_CONTROLS),
+		gc_rd(g, VIVS_PM_MODULE_STATUS), gc_rd(g, VIVS_PM_PULSE_EATER));
 	gc_ring_dump(g);
 	gc_mmu_dump(g);
 	gc_stall_dump_irq(g);

@@ -33,6 +33,7 @@
 #include <zephyr/sys/device_mmio.h>
 #include <zephyr/sys/printk.h>
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include <yakogl_drivers.h>
@@ -78,6 +79,12 @@ static void log_line(void *ctx, uint32_t level, const uint8_t *buf, size_t len)
 	printk("gc_power: %.*s\n", (int)len, (const char *)buf);
 }
 
+/* ffi/vivante.rs: the clock-gating diagnostics of the GPU hang (issue #36745),
+ * for every later yd_gc_hw_init on revision 0x6203: power-on, recovery, power
+ * cycle. CONFIG_YAKOGL_IMX8MN_GC_GPIPE_CG_OFF and _MODULE_CG_OFF set them;
+ * both default n. */
+void yd_gc_rev6203_gating(bool gpipe_cg_off, bool module_cg_off);
+
 int gc_board_power_on(mm_reg_t regs);
 int gc_board_power_on(mm_reg_t regs)
 {
@@ -99,5 +106,10 @@ int gc_board_power_on(mm_reg_t regs)
 
 	rc = yd_gc_power_on_imx8mn(anatop, ccm, gpc, src, &env, mark, NULL);
 	printk("gc_power: imx8mn power-up rc=%d\n", rc);
+	yd_gc_rev6203_gating(IS_ENABLED(CONFIG_YAKOGL_IMX8MN_GC_GPIPE_CG_OFF),
+			     IS_ENABLED(CONFIG_YAKOGL_IMX8MN_GC_MODULE_CG_OFF));
+	printk("gc_power: rev6203 gating diagnosis: gpipe-cg-off %s, module-cg-off %s\n",
+	       IS_ENABLED(CONFIG_YAKOGL_IMX8MN_GC_GPIPE_CG_OFF) ? "on" : "off",
+	       IS_ENABLED(CONFIG_YAKOGL_IMX8MN_GC_MODULE_CG_OFF) ? "on" : "off");
 	return rc;
 }

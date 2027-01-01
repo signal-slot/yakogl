@@ -308,10 +308,14 @@ fn a_submit_outside_the_carveout_is_refused_on_the_st_identity() {
 
 /* ---- the PPU flop reset at every ring init (hw::HwOptions::flop_reset) ---- */
 
-const OFF: hw::HwOptions =
-    hw::HwOptions { ahb_reset_release: false, flop_reset: false, sh_eu_cg_off: false, clock_gate_part: None };
-const ON: hw::HwOptions =
-    hw::HwOptions { ahb_reset_release: false, flop_reset: true, sh_eu_cg_off: false, clock_gate_part: None };
+const OFF: hw::HwOptions = hw::HwOptions {
+    ahb_reset_release: false,
+    flop_reset: false,
+    sh_eu_cg_off: false,
+    clock_gate_part: None,
+    rev6203_gating: hw::Rev6203Gating { gpipe_cg_off: false, module_cg_off: false },
+};
+const ON: hw::HwOptions = hw::HwOptions { flop_reset: true, ..OFF };
 
 /// The words of the ring where the job's segment starts (right after the
 /// first idle loop) and where its new idle loop is.

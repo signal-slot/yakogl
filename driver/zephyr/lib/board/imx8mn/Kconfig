@@ -30,6 +30,32 @@ config YAKOGL_IMX8MN_GPU_SRC_RESET
 	  is for the board to show (docs/notes/imx8mn-soc-vs-imx8mp.md,
 	  section 1.5); off leaves the SRC unmapped and untouched.
 
+config YAKOGL_IMX8MN_GC_GPIPE_CG_OFF
+	bool "i.MX 8M Nano: GPU hang diagnosis, GPIPE clock gating off"
+	default n
+	depends on YAKOGL_IMX8MN_GPU_POWER
+	help
+	  For the diagnosis of the GPU hang in glmark2's [loop] scenes (issue
+	  #36745); not a known fix. Every GPU init (power-on, recovery, power
+	  cycle) on the GC7000UL revision 0x6203 also sets PM_MODULE_CONTROLS
+	  (0x104) bit 22, "Disable GPIPE clock gating", as NXP's galcore does
+	  on this chip. No other revision is changed. To be removed or made
+	  the default when the hang is settled. The line "gc_power: rev6203
+	  gating diagnosis: ..." says which way the image is built.
+
+config YAKOGL_IMX8MN_GC_MODULE_CG_OFF
+	bool "i.MX 8M Nano: GPU hang diagnosis, all module clock gating off"
+	default n
+	depends on YAKOGL_IMX8MN_GPU_POWER
+	help
+	  For the diagnosis of the GPU hang in glmark2's [loop] scenes (issue
+	  #36745); not a known fix. Every GPU init (power-on, recovery, power
+	  cycle) on the GC7000UL revision 0x6203 leaves PM_POWER_CONTROLS
+	  (0x100) bit 0, ENABLE_MODULE_CLOCK_GATING, clear, so no GPU module
+	  is clock-gated. It costs power. No other revision is changed. To be
+	  removed or made the default when the hang is settled. The same
+	  console line as above says which way the image is built.
+
 config YAKOGL_BOARD_IMX8MN_SCREEN
 	bool "i.MX 8M Nano EVK: board_show() puts the window on the HDMI output"
 	depends on YAKOGL_BOARD_IMX8MN && YAKOGL_IMX8MN_GPU_POWER
