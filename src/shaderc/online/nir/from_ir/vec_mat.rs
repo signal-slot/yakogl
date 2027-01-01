@@ -25,7 +25,9 @@
 //! temporary; a 32-bit matrix (an input, a highp local) is `f2fmp` of it,
 //! an expression of a matrix operand, flattened before the product
 //! (precision.rs [`Tx::convert_matrix`]); a 16-bit variable (a mediump or
-//! lowp uniform, a 16-bit local) is read as it is.
+//! lowp uniform, a 16-bit local) is read as it is. A structure's matrix is no
+//! variable of its own: its columns are read through its chain
+//! (matrix.rs [`Tx::element_column`]), and it is 32-bit.
 //!
 //! What this file builds is the lowered product of a vector and a matrix
 //! that are each a whole variable's read: the references of
@@ -37,7 +39,7 @@
 //! refused as before ("a variable read once for several users", alu.rs).
 
 /* the scope this code had in the one file: the parent's imports and items */
-use super::locals::{column_load, Matrix};
+use super::locals::{column_load, Matrix, Place};
 use super::*;
 use crate::shaderc::online::ir::GlslPrecision;
 
@@ -228,6 +230,15 @@ fn parts<'m>(m: &'m Module<'_>, read: ValueId) -> impl Iterator<Item = ValueId> 
     (0..read.0 as usize).filter(move |&k| part(k)).map(|k| ValueId(k as u32))
 }
 
+/// The columns' values of the `v * m` of `n` columns whose first dot is
+/// `root`.
+fn columns(m: &Module<'_>, root: ValueId, n: u8) -> [ValueId; 4] {
+    core::array::from_fn(|j| match m.def(ValueId(root.0 + (j as u32).min(u32::from(n) - 1))) {
+        Some(&Op::Alu(_, [_, c, _])) => c.val,
+        _ => root,
+    })
+}
+
 impl<'a> Tx<'_, '_, '_, 'a> {
     /// The `v * m` whose first dot is `root`, as GLSL IR has it when
     /// glsl_to_nir runs (this file's head): the matrix's conversion
@@ -249,8 +260,17 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         };
         /* the matrix: a 16-bit variable as it is, any other `f2fmp` of it
          * flattened (precision.rs) */
-        let mvar = self.matrix_place(p.x)?;
-        let mat = if self.place_bits(mvar) == 16 { mvar } else { self.convert_matrix(mvar, 16)?.into() };
+        let cols = columns(m, root, p.n);
+        let mat: Place = if super::matrix::member_columns(m, &cols[..usize::from(p.n)]) {
+            self.convert_element(&cols[..usize::from(p.n)], p.rows, 16)?.into()
+        } else {
+            let at = self.matrix_place(p.x)?;
+            if self.place_bits(at) == 16 {
+                at
+            } else {
+                self.convert_matrix(at, 16)?.into()
+            }
+        };
         /* the vector: a 16-bit variable read again for each column, a
          * 32-bit one's `f2fmp` stored in `mat_op_to_vec` */
         let vop = *m.def(p.vec).ok_or(shape("a vector times a matrix"))?;
@@ -320,8 +340,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// The 32-bit `v * m` (a highp product, no `lower_precision`
     /// conversion): `do_mul_vec_mat` on the operands as they are, per
     /// column the vector's read, the column's, the dot and the column's
-    /// assignment to the 32-bit `flattening_tmp`. An operand that is not
-    /// 32 bits wide stays refused.
+    /// assignment to the 32-bit `flattening_tmp`. A 16-bit matrix is
+    /// converted first; a vector that is not 32 bits wide stays refused.
     fn highp_vec_mat(&mut self, root: ValueId, p: Product) -> Result<(), PassError> {
         let m = self.m;
         let op = match p.dot {
@@ -330,6 +350,25 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             _ => NirOp::Fdot4,
         };
         let vop = *m.def(p.vec).ok_or(shape("a vector times a matrix"))?;
+        let cols = columns(m, root, p.n);
+        let member = super::matrix::member_columns(m, &cols[..usize::from(p.n)]);
+        /* a 16-bit matrix: `f162f` of it, flattened ahead of the product */
+        let half = !member
+            && match p.x {
+                Matrix::Uniform(u) => matches!(m.uniform_word_of(u), Some(GlslPrecision::Medium | GlslPrecision::Low)),
+                Matrix::Local(base) => self.local_bits(crate::shaderc::online::ir::LocalId(base as u32)) == 16,
+                Matrix::Input(_) => false,
+            };
+        let wide = if half {
+            let at = self.matrix_place(p.x)?;
+            if self.place_bits(at) == 16 {
+                Some(self.convert_matrix(at, 32)?)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
         for j in 0..p.n {
             let x = self.load(vop)?;
             let d = self.b.sh.def(x.def);
@@ -340,11 +379,18 @@ impl<'a> Tx<'_, '_, '_, 'a> {
              * variable is made at its first use, and the order of the
              * inputs is the order `gl_nir_lower_packed_varyings` unpacks
              * them in */
-            let mat = self.matrix_place(p.x)?;
-            if self.place_bits(mat) != 32 {
-                return Err(shape("a 32-bit vector times a matrix of a 16-bit matrix (not built)"));
-            }
-            let c = self.column(mat, j)?;
+            let c = if member {
+                self.element_column(cols[usize::from(j)])?
+            } else {
+                let mat = match wide {
+                    Some(t) => t.into(),
+                    None => self.matrix_place(p.x)?,
+                };
+                if self.place_bits(mat) != 32 {
+                    return Err(shape("a 32-bit vector times a matrix of a 16-bit matrix (not built)"));
+                }
+                self.column(mat, j)?
+            };
             self.b.fp_math_ctrl = 0;
             let d = self.b.alu_comps(op, 0, &[AluSrc::from(x.def), AluSrc::from(c)]);
             self.b.fp_math_ctrl = fp::FAST_MATH;
