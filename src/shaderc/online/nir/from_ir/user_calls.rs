@@ -585,7 +585,9 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
                     words.push(arena, (local.0, word)).map_err(oom)?;
                     let d = locals.as_slice()[l];
                     if d.array_len != 1 {
-                        return Err(shape("a parameter of several slots (a matrix, or an ES 3.00 array)"));
+                        return Err(shape(
+                            "a parameter of several slots (an out matrix, an array of structures or of matrices)",
+                        ));
                     }
                     /* a fresh name: two calls' locals of one parameter are
                      * two variables (glsl.rs `same_run`) */

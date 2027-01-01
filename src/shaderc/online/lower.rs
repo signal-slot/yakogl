@@ -6113,12 +6113,24 @@ impl<'a> Lower<'_, 'a> {
                 },
                 /* a structure or an array: one variable of its type
                  * ([`ir::Aggregate::Decl`]), as a declaration's */
-                (run @ (Run::Struct(_) | Run::Array(_)), None) if !self.ast.es3 => {
+                (run @ (Run::Struct(_) | Run::Array(_)), None) => {
                     let len = run.elements().map_or(0, u32::from);
                     let line = self.line;
                     match self.aggregate_type(p.ty.base, len, word, line, 0) {
                         Ok(ty) => {
-                            self.aggregates.push(self.a, ir::Aggregate::Decl { first: b.param.id, ty })?;
+                            /* an ES 3.00 array has its declaration's
+                             * ([`Lower::alloc_var`]), of no qualifier of
+                             * the parameter's */
+                            let (first, new) = (b.param.id, ir::Aggregate::Decl { first: b.param.id, ty });
+                            let old = self
+                                .aggregates
+                                .as_mut_slice()
+                                .iter_mut()
+                                .find(|x| matches!(**x, ir::Aggregate::Decl { first: f, .. } if f == first));
+                            match old {
+                                Some(x) => *x = new,
+                                None => self.aggregates.push(self.a, new)?,
+                            }
                             ir::CallParam::Run {
                                 first: b.param.id,
                                 slots: u16::from(run.slots()),
@@ -6141,7 +6153,8 @@ impl<'a> Lower<'_, 'a> {
                     ir::CallParam::Matrix { first: b.param.id, cols: n, word }
                 }
                 _ => {
-                    refused = Some("a parameter of several slots (a matrix, or an ES 3.00 array)");
+                    refused =
+                        Some("a parameter of several slots (an out matrix, an array of structures or of matrices)");
                     ir::CallParam::Sampler
                 }
             };

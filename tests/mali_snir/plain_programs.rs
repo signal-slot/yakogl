@@ -192,6 +192,17 @@ fn an_es3_matrix_parameter_is_mesa_s() {
     programs_are_mesa_s("es3_matrix_param");
 }
 
+/// Structure and array parameters of a GLSL ES 3.00 function: a light or a
+/// material passed in, an element of a uniform array of lights in a loop,
+/// at a constant or a run-time index (`loop`, `loopn`, `ustructdy`), an
+/// `inout` accumulator (`acc*`, `hist`), `out` ones, and local arrays read
+/// at a constant or a run-time index.
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn es3_structure_and_array_parameters_are_mesa_s() {
+    programs_are_mesa_s("es3_run_param");
+}
+
 /// A matrix constructor of computed arguments, and a function that returns
 /// one.
 #[test]
