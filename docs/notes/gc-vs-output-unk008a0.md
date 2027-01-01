@@ -3,12 +3,15 @@
 # GC7000UL: VS_HALTI5_UNK008A0 and the cost of vertex outputs
 
 How `src/vivante/shader.rs` `vs_halti5_unk008a0` sets field C of
-`VS_HALTI5_UNK008A0` (0x008A0), and why it is not Mesa's word for two
-outputs or more. Measured with gl_test case 262 `vsfscost` on the
-Armadillo-X2 (i.MX 8M Plus, GC7000UL), record slice
-`tools/cts/log/2026-12-21-x2-gltest-9a0f677b-vsfscost/`.
+`VS_HALTI5_UNK008A0` (0x008A0), now named as the vertex shader's result
+window size; why it is not Mesa 26.2.1's word for two outputs or more; and
+how our words compare with NXP's driver and Mesa 26.3. Measured with gl_test
+case 262 `vsfscost` on the Armadillo-X2 (i.MX 8M Plus, GC7000UL), record
+slice `tools/cts/log/2026-12-21-x2-gltest-9a0f677b-vsfscost/`.
 
-## 1. The word
+## 1. The words and their fields
+
+### Mesa 26.2.1, which ours started from
 
 Mesa etnaviv 26.2.1 `etnaviv_emit.c:140`, on every HALTI5 core:
 
@@ -16,10 +19,79 @@ Mesa etnaviv 26.2.1 `etnaviv_emit.c:140`, on every HALTI5 core:
 VS_HALTI5_UNK008A0 = 0x0001000e | ((0x110 / vs_output_count) << 20)
 ```
 
-The rnndb header splits it into A (bits 0-5, 0xe), B (bits 12-18, 0x10)
-and C (bits 20-28, `0x110 / count`). No source says what the fields
-mean; Mesa took the value from the vendor driver's streams.
 `vs_output_count` is the position, the varyings and the point size.
+"Mesa's word" below means this one.
+
+### The names
+
+Mesa main names the fields since merge request 44701 (September 2026, in
+Mesa 26.3): commits `05e6c9622e13` (the two words are derived at shader
+link), `40aa77ac5d76` (how the unified shader cache is split) and
+`e3be2786ead0` (the chip's values that it needs). The register headers of
+the same merge request (commit `a544bebdd3a0`, from rnndb `f632c68435be`)
+call 0x8A0 `VS_VERTEX_CACHE_CONFIG`:
+
+| Bits of 0x8A0 | Name in Mesa 26.3 | Name before, and here |
+| --- | --- | --- |
+| 0-5 | `ATTRIB_CACHE_SIZE` | A |
+| 12-18 | `VERTEX_BATCH_SIZE` | B |
+| 20-28 | `RESULT_WINDOW_SIZE` | C |
+
+`VS_HALTI5_OUTPUT_COUNT` (0x870) holds the output count from bit 0 and, in
+bits 8-18, `SIZE`.
+
+### The values Mesa 26.3 derives
+
+Let `budget` be the KB of the shader cache left for vertex results, `count`
+the outputs (as above), `max` the chip's largest result window and `cores`
+its shader cores. In integer arithmetic:
+
+- `room = 16 * budget / count`, `wide = 4 * room / 3 - 2`,
+  `narrow = 4 * room / 5 - 1`;
+- the result window is the smaller of `wide` and `max` if `wide` is over 64,
+  otherwise `narrow` held between 3 and the smaller of 31 and `max`;
+- the batch size is `4 * min(cores, narrow)`;
+- `ATTRIB_CACHE_SIZE` is `budget + 1`, and `SIZE` of 0x870 is `count` times
+  the batch size.
+
+NXP's `gc_feature_database.h` (Mesa's copy,
+`src/etnaviv/hwdb/nxp/gc_feature_database.h`) gives the revisions 0x6203
+(i.MX 8M Nano) and 0x6204 (i.MX 8M Plus) `RESULT_WINDOW_MAX_SIZE` = 0x10,
+`USC_MAX_PAGES` = 8, `L1CacheSize` = 8, two shader cores and no
+tessellation shaders. Mesa's cache split makes `budget` 4 of these.
+
+### What NXP's driver and ours write for one output
+
+NXP's driver was captured on the i.MX 8M Nano EVK
+(`tools/vivante/galcore-capture/`) for glmark2's `[function]` and `[loop]`
+scenes, whose vertex shaders have one output. Its words are the ones the
+formula above gives.
+
+| | NXP's driver, and Mesa 26.3 | Ours (Mesa 26.2.1's) |
+| --- | --- | --- |
+| 0x8A0 | `0x01008005` | `0x1101000e` |
+| `ATTRIB_CACHE_SIZE` | 5 | 14 |
+| `VERTEX_BATCH_SIZE` | 8 | 16 |
+| `RESULT_WINDOW_SIZE` | 16 | 272 |
+| 0x870 | `0x0801` | `0x1001` |
+| output count, `SIZE` | 1, 8 | 1, 16 |
+
+Our word asks for a result window of 272 on a chip whose limit is 16, and
+differs in the other three sizes too. That this causes the GPU hang in
+glmark2's `[loop]` scenes is a hypothesis under test (issue #36745), not a
+finding.
+
+### The result window for more outputs
+
+| outputs | Mesa 26.2.1 | ours on the GC7000UL | Mesa 26.3 |
+| --- | --- | --- | --- |
+| 1 | 272 | 272 | 16 |
+| 2 | 136 | 34 | 16 |
+| 4 | 68 | 17 | 11 |
+| 8 | 34 | 8 | 5 |
+
+Mesa 26.3 also gives `ATTRIB_CACHE_SIZE` 5 and a batch size of 8 at each of
+these counts, where ours keeps 14 and 16.
 
 ## 2. What C does on the GC7000UL
 
@@ -58,6 +130,28 @@ another's.
 The C bring-up path (`driver/src/vivante/gc_draw.c`) writes Mesa's word
 for its one triangle; it is not a measure of shader speed.
 
+### The quarter value, with the fields named
+
+C is the result window size, so case 262 measured that a smaller window
+makes the vertex stage faster, down to a point. The quarter is still only a
+measured rule: it was not derived from the chip's cache sizes, and it is not
+the word NXP's driver or Mesa 26.3 would write.
+
+- Against the limit of 16: the quarter asks for 34 at two outputs and 17 at
+  four, and is within the limit from five outputs on. One output keeps 272,
+  and no one-output arm wrote a window within the limit.
+- At eight outputs the quarter (8) and the eighth (4) are both within the
+  limit and ran the same. Half (17) and Mesa 26.2.1's (34) are above it and
+  were slower, Mesa's by far the most. So the chip does not simply take a
+  value above the limit as 16.
+- Not known: what the chip does with a window above its limit, and why a
+  large one slows the vertex stage. No arm wrote Mesa 26.3's words or
+  changed `ATTRIB_CACHE_SIZE`, `VERTEX_BATCH_SIZE` or 0x870.
+
+Mesa's commit `05e6c9622e13` reports that constants taken from one core made
+transform feedback drop vertices on others where the result window was too
+large.
+
 ## 3. What this is not
 
 - Not a vertex-fragment interaction. Without varyings the vertex time and
@@ -75,7 +169,7 @@ for its one triangle; it is not a measure of shader speed.
 ## 4. Checks
 
 - `shader.rs` `unk008a0_tests`: both words for every output count
-  1..17, fields A and B as Mesa's, and the built part's word (the quarter
+  1..17, fields A and B as Mesa 26.2.1's, and the built part's word (the quarter
   without `vivante-st`, Mesa's with it).
 - `tests/gc_varying_rows.rs`: the word a real draw writes, 8 and 15
   outputs, in both builds.
