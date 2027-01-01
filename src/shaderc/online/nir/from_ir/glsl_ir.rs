@@ -495,11 +495,13 @@ pub(super) fn grafts<'a>(
             matches!(chain[k], Chain::Root(_))
                 && matches!(m.def(ValueId(k as u32)), Some(&Op::Alu(_, [_, v, _])) if v.val.0 as usize == r)
         });
-        if vector.is_some()
-            && chain[r] == Chain::Inner
-            && n == 1
-            && super::matrix::is_stored_lanes_read(m, uses, chain, &m.instrs[s])
-        {
+        /* of a `v * m` (vec_mat.rs), whose dots take the vector whole */
+        let row = super::vec_mat::product_of_vector(m, chain, ValueId(r as u32));
+        let lanes = match row {
+            Some(_) => width(m, src.val) == d.ty.comps,
+            None => vector.is_some() && chain[r] == Chain::Inner,
+        };
+        if lanes && n == 1 && super::matrix::is_stored_lanes_read(m, uses, chain, &m.instrs[s]) {
             chain[src.val.0 as usize] = Chain::Inner;
             chain[s] = Chain::GraftStore;
             continue;
@@ -552,11 +554,12 @@ pub(super) fn grafts<'a>(
          * the right-hand side goes to (lower_mat_op_to_vec.cpp:329-354),
          * or a matrix constructor's argument, whose `mat_ctor_vec`'s it
          * goes to (mat_ctor.rs): made there, not at the read */
-        let key = match vector {
-            Some(root) => Some(root as u32),
-            None => arguments[r].then_some(r as u32),
+        let key = match (row, vector) {
+            (Some(root), _) => Some(root.0),
+            (None, Some(root)) => Some(root as u32),
+            (None, None) => arguments[r].then_some(r as u32),
         };
-        if let (Chain::Inner, Some(key)) = (chain[r], key) {
+        if let (Chain::Inner | Chain::VecMatPart, Some(key)) = (chain[r], key) {
             chain[s] = Chain::GraftStore;
             chain[r] = Chain::DeferGraft { graft: Id24::new(s as u32), store: key };
             continue;
