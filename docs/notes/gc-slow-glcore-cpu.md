@@ -10,6 +10,13 @@
 > What this note says of the deleted parts and their tests is history: the counts are
 > of the tree that had them.
 
+> `src/vivante/ds_cache.rs`, the back end's table of depth/stencil surfaces,
+> is deleted (issue #24), with `resolve_depth`, `seed_depth` and its other
+> functions: every depth and stencil image is its GL object's own owned
+> resource, read and written on the CPU through the texel hooks
+> (`gc-tiled-storage.md` section 6). What this note says of `ds_cache` is
+> history.
+
 Plan #328 (issues #1204, #1106), item `glcore-cpu-profile`. Investigation only:
 no code changed, no board used. (The figures are at `d0f5813e`, before
 plan #355's default-off knobs: `gc_tiled_rt`, and W10's and W11's, which are

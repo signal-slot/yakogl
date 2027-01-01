@@ -29,9 +29,10 @@ study and the record of the deleted design; this block is the present.
   `ds_cache::depth_view`, `depth_view_gen` and `depth_view_layout`.
 - The GC answers `backend::samples_rendered_depth` with no, always
   (`gc_depth_sampled`, `src/vivante/hooks.rs`). The GL core does not ask
-  for an owned depth texture (`gl::texture::depth_for_draw` returns first);
-  a depth texture that is not owned has its depth resolved into its texels
-  (`ds_cache::resolve_depth`), as with the old knob at 0.
+  for an owned depth texture (`gl::texture::depth_for_draw` returns first).
+  There is no CPU depth resolve on the GC: `src/vivante/ds_cache.rs` and its
+  `resolve_depth` are deleted too, the table's `depth_resolve` entry is empty,
+  and every `ds_cache::` name below is history.
 - Between a depth write and a draw that samples the same storage there is
   the flush every draw starts with (`emit_flushes`, `backend.rs`:
   `FLUSH_CACHE` COLOR, DEPTH, TEXTURE and SHADER_L1, then TEXTUREVS, and
@@ -45,9 +46,7 @@ study and the record of the deleted design; this block is the present.
 - Tests: `tests/gc_tiled_storage_depth_sample.rs` (the descriptor against
   Mesa's golden, a texture deleted under its sampling kick),
   `tests/gc_tiled_storage_depth_rt.rs`, `tests/gc_depth_exact_readers.rs`,
-  `tests/es3_shadow_state_gc.rs`, `tests/es3_shadow32f_gc.rs`, and the unit
-  test `rendered_depth_is_never_sampled_from_a_cached_surface`
-  (`src/vivante/backend_tests.rs`).
+  `tests/es3_shadow_state_gc.rs` and `tests/es3_shadow32f_gc.rs`.
 - gl_test case 222 `dtpu` is retired (SKIP by name), and its page code, its
   record self-test and its decoder are deleted with it
   (`gl_test_dtpu.inc`, `dtpu_record_test.c`, `tools/cts/imx8mp-dtpu-page.py`).

@@ -12,12 +12,22 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `a917d123`, `22c527cb0556f3a1ac4445aaa52cc532760928d5`, `0d21ab47`, `b6a25bc9`, `f1eb2730`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+> `src/vivante/tiled_rt.rs`, the 32-bit tiled shadow, is deleted with its knob
+> `gc_tiled_rt` (`gc_debug_set_tiled_rt`), its tile-status tables and its
+> tests, and so is `src/vivante/ds_cache.rs`, the depth/stencil surfaces
+> (issue #24). Colour textures and one-sample colour renderbuffers are owned
+> TILED storage drawn in place, and every depth and stencil image is its GL
+> object's own resource (`gc-tiled-storage.md` section 6). What this note says
+> of the knob, its counts, its predictions and `ds_cache` is history.
+> `src/vivante/depth_sample.rs`, the D24X8 depth view, is deleted too: an
+> owned depth texture is sampled in place.
+
 GC7000: the host breakdown of one glmark2 `shadow` and `refract` frame (GL
 calls, CPU passes over GPU memory, waits, kicks), the ranked causes of their
 slow frames on the i.MX8MP (board work measured on the Armadillo-X2 in place
 of the Verdin iMX8MP) with a fix for each, and the PERF values that confirm
-them. With the depth view as the default no CPU depth resolve runs, and both
-scenes are held by the display (see "W7+W8 on the X2" below). Board run results are slice
+them. With the depth view (deleted since) as the default, no CPU depth resolve ran,
+and both scenes were held by the display (see "W7+W8 on the X2" below). Board run results are slice
 directories under `tools/cts/log/<date>-x2-glmark2-<sha8>/`; this note holds
 no run figure.
 

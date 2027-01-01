@@ -12,6 +12,14 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`, `c47e81bd`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+> `src/vivante/tiled_rt.rs`, the 32-bit tiled shadow, is deleted with its knob
+> `gc_tiled_rt` (`gc_debug_set_tiled_rt`), its tile-status tables and its
+> tests, and so is `src/vivante/ds_cache.rs`, the depth/stencil surfaces
+> (issue #24). Colour textures and one-sample colour renderbuffers are owned
+> TILED storage drawn in place, and every depth and stencil image is its GL
+> object's own resource (`gc-tiled-storage.md` section 6). What this note says
+> of the knob, its counts, its predictions and `ds_cache` is history.
+
 Plan #328, item terrain-stream-diff, issue #1204. `gc-slow-terrain.md` counts
 terrain's 52 kicks and prices them. `gc-slow-stream-diff.md` (item
 stream-diff, on main at `31869a4c`) puts shadow's and refract's streams beside
