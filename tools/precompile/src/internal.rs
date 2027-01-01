@@ -93,7 +93,7 @@ fn own_texel(text: &str, plain: &yakogl::shaderc::ShcShader) -> Result<(Vec<u32>
     }
     // SAFETY: the code is `usc_dw` words in the keep arena `_keep` holds open.
     let code = unsafe { core::slice::from_raw_parts(sh.usc, sh.usc_dw as usize) };
-    Ok((code.to_vec(), sh.temps.into()))
+    Ok((code.to_vec(), sh.temps))
 }
 
 #[cfg(feature = "gpu-vivante")]
