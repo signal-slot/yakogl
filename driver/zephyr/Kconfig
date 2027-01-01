@@ -512,6 +512,21 @@ config YAKOGL_DRV_GPU_VIVANTE_1000MHZ
 	  are at most 1000 MHz; mux 100 is SYSTEM_PLL2_CLK (1000 MHz). Only in the
 	  SoC's overdrive mode (VDD_SOC 0.95 V); AXI stays at 800 MHz and AHB at
 	  400 MHz. driver/rust/src/gpu/vivante/power.rs.
+
+config YAKOGL_DRV_GPU_VIVANTE_COUNTER_CHECK
+	bool "GC7000: print the stall dump's counter lines once from a healthy GPU"
+	default n
+	help
+	  The stall dump reads the vertex and pixel shader instruction counters
+	  and the pixels-drawn counter twice each and says "rising" or
+	  "constant". A counter that never counts on this GPU also reads
+	  "constant". With this on, the image prints the same lines once from
+	  a GPU that draws (after the 60th and the 90th submit, each pair of
+	  reads 30 submits apart), after a line "counter check: no stall".
+	  It writes MC_PROFILE_CONFIG0 meanwhile and then puts back what
+	  gc_render_perf_select() chose, which starts the check again when it
+	  is called: a measurement with those counters is built without this.
+
 config YAKOGL_DRV_GPU_VIVANTE_INIT_PRIORITY
 	int "Init priority"
 	default 90
