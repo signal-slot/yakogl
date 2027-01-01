@@ -2149,8 +2149,12 @@ impl<'a> Lower<'_, 'a> {
         Ok(())
     }
 
-    /// The shadow slot for `name`, if it has one.
+    /// The shadow slot for `name`, if it has one and no local or parameter
+    /// here hides the output or input it is of (section 4.2.3).
     fn shadow_of(&self, name: &str) -> Option<Local<'a>> {
+        if self.scope.as_slice().get(self.scope_base..).is_some_and(|s| s.iter().any(|l| l.name == name)) {
+            return None;
+        }
         self.shadows.as_slice().iter().find(|(n, _)| *n == name).map(|(_, l)| *l)
     }
 
@@ -16605,6 +16609,32 @@ mod varying_span_tests {
             e.msg,
             "a member of a structure between the stages must be a float or integer scalar, vector or matrix"
         );
+    }
+
+    /// A parameter or a local of the name of a fragment output that is read
+    /// back is that variable, not the output (section 4.2.3).
+    ///
+    /// Revert check: without the scope's question in [`Lower::shadow_of`]
+    /// the writes to `color` in `twice` and in the block go to the output,
+    /// and the member of `color.x` is refused.
+    #[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+    #[test]
+    fn a_parameter_hides_the_output_of_its_name() {
+        let vs = "#version 300 es\nin vec4 p;\nin float in0;\nout float v;\n\
+                  void main() { gl_Position = p; v = in0; }";
+        let fs = "#version 300 es\nprecision highp float;\nin float v;\nout vec4 color;\n\
+                  struct In { vec2 a; };\nstruct S { In x; float y; };\n\
+                  vec3 twice(vec3 color) { color.x *= 2.0; color.z = 7.0; return color; }\n\
+                  float sum(S color) { return color.x.a.x + color.x.a.y * color.y; }\n\
+                  void main() {\n\
+                  color = vec4(0.0, 5.0, 0.0, 0.0);\n\
+                  color.xyz += twice(vec3(v));\n\
+                  { vec2 color = vec2(v); color.y += 1.0; color[0] = 2.0; }\n\
+                  float k[2];\n\
+                  for (int color = 0; color < 2; color++) { k[color] = float(color) + 2.0; }\n\
+                  S s; s.x.a = vec2(v, 2.0); s.y = k[1];\n\
+                  color.w += sum(s);\n}";
+        assert_eq!(colour(vs, fs, 4.0), [8.0, 9.0, 7.0, 10.0]);
     }
 
     /// `varying float var[4]`: written element by element in the vertex
