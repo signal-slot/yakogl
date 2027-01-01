@@ -57,8 +57,8 @@ pub struct ChipProfile {
     pub constants: u32,
     /// `gcFEATURE_VALUE_VaryingCount` (`vivante::state::GC_MAX_VARYINGS`).
     pub varyings: u32,
-    /// `gcFEATURE_VALUE_Streams` (the GL core's `MAX_VERTEX_ATTRIBS`,
-    /// [`super::GC_MAX_VERTEX_ELEMENTS`]).
+    /// `gcFEATURE_VALUE_Streams` ([`super::GC_MAX_VERTEX_ELEMENTS`]: bounds
+    /// both the streams and the vertex elements the back end programs).
     pub streams: u32,
     /// `gcFEATURE_VALUE_NumPixelPipes`.
     pub pixel_pipes: u32,

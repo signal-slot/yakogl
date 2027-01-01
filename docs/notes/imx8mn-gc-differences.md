@@ -93,7 +93,7 @@ The board's GPU reports **8** vertex streams, not the row's 16. The image printe
 
 The tree has two stream values for this part:
 
-- **16**: `streams` of the back-end profile `GC7000UL_IMX8MN` (`T:src/core/gpu/vivante/profile.rs`), the hwdb row's `Streams` [M:17981]. The GL core reports it as `MAX_VERTEX_ATTRIBS`, and it bounds the streams the back end programs (`GC_MAX_VERTEX_ELEMENTS`). It does **not** match the stream count the board printed.
+- **16**: `streams` of the back-end profile `GC7000UL_IMX8MN` (`T:src/core/gpu/vivante/profile.rs`), the hwdb row's `Streams` [M:17981]. It becomes `GC_MAX_VERTEX_ELEMENTS` (`T:src/core/gpu/vivante.rs`), which bounds both the streams and the vertex elements the back end programs. It is not where `GL_MAX_VERTEX_ATTRIBS` comes from: GL reports the fixed `MAX_VERTEX_ATTRIBS` (`T:src/core/gl_limits.rs`). It does **not** match the stream count the board printed, and a draw with more than 8 separate streams has not been tested on the board.
 - **8**: `streams` of the driver's database row `hw::DB_IMX8MN` (`T:driver/rust/src/gpu/vivante/hw.rs`), inherited from `DB_IMX8MP`. It is the `stream_count` the driver's identify returns, and it matches the board. The driver's test of the i.MX8MP identity calls the database's 8, the value this row inherits, a documented difference from the 16 of the former C table (`T:driver/rust/src/gpu/vivante/tests.rs`).
 
 The 8M Nano's reference manual says "8 Vertex DMA streams" and "up to 16 programmable elements per vertex" [sources section 4.1, RM:3341]: its stream count agrees with the board's 8, and its 16 counts elements, not streams. The 0x6202 row `gc7000UL_6200` also has 8 [M:15299], but no board has read that revision, so it is not a profile (`lookup` returns `None` for it).
@@ -107,6 +107,19 @@ The 8M Nano's reference manual says "8 Vertex DMA streams" and "up to 16 program
 - Linux's etnaviv applies a clock-gating workaround to revisions 0x6202 and 0x6203 and not to 0x6204 [sources section 7 row 22, `drivers/gpu/drm/etnaviv/etnaviv_gpu.c:645-653` of Linux v6.12]. That is the kernel driver's power code, not the command stream. It is for the SoC power item to compare with the board's behaviour.
 - The workaround is in `hw::init_with`: on model 0x7000 revision 0x6203 it ORs PM_MODULE_CONTROLS bit 7 (`DISABLE_MODULE_CLOCK_GATING_TX`, 0x80) into the value it writes; revision 0x6202 gets bits 5, 6 and 7 (SE, RA, TX); revision 0x6204 gets none. PM_POWER_CONTROLS bit 0 stays on, as in etnaviv (`drivers/gpu/drm/etnaviv/etnaviv_gpu.c` v6.12 :645-655, `state_hi.xml.h` for the bit names). The caller gives the part's model and revision through `HwOptions::clock_gate_part` (`yd_gc_hw_init` reads them), so the recorded register traces gain no read. Pinned by `tests_clockgate.rs`.
 - The GPU's base (0x38000000, window 0x8000), interrupt (GIC SPI 3) and clocks (core and shader at 600 MHz under galcore) are in [board] section 1.3; our image runs them at 600 MHz too, from the GPU PLL as NXP's BSP does (section 6). Power domain, clocks and reset belong to the SoC code.
+
+### 4.5 What NXP's driver writes to the clock-gating registers
+
+galcore 6.4.11.p4 in the board's Linux was read while it rendered (the board reading of 2027-01-01, issue #36961):
+
+| Register | galcore | What it says |
+|---|---|---|
+| 0x100 `PM_POWER_CONTROLS` | 0x00140021 | bit 0 set: module clock gating is on |
+| 0x104 `PM_MODULE_CONTROLS` | 0x00430080 | bits 7, 16, 17 and 22 set: bit 22 set means GPIPE clock gating is off |
+
+Our `hw::init_with` (`T:driver/rust/src/gpu/vivante/hw.rs`) also turns module clock gating on, and on this part sets bits 7, 16 and 17 of 0x104 but, by default, not bit 22 (4.4 has bit 7; 16 and 17 are the rasteriser's HZ and EZ gating disables). It is set only with `HwOptions::rev6203_gating.gpipe_cg_off` (Kconfig `YAKOGL_IMX8MN_GC_GPIPE_CG_OFF`, default n).
+
+`PM_MODULE_STATUS` (0x108) changed between 0x00200070, 0x00200030 and 0x00200010 in galcore's normal rendering (the same reading), so 0x00200070 in a stall dump is not abnormal by itself.
 
 ## 5. What the feature changes
 
