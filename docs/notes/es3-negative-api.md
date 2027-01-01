@@ -34,7 +34,7 @@ Result of the replay, `want`/`got` being GL errors:
 | `texture.texsubimage3d` | `glTexSubImage3D(TEXTURE_3D,0,0,0,0,4,4,4,RGB,FLOAT,0)`: same. Only this call. |
 | `shader.uniformui_incompatible_type` | `glUniform4ui(ivec4_f,0,0,0,0)`: want INVALID_OPERATION, got NO_ERROR. Only this call. |
 | `shader.uniformuiv_incompatible_type` | `glUniform4uiv(ivec4_f,1,data)`: same. Only this call. |
-| `buffer.read_pixels_fbo_format_mismatch` | the `expectError(NO_ERROR)` after `glRenderbufferStorageMultisample(RENDERBUFFER,4,RGBA8,32,32)` + `glFramebufferRenderbuffer` + `glCheckFramebufferStatus` + `glGetIntegerv(SAMPLE_BUFFERS)`: want NO_ERROR, got INVALID_OPERATION. `SAMPLE_BUFFERS` reads 0, so dEQP goes to its "Got invalid value" branch and never reaches `glReadPixels` (the replay's `glReadPixels` there answers INVALID_FRAMEBUFFER_OPERATION: the FBO is incomplete). |
+| `buffer.read_pixels_fbo_format_mismatch` | the `expectError(NO_ERROR)` after `glRenderbufferStorageMultisample(RENDERBUFFER,4,RGBA8,32,32)` + `glFramebufferRenderbuffer` + `glCheckFramebufferStatus` + `glGetIntegerv(SAMPLE_BUFFERS)`: want NO_ERROR, got INVALID_OPERATION (still so in a build without `msaa-fbo`, section 3). `SAMPLE_BUFFERS` reads 0, so dEQP goes to its "Got invalid value" branch and never reaches `glReadPixels` (the replay's `glReadPixels` there answers INVALID_FRAMEBUFFER_OPERATION: the FBO is incomplete). |
 
 ## 1. `negative_api.texture.texsubimage2d` and `texsubimage3d`
 
@@ -151,35 +151,29 @@ and `expectError(NO_ERROR)`; if `SAMPLE_BUFFERS` is 0 the case records
 "Got invalid value"; else `glReadPixels(RGBA, UNSIGNED_BYTE)` expects
 INVALID_OPERATION.
 
-**Cause.** Not a glReadPixels rule. `glRenderbufferStorageMultisample`
-(`src/gl/framebuffer.rs:3460`) answers GL_INVALID_OPERATION to any
-`samples > 1` (`:3484`: "no multisampled storage exists"), so the case's
-`expectError(GL_NO_ERROR)` is the first wrong error, `SAMPLE_BUFFERS` is then
-0. This is RC8, the same cause as `blit_framebuffer_multisample`: **plan #339
-(multisample renderbuffers) fixes it, there is no separate fix site.**
-`glReadPixels` already has the rule the last step needs: ES 3.0.6 section
-4.3.2 ("if the read framebuffer's `SAMPLE_BUFFERS` is greater than zero
-INVALID_OPERATION"), `src/gl/framebuffer.rs:2827`, via `framebuffer_samples`
-(`:897`) which reads `attached_samples` (`:882`); `GL_SAMPLE_BUFFERS` is
-answered by `src/gl/state.rs:1191` from the same function.
+**Cause.** Not a glReadPixels rule. The first wrong error comes from
+`glRenderbufferStorageMultisample` (`src/gl/framebuffer.rs`), and only where
+the back end keeps no samples. The outcome follows the back end table's
+`max_samples`, which the core reads through `msaa::backend_max_samples` and
+turns into a stored count or an error in `msaa::stored_samples`
+(`src/gl/msaa.rs`). The `msaa-fbo` Cargo feature sets it:
 
-**What `fix-readpixels` does.** Nothing before #339 lands. After it, rerun
-the replay on the main tip: with `max_samples >= 4` a 4-sample RGBA8
-renderbuffer must give NO_ERROR, a complete FBO with `SAMPLE_BUFFERS` 1 and
-`glReadPixels` INVALID_OPERATION; on a back end with `max_samples` 0 (if one
-keeps it) the case ends NotSupported or Fail by #339's RC8 decision, not by
-this note. If the rows still fail then, the likely remainder is the
-`glReadPixels` path when the *read* framebuffer differs from the bound one
-(`as_read`, `framebuffer.rs:2807`), which has no replay here.
+- **Without `msaa-fbo`** (or on any back end whose `max_samples` is below 4):
+  `GL_MAX_SAMPLES` answers 1 and any count above it is
+  GL_INVALID_OPERATION. The case's `expectError(GL_NO_ERROR)` is the first
+  wrong error, `SAMPLE_BUFFERS` then reads 0, and the case fails.
+- **With `msaa-fbo`** on a back end that reports `max_samples` 4 (the
+  GC7000UL does, `src/vivante/backend.rs`): a request for 1 to 4 samples of a
+  non-integer format stores 4, so the call gives no error. A framebuffer
+  object whose attachments share that count has `SAMPLE_BUFFERS` 1
+  (`framebuffer_samples`, `src/gl/framebuffer.rs`, which `src/gl/state.rs`
+  answers the query from), and `glReadPixels` refuses it with
+  GL_INVALID_OPERATION, as ES 3.0.6 section 4.3.2 asks. These are the three
+  answers the case expects.
 
-**Host test.** A new test file, never committed (after #339; its
-`max_samples` field is in every `YakoglBackend {` literal by then, grep
-`tests/` and `src/` for them): the three format mismatches (already green,
-they pin the rule) and the multisample read.
-
-**Files and holders.** `src/gl/framebuffer.rs` (held by #335 and #339),
-`src/gl/state.rs`, `src/core/backend.rs` (#339). Wait for #339; do not edit around
-it.
+A count above `max_samples`, and any count above 0 for an integer format, is
+GL_INVALID_OPERATION in both builds. This is RC8 (issue #339); there is no
+separate fix site for the case.
 
 ## Summary for the planner
 
@@ -189,10 +183,11 @@ it.
 | texsubimage3d | same, 3D | same function (`texture.rs:5489`) | #333/#328 |
 | uniformui_incompatible_type | `glUniform4ui(ivec4)` | `program.rs:2353` (`setter_accepts`) plus a per-program GLSL version flag | none named |
 | uniformuiv_incompatible_type | `glUniform4uiv(ivec4)` | same | none named |
-| read_pixels_fbo_format_mismatch | `glRenderbufferStorageMultisample(4)` error | `framebuffer.rs:3484`, plan #339 | #339, #335 |
+| read_pixels_fbo_format_mismatch | `glRenderbufferStorageMultisample(4)` error, without `msaa-fbo` only | `msaa::stored_samples`, `src/gl/msaa.rs` (section 3) | #339 |
 
-Two of the four fix items (`fix-texsub`, `fix-readpixels`) wait on other
-plans for their file; `fix-uniformui` can go now. The Pi 4 and AM62P show the
+Of the four fix items, `fix-texsub` waits on other plans for its file,
+`fix-uniformui` can go now, and `fix-readpixels` has no change of its own
+(section 3). The Pi 4 and AM62P show the
 same rows because none of the sites is back-end code; the GC7000UL's
 `negative_api` rows were not in the lists given to this item, but the same
 sites apply there.
