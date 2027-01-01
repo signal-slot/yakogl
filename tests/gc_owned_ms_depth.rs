@@ -22,8 +22,10 @@
 //!   renderbuffer into a single-sampled one takes each pixel's first sample
 //!   and leaves the samples as they were; a blit into a 4x renderbuffer is
 //!   GL_INVALID_OPERATION and changes nothing;
-//! - a draw that cannot be drawn 4x (no colour target, several colour
-//!   targets) is refused: the samples are never drawn single-sampled;
+//! - a draw with no colour target is drawn 4x into the samples in place
+//!   (tests/gc_ms_depth_only.rs has its state words); one that cannot be
+//!   drawn 4x (several colour targets) is refused: the samples are never
+//!   drawn single-sampled;
 //! - respecified and deleted storage is freed;
 //! - with `test-knobs` (the 4x window is offered only with `gc_debug_msaa`
 //!   on): a 4x window's depth is such a resource, allocated with the
@@ -714,10 +716,11 @@ fn a_blit_into_a_4x_renderbuffer_or_of_another_rectangle_changes_nothing() {
     });
 }
 
-/// A draw whose colour side cannot be drawn 4x is refused: the samples are
-/// never tested or written single-sampled (Mesa renders a multisampled
-/// surface multisampled, always). A framebuffer with no colour target, and
-/// one with two.
+/// The samples are never tested or written single-sampled (Mesa renders a
+/// multisampled surface multisampled, always). A framebuffer with no colour
+/// target has no colour side to decide: it is drawn 4x, its depth surface
+/// the samples in place. One with two colour targets cannot be drawn 4x and
+/// is refused.
 #[cfg(feature = "msaa-fbo")]
 #[test]
 fn a_4x_depth_image_is_never_drawn_single_sampled() {
@@ -748,11 +751,18 @@ fn a_4x_depth_image_is_never_drawn_single_sampled() {
                 assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE, "{what}");
             }
             assert_eq!(err(), GL_NO_ERROR, "{what}");
-            let refused = gc_refused_draws();
-            let (e, w) = draw_quad(f, program(), W, H);
-            assert_eq!(e, GL_INVALID_OPERATION, "{what}: the draw is refused");
-            assert!(gc_refused_draws() > refused, "{what}: the back end refused it");
-            assert!(all(&w, pe_pipe_depth_addr(0)).is_empty(), "{what}: no depth surface was named");
+            if two_colours {
+                let refused = gc_refused_draws();
+                let (e, w) = draw_quad(f, program(), W, H);
+                assert_eq!(e, GL_INVALID_OPERATION, "{what}: the draw is refused");
+                assert!(gc_refused_draws() > refused, "{what}: the back end refused it");
+                assert!(all(&w, pe_pipe_depth_addr(0)).is_empty(), "{what}: no depth surface was named");
+            } else {
+                let w = draw(f, program(), W, H);
+                assert_in_place(&w, &m, layout(W, H, 2).level[0].pitch, what);
+                let config = last(&w, GC_GL_MULTI_SAMPLE_CONFIG).expect("GL_MULTI_SAMPLE_CONFIG");
+                assert_eq!(config & 3, GC_MSAA_SAMPLES_4X, "{what}: the draw is 4x");
+            }
             assert!(!cached(f, rb), "{what}: ds_cache holds no surface of it");
             assert_words(&words(&m, W, H, 2), &px, 2 * W, what);
         });

@@ -89,7 +89,10 @@ fn free(mut s: Scratch) {
 /// ([`hw::rs_resolve_format_of_surface`]: RGBA8888, the sRGB bytes, RGB565)
 /// and the reload draw has a form for ([`hw::reload_draw`]).
 /// Such a draw is drawn single-sampled (open point 4 of note (e)): the
-/// resolved colour is right, its edges are not antialiased.
+/// resolved colour is right, its edges are not antialiased. A draw with no
+/// colour surface at all and an owned depth/stencil image is the exception:
+/// it has no samples of colour to keep, so it needs no slot here and is
+/// drawn 4x into its depth image in place (`backend::ms_depth_only`).
 ///
 /// Any size is kept (gc-msaa-pad). A target whose size is not the RS's
 /// alignment is resolved over the padded rectangle into a temporary
