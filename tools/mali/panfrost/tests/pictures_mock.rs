@@ -62,3 +62,14 @@ fn draws_of_3d_textures_are_repeated() {
     let said = log.lines().find(|l| l.ends_with(" draws were the one before over again"));
     assert_eq!(said, Some("28 draws were the one before over again"), "{log}");
 }
+
+/// Structures, arrays and matrices passed to the functions of a GLSL ES
+/// 3.00 program compile (src/pictures/functions.rs).
+#[test]
+fn a_program_written_in_functions_compiles() {
+    let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join("pictures_mock_functions");
+    let _ = std::fs::remove_dir_all(&out);
+    let rows = run(&out, "functions_h,functions_m");
+    assert_eq!(rows.iter().map(|r| r[0].as_str()).collect::<Vec<_>>(), ["picture", "functions_h", "functions_m"]);
+    assert!(rows[1..].iter().all(|r| r[1] == "ok"), "{rows:?}");
+}

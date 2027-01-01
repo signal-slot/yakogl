@@ -7,6 +7,8 @@
 //! that shares its slot with a mediump one ([`slots`]), a constant whose name
 //! another scope has too ([`names`]), and the slices of narrow 3D textures,
 //! each drawn into ([`volumes`]).
+//! Two are a lit ornament whose shaders are written in functions
+//! ([`functions`]).
 //! `pf_app` (src/bin/pf_app.rs) draws them with YakoGL, `mesa_app`
 //! (src/bin/mesa_app.rs) with the system's EGL and GL ES; tools/mali/
 //! panfrost/pictures.py compares the two sets on the host, and both
@@ -14,6 +16,7 @@
 //! README.md, "Pictures".
 
 pub mod draw;
+pub mod functions;
 pub mod gl;
 pub mod image;
 pub mod kms;
