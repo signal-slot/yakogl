@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2027-01-01-mp2-gltest-228d5024-tsprobe: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=gltest
+commit=228d5024188cb7a57faae0df7bb04effbac18795
+date=2027-01-01
+result=cases
+variant=tsprobe
+scope=gl_test case 246 tsprobe (the tile-status probe of docs/notes/gc-ts-probe.md) on the STM32MP257F-DK, arms 0 to 3, one image an arm and one arm a boot, arm 3 twice, each booted as a counted default from the board's own microSD; Pass says that the arm ran, its answer is the outcome in README.md and the console files
